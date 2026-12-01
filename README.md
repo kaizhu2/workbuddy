@@ -1,49 +1,40 @@
-# 港股技术面分析终端 / HK Stock Technical Dashboard
+# HK Stock Technical Dashboard
 
-一个纯前端、零依赖部署的港股技术面分析看板，覆盖 21 只港股标的：
+Live page: https://kaizhu2.github.io/workbuddy/
 
-- **AI 产业链（9 只）**：0981 / 1347 / 0522 / 0992 / 1888 / 6869 / 9903 / 6082 / 2513
-- **其他标的（12 只）**：9988 / 0700 / 9999 / 9626 / 1810 / 3330 / 3690 / 1211 / 9868 / 2382 / 2018 / 3858
+A single-page HTML dashboard covering 21 Hong Kong-listed technology and AI-related stocks. The page computes 19 technical indicators, generates composite scores, and provides backtest-style statistics (long-only and long/short) under a t+1 VWAP execution assumption with 8 bp one-way cost.
 
-## 在线访问
+## Stocks covered
 
-**GitHub Pages：<https://kaizhu2.github.io/workbuddy/>**
+AI supply chain: 0992, 1888, 6869, 2513, 0522, 9903, 6082, 1347, 0981  
+Other technology / platform names: 9988, 0700, 9999, 9626, 1810, 3330, 3690, 1211, 9868, 2382, 2018, 3858
 
-仓库地址：<https://github.com/kaizhu2/workbuddy>
+Names verified against Tencent Finance real-time quotes:
+- 3858.HK = 佳鑫国际资源
+- 1347.HK = 华虹宏力
+- 9868.HK = 小鹏集团-W
 
-> 首页尚未启用时会返回 404。首次部署需在 **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`** 保存，等待 1–3 分钟构建完成即可访问。
+## What the page shows
 
-## 功能
+- Cross-sectional overview of all 21 names with latest signal, composite score, percentile, and key metrics.
+- Per-stock detail panel: price, indicator readings, trend structure, momentum/overbought analysis, volume signals, chip-structure estimate (cost distribution, profit ratio, support/resistance), and a long-only vs buy-and-hold equity curve.
+- Backtest summary for the in-sample window, plus a separate column for 2025-onwards returns for reference.
+- Two weight sets (AI / other) that can be toggled below the weight table.
 
-- 下拉自选 + 手动输入港股代码（4–5 位数字或 `xxxx.HK`）。
-- 横截面总览：收盘、日涨跌、YTD、52 周高低、RSI、ADX、MA20/60、综合评分、状态、**分组标签（AI / 其他）**、筹码获利盘、做多 / 多空 Sharpe。
-- 个股深度：K 线 / MA / 综合评分、指标评分卡、RSI+MACD、**筹码结构（成本分布 / 压力位 / 支撑位 / 平均成本）**、策略净值 vs 买入持有、关键价位、指标明细表、回测验证、方法论。
-- **双权重体系**：AI 产业链标的与其他标的分别独立训练 19 项指标权重，可在页面下方切换查看。
-- 所有表格均为 HTML（无乱码 PNG），Canvas 绘制图表。
+## Execution assumptions
 
-## 数据源与方法论
+- Signals are produced after the close of day `t`.
+- Orders are filled at day `t+1`’s VWAP, approximated by `(High + Low + Close) / 3`.
+- Trading cost: 8 bp one-way.
+- Long-only: fully invested when the composite score > 0, otherwise flat.
+- Long/short: long when score > +0.10, short when score < −0.10, flat in between.
 
-- 数据：腾讯财经日线，基准恒生科技指数。价格仅在检测到单日跌幅超过 40% 时回溯修正拆股/送股造成的假跌（例如比亚迪 2025-06-10 由 397 元变为 135 元），高股息标的不使用腾讯「前复权」序列（其在极端分红下会出现负价格）。
-- 指标：19 项（趋势、动量、均值回归、突破、量能、波动率、相对强弱）。
-- 权重优化（本次修订）：
-  - **两套权重**：AI 产业链 9 只 与 其他标的 12 只分别训练。
-  - 直接以交易表现（做多 Sharpe + 0.45×多空 Sharpe + 0.35×IC）为目标，在 5 个互不重叠的样本内折上分别评估并惩罚失效折。
-  - 按「最差折」而非「平均分」挑选种子，并按等权做 L1 收缩；类别上限 30%、单指标上限 16%。
-  - 仅使用 2019–2024 数据。
-- 回测：信号在 t 日收盘后生成，**t+1 日以当日均价（VWAP 近似，取 H+L+C 的 1/3）成交**，单边成本 8bp。同时提供「仅做多」与「多空对冲」两套业绩。
-- 筹码结构：近 500 日成交量按成交价区间做三角核分布（半衰期 120 日），输出 POC、平均成本、获利盘比例、支撑/压力位与成交真空区。
+## Data
 
-## 本地更新数据
+- Source: Tencent Finance daily OHLCV.
+- Benchmark: Hang Seng Tech Index (HSTECH).
+- Last data date: 2026-11-30.
 
-```bash
-pip install pandas numpy requests
-python fetch_all.py           # 重新拉取全部 21 只标的日线到 data/
-python train_groups.py ai     # 训练 AI 产业链权重 -> w_ai.json
-python train_groups.py other  # 训练其他标的权重 -> w_other.json
-python final_pipeline.py      # 生成 payload.json
-python build.py               # 注入 template.html -> index.html
-```
+## Disclaimer
 
-## 免责声明
-
-本页面为量化研究演示，不构成投资建议。港股波动剧烈，历史统计规律不保证未来有效。
+This is a quantitative research demo, not investment advice. Hong Kong stocks are volatile and historical patterns do not guarantee future results. Use with fundamental judgment and risk management.
