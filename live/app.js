@@ -1,0 +1,615 @@
+/* ============================================================================
+ * live/app.js — UI shell: input → fetch → compute → render.
+ * Pure client-side. No precomputed payload.
+ * ==========================================================================*/
+(function () {
+  "use strict";
+
+  var D = window.LiveData, A = window.LiveAnalyze;
+
+  // 中国习惯：涨红跌绿
+  var C = { up: "#f1543f", down: "#2fbf71", dim: "#8d97a5", ink: "#e6e9ee",
+            gold: "#d9a94a", blue: "#4a8cf7", grid: "#242a33", bg: "#171b21" };
+
+  var lastResult = null;
+  var busy = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (v, d) { d = d === undefined ? 2 : d;
+    return (v === null || v === undefined || isNaN(v)) ? "—" : Number(v).toFixed(d); };
+  var pct = function (v, d) { d = d === undefined ? 1 : d;
+    return (v === null || v === undefined || isNaN(v)) ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(d) + "%"; };
+  var cls = function (v) { return (v === null || v === undefined || isNaN(v)) ? "flat" : v > 0 ? "up" : v < 0 ? "down" : "flat"; };
+
+  // ------------------------------------------------------------------ examples
+  var EXAMPLES = [
+    ["0700", "腾讯控股"], ["0981", "中芯国际"], ["1347", "华虹宏力"],
+    ["0992", "联想集团"], ["1888", "建滔积层板"], ["1810", "小米集团"],
+    ["9988", "阿里巴巴"], ["3690", "美团"], ["1211", "比亚迪"],
+    ["6869", "长飞光纤"], ["0522", "ASMPT"], ["2382", "舜宇光学"]
+  ];
+
+  function renderChips() {
+    $("chips").innerHTML = EXAMPLES.map(function (e) {
+      return '<div class="chip" data-code="' + e[0] + '"><b>' + e[0] + '</b> ' + e[1] + "</div>";
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (c) {
+      c.onclick = function () { $("manual").value = c.dataset.code; run(); };
+    });
+  }
+
+  // -------------------------------------------------------------------- status
+  function setErr(m) { $("err").textContent = m || ""; }
+  function setOk(m) { $("okmsg").textContent = m || ""; }
+  function loading(on, txt) {
+    $("load").classList.toggle("on", !!on);
+    if (txt) $("loadtxt").innerHTML = txt;
+  }
+
+  // ============================================================== main action
+  function run() {
+    if (busy) return;
+    var q = $("manual").value.trim();
+    if (!q) { setErr("请输入港股代码"); return; }
+    setErr(""); setOk("");
+
+    var code = D.parseCode(q);
+    if (!code) { setErr("无法识别的代码：" + q + "（请输入 1–5 位数字或 0700.HK）"); return; }
+
+    busy = true;
+    $("go").disabled = true;
+    $("welcome").classList.add("hidden");
+    $("result").classList.add("hidden");
+    loading(true, "正在解析 <b>" + code + "</b> …");
+
+    var t0 = performance.now();
+
+    D.load(q, function (n) {
+      loading(true, "正在拉取 <b>" + code + "</b> 日线 … 已获取 <b>" + n + "</b> 根");
+    })
+      .then(function (meta) {
+        loading(true, "正在拉取基准（恒生科技指数）…");
+        return D.bench(function (n) {
+          loading(true, "正在拉取基准（恒生科技指数）… 已获取 <b>" + n + "</b> 根");
+        }).then(function (bdf) {
+          loading(true, "正在计算 19 项指标信号与回测 …");
+          // yield so the spinner paints
+          return new Promise(function (res) { setTimeout(function () { res(bdf); }, 30); })
+            .then(function (bdf2) {
+              var bc = D.alignBench(bdf2, meta.df.index);
+              var r = A.analyse(meta.df, bc, meta);
+              r._ms = Math.round(performance.now() - t0);
+              return r;
+            });
+        });
+      })
+      .then(function (r) {
+        lastResult = r;
+        loading(false);
+        render(r);
+        $("result").classList.remove("hidden");
+        setOk("已计算 " + r.code + " · " + r.bars + " 根日线 · 耗时 " + r._ms + " ms");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      })
+      .catch(function (e) {
+        loading(false);
+        $("welcome").classList.remove("hidden");
+        setErr("加载失败：" + (e && e.message ? e.message : e) + "。请检查代码是否正确，或稍后重试。");
+        console.error(e);
+      })
+      .then(function () { busy = false; $("go").disabled = false; });
+  }
+
+  // ================================================================ render all
+  function render(d) {
+    $("ttl").innerHTML = d.name_cn + " <em>" + d.code + ".HK · " + d.last_date +
+      " · " + d.bars + " 根日线 · " + d.start + " 起</em>";
+    $("meta").innerHTML = d.code + ".HK · 收盘 " + fmt(d.close, 2) + " HKD<br>计算时间 " + new Date().toLocaleString("zh-CN");
+    $("gen").textContent = new Date().toLocaleString("zh-CN");
+
+    renderKPIs(d);
+    renderVerdict(d);
+    renderScores(d);
+    renderChipStats(d);
+    renderLevels(d);
+    renderIndTable(d);
+    renderBT(d);
+    renderIC(d);
+    renderReading(d);
+    renderMethod(d);
+
+    // charts need layout; defer one frame so clientWidth is correct
+    requestAnimationFrame(function () {
+      drawPrice(d); drawMom(d); drawVP(d); drawEq(d);
+    });
+  }
+
+  // ------------------------------------------------------------------ KPI cards
+  function renderKPIs(d) {
+    var items = [
+      ["收盘价", fmt(d.close, 2), "HKD · " + d.last_date, cls(d.chg_pct)],
+      ["日涨跌", pct(d.chg_pct, 2), "", cls(d.chg_pct)],
+      ["年初至今", pct(d.ret_YTD, 1), "相对上年末", cls(d.ret_YTD)],
+      ["近 1 月", pct(d.ret_1M, 1), "20 交易日", cls(d.ret_1M)],
+      ["距 52 周高", pct(d.from_52h, 1), fmt(d.w52_high, 2) + " (" + d.w52_high_date + ")", cls(d.from_52h)],
+      ["距 52 周低", pct(d.from_52l, 1), fmt(d.w52_low, 2) + " (" + d.w52_low_date + ")", cls(d.from_52l)],
+      ["RSI(14)", fmt(d.rsi, 1), d.rsi > 70 ? "超买" : d.rsi < 30 ? "超卖" : "中性", d.rsi > 70 ? "up" : d.rsi < 30 ? "down" : "flat"],
+      ["ATR 占比", fmt(d.atrp, 2) + "%", "日均波动幅度", "flat"],
+      ["ADX(14)", fmt(d.adx, 1), "+DI " + fmt(d.pdi, 1) + " / −DI " + fmt(d.mdi, 1), d.pdi > d.mdi ? "up" : "down"],
+      ["量比", fmt(d.vol_ratio, 2), "相对 20 日均量", "flat"]
+    ];
+    $("kpis").innerHTML = items.map(function (it) {
+      return '<div class="kpi"><div class="l">' + it[0] + '</div><div class="v ' + it[3] + '">' + it[1] +
+        '</div><div class="s">' + (it[2] || "&nbsp;") + "</div></div>";
+    }).join("");
+  }
+
+  // -------------------------------------------------------------- verdict block
+  function renderVerdict(d) {
+    var v = d.comp;
+    var el = $("vval");
+    el.textContent = (v > 0 ? "+" : "") + v.toFixed(2);
+    el.style.color = v > 0.1 ? C.up : v < -0.1 ? C.down : C.dim;
+    var pos = Math.max(0, Math.min(100, (v + 0.6) / 1.2 * 100));
+    $("vscale").innerHTML =
+      '<i style="left:calc(' + pos + '% - 1px)"></i>' +
+      '<span class="t" style="left:0">−0.6 空</span>' +
+      '<span class="t" style="left:50%;transform:translateX(-50%)">0</span>' +
+      '<span class="t" style="right:0">+0.6 多</span>';
+    $("vstate").textContent = "结论：" + d.state;
+    $("vpct").textContent = "该股历史 " + fmt(d.comp_pctile, 0) + " 分位 · 20 日前 " +
+      (d.comp_20d_ago > 0 ? "+" : "") + fmt(d.comp_20d_ago, 2) +
+      " · 60 日前 " + (d.comp_60d_ago > 0 ? "+" : "") + fmt(d.comp_60d_ago, 2);
+
+    var up = d.cards.filter(function (c) { return c.score > 0.15; }).length;
+    var dn = d.cards.filter(function (c) { return c.score < -0.15; }).length;
+    var trendBias = (d.ma20_dist > 0 && d.ma60_dist > 0) ? "站上 MA20 与 MA60"
+      : (d.ma20_dist < 0 && d.ma60_dist < 0) ? "位于 MA20 与 MA60 下方" : "均线多空交织";
+    var macdBias = d.macd_hist > 0 ? "MACD 柱为正" : "MACD 柱为负";
+    $("vtext").innerHTML =
+      "价格<b>" + trendBias + "</b>（MA20 " + pct(d.ma20_dist, 1) + "，MA60 " + pct(d.ma60_dist, 1) + "），" +
+      macdBias + "；19 项指标中看多 " + up + " 项、看空 " + dn + " 项、其余中性。综合评分 <b>" +
+      (v > 0 ? "+" : "") + v.toFixed(2) + "</b> 落在「" + d.state + "」区间。";
+
+    var H = d.bt.HOLD || {}, LH = (d.btLS && d.btLS.HOLD) || {};
+    $("vkv").innerHTML =
+      "<div>持有期 IC<b>" + fmt(d.ic_hold, 3) + "</b></div>" +
+      "<div>做多 Sharpe<b>" + fmt(H.Sharpe, 2) + "</b></div>" +
+      "<div>多空 Sharpe<b>" + fmt(LH.Sharpe, 2) + "</b></div>" +
+      "<div>买入持有年化<b>" + pct(H.BH_CAGR, 1) + "</b></div>" +
+      "<div>做多年化<b>" + pct(H.CAGR, 1) + "</b></div>" +
+      "<div>Beta(250)<b>" + fmt(d.beta250, 2) + "</b></div>";
+  }
+
+  // -------------------------------------------------------------- score rows
+  function renderScores(d) {
+    var c = d.cards.filter(function (x) { return x.w > 0; });
+    var maxW = Math.max.apply(null, c.map(function (x) { return x.w; }));
+    $("scores").innerHTML = c.map(function (x) {
+      var sc = Math.max(-1, Math.min(1, x.score || 0));
+      var wpx = Math.abs(sc) * 50;
+      var col = sc > 0.15 ? C.up : sc < -0.15 ? C.down : "#6b7480";
+      var left = sc >= 0 ? 50 : 50 - wpx;
+      return '<div class="srow">' +
+        '<div class="n">' + x.name + "<small>" + x.cat + " · 权重 " + x.w + "%" +
+        (x.w === maxW ? " · 最高" : "") + "</small></div>" +
+        '<div class="b"><i style="left:' + left + "%;width:" + wpx + "%;background:" + col + '"></i></div>' +
+        '<div class="v" style="color:' + col + '">' + (x.score > 0 ? "+" : "") + (x.score || 0).toFixed(2) + "</div>" +
+        "</div>";
+    }).join("");
+  }
+
+  // ------------------------------------------------------------------ chip text
+  function renderChipStats(d) {
+    var c = d.chip;
+    var sup = c.support.map(function (v) { return fmt(v, 2); }).join(" / ") || "—";
+    var res = c.resist.map(function (v) { return fmt(v, 2); }).join(" / ") || "—";
+    var pr = c.profit_ratio;
+    $("chipstats").innerHTML =
+      "平均成本 <b>" + fmt(c.avg_cost, 2) + "</b>（现价" + (c.avg_cost_dist > 0 ? "高于" : "低于") +
+      '成本 <b class="' + cls(c.avg_cost_dist) + '">' + pct(Math.abs(c.avg_cost_dist), 1) + "</b>） · " +
+      '获利盘比例 <b class="' + (pr > 50 ? "up" : "down") + '">' + fmt(pr, 1) + "%</b> · " +
+      "70% 筹码集中在 <b>" + fmt(c.conc70_low, 2) + "–" + fmt(c.conc70_high, 2) +
+      "</b>（宽度 " + fmt(c.conc70_width, 1) + "%）<br>" +
+      "筹码密集峰 POC <b>" + fmt(c.poc, 2) + '</b> · 下方支撑 <b class="down">' + sup +
+      '</b> · 上方压力 <b class="up">' + res + "</b> · " +
+      "成交真空区 <b>" + fmt(c.hole, 2) + "</b>（价格容易快速穿越）";
+
+    // also fill the chart legend note
+    var el = document.getElementById("chipnote");
+    if (el) el.textContent = "";
+  }
+
+  // ------------------------------------------------------------------- levels
+  function renderLevels(d) {
+    var L = d.levels, c = d.chip || {};
+    var rows = [
+      ["筹码压力", c.resist && c.resist[1], "筹码密集区上沿"],
+      ["筹码压力", c.resist && c.resist[0], "近端筹码峰"],
+      ["R2", L.r2, "二次阻力（+2 ATR）"],
+      ["R1", L.r1, "枢轴阻力（+1 ATR）"],
+      ["MA20", d.ma20, "现价 " + pct(d.ma20_dist, 1)],
+      ["MA60", d.ma60, "现价 " + pct(d.ma60_dist, 1)],
+      ["MA250", d.ma250, "现价 " + pct(d.ma250_dist, 1)],
+      ["20日高", L.don_hi20, "唐奇安上轨"],
+      ["筹码支撑", c.support && c.support[0], "近端筹码峰"],
+      ["筹码支撑", c.support && c.support[1], "筹码密集区下沿"],
+      ["S1", L.s1, "枢轴支撑（−1 ATR）"],
+      ["S2", L.s2, "二次支撑（−2 ATR）"],
+      ["20日低", L.don_lo20, "唐奇安下轨"]
+    ].filter(function (r) { return r[1] != null && r[1] !== ""; });
+
+    var cur = d.close;
+    $("lvl").innerHTML =
+      "<thead><tr><th>位置</th><th>价位</th><th>距现价</th><th>含义</th></tr></thead><tbody>" +
+      rows.sort(function (a, b) { return b[1] - a[1]; }).map(function (r) {
+        var dist = (r[1] / cur - 1) * 100;
+        return "<tr><td><b>" + r[0] + "</b></td><td class=\"num\">" + fmt(r[1], 2) + "</td>" +
+          '<td class="num ' + (dist > 0 ? "up" : "down") + '">' + pct(dist, 1) + "</td>" +
+          '<td style="text-align:left;color:var(--dim);font-size:12px">' + r[2] + "</td></tr>";
+      }).join("") + "</tbody>";
+  }
+
+  // ------------------------------------------------------------- indicator table
+  function renderIndTable(d) {
+    var c = d.cards;
+    $("indtable").innerHTML =
+      "<thead><tr><th>指标</th><th>类别</th><th>权重%</th><th>信号分</th><th>历史分位</th>" +
+      "<th>加权贡献</th><th>方向</th></tr></thead><tbody>" +
+      c.map(function (x) {
+        var tag = x.score > 0.15 ? "<span class='tag buy'>多</span>"
+          : x.score < -0.15 ? "<span class='tag sell'>空</span>"
+          : "<span class='tag neu'>中</span>";
+        return "<tr><td>" + x.name + '</td><td style="text-align:left;color:var(--dim)">' + x.cat + "</td>" +
+          '<td class="num">' + (x.w || 0).toFixed(1) + "</td>" +
+          '<td class="num ' + cls(x.score) + '">' + (x.score > 0 ? "+" : "") + fmt(x.score, 2) + "</td>" +
+          '<td class="num">' + (x.pctl == null ? "—" : x.pctl.toFixed(0)) + "</td>" +
+          '<td class="num ' + cls(x.contrib) + '">' + (x.contrib > 0 ? "+" : "") + fmt(x.contrib, 2) + "</td>" +
+          "<td>" + tag + "</td></tr>";
+      }).join("") +
+      '<tr class="total"><td>合计</td><td></td>' +
+      '<td class="num">' + c.reduce(function (a, b) { return a + (b.w || 0); }, 0).toFixed(1) + "</td>" +
+      '<td></td><td></td><td class="num ' + cls(d.comp) + '">' + (d.comp > 0 ? "+" : "") + fmt(d.comp, 2) + "</td><td></td></tr></tbody>";
+  }
+
+  // ---------------------------------------------------------------- backtest
+  function renderBT(d) {
+    var I = d.bt.IS || {}, H = d.bt.HOLD || {};
+    var LI = (d.btLS && d.btLS.IS) || {}, LH = (d.btLS && d.btLS.HOLD) || {};
+    var yrs = {};
+    // show what the window actually is
+    $("btnote").textContent = "样本内 2019–2024 · 样本外 2025 至今";
+
+    function row4(lab, a, b, c, e, isPct) {
+      function f(v) {
+        if (v === null || v === undefined) return '<td class="num">—</td>';
+        var s = typeof v === "number" ? (isPct ? pct(v, 1) : fmt(v, 2)) : v;
+        var cl = (typeof v === "number") ? cls(v) : "";
+        return '<td class="num ' + cl + '">' + s + "</td>";
+      }
+      return "<tr><td>" + lab + "</td>" + f(a) + f(b) + f(c) + f(e) + "</tr>";
+    }
+
+    $("bttable").innerHTML =
+      "<thead><tr><th>指标</th><th>做多 · 样本内</th><th>做多 · 样本外</th><th>多空 · 样本内</th><th>多空 · 样本外</th></tr></thead><tbody>" +
+      '<tr class="total"><td>策略类型</td><td class="num">仅做多</td><td class="num">仅做多</td><td class="num">多空对冲</td><td class="num">多空对冲</td></tr>' +
+      row4("年化收益", I.CAGR, H.CAGR, LI.CAGR, LH.CAGR, true) +
+      row4("Sharpe", I.Sharpe, H.Sharpe, LI.Sharpe, LH.Sharpe) +
+      row4("Sortino", I.Sortino, H.Sortino, LI.Sortino, LH.Sortino) +
+      row4("最大回撤", I.MaxDD, H.MaxDD, LI.MaxDD, LH.MaxDD, true) +
+      row4("Calmar", I.Calmar, H.Calmar, LI.Calmar, LH.Calmar) +
+      row4("持仓占比", I.expo, H.expo, LI.expo, LH.expo, true) +
+      row4("胜率", I.hit, H.hit, LI.hit, LH.hit, true) +
+      row4("交易次数", I.trades, H.trades, LI.trades, LH.trades) +
+      row4("买入持有年化", I.BH_CAGR, H.BH_CAGR, LI.BH_CAGR, LH.BH_CAGR, true) +
+      "</tbody>";
+  }
+
+  // --------------------------------------------------------------------- IC
+  function renderIC(d) {
+    function cell(v) {
+      return '<td class="num ' + cls(v) + '"><b>' + fmt(v, 4) + "</b></td>";
+    }
+    $("ictable").innerHTML =
+      "<thead><tr><th>指标</th><th>全样本</th><th>样本内</th><th>样本外</th></tr></thead><tbody>" +
+      "<tr><td>IC（5 日超额，Spearman）</td>" + cell(d.ic_all) + cell(d.ic_is) + cell(d.ic_hold) + "</tr>" +
+      "<tr><td>做多 YTD 收益</td>" + cell(d.ytd_long) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>多空 YTD 收益</td>" + cell(d.ytd_ls) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>买入持有 YTD</td>" + cell(d.bh_ytd) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>做多超额（vs 买入持有）</td>" + cell(d.ex_ytd_long) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>多空超额（vs 买入持有）</td>" + cell(d.ex_ytd_ls) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>相对恒生科技（全期）</td>" + cell(d.rel_perf && d.rel_perf.length ? d.rel_perf[d.rel_perf.length - 1].v : null) +
+      '<td class="num">—</td><td class="num">—</td></tr>' +
+      "</tbody>";
+  }
+
+  // ------------------------------------------------------------ narrative text
+  function renderReading(d) {
+    var L = d.levels, atr = d.atr || 0;
+    var txt = [];
+    txt.push("<b>趋势结构：</b>均线排列为「" + ({ bull: "多头排列", bear: "空头排列", mixed: "交织" }[d.stack]) +
+      "」，价格相对 MA250 为 " + pct(d.ma250_dist, 1) + "，MA20 斜率 " + fmt(d.ma20_slope, 2) +
+      "%（20 日）、MA60 斜率 " + fmt(d.ma60_slope, 2) + "%。");
+    txt.push("<b>动量与超买超卖：</b>RSI " + fmt(d.rsi, 1) + "，" +
+      (d.rsi > 70 ? "进入超买区，追高风险上升" : d.rsi < 30 ? "进入超卖区，存在技术性反弹条件" : "处于中性区间") +
+      "；KD 的 K 值 " + fmt(d.stoch_k, 1) + "，威廉 %R " + fmt(d.willr, 1) + "，CCI " + fmt(d.cci, 1) + "。");
+    txt.push("<b>量能：</b>当日量能为 20 日均量的 " + fmt(d.vol_ratio, 2) + " 倍，MFI " + fmt(d.mfi, 1) +
+      "，OBV 偏离 " + fmt(d.obv_z, 2) + " 个标准差。");
+    txt.push("<b>波动与区间：</b>ATR 为 " + fmt(atr, 2) + "（占价 " + fmt(d.atrp, 2) + "%），20 日历史波动率 " +
+      fmt(d.hv20, 1) + "%；枢轴区间为 <b>" + fmt(L.s1, 2) + " – " + fmt(L.r1, 2) + "</b>，1×ATR 参考波动带 " +
+      fmt(d.close - atr, 2) + " – " + fmt(d.close + atr, 2) + "。");
+    if (d.rel_perf && d.rel_perf.length) {
+      txt.push("<b>相对表现：</b>与恒生科技指数的 60 日相关系数 " + fmt(d.corr60, 2) + "，Beta " + fmt(d.beta250, 2) + "；" +
+        d.rel_perf.map(function (x) { return x.p + " 相对 " + pct(x.v, 1); }).join("，") + "。");
+    }
+    var action = d.comp > 0.30 ? "评分已进入多头区间，可考虑顺势加仓，跌破 S1 或评分回落至 +0.10 以下减仓。"
+      : d.comp < -0.30 ? "评分处于空头区间，趋势策略宜回避或对冲，站回 R1 并伴随量能放大再评估反转。"
+      : "评分位于中性带（±0.30 内），方向性不足，宜等待突破 R1 或跌破 S1 后跟随。";
+    txt.push("<b>操作含义：</b>" + action);
+
+    var c = d.chip;
+    if (c) {
+      var costPos = c.avg_cost_dist > 0
+        ? "现价高于平均成本 " + pct(c.avg_cost_dist, 1) + "，<b>整体处于浮盈状态</b>，获利盘 " + fmt(c.profit_ratio, 1) + "%"
+        : "现价低于平均成本 " + pct(Math.abs(c.avg_cost_dist), 1) + "，<b>整体处于套牢状态</b>，获利盘仅 " + fmt(c.profit_ratio, 1) + "%";
+      txt.push("<b>筹码结构：</b>" + costPos + "；筹码密集峰在 <b>" + fmt(c.poc, 2) + "</b>，" +
+        (c.support.length ? "下方支撑 <b>" + c.support.map(function (v) { return fmt(v, 2); }).join("、") + "</b>（前期筹码密集区，回踩时易获承接）；" : "下方暂无密集筹码承接；") +
+        (c.resist.length ? "上方压力 <b>" + c.resist.map(function (v) { return fmt(v, 2); }).join("、") + "</b>（套牢盘解套抛压区）；" : "上方暂无套牢盘压制；") +
+        "成交真空区位于 " + fmt(c.hole, 2) + "，价格经过该区间时容易快速穿越。");
+    }
+    $("reading").innerHTML = txt.join("<br>");
+  }
+
+  // ------------------------------------------------------------------ method
+  function renderMethod(d) {
+    $("methodblock").innerHTML =
+      '<h2>方法论 <em>权重从哪里来</em></h2>' +
+      '<div class="panel"><ol style="margin:0;padding-left:20px;font-size:13.5px">' +
+      "<li><b>19 项技术信号</b>覆盖趋势、动量、均值回归、突破、量能、波动与相对强弱七大类，每项先归一化到 −1~+1，再做 3 日滚动平滑。</li>" +
+      "<li><b>权重来自 AI 产业链分组</b>：对 9 只 AI 供应链标的（联想、建滔、长飞、智谱、ASML 替代链、华虹、中芯等）独立训练，" +
+      "优化目标为 做多 Sharpe + 0.45×多空 Sharpe + 0.35×IC，在 5 个互不重叠时间折上计算，任一分折失去优势即重罚。</li>" +
+      "<li><b>约束</b>：单指标权重上限 16%、类别上限 30%，并向等权做 L1 收缩，避免过拟合到个别指标。</li>" +
+      "<li><b>本页对任意港股套用该组权重</b>：若标的与 AI 产业链的驱动结构不同，评分解释力会下降——请把回测表与 IC 一并阅读，" +
+      "IC 接近 0 或为负说明该权重对这一标的不适用。</li>" +
+      "<li><b>零预计算</b>：所有数字（含回测净值）都在你的浏览器里从原始日线现算，与离线管线逐项对齐（误差 &lt; 1e-6）。</li>" +
+      "</ol></div>";
+
+    $("caveat").innerHTML =
+      "<b>关于适用范围：</b>本页使用的是 <b>AI 产业链分组</b> 的指标权重。同一标的若属于平台/消费/金融等结构，" +
+      "部分信号（如突破、量能）的预测力会明显弱于 AI 链，回测的 Sharpe 与 IC 会体现这一点。" +
+      "评分只反映「按这套权重衡量的技术面强弱」，不等于投资建议。";
+  }
+
+  /* ============================================================== canvas code */
+  function prep(cv, h) {
+    var dpr = window.devicePixelRatio || 1;
+    var w = cv.clientWidth || 800;
+    cv.width = w * dpr; cv.height = h * dpr;
+    cv.style.height = h + "px";
+    var x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.clearRect(0, 0, w, h);
+    return { x: x, w: w, h: h };
+  }
+
+  function drawPrice(d) {
+    var cv = $("cvPrice");
+    var H = Math.max(360, Math.min(520, Math.round(cv.clientWidth * 0.45)));
+    var g = prep(cv, H), x = g.x, w = g.w, h = g.h;
+    var p = { t: 14, r: 52, b: 64, l: 8 };
+    var ch = d.chart, n = ch.d.length;
+    var lows = ch.l.filter(function (v) { return v != null; });
+    var highs = ch.h.filter(function (v) { return v != null; });
+    var lo = Math.min.apply(null, lows), hi = Math.max.apply(null, highs);
+    var pad = (hi - lo) * 0.07, y0 = lo - pad, y1 = hi + pad;
+    var iw = w - p.l - p.r, ih = h - p.t - p.b;
+    var X = function (i) { return p.l + iw * i / (n - 1); };
+    var Y = function (v) { return p.t + ih * (1 - (v - y0) / (y1 - y0)); };
+
+    x.font = "10px Inter,sans-serif"; x.fillStyle = C.dim; x.textAlign = "right";
+    for (var i = 0; i <= 4; i++) {
+      var v = y0 + (y1 - y0) * i / 4, y = Y(v);
+      x.strokeStyle = C.grid; x.beginPath(); x.moveTo(p.l, y); x.lineTo(w - p.r, y); x.stroke();
+      x.fillText(v.toFixed(1), w - p.r - 4, y - 3);
+    }
+
+    // volume sub-panel
+    var vTop = p.t + ih + 8, vH = p.b - 34;
+    var vols = ch.vol.filter(function (q) { return q > 0; });
+    var vmax = Math.max.apply(null, vols);
+    for (var i2 = 0; i2 < n; i2++) {
+      var upv = ch.c[i2] >= ch.o[i2];
+      x.fillStyle = upv ? "rgba(241,84,63,.30)" : "rgba(47,191,113,.30)";
+      var bh = vH * ch.vol[i2] / vmax;
+      x.fillRect(X(i2) - 1, vTop + vH - bh, 2.0, bh);
+    }
+
+    // candles
+    var bw = Math.max(1.2, Math.min(6, iw / n * 0.62));
+    for (var i3 = 0; i3 < n; i3++) {
+      var up = ch.c[i3] >= ch.o[i3], col = up ? C.up : C.down;
+      x.strokeStyle = col; x.fillStyle = col;
+      x.beginPath(); x.moveTo(X(i3), Y(ch.h[i3])); x.lineTo(X(i3), Y(ch.l[i3])); x.lineWidth = 1; x.stroke();
+      var yo = Y(ch.o[i3]), yc = Y(ch.c[i3]);
+      var top = Math.min(yo, yc), bh2 = Math.max(1, Math.abs(yc - yo));
+      x.fillRect(X(i3) - bw / 2, top, bw, bh2);
+    }
+
+    // MAs
+    function line(arr, color, lw) {
+      x.strokeStyle = color; x.lineWidth = lw || 1.2; x.beginPath();
+      var st = false;
+      for (var j = 0; j < n; j++) {
+        var vv = arr[j];
+        if (vv == null) { st = false; continue; }
+        if (!st) { x.moveTo(X(j), Y(vv)); st = true; } else x.lineTo(X(j), Y(vv));
+      }
+      x.stroke();
+    }
+    line(ch.ma20, C.gold); line(ch.ma60, C.blue); line(ch.ma250, "#8d97a5");
+
+    // composite overlay
+    var cs = ch.comp.filter(function (q) { return q != null; });
+    var cmin = Math.min(-0.4, Math.min.apply(null, cs));
+    var cmax = Math.max(0.4, Math.max.apply(null, cs));
+    var yTop = p.t, yBot = p.t + ih * 0.34;
+    var YC = function (val) { return yBot - (val - cmin) / (cmax - cmin) * (yBot - yTop); };
+    x.strokeStyle = "rgba(176,124,240,.85)"; x.lineWidth = 1.6; x.beginPath();
+    var st2 = false;
+    for (var i4 = 0; i4 < n; i4++) {
+      var v4 = ch.comp[i4];
+      if (v4 == null) { st2 = false; continue; }
+      if (!st2) { x.moveTo(X(i4), YC(v4)); st2 = true; } else x.lineTo(X(i4), YC(v4));
+    }
+    x.stroke();
+    x.setLineDash([3, 3]); x.strokeStyle = "rgba(176,124,240,.35)"; x.beginPath();
+    x.moveTo(p.l, YC(0)); x.lineTo(w - p.r, YC(0)); x.stroke(); x.setLineDash([]);
+    x.fillStyle = "#b07cf0"; x.textAlign = "left"; x.fillText("评分", w - p.r + 4, YC(0) + 3);
+
+    // x labels
+    x.fillStyle = C.dim; x.textAlign = "center";
+    var step = Math.ceil(n / 7);
+    for (var i5 = 0; i5 < n; i5 += step) x.fillText(ch.d[i5].slice(2, 7), X(i5), h - p.b + 14);
+    x.fillText("成交量", p.l + 2, vTop + vH + 12);
+
+    var lastY = Y(ch.c[n - 1]);
+    x.strokeStyle = "rgba(255,255,255,.35)"; x.setLineDash([4, 4]);
+    x.beginPath(); x.moveTo(p.l, lastY); x.lineTo(w - p.r, lastY); x.stroke(); x.setLineDash([]);
+    x.fillStyle = "#fff"; x.textAlign = "left"; x.fillText(ch.c[n - 1].toFixed(2), w - p.r + 4, lastY - 3);
+  }
+
+  function drawMom(d) {
+    var g = prep($("cvMom"), 300), x = g.x, w = g.w, h = g.h;
+    var ch = d.chart, n = ch.d.length, p = { t: 12, r: 44, b: 24, l: 6 };
+    var iw = w - p.l - p.r, X = function (i) { return p.l + iw * i / (n - 1); };
+    var h1 = h * 0.52, h2 = h * 0.42;
+    var Y1 = function (v) { return p.t + h1 * (1 - v / 100); };
+    [30, 50, 70].forEach(function (lv) {
+      x.strokeStyle = lv === 50 ? C.grid : "rgba(217,169,74,.22)"; x.beginPath();
+      x.moveTo(p.l, Y1(lv)); x.lineTo(w - p.r, Y1(lv)); x.stroke();
+      x.fillStyle = C.dim; x.textAlign = "right"; x.font = "10px Inter"; x.fillText(lv, w - p.r - 2, Y1(lv) - 2);
+    });
+    x.strokeStyle = C.gold; x.lineWidth = 1.5; x.beginPath();
+    var st = false;
+    ch.rsi.forEach(function (v, i) {
+      if (v == null) { st = false; return; }
+      if (!st) { x.moveTo(X(i), Y1(v)); st = true; } else x.lineTo(X(i), Y1(v));
+    });
+    x.stroke();
+    x.fillStyle = C.gold; x.textAlign = "left"; x.fillText("RSI 14", p.l + 2, p.t + 10);
+
+    var hmax = Math.max(0.001, Math.max.apply(null, ch.hist.map(function (v) { return v == null ? 0 : Math.abs(v); })));
+    var base = p.t + h1 + 16 + h2 * 0.55;
+    var Y2 = function (v) { return base - v / hmax * (h2 * 0.5); };
+    x.strokeStyle = C.grid; x.beginPath(); x.moveTo(p.l, base); x.lineTo(w - p.r, base); x.stroke();
+    var bw = Math.max(1, Math.min(4, iw / n * 0.6));
+    ch.hist.forEach(function (v, i) {
+      if (v == null) return;
+      x.fillStyle = v >= 0 ? "rgba(241,84,63,.8)" : "rgba(47,191,113,.8)";
+      var y = Y2(v); x.fillRect(X(i) - bw / 2, Math.min(y, base), bw, Math.abs(y - base));
+    });
+    x.fillStyle = C.dim; x.textAlign = "left"; x.fillText("MACD 柱", p.l + 2, p.t + h1 + 12);
+  }
+
+  function drawVP(d) {
+    var g = prep($("cvVP"), 320), x = g.x, w = g.w, h = g.h;
+    var vp = d.chip, n = vp.px.length, p = { t: 16, r: 64, b: 22, l: 6 };
+    var iw = w - p.l - p.r, ih = h - p.t - p.b;
+    var vmax = Math.max.apply(null, vp.v);
+    var lo = vp.px[0], hi = vp.px[n - 1];
+    var Y = function (v) { return p.t + ih * (1 - (v - lo) / (hi - lo)); };
+
+    if (vp.conc70_low != null) {
+      x.fillStyle = "rgba(176,124,240,.07)";
+      x.fillRect(p.l, Y(vp.conc70_high), iw, Math.abs(Y(vp.conc70_low) - Y(vp.conc70_high)));
+    }
+    var bin = (hi - lo) / n;
+    vp.px.forEach(function (px, i) {
+      var y = Y(px);
+      var bw = iw * vp.v[i] / vmax * 0.95;
+      var isPoc = Math.abs(px - vp.poc) < bin;
+      var isSup = vp.support.some(function (s) { return Math.abs(s - px) < bin; });
+      var isRes = vp.resist.some(function (s) { return Math.abs(s - px) < bin; });
+      var col = "rgba(74,140,247,.32)";
+      if (isPoc) col = "rgba(217,169,74,.80)";
+      else if (isSup) col = "rgba(47,191,113,.62)";
+      else if (isRes) col = "rgba(241,84,63,.62)";
+      x.fillStyle = col;
+      x.fillRect(p.l, y - ih / n * 0.82, bw, ih / n * 0.78);
+    });
+
+    function ref(v, col, lab, dash) {
+      if (v == null) return;
+      var y = Y(v);
+      x.strokeStyle = col; x.lineWidth = 1.2; x.setLineDash(dash || [4, 3]);
+      x.beginPath(); x.moveTo(p.l, y); x.lineTo(w - p.r, y); x.stroke(); x.setLineDash([]);
+      x.fillStyle = col; x.font = "10px Inter"; x.textAlign = "left";
+      x.fillText(lab + " " + v.toFixed(2), w - p.r + 4, y + 3);
+    }
+    ref(d.close, "#e6e9ee", "现价");
+    ref(vp.avg_cost, "#b07cf0", "成本");
+    ref(vp.poc, "rgba(217,169,74,.9)", "POC", [2, 3]);
+
+    x.font = "10px Inter"; x.textAlign = "right"; x.fillStyle = C.dim;
+    for (var i = 0; i <= 4; i++) {
+      var v = lo + (hi - lo) * i / 4; x.fillText(v.toFixed(1), w - p.r - 2, Y(v) + 3);
+    }
+  }
+
+  function drawEq(d) {
+    var g = prep($("cvEq"), 290), x = g.x, w = g.w, h = g.h;
+    var e = d.eq_curve;
+    if (!e || !e.d || e.d.length < 2) {
+      x.fillStyle = C.dim; x.font = "12px Inter"; x.textAlign = "center";
+      x.fillText("历史长度不足，无法绘制净值曲线", w / 2, h / 2);
+      return;
+    }
+    var n = e.d.length, p = { t: 14, r: 52, b: 26, l: 6 };
+    var iw = w - p.l - p.r, ih = h - p.t - p.b;
+    var all = e.s.concat(e.b, e.ls || []).filter(function (v) { return v != null; });
+    var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = (hi - lo) * 0.08 || 0.05;
+    var X = function (i) { return p.l + iw * i / (n - 1); };
+    var Y = function (v) { return p.t + ih * (1 - (v - lo + pad) / (hi - lo + 2 * pad)); };
+
+    x.strokeStyle = C.grid; x.font = "10px Inter"; x.fillStyle = C.dim; x.textAlign = "right";
+    for (var i = 0; i <= 4; i++) {
+      var v = lo - pad + (hi - lo + 2 * pad) * i / 4, y = Y(v);
+      x.beginPath(); x.moveTo(p.l, y); x.lineTo(w - p.r, y); x.stroke(); x.fillText(v.toFixed(2), w - p.r - 2, y - 3);
+    }
+    function dr(arr, color, lw, dash) {
+      x.strokeStyle = color; x.lineWidth = lw;
+      x.setLineDash(dash || []); x.beginPath();
+      arr.forEach(function (v, i) { if (v == null) return; i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v)); });
+      x.stroke(); x.setLineDash([]);
+    }
+    dr(e.b, "#5a6472", 1.2); dr(e.s, C.gold, 1.9);
+    if (e.ls) dr(e.ls, "#4a8cf7", 1.5, [5, 3]);
+
+    x.fillStyle = C.dim; x.textAlign = "center";
+    var step = Math.ceil(n / 6);
+    e.d.forEach(function (v, i) { if (i % step === 0) x.fillText(v.slice(2, 7), X(i), h - 8); });
+  }
+
+  // ------------------------------------------------------------------- wiring
+  $("go").onclick = run;
+  $("manual").addEventListener("keydown", function (e) { if (e.key === "Enter") run(); });
+  $("reload").onclick = function () { if (lastResult) run(); else run(); };
+
+  var rt = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () {
+      if (lastResult && !$("result").classList.contains("hidden")) {
+        drawPrice(lastResult); drawMom(lastResult); drawVP(lastResult); drawEq(lastResult);
+      }
+    }, 180);
+  });
+
+  renderChips();
+
+  // deep link: ?c=0700
+  var m = location.search.match(/[?&]c=([^&]+)/);
+  if (m) {
+    $("manual").value = decodeURIComponent(m[1]);
+    setTimeout(run, 60);
+  }
+})();

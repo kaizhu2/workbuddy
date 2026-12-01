@@ -1,0 +1,466 @@
+/* ============================================================================
+ * live/analyze.js — turns a raw {df, bench} into the full display payload.
+ *
+ * Mirrors pipe/final_pipeline.analyse() + bt2.run() exactly, but runs entirely
+ * client-side on freshly fetched data. No precomputation.
+ * ==========================================================================*/
+(function (root) {
+  "use strict";
+
+  var E = root.LiveEngine;
+
+  // ---- AI 产业链权重（来自 pipe/w_ai.json，合计 1.002）----------------------
+  // 19 项信号里只有 16 项获得非零权重；其余 3 项权重为 0，仍参与展示。
+  var W_AI = {
+    "Trend — MA structure (multi-MA)":     0.028,
+    "Trend — MA20/60 cross regime":        0.021,
+    "Momentum — MACD (12/26/9)":           0.031,
+    "Breakout — Keltner (20,2ATR)":        0.122,
+    "Breakout — Donchian 20D":             0.034,
+    "Volume — OBV trend":                  0.024,
+    "Volume — MFI (14)":                   0.095,
+    "Momentum — RSI 14 (mean-rev)":        0.051,
+    "Momentum — RSI 14 (trend-regime)":    0.146,
+    "Momentum — Stochastic (14,3)":        0.160,
+    "Momentum — Williams %R (14)":         0.054,
+    "Vol regime — ATR squeeze breakout":   0.019,
+    "Trend — Ichimoku (9/26/52)":          0.015,
+    "Trend — Aroon (25)":                  0.032,
+    "Rel. strength vs HSTECH (20D)":       0.094,
+    "Volume — Up/Down volume ratio":       0.076
+    // Trend — ADX/DMI (14), Mean-rev — Bollinger %B (20,2), Momentum — CCI (20)
+    // 三项在 AI 组训练中权重收敛到 0，仍参与展示但贡献为 0。
+  };
+
+  var CAT_ORDER = ["趋势", "动量", "均值回归", "突破", "量能", "波动", "相对强弱"];
+
+  // ---- 执行假设（与离线管线完全一致）--------------------------------------
+  var EXEC = {
+    fill: "t+1 VWAP proxy (H+L+C)/3",
+    cost_bp: 8,
+    long_band: 0.0,
+    ls_band: 0.10,
+    eq_window: "trailing 3 years"
+  };
+
+  var IS_START = "2019-01-01", IS_END = "2024-12-31", HOLD_START = "2025-01-01";
+
+  // ---------------------------------------------------------------- utilities
+  var nan = NaN;
+  function NUM(x) { return typeof x === "number" && isFinite(x); }
+  function rnd(x, d) {
+    if (!NUM(x)) return null;
+    var p = Math.pow(10, d === undefined ? 4 : d);
+    return Math.round(x * p) / p;
+  }
+  function idxOfDate(dates, target) {          // first index with date >= target
+    var lo = 0, hi = dates.length;
+    while (lo < hi) { var m = (lo + hi) >> 1; if (dates[m] < target) lo = m + 1; else hi = m; }
+    return lo;
+  }
+  function lastIdxOnOrBefore(dates, target) {  // last index with date <= target
+    var lo = 0, hi = dates.length;
+    while (lo < hi) { var m = (lo + hi) >> 1; if (dates[m] <= target) lo = m + 1; else hi = m; }
+    return lo - 1;
+  }
+
+  // -------------------------------------------------------------- signal cache
+  function scoreAll(o) {
+    var cache = {}, names = [];
+    for (var name in E.SIGNALS) {
+      if (!Object.prototype.hasOwnProperty.call(E.SIGNALS, name)) continue;
+      names.push(name);
+      cache[name] = E.scoreSeries(o, E.SIGNALS[name][1]);
+    }
+    return { cache: cache, names: names };
+  }
+
+  function composite(cache, w) {
+    var n = 0;
+    for (var k in cache) if (cache[k].length > n) n = cache[k].length;
+    var tot = new Array(n).fill(0), ws = 0;
+    for (var name in w) {
+      var wt = w[name];
+      if (!(wt > 0)) continue;
+      ws += wt;
+      var s = cache[name];
+      for (var i = 0; i < n; i++) {
+        var v = s ? s[i] : nan;
+        if (NUM(v)) tot[i] += v * wt;
+      }
+    }
+    return ws > 0 ? tot.map(function (x) { return x / ws; }) : tot;
+  }
+
+  // ------------------------------------------------------------- percentile
+  /** Percentile rank of the last value within its full history (0..100). */
+  function pctileOfLast(arr) {
+    var cur = arr[arr.length - 1];
+    if (!NUM(cur)) return null;
+    var less = 0, tot = 0;
+    for (var i = 0; i < arr.length; i++) {
+      var v = arr[i];
+      if (!NUM(v)) continue;
+      tot++;
+      if (v < cur) less++;
+    }
+    return tot ? (less / tot) * 100 : null;
+  }
+
+  // ---------------------------------------------------------------- IC helper
+  function icAll(o, df, comp, dates, from, to, h) {
+    var a = idxOfDate(dates, from), b = lastIdxOnOrBefore(dates, to);
+    if (a < 0 || b < 0 || b <= a) return null;
+    var v = E.icOf(comp, df, a, b, h);
+    return NUM(v) ? v : null;
+  }
+
+  // ============================================================== main entry
+  /**
+   * @param {object} df     {index,open,high,low,close,volume,n}
+   * @param {number[]} benchClose aligned HSTECH closes (same length as df)
+   * @param {object} meta   {code,name,bars,from,to}
+   */
+  function analyse(df, benchClose, meta) {
+    var o = E.prep(df, benchClose);
+    var sa = scoreAll(o);
+    var comp = composite(sa.cache, W_AI);
+
+    var n = df.close.length, last = n - 1;
+    var dates = df.index;
+
+    // ---- date windows -----------------------------------------------------
+    var lastDate = dates[last];
+    var d1y = shiftYear(lastDate, -1);
+    var yStart = idxOfDate(dates, d1y);
+
+    var isA = idxOfDate(dates, IS_START), isB = lastIdxOnOrBefore(dates, IS_END);
+    var hA = idxOfDate(dates, HOLD_START), hB = last;
+
+    // ---- backtests --------------------------------------------------------
+    function bt(a, b, mode, band) {
+      if (b <= a) return null;
+      var r = E.run(comp, df, a, b, mode, band, EXEC.cost_bp);
+      if (!r) return null;
+      var out = {};
+      for (var k in r) out[k] = rnd(r[k], 2);
+      return out;
+    }
+
+    var btLong = { IS: bt(isA, isB, "long", EXEC.long_band), HOLD: bt(hA, hB, "long", EXEC.long_band) };
+    var btLS   = { IS: bt(isA, isB, "longshort", EXEC.ls_band), HOLD: bt(hA, hB, "longshort", EXEC.ls_band) };
+
+    // ---- equity curves (trailing 3 years for the chart) -------------------
+    var eA = Math.max(0, idxOfDate(dates, shiftYear(lastDate, -3)));
+    var eq = equityCurves(o, df, comp, eA, last);
+
+    // ---- IC ---------------------------------------------------------------
+    var ic = { all: icAll(o, df, comp, dates, IS_START, lastDate, 5),
+               is: icAll(o, df, comp, dates, IS_START, IS_END, 5),
+               hold: icAll(o, df, comp, dates, HOLD_START, lastDate, 5) };
+
+    // ---- YTD excess -------------------------------------------------------
+    var ytd = ytdStats(o, df, comp, dates, last);
+
+    // ---- indicator cards --------------------------------------------------
+    var cards = [];
+    for (var i = 0; i < sa.names.length; i++) {
+      var nm = sa.names[i];
+      var w = (W_AI[nm] || 0) * 100;
+      var s = sa.cache[nm];
+      var sc = s[last];
+      var catRaw = E.SIGNALS[nm][0];
+      cards.push({
+        name: E.CN[nm] || nm,
+        raw: nm,
+        cat: E.CAT_CN[catRaw] || catRaw,
+        w: rnd(w, 1),
+        score: NUM(sc) ? rnd(sc, 3) : null,
+        pctl: pctileOfLast(s),
+        contrib: NUM(sc) ? rnd(sc * (W_AI[nm] || 0), 3) : null,
+        state: !NUM(sc) ? "—" : sc > 0.15 ? "多" : sc < -0.15 ? "空" : "中"
+      });
+    }
+    cards.sort(function (a, b) { return b.w - a.w; });
+
+    var compNow = comp[last];
+    var compP = pctileOfLast(comp);
+
+    // ---- state ------------------------------------------------------------
+    var st = "中性";
+    if (NUM(compNow)) {
+      if (compNow > EXEC.ls_band) st = "偏多";
+      if (compNow > 0.30) st = "多头";
+      if (compNow < -EXEC.ls_band) st = "偏空";
+      if (compNow < -0.30) st = "空头";
+    }
+
+    // ---- chips ------------------------------------------------------------
+    var chip = E.chipStructure(df, 500, 48);
+
+    // ---- single values ----------------------------------------------------
+    var s = {
+      Close: o.Close[last], High: o.High[last], Low: o.Low[last],
+      Open: o.Open[last], Volume: o.Volume[last]
+    };
+    var prevClose = last > 0 ? o.Close[last - 1] : nan;
+
+    var yr1 = { hi: -Infinity, hiD: null, lo: Infinity, loD: null };
+    for (var j = yStart; j <= last; j++) {
+      if (o.High[j] > yr1.hi) { yr1.hi = o.High[j]; yr1.hiD = dates[j]; }
+      if (o.Low[j] < yr1.lo)  { yr1.lo = o.Low[j];  yr1.loD = dates[j]; }
+    }
+    var ath = -Infinity, athD = null;
+    for (var g = 0; g <= last; g++) if (o.High[g] > ath) { ath = o.High[g]; athD = dates[g]; }
+
+    function retOver(k) {
+      if (last - k < 0) return null;
+      var base = o.Close[last - k];
+      return NUM(base) && base !== 0 ? rnd((s.Close / base - 1) * 100, 1) : null;
+    }
+    function retYTD() {
+      // last close of the previous calendar year
+      var yrs = +lastDate.slice(0, 4);
+      var cut = (yrs - 1) + "-12-31";
+      var k = lastIdxOnOrBefore(dates, cut);
+      if (k < 0) return null;
+      return NUM(o.Close[k]) && o.Close[k] !== 0 ? rnd((s.Close / o.Close[k] - 1) * 100, 1) : null;
+    }
+
+    var maDist = function (p) {
+      var m = o["ma" + p][last];
+      return NUM(m) && m !== 0 ? rnd((s.Close / m - 1) * 100, 1) : null;
+    };
+
+    var obvStd = stdOfRange(o.obv, Math.max(0, last - 59), last);
+    var obvMa30 = o.obv_ma30 ? o.obv_ma30[last] : nan;
+    var obvZ = NUM(o.obv[last]) && NUM(obvMa30) && obvStd ? (o.obv[last] - obvMa30) / obvStd : null;
+
+    // ---- levels -----------------------------------------------------------
+    var ATR = o.atr14[last];
+    var levels = {
+      pivot: rnd((o.High[last] + o.Low[last] + o.Close[last]) / 3, 3),
+      r1: null, s1: null, r2: null, s2: null,
+      don_hi20: o.don_hi20 ? rnd(o.don_hi20[last], 3) : null,
+      don_lo20: o.don_lo20 ? rnd(o.don_lo20[last], 3) : null,
+      don_hi55: o.don_hi55 ? rnd(o.don_hi55[last], 3) : null,
+      don_lo55: o.don_lo55 ? rnd(o.don_lo55[last], 3) : null,
+      cloud_a: o.cloud_a ? rnd(o.cloud_a[last], 3) : null,
+      cloud_b: o.cloud_b ? rnd(o.cloud_b[last], 3) : null,
+      bb_up: rnd(o.bb_up[last], 3), bb_lo: rnd(o.bb_lo[last], 3)
+    };
+    var P = levels.pivot;
+    if (NUM(P) && NUM(ATR)) {
+      levels.r1 = rnd(P + 1.0 * ATR, 3); levels.s1 = rnd(P - 1.0 * ATR, 3);
+      levels.r2 = rnd(P + 2.0 * ATR, 3); levels.s2 = rnd(P - 2.0 * ATR, 3);
+    }
+
+    // ---- relative performance --------------------------------------------
+    var rel = [];
+    [["1W", 5], ["1M", 21], ["3M", 63], ["6M", 126]].forEach(function (p) {
+      var k = p[1];
+      if (last - k < 0) return;
+      var sc0 = o.Close[last - k], b0 = o._bench[last - k], b1 = o._bench[last];
+      if (!NUM(sc0) || !NUM(b0) || !NUM(b1) || b0 === 0 || sc0 === 0) return;
+      var v = ((s.Close / sc0 - 1) - (b1 / b0 - 1)) * 100;
+      rel.push({ p: p[0], v: rnd(v, 1) });
+    });
+
+    // ---- beta / corr ------------------------------------------------------
+    var bc = { beta250: beta(o.Close, o._bench, last, 250), corr60: corr(o.Close, o._bench, last, 60) };
+
+    var benchStart = o._bench[0], benchNow = o._bench[last];
+    var benchRet = NUM(benchStart) && NUM(benchNow) && benchStart !== 0 ? rnd((benchNow / benchStart - 1) * 100, 1) : null;
+
+    return {
+      ticker: meta.code + ".HK",
+      code: meta.code,
+      name_cn: meta.name,
+      bars: meta.bars,
+      start: meta.from,
+      last_date: lastDate,
+      close: rnd(s.Close, 3),
+      chg_pct: NUM(prevClose) && prevClose !== 0 ? rnd((s.Close / prevClose - 1) * 100, 2) : null,
+      w52_high: rnd(yr1.hi, 3), w52_low: rnd(yr1.lo, 3),
+      w52_high_date: yr1.hiD, w52_low_date: yr1.loD,
+      ath: rnd(ath, 3), ath_date: athD,
+      from_ath: rnd((s.Close / ath - 1) * 100, 1),
+      from_52h: NUM(yr1.hi) ? rnd((s.Close / yr1.hi - 1) * 100, 1) : null,
+      from_52l: NUM(yr1.lo) ? rnd((s.Close / yr1.lo - 1) * 100, 1) : null,
+      rsi: rnd(o.rsi14[last], 1), atrp: rnd(o.atrp[last], 2), hv20: rnd(o.hv20[last], 1),
+      macd_hist: rnd(o.macd_hist[last], 3), adx: rnd(o.adx[last], 1),
+      pdi: rnd(o.pdi[last], 1), mdi: rnd(o.mdi[last], 1),
+      vol_ratio: rnd(o.relvol ? o.relvol[last] : null, 2),
+      mfi: rnd(o.mfi[last], 1), atr: rnd(o.atr14[last], 3),
+      pctb: rnd(o.pctb[last], 2), stoch_k: rnd(o.stoch_k[last], 1),
+      willr: rnd(o.willr[last], 1), cci: rnd(o.cci[last], 1),
+      obv_z: rnd(obvZ, 2),
+      ret_1W: retOver(5), ret_1M: retOver(21), ret_3M: retOver(63), ret_6M: retOver(126),
+      ret_YTD: retYTD(),
+      ma5: rnd(o.ma5[last], 3), ma5_dist: maDist(5),
+      ma20: rnd(o.ma20[last], 3), ma20_dist: maDist(20),
+      ma60: rnd(o.ma60[last], 3), ma60_dist: maDist(60),
+      ma120: rnd(o.ma120[last], 3), ma120_dist: maDist(120),
+      ma250: rnd(o.ma250[last], 3), ma250_dist: maDist(250),
+      ma20_slope: rnd(o.ma20_slope[last], 2), ma60_slope: rnd(o.ma60_slope[last], 2),
+      stack: o.ma_bull_stack[last] ? "bull" : o.ma_bear_stack[last] ? "bear" : "mixed",
+      levels: levels,
+      beta250: rnd(bc.beta250, 2), corr60: rnd(bc.corr60, 2),
+      ret_total: rnd((s.Close / o.Close[0] - 1) * 100, 1),
+      bench_HSTECH: benchRet,
+      rel_perf: rel,
+      comp: rnd(compNow, 4),
+      comp_pctile: compP === null ? null : rnd(compP, 0),
+      comp_20d_ago: last >= 20 ? rnd(comp[last - 20], 4) : null,
+      comp_60d_ago: last >= 60 ? rnd(comp[last - 60], 4) : null,
+      ic_all: rnd(ic.all, 4), ic_is: rnd(ic.is, 4), ic_hold: rnd(ic.hold, 4),
+      ex_ytd_long: ytd.exLong, ytd_long: ytd.long, bh_ytd: ytd.bh,
+      ex_ytd_ls: ytd.exLs, ytd_ls: ytd.ls,
+      bt: btLong, btLS: btLS,
+      eq_curve: eq,
+      cards: cards,
+      state: st,
+      chart: chartSeries(o, comp, dates, Math.max(0, last - 520), last),
+      chip: chip,
+      _comp: comp, _o: o, _dates: dates
+    };
+  }
+
+  // --------------------------------------------------------------- sub-helpers
+  function shiftYear(dateStr, delta) {
+    var y = +dateStr.slice(0, 4) + delta;
+    var md = dateStr.slice(5);
+    // clamp Feb-29
+    if (md === "02-29" && !isLeap(y)) md = "02-28";
+    return y + "-" + md;
+  }
+  function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+
+  function stdOfRange(a, i0, i1) {
+    var m = 0, c = 0;
+    for (var i = i0; i <= i1; i++) if (NUM(a[i])) { m += a[i]; c++; }
+    if (c < 2) return null;
+    m /= c;
+    var ss = 0;
+    for (var j = i0; j <= i1; j++) if (NUM(a[j])) ss += (a[j] - m) * (a[j] - m);
+    return Math.sqrt(ss / (c - 1));
+  }
+
+  function beta(px, bm, last, win) {
+    var i0 = Math.max(1, last - win + 1);
+    var xs = [], ys = [];
+    for (var i = i0; i <= last; i++) {
+      if (!NUM(px[i]) || !NUM(px[i - 1]) || !NUM(bm[i]) || !NUM(bm[i - 1])) continue;
+      if (px[i - 1] === 0 || bm[i - 1] === 0) continue;
+      xs.push(px[i] / px[i - 1] - 1); ys.push(bm[i] / bm[i - 1] - 1);
+    }
+    if (xs.length < 20) return null;
+    var mx = mean(xs), my = mean(ys), sxy = 0, sxx = 0;
+    for (var k = 0; k < xs.length; k++) { sxy += (xs[k] - mx) * (ys[k] - my); sxx += (xs[k] - mx) * (xs[k] - mx); }
+    return sxx ? sxy / sxx : null;
+  }
+  function corr(px, bm, last, win) {
+    var i0 = Math.max(1, last - win + 1);
+    var xs = [], ys = [];
+    for (var i = i0; i <= last; i++) {
+      if (!NUM(px[i]) || !NUM(px[i - 1]) || !NUM(bm[i]) || !NUM(bm[i - 1])) continue;
+      if (px[i - 1] === 0 || bm[i - 1] === 0) continue;
+      xs.push(px[i] / px[i - 1] - 1); ys.push(bm[i] / bm[i - 1] - 1);
+    }
+    if (xs.length < 20) return null;
+    var mx = mean(xs), my = mean(ys), sxy = 0, sxx = 0, syy = 0;
+    for (var k = 0; k < xs.length; k++) {
+      var a = xs[k] - mx, b = ys[k] - my; sxy += a * b; sxx += a * a; syy += b * b;
+    }
+    return sxx && syy ? sxy / Math.sqrt(sxx * syy) : null;
+  }
+  function mean(a) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return s / a.length; }
+
+  // ---- equity curves -------------------------------------------------------
+  function equityCurves(o, df, comp, a, b) {
+    if (b <= a) return null;
+    var rL = E.run(comp, df, a, b, "long", 0.0, EXEC.cost_bp);
+    var rS = E.run(comp, df, a, b, "longshort", EXEC.ls_band, EXEC.cost_bp);
+    // rebuild daily paths (E.run returns scalars only, so recompute here)
+    var path = buildPaths(comp, df, a, b);
+    return {
+      d: o.index.slice(a, b + 1),
+      s: path.long,
+      ls: path.ls,
+      b: path.bh,
+      span: rL ? o.index[a] + "~" + o.index[b] : null
+    };
+  }
+
+  function buildPaths(comp, df, a, b) {
+    var n = df.close.length, vw = E.vwapProxy(df);
+    var px = vw.map(function (x, i) { return i + 1 < n ? vw[i + 1] : nan; });
+    function posOf(mode, band) {
+      var p = new Array(n).fill(0);
+      for (var i = 0; i < n; i++) {
+        var c = comp[i];
+        if (!NUM(c)) continue;
+        if (c > band) p[i] = 1;
+        else if (mode === "longshort" && c < -band) p[i] = -1;
+      }
+      return p;
+    }
+    function pathFrom(pos) {
+      var held = pos.map(function (p, i) { return i > 0 ? pos[i - 1] : 0; });
+      var eq = 1, out = [];
+      for (var i = a; i <= b; i++) {
+        var x = px[i], y = px[i + 1];
+        var fwd = NUM(x) && NUM(y) && x !== 0 ? y / x - 1 : 0;
+        var turn = i > 0 ? Math.abs(held[i] - held[i - 1]) : Math.abs(held[i]);
+        eq *= 1 + held[i] * fwd - turn * (EXEC.cost_bp / 1e4);
+        out.push(+eq.toFixed(4));
+      }
+      return out;
+    }
+    var bh = [], beq = 1, first = true;
+    for (var i = a; i <= b; i++) {
+      if (first) { bh.push(1); first = false; continue; }
+      var x = px[i], y = px[i + 1];
+      var r = NUM(x) && NUM(y) && x !== 0 ? y / x - 1 : 0;
+      beq *= 1 + r; bh.push(+beq.toFixed(4));
+    }
+    return { long: pathFrom(posOf("long", 0.0)), ls: pathFrom(posOf("longshort", EXEC.ls_band)), bh: bh };
+  }
+
+  // ---- YTD stats -----------------------------------------------------------
+  function ytdStats(o, df, comp, dates, last) {
+    var lastDate = dates[last];
+    var yrs = +lastDate.slice(0, 4);
+    var yStartDate = yrs + "-01-01";
+    var a = idxOfDate(dates, yStartDate), b = last;
+    if (b <= a) return { long: null, ls: null, bh: null, exLong: null, exLs: null };
+    var rL = E.run(comp, df, a, b, "long", 0.0, EXEC.cost_bp);
+    var rS = E.run(comp, df, a, b, "longshort", EXEC.ls_band, EXEC.cost_bp);
+    if (!rL) return { long: null, ls: null, bh: null, exLong: null, exLs: null };
+    var longR = rnd((rL.CAGR || 0), 2);  // short window: report cumulative-equivalent via curve below
+    // use actual cumulative return over the window instead of CAGR
+    var p = buildPaths(comp, df, a, b);
+    var cumLong = (p.long[p.long.length - 1] - 1) * 100;
+    var cumLs = (p.ls[p.ls.length - 1] - 1) * 100;
+    var cumBh = (p.bh[p.bh.length - 1] - 1) * 100;
+    return {
+      long: rnd(cumLong, 2), ls: rnd(cumLs, 2), bh: rnd(cumBh, 2),
+      exLong: rnd(cumLong - cumBh, 2), exLs: rnd(cumLs - cumBh, 2)
+    };
+  }
+
+  // ---- chart series --------------------------------------------------------
+  function chartSeries(o, comp, dates, a, b) {
+    var pick = function (arr) { return arr.slice(a, b + 1).map(function (x) { return NUM(x) ? +x.toFixed(4) : null; }); };
+    return {
+      d: dates.slice(a, b + 1),
+      o: pick(o.Open), h: pick(o.High), l: pick(o.Low), c: pick(o.Close),
+      ma20: pick(o.ma20), ma60: pick(o.ma60), ma250: pick(o.ma250),
+      vol: pick(o.Volume), rsi: pick(o.rsi14), hist: pick(o.macd_hist),
+      comp: pick(comp)
+    };
+  }
+
+  root.LiveAnalyze = { analyse: analyse, W_AI: W_AI, EXEC: EXEC, CAT_ORDER: CAT_ORDER,
+                       IS_START: IS_START, IS_END: IS_END, HOLD_START: HOLD_START };
+})(typeof window !== "undefined" ? window : this);

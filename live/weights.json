@@ -1,0 +1,180 @@
+{
+ "ai": [
+  {
+   "raw": "Trend — MA structure (multi-MA)",
+   "name": "趋势 — 均线结构（多均线）",
+   "cat": "趋势",
+   "w": 0.027999999999999997
+  },
+  {
+   "raw": "Trend — MA20/60 cross regime",
+   "name": "趋势 — MA20/60 交叉状态",
+   "cat": "趋势",
+   "w": 0.021
+  },
+  {
+   "raw": "Momentum — MACD (12/26/9)",
+   "name": "动量 — MACD（12/26/9）",
+   "cat": "动量",
+   "w": 0.031
+  },
+  {
+   "raw": "Breakout — Keltner (20,2ATR)",
+   "name": "突破 — 肯特纳通道",
+   "cat": "突破",
+   "w": 0.122
+  },
+  {
+   "raw": "Breakout — Donchian 20D",
+   "name": "突破 — 唐奇安通道（20日）",
+   "cat": "突破",
+   "w": 0.034
+  },
+  {
+   "raw": "Volume — OBV trend",
+   "name": "量能 — OBV 趋势",
+   "cat": "量能",
+   "w": 0.024
+  },
+  {
+   "raw": "Volume — MFI (14)",
+   "name": "量能 — 资金流量指标 MFI",
+   "cat": "量能",
+   "w": 0.095
+  },
+  {
+   "raw": "Momentum — RSI 14 (mean-rev)",
+   "name": "动量 — RSI（均值回归）",
+   "cat": "均值回归",
+   "w": 0.051
+  },
+  {
+   "raw": "Momentum — RSI 14 (trend-regime)",
+   "name": "动量 — RSI（趋势状态）",
+   "cat": "动量",
+   "w": 0.146
+  },
+  {
+   "raw": "Momentum — Stochastic (14,3)",
+   "name": "动量 — 随机指标 KD",
+   "cat": "均值回归",
+   "w": 0.16
+  },
+  {
+   "raw": "Momentum — Williams %R (14)",
+   "name": "动量 — 威廉 %R",
+   "cat": "均值回归",
+   "w": 0.054000000000000006
+  },
+  {
+   "raw": "Vol regime — ATR squeeze breakout",
+   "name": "波动率 — ATR 收敛突破",
+   "cat": "波动率",
+   "w": 0.019
+  },
+  {
+   "raw": "Trend — Ichimoku (9/26/52)",
+   "name": "趋势 — 一目均衡表",
+   "cat": "趋势",
+   "w": 0.015
+  },
+  {
+   "raw": "Trend — Aroon (25)",
+   "name": "趋势 — Aroon",
+   "cat": "趋势",
+   "w": 0.032
+  },
+  {
+   "raw": "Rel. strength vs HSTECH (20D)",
+   "name": "相对强弱 vs 恒生科技（20日）",
+   "cat": "相对强弱",
+   "w": 0.094
+  },
+  {
+   "raw": "Volume — Up/Down volume ratio",
+   "name": "量能 — 涨跌量比",
+   "cat": "量能",
+   "w": 0.076
+  }
+ ],
+ "other": [
+  {
+   "raw": "Trend — MA structure (multi-MA)",
+   "name": "趋势 — 均线结构（多均线）",
+   "cat": "趋势",
+   "w": 0.033
+  },
+  {
+   "raw": "Trend — ADX/DMI (14)",
+   "name": "趋势 — ADX/DMI（14）",
+   "cat": "趋势",
+   "w": 0.048
+  },
+  {
+   "raw": "Mean-rev — Bollinger %B (20,2)",
+   "name": "均值回归 — 布林带 %B",
+   "cat": "均值回归",
+   "w": 0.005
+  },
+  {
+   "raw": "Breakout — Donchian 20D",
+   "name": "突破 — 唐奇安通道（20日）",
+   "cat": "突破",
+   "w": 0.067
+  },
+  {
+   "raw": "Volume — OBV trend",
+   "name": "量能 — OBV 趋势",
+   "cat": "量能",
+   "w": 0.084
+  },
+  {
+   "raw": "Volume — MFI (14)",
+   "name": "量能 — 资金流量指标 MFI",
+   "cat": "量能",
+   "w": 0.157
+  },
+  {
+   "raw": "Momentum — RSI 14 (mean-rev)",
+   "name": "动量 — RSI（均值回归）",
+   "cat": "均值回归",
+   "w": 0.11800000000000001
+  },
+  {
+   "raw": "Momentum — Stochastic (14,3)",
+   "name": "动量 — 随机指标 KD",
+   "cat": "均值回归",
+   "w": 0.061
+  },
+  {
+   "raw": "Trend — Ichimoku (9/26/52)",
+   "name": "趋势 — 一目均衡表",
+   "cat": "趋势",
+   "w": 0.066
+  },
+  {
+   "raw": "Trend — Aroon (25)",
+   "name": "趋势 — Aroon",
+   "cat": "趋势",
+   "w": 0.153
+  },
+  {
+   "raw": "Momentum — CCI (20)",
+   "name": "动量 — CCI（20）",
+   "cat": "动量",
+   "w": 0.157
+  },
+  {
+   "raw": "Rel. strength vs HSTECH (20D)",
+   "name": "相对强弱 vs 恒生科技（20日）",
+   "cat": "相对强弱",
+   "w": 0.02
+  },
+  {
+   "raw": "Volume — Up/Down volume ratio",
+   "name": "量能 — 涨跌量比",
+   "cat": "量能",
+   "w": 0.031
+  }
+ ]
+}
