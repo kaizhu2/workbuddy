@@ -64,6 +64,15 @@ tbody tr.total td{font-weight:700;border-top:1px solid var(--line);background:#1
 .tag.buy{background:rgba(241,84,63,.14);color:var(--red)}
 .tag.sell{background:rgba(47,191,113,.14);color:var(--green)}
 .tag.neu{background:#252b34;color:var(--dim)}
+.tag.ai{background:rgba(217,169,74,.16);color:var(--gold)}
+.tag.ot{background:#222932;color:#8a94a3}
+.gtabs{display:flex;gap:8px;margin:0 0 12px}
+.gtab{background:#161b21;border:1px solid var(--line);color:var(--dim);border-radius:8px;
+  padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;
+  transition:all .15s}
+.gtab em{font-style:normal;font-weight:400;font-size:11px;opacity:.7;margin-left:6px}
+.gtab:hover{border-color:#3a444f;color:var(--ink)}
+.gtab.on{background:rgba(217,169,74,.12);border-color:var(--gold);color:var(--gold)}
 .bar{position:relative;height:7px;border-radius:4px;background:#252b34;overflow:hidden;min-width:70px}
 .bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--gold)}
 
@@ -215,12 +224,13 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   <ol style="margin:0;padding-left:20px;font-size:13.5px" id="method"></ol>
 </div>
 
-<h2>指标权重 · 滚动样本外校准</h2>
+<h2>指标权重 · 双权重体系（AI 产业链 / 其他）</h2>
+<div class="gtabs" id="gtabs"></div>
 <div class="panel" style="padding:0;overflow:auto"><table id="wtable"></table></div>
 <div class="note" id="wfnote"></div>
 
 <footer>
-  数据来源：腾讯财经（前复权日线）· 基准：恒生科技指数（HSTECH）· 生成时间 <span id="gen"></span><br>
+  数据来源：腾讯财经日线 · 基准：恒生科技指数（HSTECH）· 生成时间 <span id="gen"></span><br>
   本页面为量化研究演示，不构成投资建议。港股波动剧烈，历史统计规律不保证未来有效，任何交易请结合基本面与风险管理。
 </footer>
 </div>
@@ -229,7 +239,8 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <script>
 // ============ payload (injected) ============
 const DATA = window.__PAYLOAD__ || {stocks:{}, weights:[], wf_summary:[], wf_total:{}};
-const ORDER = ["9903.HK","6082.HK","9988.HK","0700.HK","9999.HK","9626.HK","1810.HK","1347.HK","0981.HK","3330.HK"];
+const ORDER = ["0981.HK","1347.HK","0522.HK","0992.HK","1888.HK","6869.HK","9903.HK","6082.HK","2513.HK",
+               "0700.HK","9988.HK","3690.HK","1810.HK","9999.HK","9626.HK","1211.HK","9868.HK","2382.HK","2018.HK","3858.HK","3330.HK"];
 const map = k => k.replace(".HK","");
 const fmt = (v,d=2) => (v===null||v===undefined||isNaN(v)) ? "—" : Number(v).toFixed(d);
 const pct = (v,d=1) => (v===null||v===undefined||isNaN(v)) ? "—" : (v>0?"+":"")+Number(v).toFixed(d)+"%";
@@ -254,14 +265,16 @@ function renderOverview(){
   const keys = Object.keys(DATA.stocks);
   const ord = ORDER.filter(k=>keys.includes(k)).concat(keys.filter(k=>!ORDER.includes(k)));
   let h = `<thead><tr>
-    <th>代码</th><th>名称</th><th>收盘</th><th>日涨跌</th><th>YTD</th><th>距52周高</th>
+    <th>代码</th><th>名称</th><th>分组</th><th>收盘</th><th>日涨跌</th><th>YTD</th><th>距52周高</th>
     <th>RSI</th><th>ADX</th><th>MA20</th><th>MA60</th><th>综合评分</th><th>分位</th><th>状态</th><th>筹码获利盘</th><th>做多Sharpe</th><th>多空Sharpe</th>
     </tr></thead><tbody>`;
   ord.forEach(k=>{
     const d = DATA.stocks[k];
     const st = d.state, tag = (st.includes("多"))?"buy":(st.includes("空"))?"sell":"neu";
+    const isAI = d.group==="ai";
     h += `<tr style="cursor:pointer" onclick="show('${k}')">
       <td>${d.code}</td><td>${d.name_cn}</td>
+      <td><span class="tag ${isAI?"ai":"ot"}">${isAI?"AI":"其他"}</span></td>
       <td class="num">${fmt(d.close,2)}</td>
       <td class="num ${cls(d.chg_pct)}">${pct(d.chg_pct,2)}</td>
       <td class="num ${cls(d.ret_YTD)}">${pct(d.ret_YTD,1)}</td>
@@ -642,9 +655,19 @@ function renderReading(d){
   document.getElementById("reading").innerHTML = txt.join("<br>");
 }
 
+let wgView = "ai";
 function renderWeights(){
-  const w = DATA.weights || [];
+  const G = DATA.groups || {};
+  const g = G[wgView] || {};
+  const w = g.weights || [];
   const maxW = Math.max(...w.map(x=>x.w));
+  const nm = k => k==="ai" ? "AI 产业链" : "其他标的";
+  const tabs = Object.keys(G).map(k=>{
+    const gg = G[k];
+    return `<button class="gtab ${k===wgView?"on":""}" data-g="${k}">${nm(k)}
+      <em>${(gg.tickers||[]).length} 只</em></button>`;
+  }).join("");
+  document.getElementById("gtabs").innerHTML = tabs;
   document.getElementById("wtable").innerHTML =
     `<thead><tr><th>指标</th><th>类别</th><th>权重%</th><th>权重条</th></tr></thead><tbody>`+
     w.map(x=>`<tr><td>${x.name}</td><td style="text-align:left;color:var(--dim)">${x.cat}</td>
@@ -652,31 +675,37 @@ function renderWeights(){
       <td style="text-align:left"><div class="bar"><i style="width:${(x.w/maxW*100).toFixed(0)}%"></i></div></td>
       </tr>`).join("")+`</tbody>`;
 
-  const o = DATA.opt || {};
-  const b = o.baseline || {};
-  const fd = (a) => (a||[]).join(" / ");
+  const b = g.baseline || {};
+  const fd = (a) => (a||[]).map(x=>fmt(x,2)).join(" / ");
+  const tick = (g.tickers||[]).map(k=>DATA.stocks[k]?DATA.stocks[k].name_cn:k).join("、");
   document.getElementById("wfnote").innerHTML =
-    `<b>优化目标：</b>不再用「IC 排序」定权重，而是直接优化<b>交易表现的加权目标</b>——`+
-    `做多 Sharpe + 0.45×多空 Sharpe + 0.35×IC，并在 5 个互不重叠的时间折上分别计算，`+
-    `任一时间折失去优势就重罚（避免只在一段行情里有效）。<br>`+
-    `<b>搜索方式：</b>Dirichlet 随机重启 + 坐标细化，全程强制类别上限 30%、单指标上限 16%，`+
-    `并向等权做 L1 收缩，防止权重塌缩到 2–3 个指标。<br>`+
-    `<b>提升幅度：</b>等权基准（优化前）做多 Sharpe <b>${fmt(b.sharpe_long,2)}</b>、多空 Sharpe <b>${fmt(b.sharpe_ls,2)}</b>；`+
-    `优化后做多 <b>${fmt(o.sharpe_long,2)}</b>、多空 <b>${fmt(o.sharpe_ls,2)}</b>。<br>`+
-    `<b>分折均值 Sharpe（等权 → 优化后）：</b>${fd(b.fold_mean)} → <b>${fd(o.fold_mean)}</b><br>`+
-    `<b>样本区间：</b>${o.window||"—"}，5 折为 ${(o.folds||[]).map(f=>f[0].slice(0,7)+"~"+f[1].slice(0,7)).join("、")}。`+
+    `<b>为何分两套权重：</b>AI 产业链标的（${(G.ai&&G.ai.tickers||[]).length} 只）涨跌主要由资本开支、订单与算力供需驱动，`+
+    `趋势与突破类信号的解释力明显强于成熟制造与平台股；若共用一套权重，等于强迫两类标的互相妥协。`+
+    `因此对 <b>AI 产业链</b> 与 <b>其他标的</b> 分别独立训练 19 项指标的权重。<br>`+
+    `<b>本组训练样本：</b>${tick||"—"}。<br>`+
+    `<b>优化目标：</b>做多 Sharpe + 0.45×多空 Sharpe + 0.35×IC，在 5 个互不重叠的时间折上分别计算，`+
+    `任一时间折失去优势就重罚；全程强制类别上限 30%、单指标上限 16%，并向等权做 L1 收缩。<br>`+
+    `<b>提升幅度（等权 → 优化后）：</b>做多 Sharpe <b>${fmt(b.sharpe_long,2)} → ${fmt(g.sharpe_long,2)}</b>`+
+    `，多空 Sharpe <b>${fmt(b.sharpe_ls,2)} → ${fmt(g.sharpe_ls,2)}</b>。<br>`+
+    `<b>分折均值 Sharpe：</b>${fd(b.fold_mean)} → <b>${fd(g.fold_mean)}</b><br>`+
+    `<b>样本区间：</b>${DATA.window||"—"}，5 折为 ${(DATA.folds||[]).map(f=>f[0].slice(0,7)+"~"+f[1].slice(0,7)).join("、")}。`+
     `2025 年及以后的数据在优化过程中<u>从未被读取</u>。`;
+  document.querySelectorAll(".gtab").forEach(btn=>{
+    btn.onclick = () => { wgView = btn.dataset.g; renderWeights(); };
+  });
 }
 
 function renderMethod(){
-  const o = DATA.opt || {};
+  const G = DATA.groups || {};
+  const nAI = (G.ai && G.ai.tickers || []).length, nOt = (G.other && G.other.tickers || []).length;
   const items = [
-    "<b>数据</b>：腾讯财经前复权日线，基准为恒生科技指数；短历史标的（2026 年上市）单独标注。",
+    "<b>数据</b>：腾讯财经日线，基准为恒生科技指数。价格以原始成交价为准，仅在检测到单日跌幅超过 40%（送股/拆股造成的假跌，例如比亚迪 2025-06-10 由 397 变为 135）时回溯修正；腾讯的「前复权」序列在高股息标的上会出现负价格，故不作价格来源。",
     "<b>19 项指标</b>：覆盖趋势（多均线结构、MA20/60 状态、ADX/DMI、一目均衡、Aroon）、动量（MACD、RSI 双向、KD、%R、CCI）、均值回归（布林 %B）、突破（唐奇安、肯特纳、ATR 收敛）、量能（OBV、MFI、涨跌量比）与相对强弱。",
-    "<b>成交价假设（本次核心修订）</b>：信号在 t 日收盘后生成，<b>t+1 日以当日均价成交</b>。均价用 (最高+最低+收盘)/3 近似 VWAP，因为真实的成交量加权均价无法从日线还原。比起原先「按次日收盘价成交」，这一假设消除了「用收盘价下单」的乐观偏差——实测同一策略夏普会下降 0.05~0.15，更接近可实现的水平。",
-    "<b>权重优化</b>：直接以交易表现（做多与多空夏普、IC 的加权和）为目标做搜索，而非只按 IC 排序。目标在 5 个时间折上分别评估并惩罚任一时间折的失效，只使用 2019–2024 数据；2025 年起为严格样本外。",
-    "<b>多空策略</b>：评分 &gt; +0.10 做多、&lt; −0.10 做空、其间空仓。港股无个股融券便利，做空腿在实盘中通常通过反向 ETF、期权或股指期货近似实现，交易成本与借券成本会显著高于做多腿，因此多空净值应视为<b>信号质量诊断</b>，而非可直接复制的收益。",
-    "<b>筹码结构</b>：把近 500 个交易日的成交量按成交价区间摊到价格轴上（以当日均价为中心做三角核，半衰期 120 日），得到持仓成本分布；据此计算平均成本、获利盘比例、POC 密集峰，以及下方的支撑位（筹码峰）与上方的压力位（套牢盘）。",
+    "<b>成交价假设</b>：信号在 t 日收盘后生成，<b>t+1 日以当日均价成交</b>。均价用 (最高+最低+收盘)/3 近似 VWAP，因为真实的成交量加权均价无法从日线还原。比起「按次日收盘价成交」，这一假设消除了乐观偏差。",
+    `<b>两套权重</b>：AI 产业链（${nAI} 只：芯片代工、光模块、服务器/PCB、模型公司）与其他标的（${nOt} 只）分别独立训练。AI 板块由资本开支与订单驱动，趋势/突破信号更有效；平台与制造股均值回归更强。两组的权重表可在下方切换查看。`,
+    "<b>权重优化</b>：直接以交易表现（做多与多空夏普、IC 的加权和）为目标做搜索，而非只按 IC 排序。目标在 5 个时间折上分别评估并惩罚任一时间折的失效，只使用 2019–2024 数据；并按「最差折」而非「平均分」挑选种子，2025 年起为严格样本外。",
+    "<b>多空策略</b>：评分 &gt; +0.10 做多、&lt; −0.10 做空、其间空仓。港股个股融券不便利，做空腿实盘通常通过反向 ETF、期权或股指期货近似，成本显著更高，因此多空净值应视为<b>信号质量诊断</b>，而非可直接复制的收益。",
+    "<b>筹码结构</b>：把近 500 个交易日的成交量按成交价区间摊到价格轴上（以当日均价为中心做三角核，半衰期 120 日），得到持仓成本分布；据此计算平均成本、获利盘比例、POC 密集峰，以及下方支撑位（筹码峰）与上方压力位（套牢盘）。",
     "<b>局限</b>：单只港股的技术指标预测力普遍偏弱，样本外夏普在 0.3–1.0 之间波动，且个股差异极大；本页展示的是「把噪音降下来后的边际优势」，不能替代基本面判断。"
   ];
   document.getElementById("method").innerHTML = items.map(t=>`<li style="margin-bottom:8px">${t}</li>`).join("");
