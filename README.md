@@ -4,7 +4,11 @@
 
 ## 在线访问
 
-GitHub Pages: `https://<your-username>.github.io/<repo-name>/`
+**GitHub Pages：<https://kaizhu2.github.io/workbuddy/>**
+
+仓库地址：<https://github.com/kaizhu2/workbuddy>
+
+> 首页尚未启用时会返回 404。首次部署需在 **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`** 保存，等待 1–3 分钟构建完成即可访问。
 
 ## 功能
 
