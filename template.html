@@ -193,7 +193,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 
 <div class="cols" style="margin-top:14px">
   <div class="panel">
-    <h3 style="margin-top:0">策略净值 vs 买入持有（2025 年起 · 样本外）</h3>
+    <h3 style="margin-top:0">策略净值 vs 买入持有（近三年）</h3>
     <canvas id="cvEq" height="290"></canvas>
     <div class="legend"><span><i style="background:var(--gold)"></i>仅做多</span><span><i style="background:var(--blue)"></i>多空对冲</span><span><i style="background:#5a6472"></i>买入持有</span></div>
   </div>
@@ -214,7 +214,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <b>执行假设：</b>信号在 t 日收盘后生成，<b>t+1 日以当日均价（VWAP 近似，取 (H+L+C)/3）成交</b>，单边成本 8bp。
 不使用 t 日或 t+1 日收盘价成交，避免「用已经看到的收盘价下单」的前视偏差。<br>
 <b>仅做多：</b>评分 &gt; 0 满仓、否则空仓。<b>多空：</b>评分 &gt; +0.10 做多、&lt; −0.10 做空、其间空仓。
-样本内＝2019–2024（权重优化区间），样本外＝2025 年至今（优化过程从未读取）。
+净值曲线统一取最近三年（截至数据日）；样本内＝2019–2024（权重优化区间），样本外＝2025 年至今（优化过程从未读取）。
 </p>
 </div>
 
