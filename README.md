@@ -4,6 +4,22 @@ Live page: https://kaizhu2.github.io/workbuddy/
 
 A single-page HTML dashboard covering 21 Hong Kong-listed technology and AI-related stocks. The page computes 19 technical indicators, generates composite scores, and provides backtest-style statistics (long-only and long/short) under a t+1 VWAP execution assumption with 8 bp one-way cost.
 
+## Live tool (any ticker)
+
+A new browser-side calculator is available at:
+
+**https://kaizhu2.github.io/workbuddy/live/index.html**
+
+Enter any Hong Kong stock code (e.g. `0700`, `1810`, `9988`) and the page will:
+
+1. Fetch the full unadjusted daily history from Tencent Finance.
+2. Repair corporate-action artefacts (bonus issues / splits) in the browser.
+3. Compute the same 19 technical signals.
+4. Combine them with the **AI-supply-chain weights** and run long-only + long/short backtests.
+5. Render price, RSI/MACD, chip-structure, equity-curve, indicator and backtest tables — entirely client-side, with no precomputed data.
+
+This means you can analyse tickers outside the original 21-stock universe; the weights are still the AI-group weights, so interpret the backtests and IC accordingly.
+
 ## Stocks covered
 
 AI supply chain: 0992, 1888, 6869, 2513, 0522, 9903, 6082, 1347, 0981  
