@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>港股技术面分析终端 · Technical Desk</title>
+<style>
+:root{
+  --bg:#0f1216; --panel:#171b21; --panel2:#1e232b; --line:#2a3039;
+  --ink:#e6e9ee; --dim:#8d97a5; --red:#f1543f; --green:#2fbf71;
+  --gold:#d9a94a; --blue:#4a8cf7;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+  font-family:"Inter","Noto Sans CJK SC","Noto Sans SC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:var(--blue);text-decoration:none}
+.wrap{max-width:1360px;margin:0 auto;padding:18px 22px 70px}
+
+/* ---------- header ---------- */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:14px 0 18px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.brand{font-size:19px;font-weight:700;letter-spacing:-.02em}
+.brand span{color:var(--gold)}
+.meta{color:var(--dim);font-size:12px;margin-left:auto;text-align:right;line-height:1.4}
+.picker{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-bottom:6px}
+select,input[type=text],button{font-family:inherit;font-size:14px}
+select,input[type=text]{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+  border-radius:7px;padding:9px 12px;outline:none;min-width:210px}
+select:focus,input:focus{border-color:var(--blue)}
+button{background:var(--blue);color:#fff;border:0;border-radius:7px;padding:9px 16px;cursor:pointer;font-weight:600}
+button:hover{filter:brightness(1.1)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--dim);font-weight:500}
+.hint{font-size:12px;color:var(--dim)}
+.err{color:var(--red);font-size:13px;min-height:18px}
+
+/* ---------- cards ---------- */
+.grid{display:grid;gap:12px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:16px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+.kpi .l{font-size:11px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+.kpi .v{font-size:21px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:11px;color:var(--dim);margin-top:2px}
+.up{color:var(--red)}.down{color:var(--green)}.flat{color:var(--dim)}
+
+h2{font-size:15px;font-weight:700;letter-spacing:.01em;margin:30px 0 12px;padding-left:10px;
+  border-left:3px solid var(--gold);display:flex;align-items:center;gap:9px}
+h2 em{font-style:normal;font-weight:400;font-size:12px;color:var(--dim)}
+h3{font-size:13px;font-weight:600;color:var(--dim);margin:18px 0 8px;letter-spacing:.03em}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.cols{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}
+@media(max-width:980px){.cols{grid-template-columns:1fr}}
+
+/* ---------- tables ---------- */
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:right;color:var(--dim);font-weight:600;font-size:11.5px;letter-spacing:.03em;
+  padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap;background:transparent}
+td{text-align:right;padding:7px 9px;border-bottom:1px solid #22272e}
+th:first-child,td:first-child{text-align:left}
+tbody tr:hover{background:#1c222a}
+td.num{font-variant-numeric:tabular-nums}
+tbody tr.total td{font-weight:700;border-top:1px solid var(--line);background:#1a1f26}
+.tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:600;line-height:1.7}
+.tag.buy{background:rgba(241,84,63,.14);color:var(--red)}
+.tag.sell{background:rgba(47,191,113,.14);color:var(--green)}
+.tag.neu{background:#252b34;color:var(--dim)}
+.bar{position:relative;height:7px;border-radius:4px;background:#252b34;overflow:hidden;min-width:70px}
+.bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--gold)}
+
+/* ---------- score rows ---------- */
+.srow{display:grid;grid-template-columns:1fr 46px 62px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #22272e}
+.srow .n{font-size:12.5px}
+.srow .n small{display:block;color:var(--dim);font-size:10.5px}
+.srow .b{height:8px;background:#252b34;border-radius:4px;position:relative;overflow:hidden}
+.srow .b i{position:absolute;top:0;bottom:0;left:50%;border-radius:2px}
+.srow .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;font-size:12.5px}
+
+/* ---------- verdict ---------- */
+.verdict{display:grid;grid-template-columns:150px 1fr;gap:20px;align-items:center}
+.gauge{text-align:center}
+.gauge .big{font-size:34px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.gauge .lbl{font-size:11px;color:var(--dim);letter-spacing:.06em}
+.scale{height:10px;border-radius:5px;margin:10px 0 6px;
+  background:linear-gradient(90deg,#2fbf71 0%,#4b5563 45%,#4b5563 55%,#f1543f 100%);position:relative}
+.scale i{position:absolute;top:-3px;width:3px;height:16px;background:#fff;border-radius:2px;box-shadow:0 0 6px #000}
+.scale .t{position:absolute;top:14px;font-size:10px;color:var(--dim)}
+.verdict p{margin:6px 0;font-size:13.5px}
+.verdict .kv{display:flex;gap:22px;flex-wrap:wrap;margin-top:8px}
+.verdict .kv div{font-size:12px;color:var(--dim)}
+.verdict .kv b{display:block;color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+
+canvas{display:block;width:100%}
+.legend{display:flex;gap:16px;font-size:11.5px;color:var(--dim);flex-wrap:wrap;margin-top:8px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.note{font-size:12px;color:var(--dim);background:#141a20;border-left:3px solid var(--gold);
+  padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0}
+.small{font-size:11.5px;color:var(--dim)}
+.hidden{display:none!important}
+footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand">港股技术面分析终端 <span>/ Technical Desk</span></div>
+  <div class="meta" id="meta">加载中…</div>
+</header>
+
+<div class="picker">
+  <select id="sel" aria-label="自选股下拉框"></select>
+  <input type="text" id="manual" placeholder="手动输入代码，如 3690 / 03690.HK" maxlength="12">
+  <button id="go">分析</button>
+  <button class="ghost" id="prev">← 上一只</button>
+  <button class="ghost" id="next">下一只 →</button>
+</div>
+<div class="hint">支持 4–5 位港股代码（03690 / 3690）或带后缀写法（3690.HK）；不在预置清单内的代码需先在本地跑一次数据管线。</div>
+<div class="err" id="err"></div>
+
+<!-- ============ OVERVIEW ============ -->
+<h2>横截面总览 <em id="ovdate"></em></h2>
+<div class="panel" style="padding:0;overflow:auto">
+  <table id="ovtable"></table>
+</div>
+
+<!-- ============ DETAIL ============ -->
+<div id="detail" class="hidden">
+<h2 id="ttl">—</h2>
+
+<div class="grid kpis" id="kpis"></div>
+
+<div class="panel" style="margin-bottom:14px">
+  <div class="verdict">
+    <div class="gauge">
+      <div class="big" id="vval">—</div>
+      <div class="lbl">综合评分</div>
+      <div class="scale" id="vscale"></div>
+    </div>
+    <div>
+      <p><strong id="vstate">—</strong>　<span class="small" id="vpct"></span></p>
+      <p class="small" id="vtext"></p>
+      <div class="kv" id="vkv"></div>
+    </div>
+  </div>
+</div>
+
+<div class="cols">
+  <div class="panel">
+    <h3 style="margin-top:0">价格 / MA / 综合评分 · 近两年</h3>
+    <canvas id="cvPrice" height="420"></canvas>
+    <div class="legend">
+      <span><i style="background:#e6e9ee"></i>K线</span>
+      <span><i style="background:var(--gold)"></i>MA20</span>
+      <span><i style="background:var(--blue)"></i>MA60</span>
+      <span><i style="background:#8d97a5"></i>MA250</span>
+      <span><i style="background:#b07cf0"></i>综合评分</span>
+    </div>
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0">当前指标评分（按权重）</h3>
+    <div id="scores"></div>
+    <div class="small" style="margin-top:10px">条形向右=看多信号，向左=看空；数值为 −1~+1 的标准化信号分。</div>
+  </div>
+</div>
+
+<div class="cols" style="margin-top:14px">
+  <div class="panel">
+    <h3 style="margin-top:0">RSI(14) 与 MACD 柱</h3>
+    <canvas id="cvMom" height="300"></canvas>
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0">筹码结构 · 成本分布（近 500 日，半衰期 120 日）</h3>
+    <canvas id="cvVP" height="320"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--gold)"></i>筹码峰(POC)</span>
+      <span><i style="background:var(--red)"></i>压力位</span>
+      <span><i style="background:var(--green)"></i>支撑位</span>
+      <span><i style="background:#e6e9ee"></i>现价</span>
+      <span><i style="background:#b07cf0"></i>平均成本</span>
+    </div>
+    <div id="chipstats" class="small" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<div class="cols" style="margin-top:14px">
+  <div class="panel">
+    <h3 style="margin-top:0">策略净值 vs 买入持有（2025 年起 · 样本外）</h3>
+    <canvas id="cvEq" height="290"></canvas>
+    <div class="legend"><span><i style="background:var(--gold)"></i>仅做多</span><span><i style="background:var(--blue)"></i>多空对冲</span><span><i style="background:#5a6472"></i>买入持有</span></div>
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0">关键价位</h3>
+    <table id="lvl"></table>
+  </div>
+</div>
+
+<h2>指标明细 <em>权重由滚动样本外校准得出</em></h2>
+<div class="panel" style="padding:0;overflow:auto"><table id="indtable"></table></div>
+
+<div class="note" id="reading"></div>
+
+<h2>回测与验证</h2>
+<div class="panel" style="padding:0;overflow:auto"><table id="bttable"></table></div>
+<p class="small" style="margin-top:8px">
+<b>执行假设：</b>信号在 t 日收盘后生成，<b>t+1 日以当日均价（VWAP 近似，取 (H+L+C)/3）成交</b>，单边成本 8bp。
+不使用 t 日或 t+1 日收盘价成交，避免「用已经看到的收盘价下单」的前视偏差。<br>
+<b>仅做多：</b>评分 &gt; 0 满仓、否则空仓。<b>多空：</b>评分 &gt; +0.10 做多、&lt; −0.10 做空、其间空仓。
+样本内＝2019–2024（权重优化区间），样本外＝2025 年至今（优化过程从未读取）。
+</p>
+</div>
+
+<!-- ============ METHOD ============ -->
+<h2>方法论 <em>为什么这样定权重</em></h2>
+<div class="panel">
+  <ol style="margin:0;padding-left:20px;font-size:13.5px" id="method"></ol>
+</div>
+
+<h2>指标权重 · 滚动样本外校准</h2>
+<div class="panel" style="padding:0;overflow:auto"><table id="wtable"></table></div>
+<div class="note" id="wfnote"></div>
+
+<footer>
+  数据来源：腾讯财经（前复权日线）· 基准：恒生科技指数（HSTECH）· 生成时间 <span id="gen"></span><br>
+  本页面为量化研究演示，不构成投资建议。港股波动剧烈，历史统计规律不保证未来有效，任何交易请结合基本面与风险管理。
+</footer>
+</div>
+
+<script>window.__PAYLOAD__ = PAYLOAD_PLACEHOLDER;</script>
+<script>
+// ============ payload (injected) ============
+const DATA = window.__PAYLOAD__ || {stocks:{}, weights:[], wf_summary:[], wf_total:{}};
+const ORDER = ["9903.HK","6082.HK","9988.HK","0700.HK","9999.HK","9626.HK","1810.HK","1347.HK","0981.HK","3330.HK"];
+const map = k => k.replace(".HK","");
+const fmt = (v,d=2) => (v===null||v===undefined||isNaN(v)) ? "—" : Number(v).toFixed(d);
+const pct = (v,d=1) => (v===null||v===undefined||isNaN(v)) ? "—" : (v>0?"+":"")+Number(v).toFixed(d)+"%";
+const cls = v => (v===null||v===undefined||isNaN(v)) ? "flat" : v>0?"up":v<0?"down":"flat";
+// 中国习惯：涨红跌绿
+const C = {up:"#f1543f", down:"#2fbf71", dim:"#8d97a5", ink:"#e6e9ee", gold:"#d9a94a", blue:"#4a8cf7", grid:"#242a33", bg:"#171b21"};
+
+// ---- ticker normalise ----
+function normTicker(s){
+  if(!s) return null;
+  s = s.trim().toUpperCase().replace(/\s/g,"");
+  let m = s.match(/^(\d{1,5})(\.HK)?$/);
+  if(!m) return null;
+  let d = m[1].padStart(5,"0");
+  // 4-digit codes: HK codes are 5-digit with leading zero (0700 -> 00700)
+  return d + ".HK";
+}
+const names = k => (DATA.stocks[k]||{}).name_cn || k;
+
+// ---- overview table ----
+function renderOverview(){
+  const keys = Object.keys(DATA.stocks);
+  const ord = ORDER.filter(k=>keys.includes(k)).concat(keys.filter(k=>!ORDER.includes(k)));
+  let h = `<thead><tr>
+    <th>代码</th><th>名称</th><th>收盘</th><th>日涨跌</th><th>YTD</th><th>距52周高</th>
+    <th>RSI</th><th>ADX</th><th>MA20</th><th>MA60</th><th>综合评分</th><th>分位</th><th>状态</th><th>筹码获利盘</th><th>做多Sharpe</th><th>多空Sharpe</th>
+    </tr></thead><tbody>`;
+  ord.forEach(k=>{
+    const d = DATA.stocks[k];
+    const st = d.state, tag = (st.includes("多"))?"buy":(st.includes("空"))?"sell":"neu";
+    h += `<tr style="cursor:pointer" onclick="show('${k}')">
+      <td>${d.code}</td><td>${d.name_cn}</td>
+      <td class="num">${fmt(d.close,2)}</td>
+      <td class="num ${cls(d.chg_pct)}">${pct(d.chg_pct,2)}</td>
+      <td class="num ${cls(d.ret_YTD)}">${pct(d.ret_YTD,1)}</td>
+      <td class="num ${cls(d.from_52h)}">${pct(d.from_52h,1)}</td>
+      <td class="num">${fmt(d.rsi,1)}</td>
+      <td class="num">${fmt(d.adx,1)}</td>
+      <td class="num ${cls(d.ma20_dist)}">${pct(d.ma20_dist,1)}</td>
+      <td class="num ${cls(d.ma60_dist)}">${pct(d.ma60_dist,1)}</td>
+      <td class="num ${cls(d.comp)}"><b>${d.comp>0?"+":""}${fmt(d.comp,2)}</b></td>
+      <td class="num">${fmt(d.comp_pctile,0)}</td>
+      <td><span class="tag ${tag}">${st}</span></td>
+      <td class="num ${d.chip&&d.chip.profit_ratio>50?"up":"down"}">${d.chip?fmt(d.chip.profit_ratio,0)+"%":"—"}</td>
+      <td class="num ${cls(d.bt&&d.bt.HOLD?d.bt.HOLD.Sharpe:null)}">${fmt(d.bt&&d.bt.HOLD?d.bt.HOLD.Sharpe:null,2)}</td>
+      <td class="num ${cls(d.btLS&&d.btLS.HOLD?d.btLS.HOLD.Sharpe:null)}">${fmt(d.btLS&&d.btLS.HOLD?d.btLS.HOLD.Sharpe:null,2)}</td>
+    </tr>`;
+  });
+  h += `</tbody>`;
+  document.getElementById("ovtable").innerHTML = h;
+}
+
+// ---- canvas helpers ----
+function prep(cv, h){
+  const dpr = window.devicePixelRatio||1;
+  const w = cv.clientWidth || 800;
+  cv.width = w*dpr; cv.height = h*dpr;
+  cv.style.height = h+"px";
+  const x = cv.getContext("2d"); x.setTransform(dpr,0,0,dpr,0,0);
+  x.clearRect(0,0,w,h);
+  return {x, w, h};
+}
+function axes(x, pad, w, h, n, rows){
+  x.strokeStyle = C.grid; x.lineWidth = 1;
+  for(let i=0;i<=rows;i++){const y = pad.t + (h-pad.t-pad.b)*i/rows;
+    x.beginPath();x.moveTo(pad.l,y);x.lineTo(w-pad.r,y);x.stroke();}
+}
+
+// ---- price chart ----
+function drawPrice(d){
+  const cv = document.getElementById("cvPrice");
+  const H = Math.max(360, Math.min(520, Math.round(cv.clientWidth*0.45)));
+  const {x,w,h} = prep(cv,H);
+  const p = {t:14,r:52,b:64,l:8};
+  const ch = d.chart, n = ch.d.length;
+  const lo = Math.min(...ch.l.filter(v=>v!=null)), hi = Math.max(...ch.h.filter(v=>v!=null));
+  const pad = (hi-lo)*0.07, y0 = lo-pad, y1 = hi+pad;
+  const iw = w-p.l-p.r, ih = h-p.t-p.b;
+  const X = i => p.l + iw*i/(n-1);
+  const Y = v => p.t + ih*(1-(v-y0)/(y1-y0));
+  // grid + y labels
+  x.font="10px Inter,sans-serif"; x.fillStyle=C.dim; x.textAlign="right";
+  for(let i=0;i<=4;i++){
+    const v = y0+(y1-y0)*i/4, y = Y(v);
+    x.strokeStyle=C.grid; x.beginPath();x.moveTo(p.l,y);x.lineTo(w-p.r,y);x.stroke();
+    x.fillText(v.toFixed(1), w-p.r-4, y-3);
+  }
+  // volume bars in sub-panel
+  const vTop = p.t+ih+8, vH = p.b-34;
+  const vmax = Math.max(...ch.vol.filter(v=>v>0));
+  for(let i=0;i<n;i++){
+    const up = ch.c[i]>=ch.o[i];
+    x.fillStyle = up?"rgba(241,84,63,.30)":"rgba(47,191,113,.30)";
+    const bh = vH*ch.vol[i]/vmax;
+    x.fillRect(X(i)-1, vTop+vH-bh, 2.0, bh);
+  }
+  // candles
+  const bw = Math.max(1.2, Math.min(6, iw/n*0.62));
+  for(let i=0;i<n;i++){
+    const up = ch.c[i]>=ch.o[i], col = up?C.up:C.down;
+    x.strokeStyle = col; x.fillStyle = col;
+    x.beginPath(); x.moveTo(X(i),Y(ch.h[i])); x.lineTo(X(i),Y(ch.l[i])); x.lineWidth=1; x.stroke();
+    const yo = Y(ch.o[i]), yc = Y(ch.c[i]);
+    const top = Math.min(yo,yc), bh2 = Math.max(1, Math.abs(yc-yo));
+    if(up) x.fillRect(X(i)-bw/2, top, bw, bh2);
+    else { const prev = x.fillStyle; x.fillRect(X(i)-bw/2, top, bw, bh2); }
+  }
+  // MAs
+  const line = (arr,color,lw=1.2)=>{
+    x.strokeStyle=color; x.lineWidth=lw; x.beginPath(); let st=false;
+    for(let i=0;i<n;i++){ const v=arr[i]; if(v==null){st=false;continue;}
+      if(!st){x.moveTo(X(i),Y(v));st=true;} else x.lineTo(X(i),Y(v)); }
+    x.stroke();
+  };
+  line(ch.ma20,C.gold); line(ch.ma60,C.blue); line(ch.ma250,"#8d97a5");
+
+  // composite on secondary axis (right, purple)
+  const cs = ch.comp.filter(v=>v!=null);
+  const cmin = Math.min(-0.4,...cs), cmax = Math.max(0.4,...cs);
+  const yTop = p.t, yBot = p.t+ih*0.34;
+  const YC = v => yBot - (v-cmin)/(cmax-cmin)*(yBot-yTop);
+  x.strokeStyle="rgba(176,124,240,.85)"; x.lineWidth=1.6; x.beginPath();
+  let st=false;
+  for(let i=0;i<n;i++){const v=ch.comp[i]; if(v==null){st=false;continue;}
+    if(!st){x.moveTo(X(i),YC(v));st=true;} else x.lineTo(X(i),YC(v));}
+  x.stroke();
+  // zero line
+  x.setLineDash([3,3]); x.strokeStyle="rgba(176,124,240,.35)"; x.beginPath();
+  x.moveTo(p.l,YC(0)); x.lineTo(w-p.r,YC(0)); x.stroke(); x.setLineDash([]);
+  x.fillStyle="#b07cf0"; x.textAlign="left"; x.fillText("评分",w-p.r+4,YC(0)+3);
+
+  // x labels
+  x.fillStyle=C.dim; x.textAlign="center";
+  const step = Math.ceil(n/7);
+  for(let i=0;i<n;i+=step){ x.fillText(ch.d[i].slice(2,7), X(i), h-p.b+14); }
+  x.fillText("成交量", p.l+2, vTop+vH+12);
+  // last price marker
+  const lastY = Y(ch.c[n-1]);
+  x.strokeStyle="rgba(255,255,255,.35)"; x.setLineDash([4,4]);
+  x.beginPath(); x.moveTo(p.l,lastY); x.lineTo(w-p.r,lastY); x.stroke(); x.setLineDash([]);
+  x.fillStyle="#fff"; x.textAlign="left"; x.fillText(ch.c[n-1].toFixed(2), w-p.r+4, lastY-3);
+}
+
+// ---- momentum chart ----
+function drawMom(d){
+  const cv=document.getElementById("cvMom");
+  const {x,w,h}=prep(cv,300);
+  const ch=d.chart,n=ch.d.length,p={t:12,r:44,b:24,l:6};
+  const iw=w-p.l-p.r, X=i=>p.l+iw*i/(n-1);
+  // RSI panel top half
+  const h1=h*0.52, h2=h*0.42;
+  const Y1=v=>p.t+h1*(1-v/100);
+  [30,50,70].forEach(lv=>{
+    x.strokeStyle= lv===50?C.grid:"rgba(217,169,74,.22)"; x.beginPath();
+    x.moveTo(p.l,Y1(lv));x.lineTo(w-p.r,Y1(lv));x.stroke();
+    x.fillStyle=C.dim;x.textAlign="right";x.font="10px Inter";x.fillText(lv,w-p.r-2,Y1(lv)-2);
+  });
+  x.strokeStyle=C.gold; x.lineWidth=1.5; x.beginPath(); let st=false;
+  ch.rsi.forEach((v,i)=>{ if(v==null){st=false;return;} if(!st){x.moveTo(X(i),Y1(v));st=true;} else x.lineTo(X(i),Y1(v));});
+  x.stroke();
+  x.fillStyle=C.gold; x.textAlign="left"; x.fillText("RSI 14",p.l+2,p.t+10);
+  // MACD hist bottom
+  const hmax = Math.max(0.001,...ch.hist.map(v=>v==null?0:Math.abs(v)));
+  const base = p.t+h1+16+h2*0.55;
+  const Y2=v=>base - v/hmax*(h2*0.5);
+  x.strokeStyle=C.grid;x.beginPath();x.moveTo(p.l,base);x.lineTo(w-p.r,base);x.stroke();
+  const bw=Math.max(1,Math.min(4,iw/n*0.6));
+  ch.hist.forEach((v,i)=>{ if(v==null)return; x.fillStyle=v>=0?"rgba(241,84,63,.8)":"rgba(47,191,113,.8)";
+    const y=Y2(v); x.fillRect(X(i)-bw/2, Math.min(y,base), bw, Math.abs(y-base)); });
+  x.fillStyle=C.dim; x.textAlign="left"; x.fillText("MACD 柱",p.l+2,p.t+h1+12);
+}
+
+// ---- chip structure (筹码结构) ----
+function drawVP(d){
+  const cv=document.getElementById("cvVP");
+  const {x,w,h}=prep(cv,320);
+  const vp=d.chip, n=vp.px.length, p={t:16,r:64,b:22,l:6};
+  const iw=w-p.l-p.r, ih=h-p.t-p.b;
+  const vmax=Math.max(...vp.v);
+  const lo=vp.px[0],hi=vp.px[n-1];
+  const Y=v=>p.t+ih*(1-(v-lo)/(hi-lo));
+  // 70% 成本集中区底色
+  if(vp.conc70_low!=null){
+    x.fillStyle="rgba(176,124,240,.07)";
+    x.fillRect(p.l, Y(vp.conc70_high), iw, Math.abs(Y(vp.conc70_low)-Y(vp.conc70_high)));
+  }
+  // 筹码柱
+  vp.px.forEach((px,i)=>{
+    const y = Y(px);
+    const bw = iw*vp.v[i]/vmax*0.95;
+    const isPoc = Math.abs(px-vp.poc)<(hi-lo)/n;
+    const isSup = vp.support.some(s=>Math.abs(s-px)<(hi-lo)/n);
+    const isRes = vp.resist.some(s=>Math.abs(s-px)<(hi-lo)/n);
+    let col="rgba(74,140,247,.32)";
+    if(isPoc) col="rgba(217,169,74,.80)";
+    else if(isSup) col="rgba(47,191,113,.62)";
+    else if(isRes) col="rgba(241,84,63,.62)";
+    x.fillStyle=col;
+    x.fillRect(p.l, y-ih/n*0.82, bw, ih/n*0.78);
+  });
+  // 参考线：现价 / 平均成本 / POC
+  const ref=(v,col,lab,dash)=>{
+    if(v==null) return;
+    const y=Y(v);
+    x.strokeStyle=col; x.lineWidth=1.2; x.setLineDash(dash||[4,3]);
+    x.beginPath(); x.moveTo(p.l,y); x.lineTo(w-p.r,y); x.stroke(); x.setLineDash([]);
+    x.fillStyle=col; x.font="10px Inter"; x.textAlign="left";
+    x.fillText(`${lab} ${v.toFixed(2)}`, w-p.r+4, y+3);
+  };
+  ref(d.close,"#e6e9ee","现价");
+  ref(vp.avg_cost,"#b07cf0","成本");
+  ref(vp.poc,"rgba(217,169,74,.9)","POC",[2,3]);
+  // y 轴刻度
+  x.font="10px Inter"; x.textAlign="right"; x.fillStyle=C.dim;
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4; x.fillText(v.toFixed(1), w-p.r-2, Y(v)+3);}
+}
+
+// ---- equity chart ----
+function drawEq(d){
+  const cv=document.getElementById("cvEq");
+  const {x,w,h}=prep(cv,290);
+  const e=d.eq_curve, n=e.d.length, p={t:14,r:52,b:26,l:6};
+  const iw=w-p.l-p.r, ih=h-p.t-p.b;
+  const all=[...e.s,...e.b,...(e.ls||[])].filter(v=>v!=null);
+  const lo=Math.min(...all), hi=Math.max(...all), pad=(hi-lo)*0.08;
+  const X=i=>p.l+iw*i/(n-1), Y=v=>p.t+ih*(1-(v-lo+pad)/(hi-lo+2*pad));
+  x.strokeStyle=C.grid; x.font="10px Inter"; x.fillStyle=C.dim; x.textAlign="right";
+  for(let i=0;i<=4;i++){const v=lo-pad+(hi-lo+2*pad)*i/4,y=Y(v);
+    x.beginPath();x.moveTo(p.l,y);x.lineTo(w-p.r,y);x.stroke(); x.fillText(v.toFixed(2),w-p.r-2,y-3);}
+  const dr=(arr,color,lw,dash)=>{x.strokeStyle=color;x.lineWidth=lw;
+    if(dash)x.setLineDash(dash); else x.setLineDash([]);
+    x.beginPath();
+    arr.forEach((v,i)=>{ if(v==null)return; i? x.lineTo(X(i),Y(v)) : x.moveTo(X(i),Y(v)); }); x.stroke(); x.setLineDash([]);};
+  dr(e.b,"#5a6472",1.2); dr(e.s,C.gold,1.9);
+  if(e.ls) dr(e.ls,"#4a8cf7",1.5,[5,3]);
+  x.fillStyle=C.dim; x.textAlign="center";
+  const step=Math.ceil(n/6);
+  e.d.forEach((v,i)=>{ if(i%step===0) x.fillText(v.slice(2,7), X(i), h-8); });
+}
+
+// ---- tables ----
+function renderKPIs(d){
+  const items = [
+    ["收盘价", fmt(d.close,2), `HKD · ${d.last_date}`, cls(d.chg_pct)],
+    ["日涨跌", pct(d.chg_pct,2), "", cls(d.chg_pct)],
+    ["年初至今", pct(d.ret_YTD,1), "", cls(d.ret_YTD)],
+    ["近 1 月", pct(d.ret_1M,1), "", cls(d.ret_1M)],
+    ["距 52 周高", pct(d.from_52h,1), fmt(d.w52_high,2)+" ("+d.w52_high_date+")", cls(d.from_52h)],
+    ["距 52 周低", pct(d.from_52l,1), fmt(d.w52_low,2)+" ("+d.w52_low_date+")", cls(d.from_52l)],
+    ["RSI(14)", fmt(d.rsi,1), d.rsi>70?"超买":d.rsi<30?"超卖":"中性", d.rsi>70?"up":d.rsi<30?"down":"flat"],
+    ["ATR 占比", fmt(d.atrp,2)+"%", "日均波动幅度", "flat"],
+    ["ADX(14)", fmt(d.adx,1), `+DI ${fmt(d.pdi,1)} / −DI ${fmt(d.mdi,1)}`, d.pdi>d.mdi?"up":"down"],
+    ["量比", fmt(d.vol_ratio,2), "相对 20 日均量", "flat"]
+  ];
+  document.getElementById("kpis").innerHTML = items.map(([l,v,s,c])=>
+    `<div class="kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`).join("");
+}
+
+function renderVerdict(d){
+  const v = d.comp;
+  document.getElementById("vval").textContent = (v>0?"+":"")+v.toFixed(2);
+  document.getElementById("vval").style.color = v>0.1?C.up: v<-0.1?C.down:C.dim;
+  const pos = Math.max(0, Math.min(100, (v+0.6)/1.2*100));
+  document.getElementById("vscale").innerHTML =
+    `<i style="left:calc(${pos}% - 1px)"></i>
+     <span class="t" style="left:0">−0.6 空</span>
+     <span class="t" style="left:50%;transform:translateX(-50%)">0</span>
+     <span class="t" style="right:0">+0.6 多</span>`;
+  document.getElementById("vstate").textContent = "结论：" + d.state;
+  document.getElementById("vpct").textContent = `该股历史 ${fmt(d.comp_pctile,0)} 分位 · 20 日前 ${d.comp_20d_ago>0?"+":""}${fmt(d.comp_20d_ago,2)}`;
+  // narrative
+  const up = d.cards.filter(c=>c.score>0.15).length, dn = d.cards.filter(c=>c.score<-0.15).length;
+  const trendBias = (d.ma20_dist>0 && d.ma60_dist>0) ? "站上 MA20 与 MA60" :
+                    (d.ma20_dist<0 && d.ma60_dist<0) ? "位于 MA20 与 MA60 下方" : "均线多空交织";
+  const macdBias = d.macd_hist>0 ? "MACD 柱为正" : "MACD 柱为负";
+  document.getElementById("vtext").innerHTML =
+    `价格<b>${trendBias}</b>（MA20 ${pct(d.ma20_dist,1)}，MA60 ${pct(d.ma60_dist,1)}），${macdBias}；`+
+    `19 项指标中看多 ${up} 项、看空 ${dn} 项、其余中性。综合评分 <b>${v>0?"+":""}${v.toFixed(2)}</b> 落在「${d.state}」区间。`;
+  const H = d.bt.HOLD||{}, LH = (d.btLS&&d.btLS.HOLD)||{};
+  document.getElementById("vkv").innerHTML =
+    `<div>持有期 IC<b>${fmt(d.ic_hold,3)}</b></div>
+     <div>做多 Sharpe<b>${fmt(H.Sharpe,2)}</b></div>
+     <div>多空 Sharpe<b>${fmt(LH.Sharpe,2)}</b></div>
+     <div>买入持有年化<b>${pct(H.BH_CAGR,1)}</b></div>
+     <div>做多年化<b>${pct(H.CAGR,1)}</b></div>
+     <div>Beta(250)<b>${fmt(d.beta250,2)}</b></div>`;
+}
+
+function renderScores(d){
+  const c = d.cards.filter(x=>x.w>0);
+  const maxW = Math.max(...c.map(x=>x.w));
+  document.getElementById("scores").innerHTML = c.map(x=>{
+    const sc = Math.max(-1,Math.min(1,x.score));
+    const wpx = Math.abs(sc)*50;
+    const col = sc>0.15?C.up: sc<-0.15?C.down:"#6b7480";
+    const left = sc>=0 ? 50 : 50-wpx;
+    return `<div class="srow">
+      <div class="n">${x.name}<small>${x.cat} · 权重 ${x.w}%${x.w===maxW?" · 最高":""}</small></div>
+      <div class="b"><i style="left:${left}%;width:${wpx}%;background:${col}"></i></div>
+      <div class="v" style="color:${col}">${x.score>0?"+":""}${x.score.toFixed(2)}</div>
+    </div>`;
+  }).join("");
+}
+
+function renderChipStats(d){
+  const c=d.chip;
+  const sup = c.support.map(v=>fmt(v,2)).join(" / ") || "—";
+  const res = c.resist.map(v=>fmt(v,2)).join(" / ") || "—";
+  const pr = c.profit_ratio;
+  document.getElementById("chipstats").innerHTML =
+    `平均成本 <b>${fmt(c.avg_cost,2)}</b>（现价${c.avg_cost_dist>0?"高于":"低于"}成本 <b class="${cls(c.avg_cost_dist)}">${pct(Math.abs(c.avg_cost_dist),1)}</b>） · `+
+    `获利盘比例 <b class="${pr>50?"up":"down"}">${fmt(pr,1)}%</b> · `+
+    `70% 筹码集中在 <b>${fmt(c.conc70_low,2)}–${fmt(c.conc70_high,2)}</b>（宽度 ${fmt(c.conc70_width,1)}%）<br>`+
+    `筹码密集峰 POC <b>${fmt(c.poc,2)}</b> · 下方支撑 <b class="down">${sup}</b> · 上方压力 <b class="up">${res}</b> · `+
+    `成交真空区 <b>${fmt(c.hole,2)}</b>（价格容易快速穿越）`;
+}
+
+function renderLevels(d){
+  const L = d.levels;
+  const c = d.chip || {};
+  const rows = [
+    ["筹码压力", c.resist&&c.resist[1], "筹码密集区上方"],
+    ["筹码压力", c.resist&&c.resist[0], "近端筹码峰"],
+    ["R2", L.r2, "二次阻力"],
+    ["R1", L.r1, "枢轴阻力"],
+    ["MA20", d.ma20, `现价 ${pct(d.ma20_dist,1)}`],
+    ["MA60", d.ma60, `现价 ${pct(d.ma60_dist,1)}`],
+    ["MA250", d.ma250, `现价 ${pct(d.ma250_dist,1)}`],
+    ["筹码支撑", c.support&&c.support[0], "近端筹码峰"],
+    ["筹码支撑", c.support&&c.support[1], "筹码密集区下方"],
+    ["S1", L.s1, "枢轴支撑"],
+    ["S2", L.s2, "二次支撑"],
+    ["20日低", L.don_lo20, "唐奇安下轨"],
+    ["20日高", L.don_hi20, "唐奇安上轨"]
+  ].filter(r=>r[1]!=null&&r[1]!=="").map(r=>[ (r[0]==="筹码压力"||r[0]==="筹码支撑")?r[0]+"*":r[0], r[1], r[2] ]);
+  const cur = d.close;
+  document.getElementById("lvl").innerHTML =
+    `<thead><tr><th>位置</th><th>价位</th><th>距现价</th><th>含义</th></tr></thead><tbody>`+
+    rows.sort((a,b)=>b[1]-a[1]).map(([k,v,s])=>{
+      const dist = (v/cur-1)*100;
+      return `<tr><td><b>${k}</b></td><td class="num">${fmt(v,2)}</td>
+        <td class="num ${dist>0?"up":"down"}">${pct(dist,1)}</td>
+        <td style="text-align:left;color:var(--dim);font-size:12px">${s}</td></tr>`;
+    }).join("")+`</tbody>`;
+}
+
+function renderIndTable(d){
+  const c = d.cards;
+  document.getElementById("indtable").innerHTML =
+    `<thead><tr><th>指标</th><th>类别</th><th>权重%</th><th>信号分</th><th>历史分位</th>
+     <th>加权贡献</th><th>方向</th></tr></thead><tbody>`+
+    c.map(x=>{
+      const st = x.score>0.15?["<span class='tag buy'>多</span>"]:x.score<-0.15?["<span class='tag sell'>空</span>"]:["<span class='tag neu'>中</span>"];
+      return `<tr><td>${x.name}</td><td style="text-align:left;color:var(--dim)">${x.cat}</td>
+        <td class="num">${x.w.toFixed(1)}</td>
+        <td class="num ${cls(x.score)}">${x.score>0?"+":""}${x.score.toFixed(2)}</td>
+        <td class="num">${x.pctl==null?"—":x.pctl.toFixed(0)}</td>
+        <td class="num ${cls(x.contrib)}">${x.contrib>0?"+":""}${x.contrib.toFixed(2)}</td>
+        <td>${st[0]}</td></tr>`;
+    }).join("")+
+    `<tr class="total"><td>合计</td><td></td><td class="num">${c.reduce((a,b)=>a+b.w,0).toFixed(1)}</td>
+     <td></td><td></td><td class="num ${cls(d.comp)}">${d.comp>0?"+":""}${d.comp.toFixed(2)}</td><td></td></tr></tbody>`;
+}
+
+function renderBT(d){
+  const I=d.bt.IS||{}, H=d.bt.HOLD||{};
+  const LI=d.btLS.IS||{}, LH=d.btLS.HOLD||{};
+  document.getElementById("bttable").innerHTML =
+    `<thead><tr><th>指标</th><th>做多 · 样本内</th><th>做多 · 样本外</th><th>多空 · 样本内</th><th>多空 · 样本外</th></tr></thead><tbody>`+
+    `<tr class="total"><td>策略类型</td><td class="num">仅做多</td><td class="num">仅做多</td><td class="num">多空对冲</td><td class="num">多空对冲</td></tr>`+
+    row4("年化收益", pct(I.CAGR,1), pct(H.CAGR,1), pct(LI.CAGR,1), pct(LH.CAGR,1))+
+    row4("Sharpe", fmt(I.Sharpe,2), fmt(H.Sharpe,2), fmt(LI.Sharpe,2), fmt(LH.Sharpe,2))+
+    row4("Sortino", fmt(I.Sortino,2), fmt(H.Sortino,2), fmt(LI.Sortino,2), fmt(LH.Sortino,2))+
+    row4("最大回撤", pct(I.MaxDD,1), pct(H.MaxDD,1), pct(LI.MaxDD,1), pct(LH.MaxDD,1))+
+    row4("Calmar", fmt(I.Calmar,2), fmt(H.Calmar,2), fmt(LI.Calmar,2), fmt(LH.Calmar,2))+
+    row4("持仓占比", pct(I.expo,0), pct(H.expo,0), pct(LI.expo,0), pct(LH.expo,0))+
+    row4("胜率", pct(I.hit,0), pct(H.hit,0), pct(LI.hit,0), pct(LH.hit,0))+
+    row4("交易次数", I.trades??"—", H.trades??"—", LI.trades??"—", LH.trades??"—")+
+    row4("买入持有年化", pct(I.BH_CAGR,1), pct(H.BH_CAGR,1), pct(LI.BH_CAGR,1), pct(LH.BH_CAGR,1))+
+    `</tbody>`;
+}
+function row4(lab,a,b,c,e){
+  const f=v=>`<td class="num ${typeof v==="string"&&v.includes("%")?cls(parseFloat(v)):""}">${v}</td>`;
+  return `<tr><td>${lab}</td>${f(a)}${f(b)}${f(c)}${f(e)}</tr>`;
+}
+
+function renderReading(d){
+  const L=d.levels, atr=d.atr||0;
+  const r1=L.r1, s1=L.s1;
+  const txt = [];
+  txt.push(`<b>趋势结构：</b>均线排列为「${{bull:"多头排列",bear:"空头排列",mixed:"交织"}[d.stack]}」，价格相对 MA250 为 ${pct(d.ma250_dist,1)}，MA20 斜率 ${fmt(d.ma20_slope,2)}%（20 日）、MA60 斜率 ${fmt(d.ma60_slope,2)}%。`);
+  txt.push(`<b>动量与超买超卖：</b>RSI ${fmt(d.rsi,1)}，${d.rsi>70?"进入超买区，追高风险上升":d.rsi<30?"进入超卖区，存在技术性反弹条件":"处于中性区间"}；KD 的 K 值 ${fmt(d.stoch_k,1)}，威廉 %R ${fmt(d.willr,1)}，CCI ${fmt(d.cci,1)}。`);
+  txt.push(`<b>量能：</b>当日量能为 20 日均量的 ${fmt(d.vol_ratio,2)} 倍，MFI ${fmt(d.mfi,1)}，OBV 偏离 ${fmt(d.obv_z,2)} 个标准差。`);
+  txt.push(`<b>波动与区间：</b>ATR 为 ${fmt(atr,2)}（占价 ${fmt(d.atrp,2)}%），20 日历史波动率 ${fmt(d.hv20,1)}%；枢轴区间为 <b>${fmt(s1,2)} – ${fmt(r1,2)}</b>，1×ATR 参考波动带 ${fmt(d.close-atr,2)} – ${fmt(d.close+atr,2)}。`);
+  txt.push(`<b>相对表现：</b>与恒生科技指数的 60 日相关系数 ${fmt(d.corr60,2)}，Beta ${fmt(d.beta250,2)}；` +
+    d.rel_perf.map(x=>`${x.p} 相对 ${pct(x.v,1)}`).join("，") + `。`);
+  const action = d.comp>0.30 ? "评分已进入多头区间，可考虑顺势加仓，跌破 S1 或评分回落至 +0.10 以下减仓。"
+    : d.comp<-0.30 ? "评分处于空头区间，趋势策略宜回避或对冲，站回 R1 并伴随量能放大再评估反转。"
+    : "评分位于中性带（±0.30 内），方向性不足，宜等待突破 R1 或跌破 S1 后跟随。";
+  txt.push(`<b>操作含义：</b>${action}`);
+  const c=d.chip;
+  if(c){
+    const costPos = c.avg_cost_dist>0 ? `现价高于平均成本 ${pct(c.avg_cost_dist,1)}，<b>整体处于浮盈状态</b>，获利盘 ${fmt(c.profit_ratio,1)}%` :
+      `现价低于平均成本 ${pct(Math.abs(c.avg_cost_dist),1)}，<b>整体处于套牢状态</b>，获利盘仅 ${fmt(c.profit_ratio,1)}%`;
+    txt.push(`<b>筹码结构：</b>${costPos}；筹码密集峰在 <b>${fmt(c.poc,2)}</b>，`+
+      (c.support.length?`下方支撑 <b>${c.support.map(v=>fmt(v,2)).join("、")}</b>（前期筹码密集区，回踩时易获承接）；`:"下方暂无密集筹码承接；")+
+      (c.resist.length?`上方压力 <b>${c.resist.map(v=>fmt(v,2)).join("、")}</b>（套牢盘解套抛压区）；`:"上方暂无套牢盘压制；")+
+      `成交真空区位于 ${fmt(c.hole,2)}，价格经过该区间时容易快速穿越。`);
+  }
+  document.getElementById("reading").innerHTML = txt.join("<br>");
+}
+
+function renderWeights(){
+  const w = DATA.weights || [];
+  const maxW = Math.max(...w.map(x=>x.w));
+  document.getElementById("wtable").innerHTML =
+    `<thead><tr><th>指标</th><th>类别</th><th>权重%</th><th>权重条</th></tr></thead><tbody>`+
+    w.map(x=>`<tr><td>${x.name}</td><td style="text-align:left;color:var(--dim)">${x.cat}</td>
+      <td class="num">${x.w.toFixed(1)}</td>
+      <td style="text-align:left"><div class="bar"><i style="width:${(x.w/maxW*100).toFixed(0)}%"></i></div></td>
+      </tr>`).join("")+`</tbody>`;
+
+  const o = DATA.opt || {};
+  const b = o.baseline || {};
+  const fd = (a) => (a||[]).join(" / ");
+  document.getElementById("wfnote").innerHTML =
+    `<b>优化目标：</b>不再用「IC 排序」定权重，而是直接优化<b>交易表现的加权目标</b>——`+
+    `做多 Sharpe + 0.45×多空 Sharpe + 0.35×IC，并在 5 个互不重叠的时间折上分别计算，`+
+    `任一时间折失去优势就重罚（避免只在一段行情里有效）。<br>`+
+    `<b>搜索方式：</b>Dirichlet 随机重启 + 坐标细化，全程强制类别上限 30%、单指标上限 16%，`+
+    `并向等权做 L1 收缩，防止权重塌缩到 2–3 个指标。<br>`+
+    `<b>提升幅度：</b>等权基准（优化前）做多 Sharpe <b>${fmt(b.sharpe_long,2)}</b>、多空 Sharpe <b>${fmt(b.sharpe_ls,2)}</b>；`+
+    `优化后做多 <b>${fmt(o.sharpe_long,2)}</b>、多空 <b>${fmt(o.sharpe_ls,2)}</b>。<br>`+
+    `<b>分折均值 Sharpe（等权 → 优化后）：</b>${fd(b.fold_mean)} → <b>${fd(o.fold_mean)}</b><br>`+
+    `<b>样本区间：</b>${o.window||"—"}，5 折为 ${(o.folds||[]).map(f=>f[0].slice(0,7)+"~"+f[1].slice(0,7)).join("、")}。`+
+    `2025 年及以后的数据在优化过程中<u>从未被读取</u>。`;
+}
+
+function renderMethod(){
+  const o = DATA.opt || {};
+  const items = [
+    "<b>数据</b>：腾讯财经前复权日线，基准为恒生科技指数；短历史标的（2026 年上市）单独标注。",
+    "<b>19 项指标</b>：覆盖趋势（多均线结构、MA20/60 状态、ADX/DMI、一目均衡、Aroon）、动量（MACD、RSI 双向、KD、%R、CCI）、均值回归（布林 %B）、突破（唐奇安、肯特纳、ATR 收敛）、量能（OBV、MFI、涨跌量比）与相对强弱。",
+    "<b>成交价假设（本次核心修订）</b>：信号在 t 日收盘后生成，<b>t+1 日以当日均价成交</b>。均价用 (最高+最低+收盘)/3 近似 VWAP，因为真实的成交量加权均价无法从日线还原。比起原先「按次日收盘价成交」，这一假设消除了「用收盘价下单」的乐观偏差——实测同一策略夏普会下降 0.05~0.15，更接近可实现的水平。",
+    "<b>权重优化</b>：直接以交易表现（做多与多空夏普、IC 的加权和）为目标做搜索，而非只按 IC 排序。目标在 5 个时间折上分别评估并惩罚任一时间折的失效，只使用 2019–2024 数据；2025 年起为严格样本外。",
+    "<b>多空策略</b>：评分 &gt; +0.10 做多、&lt; −0.10 做空、其间空仓。港股无个股融券便利，做空腿在实盘中通常通过反向 ETF、期权或股指期货近似实现，交易成本与借券成本会显著高于做多腿，因此多空净值应视为<b>信号质量诊断</b>，而非可直接复制的收益。",
+    "<b>筹码结构</b>：把近 500 个交易日的成交量按成交价区间摊到价格轴上（以当日均价为中心做三角核，半衰期 120 日），得到持仓成本分布；据此计算平均成本、获利盘比例、POC 密集峰，以及下方的支撑位（筹码峰）与上方的压力位（套牢盘）。",
+    "<b>局限</b>：单只港股的技术指标预测力普遍偏弱，样本外夏普在 0.3–1.0 之间波动，且个股差异极大；本页展示的是「把噪音降下来后的边际优势」，不能替代基本面判断。"
+  ];
+  document.getElementById("method").innerHTML = items.map(t=>`<li style="margin-bottom:8px">${t}</li>`).join("");
+}
+
+// ---- main render ----
+let current = null;
+function show(key){
+  const d = DATA.stocks[key];
+  if(!d){ document.getElementById("err").textContent = "没有该代码的数据："+key; return; }
+  document.getElementById("err").textContent = "";
+  current = key;
+  document.getElementById("detail").classList.remove("hidden");
+  document.getElementById("ttl").innerHTML =
+    `${d.code} · ${d.name_cn} <em>数据 ${d.start} 至 ${d.last_date}，共 ${d.bars} 根日线</em>`;
+  document.getElementById("sel").value = key;
+  renderKPIs(d); renderVerdict(d); renderScores(d); renderLevels(d);
+  renderIndTable(d); renderBT(d); renderReading(d); renderChipStats(d);
+  requestAnimationFrame(()=>{ drawPrice(d); drawMom(d); drawVP(d); drawEq(d); });
+  window.scrollTo({top:0,behavior:"smooth"});
+  history.replaceState(null,"","#"+d.code);
+}
+
+function init(){
+  const keys = Object.keys(DATA.stocks);
+  const ord = ORDER.filter(k=>keys.includes(k)).concat(keys.filter(k=>!ORDER.includes(k)));
+  document.getElementById("sel").innerHTML = ord.map(k=>
+    `<option value="${k}">${DATA.stocks[k].code} · ${DATA.stocks[k].name_cn}</option>`).join("");
+  document.getElementById("meta").innerHTML =
+    `数据截至 ${DATA.data_date} · ${keys.length} 只标的<BR>19 项技术指标 · 滚动样本外校准权重`;
+  document.getElementById("gen").textContent = DATA.generated || "—";
+  document.getElementById("ovdate").textContent = "点击任意行进入个股详情";
+  renderOverview(); renderWeights(); renderMethod();
+
+  document.getElementById("sel").onchange = e => show(e.target.value);
+  document.getElementById("go").onclick = () => {
+    const t = normTicker(document.getElementById("manual").value);
+    if(!t){ document.getElementById("err").textContent = "代码格式无效，请输入 03690 或 3690.HK 这样的港股代码。"; return; }
+    if(!DATA.stocks[t]){
+      document.getElementById("err").textContent = `本地数据集中没有 ${t}。预置清单：` + ord.map(k=>DATA.stocks[k].code).join(" / ");
+      return;
+    }
+    show(t);
+  };
+  document.getElementById("manual").addEventListener("keydown", e=>{ if(e.key==="Enter") document.getElementById("go").click(); });
+  document.getElementById("prev").onclick = () => {
+    const i = ord.indexOf(current); show(ord[(i-1+ord.length)%ord.length]);
+  };
+  document.getElementById("next").onclick = () => {
+    const i = ord.indexOf(current); show(ord[(i+1)%ord.length]);
+  };
+  // deep link
+  const h = location.hash.replace("#","");
+  let start = null;
+  if(h){ start = keys.find(k=>DATA.stocks[k].code===h.padStart(5,"0")) || (DATA.stocks[h+".HK"]?h+".HK":null); }
+  if(!start) start = keys.includes("1810.HK")?"1810.HK":ord[0];
+  show(start);
+  let t; window.addEventListener("resize",()=>{ clearTimeout(t); t=setTimeout(()=>{ if(current) show(current); },250); });
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
