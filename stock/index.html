@@ -685,7 +685,8 @@ function renderTD() {
     <div><div class="mut" style="font-size:11px">Long-only 首选</div><div style="font-size:19px;font-weight:700">${T.longonly.length} 只</div></div>
     <div style="margin-left:auto;font-size:12px;color:var(--ink3);max-width:520px;line-height:1.7">
       口径：<b>固定 β 的价格水平价差</b>（2037 笔回测的交易定义），开仓条件 |z|≥1.5 且因子优势≥0.48；
-      同一一级行业最多 2 对，同一只股票不做两个方向。</div>
+      同一一级行业最多 2 对，同一只股票不做两个方向。<br>
+      本页是<b>全部候选</b>；实盘台账按优先级只取<b>前 5 对</b>建仓（单对 5% 名义、上限 20 对）。</div>
   </div>`;
 
   h += `<h2 style="margin:22px 0 10px">A · 今日建仓的多空配对</h2>
@@ -1014,6 +1015,12 @@ function posStatCard(st) {
 }
 
 function posReasonTable() {
+  const tot = ["LS", "LO"].reduce((a, st) => a + Object.keys(D.pos.stats[st].reasons || {}).length, 0);
+  if (!tot) {
+    return `<div class="card pad mut" style="font-size:12.5px;line-height:1.8">
+      暂无平仓记录。实盘第 ${D.pos.stats.LS.days || 1} 个交易日，所有仓位仍在持有中；
+      触发目标价、止损、持有到期或价差反向时，这里会按原因归因（笔数 / 胜率 / 单笔均值）。</div>`;
+  }
   let h = `<div class="card tbl-wrap"><table>
     <thead><tr><th style="width:110px">策略</th><th>平仓原因</th><th class="num">笔数</th>
       <th class="num">胜率</th><th class="num">单笔均值</th></tr></thead><tbody>`;
@@ -1078,6 +1085,12 @@ function posClosedTable() {
   const rows = posRows().filter(e => e.op === 0)
     .sort((a, b) => (b.xd || "").localeCompare(a.xd || ""));
   const show = rows.slice(0, 120);
+  if (!rows.length) {
+    return `<div style="display:flex;align-items:center;gap:8px;margin:26px 0 10px">
+      <h2 style="margin:0">已平仓记录</h2><span class="tag">0 笔</span></div>
+      <div class="card pad mut" style="font-size:12.5px;line-height:1.8">
+      还没有平仓。已平仓记录一经写入即冻结，不会因后续重算而改变。</div>`;
+  }
   let h = `<div style="display:flex;align-items:center;gap:8px;margin:26px 0 10px">
     <h2 style="margin:0">已平仓记录</h2>
     <span class="tag">累计 ${rows.length} 笔 · 显示最近 ${show.length} 笔</span></div>`;
