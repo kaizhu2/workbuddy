@@ -103,11 +103,15 @@ tbody tr:hover{background:#f8fafc}
 .kv span:last-child{text-align:right;flex:1}
 .verdict{display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .verdict .big{font-size:22px;font-weight:800;letter-spacing:-.3px}
+.cp{display:block;margin:2px 0 0;font-size:10px;color:var(--dim2);line-height:1.4;font-weight:400;white-space:nowrap}
+.cp b{font-weight:700}
+.js-chain .sect:first-child{margin-top:14px}
 .range{position:relative;height:32px;background:#f2f4f7;border:1px solid var(--line);border-radius:7px;margin:8px 0 4px;overflow:hidden}
 .range .fill{position:absolute;top:0;bottom:0;border-left:2px solid rgba(169,129,47,.65);border-right:2px solid rgba(169,129,47,.65);
   background:repeating-linear-gradient(135deg,rgba(169,129,47,.16),rgba(169,129,47,.16) 6px,rgba(169,129,47,.06) 6px,rgba(169,129,47,.06) 12px)}
 .range .mid{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
-.range .lbl{position:absolute;top:8px;font-size:10.5px;color:var(--ink2);font-weight:600}
+.range .lbl{position:absolute;top:8px;font-size:10.5px;color:var(--ink2);font-weight:600;
+  transform:translateX(-50%);white-space:nowrap}
 
 /* chain */
 .sect{margin-top:20px}
@@ -115,16 +119,28 @@ tbody tr:hover{background:#f8fafc}
 .sect > .sh h3{margin:0;font-size:13.5px;font-weight:700;letter-spacing:-.1px}
 .sect > .sh span{font-size:11.5px;color:var(--dim2)}
 .ctbl th{background:#f7f8fa}
-.ctbl td{font-size:12px;padding:5px 8px}
-.ctbl .strike{background:#fbfaf5;color:#8a6a24;font-weight:700;text-align:center;border-left:1px solid var(--line);
-  border-right:1px solid var(--line)}
+.ctbl th.r{text-align:right}
+.ctbl th.ctr{text-align:center}
+.ctbl td{font-size:12px;padding:5px 8px;vertical-align:middle}
+.ctbl .strike{background:#fbfaf5;color:#8a6a24;font-weight:700;text-align:center;
+  border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.ctbl .strike.atm{box-shadow:inset 3px 0 0 rgba(169,129,47,.55)}
 .ctbl tr.hit td{background:rgba(169,129,47,.07)}
 .ctbl tr:hover td{background:#f8fafc}
+.ctbl.ladder td{padding:6px 9px}
+.ctbl.ladder td:first-child{text-align:right}
+.atmtag{display:inline-block;margin-left:4px;font-size:8px;line-height:1;letter-spacing:.08em;color:var(--gold);font-weight:700;vertical-align:2px}
 .cellbar{position:relative}
-.cellbar i{position:absolute;right:2px;top:3px;bottom:3px;border-radius:3px;z-index:0}
+.cellbar i{position:absolute;left:0;top:4px;bottom:4px;border-radius:3px;z-index:0;min-width:2px}
 .cellbar b{position:relative;z-index:1;font-weight:600}
-.ctbl td.c i{background:rgba(200,50,43,.13)}
-.ctbl td.p i{background:rgba(31,138,95,.13)}
+.ctbl td.c i{background:rgba(200,50,43,.14)}
+.ctbl td.p i{background:rgba(31,138,95,.15)}
+.ctbl.ladder td.c i{background:rgba(200,50,43,.22)}
+.ctbl.ladder td.p i{background:rgba(31,138,95,.22)}
+.ctbl td.itm{background:#fdfaf1}
+.ctbl tfoot td{background:#f7f8fa;border-top:1px solid var(--line);border-bottom:0;
+  font-weight:600;padding:7px 8px}
+.ctbl tfoot td:first-child{color:var(--dim)}
 .seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{background:none;border:0;color:var(--dim);padding:6px 12px;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600}
 .seg button.on{background:var(--ink);color:#fff}
@@ -159,7 +175,7 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:v
 .minihead span{font-size:11px;color:var(--dim2);margin-left:auto}
 
 /* 表格内数值 + 细条 */
-td.num b{display:block;font-weight:600}
+td.num > b{display:block;font-weight:600}
 td.num .mb{display:block;height:3px;border-radius:2px;background:#f2f4f7;margin-top:3px;overflow:hidden}
 td.num .mb i{display:block;height:100%;border-radius:2px}
 td.num.c .mb i{background:#c8322b}
