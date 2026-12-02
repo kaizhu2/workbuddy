@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>期权异动雷达 · Options Flow Radar (HK / US ADR)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <div class="brand">期权异动雷达 <b>Options Flow Radar</b>
+      <span class="tag">HK · US ADR</span></div>
+    <div class="sub">港股全部有期权的指数与个股 · 美股有期权且市值 ≥ 5 亿美元的中概股</div>
+  </div>
+  <div class="meta" id="meta">
+    <div><span class="dot"></span>数据加载中…</div>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="radar" class="on">异动雷达</button>
+  <button data-tab="chain">期权链查询</button>
+  <button data-tab="bt">历史回测</button>
+  <button data-tab="about">数据与规则</button>
+</nav>
+
+<!-- ============================ radar ============================ -->
+<section id="tab-radar">
+  <div class="cards" id="radarCards"></div>
+  <div class="ctrl" id="radarCtrl">
+    <button class="chip on" data-f="all">全部市场</button>
+    <button class="chip" data-f="HK">港股</button>
+    <button class="chip" data-f="US">美股中概</button>
+    <span style="width:10px"></span>
+    <button class="chip on" data-d="all">全部方向</button>
+    <button class="chip" data-d="bullish">看涨</button>
+    <button class="chip" data-d="bearish">看跌</button>
+    <span style="width:10px"></span>
+    <button class="chip on" data-s="score">按异动评分</button>
+    <button class="chip" data-s="prem">按成交名义额</button>
+    <button class="chip" data-s="chg">按涨跌幅</button>
+  </div>
+  <div class="tbl scroll" id="radarTbl"></div>
+  <div class="hint" style="margin-top:8px">点击任意一行展开该标的的期权链、异动合约明细与未来两周走势判断。</div>
+  <div id="radarDetail"></div>
+</section>
+
+<!-- ============================ chain ============================ -->
+<section id="tab-chain" hidden>
+  <div class="ctrl">
+    <div class="wraprel">
+      <input type="text" id="q" placeholder="输入代码：00700 / 9988.HK / HSI / BABA / PDD …" autocomplete="off">
+      <div class="sug" id="sug" hidden></div>
+    </div>
+    <button class="act" id="go">查看期权链</button>
+    <span class="hint">支持港股 5 位代码、港股指数（HSI / HSCEI / HSTECH / MHI）、美股代码</span>
+  </div>
+  <div id="chainOut"><div class="empty">输入代码查看按到期日与行权价分组的 Call / Put 期权链</div></div>
+</section>
+
+<!-- ============================ backtest ============================ -->
+<section id="tab-bt" hidden>
+  <div class="cards" id="btCards"></div>
+  <div class="grid2">
+    <div class="box">
+      <h3>异动前后平均股价路径（t-5 → t+10 交易日，%）</h3>
+      <div id="btPath" style="height:320px"></div>
+      <div class="legend">
+        <span><i style="background:#f1543f"></i>看涨异动</span>
+        <span><i style="background:#2fbf71"></i>看跌异动</span>
+        <span><i style="background:#5f6b7a"></i>零基准</span>
+      </div>
+    </div>
+    <div class="box">
+      <h3>分组统计</h3>
+      <div id="btGroups" style="max-height:330px;overflow:auto"></div>
+    </div>
+  </div>
+  <h3 style="margin:22px 0 8px;font-size:13px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase">事件明细</h3>
+  <div class="tbl scroll" id="btEvents"></div>
+  <div class="note" id="btNote"></div>
+</section>
+
+<!-- ============================ about ============================ -->
+<section id="tab-about" hidden>
+  <div class="grid2">
+    <div class="box">
+      <h3>监控范围</h3>
+      <div id="aboutUniverse"></div>
+    </div>
+    <div class="box">
+      <h3>美股期权数据的更新时间</h3>
+      <div id="aboutTiming"></div>
+    </div>
+  </div>
+  <div class="box" style="margin-top:14px">
+    <h3>异动判定与预测方法</h3>
+    <div id="aboutMethod"></div>
+  </div>
+  <div class="box" style="margin-top:14px">
+    <h3>数据来源与口径</h3>
+    <div id="aboutSrc"></div>
+  </div>
+</section>
+
+<footer>
+  <div>本页为量化研究工具，所有数据来自公开渠道（港交所每日衍生品报告、Nasdaq 公开期权链、腾讯财经与 Nasdaq 历史行情），仅供研究参考，不构成投资建议。</div>
+  <div id="footMeta"></div>
+</footer>
+
+</div>
+<script src="vendor/echarts.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

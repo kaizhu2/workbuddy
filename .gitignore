@@ -1,4 +1,2 @@
-*.zip
-*.pyc
-__pycache__/
+.cache/
 .DS_Store

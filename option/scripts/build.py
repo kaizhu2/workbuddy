@@ -1,0 +1,959 @@
+"""
+Options radar data pipeline.
+
+Sources
+-------
+HK  : HKEX daily derivatives reports (dqeYYMMDD.zip stock options,
+      hsio/hhio/htio/mhioYYMMDD.zip index options) + HKEX contract-size table.
+      Each report carries, per contract: expiry, strike, C/P, settlement price,
+      IV%, day volume, open interest and change in open interest.
+US  : Nasdaq public option chain API for China / HK ADRs with market cap >= USD 500m.
+      Per contract: last, bid, ask, volume, open interest. IV solved from mid price.
+
+Outputs (static JSON consumed by the browser)
+---------------------------------------------
+data/meta.json, data/universe.json, data/anomalies.json, data/backtest.json,
+data/chains/<id>.json
+"""
+import csv
+import io
+import json
+import math
+import os
+import re
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+import requests
+
+CALIB = {"base_up": 0.5, "base_mean": 0.0, "buckets": {}, "window": None}
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+CHAINS = os.path.join(DATA, "chains")
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+H = {"User-Agent": UA}
+HJ = {"User-Agent": UA, "Accept": "application/json, text/plain, */*"}
+
+HKEX = "https://www.hkex.com.hk/eng/stat/dmstat/dayrpt"
+HKEX_CLASS_XLSX = ("https://www.hkex.com.hk/-/media/HKEX-Market/Products/Listed-Derivatives/"
+                   "Single-Stock/Stock-Options/The-List-of-Stock-Option-Classes-Available-"
+                   "for-Trading_20261113.xlsx")
+
+INDEX_OPTIONS = [
+    # id, ats, report prefix, name, multiplier (HKD per index point), tencent quote code
+    ("HK_HSI",   "HSI", "hsio", "恒生指数期权",     50, "hkHSI"),
+    ("HK_MHI",   "MHI", "mhio", "小型恒指期权",     10, "hkHSI"),
+    ("HK_HSCEI", "HHI", "hhio", "国企指数期权",     50, "hkHSCEI"),
+    ("HK_HSTECH","HTI", "htio", "恒生科技指数期权", 50, "hkHSTECH"),
+]
+
+SESSION = requests.Session()
+SESSION.headers.update(H)
+CACHE = os.path.join(os.path.dirname(ROOT), ".cache")
+os.makedirs(CACHE, exist_ok=True)
+
+
+def cache_path(name):
+    return os.path.join(CACHE, name)
+
+
+def cache_get(name, ttl_h=8):
+    p = cache_path(name)
+    if not os.path.exists(p):
+        return None
+    if time.time() - os.path.getmtime(p) > ttl_h * 3600:
+        return None
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:                                             # noqa: BLE001
+        return None
+
+
+def cache_put(name, obj):
+    try:
+        with open(cache_path(name), "w", encoding="utf-8") as f:
+            json.dump(obj, f)
+    except Exception:                                             # noqa: BLE001
+        pass
+
+
+# ----------------------------------------------------------------- utilities
+def log(*a):
+    print(*a, flush=True)
+
+
+def get(url, **kw):
+    kw.setdefault("timeout", 40)
+    for attempt in range(3):
+        try:
+            r = SESSION.get(url, **kw)
+            if r.status_code == 200:
+                return r
+        except Exception as e:                                   # noqa: BLE001
+            log("  retry", url[:80], e)
+        time.sleep(1.5 * (attempt + 1))
+    return None
+
+
+def num(x, default=0.0):
+    if x is None:
+        return default
+    s = str(x).replace(",", "").replace("$", "").strip()
+    if s in ("", "--", "-", "N/A"):
+        return default
+    try:
+        return float(s)
+    except ValueError:
+        return default
+
+
+def bs_iv(price, S, K, T, cp, r=0.04):
+    """Implied vol from a mid price, bisection. cp: 'C' or 'P'."""
+    if not (price > 0 and S > 0 and K > 0 and T > 0):
+        return None
+    intrinsic = max(0.0, S - K) if cp == "C" else max(0.0, K - S)
+    if price <= intrinsic * 0.999:
+        return None
+
+    def npdf(x):
+        return math.exp(-0.5 * x * x) / math.sqrt(2 * math.pi)
+
+    def cdf(x):
+        return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+    def theo(v):
+        d1 = (math.log(S / K) + (r + 0.5 * v * v) * T) / (v * math.sqrt(T))
+        d2 = d1 - v * math.sqrt(T)
+        if cp == "C":
+            return S * cdf(d1) - K * math.exp(-r * T) * cdf(d2)
+        return K * math.exp(-r * T) * cdf(-d2) - S * cdf(-d1)
+
+    lo, hi = 0.02, 4.0
+    if theo(lo) > price or theo(hi) < price:
+        return None
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if theo(mid) > price:
+            hi = mid
+        else:
+            lo = mid
+    return 0.5 * (lo + hi)
+
+
+def parse_hk_expiry(s):
+    """'04DEC26' -> date(2026,12,4)"""
+    months = {m: i + 1 for i, m in enumerate(
+        ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
+    m = re.match(r"^(\d{2})([A-Z]{3})(\d{2})$", s.strip())
+    if not m:
+        return None
+    d, mon, y = int(m.group(1)), months.get(m.group(2)), 2000 + int(m.group(3))
+    if not mon:
+        return None
+    return f"{y:04d}-{mon:02d}-{d:02d}"
+
+
+def parse_hk_contract_month(s):
+    """'DEC-26' / 'DEC 26' -> '2026-12' (month only, day filled later)"""
+    months = {m: i + 1 for i, m in enumerate(
+        ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
+    m = re.match(r"^([A-Z]{3})[- ]?(\d{2})$", s.strip().upper())
+    if not m:
+        return None
+    mon, y = months.get(m.group(1)), 2000 + int(m.group(2))
+    if not mon:
+        return None
+    return f"{y:04d}-{mon:02d}"
+
+
+# ------------------------------------------------------------ HKEX archive
+def hk_trading_days_back(n_days):
+    """Last n_days weekdays ending yesterday (HK time). Holidays are skipped later."""
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    out, d = [], today
+    while len(out) < n_days:
+        if d.weekday() < 5:
+            out.append(d)
+        d -= timedelta(days=1)
+    return out
+
+
+def fetch_hkex_report(prefix, ymd):
+    url = f"{HKEX}/{prefix}{ymd}.zip"
+    r = get(url)
+    if r is None or r.status_code != 200:
+        return None
+    try:
+        import zipfile
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+        return z.read(z.namelist()[0]).decode("utf-8", errors="ignore").splitlines()
+    except Exception as e:                                        # noqa: BLE001
+        log("  zip error", url, e)
+        return None
+
+
+def parse_hkex_stock_options(lines):
+    """Full stock-option chain + per-class summary from a dqe report."""
+    classes, cur = [], None
+    hdr = re.compile(r'"CLASS ([A-Z0-9]+) - (.*?)",,,"CLOSING PRICE HK\$\s*([\d.,]+)"')
+    summary = {}
+    for ln in lines:
+        s = ln.strip()
+        if s.startswith('"HKATS CODE"'):
+            continue
+        if s.startswith('"CLASS'):
+            m = hdr.match(s)
+            if m:
+                cur = {"ats": m.group(1), "name": m.group(2), "close": num(m.group(3)), "rows": []}
+                classes.append(cur)
+            else:
+                cur = None
+            continue
+        if cur is not None and s and not s.startswith('"'):
+            p = next(csv.reader([s]))
+            if len(p) >= 12 and re.match(r"^\d{2}[A-Z]{3}\d{2}$", p[0]):
+                exp = parse_hk_expiry(p[0])
+                if not exp:
+                    continue
+                cur["rows"].append({
+                    "exp": exp,
+                    "strike": num(p[1]),
+                    "cp": p[2].strip().upper()[:1],
+                    "last": num(p[6]),
+                    "chg": num(p[7]),
+                    "iv": num(p[8]) / 100.0,
+                    "vol": int(num(p[9])),
+                    "oi": int(num(p[10])),
+                    "doi": int(num(p[11])),
+                })
+            continue
+        # summary block rows: ATS,"NAME",(CODE),tot,calls,puts,totOI,cOI,pOI,IV
+        if not s.startswith('"') and re.match(r"^[A-Z0-9]{2,5},", s):
+            p = next(csv.reader([s]))
+            if len(p) >= 10 and p[0] and re.match(r"^[A-Z0-9]{2,5}$", p[0]):
+                summary[p[0]] = {
+                    "name": p[1],
+                    "sehk": re.sub(r"[()]", "", p[2]) if len(p) > 2 else "",
+                    "vol": int(num(p[3])), "cvol": int(num(p[4])), "pvol": int(num(p[5])),
+                    "oi": int(num(p[6])), "coi": int(num(p[7])), "poi": int(num(p[8])),
+                    "iv": num(p[9]) / 100.0,
+                }
+    return classes, summary
+
+
+def parse_hkex_index_options(lines, mult):
+    """Index option chain from hsio/hhio/htio/mhio report."""
+    rows, started = [], False
+    for ln in lines:
+        s = ln.strip()
+        if s.startswith('"CONTRACT MONTH"'):
+            started = True
+            continue
+        if not started or not s or s.startswith('"'):
+            continue
+        p = next(csv.reader([s]))
+        if len(p) < 20:
+            continue
+        mon = parse_hk_contract_month(p[0])
+        if not mon:
+            continue
+        rows.append({
+            "month": mon,
+            "strike": num(p[1]),
+            "cp": p[2].strip().upper()[:1],
+            "last": num(p[11]),
+            "chg": num(p[12]),
+            "iv": num(p[13]) / 100.0,
+            "vol": int(num(p[17])),
+            "oi": int(num(p[18])),
+            "doi": int(num(p[19])),
+        })
+    return rows
+
+
+def hkex_class_table():
+    """SEHK code -> (ats, contract size, english name) from the official xlsx."""
+    try:
+        import pandas as pd
+    except ImportError:
+        return {}
+    r = get(HKEX_CLASS_XLSX, timeout=60)
+    if r is None:
+        return {}
+    out = {}
+    try:
+        df = pd.read_excel(io.BytesIO(r.content), sheet_name="Eng", header=None)
+    except Exception as e:                                        # noqa: BLE001
+        log("xlsx parse fail", e)
+        return {}
+    for _, row in df.iterrows():
+        v = [("" if pd.isna(x) else str(x).strip()) for x in row.tolist()]
+        if len(v) >= 5 and v[1].isdigit() and v[4].isdigit() and re.match(r"^[A-Z0-9]{2,5}$", v[3]):
+            out[v[3]] = {"sehk": v[1].zfill(5), "name_en": v[2], "mult": int(v[4])}
+    return out
+
+
+CMAP = None
+
+
+def hkex_class_table_cached():
+    """Class table with a 7-day disk cache (the xlsx changes a few times a year)."""
+    global CMAP
+    if CMAP is None:
+        CMAP = cache_get("hkex_classes.json", ttl_h=24 * 7) or hkex_class_table()
+        cache_put("hkex_classes.json", CMAP)
+    return CMAP
+
+
+# ---------------------------------------------------------------- HK quotes
+def hk_quotes(codes):
+    """Batch real-time quotes from Tencent (code list like hk00700)."""
+    out = {}
+    for i in range(0, len(codes), 40):
+        chunk = codes[i:i + 40]
+        r = get("https://qt.gtimg.cn/q=" + ",".join(chunk), timeout=25)
+        if r is None:
+            continue
+        for line in r.text.strip().split("\n"):
+            if "~" not in line:
+                continue
+            p = line.split("~")
+            key = p[0].split("=")[0].replace("v_", "")
+            if len(p) < 33:
+                continue
+            out[key] = {"name": p[1], "price": num(p[3]), "prev": num(p[4]),
+                        "chg_pct": num(p[32]), "high": num(p[33]) if len(p) > 33 else 0,
+                        "low": num(p[34]) if len(p) > 34 else 0}
+    return out
+
+
+def hk_history(code, bars=780):
+    """Daily bars from Tencent, qfq. code like 'hk00700' or 'hkHSI'."""
+    cached = cache_get(f"hkhist_{code}.json", ttl_h=12)
+    if cached:
+        return cached
+    r = get(f"https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param={code},day,,,{bars},qfq",
+            timeout=30)
+    if r is None:
+        return []
+    try:
+        d = r.json()["data"][code]
+    except Exception:                                             # noqa: BLE001
+        return []
+    arr = d.get("qfqday") or d.get("day") or []
+    out = []
+    for row in arr:
+        try:
+            out.append({"d": row[0], "o": float(row[1]), "c": float(row[2]),
+                        "h": float(row[3]), "l": float(row[4]), "v": float(row[5])})
+        except Exception:                                         # noqa: BLE001
+            continue
+    cache_put(f"hkhist_{code}.json", out)
+    return out
+
+
+def us_history(sym, start="2023-01-01"):
+    cached = cache_get(f"ushist_{sym}.json", ttl_h=12)
+    if cached:
+        return cached
+    r = get(f"https://api.nasdaq.com/api/quote/{sym}/historical?assetclass=stocks"
+            f"&fromdate={start}&limit=1200", headers=HJ, timeout=30)
+    if r is None:
+        return []
+    try:
+        rows = r.json()["data"]["tradesTable"]["rows"]
+    except Exception:                                             # noqa: BLE001
+        return []
+    out = []
+    for row in rows:
+        try:
+            m, d, y = row["date"].split("/")
+            out.append({"d": f"{y}-{m}-{d}", "c": num(row["close"]), "o": num(row["open"]),
+                        "h": num(row["high"]), "l": num(row["low"]), "v": num(row["volume"])})
+        except Exception:                                         # noqa: BLE001
+            continue
+    out.sort(key=lambda x: x["d"])
+    cache_put(f"ushist_{sym}.json", out)
+    return out
+
+
+# ---------------------------------------------------------------- US chains
+def short_name(n):
+    n = re.sub(r"\s+American Depositary Shares?.*$", "", n or "", flags=re.I)
+    n = re.sub(r"\s+ADS$", "", n, flags=re.I)
+    n = re.sub(r"\s+each representing.*$", "", n, flags=re.I)
+    n = re.sub(r",?\s*Inc\.?$", "", n, flags=re.I)
+    return n.strip()[:42] or (n or "")
+
+
+def us_universe(min_cap=5e8):
+    seen = {}
+    for country in ("china", "hong kong"):
+        r = get(f"https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=500&country={country}",
+                headers=HJ, timeout=30)
+        if r is None:
+            continue
+        try:
+            rows = r.json()["data"]["table"]["rows"]
+        except Exception:                                         # noqa: BLE001
+            continue
+        for x in rows:
+            cap = num(x.get("marketCap"))
+            if cap >= min_cap:
+                seen[x["symbol"]] = {"code": x["symbol"], "name": short_name(x["name"]),
+                                     "mcap": cap, "price": num(x.get("lastsale")),
+                                     "country": country}
+    return seen
+
+
+def us_chain(sym):
+    cached = cache_get(f"uschain_{sym}.json", ttl_h=6)
+    if cached:
+        return cached.get("last_trade"), cached["rows"]
+    r = get(f"https://api.nasdaq.com/api/quote/{sym}/option-chain?assetclass=stocks"
+            f"&limit=5000&fromdate=all&todate=all&excode=oprac&callput=callput"
+            f"&money=all&type=all", headers=HJ, timeout=40)
+    if r is None:
+        return None, []
+    try:
+        data = r.json()["data"]
+        rows = (data.get("table") or {}).get("rows") or []
+        last_trade = data.get("lastTrade", "")
+    except Exception:                                             # noqa: BLE001
+        return None, []
+    out = []
+    for row in rows:
+        strike = num(row.get("strike"))
+        if strike <= 0:
+            continue
+        exp = None
+        dd = row.get("drillDownURL") or ""
+        m = re.search(r"--(\d{6})[cp](\d+)$", dd)
+        if m:
+            ymd = m.group(1)
+            exp = f"20{ymd[0:2]}-{ymd[2:4]}-{ymd[4:6]}"
+        else:
+            grp = row.get("expirygroup") or ""
+            try:
+                exp = datetime.strptime(grp, "%B %d, %Y").strftime("%Y-%m-%d")
+            except Exception:                                     # noqa: BLE001
+                continue
+        for cp, pre in (("C", "c_"), ("P", "p_")):
+            vol = int(num(row.get(pre + "Volume")))
+            oi = int(num(row.get(pre + "Openinterest")))
+            last = num(row.get(pre + "Last"))
+            bid, ask = num(row.get(pre + "Bid")), num(row.get(pre + "Ask"))
+            if vol == 0 and oi == 0 and last == 0:
+                continue
+            out.append({"exp": exp, "strike": strike, "cp": cp, "last": last,
+                        "bid": bid, "ask": ask, "vol": vol, "oi": oi, "doi": 0})
+    cache_put(f"uschain_{sym}.json", {"last_trade": last_trade, "rows": out})
+    return last_trade, out
+
+
+def us_data_date(last_trade):
+    """'LAST TRADE: $88.57 (AS OF DEC 2, 2026)' -> '2026-12-02'"""
+    m = re.search(r"AS OF ([A-Z]{3} \d{1,2}, \d{4})", last_trade or "")
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1), "%b %d, %Y").strftime("%Y-%m-%d")
+    except Exception:                                             # noqa: BLE001
+        return None
+
+
+# ------------------------------------------------------------- analytics
+def atm_iv(rows, spot):
+    if not spot:
+        return 0.0
+    best = None
+    for r in rows:
+        if r["cp"] != "C" or r["iv"] <= 0:
+            continue
+        d = abs(r["strike"] / spot - 1)
+        if best is None or d < best[0]:
+            best = (d, r["iv"])
+    return best[1] if best else 0.0
+
+
+def max_pain(rows):
+    """Strike with the smallest total payout to option holders at expiry."""
+    strikes = sorted({r["strike"] for r in rows if r["oi"] > 0})
+    if not strikes:
+        return None
+    best, best_val = None, None
+    for k in strikes[:: max(1, len(strikes) // 60)]:
+        pain = 0.0
+        for r in rows:
+            if r["oi"] <= 0:
+                continue
+            if r["cp"] == "C" and k > r["strike"]:
+                pain += (k - r["strike"]) * r["oi"]
+            elif r["cp"] == "P" and k < r["strike"]:
+                pain += (r["strike"] - k) * r["oi"]
+        if best_val is None or pain < best_val:
+            best, best_val = k, pain
+    return best
+
+
+def detect_anomalies(rows, spot, mult, market):
+    """Score every contract for unusual activity, return sorted hits."""
+    min_vol = 300 if market == "HK" else 500
+    min_prem = 1.5e6 if market == "HK" else 2.5e5        # HKD / USD notional floor
+    aiv = atm_iv(rows, spot) or 0.35
+    hits = []
+    for r in rows:
+        if r["vol"] < min_vol:
+            continue
+        prem = r["vol"] * r["last"] * mult
+        if prem < min_prem:
+            continue
+        vol_oi = r["vol"] / max(r["oi"], 1)
+        money = r["strike"] / spot if spot else 1
+        s = 0.0
+        s += min(vol_oi, 12) * 0.50
+        s += min(math.log10(1 + prem / 1e6), 2.2) * 1.30
+        s += min(r["vol"] / 3000.0, 3.0) * 0.60
+        if r["iv"] > aiv * 1.15:
+            s += min((r["iv"] / aiv - 1) * 3, 1.0)
+        if 0.03 <= abs(money - 1) <= 0.18:
+            s += 0.45                      # out-of-the-money, directional bet
+        if r["doi"] > 0 and r["doi"] / max(r["oi"], 1) > 0.15:
+            s += 0.5                       # fresh positions opened today
+        if vol_oi < 0.6:
+            s -= 0.8                       # churn against existing inventory
+        hits.append({
+            "exp": r["exp"], "strike": r["strike"], "cp": r["cp"], "last": r["last"],
+            "vol": r["vol"], "oi": r["oi"], "doi": r["doi"], "iv": round(r["iv"], 4),
+            "prem": round(prem), "vol_oi": round(vol_oi, 2),
+            "money": round(money, 3), "score": round(s, 2),
+        })
+    hits.sort(key=lambda x: x["score"], reverse=True)
+    return hits
+
+
+def momentum(bars, n):
+    if len(bars) <= n:
+        return 0.0
+    a, b = bars[-1]["c"], bars[-1 - n]["c"]
+    return (a / b - 1) if b else 0.0
+
+
+def atr_pct(bars, n=20):
+    if len(bars) < n + 1:
+        return 0.03
+    tr = []
+    for i in range(len(bars) - n, len(bars)):
+        h, l, pc = bars[i]["h"], bars[i]["l"], bars[i - 1]["c"]
+        tr.append(max(h - l, abs(h - pc), abs(l - pc)) / pc if pc else 0)
+    return sum(tr) / len(tr)
+
+
+def realised_vol(bars, n=20):
+    if len(bars) < n + 1:
+        return 0.35
+    rets = []
+    for i in range(len(bars) - n, len(bars)):
+        if bars[i - 1]["c"]:
+            rets.append(math.log(bars[i]["c"] / bars[i - 1]["c"]))
+    if len(rets) < 2:
+        return 0.35
+    mu = sum(rets) / len(rets)
+    var = sum((x - mu) ** 2 for x in rets) / (len(rets) - 1)
+    return math.sqrt(var * 252)
+
+
+def load_calibration():
+    """Conditional statistics produced by scripts/backtest.py."""
+    p = os.path.join(DATA, "backtest.json")
+    if not os.path.exists(p):
+        return {"base_up": 0.5, "base_mean": 0.0, "buckets": {}, "window": None}
+    try:
+        with open(p, encoding="utf-8") as f:
+            bt = json.load(f)
+        c = bt.get("calibration") or {}
+        if "buckets" in c:
+            return c
+        # older payload: rebuild a minimal structure
+        return {"base_up": c.get("base_up", 0.5), "base_mean": 0.0, "buckets": {},
+                "window": bt.get("sample", {}).get("start")}
+    except Exception:                                             # noqa: BLE001
+        return {"base_up": 0.5, "base_mean": 0.0, "buckets": {}, "window": None}
+
+
+def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None):
+    """Two-week view: flow direction, then the historical conditional outcome.
+
+    The flow signal itself is *not* trusted blindly: HK data shows heavy call
+    buying tends to be followed by underperformance, so the headline call is the
+    conditional expectation from the backtest (shrunk 35% toward the baseline),
+    while the raw flow direction is reported alongside it.
+    """
+    call_prem = sum(h["prem"] for h in hits if h["cp"] == "C")
+    put_prem = sum(h["prem"] for h in hits if h["cp"] == "P")
+    if flow_prem:
+        c_all, p_all = flow_prem
+        tot = c_all + p_all
+        flow = (c_all - p_all) / tot if tot else 0.0
+    else:
+        tot = call_prem + put_prem
+        flow = (call_prem - put_prem) / tot if tot else 0.0
+    flow_label = "看涨" if flow > 0.12 else "看跌" if flow < -0.12 else "混合"
+
+    doi_call = sum(max(h["doi"], 0) for h in hits if h["cp"] == "C")
+    doi_put = sum(max(h["doi"], 0) for h in hits if h["cp"] == "P")
+    doi_skew = (doi_call - doi_put) / max(doi_call + doi_put, 1)
+
+    m5, m20 = momentum(bars, 5), momentum(bars, 20)
+    rv = realised_vol(bars)
+    vol_prem = (aiv - rv) / rv if rv else 0.0
+
+    atr = atr_pct(bars)
+    band = atr * math.sqrt(10) * (1 + max(min(vol_prem, 0.6), -0.3) * 0.35)
+
+    base_up = calibration.get("base_up", 0.5)
+    base_mean = calibration.get("base_mean", 0.0)
+    bkt = ">=4" if score >= 4 else ("3-4" if score >= 3 else "2-3")
+    direction = "bullish" if flow > 0 else "bearish"
+    buckets = calibration.get("buckets") or {}
+    cal = buckets.get(f"{direction}|{bkt}")
+    if abs(flow) <= 0.12:
+        other = buckets.get(("bearish" if direction == "bullish" else "bullish") + "|" + bkt)
+        if cal and other:
+            cal = {"n": cal["n"] + other["n"],
+                   "excess": round((cal["excess"] + other["excess"]) / 2, 2),
+                   "win": round((cal["win"] + other["win"]) / 2, 3)}
+    shrink = 0.65
+    if cal and market == "HK":
+        excess = cal["excess"] * shrink
+        p_up = base_up + (cal["win"] - base_up) * shrink
+        basis = "backtest"
+    else:
+        excess = 0.0
+        p_up = 0.5 + 0.06 * (1 if flow > 0 else -1)
+        basis = "flow"
+    if basis == "backtest":
+        exp_ret = base_mean + excess
+        label = "看涨" if exp_ret > 0.5 else "看跌" if exp_ret < -0.5 else "中性"
+    else:
+        exp_ret = 0.0
+        label = flow_label if flow_label != "混合" else "中性"
+    p_up = min(max(p_up, 0.05), 0.95)
+    mid = spot * (1 + exp_ret / 100.0)
+    return {
+        "score": round(excess / 3.0, 3),
+        "label": label,
+        "flow_label": flow_label,
+        "basis": basis,
+        "p_up": round(p_up, 3),
+        "exp_ret": round(exp_ret, 2),
+        "bucket": f"{direction}|{bkt}",
+        "bucket_n": cal["n"] if cal else 0,
+        "bucket_excess": cal["excess"] if cal else 0.0,
+        "bucket_win": cal["win"] if cal else None,
+        "call_prem": round(call_prem),
+        "put_prem": round(put_prem),
+        "flow": round(flow, 3),
+        "doi_skew": round(doi_skew, 3),
+        "mom5": round(m5, 4),
+        "mom20": round(m20, 4),
+        "iv_atm": round(aiv, 4),
+        "rv20": round(rv, 4),
+        "iv_prem": round(vol_prem, 3),
+        "band": round(band, 4),
+        "exp_low": round(mid * (1 - band), 2),
+        "exp_high": round(mid * (1 + band), 2),
+        "exp_mid": round(mid, 2),
+        "horizon_days": 10,
+    }
+
+
+def chain_pack(uid, market, code, name, kind, spot, chg, mult, rows, asof, extra=None):
+    """Compact chain payload: rows as arrays, grouped client-side."""
+    exps = sorted({r["exp"] for r in rows})
+    ei = {e: i for i, e in enumerate(exps)}
+    packed = [[ei[r["exp"]], r["strike"], 0 if r["cp"] == "C" else 1,
+               round(r["last"], 3), int(r["vol"]), int(r["oi"]), int(r["doi"]),
+               round(r["iv"], 4)] for r in rows]
+    packed.sort(key=lambda x: (x[0], x[1], x[2]))
+    obj = {"id": uid, "market": market, "code": code, "name": name, "kind": kind,
+           "price": round(spot, 3), "chg": round(chg, 2), "mult": mult,
+           "asof": asof, "expiries": exps, "rows": packed,
+           "tot_vol": sum(r["vol"] for r in rows), "tot_oi": sum(r["oi"] for r in rows),
+           "call_vol": sum(r["vol"] for r in rows if r["cp"] == "C"),
+           "put_vol": sum(r["vol"] for r in rows if r["cp"] == "P"),
+           "call_oi": sum(r["oi"] for r in rows if r["cp"] == "C"),
+           "put_oi": sum(r["oi"] for r in rows if r["cp"] == "P")}
+    if extra:
+        obj.update(extra)
+    return obj
+
+
+# ------------------------------------------------------------------ build
+def build(hk_only=False, max_us=None):
+    os.makedirs(CHAINS, exist_ok=True)
+    meta = {"generated_at": datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
+            "sources": {
+                "hk": "HKEX daily derivatives reports (stock & index options), official contract-size table",
+                "us": "Nasdaq option chain API (China / HK ADRs, market cap >= USD 500m)",
+                "quotes": "Tencent Finance real-time quotes & daily bars; Nasdaq historical bars",
+            }}
+
+    # ---- locate latest HKEX report date
+    hk_date, dqe_lines = None, None
+    for d in hk_trading_days_back(8):
+        ymd = d.strftime("%y%m%d")
+        lines = fetch_hkex_report("dqe", ymd)
+        if lines:
+            hk_date, dqe_lines = d.strftime("%Y-%m-%d"), lines
+            log("HKEX stock-option report:", hk_date)
+            break
+    if not dqe_lines:
+        log("FATAL: no HKEX report found")
+        return 1
+
+    classes, summary = parse_hkex_stock_options(dqe_lines)
+    cmap = hkex_class_table_cached()
+    log("classes parsed:", len(classes), "class table:", len(cmap))
+
+    universe, chains, anomalies = [], {}, []
+    global CALIB
+    CALIB = load_calibration()
+    log("calibration:", CALIB.get("window"), "base_up", CALIB.get("base_up"),
+        "buckets", len(CALIB.get("buckets") or {}))
+
+    # ---- HK stock options
+    quote_codes, idmap = [], {}
+    for c in classes:
+        info = cmap.get(c["ats"], {})
+        sehk = info.get("sehk") or summary.get(c["ats"], {}).get("sehk") or ""
+        if not sehk:
+            continue
+        uid = f"HK_{sehk}"
+        idmap[c["ats"]] = uid
+        quote_codes.append("hk" + sehk)
+    q = hk_quotes(quote_codes)
+    q.update(hk_quotes([c[5] for c in INDEX_OPTIONS]))
+    log("hk quotes:", len(q))
+
+    for c in classes:
+        info = cmap.get(c["ats"], {})
+        sehk = info.get("sehk") or summary.get(c["ats"], {}).get("sehk") or ""
+        if not sehk or not c["rows"]:
+            continue
+        uid = f"HK_{sehk}"
+        mult = info.get("mult") or 1000
+        qq = q.get("hk" + sehk, {})
+        spot = qq.get("price") or c["close"]
+        chg = qq.get("chg_pct", 0.0)
+        name = qq.get("name") or c["name"].title()
+        sm = summary.get(c["ats"], {})
+        aiv = sm.get("iv") or atm_iv(c["rows"], spot)
+        chains[uid] = chain_pack(uid, "HK", sehk, name, "stock", spot, chg, mult,
+                                 c["rows"], hk_date,
+                                 {"ats": c["ats"], "name_en": c["name"].title(),
+                                  "iv_atm": round(aiv, 4),
+                                  "vol": sm.get("vol", 0), "oi": sm.get("oi", 0)})
+        universe.append({"id": uid, "market": "HK", "code": sehk, "ats": c["ats"],
+                         "name": name, "name_en": c["name"].title(), "kind": "stock",
+                         "price": round(spot, 3), "chg": round(chg, 2), "mult": mult,
+                         "iv_atm": round(aiv, 4), "vol": sm.get("vol", 0),
+                         "oi": sm.get("oi", 0)})
+
+    # ---- HK index options
+    for uid, ats, prefix, name, mult, qcode in INDEX_OPTIONS:
+        lines = fetch_hkex_report(prefix, hk_date.replace("-", "")[2:])
+        if not lines:
+            log("  no index report", uid)
+            continue
+        rows = parse_hkex_index_options(lines, mult)
+        if not rows:
+            continue
+        # month-only expiries -> use last business day of the month as expiry
+        fixed = []
+        for r in rows:
+            y, m = r["month"].split("-")
+            y, m = int(y), int(m)
+            nxt = datetime(y + (m == 12), 1 if m == 12 else m + 1, 1)
+            last = nxt - timedelta(days=1)
+            while last.weekday() >= 5:
+                last -= timedelta(days=1)
+            exp = last - timedelta(days=1)          # HK: day before last business day
+            while exp.weekday() >= 5:
+                exp -= timedelta(days=1)
+            fixed.append({**r, "exp": exp.strftime("%Y-%m-%d")})
+        qq = q.get(qcode, {})
+        spot = qq.get("price") or 0
+        if not spot:
+            continue
+        aiv = atm_iv(fixed, spot)
+        chains[uid] = chain_pack(uid, "HK", ats, name, "index", spot, qq.get("chg_pct", 0),
+                                 mult, fixed, hk_date, {"ats": ats, "iv_atm": round(aiv, 4),
+                                                        "name_en": name})
+        universe.append({"id": uid, "market": "HK", "code": ats, "ats": ats, "name": name,
+                         "name_en": name, "kind": "index", "price": round(spot, 2),
+                         "chg": round(qq.get("chg_pct", 0), 2), "mult": mult,
+                         "iv_atm": round(aiv, 4),
+                         "vol": sum(r["vol"] for r in fixed), "oi": sum(r["oi"] for r in fixed)})
+        log("  index chain", uid, len(fixed), "rows")
+
+    log("HK chains:", len(chains))
+
+    # ---- US ADRs
+    us_date = None
+    if not hk_only:
+        uset = us_universe()
+        log("US universe >= $500m:", len(uset))
+        syms = sorted(uset, key=lambda s: uset[s]["mcap"], reverse=True)
+        if max_us:
+            syms = syms[:max_us]
+        got = 0
+        for i, sym in enumerate(syms):
+            lt, rows = us_chain(sym)
+            if not rows:
+                continue
+            spot = uset[sym]["price"]
+            if not spot:
+                spot = max((r["strike"] for r in rows if r["oi"] > 0), default=0)
+            if not spot:
+                continue
+            asof = us_data_date(lt) or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+            us_date = max(us_date or asof, asof)
+            # solve IV from mid, fallback last
+            today = datetime.strptime(asof, "%Y-%m-%d").date()
+            for r in rows:
+                T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
+                mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
+                iv = bs_iv(mid, spot, r["strike"], T, r["cp"]) if mid > 0 else None
+                r["iv"] = round(iv, 4) if iv else 0.0
+            hist_us = us_history(sym)
+            chg_us = 0.0
+            if len(hist_us) >= 2 and hist_us[-2]["c"]:
+                chg_us = (hist_us[-1]["c"] / hist_us[-2]["c"] - 1) * 100
+            uid = f"US_{sym}"
+            aiv = atm_iv(rows, spot)
+            chains[uid] = chain_pack(uid, "US", sym, uset[sym]["name"], "stock", spot,
+                                     chg_us, 100, rows, asof,
+                                     {"mcap": uset[sym]["mcap"], "iv_atm": round(aiv, 4)})
+            universe.append({"id": uid, "market": "US", "code": sym,
+                             "name": uset[sym]["name"], "name_en": uset[sym]["name"],
+                             "kind": "stock", "price": round(spot, 3),
+                             "chg": round(chg_us, 2), "mult": 100, "mcap": uset[sym]["mcap"],
+                             "iv_atm": round(aiv, 4),
+                             "vol": sum(r["vol"] for r in rows),
+                             "oi": sum(r["oi"] for r in rows)})
+            got += 1
+            if got % 10 == 0:
+                log("  us chains", got)
+        log("US chains:", got)
+
+    # ---- anomaly detection + forecast
+    for uid, ch in chains.items():
+        rows = [{"exp": ch["expiries"][r[0]], "strike": r[1],
+                 "cp": "C" if r[2] == 0 else "P", "last": r[3], "vol": r[4],
+                 "oi": r[5], "doi": r[6], "iv": r[7]} for r in ch["rows"]]
+        if not rows or not ch["price"]:
+            continue
+        spot = ch["price"]
+        hits = detect_anomalies(rows, spot, ch["mult"], ch["market"])
+        strong = [h for h in hits if h["score"] >= 2.0][:12]
+        if not strong:
+            continue
+        tot_prem = sum(h["prem"] for h in hits)
+        if tot_prem < (5e6 if ch["market"] == "HK" else 5e5):
+            continue
+        hist = (hk_history("hk" + ch["code"]) if ch["market"] == "HK"
+                else us_history(ch["code"]))
+        if not hist:
+            hist = []
+        aiv = ch.get("iv_atm") or atm_iv(rows, spot)
+        call_prem0 = sum(h["prem"] for h in strong if h["cp"] == "C")
+        put_prem0 = sum(h["prem"] for h in strong if h["cp"] == "P")
+        score0 = round(min(sum(h["score"] for h in strong[:5]) / 5 * 1.6 +
+                           math.log10(1 + tot_prem / 1e6), 24), 2)
+        c_all = sum(r["vol"] * r["last"] * ch["mult"] for r in rows if r["cp"] == "C")
+        p_all = sum(r["vol"] * r["last"] * ch["mult"] for r in rows if r["cp"] == "P")
+        fc = forecast(spot, strong, hist, aiv, CALIB, ch["market"], score0, (c_all, p_all))
+        fc["max_pain"] = max_pain(rows)
+        # nearest expiry >= 5 days out, for gamma wall
+        near = [e for e in ch["expiries"] if e >= (datetime.now().date()).isoformat()]
+        if near:
+            er = [r for r in rows if r["exp"] == near[0] and r["oi"] > 0]
+            if er:
+                wall = max(er, key=lambda r: r["oi"])
+                fc["wall_strike"] = wall["strike"]
+                fc["wall_oi"] = wall["oi"]
+                fc["wall_exp"] = near[0]
+        call_prem, put_prem = call_prem0, put_prem0
+        net = call_prem - put_prem
+        direction = ("bullish" if fc["flow"] > 0.12 else "bearish" if fc["flow"] < -0.12 else "mixed")
+        score = score0
+        anomalies.append({
+            "id": uid, "market": ch["market"], "code": ch["code"], "name": ch["name"],
+            "kind": ch["kind"], "price": ch["price"], "chg": ch["chg"], "mult": ch["mult"],
+            "asof": ch["asof"], "score": score, "direction": direction,
+            "call_prem": round(call_prem), "put_prem": round(put_prem),
+            "net_prem": round(net), "tot_prem": round(tot_prem),
+            "n_hits": len(hits), "n_strong": len(strong),
+            "vol": ch["tot_vol"], "oi": ch["tot_oi"],
+            "call_vol": ch["call_vol"], "put_vol": ch["put_vol"],
+            "iv_atm": round(aiv, 4),
+            "contracts": strong,
+            "forecast": fc,
+        })
+
+    for a in anomalies:
+        ch = chains.get(a["id"])
+        if not ch:
+            continue
+        hist = (hk_history("hk" + ch["code"]) if ch["market"] == "HK"
+                else us_history(ch["code"]))
+        ch["hist"] = [{"d": b["d"], "c": round(b["c"], 3)} for b in hist[-70:]]
+
+    anomalies.sort(key=lambda x: x["score"], reverse=True)
+
+    # ---- write chain files
+    for uid, ch in chains.items():
+        with open(os.path.join(CHAINS, uid + ".json"), "w", encoding="utf-8") as f:
+            json.dump(ch, f, ensure_ascii=False, separators=(",", ":"))
+    log("chains written:", len(chains))
+
+    dedup = {}
+    for x in universe:
+        prev = dedup.get(x["id"])
+        if prev is None or (x.get("vol") or 0) > (prev.get("vol") or 0):
+            dedup[x["id"]] = x
+    universe = list(dedup.values())
+    universe.sort(key=lambda x: (x["market"], -(x.get("vol") or 0)))
+    with open(os.path.join(DATA, "universe.json"), "w", encoding="utf-8") as f:
+        json.dump({"asof_hk": hk_date, "asof_us": us_date, "items": universe},
+                  f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(DATA, "anomalies.json"), "w", encoding="utf-8") as f:
+        json.dump({"asof_hk": hk_date, "asof_us": us_date, "items": anomalies},
+                  f, ensure_ascii=False, separators=(",", ":"))
+
+    meta.update({
+        "update": {"policy": ("每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日；"
+                              "已更新则立即构建，未更新则在检测到刷新后 30 分钟构建"),
+                   "checked_at": meta["generated_at"], "us_data_date": us_date,
+                   "us_fresh": None},
+        "hk_trade_date": hk_date, "us_trade_date": us_date,
+        "counts": {"hk_classes": sum(1 for x in universe if x["market"] == "HK"),
+                   "us_adr": sum(1 for x in universe if x["market"] == "US"),
+                   "chains": len(chains), "anomalies": len(anomalies)},
+    })
+    with open(os.path.join(DATA, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
+    log("anomalies:", len(anomalies))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(build(hk_only="--hk-only" in sys.argv,
+                   max_us=int(sys.argv[sys.argv.index("--max-us") + 1])
+                   if "--max-us" in sys.argv else None))
