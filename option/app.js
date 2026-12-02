@@ -88,7 +88,13 @@
       loadBacktest();
       var h = location.hash.replace("#", "");
       if (h && /^tab-/.test(h)) switchTab(h.slice(4));
-      if (h && /^(HK|US)_/.test(h)) { switchTab("chain"); openChain(h); }
+      if (h && /^(HK|US)_/.test(h)) {
+        switchTab("chain");
+        openChain(h);
+      } else if (h) {
+        var cid = resolveCode(h);            // allow #BABA / #00700 shortcuts
+        if (cid) { switchTab("chain"); openChain(cid); $("q").value = h; }
+      }
     }).catch(function (e) {
       $("meta").innerHTML = '<span class="down">数据加载失败：' + e.message + "</span>";
     });
