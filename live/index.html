@@ -137,7 +137,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   font-size:12.5px;padding:6px 13px;border-radius:20px}
 .tab.on{background:rgba(217,169,74,.14);border-color:rgba(217,169,74,.5);color:var(--gold);font-weight:700}
 .ovwrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
-#ovtable{font-size:12.5px;min-width:1180px}
+#ovtable{font-size:12.5px;min-width:1240px}
 #ovtable th{position:sticky;top:0;background:#1a1f26;z-index:2;font-size:11px;padding:8px 8px}
 #ovtable td{padding:7px 8px;white-space:nowrap}
 #ovtable tbody tr{cursor:pointer}
@@ -146,6 +146,13 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 #ovtable tbody tr.pending{opacity:.55}
 #ovtable .lk{color:var(--gold)}
 #ovtable .nm{max-width:120px;overflow:hidden;text-overflow:ellipsis}
+#ovtable .x{background:none;border:0;color:var(--dim);font-size:14px;line-height:1;padding:2px 4px;cursor:pointer;border-radius:4px}
+#ovtable .x:hover{background:rgba(214,84,84,.16);color:#e2725b}
+.ovbtn{background:transparent;border:1px solid var(--line);color:var(--dim);font-size:12.5px;font-weight:500;
+  padding:6px 13px;border-radius:20px;cursor:pointer;transition:.15s}
+.ovbtn:hover{border-color:#e2725b;color:#e2725b}
+.ovbtn:disabled{opacity:.4;cursor:default;border-color:var(--line);color:var(--dim)}
+.ovempty{text-align:left;padding:16px;font-size:12.5px;color:var(--dim);line-height:1.7}
 .ovleg{display:flex;flex-wrap:wrap;gap:16px;font-size:11.5px;color:var(--dim);margin-top:10px;line-height:1.7}
 .ovleg b{color:var(--ink);font-weight:600}
 </style>
@@ -170,7 +177,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <!-- ============ CROSS-SECTION ============ -->
 <div id="overview">
   <div class="ovhead">
-    <h2 style="margin:0">横截面总览 <em id="ovdate">—</em></h2>
+    <h2 style="margin:0">横截面对比 <em id="ovdate">—</em></h2>
     <span class="small" id="ovstat"></span>
   </div>
   <div class="ovbar" id="ovbar">
@@ -185,11 +192,13 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
     <button class="tab" data-filter="other">其他</button>
     <button class="tab" data-filter="buy">偏多以上</button>
     <button class="tab" data-filter="sell">偏空以下</button>
+    <span style="flex:1;min-width:8px"></span>
+    <button class="ovbtn" id="ovdel">删除当前行</button>
+    <button class="ovbtn" id="ovclear">清空全部</button>
   </div>
   <div class="ovwrap"><table id="ovtable"></table></div>
   <div class="ovleg">
-    <span><b>快照</b> 离线管线结果，收盘 <span id="ovsnapdate">—</span>；点击任意行 → 用实时数据重算该股全部指标</span>
-    <span><b>·</b> 刷新行情后快照列会标灰，表示与最新行情有出入，以详情页为准</span>
+    <span><b>每分析一只股票就追加一行</b>，同一行再次分析会就地刷新，方便横向对比；点击行可回看该股详情，点 × 删除单行</span>
     <span><b class="tag ai" style="padding:0 6px">AI</b> 产业链组权重 &nbsp; <b class="tag ot" style="padding:0 6px">其他</b> 其他标的组权重</span>
   </div>
 </div>
