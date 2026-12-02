@@ -116,6 +116,7 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
   border-radius:50%;background:#c3ccd4}
 .warn{background:#fff8ec;border:1px solid #f0e0c2;border-radius:9px;padding:10px 13px;font-size:12.5px;
   color:#7d5a1a;margin-top:10px}
+.note{background:#f2f6fb;border:1px solid #dbe6f2;border-radius:9px;padding:10px 13px;font-size:12.5px;line-height:1.8;color:var(--ink2)}
 .ok{background:#f0f7f3;border:1px solid #cfe6da;border-radius:9px;padding:10px 13px;font-size:12.5px;
   color:#256a4c;margin-top:10px}
 .legrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
@@ -178,7 +179,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       <button data-p="lo" class="on">板块做多榜</button>
       <button data-p="q">配对推荐</button>
       <button data-p="td">今日建仓</button>
-      <button data-p="pos">持仓台账</button>
+      <button data-p="pos">实盘台账</button>
       <button data-p="bt">回测证据</button>
     </nav>
     <div class="asof">
@@ -232,9 +233,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
 <!-- ============ PAGE 4 持仓台账 ============ -->
 <section class="page" id="p-pos">
-  <h1>持仓台账 · 双策略实盘跟踪</h1>
-  <p class="sub">记录每一次推荐落地的仓位：Long-Short 配对与 Long-Only 个股分别记账、分别统计。
-     每周一自动复盘一次——先用当日收盘价判断在场仓位该不该平，再登记新一批信号；同一标的只要还在场就不重复建仓。</p>
+  <h1>实盘持仓台账 · 双策略</h1>
+  <p class="sub">只记实盘，不含历史回填：从首次开账日起，Long-Short 配对与 Long-Only 个股分别记账、分别统计。
+     每次更新先按收盘价判断在场仓位该不该平，再登记新一批信号；同一标的只要还在场就不重复建仓。
+     收益率、Sharpe、回撤全部基于这段真实区间，样本不足时明确标注而不外推。</p>
   <div id="pos"></div>
 </section>
 
@@ -259,6 +261,26 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 const RAW = window.MN_DATA;
 const D = { asof: RAW.asof, generated: RAW.generated, meta: RAW.meta, fname: RAW.fname, bt: RAW.bt,
             today: RAW.today, px: RAW.px || {}, pos: RAW.pos || null };
+
+/* ---- 图表注册表 ----
+   页面用 display:none 隐藏，隐藏容器 clientWidth = 0，
+   此时 echarts.init 会按 0 宽度计算，切页后不会自动恢复。
+   统一登记实例，切页时对可见容器 resize。 */
+const CH = [];
+function mkChart(sel) {
+  const dom = typeof sel === "string" ? document.querySelector(sel) : sel;
+  if (!dom || !window.echarts) return null;
+  const ch = echarts.init(dom, null, { renderer: "svg" });
+  CH.push({ dom, ch });
+  return ch;
+}
+function resizeCharts() {
+  for (const x of CH) {
+    if (!x.ch.isDisposed() && x.dom.offsetParent !== null && x.dom.clientWidth > 0) {
+      try { x.ch.resize(); } catch (e) { }
+    }
+  }
+}
 
 /* universe: [name, ind, sec, adv, ln, sn, short_ok, sc] */
 D.uni = {};
@@ -370,6 +392,7 @@ const CHIPS = ["00700", "09633", "02318", "00883", "00388", "09988", "01299", "0
 document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll("#nav button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + b.dataset.p));
+  requestAnimationFrame(() => setTimeout(resizeCharts, 40));
   window.scrollTo({ top: 0, behavior: "smooth" });
 }));
 document.querySelectorAll("#side button").forEach(b => b.addEventListener("click", () => {
@@ -565,7 +588,7 @@ function tplCard(r, i, side) {
 
 function miniChart(id, path, days, z) {
   const dom = document.getElementById(id); if (!dom || !window.echarts) return;
-  const ch = echarts.init(dom, null, { renderer: "svg" });
+  const ch = mkChart(dom);
   const zero = path.map(() => 1.5);
   ch.setOption({
     animation: false, grid: { left: 30, right: 8, top: 10, bottom: 16 },
@@ -775,16 +798,50 @@ function renderBT() {
       </tbody></table></div></div>
   </div>`;
 
+  const lop = B.lo_perf || [], t20 = lop.find(x => x.N === "Top20") || {},
+        base = lop.find(x => x.N === "基准") || {};
+  const kv = (k, v, c, ref) => `<div style="border:1px solid var(--line);border-radius:9px;padding:10px 12px">
+      <div class="mut" style="font-size:11px">${k}</div>
+      <div style="font-size:20px;font-weight:700;letter-spacing:-.5px" class="${c || ""}">${v}</div>
+      <div class="mut" style="font-size:10.5px;margin-top:1px">${ref}</div></div>`;
+
+  h += `<div class="card pad" style="margin-top:16px">
+    <h2>Long-Only 策略回测</h2>
+    <p class="sub" style="margin-bottom:12px">月末调仓，按 long-only 打分取 <b>Top20</b> 等权持有，含可投资性闸门
+      （成交额 ≥ max(板块 40 分位, 1 亿)）；基准 = 全池等权</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin-bottom:16px">
+      ${kv("累计收益", sgn(t20.total, 1) + "%", cls(t20.total), "基准 " + sgn(base.total, 1) + "%")}
+      ${kv("年化", sgn(t20.ann, 1) + "%", cls(t20.ann), "基准 " + sgn(base.ann, 1) + "%")}
+      ${kv("Sharpe", f2(t20.sharpe), "", "基准 " + f2(base.sharpe))}
+      ${kv("最大回撤", f2(t20.mdd, 1) + "%", "neg", "基准 " + f2(base.mdd, 1) + "%")}
+      ${kv("年化波动", f2(t20.vol, 1) + "%", "", "基准 " + f2(base.vol, 1) + "%")}
+    </div>
+    ${B.lo_curve ? `<div id="c-lo-eq" style="height:290px"></div>` : ""}
+    <div class="tbl-wrap" style="margin-top:14px"><table>
+      <thead><tr><th>组合</th><th class="num">累计</th><th class="num">年化</th><th class="num">波动</th>
+        <th class="num">Sharpe</th><th class="num">回撤</th><th class="num">2024</th><th class="num">2025</th><th class="num">2026</th></tr></thead><tbody>
+      ${lop.map(x => `<tr><td>${esc(x.N)}</td><td class="num ${cls(x.total)}">${sgn(x.total, 1)}%</td>
+        <td class="num ${cls(x.ann)}">${sgn(x.ann, 1)}%</td><td class="num">${f2(x.vol, 1)}%</td>
+        <td class="num"><b>${f2(x.sharpe)}</b></td><td class="num neg">${f2(x.mdd, 1)}%</td>
+        <td class="num ${cls(x.y2024)}">${sgn(x.y2024, 1)}%</td>
+        <td class="num ${cls(x.y2025)}">${sgn(x.y2025, 1)}%</td>
+        <td class="num ${cls(x.y2026)}">${sgn(x.y2026, 1)}%</td></tr>`).join("")}
+      </tbody></table></div>
+    <p class="sub" style="margin:10px 0 4px;font-size:12px">
+      注意 Top10 并未优于 Top20——过度集中会放大个股风险；Top20 在收益、回撤、Sharpe 三项同时最优，
+      这也是实盘按「每板块 3 只、合计 33 只」分散的原因。</p>
+  </div>`;
+
   h += `<div class="card pad" style="margin-top:16px">
     <h2>Long-only 分位检验（必须如实披露）</h2>
     <p class="sub" style="margin-bottom:10px">按 long-only 打分把全池分成 5 组，月末调仓，等权持有</p>
     <div class="grid" style="grid-template-columns:1fr 1fr;gap:18px">
       <div id="c-q" class="chart" style="height:230px"></div>
-      <div class="tbl-wrap"><table><thead><tr><th>组合</th><th class="num">累计</th><th class="num">年化</th>
-        <th class="num">波动</th><th class="num">Sharpe</th><th class="num">回撤</th></tr></thead><tbody>
-      ${B.lo_perf.map(x => `<tr><td>${esc(x.N)}</td><td class="num ${cls(x.total)}">${sgn(x.total, 1)}%</td>
+      <div class="tbl-wrap"><table><thead><tr><th>分位</th><th class="num">年化</th>
+        <th class="num">波动</th><th class="num">日胜率</th></tr></thead><tbody>
+      ${B.lo_quintile.map(x => `<tr><td><b>Q${x.g}</b></td>
         <td class="num ${cls(x.ann)}">${sgn(x.ann, 1)}%</td><td class="num">${f2(x.vol, 1)}%</td>
-        <td class="num"><b>${f2(x.sharpe)}</b></td><td class="num neg">${f2(x.mdd, 1)}%</td></tr>`).join("")}
+        <td class="num">${(x.hit * 100).toFixed(1)}%</td></tr>`).join("")}
       </tbody></table></div>
     </div>
     <div class="warn" style="margin-top:12px">
@@ -823,7 +880,7 @@ function renderBT() {
   tbody.innerHTML = frag;
 
   setTimeout(() => {
-    const eq = echarts.init($("#c-eq"), null, { renderer: "svg" });
+    const eq = mkChart("#c-eq");
     eq.setOption({
       animation: false, grid: { left: 46, right: 14, top: 16, bottom: 26 },
       tooltip: { trigger: "axis", valueFormatter: v => (+v).toFixed(3) },
@@ -836,7 +893,7 @@ function renderBT() {
         areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
           { offset: 0, color: "rgba(16,20,24,.13)" }, { offset: 1, color: "rgba(16,20,24,0)" }]) } }]
     });
-    const dd = echarts.init($("#c-dd"), null, { renderer: "svg" });
+    const dd = mkChart("#c-dd");
     dd.setOption({
       animation: false, grid: { left: 46, right: 14, top: 8, bottom: 20 },
       tooltip: { trigger: "axis", valueFormatter: v => (v * 100).toFixed(1) + "%" },
@@ -847,7 +904,25 @@ function renderBT() {
         lineStyle: { width: 1.2, color: "#1f8a5f" },
         areaStyle: { color: "rgba(31,138,95,.12)" } }]
     });
-    const q = echarts.init($("#c-q"), null, { renderer: "svg" });
+    if (B.lo_curve) {
+      const le = mkChart("#c-lo-eq");
+      if (le) le.setOption({
+        animation: false, grid: { left: 54, right: 18, top: 28, bottom: 28 },
+        legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 3, textStyle: { fontSize: 11, color: "#6b7580" } },
+        tooltip: { trigger: "axis", valueFormatter: v => (+v).toFixed(3) },
+        xAxis: { type: "time", axisLabel: { fontSize: 10, color: "#9aa5b1" },
+          axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false } },
+        yAxis: { type: "value", scale: true, axisLabel: { fontSize: 10, color: "#9aa5b1", formatter: v => v.toFixed(2) },
+          splitLine: { lineStyle: { color: "#f0f2f5" } } },
+        series: [
+          { name: "Top20", type: "line", data: B.lo_curve.top20, showSymbol: false, smooth: .1,
+            lineStyle: { width: 2, color: "#c8322b" }, itemStyle: { color: "#c8322b" } },
+          { name: "基准（全池等权）", type: "line", data: B.lo_curve.base, showSymbol: false, smooth: .1,
+            lineStyle: { width: 1.5, color: "#9aa5b1" }, itemStyle: { color: "#9aa5b1" } }
+        ]
+      });
+    }
+    const q = mkChart("#c-q");
     q.setOption({
       animation: false, grid: { left: 42, right: 12, top: 18, bottom: 26 },
       tooltip: { trigger: "axis", valueFormatter: v => v + "%" },
@@ -859,7 +934,7 @@ function renderBT() {
         itemStyle: { color: p => p.dataIndex === 4 ? "#c8322b" : p.dataIndex === 0 ? "#c3ccd4" : "#6b7580", borderRadius: [4, 4, 0, 0] },
         label: { show: true, position: "top", fontSize: 10, formatter: "{c}%" } }]
     });
-    window.addEventListener("resize", () => { eq.resize(); dd.resize(); q.resize(); });
+    window.addEventListener("resize", resizeCharts);
   }, 40);
 }
 
@@ -905,8 +980,12 @@ function posTag(e) {
 function posStatCard(st) {
   const s = D.pos.stats[st], isLS = st === "LS";
   const col = isLS ? "var(--short)" : "var(--long)";
-  const row = (k, v, c) => `<div><i style="display:block;font-size:10.5px;color:var(--ink3);font-style:normal">${k}</i>
-    <b style="font-size:17px;font-variant-numeric:tabular-nums" class="${c || ""}">${v}</b></div>`;
+  const TINY = `<span style="font-size:12px;font-weight:600;color:var(--ink3)">样本不足</span>`;
+  const row = (k, html) => `<div>
+    <i style="display:block;font-size:10.5px;color:var(--ink3);font-style:normal;margin-bottom:1px">${k}</i>
+    <div style="font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.3px">${html}</div></div>`;
+  const pctv = (v, n) => v == null ? TINY : `<span class="${cls(v)}">${sgn(v * 100, n)}%</span>`;
+  const plain = (v, n) => v == null ? TINY : f2(v, n);
   return `<div class="card pad">
     <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px">
       <span style="width:9px;height:9px;border-radius:2px;background:${col}"></span>
@@ -914,18 +993,19 @@ function posStatCard(st) {
       <span class="tag" style="margin-left:auto">在场 ${s.n_open} 笔 · 敞口 ${(s.gross * 100).toFixed(0)}%</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
-      ${row("累计收益", sgn(s.cum * 100, 1) + "%", cls(s.cum))}
-      ${row("年化", sgn(s.ann * 100, 1) + "%", cls(s.ann))}
-      ${row("Sharpe", f2(s.sharpe, 2))}
-      ${row("最大回撤", sgn(s.mdd * 100, 1) + "%", "neg")}
+      ${row("实盘累计", pctv(s.cum, 2))}
+      ${row("年化", pctv(s.ann, 1))}
+      ${row("Sharpe", plain(s.sharpe, 2))}
+      ${row("最大回撤", s.mdd == null ? TINY
+        : `<span class="${s.mdd < 0 ? "neg" : "mut"}">${s.mdd === 0 ? "0.00%" : sgn(s.mdd * 100, 2) + "%"}</span>`)}
       ${row("已平笔数", s.n_closed)}
-      ${row("胜率", s.win_rate == null ? "—" : (s.win_rate * 100).toFixed(1) + "%")}
-      ${row("单笔均值", s.avg_ret == null ? "—" : sgn(s.avg_ret * 100, 2) + "%", cls(s.avg_ret))}
-      ${row("平均持有", s.avg_hold == null ? "—" : f2(s.avg_hold, 0) + " 日")}
+      ${row("胜率", s.win_rate == null ? TINY : (s.win_rate * 100).toFixed(1) + "%")}
+      ${row("单笔均值", pctv(s.avg_ret, 2))}
+      ${row("平均持有", s.avg_hold == null ? TINY : f2(s.avg_hold, 0) + " 日")}
     </div>
     <div class="hr"></div>
     <div style="font-size:12px;color:var(--ink3);display:flex;gap:16px;flex-wrap:wrap">
-      <span>在场浮动 <b class="${cls(s.unreal)}">${s.unreal == null ? "—" : sgn(s.unreal * 100, 2) + "%"}</b></span>
+      <span>在场浮动（加权） <b class="${cls(s.unreal)}">${s.unreal == null ? "—" : sgn(s.unreal * 100, 2) + "%"}</b></span>
       <span>最好 <b class="pos">${s.best == null ? "—" : sgn(s.best * 100, 1) + "%"}</b></span>
       <span>最差 <b class="neg">${s.worst == null ? "—" : sgn(s.worst * 100, 1) + "%"}</b></span>
       <span>中位 <b>${s.med_ret == null ? "—" : sgn(s.med_ret * 100, 2) + "%"}</b></span>
@@ -1020,64 +1100,90 @@ function posClosedTable() {
 
 function renderPOS() {
   if (!D.pos) {
-    $("#pos").innerHTML = `<div class="card pad mut">账本尚未生成，请先运行 stepQ_positions.py。</div>`;
+    $("#pos").innerHTML = `<div class="card pad mut">实盘账本尚未生成，请先运行 stepT_live.py。</div>`;
     return;
   }
   const P = D.pos, pm = P.params;
-  let h = `<div class="card pad" style="margin-bottom:16px;display:flex;gap:26px;flex-wrap:wrap;align-items:center">
-    <div><div class="mut" style="font-size:11px">账本数据截止</div>
-      <div style="font-size:19px;font-weight:700">${P.asof}</div></div>
-    <div><div class="mut" style="font-size:11px">回放批次</div>
-      <div style="font-size:19px;font-weight:700">${P.n_batches} 批</div></div>
-    <div><div class="mut" style="font-size:11px">起始日</div>
-      <div style="font-size:19px;font-weight:700">${P.first_batch}</div></div>
-    <div><div class="mut" style="font-size:11px">总记录</div>
-      <div style="font-size:19px;font-weight:700">${P.rows.length} 条</div></div>
-    <div style="margin-left:auto;font-size:12px;color:var(--ink3);max-width:560px;line-height:1.75">
-      规则：开仓 |z|≥${pm.entry_z} 且因子优势≥${pm.gate}；平仓 价差回到 ${pm.exit_z}σ / 亏损 ${(pm.ls_sl * 100).toFixed(0)}% /
-      持有 ${pm.ls_maxhold} 日。做多单笔 ${(pm.lo_w * 100).toFixed(0)}%、配对每对 ${(pm.ls_w * 100).toFixed(0)}%，
-      含双边 ${(pm.cost * 1e4).toFixed(0)}bp 成本。</div>
+  const dLS = P.stats.LS.days || 0, dLO = P.stats.LO.days || 0;
+  const days = Math.max(dLS, dLO);
+  const enough = P.stats.LS.enough || P.stats.LO.enough;
+  const nOpenLS = P.stats.LS.n_open, nOpenLO = P.stats.LO.n_open;
+
+  let h = `<div class="card pad" style="margin-bottom:16px">
+    <div style="display:flex;gap:26px;flex-wrap:wrap;align-items:center">
+      <div><div class="mut" style="font-size:11px">实盘起始日</div>
+        <div style="font-size:19px;font-weight:700">${P.start_date || P.first_batch}</div></div>
+      <div><div class="mut" style="font-size:11px">数据截止</div>
+        <div style="font-size:19px;font-weight:700">${P.asof}</div></div>
+      <div><div class="mut" style="font-size:11px">已运行</div>
+        <div style="font-size:19px;font-weight:700">${days} 个交易日</div></div>
+      <div><div class="mut" style="font-size:11px">在场持仓</div>
+        <div style="font-size:19px;font-weight:700">${nOpenLS + nOpenLO} 笔
+          <span class="mut" style="font-size:12px;font-weight:500">（${nOpenLS} 对 + ${nOpenLO} 只）</span></div></div>
+      <div style="margin-left:auto;font-size:12px;color:var(--ink3);max-width:520px;line-height:1.75">
+        规则：开仓 |z|≥${pm.entry_z} 且因子优势≥${pm.gate}；平仓 价差回到 ${pm.exit_z}σ / 亏损 ${(pm.ls_sl * 100).toFixed(0)}% /
+        持有 ${pm.ls_maxhold} 日。做多单笔 ${(pm.lo_w * 100).toFixed(0)}%、配对每对 ${(pm.ls_w * 100).toFixed(0)}%，
+        含双边 ${(pm.cost * 1e4).toFixed(0)}bp 成本。</div>
+    </div>
   </div>`;
+
+  h += `<div class="note" style="margin-bottom:16px">
+    <b>这一页只记实盘。</b>起点 ${P.start_date || P.first_batch}，此前无任何仓位，净值从 1.000 起算。
+    每次更新先按收盘价判断所有在场仓位是否要平，再登记新一批推荐；已平仓记录写入即冻结，不因重算而改变。
+    策略在历史上的有效性见「回测证据」页，两者不混用。</div>`;
+
+  if (!enough) {
+    h += `<div class="warn" style="margin-bottom:16px">
+      ⚠ 实盘仅运行 <b>${days} 个交易日</b>，不足 ${pm.min_days} 日，因此<b>年化、Sharpe、胜率暂不计算</b>——
+      用几天数据外推年化会得到严重失真的数字。累计收益与回撤是真实值，会随每日收盘更新。</div>`;
+  }
 
   h += `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(430px,1fr))">
     ${posStatCard("LS")}${posStatCard("LO")}</div>`;
 
+  const nPts = Math.max(P.curve.LS.days.length, P.curve.LO.days.length);
   h += `<div class="card pad" style="margin-top:16px">
-    <h2 style="margin-bottom:2px">双策略净值曲线</h2>
-    <div class="mut" style="font-size:12px;margin-bottom:8px">起始 = 1.0，按各策略在场仓位加权逐日 mark-to-market（周采样）</div>
-    <div id="c-pos-eq" style="height:300px"></div></div>`;
+    <h2 style="margin-bottom:2px">双策略实盘净值</h2>
+    <div class="mut" style="font-size:12px;margin-bottom:8px">起始 = 1.000，按在场仓位加权逐日 mark-to-market</div>
+    ${nPts >= 2
+      ? `<div id="c-pos-eq" style="height:300px"></div>`
+      : `<div class="mut" style="height:130px;display:flex;align-items:center;justify-content:center;
+           font-size:13px;border:1px dashed var(--line);border-radius:8px;text-align:center;line-height:1.9">
+           实盘第 ${days} 个交易日，两策略净值均为 1.000。<br>
+           建仓按当日收盘价成交，因此首日浮动为 0；净值曲线从下一交易日起累积。</div>`}
+  </div>`;
 
   h += `<h2 style="margin:26px 0 10px">平仓归因</h2>` + posReasonTable();
   h += posOpenTable();
   h += posClosedTable();
 
   h += `<div class="card pad" style="margin-top:22px;font-size:12.5px;color:var(--ink3);line-height:1.85">
-    <b style="color:var(--ink)">口径与已知偏差（不藏起来）</b><br>
-    1. <b>记账价</b>：t 日收盘出信号、按 t 日收盘价记账，未计次日滑点；平仓同样按触发日收盘价。回测里是 t+1 成交，账本比回测略乐观。<br>
-    2. <b>历史回填的因子口径</b>：历史批次用可复现的因子快照（技术/量价/波动/质量），不含历史期权、南向资金与基本面快照；
-       今日清单用的是完整五维分。两者选股重合度约 70%，差异来自因子集与「今日排名 vs 实际持仓」两层原因。<br>
-    3. <b>股票池</b>：为当前存续的 591 只标的，退市/长期停牌股不在池内，存在幸存者偏差，收益可能被高估。<br>
-    4. <b>估值项</b>：long-only 打分中的估值分（权重 8%）缺历史快照，回填统一用最新一期，属轻微前视。<br>
-    5. <b>容量约束</b>：每个一级板块最多持有 3 只，新信号需比板块内最弱持仓高 1 分才替换；满仓时新信号不执行，只记录在案。<br>
-    6. 账本记录的是<b>实际持仓</b>，不是「今日排名」——同一标的只要还在场就不会重复建仓，所以与今日榜不会逐只对齐。<br>
-    7. <b>历史只追加、不改写</b>：已平仓记录一经写入即冻结，后续每次运行只更新在场仓位的浮动与平仓判断；
-       同一天重复运行不会产生新仓位（按「策略 + 标的」去重），这就是「日内多次更新不重复计算」的实现方式。
+    <b style="color:var(--ink)">口径说明（不藏起来）</b><br>
+    1. <b>只记实盘</b>：账本从 ${P.start_date || P.first_batch} 开始，不含任何历史回填。回测绩效在「回测证据」页单独呈现。<br>
+    2. <b>先平后开</b>：每次更新第一步是遍历所有在场仓位判断平仓，第二步才登记新信号。顺序不能反，否则会用旧仓位占住名额。<br>
+    3. <b>记账价</b>：按信号日收盘价成交，未计次日滑点与冲击成本；平仓按触发日收盘价。<br>
+    4. <b>幂等</b>：以「策略 + 标的」为唯一键，同一标的在场时不重复建仓；同一天重复运行不产生新仓位，也不改动已平仓记录。<br>
+    5. <b>样本不足不硬算</b>：不足 ${pm.min_days} 个交易日不给年化与 Sharpe，胜率需至少 1 笔平仓才显示。<br>
+    6. <b>容量约束</b>：每个一级板块最多 3 只，新信号需比板块内最弱持仓高 1 分才替换；满仓时新信号不执行。<br>
+    7. 实盘账本与「今日榜」不会逐只对齐——今日榜是当日排名，账本是实际持仓。
   </div>`;
 
   $("#pos").innerHTML = h;
 
+  if (nPts < 2) return;
   const C = P.curve;
   const mk = c => c.days.map((d, i) => [d, c.eq[i]]);
   setTimeout(() => {
-    const ch = echarts.init($("#c-pos-eq"), null, { renderer: "svg" });
+    const ch = mkChart("#c-pos-eq");
+    if (!ch) return;
     ch.setOption({
       animation: false,
-      grid: { left: 48, right: 16, top: 30, bottom: 28 },
+      grid: { left: 52, right: 18, top: 30, bottom: 30 },
       legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 3, textStyle: { fontSize: 11, color: "#6b7580" } },
-      tooltip: { trigger: "axis", valueFormatter: v => (+v).toFixed(3) },
+      tooltip: { trigger: "axis", valueFormatter: v => (+v).toFixed(4) },
       xAxis: { type: "time", axisLabel: { fontSize: 10, color: "#9aa5b1" },
         axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false } },
-      yAxis: { type: "value", scale: true, axisLabel: { fontSize: 10, color: "#9aa5b1", formatter: v => v.toFixed(2) },
+      yAxis: { type: "value", scale: true, axisLabel: { fontSize: 10, color: "#9aa5b1", formatter: v => v.toFixed(3) },
         splitLine: { lineStyle: { color: "#f0f2f5" } } },
       series: [
         { name: "Long-Only", type: "line", data: mk(C.LO), showSymbol: false, smooth: .12,
@@ -1086,7 +1192,6 @@ function renderPOS() {
           lineStyle: { width: 2, color: "#1f8a5f" }, itemStyle: { color: "#1f8a5f" } }
       ]
     });
-    window.addEventListener("resize", () => ch.resize());
   }, 30);
 
   document.querySelectorAll("#pos .chips button").forEach(b => b.onclick = () => {
