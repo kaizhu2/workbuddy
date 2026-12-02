@@ -6,6 +6,7 @@
   "use strict";
 
   var D = window.LiveData, A = window.LiveAnalyze;
+  var BASE = window.LiveBaseline || null;
 
   // 中国习惯：涨红跌绿
   var C = { up: "#f1543f", down: "#2fbf71", dim: "#8d97a5", ink: "#e6e9ee",
@@ -60,6 +61,9 @@
     $("go").disabled = true;
     $("welcome").classList.add("hidden");
     $("result").classList.add("hidden");
+    OV.sel = code;
+    markPending(code);
+    renderOverview();
     loading(true, "正在解析 <b>" + code + "</b> …");
 
     var t0 = performance.now();
@@ -85,16 +89,28 @@
       })
       .then(function (r) {
         lastResult = r;
+        OV.live[r.code] = r;
+        OV.sel = r.code;
         loading(false);
         render(r);
+        renderOverview();
         $("result").classList.remove("hidden");
-        setOk("已计算 " + r.code + " · " + r.bars + " 根日线 · 耗时 " + r._ms + " ms");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        setOk("已计算 " + r.code + " · " + r.bars + " 根日线 · 耗时 " + r._ms + " ms · 横截面已同步更新该行");
+        if (OV.fromRow) {
+          OV.fromRow = false;
+          var tgt = $("ttl");
+          if (tgt && tgt.scrollIntoView) tgt.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
       })
       .catch(function (e) {
         loading(false);
+        clearPending(code);
+        OV.sel = null;
         $("welcome").classList.remove("hidden");
         setErr("加载失败：" + (e && e.message ? e.message : e) + "。请检查代码是否正确，或稍后重试。");
+        renderOverview();
         console.error(e);
       })
       .then(function () { busy = false; $("go").disabled = false; });
@@ -278,7 +294,11 @@
     var LI = (d.btLS && d.btLS.IS) || {}, LH = (d.btLS && d.btLS.HOLD) || {};
     var yrs = {};
     // show what the window actually is
-    $("btnote").textContent = "样本内 2019–2024 · 样本外 2025 至今";
+    if (d.bars && d.start > "2019-01-01") {
+      $("btnote").innerHTML = "该股 " + d.start + " 才上市，无 2019–2024 样本内区间，仅显示 2025 年以来的持有期统计";
+    } else {
+      $("btnote").textContent = "样本内 2019–2024 · 样本外 2025 至今";
+    }
 
     function row4(lab, a, b, c, e, isPct) {
       function f(v) {
@@ -362,6 +382,22 @@
 
   // ------------------------------------------------------------------ method
   function renderMethod(d) {
+    var regNote = "";
+    if (BASE && BASE.newco && BASE.newco[d.code + ".HK"]) {
+      var nc = BASE.newco[d.code + ".HK"];
+      var bch = (BASE.newco_bench || {});
+      var lifts = Object.keys(bch).map(function (t) { return bch[t].lift_oos; });
+      var neg = lifts.filter(function (v) { return v <= 0; }).length;
+      var iw = nc.is_window, ow = nc.oos_window;
+      regNote =
+        '<li><b style=\'color:var(--gold)\'>该股属于「短历史新上市」。</b> 它 ' + d.start + ' 才上市，2019–2024 的样本内窗口为空，' +
+        "所以离线报告与本页的「IS Sharpe」都是「—」，只有 2025 年以来的持有期统计可读。" +
+        "我们把同一套 19 信号在它自己的序列上重新拟合了权重（<b>" + iw[0] + " → " + iw[1] +
+        " 拟合，后半段 " + ow[0] + " → " + ow[1] + " 检验</b>）：拟合段目标值提升 <b>" +
+        fmt(nc.lift_is, 1) + "</b>，但检验段变化 <b>" + fmt(nc.lift_oos, 2) + "</b>。" +
+        "对照实验：把同样的重拟合流程套到 " + Object.keys(bch).length + " 只老股上，" + neg + " 只的检验段同样<b>没有</b>改善。" +
+        "结论——这段「提升」来自几个月样本的过拟合，<b>所以本页仍按组权重计算，不采用重拟合结果</b>。</li>";
+    }
     $("methodblock").innerHTML =
       '<h2>方法论 <em>权重从哪里来</em></h2>' +
       '<div class="panel"><ol style="margin:0;padding-left:20px;font-size:13.5px">' +
@@ -371,6 +407,7 @@
       "<li><b>约束</b>：单指标权重上限 16%、类别上限 30%，并向等权做 L1 收缩，避免过拟合到个别指标。</li>" +
       "<li><b>本页对任意港股套用该组权重</b>：若标的与 AI 产业链的驱动结构不同，评分解释力会下降——请把回测表与 IC 一并阅读，" +
       "IC 接近 0 或为负说明该权重对这一标的不适用。</li>" +
+      regNote +
       "<li><b>零预计算</b>：所有数字（含回测净值）都在你的浏览器里从原始日线现算，与离线管线逐项对齐（误差 &lt; 1e-6）。</li>" +
       "</ol></div>";
 
@@ -594,6 +631,161 @@
   $("manual").addEventListener("keydown", function (e) { if (e.key === "Enter") run(); });
   $("reload").onclick = function () { if (lastResult) run(); else run(); };
 
+  // =========================================================== cross-section
+  // Snapshot = the offline pipeline run (close of BASE.data_date). It is only
+  // used for the list itself and for the first paint; any row you open is
+  // recomputed live from raw K-lines.
+  var OV = { sort: "default", filter: "all", live: {}, sel: null };
+
+  var OV_COLS = [
+    ["代码", null], ["名称", null], ["组", null], ["收盘", null], ["日涨跌", null],
+    ["YTD", null], ["距52高", null], ["RSI", null], ["ADX", null], ["MA20", null], ["MA60", null],
+    ["评分", null], ["分位", null], ["状态", null], ["获利盘", null],
+    ["Sharpe<br><span style='font-weight:400'>多·IS</span>", null],
+    ["Sharpe<br><span style='font-weight:400'>空·IS</span>", null],
+    ["Sharpe<br><span style='font-weight:400'>多·2025→</span>", null]
+  ];
+
+  function liveOf(code) { return OV.live[code] || null; }
+  function merged(code) {
+    // live result overrides the snapshot once computed
+    var snap = null;
+    if (BASE) {
+      for (var i = 0; i < BASE.stocks.length; i++) if (BASE.stocks[i].code === code) { snap = BASE.stocks[i]; break; }
+    }
+    return { snap: snap, live: liveOf(code), rec: liveOf(code) || snap };
+  }
+
+  function sortVal(r, key) {
+    var rec = r.rec || {};
+    if (key === "comp") return rec.comp;
+    if (key === "ytd") return rec.ret_YTD;
+    if (key === "rsi") return rec.rsi;
+    if (key === "from52h") return rec.from_52h;
+    return null;
+  }
+
+  function passes(r, f) {
+    if (f === "all") return true;
+    var rec = r.rec || {};
+    if (f === "ai") return rec.group === "ai";
+    if (f === "other") return rec.group !== "ai";
+    var st = rec.state || "";
+    if (f === "buy") return st === "偏多" || st === "多头";
+    if (f === "sell") return st === "偏空" || st === "空头";
+    return true;
+  }
+
+  function stateTag(st) {
+    if (!st) return '<span class="tag neu">—</span>';
+    var k = /多/.test(st) ? "buy" : /空/.test(st) ? "sell" : "neu";
+    return '<span class="tag ' + k + '">' + st + "</span>";
+  }
+
+  function renderOverview() {
+    var tb = $("ovtable");
+    if (!BASE) {
+      tb.innerHTML = '<tbody><tr><td class="small" style="padding:14px">横截面快照未加载（baseline.js 缺失），仍可直接在上方输入代码分析单只个股。</td></tr></tbody>';
+      return;
+    }
+    var recs = BASE.stocks.map(function (s) { return merged(s.code); });
+    recs = recs.filter(function (r) {
+      // a live-only ticker (not in snapshot) has no code yet -> skip in this list
+      return passes(r, OV.filter);
+    });
+    if (OV.sort !== "default") {
+      var k = OV.sort;
+      recs.sort(function (a, b) {
+        var x = sortVal(a, k), y = sortVal(b, k);
+        if (x == null) return 1; if (y == null) return -1;
+        return k === "from52h" ? y - x : y - x;
+      });
+    }
+
+    var head = "<thead><tr>" + OV_COLS.map(function (c) { return "<th>" + c[0] + "</th>"; }).join("") + "</tr></thead>";
+    if (!recs.length) {
+      tb.innerHTML = head + '<tbody><tr><td colspan="' + OV_COLS.length + '" class="small" style="text-align:left;padding:14px">无符合当前筛选条件的标的。</td></tr></tbody>';
+      return;
+    }
+    var body = recs.map(function (r) {
+      var d = r.rec || {}, isLive = !!r.live, isAI = d.group === "ai";
+      var stale = isLive && r.snap && d.last_date !== r.snap.last_date;
+      var isSel = OV.sel && (OV.sel === d.code || OV.sel.replace(/^0+/, "") === (d.code || "").replace(/^0+/, ""));
+      var T = function (txt, cl) { return '<td class="num ' + (cl || "") + '">' + txt + "</td>"; };
+      var iS = isLive ? (d.bt && d.bt.IS ? d.bt.IS.Sharpe : null) : d.sharpe_is;
+      var iL = isLive ? (d.btLS && d.btLS.IS ? d.btLS.IS.Sharpe : null) : d.sharpe_ls_is;
+      var hS = isLive ? (d.bt && d.bt.HOLD ? d.bt.HOLD.Sharpe : null) : d.sharpe_hold;
+      var pf = isLive ? (d.chip ? d.chip.profit_ratio : null) : d.chip_profit;
+      return '<tr data-code="' + d.code + '"' + (isSel ? ' class="sel"' : "") + ">" +
+        "<td>" + d.code + (isLive ? ' <span class="lk" title="已用实时数据重算">●</span>' : "") + "</td>" +
+        '<td class="nm" title="' + (d.name_cn || "") + '">' + (d.name_cn || "—") + "</td>" +
+        '<td><span class="tag ' + (isAI ? "ai" : "ot") + '">' + (isAI ? "AI" : "其他") + "</span></td>" +
+        T(fmt(d.close, 2), stale ? "" : "") +
+        T(pct(d.chg_pct, 2), cls(d.chg_pct)) +
+        T(pct(d.ret_YTD, 1), cls(d.ret_YTD)) +
+        T(pct(d.from_52h, 1), cls(d.from_52h)) +
+        T(fmt(d.rsi, 1)) + T(fmt(d.adx, 1)) +
+        T(pct(d.ma20_dist, 1), cls(d.ma20_dist)) +
+        T(pct(d.ma60_dist, 1), cls(d.ma60_dist)) +
+        T("<b>" + (d.comp > 0 ? "+" : "") + fmt(d.comp, 2) + "</b>", cls(d.comp)) +
+        T(fmt(d.comp_pctile, 0)) +
+        "<td>" + stateTag(d.state) + "</td>" +
+        T(pf == null ? "—" : fmt(pf, 0) + "%", pf > 50 ? "up" : "down") +
+        T(fmt(iS, 2), cls(iS)) + T(fmt(iL, 2), cls(iL)) + T(fmt(hS, 2), cls(hS)) +
+        "</tr>";
+    }).join("");
+
+    tb.innerHTML = head + "<tbody>" + body + "</tbody>";
+    Array.prototype.forEach.call(tb.querySelectorAll("tbody tr"), function (tr) {
+      tr.onclick = function () { openRow(tr.dataset.code); };
+    });
+
+    $("ovdate").textContent = "收盘 " + BASE.data_date + (BASE.holdout ? " · 样本外自 " + BASE.holdout : "");
+    $("ovsnapdate").textContent = BASE.data_date;
+    var nLive = Object.keys(OV.live).length;
+    $("ovstat").textContent = "共 " + BASE.stocks.length + " 只" +
+      (OV.filter !== "all" || OV.sort !== "default"
+        ? " · 当前显示 " + recs.length + " 只" : "") +
+      (nLive ? " · 已实时重算 " + nLive + " 只" : "");
+  }
+
+  function markPending(code) {
+    var tr = $("ovtable").querySelector('tbody tr[data-code="' + code + '"]');
+    if (!tr) return;
+    tr.classList.add("pending");
+    var c0 = tr.cells[0];
+    if (c0 && c0.textContent.indexOf("●") < 0) c0.insertAdjacentHTML("beforeend", ' <span class="lk">…</span>');
+  }
+  function clearPending(code) {
+    var tr = $("ovtable").querySelector('tbody tr[data-code="' + code + '"]');
+    if (tr) tr.classList.remove("pending");
+  }
+
+  function openRow(code) {
+    $("manual").value = code;
+    OV.fromRow = true;
+    run();
+  }
+
+  function wireOverview() {
+    if (!BASE) { renderOverview(); return; }
+    Array.prototype.forEach.call(document.querySelectorAll("#ovbar .tab"), function (b) {
+      b.onclick = function () {
+        if (b.dataset.sort) {
+          OV.sort = OV.sort === b.dataset.sort ? "default" : b.dataset.sort;
+        } else if (b.dataset.filter) {
+          OV.filter = b.dataset.filter;
+        }
+        Array.prototype.forEach.call(document.querySelectorAll("#ovbar .tab"), function (o) {
+          if (o.dataset.sort) o.classList.toggle("on", o.dataset.sort === OV.sort);
+          if (o.dataset.filter) o.classList.toggle("on", o.dataset.filter === OV.filter);
+        });
+        renderOverview();
+      };
+    });
+    renderOverview();
+  }
+
   var rt = null;
   window.addEventListener("resize", function () {
     clearTimeout(rt);
@@ -605,6 +797,7 @@
   });
 
   renderChips();
+  wireOverview();
 
   // deep link: ?c=0700
   var m = location.search.match(/[?&]c=([^&]+)/);
