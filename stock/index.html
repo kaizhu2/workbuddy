@@ -51,6 +51,8 @@ h3{font-size:14px;margin:0 0 8px}
 .tag.L1{background:#eaf1f8;color:#2b5f8a}
 .tag.L2{background:#f2eef8;color:#5b4a8a}
 .tag.L3{background:#fdf0e6;color:#a0651f}
+.tag.L1N{background:#e8f4ec;color:#2c6b45}
+.tag.L1S{background:#eef7f1;color:#2c6b45;border:1px dashed #9dc7ae}
 .tag.lo{background:rgba(200,50,43,.08);color:var(--long)}
 .tag.sh{background:rgba(31,138,95,.09);color:var(--short)}
 .pos{color:var(--long)} .neg{color:var(--short)} .mut{color:var(--ink3)}
@@ -237,7 +239,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <!-- ============ PAGE 3 查询 ============ -->
 <section class="page" id="p-q">
   <h1>任意股票 · 配对对手方 Top 3</h1>
-  <p class="sub">输入代码并指定你打算持有多头还是空头，系统在<b>同一一级行业/兄弟行业</b>通过协整检验的配对池（含流动性达标次新股）里，挑出当前价差最极端、因子与做空流最共振、且两只腿都能借券做空的三只对手方。</p>
+  <p class="sub">输入代码并指定你打算持有多头还是空头，系统在与<b>实盘台账同一个配对池</b>里（L1 同二级行业 / L1N 次新股 / L1S 次新股短窗 / L2 兄弟行业与上下游 / 高质量的 L3 跨一级行业），
+    挑出当前价差最极端、<b>配对 alpha</b> 最强、且两只腿都能借券做空的三只对手方。
+    <b>次新股同样可查</b>：上市不足一年的标的走自适应形成期 + 短窗动态 β 的评估路径，不会因为历史短就被排除；
+    若目标股票当下确实没有合格对手方，页面会给出同行业的「同逻辑模板」，而不是硬凑一个。</p>
 
   <div class="card qbox">
     <div style="position:relative">
@@ -358,7 +363,7 @@ D.shape = SH.rows.map(r => {
 const FO = ["z", "quality", "factor", "hist", "converge", "exec"];
 const PK = ["idx","target","other","level","note","group","ind_a","ind_b","sec_a","sec_b",
             "rho","adf","hl","beta","z","z_pct","dirn","score","parts","expect","adv",
-            "gate_ok","hist_n","hist_win","hist_avg","long_code","short_code"];
+            "gate_ok","hist_n","hist_win","hist_avg","long_code","short_code","alpha"];
 function mk(o) {
   const r = {}; PK.forEach((k, i) => r[k] = o[i]);
   r.shape = D.shape[r.idx];
@@ -399,14 +404,27 @@ function reasons(r) {
   } else {
     L.push(`价差 <b>${sgn(z)}σ</b>，位于 <b>${(s.zp * 100).toFixed(0)}%</b> 分位，已越过 1.5σ 开仓阈值但尚未极端，属于「顺势建仓」而非「抓反转」。`);
   }
+  if (r.level === "L1N" || r.level === "L1S") {
+    L.push(`<b>这是次新股 / 短历史配对。</b>全样本协整检验对上市不足一年的标的功效偏低，所以这里走的是`
+      + `<b>自适应形成期</b>（用全部可得样本，而不是硬切 250 日——旧实现会把次新股整段切成 0 行直接丢弃）`
+      + `加<b>短窗动态 β</b>（近 120 日滚动估计，并要求前后段 β 漂移 ≤60%）。`
+      + `打分上按样本长度做了折价、把 z 门槛提到 1.6σ：能出现在这里，说明它过的是比老股更严的筛子，不是放宽标准凑数。`);
+  }
   let q = `配对统计质量：相关系数 <b>${f2(s.rho)}</b>（正相关替代品，价差才有经济意义上的回复力）、协整 ADF <b>${f2(s.adf)}</b>、半衰期 <b>${f2(s.hl, 0)}</b> 个交易日`;
   if (s.hl <= 20) q += "，背离通常 3~4 周内消化完，资金占用短";
   else if (s.hl <= 40) q += "，回归节奏约 1.5~2 个月";
   else q += "，回归偏慢，必须用时间止损兜底";
   L.push(q + "。");
   const dl = s.lg.sc == null ? 0 : s.lg.sc, ds = s.sh.sc == null ? 0 : s.sh.sc;
-  if (s.gate) {
-    L.push(`五维因子共振达标：多腿综合分 <b>${sgn(dl)}</b> vs 空腿 <b>${sgn(ds)}</b>，方向优势 <b>${sgn(s.adv)}</b> ≥ 门槛 0.48 —— 基本面、量价、机构行为都站在价差回归这一边。`);
+  const al = (r.alpha == null) ? null : r.alpha;
+  if (al != null) {
+    const lv = al >= 1.0 ? "很强" : (al >= 0.5 ? "偏强" : "中性偏正");
+    L.push(`配对 alpha <b>${sgn(al)}</b>（${lv}）：这是配对级因子的合成值，权重最大的两项是`
+      + `<b>半衰期倒数</b>与<b>协整强度</b>——它们决定「这一对会不会在 3 周内回归」，`
+      + `比「价差有多极端」更能预测收益（IC_IR 1.96 / 1.77，而 |z| 只有 0.27）。`
+      + `两腿淡仓差也进了模型（IC_IR -0.69）：多腿空头越拥挤，这一对越不该做。`);
+  } else if (s.gate) {
+    L.push(`五维因子共振达标：多腿综合分 <b>${sgn(dl)}</b> vs 空腿 <b>${sgn(ds)}</b>，方向优势 <b>${sgn(s.adv)}</b> ≥ 门槛 0.48。`);
   } else if (s.adv > 0) {
     L.push(`五维因子方向一致但强度不足（优势 <b>${sgn(s.adv)}</b> &lt; 0.48），信号只来自统计层面，建议按半仓执行。`);
   } else {
@@ -418,7 +436,7 @@ function reasons(r) {
     L.push(`该配对（含方向）历史交易样本不足 3 次，胜率先验取行业对 + 全局的两级贝叶斯收缩值 <b>${(s.hw * 100).toFixed(0)}%</b>，仓位应比常规信号更轻。`);
   }
   const bet = r.beta == null ? r.shape.rho : r.beta;
-  L.push(`目标：价差 z 回归 0，两腿对冲后合计空间约 <b>${f2(s.exp, 1)}%</b>；止损 6%，最长持有 60 个交易日，扣双边 16bp 成本后净空间 <b>${f2(Math.max(s.exp - 1.6, 0), 1)}%</b>。`);
+  L.push(`目标：价差 z 回归 0，两腿对冲后合计空间约 <b>${f2(s.exp, 1)}%</b>；止损 6%，最长持有 <b>15 个交易日（3 周）</b>，扣双边 16bp 成本后净空间 <b>${f2(Math.max(s.exp - 1.6, 0), 1)}%</b>。`);
   return L;
 }
 
@@ -609,9 +627,11 @@ function card(r, i, side, otherName) {
           <span class="code">${shortTag[1]}</span><span style="font-weight:500">${esc(shortTag[2] || "")}</span>
         </div>
         <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-          <span class="tag ${r.level}">${r.level} ${r.level === "L1" ? "同二级行业" : r.level === "L2" ? "同 Sector 兄弟行业" : "跨一级行业"}</span>
+          <span class="tag ${r.level}">${r.level} · ${lvlTxt(r.level)}</span>
           <span class="tag">${esc(r.group || "")}</span>
-          ${r.gate_ok ? '<span class="tag lo">因子共振达标</span>' : '<span class="tag">因子偏弱</span>'}
+          ${r.alpha != null
+            ? `<span class="tag ${r.alpha >= 1 ? "lo" : ""}">配对 alpha ${sgn(r.alpha, 2)}</span>`
+            : (r.gate_ok ? '<span class="tag lo">五维分差达标</span>' : '<span class="tag">因子偏弱</span>')}
         </div>
       </div>
       <div class="score"><b>${f2(r.score, 1)}</b><s>SCORE</s></div>
@@ -623,7 +643,7 @@ function card(r, i, side, otherName) {
       <div><i>相关系数</i><b>${f2(r.rho)}</b></div>
       <div><i>半衰期</i><b>${f2(r.hl, 0)}日</b></div>
       <div><i>对冲 β</i><b>${f2(r.beta)}</b></div>
-      <div><i>空间</i><b>${f2(sh.exp, 1)}%</b></div>
+      <div><i>配对 alpha</i><b class="${r.alpha == null ? "" : cls(r.alpha)}">${r.alpha == null ? "—" : sgn(r.alpha, 2)}</b></div>
     </div>
 
     <div class="bars">${bars}</div>
@@ -966,7 +986,7 @@ function renderTD() {
     h += `<div class="card tpair">
       <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
         <div class="rank" style="${i === 0 ? "background:var(--ink);color:#fff" : ""}">${i + 1}</div>
-        <span class="tag ${p.level}">${p.level} · ${p.level === "L1" ? "同二级行业" : p.level === "L2" ? "兄弟行业" : "跨一级行业"}</span>
+        <span class="tag ${p.level}">${p.level} · ${lvlTxt(p.level)}</span>
         <span class="tag lo">配对 alpha ${p.alpha == null ? "—" : sgn(p.alpha, 2)}</span>
         <span class="tag">z ${sgn(p.z)}</span>
         <span class="tag">ρ ${f2(p.rho)}</span>
@@ -1405,6 +1425,10 @@ function renderBT() {
    6. 持仓台账
    ============================================================ */
 let POSROWS = null, POSFILT = "ALL";
+const LVL_TXT = { L1: "同二级行业", L1N: "次新股 · 同行业", L1S: "次新股 · 短窗配对",
+                  L2: "兄弟行业/上下游", L3: "跨一级行业" };
+function lvlTxt(l) { return LVL_TXT[l] || l; }
+
 const REASON_TXT = {
   TARGET: "价差回归均值", STOPLOSS: "触发止损", TIME: "持有到期",
   REVERSE: "价差反向破裂", TREND: "跌破 60 日线", SCORE_DROP: "评分掉出板块前 30%",
