@@ -71,6 +71,24 @@ The backtest refreshes weekly, not daily.
 | US option chains | Nasdaq public option-chain API; IV solved from mid price with Black-Scholes |
 | Quotes / history | Tencent Finance (HK, adjusted) and Nasdaq historical (US) |
 
+## Enabling the scheduled refresh
+
+GitHub only accepts workflow files from a token with the `workflow` scope, so the
+workflow ships as a template at `option/ci/options-radar.yml`. To turn it on, either
+
+* upload that file through the GitHub web UI as `.github/workflows/options-radar.yml`
+  (Actions → New workflow → “set up a workflow yourself”), or
+* push it with a token that has `workflow` scope:
+
+```bash
+git mv option/ci/options-radar.yml .github/workflows/options-radar.yml
+git commit -m "ci: enable options radar data refresh" && git push
+```
+
+Once present it runs hourly between 07:00 and 23:00 Beijing time, probes the US feed,
+builds when the data is ready (or 30 minutes after it refreshes) and commits
+`option/data`. Nothing else is needed — the page is pure static.
+
 ## Local run
 
 ```bash
