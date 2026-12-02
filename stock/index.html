@@ -328,7 +328,12 @@ for (const c in RAW.pairs) {
 const $ = s => document.querySelector(s);
 const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
 const f2 = (v, n = 2) => (v === null || v === undefined || isNaN(v)) ? "—" : (+v).toFixed(n);
-const sgn = (v, n = 2) => (v === null || v === undefined || isNaN(v)) ? "—" : (v >= 0 ? "+" : "") + (+v).toFixed(n);
+const sgn = (v, n = 2) => {
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  const t = Math.pow(10, -n) / 2;
+  const x = Math.abs(v) < t ? 0 : +v;          // 消除 -0.00% 这类浮点噪声
+  return (x >= 0 ? "+" : "") + x.toFixed(n);
+};
 const pct = (v, n = 1) => (v === null || v === undefined || isNaN(v)) ? "—" : (+v).toFixed(n) + "%";
 const yi = v => (v === null || v === undefined || isNaN(v)) ? "—" : (v / 1e8).toFixed(2) + "亿";
 const cls = v => v > 0 ? "pos" : (v < 0 ? "neg" : "mut");
