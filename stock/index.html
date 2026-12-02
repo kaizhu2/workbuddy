@@ -160,6 +160,39 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .arrow{font-size:11px;color:var(--ink3);margin-left:4px}
 .note{font-size:11px;color:var(--ink3);margin-top:2px}
 
+/* ---------- flow map */
+.fkpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px}
+.fkpi .c{background:#fff;border:1px solid var(--line);border-radius:11px;padding:13px 15px;box-shadow:var(--shadow)}
+.fkpi .k{font-size:11px;color:var(--ink3);letter-spacing:.3px}
+.fkpi .v{font-size:21px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.fsec{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;box-shadow:var(--shadow);margin-top:16px}
+.fsec-hd{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line2);
+  background:#fbfcfd;flex-wrap:wrap}
+.fsec-hd h3{margin:0;font-size:14.5px;letter-spacing:-.2px}
+.fpair{display:grid;grid-template-columns:1fr 62px 1fr;border-bottom:1px solid var(--line2)}
+.fpair:last-child{border-bottom:0}
+.fleg{padding:11px 15px}
+.fleg.l{background:linear-gradient(90deg,rgba(200,50,43,.045),rgba(200,50,43,0))}
+.fleg.s{background:linear-gradient(270deg,rgba(31,138,95,.055),rgba(31,138,95,0))}
+.fleg .h{font-size:10.5px;font-weight:700;letter-spacing:.4px;margin-bottom:2px}
+.fleg.l .h{color:var(--long)} .fleg.s .h{color:var(--short)}
+.fleg .n{font-size:13.5px;font-weight:600}
+.fleg .c{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--ink3)}
+.fleg .e{display:flex;gap:11px;flex-wrap:wrap;font-size:11px;color:var(--ink3);margin-top:5px}
+.fleg .e b{color:var(--ink2);font-variant-numeric:tabular-nums}
+.fmid{display:grid;place-items:center;font-size:10.5px;color:var(--ink3);line-height:1.3;text-align:center;
+  border-left:1px solid var(--line2);border-right:1px solid var(--line2);background:#fcfdfe;padding:0 4px}
+.fmid b{display:block;font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
+@media(max-width:720px){
+  .fpair{grid-template-columns:1fr}
+  .fmid{border:0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:6px}
+  .fmid b{display:inline;margin-left:4px}
+}
+.flabel{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;
+  padding:2px 6px;border-radius:4px}
+.flabel.fs{background:rgba(31,138,95,.1);color:var(--short)}
+.flabel.fl{background:rgba(200,50,43,.09);color:var(--long)}
+
 /* misc */
 .foot{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3);line-height:1.8}
 .disc{background:#fff;border:1px solid #f0e0c2;border-left:3px solid var(--gold);border-radius:9px;
@@ -177,6 +210,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     <div class="logo"><i></i>HK PAIR TERMINAL <span>GICS 多空配对 / Long-Only</span></div>
     <nav id="nav">
       <button data-p="lo" class="on">板块做多榜</button>
+      <button data-p="flow">存量多空图谱</button>
       <button data-p="q">配对推荐</button>
       <button data-p="td">今日建仓</button>
       <button data-p="pos">实盘台账</button>
@@ -192,10 +226,18 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
 <div class="wrap">
 
-<!-- ============ PAGE 1 查询 ============ -->
+<!-- ============ PAGE 2 存量多空图谱 ============ -->
+<section class="page" id="p-flow">
+  <h1>市场存量多空图谱 · 一级行业内谁在被做多、谁在被做空</h1>
+  <p class="sub">不看研报观点，只看交易痕迹：SFC 每周合计淡仓（滞后约一周）+ 淡仓变动推算的净做空流量 + 南向资金 + 价格动量。
+     在每个 GICS 一级行业内部做稳健 z 标准化，把「资金在做多谁、做空谁」还原成<b>当前市场上正在存续的行业内配对</b>。</p>
+  <div id="flow"></div>
+</section>
+
+<!-- ============ PAGE 3 查询 ============ -->
 <section class="page" id="p-q">
   <h1>任意股票 · 配对对手方 Top 3</h1>
-  <p class="sub">输入代码并指定你打算持有多头还是空头，系统在 2,502 个通过协整检验的配对里，挑出当前价差最极端、因子最共振、且两只腿都能借券做空的三只对手方。</p>
+  <p class="sub">输入代码并指定你打算持有多头还是空头，系统在<b>同一一级行业/兄弟行业</b>通过协整检验的配对池（含流动性达标次新股）里，挑出当前价差最极端、因子与做空流最共振、且两只腿都能借券做空的三只对手方。</p>
 
   <div class="card qbox">
     <div style="position:relative">
@@ -220,14 +262,16 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <!-- ============ PAGE 2 板块做多 ============ -->
 <section class="page on" id="p-lo">
   <h1>11 个 GICS 一级板块 · 当前最适合做多的 3 只</h1>
-  <p class="sub">Long-only 打分 = 38% 五维因子 + 28% 板块相对强度 + 14% 趋势结构 + 8% 估值 + 12% 风险，并设「可投资性闸门」（日均成交 ≥ 1 亿港元）避免选出无法建仓的小票。</p>
+  <p class="sub">Long-only 打分 = 32% 五维因子 + 24% 板块相对强度 + 13% 趋势结构 + 16% 估值（PB / PE / <b>动态 PE 及其历史分位</b>）+ 8% 风险 + 7% 资金与做空数据 + 3% 业绩事件修正。
+     设「可投资性闸门」（日均成交 ≥ 1 亿港元），<b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价。</p>
   <div id="lo" style="margin-top:18px"></div>
 </section>
 
 <!-- ============ PAGE 3 今日建仓 ============ -->
 <section class="page" id="p-td">
   <h1>今日可执行清单</h1>
-  <p class="sub">配对用「回测同口径」固定 β（2037 笔交易验证过的那套），Long-only 取各板块榜首。目标价为价差 z 回归 0 时两腿的价格，止损 6%，最长期限 60 个交易日。</p>
+  <p class="sub">配对全部为<b>同一 GICS 一级行业内</b>（跨行业配对在回测里胜率更低，已被剔除）。信号用上一交易日收盘计算，成交价按<b>当日 (H+L+C)/3 均价</b>。
+     目标价为价差 z 回归 0 时两腿的价格，止损 6%，最长期限 60 个交易日；空腿额外过滤「淡仓 &gt; 15% 或回补天数 &gt; 25 天」的拥挤标的。</p>
   <div id="td" style="margin-top:18px"></div>
 </section>
 
@@ -235,7 +279,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <section class="page" id="p-pos">
   <h1>实盘持仓台账 · 双策略</h1>
   <p class="sub">只记实盘，不含历史回填：从首次开账日起，Long-Short 配对与 Long-Only 个股分别记账、分别统计。
-     每次更新先按收盘价判断在场仓位该不该平，再登记新一批信号；同一标的只要还在场就不重复建仓。
+     每次更新先用收盘价判断在场仓位该不该平，再登记新一批信号；同一标的只要还在场就不重复建仓。
+     配对限定在<b>同一 GICS 一级行业内</b>，Long-Only <b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价。
      收益率、Sharpe、回撤全部基于这段真实区间，样本不足时明确标注而不外推。</p>
   <div id="pos"></div>
 </section>
@@ -243,7 +288,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <!-- ============ PAGE 4 回测 ============ -->
 <section class="page" id="p-bt">
   <h1>回测证据</h1>
-  <p class="sub">组合为 20 个配对、每对 8% 名义、逐日按收盘价 mark-to-market、t 日收盘信号 t+1 日成交（无前视）。成本单边 8bp。</p>
+  <p class="sub">组合为 20 个配对、每对 8% 名义、<b>只做同一 GICS 一级行业内</b>的配对、逐日按收盘价 mark-to-market、
+     信号取上一交易日收盘、成交按当日 (H+L+C)/3 均价（无前视）。成本单边 8bp。</p>
   <div id="bt" style="margin-top:18px"></div>
 </section>
 
@@ -260,7 +306,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
    ============================================================ */
 const RAW = window.MN_DATA;
 const D = { asof: RAW.asof, generated: RAW.generated, meta: RAW.meta, fname: RAW.fname, bt: RAW.bt,
-            today: RAW.today, px: RAW.px || {}, pos: RAW.pos || null };
+            today: RAW.today, px: RAW.px || {}, pos: RAW.pos || null, flow: RAW.flow || null };
 
 /* ---- 图表注册表 ----
    页面用 display:none 隐藏，隐藏容器 clientWidth = 0，
@@ -379,13 +425,17 @@ for (const c in D.q) for (const k of ["long","short"]) D.q[c][k].forEach(r => r.
 $("#asof").textContent = D.asof;
 $("#nq").textContent = D.meta.n_codes_query;
 $("#np").textContent = (D.meta.n_pairs || 0).toLocaleString();
+const btP = (D.bt.new && D.bt.new.perf) ? D.bt.new.perf : D.bt.perf;
+const btQ = (D.bt.lo_quintile || []).map(x => f2(x.ann, 1) + "%").join(" / ");
+const btN = (D.bt.new && D.bt.new.book) ? D.bt.new.book.rows.length : D.meta.n_trades;
 $("#disc").innerHTML = `<b>方法与风险披露</b><br>
-① 全部信号用 <b>t 日收盘</b>数据计算、<b>t+1 日收盘</b>成交，无前视；但历史回测的胜率不等于未来，2037 笔交易的胜负分布存在明显的时间聚集（2024 与 2025 的市况差别很大）。<br>
-② 本页「配对推荐」用<b>滚动收益率 β</b>（跨时间可比，适合看「现在贵不贵」），「今日建仓」用<b>价格水平 β</b>（回测验证过的那套）——两者口径不同，同一对股票的 z 值可能不一样，这是设计而非 bug。<br>
-③ Long-only 打分的横截面 alpha 有限：五分位年化 18.4% / 29.8% / 26.5% / 25.6% / 30.1% <b>并不单调</b>，说明它更适合当「板块内选谁」的辅助，而不是「全市场选股」的主引擎。<br>
-④ 港股卖空需借券，本页已过滤无券标的，但实际借券费率（尤其小盘股）可能吞掉大部分价差收益；未计入融券费、印花税与冲击成本。<br>
+① 全部信号用<b>上一交易日收盘</b>计算，周更在周一开盘前执行，按<b>当日 (H+L+C)/3 均价</b>成交，无前视；
+   历史回测（${btN.toLocaleString()} 笔，累计 ${sgn(btP.total, 1)}%、Sharpe ${f2(btP.sharpe)}）的胜负分布存在时间聚集，且收紧到同行业+均价+做空门槛后收益显著低于带前视的旧版。<br>
+② 本页「配对推荐」用<b>滚动收益率 β</b>（跨时间可比，适合看「现在贵不贵」），「今日建仓」与「实盘台账」用<b>价格水平 β</b>（回测验证过的那套）——两者口径不同，同一对股票的 z 值可能不一样，这是设计而非 bug。<br>
+③ Long-only 周度五分位年化 ${btQ}，<b>并不单调</b>，说明单靠全市场打分横截面 alpha 有限，真正有效的是「板块相对强度筛选 + 行业内分散 + 止损与趋势闸门」。<br>
+④ 港股卖空需借券，且 SFC 空头申报为周频、天然滞后约一周；实际借券费率（尤其小盘股、高淡仓拥挤股）可能吞掉价差收益，未计入融券费、印花税与冲击成本。<br>
 ⑤ 本页是量化研究工具，不构成投资建议。`;
-$("#foot").innerHTML = `数据源：港股日线面板 ${D.meta.n_stocks.toLocaleString()} 只标的 / 配对池 ${D.meta.n_pairs.toLocaleString()} 对（GICS 二级行业 L1、同 Sector 兄弟行业 L2、跨一级行业 L3）/ 回测 ${D.meta.n_trades.toLocaleString()} 笔 · 生成于 ${D.generated}`;
+$("#foot").innerHTML = `数据源：港股日线面板 ${D.meta.n_stocks.toLocaleString()} 只标的 / 同行业配对 ${(D.meta.n_intra || D.meta.n_pairs || 0).toLocaleString()} 对 / 实盘同口径回测 ${btN.toLocaleString()} 笔 · 生成于 ${D.generated}`;
 
 /* ============================================================
    3. 查询模块
@@ -633,6 +683,23 @@ function loReason(p, meta) {
   L.push(`RSI ${f2(p.rsi, 0)} / ADX ${f2(p.adx, 0)} / 52 周位置 ${(p.pos52 * 100).toFixed(0)}% · 20 日波动 ${f2(p.rv20 * 100, 0)}% · 日均成交 ${yi(p.adv)}`);
   if (p.pe) L.push(`PE ${f2(p.pe, 1)} / PB ${f2(p.pb)} / ROE ${f2(p.roe * 100, 1)}% / 股息率 ${f2(p.dy * 100, 2)}%`);
   else L.push(`PB ${f2(p.pb)} / ROE ${f2(p.roe * 100, 1)}%（无 PE，处于亏损或刚转盈）`);
+  if (p.pe_fwd != null) {
+    const q = p.pe_pct;
+    const tag = q == null ? "" : q <= 20 ? "，处在自身两年最低的 20% 区间，估值安全边际厚"
+      : q >= 80 ? "，处在自身两年最高的 20% 区间，估值已不便宜"
+        : `，处于自身两年 ${f2(q, 0)}% 分位`;
+    L.push(`<b>动态 PE ${f2(p.pe_fwd, 1)}</b>${tag}（历史分位为按盈利增速反推的估算值）`);
+  }
+  if (p.si_pct != null) {
+    const short = p.si_pct >= 10 ? "空头存量偏高，反弹时容易被压制" : p.si_pct <= 3 ? "空头存量很低，没有做空压力" : "空头存量中性";
+    L.push(`淡仓占流通盘 <b>${f2(p.si_pct, 2)}%</b>${p.nsf4w != null ? `，4 周净做空流量 <b>${sgn(p.nsf4w, 2)}%</b>（${p.nsf4w > 0 ? "空头在加仓" : "空头在撤退"}）` : ""}——${short}`);
+  }
+  if (p.em != null && p.dte != null) {
+    if (p.dte <= 21 && p.dte >= 0)
+      L.push(`⚠ <b>${p.dte} 天后进入业绩窗口</b>，历史业绩日平均跳空 <b>${f2(p.em * 100, 1)}%</b>（implied move 代理值），评分已按事件风险扣分`);
+    else
+      L.push(`历史业绩日平均跳空 <b>${f2(p.em * 100, 1)}%</b>（implied move 代理值），距下一个业绩窗口约 ${f2(p.dte, 0)} 天`);
+  }
   return L;
 }
 function renderLO() {
@@ -663,7 +730,12 @@ function renderLO() {
         </div>
         <div class="fact">
           <span>基本面 ${sgn(p.scF)}</span><span>技术 ${sgn(p.scT)}</span><span>量价 ${sgn(p.scV)}</span>
-          <span>风险 ${sgn(p.scR)}</span><span>RSI ${f2(p.rsi, 0)}</span><span>成交 ${yi(p.adv)}</span>
+          <span>风险 ${sgn(p.scR)}</span>
+          ${p.pe_fwd != null ? `<span>动态PE ${f2(p.pe_fwd, 1)}</span>` : ""}
+          ${p.pe_pct != null ? `<span>PE分位 ${f2(p.pe_pct, 0)}%</span>` : ""}
+          ${p.si_pct != null ? `<span>淡仓 ${f2(p.si_pct, 2)}%</span>` : ""}
+          ${p.em != null ? `<span>业绩跳空 ${f2(p.em * 100, 1)}%</span>` : ""}
+          <span>RSI ${f2(p.rsi, 0)}</span><span>成交 ${yi(p.adv)}</span>
         </div>
         <div class="why">${L.map((x, j) => (j === 0 ? "· " : "· ") + x).join("<br>")}</div>
       </div>`;
@@ -672,6 +744,169 @@ function renderLO() {
   });
   $("#lo").innerHTML = h;
 }
+
+/* ============================================================
+   4b. 存量多空图谱
+   ============================================================ */
+function flowLeg(p, side) {
+  if (side === "L") {
+    return `<div class="fleg l">
+      <div class="h">FUNDING LONG · 资金在做多</div>
+      <div><span class="n">${esc(p.ln)}</span> <span class="c">${p.lc}</span></div>
+      <div class="e">
+        <span>淡仓 <b>${f2(p.lsi, 2)}%</b></span>
+        <span>20日 <b class="${cls(p.lr20)}">${sgn(p.lr20, 1)}%</b></span>
+        <span>动态PE <b>${f2(p.lpe, 1)}</b></span>
+        <span>南向 <b>${p.lsb == null ? "—" : sgn(p.lsb, 3) + "%"}</b></span>
+        <span>成交 <b>${f2(p.ladv, 1)}亿</b></span>
+      </div></div>`;
+  }
+  return `<div class="fleg s">
+    <div class="h">FUNDING SHORT · 资金在做空</div>
+    <div><span class="n">${esc(p.sn)}</span> <span class="c">${p.sc}</span>
+      ${p.sok ? "" : `<span class="flabel fs" style="margin-left:4px">无券</span>`}</div>
+    <div class="e">
+      <span>淡仓 <b>${f2(p.ssi, 2)}%</b></span>
+      <span>回补 <b>${f2(p.sd2c, 1)}日</b></span>
+      <span>净做空流 <b class="${cls(-p.snsf)}">${sgn(p.snsf, 2)}%</b></span>
+      <span>20日 <b class="${cls(p.sr20)}">${sgn(p.sr20, 1)}%</b></span>
+    </div></div>`;
+}
+
+function renderFlow() {
+  const F = D.flow;
+  if (!F) { $("#flow").innerHTML = `<div class="skel">图谱数据未生成</div>`; return; }
+  const M = F.market;
+  let h = `<div class="fkpi">
+    <div class="c"><div class="k">样本（日均成交≥5千万）</div><div class="v">${F.n}</div></div>
+    <div class="c"><div class="k">淡仓占流通盘 中位</div><div class="v">${f2(M.si_med, 2)}%</div></div>
+    <div class="c"><div class="k">淡仓 90 分位</div><div class="v">${f2(M.si_p90, 2)}%</div></div>
+    <div class="c"><div class="k">4周净做空为负占比</div><div class="v">${pct(M.nsf_neg_share * 100, 0)}</div></div>
+    <div class="c"><div class="k">funding short 标的</div><div class="v neg">${M.n_fs}</div></div>
+    <div class="c"><div class="k">funding long 标的</div><div class="v pos">${M.n_fl}</div></div>
+  </div>`;
+
+  h += `<div class="note" style="margin-top:14px">
+    <b>怎么读这张图</b><br>
+    ① <b>SP（做空压力）</b>= 0.35·淡仓占流通盘 + 0.20·回补天数 + 0.25·净做空流量 + 0.20·淡仓4周变动，
+       在每个一级行业内部做稳健 z。SP 高 = 市场正在用真金白银做空它，即 <span class="flabel fs">FUNDING SHORT</span>。<br>
+    ② <b>LP（多头压力）</b>= 0.35·南向净买/市值 + 0.30·20日动量 − 0.20·净做空流量 − 0.15·淡仓变动。
+       LP 高 = 资金在买、空头在撤，即 <span class="flabel fl">FUNDING LONG</span>。<br>
+    ③ <b>净做空流量</b> = 4 周淡仓变动股数 × 现价 ÷ 近 4 周成交额。SFC 没有逐日卖空成交额，
+       这是最接近「每日做空成交比例」的可复现代理指标，正值表示空头在加仓。<br>
+    ④ 数据截止 <b>${esc(F.sfc_date || "—")}</b>（SFC 每周申报，天然滞后约一周），样本 ${F.n} 只；
+       南向只覆盖十大活跃股（覆盖 ${pct((M.sb_cov || 0) * 100, 0)}），缺失时该项按剩余权重重归一。
+  </div>`;
+
+  h += `<div class="card pad" style="margin-top:16px">
+    <h2>多空压力象限</h2>
+    <p class="sub" style="margin-bottom:8px">横轴 SP（做空压力），纵轴 LP（多头压力）。右下角 = 市场同时在买它、做空它（分歧最大）；左上角 = 资金一致看多</p>
+    <div id="c-flow" style="height:330px"></div>
+  </div>`;
+
+  h += `<h2 style="margin:26px 0 4px">按一级行业拆解 · 每个行业正在存续的配对</h2>
+    <p class="sub">每个行业给出 SP 最高的 3 只（funding short）与 LP 最高的 3 只（funding long），按强度配对。
+       同一只股票不会同时出现在两侧。</p>`;
+
+  F.sectors.forEach(s => {
+    const trend = s.nsf_med > 0
+      ? `空头整体在<b>加仓</b>（4 周净做空流量中位 ${sgn(s.nsf_med, 2)}%），做空这个行业是顺风`
+      : `空头整体在<b>撤退</b>（4 周净做空流量中位 ${sgn(s.nsf_med, 2)}%），做空这个行业是逆风`;
+    h += `<div class="fsec">
+      <div class="fsec-hd">
+        <span class="tag" style="background:var(--ink);color:#fff">${String(s.rank).padStart(2, "0")}</span>
+        <h3>${esc(s.sec)}</h3>
+        <span class="tag">淡仓中位 ${f2(s.si_med, 2)}%</span>
+        <span class="tag ${cls(s.nsf_med)}">4周净流 ${sgn(s.nsf_med, 2)}%</span>
+        <span class="tag ${cls(s.r20_med)}">20日 ${sgn(s.r20_med, 1)}%</span>
+        <span class="mut" style="font-size:11.5px;margin-left:auto">${s.n} 只 · ${s.pairs.length} 组配对</span>
+      </div>`;
+    s.pairs.forEach(p => {
+      h += `<div class="fpair">
+        ${flowLeg(p, "L")}
+        <div class="fmid">强度<b class="${cls(p.strength)}">${sgn(p.strength, 2)}</b></div>
+        ${flowLeg(p, "S")}
+      </div>`;
+    });
+    h += `<div style="padding:9px 16px;font-size:11.5px;color:var(--ink3);background:#fcfdfe;border-top:1px solid var(--line2)">${trend}</div>
+    </div>`;
+  });
+
+  // 全市场名单
+  const st = (F.stocks || []).slice();
+  const fs = st.filter(x => x.lab === "FS").sort((a, b) => b.sp - a.sp).slice(0, 18);
+  const fl = st.filter(x => x.lab === "FL").sort((a, b) => b.lp - a.lp).slice(0, 18);
+  const rowS = x => `<tr><td class="mono"><b>${x.code}</b></td><td>${esc(x.name)}</td>
+    <td class="mut" style="font-size:11.5px">${esc(x.sec)}</td>
+    <td class="num"><b class="neg">${sgn(x.sp, 2)}</b></td>
+    <td class="num">${f2(x.si, 2)}%</td><td class="num">${f2(x.d2c, 1)}</td>
+    <td class="num ${cls(-x.nsf)}">${sgn(x.nsf, 2)}%</td>
+    <td class="num ${cls(x.sichg)}">${sgn(x.sichg, 1)}%</td>
+    <td class="num ${cls(x.r20)}">${sgn(x.r20, 1)}%</td></tr>`;
+  const rowL = x => `<tr><td class="mono"><b>${x.code}</b></td><td>${esc(x.name)}</td>
+    <td class="mut" style="font-size:11.5px">${esc(x.sec)}</td>
+    <td class="num"><b class="pos">${sgn(x.lp, 2)}</b></td>
+    <td class="num">${f2(x.si, 2)}%</td><td class="num">${f2(x.pe, 1)}</td>
+    <td class="num ${cls(x.sb)}">${x.sb == null ? "—" : sgn(x.sb, 3) + "%"}</td>
+    <td class="num ${cls(x.sichg)}">${sgn(x.sichg, 1)}%</td>
+    <td class="num ${cls(x.r20)}">${sgn(x.r20, 1)}%</td></tr>`;
+
+  h += `<div class="grid" style="grid-template-columns:1fr 1fr;gap:14px;margin-top:18px" id="flow-tbl">
+    <div class="card pad"><h2>被做空最多 · FUNDING SHORT</h2>
+      <p class="sub" style="margin-bottom:6px">SP 前 18 名</p>
+      <div class="tbl-wrap" style="max-height:460px;overflow:auto"><table>
+      <thead><tr><th>代码</th><th>名称</th><th>行业</th><th class="num">SP</th><th class="num">淡仓</th>
+        <th class="num">回补</th><th class="num">净空流</th><th class="num">4周Δ</th><th class="num">20日</th></tr></thead>
+      <tbody>${fs.map(rowS).join("")}</tbody></table></div></div>
+    <div class="card pad"><h2>被买入最多 · FUNDING LONG</h2>
+      <p class="sub" style="margin-bottom:6px">LP 前 18 名</p>
+      <div class="tbl-wrap" style="max-height:460px;overflow:auto"><table>
+      <thead><tr><th>代码</th><th>名称</th><th>行业</th><th class="num">LP</th><th class="num">淡仓</th>
+        <th class="num">动态PE</th><th class="num">南向</th><th class="num">4周Δ</th><th class="num">20日</th></tr></thead>
+      <tbody>${fl.map(rowL).join("")}</tbody></table></div></div>
+  </div>`;
+
+  $("#flow").innerHTML = h;
+
+  setTimeout(() => {
+    const c = mkChart("#c-flow");
+    if (!c) return;
+    const mk2 = lab => st.filter(x => x.lab === lab);
+    c.setOption({
+      animation: false,
+      grid: { left: 48, right: 18, top: 16, bottom: 34 },
+      tooltip: {
+        formatter: o => {
+          const x = o.data[2];
+          return `<b>${x.code} ${esc(x.name)}</b><br>${esc(x.sec)}<br>
+            SP 做空压力 <b>${sgn(x.sp, 2)}</b> · LP 多头压力 <b>${sgn(x.lp, 2)}</b><br>
+            淡仓 ${f2(x.si, 2)}% · 回补 ${f2(x.d2c, 1)}日 · 净空流 ${sgn(x.nsf, 2)}%<br>
+            20日 ${sgn(x.r20, 1)}%`;
+        }
+      },
+      xAxis: { name: "SP 做空压力 →", nameLocation: "middle", nameGap: 22,
+        nameTextStyle: { fontSize: 11, color: "#6b7580" },
+        min: -3.2, max: 3.2, axisLabel: { fontSize: 10, color: "#9aa5b1" },
+        splitLine: { lineStyle: { color: "#f2f4f6" } }, axisLine: { lineStyle: { color: "#e3e6ea" } } },
+      yAxis: { name: "LP 多头压力 →", nameLocation: "middle", nameGap: 30,
+        nameTextStyle: { fontSize: 11, color: "#6b7580" },
+        min: -3.2, max: 3.2, axisLabel: { fontSize: 10, color: "#9aa5b1" },
+        splitLine: { lineStyle: { color: "#f2f4f6" } }, axisLine: { lineStyle: { color: "#e3e6ea" } } },
+      series: [
+        { name: "FUNDING SHORT", type: "scatter", symbolSize: 7, itemStyle: { color: "#1f8a5f", opacity: .72 },
+          data: mk2("FS").map(x => [x.sp, x.lp, x]),
+          markLine: { silent: true, symbol: "none", lineStyle: { color: "#d9dee3", type: "dashed" },
+            label: { show: false }, data: [{ xAxis: 0.8 }, { yAxis: 0.8 }] } },
+        { name: "FUNDING LONG", type: "scatter", symbolSize: 7, itemStyle: { color: "#c8322b", opacity: .72 },
+          data: mk2("FL").map(x => [x.sp, x.lp, x]) },
+        { name: "中性", type: "scatter", symbolSize: 4, itemStyle: { color: "#b7c0c8", opacity: .55 },
+          data: mk2("").map(x => [x.sp, x.lp, x]) },
+      ],
+      legend: { right: 8, top: 0, itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11, color: "#6b7580" } },
+    });
+  }, 40);
+}
+
 
 /* ============================================================
    5. 今日建仓
@@ -685,11 +920,11 @@ function renderTD() {
   const T = D.today;
   let h = `<div class="card pad" style="margin-bottom:16px;display:flex;gap:26px;flex-wrap:wrap;align-items:center">
     <div><div class="mut" style="font-size:11px">信号日（收盘）</div><div style="font-size:19px;font-weight:700">${D.asof}</div></div>
-    <div><div class="mut" style="font-size:11px">建议成交日</div><div style="font-size:19px;font-weight:700">次日收盘</div></div>
+    <div><div class="mut" style="font-size:11px">建议成交价</div><div style="font-size:19px;font-weight:700">次日均价</div></div>
     <div><div class="mut" style="font-size:11px">配对信号</div><div style="font-size:19px;font-weight:700">${T.pairs.length} 对</div></div>
     <div><div class="mut" style="font-size:11px">Long-only 首选</div><div style="font-size:19px;font-weight:700">${T.longonly.length} 只</div></div>
     <div style="margin-left:auto;font-size:12px;color:var(--ink3);max-width:520px;line-height:1.7">
-      口径：<b>固定 β 的价格水平价差</b>（2037 笔回测的交易定义），开仓条件 |z|≥1.5 且因子优势≥0.48；
+      口径：<b>固定 β 的价格水平价差</b>，开仓条件 |z|≥1.5 且因子优势≥0.48（做空数据已并入因子优势）；
       同一一级行业最多 2 对，同一只股票不做两个方向。<br>
       本页是<b>全部候选</b>；实盘台账按优先级只取<b>前 5 对</b>建仓（单对 5% 名义、上限 20 对）。</div>
   </div>`;
@@ -712,7 +947,7 @@ function renderTD() {
         <div>
           <div class="tpn" style="color:var(--long)">做多 LONG</div>
           <div class="tpv">${p.long_code} <span style="font-weight:500;font-size:13px">${esc(p.long_name)}</span></div>
-          <div class="note">${esc(p.long_ind)} · ${esc(p.long_sec)} · 五维 ${sgn(p.sc_long)}</div>
+          <div class="note">${esc(p.long_ind)} · ${esc(p.long_sec)} · 五维 ${sgn(p.sc_long)}${p.pe_long != null ? ` · 动态PE ${f2(p.pe_long, 1)}` : ""}</div>
           <div class="note" style="margin-top:6px">
             现价 <b>${f2(p.px_long)}</b> <span class="arrow">→</span> 目标 <b class="pos">${f2(p.tgt_long)}</b>
             <span class="${cls(p.move)}">(${sgn(p.move, 1)}%)</span><br>
@@ -721,11 +956,12 @@ function renderTD() {
         <div>
           <div class="tpn" style="color:var(--short)">做空 SHORT</div>
           <div class="tpv">${p.short_code} <span style="font-weight:500;font-size:13px">${esc(p.short_name)}</span></div>
-          <div class="note">${esc(p.short_ind)} · ${esc(p.short_sec)} · 五维 ${sgn(p.sc_short)}</div>
+          <div class="note">${esc(p.short_ind)} · ${esc(p.short_sec)} · 五维 ${sgn(p.sc_short)}${p.pe_short != null ? ` · 动态PE ${f2(p.pe_short, 1)}` : ""}</div>
           <div class="note" style="margin-top:6px">
             现价 <b>${f2(p.px_short)}</b> <span class="arrow">→</span> 目标 <b class="neg">${f2(p.tgt_short)}</b>
             <span class="${cls(-p.move_short)}">(${sgn(p.move_short, 1)}%)</span><br>
-            止损 <b>${f2(p.px_short * (1 + Math.abs(p.move_short) / 100 + 0.06))}</b></div>
+            止损 <b>${f2(p.px_short * (1 + Math.abs(p.move_short) / 100 + 0.06))}</b>
+            ${p.si_short != null ? ` · 淡仓 ${f2(p.si_short, 2)}% · 回补 ${f2(p.d2c_short, 1)}日` : ""}</div>
         </div>
       </div>
       <div class="hr" style="margin:12px 0"></div>
@@ -758,11 +994,12 @@ function renderTD() {
       <td class="num">${f2(p.rsi, 0)}</td>
       <td class="num mut">${yi(p.adv)}</td></tr>`;
   });
+  const hi = T.longonly.filter(x => x.score >= 30).slice(0, 3).map(x => `${esc(x.sector)}（${f2(x.score, 1)}）`).join("、");
+  const loS = T.longonly.filter(x => x.score < 20).slice(-3).map(x => `${esc(x.sector)}（${f2(x.score, 1)}）`).join("、");
   h += `</tbody></table></div>
     <div class="warn" style="margin-top:12px">
-      <b>看分数下单，不要看名单下单。</b>榜单里 Utilities（54.4）、Consumer Staples（51.8）这类 40 分以上的是「板块强 + 个股强」的双重确认；
-      Communication Services（9.1）、Information Technology（15.4）、Materials（22.9）的榜首也是负分或接近零分，
-      意味着<b>这些板块目前没有值得做多的标的</b>——空仓等待本身就是一种仓位。</div>`;
+      <b>看分数下单，不要看名单下单。</b>${hi ? `榜单里 ${hi} 这类高分板块是「板块强 + 个股强」的双重确认；` : ""}
+      ${loS ? `而 ${loS} 等板块的榜首得分偏低甚至接近零分，意味着<b>这些板块目前没有值得做多的标的</b>——空仓等待本身就是一种仓位。` : ""}</div>`;
   $("#td").innerHTML = h;
 }
 
@@ -770,7 +1007,12 @@ function renderTD() {
    6. 回测
    ============================================================ */
 function renderBT() {
-  const B = D.bt, pf = B.perf;
+  const B0 = D.bt;
+  // LS 部分用「当前规则重跑」的账本（B0.new），LO 部分沿用 lo_perf/lo_curve
+  const B = B0.new
+    ? Object.assign({}, B0.new, { lo_perf: B0.lo_perf, lo_quintile: B0.lo_quintile, lo_curve: B0.lo_curve })
+    : B0;
+  const pf = B.perf;
   const kpi = [["累计收益", sgn(pf.total, 1) + "%", "pos"], ["年化", sgn(pf.ann, 1) + "%", cls(pf.ann)],
                ["年化波动", f2(pf.vol, 1) + "%", ""], ["Sharpe", f2(pf.sharpe), ""],
                ["最大回撤", f2(pf.mdd, 1) + "%", "neg"], ["Calmar", f2(pf.calmar), ""]];
@@ -782,7 +1024,7 @@ function renderBT() {
 
   h += `<div class="card pad" style="margin-top:16px">
     <h2>组合净值与回撤</h2>
-    <p class="sub" style="margin-bottom:10px">20 个配对 / 每对 8% 名义 / 单边 8bp 成本 / t+1 收盘成交</p>
+    <p class="sub" style="margin-bottom:10px">20 个配对 / 每对 8% 名义 / 单边 8bp 成本 / 周五收盘信号、周一均价成交</p>
     <div id="c-eq" class="chart" style="height:300px"></div><div id="c-dd" class="chart" style="height:120px"></div>
   </div>`;
 
@@ -813,8 +1055,8 @@ function renderBT() {
 
   h += `<div class="card pad" style="margin-top:16px">
     <h2>Long-Only 策略回测</h2>
-    <p class="sub" style="margin-bottom:12px">月末调仓，按 long-only 打分取 <b>Top20</b> 等权持有，含可投资性闸门
-      （成交额 ≥ max(板块 40 分位, 1 亿)）；基准 = 全池等权</p>
+    <p class="sub" style="margin-bottom:12px"><b>每周调仓</b>，按 long-only 打分取 <b>Top20</b> 等权持有，含可投资性闸门
+      （时点滚动 20 日中位成交额 ≥ 1 亿）；成交价 = 当日 (H+L+C)/3 均价；基准 = 全池等权</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin-bottom:16px">
       ${kv("累计收益", sgn(t20.total, 1) + "%", cls(t20.total), "基准 " + sgn(base.total, 1) + "%")}
       ${kv("年化", sgn(t20.ann, 1) + "%", cls(t20.ann), "基准 " + sgn(base.ann, 1) + "%")}
@@ -833,14 +1075,17 @@ function renderBT() {
         <td class="num ${cls(x.y2025)}">${sgn(x.y2025, 1)}%</td>
         <td class="num ${cls(x.y2026)}">${sgn(x.y2026, 1)}%</td></tr>`).join("")}
       </tbody></table></div>
+    ${B.lo_book ? `<div class="ok" style="margin-top:12px">
+      <b>实盘同口径 LO 回测（分板块选 3 只 + 止损/趋势/替换规则，周度均价成交）：</b>
+      已平 ${B.lo_book.n} 笔，胜率 ${f2(B.lo_book.win, 1)}%，累计 <b>${sgn(B.lo_book.total, 1)}%</b> /
+      年化 <b>${sgn(B.lo_book.ann, 1)}%</b> / Sharpe <b>${f2(B.lo_book.sharpe)}</b> / MDD ${f2(B.lo_book.mdd, 1)}%。</div>` : ""}
     <p class="sub" style="margin:10px 0 4px;font-size:12px">
-      注意 Top10 并未优于 Top20——过度集中会放大个股风险；Top20 在收益、回撤、Sharpe 三项同时最优，
-      这也是实盘按「每板块 3 只、合计 33 只」分散的原因。</p>
+      周度调仓下，Top10 集中度高（波动更大）但收益更高，Top20 波动更低；实盘按「每板块最多 3 只、全市场分散」控制单票与行业集中度。</p>
   </div>`;
 
   h += `<div class="card pad" style="margin-top:16px">
     <h2>Long-only 分位检验（必须如实披露）</h2>
-    <p class="sub" style="margin-bottom:10px">按 long-only 打分把全池分成 5 组，月末调仓，等权持有</p>
+    <p class="sub" style="margin-bottom:10px">按 long-only 打分把全池分成 5 组，每周调仓，等权持有</p>
     <div class="grid" style="grid-template-columns:1fr 1fr;gap:18px">
       <div id="c-q" class="chart" style="height:230px"></div>
       <div class="tbl-wrap"><table><thead><tr><th>分位</th><th class="num">年化</th>
@@ -851,15 +1096,16 @@ function renderBT() {
       </tbody></table></div>
     </div>
     <div class="warn" style="margin-top:12px">
-      ⚠ 五分位年化 <b>18.4% → 29.8% → 26.5% → 25.6% → 30.1%</b>，<b>不是单调递增</b>。
-      说明 long-only 打分的<b>横截面选股 alpha 有限</b>（Q1 到 Q5 只差 12 个百分点，且 Q2 高于 Q3/Q4）；
-      它真正的价值在<b>板块 beta 判断</b>（RS 分位高低的区分度更可靠）。Top20 组合年化 33.4%、Sharpe 1.36
-      明显优于基准，但那是「集中 + 流动性闸门」的效果，不是打分单调性的功劳。</div>
+      ⚠ 周度调仓下，五分位年化为 <b>${B.lo_quintile.map(x => f2(x.ann, 1) + "%").join(" → ")}</b>，<b>不是单调递增</b>。
+      说明单靠五维因子做全市场每周轮动<b>横截面选股 alpha 有限</b>；
+      Top20 组合（周度均价成交）累计 <b>${sgn(t20.total, 1)}%</b> / 年化 <b>${sgn(t20.ann, 1)}%</b> / Sharpe <b>${f2(t20.sharpe)}</b>
+      优于基准（${sgn(base.ann, 1)}% / Sharpe ${f2(base.sharpe)}），且实盘同口径（含动态PE、板块RS、做空与止损规则）
+      表现更稳——价值在于<b>板块 beta + 风险控制</b>，而不是打分单调性。</div>
   </div>`;
 
   h += `<div class="card pad" style="margin-top:16px">
     <h2>完整开平仓台账</h2>
-    <p class="sub" style="margin-bottom:8px">全部 ${D.bt.book.rows.length.toLocaleString()} 笔交易（倒序），可按任意列排序</p>
+    <p class="sub" style="margin-bottom:8px">全部 ${B.book.rows.length.toLocaleString()} 笔交易（倒序），按平仓日排列</p>
     <div class="tbl-wrap" style="max-height:520px;overflow:auto"><table id="tb-book">
       <thead><tr><th>平仓日</th><th>配对</th><th>层级</th><th class="num">开仓z</th><th class="num">平仓z</th>
         <th class="num">持有</th><th class="num">收益</th><th>原因</th></tr></thead><tbody></tbody></table></div>
@@ -1063,6 +1309,7 @@ function posOpenTable() {
   h += `<div class="card tbl-wrap"><table>
     <thead><tr><th style="width:78px">策略</th><th style="width:92px">开仓日</th><th>标的</th>
       <th>板块</th><th class="num">仓位</th><th class="num">入场价</th><th class="num">现价</th>
+      <th class="num" title="空腿的淡仓占流通盘 / 回补天数">空腿淡仓·回补</th>
       <th class="num">浮动</th><th class="num">持有</th></tr></thead><tbody>`;
   for (const e of rows) {
     const px = e.st === 0
@@ -1071,6 +1318,9 @@ function posOpenTable() {
     const pxn = e.st === 0
       ? `<span class="mono">${f2(e.pxl, 2)}</span><span class="mut"> / </span><span class="mono">${f2(e.pxs, 2)}</span>`
       : `<span class="mono">${f2(e.pxl, 2)}</span>`;
+    const crowd = e.st === 0
+      ? `<span class="${e.sis > 12 ? "neg" : ""}">${f2(e.sis, 2)}%</span><span class="mut"> · </span>${f2(e.d2cs, 1)}日`
+      : `<span class="mut">—</span>`;
     h += `<tr>
       <td><span class="tag" style="background:${e.st === 0 ? "rgba(31,138,95,.10)" : "rgba(200,50,43,.08)"}">
         ${e.st === 0 ? "LS 配对" : "LO 个股"}</span></td>
@@ -1080,6 +1330,7 @@ function posOpenTable() {
       <td class="num">${(e.wt * 100).toFixed(1)}%</td>
       <td class="num">${px}</td>
       <td class="num">${pxn}</td>
+      <td class="num" style="font-size:11.5px">${crowd}</td>
       <td class="num ${cls(e.ret)}"><b>${sgn(e.ret * 100, 2)}%</b></td>
       <td class="num">${e.hd} 日</td></tr>`;
   }
@@ -1147,8 +1398,9 @@ function renderPOS() {
 
   h += `<div class="note" style="margin-bottom:16px">
     <b>这一页只记实盘。</b>起点 ${P.start_date || P.first_batch}，此前无任何仓位，净值从 1.000 起算。
-    每次更新先按收盘价判断所有在场仓位是否要平，再登记新一批推荐；已平仓记录写入即冻结，不因重算而改变。
-    策略在历史上的有效性见「回测证据」页，两者不混用。</div>`;
+    每次更新先按收盘价判断所有在场仓位是否要平，再登记新一批推荐；信号取上一交易日收盘，成交价取当日均价
+    （策略在开盘前决策，按均价成交是可执行的真实价格，不是看着收盘价下单）。
+    已平仓记录写入即冻结，不因重算而改变。策略在历史上的有效性见「回测证据」页，两者不混用。</div>`;
 
   if (!enough) {
     h += `<div class="warn" style="margin-bottom:16px">
@@ -1167,8 +1419,8 @@ function renderPOS() {
       ? `<div id="c-pos-eq" style="height:300px"></div>`
       : `<div class="mut" style="height:130px;display:flex;align-items:center;justify-content:center;
            font-size:13px;border:1px dashed var(--line);border-radius:8px;text-align:center;line-height:1.9">
-           实盘第 ${days} 个交易日，两策略净值均为 1.000。<br>
-           建仓按当日收盘价成交，因此首日浮动为 0；净值曲线从下一交易日起累积。</div>`}
+          实盘第 ${days} 个交易日，LS 累计 ${sgn(P.stats.LS.cum * 100, 2)}% · LO 累计 ${sgn(P.stats.LO.cum * 100, 2)}%。<br>
+          按当日 (H+L+C)/3 均价建仓、按收盘价估值，净值折线图从第 2 个交易日起绘制。</div>`}
   </div>`;
 
   h += `<h2 style="margin:26px 0 10px">平仓归因</h2>` + posReasonTable();
@@ -1218,7 +1470,7 @@ function renderPOS() {
   });
 }
 
-renderLO(); renderTD(); renderPOS(); renderBT();
+renderLO(); renderFlow(); renderTD(); renderPOS(); renderBT();
 CUR = "00700"; $("#q").value = "00700"; render(CUR);
 </script>
 </body>
