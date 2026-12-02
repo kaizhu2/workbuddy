@@ -7,25 +7,27 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="wrap">
 
 <header>
-  <div>
-    <div class="brand">期权异动雷达 <b>Options Flow Radar</b>
-      <span class="tag">HK · US ADR</span></div>
-    <div class="sub">港股全部有期权的指数与个股 · 美股有期权且市值 ≥ 5 亿美元的中概股</div>
+  <div class="hd">
+    <div>
+      <div class="brand"><i></i>期权异动雷达 <b>Options Flow Radar</b>
+        <span class="tag">HK · US ADR</span></div>
+      <div class="sub">港股全部有期权的个股 · 美股有期权且市值 ≥ 5 亿美元的中概股</div>
+    </div>
+    <div class="meta" id="meta">
+      <div><span class="dot"></span>数据加载中…</div>
+    </div>
   </div>
-  <div class="meta" id="meta">
-    <div><span class="dot"></span>数据加载中…</div>
-  </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="radar" class="on">异动雷达</button>
+    <button data-tab="chain">期权链查询</button>
+    <button data-tab="bt">历史回测</button>
+    <button data-tab="about">数据与规则</button>
+  </nav>
 </header>
 
-<nav class="tabs" id="tabs">
-  <button data-tab="radar" class="on">异动雷达</button>
-  <button data-tab="chain">期权链查询</button>
-  <button data-tab="bt">历史回测</button>
-  <button data-tab="about">数据与规则</button>
-</nav>
+<div class="wrap">
 
 <!-- ============================ radar ============================ -->
 <section id="tab-radar">
@@ -41,10 +43,11 @@
     <span style="width:10px"></span>
     <button class="chip on" data-s="score">按异动评分</button>
     <button class="chip" data-s="prem">按成交名义额</button>
+    <button class="chip" data-s="vol">按期权成交量</button>
     <button class="chip" data-s="chg">按涨跌幅</button>
   </div>
   <div class="tbl scroll" id="radarTbl"></div>
-  <div class="hint" style="margin-top:8px">点击任意一行展开该标的的期权链、异动合约明细与未来两周走势判断。</div>
+  <div class="hint" style="margin-top:8px">每日只保留评分最高的 3–5 个标的。点击任意一行展开该标的的异动合约明细、期权链与未来两周走势判断。</div>
   <div id="radarDetail"></div>
 </section>
 
@@ -52,13 +55,13 @@
 <section id="tab-chain" hidden>
   <div class="ctrl">
     <div class="wraprel">
-      <input type="text" id="q" placeholder="输入代码：00700 / 9988.HK / HSI / BABA / PDD …" autocomplete="off">
+      <input type="text" id="q" placeholder="输入代码：00700 / 9988.HK / BABA / PDD …" autocomplete="off">
       <div class="sug" id="sug" hidden></div>
     </div>
     <button class="act" id="go">查看期权链</button>
-    <span class="hint">支持港股 5 位代码、港股指数（HSI / HSCEI / HSTECH / MHI）、美股代码</span>
+    <span class="hint">支持港股 5 位代码、港股代码带 .HK、美股代码；也可直接输入名称</span>
   </div>
-  <div id="chainOut"><div class="empty">输入代码查看按到期日与行权价分组的 Call / Put 期权链</div></div>
+  <div id="chainOut"><div class="empty">输入代码查看期权链：先按到期日看当日成交量与存续持仓，再看名义额最大的合约，最后是完整期权链</div></div>
 </section>
 
 <!-- ============================ backtest ============================ -->
@@ -69,9 +72,9 @@
       <h3>异动前后平均股价路径（t-5 → t+10 交易日，%）</h3>
       <div id="btPath" style="height:320px"></div>
       <div class="legend">
-        <span><i style="background:#f1543f"></i>看涨异动</span>
-        <span><i style="background:#2fbf71"></i>看跌异动</span>
-        <span><i style="background:#5f6b7a"></i>零基准</span>
+        <span><i style="background:#c8322b"></i>看涨异动</span>
+        <span><i style="background:#1f8a5f"></i>看跌异动</span>
+        <span><i style="background:#98a2ad"></i>零基准</span>
       </div>
     </div>
     <div class="box">
@@ -79,7 +82,7 @@
       <div id="btGroups" style="max-height:330px;overflow:auto"></div>
     </div>
   </div>
-  <h3 style="margin:22px 0 8px;font-size:13px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase">事件明细</h3>
+  <h3 style="margin:22px 0 8px;font-size:12px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase">事件明细</h3>
   <div class="tbl scroll" id="btEvents"></div>
   <div class="note" id="btNote"></div>
 </section>

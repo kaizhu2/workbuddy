@@ -2,17 +2,17 @@
 
 Live page: **https://kaizhu2.github.io/workbuddy/option/**
 
-A static, browser-only dashboard that scans **every HK-listed index and stock with
-listed options** plus **US-listed China/HK ADRs with options and a market cap above
-USD 500m**, flags unusual option activity, shows the option chain behind each flag,
-forecasts the next two weeks, and backtests the signal.
+A static, browser-only dashboard that scans **every HK-listed stock with listed
+options** (no index options) plus **US-listed China/HK ADRs with options and a market
+cap above USD 500m**, flags the 3–5 most unusual names of the session, shows the
+option chain behind each flag, forecasts the next two weeks, and backtests the signal.
 
 ## What the page does
 
 | Tab | Content |
 | --- | --- |
-| **异动雷达** | Ranked list of names with unusual option flow: score, direction, call/put notional, largest single contract, main contract, two-week call. Click a row for the full picture. |
-| **期权链查询** | Type any HK code (`00700`), HK index (`HSI` / `HSCEI` / `HSTECH` / `MHI`) or US symbol (`BABA`). Calls and puts are grouped by expiry and strike in two T-shaped tables: **today's volume** and **open interest**. |
+| **异动雷达** | The strongest 3–5 names of the session: option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Click a row for the full picture. |
+| **期权链查询** | Type any HK code (`00700`) or US symbol (`BABA`). Four stacked views: ① volume by expiry, ② open interest by expiry, ③ top-10 call / top-10 put contracts by notional, ④ the full strike ladder for the expiry you click. |
 | **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, and the three-year unconditional baseline. |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
 
@@ -30,6 +30,12 @@ Per contract, a score combines:
 
 Floors: HK contracts need ≥ HKD 1.5m notional and 300 lots; US contracts ≥ USD 250k
 and 500 lots; the underlying needs ≥ HKD 5m / USD 0.5m of flagged notional.
+
+Those per-contract scores then collapse into a **0–10 name score**: 60% intensity
+(mean of the five strongest contracts / 4) + 40% scale (`log10` USD notional / 2.5).
+Only the top 5 names of the session pass, with a floor of 4.8; if fewer than three
+clear the floor, the top three are kept. That is what keeps the radar at 3–5 names
+per day instead of a dozen.
 
 Direction is the sign of call minus put notional across the whole chain (±12% band),
 not just the flagged contracts.
@@ -66,7 +72,6 @@ The backtest refreshes weekly, not daily.
 | Data | Source |
 | --- | --- |
 | HK stock option chains | HKEX daily report `dqeYYMMDD.zip` — per contract: settlement price, IV, volume, open interest, OI change |
-| HK index option chains | `hsio` / `hhio` / `htio` / `mhio` daily reports (HSI, HSCEI, HSTECH, MHI) |
 | Contract sizes | HKEX *List of Stock Option Classes Available for Trading* (xlsx) |
 | US option chains | Nasdaq public option-chain API; IV solved from mid price with Black-Scholes |
 | Quotes / history | Tencent Finance (HK, adjusted) and Nasdaq historical (US) |

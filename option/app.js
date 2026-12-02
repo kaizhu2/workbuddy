@@ -5,7 +5,7 @@
   var S = {
     meta: null, uni: [], anom: [], chains: {}, bt: null,
     filter: { m: "all", d: "all", s: "score" },
-    cur: null, chainCur: null, chainMode: "vol", chainRange: 90, onlyHits: false
+    cur: null, chainCur: null, chainPick: null, ladderMode: "vol", chainGroups: []
   };
 
   /* ------------------------------------------------------------ helpers */
@@ -184,7 +184,7 @@
     var us = S.uni.filter(function (x) { return x.market === "US"; }).length;
     $("radarCards").innerHTML = [
       card("监控标的", nf(hk + us), "港股 " + hk + " · 美股 " + us),
-      card("今日异动标的", nf(S.anom.length), "评分 ≥ 2.0 且名义额达门槛"),
+      card("今日异动标的", nf(S.anom.length), "每日只保留评分最高的 3–5 个"),
       card("看涨 / 看跌", '<span class="up">' + bull + '</span> / <span class="down">' + bear + "</span>", "按看涨看跌名义额净差"),
       card("异动合约名义额", money(totHK, "HK"), "港股合计 · 美股 " + money(totUS, "US")),
       card("最大单笔", money(maxc, maxcMkt), maxcName)
@@ -196,8 +196,10 @@
       return;
     }
     var maxScore = Math.max.apply(null, rows.map(function (r) { return r.score; }));
+    S.maxVol = Math.max.apply(null, rows.map(function (r) { return r.vol || 0; }));
     var h = ['<table><thead><tr>',
-      "<th>代码 / 名称</th><th>市场</th><th>现价</th><th>涨跌</th><th>异动评分</th><th>方向</th>",
+      "<th>代码 / 名称</th><th>市场</th><th>现价</th><th>涨跌</th>",
+      "<th>期权成交数量</th><th>异动评分</th><th>方向</th>",
       "<th>看涨名义</th><th>看跌名义</th><th>最大单笔</th><th>主力合约</th><th>两周判断</th>",
       "</tr></thead><tbody>"].join("");
     rows.forEach(function (a) {
@@ -209,6 +211,9 @@
         "<td>" + mktBadge(a.market, a.kind) + "</td>" +
         '<td class="mono">' + nf(a.price, a.price < 10 ? 3 : 2) + "</td>" +
         '<td class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</td>" +
+        '<td class="mono num"><b>' + vol(a.vol) + '</b><span class="mb"><i style="width:' +
+          Math.min(100, (a.vol || 0) / (S.maxVol || 1) * 100) + '%"></i></span>' +
+          '<span class="nm" style="margin:2px 0 0">C ' + vol(a.call_vol) + " · P " + vol(a.put_vol) + "</span></td>" +
         '<td><span class="score">' + a.score.toFixed(2) + '</span><div class="bar" style="margin-top:3px"><i style="width:' +
         Math.min(100, a.score / maxScore * 100) + '%"></i></div></td>' +
         "<td>" + dirBadge(a.direction) + "</td>" +
@@ -348,14 +353,14 @@
       chart.setOption({
         backgroundColor: "transparent",
         grid: { left: 44, right: 12, top: 16, bottom: 24 },
-        tooltip: { trigger: "axis", backgroundColor: "#1b2028", borderColor: "#2a313c", textStyle: { color: "#e8ecf2", fontSize: 11 } },
-        xAxis: { type: "category", data: x, axisLabel: { color: "#5f6b7a", fontSize: 9, interval: Math.max(4, Math.floor(x.length / 8)), formatter: function (v) { return v.slice(5); } }, axisLine: { lineStyle: { color: "#2a313c" } } },
-        yAxis: { scale: true, axisLabel: { color: "#5f6b7a", fontSize: 9 }, splitLine: { lineStyle: { color: "rgba(42,49,60,.5)" } } },
+        tooltip: { trigger: "axis", backgroundColor: "#fff", borderColor: "#e3e6ea", borderWidth: 1, textStyle: { color: "#101418", fontSize: 11 }, extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.12);" },
+        xAxis: { type: "category", data: x, axisLabel: { color: "#98a2ad", fontSize: 9, interval: Math.max(4, Math.floor(x.length / 8)), formatter: function (v) { return v.slice(5); } }, axisLine: { lineStyle: { color: "#e3e6ea" } }, axisTick: { show: false } },
+        yAxis: { scale: true, axisLabel: { color: "#98a2ad", fontSize: 9 }, splitLine: { lineStyle: { color: "#eef1f4" } } },
         series: [
           { name: "上界", type: "line", data: up, lineStyle: { opacity: 0 }, stack: "band", symbol: "none", silent: true },
-          { name: "区间", type: "line", data: dn, lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(217,169,74,.16)" }, stack: "band", symbol: "none", silent: true },
-          { name: "收盘", type: "line", data: base, symbol: "none", lineStyle: { color: "#4a8cf7", width: 1.8 }, smooth: true },
-          { name: "预期中枢", type: "line", data: pad.concat(midF), symbol: "none", lineStyle: { color: "#d9a94a", width: 1.4, type: "dashed" } }
+          { name: "区间", type: "line", data: dn, lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(169,129,47,.14)" }, stack: "band", symbol: "none", silent: true },
+          { name: "收盘", type: "line", data: base, symbol: "none", lineStyle: { color: "#2b5f8a", width: 1.8 }, smooth: true },
+          { name: "预期中枢", type: "line", data: pad.concat(midF), symbol: "none", lineStyle: { color: "#a9812f", width: 1.4, type: "dashed" } }
         ]
       });
       window.addEventListener("resize", function () { chart.resize(); });
@@ -367,8 +372,14 @@
     if (!box) return;
     box.innerHTML = '<div class="hint" style="margin-top:14px">期权链加载中…</div>';
     getChain(a.id).then(function (ch) {
-      box.innerHTML = '<h3 style="margin:18px 0 4px;font-size:12.5px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase">' +
-        "期权链 · 今日成交量（Call / Put 按到期日与行权价）</h3>" + chainTable(ch, "vol", 45, true);
+      var groups = chainIndex(ch);
+      var hitSet = {};
+      (a.contracts || []).forEach(function (c) { hitSet[c.exp + "|" + c.strike + "|" + c.cp] = true; });
+      var g = groups[0];
+      box.innerHTML = '<h3 style="margin:18px 0 6px;font-size:12px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase">' +
+        "最近到期日期权链 · " + (g ? g.exp : "") + "</h3>" +
+        '<div class="tbl">' + ladderTable(ch, g, "vol", hitSet) + "</div>" +
+        '<div class="hint" style="margin-top:6px">完整的多到期日视图见“期权链查询”页。</div>';
     }).catch(function () { box.innerHTML = ""; });
   }
 
@@ -418,8 +429,6 @@
       var f = S.uni.filter(function (x) { return x.market === "HK" && x.code === c; })[0];
       if (f) return f.id;
     }
-    var alias = { HSI: "HK_HSI", HSCEI: "HK_HSCEI", HHI: "HK_HSCEI", HSTECH: "HK_HSTECH", HTI: "HK_HSTECH", MHI: "HK_MHI" };
-    if (alias[s]) return alias[s];
     var p = S.uni.filter(function (x) { return x.market === "US" && x.code.toUpperCase() === s; })[0];
     return p ? p.id : null;
   }
@@ -429,15 +438,186 @@
     return getJSON("data/chains/" + id + ".json").then(function (ch) { S.chains[id] = ch; return ch; });
   }
 
+  function chainIndex(ch) {
+    var exps = ch.expiries, out = [], map = {};
+    ch.rows.forEach(function (r) {
+      var e = exps[r[0]];
+      if (!e) return;
+      var g = map[e];
+      if (!g) {
+        g = map[e] = { exp: e, c: { vol: 0, oi: 0, prem: 0 }, p: { vol: 0, oi: 0, prem: 0 }, strikes: {} };
+        out.push(g);
+      }
+      var side = r[2] === 0 ? g.c : g.p;
+      side.vol += r[4];
+      side.oi += r[5];
+      side.prem += r[4] * r[3] * ch.mult;
+      var k = r[1];
+      if (!g.strikes[k]) g.strikes[k] = {};
+      g.strikes[k][r[2] === 0 ? "c" : "p"] = r;
+    });
+    out.sort(function (x, y) { return x.exp < y.exp ? -1 : x.exp > y.exp ? 1 : 0; });
+    return out;
+  }
+
+  function barCell(text, pct, side) {
+    var w = Math.max(0, Math.min(100, pct * 100));
+    return '<td class="mono num ' + side + '"><b>' + text + '</b><span class="mb"><i style="width:' + w + '%"></i></span></td>';
+  }
+
+  function expVolTable(ch, groups) {
+    var maxV = 0;
+    groups.forEach(function (g) { maxV = Math.max(maxV, g.c.vol, g.p.vol); });
+    var h = '<table class="ctbl"><thead><tr><th>到期日</th><th>剩余</th>' +
+      '<th>Call 成交量</th><th>Put 成交量</th><th>合计</th><th>P/C</th>' +
+      "<th>Call 名义额</th><th>Put 名义额</th><th>名义合计</th></tr></thead><tbody>";
+    groups.forEach(function (g) {
+      var tot = g.c.vol + g.p.vol;
+      if (!tot && !g.c.oi && !g.p.oi) return;
+      var dd = daysTo(g.exp);
+      h += '<tr data-exp="' + g.exp + '">' +
+        '<td class="mono">' + g.exp + '<span class="nm">' + (dd >= 0 ? dd + " 天" : "已到期") + "</span></td>" +
+        barCell(vol(g.c.vol), g.c.vol / (maxV || 1), "c") +
+        barCell(vol(g.p.vol), g.p.vol / (maxV || 1), "p") +
+        '<td class="mono">' + vol(tot) + "</td>" +
+        '<td class="mono ' + (g.p.vol > g.c.vol ? "down" : "up") + '">' + (g.p.vol / (g.c.vol || 1)).toFixed(2) + "</td>" +
+        '<td class="mono dim">' + money(g.c.prem, ch.market) + "</td>" +
+        '<td class="mono dim">' + money(g.p.prem, ch.market) + "</td>" +
+        '<td class="mono">' + money(g.c.prem + g.p.prem, ch.market) + "</td>" +
+        "</tr>";
+    });
+    return h + "</tbody></table>";
+  }
+
+  function expOiTable(ch, groups) {
+    var maxV = 0;
+    groups.forEach(function (g) { maxV = Math.max(maxV, g.c.oi, g.p.oi); });
+    var h = '<table class="ctbl"><thead><tr><th>到期日</th><th>剩余</th>' +
+      '<th>Call 未平仓</th><th>Put 未平仓</th><th>合计</th><th>P/C</th>' +
+      "<th>Call 占全链</th><th>Put 占全链</th></tr></thead><tbody>";
+    var tc = 0, tp = 0;
+    groups.forEach(function (g) { tc += g.c.oi; tp += g.p.oi; });
+    groups.forEach(function (g) {
+      if (!g.c.oi && !g.p.oi) return;
+      var dd = daysTo(g.exp);
+      h += '<tr data-exp="' + g.exp + '">' +
+        '<td class="mono">' + g.exp + '<span class="nm">' + (dd >= 0 ? dd + " 天" : "已到期") + "</span></td>" +
+        barCell(vol(g.c.oi), g.c.oi / (maxV || 1), "c") +
+        barCell(vol(g.p.oi), g.p.oi / (maxV || 1), "p") +
+        '<td class="mono">' + vol(g.c.oi + g.p.oi) + "</td>" +
+        '<td class="mono ' + (g.p.oi > g.c.oi ? "down" : "up") + '">' + (g.p.oi / (g.c.oi || 1)).toFixed(2) + "</td>" +
+        '<td class="mono dim">' + (tc ? (g.c.oi / tc * 100).toFixed(1) + "%" : "–") + "</td>" +
+        '<td class="mono dim">' + (tp ? (g.p.oi / tp * 100).toFixed(1) + "%" : "–") + "</td>" +
+        "</tr>";
+    });
+    return h + "</tbody></table>";
+  }
+
+  function topPremiumTable(ch, cp) {
+    var list = [];
+    ch.rows.forEach(function (r) {
+      if ((r[2] === 0 ? "C" : "P") !== cp) return;
+      if (!r[4] || !r[3]) return;
+      list.push({ exp: ch.expiries[r[0]], strike: r[1], last: r[3], vol: r[4], oi: r[5], prem: r[4] * r[3] * ch.mult });
+    });
+    list.sort(function (a, b) { return b.prem - a.prem; });
+    list = list.slice(0, 10);
+    var h = '<table class="ctbl"><thead><tr><th>#</th><th>到期日</th><th>行权价</th><th>成交价</th>' +
+      "<th>成交量</th><th>名义成交额</th><th>价内外</th></tr></thead><tbody>";
+    list.forEach(function (c, i) {
+      var itm = cp === "C" ? ch.price > c.strike : ch.price < c.strike;
+      h += "<tr>" +
+        '<td class="mono dim">' + (i + 1) + "</td>" +
+        '<td class="mono">' + c.exp + "</td>" +
+        '<td class="mono ' + (cp === "C" ? "up" : "down") + '">' + nf(c.strike, c.strike < 10 ? 2 : 1) + "</td>" +
+        '<td class="mono">' + nf(c.last, 2) + "</td>" +
+        '<td class="mono">' + vol(c.vol) + "</td>" +
+        '<td class="mono">' + money(c.prem, ch.market) + "</td>" +
+        '<td class="mono dim">' + (itm ? "价内" : "价外") + " " + ((c.strike / ch.price - 1) * 100).toFixed(1) + "%</td>" +
+        "</tr>";
+    });
+    if (!list.length) h += '<tr><td colspan="7" class="dim">当日无成交</td></tr>';
+    return h + "</tbody></table>";
+  }
+
+  function ladderTable(ch, g, mode, hitSet) {
+    if (!g) return '<div class="empty">没有该到期日的数据</div>';
+    var strikes = Object.keys(g.strikes).map(Number).sort(function (a, b) { return a - b; });
+    if (!strikes.length) return '<div class="empty">该到期日无合约</div>';
+    var near = strikes.filter(function (k) { return k >= ch.price * 0.9 && k <= ch.price * 1.1; });
+    if (near.length < 10) {
+      near = strikes.slice().sort(function (a, b) {
+        return Math.abs(a - ch.price) - Math.abs(b - ch.price);
+      }).slice(0, 20).sort(function (a, b) { return a - b; });
+    } else if (near.length > 50) {
+      near = near.slice().sort(function (a, b) {
+        return Math.abs(a - ch.price) - Math.abs(b - ch.price);
+      }).slice(0, 50).sort(function (a, b) { return a - b; });
+    }
+    var maxV = 0;
+    near.forEach(function (k) {
+      var s2 = g.strikes[k];
+      ["c", "p"].forEach(function (sd) {
+        var r = s2[sd];
+        if (!r) return;
+        var v = mode === "vol" ? r[4] : r[5];
+        if (v > maxV) maxV = v;
+      });
+    });
+    var head = mode === "vol"
+      ? ["Call 成交价", "Call 成交量", "Call 名义额", "行权价", "Put 名义额", "Put 成交量", "Put 成交价"]
+      : ["Call ΔOI", "Call 未平仓", "Call 占比", "行权价", "Put 占比", "Put 未平仓", "Put ΔOI"];
+    var h = '<table class="ctbl"><thead><tr>' + head.map(function (t, i) {
+      return i === 3 ? '<th style="text-align:center">' + t + "</th>" : "<th>" + t + "</th>";
+    }).join("") + "</tr></thead><tbody>";
+    var totC = 0, totP = 0;
+    near.forEach(function (k) {
+      var s2 = g.strikes[k];
+      if (s2.c) totC += mode === "vol" ? s2.c[4] : s2.c[5];
+      if (s2.p) totP += mode === "vol" ? s2.p[4] : s2.p[5];
+    });
+    near.forEach(function (k) {
+      var s2 = g.strikes[k], c = s2.c, p = s2.p;
+      var isHit = hitSet && (hitSet[g.exp + "|" + k + "|C"] || hitSet[g.exp + "|" + k + "|P"]);
+      var itmC = ch.price > k, itmP = ch.price < k;
+      var cv = c ? (mode === "vol" ? c[4] : c[5]) : 0;
+      var pv = p ? (mode === "vol" ? p[4] : p[5]) : 0;
+      var row;
+      if (mode === "vol") {
+        row = cell(c ? nf(c[3], 2) : "–", "c", itmC, 0) +
+          cell(vol(cv), "c", itmC, cv / (maxV || 1)) +
+          '<td class="mono dim">' + (c && c[4] ? money(c[4] * c[3] * ch.mult, ch.market) : "–") + "</td>" +
+          '<td class="strike mono">' + nf(k, k < 10 ? 2 : 1) + "</td>" +
+          '<td class="mono dim">' + (p && p[4] ? money(p[4] * p[3] * ch.mult, ch.market) : "–") + "</td>" +
+          cell(vol(pv), "p", itmP, pv / (maxV || 1)) +
+          cell(p ? nf(p[3], 2) : "–", "p", itmP, 0);
+      } else {
+        row = cell(c ? (c[6] > 0 ? "+" + nf(c[6]) : nf(c[6])) : "–", "c", itmC, 0, cls(c ? c[6] : 0)) +
+          cell(vol(cv), "c", itmC, cv / (maxV || 1)) +
+          '<td class="mono dim">' + (totC ? (cv / totC * 100).toFixed(1) + "%" : "–") + "</td>" +
+          '<td class="strike mono">' + nf(k, k < 10 ? 2 : 1) + "</td>" +
+          '<td class="mono dim">' + (totP ? (pv / totP * 100).toFixed(1) + "%" : "–") + "</td>" +
+          cell(vol(pv), "p", itmP, pv / (maxV || 1)) +
+          cell(p ? (p[6] > 0 ? "+" + nf(p[6]) : nf(p[6])) : "–", "p", itmP, 0);
+      }
+      h += "<tr" + (isHit ? ' class="hit"' : "") + ">" + row + "</tr>";
+    });
+    return h + "</tbody></table>";
+  }
+
   function openChain(id) {
     S.chainCur = id;
     var box = $("chainOut");
     box.innerHTML = '<div class="empty">加载中…</div>';
     getChain(id).then(function (ch) {
       var a = S.anom.filter(function (x) { return x.id === id; })[0];
+      var groups = chainIndex(ch);
       var pcv = ch.put_vol / (ch.call_vol || 1), pco = ch.put_oi / (ch.call_oi || 1);
+      S.chainGroups = groups;
+      S.chainPick = groups.length ? groups[0].exp : null;
+
       box.innerHTML =
-        '<div class="cards" style="margin-top:4px">' +
+        '<div class="cards">' +
         card("现价", nf(ch.price, ch.price < 10 ? 3 : 2), ch.code + " · " + ch.name) +
         card("今日 Call / Put 成交", vol(ch.call_vol) + " / " + vol(ch.put_vol), "合计 " + vol(ch.tot_vol) + " 张") +
         card("存续 Call / Put", vol(ch.call_oi) + " / " + vol(ch.put_oi), "合计 " + vol(ch.tot_oi) + " 张") +
@@ -445,146 +625,84 @@
         card("Put/Call 持仓比", pco.toFixed(2), "到期日 " + ch.expiries.length + " 个") +
         card("ATM IV", ch.iv_atm ? (ch.iv_atm * 100).toFixed(1) + "%" : "–", "合约乘数 " + nf(ch.mult)) +
         "</div>" +
-        (a ? '<div class="hint" style="margin:-4px 0 10px">该标的今日在异动雷达中：评分 ' + a.score.toFixed(2) + " · " + dirBadge(a.direction) + "</div>" : "") +
-        '<div class="ctrl">' +
-          '<div class="seg" id="modeSeg"><button data-m="vol" class="on">今日成交量</button><button data-m="oi">存续未平仓量</button></div>' +
-          '<span style="width:8px"></span>' +
-          '<div class="seg" id="rangeSeg"><button data-r="30">≤30天</button><button data-r="90" class="on">≤90天</button><button data-r="3650">全部</button></div>' +
-          '<span style="width:8px"></span>' +
-          '<button class="chip' + (S.onlyHits ? " on" : "") + '" id="hitOnly">仅异动合约</button>' +
-          '<span class="hint" style="margin-left:auto">单位：' + (ch.market === "US" ? "USD" : "HKD") + " · 名义额 = 成交价 × 成交量 × 合约乘数</span>" +
-        "</div>" +
-        '<div id="chainTables"></div>' +
-        '<div class="note">“今日成交量”反映当日成交张数与名义金额；“存续未平仓量”为收盘后的未平仓合约数（港股含 OI 日变化，美股 OI 为上一交易日结算值）。' +
-        "价内合约以底色标记，金色行为触发异动的合约。</div>";
+        (a ? '<div class="hint" style="margin:-6px 0 4px">该标的今日在异动雷达中：评分 ' + a.score.toFixed(2) + " · " + dirBadge(a.direction) + "</div>" : "") +
 
-      $("modeSeg").onclick = function (e) {
-        var b = e.target.closest("button"); if (!b) return;
-        S.chainMode = b.dataset.m;
+        '<div class="sect"><div class="sh"><h3>① 当日成交量 · 按到期日</h3>' +
+          '<span>红色为 Call、绿色为 Put；点击任意行跳到该到期日的完整期权链</span></div>' +
+          '<div class="tbl" id="tblExpVol">' + expVolTable(ch, groups) + "</div></div>" +
+
+        '<div class="sect"><div class="sh"><h3>② 存续未平仓量 · 按到期日</h3>' +
+          '<span>收盘后的未平仓合约数（美股为上一交易日结算值）</span></div>' +
+          '<div class="tbl" id="tblExpOi">' + expOiTable(ch, groups) + "</div></div>" +
+
+        '<div class="sect"><div class="sh"><h3>③ 名义成交额最大的 10 张合约</h3>' +
+          '<span>名义额 = 成交价 × 成交量 × 合约乘数</span></div>' +
+          '<div class="two"><div class="tbl"><div class="minihead"><b class="up">Call</b><span>Top 10</span></div>' +
+            topPremiumTable(ch, "C") + '</div>' +
+          '<div class="tbl"><div class="minihead"><b class="down">Put</b><span>Top 10</span></div>' +
+            topPremiumTable(ch, "P") + "</div></div></div>" +
+
+        '<div class="sect"><div class="sh"><h3>④ 完整期权链</h3>' +
+          '<span>点击到期日切换；行权价取现价 ±10% 区间</span></div>' +
+          '<div class="exps" id="expChips"></div>' +
+          '<div class="seg" id="ladderMode" style="margin-bottom:10px">' +
+            '<button data-m="vol" class="on">当日成交量</button><button data-m="oi">存续未平仓量</button></div>' +
+          '<div class="tbl" id="tblLadder"></div></div>' +
+
+        '<div class="note">价内合约带浅底色，金色底纹行为今日触发异动的合约。' +
+          "港股成交量与未平仓量来自港交所每日衍生品报告；美股来自 Nasdaq 期权链，IV 由中间价反解。</div>";
+
+      var hitSet = {};
+      if (a) a.contracts.forEach(function (c) { hitSet[c.exp + "|" + c.strike + "|" + c.cp] = true; });
+
+      function paintChips() {
+        $("expChips").innerHTML = groups.map(function (g) {
+          var dd = daysTo(g.exp);
+          return '<button class="expchip' + (g.exp === S.chainPick ? " on" : "") + '" data-exp="' + g.exp + '">' +
+            "<b>" + g.exp + "</b><small>" + (dd >= 0 ? dd + " 天" : "已到期") +
+            " · C " + vol(g.c.vol) + " / P " + vol(g.p.vol) + "</small></button>";
+        }).join("");
+        Array.prototype.forEach.call($("expChips").children, function (b) {
+          b.onclick = function () {
+            S.chainPick = b.dataset.exp;
+            paintChips();
+            paintLadder();
+          };
+        });
+      }
+
+      function paintLadder() {
+        var g = groups.filter(function (x) { return x.exp === S.chainPick; })[0];
+        $("tblLadder").innerHTML = ladderTable(ch, g, S.ladderMode || "vol", hitSet);
+      }
+
+      $("ladderMode").onclick = function (e) {
+        var b = e.target.closest("button");
+        if (!b) return;
+        S.ladderMode = b.dataset.m;
         this.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
-        renderChainTables(ch);
+        paintLadder();
       };
-      $("rangeSeg").onclick = function (e) {
-        var b = e.target.closest("button"); if (!b) return;
-        S.chainRange = +b.dataset.r;
-        this.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
-        renderChainTables(ch);
-      };
-      $("hitOnly").onclick = function () {
-        S.onlyHits = !S.onlyHits;
-        this.classList.toggle("on", S.onlyHits);
-        renderChainTables(ch);
-      };
-      renderChainTables(ch);
+      ["tblExpVol", "tblExpOi"].forEach(function (tid) {
+        Array.prototype.forEach.call($(tid).querySelectorAll("tbody tr"), function (tr) {
+          tr.onclick = function () {
+            S.chainPick = tr.dataset.exp;
+            paintChips();
+            paintLadder();
+            $("tblLadder").scrollIntoView({ behavior: "smooth", block: "center" });
+          };
+        });
+      });
+
+      paintChips();
+      paintLadder();
     }).catch(function () {
       box.innerHTML = '<div class="empty">该标的的期权链数据缺失</div>';
     });
   }
 
-  function renderChainTables(ch) {
-    var box = $("chainTables");
-    var hitSet = {};
-    var a = S.anom.filter(function (x) { return x.id === ch.id; })[0];
-    if (a) a.contracts.forEach(function (c) { hitSet[c.exp + "|" + c.strike + "|" + c.cp] = true; });
-    if (S.chainMode === "vol") {
-      box.innerHTML = '<div class="tbl"><div style="padding:9px 12px;border-bottom:1px solid var(--line);font-weight:700">' +
-        "今日成交量 · Call / Put 按到期日与行权价</div>" + chainTable(ch, "vol", S.chainRange, false, hitSet) + "</div>";
-    } else {
-      box.innerHTML = '<div class="tbl"><div style="padding:9px 12px;border-bottom:1px solid var(--line);font-weight:700">' +
-        "存续未平仓量 · Call / Put 按到期日与行权价</div>" + chainTable(ch, "oi", S.chainRange, false, hitSet) + "</div>";
-    }
-  }
-
-  function chainTable(ch, mode, maxDays, compact, hitSet) {
-    var exps = ch.expiries;
-    var groups = {};
-    ch.rows.forEach(function (r) {
-      var e = exps[r[0]];
-      var dd = daysTo(e);
-      if (maxDays && dd > maxDays) return;
-      if (dd < 0) return;
-      if (!groups[e]) groups[e] = { strikes: {} };
-      if (!groups[e].strikes[r[1]]) groups[e].strikes[r[1]] = {};
-      groups[e].strikes[r[1]][r[2] === 0 ? "c" : "p"] = r;
-    });
-    var keys = Object.keys(groups).sort();
-    if (!keys.length) return '<div class="empty">该到期范围内没有数据</div>';
-
-    var maxV = 0;
-    ch.rows.forEach(function (r) {
-      var v = mode === "vol" ? r[4] : r[5];
-      if (v > maxV) maxV = v;
-    });
-
-    var head = mode === "vol"
-      ? ["Call 成交价", "Call 成交量", "Call 名义额", "Call IV", "行权价", "Put IV", "Put 名义额", "Put 成交量", "Put 成交价"]
-      : ["Call ΔOI", "Call 未平仓", "Call 持仓占比", "Call IV", "行权价", "Put IV", "Put 持仓占比", "Put 未平仓", "Put ΔOI"];
-
-    var h = '<table class="ctbl"><thead><tr>' +
-      head.map(function (t, i) {
-        return i === 4 ? '<th style="text-align:center">' + t + "</th>" : "<th>" + t + "</th>";
-      }).join("") + "</tr></thead><tbody>";
-
-    keys.slice(0, compact ? 4 : 40).forEach(function (e) {
-      var g = groups[e], dd = daysTo(e);
-      var cVol = 0, pVol = 0, cPrem = 0, pPrem = 0, cOi = 0, pOi = 0;
-      Object.keys(g.strikes).forEach(function (k) {
-        var x = g.strikes[k];
-        if (x.c) { cVol += x.c[4]; cPrem += x.c[4] * x.c[3] * ch.mult; cOi += x.c[5]; }
-        if (x.p) { pVol += x.p[4]; pPrem += x.p[4] * x.p[3] * ch.mult; pOi += x.p[5]; }
-      });
-      var sub = mode === "vol"
-        ? "Call 量 " + vol(cVol) + " / 名义 " + money(cPrem, ch.market) + "　·　Put 量 " + vol(pVol) + " / 名义 " + money(pPrem, ch.market)
-        : "Call 持仓 " + vol(cOi) + "　·　Put 持仓 " + vol(pOi) + "　·　P/C " + (pOi / (cOi || 1)).toFixed(2);
-      h += '<tr><td colspan="9" style="background:var(--panel3);text-align:left;font-weight:700;color:var(--gold);font-size:12px">' +
-        e + ' <small style="color:var(--dim2);font-weight:500">（' + dd + " 天）　" + sub + "</small></td></tr>";
-
-      var strikes = Object.keys(g.strikes).map(Number).sort(function (a, b) { return a - b; });
-      var lo = ch.price * 0.55, hi = ch.price * 1.45;
-      var near = strikes.filter(function (k) { return k >= lo && k <= hi; });
-      if (!near.length) near = strikes;
-      if (near.length > 30) {
-        // keep the 30 strikes closest to spot, then restore ascending order
-        near = near.slice().sort(function (a, b) {
-          return Math.abs(a - ch.price) - Math.abs(b - ch.price);
-        }).slice(0, 30).sort(function (a, b) { return a - b; });
-      }
-      near.forEach(function (k) {
-        var s2 = g.strikes[k], c = s2.c, p = s2.p;
-        var isHit = hitSet && (hitSet[e + "|" + k + "|C"] || hitSet[e + "|" + k + "|P"]);
-        var itmC = ch.price > k, itmP = ch.price < k;
-        var cv = c ? (mode === "vol" ? c[4] : c[5]) : 0;
-        var pv = p ? (mode === "vol" ? p[4] : p[5]) : 0;
-        var row;
-        if (mode === "vol") {
-          row = cell(c ? nf(c[3], 2) : "–", "c", itmC, 0) +
-            cell(vol(c ? c[4] : 0), "c", itmC, cv / (maxV || 1)) +
-            '<td class="mono dim">' + (c && c[4] ? money(c[4] * c[3] * ch.mult, ch.market) : "–") + "</td>" +
-            '<td class="mono dim">' + (c && c[7] ? (c[7] * 100).toFixed(0) + "%" : "–") + "</td>" +
-            '<td class="strike mono">' + nf(k, 1) + "</td>" +
-            '<td class="mono dim">' + (p && p[7] ? (p[7] * 100).toFixed(0) + "%" : "–") + "</td>" +
-            '<td class="mono dim">' + (p && p[4] ? money(p[4] * p[3] * ch.mult, ch.market) : "–") + "</td>" +
-            cell(vol(p ? p[4] : 0), "p", itmP, pv / (maxV || 1)) +
-            cell(p ? nf(p[3], 2) : "–", "p", itmP, 0);
-        } else {
-          row = cell(c ? (c[6] > 0 ? "+" + nf(c[6]) : nf(c[6])) : "–", "c", itmC, 0, cls(c ? c[6] : 0)) +
-            cell(vol(c ? c[5] : 0), "c", itmC, cv / (maxV || 1)) +
-            '<td class="mono dim">' + (cOi ? (cv / cOi * 100).toFixed(1) + "%" : "–") + "</td>" +
-            '<td class="mono dim">' + (c && c[7] ? (c[7] * 100).toFixed(0) + "%" : "–") + "</td>" +
-            '<td class="strike mono">' + nf(k, 1) + "</td>" +
-            '<td class="mono dim">' + (p && p[7] ? (p[7] * 100).toFixed(0) + "%" : "–") + "</td>" +
-            '<td class="mono dim">' + (pOi ? (pv / pOi * 100).toFixed(1) + "%" : "–") + "</td>" +
-            cell(vol(p ? p[5] : 0), "p", itmP, pv / (maxV || 1)) +
-            cell(p ? (p[6] > 0 ? "+" + nf(p[6]) : nf(p[6])) : "–", "p", itmP, 0);
-        }
-        h += "<tr" + (isHit ? ' class="hit"' : "") + ">" + row + "</tr>";
-      });
-    });
-    return h + "</tbody></table>";
-  }
-
   function cell(text, side, itm, barPct, extra) {
-    var bg = itm ? "background:rgba(217,169,74,.05);" : "";
+    var bg = itm ? "background:#fcfbf6;" : "";
     var bar = barPct > 0 ? '<i style="width:' + Math.min(100, barPct * 100) + '%"></i>' : "";
     return '<td class="mono cellbar ' + side + '" style="' + bg + '">' + bar + "<b>" + text + "</b></td>";
   }
@@ -611,8 +729,8 @@
     ].join("");
 
     var rows = [["全部事件", sm.all], ["看涨", b], ["看跌", s],
-      ["看涨 · 评分≥4", (sm["bullish|score>=4"] || null)], ["看涨 · 评分 3-4", (sm["bullish|3-4"] || null)],
-      ["看跌 · 评分≥4", (sm["bearish|score>=4"] || null)], ["看跌 · 评分 3-4", (sm["bearish|3-4"] || null)]];
+      ["看涨 · 评分≥7", (sm["bullish|score>=7"] || null)], ["看涨 · 评分 5.5-7", (sm["bullish|5.5-7"] || null)],
+      ["看跌 · 评分≥7", (sm["bearish|score>=7"] || null)], ["看跌 · 评分 5.5-7", (sm["bearish|5.5-7"] || null)]];
     var h = '<table><thead><tr><th>分组</th><th>n</th><th>t+1</th><th>t+3</th><th>t+5</th><th>t+10</th><th>10日胜率</th><th>最大上行</th><th>最大回撤</th></tr></thead><tbody>';
     rows.forEach(function (r) {
       var g = r[1];
@@ -661,13 +779,13 @@
     chart.setOption({
       backgroundColor: "transparent",
       grid: { left: 46, right: 16, top: 18, bottom: 26 },
-      tooltip: { trigger: "axis", backgroundColor: "#1b2028", borderColor: "#2a313c", textStyle: { color: "#e8ecf2", fontSize: 11 }, valueFormatter: function (v) { return (v == null ? "–" : v.toFixed(2) + "%"); } },
-      xAxis: { type: "category", data: x, boundaryGap: false, axisLabel: { color: "#5f6b7a", fontSize: 10 }, axisLine: { lineStyle: { color: "#2a313c" } } },
-      yAxis: { type: "value", axisLabel: { color: "#5f6b7a", fontSize: 10, formatter: "{value}%" }, splitLine: { lineStyle: { color: "rgba(42,49,60,.5)" } } },
+      tooltip: { trigger: "axis", backgroundColor: "#fff", borderColor: "#e3e6ea", borderWidth: 1, textStyle: { color: "#101418", fontSize: 11 }, extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.12);", valueFormatter: function (v) { return (v == null ? "–" : v.toFixed(2) + "%"); } },
+      xAxis: { type: "category", data: x, boundaryGap: false, axisLabel: { color: "#98a2ad", fontSize: 10 }, axisLine: { lineStyle: { color: "#e3e6ea" } }, axisTick: { show: false } },
+      yAxis: { type: "value", axisLabel: { color: "#98a2ad", fontSize: 10, formatter: "{value}%" }, splitLine: { lineStyle: { color: "#eef1f4" } } },
       series: [
-        { name: "看涨异动", type: "line", data: b ? b.path : [], smooth: true, symbol: "none", lineStyle: { color: "#f1543f", width: 2.2 } },
-        { name: "看跌异动", type: "line", data: s ? s.path : [], smooth: true, symbol: "none", lineStyle: { color: "#2fbf71", width: 2.2 } },
-        { name: "零基准", type: "line", data: x.map(function () { return 0; }), symbol: "none", lineStyle: { color: "#5f6b7a", width: 1, type: "dashed" } }
+        { name: "看涨异动", type: "line", data: b ? b.path : [], smooth: true, symbol: "none", lineStyle: { color: "#c8322b", width: 2.2 } },
+        { name: "看跌异动", type: "line", data: s ? s.path : [], smooth: true, symbol: "none", lineStyle: { color: "#1f8a5f", width: 2.2 } },
+        { name: "零基准", type: "line", data: x.map(function () { return 0; }), symbol: "none", lineStyle: { color: "#98a2ad", width: 1, type: "dashed" } }
       ]
     });
     window.addEventListener("resize", function () { chart.resize(); });
@@ -676,19 +794,18 @@
   /* -------------------------------------------------------------- about */
   function renderAbout() {
     var hk = S.uni.filter(function (x) { return x.market === "HK" && x.kind === "stock"; });
-    var idx = S.uni.filter(function (x) { return x.kind === "index"; });
     var us = S.uni.filter(function (x) { return x.market === "US"; });
     $("aboutUniverse").innerHTML =
-      kv("港股股票期权标的", hk.length + " 个（港交所全部股票期权类别）") +
-      kv("港股指数期权", idx.map(function (x) { return x.name; }).join("、") || "–") +
+      kv("港股个股期权", hk.length + " 个（港交所全部股票期权类别，不含指数期权）") +
       kv("美股中概股", us.length + " 个（有期权且市值 ≥ 5 亿美元）") +
-      kv("合约乘数", "港股取港交所公布值（如腾讯 100 股/张、阿里 500 股/张）；美股 100 股/张；恒指 50 港元/点、小型恒指 10 港元/点") +
+      kv("每日异动数量", "只保留评分最高的 3–5 个（评分门槛 4.8 / 10，不足 3 个时按排名补足）") +
+      kv("合约乘数", "港股取港交所公布值（如腾讯 100 股/张、阿里 500 股/张）；美股 100 股/张") +
       '<div class="note">标的清单每日随数据重建：港股来自港交所“可交易股票期权类别”表与当日日报中的实际类别；美股来自 Nasdaq 中概/香港 ADR 筛选器（市值 ≥ 5 亿美元）并与期权链可用性取交集。</div>';
 
     var u = S.meta.update || {};
     $("aboutTiming").innerHTML =
       kv("更新时点", u.policy || "每天 08:00（UTC+8）检查一次") +
-      kv("本次检查时间", (u.checked_at || "–").replace("T", " ")) +
+      kv("本次检查时间", (u.checked_at || "–").replace("T", " ").slice(0, 16)) +
       kv("美股期权数据日期", S.meta.us_trade_date || "–") +
       kv("美股数据是否已更新至上一交易日", u.us_fresh === true ? "是" : u.us_fresh === false ? "否（等待后 30 分钟执行）" : "–") +
       '<div class="note">美股期权成交量与未平仓量由 OCC 在收盘后清算，次日早晨才对外发布，Nasdaq 等公开源通常在美东时间清晨（北京时间 20:00 前后）完成刷新，' +
@@ -703,16 +820,17 @@
     // method text is static
     var m = $("aboutMethod");
     if (m) m.innerHTML =
-      kv("异动评分", "成交量/未平仓比（0.5×，上限 12）、名义成交额（1.3×log10）、绝对成交量（0.6×）、IV 高于 ATM（最多 +1.0）、价外 3%–18% 的方向性押注（+0.45）、当日新增持仓占 OI>15%（+0.5），并对“成交量小于持仓量 60%”的换手扣除 0.8") +
-      kv("门槛", "港股单合约名义额 ≥ 150 万港元、成交量 ≥ 300 张；美股单合约 ≥ 25 万美元、≥ 500 张；标的当日异动名义额 ≥ 500 万港元 / 50 万美元") +
-      kv("方向", "看涨合约名义额与看跌合约名义额之差，结合流向评分判定；净差不足 15% 记为混合") +
-      kv("两周预测", "0.52×流向 + 0.22×新增持仓偏斜 + 0.30×5日动量 + 0.18×20日动量 → 评分，映射为上涨概率；波动区间用 20 日 ATR × √10 并以 IV 溢价修正") +
+      kv("单张合约评分", "成交量/未平仓比（0.5×，上限 12）、名义成交额（1.3×log10，统一折算美元）、绝对成交量（0.6×）、IV 高于 ATM（最多 +1.0）、价外 3%–18% 的方向性押注（+0.45）、当日新增持仓占 OI>15%（+0.5），并对“成交量小于持仓量 60%”的换手扣除 0.8") +
+      kv("标的异动评分（0–10）", "60% 强度（前 5 张合约平均分 / 4，上限 1）+ 40% 规模（log10 名义额 / 2.5，上限 1），强度与规模均折算美元，港股与美股可直接比较") +
+      kv("入选规则", "港股单合约名义额 ≥ 150 万港元、成交量 ≥ 300 张；美股单合约 ≥ 25 万美元、≥ 500 张；标的当日异动名义额 ≥ 500 万港元 / 50 万美元；再按评分排序取前 5 名、门槛 4.8 分，不足 3 名时按排名补足") +
+      kv("方向", "全链看涨名义额与看跌名义额之差，净偏向超过 12% 才判定方向，否则记为混合") +
+      kv("两周预测", "方向来自资金流，涨跌幅度与概率来自回测的条件分布（按方向 × 评分分组，向基准收缩 35%）；波动区间用 20 日 ATR × √10 并以 IV 溢价修正") +
       kv("关键价位", "Max Pain 为最近到期日使期权买方总赔付最小的行权价；Gamma 墙为最近到期日未平仓量最大的行权价") +
       '<div class="note">评分与概率是横截面排序工具，不是收益率保证。历史校准见“历史回测”页。</div>';
 
     var s = $("aboutSrc");
     if (s) s.innerHTML =
-      kv("港股期权", "港交所每日衍生品报告 dqeYYMMDD.zip（股票期权，含逐张合约成交价、成交量、未平仓量、OI 变化、IV）与 hsio/hhio/htio/mhio（恒指、国企、恒生科技、小型恒指期权）") +
+      kv("港股期权", "港交所每日衍生品报告 dqeYYMMDD.zip（股票期权，含逐张合约成交价、成交量、未平仓量、OI 变化、IV）") +
       kv("美股期权", "Nasdaq 公开期权链接口，逐张合约的最新价、买卖价、成交量、未平仓量；IV 由中间价用 Black-Scholes 反解") +
       kv("行情", "腾讯财经实时报价与日线（港股，前复权）；Nasdaq 历史日线（美股）") +
       kv("合约乘数", "港交所《可交易股票期权类别》官方表") +

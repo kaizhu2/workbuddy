@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build as B  # noqa: E402
 
 DATA = B.DATA
-STEP = 4            # scan every 4th archived session (keeps the sample broad but cheap)
+STEP = 2            # scan every 2nd archived session (keeps the sample broad but cheap)
 HORIZONS = (1, 3, 5, 10)
 PRE = 5
 
@@ -101,6 +101,7 @@ def main():
         classes, _ = B.parse_hkex_stock_options(lines)
         day = d.strftime("%Y-%m-%d")
         scanned += 1
+        cands = []
         for c in classes:
             info = B.hkex_class_table_cached().get(c["ats"], {})
             sehk = info.get("sehk")
@@ -111,23 +112,25 @@ def main():
                 continue
             mult = info.get("mult") or 1000
             hits = B.detect_anomalies(c["rows"], spot, mult, "HK")
-            strong = [h for h in hits if h["score"] >= 2.0][:10]
+            strong = [h for h in hits if h["score"] >= 2.0][:12]
             if not strong:
                 continue
             tot = sum(h["prem"] for h in hits)
             if tot < 5e6:
                 continue
-            cp = sum(h["prem"] for h in strong if h["cp"] == "C")
-            pp = sum(h["prem"] for h in strong if h["cp"] == "P")
-            net = cp - pp
-            if abs(net) < 0.15 * (cp + pp or 1):
-                continue
-            direction = "bullish" if net > 0 else "bearish"
-            score = round(min(sum(h["score"] for h in strong[:5]) / 5 * 1.6 +
-                              math.log10(1 + tot / 1e6), 24), 2)
-            if score < 2.0:
-                continue
-            hb = bars[sehk]
+            c_all = sum(r["vol"] * r["last"] * mult for r in c["rows"] if r["cp"] == "C")
+            p_all = sum(r["vol"] * r["last"] * mult for r in c["rows"] if r["cp"] == "P")
+            cands.append({"code": sehk, "hits": hits, "strong": strong, "tot": tot,
+                          "flow": (c_all - p_all) / (c_all + p_all or 1),
+                          "score": B.composite_score(hits, tot, "HK")})
+        # same selection rule as the live radar: strongest names of the session
+        for cand in B.select_top(cands):
+            cp = sum(h["prem"] for h in cand["strong"] if h["cp"] == "C")
+            pp = sum(h["prem"] for h in cand["strong"] if h["cp"] == "P")
+            if abs(cand["flow"]) <= 0.12:
+                continue                       # mixed flow, no directional event
+            direction = "bullish" if cand["flow"] > 0 else "bearish"
+            hb = bars[cand["code"]]
             idx = None
             for i in range(len(hb) - 1, -1, -1):
                 if hb[i]["d"] <= day:
@@ -138,9 +141,9 @@ def main():
             st = path_stats(hb, idx)
             if not st:
                 continue
-            events.append({"d": day, "code": sehk, "name": hk[sehk]["name"],
-                           "dir": direction, "score": score,
-                           "prem": round(tot), **st})
+            events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
+                           "dir": direction, "score": cand["score"],
+                           "prem": round(cand["tot"]), **st})
         if scanned % 10 == 0:
             B.log("  scanned", scanned, "dates,", len(events), "events")
 
@@ -185,11 +188,11 @@ def main():
     }
 
     def bucket_of(sc):
-        return ">=4" if sc >= 4 else ("3-4" if sc >= 3 else "2-3")
+        return ">=7" if sc >= 7 else ("5.5-7" if sc >= 5.5 else "<5.5")
 
     buckets = {}
     for d in ("bullish", "bearish"):
-        for b in ("2-3", "3-4", ">=4"):
+        for b in ("<5.5", "5.5-7", ">=7"):
             sel = [e for e in events if e["dir"] == d and bucket_of(e["score"]) == b
                    and e.get("r10") is not None]
             if len(sel) < 8:
@@ -224,7 +227,7 @@ def main():
     groups = {}
     for ev in events:
         groups.setdefault(ev["dir"], []).append(ev)
-        b = "score>=4" if ev["score"] >= 4 else ("3-4" if ev["score"] >= 3 else "2-3")
+        b = "score>=7" if ev["score"] >= 7 else ("5.5-7" if ev["score"] >= 5.5 else "<5.5")
         groups.setdefault(f"{ev['dir']}|{b}", []).append(ev)
 
     summary = {k: agg(v) for k, v in groups.items()}

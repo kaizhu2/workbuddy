@@ -43,14 +43,6 @@ HKEX_CLASS_XLSX = ("https://www.hkex.com.hk/-/media/HKEX-Market/Products/Listed-
                    "Single-Stock/Stock-Options/The-List-of-Stock-Option-Classes-Available-"
                    "for-Trading_20261113.xlsx")
 
-INDEX_OPTIONS = [
-    # id, ats, report prefix, name, multiplier (HKD per index point), tencent quote code
-    ("HK_HSI",   "HSI", "hsio", "恒生指数期权",     50, "hkHSI"),
-    ("HK_MHI",   "MHI", "mhio", "小型恒指期权",     10, "hkHSI"),
-    ("HK_HSCEI", "HHI", "hhio", "国企指数期权",     50, "hkHSCEI"),
-    ("HK_HSTECH","HTI", "htio", "恒生科技指数期权", 50, "hkHSTECH"),
-]
-
 SESSION = requests.Session()
 SESSION.headers.update(H)
 CACHE = os.path.join(os.path.dirname(ROOT), ".cache")
@@ -501,8 +493,15 @@ def max_pain(rows):
     return best
 
 
+FX_HKD = 7.8          # premium is normalised to USD before scoring / ranking
+
+
 def detect_anomalies(rows, spot, mult, market):
-    """Score every contract for unusual activity, return sorted hits."""
+    """Score every contract for unusual activity, return sorted hits.
+
+    The premium term is converted to USD so that HK and US names compete on the
+    same scale when the radar ranks them against each other.
+    """
     min_vol = 300 if market == "HK" else 500
     min_prem = 1.5e6 if market == "HK" else 2.5e5        # HKD / USD notional floor
     aiv = atm_iv(rows, spot) or 0.35
@@ -517,7 +516,8 @@ def detect_anomalies(rows, spot, mult, market):
         money = r["strike"] / spot if spot else 1
         s = 0.0
         s += min(vol_oi, 12) * 0.50
-        s += min(math.log10(1 + prem / 1e6), 2.2) * 1.30
+        prem_usd = prem / (FX_HKD if market == "HK" else 1.0)
+        s += min(math.log10(1 + prem_usd / 1e6), 2.2) * 1.30
         s += min(r["vol"] / 3000.0, 3.0) * 0.60
         if r["iv"] > aiv * 1.15:
             s += min((r["iv"] / aiv - 1) * 3, 1.0)
@@ -535,6 +535,36 @@ def detect_anomalies(rows, spot, mult, market):
         })
     hits.sort(key=lambda x: x["score"], reverse=True)
     return hits
+
+
+SEL_TOP_N = 5          # radar shows at most this many names per day
+SEL_FLOOR = 4.8        # absolute floor on the 0-10 composite score
+SEL_MIN_KEEP = 3       # ... but never fewer than this when candidates exist
+
+
+def composite_score(hits, tot_prem, market):
+    """0-10 score: 60% how unusual the flow is, 40% how big it is.
+
+    Intensity (average score of the five strongest contracts) is size-neutral, so
+    a mid-cap with a genuine one-off position can outrank a mega-cap's routine
+    turnover; the premium term keeps the ranking meaningful in money terms.
+    """
+    strong = [h for h in hits if h["score"] >= 2.0][:5]
+    if not strong:
+        return 0.0
+    intensity = sum(h["score"] for h in strong) / len(strong)
+    usd = tot_prem / (FX_HKD if market == "HK" else 1.0)
+    scale = min(math.log10(1 + usd / 1e6) / 2.5, 1.0)
+    return round(10 * (0.60 * min(intensity / 4.0, 1.0) + 0.40 * scale), 2)
+
+
+def select_top(cands, top_n=SEL_TOP_N, floor=SEL_FLOOR, min_keep=SEL_MIN_KEEP):
+    """Keep the strongest names of a session, with a floor and a minimum count."""
+    cands = sorted(cands, key=lambda c: -c["score"])
+    keep = [c for c in cands if c["score"] >= floor][:top_n]
+    if len(keep) < min_keep:
+        keep = cands[:min_keep]
+    return keep
 
 
 def momentum(bars, n):
@@ -618,7 +648,7 @@ def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None):
 
     base_up = calibration.get("base_up", 0.5)
     base_mean = calibration.get("base_mean", 0.0)
-    bkt = ">=4" if score >= 4 else ("3-4" if score >= 3 else "2-3")
+    bkt = ">=7" if score >= 7 else ("5.5-7" if score >= 5.5 else "<5.5")
     direction = "bullish" if flow > 0 else "bearish"
     buckets = calibration.get("buckets") or {}
     cal = buckets.get(f"{direction}|{bkt}")
@@ -699,6 +729,9 @@ def chain_pack(uid, market, code, name, kind, spot, chg, mult, rows, asof, extra
 # ------------------------------------------------------------------ build
 def build(hk_only=False, max_us=None):
     os.makedirs(CHAINS, exist_ok=True)
+    for f in os.listdir(CHAINS):
+        if f.endswith(".json"):
+            os.remove(os.path.join(CHAINS, f))
     meta = {"generated_at": datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
             "sources": {
                 "hk": "HKEX daily derivatives reports (stock & index options), official contract-size table",
@@ -740,7 +773,6 @@ def build(hk_only=False, max_us=None):
         idmap[c["ats"]] = uid
         quote_codes.append("hk" + sehk)
     q = hk_quotes(quote_codes)
-    q.update(hk_quotes([c[5] for c in INDEX_OPTIONS]))
     log("hk quotes:", len(q))
 
     for c in classes:
@@ -766,43 +798,6 @@ def build(hk_only=False, max_us=None):
                          "price": round(spot, 3), "chg": round(chg, 2), "mult": mult,
                          "iv_atm": round(aiv, 4), "vol": sm.get("vol", 0),
                          "oi": sm.get("oi", 0)})
-
-    # ---- HK index options
-    for uid, ats, prefix, name, mult, qcode in INDEX_OPTIONS:
-        lines = fetch_hkex_report(prefix, hk_date.replace("-", "")[2:])
-        if not lines:
-            log("  no index report", uid)
-            continue
-        rows = parse_hkex_index_options(lines, mult)
-        if not rows:
-            continue
-        # month-only expiries -> use last business day of the month as expiry
-        fixed = []
-        for r in rows:
-            y, m = r["month"].split("-")
-            y, m = int(y), int(m)
-            nxt = datetime(y + (m == 12), 1 if m == 12 else m + 1, 1)
-            last = nxt - timedelta(days=1)
-            while last.weekday() >= 5:
-                last -= timedelta(days=1)
-            exp = last - timedelta(days=1)          # HK: day before last business day
-            while exp.weekday() >= 5:
-                exp -= timedelta(days=1)
-            fixed.append({**r, "exp": exp.strftime("%Y-%m-%d")})
-        qq = q.get(qcode, {})
-        spot = qq.get("price") or 0
-        if not spot:
-            continue
-        aiv = atm_iv(fixed, spot)
-        chains[uid] = chain_pack(uid, "HK", ats, name, "index", spot, qq.get("chg_pct", 0),
-                                 mult, fixed, hk_date, {"ats": ats, "iv_atm": round(aiv, 4),
-                                                        "name_en": name})
-        universe.append({"id": uid, "market": "HK", "code": ats, "ats": ats, "name": name,
-                         "name_en": name, "kind": "index", "price": round(spot, 2),
-                         "chg": round(qq.get("chg_pct", 0), 2), "mult": mult,
-                         "iv_atm": round(aiv, 4),
-                         "vol": sum(r["vol"] for r in fixed), "oi": sum(r["oi"] for r in fixed)})
-        log("  index chain", uid, len(fixed), "rows")
 
     log("HK chains:", len(chains))
 
@@ -855,6 +850,7 @@ def build(hk_only=False, max_us=None):
         log("US chains:", got)
 
     # ---- anomaly detection + forecast
+    cands = []
     for uid, ch in chains.items():
         rows = [{"exp": ch["expiries"][r[0]], "strike": r[1],
                  "cp": "C" if r[2] == 0 else "P", "last": r[3], "vol": r[4],
@@ -869,6 +865,20 @@ def build(hk_only=False, max_us=None):
         tot_prem = sum(h["prem"] for h in hits)
         if tot_prem < (5e6 if ch["market"] == "HK" else 5e5):
             continue
+        score0 = composite_score(hits, tot_prem, ch["market"])
+        c_all = sum(r["vol"] * r["last"] * ch["mult"] for r in rows if r["cp"] == "C")
+        p_all = sum(r["vol"] * r["last"] * ch["mult"] for r in rows if r["cp"] == "P")
+        cands.append({"uid": uid, "ch": ch, "rows": rows, "hits": hits, "strong": strong,
+                      "tot_prem": tot_prem, "score": score0, "flow_prem": (c_all, p_all)})
+
+    log("candidates:", len(cands), "scores:",
+        [c["score"] for c in sorted(cands, key=lambda x: -x["score"])[:8]])
+    picked = select_top(cands)
+    log("selected:", len(picked), [(c["ch"]["code"], c["score"]) for c in picked])
+
+    for cand in picked:
+        ch, rows, hits, strong = cand["ch"], cand["rows"], cand["hits"], cand["strong"]
+        uid, spot, tot_prem, score0 = cand["uid"], ch["price"], cand["tot_prem"], cand["score"]
         hist = (hk_history("hk" + ch["code"]) if ch["market"] == "HK"
                 else us_history(ch["code"]))
         if not hist:
@@ -876,11 +886,7 @@ def build(hk_only=False, max_us=None):
         aiv = ch.get("iv_atm") or atm_iv(rows, spot)
         call_prem0 = sum(h["prem"] for h in strong if h["cp"] == "C")
         put_prem0 = sum(h["prem"] for h in strong if h["cp"] == "P")
-        score0 = round(min(sum(h["score"] for h in strong[:5]) / 5 * 1.6 +
-                           math.log10(1 + tot_prem / 1e6), 24), 2)
-        c_all = sum(r["vol"] * r["last"] * ch["mult"] for r in rows if r["cp"] == "C")
-        p_all = sum(r["vol"] * r["last"] * ch["mult"] for r in rows if r["cp"] == "P")
-        fc = forecast(spot, strong, hist, aiv, CALIB, ch["market"], score0, (c_all, p_all))
+        fc = forecast(spot, strong, hist, aiv, CALIB, ch["market"], score0, cand["flow_prem"])
         fc["max_pain"] = max_pain(rows)
         # nearest expiry >= 5 days out, for gamma wall
         near = [e for e in ch["expiries"] if e >= (datetime.now().date()).isoformat()]
@@ -894,11 +900,10 @@ def build(hk_only=False, max_us=None):
         call_prem, put_prem = call_prem0, put_prem0
         net = call_prem - put_prem
         direction = ("bullish" if fc["flow"] > 0.12 else "bearish" if fc["flow"] < -0.12 else "mixed")
-        score = score0
         anomalies.append({
             "id": uid, "market": ch["market"], "code": ch["code"], "name": ch["name"],
             "kind": ch["kind"], "price": ch["price"], "chg": ch["chg"], "mult": ch["mult"],
-            "asof": ch["asof"], "score": score, "direction": direction,
+            "asof": ch["asof"], "score": score0, "direction": direction,
             "call_prem": round(call_prem), "put_prem": round(put_prem),
             "net_prem": round(net), "tot_prem": round(tot_prem),
             "n_hits": len(hits), "n_strong": len(strong),
