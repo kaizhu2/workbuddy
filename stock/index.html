@@ -273,8 +273,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <!-- ============ PAGE 3 今日建仓 ============ -->
 <section class="page" id="p-td">
   <h1>今日可执行清单</h1>
-  <p class="sub">配对全部为<b>同一 GICS 一级行业内</b>（跨行业配对在回测里胜率更低，已被剔除）。信号用上一交易日收盘计算，成交价按<b>当日 (H+L+C)/3 均价</b>。
-     目标价为价差 z 回归 0 时两腿的价格，止损 6%，最长期限 60 个交易日；空腿额外过滤「淡仓 &gt; 15% 或回补天数 &gt; 25 天」的拥挤标的。</p>
+  <p class="sub">配对以<b>同一 GICS 一级行业内</b>为主（L1 同二级行业 / L1N 次新股 / L2 兄弟行业与上下游），
+     <b>跨一级行业的 L3 只在配对 alpha ≥ 1.0 时才放行</b>——回测里 L3 平均是亏的，只有统计质量与因子共振双高的少数机会值得跨行业下注。
+     信号用上一交易日收盘计算，成交价按<b>当日 (H+L+C)/3 均价</b>；目标价为价差 z 回归 0 时两腿的价格，
+     止损 6%，持有 <b>3~15 个交易日</b>；空腿额外过滤「淡仓 &gt; 15% 或回补天数 &gt; 25 天」的拥挤标的。</p>
   <div id="td" style="margin-top:18px"></div>
 </section>
 
@@ -310,7 +312,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 const RAW = window.MN_DATA;
 const D = { asof: RAW.asof, generated: RAW.generated, meta: RAW.meta, fname: RAW.fname, bt: RAW.bt,
             today: RAW.today, px: RAW.px || {}, pos: RAW.pos || null, flow: RAW.flow || null,
-            lofac: RAW.lofac || null };
+            lofac: RAW.lofac || null, lsfac: RAW.lsfac || null };
 
 /* ---- 图表注册表 ----
    页面用 display:none 隐藏，隐藏容器 clientWidth = 0，
@@ -950,8 +952,11 @@ function renderTD() {
     <div><div class="mut" style="font-size:11px">配对信号</div><div style="font-size:19px;font-weight:700">${T.pairs.length} 对</div></div>
     <div><div class="mut" style="font-size:11px">Long-only 首选</div><div style="font-size:19px;font-weight:700">${T.longonly.length} 只</div></div>
     <div style="margin-left:auto;font-size:12px;color:var(--ink3);max-width:520px;line-height:1.7">
-      口径：<b>固定 β 的价格水平价差</b>，开仓条件 |z|≥1.5 且因子优势≥0.48（做空数据已并入因子优势）；
-      同一一级行业最多 2 对，同一只股票不做两个方向。<br>
+      口径：<b>固定 β 的价格水平价差</b>，开仓条件 |z|≥1.5（次新股 1.6）且<b>配对 alpha ≥ 0.30</b>。
+      alpha 由配对级因子合成：半衰期倒数、协整强度、两腿动量/波动差、<b>淡仓与净做空流量差</b>等，
+      权重按训练段 IC_IR 归一。<br>
+      持有 <b>3 ~ 15 个交易日</b>（价差回归到 0.5σ 即平、止损 -6%、最长 3 周）；
+      同一一级行业最多 2 对，同一只股票不做两个方向。
       本页是<b>全部候选</b>；实盘台账按优先级只取<b>前 5 对</b>建仓（单对 5% 名义、上限 20 对）。</div>
   </div>`;
 
@@ -962,7 +967,7 @@ function renderTD() {
       <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
         <div class="rank" style="${i === 0 ? "background:var(--ink);color:#fff" : ""}">${i + 1}</div>
         <span class="tag ${p.level}">${p.level} · ${p.level === "L1" ? "同二级行业" : p.level === "L2" ? "兄弟行业" : "跨一级行业"}</span>
-        <span class="tag lo">因子优势 ${sgn(p.adv)}</span>
+        <span class="tag lo">配对 alpha ${p.alpha == null ? "—" : sgn(p.alpha, 2)}</span>
         <span class="tag">z ${sgn(p.z)}</span>
         <span class="tag">ρ ${f2(p.rho)}</span>
         <span class="mut" style="font-size:11px;margin-left:auto">持有≤${p.hold}日 · 止损 6%</span>
@@ -1026,6 +1031,46 @@ function renderTD() {
     <div class="warn" style="margin-top:12px">
       <b>看分数下单，不要看名单下单。</b>${hi ? `榜单里 ${hi} 这类高分板块是「板块强 + 个股强」的双重确认；` : ""}
       ${loS ? `而 ${loS} 等板块的榜首得分偏低甚至接近零分，意味着<b>这些板块目前没有值得做多的标的</b>——空仓等待本身就是一种仓位。` : ""}</div>`;
+  // ---- 次新股 / 短历史标的专区 ----
+  const NP = T.newpicks || [];
+  if (NP.length) {
+    h += `<h2 style="margin:26px 0 8px">C · 次新股 / 短历史标的的配对</h2>
+      <p class="sub" style="margin-bottom:10px">这类标的（上市不足 300 个交易日）原先<b>根本进不了配对池</b>：
+        因子面板用 260 根 K 线做门槛把它们整只排除，五维分退化成只剩基本面/机构两项，
+        "因子优势"恒等于噪声；配对评估又用含 NaN 的原始长度判断形成期，次新股一律被切成 0 行。
+        两个问题都已修复，现在它们有真实的配对 alpha，按 alpha 从高到低单列于此——
+        若排名进不了前 12，不会出现在上面的实盘建仓清单里，但交易逻辑本身是成立的。</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr))">`;
+    NP.forEach(x => {
+      h += `<div class="card pad" style="padding:15px 17px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="tag" style="background:var(--ink);color:#fff;font-weight:700">${esc(x.new_name)}</span>
+          <span class="mono mut" style="font-size:11.5px">${x.new_code}</span>
+          <span class="tag ${x.level}">${x.level}</span>
+          <span class="tag lo" style="margin-left:auto">alpha ${sgn(x.alpha, 2)}</span>
+        </div>
+        <div style="display:flex;gap:16px;margin-top:10px;font-size:12.5px;line-height:1.85">
+          <div style="flex:1">
+            <div class="mut" style="font-size:11px;color:var(--long)">做多 LONG</div>
+            <b class="mono">${x.long_code}</b> ${esc(x.long_name)}<br>
+            <span class="mut">${f2(x.px_long)} → </span><b class="pos">${f2(x.tgt_long)}</b>
+            <span class="${cls(x.move)}">(${sgn(x.move, 1)}%)</span>
+          </div>
+          <div style="flex:1">
+            <div class="mut" style="font-size:11px;color:var(--short)">做空 SHORT</div>
+            <b class="mono">${x.short_code}</b> ${esc(x.short_name)}<br>
+            <span class="mut">${f2(x.px_short)} → </span><b class="neg">${f2(x.tgt_short)}</b>
+            <span class="${cls(-x.move_short)}">(${sgn(x.move_short, 1)}%)</span>
+          </div>
+        </div>
+        <div class="mut" style="font-size:11.5px;margin-top:8px">
+          z ${sgn(x.z, 2)} · 半衰期 ${f2(x.hl, 0)} 日 · ρ ${f2(x.rho, 2)} · ADF ${f2(x.adf, 1)}
+          · 重叠样本 ${x.n_obs} 日 · 建议持有 ${x.hold} 日</div>
+      </div>`;
+    });
+    h += `</div>`;
+  }
+
   $("#td").innerHTML = h;
 }
 
@@ -1128,6 +1173,65 @@ function renderBT() {
       优于基准（${sgn(base.ann, 1)}% / Sharpe ${f2(base.sharpe)}），且实盘同口径（含动态PE、板块RS、做空与止损规则）
       表现更稳——价值在于<b>板块 beta + 风险控制</b>，而不是打分单调性。</div>
   </div>`;
+
+  // ---------------- Long-Short 配对因子库
+  const LF2 = D.lsfac;
+  if (LF2) {
+    const icR = LF2.ic.slice().sort((a, b) => Math.abs(b.ir) - Math.abs(a.ir)).slice(0, 18);
+    const coR = LF2.combo.slice().sort((a, b) => (b.sharpe || -9) - (a.sharpe || -9));
+    const wmap = LF2.weights || {}, smap = LF2.sign || {};
+    const fl = (LF2.factors || []).slice().sort((a, b) => (wmap[b] || 0) - (wmap[a] || 0));
+    h += `<div class="card pad" style="margin-top:16px">
+      <h2>Long-Short 配对因子库 · ${LF2.ic.length} 个配对级因子 / ${LF2.combo.length} 种组合</h2>
+      <p class="sub" style="margin-bottom:12px">
+        旧版开仓靠「五维分差 ≥ 0.48」，但那是个股层面的静态快照：对次新股完全失效（因子面板里根本没有它们），
+        也不含任何配对特有信息。这里把 LS 也做成因子流程——每个信号日对每一对算
+        <b>价差统计量 / 两腿动量差 / 量价差 / 做空数据差 / 五维分差 / 板块强度差</b>，
+        预测未来 ${LF2.fwd_h} 个交易日的价差收敛收益，再按 IC 检验筛选合成。
+        <b>IC 只在 |z| ≥ ${LF2.entry_z} 的可交易域内计算</b>——否则 |z| 会机械地"预测"收敛，把真信号稀释掉。</p>
+      <div class="tbl-wrap" style="max-height:340px;overflow:auto"><table>
+        <thead><tr><th>配对因子</th><th class="num">IC 均值</th><th class="num">IC 标准差</th>
+          <th class="num">IC_IR</th><th class="num">t 值</th><th class="num">IC&gt;0 占比</th></tr></thead><tbody>
+        ${icR.map(x => `<tr><td><span class="mono">${esc(x.factor)}</span></td>
+          <td class="num ${cls(x.ic)}">${sgn(x.ic, 4)}</td><td class="num">${f2(x.ic_sd, 3)}</td>
+          <td class="num"><b class="${cls(x.ir)}">${sgn(x.ir, 3)}</b></td>
+          <td class="num ${cls(x.t)}">${sgn(x.t, 2)}</td>
+          <td class="num">${(x.pos * 100).toFixed(0)}%</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="warn" style="margin-top:12px">
+        <b>这张表推翻了一个旧假设。</b>在已经达到 |z|≥1.5 的配对里，<b>|z| 本身几乎不再有区分度</b>（IC_IR 0.27），
+        真正决定"哪一对会先收敛"的是 <b>半衰期倒数（IC_IR 1.96）</b> 与 <b>协整强度（1.77）</b>；
+        <b>两腿淡仓差 d_si 的 IC_IR 是 -0.69</b>（多腿空头越拥挤越差），
+        而旧门槛用的 <b>五维分差 d_sc 的 IC_IR 是 -0.16</b>——方向是反的。
+        也就是说，过去那套"因子优势 ≥0.48"不仅没帮忙，还略微在帮倒忙。</div>
+
+      <h3 style="margin:18px 0 8px;font-size:13px">组合方案对比（排序方式 × 持有期）</h3>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>排序方式</th><th class="num">持有期</th><th class="num">周数</th>
+          <th class="num">累计</th><th class="num">年化</th><th class="num">Sharpe</th><th class="num">周胜率</th></tr></thead><tbody>
+        ${coR.map(x => `<tr${x.mode === "alpha" && x.hold === 15 ? ' style="background:rgba(200,50,43,.05)"' : ""}>
+          <td><b>${x.mode === "alpha" ? "配对 alpha" : x.mode === "adv" ? "五维分差（旧）" : "仅 |z| 排序"}</b></td>
+          <td class="num">${x.hold} 日</td><td class="num">${x.weeks}</td>
+          <td class="num ${cls(x.total)}">${sgn(x.total, 1)}%</td>
+          <td class="num ${cls(x.ann)}">${sgn(x.ann, 1)}%</td>
+          <td class="num"><b>${f2(x.sharpe)}</b></td>
+          <td class="num">${(x.hit * 100).toFixed(0)}%</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="mut" style="font-size:11.5px;margin-top:8px;line-height:1.7">
+        读法：同样只看 |z|≥1.5 的配对，「仅按 |z| 排序」把持有期从 5 天拉到 15 天，年化从 13.1% 掉到 0.4%
+        ——因为价差极端的配对往往半衰期很长，3 周内根本回不来。换成配对 alpha 排序后，15 天持有反而最优，
+        因为 alpha 里权重最大的就是"半衰期短"。这就是"选对配对"比"等价差更极端"更值钱的直接证据。<br>
+        <b>注意口径差异：</b>这张表是「固定持有期、不含中途止损」的向量化近似，数字偏乐观；
+        真正的台账（上方 KPI 与下方流水）走逐日盯市 + 止损 + 价差回归即平，Sharpe 1.30 才是可交付的口径。
+        两者方向一致，绝对值不可直接对比。</div>
+
+      <h3 style="margin:18px 0 8px;font-size:13px">上线配对因子的方向与权重</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${fl.map(k => `<span class="tag" style="background:${(smap[k] || 1) > 0 ? "rgba(200,50,43,.07)" : "rgba(31,138,95,.07)"};font-size:11.5px">
+          ${esc(k)} <b>${(wmap[k] || 0).toFixed(1)}%</b> <span class="mut">${(smap[k] || 1) > 0 ? "正向" : "反向"}</span></span>`).join("")}
+      </div>
+    </div>`;
+  }
 
   // ---------------- Long-Only 因子库与组合方案
   const LF = D.lofac;
