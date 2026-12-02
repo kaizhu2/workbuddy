@@ -212,8 +212,8 @@
         '<td><span class="score">' + a.score.toFixed(2) + '</span><div class="bar" style="margin-top:3px"><i style="width:' +
         Math.min(100, a.score / maxScore * 100) + '%"></i></div></td>' +
         "<td>" + dirBadge(a.direction) + "</td>" +
-        '<td class="mono up">' + money(a.call_prem, a.market) + "</td>" +
-        '<td class="mono down">' + money(a.put_prem, a.market) + "</td>" +
+        '<td class="mono up">' + money((a.forecast || {}).call_prem_all || a.call_prem, a.market) + "</td>" +
+        '<td class="mono down">' + money((a.forecast || {}).put_prem_all || a.put_prem, a.market) + "</td>" +
         '<td class="mono">' + money(big.prem, a.market) + "</td>" +
         '<td class="mono dim">' + (top.exp ? dstr(top.exp) + " " + (top.cp === "C" ? "C" : "P") + " " + nf(top.strike, 1) : "–") + "</td>" +
         '<td class="mono ' + (f.label === "看涨" ? "up" : f.label === "看跌" ? "down" : "dim") + '">' +
@@ -270,7 +270,7 @@
             ? kv("历史同类事件（10 日）", "n=" + f.bucket_n + "　平均超额 " + pct(f.bucket_excess) +
                  (f.bucket_win != null ? "　胜率 " + (f.bucket_win * 100).toFixed(0) + "%" : ""), cls(f.bucket_excess))
             : kv("历史校准", "美股暂无期权历史样本，方向仅来自资金流（未校准）", "dim")) +
-          kv("看涨 / 看跌合约名义额", money(f.call_prem, a.market) + " / " + money(f.put_prem, a.market), "dim") +
+          kv("全链看涨 / 看跌名义额", money(f.call_prem_all, a.market) + " / " + money(f.put_prem_all, a.market), "dim") +
           kv("新增持仓偏斜", (f.doi_skew > 0 ? "+" : "") + (f.doi_skew * 100).toFixed(0) + "%", cls(f.doi_skew)) +
           kv("5 日 / 20 日动量", pct(f.mom5 * 100) + " / " + pct(f.mom20 * 100), cls(f.mom20)) +
           kv("ATM 隐含波动 / 20 日已实现", (f.iv_atm * 100).toFixed(1) + "% / " + (f.rv20 * 100).toFixed(1) + "%",

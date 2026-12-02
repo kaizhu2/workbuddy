@@ -1,19 +1,15 @@
 {
- "generated_at": "2026-12-02T21:32:42+08:00",
+ "generated_at": "2026-12-02T21:37:10+08:00",
  "sources": {
   "hk": "HKEX daily derivatives reports (stock & index options), official contract-size table",
   "us": "Nasdaq option chain API (China / HK ADRs, market cap >= USD 500m)",
   "quotes": "Tencent Finance real-time quotes & daily bars; Nasdaq historical bars"
  },
  "update": {
-  "policy": "每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日：已更新则立即构建；未更新则持续探测，在检测到刷新后 30 分钟构建。港股随同一流程更新。",
-  "checked_at": "2026-12-02T21:31:07+08:00",
-  "us_session": "2026-12-01",
+  "policy": "每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日；已更新则立即构建，未更新则在检测到刷新后 30 分钟构建",
+  "checked_at": "2026-12-02T21:37:10+08:00",
   "us_data_date": "2026-12-02",
-  "us_fresh": true,
-  "oi_changed_at": "2026-12-02T21:22:45+08:00",
-  "waited_minutes": 8,
-  "build_reason": "手动触发构建"
+  "us_fresh": null
  },
  "hk_trade_date": "2026-12-02",
  "us_trade_date": "2026-12-02",

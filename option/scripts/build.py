@@ -658,6 +658,8 @@ def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None):
         "bucket_win": cal["win"] if cal else None,
         "call_prem": round(call_prem),
         "put_prem": round(put_prem),
+        "call_prem_all": round(flow_prem[0]) if flow_prem else round(call_prem),
+        "put_prem_all": round(flow_prem[1]) if flow_prem else round(put_prem),
         "flow": round(flow, 3),
         "doi_skew": round(doi_skew, 3),
         "mom5": round(m5, 4),
