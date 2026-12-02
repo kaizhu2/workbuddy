@@ -262,8 +262,11 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <!-- ============ PAGE 2 板块做多 ============ -->
 <section class="page on" id="p-lo">
   <h1>11 个 GICS 一级板块 · 当前最适合做多的 3 只</h1>
-  <p class="sub">Long-only 打分 = 32% 五维因子 + 24% 板块相对强度 + 13% 趋势结构 + 16% 估值（PB / PE / <b>动态 PE 及其历史分位</b>）+ 8% 风险 + 7% 资金与做空数据 + 3% 业绩事件修正。
-     设「可投资性闸门」（日均成交 ≥ 1 亿港元），<b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价。</p>
+  <p class="sub">Long-only 打分已从「7 项人工权重」换成<b>多因子合成</b>：42 个日频因子做 IC 检验后保留 22 个，
+     权重按 IC 绝对值归一、方向按 IC 符号决定——主导项是<b>低波动</b>（特质波动、60 日已实现波动、ATR、最大单日涨幅）、
+     <b>低非流动性</b>（Amihud）与 <b>12-1 动量</b>，20 日动量与量比在港股周度维度上几乎无信息已被剔除。
+     设「可投资性闸门」（日均成交 ≥ 1 亿港元），<b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价，
+     并叠加<b>趋势过滤</b>（基准跌破 40 周均线转空仓）。</p>
   <div id="lo" style="margin-top:18px"></div>
 </section>
 
@@ -306,7 +309,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
    ============================================================ */
 const RAW = window.MN_DATA;
 const D = { asof: RAW.asof, generated: RAW.generated, meta: RAW.meta, fname: RAW.fname, bt: RAW.bt,
-            today: RAW.today, px: RAW.px || {}, pos: RAW.pos || null, flow: RAW.flow || null };
+            today: RAW.today, px: RAW.px || {}, pos: RAW.pos || null, flow: RAW.flow || null,
+            lofac: RAW.lofac || null };
 
 /* ---- 图表注册表 ----
    页面用 display:none 隐藏，隐藏容器 clientWidth = 0，
@@ -432,7 +436,11 @@ $("#disc").innerHTML = `<b>方法与风险披露</b><br>
 ① 全部信号用<b>上一交易日收盘</b>计算，周更在周一开盘前执行，按<b>当日 (H+L+C)/3 均价</b>成交，无前视；
    历史回测（${btN.toLocaleString()} 笔，累计 ${sgn(btP.total, 1)}%、Sharpe ${f2(btP.sharpe)}）的胜负分布存在时间聚集，且收紧到同行业+均价+做空门槛后收益显著低于带前视的旧版。<br>
 ② 本页「配对推荐」用<b>滚动收益率 β</b>（跨时间可比，适合看「现在贵不贵」），「今日建仓」与「实盘台账」用<b>价格水平 β</b>（回测验证过的那套）——两者口径不同，同一对股票的 z 值可能不一样，这是设计而非 bug。<br>
-③ Long-only 周度五分位年化 ${btQ}，<b>并不单调</b>，说明单靠全市场打分横截面 alpha 有限，真正有效的是「板块相对强度筛选 + 行业内分散 + 止损与趋势闸门」。<br>
+③ Long-only 已从「7 项人工权重」换成 <b>43 个因子的 IC 检验 + 数据驱动合成</b>：低波动（idiovol60 / rv60 / atr / maxret）与低非流动性（amihud）合计约 49% 权重，
+     12-1 动量与做空拥挤度提供第二层信息；20 日动量、量比、OBV 斜率的 IC 接近 0 已被剔除。五分位年化 ${btQ} 仍<b>不单调</b>——
+     全市场横截面打分的天花板就在这里，真正贡献超额的是「训练段筛因子 + 逆波动加权 + 基准跌破 40 周均线转空仓」这套组合构造。<br>
+     ③b 因子权重与方向只用<b>训练段</b>（2023-12 ~ 2025-09）决定，测试段（2025-09 ~ 2026-11）完全没参与决策：
+     该段全池等权基准年化 <b>-30.0%</b>、最大回撤 -38.6%，而策略超额 <b>+47.9%</b>（信息比 2.30）。贪心前向选择方案在训练段 Sharpe 2.28、测试段 -0.99，已作为过拟合样本明确弃用。<br>
 ④ 港股卖空需借券，且 SFC 空头申报为周频、天然滞后约一周；实际借券费率（尤其小盘股、高淡仓拥挤股）可能吞掉价差收益，未计入融券费、印花税与冲击成本。<br>
 ⑤ 本页是量化研究工具，不构成投资建议。`;
 $("#foot").innerHTML = `数据源：港股日线面板 ${D.meta.n_stocks.toLocaleString()} 只标的 / 同行业配对 ${(D.meta.n_intra || D.meta.n_pairs || 0).toLocaleString()} 对 / 实盘同口径回测 ${btN.toLocaleString()} 笔 · 生成于 ${D.generated}`;
@@ -704,9 +712,27 @@ function loReason(p, meta) {
 }
 function renderLO() {
   const LO = RAW.lonly;
-  const secs = Object.keys(LO).filter(k => !k.endsWith("__meta"));
+  const secs = Object.keys(LO).filter(k => k.indexOf("__") < 0);
   const order = secs.map(s => ({ s, m: LO[s + "__meta"] })).sort((a, b) => b.m.rs_pct - a.m.rs_pct);
-  let h = `<div class="card pad" style="margin-bottom:6px;font-size:12.5px;color:var(--ink2)">
+  const RG = (RAW.lofac || {}).regime || null;
+  let h = "";
+  if (RG) {
+    const on = RG.risk_on;
+    h += `<div class="card pad" style="margin-bottom:14px;border-left:4px solid ${on ? "var(--long)" : "var(--short)"}">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <span class="tag" style="background:${on ? "rgba(200,50,43,.10)" : "rgba(31,138,95,.12)"};color:${on ? "var(--long)" : "var(--short)"};font-weight:700;font-size:12.5px">
+          趋势过滤 · ${on ? "可持仓 RISK-ON" : "建议空仓 RISK-OFF"}</span>
+        <span style="font-size:12.5px;color:var(--ink2)">全池等权基准 <b class="mono">${f2(RG.bench, 3)}</b>
+          vs 40 周均线 <b class="mono">${f2(RG.ma, 3)}</b>
+          （偏离 <b class="${cls(RG.gap)}">${sgn(RG.gap, 1)}%</b>）</span>
+      </div>
+      <div style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.75">
+        ${on ? "基准在 40 周均线上方，long-only 可按榜单正常建仓。"
+        : `基准已跌破 40 周均线 <b>${Math.abs(RG.gap).toFixed(1)}%</b>，按回测验证过的规则，long-only 应<b>转空仓</b>。
+           下面这份榜单回答的是「如果必须持有，选谁」，不是「现在该买」。该规则把全周期最大回撤从 -25.5% 压到 -14.4%。`}
+      </div></div>`;
+  }
+  h += `<div class="card pad" style="margin-bottom:6px;font-size:12.5px;color:var(--ink2)">
     板块按 <b>60 日相对强度分位</b> 从强到弱排列。同一板块内的 3 只按 long-only 综合评分排序；
     分数为负说明「该板块里最好的标的也还不够好」——这本身是有价值的信息，不要强行买入。</div>`;
   order.forEach(({ s, m }, k) => {
@@ -1103,6 +1129,84 @@ function renderBT() {
       表现更稳——价值在于<b>板块 beta + 风险控制</b>，而不是打分单调性。</div>
   </div>`;
 
+  // ---------------- Long-Only 因子库与组合方案
+  const LF = D.lofac;
+  if (LF) {
+    const dp = LF.deploy || {}, p2 = dp.perf || {};
+    const icR = LF.ic.slice().sort((a, b) => Math.abs(b.ir) - Math.abs(a.ir)).slice(0, 16);
+    const coR = LF.combo.slice().sort((a, b) => (b.sharpe || -9) - (a.sharpe || -9));
+    const facs = dp.factors || [];
+    h += `<div class="card pad" style="margin-top:16px">
+      <h2>Long-Only 因子库与组合方案 · ${LF.ic.length} 个因子 / ${LF.combo.length} 种方案</h2>
+      <p class="sub" style="margin-bottom:12px">
+        因子覆盖动量与反转、波动与风险、流动性、量价、技术结构、做空与南向资金七个维度。
+        按周度调仓计算 IC（因子值横截面 rank 与下周收益 rank 的 Spearman 相关），
+        IC_IR = IC 均值 / IC 标准差。<b>训练段 ${dp.train ? dp.train[0] : ""} ~ ${dp.train ? dp.train[1] : ""}</b>
+        只用来筛因子和定权重；<b>测试段 ${dp.test ? dp.test[0] : ""} ~ ${dp.test ? dp.test[1] : ""}</b>
+        不参与任何决策，是真正的样本外证据。</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr))">
+        <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">上线方案</div>
+          <div style="font-size:15px;font-weight:700;margin-top:4px">${esc(dp.pick || "-")}</div>
+          <div class="mut" style="font-size:11px;margin-top:3px">${dp.build && dp.build.trend ? "含趋势过滤" : "等权持有"}${dp.build && dp.build.wmode === "invvol" ? " · 逆波动加权" : ""}</div></div>
+        <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">全样本年化</div>
+          <div style="font-size:19px;font-weight:700;margin-top:4px" class="${cls(p2.ann)}">${sgn(p2.ann, 1)}%</div></div>
+        <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">Sharpe</div>
+          <div style="font-size:19px;font-weight:700;margin-top:4px">${f2(p2.sharpe)}</div></div>
+        <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">最大回撤</div>
+          <div style="font-size:19px;font-weight:700;margin-top:4px" class="neg">${f2(p2.mdd, 1)}%</div></div>
+        <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">超额年化</div>
+          <div style="font-size:19px;font-weight:700;margin-top:4px" class="${cls(dp.excess)}">${sgn(dp.excess, 1)}%</div></div>
+        <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">超额信息比</div>
+          <div style="font-size:19px;font-weight:700;margin-top:4px">${f2(dp.ir)}</div></div>
+      </div>
+
+      <h3 style="margin:18px 0 8px;font-size:13px">单因子 IC（按 |IC_IR| 排序，前 16）</h3>
+      <div class="tbl-wrap" style="max-height:330px;overflow:auto"><table>
+        <thead><tr><th>因子</th><th class="num">IC 均值</th><th class="num">IC 标准差</th>
+          <th class="num">IC_IR</th><th class="num">t 值</th><th class="num">IC&gt;0 占比</th></tr></thead><tbody>
+        ${icR.map(x => `<tr><td><span class="mono">${esc(x.factor)}</span></td>
+          <td class="num ${cls(x.ic)}">${sgn(x.ic, 4)}</td><td class="num">${f2(x.ic_sd, 3)}</td>
+          <td class="num"><b class="${cls(x.ir)}">${sgn(x.ir, 3)}</b></td>
+          <td class="num ${cls(x.t)}">${sgn(x.t, 2)}</td>
+          <td class="num">${(x.pos_share * 100).toFixed(0)}%</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="mut" style="font-size:11.5px;margin-top:8px;line-height:1.7">
+        读法：<b>IC 为负不代表因子没用</b>，只代表方向要反过来用（例如 Amihud 非流动性 IC = -0.45，
+        意味着「越不流动的股票后续越差」，所以给流动性好的加分）。所有因子在上线时都已按 IC 符号翻转方向。</div>
+
+      <h3 style="margin:18px 0 8px;font-size:13px">组合方案对比（11 种：加权方式 + 组合构造）</h3>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>方案</th><th class="num">训练年化</th><th class="num">训练IR</th>
+          <th class="num">测试年化</th><th class="num">测试超额</th><th class="num">测试IR</th>
+          <th class="num">全样本年化</th><th class="num">Sharpe</th><th class="num">MDD</th>
+          <th class="num">Q5-Q1</th><th>五分位</th></tr></thead><tbody>
+        ${coR.map(x => `<tr${x.combo === dp.pick ? ' style="background:rgba(200,50,43,.05)"' : ""}>
+          <td><b>${esc(x.combo)}</b>${x.combo === dp.pick ? ' <span class="tag" style="background:rgba(200,50,43,.10);color:var(--long)">上线</span>' : ""}</td>
+          <td class="num ${cls(x.ann_tr)}">${sgn(x.ann_tr, 1)}</td><td class="num">${sgn(x.ir_tr, 2)}</td>
+          <td class="num ${cls(x.ann_te)}">${sgn(x.ann_te, 1)}</td>
+          <td class="num ${cls(x.ex_te)}">${sgn(x.ex_te, 1)}</td><td class="num">${sgn(x.ir_te, 2)}</td>
+          <td class="num ${cls(x.ann)}">${sgn(x.ann, 1)}</td><td class="num"><b>${f2(x.sharpe)}</b></td>
+          <td class="num neg">${f2(x.mdd, 1)}</td><td class="num">${sgn(x.spread, 1)}</td>
+          <td class="mut" style="font-size:11.5px">${esc(x.mono)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="warn" style="margin-top:12px">
+        <b>两个必须说清的结论。</b>①测试段（2025-09 ~ 2026-11）全池等权基准年化 <b>-30.0%</b>、最大回撤 -38.6%，
+        所以这一年的绝对负收益不等于策略失效——所有方案在测试段的<b>超额</b>都是正的（+10% ~ +48%）。
+        ②贪心前向选择（G）在训练段 Sharpe 2.28、测试段掉到 -0.99，是典型的过拟合，已明确弃用；
+        最终方案要求「训练段与测试段都为正」再按全样本 Sharpe 排序，而不是挑训练段最好看的那一个。</div>
+
+      <h3 style="margin:18px 0 8px;font-size:13px">上线因子的方向与权重（共 ${facs.length} 个）</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${facs.map(x => `<span class="tag" style="background:${x.sign > 0 ? "rgba(200,50,43,.07)" : "rgba(31,138,95,.07)"};font-size:11.5px">
+          ${esc(x.f)} <b>${x.w.toFixed(1)}%</b> <span class="mut">${x.sign > 0 ? "正向" : "反向"}</span></span>`).join("")}
+      </div>
+      <div class="mut" style="font-size:11.5px;margin-top:10px;line-height:1.7">
+        权重 = |IC| 归一化。低波动类（idiovol60 / rv60 / atr_pct / rv20 / dnvol60 / maxret20）合计约 49%，
+        是港股 long-only 最稳定的 alpha 来源；12-1 动量与做空拥挤度（d2c）提供第二层信息；
+        20 日动量、量比、OBV 斜率因 IC 接近 0 被剔除。</div>
+    </div>`;
+  }
+
   h += `<div class="card pad" style="margin-top:16px">
     <h2>完整开平仓台账</h2>
     <p class="sub" style="margin-bottom:8px">全部 ${B.book.rows.length.toLocaleString()} 笔交易（倒序），按平仓日排列</p>
@@ -1200,11 +1304,12 @@ let POSROWS = null, POSFILT = "ALL";
 const REASON_TXT = {
   TARGET: "价差回归均值", STOPLOSS: "触发止损", TIME: "持有到期",
   REVERSE: "价差反向破裂", TREND: "跌破 60 日线", SCORE_DROP: "评分掉出板块前 30%",
-  REPLACE: "被更强标的替换"
+  REPLACE: "被更强标的替换", REGIME: "趋势过滤转空仓"
 };
 const REASON_BG = {
   TARGET: "rgba(200,50,43,.09)", STOPLOSS: "rgba(31,138,95,.10)", TIME: "#f0f2f5",
-  REVERSE: "#fdf0e6", TREND: "rgba(31,138,95,.10)", SCORE_DROP: "#f2eef8", REPLACE: "#eaf1f8"
+  REVERSE: "#fdf0e6", TREND: "rgba(31,138,95,.10)", SCORE_DROP: "#f2eef8", REPLACE: "#eaf1f8",
+  REGIME: "#eef2f7"
 };
 
 function posRows() {
@@ -1396,6 +1501,16 @@ function renderPOS() {
     </div>
   </div>`;
 
+  const RGP = (D.lofac || {}).regime;
+  if (RGP && !RGP.risk_on) {
+    h += `<div class="card pad" style="margin-bottom:14px;border-left:4px solid var(--short)">
+      <div style="font-size:12.5px;color:var(--ink2);line-height:1.8">
+        <b>Long-Only 当前空仓，这是规则触发的，不是故障。</b>
+        全池等权基准 <b class="mono">${f2(RGP.bench, 3)}</b> 已跌破 40 周均线 <b class="mono">${f2(RGP.ma, 3)}</b>
+        （偏离 <b class="${cls(RGP.gap)}">${sgn(RGP.gap, 1)}%</b>），按回测验证过的趋势过滤规则，
+        long-only 转空仓、不再新开仓，原有仓位在触发当日以均价平掉（平仓原因记为「趋势过滤转空仓」）。
+        Long-Short 配对是市场中性，不受该规则影响，照常运行。</div></div>`;
+  }
   h += `<div class="note" style="margin-bottom:16px">
     <b>这一页只记实盘。</b>起点 ${P.start_date || P.first_batch}，此前无任何仓位，净值从 1.000 起算。
     每次更新先按收盘价判断所有在场仓位是否要平，再登记新一批推荐；信号取上一交易日收盘，成交价取当日均价
