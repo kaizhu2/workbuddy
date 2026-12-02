@@ -543,11 +543,11 @@
       var lo = ch.price * 0.55, hi = ch.price * 1.45;
       var near = strikes.filter(function (k) { return k >= lo && k <= hi; });
       if (!near.length) near = strikes;
-      if (near.length > 44) {
-        // keep the 44 strikes closest to spot, then restore ascending order
+      if (near.length > 30) {
+        // keep the 30 strikes closest to spot, then restore ascending order
         near = near.slice().sort(function (a, b) {
           return Math.abs(a - ch.price) - Math.abs(b - ch.price);
-        }).slice(0, 44).sort(function (a, b) { return a - b; });
+        }).slice(0, 30).sort(function (a, b) { return a - b; });
       }
       near.forEach(function (k) {
         var s2 = g.strikes[k], c = s2.c, p = s2.p;
