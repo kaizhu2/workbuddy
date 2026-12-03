@@ -23,7 +23,7 @@ the nightly job has published something new.
 | --- | --- |
 | **异动雷达** | The strongest 3–5 names per group: relative option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Group switch (all / China / Nasdaq-100), market and direction filters, and a *检查更新* button. |
 | **期权链查询** | Type any covered code or index — `00700`, `9988.HK`, `BABA`, `NVDA`, `HSI`, `NDX`. Four stacked views: ① volume by expiry, ② open interest by expiry, ③ top-10 call / top-10 put contracts by notional, ④ the full strike ladder for the expiry you click. |
-| **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, and an old-vs-new comparison of the detector on the same sessions. |
+| **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, an old-vs-new comparison of the detector on the same sessions, and the **多空模拟盘** (paper book) — NAV curve, current positions and closed trades. |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
 
 ## Detection logic
@@ -76,6 +76,32 @@ Max Pain and the largest-OI strike (gamma wall) come from the nearest expiry.
 
 US names have no free historical option chain, so their forecast is flagged as
 uncalibrated and only reflects the flow direction.
+
+## Paper book (多空模拟盘)
+
+Every session's flagged names are written to `data/paper.json` and traded on paper,
+with the underlying (no option leverage, no theta). The rules are fixed in
+`scripts/paper.py`:
+
+| | |
+| --- | --- |
+| Direction | sign of the bucket's calibrated 10-day excess return (positive → long, negative → short); `\|edge\| < 0.6%` is not traded. HK is shrunk 65%, US (no local chain history) reuses the HK bucket at 55%. |
+| Weight | `conviction = \|edge\| × (0.55 + 0.45 × min(rvol,5)/5)`. Daily gross 24% of starting capital, split evenly between the two sides, 12% cap on a one-sided day, 8% per name (and never more than half of its side), 16% per group. |
+| Exit | stop −6%, target +8%, trailing 3% after +5%, time stop after 10 trading days, or an opposite signal. Costs: 35 bp round trip HK, 12 bp US. |
+| NAV | `start × (1 + Σ weight × return)`, a fixed-notional attribution book, so re-running a build never double counts a day. |
+
+The ledger is **idempotent per session**: `build.py` opens the day's trades once and
+only re-marks on later runs. The browser re-reads `paper.json` on every load and, on
+the **first 检查更新 click of the day** (tracked in `localStorage`), forces a
+`no-store` refresh and reports the new book in the toast.
+
+`backtest.py` replays the same rules over the whole event sample and stores the curve
+under `backtest.json → paper`, so the chart has ~13 months of history from day one and
+the live book simply continues from where the replay stopped. That replay is
+**in-sample** (the calibration is fitted on the same events) and is labelled as such.
+
+Because call-heavy flow has historically underperformed (−2.67% excess in the sample),
+most signals land on the short leg, so the book usually carries negative net exposure.
 
 ## Update timing
 

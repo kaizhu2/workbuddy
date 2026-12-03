@@ -1296,6 +1296,29 @@ def build(hk_only=False, max_us=None):
 
     anomalies.sort(key=lambda x: x["score"], reverse=True)
 
+    # ---- paper-trading ledger (one book per session, idempotent)
+    try:
+        import paper as PB
+        led_path = os.path.join(DATA, "paper.json")
+        led = PB.load(led_path)
+        book_day = max([x for x in (hk_date, us_date) if x] or [hk_date])
+        if led is None:
+            base = 100.0
+            try:
+                with open(os.path.join(DATA, "backtest.json"), encoding="utf-8") as f:
+                    pv = ((json.load(f) or {}).get("paper") or {}).get("nav") or []
+                if pv:
+                    base = pv[-1]["nav"]      # continue where the replay ends
+            except Exception:                                 # noqa: BLE001
+                pass
+            led = {"start_nav": base, "positions": [], "closed": [], "nav": [],
+                   "signals": [], "created": book_day}
+        led = PB.step(led, anomalies, chains, book_day, CALIB)
+        PB.save(led_path, led)
+        log("paper book:", led["today"])
+    except Exception as e:                                    # noqa: BLE001
+        log("paper book failed:", repr(e))
+
     # ---- persist today's totals for tomorrow's relative-volume baseline
     snap_hk = {ch["code"]: ch["tot_vol"] for ch in chains.values() if ch["market"] == "HK"}
     snap_us = {ch["code"]: ch["tot_vol"] for ch in chains.values() if ch["market"] == "US"}

@@ -30,6 +30,7 @@ from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build as B  # noqa: E402
+import paper as P  # noqa: E402
 
 DATA = B.DATA
 STEP = 2            # scan every 2nd archived session (keeps the sample broad but cheap)
@@ -342,6 +343,7 @@ def main():
         "legacy_summary": legacy_summary,
         "comparison": comparison,
         "calibration": calib,
+        "paper": P.replay(events, calib),
         "events": events[:1200],
     }
     with open(os.path.join(DATA, "backtest.json"), "w", encoding="utf-8") as f:

@@ -75,6 +75,23 @@
 <section id="tab-bt" hidden>
   <div class="cards" id="btCards"></div>
   <div id="btCompare" style="margin-bottom:14px"></div>
+
+  <div class="box" style="margin-bottom:16px">
+    <div class="boxhd">
+      <h3>多空模拟盘 · 净值与当前持仓</h3>
+      <div class="hint" id="paperStamp">加载中…</div>
+    </div>
+    <div class="cards" id="paperCards" style="margin:10px 0 12px"></div>
+    <div id="paperChart" style="height:300px"></div>
+    <div class="legend">
+      <span><i style="background:#98a2ad"></i>历史回放（样本内，同一套规则）</span>
+      <span><i style="background:#2b5f8a"></i>实盘模拟（自建账日起逐日累积）</span>
+      <span><i style="background:#d6dbe1"></i>起始净值 100</span>
+    </div>
+    <div id="paperPos" style="margin-top:16px"></div>
+    <div id="paperClosed" style="margin-top:16px"></div>
+    <div class="note" id="paperNote"></div>
+  </div>
   <div class="grid2">
     <div class="box">
       <h3>异动前后平均股价路径（t-5 → t+10 交易日，%）</h3>

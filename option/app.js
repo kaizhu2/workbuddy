@@ -6,7 +6,8 @@
     meta: null, uni: [], anom: [], chains: {}, bt: null,
     filter: { m: "all", d: "all", s: "score", g: "all" },
     cur: null, chainCur: null, chainPick: null, ladderMode: "vol", chainGroups: [],
-    bust: null, checking: false, lastCheck: null
+    bust: null, checking: false, lastCheck: null,
+    paper: null, paperAt: null
   };
   var GROUP_LABEL = { cn: "中国资产", ndx: "纳斯达克100", spx: "美股大市值", idx: "指数" };
 
@@ -119,11 +120,15 @@
     return Promise.all([
       getJSON(dataURL("data/meta.json")),
       getJSON(dataURL("data/universe.json")),
-      getJSON(dataURL("data/anomalies.json"))
+      getJSON(dataURL("data/anomalies.json")),
+      fetch(dataURL("data/paper.json"), { cache: "no-store" }).then(function (r) {
+        return r.ok ? r.json() : null;
+      }).catch(function () { return null; })
     ]).then(function (res) {
       S.meta = res[0];
       S.uni = res[1].items || [];
       S.anom = res[2].items || [];
+      S.paper = res[3];
       S.lastCheck = new Date();
       return res;
     });
@@ -202,6 +207,7 @@
     S.checking = true;
     setBtn(true);
     var stamp = Date.now();
+    var firstOfDay = paperDay() !== todayStr();
     fetch("data/meta.json?_=" + stamp, { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (m) {
@@ -210,6 +216,17 @@
           m.hk_trade_date !== old.hk_trade_date || m.us_trade_date !== old.us_trade_date;
         if (!changed) {
           S.lastCheck = new Date();
+          // even without a new build, the first visit of the day re-reads the
+          // paper book so the positions and marks are the latest published ones
+          if (firstOfDay) {
+            return loadPaper(true).then(function (p) {
+              if (!manual) return null;
+              var t = p.today || {};
+              msg("模拟盘已更新至 " + (t.d || "–") + "：持仓 " + (t.open || 0) + " 笔（多 " +
+                  (t.long || 0) + " / 空 " + (t.short || 0) + "），净值 " + nf(t.nav, 2) +
+                  "（" + pct(t.ret) + "）；行情数据仍为 " + (m.hk_trade_date || "–"), "ok");
+            }).catch(function () { return null; });
+          }
           if (manual) {
             var age = m.generated_at ? (Date.now() - new Date(m.generated_at).getTime()) / 864e5 : 0;
             if (age >= 1.5) {
@@ -231,8 +248,13 @@
           S.bt = null;
           loadBacktest();
           if (S.chainCur) openChain(S.chainCur);
+          return loadPaper(true).catch(function () { return null; });
+        }).then(function () {
+          var t = (S.paper && S.paper.today) || {};
           msg("发现新数据，页面已更新：港股 " + (S.meta.hk_trade_date || "–") +
-              " · 美股 " + (S.meta.us_trade_date || "–"), "ok");
+              " · 美股 " + (S.meta.us_trade_date || "–") +
+              (t.d ? "；模拟盘 " + t.d + " 持仓 " + (t.open || 0) + " 笔，净值 " + nf(t.nav, 2) +
+                     "（" + pct(t.ret) + "）" : ""), "ok");
         });
       })
       .catch(function (e) {
@@ -254,7 +276,7 @@
       $("tab-" + t).hidden = t !== name;
     });
     location.hash = "tab-" + name;
-    if (name === "bt" && S.bt) setTimeout(function () { renderBtCharts(); }, 40);
+    if (name === "bt") setTimeout(function () { renderBtCharts(); renderPaperChart(); }, 40);
   }
 
   /* -------------------------------------------------------------- radar */
@@ -343,7 +365,10 @@
       card("异动合约名义额", money(totHK + totUS * 7.8, "HK"),
         (totHK && totUS ? "港股 " + money(totHK, "HK") + " · 美股 " + money(totUS, "US")
           : totHK ? "港股合计" : "美股合计 " + money(totUS, "US"))),
-      card("最大单笔", money(maxc, maxcMkt), maxcName)
+      card("最大单笔", money(maxc, maxcMkt), maxcName),
+      S.paper ? card("模拟盘净值", (S.paper.today || {}).nav != null
+        ? S.paper.today.nav.toFixed(2) : "–",
+        "今日 " + pct((S.paper.today || {}).day) + " · 持仓 " + ((S.paper.today || {}).open || 0) + " 笔") : ""
     ].join("");
 
     if (!rows.length) {
@@ -1035,11 +1060,13 @@
 
   /* ----------------------------------------------------------- backtest */
   function loadBacktest() {
-    getJSON(dataURL("data/backtest.json")).then(function (bt) {
+    return getJSON(dataURL("data/backtest.json")).then(function (bt) {
       S.bt = bt;
       renderBt();
+      renderPaper();
     }).catch(function () {
       $("btCards").innerHTML = '<div class="empty">回测数据尚未生成</div>';
+      renderPaper();
     });
   }
 
@@ -1166,6 +1193,191 @@
     });
   }
 
+  /* ----------------------------------------------------------- paper book */
+  var PAPER_KEY = "or_paper_day";
+  function todayStr() { return fmtDate(new Date()); }
+  function paperDay() {
+    try { return localStorage.getItem(PAPER_KEY) || ""; } catch (e) { return ""; }
+  }
+  function setPaperDay(d) {
+    try { localStorage.setItem(PAPER_KEY, d); } catch (e) {}
+  }
+
+  function loadPaper(force) {
+    var url = "data/paper.json" + (force ? "?_=" + Date.now() : (S.bust ? "?_=" + S.bust : ""));
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("paper " + r.status);
+      return r.json();
+    }).then(function (p) {
+      S.paper = p;
+      S.paperAt = new Date();
+      setPaperDay(todayStr());
+      renderPaper();
+      renderRadar();
+      return p;
+    });
+  }
+
+  function addBiz(d, n) {
+    var x = new Date(d + "T00:00:00");
+    while (n > 0) {
+      x.setDate(x.getDate() + 1);
+      if (x.getDay() !== 0 && x.getDay() !== 6) n--;
+    }
+    return fmtDate(x);
+  }
+
+  function sideBadge(s) {
+    return s === "long" ? '<span class="side long">多</span>' : '<span class="side short">空</span>';
+  }
+
+  function renderPaper() {
+    var box = $("paperCards");
+    if (!box) return;
+    var p = S.paper;
+    if (!p) {
+      box.innerHTML = "";
+      $("paperStamp").textContent = "尚未生成";
+      $("paperPos").innerHTML = '<div class="empty">模拟盘数据缺失：下一次数据构建后自动生成</div>';
+      $("paperClosed").innerHTML = "";
+      $("paperNote").textContent = "";
+      return;
+    }
+    var t = p.today || {}, st = p.stats || {};
+    var base = p.start_nav || 100, nav = t.nav == null ? base : t.nav;
+    var simNav = (S.bt && S.bt.paper && S.bt.paper.nav) || [];
+    var simSt = (S.bt && S.bt.paper && S.bt.paper.stats) || {};
+    var simRet = simNav.length ? (simNav[simNav.length - 1].nav / simNav[0].nav - 1) * 100 : null;
+    var sigDays = {};
+    (p.signals || []).forEach(function (x) { sigDays[x.d] = 1; });
+    $("paperStamp").textContent = "账本日 " + (t.d || "–") + " · 建账 " + (p.created || "–") +
+      " · 已记录 " + Object.keys(sigDays).length + " 个交易日 / " + (p.signals || []).length +
+      " 条异动信号 · 更新于 " + (p.updated || "").replace("T", " ").slice(0, 16);
+
+    box.innerHTML = [
+      card("组合净值", nf(nav, 2), "今日 " + pct(t.day) + " · 起始 " + base.toFixed(2)),
+      card("实盘累计收益", '<span class="' + cls(t.ret) + '">' + pct(t.ret) + "</span>",
+        "自 " + (p.created || "–") + " 起 · 最大回撤 " + pct(st.max_dd)),
+      card("当前持仓", (t.open || 0) + " 笔",
+        "多 " + (t.long || 0) + " · 空 " + (t.short || 0) + " · 总仓位 " + (t.gross || 0) + "% · 净敞口 " + pct(t.net, 1)),
+      card("已平仓", (st.trades || 0) + " 笔",
+        "胜率 " + (st.win == null ? "–" : (st.win * 100).toFixed(0) + "%") +
+        " · 盈亏比 " + (st.pf == null ? "–" : st.pf)),
+      card("历史回放（样本内）", '<span class="' + cls(simRet) + '">' + pct(simRet) + "</span>",
+        simSt.trades ? simSt.trades + " 笔 · 最大回撤 " + pct(simSt.max_dd) : "同一规则在回测样本上的表现")
+    ].join("");
+
+    var pos = (p.positions || []).slice().sort(function (a, b) { return (b.w || 0) - (a.w || 0); });
+    if (!pos.length) {
+      $("paperPos").innerHTML = '<h4 class="sub4">当前持仓</h4>' +
+        '<div class="empty">当前空仓，等待下一次异动信号</div>';
+    } else {
+      var h = '<h4 class="sub4">当前持仓 · ' + pos.length + " 笔</h4>" +
+        '<div class="tbl"><table><thead><tr><th>代码 / 名称</th><th>方向</th><th>权重</th>' +
+        "<th>建仓价</th><th>最新价</th><th>浮动盈亏</th><th>持有</th>" +
+        '<th title="信号分桶的校准 10 日超额收益，决定方向与权重">预期边际</th><th>退出计划</th>' +
+        "</tr></thead><tbody>";
+      pos.forEach(function (x) {
+        h += "<tr>" +
+          '<td><span class="code">' + x.code + '</span><span class="nm">' + x.name + "</span></td>" +
+          "<td>" + sideBadge(x.side) + "</td>" +
+          '<td class="mono">' + ((x.w || 0) * 100).toFixed(1) + "%</td>" +
+          '<td class="mono">' + nf(x.entry, 2) + "</td>" +
+          '<td class="mono">' + nf(x.last, 2) + "</td>" +
+          '<td class="mono ' + cls(x.ret) + '">' + pct((x.ret || 0) * 100) + "</td>" +
+          '<td class="mono dim">' + (x.days || 0) + "d</td>" +
+          '<td class="mono ' + cls(x.edge) + '">' + pct(x.edge) + "</td>" +
+          '<td class="dim" style="font-size:11px">止盈 +8% / 止损 −6% / 到期 ' +
+          addBiz(x.open, 10).slice(5) + "</td></tr>";
+      });
+      $("paperPos").innerHTML = h + "</tbody></table></div>";
+    }
+
+    var cl = (p.closed || []).slice(-14).reverse();
+    if (!cl.length) {
+      $("paperClosed").innerHTML = "";
+    } else {
+      var c = '<h4 class="sub4">最近平仓</h4><div class="tbl"><table><thead><tr>' +
+        "<th>平仓日</th><th>代码 / 名称</th><th>方向</th><th>权重</th><th>收益</th>" +
+        "<th>持有</th><th>原因</th></tr></thead><tbody>";
+      cl.forEach(function (x) {
+        c += '<tr><td class="mono dim">' + (x.exit || "").slice(5) + "</td>" +
+          '<td><span class="code">' + x.code + '</span><span class="nm">' + x.name + "</span></td>" +
+          "<td>" + sideBadge(x.side) + "</td>" +
+          '<td class="mono">' + ((x.w || 0) * 100).toFixed(1) + "%</td>" +
+          '<td class="mono ' + cls(x.ret) + '">' + pct((x.ret || 0) * 100) + "</td>" +
+          '<td class="mono dim">' + (x.days || 0) + "d</td>" +
+          '<td class="dim" style="font-size:11px">' + (x.why || "") + "</td></tr>";
+      });
+      $("paperClosed").innerHTML = c + "</tbody></table></div>";
+    }
+
+    $("paperNote").innerHTML =
+      "<b>方向</b>：取该信号分桶的校准 10 日超额收益（正→多、负→空），|超额| < 0.6% 不入场；" +
+      "港股按 65% 收缩，美股无本地期权链历史，沿用港股分桶再打 55% 折扣。" +
+      "<b>权重</b>：conviction = |超额| ×（0.55 + 0.45 × min(放量倍数,5)/5），每日总仓位 24%，" +
+      "双边各半、单边日 ≤12%，单名 ≤8% 且不超过该侧预算的一半，单组 ≤16%。" +
+      "<b>卖出</b>：止损 −6%、止盈 +8%、浮盈 5% 后回撤 3% 移动止盈、持有满 10 个交易日、或出现反向信号。" +
+      "成本按港股往返 35bp、美股 12bp 扣除。<br>" +
+      "口径：按标的现股计（不含期权杠杆与时间价值），净值 = 起始净值 ×（1 + Σ 权重 × 累计收益），" +
+      "权重以建账资金为基准、不做复利再投资；每天只在数据更新后的第一次构建记一笔，重复构建不会重复开仓。" +
+      "样本内看涨资金流之后平均跑输（超额 −2.67%），因此空头腿常年更重，净敞口为负属正常。" +
+      "历史回放与校准使用同一批事件，属样本内结果，仅用于说明规则如何运作。";
+
+    renderPaperChart();
+  }
+
+  function renderPaperChart() {
+    var el = $("paperChart");
+    if (!el || !window.echarts || !S.paper) return;
+    var sim = (S.bt && S.bt.paper && S.bt.paper.nav) || [];
+    var live = S.paper.nav || [];
+    var base = S.paper.start_nav || 100;
+    var simLast = sim.length ? sim[sim.length - 1].nav : base;
+    var seen = {};
+    sim.forEach(function (x) { seen[x.d] = 1; });
+    var lv = live.filter(function (x) { return !seen[x.d]; });
+    var dates = sim.map(function (x) { return x.d; }).concat(lv.map(function (x) { return x.d; }));
+    if (!dates.length) { el.innerHTML = ""; return; }
+    var dSim = sim.map(function (x) { return +x.nav.toFixed(2); });
+    var dLive = dates.map(function (d, i) {
+      var j = i - sim.length;
+      if (j < 0) return null;
+      return +(simLast * (lv[j].nav / base)).toFixed(2);   // join the two legs
+    });
+
+    mountChart(el, {
+      backgroundColor: "transparent",
+      animation: false,
+      grid: { left: 46, right: 50, top: 18, bottom: 26 },
+      tooltip: {
+        trigger: "axis", backgroundColor: "#fff", borderColor: "#e3e6ea", borderWidth: 1,
+        textStyle: { color: "#101418", fontSize: 11 },
+        extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.12);",
+        valueFormatter: function (v) { return v == null ? "–" : Number(v).toFixed(2); }
+      },
+      xAxis: {
+        type: "category", data: dates, boundaryGap: false,
+        axisLabel: { color: "#98a2ad", fontSize: 10, formatter: function (v) { return v.slice(5); } },
+        axisLine: { lineStyle: { color: "#e3e6ea" } }, axisTick: { show: false }
+      },
+      yAxis: { type: "value", scale: true, axisLabel: { color: "#98a2ad", fontSize: 10 },
+        splitLine: { lineStyle: { color: "#eef1f4" } } },
+      series: [
+        { name: "历史回放", type: "line", data: dSim, symbol: "none",
+          lineStyle: { color: "#98a2ad", width: 1.6, type: "dashed" },
+          markLine: { silent: true, symbol: "none",
+            lineStyle: { color: "#d6dbe1", width: 1, type: "dotted" },
+            label: { show: false }, data: [{ yAxis: 100 }] } },
+        { name: "实盘模拟", type: "line", data: dLive, symbol: "none",
+          lineStyle: { color: "#2b5f8a", width: 2.4 },
+          areaStyle: { color: "rgba(43,95,138,.06)" },
+          endLabel: { show: true, color: "#2b5f8a", fontSize: 11, fontWeight: 600,
+            formatter: function (o) { return o.value == null ? "" : Number(o.value).toFixed(1); } } }
+      ]
+    });
+  }
+
   /* -------------------------------------------------------------- about */
   function renderAbout() {
     var hk = S.uni.filter(function (x) { return x.market === "HK" && x.kind === "stock"; });
@@ -1181,6 +1393,7 @@
          usIdx.map(function (x) { return x.code; }).join(" / ")) +
       kv("期权链查询范围", "港股 " + (hk.length + hkIdx.length) + " 个 · 美股 " + (cn.length + ndx.length + spx.length + usIdx.length) + " 个（含仅用于查询的美股大市值个股 " + spx.length + " 个）") +
       kv("每日异动数量", "每组各保留评分最高的 3–5 个（评分门槛 4.8 / 10，不足 3 个时按排名补足）") +
+      kv("多空模拟盘", "自 2026-12-02 起逐日记录，按校准方向建仓、每日第一次更新时结算；规则与净值见“历史回测”页") +
       kv("合约乘数", "港股个股取港交所公布值（如腾讯 100 股/张、阿里 500 股/张）；港股指数 HK$50/点（小型恒指 HK$10/点）；美股 100 股/张") +
       '<div class="note">标的清单每日随数据重建：港股来自港交所“可交易股票期权类别”表与当日日报中的实际类别；美股来自 Nasdaq 中概/香港 ADR 筛选器（市值 ≥ 5 亿美元）、纳斯达克100 成分股清单、以及市值最大的美股（仅用于期权链查询，不参与异动排名）。</div>';
 

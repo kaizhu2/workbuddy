@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-03T14:24:13+08:00",
+ "generated_at": "2026-12-03T15:01:51+08:00",
  "sources": {
   "hk": "HKEX daily derivatives reports (stock & index options), official contract-size table",
   "us": "Nasdaq option chain API (China / HK ADRs >= USD 500m, Nasdaq-100 members, largest US caps, NDX index options)",
@@ -7,7 +7,7 @@
  },
  "update": {
   "policy": "每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日；已更新则立即构建，未更新则在检测到刷新后 30 分钟构建",
-  "checked_at": "2026-12-03T14:24:13+08:00",
+  "checked_at": "2026-12-03T15:01:51+08:00",
   "us_data_date": "2026-12-02",
   "us_fresh": null
  },
