@@ -1329,11 +1329,19 @@
     renderAll();
     const ok = await loadQuotes();
     if (ok) { parseLive(); renderAll(); }
-    // 每 90 秒刷新行情
+    // 每 90 秒刷新实时行情
     setInterval(async () => {
       const ok2 = await loadQuotes();
       if (ok2) { parseLive(); renderAll(); }
     }, 90000);
+    // 每 10 分钟静默拉取一次宏观快照（若上游 data.json 已更新则自动反映）
+    setInterval(async () => {
+      try {
+        const before = S.data && S.data.updated_utc;
+        await loadData(true);
+        if (S.data.updated_utc !== before) renderAll();
+      } catch (e) { }
+    }, 600000);
   }
 
   document.addEventListener('DOMContentLoaded', boot);
