@@ -441,7 +441,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 <!-- ============ BACKTEST ============ -->
 <section class="page" id="p-bt">
   <h1>策略回测 <span class="muted" style="font-size:14px;font-weight:400">利用板块拥挤度（占比 + 历史分位）进行交易</span></h1>
-  <p class="sub">板块池固定为<b>当前总市值 &gt; 1000 亿港元且成分股 &gt; 3 只</b>的 GICS 二级子行业（当前 42 个）；收益率为行业内成分股等权日收益。分位采用<b>扩张窗口</b>（仅用当日及以前数据），信号在收盘生成、次日起生效，无前视偏差。</p>
+  <p class="sub">板块池固定为<b>当前总市值 &gt; 1000 亿港元且成分股 &gt; 3 只</b>的 GICS 二级子行业（当前 42 个）；收益率为行业内成分股等权日收益。分位采用<b>扩张窗口</b>（仅用当日及以前数据），信号在收盘生成、次日起生效，无前视偏差。「阈值择时」类策略对<b>每个子行业独立</b>按分位阈值建仓/平仓（带滞回区间），未按阈值持仓时为空仓，等权组合；其余三类为横截面选股策略。</p>
 
   <div class="card pad" style="margin-bottom:16px">
     <div class="controls">
@@ -463,6 +463,11 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
           <option value="contrarian">拥挤度反转 · 买最清淡</option>
           <option value="momentum">拥挤度动量 · 买最拥挤</option>
           <option value="avoid" selected>过热回避 · 剔除分位&gt;80%后等权</option>
+          <option value="th_50_55">阈值择时 · 窄带反转 50/55（风险调整最优）</option>
+          <option value="th_35_65">阈值择时 · 回撤控制 35/65</option>
+          <option value="th_30_70">阈值择时 · 稳健经典 30/70</option>
+          <option value="th_80_95">阈值择时 · 收益最大化 80/95</option>
+          <option value="th_80_60">阈值择时 · 追高 80/60（对照）</option>
         </select>
       </label>
       <label class="small"><b>调仓周期</b>
@@ -588,6 +593,17 @@ function smooth(arr, n){
 const PREF_KEY="crowd_pref_v1", SM_KEY="crowd_smooth_v1";
 let smoothN=10;
 let btPref={mode:"avoid",period:20,k:5,cost:0.1};
+// 单行业阈值择时预设：buy/sell 为历史分位阈值(%)；dir=rev 买低卖高 / momo 买高卖低
+// 每个子行业独立判断，带滞回区间：只在穿越阈值时改变仓位，中间区间维持原状态
+const TH_PRESETS={
+  "th_50_55":{buy:50,sell:55,dir:"rev",label:"窄带反转 50/55",note:"风险调整后最优（夏普最高、回撤可控）"},
+  "th_35_65":{buy:35,sell:65,dir:"rev",label:"回撤控制 35/65",note:"回撤控制最优"},
+  "th_30_70":{buy:30,sell:70,dir:"rev",label:"稳健经典 30/70",note:"经典反转，信号更稳健"},
+  "th_80_95":{buy:80,sell:95,dir:"rev",label:"收益最大化 80/95",note:"持有为主，仅规避极端拥挤顶部"},
+  "th_80_60":{buy:80,sell:60,dir:"momo",label:"追高策略 80/60",note:"追高对照（历史表现较差）"}
+};
+function isTh(mode){ return typeof mode==="string" && mode.indexOf("th_")===0; }
+function thCfg(mode){ return TH_PRESETS[mode] || TH_PRESETS["th_50_55"]; }
 function loadPref(){
   try{ const v=+localStorage.getItem(SM_KEY); if(v>=1&&v<=22) smoothN=Math.round(v); }catch(e){}
   try{ const p=JSON.parse(localStorage.getItem(PREF_KEY)||"null"); if(p&&typeof p==="object") btPref=Object.assign(btPref,p); }catch(e){}
@@ -1035,7 +1051,23 @@ function btPctSeries(){
   });
   return out;
 }
+// 阈值择时状态机：st[t] = t 日收盘后的持仓状态(0/1)，次日生效
+// 滞回：仅在穿越买入/卖出阈值时切换，中间区间维持原状态，避免频繁交易
+function thStateSeries(p, cfg){
+  const st=new Array(N); let s=0;
+  for(let t=0;t<N;t++){
+    const v=p[t];
+    if(cfg.dir==="rev"){ if(v<=cfg.buy) s=1; else if(v>=cfg.sell) s=0; }
+    else { if(v>=cfg.buy) s=1; else if(v<=cfg.sell) s=0; }
+    st[t]=s;
+  }
+  return st;
+}
 function btTargets(pct, t){
+  if(isTh(btPref.mode)){
+    const cfg=thCfg(btPref.mode), w=1/ELIG.length;
+    return ELIG.map(ind=>thStateSeries(pct[ind],cfg)[t]*w);
+  }
   const mode=btPref.mode, K=+btPref.k;
   const arr=ELIG.map((ind,k)=>({k,p:pct[ind][t]}));
   const target=new Array(ELIG.length).fill(0);
@@ -1049,9 +1081,65 @@ function btTargets(pct, t){
   }
   return target;
 }
+// 单行业阈值择时回测：每个子行业独立按滞回规则持仓，等权组合
+// t 日收盘生成信号、t+1 日起生效；换手成本在状态切换时扣除
+function btRunThreshold(pct){
+  const cfg=thCfg(btPref.mode), cost=(+btPref.cost)/100;
+  const st={}; ELIG.forEach(ind=>st[ind]=thStateSeries(pct[ind],cfg));
+  let eq=1, bench=1, peak=1, bpeak=1, mdd=0, bmdd=0;
+  const eqC=new Array(N).fill(NaN), bC=new Array(N).fill(NaN);
+  eqC[WARM]=1; bC[WARM]=1;
+  let nSig=0, winSig=0, turnSum=0, holdDays=0;
+  const logs=[];
+  for(let t=WARM;t<N-1;t++){
+    // 状态切换 → 换手（t-1 收盘状态 -> t 收盘状态）
+    let sw=0;
+    for(const ind of ELIG){
+      const before = t>WARM ? st[ind][t-1] : 0;
+      sw += Math.abs(st[ind][t]-before);
+    }
+    const turn=sw/(2*ELIG.length);
+    turnSum+=turn;
+    const changed=sw>1e-9;
+    if(changed) nSig++;
+    eq*=Math.max(0,1-2*turn*cost);
+    // 用 t 日收盘状态持有 t+1 日收益；基准为全行业等权持有
+    let rs=0, rb=0;
+    for(const ind of ELIG){
+      const r=BT.ret[ind][t+1]||0, w=st[ind][t]/ELIG.length;
+      rs+=w*r; rb+=r; holdDays+=st[ind][t];
+    }
+    rb/=ELIG.length;
+    const pStart=eq;
+    eq*=(1+rs); bench*=(1+rb);
+    eqC[t+1]=eq; bC[t+1]=bench;
+    if(eq>peak) peak=eq;
+    if(bench>bpeak) bpeak=bench;
+    mdd=Math.min(mdd,eq/peak-1); bmdd=Math.min(bmdd,bench/bpeak-1);
+    if(changed && eq>pStart) winSig++;
+    if(changed) logs.push({t,turn,ret:eq/pStart-1,picks:ELIG.filter(ind=>st[ind][t]>0)});
+  }
+  const days=N-1-WARM;
+  const rets=[], bRets=[];
+  for(let i=WARM+1;i<N;i++){ rets.push(eqC[i]/eqC[i-1]-1); bRets.push(bC[i]/bC[i-1]-1); }
+  const mu=mean(rets), sd=Math.sqrt(rets.reduce((s,x)=>s+(x-mu)*(x-mu),0)/rets.length);
+  const bmu=mean(bRets), bsd=Math.sqrt(bRets.reduce((s,x)=>s+(x-bmu)*(x-bmu),0)/bRets.length);
+  return {
+    pct, st, cfg, eqC, bC, logs,
+    total:eqC[N-1]-1, bTotal:bC[N-1]-1,
+    ann:Math.pow(Math.max(eqC[N-1],1e-6),252/days)-1,
+    bann:Math.pow(Math.max(bC[N-1],1e-6),252/days)-1,
+    mdd, bmdd,
+    sharpe:sd>0?mu/sd*Math.sqrt(252):0,
+    bsharpe:bsd>0?bmu/bsd*Math.sqrt(252):0,
+    win:nSig?winSig/nSig:0, turn:days?turnSum/(days/252):0, nReb:nSig,
+    holdRatio:holdDays/(days*ELIG.length)
+  };
+}
 function btRun(){
   if(!ELIG.length) return null;
   const pct=btPctSeries();
+  if(isTh(btPref.mode)) return btRunThreshold(pct);
   const period=+btPref.period, cost=(+btPref.cost)/100;
   let eq=1, bench=1, peak=1, bpeak=1, mdd=0, bmdd=0;
   const eqC=new Array(N).fill(NaN), bC=new Array(N).fill(NaN);
@@ -1102,11 +1190,26 @@ function btRun(){
 }
 function strategyDesc(){
   const K=+btPref.k, P=+btPref.period;
+  if(isTh(btPref.mode)){
+    const c=thCfg(btPref.mode);
+    const cond=c.dir==="rev"
+      ? `分位 ≤ ${c.buy}% 建仓、≥ ${c.sell}% 平仓`
+      : `分位 ≥ ${c.buy}% 建仓、≤ ${c.sell}% 平仓`;
+    return `${c.label}：每个子行业独立择时，${cond}，中间区间维持原仓位（滞回），等权持有在手行业；${c.note}。此模式按日监控信号，不使用持仓数与调仓周期。`;
+  }
   if(btPref.mode==="momentum") return `动量策略：每 ${P} 个交易日选取平滑占比历史分位最高的 ${K} 个子行业等权持有，押注资金持续集中带来的趋势延续。`;
   if(btPref.mode==="avoid") return `过热回避策略：每 ${P} 个交易日剔除历史分位 > 80% 的过热板块，对其余合格板块等权持有，规避拥挤踩踏（此模式不使用持仓数）。`;
   return `反转策略：每 ${P} 个交易日选取平滑占比历史分位最低（最清淡）的 ${K} 个子行业等权持有，博弈低拥挤板块的均值回归。`;
 }
 function signalTag(ind, p, picks){
+  if(isTh(btPref.mode)){
+    const c=thCfg(btPref.mode);
+    const inBuy = c.dir==="rev" ? p<=c.buy : p>=c.buy;
+    const inSell= c.dir==="rev" ? p>=c.sell : p<=c.sell;
+    if(inBuy) return `<span class="tag ${c.dir==="momo"?"hot":"cold"}">买入区</span>`;
+    if(inSell) return '<span class="tag hot">卖出区</span>';
+    return picks.has(ind)?'<span class="tag">持仓中</span>':'<span class="tag sec">空仓观望</span>';
+  }
   if(btPref.mode==="momentum") return picks.has(ind)?'<span class="tag hot">动量买入</span>':'<span class="tag">观望</span>';
   if(btPref.mode==="avoid") return picks.has(ind)?'<span class="tag">等权持有</span>':'<span class="tag hot">过热回避</span>';
   if(picks.has(ind)) return '<span class="tag cold">低配买入</span>';
@@ -1116,9 +1219,13 @@ function signalTag(ind, p, picks){
 function renderRecommendation(){
   const el=document.getElementById("rec-body"); if(!el) return;
   if(!BT_RESULT) BT_RESULT=btRun();
+  const sub=document.getElementById("rec-sub");
+  if(sub) sub.textContent=isTh(btPref.mode)
+    ? `当前策略：${thCfg(btPref.mode).label} · 单行业阈值择时，分位穿越阈值时买卖。`
+    : "结合拥挤度横截面策略与当前板块信号自动生成。";
   document.getElementById("rec-asof").textContent=`· ${D.asof} 数据 · ${smoothN} 日平滑 · ${metricName()}口径`;
   if(!BT_RESULT){ el.innerHTML='<div class="muted small">暂无可交易的板块数据。</div>'; return; }
-  const R=BT_RESULT, pct=R.pct;
+  const R=BT_RESULT, pct=R.pct, th=isTh(btPref.mode), cfg=th?thCfg(btPref.mode):null;
   const tgt=btTargets(pct,N-1);
   const picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
   const scored=ELIG.map((ind,k)=>({ind,k,p:pct[ind][N-1],cur:IND_STATS[ind].cur,cap:D.mcap[ind]||0,n:D.mcapN[ind]||0}));
@@ -1126,17 +1233,34 @@ function renderRecommendation(){
   const stance=avgP>=65?{cls:"def",txt:"防御",pos:"40%",note:"板块整体处于高拥挤区，建议降低仓位、优先控制回撤。"}
              :avgP<=35?{cls:"agg",txt:"进攻",pos:"80%",note:"板块整体成交清淡，逆向布局窗口开启，可适度提高仓位。"}
              :{cls:"neu",txt:"中性",pos:"60%",note:"拥挤度处于历史中枢，建议维持均衡配置、精选结构。"};
-  const buyPool=scored.filter(o=>picks.has(o.ind));
-  buyPool.sort((a,b)=>btPref.mode==="contrarian"?a.p-b.p:b.p-a.p);
-  const buys=buyPool.slice(0,5);
-  const warn=scored.slice().sort((a,b)=>btPref.mode==="momentum"?(a.p-b.p):(b.p-a.p)).slice(0,5);
-  const nextIdx=R.logs.length?R.logs[R.logs.length-1].t+(+btPref.period):WARM;
-  const nextDate=nextIdx>=N-1?"下一交易日":(DATES[nextIdx]||D.asof);
-  const line=(o,color)=>`<div class="rec-line"><span class="nm" title="${o.ind}">${o.ind}</span>
+  const line=(o,color,tag)=>`<div class="rec-line"><span class="nm" title="${o.ind}">${o.ind}${tag?` <span style="font-size:10px;color:var(--ink3)">${tag}</span>`:""}</span>
       <span class="p" style="color:${color}">${o.p.toFixed(0)}%</span></div>`;
-  const buyTitle=btPref.mode==="momentum"?"动量买入 · 分位最高":
-                  btPref.mode==="avoid"?"组合持仓（等权）· 分位较高":"策略建议持仓 · 分位最低";
-  const buyColor=btPref.mode==="contrarian"?"var(--cold)":"var(--hot)";
+  let buyTitle, buyColor, buys, warnTitle, warnColor, warn, extraLine;
+  if(th){
+    const inBuy=scored.filter(o=>cfg.dir==="rev"?o.p<=cfg.buy:o.p>=cfg.buy);
+    const inSell=scored.filter(o=>cfg.dir==="rev"?o.p>=cfg.sell:o.p<=cfg.sell);
+    inBuy.sort((a,b)=>cfg.dir==="rev"?a.p-b.p:b.p-a.p);
+    inSell.sort((a,b)=>cfg.dir==="rev"?b.p-a.p:a.p-b.p);
+    buyTitle=`买入区 · 分位${cfg.dir==="rev"?"≤":"≥"}${cfg.buy}%`;
+    buyColor=cfg.dir==="momo"?"var(--hot)":"var(--cold)";
+    buys=inBuy.slice(0,6).map(o=>line(o,buyColor,picks.has(o.ind)?"持仓":"待建仓"));
+    warnTitle=`卖出区 · 分位${cfg.dir==="rev"?"≥":"≤"}${cfg.sell}%`;
+    warnColor=cfg.dir==="rev"?"var(--hot)":"var(--cold)";
+    warn=inSell.slice(0,6);
+    extraLine=`<div class="rec-line"><span>当前持仓行业</span><span class="p">${picks.size} / ${ELIG.length}</span></div>`;
+  }else{
+    const buyPool=scored.filter(o=>picks.has(o.ind));
+    buyPool.sort((a,b)=>btPref.mode==="contrarian"?a.p-b.p:b.p-a.p);
+    buys=buyPool.slice(0,5).map(o=>line(o,btPref.mode==="contrarian"?"var(--cold)":"var(--hot)"));
+    warn=scored.slice().sort((a,b)=>btPref.mode==="momentum"?(a.p-b.p):(b.p-a.p)).slice(0,5);
+    buyTitle=btPref.mode==="momentum"?"动量买入 · 分位最高":
+              btPref.mode==="avoid"?"组合持仓（等权）· 分位较高":"策略建议持仓 · 分位最低";
+    warnTitle=btPref.mode==="momentum"?"清淡预警 · 分位最低":"拥挤预警 · 分位最高";
+    warnColor=btPref.mode==="momentum"?"var(--cold)":"var(--hot)";
+    const nextIdx=R.logs.length?R.logs[R.logs.length-1].t+(+btPref.period):WARM;
+    const nextDate=nextIdx>=N-1?"下一交易日":(DATES[nextIdx]||D.asof);
+    extraLine=`<div class="rec-line"><span>下次调仓日</span><span class="p">${nextDate}</span></div>`;
+  }
   el.innerHTML=`
     <div class="rec-col">
       <h4>市场判断</h4>
@@ -1144,24 +1268,26 @@ function renderRecommendation(){
       <div class="rec-note">${stance.note}</div>
       <div class="rec-line"><span>合格子行业</span><span class="p">${ELIG.length} 个</span></div>
       <div class="rec-line"><span>平均历史分位</span><span class="p">${avgP.toFixed(0)}%</span></div>
-      <div class="rec-line"><span>下次调仓日</span><span class="p">${nextDate}</span></div>
+      ${extraLine}
       <div class="rec-line"><span>策略年化(回测)</span><span class="p" style="color:${R.ann>=0?"var(--hot)":"var(--cold)"}">${(R.ann*100).toFixed(1)}%</span></div>
     </div>
     <div class="rec-col buy">
       <h4>${buyTitle}</h4>
-      ${buys.length?buys.map(o=>line(o,buyColor)).join(""):'<div class="rec-note">暂无持仓信号</div>'}
+      ${buys.length?buys.join(""):'<div class="rec-note">暂无行业进入买入区</div>'}
     </div>
     <div class="rec-col avoid">
-      <h4>${btPref.mode==="momentum"?"清淡预警":"拥挤预警"} · 分位${btPref.mode==="momentum"?"最低":"最高"}</h4>
-      ${warn.map(o=>line(o,btPref.mode==="momentum"?"var(--cold)":"var(--hot)")).join("")}
+      <h4>${warnTitle}</h4>
+      ${warn.length?warn.map(o=>line(o,warnColor)).join(""):'<div class="rec-note">暂无行业进入卖出区</div>'}
     </div>`;
 }
 function renderBacktest(){
   if(!ELIG.length) return;
   BT_RESULT=btRun();
   const R=BT_RESULT;
+  const th=isTh(btPref.mode);
   ["mode","period","k","cost"].forEach(k=>{ const e=document.getElementById("bt-"+k); if(e) e.value=String(btPref[k]); });
-  document.getElementById("bt-k").disabled=(btPref.mode==="avoid");
+  document.getElementById("bt-k").disabled=(btPref.mode==="avoid"||th);
+  document.getElementById("bt-period").disabled=th;
   document.getElementById("bt-desc").textContent=strategyDesc();
   const sgn=v=>(v>=0?"pos":"neg");
   const pctV=v=>(v*100).toFixed(1)+"%";
@@ -1171,8 +1297,8 @@ function renderBacktest(){
     <div class="btm"><div class="lbl">基准年化(等权)</div><div class="val sm ${sgn(R.bann)}">${pctV(R.bann)}</div></div>
     <div class="btm"><div class="lbl">最大回撤</div><div class="val sm neg">${pctV(R.mdd)}</div></div>
     <div class="btm"><div class="lbl">夏普比率</div><div class="val sm">${R.sharpe.toFixed(2)}</div></div>
-    <div class="btm"><div class="lbl">调仓胜率 / 次数</div><div class="val sm">${(R.win*100).toFixed(0)}% <small>/ ${R.nReb}</small></div></div>`;
-  document.getElementById("bt-curve-note").textContent=`· ${DATES[WARM]} 起 · 年均单边换手 ${(R.turn*100).toFixed(0)}% · 成本 ${btPref.cost}%`;
+    <div class="btm"><div class="lbl">${th?"信号胜率 / 次数":"调仓胜率 / 次数"}</div><div class="val sm">${(R.win*100).toFixed(0)}% <small>/ ${R.nReb}</small></div></div>`;
+  document.getElementById("bt-curve-note").textContent=`· ${DATES[WARM]} 起 · 年均单边换手 ${(R.turn*100).toFixed(0)}%${th?` · 平均持仓 ${(R.holdRatio*100).toFixed(0)}%`:""} · 成本 ${btPref.cost}%`;
 
   const xs=DATES.slice(WARM);
   const o1=baseOpt();
