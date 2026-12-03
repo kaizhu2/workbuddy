@@ -202,7 +202,7 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
       </div>
       <div class="panel pad">
         <p class="ptitle">资金 — 价格 四象限</p>
-        <p class="psub">气泡大小 = 日均成交额，颜色 = 模型评分（红偏多 / 绿偏空）</p>
+        <p class="psub">横轴 = 20 日资金强度 %，纵轴 = 20 日涨跌 %；气泡大小 = 日均成交额，颜色 = 模型评分（红偏多 / 绿偏空）</p>
         <div id="chartQuad" class="chart"></div>
       </div>
     </div>
@@ -350,10 +350,8 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
     grid:{left:52,right:26,top:24,bottom:40},
     tooltip:{formatter:function(p){var c=p.data.c;
       return '<b>'+c.short+'</b><br>20 日强度 '+c.intensity20.toFixed(1)+'%<br>20 日涨跌 '+sgn(c.bench.r20,2)+'%<br>日均成交额 '+n(c.amt_daily,1)+' 亿<br>评分 '+c.score.toFixed(2)+' · '+c.verdict;}},
-    xAxis:Object.assign({}, AX, {type:'value', name:'资金强度 %', nameTextStyle:{color:INK3,fontSize:10.5},
-      nameLocation:'middle', nameGap:24, axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'}}),
-    yAxis:Object.assign({}, AX, {type:'value', name:'20日涨跌 %', nameTextStyle:{color:INK3,fontSize:10.5},
-      axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'}}),
+    xAxis:Object.assign({}, AX, {type:'value', axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'}}),
+    yAxis:Object.assign({}, AX, {type:'value', axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'}}),
     series:[{type:'scatter',
       data:C.map(function(c){return {value:[c.intensity20, c.bench.r20], c:c,
         symbolSize: 14 + 30*Math.sqrt(c.amt_daily/maxAmt),
@@ -361,7 +359,7 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
           borderColor:'#fff', borderWidth:1.5}};}),
       label:{show:true, position:'top', fontSize:10.5, color:INK2, fontWeight:600,
         formatter:function(p){return p.data.c.short;}},
-      labelLayout:{hideOverlap:true},
+      labelLayout:{hideOverlap:true, moveOverlap:'shiftY'},
       markLine:{silent:true, symbol:'none', lineStyle:{color:'#dfe4e9',type:'dashed'},
         data:[{xAxis:0},{yAxis:0}]}
     }],
@@ -372,7 +370,7 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
   var inC = S.top_in, outC = S.top_out;
   var usF20 = S.by_mkt.US.f20, cnF20 = S.by_mkt.CN.f20, hkF20 = S.by_mkt.HK.f20;
   document.getElementById('overviewText').innerHTML =
-    '<p><b>过去 20 个交易日，钱在整体离场，但最近 5 天掉头了。</b>11 类合计 20 日净流出 <b>'+sgn(S.total_f20,0)+' 亿元</b>，'+
+    '<p><b>过去 20 个交易日，钱在整体离场，但最近 5 天掉头了。</b>11 类合计 20 日净流出 <b>'+n(Math.abs(S.total_f20),0)+' 亿元</b>，'+
     '而近 5 日转为净流入 <b>'+sgn(S.total_f5,0)+' 亿元</b>。这种“中期失血、短期回补”的组合，通常出现在一轮调整的尾部——不是趋势已经反转，而是卖压暂时耗尽。</p>'+
     '<p><b>流出的主力是美股（'+sgn(usF20,0)+' 亿）和港股（'+sgn(hkF20,0)+' 亿）。</b>'+
     '其中 <b>'+outC[0].short+'</b> 20 日净流出 <b>'+n(Math.abs(outC[0].f20),0)+' 亿</b>（强度 '+outC[0].i20.toFixed(1)+'%）、'+
@@ -571,14 +569,14 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
     '弹性已经打出来了，但两者都还在 MA60 下方（偏离 '+C.filter(function(x){return x.key==='a_chinext';})[0].dev60.toFixed(1)+'% / '+C.filter(function(x){return x.key==='a_star';})[0].dev60.toFixed(1)+'%），'+
     '属于<b>超跌反弹的第一段</b>，还不是趋势。</p>'+
     '<h3>主线二：贵金属与加密的“拥挤交易”正在瓦解</h3>'+
-    '<p><b>美股黄金</b> 20 日净流出 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].f20,0)+' 亿（强度 '+C.filter(function(x){return x.key==='us_gold';})[0].intensity20.toFixed(1)+'%），'+
-    '<b>美股 BTC</b> 净流出 '+sgn(C.filter(function(x){return x.key==='us_btc';})[0].f20,0)+' 亿，BTC 20 日 '+sgn(C.filter(function(x){return x.key==='us_btc';})[0].bench.r20,2)+'%，'+
+    '<p><b>美股黄金</b> 20 日净流出 '+n(Math.abs(C.filter(function(x){return x.key==='us_gold';})[0].f20),0)+' 亿（强度 '+C.filter(function(x){return x.key==='us_gold';})[0].intensity20.toFixed(1)+'%），'+
+    '<b>美股 BTC</b> 净流出 '+n(Math.abs(C.filter(function(x){return x.key==='us_btc';})[0].f20),0)+' 亿，BTC 20 日 '+sgn(C.filter(function(x){return x.key==='us_btc';})[0].bench.r20,2)+'%，'+
     '已跌破 MA60 '+C.filter(function(x){return x.key==='us_btc';})[0].dev60.toFixed(1)+'%。'+
     '注意细节：黄金 5 日已转为净流入 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].f5,0)+' 亿、价格 5 日 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].bench.r5,2)+'%，'+
     '是<b>止跌而非反转</b>——真正的反转需要看到 20 日资金强度由负转正，目前还差得远。</p>'+
     '<h3>主线三：港股的杀跌还没结束</h3>'+
-    '<p><b>港股指数</b> 20 日净流出 '+sgn(C.filter(function(x){return x.key==='hk_index';})[0].f20,0)+' 亿、'+
-    '<b>港股科技</b> 净流出 '+sgn(C.filter(function(x){return x.key==='hk_tech';})[0].f20,0)+' 亿，恒生科技 20 日 '+sgn(C.filter(function(x){return x.key==='hk_tech';})[0].bench.r20,2)+'%。'+
+    '<p><b>港股指数</b> 20 日净流出 '+n(Math.abs(C.filter(function(x){return x.key==='hk_index';})[0].f20),0)+' 亿、'+
+    '<b>港股科技</b> 净流出 '+n(Math.abs(C.filter(function(x){return x.key==='hk_tech';})[0].f20),0)+' 亿，恒生科技 20 日 '+sgn(C.filter(function(x){return x.key==='hk_tech';})[0].bench.r20,2)+'%。'+
     '5 日虽有 '+sgn(C.filter(function(x){return x.key==='hk_index';})[0].f5,0)+' 亿回流，但价格只在 MA20 下方 '+Math.abs(C.filter(function(x){return x.key==='hk_index';})[0].bench.dev20).toFixed(1)+'% 处挣扎，'+
     '属于空头趋势里的技术性修复。港股的问题是<b>缺少增量资金</b>，而不是估值太贵——这类下跌通常以时间换空间，不会 V 型。</p>'+
     '<h3>未来 2–4 周的情景推演</h3>'+
