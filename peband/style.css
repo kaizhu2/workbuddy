@@ -129,7 +129,9 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 
 @media(max-width:860px){
   .kpis{grid-template-columns:repeat(2,1fr)}
-  .asof{display:none}
+  .asof span:not(#liveTag){display:none}
+  .asof{gap:8px}
+  .asof .btn.tiny{padding:3px 8px}
   .chart{height:320px}
   .detail-head{flex-wrap:wrap;gap:6px}
   .legend{font-size:10px;gap:8px;line-height:1.8}
@@ -143,3 +145,11 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   font-size:13px;padding:9px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:.22s;z-index:99;
   box-shadow:0 6px 20px rgba(0,0,0,.18)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* 实时数据相关 */
+.src.err{background:#fbeceb;color:#a33229}
+.btn.tiny{padding:4px 10px;font-size:12px;border-radius:6px;line-height:1.5}
+.srcline{font-size:12px;color:var(--ink2);line-height:1.6}
+.srcline span{color:var(--ink3);font-size:11px}
+.chip i{font-style:normal;font-size:10px;color:var(--ink3);margin-left:5px;font-variant-numeric:tabular-nums}
+.chip.on i{color:rgba(255,255,255,.72)}

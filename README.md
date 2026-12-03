@@ -18,7 +18,7 @@ from GitHub Pages; no build step, no server.
 | `/ETF/cn/` | A股 ETF | A股 6 类 ETF 逐类拆解（大盘/创业板/科创/小盘/医药/芯片），每类展示成交额最大的成分品种 |
 | `/ETF/hk/` | 港股 ETF | 港股 3 类 ETF 逐类拆解（医药/科技/指数） |
 | `/ETF/us/` | 美股 ETF | 美股 2 类 ETF 逐类拆解（BTC/黄金） |
-| `/peband/` | 估值带 · Valuation Band | 72 只港股核心样本的 Forward PE / PS / PB 估值带：三个倍数统一为**未来 12 个月（NTM）**口径，倍数 = 实时价 ÷ 每股 NTM 基本面；含 5 年分位、同业分位、季度 / 半年度 EPS |
+| `/peband/` | 估值带 · Valuation Band | 72 只港股的 Forward PE / PS / PB 估值带，**全实时**：价格取腾讯行情、一致预期取 TradingView，浏览器直接请求，无本地快照 |
 
 ## Technical terminal (any ticker)
 
@@ -40,35 +40,31 @@ universe. Weights are still the AI-group weights, so read the backtests accordin
 
 `https://kaizhu2.github.io/workbuddy/peband/`
 
-72 names: 51 from HSI + 30 from HSTECH, de-duplicated. Three multiples, all **forward
-12-month (NTM)**:
+72 names (51 HSI + 30 HSTECH, de-duplicated). **No snapshot is shipped** — the page fetches
+everything in the browser, so it stays live on a static host:
 
-| Metric | Per-share NTM fundamental | Source of the forward part |
+| Data | Source | Notes |
 |---|---|---|
-| Forward PE | NTM EPS | analyst consensus (stockanalysis.com `Forward PE`) |
-| Forward PS | TTM revenue/share × (1 + next-FY revenue growth consensus) | forecast page, 68/72 covered |
-| Forward PB | TTM book/share × (1 + ROE × (1 − payout)) | retained-earnings roll-forward |
+| Price, quote time | Tencent `qt.gtimg.cn` | GBK, 30 symbols per request, refreshed every 60s |
+| Forward EPS / revenue, TTM EPS / revenue, book value/share, ROE, dividend yield, 52w range | TradingView `scanner.tradingview.com/hongkong/scan` | POST as `text/plain` to dodge the preflight (it only allows `Referer, Accept`), 72 symbols per request |
+| 61 monthly closes | Tencent `web.ifzq.gtimg.cn` | per symbol, concurrency 5, cached 12h in localStorage |
 
-All three divide the **same price** by **one per-share fundamental set**, so
-`price = multiple × fundamental` holds on every row (checked, 0 rows off by >2%). When the
-price refreshes or you switch ticker, multiple, percentile and the band's current point are
-recomputed together — there is no "price from one source, multiple from another" mismatch.
+Three multiples, all forward 12-month, all `price ÷ per-share NTM fundamental`:
 
-- **Prices**: CNBC live quotes. The bundled Node server exposes `/api/quotes` (one request
-  for all 72 names); on static hosting the first probe fails and the page silently falls
-  back to the snapshot price.
-- **History**: 61 monthly closes (2021-11 → 2026-11) from the CNBC chart API, `src/price_hist.py`.
-- **5-year percentile** = where today's price sits among those 61 months. Multiples scale
-  exactly with price, so this is also the 5-year percentile of the current multiple — free
-  data has no historical consensus, so a true historical forward multiple cannot be rebuilt.
-- **Peer percentile** = where the current multiple sits in the 72-name cross-section.
-- **EPS chart**: only 4 names (0700, 0005, 9998, 1024) have quarterly disclosures that align
-  with TTM EPS and can be plotted; the rest show only the next two quarters, derived as
-  `NTM EPS ÷ 4` so that `4 × quarterly = NTM EPS` stays consistent with Forward PE.
+- **Forward PE** = price ÷ next-FY consensus EPS
+- **Forward PS** = price ÷ (next-FY consensus revenue ÷ shares)
+- **Forward PB** = price ÷ (BVPS × (1 + ROE × (1 − payout))), payout = dividend yield × TTM PE
 
-Regenerate the snapshot: `cd peband/src && python3 gen_snapshot.py` (writes `../data/snapshot.json`
-and `snapshot.js`). `fetch_fundamentals.py` and `fetch_rev_growth.py` refresh the raw pulls.
+Because all three divide the same live price, `price = multiple × fundamental` holds on every
+row, and switching ticker or refreshing the quote recomputes multiple, percentile and the band's
+current point together.
 
+- **5y percentile**: where the current multiple sits in 61 months of real monthly closes.
+- **Peer percentile**: where it sits in the 72-name cross-section.
+- **Peer distribution**: histogram of the current index's multiples, current name highlighted.
+
+Multiples above 300x are treated as meaningless (consensus EPS near zero, e.g. Meituan) and
+shown as `—` with the reason in the subtitle.
 
 ## Execution assumptions
 
