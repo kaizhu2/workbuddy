@@ -25,25 +25,11 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .logo i{width:9px;height:9px;border-radius:2px;background:var(--long);display:inline-block;
   box-shadow:0 0 0 3px rgba(200,50,43,.13)}
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
-nav{display:flex;gap:2px;margin-left:6px;flex-wrap:wrap}
-nav a{border:0;background:transparent;color:var(--ink2);padding:7px 13px;border-radius:7px;
-  font-size:13px;transition:.15s}
-nav a:hover{background:var(--line2);color:var(--ink)}
-nav a.on{background:var(--ink);color:#fff;font-weight:600}
-.asof{margin-left:auto;font-size:12px;color:var(--ink3);display:flex;gap:14px;align-items:center}
-.asof b{color:var(--ink);font-weight:600}
-
-/* hero */
-.hero{padding:44px 0 10px;max-width:820px}
 .eyebrow{font-size:11px;letter-spacing:1.4px;color:var(--ink3);font-weight:700;text-transform:uppercase}
-h1{font-size:34px;line-height:1.25;margin:10px 0 10px;letter-spacing:-.9px;font-weight:700}
-h1 em{font-style:normal;color:var(--ink)}
-.hero p{font-size:14.5px;color:var(--ink2);margin:0;max-width:720px;line-height:1.8}
-.hero p b{color:var(--ink)}
 
 /* nav cards — 页面中央的大卡片导航 */
-.navcards{max-width:1000px;margin:30px auto 8px}
-.navcards .lead{text-align:center;margin-bottom:18px}
+.navcards{max-width:1000px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;justify-content:center;padding:40px 0}
+.navcards .lead{text-align:center;margin-bottom:22px}
 .navcards .lead .eyebrow{display:block}
 .navcards .lead h2{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:6px 0 0}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin:0}
@@ -76,19 +62,6 @@ h1 em{font-style:normal;color:var(--ink)}
   color:var(--blue);font-weight:600}
 .cfoot span{transition:.15s}
 .card:hover .cfoot span{transform:translateX(3px)}
-
-/* strip */
-.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:26px 0 0}
-@media(max-width:820px){.strip{grid-template-columns:repeat(2,1fr)}}
-.st{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:13px 15px;box-shadow:var(--shadow)}
-.st .k{font-size:11px;color:var(--ink3);letter-spacing:.3px}
-.st .v{font-size:20px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums;margin-top:2px}
-.st .s{font-size:11px;color:var(--ink3);margin-top:2px}
-
-.note{background:#f2f6fb;border:1px solid #dbe6f2;border-radius:10px;padding:12px 15px;font-size:12.5px;
-  line-height:1.85;color:var(--ink2);margin-top:26px}
-.note b{color:var(--ink)}
-.foot{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3);line-height:1.85}
 </style>
 </head>
 <body>
@@ -96,20 +69,10 @@ h1 em{font-style:normal;color:var(--ink)}
 <header>
   <div class="hd">
     <div class="logo" style="cursor:default"><i></i>HK RESEARCH DESK <span>港股研究终端</span></div>
-    <div class="asof"><span>五个独立终端 · <b>同一套数据口径</b></span></div>
   </div>
 </header>
 
 <div class="wrap">
-
-<div class="hero">
-  <div class="eyebrow">Hong Kong Research Desk</div>
-  <h1>五个终端，<em>一条从信号到执行的路</em></h1>
-  <p>技术面负责<b>单只股票现在能不能碰</b>，股票多空负责<b>同一行业内该买谁、该空谁</b>，
-     期权负责<b>事件前后波动率贵不贵</b>，拥挤度负责<b>板块交易是否已经过热</b>，
-     估值带负责<b>当前估值处在历史的什么位置</b>。
-     五者共用港股日线、行业分类与交易成本假设，可以互相验证，而不是各说各话。</p>
-</div>
 
 <div class="navcards">
   <div class="lead"><span class="eyebrow">Select a terminal</span><h2>选择一个终端</h2></div>
@@ -187,23 +150,6 @@ h1 em{font-style:normal;color:var(--ink)}
     <div class="cfoot">进入终端 <span>→</span></div>
   </a>
 </div>
-</div>
-
-<div class="strip">
-  <div class="st"><div class="k">技术面覆盖</div><div class="v">任意港股</div><div class="s">浏览器端即时计算</div></div>
-  <div class="st"><div class="k">多空配对池</div><div class="v">11 个一级行业</div><div class="s">行业内配对优先</div></div>
-  <div class="st"><div class="k">批量查询</div><div class="v">21 只</div><div class="s">完整离线报告</div></div>
-  <div class="st"><div class="k">调仓频率</div><div class="v">每周</div><div class="s">首日均价成交</div></div>
-</div>
-
-<div class="note">
-  <b>怎么用：</b>先用「技术面」确认单只标的的趋势与位置；再到「股票多空」看它在所属一级行业里是 funding long 还是 funding short；
-  最后用「期权」确认事件窗口的波动率是否已经把预期打满，再用「估值带」看当前估值处在历史什么位置。<b>批量查询</b>入口在技术面终端的导航栏里，保留离线管线的完整结果。
-</div>
-
-<div class="foot">
-  数据来源：腾讯财经日线、香港交易所卖空成交与淡仓申报、东方财富港股财务与行业分类、HKEXnews 公告；估值带模块采用 Yahoo Finance。<br>
-  本站为量化研究演示，不构成投资建议。历史统计规律不保证未来有效，任何交易请结合基本面与风险管理。
 </div>
 
 </div>
