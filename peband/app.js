@@ -421,13 +421,23 @@ function renderBandChart(d, band) {
   const curData = Array(band.series.length).fill(null);
   curData[band.series.length - 1] = +band.current.toFixed(3);
 
-  // 坐标范围同时覆盖分位带与当前点，避免当前值被裁掉；小数位随量级调整（PB 常 <1）
-  const span = Math.max(b.p90 - b.p10, Math.abs(band.current) * 0.05, 0.01);
+  // 坐标范围覆盖分位带与序列极值，并取整到「好看」的刻度步长，
+  // 否则 ECharts 会把 min/max 原值也画成刻度，出现 1.7x / 12.7x 这种毛边
   const seriesMax = Math.max.apply(null, mult);
   const seriesMin = Math.min.apply(null, mult);
-  const lo = +(Math.min(b.p10, band.current, seriesMin) - span * 0.18).toFixed(4);
-  const hi = +(Math.max(b.p90, band.current, seriesMax) + span * 0.14).toFixed(4);
-  const decimals = hi < 3 ? 2 : hi < 12 ? 1 : 0;
+  const rawLo = Math.min(b.p10, band.current, seriesMin);
+  const rawHi = Math.max(b.p90, band.current, seriesMax);
+  const pad = Math.max((rawHi - rawLo) * 0.08, Math.abs(rawHi) * 0.01, 1e-6);
+  const niceStep = x => {
+    const p10 = Math.pow(10, Math.floor(Math.log10(x)));
+    const n = x / p10;
+    const m = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
+    return m * p10;
+  };
+  const step = niceStep((rawHi - rawLo + 2 * pad) / 5);
+  const lo = +(Math.floor((rawLo - pad) / step) * step).toFixed(6);
+  const hi = +(Math.ceil((rawHi + pad) / step) * step).toFixed(6);
+  const decimals = step >= 1 ? (Number.isInteger(step) ? 0 : 1) : step >= 0.1 ? 1 : 2;
 
   const hideNames = new Set(['band-base', 'P10-P25', 'P25-P50', 'P50-P75', 'P75-P90']);
   const bandLayer = (name, value, color, opacity) => ({
@@ -464,8 +474,7 @@ function renderBandChart(d, band) {
     yAxis: [
       {
         type: 'value', scale: true, name: band.label,
-        min: lo !== null ? lo : undefined,
-        max: hi !== null ? hi : undefined,
+        min: lo, max: hi, interval: step,
         nameTextStyle: { color: '#6b7580', fontSize: 11, align: 'left' },
         axisLabel: { color: '#6b7580', fontSize: 10, formatter: v => fmt(v, decimals) + 'x' },
         splitLine: { lineStyle: { color: '#eef1f4' } },
