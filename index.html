@@ -8,7 +8,7 @@
 :root{
   --bg:#f6f7f9; --panel:#ffffff; --ink:#101418; --ink2:#3d4750; --ink3:#6b7580;
   --line:#e3e6ea; --line2:#eef1f4;
-  --long:#c8322b; --short:#1f8a5f; --gold:#a9812f; --blue:#2b5f8a;
+  --long:#c8322b; --short:#1f8a5f; --gold:#a9812f; --blue:#2b5f8a; --purple:#5b4a8a;
   --shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.05);
 }
 *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
@@ -41,17 +41,22 @@ h1 em{font-style:normal;color:var(--ink)}
 .hero p{font-size:14.5px;color:var(--ink2);margin:0;max-width:720px;line-height:1.8}
 .hero p b{color:var(--ink)}
 
-/* cards */
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:30px 0 8px}
-@media(max-width:960px){.grid{grid-template-columns:1fr}}
+/* nav cards — 页面中央的大卡片导航 */
+.navcards{max-width:1000px;margin:30px auto 8px}
+.navcards .lead{text-align:center;margin-bottom:18px}
+.navcards .lead .eyebrow{display:block}
+.navcards .lead h2{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:6px 0 0}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin:0}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
-  padding:22px 22px 20px;position:relative;overflow:hidden;display:flex;flex-direction:column;
-  transition:.18s;color:var(--ink)}
+  padding:24px 24px 22px;position:relative;overflow:hidden;display:flex;flex-direction:column;
+  min-height:168px;transition:.18s;color:var(--ink)}
 .card:hover{transform:translateY(-2px);border-color:#cfd6dd;box-shadow:0 2px 4px rgba(16,20,24,.05),0 14px 34px rgba(16,20,24,.10)}
 .card::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:var(--line)}
 .card.c1::before{background:var(--long)}
 .card.c2::before{background:var(--gold)}
 .card.c3::before{background:var(--blue)}
+.card.c4::before{background:var(--purple)}
 .cnum{font-size:11px;letter-spacing:1.2px;color:var(--ink3);font-weight:700}
 .ct{font-size:19px;font-weight:700;letter-spacing:-.3px;margin:8px 0 2px}
 .ce{font-size:11px;color:var(--ink3);letter-spacing:.6px;text-transform:uppercase}
@@ -64,6 +69,7 @@ h1 em{font-style:normal;color:var(--ink)}
 .tag.sh{background:rgba(31,138,95,.09);color:var(--short)}
 .tag.gd{background:rgba(169,129,47,.10);color:var(--gold)}
 .tag.bl{background:rgba(43,95,138,.09);color:var(--blue)}
+.tag.pu{background:rgba(91,74,138,.10);color:var(--purple)}
 .cfoot{margin-top:auto;padding-top:16px;display:flex;align-items:center;gap:8px;font-size:12.5px;
   color:var(--blue);font-weight:600}
 .cfoot span{transition:.15s}
@@ -87,14 +93,7 @@ h1 em{font-style:normal;color:var(--ink)}
 
 <header>
   <div class="hd">
-    <div class="logo"><i></i>HK RESEARCH DESK <span>港股研究终端</span></div>
-    <nav>
-      <a class="on" href="./index.html">总览</a>
-      <a href="./technical/">技术面</a>
-      <a href="./stock/">股票多空</a>
-      <a href="./option/">期权</a>
-      <a href="./crowding/">拥挤度</a>
-    </nav>
+    <div class="logo" style="cursor:default"><i></i>HK RESEARCH DESK <span>港股研究终端</span></div>
     <div class="asof"><span>四个独立终端 · <b>同一套数据口径</b></span></div>
   </div>
 </header>
@@ -103,12 +102,14 @@ h1 em{font-style:normal;color:var(--ink)}
 
 <div class="hero">
   <div class="eyebrow">Hong Kong Research Desk</div>
-  <h1>三个终端，<em>一条从信号到执行的路</em></h1>
+  <h1>四个终端，<em>一条从信号到执行的路</em></h1>
   <p>技术面负责<b>单只股票现在能不能碰</b>，股票多空负责<b>同一行业内该买谁、该空谁</b>，
-     期权负责<b>事件前后波动率贵不贵</b>。三者共用港股日线、行业分类与交易成本假设，
-     可以互相验证，而不是各说各话。</p>
+     期权负责<b>事件前后波动率贵不贵</b>，拥挤度负责<b>板块交易是否已经过热</b>。
+     四者共用港股日线、行业分类与交易成本假设，可以互相验证，而不是各说各话。</p>
 </div>
 
+<div class="navcards">
+  <div class="lead"><span class="eyebrow">Select a terminal</span><h2>选择一个终端</h2></div>
 <div class="grid">
   <a class="card c1" href="./technical/">
     <div class="cnum">01 / TECHNICAL</div>
@@ -153,6 +154,21 @@ h1 em{font-style:normal;color:var(--ink)}
     </div>
     <div class="cfoot">进入终端 <span>→</span></div>
   </a>
+
+  <a class="card c4" href="./crowding/">
+    <div class="cnum">04 / CROWDING</div>
+    <div class="ct">市场拥挤度</div>
+    <div class="ce">Crowding Monitor</div>
+    <div class="cd">不看价格看<b>成交占比的历史分位</b>：按 GICS 二级行业追踪成交额占全市场比例，
+      标注严重拥挤与清淡板块，支持自定义主题组合，判断<b>共识是否过度集中</b>。</div>
+    <div class="tags">
+      <span class="tag pu">成交占比</span>
+      <span class="tag">历史分位</span>
+      <span class="tag">自定义主题</span>
+    </div>
+    <div class="cfoot">进入终端 <span>→</span></div>
+  </a>
+</div>
 </div>
 
 <div class="strip">
