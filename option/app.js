@@ -211,8 +211,15 @@
         if (!changed) {
           S.lastCheck = new Date();
           if (manual) {
-            msg("已是最新：港股 " + (m.hk_trade_date || "–") + " · 美股 " + (m.us_trade_date || "–") +
-                "（构建于 " + (m.generated_at || "").replace("T", " ").slice(0, 16) + "）", "ok");
+            var age = m.generated_at ? (Date.now() - new Date(m.generated_at).getTime()) / 864e5 : 0;
+            if (age >= 1.5) {
+              msg("线上数据仍为 " + (m.hk_trade_date || "–") + "（构建于 " +
+                  (m.generated_at || "").replace("T", " ").slice(0, 16) + "，" + Math.floor(age) +
+                  " 天前）。定时构建未启用时不会自动刷新，见“数据与规则”。", "err");
+            } else {
+              msg("已是最新：港股 " + (m.hk_trade_date || "–") + " · 美股 " + (m.us_trade_date || "–") +
+                  "（构建于 " + (m.generated_at || "").replace("T", " ").slice(0, 16) + "）", "ok");
+            }
           }
           return null;
         }
@@ -1185,7 +1192,12 @@
       kv("美股数据是否已更新至上一交易日", u.us_fresh === true ? "是" : u.us_fresh === false ? "否（等待后 30 分钟执行）" : "–") +
       '<div class="note">美股期权成交量与未平仓量由 OCC 在收盘后清算，次日早晨才对外发布，Nasdaq 等公开源通常在美东时间清晨（北京时间 20:00 前后）完成刷新，' +
       "个别日子会延后。因此流程是：每天北京时间 08:00 先探测数据是否已更新到上一交易日；已更新则立即构建，未更新则持续轮询，" +
-      "在检测到数据刷新后等待 30 分钟再构建，避免拿到半成品数据。构建时间与判定结果都会写入页面底部。</div>";
+      "在检测到数据刷新后等待 30 分钟再构建，避免拿到半成品数据。构建时间与判定结果都会写入页面底部。</div>" +
+      '<div class="note" style="margin-top:10px">自动构建由 GitHub Actions 执行，工作流模板在仓库的 ' +
+      '<a href="https://github.com/kaizhu2/workbuddy/blob/main/option/ci/options-radar.yml" target="_blank" rel="noopener">' +
+      "option/ci/options-radar.yml</a>。若尚未在仓库里启用（仓库没有 .github/workflows 目录），数据不会自己刷新，" +
+      "此时“检查更新”会提示数据已构建多少天。启用方法：在 GitHub 网页端新建 <code>.github/workflows/options-radar.yml</code> " +
+      "并粘贴模板内容，或用带 workflow 权限的 token 推送。</div>";
   }
 
   function renderAboutMethod() { /* filled by renderAbout on demand */ }
