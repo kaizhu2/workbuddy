@@ -18,7 +18,7 @@ from GitHub Pages; no build step, no server.
 | `/ETF/cn/` | A股 ETF | A股 6 类 ETF 逐类拆解（大盘/创业板/科创/小盘/医药/芯片），每类展示成交额最大的成分品种 |
 | `/ETF/hk/` | 港股 ETF | 港股 3 类 ETF 逐类拆解（医药/科技/指数） |
 | `/ETF/us/` | 美股 ETF | 美股 2 类 ETF 逐类拆解（BTC/黄金） |
-| `/peband/` | 估值带 · Valuation Band | 72 只港股的 Forward PE / PS / PB 估值带，**全实时**：价格取腾讯行情、一致预期取 TradingView，浏览器直接请求，无本地快照 |
+| `/peband/` | 估值带 · Valuation Band | 任意 **A 股 / 港股 / 美股 / 指数**代码的 PE / PB / PS 估值带：左轴股价、右轴倍数，5 年真实倍数分位 + 同业分位，**全实时**取数，无本地快照 |
 
 ## Technical terminal (any ticker)
 
@@ -40,31 +40,42 @@ universe. Weights are still the AI-group weights, so read the backtests accordin
 
 `https://kaizhu2.github.io/workbuddy/peband/`
 
-72 names (51 HSI + 30 HSTECH, de-duplicated). **No snapshot is shipped** — the page fetches
-everything in the browser, so it stays live on a static host:
+Type any code — `600519`, `000001.SZ`, `0700.HK`, `AAPL`, `HSI`, `000300` — and the page builds
+that name's valuation band. **No snapshot is shipped**: everything is fetched in the browser, so
+it stays live on a static host.
 
 | Data | Source | Notes |
 |---|---|---|
-| Price, quote time | Tencent `qt.gtimg.cn` | GBK, 30 symbols per request, refreshed every 60s |
-| Forward EPS / revenue, TTM EPS / revenue, book value/share, ROE, dividend yield, 52w range | TradingView `scanner.tradingview.com/hongkong/scan` | POST as `text/plain` to dodge the preflight (it only allows `Referer, Accept`), 72 symbols per request |
-| 61 monthly closes | Tencent `web.ifzq.gtimg.cn` | per symbol, concurrency 5, cached 12h in localStorage |
+| Price, quote time | Tencent `qt.gtimg.cn` | GBK, one endpoint for A / HK / US / indices, refreshed every 60s |
+| Monthly closes (unadjusted) | Tencent `kline/kline` | 120 bars; split-corrected in the browser, dividends deliberately **not** adjusted |
+| A-share valuation history | Eastmoney `RPT_VALUEANALYSIS_DET` | daily PE_TTM / PB_MRQ / PS_TTM, exchange convention, sampled at each month end |
+| HK / US valuation history | Eastmoney `RPT_HKF10_FN_MAININDICATOR` / `RPT_USF10_FN_GMAININDICATOR` | per-report TTM net profit, revenue, book value per share |
+| Consensus + sector cross-section | TradingView scanner | next-FY EPS / revenue consensus, sector, top-60 peers by market cap |
 
-Three multiples, all forward 12-month, all `price ÷ per-share NTM fundamental`:
+### Why the percentiles are real
 
-- **Forward PE** = price ÷ next-FY consensus EPS
-- **Forward PS** = price ÷ (next-FY consensus revenue ÷ shares)
-- **Forward PB** = price ÷ (BVPS × (1 + ROE × (1 − payout))), payout = dividend yield × TTM PE
+The multiple at month `t` is `close(t) ÷ per-share fundamental at t` — the EPS/revenue/BVPS that
+was actually reported for that period, mapped to the month it became public. The naive version
+(divide five years of prices by *today's* EPS) makes the "5-year percentile" identical to the
+price percentile; this one doesn't.
 
-Because all three divide the same live price, `price = multiple × fundamental` holds on every
-row, and switching ticker or refreshing the quote recomputes multiple, percentile and the band's
-current point together.
+- **5y percentile**: rank of the current multiple in the last 60 complete months.
+- **Peer percentile**: rank inside the same market + same sector, top 60 by market cap, all read
+  at the same instant. The peer distribution is shifted once by
+  `this name's filing-basis multiple ÷ its TradingView multiple` so the histogram, the median and
+  the KPI sit on the same axis (ranks unchanged).
+- **Forward multiple**: consensus growth from TradingView applied to the filing-basis multiple, so
+  it lives in the same coordinate system as the band.
 
-- **5y percentile**: where the current multiple sits in 61 months of real monthly closes.
-- **Peer percentile**: where it sits in the 72-name cross-section.
-- **Peer distribution**: histogram of the current index's multiples, current name highlighted.
+Multiples above 200x are treated as meaningless (fundamental near zero) and dropped from the
+statistics; loss-makers show `—` with the reason in the subtitle.
 
-Multiples above 300x are treated as meaningless (consensus EPS near zero, e.g. Meituan) and
-shown as `—` with the reason in the subtitle.
+### Known limits
+
+- Indices have no EPS series, so their band degrades to a **price-level percentile band** and the
+  page says so.
+- US filings carry no per-period book value, so PB is unavailable for US names.
+- US per-share revenue history uses today's share count (buybacks introduce a few points of drift).
 
 ## Execution assumptions
 

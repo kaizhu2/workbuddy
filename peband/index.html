@@ -3,20 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>港股估值带看板 · Forward PE / PS / PB Band（实时）</title>
+<title>估值带终端 · A股 / 港股 / 美股 PE·PB·PS Band（实时）</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="hd">
-    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>估值带 · PE / PS / PB</span></a>
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>估值带 · A股 / 港股 / 美股</span></a>
     <nav id="topnav">
       <button class="on" data-view="board">估值看板</button>
       <button data-view="about">口径说明</button>
     </nav>
     <div class="asof">
       <span>行情 <b id="asof">—</b></span>
-      <span id="datasource" class="src">浏览器直连</span>
       <span id="liveTag" class="src live">拉取中…</span>
       <button id="refreshBtn" class="btn tiny" title="重新拉取全部实时数据">刷新</button>
     </div>
@@ -29,37 +28,36 @@
   <!-- 选股区 -->
   <section class="card pad picker">
     <div class="picker-row">
-      <div class="field">
-        <label>指数成分股 <span class="hint">核心样本</span></label>
-        <div class="seg" id="indexTabs">
-          <button class="on" data-index="hsi">恒生指数</button>
-          <button data-index="hstech">恒生科技指数</button>
-        </div>
-      </div>
-      <div class="field grow">
-        <label>成分股 <span class="hint">点击选择</span></label>
-        <div class="chips" id="chips"></div>
-      </div>
-    </div>
-    <div class="picker-row bottom">
       <div class="field codefield">
-        <label>按代码选股</label>
+        <label>按代码选股 <span class="hint">A股 / 港股 / 美股 / 指数</span></label>
         <div class="codebox">
-          <input id="codeInput" type="text" placeholder="输入代码，如 0700 / 0700.HK / 9988" autocomplete="off">
+          <input id="codeInput" type="text" placeholder="600519 · 0700.HK · AAPL · HSI · 000300" autocomplete="off" spellcheck="false">
           <button id="codeBtn" class="btn primary">查询</button>
         </div>
+        <div class="codetip">A股 600519 / 000001.SZ　港股 0700 / 0700.HK　美股 AAPL / BRK.B　指数 HSI / HSTECH / SPX / 000300</div>
       </div>
       <div class="field">
         <label>估值口径</label>
         <div class="seg" id="metricTabs">
-          <button class="on" data-metric="pe">Forward PE</button>
-          <button data-metric="ps">Forward PS</button>
-          <button data-metric="pb">Forward PB</button>
+          <button class="on" data-metric="pe">PE</button>
+          <button data-metric="pb">PB</button>
+          <button data-metric="ps">PS</button>
         </div>
+        <div class="codetip">历史倍数 = 当时股价 ÷ 当时 TTM 基本面</div>
       </div>
       <div class="field">
         <label>数据来源</label>
-        <div class="srcline">行情 腾讯 · 基本面 TradingView<br/><span>每次打开页面现取，无本地快照</span></div>
+        <div class="srcline">行情 腾讯 · 估值 东方财富<br/>一致预期 / 同业 TradingView</div>
+      </div>
+    </div>
+    <div class="picker-row bottom">
+      <div class="field grow">
+        <label>港股快捷样本 <span class="hint">点一下即载入</span></label>
+        <div class="seg" id="indexTabs" style="margin-bottom:8px">
+          <button class="on" data-index="hsi">恒生指数成分</button>
+          <button data-index="hstech">恒生科技成分</button>
+        </div>
+        <div class="chips" id="chips"></div>
       </div>
     </div>
   </section>
@@ -69,23 +67,23 @@
     <div class="detail-head">
       <div>
         <h1 id="stockName">—</h1>
-        <p class="sub" id="stockSub">选择股票以查看估值带</p>
+        <p class="sub" id="stockSub">输入代码或点击样本以查看估值带</p>
       </div>
-      <div class="badge" id="metricBadge">Forward PE</div>
+      <div class="badge" id="metricBadge">PE (TTM)</div>
     </div>
 
     <div class="kpis" id="kpis">
-      <div class="kpi"><span class="k">股价</span><b class="v" id="kpiPrice">—</b><span class="u" id="kpiCur">HKD</span></div>
+      <div class="kpi"><span class="k">股价</span><b class="v" id="kpiPrice">—</b><span class="u" id="kpiCur">—</span></div>
       <div class="kpi"><span class="k" id="kpiMetricLabel">当前倍数</span><b class="v" id="kpiMultiple">—</b></div>
-      <div class="kpi"><span class="k">5年分位 <i class="tip" title="当前倍数在最近 61 个月真实月收盘价中的位置（倍数与价格同比例，等价于股价的 5 年分位）">?</i></span><b class="v" id="kpiPct">—</b></div>
-      <div class="kpi"><span class="k">同业分位 <i class="tip" title="当前倍数在 72 只样本横截面中的位置">?</i></span><b class="v" id="kpiPeerPct">—</b></div>
-      <div class="kpi"><span class="k">TTM 倍数 <i class="tip" title="同一口径的过去 12 个月实际倍数，用来对比前瞻与当前">?</i></span><b class="v" id="kpiTtm">—</b></div>
+      <div class="kpi"><span class="k">5年分位 <i class="tip" title="当前倍数在最近 60 个完整月的真实历史倍数中的位置。历史倍数用的是当时的 TTM 基本面，不是拿今天的 EPS 去除历史价">?</i></span><b class="v" id="kpiPct">—</b></div>
+      <div class="kpi"><span class="k">同业分位 <i class="tip" title="当前倍数在同市场同行业市值前 60 只中的位置，横截面同一时点、同一口径">?</i></span><b class="v" id="kpiPeerPct">—</b></div>
+      <div class="kpi"><span class="k">前瞻倍数 <i class="tip" title="现价 ÷ 下一财年一致预期每股基本面：增速取 TradingView 分析师共识，基数用报表口径，因此与估值带同一坐标系">?</i></span><b class="v" id="kpiFwd">—</b></div>
     </div>
 
     <div class="chart-block">
       <div class="chart-title">
         <div>
-          <h3 id="bandTitle">Forward PE 估值带</h3>
+          <h3 id="bandTitle">估值带</h3>
           <div class="legend" id="bandLegend"></div>
         </div>
       </div>
@@ -103,35 +101,28 @@
     </div>
   </section>
 
-  <!-- 成分股表格 -->
+  <!-- 同业对比 -->
   <section class="card">
     <div class="table-head">
       <div>
-        <h2 id="tableTitle">恒生指数 · 估值一览</h2>
-        <p class="sub" id="tableSub">倍数 = 实时价 ÷ 每股 NTM 基本面；— 表示该口径不适用（亏损或数据缺失）</p>
-      </div>
-      <div class="seg small" id="tableMetricTabs">
-        <button class="on" data-metric="pe">PE</button>
-        <button data-metric="ps">PS</button>
-        <button data-metric="pb">PB</button>
+        <h2 id="tableTitle">同业对比</h2>
+        <p class="sub" id="tableSub">同一时点、同一口径的横截面；点任意一行可切换到该股</p>
       </div>
     </div>
     <div class="tablewrap">
       <table id="stockTable">
         <thead><tr>
-          <th class="num">#</th><th>代码</th><th>名称</th><th class="num">权重</th>
-          <th class="num">股价</th><th>估值口径</th><th class="num">倍数</th>
-          <th class="num">5年分位</th><th class="num">同业分位</th><th class="num">NTM EPS</th>
+          <th class="num">#</th><th>代码</th><th>名称</th>
+          <th class="num">股价</th><th class="num">市值</th>
+          <th class="num">PE (TTM)</th><th class="num">vs 中位</th>
         </tr></thead>
         <tbody id="tableBody"></tbody>
       </table>
     </div>
-    <div class="footnote">
-      页面不含任何本地快照：<b>股价</b>来自腾讯行情（实时），<b>一致预期 EPS / 营收、每股净资产、ROE、股息率</b>来自
-      TradingView 扫描接口，<b>61 个月月线</b>来自腾讯月线接口，全部由浏览器直接请求，每 60 秒刷新行情。
-      三个倍数都是「实时价 ÷ 每股 NTM 基本面」，所以<b>股价 = 倍数 × 每股基本面</b>恒成立。
-      5年分位 = 当前倍数在 61 个月月线中的位置；同业分位 = 当前倍数在 72 只样本横截面中的位置。
-      数据仅供研究参考，不构成投资建议。
+    <div class="footnote" id="footnote">
+      倍数一律为<b>当前价 ÷ 当时真实 TTM 基本面</b>：A 股取东方财富交易所口径的日频 PE_TTM / PB_MRQ / PS_TTM；
+      港股、美股用各报告期的 TTM 净利润、营收、每股净资产自算，并与不复权月收盘价逐月对齐。
+      <b>5 年分位</b>因此是真实的历史倍数分位，不是股价分位。数据仅供研究参考，不构成投资建议。
     </div>
   </section>
 
@@ -143,44 +134,40 @@
 <div class="wrap">
   <section class="card pad">
     <h1>口径与数据说明</h1>
-    <p class="sub">全实时版本：浏览器直接向数据源取数，服务器上不存任何行情快照</p>
+    <p class="sub">浏览器直连数据源，服务器上不存任何行情快照</p>
     <div class="doc">
-      <h3>为什么可以做到「静态托管 + 实时数据」</h3>
-      <p>GitHub Pages 只能托管静态文件，不能跑后端。所以数据全部由<b>浏览器直接请求</b>三个允许跨域的数据源，
-      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 30 秒、基本面 10 分钟、月线 12 小时），过期即重新请求。</p>
+      <h3>为什么可以「静态托管 + 实时数据」</h3>
+      <p>GitHub Pages 只能托管静态文件，不能跑后端。所以数据全部由<b>浏览器直接请求</b>带 CORS 的公开接口，
+      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 20 秒、估值序列 12 小时、汇率 6 小时），过期即重新请求。</p>
 
       <h3>数据来源</h3>
-      <p><b>实时价与成交时间</b>：腾讯行情 <code>qt.gtimg.cn</code>，GBK 编码，一次请求 30 只，60 秒刷新一次。<br/>
-      <b>基本面与一致预期</b>：TradingView 扫描接口 <code>scanner.tradingview.com/hongkong/scan</code>，
-      一次请求 72 只，取下一财年一致预期 EPS、下一财年一致预期营收、TTM EPS、TTM 营收、每股净资产、ROE、股息率、TTM PE、52 周高低。<br/>
-      <b>历史月线</b>：腾讯月线接口，每只股票最近 61 个月收盘价，用于估值带与 5 年分位。</p>
-      <p>这三个接口都带 <code>Access-Control-Allow-Origin</code>，静态页面可以直接 fetch。TradingView 用
-      <code>text/plain</code> 提交 JSON，避免触发预检请求（它的预检只放行 Referer / Accept）。</p>
+      <p><b>行情</b>：腾讯 <code>qt.gtimg.cn</code>，A 股 / 港股 / 美股 / 指数同一接口，60 秒刷新一次。<br/>
+      <b>月线</b>：腾讯 <code>kline/kline</code>，120 个月<b>不复权</b>收盘价——估值倍数必须用不复权价配当时的 EPS，复权价会把历史倍数压低。<br/>
+      <b>A 股估值</b>：东方财富 <code>RPT_VALUEANALYSIS_DET</code>，交易所口径的日频 PE_TTM / PB_MRQ / PS_TTM，取每月最后一个交易日。<br/>
+      <b>港股 / 美股估值</b>：东方财富 <code>RPT_HKF10_FN_MAININDICATOR</code> / <code>RPT_USF10_FN_GMAININDICATOR</code>，按报告期还原 TTM 净利润、营收、每股净资产，再除以不复权月收盘价。<br/>
+      <b>一致预期与同业</b>：TradingView 扫描接口，取下一财年 EPS / 营收共识、行业分类，以及同行业市值前 60 只的横截面。</p>
 
-      <h3>三个倍数统一为未来 12 个月（NTM）</h3>
-      <p><b>Forward PE</b> = 现价 ÷ 下一财年一致预期 EPS。<br/>
-      <b>Forward PS</b> = 现价 ÷ 每股 NTM 营收，其中每股 NTM 营收 = 下一财年一致预期营收 ÷ 总股本。<br/>
-      <b>Forward PB</b> = 现价 ÷ 每股 NTM 净资产，其中每股 NTM 净资产 = 每股净资产 × (1 + ROE × (1 − 分红率))，
-      分红率由「股息率 × TTM PE」现算。</p>
-      <p>三者由同一份「每股 NTM 基本面」除以<b>同一个实时价</b>得到，因此页面上恒有
-      <code>股价 = 倍数 × 每股基本面</code>。价格刷新、切换个股时，倍数、分位、估值带当前点全部同步重算。</p>
+      <h3>TTM 是怎么还原的</h3>
+      <p>年报直接就是 TTM；中报、三季报用 <code>上年年报 + (本期累计 − 去年同期累计)</code>；单季报用最近四个单季之和。
+      港股财报按报告期后 45 天视为市场已知，最新一期若东财已有数据则按当天生效。
+      港股、美股财报币种与报价币种不一致时（例如中资港股以人民币记账），按当日汇率折算到报价币种。</p>
 
-      <h3>估值带与分位</h3>
-      <p>历史序列是 61 个月真实月收盘价。把当前每股 NTM 基本面视为恒定，历史倍数即
-      <code>倍数(t) = 收盘价(t) ÷ 每股 NTM 基本面</code>，据此取 P10 / P25 / P50 / P75 / P90。</p>
-      <p>因为倍数与价格严格同比例，<b>「5年分位」等价于当前股价在过去 5 年的位置</b>，也等价于当前倍数在 5 年中的位置。
-      免费接口拿不到历史一致预期，无法还原「当时的 forward 倍数」，这一点不粉饰。<b>同业分位</b>是当前倍数在 72 只样本横截面中的位置，
-      三种口径各不相同，是真正的相对比较。</p>
+      <h3>三个倍数</h3>
+      <p><b>PE</b> = 股价 ÷ 每股 TTM 净利润；<b>PB</b> = 股价 ÷ 每股净资产（MRQ）；<b>PS</b> = 股价 ÷ 每股 TTM 营收。
+      三者都是「同一时点的价格 ÷ 同一时点的基本面」，所以图表上<b>股价 = 倍数 × 每股基本面</b>逐点成立。
+      倍数超过 200x 视为无意义（基本面接近 0），不参与分位统计。</p>
 
-      <h3>局限</h3>
-      <p>只有 PE 是纯分析师共识。<b>PS 与 PB 的 NTM 是滚存推导</b>：PS 直接用下一财年营收共识，PB 假设 ROE 与分红率不变。
-      公司亏损（EPS 为负）或数据缺失时，该口径显示 —，不做任何系数兜底。</p>
-      <p>行情为腾讯的港股实时报价（延迟约十几秒，非交易所 Level-2）；TradingView 的基本面为最近一次财报 + 一致预期，通常滞后于价格。
-      两者时间戳在页面右上角分别可见。</p>
+      <h3>估值带与两个分位</h3>
+      <p>把 120 个月的不复权收盘价与<b>当期</b> TTM 基本面逐月相除，得到真实的历史倍数序列，取最近 60 个完整月的
+      P10 / P25 / P50 / P75 / P90 画成估值带。<b>5 年分位</b>就是当前倍数在这 60 个月里的位置——
+      因为分母是当时的 EPS 而不是今天的 EPS，它和「股价分位」不是一回事。</p>
+      <p><b>同业分位</b>是同市场、同行业、市值前 60 只在同一时点的倍数横截面排名，与下方柱状图是同一批样本。</p>
 
-      <h3>样本范围</h3>
-      <p>自建核心样本：恒生指数 51 只 + 恒生科技指数 30 只，去重 72 只，并非官方全量成分股名单。
-      名单写死在 <code>universe.js</code>（这是「看哪几只」的配置，不是行情数据）。</p>
+      <h3>不支持或需要说明的地方</h3>
+      <p>· <b>指数</b>没有 EPS 序列，估值带退化为<b>点位分位带</b>（P10~P90 的指数点位），页面会明确标注。<br/>
+      · <b>美股 PB</b>：东财美股财报不提供逐期每股净资产，该口径显示 —。<br/>
+      · <b>美股 PS</b>：历史每股营收用当前股本折算，回购较多的公司会有几个点的偏差。<br/>
+      · 亏损公司 PE 为负，直接显示 —，不做任何系数兜底。</p>
 
       <h3>本地运行</h3>
       <p>直接双击 <code>index.html</code> 即可（<code>file://</code> 下也能跨域请求）。或 <code>node server.js</code> 后访问

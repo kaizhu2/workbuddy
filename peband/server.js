@@ -12,7 +12,10 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = path.join(__dirname, 'public');
+// 仓库里文件就在本目录；本地开发时可能在 public/ 下
+const ROOT = fs.existsSync(path.join(__dirname, 'public', 'index.html'))
+  ? path.join(__dirname, 'public')
+  : __dirname;
 const PORT = process.env.PORT || 8787;
 
 const MIME = {
