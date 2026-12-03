@@ -66,7 +66,7 @@ h3{font-size:14px;margin:0 0 8px}
 .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .chip.on b{color:#fff}
 .codebox{display:flex;gap:8px}
-.codebox input{border:1px solid var(--line);border-radius:8px;padding:8px 11px;font:inherit;font-size:13px;
+.codebox input{border:1px solid var(--line);border-radius:8px;padding:5px 11px;font:inherit;font-size:13px;
   width:260px;background:#fff;color:var(--ink);outline:none}
 .codebox input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,95,138,.1)}
 .btn{border:1px solid var(--line);border-radius:8px;padding:8px 16px;font:inherit;font-size:13px;
@@ -74,6 +74,7 @@ h3{font-size:14px;margin:0 0 8px}
 .btn:hover{background:#f7f8fa}
 .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
 .btn.primary:hover{background:#000}
+.codebox .btn{flex:0 0 auto;white-space:nowrap}
 
 /* detail */
 #detailCard{margin-top:18px}
