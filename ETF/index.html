@@ -40,6 +40,18 @@
     <p class="sub">横轴是资金强度（净流入 ÷ 同期成交额），它剔除了“盘子大小”的干扰，可以直接横向比较；纵轴是标的 20 日涨跌。右上角＝钱和价一起走，左上角＝价涨钱走（背离），右下角＝钱进价没动（左侧）。</p>
     <div class="grid2">
       <div class="panel pad">
+        <p class="ptitle">1 日资金强度排名</p>
+        <p class="psub">最近完整交易日净流入 ÷ 日均成交额（美股/港股为各自最近交易日），看的是<b>当天的边际方向</b></p>
+        <div id="chartRank1" class="chart"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">5 日资金强度排名</p>
+        <p class="psub">近 5 日净流入 ÷ 同期成交额，看的是<b>一周级别的资金改道</b></p>
+        <div id="chartRank5" class="chart"></div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
         <p class="ptitle">20 日资金强度排名</p>
         <p class="psub">括号内为 20 日净流入金额（亿元人民币，美股/港股按汇率折算）</p>
         <div id="chartRank" class="chart"></div>
@@ -48,18 +60,6 @@
         <p class="ptitle">资金 — 价格 四象限</p>
         <p class="psub">横轴 = 20 日资金强度 %，纵轴 = 20 日涨跌 %；气泡大小 = 日均成交额，颜色 = 模型评分（红偏多 / 绿偏空）</p>
         <div id="chartQuad" class="chart"></div>
-      </div>
-    </div>
-    <div class="grid2" style="margin-top:16px">
-      <div class="panel pad">
-        <p class="ptitle">1 日资金强度排名</p>
-        <p class="psub">最近完整交易日净流入 ÷ 日均成交额（美股/港股为各自最近交易日）</p>
-        <div id="chartRank1" class="chart"></div>
-      </div>
-      <div class="panel pad">
-        <p class="ptitle">5 日资金强度排名</p>
-        <p class="psub">近 5 日净流入 ÷ 同期成交额，看的是<b>一周级别的资金改道</b></p>
-        <div id="chartRank5" class="chart"></div>
       </div>
     </div>
     <div class="panel pad" style="margin-top:16px">
