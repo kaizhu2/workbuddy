@@ -2,17 +2,27 @@
 
 Live page: **https://kaizhu2.github.io/workbuddy/option/**
 
-A static, browser-only dashboard that scans **every HK-listed stock with listed
-options** (no index options) plus **US-listed China/HK ADRs with options and a market
-cap above USD 500m**, flags the 3–5 most unusual names of the session, shows the
-option chain behind each flag, forecasts the next two weeks, and backtests the signal.
+A static, browser-only dashboard that runs the same detector over **two independent
+groups**:
+
+| Group | Coverage |
+| --- | --- |
+| **中国资产** | every HK-listed stock option class + US-listed China/HK ADRs with options (market cap ≥ USD 500m) |
+| **纳斯达克100** | all Nasdaq-100 constituents |
+
+Each group is ranked on its own, so the top 3–5 names of the China session are never
+crowded out by the top 3–5 names of the Nasdaq-100 session. A third, chain-only tier
+(largest US caps + index options) widens the option-chain lookup without joining the
+radar. The page also has a **check-for-updates** button that re-reads `meta.json`,
+compares the HK/US data dates and build stamp, and reloads the payloads in place when
+the nightly job has published something new.
 
 ## What the page does
 
 | Tab | Content |
 | --- | --- |
-| **异动雷达** | The strongest 3–5 names of the session: relative option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Click a row for the full picture. |
-| **期权链查询** | Type any HK code (`00700`) or US symbol (`BABA`). Four stacked views: ① volume by expiry, ② open interest by expiry, ③ top-10 call / top-10 put contracts by notional, ④ the full strike ladder for the expiry you click. |
+| **异动雷达** | The strongest 3–5 names per group: relative option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Group switch (all / China / Nasdaq-100), market and direction filters, and a *检查更新* button. |
+| **期权链查询** | Type any covered code or index — `00700`, `9988.HK`, `BABA`, `NVDA`, `HSI`, `NDX`. Four stacked views: ① volume by expiry, ② open interest by expiry, ③ top-10 call / top-10 put contracts by notional, ④ the full strike ladder for the expiry you click. |
 | **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, and an old-vs-new comparison of the detector on the same sessions. |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
 
@@ -37,6 +47,9 @@ Floors: HK contracts need ≥ HKD 60k notional and 100 lots; US contracts ≥ US
 50 lots; the underlying needs ≥ HKD 0.8m / USD 0.15m of flagged notional. These are
 deliberately far below the old USD 250k / HKD 1.5m per-contract gates, which filtered
 small caps out before they could be scored.
+
+Both radar groups use exactly the same detector, thresholds and score formula; the
+only difference is the pool they are ranked in.
 
 Those per-contract scores then collapse into a **0–10 name score**: 50% intensity
 (mean of the five strongest contracts / 3.2) + 32% relative volume (`log2(rvol)/3`) +
@@ -84,6 +97,8 @@ The backtest refreshes weekly, not daily.
 | Data | Source |
 | --- | --- |
 | HK stock option chains | HKEX daily report `dqeYYMMDD.zip` — per contract: settlement price, IV, volume, open interest, OI change |
+| HK index option chains | HKEX `hsio` / `hhio` / `htio` / `mhio` daily reports (HSI, HSCEI, HSTECH, Mini-HSI) |
+| Nasdaq-100 membership | Nasdaq `quote/list-type/nasdaq100` |
 | Contract sizes | HKEX *List of Stock Option Classes Available for Trading* (xlsx) |
 | US option chains | Nasdaq public option-chain API; IV solved from mid price with Black-Scholes |
 | Quotes / history | Tencent Finance (HK, adjusted) and Nasdaq historical (US) |
@@ -110,7 +125,8 @@ builds when the data is ready (or 30 minutes after it refreshes) and commits
 
 ```bash
 pip install requests pandas openpyxl
-python option/scripts/build.py            # HK + US chains, anomalies, forecasts
+python option/scripts/build.py            # HK + US chains, anomalies, forecasts (~15 min)
+python option/scripts/build.py --max-us 5 # quick smoke test with 5 US names
 python option/scripts/backtest.py         # event study (weekly)
 python option/scripts/update.py --force   # probe + build + stamp meta.update
 python -m http.server -d option 8099      # then open http://localhost:8099

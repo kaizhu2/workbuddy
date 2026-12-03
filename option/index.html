@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>期权异动雷达 · Options Flow Radar (HK / US ADR)</title>
+<title>期权异动雷达 · Options Flow Radar (中国资产 / 纳斯达克100)</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,10 +12,14 @@
   <div class="hd">
     <div>
       <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>期权异动雷达 · Options Flow Radar</span></a>
-      <div class="sub">港股全部有期权的个股 · 美股有期权且市值 ≥ 5 亿美元的中概股</div>
+      <div class="sub">第一组：港股全部期权类别 + 中概/香港 ADR　·　第二组：纳斯达克100 成分股</div>
     </div>
     <div class="meta" id="meta">
       <div><span class="dot"></span>数据加载中…</div>
+    </div>
+    <div class="updwrap">
+      <button class="btn-upd" id="updBtn"><i class="ring"></i><span class="t">检查更新</span></button>
+      <div class="updmsg" id="updMsg"></div>
     </div>
   </div>
   <nav class="tabs" id="tabs">
@@ -32,21 +36,25 @@
 <section id="tab-radar">
   <div class="cards" id="radarCards"></div>
   <div class="ctrl" id="radarCtrl">
+    <button class="chip on" data-g="all">全部分组</button>
+    <button class="chip" data-g="cn">中国资产（港股 + 中概）</button>
+    <button class="chip" data-g="ndx">纳斯达克100</button>
+    <span class="sep"></span>
     <button class="chip on" data-f="all">全部市场</button>
     <button class="chip" data-f="HK">港股</button>
-    <button class="chip" data-f="US">美股中概</button>
-    <span style="width:10px"></span>
+    <button class="chip" data-f="US">美股</button>
+    <span class="sep"></span>
     <button class="chip on" data-d="all">全部方向</button>
     <button class="chip" data-d="bullish">看涨</button>
     <button class="chip" data-d="bearish">看跌</button>
-    <span style="width:10px"></span>
+    <span class="sep"></span>
     <button class="chip on" data-s="score">按异动评分</button>
     <button class="chip" data-s="prem">按成交名义额</button>
     <button class="chip" data-s="vol">按期权成交量</button>
     <button class="chip" data-s="chg">按涨跌幅</button>
   </div>
   <div class="tbl scroll" id="radarTbl"></div>
-  <div class="hint" style="margin-top:8px">每日保留 3–5 个标的。“相对放量”= 当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数，小盘股突然放量可以排在大盘股的日常大额成交之前。已剔除 ≤2 日到期的合约（多为到期强制平仓）。点击任意一行展开明细。“方向”为当日资金流，“两周判断”为回测校准后的方向，两者可能不一致。</div>
+  <div class="hint" style="margin-top:8px">两个分组各自独立排序，每组每日保留 3–5 个标的。“相对放量”= 当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数，小盘股突然放量可以排在大盘股的日常大额成交之前。已剔除 ≤2 日到期的合约（多为到期强制平仓）。点击任意一行展开明细。“方向”为当日资金流，“两周判断”为回测校准后的方向，两者可能不一致。</div>
   <div id="radarDetail"></div>
 </section>
 
@@ -54,13 +62,13 @@
 <section id="tab-chain" hidden>
   <div class="ctrl">
     <div class="wraprel">
-      <input type="text" id="q" placeholder="输入代码：00700 / 9988.HK / BABA / PDD …" autocomplete="off">
+      <input type="text" id="q" placeholder="输入代码：00700 / 9988.HK / BABA / NVDA / HSI / NDX …" autocomplete="off">
       <div class="sug" id="sug" hidden></div>
     </div>
     <button class="act" id="go">查看期权链</button>
-    <span class="hint">支持港股 5 位代码、港股代码带 .HK、美股代码；也可直接输入名称</span>
+    <span class="hint">港股全部期权类别与恒指 / 国企指数 / 恒生科技 / 小型恒指，美股中概、纳指100、美股大市值个股与 NDX 指数；支持 5 位代码、.HK 后缀、美股代码与中文名称</span>
   </div>
-  <div id="chainOut"><div class="empty">输入代码查看期权链：先按到期日看当日成交量与存续持仓，再看名义额最大的合约，最后是完整期权链</div></div>
+  <div id="chainOut"><div class="empty">输入代码查看期权链：先按到期日看当日成交量与存续持仓，再看名义额最大的合约，最后是完整期权链。<br>例：<b>00700</b> 腾讯 · <b>09988</b> 阿里 · <b>BABA</b> · <b>NVDA</b> · <b>HSI</b> 恒指 · <b>NDX</b> 纳指100</div></div>
 </section>
 
 <!-- ============================ backtest ============================ -->

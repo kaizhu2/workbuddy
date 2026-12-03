@@ -4,9 +4,11 @@
 
   var S = {
     meta: null, uni: [], anom: [], chains: {}, bt: null,
-    filter: { m: "all", d: "all", s: "score" },
-    cur: null, chainCur: null, chainPick: null, ladderMode: "vol", chainGroups: []
+    filter: { m: "all", d: "all", s: "score", g: "all" },
+    cur: null, chainCur: null, chainPick: null, ladderMode: "vol", chainGroups: [],
+    bust: null, checking: false, lastCheck: null
   };
+  var GROUP_LABEL = { cn: "中国资产", ndx: "纳斯达克100", spx: "美股大市值", idx: "指数" };
 
   /* ------------------------------------------------------------ helpers */
   function $(id) { return document.getElementById(id); }
@@ -66,9 +68,11 @@
     if (d === "bearish") return '<span class="badge bear">看跌</span>';
     return '<span class="badge mix">混合</span>';
   }
-  function mktBadge(m, kind) {
+  function mktBadge(m, kind, group) {
     if (kind === "index") return '<span class="badge idx">指数</span>';
-    return m === "US" ? '<span class="badge us">美股</span>' : '<span class="badge hk">港股</span>';
+    if (group === "ndx") return '<span class="badge ndx">纳指100</span>';
+    if (group === "spx") return '<span class="badge us">美股</span>';
+    return m === "US" ? '<span class="badge us">中概</span>' : '<span class="badge hk">港股</span>';
   }
   function getJSON(url) {
     return fetch(url, { cache: "no-cache" }).then(function (r) {
@@ -108,25 +112,36 @@
   });
 
   /* --------------------------------------------------------------- init */
-  function init() {
-    Promise.all([
-      getJSON("data/meta.json"),
-      getJSON("data/universe.json"),
-      getJSON("data/anomalies.json")
+  function dataURL(p) { return S.bust ? p + "?_=" + S.bust : p; }
+
+  function loadAll(bust) {
+    if (bust) { S.bust = Date.now(); S.chains = {}; }
+    return Promise.all([
+      getJSON(dataURL("data/meta.json")),
+      getJSON(dataURL("data/universe.json")),
+      getJSON(dataURL("data/anomalies.json"))
     ]).then(function (res) {
       S.meta = res[0];
       S.uni = res[1].items || [];
       S.anom = res[2].items || [];
+      S.lastCheck = new Date();
+      return res;
+    });
+  }
+
+  function init() {
+    loadAll().then(function () {
       renderMeta();
       renderRadar();
       renderAbout();
       bindTabs();
       bindRadarCtrl();
       bindChain();
+      bindUpdate();
       loadBacktest();
       var h = location.hash.replace("#", "");
       if (h && /^tab-/.test(h)) switchTab(h.slice(4));
-      if (h && /^(HK|US)_/.test(h)) {
+      if (h && /^(HK|US|HKX|USX)_/.test(h)) {
         switchTab("chain");
         openChain(h);
       } else if (h) {
@@ -145,12 +160,78 @@
       '<div><span class="dot"></span>港股数据 <b>' + (m.hk_trade_date || "–") + "</b>　·　美股数据 <b>" +
       (m.us_trade_date || "–") + "</b></div>" +
       '<div>构建于 ' + t + " (UTC+8)</div>" +
-      '<div>监控 <b>' + nf(c.hk_classes || 0) + "</b> 个港股标的 · <b>" + nf(c.us_adr || 0) +
-      "</b> 个美股中概 · <b>" + nf(c.anomalies || 0) + "</b> 个异动</div>";
+      '<div>中国资产 <b>' + nf((c.hk_classes || 0) + (c.us_adr || 0)) + "</b> · 纳指100 <b>" +
+      nf(c.us_ndx || 0) + "</b> · 异动 <b>" + nf(c.anomalies || 0) + "</b></div>";
     var u = m.update || {};
     $("footMeta").textContent = "数据构建 " + t + " · 港股 " + (m.hk_trade_date || "–") +
       " · 美股 " + (m.us_trade_date || "–") +
       (u.build_reason ? " · " + u.build_reason : " · 更新规则：08:00 检查，数据刷新后 30 分钟构建");
+  }
+
+  /* ------------------------------------------------------- update button */
+  function setBtn(busy) {
+    var b = $("updBtn");
+    if (!b) return;
+    b.classList.toggle("busy", !!busy);
+    b.disabled = !!busy;
+    b.querySelector("span.t").textContent = busy ? "检查中…" : "检查更新";
+  }
+
+  function msg(text, kind) {
+    var el2 = $("updMsg");
+    if (!el2) return;
+    el2.textContent = text;
+    el2.className = "updmsg " + (kind || "");
+    clearTimeout(msg._t);
+    msg._t = setTimeout(function () { el2.className = "updmsg fade"; }, 9000);
+  }
+
+  function bindUpdate() {
+    $("updBtn").onclick = function () { checkUpdate(true); };
+    setInterval(function () {
+      if (document.visibilityState === "visible") checkUpdate(false);
+    }, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible") return;
+      if (!S.lastCheck || Date.now() - S.lastCheck.getTime() > 5 * 60 * 1000) checkUpdate(false);
+    });
+  }
+
+  function checkUpdate(manual) {
+    if (S.checking) return;
+    S.checking = true;
+    setBtn(true);
+    var stamp = Date.now();
+    fetch("data/meta.json?_=" + stamp, { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (m) {
+        var old = S.meta || {};
+        var changed = !old.generated_at || m.generated_at !== old.generated_at ||
+          m.hk_trade_date !== old.hk_trade_date || m.us_trade_date !== old.us_trade_date;
+        if (!changed) {
+          S.lastCheck = new Date();
+          if (manual) {
+            msg("已是最新：港股 " + (m.hk_trade_date || "–") + " · 美股 " + (m.us_trade_date || "–") +
+                "（构建于 " + (m.generated_at || "").replace("T", " ").slice(0, 16) + "）", "ok");
+          }
+          return null;
+        }
+        S.bust = stamp;
+        return loadAll(true).then(function () {
+          renderMeta();
+          renderRadar();
+          renderAbout();
+          S.bt = null;
+          loadBacktest();
+          if (S.chainCur) openChain(S.chainCur);
+          msg("发现新数据，页面已更新：港股 " + (S.meta.hk_trade_date || "–") +
+              " · 美股 " + (S.meta.us_trade_date || "–"), "ok");
+        });
+      })
+      .catch(function (e) {
+        if (manual) msg("检查失败：" + e.message + "（可稍后重试）", "err");
+      })
+      .then(function () { S.checking = false; setBtn(false); });
   }
 
   function bindTabs() {
@@ -171,6 +252,13 @@
 
   /* -------------------------------------------------------------- radar */
   function bindRadarCtrl() {
+    Array.prototype.forEach.call($("radarCtrl").querySelectorAll("[data-g]"), function (b) {
+      b.onclick = function () {
+        S.filter.g = b.dataset.g;
+        $("radarCtrl").querySelectorAll("[data-g]").forEach(function (x) { x.classList.toggle("on", x === b); });
+        renderRadar();
+      };
+    });
     Array.prototype.forEach.call($("radarCtrl").querySelectorAll("[data-f]"), function (b) {
       b.onclick = function () {
         S.filter.m = b.dataset.f;
@@ -194,8 +282,15 @@
     });
   }
 
+  function inGroup(a) {
+    if (S.filter.g === "all") return true;
+    if (S.filter.g === "cn") return a.group === "cn";
+    return a.group === S.filter.g;
+  }
+
   function filtered() {
     var out = S.anom.filter(function (a) {
+      if (!inGroup(a)) return false;
       if (S.filter.m !== "all" && a.market !== S.filter.m) return false;
       if (S.filter.d !== "all" && a.direction !== S.filter.d) return false;
       return true;
@@ -212,12 +307,13 @@
 
   function renderRadar() {
     var rows = filtered();
-    var bull = S.anom.filter(function (a) { return a.direction === "bullish"; }).length;
-    var bear = S.anom.filter(function (a) { return a.direction === "bearish"; }).length;
-    var totHK = S.anom.filter(function (a) { return a.market === "HK"; }).reduce(function (s, a) { return s + a.tot_prem; }, 0);
-    var totUS = S.anom.filter(function (a) { return a.market === "US"; }).reduce(function (s, a) { return s + a.tot_prem; }, 0);
+    var pool = S.anom.filter(inGroup);
+    var bull = pool.filter(function (a) { return a.direction === "bullish"; }).length;
+    var bear = pool.filter(function (a) { return a.direction === "bearish"; }).length;
+    var totHK = pool.filter(function (a) { return a.market === "HK"; }).reduce(function (s, a) { return s + a.tot_prem; }, 0);
+    var totUS = pool.filter(function (a) { return a.market === "US"; }).reduce(function (s, a) { return s + a.tot_prem; }, 0);
     var maxc = 0, maxcName = "", maxcMkt = "HK";
-    S.anom.forEach(function (a) {
+    pool.forEach(function (a) {
       (a.contracts || []).forEach(function (c) {
         if (c.prem > maxc) {
           maxc = c.prem; maxcMkt = a.market;
@@ -225,13 +321,21 @@
         }
       });
     });
-    var hk = S.uni.filter(function (x) { return x.market === "HK"; }).length;
-    var us = S.uni.filter(function (x) { return x.market === "US"; }).length;
+    var gAll = S.filter.g === "all";
+    var hk = S.uni.filter(function (x) { return x.market === "HK" && x.kind === "stock"; }).length;
+    var usCn = S.uni.filter(function (x) { return x.group === "cn" && x.market === "US"; }).length;
+    var ndx = S.uni.filter(function (x) { return x.group === "ndx"; }).length;
+    var uniTxt = gAll ? "港股 " + hk + " · 中概 " + usCn + " · 纳指100 " + ndx
+      : S.filter.g === "cn" ? "港股 " + hk + " · 中概美股 " + usCn
+      : S.filter.g === "ndx" ? "纳斯达克100 成分股 " + ndx + " 只" : "";
+    var uniN = S.filter.g === "cn" ? hk + usCn : S.filter.g === "ndx" ? ndx : hk + usCn + ndx;
     $("radarCards").innerHTML = [
-      card("监控标的", nf(hk + us), "港股 " + hk + " · 美股 " + us),
-      card("今日异动标的", nf(S.anom.length), "按相对放量与合约强度排序"),
+      card("监控标的", nf(uniN), uniTxt),
+      card("今日异动标的", nf(pool.length), gAll ? "中国资产 + 纳指100，各取最强" : GROUP_LABEL[S.filter.g] + " 组"),
       card("看涨 / 看跌", '<span class="up">' + bull + '</span> / <span class="down">' + bear + "</span>", "按看涨看跌名义额净差"),
-      card("异动合约名义额", money(totHK, "HK"), "港股合计 · 美股 " + (totUS ? money(totUS, "US") : "–")),
+      card("异动合约名义额", money(totHK + totUS * 7.8, "HK"),
+        (totHK && totUS ? "港股 " + money(totHK, "HK") + " · 美股 " + money(totUS, "US")
+          : totHK ? "港股合计" : "美股合计 " + money(totUS, "US"))),
       card("最大单笔", money(maxc, maxcMkt), maxcName)
     ].join("");
 
@@ -257,7 +361,7 @@
       var rv = a.rvol || 0;
       h += '<tr data-id="' + a.id + '">' +
         '<td><span class="code">' + a.code + '</span><span class="nm">' + a.name + "</span></td>" +
-        "<td>" + mktBadge(a.market, a.kind) + "</td>" +
+        "<td>" + mktBadge(a.market, a.kind, a.group) + "</td>" +
         '<td class="mono">' + nf(a.price, a.price < 10 ? 3 : 2) + "</td>" +
         '<td class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</td>" +
         '<td class="mono num' + (rv >= 3 ? " hot" : "") + '"><b class="' + (rv >= 3 ? "gold" : "") + '">' + rv.toFixed(1) + '×</b>' +
@@ -305,7 +409,7 @@
 
     out.innerHTML = '<div class="detail">' +
       '<div class="dhead">' +
-      '<h2>' + a.code + " " + a.name + "</h2>" + mktBadge(a.market, a.kind) +
+      '<h2>' + a.code + " " + a.name + "</h2>" + mktBadge(a.market, a.kind, a.group) +
       '<span class="px mono">' + nf(a.price, a.price < 10 ? 3 : 2) + '</span>' +
       '<span class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</span>" +
       '<span class="pill">期权数据 ' + a.asof + "</span>" +
@@ -534,7 +638,7 @@
       }).slice(0, 12);
       if (!hits.length) { sug.hidden = true; return; }
       sug.innerHTML = hits.map(function (x, i) {
-        return '<div data-id="' + x.id + '"' + (i === 0 ? ' class="sel"' : "") + ">" + mktBadge(x.market, x.kind) +
+        return '<div data-id="' + x.id + '"' + (i === 0 ? ' class="sel"' : "") + ">" + mktBadge(x.market, x.kind, x.group) +
           '<b class="mono">' + x.code + "</b><span class=\"dim\">" + x.name + "</span></div>";
       }).join("");
       sug.hidden = false;
@@ -546,22 +650,41 @@
       if (e.key === "Enter") {
         sug.hidden = true;
         var id = resolveCode(q.value);
-        if (id) openChain(id); else $("chainOut").innerHTML = '<div class="empty">没有找到该代码，请检查输入</div>';
+        if (id) openChain(id); else notFound();
       }
     });
     $("go").onclick = function () {
       sug.hidden = true;
       var id = resolveCode(q.value);
-      if (id) openChain(id); else $("chainOut").innerHTML = '<div class="empty">没有找到该代码，请检查输入</div>';
+      if (id) openChain(id); else notFound();
     };
     document.addEventListener("click", function (e) {
       if (!sug.hidden && !sug.contains(e.target) && e.target !== q) sug.hidden = true;
     });
   }
 
+  var ALIAS = {
+    "HSI": "HKX_HSI", "恒指": "HKX_HSI", "恒生指数": "HKX_HSI",
+    "MHI": "HKX_MHI", "小型恒指": "HKX_MHI", "小恒指": "HKX_MHI",
+    "HSCEI": "HKX_HSCEI", "国企指数": "HKX_HSCEI", "H股指数": "HKX_HSCEI",
+    "HSTECH": "HKX_HSTECH", "恒生科技": "HKX_HSTECH", "恒科": "HKX_HSTECH",
+    "NDX": "USX_NDX", "纳斯达克100": "USX_NDX", "纳指100": "USX_NDX", "纳指": "USX_NDX"
+  };
+
+  function notFound() {
+    var n = S.uni.length;
+    $("chainOut").innerHTML = '<div class="empty">没有找到该代码。当前已收录 <b>' + n +
+      '</b> 个标的与指数：港股全部期权类别、恒指 / 国企指数 / 恒生科技 / 小型恒指，美股中概 ADR、纳斯达克100 全部成分股、美股大市值个股与 NDX 指数期权。<br>' +
+      '可输入 00700 / 9988.HK / BABA / NVDA / HSI / NDX 这样的代码或名称。</div>';
+  }
+
   function resolveCode(v) {
-    var s = (v || "").trim().toUpperCase();
+    var raw = (v || "").trim();
+    var s = raw.toUpperCase();
     if (!s) return null;
+    if (ALIAS[raw] && S.chains[ALIAS[raw]] !== null &&
+        S.uni.some(function (x) { return x.id === ALIAS[raw]; })) return ALIAS[raw];
+    if (ALIAS[s] && S.uni.some(function (x) { return x.id === ALIAS[s]; })) return ALIAS[s];
     var exact = S.uni.filter(function (x) {
       return x.code.toUpperCase() === s || x.id.toUpperCase() === s || (x.ats || "").toUpperCase() === s;
     })[0];
@@ -897,7 +1020,9 @@
       root.innerHTML = chainSections(ch, groups);
       bindChainSections(root, ch, groups, hitSet);
     }).catch(function () {
-      if (seq === S.chainSeq) box.innerHTML = '<div class="empty">该标的的期权链数据缺失</div>';
+      if (seq === S.chainSeq) {
+        box.innerHTML = '<div class="empty">该标的的期权链数据缺失（可能当日无成交或未纳入本次构建）</div>';
+      }
     });
   }
 
@@ -1037,13 +1162,20 @@
   /* -------------------------------------------------------------- about */
   function renderAbout() {
     var hk = S.uni.filter(function (x) { return x.market === "HK" && x.kind === "stock"; });
-    var us = S.uni.filter(function (x) { return x.market === "US"; });
+    var hkIdx = S.uni.filter(function (x) { return x.market === "HK" && x.kind === "index"; });
+    var cn = S.uni.filter(function (x) { return x.group === "cn" && x.market === "US"; });
+    var ndx = S.uni.filter(function (x) { return x.group === "ndx"; });
+    var spx = S.uni.filter(function (x) { return x.group === "spx"; });
+    var usIdx = S.uni.filter(function (x) { return x.market === "US" && x.kind === "index"; });
     $("aboutUniverse").innerHTML =
-      kv("港股个股期权", hk.length + " 个（港交所全部股票期权类别，不含指数期权）") +
-      kv("美股中概股", us.length + " 个（有期权且市值 ≥ 5 亿美元）") +
-      kv("每日异动数量", "只保留评分最高的 3–5 个（评分门槛 4.8 / 10，不足 3 个时按排名补足）") +
-      kv("合约乘数", "港股取港交所公布值（如腾讯 100 股/张、阿里 500 股/张）；美股 100 股/张") +
-      '<div class="note">标的清单每日随数据重建：港股来自港交所“可交易股票期权类别”表与当日日报中的实际类别；美股来自 Nasdaq 中概/香港 ADR 筛选器（市值 ≥ 5 亿美元）并与期权链可用性取交集。</div>';
+      kv("第一组 · 中国资产", hk.length + " 个港股个股期权 + " + cn.length + " 个中概/香港 ADR（合计 " + (hk.length + cn.length) + "）") +
+      kv("第二组 · 纳斯达克100", ndx.length + " 个成分股期权（与第一组按同一套异动规则独立排序）") +
+      kv("指数期权", hkIdx.map(function (x) { return x.code; }).join(" / ") + " ｜ " +
+         usIdx.map(function (x) { return x.code; }).join(" / ")) +
+      kv("期权链查询范围", "港股 " + (hk.length + hkIdx.length) + " 个 · 美股 " + (cn.length + ndx.length + spx.length + usIdx.length) + " 个（含仅用于查询的美股大市值个股 " + spx.length + " 个）") +
+      kv("每日异动数量", "每组各保留评分最高的 3–5 个（评分门槛 4.8 / 10，不足 3 个时按排名补足）") +
+      kv("合约乘数", "港股个股取港交所公布值（如腾讯 100 股/张、阿里 500 股/张）；港股指数 HK$50/点（小型恒指 HK$10/点）；美股 100 股/张") +
+      '<div class="note">标的清单每日随数据重建：港股来自港交所“可交易股票期权类别”表与当日日报中的实际类别；美股来自 Nasdaq 中概/香港 ADR 筛选器（市值 ≥ 5 亿美元）、纳斯达克100 成分股清单、以及市值最大的美股（仅用于期权链查询，不参与异动排名）。</div>';
 
     var u = S.meta.update || {};
     $("aboutTiming").innerHTML =

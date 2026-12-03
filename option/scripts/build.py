@@ -24,11 +24,15 @@ import re
 import statistics
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import requests
 
 CALIB = {"base_up": 0.5, "base_mean": 0.0, "buckets": {}, "window": None}
+
+# radar groups: China assets (HK + China ADRs), Nasdaq-100 members, chain-only, index
+GROUP_CN, GROUP_NDX, GROUP_SPX, GROUP_IDX = "cn", "ndx", "spx", "idx"
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -96,7 +100,7 @@ def get(url, **kw):
 def num(x, default=0.0):
     if x is None:
         return default
-    s = str(x).replace(",", "").replace("$", "").strip()
+    s = str(x).replace(",", "").replace("$", "").replace("%", "").strip()
     if s in ("", "--", "-", "N/A"):
         return default
     try:
@@ -269,6 +273,58 @@ def parse_hkex_index_options(lines, mult):
     return rows
 
 
+def month_expiry(month):
+    """'2026-12' -> expiry date of an HK index option (business day before the
+    last business day of the contract month)."""
+    y, m = int(month[:4]), int(month[5:7])
+    nxt = datetime(y + 1, 1, 1) if m == 12 else datetime(y, m + 1, 1)
+    d = (nxt - timedelta(days=1)).date()
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d.isoformat()
+
+
+# product code, report prefix, contract multiplier, quote code, zh name, en name
+HK_INDEX = [
+    ("HSI", "hsio", 50, "hkHSI", "恒生指数", "Hang Seng Index"),
+    ("MHI", "mhio", 10, "hkHSI", "小型恒生指数", "Mini-Hang Seng Index"),
+    ("HSCEI", "hhio", 50, "hkHSCEI", "恒生中国企业指数", "HSCEI"),
+    ("HSTECH", "htio", 50, "hkHSTECH", "恒生科技指数", "Hang Seng TECH"),
+]
+
+
+def hk_index_chains(ymd, quotes):
+    """All HKEX index option classes for one session."""
+    out = []
+    for code, prefix, mult, qcode, name, en in HK_INDEX:
+        lines = fetch_hkex_report(prefix, ymd)
+        if not lines:
+            log("  index report missing", prefix, ymd)
+            continue
+        rows = parse_hkex_index_options(lines, mult)
+        if not rows:
+            continue
+        for r in rows:
+            m = r.pop("month", None)
+            r["exp"] = month_expiry(m) if m else None
+        rows = [r for r in rows if r["exp"]]
+        if not rows:
+            continue
+        qq = quotes.get(qcode) or {}
+        spot = qq.get("price") or 0
+        if not spot:                       # fall back to the busiest strike
+            spot = max(rows, key=lambda r: r["oi"])["strike"]
+        chg = qq.get("chg_pct", 0.0)
+        nm = name if code == "MHI" else (qq.get("name") or name)
+        out.append({"code": code, "name": nm, "name_en": en,
+                    "mult": mult, "spot": spot, "chg": chg, "rows": rows})
+        log("  index options", code, len(rows), "spot", spot)
+    return out
+
+
 def hkex_class_table():
     """SEHK code -> (ats, contract size, english name) from the official xlsx."""
     try:
@@ -400,15 +456,62 @@ def us_universe(min_cap=5e8):
             if cap >= min_cap:
                 seen[x["symbol"]] = {"code": x["symbol"], "name": short_name(x["name"]),
                                      "mcap": cap, "price": num(x.get("lastsale")),
-                                     "country": country}
+                                     "chg": num(x.get("pctchange")), "country": country}
     return seen
 
 
-def us_chain(sym):
+def us_list(kind="nasdaq100"):
+    """Nasdaq's public index-constituent list (nasdaq100)."""
+    r = get(f"https://api.nasdaq.com/api/quote/list-type/{kind}", headers=HJ, timeout=30)
+    if r is None:
+        return {}
+    try:
+        rows = ((r.json().get("data") or {}).get("data") or {}).get("rows") or []
+    except Exception:                                             # noqa: BLE001
+        return {}
+    out = {}
+    for x in rows:
+        sym = (x.get("symbol") or "").strip().upper()
+        if not sym or not re.match(r"^[A-Z][A-Z.\-]{0,5}$", sym):
+            continue
+        out[sym] = {"code": sym, "name": short_name(x.get("companyName")),
+                    "mcap": num(x.get("marketCap")), "price": num(x.get("lastSalePrice")),
+                    "chg": num(x.get("percentageChange"))}
+    return out
+
+
+def us_large_caps(n=320, exclude=()):
+    """Largest US-listed stocks by market cap, used only to widen the chain
+    lookup beyond the two monitored groups (S&P 500 proxy)."""
+    r = get("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=1000&offset=0&download=true",
+            headers=HJ, timeout=40)
+    if r is None:
+        return {}
+    try:
+        rows = ((r.json().get("data") or {}).get("rows")) or []
+    except Exception:                                             # noqa: BLE001
+        return {}
+    cand = []
+    for x in rows:
+        sym = (x.get("symbol") or "").strip().upper()
+        cap = num(x.get("marketCap"))
+        if not re.match(r"^[A-Z]{1,5}$", sym) or sym in exclude or cap < 5e9:
+            continue
+        cand.append((cap, sym, x))
+    cand.sort(reverse=True)
+    out = {}
+    for cap, sym, x in cand[:n]:
+        out[sym] = {"code": sym, "name": short_name(x.get("name")),
+                    "mcap": cap, "price": num(x.get("lastsale")),
+                    "chg": num(x.get("pctchange"))}
+    return out
+
+
+def us_chain(sym, assetclass="stocks"):
     cached = cache_get(f"uschain_{sym}.json", ttl_h=6)
     if cached:
         return cached.get("last_trade"), cached["rows"]
-    r = get(f"https://api.nasdaq.com/api/quote/{sym}/option-chain?assetclass=stocks"
+    r = get(f"https://api.nasdaq.com/api/quote/{sym}/option-chain?assetclass={assetclass}"
             f"&limit=5000&fromdate=all&todate=all&excode=oprac&callput=callput"
             f"&money=all&type=all", headers=HJ, timeout=40)
     if r is None:
@@ -447,6 +550,12 @@ def us_chain(sym):
                         "bid": bid, "ask": ask, "vol": vol, "oi": oi, "doi": 0})
     cache_put(f"uschain_{sym}.json", {"last_trade": last_trade, "rows": out})
     return last_trade, out
+
+
+def us_index_value(last_trade):
+    """'LATEST INDEX VALUE: 27,367.56 (AS OF DEC 2, 2026)' -> 27367.56"""
+    m = re.search(r"([\d,]+\.\d+)\s*\(AS OF", last_trade or "")
+    return num(m.group(1)) if m else 0.0
 
 
 def us_data_date(last_trade):
@@ -506,6 +615,22 @@ VOL_PRIOR = {"US": 0.020, "HK": 0.025}   # daily option volume / open interest
 VOL_FLOOR = {"US": 200, "HK": 500}
 
 
+def vol_prior(market, tot_oi):
+    """Expected daily option volume before a name has its own history.
+
+    A flat 2% of open interest is right for small caps but wildly low for mega
+    caps: NVDA trades several times its open interest in a normal session, so a
+    flat prior would turn every index member into a "10x day" and saturate the
+    score at 10.  US turnover rises with the size of the book, so the prior is
+    scaled with log10(OI) and capped at 11%.
+    """
+    oi = max(tot_oi or 0, 0)
+    if market == "US":
+        t = 0.020 + 0.022 * math.log10(max(oi, 1) / 1e4)
+        return min(max(t, 0.015), 0.11) * oi
+    return VOL_PRIOR.get(market, 0.025) * oi
+
+
 def load_volhist():
     try:
         with open(VOLHIST, encoding="utf-8") as f:
@@ -546,7 +671,7 @@ def hist_volumes(vh, market, code, asof, n=20):
 def base_volume(vh, market, code, tot_oi, asof):
     """Expected daily option volume: median of the name's own history, blended
     with an OI-turnover prior until enough sessions have accumulated."""
-    prior = VOL_PRIOR.get(market, 0.02) * max(tot_oi or 0, 0)
+    prior = vol_prior(market, tot_oi)
     vals = hist_volumes(vh, market, code, asof)
     if len(vals) >= 5:
         base = statistics.median(vals)
@@ -585,7 +710,7 @@ def detect_anomalies(rows, spot, mult, market, asof=None, base_vol=None):
     aiv = atm_iv(rows, spot) or 0.35
     tot_vol = sum(r["vol"] for r in rows)
     if base_vol is None:
-        base_vol = max(VOL_PRIOR.get(market, 0.02) * sum(r["oi"] for r in rows),
+        base_vol = max(vol_prior(market, sum(r["oi"] for r in rows)),
                        VOL_FLOOR.get(market, 200))
     rvol_name = tot_vol / max(base_vol, 1)
     day = asof or datetime.now(timezone(timedelta(hours=8))).date()
@@ -884,7 +1009,8 @@ def build(hk_only=False, max_us=None):
     meta = {"generated_at": datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
             "sources": {
                 "hk": "HKEX daily derivatives reports (stock & index options), official contract-size table",
-                "us": "Nasdaq option chain API (China / HK ADRs, market cap >= USD 500m)",
+                "us": ("Nasdaq option chain API (China / HK ADRs >= USD 500m, "
+                       "Nasdaq-100 members, largest US caps, NDX index options)"),
                 "quotes": "Tencent Finance real-time quotes & daily bars; Nasdaq historical bars",
             }}
 
@@ -915,8 +1041,8 @@ def build(hk_only=False, max_us=None):
     quote_codes, idmap = [], {}
     for c in classes:
         info = cmap.get(c["ats"], {})
-        sehk = info.get("sehk") or summary.get(c["ats"], {}).get("sehk") or ""
-        if not sehk:
+        sehk = (info.get("sehk") or summary.get(c["ats"], {}).get("sehk") or "").strip()
+        if not re.match(r"^\d{5}$", sehk):
             continue
         uid = f"HK_{sehk}"
         idmap[c["ats"]] = uid
@@ -926,8 +1052,8 @@ def build(hk_only=False, max_us=None):
 
     for c in classes:
         info = cmap.get(c["ats"], {})
-        sehk = info.get("sehk") or summary.get(c["ats"], {}).get("sehk") or ""
-        if not sehk or not c["rows"]:
+        sehk = (info.get("sehk") or summary.get(c["ats"], {}).get("sehk") or "").strip()
+        if not re.match(r"^\d{5}$", sehk) or not c["rows"]:
             continue
         uid = f"HK_{sehk}"
         mult = info.get("mult") or 1000
@@ -939,64 +1065,128 @@ def build(hk_only=False, max_us=None):
         aiv = sm.get("iv") or atm_iv(c["rows"], spot)
         chains[uid] = chain_pack(uid, "HK", sehk, name, "stock", spot, chg, mult,
                                  c["rows"], hk_date,
-                                 {"ats": c["ats"], "name_en": c["name"].title(),
-                                  "iv_atm": round(aiv, 4),
+                                 {"group": GROUP_CN, "ats": c["ats"],
+                                  "name_en": c["name"].title(), "iv_atm": round(aiv, 4),
                                   "vol": sm.get("vol", 0), "oi": sm.get("oi", 0)})
         universe.append({"id": uid, "market": "HK", "code": sehk, "ats": c["ats"],
                          "name": name, "name_en": c["name"].title(), "kind": "stock",
+                         "group": GROUP_CN, "radar": True,
                          "price": round(spot, 3), "chg": round(chg, 2), "mult": mult,
                          "iv_atm": round(aiv, 4), "vol": sm.get("vol", 0),
                          "oi": sm.get("oi", 0)})
 
     log("HK chains:", len(chains))
 
-    # ---- US ADRs
+    # ---- HK index options (HSI / MHI / HSCEI / HSTECH)
+    ymd = hk_date[2:4] + hk_date[5:7] + hk_date[8:10]
+    qi = hk_quotes([c[3] for c in HK_INDEX])
+    log("index quotes:", list(qi))
+    for ix in hk_index_chains(ymd, qi):
+        uid = "HKX_" + ix["code"]
+        aiv = atm_iv(ix["rows"], ix["spot"])
+        chains[uid] = chain_pack(uid, "HK", ix["code"], ix["name"], "index", ix["spot"],
+                                 ix["chg"], ix["mult"], ix["rows"], hk_date,
+                                 {"group": GROUP_IDX, "name_en": ix["name_en"],
+                                  "iv_atm": round(aiv, 4)})
+        universe.append({"id": uid, "market": "HK", "code": ix["code"], "ats": ix["code"],
+                         "name": ix["name"], "name_en": ix["name_en"], "kind": "index",
+                         "group": GROUP_IDX, "radar": False,
+                         "price": round(ix["spot"], 2), "chg": round(ix["chg"], 2),
+                         "mult": ix["mult"], "iv_atm": round(aiv, 4),
+                         "vol": sum(r["vol"] for r in ix["rows"]),
+                         "oi": sum(r["oi"] for r in ix["rows"])})
+
+    # ---- US: China/HK ADRs + Nasdaq-100 + large caps (chain lookup only)
     us_date = None
     if not hk_only:
-        uset = us_universe()
-        log("US universe >= $500m:", len(uset))
-        syms = sorted(uset, key=lambda s: uset[s]["mcap"], reverse=True)
+        targets = {}
+        adr = us_universe()
+        for s, v in adr.items():
+            targets[s] = dict(v, group=GROUP_CN)
+        log("US ADR universe:", len(adr))
+        ndx = us_list("nasdaq100")
+        for s, v in ndx.items():
+            targets[s] = dict(v, group=GROUP_NDX)
+        log("Nasdaq-100:", len(ndx))
+        extra = us_large_caps(320, exclude=set(targets))
+        for s, v in extra.items():
+            targets[s] = dict(v, group=GROUP_SPX)
+        log("large caps (chain lookup only):", len(extra))
+
+        syms = sorted(targets, key=lambda s: -(targets[s].get("mcap") or 0))
         if max_us:
             syms = syms[:max_us]
-        got = 0
-        for i, sym in enumerate(syms):
+        log("US targets:", len(syms))
+
+        def one_us(sym):
+            t = targets[sym]
             lt, rows = us_chain(sym)
             if not rows:
-                continue
-            spot = uset[sym]["price"]
+                return None
+            spot = t.get("price") or max((r["strike"] for r in rows if r["oi"] > 0), default=0)
             if not spot:
-                spot = max((r["strike"] for r in rows if r["oi"] > 0), default=0)
-            if not spot:
-                continue
+                return None
             asof = us_data_date(lt) or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
-            us_date = max(us_date or asof, asof)
-            # solve IV from mid, fallback last
             today = datetime.strptime(asof, "%Y-%m-%d").date()
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
                 iv = bs_iv(mid, spot, r["strike"], T, r["cp"]) if mid > 0 else None
                 r["iv"] = round(iv, 4) if iv else 0.0
-            hist_us = us_history(sym)
-            chg_us = 0.0
-            if len(hist_us) >= 2 and hist_us[-2]["c"]:
-                chg_us = (hist_us[-1]["c"] / hist_us[-2]["c"] - 1) * 100
-            uid = f"US_{sym}"
-            aiv = atm_iv(rows, spot)
-            chains[uid] = chain_pack(uid, "US", sym, uset[sym]["name"], "stock", spot,
-                                     chg_us, 100, rows, asof,
-                                     {"mcap": uset[sym]["mcap"], "iv_atm": round(aiv, 4)})
-            universe.append({"id": uid, "market": "US", "code": sym,
-                             "name": uset[sym]["name"], "name_en": uset[sym]["name"],
-                             "kind": "stock", "price": round(spot, 3),
-                             "chg": round(chg_us, 2), "mult": 100, "mcap": uset[sym]["mcap"],
-                             "iv_atm": round(aiv, 4),
+            return sym, t, rows, spot, asof
+
+        got = 0
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for res in ex.map(one_us, syms):
+                if not res:
+                    continue
+                sym, t, rows, spot, asof = res
+                us_date = max(us_date or asof, asof)
+                uid = f"US_{sym}"
+                aiv = atm_iv(rows, spot)
+                chg_us = t.get("chg") or 0.0
+                chains[uid] = chain_pack(uid, "US", sym, t["name"], "stock", spot,
+                                         chg_us, 100, rows, asof,
+                                         {"group": t["group"], "mcap": t.get("mcap"),
+                                          "iv_atm": round(aiv, 4)})
+                universe.append({"id": uid, "market": "US", "code": sym,
+                                 "name": t["name"], "name_en": t["name"],
+                                 "kind": "stock", "group": t["group"],
+                                 "radar": t["group"] != GROUP_SPX,
+                                 "price": round(spot, 3), "chg": round(chg_us, 2),
+                                 "mult": 100, "mcap": t.get("mcap"),
+                                 "iv_atm": round(aiv, 4),
+                                 "vol": sum(r["vol"] for r in rows),
+                                 "oi": sum(r["oi"] for r in rows)})
+                got += 1
+                if got % 25 == 0:
+                    log("  us chains", got, "/", len(syms))
+        log("US chains:", got)
+
+        # Nasdaq-100 index options (chain lookup only)
+        lt, rows = us_chain("NDX", assetclass="index")
+        if rows:
+            asof = us_data_date(lt) or us_date or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+            today = datetime.strptime(asof, "%Y-%m-%d").date()
+            spot = us_index_value(lt) or max((r["strike"] for r in rows if r["oi"] > 0), default=0) or 0
+            for r in rows:
+                T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
+                mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
+                iv = bs_iv(mid, spot, r["strike"], T, r["cp"]) if mid > 0 else None
+                r["iv"] = round(iv, 4) if iv else 0.0
+            uid = "USX_NDX"
+            chains[uid] = chain_pack(uid, "US", "NDX", "纳斯达克100指数", "index", spot,
+                                     0.0, 100, rows, asof,
+                                     {"group": GROUP_IDX, "name_en": "Nasdaq-100 Index",
+                                      "iv_atm": round(atm_iv(rows, spot), 4)})
+            universe.append({"id": uid, "market": "US", "code": "NDX", "ats": "NDX",
+                             "name": "纳斯达克100指数", "name_en": "Nasdaq-100 Index",
+                             "kind": "index", "group": GROUP_IDX, "radar": False,
+                             "price": round(spot, 2), "chg": 0.0, "mult": 100,
+                             "iv_atm": round(atm_iv(rows, spot), 4),
                              "vol": sum(r["vol"] for r in rows),
                              "oi": sum(r["oi"] for r in rows)})
-            got += 1
-            if got % 10 == 0:
-                log("  us chains", got)
-        log("US chains:", got)
+            log("NDX index options:", len(rows))
 
     # ---- anomaly detection + forecast
     vh = load_volhist()
@@ -1040,12 +1230,20 @@ def build(hk_only=False, max_us=None):
                     and (datetime.strptime(r["exp"], "%Y-%m-%d").date() - asof).days <= 2)
         cands.append({"uid": uid, "ch": ch, "rows": rows, "hits": hits, "strong": strong,
                       "tot_prem": tot_prem, "score": score0, "flow_prem": (c_all, p_all),
-                      "rvol": rvol, "base_vol": bv, "n_expiry": n_exp})
+                      "rvol": rvol, "base_vol": bv, "n_expiry": n_exp,
+                      "group": ch.get("group")})
 
     log("candidates:", len(cands), "scores:",
         [c["score"] for c in sorted(cands, key=lambda x: -x["score"])[:8]])
-    picked = select_top(cands)
-    log("selected:", len(picked), [(c["ch"]["code"], c["score"]) for c in picked])
+    # each radar group gets its own top-5, so a quiet session in the China group
+    # does not crowd out the Nasdaq-100 list (and vice versa)
+    picked = []
+    for g in (GROUP_CN, GROUP_NDX):
+        grp = [c for c in cands if c.get("group") == g]
+        sel = select_top(grp)
+        log("group", g, "cands", len(grp), "picked",
+            [(c["ch"]["code"], c["score"]) for c in sel])
+        picked += sel
 
     for cand in picked:
         ch, rows, hits, strong = cand["ch"], cand["rows"], cand["hits"], cand["strong"]
@@ -1073,7 +1271,8 @@ def build(hk_only=False, max_us=None):
         direction = ("bullish" if fc["flow"] > 0.12 else "bearish" if fc["flow"] < -0.12 else "mixed")
         anomalies.append({
             "id": uid, "market": ch["market"], "code": ch["code"], "name": ch["name"],
-            "kind": ch["kind"], "price": ch["price"], "chg": ch["chg"], "mult": ch["mult"],
+            "kind": ch["kind"], "group": ch.get("group"), "price": ch["price"],
+            "chg": ch["chg"], "mult": ch["mult"],
             "asof": ch["asof"], "score": score0, "direction": direction,
             "call_prem": round(call_prem), "put_prem": round(put_prem),
             "net_prem": round(net), "tot_prem": round(tot_prem),
@@ -1118,7 +1317,7 @@ def build(hk_only=False, max_us=None):
         if prev is None or (x.get("vol") or 0) > (prev.get("vol") or 0):
             dedup[x["id"]] = x
     universe = list(dedup.values())
-    universe.sort(key=lambda x: (x["market"], -(x.get("vol") or 0)))
+    universe.sort(key=lambda x: (x.get("group") or "", x["market"], -(x.get("vol") or 0)))
     with open(os.path.join(DATA, "universe.json"), "w", encoding="utf-8") as f:
         json.dump({"asof_hk": hk_date, "asof_us": us_date, "items": universe},
                   f, ensure_ascii=False, separators=(",", ":"))
@@ -1132,9 +1331,19 @@ def build(hk_only=False, max_us=None):
                    "checked_at": meta["generated_at"], "us_data_date": us_date,
                    "us_fresh": None},
         "hk_trade_date": hk_date, "us_trade_date": us_date,
-        "counts": {"hk_classes": sum(1 for x in universe if x["market"] == "HK"),
-                   "us_adr": sum(1 for x in universe if x["market"] == "US"),
-                   "chains": len(chains), "anomalies": len(anomalies)},
+        "counts": {"hk_classes": sum(1 for x in universe
+                                     if x["market"] == "HK" and x.get("kind") == "stock"),
+                   "hk_index": sum(1 for x in universe
+                                   if x["market"] == "HK" and x.get("kind") == "index"),
+                   "us_adr": sum(1 for x in universe
+                                 if x.get("group") == GROUP_CN and x["market"] == "US"),
+                   "us_ndx": sum(1 for x in universe if x.get("group") == GROUP_NDX),
+                   "us_extra": sum(1 for x in universe if x.get("group") == GROUP_SPX),
+                   "us_index": sum(1 for x in universe
+                                   if x["market"] == "US" and x.get("kind") == "index"),
+                   "chains": len(chains), "anomalies": len(anomalies),
+                   "anomalies_cn": sum(1 for a in anomalies if a.get("group") == GROUP_CN),
+                   "anomalies_ndx": sum(1 for a in anomalies if a.get("group") == GROUP_NDX)},
     })
     with open(os.path.join(DATA, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
