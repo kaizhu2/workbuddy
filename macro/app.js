@@ -1217,7 +1217,11 @@
     try { renderTransmission(); } catch (e) { console.error('transmission', e); }
 
     const d = S.data;
-    $('#stamp').textContent = d ? d.updated_cn : '—';
+    let ageH = null;
+    if (d && d.updated_utc) ageH = (Date.now() - Date.parse(d.updated_utc)) / 3600000;
+    const stale = isNum(ageH) && ageH > 6;
+    $('#stamp').innerHTML = (d ? d.updated_cn : '—') +
+      (stale ? ' <span class="tag gold" style="font-size:9.5px">快照 ' + ageH.toFixed(0) + 'h 前</span>' : '');
     $('#stamp2').innerHTML = S.liveAt
       ? '<span class="dot-live"></span> 实时行情 ' + S.liveAt.toLocaleTimeString('zh-CN', { hour12: false })
       : '宏观快照 ' + (d ? d.counts.series : 0) + ' 序列';
