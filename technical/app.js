@@ -25,8 +25,8 @@
   function groupOf(code) { return AI_LIST[ovKey(code)] ? "ai" : "other"; }
 
   // 中国习惯：涨红跌绿
-  var C = { up: "#f1543f", down: "#2fbf71", dim: "#8d97a5", ink: "#e6e9ee",
-            gold: "#d9a94a", blue: "#4a8cf7", grid: "#242a33", bg: "#171b21" };
+  var C = { up: "#c8322b", down: "#1f8a5f", dim: "#6b7580", ink: "#101418",
+            gold: "#a9812f", blue: "#2b5f8a", grid: "#eef1f4", bg: "#ffffff" };
 
   var lastResult = null;
   var busy = false;
@@ -223,7 +223,7 @@
     $("scores").innerHTML = c.map(function (x) {
       var sc = Math.max(-1, Math.min(1, x.score || 0));
       var wpx = Math.abs(sc) * 50;
-      var col = sc > 0.15 ? C.up : sc < -0.15 ? C.down : "#6b7480";
+      var col = sc > 0.15 ? C.up : sc < -0.15 ? C.down : "#6b7580";
       var left = sc >= 0 ? 50 : 50 - wpx;
       return '<div class="srow">' +
         '<div class="n">' + x.name + "<small>" + x.cat + " · 权重 " + x.w + "%" +
@@ -501,7 +501,7 @@
       }
       x.stroke();
     }
-    line(ch.ma20, C.gold); line(ch.ma60, C.blue); line(ch.ma250, "#8d97a5");
+    line(ch.ma20, C.gold); line(ch.ma60, C.blue); line(ch.ma250, "#9aa5b1");
 
     // composite overlay
     var cs = ch.comp.filter(function (q) { return q != null; });
@@ -528,9 +528,9 @@
     x.fillText("成交量", p.l + 2, vTop + vH + 12);
 
     var lastY = Y(ch.c[n - 1]);
-    x.strokeStyle = "rgba(255,255,255,.35)"; x.setLineDash([4, 4]);
+    x.strokeStyle = "rgba(16,20,24,.28)"; x.setLineDash([4, 4]);
     x.beginPath(); x.moveTo(p.l, lastY); x.lineTo(w - p.r, lastY); x.stroke(); x.setLineDash([]);
-    x.fillStyle = "#fff"; x.textAlign = "left"; x.fillText(ch.c[n - 1].toFixed(2), w - p.r + 4, lastY - 3);
+    x.fillStyle = C.ink; x.textAlign = "left"; x.fillText(ch.c[n - 1].toFixed(2), w - p.r + 4, lastY - 3);
   }
 
   function drawMom(d) {
@@ -601,7 +601,7 @@
       x.fillStyle = col; x.font = "10px Inter"; x.textAlign = "left";
       x.fillText(lab + " " + v.toFixed(2), w - p.r + 4, y + 3);
     }
-    ref(d.close, "#e6e9ee", "现价");
+    ref(d.close, "#101418", "现价");
     ref(vp.avg_cost, "#b07cf0", "成本");
     ref(vp.poc, "rgba(217,169,74,.9)", "POC", [2, 3]);
 
@@ -637,7 +637,7 @@
       arr.forEach(function (v, i) { if (v == null) return; i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v)); });
       x.stroke(); x.setLineDash([]);
     }
-    dr(e.b, "#5a6472", 1.2); dr(e.s, C.gold, 1.9);
+    dr(e.b, "#9aa5b1", 1.2); dr(e.s, C.gold, 1.9);
     if (e.ls) dr(e.ls, "#4a8cf7", 1.5, [5, 3]);
 
     x.fillStyle = C.dim; x.textAlign = "center";

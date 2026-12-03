@@ -1,56 +1,57 @@
-# HK Stock Technical Dashboard
+# HK Research Desk
 
-Live page: https://kaizhu2.github.io/workbuddy/
+Entry point: **https://kaizhu2.github.io/workbuddy/**
 
-A single-page HTML dashboard covering 21 Hong Kong-listed technology and AI-related stocks. The page computes 19 technical indicators, generates composite scores, and provides backtest-style statistics (long-only and long/short) under a t+1 VWAP execution assumption with 8 bp one-way cost.
+A three-terminal Hong Kong equity research site. Everything is static HTML/CSS/JS served
+from GitHub Pages; no build step, no server.
 
-## Live tool (any ticker)
+## Structure
 
-A new browser-side calculator is available at:
+| Path | Page | What it does |
+|---|---|---|
+| `/` | 导航页 | Landing page linking to the three terminals |
+| `/technical/` | 技术面 · 实时分析 | Browser-side calculator for any HK ticker: fetch full daily history, repair corporate actions, score 19 technical signals, apply AI-supply-chain weights, run long-only / long-short backtests and IC tests |
+| `/technical/batch/` | 批量查询 | The original offline pipeline report for 21 names: cross-section overview, per-stock indicator detail, backtests and IC |
+| `/stock/` | 股票多空 | Market-neutral pair terminal: industry-internal long/short pairs from short-interest and flow data |
+| `/option/` | 期权分析 | Options flow radar: implied vol, term structure, event windows |
 
-**https://kaizhu2.github.io/workbuddy/live/index.html**
+## Technical terminal (any ticker)
 
-Enter any Hong Kong stock code (e.g. `0700`, `1810`, `9988`) and the page will:
+`https://kaizhu2.github.io/workbuddy/technical/`
+
+Enter any Hong Kong code (`0700`, `1810`, `9988`, `HSTECH`). The page will:
 
 1. Fetch the full unadjusted daily history from Tencent Finance.
 2. Repair corporate-action artefacts (bonus issues / splits) in the browser.
-3. Compute the same 19 technical signals.
-4. Combine them with the **AI-supply-chain weights** and run long-only + long/short backtests.
-5. Render price, RSI/MACD, chip-structure, equity-curve, indicator and backtest tables — entirely client-side, with no precomputed data.
+3. Compute the same 19 technical signals as the offline pipeline.
+4. Combine them with the AI-supply-chain weights and run long-only + long/short backtests.
+5. Append one row per analysed ticker to the comparison tray, so several names can be
+   compared side by side; rows can be removed individually or cleared.
 
-This means you can analyse tickers outside the original 21-stock universe; the weights are still the AI-group weights, so interpret the backtests and IC accordingly.
-
-## Stocks covered
-
-AI supply chain: 0992, 1888, 6869, 2513, 0522, 9903, 6082, 1347, 0981  
-Other technology / platform names: 9988, 0700, 9999, 9626, 1810, 3330, 3690, 1211, 9868, 2382, 2018, 3858
-
-Names verified against Tencent Finance real-time quotes:
-- 3858.HK = 佳鑫国际资源
-- 1347.HK = 华虹宏力
-- 9868.HK = 小鹏集团-W
-
-## What the page shows
-
-- Cross-sectional overview of all 21 names with latest signal, composite score, percentile, and key metrics.
-- Per-stock detail panel: price, indicator readings, trend structure, momentum/overbought analysis, volume signals, chip-structure estimate (cost distribution, profit ratio, support/resistance), and a long-only vs buy-and-hold equity curve.
-- Backtest summary for the in-sample window, plus a separate column for 2025-onwards returns for reference.
-- Two weight sets (AI / other) that can be toggled below the weight table.
+All computation is client-side — nothing is precomputed for tickers outside the 21-name
+universe. Weights are still the AI-group weights, so read the backtests accordingly.
 
 ## Execution assumptions
 
 - Signals are produced after the close of day `t`.
-- Orders are filled at day `t+1`’s VWAP, approximated by `(High + Low + Close) / 3`.
+- Orders are filled at day `t+1`'s VWAP, approximated by `(High + Low + Close) / 3`.
 - Trading cost: 8 bp one-way.
 - Long-only: fully invested when the composite score > 0, otherwise flat.
 - Long/short: long when score > +0.10, short when score < −0.10, flat in between.
 
+## Stocks covered by the batch report
+
+AI supply chain: 0992, 1888, 6869, 2513, 0522, 9903, 6082, 1347, 0981
+Other technology / platform names: 9988, 0700, 9999, 9626, 1810, 3330, 3690, 1211, 9868, 2382, 2018, 3858
+
 ## Data
 
-- Source: Tencent Finance daily OHLCV.
+- Prices: Tencent Finance daily OHLCV.
 - Benchmark: Hang Seng Tech Index (HSTECH).
-- Last data date: 2026-11-30.
+- Batch report data date: 2026-11-30.
 
 ## Disclaimer
 
-This is a quantitative research demo, not investment advice. Hong Kong stocks are volatile and historical patterns do not guarantee future results. Use with fundamental judgment and risk management.
+This is a quantitative research demo, not investment advice. Hong Kong stocks are volatile
+and historical patterns do not guarantee future results. Use with fundamental judgment and
+risk management.
