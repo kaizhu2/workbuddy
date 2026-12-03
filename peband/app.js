@@ -358,6 +358,18 @@ function renderChips() {
   $$('#chips .chip').forEach(ch => ch.onclick = () => selectStock(ch.dataset.symbol));
 }
 
+function whyNot(code, metric) {
+  const f = S.fund[code];
+  if (multipleOf(code, metric)) return '';
+  if (metric === 'pe') {
+    if (!f || f.epsF == null) return '（无一致预期 EPS）';
+    if (f.epsF <= 0) return '（一致预期为亏损，PE 不适用）';
+    return '（一致预期 EPS 接近 0，倍数无意义）';
+  }
+  if (metric === 'ps') return '（无一致预期营收）';
+  return '（每股净资产缺失或为负）';
+}
+
 /* ---------- 渲染：详情 ---------- */
 function renderDetail() {
   const code = S.symbol;
@@ -366,19 +378,8 @@ function renderDetail() {
   const band = bandOf(code, S.metric);
   const label = LABEL[S.metric];
 
-  // 该口径为什么是 —，直接写出来，不要让人猜
-  let note = '';
-  if (!multipleOf(code, S.metric)) {
-    if (S.metric === 'pe') {
-      if (!f || f.epsF == null) note = '（无一致预期 EPS）';
-      else if (f.epsF <= 0) note = '（一致预期为亏损，PE 不适用）';
-      else note = '（一致预期 EPS 接近 0，倍数无意义）';
-    } else if (S.metric === 'ps') {
-      note = '（无一致预期营收）';
-    } else {
-      note = '（每股净资产缺失或为负）';
-    }
-  }
+  const note = whyNot(code, S.metric);
+
   $('#stockName').textContent = nameOf(code);
   $('#stockSub').textContent = `${code} · ${BASIS[S.metric]}${note}`;
   $('#metricBadge').textContent = label;
@@ -390,7 +391,9 @@ function renderDetail() {
   $('#kpiMultiple').textContent = band ? fmtM(band.current) : (multipleOf(code, S.metric) ? fmtM(multipleOf(code, S.metric)) : '—');
 
   const pp = band ? peerPct(S.metric, band.current) : { pct: null, median: null };
-  $('#kpiPct').textContent = band ? pctStr(band.percentile) : (S.histErr[code] ? '—' : '…');
+  const curMult = multipleOf(code, S.metric);
+  $('#kpiPct').textContent = band ? pctStr(band.percentile)
+    : (curMult == null || S.histErr[code] ? '—' : '…');
   $('#kpiPeerPct').textContent = pp.pct != null ? pctStr(pp.pct) : '—';
   $('#kpiTtm').textContent = fmtM(ttmMultipleOf(code, S.metric)) + (ttmMultipleOf(code, S.metric) ? 'x' : '');
 
@@ -412,7 +415,8 @@ function renderDetail() {
 function renderBandLegend(band) {
   const box = $('#bandLegend');
   if (!band) {
-    box.innerHTML = `<span>${S.histErr[S.symbol] ? '该股无月线数据' : '历史价格加载中…'}</span>`;
+    const why = whyNot(S.symbol, S.metric);
+    box.innerHTML = `<span>${why ? '该口径不适用' + why : (S.histErr[S.symbol] ? '该股无月线数据' : '历史价格加载中…')}</span>`;
     return;
   }
   const b = band.bands;
@@ -434,7 +438,10 @@ function emptyOption(text) {
 function renderBandChart(band) {
   if (!S.bandChart) S.bandChart = echarts.init($('#bandChart'), null, { renderer: 'svg' });
   if (!band || !band.series.length) {
-    S.bandChart.setOption(emptyOption(S.histErr[S.symbol] ? '该股无月线数据，无法计算估值带' : '历史价格加载中…'), true);
+    const msg = !multipleOf(S.symbol, S.metric)
+      ? '该口径不适用：' + whyNot(S.symbol, S.metric).replace(/[（）]/g, '')
+      : (S.histErr[S.symbol] ? '该股无月线数据，无法计算估值带' : '历史价格加载中…');
+    S.bandChart.setOption(emptyOption(msg), true);
     return;
   }
   const dates = band.series.map(p => p.date);
@@ -617,7 +624,7 @@ function rowHtml(i, c, price, label, mult, pct, ppct, epsF, histPending) {
     <td class="num td-price">${fmt(price)}</td>
     <td><span class="tag ${S.tableMetric}">${label}</span></td>
     <td class="num td-mult">${fmtM(mult)}</td>
-    <td class="num"><span class="pct ${pcls}">${pct == null ? (histPending ? '…' : '—') : pctStr(pct)}</span></td>
+    <td class="num"><span class="pct ${pcls}">${mult == null ? '—' : (pct == null ? (histPending ? '…' : '—') : pctStr(pct))}</span></td>
     <td class="num"><span class="pct ${pcls2}">${pctStr(ppct)}</span></td>
     <td class="num">${fmt(epsF)}</td>
   </tr>`;
