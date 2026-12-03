@@ -126,6 +126,8 @@ function dataFromSnapshot(symbol) {
   const band = bandSrc ? Object.assign({}, bandSrc, {
     metric: S.metric,
     label: S.metric === 'pe' ? 'Forward PE' : S.metric === 'ps' ? 'PS' : 'PB',
+    reason: S.metric === 'pe' ? '盈利为正，使用未来 12 个月预测 PE' : S.metric === 'ps' ? '未来 12 个月预测市销率' : '未来 12 个月预测市净率',
+    dateRange: { start: snap.series[0].date, end: snap.series[snap.series.length - 1].date },
     series: snap.series.map(p => ({ date: p.date, price: p.price, multiple: +((p.price / snap.quote.price) * bandSrc.current).toFixed(4) })),
   }) : null;
   return {
@@ -219,7 +221,8 @@ function renderDetail(d) {
   const pctEl = $('#kpiPct');
   pctEl.style.color = band && band.percentile != null ? (band.percentile <= 30 ? 'var(--short)' : band.percentile >= 70 ? 'var(--long)' : 'var(--ink)') : 'var(--ink)';
 
-  $('#bandTitle').textContent = `${label} 估值带 · 股价（${band ? band.dateRange.start : ''} ~ ${band ? band.dateRange.end : ''}）`;
+  const dr = (band && band.dateRange) || { start: (band && band.series && band.series[0] && band.series[0].date) || '', end: (band && band.series && band.series.length && band.series[band.series.length - 1].date) || '' };
+  $('#bandTitle').textContent = `${label} 估值带 · 股价（${dr.start} ~ ${dr.end}）`;
   $('#epsTitle').textContent = (S.freq === 'semiannual' ? '半年度' : '季度') + ' EPS 同比增速（%）';
 
   renderBandLegend(band);
