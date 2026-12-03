@@ -1121,6 +1121,7 @@
 
   /* ---------- 市场 ---------- */
   function renderMarket() {
+    const c = ctx();
     const put = (sel, codes, dec) => {
       const el = $(sel); if (!el) return;
       el.innerHTML = codes.map((cd) => qKpi(cd, { dec: dec })).filter(Boolean).join('') ||
@@ -1143,7 +1144,6 @@
       'hk00700', 'hk09988', 'hk03690', 'hk01810', 'sh600519', 'sz300750', 'sh601318']);
 
     // FX
-    const c = ctx();
     const fx = [];
     fx.push(kpiCard({
       name: '美元指数 DXY', en: 'Synthetic (ECB)', val: nf(c.dxy, 2), chg: c.dxy20,
