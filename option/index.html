@@ -47,7 +47,7 @@
     <button class="chip" data-s="chg">按涨跌幅</button>
   </div>
   <div class="tbl scroll" id="radarTbl"></div>
-  <div class="hint" style="margin-top:8px">每日只保留评分最高的 3–5 个标的。点击任意一行展开该标的的异动合约明细、期权链与未来两周走势判断。“方向”为当日资金流，“两周判断”为回测校准后的方向，两者可能不一致。</div>
+  <div class="hint" style="margin-top:8px">每日保留 3–5 个标的。“相对放量”= 当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数，小盘股突然放量可以排在大盘股的日常大额成交之前。已剔除 ≤2 日到期的合约（多为到期强制平仓）。点击任意一行展开明细。“方向”为当日资金流，“两周判断”为回测校准后的方向，两者可能不一致。</div>
   <div id="radarDetail"></div>
 </section>
 
@@ -67,6 +67,7 @@
 <!-- ============================ backtest ============================ -->
 <section id="tab-bt" hidden>
   <div class="cards" id="btCards"></div>
+  <div id="btCompare" style="margin-bottom:14px"></div>
   <div class="grid2">
     <div class="box">
       <h3>异动前后平均股价路径（t-5 → t+10 交易日，%）</h3>

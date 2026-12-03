@@ -11,34 +11,46 @@ option chain behind each flag, forecasts the next two weeks, and backtests the s
 
 | Tab | Content |
 | --- | --- |
-| **异动雷达** | The strongest 3–5 names of the session: option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Click a row for the full picture. |
+| **异动雷达** | The strongest 3–5 names of the session: relative option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Click a row for the full picture. |
 | **期权链查询** | Type any HK code (`00700`) or US symbol (`BABA`). Four stacked views: ① volume by expiry, ② open interest by expiry, ③ top-10 call / top-10 put contracts by notional, ④ the full strike ladder for the expiry you click. |
-| **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, and the three-year unconditional baseline. |
+| **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, and an old-vs-new comparison of the detector on the same sessions. |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
 
 ## Detection logic
 
+**Expiry filter.** Contracts with ≤2 days to expiry are dropped: that flow is mostly
+assignment, forced liquidation and market-maker hedging, not a directional view.
+Expiry week (3–4 DTE) is weighted 0.45, 5–7 DTE 0.75, 8+ DTE 1.0. Deep in-the-money
+contracts (more than 12% from spot) are treated as stock substitution and weighted 0.55.
+
 Per contract, a score combines:
 
-* volume / open-interest ratio (0.5×, capped at 12)
-* notional premium `price × volume × contract size` (1.3× log10)
-* absolute volume (0.6×, capped)
-* implied vol above the at-the-money level (up to +1.0)
-* 3%–18% out-of-the-money, i.e. a directional bet (+0.45)
-* fresh positions: today's OI change above 15% of OI (+0.5)
-* penalty when volume is below 60% of OI (churn against existing inventory, −0.8)
+* turnover `volume / max(OI, 1% of baseline volume)` (2.2× log2)
+* **the name's relative volume** `today / 20-day median` (1.6× log2)
+* notional premium `price × volume × contract size` (0.9× log10, auxiliary only)
+* implied vol above the at-the-money level (up to +0.8)
+* 3%–20% out-of-the-money, i.e. a directional bet (+0.45)
+* fresh positions: today's OI change above 15% of OI (+0.4)
+* penalty for churn against existing inventory (−0.7)
 
-Floors: HK contracts need ≥ HKD 1.5m notional and 300 lots; US contracts ≥ USD 250k
-and 500 lots; the underlying needs ≥ HKD 5m / USD 0.5m of flagged notional.
+Floors: HK contracts need ≥ HKD 60k notional and 100 lots; US contracts ≥ USD 8k and
+50 lots; the underlying needs ≥ HKD 0.8m / USD 0.15m of flagged notional. These are
+deliberately far below the old USD 250k / HKD 1.5m per-contract gates, which filtered
+small caps out before they could be scored.
 
-Those per-contract scores then collapse into a **0–10 name score**: 60% intensity
-(mean of the five strongest contracts / 4) + 40% scale (`log10` USD notional / 2.5).
-Only the top 5 names of the session pass, with a floor of 4.8; if fewer than three
-clear the floor, the top three are kept. That is what keeps the radar at 3–5 names
-per day instead of a dozen.
+Those per-contract scores then collapse into a **0–10 name score**: 50% intensity
+(mean of the five strongest contracts / 3.2) + 32% relative volume (`log2(rvol)/3`) +
+18% absolute scale (`log10` USD notional / 2.5). Only the top 5 names of the session
+pass, with a floor of 4.8; if fewer than three clear the floor, the top three are kept.
 
-Direction is the sign of call minus put notional across the whole chain (±12% band),
-not just the flagged contracts.
+The relative-volume baseline is the name's own median daily option volume over the
+previous 20 sessions. HK baselines are seeded by replaying the HKEX archive
+(`data/volhist.json`); US baselines accumulate from daily snapshots and fall back to
+`open interest × 2%` until 20 sessions exist. This is what lets a 5x day in a USD 800m
+ADR outrank a routine USD 100m-premium day in a mega cap.
+
+Direction is the sign of call minus put notional across contracts that survive the
+expiry and deep-ITM filters (±12% band), not the whole chain.
 
 ## Two-week forecast
 
@@ -105,8 +117,12 @@ python -m http.server -d option 8099      # then open http://localhost:8099
 ```
 
 Output is plain JSON under `option/data/`: `meta.json`, `universe.json`,
-`anomalies.json`, `backtest.json`, `state.json` and one `chains/<ID>.json` per
-underlying (lazy-loaded by the page).
+`anomalies.json`, `backtest.json`, `volhist.json`, `state.json` and one
+`chains/<ID>.json` per underlying (lazy-loaded by the page).
+
+`volhist.json` holds the daily total option volume per name used for relative-volume
+baselines. It is seeded from the HKEX archive by `backtest.py` and appended on every
+live build; it is intentionally kept out of the browser payload.
 
 ## Notes and limits
 

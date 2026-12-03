@@ -21,6 +21,7 @@ import json
 import math
 import os
 import re
+import statistics
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -495,15 +496,152 @@ def max_pain(rows):
 
 FX_HKD = 7.8          # premium is normalised to USD before scoring / ranking
 
+# --------------------------------------------------------- volume baseline
+# Relative volume is the core of the detector: a name is unusual when *its own*
+# option volume jumps, not when its absolute premium is large.  Daily totals are
+# kept in data/volhist.json (seeded from the HKEX archive by scripts/backtest.py,
+# appended on every live build).
+VOLHIST = os.path.join(DATA, "volhist.json")
+VOL_PRIOR = {"US": 0.020, "HK": 0.025}   # daily option volume / open interest
+VOL_FLOOR = {"US": 200, "HK": 500}
 
-def detect_anomalies(rows, spot, mult, market):
+
+def load_volhist():
+    try:
+        with open(VOLHIST, encoding="utf-8") as f:
+            vh = json.load(f)
+        vh.setdefault("hk", {})
+        vh.setdefault("us", {})
+        return vh
+    except Exception:                                             # noqa: BLE001
+        return {"hk": {}, "us": {}}
+
+
+def save_volhist(vh):
+    # keep ~90 sessions per market
+    for m in ("hk", "us"):
+        days = sorted(vh[m])
+        for d in days[:-90]:
+            vh[m].pop(d, None)
+    try:
+        with open(VOLHIST, "w", encoding="utf-8") as f:
+            json.dump(vh, f, ensure_ascii=False, separators=(",", ":"))
+    except Exception:                                             # noqa: BLE001
+        pass
+
+
+def hist_volumes(vh, market, code, asof, n=20):
+    """Daily total option volume of one name, strictly before `asof`."""
+    key = "hk" if market == "HK" else "us"
+    out = []
+    for d in sorted(vh.get(key) or {}):
+        if d >= asof:
+            break
+        v = (vh[key][d] or {}).get(code)
+        if v is not None:
+            out.append(v)
+    return out[-n:]
+
+
+def base_volume(vh, market, code, tot_oi, asof):
+    """Expected daily option volume: median of the name's own history, blended
+    with an OI-turnover prior until enough sessions have accumulated."""
+    prior = VOL_PRIOR.get(market, 0.02) * max(tot_oi or 0, 0)
+    vals = hist_volumes(vh, market, code, asof)
+    if len(vals) >= 5:
+        base = statistics.median(vals)
+    elif vals:
+        base = 0.5 * statistics.median(vals) + 0.5 * prior
+    else:
+        base = prior
+    return max(base, VOL_FLOOR.get(market, 200))
+
+
+def expiry_weight(dte):
+    """Near-dated contracts are mostly assignment / forced liquidation, not a
+    directional view.  0-2 DTE is dropped outright, expiry week is discounted."""
+    if dte <= 2:
+        return 0.0
+    if dte <= 4:
+        return 0.45
+    if dte <= 7:
+        return 0.75
+    return 1.0
+
+
+def detect_anomalies(rows, spot, mult, market, asof=None, base_vol=None):
     """Score every contract for unusual activity, return sorted hits.
 
-    The premium term is converted to USD so that HK and US names compete on the
-    same scale when the radar ranks them against each other.
+    Three changes versus the original detector:
+      * near-expiry contracts (0-2 DTE) are excluded and expiry week is
+        down-weighted -- forced liquidation is not a signal;
+      * the hard premium floors are scaled down so that mid/small caps are not
+        filtered out before they can be scored;
+      * contract intensity is measured against the name's own volume baseline,
+        so a 10x day in TIGR competes with a routine day in BABA.
     """
+    min_vol = 50 if market == "US" else 100
+    min_prem = 8.0e3 if market == "US" else 6.0e4        # HKD / USD notional floor
+    aiv = atm_iv(rows, spot) or 0.35
+    tot_vol = sum(r["vol"] for r in rows)
+    if base_vol is None:
+        base_vol = max(VOL_PRIOR.get(market, 0.02) * sum(r["oi"] for r in rows),
+                       VOL_FLOOR.get(market, 200))
+    rvol_name = tot_vol / max(base_vol, 1)
+    day = asof or datetime.now(timezone(timedelta(hours=8))).date()
+    dtes = {}
+    hits = []
+    for r in rows:
+        dte = dtes.get(r["exp"])
+        if dte is None:
+            try:
+                dte = (datetime.strptime(r["exp"], "%Y-%m-%d").date() - day).days
+            except Exception:                                     # noqa: BLE001
+                dtes[r["exp"]] = 0
+                continue
+            dtes[r["exp"]] = dte
+        ew = expiry_weight(dte)
+        if ew <= 0:
+            continue
+        if r["vol"] < min_vol:
+            continue
+        prem = r["vol"] * r["last"] * mult
+        if prem < min_prem:
+            continue
+        money = r["strike"] / spot if spot else 1
+        itm = (spot > r["strike"]) if r["cp"] == "C" else (spot < r["strike"])
+        if itm and abs(money - 1) > 0.12:
+            continue                       # deep ITM: stock substitution / exercise
+        vol_oi = r["vol"] / max(r["oi"], 1)
+        turn = r["vol"] / max(r["oi"], 0.01 * base_vol)
+        prem_usd = prem / (FX_HKD if market == "HK" else 1.0)
+        s = 0.0
+        s += min(math.log2(1 + turn) / 3.0, 1.0) * 2.20      # turnover vs inventory
+        s += min(math.log2(max(rvol_name, 1.0)) / 2.5, 1.0) * 1.60   # name-level surge
+        s += min(math.log10(1 + prem_usd / 2e5) / 1.6, 1.0) * 0.90   # size, mild
+        if 0.03 <= abs(money - 1) <= 0.20:
+            s += 0.45                      # out-of-the-money, directional bet
+        if aiv and r["iv"] > aiv * 1.20:
+            s += min((r["iv"] / aiv - 1) * 2, 0.8)
+        if r["doi"] > 0 and r["doi"] / max(r["oi"], 1) > 0.15:
+            s += 0.40                      # fresh positions opened today
+        if turn < 0.3 and r["doi"] <= 0:
+            s -= 0.70                      # churn against existing inventory
+        s *= ew * (0.55 if itm else 1.0)
+        hits.append({
+            "exp": r["exp"], "strike": r["strike"], "cp": r["cp"], "last": r["last"],
+            "vol": r["vol"], "oi": r["oi"], "doi": r["doi"], "iv": round(r["iv"], 4),
+            "prem": round(prem), "vol_oi": round(vol_oi, 2), "dte": dte,
+            "money": round(money, 3), "score": round(s, 2),
+        })
+    hits.sort(key=lambda x: x["score"], reverse=True)
+    return hits
+
+
+def detect_anomalies_legacy(rows, spot, mult, market):
+    """Original detector, kept for the old-vs-new backtest comparison."""
     min_vol = 300 if market == "HK" else 500
-    min_prem = 1.5e6 if market == "HK" else 2.5e5        # HKD / USD notional floor
+    min_prem = 1.5e6 if market == "HK" else 2.5e5
     aiv = atm_iv(rows, spot) or 0.35
     hits = []
     for r in rows:
@@ -522,11 +660,11 @@ def detect_anomalies(rows, spot, mult, market):
         if r["iv"] > aiv * 1.15:
             s += min((r["iv"] / aiv - 1) * 3, 1.0)
         if 0.03 <= abs(money - 1) <= 0.18:
-            s += 0.45                      # out-of-the-money, directional bet
+            s += 0.45
         if r["doi"] > 0 and r["doi"] / max(r["oi"], 1) > 0.15:
-            s += 0.5                       # fresh positions opened today
+            s += 0.5
         if vol_oi < 0.6:
-            s -= 0.8                       # churn against existing inventory
+            s -= 0.8
         hits.append({
             "exp": r["exp"], "strike": r["strike"], "cp": r["cp"], "last": r["last"],
             "vol": r["vol"], "oi": r["oi"], "doi": r["doi"], "iv": round(r["iv"], 4),
@@ -542,13 +680,24 @@ SEL_FLOOR = 4.8        # absolute floor on the 0-10 composite score
 SEL_MIN_KEEP = 3       # ... but never fewer than this when candidates exist
 
 
-def composite_score(hits, tot_prem, market):
-    """0-10 score: 60% how unusual the flow is, 40% how big it is.
+def composite_score(hits, tot_prem, market, rvol=1.0):
+    """0-10 score: intensity 50%, relative volume 32%, absolute size 18%.
 
-    Intensity (average score of the five strongest contracts) is size-neutral, so
-    a mid-cap with a genuine one-off position can outrank a mega-cap's routine
-    turnover; the premium term keeps the ranking meaningful in money terms.
+    Absolute premium is deliberately a minority term: for a mega cap, a large
+    dollar amount is routine; a 5x jump in its own option volume is not.
     """
+    strong = [h for h in hits if h["score"] >= 2.0][:5]
+    if not strong:
+        return 0.0
+    intensity = sum(h["score"] for h in strong) / len(strong)
+    usd = tot_prem / (FX_HKD if market == "HK" else 1.0)
+    prem_n = min(math.log10(1 + usd / 1e6) / 2.5, 1.0)
+    rvol_n = min(math.log2(max(rvol, 1.0)) / 3.0, 1.0)
+    return round(10 * (0.50 * min(intensity / 3.2, 1.0) + 0.32 * rvol_n + 0.18 * prem_n), 2)
+
+
+def composite_score_legacy(hits, tot_prem, market):
+    """Original 60% intensity / 40% absolute-premium formula, for comparison."""
     strong = [h for h in hits if h["score"] >= 2.0][:5]
     if not strong:
         return 0.0
@@ -850,6 +999,7 @@ def build(hk_only=False, max_us=None):
         log("US chains:", got)
 
     # ---- anomaly detection + forecast
+    vh = load_volhist()
     cands = []
     for uid, ch in chains.items():
         rows = [{"exp": ch["expiries"][r[0]], "strike": r[1],
@@ -858,18 +1008,39 @@ def build(hk_only=False, max_us=None):
         if not rows or not ch["price"]:
             continue
         spot = ch["price"]
-        hits = detect_anomalies(rows, spot, ch["mult"], ch["market"])
+        asof = datetime.strptime(ch["asof"], "%Y-%m-%d").date()
+        bv = base_volume(vh, ch["market"], ch["code"], ch["tot_oi"], ch["asof"])
+        rvol = ch["tot_vol"] / max(bv, 1)
+        hits = detect_anomalies(rows, spot, ch["mult"], ch["market"], asof, bv)
         strong = [h for h in hits if h["score"] >= 2.0][:12]
-        if not strong:
+        if len(strong) < 2 or (len(strong) < 3 and rvol < 3.5):
             continue
         tot_prem = sum(h["prem"] for h in hits)
-        if tot_prem < (5e6 if ch["market"] == "HK" else 5e5):
+        usd_prem = tot_prem / (FX_HKD if ch["market"] == "HK" else 1.0)
+        if rvol < 1.8 and not (usd_prem >= 2.5e7 and rvol >= 1.2):
+            continue                       # not unusual, and not a genuine whale day
+        if tot_prem < (8e5 if ch["market"] == "HK" else 1.5e5):
             continue
-        score0 = composite_score(hits, tot_prem, ch["market"])
-        c_all = sum(r["vol"] * r["last"] * ch["mult"] for r in rows if r["cp"] == "C")
-        p_all = sum(r["vol"] * r["last"] * ch["mult"] for r in rows if r["cp"] == "P")
+        score0 = composite_score(hits, tot_prem, ch["market"], rvol)
+        # direction uses only contracts that survive the expiry / deep-ITM filter
+        elig = []
+        for r in rows:
+            dte = (datetime.strptime(r["exp"], "%Y-%m-%d").date() - asof).days
+            if dte < 3:
+                continue
+            money = r["strike"] / spot if spot else 1
+            itm = (spot > r["strike"]) if r["cp"] == "C" else (spot < r["strike"])
+            if itm and abs(money - 1) > 0.12:
+                continue
+            elig.append(r)
+        c_all = sum(r["vol"] * r["last"] * ch["mult"] for r in elig if r["cp"] == "C")
+        p_all = sum(r["vol"] * r["last"] * ch["mult"] for r in elig if r["cp"] == "P")
+        n_exp = sum(1 for r in rows
+                    if r["vol"] > 0
+                    and (datetime.strptime(r["exp"], "%Y-%m-%d").date() - asof).days <= 2)
         cands.append({"uid": uid, "ch": ch, "rows": rows, "hits": hits, "strong": strong,
-                      "tot_prem": tot_prem, "score": score0, "flow_prem": (c_all, p_all)})
+                      "tot_prem": tot_prem, "score": score0, "flow_prem": (c_all, p_all),
+                      "rvol": rvol, "base_vol": bv, "n_expiry": n_exp})
 
     log("candidates:", len(cands), "scores:",
         [c["score"] for c in sorted(cands, key=lambda x: -x["score"])[:8]])
@@ -910,6 +1081,8 @@ def build(hk_only=False, max_us=None):
             "vol": ch["tot_vol"], "oi": ch["tot_oi"],
             "call_vol": ch["call_vol"], "put_vol": ch["put_vol"],
             "iv_atm": round(aiv, 4),
+            "rvol": round(cand["rvol"], 2), "base_vol": round(cand["base_vol"]),
+            "n_expiry": cand["n_expiry"],
             "contracts": strong,
             "forecast": fc,
         })
@@ -923,6 +1096,15 @@ def build(hk_only=False, max_us=None):
         ch["hist"] = [{"d": b["d"], "c": round(b["c"], 3)} for b in hist[-70:]]
 
     anomalies.sort(key=lambda x: x["score"], reverse=True)
+
+    # ---- persist today's totals for tomorrow's relative-volume baseline
+    snap_hk = {ch["code"]: ch["tot_vol"] for ch in chains.values() if ch["market"] == "HK"}
+    snap_us = {ch["code"]: ch["tot_vol"] for ch in chains.values() if ch["market"] == "US"}
+    if snap_hk:
+        vh.setdefault("hk", {})[hk_date] = snap_hk
+    if snap_us and us_date:
+        vh.setdefault("us", {})[us_date] = snap_us
+    save_volhist(vh)
 
     # ---- write chain files
     for uid, ch in chains.items():

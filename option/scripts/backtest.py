@@ -5,20 +5,22 @@ Event sample
 ------------
 Every HKEX daily stock-option report that is still archived (the exchange keeps
 roughly the last 12 months online) is scanned with the same detector the live
-radar uses. Each scan produces one event per underlying per day: the direction
-implied by call vs put premium, the flow score, and the contracts that triggered.
+radar uses.  Reports are replayed in chronological order so that each session is
+scored against a *trailing* volume baseline (median of that name's own previous
+20 sessions) -- no look-ahead.
+
+The old detector is replayed on the same sessions as a control, so the page can
+show whether the upgrade (relative volume, expiry-day filter, lower premium
+floors) actually improved the hit rate.
 
 Price paths
 -----------
-Daily bars go back three years (Tencent, adjusted). For every event the engine
+Daily bars go back three years (Tencent, adjusted).  For every event the engine
 measures the close-to-close path from t-5 to t+10 trading days, plus the
-maximum favourable / adverse excursion inside the +10 day window. A three-year
+maximum favourable / adverse excursion inside the +10 day window.  A three-year
 unconditional baseline of the same 10-day forward return is computed over the
 same universe, so the event-conditioned numbers can be compared against "no
 signal at all".
-
-The output also carries the empirical calibration that the forecast model uses
-(base rate of a positive 10-day return and the edge per unit of flow score).
 """
 import json
 import math
@@ -36,14 +38,14 @@ PRE = 5
 
 
 def report_dates(limit_days=420):
-    """Archived HKEX sessions, newest first, sampled every STEP days."""
+    """Archived HKEX sessions, oldest first, sampled every STEP days."""
     out = []
     d = datetime.now(B.timezone(timedelta(hours=8))).date()
     for _ in range(limit_days):
         if d.weekday() < 5:
             out.append(d)
         d -= timedelta(days=1)
-    return out[::STEP]
+    return sorted(out[::STEP])
 
 
 def path_stats(bars, idx):
@@ -66,10 +68,78 @@ def path_stats(bars, idx):
     res["max_up"] = round(hi * 100, 2) if hi is not None else None
     res["max_dn"] = round(lo * 100, 2) if lo is not None else None
     res["pre5"] = round((base / bars[idx - PRE]["c"] - 1) * 100, 2)
-    # full path for the average curve, t-5 .. t+10
     res["path"] = [round((bars[j]["c"] / base - 1) * 100, 2)
                    for j in range(idx - PRE, min(idx + 11, len(bars)))]
     return res
+
+
+def eligible_flow(rows, spot, asof, mult):
+    """Call / put premium from contracts that survive the expiry and deep-ITM
+    filters -- the same definition the live forecast uses."""
+    c = p = 0.0
+    for r in rows:
+        dte = (datetime.strptime(r["exp"], "%Y-%m-%d").date() - asof).days
+        if dte < 3:
+            continue
+        money = r["strike"] / spot if spot else 1
+        itm = (spot > r["strike"]) if r["cp"] == "C" else (spot < r["strike"])
+        if itm and abs(money - 1) > 0.12:
+            continue
+        prem = r["vol"] * r["last"] * mult
+        if r["cp"] == "C":
+            c += prem
+        else:
+            p += prem
+    return c, p
+
+
+def agg(rows):
+    if not rows:
+        return None
+    out = {"n": len(rows)}
+    for h in HORIZONS:
+        v = [r[f"r{h}"] for r in rows if r.get(f"r{h}") is not None]
+        if v:
+            out[f"avg_r{h}"] = round(sum(v) / len(v), 2)
+            out[f"win_r{h}"] = round(sum(1 for x in v if x > 0) / len(v), 3)
+    for k in ("max_up", "max_dn", "pre5"):
+        v = [r[k] for r in rows if r.get(k) is not None]
+        if v:
+            out["avg_" + k] = round(sum(v) / len(v), 2)
+    L = min(len(r["path"]) for r in rows)
+    if L:
+        out["path"] = [round(sum(r["path"][i] for r in rows) / len(rows), 2) for i in range(L)]
+    return out
+
+
+def summarize(events, base_sp):
+    groups = {}
+    for ev in events:
+        groups.setdefault(ev["dir"], []).append(ev)
+        b = "score>=7" if ev["score"] >= 7 else ("5.5-7" if ev["score"] >= 5.5 else "<5.5")
+        groups.setdefault(f"{ev['dir']}|{b}", []).append(ev)
+    summary = {k: agg(v) for k, v in groups.items()}
+    summary["all"] = agg(events)
+    summary["baseline_same_window"] = base_sp
+
+    def bucket_of(sc):
+        return ">=7" if sc >= 7 else ("5.5-7" if sc >= 5.5 else "<5.5")
+
+    buckets = {}
+    for d in ("bullish", "bearish"):
+        for b in ("<5.5", "5.5-7", ">=7"):
+            sel = [e for e in events if e["dir"] == d and bucket_of(e["score"]) == b
+                   and e.get("r10") is not None]
+            if len(sel) < 8:
+                continue
+            mu = sum(e["r10"] for e in sel) / len(sel)
+            wr = sum(1 for e in sel if e["r10"] > 0) / len(sel)
+            buckets[f"{d}|{b}"] = {
+                "n": len(sel), "mean": round(mu, 2), "win": round(wr, 3),
+                "excess": round(mu - base_sp["mean"], 2),
+                "win_excess": round(wr - base_sp["up_rate"], 3),
+            }
+    return summary, buckets
 
 
 def main():
@@ -77,7 +147,6 @@ def main():
     hk = {x["code"]: x for x in uni if x["market"] == "HK"}
     B.log("HK universe:", len(hk))
 
-    # price history once per underlying
     bars = {}
     for code in hk:
         h = B.hk_history("hk" + code)
@@ -86,22 +155,21 @@ def main():
     B.log("history loaded:", len(bars))
 
     dates = report_dates()
-    events, scanned = [], 0
-    reuse = "--reuse" in sys.argv
-    cached_events = B.cache_get("bt_events.json", ttl_h=24 * 30) if reuse else None
-    if cached_events:
-        events = cached_events["events"]
-        scanned = cached_events["scanned"]
-        B.log("reused cached events:", len(events))
-    for d in ([] if cached_events else dates):
+    events, legacy_events = [], []
+    vh = {"hk": {}, "us": {}}
+    scanned = 0
+
+    for d in dates:
         ymd = d.strftime("%y%m%d")
         lines = B.fetch_hkex_report("dqe", ymd)
         if not lines:
             continue
-        classes, _ = B.parse_hkex_stock_options(lines)
+        classes, summary = B.parse_hkex_stock_options(lines)
         day = d.strftime("%Y-%m-%d")
         scanned += 1
-        cands = []
+        cands, legacy_cands = [], []
+        snap = {}
+
         for c in classes:
             info = B.hkex_class_table_cached().get(c["ats"], {})
             sehk = info.get("sehk")
@@ -111,22 +179,38 @@ def main():
             if not spot:
                 continue
             mult = info.get("mult") or 1000
-            hits = B.detect_anomalies(c["rows"], spot, mult, "HK")
+            sm = summary.get(c["ats"], {})
+            tot_oi = sm.get("oi") or sum(r["oi"] for r in c["rows"])
+            tot_vol = sm.get("vol") or sum(r["vol"] for r in c["rows"])
+            snap[sehk] = tot_vol
+            bv = B.base_volume(vh, "HK", sehk, tot_oi, day)
+            rvol = tot_vol / max(bv, 1)
+
+            hits = B.detect_anomalies(c["rows"], spot, mult, "HK", d, bv)
             strong = [h for h in hits if h["score"] >= 2.0][:12]
-            if not strong:
-                continue
-            tot = sum(h["prem"] for h in hits)
-            if tot < 5e6:
-                continue
-            c_all = sum(r["vol"] * r["last"] * mult for r in c["rows"] if r["cp"] == "C")
-            p_all = sum(r["vol"] * r["last"] * mult for r in c["rows"] if r["cp"] == "P")
-            cands.append({"code": sehk, "hits": hits, "strong": strong, "tot": tot,
-                          "flow": (c_all - p_all) / (c_all + p_all or 1),
-                          "score": B.composite_score(hits, tot, "HK")})
-        # same selection rule as the live radar: strongest names of the session
+            if len(strong) >= 2 and (len(strong) >= 3 or rvol >= 3.5):
+                tot = sum(h["prem"] for h in hits)
+                usd = tot / B.FX_HKD
+                if (rvol >= 1.8 or (usd >= 2.5e7 and rvol >= 1.2)) and tot >= 8e5:
+                    c_all, p_all = eligible_flow(c["rows"], spot, d, mult)
+                    cands.append({"code": sehk, "hits": hits, "strong": strong, "tot": tot,
+                                  "flow": (c_all - p_all) / (c_all + p_all or 1),
+                                  "score": B.composite_score(hits, tot, "HK", rvol),
+                                  "rvol": round(rvol, 2), "base": round(bv)})
+
+            lhits = B.detect_anomalies_legacy(c["rows"], spot, mult, "HK")
+            lstrong = [h for h in lhits if h["score"] >= 2.0][:12]
+            if lstrong:
+                ltot = sum(h["prem"] for h in lhits)
+                if ltot >= 5e6:
+                    c_all = sum(r["vol"] * r["last"] * mult for r in c["rows"] if r["cp"] == "C")
+                    p_all = sum(r["vol"] * r["last"] * mult for r in c["rows"] if r["cp"] == "P")
+                    legacy_cands.append({"code": sehk, "hits": lhits, "strong": lstrong,
+                                         "tot": ltot,
+                                         "flow": (c_all - p_all) / (c_all + p_all or 1),
+                                         "score": B.composite_score_legacy(lhits, ltot, "HK")})
+
         for cand in B.select_top(cands):
-            cp = sum(h["prem"] for h in cand["strong"] if h["cp"] == "C")
-            pp = sum(h["prem"] for h in cand["strong"] if h["cp"] == "P")
             if abs(cand["flow"]) <= 0.12:
                 continue                       # mixed flow, no directional event
             direction = "bullish" if cand["flow"] > 0 else "bearish"
@@ -137,20 +221,42 @@ def main():
                     idx = i
                     break
             if idx is None or idx < PRE or idx + 10 >= len(hb):
-                continue          # need a complete t-5 .. t+10 window
+                continue
             st = path_stats(hb, idx)
             if not st:
                 continue
             events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
-                           "dir": direction, "score": cand["score"],
+                           "dir": direction, "score": cand["score"], "rvol": cand["rvol"],
                            "prem": round(cand["tot"]), **st})
+
+        for cand in B.select_top(legacy_cands):
+            if abs(cand["flow"]) <= 0.12:
+                continue
+            direction = "bullish" if cand["flow"] > 0 else "bearish"
+            hb = bars[cand["code"]]
+            idx = None
+            for i in range(len(hb) - 1, -1, -1):
+                if hb[i]["d"] <= day:
+                    idx = i
+                    break
+            if idx is None or idx < PRE or idx + 10 >= len(hb):
+                continue
+            st = path_stats(hb, idx)
+            if not st:
+                continue
+            legacy_events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
+                                  "dir": direction, "score": cand["score"],
+                                  "prem": round(cand["tot"]), **st})
+
+        # record the session only after it has been scored
+        vh["hk"][day] = snap
         if scanned % 10 == 0:
             B.log("  scanned", scanned, "dates,", len(events), "events")
 
     events = [e for e in events if len(e.get("path") or []) >= 16]
-    B.log("scanned reports:", scanned, "events with full window:", len(events))
-    if not cached_events:
-        B.cache_put("bt_events.json", {"events": events, "scanned": scanned})
+    legacy_events = [e for e in legacy_events if len(e.get("path") or []) >= 16]
+    B.log("scanned reports:", scanned, "new events:", len(events),
+          "legacy events:", len(legacy_events))
 
     # ---- 3-year unconditional baseline
     base_rets = []
@@ -187,58 +293,11 @@ def main():
         "window": [win_lo, win_hi],
     }
 
-    def bucket_of(sc):
-        return ">=7" if sc >= 7 else ("5.5-7" if sc >= 5.5 else "<5.5")
+    summary, buckets = summarize(events, base_sp)
+    legacy_summary, _ = summarize(legacy_events, base_sp)
 
-    buckets = {}
-    for d in ("bullish", "bearish"):
-        for b in ("<5.5", "5.5-7", ">=7"):
-            sel = [e for e in events if e["dir"] == d and bucket_of(e["score"]) == b
-                   and e.get("r10") is not None]
-            if len(sel) < 8:
-                continue
-            mu = sum(e["r10"] for e in sel) / len(sel)
-            wr = sum(1 for e in sel if e["r10"] > 0) / len(sel)
-            buckets[f"{d}|{b}"] = {
-                "n": len(sel), "mean": round(mu, 2), "win": round(wr, 3),
-                "excess": round(mu - base_sp["mean"], 2),
-                "win_excess": round(wr - base_sp["up_rate"], 3),
-            }
-
-    def agg(rows, key=None):
-        if not rows:
-            return None
-        out = {"n": len(rows)}
-        for h in HORIZONS:
-            v = [r[f"r{h}"] for r in rows if r.get(f"r{h}") is not None]
-            if v:
-                out[f"avg_r{h}"] = round(sum(v) / len(v), 2)
-                out[f"win_r{h}"] = round(sum(1 for x in v if x > 0) / len(v), 3)
-        for k in ("max_up", "max_dn", "pre5"):
-            v = [r[k] for r in rows if r.get(k) is not None]
-            if v:
-                out["avg_" + k] = round(sum(v) / len(v), 2)
-        # average path
-        L = min(len(r["path"]) for r in rows)
-        if L:
-            out["path"] = [round(sum(r["path"][i] for r in rows) / len(rows), 2) for i in range(L)]
-        return out
-
-    groups = {}
-    for ev in events:
-        groups.setdefault(ev["dir"], []).append(ev)
-        b = "score>=7" if ev["score"] >= 7 else ("5.5-7" if ev["score"] >= 5.5 else "<5.5")
-        groups.setdefault(f"{ev['dir']}|{b}", []).append(ev)
-
-    summary = {k: agg(v) for k, v in groups.items()}
-    summary["all"] = agg(events)
-    summary["baseline"] = baseline
-    summary["baseline_same_window"] = base_sp
-
-    # calibration for the live forecast model
     bull = [e for e in events if e["dir"] == "bullish" and e.get("r10") is not None]
     bear = [e for e in events if e["dir"] == "bearish" and e.get("r10") is not None]
-    base_up = (sum(1 for e in events if (e.get("r10") or 0) > 0) / len(events)) if events else 0.5
     edge = 0.06
     if bull and bear:
         mu_b = sum(e["r10"] for e in bull) / len(bull)
@@ -246,33 +305,55 @@ def main():
         edge = max(0.0, min((mu_b - mu_s) / 40.0, 0.15))
     calib = {"base_up": base_sp["up_rate"], "base_mean": base_sp["mean"],
              "buckets": buckets, "window": base_sp["window"],
-             "base_up_3y": round(base_up, 3), "edge": round(edge, 3),
-             "bull_n": len(bull), "bear_n": len(bear),
+             "edge": round(edge, 3), "bull_n": len(bull), "bear_n": len(bear),
              "bull_r10": round(sum(e["r10"] for e in bull) / len(bull), 2) if bull else None,
              "bear_r10": round(sum(e["r10"] for e in bear) / len(bear), 2) if bear else None}
+
+    def brief(evs, sm):
+        a, b, s = sm.get("all") or {}, sm.get("bullish") or {}, sm.get("bearish") or {}
+        return {
+            "events": len(evs),
+            "avg_r10": a.get("avg_r10"),
+            "win_r10": a.get("win_r10"),
+            "bull_n": b.get("n", 0), "bull_r10": b.get("avg_r10"),
+            "bear_n": s.get("n", 0), "bear_r10": s.get("avg_r10"),
+            "spread": round((b.get("avg_r10") or 0) - (s.get("avg_r10") or 0), 2),
+        }
+
+    comparison = {"new": brief(events, summary), "old": brief(legacy_events, legacy_summary)}
 
     events.sort(key=lambda e: (e["d"], -e["score"]), reverse=True)
     payload = {
         "generated_at": datetime.now(B.timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
+        "version": 2,
         "sample": {
             "start": min((e["d"] for e in events), default=None),
             "end": max((e["d"] for e in events), default=None),
             "scanned_reports": scanned,
             "events": len(events),
             "price_history_years": 3,
-            "note": ("事件样本来自 HKEX 仍在线归档的全部期权日报（约 12 个月，随每日更新自动扩展）；"
-                     "股价路径与基准分布使用 3 年日线。美股期权历史链无公开来源，自上线日起累积。"),
+            "note": ("事件样本来自 HKEX 仍在线归档的全部期权日报（约 12 个月），按时间顺序回放，"
+                     "每日使用该标的此前 20 个交易日的成交量中位数作为基准，无未来函数。"
+                     "美股期权历史链无公开来源，自上线日起累积相对成交量基准。"),
         },
         "baseline": baseline,
         "baseline_same_window": base_sp,
         "summary": summary,
+        "legacy_summary": legacy_summary,
+        "comparison": comparison,
         "calibration": calib,
         "events": events[:1200],
     }
     with open(os.path.join(DATA, "backtest.json"), "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+
+    # ---- seed / extend the live relative-volume baseline
+    old = B.load_volhist()
+    old.setdefault("hk", {}).update(vh["hk"])
+    B.save_volhist(old)
+
     B.log("backtest written. events:", len(events), "baseline up_rate:", baseline["up_rate"],
-          "calib:", calib)
+          "comparison:", comparison)
     return 0
 
 

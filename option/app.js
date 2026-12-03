@@ -53,7 +53,9 @@
   }
   function dstr(d) {
     if (!d) return "–";
-    return d.slice(5).replace("-", "/");
+    var md = d.slice(5).replace("-", "/");
+    var y = d.slice(0, 4), now = String(new Date().getFullYear());
+    return y === now ? md : y.slice(2) + "/" + md;
   }
   function daysTo(d) {
     var t = new Date(d + "T00:00:00"), n = new Date();
@@ -227,9 +229,9 @@
     var us = S.uni.filter(function (x) { return x.market === "US"; }).length;
     $("radarCards").innerHTML = [
       card("监控标的", nf(hk + us), "港股 " + hk + " · 美股 " + us),
-      card("今日异动标的", nf(S.anom.length), "每日只保留评分最高的 3–5 个"),
+      card("今日异动标的", nf(S.anom.length), "按相对放量与合约强度排序"),
       card("看涨 / 看跌", '<span class="up">' + bull + '</span> / <span class="down">' + bear + "</span>", "按看涨看跌名义额净差"),
-      card("异动合约名义额", money(totHK, "HK"), "港股合计 · 美股 " + money(totUS, "US")),
+      card("异动合约名义额", money(totHK, "HK"), "港股合计 · 美股 " + (totUS ? money(totUS, "US") : "–")),
       card("最大单笔", money(maxc, maxcMkt), maxcName)
     ].join("");
 
@@ -239,10 +241,10 @@
       return;
     }
     var maxScore = 10;
-    S.maxVol = Math.max.apply(null, rows.map(function (r) { return r.vol || 0; }));
     var h = ['<table><thead><tr>',
       "<th>代码 / 名称</th><th>市场</th><th>现价</th><th>涨跌</th>",
-      "<th>期权成交量</th><th>异动评分</th><th>方向</th>",
+      '<th title="当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数">相对放量</th>',
+      "<th>异动评分</th><th>方向</th>",
       "<th>看涨名义</th><th>看跌名义</th><th>最大单笔</th><th>主力合约</th><th title=\"回测校准后的两周方向；与当日资金流方向可能不同\">两周判断</th>",
       "</tr></thead><tbody>"].join("");
     rows.forEach(function (a) {
@@ -252,14 +254,15 @@
       var f = a.forecast || {};
       var prob = f.p_up;
       if (f.label === "看跌" && isNum(prob)) prob = 1 - prob;
+      var rv = a.rvol || 0;
       h += '<tr data-id="' + a.id + '">' +
         '<td><span class="code">' + a.code + '</span><span class="nm">' + a.name + "</span></td>" +
         "<td>" + mktBadge(a.market, a.kind) + "</td>" +
         '<td class="mono">' + nf(a.price, a.price < 10 ? 3 : 2) + "</td>" +
         '<td class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</td>" +
-        '<td class="mono num"><b>' + vol(a.vol) + '</b><span class="mb"><i style="width:' +
-          Math.min(100, (a.vol || 0) / (S.maxVol || 1) * 100) + '%"></i></span>' +
-          '<span class="cp">C <b class="up">' + vol(a.call_vol) + '</b> · P <b class="down">' + vol(a.put_vol) + "</b></span></td>" +
+        '<td class="mono num' + (rv >= 3 ? " hot" : "") + '"><b class="' + (rv >= 3 ? "gold" : "") + '">' + rv.toFixed(1) + '×</b>' +
+          '<span class="mb"><i style="width:' + Math.min(100, rv / 6 * 100) + '%"></i></span>' +
+          '<span class="cp">' + vol(a.vol) + ' 张 · 基准 ' + vol(a.base_vol) + "</span></td>" +
         '<td><span class="score">' + (a.score || 0).toFixed(2) + '</span><div class="bar" style="margin-top:3px"><i style="width:' +
         Math.min(100, (a.score || 0) / maxScore * 100) + '%"></i></div></td>' +
         "<td>" + dirBadge(a.direction) + "</td>" +
@@ -306,6 +309,7 @@
       '<span class="px mono">' + nf(a.price, a.price < 10 ? 3 : 2) + '</span>' +
       '<span class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</span>" +
       '<span class="pill">期权数据 ' + a.asof + "</span>" +
+      '<span class="pill">相对放量 ' + (a.rvol || 0).toFixed(1) + "×</span>" +
       '<span class="pill">评分 ' + a.score.toFixed(2) + "</span>" +
       '<span class="pill">异动合约 ' + a.n_strong + " / 命中 " + a.n_hits + "</span>" +
       '<span style="margin-left:auto"><button class="act ghost" id="toChain">完整期权链 ↗</button></span>' +
@@ -325,6 +329,8 @@
           '<div class="hint" style="margin-bottom:8px">区间为未来 10 个交易日的 1 倍 ATR 波动带（按 IV 溢价修正），黑线为现价 ' +
             nf(px, 2) + "；预期中枢见上方数值。</div>" +
           kv("资金流向", (f.flow_label || "–") + "　净偏向 " + ((f.flow > 0 ? "+" : "") + (f.flow * 100).toFixed(0)) + "%", f.flow > 0 ? "up" : f.flow < 0 ? "down" : "dim") +
+          kv("相对放量", (a.rvol || 0).toFixed(1) + "×　" + vol(a.vol) + " 张 / 20 日基准 " + vol(a.base_vol), (a.rvol || 0) >= 3 ? "up" : "dim") +
+          kv("已剔除近到期合约", (a.n_expiry || 0) + " 个（≤2 日到期且有成交，多为强制平仓）", "dim") +
           (f.basis === "backtest"
             ? kv("历史同类事件（10 日）", "n=" + f.bucket_n + "　平均超额 " + pct(f.bucket_excess) +
                  (f.bucket_win != null ? "　上涨概率 " + (f.bucket_win * 100).toFixed(0) + "%" : ""), cls(f.bucket_excess))
@@ -355,6 +361,10 @@
 
   function kv(k, v, c) {
     return '<div class="kv"><span>' + k + '</span><span class="mono ' + (c || "") + '">' + v + "</span></div>";
+  }
+
+  function kvp(k, v) {
+    return '<div class="kvp"><div class="k">' + k + '</div><div class="v">' + v + "</div></div>";
   }
 
   function contractTable(a) {
@@ -932,13 +942,14 @@
     $("btGroups").innerHTML = h + "</tbody></table>";
 
     var ev = (bt.events || []).slice(0, 400);
-    var eh = '<table><thead><tr><th>日期</th><th>代码 / 名称</th><th>方向</th><th>评分</th><th>异动名义</th>' +
+    var eh = '<table><thead><tr><th>日期</th><th>代码 / 名称</th><th>方向</th><th>评分</th><th>相对放量</th><th>异动名义</th>' +
       "<th>t+1</th><th>t+5</th><th>t+10</th><th>10日内最大上行</th><th>10日内最大回撤</th></tr></thead><tbody>";
     ev.forEach(function (e) {
       eh += "<tr><td class=\"mono dim\">" + e.d + "</td>" +
         '<td><span class="code">' + e.code + '</span><span class="nm">' + e.name + "</span></td>" +
         "<td>" + dirBadge(e.dir) + "</td>" +
         '<td class="mono gold">' + e.score.toFixed(2) + "</td>" +
+        '<td class="mono">' + (isNum(e.rvol) ? e.rvol.toFixed(1) + "×" : "–") + "</td>" +
         '<td class="mono">' + money(e.prem, "HK") + "</td>" +
         '<td class="mono ' + cls(e.r1) + '">' + pct(e.r1) + "</td>" +
         '<td class="mono ' + cls(e.r5) + '">' + pct(e.r5) + "</td>" +
@@ -953,7 +964,53 @@
       "、上涨概率 " + (((bt.baseline || {}).up_rate || 0) * 100).toFixed(0) + "%。" +
       " 表中收益为绝对收益，需与同期基准对比：看涨事件 " + pct(b.avg_r10) + " vs 基准 " +
       pct((bt.baseline_same_window || {}).mean) + "。";
+    renderBtCompare();
     renderBtCharts();
+  }
+
+  function renderBtCompare() {
+    var bt = S.bt || {}, box = $("btCompare");
+    if (!box) return;
+    var cmp = bt.comparison || {};
+    var h = "";
+    if (cmp["new"] && cmp.old) {
+      function row(name, g, cls2) {
+        return '<tr><td><b class="' + (cls2 || "") + '">' + name + "</b></td>" +
+          '<td class="mono dim">' + g.events + "</td>" +
+          '<td class="mono ' + cls(g.avg_r10) + '">' + pct(g.avg_r10) + "</td>" +
+          '<td class="mono">' + ((g.win_r10 || 0) * 100).toFixed(1) + "%</td>" +
+          '<td class="mono dim">' + (g.bull_n || 0) + " / " + (g.bear_n || 0) + "</td>" +
+          '<td class="mono ' + cls(g.spread) + '">' + (g.spread > 0 ? "+" : "") + g.spread.toFixed(2) + " pct</td></tr>";
+      }
+      h += '<div class="box"><h3>算法升级前后（同一批 HKEX 日报按时间回放）</h3>' +
+        '<div class="tbl"><table><thead><tr><th>版本</th><th>事件数</th><th>10 日平均</th>' +
+        '<th>10 日胜率</th><th>看涨 / 看跌事件</th><th>看涨 − 看跌</th></tr></thead><tbody>' +
+        row("升级前 · 绝对名义额", cmp.old) +
+        row("升级后 · 相对放量", cmp["new"], "gold") +
+        "</tbody></table></div>" +
+        '<div class="hint">升级后事件更多、胜率更高；绝对名义额不再是主要排序依据，因此小盘股的突然放量可以与大盘股的日常大额成交同台竞争。</div></div>';
+    }
+    var cal = (bt.calibration || {}).buckets || {};
+    var baseMean = (bt.calibration || {}).base_mean || 0;
+    var hit = 0, n = 0, neu = 0;
+    (bt.events || []).forEach(function (e) {
+      var bk = e.score >= 7 ? ">=7" : e.score >= 5.5 ? "5.5-7" : "<5.5";
+      var c = cal[e.dir + "|" + bk];
+      if (!c || e.r10 == null) return;
+      var exp = baseMean + c.excess * 0.65;
+      if (Math.abs(exp) < 0.5) { neu++; return; }
+      n++;
+      if ((exp > 0) === (e.r10 > 0)) hit++;
+    });
+    if (n) {
+      h += '<div class="box" style="margin-top:14px"><h3>两周方向预测的命中率</h3>' +
+        '<div class="kv"><span>方向性判断命中率（样本内）</span><span class="mono gold">' +
+        (hit / n * 100).toFixed(1) + "% · n=" + n + "</span></div>" +
+        '<div class="kv"><span>判为中性、不计入</span><span class="mono dim">' + neu + " 个</span></div>" +
+        '<div class="hint">原始资金流是反向指标：看涨资金流之后往往跑输，因此预测模型按“方向 × 评分”分组的条件收益做了反向校准。' +
+        "该命中率在同一批样本上计算，属于样本内校准，会偏乐观。</div></div>";
+    }
+    box.innerHTML = h;
   }
 
   function renderBtCharts() {
@@ -1006,12 +1063,15 @@
     // method text is static
     var m = $("aboutMethod");
     if (m) m.innerHTML =
-      kv("单张合约评分", "成交量/未平仓比（0.5×，上限 12）、名义成交额（1.3×log10，统一折算美元）、绝对成交量（0.6×）、IV 高于 ATM（最多 +1.0）、价外 3%–18% 的方向性押注（+0.45）、当日新增持仓占 OI>15%（+0.5），并对“成交量小于持仓量 60%”的换手扣除 0.8") +
-      kv("标的异动评分（0–10）", "60% 强度（前 5 张合约平均分 / 4，上限 1）+ 40% 规模（log10 名义额 / 2.5，上限 1），强度与规模均折算美元，港股与美股可直接比较") +
-      kv("入选规则", "港股单合约名义额 ≥ 150 万港元、成交量 ≥ 300 张；美股单合约 ≥ 25 万美元、≥ 500 张；标的当日异动名义额 ≥ 500 万港元 / 50 万美元；再按评分排序取前 5 名、门槛 4.8 分，不足 3 名时按排名补足") +
-      kv("方向", "全链看涨名义额与看跌名义额之差，净偏向超过 12% 才判定方向，否则记为混合") +
-      kv("两周预测", "方向来自资金流，涨跌幅度与概率来自回测的条件分布（按方向 × 评分分组，向基准收缩 35%）；波动区间用 20 日 ATR × √10 并以 IV 溢价修正") +
-      kv("关键价位", "Max Pain 为最近到期日使期权买方总赔付最小的行权价；Gamma 墙为最近到期日未平仓量最大的行权价") +
+      kvp("到期日过滤", "≤2 日到期的合约直接剔除（到期日附近的成交多为指派、平仓与做市对冲，没有方向含义）；3–4 日权重 0.45，5–7 日 0.75，8 日以上 1.0。深度价内（偏离现价 >12%）视为替代持股，权重再乘 0.55") +
+      kvp("单张合约评分", "换手率 log2（2.2×，成交量 ÷ max(持仓量, 1% 基准量)）、标的相对放量（1.6×）、名义额 log10（0.9×，仅作辅助）、价外 3%–20%（+0.45）、IV 高于 ATM 20% 以上（最多 +0.8）、当日新增持仓占 OI>15%（+0.4），并对“换手率<0.3 且无新增持仓”的旧仓对倒扣除 0.7") +
+      kvp("标的异动评分（0–10）", "50% 强度（前 5 张合约平均分 / 3.2）+ 32% 相对放量（log2(放量倍数)/3）+ 18% 绝对名义额（log10 / 2.5）。绝对金额只占 18%，避免“谁盘子大谁上榜”") +
+      kvp("相对放量的基准", "该标的过去 20 个交易日的全链期权成交量中位数。港股基准由港交所日报按时间回放生成；美股无公开历史链，自上而累积，不足 20 日时用“持仓量 × 2%”作为先验，并随每日快照逐步替换") +
+      kvp("入选规则", "至少 2 张强合约（评分≥2），且满足“≥3 张”或“2 张 + 相对放量≥3.5×”；相对放量≥1.8×，或名义额≥2500 万美元且放量≥1.2×；异动名义额≥80 万港元 / 15 万美元；再按评分取前 5 名、门槛 4.8 分") +
+      kvp("为什么旧版会漏掉小盘股", "旧版要求单张合约名义额≥25 万美元、标的当日≥50 万美元。TIGR 这类 4 美元股价、7.8 亿美元市值的标的，全链名义额通常只有几十万美元，单张合约要 4000 张以上才够 25 万美元——散户式的分散放量永远过不了门槛，而大盘股的日常大额成交却长期霸榜") +
+      kvp("方向", "全链看涨名义额与看跌名义额之差，只统计过滤后的合约（≥3 日到期、非深度价内），净偏向超过 12% 才判定方向，否则记为混合") +
+      kvp("两周预测", "方向来自资金流，涨跌幅度与概率来自回测的条件分布（按方向 × 评分分组，向基准收缩 35%）；波动区间用 20 日 ATR × √10 并以 IV 溢价修正") +
+      kvp("关键价位", "Max Pain 为最近到期日使期权买方总赔付最小的行权价；Gamma 墙为最近到期日未平仓量最大的行权价") +
       '<div class="note">评分与概率是横截面排序工具，不是收益率保证。历史校准见“历史回测”页。</div>';
 
     var s = $("aboutSrc");

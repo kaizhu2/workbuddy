@@ -101,6 +101,10 @@ tbody tr:hover{background:#f8fafc}
 .kv:last-child{border-bottom:0}
 .kv span:first-child{color:var(--dim);flex:0 0 40%}
 .kv span:last-child{text-align:right;flex:1}
+.kvp{padding:8px 0;border-bottom:1px solid var(--line)}
+.kvp:last-of-type{border-bottom:0}
+.kvp .k{font-size:11px;color:var(--dim);letter-spacing:.03em;margin-bottom:3px}
+.kvp .v{font-size:12.5px;line-height:1.7;color:var(--ink2)}
 .verdict{display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .verdict .big{font-size:22px;font-weight:800;letter-spacing:-.3px}
 .cp{display:block;margin:2px 0 0;font-size:10px;color:var(--dim2);line-height:1.4;font-weight:400;white-space:nowrap}
@@ -182,3 +186,4 @@ td.num.c .mb i{background:#c8322b}
 td.num.p .mb i{background:#1f8a5f}
 td.num .nm{display:block;margin:0;font-size:10.5px;color:var(--dim2)}
 td.num .mb i{background:rgba(43,95,138,.55)}
+td.num.hot .mb i{background:rgba(169,129,47,.75)}
