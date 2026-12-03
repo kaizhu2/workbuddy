@@ -23,7 +23,7 @@ a{color:var(--blue);text-decoration:none}
 header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px solid var(--line);
   position:sticky;top:0;z-index:50}
 .hd{max-width:1340px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-.logo{font-weight:700;font-size:16px;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
+.logo{font-weight:700;font-size:16px;letter-spacing:.2px;display:flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none}
 .logo i{width:9px;height:9px;border-radius:2px;background:var(--hot);display:inline-block;
   box-shadow:0 0 0 3px rgba(200,50,43,.13)}
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
@@ -173,7 +173,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 <body>
 <header>
   <div class="hd">
-    <div class="logo"><i></i>港股拥挤度 <span>CROWDING MONITOR</span></div>
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>市场拥挤度 · Crowding Monitor</span></a>
     <nav id="nav">
       <button data-p="ov" class="on">市场概览</button>
       <button data-p="ind">行业拥挤度</button>
