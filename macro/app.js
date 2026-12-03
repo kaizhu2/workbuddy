@@ -344,40 +344,49 @@
       });
     }
 
-    /* 2. 曲线形态 */
+    /* 2. 曲线形态（四象限：陡/平 × 熊/牛） */
     if (isNum(c.d10) && isNum(c.d2)) {
       const steep = c.d10 - c.d2;
-      let title = null, dir = '', text = '', asset = '', sev = 2, trg = '', stp = '';
+      let title = null, dir = '', text = '', asset = '', sev = 2, trg = '', stp = '', dirTag = '';
+
       if (steep > 12 && c.d10 > 0) {
         title = '熊陡：长端在定价财政与期限溢价';
-        dir = '价值 / 银行 优于 长久期成长';
+        dir = '价值 / 银行 优于 长久期成长'; dirTag = '多价值 / 空久期';
         text = '10Y ' + bpS(c.d10) + '、2Y ' + bpS(c.d2) + '，长端上行快于短端，属于<b>熊陡</b>。驱动通常不是加息预期，而是<b>期限溢价</b>（国债供给、财政赤字、通胀不确定性）。' +
           '对股票的含义是贴现率抬升集中在远端现金流，<b>高久期成长股（纳指、创新药、SaaS）估值承压</b>，而银行净息差、价值与资源股相对占优。';
         asset = '银行 / 价值（XLF、KRE）多，纳指久期空'; sev = 1;
         trg = '10Y-2Y 利差继续走阔至 ' + nf((c.curve || 0) + 15, 0) + 'bp 以上'; stp = '长端回落、利差收敛 15bp';
-      } else if (steep < -8) {
+      } else if (steep < -8 && c.d10 > 0) {
+        title = '熊平：短端在收紧，长端没跟';
+        dir = '久期中性偏短，金融股相对占优'; dirTag = '缩短久期';
+        text = '2Y ' + bpS(c.d2) + ' 快于 10Y ' + bpS(c.d10) + ' 上行，曲线<b>熊平</b>——短端在定价更紧的政策路径或资金面压力，而长端因增长担忧没有跟上。' +
+          '这是对股票最不友好的组合之一：<b>贴现率上行 + 增长预期下修</b>。此时应缩短久期、回避高杠杆与高估值，银行净息差受益但信用成本是隐患。';
+        asset = '短端（SHY）/ 银行（XLF）；减长久期成长'; sev = 1;
+        trg = '2Y 继续上行至 ' + nf((c.ust2 || 0) + 0.15, 2) + '%'; stp = '短端回落、曲线重新走陡';
+      } else if (steep < -8 && c.d10 < 0) {
         title = '牛平：市场在买衰退保险';
-        dir = '久期（长端国债）占优';
+        dir = '久期（长端国债）占优'; dirTag = '多久期';
         text = '10Y ' + bpS(c.d10) + '、2Y ' + bpS(c.d2) + '，长端下行更快，<b>牛平</b>通常出现在降息预期升温或避险需求上升时。' +
           '这是对增长与通胀的双重下修，股票端应<b>降低周期暴露</b>，债券端拉长久期。';
         asset = '长端美债（TLT）多，周期股减'; sev = 1;
         trg = '10Y 跌破 ' + nf((c.ust10 || 0) - 0.15, 2) + '%'; stp = '10Y 反弹回 ' + nf((c.ust10 || 0) + 0.12, 2) + '%';
-      } else if (c.d2 < -8 && c.d10 < 0) {
-        title = '短端在抢跑降息';
-        dir = '短端国债 + 成长股';
-        text = '2Y ' + bpS(c.d2) + '，短端对政策路径最敏感，明显下行说明<b>市场在提前定价降息</b>。历史上短端抢跑阶段，2Y 下行 → 美元走弱 → 成长股与黄金同时受益。';
-        asset = '2Y 国债（SHY）、纳指（QQQ）多'; sev = 2;
+      } else if (steep > 12 && c.d10 < 0) {
+        title = '牛陡：降息交易已经启动';
+        dir = '短端国债 + 成长股'; dirTag = '多久期 / 多成长';
+        text = '2Y ' + bpS(c.d2) + ' 下行快于 10Y ' + bpS(c.d10) + '，曲线<b>牛陡</b>——市场在抢跑降息。历史上牛陡初期，2Y 快速下行 → 美元走弱 → 成长股与黄金同时受益；' +
+          '但要提防「衰退式降息」，那时盈利下修会盖过估值扩张。';
+        asset = '2Y 国债（SHY）、纳指（QQQ）、黄金'; sev = 2;
         trg = '2Y 跌破 ' + nf((c.ust2 || 0) - 0.12, 2) + '%'; stp = '就业数据大幅超预期';
       }
       if (title) push({
         id: 'curve', w: Math.abs(steep) / 30, sev: sev, title: title, conf: conf(Math.abs(steep), 50, 40),
         chain: [
           { k: '数据变化', v: '10Y ' + bpS(c.d10) + ' / 2Y ' + bpS(c.d2) + '（20日），曲线 ' + nf(c.curve, 0) + 'bp' },
-          { k: '中间变量', v: steep > 12 ? '期限溢价↑，远端贴现率↑' : '降息预期↑，实际利率↓' },
+          { k: '中间变量', v: steep > 0 ? '期限溢价与增长预期的相对变化' : '短端政策路径主导，长端定价增长' },
           { k: '资产定价', v: dir }
         ],
         text: text,
-        trade: { asset: asset, dir: steep > 12 ? '多价值 / 空久期' : '多久期', logic: title, trigger: trg, stop: stp, horizon: '3–8 周' }
+        trade: { asset: asset, dir: dirTag, logic: title, trigger: trg, stop: stp, horizon: '3–8 周' }
       });
     }
 
