@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A股 ETF 资金流向 · ETF Flow Desk</title>
+<meta name="description" content="美股 / 港股 / A股 ETF 的每日资金流向、对应指数走势与未来 2-4 周研判。">
+<script src="../vendor/echarts.min.js"></script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body data-market="CN">
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>ETF 资金流向看板</span></a>
+    <nav class="tabs"><a href="../index.html">总览</a><a href="./index.html" class="on">A股</a><a href="../hk/">港股</a><a href="../us/">美股</a></nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">A股 ETF Flow Monitor</div>
+    <h1>钱在往哪里走：<em>A股 ETF</em> 的资金地图</h1>
+    <p class="lead">把 <b>A股大盘 / 创业板 / 科创板 / 小盘 / 医药 / 芯片</b> 共多只 ETF 的每日成交额按收盘位置加权，还原成一条条资金流，并叠上对应指数与标的的价格。所有数字每日自动重算，页面给出未来 2–4 周的方向判断与失效位。</p>
+
+    <div class="kpis" id="kpis"></div>
+    <div class="live" id="live"></div>
+  </div>
+
+
+  <section id="realtime">
+    <div class="sh"><span class="en">01 / Intraday Live</span><h2>A股指数 ETF 日内流向 · 实时对比</h2><div class="line"></div></div>
+    <p class="sub">把 A股全部指数 ETF 的<b>当日盘中成交额</b>按收盘位置加权还原成日内资金流，实时汇总，与过去 20 个交易日的<b>每日合计均值</b>同框对比。盘中每 60 秒自动刷新，也可手动更新。</p>
+    <div class="rt-head">
+      <div class="rt-badge" id="rtBadge"><i></i>读取中</div>
+      <div class="sp"></div>
+      <div><button class="rt-btn" id="rtUpdate">↻ 更新实时</button><div id="rtStamp"></div></div>
+    </div>
+    <div class="rt-kpis">
+      <div class="rt-kpi"><div class="l">今日日内净流入（实时）</div><div class="v" id="rtNow">—</div><div class="s">A股全部指数 ETF 加总 · 盘中估算</div></div>
+      <div class="rt-kpi"><div class="l">历史 20 日均值</div><div class="v" id="rtAvg">—</div><div class="s">每日合计净流入的 20 日平均</div></div>
+      <div class="rt-kpi"><div class="l">差值</div><div class="v" id="rtDiff">—</div><div class="rt-compare" id="rtPct"></div></div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <p class="ptitle">近 20 日每日合计 vs 今日实时</p>
+      <p class="psub">柱＝各交易日 A股合计净流入（亿元），最后一根为今日盘中实时值；虚线＝20 日均值</p>
+      <div id="rtChart" class="chart" style="height:320px"></div>
+    </div>
+  </section>
+
+  <section id="overview">
+    <div class="sh"><span class="en">01 / Overview</span><h2>资金流向总览</h2><div class="line"></div></div>
+    <p class="sub">横轴是资金强度（20 日净流入 ÷ 同期成交额），它剔除了“盘子大小”的干扰，可以直接横向比较；纵轴是标的 20 日涨跌。右上角＝钱和价一起走，左上角＝价涨钱走（背离），右下角＝钱进价没动（左侧）。</p>
+    <div class="grid2">
+      <div class="panel pad">
+        <p class="ptitle">20 日资金强度排名</p>
+        <p class="psub">括号内为 20 日净流入金额（亿元人民币，美股/港股按汇率折算）</p>
+        <div id="chartRank" class="chart"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">资金 — 价格 四象限</p>
+        <p class="psub">横轴 = 20 日资金强度 %，纵轴 = 20 日涨跌 %；气泡大小 = 日均成交额，颜色 = 模型评分（红偏多 / 绿偏空）</p>
+        <div id="chartQuad" class="chart"></div>
+      </div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <p class="ptitle">一句话结论</p>
+      <div class="prose" id="overviewText" style="margin-top:6px"></div>
+    </div>
+  </section>
+
+  <section id="update">
+    <div class="sh"><span class="en">02 / Data Latency</span><h2>数据更新时间：三个市场各是几点</h2><div class="line"></div></div>
+    <p class="sub">下面这张表是这套看板真正依赖的“数据时刻表”。每一行都是实测结果，不是官方口径的复述。</p>
+    <div class="panel pad">
+      <div class="tw"><table id="updTable">
+        <thead><tr>
+          <th>市场</th><th>交易所收盘（北京）</th><th>日线数据落地（北京）</th><th>日切规则</th><th>本次实测最后完整交易日</th><th>抓取源</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="note-box">
+      <b>三个容易踩的坑：</b><br>
+      ① <b>美股</b>用冬令时算，收盘是北京次日 05:00，但 <code>EOD 历史日线</code>要等美东傍晚入库，北京时间 <b>07:00–09:00</b> 才能稳定抓到；盘中只有延时报价，没有可靠的日线。<br>
+      ② <b>A股</b>盘中（09:30–15:00）抓到的当日 K 线是<b>半成品</b>，最高/最低还没走完，直接算“资金流”会把盘中波动当成全天结论——本页已剔除未收盘 K 线，只统计完整交易日。<br>
+      ③ <b>BTC</b> 是 7×24 交易，没有“收盘”概念，Binance 的日线以 <b>UTC 0 点＝北京 08:00</b> 切日；所以加密类别的“今日”与 A股/港股的“今日”不是同一段时间。
+    </div>
+  </section>
+
+  <section id="cats">
+    <div class="sh"><span class="en">03 / Sector Detail</span><h2>11 类 ETF 逐类拆解</h2><div class="line"></div></div>
+    <p class="sub">每张卡片：上方是<b>每日净流入</b>（柱）与<b>累计净流入</b>（线），下方是<b>对应指数/标的价格</b>与 MA20；右侧是该类别的研判、关键位与成分 ETF 明细。</p>
+    <div class="chips" id="filters"></div>
+    <div id="catList"></div>
+  </section>
+
+  <section id="forecast">
+    <div class="sh"><span class="en">04 / Outlook</span><h2>资金主线与未来 2–4 周推演</h2><div class="line"></div></div>
+    <div class="panel pad" id="outlook"></div>
+
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
+        <p class="ptitle">信号检验：到底哪个指标有用</p>
+        <p class="psub">样本 2025-11 至 2026-12，11 个类别，按日做截面排序检验（未来 20 日收益）</p>
+        <div class="tw"><table id="icTable">
+          <thead><tr><th>因子</th><th>截面 IC</th><th>IC&gt;0 占比</th><th>三分组收益（低→高）</th><th>多空价差</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="note-box" style="margin-top:12px" id="icNote"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">模型评分排序（最新截面）</p>
+        <p class="psub">评分 = 0.35×20日动量 + 0.25×5日动量 + 0.40×偏离MA60 − 0.10×资金强度（资金强度在本样本中无正向预测力，仅作拥挤度扣分）</p>
+        <div class="tw"><table id="rankTable">
+          <thead><tr><th>#</th><th>类别</th><th>20日资金</th><th>20日涨跌</th><th>评分</th><th>判断</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>方法论（不藏起来的那部分）</h4>
+        <p><b>资金流怎么算的：</b>ETF 没有公开的每日申赎数据，所以这里用<b>成交额加权方向系数</b>（Chaikin Money Flow 的口径）：<code>净流入 = 成交额 × (2×收盘 − 最高 − 最低) ÷ (最高 − 最低)</code>。收盘越靠近当日最高，说明买盘越主导，计为正流入；越靠近最低计为负。这是<b>估算值</b>，衡量的是“钱的意愿”，不是申赎份额。</p>
+        <p><b>跨市场可比：</b>美股、港股成交额分别按 <code>USD/CNY=6.675</code>、<code>HKD/CNY=0.852</code> 折算成亿元人民币；A股 ETF 的成交量单位是“手”，已×100 还原为份额。</p>
+        <p><b>数据源：</b>A股/港股 ETF 与指数 ← 腾讯财经日线（前复权）；美股 ETF ← Nasdaq 官方历史行情；BTC/黄金现货 ← Binance（BTCUSDT / PAXGUSDT）。全部为公开免费接口，每日收盘后重跑。</p>
+        <p><b>免责：</b>本页所有“偏多/偏空”均为基于历史数据的统计推演，样本内检验，不构成投资建议。资金流是估算值，模型有失效期，请以失效位（MA20 / 20 日高低点）作为纪律。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>这个页面是 <a href="../">港股研究终端 HK Research Desk</a> 的一个子终端，与其他终端共用同一套数据口径与视觉语言。</p>
+        <p><a href="../">← 返回终端首页</a></p>
+        <p style="margin-top:18px;color:#9aa4ae">生成时间 <span id="genAt" class="num"></span><br>数据截至 <span id="dataAt" class="num"></span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script src="../data.js"></script>
+<script src="../app.js"></script>
+<script src="../realtime.js"></script>
+</body>
+</html>
