@@ -1658,12 +1658,16 @@ function renderPOS() {
   h += `<div class="card pad" style="margin-top:16px">
     <h2 style="margin-bottom:2px">双策略实盘净值</h2>
     <div class="mut" style="font-size:12px;margin-bottom:8px">起始 = 1.000，按在场仓位加权逐日 mark-to-market</div>
-    ${nPts >= 2
+    ${nPts >= 1
       ? `<div id="c-pos-eq" style="height:300px"></div>`
       : `<div class="mut" style="height:130px;display:flex;align-items:center;justify-content:center;
            font-size:13px;border:1px dashed var(--line);border-radius:8px;text-align:center;line-height:1.9">
-          实盘第 ${days} 个交易日，LS 累计 ${sgn(P.stats.LS.cum * 100, 2)}% · LO 累计 ${sgn(P.stats.LO.cum * 100, 2)}%。<br>
-          按当日 (H+L+C)/3 均价建仓、按收盘价估值，净值折线图从第 2 个交易日起绘制。</div>`}
+           实盘尚未开始记录。</div>`}
+    <div class="mut" style="font-size:11.5px;margin-top:6px;line-height:1.7">
+      实盘第 <b>${days}</b> 个交易日 · LS 累计 <b class="${cls(P.stats.LS.cum)}">${sgn(P.stats.LS.cum * 100, 2)}%</b>
+      · LO 累计 <b class="${cls(P.stats.LO.cum)}">${sgn(P.stats.LO.cum * 100, 2)}%</b>。
+      起始 = 1.000，按当日 (H+L+C)/3 均价建仓、按收盘价逐日 mark-to-market；曲线每交易日追加一个点，周更时自动延长。
+      ${nPts < 2 ? "目前只有 1 个点（建仓日），从第 2 个交易日起会连成折线。" : ""}</div>
   </div>`;
 
   h += `<h2 style="margin:26px 0 10px">平仓归因</h2>` + posReasonTable();
@@ -1683,7 +1687,7 @@ function renderPOS() {
 
   $("#pos").innerHTML = h;
 
-  if (nPts < 2) return;
+  if (nPts < 1) return;
   const C = P.curve;
   const mk = c => c.days.map((d, i) => [d, c.eq[i]]);
   setTimeout(() => {
@@ -1696,13 +1700,20 @@ function renderPOS() {
       tooltip: { trigger: "axis", valueFormatter: v => (+v).toFixed(4) },
       xAxis: { type: "time", axisLabel: { fontSize: 10, color: "#9aa5b1" },
         axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false } },
-      yAxis: { type: "value", scale: true, axisLabel: { fontSize: 10, color: "#9aa5b1", formatter: v => v.toFixed(3) },
-        splitLine: { lineStyle: { color: "#f0f2f5" } } },
+      yAxis: (() => {
+        const all = [...C.LO.eq, ...C.LS.eq].filter(v => isFinite(v));
+        const lo = Math.min(...all, 1), hi = Math.max(...all, 1);
+        const pad = Math.max((hi - lo) * 0.35, nPts < 3 ? 0.002 : 0.0008);
+        const digs = (hi - lo) < 0.02 ? 4 : 3;
+        return { type: "value", min: +(lo - pad).toFixed(6), max: +(hi + pad).toFixed(6),
+                 axisLabel: { fontSize: 10, color: "#9aa5b1", formatter: v => v.toFixed(digs) },
+                 splitLine: { lineStyle: { color: "#f0f2f5" } } };
+      })(),
       series: [
-        { name: "Long-Only", type: "line", data: mk(C.LO), showSymbol: false, smooth: .12,
-          lineStyle: { width: 2, color: "#c8322b" }, itemStyle: { color: "#c8322b" } },
-        { name: "Long-Short", type: "line", data: mk(C.LS), showSymbol: false, smooth: .12,
-          lineStyle: { width: 2, color: "#1f8a5f" }, itemStyle: { color: "#1f8a5f" } }
+        { name: "Long-Only", type: "line", data: mk(C.LO), showSymbol: nPts < 30, symbolSize: 5,
+          smooth: .12, lineStyle: { width: 2, color: "#c8322b" }, itemStyle: { color: "#c8322b" } },
+        { name: "Long-Short", type: "line", data: mk(C.LS), showSymbol: nPts < 30, symbolSize: 5,
+          smooth: .12, lineStyle: { width: 2, color: "#1f8a5f" }, itemStyle: { color: "#1f8a5f" } }
       ]
     });
   }, 30);
