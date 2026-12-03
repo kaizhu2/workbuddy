@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港股估值带看板 · Forward PE / PS / PB Band</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>估值带 · PE / PS / PB</span></a>
+    <nav id="topnav">
+      <button class="on" data-view="board">估值看板</button>
+      <button data-view="about">口径说明</button>
+    </nav>
+    <div class="asof">
+      <span>数据时点 <b id="asof">—</b></span>
+      <span id="datasource" class="src">Yahoo Finance</span>
+    </div>
+  </div>
+</header>
+
+<div class="page on" id="view-board">
+<div class="wrap">
+
+  <!-- 选股区 -->
+  <section class="card pad picker">
+    <div class="picker-row">
+      <div class="field">
+        <label>指数成分股</label>
+        <div class="seg" id="indexTabs">
+          <button class="on" data-index="hsi">恒生指数</button>
+          <button data-index="hstech">恒生科技指数</button>
+        </div>
+      </div>
+      <div class="field grow">
+        <label>成分股 <span class="hint">点击选择</span></label>
+        <div class="chips" id="chips"></div>
+      </div>
+    </div>
+    <div class="picker-row bottom">
+      <div class="field codefield">
+        <label>按代码选股</label>
+        <div class="codebox">
+          <input id="codeInput" type="text" placeholder="输入代码，如 0700 / 0700.HK / 9988" autocomplete="off">
+          <button id="codeBtn" class="btn primary">查询</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>估值口径</label>
+        <div class="seg" id="metricTabs">
+          <button class="on" data-metric="pe">Forward PE</button>
+          <button data-metric="ps">PS Band</button>
+          <button data-metric="pb">PB Band</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>EPS 增速</label>
+        <div class="seg" id="freqTabs">
+          <button class="on" data-freq="quarterly">季度</button>
+          <button data-freq="semiannual">半年度</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 个股详情 -->
+  <section class="card pad" id="detailCard">
+    <div class="detail-head">
+      <div>
+        <h1 id="stockName">—</h1>
+        <p class="sub" id="stockSub">选择股票以查看估值带</p>
+      </div>
+      <div class="badge" id="metricBadge">Forward PE</div>
+    </div>
+
+    <div class="kpis" id="kpis">
+      <div class="kpi"><span class="k">股价</span><b class="v" id="kpiPrice">—</b><span class="u" id="kpiCur">HKD</span></div>
+      <div class="kpi"><span class="k" id="kpiMetricLabel">Forward PE</span><b class="v" id="kpiMultiple">—</b></div>
+      <div class="kpi"><span class="k">历史分位</span><b class="v" id="kpiPct">—</b></div>
+      <div class="kpi"><span class="k" id="kpiNextLabel">下季 EPS</span><b class="v" id="kpiNextEps">—</b></div>
+    </div>
+
+    <div class="chart-block">
+      <div class="chart-title">
+        <div>
+          <h3 id="bandTitle">Forward PE 估值带 · 股价</h3>
+          <div class="legend" id="bandLegend"></div>
+        </div>
+      </div>
+      <div id="bandChart" class="chart"></div>
+    </div>
+
+    <div class="chart-block">
+      <div class="chart-title">
+        <div>
+          <h3 id="epsTitle">季度 EPS 同比增速（%）</h3>
+          <div class="legend">红涨绿跌 · 浅色虚线边框为一致预期</div>
+        </div>
+      </div>
+      <div id="epsChart" class="chart short"></div>
+    </div>
+  </section>
+
+  <!-- 成分股表格 -->
+  <section class="card">
+    <div class="table-head">
+      <div>
+        <h2 id="tableTitle">恒生指数 · 估值一览</h2>
+        <p class="sub" id="tableSub">估值倍数优先 Forward PE，不适用时用 PS / PB；均为未来 12 个月预测口径</p>
+      </div>
+      <div class="seg small" id="tableMetricTabs">
+        <button class="on" data-metric="pe">PE</button>
+        <button data-metric="ps">PS</button>
+        <button data-metric="pb">PB</button>
+      </div>
+    </div>
+    <div class="tablewrap">
+      <table id="stockTable">
+        <thead><tr>
+          <th class="num">#</th><th>代码</th><th>名称</th><th class="num">权重</th>
+          <th class="num">股价</th><th>估值口径</th><th class="num">倍数</th>
+          <th class="num">分位</th><th class="num">下期 EPS</th>
+        </tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="footnote">
+      估值倍数优先 Forward PE；亏损或不适用时用 PS，银行/保险默认 PB。历史序列由价格与前瞻倍数重建，最新点锚定 Yahoo 对应字段。
+      数据仅供研究参考，不构成投资建议。
+    </div>
+  </section>
+
+</div>
+</div>
+
+<!-- 口径说明 -->
+<div class="page" id="view-about">
+<div class="wrap">
+  <section class="card pad">
+    <h1>口径与数据说明</h1>
+    <p class="sub">关于估值带、预测口径与数据来源</p>
+    <div class="doc">
+      <h3>估值带（Valuation Band）</h3>
+      <p>对每只股票，用历史价格序列与当前前瞻倍数重建历史倍数序列：<code>倍数(t) = 价格(t) / 价格(今) × 当前前瞻倍数</code>。据此计算 P10 / P25 / P50 / P75 / P90 分位带，并给出当前值所处的历史分位（P0 最低、P100 最高）。</p>
+      <h3>未来 12 个月预测口径（Forward）</h3>
+      <p>所有 PE / PS / PB 均采用未来 12 个月预测口径。PE = 股价 / 未来 12 个月一致预期 EPS；PS = 股价 / 未来 12 个月一致预期每股营收；PB = 股价 / 未来 12 个月一致预期每股净资产。当公司亏损或 PE 不适用时切换到 PS；银行/保险默认以 PB 为主。</p>
+      <h3>EPS 增速</h3>
+      <p>基于历史季度 EPS 计算同比增速，可在季度与半年度之间切换；末期为分析师一致预期（NTM），在图中以浅色虚线边框标示。</p>
+      <h3>数据来源</h3>
+      <p>优先使用 <b>Yahoo Finance</b>：价格与历史序列来自 Chart API（无需鉴权）；forwardPE / PS / PB / EPS 一致预期来自 QuoteSummary API（由本地后端代理处理 cookie 与 crumb）。当接口不可达时，自动回退到内置快照（现值为 Yahoo 实时抓取，历史序列为重建演示数据）。</p>
+      <h3>运行方式</h3>
+      <p><code>node server.js</code> 后访问 <code>http://localhost:8787</code>。可用 <code>PORT</code> 环境变量指定端口。</p>
+    </div>
+  </section>
+</div>
+</div>
+
+<script src="vendor/echarts.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
