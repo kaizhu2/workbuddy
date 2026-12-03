@@ -505,8 +505,8 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
             '<p style="color:#6b7580">模型评分 <b>'+c.score.toFixed(2)+'</b>（11 类中排名 #'+c.srank+'），判断为 <b>'+c.verdict+'</b>。</p></div></div>'+
           '<div>'+
             '<div class="levels">'+
-              '<div class="lv '+(c.tone==='down'?'dn':'up')+'"><div class="t">'+
-                (c.tone==='down'?'下行目标位':(c.tone==='up'?'上行目标位':'区间观察位'))+'</div>'+c.target+'</div>'+
+              '<div class="lv '+((Math.abs(c.score)>0.4 && c.score<0)?'dn':'up')+'"><div class="t">'+
+                (Math.abs(c.score)>0.4 ? (c.score>0?'上行目标位':'下行目标位') : '区间观察位')+'</div>'+c.target+'</div>'+
               '<div class="lv dn"><div class="t">失效 / 风险位</div>'+c.risk+'</div>'+
             '</div>'+
             '<div class="tw"><table class="mini"><thead><tr><th>ETF</th><th>价格</th><th>今日</th><th>20日净流入</th></tr></thead><tbody>'+
