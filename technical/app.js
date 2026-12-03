@@ -77,6 +77,7 @@
     $("go").disabled = true;
     $("welcome").classList.add("hidden");
     $("result").classList.add("hidden");
+    restored = null;
     var isNew = !ovFind(code);
     ovAddPending(code);
     renderOverview();
@@ -115,6 +116,7 @@
         render(r);
         renderOverview();
         $("result").classList.remove("hidden");
+        saveState();
         setOk("已计算 " + r.code + " · " + r.bars + " 根日线 · 耗时 " + r._ms + " ms · 横截面已同步更新该行");
         if (OV.fromRow) {
           OV.fromRow = false;
@@ -659,7 +661,7 @@
   var lastDate = null;
 
   var OV_COLS = [
-    ["代码", null], ["名称", null], ["组", null], ["收盘", null], ["日涨跌", null],
+    ["代码", null], ["名称", null], ["收盘", null], ["日涨跌", null],
     ["YTD", null], ["距52高", null], ["RSI", null], ["ADX", null], ["MA20", null], ["MA60", null],
     ["评分", null], ["分位", null], ["状态", null], ["获利盘", null],
     ["Sharpe<br><span style='font-weight:400'>多·IS</span>", null],
@@ -669,6 +671,78 @@
   ];
 
   // shared with run(): the key a ticker is filed under
+
+  // ---------------------------------------------------------------- 本地记忆
+  // 对比表 + 上次详情存在 localStorage：刷新、关标签页再回来都还在。
+  // 只存展示需要的字段（丢掉 _o/_comp/_dates 这些几千点的中间数组），
+  // 详情额外保留 chart（约 60–80 KB），超限就只恢复表格、不恢复详情。
+  var LS_KEY = "hktech.ov.v1";
+  var LS_DETAIL_MAX = 900 * 1024;
+  var restored = null;
+
+  function slimRec(r, keepChart) {
+    var o = {}, k;
+    for (k in r) {
+      if (!Object.prototype.hasOwnProperty.call(r, k)) continue;
+      if (k === "_o" || k === "_comp" || k === "_dates") continue;
+      if (!keepChart && k === "chart") continue;
+      o[k] = r[k];
+    }
+    return o;
+  }
+
+  function saveState() {
+    try {
+      var rows = OV.rows.filter(function (r) { return !!r.rec; }).map(function (r) {
+        return { key: r.key, code: r.code, rec: slimRec(r.rec, false) };
+      });
+      var det = null;
+      if (lastResult) {
+        var d = slimRec(lastResult, true);
+        try { if (JSON.stringify(d).length <= LS_DETAIL_MAX) det = d; } catch (e) { det = null; }
+      }
+      if (!rows.length) { localStorage.removeItem(LS_KEY); return; }
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        v: 1, saved: Date.now(), date: lastDate || null,
+        rows: rows, detail: det, sel: OV.sel || null,
+        sort: OV.sort, filter: OV.filter
+      }));
+    } catch (e) { /* 隐私模式 / 配额满：静默降级，不影响主流程 */ }
+  }
+
+  function restoreState() {
+    var raw;
+    try { raw = localStorage.getItem(LS_KEY); } catch (e) { return false; }
+    if (!raw) return false;
+    var st;
+    try { st = JSON.parse(raw); } catch (e) { return false; }
+    if (!st || !st.rows || !st.rows.length) return false;
+
+    OV.rows = st.rows.filter(function (r) { return r && r.code && r.rec; })
+      .map(function (r) { return { key: r.key || ovKey(r.code), code: r.code, rec: r.rec, pending: false }; });
+    OV.sort = st.sort || "default";
+    OV.filter = st.filter || "all";
+    OV.sel = st.sel || null;
+    lastDate = st.date || (OV.rows[0].rec.last_date || null);
+    restored = { n: OV.rows.length, saved: st.saved || null, detail: !!st.detail };
+
+    // 同步筛选/排序按钮的选中态
+    Array.prototype.forEach.call(document.querySelectorAll("#ovbar .tab"), function (b) {
+      if (b.dataset.sort) b.classList.toggle("on", b.dataset.sort === OV.sort);
+      if (b.dataset.filter) b.classList.toggle("on", b.dataset.filter === OV.filter);
+    });
+
+    if (st.detail) {
+      lastResult = st.detail;
+      $("welcome").classList.add("hidden");
+      $("result").classList.remove("hidden");
+      try { render(st.detail); } catch (e) { console.warn("恢复详情失败", e); }
+      setOk("已恢复上次的对比表与 " + st.detail.code + " 的详情（缓存，点「刷新行情」重新拉取）");
+    } else if (OV.rows.length) {
+      setOk("已恢复上次的对比表（" + OV.rows.length + " 只），点任意一行可重新计算详情");
+    }
+    return true;
+  }
 
   function ovFind(code) {
     var k = ovKey(code);
@@ -680,6 +754,7 @@
     var k = ovKey(code);
     OV.rows = OV.rows.filter(function (r) { return r.key !== k; });
     if (OV.sel && ovKey(OV.sel) === k) OV.sel = null;
+    saveState();
   }
 
   function ovAddPending(code) {
@@ -705,6 +780,7 @@
     row.pending = false;
     row.code = r.code;
     OV.sel = r.code;
+    saveState();
   }
 
   function sortVal(rec, key) {
@@ -773,10 +849,9 @@
         return '<tr data-code="' + row.key + '" class="pending' + (isSel ? " sel" : "") + '">' +
           "<td>" + row.code + ' <span class="lk">…</span></td>' +
           '<td class="nm">计算中…</td>' +
-          '<td colspan="' + (OV_COLS.length - 3) + '" class="small" style="text-align:left;color:var(--dim)">正在拉取日线并计算 19 项信号 …</td>' +
+          '<td colspan="' + (OV_COLS.length - 2) + '" class="small" style="text-align:left;color:var(--dim)">正在拉取日线并计算 19 项信号 …</td>' +
           rm + "</tr>";
       }
-      var isAI = groupOf(d.code) === "ai";
       var T = function (txt, cl) { return '<td class="num ' + (cl || "") + '">' + txt + "</td>"; };
       var iS = d.bt && d.bt.IS ? d.bt.IS.Sharpe : null;
       var iL = d.btLS && d.btLS.IS ? d.btLS.IS.Sharpe : null;
@@ -785,7 +860,6 @@
       return '<tr data-code="' + row.key + '"' + (isSel ? ' class="sel"' : "") + ">" +
         "<td>" + d.code + " <span class=\"lk\" title=\"实时计算\">●</span></td>" +
         '<td class="nm" title="' + (d.name_cn || "") + '">' + (d.name_cn || "—") + "</td>" +
-        '<td><span class="tag ' + (isAI ? "ai" : "ot") + '">' + (isAI ? "AI" : "其他") + "</span></td>" +
         T(fmt(d.close, 2)) +
         T(pct(d.chg_pct, 2), cls(d.chg_pct)) +
         T(pct(d.ret_YTD, 1), cls(d.ret_YTD)) +
@@ -824,8 +898,9 @@
   function ovFoot() {
     var n = OV.rows.length, pend = OV.rows.filter(function (r) { return r.pending; }).length;
     $("ovdate").textContent = lastDate ? "行情至 " + lastDate : "实时计算 · 不预存结果";
+    var memo = restored && n ? " · 已从本机恢复" : "";
     $("ovstat").textContent = n
-      ? "已加入 " + n + " 只" + (pend ? " · 计算中 " + pend + " 只" : "") +
+      ? "已加入 " + n + " 只" + (pend ? " · 计算中 " + pend + " 只" : "") + memo +
         (OV.filter !== "all" || OV.sort !== "default" ? " · 筛选/排序已生效" : "")
       : "空";
     $("ovdel").disabled = !OV.sel;
@@ -851,6 +926,7 @@
           if (o.dataset.filter) o.classList.toggle("on", o.dataset.filter === OV.filter);
         });
         renderOverview();
+        saveState();
       };
     });
     $("ovdel").onclick = function () {
@@ -864,6 +940,7 @@
       if (!OV.rows.length) return;
       OV.rows = []; OV.sel = null;
       renderOverview();
+      saveState();
       setOk("对比表已清空");
     };
     renderOverview();
@@ -880,6 +957,7 @@
   });
 
   renderChips();
+  restoreState();
   wireOverview();
 
   // deep link: ?c=0700

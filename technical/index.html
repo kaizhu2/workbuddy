@@ -74,6 +74,7 @@ h3{font-size:13px;font-weight:600;color:var(--dim);margin:18px 0 8px;letter-spac
 
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;box-shadow:var(--shadow)}
 .cols{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;align-items:start}
+.stack{display:grid;gap:14px;align-content:start}
 @media(max-width:980px){.cols{grid-template-columns:1fr}}
 
 /* ---------- tables ---------- */
@@ -95,8 +96,8 @@ tbody tr.total td{font-weight:700;border-top:1px solid var(--line);background:#f
 .bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--gold)}
 
 /* ---------- score rows ---------- */
-.srow{display:grid;grid-template-columns:1fr 46px 62px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #eef1f4}
-.srow .n{font-size:12.5px}
+.srow{display:grid;grid-template-columns:1fr 46px 62px;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid #eef1f4}
+.srow .n{font-size:12.5px;line-height:1.35}
 .srow .n small{display:block;color:var(--dim);font-size:10.5px}
 .srow .b{height:8px;background:#eef1f4;border-radius:4px;position:relative;overflow:hidden}
 .srow .b i{position:absolute;top:0;bottom:0;left:50%;border-radius:2px}
@@ -185,7 +186,6 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
     <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>技术面 · 实时分析</span></a>
     <nav>
       <a class="on" href="./index.html">实时分析</a>
-      <a href="./batch/index.html">批量查询</a>
     </nav>
     <div class="asof"><span id="meta">输入任意港股代码，浏览器端即时计算</span></div>
   </div>
@@ -208,11 +208,6 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
     <p class="small" style="margin-top:14px">执行假设与离线管线完全一致：信号 t 日收盘生成，t+1 日以 (H+L+C)/3 均价成交，单边成本 8bp。</p>
     <div class="chips" id="chips"></div>
     <div class="toolrow">
-      <a class="tool" href="./batch/index.html">
-        <div class="tt">批量查询 <span>Batch Report</span></div>
-        <div class="td">一次查看 21 只标的的完整离线报告：横截面总览、指标明细、回测与 IC 检验</div>
-        <div class="ta">打开 →</div>
-      </a>
       <a class="tool" href="../stock/">
         <div class="tt">股票多空 <span>Pair Terminal</span></div>
         <div class="td">一级行业内多空配对、存量多空图谱与今日建仓清单</div>
@@ -258,7 +253,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   <div class="ovwrap"><table id="ovtable"></table></div>
   <div class="ovleg">
     <span><b>每分析一只股票就追加一行</b>，同一行再次分析会就地刷新，方便横向对比；点击行可回看该股详情，点 × 删除单行</span>
-    <span><b class="tag ai" style="padding:0 6px">AI</b> 产业链组权重 &nbsp; <b class="tag ot" style="padding:0 6px">其他</b> 其他标的组权重</span>
+    <span><b>这张表存在本机浏览器</b>：刷新或关掉页面再回来，标的和上次的详情都还在，不用重算</span>
   </div>
 </div>
 
@@ -286,30 +281,38 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   </div>
 </div>
 
-<div class="cols">
-  <div class="panel">
-    <h3 style="margin-top:0">价格 / MA / 综合评分 · 近两年</h3>
-    <canvas id="cvPrice" height="560"></canvas>
-    <div class="legend">
-      <span><i style="background:#101418"></i>K线</span>
-      <span><i style="background:var(--gold)"></i>MA20</span>
-      <span><i style="background:var(--blue)"></i>MA60</span>
-      <span><i style="background:#8d97a5"></i>MA250</span>
-      <span><i style="background:#b07cf0"></i>综合评分</span>
+<div class="panel" style="margin-bottom:14px">
+  <h3 style="margin-top:0">策略净值 vs 买入持有（近三年）<span class="small" style="font-weight:400;margin-left:8px">信号 t 日收盘生成，t+1 均价成交，单边 8bp</span></h3>
+  <canvas id="cvEq" height="290"></canvas>
+  <div class="legend"><span><i style="background:var(--gold)"></i>仅做多</span><span><i style="background:var(--blue)"></i>多空对冲</span><span><i style="background:#9aa5b1"></i>买入持有</span></div>
+</div>
+
+<div class="cols" style="align-items:stretch">
+  <div class="stack">
+    <div class="panel">
+      <h3 style="margin-top:0">价格 / MA / 综合评分 · 近两年</h3>
+      <canvas id="cvPrice" height="360"></canvas>
+      <div class="legend">
+        <span><i style="background:#101418"></i>K线</span>
+        <span><i style="background:var(--gold)"></i>MA20</span>
+        <span><i style="background:var(--blue)"></i>MA60</span>
+        <span><i style="background:#8d97a5"></i>MA250</span>
+        <span><i style="background:#b07cf0"></i>综合评分</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">RSI(14) 与 MACD 柱</h3>
+      <canvas id="cvMom" height="300"></canvas>
     </div>
   </div>
-  <div class="panel">
+  <div class="panel" style="display:flex;flex-direction:column">
     <h3 style="margin-top:0">当前指标评分（按权重）</h3>
     <div id="scores"></div>
-    <div class="small" style="margin-top:10px">条形向右=看多信号，向左=看空；数值为 −1~+1 的标准化信号分。仅列出权重 &gt;0 的 16 项。</div>
+    <div class="small" style="margin-top:auto;padding-top:10px">条形向右=看多信号，向左=看空；数值为 −1~+1 的标准化信号分。仅列出权重 &gt;0 的 16 项。</div>
   </div>
 </div>
 
 <div class="cols" style="margin-top:14px">
-  <div class="panel">
-    <h3 style="margin-top:0">RSI(14) 与 MACD 柱</h3>
-    <canvas id="cvMom" height="300"></canvas>
-  </div>
   <div class="panel">
     <h3 style="margin-top:0">筹码结构 · 成本分布（近 500 日，半衰期 120 日）</h3>
     <canvas id="cvVP" height="320"></canvas>
@@ -321,14 +324,6 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
       <span><i style="background:#b07cf0"></i>平均成本</span>
     </div>
     <div id="chipstats" class="small" style="margin-top:8px"></div>
-  </div>
-</div>
-
-<div class="cols" style="margin-top:14px">
-  <div class="panel">
-    <h3 style="margin-top:0">策略净值 vs 买入持有（近三年）</h3>
-    <canvas id="cvEq" height="290"></canvas>
-    <div class="legend"><span><i style="background:var(--gold)"></i>仅做多</span><span><i style="background:var(--blue)"></i>多空对冲</span><span><i style="background:#9aa5b1"></i>买入持有</span></div>
   </div>
   <div class="panel">
     <h3 style="margin-top:0">关键价位</h3>
