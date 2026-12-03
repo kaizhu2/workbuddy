@@ -636,7 +636,7 @@ function renderTable(isIndex) {
       <td class="num">${mcapStr(x.mcap)}</td>
       <td class="num td-mult"><span class="pct ${cls}">${pe ? fmtM(pe) : '—'}</span></td>
       <td class="num">${ps ? fmtM(ps) : '—'}</td>
-      <td class="num td-pct" data-pct="${x.key}">${pct == null ? '<span class="muted">…</span>' : pctStr(pct)}</td>
+      <td class="num td-pct" data-pct="${x.key}" style="${pct == null ? '' : pct <= 30 ? 'color:var(--short)' : pct >= 70 ? 'color:var(--long)' : ''}">${pct == null ? '<span class="muted">…</span>' : pctStr(pct)}</td>
     </tr>`;
   }).join('');
 
