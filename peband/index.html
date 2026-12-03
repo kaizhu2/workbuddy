@@ -16,7 +16,8 @@
     </nav>
     <div class="asof">
       <span>数据时点 <b id="asof">—</b></span>
-      <span id="datasource" class="src">Yahoo Finance</span>
+      <span id="datasource" class="src">内置快照</span>
+      <span id="liveTag" class="src live">—</span>
     </div>
   </div>
 </header>
@@ -28,7 +29,7 @@
   <section class="card pad picker">
     <div class="picker-row">
       <div class="field">
-        <label>指数成分股</label>
+        <label>指数成分股 <span class="hint">核心样本</span></label>
         <div class="seg" id="indexTabs">
           <button class="on" data-index="hsi">恒生指数</button>
           <button data-index="hstech">恒生科技指数</button>
@@ -51,8 +52,8 @@
         <label>估值口径</label>
         <div class="seg" id="metricTabs">
           <button class="on" data-metric="pe">Forward PE</button>
-          <button data-metric="ps">PS Band</button>
-          <button data-metric="pb">PB Band</button>
+          <button data-metric="ps">Forward PS</button>
+          <button data-metric="pb">Forward PB</button>
         </div>
       </div>
       <div class="field">
@@ -78,14 +79,15 @@
     <div class="kpis" id="kpis">
       <div class="kpi"><span class="k">股价</span><b class="v" id="kpiPrice">—</b><span class="u" id="kpiCur">HKD</span></div>
       <div class="kpi"><span class="k" id="kpiMetricLabel">Forward PE</span><b class="v" id="kpiMultiple">—</b></div>
-      <div class="kpi"><span class="k">历史分位</span><b class="v" id="kpiPct">—</b></div>
+      <div class="kpi"><span class="k">5年分位 <i class="tip" title="当前价在过去 61 个月真实月收盘价中的位置（倍数与价格同比例，等价于当前倍数的 5 年分位）">?</i></span><b class="v" id="kpiPct">—</b></div>
+      <div class="kpi"><span class="k">同业分位 <i class="tip" title="当前倍数在 72 只样本横截面中的位置">?</i></span><b class="v" id="kpiPeerPct">—</b></div>
       <div class="kpi"><span class="k" id="kpiNextLabel">下季 EPS</span><b class="v" id="kpiNextEps">—</b></div>
     </div>
 
     <div class="chart-block">
       <div class="chart-title">
         <div>
-          <h3 id="bandTitle">Forward PE 估值带 · 股价</h3>
+          <h3 id="bandTitle">Forward PE 估值带</h3>
           <div class="legend" id="bandLegend"></div>
         </div>
       </div>
@@ -95,8 +97,8 @@
     <div class="chart-block">
       <div class="chart-title">
         <div>
-          <h3 id="epsTitle">季度 EPS 同比增速（%）</h3>
-          <div class="legend">红涨绿跌 · 浅色虚线边框为一致预期</div>
+          <h3 id="epsTitle">季度 EPS（每股盈利）</h3>
+          <div class="legend">红=同比增长 · 绿=同比下降 · 灰=无同比基期 · 虚线边框为预测</div>
         </div>
       </div>
       <div id="epsChart" class="chart short"></div>
@@ -108,7 +110,7 @@
     <div class="table-head">
       <div>
         <h2 id="tableTitle">恒生指数 · 估值一览</h2>
-        <p class="sub" id="tableSub">估值倍数优先 Forward PE，不适用时用 PS / PB；均为未来 12 个月预测口径</p>
+        <p class="sub" id="tableSub">倍数均为未来 12 个月（NTM）口径，由「实时价 ÷ 每股 NTM 基本面」算出；— 表示该口径不适用</p>
       </div>
       <div class="seg small" id="tableMetricTabs">
         <button class="on" data-metric="pe">PE</button>
@@ -121,13 +123,16 @@
         <thead><tr>
           <th class="num">#</th><th>代码</th><th>名称</th><th class="num">权重</th>
           <th class="num">股价</th><th>估值口径</th><th class="num">倍数</th>
-          <th class="num">分位</th><th class="num">下期 EPS</th>
+          <th class="num">5年分位</th><th class="num">同业分位</th><th class="num">下期 EPS</th>
         </tr></thead>
         <tbody id="tableBody"></tbody>
       </table>
     </div>
     <div class="footnote">
-      估值倍数优先 Forward PE；亏损或不适用时用 PS，银行/保险默认 PB。历史序列由价格与前瞻倍数重建，最新点锚定 Yahoo 对应字段。
+      PE / PS / PB 均为<b>未来 12 个月（NTM）</b>口径：Forward PE 用分析师一致预期 EPS；Forward PS、Forward PB 由
+      「TTM 每股营收 × 一致预期营收增速」「TTM 每股净资产 × (1+ROE×(1−分红率))」滚存得到。三者除以的都是同一个实时价，所以
+      <b>股价 = 倍数 × 每股基本面</b> 恒成立，切换个股、刷新价格时同步重算。
+      5年分位 = 当前价在 61 个月真实月收盘价中的位置；同业分位 = 当前倍数在 72 只样本横截面中的位置。
       数据仅供研究参考，不构成投资建议。
     </div>
   </section>
@@ -142,14 +147,27 @@
     <h1>口径与数据说明</h1>
     <p class="sub">关于估值带、预测口径与数据来源</p>
     <div class="doc">
-      <h3>估值带（Valuation Band）</h3>
-      <p>对每只股票，用历史价格序列与当前前瞻倍数重建历史倍数序列：<code>倍数(t) = 价格(t) / 价格(今) × 当前前瞻倍数</code>。据此计算 P10 / P25 / P50 / P75 / P90 分位带，并给出当前值所处的历史分位（P0 最低、P100 最高）。</p>
-      <h3>未来 12 个月预测口径（Forward）</h3>
-      <p>所有 PE / PS / PB 均采用未来 12 个月预测口径。PE = 股价 / 未来 12 个月一致预期 EPS；PS = 股价 / 未来 12 个月一致预期每股营收；PB = 股价 / 未来 12 个月一致预期每股净资产。当公司亏损或 PE 不适用时切换到 PS；银行/保险默认以 PB 为主。</p>
-      <h3>EPS 增速</h3>
-      <p>基于历史季度 EPS 计算同比增速，可在季度与半年度之间切换；末期为分析师一致预期（NTM），在图中以浅色虚线边框标示。</p>
+      <h3>三个倍数统一为未来 12 个月（NTM）</h3>
+      <p><b>Forward PE</b> = 现价 ÷ 未来 12 个月一致预期 EPS，直接取分析师共识。<br/>
+      <b>Forward PS</b> = 现价 ÷ 未来 12 个月每股营收，其中每股营收 = TTM 每股营收 × (1 + 下一财年一致预期营收增速)。<br/>
+      <b>Forward PB</b> = 现价 ÷ 未来 12 个月每股净资产，其中每股净资产 = TTM 每股净资产 × (1 + ROE × (1 − 分红率))——即留存收益滚存。</p>
+      <p>三者由同一份「每股 NTM 基本面」除以<b>同一个价格</b>得到，因此页面上恒有 <code>股价 = 倍数 × 每股基本面</code>。
+      价格刷新（每 90 秒拉一次 CNBC 实时价）或切换个股时，倍数、分位、估值带当前点全部同步重算，不存在「价格一套口径、倍数另一套口径」的错位。</p>
       <h3>数据来源</h3>
-      <p>优先使用 <b>Yahoo Finance</b>：价格与历史序列来自 Chart API（无需鉴权）；forwardPE / PS / PB / EPS 一致预期来自 QuoteSummary API（由本地后端代理处理 cookie 与 crumb）。当接口不可达时，自动回退到内置快照（现值为 Yahoo 实时抓取，历史序列为重建演示数据）。</p>
+      <p><b>价格</b>：CNBC 实时报价，后端 <code>/api/quotes</code> 批量拉取（72 只一次请求）。<br/>
+      <b>基本面与一致预期</b>：stockanalysis.com 统计页的 PE / Forward PE / PS / PB / 每股净资产 / 股息率 / ROE / 分红率，逐只抓取，记录在 <code>market_data.py</code>。<br/>
+      <b>历史月收盘价</b>：CNBC 行情接口，61 个月（2021-11 ~ 2026-11），<code>price_hist.py</code>。</p>
+      <p>此前用 Yahoo key-statistics 的倍数，问题是它与自家价格不同步：腾讯 PS 显示 3.75（实际 3.30）、美团 Forward PE 显示 12.99（实际 24.75），于是「股价 × 倍数」在页面上对不上。换源后 72 只股票的 <code>PE × EPS</code>、<code>PS × 营收</code>、<code>PB × 净资产</code> 都与市值自洽（逐只校验过，偏差 &gt;6% 的已剔除或改用备用源）。</p>
+      <h3>估值带（Valuation Band）</h3>
+      <p>历史序列是 61 个月真实月收盘价。把当前每股 NTM 基本面视为恒定，历史倍数即 <code>倍数(t) = 价格(t) ÷ 每股 NTM 基本面</code>，据此取 P10 / P25 / P50 / P75 / P90。</p>
+      <p>因为倍数与价格严格同比例，<b>「5年分位」等价于当前股价在过去 5 年的位置</b>，也等价于当前倍数在 5 年中的位置。免费接口拿不到历史一致预期，无法还原「当时的 forward 倍数」，这一点不粉饰。<b>同业分位</b>则是当前倍数在 72 只样本横截面中的位置，三种口径各不相同，是真正的相对比较；图中灰色虚线为同业中位数。</p>
+      <h3>局限</h3>
+      <p>只有 PE 是纯分析师共识。<b>PS 与 PB 的 NTM 是滚存推导</b>：PS 用下一财年营收增速共识（券商无覆盖时退回 EPS 增速近似），PB 假设 ROE 与分红率不变。这两个假设在页面每个口径的副标题里都写明了，换股时可直接看到。公司亏损（PE 为负）或数据缺失时，该口径显示 — 并给出「该口径不适用」提示，不做任何系数兜底。</p>
+      <h3>EPS 图表</h3>
+      <p>柱子画 EPS 水平（每股盈利）。只有 <b>4 只</b>股票（腾讯、汇丰、网易、快手）的季度披露值与 TTM EPS 口径一致，能画历史柱子；其余股票不画历史——没有可对齐的数据就留空，只显示下两期。</p>
+      <p><b>下两期一律由 NTM EPS 均分（epsNTM ÷ 4）</b>，而不是另取一套季度共识：这样才能保证 <code>4 × 单季 EPS = NTM EPS</code>，与 Forward PE 完全自洽。此前季度共识来自另一路数据源（币种、口径都不同），会出现「PE 10.6 但 4×下季 EPS 只有 25」的矛盾，现已统一。</p>
+      <h3>样本范围</h3>
+      <p>自建核心样本：恒生指数 51 只 + 恒生科技指数 30 只，去重 72 只，并非官方全量成分股名单。代码与名称均与港交所实际标的一致。</p>
       <h3>运行方式</h3>
       <p><code>node server.js</code> 后访问 <code>http://localhost:8787</code>。可用 <code>PORT</code> 环境变量指定端口。</p>
     </div>
@@ -158,6 +176,7 @@
 </div>
 
 <script src="vendor/echarts.min.js"></script>
+<script src="data/snapshot.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
