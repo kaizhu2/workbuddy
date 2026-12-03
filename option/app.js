@@ -701,7 +701,7 @@
 
   function getChain(id) {
     if (S.chains[id]) return Promise.resolve(S.chains[id]);
-    return getJSON("data/chains/" + id + ".json").then(function (ch) { S.chains[id] = ch; return ch; });
+    return getJSON(dataURL("data/chains/" + id + ".json")).then(function (ch) { S.chains[id] = ch; return ch; });
   }
 
   function chainIndex(ch) {
@@ -1028,7 +1028,7 @@
 
   /* ----------------------------------------------------------- backtest */
   function loadBacktest() {
-    getJSON("data/backtest.json").then(function (bt) {
+    getJSON(dataURL("data/backtest.json")).then(function (bt) {
       S.bt = bt;
       renderBt();
     }).catch(function () {
