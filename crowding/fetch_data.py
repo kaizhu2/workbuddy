@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Fetch HK stock daily volume/turnover from Tencent and build crowding dataset."""
+import json, re, sys, time, requests, concurrent.futures
+from collections import defaultdict
+from datetime import datetime
+
+REPO = "/workspace/repo"
+START = "2023-12-31"
+
+# ---- load existing universe (GICS classification) ----
+src = open(f"{REPO}/stock/data.js").read()
+src = src.replace("window.MN_DATA=", "", 1).rstrip().rstrip(";")
+D = json.loads(src)
+universe = D["universe"]            # 558 stocks: code -> [name, GICS industry, GICS sector]
+all_codes = list(D["px"].keys())    # 2447 HK stocks
+
+print(f"universe={len(universe)} all_codes={len(all_codes)}", flush=True)
+
+# ---- fetch daily bars concurrently ----
+URL = "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get"
+
+def fetch(code, retries=3):
+    sym = "hk" + code
+    param = f"{sym},day,{START},2026-12-31,800,qfq"
+    for attempt in range(retries):
+        try:
+            r = requests.get(URL, params={"param": param}, timeout=25)
+            j = r.json()
+            d = (j.get("data") or {}).get(sym) or {}
+            rows = d.get("qfqday") or d.get("day") or []
+            out = {}
+            for row in rows:
+                dt = row[0]
+                if dt < START:
+                    continue
+                try:
+                    vol = float(row[5]) if len(row) > 5 else 0.0
+                    amt = float(row[8]) if len(row) > 8 and row[8] else 0.0
+                except (ValueError, TypeError):
+                    continue
+                out[dt] = [vol, amt]
+            return code, out
+        except Exception as e:
+            if attempt == retries - 1:
+                return code, {}
+            time.sleep(0.5 * (attempt + 1))
+    return code, {}
+
+t0 = time.time()
+stock_data = {}
+failed = 0
+with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
+    futs = {ex.submit(fetch, c): c for c in all_codes}
+    for i, fut in enumerate(concurrent.futures.as_completed(futs), 1):
+        code, data = fut.result()
+        stock_data[code] = data
+        if not data:
+            failed += 1
+        if i % 400 == 0:
+            print(f"  fetched {i}/{len(all_codes)} in {time.time()-t0:.0f}s", flush=True)
+print(f"fetch done in {time.time()-t0:.0f}s, empty={failed}", flush=True)
+
+# ---- build common date axis (union of all dates >= START) ----
+date_set = set()
+for data in stock_data.values():
+    date_set.update(data.keys())
+dates = sorted(date_set)
+# trim dates where market data is essentially absent (first/last sparse days)
+# keep all from START
+print(f"trading days: {len(dates)} from {dates[0]} to {dates[-1]}", flush=True)
+
+# ---- aggregate ----
+market_v = [0.0] * len(dates)
+market_a = [0.0] * len(dates)
+date_idx = {d: i for i, d in enumerate(dates)}
+
+# industry aggregates (from 558-stock universe)
+ind_v = defaultdict(lambda: [0.0] * len(dates))
+ind_a = defaultdict(lambda: [0.0] * len(dates))
+ind_names = sorted(set(v[1] for v in universe.values()))
+ind_sector = {}
+for v in universe.values():
+    ind_sector[v[1]] = v[2]
+
+active_stocks = 0
+for code, data in stock_data.items():
+    if not data:
+        continue
+    active_stocks += 1
+    for dt, (v, a) in data.items():
+        i = date_idx.get(dt)
+        if i is None:
+            continue
+        market_v[i] += v
+        market_a[i] += a
+        if code in universe:
+            ind = universe[code][1]
+            ind_v[ind][i] += v
+            ind_a[ind][i] += a
+
+print(f"active stocks: {active_stocks}, industries: {len(ind_names)}", flush=True)
+
+# ---- sanity check ----
+for i in [0, len(dates)//2, len(dates)-1]:
+    print(f"  {dates[i]}: market vol={market_v[i]:.0f} amt={market_a[i]:.0f}", flush=True)
+
+# ---- stock names for all codes (from universe + px, use code as fallback) ----
+stock_names = {}
+for code in all_codes:
+    if code in universe:
+        stock_names[code] = universe[code][0]
+    else:
+        stock_names[code] = code
+
+# ---- output dataset ----
+def rnd(arr, digits=3):
+    return [round(x, digits) for x in arr]
+
+out = {
+    "asof": dates[-1],
+    "generated": datetime.now().strftime("%Y-%m-%d"),
+    "start": START,
+    "dates": dates,
+    "mkt": {
+        "v": rnd(market_v, 2),
+        "a": rnd(market_a, 2),
+    },
+    "ind": {},
+    "meta": {
+        "nStocks": len(all_codes),
+        "nActive": active_stocks,
+        "nUniverse": len(universe),
+        "nInd": len(ind_names),
+        "nDays": len(dates),
+    },
+    "universe": {c: [v[0], v[1], v[2]] for c, v in universe.items()},
+    "stockNames": stock_names,
+}
+for ind in ind_names:
+    out["ind"][ind] = {
+        "s": ind_sector.get(ind, ""),
+        "v": rnd(ind_v[ind], 2),
+        "a": rnd(ind_a[ind], 2),
+    }
+
+path = f"{REPO}/crowding/data.js"
+with open(path, "w") as f:
+    f.write("window.CROWD_DATA=")
+    json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
+    f.write(";")
+print(f"wrote {path} ({len(open(path).read())/1024:.0f} KB)", flush=True)
