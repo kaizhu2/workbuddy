@@ -1,0 +1,46 @@
+name: Refresh macro data
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"      # 每 30 分钟重建一次快照（GitHub 定时任务可能延迟数分钟）
+  workflow_dispatch:            # 支持手动触发
+  push:
+    paths:
+      - "macro/scripts/**"
+      - ".github/workflows/macro-data.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macro-data
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install --quiet requests
+
+      - name: Build data.json
+        run: python macro/scripts/fetch_data.py --out macro/data.json
+
+      - name: Commit if changed
+        run: |
+          git config user.name  "macro-bot"
+          git config user.email "macro-bot@users.noreply.github.com"
+          git add macro/data.json
+          if git diff --cached --quiet; then
+            echo "no change"
+          else
+            git commit -m "chore(macro): refresh snapshot $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git push
+          fi

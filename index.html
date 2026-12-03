@@ -46,6 +46,15 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .card.c4::before{background:var(--purple)}
 .card.c5::before{background:var(--short)}
 .card.c6::before{background:var(--teal)}
+.card.c7::before{background:var(--ink)}
+.card.wide{grid-column:1/-1;min-height:0;flex-direction:row;gap:26px;align-items:center}
+.card.wide .wide-l{flex:1;min-width:0}
+.card.wide .wide-r{flex:none;width:280px;display:flex;flex-direction:column;gap:8px;
+  border-left:1px solid var(--line2);padding-left:24px}
+@media(max-width:760px){.card.wide{flex-direction:column;align-items:stretch}
+  .card.wide .wide-r{width:auto;border-left:0;padding-left:0;border-top:1px solid var(--line2);padding-top:14px}}
+.card.wide .mini{font-size:11.5px;color:var(--ink3);display:flex;justify-content:space-between;gap:10px}
+.card.wide .mini b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .cnum{font-size:11px;letter-spacing:1.2px;color:var(--ink3);font-weight:700}
 .ct{font-size:19px;font-weight:700;letter-spacing:-.3px;margin:8px 0 2px}
 .ce{font-size:11px;color:var(--ink3);letter-spacing:.6px;text-transform:uppercase}
@@ -169,6 +178,32 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
       <span class="tag">更新时刻表</span>
     </div>
     <div class="cfoot">进入终端 <span>→</span></div>
+  </a>
+
+  <a class="card c7 wide" href="./macro/">
+    <div class="wide-l">
+      <div class="cnum">07 / GLOBAL MACRO</div>
+      <div class="ct">全球宏观看板</div>
+      <div class="ce">Global Macro Desk · 中美为主线</div>
+      <div class="cd">做股票深度研究之前先看清<b>宏观的定价环境</b>：增长（GDP / 非农 / 失业率 / 地区联储景气 / WEI）、
+        通胀（CPI / 核心 PCE / 盈亏平衡 / 5Y5Y / 密歇根预期）、流动性（联邦基金利率 / SOFR−IORB / 2Y·10Y 曲线 /
+        美联储净流动性 / 信用利差）、汇率与大宗（美元指数 / 人民币 / 黄金 / 原油 / 铜），以及
+        <b>A 股 / 港股 / 美股的实时报价</b>。每一条数据都配一条<b>「数据变化 → 中间变量 → 资产定价」</b>的传导链，
+        并折算成带触发条件与失效条件的交易建议。数据由 GitHub Actions 每 30 分钟重建，页面内可一键刷新。</div>
+      <div class="tags">
+        <span class="tag">增长 / 通胀 / 流动性</span>
+        <span class="tag lo">传导推演</span>
+        <span class="tag bl">实时行情</span>
+        <span class="tag">A / HK / US</span>
+      </div>
+      <div class="cfoot">进入终端 <span>→</span></div>
+    </div>
+    <div class="wide-r">
+      <div class="mini"><span>覆盖序列</span><b>50 条</b></div>
+      <div class="mini"><span>实时报价</span><b>36 个标的</b></div>
+      <div class="mini"><span>更新频率</span><b>30 分钟</b></div>
+      <div class="mini"><span>数据源</span><b>FRED · 腾讯 · CFETS · ECB</b></div>
+    </div>
   </a>
 </div>
 </div>

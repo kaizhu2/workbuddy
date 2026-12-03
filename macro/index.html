@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全球宏观 · 决策看板 | Global Macro Desk</title>
+<meta name="description" content="中美为主的全球宏观实时看板：增长、通胀、流动性、汇率与大宗、全球股指，并给出「数据变化 → 资产定价影响」的传导推演与交易建议。">
+<link rel="stylesheet" href="./styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>GLOBAL MACRO DESK <span>全球宏观看板</span></a>
+    <nav id="nav">
+      <button data-p="ov" class="on">总览</button>
+      <button data-p="gro">增长</button>
+      <button data-p="inf">通胀</button>
+      <button data-p="liq">流动性</button>
+      <button data-p="mkt">市场</button>
+      <button data-p="tx">传导 · 交易</button>
+    </nav>
+    <div class="hd-r">
+      <div class="stamp">
+        <b id="stamp">载入中…</b>
+        <span id="stamp2">数据源连接中</span>
+      </div>
+      <button class="btn pri" id="refresh" title="重新抓取行情与宏观快照">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3.5-7.1"/><path d="M21 3v6h-6"/></svg>
+        <span>刷新</span>
+      </button>
+      <a class="btn" href="../index.html">← 研究终端</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ==================== 总览 ==================== -->
+<section class="page on" id="p-ov">
+  <div class="hero">
+    <div class="hero-l">
+      <div class="eyebrow">Global Macro · Decision Layer</div>
+      <h1>全球宏观 · 决策看板</h1>
+      <p class="sub">以<b>中美</b>为主线，把增长、通胀、流动性、汇率与大宗、全球股指放进同一张桌子。
+        每个数字都配一条<b>「数据变化 → 中间变量 → 资产定价」</b>的传导链，并折算成可执行的方向与失效条件——
+        服务于 A 股 / 港股 / 美股的深度研究，而不是新闻播报。</p>
+    </div>
+    <div class="hero-r" id="heroPills"></div>
+  </div>
+
+  <div class="grid g4" id="stateCards"></div>
+
+  <div class="sec-hd">
+    <h2>关键指标</h2>
+    <span class="hint">指数与商品为实时报价（浏览器直连），宏观为官方发布序列</span>
+    <span class="right" id="kpiRight"></span>
+  </div>
+  <div class="grid g6" id="kpiGrid"></div>
+
+  <div class="sec-hd">
+    <h2>今日交易建议</h2>
+    <span class="hint">由规则引擎在实时读数上推演，按信号强度排序</span>
+    <span class="right"><a href="#" data-goto="tx">查看完整传导 →</a></span>
+  </div>
+  <div class="grid g3" id="topSignals"></div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px">
+        <h3 style="margin:0">美联储净流动性</h3>
+        <span class="tag line">WALCL − TGA − RRP</span>
+        <span class="mut" style="margin-left:auto;font-size:11.5px" id="nlMeta"></span>
+      </div>
+      <div id="nlChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>净流动性（万亿美元）</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px">
+        <h3 style="margin:0">美债收益率曲线</h3>
+        <span class="tag line">2Y / 10Y / 30Y</span>
+        <span class="mut" style="margin-left:auto;font-size:11.5px" id="curveMeta"></span>
+      </div>
+      <div id="curveChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>10Y</span><span><i style="background:#2b5f8a"></i>2Y</span><span><i style="background:#a9812f"></i>30Y</span></div>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <h3>宏观象限 · 我们在哪</h3>
+      <div class="quad" id="quad">
+        <span class="q q1">过热 · 增长↑通胀↑</span>
+        <span class="q q2">复苏 · 增长↑通胀↓</span>
+        <span class="q q3">衰退 · 增长↓通胀↓</span>
+        <span class="q q4">滞胀 · 增长↓通胀↑</span>
+        <div class="pt" id="quadDot" style="left:50%;bottom:50%"></div>
+      </div>
+      <div class="note" style="margin-top:14px" id="quadNote">—</div>
+    </div>
+    <div class="panel pad">
+      <h3>风险偏好合成</h3>
+      <div id="riskBars" style="margin-top:6px"></div>
+      <div class="hr"></div>
+      <div class="src" id="riskNote">—</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 增长 ==================== -->
+<section class="page" id="p-gro">
+  <h1>增长 · 就业 · 景气</h1>
+  <p class="sub">美国实际 GDP（环比折年）、非农与失业率、初请、JOLTS、地区联储制造业景气、WEI 高频增长。
+    <b>PMI 说明</b>：ISM 采购经理人指数自 2016 年起不再免费开放，这里用<b>纽约 / 费城 / 达拉斯联储制造业指数</b>与
+    <b>芝加哥联储全国活动指数 CFNAI</b>、<b>Weekly Economic Index</b> 作为等价的景气替代，它们同样是扩散指数、同样月度、同样领先。</p>
+  <div class="grid g4" id="groCards"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">非农就业月增（千人）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="payMeta"></span></div>
+      <div id="payChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>月度新增</span><span><i style="background:#c8322b"></i>失业率（右轴）</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">景气与高频增长</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cfnaiMeta"></span></div>
+      <div id="groChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>CFNAI</span><span><i style="background:#a9812f"></i>WEI（%）</span><span><i style="background:#2f7d7a"></i>费城联储制造业</span></div>
+    </div>
+  </div>
+  <div class="sec-hd"><h2>增长明细</h2><span class="hint">数值为最新一期官方发布，变化为环比或同比</span></div>
+  <div class="panel"><div class="tbl-wrap"><table id="groTable"></table></div></div>
+</section>
+
+<!-- ==================== 通胀 ==================== -->
+<section class="page" id="p-inf">
+  <h1>通胀 · 通胀预期 · 实际利率</h1>
+  <p class="sub">CPI 与核心 CPI、PCE 与核心 PCE（同比，由指数序列自算）、盈亏平衡通胀、5Y5Y 远期、密歇根调查预期。
+    通胀的定价含义取决于<b>它相对预期的方向</b>与<b>实际利率的响应</b>：名义上行 + 实际下行 = 通胀交易；名义与实际同升 = 紧缩交易。</p>
+  <div class="grid g4" id="infCards"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">核心通胀同比（%）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cpiMeta"></span></div>
+      <div id="cpiChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>核心 CPI</span><span><i style="background:#2b5f8a"></i>核心 PCE</span><span><i style="background:#a9812f"></i>CPI 整体</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">通胀预期与实际利率</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="beMeta"></span></div>
+      <div id="beChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>10Y 盈亏平衡</span><span><i style="background:#2b5f8a"></i>10Y 实际利率</span><span><i style="background:#a9812f"></i>5Y5Y 远期</span></div>
+    </div>
+  </div>
+  <div class="sec-hd"><h2>通胀明细</h2></div>
+  <div class="panel"><div class="tbl-wrap"><table id="infTable"></table></div></div>
+</section>
+
+<!-- ==================== 流动性 ==================== -->
+<section class="page" id="p-liq">
+  <h1>流动性 · 利率 · 信用</h1>
+  <p class="sub">政策利率与隔夜担保融资（SOFR / IORB 的背离代表回购市场松紧）、整条美债曲线、美联储资产负债表三件套
+    （总资产 − TGA − RRP = 净流动性）、准备金、信用利差与金融条件指数。
+    <b>流动性是估值的分母</b>：净流动性扩张期，同样的盈利能撑更高的倍数。</p>
+  <div class="grid g4" id="liqCards"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <h3>短端：政策利率 vs 市场利率</h3>
+      <div id="shortChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>SOFR</span><span><i style="background:#2b5f8a"></i>IORB</span><span><i style="background:#a9812f"></i>目标上限</span></div>
+    </div>
+    <div class="panel pad">
+      <h3>信用利差与金融条件</h3>
+      <div id="creditChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>高收益 OAS（%）</span><span><i style="background:#2b5f8a"></i>投资级 OAS（%）</span></div>
+    </div>
+  </div>
+  <div class="sec-hd"><h2>流动性明细</h2></div>
+  <div class="panel"><div class="tbl-wrap"><table id="liqTable"></table></div></div>
+</section>
+
+<!-- ==================== 市场 ==================== -->
+<section class="page" id="p-mkt">
+  <h1>全球市场 · 汇率 · 大宗</h1>
+  <p class="sub">A 股 / 港股 / 美股 / 商品 / 外汇的<b>实时报价</b>由浏览器直接向行情源请求（脚本注入，无跨域限制），
+    每 60 秒可自动刷新；美债收益率来自 FRED 日频序列。点击「刷新」可强制重取。</p>
+  <div class="sec-hd"><h2>A 股</h2><span class="hint">沪深两市主要宽基</span><span class="right" id="cnTime"></span></div>
+  <div class="grid g4" id="mktCN"></div>
+  <div class="sec-hd"><h2>港股</h2><span class="hint">恒生系列</span></div>
+  <div class="grid g3" id="mktHK"></div>
+  <div class="sec-hd"><h2>美股</h2><span class="hint">三大指数与波动率</span></div>
+  <div class="grid g4" id="mktUS"></div>
+  <div class="sec-hd"><h2>汇率</h2><span class="hint">美元指数为 ECB 交叉汇率合成，人民币为 CFETS 中间价</span></div>
+  <div class="grid g4" id="mktFX"></div>
+  <div class="sec-hd"><h2>大宗商品</h2><span class="hint">COMEX / NYMEX / LME</span></div>
+  <div class="grid g4" id="mktCMD"></div>
+  <div class="sec-hd"><h2>研究标的观察清单</h2><span class="hint">中美核心资产实时报价，供深度研究入口</span></div>
+  <div class="grid g4" id="mktEQ"></div>
+  <div class="sec-hd"><h2>美债曲线快照</h2></div>
+  <div class="panel"><div class="tbl-wrap"><table id="ustTable"></table></div></div>
+</section>
+
+<!-- ==================== 传导与交易 ==================== -->
+<section class="page" id="p-tx">
+  <h1>传导推演 · 交易建议</h1>
+  <p class="sub">规则引擎把当前读数拆成三跳：<b>①数据变化 → ②中间变量（利率 / 汇率 / 风险溢价 / 盈利预期）→ ③资产定价</b>，
+    再折算成方向、触发条件与失效条件。信号强度 = 幅度 × 一致性 × 持续性，不是拍脑袋的权重。</p>
+  <div class="grid g2">
+    <div class="panel pad">
+      <h3>宏观状态判定</h3>
+      <div id="regimeBox"></div>
+    </div>
+    <div class="panel pad">
+      <h3>象限对应的资产偏好</h3>
+      <div id="quadAsset"></div>
+    </div>
+  </div>
+  <div class="sec-hd"><h2>完整传导链</h2><span class="hint">按强度排序，最多 8 条</span></div>
+  <div class="grid g2" id="allSignals"></div>
+  <div class="sec-hd"><h2>可执行清单</h2><span class="hint">方向 / 逻辑 / 触发 / 失效 / 时间窗</span></div>
+  <div class="panel"><div class="tbl-wrap"><table id="tradeTable"></table></div></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad"><h3>需要盯的下一步</h3><div id="watchList"></div></div>
+    <div class="panel pad"><h3>风险与失效</h3><div id="riskList"></div></div>
+  </div>
+</section>
+
+<footer>
+  <div>
+    <b style="color:var(--ink2)">GLOBAL MACRO DESK</b> · 与 <a href="../index.html">HK Research Desk</a> ·
+    <a href="../stock/">股票多空</a> · <a href="../technical/">技术面</a> · <a href="../option/">期权</a> · <a href="../peband/">估值带</a> · <a href="../crowding/">拥挤度</a> · <a href="../ETF/">ETF 资金流</a>
+  </div>
+  <div id="footSrc" class="src" style="text-align:right;max-width:620px"></div>
+</footer>
+
+</div>
+<div class="toast" id="toast"></div>
+<script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Global Macro Desk — data builder
+================================
+Builds `data.json` for the macro dashboard.
+
+Sources (all free, no API key):
+  * FRED CSV endpoint          -> US macro (rates / inflation / growth / liquidity)
+  * qt.gtimg.cn (Tencent)      -> real-time A-share / HK / US index & commodity quotes
+  * chinamoney.com.cn (CFETS)  -> RMB central parity fixing
+  * api.frankfurter.dev (ECB)  -> FX cross rates -> synthetic DXY
+
+Usage:
+    python3 fetch_data.py --out ../data.json
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import json
+import os
+import sys
+import time
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+import requests
+
+FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv"
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/122.0 Safari/537.36"}
+CN_TZ = timezone(timedelta(hours=8))
+
+# ---------------------------------------------------------------------------
+# series definition: id, label, en, unit, decimals, freq, group, scale
+# ---------------------------------------------------------------------------
+SERIES = [
+    # ---- 利率 / 流动性 ------------------------------------------------
+    ("DFEDTARU", "联邦基金目标上限", "Fed Funds Target (upper)", "%", 2, "D", "liq", 1),
+    ("DFF", "有效联邦基金利率", "EFFR", "%", 2, "D", "liq", 1),
+    ("SOFR", "SOFR 隔夜担保融资", "SOFR", "%", 2, "D", "liq", 1),
+    ("IORB", "准备金余额利率", "IORB", "%", 2, "D", "liq", 1),
+    ("DGS2", "美债 2Y", "UST 2Y", "%", 2, "D", "liq", 1),
+    ("DGS10", "美债 10Y", "UST 10Y", "%", 2, "D", "liq", 1),
+    ("DGS30", "美债 30Y", "UST 30Y", "%", 2, "D", "liq", 1),
+    ("DFII10", "10Y 实际利率 (TIPS)", "10Y Real Yield", "%", 2, "D", "liq", 1),
+    ("T10Y2Y", "10Y-2Y 利差", "10Y-2Y Spread", "%", 2, "D", "liq", 1),
+    ("T10Y3M", "10Y-3M 利差", "10Y-3M Spread", "%", 2, "D", "liq", 1),
+    ("WALCL", "美联储总资产", "Fed Balance Sheet", "万亿美元", 2, "W", "liq", 1e-6),
+    ("WTREGEN", "财政部一般账户 TGA", "Treasury General Account", "万亿美元", 3, "W", "liq", 1e-6),
+    ("RRPONTSYD", "隔夜逆回购 RRP", "Overnight RRP", "十亿美元", 1, "D", "liq", 1),
+    ("WRESBAL", "银行准备金", "Bank Reserves", "万亿美元", 2, "W", "liq", 1e-6),
+    ("M2SL", "M2 货币供应", "M2", "万亿美元", 2, "M", "liq", 1e-3),
+    ("MORTGAGE30US", "30年房贷利率", "30Y Mortgage", "%", 2, "W", "liq", 1),
+    ("NFCI", "芝加哥联储金融条件", "Chicago Fed NFCI", "指数", 3, "W", "liq", 1),
+    ("BAMLH0A0HYM2", "高收益债利差", "US HY OAS", "%", 2, "D", "liq", 1),
+    ("BAMLC0A0CM", "投资级信用利差", "US IG OAS", "%", 2, "D", "liq", 1),
+    # ---- 通胀 ---------------------------------------------------------
+    ("CPIAUCSL", "CPI 指数", "CPI (SA)", "指数", 2, "M", "inf", 1),
+    ("CPILFESL", "核心 CPI 指数", "Core CPI (SA)", "指数", 2, "M", "inf", 1),
+    ("PCEPI", "PCE 物价指数", "PCE Price Index", "指数", 2, "M", "inf", 1),
+    ("PCEPILFE", "核心 PCE 指数", "Core PCE", "指数", 2, "M", "inf", 1),
+    ("T5YIE", "5Y 通胀预期", "5Y Breakeven", "%", 2, "D", "inf", 1),
+    ("T10YIE", "10Y 通胀预期", "10Y Breakeven", "%", 2, "D", "inf", 1),
+    ("T5YIFR", "5Y5Y 远期通胀", "5Y5Y Forward", "%", 2, "D", "inf", 1),
+    ("MICH", "密歇根 1Y 通胀预期", "UMich 1Y Expectation", "%", 1, "M", "inf", 1),
+    ("PPIFIS", "PPI 最终需求", "PPI Final Demand", "指数", 2, "M", "inf", 1),
+    # ---- 增长 ---------------------------------------------------------
+    ("GDPC1", "美国实际 GDP", "Real GDP", "万亿美元", 1, "Q", "gro", 1e-3),
+    ("INDPRO", "工业生产指数", "Industrial Production", "指数", 2, "M", "gro", 1),
+    ("NEWORDER", "核心资本品新订单", "Core Capex Orders", "百万美元", 0, "M", "gro", 1),
+    ("RSAFS", "零售销售", "Retail Sales", "十亿美元", 1, "M", "gro", 1e-3),
+    ("HOUST", "新屋开工", "Housing Starts", "千套", 0, "M", "gro", 1),
+    ("UMCSENT", "密歇根消费者信心", "UMich Sentiment", "指数", 1, "M", "gro", 1),
+    ("CFNAI", "芝加哥联储全国活动指数", "CFNAI", "指数", 2, "M", "gro", 1),
+    ("WEI", "每周经济指数 WEI", "Weekly Economic Index", "%", 2, "W", "gro", 1),
+    ("GACDISA066MSFRBNY", "纽约联储制造业", "NY Fed Mfg", "指数", 1, "M", "gro", 1),
+    ("GACDFSA066MSFRBPHI", "费城联储制造业", "Philly Fed Mfg", "指数", 1, "M", "gro", 1),
+    ("BACTSAMFRBDAL", "达拉斯联储制造业", "Dallas Fed Mfg", "指数", 1, "M", "gro", 1),
+    ("AWHAEMAN", "平均周工时（制造业）", "Avg Weekly Hours", "小时", 1, "M", "gro", 1),
+    # ---- 就业 ---------------------------------------------------------
+    ("PAYEMS", "非农就业人数", "Nonfarm Payrolls", "千人", 0, "M", "lab", 1),
+    ("UNRATE", "失业率", "Unemployment Rate", "%", 1, "M", "lab", 1),
+    ("ICSA", "初请失业金", "Initial Claims", "人", 0, "W", "lab", 1),
+    ("CCSA", "续请失业金", "Continuing Claims", "人", 0, "W", "lab", 1),
+    ("JTSJOL", "JOLTS 职位空缺", "JOLTS Openings", "千人", 0, "M", "lab", 1),
+    ("CES0500000003", "平均时薪", "Avg Hourly Earnings", "美元", 2, "M", "lab", 1),
+    # ---- 美元 / 商品 ---------------------------------------------------
+    ("DTWEXBGS", "美元指数（广义）", "Broad Dollar Index", "指数", 2, "D", "fx", 1),
+    ("DCOILWTICO", "WTI 原油", "WTI Crude", "美元/桶", 2, "D", "cmd", 1),
+    ("PCOPPUSDM", "铜价", "Copper", "美元/吨", 0, "M", "cmd", 1),
+    ("GASREGW", "美国汽油零售价", "US Regular Gas", "美元/加仑", 3, "W", "cmd", 1),
+]
+
+FREQ_START = {"D": 620, "W": 1100, "M": 2400, "Q": 4000}
+FREQ_KEEP = {"D": 420, "W": 160, "M": 80, "Q": 26}
+
+# real-time quote universe (Tencent)
+QUOTES = [
+    ("sh000001", "上证指数", "SSE Composite", "cn"),
+    ("sz399001", "深证成指", "SZSE Component", "cn"),
+    ("sz399006", "创业板指", "ChiNext", "cn"),
+    ("sh000300", "沪深300", "CSI 300", "cn"),
+    ("sh000905", "中证500", "CSI 500", "cn"),
+    ("sh000852", "中证1000", "CSI 1000", "cn"),
+    ("sh000688", "科创50", "STAR 50", "cn"),
+    ("hkHSI", "恒生指数", "Hang Seng", "hk"),
+    ("hkHSTECH", "恒生科技", "HSTECH", "hk"),
+    ("hkHSCEI", "国企指数", "HSCEI", "hk"),
+    ("usINX", "标普500", "S&P 500", "us"),
+    ("usNDX", "纳斯达克100", "Nasdaq 100", "us"),
+    ("usIXIC", "纳斯达克综指", "Nasdaq Comp", "us"),
+    ("usDJI", "道琼斯", "Dow Jones", "us"),
+    ("usVIX", "VIX 波动率", "VIX", "us"),
+    ("hf_GC", "COMEX 黄金", "Gold", "cmd"),
+    ("hf_SI", "COMEX 白银", "Silver", "cmd"),
+    ("hf_CL", "WTI 原油", "WTI", "cmd"),
+    ("hf_OIL", "布伦特原油", "Brent", "cmd"),
+    ("hf_CAD", "LME 铜", "Copper", "cmd"),
+    ("hf_NG", "天然气", "Nat Gas", "cmd"),
+    ("usNVDA", "英伟达", "NVIDIA", "eq"),
+    ("usAAPL", "苹果", "Apple", "eq"),
+    ("usMSFT", "微软", "Microsoft", "eq"),
+    ("usGOOGL", "谷歌", "Alphabet", "eq"),
+    ("usAMZN", "亚马逊", "Amazon", "eq"),
+    ("usMETA", "Meta", "Meta", "eq"),
+    ("usTSLA", "特斯拉", "Tesla", "eq"),
+    ("usTSM", "台积电 ADR", "TSMC ADR", "eq"),
+    ("hk00700", "腾讯控股", "Tencent", "eq"),
+    ("hk09988", "阿里巴巴-W", "Alibaba", "eq"),
+    ("hk03690", "美团-W", "Meituan", "eq"),
+    ("hk01810", "小米集团-W", "Xiaomi", "eq"),
+    ("sh600519", "贵州茅台", "Kweichow Moutai", "eq"),
+    ("sz300750", "宁德时代", "CATL", "eq"),
+    ("sh601318", "中国平安", "Ping An", "eq"),
+]
+
+_session = requests.Session()
+_session.headers.update(UA)
+# FRED 对浏览器 UA 会挂起连接，必须用默认 UA 的独立 session
+_fred = requests.Session()
+
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+def fred_series(sid: str, freq: str):
+    start = (datetime.now() - timedelta(days=FREQ_START[freq])).strftime("%Y-%m-%d")
+    for attempt in range(3):
+        try:
+            r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=25)
+            if r.status_code != 200:
+                return []
+            rows = list(csv.DictReader(io.StringIO(r.text)))
+            out = []
+            for row in rows:
+                raw = (row.get(sid) or "").strip()
+                if raw in ("", "."):
+                    continue
+                try:
+                    out.append([row["observation_date"], float(raw)])
+                except ValueError:
+                    continue
+            return out[-FREQ_KEEP[freq]:]
+        except Exception:
+            if attempt == 2:
+                return []
+            time.sleep(1.5)
+    return []
+
+
+def chg_info(pts):
+    """last / prev / 1-period change"""
+    if not pts:
+        return None
+    last_d, last_v = pts[-1]
+    prev_v = pts[-2][1] if len(pts) > 1 else None
+    return last_d, last_v, prev_v
+
+
+def pct(a, b):
+    if a is None or b in (None, 0):
+        return None
+    return (a - b) / abs(b) * 100.0
+
+
+def yoy_series(pts, months=12):
+    """12-month % change for monthly index series."""
+    out = []
+    for i in range(len(pts)):
+        if i < months:
+            continue
+        base = pts[i - months][1]
+        if base:
+            out.append([pts[i][0], round((pts[i][1] / base - 1) * 100, 3)])
+    return out
+
+
+def diff_series(pts):
+    out = []
+    for i in range(1, len(pts)):
+        out.append([pts[i][0], round(pts[i][1] - pts[i - 1][1], 4)])
+    return out
+
+
+def value_on(pts, date):
+    """latest value at or before `date`"""
+    best = None
+    for d, v in pts:
+        if d <= date:
+            best = v
+        else:
+            break
+    return best
+
+
+# ---------------------------------------------------------------------------
+# fetchers
+# ---------------------------------------------------------------------------
+def build_macro():
+    ind = {}
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        futures = {ex.submit(fred_series, s[0], s[5]): s for s in SERIES}
+        for fut in futures:
+            s = futures[fut]
+            try:
+                pts = fut.result()
+            except Exception:
+                pts = []
+            if not pts:
+                continue
+            sid, label, en, unit, dec, freq, group, scale = s
+            pts = [[d, round(v * scale, 6)] for d, v in pts]
+            last_d, last_v, prev_v = chg_info(pts)
+            ind[sid] = {
+                "id": sid, "label": label, "en": en, "unit": unit, "dec": dec,
+                "freq": freq, "group": group,
+                "last": round(last_v, 6), "prev": (round(prev_v, 6) if prev_v is not None else None),
+                "chg": (round(last_v - prev_v, 6) if prev_v is not None else None),
+                "date": last_d, "pts": pts,
+            }
+    return ind
+
+
+def build_quotes():
+    codes = [q[0] for q in QUOTES]
+    out = {}
+    try:
+        r = _session.get("https://qt.gtimg.cn/q=" + ",".join(codes), timeout=25)
+        r.encoding = "gbk"
+        txt = r.text
+    except Exception:
+        return out
+    meta = {q[0]: q for q in QUOTES}
+    for line in txt.split(";"):
+        line = line.strip()
+        if not line.startswith("v_") or "=" not in line:
+            continue
+        key = line[2:line.index("=")]
+        body = line[line.index('"') + 1:line.rindex('"')] if '"' in line else ""
+        if not body:
+            continue
+        f = body.split(",") if key.startswith("hf_") else body.split("~")
+        m = meta.get(key)
+        if not m:
+            continue
+        try:
+            if key.startswith("hf_"):
+                price = float(f[0]); pctc = float(f[1]); prev = float(f[7])
+                chg = price - prev
+                ts = f[6] + " " + f[12]
+            else:
+                price = float(f[3]); prev = float(f[4])
+                chg = float(f[31]); pctc = float(f[32])
+                ts = f[30]
+            out[key] = {
+                "code": key, "name": m[1], "en": m[2], "grp": m[3],
+                "price": price, "prev": prev, "chg": round(chg, 4),
+                "pct": round(pctc, 3), "time": ts,
+            }
+        except Exception:
+            continue
+    return out
+
+
+def build_cny():
+    end = datetime.now(CN_TZ)
+    start = end - timedelta(days=120)
+    url = ("https://www.chinamoney.com.cn/ags/ms/cm-u-bk-ccpr/CcprHisNew?"
+           f"startDate={start:%Y-%m-%d}&endDate={end:%Y-%m-%d}&currency=USD/CNY&pageNum=1&pageSize=120")
+    try:
+        r = _session.get(url, timeout=20)
+        if r.status_code != 200 or not r.text.lstrip().startswith("{"):
+            return None
+        d = r.json()
+        recs = d.get("records") or []
+        pts = []
+        for rec in recs:
+            v = (rec.get("values") or [None])[0]
+            if v:
+                pts.append([rec["date"], float(v)])
+        pts.sort(key=lambda x: x[0])
+        if not pts:
+            return None
+        return {"pts": pts[-90:], "last": pts[-1][1], "date": pts[-1][0],
+                "prev": pts[-2][1] if len(pts) > 1 else None, "src": "CFETS 中间价"}
+    except Exception:
+        return None
+
+
+def build_fx():
+    end = datetime.now(timezone.utc).date()
+    start = end - timedelta(days=120)
+    url = (f"https://api.frankfurter.dev/v1/{start:%Y-%m-%d}..{end:%Y-%m-%d}"
+           "?base=USD&symbols=EUR,JPY,GBP,CAD,SEK,CHF,CNY")
+    try:
+        r = _session.get(url, timeout=25)
+        rates = r.json().get("rates") or {}
+    except Exception:
+        return None, None, None
+    dxy_pts, cross, cny_pts = [], {}, []
+    for day in sorted(rates):
+        q = rates[day]
+        try:
+            eurusd = 1 / q["EUR"]; usdjpy = q["JPY"]; gbpusd = 1 / q["GBP"]
+            usdcad = q["CAD"]; usdsek = q["SEK"]; usdchf = q["CHF"]
+        except Exception:
+            continue
+        dxy = (50.14348112 * eurusd ** -0.576 * usdjpy ** 0.136 * gbpusd ** -0.119
+               * usdcad ** 0.091 * usdsek ** 0.042 * usdchf ** 0.036)
+        dxy_pts.append([day, round(dxy, 2)])
+        if q.get("CNY"):
+            cny_pts.append([day, round(q["CNY"], 4)])
+        cross[day] = {"eurusd": round(eurusd, 4), "usdjpy": round(usdjpy, 2),
+                      "gbpusd": round(gbpusd, 4), "usdcad": round(usdcad, 4)}
+    if not dxy_pts:
+        return None, None, None
+    last_day = dxy_pts[-1][0]
+    cny = None
+    if cny_pts:
+        cny = {"pts": cny_pts[-90:], "last": cny_pts[-1][1],
+               "prev": cny_pts[-2][1] if len(cny_pts) > 1 else None,
+               "date": cny_pts[-1][0], "src": "ECB 参考汇率"}
+    return ({"pts": dxy_pts, "last": dxy_pts[-1][1],
+             "prev": dxy_pts[-2][1] if len(dxy_pts) > 1 else None,
+             "date": last_day}, cross.get(last_day), cny)
+
+
+def build_hist():
+    """日线收盘序列，用于动量与迷你走势（腾讯 K 线接口）"""
+    codes = ["sh000001", "sh000300", "hkHSI", "hkHSTECH", "usINX", "usNDX", "usIXIC"]
+    out = {}
+    for code in codes:
+        host = "usfqkline" if code.startswith("us") else "fqkline"
+        url = f"https://web.ifzq.gtimg.cn/appstock/app/{host}/get?param={code},day,,,160,qfq"
+        try:
+            r = _session.get(url, timeout=20)
+            js = r.json()
+            node = (js.get("data") or {}).get(code) or {}
+            rows = node.get("day") or node.get("qfqday") or []
+            pts = []
+            for row in rows:
+                try:
+                    pts.append([row[0], float(row[2])])
+                except Exception:
+                    continue
+            if pts:
+                out[code] = pts[-160:]
+        except Exception:
+            continue
+    return out
+
+
+# ---------------------------------------------------------------------------
+# derived analytics
+# ---------------------------------------------------------------------------
+def build_derived(ind):
+    d = {}
+
+    def series(sid):
+        return ind.get(sid, {}).get("pts") or []
+
+    def last(sid):
+        return ind.get(sid, {}).get("last")
+
+    # inflation yoy
+    for src, key in (("CPIAUCSL", "cpi_yoy"), ("CPILFESL", "core_cpi_yoy"),
+                     ("PCEPI", "pce_yoy"), ("PCEPILFE", "core_pce_yoy"),
+                     ("PPIFIS", "ppi_yoy")):
+        ys = yoy_series(series(src))
+        if ys:
+            d[key] = {"last": ys[-1][1], "date": ys[-1][0],
+                      "prev": ys[-2][1] if len(ys) > 1 else None,
+                      "prev3": ys[-4][1] if len(ys) > 3 else None,
+                      "pts": ys[-80:]}
+
+    # payroll m/m change (thousands)
+    pay = series("PAYEMS")
+    if len(pay) > 2:
+        ch = diff_series(pay)[-36:]
+        d["payroll_chg"] = {"last": ch[-1][1], "date": ch[-1][0],
+                            "prev": ch[-2][1] if len(ch) > 1 else None,
+                            "avg3": round(sum(x[1] for x in ch[-3:]) / 3, 1),
+                            "pts": ch}
+
+    # real GDP QoQ SAAR
+    gdp = series("GDPC1")
+    if len(gdp) > 3:
+        saar = []
+        for i in range(1, len(gdp)):
+            r0 = gdp[i - 1][1]
+            if r0:
+                saar.append([gdp[i][0], round(((gdp[i][1] / r0) ** 4 - 1) * 100, 2)])
+        if saar:
+            d["gdp_saar"] = {"last": saar[-1][1], "date": saar[-1][0],
+                             "prev": saar[-2][1] if len(saar) > 1 else None,
+                             "pts": saar[-20:]}
+
+    # net liquidity = WALCL - TGA - RRP  (trillions)
+    w, t, r_ = series("WALCL"), series("WTREGEN"), series("RRPONTSYD")
+    if w and t:
+        nl = []
+        for day, v in w:
+            tga = value_on(t, day) or 0
+            rrp = value_on(r_, day) or 0
+            nl.append([day, round(v - tga - rrp / 1000.0, 3)])
+        if nl:
+            d["net_liq"] = {"last": nl[-1][1], "date": nl[-1][0],
+                            "prev": nl[-2][1] if len(nl) > 1 else None,
+                            "chg4w": round(nl[-1][1] - nl[-5][1], 3) if len(nl) > 4 else None,
+                            "chg13w": round(nl[-1][1] - nl[-14][1], 3) if len(nl) > 13 else None,
+                            "pts": nl[-60:]}
+
+    # funding spread
+    sofr, iorb = last("SOFR"), last("IORB")
+    if sofr is not None and iorb is not None:
+        d["sofr_iorb_bp"] = round((sofr - iorb) * 100, 1)
+
+    # curve
+    u2, u10, u30 = last("DGS2"), last("DGS10"), last("DGS30")
+    if u2 is not None and u10 is not None:
+        d["curve_10_2"] = round((u10 - u2) * 100, 1)
+    if u10 is not None:
+        u3m = last("T10Y3M")
+        if u3m is not None:
+            d["curve_10_3m"] = round(u3m * 100, 1)
+
+    # 20-day changes in bp for key rates
+    for sid, key in (("DGS10", "ust10"), ("DGS2", "ust2"), ("DGS30", "ust30"),
+                     ("DFII10", "real10"), ("BAMLH0A0HYM2", "hy_oas"),
+                     ("BAMLC0A0CM", "ig_oas")):
+        pts = series(sid)
+        if len(pts) > 21:
+            d[key + "_chg20"] = round((pts[-1][1] - pts[-21][1]) * 100, 1)
+
+    # breakeven change
+    for sid, key in (("T10YIE", "be10"), ("T5YIE", "be5")):
+        pts = series(sid)
+        if len(pts) > 21:
+            d[key + "_chg20"] = round((pts[-1][1] - pts[-21][1]) * 100, 1)
+
+    # copper/gold ratio proxy from commodity quotes handled in JS
+    return d
+
+
+# ---------------------------------------------------------------------------
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "data.json"))
+    args = ap.parse_args()
+
+    t0 = time.time()
+    ind = build_macro()
+    quotes = build_quotes()
+    dxy, cross, ecb_cny = build_fx()
+    cny = build_cny() or ecb_cny
+    hist = build_hist()
+    derived = build_derived(ind)
+
+    now_utc = datetime.now(timezone.utc)
+    payload = {
+        "updated_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "updated_cn": now_utc.astimezone(CN_TZ).strftime("%Y-%m-%d %H:%M"),
+        "build_seconds": round(time.time() - t0, 1),
+        "ind": ind,
+        "derived": derived,
+        "quotes": quotes,
+        "cny": cny,
+        "dxy": dxy,
+        "cross": cross,
+        "hist": hist,
+        "counts": {"series": len(ind), "quotes": len(quotes), "hist": len(hist)},
+        "sources": [
+            "FRED (fred.stlouisfed.org) — 美国宏观",
+            "腾讯行情 (qt.gtimg.cn) — 指数 / 商品 / 个股实时报价",
+            ("中国货币网 CFETS — 人民币中间价" if (cny or {}).get("src", "").startswith("CFETS")
+             else "Frankfurter / ECB — 人民币参考汇率（CFETS 限流时兜底）"),
+            "Frankfurter / ECB — 交叉汇率（合成美元指数）",
+        ],
+        "disclaimer": "数据为公开免费源自动抓取，可能存在延迟或缺失；仅供研究参考，不构成投资建议。",
+    }
+
+    out = os.path.abspath(args.out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, ensure_ascii=False, separators=(",", ":"))
+
+    size = os.path.getsize(out) / 1024
+    print(f"[ok] {out}  series={len(ind)} quotes={len(quotes)} size={size:.0f}KB "
+          f"in {payload['build_seconds']}s", file=sys.stderr)
+    missing = [s[0] for s in SERIES if s[0] not in ind]
+    if missing:
+        print("[warn] missing series: " + ", ".join(missing), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
