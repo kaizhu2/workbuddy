@@ -11,6 +11,9 @@ Sources (all free, no API key):
   * chinamoney.com.cn (CFETS)  -> RMB central parity fixing
   * api.frankfurter.dev (ECB)  -> FX cross rates -> synthetic DXY
 
+China block  : fetch_cn.py     (AKShare — 统计局 / 中债 / LPR)
+FX & commodities + backtests : fetch_markets.py
+
 Usage:
     python3 fetch_data.py --out ../data.json
 """
@@ -497,6 +500,22 @@ def main():
         hist.setdefault(_k, _v)
     derived = build_derived(ind)
 
+    # ---- China macro (AKShare) ----
+    cn = {"ind": {}, "derived": {}}
+    try:
+        import fetch_cn
+        cn = fetch_cn.main()
+    except Exception as e:
+        print("[warn] china block failed: %s" % str(e)[:120], file=sys.stderr)
+
+    # ---- FX & commodity universe + backtests ----
+    mk = {"fx": [], "cmd": [], "bt": {}, "pf": {}}
+    try:
+        import fetch_markets
+        mk = fetch_markets.build()
+    except Exception as e:
+        print("[warn] markets block failed: %s" % str(e)[:120], file=sys.stderr)
+
     now_utc = datetime.now(timezone.utc)
     payload = {
         "updated_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -509,13 +528,22 @@ def main():
         "dxy": dxy,
         "cross": cross,
         "hist": hist,
-        "counts": {"series": len(ind), "quotes": len(quotes), "hist": len(hist)},
+        "cn": cn,
+        "fx": mk["fx"],
+        "cmd": mk["cmd"],
+        "bt": mk["bt"],
+        "pf": mk["pf"],
+        "counts": {"series": len(ind) + len(cn.get("ind") or {}),
+                   "quotes": len(quotes) + len(mk["fx"]) + len(mk["cmd"]),
+                   "hist": len(hist), "bt": len(mk["bt"])},
         "sources": [
             "FRED (fred.stlouisfed.org) — 美国宏观",
             "腾讯行情 (qt.gtimg.cn) — 指数 / 商品 / 个股实时报价",
             ("中国货币网 CFETS — 人民币中间价" if (cny or {}).get("src", "").startswith("CFETS")
              else "Frankfurter / ECB — 人民币参考汇率（CFETS 限流时兜底）"),
             "Frankfurter / ECB — 交叉汇率（合成美元指数）",
+            "国家统计局 / 中国人民银行 / 中债 — 中国宏观（AKShare）",
+            "外盘期货日线（AKShare）— 汇率与大宗回测",
         ],
         "disclaimer": "数据为公开免费源自动抓取，可能存在延迟或缺失；仅供研究参考，不构成投资建议。",
     }

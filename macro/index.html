@@ -3,22 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>全球宏观 · 决策看板 | Global Macro Desk</title>
-<meta name="description" content="中美为主的全球宏观实时看板：增长、通胀、流动性、汇率与大宗、全球股指，并给出「数据变化 → 资产定价影响」的传导推演与交易建议。">
-<link rel="stylesheet" href="./styles.css?v=20261203">
+<title>中美宏观 · 决策看板 | Global Macro Desk</title>
+<meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
+<link rel="stylesheet" href="./styles.css?v=20261204b">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
 </head>
 <body>
 
 <header>
   <div class="hd">
-    <a class="logo" href="../index.html"><i></i>GLOBAL MACRO DESK <span>全球宏观看板</span></a>
+    <a class="logo" href="../index.html"><i></i>GLOBAL MACRO DESK <span>中美宏观看板</span></a>
     <nav id="nav">
       <button data-p="ov" class="on">总览</button>
-      <button data-p="gro">增长</button>
-      <button data-p="inf">通胀</button>
-      <button data-p="liq">流动性</button>
-      <button data-p="mkt">市场</button>
+      <button data-p="cn">中国</button>
+      <button data-p="us">美国</button>
+      <button data-p="fx">汇率 · 大宗</button>
       <button data-p="tx">传导 · 交易</button>
     </nav>
     <div class="hd-r">
@@ -41,9 +40,9 @@
 <section class="page on" id="p-ov">
   <div class="hero">
     <div class="hero-l">
-      <div class="eyebrow">Global Macro · Decision Layer</div>
-      <h1>全球宏观 · 决策看板</h1>
-      <p class="sub">以<b>中美</b>为主线，把增长、通胀、流动性、汇率与大宗、全球股指放进同一张桌子。
+      <div class="eyebrow">China × US · Two-Engine Macro</div>
+      <h1>中美宏观 · 决策看板</h1>
+      <p class="sub">把<b>中国</b>与<b>美国</b>的增长、通胀、信用与流动性放进同一张桌子，再叠上汇率与大宗。
         每个数字都配一条<b>「数据变化 → 中间变量 → 资产定价」</b>的传导链，并折算成可执行的方向与失效条件——
         服务于 A 股 / 港股 / 美股的深度研究，而不是新闻播报。</p>
     </div>
@@ -54,14 +53,14 @@
 
   <div class="sec-hd">
     <h2>关键指标</h2>
-    <span class="hint">指数与商品为实时报价（浏览器直连），宏观为官方发布序列</span>
+    <span class="hint">指数 / 商品为实时报价，宏观为官方发布序列，中国数据来自国家统计局与中债</span>
     <span class="right" id="kpiRight"></span>
   </div>
   <div class="grid g6" id="kpiGrid"></div>
 
   <div class="sec-hd">
     <h2>今日交易建议</h2>
-    <span class="hint">由规则引擎在实时读数上推演，按信号强度排序</span>
+    <span class="hint">由规则引擎在实时读数上推演，按强度排序</span>
     <span class="right"><a href="#" data-goto="tx">查看完整传导 →</a></span>
   </div>
   <div class="grid g3" id="topSignals"></div>
@@ -69,27 +68,28 @@
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
       <div style="display:flex;align-items:baseline;gap:8px">
-        <h3 style="margin:0">美联储净流动性</h3>
-        <span class="tag line">WALCL − TGA − RRP</span>
-        <span class="mut" style="margin-left:auto;font-size:11.5px" id="nlMeta"></span>
+        <h3 style="margin:0">中美利差与人民币</h3>
+        <span class="tag line">10Y 利差 / USDCNY</span>
+        <span class="mut" style="margin-left:auto;font-size:11.5px" id="spreadMeta"></span>
       </div>
-      <div id="nlChart" style="margin-top:10px"></div>
-      <div class="legend"><span><i style="background:#2b5f8a"></i>净流动性（万亿美元）</span></div>
+      <div id="spreadChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>中美 10Y 利差（bp，左）</span><span><i style="background:#2b5f8a"></i>USDCNY（右）</span></div>
     </div>
     <div class="panel pad">
       <div style="display:flex;align-items:baseline;gap:8px">
-        <h3 style="margin:0">美债收益率曲线</h3>
-        <span class="tag line">2Y / 10Y / 30Y</span>
-        <span class="mut" style="margin-left:auto;font-size:11.5px" id="curveMeta"></span>
+        <h3 style="margin:0">中美通胀与政策利率</h3>
+        <span class="tag line">CPI / LPR / Fed</span>
+        <span class="mut" style="margin-left:auto;font-size:11.5px" id="cpiCnMeta"></span>
       </div>
-      <div id="curveChart" style="margin-top:10px"></div>
-      <div class="legend"><span><i style="background:#c8322b"></i>10Y</span><span><i style="background:#2b5f8a"></i>2Y</span><span><i style="background:#a9812f"></i>30Y</span></div>
+      <div id="cpiCnChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>中国 CPI</span><span><i style="background:#2b5f8a"></i>美国 CPI</span><span><i style="background:#a9812f"></i>中国 PPI</span></div>
     </div>
   </div>
 
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
       <h3>宏观象限 · 我们在哪</h3>
+      <div class="src" style="margin-top:2px">横轴 = 通胀（右为上行）· 纵轴 = 增长（上为上行）· 点位取美国当前读数</div>
       <div class="quad" id="quad">
         <span class="q q1">过热 · 增长↑通胀↑</span>
         <span class="q q2">复苏 · 增长↑通胀↓</span>
@@ -108,12 +108,73 @@
   </div>
 </section>
 
-<!-- ==================== 增长 ==================== -->
-<section class="page" id="p-gro">
-  <h1>增长 · 就业 · 景气</h1>
-  <p class="sub">美国实际 GDP（环比折年）、非农与失业率、初请、JOLTS、地区联储制造业景气、WEI 高频增长。
-    <b>PMI 说明</b>：ISM 采购经理人指数自 2016 年起不再免费开放，这里用<b>纽约 / 费城 / 达拉斯联储制造业指数</b>与
-    <b>芝加哥联储全国活动指数 CFNAI</b>、<b>Weekly Economic Index</b> 作为等价的景气替代，它们同样是扩散指数、同样月度、同样领先。</p>
+<!-- ==================== 中国 ==================== -->
+<section class="page" id="p-cn">
+  <h1>中国 · 增长 · 通胀 · 信用</h1>
+  <p class="sub">官方口径的增长（GDP / PMI / 工业增加值 / 社零）、通胀（CPI / PPI 与剪刀差）、
+    信用与货币（社融、M1、M2 及 M1−M2 剪刀差）、政策利率（LPR、中债 2Y/10Y/30Y）与<b>中美利差</b>。
+    中国资产的定价核心是<b>信用脉冲</b>与<b>流动性</b>：社融增速拐点通常领先 A 股盈利 1–2 个季度，M1−M2 剪刀差领先风险偏好。</p>
+
+  <div class="grid g4" id="cnGroCards"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">PMI：制造业 vs 非制造业</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnPmiMeta"></span></div>
+      <div id="cnPmiChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>制造业</span><span><i style="background:#2b5f8a"></i>非制造业</span><span><i style="background:#a9812f"></i>3M 均值</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">CPI / PPI 与剪刀差</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnPpiMeta"></span></div>
+      <div id="cnCpiChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>CPI 同比</span><span><i style="background:#2b5f8a"></i>PPI 同比</span><span><i style="background:#a9812f"></i>CPI−PPI</span></div>
+    </div>
+  </div>
+
+  <div class="sec-hd"><h2>信用与货币</h2><span class="hint">新增贷款 12M 滚动是「信用脉冲」的代理变量（社融增量在明细表中）</span></div>
+  <div class="grid g4" id="cnCreditCards"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">新增贷款与 M2</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnSrfMeta"></span></div>
+      <div id="cnSrfChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>新增贷款 12M（万亿）</span><span><i style="background:#2b5f8a"></i>M2 同比（%，右）</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">M1 − M2 剪刀差</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnM1Meta"></span></div>
+      <div id="cnM1Chart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#a9812f"></i>M1−M2（pp）</span></div>
+    </div>
+  </div>
+
+  <div class="sec-hd"><h2>利率与中美利差</h2><span class="hint">中债收益率为日频；利差 = 中债 − 美债，负值代表人民币资产利差劣势</span></div>
+  <div class="grid g2">
+    <div class="panel pad">
+      <h3>中债收益率曲线（2Y / 10Y / 30Y）</h3>
+      <div id="cnCurveChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>10Y</span><span><i style="background:#2b5f8a"></i>2Y</span><span><i style="background:#a9812f"></i>30Y</span></div>
+    </div>
+    <div class="panel pad">
+      <h3>中美 10Y 利差（bp）</h3>
+      <div id="cnSpreadChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>中美 10Y 利差</span></div>
+    </div>
+  </div>
+
+  <div class="sec-hd"><h2>中国宏观明细</h2><span class="hint">最新一期官方发布</span></div>
+  <div class="panel"><div class="tbl-wrap"><table id="cnTable"></table></div></div>
+
+  <div class="panel pad" style="margin-top:14px">
+    <h3>中国资产的传导结论</h3>
+    <div id="cnVerdict"></div>
+  </div>
+</section>
+
+<!-- ==================== 美国 ==================== -->
+<section class="page" id="p-us">
+  <h1>美国 · 增长 · 通胀 · 流动性</h1>
+  <p class="sub">增长（实际 GDP、非农、失业率、初请、JOLTS、地区联储景气、WEI）、通胀（CPI / 核心 PCE / 盈亏平衡 / 5Y5Y）、
+    流动性（政策利率、SOFR−IORB、美债曲线、美联储净流动性、信用利差、NFCI）。
+    <b>PMI 说明</b>：ISM 自 2016 年起不再免费开放，这里用纽约 / 费城 / 达拉斯联储制造业指数与 CFNAI、WEI 作为等价的景气替代。</p>
+
+  <div class="sec-hd"><h2>增长与就业</h2><span class="hint">GDP 为环比折年，非农为月度新增</span></div>
   <div class="grid g4" id="groCards"></div>
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
@@ -127,15 +188,9 @@
       <div class="legend"><span><i style="background:#2b5f8a"></i>CFNAI</span><span><i style="background:#a9812f"></i>WEI（%）</span><span><i style="background:#2f7d7a"></i>费城联储制造业</span></div>
     </div>
   </div>
-  <div class="sec-hd"><h2>增长明细</h2><span class="hint">数值为最新一期官方发布，变化为环比或同比</span></div>
-  <div class="panel"><div class="tbl-wrap"><table id="groTable"></table></div></div>
-</section>
+  <div class="panel" style="margin-top:14px"><div class="tbl-wrap"><table id="groTable"></table></div></div>
 
-<!-- ==================== 通胀 ==================== -->
-<section class="page" id="p-inf">
-  <h1>通胀 · 通胀预期 · 实际利率</h1>
-  <p class="sub">CPI 与核心 CPI、PCE 与核心 PCE（同比，由指数序列自算）、盈亏平衡通胀、5Y5Y 远期、密歇根调查预期。
-    通胀的定价含义取决于<b>它相对预期的方向</b>与<b>实际利率的响应</b>：名义上行 + 实际下行 = 通胀交易；名义与实际同升 = 紧缩交易。</p>
+  <div class="sec-hd"><h2>通胀与通胀预期</h2><span class="hint">同比由指数序列自算，通胀预期为市场定价</span></div>
   <div class="grid g4" id="infCards"></div>
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
@@ -149,16 +204,9 @@
       <div class="legend"><span><i style="background:#c8322b"></i>10Y 盈亏平衡</span><span><i style="background:#2b5f8a"></i>10Y 实际利率</span><span><i style="background:#a9812f"></i>5Y5Y 远期</span></div>
     </div>
   </div>
-  <div class="sec-hd"><h2>通胀明细</h2></div>
-  <div class="panel"><div class="tbl-wrap"><table id="infTable"></table></div></div>
-</section>
+  <div class="panel" style="margin-top:14px"><div class="tbl-wrap"><table id="infTable"></table></div></div>
 
-<!-- ==================== 流动性 ==================== -->
-<section class="page" id="p-liq">
-  <h1>流动性 · 利率 · 信用</h1>
-  <p class="sub">政策利率与隔夜担保融资（SOFR / IORB 的背离代表回购市场松紧）、整条美债曲线、美联储资产负债表三件套
-    （总资产 − TGA − RRP = 净流动性）、准备金、信用利差与金融条件指数。
-    <b>流动性是估值的分母</b>：净流动性扩张期，同样的盈利能撑更高的倍数。</p>
+  <div class="sec-hd"><h2>流动性 · 利率 · 信用</h2><span class="hint">净流动性 = 美联储总资产 − TGA − RRP</span></div>
   <div class="grid g4" id="liqCards"></div>
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
@@ -172,29 +220,79 @@
       <div class="legend"><span><i style="background:#c8322b"></i>高收益 OAS（%）</span><span><i style="background:#2b5f8a"></i>投资级 OAS（%）</span></div>
     </div>
   </div>
-  <div class="sec-hd"><h2>流动性明细</h2></div>
-  <div class="panel"><div class="tbl-wrap"><table id="liqTable"></table></div></div>
+  <div class="panel" style="margin-top:14px"><div class="tbl-wrap"><table id="liqTable"></table></div></div>
 </section>
 
-<!-- ==================== 市场 ==================== -->
-<section class="page" id="p-mkt">
-  <h1>全球市场 · 汇率 · 大宗</h1>
-  <p class="sub">A 股 / 港股 / 美股 / 商品 / 外汇的<b>实时报价</b>由浏览器直接向行情源请求（脚本注入，无跨域限制），
-    每 60 秒可自动刷新；美债收益率来自 FRED 日频序列。点击「刷新」可强制重取。</p>
-  <div class="sec-hd"><h2>A 股</h2><span class="hint">沪深两市主要宽基</span><span class="right" id="cnTime"></span></div>
-  <div class="grid g4" id="mktCN"></div>
-  <div class="sec-hd"><h2>港股</h2><span class="hint">恒生系列</span></div>
-  <div class="grid g3" id="mktHK"></div>
-  <div class="sec-hd"><h2>美股</h2><span class="hint">三大指数与波动率</span></div>
-  <div class="grid g4" id="mktUS"></div>
-  <div class="sec-hd"><h2>汇率</h2><span class="hint">美元指数由 ECB 交叉汇率按 DXY 公式合成；人民币取官方参考汇率（CFETS 优先，限流时回落 ECB）</span></div>
-  <div class="grid g4" id="mktFX"></div>
-  <div class="sec-hd"><h2>大宗商品</h2><span class="hint">COMEX / NYMEX / LME</span></div>
-  <div class="grid g4" id="mktCMD"></div>
-  <div class="sec-hd"><h2>研究标的观察清单</h2><span class="hint">中美核心资产实时报价，供深度研究入口</span></div>
-  <div class="grid g4" id="mktEQ"></div>
-  <div class="sec-hd"><h2>美债曲线快照</h2></div>
-  <div class="panel"><div class="tbl-wrap"><table id="ustTable"></table></div></div>
+<!-- ==================== 汇率 · 大宗 ==================== -->
+<section class="page" id="p-fx">
+  <h1>汇率 · 大宗商品</h1>
+  <p class="sub">18 个汇率对与 9 个大宗品种的<b>实时报价与近一年走势</b>，配上系统化交易信号与<b>十年日频回测</b>。
+    策略取自公开的对冲基金方法论：<b>时间序列动量（TSMOM）</b>、<b>双均线趋势</b>、<b>通道突破</b>、
+    <b>估值均值回复</b>，以及<b>截面动量</b>（多强空弱）。所有回测都含交易成本、按 10% 年化波动率定仓、信号滞后一日执行，
+    没有未来函数。</p>
+
+  <div class="grid g4" id="fxState"></div>
+
+  <div class="sec-hd">
+    <h2>美元与商品锚</h2>
+    <span class="hint">美元指数为 ECB 交叉汇率按 DXY 公式合成；实际利率取 FRED TIPS 10Y</span>
+  </div>
+  <div class="grid g2">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">美元指数 vs 10Y 实际利率</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="dxyMeta"></span></div>
+      <div id="dxyChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>美元指数（左）</span><span><i style="background:#c8322b"></i>10Y 实际利率（右）</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">金 / 油 / 铜 归一化走势</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cmdMeta"></span></div>
+      <div id="cmdChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#a9812f"></i>黄金</span><span><i style="background:#2b5f8a"></i>WTI</span><span><i style="background:#c8322b"></i>铜</span></div>
+    </div>
+  </div>
+
+  <div class="sec-hd">
+    <h2>汇率</h2>
+    <span class="hint">实时价为银行间即期（腾讯），走势与回测为 Fed H.10 日频</span>
+    <span class="right" id="fxTime"></span>
+  </div>
+  <div class="grid g4" id="fxGrid"></div>
+
+  <div class="sec-hd">
+    <h2>大宗商品</h2>
+    <span class="hint">外盘期货实时价；走势与回测为对应主力连续合约日线</span>
+  </div>
+  <div class="grid g4" id="cmdGrid"></div>
+
+  <div class="sec-hd">
+    <h2>系统化交易建议</h2>
+    <span class="hint">方向 = 三因子投票；仓位由 10% 波动率目标决定；触发与失效来自信号翻转位</span>
+  </div>
+  <div class="panel"><div class="tbl-wrap"><table id="fxSignalTable"></table></div></div>
+
+  <div class="sec-hd">
+    <h2>策略回测</h2>
+    <span class="hint">十年日频 · 含成本 · 波动率目标 10% · 信号滞后一日</span>
+  </div>
+  <div class="grid g3" id="btSummary"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px">
+        <h3 style="margin:0">权益曲线</h3>
+        <select id="btPick" class="sel"></select>
+      </div>
+      <div id="btEqChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>多策略组合</span><span><i style="background:#9aa4ae"></i>买入持有</span></div>
+      <div class="src" id="btEqMeta" style="margin-top:8px"></div>
+    </div>
+    <div class="panel pad">
+      <h3>分策略表现</h3>
+      <div class="tbl-wrap"><table id="btDetail"></table></div>
+    </div>
+  </div>
+  <div class="panel pad" style="margin-top:14px">
+    <h3>方法与假设</h3>
+    <div id="btNote"></div>
+  </div>
 </section>
 
 <!-- ==================== 传导与交易 ==================== -->
@@ -212,7 +310,7 @@
       <div id="quadAsset"></div>
     </div>
   </div>
-  <div class="sec-hd"><h2>完整传导链</h2><span class="hint">按强度排序，最多 8 条</span></div>
+  <div class="sec-hd"><h2>完整传导链</h2><span class="hint">按强度排序，最多 10 条</span></div>
   <div class="grid g2" id="allSignals"></div>
   <div class="sec-hd"><h2>可执行清单</h2><span class="hint">方向 / 逻辑 / 触发 / 失效 / 时间窗</span></div>
   <div class="panel"><div class="tbl-wrap"><table id="tradeTable"></table></div></div>
@@ -232,6 +330,6 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261203"></script>
+<script src="./app.js?v=20261204b"></script>
 </body>
 </html>
