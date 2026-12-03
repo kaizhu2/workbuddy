@@ -402,7 +402,7 @@ function reasons(r) {
   if (Math.abs(z) >= 2.0) {
     L.push(`价差 <b>${sgn(z)}σ</b>，处在过去两年 <b>${(s.zp * 100).toFixed(0)}%</b> 分位的极端位置，均值回复压力已经积累（回测中 |z|&gt;2 后 20 日内回归 0.5σ 以内的概率约七成）。`);
   } else {
-    L.push(`价差 <b>${sgn(z)}σ</b>，位于 <b>${(s.zp * 100).toFixed(0)}%</b> 分位，已越过 1.5σ 开仓阈值但尚未极端，属于「顺势建仓」而非「抓反转」。`);
+    L.push(`价差 <b>${sgn(z)}σ</b>，位于 <b>${(s.zp * 100).toFixed(0)}%</b> 分位，已越过 ${(r.level === "L1N" || r.level === "L1S") ? "1.6σ（次新股）" : "1.5σ"} 开仓阈值但尚未极端，属于「顺势建仓」而非「抓反转」。`);
   }
   if (r.level === "L1N" || r.level === "L1S") {
     L.push(`<b>这是次新股 / 短历史配对。</b>全样本协整检验对上市不足一年的标的功效偏低，所以这里走的是`
@@ -423,12 +423,12 @@ function reasons(r) {
       + `<b>半衰期倒数</b>与<b>协整强度</b>——它们决定「这一对会不会在 3 周内回归」，`
       + `比「价差有多极端」更能预测收益（IC_IR 1.96 / 1.77，而 |z| 只有 0.27）。`
       + `两腿淡仓差也进了模型（IC_IR -0.69）：多腿空头越拥挤，这一对越不该做。`);
-  } else if (s.gate) {
-    L.push(`五维因子共振达标：多腿综合分 <b>${sgn(dl)}</b> vs 空腿 <b>${sgn(ds)}</b>，方向优势 <b>${sgn(s.adv)}</b> ≥ 门槛 0.48。`);
-  } else if (s.adv > 0) {
-    L.push(`五维因子方向一致但强度不足（优势 <b>${sgn(s.adv)}</b> &lt; 0.48），信号只来自统计层面，建议按半仓执行。`);
+  } else if (al == null) {
+    L.push(`这一对没有可用的配对 alpha（因子面板里缺数据），按回归口径退回五维分差判门槛：
+      多腿 ${sgn(dl)} vs 空腿 ${sgn(ds)}，优势 ${sgn(s.adv)}。`);
   } else {
-    L.push(`⚠ 因子方向与价差背离（优势 <b>${sgn(s.adv)}</b>），这类配对在回测里胜率显著偏低，此处不推荐执行。`);
+    L.push(`<b>配对 alpha 未达开仓门槛</b>（α ${sgn(al)} &lt; 0.30，跨一级行业 L3 需 ≥1.0），`
+      + `所以这一对不会进「今日建仓」和实盘台账——推荐页把它列出来只是提示"价差到了，但因子层面不支持"。`);
   }
   if (s.hn >= 3) {
     L.push(`该配对（含方向）历史上实盘触发 <b>${s.hn}</b> 次，胜率 <b>${(s.hw * 100).toFixed(0)}%</b>，单次均值 <b>${sgn(s.ha)}%</b>。`);
@@ -455,7 +455,9 @@ const btN = (D.bt.new && D.bt.new.book) ? D.bt.new.book.rows.length : D.meta.n_t
 $("#disc").innerHTML = `<b>方法与风险披露</b><br>
 ① 全部信号用<b>上一交易日收盘</b>计算，周更在周一开盘前执行，按<b>当日 (H+L+C)/3 均价</b>成交，无前视；
    历史回测（${btN.toLocaleString()} 笔，累计 ${sgn(btP.total, 1)}%、Sharpe ${f2(btP.sharpe)}）的胜负分布存在时间聚集，且收紧到同行业+均价+做空门槛后收益显著低于带前视的旧版。<br>
-② 本页「配对推荐」用<b>滚动收益率 β</b>（跨时间可比，适合看「现在贵不贵」），「今日建仓」与「实盘台账」用<b>价格水平 β</b>（回测验证过的那套）——两者口径不同，同一对股票的 z 值可能不一样，这是设计而非 bug。<br>
+② 五个板块（板块做多榜 / 配对推荐 / 今日建仓 / 实盘台账 / 回测证据）跑的是<b>同一套策略</b>：
+   做多统一用多因子合成 alpha（常满仓，不做趋势择时），多空统一用配对级 alpha 开仓、
+   z 一律用<b>形成期价格水平 β</b>（回测验证过的那套），所以同一只股票在任一板块查到的配对与 z 都一致。<br>
 ③ Long-only 已从「7 项人工权重」换成 <b>43 个因子的 IC 检验 + 数据驱动合成</b>：低波动（idiovol60 / rv60 / atr / maxret）与低非流动性（amihud）合计约 49% 权重，
      12-1 动量与做空拥挤度提供第二层信息；20 日动量、量比、OBV 斜率的 IC 接近 0 已被剔除。五分位年化 ${btQ} 仍<b>不单调</b>——
      全市场横截面打分的天花板就在这里，真正贡献超额的是「训练段筛因子 + 逆波动加权」这套组合构造。
@@ -632,8 +634,8 @@ function card(r, i, side, otherName) {
           <span class="tag ${r.level}">${r.level} · ${lvlTxt(r.level)}</span>
           <span class="tag">${esc(r.group || "")}</span>
           ${r.alpha != null
-            ? `<span class="tag ${r.alpha >= 1 ? "lo" : ""}">配对 alpha ${sgn(r.alpha, 2)}</span>`
-            : (r.gate_ok ? '<span class="tag lo">五维分差达标</span>' : '<span class="tag">因子偏弱</span>')}
+            ? `<span class="tag ${r.alpha >= (r.level === "L3" ? 1 : 0.3) ? "lo" : ""}">配对 alpha ${sgn(r.alpha, 2)}${r.alpha >= (r.level === "L3" ? 1 : 0.3) ? " · 达标" : " · 未达标"}</span>`
+            : '<span class="tag">alpha 缺失</span>'}
         </div>
       </div>
       <div class="score"><b>${f2(r.score, 1)}</b><s>SCORE</s></div>
@@ -656,10 +658,10 @@ function card(r, i, side, otherName) {
     <div class="hr"></div>
     <h3 style="font-size:12px;color:var(--ink3);letter-spacing:.4px">判断依据</h3>
     <ul class="reasons">${r.reasons.map(x => `<li>${x}</li>`).join("")}</ul>
-    <div class="${r.gate_ok ? "ok" : "warn"}">
-      ${r.gate_ok
-        ? `可执行：两腿均可融券，因子优势 ${sgn(sh.adv)} 已过 0.48 门槛。建议按 8% 名义市值建仓，止损 6%。`
-        : `谨慎：因子优势 ${sgn(sh.adv)} 未过 0.48 门槛，仅统计层面成立。建议半仓（4% 名义）或等因子转正再加。`}
+    <div class="${(r.alpha != null && r.alpha >= (r.level === "L3" ? 1.0 : 0.3)) ? "ok" : "warn"}">
+      ${(r.alpha != null && r.alpha >= (r.level === "L3" ? 1.0 : 0.3))
+        ? `可执行：两腿均可融券，配对 alpha ${sgn(r.alpha)} 已过门槛（${r.level === "L3" ? "L3 需 1.0" : "需 0.30"}）。建议按 5% 名义市值建仓，止损 6%，最长持有 15 个交易日。`
+        : `观察：配对 alpha ${r.alpha == null ? "缺失" : sgn(r.alpha)} 未达开仓门槛，仅统计层面成立，不会进「今日建仓」。`}
     </div>
   </div>
   <script>(function(){setTimeout(function(){miniChart("${cid}",${JSON.stringify(zpath)},${JSON.stringify(zday)},${r.z});},30)})();<\/script>`;
@@ -1020,9 +1022,9 @@ function renderTD() {
       </div>
       <div class="hr" style="margin:12px 0"></div>
       <div style="font-size:12.5px;color:var(--ink2);line-height:1.75">
-        <b>为什么是这一对：</b>价差 ${sgn(p.z)}σ 已越过 1.5σ 阈值，半衰期 ${f2(p.hl, 0)} 个交易日（约 ${f2(p.hl / 21, 1)} 个月消化），
-        协整 ADF ${f2(p.adf)}；多腿五维 ${sgn(p.sc_long)} 显著高于空腿 ${sgn(p.sc_short)}，
-        方向优势 ${sgn(p.adv)} 过 0.48 门槛——不是纯统计套利，而是「基本面更差的那只正好被市场买贵了」。
+        <b>为什么是这一对：</b>价差 ${sgn(p.z)}σ 已越过开仓阈值，半衰期 ${f2(p.hl, 0)} 个交易日（约 ${f2(p.hl / 21, 1)} 个月消化），
+        协整 ADF ${f2(p.adf)}；配对级合成 alpha <b>${p.alpha == null ? "—" : sgn(p.alpha)}</b> 已过门槛
+        （普通层级 0.30，跨一级行业 L3 需 1.0）——这不是纯统计套利，而是「基本面更差的那只正好被市场买贵了」。
         对冲比例 β=${f2(p.beta)}，两腿名义金额按 1:${f2(p.beta)} 配平，目标合计空间 <b>${f2(p.expect, 1)}%</b>。
       </div>
     </div>`;
@@ -1142,24 +1144,39 @@ function renderBT() {
 
   const lop = B.lo_perf || [], t20 = lop.find(x => x.N === "Top20") || {},
         base = lop.find(x => x.N === "基准") || {};
+  // 「回测证据」页的 LO 主口径必须是**实盘在跑的那一条**：每板块 3 只 + 逆波动加权 +
+  // 常满仓 + alpha 排序（也就是 stepQ 账本）。下面 lo_perf 的 Top10/20/50 是全市场
+  // 不分行业的周度轮动，是敏感性对照，不能当作上线策略的业绩展示。
+  const LB = B.lo_book || {};
   const kv = (k, v, c, ref) => `<div style="border:1px solid var(--line);border-radius:9px;padding:10px 12px">
       <div class="mut" style="font-size:11px">${k}</div>
       <div style="font-size:20px;font-weight:700;letter-spacing:-.5px" class="${c || ""}">${v}</div>
       <div class="mut" style="font-size:10.5px;margin-top:1px">${ref}</div></div>`;
 
   h += `<div class="card pad" style="margin-top:16px">
-    <h2>Long-Only 策略回测</h2>
-    <p class="sub" style="margin-bottom:12px"><b>每周调仓</b>，按 long-only 打分取 <b>Top20</b> 等权持有，含可投资性闸门
-      （时点滚动 20 日中位成交额 ≥ 1 亿）；成交价 = 当日 (H+L+C)/3 均价；基准 = 全池等权</p>
+    <h2>Long-Only 策略回测（实盘同口径）</h2>
+    <p class="sub" style="margin-bottom:12px">这就是「实盘台账」「板块做多榜」在跑的那条策略：
+      <b>多因子合成 alpha 排序 → 每个一级板块取前 3 只 → 逆波动率加权 → 常满仓（不择时） →
+      止损 10% / 单票上限 120 日 / 强势新标的替换弱票</b>；
+      成交价 = 当日 (H+L+C)/3 均价，周一批次执行，与实盘完全同一套代码。</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin-bottom:16px">
-      ${kv("累计收益", sgn(t20.total, 1) + "%", cls(t20.total), "基准 " + sgn(base.total, 1) + "%")}
-      ${kv("年化", sgn(t20.ann, 1) + "%", cls(t20.ann), "基准 " + sgn(base.ann, 1) + "%")}
-      ${kv("Sharpe", f2(t20.sharpe), "", "基准 " + f2(base.sharpe))}
-      ${kv("最大回撤", f2(t20.mdd, 1) + "%", "neg", "基准 " + f2(base.mdd, 1) + "%")}
-      ${kv("年化波动", f2(t20.vol, 1) + "%", "", "基准 " + f2(base.vol, 1) + "%")}
+      ${kv("累计收益", sgn(LB.total, 1) + "%", cls(LB.total), "实盘同口径")}
+      ${kv("年化", sgn(LB.ann, 1) + "%", cls(LB.ann), "实盘同口径")}
+      ${kv("Sharpe", f2(LB.sharpe), "", "实盘同口径")}
+      ${kv("最大回撤", f2(LB.mdd, 1) + "%", "neg", "实盘同口径")}
+      ${kv("已平笔数", (LB.n || 0) + " 笔", "", "胜率 " + f2(LB.win, 1) + "%")}
     </div>
     ${B.lo_curve ? `<div id="c-lo-eq" style="height:290px"></div>` : ""}
-    <div class="tbl-wrap" style="margin-top:14px"><table>
+    <p class="sub" style="margin:10px 0 4px;font-size:12px">
+      对照：stepV 的周度 Top20（全市场、不分板块、等权）为累计 ${sgn(t20.total, 1)}% / 年化 ${sgn(t20.ann, 1)}% / Sharpe ${f2(t20.sharpe)}；
+      它只用来验证「alpha 本身有没有横截面区分度」，不是上线组合——两者持仓结构不同，业绩不可直接对比。</p>
+  </div>`;
+
+  h += `<div class="card pad" style="margin-top:16px">
+    <h2>敏感性对照：全市场周度 TopN 轮动</h2>
+    <p class="sub" style="margin-bottom:10px">同一套 alpha，改成<b>不分板块、全市场</b>按分数取前 N 只、每周等权轮动。
+      用来检查收益是不是只靠「每个板块硬凑 3 只」凑出来的；不是上线口径。</p>
+    <div class="tbl-wrap"><table>
       <thead><tr><th>组合</th><th class="num">累计</th><th class="num">年化</th><th class="num">波动</th>
         <th class="num">Sharpe</th><th class="num">回撤</th><th class="num">2024</th><th class="num">2025</th><th class="num">2026</th></tr></thead><tbody>
       ${lop.map(x => `<tr><td>${esc(x.N)}</td><td class="num ${cls(x.total)}">${sgn(x.total, 1)}%</td>
@@ -1169,12 +1186,9 @@ function renderBT() {
         <td class="num ${cls(x.y2025)}">${sgn(x.y2025, 1)}%</td>
         <td class="num ${cls(x.y2026)}">${sgn(x.y2026, 1)}%</td></tr>`).join("")}
       </tbody></table></div>
-    ${B.lo_book ? `<div class="ok" style="margin-top:12px">
-      <b>实盘同口径 LO 回测（分板块选 3 只 + 止损/趋势/替换规则，周度均价成交）：</b>
-      已平 ${B.lo_book.n} 笔，胜率 ${f2(B.lo_book.win, 1)}%，累计 <b>${sgn(B.lo_book.total, 1)}%</b> /
-      年化 <b>${sgn(B.lo_book.ann, 1)}%</b> / Sharpe <b>${f2(B.lo_book.sharpe)}</b> / MDD ${f2(B.lo_book.mdd, 1)}%。</div>` : ""}
     <p class="sub" style="margin:10px 0 4px;font-size:12px">
-      周度调仓下，Top10 集中度高（波动更大）但收益更高，Top20 波动更低；实盘按「每板块最多 3 只、全市场分散」控制单票与行业集中度。</p>
+      Top10 集中度高（波动更大）但收益更高，Top20 波动更低。实盘按「每板块最多 3 只」控制单票与行业集中度，
+      所以两者的回撤路径才会不同。</p>
   </div>`;
 
   h += `<div class="card pad" style="margin-top:16px">
@@ -1191,10 +1205,10 @@ function renderBT() {
     </div>
     <div class="warn" style="margin-top:12px">
       ⚠ 周度调仓下，五分位年化为 <b>${B.lo_quintile.map(x => f2(x.ann, 1) + "%").join(" → ")}</b>，<b>不是单调递增</b>。
-      说明单靠五维因子做全市场每周轮动<b>横截面选股 alpha 有限</b>；
-      Top20 组合（周度均价成交）累计 <b>${sgn(t20.total, 1)}%</b> / 年化 <b>${sgn(t20.ann, 1)}%</b> / Sharpe <b>${f2(t20.sharpe)}</b>
-      优于基准（${sgn(base.ann, 1)}% / Sharpe ${f2(base.sharpe)}），且实盘同口径（含动态PE、板块RS、做空与止损规则）
-      表现更稳——价值在于<b>板块 beta + 风险控制</b>，而不是打分单调性。</div>
+      说明单靠 alpha 做全市场每周轮动，<b>横截面选股 alpha 本身是有限的</b>——
+      这也正是实盘选择「每板块 3 只 + 逆波动加权 + 长持有」而不是全市场追热点的原因。
+      实盘同口径组合累计 <b>${sgn(LB.total, 1)}%</b> / 年化 <b>${sgn(LB.ann, 1)}%</b> / Sharpe <b>${f2(LB.sharpe)}</b>，
+      价值在于<b>板块分散 + 风险控制 + 持有耐心</b>，而不是打分单调性。</div>
   </div>`;
 
   // ---------------- Long-Short 配对因子库
