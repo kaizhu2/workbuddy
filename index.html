@@ -57,6 +57,7 @@ h1 em{font-style:normal;color:var(--ink)}
 .card.c2::before{background:var(--gold)}
 .card.c3::before{background:var(--blue)}
 .card.c4::before{background:var(--purple)}
+.card.c5::before{background:var(--short)}
 .cnum{font-size:11px;letter-spacing:1.2px;color:var(--ink3);font-weight:700}
 .ct{font-size:19px;font-weight:700;letter-spacing:-.3px;margin:8px 0 2px}
 .ce{font-size:11px;color:var(--ink3);letter-spacing:.6px;text-transform:uppercase}
@@ -70,6 +71,7 @@ h1 em{font-style:normal;color:var(--ink)}
 .tag.gd{background:rgba(169,129,47,.10);color:var(--gold)}
 .tag.bl{background:rgba(43,95,138,.09);color:var(--blue)}
 .tag.pu{background:rgba(91,74,138,.10);color:var(--purple)}
+.tag.pe{background:rgba(43,95,138,.09);color:var(--blue)}
 .cfoot{margin-top:auto;padding-top:16px;display:flex;align-items:center;gap:8px;font-size:12.5px;
   color:var(--blue);font-weight:600}
 .cfoot span{transition:.15s}
@@ -94,7 +96,7 @@ h1 em{font-style:normal;color:var(--ink)}
 <header>
   <div class="hd">
     <div class="logo" style="cursor:default"><i></i>HK RESEARCH DESK <span>港股研究终端</span></div>
-    <div class="asof"><span>四个独立终端 · <b>同一套数据口径</b></span></div>
+    <div class="asof"><span>五个独立终端 · <b>同一套数据口径</b></span></div>
   </div>
 </header>
 
@@ -102,10 +104,11 @@ h1 em{font-style:normal;color:var(--ink)}
 
 <div class="hero">
   <div class="eyebrow">Hong Kong Research Desk</div>
-  <h1>四个终端，<em>一条从信号到执行的路</em></h1>
+  <h1>五个终端，<em>一条从信号到执行的路</em></h1>
   <p>技术面负责<b>单只股票现在能不能碰</b>，股票多空负责<b>同一行业内该买谁、该空谁</b>，
-     期权负责<b>事件前后波动率贵不贵</b>，拥挤度负责<b>板块交易是否已经过热</b>。
-     四者共用港股日线、行业分类与交易成本假设，可以互相验证，而不是各说各话。</p>
+     期权负责<b>事件前后波动率贵不贵</b>，拥挤度负责<b>板块交易是否已经过热</b>，
+     估值带负责<b>当前估值处在历史的什么位置</b>。
+     五者共用港股日线、行业分类与交易成本假设，可以互相验证，而不是各说各话。</p>
 </div>
 
 <div class="navcards">
@@ -168,6 +171,21 @@ h1 em{font-style:normal;color:var(--ink)}
     </div>
     <div class="cfoot">进入终端 <span>→</span></div>
   </a>
+
+  <a class="card c5" href="./peband/">
+    <div class="cnum">05 / VALUATION BAND</div>
+    <div class="ct">估值带</div>
+    <div class="ce">PE / PS / PB Band</div>
+    <div class="cd">给港股主要成分股做<b>未来 12 个月预测口径</b>的估值体检：Forward PE / PS / PB 估值带、
+      当前分位、股价叠加与 <b>EPS 同比增速</b>（季度 / 半年度切换）；支持恒生指数与恒生科技指数成分股点选及代码查询。</div>
+    <div class="tags">
+      <span class="tag pe">前瞻估值</span>
+      <span class="tag">历史分位</span>
+      <span class="tag">EPS 增速</span>
+      <span class="tag">Yahoo Finance</span>
+    </div>
+    <div class="cfoot">进入终端 <span>→</span></div>
+  </a>
 </div>
 </div>
 
@@ -180,11 +198,11 @@ h1 em{font-style:normal;color:var(--ink)}
 
 <div class="note">
   <b>怎么用：</b>先用「技术面」确认单只标的的趋势与位置；再到「股票多空」看它在所属一级行业里是 funding long 还是 funding short；
-  最后用「期权」确认事件窗口的波动率是否已经把预期打满。<b>批量查询</b>入口在技术面终端的导航栏里，保留离线管线的完整结果。
+  最后用「期权」确认事件窗口的波动率是否已经把预期打满，再用「估值带」看当前估值处在历史什么位置。<b>批量查询</b>入口在技术面终端的导航栏里，保留离线管线的完整结果。
 </div>
 
 <div class="foot">
-  数据来源：腾讯财经日线、香港交易所卖空成交与淡仓申报、东方财富港股财务与行业分类、HKEXnews 公告。<br>
+  数据来源：腾讯财经日线、香港交易所卖空成交与淡仓申报、东方财富港股财务与行业分类、HKEXnews 公告；估值带模块采用 Yahoo Finance。<br>
   本站为量化研究演示，不构成投资建议。历史统计规律不保证未来有效，任何交易请结合基本面与风险管理。
 </div>
 
