@@ -930,6 +930,7 @@
     cards.push(mk('BACTSAMFRBDAL'));
     cards.push(mk('RSAFS'));
     cards.push(mk('INDPRO'));
+    cards.push(mk('CES0500000003'));
     $('#groCards').innerHTML = cards.join('');
 
     barLine($('#payChart'), {
@@ -953,10 +954,10 @@
     $('#groTable').innerHTML = '<thead><tr><th>指标</th><th class="num">最新</th><th class="num">较上期</th>' +
       '<th class="num">较1年前</th><th>发布期</th><th>趋势</th><th>频率</th></tr></thead><tbody>' +
       rows.map((o) => {
-        const lag = o.freq === 'M' ? 12 : 52;
+        const lag = o.freq === 'M' ? 12 : o.freq === 'Q' ? 4 : 52;
         const y = o.pts.length > lag ? o.pts[o.pts.length - 1 - lag][1] : null;
         const diffIdx = ['CFNAI', 'WEI', 'UNRATE', 'GACDISA066MSFRBNY', 'GACDFSA066MSFRBPHI',
-          'BACTSAMFRBDAL', 'UMCSENT', 'JTSJOL'].indexOf(o.id) >= 0;
+          'BACTSAMFRBDAL', 'UMCSENT'].indexOf(o.id) >= 0;
         const yoy = y === null ? null : (diffIdx ? (o.last - y) : (o.last / y - 1) * 100);
         return '<tr><td><b>' + esc(o.label) + '</b><span class="sub2">' + esc(o.en) + '</span></td>' +
           '<td class="num">' + fmtInd(o, o.last) + '</td>' +
@@ -996,7 +997,7 @@
     };
     cards.push(mk('T10YIE')); cards.push(mk('T5YIE')); cards.push(mk('T5YIFR'));
     cards.push(mk('MICH')); cards.push(mk('DFII10'));
-    cards.push(mk('DCOILWTICO')); cards.push(mk('PCOPPUSDM'));
+    cards.push(mk('DCOILWTICO')); cards.push(mk('PCOPPUSDM')); cards.push(mk('GASREGW'));
     $('#infCards').innerHTML = cards.join('');
 
     const cy = D('core_cpi_yoy'), py = D('core_pce_yoy'), hy = D('cpi_yoy');
