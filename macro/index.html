@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
-<link rel="stylesheet" href="./styles.css?v=20261204c">
+<link rel="stylesheet" href="./styles.css?v=20261205a">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -19,6 +19,7 @@
       <button data-p="us">美国</button>
       <button data-p="fx">汇率 · 大宗</button>
       <button data-p="tx">传导 · 交易</button>
+      <button data-p="cal">日历</button>
     </nav>
     <div class="hd-r">
       <div class="stamp">
@@ -49,7 +50,33 @@
     <div class="hero-r" id="heroPills"></div>
   </div>
 
+  <div class="sec-hd"><h2>当前宏观环境</h2><span class="hint">由规则引擎在最新读数上生成，随数据自动更新</span></div>
+  <div class="grid g2" id="envGrid"></div>
+
+  <div class="sec-hd"><h2>中美对称状态卡</h2><span class="hint">同口径对比：象限 / 流动性 / 信用 / 利率，左中国右美国</span></div>
   <div class="grid g4" id="stateCards"></div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <h3>宏观象限 · 我们在哪</h3>
+      <div class="src" style="margin-top:2px">横轴 = 通胀（右为上行）· 纵轴 = 增长（上为上行）· 红点 = 美国 · 金点 = 中国</div>
+      <div class="quad" id="quad">
+        <span class="q q1">过热 · 增长↑通胀↑</span>
+        <span class="q q2">复苏 · 增长↑通胀↓</span>
+        <span class="q q3">衰退 · 增长↓通胀↓</span>
+        <span class="q q4">滞胀 · 增长↓通胀↑</span>
+        <div class="pt" id="quadDot" style="left:50%;bottom:50%"></div>
+        <div class="pt" id="quadDotCn" style="left:50%;bottom:50%;background:#a9812f"></div>
+      </div>
+      <div class="note" style="margin-top:14px" id="quadNote">—</div>
+    </div>
+    <div class="panel pad">
+      <h3>风险偏好合成</h3>
+      <div id="riskBars" style="margin-top:6px"></div>
+      <div class="hr"></div>
+      <div class="src" id="riskNote">—</div>
+    </div>
+  </div>
 
   <div class="sec-hd">
     <h2>关键指标</h2>
@@ -59,11 +86,13 @@
   <div class="grid g6" id="kpiGrid"></div>
 
   <div class="sec-hd">
-    <h2>今日交易建议</h2>
+    <h2>今日交易建议 · 中国</h2>
     <span class="hint">由规则引擎在实时读数上推演，按强度排序</span>
     <span class="right"><a href="#" data-goto="tx">查看完整传导 →</a></span>
   </div>
-  <div class="grid g3" id="topSignals"></div>
+  <div class="grid g3" id="cnSignals"></div>
+  <div class="sec-hd"><h2>今日交易建议 · 美国</h2><span class="hint">同一引擎，美国读数</span></div>
+  <div class="grid g3" id="usSignals"></div>
 
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
@@ -77,8 +106,8 @@
     </div>
     <div class="panel pad">
       <div style="display:flex;align-items:baseline;gap:8px">
-        <h3 style="margin:0">中美通胀与政策利率</h3>
-        <span class="tag line">CPI / LPR / Fed</span>
+        <h3 style="margin:0">中美通胀对比</h3>
+        <span class="tag line">CPI 同比</span>
         <span class="mut" style="margin-left:auto;font-size:11.5px" id="cpiCnMeta"></span>
       </div>
       <div id="cpiCnChart" style="margin-top:10px"></div>
@@ -88,24 +117,30 @@
 
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
-      <h3>宏观象限 · 我们在哪</h3>
-      <div class="src" style="margin-top:2px">横轴 = 通胀（右为上行）· 纵轴 = 增长（上为上行）· 点位取美国当前读数</div>
-      <div class="quad" id="quad">
-        <span class="q q1">过热 · 增长↑通胀↑</span>
-        <span class="q q2">复苏 · 增长↑通胀↓</span>
-        <span class="q q3">衰退 · 增长↓通胀↓</span>
-        <span class="q q4">滞胀 · 增长↓通胀↑</span>
-        <div class="pt" id="quadDot" style="left:50%;bottom:50%"></div>
-      </div>
-      <div class="note" style="margin-top:14px" id="quadNote">—</div>
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">中美景气对比</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="pmiCmpMeta"></span></div>
+      <div id="pmiCmpChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>中国制造业 PMI（50 荣枯）</span><span><i style="background:#2b5f8a"></i>美国费城联储景气（0 荣枯）</span><span><i style="background:#a9812f"></i>美国纽约联储（右）</span></div>
     </div>
     <div class="panel pad">
-      <h3>风险偏好合成</h3>
-      <div id="riskBars" style="margin-top:6px"></div>
-      <div class="hr"></div>
-      <div class="src" id="riskNote">—</div>
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">中美政策利率</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="rateCmpMeta"></span></div>
+      <div id="rateCmpChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>中国 LPR 1Y</span><span><i style="background:#2b5f8a"></i>美联储目标上限</span><span><i style="background:#a9812f"></i>利差（右，pp）</span></div>
     </div>
   </div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">中美股指归一化</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="eqCmpMeta"></span></div>
+      <div id="eqCmpChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>沪深 300</span><span><i style="background:#2b5f8a"></i>标普 500</span><span><i style="background:#a9812f"></i>恒生指数</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">中美货币增速</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="m2CmpMeta"></span></div>
+      <div id="m2CmpChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>中国 M2 同比</span><span><i style="background:#2b5f8a"></i>美国 M2 同比</span></div>
+    </div>
+  </div>
+
 </section>
 
 <!-- ==================== 中国 ==================== -->
@@ -160,6 +195,12 @@
 
   <div class="sec-hd"><h2>中国宏观明细</h2><span class="hint">最新一期官方发布</span></div>
   <div class="panel"><div class="tbl-wrap"><table id="cnTable"></table></div></div>
+
+  <div class="sec-hd"><h2>宏观分析</h2><span class="hint">按「增长 → 通胀 → 信用 → 利率与外部」四条线展开，读数驱动</span></div>
+  <div class="panel pad"><div id="cnAnalysis"></div></div>
+
+  <div class="sec-hd"><h2>资产配置建议</h2><span class="hint">方向由当前读数决定，触发与失效写明调整条件</span></div>
+  <div class="panel"><div class="tbl-wrap"><table id="cnAlloc"></table></div></div>
 
   <div class="panel pad" style="margin-top:14px">
     <h3>中国资产的传导结论</h3>
@@ -221,6 +262,12 @@
     </div>
   </div>
   <div class="panel" style="margin-top:14px"><div class="tbl-wrap"><table id="liqTable"></table></div></div>
+
+  <div class="sec-hd"><h2>宏观分析</h2><span class="hint">按「增长 → 通胀 → 流动性 → 信用」四条线展开，读数驱动</span></div>
+  <div class="panel pad"><div id="usAnalysis"></div></div>
+
+  <div class="sec-hd"><h2>资产配置建议</h2><span class="hint">方向由当前读数决定，触发与失效写明调整条件</span></div>
+  <div class="panel"><div class="tbl-wrap"><table id="usAlloc"></table></div></div>
 </section>
 
 <!-- ==================== 汇率 · 大宗 ==================== -->
@@ -320,6 +367,47 @@
   </div>
 </section>
 
+<!-- ==================== 日历 ==================== -->
+<section class="page" id="p-cal">
+  <h1>未来一个月 · 中美宏观大事</h1>
+  <p class="sub">按<b>日期与重要性</b>排列的宏观事件：每次发布都带<b>上期值、预测值</b>，
+    以及可推导时的<b>环比 / 同比</b>（环比同比由本看板自有的官方序列自算，比日历源更完整）。
+    「市场含义」一列写清该数据会通过哪条传导链影响资产定价。</p>
+
+  <div class="grid g4" id="calStats"></div>
+
+  <div class="panel pad" style="margin-top:14px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div class="chips" id="calRegion">
+        <button class="chip on" data-r="all">全部</button>
+        <button class="chip" data-r="中国">中国</button>
+        <button class="chip" data-r="美国">美国</button>
+      </div>
+      <div class="chips" id="calSort">
+        <button class="chip on" data-s="date">按日期</button>
+        <button class="chip" data-s="star">按重要性</button>
+      </div>
+      <span class="mut" id="calMeta" style="font-size:11.5px;margin-left:auto"></span>
+      <button class="btn" id="calRefresh" title="重新拉取日历快照">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3.5-7.1"/><path d="M21 3v6h-6"/></svg>
+        <span>刷新日历</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px"><div class="tbl-wrap" id="calWrap"><table id="calTable"></table></div></div>
+
+  <div class="panel pad" style="margin-top:14px">
+    <h3>怎么用这份日历</h3>
+    <ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">
+      <li><b>★★★ 事件</b>（非农 / CPI / FOMC / 中国 PMI）是当日波动的主要来源，发布前应降低杠杆或先对冲。</li>
+      <li><b>环比 / 同比</b>：水平值序列给出百分比变化；利率与扩散指数（PMI）给出 pp 变化——pm 变化比水平值更有信号意义。</li>
+      <li><b>预测 vs 前值</b>：市场交易的是「预测 − 前值」的方向，超预期幅度才是定价核心，与绝对水平无关。</li>
+      <li>日历快照随 data.json 更新，<b>刷新日历</b>按钮会重新拉取最新快照。</li>
+    </ul>
+  </div>
+</section>
+
 <footer>
   <div>
     <b style="color:var(--ink2)">GLOBAL MACRO DESK</b> · 与 <a href="../index.html">HK Research Desk</a> ·
@@ -330,6 +418,6 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261204c"></script>
+<script src="./app.js?v=20261205a"></script>
 </body>
 </html>

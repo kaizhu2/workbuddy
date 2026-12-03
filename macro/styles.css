@@ -272,3 +272,12 @@ html,body{max-width:100%;overflow-x:hidden}
 .mini-card p{margin:0;font-size:11.5px;color:var(--ink3);line-height:1.65}
 ul.plain{margin:6px 0 0;padding-left:15px;font-size:11.8px;line-height:1.85;color:var(--ink3)}
 ul.plain b{color:var(--ink2)}
+
+/* ---------------- chips ---------------- */
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink2);font-size:11.5px;font-weight:600;
+  padding:4px 12px;border-radius:16px;cursor:pointer;transition:.15s}
+.chip:hover{border-color:#c3cad2}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#calRefresh.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}

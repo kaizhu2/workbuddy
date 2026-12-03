@@ -317,7 +317,8 @@ def build_cny():
 
 def build_fx():
     end = datetime.now(timezone.utc).date()
-    start = end - timedelta(days=120)
+    # 650 天 ≈ 430 个交易日, 与美债 10Y 实际利率序列对齐, 保证双轴图两侧覆盖一致
+    start = end - timedelta(days=650)
     url = (f"https://api.frankfurter.dev/v1/{start:%Y-%m-%d}..{end:%Y-%m-%d}"
            "?base=USD&symbols=EUR,JPY,GBP,CAD,SEK,CHF,CNY")
     try:
@@ -516,6 +517,14 @@ def main():
     except Exception as e:
         print("[warn] markets block failed: %s" % str(e)[:120], file=sys.stderr)
 
+    # ---- 未来一个月中美宏观日历 ----
+    calendar = {"events": [], "n": 0, "window": {}, "updated": ""}
+    try:
+        import fetch_calendar
+        calendar = fetch_calendar.main(ind=ind, cn=cn.get("ind") or {})
+    except Exception as e:
+        print("[warn] calendar block failed: %s" % str(e)[:120], file=sys.stderr)
+
     now_utc = datetime.now(timezone.utc)
     payload = {
         "updated_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -529,12 +538,14 @@ def main():
         "cross": cross,
         "hist": hist,
         "cn": cn,
+        "calendar": calendar,
         "fx": mk["fx"],
         "cmd": mk["cmd"],
         "bt": mk["bt"],
         "pf": mk["pf"],
         "counts": {"series": len(ind) + len(cn.get("ind") or {}),
                    "quotes": len(quotes) + len(mk["fx"]) + len(mk["cmd"]),
+                   "cal": len(calendar.get("events") or []),
                    "hist": len(hist), "bt": len(mk["bt"])},
         "sources": [
             "FRED (fred.stlouisfed.org) — 美国宏观",
