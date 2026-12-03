@@ -98,6 +98,14 @@ h3{font-size:14px;margin:0 0 8px}
 /* controls */
 .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .controls .spacer{flex:1}
+.smooth-ctl{display:flex;align-items:center;gap:8px;background:#f7f9fb;border:1px solid var(--line);
+  border-radius:8px;padding:5px 12px;font-size:12px;color:var(--ink2)}
+.smooth-ctl input[type=range]{width:150px;accent-color:var(--ink);cursor:pointer}
+.smooth-ctl b{font-variant-numeric:tabular-nums;color:var(--ink);min-width:16px;text-align:center}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:3px 8px;border-radius:5px;
+  background:#eef1f4;color:var(--ink2);cursor:pointer;user-select:none}
+.pill:hover{background:#e3e6ea}
+.pill.on{background:var(--ink);color:#fff}
 .btn{border:1px solid var(--line);background:#fff;color:var(--ink2);padding:6px 12px;border-radius:7px;
   font:inherit;font-size:12px;cursor:pointer;transition:.15s;font-weight:500}
 .btn:hover{border-color:var(--ink3);color:var(--ink)}
@@ -217,6 +225,20 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
     <p class="sub">红柱 = 拥挤（分位高），绿柱 = 清淡（分位低）；虚线为 50% 中位分位</p>
     <div id="c-overview" class="chart" style="height:620px"></div>
   </div>
+
+  <div class="card pad" style="margin-top:16px">
+    <h2>子行业市值与成交 <span class="muted small">· 单位：亿港元</span></h2>
+    <p class="sub">总市值 = 行业内成分股市值之和（腾讯实时行情）；每日总成交额 = 行业成分股当日成交额之和，均为最新交易日数据。</p>
+    <div class="tbl-wrap" style="max-height:520px">
+      <table id="t-mcap">
+        <thead><tr>
+          <th>二级行业</th><th>一级行业</th><th class="num">总市值(亿)</th>
+          <th class="num">日成交额(亿)</th><th class="num">成交/市值</th><th class="num">成分股</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
 </section>
 
 <!-- ============ INDUSTRY ============ -->
@@ -225,6 +247,19 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
   <p class="sub">勾选行业查看时间序列。占比 = 行业成交额 / 全市场成交额；历史分位 = 当前占比在全部历史交易日中的百分位。</p>
 
   <div class="card pad" style="margin-bottom:16px">
+    <div class="controls">
+      <div class="smooth-ctl">
+        <span>平滑窗口</span>
+        <input type="range" id="ind-smooth" min="1" max="22" value="5" step="1">
+        <b id="ind-smooth-v">5</b><span>天</span>
+        <span class="pill" data-s="1">不平滑</span>
+        <span class="pill" data-s="5">5日</span>
+        <span class="pill" data-s="10">10日</span>
+        <span class="pill" data-s="20">20日</span>
+      </div>
+      <div class="spacer"></div>
+      <span class="muted small">滑动以平滑占比与分位曲线</span>
+    </div>
     <div class="controls">
       <b class="small">选择行业</b>
       <button class="btn" id="ind-all">全选</button>
@@ -247,7 +282,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
   </div>
 
   <div class="card pad">
-    <h2>当前行业明细</h2>
+    <h2>当前行业明细 <span class="muted small">· 原始未平滑值</span></h2>
     <div class="tbl-wrap" style="margin-top:10px">
       <table id="t-ind">
         <thead><tr>
@@ -285,6 +320,19 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 
   <div class="card pad" style="margin-bottom:16px">
     <div class="controls">
+      <div class="smooth-ctl">
+        <span>平滑窗口</span>
+        <input type="range" id="theme-smooth" min="1" max="22" value="5" step="1">
+        <b id="theme-smooth-v">5</b><span>天</span>
+        <span class="pill" data-s="1">不平滑</span>
+        <span class="pill" data-s="5">5日</span>
+        <span class="pill" data-s="10">10日</span>
+        <span class="pill" data-s="20">20日</span>
+      </div>
+      <div class="spacer"></div>
+      <span class="muted small">滑动以平滑占比与分位曲线</span>
+    </div>
+    <div class="controls">
       <b class="small">选择主题</b>
       <button class="btn" id="theme-all">全选</button>
       <button class="btn" id="theme-none">清空</button>
@@ -305,7 +353,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
   </div>
 
   <div class="card pad">
-    <h2>当前主题明细</h2>
+    <h2>当前主题明细 <span class="muted small">· 原始未平滑值</span></h2>
     <div class="tbl-wrap" style="margin-top:10px">
       <table id="t-theme">
         <thead><tr>
@@ -357,9 +405,31 @@ function pctRank(arr, v){
   let c=0; for(let i=0;i<arr.length;i++) if(arr[i]<=v) c++;
   return c/arr.length*100;
 }
+// 批量历史分位：排序 + 二分，复杂度 O(n log n)
+function pctRankSeries(arr){
+  const s=[...arr].sort((a,b)=>a-b), n=arr.length;
+  return arr.map(v=>{
+    let lo=0,hi=n;
+    while(lo<hi){ const m=(lo+hi)>>1; if(s[m]<=v) lo=m+1; else hi=m; }
+    return lo/n*100;
+  });
+}
 function ratiosWith(series, m){ return series.map((a,i)=> m[i]>0 ? a/m[i] : 0); }
 function ratios(series){ return ratiosWith(series, mkt()); }
 function mean(a){ return a.reduce((s,x)=>s+x,0)/a.length; }
+// 移动平均平滑：n<=1 时原样返回；边界用递减窗口，避免序列缩短
+function smooth(arr, n){
+  if(!arr || n<=1) return arr ? arr.slice() : [];
+  const out=new Array(arr.length);
+  let sum=0;
+  for(let i=0;i<arr.length;i++){
+    sum+=arr[i];
+    if(i>=n) sum-=arr[i-n];
+    out[i]=sum/Math.min(i+1,n);
+  }
+  return out;
+}
+let indSmooth=5, themeSmooth=5;
 function fmtPct(x,d){ return (x*100).toFixed(d===undefined?2:d)+"%"; }
 function fmtAmt(x){ // 万港元 -> 亿港元
   if(x>=1e8) return (x/1e8).toFixed(2)+" 万亿";
@@ -485,6 +555,21 @@ function renderOverview(){
   state+=`${coldSec.slice(0,3).join("、")} 交易显著降温。`;
   document.getElementById("market-state").innerHTML=state;
 
+  // 子行业市值与成交表（单位：亿港元）
+  const mcapTbody=document.querySelector("#t-mcap tbody");
+  if(mcapTbody && D.mcap){
+    const rows=[...IND_NAMES].map(ind=>{
+      const cap=D.mcap[ind]||0, n=D.mcapN[ind]||0;
+      const amtY=IND[ind].a[N-1]/1e4; // 万港元 -> 亿港元
+      return {ind,sec:IND[ind].s,cap,amtY,n,turn:cap>0?amtY/cap*100:0};
+    }).sort((a,b)=>b.cap-a.cap);
+    mcapTbody.innerHTML=rows.map(r=>`<tr>
+      <td><b>${r.ind}</b></td><td class="muted">${r.sec}</td>
+      <td class="num">${r.cap.toFixed(0)}</td>
+      <td class="num">${r.amtY.toFixed(1)}</td>
+      <td class="num">${r.turn.toFixed(2)}%</td><td class="num">${r.n}</td></tr>`).join("");
+  }
+
   // overview bar chart: centered at 50%
   const ch=mk("c-overview");
   if(!ch) return;
@@ -550,21 +635,23 @@ function renderIndCharts(){
   o1.yAxis={type:"value",axisLabel:{formatter:v=>v.toFixed(1)+"%",fontSize:10,color:"#9aa5b1"},
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o1.tooltip.valueFormatter=v=>(+v).toFixed(2)+"%";
-  o1.series=arr.map((ind,i)=>({
-    name:ind,type:"line",data:IND_R[ind].map(x=>x*100),showSymbol:false,smooth:.1,
-    lineStyle:{width:1.8,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]},
-    emphasis:{focus:"series"}
-  }));
+  o1.series=arr.map((ind,i)=>{
+    const r=smooth(IND_R[ind], indSmooth);
+    return {name:ind,type:"line",data:r.map(x=>x*100),showSymbol:false,smooth:.1,
+      lineStyle:{width:1.8,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]},
+      emphasis:{focus:"series"}};
+  });
   mk("c-ind-ratio").setOption(o1,true);
 
   const o2=baseOpt();
   o2.yAxis={type:"value",min:0,max:100,axisLabel:{formatter:"{value}%",fontSize:10,color:"#9aa5b1"},
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o2.tooltip.valueFormatter=v=>(+v).toFixed(1)+"%";
-  o2.series=arr.map((ind,i)=>({
-    name:ind,type:"line",data:IND_R[ind].map(r=>pctRank(IND_R[ind],r)),showSymbol:false,smooth:.1,
-    lineStyle:{width:1.6,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}
-  }));
+  o2.series=arr.map((ind,i)=>{
+    const r=smooth(IND_R[ind], indSmooth);
+    return {name:ind,type:"line",data:pctRankSeries(r),showSymbol:false,smooth:.1,
+      lineStyle:{width:1.6,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}};
+  });
   o2.series.push({type:"line",data:new Array(N).fill(50),showSymbol:false,silent:true,
     lineStyle:{color:"#c8ced4",type:"dashed",width:1},tooltip:{show:false}});
   mk("c-ind-pct").setOption(o2,true);
@@ -673,17 +760,22 @@ function renderThemeCharts(){
   o1.yAxis={type:"value",axisLabel:{formatter:v=>v.toFixed(1)+"%",fontSize:10,color:"#9aa5b1"},
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o1.tooltip.valueFormatter=v=>(+v).toFixed(2)+"%";
-  o1.series=arr.map((t,i)=>({name:t.name,type:"line",data:themeSeries[t.id][METRIC].map(x=>x*100),
-    showSymbol:false,smooth:.1,lineStyle:{width:2,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}}));
+  o1.series=arr.map((t,i)=>{
+    const r=smooth(themeSeries[t.id][METRIC], themeSmooth);
+    return {name:t.name,type:"line",data:r.map(x=>x*100),
+      showSymbol:false,smooth:.1,lineStyle:{width:2,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}};
+  });
   mk("c-theme-ratio").setOption(o1,true);
 
   const o2=baseOpt();
   o2.yAxis={type:"value",min:0,max:100,axisLabel:{formatter:"{value}%",fontSize:10,color:"#9aa5b1"},
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o2.tooltip.valueFormatter=v=>(+v).toFixed(1)+"%";
-  o2.series=arr.map((t,i)=>{ const r=themeSeries[t.id][METRIC]; return {name:t.name,type:"line",
-    data:r.map(x=>pctRank(r,x)),showSymbol:false,smooth:.1,
-    lineStyle:{width:1.8,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}}; });
+  o2.series=arr.map((t,i)=>{
+    const r=smooth(themeSeries[t.id][METRIC], themeSmooth);
+    return {name:t.name,type:"line",data:pctRankSeries(r),showSymbol:false,smooth:.1,
+      lineStyle:{width:1.8,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}};
+  });
   o2.series.push({type:"line",data:new Array(N).fill(50),showSymbol:false,silent:true,
     lineStyle:{color:"#c8ced4",type:"dashed",width:1},tooltip:{show:false}});
   mk("c-theme-pct").setOption(o2,true);
@@ -805,6 +897,23 @@ document.getElementById("metric-sel").onchange=e=>{
   renderOverview(); renderIndPicks(); renderIndCharts(); renderThemeCharts();
   toast("已切换至"+metricName()+"口径",100);
 };
+
+// 平滑滑块：1=不平滑，2-22=平滑窗口天数；page 内 pill 快捷按钮与滑块联动
+function bindSmooth(sliderId, valId, pillsSelector, onChange){
+  const slider=document.getElementById(sliderId), valEl=document.getElementById(valId);
+  if(!slider) return;
+  function apply(n, fromSlider){
+    n=Math.max(1,Math.min(22,+n||1));
+    slider.value=n; valEl.textContent=n;
+    document.querySelectorAll(pillsSelector).forEach(p=>p.classList.toggle("on",+p.dataset.s===n));
+    onChange(n);
+  }
+  slider.oninput=e=>apply(e.target.value,true);
+  document.querySelectorAll(pillsSelector).forEach(p=>p.onclick=()=>apply(p.dataset.s,false));
+  apply(slider.value,false);
+}
+bindSmooth("ind-smooth","ind-smooth-v","#p-ind .pill",n=>{ indSmooth=n; renderIndCharts(); });
+bindSmooth("theme-smooth","theme-smooth-v","#p-theme .pill",n=>{ themeSmooth=n; renderThemeCharts(); });
 
 // init
 updateTitles();
