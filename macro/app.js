@@ -43,6 +43,15 @@
     return nf(v, o.dec);
   }
 
+  function fmtQTime(t) {
+    if (!t) return '';
+    const s = String(t).trim();
+    if (/^\d{14}$/.test(s)) return s.slice(4, 6) + '-' + s.slice(6, 8) + ' ' + s.slice(8, 10) + ':' + s.slice(10, 12);
+    const m = s.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (m) return m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5];
+    return s.slice(0, 16);
+  }
+
   function quote(code) {
     if (S.live[code]) return S.live[code];
     if (S.data && S.data.quotes && S.data.quotes[code]) return S.data.quotes[code];
@@ -239,7 +248,7 @@
         if (code.indexOf('hf_') === 0) {
           const price = parseFloat(f[0]), prev = parseFloat(f[7]);
           if (!isFinite(price)) return;
-          o = { code: code, price: price, prev: prev, chg: price - prev, pct: parseFloat(f[1]), time: f[12] + ' ' + f[6] };
+          o = { code: code, price: price, prev: prev, chg: price - prev, pct: parseFloat(f[1]), time: (f[12] || '') + ' ' + (f[6] || '') };
         } else {
           const price = parseFloat(f[3]), prev = parseFloat(f[4]);
           if (!isFinite(price)) return;
@@ -723,7 +732,7 @@
       '<div class="v">' + nf(q.price, o.dec === undefined ? 2 : o.dec) + '</div>' +
       '<div class="d ' + c + '">' + sign(q.chg) + nf(q.chg, o.dec === undefined ? 2 : o.dec) +
       '<span class="mut" style="font-weight:500">' + pctS(q.pct) + '</span></div>' +
-      '<div class="ft">' + esc((q.time || '').slice(0, 16)) + '</div>' +
+      '<div class="ft">' + esc(fmtQTime(q.time)) + '</div>' +
       '</div>';
   }
 

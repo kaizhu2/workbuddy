@@ -271,7 +271,7 @@ def build_quotes():
             if key.startswith("hf_"):
                 price = float(f[0]); pctc = float(f[1]); prev = float(f[7])
                 chg = price - prev
-                ts = f[6] + " " + f[12]
+                ts = f[12] + " " + f[6]
             else:
                 price = float(f[3]); prev = float(f[4])
                 chg = float(f[31]); pctc = float(f[32])
