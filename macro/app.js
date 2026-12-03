@@ -1344,7 +1344,9 @@
     const r = (v) => (isNum(v) ? '<b class="' + cls(v) + '">' + pctS(v, 1) + '</b>' : '<b class="mut">—</b>');
     return '<div class="fxcard">' +
       '<div class="fx-hd"><div><b>' + esc(x.en) + '</b><span>' + esc(x.name) + '</span></div>' +
-      (x.live ? '<span class="tag up">实时</span>' : '<span class="tag">日频</span>') + '</div>' +
+      (x.live ? '<span class="tag up">实时</span>'
+        : '<span class="tag" title="该货币对无实时源，价格为最近一个官方日频收盘">日频 ' +
+          esc((x.time || '').slice(5)) + '</span>') + '</div>' +
       '<div class="fx-px">' + nf(px, dec) + '<em class="' + cls(pct) + '">' + pctS(pct) + '</em></div>' +
       '<div class="fx-sp">' + spark(x.pts, col, 250, 44) + '</div>' +
       '<div class="fx-row"><span>20日</span>' + r(x.r20) + '<span>60日</span>' + r(x.r60) + '<span>250日</span>' + r(x.r250) + '</div>' +
@@ -1507,7 +1509,7 @@
       '<li>日频收盘，信号在 t 日收盘确定、t+1 日执行，<b>无未来函数</b>。</li>' +
       '<li>按 60 日已实现波动率定仓，年化目标 10%，杠杆上限 2 倍。</li>' +
       '<li>换手成本：外汇 2bp、商品 5–8bp（单边），按仓位变化计提。</li>' +
-      '<li>样本：外汇 15 年（Fed H.10），商品 10 年（外盘主力连续）。</li>' +
+      '<li>样本：外汇 15 年（ECB 日频，T-1），商品 10 年（外盘主力连续）。</li>' +
       '<li><b>样本内结论</b>：2016 年后外汇与商品的趋势 / 套息策略普遍走弱，单一品种的夏普多在 0 附近；' +
       '唯一稳定为正的是<b>外汇套息</b>（夏普 0.2 左右）与少数品种的均线策略（黄金、澳元）。' +
       '因此本页把这些信号当作<b>仓位与风控的参照</b>，而不是收益承诺。</li>' +

@@ -5,7 +5,7 @@ FX & commodity universe: live quotes + 10y history + systematic backtests.
     {"fx": [...], "cmd": [...], "bt": {...}, "pf": {...}}
 
 History
-  FX          FRED DEX* (Fed H.10, daily ~10y)
+  FX          ECB 参考汇率 (frankfurter.dev, daily ~15y)；失败回落到 FRED DEX*
   Commodity   AKShare futures_foreign_hist (外盘主力连续, daily 10y)
   Brent       FRED DCOILBRENTEU
   Carry       各国 3M 利率（OECD / ECB / BoE）− 美国 3M（DTB3）
@@ -52,9 +52,9 @@ FX = [
     ("whUSDCNY", "美元 / 人民币", "USDCNY", "DEXCHUS", False, 4, "asia", "CN_LPR"),
     ("whUSDHKD", "美元 / 港元", "USDHKD", "DEXHKUS", False, 4, "asia", None),
     ("whUSDSGD", "美元 / 新元", "USDSGD", "DEXSIUS", False, 4, "asia", None),
-    ("whUSDKRW", "美元 / 韩元", "USDKRW", "DEXKOUS", False, 1, "asia", "IR3TIB01KRM156N"),
+    ("", "美元 / 韩元", "USDKRW", "DEXKOUS", False, 1, "asia", "IR3TIB01KRM156N"),
     ("whEURGBP", "欧元 / 英镑", "EURGBP", "XEURGBP", False, 4, "cross", None),
-    ("", "美元 / 新台币", "USDTWD", "DEXTAUS", False, 2, "asia", None),
+    ("whUSDTWD", "美元 / 新台币", "USDTWD", "DEXTAUS", False, 2, "asia", None),
     ("", "美元 / 泰铢", "USDTHB", "DEXTHUS", False, 2, "asia", None),
     ("", "美元 / 印度卢比", "USDINR", "DEXINUS", False, 2, "em", None),
     ("", "美元 / 南非兰特", "USDZAR", "DEXSFUS", False, 3, "em", "IR3TIB01ZAM156N"),
@@ -93,6 +93,26 @@ def fred_hist(sid, years=YEARS):
                 except ValueError:
                     continue
             return out
+        except Exception:
+            time.sleep(1.2)
+    return []
+
+
+def frank_hist(sym, years=YEARS):
+    """ECB 参考汇率（frankfurter.dev）日频，比 FRED H.10 更新更快（T-1）。"""
+    start = (datetime.now() - timedelta(days=365 * years)).strftime("%Y-%m-%d")
+    end = datetime.now().strftime("%Y-%m-%d")
+    for _ in range(2):
+        try:
+            r = requests.get("https://api.frankfurter.dev/v1/%s..%s" % (start, end),
+                             params={"base": "USD", "symbols": sym}, timeout=40)
+            if r.status_code != 200:
+                time.sleep(1.0)
+                continue
+            j = r.json()
+            out = [(d, float(v[sym])) for d, v in sorted((j.get("rates") or {}).items()) if sym in v]
+            if out:
+                return out
         except Exception:
             time.sleep(1.2)
     return []
@@ -174,6 +194,19 @@ def build():
         for en, pts in ex.map(one_fx, FX):
             if pts:
                 fx_hist[en] = pts
+    # FRED H.10 有约 10 天发布滞后，会拖累 20/60 日动量；改用 ECB 日频（T-1）覆盖全序列。
+    # 统一用 base=USD 报价，XXX/USD 形态的货币对取倒数，保证口径一致。
+    ECB_CCY = {"EURUSD": "EUR", "USDJPY": "JPY", "GBPUSD": "GBP", "USDCHF": "CHF",
+               "USDCAD": "CAD", "AUDUSD": "AUD", "NZDUSD": "NZD", "USDCNY": "CNY",
+               "USDHKD": "HKD", "USDSGD": "SGD", "USDKRW": "KRW", "USDTHB": "THB",
+               "USDINR": "INR", "USDZAR": "ZAR", "USDBRL": "BRL", "USDMXN": "MXN"}
+    INV = {"EURUSD", "GBPUSD", "AUDUSD", "NZDUSD"}
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        got = list(zip(ECB_CCY, ex.map(frank_hist, ECB_CCY.values())))
+    for en, pts in got:
+        if len(pts) > 600:
+            fx_hist[en] = [(d, (1.0 / v) if en in INV else v) for d, v in pts if v]
+
     if fx_hist.get("EURUSD") and fx_hist.get("GBPUSD"):
         a = dict(fx_hist["EURUSD"])
         fx_hist["EURGBP"] = sorted([(d, a[d] / v) for d, v in fx_hist["GBPUSD"] if d in a])
@@ -255,7 +288,7 @@ def build():
             "code": code, "name": name, "en": en, "dec": dec, "grp": grp,
             "price": round(q["price"], dec) if q else (round(h[-1][1], dec) if h else None),
             "prev": round(q["prev"], dec) if q else (round(h[-2][1], dec) if len(h) > 1 else None),
-            "pct": q["pct"] if q else None,
+            "pct": q["pct"] if q else (round((h[-1][1] / h[-2][1] - 1) * 100, 2) if len(h) > 1 and h[-2][1] else None),
             "time": q["time"] if q else (h[-1][0] if h else None),
             "live": bool(q), "pts": B.weekly(h, 180),
         }
@@ -307,7 +340,7 @@ def build():
             "code": code, "name": name, "en": en, "dec": dec, "unit": unit,
             "price": round(q["price"], dec) if q else (round(h[-1][1], dec) if h else None),
             "prev": round(q["prev"], dec) if q else (round(h[-2][1], dec) if len(h) > 1 else None),
-            "pct": q["pct"] if q else None,
+            "pct": q["pct"] if q else (round((h[-1][1] / h[-2][1] - 1) * 100, 2) if len(h) > 1 and h[-2][1] else None),
             "time": q["time"] if q else (h[-1][0] if h else None),
             "live": bool(q), "pts": B.weekly(h, 180), "cost": cost,
         }

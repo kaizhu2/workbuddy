@@ -543,7 +543,7 @@ def main():
              else "Frankfurter / ECB — 人民币参考汇率（CFETS 限流时兜底）"),
             "Frankfurter / ECB — 交叉汇率（合成美元指数）",
             "国家统计局 / 中国人民银行 / 中债 — 中国宏观（AKShare）",
-            "外盘期货日线（AKShare）— 汇率与大宗回测",
+            "ECB 参考汇率 / 外盘期货日线（AKShare）— 汇率与大宗走势与回测",
         ],
         "disclaimer": "数据为公开免费源自动抓取，可能存在延迟或缺失；仅供研究参考，不构成投资建议。",
     }
