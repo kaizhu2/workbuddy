@@ -18,7 +18,7 @@ from GitHub Pages; no build step, no server.
 | `/ETF/cn/` | A股 ETF | A股 6 类 ETF 逐类拆解（大盘/创业板/科创/小盘/医药/芯片），每类展示成交额最大的成分品种 |
 | `/ETF/hk/` | 港股 ETF | 港股 3 类 ETF 逐类拆解（医药/科技/指数） |
 | `/ETF/us/` | 美股 ETF | 美股 2 类 ETF 逐类拆解（BTC/黄金） |
-| `/peband/` | 估值带 · Valuation Band | 任意 **A 股 / 港股 / 美股 / 指数**代码的 PE / PB / PS 估值带：左轴股价、右轴倍数，5 年真实倍数分位 + 同业分位，**全实时**取数，无本地快照 |
+| `/peband/` | 估值带 · Valuation Band | 任意 **A 股 / 港股 / 美股 / 指数**代码的**前瞻** PE / PS 估值带（左轴股价、右轴倍数）、5 年真实倍数分位、季度 EPS 同比增速与未来两期一致预期、同业前瞻倍数与各自历史分位，**全实时**取数，无本地快照 |
 
 ## Technical terminal (any ticker)
 
@@ -41,34 +41,59 @@ universe. Weights are still the AI-group weights, so read the backtests accordin
 `https://kaizhu2.github.io/workbuddy/peband/`
 
 Type any code — `600519`, `000001.SZ`, `0700.HK`, `AAPL`, `HSI`, `000300` — and the page builds
-that name's valuation band. **No snapshot is shipped**: everything is fetched in the browser, so
-it stays live on a static host.
+that name's **forward** valuation band. **No snapshot is shipped**: everything is fetched in the
+browser, so it stays live on a static host.
 
 | Data | Source | Notes |
 |---|---|---|
 | Price, quote time | Tencent `qt.gtimg.cn` | GBK, one endpoint for A / HK / US / indices, refreshed every 60s |
 | Monthly closes (unadjusted) | Tencent `kline/kline` | 120 bars; split-corrected in the browser, dividends deliberately **not** adjusted |
 | A-share valuation history | Eastmoney `RPT_VALUEANALYSIS_DET` | daily PE_TTM / PB_MRQ / PS_TTM, exchange convention, sampled at each month end |
-| HK / US valuation history | Eastmoney `RPT_HKF10_FN_MAININDICATOR` / `RPT_USF10_FN_GMAININDICATOR` | per-report TTM net profit, revenue, book value per share |
-| Consensus + sector cross-section | TradingView scanner | next-FY EPS / revenue consensus, sector, top-60 peers by market cap |
+| A-share quarterly EPS | Eastmoney `RPT_F10_FINANCE_MAINFINADATA` | cumulative EPS per report, differenced into single quarters |
+| HK / US fundamentals | Eastmoney `RPT_HKF10_FN_MAININDICATOR` / `RPT_USF10_FN_GMAININDICATOR` | per-report TTM net profit, revenue, BVPS, cumulative EPS |
+| Consensus + sector cross-section | TradingView scanner | next-FY EPS / revenue, current & next quarter, sector, top-30 peers |
+
+### Multiple = price ÷ *next twelve months* per-share fundamental
+
+PE and PS are forward (NTM); PB has no forward concept and stays MRQ.
+
+The denominator is spliced from two sources:
+
+- **history** (month `t` where `t+12m` already happened): the TTM fundamental actually reported at
+  `t+12m` — i.e. the realised next-twelve-months figure;
+- **last twelve months** (`t+12m` is still in the future): `TTM(t) × (1 + g)`, where `g` is the
+  growth implied by the next-fiscal-year consensus.
+
+Both halves answer the same question, so the series is continuous at the splice, and today's point
+equals the `forward P/E` KPI exactly. The caveat is that the historical leg uses **realised** rather
+than point-in-time-expected earnings (no public source for historical consensus), so the band reads
+"what the price turned out to be worth against the earnings that followed", not "what the market
+expected at the time".
 
 ### Why the percentiles are real
 
-The multiple at month `t` is `close(t) ÷ per-share fundamental at t` — the EPS/revenue/BVPS that
-was actually reported for that period, mapped to the month it became public. The naive version
-(divide five years of prices by *today's* EPS) makes the "5-year percentile" identical to the
-price percentile; this one doesn't.
+The naive version (divide five years of prices by *today's* EPS) makes the "5-year percentile"
+mathematically identical to the price percentile. This one doesn't.
 
-- **5y percentile**: rank of the current multiple in the last 60 complete months.
-- **Peer percentile**: rank inside the same market + same sector, top 60 by market cap, all read
-  at the same instant. The peer distribution is shifted once by
-  `this name's filing-basis multiple ÷ its TradingView multiple` so the histogram, the median and
-  the KPI sit on the same axis (ranks unchanged).
-- **Forward multiple**: consensus growth from TradingView applied to the filing-basis multiple, so
-  it lives in the same coordinate system as the band.
+- **5y percentile**: rank of the current forward multiple in the last 60 complete months.
+- **Peer 5y percentile** (table column): every peer's own forward multiple ranked against its own
+  five-year history — a 30x name that has traded above 40x for five years shows up as P10.
+- **Peer cross-section**: same market + same sector, top 30 by market cap, read at the same instant.
 
 Multiples above 200x are treated as meaningless (fundamental near zero) and dropped from the
 statistics; loss-makers show `—` with the reason in the subtitle.
+
+### Quarterly EPS YoY
+
+Single-period EPS is recovered by differencing cumulative report values (annual → TTM directly,
+interim → previous cumulative). Reporters that only publish interim + annual are switched to a
+**semi-annual** cadence automatically. The last two bars are dashed consensus bars: current/next
+quarter (`fq` / `next_fq`) for quarterly reporters, current half and `next_fy − next_fh` for
+semi-annual ones. A-share consensus sometimes still sits on the quarter that was just reported, in
+which case `fq` is dropped rather than mislabelled as the next quarter.
+
+YoY is clipped at the 90th percentile of the sample (capped at ±300%) so one low-base quarter
+cannot flatten the whole chart; the tooltip still shows the true value.
 
 ### Known limits
 
@@ -76,6 +101,9 @@ statistics; loss-makers show `—` with the reason in the subtitle.
   page says so.
 - US filings carry no per-period book value, so PB is unavailable for US names.
 - US per-share revenue history uses today's share count (buybacks introduce a few points of drift).
+- TradingView only exposes annual consensus, so "next twelve months" is proxied by the next fiscal
+  year; for companies whose fiscal year is offset from the calendar this is a 10–14 month window.
+- OTC ADR tickers are excluded from the peer table (no Eastmoney filings, no percentile).
 
 ## Execution assumptions
 

@@ -39,11 +39,11 @@
       <div class="field">
         <label>估值口径</label>
         <div class="seg" id="metricTabs">
-          <button class="on" data-metric="pe">PE</button>
+          <button class="on" data-metric="pe">前瞻 PE</button>
           <button data-metric="pb">PB</button>
-          <button data-metric="ps">PS</button>
+          <button data-metric="ps">前瞻 PS</button>
         </div>
-        <div class="codetip">历史倍数 = 当时股价 ÷ 当时 TTM 基本面</div>
+        <div class="codetip">倍数 = 当时股价 ÷ 当时未来 12 个月基本面</div>
       </div>
       <div class="field">
         <label>数据来源</label>
@@ -69,15 +69,15 @@
         <h1 id="stockName">—</h1>
         <p class="sub" id="stockSub">输入代码或点击样本以查看估值带</p>
       </div>
-      <div class="badge" id="metricBadge">PE (TTM)</div>
+      <div class="badge" id="metricBadge">PE (NTM)</div>
     </div>
 
     <div class="kpis" id="kpis">
       <div class="kpi"><span class="k">股价</span><b class="v" id="kpiPrice">—</b><span class="u" id="kpiCur">—</span></div>
-      <div class="kpi"><span class="k" id="kpiMetricLabel">当前倍数</span><b class="v" id="kpiMultiple">—</b></div>
-      <div class="kpi"><span class="k">5年分位 <i class="tip" title="当前倍数在最近 60 个完整月的真实历史倍数中的位置。历史倍数用的是当时的 TTM 基本面，不是拿今天的 EPS 去除历史价">?</i></span><b class="v" id="kpiPct">—</b></div>
-      <div class="kpi"><span class="k">同业分位 <i class="tip" title="当前倍数在同市场同行业市值前 60 只中的位置，横截面同一时点、同一口径">?</i></span><b class="v" id="kpiPeerPct">—</b></div>
-      <div class="kpi"><span class="k">前瞻倍数 <i class="tip" title="现价 ÷ 下一财年一致预期每股基本面：增速取 TradingView 分析师共识，基数用报表口径，因此与估值带同一坐标系">?</i></span><b class="v" id="kpiFwd">—</b></div>
+      <div class="kpi"><span class="k">前瞻 P/E <i class="tip" title="现价 ÷ 未来十二个月每股净利润，分母取下一个财年一致预期，与估值带同一坐标系">?</i></span><b class="v" id="kpiPe">—</b></div>
+      <div class="kpi"><span class="k">P/E 5年分位 <i class="tip" title="前瞻 P/E 在最近 60 个完整月的真实历史前瞻倍数中的位置。历史倍数用的是当时的未来十二个月基本面，不是拿今天的 EPS 去除历史价">?</i></span><b class="v" id="kpiPePct">—</b></div>
+      <div class="kpi"><span class="k">前瞻 P/S <i class="tip" title="市值 ÷ 未来十二个月营收，口径与前瞻 P/E 一致">?</i></span><b class="v" id="kpiPs">—</b></div>
+      <div class="kpi"><span class="k">P/S 5年分位 <i class="tip" title="前瞻 P/S 在最近 60 个完整月的真实历史前瞻倍数中的位置">?</i></span><b class="v" id="kpiPsPct">—</b></div>
     </div>
 
     <div class="chart-block">
@@ -90,14 +90,15 @@
       <div id="bandChart" class="chart"></div>
     </div>
 
-    <div class="chart-block">
+    <div class="chart-block" id="epsBlock">
       <div class="chart-title">
         <div>
-          <h3 id="distTitle">同业分布</h3>
-          <div class="legend" id="distLegend">柱=该倍数区间内的股票数</div>
+          <h3 id="epsTitle">季度 EPS 同比增速</h3>
+          <div class="legend" id="epsLegend">红涨绿跌；浅色虚线边框为一致预期</div>
         </div>
       </div>
-      <div id="distChart" class="chart short"></div>
+      <div id="epsChart" class="chart short"></div>
+      <div class="fwd-table" id="epsFwd"></div>
     </div>
   </section>
 
@@ -106,7 +107,7 @@
     <div class="table-head">
       <div>
         <h2 id="tableTitle">同业对比</h2>
-        <p class="sub" id="tableSub">同一时点、同一口径的横截面；点任意一行可切换到该股</p>
+        <p class="sub" id="tableSub">同一时点、同一口径的横截面；倍数均为未来十二个月口径，分位为各股自身近五年历史分位；点任意一行可切换到该股</p>
       </div>
     </div>
     <div class="tablewrap">
@@ -114,15 +115,16 @@
         <thead><tr>
           <th class="num">#</th><th>代码</th><th>名称</th>
           <th class="num">股价</th><th class="num">市值</th>
-          <th class="num">PE (TTM)</th><th class="num">vs 中位</th>
+          <th class="num" id="thPe">前瞻 P/E</th><th class="num" id="thPs">前瞻 P/S</th>
+          <th class="num" id="thPct">P/E 5年分位</th>
         </tr></thead>
         <tbody id="tableBody"></tbody>
       </table>
     </div>
     <div class="footnote" id="footnote">
-      倍数一律为<b>当前价 ÷ 当时真实 TTM 基本面</b>：A 股取东方财富交易所口径的日频 PE_TTM / PB_MRQ / PS_TTM；
-      港股、美股用各报告期的 TTM 净利润、营收、每股净资产自算，并与不复权月收盘价逐月对齐。
-      <b>5 年分位</b>因此是真实的历史倍数分位，不是股价分位。数据仅供研究参考，不构成投资建议。
+      倍数一律为<b>当前价 ÷ 未来十二个月每股基本面</b>：历史段用 t+12 那期已实际披露的 TTM 基本面（事后实现的未来十二个月），
+      最近十二个月用一致预期外推；A 股财报取东方财富交易所口径，港股、美股按报告期还原 TTM 净利润与营收。
+      <b>5 年分位</b>因此是真实的历史前瞻倍数分位，不是股价分位。数据仅供研究参考，不构成投资建议。
     </div>
   </section>
 
@@ -138,35 +140,53 @@
     <div class="doc">
       <h3>为什么可以「静态托管 + 实时数据」</h3>
       <p>GitHub Pages 只能托管静态文件，不能跑后端。所以数据全部由<b>浏览器直接请求</b>带 CORS 的公开接口，
-      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 20 秒、估值序列 12 小时、汇率 6 小时），过期即重新请求。</p>
+      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 20 秒、财报与估值 12 小时、汇率 6 小时），过期即重新请求。</p>
 
       <h3>数据来源</h3>
       <p><b>行情</b>：腾讯 <code>qt.gtimg.cn</code>，A 股 / 港股 / 美股 / 指数同一接口，60 秒刷新一次。<br/>
-      <b>月线</b>：腾讯 <code>kline/kline</code>，120 个月<b>不复权</b>收盘价——估值倍数必须用不复权价配当时的 EPS，复权价会把历史倍数压低。<br/>
+      <b>月线</b>：腾讯 <code>kline/kline</code>，120 个月<b>不复权</b>收盘价——估值倍数必须用不复权价配当时的每股基本面，复权价会把历史倍数压低。<br/>
       <b>A 股估值</b>：东方财富 <code>RPT_VALUEANALYSIS_DET</code>，交易所口径的日频 PE_TTM / PB_MRQ / PS_TTM，取每月最后一个交易日。<br/>
-      <b>港股 / 美股估值</b>：东方财富 <code>RPT_HKF10_FN_MAININDICATOR</code> / <code>RPT_USF10_FN_GMAININDICATOR</code>，按报告期还原 TTM 净利润、营收、每股净资产，再除以不复权月收盘价。<br/>
-      <b>一致预期与同业</b>：TradingView 扫描接口，取下一财年 EPS / 营收共识、行业分类，以及同行业市值前 60 只的横截面。</p>
+      <b>A 股单季 EPS</b>：<code>RPT_F10_FINANCE_MAINFINADATA</code>，按报告期累计 EPS 差分还原单季。<br/>
+      <b>港股 / 美股财报</b>：<code>RPT_HKF10_FN_MAININDICATOR</code> / <code>RPT_USF10_FN_GMAININDICATOR</code>，按报告期还原 TTM 净利润、营收、每股净资产，以及单季 / 半年度 EPS。<br/>
+      <b>一致预期与同业</b>：TradingView 扫描接口，取当前财年 EPS / 营收共识、本季与下季共识、行业分类，以及同行业市值前 30 只的横截面。</p>
+
+      <h3>核心口径：倍数 = 股价 ÷ 未来十二个月每股基本面</h3>
+      <p>PE 与 PS 都是<b>前瞻（NTM）</b>口径，PB 没有前瞻概念，仍是 MRQ。</p>
+      <p>未来十二个月的每股基本面（EPS 或每股营收）分两段取：</p>
+      <p>· <b>历史段</b>（该月 + 12 个月 ≤ 今天）：直接取 <code>t+12</code> 那一期已经实际披露的 TTM 基本面——也就是「事后实现的未来十二个月」。<br/>
+      · <b>最近十二个月</b>（<code>t+12</code> 还没发生）：用 <code>t</code> 期 TTM × (1 + 一致预期隐含的十二个月增速)，增速由 TradingView 的下一个财年共识相对 TTM 求得。</p>
+      <p>两段定义相同（都是「十二个月后往回看的 TTM」），所以在拼接处是连续的；今天这一点与 KPI 里的「前瞻 P/E」完全一致。
+      需要说明：历史段用的是<b>事后实现值</b>而不是当时的市场一致预期（历史一致预期没有公开数据源），
+      所以估值带回答的是「当时的股价相当于后来那十二个月盈利的多少倍」，而不是「当时市场预期多少倍」。</p>
 
       <h3>TTM 是怎么还原的</h3>
       <p>年报直接就是 TTM；中报、三季报用 <code>上年年报 + (本期累计 − 去年同期累计)</code>；单季报用最近四个单季之和。
       港股财报按报告期后 45 天视为市场已知，最新一期若东财已有数据则按当天生效。
       港股、美股财报币种与报价币种不一致时（例如中资港股以人民币记账），按当日汇率折算到报价币种。</p>
 
-      <h3>三个倍数</h3>
-      <p><b>PE</b> = 股价 ÷ 每股 TTM 净利润；<b>PB</b> = 股价 ÷ 每股净资产（MRQ）；<b>PS</b> = 股价 ÷ 每股 TTM 营收。
-      三者都是「同一时点的价格 ÷ 同一时点的基本面」，所以图表上<b>股价 = 倍数 × 每股基本面</b>逐点成立。
-      倍数超过 200x 视为无意义（基本面接近 0），不参与分位统计。</p>
+      <h3>估值带与 5 年分位</h3>
+      <p>把最近 61 个月的不复权收盘价与<b>当期</b>的未来十二个月每股基本面逐月相除，得到历史前瞻倍数序列，
+      取最近 60 个完整月（不含当月）的 P10 / P25 / P50 / P75 / P90 画成估值带。
+      <b>5 年分位</b>就是当前前瞻倍数在这 60 个月里的位置——因为分母是当时的未来盈利而不是今天的 EPS，它和「股价分位」不是一回事。
+      倍数超过 200x 视为无意义（基本面接近 0），不参与统计。</p>
 
-      <h3>估值带与两个分位</h3>
-      <p>把 120 个月的不复权收盘价与<b>当期</b> TTM 基本面逐月相除，得到真实的历史倍数序列，取最近 60 个完整月的
-      P10 / P25 / P50 / P75 / P90 画成估值带。<b>5 年分位</b>就是当前倍数在这 60 个月里的位置——
-      因为分母是当时的 EPS 而不是今天的 EPS，它和「股价分位」不是一回事。</p>
-      <p><b>同业分位</b>是同市场、同行业、市值前 60 只在同一时点的倍数横截面排名，与下方柱状图是同一批样本。</p>
+      <h3>季度 EPS 同比增速</h3>
+      <p>按报告期的累计 EPS 差分还原<b>单期</b> EPS，与去年同跨度、同报告期的那一期相比得到同比。
+      有季报的公司按季度展示（A 股、美股，以及腾讯这类按季披露的港股），只有中报 / 年报的公司自动切成<b>半年度</b>口径。</p>
+      <p>末尾两根浅色虚线柱是<b>一致预期</b>：季度口径取 TradingView 的本季（<code>fq</code>）与下季（<code>next_fq</code>）共识；
+      半年度口径取本半年（<code>next_fh</code>）与「下一财年 − 本半年」（<code>next_fy − next_fh</code>）。
+      同比基数为去年同一期间的实际值；基数为负时不计算同比，显示 —。</p>
+
+      <h3>同业对比</h3>
+      <p>同市场、同行业、市值前 30 只的实时横截面。倍数一律为<b>未来十二个月口径</b>；
+      每一行的「5 年分位」是该股自身近五年历史前瞻倍数中的位置——所以它比单纯的横截面排名更有信息量：
+      一只 P/E 30x 的股票，如果它自己五年都在 40x 以上，分位可能只有 P10。</p>
 
       <h3>不支持或需要说明的地方</h3>
       <p>· <b>指数</b>没有 EPS 序列，估值带退化为<b>点位分位带</b>（P10~P90 的指数点位），页面会明确标注。<br/>
       · <b>美股 PB</b>：东财美股财报不提供逐期每股净资产，该口径显示 —。<br/>
       · <b>美股 PS</b>：历史每股营收用当前股本折算，回购较多的公司会有几个点的偏差。<br/>
+      · <b>前瞻倍数</b>依赖分析师覆盖，小市值股票共识样本少、偏差大；完全没有共识的公司退回 TTM 口径。<br/>
       · 亏损公司 PE 为负，直接显示 —，不做任何系数兜底。</p>
 
       <h3>本地运行</h3>

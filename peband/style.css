@@ -167,3 +167,15 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   .kpis{grid-template-columns:repeat(2,1fr)}
   .codebox input{width:100%}
 }
+
+/* ---- 季度 EPS 同比 + 同业分位 ---- */
+.fwd-table{margin-top:6px}
+.mini{width:100%;border-collapse:collapse;font-size:12px}
+.mini th{text-align:left;font-weight:500;color:var(--ink3);padding:4px 8px;border-bottom:1px solid #eef1f4;font-size:11px}
+.mini td{padding:4px 8px;border-bottom:1px solid #f5f7f9}
+.mini th.num,.mini td.num{text-align:right;font-variant-numeric:tabular-nums}
+.mini tr:last-child td{border-bottom:0}
+.mini td.up{color:var(--long)}
+.mini td.down{color:var(--short)}
+.mini td.muted,.muted{color:var(--ink3);font-size:11px}
+.td-pct{font-variant-numeric:tabular-nums;color:var(--ink2)}
