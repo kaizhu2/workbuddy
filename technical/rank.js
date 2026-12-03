@@ -98,6 +98,11 @@
     var sh = rows.map(function (r) { return r.sharpe_hold; }).filter(N);
     var shAvg = sh.length ? sh.reduce(function (a, b) { return a + b; }, 0) / sh.length : null;
 
+    // 最弱评分 / 最空情绪（当前筛选后）
+    var worst = rows.slice().sort(function (a, b) {
+      return (a.comp == null ? 9 : a.comp) - (b.comp == null ? 9 : b.comp);
+    })[0];
+
     var cards = [
       ["样本", n + " 只", "市值 ≥ " + S.mvFloor + " 亿"],
       ["偏多以上", multi + " 只", "占 " + (n ? Math.round(multi / n * 100) : 0) + "%"],
@@ -105,7 +110,8 @@
       ["平均评分", (avg == null ? "—" : (avg > 0 ? "+" : "") + avg.toFixed(3)),
         (comps.length ? pos + "/" + comps.length + " 只为正" : "—")],
       ["Sharpe 多·2025→ 均值", fmt(shAvg, 2), sh.length + " 只可算"],
-      ["最大市值", hi ? fmt(hi.mv, 0) + " 亿" : "—", hi ? hi.name : "—"]
+      ["最弱评分", worst && N(worst.comp) ? worst.comp.toFixed(2) : "—",
+        worst ? worst.name + " " + worst.code : "—"]
     ];
     $("rkpis").innerHTML = cards.map(function (c) {
       return '<div class="kpi"><div class="l">' + c[0] + '</div><div class="v">' + c[1] +
@@ -132,6 +138,84 @@
           return (-1 + i * 0.2).toFixed(1) + "~" + (-0.8 + i * 0.2).toFixed(1) + " 有 " + b + " 只";
         }).slice(0).join(" · ")
       : "";
+  }
+
+  // ------------------------------------------------------------------ 市场/板块总结
+  function avg(arr) { return arr.length ? arr.reduce(function (a, b) { return a + b; }, 0) / arr.length : null; }
+  function pctPos(arr) { return arr.length ? arr.filter(function (x) { return x > 0; }).length / arr.length : 0; }
+
+  function renderSummary(rows) {
+    var n = rows.length;
+    var comps = rows.map(function (r) { return r.comp; }).filter(N);
+    var avgComp = avg(comps);
+    var multi = rows.filter(function (r) { return r.state === "多头" || r.state === "偏多"; }).length;
+    var short = rows.filter(function (r) { return r.state === "空头" || r.state === "偏空"; }).length;
+    var sh = rows.map(function (r) { return r.sharpe_hold; }).filter(N);
+    var ytd = rows.map(function (r) { return r.ret_YTD; }).filter(N);
+    var avgSh = avg(sh), avgYtd = avg(ytd);
+
+    // 板块聚合
+    var groups = {};
+    rows.forEach(function (r) {
+      var sec = r.sector || "其他";
+      if (!groups[sec]) groups[sec] = [];
+      groups[sec].push(r);
+    });
+    var secs = Object.keys(groups).map(function (sec) {
+      var g = groups[sec];
+      var cps = g.map(function (r) { return r.comp; }).filter(N);
+      var shs = g.map(function (r) { return r.sharpe_hold; }).filter(N);
+      var ytds = g.map(function (r) { return r.ret_YTD; }).filter(N);
+      var mu = g.filter(function (r) { return r.state === "多头" || r.state === "偏多"; }).length;
+      return {
+        name: sec, n: g.length,
+        avg: avg(cps), bull: mu / g.length,
+        sharpe: avg(shs), ytd: avg(ytds)
+      };
+    }).filter(function (s) { return s.n >= 3; })
+      .sort(function (a, b) { return (b.avg || -9) - (a.avg || -9); });
+
+    var txt = "样本共 <b>" + n + "</b> 只市值 ≥ " + S.mvFloor + " 亿港元的港股。" +
+      "当前平均评分 <b>" + (avgComp == null ? "—" : (avgComp > 0 ? "+" : "") + avgComp.toFixed(3)) + "</b>，" +
+      "偏多以上 <b>" + multi + "</b> 只（" + (n ? Math.round(multi / n * 100) : 0) + "%），" +
+      "偏空以下 <b>" + short + "</b> 只（" + (n ? Math.round(short / n * 100) : 0) + "%）。" +
+      "2025 以来策略 Sharpe 均值 <b>" + fmt(avgSh, 2) + "</b>，YTD 均值 <b>" + pctf(avgYtd, 1) + "</b>。";
+    $("summarytxt").innerHTML = txt;
+
+    // 投资建议
+    var advice = "";
+    var best = secs.length ? secs[0] : null;
+    var worstSec = secs.length ? secs[secs.length - 1] : null;
+    if (n === 0) {
+      advice = "当前筛选无标的，建议放宽条件。";
+    } else if (avgComp > 0.10 && pctPos(comps) > 0.5) {
+      advice = "<b>整体偏多。</b>技术面多头占优，可关注评分靠前、Sharpe·2025→ 为正的个股；高 RSI/高获利盘标的注意分批。";
+    } else if (avgComp < -0.05 || short > multi) {
+      advice = "<b>整体偏空/谨慎。</b>空头信号占优，建议控制仓位、以防御性板块为主，等待评分转强后再加仓。";
+    } else {
+      advice = "<b>结构分化。</b>多空力量均衡，建议按板块择优：关注评分高、Sharpe·2025→ 为正的龙头；回避最弱评分板块。";
+    }
+    // 追加最/最差板块
+    if (best && worstSec) {
+      advice += " 当前<span class=\"hl\">最强：" + best.name + " " + (best.avg > 0 ? "+" : "") + best.avg.toFixed(2) + "</span>" +
+        "，<span class=\"hl\">最弱：" + worstSec.name + " " + worstSec.avg.toFixed(2) + "</span>。";
+    }
+    $("advicetxt").innerHTML = advice;
+
+    // 板块表
+    var maxBar = 0.001;
+    secs.forEach(function (s) { maxBar = Math.max(maxBar, Math.abs(s.avg || 0)); });
+    $("sectable").innerHTML = "<thead><tr><th>板块</th><th>只数</th><th>平均评分</th><th>偏多占比</th><th>Sharpe 多·25→</th><th>YTD</th></tr></thead><tbody>" +
+      secs.map(function (s) {
+        var w = Math.round(Math.abs(s.avg || 0) / maxBar * 44);
+        var bar = '<span class="bar"><i class="' + (s.avg < 0 ? "neg" : "") + '" style="' +
+          (s.avg < 0 ? "right:50%;width:" + w + "%" : "left:50%;width:" + w + "%") + '"></i></span>';
+        return "<tr><td>" + s.name + "</td><td class=\"num\">" + s.n + "</td>" +
+          '<td class="num"><b>' + (s.avg == null ? "—" : (s.avg > 0 ? "+" : "") + s.avg.toFixed(2)) + "</b> " + bar + "</td>" +
+          '<td class="num">' + Math.round(s.bull * 100) + "%</td>" +
+          '<td class="num ' + cls(s.sharpe) + '">' + fmt(s.sharpe, 2) + "</td>" +
+          '<td class="num ' + cls(s.ytd) + '">' + pctf(s.ytd, 1) + "</td></tr>";
+      }).join("") + "</tbody>";
   }
 
   function renderTable() {
@@ -218,7 +302,7 @@
   }
 
   function renderBar() {
-    Array.prototype.forEach.call(document.querySelectorAll("#rkbar .tab"), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll("#ctrls .tab"), function (b) {
       if (b.dataset.sort) b.classList.toggle("on", b.dataset.sort === S.sort);
       if (b.dataset.filter) b.classList.toggle("on", b.dataset.filter === S.filter);
       if (b.dataset.mvf) b.classList.toggle("on", +b.dataset.mvf === S.mvFloor);
@@ -230,6 +314,7 @@
     renderBar();
     renderTable();
     renderKpis(rows);
+    renderSummary(rows);
   }
 
   // ------------------------------------------------------------------ 存储
@@ -310,7 +395,7 @@
       var div = document.createElement("div");
       div.id = "stalenote";
       div.innerHTML = msg;
-      $("rkbar").parentNode.insertBefore(div, $("rkbar"));
+      $("ctrls").parentNode.insertBefore(div, $("ctrls"));
       setStatus("快照未更新（" + gen + "）");
     } else {
       setStatus("已刷新 · 行情至 " + (d.asof || "—"));
@@ -318,7 +403,7 @@
   }
 
   // ------------------------------------------------------------------ 事件
-  Array.prototype.forEach.call(document.querySelectorAll("#rkbar .tab"), function (b) {
+  Array.prototype.forEach.call(document.querySelectorAll("#ctrls .tab"), function (b) {
     b.onclick = function () {
       if (b.dataset.sort) {
         var k = b.dataset.sort;
