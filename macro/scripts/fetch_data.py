@@ -355,23 +355,29 @@ def build_hist():
     codes = ["sh000001", "sh000300", "hkHSI", "hkHSTECH", "usINX", "usNDX", "usIXIC"]
     out = {}
     for code in codes:
-        host = "usfqkline" if code.startswith("us") else "fqkline"
-        url = f"https://web.ifzq.gtimg.cn/appstock/app/{host}/get?param={code},day,,,160,qfq"
-        try:
-            r = _session.get(url, timeout=20)
-            js = r.json()
-            node = (js.get("data") or {}).get(code) or {}
-            rows = node.get("day") or node.get("qfqday") or []
-            pts = []
-            for row in rows:
-                try:
-                    pts.append([row[0], float(row[2])])
-                except Exception:
-                    continue
-            if pts:
-                out[code] = pts[-160:]
-        except Exception:
-            continue
+        if code.startswith("us"):
+            url = f"https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param={code},day,,,160,qfq"
+        elif code.startswith("hk"):
+            url = f"https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param={code},day,,,160,qfq"
+        else:
+            url = f"https://web.ifzq.gtimg.cn/appstock/app/kline/kline?param={code},day,,,160"
+        for attempt in range(2):
+            try:
+                r = _session.get(url, timeout=20)
+                js = r.json()
+                node = (js.get("data") or {}).get(code) or {}
+                rows = node.get("day") or node.get("qfqday") or []
+                pts = []
+                for row in rows:
+                    try:
+                        pts.append([row[0], float(row[2])])
+                    except Exception:
+                        continue
+                if pts:
+                    out[code] = pts[-160:]
+                    break
+            except Exception:
+                time.sleep(1.0)
     return out
 
 
@@ -478,7 +484,17 @@ def main():
     quotes = build_quotes()
     dxy, cross, ecb_cny = build_fx()
     cny = build_cny() or ecb_cny
+
+    # 日线序列：抓取失败时沿用上一次快照，避免动量类规则整体失效
+    prev_hist = {}
+    try:
+        with open(os.path.abspath(args.out), encoding="utf-8") as fh:
+            prev_hist = json.load(fh).get("hist") or {}
+    except Exception:
+        pass
     hist = build_hist()
+    for _k, _v in prev_hist.items():
+        hist.setdefault(_k, _v)
     derived = build_derived(ind)
 
     now_utc = datetime.now(timezone.utc)
