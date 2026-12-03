@@ -271,7 +271,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
      权重按 IC 绝对值归一、方向按 IC 符号决定——主导项是<b>低波动</b>（特质波动、60 日已实现波动、ATR、最大单日涨幅）、
      <b>低非流动性</b>（Amihud）与 <b>12-1 动量</b>，20 日动量与量比在港股周度维度上几乎无信息已被剔除。
      设「可投资性闸门」（日均成交 ≥ 1 亿港元），<b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价，
-     并叠加<b>趋势过滤</b>（基准跌破 40 周均线转空仓）。</p>
+     <b>常满仓、不做择时</b>（趋势过滤只作为风险提示展示，不触发空仓）。</p>
   <div id="lo" style="margin-top:18px"></div>
 </section>
 
@@ -458,7 +458,9 @@ $("#disc").innerHTML = `<b>方法与风险披露</b><br>
 ② 本页「配对推荐」用<b>滚动收益率 β</b>（跨时间可比，适合看「现在贵不贵」），「今日建仓」与「实盘台账」用<b>价格水平 β</b>（回测验证过的那套）——两者口径不同，同一对股票的 z 值可能不一样，这是设计而非 bug。<br>
 ③ Long-only 已从「7 项人工权重」换成 <b>43 个因子的 IC 检验 + 数据驱动合成</b>：低波动（idiovol60 / rv60 / atr / maxret）与低非流动性（amihud）合计约 49% 权重，
      12-1 动量与做空拥挤度提供第二层信息；20 日动量、量比、OBV 斜率的 IC 接近 0 已被剔除。五分位年化 ${btQ} 仍<b>不单调</b>——
-     全市场横截面打分的天花板就在这里，真正贡献超额的是「训练段筛因子 + 逆波动加权 + 基准跌破 40 周均线转空仓」这套组合构造。<br>
+     全市场横截面打分的天花板就在这里，真正贡献超额的是「训练段筛因子 + 逆波动加权」这套组合构造。
+     <b>实盘按你的要求常满仓、不做择时</b>，所以上线的是 I（逆波动率加权）；带趋势过滤的 K 在表里保留为研究对照，
+     它的 Sharpe 1.29 是「加了一个择时开关」的成绩，开关目前是关的。<br>
      ③b 因子权重与方向只用<b>训练段</b>（2023-12 ~ 2025-09）决定，测试段（2025-09 ~ 2026-11）完全没参与决策：
      该段全池等权基准年化 <b>-30.0%</b>、最大回撤 -38.6%，而策略超额 <b>+47.9%</b>（信息比 2.30）。贪心前向选择方案在训练段 Sharpe 2.28、测试段 -0.99，已作为过拟合样本明确弃用。<br>
 ④ 港股卖空需借券，且 SFC 空头申报为周频、天然滞后约一周；实际借券费率（尤其小盘股、高淡仓拥挤股）可能吞掉价差收益，未计入融券费、印花税与冲击成本。<br>
@@ -742,16 +744,17 @@ function renderLO() {
     const on = RG.risk_on;
     h += `<div class="card pad" style="margin-bottom:14px;border-left:4px solid ${on ? "var(--long)" : "var(--short)"}">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <span class="tag" style="background:${on ? "rgba(200,50,43,.10)" : "rgba(31,138,95,.12)"};color:${on ? "var(--long)" : "var(--short)"};font-weight:700;font-size:12.5px">
-          趋势过滤 · ${on ? "可持仓 RISK-ON" : "建议空仓 RISK-OFF"}</span>
+        <span class="tag" style="background:${on ? "rgba(200,50,43,.10)" : "rgba(210,140,40,.14)"};color:${on ? "var(--long)" : "#9a6410"};font-weight:700;font-size:12.5px">
+          市场风险 · ${on ? "RISK-ON（基准在均线上方）" : "RISK-OFF（基准在均线下方）"}</span>
         <span style="font-size:12.5px;color:var(--ink2)">全池等权基准 <b class="mono">${f2(RG.bench, 3)}</b>
           vs 40 周均线 <b class="mono">${f2(RG.ma, 3)}</b>
           （偏离 <b class="${cls(RG.gap)}">${sgn(RG.gap, 1)}%</b>）</span>
       </div>
       <div style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.75">
-        ${on ? "基准在 40 周均线上方，long-only 可按榜单正常建仓。"
-        : `基准已跌破 40 周均线 <b>${Math.abs(RG.gap).toFixed(1)}%</b>，按回测验证过的规则，long-only 应<b>转空仓</b>。
-           下面这份榜单回答的是「如果必须持有，选谁」，不是「现在该买」。该规则把全周期最大回撤从 -25.5% 压到 -14.4%。`}
+        ${on ? "基准在 40 周均线上方，属于正常做多环境。"
+        : `基准在 40 周均线下方 <b>${Math.abs(RG.gap).toFixed(1)}%</b>，<b>风险偏高</b>。
+           按你的要求，Long-Only <b>常满仓</b>、不做择时，下面这份榜单就是当前实际持有的名单（每板块前 3、共 33 只）。
+           提醒一句：回测里如果给这条策略加上「跌破均线转空仓」的开关，全周期 Sharpe 会从 0.74 升到 1.29、年化从 14.2% 升到 22.3%——这个开关现在是关的，选择权在你。`}
       </div></div>`;
   }
   h += `<div class="card pad" style="margin-bottom:6px;font-size:12.5px;color:var(--ink2)">
@@ -1271,7 +1274,7 @@ function renderBT() {
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr))">
         <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">上线方案</div>
           <div style="font-size:15px;font-weight:700;margin-top:4px">${esc(dp.pick || "-")}</div>
-          <div class="mut" style="font-size:11px;margin-top:3px">${dp.build && dp.build.trend ? "含趋势过滤" : "等权持有"}${dp.build && dp.build.wmode === "invvol" ? " · 逆波动加权" : ""}</div></div>
+          <div class="mut" style="font-size:11px;margin-top:3px">${dp.build && dp.build.wmode === "invvol" ? "逆波动加权" : "等权"}${dp.build && dp.build.trend ? " · 含趋势过滤" : " · 常满仓"}</div></div>
         <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">全样本年化</div>
           <div style="font-size:19px;font-weight:700;margin-top:4px" class="${cls(p2.ann)}">${sgn(p2.ann, 1)}%</div></div>
         <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">Sharpe</div>
@@ -1626,19 +1629,20 @@ function renderPOS() {
         规则：开仓 |z|≥${pm.entry_z}（次新股 1.6）且<b>配对 alpha ≥ 0.30</b>；平仓 价差回到 ${pm.exit_z}σ /
         亏损 ${(pm.ls_sl * 100).toFixed(0)}% / 持有 ${pm.ls_maxhold} 日（3 周）。
         做多单笔 ${(pm.lo_w * 100).toFixed(0)}%、配对每对 ${(pm.ls_w * 100).toFixed(0)}%，
-        含双边 ${(pm.cost * 1e4).toFixed(0)}bp 成本；LO 另受趋势过滤约束。</div>
+        含双边 ${(pm.cost * 1e4).toFixed(0)}bp 成本；LO <b>常满仓、不做择时</b>。</div>
     </div>
   </div>`;
 
   const RGP = (D.lofac || {}).regime;
   if (RGP && !RGP.risk_on) {
-    h += `<div class="card pad" style="margin-bottom:14px;border-left:4px solid var(--short)">
+    h += `<div class="card pad" style="margin-bottom:14px;border-left:4px solid #d28c28">
       <div style="font-size:12.5px;color:var(--ink2);line-height:1.8">
-        <b>Long-Only 当前空仓，这是规则触发的，不是故障。</b>
-        全池等权基准 <b class="mono">${f2(RGP.bench, 3)}</b> 已跌破 40 周均线 <b class="mono">${f2(RGP.ma, 3)}</b>
-        （偏离 <b class="${cls(RGP.gap)}">${sgn(RGP.gap, 1)}%</b>），按回测验证过的趋势过滤规则，
-        long-only 转空仓、不再新开仓，原有仓位在触发当日以均价平掉（平仓原因记为「趋势过滤转空仓」）。
-        Long-Short 配对是市场中性，不受该规则影响，照常运行。</div></div>`;
+        <b>Long-Only 常满仓运行中，但当前处于高风险区间。</b>
+        全池等权基准 <b class="mono">${f2(RGP.bench, 3)}</b> 在 40 周均线 <b class="mono">${f2(RGP.ma, 3)}</b> 下方
+        <b class="${cls(RGP.gap)}">${sgn(RGP.gap, 1)}%</b>。按你的要求，Long-Only 已<b>关闭趋势过滤、始终满仓</b>，
+        不会因为均线信号转空仓；这意味着它会完整承受这段下跌的 beta。
+        Long-Short 是市场中性，不受影响。
+        <span class="mut">（对照：同一套选股若加上「跌破均线转空仓」的开关，全周期 Sharpe 0.74 → 1.29、年化 14.2% → 22.3%、最大回撤 -18.5% → -14.4%。开关目前是关的。）</span></div></div>`;
   }
   h += `<div class="note" style="margin-bottom:16px">
     <b>这一页只记实盘。</b>起点 ${P.start_date || P.first_batch}，此前无任何仓位，净值从 1.000 起算。
