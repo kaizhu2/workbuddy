@@ -21,9 +21,14 @@ def fetch_batch(batch):
             code, f = m.group(1), m.group(2).split("~")
             if len(f) > 45:
                 try:
-                    out[code] = float(f[45])  # 总市值，亿港元
+                    cap = float(f[45])           # 总市值，亿港元
                 except ValueError:
-                    pass
+                    cap = 0.0
+                try:
+                    amt = float(f[37]) / 1e8     # 成交额：港元 -> 亿港元
+                except ValueError:
+                    amt = 0.0
+                out[code] = (cap, amt)
         return out
     except Exception:
         return {}
@@ -37,7 +42,7 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
 
 ind_mcap = defaultdict(float)
 ind_count = defaultdict(int)
-for code, cap in mcap_by_code.items():
+for code, (cap, amt) in mcap_by_code.items():
     if code in universe:
         ind = universe[code][1]
         ind_mcap[ind] += cap
@@ -45,6 +50,9 @@ for code, cap in mcap_by_code.items():
 
 D["mcap"] = {ind: round(v, 1) for ind, v in ind_mcap.items()}
 D["mcapN"] = {ind: ind_count[ind] for ind in ind_mcap}
+# 个股级别数据，供展开成分股使用：[总市值(亿港元), 日成交额(亿港元)]
+D["mcapStock"] = {code: [round(cap, 3), round(amt, 4)]
+                  for code, (cap, amt) in mcap_by_code.items() if code in universe}
 
 with open(path, "w") as f:
     f.write("window.CROWD_DATA=")

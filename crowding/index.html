@@ -106,6 +106,17 @@ h3{font-size:14px;margin:0 0 8px}
   background:#eef1f4;color:var(--ink2);cursor:pointer;user-select:none}
 .pill:hover{background:#e3e6ea}
 .pill.on{background:var(--ink);color:#fff}
+/* expandable mcap rows */
+.mcap-row{cursor:pointer}
+.mcap-row:hover td{background:#f7f9fb}
+.mcap-row .caret{display:inline-block;width:12px;color:var(--ink4);font-size:10px;transition:transform .15s}
+.mcap-row.open .caret{transform:rotate(90deg)}
+.detail-row td{padding:0;background:#fbfcfd;border-bottom:1px solid var(--line)}
+.detail-inner{padding:10px 14px 12px 34px}
+.detail-inner table{font-size:11px}
+.detail-inner th,.detail-inner td{padding:4px 8px;border-bottom:1px solid var(--line2)}
+.detail-inner th{background:transparent;color:var(--ink3);position:static}
+.detail-inner code{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--blue);font-size:11px}
 .btn{border:1px solid var(--line);background:#fff;color:var(--ink2);padding:6px 12px;border-radius:7px;
   font:inherit;font-size:12px;cursor:pointer;transition:.15s;font-weight:500}
 .btn:hover{border-color:var(--ink3);color:var(--ink)}
@@ -250,8 +261,8 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
     <div class="controls">
       <div class="smooth-ctl">
         <span>平滑窗口</span>
-        <input type="range" id="ind-smooth" min="1" max="22" value="5" step="1">
-        <b id="ind-smooth-v">5</b><span>天</span>
+        <input type="range" id="ind-smooth" min="1" max="22" value="10" step="1">
+        <b id="ind-smooth-v">10</b><span>天</span>
         <span class="pill" data-s="1">不平滑</span>
         <span class="pill" data-s="5">5日</span>
         <span class="pill" data-s="10">10日</span>
@@ -322,8 +333,8 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
     <div class="controls">
       <div class="smooth-ctl">
         <span>平滑窗口</span>
-        <input type="range" id="theme-smooth" min="1" max="22" value="5" step="1">
-        <b id="theme-smooth-v">5</b><span>天</span>
+        <input type="range" id="theme-smooth" min="1" max="22" value="10" step="1">
+        <b id="theme-smooth-v">10</b><span>天</span>
         <span class="pill" data-s="1">不平滑</span>
         <span class="pill" data-s="5">5日</span>
         <span class="pill" data-s="10">10日</span>
@@ -429,7 +440,7 @@ function smooth(arr, n){
   }
   return out;
 }
-let indSmooth=5, themeSmooth=5;
+let indSmooth=10, themeSmooth=10;
 function fmtPct(x,d){ return (x*100).toFixed(d===undefined?2:d)+"%"; }
 function fmtAmt(x){ // 万港元 -> 亿港元
   if(x>=1e8) return (x/1e8).toFixed(2)+" 万亿";
@@ -555,7 +566,7 @@ function renderOverview(){
   state+=`${coldSec.slice(0,3).join("、")} 交易显著降温。`;
   document.getElementById("market-state").innerHTML=state;
 
-  // 子行业市值与成交表（单位：亿港元）
+  // 子行业市值与成交表（单位：亿港元），点击行展开成分股
   const mcapTbody=document.querySelector("#t-mcap tbody");
   if(mcapTbody && D.mcap){
     const rows=[...IND_NAMES].map(ind=>{
@@ -563,11 +574,36 @@ function renderOverview(){
       const amtY=IND[ind].a[N-1]/1e4; // 万港元 -> 亿港元
       return {ind,sec:IND[ind].s,cap,amtY,n,turn:cap>0?amtY/cap*100:0};
     }).sort((a,b)=>b.cap-a.cap);
-    mcapTbody.innerHTML=rows.map(r=>`<tr>
-      <td><b>${r.ind}</b></td><td class="muted">${r.sec}</td>
-      <td class="num">${r.cap.toFixed(0)}</td>
-      <td class="num">${r.amtY.toFixed(1)}</td>
-      <td class="num">${r.turn.toFixed(2)}%</td><td class="num">${r.n}</td></tr>`).join("");
+    mcapTbody.innerHTML=rows.map((r,ri)=>{
+      // 该行业成分股，按市值降序
+      const stocks=Object.keys(UNIV).filter(c=>UNIV[c][1]===r.ind).map(c=>{
+        const ms=D.mcapStock&&D.mcapStock[c]||[0,0];
+        return {code:c,name:UNIV[c][0],cap:ms[0],amt:ms[1]};
+      }).sort((a,b)=>b.cap-a.cap);
+      const detail=stocks.map(s=>`<tr>
+        <td><code>${s.code}</code></td><td>${s.name}</td>
+        <td class="num">${s.cap.toFixed(1)}</td>
+        <td class="num">${s.amt.toFixed(2)}</td>
+        <td class="num">${s.cap>0?(s.amt/s.cap*100).toFixed(2)+"%":"—"}</td></tr>`).join("");
+      return `<tr class="mcap-row" data-r="${ri}"><td><span class="caret">▶</span><b>${r.ind}</b></td>
+        <td class="muted">${r.sec}</td>
+        <td class="num">${r.cap.toFixed(0)}</td>
+        <td class="num">${r.amtY.toFixed(1)}</td>
+        <td class="num">${r.turn.toFixed(2)}%</td><td class="num">${r.n}</td></tr>
+        <tr class="detail-row" data-d="${ri}" style="display:none"><td colspan="6"><div class="detail-inner">
+          <table><thead><tr><th>代码</th><th>名称</th><th class="num">市值(亿)</th>
+            <th class="num">日成交额(亿)</th><th class="num">成交/市值</th></tr></thead>
+            <tbody>${detail}</tbody></table>
+        </div></td></tr>`;
+    }).join("");
+    mcapTbody.querySelectorAll(".mcap-row").forEach(row=>{
+      row.onclick=()=>{
+        const ri=row.dataset.r;
+        const det=mcapTbody.querySelector(`.detail-row[data-d="${ri}"]`);
+        const open=row.classList.toggle("open");
+        det.style.display=open?"":"none";
+      };
+    });
   }
 
   // overview bar chart: centered at 50%
@@ -602,6 +638,14 @@ function renderOverview(){
 // =====================================================================
 // INDUSTRY PAGE
 // =====================================================================
+// 勾选状态持久化到 localStorage
+const SEL_KEY="crowd_sel_v1";
+function saveSel(){
+  try{ localStorage.setItem(SEL_KEY,JSON.stringify({ind:[...selInd],theme:[...selTheme]})); }catch(e){}
+}
+function loadSel(){
+  try{ return JSON.parse(localStorage.getItem(SEL_KEY)||"null"); }catch(e){ return null; }
+}
 const selInd=new Set();
 function renderIndPicks(){
   const box=document.getElementById("ind-picks");
@@ -623,7 +667,7 @@ function renderIndPicks(){
   });
   box.innerHTML=h;
   box.querySelectorAll("input").forEach(cb=>{
-    cb.onchange=()=>{ cb.checked?selInd.add(cb.value):selInd.delete(cb.value); updateIndCount(); renderIndCharts(); };
+    cb.onchange=()=>{ cb.checked?selInd.add(cb.value):selInd.delete(cb.value); saveSel(); updateIndCount(); renderIndCharts(); };
   });
   updateIndCount();
 }
@@ -734,7 +778,7 @@ function renderThemeChips(){
       const id=+b.dataset.id;
       themes=themes.filter(t=>t.id!==id);
       selTheme.delete(id); delete themeSeries[id];
-      saveThemes(); renderThemeChips(); renderThemePicks(); renderThemeCharts();
+      saveThemes(); saveSel(); renderThemeChips(); renderThemePicks(); renderThemeCharts();
     };
   });
 }
@@ -745,7 +789,7 @@ function renderThemePicks(){
     <span class="nm">${t.name}</span><span class="v">${t.codes.length}只</span></label>`).join("");
   box.querySelectorAll("input").forEach(cb=>{
     cb.onchange=()=>{ cb.checked?selTheme.add(+cb.value):selTheme.delete(+cb.value);
-      document.getElementById("theme-count").textContent="已选 "+selTheme.size; renderThemeCharts(); };
+      saveSel(); document.getElementById("theme-count").textContent="已选 "+selTheme.size; renderThemeCharts(); };
   });
   document.getElementById("theme-count").textContent="已选 "+selTheme.size;
 }
@@ -876,19 +920,19 @@ document.getElementById("theme-add").onclick=async()=>{
   try{
     themeSeries[t.id]=await fetchTheme(t);
     themes.push(t); selTheme.add(t.id);
-    saveThemes();
+    saveThemes(); saveSel();
     document.getElementById("theme-name").value=""; document.getElementById("theme-codes").value="";
     st.className="status ok"; st.textContent=`✓ 已添加「${name}」，${codes.length} 只股票`;
     renderThemeChips(); renderThemePicks(); renderThemeCharts();
   }catch(e){ st.className="status err"; st.textContent="数据拉取失败："+e.message; }
 };
-document.getElementById("theme-all").onclick=()=>{ themes.forEach(t=>selTheme.add(t.id)); renderThemePicks(); renderThemeCharts(); };
-document.getElementById("theme-none").onclick=()=>{ selTheme.clear(); renderThemePicks(); renderThemeCharts(); };
-document.getElementById("ind-all").onclick=()=>{ IND_NAMES.forEach(i=>selInd.add(i)); renderIndPicks(); renderIndCharts(); };
-document.getElementById("ind-none").onclick=()=>{ selInd.clear(); renderIndPicks(); renderIndCharts(); };
+document.getElementById("theme-all").onclick=()=>{ themes.forEach(t=>selTheme.add(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
+document.getElementById("theme-none").onclick=()=>{ selTheme.clear(); saveSel(); renderThemePicks(); renderThemeCharts(); };
+document.getElementById("ind-all").onclick=()=>{ IND_NAMES.forEach(i=>selInd.add(i)); saveSel(); renderIndPicks(); renderIndCharts(); };
+document.getElementById("ind-none").onclick=()=>{ selInd.clear(); saveSel(); renderIndPicks(); renderIndCharts(); };
 document.getElementById("ind-top").onclick=()=>{
   selInd.clear(); [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
-  renderIndPicks(); renderIndCharts();
+  saveSel(); renderIndPicks(); renderIndCharts();
 };
 document.getElementById("btn-update").onclick=incrementalUpdate;
 document.getElementById("metric-sel").onchange=e=>{
@@ -918,10 +962,21 @@ bindSmooth("theme-smooth","theme-smooth-v","#p-theme .pill",n=>{ themeSmooth=n; 
 // init
 updateTitles();
 renderOverview();
-// default select top 10 industries
-[...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
+loadThemes();          // 先载入主题（供主题勾选恢复使用）
+const savedSel=loadSel();
+if(savedSel && Array.isArray(savedSel.ind)){
+  savedSel.ind.forEach(i=>{ if(IND_NAMES.includes(i)) selInd.add(i); });
+}else{
+  // 首次访问：默认选拥挤 TOP10
+  [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
+}
+if(savedSel && Array.isArray(savedSel.theme)){
+  savedSel.theme.forEach(id=>{ if(themes.some(t=>t.id===id)) selTheme.add(id); });
+}else{
+  themes.forEach(t=>selTheme.add(t.id));
+}
 renderIndPicks(); renderIndCharts();
-loadThemes(); renderThemeChips(); renderThemePicks(); renderThemeCharts();
+renderThemeChips(); renderThemePicks(); renderThemeCharts();
 setTimeout(resizeAll,100);
 
 })();
