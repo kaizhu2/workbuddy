@@ -55,6 +55,9 @@ h3{font-size:14px;margin:0 0 8px}
 .tag.L1S{background:#eef7f1;color:#2c6b45;border:1px dashed #9dc7ae}
 .tag.lo{background:rgba(200,50,43,.08);color:var(--long)}
 .tag.sh{background:rgba(31,138,95,.09);color:var(--short)}
+.tag.hold{background:rgba(200,50,43,.10);color:var(--long);border:1px solid rgba(200,50,43,.22)}
+.tag.cand{background:#f4f6f8;color:var(--ink3);border:1px solid var(--line)}
+.tag.warn2{background:#fff4e2;color:#9a6410;border:1px solid #f0d9b0}
 .pos{color:var(--long)} .neg{color:var(--short)} .mut{color:var(--ink3)}
 .grid{display:grid;gap:14px}
 .hr{height:1px;background:var(--line2);margin:16px 0}
@@ -266,8 +269,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
 <!-- ============ PAGE 2 板块做多 ============ -->
 <section class="page on" id="p-lo">
-  <h1>11 个 GICS 一级板块 · 当前最适合做多的 3 只</h1>
-  <p class="sub">Long-only 打分已从「7 项人工权重」换成<b>多因子合成</b>：42 个日频因子做 IC 检验后保留 22 个，
+  <h1>11 个 GICS 一级板块 · 每板块最适合做多的 3 只（共 33 只）</h1>
+  <p class="sub">Long-only 打分已从「7 项人工权重」换成<b>多因子合成</b>：43 个日频因子做 IC 检验后保留 13 个，
      权重按 IC 绝对值归一、方向按 IC 符号决定——主导项是<b>低波动</b>（特质波动、60 日已实现波动、ATR、最大单日涨幅）、
      <b>低非流动性</b>（Amihud）与 <b>12-1 动量</b>，20 日动量与量比在港股周度维度上几乎无信息已被剔除。
      设「可投资性闸门」（日均成交 ≥ 1 亿港元），<b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价，
@@ -277,7 +280,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
 <!-- ============ PAGE 3 今日建仓 ============ -->
 <section class="page" id="p-td">
-  <h1>今日可执行清单</h1>
+  <h1>今日清单 · 多空候选与 Long-only 持仓</h1>
   <p class="sub">配对以<b>同一 GICS 一级行业内</b>为主（L1 同二级行业 / L1N 次新股 / L2 兄弟行业与上下游），
      <b>跨一级行业的 L3 只在配对 alpha ≥ 1.0 时才放行</b>——回测里 L3 平均是亏的，只有统计质量与因子共振双高的少数机会值得跨行业下注。
      信号用上一交易日收盘计算，成交价按<b>当日 (H+L+C)/3 均价</b>；目标价为价差 z 回归 0 时两腿的价格，
@@ -290,8 +293,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   <h1>实盘持仓台账 · 双策略</h1>
   <p class="sub">只记实盘，不含历史回填：从首次开账日起，Long-Short 配对与 Long-Only 个股分别记账、分别统计。
      每次更新先用收盘价判断在场仓位该不该平，再登记新一批信号；同一标的只要还在场就不重复建仓。
-     配对限定在<b>同一 GICS 一级行业内</b>，Long-Only <b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价。
-     收益率、Sharpe、回撤全部基于这段真实区间，样本不足时明确标注而不外推。</p>
+     配对以<b>同一 GICS 一级行业内</b>为主（L3 跨行业仅 alpha≥1.0 时放行），Long-Only <b>每周调仓、常满仓</b>，
+     成交价按当日 (H+L+C)/3 均价。收益率、Sharpe、回撤全部基于这段真实区间，样本不足时明确标注而不外推。</p>
   <div id="pos"></div>
 </section>
 
@@ -318,12 +321,16 @@ const RAW = window.MN_DATA;
 const D = { asof: RAW.asof, generated: RAW.generated, meta: RAW.meta, fname: RAW.fname, bt: RAW.bt,
             today: RAW.today, px: RAW.px || {}, pos: RAW.pos || null, flow: RAW.flow || null,
             lofac: RAW.lofac || null, lsfac: RAW.lsfac || null };
+/* LO 组合容量：每个 GICS 一级板块固定 3 只。所有页面共用这一口径。 */
+const LO_SECTORS = Object.keys(RAW.lonly || {}).filter(k => k.indexOf("__") < 0);
+const LO_CAP = LO_SECTORS.length * 3;
 
 /* ---- 图表注册表 ----
    页面用 display:none 隐藏，隐藏容器 clientWidth = 0，
    此时 echarts.init 会按 0 宽度计算，切页后不会自动恢复。
    统一登记实例，切页时对可见容器 resize。 */
 const CH = [];
+const CHQ = [];          // 卡片内迷你图：innerHTML 里的 <script> 不会执行，统一在插入后渲染
 function mkChart(sel) {
   const dom = typeof sel === "string" ? document.querySelector(sel) : sel;
   if (!dom || !window.echarts) return null;
@@ -402,7 +409,12 @@ function reasons(r) {
   if (Math.abs(z) >= 2.0) {
     L.push(`价差 <b>${sgn(z)}σ</b>，处在过去两年 <b>${(s.zp * 100).toFixed(0)}%</b> 分位的极端位置，均值回复压力已经积累（回测中 |z|&gt;2 后 20 日内回归 0.5σ 以内的概率约七成）。`);
   } else {
-    L.push(`价差 <b>${sgn(z)}σ</b>，位于 <b>${(s.zp * 100).toFixed(0)}%</b> 分位，已越过 ${(r.level === "L1N" || r.level === "L1S") ? "1.6σ（次新股）" : "1.5σ"} 开仓阈值但尚未极端，属于「顺势建仓」而非「抓反转」。`);
+    const thr = (r.level === "L1N" || r.level === "L1S") ? 1.6 : 1.5;
+    if (Math.abs(z) >= thr) {
+      L.push(`价差 <b>${sgn(z)}σ</b>，位于 <b>${(s.zp * 100).toFixed(0)}%</b> 分位，已越过 ${thr}σ 开仓阈值但尚未极端，属于「顺势建仓」而非「抓反转」。`);
+    } else {
+      L.push(`价差 <b>${sgn(z)}σ</b>，位于 <b>${(s.zp * 100).toFixed(0)}%</b> 分位，<b>尚未达到 ${thr}σ 开仓阈值</b>（当前 |z|=${Math.abs(z).toFixed(2)}），属于观察级机会，不建议单独作为开仓依据。`);
+    }
   }
   if (r.level === "L1N" || r.level === "L1S") {
     L.push(`<b>这是次新股 / 短历史配对。</b>全样本协整检验对上市不足一年的标的功效偏低，所以这里走的是`
@@ -592,6 +604,7 @@ function render(code, raw) {
       要么因子方向与价差背离，要么对手方没有可借的券。可以切到另一方向看看。</div>`;
   }
   out.innerHTML = h;
+  flushCharts();
 }
 
 function card(r, i, side, otherName) {
@@ -618,6 +631,7 @@ function card(r, i, side, otherName) {
 
   const zpath = sh.lp, zday = sh.lday;
   const cid = "sp" + (side || "x") + i + Math.random().toString(36).slice(2, 7);
+  CHQ.push([cid, zpath, zday, r.z]);
 
   return `<div class="card rec ${g}">
     <div class="rhead">
@@ -660,11 +674,10 @@ function card(r, i, side, otherName) {
     <ul class="reasons">${r.reasons.map(x => `<li>${x}</li>`).join("")}</ul>
     <div class="${(r.alpha != null && r.alpha >= (r.level === "L3" ? 1.0 : 0.3)) ? "ok" : "warn"}">
       ${(r.alpha != null && r.alpha >= (r.level === "L3" ? 1.0 : 0.3))
-        ? `可执行：两腿均可融券，配对 alpha ${sgn(r.alpha)} 已过门槛（${r.level === "L3" ? "L3 需 1.0" : "需 0.30"}）。建议按 5% 名义市值建仓，止损 6%，最长持有 15 个交易日。`
+        ? `可执行：对手方腿可融券，配对 alpha ${sgn(r.alpha)} 已过门槛（${r.level === "L3" ? "L3 需 1.0" : "需 0.30"}）。建议按 5% 名义市值建仓，止损 6%，最长持有 15 个交易日。`
         : `观察：配对 alpha ${r.alpha == null ? "缺失" : sgn(r.alpha)} 未达开仓门槛，仅统计层面成立，不会进「今日建仓」。`}
     </div>
-  </div>
-  <script>(function(){setTimeout(function(){miniChart("${cid}",${JSON.stringify(zpath)},${JSON.stringify(zday)},${r.z});},30)})();<\/script>`;
+  </div>`;
 }
 
 function tplCard(r, i, side) {
@@ -675,6 +688,12 @@ function tplCard(r, i, side) {
   return card(o, i, side, "");
 }
 
+function flushCharts() {
+  while (CHQ.length) {
+    const a = CHQ.shift();
+    setTimeout(() => miniChart(a[0], a[1], a[2], a[3]), 30);
+  }
+}
 function miniChart(id, path, days, z) {
   const dom = document.getElementById(id); if (!dom || !window.echarts) return;
   const ch = mkChart(dom);
@@ -736,6 +755,24 @@ function loReason(p, meta) {
   }
   return L;
 }
+/* ---- LO 组合口径的唯一来源 ----
+   榜单（RAW.lonly）= 今日候选：每板块 3 只；
+   账本（pos.st, st=1）= 实际持仓：开仓日快照 + 替换规则，可能与今日榜单不同。
+   所有页面都用这两个函数取数，避免各页各算一套。 */
+function loHeldRows() {
+  if (!D.pos) return [];
+  return posRows().filter(e => e.op === 1 && e.st === 1);
+}
+function loRosterMap() {
+  const m = {};
+  LO_SECTORS.forEach(sec => {
+    (RAW.lonly[sec] || []).forEach((p, i) => {
+      m[p.code] = { sec, rank: i + 1, score: p.score };
+    });
+  });
+  return m;
+}
+
 function renderLO() {
   const LO = RAW.lonly;
   const secs = Object.keys(LO).filter(k => k.indexOf("__") < 0);
@@ -755,10 +792,46 @@ function renderLO() {
       <div style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.75">
         ${on ? "基准在 40 周均线上方，属于正常做多环境。"
         : `基准在 40 周均线下方 <b>${Math.abs(RG.gap).toFixed(1)}%</b>，<b>风险偏高</b>。
-           按你的要求，Long-Only <b>常满仓</b>、不做择时，下面这份榜单就是当前实际持有的名单（每板块前 3、共 33 只）。
+           按你的要求，Long-Only <b>常满仓</b>、不做择时。下面是今日候选榜（每板块前 3、共 ${LO_CAP} 只），
+           账本实际持有 ${loHeldRows().length} 只，两者的逐只对账见下方「组合口径」卡片。
            提醒一句：回测里如果给这条策略加上「跌破均线转空仓」的开关，全周期 Sharpe 会从 0.74 升到 1.29、年化从 14.2% 升到 22.3%——这个开关现在是关的，选择权在你。`}
       </div></div>`;
   }
+  const held = loHeldRows();
+  const heldSet = new Set(held.map(x => x.lc));
+  const rosterCodes = [];
+  secs.forEach(s => (LO[s] || []).forEach(p => rosterCodes.push(p.code)));
+  const rosterSet = new Set(rosterCodes);
+  const onlyHeld = held.filter(x => !rosterSet.has(x.lc));
+  const onlyRoster = rosterCodes.filter(c => !heldSet.has(c));
+  const nmOf = c => (D.uni[c] && D.uni[c].n) || c;
+
+  h += `<div class="card pad" style="margin-bottom:14px">
+    <div style="display:flex;gap:26px;flex-wrap:wrap;align-items:flex-end">
+      <div><div class="mut" style="font-size:11px">组合口径</div>
+        <div style="font-size:19px;font-weight:700">${secs.length} 板块 × 3 只 = ${LO_CAP} 只</div></div>
+      <div><div class="mut" style="font-size:11px">单只权重 / 满仓敞口</div>
+        <div style="font-size:19px;font-weight:700">3% / ${LO_CAP * 3}%</div></div>
+      <div><div class="mut" style="font-size:11px">账本持有</div>
+        <div style="font-size:19px;font-weight:700">${held.length} 只</div></div>
+      <div><div class="mut" style="font-size:11px">榜单与账本重合</div>
+        <div style="font-size:19px;font-weight:700">${rosterCodes.filter(c => heldSet.has(c)).length} / ${LO_CAP}</div></div>
+    </div>
+    <div class="mut" style="font-size:12px;margin-top:9px;line-height:1.8">
+      ${LO_CAP} 只不是「${LO_CAP} 个想法」，而是<b>固定容量</b>：每个一级板块只取评分最高的 3 只，单只 3%，
+      ${secs.length} 个板块各 ${3 * 3}%（3 只 × 3%）合计 ${secs.length * 3 * 3}%。这样单只股票对组合的最大伤害不超过 3%，单一板块不超过 9%；
+      代价是分散度高、跟踪成本高。策略<b>常满仓、不做择时</b>，所以这 ${LO_CAP} 只是当前组合的<b>目标持仓</b>；
+      账本实际持有 ${held.length} 只，其中 ${rosterCodes.filter(c => heldSet.has(c)).length} 只与今日榜单重合${(onlyHeld.length || onlyRoster.length) ? "，差额见下方对账" : "，逐只一致"}。
+      <span class="mut">如果只想拿 ${secs.length} 只，可以改成「每板块 1 只、单只 ${(99 / secs.length).toFixed(0)}%」；但那是另一套集中度假设，当前上线并回测的是 3 只版本。</span>
+    </div>
+    ${(onlyHeld.length || onlyRoster.length) ? `<div class="warn" style="margin-top:10px;line-height:1.85">
+      <b>榜单 ≠ 账本，这是替换规则的结果，不是数据错位。</b>
+      账本在开仓日按当日快照建仓；之后只有「新标的比板块内最弱持仓高 1 分」才换股，榜单则每天重算。
+      ${onlyHeld.length ? `<br>账本持有、但不在今日榜单前 3：<b>${onlyHeld.map(x => `${x.lc} ${esc(x.ln)}`).join("、")}</b>（仍持有，等替换信号）` : ""}
+      ${onlyRoster.length ? `<br>今日榜单前 3、但账本未持有：<b>${onlyRoster.map(c => `${c} ${esc(nmOf(c))}`).join("、")}</b>（候选，尚未触发替换）` : ""}
+    </div>` : `<div class="ok" style="margin-top:10px">榜单与账本逐只一致（${LO_CAP}/${LO_CAP}），无需对账。</div>`}
+  </div>`;
+
   h += `<div class="card pad" style="margin-bottom:6px;font-size:12.5px;color:var(--ink2)">
     板块按 <b>60 日相对强度分位</b> 从强到弱排列。同一板块内的 3 只按 long-only 综合评分排序；
     分数为负说明「该板块里最好的标的也还不够好」——这本身是有价值的信息，不要强行买入。</div>`;
@@ -776,9 +849,10 @@ function renderLO() {
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">`;
     picks.forEach((p, i) => {
       const L = loReason(p, m);
+      const isHeld = heldSet.has(p.code);
       h += `<div class="pick">
         <div class="ph">
-          <div><div class="nm">${esc(p.name)}</div><div class="cd">${p.code} · ${esc(p.industry)}</div></div>
+          <div><div class="nm">${esc(p.name)} ${(onlyHeld.length || onlyRoster.length) ? `<span class="tag ${isHeld ? "hold" : "cand"}" style="vertical-align:2px">${isHeld ? "账本持有" : "候选"}</span>` : ""}</div><div class="cd">${p.code} · ${esc(p.industry)}</div></div>
           <div class="sc ${cls(p.score)}">${f2(p.score, 1)}</div>
         </div>
         <div class="fact">
@@ -971,30 +1045,65 @@ function tgt(code, move) {
 }
 function renderTD() {
   const T = D.today;
-  let h = `<div class="card pad" style="margin-bottom:16px;display:flex;gap:26px;flex-wrap:wrap;align-items:center">
+  const heldLO = loHeldRows();
+  const loOpen = D.pos ? D.pos.stats.LO.n_open : heldLO.length;
+  const loGross = D.pos ? D.pos.stats.LO.gross : 0;
+  const lsOpen = D.pos ? D.pos.stats.LS.n_open : 0;
+  const loFree = Math.max(LO_CAP - loOpen, 0);
+  const pairAlpha = p => (p.alpha != null ? p.alpha : p.adv);
+  const passPairs = T.pairs.filter(p => pairAlpha(p) != null && pairAlpha(p) >= (p.level === "L3" ? 1.0 : 0.30));
+  const watchPairs = T.pairs.length - passPairs.length;
+  let h = `<div class="card pad" style="margin-bottom:16px;display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start">
     <div><div class="mut" style="font-size:11px">信号日（收盘）</div><div style="font-size:19px;font-weight:700">${D.asof}</div></div>
     <div><div class="mut" style="font-size:11px">建议成交价</div><div style="font-size:19px;font-weight:700">次日均价</div></div>
-    <div><div class="mut" style="font-size:11px">配对信号</div><div style="font-size:19px;font-weight:700">${T.pairs.length} 对</div></div>
-    <div><div class="mut" style="font-size:11px">Long-only 首选</div><div style="font-size:19px;font-weight:700">${T.longonly.length} 只</div></div>
+    <div><div class="mut" style="font-size:11px">配对候选</div>
+      <div style="font-size:19px;font-weight:700">${T.pairs.length} 对
+        <span class="mut" style="font-size:11px;font-weight:500">过门槛 ${passPairs.length} 对 · 观察 ${watchPairs} 对 · 账本已建 ${lsOpen} 对</span></div></div>
+    <div><div class="mut" style="font-size:11px">Long-only 持仓</div>
+      <div style="font-size:19px;font-weight:700">${loOpen} 只
+        <span class="mut" style="font-size:11px;font-weight:500">容量 ${LO_CAP} · 敞口 ${(loGross * 100).toFixed(0)}%</span></div></div>
+    <div><div class="mut" style="font-size:11px">LO 今日可用名额</div>
+      <div style="font-size:19px;font-weight:700">${loFree} 只
+        <span class="mut" style="font-size:11px;font-weight:500">${loFree ? "未满仓" : "已满仓，不新建"}</span></div></div>
     <div style="margin-left:auto;font-size:12px;color:var(--ink3);max-width:520px;line-height:1.7">
-      口径：<b>固定 β 的价格水平价差</b>，开仓条件 |z|≥1.5（次新股 1.6）且<b>配对 alpha ≥ 0.30</b>。
+      口径：<b>固定 β 的价格水平价差</b>，开仓条件 |z|≥1.5（次新股 1.6）且<b>配对 alpha ≥ 0.30</b>
+      （跨一级行业 L3 需 ≥1.0）；0.30~0.48 只做半仓，≥0.48 才满仓。
       alpha 由配对级因子合成：半衰期倒数、协整强度、两腿动量/波动差、<b>淡仓与净做空流量差</b>等，
       权重按训练段 IC_IR 归一。<br>
       持有 <b>3 ~ 15 个交易日</b>（价差回归到 0.5σ 即平、止损 -6%、最长 3 周）；
-      同一一级行业最多 2 对，同一只股票不做两个方向。
-      本页是<b>全部候选</b>；实盘台账按优先级只取<b>前 5 对</b>建仓（单对 5% 名义、上限 20 对）。</div>
+      同一一级行业最多 2 对，同一只股票不做两个方向。与 Long-Only 持仓重叠的配对会在卡片上标出，
+      执行前需二选一或按净敞口重算。<br>
+      本页是<b>全部候选</b>；实盘台账按优先级只取<b>前 5 对</b>建仓（单对 5% 名义、上限 20 对）。
+      Long-Only 已按「每板块 3 只、单只 3%」满仓运行，因此本页不再给 LO 新建仓名单。</div>
   </div>`;
 
-  h += `<h2 style="margin:22px 0 10px">A · 今日建仓的多空配对</h2>
+  h += `<h2 style="margin:22px 0 4px">A · 多空配对候选</h2>
+    <p class="sub" style="margin-bottom:10px">按信号优先级排列；每对单独标注 alpha 是否过门槛。未过门槛的只作观察，不进入新建仓。
+      账本已建的 ${lsOpen} 对是<b>开仓日快照</b>，今日重算后 alpha 可能已经变化；持仓只在触发平仓条件时退出，不按今日 alpha 追溯调整。</p>
+    ${passPairs.length === T.pairs.length
+      ? `<div class="ok" style="margin-bottom:10px">今日 ${T.pairs.length} 对<b>全部过门槛</b>（alpha ${f2(Math.min(...passPairs.map(pairAlpha)), 2)} ~ ${f2(Math.max(...passPairs.map(pairAlpha)), 2)}），均可进入新建仓；账本按优先级取前 ${lsOpen} 对。</div>`
+      : passPairs.length
+        ? `<div class="ok" style="margin-bottom:10px">今日过门槛、可进入新建仓的配对：<b>${passPairs.map(p => `${p.long_code}/${p.short_code}（alpha ${sgn(pairAlpha(p), 2)}）`).join("、")}</b>。其余 ${watchPairs} 对仅作观察。</div>`
+        : `<div class="warn" style="margin-bottom:10px"><b>今日没有配对过门槛。</b>下面 ${T.pairs.length} 对全部只作观察，不应新建仓；已有持仓按平仓规则处理。</div>`}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(430px,1fr))">`;
   T.pairs.forEach((p, i) => {
+    const al = pairAlpha(p);
+    const gateMin = p.level === "L3" ? 1.0 : 0.30;
+    const fullMin = p.level === "L3" ? 1.0 : 0.48;
+    const diverge = p.sc_long - p.sc_short <= -0.5;
+    const gate = al == null ? "alpha 缺失，按统计信号处理"
+      : al >= fullMin ? `已过 ${fullMin} 满仓门槛${diverge ? "，但五维背离、仓位折半执行" : ""}`
+      : al >= gateMin ? `仅过 ${gateMin} 入选门槛、未到 ${fullMin} 满仓门槛，新建仓建议半仓`
+      : `未过 ${gateMin} 入选门槛，仅作观察、不建议新建仓`;
+    const conflict = [p.long_code, p.short_code].filter(c => heldLO.some(x => x.lc === c));
     h += `<div class="card tpair">
       <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
         <div class="rank" style="${i === 0 ? "background:var(--ink);color:#fff" : ""}">${i + 1}</div>
         <span class="tag ${p.level}">${p.level} · ${lvlTxt(p.level)}</span>
-        <span class="tag lo">配对 alpha ${p.alpha == null ? "—" : sgn(p.alpha, 2)}</span>
+        <span class="tag lo">配对 alpha ${al == null ? "—" : sgn(al, 2)}</span>
         <span class="tag">z ${sgn(p.z)}</span>
         <span class="tag">ρ ${f2(p.rho)}</span>
+        ${conflict.length ? `<span class="tag warn2">⚠ 与 LO 持仓重叠</span>` : ""}
         <span class="mut" style="font-size:11px;margin-left:auto">持有≤${p.hold}日 · 止损 6%</span>
       </div>
       <div style="margin-top:10px;font-size:11.5px;color:var(--ink3)">${esc(p.note || "")}</div>
@@ -1022,40 +1131,66 @@ function renderTD() {
       </div>
       <div class="hr" style="margin:12px 0"></div>
       <div style="font-size:12.5px;color:var(--ink2);line-height:1.75">
-        <b>为什么是这一对：</b>价差 ${sgn(p.z)}σ 已越过开仓阈值，半衰期 ${f2(p.hl, 0)} 个交易日（约 ${f2(p.hl / 21, 1)} 个月消化），
-        协整 ADF ${f2(p.adf)}；配对级合成 alpha <b>${p.alpha == null ? "—" : sgn(p.alpha)}</b> 已过门槛
-        （普通层级 0.30，跨一级行业 L3 需 1.0）——这不是纯统计套利，而是「基本面更差的那只正好被市场买贵了」。
+        <b>为什么是这一对：</b>价差 ${sgn(p.z)}σ ${Math.abs(p.z) >= (p.level === "L1N" || p.level === "L1S" ? 1.6 : 1.5) ? "已越过" : "未达"}开仓阈值，
+        半衰期 ${f2(p.hl, 0)} 个交易日（约 ${f2(p.hl / 21, 1)} 个月消化），协整 ADF ${f2(p.adf)}；
+        配对级合成 alpha <b>${al == null ? "—" : sgn(al, 2)}</b>，${gate}。
+        两腿五维分别为 多 ${sgn(p.sc_long)} / 空 ${sgn(p.sc_short)}（五维是单票打分，alpha 是配对级合成，两者不同源）${diverge ? `，<b>且多腿五维明显低于空腿（分差 ${sgn(p.sc_long - p.sc_short)}）</b>——这是逆势买落后腿的典型形态，收益完全靠价差回归、没有基本面托底，仓位建议按半仓执行并把 15 日上限当硬约束` : ""}。
         对冲比例 β=${f2(p.beta)}，两腿名义金额按 1:${f2(p.beta)} 配平，目标合计空间 <b>${f2(p.expect, 1)}%</b>。
       </div>
+      ${conflict.length ? `<div class="warn" style="margin-top:10px">
+        <b>跨策略冲突：</b>${conflict.map(c => {
+          const isLong = p.long_code === c;
+          return `${c} ${esc(isLong ? p.long_name : p.short_name)} 已由 Long-Only 持有，本对又把它放在${isLong ? "多腿（同向叠加，实际敞口翻倍）" : "空腿（方向相反，两策略互相抵消）"}`;
+        }).join("；")}。执行前请二选一，或按净敞口重新配平。
+      </div>` : ""}
     </div>`;
   });
   h += `</div>`;
 
-  h += `<h2 style="margin:26px 0 10px">B · 今日各板块 Long-only 首选</h2>
-    <div class="card tbl-wrap"><table>
-      <thead><tr><th>板块</th><th>代码</th><th>名称</th><th>行业</th><th class="num">评分</th>
-        <th class="num">现价</th><th class="num">RS分位</th><th class="num">60日超额</th>
-        <th class="num">基本面</th><th class="num">技术</th><th class="num">RSI</th><th class="num">成交</th></tr></thead>
-      <tbody>`;
-  T.longonly.forEach(p => {
-    h += `<tr>
-      <td><span class="tag L1">${esc(p.sector)}</span></td>
-      <td class="mono"><b>${p.code}</b></td><td>${esc(p.name)}</td><td class="mut" style="font-size:12px">${esc(p.industry)}</td>
-      <td class="num"><b class="${cls(p.score)}">${f2(p.score, 1)}</b></td>
-      <td class="num">${f2(D.px[p.code])}</td>
-      <td class="num">${(p.rs_pct * 100).toFixed(0)}%</td>
-      <td class="num ${cls(p.sec_mom60)}">${sgn(p.sec_mom60, 1)}%</td>
-      <td class="num ${cls(p.scF)}">${sgn(p.scF)}</td>
-      <td class="num ${cls(p.scT)}">${sgn(p.scT)}</td>
-      <td class="num">${f2(p.rsi, 0)}</td>
-      <td class="num mut">${yi(p.adv)}</td></tr>`;
+  const RM = loRosterMap();
+  const secOrder = LO_SECTORS.slice().sort((a, b) =>
+    ((RAW.lonly[b + "__meta"] || {}).rs_pct || 0) - ((RAW.lonly[a + "__meta"] || {}).rs_pct || 0));
+  const rowsLO = heldLO.slice().sort((a, b) => {
+    const ia = secOrder.indexOf(a.sec), ib = secOrder.indexOf(b.sec);
+    if (ia !== ib) return ia - ib;
+    const ra = RM[a.lc] ? RM[a.lc].rank : 99, rb = RM[b.lc] ? RM[b.lc].rank : 99;
+    return ra - rb;
   });
-  const hi = T.longonly.filter(x => x.score >= 30).slice(0, 3).map(x => `${esc(x.sector)}（${f2(x.score, 1)}）`).join("、");
-  const loS = T.longonly.filter(x => x.score < 20).slice(-3).map(x => `${esc(x.sector)}（${f2(x.score, 1)}）`).join("、");
+  const overlap = rowsLO.filter(x => RM[x.lc]).length;
+  const dropped = rowsLO.filter(x => !RM[x.lc]);
+  const waiting = Object.keys(RM).filter(c => !heldLO.some(x => x.lc === c));
+
+  h += `<h2 style="margin:26px 0 10px">B · Long-only 组合 · ${rowsLO.length} 只（${secOrder.length} 板块 × 3，单只 3%）</h2>
+    <p class="sub" style="margin-bottom:10px">Long-Only <b>常满仓、不做择时</b>：账本已持有 ${rowsLO.length} 只 / 敞口 ${(loGross * 100).toFixed(0)}%，
+      ${loFree ? `还有 ${loFree} 个名额` : "今日没有新建仓额度"}。下表是<b>账本实际持仓</b>，不是今日榜单；
+      「今日榜位」是同一只股票在「板块做多榜」里的排名，「—」表示已掉出该板块前 3、仍按替换规则继续持有。
+      今日榜单与账本重合 <b>${overlap} / ${LO_CAP}</b>${dropped.length ? `；掉出前 3 仍持有 ${dropped.length} 只（${dropped.map(x => x.lc).join("、")}）` : ""}${waiting.length ? `；候选未触发替换 ${waiting.length} 只（${waiting.join("、")}）` : ""}。
+      「评分」优先取今日榜单分；带 † 的是已掉出前 3、显示开仓时评分。</p>
+    <div class="card tbl-wrap"><table>
+      <thead><tr><th>板块</th><th>代码</th><th>名称</th><th class="num">今日榜位</th><th class="num">评分</th>
+        <th class="num">权重</th><th class="num">开仓日</th><th class="num">现价</th><th class="num">浮动</th><th class="num">持有</th></tr></thead>
+      <tbody>`;
+  rowsLO.forEach(x => {
+    const r = RM[x.lc];
+    const sc = r ? r.score : x.score;
+    h += `<tr>
+      <td><span class="tag L1">${esc(x.sec)}</span></td>
+      <td class="mono"><b>${x.lc}</b></td><td>${esc(x.ln)}</td>
+      <td class="num">${r ? `<b>#${r.rank}</b>` : `<span class="mut" title="已掉出今日榜单前 3">—</span>`}</td>
+      <td class="num ${cls(sc)}">${f2(sc, 1)}${r ? "" : `<span class="mut" title="开仓时评分">†</span>`}</td>
+      <td class="num">${(x.wt * 100).toFixed(0)}%</td>
+      <td class="mono" style="font-size:12px">${x.od}</td>
+      <td class="num">${f2(x.pxl)}</td>
+      <td class="num ${cls(x.ret)}"><b>${sgn(x.ret * 100, 2)}%</b></td>
+      <td class="num">${x.hd} 日</td></tr>`;
+  });
   h += `</tbody></table></div>
-    <div class="warn" style="margin-top:12px">
-      <b>看分数下单，不要看名单下单。</b>${hi ? `榜单里 ${hi} 这类高分板块是「板块强 + 个股强」的双重确认；` : ""}
-      ${loS ? `而 ${loS} 等板块的榜首得分偏低甚至接近零分，意味着<b>这些板块目前没有值得做多的标的</b>——空仓等待本身就是一种仓位。` : ""}</div>`;
+    <div class="warn" style="margin-top:12px;line-height:1.8">
+      <b>为什么是 ${LO_CAP} 只，而不是 ${secOrder.length} 只：</b>组合规则是「每个一级板块固定 3 只、单只 3%」，
+      ${secOrder.length} 个板块就是 ${LO_CAP} 只、合计 ${secOrder.length * 3 * 3}%（${LO_CAP} × 3%）。这样单只最大伤害 3%、单一板块最大 9%，
+      不会因为某一只股票或某一个板块押错而伤到整体；代价是名字多、单只权重低。
+      <b>今日不新建仓</b>：账本已满仓，只有「新标的比板块内最弱持仓高 1 分」时才换股，换股也只是一进一出，不会把仓位加到 ${LO_CAP} 只以上。
+    </div>`;
   // ---- 次新股 / 短历史标的专区 ----
   const NP = T.newpicks || [];
   if (NP.length) {
@@ -1064,7 +1199,7 @@ function renderTD() {
         因子面板用 260 根 K 线做门槛把它们整只排除，五维分退化成只剩基本面/机构两项，
         "因子优势"恒等于噪声；配对评估又用含 NaN 的原始长度判断形成期，次新股一律被切成 0 行。
         两个问题都已修复，现在它们有真实的配对 alpha，按 alpha 从高到低单列于此——
-        若排名进不了前 12，不会出现在上面的实盘建仓清单里，但交易逻辑本身是成立的。</p>
+        若排名进不了前 12，不会出现在上面的配对候选清单里，但交易逻辑本身是成立的。</p>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr))">`;
     NP.forEach(x => {
       h += `<div class="card pad" style="padding:15px 17px">
@@ -1166,7 +1301,7 @@ function renderBT() {
       ${kv("最大回撤", f2(LB.mdd, 1) + "%", "neg", "实盘同口径")}
       ${kv("已平笔数", (LB.n || 0) + " 笔", "", "胜率 " + f2(LB.win, 1) + "%")}
     </div>
-    ${B.lo_curve ? `<div id="c-lo-eq" style="height:290px"></div>` : ""}
+    ${B.lo_curve ? `<div class="mut" style="font-size:11.5px;margin:4px 0 2px">下图是「全市场 Top20」敏感性对照的净值曲线，<b>不是</b>上方实盘同口径组合（后者暂无逐日曲线，只有汇总指标）。</div><div id="c-lo-eq" style="height:290px"></div>` : ""}
     <p class="sub" style="margin:10px 0 4px;font-size:12px">
       对照：stepV 的周度 Top20（全市场、不分板块、等权）为累计 ${sgn(t20.total, 1)}% / 年化 ${sgn(t20.ann, 1)}% / Sharpe ${f2(t20.sharpe)}；
       它只用来验证「alpha 本身有没有横截面区分度」，不是上线组合——两者持仓结构不同，业绩不可直接对比。</p>
@@ -1288,7 +1423,7 @@ function renderBT() {
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr))">
         <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">上线方案</div>
           <div style="font-size:15px;font-weight:700;margin-top:4px">${esc(dp.pick || "-")}</div>
-          <div class="mut" style="font-size:11px;margin-top:3px">${dp.build && dp.build.wmode === "invvol" ? "逆波动加权" : "等权"}${dp.build && dp.build.trend ? " · 含趋势过滤" : " · 常满仓"}</div></div>
+          <div class="mut" style="font-size:11px;margin-top:3px">${dp.build && dp.build.wmode === "invvol" ? "逆波动加权" : "等权"}${dp.build && dp.build.trend && dp.build.trend_scale !== 0 ? " · 含趋势过滤" : " · 常满仓"}</div></div>
         <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">全样本年化</div>
           <div style="font-size:19px;font-weight:700;margin-top:4px" class="${cls(p2.ann)}">${sgn(p2.ann, 1)}%</div></div>
         <div class="card pad" style="padding:14px 16px"><div class="mut" style="font-size:11px">Sharpe</div>
@@ -1412,7 +1547,7 @@ function renderBT() {
         yAxis: { type: "value", scale: true, axisLabel: { fontSize: 10, color: "#9aa5b1", formatter: v => v.toFixed(2) },
           splitLine: { lineStyle: { color: "#f0f2f5" } } },
         series: [
-          { name: "Top20", type: "line", data: B.lo_curve.top20, showSymbol: false, smooth: .1,
+          { name: "Top20（对照）", type: "line", data: B.lo_curve.top20, showSymbol: false, smooth: .1,
             lineStyle: { width: 2, color: "#c8322b" }, itemStyle: { color: "#c8322b" } },
           { name: "基准（全池等权）", type: "line", data: B.lo_curve.base, showSymbol: false, smooth: .1,
             lineStyle: { width: 1.5, color: "#9aa5b1" }, itemStyle: { color: "#9aa5b1" } }
@@ -1492,7 +1627,7 @@ function posStatCard(st) {
     <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px">
       <span style="width:9px;height:9px;border-radius:2px;background:${col}"></span>
       <h2 style="margin:0">${isLS ? "Long-Short 配对" : "Long-Only 个股"}</h2>
-      <span class="tag" style="margin-left:auto">在场 ${s.n_open} 笔 · 敞口 ${(s.gross * 100).toFixed(0)}%</span>
+      <span class="tag" style="margin-left:auto">在场 ${s.n_open} 笔 · 敞口 ${(s.gross * 100).toFixed(0)}%${isLS ? "" : ` · 容量 ${LO_CAP}`}</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
       ${row("实盘累计", pctv(s.cum, 2))}
@@ -1623,6 +1758,7 @@ function renderPOS() {
     return;
   }
   const P = D.pos, pm = P.params;
+  const secN = LO_SECTORS.length;
   const dLS = P.stats.LS.days || 0, dLO = P.stats.LO.days || 0;
   const days = Math.max(dLS, dLO);
   const enough = P.stats.LS.enough || P.stats.LO.enough;
@@ -1643,7 +1779,8 @@ function renderPOS() {
         规则：开仓 |z|≥${pm.entry_z}（次新股 1.6）且<b>配对 alpha ≥ 0.30</b>；平仓 价差回到 ${pm.exit_z}σ /
         亏损 ${(pm.ls_sl * 100).toFixed(0)}% / 持有 ${pm.ls_maxhold} 日（3 周）。
         做多单笔 ${(pm.lo_w * 100).toFixed(0)}%、配对每对 ${(pm.ls_w * 100).toFixed(0)}%，
-        含双边 ${(pm.cost * 1e4).toFixed(0)}bp 成本；LO <b>常满仓、不做择时</b>。</div>
+        含双边 ${(pm.cost * 1e4).toFixed(0)}bp 成本；LO <b>常满仓、不做择时</b>，
+        容量 ${secN} 板块 × 3 只 = ${LO_CAP} 只，满仓敞口 ${LO_CAP * pm.lo_w * 100}%。</div>
     </div>
   </div>`;
 
@@ -1655,8 +1792,24 @@ function renderPOS() {
         全池等权基准 <b class="mono">${f2(RGP.bench, 3)}</b> 在 40 周均线 <b class="mono">${f2(RGP.ma, 3)}</b> 下方
         <b class="${cls(RGP.gap)}">${sgn(RGP.gap, 1)}%</b>。按你的要求，Long-Only 已<b>关闭趋势过滤、始终满仓</b>，
         不会因为均线信号转空仓；这意味着它会完整承受这段下跌的 beta。
+        当前持有 <b>${nOpenLO} 只</b>，就是「${secN} 个板块 × 3 只」的满仓组合，单只 3%、合计 ${(P.stats.LO.gross * 100).toFixed(0)}%。
         Long-Short 是市场中性，不受影响。
         <span class="mut">（对照：同一套选股若加上「跌破均线转空仓」的开关，全周期 Sharpe 0.74 → 1.29、年化 14.2% → 22.3%、最大回撤 -18.5% → -14.4%。开关目前是关的。）</span></div></div>`;
+  }
+
+  /* 跨页一致性：账本里的 LS 持仓按今日重算的 alpha 是否还过门槛 */
+  const lsRows = posRows().filter(e => e.op === 1 && e.st === 0);
+  const alphaNow = new Map((D.today.pairs || []).map(p => [p.long_code + "|" + p.short_code, p.alpha != null ? p.alpha : p.adv]));
+  const weakLS = lsRows.filter(e => {
+    const a = alphaNow.get(e.lc + "|" + e.sc);
+    return a != null && a < 0.30;
+  });
+  if (weakLS.length) {
+    h += `<div class="warn" style="margin-bottom:14px;line-height:1.8">
+      <b>账本与今日门槛的差异：</b>已建 ${lsRows.length} 对中，按今日重算有 <b>${weakLS.length} 对</b> alpha 低于 0.30
+      （${weakLS.map(e => `${e.lc}/${e.sc}`).join("、")}）。这些仓位是<b>开仓日快照</b>建的，按「先平后开」规则继续持有，
+      不会因为今日 alpha 变化而追溯平仓；但今日新建仓只建议 alpha≥0.30 的候选。
+    </div>`;
   }
   h += `<div class="note" style="margin-bottom:16px">
     <b>这一页只记实盘。</b>起点 ${P.start_date || P.first_batch}，此前无任何仓位，净值从 1.000 起算。
@@ -1700,7 +1853,8 @@ function renderPOS() {
     3. <b>记账价</b>：按信号日收盘价成交，未计次日滑点与冲击成本；平仓按触发日收盘价。<br>
     4. <b>幂等</b>：以「策略 + 标的」为唯一键，同一标的在场时不重复建仓；同一天重复运行不产生新仓位，也不改动已平仓记录。<br>
     5. <b>样本不足不硬算</b>：不足 ${pm.min_days} 个交易日不给年化与 Sharpe，胜率需至少 1 笔平仓才显示。<br>
-    6. <b>容量约束</b>：每个一级板块最多 3 只，新信号需比板块内最弱持仓高 1 分才替换；满仓时新信号不执行。<br>
+    6. <b>容量约束</b>：Long-Only 每个一级板块最多 3 只，${secN} 个板块即 ${LO_CAP} 只上限、单只 ${(pm.lo_w * 100).toFixed(0)}%、满仓 ${LO_CAP * pm.lo_w * 100}%；
+       新信号需比板块内最弱持仓高 1 分才替换，满仓时只换不加。榜单每天重算，账本只在开仓/换股时变动，两者不必逐只一致。<br>
     7. 实盘账本与「今日榜」不会逐只对齐——今日榜是当日排名，账本是实际持仓。
   </div>`;
 
