@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ETF 资金流向看板 · ETF Flow Desk</title>
+<meta name="description" content="美股 / 港股 / A股 11 类 ETF 的每日资金流向、对应指数走势与未来 2-4 周研判。">
+<script src="./vendor/echarts.min.js"></script>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#101418; --ink2:#3d4750; --ink3:#6b7580;
+  --line:#e3e6ea; --line2:#eef1f4;
+  --up:#c8322b; --down:#1f8a5f; --gold:#a9812f; --blue:#2b5f8a; --purple:#5b4a8a;
+  --shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.05);
+}
+*{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+html{scroll-behavior:smooth}
+html{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);overflow-x:clip;
+  font:14px/1.68 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.num{font-variant-numeric:tabular-nums}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+/* header */
+header{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+  position:sticky;top:0;z-index:60}
+.hd{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.logo{font-weight:700;font-size:15px;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
+.logo i{width:9px;height:9px;border-radius:2px;background:var(--up);display:inline-block;
+  box-shadow:0 0 0 3px rgba(200,50,43,.13)}
+.logo span{color:var(--ink3);font-weight:500;font-size:12px}
+.hd .sp{flex:1}
+.hdmeta{font-size:11.5px;color:var(--ink3);text-align:right;line-height:1.5}
+.back{font-size:12px;font-weight:600;color:var(--blue);border:1px solid #d8e2ec;background:#f7fafd;
+  padding:6px 12px;border-radius:8px;white-space:nowrap}
+.back:hover{background:#eef4fa;text-decoration:none}
+
+/* hero */
+.hero{padding:34px 0 8px}
+.eyebrow{font-size:11px;letter-spacing:1.5px;color:var(--ink3);font-weight:700;text-transform:uppercase}
+h1{font-size:31px;line-height:1.25;letter-spacing:-.8px;margin:8px 0 10px;font-weight:700}
+h1 em{font-style:normal;color:var(--up)}
+.lead{font-size:13.5px;color:var(--ink2);max-width:760px;margin:0}
+.lead b{color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0 0}
+@media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+.kpi .k{font-size:11px;color:var(--ink3);font-weight:600;letter-spacing:.3px}
+.kpi .v{font-size:23px;font-weight:700;letter-spacing:-.6px;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--ink2)}
+
+/* live strip */
+.live{display:flex;gap:0;flex-wrap:wrap;margin:14px 0 0;border:1px solid var(--line);border-radius:12px;
+  background:var(--panel);overflow:hidden;box-shadow:var(--shadow)}
+.live .it{flex:1;min-width:120px;padding:10px 14px;border-right:1px solid var(--line2)}
+.live .it:last-child{border-right:0}
+.live .n{font-size:10.5px;color:var(--ink3);font-weight:600}
+.live .p{font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px}
+.live .c{font-size:11px;font-variant-numeric:tabular-nums}
+
+/* section */
+section{margin:38px 0 0}
+.sh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.sh h2{font-size:19px;letter-spacing:-.3px;margin:0;font-weight:700}
+.sh .en{font-size:11px;letter-spacing:1.2px;color:var(--ink3);font-weight:700;text-transform:uppercase}
+.sh .line{flex:1;height:1px;background:var(--line)}
+.sub{font-size:12.5px;color:var(--ink3);margin:6px 0 16px}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.pad{padding:18px 20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:960px){.grid2{grid-template-columns:1fr}}
+.ptitle{font-size:13px;font-weight:700;margin:0 0 2px}
+.psub{font-size:11.5px;color:var(--ink3);margin:0 0 8px}
+.chart{width:100%;height:300px}
+.chart.sm{height:250px}
+
+/* prose */
+.prose{font-size:13.5px;color:var(--ink2);line-height:1.85}
+.prose p{margin:0 0 12px}
+.prose b{color:var(--ink);font-weight:600}
+.prose .hl{background:linear-gradient(180deg,transparent 62%,rgba(200,50,43,.14) 62%);padding:0 2px}
+.prose h3{font-size:14px;margin:18px 0 8px;color:var(--ink);font-weight:700}
+.prose ul{margin:0 0 12px;padding-left:18px}
+.prose li{margin:4px 0}
+
+/* table */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:right;font-weight:600;color:var(--ink3);font-size:11px;letter-spacing:.3px;
+  padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:8px;border-bottom:1px solid var(--line2);text-align:right;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#fafbfc}
+.tw{overflow-x:auto;max-width:100%}
+
+/* chips */
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.chip{font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:#fff;
+  color:var(--ink2);cursor:pointer;font-weight:600;transition:.15s}
+.chip:hover{border-color:#cfd6dd}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* category card */
+.cat{margin:0 0 16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);overflow:hidden}
+.cat .ch{padding:16px 20px 12px;border-bottom:1px solid var(--line2);display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.cat .no{font-size:11px;font-weight:700;color:var(--ink3);letter-spacing:1px;padding-top:3px}
+.cat h3{font-size:16.5px;margin:0;letter-spacing:-.2px;font-weight:700}
+.cat .mkt{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:5px;background:#f0f2f5;color:var(--ink2)}
+.mkt.US{background:rgba(91,74,138,.10);color:var(--purple)}
+.mkt.CN{background:rgba(200,50,43,.08);color:var(--up)}
+.mkt.HK{background:rgba(43,95,138,.09);color:var(--blue)}
+.badge{margin-left:auto;display:flex;align-items:center;gap:10px}
+.vd{font-size:12px;font-weight:700;padding:4px 11px;border-radius:7px;white-space:nowrap}
+.vd.up{background:rgba(200,50,43,.09);color:var(--up)}
+.vd.down{background:rgba(31,138,95,.10);color:var(--down)}
+.vd.flat{background:#f0f2f5;color:var(--ink2)}
+.conf{font-size:11px;color:var(--ink3);white-space:nowrap}
+.confbar{width:46px;height:4px;border-radius:2px;background:#eceff3;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:6px}
+.confbar i{display:block;height:100%;background:var(--ink3)}
+
+.kgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--line2)}
+@media(max-width:860px){.kgrid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.cat .no{display:none}.cat h3{font-size:15.5px}.hd{gap:10px}
+  .hdmeta{font-size:10.5px;text-align:left}.live .it{min-width:50%}}
+.kgrid .k{background:#fff;padding:10px 14px}
+.kgrid .k .l{font-size:10.5px;color:var(--ink3);font-weight:600}
+.kgrid .k .v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px}
+
+.cbody{padding:14px 20px 18px}
+.cfoot{display:grid;grid-template-columns:1.15fr 1fr;gap:22px;margin-top:6px;align-items:start}
+@media(max-width:960px){.cfoot{grid-template-columns:1fr}}
+.notes{font-size:12.5px;color:var(--ink2);line-height:1.8}
+.notes p{margin:0 0 7px;padding-left:14px;position:relative}
+.notes p::before{content:"";position:absolute;left:0;top:9px;width:5px;height:5px;border-radius:50%;background:#c9d0d8}
+.notes b{color:var(--ink)}
+.levels{display:grid;grid-template-columns:1fr;gap:8px;margin-top:2px}
+.lv{font-size:12px;color:var(--ink2);background:#fafbfc;border:1px solid var(--line2);border-radius:9px;padding:9px 12px}
+.lv .t{font-size:10.5px;font-weight:700;letter-spacing:.4px;color:var(--ink3);margin-bottom:2px}
+.lv.up .t{color:var(--up)} .lv.dn .t{color:var(--down)}
+.mini{width:100%;margin-top:10px}
+
+/* range toggle */
+.rt{display:flex;gap:4px;margin-left:auto}
+.rt button{font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--line);
+  background:#fff;color:var(--ink3);cursor:pointer;font-weight:600}
+.rt button.on{background:#eef2f6;border-color:#cfd6dd;color:var(--ink)}
+
+/* footer */
+footer{margin:50px 0 0;padding:28px 0 60px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px}
+footer .fg{display:grid;grid-template-columns:1.4fr 1fr;gap:30px}
+@media(max-width:860px){footer .fg{grid-template-columns:1fr}}
+footer h4{font-size:12px;color:var(--ink);margin:0 0 8px;font-weight:700}
+footer p{margin:0 0 8px;line-height:1.75}
+footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;color:var(--ink2)}
+
+.note-box{background:#fbfcfd;border:1px solid var(--line);border-left:3px solid var(--gold);
+  border-radius:8px;padding:12px 16px;font-size:12.5px;color:var(--ink2);margin:14px 0 0}
+.note-box b{color:var(--ink)}
+.tag{display:inline-flex;align-items:center;font-size:10.5px;padding:2px 7px;border-radius:5px;
+  background:#f0f2f5;color:var(--ink2);font-weight:600;letter-spacing:.2px}
+.tag.up{background:rgba(200,50,43,.08);color:var(--up)}
+.tag.down{background:rgba(31,138,95,.09);color:var(--down)}
+.tag.bl{background:rgba(43,95,138,.09);color:var(--blue)}
+.tag.gd{background:rgba(169,129,47,.10);color:var(--gold)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <div class="logo"><i></i>ETF FLOW DESK <span>ETF 资金流向看板</span></div>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+    <a class="back" href="../">← 返回研究终端</a>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">Global ETF Flow Monitor · 11 Sectors</div>
+    <h1>钱在往哪里走：<em>11 类 ETF</em> 的资金地图</h1>
+    <p class="lead">把 <b>美股 BTC / 美股黄金 / A股大盘 / 创业板 / 科创板 / A股小盘 / A股医药 / 港股医药 / A股芯片 / 港股科技 / 港股指数</b> 共 43 只 ETF 的每日成交额按收盘位置加权，还原成一条条资金流，并叠上对应指数与标的的价格。所有数字每日自动重算，页面右侧给出未来 2–4 周的方向判断与失效位。</p>
+
+    <div class="kpis" id="kpis"></div>
+    <div class="live" id="live"></div>
+  </div>
+
+  <section id="overview">
+    <div class="sh"><span class="en">01 / Overview</span><h2>资金流向总览</h2><div class="line"></div></div>
+    <p class="sub">横轴是资金强度（20 日净流入 ÷ 同期成交额），它剔除了“盘子大小”的干扰，可以直接横向比较；纵轴是标的 20 日涨跌。右上角＝钱和价一起走，左上角＝价涨钱走（背离），右下角＝钱进价没动（左侧）。</p>
+    <div class="grid2">
+      <div class="panel pad">
+        <p class="ptitle">20 日资金强度排名</p>
+        <p class="psub">括号内为 20 日净流入金额（亿元人民币，美股/港股按汇率折算）</p>
+        <div id="chartRank" class="chart"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">资金 — 价格 四象限</p>
+        <p class="psub">气泡大小 = 日均成交额，颜色 = 模型评分（红偏多 / 绿偏空）</p>
+        <div id="chartQuad" class="chart"></div>
+      </div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <p class="ptitle">一句话结论</p>
+      <div class="prose" id="overviewText" style="margin-top:6px"></div>
+    </div>
+  </section>
+
+  <section id="update">
+    <div class="sh"><span class="en">02 / Data Latency</span><h2>数据更新时间：三个市场各是几点</h2><div class="line"></div></div>
+    <p class="sub">下面这张表是这套看板真正依赖的“数据时刻表”。每一行都是实测结果，不是官方口径的复述。</p>
+    <div class="panel pad">
+      <div class="tw"><table id="updTable">
+        <thead><tr>
+          <th>市场</th><th>交易所收盘（北京）</th><th>日线数据落地（北京）</th><th>日切规则</th><th>本次实测最后完整交易日</th><th>抓取源</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="note-box">
+      <b>三个容易踩的坑：</b><br>
+      ① <b>美股</b>用冬令时算，收盘是北京次日 05:00，但 <code>EOD 历史日线</code>要等美东傍晚入库，北京时间 <b>07:00–09:00</b> 才能稳定抓到；盘中只有延时报价，没有可靠的日线。<br>
+      ② <b>A股</b>盘中（09:30–15:00）抓到的当日 K 线是<b>半成品</b>，最高/最低还没走完，直接算“资金流”会把盘中波动当成全天结论——本页已剔除未收盘 K 线，只统计完整交易日。<br>
+      ③ <b>BTC</b> 是 7×24 交易，没有“收盘”概念，Binance 的日线以 <b>UTC 0 点＝北京 08:00</b> 切日；所以加密类别的“今日”与 A股/港股的“今日”不是同一段时间。
+    </div>
+  </section>
+
+  <section id="cats">
+    <div class="sh"><span class="en">03 / Sector Detail</span><h2>11 类 ETF 逐类拆解</h2><div class="line"></div></div>
+    <p class="sub">每张卡片：上方是<b>每日净流入</b>（柱）与<b>累计净流入</b>（线），下方是<b>对应指数/标的价格</b>与 MA20；右侧是该类别的研判、关键位与成分 ETF 明细。</p>
+    <div class="chips" id="filters"></div>
+    <div id="catList"></div>
+  </section>
+
+  <section id="forecast">
+    <div class="sh"><span class="en">04 / Outlook</span><h2>资金主线与未来 2–4 周推演</h2><div class="line"></div></div>
+    <div class="panel pad" id="outlook"></div>
+
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
+        <p class="ptitle">信号检验：到底哪个指标有用</p>
+        <p class="psub">样本 2025-11 至 2026-12，11 个类别，按日做截面排序检验（未来 20 日收益）</p>
+        <div class="tw"><table id="icTable">
+          <thead><tr><th>因子</th><th>截面 IC</th><th>IC&gt;0 占比</th><th>三分组收益（低→高）</th><th>多空价差</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="note-box" style="margin-top:12px" id="icNote"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">模型评分排序（最新截面）</p>
+        <p class="psub">评分 = 0.35×20日动量 + 0.25×5日动量 + 0.40×偏离MA60 − 0.10×资金强度（资金强度在本样本中无正向预测力，仅作拥挤度扣分）</p>
+        <div class="tw"><table id="rankTable">
+          <thead><tr><th>#</th><th>类别</th><th>20日资金</th><th>20日涨跌</th><th>评分</th><th>判断</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>方法论（不藏起来的那部分）</h4>
+        <p><b>资金流怎么算的：</b>ETF 没有公开的每日申赎数据，所以这里用<b>成交额加权方向系数</b>（Chaikin Money Flow 的口径）：<code>净流入 = 成交额 × (2×收盘 − 最高 − 最低) ÷ (最高 − 最低)</code>。收盘越靠近当日最高，说明买盘越主导，计为正流入；越靠近最低计为负。这是<b>估算值</b>，衡量的是“钱的意愿”，不是申赎份额。</p>
+        <p><b>跨市场可比：</b>美股、港股成交额分别按 <code>USD/CNY=6.675</code>、<code>HKD/CNY=0.852</code> 折算成亿元人民币；A股 ETF 的成交量单位是“手”，已×100 还原为份额。</p>
+        <p><b>数据源：</b>A股/港股 ETF 与指数 ← 腾讯财经日线（前复权）；美股 ETF ← Nasdaq 官方历史行情；BTC/黄金现货 ← Binance（BTCUSDT / PAXGUSDT）。全部为公开免费接口，每日收盘后重跑。</p>
+        <p><b>免责：</b>本页所有“偏多/偏空”均为基于历史数据的统计推演，样本内检验，不构成投资建议。资金流是估算值，模型有失效期，请以失效位（MA20 / 20 日高低点）作为纪律。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>这个页面是 <a href="../">港股研究终端 HK Research Desk</a> 的一个子终端，与其他终端共用同一套数据口径与视觉语言。</p>
+        <p><a href="../">← 返回终端首页</a></p>
+        <p style="margin-top:18px;color:#9aa4ae">生成时间 <span id="genAt" class="num"></span><br>数据截至 <span id="dataAt" class="num"></span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script src="./data.js"></script>
+<script>
+(function(){
+  var D = window.ETF_DATA, C = D.cats, M = D.meta, S = D.summary;
+  var UP='#c8322b', DOWN='#1f8a5f', INK='#101418', INK2='#3d4750', INK3='#6b7580', LINE='#e3e6ea';
+  var charts = [];
+  function n(x,d){ d = d===undefined?1:d;
+    return (x>=0?'':'-') + Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }
+  function sgn(x,d){ return (x>0?'+':'') + n(x,d); }
+  function cls(x){ return x>0?'up':(x<0?'down':'flat'); }
+  function mk(el, opt){ var c = echarts.init(el, null, {renderer:'canvas'}); c.setOption(opt); charts.push(c); return c; }
+  var AX = {axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
+            axisLabel:{color:INK3, fontSize:10.5}, splitLine:{lineStyle:{color:'#f0f2f5'}}};
+
+  var DATA_DATE = M.data_date || C[0].bench.last_date;
+  document.getElementById('hdmeta').innerHTML =
+    '数据截至 <b class="num">' + DATA_DATE + '</b> 收盘<br>页面生成 ' + M.generated_at;
+  document.getElementById('genAt').textContent = M.generated_at;
+  document.getElementById('dataAt').textContent = DATA_DATE + ' 收盘';
+
+  /* ---------- KPI ---------- */
+  var best = C.slice().sort(function(a,b){return b.intensity20-a.intensity20;})[0];
+  var kpi = [
+    {k:'今日合计净流入', v:sgn(S.total_f1,1), u:'亿元', s:'11 类 ETF 加总 · 完整交易日', c:cls(S.total_f1)},
+    {k:'近 5 日合计', v:sgn(S.total_f5,1), u:'亿元', s:'短期边际方向', c:cls(S.total_f5)},
+    {k:'近 20 日合计', v:sgn(S.total_f20,1), u:'亿元', s:'中期资金水位', c:cls(S.total_f20)},
+    {k:'20 日资金强度第一', v:best.short, u:'', s:'强度 '+best.intensity20.toFixed(1)+'% · '+sgn(best.f20,0)+' 亿元', c:cls(best.intensity20)}
+  ];
+  document.getElementById('kpis').innerHTML = kpi.map(function(x){
+    return '<div class="kpi"><div class="k">'+x.k+'</div><div class="v '+x.c+'">'+x.v+
+      (x.u?'<span style="font-size:12px;font-weight:600;color:#6b7580;margin-left:3px">'+x.u+'</span>':'')+
+      '</div><div class="s">'+x.s+'</div></div>';
+  }).join('');
+
+  /* ---------- live ---------- */
+  var LV = [['sh000001','上证指数'],['sh000300','沪深300'],['sz399006','创业板指'],['sh000688','科创50'],
+            ['hkHSI','恒生指数'],['hkHSTECH','恒生科技'],['BTCUSDT','BTC/USDT'],['usIBIT','IBIT']];
+  document.getElementById('live').innerHTML = LV.map(function(p){
+    var d = (M.live||{})[p[0]]; if(!d) return '';
+    var pct = parseFloat(d.pct||0), px = parseFloat(d.px||0);
+    return '<div class="it"><div class="n">'+p[1]+' <span style="color:#b3bcc5">· 实时</span></div>'+
+      '<div class="p">'+(px?px.toLocaleString('en-US',{maximumFractionDigits:2}):'-')+'</div>'+
+      '<div class="c '+cls(pct)+'">'+sgn(pct,2)+'%</div></div>';
+  }).join('');
+
+  /* ---------- 排名条形图 ---------- */
+  var rk = C.slice().sort(function(a,b){return a.intensity20-b.intensity20;});
+  mk(document.getElementById('chartRank'), {
+    grid:{left:78,right:64,top:10,bottom:22},
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'},
+      formatter:function(p){var c=rk[p[0].dataIndex];
+        return '<b>'+c.short+'</b><br>20 日强度 '+c.intensity20.toFixed(1)+'%<br>20 日净流入 '+sgn(c.f20,0)+' 亿元<br>20 日涨跌 '+sgn(c.bench.r20,2)+'%';}},
+    xAxis:Object.assign({type:'value', axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'},
+      splitLine:{lineStyle:{color:'#f0f2f5'}}}, {axisLine:{show:false}}),
+    yAxis:{type:'category', data:rk.map(function(c){return c.short;}),
+      axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false}, axisLabel:{color:INK2,fontSize:11.5,fontWeight:600}},
+    series:[{type:'bar', data:rk.map(function(c){return {value:c.intensity20, itemStyle:{color:c.intensity20>=0?UP:DOWN, borderRadius:[0,3,3,0]}};}),
+      barWidth:'58%',
+      label:{show:true, position:'right', fontSize:10.5, color:INK3,
+        formatter:function(p){return sgn(rk[p.dataIndex].f20,0)+'亿';}}}]
+  });
+
+  /* ---------- 四象限 ---------- */
+  var maxAmt = Math.max.apply(null, C.map(function(c){return c.amt_daily;}));
+  mk(document.getElementById('chartQuad'), {
+    grid:{left:52,right:26,top:24,bottom:40},
+    tooltip:{formatter:function(p){var c=p.data.c;
+      return '<b>'+c.short+'</b><br>20 日强度 '+c.intensity20.toFixed(1)+'%<br>20 日涨跌 '+sgn(c.bench.r20,2)+'%<br>日均成交额 '+n(c.amt_daily,1)+' 亿<br>评分 '+c.score.toFixed(2)+' · '+c.verdict;}},
+    xAxis:Object.assign({}, AX, {type:'value', name:'资金强度 %', nameTextStyle:{color:INK3,fontSize:10.5},
+      nameLocation:'middle', nameGap:24, axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'}}),
+    yAxis:Object.assign({}, AX, {type:'value', name:'20日涨跌 %', nameTextStyle:{color:INK3,fontSize:10.5},
+      axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'}}),
+    series:[{type:'scatter',
+      data:C.map(function(c){return {value:[c.intensity20, c.bench.r20], c:c,
+        symbolSize: 14 + 30*Math.sqrt(c.amt_daily/maxAmt),
+        itemStyle:{color: c.score>0.15?'rgba(200,50,43,.72)':(c.score<-0.15?'rgba(31,138,95,.72)':'rgba(107,117,128,.55)'),
+          borderColor:'#fff', borderWidth:1.5}};}),
+      label:{show:true, position:'top', fontSize:10.5, color:INK2, fontWeight:600,
+        formatter:function(p){return p.data.c.short;}},
+      labelLayout:{hideOverlap:true},
+      markLine:{silent:true, symbol:'none', lineStyle:{color:'#dfe4e9',type:'dashed'},
+        data:[{xAxis:0},{yAxis:0}]}
+    }],
+
+  });
+
+  /* ---------- 总览文字 ---------- */
+  var inC = S.top_in, outC = S.top_out;
+  var usF20 = S.by_mkt.US.f20, cnF20 = S.by_mkt.CN.f20, hkF20 = S.by_mkt.HK.f20;
+  document.getElementById('overviewText').innerHTML =
+    '<p><b>过去 20 个交易日，钱在整体离场，但最近 5 天掉头了。</b>11 类合计 20 日净流出 <b>'+sgn(S.total_f20,0)+' 亿元</b>，'+
+    '而近 5 日转为净流入 <b>'+sgn(S.total_f5,0)+' 亿元</b>。这种“中期失血、短期回补”的组合，通常出现在一轮调整的尾部——不是趋势已经反转，而是卖压暂时耗尽。</p>'+
+    '<p><b>流出的主力是美股（'+sgn(usF20,0)+' 亿）和港股（'+sgn(hkF20,0)+' 亿）。</b>'+
+    '其中 <b>'+outC[0].short+'</b> 20 日净流出 <b>'+n(Math.abs(outC[0].f20),0)+' 亿</b>（强度 '+outC[0].i20.toFixed(1)+'%）、'+
+    '<b>'+outC[1].short+'</b> 流出 '+n(Math.abs(outC[1].f20),0)+' 亿，是全场最坚决的减仓方向；<b>'+outC[2].short+'</b> 也流出 '+n(Math.abs(outC[2].f20),0)+' 亿。'+
+    '贵金属与加密这两个 2026 年最拥挤的交易，正在被系统性降低仓位。</p>'+
+    '<p><b>唯一持续吸金的是 A股大盘（'+sgn(S.top_in[0].f20,0)+' 亿，强度 +'+S.top_in[0].i20.toFixed(1)+'%）。</b>'+
+    '它也是 11 类里唯一 20 日、5 日、60 日三个窗口<b>全部为正</b>的类别——说明这不是短线脉冲，而是有持续性的配置型资金（大概率来自宽基 ETF 的机构申赎）。'+
+    '与之对照，创业板 5 日吸金 '+sgn(C.filter(function(x){return x.key==='a_chinext';})[0].f5,0)+' 亿、科创板 '+sgn(C.filter(function(x){return x.key==='a_star';})[0].f5,0)+' 亿，'+
+    '但 20 日仍是净流出，属于<b>急跌后的抢反弹</b>，不是趋势资金。</p>';
+
+  /* ---------- 更新时间表 ---------- */
+  var rows = [
+    ['美股（US）','22:30 – 05:00（次日，冬令时）','07:00 – 09:00（次日）','美东交易日 16:00 收盘，EOD 日线当晚入库',
+      DATA_DATE,'Nasdaq 官方历史行情'],
+    ['港股（HK）','09:30 – 16:00（收市竞价至 16:10）','16:20 – 17:30','港股交易日，收盘后结算',
+      DATA_DATE,'腾讯财经日线'],
+    ['A股（CN）','09:30 – 15:00','15:05 – 15:40','A股交易日；盘中为半成品 K 线',
+      DATA_DATE,'腾讯财经日线'],
+    ['加密（BTC）','7×24 无休','实时（秒级）','UTC 0 点 = 北京 08:00 切日',
+      M.btc_date,'Binance K 线'],
+  ];
+  document.querySelector('#updTable tbody').innerHTML = rows.map(function(r){
+    return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td style="text-align:left">'+r[3]+
+      '</td><td><b>'+r[4]+'</b></td><td style="text-align:left;color:#6b7580">'+r[5]+'</td></tr>';
+  }).join('');
+
+  /* ---------- 分类卡片 ---------- */
+  var curRange = 60;
+  function flowOption(c, npts){
+    var dates = c.dates.slice(-npts), fl = c.flows.slice(-npts);
+    var cum = [], s = 0;
+    for (var i=0;i<fl.length;i++){ s += fl[i]; cum.push(+s.toFixed(2)); }
+    return {
+      grid:{left:52,right:52,top:36,bottom:44},
+      tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, textStyle:{fontSize:11.5},
+        formatter:function(p){
+          var i = p[0].dataIndex;
+          return '<b>'+dates[i]+'</b><br>当日净流入 <b>'+sgn(fl[i],2)+' 亿</b><br>区间累计 '+sgn(cum[i],1)+' 亿';}},
+      legend:{data:['当日净流入','累计净流入'], left:0, top:0, itemWidth:10, itemHeight:8,
+        itemGap:12, textStyle:{color:INK3, fontSize:10.5}},
+      xAxis:{type:'category', data:dates, axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
+        axisLabel:{color:INK3, fontSize:10, interval: Math.max(0, Math.floor(dates.length/6)-1),
+          formatter:function(v){return v.slice(5);}}},
+      yAxis:[
+        {type:'value', axisLabel:{color:INK3,fontSize:10},
+         splitLine:{lineStyle:{color:'#f2f4f6'}}},
+        {type:'value', axisLabel:{color:'#9aa4ae',fontSize:10}, splitLine:{show:false}}
+      ],
+      series:[
+        {name:'当日净流入', type:'bar', data:fl.map(function(v){return {value:+v.toFixed(2),
+          itemStyle:{color:v>=0?'rgba(200,50,43,.78)':'rgba(31,138,95,.78)', borderRadius:v>=0?[2,2,0,0]:[0,0,2,2]}};}),
+         barMaxWidth:12},
+        {name:'累计净流入', type:'line', yAxisIndex:1, data:cum, smooth:true, symbol:'none',
+         lineStyle:{color:INK, width:1.6}, areaStyle:{color:'rgba(16,20,24,.04)'}}
+      ]
+    };
+  }
+  function priceOption(c, idx){
+    var b = c.benches[idx] || c.benches[0];
+    var xs = b.series.map(function(x){return x[0];}), ys = b.series.map(function(x){return x[1];});
+    var ma = [], w = 20;
+    for (var i=0;i<ys.length;i++){
+      if (i < w-1) { ma.push('-'); continue; }
+      var s=0; for (var j=i-w+1;j<=i;j++) s+=ys[j];
+      ma.push(+(s/w).toFixed(2));
+    }
+    return {
+      grid:{left:56,right:20,top:26,bottom:44},
+      tooltip:{trigger:'axis', textStyle:{fontSize:11.5},
+        formatter:function(p){ return '<b>'+p[0].axisValue+'</b><br>'+b.label+' <b>'+
+          Number(p[0].data).toLocaleString('en-US',{maximumFractionDigits:2})+'</b>'+
+          (p[1]&&p[1].data!=='-'?'<br>MA20 '+p[1].data:''); }},
+      legend:{data:[b.label,'MA20'], right:0, top:0, itemWidth:10, itemHeight:8, textStyle:{color:INK3,fontSize:10.5}},
+      xAxis:{type:'category', data:xs, boundaryGap:false, axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
+        axisLabel:{color:INK3, fontSize:10, interval: Math.max(0, Math.floor(xs.length/6)-1),
+          formatter:function(v){return v.slice(2,7);}}},
+      yAxis:{type:'value', scale:true, axisLabel:{color:INK3,fontSize:10,
+        formatter:function(v){return v>=10000? (v/10000).toFixed(1)+'万':v;}},
+        splitLine:{lineStyle:{color:'#f2f4f6'}}},
+      series:[
+        {name:b.label, type:'line', data:ys, symbol:'none', smooth:false,
+         lineStyle:{color:'#2b5f8a', width:1.8},
+         areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[
+           {offset:0,color:'rgba(43,95,138,.16)'},{offset:1,color:'rgba(43,95,138,0)'}])}},
+        {name:'MA20', type:'line', data:ma, symbol:'none',
+         lineStyle:{color:'#a9812f', width:1.2, type:'dashed'}}
+      ]
+    };
+  }
+
+  var list = document.getElementById('catList');
+  C.forEach(function(c, i){
+    var b = c.bench;
+    var div = document.createElement('div');
+    div.className = 'cat'; div.id = 'cat-'+c.key; div.dataset.mkt = c.mkt;
+    var bsel = c.benches.length > 1
+      ? '<div class="rt" data-bsel="'+c.key+'">'+c.benches.map(function(x,k){
+          return '<button class="'+(k===0?'on':'')+'" data-b="'+k+'">'+x.label+'</button>';}).join('')+'</div>'
+      : '';
+    div.innerHTML =
+      '<div class="ch">'+
+        '<div class="no">'+String(i+1).padStart(2,'0')+'</div>'+
+        '<div><h3>'+c.name+' <span class="mkt '+c.mkt+'">'+({US:'美股',HK:'港股',CN:'A股'}[c.mkt])+'</span></h3>'+
+          '<div style="font-size:11.5px;color:#6b7580;margin-top:2px;max-width:760px">'+c.desc+
+          '　<span style="color:#b3bcc5">|</span>　'+c.funds.length+' 只 ETF　<span style="color:#b3bcc5">|</span>　标的：'+
+          c.benches.map(function(x){return x.label;}).join(' / ')+'</div></div>'+
+        '<div class="badge"><span class="conf">置信度 '+c.conf+'%'+
+          '<span class="confbar"><i style="width:'+c.conf+'%"></i></span></span>'+
+          '<span class="vd '+c.tone+'">'+c.verdict+'</span></div>'+
+      '</div>'+
+      '<div class="kgrid">'+
+        '<div class="k"><div class="l">今日净流入</div><div class="v '+cls(c.f1)+'">'+sgn(c.f1,1)+'</div></div>'+
+        '<div class="k"><div class="l">近 5 日</div><div class="v '+cls(c.f5)+'">'+sgn(c.f5,1)+'</div></div>'+
+        '<div class="k"><div class="l">近 20 日</div><div class="v '+cls(c.f20)+'">'+sgn(c.f20,1)+'</div></div>'+
+        '<div class="k"><div class="l">近 60 日</div><div class="v '+cls(c.f60)+'">'+sgn(c.f60,1)+'</div></div>'+
+        '<div class="k"><div class="l">20 日资金强度</div><div class="v '+cls(c.intensity20)+'">'+sgn(c.intensity20,1)+'%</div></div>'+
+        '<div class="k"><div class="l">标的 20 日涨跌</div><div class="v '+cls(b.r20)+'">'+sgn(b.r20,2)+'%</div></div>'+
+      '</div>'+
+      '<div class="cbody">'+
+        '<div class="grid2">'+
+          '<div><div style="display:flex;align-items:center;gap:8px"><p class="ptitle" style="margin:0">每日资金净流入</p>'+
+            '<div class="rt" data-rt="'+c.key+'"><button data-r="20">20日</button><button class="on" data-r="60">60日</button><button data-r="120">120日</button></div></div>'+
+            '<p class="psub">柱＝当日净流入，线＝区间累计（右轴）</p>'+
+            '<div class="chart sm" id="flow-'+c.key+'"></div></div>'+
+          '<div><div style="display:flex;align-items:center;gap:8px"><p class="ptitle" style="margin:0">'+
+            (c.key==='us_btc'||c.key==='us_gold'?'标的价格':'对应指数')+'</p>'+bsel+'</div>'+
+            '<p class="psub">'+c.benches[0].label+' · 近 250 个交易日</p>'+
+            '<div class="chart sm" id="px-'+c.key+'"></div></div>'+
+        '</div>'+
+        '<div class="cfoot">'+
+          '<div><div class="notes">'+c.notes.map(function(t){return '<p>'+t+'</p>';}).join('')+
+            '<p style="color:#6b7580">模型评分 <b>'+c.score.toFixed(2)+'</b>（11 类中排名 #'+c.srank+'），判断为 <b>'+c.verdict+'</b>。</p></div></div>'+
+          '<div>'+
+            '<div class="levels">'+
+              '<div class="lv '+(c.tone==='down'?'dn':'up')+'"><div class="t">'+
+                (c.tone==='down'?'下行目标位':(c.tone==='up'?'上行目标位':'区间观察位'))+'</div>'+c.target+'</div>'+
+              '<div class="lv dn"><div class="t">失效 / 风险位</div>'+c.risk+'</div>'+
+            '</div>'+
+            '<div class="tw"><table class="mini"><thead><tr><th>ETF</th><th>价格</th><th>今日</th><th>20日净流入</th></tr></thead><tbody>'+
+            c.funds.map(function(f){return '<tr><td style="text-align:left">'+f.label+'</td><td>'+f.px+
+              '</td><td class="'+cls(f.chg1)+'">'+sgn(f.chg1,2)+'%</td><td class="'+cls(f.f20)+'">'+sgn(f.f20,1)+'</td></tr>';}).join('')+
+            '</tbody></table></div>'+
+          '</div>'+
+        '</div>'+
+      '</div>';
+    list.appendChild(div);
+    c._flow = mk(div.querySelector('#flow-'+c.key), flowOption(c, 60));
+    c._px = mk(div.querySelector('#px-'+c.key), priceOption(c, 0));
+    c._pxIdx = 0;
+  });
+
+  /* range 切换 */
+  list.addEventListener('click', function(e){
+    var btn = e.target.closest('button'); if (!btn) return;
+    var rt = e.target.closest('[data-rt]');
+    if (rt){
+      var key = rt.dataset.rt, c = C.filter(function(x){return x.key===key;})[0];
+      rt.querySelectorAll('button').forEach(function(b){b.classList.toggle('on', b===btn);});
+      c._flow.setOption(flowOption(c, +btn.dataset.r), true);
+    }
+    var bs = e.target.closest('[data-bsel]');
+    if (bs){
+      var k2 = bs.dataset.bsel, c2 = C.filter(function(x){return x.key===k2;})[0];
+      bs.querySelectorAll('button').forEach(function(b){b.classList.toggle('on', b===btn);});
+      c2._px.setOption(priceOption(c2, +btn.dataset.b), true);
+    }
+  });
+
+  /* 市场筛选 */
+  var fdefs = [['ALL','全部 11 类'],['CN','A股'],['HK','港股'],['US','美股']];
+  document.getElementById('filters').innerHTML = fdefs.map(function(f,i){
+    return '<span class="chip'+(i===0?' on':'')+'" data-f="'+f[0]+'">'+f[1]+'</span>';}).join('');
+  document.getElementById('filters').addEventListener('click', function(e){
+    var ch = e.target.closest('.chip'); if(!ch) return;
+    this.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on', x===ch);});
+    var f = ch.dataset.f;
+    C.forEach(function(c){
+      var show = (f==='ALL' || c.mkt===f);
+      var el = document.getElementById('cat-'+c.key);
+      el.style.display = show ? '' : 'none';
+      if (show){ c._flow.resize(); c._px.resize(); }
+    });
+  });
+
+  /* ---------- 展望 ---------- */
+  var bull = S.bull, bear = S.bear;
+  document.getElementById('outlook').innerHTML =
+    '<div class="prose">'+
+    '<h3>主线一：A股内部的“大盘防守 → 成长进攻”切换已经发生</h3>'+
+    '<p>20 日维度上，<b>A股大盘</b>吸金 '+sgn(C.filter(function(x){return x.key==='a_large';})[0].f20,0)+' 亿，是全场唯一的持续净流入；'+
+    '但 5 日维度上，钱明显改道：<b>创业板 '+sgn(C.filter(function(x){return x.key==='a_chinext';})[0].f5,0)+' 亿</b>、'+
+    '<b>科创板 '+sgn(C.filter(function(x){return x.key==='a_star';})[0].f5,0)+' 亿</b>、'+
+    '<b>A股芯片 '+sgn(C.filter(function(x){return x.key==='a_tech';})[0].f5,0)+' 亿</b>，'+
+    '三个成长类合计吃下 '+sgn(C.filter(function(x){return ['a_chinext','a_star','a_tech'].indexOf(x.key)>=0;}).reduce(function(a,x){return a+x.f5;},0),0)+' 亿。'+
+    '价格上创业板指 5 日已 '+sgn(C.filter(function(x){return x.key==='a_chinext';})[0].bench.r5,2)+'%、科创 50 '+sgn(C.filter(function(x){return x.key==='a_star';})[0].bench.r5,2)+'%，'+
+    '弹性已经打出来了，但两者都还在 MA60 下方（偏离 '+C.filter(function(x){return x.key==='a_chinext';})[0].dev60.toFixed(1)+'% / '+C.filter(function(x){return x.key==='a_star';})[0].dev60.toFixed(1)+'%），'+
+    '属于<b>超跌反弹的第一段</b>，还不是趋势。</p>'+
+    '<h3>主线二：贵金属与加密的“拥挤交易”正在瓦解</h3>'+
+    '<p><b>美股黄金</b> 20 日净流出 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].f20,0)+' 亿（强度 '+C.filter(function(x){return x.key==='us_gold';})[0].intensity20.toFixed(1)+'%），'+
+    '<b>美股 BTC</b> 净流出 '+sgn(C.filter(function(x){return x.key==='us_btc';})[0].f20,0)+' 亿，BTC 20 日 '+sgn(C.filter(function(x){return x.key==='us_btc';})[0].bench.r20,2)+'%，'+
+    '已跌破 MA60 '+C.filter(function(x){return x.key==='us_btc';})[0].dev60.toFixed(1)+'%。'+
+    '注意细节：黄金 5 日已转为净流入 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].f5,0)+' 亿、价格 5 日 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].bench.r5,2)+'%，'+
+    '是<b>止跌而非反转</b>——真正的反转需要看到 20 日资金强度由负转正，目前还差得远。</p>'+
+    '<h3>主线三：港股的杀跌还没结束</h3>'+
+    '<p><b>港股指数</b> 20 日净流出 '+sgn(C.filter(function(x){return x.key==='hk_index';})[0].f20,0)+' 亿、'+
+    '<b>港股科技</b> 净流出 '+sgn(C.filter(function(x){return x.key==='hk_tech';})[0].f20,0)+' 亿，恒生科技 20 日 '+sgn(C.filter(function(x){return x.key==='hk_tech';})[0].bench.r20,2)+'%。'+
+    '5 日虽有 '+sgn(C.filter(function(x){return x.key==='hk_index';})[0].f5,0)+' 亿回流，但价格只在 MA20 下方 '+Math.abs(C.filter(function(x){return x.key==='hk_index';})[0].bench.dev20).toFixed(1)+'% 处挣扎，'+
+    '属于空头趋势里的技术性修复。港股的问题是<b>缺少增量资金</b>，而不是估值太贵——这类下跌通常以时间换空间，不会 V 型。</p>'+
+    '<h3>未来 2–4 周的情景推演</h3>'+
+    '<ul>'+
+      '<li><b>基准情景（概率最高）：A股成长接棒，指数级别震荡向上。</b>资金已连续 5 日回流创业板/科创板/芯片，若这一节奏能维持 2 周以上，'+
+      '科创 50 有望挑战 '+C.filter(function(x){return x.key==='a_star';})[0].bench.hi20.toLocaleString('en-US',{maximumFractionDigits:2})+'（20 日高点）；'+
+      'A股大盘则因资金已经“买满”，弹性反而最小，更适合做底仓而不是进攻。</li>'+
+      '<li><b>乐观情景：全球风险偏好修复，港股补涨。</b>触发条件是恒生科技收复 '+C.filter(function(x){return x.key==='hk_tech';})[0].bench.ma20.toLocaleString('en-US',{maximumFractionDigits:2})+'（MA20）并且南向资金连续 5 日净买入。'+
+      '此时港股科技的弹性会大于 A股，因为它的空头回补空间更大。</li>'+
+      '<li><b>风险情景：美股继续去杠杆，拖累全球。</b>美股 BTC 已跌破 MA60、黄金同步走弱，如果 BTC 失守 '+C.filter(function(x){return x.key==='us_btc';})[0].bench.lo20.toLocaleString('en-US',{maximumFractionDigits:0})+'（20 日低点），'+
+      '风险资产会二次探底，A股成长的这波反弹大概率在半途夭折——这是当前最需要盯的一个位置。</li>'+
+    '</ul>'+
+    '<h3>一句话操作纪律</h3>'+
+    '<p>资金流是<b>确认工具</b>，不是<b>预测工具</b>（下面这张表会告诉你为什么）。用评分选方向，用 MA20 和 20 日高低点定纪律：'+
+    '<span class="hl">在 MA20 上方做多强势类别，跌破就走；不要在资金已经“买满”的类别里追高</span>。</p>'+
+    '</div>';
+
+  /* ---------- IC 表 ---------- */
+  var F = M.factors, fk = Object.keys(F);
+  document.querySelector('#icTable tbody').innerHTML = fk.map(function(k){
+    var x = F[k];
+    return '<tr><td>'+k+'</td><td class="'+(x.ic>0?'up':'down')+'">'+x.ic.toFixed(3)+'</td>'+
+      '<td>'+x.win+'%</td><td style="text-align:left">'+x.terc.map(function(v){return sgn(v,2);}).join(' → ')+'</td>'+
+      '<td class="'+(x.spread>0?'up':'down')+'">'+sgn(x.spread,2)+'%</td></tr>';
+  }).join('');
+  var cb = M.combo;
+  document.getElementById('icNote').innerHTML =
+    '<b>结论有点反直觉，但必须说清楚：</b>在本样本里，<b>“20 日资金强度”对未来 20 日收益几乎没有解释力</b>（截面 IC '+
+    F['20日资金强度'].ic.toFixed(3)+'，三分组价差 '+sgn(F['20日资金强度'].spread,2)+'%，甚至是负的）。'+
+    '真正有预测力的是<b>趋势位置</b>（偏离 MA60，IC '+F['偏离MA60'].ic.toFixed(3)+'）和<b>动量</b>（IC '+F['20日动量'].ic.toFixed(3)+'）。'+
+    '换句话说：<b>钱流向哪里，不等于价格会涨向哪里</b>——资金强度更多是“已经发生的事”的记录。'+
+    '所以本页的评分把资金强度降级为拥挤度扣分项（权重 −0.10），主力权重给了动量与位置；组合三分组价差 '+
+    sgn(cb.spread,2)+'%（' + cb.periods + ' 期，样本内）。';
+
+  /* ---------- 排名表 ---------- */
+  var rk2 = C.slice().sort(function(a,b){return b.score-a.score;});
+  document.querySelector('#rankTable tbody').innerHTML = rk2.map(function(c,i){
+    return '<tr><td>'+(i+1)+'</td><td style="text-align:left"><b>'+c.short+'</b></td>'+
+      '<td class="'+cls(c.f20)+'">'+sgn(c.f20,0)+'</td><td class="'+cls(c.bench.r20)+'">'+sgn(c.bench.r20,2)+'%</td>'+
+      '<td>'+c.score.toFixed(2)+'</td><td><span class="vd '+c.tone+'" style="font-size:11px;padding:2px 8px">'+c.verdict+'</span></td></tr>';
+  }).join('');
+
+  /* resize */
+  window.addEventListener('resize', function(){ charts.forEach(function(c){ c.resize(); }); });
+  setTimeout(function(){ charts.forEach(function(c){ c.resize(); }); }, 300);
+})();
+</script>
+</body>
+</html>

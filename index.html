@@ -8,7 +8,7 @@
 :root{
   --bg:#f6f7f9; --panel:#ffffff; --ink:#101418; --ink2:#3d4750; --ink3:#6b7580;
   --line:#e3e6ea; --line2:#eef1f4;
-  --long:#c8322b; --short:#1f8a5f; --gold:#a9812f; --blue:#2b5f8a; --purple:#5b4a8a;
+  --long:#c8322b; --short:#1f8a5f; --gold:#a9812f; --blue:#2b5f8a; --purple:#5b4a8a; --teal:#2f7d7a;
   --shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.05);
 }
 *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
@@ -44,6 +44,7 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .card.c3::before{background:var(--blue)}
 .card.c4::before{background:var(--purple)}
 .card.c5::before{background:var(--short)}
+.card.c6::before{background:var(--teal)}
 .cnum{font-size:11px;letter-spacing:1.2px;color:var(--ink3);font-weight:700}
 .ct{font-size:19px;font-weight:700;letter-spacing:-.3px;margin:8px 0 2px}
 .ce{font-size:11px;color:var(--ink3);letter-spacing:.6px;text-transform:uppercase}
@@ -58,6 +59,7 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .tag.bl{background:rgba(43,95,138,.09);color:var(--blue)}
 .tag.pu{background:rgba(91,74,138,.10);color:var(--purple)}
 .tag.pe{background:rgba(43,95,138,.09);color:var(--blue)}
+.tag.te{background:rgba(47,125,122,.10);color:var(--teal)}
 .cfoot{margin-top:auto;padding-top:16px;display:flex;align-items:center;gap:8px;font-size:12.5px;
   color:var(--blue);font-weight:600}
 .cfoot span{transition:.15s}
@@ -146,6 +148,22 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
       <span class="tag">历史分位</span>
       <span class="tag">EPS 增速</span>
       <span class="tag">Yahoo Finance</span>
+    </div>
+    <div class="cfoot">进入终端 <span>→</span></div>
+  </a>
+
+  <a class="card c6" href="./ETF/">
+    <div class="cnum">06 / ETF FLOW</div>
+    <div class="ct">ETF 资金流向</div>
+    <div class="ce">ETF Flow Desk</div>
+    <div class="cd">把 <b>11 类 ETF</b>（美股 BTC / 美股黄金 / A股大盘 / 创业板 / 科创板 / A股小盘 / A股医药 / 港股医药 / A股芯片 / 港股科技 / 港股指数）
+      的每日成交额按收盘位置加权，还原成<b>净流入</b>，叠上对应指数与 BTC/黄金价格，并给出未来 2–4 周的方向判断与失效位；
+      另附三个市场<b>每日数据更新时间</b>的实测时刻表。</div>
+    <div class="tags">
+      <span class="tag te">11 类 ETF</span>
+      <span class="tag lo">资金流</span>
+      <span class="tag">指数叠加</span>
+      <span class="tag">更新时刻表</span>
     </div>
     <div class="cfoot">进入终端 <span>→</span></div>
   </a>

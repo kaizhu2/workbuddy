@@ -14,6 +14,7 @@ from GitHub Pages; no build step, no server.
 | `/technical/batch/` | 批量查询 | The original offline pipeline report for 21 names: cross-section overview, per-stock indicator detail, backtests and IC |
 | `/stock/` | 股票多空 | Market-neutral pair terminal: industry-internal long/short pairs from short-interest and flow data |
 | `/option/` | 期权分析 | Options flow radar: implied vol, term structure, event windows |
+| `/ETF/` | ETF 资金流向 | 11 类 ETF（美股 BTC/黄金、A股大盘/创业板/科创/小盘/医药/芯片、港股医药/科技/指数）的每日净流入、对应指数价格、数据更新时刻表与 2–4 周研判 |
 
 ## Technical terminal (any ticker)
 
