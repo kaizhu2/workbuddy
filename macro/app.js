@@ -1912,6 +1912,7 @@
     try { renderFX(); } catch (e) { console.error('fx', e); }
     try { renderTransmission(); } catch (e) { console.error('tx', e); }
     try { renderCalendar(); } catch (e) { console.error('cal', e); }
+    try { renderBond(); } catch (e) { console.error('bond', e); }
 
     const d = S.data;
     let ageH = null;
@@ -1923,6 +1924,289 @@
       ? '<span class="dot-live"></span> 实时行情 ' + S.liveAt.toLocaleTimeString('zh-CN', { hour12: false })
       : '宏观快照 ' + (d && d.counts ? d.counts.series : 0) + ' 序列';
     $('#footSrc').innerHTML = (d && d.sources ? d.sources.join(' · ') : '') + '<br>' + (d ? d.disclaimer : '');
+  }
+
+  /* ---------- 债券 ---------- */
+  function BSer(m, id) { return (((S.data.bond || {})[m]) || {})[id] || null; }
+  function BPts(m, id, n) { const o = BSer(m, id); const p = (o && o.pts) || []; return n ? p.slice(-n) : p; }
+  function blast(m, id) { const o = BSer(m, id); return o ? o.last : null; }
+  function bdate(m, id) { const o = BSer(m, id); return o ? o.date : ''; }
+  function bDec(m, id) { const o = BSer(m, id); return o && o.dec ? o.dec : 2; }
+
+  function bCard(m, id, opts) {
+    const o = BSer(m, id);
+    if (!o) return '';
+    const opts2 = opts || {};
+    const dec = opts2.dec === undefined ? bDec(m, id) : opts2.dec;
+    const col = opts2.col || '#2b5f8a';
+    return kpiCard({
+      name: opts2.name || o.label, en: opts2.en || o.en || '',
+      val: nf(o.last, dec), unit: opts2.unit === undefined ? (o.unit || '') : opts2.unit,
+      sub: opts2.sub || '<span class="mut" style="font-weight:500">' + esc(o.date || '') + '</span>',
+      spark: spark(o.pts, col, 58, 22), foot: opts2.foot || ''
+    });
+  }
+
+  function bondVerdictCard(title, en, lines, foot) {
+    return '<div class="panel pad"><div style="display:flex;align-items:baseline;gap:10px">' +
+      '<h3 style="margin:0">' + title + '</h3><span class="tag line">' + en + '</span></div>' +
+      '<ul style="margin:10px 0 0;padding-left:16px;font-size:12.5px;line-height:1.85;color:var(--ink2)">' +
+      lines.map((x) => '<li>' + x + '</li>').join('') + '</ul>' +
+      '<div class="note" style="margin-top:10px">' + foot + '</div></div>';
+  }
+
+  function renderBond() {
+    if (!S.data || !S.data.bond) return;
+    const c = ctx();
+    const bd = S.data.bond;
+
+    /* ---- 中国结论 ---- */
+    const cnLong = (c.cnM1M2 || 0) < 0 && (c.cnPpi || 0) < 1.5;
+    const cn10down = (c.cn10Chg20 || 0) < 0;
+    const dr7 = blast('cn', 'CN_DR007');
+    const cnVerdictLines = [
+      '<b>基本面</b>：M1−M2 <b>' + nf(c.cnM1M2, 1) + 'pp</b>、PPI <b>' + nf(c.cnPpi, 1) + '%</b>——' +
+      ((c.cnM1M2 || 0) < 0 ? '资金活化不足、工业品价格偏弱，对久期是顺风；' : '资金活化回升，宽信用在验证，久期面临逆风；') +
+      '社融 12M 滚动 ' + nf(c.cnSrf, 2) + ' 万亿（3 月脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) + '）。',
+      '<b>资金面</b>：DR007 ' + nf(dr7, 2) + '%（DR001 ' + nf(blast('cn', 'CN_DR001'), 2) + '%），' +
+      (dr7 && c.lpr1 && dr7 < c.lpr1 ? '资金利率低于政策锚，银行间流动性充裕，carry 支撑短端；' : '资金利率贴住政策锚，宽松有边界；') +
+      '中债 10Y <b>' + nf(c.cn10, 2) + '%</b>（20 日 ' + bpS(c.cn10Chg20) + '）。',
+      '<b>外部</b>：中美 10Y 利差 <b>' + bpS(c.cnSpread) + '</b>（20 日 ' + bpS(c.cnSpread20) + '），USDCNY ' + nf(c.cny, 4) +
+      '——' + ((c.cnSpread || 0) < -250 ? '利差深度倒挂是外资买债的核心约束，收窄节奏决定外资增量。' : '利差约束缓解，外资回流窗口打开。'),
+      '<b>股债跷跷板</b>：' + (c.mSs && c.mSs > 0 ? '股指近 20 日走强，部分资金由债转股，久期策略注意节奏。' : '股指近 20 日偏弱，债市资金面无分流压力。')
+    ];
+    const cnFoot = cnLong
+      ? '结论：<b>顺风为主，久期策略占优</b>——拉长组合久期、优先利率债；信用下沉保持克制（PPI 偏弱时中低等级利差补偿不足）。'
+      : '结论：<b>顺风减弱，转为中性防守</b>——保持中短久期 + 票息策略，等待 M1−M2 回落或 PPI 再转负再加回久期。';
+
+    /* ---- 美国结论 ---- */
+    const tp10 = blast('us', 'US_TP10');
+    const tpMean = (function () { const p = BPts('us', 'US_TP10'); return p.length > 200 ? p.reduce((x, q) => x + q[1], 0) / p.length : null; })();
+    const gap = blast('us', 'US_POL_GAP');
+    const gauge20 = (function () { const p = BPts('us', 'US_LIQ_GAUGE', 22); return p.length > 21 ? p[p.length - 1][1] - p[0][1] : null; })();
+    const usLong = (c.corePce || 3) < 2.7 && (gap === null || gap < 0);
+    const usVerdictLines = [
+      '<b>通胀与政策</b>：核心 PCE <b>' + nf(c.corePce, 2) + '%</b>，市场隐含 1Y 短端相对 EFFR <b>' + nf(gap, 2) + 'pp</b>——' +
+      (gap === null ? '定价缺口暂缺' : gap < -0.15 ? '市场定价明显宽松，久期有资本利得期权；' : gap > 0.15 ? '市场定价紧缩，久期风险大于收益；' : '市场定价与政策基本一致，久期看数据增量。'),
+      '<b>期限溢价</b>：ACM 10Y <b>' + nf(tp10, 2) + '%</b>' + (tpMean === null ? '' : '（3 年均值 ' + nf(tpMean, 2) + '%）') + '——' +
+      (tpMean === null ? '' : tp10 > tpMean + 0.15 ? '溢价高于自身均值，长端补偿在抬升，配置盘买点特征；' : tp10 < tpMean - 0.15 ? '溢价低于自身均值，长端定价拥挤，回调风险大。' : '溢价贴住均值，长端由数据增量主导。'),
+      '<b>流动性</b>：水位计 ' + nf(blast('us', 'US_LIQ_GAUGE'), 2) + ' 万亿（20 日 ' + (gauge20 > 0 ? '+' : '') + nf(gauge20, 2) + '），SOFR−IORB ' + bpS(c.sofrIorb) +
+      '——' + ((gauge20 || 0) > 0 ? '准备金水位回升，回购与国债市场压力不大。' : '水位在消耗，警惕向长端的流动性传导。'),
+      '<b>信用</b>：HY OAS ' + nf(c.hy * 100, 0) + 'bp（20 日 ' + bpS(c.dHy) + '）——' +
+      ((c.dHy || 0) > 0 ? '利差走阔，信用债先于国债定价风险，投资级优先。' : '信用环境友好，信用利差仍有压缩空间。')
+    ];
+    const usFoot = usLong
+      ? '结论：<b>久期顺风，可超配中长端</b>——优先 5-10Y 段；熊陡风险用短端承接，信用债以 IG 为主。'
+      : '结论：<b>久期逆风，防守为先</b>——缩至短端 / 浮动利率，等核心 PCE 回到 2.5% 以下或定价缺口转负再拉久期。';
+
+    $('#bondVerdict').innerHTML =
+      bondVerdictCard('中国 · 债券结论', 'CN Duration Call', cnVerdictLines, cnFoot) + ' ' +
+      bondVerdictCard('美国 · 债券结论', 'US Duration Call', usVerdictLines, usFoot);
+
+    /* ---- 投资建议 4-6 张 ---- */
+    const advice = [];
+    const A = (region, title, dir, txt, trig) => advice.push({ region, title, dir, txt, trig });
+    // 中国
+    A('中国', '利率久期', cnLong ? '超配' : cn10down ? '标配' : '低配',
+      'M1−M2 ' + nf(c.cnM1M2, 1) + 'pp / PPI ' + nf(c.cnPpi, 1) + '% / 10Y 20 日 ' + bpS(c.cn10Chg20),
+      'M1−M2 转正且 PPI 站上 1.5% → 缩久期；DR007 持续高于 LPR − 60bp → 防守');
+    A('中国', '信用债', (c.cnSrf3m || 0) > 0 ? '标配' : '低配',
+      '社融 3 月脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) + ' 万亿，信用扩张' + ((c.cnSrf3m || 0) > 0 ? '中，中高等级利差可小幅压缩' : '停滞，利差补偿不足'),
+      'PPI 回正 → 可下沉至 AA+；社融连续 2 月走弱 → 回到利率债');
+    A('中国', '曲线策略', (c.cnCurve || 0) > 40 ? '做平' : '做陡',
+      '10Y−2Y ' + bpS(c.cnCurve) + '，' + ((c.cnCurve || 0) > 40 ? '曲线偏陡，长端相对价值更好' : '曲线偏平，短端更安全'),
+      'DR007 显著下行 → 做陡赔率上升；PPI 深度通缩 → 做平');
+    // 美国
+    A('美国', '利率久期', usLong ? '超配' : '低配',
+      '核心 PCE ' + nf(c.corePce, 2) + '% / 隐含缺口 ' + nf(gap, 2) + 'pp / TP10 ' + nf(tp10, 2) + '% vs 均值 ' + nf(tpMean, 2),
+      '核心 PCE < 2.5% 且缺口 < −0.3pp → 加久期；TP10 > 0.8% → 长端配置盘买点');
+    A('美国', '信用债', (c.dHy || 0) > 0 ? '低配' : '超配',
+      'HY ' + nf(c.hy * 100, 0) + 'bp / IG ' + nf(c.ig * 100, 0) + 'bp，20 日 ' + bpS(c.dHy),
+      'HY OAS 破 400bp → 全部转 IG；收窄至历史 15% 分位以下 → 兑现');
+    A('美国', '曲线策略', (c.curve || 0) > 0 ? '做陡持有' : '做平',
+      '10Y−2Y ' + bpS(c.curve) + '，' + ((c.curve || 0) > 0 ? '正斜率，熊陡风险仍在' : '倒挂，牛陡概率上升'),
+      '降息落地 → 转牛陡（2Y 领涨）；拍卖尾部连续走高 → 减长久期');
+    $('#bondSignals').innerHTML = advice.map((a) =>
+      '<div class="panel pad"><div style="display:flex;align-items:center;gap:8px">' +
+      (a.region === '中国' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') +
+      '<b style="font-size:13px">' + esc(a.title) + '</b>' +
+      '<span class="tag ' + (a.dir === '超配' ? 'up' : a.dir === '低配' ? 'down' : '') + '" style="margin-left:auto">' + esc(a.dir) + '</span></div>' +
+      '<div class="mut" style="margin-top:8px;font-size:12px;line-height:1.7">' + esc(a.txt) + '</div>' +
+      '<div class="src" style="margin-top:8px"><b>触发：</b>' + esc(a.trig) + '</div></div>').join('');
+
+    /* ---- 中国卡 ---- */
+    $('#cnBondCards').innerHTML = [
+      bCard('cn', 'CN_CGB10', { name: '中债 10Y', en: 'CGB 10Y', col: '#c8322b', foot: '20 日 ' + bpS(c.cn10Chg20) }),
+      bCard('cn', 'CN_CGB2', { name: '中债 2Y', en: 'CGB 2Y', col: '#2b5f8a', foot: '曲线 10-2 ' + bpS(c.cnCurve) }),
+      bCard('cn', 'CN_CGB30', { name: '中债 30Y', en: 'CGB 30Y', col: '#7a5fb8', foot: '超长端' }),
+      bCard('cn', 'CN_US_10Y_BP', { name: '中美 10Y 利差', en: 'CN−US 10Y', dec: 0, col: '#c8322b', foot: '外资回流约束' })
+    ].join('');
+    $('#cnBondCards2').innerHTML = [
+      bCard('cn', 'CN_DR007', { name: 'DR007', en: 'DR007', col: '#c8322b', foot: '资金面核心' }),
+      bCard('cn', 'CN_SRF_12M', { name: '社融 12M 滚动', en: 'TSF 12M Rolling', dec: 2, unit: '万亿', col: '#2b5f8a', foot: '3 月脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) }),
+      bCard('cn', 'CN_HOUSE', { name: '国房景气指数', en: 'RE Climate', dec: 1, col: '#a9812f', foot: '地产链需求' }),
+      bCard('cn', 'CN_PPI_YOY', { name: 'PPI 同比', en: 'PPI YoY', dec: 1, col: '#c8322b', foot: '通缩压力 = 久期顺风' })
+    ].join('');
+
+    /* ---- 中国图 ---- */
+    chart($('#cnYcChart'), {
+      series: [
+        { pts: BPts('cn', 'CN_CGB2'), color: '#c8322b' },
+        { pts: BPts('cn', 'CN_CGB5'), color: '#2b5f8a' },
+        { pts: BPts('cn', 'CN_CGB10'), color: '#a9812f' },
+        { pts: BPts('cn', 'CN_CGB30'), color: '#7a5fb8' }
+      ], h: 180, yDec: 2
+    });
+    $('#cnYcMeta').textContent = '10Y ' + nf(c.cn10, 2) + '% · 30Y ' + nf(c.cn30, 2) + '%';
+    (function () {
+      const sp = BPts('cn', 'CN_US_10Y_BP');
+      const t0 = sp.length ? sp[0][0] : '';
+      chart($('#cnSpreadFxChart'), {
+        series: [
+          { pts: sp, color: '#c8322b' },
+          { pts: fxPts('USDCNY').filter((p) => !t0 || p[0] >= t0), color: '#2b5f8a', axis: 'r' }
+        ], h: 180, yDec: 0, yDec2: 3
+      });
+      $('#cnSpreadMeta').textContent = sp.length ? sp[0][0] + ' ~ ' + sp[sp.length - 1][0] : '—';
+    })();
+    chart($('#cnDrChart'), {
+      series: [
+        { pts: BPts('cn', 'CN_DR007').slice(-250), color: '#c8322b' },
+        { pts: BPts('cn', 'CN_DR001').slice(-250), color: '#2b5f8a' }
+      ], h: 180, yDec: 2
+    });
+    $('#cnDrMeta').textContent = 'DR007 ' + nf(dr7, 2) + '% · LPR ' + nf(c.lpr1, 2) + '%';
+    (function () {
+      const cgb = BPts('cn', 'CN_CGB10').slice(-160);
+      const eq = (S.data.hist || {}).sh000300 || [];
+      const t0 = cgb.length ? Date.parse(cgb[0][0]) : 0;
+      chart($('#cnSbChart'), {
+        series: [
+          { pts: eq.filter((p) => Date.parse(p[0]) >= t0), color: '#2b5f8a' },
+          { pts: cgb, color: '#c8322b', axis: 'r' }
+        ], h: 180, yDec: 0, yDec2: 2
+      });
+      $('#cnSbMeta').textContent = cgb.length ? '近 ' + Math.round(cgb.length / 21) + ' 个月' : '';
+    })();
+
+    /* ---- 美国卡 ---- */
+    $('#usBondCards').innerHTML = [
+      bCard('us', 'US_PAY3M', { name: '非农 3M 均值', en: 'Payrolls 3M Avg', dec: 0, unit: 'k', col: '#2b5f8a', foot: 'JOLTS 离职率 ' + nf(blast('us', 'US_QUR'), 1) + '%' }),
+      bCard('us', 'US_WAGE_YOY', { name: '时薪同比', en: 'Hourly Earnings YoY', dec: 1, col: '#c8322b', foot: '工资-通胀螺旋' }),
+      bCard('us', 'DFII10', { name: '10Y 实际利率', en: 'Real 10Y', col: '#2b5f8a', foot: '20 日 ' + bpS(c.dReal) }),
+      bCard('us', 'T10YIE', { name: '10Y 盈亏平衡', en: 'Breakeven 10Y', col: '#a9812f', foot: '5Y5Y ' + nf(c.fwd, 2) + '%' })
+    ].join('');
+    $('#usBondCards2').innerHTML = [
+      bCard('us', 'US_TP10', { name: 'ACM 期限溢价 10Y', en: 'ACM Term Premium', col: '#c8322b', foot: '长端补偿' }),
+      bCard('us', 'US_POL_GAP', { name: '定价缺口', en: 'Implied − EFFR', unit: 'pp', col: '#2b5f8a', foot: '负 = 定价宽松' }),
+      bCard('us', 'US_LIQ_GAUGE', { name: '水位计', en: 'Reserves+RRP−TGA', dec: 2, unit: '万亿', col: '#a9812f', foot: 'SOFR−IORB ' + bpS(c.sofrIorb) }),
+      bCard('us', 'BAMLH0A0HYM2', { name: 'HY OAS', en: 'High Yield Spread', dec: 2, col: '#c8322b', foot: 'IG ' + nf(c.ig * 100, 0) + 'bp' })
+    ].join('');
+
+    /* ---- 美国图 ---- */
+    chart($('#usNomChart'), {
+      series: [
+        { pts: BPts('us', 'DGS10'), color: '#c8322b' },
+        { pts: BPts('us', 'DFII10'), color: '#2b5f8a' },
+        { pts: BPts('us', 'T10YIE'), color: '#a9812f', dash: true }
+      ], h: 180, yDec: 2
+    });
+    $('#usNomMeta').textContent = '10Y ' + nf(c.ust10, 2) + '% · 实际 ' + nf(c.real10, 2) + '%';
+    chart($('#usTpChart'), {
+      series: [
+        { pts: BPts('us', 'US_TP10'), color: '#c8322b' },
+        { pts: BPts('us', 'US_TP5'), color: '#2b5f8a' },
+        { pts: BPts('us', 'US_TP2'), color: '#a9812f' }
+      ], h: 180, yDec: 2, zero: true
+    });
+    $('#usTpMeta').textContent = '10Y ' + nf(tp10, 2) + '% · 2Y ' + nf(blast('us', 'US_TP2'), 2) + '%';
+    chart($('#usGaugeChart'), {
+      series: [{ pts: BPts('us', 'US_LIQ_GAUGE'), color: '#2b5f8a', area: true }],
+      h: 180, yDec: 2
+    });
+    chart($('#usGapChart'), {
+      series: [
+        { pts: BPts('us', 'US_IMPLIED_1Y'), color: '#c8322b' },
+        { pts: BPts('us', 'DFF'), color: '#2b5f8a' },
+        { pts: BPts('us', 'US_POL_GAP'), color: '#a9812f', axis: 'r', dash: true }
+      ], h: 180, yDec: 2, yDec2: 2, zero: false
+    });
+    // 拍卖
+    const aucs = bd.auctions || [];
+    const bills = aucs.filter((a) => a.type === 'Bill').slice(0, 40).reverse();
+    const notes = aucs.filter((a) => a.type !== 'Bill').slice(0, 40).reverse();
+    chart($('#usBtcChart'), {
+      series: [
+        { pts: bills.map((a) => [a.date, a.btc]), color: '#c8322b' },
+        { pts: notes.map((a) => [a.date, a.btc]), color: '#2b5f8a' }
+      ], h: 180, yDec: 2
+    });
+    const avg3 = (arr) => (arr.length ? (arr.reduce((x, a) => x + a.btc, 0) / arr.length) : null);
+    $('#usBtcMeta').textContent = aucs.length ? '近 3 月 ' + aucs.length + ' 次拍卖' : '暂无数据';
+    const lastTail = bills.length && bills[bills.length - 1].tail != null ? 'Bill ' + nf(bills[bills.length - 1].tail, 3) + 'pp' : null;
+    $('#usBtcTail').innerHTML = '均值：Bill ' + nf(avg3(bills.slice(-12)), 2) + ' · Note/Bond ' + nf(avg3(notes.slice(-12)), 2) +
+      (lastTail ? '；最新尾部（最高−中位）：' + esc(lastTail) : '') +
+      '；bid-to-cover < 2.4 视为需求偏弱，连续走低是供给压力的早期信号。';
+    // TIC
+    const tic = bd.tic || {};
+    if (tic['日本'] && tic['中国']) {
+      const mons = tic.months || [];
+      const mk = (vals) => vals.map((v, i) => [mons[i] || ('M' + (vals.length - i)), v]);
+      chart($('#usTicChart'), {
+        series: [
+          { pts: mk(tic['日本'].vals), color: '#c8322b' },
+          { pts: mk(tic['中国'].vals), color: '#2b5f8a' }
+        ], h: 180, yDec: 0
+      });
+      const cnV = tic['中国'].vals, jpV = tic['日本'].vals;
+      $('#usTicMeta').textContent = mons[0] ? '最新 ' + mons[0] : '';
+      $('#usTicFoot').innerHTML = '日本 ' + nf(jpV[0], 0) + ' 十亿美元（环比 ' + sign(jpV[0] - jpV[1]) + nf(Math.abs(jpV[0] - jpV[1]), 1) + '）· 中国大陆 ' + nf(cnV[0], 0) + '（环比 ' + sign(cnV[0] - cnV[1]) + nf(Math.abs(cnV[0] - cnV[1]), 1) + '）· 月度，发布滞后约 2 周';
+    } else {
+      $('#usTicChart').innerHTML = '<div class="mut" style="padding:26px 0;font-size:12px">TIC 暂不可用</div>';
+    }
+
+    /* ---- 回测 ---- */
+    const bt = bd.bt || {};
+    const stRow = (st, name) => st ? '<tr><td><b>' + esc(name) + '</b></td>' +
+      '<td class="num ' + (st.sharpe > 0.5 ? 'up' : st.sharpe < 0 ? 'down' : '') + '"><b>' + nf(st.sharpe, 2) + '</b></td>' +
+      '<td class="num ' + (st.cagr > 0 ? 'up' : 'down') + '">' + sign(st.cagr) + nf(st.cagr, 2) + '%</td>' +
+      '<td class="num">' + nf(st.vol, 1) + '%</td>' +
+      '<td class="num down">' + nf(st.maxdd, 1) + '%</td>' +
+      '<td class="num">' + nf(st.hit, 0) + '%</td>' +
+      '<td class="num">' + nf(st.turnover, 1) + '</td></tr>'
+      : '<tr><td colspan="7" class="mut">' + esc(name) + ' 数据不足</td></tr>';
+    const btCard = (k, color) => {
+      const b = bt[k];
+      if (!b || !b.stats) return '<div class="panel pad mut">回测暂缺（' + esc(k) + '）</div>';
+      const st = b.stats;
+      return '<div class="panel pad"><div style="display:flex;align-items:baseline;gap:10px">' +
+        '<h3 style="margin:0">' + esc(b.name) + '</h3>' +
+        '<span class="tag ' + (st.sharpe > 0.5 ? 'up' : st.sharpe < 0 ? 'down' : '') + '" style="margin-left:auto">Sharpe ' + nf(st.sharpe, 2) + '</span></div>' +
+        '<div class="grid g4" style="margin-top:10px;gap:8px">' +
+        '<div><div class="src">年化</div><b style="font-size:15px" class="' + (st.cagr > 0 ? 'up' : 'down') + '">' + sign(st.cagr) + nf(st.cagr, 2) + '%</b></div>' +
+        '<div><div class="src">波动</div><b style="font-size:15px">' + nf(st.vol, 1) + '%</b></div>' +
+        '<div><div class="src">最大回撤</div><b style="font-size:15px" class="down">' + nf(st.maxdd, 1) + '%</b></div>' +
+        '<div><div class="src">月胜率</div><b style="font-size:15px">' + nf(st.hit, 0) + '%</b></div></div>' +
+        '<div class="mut" style="margin-top:10px;font-size:12px;line-height:1.7">' + esc(b.desc) + '</div>' +
+        '<div class="src" style="margin-top:6px">对照：纯动量 Sharpe ' + nf(b.mom && b.mom.sharpe, 2) + ' · 买入持有 Sharpe ' + nf(b.bh && b.bh.sharpe, 2) + '</div></div>';
+    };
+    $('#bondBtCards').innerHTML = btCard('us', '#c8322b') + btCard('cn', '#2b5f8a');
+    // 权益曲线
+    chart($('#bondEqChart'), {
+      series: [
+        { pts: (bt.us && bt.us.equity) || [], color: '#c8322b' },
+        { pts: (bt.cn && bt.cn.equity) || [], color: '#2b5f8a' }
+      ], h: 200, yDec: 2
+    });
+    $('#bondBtTable').innerHTML = '<thead><tr><th>策略</th><th class="num">Sharpe</th><th class="num">年化</th>' +
+      '<th class="num">波动</th><th class="num">最大回撤</th><th class="num">月胜率</th><th class="num">年换手</th></tr></thead><tbody>' +
+      stRow(bt.us && bt.us.stats, '美国 · 宏观久期组合') +
+      stRow(bt.us && bt.us.mom, '美国 · 纯动量对照') +
+      stRow(bt.us && bt.us.bh, '美国 · 买入持有（10Y）') +
+      stRow(bt.cn && bt.cn.stats, '中国 · 宏观久期组合') +
+      stRow(bt.cn && bt.cn.mom, '中国 · 纯动量对照') +
+      stRow(bt.cn && bt.cn.bh, '中国 · 买入持有（10Y）') +
+      '</tbody>';
   }
 
   /* ---------- 日历 ---------- */

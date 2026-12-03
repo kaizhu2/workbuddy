@@ -151,28 +151,50 @@ _fred = requests.Session()
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+def _fred_curl(sid: str, start: str) -> str:
+    """requests 被拒连时的 curl 降级。"""
+    import subprocess
+    r = subprocess.run(["curl", "-s", "--max-time", "30",
+                        FRED + "?id=" + sid + "&cosd=" + start],
+                       capture_output=True, text=True, timeout=40)
+    return r.stdout or ""
+
+
 def fred_series(sid: str, freq: str):
     start = (datetime.now() - timedelta(days=FREQ_START[freq])).strftime("%Y-%m-%d")
     for attempt in range(3):
+        txt = None
         try:
             r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=25)
-            if r.status_code != 200:
-                return []
-            rows = list(csv.DictReader(io.StringIO(r.text)))
-            out = []
-            for row in rows:
-                raw = (row.get(sid) or "").strip()
-                if raw in ("", "."):
-                    continue
-                try:
-                    out.append([row["observation_date"], float(raw)])
-                except ValueError:
-                    continue
-            return out[-FREQ_KEEP[freq]:]
+            if r.status_code == 200:
+                txt = r.text
         except Exception:
+            txt = None
+        if not txt:
+            try:
+                txt = _fred_curl(sid, start)
+            except Exception:
+                txt = None
+        if not txt:
             if attempt == 2:
                 return []
             time.sleep(1.5)
+            continue
+        rows = list(csv.DictReader(io.StringIO(txt)))
+        out = []
+        for row in rows:
+            raw = (row.get(sid) or "").strip()
+            if raw in ("", "."):
+                continue
+            try:
+                out.append([row["observation_date"], float(raw)])
+            except ValueError:
+                continue
+        if out:
+            return out[-FREQ_KEEP[freq]:]
+        if attempt == 2:
+            return []
+        time.sleep(1.5)
     return []
 
 
@@ -517,6 +539,17 @@ def main():
     except Exception as e:
         print("[warn] markets block failed: %s" % str(e)[:120], file=sys.stderr)
 
+    # ---- 债券页 ----
+    bond = {"us": {}, "cn": {}, "auctions": [], "tic": {}, "bt": {}}
+    try:
+        import fetch_bonds
+        bond = fetch_bonds.main(ind=ind, cn=cn.get("ind") or {})
+        print("[ok] bonds: us=%d cn=%d auctions=%d bt=%d (%.0fs)" % (
+            len(bond["us"]), len(bond["cn"]), len(bond["auctions"]), len(bond["bt"]),
+            bond.get("build_seconds") or 0))
+    except Exception as e:
+        print("[warn] bond block failed: %s" % str(e)[:150], file=sys.stderr)
+
     # ---- 未来一个月中美宏观日历 ----
     calendar = {"events": [], "n": 0, "window": {}, "updated": ""}
     try:
@@ -539,6 +572,7 @@ def main():
         "hist": hist,
         "cn": cn,
         "calendar": calendar,
+        "bond": bond,
         "fx": mk["fx"],
         "cmd": mk["cmd"],
         "bt": mk["bt"],
@@ -546,6 +580,7 @@ def main():
         "counts": {"series": len(ind) + len(cn.get("ind") or {}),
                    "quotes": len(quotes) + len(mk["fx"]) + len(mk["cmd"]),
                    "cal": len(calendar.get("events") or []),
+                   "bond": len(bond.get("us") or {}) + len(bond.get("cn") or {}),
                    "hist": len(hist), "bt": len(mk["bt"])},
         "sources": [
             "FRED (fred.stlouisfed.org) — 美国宏观",
@@ -555,6 +590,8 @@ def main():
             "Frankfurter / ECB — 交叉汇率（合成美元指数）",
             "国家统计局 / 中国人民银行 / 中债 — 中国宏观（AKShare）",
             "ECB 参考汇率 / 外盘期货日线（AKShare）— 汇率与大宗走势与回测",
+            "FRED ACM (THREEFY) / TreasuryDirect TA_WS — 期限溢价与国债拍卖",
+            "财政部 TIC — 外资持仓美债（月度）",
         ],
         "disclaimer": "数据为公开免费源自动抓取，可能存在延迟或缺失；仅供研究参考，不构成投资建议。",
     }
