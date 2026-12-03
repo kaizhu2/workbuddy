@@ -467,7 +467,7 @@
     for (var i = 0; i <= 4; i++) {
       var v = y0 + (y1 - y0) * i / 4, y = Y(v);
       x.strokeStyle = C.grid; x.beginPath(); x.moveTo(p.l, y); x.lineTo(w - p.r, y); x.stroke();
-      x.fillText(v.toFixed(1), w - p.r - 4, y - 3);
+      x.fillText(v.toFixed(1), w - 4, y - 3);
     }
 
     // volume sub-panel
@@ -526,7 +526,7 @@
     // x labels
     x.fillStyle = C.dim; x.textAlign = "center";
     var step = Math.ceil(n / 7);
-    for (var i5 = 0; i5 < n; i5 += step) x.fillText(ch.d[i5].slice(2, 7), X(i5), h - p.b + 14);
+    for (var i5 = 0; i5 < n; i5 += step) x.fillText(ch.d[i5].slice(2, 7), Math.max(20, Math.min(w - 20, X(i5))), h - p.b + 14);
     x.fillText("成交量", p.l + 2, vTop + vH + 12);
 
     var lastY = Y(ch.c[n - 1]);
@@ -631,7 +631,7 @@
     x.strokeStyle = C.grid; x.font = "10px Inter"; x.fillStyle = C.dim; x.textAlign = "right";
     for (var i = 0; i <= 4; i++) {
       var v = lo - pad + (hi - lo + 2 * pad) * i / 4, y = Y(v);
-      x.beginPath(); x.moveTo(p.l, y); x.lineTo(w - p.r, y); x.stroke(); x.fillText(v.toFixed(2), w - p.r - 2, y - 3);
+      x.beginPath(); x.moveTo(p.l, y); x.lineTo(w - p.r, y); x.stroke(); x.fillText(v.toFixed(2), w - 4, y - 3);
     }
     function dr(arr, color, lw, dash) {
       x.strokeStyle = color; x.lineWidth = lw;
@@ -644,7 +644,7 @@
 
     x.fillStyle = C.dim; x.textAlign = "center";
     var step = Math.ceil(n / 6);
-    e.d.forEach(function (v, i) { if (i % step === 0) x.fillText(v.slice(2, 7), X(i), h - 8); });
+    e.d.forEach(function (v, i) { if (i % step === 0) x.fillText(v.slice(2, 7), Math.max(20, Math.min(w - 20, X(i))), h - 8); });
   }
 
   // ------------------------------------------------------------------- wiring
