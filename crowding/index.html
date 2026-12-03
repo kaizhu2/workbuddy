@@ -106,6 +106,39 @@ h3{font-size:14px;margin:0 0 8px}
   background:#eef1f4;color:var(--ink2);cursor:pointer;user-select:none}
 .pill:hover{background:#e3e6ea}
 .pill.on{background:var(--ink);color:#fff}
+.sel{border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit;font-size:12px;
+  background:#fff;color:var(--ink);margin-left:5px;outline:none}
+.sel:focus{border-color:var(--ink3)}
+.sel:disabled{opacity:.45;cursor:not-allowed;background:#f5f6f8}
+
+/* strategy recommendation */
+.rec-card{border-left:4px solid var(--ink)}
+.rec-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.rec-body{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:14px}
+.rec-col{border:1px solid var(--line);border-radius:9px;padding:12px 14px;background:#fbfcfd}
+.rec-col.buy{background:linear-gradient(135deg,#f3faf6 0%,#fff 100%);border-color:#cfe8da}
+.rec-col.avoid{background:linear-gradient(135deg,#fff7f6 0%,#fff 100%);border-color:#f3d5d2}
+.rec-col h4{font-size:12px;margin:0 0 9px;letter-spacing:.3px;color:var(--ink2)}
+.rec-line{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;
+  border-bottom:1px dashed var(--line2)}
+.rec-line:last-child{border-bottom:0}
+.rec-line .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-line .p{font-variant-numeric:tabular-nums;font-weight:700}
+.rec-stance{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:6px;font-size:12px;
+  font-weight:700;background:#f0f2f5;margin-bottom:8px}
+.rec-stance.agg{background:#fdecea;color:#b32d26}
+.rec-stance.neu{background:#eef1f4;color:var(--ink2)}
+.rec-stance.def{background:#e8f4ec;color:#1a7048}
+.rec-note{font-size:11px;color:var(--ink3);line-height:1.7;margin-top:8px}
+
+/* backtest metrics */
+.bt-metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+.btm{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;box-shadow:var(--shadow)}
+.btm .lbl{font-size:11px;color:var(--ink3);margin-bottom:5px;letter-spacing:.2px}
+.btm .val{font-size:19px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.btm .val.pos{color:var(--hot)} .btm .val.neg{color:var(--cold)}
+.btm .val.sm{font-size:16px}
+
 /* expandable mcap rows */
 .mcap-row{cursor:pointer}
 .mcap-row:hover td{background:#f7f9fb}
@@ -173,6 +206,8 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 
 @media(max-width:900px){
   .hero-grid{grid-template-columns:1fr}
+  .rec-body{grid-template-columns:1fr}
+  .bt-metrics{grid-template-columns:repeat(3,1fr)}
   .kpis{grid-template-columns:repeat(2,1fr)}
   .theme-editor{grid-template-columns:1fr}
   .hd{gap:10px}
@@ -189,6 +224,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
       <button data-p="ov" class="on">市场概览</button>
       <button data-p="ind">行业拥挤度</button>
       <button data-p="theme">自定义主题</button>
+      <button data-p="bt">策略回测</button>
     </nav>
     <div class="asof">
       <span>口径</span>
@@ -205,12 +241,24 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 
 <!-- ============ OVERVIEW ============ -->
 <section class="page on" id="p-ov">
+  <!-- strategy recommendation (top of overview) -->
+  <div class="card pad rec-card" style="margin-top:18px">
+    <div class="rec-head">
+      <div>
+        <h2>当前交易建议 <span class="muted small" id="rec-asof">· 基于最新数据</span></h2>
+        <p class="sub" style="margin-bottom:0" id="rec-sub">结合拥挤度反转策略与当前板块信号自动生成。</p>
+      </div>
+      <button class="btn" id="rec-goto">查看策略回测 →</button>
+    </div>
+    <div id="rec-body" class="rec-body"></div>
+  </div>
+
   <div class="hero">
     <h1>港股板块交易拥挤度</h1>
     <p class="sub">基于 GICS 二级行业成交额占全市场比例的历史分位 · 数据自 2024-01-02 起</p>
     <div class="hero-grid">
       <div class="state-box" style="background:#fbfcfd">
-        <h3>📊 当前市场格局</h3>
+        <h3>当前市场格局</h3>
         <div id="market-state" class="small" style="line-height:1.9"></div>
       </div>
       <div class="state-box hot">
@@ -232,6 +280,19 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
   </div>
 
   <div class="card pad" style="margin-top:4px">
+    <div class="controls" style="margin-bottom:6px">
+      <div class="smooth-ctl">
+        <span>平滑窗口</span>
+        <input type="range" id="ov-smooth" min="1" max="22" value="10" step="1">
+        <b id="ov-smooth-v">10</b><span>天</span>
+        <span class="pill" data-s="1">不平滑</span>
+        <span class="pill" data-s="5">5日</span>
+        <span class="pill" data-s="10">10日</span>
+        <span class="pill" data-s="20">20日</span>
+      </div>
+      <div class="spacer"></div>
+      <span class="muted small">占比与分位均按平滑后计算 · 与另外两页联动并记忆</span>
+    </div>
     <h2>行业拥挤度一览 <span class="muted small">· 按当前历史分位排序</span></h2>
     <p class="sub">红柱 = 拥挤（分位高），绿柱 = 清淡（分位低）；虚线为 50% 中位分位</p>
     <div id="c-overview" class="chart" style="height:620px"></div>
@@ -269,7 +330,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
         <span class="pill" data-s="20">20日</span>
       </div>
       <div class="spacer"></div>
-      <span class="muted small">滑动以平滑占比与分位曲线</span>
+      <span class="muted small">全站联动 · 滑动以平滑占比与分位曲线</span>
     </div>
     <div class="controls">
       <b class="small">选择行业</b>
@@ -341,7 +402,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
         <span class="pill" data-s="20">20日</span>
       </div>
       <div class="spacer"></div>
-      <span class="muted small">滑动以平滑占比与分位曲线</span>
+      <span class="muted small">全站联动 · 滑动以平滑占比与分位曲线</span>
     </div>
     <div class="controls">
       <b class="small">选择主题</b>
@@ -370,6 +431,89 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
         <thead><tr>
           <th>主题</th><th class="num">股票数</th><th class="num">当前占比</th>
           <th class="num">历史均值</th><th class="num">历史分位</th><th class="num">20日变化</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ BACKTEST ============ -->
+<section class="page" id="p-bt">
+  <h1>策略回测 <span class="muted" style="font-size:14px;font-weight:400">利用板块拥挤度（占比 + 历史分位）进行交易</span></h1>
+  <p class="sub">板块池固定为<b>当前总市值 &gt; 1000 亿港元且成分股 &gt; 3 只</b>的 GICS 二级子行业（当前 42 个）；收益率为行业内成分股等权日收益。分位采用<b>扩张窗口</b>（仅用当日及以前数据），信号在收盘生成、次日起生效，无前视偏差。</p>
+
+  <div class="card pad" style="margin-bottom:16px">
+    <div class="controls">
+      <div class="smooth-ctl">
+        <span>平滑窗口</span>
+        <input type="range" id="bt-smooth" min="1" max="22" value="10" step="1">
+        <b id="bt-smooth-v">10</b><span>天</span>
+        <span class="pill" data-s="1">不平滑</span>
+        <span class="pill" data-s="5">5日</span>
+        <span class="pill" data-s="10">10日</span>
+        <span class="pill" data-s="20">20日</span>
+      </div>
+      <div class="spacer"></div>
+      <span class="muted small">全站联动 · 平滑同时作用于信号与概览</span>
+    </div>
+    <div class="controls">
+      <label class="small"><b>策略</b>
+        <select id="bt-mode" class="sel">
+          <option value="contrarian">拥挤度反转 · 买最清淡</option>
+          <option value="momentum">拥挤度动量 · 买最拥挤</option>
+          <option value="avoid" selected>过热回避 · 剔除分位&gt;80%后等权</option>
+        </select>
+      </label>
+      <label class="small"><b>调仓周期</b>
+        <select id="bt-period" class="sel">
+          <option value="5">5 日</option><option value="10">10 日</option>
+          <option value="20" selected>20 日</option><option value="40">40 日</option>
+          <option value="60">60 日</option>
+        </select>
+      </label>
+      <label class="small"><b>持仓数</b>
+        <select id="bt-k" class="sel">
+          <option value="3">3 个</option><option value="5" selected>5 个</option>
+          <option value="8">8 个</option><option value="10">10 个</option>
+        </select>
+      </label>
+      <label class="small"><b>单边成本</b>
+        <select id="bt-cost" class="sel">
+          <option value="0">0</option><option value="0.05">0.05%</option>
+          <option value="0.1" selected>0.10%</option><option value="0.2">0.20%</option>
+        </select>
+      </label>
+      <button class="btn primary" id="bt-run">重新运行</button>
+    </div>
+    <p class="sub" style="margin-bottom:0" id="bt-desc"></p>
+  </div>
+
+  <div class="bt-metrics" id="bt-metrics"></div>
+
+  <div class="card pad" style="margin-bottom:16px">
+    <h2>策略净值 vs 等权基准 <span class="muted small" id="bt-curve-note"></span></h2>
+    <div id="c-bt-eq" class="chart"></div>
+  </div>
+
+  <div class="card pad" style="margin-bottom:16px">
+    <h2>策略回撤 <span class="muted small">· 相对历史峰值</span></h2>
+    <div id="c-bt-dd" class="chart short"></div>
+  </div>
+
+  <div class="card pad" style="margin-bottom:16px">
+    <h2>分年度收益 <span class="muted small">· 策略 vs 基准</span></h2>
+    <div id="c-bt-year" class="chart short"></div>
+  </div>
+
+  <div class="card pad">
+    <h2>当前板块信号 <span class="muted small" id="bt-signal-note">· 按平滑后历史分位排序</span></h2>
+    <p class="sub">信号基于最新交易日的平滑占比与扩张窗口分位；持仓建议与顶部「当前交易建议」一致。</p>
+    <div class="tbl-wrap" style="max-height:520px">
+      <table id="t-bt">
+        <thead><tr>
+          <th>二级行业</th><th>一级行业</th><th class="num">市值(亿)</th><th class="num">成分股</th>
+          <th class="num">平滑占比</th><th class="num">历史分位</th><th>信号</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -440,7 +584,34 @@ function smooth(arr, n){
   }
   return out;
 }
-let indSmooth=10, themeSmooth=10;
+// ---------- global smoothing & preferences (shared by all pages) ----------
+const PREF_KEY="crowd_pref_v1", SM_KEY="crowd_smooth_v1";
+let smoothN=10;
+let btPref={mode:"avoid",period:20,k:5,cost:0.1};
+function loadPref(){
+  try{ const v=+localStorage.getItem(SM_KEY); if(v>=1&&v<=22) smoothN=Math.round(v); }catch(e){}
+  try{ const p=JSON.parse(localStorage.getItem(PREF_KEY)||"null"); if(p&&typeof p==="object") btPref=Object.assign(btPref,p); }catch(e){}
+}
+function savePref(){
+  try{ localStorage.setItem(SM_KEY,String(smoothN)); localStorage.setItem(PREF_KEY,JSON.stringify(btPref)); }catch(e){}
+}
+loadPref();
+function setSmooth(n){
+  n=Math.max(1,Math.min(22,Math.round(+n||1)));
+  if(n===smoothN) return;
+  smoothN=n; savePref(); BT_RESULT=null;
+  recomputeIndStats(); syncSmoothUI();
+  renderOverview(); renderIndPicks(); renderIndCharts(); renderThemeCharts();
+  renderRecommendation(); renderBacktest();
+}
+function syncSmoothUI(){
+  ["ov","ind","theme","bt"].forEach(p=>{
+    const s=document.getElementById(p+"-smooth"), v=document.getElementById(p+"-smooth-v");
+    if(s) s.value=smoothN;
+    if(v) v.textContent=smoothN;
+    document.querySelectorAll("#p-"+p+" .pill").forEach(el=>el.classList.toggle("on",+el.dataset.s===smoothN));
+  });
+}
 function fmtPct(x,d){ return (x*100).toFixed(d===undefined?2:d)+"%"; }
 function fmtAmt(x){ // 万港元 -> 亿港元
   if(x>=1e8) return (x/1e8).toFixed(2)+" 万亿";
@@ -463,18 +634,23 @@ function colorForPct(p){
   return "#1f8a5f";
 }
 
-// precompute industry ratios & stats (recomputable on metric switch)
-const IND_R = {}, IND_STATS = {};
+// precompute industry ratios & stats (recomputable on metric / smoothing change)
+// IND_STATS  = 平滑后统计（概览、勾选、排名、回测信号使用）
+// IND_STATS_RAW = 原始未平滑统计（明细表对照使用）
+const IND_R = {}, IND_STATS = {}, IND_STATS_RAW = {};
 function recomputeIndStats(){
   IND_NAMES.forEach(ind=>{
     const r = ratios(indSeries(ind));
     IND_R[ind] = r;
-    const cur = r[N-1];
-    const p = pctRank(r, cur);
-    const avg = mean(r);
-    const d20 = N>20 ? (cur - r[N-21]) : 0;
+    const s = smooth(r, smoothN);
     let n=0; for(const c in UNIV) if(UNIV[c][1]===ind) n++;
-    IND_STATS[ind] = {cur, p, avg, d20, n, sec:IND[ind].s};
+    const base={n, sec:IND[ind].s};
+    IND_STATS[ind] = Object.assign({}, base, {
+      cur:s[N-1], p:pctRank(s,s[N-1]), avg:mean(s), d20:N>20?(s[N-1]-s[N-21]):0
+    });
+    IND_STATS_RAW[ind] = Object.assign({}, base, {
+      cur:r[N-1], p:pctRank(r,r[N-1]), avg:mean(r), d20:N>20?(r[N-1]-r[N-21]):0
+    });
   });
 }
 recomputeIndStats();
@@ -558,7 +734,8 @@ function renderOverview(){
   const hotSec=[...new Set(hot.map(i=>IND_STATS[i].sec))];
   const coldSec=[...new Set(cold.map(i=>IND_STATS[i].sec))];
   const avgP=mean(sorted.map(i=>IND_STATS[i].p));
-  let state=`<b>全市场${metricName()}</b> ${fmtMetric(mkt()[N-1])}，近 20 日均值 ${fmtMetric(mean(mkt().slice(-20)))}。<br>`;
+  let state=`<b>计算口径</b>：${metricName()}占比按 <b>${smoothN} 日</b>平滑后计算分位（与另两页联动）。<br>`;
+  state+=`<b>全市场${metricName()}</b> ${fmtMetric(mkt()[N-1])}，近 20 日均值 ${fmtMetric(mean(mkt().slice(-20)))}。<br>`;
   state+=`<b>拥挤度分布</b>：61 个二级行业平均历史分位 ${avgP.toFixed(0)}%，`;
   state+=`其中 <span style="color:var(--hot);font-weight:700">${hot.filter(i=>IND_STATS[i].p>=80).length}</span> 个行业处于 80% 以上高拥挤区，`;
   state+=`<span style="color:var(--cold);font-weight:700">${cold.filter(i=>IND_STATS[i].p<=20).length}</span> 个行业处于 20% 以下低成交区。<br>`;
@@ -680,7 +857,7 @@ function renderIndCharts(){
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o1.tooltip.valueFormatter=v=>(+v).toFixed(2)+"%";
   o1.series=arr.map((ind,i)=>{
-    const r=smooth(IND_R[ind], indSmooth);
+    const r=smooth(IND_R[ind], smoothN);
     return {name:ind,type:"line",data:r.map(x=>x*100),showSymbol:false,smooth:.1,
       lineStyle:{width:1.8,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]},
       emphasis:{focus:"series"}};
@@ -692,7 +869,7 @@ function renderIndCharts(){
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o2.tooltip.valueFormatter=v=>(+v).toFixed(1)+"%";
   o2.series=arr.map((ind,i)=>{
-    const r=smooth(IND_R[ind], indSmooth);
+    const r=smooth(IND_R[ind], smoothN);
     return {name:ind,type:"line",data:pctRankSeries(r),showSymbol:false,smooth:.1,
       lineStyle:{width:1.6,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}};
   });
@@ -704,7 +881,7 @@ function renderIndCharts(){
   const tb=document.querySelector("#t-ind tbody");
   const sorted=[...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p);
   tb.innerHTML=sorted.map(ind=>{
-    const s=IND_STATS[ind];
+    const s=IND_STATS_RAW[ind];
     const dc=s.d20*100;
     const dcHtml=`<span style="color:${dc>=0?"var(--hot)":"var(--cold)"}">${dc>=0?"+":""}${dc.toFixed(2)}%</span>`;
     return `<tr><td><b>${ind}</b></td><td class="muted">${s.sec}</td>
@@ -805,7 +982,7 @@ function renderThemeCharts(){
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o1.tooltip.valueFormatter=v=>(+v).toFixed(2)+"%";
   o1.series=arr.map((t,i)=>{
-    const r=smooth(themeSeries[t.id][METRIC], themeSmooth);
+    const r=smooth(themeSeries[t.id][METRIC], smoothN);
     return {name:t.name,type:"line",data:r.map(x=>x*100),
       showSymbol:false,smooth:.1,lineStyle:{width:2,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}};
   });
@@ -816,7 +993,7 @@ function renderThemeCharts(){
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o2.tooltip.valueFormatter=v=>(+v).toFixed(1)+"%";
   o2.series=arr.map((t,i)=>{
-    const r=smooth(themeSeries[t.id][METRIC], themeSmooth);
+    const r=smooth(themeSeries[t.id][METRIC], smoothN);
     return {name:t.name,type:"line",data:pctRankSeries(r),showSymbol:false,smooth:.1,
       lineStyle:{width:1.8,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}};
   });
@@ -831,6 +1008,243 @@ function renderThemeCharts(){
       <td class="num">${fmtPct(avg)}</td>
       <td class="num"><span class="tag ${p>=80?"hot":p<=20?"cold":""}">${p.toFixed(1)}%</span></td>
       <td class="num"><span style="color:${d20>=0?"var(--hot)":"var(--cold)"}">${d20>=0?"+":""}${d20.toFixed(2)}%</span></td></tr>`;
+  }).join("");
+}
+
+// =====================================================================
+// BACKTEST ENGINE + TOP-OF-OVERVIEW RECOMMENDATION
+// =====================================================================
+const BT = D.backtest || {eligible:[], ret:{}};
+const ELIG = (BT.eligible||[]).filter(ind => IND_R[ind] && BT.ret[ind]);
+const WARM = Math.max(120, Math.floor(N*0.2));
+let BT_RESULT = null;
+
+// 扩张窗口历史分位：t 时刻只用 0..t 的平滑占比，避免前视
+function btPctSeries(){
+  const out={};
+  ELIG.forEach(ind=>{
+    const sm=smooth(IND_R[ind], smoothN), sorted=[], arr=new Array(N);
+    for(let t=0;t<N;t++){
+      const v=sm[t];
+      let lo=0,hi=sorted.length;
+      while(lo<hi){ const m=(lo+hi)>>1; if(sorted[m]<=v) lo=m+1; else hi=m; }
+      sorted.splice(lo,0,v);
+      arr[t]=(lo+1)/sorted.length*100;
+    }
+    out[ind]=arr;
+  });
+  return out;
+}
+function btTargets(pct, t){
+  const mode=btPref.mode, K=+btPref.k;
+  const arr=ELIG.map((ind,k)=>({k,p:pct[ind][t]}));
+  const target=new Array(ELIG.length).fill(0);
+  if(mode==="momentum"){
+    arr.sort((a,b)=>b.p-a.p); arr.slice(0,K).forEach(o=>target[o.k]=1/K);
+  }else if(mode==="avoid"){
+    const ok=arr.filter(o=>o.p<=80), pool=ok.length?ok:arr;
+    pool.forEach(o=>target[o.k]=1/pool.length);
+  }else{
+    arr.sort((a,b)=>a.p-b.p); arr.slice(0,K).forEach(o=>target[o.k]=1/K);
+  }
+  return target;
+}
+function btRun(){
+  if(!ELIG.length) return null;
+  const pct=btPctSeries();
+  const period=+btPref.period, cost=(+btPref.cost)/100;
+  let eq=1, bench=1, peak=1, bpeak=1, mdd=0, bmdd=0;
+  const eqC=new Array(N).fill(NaN), bC=new Array(N).fill(NaN);
+  eqC[WARM]=1; bC[WARM]=1;
+  let w=new Array(ELIG.length).fill(0);
+  let turnSum=0, nReb=0, win=0;
+  const logs=[];
+  for(let t=WARM;t<N-1;t+=period){
+    const tgt=btTargets(pct,t);
+    let turn=0; for(let k=0;k<ELIG.length;k++) turn+=Math.abs(tgt[k]-w[k]); turn/=2;
+    turnSum+=turn; nReb++;
+    eq*=Math.max(0,1-2*turn*cost);
+    w=tgt;
+    const pStart=eq, bStart=bench;
+    const end=Math.min(N-1,t+period);
+    for(let i=t+1;i<=end;i++){
+      let rs=0, rb=0;
+      for(let k=0;k<ELIG.length;k++){
+        const r=BT.ret[ELIG[k]][i]||0;
+        rs+=w[k]*r; rb+=r;
+      }
+      rb/=ELIG.length;
+      eq*=(1+rs); bench*=(1+rb);
+      eqC[i]=eq; bC[i]=bench;
+      if(eq>peak) peak=eq;
+      if(bench>bpeak) bpeak=bench;
+      mdd=Math.min(mdd,eq/peak-1);
+      bmdd=Math.min(bmdd,bench/bpeak-1);
+    }
+    if(eq>pStart) win++;
+    logs.push({t, turn, ret:eq/pStart-1, picks:ELIG.filter((ind,k)=>w[k]>0)});
+  }
+  const days=N-1-WARM;
+  const rets=[], bRets=[];
+  for(let i=WARM+1;i<N;i++){ rets.push(eqC[i]/eqC[i-1]-1); bRets.push(bC[i]/bC[i-1]-1); }
+  const mu=mean(rets), sd=Math.sqrt(rets.reduce((s,x)=>s+(x-mu)*(x-mu),0)/rets.length);
+  const bmu=mean(bRets), bsd=Math.sqrt(bRets.reduce((s,x)=>s+(x-bmu)*(x-bmu),0)/bRets.length);
+  return {
+    pct, eqC, bC, logs,
+    total:eqC[N-1]-1, bTotal:bC[N-1]-1,
+    ann:Math.pow(Math.max(eqC[N-1],1e-6),252/days)-1,
+    bann:Math.pow(Math.max(bC[N-1],1e-6),252/days)-1,
+    mdd, bmdd,
+    sharpe:sd>0?mu/sd*Math.sqrt(252):0,
+    bsharpe:bsd>0?bmu/bsd*Math.sqrt(252):0,
+    win:nReb?win/nReb:0, turn:nReb?turnSum/nReb:0, nReb
+  };
+}
+function strategyDesc(){
+  const K=+btPref.k, P=+btPref.period;
+  if(btPref.mode==="momentum") return `动量策略：每 ${P} 个交易日选取平滑占比历史分位最高的 ${K} 个子行业等权持有，押注资金持续集中带来的趋势延续。`;
+  if(btPref.mode==="avoid") return `过热回避策略：每 ${P} 个交易日剔除历史分位 > 80% 的过热板块，对其余合格板块等权持有，规避拥挤踩踏（此模式不使用持仓数）。`;
+  return `反转策略：每 ${P} 个交易日选取平滑占比历史分位最低（最清淡）的 ${K} 个子行业等权持有，博弈低拥挤板块的均值回归。`;
+}
+function signalTag(ind, p, picks){
+  if(btPref.mode==="momentum") return picks.has(ind)?'<span class="tag hot">动量买入</span>':'<span class="tag">观望</span>';
+  if(btPref.mode==="avoid") return picks.has(ind)?'<span class="tag">等权持有</span>':'<span class="tag hot">过热回避</span>';
+  if(picks.has(ind)) return '<span class="tag cold">低配买入</span>';
+  if(p>=80) return '<span class="tag hot">过热回避</span>';
+  return '<span class="tag">观望</span>';
+}
+function renderRecommendation(){
+  const el=document.getElementById("rec-body"); if(!el) return;
+  if(!BT_RESULT) BT_RESULT=btRun();
+  document.getElementById("rec-asof").textContent=`· ${D.asof} 数据 · ${smoothN} 日平滑 · ${metricName()}口径`;
+  if(!BT_RESULT){ el.innerHTML='<div class="muted small">暂无可交易的板块数据。</div>'; return; }
+  const R=BT_RESULT, pct=R.pct;
+  const tgt=btTargets(pct,N-1);
+  const picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
+  const scored=ELIG.map((ind,k)=>({ind,k,p:pct[ind][N-1],cur:IND_STATS[ind].cur,cap:D.mcap[ind]||0,n:D.mcapN[ind]||0}));
+  const avgP=mean(scored.map(o=>o.p));
+  const stance=avgP>=65?{cls:"def",txt:"防御",pos:"40%",note:"板块整体处于高拥挤区，建议降低仓位、优先控制回撤。"}
+             :avgP<=35?{cls:"agg",txt:"进攻",pos:"80%",note:"板块整体成交清淡，逆向布局窗口开启，可适度提高仓位。"}
+             :{cls:"neu",txt:"中性",pos:"60%",note:"拥挤度处于历史中枢，建议维持均衡配置、精选结构。"};
+  const buyPool=scored.filter(o=>picks.has(o.ind));
+  buyPool.sort((a,b)=>btPref.mode==="contrarian"?a.p-b.p:b.p-a.p);
+  const buys=buyPool.slice(0,5);
+  const warn=scored.slice().sort((a,b)=>btPref.mode==="momentum"?(a.p-b.p):(b.p-a.p)).slice(0,5);
+  const nextIdx=R.logs.length?R.logs[R.logs.length-1].t+(+btPref.period):WARM;
+  const nextDate=nextIdx>=N-1?"下一交易日":(DATES[nextIdx]||D.asof);
+  const line=(o,color)=>`<div class="rec-line"><span class="nm" title="${o.ind}">${o.ind}</span>
+      <span class="p" style="color:${color}">${o.p.toFixed(0)}%</span></div>`;
+  const buyTitle=btPref.mode==="momentum"?"动量买入 · 分位最高":
+                  btPref.mode==="avoid"?"组合持仓（等权）· 分位较高":"策略建议持仓 · 分位最低";
+  const buyColor=btPref.mode==="contrarian"?"var(--cold)":"var(--hot)";
+  el.innerHTML=`
+    <div class="rec-col">
+      <h4>市场判断</h4>
+      <span class="rec-stance ${stance.cls}">● ${stance.txt} · 建议仓位 ${stance.pos}</span>
+      <div class="rec-note">${stance.note}</div>
+      <div class="rec-line"><span>合格子行业</span><span class="p">${ELIG.length} 个</span></div>
+      <div class="rec-line"><span>平均历史分位</span><span class="p">${avgP.toFixed(0)}%</span></div>
+      <div class="rec-line"><span>下次调仓日</span><span class="p">${nextDate}</span></div>
+      <div class="rec-line"><span>策略年化(回测)</span><span class="p" style="color:${R.ann>=0?"var(--hot)":"var(--cold)"}">${(R.ann*100).toFixed(1)}%</span></div>
+    </div>
+    <div class="rec-col buy">
+      <h4>${buyTitle}</h4>
+      ${buys.length?buys.map(o=>line(o,buyColor)).join(""):'<div class="rec-note">暂无持仓信号</div>'}
+    </div>
+    <div class="rec-col avoid">
+      <h4>${btPref.mode==="momentum"?"清淡预警":"拥挤预警"} · 分位${btPref.mode==="momentum"?"最低":"最高"}</h4>
+      ${warn.map(o=>line(o,btPref.mode==="momentum"?"var(--cold)":"var(--hot)")).join("")}
+    </div>`;
+}
+function renderBacktest(){
+  if(!ELIG.length) return;
+  BT_RESULT=btRun();
+  const R=BT_RESULT;
+  ["mode","period","k","cost"].forEach(k=>{ const e=document.getElementById("bt-"+k); if(e) e.value=String(btPref[k]); });
+  document.getElementById("bt-k").disabled=(btPref.mode==="avoid");
+  document.getElementById("bt-desc").textContent=strategyDesc();
+  const sgn=v=>(v>=0?"pos":"neg");
+  const pctV=v=>(v*100).toFixed(1)+"%";
+  document.getElementById("bt-metrics").innerHTML=`
+    <div class="btm"><div class="lbl">策略累计收益</div><div class="val ${sgn(R.total)}">${pctV(R.total)}</div></div>
+    <div class="btm"><div class="lbl">策略年化收益</div><div class="val ${sgn(R.ann)}">${pctV(R.ann)}</div></div>
+    <div class="btm"><div class="lbl">基准年化(等权)</div><div class="val sm ${sgn(R.bann)}">${pctV(R.bann)}</div></div>
+    <div class="btm"><div class="lbl">最大回撤</div><div class="val sm neg">${pctV(R.mdd)}</div></div>
+    <div class="btm"><div class="lbl">夏普比率</div><div class="val sm">${R.sharpe.toFixed(2)}</div></div>
+    <div class="btm"><div class="lbl">调仓胜率 / 次数</div><div class="val sm">${(R.win*100).toFixed(0)}% <small>/ ${R.nReb}</small></div></div>`;
+  document.getElementById("bt-curve-note").textContent=`· ${DATES[WARM]} 起 · 年均单边换手 ${(R.turn*100).toFixed(0)}% · 成本 ${btPref.cost}%`;
+
+  const xs=DATES.slice(WARM);
+  const o1=baseOpt();
+  o1.xAxis={type:"category",data:xs,axisLabel:{fontSize:10,color:"#9aa5b1",interval:Math.max(1,Math.floor(xs.length/10))},
+    axisLine:{lineStyle:{color:"#e3e6ea"}},axisTick:{show:false}};
+  o1.yAxis={type:"value",axisLabel:{formatter:v=>v.toFixed(2),fontSize:10,color:"#9aa5b1"},
+    splitLine:{lineStyle:{color:"#f0f2f5"}},scale:true};
+  o1.tooltip.valueFormatter=v=>(+v).toFixed(3);
+  o1.series=[
+    {name:"策略净值",type:"line",data:R.eqC.slice(WARM),showSymbol:false,smooth:.1,
+      lineStyle:{width:2.2,color:"#c8322b"},itemStyle:{color:"#c8322b"},
+      areaStyle:{color:"rgba(200,50,43,.06)"}},
+    {name:"等权基准",type:"line",data:R.bC.slice(WARM),showSymbol:false,smooth:.1,
+      lineStyle:{width:1.6,color:"#8c98a3",type:"dashed"},itemStyle:{color:"#8c98a3"}}
+  ];
+  mk("c-bt-eq").setOption(o1,true);
+
+  const dd=[], bdd=[];
+  let pk=1, bpk=1;
+  for(let i=WARM;i<N;i++){
+    pk=Math.max(pk,R.eqC[i]); bpk=Math.max(bpk,R.bC[i]);
+    dd.push((R.eqC[i]/pk-1)*100); bdd.push((R.bC[i]/bpk-1)*100);
+  }
+  const o2=baseOpt();
+  o2.xAxis.data=xs;
+  o2.yAxis={type:"value",max:0,axisLabel:{formatter:"{value}%",fontSize:10,color:"#9aa5b1"},
+    splitLine:{lineStyle:{color:"#f0f2f5"}}};
+  o2.tooltip.valueFormatter=v=>(+v).toFixed(2)+"%";
+  o2.series=[
+    {name:"策略回撤",type:"line",data:dd,showSymbol:false,smooth:.1,
+      lineStyle:{width:1.6,color:"#1f8a5f"},itemStyle:{color:"#1f8a5f"},areaStyle:{color:"rgba(31,138,95,.12)"}},
+    {name:"基准回撤",type:"line",data:bdd,showSymbol:false,smooth:.1,
+      lineStyle:{width:1.2,color:"#b8c0c8",type:"dashed"},itemStyle:{color:"#b8c0c8"}}
+  ];
+  mk("c-bt-dd").setOption(o2,true);
+
+  // 分年度收益（基于净值曲线）
+  const years={};
+  for(let i=WARM;i<N;i++){
+    const y=DATES[i].slice(0,4);
+    (years[y]=years[y]||[]).push(i);
+  }
+  const yl=Object.keys(years).sort();
+  const yrS=[], yrB=[];
+  yl.forEach((y,j)=>{
+    const idxs=years[y], i0=idxs[0], i1=idxs[idxs.length-1];
+    const prev=j>0?years[yl[j-1]][0]-1:i0-1;
+    const baseS=prev>=WARM?R.eqC[prev]:1, baseB=prev>=WARM?R.bC[prev]:1;
+    yrS.push((R.eqC[i1]/baseS-1)*100); yrB.push((R.bC[i1]/baseB-1)*100);
+  });
+  const o3=baseOpt();
+  o3.xAxis={type:"category",data:yl,axisLabel:{fontSize:11,color:"#6b7580"},axisLine:{lineStyle:{color:"#e3e6ea"}}};
+  o3.yAxis={type:"value",axisLabel:{formatter:"{value}%",fontSize:10,color:"#9aa5b1"},
+    splitLine:{lineStyle:{color:"#f0f2f5"}}};
+  o3.tooltip.valueFormatter=v=>(+v).toFixed(1)+"%";
+  o3.series=[
+    {name:"策略",type:"bar",data:yrS.map(v=>({value:v,itemStyle:{color:v>=0?"#c8322b":"#1f8a5f"}})),barWidth:"32%"},
+    {name:"基准",type:"bar",data:yrB.map(v=>({value:v,itemStyle:{color:"#b8c0c8"}})),barWidth:"32%"}
+  ];
+  mk("c-bt-year").setOption(o3,true);
+
+  // 当前信号表
+  const tgt=btTargets(R.pct,N-1), picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
+  const rows=ELIG.map((ind,k)=>({ind,k,p:R.pct[ind][N-1],cur:IND_STATS[ind].cur}))
+    .sort((a,b)=>b.p-a.p);
+  document.querySelector("#t-bt tbody").innerHTML=rows.map(o=>{
+    const ind=o.ind;
+    return `<tr><td><b>${ind}</b></td><td class="muted">${IND[ind].s}</td>
+      <td class="num">${(D.mcap[ind]||0).toFixed(0)}</td><td class="num">${D.mcapN[ind]||0}</td>
+      <td class="num">${fmtPct(o.cur)}</td>
+      <td class="num"><span class="tag ${o.p>=80?"hot":o.p<=20?"cold":""}">${o.p.toFixed(1)}%</span></td>
+      <td>${signalTag(ind,o.p,picks)}</td></tr>`;
   }).join("");
 }
 
@@ -895,6 +1309,7 @@ async function incrementalUpdate(){
   D.asof=newDate;
 
   N=DATES.length;
+  BT_RESULT=null;
   recomputeIndStats();
 
   btn.disabled=false; btn.textContent="↻ 更新增量";
@@ -903,6 +1318,7 @@ async function incrementalUpdate(){
   toast((isNew?"已新增 ":"已刷新 ")+newDate+(intraday?"（盘中数据，收盘后请再次更新）":"（收盘数据）"),100);
 
   renderOverview(); renderIndPicks(); renderIndCharts(); renderThemeCharts();
+  renderRecommendation(); renderBacktest();
 }
 
 // =====================================================================
@@ -936,28 +1352,37 @@ document.getElementById("ind-top").onclick=()=>{
 };
 document.getElementById("btn-update").onclick=incrementalUpdate;
 document.getElementById("metric-sel").onchange=e=>{
-  METRIC=e.target.value;
+  METRIC=e.target.value; BT_RESULT=null;
   recomputeIndStats(); updateTitles();
   renderOverview(); renderIndPicks(); renderIndCharts(); renderThemeCharts();
+  renderRecommendation(); renderBacktest();
   toast("已切换至"+metricName()+"口径",100);
 };
 
-// 平滑滑块：1=不平滑，2-22=平滑窗口天数；page 内 pill 快捷按钮与滑块联动
-function bindSmooth(sliderId, valId, pillsSelector, onChange){
-  const slider=document.getElementById(sliderId), valEl=document.getElementById(valId);
+// 平滑滑块：四页共用同一状态，任一页调整 -> 全站同步 + 记忆
+["ov","ind","theme","bt"].forEach(p=>{
+  const slider=document.getElementById(p+"-smooth");
   if(!slider) return;
-  function apply(n, fromSlider){
-    n=Math.max(1,Math.min(22,+n||1));
-    slider.value=n; valEl.textContent=n;
-    document.querySelectorAll(pillsSelector).forEach(p=>p.classList.toggle("on",+p.dataset.s===n));
-    onChange(n);
-  }
-  slider.oninput=e=>apply(e.target.value,true);
-  document.querySelectorAll(pillsSelector).forEach(p=>p.onclick=()=>apply(p.dataset.s,false));
-  apply(slider.value,false);
-}
-bindSmooth("ind-smooth","ind-smooth-v","#p-ind .pill",n=>{ indSmooth=n; renderIndCharts(); });
-bindSmooth("theme-smooth","theme-smooth-v","#p-theme .pill",n=>{ themeSmooth=n; renderThemeCharts(); });
+  slider.oninput=e=>setSmooth(e.target.value);
+  document.querySelectorAll("#p-"+p+" .pill").forEach(el=>{
+    el.onclick=()=>setSmooth(el.dataset.s);
+  });
+});
+syncSmoothUI();
+
+// 回测参数（记忆）
+["mode","period","k","cost"].forEach(k=>{
+  const e=document.getElementById("bt-"+k);
+  if(!e) return;
+  e.onchange=()=>{ btPref[k]=e.value; savePref(); renderBacktest(); renderRecommendation(); };
+});
+document.getElementById("bt-run").onclick=()=>{ renderBacktest(); renderRecommendation(); toast("回测已重新运行",100); };
+document.getElementById("rec-goto").onclick=()=>{
+  document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.p==="bt"));
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("on"));
+  document.getElementById("p-bt").classList.add("on");
+  setTimeout(resizeAll,60);
+};
 
 // init
 updateTitles();
@@ -977,6 +1402,7 @@ if(savedSel && Array.isArray(savedSel.theme)){
 }
 renderIndPicks(); renderIndCharts();
 renderThemeChips(); renderThemePicks(); renderThemeCharts();
+renderRecommendation(); renderBacktest();
 setTimeout(resizeAll,100);
 
 })();
