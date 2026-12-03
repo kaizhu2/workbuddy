@@ -45,7 +45,7 @@
 
   function fmtQTime(t) {
     if (!t) return '';
-    const s = String(t).trim();
+    const s = String(t).trim().replace(/\//g, '-');
     if (/^\d{14}$/.test(s)) return s.slice(4, 6) + '-' + s.slice(6, 8) + ' ' + s.slice(8, 10) + ':' + s.slice(10, 12);
     const m = s.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
     if (m) return m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5];
@@ -291,7 +291,8 @@
     c.nl4w = D('net_liq') && D('net_liq').chg4w;
     c.sofrIorb = D('sofr_iorb_bp');
     c.sofr = last('SOFR'); c.iorb = last('IORB'); c.effr = last('DFF');
-    c.vix = quote('usVIX') ? quote('usVIX').price : last('VIXCLS');
+    c.vix = last('VIXCLS');
+    if (!isNum(c.vix) && quote('usVIX')) c.vix = quote('usVIX').price;
     c.dxy = S.data.dxy ? S.data.dxy.last : last('DTWEXBGS');
     c.dxy5 = S.data.dxy && S.data.dxy.prev ? (S.data.dxy.last / S.data.dxy.prev - 1) * 100 : null;
     c.dxy20 = (function () { const p = S.data.dxy && S.data.dxy.pts; if (!p || p.length < 11) return null; return (p[p.length - 1][1] / p[p.length - 11][1] - 1) * 100; })();
@@ -1127,7 +1128,16 @@
     };
     put('#mktCN', ['sh000001', 'sz399001', 'sz399006', 'sh000300', 'sh000905', 'sh000852', 'sh000688']);
     put('#mktHK', ['hkHSI', 'hkHSTECH', 'hkHSCEI']);
-    put('#mktUS', ['usINX', 'usNDX', 'usIXIC', 'usDJI', 'usVIX']);
+    put('#mktUS', ['usINX', 'usNDX', 'usIXIC', 'usDJI']);
+    const vixEl = $('#mktUS');
+    if (vixEl) {
+      const vo = IND('VIXCLS');
+      vixEl.innerHTML += kpiCard({
+        name: 'VIX 波动率', en: 'CBOE VIX (FRED 日频)', val: nf(c.vix, 2),
+        chg: c.vix - 20, sub: c.vix > 20 ? '高位 · 警戒' : c.vix < 14 ? '低位 · 平静' : '中性',
+        spark: vo ? spark(vo.pts, '#a9812f', 58, 22) : '', foot: vo ? vo.date : ''
+      });
+    }
     put('#mktCMD', ['hf_GC', 'hf_SI', 'hf_CL', 'hf_OIL', 'hf_CAD', 'hf_NG']);
     put('#mktEQ', ['usNVDA', 'usAAPL', 'usMSFT', 'usGOOGL', 'usAMZN', 'usMETA', 'usTSLA', 'usTSM',
       'hk00700', 'hk09988', 'hk03690', 'hk01810', 'sh600519', 'sz300750', 'sh601318']);
@@ -1141,7 +1151,7 @@
       spark: S.data.dxy ? spark(S.data.dxy.pts, '#2b5f8a', 58, 22) : '', foot: S.data.dxy ? S.data.dxy.date : ''
     }));
     fx.push(kpiCard({
-      name: 'USD/CNY 中间价', en: 'CFETS Fixing', val: nf(c.cny, 4), chg: c.cny20,
+      name: 'USD/CNY', en: (S.data.cny && S.data.cny.src) || 'Reference Rate', val: nf(c.cny, 4), chg: c.cny20,
       sub: pctS(c.cny20) + '<span class="mut" style="font-weight:500">20日</span>',
       spark: S.data.cny ? spark(S.data.cny.pts, '#c8322b', 58, 22) : '', foot: S.data.cny ? S.data.cny.date : ''
     }));
@@ -1167,7 +1177,7 @@
       }).join('') + '</tbody>';
 
     const qt = quote('sh000001');
-    $('#cnTime').textContent = qt ? '行情时间 ' + (qt.time || '') : '';
+    $('#cnTime').textContent = qt ? '行情时间 ' + fmtQTime(qt.time) : '';
   }
 
   /* ---------- 传导 ---------- */
