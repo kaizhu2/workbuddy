@@ -741,7 +741,8 @@
     const c = ctx();
     const rs = riskScore(c);
     const rg = regimeLabel(rs.score);
-    const gd = growthDir(c), idir = inflDir(c);
+    const Q = quadrant(c);
+    const gd = Q.gd, idir = Q.idir;
 
     // hero pills
     const pills = [
@@ -754,8 +755,8 @@
     $('#heroPills').innerHTML = pills.map((p) => '<span class="pill ' + p.cls + '">' + esc(p.t) + '</span>').join('');
 
     // 4 state cards
-    const quadName = gd >= 0 ? (idir >= 0 ? '过热' : '复苏') : (idir >= 0 ? '滞胀' : '衰退');
-    const quadCls = gd >= 0 ? (idir >= 0 ? 'k1' : 'k3') : (idir >= 0 ? 'k2' : 'k4');
+    const quadName = Q.name;
+    const quadCls = quadName === '过热' ? 'k1' : quadName === '滞胀' ? 'k2' : quadName === '复苏' ? 'k3' : 'k4';
     const nlUp = isNum(c.nl4w) && c.nl4w > 0;
     const curveShape = !isNum(c.d10) ? '—' : (c.d10 > 3 && c.d2 < c.d10 ? '熊陡' : (c.d10 < -3 && c.d2 > c.d10 ? '牛平' : (c.d2 < -3 ? '短端抢跑' : '区间震荡')));
     $('#stateCards').innerHTML = [
@@ -766,7 +767,7 @@
       '<div class="scale"><span>Risk-Off</span><span>中性</span><span>Risk-On</span></div></div></div>',
 
       '<div class="panel state ' + quadCls + '"><div class="lbl">Macro Quadrant 宏观象限</div>' +
-      '<div class="val">' + quadName + '<small>增长 ' + (gd >= 0 ? '↑' : '↓') + ' / 通胀 ' + (idir >= 0 ? '↑' : '↓') + '</small></div>' +
+      '<div class="val">' + quadName + '<small>增长 ' + Q.gTxt + ' / 通胀 ' + Q.iTxt + '</small></div>' +
       '<div class="desc">CFNAI ' + nf(c.cfnai, 2) + '，WEI ' + nf(c.wei, 2) + '%，核心 PCE ' + nf(c.corePce, 2) + '%</div>' +
       '<div class="gauge"><div class="track" style="background:linear-gradient(90deg,#1f8a5f,#c9b98a,#c8322b)">' +
       '<div class="needle" style="left:' + clamp(50 + idir * 35, 3, 97) + '%"></div></div>' +
@@ -852,8 +853,8 @@
     const qx = clamp(50 + gd * 42, 8, 92), qy = clamp(50 + idir * 42, 8, 92);
     const dot = $('#quadDot');
     dot.style.left = qx + '%'; dot.style.bottom = qy + '%';
-    $('#quadNote').innerHTML = '当前判定：<b>' + quadName + '</b>（增长' + (gd >= 0 ? '上行' : '下行') + '、通胀' + (idir >= 0 ? '上行' : '下行') +
-      '）。' + quadAssetText(quadName);
+    $('#quadNote').innerHTML = '当前判定：<b>' + quadName + '</b>（增长' + (Q.gTxt === '↑' ? '上行' : Q.gTxt === '↓' ? '下行' : '持平') +
+      '、通胀' + (Q.iTxt === '↑' ? '上行' : Q.iTxt === '↓' ? '下行' : '持平') + '）。' + quadAssetText(quadName);
 
     // risk bars
     $('#riskBars').innerHTML = rs.items.map((i) => {
@@ -868,12 +869,25 @@
       'VIX、信用利差、期限结构、美元、美股动量、净流动性、人民币。分项 >55 记为顺风，<45 记为逆风。';
   }
 
+  function quadrant(c) {
+    const gd = growthDir(c), idir = inflDir(c);
+    const gTxt = gd > 0.2 ? '↑' : gd < -0.2 ? '↓' : '→';
+    const iTxt = idir > 0.2 ? '↑' : idir < -0.2 ? '↓' : '→';
+    let name = '过渡期';
+    if (gd > 0.2 && idir > 0.2) name = '过热';
+    else if (gd > 0.2 && idir < -0.2) name = '复苏';
+    else if (gd < -0.2 && idir > 0.2) name = '滞胀';
+    else if (gd < -0.2 && idir < -0.2) name = '衰退';
+    return { gd: gd, idir: idir, gTxt: gTxt, iTxt: iTxt, name: name };
+  }
+
   function quadAssetText(q) {
     const m = {
       '复苏': '增长上行、通胀温和，<b>股票 > 债券 > 商品</b>，成长与周期同涨，久期友好。',
       '过热': '增长与通胀同升，<b>商品 > 股票 > 债券</b>，资源与银行占优，长久期资产最脆弱。',
       '滞胀': '增长下行、通胀上行，<b>现金 / 商品 > 债券 > 股票</b>，这是最难做的象限，控制仓位优先。',
-      '衰退': '增长与通胀同降，<b>债券 > 现金 > 股票</b>，久期与黄金占优，股票内部防御为主。'
+      '衰退': '增长与通胀同降，<b>债券 > 现金 > 股票</b>，久期与黄金占优，股票内部防御为主。',
+      '过渡期': '增长与通胀信号互相抵消（一侧持平或数据分化），<b>不构成单一象限</b>：此时应以流动性与信用利差的方向为准，而不是硬套资产轮动表。'
     };
     return m[q] || '';
   }
@@ -1160,23 +1174,24 @@
   function renderTransmission() {
     const c = ctx();
     const sigs = rules(c);
-    const gd = growthDir(c), idir = inflDir(c);
-    const quad = gd >= 0 ? (idir >= 0 ? '过热' : '复苏') : (idir >= 0 ? '滞胀' : '衰退');
+    const Q = quadrant(c);
+    const gd = Q.gd, idir = Q.idir, quad = Q.name;
 
     $('#regimeBox').innerHTML =
       '<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:10px">' +
       '<div><div class="eyebrow">当前象限</div><div style="font-size:22px;font-weight:700;letter-spacing:-.5px">' + quad + '</div></div>' +
       '<div style="flex:1;min-width:180px"><div class="eyebrow">增长方向</div>' +
-      '<div style="font-size:13px;font-weight:600">' + (gd >= 0 ? '上行' : '下行') + ' <span class="mut" style="font-weight:400">（CFNAI ' + nf(c.cfnai, 2) + ' / WEI ' + nf(c.wei, 2) + '%）</span></div></div>' +
+      '<div style="font-size:13px;font-weight:600">' + (Q.gTxt === '↑' ? '上行' : Q.gTxt === '↓' ? '下行' : '持平') + ' <span class="mut" style="font-weight:400">（CFNAI ' + nf(c.cfnai, 2) + ' / WEI ' + nf(c.wei, 2) + '%）</span></div></div>' +
       '<div style="flex:1;min-width:180px"><div class="eyebrow">通胀方向</div>' +
-      '<div style="font-size:13px;font-weight:600">' + (idir >= 0 ? '上行' : '下行') + ' <span class="mut" style="font-weight:400">（核心 PCE ' + nf(c.corePce, 2) + '% / BE ' + nf(c.be10, 2) + '%）</span></div></div>' +
+      '<div style="font-size:13px;font-weight:600">' + (Q.iTxt === '↑' ? '上行' : Q.iTxt === '↓' ? '下行' : '持平') + ' <span class="mut" style="font-weight:400">（核心 PCE ' + nf(c.corePce, 2) + '% / BE ' + nf(c.be10, 2) + '%）</span></div></div>' +
       '</div><div class="note">' + quadAssetText(quad) + '</div>';
 
     const table = {
       '复苏': [['股票', '★★★★★', '盈利上行 + 贴现率稳定'], ['债券', '★★★', '短端友好，长端有上行风险'], ['商品', '★★★', '需求拉动'], ['黄金', '★★', '避险需求下降'], ['美元', '★★★', '取决于相对增长']],
       '过热': [['商品', '★★★★★', '供给紧 + 需求旺'], ['股票', '★★★', '价值与资源占优，成长受压'], ['债券', '★', '通胀侵蚀，久期最差'], ['黄金', '★★★', '通胀对冲'], ['美元', '★★★', '加息预期支撑']],
       '滞胀': [['商品', '★★★★', '能源与农产品'], ['现金', '★★★★', '等待更好的赔率'], ['债券', '★★', '名义利率高位震荡'], ['股票', '★', '盈利与估值双杀'], ['黄金', '★★★★', '实际利率见顶时最强']],
-      '衰退': [['债券', '★★★★★', '久期是最确定的交易'], ['现金', '★★★', '但会被降息稀释'], ['股票', '★★', '防御 > 周期'], ['黄金', '★★★★', '实际利率下行'], ['商品', '★', '需求塌陷']]
+      '衰退': [['债券', '★★★★★', '久期是最确定的交易'], ['现金', '★★★', '但会被降息稀释'], ['股票', '★★', '防御 > 周期'], ['黄金', '★★★★', '实际利率下行'], ['商品', '★', '需求塌陷']],
+      '过渡期': [['现金', '★★★', '信号分化时先保留弹药'], ['债券', '★★★', '看流动性与信用方向'], ['股票', '★★★', '结构 > 仓位，选股优先'], ['黄金', '★★★', '实际利率是锚'], ['商品', '★★★', '看铜金比定方向']]
     }[quad] || [];
     $('#quadAsset').innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>资产</th><th>偏好</th><th>理由</th></tr></thead><tbody>' +
       table.map((r) => '<tr><td><b>' + r[0] + '</b></td><td class="mut">' + r[1] + '</td><td class="mut" style="font-size:12px">' + r[2] + '</td></tr>').join('') +
