@@ -198,21 +198,43 @@ const Live = (() => {
     return /^[A-Z.\-]+\.[A-Z]{1,2}$/.test(t) ? 'us' + t : sym.tx;
   }
 
-  async function kline(sym, q, fq, bars) {
-    const k = klKey(sym, q);
-    const ctl = fq ? (sym.mkt === 'HK' ? 'hkfqkline/get' : 'usfqkline/get') : 'kline/kline';
-    const p = `${k},month,,,${bars}${fq ? ',' + fq : ''}`;
-    const j = await getJSON(`${KL.replace('kline/kline', ctl)}?param=${encodeURIComponent(p)}`, {}, 15000);
-    const data = j.data || {};
-    for (const kk of Object.keys(data)) {
-      const node = data[kk];
+  /** 从返回体里挑出对应周期的数组（不复权是 day，前复权是 qfqday） */
+  function pickKline(data, period) {
+    const keys = [period, 'qfq' + period, 'hfq' + period];
+    for (const node of Object.values(data || {})) {
       if (!node || typeof node !== 'object') continue;
-      const arr = node.month || node.qfqmonth || node.hfqmonth || [];
-      if (!arr.length) continue;
-      return arr.map(x => ({ date: x[0], close: parseFloat(x[2]) }))
-        .filter(x => x.date && isFinite(x.close) && x.close > 0);
+      for (const kk of keys) if (Array.isArray(node[kk]) && node[kk].length) return node[kk];
     }
     return [];
+  }
+
+  /**
+   * 拉一段腾讯 K 线。fq 为空表示不复权。
+   * 单次上限 2000 根，超过就带着 end 日期往前翻页补取，最多补到 10 年日线。
+   */
+  async function kline(sym, q, period, count, fq) {
+    const k = klKey(sym, q);
+    const ctl = fq ? (sym.mkt === 'HK' ? 'hkfqkline/get' : 'usfqkline/get') : 'kline/kline';
+    const base = KL.replace('kline/kline', ctl);
+    const all = [];
+    let need = count;
+    let end = '';
+    for (let guard = 0; guard < 4 && need > 0; guard++) {
+      const take = Math.min(2000, need);
+      const p = `${k},${period},,${end},${take}${fq ? ',' + fq : ''}`;
+      const j = await getJSON(`${base}?param=${encodeURIComponent(p)}`, {}, 20000);
+      const arr = pickKline(j.data, period);
+      if (!arr.length) break;
+      const rows = arr.map(x => ({ date: x[0], close: parseFloat(x[2]) }))
+        .filter(x => x.date && isFinite(x.close) && x.close > 0);
+      if (!rows.length) break;
+      all.unshift(...rows);
+      if (rows.length < take) break;
+      end = rows[0].date;
+      need -= rows.length;
+    }
+    const seen = new Set();
+    return all.filter(r => (seen.has(r.date) ? false : (seen.add(r.date), true)));
   }
 
   /**
@@ -222,18 +244,20 @@ const Live = (() => {
    * 用「前复权 ÷ 不复权」的比值找 15% 以上的跳变：拆股是大跳，分红是几个点的小步长，
    * 只把大跳计入修正因子——既修掉拆股，又不会像直接用前复权那样把分红也扣掉。
    */
-  async function history(sym, q, bars = 121) {
+  async function history(sym, q, freq, years) {
     if (sym.mkt === 'A' && sym.kind !== 'index') return [];
+    const period = freq === 'w' ? 'week' : 'day';
+    const count = Math.ceil(((years || 5) + 0.6) * (freq === 'w' ? 52 : 250));
     const k = klKey(sym, q);
-    const key = 'pb.hist2.' + k;
+    const key = `pb.k4.${k}.${period}.${years || 5}`;
     const hit = readLS(key, TTL.hist);
     if (hit && hit.length) return hit;
 
     const [raw, adj] = await Promise.all([
-      kline(sym, q, '', bars),
-      kline(sym, q, 'qfq', bars).catch(() => []),
+      kline(sym, q, period, count, ''),
+      kline(sym, q, period, count, 'qfq').catch(() => []),
     ]);
-    if (!raw.length) throw new Error('无月线数据');
+    if (!raw.length) throw new Error('无' + (period === 'day' ? '日线' : '周线') + '数据');
 
     const adjBy = new Map(adj.map(x => [x.date, x.close]));
     const rows = raw.map(x => ({ date: x.date, raw: x.close, adj: adjBy.get(x.date) || null }));
@@ -288,33 +312,54 @@ const Live = (() => {
    * 把「累计报告期数值」还原成 TTM 序列。
    * rows: [{date:Date, start:Date, L:月数, v:number}]，按 date 倒序。
    */
-  function toTtm(rows) {
+  function toTtm(input) {
+    // 同一报告期可能同时有「累计」与「单季」两条（美股 001/007），统一保留起始最早的累计口径
+    const byEnd = new Map();
+    input.forEach(r => {
+      const k = iso(r.date);
+      const cur = byEnd.get(k);
+      if (!cur || r.start < cur.start) byEnd.set(k, r);
+    });
+    const rows = Array.from(byEnd.values()).sort((a, b) => a.date - b.date);
     const ann = rows.filter(r => r.L >= 11);
-    return rows.map(r => {
-      if (r.v == null) return null;
-      if (r.L >= 11) return r.v;
-      const sameEnd = ann.find(a => Math.abs((a.date - r.date) / DAY) < 6);
-      if (sameEnd && sameEnd.v != null) return sameEnd.v;
+    // 起始日等于某个财年起点 = 累计口径（港股全部如此，美股 001 也是）；否则是美股的单季行（007）
+    const fyStarts = new Set(ann.map(a => iso(a.start)));
+    const isCum = r => fyStarts.has(iso(r.start));
 
-      if (r.L < 4) {
-        const q = rows.filter(x => x.L < 4 && x.v != null && x.date <= r.date)
+    const out = new Map();
+    rows.forEach(r => {
+      if (r.v == null) { out.set(iso(r.date), null); return; }
+      if (r.L >= 11) { out.set(iso(r.date), r.v); return; }
+      const sameEnd = ann.find(a => Math.abs((a.date - r.date) / DAY) < 6);
+      if (sameEnd && sameEnd.v != null) { out.set(iso(r.date), sameEnd.v); return; }
+
+      // 单季行：最近四个单季相加
+      if (!isCum(r)) {
+        const q = rows.filter(x => x.L < 4 && x.v != null && x.date <= r.date && !isCum(x))
           .sort((a, b) => b.date - a.date).slice(0, 4);
-        if (q.length === 4 && (r.date - q[3].date) / DAY < 400) return q.reduce((s, x) => s + x.v, 0);
-        return r.v * 12 / r.L;
+        out.set(iso(r.date), (q.length === 4 && (r.date - q[3].date) / DAY < 400)
+          ? q.reduce((s, x) => s + x.v, 0)
+          : r.v * 12 / r.L);
+        return;
       }
 
+      // 累计口径（含一季报）：上年年报 + 本期累计 − 去年同期累计
       const target = new Date(r.date); target.setUTCFullYear(target.getUTCFullYear() - 1);
-      const prev = rows.find(p => Math.abs(p.L - r.L) < 1.2 && Math.abs((p.date - target) / DAY) < 45);
+      const prev = rows.find(p => isCum(p) && Math.abs(p.L - r.L) < 1.2 && Math.abs((p.date - target) / DAY) < 45);
       const fy = ann.filter(a => a.date <= new Date(r.start.getTime() + 20 * DAY))
         .sort((a, b) => b.date - a.date)[0];
-      if (prev && prev.v != null && fy && fy.v != null) return fy.v + r.v - prev.v;
-      return r.v * 12 / r.L;
+      out.set(iso(r.date), (prev && prev.v != null && fy && fy.v != null)
+        ? fy.v + r.v - prev.v
+        : r.v * 12 / r.L);
     });
+    // 返回值与入参逐条对齐（同一报告期重复行取同一个 TTM）
+    return input.map(r => (out.has(iso(r.date)) ? out.get(iso(r.date)) : null));
   }
 
   /**
    * 累计报告期 → 单期序列，自动识别季度 / 半年度 / 年度。
    * 同一报告期可能同时有「累计」与「单季」两条（美股 001/007 并列），保留起始最早的那条。
+   * 营收与 EPS 同样差分；缺一期就留空，绝不把累计值当单期用。
    */
   function periodSeries(raw) {
     const byEnd = new Map();
@@ -333,21 +378,44 @@ const Live = (() => {
     const out = [];
     groups.forEach(list => {
       list.sort((a, b) => a.end - b.end);
-      const fyYear = list[list.length - 1].end.getUTCFullYear();
       let prev = null;
       list.forEach(r => {
         const eps = prev ? r.cum - prev.cum : r.cum;
+        const rev = !prev ? (r.rev == null ? null : r.rev)
+          : (r.rev != null && prev.rev != null ? r.rev - prev.rev : null);
         const span = prev ? spanM(prev.end, r.end) : spanM(r.start, r.end);
-        const qi = Math.max(1, Math.round(spanM(r.start, r.end) / 3));
-        const label = span <= 4.6 ? `${fyYear}Q${qi}`
-          : span <= 8.6 ? `${fyYear}H${qi <= 2 ? 1 : 2}`
-            : `${fyYear}FY`;
-        out.push({ end: r.end, span, eps, label, fyYear, fyStart: r.start, qi, cur: r.cur });
+        out.push({ end: r.end, span, eps, rev, fyStart: r.start, cur: r.cur });
         prev = r;
       });
     });
     out.sort((a, b) => a.end - b.end);
     return out;
+  }
+
+  /**
+   * 给每个报告期贴上「财年 + 第几季」的标签。
+   *
+   * 财年不能按自然年贴：阿里 3 月截止、英伟达 1 月截止，它们的 FY2025Q1 落在 2024 年 4~6 月。
+   * 所以先从年报的报告月反推财年截止月，再用「报告期所在月是否已过财年截止月」判断归属年度；
+   * 非 12 月截止的公司标签带 FY 前缀，避免和自然年混淆。
+   */
+  function labelPeriods(list) {
+    // 财年截止月 = 最近一期「整财年」报告的报告月（用财年起点到报告期的跨度判断，
+    // 不能用单期跨度：Q4 单季跨度只有 3 个月）
+    const ann = list.filter(p => spanM(p.fyStart, p.end) >= 11);
+    const fye = ann.length ? ann[ann.length - 1].end.getUTCMonth() + 1 : 12;
+    list.forEach(p => {
+      const m = p.end.getUTCMonth() + 1;
+      const fyYear = p.end.getUTCFullYear() + (m > fye ? 1 : 0);
+      const qi = Math.floor((((m - fye + 11) % 12) / 3)) + 1;
+      const half = qi <= 2 ? 1 : 2;
+      const fy = fye === 12 ? String(fyYear) : 'FY' + String(fyYear).slice(2);
+      p.fye = fye; p.fyYear = fyYear; p.qi = qi;
+      p.label = p.span <= 4.6 ? `${fy}Q${qi}`
+        : p.span <= 8.6 ? `${fy}H${half}`
+          : `${fy}FY`;
+    });
+    return list;
   }
 
   /** 同比：同跨度、去年同期 */
@@ -356,9 +424,12 @@ const Live = (() => {
       const t = addM(p.end, -12);
       const q = list.find(x => Math.abs(x.end - t) < 50 * DAY && Math.abs(x.span - p.span) < 2.6);
       p.yoy = (q && q.eps > 0 && p.eps != null) ? p.eps / q.eps - 1 : null;
+      p.yoyRev = (q && q.rev > 0 && p.rev != null) ? p.rev / q.rev - 1 : null;
     });
     return list;
   }
+
+  const periodsOf = rows => attachYoY(labelPeriods(periodSeries(rows)));
 
   async function reportsHK(sym) {
     const key = 'pb.rep2.' + sym.code;
@@ -392,7 +463,7 @@ const Live = (() => {
       rev: revT[i], bps: r.bps, shares: r.shares, cur: r.cur,
     })).filter(r => r.np != null || r.bps != null);
 
-    const periods = attachYoY(periodSeries(rows));
+    const periods = periodsOf(rows);
     const out = { ttm, periods };
     if (!ttm.length) throw new Error('财报数据不可用');
     writeLS(key, out);
@@ -437,7 +508,7 @@ const Live = (() => {
       np: proT[i], rev: revT[i], cur: r.cur,
     })).filter(r => r.np != null || r.rev != null);
 
-    const periods = attachYoY(periodSeries(rows));
+    const periods = periodsOf(rows);
     const out = { ttm, periods };
     if (!ttm.length) throw new Error('财报数据不可用');
     writeLS(key, out);
@@ -449,7 +520,7 @@ const Live = (() => {
     const hit = readLS(key, TTL.val);
     if (hit) return revive(hit);
     const code = sym.code;
-    const url = `${EM}?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=REPORT_DATE,REPORT_TYPE,EPSJB`
+    const url = `${EM}?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=REPORT_DATE,REPORT_TYPE,EPSJB,TOTALOPERATEREVE`
       + `&filter=${encodeURIComponent(`(SECUCODE="${code}")`)}`
       + `&pageNumber=1&pageSize=48&sortColumns=REPORT_DATE&sortTypes=-1`;
     const j = await getJSON(url, {}, 20000);
@@ -460,9 +531,9 @@ const Live = (() => {
       if (!end) return null;
       // A 股财年固定为自然年
       const start = new Date(Date.UTC(end.getUTCFullYear(), 0, 1));
-      return { end, start, cum: num(r.EPSJB), cur: 'CNY' };
+      return { end, start, cum: num(r.EPSJB), rev: num(r.TOTALOPERATEREVE), cur: 'CNY' };
     }).filter(Boolean);
-    const out = { ttm: [], periods: attachYoY(periodSeries(rows)) };
+    const out = { ttm: [], periods: periodsOf(rows) };
     writeLS(key, out);
     return out;
   }
@@ -470,29 +541,32 @@ const Live = (() => {
   /* ---------------- 4. A 股日频估值 ---------------- */
   const ym = d => d.slice(0, 7);
 
-  async function valA(sym) {
-    const key = 'pb.val2.' + sym.code;
+  async function valA(sym, years) {
+    const y = years || 5;
+    const key = `pb.val4.${sym.code}.${y}`;
     const hit = readLS(key, TTL.val);
     if (hit) return hit;
     const code = sym.code.slice(0, 6);
+    const from = iso(new Date(Date.now() - (y + 0.3) * 365.25 * DAY));
     const url = `${EM}?reportName=RPT_VALUEANALYSIS_DET&columns=TRADE_DATE,CLOSE_PRICE,PE_TTM,PB_MRQ,PS_TTM`
-      + `&filter=${encodeURIComponent(`(SECURITY_CODE="${code}")`)}`
-      + `&pageNumber=1&pageSize=1900&sortColumns=TRADE_DATE&sortTypes=-1`;
-    const j = await getJSON(url, {}, 30000).catch(() => getJSON(url, {}, 30000));
+      + `&filter=${encodeURIComponent(`(SECURITY_CODE="${code}")(TRADE_DATE>='${from}')`)}`
+      + `&pageNumber=1&pageSize=2600&sortColumns=TRADE_DATE&sortTypes=-1`;
+    const j = await getJSON(url, {}, 25000).catch(() => getJSON(url, {}, 25000));
     const rows = ((j.result && j.result.data) || []);
     if (!rows.length) throw new Error('东财无该股估值数据');
-    const byMonth = {};
+    const seen = new Set();
+    const out = [];
     rows.forEach(r => {
       const d = (r.TRADE_DATE || '').slice(0, 10);
-      if (!d) return;
-      const k = ym(d);
-      if (!byMonth[k]) byMonth[k] = {
+      if (!d || seen.has(d)) return;
+      seen.add(d);
+      out.push({
         date: d,
         close: num(r.CLOSE_PRICE),
         pe: pos(r.PE_TTM), pb: pos(r.PB_MRQ), ps: pos(r.PS_TTM),
-      };
+      });
     });
-    const out = Object.keys(byMonth).sort().map(k => byMonth[k]);
+    out.sort((a, b) => (a.date < b.date ? -1 : 1));
     writeLS(key, out);
     return out;
   }
@@ -524,7 +598,29 @@ const Live = (() => {
     return v / rf * rt;
   };
 
-  /* ---------------- 5. 月度序列（TTM 基本面 + NTM 倍数） ---------------- */
+  /**
+   * 东财港股把报表币种一律写成 HKD，数值却是公司的记账币种——腾讯、阿里、小米报的都是人民币。
+   * 照抄这个字段，PE / PS 会整体偏高约 10%，营收表的「（HKD）」也标错。
+   * 用「我们的 TTM 营收 ÷ TradingView 的 TTM 营收」反推隐含汇率，再跟候选币种比一遍，
+   * 最接近的那个就是记账币种；全都对不上（窗口错位、口径不同）就沿用报价币种。
+   */
+  const CUR_GUESS = ['CNY', 'USD', 'HKD', 'EUR', 'GBP', 'JPY', 'TWD', 'KRW', 'SGD'];
+  function inferCur(ours, tv, quoteCur, rates) {
+    if (!(ours > 0) || !(tv > 0) || !rates || !quoteCur) return quoteCur;
+    const target = tv / ours;                    // 记账币种 → 报价币种 的隐含汇率
+    if (Math.abs(target - 1) < 0.03) return quoteCur;
+    let best = quoteCur, err = 0.06;
+    for (const c of CUR_GUESS) {
+      if (c === quoteCur) continue;
+      const f = toCur(1, c, quoteCur, rates);
+      if (!(f > 0)) continue;
+      const e = Math.abs(f / target - 1);
+      if (e < err) { err = e; best = c; }
+    }
+    return best;
+  }
+
+  /* ---------------- 5. 价格 × 基本面序列（日 / 周，1/3/5/10 年） ---------------- */
 
   /**
    * NTM 每股基本面 = 下一财年一致预期。
@@ -537,20 +633,43 @@ const Live = (() => {
     return Math.max(0.2, Math.min(3.5, fwd / ttm));
   };
 
-  const monthlyCache = {};
+  const trimYears = (rows, years) => {
+    const cut = iso(new Date(Date.now() - years * 365.25 * DAY));
+    return rows.filter(r => r.date >= cut);
+  };
+
+  /** 日频 → 周频：同一自然周取最后一个交易日 */
+  function toWeekly(rows) {
+    const out = [];
+    let key = null;
+    rows.forEach(r => {
+      const d = new Date(r.date + 'T00:00:00Z');
+      if (isNaN(d)) return;
+      const wk = iso(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY));
+      if (wk !== key) { out.push(r); key = wk; }
+      else out[out.length - 1] = r;
+    });
+    return out;
+  }
+
+  const seriesCache = {};
   /**
-   * 月度序列：[{date, close, eps, revps, bps, ntmPe, ntmPs}]
+   * 价格 × 基本面序列：[{date, close, eps, revps, bps, ntmPe, ntmPs, pb}]
+   * opt = { years: 1|3|5|10, freq: 'd'|'w' }
    * eps / revps / bps 均为「报价币种」的 TTM 每股值；ntmPe / ntmPs 是未来十二个月口径的倍数。
    */
-  async function monthly(sym, q, fund) {
-    const ck = sym.code;
-    if (monthlyCache[ck] && Date.now() - monthlyCache[ck].t < TTL.val) return monthlyCache[ck].v;
+  async function series(sym, q, fund, opt) {
+    const years = (opt && opt.years) || 5;
+    const freq = (opt && opt.freq) === 'w' ? 'w' : 'd';
+    const ck = `${sym.code}|${years}|${freq}`;
+    const c = seriesCache[ck];
+    if (c && Date.now() - c.t < TTL.val) return c.v;
 
     let rows = [];
     let periods = [];
 
-    if (sym.mkt === 'A') {
-      const v = await valA(sym);
+    if (sym.mkt === 'A' && sym.kind !== 'index') {
+      const v = await valA(sym, years);
       rows = v.map(r => ({
         date: r.date, close: r.close,
         eps: r.pe ? r.close / r.pe : null,
@@ -559,22 +678,56 @@ const Live = (() => {
       }));
       periods = (await reportsA(sym).catch(() => ({ periods: [] }))).periods;
     } else {
-      const repP = sym.mkt === 'HK' ? reportsHK(sym) : reportsUS(sym, q);
-      const [hist, repU] = await Promise.all([history(sym, q), repP]);
+      const repP = sym.kind === 'index' ? Promise.resolve({ ttm: [], periods: [] })
+        : (sym.mkt === 'HK' ? reportsHK(sym) : reportsUS(sym, q));
+      const [hist, repU] = await Promise.all([history(sym, q, freq, years), repP]);
       periods = repU.periods || [];
       const rates = await fx();
       const sharesUS = (sym.mkt === 'US' && fund && fund.mcap && fund.close) ? fund.mcap / fund.close : null;
+      // 港股财报币种字段不可信，用 TTM 营收比反推一次；A / 美 不动
+      const ttmRevRow = [...repU.ttm].reverse().find(x => x.rev > 0);
+      const stmtCur = (sym.mkt === 'HK' && ttmRevRow && fund && fund.revT)
+        ? inferCur(ttmRevRow.rev, fund.revT, sym.cur, rates) : null;
 
+      /**
+       * 股数取最新一期、整条序列统一使用：东财港股的 ISSUED_COMMON_SHARES 有的季度按 ADS 记、
+       * 有的按普通股记，逐行取会让每股营收在中间突然跳 20%，PS 与市值口径对不上。
+       */
+      const shFixed = (repU.ttm.reduce((a, b) => (!a || (b.shares > 0 && b.date > a.date)) ? (b.shares > 0 ? b : a) : a, null) || {}).shares || sharesUS;
       const ser = repU.ttm.map(r => {
-        const sh = r.shares || sharesUS;
-        const c = r.cur;
+        const sh = shFixed || r.shares || sharesUS;
+        const c0 = stmtCur || r.cur;
         return {
           eff: r.eff, d: r.date,
-          eps: (r.np != null && sh) ? toCur(r.np / sh, c, sym.cur, rates) : null,
-          bps: r.bps ? toCur(r.bps, c, sym.cur, rates) : null,
-          revps: (r.rev != null && sh) ? toCur(r.rev / sh, c, sym.cur, rates) : null,
+          eps: (r.np != null && sh) ? toCur(r.np / sh, c0, sym.cur, rates) : null,
+          bps: r.bps ? toCur(r.bps, c0, sym.cur, rates) : null,
+          revps: (r.rev != null && sh) ? toCur(r.rev / sh, c0, sym.cur, rates) : null,
         };
       });
+      /**
+       * 每股口径对齐：东财港美的 ISSUED_COMMON_SHARES 有时是 ADR 数（阿里 1 份 ADS = 8 股普通股），
+       * 而股价按普通股报，直接相除会让 EPS 大 8 倍、PE 小 8 倍。
+       * 用「我们的每股值 ÷ TV 的每股值」做锚，偏离超过 5% 才动，对齐后序列最后一点正好等于
+       * 「股价 ÷ 一致预期下一财年 EPS」，与同业表里同一只票的前瞻 PE / PS 是同一个数。
+       */
+      // ttm 是倒序（新→旧），别用 reverse 取「最后一条」，要按日期取最新
+      const lastSer = ser.filter(x => x.eps > 0).reduce((a, b) => (!a || b.d > a.d) ? b : a, null);
+      const shMkt = (fund && fund.mcap > 0 && fund.close > 0) ? fund.mcap / fund.close : null;
+      const ratio = (ours, tv) => {
+        if (!(ours > 0) || !(tv > 0)) return 1;
+        const k = ours / tv;
+        return (k > 0.05 && k < 20 && Math.abs(k - 1) > 0.05) ? k : 1;
+      };
+      // EPS / 每股营收 / 每股净资产 各自对齐（三者的单位问题不一定同源，共用一个系数会把 PS 带偏）
+      const kAe = ratio(lastSer && lastSer.eps, fund && fund.epsT);
+      const kAr = ratio(lastSer && lastSer.revps, (shMkt && fund && fund.revT > 0) ? fund.revT / shMkt : null);
+      const kAb = ratio(lastSer && lastSer.bps, fund && fund.bvps);
+      if (kAe !== 1 || kAr !== 1 || kAb !== 1) ser.forEach(x => {
+        if (x.eps != null) x.eps /= kAe;
+        if (x.revps != null) x.revps /= kAr;
+        if (x.bps != null) x.bps /= kAb;
+      });
+
       const pick = (day, field) => {
         let best = null;
         for (const s of ser) {
@@ -589,9 +742,15 @@ const Live = (() => {
       }));
     }
 
+    // A 股估值序列本身就是日频，按频率重采样后再截窗口
+    if (freq === 'w') rows = toWeekly(rows);
+    rows = trimYears(rows, years + 0.25);
+
     // ---- NTM ----
     const lastEps = rows.length ? rows[rows.length - 1].eps : null;
-    const kEps = growthK(fund && fund.fyEps, lastEps || (fund && fund.epsT));
+    // 成长系数必须来自同一口径：分子是 TV 的下一财年共识，分母就得用 TV 自己的 TTM，
+    // 拿东财的 TTM 当分母会把「两家口径差几个点」放大成十几个点的成长
+    const kEps = growthK(fund && fund.fyEps, (fund && fund.epsT > 0) ? fund.epsT : lastEps);
     const kRev = growthK(fund && fund.fyRev, fund && fund.revT);
 
     // 先按日期建索引，t+12 用二分找
@@ -615,40 +774,43 @@ const Live = (() => {
     });
 
     const hasFwd = !!(fund && ((fund.fyEps != null && fund.epsT > 0) || (fund.fyRev != null && fund.revT > 0)));
-    const out = { rows, meta: { kEps, kRev, hasFwd } };
-    monthlyCache[ck] = { t: Date.now(), v: out };
+    const out = { rows, meta: { kEps, kRev, hasFwd, years, freq }, periods };
+    seriesCache[ck] = { t: Date.now(), v: out };
     return out;
   }
 
-  /** 分位：当前值在最近 WIN 个月里的位置（不含当月） */
-  function bandOf(rows, key, priceNow) {
-    let pts = rows
+  /** 分位：当前值在最近 N 年里的位置（不含最新一点） */
+  function bandOf(rows, key, priceNow, years) {
+    const isIndex = key === 'close';
+    const y = years || 5;
+    const cut = iso(new Date(Date.now() - y * 365.25 * DAY));
+    const pts = rows
       .map(r => ({ date: r.date, close: r.close, m: r[key] }))
-      .filter(p => p.m != null && isFinite(p.m) && p.m > 0 && p.m <= MAX_MULT);
-    if (pts.length < 24) return null;
-    if (pts.length > WIN) pts = pts.slice(-WIN);
+      .filter(p => p.date >= cut && p.m != null && isFinite(p.m) && p.m > 0 && (isIndex || p.m <= MAX_MULT));
+    if (pts.length < 20) return null;
     const last = pts[pts.length - 1];
-    const cur = last.m * (priceNow / last.close);
-    if (!isFinite(cur) || cur <= 0 || cur > MAX_MULT) return null;
+    const cur = isIndex ? priceNow : last.m * (priceNow / last.close);
+    if (!isFinite(cur) || cur <= 0 || (!isIndex && cur > MAX_MULT)) return null;
     const vals = pts.slice(0, pts.length - 1).map(p => p.m).sort((a, b) => a - b);
-    if (vals.length < 24) return null;
+    if (vals.length < 15) return null;
     const qt = p => {
       const i = (vals.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
       return lo === hi ? vals[lo] : vals[lo] + (vals[hi] - vals[lo]) * (i - lo);
     };
     return {
-      cur, n: vals.length,
+      cur, n: vals.length, years: y, pts,
       percentile: Math.round(vals.filter(v => v <= cur).length / vals.length * 100),
       p10: qt(.10), p25: qt(.25), p50: qt(.50), p75: qt(.75), p90: qt(.90),
+      range: { start: pts[0].date, end: pts[pts.length - 1].date },
     };
   }
 
-  /** 同业单只：NTM 倍数 + 历史分位（用于同业表的「5年分位」列） */
+  /** 同业单只：NTM 倍数 + 5 年历史分位（周频采样，够用且省流量） */
   async function peerStats(sym, q, fund) {
-    const d = await monthly(sym, q, fund);
-    const pe = bandOf(d.rows, 'ntmPe', q.price);
-    const ps = bandOf(d.rows, 'ntmPs', q.price);
-    const pb = bandOf(d.rows, 'pb', q.price);
+    const d = await series(sym, q, fund, { years: 5, freq: 'w' });
+    const pe = bandOf(d.rows, 'ntmPe', q.price, 5);
+    const ps = bandOf(d.rows, 'ntmPs', q.price, 5);
+    const pb = bandOf(d.rows, 'pb', q.price, 5);
     return {
       pctPe: pe ? pe.percentile : null,
       pctPs: ps ? ps.percentile : null,
@@ -658,55 +820,143 @@ const Live = (() => {
     };
   }
 
-  /* ---------------- 6. 单期 EPS 同比 + 一致预期 ---------------- */
+  /* ---------------- 6. 单期 EPS / 营收同比 + 一致预期 ---------------- */
 
-  /** 找出下一期（季度或半年度）的标签与终点 */
-  function nextPeriod(last, step) {
-    const isFyEnd = last.span >= 11 || last.qi >= 4;
+  /**
+   * 找出下一期的标签与终点。
+   * 标签按「财年截止月」推算，而不是按自然年——阿里、英伟达的财年与自然年错位，
+   * 用自然年会把 FY2025Q1 标成 2024Q1。
+   */
+  function nextPeriod(last, step, fye) {
+    const isFyEnd = last.span >= 11 || last.qi >= (step >= 6 ? 2 : 4);
     const end = addM(last.end, step);
     const start = isFyEnd ? new Date(last.end.getTime() + DAY) : last.fyStart;
-    const qi = Math.max(1, Math.round(spanM(start, end) / 3));
-    // 新财年用「财年结束年」做标签（苹果 FY2027 的 Q1 落在 2026 年 12 月）
-    const fyYear = isFyEnd ? addM(start, 12).getUTCFullYear() : last.fyYear;
-    const label = step <= 4 ? `${fyYear}Q${qi}` : `${fyYear}H${qi <= 2 ? 1 : 2}`;
-    return { end, span: step, label, fyYear, fyStart: start, qi, cur: last.cur };
+    const m = end.getUTCMonth() + 1;
+    const fyYear = end.getUTCFullYear() + (m > fye ? 1 : 0);
+    const qi = Math.floor((((m - fye + 11) % 12) / 3)) + 1;
+    const fy = fye === 12 ? String(fyYear) : 'FY' + String(fyYear).slice(2);
+    const label = step <= 4 ? `${fy}Q${qi}` : `${fy}H${qi <= 2 ? 1 : 2}`;
+    return { end, span: step, label, fyYear, fyStart: start, qi, fye, cur: last.cur };
   }
 
   /**
-   * 季度（或半年度）EPS 同比序列 + 未来两期一致预期。
-   * 未来两期：TradingView 的 fq（本季，未披露）/ nfq（下季）；
-   * 半年度口径用 nfh（本半年）/ nfy − nfh（下半年）。
+   * 单期 EPS / 营收同比序列 + 未来两期一致预期。
+   * 未来两期：季度口径取 fq / nfq；半年度口径取 nfh / (nfy − nfh)。
+   *
+   * TradingView 的 fq 有时还停在刚披露的那一季（数值与实际值几乎一样），
+   * 直接当「下一季」会把已公布的季度标成未来，所以先做一次「共识是否已滚动」的判断。
    */
-  function epsPanel(periods, fund, mkt) {
-    const list = (periods || []).filter(p => p.eps != null).slice(-12);
+  function periodPanel(periods, fund, mkt, rates, quoteCur) {
+    let list = (periods || []).filter(p => p.eps != null || p.rev != null).slice(-12);
+    if (!list.length) return null;
+    const quarterly = list.filter(p => p.span <= 4.6).length >= Math.min(4, list.length);
+    /**
+     * 季报公司偶尔会缺一个季度的单季值（东财只有半年累计），算出来的那根柱是半年数，
+     * 和单季柱放在同一张图上，同比会变成「半年 vs 单季」（美团 2026Q4 营收一度是 +53%）。
+     * 既然按季度口径画，就把这类跨度的柱子剔掉，少画一根也不能画错。
+     */
+    if (quarterly) list = list.filter(p => p.span <= 4.6);
     if (!list.length) return null;
     const last = list[list.length - 1];
-    const quarterly = list.filter(p => p.span <= 4.6).length >= Math.min(4, list.length);
     const step = quarterly ? 3 : 6;
+    const fye = last.fye || 12;
+
+    const tail = list.slice(-(quarterly ? 4 : 2));
+    const sumOf = f => tail.every(x => x[f] != null) ? tail.reduce((a, x) => a + x[f], 0) : null;
+
+    // 港股「报表币种」字段不可信（腾讯、阿里、小米实际是人民币），用 TTM 营收比反推
+    const sc = (mkt === 'HK' && fund && fund.revT)
+      ? inferCur(sumOf('rev'), fund.revT, quoteCur, rates) : (last.cur || quoteCur);
+
+    /** 一致预期按报价币种报价，财报按记账币种记账，先折到记账币种 */
+    const conv = v => {
+      if (v == null || !rates || !quoteCur || !sc || sc === quoteCur) return v;
+      return toCur(v, quoteCur, sc, rates);
+    };
+
+    /**
+     * 再把「每股 / 每单位」的口径对齐：阿里 ADR 一份等于 8 股普通股，
+     * 东财的单季 EPS 与 TradingView 的每股共识不是同一单位，直接用会让同比变成 +1100%。
+     * 用双方最新的 TTM 做锚：系数 = 我们的 TTM ÷ TV 的 TTM，正常情况接近 1。
+     */
+    const kOf = (ours, tv) => {
+      const t = conv(tv);
+      if (!(ours > 0) || !(t > 0)) return 1;
+      const k = ours / t;
+      return (k > 0.02 && k < 50) ? k : 1;
+    };
+    const kEps = kOf(sumOf('eps'), fund && fund.epsT);
+    /**
+     * 营收不再按 TTM 比例缩放：营收是公司级数字，币种已经由 conv() 折过，剩下的差异是口径差
+     * （银行尤其明显：TV 的 TTM 与它自己的季度预测都不是同一套口径），再乘一个 0.65 会把
+     * 平安银行的季度营收预测压成同比 −31%。宁可保留原始共识，也不要按错的口径缩放。
+     */
+    const kRev = 1;
+
+    /**
+     * TradingView 的 fq 有时还停在「刚披露的那一季」——数值与它自己的最新单季实际（total_revenue_fq）几乎一样，
+     * 直接当成下一季，会把已公布的季度标成未来，标签整体前移一格。
+     * 用同一数据源的两条记录做判定，比跨源比更可靠；拿不到时退回 A 股的经验规则。
+     */
+    const staleFq = (() => {
+      const near = (a, b, tol) => (a != null && b != null && a > 0 && b > 0) ? Math.abs(a / b - 1) < tol : null;
+      // TradingView 的 fq 有时停在「刚披露的那一季」：数值与它自己的 total_revenue_fq 几乎一样。
+      // 营收季度间本来就平滑，所以阈值放到 10%（低于 2.5% 才会误伤正常增长的公司）；
+      // 命中后标签整体后移一格，用 nfq / 半年共识推算补出未来两期。
+      if (near(fund && fund.fqRev, fund && fund.revFq, 0.10) === true) return true;
+      if (mkt === 'A' && fund && fund.fq != null && last.eps > 0) return Math.abs(fund.fq / last.eps - 1) < 0.15;
+      return false;
+    })();
+
+    const sub = (a, b) => (a != null && b != null ? a - b : null);
+    const pick2 = (v1, v2, alt) => {
+      if (!staleFq) return [v1, v2];
+      return [v2, (alt != null && alt > 0) ? alt : null];
+    };
 
     const fwd = [];
     if (fund) {
-      const e1 = quarterly ? fund.fq : fund.nfh;
-      const e2 = quarterly ? fund.nfq : (fund.nfy != null && fund.nfh != null ? fund.nfy - fund.nfh : null);
-      // A 股的一致预期有时还停在上一个已披露季度（fq 与刚公布的实际值几乎一样），
-      // 这时 fq 不是「下一季」，要跳过它，否则会把 Q3 的估计当成 Q4。
-      const stale = mkt === 'A' && e1 != null && last.eps > 0 && Math.abs(e1 / last.eps - 1) < 0.15;
-      const seq = stale ? [e2] : [e1, e2];
+      const e1 = conv(fund.fq) * kEps, e2 = conv(fund.nfq) * kEps;
+      const h1 = conv(fund.nfh) * kEps;
+      const h2 = (fund.nfy != null && fund.nfh != null) ? conv(fund.nfy - fund.nfh) * kEps : null;
+      const r1 = conv(fund.fqRev) * kRev, r2 = conv(fund.nfqRev) * kRev;
+      const rh1 = conv(fund.nfhRev) * kRev;
+      const rh2 = (fund.fyRev != null && fund.nfhRev != null) ? conv(fund.fyRev - fund.nfhRev) * kRev : null;
 
+      // 季度口径：fq 已滚动则用 nfq / (本半年 − nfq) 拼出未来两季
+      const eSeq = quarterly ? pick2(e1, e2, sub(h1, e2)) : pick2(h1, h2, null);
+      const rSeq = quarterly ? pick2(r1, r2, sub(rh1, r2)) : pick2(rh1, rh2, null);
+
+      // 跳过的季度要压实：fq 被判定为「已披露」时，nfq 就是紧接着的下一期，标签只前进一格
+      const pairs = [];
+      for (let i = 0; i < 2; i++) {
+        if (eSeq[i] == null && rSeq[i] == null) continue;
+        // 只有「用半年共识减出来」的那一期才算推算；直接取 nfq 的仍是原始共识
+        pairs.push({ eps: eSeq[i], rev: rSeq[i], derived: i === 1 && (staleFq || !quarterly) });
+      }
       let p = last;
-      seq.forEach((v, i) => {
-        if (v == null) return;
-        p = nextPeriod(p, step);
+      let prevQi = null;
+      pairs.forEach(v => {
+        p = nextPeriod(p, step, fye);
+        /**
+         * 「半年共识 − 单季共识」只有在两季同属一个半年时才成立：
+         * 上一期是 Q1 / Q3，减出来的才是同一半年里的 Q2 / Q4。
+         * 上一期是 Q4（下一季已经跨进新的半年）时，nfh 里根本没有这一季，减出来的是别的东西，
+         * 宁可少画一根柱，也不要把对不上的数字标成「推算」。
+         */
+        if (v.derived && quarterly && prevQi != null && prevQi % 2 === 0) { prevQi = p.qi; return; }
+        prevQi = p.qi;
         const t = addM(p.end, -12);
         const base = list.find(x => Math.abs(x.end - t) < 50 * DAY && Math.abs(x.span - p.span) < 2.6);
         fwd.push({
-          label: p.label, end: iso(p.end), eps: v,
-          yoy: (base && base.eps > 0) ? v / base.eps - 1 : null,
-          est: true, derived: !quarterly && i === 1,
+          label: p.label, end: iso(p.end), eps: v.eps, rev: v.rev,
+          yoy: (base && base.eps > 0 && v.eps != null) ? v.eps / base.eps - 1 : null,
+          yoyRev: (base && base.rev > 0 && v.rev != null) ? v.rev / base.rev - 1 : null,
+          est: true, derived: v.derived,
         });
       });
     }
-    return { list, fwd, quarterly, cur: last.cur };
+    return { list, fwd, quarterly, fye, cur: sc };
   }
 
   /* ---------------- 7. TradingView：一致预期 + 同业 ---------------- */
@@ -714,10 +964,12 @@ const Live = (() => {
   const TV_COLS = [
     'close', 'market_cap_basic', 'book_value_per_share_fq',
     'earnings_per_share_forecast_next_fy', 'revenue_forecast_next_fy',
-    'earnings_per_share_diluted_ttm', 'total_revenue', 'return_on_equity',
+    'earnings_per_share_diluted_ttm', 'total_revenue_ttm', 'return_on_equity',
     'dividends_yield', 'price_earnings_ttm', 'sector', 'industry', 'description',
     'earnings_per_share_forecast_fq', 'earnings_per_share_forecast_next_fq',
     'earnings_per_share_forecast_next_fh',
+    'revenue_forecast_fq', 'revenue_forecast_next_fq', 'revenue_forecast_next_fh',
+    'total_revenue_fq',
   ];
 
   async function tvScan(market, body, ms = 15000) {
@@ -755,6 +1007,7 @@ const Live = (() => {
       roe: N(d[7]), dy: N(d[8]), peT: N(d[9]),
       sector: d[10] || null, industry: d[11] || null, desc: d[12] || '',
       fq: N(d[13]), nfq: N(d[14]), nfh: N(d[15]),
+      fqRev: N(d[16]), nfqRev: N(d[17]), nfhRev: N(d[18]), revFq: N(d[19]),
       ticker: t,
     };
   }
@@ -802,8 +1055,8 @@ const Live = (() => {
   }
 
   return {
-    parse, quotes, quote, history, monthly, peerStats, epsPanel, bandOf,
-    fundamentals, peers, fx, reportsA, reportsHK, reportsUS, periodSeries, toTtm,
-    INDEX, TTL, WIN, MAX_MULT, normTime,
+    parse, quotes, quote, history, series, peerStats, periodPanel, bandOf,
+    fundamentals, peers, fx, reportsA, reportsHK, reportsUS, periodSeries, labelPeriods, toTtm,
+    INDEX, TTL, MAX_MULT, normTime,
   };
 })();

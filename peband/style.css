@@ -180,3 +180,13 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 .mini td.down{color:var(--short)}
 .mini td.muted,.muted{color:var(--ink3);font-size:11px}
 .td-pct{font-variant-numeric:tabular-nums;color:var(--ink2)}
+
+/* 选股区四列布局：查询按钮不参与压缩 */
+.codefield{flex:1 1 420px}
+.codebox{gap:8px}
+.codebox input{min-width:180px}
+.codebox button{flex:0 0 auto;white-space:nowrap}
+.picker-row > .field:not(.codefield){flex:0 1 auto}
+.picker-row > .rangefield{flex:0 0 248px;min-width:248px}
+#rangeTabs,#freqTabs{display:flex}
+#rangeTabs button,#freqTabs button{flex:1 1 0;padding:7px 6px;text-align:center}

@@ -47,11 +47,25 @@ browser, so it stays live on a static host.
 | Data | Source | Notes |
 |---|---|---|
 | Price, quote time | Tencent `qt.gtimg.cn` | GBK, one endpoint for A / HK / US / indices, refreshed every 60s |
-| Monthly closes (unadjusted) | Tencent `kline/kline` | 120 bars; split-corrected in the browser, dividends deliberately **not** adjusted |
-| A-share valuation history | Eastmoney `RPT_VALUEANALYSIS_DET` | daily PE_TTM / PB_MRQ / PS_TTM, exchange convention, sampled at each month end |
-| A-share quarterly EPS | Eastmoney `RPT_F10_FINANCE_MAINFINADATA` | cumulative EPS per report, differenced into single quarters |
+| Daily / weekly closes | Tencent `kline/kline`, `hkfqkline/get`, `usfqkline/get` | paged backwards 2000 bars per request, split-corrected in the browser, dividends deliberately **not** adjusted |
+| A-share valuation history | Eastmoney `RPT_VALUEANALYSIS_DET` | daily PE_TTM / PB_MRQ / PS_TTM since 2018, exchange convention, fetched with a `TRADE_DATE` filter |
+| A-share EPS + revenue | Eastmoney `RPT_F10_FINANCE_MAINFINADATA` | cumulative EPS and `TOTALOPERATEREVE` per report, differenced into single periods |
 | HK / US fundamentals | Eastmoney `RPT_HKF10_FN_MAININDICATOR` / `RPT_USF10_FN_GMAININDICATOR` | per-report TTM net profit, revenue, BVPS, cumulative EPS |
-| Consensus + sector cross-section | TradingView scanner | next-FY EPS / revenue, current & next quarter, sector, top-30 peers |
+| Consensus + sector cross-section | TradingView scanner | next-FY EPS / revenue, current & next quarter / half, TTM revenue, sector, top-30 peers |
+
+### Range and frequency
+
+The picker carries two independent switches, both applied to **price and valuation alike** so the
+band and the line always share one sampling grid:
+
+| Switch | Options | Effect |
+|---|---|---|
+| Range | 1 / 3 / 5 / 10 years | window used for the chart, the percentile and the peer column |
+| Frequency | daily / weekly | `day` or `week` K-line bars; A-share valuation is daily either way and is resampled to the last observation of each bar |
+
+Weekly is the default-ish light mode: 5 years is ~260 points instead of ~1200. Daily 10 years is
+~2400 points and the first load pays for four paged K-line calls plus a full valuation download,
+so it takes a few seconds longer; the result is cached in `localStorage` for the session.
 
 ### Multiple = price ÷ *next twelve months* per-share fundamental
 
@@ -59,7 +73,7 @@ PE and PS are forward (NTM); PB has no forward concept and stays MRQ.
 
 The denominator is spliced from two sources:
 
-- **history** (month `t` where `t+12m` already happened): the TTM fundamental actually reported at
+- **history** (bar `t` where `t+12m` already happened): the TTM fundamental actually reported at
   `t+12m` — i.e. the realised next-twelve-months figure;
 - **last twelve months** (`t+12m` is still in the future): `TTM(t) × (1 + g)`, where `g` is the
   growth implied by the next-fiscal-year consensus.
@@ -72,33 +86,61 @@ expected at the time".
 
 ### Why the percentiles are real
 
-The naive version (divide five years of prices by *today's* EPS) makes the "5-year percentile"
+The naive version (divide the whole price history by *today's* EPS) makes the "5-year percentile"
 mathematically identical to the price percentile. This one doesn't.
 
-- **5y percentile**: rank of the current forward multiple in the last 60 complete months.
-- **Peer 5y percentile** (table column): every peer's own forward multiple ranked against its own
-  five-year history — a 30x name that has traded above 40x for five years shows up as P10.
+- **Percentile**: rank of the current forward multiple inside the selected range (default 5y), on
+  the selected sampling grid. The KPI label follows the switch, e.g. `P/E 10年分位`.
+- **Peer percentile** (table column): every peer's own forward multiple ranked against its own
+  five-year weekly history — a 30x name that has traded above 40x for five years shows up as P10.
 - **Peer cross-section**: same market + same sector, top 30 by market cap, read at the same instant.
+
+### Per-share alignment
+
+The history comes from Eastmoney's per-share figures, but the last point has to equal
+"price ÷ consensus" — otherwise the same screen shows two different PEs (one in the KPI row, one in
+the peer table). So EPS, revenue per share and book value per share are each compared with
+TradingView's TTM and rescaled when they differ by more than 5%. That is what fixes ADR ratios
+(one Alibaba ADS = 8 ordinary shares, otherwise PE is off by 8x). Rescaling moves the level, not the
+shape, so percentiles are unaffected.
+
+Revenue is a company-level number and the currency is already converted, so it is **not** rescaled a
+second time: what is left is a definition gap (banks especially — TradingView's TTM and its own
+quarterly forecast are not the same measure), and multiplying by 0.65 turned Ping An Bank's quarterly
+revenue forecast into −31% YoY.
 
 Multiples above 200x are treated as meaningless (fundamental near zero) and dropped from the
 statistics; loss-makers show `—` with the reason in the subtitle.
 
-### Quarterly EPS YoY
+### Quarterly EPS and revenue YoY
 
-Single-period EPS is recovered by differencing cumulative report values (annual → TTM directly,
-interim → previous cumulative). Reporters that only publish interim + annual are switched to a
-**semi-annual** cadence automatically. The last two bars are dashed consensus bars: current/next
-quarter (`fq` / `next_fq`) for quarterly reporters, current half and `next_fy − next_fh` for
-semi-annual ones. A-share consensus sometimes still sits on the quarter that was just reported, in
-which case `fq` is dropped rather than mislabelled as the next quarter.
+Two stacked charts share one rule set: single-period EPS and single-period revenue, each
+differenced out of cumulative report values (annual → TTM directly, interim → previous cumulative,
+US single-quarter rows summed over four quarters). Reporters that only publish interim + annual
+are switched to a **semi-annual** cadence automatically.
 
-YoY is clipped at the 90th percentile of the sample (capped at ±300%) so one low-base quarter
-cannot flatten the whole chart; the tooltip still shows the true value.
+- **Fiscal year, not calendar year.** The fiscal-year-end month is inferred from the annual reports
+  (`span(fyStart, end) >= 11`), and each bar is labelled by where it sits inside *that* year:
+  `2026Q4` for a December year-end, `FY27Q1` for Alibaba (March), `FY25Q4` for Nvidia (January).
+  The subtitle states the year-end month.
+- **Two dashed consensus bars** follow the actuals: current and next period (`fq` / `next_fq`, or
+  the current half and `next_fy − next_fh` for semi-annual reporters). A-share consensus sometimes
+  still sits on the quarter that was just reported, in which case `fq` is dropped rather than
+  mislabelled; US names are checked the same way by comparing `revenue_forecast_fq` with the
+  reported `total_revenue_fq`. Bars reconstructed by subtraction are tagged `半年共识推算`.
+- **Currency and ADR alignment.** Consensus is quoted in the listing currency, the statements in the
+  reporting currency, so revenue is converted through `frankfurter.dev` FX; and the per-share
+  consensus is rescaled by our TTM ÷ TradingView TTM so a 8:1 ADR (Alibaba) does not produce a
+  +1000% print.
+- YoY is clipped at the 90th percentile of the sample (capped at ±300%) so one low-base quarter
+  cannot flatten the whole chart; the tooltip still shows the true value.
 
 ### Known limits
 
 - Indices have no EPS series, so their band degrades to a **price-level percentile band** and the
-  page says so.
+  page says so; the two YoY blocks are hidden.
+- Eastmoney's A-share valuation table only starts in 2018, so a 10-year A-share band is really
+  2018-onwards (the price line still covers the full ten years).
 - US filings carry no per-period book value, so PB is unavailable for US names.
 - US per-share revenue history uses today's share count (buybacks introduce a few points of drift).
 - TradingView only exposes annual consensus, so "next twelve months" is proxied by the next fiscal

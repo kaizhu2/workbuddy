@@ -1,15 +1,18 @@
 /* 估值带终端 — 前端逻辑
  *
  * 一条主线：倍数(t) = 不复权价(t) ÷ 未来十二个月的每股基本面(t)
- * 所以「5 年分位」是真正的历史倍数分位，而不是股价分位。
+ * 所以「N 年分位」是真正的历史倍数分位，而不是股价分位。
  *
  * 图上一律双轴：左轴股价，右轴倍数（估值带画在右轴）。
+ * 区间（1/3/5/10 年）与频率（日/周）由用户选，估值序列与价格同步重采样。
  */
 'use strict';
 
 const S = {
   sym: null,
   metric: 'pe',
+  range: 5,        // 年
+  freq: 'd',       // d | w
   q: null,
   fund: null,
   rows: [],
@@ -17,12 +20,14 @@ const S = {
   eps: null,
   peers: null,
   peerLive: null,
+  peerStats: {},
   bands: {},
   loading: false,
   err: {},
   lastRefresh: 0,
   bandChart: null,
   epsChart: null,
+  revChart: null,
 };
 
 const $ = s => document.querySelector(s);
@@ -38,6 +43,14 @@ const pctStr = v => (v == null || !isFinite(v)) ? '—' : 'P' + Math.round(v);
 const pctSign = v => (v == null || !isFinite(v)) ? '—' : (v > 0 ? '+' : '') + Math.round(v * 100) + '%';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = v => (v == null || !isFinite(v)) ? '—' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+const bigNum = v => {
+  if (v == null || !isFinite(v)) return '—';
+  const a = Math.abs(v);
+  if (a >= 1e12) return (v / 1e12).toFixed(2) + '万亿';
+  if (a >= 1e8) return (v / 1e8).toFixed(0) + '亿';
+  if (a >= 1e4) return (v / 1e4).toFixed(0) + '万';
+  return v.toFixed(2);
+};
 
 const METRIC = {
   pe: { label: 'P/E', full: 'PE (NTM)', basis: '未来 12 个月每股净利润', axis: 'PE', key: 'ntmPe' },
@@ -45,7 +58,7 @@ const METRIC = {
   ps: { label: 'P/S', full: 'PS (NTM)', basis: '未来 12 个月每股营收', axis: 'PS', key: 'ntmPs' },
 };
 const MAX_MULT = 200;
-const WIN = 61;
+const FREQ_NAME = { d: '日度', w: '周度' };
 
 /* ---------------- 初始化 ---------------- */
 async function init() {
@@ -53,6 +66,9 @@ async function init() {
   renderChips();
   const qs = new URLSearchParams(location.search);
   if (qs.get('view') === 'about') switchView('about');
+  if (qs.get('range')) S.range = +qs.get('range') || 5;
+  if (qs.get('freq')) S.freq = qs.get('freq') === 'w' ? 'w' : 'd';
+  syncTabs();
   const target = qs.get('symbol') || '0700.HK';
   await load(target);
   setInterval(() => { if (!document.hidden && S.sym) refreshQuote(); }, 60000);
@@ -73,6 +89,20 @@ function bindUI() {
     renderDetail();
   });
 
+  $$('#rangeTabs button').forEach(b => b.onclick = () => {
+    if (S.range === +b.dataset.range) return;
+    S.range = +b.dataset.range;
+    syncTabs();
+    reloadSeries();
+  });
+
+  $$('#freqTabs button').forEach(b => b.onclick = () => {
+    if (S.freq === b.dataset.freq) return;
+    S.freq = b.dataset.freq;
+    syncTabs();
+    reloadSeries();
+  });
+
   const go = () => {
     const raw = $('#codeInput').value.trim();
     if (!raw) return;
@@ -85,8 +115,7 @@ function bindUI() {
   if (rb) rb.onclick = () => { if (S.sym) load(S.sym.code, true); };
 
   window.addEventListener('resize', () => {
-    if (S.bandChart) S.bandChart.resize();
-    if (S.epsChart) S.epsChart.resize();
+    [S.bandChart, S.epsChart, S.revChart].forEach(c => c && c.resize());
   });
 }
 
@@ -99,6 +128,8 @@ function switchView(v) {
 
 function syncTabs() {
   $$('#metricTabs button').forEach(b => b.classList.toggle('on', b.dataset.metric === S.metric));
+  $$('#rangeTabs button').forEach(b => b.classList.toggle('on', +b.dataset.range === S.range));
+  $$('#freqTabs button').forEach(b => b.classList.toggle('on', b.dataset.freq === S.freq));
 }
 
 /* ---------------- 载入一只标的 ---------------- */
@@ -109,7 +140,7 @@ async function load(input, force) {
 
   S.loading = true;
   S.sym = sym; S.q = null; S.fund = null; S.rows = []; S.meta = null;
-  S.peers = null; S.eps = null; S.bands = {}; S.err = {}; S.peerLive = null;
+  S.peers = null; S.eps = null; S.bands = {}; S.err = {}; S.peerLive = null; S.peerStats = {};
   if (force) { try { localStorage.clear(); } catch (e) { /* 忽略 */ } }
   $('#codeInput').value = sym.code;
   setStatus('loading');
@@ -124,14 +155,8 @@ async function load(input, force) {
     const fund = await Live.fundamentals(sym, q).catch(e => { S.err.fund = e.message; return null; });
     S.fund = fund;
 
-    if (sym.kind === 'index') {
-      const hist = await Live.history(sym, q).catch(e => { S.err.hist = e.message; return []; });
-      S.rows = hist.map(r => ({ date: r.date, close: r.close }));
-    } else {
-      const d = await Live.monthly(sym, q, fund).catch(e => { S.err.val = e.message; return null; });
-      if (d) { S.rows = d.rows; S.meta = d.meta; }
-      S.eps = await liveEps(sym, q, fund);
-    }
+    await fetchRows();
+    if (sym.kind !== 'index') S.eps = await livePeriods(sym, q, fund);
 
     S.peers = await Live.peers(sym, fund).catch(e => { S.err.peer = e.message; return null; });
 
@@ -143,7 +168,7 @@ async function load(input, force) {
         try {
           const m = await Live.quotes(syms);
           S.peerLive = {};
-          pairs.forEach(pp => { if (pp.sym && m[pp.sym.code]) S.peerLive[pp.x.key] = m[pp.sym.code]; });
+          pairs.forEach(pp => { if (pp.sym && m[pp.sym.code]) S.peerLive[pp.sym.code] = m[pp.sym.code]; });
         } catch (e) { S.peerLive = null; }
       }
     }
@@ -165,26 +190,61 @@ async function load(input, force) {
   }
 }
 
-async function liveEps(sym, q, fund) {
+/** 只换区间 / 频率时重取序列，不重拉同业 */
+async function reloadSeries() {
+  if (!S.sym || !S.q) return;
+  const token = S.sym.code;
+  setStatus('loading');
   try {
-    const p = sym.mkt === 'A'
-      ? (await Live.reportsA(sym)).periods
-      : (sym.mkt === 'HK' ? (await Live.reportsHK(sym)).periods : (await Live.reportsUS(sym, q)).periods);
-    return Live.epsPanel(p, fund, sym.mkt);
+    await fetchRows();
+    if (token !== (S.sym && S.sym.code)) return;
+    buildBands();
+    renderDetail();
+    setStatus(S.err.val || S.err.hist ? 'warn' : 'ok');
+  } catch (e) {
+    S.err.val = e.message || String(e);
+    buildBands();
+    renderDetail();
+    setStatus('warn');
+  }
+}
+
+async function fetchRows() {
+  const sym = S.sym, q = S.q, fund = S.fund;
+  const opt = { years: S.range, freq: S.freq };
+  if (sym.kind === 'index') {
+    const hist = await Live.history(sym, q, S.freq, S.range).catch(e => { S.err.hist = e.message; return []; });
+    S.rows = hist.map(r => ({ date: r.date, close: r.close }));
+    S.meta = null;
+  } else {
+    const d = await Live.series(sym, q, fund, opt).catch(e => { S.err.val = e.message; return null; });
+    if (d) { S.rows = d.rows; S.meta = d.meta; }
+  }
+}
+
+async function livePeriods(sym, q, fund) {
+  try {
+    const [p, rates] = await Promise.all([
+      sym.mkt === 'A'
+        ? Live.reportsA(sym).then(r => r.periods)
+        : (sym.mkt === 'HK' ? Live.reportsHK(sym).then(r => r.periods) : Live.reportsUS(sym, q).then(r => r.periods)),
+      Live.fx().catch(() => null),
+    ]);
+    return Live.periodPanel(p, fund, sym.mkt, rates, sym.cur);
   } catch (e) { S.err.eps = e.message; return null; }
 }
 
 function buildBands() {
   const price = S.q ? S.q.price : null;
-  if (!price || !S.rows.length) return;
+  if (!price || !S.rows.length) { S.bands = {}; return; }
   if (S.sym.kind === 'index') {
-    S.bands = { index: bandOfRows(S.rows, 'close', price) };
+    S.bands = { index: bandOfRows(S.rows, 'close', price, S.range) };
     return;
   }
   S.bands = {
-    pe: bandOfRows(S.rows, 'ntmPe', price),
-    ps: bandOfRows(S.rows, 'ntmPs', price),
-    pb: bandOfRows(S.rows, 'pb', price),
+    pe: bandOfRows(S.rows, 'ntmPe', price, S.range),
+    ps: bandOfRows(S.rows, 'ntmPs', price, S.range),
+    pb: bandOfRows(S.rows, 'pb', price, S.range),
   };
 }
 
@@ -238,13 +298,14 @@ function quantile(sorted, q) {
   return lo === hi ? sorted[lo] : sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
 }
 
-function bandOfRows(rows, key, priceNow) {
+function bandOfRows(rows, key, priceNow, years) {
   const isIndex = key === 'close';
-  let pts = rows
+  const y = years || S.range;
+  const cut = new Date(Date.now() - y * 365.25 * 864e5).toISOString().slice(0, 10);
+  const pts = rows
     .map(r => ({ date: r.date, close: r.close, m: r[key] }))
-    .filter(p => p.m != null && isFinite(p.m) && p.m > 0 && (isIndex || p.m <= MAX_MULT));
-  if (pts.length < 24) return null;
-  if (pts.length > WIN) pts = pts.slice(-WIN);
+    .filter(p => p.date >= cut && p.m != null && isFinite(p.m) && p.m > 0 && (isIndex || p.m <= MAX_MULT));
+  if (pts.length < 20) return null;
 
   const last = pts[pts.length - 1];
   const cur = isIndex ? priceNow : last.m * (priceNow / last.close);
@@ -252,10 +313,10 @@ function bandOfRows(rows, key, priceNow) {
 
   const win = pts.slice(0, pts.length - 1);
   const vals = win.map(p => p.m).sort((a, b) => a - b);
-  if (vals.length < 24) return null;
+  if (vals.length < 15) return null;
 
   return {
-    key, cur, pts, vals, n: vals.length,
+    key, cur, pts, vals, n: vals.length, years: y,
     percentile: Math.round(vals.filter(v => v <= cur).length / vals.length * 100),
     bands: {
       p10: quantile(vals, .10), p25: quantile(vals, .25), p50: quantile(vals, .50),
@@ -291,7 +352,7 @@ function renderDetail() {
   $('#metricBadge').textContent = isIndex ? '指数点位' : m.full;
   $('#metricBadge').className = 'badge ' + (isIndex ? 'idx' : S.metric);
 
-  // ---- KPI：股价 / 前瞻P/E / P/E5年分位 / 前瞻P/S / P/S5年分位 ----
+  // ---- KPI：股价 / 前瞻P/E / P/E N年分位 / 前瞻P/S / P/S N年分位 ----
   $('#kpiPrice').textContent = num(q.price);
   $('#kpiCur').textContent = sym.cur;
 
@@ -304,19 +365,28 @@ function renderDetail() {
   $('#kpiPePct').textContent = bPe ? pctStr(bPe.percentile) : '—';
   $('#kpiPs').textContent = psV ? fmtM(psV) + 'x' : '—';
   $('#kpiPsPct').textContent = bPs ? pctStr(bPs.percentile) : '—';
+  const kPe = $('#kpiPePctK'), kPs = $('#kpiPsPctK');
+  if (kPe) kPe.firstChild.textContent = `P/E ${S.range}年分位 `;
+  if (kPs) kPs.firstChild.textContent = `P/S ${S.range}年分位 `;
 
   tintPct('#kpiPePct', bPe ? bPe.percentile : null);
   tintPct('#kpiPsPct', bPs ? bPs.percentile : null);
 
   $('#bandTitle').textContent = (isIndex ? '指数点位分位带' : m.full + ' 估值带')
-    + (band ? `（${band.range.start.slice(0, 7)} ~ ${band.range.end.slice(0, 7)}）` : '');
-  $('#epsTitle').textContent = '季度 EPS 同比增速' + (S.eps ? `（${S.eps.quarterly ? '单季' : '半年度'}口径）` : '');
-  const eb = $('#epsBlock');
-  if (eb) eb.style.display = isIndex ? 'none' : '';
-
+    + (band ? `（${band.range.start.slice(0, 7)} ~ ${band.range.end.slice(0, 7)} · ${FREQ_NAME[S.freq]}）` : '');
   renderBandLegend(isIndex, band);
   renderBandChart(isIndex, band);
-  renderEps();
+
+  const eb = $('#epsBlock'), rb = $('#revBlock');
+  if (eb) eb.style.display = isIndex ? 'none' : '';
+  if (rb) rb.style.display = isIndex ? 'none' : '';
+  if (!isIndex) {
+    $('#epsTitle').textContent = '季度 EPS 同比增速' + (S.eps ? `（${S.eps.quarterly ? '单季' : '半年度'}口径 · 财年 ${S.eps.fye === 12 ? '12' : S.eps.fye} 月截止）` : '');
+    renderYoY('eps');
+    $('#revTitle').textContent = '季度营收同比增速' + (S.eps ? `（${S.eps.quarterly ? '单季' : '半年度'}口径 · 财年 ${S.eps.fye === 12 ? '12' : S.eps.fye} 月截止）` : '');
+    renderYoY('rev');
+  }
+
   renderTable(isIndex);
 }
 
@@ -335,15 +405,16 @@ function peerLabel() {
 /** 画不出估值带时，给出具体原因 */
 function bandWhy(isIndex, band) {
   if (S.err.val) return '估值序列不可用：' + S.err.val;
-  if (S.err.hist) return '月线不可用：' + S.err.hist;
+  if (S.err.hist) return '历史行情不可用：' + S.err.hist;
   if (!S.rows.length) return '历史数据加载中…';
   if (band) return '';
   const key = isIndex ? 'close' : METRIC[S.metric].key;
   const valid = S.rows.filter(r => r[key] > 0 && (isIndex || r[key] <= MAX_MULT)).length;
-  if (valid < 24) {
+  if (valid === 0) return whyNotMetric();
+  if (valid < 20) {
     return isIndex
-      ? `月线样本不足（${valid} 个月）`
-      : `该口径样本不足：近 5 年只有 ${valid} 个月有正的一致预期基本面，画不出估值带`;
+      ? `${S.range} 年只有 ${valid} 个${S.freq === 'w' ? '周' : '交易日'}的行情，样本不足`
+      : `${S.range} 年只有 ${valid} 个${S.freq === 'w' ? '周' : '交易日'}有正的未来基本面，画不出估值带`;
   }
   return whyNotMetric();
 }
@@ -356,12 +427,12 @@ function renderBandLegend(isIndex, b) {
   }
   const u = isIndex ? '' : 'x';
   box.innerHTML = `
-    <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · 5年${pctStr(b.percentile)}</span>
+    <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · ${b.years}年${pctStr(b.percentile)}</span>
     ${isIndex ? '' : '<span><i style="background:#2b5f8a"></i>股价（左轴）</span>'}
     <span>P90 ${fmtM(b.bands.p90)}${u}</span><span>P75 ${fmtM(b.bands.p75)}${u}</span>
     <span>P50 ${fmtM(b.bands.p50)}${u}</span><span>P25 ${fmtM(b.bands.p25)}${u}</span>
     <span>P10 ${fmtM(b.bands.p10)}${u}</span>
-    <span style="color:#9aa4ae">${b.n} 个月</span>`;
+    <span style="color:#9aa4ae">${b.n} 个${S.freq === 'w' ? '周' : '交易日'}</span>`;
 }
 
 function whyNotMetric() {
@@ -417,16 +488,14 @@ function renderBandChart(isIndex, b) {
   const sc = niceScale(rawLo - pad, rawHi + pad);
   const decimals = sc.step >= 1 ? (Number.isInteger(sc.step) ? 0 : 1) : sc.step >= 0.1 ? 1 : 2;
 
-  const hide = new Set(['band-base', 'P10-P25', 'P25-P50', 'P50-P75', 'P75-P90']);
-  const layer = (name, value, color, opacity) => ({
-    name, type: 'line', stack: 'band', symbol: 'none', smooth: false,
-    lineStyle: { opacity: 0 }, areaStyle: { color, opacity },
-    data: dates.map(() => +value.toFixed(4)), z: 1, silent: true,
-    yAxisIndex: isIndex ? 0 : 1,
-  });
-
   const unit = isIndex ? '' : 'x';
   const curLabel = S.sym.cur;
+
+  // 估值带是整段不变的，用 markArea 画（比 5 条堆叠面积线轻得多，日频几千个点也不卡）
+  const area = (lo, hi, color) => [
+    { yAxis: +lo.toFixed(4), itemStyle: { color } },
+    { yAxis: +hi.toFixed(4) },
+  ];
 
   S.bandChart.setOption({
     animation: false,
@@ -440,7 +509,7 @@ function renderBandChart(isIndex, b) {
         const i = params[0].dataIndex;
         let s = `<b>${dates[i]}</b><br/>`;
         params.forEach(p => {
-          if (p.value == null || hide.has(p.seriesName)) return;
+          if (p.value == null || p.seriesName === '当前') return;
           if (p.seriesName === '股价') s += `${p.marker}股价: <b>${fmt(p.value)} ${curLabel}</b><br/>`;
           else s += `${p.marker}${p.seriesName}: <b>${fmtM(p.value)}${unit}</b><br/>`;
         });
@@ -450,7 +519,12 @@ function renderBandChart(isIndex, b) {
     xAxis: {
       type: 'category', data: dates, boundaryGap: false,
       axisLine: { lineStyle: { color: '#cbd2d9' } },
-      axisLabel: { color: '#6b7580', fontSize: 10, interval: Math.max(0, Math.floor(dates.length / 8)) },
+      axisLabel: {
+        color: '#6b7580', fontSize: 10, hideOverlap: true,
+        interval: Math.max(0, Math.floor(dates.length / 8)),
+        showMinLabel: false,
+        formatter: v => dates.length > 500 ? String(v).slice(2, 7) : v,
+      },
       splitLine: { show: false },
     },
     yAxis: [
@@ -474,52 +548,76 @@ function renderBandChart(isIndex, b) {
       },
     ],
     series: [
-      layer('band-base', bd.p10, 'rgba(0,0,0,0)', 0),
-      layer('P10-P25', bd.p25 - bd.p10, '#d7ebe0', .55),
-      layer('P25-P50', bd.p50 - bd.p25, '#e6f1ea', .55),
-      layer('P50-P75', bd.p75 - bd.p50, '#f9e8e5', .5),
-      layer('P75-P90', bd.p90 - bd.p75, '#f4dbd8', .55),
-      {
-        name: 'P50', type: 'line', symbol: 'none', smooth: true, yAxisIndex: isIndex ? 0 : 1,
-        data: dates.map(() => +bd.p50.toFixed(4)),
-        lineStyle: { color: '#9aa4ae', width: 1.2, type: 'dashed' }, z: 2,
-      },
       {
         name: isIndex ? '指数点位' : METRIC[S.metric].axis, type: 'line', symbol: 'none', smooth: true,
-        yAxisIndex: isIndex ? 0 : 1, data: mult,
-        lineStyle: { color: '#c8322b', width: 1.8 }, z: 4,
+        yAxisIndex: isIndex ? 0 : 1, data: mult, z: 2,
+        lineStyle: { color: '#c8322b', width: 1.8 },
+        markArea: {
+          silent: true,
+          data: [
+            area(bd.p10, bd.p25, 'rgba(215,235,224,.75)'),
+            area(bd.p25, bd.p50, 'rgba(230,241,234,.75)'),
+            area(bd.p50, bd.p75, 'rgba(249,232,229,.75)'),
+            area(bd.p75, bd.p90, 'rgba(244,219,216,.75)'),
+          ],
+        },
+        markLine: {
+          silent: true, symbol: 'none',
+          data: [{ yAxis: +bd.p50.toFixed(4) }],
+          lineStyle: { color: '#9aa4ae', width: 1.2, type: 'dashed' },
+          label: { show: false },
+        },
       },
       {
-        name: '股价', type: 'line', symbol: 'none', smooth: true, yAxisIndex: 0, data: price,
-        lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 }, z: 3,
+        name: '股价', type: 'line', symbol: 'none', smooth: true, yAxisIndex: 0, data: price, z: 4,
+        lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 },
         areaStyle: isIndex ? undefined : { color: 'rgba(43,95,138,.05)' },
       },
       {
-        name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData,
-        itemStyle: { color: '#c8322b', borderColor: '#fff', borderWidth: 2 }, z: 6,
+        name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,
+        itemStyle: { color: '#c8322b', borderColor: '#fff', borderWidth: 2 },
       },
     ],
   }, true);
 }
 
-/* ---------------- 季度 EPS 同比 ---------------- */
-function renderEps() {
-  const el = $('#epsChart');
-  if (!S.epsChart) S.epsChart = echarts.init(el, null, { renderer: 'svg' });
-  const p = S.eps;
-  const box = $('#epsFwd');
+/* ---------------- 单期同比（EPS / 营收） ---------------- */
+function yoyPanel(kind) {
+  const isRev = kind === 'rev';
+  if (!isRev && !S.epsChart) S.epsChart = echarts.init($('#epsChart'), null, { renderer: 'svg' });
+  if (isRev && !S.revChart) S.revChart = echarts.init($('#revChart'), null, { renderer: 'svg' });
+  return {
+    chart: isRev ? S.revChart : S.epsChart,
+    legend: isRev ? '#revLegend' : '#epsLegend',
+    box: isRev ? '#revFwd' : '#epsFwd',
+    val: isRev ? 'rev' : 'eps',
+    yoy: isRev ? 'yoyRev' : 'yoy',
+    name: isRev ? '营收' : 'EPS',
+    p: S.eps,
+  };
+}
+
+function renderYoY(kind) {
+  const cfg = yoyPanel(kind);
+  const p = cfg.p;
+  const chart = cfg.chart;
+  const box = $(cfg.box);
 
   if (!p || !p.list.length) {
-    S.epsChart.setOption(emptyOption(S.sym.kind === 'index' ? '指数没有财报，不适用' : (S.err.eps ? '财报数据不可用：' + S.err.eps : '财报数据不可用')), true);
-    $('#epsLegend').textContent = '';
+    chart.setOption(emptyOption(S.sym.kind === 'index' ? '指数没有财报，不适用' : (S.err.eps ? '财报数据不可用：' + S.err.eps : '财报数据不可用')), true);
+    $(cfg.legend).textContent = '';
     if (box) box.innerHTML = '';
     return;
   }
 
-  const all = p.list.concat(p.fwd);
+  const vkey = cfg.val, ykey = cfg.yoy;
+  // 两张图各用各的预期：某个口径缺共识时不要在图尾留一根空柱
+  const fwdList = p.fwd.filter(f => f[vkey] != null);
+  const all = p.list.concat(fwdList);
   const labels = all.map(x => x.label);
-  const raw = all.map(x => (x.yoy == null ? null : x.yoy * 100));
+  const raw = all.map(x => (x[ykey] == null ? null : x[ykey] * 100));
   const nAct = p.list.length;
+
   // 基数极低时同比会爆到几千 %（长和 2026H1 就是），直接画会把整张图压扁，超出量程的柱截断显示
   const mags = raw.filter(v => v != null).map(Math.abs).sort((a, b) => a - b);
   const p90 = mags.length ? mags[Math.floor((mags.length - 1) * 0.9)] : 100;
@@ -547,26 +645,27 @@ function renderEps() {
     };
   });
 
-  S.epsChart.setOption({
+  chart.setOption({
     animation: false,
-    grid: { left: 44, right: 16, top: 26, bottom: 46 },
+    grid: { left: 44, right: 16, top: 26, bottom: labels.length > 14 ? 52 : 32 },
     tooltip: {
       trigger: 'axis', axisPointer: { type: 'shadow' },
       backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
       textStyle: { color: '#101418', fontSize: 12 },
       formatter: pp => {
         const i = pp[0].dataIndex, x = all[i];
-        const kind = i >= nAct ? (x.derived ? '推算' : '一致预期') : '实际';
-        return `<b>${x.label}</b>　<span style="color:#8a94a0">${kind}</span><br/>`
-          + `EPS ${fmt(x.eps, 3)} ${esc(p.cur || '')}<br/>`
-          + `同比 <b>${x.yoy == null ? '—' : pctSign(x.yoy)}</b>`
+        const kindTxt = i >= nAct ? (x.derived ? '推算' : '一致预期') : '实际';
+        const val = x[vkey];
+        return `<b>${x.label}</b>　<span style="color:#8a94a0">${kindTxt}</span><br/>`
+          + `${cfg.name} ${vkey === 'rev' ? bigNum(val) : fmt(val, 3)} ${esc(p.cur || '')}<br/>`
+          + `同比 <b>${x[ykey] == null ? '—' : pctSign(x[ykey])}</b>`
           + (raw[i] != null && Math.abs(raw[i]) > CAP ? '<br/><span style="color:#8a94a0">柱子已截断显示</span>' : '');
       },
     },
     xAxis: {
       type: 'category', data: labels,
       axisLine: { lineStyle: { color: '#cbd2d9' } },
-      axisLabel: { color: '#6b7580', fontSize: 10, interval: 0, rotate: labels.length > 9 ? 40 : 0 },
+      axisLabel: { color: '#6b7580', fontSize: 10, interval: 0, rotate: labels.length > 14 ? 40 : 0, hideOverlap: true },
       axisTick: { show: false },
     },
     yAxis: {
@@ -581,19 +680,19 @@ function renderEps() {
     }],
   }, true);
 
-  $('#epsLegend').innerHTML = `
+  $(cfg.legend).innerHTML = `
     <span><i style="background:#c8322b"></i>同比增长</span>
     <span><i style="background:#1f8a5f"></i>同比下降</span>
-    <span><i style="background:rgba(200,50,43,.28);border:1px dashed #c8322b"></i>虚线 = 一致预期${p.fwd.length ? '（' + p.fwd.length + ' 期）' : '（暂无共识）'}</span>`;
+    <span><i style="background:rgba(200,50,43,.28);border:1px dashed #c8322b"></i>虚线 = 一致预期${fwdList.length ? '（' + fwdList.length + ' 期）' : '（暂无共识）'}</span>`;
 
   if (box) {
-    box.innerHTML = p.fwd.length ? `<table class="mini">
-      <thead><tr><th>预期期间</th><th class="num">EPS（${esc(p.cur || '')}）</th><th class="num">同比</th><th>来源</th></tr></thead>
-      <tbody>${p.fwd.map(f => `<tr>
+    box.innerHTML = fwdList.length ? `<table class="mini">
+      <thead><tr><th>预期期间</th><th class="num">${cfg.name}（${esc(p.cur || '')}）</th><th class="num">同比</th><th>来源</th></tr></thead>
+      <tbody>${fwdList.map(f => `<tr>
         <td>${esc(f.label)}</td>
-        <td class="num">${fmt(f.eps, 3)}</td>
-        <td class="num ${f.yoy == null ? '' : f.yoy >= 0 ? 'up' : 'down'}">${f.yoy == null ? '—' : pctSign(f.yoy)}</td>
-        <td class="muted">${f.derived ? '财年共识推算' : 'TradingView 共识'}</td>
+        <td class="num">${vkey === 'rev' ? bigNum(f[vkey]) : fmt(f[vkey], 3)}</td>
+        <td class="num ${f[ykey] == null ? '' : f[ykey] >= 0 ? 'up' : 'down'}">${f[ykey] == null ? '—' : pctSign(f[ykey])}</td>
+        <td class="muted">${f.derived ? '半年共识推算' : 'TradingView 共识'}</td>
       </tr>`).join('')}</tbody></table>` : '';
   }
 }
@@ -602,7 +701,6 @@ function renderEps() {
 function renderTable(isIndex) {
   const body = $('#tableBody');
   const p = S.peers;
-  const mk = METRIC[S.metric];
   $('#tableTitle').textContent = isIndex ? '同业对比' : '同业对比 · ' + peerLabel();
   $('#thPe').textContent = '前瞻 P/E';
   $('#thPs').textContent = '前瞻 P/S';
