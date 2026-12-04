@@ -46,6 +46,7 @@ section{margin:34px 0 44px}
 .sh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}
 .sh .en{font-size:11px;color:var(--ink3);letter-spacing:1.5px;font-weight:600;text-transform:uppercase}
 .sh h2{font-size:20px;margin:0;letter-spacing:-.2px}
+.sh h3{font-size:15px;margin:0;letter-spacing:-.1px;font-weight:700}
 .sh .line{flex:1;height:1px;background:var(--line);align-self:center}
 .sub{font-size:13px;color:var(--ink2);margin:8px 2px 14px;line-height:1.8}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}

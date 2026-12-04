@@ -242,6 +242,7 @@ function syncSliders() {
   if (a > b) { [a, b] = [b, a]; $("dStart").value = a; $("dEnd").value = b; }
   $("dStartLabel").textContent = allDates()[a];
   $("dEndLabel").textContent = allDates()[b];
+  renderFlow(); renderSectorFlow();
   saveState();
 }
 function dateWindow() {
@@ -339,6 +340,82 @@ function renderSelTable() {
   $("selTable").innerHTML = `<table class="itab">${head}${rows}</table>`;
 }
 
+/* ---------- 南向整体净流入 (柱=每日, 线=累计, 跟随滑块窗口) ---------- */
+function padFlow(f) {
+  const ds = allDates();
+  f = f || [];
+  if (f.length < ds.length) f = f.concat(Array(ds.length - f.length).fill(null));
+  return f;
+}
+function renderFlow() {
+  if (!SECTOR || !SECTOR.sector.ALL) return;
+  const [i0, i1] = dateWindow();
+  const ds = allDates();
+  const flow = padFlow(SECTOR.sector.ALL.flow);
+  const w = flow.slice(i0, i1 + 1);
+  const x = ds.slice(i0, i1 + 1);
+  let cum = 0;
+  const cumArr = w.map(v => { cum += (v || 0); return +cum.toFixed(1); });
+  const fc = echarts.init($("flowChart"));
+  fc.setOption({
+    backgroundColor: "transparent", animation: false,
+    tooltip: { trigger: "axis", confine: true },
+    legend: { top: 0, textStyle: { fontSize: 11 } },
+    grid: { left: 56, right: 60, top: 30, bottom: 46 },
+    xAxis: { type: "category", data: x, axisLabel: { fontSize: 10 } },
+    yAxis: [
+      { type: "value", name: "日净流入(亿)", splitLine: { show: true, lineStyle: { color: "#eef1f4" } } },
+      { type: "value", name: "累计(亿)", splitLine: { show: false } },
+    ],
+    dataZoom: [{ type: "inside" }],
+    series: [
+      { name: "每日净流入", type: "bar", data: w.map(v => v === null ? null : +v.toFixed(2)),
+        itemStyle: { color: p => (p.value > 0 ? "#c8322b" : p.value < 0 ? "#1f8a5f" : "#9aa4ad") }, barMaxWidth: 4 },
+      { name: "累计净流入", type: "line", data: cumArr, yAxisIndex: 1, symbol: "none",
+        lineStyle: { width: 1.8, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
+    ],
+  }, true);
+  // 汇总表
+  const valid = w.map((v, k) => ({ d: x[k], v })).filter(o => o.v !== null && o.v !== undefined);
+  if (!valid.length) { $("flowTable").innerHTML = ""; return; }
+  const total = valid.reduce((a, o) => a + o.v, 0);
+  const maxIn = valid.reduce((a, o) => o.v > (a ? a.v : -Infinity) ? o : a, null);
+  const maxOut = valid.reduce((a, o) => o.v < (a ? a.v : Infinity) ? o : a, null);
+  const inDays = valid.filter(o => o.v > 0).length;
+  $("flowTable").innerHTML = `<table class="itab"><thead><tr><th>窗口区间</th><th>累计净流入</th><th>日均净流入</th><th>最大单日流入</th><th>最大单日流出</th><th>净流入天数占比</th></tr></thead><tbody>
+    <tr><td>${x[0]} ~ ${x[x.length - 1]}（${valid.length} 个交易日）</td>
+    <td class="${cls(total)}"><b>${(total > 0 ? "+" : "") + fmtN(total, 0)} 亿</b></td>
+    <td class="${cls(total / valid.length)}">${(total / valid.length > 0 ? "+" : "") + fmtN(total / valid.length, 1)} 亿</td>
+    <td>${maxIn ? `${fmtN(maxIn.v, 1)} 亿 <span class="hint">(${maxIn.d})</span>` : "—"}</td>
+    <td>${maxOut ? `${fmtN(maxOut.v, 1)} 亿 <span class="hint">(${maxOut.d})</span>` : "—"}</td>
+    <td>${fmtN(inDays / valid.length * 100, 0)}%</td></tr></tbody></table>`;
+}
+
+/* ---------- 时间窗口内 GICS 一级行业累计净流入 ---------- */
+function renderSectorFlow() {
+  if (!SECTOR) return;
+  const [i0, i1] = dateWindow();
+  const ds = allDates();
+  const list = (SECTOR.sectors || []).map(s => {
+    const g = SECTOR.sector[s] || {};
+    const f = padFlow(g.flow).slice(i0, i1 + 1);
+    const cum = f.reduce((a, b) => a + (b || 0), 0);
+    const r5 = f.slice(-5).reduce((a, b) => a + (b || 0), 0);
+    const val = (g.val || [])[Math.min(i1, (g.val || []).length - 1)];
+    return { s, cum, r5, val };
+  });
+  list.sort((a, b) => b.cum - a.cum);
+  const tot = list.reduce((a, o) => a + o.cum, 0);
+  const rows = list.map(o => `<tr><td><b>${o.s}</b></td>
+    <td class="${cls(o.cum)}"><b>${(o.cum > 0 ? "+" : "") + fmtN(o.cum, 0)} 亿</b></td>
+    <td>${fmtN(tot ? o.cum / tot * 100 : 0, 1)}%</td>
+    <td class="${cls(o.r5)}">${(o.r5 > 0 ? "+" : "") + fmtN(o.r5, 1)} 亿</td>
+    <td>${fmtN(o.val, 0)}</td>
+    <td class="${cls(o.cum)}">${o.cum > 0 ? "净流入" : o.cum < 0 ? "净流出" : "持平"}</td></tr>`).join("");
+  $("secFlowTable").innerHTML = `<table class="itab"><thead><tr><th>GICS 一级行业</th><th>窗口累计净流入</th><th>占全体比例</th><th>近5日净流入</th><th>期末持仓市值(亿)</th><th>方向</th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td>全体合计</td><td class="${cls(tot)}"><b>${(tot > 0 ? "+" : "") + fmtN(tot, 0)} 亿</b></td><td>100%</td><td colspan="3">窗口 ${ds[i0]} ~ ${ds[i1]}</td></tr></tfoot></table>`;
+}
+
 /* ---------- 板块意义表 ---------- */
 function renderSig() {
   if (!ANA || !ANA.significance) return;
@@ -346,44 +423,62 @@ function renderSig() {
     const g = r.grade === "显著" ? "g3" : r.grade === "中等" ? "g2" : "g1";
     return `<tr><td><b>${r.i}</b></td><td>${r.sector}</td><td>${r.n}</td>
       <td>${fmtN(r.own)}%</td><td>${r.cov}</td><td>${fmtN(r.val, 0)}</td>
+      <td>${r.nev === undefined ? "—" : fmtN(r.nev, 0)}</td>
       <td class="${cls(r.flow20)}">${fmtN(r.flow20, 1)}</td>
       <td>${r.corr === null ? "—" : fmtN(r.corr, 3)}</td>
       <td><span class="tag ${g}">${r.grade}</span></td></tr>`;
   }).join("");
-  $("sigTable").innerHTML = `<thead><tr><th>二级行业 (GICS口径)</th><th>一级</th><th>个股数</th><th>平均持仓比例</th><th>覆盖(>1%)</th><th>持仓市值(亿)</th><th>近20日净流入(亿)</th><th>信号-收益相关</th><th>评级</th></tr></thead><tbody>${rows}</tbody>`;
+  $("sigTable").innerHTML = `<thead><tr><th>二级行业 (GICS口径)</th><th>一级</th><th>个股数</th><th>平均持仓比例</th><th>覆盖(>1%)</th><th>持仓市值(亿)</th><th>事件数</th><th>近20日净流入(亿)</th><th>行业模型样本外IC</th><th>评级</th></tr></thead><tbody>${rows}</tbody>`;
   const strong = ANA.significance.filter(r => r.grade === "显著").slice(0, 6).map(r => r.i);
   const weak = ANA.significance.filter(r => r.grade === "较弱").slice(0, 6).map(r => r.i);
-  $("sigNote").innerHTML = `<b>结论：</b>南向数据定价意义更显著的板块：<b>${strong.join("、") || "—"}</b>（南向持仓占比高、覆盖个股多，且增减持信号与后续收益有稳定关联——正相关为正向跟随，负相关为反向修正）。
-    ${weak.length ? `参考意义不大的板块：<b>${weak.join("、")}</b> 等——南向占比低、覆盖个股少，或增减持与股价缺乏稳定联动，其定价更多由外资（国际中介）与公司行为主导。` : ""}
-    <br>相关系数为行业内个股「5日增减持 vs 未来20日收益」的混合相关，事件重叠会抬高显著性，|相关|越大说明南向流向信息含量越高，方向正负均可使用。`;
+  $("sigNote").innerHTML = `<b>重估方法：</b>每个二级行业用<b>板块自身事件数据</b>训练岭回归模型（特征=持仓比例、持仓市值、1/5/30/90日相对增减持、5/20/60日价格动量；目标=未来20日收益），
+    按 50/50 与 66/34 两折做时间序列交叉验证，取样本外预测 IC（ Spearman 秩相关）作为南向数据在该板块的<b>信息含量</b>度量。|IC| 越大说明南向持仓/流向数据对该板块未来收益的定价贡献越可预测。
+    <br><b>结论：</b>显著板块：<b>${strong.join("、") || "—"}</b>（持仓占比高、覆盖广、行业模型样本外 IC 大——南向数据的预测价值真实存在）。
+    ${weak.length ? `较弱板块：<b>${weak.join("、")}</b> 等——南向占比低或事件样本少，行业模型样本外 IC ≈ 0，其定价更多由外资与公司行为主导，南向数据参考意义不大。` : ""}
+    <br>IC 正负均可使用（正=顺势可预测，负=反向可预测）；小行业 IC 波动大，评级同时要求覆盖与事件数。`;
 }
 
-/* ---------- 策略与回测 ---------- */
-const SIGNAME = { r1: "1日相对增减持", r5: "5日相对增减持", r30: "30日相对增减持", r90: "90日相对增减持",
-  a1: "1日增减持", a5: "5日增减持", a30: "30日增减持", a90: "90日增减持" };
-const FWDNAME = { f10: "未来10日", f20: "未来20日", f40: "未来40日" };
+/* ---------- 策略与回测 (90天滚动训练模型) ---------- */
 function renderStrategy() {
-  if (!ANA) return;
+  if (!ANA || !ANA.model) return;
+  const mo = ANA.model, bt = ANA.backtest["model_f20"];
+  // 模型权重说明
+  const wstr = (mo.wlabel || []).map((l, k) => `${l}: <b>${(mo.weights[k] > 0 ? "+" : "") + fmtN(mo.weights[k], 2)}</b>`).join(" · ");
+  $("pickNote").innerHTML = `<b>模型：</b>岭回归（λ=${fmtN(mo.ridge, 1)}），特征=${(mo.wlabel || []).join("、")}，目标=未来 ${mo.fwd} 个交易日收益；
+    <b>滚动训练</b>——每 ${mo.rebal} 个交易日用最近 ${mo.train_win} 个交易日中收益已实现的样本（${fmtN(mo.train_n, 0)} 条事件）重新估计权重并样本外打分，共 ${mo.rebalances} 次调仓、${fmtN(mo.oos_n, 0)} 条样本外事件。<br>
+    <b>最新训练权重：</b>${wstr}<br>
+    <b>方向判定：</b>滚动 OOS IC 均值 = <b class="down">${fmtN(mo.ic_mean, 3)}</b>（模型看多侧跑输的比例 ${(100 - (mo.ic_pos || 0)).toFixed(0)}%）——存在<b>南向追高效应</b>，故<b>反向使用模型</b>：做多模型看空侧、回避/做空模型看多侧。
+    事件研究（期内归一十分位）显示<b>模型最看多侧 D1 未来 ${mo.fwd} 日平均跑输基准 ${fmtN(Math.abs(bt.buckets[0].ex), 2)}pp</b>；
+    <b>多空对冲组合</b>（做多看空侧 + 做空看多侧）每期平均 <b class="up">+${fmtN(bt.ls_mean, 2)}%</b>、胜率 <b class="up">${fmtN(bt.ls_win, 0)}%</b>。
+    多头候选（防守型）见下方「多头候选」；本表 10 条为<b>回避/做空候选</b>（模型看多侧）。预期超额与置信度为历史统计而非预测，建议配合止损与分散。`;
+
   const rows = ANA.picks.map((p, k) => {
-    return `<tr><td>${k + 1}</td><td><b>${p.c}</b> ${p.n}</td><td>${p.s} / ${p.i === "ETF" ? "ETF" : (p.i || "")}</td>
+    return `<tr><td>${k + 1}</td><td><b>${p.c}</b> ${p.n || ""}</td><td>${p.s} / ${p.i === "ETF" ? "ETF" : (p.i || "")}</td>
+      <td><span class="tag ${p.dir === "做多" ? "lo" : "sh"}">${p.dir}</span></td>
       <td>${fmtN(p.r)}%</td>
       <td class="${cls(p.a1)}">${(p.a1 > 0 ? "+" : "") + fmtN(p.a1)}pp</td>
       <td class="${cls(p.a5)}">${(p.a5 > 0 ? "+" : "") + fmtN(p.a5)}pp</td>
       <td class="${cls(p.a30)}">${(p.a30 > 0 ? "+" : "") + fmtN(p.a30)}pp</td>
       <td class="${cls(p.a90)}">${(p.a90 > 0 ? "+" : "") + fmtN(p.a90)}pp</td>
-      <td class="${cls(p.a5)}">${(p.a5 < 0 ? "减持" : "增持")}${fmtN(Math.abs(p.r5) / 10, 1)}成</td>
-      <td><b>${p.hold}</b></td>
-      <td>${p.exp === null || p.exp === undefined ? "—" : (p.exp > 0 ? "+" : "") + fmtN(p.exp) + "%"}</td>
-      <td>${p.win === null || p.win === undefined ? "—" : fmtN(p.win, 1) + "%"}</td></tr>`;
+      <td>${fmtN(p.score, 2)}</td>
+      <td class="${cls(p.exp)}"><b>${(p.exp > 0 ? "+" : "") + fmtN(p.exp)}pp</b></td>
+      <td>${fmtN(p.win, 0)}%</td>
+      <td>${p.hold}</td></tr>`;
   }).join("");
-  $("pickTable").innerHTML = `<thead><tr><th>#</th><th>标的</th><th>分类</th><th>当前持仓比例</th><th>Δ1日</th><th>Δ5日</th><th>Δ30日</th><th>Δ90日</th><th>信号强度</th><th>建议持仓期限</th><th>回测预期收益</th><th>回测胜率(置信)</th></tr></thead><tbody>${rows}</tbody>`;
-  $("pickNote").innerHTML = `<b>策略逻辑（反向）：</b>对 13 万+ 样本的事件研究显示，南向资金<b>大幅增持</b>的个股未来 20 日平均偏弱（追高效应，最增持十分位 −0.71% vs 全样本 −0.11%），而<b>大幅减持</b>后的个股偏强（最减持十分位 +0.54%，胜率 48.5% vs 全样本 45.7%）。
-    因此建议按「反向综合 Z 分」排序：Z = 0.6×(−5日相对增减持) + 0.25×(−30日) + 0.15×(−90日)，只选南向持仓市值 ≥10 亿港元的标的。预期收益/胜率 = 该标的 5 日增减持落入的回测分位桶均值/胜率，<b>为历史统计而非预测</b>，置信度中等；建议配合止损（−8%）与分散（单票 ≤10% 仓位）。`;
+  $("pickTable").innerHTML = `<thead><tr><th>#</th><th>标的</th><th>分类</th><th>方向</th><th>当前持仓比例</th><th>Δ1日</th><th>Δ5日</th><th>Δ30日</th><th>Δ90日</th><th>模型评分</th><th>预期超额(${mo.fwd}日)</th><th>置信度(L/S胜率)</th><th>建议持仓期限</th></tr></thead><tbody>${rows}</tbody>`;
 
-  // 回测曲线
+  // 多头候选
+  if (ANA.longpicks && ANA.longpicks.length) {
+    const lr = ANA.longpicks.map(p => `<tr><td><b>${p.c}</b> ${p.n || ""}</td><td>${p.i || ""}</td><td>${fmtN(p.r)}%</td><td>${fmtN(p.v, 0)} 亿</td>
+      <td class="${cls(p.exp)}">${(p.exp > 0 ? "+" : "") + fmtN(p.exp)}pp</td><td>${fmtN(p.win, 1)}%</td></tr>`).join("");
+    $("longTable").innerHTML = `<thead><tr><th>标的</th><th>二级行业</th><th>持仓比例</th><th>持仓市值</th><th>预期超额(${mo.fwd}日)</th><th>跑赢基准比例</th></tr></thead><tbody>${lr}</tbody>`;
+    $("longWrap").style.display = "";
+  } else if ($("longWrap")) $("longWrap").style.display = "none";
+
+  // 回测曲线: 反向多头 / 多空对冲 / 基准
   const cv = ANA.curve;
-  const bt = echarts.init($("btChart"));
-  bt.setOption({
+  const btc = echarts.init($("btChart"));
+  btc.setOption({
     backgroundColor: "transparent", animation: false,
     tooltip: { trigger: "axis" },
     legend: { top: 0, textStyle: { fontSize: 11 } },
@@ -391,23 +486,24 @@ function renderStrategy() {
     xAxis: { type: "category", data: cv.dates, axisLabel: { fontSize: 10 } },
     yAxis: { type: "value", axisLabel: { formatter: v => (v * 100 - 100).toFixed(0) + "%" } },
     series: [
-      { name: "信号组合(反向Top10%)", type: "line", data: cv.top, symbol: "none", lineStyle: { width: 1.8, color: "#c8322b" }, itemStyle: { color: "#c8322b" } },
-      { name: "可比样本等权基准", type: "line", data: cv.bench, symbol: "none", lineStyle: { width: 1.4, color: "#6b7580" }, itemStyle: { color: "#6b7580" } },
+      { name: "多空对冲(L/S)", type: "line", data: cv.ls, symbol: "none", lineStyle: { width: 1.8, color: "#c8322b" }, itemStyle: { color: "#c8322b" } },
+      { name: "反向多头(看空侧Top10%)", type: "line", data: cv.top, symbol: "none", lineStyle: { width: 1.3, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
+      { name: "全样本等权基准", type: "line", data: cv.bench, symbol: "none", lineStyle: { width: 1.2, color: "#6b7580", type: "dashed" }, itemStyle: { color: "#6b7580" } },
     ],
   });
-  const a = cv.top[cv.top.length - 1], b = cv.bench[cv.bench.length - 1];
-  $("btStatV").textContent = `${((a - 1) * 100).toFixed(1)}% vs ${((b - 1) * 100).toFixed(1)}%`;
-  $("btStatV").className = "v " + (a > b ? "up" : "down");
-  $("btStatS").textContent = `满仓路径回测（每 20 个交易日按 5 日反向信号调仓、持有 20 日、Top10% 等权、样本为南向持仓 ≥10 亿港元个股）。路径波动大、单一路径未必体现长样本优势，以事件研究分位表为准。`;
+  const a = cv.ls[cv.ls.length - 1], b = cv.bench[cv.bench.length - 1], t = cv.top[cv.top.length - 1];
+  $("btStatV").textContent = `L/S ${((a - 1) * 100).toFixed(1)}% · 多头 ${((t - 1) * 100).toFixed(1)}% vs 基准 ${((b - 1) * 100).toFixed(1)}%`;
+  $("btStatV").className = "v " + (a > 1 ? "up" : "down");
+  $("btStatS").textContent = `样本外回测（${cv.dates[1]} ~ ${cv.dates[cv.dates.length - 1]}，每 ${mo.rebal} 个交易日按最近 ${mo.train_win} 日数据重训模型、持有 ${mo.fwd} 日）。多空对冲=做多模型看空侧Top10%+做空看多侧Top10%（等权）；反向多头=仅做多看空侧。未计交易成本与融券费率。`;
 
-  // 分位表 (最优组合 r5 × f20)
-  const st = ANA.backtest["r5_f20"];
-  const tr = st.buckets.map((b, i) => `<tr><td>D${i + 1}${i === 0 ? " (大幅增持)" : i === 9 ? " (大幅减持)" : ""}</td>
-    <td>${fmtN(b.lo, 2)} ~ ${fmtN(b.hi, 2)}</td><td>${b.n}</td>
+  // 十分位表 (期内归一: D1=模型最看多 → D10=最看空)
+  const tr = bt.buckets.map((b, i) => `<tr><td>D${i + 1}${i === 0 ? " (模型最看多)" : i === 9 ? " (模型最看空)" : ""}</td>
+    <td>${b.n}</td>
     <td class="${cls(b.mean)}">${(b.mean > 0 ? "+" : "") + fmtN(b.mean)}%</td>
-    <td>${fmtN(b.med, 2)}%</td><td>${fmtN(b.win, 1)}%</td></tr>`).join("");
-  $("btTable").innerHTML = `<thead><tr><th>十分位</th><th>5日相对增减持区间%</th><th>样本数</th><th>未来20日均值</th><th>中位数</th><th>胜率</th></tr></thead><tbody>${tr}</tbody>
-    <tfoot><tr><td colspan="2">全样本</td><td>${st.n}</td><td>${st.all_mean}%</td><td>—</td><td>${st.all_win}%</td></tr></tfoot>`;
+    <td class="${cls(b.ex)}">${(b.ex > 0 ? "+" : "") + fmtN(b.ex)}pp</td>
+    <td>${fmtN(b.win, 1)}%</td></tr>`).join("");
+  $("btTable").innerHTML = `<thead><tr><th>十分位(期内归一)</th><th>样本数</th><th>未来${mo.fwd}日平均收益</th><th>相对基准超额</th><th>跑赢基准比例</th></tr></thead><tbody>${tr}</tbody>
+    <tfoot><tr><td>全样本</td><td>${bt.n}</td><td>${bt.all_mean}%</td><td>${bt.all_ex}pp</td><td>—</td></tr></tfoot>`;
 }
 
 /* ---------- 更新按钮 ---------- */
@@ -517,5 +613,6 @@ function initNav() {
   const restored = restoreState();
   stateReady = true; saveState();
   renderKPI(); renderSig(); renderStrategy(); renderChart();
+  renderFlow(); renderSectorFlow();
   if (restored) toast("已恢复上次的查询内容");
 })();
