@@ -1074,7 +1074,7 @@ def absorb_orphans(verbose=True):
         print(f"名录外代码补入: {len(orp)} 只 -> {UNIV}", flush=True)
     return len(orp)
 
-def pack(min_days=300, quota=None, cap=120000):
+def pack(min_days=10, quota=None, cap=60000):
     """把 feed 压成前端数组；按市场分配配额，保证三地都不被某一大市场挤掉。
     重要性分层保留：重要/普通条目优先，常规条目（含 Form 3/4/5 内部人交易、
     港股月报表等噪声）按份额抽稀，避免淹没真正的重大公告。"""
@@ -1082,7 +1082,7 @@ def pack(min_days=300, quota=None, cap=120000):
     ev = load_feed()
     cutoff = (TODAY - dt.timedelta(days=min_days)).isoformat()
     if quota is None:
-        quota = {"A": 42000, "HK": 22000, "US": 12000}
+        quota = {"A": 20000, "HK": 15000, "US": 8000}
 
     def keep(e):
         if (e.get("dt") or "")[:10] < cutoff:
@@ -1194,14 +1194,51 @@ def pack(min_days=300, quota=None, cap=120000):
                     (e.get("sm") or "")[:150]])           # x: 核心内容摘要
     comp = {"asof": u["asof"], "aTradeDate": u.get("aTradeDate"), "cols": cols,
             "upre": UPRE, "rows": arr, "markets": {}}
+
+    # 实时抓取所需的检索 id：A 股巨潮 orgId / 港交所 stockId / SEC CIK。
+    # 前端「单只查询」点击后按这些 id 直接调源站接口实时抓一年数据。
+    ids = {"A": {}, "HK": {}, "US": {}}
+    try:
+        orgp = os.path.join(DATA, "cn_org.json")
+        if os.path.exists(orgp):
+            ids["A"] = json.load(open(orgp, encoding="utf-8"))
+    except Exception:
+        pass
+    try:
+        ids["HK"] = hk_stock_map()[0]
+    except Exception:
+        pass
+    try:
+        tkm = sec_ticker_map()
+        tkm.update({k: (v, k) for k, v in SEC_CIK_MANUAL.items()})
+    except Exception:
+        tkm = {}
+    for x in u["US"]["all"]:
+        hit = tkm.get(x["c"])
+        if hit:
+            ids["US"][x["c"]] = hit[0] if isinstance(hit, tuple) else hit
+
+    # 港交所 DI 的 sid 映射（重点池）：cache/di_sid.json 由 fetch_hk_di_inc 运行时保存。
+    # 有了它前端抓 DI 可跳过 POST 检索入口，直接走 GET 列表页。
+    di_sid = {}
+    try:
+        dsid_p = os.path.join(DATA, "cache", "di_sid.json")
+        if os.path.exists(dsid_p):
+            di_sid = json.load(open(dsid_p, encoding="utf-8"))
+    except Exception:
+        pass
+
     for mk in ("A", "HK", "US"):
         # 全量下发名录：截断会导致 900 名之后的股票搜不到
         # （A 股 1500 只 / 港股 3195 只，原先各只下发 900 只）
         comp["markets"][mk] = {
             "name": u[mk]["name"], "cur": u[mk]["cur"], "top": u[mk]["top"],
-            "all": [[x["c"], x["n"], x["mc"], x.get("ind") or ""] for x in u[mk]["all"]],
+            "all": [[x["c"], x["n"], x["mc"], x.get("ind") or "",
+                     ids[mk].get(x["c"]) or ""] for x in u[mk]["all"]],
             "nAll": len(u[mk]["all"]),
         }
+    comp["ids"] = ids
+    comp["diSid"] = di_sid
     js = "window.ANN_DATA=" + json.dumps(comp, ensure_ascii=False, separators=(",", ":")) + ";"
     open(EVENTS, "w", encoding="utf-8").write(js)
     from collections import Counter
@@ -1217,20 +1254,27 @@ def merge_shard(path):
     ev = load_feed()
     before = len(ev)
     n = 0
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
+    # 逐行按 bytes 读：抓取过程中网络抖动可能在 UTF-8 多字节字符中间断开，
+    # 产生半截行。用 text 模式读会让整个文件的解码直接抛异常，
+    # 改为按字节读、只在行首做 errors='ignore'，坏行跳过即可。
+    nbad = 0
+    with open(path, "rb") as f:
+        for raw in f:
+            raw = raw.strip()
+            if not raw:
                 continue
             try:
+                line = raw.decode("utf-8", "ignore")
                 o = json.loads(line)
             except Exception:
+                nbad += 1
                 continue
             if o.get("id") not in ev:
                 n += 1
             ev[o["id"]] = o
     save_feed(ev)
-    print(f"合并 {path}: 新增 {n} 条，库内 {before} → {len(ev)}")
+    print(f"合并 {path}: 新增 {n} 条，库内 {before} → {len(ev)}"
+          + (f"（跳过 {nbad} 条损坏行）" if nbad else ""))
     return n
 
 

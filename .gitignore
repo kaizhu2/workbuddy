@@ -8,8 +8,9 @@ announcement/data/hk_day*.jsonl
 announcement/data/ashard_*.jsonl
 announcement/data/ushard_*.jsonl
 announcement/data/shard_*.jsonl
-announcement/data/cn_org.json
-announcement/data/state.json
 
-# 运行时缓存：DI 去重记录、摘要缓存
-announcement/data/cache/
+# 以下故意纳入版本控制：
+#  - data/cn_org.json  A股代码→巨潮orgId（pack 打包给前端）
+#  - data/state.json   各市场增量进度（CI 判断增量窗口）
+#  - data/cache/       摘要缓存 / DI 去重 / DI sid 映射（避免重复抓取）
+#  - data/di_sid.json  （旧位置）

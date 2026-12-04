@@ -81,6 +81,14 @@ def main(days=10, limit=None, verbose=True, workers=4):
         for e in got:
             f.write(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n")
     save_seen(seen)
+    # 把 sid 映射存盘：pack 会把 code→[sid,corpn,名称] 打进 events.js，
+    # 前端实时抓 DI 时就能跳过 POST 检索入口直接走 GET 列表页。
+    try:
+        sid_out = {c: list(v) for c, v in di.sid.items() if v}
+        json.dump(sid_out, open(os.path.join(B.DATA, "cache", "di_sid.json"), "w", encoding="utf-8"),
+                  ensure_ascii=False, separators=(",", ":"))
+    except Exception as _e:
+        print("[HK-DI] sid 映射保存失败:", _e)
     print("[HK-DI] 窗口 %s → %s  股票 %d 只  新增 %d 条 → %s"
           % (frm, today, len(codes), len(got), OUT), flush=True)
     return len(got)

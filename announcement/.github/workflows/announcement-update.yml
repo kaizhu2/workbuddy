@@ -46,13 +46,16 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
           pip install --quiet pymupdf
       - name: Restore feed cache
+        # feed / cache 已随仓库提交（存量数据），这里只是额外保险；
+        # key 固定按天滚动，保证每个自然日都能命中一次并刷新。
         uses: actions/cache@v4
         with:
           path: |
             announcement/data/feed.jsonl.gz
             announcement/data/cache
           key: annfeed-${{ github.run_id }}
-          restore-keys: annfeed-
+          restore-keys: |
+            annfeed-
       - name: Fetch increment
         working-directory: announcement
         run: |
@@ -60,13 +63,9 @@ jobs:
           D="${{ github.event.inputs.days }}"
           if [ -z "$M" ]; then M=ALL; fi
           if [ -z "$D" ]; then D=10; fi
-          if [ "$M" = "ALL" ]; then
-            python build_data.py universe
-            python build_data.py update --market HK --days $D
-            python build_data.py update --market US --days $D
-            python build_data.py update --market A --days $D
-          elif [ "$M" = "HK" ]; then
-            # 港股：全市场逐日扫描 + 名录单股分片（最完整的一路）。
+
+          # 港股统一走「全市场逐日 + DI」，ALL 与 HK 共用同一段，避免 ALL 漏掉权益披露
+          hk_full() {
             if [ "${{ github.event.inputs.full }}" = "true" ]; then
               python fetch_hk_day.py $D
             else
@@ -77,6 +76,15 @@ jobs:
             # DI 无全市场接口，只能按重点池逐只查；已抓过的 fid 走缓存不再请求。
             python fetch_hk_di_inc.py $D || echo "DI 抓取部分失败，继续"
             python build_data.py merge-shard --file data/hk_di.jsonl
+          }
+
+          if [ "$M" = "ALL" ]; then
+            python build_data.py universe
+            python build_data.py update --market US --days $D
+            python build_data.py update --market A --days $D
+            hk_full
+          elif [ "$M" = "HK" ]; then
+            hk_full
           else
             python build_data.py update --market $M --days $D
           fi
@@ -99,7 +107,8 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           git add announcement/data/feed.jsonl.gz announcement/data/events.js \
                   announcement/data/universe.json announcement/data/state.json \
-                  announcement/data/cn_org.json announcement/data/hk_di.jsonl
+                  announcement/data/cn_org.json announcement/data/hk_di.jsonl \
+                  announcement/data/cache
           if git diff --cached --quiet; then
             echo "无增量"
           else
