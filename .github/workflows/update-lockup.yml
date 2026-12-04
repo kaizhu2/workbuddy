@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install deps
-        run: pip install requests pandas akshare
+        run: pip install requests pandas akshare pymupdf
       - name: Fetch lockup data (incremental + cache)
         working-directory: lockup/tools
         run: python fetch_lockup.py --outdir ../../lockup/data
@@ -26,6 +26,6 @@ jobs:
         run: |
           git config user.name "lockup-bot"
           git config user.email "actions@github.com"
-          git add lockup/data/lockup-data.json lockup/tools/cache/ || true
+          git add lockup/data/lockup-data.json lockup/tools/cache/*.json || true
           git diff --cached --quiet && echo "no changes" || git commit -m "chore(lockup): daily data update $(date -u +%F)"
           git push
