@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ETF 资金流向看板 · ETF Flow Desk</title>
-<meta name="description" content="美股 / 港股 / A股 11 类 ETF 的每日资金流向、对应指数走势与未来 2-4 周研判。">
+<meta name="description" content="ETF 资金流向看板：11 类 63 只 ETF 的资金流、指数叠加、日内实时流向与 2-4 周研判。">
 <link rel="stylesheet" href="./style.css">
 <script src="./vendor/echarts.min.js"></script>
 </head>
@@ -26,11 +26,7 @@
 
 <div class="wrap">
 
-  <div class="hero">
-    <div class="eyebrow">Global ETF Flow Monitor · 11 Sectors</div>
-    <h1>钱在往哪里走：<em>11 类 ETF</em> 的资金地图</h1>
-    <p class="lead">把 <b>美股 BTC / 美股黄金 / A股大盘 / 创业板 / 科创板 / A股小盘 / A股医药 / 港股医药 / A股芯片 / 港股科技 / 港股指数</b> 共 <b class="num" id="fundCount">—</b> 只 ETF 的每日成交额按收盘位置加权，还原成一条条资金流，并叠上对应指数与标的的价格。所有数字每日自动重算；逐类拆解已按市场分页：<a href="./cn.html">A股</a> / <a href="./hk.html">港股</a> / <a href="./us.html">美股</a>。</p>
-
+  <div class="hero" style="padding:22px 0 4px">
     <div class="kpis" id="kpis"></div>
     <div class="live" id="live"></div>
   </div>
@@ -162,6 +158,5 @@
 <script>window.MKT="ALL"</script>
 <script src="./data.js"></script>
 <script src="./app.js"></script>
-<script src="../nav-edit.js" defer></script>
 </body>
 </html>
