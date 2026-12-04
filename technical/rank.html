@@ -202,8 +202,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 .sectable .bar>i.neg{background:#8fb8a9}
 
 /* 排序/筛选新布局 */
-.ctrls{display:grid;grid-template-columns:1.1fr .9fr 170px;gap:12px;margin:12px 0 10px;align-items:stretch}
-@media(max-width:1040px){.ctrls{grid-template-columns:1fr 1fr}}
+.ctrls{display:grid;grid-template-columns:1.1fr .9fr;gap:12px;margin:12px 0 10px;align-items:stretch}
 @media(max-width:680px){.ctrls{grid-template-columns:1fr}}
 .ctrlbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 15px;box-shadow:var(--shadow);display:flex;flex-direction:column}
 .ctrlbox .h{display:flex;align-items:center;gap:8px;margin:0 0 10px}
@@ -230,7 +229,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 /* 表 */
 .rkwrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);
   max-height:calc(100vh - 140px);position:relative}
-#rktable{font-size:12.5px;min-width:1120px}
+#rktable{font-size:12.5px;min-width:920px}
 #rktable th{position:sticky;top:0;background:#fbfcfd;z-index:3;font-size:11px;padding:8px 7px;
   border-bottom:1px solid var(--line)}
 #rktable th.s{cursor:pointer;user-select:none}
@@ -286,10 +285,9 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 </div>
 
 <div class="note" id="intronote">
-  <b>这张表是缓存快照，不会自己刷新。</b>数据来自仓库里的 <code>scores.json</code>，
-  由 <code>tools/build_scores.py</code> 离线算好后一起提交；页面上点<b>「刷新行情」</b>才会重新抓取
-  日线与市值并重算。评分口径与「实时分析」页完全一致：同一套 19 项信号、同一套权重、
-  同样的 t+1 均价成交与 8bp 成本。
+  <b>这张表是每周快照，由 GitHub Actions 自动更新。</b>数据来自仓库里的 <code>scores.json</code>，
+  每周日晚 <b>23:00（北京时间）</b>由 workflow 抓取全市场行情、用与「实时分析」页完全相同的引擎
+  （同一套 19 项信号、同一套权重、t+1 均价成交与 8bp 成本）离线算好后提交推送，无需手动刷新。
 </div>
 
 <div class="grid kpis rkpis" id="rkpis"></div>
@@ -339,12 +337,6 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
       <button class="tab mvf" data-mvf="3000">≥3000 亿</button>
     </div>
   </div>
-  <div class="ctrlbox">
-    <div class="h"><span class="ttl">数据</span></div>
-    <div style="flex:1;display:flex;align-items:center">
-      <button class="btnpri" id="rkrefresh" style="width:100%">刷新行情</button>
-    </div>
-  </div>
 </div>
 
 <div class="rkwrap">
@@ -353,9 +345,9 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 
 <div class="legend2">
   <span><b>评分</b> −1 ~ +1 的加权信号合成，条形向右为多、向左为空；<b>分位</b> 是在本表样本内的排名百分位</span>
-  <span><b>Sharpe 多/空 · 2025→</b> 为留出期（2025-01-01 至今）的回测，跨股可比；<b>·IS</b> 为 2019–2024，样本只有 640 根日线时多数为空</span>
+  <span><b>Sharpe 多/空 · 2025→</b> 为留出期（2025-01-01 至今）的回测，跨股可比</span>
   <span><b>获利盘</b> 近 500 日筹码分布中成本低于现价的比例</span>
-  <span>点行首 <b>↗</b> 可在「实时分析」页对该股重算一遍</span>
+  <span>点行首 <b>↗</b> 可在「实时分析」页对该股重算一遍；数据每周日晚 23:00 由 workflow 自动更新</span>
 </div>
 
 <footer>

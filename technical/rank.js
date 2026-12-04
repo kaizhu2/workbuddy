@@ -2,8 +2,8 @@
  * technical/rank.js — 得分排名页
  *
  * 数据来自 scores.json（构建时算好、随仓库提交）。页面本身不做任何计算：
- * 只负责排序、筛选、渲染。点「刷新行情」会重新 fetch 一次 scores.json，
- * 并绕过 HTTP 缓存；如果部署环境没有重新生成，这里会明确告诉用户。
+ * 只负责排序、筛选、渲染。快照由 GitHub Actions 每周日 23:00（北京时间）自动
+ * 构建推送，页面读取最新文件即可，无需手动刷新。
  * ==========================================================================*/
 (function () {
   "use strict";
@@ -38,7 +38,6 @@
     { k: "close", t: "收盘", num: true },
     { k: "chg_pct", t: "日涨跌", s: true, num: true },
     { k: "ret_YTD", t: "YTD", s: true, num: true },
-    { k: "from_52h", t: "距52周高", s: true, num: true },
     { k: "rsi", t: "RSI", s: true, num: true },
     { k: "adx", t: "ADX", s: true, num: true },
     { k: "ma20_dist", t: "MA20", s: true, num: true },
@@ -49,8 +48,6 @@
     { k: "chip_profit", t: "获利盘", s: true, num: true },
     { k: "sharpe_hold", t: "Sharpe<br><span style='font-weight:400'>多·2025→</span>", s: true, num: true },
     { k: "sharpe_ls_hold", t: "Sharpe<br><span style='font-weight:400'>空·2025→</span>", s: true, num: true },
-    { k: "sharpe_is", t: "Sharpe<br><span style='font-weight:400'>多·IS</span>", s: true, num: true },
-    { k: "sharpe_ls_is", t: "Sharpe<br><span style='font-weight:400'>空·IS</span>", s: true, num: true },
     { k: "ic_hold", t: "IC<br><span style='font-weight:400'>5·2025→</span>", s: true, num: true },
     { k: "last_date", t: "行情日", num: true }
   ];
@@ -267,7 +264,6 @@
         '<td class="num">' + fmt(r.close, 2) + "</td>" +
         '<td class="num ' + cls(r.chg_pct) + '">' + pctf(r.chg_pct, 2) + "</td>" +
         '<td class="num ' + cls(r.ret_YTD) + '">' + pctf(r.ret_YTD, 1) + "</td>" +
-        '<td class="num ' + cls(r.from_52h) + '">' + pctf(r.from_52h, 1) + "</td>" +
         '<td class="num">' + fmt(r.rsi, 1) + "</td>" +
         '<td class="num">' + fmt(r.adx, 1) + "</td>" +
         '<td class="num ' + cls(r.ma20_dist) + '">' + pctf(r.ma20_dist, 1) + "</td>" +
@@ -280,8 +276,6 @@
           (N(r.chip_profit) ? Math.round(r.chip_profit) + "%" : "—") + "</td>" +
         '<td class="num ' + cls(r.sharpe_hold) + '">' + fmt(r.sharpe_hold, 2) + "</td>" +
         '<td class="num ' + cls(r.sharpe_ls_hold) + '">' + fmt(r.sharpe_ls_hold, 2) + "</td>" +
-        '<td class="num ' + cls(r.sharpe_is) + '">' + fmt(r.sharpe_is, 2) + "</td>" +
-        '<td class="num ' + cls(r.sharpe_ls_is) + '">' + fmt(r.sharpe_ls_is, 2) + "</td>" +
         '<td class="num ' + cls(r.ic_hold) + '">' + fmt(r.ic_hold, 3) + "</td>" +
         '<td class="num" style="color:var(--dim);font-size:11px">' + (r.last_date || "—") + "</td>" +
         "</tr>";
@@ -294,7 +288,7 @@
       th.onclick = function () {
         var k = th.dataset.k;
         if (S.sort === k) S.dir = -S.dir;
-        else { S.sort = k; S.dir = (k === "rsi" || k === "from_52h" || k === "code" || k === "name") ? 1 : -1; }
+        else { S.sort = k; S.dir = (k === "rsi" || k === "code" || k === "name") ? 1 : -1; }
         save();
         renderTable();
       };
@@ -339,10 +333,9 @@
   // ------------------------------------------------------------------ 载入
   function setStatus(txt) { $("asof").innerHTML = txt; }
 
-  function loadData(bust) {
+  function loadData() {
     setStatus("正在读取 scores.json …");
-    var url = "scores.json" + (bust ? "?t=" + Date.now() : "");
-    return fetch(url, bust ? { cache: "reload" } : { cache: "no-cache" })
+    return fetch("scores.json", { cache: "no-cache" })
       .then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.json();
@@ -354,13 +347,13 @@
         S.stale = null;
         $("meta").innerHTML = "<b>" + d.n + "</b> 只 · 行情至 <b>" + (d.asof || "—") +
           "</b><br>快照 " + (d.generated || "—");
-        setStatus("行情至 " + (d.asof || "—") + " · 生成于 " + (d.generated || "—"));
+        setStatus("行情至 " + (d.asof || "—") + " · 生成于 " + (d.generated || "—") +
+          " · 每周日 23:00 自动更新");
         $("footstat").textContent =
           "样本 " + d.n + " 只（扫描 " + d.n_scanned + " 只报价，" +
           (d.n_pool || "—") + " 只市值达标，跳过 " + (d.n_skip || 0) + " 只历史不足 300 根）；" +
-          "数据文件 scores.json，构建脚本 tools/build_scores.py。" + (d.note || "");
+          "数据文件 scores.json，由 GitHub Actions 每周日 23:00（北京时间）自动构建。" + (d.note || "");
         renderAll();
-        if (bust) checkStale(d);
         return d;
       })
       .catch(function (e) {
@@ -371,35 +364,6 @@
           "<br>如果你在本地用 file:// 打开，请改用 http 服务；线上请确认 scores.json 已随仓库提交。</td></tr></tbody>";
         throw e;
       });
-  }
-
-  /**
-   * 点「刷新行情」后 fetch 到了同一份快照 → 说明静态站没人重新生成文件。
-   * 这里不能假装刷新成功：明确说明需要重跑构建脚本，并给出命令。
-   */
-  function checkStale(d) {
-    var gen = d.generated || "";
-    var age = 0;
-    var t = Date.parse(gen.replace(" ", "T") + ":00");
-    if (isFinite(t)) age = (Date.now() - t) / 86400000;
-    if (age > 1) {
-      var msg = '<div class="note" style="border-left-color:#c8322b;margin:12px 0 0">' +
-        "<b>没有更新的快照可用。</b>scores.json 生成于 " + gen + "（约 " + age.toFixed(1) + " 天前），" +
-        "静态站不会在服务端重算，所以这里拿到的还是同一份。<br>" +
-        "要更新，请在仓库根目录重新跑构建（约 25 秒，需联网）：<br>" +
-        '<code style="display:block;margin-top:6px;background:#f4f6f8;padding:7px 10px;border-radius:5px;font-size:12px">' +
-        "python3 tools/build_scores.py &amp;&amp; git add github_site/technical/scores.json &amp;&amp; git commit -m 'scores: refresh' &amp;&amp; git push</code>" +
-        "<br>推送后 CDN 约 40 秒生效，再回到本页刷新即可。</div>";
-      var old = document.getElementById("stalenote");
-      if (old) old.remove();
-      var div = document.createElement("div");
-      div.id = "stalenote";
-      div.innerHTML = msg;
-      $("ctrls").parentNode.insertBefore(div, $("ctrls"));
-      setStatus("快照未更新（" + gen + "）");
-    } else {
-      setStatus("已刷新 · 行情至 " + (d.asof || "—"));
-    }
   }
 
   // ------------------------------------------------------------------ 事件
@@ -418,14 +382,6 @@
     };
   });
 
-  $("rkrefresh").onclick = function () {
-    var d = $("rkrefresh");
-    d.disabled = true;
-    var old = document.getElementById("stalenote");
-    if (old) old.remove();
-    loadData(true).catch(function () {}).then(function () { d.disabled = false; });
-  };
-
   load();
-  loadData(false).catch(function () {});
+  loadData().catch(function () {});
 })();
