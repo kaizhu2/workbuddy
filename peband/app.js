@@ -142,6 +142,7 @@ async function load(input, force) {
   S.sym = sym; S.q = null; S.fund = null; S.rows = []; S.meta = null;
   S.peers = null; S.eps = null; S.bands = {}; S.err = {}; S.peerLive = null; S.peerStats = {};
   if (force) { try { localStorage.clear(); } catch (e) { /* 忽略 */ } }
+  syncChipHighlight();
   $('#codeInput').value = sym.code;
   setStatus('loading');
   renderSkeleton();
@@ -659,9 +660,13 @@ function renderYoY(kind) {
     };
   });
 
+  // 季度标签一个都不能少：hideOverlap 会在窄视口悄悄丢掉某些标签
+  // （9988.HK 就曾在用户窗口里把 2026Q3 藏掉，轴上直接 2026Q2 → 2026Q4）。
+  // 改成旋转 + 留足底部空间，宁可挤一点也不隐藏季度。
+  const dense = labels.length > 10;
   chart.setOption({
     animation: false,
-    grid: { left: 48, right: 16, top: 30, bottom: labels.length > 14 ? 52 : 34 },
+    grid: { left: 48, right: 16, top: 30, bottom: dense ? 62 : 34 },
     tooltip: {
       trigger: 'axis', axisPointer: { type: 'shadow' },
       backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
@@ -680,7 +685,7 @@ function renderYoY(kind) {
     xAxis: {
       type: 'category', data: labels,
       axisLine: { lineStyle: { color: '#cbd2d9' } },
-      axisLabel: { color: '#6b7580', fontSize: 10, interval: 0, rotate: labels.length > 14 ? 40 : 0, hideOverlap: true },
+      axisLabel: { color: '#6b7580', fontSize: 10, interval: 0, rotate: dense ? 40 : 0, hideOverlap: false },
       axisTick: { show: false },
     },
     yAxis: {
@@ -846,6 +851,13 @@ function renderChips(which) {
       <b>${c.code.replace('.HK', '')}</b>${esc(c.name)}
     </button>`).join('');
   $$('#chips .chip').forEach(ch => ch.onclick = () => load(ch.dataset.code));
+  syncChipHighlight();
+}
+
+/** 当前标的若在某组快捷样本里，高亮对应 chip；切换指数分组 / 载入新标的后都要调 */
+function syncChipHighlight() {
+  const code = S.sym && S.sym.code;
+  $$('#chips .chip').forEach(ch => ch.classList.toggle('on', ch.dataset.code === code));
 }
 
 document.addEventListener('DOMContentLoaded', init);
