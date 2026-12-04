@@ -342,18 +342,25 @@ function renderChart() {
 function renderSelTable() {
   if (!picked.length) { $("selTable").innerHTML = ""; return; }
   const ds = allDates(), n = ds.length;
-  const head = "<tr><th>代码</th><th>名称</th><th>分类</th><th>最新持仓比例</th><th>Δ1日</th><th>Δ5日</th><th>Δ30日</th><th>Δ90日</th><th>最新价</th></tr>";
+  const [i0, i1] = dateWindow();
+  const head = "<tr><th>代码</th><th>名称</th><th>分类</th><th>最新持仓比例</th><th>Δ1日</th><th>Δ5日</th><th>Δ30日</th><th>Δ90日</th><th>窗口累计净流入(亿)</th><th>最新价</th></tr>";
   const rows = picked.map(c => {
     const m = metaFor(c) || {}, s = seriesFor(c);
-    const r = s.ratio, p = s.close;
+    const r = s.ratio, p = s.close, sh = s.shares;
     const last = r[n - 1];
     const d = k => { const j = n - 1 - k; return (last !== null && r[j] !== null && last !== undefined && r[j] !== undefined) ? +(last - r[j]).toFixed(2) : null; };
+    // 窗口累计净流入 = Σ Δ持股数 × 当日收盘价 (与全市场口径一致)
+    let wf = 0;
+    for (let i = Math.max(1, i0); i <= i1; i++) {
+      if (sh[i] && p[i] && sh[i - 1] !== null && sh[i - 1] !== undefined) wf += (sh[i] - (sh[i - 1] || 0)) * p[i] / 1e8;
+    }
     return `<tr><td>${c}</td><td>${m.n || ""}</td><td>${m.s || ""} / ${m.i === "ETF" ? "ETF" : (m.i || "")}</td>
       <td>${fmtN(last)}%</td>
       <td class="${cls(d(1))}">${d(1) !== null ? (d(1) > 0 ? "+" : "") + d(1) + "pp" : "—"}</td>
       <td class="${cls(d(5))}">${d(5) !== null ? (d(5) > 0 ? "+" : "") + d(5) + "pp" : "—"}</td>
       <td class="${cls(d(30))}">${d(30) !== null ? (d(30) > 0 ? "+" : "") + d(30) + "pp" : "—"}</td>
       <td class="${cls(d(90))}">${d(90) !== null ? (d(90) > 0 ? "+" : "") + d(90) + "pp" : "—"}</td>
+      <td class="${cls(wf)}"><b>${(wf > 0 ? "+" : "") + fmtN(wf, 1)}</b></td>
       <td>${fmtN(p[n - 1], 2)}</td></tr>`;
   }).join("");
   $("selTable").innerHTML = `<table class="itab">${head}${rows}</table>`;
