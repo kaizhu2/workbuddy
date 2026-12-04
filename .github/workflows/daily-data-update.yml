@@ -1,0 +1,114 @@
+name: daily-data-update
+
+# 统一的数据更新：每天北京时间 06:00（UTC 22:00）刷新全部终端数据并回写仓库。
+# 也可以手动触发（Actions → daily-data-update → Run workflow）。
+#
+# 说明：
+#   * 各终端数据生成脚本都在仓库内，逐一执行，单个失败不影响其他终端。
+#   * 无生成脚本的终端（CCASS / ETF / 技术面评分 / 估值带）由浏览器端「更新」按钮
+#     在本地实时抓取，不在此任务范围内，因此数据文件不会在这里变化。
+on:
+  schedule:
+    - cron: "0 22 * * *"   # UTC 22:00 = 北京时间 06:00
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "只运行指定任务（逗号分隔：stock,macro,crowding,option,lockup,announcement；留空=全部）"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-data-update
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --quiet --upgrade pip
+          pip install --quiet requests pandas openpyxl pymupdf akshare curl_cffi
+
+      # ---------------- 股票多空 ----------------
+      - name: stock · 多空配对数据
+        if: ${{ !inputs.tasks || contains(inputs.tasks, 'stock') }}
+        run: |
+          node stock/tools/build_live.js
+        continue-on-error: true
+
+      # ---------------- 宏观 ----------------
+      - name: macro · 中美国际宏观
+        if: ${{ !inputs.tasks || contains(inputs.tasks, 'macro') }}
+        working-directory: macro/scripts
+        run: |
+          python fetch_data.py --out ../data.json
+        continue-on-error: true
+
+      # ---------------- 拥挤度 ----------------
+      - name: crowding · 行业成交占比
+        if: ${{ !inputs.tasks || contains(inputs.tasks, 'crowding') }}
+        run: |
+          python crowding/fetch_data.py
+        continue-on-error: true
+
+      # ---------------- 期权 ----------------
+      - name: option · 期权异动
+        if: ${{ !inputs.tasks || contains(inputs.tasks, 'option') }}
+        run: |
+          python option/scripts/update.py
+        continue-on-error: true
+
+      # ---------------- 解禁 ----------------
+      - name: lockup · 解禁日历
+        if: ${{ !inputs.tasks || contains(inputs.tasks, 'lockup') }}
+        working-directory: lockup/tools
+        run: |
+          python fetch_lockup.py --outdir ../data
+        continue-on-error: true
+
+      # ---------------- 公告 ----------------
+      - name: announcement · 三地公告
+        if: ${{ !inputs.tasks || contains(inputs.tasks, 'announcement') }}
+        working-directory: announcement
+        run: |
+          python build_data.py update --days 3
+        continue-on-error: true
+
+      # ---------------- 回写 ----------------
+      - name: Commit and push
+        run: |
+          git config user.name "hk-desk-bot"
+          git config user.email "hk-desk-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "没有数据变化"
+            exit 0
+          fi
+          git commit -m "data: daily update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+          # 优先使用仓库密钥 WORKBUDDY_TOKEN（Settings → Secrets and variables → Actions）；
+          # 未配置时退回 Actions 默认凭据（需 permissions: contents: write，本文件已声明）
+          if [ -n "${{ secrets.WORKBUDDY_TOKEN }}" ]; then
+            git push "https://x-access-token:${{ secrets.WORKBUDDY_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:main
+          else
+            git push
+          fi

@@ -6,6 +6,7 @@
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
 <link rel="stylesheet" href="./styles.css?v=20261205e">
+<link rel="stylesheet" href="../common.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -24,16 +25,9 @@
       <button data-p="data">数据</button>
       <button data-p="cal">日历</button>
     </nav>
-    <div class="hd-r">
-      <div class="stamp">
-        <b id="stamp">载入中…</b>
-        <span id="stamp2">数据源连接中</span>
-      </div>
-      <button class="btn pri" id="refresh" title="重新抓取行情与宏观快照">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3.5-7.1"/><path d="M21 3v6h-6"/></svg>
-        <span>刷新</span>
-      </button>
-      <a class="btn" href="../index.html">← 研究终端</a>
+    <div class="asof">
+      <span class="upd-stamp">最近更新 <b id="stamp">—</b></span>
+      <button class="btn-update" id="refresh" title="重新抓取行情与宏观快照"><span>更新</span></button>
     </div>
   </div>
 </header>
@@ -46,9 +40,7 @@
     <div class="hero-l">
       <div class="eyebrow">China × US · Two-Engine Macro</div>
       <h1>中美宏观 · 决策看板</h1>
-      <p class="sub">把<b>中国</b>与<b>美国</b>的增长、通胀、信用与流动性放进同一张桌子，再叠上汇率与大宗。
-        每个数字都配一条<b>「数据变化 → 中间变量 → 资产定价」</b>的传导链，并折算成可执行的方向与失效条件——
-        服务于 A 股 / 港股 / 美股的深度研究，而不是新闻播报。</p>
+      <p class="sub">中美的增长、通胀、信用与流动性同表对比，叠加汇率与大宗；每个数据配一条<b>传导链</b>，折算成方向与失效条件。</p>
     </div>
     <div class="hero-r" id="heroPills"></div>
   </div>
@@ -218,7 +210,7 @@
   <h1>美国 · 增长 · 通胀 · 流动性</h1>
   <p class="sub">增长（实际 GDP、非农、失业率、初请、JOLTS、地区联储景气、WEI）、通胀（CPI / 核心 PCE / 盈亏平衡 / 5Y5Y）、
     流动性（政策利率、SOFR−IORB、美债曲线、美联储净流动性、信用利差、NFCI）。
-    <b>PMI 说明</b>：ISM 自 2016 年起不再免费开放，这里用纽约 / 费城 / 达拉斯联储制造业指数与 CFNAI、WEI 作为等价的景气替代。</p>
+    景气度用地区联储制造业指数与 CFNAI、WEI 替代 ISM（2016 年起不再免费开放）。</p>
 
   <div class="panel pad" id="usEnv"></div>
 
@@ -711,6 +703,16 @@
 </div>
 <div class="toast" id="toast"></div>
 <script src="./app.js?v=20261205e"></script>
+<script src="../header.js"></script>
+<script>
+DeskHeader.init({ asof: "" });
+fetch("./data.json?_=" + Date.now(), { cache: "no-store" })
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (d) {
+    var st = document.querySelector("header .upd-stamp b");
+    if (st && d && d.updated_cn) st.textContent = DeskHeader.fmt(d.updated_cn);
+  }).catch(function () {});
+</script>
 <script src="../nav-edit.js" defer></script>
 </body>
 </html>

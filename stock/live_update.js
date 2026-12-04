@@ -201,19 +201,12 @@
 
   /* ------------------------------------------------------------ 按钮注入 */
   function injectButtons() {
-    // 每页只保留头部（.asof 栏）的一个「⟳ 更新数据」按钮
-    if (document.querySelector(".live-upd-btn")) return;
-    var b = document.createElement("button");
-    b.className = "live-upd-btn";
-    b.textContent = "⟳ 更新数据";
-    b.style.cssText = "border:1px solid #e3e6ea;background:#fff;border-radius:8px;" +
-      "padding:7px 14px;font:inherit;font-size:13px;" +
-      "font-weight:600;color:#101418;cursor:pointer;white-space:nowrap";
-    b.onmouseover = function () { b.style.background = "#101418"; b.style.color = "#fff"; };
-    b.onmouseout = function () { b.style.background = "#fff"; b.style.color = "#101418"; };
-    b.onclick = run;
-    var asof = document.querySelector(".asof");
-    if (asof) asof.insertBefore(b, asof.firstChild);
+    // 头部按钮由 header.js 统一渲染（id="stockUpd"），此处只补绑事件，不再自建按钮
+    var b = document.getElementById("stockUpd");
+    if (b && !b.dataset.bound) {
+      b.dataset.bound = "1";
+      b.addEventListener("click", run);
+    }
   }
 
   if (document.readyState === "loading") {

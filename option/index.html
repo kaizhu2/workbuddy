@@ -5,20 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>期权异动雷达 · Options Flow Radar (中国资产 / 纳斯达克100)</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../common.css">
 </head>
 <body>
 
 <header>
   <div class="hd">
-    <div>
-      <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>期权异动雷达 · Options Flow Radar</span></a>
-      <div class="sub">第一组：港股全部期权类别 + 中概/香港 ADR　·　第二组：纳斯达克100 成分股</div>
-    </div>
-    <div class="meta" id="meta">
-      <div><span class="dot"></span>数据加载中…</div>
-    </div>
-    <div class="updwrap">
-      <button class="btn-upd" id="updBtn"><i class="ring"></i><span class="t">更新数据</span></button>
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>期权异动雷达</span></a>
+    <nav class="tabs" id="tabs">
+      <button data-tab="radar" class="on">异动雷达</button>
+      <button data-tab="chain">期权链查询</button>
+      <button data-tab="bt">历史回测</button>
+      <button data-tab="about">数据与规则</button>
+    </nav>
+    <div class="asof">
+      <span id="hdMeta" class="keep"></span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="btn-upd" id="updBtn"><i class="ring" style="display:none"></i><span class="t">更新</span></button>
       <div class="updmsg" id="updMsg"></div>
     </div>
   </div>
@@ -28,12 +31,6 @@
     <button class="lbcfg" id="liveCfg" hidden>配置代理</button>
     <button class="lbx" onclick="document.getElementById('liveBar').hidden=true">×</button>
   </div>
-  <nav class="tabs" id="tabs">
-    <button data-tab="radar" class="on">异动雷达</button>
-    <button data-tab="chain">期权链查询</button>
-    <button data-tab="bt">历史回测</button>
-    <button data-tab="about">数据与规则</button>
-  </nav>
 </header>
 
 <div class="wrap">
@@ -60,7 +57,7 @@
     <button class="chip" data-s="chg">按涨跌幅</button>
   </div>
   <div class="tbl scroll" id="radarTbl"></div>
-  <div class="hint" style="margin-top:8px">点击右上角“更新数据”会在浏览器里重新抓取港交所日报与 Nasdaq 期权链并重新打分，数据日期以抓到的报告为准，与仓库构建时间无关。两个分组各自独立排序，每组每日保留 3–5 个标的。“相对放量”= 当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数，小盘股突然放量可以排在大盘股的日常大额成交之前。已剔除 ≤2 日到期的合约（多为到期强制平仓）。点击任意一行展开明细。“方向”为当日资金流，“两周判断”为回测校准后的方向，两者可能不一致。</div>
+  <div class="hint" style="margin-top:8px">按相对放量排序：当日全链成交 ÷ 过去 20 日成交量中位数。已剔除 ≤2 日到期合约。点击行展开明细。</div>
   <div id="radarDetail"></div>
 </section>
 
@@ -72,7 +69,7 @@
       <div class="sug" id="sug" hidden></div>
     </div>
     <button class="act" id="go">查看期权链</button>
-    <span class="hint">港股全部期权类别与恒指 / 国企指数 / 恒生科技 / 小型恒指，美股中概、纳指100、美股大市值个股与 NDX 指数；支持 5 位代码、.HK 后缀、美股代码与中文名称</span>
+    <span class="hint">港股期权与恒指 / 国指 / 恒生科技，美股中概、纳指100 与 NDX；支持 5 位代码、.HK、美股代码与中文名</span>
   </div>
   <div id="chainOut"><div class="empty">输入代码查看期权链：先按到期日看当日成交量与存续持仓，再看名义额最大的合约，最后是完整期权链。<br>例：<b>00700</b> 腾讯 · <b>09988</b> 阿里 · <b>BABA</b> · <b>NVDA</b> · <b>HSI</b> 恒指 · <b>NDX</b> 纳指100</div></div>
 </section>
@@ -145,7 +142,7 @@
 </section>
 
 <footer>
-  <div>本页为量化研究工具，所有数据来自公开渠道（港交所每日衍生品报告、Nasdaq 公开期权链、腾讯财经与 Nasdaq 历史行情），仅供研究参考，不构成投资建议。</div>
+  <span>数据来源：港交所每日衍生品报告 / Nasdaq 期权链 / 腾讯财经 · 仅供研究参考，不构成投资建议</span>
   <div id="footMeta"></div>
 </footer>
 
@@ -154,5 +151,6 @@
 <script src="live.js"></script>
 <script src="app.js"></script>
 <script src="../nav-edit.js" defer></script>
+<script src="../header.js"></script>
 </body>
 </html>

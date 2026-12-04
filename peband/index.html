@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>估值带终端 · A股 / 港股 / 美股 PE·PB·PS Band（实时）</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../common.css">
 </head>
 <body>
 <header>
@@ -15,9 +16,10 @@
       <button data-view="about">口径说明</button>
     </nav>
     <div class="asof">
-      <span>行情 <b id="asof">—</b></span>
-      <span id="liveTag" class="src live">拉取中…</span>
-      <button id="refreshBtn" class="btn tiny" title="重新拉取全部实时数据">刷新</button>
+      <span class="keep">行情 <b id="asof">—</b></span>
+      <span id="liveTag" class="src live keep">拉取中…</span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button id="refreshBtn" class="btn-update" title="重新拉取实时行情与估值">更新</button>
     </div>
   </div>
 </header>
@@ -252,6 +254,8 @@
 <script src="universe.js"></script>
 <script src="live.js?v=20261204d"></script>
 <script src="app.js?v=20261204d"></script>
+<script src="../header.js"></script>
+<script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>
 </body>
 </html>
