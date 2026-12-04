@@ -170,12 +170,17 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 }
 
 /* ---- 季度 EPS 同比 + 同业分位 ---- */
-.fwd-table{margin-top:6px}
-.mini{width:100%;border-collapse:collapse;font-size:12px}
-.mini th{text-align:left;font-weight:500;color:var(--ink3);padding:4px 8px;border-bottom:1px solid #eef1f4;font-size:11px}
-.mini td{padding:4px 8px;border-bottom:1px solid #f5f7f9}
+/* 一致预期小表：贴边收窄成一张「表」，不要拉满整行——拉满时列与列之间全是空白，看着像没填内容 */
+.fwd-table{margin-top:8px;display:flex;flex-direction:column;align-items:flex-start;overflow-x:auto}
+.mini{width:auto;min-width:420px;max-width:100%;border-collapse:separate;border-spacing:0;font-size:12px;
+  border:1px solid #e6eaee;border-radius:8px;overflow:hidden;background:#fff}
+.mini th{text-align:left;font-weight:500;color:var(--ink3);padding:6px 14px;background:#f7f9fb;
+  border-bottom:1px solid #e6eaee;font-size:11px;white-space:nowrap}
+.mini td{padding:6px 14px;border-bottom:1px solid #f1f4f7;white-space:nowrap}
 .mini th.num,.mini td.num{text-align:right;font-variant-numeric:tabular-nums}
 .mini tr:last-child td{border-bottom:0}
+.fwd-empty{font-size:12px;color:var(--ink3);padding:6px 2px}
+.fwd-note{font-size:11px;color:var(--ink3);padding:5px 2px 0}
 .mini td.up{color:var(--long)}
 .mini td.down{color:var(--short)}
 .mini td.muted,.muted{color:var(--ink3);font-size:11px}
@@ -190,3 +195,9 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 .picker-row > .rangefield{flex:0 0 248px;min-width:248px}
 #rangeTabs,#freqTabs{display:flex}
 #rangeTabs button,#freqTabs button{flex:1 1 0;padding:7px 6px;text-align:center}
+
+@media (max-width:640px){
+  .mini{min-width:0;font-size:11px}
+  .mini th,.mini td{padding:5px 9px}
+  .mini th{font-size:10px}
+}

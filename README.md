@@ -119,15 +119,26 @@ differenced out of cumulative report values (annual → TTM directly, interim �
 US single-quarter rows summed over four quarters). Reporters that only publish interim + annual
 are switched to a **semi-annual** cadence automatically.
 
-- **Fiscal year, not calendar year.** The fiscal-year-end month is inferred from the annual reports
-  (`span(fyStart, end) >= 11`), and each bar is labelled by where it sits inside *that* year:
-  `2026Q4` for a December year-end, `FY27Q1` for Alibaba (March), `FY25Q4` for Nvidia (January).
-  The subtitle states the year-end month.
+- **Calendar quarters, not fiscal years.** Bars are labelled by the calendar quarter the period ends
+  in (`2026Q3`), because fiscal labels mislead for anyone whose year does not end in December —
+  Nvidia's `FY27Q3` is really the October 2026 quarter. Quarters that end in the first days of the
+  next quarter (52/53-week calendars: 1/3, 4/2, 7/3, 10/2) are snapped back one quarter.
+  The fiscal tag (`FY27Q3`) is still computed — it decides whether two periods share a half-year,
+  which is what makes `next_fh − fq` a legal subtraction — and is shown in the tooltip plus a
+  `财年` column in the consensus table. It is derived from the actual annual-report date
+  (`4 − round(months to fiscal year end / 3)`), not from a fiscal-year-end *month*, so 52/53-week
+  calendars that drift between two months (Costco, Broadcom) no longer shift by one period.
 - **Two dashed consensus bars** follow the actuals: current and next period (`fq` / `next_fq`, or
   the current half and `next_fy − next_fh` for semi-annual reporters). A-share consensus sometimes
   still sits on the quarter that was just reported, in which case `fq` is dropped rather than
   mislabelled; US names are checked the same way by comparing `revenue_forecast_fq` with the
   reported `total_revenue_fq`. Bars reconstructed by subtraction are tagged `半年共识推算`.
+- **Missing quarterly consensus is filled, not left blank.** Insurers and some banks only have an
+  annual consensus in TradingView, which used to leave the whole table empty. Those periods are now
+  estimated as *same period last year × (1 + implied annual growth)* and tagged `年度共识推算`.
+- **Mixed disclosure is kept as disclosed.** A few HK names publish half-year cumulatives plus Q3
+  and Q4 but no Q1 (Meituan); those bars are labelled `H` or `Q` by their true span and YoY is only
+  computed between equal spans, instead of dropping half the series to force a quarterly axis.
 - **Currency and ADR alignment.** Consensus is quoted in the listing currency, the statements in the
   reporting currency, so revenue is converted through `frankfurter.dev` FX; and the per-share
   consensus is rescaled by our TTM ÷ TradingView TTM so a 8:1 ADR (Alibaba) does not produce a

@@ -285,10 +285,31 @@ const Live = (() => {
   const TODAY = new Date().toISOString().slice(0, 10);
   const DAY = 864e5;
 
+  /**
+   * 按月平移。直接 setUTCMonth 会溢出：8/30 + 3 个月 = 11/30，再 + 3 个月就成了 2/30 → 3/2，
+   * 于是「下一季」的结束日跑到下下个季度，标签跟着错一格（好市多 8 月底财年就是这么错的）。
+   */
   const addM = (d, n) => {
     const x = new Date(d instanceof Date ? d.getTime() : Date.parse(d));
+    const day = x.getUTCDate();
+    x.setUTCDate(1);
     x.setUTCMonth(x.getUTCMonth() + n);
+    const dim = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate();
+    x.setUTCDate(Math.min(day, dim));
     return x;
+  };
+
+  /**
+   * 自然年日历标签。财报季度一律按「报告期结束日所属的自然年季度」命名，
+   * 不再用 FY：英伟达 FY27Q3 其实是 2026 年 10 月那一季，FY 前缀只会让人误读。
+   * 52/53 周财年的季度可能落在下个季度的头几天（1/3、4/2、7/3、10/2），归到上一季。
+   */
+  const calLabel = (end, span) => {
+    let y = end.getUTCFullYear(), m = end.getUTCMonth() + 1;
+    if (end.getUTCDate() <= 10 && m % 3 === 1) { m -= 1; if (m === 0) { m = 12; y -= 1; } }
+    if (span <= 4.6) return `${y}Q${Math.ceil(m / 3)}`;
+    if (span <= 8.6) return `${y}H${m <= 6 ? 1 : 2}`;
+    return `${y}FY`;
   };
   /** 缓存取回后把日期字段还原成 Date */
   const revive = o => {
@@ -393,27 +414,42 @@ const Live = (() => {
   }
 
   /**
-   * 给每个报告期贴上「财年 + 第几季」的标签。
+   * 给每个报告期贴标签。
    *
-   * 财年不能按自然年贴：阿里 3 月截止、英伟达 1 月截止，它们的 FY2025Q1 落在 2024 年 4~6 月。
-   * 所以先从年报的报告月反推财年截止月，再用「报告期所在月是否已过财年截止月」判断归属年度；
-   * 非 12 月截止的公司标签带 FY 前缀，避免和自然年混淆。
+   * 显示一律用**自然年日历季度**（`2026Q3`），不用 FY：阿里 3 月截止、英伟达 1 月截止，
+   * `FY27Q3` 这种写法对读者只有误导——它其实是 2026 年 10 月那一季。
+   * 财年信息不丢，留在 `fyLabel`（`FY27Q3`）里，tooltip 里显示。
+   *
+   * 财年第几季仍然要算，因为「两期是否同属一个半年」决定一致预期能不能相减。
+   * 这里不再用「财年截止月」推算，而是拿报告期去找它所属财年的年报日，用真实日期差算：
+   * 52/53 周财年（好市多、博通）的财年截止日会在相邻两个月之间摆动，用月份算会整体错位一格。
    */
   function labelPeriods(list) {
-    // 财年截止月 = 最近一期「整财年」报告的报告月（用财年起点到报告期的跨度判断，
-    // 不能用单期跨度：Q4 单季跨度只有 3 个月）
-    const ann = list.filter(p => spanM(p.fyStart, p.end) >= 11);
-    const fye = ann.length ? ann[ann.length - 1].end.getUTCMonth() + 1 : 12;
+    const anns = list.filter(p => spanM(p.fyStart, p.end) >= 11)
+      .map(p => p.end.getTime()).sort((a, b) => a - b);
+    const lastAnn = anns.length ? anns[anns.length - 1] : null;
+    const fyEndOf = end => {
+      const t = end.getTime();
+      const hit = anns.find(a => a >= t - 20 * DAY);
+      if (hit != null) return new Date(hit);
+      if (lastAnn == null) return null;
+      let e = new Date(lastAnn);
+      for (let i = 0; i < 8 && e.getTime() < t - 20 * DAY; i++) e = addM(e, 12);
+      return e;
+    };
     list.forEach(p => {
-      const m = p.end.getUTCMonth() + 1;
-      const fyYear = p.end.getUTCFullYear() + (m > fye ? 1 : 0);
-      const qi = Math.floor((((m - fye + 11) % 12) / 3)) + 1;
-      const half = qi <= 2 ? 1 : 2;
-      const fy = fye === 12 ? String(fyYear) : 'FY' + String(fyYear).slice(2);
-      p.fye = fye; p.fyYear = fyYear; p.qi = qi;
-      p.label = p.span <= 4.6 ? `${fy}Q${qi}`
-        : p.span <= 8.6 ? `${fy}H${half}`
-          : `${fy}FY`;
+      const fe = fyEndOf(p.end);
+      p.label = calLabel(p.end, p.span);
+      if (fe) {
+        // 距财年截止还有几个月 → 第几季（3 个月一格，四舍五入吸收 52/53 周的几天误差）
+        p.qi = Math.min(4, Math.max(1, 4 - Math.round(spanM(p.end, fe) / 3)));
+        p.fyYear = fe.getUTCFullYear();
+        p.fye = fe.getUTCMonth() + 1;
+        p.fyLabel = `FY${String(p.fyYear).slice(2)}Q${p.qi}`;
+      } else {
+        p.qi = 4; p.fyYear = p.end.getUTCFullYear(); p.fye = 12;
+        p.fyLabel = `FY${String(p.fyYear).slice(2)}Q4`;
+      }
     });
     return list;
   }
@@ -827,16 +863,24 @@ const Live = (() => {
    * 标签按「财年截止月」推算，而不是按自然年——阿里、英伟达的财年与自然年错位，
    * 用自然年会把 FY2025Q1 标成 2024Q1。
    */
-  function nextPeriod(last, step, fye) {
-    const isFyEnd = last.span >= 11 || last.qi >= (step >= 6 ? 2 : 4);
+  /**
+   * 下一期：结束日按月平移（addM 已做月末保护），标签用日历季度，
+   * 财年第几季直接沿着上一期递推，不再用「财年截止月」反算月份——
+   * 财年截止日会摆动的公司（好市多 8/30、9/1 交替）用月份算必错。
+   */
+  function nextPeriod(last, step) {
     const end = addM(last.end, step);
-    const start = isFyEnd ? new Date(last.end.getTime() + DAY) : last.fyStart;
-    const m = end.getUTCMonth() + 1;
-    const fyYear = end.getUTCFullYear() + (m > fye ? 1 : 0);
-    const qi = Math.floor((((m - fye + 11) % 12) / 3)) + 1;
-    const fy = fye === 12 ? String(fyYear) : 'FY' + String(fyYear).slice(2);
-    const label = step <= 4 ? `${fy}Q${qi}` : `${fy}H${qi <= 2 ? 1 : 2}`;
-    return { end, span: step, label, fyYear, fyStart: start, qi, fye, cur: last.cur };
+    let qi, fyYear = last.fyYear || end.getUTCFullYear();
+    if (step >= 12) {
+      qi = 4; fyYear += 1;
+    } else {
+      qi = (last.qi || 4) + (step >= 6 ? 2 : 1);
+      while (qi > 4) { qi -= 4; fyYear += 1; }
+    }
+    return {
+      end, span: step, qi, fyYear, fyStart: last.end, cur: last.cur,
+      label: calLabel(end, step), fyLabel: `FY${String(fyYear).slice(2)}Q${qi}`,
+    };
   }
 
   /**
@@ -849,20 +893,53 @@ const Live = (() => {
   function periodPanel(periods, fund, mkt, rates, quoteCur) {
     let list = (periods || []).filter(p => p.eps != null || p.rev != null).slice(-12);
     if (!list.length) return null;
-    const quarterly = list.filter(p => p.span <= 4.6).length >= Math.min(4, list.length);
+    const shortN = list.filter(p => p.span <= 4.6).length;
+    const halfN = list.filter(p => p.span > 4.6 && p.span <= 8.6).length;
+    let quarterly = shortN >= Math.min(4, list.length);
     /**
-     * 季报公司偶尔会缺一个季度的单季值（东财只有半年累计），算出来的那根柱是半年数，
-     * 和单季柱放在同一张图上，同比会变成「半年 vs 单季」（美团 2026Q4 营收一度是 +53%）。
-     * 既然按季度口径画，就把这类跨度的柱子剔掉，少画一根也不能画错。
+     * 混合披露：港股不少公司只发「半年累计 + 三季报」，没有一季报（美团就是），
+     * 于是同一财年里既有 6 个月的柱也有 3 个月的柱。按季度画会缺掉半年那两根，
+     * 轴上直接出现「2025Q4 → 2026Q3」的断档；这种标的统一退回半年度口径才连续。
      */
-    if (quarterly) list = list.filter(p => p.span <= 4.6);
+    let mixed = false;
+    if (quarterly && halfN > 0) {
+      const perFy = {};
+      list.forEach(p => {
+        const k = String(p.fyYear);
+        perFy[k] = perFy[k] || { q: 0, h: 0 };
+        if (p.span <= 4.6) perFy[k].q += 1;
+        else if (p.span <= 8.6) perFy[k].h += 1;
+      });
+      mixed = Object.keys(perFy).some(k => perFy[k].q > 0 && perFy[k].h > 0);
+    }
+    /**
+     * 口径定下来后只保留该口径的柱，避免「半年 vs 单季」算出 +53% 这种假同比。
+     * 混合披露的标的（美团：半年累计 + 三季报 + 四季报，没有一季报）两种删法都会丢数据，
+     * 索性全部保留——每根柱的标签都写明自己是 H 还是 Q，同比也只在同跨度之间比。
+     */
+    if (!mixed) list = quarterly ? list.filter(p => p.span <= 4.6)
+      : (halfN > 0 ? list.filter(p => p.span > 4.6 && p.span <= 8.6) : list);
     if (!list.length) return null;
     const last = list[list.length - 1];
-    const step = quarterly ? 3 : 6;
+    // 只出年报的公司按年递推，否则会把年度期间贴成半年
+    const step = quarterly ? 3 : (last.span >= 11 ? 12 : 6);
     const fye = last.fye || 12;
 
-    const tail = list.slice(-(quarterly ? 4 : 2));
-    const sumOf = f => tail.every(x => x[f] != null) ? tail.reduce((a, x) => a + x[f], 0) : null;
+    /**
+     * TTM = 从最后一期往前累加，凑满 12 个月为止。
+     * 不能固定取「最后 4 期」：混合披露的标的（美团半年 + 三季 + 四季）最后 4 期是 3+3+6+3，
+     * 累出来是 15 个月，拿它去反推币种、对齐每股口径都会偏。
+     */
+    const ttmSum = f => {
+      let acc = 0, cov = 0;
+      for (let i = list.length - 1; i >= 0 && cov < 11.5; i--) {
+        if (list[i][f] == null) return null;
+        acc += list[i][f];
+        cov += list[i].span;
+      }
+      return cov >= 11.5 ? acc : null;
+    };
+    const sumOf = ttmSum;
 
     // 港股「报表币种」字段不可信（腾讯、阿里、小米实际是人民币），用 TTM 营收比反推
     const sc = (mkt === 'HK' && fund && fund.revT)
@@ -916,47 +993,86 @@ const Live = (() => {
 
     const fwd = [];
     if (fund) {
-      const e1 = conv(fund.fq) * kEps, e2 = conv(fund.nfq) * kEps;
-      const h1 = conv(fund.nfh) * kEps;
-      const h2 = (fund.nfy != null && fund.nfh != null) ? conv(fund.nfy - fund.nfh) * kEps : null;
-      const r1 = conv(fund.fqRev) * kRev, r2 = conv(fund.nfqRev) * kRev;
-      const rh1 = conv(fund.nfhRev) * kRev;
-      const rh2 = (fund.fyRev != null && fund.nfhRev != null) ? conv(fund.fyRev - fund.nfhRev) * kRev : null;
+      /**
+       * 缺失的共识不能直接乘：JS 里 null * k 等于 0，会把「没有共识」变成一根 0% 的柱子
+       * （平安 2026Q4 的营收一度就显示成 0）。先判空，再换算。
+       */
+      const mul = (v, k) => (v == null ? null : v * k);
+      const nz = v => (v != null && isFinite(v) && v !== 0 ? v : null);
+      const e1 = mul(nz(conv(fund.fq)), kEps), e2 = mul(nz(conv(fund.nfq)), kEps);
+      const h1 = mul(nz(conv(fund.nfh)), kEps);
+      const h2 = (fund.nfy != null && fund.nfh != null) ? mul(nz(conv(fund.nfy - fund.nfh)), kEps) : null;
+      const r1 = mul(nz(conv(fund.fqRev)), kRev), r2 = mul(nz(conv(fund.nfqRev)), kRev);
+      const rh1 = mul(nz(conv(fund.nfhRev)), kRev);
+      const rh2 = (fund.fyRev != null && fund.nfhRev != null) ? mul(nz(conv(fund.fyRev - fund.nfhRev)), kRev) : null;
+
+      // 下季共识缺失时，用「本半年 − 本季」补出下季；两季是否同属一个半年，后面还会用财季号再校验一次
+      const e2x = e2 != null ? e2 : sub(h1, e1);
+      const r2x = r2 != null ? r2 : sub(rh1, r1);
 
       // 季度口径：fq 已滚动则用 nfq / (本半年 − nfq) 拼出未来两季
-      const eSeq = quarterly ? pick2(e1, e2, sub(h1, e2)) : pick2(h1, h2, null);
-      const rSeq = quarterly ? pick2(r1, r2, sub(rh1, r2)) : pick2(rh1, rh2, null);
+      const eSeq = quarterly ? pick2(e1, e2x, e2 != null ? sub(h1, e2) : null) : pick2(h1, h2, null);
+      const rSeq = quarterly ? pick2(r1, r2x, r2 != null ? sub(rh1, r2) : null) : pick2(rh1, rh2, null);
+      const d2 = (e2 == null || r2 == null);
 
       // 跳过的季度要压实：fq 被判定为「已披露」时，nfq 就是紧接着的下一期，标签只前进一格
       const pairs = [];
       for (let i = 0; i < 2; i++) {
         if (eSeq[i] == null && rSeq[i] == null) continue;
         // 只有「用半年共识减出来」的那一期才算推算；直接取 nfq 的仍是原始共识
-        pairs.push({ eps: eSeq[i], rev: rSeq[i], derived: i === 1 && (staleFq || !quarterly) });
+        pairs.push({ eps: eSeq[i], rev: rSeq[i], derived: i === 1 && (staleFq || !quarterly || d2) });
       }
       let p = last;
       let prevQi = null;
       pairs.forEach(v => {
-        p = nextPeriod(p, step, fye);
+        const np = nextPeriod(p, step);
         /**
          * 「半年共识 − 单季共识」只有在两季同属一个半年时才成立：
          * 上一期是 Q1 / Q3，减出来的才是同一半年里的 Q2 / Q4。
          * 上一期是 Q4（下一季已经跨进新的半年）时，nfh 里根本没有这一季，减出来的是别的东西，
          * 宁可少画一根柱，也不要把对不上的数字标成「推算」。
+         * 丢弃时不能推进 p：否则下一根补出来的柱子会凭空跳一格（英伟达曾从 2027Q1 跳到 2027Q3）。
          */
-        if (v.derived && quarterly && prevQi != null && prevQi % 2 === 0) { prevQi = p.qi; return; }
+        if (v.derived && quarterly && prevQi != null && prevQi % 2 === 0) return;
+        p = np;
         prevQi = p.qi;
         const t = addM(p.end, -12);
         const base = list.find(x => Math.abs(x.end - t) < 50 * DAY && Math.abs(x.span - p.span) < 2.6);
         fwd.push({
-          label: p.label, end: iso(p.end), eps: v.eps, rev: v.rev,
+          label: p.label, fyLabel: p.fyLabel, end: iso(p.end), eps: v.eps, rev: v.rev,
           yoy: (base && base.eps > 0 && v.eps != null) ? v.eps / base.eps - 1 : null,
           yoyRev: (base && base.rev > 0 && v.rev != null) ? v.rev / base.rev - 1 : null,
-          est: true, derived: v.derived,
+          est: true, derived: v.derived, src: v.derived ? 'half' : 'tv',
         });
       });
+
+      /**
+       * 补完尾部：TradingView 对不少标的（保险、部分银行）只给年度共识，没有季度 / 半年度共识，
+       * 于是表格整片空白。这里用「去年同期 × (1 + 年度共识隐含增速)」补出一到两期，
+       * 同比就等于年度增速，来源标成「年度共识推算」——是推算就说清楚，不是不填。
+       */
+      const gOf = (fy, ttm) => {
+        const v = nz(conv(fy));
+        return (v != null && ttm > 0) ? Math.max(-0.9, Math.min(3, v / ttm - 1)) : null;
+      };
+      const gEps = gOf(fund.fyEps, sumOf('eps'));
+      const gRev = gOf(fund.fyRev, sumOf('rev'));
+      for (let guard = 0; guard < 2 && fwd.length < 2; guard++) {
+        if (gEps == null && gRev == null) break;
+        p = nextPeriod(p, step);
+        const t = addM(p.end, -12);
+        const base = list.find(x => Math.abs(x.end - t) < 50 * DAY && Math.abs(x.span - p.span) < 2.6);
+        const eps = (base && base.eps != null && gEps != null) ? base.eps * (1 + gEps) : null;
+        const rev = (base && base.rev != null && gRev != null) ? base.rev * (1 + gRev) : null;
+        if (eps == null && rev == null) break;
+        fwd.push({
+          label: p.label, fyLabel: p.fyLabel, end: iso(p.end), eps, rev,
+          yoy: eps != null ? gEps : null, yoyRev: rev != null ? gRev : null,
+          est: true, derived: true, src: 'fy',
+        });
+      }
     }
-    return { list, fwd, quarterly, fye, cur: sc };
+    return { list, fwd, quarterly, mixed, fye, cur: sc, step };
   }
 
   /* ---------------- 7. TradingView：一致预期 + 同业 ---------------- */

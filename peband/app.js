@@ -381,9 +381,11 @@ function renderDetail() {
   if (eb) eb.style.display = isIndex ? 'none' : '';
   if (rb) rb.style.display = isIndex ? 'none' : '';
   if (!isIndex) {
-    $('#epsTitle').textContent = '季度 EPS 同比增速' + (S.eps ? `（${S.eps.quarterly ? '单季' : '半年度'}口径 · 财年 ${S.eps.fye === 12 ? '12' : S.eps.fye} 月截止）` : '');
+    const cad = S.eps ? (S.eps.mixed ? '按披露口径，单季与半年混排' : S.eps.quarterly ? '单季口径' : '半年度口径') : '';
+    const subTxt = S.eps ? `（${cad} · 自然年季度${S.eps.fye === 12 ? '' : ` · 财年 ${S.eps.fye} 月截止`}）` : '';
+    $('#epsTitle').textContent = '季度 EPS 同比增速' + subTxt;
     renderYoY('eps');
-    $('#revTitle').textContent = '季度营收同比增速' + (S.eps ? `（${S.eps.quarterly ? '单季' : '半年度'}口径 · 财年 ${S.eps.fye === 12 ? '12' : S.eps.fye} 月截止）` : '');
+    $('#revTitle').textContent = '季度营收同比增速' + subTxt;
     renderYoY('rev');
   }
 
@@ -624,6 +626,18 @@ function renderYoY(kind) {
   const CAP = Math.max(100, Math.min(300, Math.ceil(p90 / 50) * 50));
   const clip = v => (v == null ? null : Math.max(-CAP, Math.min(CAP, v)));
 
+  // 纵轴留 12% 余量：柱子正好顶到轴顶时，柱顶的数值标签会被裁掉（营收图 +10% 就踩过这个坑）
+  const clipped = raw.filter(v => v != null).map(clip);
+  const hi = Math.max(0, ...clipped), lo = Math.min(0, ...clipped);
+  const pad = Math.max(4, (hi - lo) * 0.12);
+  // 刻度取整：不取整会出现 -51% / -38% 这种刻度和不对齐的网格线
+  const rough = Math.max(1, (hi - lo + 2 * pad) / 5);
+  const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+  const nr = rough / mag;
+  const yStep = (nr <= 1 ? 1 : nr <= 2 ? 2 : nr <= 2.5 ? 2.5 : nr <= 5 ? 5 : 10) * mag;
+  const yMax = Math.ceil((hi + pad) / yStep) * yStep;
+  const yMin = lo < 0 ? Math.floor((lo - pad) / yStep) * yStep : 0;
+
   const data = raw.map((v, i) => {
     const est = i >= nAct;
     const up = v != null && v >= 0;
@@ -647,7 +661,7 @@ function renderYoY(kind) {
 
   chart.setOption({
     animation: false,
-    grid: { left: 44, right: 16, top: 26, bottom: labels.length > 14 ? 52 : 32 },
+    grid: { left: 48, right: 16, top: 30, bottom: labels.length > 14 ? 52 : 34 },
     tooltip: {
       trigger: 'axis', axisPointer: { type: 'shadow' },
       backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
@@ -656,7 +670,8 @@ function renderYoY(kind) {
         const i = pp[0].dataIndex, x = all[i];
         const kindTxt = i >= nAct ? (x.derived ? '推算' : '一致预期') : '实际';
         const val = x[vkey];
-        return `<b>${x.label}</b>　<span style="color:#8a94a0">${kindTxt}</span><br/>`
+        const fy = (x.fyLabel && p.fye !== 12) ? ` <span style="color:#8a94a0">${x.fyLabel}</span>` : '';
+        return `<b>${x.label}</b>${fy}　<span style="color:#8a94a0">${kindTxt}</span><br/>`
           + `${cfg.name} ${vkey === 'rev' ? bigNum(val) : fmt(val, 3)} ${esc(p.cur || '')}<br/>`
           + `同比 <b>${x[ykey] == null ? '—' : pctSign(x[ykey])}</b>`
           + (raw[i] != null && Math.abs(raw[i]) > CAP ? '<br/><span style="color:#8a94a0">柱子已截断显示</span>' : '');
@@ -669,7 +684,7 @@ function renderYoY(kind) {
       axisTick: { show: false },
     },
     yAxis: {
-      type: 'value',
+      type: 'value', min: yMin, max: yMax, interval: yStep,
       axisLabel: { color: '#6b7580', fontSize: 10, formatter: v => v + '%' },
       splitLine: { lineStyle: { color: '#eef1f4' } },
       axisLine: { show: false }, axisTick: { show: false },
@@ -683,17 +698,26 @@ function renderYoY(kind) {
   $(cfg.legend).innerHTML = `
     <span><i style="background:#c8322b"></i>同比增长</span>
     <span><i style="background:#1f8a5f"></i>同比下降</span>
-    <span><i style="background:rgba(200,50,43,.28);border:1px dashed #c8322b"></i>虚线 = 一致预期${fwdList.length ? '（' + fwdList.length + ' 期）' : '（暂无共识）'}</span>`;
+    <span><i style="background:rgba(200,50,43,.28);border:1px dashed #c8322b"></i>虚线 = 一致预期${fwdList.length ? '（' + fwdList.length + ' 期' + (fwdList.some(f => f.derived) ? '，含推算' : '') + '）' : '（暂无共识）'}</span>`;
 
   if (box) {
-    box.innerHTML = fwdList.length ? `<table class="mini">
-      <thead><tr><th>预期期间</th><th class="num">${cfg.name}（${esc(p.cur || '')}）</th><th class="num">同比</th><th>来源</th></tr></thead>
-      <tbody>${fwdList.map(f => `<tr>
+    const showFy = p.fye !== 12;
+    const head = `<thead><tr><th>预期期间</th>${showFy ? '<th>财年</th>' : ''}`
+      + `<th class="num">${cfg.name}（${esc(p.cur || '')}）</th><th class="num">同比</th><th>来源</th></tr></thead>`;
+    // 该口径有值的期才进表；缺的那期用一行小字说明，既不整表消失、也不留一整行「—」
+    const rows = p.fwd.filter(f => f[vkey] != null);
+    const gap = p.fwd.length - rows.length;
+    box.innerHTML = rows.length ? `<table class="mini">${head}<tbody>${rows.map(f => `<tr>
         <td>${esc(f.label)}</td>
+        ${showFy ? `<td class="muted">${esc(f.fyLabel || '')}</td>` : ''}
         <td class="num">${vkey === 'rev' ? bigNum(f[vkey]) : fmt(f[vkey], 3)}</td>
         <td class="num ${f[ykey] == null ? '' : f[ykey] >= 0 ? 'up' : 'down'}">${f[ykey] == null ? '—' : pctSign(f[ykey])}</td>
-        <td class="muted">${f.derived ? '半年共识推算' : 'TradingView 共识'}</td>
-      </tr>`).join('')}</tbody></table>` : '';
+        <td class="muted">${f.src === 'fy' ? '年度共识推算' : f.derived ? '半年共识推算' : 'TradingView 共识'}</td>
+      </tr>`).join('')}</tbody></table>`
+      : `<div class="fwd-empty">TradingView 暂无该口径的一致预期，图上只画实际值</div>`;
+    if (rows.length && gap > 0) {
+      box.insertAdjacentHTML('beforeend', `<div class="fwd-note">另有 ${gap} 期只有另一口径的共识，未列入本表</div>`);
+    }
   }
 }
 
