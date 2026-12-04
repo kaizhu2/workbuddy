@@ -277,7 +277,7 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
   <h1>输入代码，看这只票最近在发生什么</h1>
   <p class="sub">A 股 / 港股 / 美股统一入口。<b>输入代码点击查询后实时抓取</b>该公司<b>近 180 天的全部公告</b>（A股·港股走东方财富公告中心、美股走 SEC EDGAR，浏览器直连），
     按<b>回购、增持、减持、业绩、股权激励</b>等类别自动标注，并用颜色区分<b>重要 / 普通 / 常规</b>；
-    港股的<b>权益披露</b>来自每日云端更新的重点池；抓取结果存本地缓存（6 小时内复用），点击任意一条直接打开原文（PDF 或 SEC 原文页）。</p>
+    港股权益披露(DI)仅随每日云端更新覆盖重点池；抓取结果存本地缓存（6 小时内复用），点击任意一条直接打开原文（PDF 或 SEC 原文页）。</p>
 
   <div class="card qbox">
     <div style="position:relative">
@@ -903,11 +903,18 @@ async function liveFetchEM(mk, code, onMsg){
   const annType = mk === 'A' ? 'A' : 'H';
   const frm = new Date(Date.now() - LIVE_DAYS*864e5).toISOString().slice(0,10);
   const out = [];
+  let netErr = null;
   for (let page = 1; page <= 25; page++){
     if (onMsg) onMsg(`东财公告中心 第 ${page} 页（已取 ${out.length} 条）`);
     const u = 'https://np-anotice-stock.eastmoney.com/api/security/ann?page_size=50&page_index=' + page
       + '&ann_type=' + annType + '&client_source=web&stock_list=' + encodeURIComponent(code) + '&f_node=0&s_node=0';
-    const d = await fetchJSON(u);
+    let d;
+    try { d = await fetchJSON(u); }
+    catch(e){
+      // 已抓到部分页就用部分结果；首页就失败才向上抛（走存量兜底）
+      if (out.length) { netErr = e; break; }
+      throw e;
+    }
     const arr = (d.data && d.data.list) || [];
     if (!arr.length) break;
     for (const a of arr){
@@ -928,6 +935,7 @@ async function liveFetchEM(mk, code, onMsg){
     if (oldest && oldest < frm) break;
     if (arr.length < 50) break;
   }
+  out._partial = !!netErr;
   return out;
 }
 
@@ -1035,16 +1043,16 @@ async function liveRefresh(key){
   if (cached && (Date.now() - cached.ts < LIVE_TTL)){
     const mins = Math.max(1, Math.round((Date.now() - cached.ts) / 60000));
     renderOne();
-    liveNote(`✔ 显示近 180 天 <b>${cached.evts.length}</b> 条（${mins} 分钟前实时抓取，本地缓存）。
+    liveNote(`✔ 显示近 180 天公告 <b>${cached.evts.length}</b> 条（${mins} 分钟前实时抓取，本地缓存）。
       <a id="liveRe" style="cursor:pointer;text-decoration:underline;font-weight:600">重新抓取</a>`, 'ok');
     const re = $('#liveRe');
     if (re) re.onclick = () => { delete LIVE[key]; saveLive(); liveRefresh(key); };
     return;
   }
-  liveNote('<span class="loading"></span> 正在实时抓取近 180 天的公告与权益披露…');
+  liveNote('<span class="loading"></span> 正在实时抓取近 180 天的公告…');
   const t0 = Date.now();
   try{
-    let evts, srcName;
+    let evts, srcName, partial = false;
     if (mk === 'US'){
       const cik = LIVE_IDS.US[code];
       if (!cik) throw new Error('SEC CIK 未收录（名录外美股暂无实时通道）');
@@ -1053,6 +1061,7 @@ async function liveRefresh(key){
     } else {
       srcName = '东方财富公告中心';
       evts = await liveFetchEM(mk, code, m => liveNote('<span class="loading"></span> ' + m));
+      partial = !!evts._partial;
     }
     evts.sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
     LIVE[key] = {ts: Date.now(), evts};
@@ -1060,8 +1069,18 @@ async function liveRefresh(key){
     renderOne();
     let extra = '';
     if (mk === 'HK' && !(BYCODE[key]||[]).some(e=>e.k==='di'))
-      extra = '<br><span style="color:var(--ink3)">港交所权益披露(DI)无浏览器直连通道，仅覆盖每日云端更新的重点池；上方公告已含「披露易」全部公告（180 天）。</span>';
-    liveNote(`✔ 实时抓取完成：近 180 天 <b>${evts.length}</b> 条，来自${srcName}，耗时 ${Math.round((Date.now()-t0)/1000)} 秒。${extra}`, 'ok');
+      extra = '<br><span style="color:var(--ink3)">港股权益披露(DI)无浏览器直连通道，仅覆盖每日云端更新的重点池；上方为「披露易」全部公告（180 天）。</span>';
+    if (!evts.length){
+      liveNote(`⚠ ${srcName}返回 0 条（可能被临时限流）。点
+        <a id="liveRetry" style="cursor:pointer;text-decoration:underline;font-weight:600">重试</a>，或稍后再试。`, 'err');
+      const rt = $('#liveRetry');
+      if (rt) rt.onclick = () => { delete LIVE[key]; saveLive(); liveRefresh(key); };
+      return;
+    }
+    if (partial)
+      liveNote(`✔ 抓取到近 180 天 <b>${evts.length}</b> 条（来自${srcName}），中途网络中断只取到部分。${extra}`, 'ok');
+    else
+      liveNote(`✔ 实时抓取完成：近 180 天 <b>${evts.length}</b> 条公告，来自${srcName}，耗时 ${Math.round((Date.now()-t0)/1000)} 秒。${extra}`, 'ok');
   }catch(err){
     renderOne();
     liveNote(`⚠ 实时抓取失败（${esc(String(err && err.message || err)).slice(0,90)}），以下为库内存量数据。
