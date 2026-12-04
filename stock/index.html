@@ -310,7 +310,15 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 </div>
 
 <script src="vendor/echarts.min.js"></script>
+<script src="live_config.js"></script>
+<script src="live_data.js"></script>
 <script src="data.js"></script>
+<script>
+/* 引导：localStorage 里由「更新数据」按钮生成的实时数据比仓库快照新时，优先使用 */
+window.MN_DATA = LiveData.pickBootstrap(window.MN_DATA);
+</script>
+<script src="live_engine.js"></script>
+<script src="live_update.js"></script>
 <script>
 /* ============================================================
    0. 数据解码
