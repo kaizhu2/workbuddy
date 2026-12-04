@@ -2615,7 +2615,8 @@
       '<td class="mut" style="white-space:nowrap">' + esc(e.date.slice(5)) + ' ' + esc(e.time || '') + '</td>' +
       '<td>' + (e.region === '中国' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') + '</td>' +
       '<td><b style="font-size:12.5px">' + esc(e.title) + '</b>' +
-      (e.impl ? '<div class="sub2" style="text-transform:none;letter-spacing:0">' + esc(e.impl) + '</div>' : '') + '</td>' +
+      (e.impl || e.note ? '<div class="sub2" style="text-transform:none;letter-spacing:0">' +
+        esc((e.note ? e.note + ' · ' : '') + (e.impl || '')) + '</div>' : '') + '</td>' +
       '<td class="mut" style="white-space:nowrap">' + '★'.repeat(e.star) + '<span class="mut">' + '☆'.repeat(3 - e.star) + '</span></td>' +
       '<td class="num">' + v1(e.former) + '</td>' +
       '<td class="num"><b>' + (isNum(e.fcst) ? nf(e.fcst, 2) : '<span class="mut">—</span>') + '</b></td>' +
