@@ -18,8 +18,8 @@
     <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>港股通持股看板</span></a>
     <nav id="nav">
       <a href="#query" class="on">持仓查询</a>
-      <a href="#sig">板块意义</a>
       <a href="#strategy">策略与回测</a>
+      <a href="#sig">板块意义</a>
       <a href="#data">数据说明</a>
     </nav>
     <div class="sp"></div>
@@ -99,32 +99,28 @@
 
       <div class="sh" style="margin-top:26px"><span class="en">01b / Southbound Net Flow</span><h3>南向整体净流入 · 每日柱状 + 累计折线</h3><div class="line"></div></div>
       <p class="sub">跟随上方<b>时间滑块</b>的窗口：柱状=全标的口径每日净流入（亿港元，红入绿出），折线=窗口内累计净流入。
-      下方表格为窗口内 <b>GICS 二级行业</b>的累计净流入，<b>从多到少</b>排序。</p>
+      下方表格为窗口内 <b>GICS 一级 / 二级行业</b>的累计净流入，<b>从多到少</b>排序（可切换层级）。</p>
       <div id="flowChart" style="height:320px"></div>
+      <div class="ctl-row two" style="margin-top:10px">
+        <div class="field">
+          <label>净流入表行业层级</label>
+          <div class="checks">
+            <label class="ck"><input type="radio" name="flowLvl" value="2" checked> GICS 二级行业</label>
+            <label class="ck"><input type="radio" name="flowLvl" value="1"> GICS 一级行业（含 ETF）</label>
+          </div>
+        </div>
+        <div class="field">
+          <label>操作提示</label>
+          <div class="hint" style="margin-top:6px">表格按累计净流入<b>从多到少</b>排序；<b>点击行业名称</b>展开成分股明细（中文简称 + 港股通持仓比例，按总市值降序）。</div>
+        </div>
+      </div>
       <div id="flowTable" class="tw" style="margin-top:12px"></div>
-
-      <div class="sh" style="margin-top:26px"><span class="en">01c / Sector Flow</span><h3>时间窗口内 GICS 一级行业累计净流入</h3><div class="line"></div></div>
-      <p class="sub">按上方滑块选择的时间窗口，汇总每个 <b>GICS Sector 一级行业</b>的累计净流入，按流入降序排列。</p>
-      <div id="secFlowTable" class="tw"></div>
     </div>
   </section>
 
-  <!-- ============ 02 板块意义 ============ -->
-  <section id="sig">
-    <div class="sh"><span class="en">02 / Which Sectors Matter</span><h2>板块意义评估 · 按 GICS 二级行业</h2><div class="line"></div></div>
-    <p class="sub">判断口径（模型化重估）：<b>①南向持仓占比</b>（话语权）、<b>②覆盖个股数</b>、
-    <b>③行业模型样本外 IC</b>——每个二级行业用<b>板块自身的事件数据</b>训练岭回归模型（持仓 + 增减持 + 价格动量特征），
-    以时间序列交叉验证的样本外预测 IC 衡量南向数据的<b>信息含量</b>、<b>④板块体量</b>。
-    综合评分给出「显著 / 中等 / 较弱」。</p>
-    <div class="panel pad">
-      <div class="tw"><table class="itab" id="sigTable"></table></div>
-      <div class="note-box" id="sigNote"></div>
-    </div>
-  </section>
-
-  <!-- ============ 03 策略与回测 ============ -->
+  <!-- ============ 02 策略与回测 ============ -->
   <section id="strategy">
-    <div class="sh"><span class="en">03 / Strategy & Backtest</span><h2>交易策略 · 10 条高置信建议</h2><div class="line"></div></div>
+    <div class="sh"><span class="en">02 / Strategy & Backtest</span><h2>交易策略 · 10 条高置信建议</h2><div class="line"></div></div>
     <p class="sub">策略：<b>用过去 90 个交易日</b>的南向持仓与增减持数据（+价格动量）滚动训练<b>岭回归模型</b>——
     每 10 个交易日用最近 90 天已实现样本重新估计权重，再对当日全截面样本外打分。
     滚动 OOS IC 为负（南向追高效应），故<b>反向使用</b>：持有模型看空侧、回避/做空模型看多侧，并以多空对冲组合检验回测。</p>
@@ -137,6 +133,36 @@
         <div id="btStat" class="ibox"><div class="l">回测摘要</div><div class="v" id="btStatV">—</div><div class="s" id="btStatS"></div></div>
       </div>
       <div class="tw" style="margin-top:12px"><table class="itab" id="btTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ 03 板块意义 ============ -->
+  <section id="sig">
+    <div class="sh"><span class="en">03 / Which Sectors Matter</span><h2>板块意义评估 · 按 GICS 二级行业</h2><div class="line"></div></div>
+    <p class="sub">判断口径（模型化重估）：<b>①南向持仓占比</b>（话语权）、<b>②覆盖个股数</b>、
+    <b>③行业模型样本外 IC</b>——每个二级行业用<b>板块自身的事件数据</b>训练岭回归模型（持仓 + 增减持 + 价格动量特征），
+    以时间序列交叉验证的样本外预测 IC 衡量南向数据的<b>信息含量</b>、<b>④板块体量</b>。
+    综合评分给出「显著 / 中等 / 较弱」。默认按<b>信号-收益相关（|IC|）</b>从大到小排序，可用下方按键筛选评级、切换一/二级行业视角。</p>
+    <div class="panel pad">
+      <div class="ctl-row two" style="margin-bottom:14px">
+        <div class="field">
+          <label>行业层级</label>
+          <div class="checks">
+            <label class="ck"><input type="radio" name="sigLvl" value="2" checked> GICS 二级行业</label>
+            <label class="ck"><input type="radio" name="sigLvl" value="1"> GICS 一级行业（二级聚合）</label>
+          </div>
+        </div>
+        <div class="field">
+          <label>评级筛选</label>
+          <div class="checks" id="sigFilters">
+            <label class="ck"><input type="checkbox" data-g="显著" checked> 显著</label>
+            <label class="ck"><input type="checkbox" data-g="中等" checked> 中等</label>
+            <label class="ck"><input type="checkbox" data-g="较弱" checked> 较弱</label>
+          </div>
+        </div>
+      </div>
+      <div class="tw"><table class="itab" id="sigTable"></table></div>
+      <div class="note-box" id="sigNote"></div>
     </div>
   </section>
 

@@ -14,6 +14,11 @@ let updCache = null;        // localStorage 增量 {dates:[...], ratio:{}, share
 const SKEY = "hkconnect_ui_v1";   // 查询状态持久化 key
 let stateReady = false;           // 恢复完成前不写入，避免初始化覆盖已存状态
 
+/* ---------- 层级/筛选控件状态 ---------- */
+function flowLvl() { const r = document.querySelector('input[name="flowLvl"]:checked'); return r ? +r.value : 2; }
+function sigLvl() { const r = document.querySelector('input[name="sigLvl"]:checked'); return r ? +r.value : 2; }
+function sigFilter() { return [...document.querySelectorAll("#sigFilters input:checked")].map(x => x.dataset.g); }
+
 /* ---------- 查询状态持久化: 刷新/重开后恢复上次查询 ---------- */
 function saveState() {
   if (!stateReady) return;
@@ -25,6 +30,7 @@ function saveState() {
       secs: [...sectorsSel], inds: [...industriesSel],
       d0: ds[+$("dStart").value] || null, d1: ds[+$("dEnd").value] || null,
       tg: ids.map(id => $(id) ? $(id).checked : true),
+      fl: flowLvl(), sl: sigLvl(), sf: sigFilter(),
     }));
   } catch (e) { }
 }
@@ -41,6 +47,10 @@ function restoreState() {
   // 显示开关
   const ids = ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"];
   (st.tg || []).forEach((v, k) => { if (ids[k] && $(ids[k])) $(ids[k]).checked = !!v; });
+  // 行业层级 / 评级筛选
+  if (st.fl) { const r = document.querySelector(`input[name="flowLvl"][value="${st.fl}"]`); if (r) r.checked = true; }
+  if (st.sl) { const r = document.querySelector(`input[name="sigLvl"][value="${st.sl}"]`); if (r) r.checked = true; }
+  if (Array.isArray(st.sf) && st.sf.length) document.querySelectorAll("#sigFilters input").forEach(x => { x.checked = st.sf.includes(x.dataset.g); });
   // 滑块按日期字符串定位（数据更新后索引会漂移，用日期更稳）
   const ds = allDates();
   const idx = d => ds.indexOf(d);
@@ -242,7 +252,7 @@ function syncSliders() {
   if (a > b) { [a, b] = [b, a]; $("dStart").value = a; $("dEnd").value = b; }
   $("dStartLabel").textContent = allDates()[a];
   $("dEndLabel").textContent = allDates()[b];
-  renderFlow(); renderSectorFlow();
+  renderFlow();
   saveState();
 }
 function dateWindow() {
@@ -386,74 +396,132 @@ function renderFlow() {
   if (!valid.length) { $("flowTable").innerHTML = ""; return; }
   const total = valid.reduce((a, o) => a + o.v, 0);
   const inDays = valid.filter(o => o.v > 0).length;
-  // GICS 二级行业累计净流入表 (从多到少)
+  // GICS 行业累计净流入表 (一级/二级可切换, 从多到少, 点击展开成分股)
   const IND2SEC = {};
   META.stocks.forEach(m => { if (m.i) IND2SEC[m.i] = m.s || "其他"; });
+  const lvl = flowLvl();
   const known = SECTOR.sectors.concat(["ALL", "ETF"]);
-  const inds = Object.keys(SECTOR.sector).filter(k => !known.includes(k)).map(k => {
+  let groups;
+  if (lvl === 1) {
+    groups = SECTOR.sectors.filter(s => SECTOR.sector[s]).concat(SECTOR.sector["ETF"] ? ["ETF"] : []);
+  } else {
+    groups = Object.keys(SECTOR.sector).filter(k => !known.includes(k));
+  }
+  const list = groups.map(k => {
     const g = SECTOR.sector[k] || {};
     const f = padFlow(g.flow).slice(i0, i1 + 1);
     const icum = f.reduce((a, b) => a + (b || 0), 0);
     const ir5 = f.slice(-5).reduce((a, b) => a + (b || 0), 0);
     const ival = (g.val || [])[Math.min(i1, (g.val || []).length - 1)];
-    return { k, sec: IND2SEC[k] || "其他", icum, ir5, ival };
+    return { k, sec: k === "ETF" ? "—" : (IND2SEC[k] || "其他"), icum, ir5, ival };
   }).filter(o => (o.ival || 0) > 0 || Math.abs(o.icum) > 0.5);
-  inds.sort((a, b) => b.icum - a.icum);
-  const rows = inds.map(o => `<tr><td><b>${o.k}</b></td><td>${o.sec}</td>
+  list.sort((a, b) => b.icum - a.icum);
+  const parts = [];
+  list.forEach(o => {
+    const exp = expandedInds.has(o.k);
+    parts.push(`<tr><td><b class="indlink" data-k="${o.k}">${o.k}</b> <span class="arr">${exp ? "▾" : "▸"}</span></td><td>${o.sec}</td>
     <td class="${cls(o.icum)}"><b>${(o.icum > 0 ? "+" : "") + fmtN(o.icum, 1)} 亿</b></td>
     <td>${fmtN(total ? o.icum / total * 100 : 0, 1)}%</td>
     <td class="${cls(o.ir5)}">${(o.ir5 > 0 ? "+" : "") + fmtN(o.ir5, 1)} 亿</td>
     <td>${fmtN(o.ival, 0)}</td>
-    <td class="${cls(o.icum)}">${o.icum > 0 ? "净流入" : o.icum < 0 ? "净流出" : "持平"}</td></tr>`).join("");
-  $("flowTable").innerHTML = `<table class="itab"><thead><tr><th>GICS 二级行业</th><th>一级</th><th>窗口累计净流入</th><th>占全体比例</th><th>近5日净流入</th><th>期末持仓市值(亿)</th><th>方向</th></tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><td colspan="2">全体合计（${inds.length} 个二级行业）</td><td class="${cls(total)}"><b>${(total > 0 ? "+" : "") + fmtN(total, 0)} 亿</b></td><td>100%</td><td colspan="3">窗口 ${x[0]} ~ ${x[x.length - 1]} · 净流入天数 ${fmtN(inDays / valid.length * 100, 0)}%</td></tr></tfoot></table>`;
+    <td class="${cls(o.icum)}">${o.icum > 0 ? "净流入" : o.icum < 0 ? "净流出" : "持平"}</td></tr>`);
+    parts.push(`<tr class="subrow" data-for="${o.k}" style="display:${exp ? "" : "none"}"><td colspan="7"><div class="subwrap">${exp ? subHtml(o, lvl, i1) : ""}</div></td></tr>`);
+  });
+  $("flowTable").innerHTML = `<table class="itab"><thead><tr><th>${lvl === 2 ? "GICS 二级行业" : "GICS 一级行业"}</th><th>一级</th><th>窗口累计净流入</th><th>占全体比例</th><th>近5日净流入</th><th>期末持仓市值(亿)</th><th>方向</th></tr></thead><tbody>${parts.join("")}</tbody>
+    <tfoot><tr><td colspan="2">全体合计（${list.length} 个${lvl === 2 ? "二级" : "一级"}行业${lvl === 1 ? " + ETF" : ""}）</td><td class="${cls(total)}"><b>${(total > 0 ? "+" : "") + fmtN(total, 0)} 亿</b></td><td>100%</td><td colspan="3">窗口 ${x[0]} ~ ${x[x.length - 1]} · 净流入天数 ${fmtN(inDays / valid.length * 100, 0)}%</td></tr></tfoot></table>`;
 }
 
-/* ---------- 时间窗口内 GICS 一级行业累计净流入 ---------- */
-function renderSectorFlow() {
-  if (!SECTOR) return;
-  const [i0, i1] = dateWindow();
-  const ds = allDates();
-  const list = (SECTOR.sectors || []).map(s => {
-    const g = SECTOR.sector[s] || {};
-    const f = padFlow(g.flow).slice(i0, i1 + 1);
-    const cum = f.reduce((a, b) => a + (b || 0), 0);
-    const r5 = f.slice(-5).reduce((a, b) => a + (b || 0), 0);
-    const val = (g.val || [])[Math.min(i1, (g.val || []).length - 1)];
-    return { s, cum, r5, val };
+/* ---------- 行业展开: 成分明股明细 ---------- */
+const expandedInds = new Set();
+function industryStocks(level, key, i1) {
+  const arr = [];
+  stockMeta.forEach(m => {
+    const hit = level === 1 ? m.s === key : m.i === key;
+    if (!hit) return;
+    const r = mergeArr("ratio", m.c), s = mergeArr("shares", m.c), p = mergeArr("close", m.c);
+    let ri = null, si = null;
+    for (let j = Math.min(i1, r.length - 1); j >= 0; j--) {
+      if (r[j] !== null && r[j] !== undefined) { ri = r[j]; si = s[j]; break; }
+    }
+    const pi = p[Math.min(i1, p.length - 1)];
+    let mc = null, held = null;
+    if (si && pi) {
+      held = si * pi / 1e8;
+      if (ri > 0) mc = held / (ri / 100);   // 总市值 = 南向持股/持仓比例 × 价格
+    }
+    arr.push({ c: m.c, n: m.n, r: ri, mc, held });
   });
-  list.sort((a, b) => b.cum - a.cum);
-  const tot = list.reduce((a, o) => a + o.cum, 0);
-  const rows = list.map(o => `<tr><td><b>${o.s}</b></td>
-    <td class="${cls(o.cum)}"><b>${(o.cum > 0 ? "+" : "") + fmtN(o.cum, 0)} 亿</b></td>
-    <td>${fmtN(tot ? o.cum / tot * 100 : 0, 1)}%</td>
-    <td class="${cls(o.r5)}">${(o.r5 > 0 ? "+" : "") + fmtN(o.r5, 1)} 亿</td>
-    <td>${fmtN(o.val, 0)}</td>
-    <td class="${cls(o.cum)}">${o.cum > 0 ? "净流入" : o.cum < 0 ? "净流出" : "持平"}</td></tr>`).join("");
-  $("secFlowTable").innerHTML = `<table class="itab"><thead><tr><th>GICS 一级行业</th><th>窗口累计净流入</th><th>占全体比例</th><th>近5日净流入</th><th>期末持仓市值(亿)</th><th>方向</th></tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><td>全体合计</td><td class="${cls(tot)}"><b>${(tot > 0 ? "+" : "") + fmtN(tot, 0)} 亿</b></td><td>100%</td><td colspan="3">窗口 ${ds[i0]} ~ ${ds[i1]}</td></tr></tfoot></table>`;
+  arr.sort((a, b) => (b.mc === null ? -1 : b.mc) - (a.mc === null ? -1 : a.mc));
+  return arr;
+}
+function subHtml(o, level, i1) {
+  const stocks = industryStocks(level, o.k, i1);
+  if (!stocks.length) return '<span class="hint">无成分股</span>';
+  return `<table class="itab"><thead><tr><th>简称</th><th>代码</th><th>港股通持仓比例</th><th>总市值(亿港元)</th><th>持仓市值(亿)</th></tr></thead><tbody>` +
+    stocks.map(x => `<tr><td>${x.n}</td><td class="num">${x.c}</td><td>${x.r === null ? "—" : fmtN(x.r, 2) + "%"}</td><td>${x.mc === null ? "—" : fmtN(x.mc, 0)}</td><td>${x.held === null ? "—" : fmtN(x.held, 1)}</td></tr>`).join("") +
+    `</tbody></table>`;
 }
 
 /* ---------- 板块意义表 ---------- */
+function gradeJS(r) {
+  let sc = 0;
+  if (r.own >= 10) sc += 2; else if (r.own >= 5) sc += 1;
+  if (r.cov >= 8) sc += 1;
+  if (r.corr !== null && Math.abs(r.corr) > 0.10) sc += 3;
+  else if (r.corr !== null && Math.abs(r.corr) > 0.05) sc += 2;
+  else if (r.corr !== null && Math.abs(r.corr) > 0.02) sc += 1;
+  if (r.val >= 500) sc += 1;
+  if ((r.nev || 0) >= 400) sc += 1;
+  return sc >= 6 ? "显著" : (sc >= 3 ? "中等" : "较弱");
+}
 function renderSig() {
   if (!ANA || !ANA.significance) return;
-  const rows = ANA.significance.map(r => {
+  const lvl = sigLvl();
+  let list;
+  if (lvl === 2) {
+    list = ANA.significance.map(r => ({ ...r }));
+  } else {
+    // 一级行业: 二级聚合 (IC 按事件数加权)
+    const bySec = {};
+    ANA.significance.forEach(r => {
+      const g = bySec[r.sector] || (bySec[r.sector] = { i: r.sector, n: 0, cov: 0, val: 0, nev: 0, flow20: 0, _wo: 0, _ic: [] });
+      g.n += r.n; g.cov += r.cov; g.val += r.val; g.nev += r.nev; g.flow20 += r.flow20;
+      g._wo += r.own * (r.val || 0);
+      if (r.corr !== null && r.corr !== undefined) g._ic.push([r.corr, r.nev || 1]);
+    });
+    list = Object.values(bySec).map(g => {
+      const wsum = g._ic.reduce((a, x) => a + x[0] * x[1], 0), wtot = g._ic.reduce((a, x) => a + x[1], 0);
+      const r = { i: g.i, sector: "", n: g.n, cov: g.cov, val: g.val, nev: g.nev, flow20: g.flow20,
+        own: g.val ? g._wo / g.val : 0, corr: wtot ? wsum / wtot : null };
+      r.grade = gradeJS(r);
+      return r;
+    });
+  }
+  const allow = sigFilter();
+  list = list.filter(r => allow.includes(r.grade));
+  // 默认排序: 信号-收益相关强度 |IC| 从大到小, 其次持仓占比
+  list.sort((a, b) => {
+    const ca = a.corr === null ? -9 : Math.abs(a.corr), cb = b.corr === null ? -9 : Math.abs(b.corr);
+    return cb - ca || b.own - a.own;
+  });
+  const rows = list.map(r => {
     const g = r.grade === "显著" ? "g3" : r.grade === "中等" ? "g2" : "g1";
-    return `<tr><td><b>${r.i}</b></td><td>${r.sector}</td><td>${r.n}</td>
+    return `<tr><td><b>${r.i}</b></td><td>${lvl === 2 ? r.sector : "—"}</td><td>${r.n}</td>
       <td>${fmtN(r.own)}%</td><td>${r.cov}</td><td>${fmtN(r.val, 0)}</td>
       <td>${r.nev === undefined ? "—" : fmtN(r.nev, 0)}</td>
       <td class="${cls(r.flow20)}">${fmtN(r.flow20, 1)}</td>
       <td>${r.corr === null ? "—" : fmtN(r.corr, 3)}</td>
       <td><span class="tag ${g}">${r.grade}</span></td></tr>`;
   }).join("");
-  $("sigTable").innerHTML = `<thead><tr><th>二级行业 (GICS口径)</th><th>一级</th><th>个股数</th><th>平均持仓比例</th><th>覆盖(>1%)</th><th>持仓市值(亿)</th><th>事件数</th><th>近20日净流入(亿)</th><th>行业模型样本外IC</th><th>评级</th></tr></thead><tbody>${rows}</tbody>`;
+  $("sigTable").innerHTML = `<thead><tr><th>${lvl === 2 ? "二级行业 (GICS口径)" : "一级行业 (二级聚合)"}</th><th>一级</th><th>个股数</th><th>平均持仓比例</th><th>覆盖(>1%)</th><th>持仓市值(亿)</th><th>事件数</th><th>近20日净流入(亿)</th><th>行业模型样本外IC</th><th>评级</th></tr></thead><tbody>${rows}</tbody>`;
   const strong = ANA.significance.filter(r => r.grade === "显著").slice(0, 6).map(r => r.i);
   const weak = ANA.significance.filter(r => r.grade === "较弱").slice(0, 6).map(r => r.i);
+  const lvlNote = lvl === 1 ? `<br><b>一级视角：</b>指标由下辖二级行业聚合（持仓市值加权平均持仓比例、事件数加权平均 IC、个股数/市值/净流入求和），评级按聚合后指标重算。` : "";
   $("sigNote").innerHTML = `<b>重估方法：</b>每个二级行业用<b>板块自身事件数据</b>训练岭回归模型（特征=持仓比例、持仓市值、1/5/30/90日相对增减持、5/20/60日价格动量；目标=未来20日收益），
     按 50/50 与 66/34 两折做时间序列交叉验证，取样本外预测 IC（ Spearman 秩相关）作为南向数据在该板块的<b>信息含量</b>度量。|IC| 越大说明南向持仓/流向数据对该板块未来收益的定价贡献越可预测。
     <br><b>结论：</b>显著板块：<b>${strong.join("、") || "—"}</b>（持仓占比高、覆盖广、行业模型样本外 IC 大——南向数据的预测价值真实存在）。
     ${weak.length ? `较弱板块：<b>${weak.join("、")}</b> 等——南向占比低或事件样本少，行业模型样本外 IC ≈ 0，其定价更多由外资与公司行为主导，南向数据参考意义不大。` : ""}
-    <br>IC 正负均可使用（正=顺势可预测，负=反向可预测）；小行业 IC 波动大，评级同时要求覆盖与事件数。`;
+    <br>IC 正负均可使用（正=顺势可预测，负=反向可预测）；小行业 IC 波动大，评级同时要求覆盖与事件数。${lvlNote}`;
 }
 
 /* ---------- 策略与回测 (90天滚动训练模型) ---------- */
@@ -495,7 +563,7 @@ function renderStrategy() {
 
   // 回测曲线: 反向多头 / 多空对冲 / 基准
   const cv = ANA.curve;
-  const btc = echarts.init($("btChart"));
+  const btc = getChart($("btChart"));
   btc.setOption({
     backgroundColor: "transparent", animation: false,
     tooltip: { trigger: "axis" },
@@ -625,12 +693,23 @@ function initNav() {
   $("btnUpdate").onclick = doUpdate;
   $("updFold").onclick = () => $("updLog").classList.toggle("open");
   ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"].forEach(id => $(id).onchange = () => { renderChart(); saveState(); });
+  document.querySelectorAll('input[name="flowLvl"]').forEach(r => r.onchange = () => { renderFlow(); saveState(); });
+  document.querySelectorAll('input[name="sigLvl"]').forEach(r => r.onchange = () => { renderSig(); saveState(); });
+  document.querySelectorAll("#sigFilters input").forEach(x => x.onchange = () => { renderSig(); saveState(); });
+  // 行业名称点击展开/收起成分股
+  $("flowTable").addEventListener("click", e => {
+    const el = e.target.closest(".indlink");
+    if (!el) return;
+    const k = el.dataset.k;
+    expandedInds.has(k) ? expandedInds.delete(k) : expandedInds.add(k);
+    renderFlow();
+  });
   window.addEventListener("resize", () => chart && chart.resize());
   await loadAll();
   initStockInput(); initCategoryChecks(); initSliders(); initNav();
   const restored = restoreState();
   stateReady = true; saveState();
   renderKPI(); renderSig(); renderStrategy(); renderChart();
-  renderFlow(); renderSectorFlow();
+  renderFlow();
   if (restored) toast("已恢复上次的查询内容");
 })();

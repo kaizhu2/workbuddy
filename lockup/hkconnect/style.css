@@ -106,3 +106,12 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
 footer{border-top:1px solid var(--line);margin-top:30px;padding:22px 0 30px;color:var(--ink3);font-size:12px;text-align:center}
 .upd-ok{color:var(--down);font-weight:600}
 .upd-err{color:var(--up);font-weight:600}
+
+/* 行业展开明细 */
+.indlink { cursor: pointer; color: #2b5f8a; border-bottom: 1px dashed #8aa4bd; }
+.indlink:hover { color: #c8322b; }
+#flowTable .arr { color: #9aa4ad; font-size: 11px; }
+#flowTable tr.subrow > td { background: #f7f9fb; padding: 8px 10px; }
+#flowTable .subwrap { max-height: 300px; overflow: auto; }
+#flowTable .subwrap table { margin: 0; background: #fff; }
+#flowTable .subwrap th { position: sticky; top: 0; background: #fff; }
