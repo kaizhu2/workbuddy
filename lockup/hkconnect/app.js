@@ -255,7 +255,8 @@ function renderChart() {
   const [i0, i1] = dateWindow();
   const ds = allDates();
   const x = ds.slice(i0, i1 + 1);
-  if (!chart) chart = echarts.init($("chart"));
+  if (!chart) chart = getChart($("chart"));
+  if (!chart) return;
   const legend = [], series = [], yaxes = [];
   const wantRatio = $("showRatio").checked, wantPrice = $("showPrice").checked;
   const wantVal = $("showVal").checked, wantFlow = $("showFlow").checked, wantOwn = $("showOwn").checked;
@@ -347,6 +348,11 @@ function padFlow(f) {
   if (f.length < ds.length) f = f.concat(Array(ds.length - f.length).fill(null));
   return f;
 }
+function getChart(el) {
+  if (typeof echarts === "undefined") { el.innerHTML = '<div class="note-box">图表库 (ECharts) 加载失败，请检查网络或刷新页面。</div>'; return null; }
+  return echarts.getInstanceByDom(el) || echarts.init(el);
+}
+let flowChartInst = null;
 function renderFlow() {
   if (!SECTOR || !SECTOR.sector.ALL) return;
   const [i0, i1] = dateWindow();
@@ -356,8 +362,8 @@ function renderFlow() {
   const x = ds.slice(i0, i1 + 1);
   let cum = 0;
   const cumArr = w.map(v => { cum += (v || 0); return +cum.toFixed(1); });
-  const fc = echarts.init($("flowChart"));
-  fc.setOption({
+  const fc = getChart($("flowChart"));
+  if (fc) fc.setOption({
     backgroundColor: "transparent", animation: false,
     tooltip: { trigger: "axis", confine: true },
     legend: { top: 0, textStyle: { fontSize: 11 } },
@@ -375,20 +381,32 @@ function renderFlow() {
         lineStyle: { width: 1.8, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
     ],
   }, true);
-  // 汇总表
+  // 汇总指标
   const valid = w.map((v, k) => ({ d: x[k], v })).filter(o => o.v !== null && o.v !== undefined);
   if (!valid.length) { $("flowTable").innerHTML = ""; return; }
   const total = valid.reduce((a, o) => a + o.v, 0);
-  const maxIn = valid.reduce((a, o) => o.v > (a ? a.v : -Infinity) ? o : a, null);
-  const maxOut = valid.reduce((a, o) => o.v < (a ? a.v : Infinity) ? o : a, null);
   const inDays = valid.filter(o => o.v > 0).length;
-  $("flowTable").innerHTML = `<table class="itab"><thead><tr><th>窗口区间</th><th>累计净流入</th><th>日均净流入</th><th>最大单日流入</th><th>最大单日流出</th><th>净流入天数占比</th></tr></thead><tbody>
-    <tr><td>${x[0]} ~ ${x[x.length - 1]}（${valid.length} 个交易日）</td>
-    <td class="${cls(total)}"><b>${(total > 0 ? "+" : "") + fmtN(total, 0)} 亿</b></td>
-    <td class="${cls(total / valid.length)}">${(total / valid.length > 0 ? "+" : "") + fmtN(total / valid.length, 1)} 亿</td>
-    <td>${maxIn ? `${fmtN(maxIn.v, 1)} 亿 <span class="hint">(${maxIn.d})</span>` : "—"}</td>
-    <td>${maxOut ? `${fmtN(maxOut.v, 1)} 亿 <span class="hint">(${maxOut.d})</span>` : "—"}</td>
-    <td>${fmtN(inDays / valid.length * 100, 0)}%</td></tr></tbody></table>`;
+  // GICS 二级行业累计净流入表 (从多到少)
+  const IND2SEC = {};
+  META.stocks.forEach(m => { if (m.i) IND2SEC[m.i] = m.s || "其他"; });
+  const known = SECTOR.sectors.concat(["ALL", "ETF"]);
+  const inds = Object.keys(SECTOR.sector).filter(k => !known.includes(k)).map(k => {
+    const g = SECTOR.sector[k] || {};
+    const f = padFlow(g.flow).slice(i0, i1 + 1);
+    const icum = f.reduce((a, b) => a + (b || 0), 0);
+    const ir5 = f.slice(-5).reduce((a, b) => a + (b || 0), 0);
+    const ival = (g.val || [])[Math.min(i1, (g.val || []).length - 1)];
+    return { k, sec: IND2SEC[k] || "其他", icum, ir5, ival };
+  }).filter(o => (o.ival || 0) > 0 || Math.abs(o.icum) > 0.5);
+  inds.sort((a, b) => b.icum - a.icum);
+  const rows = inds.map(o => `<tr><td><b>${o.k}</b></td><td>${o.sec}</td>
+    <td class="${cls(o.icum)}"><b>${(o.icum > 0 ? "+" : "") + fmtN(o.icum, 1)} 亿</b></td>
+    <td>${fmtN(total ? o.icum / total * 100 : 0, 1)}%</td>
+    <td class="${cls(o.ir5)}">${(o.ir5 > 0 ? "+" : "") + fmtN(o.ir5, 1)} 亿</td>
+    <td>${fmtN(o.ival, 0)}</td>
+    <td class="${cls(o.icum)}">${o.icum > 0 ? "净流入" : o.icum < 0 ? "净流出" : "持平"}</td></tr>`).join("");
+  $("flowTable").innerHTML = `<table class="itab"><thead><tr><th>GICS 二级行业</th><th>一级</th><th>窗口累计净流入</th><th>占全体比例</th><th>近5日净流入</th><th>期末持仓市值(亿)</th><th>方向</th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td colspan="2">全体合计（${inds.length} 个二级行业）</td><td class="${cls(total)}"><b>${(total > 0 ? "+" : "") + fmtN(total, 0)} 亿</b></td><td>100%</td><td colspan="3">窗口 ${x[0]} ~ ${x[x.length - 1]} · 净流入天数 ${fmtN(inDays / valid.length * 100, 0)}%</td></tr></tfoot></table>`;
 }
 
 /* ---------- 时间窗口内 GICS 一级行业累计净流入 ---------- */

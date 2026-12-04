@@ -7,6 +7,9 @@
 <meta name="description" content="港股通（南向资金）持股数据看板：个股与GICS分类持仓比例与股价联动、板块意义评估、基于增减持信号的交易建议与回测。">
 <link rel="stylesheet" href="./style.css">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
+<script>window.echarts||document.write('<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.5.1/echarts.min.js"><\/script>')</script>
+<script>window.echarts||document.write('<script src="https://lib.staticfile.net/echarts/5.5.1/echarts.min.js"><\/script>')</script>
 </head>
 <body>
 
@@ -95,7 +98,8 @@
       <div id="selTable" class="tw"></div>
 
       <div class="sh" style="margin-top:26px"><span class="en">01b / Southbound Net Flow</span><h3>南向整体净流入 · 每日柱状 + 累计折线</h3><div class="line"></div></div>
-      <p class="sub">跟随上方<b>时间滑块</b>的窗口：柱状=全标的口径每日净流入（亿港元，红入绿出），折线=窗口内累计净流入。</p>
+      <p class="sub">跟随上方<b>时间滑块</b>的窗口：柱状=全标的口径每日净流入（亿港元，红入绿出），折线=窗口内累计净流入。
+      下方表格为窗口内 <b>GICS 二级行业</b>的累计净流入，<b>从多到少</b>排序。</p>
       <div id="flowChart" style="height:320px"></div>
       <div id="flowTable" class="tw" style="margin-top:12px"></div>
 
