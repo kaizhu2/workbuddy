@@ -863,10 +863,46 @@ const LIVE_IDS = {A:{},HK:{},US:{}};
 for (const mk of ['A','HK','US'])
   for (const r of ((RAW.markets[mk]||{}).all||[])) if (r[4]) LIVE_IDS[mk][r[0]] = r[4];
 
-async function fetchJSON(url){
-  const r = await fetch(url, {signal: AbortSignal.timeout(25000)});
+/* JSONP：东财接口支持 cb= 参数。<script> 加载不受 CORS 约束，也不触发 preflight
+   （东财 OPTIONS 返回 403，浏览器 fetch 的 preflight 失败即 "Failed to fetch"）。 */
+function jsonp(url, timeout){
+  return new Promise((resolve, reject) => {
+    const name = '__emcb' + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+    const s = document.createElement('script');
+    let done = false;
+    const cleanup = () => { try{ delete window[name]; }catch(e){ window[name]=undefined; } s.remove(); };
+    const timer = setTimeout(() => { if (!done){ done = true; cleanup(); reject(new Error('JSONP 超时')); } }, timeout || 20000);
+    window[name] = data => { if (!done){ done = true; clearTimeout(timer); cleanup(); resolve(data); } };
+    s.onerror = () => { if (!done){ done = true; clearTimeout(timer); cleanup(); reject(new Error('JSONP 加载失败')); } };
+    s.src = url + (url.includes('?') ? '&' : '?') + 'cb=' + name;
+    document.head.appendChild(s);
+  });
+}
+async function fetchRaw(url, timeout){
+  const r = await fetch(url, {signal: AbortSignal.timeout(timeout || 25000)});
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+  return r.text();
+}
+/* 公共 CORS 代理兜底（SEC / 东财 fetch 直连失败时） */
+const PROXIES = [
+  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+  u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+];
+async function fetchJSON(url){
+  try { return JSON.parse(await fetchRaw(url)); } catch(e){}
+  for (const p of PROXIES){
+    try { return JSON.parse(await fetchRaw(p(url), 35000)); } catch(e){}
+  }
+  throw new Error('实时通道不可达（直连与代理均失败）');
+}
+/* 东财专用：JSONP 优先（不受 CORS/preflight 限制），fetch 直连与代理兜底 */
+async function emFetchJSON(url){
+  try { return await jsonp(url); } catch(e){}
+  try { return JSON.parse(await fetchRaw(url)); } catch(e){}
+  for (const p of PROXIES){
+    try { return JSON.parse(await fetchRaw(p(url), 35000)); } catch(e){}
+  }
+  throw new Error('东财通道不可达（JSONP 与代理均失败）');
 }
 
 /* ---- 分类规则（与云端 summary/classify 同一套关键词，浏览器端复算） ---- */
@@ -909,7 +945,7 @@ async function liveFetchEM(mk, code, onMsg){
     const u = 'https://np-anotice-stock.eastmoney.com/api/security/ann?page_size=50&page_index=' + page
       + '&ann_type=' + annType + '&client_source=web&stock_list=' + encodeURIComponent(code) + '&f_node=0&s_node=0';
     let d;
-    try { d = await fetchJSON(u); }
+    try { d = await emFetchJSON(u); }
     catch(e){
       // 已抓到部分页就用部分结果；首页就失败才向上抛（走存量兜底）
       if (out.length) { netErr = e; break; }
