@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""增量抓取港交所权益披露（DI），只跑「重点列表」里的港股。
+
+设计要点：
+  * 只抓重点股票池（universe.HK.top），不做全市场——DI 不支持空条件全市场检索，
+    逐只查 3000 只要几小时，而重点池 50 只几分钟就够。
+  * 窗口只取最近 N 天（默认 10），命中过的事件（id 已在缓存里）直接跳过，
+    连明细页都不再请求，因此重复运行成本很低。
+  * cache/di_seen.json 记录已抓过的 fid，避免二次拉取明细。
+  * 产物写 data/hk_di.jsonl，由 merge_shard 并进主库。
+"""
+import os, sys, json, time, datetime as dt
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_data as B
+import fetch_hk_di as D
+
+CACHE = os.path.join(B.DATA, "cache")
+os.makedirs(CACHE, exist_ok=True)
+SEEN = os.path.join(CACHE, "di_seen.json")
+OUT = os.path.join(B.DATA, "hk_di.jsonl")
+
+
+def load_seen():
+    if os.path.exists(SEEN):
+        try:
+            return json.load(open(SEEN, encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+
+def save_seen(s):
+    json.dump(s, open(SEEN, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+
+
+def codes_from_universe():
+    """只抓重点池（universe.HK.top，默认市值前 50）。
+    DI 站点每只股票要 5-7 秒（检索入口 + 列表 + 明细页），120 只要 12 分钟以上，
+    远超 Actions 的耐心；50 只控制在 5 分钟内。"""
+    u = json.load(open(B.UNIV, encoding="utf-8"))
+    return list(u["HK"].get("top") or [])
+
+
+def main(days=10, limit=None, verbose=True, workers=4):
+    codes = codes_from_universe()
+    if limit:
+        codes = codes[:limit]
+    today = dt.date.today()
+    frm = today - dt.timedelta(days=days)
+    seen = load_seen()
+    di = D.DI(verbose=verbose)
+    t0 = time.time()
+    got, done = [], 0
+
+    def work(c):
+        try:
+            return c, di.list_forms(c, frm, today)
+        except Exception:
+            return c, []
+
+    # DI 站点单请求 2-4 秒，4 并发能把 50 只压到 2 分钟内
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = [ex.submit(work, c) for c in codes]
+        for fu in as_completed(futs):
+            c, rows = fu.result()
+            done += 1
+            fresh = [r for r in rows if r["fid"] not in seen]
+            for e in D.to_events(fresh, di, want_detail=True):
+                got.append(e)
+                seen[e["id"]] = 1
+            for r in rows:
+                seen.setdefault(r["fid"], 1)
+            if verbose and (done % 10 == 0 or done == len(codes)):
+                print("  [%d/%d] 累计 %d 条，%.0fs" % (done, len(codes), len(got), time.time() - t0), flush=True)
+
+    # 统一落盘（并发写文件会串行化）
+    with open(OUT, "w", encoding="utf-8") as f:
+        for e in got:
+            f.write(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n")
+    save_seen(seen)
+    print("[HK-DI] 窗口 %s → %s  股票 %d 只  新增 %d 条 → %s"
+          % (frm, today, len(codes), len(got), OUT), flush=True)
+    return len(got)
+
+
+if __name__ == "__main__":
+    days = int(sys.argv[1]) if len(sys.argv) > 1 else 10
+    lim = int(sys.argv[2]) if len(sys.argv) > 2 else None
+    main(days=days, limit=lim)

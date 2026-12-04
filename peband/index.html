@@ -45,9 +45,18 @@
         </div>
         <div class="codetip">倍数 = 当时股价 ÷ 当时未来 12 个月基本面</div>
       </div>
-      <div class="field">
-        <label>数据来源</label>
-        <div class="srcline">行情 腾讯 · 估值 东方财富<br/>一致预期 / 同业 TradingView</div>
+      <div class="field rangefield">
+        <label>区间与频率 <span class="hint">估值与股价同步重采样</span></label>
+        <div class="seg" id="rangeTabs">
+          <button data-range="1">1年</button>
+          <button data-range="3">3年</button>
+          <button class="on" data-range="5">5年</button>
+          <button data-range="10">10年</button>
+        </div>
+        <div class="seg" id="freqTabs" style="margin-top:6px">
+          <button class="on" data-freq="d">日度</button>
+          <button data-freq="w">周度</button>
+        </div>
       </div>
     </div>
     <div class="picker-row bottom">
@@ -75,9 +84,9 @@
     <div class="kpis" id="kpis">
       <div class="kpi"><span class="k">股价</span><b class="v" id="kpiPrice">—</b><span class="u" id="kpiCur">—</span></div>
       <div class="kpi"><span class="k">前瞻 P/E <i class="tip" title="现价 ÷ 未来十二个月每股净利润，分母取下一个财年一致预期，与估值带同一坐标系">?</i></span><b class="v" id="kpiPe">—</b></div>
-      <div class="kpi"><span class="k">P/E 5年分位 <i class="tip" title="前瞻 P/E 在最近 60 个完整月的真实历史前瞻倍数中的位置。历史倍数用的是当时的未来十二个月基本面，不是拿今天的 EPS 去除历史价">?</i></span><b class="v" id="kpiPePct">—</b></div>
+      <div class="kpi"><span class="k" id="kpiPePctK">P/E 5年分位 <i class="tip" title="前瞻 P/E 在所选区间内的真实历史前瞻倍数中的位置（不含最新一点）。历史倍数用的是当时的未来十二个月基本面，不是拿今天的 EPS 去除历史价">?</i></span><b class="v" id="kpiPePct">—</b></div>
       <div class="kpi"><span class="k">前瞻 P/S <i class="tip" title="市值 ÷ 未来十二个月营收，口径与前瞻 P/E 一致">?</i></span><b class="v" id="kpiPs">—</b></div>
-      <div class="kpi"><span class="k">P/S 5年分位 <i class="tip" title="前瞻 P/S 在最近 60 个完整月的真实历史前瞻倍数中的位置">?</i></span><b class="v" id="kpiPsPct">—</b></div>
+      <div class="kpi"><span class="k" id="kpiPsPctK">P/S 5年分位 <i class="tip" title="前瞻 P/S 在所选区间内的真实历史前瞻倍数中的位置">?</i></span><b class="v" id="kpiPsPct">—</b></div>
     </div>
 
     <div class="chart-block">
@@ -100,6 +109,17 @@
       <div id="epsChart" class="chart short"></div>
       <div class="fwd-table" id="epsFwd"></div>
     </div>
+
+    <div class="chart-block" id="revBlock">
+      <div class="chart-title">
+        <div>
+          <h3 id="revTitle">季度营收同比增速</h3>
+          <div class="legend" id="revLegend">红涨绿跌；浅色虚线边框为一致预期</div>
+        </div>
+      </div>
+      <div id="revChart" class="chart short"></div>
+      <div class="fwd-table" id="revFwd"></div>
+    </div>
   </section>
 
   <!-- 同业对比 -->
@@ -107,7 +127,7 @@
     <div class="table-head">
       <div>
         <h2 id="tableTitle">同业对比</h2>
-        <p class="sub" id="tableSub">同一时点、同一口径的横截面；倍数均为未来十二个月口径，分位为各股自身近五年历史分位；点任意一行可切换到该股</p>
+        <p class="sub" id="tableSub">同一时点、同一口径的横截面；倍数均为未来十二个月口径，分位列为各股自身近五年（周频）历史分位；点任意一行可切换到该股</p>
       </div>
     </div>
     <div class="tablewrap">
@@ -140,15 +160,17 @@
     <div class="doc">
       <h3>为什么可以「静态托管 + 实时数据」</h3>
       <p>GitHub Pages 只能托管静态文件，不能跑后端。所以数据全部由<b>浏览器直接请求</b>带 CORS 的公开接口，
-      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 20 秒、财报与估值 12 小时、汇率 6 小时），过期即重新请求。</p>
+      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 20 秒、财报与估值 12 小时、汇率 6 小时），过期即重新请求。
+      财报数据即使命中本地缓存，也会按当前规则<b>重新计算季度 / 半年度标签</b>，避免旧缓存继续显示过期标签。</p>
 
       <h3>数据来源</h3>
       <p><b>行情</b>：腾讯 <code>qt.gtimg.cn</code>，A 股 / 港股 / 美股 / 指数同一接口，60 秒刷新一次。<br/>
-      <b>月线</b>：腾讯 <code>kline/kline</code>，120 个月<b>不复权</b>收盘价——估值倍数必须用不复权价配当时的每股基本面，复权价会把历史倍数压低。<br/>
-      <b>A 股估值</b>：东方财富 <code>RPT_VALUEANALYSIS_DET</code>，交易所口径的日频 PE_TTM / PB_MRQ / PS_TTM，取每月最后一个交易日。<br/>
-      <b>A 股单季 EPS</b>：<code>RPT_F10_FINANCE_MAINFINADATA</code>，按报告期累计 EPS 差分还原单季。<br/>
-      <b>港股 / 美股财报</b>：<code>RPT_HKF10_FN_MAININDICATOR</code> / <code>RPT_USF10_FN_GMAININDICATOR</code>，按报告期还原 TTM 净利润、营收、每股净资产，以及单季 / 半年度 EPS。<br/>
-      <b>一致预期与同业</b>：TradingView 扫描接口，取当前财年 EPS / 营收共识、本季与下季共识、行业分类，以及同行业市值前 30 只的横截面。</p>
+      <b>日线 / 周线</b>：腾讯 <code>kline/kline</code>，最长 10 年<b>不复权</b>收盘价——估值倍数必须用不复权价配当时的每股基本面，复权价会把历史倍数压低。
+      单次最多 2000 根，10 年日线自动往前翻页补取。<br/>
+      <b>A 股估值</b>：东方财富 <code>RPT_VALUEANALYSIS_DET</code>，交易所口径的<b>日频</b> PE_TTM / PB_MRQ / PS_TTM（序列自 2018 年起）。<br/>
+      <b>A 股单季 EPS / 营收</b>：<code>RPT_F10_FINANCE_MAINFINADATA</code>，按报告期累计值差分还原单期。<br/>
+      <b>港股 / 美股财报</b>：<code>RPT_HKF10_FN_MAININDICATOR</code> / <code>RPT_USF10_FN_GMAININDICATOR</code>，按报告期还原 TTM 净利润、营收、每股净资产，以及单期 EPS 与营收。<br/>
+      <b>一致预期与同业</b>：TradingView 扫描接口，取下一财年 EPS / 营收共识、本季与下季（或本半年与下半年）共识、行业分类，以及同行业市值前 30 只的横截面。</p>
 
       <h3>核心口径：倍数 = 股价 ÷ 未来十二个月每股基本面</h3>
       <p>PE 与 PS 都是<b>前瞻（NTM）</b>口径，PB 没有前瞻概念，仍是 MRQ。</p>
@@ -162,31 +184,60 @@
       <h3>TTM 是怎么还原的</h3>
       <p>年报直接就是 TTM；中报、三季报用 <code>上年年报 + (本期累计 − 去年同期累计)</code>；单季报用最近四个单季之和。
       港股财报按报告期后 45 天视为市场已知，最新一期若东财已有数据则按当天生效。
-      港股、美股财报币种与报价币种不一致时（例如中资港股以人民币记账），按当日汇率折算到报价币种。</p>
+      港股、美股财报币种与报价币种不一致时（例如中资港股以人民币记账），按当日汇率折算到报价币种。
+      东财给港股财报的币种字段一律写 HKD，实际数值是公司的记账币种，所以页面会用「我们的 TTM 营收 ÷ TradingView 的 TTM 营收」
+      反推一次记账币种，否则腾讯、阿里这类公司的 PE / PS 会整体偏高约 10%。</p>
 
-      <h3>估值带与 5 年分位</h3>
-      <p>把最近 61 个月的不复权收盘价与<b>当期</b>的未来十二个月每股基本面逐月相除，得到历史前瞻倍数序列，
-      取最近 60 个完整月（不含当月）的 P10 / P25 / P50 / P75 / P90 画成估值带。
-      <b>5 年分位</b>就是当前前瞻倍数在这 60 个月里的位置——因为分母是当时的未来盈利而不是今天的 EPS，它和「股价分位」不是一回事。
+      <h3>估值带与分位：区间与频率可选</h3>
+      <p>把所选区间内的不复权收盘价与<b>当期</b>的未来十二个月每股基本面逐点相除，得到历史前瞻倍数序列，
+      取<b>除最新一点以外</b>的全部样本的 P10 / P25 / P50 / P75 / P90 画成估值带。
+      <b>分位</b>就是当前前瞻倍数在这段样本里的位置——因为分母是当时的未来盈利而不是今天的 EPS，它和「股价分位」不是一回事。
       倍数超过 200x 视为无意义（基本面接近 0），不参与统计。</p>
+      <p>区间 <b>1 / 3 / 5 / 10 年</b>，频率 <b>日度 / 周度</b>，估值与股价用同一套重采样：港股、美股直接拉对应周期的 K 线；
+      A 股取东财日频估值序列，周度按自然周取最后一个交易日。周度采样点数少、噪声小，日度更能看清短窗口的极值。
+      10 年日线约 2500 个点，首次加载要翻页补取，之后走浏览器缓存。</p>
 
-      <h3>季度 EPS 同比增速</h3>
-      <p>按报告期的累计 EPS 差分还原<b>单期</b> EPS，与去年同跨度、同报告期的那一期相比得到同比。
+      <h3>季度 EPS / 营收同比增速</h3>
+      <p>按报告期的累计值差分还原<b>单期</b> EPS 与<b>单期</b>营收，与去年同跨度、同报告期的那一期相比得到同比。
       有季报的公司按季度展示（A 股、美股，以及腾讯这类按季披露的港股），只有中报 / 年报的公司自动切成<b>半年度</b>口径。</p>
-      <p>末尾两根浅色虚线柱是<b>一致预期</b>：季度口径取 TradingView 的本季（<code>fq</code>）与下季（<code>next_fq</code>）共识；
-      半年度口径取本半年（<code>next_fh</code>）与「下一财年 − 本半年」（<code>next_fy − next_fh</code>）。
+      <p><b>季度标签一律用自然年日历季度</b>（<code>2026Q3</code> = 2026 年 7~9 月那一季），不按财年命名：
+      财年标签对非 12 月截止的公司只有误导——英伟达的 <code>FY27Q3</code> 其实是 2026 年 10 月那一季。
+      52/53 周财年的季度可能落在下个季度的头几天（1/3、4/2、7/3、10/2），会归到上一季。
+      横轴每个季度都会标出，窗口再窄也只是倾斜显示，不会漏掉某一季。</p>
+      <p>财年信息不丢：鼠标悬停的提示里给出 <code>FY27Q3</code>，一致预期表格里也有「财年」一列（12 月截止的公司省略，与日历季度重复）。
+      财年第几季由「报告期距所属财年年报日还有几个月」反推，而不是拿财年截止月去比月份——
+      好市多、博通这类财年截止日在相邻两个月之间摆动的公司，用月份算会整体错位一格。</p>
+      <p>末尾的浅色虚线柱是<b>一致预期</b>，一般两根：季度口径取 TradingView 的本季（<code>fq</code>）与下季（<code>next_fq</code>）共识，
+      半年度口径取本半年（<code>next_fh</code>）与「下一财年 − 本半年」（<code>next_fy − next_fh</code>），营收同理。
+      其中 <code>next_fh</code> 是「<code>next_fq</code> 及紧随其后一季」的<b>滚动两季合计</b>，并非按财年切的 H1/H2，可以跨财年；
+      因此「<code>next_fh − next_fq</code>」得到的就是紧随其后那一季（英伟达 1 月财年：<code>2027Q1=FY27Q4</code>、<code>2027Q2=FY28Q1</code> 都落在滚动半年里），
+      标成「半年共识推算」。只有当减出来的值为正、与 <code>next_fq</code> 同量级（0.3~3 倍）且期次连续时才保留，明显对不上时宁可少画一根柱。
       同比基数为去年同一期间的实际值；基数为负时不计算同比，显示 —。</p>
+      <p><b>年度共识只作兜底</b>：保险、部分银行这类标的 TradingView 只给年度共识（<code>earnings_forecast_fy</code>），
+      季度 / 半年度字段全是空，表格原本整片空白。这时才用「去年同期 × (1 + 年度共识隐含增速)」补出缺的期次，
+      来源标成<b>年度共识推算</b>——同比就等于年度增速，是推算，所以写明是推算。
+      已有季度 / 半年度共识的标的不会落入这条兜底：<code>next_fy</code> 可能与 TTM 高度重叠（英伟达 FY2027 截至 2027 年 1 月，
+      <code>next_fy</code> 约等于 TTM 加上 <code>2027Q1</code>），此时 <code>next_fy ÷ TTM − 1</code> 不是未来单季增速，
+      拿它造同比会得到 +2.9% / +16.9% 这种假数据。</p>
+      <p><b>混合披露</b>：港股有些公司只发「半年累计 + 三季报 + 四季报」，没有一季报（美团）。
+      这种标的不强行统一口径，按披露原样展示，标签自己写明是 <code>H</code> 还是 <code>Q</code>，同比只在同跨度之间比；
+      只有「每期都能凑出 4 个季度」的公司才按纯季度轴画。</p>
+      <p>一致预期是「报价币种」、财报是「报表币种」，先按当日汇率折到报表币种；
+      再按双方最新的 TTM 对齐每股口径（阿里 ADR 一份等于 8 股普通股，不折算会把同比算成 +1100%）。
+      A 股的一致预期有时还停在刚披露的那一季，此时检测到共识与实际值差 &lt;15% 就跳过它，而不是把已公布的季度标成未来。</p>
 
       <h3>同业对比</h3>
-      <p>同市场、同行业、市值前 30 只的实时横截面。倍数一律为<b>未来十二个月口径</b>；
-      每一行的「5 年分位」是该股自身近五年历史前瞻倍数中的位置——所以它比单纯的横截面排名更有信息量：
-      一只 P/E 30x 的股票，如果它自己五年都在 40x 以上，分位可能只有 P10。</p>
+      <p>同市场、同行业、市值靠前约 30 只的实时横截面（多取十几只用于剔除没有财报、无法算分位的标的）。倍数一律为<b>未来十二个月口径</b>；
+      每一行的「5 年分位」是该股自身近五年（周频采样）历史前瞻倍数中的位置——所以它比单纯的横截面排名更有信息量：
+      一只 P/E 30x 的股票，如果它自己五年都在 40x 以上，分位可能只有 P10。
+      这一列固定用 5 年窗口，不随上方区间切换，逐只异步计算。</p>
 
       <h3>不支持或需要说明的地方</h3>
       <p>· <b>指数</b>没有 EPS 序列，估值带退化为<b>点位分位带</b>（P10~P90 的指数点位），页面会明确标注。<br/>
       · <b>美股 PB</b>：东财美股财报不提供逐期每股净资产，该口径显示 —。<br/>
       · <b>美股 PS</b>：历史每股营收用当前股本折算，回购较多的公司会有几个点的偏差。<br/>
       · <b>前瞻倍数</b>依赖分析师覆盖，小市值股票共识样本少、偏差大；完全没有共识的公司退回 TTM 口径。<br/>
+      · <b>A 股估值序列</b>自 2018-01 起，选 10 年只能看到这 8 年多的分位；港股、美股日线可覆盖完整 10 年。<br/>
       · 亏损公司 PE 为负，直接显示 —，不做任何系数兜底。</p>
 
       <h3>本地运行</h3>
@@ -199,8 +250,8 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js"></script>
-<script src="app.js"></script>
+<script src="live.js?v=20261204d"></script>
+<script src="app.js?v=20261204d"></script>
 <script src="../nav-edit.js" defer></script>
 </body>
 </html>

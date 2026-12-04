@@ -57,6 +57,7 @@ tr:hover td{background:#f8fafb}
 .tag2{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;background:#f0f2f5;color:var(--ink2);margin:1px 2px 1px 0;font-weight:600}
 .tag2.warn{background:#fdecea;color:#b03a2e;border:1px dashed #e6a89f}
 .tag2.ok{background:#e8f5ee;color:#1f8a5f}
+.tag2.top{background:#fdf6e7;color:#a9812f;border:1px solid #e3c98a;font-weight:700}
 .scorebar{position:relative;width:86px;height:8px;background:#eceff2;border-radius:4px;display:inline-block;vertical-align:middle}
 .scorebar i{position:absolute;top:0;height:100%;border-radius:4px}
 .sc-l{left:50%;background:var(--long)} .sc-s{right:50%;background:var(--short)}
@@ -175,6 +176,9 @@ const fmt = (bp,d=2)=> bp==null||!isFinite(bp) ? "—" : (bp>=0?"+":"")+(bp/100)
 const fmtT = t => (t==null||!isFinite(t)) ? "—" : t.toFixed(1);
 const PART_NAMES = D.part_names||{};
 const PART_SIG = D.part_sig||{};
+const PART_ACT = D.part_act||{};
+const PART_LAST = D.part_last||{};
+const PART_TOP = new Set(Object.keys(D.part_act||{}));   // TOP20 波动参与者(强展示名单)
 const pname = pid => (PART_NAMES[String(pid)]||"").slice(0,16);
 const MCAP_MIN = 1e10;  // 100亿港元
 
@@ -203,7 +207,7 @@ function renderDash(){
       <td class="mono">${d.mv_changed?((d.mv_changed/1e8).toFixed(2)+"亿"):"—"}${pct?` · ${(pct).toFixed(2)}%`:""}</td>
       <td class="mono ${d.chg_net>=0?'pos':'neg'}">${(d.chg_net!=null)?((d.chg_net*100).toFixed(2)+"%"):"—"}</td>
       <td>${scoreCell(d.score)}</td>
-      <td>${(d.tags||[]).map(t=>`<span class="tag2 ${t.includes('净转入')?'warn':''}">${t}</span>`).join("")||"—"}</td>
+      <td>${(d.tags||[]).map(t=>`<span class="tag2 ${t.includes('TOP20')?'top':(t.includes('净转入')?'warn':'')}">${t}</span>`).join("")||"—"}</td>
       <td style="text-align:left;font-size:12px">${det}</td></tr>`;
   });
   document.getElementById("dash-table").innerHTML = html;
@@ -247,8 +251,10 @@ function buildDashFromEvents(asof, ev, quotes){
     const g = byCode[c];
     const tot = g.reduce((s,x)=>s+Math.abs(x.chg),0);
     if(tot>3) continue;
+    const isTop = g.some(x=>x.pid!=null && PART_TOP.has(String(x.pid)));  // TOP20参与者参与则强制展示
+    if(!isTop && Math.abs(g.reduce((s,x)=>s+x.chg,0))<0.003) continue;    // 当日净变动<0.3%剔除
     const q = quotes[c]||{};
-    if(!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN) continue;   // 仅保留>=100亿
+    if(!isTop && (!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN)) continue;   // 仅保留>=100亿
     const issued = q.mcap/q.price;
     const sell = g.filter(x=>x.chg<0).sort((a,b)=>a.chg-b.chg);
     const buy  = g.filter(x=>x.chg>0).sort((a,b)=>b.chg-a.chg);
@@ -295,14 +301,16 @@ function buildDashFromEvents(asof, ev, quotes){
     const score_bp = num/den;
     const score = 100*Math.tanh(score_bp/80), sug = score>=25?"偏多":(score<=-25?"偏空":"观望");
     const tags=[];
+    if(isTop) tags.push("TOP20参与者");
     if(ext_in>=0.005) tags.push("净转入CCASS≥0.5%");
     if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%大额");
     const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*issued;
     const mv = Math.min(mv_raw, q.mcap);
+    if(!isTop && !(isFinite(mv) && mv>=5e7)) continue;   // 异动市值<0.5亿剔除(TOP20参与则强制保留)
     if(mv_raw>q.mcap) tags.push("口径存疑");
     detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
     dash.push({code:c, name:(g[0].name||c).slice(0,20), day:asof, chg_net:g.reduce((s,x)=>s+x.chg,0),
-               mv_changed:mv, mktcap:q.mcap, score, sug, tags, detail:detail.slice(0,4)});
+               mv_changed:mv, mktcap:q.mcap, score, sug, tags, detail:detail.slice(0,4), top20:isTop});
   }
   dash.sort((a,b)=>b.mv_changed-a.mv_changed);
   return dash;
@@ -360,7 +368,7 @@ async function refresh(){
         d.mv_changed *= ratio; d.mktcap = q.mcap;
       }
     });
-    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN);
+    DASH = DASH.filter(d=>d.top20 || !d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>d.top20 || !d.mv_changed||d.mv_changed>=5e7);
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 行情定价已按最新价刷新（腾讯财经）。</span>`;
   }
@@ -438,23 +446,29 @@ function renderLS(){
 /* ================= ④ TOP20 波动参与者 ================= */
 let topList = [];
 function buildTop(){
+  // 后端已过滤: 近一年活跃(>=5次) 且 当前持仓市值>=1亿; part_act 即合格名单
   const byPart = {};
   (D.parts||[]).forEach(r=>{
-    if(!byPart[r.part] || r.abs_bp>byPart[r.part].abs_bp) byPart[r.part]=r;
+    if(!(r.part in byPart) || r.abs_bp>byPart[r.part].abs_bp) byPart[r.part]=r;
   });
-  topList = Object.entries(byPart).sort((a,b)=>b[1].abs_bp-a[1].abs_bp).slice(0,20);
+  topList = Object.entries(byPart)
+    .filter(([pid])=>PART_ACT[String(pid)])
+    .sort((a,b)=>b[1].abs_bp-a[1].abs_bp).slice(0,20);
 }
 let curHoldPid = null;
 function renderTop(){
   let html = "";
   topList.forEach(([pid,r],i)=>{
     const isBuy = r.kind==="buy";
+    const PL = PART_LAST[String(pid)];
     html += `<div class="pcard" id="pc-${pid}" onclick="showHold(${pid})">
       <div class="rk">#${i+1} · ${T2N[r.ptype]||r.ptype}</div>
       <div class="nm">${r.name}</div>
       <div class="row"><span class="tag2" style="background:${isBuy?'rgba(200,50,43,.08)':'rgba(31,138,95,.08)'}">${isBuy?'买入/转入':'卖出/转出'}</span>
         <span class="mono ${r.mean_bp>=0?'pos':'neg'}">${fmt(r.mean_bp)}/20日</span></div>
       <div class="row"><span class="mut">平均波动</span><b class="mono">${(r.abs_bp/100).toFixed(2)}%</b></div>
+      <div class="row"><span class="mut">近1年事件</span><b class="mono">${PART_ACT[String(pid)]||"—"} 次</b></div>
+      ${(PL?`<div class="row"><span class="mut">最近操作</span><span style="text-align:right"><b class="mono">${PL.code}</b> <span class="mut">${PL.name.slice(0,8)}</span><br><span class="tag2" style="background:${PL.chg>=0?'rgba(200,50,43,.08)':'rgba(31,138,95,.08)'}">${PL.chg>=0?'买入/转入':'卖出/转出'} ${PL.chg>=0?'+':''}${PL.chg.toFixed(2)}%</span> <span class="mono mut">${PL.date.slice(2)}</span></span></div>`:"")}
     </div>`;
   });
   document.getElementById("top20").innerHTML = html;

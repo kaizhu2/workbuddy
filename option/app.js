@@ -158,28 +158,40 @@
     });
   }
 
+  function srcTag(live) {
+    return live ? ' <span class="badge live">实时</span>' : ' <span class="badge snap">快照</span>';
+  }
+
   function renderMeta() {
-    var m = S.meta, c = m.counts || {};
+    var m = S.meta || {}, c = m.counts || {};
     var t = m.generated_at ? m.generated_at.replace("T", " ").slice(0, 16) : "–";
+    var cnN = (c.hk_classes || 0) + (c.us_adr || 0);
     $("meta").innerHTML =
-      '<div><span class="dot"></span>港股数据 <b>' + (m.hk_trade_date || "–") + "</b>　·　美股数据 <b>" +
-      (m.us_trade_date || "–") + "</b></div>" +
-      '<div>构建于 ' + t + " (UTC+8)</div>" +
-      '<div>中国资产 <b>' + nf((c.hk_classes || 0) + (c.us_adr || 0)) + "</b> · 纳指100 <b>" +
-      nf(c.us_ndx || 0) + "</b> · 异动 <b>" + nf(c.anomalies || 0) + "</b></div>";
+      '<div><span class="dot' + (m.live ? " on" : "") + '"></span>港股期权 <b>' + (m.hk_trade_date || "–") + "</b>" +
+      (m.live ? srcTag(m.hk_live) : "") + "　·　美股期权 <b>" + (m.us_trade_date || "–") + "</b>" +
+      (m.live ? srcTag(m.us_live) : "") + "</div>" +
+      "<div>" + (m.live
+        ? "实时抓取于 " + m.live_at + " · 耗时 " + Math.round((m.fetch_ms || 0) / 1000) + "s" +
+          (m.route ? " · 通道 " + m.route : "")
+        : "构建于 " + t + " (UTC+8)") + "</div>" +
+      "<div>中国资产 <b>" + nf(cnN) + "</b> · 纳指100 <b>" + nf(c.us_ndx || 0) +
+      "</b> · 异动 <b>" + nf(c.anomalies || 0) + "</b></div>";
     var u = m.update || {};
-    $("footMeta").textContent = "数据构建 " + t + " · 港股 " + (m.hk_trade_date || "–") +
-      " · 美股 " + (m.us_trade_date || "–") +
-      (u.build_reason ? " · " + u.build_reason : " · 更新规则：08:00 检查，数据刷新后 30 分钟构建");
+    $("footMeta").textContent = m.live
+      ? "数据抓取 " + m.live_at + "（UTC+8）· 港股期权 " + (m.hk_trade_date || "–") +
+        (m.hk_live ? " 实时" : " 快照") + " · 美股期权 " + (m.us_trade_date || "–") +
+        (m.us_live ? " 实时" : " 快照") + " · 点击右上角“更新数据”可重新抓取"
+      : "数据构建 " + t + " · 港股 " + (m.hk_trade_date || "–") + " · 美股 " + (m.us_trade_date || "–") +
+        (u.build_reason ? " · " + u.build_reason : " · 点击右上角“更新数据”实时抓取");
   }
 
   /* ------------------------------------------------------- update button */
-  function setBtn(busy) {
+  function setBtn(busy, label) {
     var b = $("updBtn");
     if (!b) return;
     b.classList.toggle("busy", !!busy);
     b.disabled = !!busy;
-    b.querySelector("span.t").textContent = busy ? "检查中…" : "检查更新";
+    b.querySelector("span.t").textContent = busy ? (label || "抓取中…") : "更新数据";
   }
 
   function msg(text, kind) {
@@ -204,8 +216,12 @@
 
   function checkUpdate(manual) {
     if (S.checking) return;
+    return manual ? liveUpdate() : autoCheck();
+  }
+
+  /* 自动检查（每 5 分钟）：只比对版本，不抓实时数据 */
+  function autoCheck() {
     S.checking = true;
-    setBtn(true);
     var stamp = Date.now();
     var firstOfDay = paperDay() !== todayStr();
     fetch("data/meta.json?_=" + stamp, { cache: "no-store" })
@@ -214,53 +230,101 @@
         var old = S.meta || {};
         var changed = !old.generated_at || m.generated_at !== old.generated_at ||
           m.hk_trade_date !== old.hk_trade_date || m.us_trade_date !== old.us_trade_date;
-        if (!changed) {
-          S.lastCheck = new Date();
-          // even without a new build, the first visit of the day re-reads the
-          // paper book so the positions and marks are the latest published ones
-          if (firstOfDay) {
-            return loadPaper(true).then(function (p) {
-              if (!manual) return null;
-              var t = p.today || {};
-              msg("模拟盘已更新至 " + (t.d || "–") + "：持仓 " + (t.open || 0) + " 笔（多 " +
-                  (t.long || 0) + " / 空 " + (t.short || 0) + "），净值 " + nf(t.nav, 2) +
-                  "（" + pct(t.ret) + "）；行情数据仍为 " + (m.hk_trade_date || "–"), "ok");
-            }).catch(function () { return null; });
-          }
-          if (manual) {
-            var age = m.generated_at ? (Date.now() - new Date(m.generated_at).getTime()) / 864e5 : 0;
-            if (age >= 1.5) {
-              msg("线上数据仍为 " + (m.hk_trade_date || "–") + "（构建于 " +
-                  (m.generated_at || "").replace("T", " ").slice(0, 16) + "，" + Math.floor(age) +
-                  " 天前）。定时构建未启用时不会自动刷新，见“数据与规则”。", "err");
-            } else {
-              msg("已是最新：港股 " + (m.hk_trade_date || "–") + " · 美股 " + (m.us_trade_date || "–") +
-                  "（构建于 " + (m.generated_at || "").replace("T", " ").slice(0, 16) + "）", "ok");
-            }
-          }
-          return null;
+        S.lastCheck = new Date();
+        if (firstOfDay) {
+          return loadPaper(true).catch(function () { return null; });
         }
+        if (!changed) return null;
         S.bust = stamp;
         return loadAll(true).then(function () {
-          renderMeta();
-          renderRadar();
-          renderAbout();
-          S.bt = null;
-          loadBacktest();
+          renderMeta(); renderRadar(); renderAbout();
+          S.bt = null; loadBacktest();
           if (S.chainCur) openChain(S.chainCur);
           return loadPaper(true).catch(function () { return null; });
-        }).then(function () {
-          var t = (S.paper && S.paper.today) || {};
-          msg("发现新数据，页面已更新：港股 " + (S.meta.hk_trade_date || "–") +
-              " · 美股 " + (S.meta.us_trade_date || "–") +
-              (t.d ? "；模拟盘 " + t.d + " 持仓 " + (t.open || 0) + " 笔，净值 " + nf(t.nav, 2) +
-                     "（" + pct(t.ret) + "）" : ""), "ok");
         });
       })
-      .catch(function (e) {
-        if (manual) msg("检查失败：" + e.message + "（可稍后重试）", "err");
-      })
-      .then(function () { S.checking = false; setBtn(false); });
+      .catch(function () { /* 静默 */ })
+      .then(function () { S.checking = false; });
+  }
+
+  /* --------------------------------------------------------- 实时抓取 */
+  var LIVE_LABEL = {
+    "hk-report": "港交所日报", "hk-quotes": "港股行情", "hk-index": "指数期权",
+    "us-chain": "美股期权链", "score": "重新打分"
+  };
+
+  function liveOpen() {
+    var bar = $("liveBar");
+    if (!bar) return;
+    bar.hidden = false;
+    $("liveSteps").innerHTML = "";
+    $("liveCfg").hidden = true;
+    $("liveCfg").onclick = function () { switchTab("about"); liveClose(); };
+  }
+  function liveClose() {
+    var bar = $("liveBar");
+    if (bar) bar.hidden = true;
+  }
+  function liveStep(k, st, txt) {
+    var box = $("liveSteps");
+    if (!box) return;
+    var el2 = box.querySelector('[data-k="' + k + '"]');
+    if (!el2) {
+      el2 = document.createElement("span");
+      el2.dataset.k = k;
+      el2.innerHTML = "<b>" + (LIVE_LABEL[k] || k) + "</b><span></span>";
+      box.appendChild(el2);
+    }
+    el2.className = "lb " + (st || "");
+    el2.querySelector("span").textContent = txt || "";
+  }
+
+  function liveUpdate() {
+    if (!window.LIVE) { msg("实时引擎未加载（live.js 缺失）", "err"); return; }
+    S.checking = true;
+    setBtn(true, "抓取中…");
+    liveOpen();
+    var t0 = Date.now();
+    LIVE.run({
+      published: { uni: S.uni, anom: S.anom, meta: S.meta },
+      calib: (S.bt || {}).calibration
+    }, liveStep).then(function (res) {
+      applyLive(res);
+      var m = res.meta;
+      var head = "港股期权 " + (m.hk_trade_date || "–") + (m.hk_live ? "（实时）" : "（快照）") +
+        " · 美股期权 " + (m.us_trade_date || "–") + (m.us_live ? "（实时）" : "（快照）");
+      var good = m.hk_live || m.us_live;
+      if (good) {
+        msg("已更新：" + head + "　异动 " + res.anom.length + " 个 · 耗时 " +
+          Math.round((Date.now() - t0) / 1000) + "s", "ok");
+        setTimeout(liveClose, 6000);
+      } else {
+        $("liveCfg").hidden = false;
+        msg("实时通道不可用（港交所与 Nasdaq 均无法经公共代理访问），仍显示已发布快照。" +
+          "可在“数据与规则 → 实时抓取通道”填入自己的代理后重试。", "err");
+      }
+      return loadPaper(true).catch(function () { return null; });
+    }).catch(function (e) {
+      liveStep("score", "err", e && e.message ? e.message : "失败");
+      msg("实时抓取失败：" + (e && e.message ? e.message : e) + "（保留当前数据）", "err");
+    }).then(function () {
+      S.checking = false; setBtn(false);
+    });
+  }
+
+  function applyLive(res) {
+    S.bust = Date.now();
+    S.uni = res.uni || [];
+    S.anom = res.anom || [];
+    S.chains = res.chains || {};
+    S.meta = res.meta || S.meta;
+    S.live = true;
+    S.lastCheck = new Date();
+    S.cur = null;
+    renderMeta();
+    renderRadar();
+    renderAbout();
+    if (S.chainCur) openChain(S.chainCur);
   }
 
   function bindTabs() {
@@ -392,7 +456,8 @@
       if (f.label === "看跌" && isNum(prob)) prob = 1 - prob;
       var rv = a.rvol || 0;
       h += '<tr data-id="' + a.id + '">' +
-        '<td><span class="code">' + a.code + '</span><span class="nm">' + a.name + "</span></td>" +
+        '<td><span class="code">' + a.code + '</span><span class="nm">' + a.name + "</span>" +
+          (a.live === false ? ' <span class="badge snap" title="该市场实时通道不可达，沿用上次构建的数据">快照</span>' : "") + "</td>" +
         "<td>" + mktBadge(a.market, a.kind, a.group) + "</td>" +
         '<td class="mono">' + nf(a.price, a.price < 10 ? 3 : 2) + "</td>" +
         '<td class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</td>" +
@@ -736,6 +801,18 @@
     return getJSON(dataURL("data/chains/" + id + ".json")).then(function (ch) { S.chains[id] = ch; return ch; });
   }
 
+  /* 先试实时抓取，失败再回落到已发布的快照 */
+  function getChainLive(id, item) {
+    if (S.chains[id]) return Promise.resolve(S.chains[id]);
+    var p = (window.LIVE && item)
+      ? LIVE.chainFor(item).catch(function () { return null; })
+      : Promise.resolve(null);
+    return p.then(function (live) {
+      if (live) { live.live = true; S.chains[id] = live; return live; }
+      return getChain(id);
+    });
+  }
+
   function chainIndex(ch) {
     var exps = ch.expiries, out = [], map = {};
     ch.rows.forEach(function (r) {
@@ -1024,8 +1101,10 @@
     S.chainCur = id;
     var box = $("chainOut");
     var seq = S.chainSeq = (S.chainSeq || 0) + 1;
-    box.innerHTML = '<div class="empty">加载中…</div>';
-    getChain(id).then(function (ch) {
+    var item = S.uni.filter(function (x) { return x.id === id; })[0] || null;
+    box.innerHTML = '<div class="empty">' +
+      (S.chains[id] ? "加载中…" : "正在抓取 " + (item ? item.code : id) + " 的期权链…") + "</div>";
+    getChainLive(id, item).then(function (ch) {
       if (seq !== S.chainSeq) return;
       var a = S.anom.filter(function (x) { return x.id === id; })[0];
       var groups = chainIndex(ch);
@@ -1043,7 +1122,10 @@
         card("Put/Call 持仓比", pco == null ? "–" : pco.toFixed(2), "到期日 " + ch.expiries.length + " 个") +
         card("ATM IV", ch.iv_atm ? (ch.iv_atm * 100).toFixed(1) + "%" : "–", "合约乘数 " + nf(ch.mult)) +
         "</div>" +
-        (a ? '<div class="hint" style="margin:-6px 0 4px">该标的今日在异动雷达中：评分 ' + a.score.toFixed(2) + " · " + dirBadge(a.direction) + "</div>" : "") +
+        '<div class="hint" style="margin:-6px 0 4px">期权数据 <b>' + (ch.asof || "–") + "</b>" +
+          (ch.live ? " · 实时抓取于 " + (window.LIVE ? LIVE.hktStamp() : "") : " · 来自已发布快照（该标的实时通道不可用）") +
+          (a ? "　·　今日在异动雷达中：评分 " + a.score.toFixed(2) + " " + dirBadge(a.direction) : "") +
+          "</div>" +
         '<div class="js-chain-root"></div>';
 
       var root = box.querySelector(".js-chain-root");
@@ -1322,7 +1404,8 @@
       "口径：按标的现股计（不含期权杠杆与时间价值），净值 = 起始净值 ×（1 + Σ 权重 × 累计收益），" +
       "权重以建账资金为基准、不做复利再投资；每天只在数据更新后的第一次构建记一笔，重复构建不会重复开仓。" +
       "样本内看涨资金流之后平均跑输（超额 −2.67%），因此空头腿常年更重，净敞口为负属正常。" +
-      "历史回放与校准使用同一批事件，属样本内结果，仅用于说明规则如何运作。";
+      "历史回放与校准使用同一批事件，属样本内结果，仅用于说明规则如何运作。<br>" +
+      "本账本由每日数据构建推进，不随页面实时抓取变化。";
 
     renderPaperChart();
   }
@@ -1397,20 +1480,66 @@
       kv("合约乘数", "港股个股取港交所公布值（如腾讯 100 股/张、阿里 500 股/张）；港股指数 HK$50/点（小型恒指 HK$10/点）；美股 100 股/张") +
       '<div class="note">标的清单每日随数据重建：港股来自港交所“可交易股票期权类别”表与当日日报中的实际类别；美股来自 Nasdaq 中概/香港 ADR 筛选器（市值 ≥ 5 亿美元）、纳斯达克100 成分股清单、以及市值最大的美股（仅用于期权链查询，不参与异动排名）。</div>';
 
-    var u = S.meta.update || {};
+    if ($("aboutLive")) {
+      var px = (window.LIVE && LIVE.getProxy()) || "";
+      $("aboutLive").innerHTML =
+        kv("港股期权链", "港交所每日衍生品报告（dqe / hsio / hhio / htio / mhio 的 zip），浏览器直接下载并解压，覆盖全部期权类别与四个指数期权") +
+        kv("美股期权链", "Nasdaq 公开期权链接口，逐张合约的最新价、买卖价、成交量、未平仓量；IV 由中间价用 Black-Scholes 反解") +
+        kv("行情", "腾讯财经实时报价（港股与美股现价、涨跌幅），允许跨域，浏览器直连") +
+        kv("跨域通道", "港交所与 Nasdaq 均不允许跨域，抓取经公共 CORS 代理转发；页面会记住最近一次成功的通道") +
+        '<div class="note">点击右上角“更新数据”后，页面会在浏览器里重新抓取、重新打分，数据日期以抓取到的报告为准，与仓库最后一次构建时间无关。' +
+        "若美股期权链抓取失败（Nasdaq 会拦截多数代理），该市场自动沿用已发布快照，并在页头标注“快照”。</div>" +
+        '<div class="pxrow"><label>自定义代理（可选，形如 https://your-worker.example.com/?url={url}）</label>' +
+        '<input type="text" id="proxyInput" placeholder="留空则使用内置代理列表" value="' + px + '">' +
+        '<button class="act" id="proxySave">保存并测试</button><span id="proxyMsg" class="hint"></span></div>' +
+        '<details class="wcode"><summary>公共代理不可用时：部署一个自己的转发（免费，约 1 分钟）</summary>' +
+        '<div class="note">在 <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" target="_blank" rel="noopener">Cloudflare Workers</a> ' +
+        "新建一个 Worker，粘贴下面的代码，把生成的地址（形如 https://xxx.workers.dev/）填进上面的输入框即可。它只做一件事：替你取回目标地址并补上跨域头。</div>" +
+        '<pre id="workerCode">' + [
+          'export default {',
+          '  async fetch(req) {',
+          '    const target = new URL(req.url).searchParams.get("url");',
+          '    if (!target) return new Response("missing url", { status: 400 });',
+          '    const r = await fetch(target, {',
+          '      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",',
+          '                 "accept": "application/json, text/plain, */*" }',
+          '    });',
+          '    const h = new Headers(r.headers);',
+          '    h.set("access-control-allow-origin", "*");',
+          '    return new Response(r.body, { status: r.status, headers: h });',
+          '  }',
+          '};'
+        ].join("\n") + '</pre>' +
+        '<button class="act ghost" id="workerCopy">复制代码</button></details>';
+      $("workerCopy").onclick = function () {
+        var t = $("workerCode").textContent;
+        var done = function () { $("workerCopy").textContent = "已复制"; setTimeout(function () { $("workerCopy").textContent = "复制代码"; }, 1800); };
+        if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, done);
+        else done();
+      };
+      $("proxySave").onclick = function () {
+        var v = $("proxyInput").value.trim();
+        LIVE.setProxy(v);
+        $("proxyMsg").textContent = "测试中…";
+        LIVE.probe().then(function (r) {
+          $("proxyMsg").textContent = "港交所 " + (r.hkex.ok ? "通" : "不通") +
+            " · Nasdaq " + (r.nasdaq.ok ? "通" : "不通") + (r.route ? " · 通道 " + r.route : "");
+        });
+      };
+    }
+
+    var m = S.meta || {};
     $("aboutTiming").innerHTML =
-      kv("更新时点", u.policy || "每天 08:00（UTC+8）检查一次") +
-      kv("本次检查时间", (u.checked_at || "–").replace("T", " ").slice(0, 16)) +
-      kv("美股期权数据日期", S.meta.us_trade_date || "–") +
-      kv("美股数据是否已更新至上一交易日", u.us_fresh === true ? "是" : u.us_fresh === false ? "否（等待后 30 分钟执行）" : "–") +
+      kv("实时抓取", "点击右上角“更新数据”，浏览器当场下载港交所日报与 Nasdaq 期权链，并在页面里重新打分") +
+      kv("港股期权数据日期", (m.hk_trade_date || "–") + (m.live ? (m.hk_live ? "　（本次实时抓取）" : "　（快照）") : "")) +
+      kv("美股期权数据日期", (m.us_trade_date || "–") + (m.live ? (m.us_live ? "　（本次实时抓取）" : "　（快照）") : "")) +
+      (m.live ? kv("抓取时间", m.live_at + "　耗时 " + Math.round((m.fetch_ms || 0) / 1000) + "s" +
+        (m.route ? "　通道 " + m.route : "")) : "") +
       '<div class="note">美股期权成交量与未平仓量由 OCC 在收盘后清算，次日早晨才对外发布，Nasdaq 等公开源通常在美东时间清晨（北京时间 20:00 前后）完成刷新，' +
-      "个别日子会延后。因此流程是：每天北京时间 08:00 先探测数据是否已更新到上一交易日；已更新则立即构建，未更新则持续轮询，" +
-      "在检测到数据刷新后等待 30 分钟再构建，避免拿到半成品数据。构建时间与判定结果都会写入页面底部。</div>" +
-      '<div class="note" style="margin-top:10px">自动构建由 GitHub Actions 执行，工作流模板在仓库的 ' +
-      '<a href="https://github.com/kaizhu2/workbuddy/blob/main/option/ci/options-radar.yml" target="_blank" rel="noopener">' +
-      "option/ci/options-radar.yml</a>。若尚未在仓库里启用（仓库没有 .github/workflows 目录），数据不会自己刷新，" +
-      "此时“检查更新”会提示数据已构建多少天。启用方法：在 GitHub 网页端新建 <code>.github/workflows/options-radar.yml</code> " +
-      "并粘贴模板内容，或用带 workflow 权限的 token 推送。</div>";
+      "个别日子会延后；港交所每日衍生品报告在收盘后约 21:00（香港时间）发布。因此“今天点更新”拿到的是最近一份已发布的报告，" +
+      "页头标注的日期就是那份报告的日期，与仓库最后一次构建无关。</div>" +
+      '<div class="note" style="margin-top:10px">多空模拟盘仍由每日数据构建推进（不随页面实时抓取变化），' +
+      "因为建仓与结算需要落盘到 <code>data/paper.json</code>；雷达、期权链查询与价格图表则是实时的。</div>";
   }
 
   function renderAboutMethod() { /* filled by renderAbout on demand */ }
@@ -1435,9 +1564,10 @@
     if (s) s.innerHTML =
       kv("港股期权", "港交所每日衍生品报告 dqeYYMMDD.zip（股票期权，含逐张合约成交价、成交量、未平仓量、OI 变化、IV）") +
       kv("美股期权", "Nasdaq 公开期权链接口，逐张合约的最新价、买卖价、成交量、未平仓量；IV 由中间价用 Black-Scholes 反解") +
-      kv("行情", "腾讯财经实时报价与日线（港股，前复权）；Nasdaq 历史日线（美股）") +
+      kv("行情", "腾讯财经实时报价与日线（港股 / 美股，前复权，允许跨域直连）") +
       kv("合约乘数", "港交所《可交易股票期权类别》官方表") +
-      '<div class="note">所有数据在构建时落盘为静态 JSON，页面为纯前端，无第三方脚本与追踪。</div>';
+      kv("实时抓取", "live.js：浏览器端下载港交所日报（zip 本地解压）与 Nasdaq 期权链，用与构建脚本相同的规则重新打分；港交所与 Nasdaq 不允许跨域，故经公共 CORS 代理转发") +
+      '<div class="note">构建产物（data/*.json）是页面打开时的初始快照；点“更新数据”后全部由浏览器现抓现算。页面为纯前端，无第三方脚本与追踪。</div>';
   });
 
 })();

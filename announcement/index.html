@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港美A股公告 · 权益披露终端 · Announcement Desk</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#101418; --ink2:#3d4750; --ink3:#6b7580;
+  --line:#e3e6ea; --line2:#eef1f4;
+  --long:#c8322b; --short:#1f8a5f; --gold:#a9812f; --blue:#2b5f8a; --purple:#5b4a8a; --teal:#2f7d7a;
+  --shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.05);
+}
+*{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:var(--blue);text-decoration:none}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px 80px}
+
+/* ---------- header */
+header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px solid var(--line);
+  position:sticky;top:0;z-index:50}
+.hd{max-width:1240px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.logo{font-weight:700;font-size:16px;letter-spacing:.2px;display:flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none}
+.logo i{width:9px;height:9px;border-radius:2px;background:var(--long);display:inline-block;
+  box-shadow:0 0 0 3px rgba(200,50,43,.13)}
+.logo span{color:var(--ink3);font-weight:500;font-size:12px}
+nav{display:flex;gap:2px;margin-left:6px}
+nav button{border:0;background:transparent;color:var(--ink2);padding:7px 13px;border-radius:7px;
+  font:inherit;font-size:13px;cursor:pointer;transition:.15s}
+nav button:hover{background:#eef1f4;color:var(--ink)}
+nav button.on{background:var(--ink);color:#fff;font-weight:600}
+nav a{padding:7px 13px;border-radius:7px;color:var(--ink2);font-size:13px;transition:.15s}
+nav a:hover{background:#eef1f4;color:var(--ink)}
+.asof{margin-left:auto;font-size:12px;color:var(--ink3);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.asof b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+a.navlink{margin-left:4px;font-size:13px;color:var(--ink2);padding:7px 13px;border-radius:7px;font-weight:600}
+a.navlink:hover{background:#eef1f4}
+
+/* ---------- generic */
+.page{display:none;animation:fade .25s ease}
+.page.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.pad{padding:20px 22px}
+h1{font-size:25px;margin:26px 0 6px;letter-spacing:-.4px;font-weight:700}
+h2{font-size:17px;margin:0 0 4px;letter-spacing:-.2px}
+h3{font-size:14px;margin:0 0 8px}
+.sub{color:var(--ink3);font-size:13px;margin:0 0 18px}
+.sub b{color:var(--ink2);font-weight:600}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.hr{height:1px;background:var(--line2);margin:16px 0}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 7px;border-radius:5px;
+  background:#f0f2f5;color:var(--ink2);font-weight:600;letter-spacing:.2px;white-space:nowrap}
+.tag.lo{background:rgba(200,50,43,.08);color:var(--long)}
+.tag.sh{background:rgba(31,138,95,.09);color:var(--short)}
+.tag.gd{background:rgba(169,129,47,.10);color:var(--gold)}
+.tag.bl{background:rgba(43,95,138,.09);color:var(--blue)}
+.tag.pu{background:rgba(91,74,138,.10);color:var(--purple)}
+.tag.te{background:rgba(47,125,122,.10);color:var(--teal)}
+.pos{color:var(--long)} .neg{color:var(--short)} .mut{color:var(--ink3)}
+
+/* ---------- query module */
+.qbox{padding:22px;display:grid;grid-template-columns:1fr 130px;gap:12px;align-items:end}
+@media(max-width:820px){.qbox{grid-template-columns:1fr;gap:10px}}
+label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bottom:6px;letter-spacing:.2px}
+.inp{width:100%;height:44px;border:1px solid var(--line);background:#fbfcfd;border-radius:9px;
+  padding:0 13px;font:inherit;color:var(--ink);outline:none;transition:.15s}
+.inp:focus{border-color:#9db3c7;background:#fff;box-shadow:0 0 0 3px rgba(43,95,138,.09)}
+.go{height:44px;border:0;border-radius:9px;background:var(--ink);color:#fff;font:inherit;font-weight:600;
+  cursor:pointer;letter-spacing:.3px;transition:.15s}
+.go:hover{background:#2a323a}
+.go:disabled{opacity:.5;cursor:default}
+.sug{position:absolute;z-index:60;background:#fff;border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 10px 30px rgba(16,20,24,.13);max-height:300px;overflow:auto;display:none;min-width:380px}
+.sug div{padding:8px 13px;cursor:pointer;font-size:13px;display:flex;gap:9px;align-items:center}
+.sug div:hover,.sug div.act{background:#f2f5f8}
+.sug .c{font-family:ui-monospace,monospace;font-weight:600;min-width:64px;color:var(--ink)}
+.sug .n{color:var(--ink2)}
+.sug .s{color:var(--ink3);font-size:11px;margin-left:auto;white-space:nowrap}
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:4px 12px;
+  font:inherit;font-size:12px;color:var(--ink2);cursor:pointer}
+.chips button:hover{border-color:#c3ccd4;background:#f8fafb}
+
+/* ---------- filters */
+.fbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 14px}
+.fgroup{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff;box-shadow:var(--shadow)}
+.fgroup button{border:0;background:transparent;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;
+  color:var(--ink3);cursor:pointer;transition:.15s;white-space:nowrap}
+.fgroup button+button{border-left:1px solid var(--line2)}
+.fgroup button:hover{background:#f7f9fa;color:var(--ink2)}
+.fgroup button.on{background:var(--ink);color:#fff}
+.fgroup.cat button.on{background:var(--blue);color:#fff}
+.fgroup.mc button.on{background:var(--purple);color:#fff}
+.fcount{margin-left:auto;font-size:12px;color:var(--ink3)}
+.fcount b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* ---------- watchlist editor */
+.wl{border:1px solid var(--line);background:#fbfcfd;border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.wlrow{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:start;margin-bottom:9px}
+.wlrow:last-of-type{margin-bottom:0}
+.wlrow .mk{font-size:12px;font-weight:700;color:var(--ink2);padding-top:9px;letter-spacing:.3px}
+.wlrow textarea{width:100%;min-height:42px;resize:vertical;border:1px solid var(--line);border-radius:8px;
+  padding:8px 11px;font:13px/1.7 ui-monospace,"SF Mono",Menlo,monospace;color:var(--ink);
+  background:#fff;outline:none;transition:.15s}
+.wlrow textarea:focus{border-color:#9db3c7;box-shadow:0 0 0 3px rgba(43,95,138,.09)}
+.wlfoot{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.btn2{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font:inherit;
+  font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:6px}
+.btn2:hover{border-color:#c3ccd4;background:#f8fafb;color:var(--ink)}
+.btn2.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn2.dark:hover{background:#2a323a}
+.btn2:disabled{opacity:.5;cursor:default}
+.btn2 svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2}
+.wltip{font-size:11.5px;color:var(--ink3);margin-left:auto}
+
+/* ---------- announcement list */
+.dayhd{display:flex;align-items:center;gap:10px;margin:20px 0 9px;font-size:12px;font-weight:700;color:var(--ink3);
+  letter-spacing:.4px}
+.dayhd::after{content:"";flex:1;height:1px;background:var(--line2)}
+.dayhd .cnt{font-weight:600;color:#9aa4ae;font-size:11px}
+.group-hd{display:flex;align-items:center;gap:9px;margin:18px 0 8px;cursor:pointer;user-select:none}
+.group-hd .code{font:600 14px/1 ui-monospace,Menlo,monospace;letter-spacing:.5px;color:var(--ink)}
+.group-hd .name{font-size:13.5px;font-weight:600}
+.group-hd .meta{font-size:11.5px;color:var(--ink3);margin-left:auto;display:flex;gap:8px;align-items:center}
+.group-hd .arw{transition:.2s;color:var(--ink3);font-size:11px}
+.group-hd.closed .arw{transform:rotate(-90deg)}
+
+.row{display:grid;grid-template-columns:14px 46px 1fr auto 74px;gap:11px;align-items:start;
+  padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;margin-bottom:6px;
+  cursor:pointer;transition:.15s}
+.row .dot{grid-column:1;margin-top:6px}
+.row .tm{grid-column:2;padding-top:2px}
+.row .tt{grid-column:3}
+.row .ct2{grid-column:4}
+.row .go2{grid-column:5}
+/* 公司标：每行开头标明是哪家公司的公告/披露 */
+.co{display:inline-flex;align-items:center;gap:5px;margin-right:6px;vertical-align:1px;
+  font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.2px;padding:3px 6px;border-radius:5px;
+  background:#f2f5f7;color:#2a333b;border:1px solid #e6eaee;white-space:nowrap;max-width:180px;
+  overflow:hidden;text-overflow:ellipsis}
+.co .cn{font-family:inherit;font-weight:600;color:var(--ink2);font-size:11.5px}
+.co.di{background:#f4f1fa;border-color:#e4dcf2;color:#4a3d74}
+/* 摘要：紧跟标题，深色左边线，一眼看出是"结论" */
+.sm{grid-column:3/5;margin:5px 0 0;font-size:12.6px;line-height:1.6;color:#26313a;
+  padding:5px 9px;background:#f8fafb;border-left:2px solid #b9c4ce;border-radius:0 5px 5px 0;
+  display:block;word-break:break-word}
+.sm b{font-weight:600;color:var(--ink)}
+.sm .k{font-size:11px;color:var(--ink3);margin-right:6px;letter-spacing:.5px}
+.row.imp2 .sm{background:#fdf7f6;border-left-color:rgba(200,50,43,.45)}
+.row:hover{border-color:#cfd6dd;box-shadow:0 2px 8px rgba(16,20,24,.06);transform:translateY(-1px)}
+.row.imp2{border-left:3px solid var(--long);padding-left:10px;background:linear-gradient(90deg,rgba(200,50,43,.028),#fff 40%)}
+.row.imp2 .tt{font-weight:500;color:#0d1114}
+.row.imp1{border-left:3px solid #cbd3da;padding-left:10px}
+.row.imp0{border-left:3px solid transparent;opacity:.86}
+@media(max-width:760px){
+  .row{grid-template-columns:14px 44px 1fr;grid-template-areas:"d c t" ". k k";row-gap:6px;
+       grid-template-rows:auto auto}
+  .row .dot{grid-area:d}.row .tm{grid-area:c}.row .tt{grid-area:t}
+  .row .ct2{grid-area:k;justify-content:flex-start}
+  .row .go2{display:none}
+  .row .sm{grid-column:1/4}
+  .row .tm{font-size:11px}
+}
+.dot{width:7px;height:7px;border-radius:50%;background:#d5dbe1;justify-self:center}
+.dot.imp2{background:var(--long);box-shadow:0 0 0 3px rgba(200,50,43,.14)}
+.dot.imp1{background:var(--gold)}
+.tm{font:12px ui-monospace,Menlo,monospace;color:var(--ink3);font-variant-numeric:tabular-nums}
+.tt{font-size:13.4px;color:var(--ink);line-height:1.55;overflow:hidden;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;min-width:0;
+  display:-webkit-box;-webkit-box-orient:vertical;white-space:normal}
+.tt em{font-style:normal;background:rgba(200,50,43,.16);border-radius:2px;padding:0 1px}
+.ct2{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.tt .src{display:block;font-size:11px;color:var(--ink3);margin-top:2px;line-height:1.4;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.imp2 .ct2 .tag.k{background:rgba(200,50,43,.09);color:var(--long)}
+.ct2 .tag{font-size:10px;padding:1px 6px}
+.go2{font-size:11px;color:var(--ink3);text-align:right;white-space:nowrap}
+.row:hover .go2{color:var(--blue)}
+
+.empty{padding:44px 20px;text-align:center;color:var(--ink3);font-size:13px}
+.empty b{display:block;font-size:15px;color:var(--ink2);margin-bottom:6px}
+
+/* ---------- stats strip */
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:16px 0}
+@media(max-width:820px){.stats{grid-template-columns:repeat(2,1fr)}}
+.st{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 14px;box-shadow:var(--shadow)}
+.st .k{font-size:11px;color:var(--ink3);font-weight:600;letter-spacing:.3px}
+.st .v{font-size:19px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums;margin-top:1px}
+.st .d{font-size:11px;color:var(--ink3)}
+
+.disc{margin-top:30px;padding:16px 18px;background:#fff;border:1px solid var(--line);border-radius:10px;
+  font-size:12px;color:var(--ink3);line-height:1.8}
+.disc b{color:var(--ink2)}
+.foot{margin-top:18px;font-size:11.5px;color:#9aa4ae;text-align:center;line-height:1.9}
+.loading{display:inline-block;width:12px;height:12px;border:2px solid #d8dee4;border-top-color:var(--blue);
+  border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:5px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>ANNOUNCEMENT DESK <span>港美A股公告 · 权益披露</span></a>
+    <nav id="nav">
+      <button data-p="wl" class="on">重点列表</button>
+      <button data-p="one">单只查询</button>
+    </nav>
+    <div class="asof">
+      <span>库内 <b id="nAll">—</b> 条</span>
+      <span>覆盖 <b id="nDay">—</b> 天</span>
+      <span>名录 <b id="nUni">—</b> 只</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ============ 单只查询 ============ -->
+<section class="page" id="p-one">
+  <h1>输入代码，看这只票最近在发生什么</h1>
+  <p class="sub">A 股 / 港股 / 美股统一入口。抓取公司<b>全部公告 + 权益披露</b>，按<b>回购、增持、减持、业绩、股权激励</b>等类别自动标注，
+    并用颜色区分<b>重要 / 普通 / 常规</b>；点击任意一条直接打开原文（PDF 或 SEC 原文页）。</p>
+
+  <div class="card qbox">
+    <div style="position:relative">
+      <label>股票代码 / 名称</label>
+      <input id="q1" class="inp" placeholder="如 00700、600519、NVDA、腾讯、茅台" autocomplete="off" spellcheck="false">
+      <div class="sug" id="sug1"></div>
+    </div>
+    <div><button class="go" id="go1">查询 →</button></div>
+  </div>
+  <div class="chips" id="chips1"></div>
+
+  <div class="fbar" id="fbar1" style="display:none">
+    <div class="fgroup" id="fi1">
+      <button data-v="all" class="on">全部</button>
+      <button data-v="2">重要</button>
+      <button data-v="1">普通</button>
+      <button data-v="0">常规</button>
+    </div>
+    <div class="fgroup mc" id="fm1">
+      <button data-v="all" class="on">全部市值</button>
+      <button data-v="s">&lt;100</button>
+      <button data-v="m">100–1000</button>
+      <button data-v="l">1000+</button>
+    </div>
+    <div class="fgroup cat" id="fc1">
+      <button data-v="all" class="on">全部分类</button>
+    </div>
+    <div class="fcount" id="fcnt1"></div>
+  </div>
+  <div id="out1"></div>
+</section>
+
+<!-- ============ 重点列表 ============ -->
+<section class="page on" id="p-wl">
+  <h1>重点公司列表 · 一周要闻混合流</h1>
+  <p class="sub">A 股 / 港股 / 美股三组独立编辑，随时增删代码（<b>存在浏览器本地</b>，刷新、关闭后仍在）。
+    下方是所选公司<b>最近 7 天</b>的<b>重要公告与权益披露</b>，两类来源<b>混合按更新时间倒序</b>排列，
+    每行开头标明公司，标题下方一行<b>「核心」</b>直接给结论（回购多少、谁增减持、持股从几 % 到几 %），点击即开原文。</p>
+
+  <div class="wl" id="wlEdit">
+    <div class="wlrow">
+      <div class="mk">A 股</div>
+      <textarea id="wA" spellcheck="false" placeholder="600519 000001 300750 …（空格 / 逗号 / 换行分隔）"></textarea>
+    </div>
+    <div class="wlrow">
+      <div class="mk">港股</div>
+      <textarea id="wHK" spellcheck="false" placeholder="00700 09988 03690 …"></textarea>
+    </div>
+    <div class="wlrow">
+      <div class="mk">美股</div>
+      <textarea id="wUS" spellcheck="false" placeholder="AAPL NVDA MSFT …"></textarea>
+    </div>
+    <div class="wlfoot">
+      <button class="btn2 dark" id="wlApply">应用并刷新列表</button>
+      <button class="btn2" id="wlReset">恢复默认（市值前 50）</button>
+      <button class="btn2" id="wlFold">收起编辑区</button>
+      <span class="wltip" id="wlTip">改动会立刻存入本地缓存</span>
+    </div>
+  </div>
+
+  <div class="fbar" id="fbar2">
+    <div class="fgroup mk" id="fmkt2">
+      <button data-v="all" class="on">全部市场</button>
+      <button data-v="A">A股</button>
+      <button data-v="HK">港股</button>
+      <button data-v="US">美股</button>
+    </div>
+    <div class="fgroup" id="fi2">
+      <button data-v="all" class="on">全部</button>
+      <button data-v="2">重要</button>
+      <button data-v="1">普通</button>
+      <button data-v="0">常规</button>
+    </div>
+    <div class="fgroup" id="fwin2">
+      <button data-v="7" class="on">近 7 天</button>
+      <button data-v="30">近 30 天</button>
+    </div>
+    <div class="fgroup mc" id="fm2">
+      <button data-v="all" class="on">全部市值</button>
+      <button data-v="s">&lt;100</button>
+      <button data-v="m">100–1000</button>
+      <button data-v="l">1000+</button>
+    </div>
+    <div class="fgroup cat" id="fc2">
+      <button data-v="all" class="on">全部分类</button>
+    </div>
+    <button class="btn2" id="updHK" title="只抓取上次更新之后的增量">
+      <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>更新港股</button>
+    <button class="btn2" id="updUS" title="只抓取上次更新之后的增量">
+      <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>更新美股</button>
+    <button class="btn2" id="updA" title="只抓取上次更新之后的增量">
+      <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>更新A股</button>
+    <div class="fcount" id="fcnt2"></div>
+  </div>
+  <div id="out2"></div>
+</section>
+
+<div class="disc" id="disc">
+  <b>更新机制。</b>页面数据由 GitHub Actions 定时任务抓取并回写仓库（每天两次 + 手动触发），
+  「更新港股 / 更新美股 / 更新A股」按钮即触发一次<b>只抓增量</b>的任务，不重复下载历史公告。
+  港股更新通常 1–3 分钟，A 股因需逐只查询约 5–10 分钟；完成后刷新本页即可看到新增条目。
+  <br><br>
+  <b>数据来源与口径。</b>三个市场、两套系统：
+  <b>A 股公告</b>来自巨潮资讯（法定披露平台）；
+  <b>港股公告</b>来自 HKEXnews 披露易；
+  <b>美股公告</b>来自 SEC EDGAR（8-K / 10-Q / 10-K / 20-F / 6-K / SC 13D·13G / Form 3·4·5 等）；
+  <b>港股权益披露</b>来自港交所「披露权益」系统（<a href="https://di.hkex.com.hk/di/NSSrchCorp.aspx?src=MAIN&amp;lang=ZH" target="_blank" rel="noopener">di.hkex.com.hk</a>，即大股东、董事、最高行政人员的持股权益申报），
+  与披露易公告是<b>两个独立系统</b>，库内以「权益披露」徽标单独标注。DI 只支持按股份代号逐只检索（无全市场列表接口），
+  因此只对重点列表内的港股抓取。每条权益披露的方向与幅度取自申报表「緊接在有關事件之前／之後的股份總數」，
+  而非列表页的绝对股数，所以能还原出「5.01% → 4.97%」这样的真实变动。
+  <b>美股权益披露</b>对应 SEC 的 SC 13D/13G（5% 以上大股东）与 Form 3/4/5（内部人交易）；<b>A 股权益披露</b>对应「股东增持/减持」「权益变动」类公告。
+  <br><br>
+  <b>核心内容摘要。</b>每条重要公告与权益披露后面跟一行<b>「核心」</b>，是从原文抽取的数字结论（回购金额、增持股数与比例、业绩同比、分红方案等）。
+  数字只写原文确实出现的内容，抽不到就留空、只显示标题，不做推测。
+  <b>重点列表</b>默认只显示<b>最近 7 天</b>的<b>重要</b>条目，公告与权益披露混合按更新时间倒序，每行开头标明公司与来源。
+  <b>重要性判定</b>为规则模型：回购/增持/减持/业绩/私有化/并购/融资/停复牌等为「重要」；董事变动、关联交易、通函为「普通」；月报表、翌日披露报表、年报/中报正本、ESG 报告等例行文件为「常规」。
+  <b>市值</b>按本地货币数值（人民币 / 港元 / 美元）计，单位为「亿」，<b>不做汇率换算</b>。
+  <br><br>
+  数据仅供研究参考，不构成投资建议。
+</div>
+
+<div class="foot" id="foot"></div>
+</div>
+
+<script src="../nav-edit.js" defer></script>
+<script src="data/events.js"></script>
+<script>
+/* ============================================================
+   1. 数据装载
+   ============================================================ */
+const RAW = window.ANN_DATA || {cols:[],rows:[],markets:{}};
+const C = {}; (RAW.cols||[]).forEach((k,i)=>C[k]=i);
+const CATNAME = {buyback:'回购',increase:'增持',decrease:'减持',incentive:'股权激励',result:'业绩',
+                 pledge:'质押',issue:'融资',mna:'并购重组',dividend:'分红',insider:'人事治理',other:'其他'};
+const CATORDER = ['buyback','increase','decrease','result','incentive','dividend','mna','issue','pledge','insider','other'];
+const CATCLS = {buyback:'lo',increase:'lo',decrease:'sh',result:'bl',incentive:'pu',dividend:'gd',
+                mna:'te',issue:'te',pledge:'gd',insider:'',other:''};
+/* 权益披露聚合维度：增持 / 减持 / 质押 + 美股 SC 13D·13G 大大股东权益 */
+/* 权益披露口径：回购（港股翌日披露報表-股份購回）、增减持、质押、大股东权益变动 */
+const DI_CATS = ['buyback','increase','decrease','pledge'];
+const DI_NAME = '权益披露';
+const MKNAME = {A:'A股',HK:'港股',US:'美股'};
+
+/* 索引 */
+const NAME = {};          // code -> name  (key: MK|code)
+const MCAP = {};          // MK|code -> 亿
+const IND  = {};          // MK|code -> 行业
+const BYCODE = {};        // MK|code -> [event]
+const ALLCODE = [];       // 用于搜索
+for (const mk of ['A','HK','US']) {
+  const m = RAW.markets[mk];
+  if (!m) continue;
+  for (const [c,n,mc,ind] of (m.all||[])) {
+    NAME[mk+'|'+c] = n; MCAP[mk+'|'+c] = mc; IND[mk+'|'+c] = ind||'';
+    ALLCODE.push({mk,c,n,mc,ind:ind||''});
+  }
+}
+
+/* 时间压缩格式 YYYYMMDDHHMM → 2026-12-04T17:25 */
+function dtNorm(s){
+  if (!s) return '';
+  if (s.length === 12 && /^\d{12}$/.test(s))
+    return `${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(8,10)}:${s.slice(10,12)}`;
+  return s;
+}
+/* URL 前缀字典还原：pack 时抽出了三类公告源前缀，形如 "0|1225707267" */
+const UPRE = RAW.upre || [];
+function uDec(s){
+  if (!s) return '';
+  const i = s.indexOf('|');
+  if (i > 0 && i <= 2) {
+    const pi = +s.slice(0, i);
+    if (UPRE[pi] != null) return UPRE[pi] + s.slice(i + 1);
+  }
+  return s;
+}
+const EV = (RAW.rows||[]).map(r => ({
+  id:r[0], mk:r[1], c:r[2], t:r[3], dt:dtNorm(r[4]),
+  cats:(r[5]||'other').split(','), imp:r[6], u:uDec(r[7]), src:r[8],
+  k:r[9]||'',        // g: 来源标记 — '' = 公司公告，'di' = 港交所权益披露
+  sm:r[10]||''       // x: 核心内容摘要（数据管道从原文抽取的数字结论）
+}));
+EV.forEach(e => {
+  const k = e.mk+'|'+e.c;
+  (BYCODE[k] = BYCODE[k] || []).push(e);
+  /* 名录外标的（用户手工加入的自选股）也允许出现，用代码占位，可点可搜 */
+  if (!NAME[k]) { NAME[k]=e.c; MCAP[k]=MCAP[k]??null; ALLCODE.push({mk:e.mk, c:e.c, n:e.c, mc:null, ind:''}); }
+});
+
+/* ============================================================
+   2. 工具
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const esc = s => (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtDT = d => (d||'').replace('T',' ');
+const fmtDay = d => {
+  if (!d) return '';
+  const day = d.slice(0,10), t = new Date(day+'T00:00:00');
+  const wd = '日一二三四五六'[t.getDay()];
+  return `${day.slice(5).replace('-','/')} 周${wd}`;
+};
+function mcBucket(mc){
+  if (mc==null || isNaN(mc)) return 'x';
+  if (mc < 100) return 's';
+  if (mc < 1000) return 'm';
+  return 'l';
+}
+function mcTxt(mc){
+  if (mc==null || isNaN(mc)) return '—';
+  if (mc>=10000) return (mc/10000).toFixed(2)+'万亿';
+  return mc>=100 ? Math.round(mc)+'亿' : mc.toFixed(0)+'亿';
+}
+function timeHHMM(dt){
+  const m = /T(\d{2}:\d{2})/.exec(dt||'');
+  return m ? m[1] : '--:--';
+}
+function curOf(mk){ return mk==='A'?'¥':(mk==='HK'?'HK$':'$'); }
+
+/* 分类筛选项 */
+function buildCatBtns(box, pool){
+  const used = new Set();
+  (pool||EV).forEach(e => e.cats.forEach(c=>used.add(c)));
+  const order = CATORDER.filter(c=>used.has(c));
+  const cur = box.querySelector('button.on');
+  const curV = cur ? cur.dataset.v : 'all';
+  box.innerHTML = '<button data-v="all" class="on">全部分类</button>' +
+    `<button data-v="di" title="增持 / 减持 / 质押 / 大股东权益">${DI_NAME}</button>` +
+    order.map(c=>`<button data-v="${c}">${CATNAME[c]||c}</button>`).join('');
+  if (curV !== 'all'){
+    const b = box.querySelector(`button[data-v="${curV}"]`);
+    if (b){ box.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); }
+  }
+}
+
+/* ============================================================
+   3. 过滤状态
+   ============================================================ */
+const F1 = {imp:'all', mc:'all', cat:'all'};
+const F2 = {imp:'all', mc:'all', cat:'all'};
+let FMK = 'all';      // 重点列表的市场筛选：all / A / HK / US
+let WLDAYS = 7;       // 重点列表的时间窗口（天）
+
+function bindGroup(box, st, cb){
+  box.addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    box.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    const v = b.dataset.v;
+    const key = box.id.startsWith('fi') ? 'imp' : (box.id.startsWith('fm') ? 'mc' : 'cat');
+    st[key] = v; cb();
+  });
+}
+
+function pass(e, st){
+  if (st.imp!=='all' && String(e.imp)!==st.imp) return false;
+  if (!passCat(e, st)) return false;
+  if (!passMC(e, st)) return false;
+  return true;
+}
+function passCat(e, st=F1){
+  if (st.cat==='di') return e.cats.some(c=>DI_CATS.includes(c)) || e.k==='di';
+  if (st.cat!=='all' && !e.cats.includes(st.cat)) return false;
+  return true;
+}
+function passMC(e, st=F1){
+  if (st.mc==='all') return true;
+  const mc = MCAP[e.mk+'|'+e.c];
+  if (mc == null) return false;              // 市值未知：任何市值档都不符
+  return mcBucket(mc)===st.mc;
+}
+
+/* ============================================================
+   4. 渲染
+   ============================================================ */
+function cleanTitle(t){
+  let s = (t||'').trim();
+  s = s.replace(/^(關於|关于)\s*/, '');
+  s = s.replace(/\s*[-–—]\s*$/,'');
+  return s;
+}
+function rowHTML(e, opt={}){
+  const catTags = e.cats.slice(0,3).map(c=>`<span class="tag ${CATCLS[c]||''}">${CATNAME[c]||c}</span>`).join('');
+  const impTag = e.imp===2 ? '<span class="tag lo">重要</span>' : (e.imp===1 ? '<span class="tag gd">普通</span>' : '');
+  const src = e.src ? `<span class="src">${esc(e.src)}</span>` : '';
+  // 每行开头标明公司：代码 + 简称（重点列表要求"一眼看出是谁的"）
+  const k = e.mk+'|'+e.c;
+  const nm = NAME[k] || e.c;
+  const coTag = opt.hideCompany ? '' :
+    `<span class="co ${e.k==='di'?'di':''}" title="${esc(MKNAME[e.mk]+' '+e.c+' '+nm)}">
+       <em style="font-style:normal;color:${e.mk==='A'?'#c8322b':(e.mk==='HK'?'#2b5f8a':'#5b4a8a')}">${e.mk==='A'?'A':(e.mk==='HK'?'HK':'US')}</em>
+       ${esc(e.c)}<span class="cn">${esc(nm.length>8?nm.slice(0,8):nm)}</span></span>`;
+  // 来源徽标：公告 / 权益披露，两者是不同系统，必须区分
+  const kindTag = e.k==='di' ? '<span class="tag te">权益披露</span>' : '<span class="tag">公告</span>';
+  const sm = e.sm ? `<span class="sm"><span class="k">核心</span>${esc(e.sm)}</span>` : '';
+  return `<div class="row imp${e.imp}" data-url="${esc(e.u)}" data-id="${esc(e.id)}">
+    <span class="dot imp${e.imp}"></span>
+    <span class="tm">${timeHHMM(e.dt)}</span>
+    <span class="tt">${coTag}${esc(cleanTitle(e.t))}${src}</span>
+    <span class="ct2">${kindTag}${impTag}${catTags}</span>
+    <span class="go2">原文 ↗</span>
+    ${sm}
+  </div>`;
+}
+
+/* 按股票分组 → 组内按日期分节 */
+function renderGrouped(evts, opt={}){
+  const byCode = new Map();
+  evts.forEach(e=>{
+    const k = e.mk+'|'+e.c;
+    if(!byCode.has(k)) byCode.set(k, []);
+    byCode.get(k).push(e);
+  });
+  const keys = [...byCode.keys()].sort((a,b)=>{
+    const la = byCode.get(a)[0]?.dt||'', lb = byCode.get(b)[0]?.dt||'';
+    if (la!==lb) return lb.localeCompare(la);
+    return a.localeCompare(b);
+  });
+  if (!keys.length) return `<div class="empty"><b>没有符合筛选条件的公告</b>试试放宽「重要性」或「市值」筛选</div>`;
+
+  let h = '';
+  if (opt.groupHead !== false){
+    h += `<div class="fcount" style="margin:2px 0 10px">共 <b>${keys.length}</b> 只 / <b>${evts.length}</b> 条</div>`;
+  }
+  for (const k of keys){
+    const list = byCode.get(k).sort((x,y)=>(y.dt||'').localeCompare(x.dt||''));
+    const [mk, code] = k.split('|');
+    const nm = NAME[k] || code;
+    const mc = MCAP[k];
+    const impCnt = list.filter(x=>x.imp===2).length;
+    const cid = 'g_' + mk + '_' + code;
+    h += `<div class="group-hd" data-target="${cid}">
+      <span class="arw">▾</span>
+      <span class="code">${esc(code)}</span>
+      <span class="name">${esc(nm)}</span>
+      <span class="tag ${mk==='A'?'':(mk==='HK'?'bl':'pu')}">${MKNAME[mk]}</span>
+      ${mc!=null?`<span class="tag">${curOf(mk)}${mcTxt(mc)}</span>`:''}
+      <span class="meta">${list.length} 条${impCnt?` · <b style="color:var(--long)">${impCnt} 重要</b>`:''}</span>
+    </div>
+    <div id="${cid}" class="gbody">`;
+    let curDay = '';
+    for (const e of list){
+      const day = (e.dt||'').slice(0,10);
+      if (day !== curDay){
+        curDay = day;
+        const n = list.filter(x=>(x.dt||'').slice(0,10)===day).length;
+        h += `<div class="dayhd">${fmtDay(day)} <span class="cnt">${n}</span></div>`;
+      }
+      h += rowHTML(e);
+    }
+    h += `</div>`;
+  }
+  return h;
+}
+
+/* 重点列表：不再按股票分组，改为「公告 + 权益披露」混合流，按更新时间倒序，
+   每条行首标明公司。只保留最近 7 天的重要条目（可切到 30 天）。 */
+function renderFeed(evts, opt={}){
+  if (!evts.length) return `<div class="empty"><b>最近没有符合条件的重要公告</b>试试放宽筛选，或点「更新」抓取最新增量</div>`;
+  let h = '', curDay = '';
+  let nAnn = 0, nDI = 0;
+  evts.forEach(e => { if (e.k==='di') nDI++; else nAnn++; });
+  h += `<div class="fcount" style="margin:2px 0 10px">共 <b>${evts.length}</b> 条 ·
+        <b>${nAnn}</b> 条公告 / <b style="color:var(--te)">${nDI}</b> 条权益披露</div>`;
+  for (const e of evts){
+    const day = (e.dt||'').slice(0,10);
+    if (day !== curDay){
+      curDay = day;
+      const n = evts.filter(x=>(x.dt||'').slice(0,10)===day).length;
+      h += `<div class="dayhd">${fmtDay(day)} <span class="cnt">${n}</span></div>`;
+    }
+    h += rowHTML(e);
+  }
+  return h;
+}
+
+/* 单只：不分组，直接按日期列 */
+function renderFlat(evts){
+  if (!evts.length) return `<div class="empty"><b>没有符合筛选条件的公告</b>换个筛选条件试试</div>`;
+  let h = '', curDay = '';
+  for (const e of evts){
+    const day = (e.dt||'').slice(0,10);
+    if (day !== curDay){
+      curDay = day;
+      const n = evts.filter(x=>(x.dt||'').slice(0,10)===day).length;
+      h += `<div class="dayhd">${fmtDay(day)} <span class="cnt">${n}</span></div>`;
+    }
+    h += rowHTML(e, {hideCompany:true});   // 单只查询：同属一家公司，不必每行重复标
+  }
+  return h;
+}
+
+/* 事件点击 → 打开原文 */
+document.addEventListener('click', e=>{
+  const row = e.target.closest('.row');
+  if (row){
+    const u = row.dataset.url;
+    if (u) window.open(u, '_blank', 'noopener');
+    return;
+  }
+  const gh = e.target.closest('.group-hd');
+  if (gh){
+    const t = document.getElementById(gh.dataset.target);
+    if (t){ t.style.display = t.style.display==='none' ? '' : 'none'; gh.classList.toggle('closed'); }
+  }
+});
+
+/* ============================================================
+   5. 搜索联想
+   ============================================================ */
+function makeSearch(inp, sug, onPick){
+  let act = -1, cur = [];
+  function render(q){
+    const s = q.trim().toLowerCase();
+    if (!s){ sug.style.display='none'; return; }
+    const hits = [];
+    for (const x of ALLCODE){
+      const c = x.c.toLowerCase(), n = (x.n||'').toLowerCase();
+      let score = -1;
+      if (c === s) score = 100;
+      else if (c.startsWith(s)) score = 90;
+      else if (n === s) score = 85;
+      else if (n.startsWith(s)) score = 70;
+      else if (n.includes(s)) score = 50;
+      else if (c.includes(s)) score = 40;
+      if (score > 0) hits.push([score, x]);
+    }
+    hits.sort((a,b)=> b[0]-a[0] || (b[1].mc||0)-(a[1].mc||0));
+    cur = hits.slice(0,10).map(h=>h[1]);
+    if (!cur.length){ sug.style.display='none'; return; }
+    act = -1;
+    sug.innerHTML = cur.map((x,i)=>`<div data-i="${i}">
+      <span class="c">${esc(x.c)}</span><span class="n">${esc(x.n)}</span>
+      <span class="s">${MKNAME[x.mk]} · ${curOf(x.mk)}${mcTxt(x.mc)}</span></div>`).join('');
+    sug.style.display='block';
+  }
+  inp.addEventListener('input', ()=>render(inp.value));
+  inp.addEventListener('focus', ()=>{ if(inp.value.trim()) render(inp.value); });
+  inp.addEventListener('keydown', e=>{
+    if (sug.style.display!=='block'){ if(e.key==='Enter') onPick(inp.value.trim()); return; }
+    if (e.key==='ArrowDown'){ act=Math.min(act+1,cur.length-1); paint(); e.preventDefault(); }
+    else if (e.key==='ArrowUp'){ act=Math.max(act-1,0); paint(); e.preventDefault(); }
+    else if (e.key==='Enter'){
+      e.preventDefault();
+      if (act>=0 && cur[act]) { pick(cur[act]); } else onPick(inp.value.trim());
+    }
+    else if (e.key==='Escape'){ sug.style.display='none'; }
+  });
+  function paint(){
+    sug.querySelectorAll('div').forEach((d,i)=>d.classList.toggle('act', i===act));
+  }
+  sug.addEventListener('mousedown', e=>{
+    const d = e.target.closest('div[data-i]'); if(!d) return;
+    e.preventDefault(); pick(cur[+d.dataset.i]);
+  });
+  function pick(x){
+    sug.style.display='none';
+    inp.value = x.c;
+    inp.dataset.mk = x.mk;
+    onPick(x.mk+'|'+x.c);
+  }
+  document.addEventListener('click', e=>{ if(!sug.contains(e.target) && e.target!==inp) sug.style.display='none'; });
+}
+
+/* 解析用户输入 → 'MK|code' */
+function resolve(txt){
+  const s = txt.trim();
+  if (!s) return null;
+  if (s.includes('|') && NAME[s]) return s;
+  // 数字/字母精确匹配
+  const up = s.toUpperCase();
+  for (const mk of ['A','HK','US']){
+    const k = mk+'|'+up;
+    if (NAME[k]) return k;
+  }
+  // 港股补零
+  if (/^\d{1,5}$/.test(s)){
+    const p = s.padStart(5,'0');
+    if (NAME['HK|'+p]) return 'HK|'+p;
+    if (NAME['A|'+s]) return 'A|'+s;
+  }
+  if (/^\d{6}$/.test(s) && NAME['A|'+s]) return 'A|'+s;
+  // 名称模糊
+  const low = s.toLowerCase();
+  for (const mk of ['A','HK','US']){
+    const m = RAW.markets[mk];
+    for (const [c,n] of (m?.all||[])){
+      if (n && (n.toLowerCase().includes(low) || n === s)) return mk+'|'+c;
+    }
+  }
+  return null;
+}
+
+/* ============================================================
+   6. 单只查询
+   ============================================================ */
+let curOne = null;
+function showCount(el, n, total){
+  el.innerHTML = `显示 <b>${n}</b> / ${total} 条`;
+}
+
+function renderOne(){
+  if (!curOne) return;
+  const [mk, code] = curOne.split('|');
+  let list = (BYCODE[curOne]||[]).slice().sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
+  // 统计
+  const nImp = list.filter(e=>e.imp===2).length;
+  const nDI = list.filter(e=>e.k==='di').length;
+  const nAnn = list.length - nDI;
+  const byCat = {};
+  list.forEach(e=>e.cats.forEach(c=>byCat[c]=(byCat[c]||0)+1));
+  const topCat = Object.entries(byCat).sort((a,b)=>b[1]-a[1])[0];
+  const last = list[0]?.dt?.slice(0,10) || '—';
+  const mc = MCAP[curOne];
+
+  let h = `<div class="stats">
+    <div class="st"><div class="k">公告 ${nAnn} · 权益披露 ${nDI}</div><div class="v">${list.length}</div><div class="d">库内近 9 个月</div></div>
+    <div class="st"><div class="k">重要</div><div class="v" style="color:var(--long)">${nImp}</div><div class="d">回购 / 增减持 / 业绩等</div></div>
+    <div class="st"><div class="k">权益披露</div><div class="v" style="color:var(--te)">${nDI}</div><div class="d">${mk==='HK'?'港交所 DI 大股东申报':'增减持 / 质押'}</div></div>
+    <div class="st"><div class="k">最活跃类别</div><div class="v" style="font-size:16px">${topCat?CATNAME[topCat[0]]:'—'}</div><div class="d">${topCat?topCat[1]+' 条':'—'}</div></div>
+    <div class="st"><div class="k">最近一条</div><div class="v" style="font-size:16px">${last.slice(5)}</div><div class="d">${list[0]?esc(list[0].t.slice(0,14))+'…':''}</div></div>
+    <div class="st"><div class="k">市值（本币）</div><div class="v" style="font-size:16px">${curOf(mk)}${mcTxt(mc)}</div><div class="d">${IND[curOne]||MKNAME[mk]}</div></div>
+  </div>`;
+
+  const filtered = list.filter(e=>pass(e, F1));
+  showCount($('#fcnt1'), filtered.length, list.length);
+  $('#fbar1').style.display = 'flex';
+  h += renderFlat(filtered);
+  $('#out1').innerHTML = h;
+}
+
+const goOne = key => {
+  // 只有 "MK|code" 形态才直接用，其余一律走 resolve()（支持裸代码 / 名称模糊匹配）
+  const k = (typeof key === 'string' && key.includes('|') && NAME[key]) ? key : resolve(key);
+  if (!k || !NAME[k]){
+    $('#out1').innerHTML = `<div class="empty"><b>没找到这只股票</b>试试 00700 / 600519 / NVDA，或直接输入公司名</div>`;
+    return;
+  }
+  curOne = k;
+  switchPage('one');
+  $('#q1').value = k.split('|')[1];
+  history.replaceState(null,'', '?c=' + encodeURIComponent(k));
+  renderOne();
+  if (!(BYCODE[k]||[]).length){
+    $('#out1').insertAdjacentHTML('beforeend',
+      `<div class="empty" style="padding-top:20px"><b>这只票在库内暂无公告</b>
+        该标的可能不在已抓取名录中，可在「重点列表」里加入后再点「更新港股 / 更新美股」，或换一只大票试试</div>`);
+  }
+};
+
+$('#go1').addEventListener('click', ()=>goOne($('#q1').value));
+makeSearch($('#q1'), $('#sug1'), goOne);
+
+/* 快捷标签 */
+(function(){
+  const picks = [['HK','00700','腾讯控股'],['HK','00005','汇丰控股'],['A','600519','贵州茅台'],
+                 ['A','300750','宁德时代'],['US','AAPL','苹果'],['US','NVDA','英伟达']];
+  $('#chips1').innerHTML = picks.map(([mk,c,n])=>
+    `<button data-k="${mk}|${c}">${c} ${n}</button>`).join('');
+  $('#chips1').addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    goOne(b.dataset.k);
+  });
+})();
+
+/* ============================================================
+   7. 重点列表
+   ============================================================ */
+const LS = 'annDesk.watch.v1';
+function defaults(){
+  return { A:(RAW.markets.A?.top||[]).slice(), HK:(RAW.markets.HK?.top||[]).slice(), US:(RAW.markets.US?.top||[]).slice() };
+}
+function loadWL(){
+  try{
+    const o = JSON.parse(localStorage.getItem(LS) || 'null');
+    if (o && o.A && o.HK && o.US) return o;
+  }catch(e){}
+  return defaults();
+}
+function saveWL(o){
+  try{ localStorage.setItem(LS, JSON.stringify(o)); }catch(e){}
+}
+function parseCodes(txt, mk){
+  const arr = txt.split(/[\s,，、;；\n\r\t]+/).map(x=>x.trim()).filter(Boolean);
+  const out = [];
+  for (let a of arr){
+    if (mk === 'HK' && /^\d{1,5}$/.test(a)) a = a.padStart(5,'0');
+    if (mk === 'US') a = a.toUpperCase();
+    if (!out.includes(a)) out.push(a);
+  }
+  return out;
+}
+function fillWL(o){
+  $('#wA').value  = o.A.join(' ');
+  $('#wHK').value = o.HK.join(' ');
+  $('#wUS').value = o.US.join(' ');
+}
+function wlCodes(o){
+  const set = new Set();
+  (o.A||[]).forEach(c=>set.add('A|'+c));
+  (o.HK||[]).forEach(c=>set.add('HK|'+c));
+  (o.US||[]).forEach(c=>set.add('US|'+c));
+  return set;
+}
+let WL = loadWL();
+fillWL(WL);
+
+function wlUpdate(){
+  const o = {
+    A:  parseCodes($('#wA').value, 'A'),
+    HK: parseCodes($('#wHK').value, 'HK'),
+    US: parseCodes($('#wUS').value, 'US'),
+  };
+  WL = o; saveWL(o);
+  const n = o.A.length + o.HK.length + o.US.length;
+  const known = [...wlCodes(o)].filter(k=>NAME[k]).length;
+  $('#wlTip').innerHTML = `已保存 · A ${o.A.length} / HK ${o.HK.length} / US ${o.US.length} 只` +
+    (known < n ? ` · <span style="color:var(--gold)">${n-known} 只不在名录</span>` : '');
+  renderWL();
+}
+
+function renderWL(){
+  const set = wlCodes(WL);
+  let list = EV.filter(e=>set.has(e.mk+'|'+e.c));
+  // 名录缺失提示
+  const missing = [...set].filter(k=>!NAME[k]);
+  const total = list.length;
+
+  // 1) 时间窗口：重点列表只看最近 N 天，避免把几个月前的旧公告翻出来
+  const cut = new Date(Date.now() - WLDAYS*864e5).toISOString().slice(0,10);
+  list = list.filter(e=>(e.dt||'').slice(0,10) >= cut);
+  // 2) 市场筛选：A / HK / US
+  if (FMK !== 'all') list = list.filter(e=>e.mk===FMK);
+  // 3) 重要性：默认只看「重要」。但「翌日披露报表」里只有纯股本变动的（无回购）
+  //    也被规则判成了重要——这类是例行文件，不该占据重点列表，需要单独排除。
+  const impFilter = F2.imp;
+  if (impFilter === 'all') list = list.filter(e=>e.imp >= 1);
+  else list = list.filter(e=>String(e.imp) === impFilter);
+  // 例行文件过滤：港股「翌日披露报表」若无回购字样（真正的股本变动）、
+  // 「月報表」等属例行披露，不该占据重点列表。回购类的翌日披露报表要保留。
+  list = list.filter(e=>{
+    const t = (e.t || '') + ' ' + (e.src || '');
+    if (/翌日披露报[表裏]/.test(t) && !/購回|购回|回購|回购/.test(t)) return false;
+    if (/月报[表裏]/.test(t)) return false;
+    return true;
+  });
+  // 4) 市值 / 分类
+  if (F2.mc !== 'all') list = list.filter(e=>passMC(e));
+  if (F2.cat !== 'all') list = list.filter(e=>passCat(e));
+
+  // 5) 排序：公告与权益披露混在一起，统一按更新时间倒序
+  list.sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
+
+  showCount($('#fcnt2'), list.length, total);
+  let h = renderFeed(list);
+  if (missing.length){
+    h = `<div class="wl" style="background:#fdf9f2;border-color:#efe2c9;font-size:12.5px;color:#8a6a2a">
+      <b>${missing.length} 只标的库内没有数据：</b>${missing.map(m=>esc(m.split('|')[1])).join('、')}
+      <br>这些代码暂未被抓到（不在已抓取名录，或近期确实无公告）。</div>` + h;
+  }
+  $('#out2').innerHTML = h
+    || `<div class="empty"><b>重点列表最近没有符合条件的重要公告</b>可放宽「重要性」筛选或点上方「更新」</div>`;
+}
+
+$('#wlApply').addEventListener('click', wlUpdate);
+['#wA','#wHK','#wUS'].forEach(s=>{
+  $(s).addEventListener('change', wlUpdate);
+  $(s).addEventListener('blur', wlUpdate);
+});
+$('#wlReset').addEventListener('click', ()=>{
+  if (!confirm('恢复为三大市场各自市值前 50 名？当前自定义列表会被覆盖。')) return;
+  WL = defaults(); saveWL(WL); fillWL(WL); wlUpdate();
+});
+$('#wlFold').addEventListener('click', e=>{
+  const ed = $('#wlEdit');
+  const on = ed.style.display !== 'none';
+  ed.style.display = on ? 'none' : '';
+  e.target.textContent = on ? '展开编辑区' : '收起编辑区';
+});
+
+/* ============================================================
+   8. 更新按钮（GH Actions 增量抓取）
+   ============================================================ */
+const REPO = 'kaizhu2/workbuddy';
+/* GitHub token 不再硬编码在页面里（会被 secret scanning 拦截，也等于公开仓库写权限）。
+   改为：首次点击更新按钮时弹窗输入，存在 sessionStorage 里，刷新页面即失效。
+   需要 token 的权限：repo（触发 Actions workflow）。 */
+const GH_TOKEN_KEY = 'ann_gh_token';
+const WORKFLOW = 'announcement-update.yml';
+
+function getToken(){
+  let t = sessionStorage.getItem(GH_TOKEN_KEY);
+  if (t) return t;
+  t = window.prompt('触发增量更新需要 GitHub Personal Access Token（权限：repo）。\n' +
+                   'token 只保存在当前标签页 sessionStorage，关闭页面即失效。');
+  if (t) t = t.trim();
+  if (t) sessionStorage.setItem(GH_TOKEN_KEY, t);
+  return t;
+}
+
+async function ghJSON(url, opt){
+  const r = await fetch(url, opt);
+  if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0,120));
+  return r.status === 204 ? null : r.json();
+}
+async function triggerUpdate(market, btn){
+  const old = btn.innerHTML;
+  const tok = getToken();
+  if (!tok){
+    $('#wlTip').innerHTML = `<span style="color:var(--long)">需要 GitHub Token 才能触发更新（权限：repo）</span>`;
+    return;
+  }
+  btn.disabled = true; btn.innerHTML = `<span class="loading"></span>触发中…`;
+  try{
+    await ghJSON(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+      method:'POST',
+      headers:{ 'Authorization':'Bearer '+tok, 'Accept':'application/vnd.github+json',
+                'Content-Type':'application/json' },
+      body: JSON.stringify({ ref:'main', inputs:{ market } })
+    });
+    const mkName = market==='HK'?'港股':(market==='US'?'美股':'A股');
+    btn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>已触发 ${mkName}`;
+    $('#wlTip').innerHTML = `已触发 <b>${mkName}</b> 增量抓取：GitHub Actions 正在只拉取上次更新之后的增量，约 1–3 分钟后回到本页刷新即可看到新公告。`;
+    pollLog(0);
+  }catch(err){
+    btn.innerHTML = old; btn.disabled = false;
+    $('#wlTip').innerHTML = `<span style="color:var(--long)">触发失败：${esc(err.message)}</span>`;
+    return;
+  }
+  setTimeout(()=>{ btn.disabled=false; btn.innerHTML=old; }, 8000);
+}
+let pollTimer = null;
+function pollLog(n){
+  clearTimeout(pollTimer);
+  if (n > 40) return;
+  const tok = sessionStorage.getItem(GH_TOKEN_KEY);
+  if (!tok) return;
+  pollTimer = setTimeout(async ()=>{
+    try{
+      const runs = await ghJSON(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=1`,
+        { headers:{ 'Authorization':'Bearer '+tok, 'Accept':'application/vnd.github+json' } });
+      const r0 = runs.workflow_runs && runs.workflow_runs[0];
+      if (r0){
+        const st = r0.status, cc = r0.conclusion;
+        const msg = st==='completed'
+          ? (cc==='success' ? '抓取完成，刷新页面即可看到新增公告' : `抓取结束（${cc}），稍后可重试`)
+          : '抓取中…';
+        $('#wlTip').innerHTML = `后台任务：<b>${msg}</b>`;
+        if (st === 'completed') { return; }
+      }
+    }catch(e){}
+    pollLog(n+1);
+  }, 6000);
+}
+$('#updHK').addEventListener('click', e=>triggerUpdate('HK', e.currentTarget));
+$('#updUS').addEventListener('click', e=>triggerUpdate('US', e.currentTarget));
+$('#updA').addEventListener('click', e=>triggerUpdate('A', e.currentTarget));
+
+/* ============================================================
+   9. 导航与初始化
+   ============================================================ */
+function switchPage(name){
+  $('#nav').querySelectorAll('button').forEach(x=>x.classList.toggle('on', x.dataset.p===name));
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  const el = $('#p-'+name); if (el) el.classList.add('on');
+  if (name === 'wl') renderWL();
+}
+$('#nav').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  switchPage(b.dataset.p);
+});
+
+bindGroup($('#fi1'), F1, renderOne);
+bindGroup($('#fm1'), F1, renderOne);
+bindGroup($('#fc1'), F1, renderOne);
+bindGroup($('#fi2'), F2, renderWL);
+bindGroup($('#fm2'), F2, renderWL);
+bindGroup($('#fc2'), F2, renderWL);
+
+/* 市场筛选（A / HK / US）与时间窗口：这两个不属于 F2，单独绑定 */
+$('#fmkt2').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  $('#fmkt2').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); FMK = b.dataset.v; renderWL();
+});
+$('#fwin2').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  $('#fwin2').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); WLDAYS = +b.dataset.v; renderWL();
+});
+
+buildCatBtns($('#fc1'));
+buildCatBtns($('#fc2'));
+
+/* 头栏统计 */
+(function(){
+  const nAll = EV.length;
+  const days = new Set(EV.map(e=>(e.dt||'').slice(0,10)).filter(Boolean)).size;
+  $('#nAll').textContent = nAll.toLocaleString();
+  $('#nDay').textContent = days;
+  let nUni = 0;
+  for (const mk of ['A','HK','US']) nUni += (RAW.markets[mk]?.all||[]).length;
+  $('#nUni').textContent = nUni.toLocaleString();
+  $('#foot').innerHTML = `数据截止 ${RAW.asof||'—'} · A 股交易日 ${RAW.aTradeDate||'—'} · ` +
+    `名录 ${nUni.toLocaleString()} 只（A ${(RAW.markets.A?.all||[]).length} / ` +
+    `港股 ${(RAW.markets.HK?.all||[]).length} / 美股 ${(RAW.markets.US?.all||[]).length}）· ` +
+    `库内 ${nAll.toLocaleString()} 条公告<br>` +
+    `原文链接直接指向巨潮资讯 / 披露易 / SEC EDGAR，本站不转存任何 PDF`;
+})();
+
+/* 初始查询 */
+(function(){
+  // 首页默认就是「重点列表」；只有带 ?c= 分享链接时才直接打开单只查询
+  const p = new URLSearchParams(location.search).get('c');
+  if (p) goOne(p);
+})();
+
+renderWL();
+</script>
+</body>
+</html>

@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+解禁日历数据抓取脚本（增量更新 + 存量缓存）
+覆盖范围:
+  - A股: 创业板指(399006) + 科创50(000688) 成分股 —— 东方财富限售解禁明细(解禁类型/比例/市值, 精确)
+  - 港股: 全部港股通标的(深交所名单) —— 上市日后6个月基石解禁 / 12个月控股股东·PE股东解禁(规则推算 + 人工校准基石金额)
+  - 美股: 纳斯达克100成分股 —— 近期IPO解禁(人工校准, 数据来源注明)
+增量逻辑:
+  - 成分股名单/上市日期/行情缓存到 cache/*.json, 命中缓存且未过期则不重复抓取
+  - A股解禁明细每次全窗口拉取(接口本身轻量), 与缓存diff后只保留变化
+用法: python3 fetch_lockup.py [--window 70] [--outdir data]
+"""
+import json, os, re, sys, time, argparse, datetime as dt
+import concurrent.futures as cf
+import requests
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hk_official
+
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120", "Referer": "https://quote.eastmoney.com/"}
+
+def load_cache(name, max_age_days=7):
+    p = os.path.join(CACHE, name)
+    if os.path.exists(p) and (time.time() - os.path.getmtime(p)) < max_age_days * 86400:
+        try:
+            with open(p, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return None
+    return None
+
+def save_cache(name, obj):
+    os.makedirs(CACHE, exist_ok=True)
+    with open(os.path.join(CACHE, name), "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+
+# ---------------- 成分股 ----------------
+def get_cyb_cons():
+    c = load_cache("cons_cyb.json", 3)
+    if c:
+        return c
+    h = {"User-Agent": UA["User-Agent"], "Referer": "https://www.cnindex.com.cn/"}
+    rows = []
+    for pn in range(1, 5):
+        d = requests.get("https://www.cnindex.com.cn/sample-detail/detail",
+                         params=dict(indexcode="399006", dateStr=dt.date.today().strftime("%Y-%m"),
+                                     pageNum=pn, rows=100), headers=h, timeout=15).json()
+        rows += d["data"]["rows"]
+        if len(rows) >= d["data"]["total"]:
+            break
+    out = [{"code": r["seccode"], "name": r["secname"]} for r in rows]
+    save_cache("cons_cyb.json", out)
+    return out
+
+def get_kc50_cons():
+    c = load_cache("cons_kc50.json", 3)
+    if c:
+        return c
+    import akshare as ak
+    df = ak.index_stock_cons_csindex(symbol="000688")
+    out = [{"code": str(r["成分券代码"]).zfill(6), "name": r["成分券名称"]} for _, r in df.iterrows()]
+    save_cache("cons_kc50.json", out)
+    return out
+
+# ---------------- A股解禁（东财 RPT_LIFT_STAGE, 精确数据） ----------------
+TYPE_MAP = {
+    "首发原股东限售股份": ("IPO股东解禁", "ipo_holder"),
+    "首发战略配售股份": ("IPO战略配售解禁", "ipo_corner"),
+    "首发机构配售股份": ("IPO机构配售解禁", "ipo_place"),
+    "首发一般股份": ("IPO首发一般解禁", "ipo_holder"),
+    "定向增发机构配售股份": ("定增/PE配售解禁", "pe_place"),
+    "定向增发股份": ("定增/PE配售解禁", "pe_place"),
+    "股权激励限售股份": ("股权激励解禁", "incentive"),
+    "追加承诺限售股份上市流通": ("追加承诺解禁", "extend"),
+    "公开增发机构配售股份": ("公开增发配售解禁", "pe_place"),
+    "股权激励期权行权": ("股权激励解禁", "incentive"),
+}
+
+def map_type(typ):
+    """类型映射，支持逗号合并类型，如'首发原股东限售股份,首发战略配售股份'"""
+    parts = [x.strip() for x in typ.split(",") if x.strip()]
+    mapped = [TYPE_MAP.get(p, (p, "other"))[0] for p in parts]
+    keys = {TYPE_MAP.get(p, ("", "other"))[1] for p in parts}
+    cat = "+".join(dict.fromkeys(mapped))
+    cat_key = "mixed" if len(keys) > 1 else (list(keys)[0] if keys else "other")
+    return cat, cat_key
+
+def get_a_lift(codes, days):
+    """拉取未来 days 天全市场解禁, 本地过滤成分股; 返回 [{code,name,date,cat,cat_key,shares_wan,ratio_total,ratio_float,mcap_wan,price}]"""
+    today = dt.date.today()
+    filt = f"(FREE_DATE>'{today - dt.timedelta(days=1)}')(FREE_DATE<'{today + dt.timedelta(days=days)}')"
+    rows, pn = [], 1
+    while True:
+        for attempt in range(3):
+            try:
+                r = requests.get("https://datacenter-web.eastmoney.com/api/data/v1/get", headers={"Referer": "https://data.eastmoney.com/"}, params=dict(
+                    sortColumns="FREE_DATE", sortTypes=1, pageSize=500, pageNumber=pn,
+                    reportName="RPT_LIFT_STAGE", columns="ALL", source="WEB", client="WEB", filter=filt), timeout=30).json()
+                break
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(3)
+        res = r.get("result")
+        if not res:
+            break
+        rows += res["data"]
+        if pn >= res["pages"]:
+            break
+        pn += 1
+    want = set(codes)
+    out = []
+    for d in rows:
+        code = d["SECURITY_CODE"]
+        if code not in want:
+            continue
+        typ = d.get("FREE_SHARES_TYPE") or "其他"
+        cat, cat_key = map_type(typ)
+        out.append({
+            "code": code, "name": d["SECURITY_NAME_ABBR"],
+            "date": (d["FREE_DATE"] or "")[:10], "type": typ, "cat": cat, "catKey": cat_key,
+            "sharesWan": d.get("ABLE_FREE_SHARES"),                 # 解禁股数(万股)
+            "ratioTotal": round((d.get("TOTAL_RATIO") or 0) * 100, 2),  # 占总股本%
+            "ratioFloat": round((d.get("FREE_RATIO") or 0) * 100, 2),   # 占流通股%
+            "mcapWan": d.get("LIFT_MARKET_CAP"),                    # 解禁市值(万元)
+            "price": d.get("NEW"), "market": "cyb" if code.startswith("30") else "kcb",
+        })
+    return out
+
+# ---------------- 港股 ----------------
+def get_ggt_list():
+    c = load_cache("ggt_list.json", 7)
+    if c:
+        return c
+    h = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.szse.cn/szhk/hkbussiness/underlylist/"}
+    rows, pno = [], 1
+    while True:
+        d = requests.get("https://www.szse.cn/api/report/ShowReport/data",
+                         params=dict(SHOWTYPE="JSON", CATALOGID="SGT_GGTBDQD", TABKEY="tab1", PAGENO=pno, random="0.123"),
+                         headers=h, timeout=15).json()
+        meta, data = d[0]["metadata"], d[0]["data"]
+        rows += data
+        if len(rows) >= int(meta["recordcount"]):
+            break
+        pno += 1
+    out = [{"code": r["zqdm"], "name": r["zqjc"]} for r in rows]
+    save_cache("ggt_list.json", out)
+    return out
+
+def get_hk_listing_dates(codes):
+    """东财港股F10上市日期(缓存持久, 上市日期不变)"""
+    cache = load_cache("hk_listing.json", 3650) or {}
+    todo = [c for c in codes if c not in cache]
+    def one(code):
+        sc = f"{code}.HK"
+        try:
+            r = requests.get("https://datacenter.eastmoney.com/securities/api/data/v1/get", headers={"Referer": "https://emweb.securities.eastmoney.com/"},
+                             params=dict(reportName="RPT_HKF10_INFO_ORGPROFILE", columns="SECUCODE,SECURITY_NAME_ABBR,LISTING_DATE",
+                                         pageSize=1, pageNumber=1, filter=f'(SECUCODE="{sc}")', source="HSF10", client="PC"), timeout=15).json()
+            d = r["result"]["data"][0]
+            return code, (d["LISTING_DATE"] or "")[:10]
+        except Exception:
+            return code, None
+    with cf.ThreadPoolExecutor(8) as ex:
+        for code, ld in ex.map(one, todo):
+            if ld:
+                cache[code] = ld
+    save_cache("hk_listing.json", cache)
+    return cache
+
+def get_hk_quotes(codes):
+    """腾讯港股行情: 现价/总市值(亿HKD)/总股本 —— 1小时缓存"""
+    c = load_cache("hk_quotes.json", 1)
+    if c:
+        c = {k: v for k, v in c.items() if v.get("t") and (time.time() - v["t"]) < 3600}
+    else:
+        c = {}
+    todo = [x for x in codes if x not in c]
+    for i in range(0, len(todo), 60):
+        batch = todo[i:i + 60]
+        q = ",".join(f"hk{z}" for z in batch)
+        try:
+            txt = requests.get(f"https://qt.gtimg.cn/q={q}", headers={"User-Agent": "Mozilla/5.0"}, timeout=15).content.decode("gbk", "ignore")
+        except Exception:
+            continue
+        for m in re.finditer(r'v_hk(\d{5})="([^"]+)"', txt):
+            code, f = m.group(1), m.group(2).split("~")
+            try:
+                c[code] = {"price": float(f[3]), "name": f[1] if len(f) > 1 else "", "mcapYi": float(f[44]) if f[44] else None, "shares": float(f[64]) if len(f) > 64 and f[64] else None, "t": time.time()}
+            except Exception:
+                pass
+    save_cache("hk_quotes.json", c)
+    return c
+
+def add_months(d, n):
+    y, m = divmod(d.month - 1 + n, 12)
+    y += d.year
+    m += 1
+    day = min(d.day, [31, 29 if y % 4 == 0 and (y % 100 != 0 or y % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1])
+    return dt.date(y, m, day)
+
+
+def get_hk_total_shares(codes):
+    """东财港股F10股本结构: 最新TOTAL_SHARES(含未上市内资股), 缓存7天"""
+    c = load_cache("hk_total_shares.json", 168) or {}
+    todo = [x for x in codes if x not in c]
+    h = {"Referer": "https://emweb.securities.eastmoney.com/"}
+    for i in range(0, len(todo), 20):
+        for code in todo[i:i + 20]:
+            try:
+                r = requests.get("https://datacenter.eastmoney.com/securities/api/data/v1/get", headers=h, params=dict(
+                    reportName="RPT_HKF10_INFO_EQUITY", columns="ALL", pageSize=200, pageNumber=1,
+                    filter=f'(SECUCODE="{code}.HK")', source="HSF10", client="PC"), timeout=15).json()
+                rows = ((r.get("result") or {}).get("data")) or []
+                if rows:
+                    latest = max(rows, key=lambda x: x.get("CHANGE_DATE") or "")
+                    ts = latest.get("TOTAL_SHARES")
+                    if ts:
+                        c[code] = int(ts)
+            except Exception:
+                pass
+    if todo:
+        save_cache("hk_total_shares.json", c)
+    return c
+
+def get_hk_lockups(ggt, listing, quotes, days, official=None):
+    """港股解禁事件, 优先级: 披露易官方禁售承诺(精确) > 人工校准 > 规则推算(+6/12个月)"""
+    manual = load_cache("hk_manual.json", 3650) or {}
+    official = official or {}
+    today = dt.date.today()
+    evs = []
+    for s in ggt:
+        code = s["code"]
+        q = quotes.get(code) or {}
+        man = manual.get(code, {})
+        if man.get("manualOverride") is False:
+            continue
+        name = s["name"] or q.get("name") or code
+
+        # 1) 官方精确数据: 港交所配发结果公告「禁售承諾」章节
+        off = official.get(code)
+        if off and off.get("events"):
+            for oe in off["events"]:
+                try:
+                    if not (today - dt.timedelta(days=5) <= dt.date.fromisoformat(oe["date"]) <= today + dt.timedelta(days=days)):
+                        continue
+                except Exception:
+                    continue
+                cats = list(dict.fromkeys(oe.get("cat", []))) if isinstance(oe.get("cat"), list) else [oe.get("cat")]
+                holders = oe.get("holders", [])
+                evs.append({
+                    "code": code, "name": name, "date": oe["date"], "listDate": listing.get(code),
+                    "cat": "+".join(cats) or "锁定期届满",
+                    "catKey": ("ipo_corner" if cats == ["IPO基石投资者解禁"] else ("mixed" if len(cats) > 1 else "ipo_holder")),
+                    "market": "hk", "price": q.get("price"), "mcapYi": q.get("mcapYi"),
+                    "sharesWan": round(oe["shares"] / 10000, 1), "est": False,
+                    "ratioTotal": oe.get("pct"),
+                    "mcapWan": round(oe["shares"] / 10000 * q["price"], 1) if q.get("price") else None,
+                    "note": "官方披露: " + "、".join(holders[:4]) + (f" 等{len(holders)}名股东" if len(holders) > 4 else ""),
+                    "source": "港交所披露易配发结果公告",
+                })
+            continue
+
+        # 2) 规则推算 / 人工校准
+        ld = listing.get(code)
+        if not ld:
+            continue
+        try:
+            ld_ = dt.date.fromisoformat(ld)
+        except Exception:
+            continue
+        for offset, cat, cat_key in ((6, "IPO基石投资者解禁", "ipo_corner"), (12, "控股股东/PE股东解禁", "ipo_holder")):
+            ed = add_months(ld_, offset)
+            if not (today - dt.timedelta(days=5) <= ed <= today + dt.timedelta(days=days)):
+                continue
+            e = {
+                "code": code, "name": name, "date": ed.isoformat(), "listDate": ld,
+                "cat": man.get(f"cat{offset}", cat), "catKey": man.get(f"catKey{offset}", cat_key),
+                "market": "hk", "price": q.get("price"), "mcapYi": q.get("mcapYi"),
+            }
+            if man.get(f"date{offset}"):
+                e["date"] = man[f"date{offset}"]
+            if man.get(f"shares{offset}"):
+                e["sharesWan"] = man[f"shares{offset}"]
+                e["est"] = bool(man.get(f"est{offset}", False))
+                if q.get("price"):
+                    e["mcapWan"] = round(e["sharesWan"] * q["price"], 1)  # 万股×港元→万港元
+            else:
+                e["est"] = True                        # 规则推算, 比例未知
+            if man.get(f"note{offset}"):
+                e["note"] = man[f"note{offset}"]
+            evs.append(e)
+    return evs
+
+# ---------------- 美股 ----------------
+def get_ndx100():
+    """纳斯达克100成分股 + 权重 + 市值 —— stockanalysis.com"""
+    c = load_cache("cons_ndx100.json", 3)
+    if c:
+        return c
+    h = {"User-Agent": "Mozilla/5.0 Chrome/120"}
+    txt = requests.get("https://stockanalysis.com/list/nasdaq-100-stocks/", headers=h, timeout=20).text
+    rows = re.findall(r'href="/stocks/([a-z.0-9]{1,8})/">([A-Z.]{1,6})</a>.*?class="slw svelte[^"]*">([^<]+)</td>', txt)
+    out = [{"code": r[1], "name": r[2]} for r in rows]
+    save_cache("cons_ndx100.json", out)
+    return out
+
+def get_us_quotes(tickers):
+    """个股页解析现价, 1小时缓存 (仅用于有解禁事件的股票)"""
+    c = load_cache("us_quotes.json", 1) or {}
+    c = {k: v for k, v in c.items() if (time.time() - v.get("t", 0)) < 3600}
+    for t in tickers:
+        if t in c:
+            continue
+        try:
+            txt = requests.get(f"https://stockanalysis.com/stocks/{t.lower()}/", headers={"User-Agent": "Mozilla/5.0 Chrome/120"}, timeout=20).text
+            m = re.search(r"\$([0-9,]+\.[0-9]{2})", txt)
+            if m:
+                c[t] = {"price": float(m.group(1).replace(",", "")), "t": time.time()}
+        except Exception:
+            continue
+    save_cache("us_quotes.json", c)
+    return c
+
+def get_us_lockups(quotes, days):
+    manual = load_cache("us_manual.json", 3650) or {}
+    today = dt.date.today()
+    evs = []
+    for t, m in manual.items():
+        for e in m.get("events", []):
+            ed = dt.date.fromisoformat(e["date"])
+            if today - dt.timedelta(days=5) <= ed <= today + dt.timedelta(days=days):
+                q = quotes.get(t, {})
+                evs.append({
+                    "code": t, "name": m.get("name", t), "date": e["date"], "cat": e["cat"], "catKey": e.get("catKey", "other"),
+                    "market": "us", "price": q.get("price"), "sharesWan": e.get("sharesWan"),
+                    "mcapWan": (round(e["sharesWan"] * q["price"], 1) if e.get("sharesWan") and q.get("price") else e.get("mcapUsdWan")),
+                    "ratioTotal": e.get("ratioTotal"),
+                    "est": e.get("est", True), "note": e.get("note"), "source": e.get("source"),
+                })
+    return evs
+
+
+def fill_missing_ratios(evs, hk_total_shares=None):
+    """官方解禁股数精确但占比缺失(多类股东合并时公告占比不适用):
+    优先用东财股本结构最新总股本(含未上市内资股), 兜底用 总市值/现价 反推"""
+    hk_total_shares = hk_total_shares or {}
+    for r in evs:
+        if r.get("ratioTotal") is not None or not r.get("sharesWan"):
+            continue
+        total_shares = None
+        if r.get("market") == "hk":
+            total_shares = hk_total_shares.get(r["code"])
+        if not total_shares:
+            price, mcap = r.get("price"), r.get("mcapYi")
+            if r.get("market") == "a" or not price or not mcap:
+                continue
+            total_shares = mcap * 1e8 / price      # 亿港元 / 港元 = 总股本
+        if total_shares > 0:
+            r["ratioTotal"] = round(min(r["sharesWan"] * 1e4 / total_shares * 100, 100), 2)
+
+# ---------------- main ----------------
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--window", type=int, default=70, help="向前看多少天")
+    ap.add_argument("--outdir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
+    args = ap.parse_args()
+
+    cyb = get_cyb_cons()
+    kc = get_kc50_cons()
+    a_codes = [x["code"] for x in cyb + kc]
+    print(f"[cons] 创业板指 {len(cyb)} + 科创50 {len(kc)} = {len(a_codes)} 只")
+
+    a = get_a_lift(a_codes, args.window)
+    print(f"[A股] 解禁事件 {len(a)} 条")
+
+    ggt = get_ggt_list()
+    print(f"[港股通] {len(ggt)} 只")
+    listing = get_hk_listing_dates([s["code"] for s in ggt])
+    quotes = get_hk_quotes([s["code"] for s in ggt])
+    official = hk_official.fetch_official_lockups(ggt, listing)
+    n_off = sum(1 for v in official.values() if v.get("events"))
+    print(f"[港股官方] {n_off} 只已解析披露易禁售承诺")
+    hk = get_hk_lockups(ggt, listing, quotes, args.window, official)
+    print(f"[港股] 解禁事件 {len(hk)} 条")
+
+    ndx = get_ndx100()
+    us_manual = load_cache("us_manual.json", 3650) or {}
+    usq = get_us_quotes(list(us_manual.keys()))
+    us = get_us_lockups(usq, args.window)
+    print(f"[美股] 纳指100 {len(ndx)} 只, 解禁事件 {len(us)} 条")
+
+    hk_ts = get_hk_total_shares([r["code"] for r in hk])
+    print(f"[总股本] 东财股本结构命中 {len(hk_ts)}/{len(set(r['code'] for r in hk))} 只")
+    fill_missing_ratios(hk + us, hk_ts)
+    n_ratio = sum(1 for r in hk + us if r.get("ratioTotal") is not None)
+    print(f"[占比] 港股+美股 {len(hk)+len(us)} 条中 {n_ratio} 条有占比")
+
+    data = {
+        "meta": {
+            "generatedAt": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "generatedDate": dt.date.today().isoformat(),
+            "windowDays": args.window,
+            "coverage": {
+                "a": f"创业板指({len(cyb)}) + 科创50({len(kc)}) 成分股",
+                "hk": f"港股通全部 {len(ggt)} 只标的",
+                "us": f"纳斯达克100 {len(ndx)} 只成分股",
+            },
+            "sources": "A股:东方财富限售解禁明细(精确); 港股:上市日+6/12个月规则推算(基石解禁/控股股东·PE解禁), 部分经招股书人工校准; 美股:公开IPO锁定期信息人工校准",
+        },
+        "a": a, "hk": hk, "us": us,
+    }
+    os.makedirs(args.outdir, exist_ok=True)
+    out = os.path.join(args.outdir, "lockup-data.json")
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    print(f"[done] -> {out}")
+
+if __name__ == "__main__":
+    main()

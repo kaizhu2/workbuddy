@@ -1,0 +1,108 @@
+name: announcement-update
+
+on:
+  workflow_dispatch:
+    inputs:
+      market:
+        description: '哪个市场（A / HK / US / ALL）'
+        required: true
+        default: 'HK'
+        type: choice
+        options: [HK, US, A, ALL]
+      days:
+        description: '首次回补天数'
+        required: false
+        default: '10'
+      full:
+        description: '港股是否跑完整单股分片补漏（慢，3000+ 只）'
+        required: false
+        default: 'false'
+        type: boolean
+  schedule:
+    # 每天北京时间 07:10 与 20:10 各跑一次增量
+    - cron: '10 23 * * *'
+    - cron: '10 12 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: announcement-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          pip install --quiet pymupdf
+      - name: Restore feed cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            announcement/data/feed.jsonl.gz
+            announcement/data/cache
+          key: annfeed-${{ github.run_id }}
+          restore-keys: annfeed-
+      - name: Fetch increment
+        working-directory: announcement
+        run: |
+          M="${{ github.event.inputs.market }}"
+          D="${{ github.event.inputs.days }}"
+          if [ -z "$M" ]; then M=ALL; fi
+          if [ -z "$D" ]; then D=10; fi
+          if [ "$M" = "ALL" ]; then
+            python build_data.py universe
+            python build_data.py update --market HK --days $D
+            python build_data.py update --market US --days $D
+            python build_data.py update --market A --days $D
+          elif [ "$M" = "HK" ]; then
+            # 港股：全市场逐日扫描 + 名录单股分片（最完整的一路）。
+            if [ "${{ github.event.inputs.full }}" = "true" ]; then
+              python fetch_hk_day.py $D
+            else
+              python fetch_hk_day.py $D --fast
+            fi
+            python build_data.py merge-shard --file data/hk_day.jsonl
+            # 港交所「披露权益」(DI)：与披露易公告是两套系统，必须单独抓。
+            # DI 无全市场接口，只能按重点池逐只查；已抓过的 fid 走缓存不再请求。
+            python fetch_hk_di_inc.py $D || echo "DI 抓取部分失败，继续"
+            python build_data.py merge-shard --file data/hk_di.jsonl
+          else
+            python build_data.py update --market $M --days $D
+          fi
+      - name: Summaries
+        working-directory: announcement
+        run: |
+          # 给最近 14 天的重要公告补「核心内容摘要」（数字结论）。
+          # 原文下载过就进缓存，重复运行不会重复抓。
+          # 名额按 A/HK/US 配额分配，避免某一市场把名额吃光
+          # （港股回购条目量大，日期密集，不分配就整片拿不到摘要）。
+          python enrich.py --days 14 --limit 1800 || echo "摘要生成部分失败，继续"
+      - name: Reclassify & pack
+        working-directory: announcement
+        run: |
+          python reclassify.py
+          python build_data.py pack
+      - name: Commit
+        run: |
+          git config user.name "announcement-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add announcement/data/feed.jsonl.gz announcement/data/events.js \
+                  announcement/data/universe.json announcement/data/state.json \
+                  announcement/data/cn_org.json announcement/data/hk_di.jsonl
+          if git diff --cached --quiet; then
+            echo "无增量"
+          else
+            git commit -m "announcement: 增量更新 $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git push
+          fi

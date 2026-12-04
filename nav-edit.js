@@ -18,7 +18,7 @@
     // 取父目录名；若末段本身就是目录名（无 .html 后缀）则用它
     var seg = /\.html?$/i.test(last) ? (parts[parts.length - 2] || last) : last;
     seg = seg.replace(/\.html?$/i, '');
-    if (/^(technical|stock|option|crowding|peband|etf|macro|ccass)$/i.test(seg)) return seg.toLowerCase();
+    if (/^(technical|stock|option|crowding|peband|etf|macro|ccass|announcement)$/i.test(seg)) return seg.toLowerCase();
     return 'home';
   }
 

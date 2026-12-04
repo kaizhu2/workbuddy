@@ -41,6 +41,7 @@ _session.headers.update({"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 1
 YEARS = int(os.environ.get("BT_YEARS", "15"))
 
 # code, name, en, fred_id, invert, dec, grp, rate_id(本币短端)
+# 只保留最常交易的 8 个货币对（含 USDCNY / USDHKD）
 FX = [
     ("whEURUSD", "欧元 / 美元", "EURUSD", "DEXUSEU", False, 4, "g10", "ECBDFR"),
     ("whUSDJPY", "美元 / 日元", "USDJPY", "DEXJPUS", False, 2, "g10", "IR3TIB01JPM156N"),
@@ -48,18 +49,8 @@ FX = [
     ("whUSDCHF", "美元 / 瑞郎", "USDCHF", "DEXSZUS", False, 4, "g10", "IR3TIB01CHM156N"),
     ("whUSDCAD", "美元 / 加元", "USDCAD", "DEXCAUS", False, 4, "g10", "IR3TIB01CAM156N"),
     ("whAUDUSD", "澳元 / 美元", "AUDUSD", "DEXUSAL", False, 4, "g10", "IR3TIB01AUM156N"),
-    ("whNZDUSD", "纽元 / 美元", "NZDUSD", "DEXUSNZ", False, 4, "g10", "IR3TIB01NZM156N"),
     ("whUSDCNY", "美元 / 人民币", "USDCNY", "DEXCHUS", False, 4, "asia", "CN_LPR"),
     ("whUSDHKD", "美元 / 港元", "USDHKD", "DEXHKUS", False, 4, "asia", None),
-    ("whUSDSGD", "美元 / 新元", "USDSGD", "DEXSIUS", False, 4, "asia", None),
-    ("", "美元 / 韩元", "USDKRW", "DEXKOUS", False, 1, "asia", "IR3TIB01KRM156N"),
-    ("whEURGBP", "欧元 / 英镑", "EURGBP", "XEURGBP", False, 4, "cross", None),
-    ("whUSDTWD", "美元 / 新台币", "USDTWD", "DEXTAUS", False, 2, "asia", None),
-    ("", "美元 / 泰铢", "USDTHB", "DEXTHUS", False, 2, "asia", None),
-    ("", "美元 / 印度卢比", "USDINR", "DEXINUS", False, 2, "em", None),
-    ("", "美元 / 南非兰特", "USDZAR", "DEXSFUS", False, 3, "em", "IR3TIB01ZAM156N"),
-    ("", "美元 / 巴西雷亚尔", "USDBRL", "DEXBZUS", False, 3, "em", None),
-    ("", "美元 / 墨西哥比索", "USDMXN", "DEXMXUS", False, 3, "em", "IR3TIB01MXM156N"),
 ]
 
 CMD = [
@@ -71,7 +62,6 @@ CMD = [
     ("hf_NG", "Henry Hub 天然气", "Nat Gas", "ak", "NG", 3, "美元/百万英热", 8),
     ("hf_C", "CBOT 玉米", "Corn", "ak", "C", 1, "美分/蒲式耳", 8),
     ("hf_S", "CBOT 大豆", "Soybean", "ak", "S", 1, "美分/蒲式耳", 8),
-    ("hf_W", "CBOT 小麦", "Wheat", "ak", "W", 1, "美分/蒲式耳", 8),
 ]
 
 
@@ -197,19 +187,13 @@ def build():
     # FRED H.10 有约 10 天发布滞后，会拖累 20/60 日动量；改用 ECB 日频（T-1）覆盖全序列。
     # 统一用 base=USD 报价，XXX/USD 形态的货币对取倒数，保证口径一致。
     ECB_CCY = {"EURUSD": "EUR", "USDJPY": "JPY", "GBPUSD": "GBP", "USDCHF": "CHF",
-               "USDCAD": "CAD", "AUDUSD": "AUD", "NZDUSD": "NZD", "USDCNY": "CNY",
-               "USDHKD": "HKD", "USDSGD": "SGD", "USDKRW": "KRW", "USDTHB": "THB",
-               "USDINR": "INR", "USDZAR": "ZAR", "USDBRL": "BRL", "USDMXN": "MXN"}
-    INV = {"EURUSD", "GBPUSD", "AUDUSD", "NZDUSD"}
+               "USDCAD": "CAD", "AUDUSD": "AUD", "USDCNY": "CNY", "USDHKD": "HKD"}
+    INV = {"EURUSD", "GBPUSD", "AUDUSD"}
     with ThreadPoolExecutor(max_workers=4) as ex:
         got = list(zip(ECB_CCY, ex.map(frank_hist, ECB_CCY.values())))
     for en, pts in got:
         if len(pts) > 600:
             fx_hist[en] = [(d, (1.0 / v) if en in INV else v) for d, v in pts if v]
-
-    if fx_hist.get("EURUSD") and fx_hist.get("GBPUSD"):
-        a = dict(fx_hist["EURUSD"])
-        fx_hist["EURGBP"] = sorted([(d, a[d] / v) for d, v in fx_hist["GBPUSD"] if d in a])
 
     # ---- policy rates for carry ----
     rate_ids = sorted({r[7] for r in FX if r[7] and r[7] not in ("CN_LPR",)})
@@ -446,7 +430,8 @@ def build():
         ("fx_carry", {k: v for k, v in fx_hist.items() if len(v) > 600}, "carry", 2.0, "外汇套息 · 多高息空低息"),
         ("fx_trend", {k: v for k, v in fx_hist.items() if len(v) > 600}, "tsmom", 2.0, "外汇趋势 · 12M 动量"),
         ("cmd_trend", {k: v for k, v in cmd_hist.items() if len(v) > 600}, "tsmom", 6.0, "商品趋势 · 12M 动量"),
-        ("all_trend", {k: v for k, v in list(fx_hist.items()) + list(cmd_hist.items()) if len(v) > 600}, "tsmom", 4.0, "多资产趋势 · 21 个市场"),
+        ("all_trend", {k: v for k, v in list(fx_hist.items()) + list(cmd_hist.items()) if len(v) > 600},
+         "tsmom", 4.0, "多资产趋势 · %d 个市场" % (len(fx_hist) + len(cmd_hist))),
     ):
         r = portfolio(panel, kind, cost, label)
         if r:
