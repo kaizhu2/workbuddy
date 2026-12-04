@@ -1,0 +1,59 @@
+name: weekly-scores-update
+
+# 每周日晚 23:00（北京时间 = UTC 15:00）重建 technical/scores.json 并推送。
+# 也可在 Actions 页面手动触发（workflow_dispatch）。
+on:
+  schedule:
+    - cron: "0 15 * * 0"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-scores-update
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install deps
+        run: pip install --quiet requests openpyxl
+
+      # 1) HKEX 证券列表 → 股票池（失败时 build 脚本回退用现有 scores.json 的代码）
+      - name: Build stock pool
+        continue-on-error: true
+        run: python3 technical/tools/pool_hkex.py
+
+      # 2) 全市场行情 + 引擎计算 → scores.json
+      - name: Build scores.json
+        run: node technical/tools/build_scores.js
+
+      - name: Commit and push
+        run: |
+          git config user.name "weekly-scores-bot"
+          git config user.email "weekly-scores-bot@users.noreply.github.com"
+          git add technical/scores.json technical/tools/pool.json
+          if git diff --cached --quiet; then
+            echo "无增量，跳过提交"
+          else
+            git commit -m "scores: weekly update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            # 与其他 workflow 可能并发提交，先 rebase 再推，失败重试一次
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi
