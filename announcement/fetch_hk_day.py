@@ -110,15 +110,21 @@ def scan_stocks_shards(codes_with_id, frm, to, out_f, verbose=True):
 
 if __name__ == "__main__":
     days = int(sys.argv[1]) if len(sys.argv) > 1 else 120
+    # --fast 只跑全市场逐日扫描（几分钟），跳过 3000 只单股分片（半小时以上）。
+    # GitHub Actions 的日常增量用 --fast，手动全量补漏才跑完整两路。
+    fast = "--fast" in sys.argv
     today = dt.date.today()
     frm = today - dt.timedelta(days=days)
     uni = json.load(open(B.UNIV, encoding="utf-8"))
     sid, _ = B.hk_stock_map()
     pairs = [(x["c"], sid.get(x["c"])) for x in uni["HK"]["all"] if sid.get(x["c"])]
-    print("[HK] 窗口 %s → %s  名录 %d 只" % (frm, today, len(pairs)), flush=True)
+    print("[HK] 窗口 %s → %s  名录 %d 只%s" %
+          (frm, today, len(pairs), "  (仅全市场逐日)" if fast else ""), flush=True)
     with open(OUT, "w", encoding="utf-8") as f:
         a = scan_market_days(frm.isoformat(), today.isoformat(), f)
         print("[HK] 全市场逐日 %d 行" % a, flush=True)
-        b = scan_stocks_shards(pairs, frm.isoformat(), today.isoformat(), f)
-        print("[HK] 单股分片 %d 行" % b, flush=True)
+        b = 0
+        if not fast:
+            b = scan_stocks_shards(pairs, frm.isoformat(), today.isoformat(), f)
+            print("[HK] 单股分片 %d 行" % b, flush=True)
     print("[HK] -> %s" % OUT, flush=True)

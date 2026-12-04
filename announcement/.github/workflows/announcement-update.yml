@@ -13,6 +13,11 @@ on:
         description: '首次回补天数'
         required: false
         default: '10'
+      full:
+        description: '港股是否跑完整单股分片补漏（慢，3000+ 只）'
+        required: false
+        default: 'false'
+        type: boolean
   schedule:
     # 每天北京时间 07:10 与 20:10 各跑一次增量
     - cron: '10 23 * * *'
@@ -55,8 +60,14 @@ jobs:
             python build_data.py update --market US --days $D
             python build_data.py update --market A --days $D
           elif [ "$M" = "HK" ]; then
-            # 港股：全市场逐日扫描 + 名录单股分片（最完整的一路）
-            python fetch_hk_day.py $D
+            # 港股：全市场逐日扫描 + 名录单股分片（最完整的一路）。
+            # 日常增量用 --fast 只跑全市场逐日（几分钟）；勾选 full 才跑 3000+ 只
+            # 单股分片（半小时以上，容易撞 Actions 超时）。
+            if [ "${{ github.event.inputs.full }}" = "true" ]; then
+              python fetch_hk_day.py $D
+            else
+              python fetch_hk_day.py $D --fast
+            fi
             python build_data.py merge-shard --file data/hk_day.jsonl
           else
             python build_data.py update --market $M --days $D
