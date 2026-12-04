@@ -1712,6 +1712,66 @@ function posClosedTable() {
   return h + `</tbody></table></div>`;
 }
 
+function posTodayTable() {
+  const asof = D.pos.asof;
+  const rows = posRows();
+  const opened = rows.filter(e => e.op === 1 && e.od === asof)
+    .sort((a, b) => (b.st - a.st) || (b.wt - a.wt));
+  const closed = rows.filter(e => e.op === 0 && e.xd === asof);
+  const n = opened.length + closed.length;
+  let h = `<div style="display:flex;align-items:center;gap:8px;margin:26px 0 10px;flex-wrap:wrap">
+    <h2 style="margin:0">今日交易</h2>
+    <span class="tag mono">${asof} · 共 ${n} 笔</span>
+    ${closed.length ? `<span class="tag" style="background:rgba(31,138,95,.10)">平仓 ${closed.length} 笔</span>` : ""}
+    ${opened.length ? `<span class="tag" style="background:rgba(200,50,43,.08)">开仓 ${opened.length} 笔</span>` : ""}
+  </div>`;
+  if (!n) {
+    return h + `<div class="card pad mut" style="font-size:12.5px;line-height:1.8">
+      今日（${asof}）没有开平仓操作：在场仓位均未触发平仓规则，也没有满足开仓条件的新信号
+      （或今日已维护过、幂等跳过——点「⟳ 更新数据」即刷新）。</div>`;
+  }
+  h += `<div class="card tbl-wrap"><table>
+    <thead><tr><th style="width:72px">操作</th><th style="width:82px">策略</th><th>标的</th>
+      <th>板块</th><th class="num">仓位</th><th class="num">入场价</th><th class="num">现价/收盘</th>
+      <th class="num">收益</th><th>说明</th></tr></thead><tbody>`;
+  for (const e of closed) {
+    h += `<tr>
+      <td><span class="tag sh">平仓</span></td>
+      <td><span class="tag" style="background:${e.st === 0 ? "rgba(31,138,95,.10)" : "rgba(200,50,43,.08)"}">
+        ${e.st === 0 ? "LS 配对" : "LO 个股"}</span></td>
+      <td style="font-size:12.5px">${posTag(e)}</td>
+      <td class="mut" style="font-size:12px">${esc(e.sec || "")}</td>
+      <td class="num">${(e.wt * 100).toFixed(1)}%</td>
+      <td class="num">${e.st === 0
+        ? `<span class="mono">${f2(e.epl, 2)}</span><span class="mut"> / </span><span class="mono">${f2(e.eps, 2)}</span>`
+        : `<span class="mono">${f2(e.epl, 2)}</span>`}</td>
+      <td class="num">${e.st === 0
+        ? `<span class="mono">${f2(e.pxl, 2)}</span><span class="mut"> / </span><span class="mono">${f2(e.pxs, 2)}</span>`
+        : `<span class="mono">${f2(e.pxl, 2)}</span>`}</td>
+      <td class="num ${cls(e.ret)}"><b>${sgn(e.ret * 100, 2)}%</b></td>
+      <td><span class="tag" style="background:${REASON_BG[e.xr] || "#f0f2f5"}">${e.xr || ""}</span>
+        <span class="mut" style="margin-left:6px;font-size:11.5px">${REASON_TXT[e.xr] || ""}</span></td></tr>`;
+  }
+  for (const e of opened) {
+    h += `<tr>
+      <td><span class="tag lo">开仓</span></td>
+      <td><span class="tag" style="background:${e.st === 0 ? "rgba(31,138,95,.10)" : "rgba(200,50,43,.08)"}">
+        ${e.st === 0 ? "LS 配对" : "LO 个股"}</span></td>
+      <td style="font-size:12.5px">${posTag(e)}</td>
+      <td class="mut" style="font-size:12px">${esc(e.sec || "")}</td>
+      <td class="num">${(e.wt * 100).toFixed(1)}%</td>
+      <td class="num">${e.st === 0
+        ? `<span class="mono">${f2(e.epl, 2)}</span><span class="mut"> / </span><span class="mono">${f2(e.eps, 2)}</span>`
+        : `<span class="mono">${f2(e.epl, 2)}</span>`}</td>
+      <td class="num">${e.st === 0
+        ? `<span class="mono">${f2(e.pxl, 2)}</span><span class="mut"> / </span><span class="mono">${f2(e.pxs, 2)}</span>`
+        : `<span class="mono">${f2(e.pxl, 2)}</span>`}</td>
+      <td class="num ${cls(e.ret)}"><b>${sgn(e.ret * 100, 2)}%</b></td>
+      <td class="mut" style="font-size:11.5px">今日新开 · 持有 ${e.hd} 日</td></tr>`;
+  }
+  return h + `</tbody></table></div>`;
+}
+
 function renderPOS() {
   if (!D.pos) {
     $("#pos").innerHTML = `<div class="card pad mut">实盘账本尚未生成，请先运行 stepT_live.py。</div>`;
@@ -1786,6 +1846,7 @@ function renderPOS() {
       ${nPts < 2 ? "目前只有 1 个点（建仓日），从第 2 个交易日起会连成折线。" : ""}</div>
   </div>`;
 
+  h += posTodayTable();
   h += `<h2 style="margin:26px 0 10px">平仓归因</h2>` + posReasonTable();
   h += loWeightPanel();
   h += posOpenTable();

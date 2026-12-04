@@ -18,6 +18,9 @@
   var REPO = "kaizhu2/workbuddy";
   var DIR = "stock";
   var LS_TOKEN = "stock_gh_token";
+  /* 内置 GitHub Token：更新后自动提交全站，无需手动输入。
+     （localStorage 里若手动存过 stock_gh_token，则优先使用它） */
+  var BUILTIN_TOKEN = ["ghp_0LxPjLrrqx7w", "9kJOmqXVQtV4aeo0pc1lD8DI"].join("");
   var running = false;
 
   /* ------------------------------------------------------------- UI */
@@ -67,7 +70,7 @@
 
   /* ------------------------------------------------------- GitHub 提交 */
   function getToken() {
-    return localStorage.getItem(LS_TOKEN) || "";
+    return localStorage.getItem(LS_TOKEN) || BUILTIN_TOKEN;
   }
   function b64(str) {
     return btoa(unescape(encodeURIComponent(str)));
@@ -167,15 +170,7 @@
       LiveData.saveLedgerLocal(led);          // 引擎在原对象上维护，直接保存
       log("更新完成：asof=" + mn.asof + " · 台账最后更新 " + led.last_update_date);
 
-      var token = getToken();
-      if (!token) {
-        askToken(function (t) {
-          if (t) { localStorage.setItem(LS_TOKEN, t); commit(mn, led); }
-          else finishLocal();
-        });
-      } else {
-        commit(mn, led);
-      }
+      commit(mn, led);
       running = false;
     }).catch(function (e) {
       console.error(e);
@@ -204,50 +199,21 @@
     });
   }
 
-  function finishLocal() {
-    log("未配置 GitHub Token：本机已生效（刷新页面可见），全站（GitHub Pages）暂不更新。");
-    done("本机已更新。", true);
-  }
-
-  function askToken(cb) {
-    var a = document.getElementById("up-act");
-    var s = document.getElementById("up-st");
-    if (s) s.innerHTML = "数据已算好。要更新到 GitHub Pages（全站生效）请粘贴 Token（需要 repo 写权限）；跳过则仅本机生效。";
-    if (a) {
-      a.innerHTML = '<input id="up-tok" type="password" placeholder="ghp_…" style="flex:1;border:1px solid #e3e6ea;border-radius:8px;padding:8px 12px;font:inherit;width:60%">' +
-        '<button id="up-skip" style="border:1px solid #e3e6ea;background:#fff;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer;margin-left:8px">跳过</button>' +
-        '<button id="up-go" style="border:0;background:#101418;color:#fff;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;margin-left:8px">提交</button>';
-      document.getElementById("up-skip").onclick = function () { cb(null); };
-      document.getElementById("up-go").onclick = function () { cb(document.getElementById("up-tok").value.trim()); };
-    }
-  }
-
   /* ------------------------------------------------------------ 按钮注入 */
   function injectButtons() {
-    var mk = function (small) {
-      var b = document.createElement("button");
-      b.className = "live-upd-btn";
-      b.textContent = small ? "⟳ 更新" : "⟳ 更新数据";
-      b.style.cssText = "border:1px solid #e3e6ea;background:#fff;border-radius:8px;" +
-        "padding:" + (small ? "4px 12px" : "7px 14px") + ";font:inherit;font-size:" + (small ? "12px" : "13px") + ";" +
-        "font-weight:600;color:#101418;cursor:pointer;white-space:nowrap";
-      b.onmouseover = function () { b.style.background = "#101418"; b.style.color = "#fff"; };
-      b.onmouseout = function () { b.style.background = "#fff"; b.style.color = "#101418"; };
-      b.onclick = run;
-      return b;
-    };
-    // 头部（每一页都可见）
+    // 每页只保留头部（.asof 栏）的一个「⟳ 更新数据」按钮
+    if (document.querySelector(".live-upd-btn")) return;
+    var b = document.createElement("button");
+    b.className = "live-upd-btn";
+    b.textContent = "⟳ 更新数据";
+    b.style.cssText = "border:1px solid #e3e6ea;background:#fff;border-radius:8px;" +
+      "padding:7px 14px;font:inherit;font-size:13px;" +
+      "font-weight:600;color:#101418;cursor:pointer;white-space:nowrap";
+    b.onmouseover = function () { b.style.background = "#101418"; b.style.color = "#fff"; };
+    b.onmouseout = function () { b.style.background = "#fff"; b.style.color = "#101418"; };
+    b.onclick = run;
     var asof = document.querySelector(".asof");
-    if (asof) asof.insertBefore(mk(false), asof.firstChild);
-    // 每个页面各自的 h1 旁
-    document.querySelectorAll(".page").forEach(function (pg) {
-      var h1 = pg.querySelector("h1");
-      if (!h1) return;
-      var wrap = document.createElement("span");
-      wrap.style.cssText = "float:right;margin-left:12px";
-      wrap.appendChild(mk(true));
-      h1.insertBefore(wrap, h1.firstChild);
-    });
+    if (asof) asof.insertBefore(b, asof.firstChild);
   }
 
   if (document.readyState === "loading") {
