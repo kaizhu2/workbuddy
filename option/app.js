@@ -258,6 +258,8 @@
     if (!bar) return;
     bar.hidden = false;
     $("liveSteps").innerHTML = "";
+    $("liveCfg").hidden = true;
+    $("liveCfg").onclick = function () { switchTab("about"); liveClose(); };
   }
   function liveClose() {
     var bar = $("liveBar");
@@ -292,9 +294,15 @@
       var head = "港股期权 " + (m.hk_trade_date || "–") + (m.hk_live ? "（实时）" : "（快照）") +
         " · 美股期权 " + (m.us_trade_date || "–") + (m.us_live ? "（实时）" : "（快照）");
       var good = m.hk_live || m.us_live;
-      msg((good ? "已更新：" : "抓取失败，仍为快照：") + head + "　异动 " + res.anom.length +
-        " 个 · 耗时 " + Math.round((Date.now() - t0) / 1000) + "s", good ? "ok" : "err");
-      setTimeout(liveClose, 6000);
+      if (good) {
+        msg("已更新：" + head + "　异动 " + res.anom.length + " 个 · 耗时 " +
+          Math.round((Date.now() - t0) / 1000) + "s", "ok");
+        setTimeout(liveClose, 6000);
+      } else {
+        $("liveCfg").hidden = false;
+        msg("实时通道不可用（港交所与 Nasdaq 均无法经公共代理访问），仍显示已发布快照。" +
+          "可在“数据与规则 → 实时抓取通道”填入自己的代理后重试。", "err");
+      }
       return loadPaper(true).catch(function () { return null; });
     }).catch(function (e) {
       liveStep("score", "err", e && e.message ? e.message : "失败");
@@ -1483,7 +1491,32 @@
         "若美股期权链抓取失败（Nasdaq 会拦截多数代理），该市场自动沿用已发布快照，并在页头标注“快照”。</div>" +
         '<div class="pxrow"><label>自定义代理（可选，形如 https://your-worker.example.com/?url={url}）</label>' +
         '<input type="text" id="proxyInput" placeholder="留空则使用内置代理列表" value="' + px + '">' +
-        '<button class="act" id="proxySave">保存并测试</button><span id="proxyMsg" class="hint"></span></div>';
+        '<button class="act" id="proxySave">保存并测试</button><span id="proxyMsg" class="hint"></span></div>' +
+        '<details class="wcode"><summary>公共代理不可用时：部署一个自己的转发（免费，约 1 分钟）</summary>' +
+        '<div class="note">在 <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" target="_blank" rel="noopener">Cloudflare Workers</a> ' +
+        "新建一个 Worker，粘贴下面的代码，把生成的地址（形如 https://xxx.workers.dev/）填进上面的输入框即可。它只做一件事：替你取回目标地址并补上跨域头。</div>" +
+        '<pre id="workerCode">' + [
+          'export default {',
+          '  async fetch(req) {',
+          '    const target = new URL(req.url).searchParams.get("url");',
+          '    if (!target) return new Response("missing url", { status: 400 });',
+          '    const r = await fetch(target, {',
+          '      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",',
+          '                 "accept": "application/json, text/plain, */*" }',
+          '    });',
+          '    const h = new Headers(r.headers);',
+          '    h.set("access-control-allow-origin", "*");',
+          '    return new Response(r.body, { status: r.status, headers: h });',
+          '  }',
+          '};'
+        ].join("\n") + '</pre>' +
+        '<button class="act ghost" id="workerCopy">复制代码</button></details>';
+      $("workerCopy").onclick = function () {
+        var t = $("workerCode").textContent;
+        var done = function () { $("workerCopy").textContent = "已复制"; setTimeout(function () { $("workerCopy").textContent = "复制代码"; }, 1800); };
+        if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, done);
+        else done();
+      };
       $("proxySave").onclick = function () {
         var v = $("proxyInput").value.trim();
         LIVE.setProxy(v);

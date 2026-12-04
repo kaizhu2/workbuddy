@@ -74,6 +74,8 @@ window.LIVE = (function () {
   ];
   var good = "";
   try { good = localStorage.getItem("or_proxy_good") || ""; } catch (e) { good = ""; }
+  var bad = {};           // 连续失败的代理先冷却 10 分钟
+  var BAD_TTL = 600000;
 
   function customProxy() {
     try { return (localStorage.getItem(PROXY_KEY) || "").trim(); } catch (e) { return ""; }
@@ -84,8 +86,24 @@ window.LIVE = (function () {
   }
   function getProxy() { return customProxy(); }
 
+  function markBad(name) {
+    if (!name) return;
+    var b = bad[name] || { n: 0, t: 0 };
+    b.n++; b.t = Date.now();
+    bad[name] = b;
+  }
+  function markGood(name) {
+    good = name;
+    delete bad[name];
+    try { localStorage.setItem("or_proxy_good", name); } catch (e) {}
+  }
   function proxyList() {
-    var list = PROXIES.slice();
+    var now = Date.now();
+    var list = PROXIES.filter(function (p) {
+      var b = bad[p[0]];
+      return !(b && b.n >= 2 && now - b.t < BAD_TTL);
+    });
+    if (!list.length) list = PROXIES.slice();
     if (good) {
       list.sort(function (a, b) { return (b[0] === good ? 1 : 0) - (a[0] === good ? 1 : 0); });
     }
@@ -128,19 +146,20 @@ window.LIVE = (function () {
     var i = 0, last = null;
     function next() {
       if (i >= list.length) {
-        var e = new Error(last ? last.message : "所有代理均不可用");
+        var why = last && last.message ? "：" + last.message : "";
+        var e = new Error("所有 CORS 代理均不可达" + why);
         e.proxies = true;
         throw e;
       }
       var p = list[i++];
       return fetchT(p[1](url), opt, ms).then(function (v) {
-        good = p[0];
+        markGood(p[0]);
         ST.route = p[0];
-        try { localStorage.setItem("or_proxy_good", good); } catch (e) {}
         return v;
       }, function (e) {
         last = e;
         if (e && e.status === 404) throw e;      // 目标不存在：换代理也没用
+        markBad(p[0]);
         return next();
       });
     }
@@ -154,10 +173,12 @@ window.LIVE = (function () {
       var done = false, fails = 0;
       list.forEach(function (p) {
         fetchT(p[1](url), {}, ms).then(function (v) {
+          markGood(p[0]);
           if (done) return;
           done = true;
           resolve({ val: v, proxy: p });
         }, function () {
+          markBad(p[0]);
           if (++fails === list.length && !done) { done = true; reject(new Error("所有代理均不可达")); }
         });
       });
@@ -1295,8 +1316,13 @@ window.LIVE = (function () {
     });
   }
 
+  function status() {
+    return { hkOk: ST.hkOk, usOk: ST.usOk, route: ST.route,
+      hasProxy: !!customProxy(), dead: Object.keys(bad) };
+  }
+
   return {
-    run: run, chainFor: chainFor, probe: probe,
+    run: run, chainFor: chainFor, probe: probe, status: status,
     setProxy: setProxy, getProxy: getProxy, state: ST,
     hktStamp: hktStamp
   };

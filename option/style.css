@@ -245,3 +245,11 @@ td.num.hot .mb i{background:rgba(169,129,47,.75)}
 .pxrow input{flex:1;min-width:240px;border:1px solid var(--line);border-radius:7px;padding:6px 9px;
   font-size:12px;font-family:inherit;color:var(--ink)}
 .pxrow input:focus{outline:none;border-color:#b9c8d6}
+.lbcfg{border:1px solid #d9c3c0;background:#fdf4f3;color:#8c2a25;border-radius:6px;
+  font-size:11px;font-weight:600;padding:3px 8px;cursor:pointer;font-family:inherit}
+.lbcfg:hover{background:#f9e9e7}
+.wcode{margin-top:12px}
+.wcode summary{font-size:11.5px;color:#2b5f8a;cursor:pointer;font-weight:600}
+.wcode summary:hover{text-decoration:underline}
+.wcode pre{background:#f7f9fb;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+  font-size:11px;line-height:1.6;overflow:auto;margin:10px 0;color:#2b3440}
