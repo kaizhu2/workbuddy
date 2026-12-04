@@ -251,10 +251,10 @@ function buildDashFromEvents(asof, ev, quotes){
     const g = byCode[c];
     const tot = g.reduce((s,x)=>s+Math.abs(x.chg),0);
     if(tot>3) continue;
-    const isTop = g.some(x=>x.pid!=null && PART_TOP.has(String(x.pid)));  // TOP20参与者参与则强制展示
-    if(!isTop && Math.abs(g.reduce((s,x)=>s+x.chg,0))<0.003) continue;    // 当日净变动<0.3%剔除
+    const isTop = g.some(x=>x.pid!=null && PART_TOP.has(String(x.pid)));  // TOP20参与者参与仅打标签
+    if(Math.abs(g.reduce((s,x)=>s+x.chg,0))<0.003) continue;              // 当日净变动<0.3%剔除
     const q = quotes[c]||{};
-    if(!isTop && (!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN)) continue;   // 仅保留>=100亿
+    if(!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN) continue;  // 仅保留>=100亿
     const issued = q.mcap/q.price;
     const sell = g.filter(x=>x.chg<0).sort((a,b)=>a.chg-b.chg);
     const buy  = g.filter(x=>x.chg>0).sort((a,b)=>b.chg-a.chg);
@@ -306,7 +306,7 @@ function buildDashFromEvents(asof, ev, quotes){
     if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%大额");
     const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*issued;
     const mv = Math.min(mv_raw, q.mcap);
-    if(!isTop && !(isFinite(mv) && mv>=5e7)) continue;   // 异动市值<0.5亿剔除(TOP20参与则强制保留)
+    if(!(isFinite(mv) && mv>=5e7)) continue;   // 异动市值<0.5亿剔除
     if(mv_raw>q.mcap) tags.push("口径存疑");
     detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
     dash.push({code:c, name:(g[0].name||c).slice(0,20), day:asof, chg_net:g.reduce((s,x)=>s+x.chg,0),
@@ -368,7 +368,7 @@ async function refresh(){
         d.mv_changed *= ratio; d.mktcap = q.mcap;
       }
     });
-    DASH = DASH.filter(d=>d.top20 || !d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>d.top20 || !d.mv_changed||d.mv_changed>=5e7);
+    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=5e7);
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 行情定价已按最新价刷新（腾讯财经）。</span>`;
   }
