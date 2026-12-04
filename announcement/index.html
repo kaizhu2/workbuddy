@@ -863,8 +863,10 @@ const LIVE_IDS = {A:{},HK:{},US:{}};
 for (const mk of ['A','HK','US'])
   for (const r of ((RAW.markets[mk]||{}).all||[])) if (r[4]) LIVE_IDS[mk][r[0]] = r[4];
 
-/* JSONP：东财接口支持 cb= 参数。<script> 加载不受 CORS 约束，也不触发 preflight
-   （东财 OPTIONS 返回 403，浏览器 fetch 的 preflight 失败即 "Failed to fetch"）。 */
+/* JSONP：东财接口支持 cb= 参数。<script> 加载不受 CORS 约束，也不触发 preflight。
+   关键：东财 WAF 校验 Referer——带外部站点 Referer 的请求一律返回 HTML 验证页，
+   所以 script/fetch 都必须 referrerPolicy=no-referrer（无 Referer 的请求放行，
+   且 GET 响应带 ACAO:*）。这就是此前「Failed to fetch」的根因。 */
 function jsonp(url, timeout){
   return new Promise((resolve, reject) => {
     const name = '__emcb' + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -874,12 +876,13 @@ function jsonp(url, timeout){
     const timer = setTimeout(() => { if (!done){ done = true; cleanup(); reject(new Error('JSONP 超时')); } }, timeout || 20000);
     window[name] = data => { if (!done){ done = true; clearTimeout(timer); cleanup(); resolve(data); } };
     s.onerror = () => { if (!done){ done = true; clearTimeout(timer); cleanup(); reject(new Error('JSONP 加载失败')); } };
+    s.referrerPolicy = 'no-referrer';   // 东财 WAF 只放行「无 Referer / 东财自家」请求
     s.src = url + (url.includes('?') ? '&' : '?') + 'cb=' + name;
     document.head.appendChild(s);
   });
 }
 async function fetchRaw(url, timeout){
-  const r = await fetch(url, {signal: AbortSignal.timeout(timeout || 25000)});
+  const r = await fetch(url, {referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(timeout || 25000)});
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.text();
 }
