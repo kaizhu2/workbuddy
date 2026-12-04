@@ -201,6 +201,30 @@ def add_months(d, n):
     day = min(d.day, [31, 29 if y % 4 == 0 and (y % 100 != 0 or y % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1])
     return dt.date(y, m, day)
 
+
+def get_hk_total_shares(codes):
+    """东财港股F10股本结构: 最新TOTAL_SHARES(含未上市内资股), 缓存7天"""
+    c = load_cache("hk_total_shares.json", 168) or {}
+    todo = [x for x in codes if x not in c]
+    h = {"Referer": "https://emweb.securities.eastmoney.com/"}
+    for i in range(0, len(todo), 20):
+        for code in todo[i:i + 20]:
+            try:
+                r = requests.get("https://datacenter.eastmoney.com/securities/api/data/v1/get", headers=h, params=dict(
+                    reportName="RPT_HKF10_INFO_EQUITY", columns="ALL", pageSize=200, pageNumber=1,
+                    filter=f'(SECUCODE="{code}.HK")', source="HSF10", client="PC"), timeout=15).json()
+                rows = ((r.get("result") or {}).get("data")) or []
+                if rows:
+                    latest = max(rows, key=lambda x: x.get("CHANGE_DATE") or "")
+                    ts = latest.get("TOTAL_SHARES")
+                    if ts:
+                        c[code] = int(ts)
+            except Exception:
+                pass
+    if todo:
+        save_cache("hk_total_shares.json", c)
+    return c
+
 def get_hk_lockups(ggt, listing, quotes, days, official=None):
     """港股解禁事件, 优先级: 披露易官方禁售承诺(精确) > 人工校准 > 规则推算(+6/12个月)"""
     manual = load_cache("hk_manual.json", 3650) or {}
@@ -313,9 +337,29 @@ def get_us_lockups(quotes, days):
                     "code": t, "name": m.get("name", t), "date": e["date"], "cat": e["cat"], "catKey": e.get("catKey", "other"),
                     "market": "us", "price": q.get("price"), "sharesWan": e.get("sharesWan"),
                     "mcapWan": (round(e["sharesWan"] * q["price"], 1) if e.get("sharesWan") and q.get("price") else e.get("mcapUsdWan")),
+                    "ratioTotal": e.get("ratioTotal"),
                     "est": e.get("est", True), "note": e.get("note"), "source": e.get("source"),
                 })
     return evs
+
+
+def fill_missing_ratios(evs, hk_total_shares=None):
+    """官方解禁股数精确但占比缺失(多类股东合并时公告占比不适用):
+    优先用东财股本结构最新总股本(含未上市内资股), 兜底用 总市值/现价 反推"""
+    hk_total_shares = hk_total_shares or {}
+    for r in evs:
+        if r.get("ratioTotal") is not None or not r.get("sharesWan"):
+            continue
+        total_shares = None
+        if r.get("market") == "hk":
+            total_shares = hk_total_shares.get(r["code"])
+        if not total_shares:
+            price, mcap = r.get("price"), r.get("mcapYi")
+            if r.get("market") == "a" or not price or not mcap:
+                continue
+            total_shares = mcap * 1e8 / price      # 亿港元 / 港元 = 总股本
+        if total_shares > 0:
+            r["ratioTotal"] = round(min(r["sharesWan"] * 1e4 / total_shares * 100, 100), 2)
 
 # ---------------- main ----------------
 def main():
@@ -347,6 +391,12 @@ def main():
     usq = get_us_quotes(list(us_manual.keys()))
     us = get_us_lockups(usq, args.window)
     print(f"[美股] 纳指100 {len(ndx)} 只, 解禁事件 {len(us)} 条")
+
+    hk_ts = get_hk_total_shares([r["code"] for r in hk])
+    print(f"[总股本] 东财股本结构命中 {len(hk_ts)}/{len(set(r['code'] for r in hk))} 只")
+    fill_missing_ratios(hk + us, hk_ts)
+    n_ratio = sum(1 for r in hk + us if r.get("ratioTotal") is not None)
+    print(f"[占比] 港股+美股 {len(hk)+len(us)} 条中 {n_ratio} 条有占比")
 
     data = {
         "meta": {

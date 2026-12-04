@@ -54,7 +54,7 @@ async function loadData(force){
       if(JSON.stringify(DATA) !== old || !lastRenderDate) render();
     }
   } catch(e){ console.warn("数据拉取失败，使用本地缓存", e); }
-  if(!DATA) { $("mainRows").innerHTML = `<tr><td colspan="9" class="empty">数据加载失败，请点击「立即更新数据」重试</td></tr>`; }
+  if(!DATA) { $("mainRows").innerHTML = `<tr><td colspan="9" class="empty">数据加载失败，请点击右上角「⟳ 更新数据」重试</td></tr>`; }
 }
 
 /* ---------- countdown (每天自动重算) ---------- */
@@ -221,7 +221,7 @@ $("btnUpdate").addEventListener("click", async ()=>{
   await loadData(true);
   btn.textContent = "✓ 已更新 " + new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"});
   btn.disabled = false;
-  setTimeout(()=>btn.textContent="↻ 立即更新数据", 3000);
+  setTimeout(()=>btn.textContent="⟳ 更新数据", 3000);
 });
 
 /* ---------- 每天自动重算剩余时间 ---------- */

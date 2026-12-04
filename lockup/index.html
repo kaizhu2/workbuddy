@@ -17,7 +17,10 @@
       <a href="./index.html" class="on">总览</a>
     </nav>
     <div class="sp"></div>
-    <div class="hdmeta" id="hdmeta"></div>
+    <div class="asof">
+      <span class="hdmeta" id="hdmeta"></span>
+      <button class="btn" id="btnUpdate">⟳ 更新数据</button>
+    </div>
   </div>
 </header>
 
@@ -29,9 +32,7 @@
   </div>
 
   <section id="week">
-    <div class="sh"><span class="en">01 / Next 7 Days</span><h2>未来一周解禁 · 高亮预警</h2><div class="line"></div>
-      <div class="sp"></div>
-      <button class="btn" id="btnUpdate">↻ 立即更新数据</button></div>
+    <div class="sh"><span class="en">01 / Next 7 Days</span><h2>未来一周解禁 · 高亮预警</h2><div class="line"></div></div>
     <p class="sub">以下为 <b id="weekRange">—</b> 内解禁的标的，<b class="up">红色底纹为 7 天内解禁</b>。剩余天数每天自动刷新，无需手动更新数据。</p>
     <div id="weekCards"></div>
   </section>

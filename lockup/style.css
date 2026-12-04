@@ -24,14 +24,15 @@ header{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
 .hd .sp{flex:1}
 .hdmeta{font-size:11.5px;color:var(--ink3);text-align:right;line-height:1.5}
+.asof{display:flex;align-items:center;gap:14px;margin-left:auto}
 nav{display:flex;gap:2px;margin-left:4px;flex-wrap:wrap}
 nav a{color:var(--ink2);padding:7px 13px;border-radius:7px;font-size:13px;font-weight:500;white-space:nowrap}
 nav a:hover{background:#eef1f4;text-decoration:none;color:var(--ink)}
 nav a.on{background:var(--ink);color:#fff;font-weight:600}
-.btn{font-size:12px;font-weight:600;color:#fff;background:var(--blue);border:0;
-  padding:7px 16px;border-radius:8px;cursor:pointer;white-space:nowrap}
-.btn:hover{background:#24506f}
-.btn:disabled{opacity:.55;cursor:default}
+.btn{height:36px;border:0;border-radius:9px;background:var(--ink);color:#fff;
+  font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0 16px;white-space:nowrap}
+.btn:hover{background:#2a323a}
+.btn:disabled{opacity:.5;cursor:wait}
 
 /* hero */
 .hero{padding:34px 0 8px}
