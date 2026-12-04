@@ -11,6 +11,45 @@ let META = null, SERIES = null, SECTOR = null, ANA = null;
 let dates = [], stockMeta = [], byCode = {};
 let picked = [];            // 选中个股 code 数组 (≤5)
 let updCache = null;        // localStorage 增量 {dates:[...], ratio:{}, shares:{}, close:{}, meta:[...]}
+const SKEY = "hkconnect_ui_v1";   // 查询状态持久化 key
+let stateReady = false;           // 恢复完成前不写入，避免初始化覆盖已存状态
+
+/* ---------- 查询状态持久化: 刷新/重开后恢复上次查询 ---------- */
+function saveState() {
+  if (!stateReady) return;
+  try {
+    const ds = allDates();
+    const ids = ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"];
+    localStorage.setItem(SKEY, JSON.stringify({
+      picked,
+      secs: [...sectorsSel], inds: [...industriesSel],
+      d0: ds[+$("dStart").value] || null, d1: ds[+$("dEnd").value] || null,
+      tg: ids.map(id => $(id) ? $(id).checked : true),
+    }));
+  } catch (e) { }
+}
+function restoreState() {
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem(SKEY) || "null"); } catch (e) { }
+  if (!st) return false;
+  picked = (st.picked || []).filter(c => metaFor(c)).slice(0, 5);
+  (st.secs || []).forEach(s => sectorsSel.add(s));
+  (st.inds || []).forEach(i => industriesSel.add(i));
+  // 同步勾选框 UI
+  document.querySelectorAll("#sectorChecks input").forEach(cb => { if (sectorsSel.has(cb.dataset.sec)) cb.checked = true; });
+  document.querySelectorAll("#industryChecks input").forEach(cb => { if (industriesSel.has(cb.dataset.ind)) cb.checked = true; });
+  // 显示开关
+  const ids = ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"];
+  (st.tg || []).forEach((v, k) => { if (ids[k] && $(ids[k])) $(ids[k]).checked = !!v; });
+  // 滑块按日期字符串定位（数据更新后索引会漂移，用日期更稳）
+  const ds = allDates();
+  const idx = d => ds.indexOf(d);
+  const a = idx(st.d0), b = idx(st.d1);
+  if (a >= 0) $("dStart").value = a;
+  if (b >= 0) $("dEnd").value = b;
+  syncSliders();
+  return picked.length > 0 || sectorsSel.size > 0 || industriesSel.size > 0;
+}
 
 function allDates() {
   const base = dates;
@@ -40,6 +79,8 @@ async function loadAll() {
   dates = s.dates; stockMeta = m.stocks;
   stockMeta.forEach(x => byCode[x.c] = x);
   try { updCache = JSON.parse(localStorage.getItem("hkconnect_upsert") || "null"); } catch (e) { updCache = null; }
+  // 本地增量里的新标的并入 byCode, 保证恢复的选股可解析
+  if (updCache && updCache.meta) updCache.meta.forEach(x => { if (!byCode[x.c]) byCode[x.c] = x; });
 }
 
 /* ---------- KPI ---------- */
@@ -117,7 +158,7 @@ function addPick(c) {
   if (picked.includes(c)) return;
   if (picked.length >= 5) { toast("最多同时选择 5 个代码"); return; }
   picked.push(c);
-  renderChips(); renderChart();
+  renderChips(); renderChart(); saveState();
 }
 function renderChips() {
   $("stockChips").innerHTML = picked.map(c => {
@@ -125,7 +166,7 @@ function renderChips() {
     return `<span class="chip">${c} ${m ? m.n : ""}<span class="x" data-c="${c}">✕</span></span>`;
   }).join("");
   $("stockChips").querySelectorAll(".x").forEach(x => x.onclick = () => {
-    picked = picked.filter(k => k !== x.dataset.c); renderChips(); renderChart();
+    picked = picked.filter(k => k !== x.dataset.c); renderChips(); renderChart(); saveState();
   });
 }
 function toast(msg) {
@@ -168,12 +209,12 @@ function initCategoryChecks() {
         $("industryChecks").querySelectorAll(`input[data-parent="${s}"]`).forEach(x => { x.checked = false; industriesSel.delete(x.dataset.ind); });
       }
     }
-    renderChart();
+    renderChart(); saveState();
   });
   $("industryChecks").querySelectorAll("input").forEach(cb => cb.onchange = () => {
     const i = cb.dataset.ind;
     cb.checked ? industriesSel.add(i) : industriesSel.delete(i);
-    renderChart();
+    renderChart(); saveState();
   });
 }
 function selectedGroups() {
@@ -201,6 +242,7 @@ function syncSliders() {
   if (a > b) { [a, b] = [b, a]; $("dStart").value = a; $("dEnd").value = b; }
   $("dStartLabel").textContent = allDates()[a];
   $("dEndLabel").textContent = allDates()[b];
+  saveState();
 }
 function dateWindow() {
   return [Math.min(+$("dStart").value, +$("dEnd").value), Math.max(+$("dStart").value, +$("dEnd").value)];
@@ -468,9 +510,12 @@ function initNav() {
 (async function main() {
   $("btnUpdate").onclick = doUpdate;
   $("updFold").onclick = () => $("updLog").classList.toggle("open");
-  ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"].forEach(id => $(id).onchange = renderChart);
+  ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"].forEach(id => $(id).onchange = () => { renderChart(); saveState(); });
   window.addEventListener("resize", () => chart && chart.resize());
   await loadAll();
   initStockInput(); initCategoryChecks(); initSliders(); initNav();
+  const restored = restoreState();
+  stateReady = true; saveState();
   renderKPI(); renderSig(); renderStrategy(); renderChart();
+  if (restored) toast("已恢复上次的查询内容");
 })();
