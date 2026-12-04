@@ -1,0 +1,34 @@
+name: update-lockup-strategy
+
+on:
+  schedule:
+    - cron: "0 23 * * 0"   # 每周日 UTC 23:00 (周一07:00 北京) 重跑5年回测
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        run: pip install requests pandas akshare pymupdf
+      - name: Build events + klines (phase 1)
+        working-directory: lockup/tools
+        run: python backtest.py
+      - name: Compute strategies (phase 2)
+        working-directory: lockup/tools
+        run: python compute_strategy.py --outdir ../../lockup/data
+      - name: Commit if changed
+        run: |
+          git config user.name "lockup-bot"
+          git config user.email "actions@github.com"
+          git add lockup/data/strategy-data.json lockup/tools/cache/*.json || true
+          git diff --cached --quiet && echo "no changes" || git commit -m "chore(lockup): weekly strategy backtest $(date -u +%F)"
+          git push

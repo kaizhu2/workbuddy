@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>解禁交易策略 · 5年回测研究</title>
+<meta name="description" content="解禁交易策略研究：A股/港股/美股近5年解禁事件回测，按解禁类型、规模、市值、换手率分组，优化事前规避/事后抄底/事前做空策略，对未来一周解禁个股给出判断。">
+<link rel="stylesheet" href="./style.css?v=3">
+<script src="./vendor/echarts.min.js"></script>
+<script>window.echarts||document.write('<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>解禁日历</span></a>
+    <nav id="nav">
+      <a href="./index.html">总览</a>
+      <a href="./strategy.html" class="on">交易策略</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="asof">
+      <span class="hdmeta" id="hdmeta"></span>
+      <button class="btn" id="btnUpdate">⟳ 更新数据</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero" style="padding:22px 0 4px">
+    <div class="kpis" id="kpis"></div>
+    <div class="live" id="live"></div>
+  </div>
+
+  <!-- 01 解禁前后收益曲线 -->
+  <section id="curve">
+    <div class="sh"><span class="en">01 / Event Study</span><h2>解禁前后超额收益曲线（近5年事件研究）</h2><div class="line"></div></div>
+    <p class="sub">以解禁日为 T0，统计相对市场基准（沪深300 / 恒生指数 / 纳斯达克综合）的<b>累计超额收益</b>。T0 前反映提前抛压，T0 后反映解禁冲击与消化。</p>
+    <div class="panel pad">
+      <div class="curve-ctl">
+        <label>市场：
+          <select id="selMarket" onchange="renderCurve()">
+            <option value="a">A股</option>
+            <option value="hk">港股</option>
+            <option value="us">美股</option>
+          </select>
+        </label>
+        <label>解禁类型：
+          <select id="selType" onchange="renderCurve()"><option value="all">全部</option></select>
+        </label>
+        <span class="mut" id="curveNote" style="font-size:12px"></span>
+      </div>
+      <div id="chartCurve" style="height:380px"></div>
+    </div>
+  </section>
+
+  <!-- 02 因子分组 -->
+  <section id="factors">
+    <div class="sh"><span class="en">02 / Factor Analysis</span><h2>哪些解禁跌得多？—— 因子分组统计</h2><div class="line"></div></div>
+    <p class="sub">按<b>解禁规模占比</b>（解禁市值/个股市值）、<b>个股市值</b>、<b>解禁前20日涨跌幅</b>、<b>换手率</b>分桶，统计解禁后20个交易日表现。<b class="up">红 = 解禁后平均下跌显著</b>。</p>
+    <div class="panel pad">
+      <div class="curve-ctl">
+        <label>市场：<select id="selFacMkt" onchange="renderGroups()"><option value="a">A股</option><option value="hk">港股</option><option value="us">美股</option></select></label>
+        <label>因子：<select id="selFac" onchange="renderGroups()">
+          <option value="size">解禁规模占比</option><option value="cap">个股市值</option>
+          <option value="runup">解禁前涨跌幅</option><option value="turn">换手率</option>
+          <option value="all">类型汇总</option></select></label>
+      </div>
+      <div class="twrap"><table id="facTable"><thead><tr>
+        <th>分组</th><th>样本数</th><th>解禁后20日<br>下跌概率</th><th>平均收益</th><th>中位数</th>
+        <th>P25~P75</th><th>平均最大回撤</th><th>t值</th>
+      </tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- 03 最优策略 -->
+  <section id="strategies">
+    <div class="sh"><span class="en">03 / Optimized Strategies</span><h2>回测优化后的交易策略</h2><div class="line"></div></div>
+    <p class="sub">网格搜索入场时点×持有期×过滤条件，仅保留 <b>t值>1.8 且样本≥30</b> 的策略；按显著性排序。</p>
+    <div id="stratCards" class="scards"></div>
+  </section>
+
+  <!-- 04 未来一周 -->
+  <section id="upcoming">
+    <div class="sh"><span class="en">04 / Next 7 Days</span><h2>未来一周解禁个股 · 策略判断</h2><div class="line"></div></div>
+    <p class="sub">将未来 7 天解禁个股匹配到历史同类分组，套用最优策略给出<b>预计影响、跌幅范围（解禁后20个交易日收益P25~P75）、交易方向、持有期限</b>。样本少时标注低置信度。</p>
+    <div class="twrap"><table id="upTable"><thead><tr>
+      <th>解禁日</th><th>股票</th><th>市场</th><th>解禁类型</th><th>规模占比</th>
+      <th>预计影响</th><th>跌幅/收益范围<br><span style="font-weight:400">（T0→T+20）</span></th><th>交易方向</th><th>持有期限</th><th>置信度</th>
+    </tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <!-- 方法论 -->
+  <section id="method">
+    <div class="sh"><span class="en">05 / Methodology</span><h2>方法论与数据源</h2><div class="line"></div></div>
+    <div class="panel pad">
+      <div class="prose" style="margin-top:6px">
+        <p><b>样本：</b>A股为全市场限售解禁事件（东财解禁明细，含解禁股数/占比/流通股本）；港股为近5年全部 IPO（披露易配发结果公告逐票解析禁售承诺，基石/控股股东·PE 精确股数）+ 规则推算兜底；美股为 stockanalysis IPO 列表（剔除 SPAC）上市+180 天锁定期。</p>
+        <p><b>收益口径：</b>全部为相对市场基准的超额收益（中信三级复权价 / 腾讯日K 前复权）；"解禁后20日"= T0 收盘至 T+20 交易日。</p>
+        <p><b>策略优化：</b>网格搜索入场日（T-5~T+10）× 持有期（5~40日）× 分段过滤（类型×规模占比×前期涨跌幅），t>1.8 且样本≥30 才入选。<b>局限：</b>未计交易成本与冲击成本（大额解禁实际抛压更高）、A股做空受限、历史规律不代表未来。</p>
+        <p><b>更新频率：</b>回测数据每周自动重跑；未来一周个股判断随每日解禁数据更新。</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">研究用途，不构成投资建议 · 数据源：东方财富 / 港交所披露易 / 腾讯行情 / StockAnalysis</p>
+</div>
+
+<script src="./strategy.js"></script>
+</body>
+</html>
