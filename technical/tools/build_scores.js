@@ -6,7 +6,7 @@
  *   2) 腾讯批量行情 qt.gtimg.cn：中文名 + 总市值（亿港元），过滤 ≥300 亿
  *   3) 每只抓未复权日线（取最近 640 根），data.js.repair() 修复除权断层
  *   4) engine.js：19 项信号 × AI 权重 → comp；IS/HOLD 多空回测；筹码获利盘
- *   5) 写 technical/scores.json（GitHub Actions 每周日 23:00 北京时间自动推送）
+ *   5) 写 technical/scores.json（GitHub Actions 每天早上 4:00 北京时间自动推送）
  *
  * 用法：
  *   python3 tools/pool_hkex.py            # 先生成 pool.json（可选，失败则回退）
@@ -318,7 +318,7 @@ function classify(code, name, prevMap) {
     n_pool: pool.length,
     n: rows.length,
     n_skip: skipped.length,
-    note: "由 GitHub Actions 每周日 23:00（北京时间）自动构建并推送；市值取自腾讯行情总市值字段（亿港元）；日线为未复权 640 根，走与实时分析页相同的复权修复与 19 项信号权重。",
+    note: "由 GitHub Actions 每天早上 4:00（北京时间）自动构建并推送；市值取自腾讯行情总市值字段（亿港元）；日线为未复权 640 根，走与实时分析页相同的复权修复与 19 项信号权重。",
     skipped,
     rows
   };

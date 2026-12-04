@@ -2,7 +2,7 @@
  * technical/rank.js — 得分排名页
  *
  * 数据来自 scores.json（构建时算好、随仓库提交）。页面本身不做任何计算：
- * 只负责排序、筛选、渲染。快照由 GitHub Actions 每周日 23:00（北京时间）自动
+ * 只负责排序、筛选、渲染。快照由 GitHub Actions 每天早上 4:00（北京时间）自动
  * 构建推送，页面读取最新文件即可，无需手动刷新。
  * ==========================================================================*/
 (function () {
@@ -348,11 +348,11 @@
         $("meta").innerHTML = "<b>" + d.n + "</b> 只 · 行情至 <b>" + (d.asof || "—") +
           "</b><br>快照 " + (d.generated || "—");
         setStatus("行情至 " + (d.asof || "—") + " · 生成于 " + (d.generated || "—") +
-          " · 每周日 23:00 自动更新");
+          " · 每天早上 4:00 自动更新");
         $("footstat").textContent =
           "样本 " + d.n + " 只（扫描 " + d.n_scanned + " 只报价，" +
           (d.n_pool || "—") + " 只市值达标，跳过 " + (d.n_skip || 0) + " 只历史不足 300 根）；" +
-          "数据文件 scores.json，由 GitHub Actions 每周日 23:00（北京时间）自动构建。" + (d.note || "");
+          "数据文件 scores.json，由 GitHub Actions 每天早上 4:00（北京时间）自动构建。" + (d.note || "");
         renderAll();
         return d;
       })
