@@ -127,12 +127,28 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
 .group-hd .arw{transition:.2s;color:var(--ink3);font-size:11px}
 .group-hd.closed .arw{transform:rotate(-90deg)}
 
-.row{display:grid;grid-template-columns:14px 46px 1fr 86px 74px;gap:11px;align-items:center;
+.row{display:grid;grid-template-columns:14px 46px 1fr auto 74px;gap:11px;align-items:start;
   padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;margin-bottom:6px;
   cursor:pointer;transition:.15s}
+.row .dot{grid-column:1;margin-top:6px}
+.row .tm{grid-column:2;padding-top:2px}
 .row .tt{grid-column:3}
 .row .ct2{grid-column:4}
 .row .go2{grid-column:5}
+/* 公司标：每行开头标明是哪家公司的公告/披露 */
+.co{display:inline-flex;align-items:center;gap:5px;margin-right:6px;vertical-align:1px;
+  font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.2px;padding:3px 6px;border-radius:5px;
+  background:#f2f5f7;color:#2a333b;border:1px solid #e6eaee;white-space:nowrap;max-width:180px;
+  overflow:hidden;text-overflow:ellipsis}
+.co .cn{font-family:inherit;font-weight:600;color:var(--ink2);font-size:11.5px}
+.co.di{background:#f4f1fa;border-color:#e4dcf2;color:#4a3d74}
+/* 摘要：紧跟标题，深色左边线，一眼看出是"结论" */
+.sm{grid-column:3/5;margin:5px 0 0;font-size:12.6px;line-height:1.6;color:#26313a;
+  padding:5px 9px;background:#f8fafb;border-left:2px solid #b9c4ce;border-radius:0 5px 5px 0;
+  display:block;word-break:break-word}
+.sm b{font-weight:600;color:var(--ink)}
+.sm .k{font-size:11px;color:var(--ink3);margin-right:6px;letter-spacing:.5px}
+.row.imp2 .sm{background:#fdf7f6;border-left-color:rgba(200,50,43,.45)}
 .row:hover{border-color:#cfd6dd;box-shadow:0 2px 8px rgba(16,20,24,.06);transform:translateY(-1px)}
 .row.imp2{border-left:3px solid var(--long);padding-left:10px;background:linear-gradient(90deg,rgba(200,50,43,.028),#fff 40%)}
 .row.imp2 .tt{font-weight:500;color:#0d1114}
@@ -144,6 +160,7 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
   .row .dot{grid-area:d}.row .tm{grid-area:c}.row .tt{grid-area:t}
   .row .ct2{grid-area:k;justify-content:flex-start}
   .row .go2{display:none}
+  .row .sm{grid-column:1/4}
   .row .tm{font-size:11px}
 }
 .dot{width:7px;height:7px;border-radius:50%;background:#d5dbe1;justify-self:center}
@@ -188,13 +205,9 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
   <div class="hd">
     <a class="logo" href="../index.html"><i></i>ANNOUNCEMENT DESK <span>港美A股公告 · 权益披露</span></a>
     <nav id="nav">
-      <button data-p="one" class="on">单只查询</button>
-      <button data-p="wl">重点列表</button>
-      <a href="../stock/">股票多空</a>
-      <a href="../CCASS/">CCASS 大户轨迹</a>
-      <a href="../peband/">估值带</a>
+      <button data-p="wl" class="on">重点列表</button>
+      <button data-p="one">单只查询</button>
     </nav>
-    <a class="navlink" href="../index.html">← 返回终端首页</a>
     <div class="asof">
       <span>库内 <b id="nAll">—</b> 条</span>
       <span>覆盖 <b id="nDay">—</b> 天</span>
@@ -206,7 +219,7 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
 <div class="wrap">
 
 <!-- ============ 单只查询 ============ -->
-<section class="page on" id="p-one">
+<section class="page" id="p-one">
   <h1>输入代码，看这只票最近在发生什么</h1>
   <p class="sub">A 股 / 港股 / 美股统一入口。抓取公司<b>全部公告 + 权益披露</b>，按<b>回购、增持、减持、业绩、股权激励</b>等类别自动标注，
     并用颜色区分<b>重要 / 普通 / 常规</b>；点击任意一条直接打开原文（PDF 或 SEC 原文页）。</p>
@@ -243,11 +256,11 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
 </section>
 
 <!-- ============ 重点列表 ============ -->
-<section class="page" id="p-wl">
-  <h1>重点公司列表 · 三地分组批量维护</h1>
-  <p class="sub">A 股 / 港股 / 美股三组独立编辑，随时增删代码。列表<b>存在浏览器本地</b>，刷新、关闭后仍在；
-    默认是三大市场各自<b>当前市值前 50 名</b>的公司，可一键恢复默认。
-    下方按股票分组列出近期<b>全部公告与权益披露</b>，同样标注重要性与类别，点击即开。</p>
+<section class="page on" id="p-wl">
+  <h1>重点公司列表 · 一周要闻混合流</h1>
+  <p class="sub">A 股 / 港股 / 美股三组独立编辑，随时增删代码（<b>存在浏览器本地</b>，刷新、关闭后仍在）。
+    下方是所选公司<b>最近 7 天</b>的<b>重要公告与权益披露</b>，两类来源<b>混合按更新时间倒序</b>排列，
+    每行开头标明公司，标题下方一行<b>「核心」</b>直接给结论（回购多少、谁增减持、持股从几 % 到几 %），点击即开原文。</p>
 
   <div class="wl" id="wlEdit">
     <div class="wlrow">
@@ -271,11 +284,21 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
   </div>
 
   <div class="fbar" id="fbar2">
+    <div class="fgroup mk" id="fmkt2">
+      <button data-v="all" class="on">全部市场</button>
+      <button data-v="A">A股</button>
+      <button data-v="HK">港股</button>
+      <button data-v="US">美股</button>
+    </div>
     <div class="fgroup" id="fi2">
       <button data-v="all" class="on">全部</button>
       <button data-v="2">重要</button>
       <button data-v="1">普通</button>
       <button data-v="0">常规</button>
+    </div>
+    <div class="fgroup" id="fwin2">
+      <button data-v="7" class="on">近 7 天</button>
+      <button data-v="30">近 30 天</button>
     </div>
     <div class="fgroup mc" id="fm2">
       <button data-v="all" class="on">全部市值</button>
@@ -302,13 +325,22 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
   「更新港股 / 更新美股 / 更新A股」按钮即触发一次<b>只抓增量</b>的任务，不重复下载历史公告。
   港股更新通常 1–3 分钟，A 股因需逐只查询约 5–10 分钟；完成后刷新本页即可看到新增条目。
   <br><br>
-  <b>数据来源与口径。</b>
-  A 股公告来自巨潮资讯（法定披露平台），港股来自 HKEXnews（披露易），美股来自 SEC EDGAR（含 8-K / 10-Q / 10-K / 20-F / 6-K / SC 13D·13G / Form 3·4·5 等）。
-  港股"权益披露"覆盖披露易全部公告类别，按标题关键词归入回购、增持、减持、股权激励等；SFC 权益披露（DI）与披露易为两套系统且 DI 站点当前不可用，故港股权益变动以披露易内"控股股东增持/减持""权益变动""须予披露交易"类公告体现。
-  <b>美股权益披露</b>对应 SEC 的 SC 13D/13G（5% 以上大股东持股）与 Form 3/4/5（内部人交易），13D 系列归入增持，Form 3/4/5 归入人事治理且标为"常规"以免刷屏；
-  <b>A 股权益披露</b>对应"股东增持/减持""权益变动""股份质押"类公告。分类栏的<b>「权益披露」</b>按钮可一键筛出全部权益类条目。
-  <b>重要性判定</b>为规则模型：回购/增持/减持/业绩/私有化/并购/融资/停复牌等关键词为"重要"；董事变动、关联交易、通函等为"普通"；月报表、翌日披露报表、年报/中报正本、ESG 报告等例行文件为"常规"。
-  <b>市值</b>统一按本地货币数值（人民币 / 港元 / 美元）计，单位为"亿"，<b>不做汇率换算</b>，仅按数值分档。
+  <b>数据来源与口径。</b>三个市场、两套系统：
+  <b>A 股公告</b>来自巨潮资讯（法定披露平台）；
+  <b>港股公告</b>来自 HKEXnews 披露易；
+  <b>美股公告</b>来自 SEC EDGAR（8-K / 10-Q / 10-K / 20-F / 6-K / SC 13D·13G / Form 3·4·5 等）；
+  <b>港股权益披露</b>来自港交所「披露权益」系统（<a href="https://di.hkex.com.hk/di/NSSrchCorp.aspx?src=MAIN&amp;lang=ZH" target="_blank" rel="noopener">di.hkex.com.hk</a>，即大股东、董事、最高行政人员的持股权益申报），
+  与披露易公告是<b>两个独立系统</b>，库内以「权益披露」徽标单独标注。DI 只支持按股份代号逐只检索（无全市场列表接口），
+  因此只对重点列表内的港股抓取。每条权益披露的方向与幅度取自申报表「緊接在有關事件之前／之後的股份總數」，
+  而非列表页的绝对股数，所以能还原出「5.01% → 4.97%」这样的真实变动。
+  <b>美股权益披露</b>对应 SEC 的 SC 13D/13G（5% 以上大股东）与 Form 3/4/5（内部人交易）；<b>A 股权益披露</b>对应「股东增持/减持」「权益变动」类公告。
+  <br><br>
+  <b>核心内容摘要。</b>每条重要公告与权益披露后面跟一行<b>「核心」</b>，是从原文抽取的数字结论（回购金额、增持股数与比例、业绩同比、分红方案等）。
+  数字只写原文确实出现的内容，抽不到就留空、只显示标题，不做推测。
+  <b>重点列表</b>默认只显示<b>最近 7 天</b>的<b>重要</b>条目，公告与权益披露混合按更新时间倒序，每行开头标明公司与来源。
+  <b>重要性判定</b>为规则模型：回购/增持/减持/业绩/私有化/并购/融资/停复牌等为「重要」；董事变动、关联交易、通函为「普通」；月报表、翌日披露报表、年报/中报正本、ESG 报告等例行文件为「常规」。
+  <b>市值</b>按本地货币数值（人民币 / 港元 / 美元）计，单位为「亿」，<b>不做汇率换算</b>。
+  <br><br>
   数据仅供研究参考，不构成投资建议。
 </div>
 
@@ -369,7 +401,9 @@ function uDec(s){
 }
 const EV = (RAW.rows||[]).map(r => ({
   id:r[0], mk:r[1], c:r[2], t:r[3], dt:dtNorm(r[4]),
-  cats:(r[5]||'other').split(','), imp:r[6], u:uDec(r[7]), src:r[8]
+  cats:(r[5]||'other').split(','), imp:r[6], u:uDec(r[7]), src:r[8],
+  k:r[9]||'',        // g: 来源标记 — '' = 公司公告，'di' = 港交所权益披露
+  sm:r[10]||''       // x: 核心内容摘要（数据管道从原文抽取的数字结论）
 }));
 EV.forEach(e => {
   const k = e.mk+'|'+e.c;
@@ -428,6 +462,8 @@ function buildCatBtns(box, pool){
    ============================================================ */
 const F1 = {imp:'all', mc:'all', cat:'all'};
 const F2 = {imp:'all', mc:'all', cat:'all'};
+let FMK = 'all';      // 重点列表的市场筛选：all / A / HK / US
+let WLDAYS = 7;       // 重点列表的时间窗口（天）
 
 function bindGroup(box, st, cb){
   box.addEventListener('click', e=>{
@@ -442,16 +478,20 @@ function bindGroup(box, st, cb){
 
 function pass(e, st){
   if (st.imp!=='all' && String(e.imp)!==st.imp) return false;
-  if (st.cat==='di'){
-    if (!e.cats.some(c=>DI_CATS.includes(c))) return false;
-  }
-  else if (st.cat!=='all' && !e.cats.includes(st.cat)) return false;
-  if (st.mc!=='all'){
-    const mc = MCAP[e.mk+'|'+e.c];
-    if (mc == null) return false;              // 市值未知：任何市值档都不符
-    if (mcBucket(mc)!==st.mc) return false;
-  }
+  if (!passCat(e, st)) return false;
+  if (!passMC(e, st)) return false;
   return true;
+}
+function passCat(e, st=F1){
+  if (st.cat==='di') return e.cats.some(c=>DI_CATS.includes(c)) || e.k==='di';
+  if (st.cat!=='all' && !e.cats.includes(st.cat)) return false;
+  return true;
+}
+function passMC(e, st=F1){
+  if (st.mc==='all') return true;
+  const mc = MCAP[e.mk+'|'+e.c];
+  if (mc == null) return false;              // 市值未知：任何市值档都不符
+  return mcBucket(mc)===st.mc;
 }
 
 /* ============================================================
@@ -463,18 +503,27 @@ function cleanTitle(t){
   s = s.replace(/\s*[-–—]\s*$/,'');
   return s;
 }
-function rowHTML(e){
+function rowHTML(e, opt={}){
   const catTags = e.cats.slice(0,3).map(c=>`<span class="tag ${CATCLS[c]||''}">${CATNAME[c]||c}</span>`).join('');
   const impTag = e.imp===2 ? '<span class="tag lo">重要</span>' : (e.imp===1 ? '<span class="tag gd">普通</span>' : '');
-  // 权益披露条目额外加一个聚合标签，方便一眼识别
-  const diTag = e.cats.some(c=>DI_CATS.includes(c)) ? '<span class="tag te">权益</span>' : '';
   const src = e.src ? `<span class="src">${esc(e.src)}</span>` : '';
+  // 每行开头标明公司：代码 + 简称（重点列表要求"一眼看出是谁的"）
+  const k = e.mk+'|'+e.c;
+  const nm = NAME[k] || e.c;
+  const coTag = opt.hideCompany ? '' :
+    `<span class="co ${e.k==='di'?'di':''}" title="${esc(MKNAME[e.mk]+' '+e.c+' '+nm)}">
+       <em style="font-style:normal;color:${e.mk==='A'?'#c8322b':(e.mk==='HK'?'#2b5f8a':'#5b4a8a')}">${e.mk==='A'?'A':(e.mk==='HK'?'HK':'US')}</em>
+       ${esc(e.c)}<span class="cn">${esc(nm.length>8?nm.slice(0,8):nm)}</span></span>`;
+  // 来源徽标：公告 / 权益披露，两者是不同系统，必须区分
+  const kindTag = e.k==='di' ? '<span class="tag te">权益披露</span>' : '<span class="tag">公告</span>';
+  const sm = e.sm ? `<span class="sm"><span class="k">核心</span>${esc(e.sm)}</span>` : '';
   return `<div class="row imp${e.imp}" data-url="${esc(e.u)}" data-id="${esc(e.id)}">
     <span class="dot imp${e.imp}"></span>
     <span class="tm">${timeHHMM(e.dt)}</span>
-    <span class="tt">${esc(cleanTitle(e.t))}${src}</span>
-    <span class="ct2">${impTag}${diTag}${catTags}</span>
+    <span class="tt">${coTag}${esc(cleanTitle(e.t))}${src}</span>
+    <span class="ct2">${kindTag}${impTag}${catTags}</span>
     <span class="go2">原文 ↗</span>
+    ${sm}
   </div>`;
 }
 
@@ -528,6 +577,27 @@ function renderGrouped(evts, opt={}){
   return h;
 }
 
+/* 重点列表：不再按股票分组，改为「公告 + 权益披露」混合流，按更新时间倒序，
+   每条行首标明公司。只保留最近 7 天的重要条目（可切到 30 天）。 */
+function renderFeed(evts, opt={}){
+  if (!evts.length) return `<div class="empty"><b>最近没有符合条件的重要公告</b>试试放宽筛选，或点「更新」抓取最新增量</div>`;
+  let h = '', curDay = '';
+  let nAnn = 0, nDI = 0;
+  evts.forEach(e => { if (e.k==='di') nDI++; else nAnn++; });
+  h += `<div class="fcount" style="margin:2px 0 10px">共 <b>${evts.length}</b> 条 ·
+        <b>${nAnn}</b> 条公告 / <b style="color:var(--te)">${nDI}</b> 条权益披露</div>`;
+  for (const e of evts){
+    const day = (e.dt||'').slice(0,10);
+    if (day !== curDay){
+      curDay = day;
+      const n = evts.filter(x=>(x.dt||'').slice(0,10)===day).length;
+      h += `<div class="dayhd">${fmtDay(day)} <span class="cnt">${n}</span></div>`;
+    }
+    h += rowHTML(e);
+  }
+  return h;
+}
+
 /* 单只：不分组，直接按日期列 */
 function renderFlat(evts){
   if (!evts.length) return `<div class="empty"><b>没有符合筛选条件的公告</b>换个筛选条件试试</div>`;
@@ -539,7 +609,7 @@ function renderFlat(evts){
       const n = evts.filter(x=>(x.dt||'').slice(0,10)===day).length;
       h += `<div class="dayhd">${fmtDay(day)} <span class="cnt">${n}</span></div>`;
     }
-    h += rowHTML(e);
+    h += rowHTML(e, {hideCompany:true});   // 单只查询：同属一家公司，不必每行重复标
   }
   return h;
 }
@@ -659,7 +729,8 @@ function renderOne(){
   let list = (BYCODE[curOne]||[]).slice().sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
   // 统计
   const nImp = list.filter(e=>e.imp===2).length;
-  const nDI = list.filter(e=>e.cats.some(c=>DI_CATS.includes(c))).length;
+  const nDI = list.filter(e=>e.k==='di').length;
+  const nAnn = list.length - nDI;
   const byCat = {};
   list.forEach(e=>e.cats.forEach(c=>byCat[c]=(byCat[c]||0)+1));
   const topCat = Object.entries(byCat).sort((a,b)=>b[1]-a[1])[0];
@@ -667,9 +738,9 @@ function renderOne(){
   const mc = MCAP[curOne];
 
   let h = `<div class="stats">
-    <div class="st"><div class="k">全部公告 · 权益披露</div><div class="v">${list.length}</div><div class="d">库内近 9 个月</div></div>
+    <div class="st"><div class="k">公告 ${nAnn} · 权益披露 ${nDI}</div><div class="v">${list.length}</div><div class="d">库内近 9 个月</div></div>
     <div class="st"><div class="k">重要</div><div class="v" style="color:var(--long)">${nImp}</div><div class="d">回购 / 增减持 / 业绩等</div></div>
-    <div class="st"><div class="k">权益披露</div><div class="v" style="color:var(--te)">${nDI}</div><div class="d">增减持 / 质押 / 大股东权益</div></div>
+    <div class="st"><div class="k">权益披露</div><div class="v" style="color:var(--te)">${nDI}</div><div class="d">${mk==='HK'?'港交所 DI 大股东申报':'增减持 / 质押'}</div></div>
     <div class="st"><div class="k">最活跃类别</div><div class="v" style="font-size:16px">${topCat?CATNAME[topCat[0]]:'—'}</div><div class="d">${topCat?topCat[1]+' 条':'—'}</div></div>
     <div class="st"><div class="k">最近一条</div><div class="v" style="font-size:16px">${last.slice(5)}</div><div class="d">${list[0]?esc(list[0].t.slice(0,14))+'…':''}</div></div>
     <div class="st"><div class="k">市值（本币）</div><div class="v" style="font-size:16px">${curOf(mk)}${mcTxt(mc)}</div><div class="d">${IND[curOne]||MKNAME[mk]}</div></div>
@@ -690,6 +761,7 @@ const goOne = key => {
     return;
   }
   curOne = k;
+  switchPage('one');
   $('#q1').value = k.split('|')[1];
   history.replaceState(null,'', '?c=' + encodeURIComponent(k));
   renderOne();
@@ -777,16 +849,41 @@ function renderWL(){
   // 名录缺失提示
   const missing = [...set].filter(k=>!NAME[k]);
   const total = list.length;
-  list = list.filter(e=>pass(e, F2));
+
+  // 1) 时间窗口：重点列表只看最近 N 天，避免把几个月前的旧公告翻出来
+  const cut = new Date(Date.now() - WLDAYS*864e5).toISOString().slice(0,10);
+  list = list.filter(e=>(e.dt||'').slice(0,10) >= cut);
+  // 2) 市场筛选：A / HK / US
+  if (FMK !== 'all') list = list.filter(e=>e.mk===FMK);
+  // 3) 重要性：默认只看「重要」。但「翌日披露报表」里只有纯股本变动的（无回购）
+  //    也被规则判成了重要——这类是例行文件，不该占据重点列表，需要单独排除。
+  const impFilter = F2.imp;
+  if (impFilter === 'all') list = list.filter(e=>e.imp >= 1);
+  else list = list.filter(e=>String(e.imp) === impFilter);
+  // 例行文件过滤：港股「翌日披露报表」若无回购字样（真正的股本变动）、
+  // 「月報表」等属例行披露，不该占据重点列表。回购类的翌日披露报表要保留。
+  list = list.filter(e=>{
+    const t = (e.t || '') + ' ' + (e.src || '');
+    if (/翌日披露报[表裏]/.test(t) && !/購回|购回|回購|回购/.test(t)) return false;
+    if (/月报[表裏]/.test(t)) return false;
+    return true;
+  });
+  // 4) 市值 / 分类
+  if (F2.mc !== 'all') list = list.filter(e=>passMC(e));
+  if (F2.cat !== 'all') list = list.filter(e=>passCat(e));
+
+  // 5) 排序：公告与权益披露混在一起，统一按更新时间倒序
+  list.sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
+
   showCount($('#fcnt2'), list.length, total);
-  let h = renderGrouped(list);
+  let h = renderFeed(list);
   if (missing.length){
     h = `<div class="wl" style="background:#fdf9f2;border-color:#efe2c9;font-size:12.5px;color:#8a6a2a">
-      <b>${missing.length} 只标的库内没有公告：</b>${missing.map(m=>esc(m.split('|')[1])).join('、')}
-      <br>这些代码暂未被抓到数据（不在已抓取名录，或近期确实无公告）。代码有误时右侧会显示为纯代码而没有公司名。</div>` + h;
+      <b>${missing.length} 只标的库内没有数据：</b>${missing.map(m=>esc(m.split('|')[1])).join('、')}
+      <br>这些代码暂未被抓到（不在已抓取名录，或近期确实无公告）。</div>` + h;
   }
   $('#out2').innerHTML = h
-    || `<div class="empty"><b>重点列表暂无公告</b>点上方「更新港股 / 更新美股」抓取最新增量</div>`;
+    || `<div class="empty"><b>重点列表最近没有符合条件的重要公告</b>可放宽「重要性」筛选或点上方「更新」</div>`;
 }
 
 $('#wlApply').addEventListener('click', wlUpdate);
@@ -886,13 +983,15 @@ $('#updA').addEventListener('click', e=>triggerUpdate('A', e.currentTarget));
 /* ============================================================
    9. 导航与初始化
    ============================================================ */
+function switchPage(name){
+  $('#nav').querySelectorAll('button').forEach(x=>x.classList.toggle('on', x.dataset.p===name));
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  const el = $('#p-'+name); if (el) el.classList.add('on');
+  if (name === 'wl') renderWL();
+}
 $('#nav').addEventListener('click', e=>{
   const b = e.target.closest('button'); if(!b) return;
-  $('#nav').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
-  b.classList.add('on');
-  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
-  $('#p-'+b.dataset.p).classList.add('on');
-  if (b.dataset.p === 'wl') renderWL();
+  switchPage(b.dataset.p);
 });
 
 bindGroup($('#fi1'), F1, renderOne);
@@ -901,6 +1000,18 @@ bindGroup($('#fc1'), F1, renderOne);
 bindGroup($('#fi2'), F2, renderWL);
 bindGroup($('#fm2'), F2, renderWL);
 bindGroup($('#fc2'), F2, renderWL);
+
+/* 市场筛选（A / HK / US）与时间窗口：这两个不属于 F2，单独绑定 */
+$('#fmkt2').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  $('#fmkt2').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); FMK = b.dataset.v; renderWL();
+});
+$('#fwin2').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  $('#fwin2').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); WLDAYS = +b.dataset.v; renderWL();
+});
 
 buildCatBtns($('#fc1'));
 buildCatBtns($('#fc2'));
@@ -923,10 +1034,9 @@ buildCatBtns($('#fc2'));
 
 /* 初始查询 */
 (function(){
+  // 首页默认就是「重点列表」；只有带 ?c= 分享链接时才直接打开单只查询
   const p = new URLSearchParams(location.search).get('c');
-  if (p) { goOne(p); return; }
-  const first = ['HK|00700','A|600519','US|AAPL'].find(k=>BYCODE[k]);
-  if (first) goOne(first);
+  if (p) goOne(p);
 })();
 
 renderWL();

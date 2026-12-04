@@ -1169,7 +1169,9 @@ def pack(min_days=300, quota=None, cap=120000):
     if len(picked) > cap:
         picked = picked[:cap]
 
-    cols = ["i", "m", "c", "t", "d", "k", "p", "u", "s"]
+    # 列名不能重名：k 已用于「分类」，来源另用 g，摘要用 x
+    # i=id m=市场 c=代码 t=标题 d=时间 k=分类 p=重要性 u=链接 s=来源说明 g=来源标记 x=摘要
+    cols = ["i", "m", "c", "t", "d", "k", "p", "u", "s", "g", "x"]
     # URL 前缀字典压缩：三类公告源前缀高度固定，抽出来可省掉约 4MB
     UPRE = [
         "http://www.cninfo.com.cn/new/announcement/download?bulletinId=",
@@ -1187,7 +1189,9 @@ def pack(min_days=300, quota=None, cap=120000):
                 break
         arr.append([e["id"], e["mk"], e["c"], e["t"], ds,
                     ",".join(e.get("cat") or []), e.get("imp", 0),
-                    url, (e.get("src") or "")[:30]][:])
+                    url, (e.get("src") or "")[:30],
+                    e.get("k") or "",                     # g: 来源标记（di = 权益披露）
+                    (e.get("sm") or "")[:150]])           # x: 核心内容摘要
     comp = {"asof": u["asof"], "aTradeDate": u.get("aTradeDate"), "cols": cols,
             "upre": UPRE, "rows": arr, "markets": {}}
     for mk in ("A", "HK", "US"):

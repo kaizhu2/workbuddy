@@ -3,3 +3,13 @@
 __pycache__/
 *.pyc
 announcement/data/hk_day*.jsonl
+
+# 公告抓取中间产物（只保留打包后的 events.js / feed.jsonl.gz）
+announcement/data/ashard_*.jsonl
+announcement/data/ushard_*.jsonl
+announcement/data/shard_*.jsonl
+announcement/data/cn_org.json
+announcement/data/state.json
+
+# 运行时缓存：DI 去重记录、摘要缓存
+announcement/data/cache/
