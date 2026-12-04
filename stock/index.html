@@ -218,7 +218,6 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       <button data-p="pos">实盘台账</button>
       <button data-p="bt">回测数据</button>
     </nav>
-    <a href="../CCASS/" style="margin-left:4px;font-size:13px;color:var(--ink2);padding:7px 13px;border-radius:7px;font-weight:600" onmouseover="this.style.background='#eef1f4'" onmouseout="this.style.background=''">CCASS 大户轨迹 →</a>
     <div class="asof">
       <span>数据截止 <b id="asof">—</b></span>
       <span>可查询 <b id="nq">—</b> 只</span>
@@ -242,6 +241,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   <h1>任意股票 · 配对对手方 Top 3</h1>
   <p class="sub">输入代码并指定你打算持有多头还是空头，系统在与<b>实盘台账同一个配对池</b>里（L1 同二级行业 / L1N 次新股 / L1S 次新股短窗 / L2 兄弟行业与上下游 / 高质量的 L3 跨一级行业），
     挑出当前价差最极端、<b>配对 alpha</b> 最强、且两只腿都能借券做空的三只对手方。
+    <b>排序规则与「今日建议」「实盘台账」完全一致</b>（开仓闸门 → 配对 alpha 降序，即回测最优口径），达标配对会标出「今日建仓清单 / 实盘在场」。
     <b>次新股同样可查</b>：上市不足一年的标的走自适应形成期 + 短窗动态 β 的评估路径，不会因为历史短就被排除；
     若目标股票当下确实没有合格对手方，页面会给出同行业的「同逻辑模板」，而不是硬凑一个。</p>
 
@@ -272,7 +272,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
      权重按 IC 绝对值归一、方向按 IC 符号决定——主导项是<b>低波动</b>（特质波动、60 日已实现波动、ATR、最大单日涨幅）、
      <b>低非流动性</b>（Amihud）与 <b>12-1 动量</b>，20 日动量与量比在港股周度维度上几乎无信息已被剔除。
      设「可投资性闸门」（日均成交 ≥ 1 亿港元），<b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价，
-     <b>常满仓、不做择时</b>（趋势过滤只作为风险提示展示，不触发空仓）。</p>
+     <b>常满仓、不做择时</b>（趋势过滤只作为风险提示展示，不触发空仓）。
+     本页每板块打分前 3 名，就是<b>「实盘台账」Long-Only 在场仓位的同一来源</b>——两处永远一致，「今日建议 · B」的板块榜首也出自同一榜单。</p>
   <div id="lo" style="margin-top:18px"></div>
 </section>
 
@@ -565,7 +566,13 @@ function render(code, raw) {
     out.innerHTML = `<div class="card pad skel">${code} ${esc(u.n)} 在配对池中没有通过筛选的对手方（相关性、协整、半衰期任一不达标）。</div>`;
     return;
   }
-  const list = rec[SIDE], tpl = SIDE === "long" ? rec.lt : rec.st;
+  /* 与「今日建仓 / 实盘台账」同一套执行优先级：先过开仓闸门，再按配对 alpha 降序，
+     综合评分只作并列时的次级参考。这是回测中表现最优的选对规则（回测 Sharpe 1.37 的口径）。 */
+  const list = rec[SIDE].slice().sort((a, b) =>
+    ((b.gate_ok ? 1 : 0) - (a.gate_ok ? 1 : 0))
+    || ((b.alpha == null ? -9 : b.alpha) - (a.alpha == null ? -9 : a.alpha))
+    || (b.score - a.score));
+  const tpl = SIDE === "long" ? rec.lt : rec.st;
   const sideName = SIDE === "long" ? "做多" : "做空";
   const otherName = SIDE === "long" ? "做空对手方" : "做多对手方";
 
@@ -577,7 +584,7 @@ function render(code, raw) {
       <span class="mut" style="font-size:12px;margin-left:auto">日均成交 ${yi(u.adv)} · 综合分 ${f2(u.sc)} · ${u.ok ? "可融券" : "⚠ 无券"}</span>
     </div>
     <div class="mut" style="font-size:12.5px;margin-top:6px">
-      在该标的的配对池中，当前方向匹配且通过筛选的候选共 <b>${list.length}</b> 个${list.length ? "，下面按综合评分排序" : ""}。
+      在该标的的配对池中，当前方向匹配且通过筛选的候选共 <b>${list.length}</b> 个${list.length ? "，按<b>实盘执行优先级</b>排序：先过开仓闸门（|z|≥1.5σ 且配对 alpha 达标、两腿可融券），再按配对 alpha 降序——与「今日建议」「实盘台账」建仓用的是<b>同一套排序</b>（即回测最优口径）。标有「今日建仓」的配对出现在今日清单里，标有「实盘在场」的配对当前持有中。" : ""}。
     </div></div>`;
 
   if (list.length) {
@@ -603,9 +610,18 @@ function render(code, raw) {
   out.innerHTML = h;
 }
 
+/* 「今日建仓」与「实盘在场」配对索引（与台账/今日清单对齐） */
+const TDKEYS = new Set((D.today.pairs || []).map(p => p.long_code + "|" + p.short_code));
+const POSOPEN = ((D.pos || {}).rows || [])
+  .filter(e => e[15] === 1 && e[0] === 0)
+  .map(e => e[2] + "|" + e[4]);
+
 function card(r, i, side, otherName) {
   const g = i === 0 ? "g1" : i === 1 ? "g2" : "g3";
   const sh = r.shape;
+  const pairKey = r.long_code + "|" + r.short_code;
+  const inPos = POSOPEN.indexOf(pairKey) >= 0;
+  const inTD = TDKEYS.has(pairKey);
   const longTag = ["多", r.long_code, r.shape.lg.name, "lo"];
   const shortTag = ["空", r.short_code, r.shape.sh.name, "sh"];
   const bars = FO.map((k, j) => {
@@ -642,6 +658,8 @@ function card(r, i, side, otherName) {
         <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
           <span class="tag ${r.level}">${r.level} · ${lvlTxt(r.level)}</span>
           <span class="tag">${esc(r.group || "")}</span>
+          ${inPos ? `<span class="tag" style="background:var(--ink);color:#fff;font-weight:700">● 实盘在场</span>` : ""}
+          ${!inPos && inTD ? `<span class="tag lo" style="font-weight:700">今日建仓清单</span>` : ""}
           ${r.alpha != null
             ? `<span class="tag ${r.alpha >= (r.level === "L3" ? 1 : 0.3) ? "lo" : ""}">配对 alpha ${sgn(r.alpha, 2)}${r.alpha >= (r.level === "L3" ? 1 : 0.3) ? " · 达标" : " · 未达标"}</span>`
             : '<span class="tag">alpha 缺失</span>'}
