@@ -915,7 +915,9 @@ buildCatBtns($('#fc2'));
   for (const mk of ['A','HK','US']) nUni += (RAW.markets[mk]?.all||[]).length;
   $('#nUni').textContent = nUni.toLocaleString();
   $('#foot').innerHTML = `数据截止 ${RAW.asof||'—'} · A 股交易日 ${RAW.aTradeDate||'—'} · ` +
-    `覆盖 ${nUni.toLocaleString()} 只标的 · 库内 ${nAll.toLocaleString()} 条公告<br>` +
+    `名录 ${nUni.toLocaleString()} 只（A ${(RAW.markets.A?.all||[]).length} / ` +
+    `港股 ${(RAW.markets.HK?.all||[]).length} / 美股 ${(RAW.markets.US?.all||[]).length}）· ` +
+    `库内 ${nAll.toLocaleString()} 条公告<br>` +
     `原文链接直接指向巨潮资讯 / 披露易 / SEC EDGAR，本站不转存任何 PDF`;
 })();
 

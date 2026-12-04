@@ -1191,9 +1191,12 @@ def pack(min_days=300, quota=None, cap=120000):
     comp = {"asof": u["asof"], "aTradeDate": u.get("aTradeDate"), "cols": cols,
             "upre": UPRE, "rows": arr, "markets": {}}
     for mk in ("A", "HK", "US"):
+        # 全量下发名录：截断会导致 900 名之后的股票搜不到
+        # （A 股 1500 只 / 港股 3195 只，原先各只下发 900 只）
         comp["markets"][mk] = {
             "name": u[mk]["name"], "cur": u[mk]["cur"], "top": u[mk]["top"],
-            "all": [[x["c"], x["n"], x["mc"], x.get("ind") or ""] for x in u[mk]["all"][:900]],
+            "all": [[x["c"], x["n"], x["mc"], x.get("ind") or ""] for x in u[mk]["all"]],
+            "nAll": len(u[mk]["all"]),
         }
     js = "window.ANN_DATA=" + json.dumps(comp, ensure_ascii=False, separators=(",", ":")) + ";"
     open(EVENTS, "w", encoding="utf-8").write(js)
