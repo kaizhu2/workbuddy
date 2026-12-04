@@ -38,11 +38,7 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .btn-reset.on{display:inline-flex}
 
 /* nav cards — 页面中央的大卡片导航 */
-.navcards{max-width:1280px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;justify-content:center;padding:36px 0}
-.lead{text-align:center;margin-bottom:22px}
-.lead .eyebrow{display:block}
-.lead h2{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:6px 0 0}
-.lead .sub{font-size:12px;color:var(--ink3);margin:6px 0 0}
+.navcards{max-width:1280px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;padding:36px 0 80px}
 
 /* 使用 flex 而非 grid，使网格内任意卡片可拖动交换位置；每行 4 张 */
 .grid{display:flex;flex-wrap:wrap;gap:14px;margin:0;align-items:stretch}
@@ -134,11 +130,6 @@ body.is-editing .card:hover .cfoot span{transform:none}
 <div class="wrap">
 
 <div class="navcards">
-  <div class="lead">
-    <span class="eyebrow">Select a terminal</span>
-    <h2>选择一个终端</h2>
-    <p class="sub">卡片可直接拖动排序，双击卡片标题可改名</p>
-  </div>
 <div class="grid" id="cardGrid">
   <a class="card c1" href="./technical/" data-id="technical">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
