@@ -113,5 +113,10 @@ jobs:
             echo "无增量"
           else
             git commit -m "announcement: 增量更新 $(date -u +'%Y-%m-%d %H:%M UTC')"
-            git push
+            # 运行期间其他 workflow（options-radar / lockup）可能也在提交，
+            # 直接 push 会被拒（fetch first）导致整轮增量丢失。
+            # 先 rebase 到远端最新再推，冲突时重试一次。
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
           fi
