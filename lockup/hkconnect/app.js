@@ -238,20 +238,28 @@ function bySectorOf(ind) {
   return m ? m.s : ind;
 }
 
-/* ---------- 时间滑块 ---------- */
+/* ---------- 时间滑块 (上下两组联动) ---------- */
 function initSliders() {
   const n = allDates().length - 1;
-  $("dStart").max = n; $("dEnd").max = n;
-  $("dEnd").value = n;
-  $("dStart").oninput = syncSliders; $("dEnd").oninput = syncSliders;
+  ["dStart", "dEnd", "dStart2", "dEnd2"].forEach(id => { $(id).max = n; $(id).oninput = syncSliders; });
+  $("dEnd").value = n; $("dEnd2").value = n;
   syncSliders();
 }
 function syncSliders() {
   const n = allDates().length - 1;
-  let a = +$("dStart").value, b = +$("dEnd").value;
-  if (a > b) { [a, b] = [b, a]; $("dStart").value = a; $("dEnd").value = b; }
+  // 正在拖动的一组为准 (第二组在净流入图下方)
+  const src2 = document.activeElement && document.activeElement.id &&
+    /^(dStart|dEnd)2$/.test(document.activeElement.id);
+  const sId = src2 ? "dStart2" : "dStart", eId = src2 ? "dEnd2" : "dEnd";
+  let a = +$(sId).value, b = +$(eId).value;
+  if (a > b) { [a, b] = [b, a]; }
+  a = Math.max(0, Math.min(n, a)); b = Math.max(0, Math.min(n, b));
+  $("dStart").value = a; $("dEnd").value = b;
+  $("dStart2").value = a; $("dEnd2").value = b;
   $("dStartLabel").textContent = allDates()[a];
   $("dEndLabel").textContent = allDates()[b];
+  $("dStartLabel2").textContent = allDates()[a];
+  $("dEndLabel2").textContent = allDates()[b];
   renderFlow();
   saveState();
 }

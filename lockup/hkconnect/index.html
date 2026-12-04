@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>港股通持股看板 · 南向数据</title>
 <meta name="description" content="港股通（南向资金）数据看板：个股与GICS分类持仓比例与股价联动、板块意义评估。">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=4">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
 <script>window.echarts||document.write('<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.5.1/echarts.min.js"><\/script>')</script>
@@ -96,9 +96,19 @@
       <div id="selTable" class="tw"></div>
 
       <div class="sh" style="margin-top:26px"><span class="en">01b / Southbound Net Flow</span><h3>南向整体净流入 · 每日柱状 + 累计折线</h3><div class="line"></div></div>
-      <p class="sub">跟随上方<b>时间滑块</b>的窗口：柱状=全标的口径每日净流入（亿港元，红入绿出），折线=窗口内累计净流入（<b>自窗口起点归零</b>起算）。
+      <p class="sub">跟随<b>时间滑块</b>（上方查询区与本图下方两组滑块联动）的窗口：柱状=全标的口径每日净流入（亿港元，红入绿出），折线=窗口内累计净流入（<b>自窗口起点归零</b>起算，最左侧为 0 基准点）。
       下方表格为窗口内 <b>GICS 一级 / 二级行业</b>的累计净流入，<b>从多到少</b>排序（可切换层级）。</p>
       <div id="flowChart" style="height:320px"></div>
+      <div class="ctl-row two" style="margin-top:6px">
+        <div class="field">
+          <label>起始日期：<b class="num" id="dStartLabel2">—</b></label>
+          <input id="dStart2" type="range" min="0" max="100" value="0">
+        </div>
+        <div class="field">
+          <label>结束日期：<b class="num" id="dEndLabel2">—</b></label>
+          <input id="dEnd2" type="range" min="0" max="100" value="100">
+        </div>
+      </div>
       <div class="ctl-row two" style="margin-top:10px">
         <div class="field">
           <label>净流入表行业层级</label>
@@ -168,6 +178,6 @@
   </footer>
 </div>
 
-<script src="./app.js"></script>
+<script src="./app.js?v=4"></script>
 </body>
 </html>
