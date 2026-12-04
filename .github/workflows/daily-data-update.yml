@@ -1,0 +1,76 @@
+name: daily-data-update
+
+# 每天北京时间 06:00（UTC 22:00）统一更新各终端数据。
+# announcement 有独立 workflow（announcement-update.yml，07:10 / 20:10 各一次），此处不重复跑。
+on:
+  schedule:
+    - cron: "0 22 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-data-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install deps
+        run: pip install --quiet requests
+
+      # ---------- 各生成器独立执行，单个失败不影响其他 ----------
+      - name: stock · 多空配对数据
+        id: stock
+        continue-on-error: true
+        run: node stock/tools/build_live.js
+
+      - name: macro · 宏观快照
+        id: macro
+        continue-on-error: true
+        run: python macro/scripts/fetch_data.py --out macro/data.json
+
+      - name: crowding · 板块拥挤度
+        id: crowding
+        continue-on-error: true
+        run: python crowding/fetch_data.py
+
+      - name: option · 期权异动雷达
+        id: option
+        continue-on-error: true
+        run: python option/scripts/update.py || true
+
+      - name: lockup · 解禁时间表
+        id: lockup
+        continue-on-error: true
+        run: python lockup/tools/fetch_lockup.py --outdir lockup/data
+
+      - name: Commit and push
+        run: |
+          git config user.name "daily-data-bot"
+          git config user.email "daily-data-bot@users.noreply.github.com"
+          git add -A stock macro crowding option lockup
+          if git diff --cached --quiet; then
+            echo "无增量，跳过提交"
+          else
+            git commit -m "data: daily update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            # 其他 workflow（announcement-update 等）可能同时提交，先 rebase 再推，失败重试一次
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi
