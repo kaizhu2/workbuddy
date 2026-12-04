@@ -38,22 +38,23 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .btn-reset.on{display:inline-flex}
 
 /* nav cards — 页面中央的大卡片导航 */
-.navcards{max-width:1000px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;justify-content:center;padding:40px 0}
+.navcards{max-width:1280px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;justify-content:center;padding:36px 0}
 .lead{text-align:center;margin-bottom:22px}
 .lead .eyebrow{display:block}
 .lead h2{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:6px 0 0}
 .lead .sub{font-size:12px;color:var(--ink3);margin:6px 0 0}
 
-/* 使用 flex 而非 grid，使网格内任意卡片可拖动交换位置 */
-.grid{display:flex;flex-wrap:wrap;gap:16px;margin:0;align-items:stretch}
-/* 不用 flex-grow：最后一行不足三张时卡片会被拉伸变宽，这里统一固定为三列宽 */
-.grid > .card{flex:0 0 calc((100% - 32px)/3);max-width:calc((100% - 32px)/3);min-width:0}
-@media(max-width:900px){.grid > .card{flex-basis:calc((100% - 16px)/2);max-width:calc((100% - 16px)/2)}}
+/* 使用 flex 而非 grid，使网格内任意卡片可拖动交换位置；每行 4 张 */
+.grid{display:flex;flex-wrap:wrap;gap:14px;margin:0;align-items:stretch}
+/* 不用 flex-grow：最后一行不足四张时卡片会被拉伸变宽，这里统一固定为四列宽 */
+.grid > .card{flex:0 0 calc((100% - 42px)/4);max-width:calc((100% - 42px)/4);min-width:0}
+@media(max-width:1180px){.grid > .card{flex-basis:calc((100% - 28px)/3);max-width:calc((100% - 28px)/3)}}
+@media(max-width:860px){.grid > .card{flex-basis:calc((100% - 14px)/2);max-width:calc((100% - 14px)/2)}}
 @media(max-width:600px){.grid > .card{flex-basis:100%;max-width:100%}}
 
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
-  padding:22px 22px 20px;position:relative;overflow:hidden;display:flex;flex-direction:column;
-  min-height:168px;transition:transform .18s,border-color .18s,box-shadow .18s,opacity .18s;color:var(--ink)}
+  padding:18px 18px 16px;position:relative;overflow:hidden;display:flex;flex-direction:column;
+  min-height:172px;transition:transform .18s,border-color .18s,box-shadow .18s,opacity .18s;color:var(--ink)}
 .card:hover{transform:translateY(-2px);border-color:#cfd6dd;box-shadow:0 2px 4px rgba(16,20,24,.05),0 14px 34px rgba(16,20,24,.10)}
 .card::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:var(--line)}
 .card.c1::before{background:var(--long)}
@@ -63,24 +64,24 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .card.c5::before{background:var(--short)}
 .card.c6::before{background:var(--teal)}
 .card.c7::before{background:var(--ink)}
-.cnum{font-size:11px;letter-spacing:1.2px;color:var(--ink3);font-weight:700;padding-right:60px;
+.cnum{font-size:10.5px;letter-spacing:1px;color:var(--ink3);font-weight:700;padding-right:34px;
   display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cnum .no{color:var(--ink3);font-variant-numeric:tabular-nums;transition:color .3s}
 .cnum .no.bump{animation:bump .45s ease}
 @keyframes bump{0%{color:var(--blue);transform:scale(1.25)}100%{color:var(--ink3);transform:scale(1)}}
 .cnum .sep{color:#c3cad2}
 .cnum .lbl{overflow:hidden;text-overflow:ellipsis}
-.ct{font-size:19px;font-weight:700;letter-spacing:-.3px;margin:8px 0 2px;
+.ct{font-size:17px;font-weight:700;letter-spacing:-.3px;margin:7px 0 2px;
   border-radius:6px;padding:1px 4px;margin-left:-4px;outline:none;transition:background .15s,box-shadow .15s;
   cursor:text;word-break:break-word}
 .ct:hover{background:#f6f8fa}
 .ct:focus{background:#fff;box-shadow:0 0 0 2px rgba(43,95,138,.30)}
 .ct:empty:before{content:attr(data-ph);color:#b8c1ca;font-weight:600}
 .ce{font-size:11px;color:var(--ink3);letter-spacing:.6px;text-transform:uppercase}
-.cd{font-size:12.5px;color:var(--ink2);line-height:1.72;margin:12px 0 0}
+.cd{font-size:12px;color:var(--ink2);line-height:1.68;margin:10px 0 0}
 .cd b{color:var(--ink);font-weight:600}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
-.tag{display:inline-flex;align-items:center;font-size:10.5px;padding:2px 7px;border-radius:5px;
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+.tag{display:inline-flex;align-items:center;font-size:10px;padding:2px 6px;border-radius:5px;
   background:#f0f2f5;color:var(--ink2);font-weight:600;letter-spacing:.2px}
 .tag.lo{background:rgba(200,50,43,.08);color:var(--long)}
 .tag.sh{background:rgba(31,138,95,.09);color:var(--short)}
@@ -89,7 +90,7 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .tag.pu{background:rgba(91,74,138,.10);color:var(--purple)}
 .tag.pe{background:rgba(43,95,138,.09);color:var(--blue)}
 .tag.te{background:rgba(47,125,122,.10);color:var(--teal)}
-.cfoot{margin-top:auto;padding-top:14px;display:flex;align-items:center;gap:8px;font-size:12.5px;
+.cfoot{margin-top:auto;padding-top:12px;display:flex;align-items:center;gap:8px;font-size:12px;
   color:var(--blue);font-weight:600}
 .cfoot span{transition:.15s}
 .card:hover .cfoot span{transform:translateX(3px)}
