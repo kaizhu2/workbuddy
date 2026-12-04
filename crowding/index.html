@@ -215,6 +215,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
   .asof{margin-left:auto}
 }
 </style>
+<link rel="stylesheet" href="../common.css">
 </head>
 <body>
 <header>
@@ -228,11 +229,12 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
     </nav>
     <div class="asof">
       <span>口径</span>
-      <select id="metric-sel" style="border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;background:#fff;color:var(--ink)">
+      <select id="metric-sel">
         <option value="a">成交额</option><option value="v">成交量</option>
       </select>
-      <span>数据截至 <b id="asof">--</b></span>
-      <button id="btn-update" class="btn-update">↻ 更新增量</button>
+      <span class="keep">数据截至 <b id="asof">--</b></span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button id="btn-update" class="btn-update">更新</button>
     </div>
   </div>
 </header>
@@ -1412,12 +1414,12 @@ async function incrementalUpdate(){
   }
 
   if(!newDate){
-    btn.disabled=false; btn.textContent="↻ 更新增量";
+    btn.disabled=false; btn.textContent="更新";
     toast("未获取到有效行情数据",100); return;
   }
   const isNew = newDate > D.asof;
   if(!isNew && newDate < D.asof){
-    btn.disabled=false; btn.textContent="↻ 更新增量";
+    btn.disabled=false; btn.textContent="更新";
     toast("实时行情日期早于本地数据（"+newDate+" < "+D.asof+"）",100); return;
   }
 
@@ -1433,12 +1435,13 @@ async function incrementalUpdate(){
   IND_NAMES.forEach(ind=>{ IND[ind].a[pos]=indA[ind]||0; IND[ind].v[pos]=indV[ind]||0; });
   if(isNew){ for(const id in themeSeries){ themeSeries[id].a.push(0); themeSeries[id].v.push(0); } }
   D.asof=newDate;
+  { var _st=document.querySelector("header .upd-stamp b"); if(_st) _st.textContent = new Date().toISOString().slice(0,16).replace("T"," "); }
 
   N=DATES.length;
   BT_RESULT=null;
   recomputeIndStats();
 
-  btn.disabled=false; btn.textContent="↻ 更新增量";
+  btn.disabled=false; btn.textContent="更新";
   const hour=new Date().getHours();
   const intraday = hour>=9 && hour<16;
   toast((isNew?"已新增 ":"已刷新 ")+newDate+(intraday?"（盘中数据，收盘后请再次更新）":"（收盘数据）"),100);
@@ -1533,6 +1536,8 @@ setTimeout(resizeAll,100);
 
 })();
 </script>
+<script src="../header.js"></script>
+<script>DeskHeader.init({ asof: (window.CROWD_DATA && window.CROWD_DATA.generated) || "" });</script>
 <script src="../nav-edit.js" defer></script>
 </body>
 </html>

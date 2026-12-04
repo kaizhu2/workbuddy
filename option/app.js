@@ -166,23 +166,16 @@
     var m = S.meta || {}, c = m.counts || {};
     var t = m.generated_at ? m.generated_at.replace("T", " ").slice(0, 16) : "–";
     var cnN = (c.hk_classes || 0) + (c.us_adr || 0);
-    $("meta").innerHTML =
-      '<div><span class="dot' + (m.live ? " on" : "") + '"></span>港股期权 <b>' + (m.hk_trade_date || "–") + "</b>" +
-      (m.live ? srcTag(m.hk_live) : "") + "　·　美股期权 <b>" + (m.us_trade_date || "–") + "</b>" +
-      (m.live ? srcTag(m.us_live) : "") + "</div>" +
-      "<div>" + (m.live
-        ? "实时抓取于 " + m.live_at + " · 耗时 " + Math.round((m.fetch_ms || 0) / 1000) + "s" +
-          (m.route ? " · 通道 " + m.route : "")
-        : "构建于 " + t + " (UTC+8)") + "</div>" +
-      "<div>中国资产 <b>" + nf(cnN) + "</b> · 纳指100 <b>" + nf(c.us_ndx || 0) +
-      "</b> · 异动 <b>" + nf(c.anomalies || 0) + "</b></div>";
-    var u = m.update || {};
-    $("footMeta").textContent = m.live
-      ? "数据抓取 " + m.live_at + "（UTC+8）· 港股期权 " + (m.hk_trade_date || "–") +
-        (m.hk_live ? " 实时" : " 快照") + " · 美股期权 " + (m.us_trade_date || "–") +
-        (m.us_live ? " 实时" : " 快照") + " · 点击右上角“更新数据”可重新抓取"
-      : "数据构建 " + t + " · 港股 " + (m.hk_trade_date || "–") + " · 美股 " + (m.us_trade_date || "–") +
-        (u.build_reason ? " · " + u.build_reason : " · 点击右上角“更新数据”实时抓取");
+    var st = document.querySelector("header .upd-stamp b");
+    if (st) st.textContent = m.live ? (m.live_at || t) : t;
+    var meta = $("hdMeta");
+    if (meta) meta.innerHTML =
+      '<span>港股期权 <b>' + (m.hk_trade_date || "–") + '</b></span>' +
+      '<span>美股期权 <b>' + (m.us_trade_date || "–") + '</b></span>' +
+      '<span>异动 <b>' + nf(c.anomalies || 0) + '</b></span>';
+    var fm = $("footMeta");
+    if (fm) fm.textContent = "港股期权 " + (m.hk_trade_date || "–") + " · 美股期权 " +
+      (m.us_trade_date || "–") + " · 中国资产 " + nf(cnN) + " 个 / 纳指100 " + nf(c.us_ndx || 0) + " 个";
   }
 
   /* ------------------------------------------------------- update button */
@@ -191,7 +184,8 @@
     if (!b) return;
     b.classList.toggle("busy", !!busy);
     b.disabled = !!busy;
-    b.querySelector("span.t").textContent = busy ? (label || "抓取中…") : "更新数据";
+    b.querySelector("span.t").textContent = busy ? (label || "更新中…") : "更新";
+    var ring = b.querySelector(".ring"); if (ring) ring.style.display = busy ? "inline-block" : "none";
   }
 
   function msg(text, kind) {

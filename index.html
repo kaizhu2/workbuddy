@@ -21,9 +21,9 @@ a{color:var(--blue);text-decoration:none}
 header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px solid var(--line);
   position:sticky;top:0;z-index:50}
 .hd{max-width:1240px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.logo{font-weight:700;font-size:16px;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
-.logo i{width:9px;height:9px;border-radius:2px;background:var(--long);display:inline-block;
-  box-shadow:0 0 0 3px rgba(200,50,43,.13)}
+.logo{font-weight:700;font-size:16px;letter-spacing:.2px;display:flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none}
+.logo i{width:9px;height:9px;border-radius:2px;background:var(--gold);display:inline-block;
+  box-shadow:0 0 0 3px rgba(169,129,47,.13)}
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
 .eyebrow{font-size:11px;letter-spacing:1.4px;color:var(--ink3);font-weight:700;text-transform:uppercase}
 
@@ -33,12 +33,12 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .hint svg{width:13px;height:13px;stroke:var(--ink3);fill:none;stroke-width:1.6}
 .btn-reset{font:inherit;font-size:11.5px;font-weight:600;color:var(--ink2);background:#fff;
   border:1px solid var(--line);border-radius:7px;padding:4px 10px;cursor:pointer;transition:.15s;
-  display:none;align-items:center;gap:5px}
+  display:none;align-items:center;gap:5px;height:28px}
 .btn-reset:hover{border-color:#cfd6dd;color:var(--ink);background:#fbfcfd}
 .btn-reset.on{display:inline-flex}
 
 /* nav cards — 页面中央的大卡片导航 */
-.navcards{max-width:1280px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;padding:36px 0 80px}
+.navcards{max-width:1240px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;padding:28px 0 80px}
 
 /* 使用 flex 而非 grid，使网格内任意卡片可拖动交换位置；每行 4 张 */
 .grid{display:flex;flex-wrap:wrap;gap:14px;margin:0;align-items:stretch}
@@ -48,7 +48,7 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 @media(max-width:860px){.grid > .card{flex-basis:calc((100% - 14px)/2);max-width:calc((100% - 14px)/2)}}
 @media(max-width:600px){.grid > .card{flex-basis:100%;max-width:100%}}
 
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
   padding:18px 18px 16px;position:relative;overflow:hidden;display:flex;flex-direction:column;
   min-height:172px;transition:transform .18s,border-color .18s,box-shadow .18s,opacity .18s;color:var(--ink)}
 .card:hover{transform:translateY(-2px);border-color:#cfd6dd;box-shadow:0 2px 4px rgba(16,20,24,.05),0 14px 34px rgba(16,20,24,.10)}
@@ -111,18 +111,19 @@ body.is-editing .card:hover .cfoot span{transform:none}
 /* 触屏下没有 hover，编辑态标题给出常驻提示 */
 @media(hover:none){.ct{background:#fafbfc}}
 </style>
+<link rel="stylesheet" href="./common.css">
 </head>
 <body>
 
 <header>
   <div class="hd">
-    <div class="logo" style="cursor:default"><i></i>HK RESEARCH DESK <span>港股研究终端</span></div>
-    <div class="hd-right">
-      <div class="hint">
-        <svg viewBox="0 0 24 24"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01" stroke-linecap="round" stroke-width="2.4"/></svg>
-        拖动排序 · 双击标题改名
-      </div>
-      <button class="btn-reset" id="resetOrder" type="button" title="清除自定义顺序">恢复默认顺序</button>
+    <a class="logo" href="./index.html"><i></i>HK RESEARCH DESK <span>港股研究终端</span></a>
+    <nav>
+      <a class="on" href="./index.html">终端总览</a>
+    </nav>
+    <div class="asof">
+      <span class="hint">拖动排序 · 双击标题改名</span>
+      <button class="btn-reset" id="resetOrder" type="button" title="清除自定义顺序">恢复默认</button>
     </div>
   </div>
 </header>
@@ -136,8 +137,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">01</span><span class="sep">/</span><span class="lbl">TECHNICAL</span></div>
     <div class="ct" spellcheck="false" data-default="技术面分析" title="双击可修改名称">技术面分析</div>
     <div class="ce">Live Technical Desk</div>
-    <div class="cd">输入任意港股代码，<b>在浏览器里现算</b>：拉取全部日线、重建复权序列、19 项技术信号打分、
-      按产业链权重合成评分，并跑滚动回测与 IC 检验。</div>
+    <div class="cd">输入任意港股代码，浏览器端<b>即时计算</b>：19 项技术信号打分、产业链权重合成与滚动回测。</div>
     <div class="tags">
       <span class="tag lo">实时计算</span>
       <span class="tag">19 项信号</span>
@@ -151,8 +151,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">02</span><span class="sep">/</span><span class="lbl">MARKET NEUTRAL</span></div>
     <div class="ct" spellcheck="false" data-default="股票多空" title="双击可修改名称">股票多空</div>
     <div class="ce">Pair Terminal</div>
-    <div class="cd">不看研报观点，只看<b>交易痕迹</b>：淡仓、卖空成交、南向资金与价格动量，
-      在每个一级行业内部还原<b>正在存续的多空配对</b>，给出今日可执行清单。</div>
+    <div class="cd">用淡仓、卖空成交、南向资金与动量，在一个行业内还原<b>存续多空配对</b>，输出今日建仓清单。</div>
     <div class="tags">
       <span class="tag sh">做空数据</span>
       <span class="tag gd">行业中性</span>
@@ -166,8 +165,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">03</span><span class="sep">/</span><span class="lbl">OPTIONS</span></div>
     <div class="ct" spellcheck="false" data-default="期权分析" title="双击可修改名称">期权分析</div>
     <div class="ce">Options Flow Radar</div>
-    <div class="cd">两组独立的期权异动监测：<b>中国资产</b>（港股期权 + 中概 ADR）与<b>纳斯达克100</b>成分股，
-      用相对放量而非绝对金额排序。</div>
+    <div class="cd"><b>中国资产</b>（港股期权 + 中概 ADR）与<b>纳斯达克100</b>两组期权异动，按相对放量排序。</div>
     <div class="tags">
       <span class="tag bl">相对放量</span>
       <span class="tag">中国资产</span>
@@ -181,8 +179,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">04</span><span class="sep">/</span><span class="lbl">CROWDING</span></div>
     <div class="ct" spellcheck="false" data-default="市场拥挤度" title="双击可修改名称">市场拥挤度</div>
     <div class="ce">Crowding Monitor</div>
-    <div class="cd">不看价格看<b>成交占比的历史分位</b>：按 GICS 二级行业追踪成交额占比，
-      标注拥挤与清淡板块，判断<b>共识是否过度集中</b>。</div>
+    <div class="cd">按 GICS 二级行业追踪<b>成交额占比的历史分位</b>，标注拥挤与清淡板块。</div>
     <div class="tags">
       <span class="tag pu">成交占比</span>
       <span class="tag">历史分位</span>
@@ -196,9 +193,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">05</span><span class="sep">/</span><span class="lbl">VALUATION BAND</span></div>
     <div class="ct" spellcheck="false" data-default="估值带" title="双击可修改名称">估值带</div>
     <div class="ce">Forward PE / PS / PB Band</div>
-    <div class="cd">输入任意 <b>A 股 / 港股 / 美股 / 指数</b>代码即可看的估值体检：<b>前瞻 PE / PS 估值带</b>、
-      1 / 3 / 5 / 10 年真实倍数分位（日度或周度取数）、EPS 与营收增速及未来两期一致预期、同业分位。
-      <b>分母是未来十二个月的基本面</b>。</div>
+    <div class="cd">输入 <b>A 股 / 港股 / 美股 / 指数</b>代码：前瞻 PE / PS 估值带、1–10 年分位、一致预期与同业分位。</div>
     <div class="tags">
       <span class="tag pe">A / HK / US</span>
       <span class="tag">历史分位</span>
@@ -212,8 +207,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">06</span><span class="sep">/</span><span class="lbl">ETF FLOW</span></div>
     <div class="ct" spellcheck="false" data-default="ETF 资金流向" title="双击可修改名称">ETF 资金流向</div>
     <div class="ce">ETF Flow Desk</div>
-    <div class="cd"><b>11 类 ETF</b>、<b>63 只标的</b>的每日成交额按收盘位置加权还原成<b>净流入</b>，
-      叠加指数与 BTC/黄金价格，给出未来 2–4 周方向判断与失效位。</div>
+    <div class="cd"><b>11 类、63 只 ETF</b> 的成交额还原为净流入，叠加指数与 BTC / 黄金走势与方向判断。</div>
     <div class="tags">
       <span class="tag te">11 类 ETF</span>
       <span class="tag lo">资金流</span>
@@ -227,9 +221,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">07</span><span class="sep">/</span><span class="lbl">GLOBAL MACRO</span></div>
     <div class="ct" spellcheck="false" data-default="全球宏观看板" title="双击可修改名称">全球宏观看板</div>
     <div class="ce">Global Macro Desk · 中美为主线</div>
-    <div class="cd">做深度研究前先看清<b>定价环境</b>：增长、通胀、流动性、汇率与大宗，
-      外加 <b>A 股 / 港股 / 美股实时报价</b>。每条数据配<b>「变化 → 中间变量 → 定价」</b>传导链，
-      折算成带触发与失效条件的建议。</div>
+    <div class="cd">增长、通胀、流动性、汇率与大宗，加 A / 港 / 美实时报价；每条数据配<b>传导链</b>与失效条件。</div>
     <div class="tags">
       <span class="tag">增长 / 通胀 / 流动性</span>
       <span class="tag lo">传导推演</span>
@@ -243,8 +235,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">08</span><span class="sep">/</span><span class="lbl">CCASS FLOW</span></div>
     <div class="ct" spellcheck="false" data-default="CCASS 大户轨迹" title="双击可修改名称">CCASS 大户轨迹</div>
     <div class="ce">Transfer-Style L/S Terminal</div>
-    <div class="cd">把 CCASS 参与者每日变动还原成<b>转移对</b>（谁→谁），按参与者类型学习多空风格：
-      <b>净转入</b>标注为空方证据、<b>净转出</b>为多方证据，L/S 样本外验证后输出<b>每日异动看板</b>。</div>
+    <div class="cd">把 CCASS 每日变动还原成<b>转移对</b>，按参与者类型学习多空风格，样本外验证后输出异动看板。</div>
     <div class="tags">
       <span class="tag gd">转移配对</span>
       <span class="tag sh">解禁预警</span>
@@ -258,8 +249,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">09</span><span class="sep">/</span><span class="lbl">ANNOUNCEMENT</span></div>
     <div class="ct" spellcheck="false" data-default="公告与权益披露" title="双击可修改名称">公告与权益披露</div>
     <div class="ce">Filing &amp; Ownership Desk</div>
-    <div class="cd"><b>A 股 / 港股 / 美股</b>三地公告与权益披露统一入口：单只查询看全部原始公告，
-      <b>自动标注回购、增持、减持、业绩、股权激励</b>等类别与重要性；重点列表按市值前 50 预设，可随时编辑并本地缓存。</div>
+    <div class="cd"><b>A / 港 / 美</b> 三地公告与权益披露统一入口，自动标注回购、增持、减持、业绩等类别。</div>
     <div class="tags">
       <span class="tag bl">巨潮 / 披露易 / SEC</span>
       <span class="tag lo">重要性标注</span>
@@ -273,9 +263,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="cnum"><span class="no">10</span><span class="sep">/</span><span class="lbl">LOCKUP CALENDAR</span></div>
     <div class="ct" spellcheck="false" data-default="解禁日历" title="双击可修改名称">解禁日历</div>
     <div class="ce">Lockup Expiry Desk · 供给压力预警</div>
-    <div class="cd">覆盖 <b>A股（创业板指 + 科创50）</b>、<b>港股通全部标的</b>、<b>美股纳指100</b> 的限售解禁时间表：
-      按 <b>IPO 基石解禁 / PE 股东解禁 / 配售解禁</b>分类，未来 2 个月按时间排序，<b>一周内解禁高亮</b>，
-      剩余天数每天自动计算。</div>
+    <div class="cd"><b>A 股创业板指 + 科创50、港股通、纳指100</b> 的解禁时间表，按类型分类，一周内高亮。</div>
     <div class="tags">
       <span class="tag gd">解禁市值 / 占比</span>
       <span class="tag sh">7 天预警</span>

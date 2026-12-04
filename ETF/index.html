@@ -6,6 +6,7 @@
 <title>ETF 资金流向看板 · ETF Flow Desk</title>
 <meta name="description" content="ETF 资金流向看板：11 类 63 只 ETF 的资金流、指数叠加、日内实时流向与 2-4 周研判。">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../common.css">
 <script src="./vendor/echarts.min.js"></script>
 </head>
 <body>
@@ -19,8 +20,11 @@
       <a href="./hk.html">港股 ETF</a>
       <a href="./us.html">美股 ETF</a>
     </nav>
-    <div class="sp"></div>
-    <div class="hdmeta" id="hdmeta"></div>
+    <div class="asof">
+      <span class="hdmeta keep" id="hdmeta"></span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="btn-update" id="hdUpd" type="button">更新</button>
+    </div>
   </div>
 </header>
 
@@ -37,7 +41,7 @@
     <div class="panel pad">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <p class="ptitle" style="margin:0">今日盘中流向 vs 20 日均值</p>
-        <button class="btn" id="iRefresh">↻ 立即更新</button>
+        <span class="status" style="font-size:11.5px">盘中每分钟自动刷新</span>
       </div>
       <div class="igrid" style="margin-top:10px">
         <div id="iChart" style="height:220px"></div>
@@ -158,5 +162,8 @@
 <script>window.MKT="ALL"</script>
 <script src="./data.js"></script>
 <script src="./app.js"></script>
+<script src="../header.js"></script>
+<script>DeskHeader.init({ asof: (window.ETF_DATA && window.ETF_DATA.meta && window.ETF_DATA.meta.generated_at) || "" });</script>
+<script src="../nav-edit.js" defer></script>
 </body>
 </html>

@@ -95,7 +95,9 @@ function render(){
     return `<div class="it"><div class="n">${nm} · ${list.length} 笔</div><div class="p">${next?next.date+" <span class='cd cool'>T-"+daysUntil(next.date)+"天</span>":"—"}</div><div class="c">${next?fmtCn(next.name)+" · "+currencyOf(next)+fmtNum(cnYi(next.mcapWan),1)+"亿":""} · 折${fmtNum(cap,0)}亿元</div></div>`;
   }).join("") + `<div class="it"><div class="n">最大单笔解禁</div><div class="p up">${top?fmtCn(top.name):"—"}</div><div class="c">${top?top.date+" · "+currencyOf(top)+fmtNum(cnYi(top.mcapWan),1)+"亿 · "+(top.cat||""):""}</div></div>`;
 
-  $("hdmeta").innerHTML = `数据生成 ${DATA.meta?.generatedAt||"—"}<br>覆盖 ${DATA.meta?.coverage?Object.values(DATA.meta.coverage).join(" · "):""}`;
+  $("hdmeta").innerHTML = DATA.meta?.coverage ? '覆盖 ' + Object.values(DATA.meta.coverage).join(" · ") : "";
+  const _stp = document.querySelector("header .upd-stamp b");
+  if (_stp) _stp.textContent = (DATA.meta?.generatedAt || "—").slice(0, 16).replace("T", " ");
   $("genAt").textContent = DATA.meta?.generatedAt||"—";
   $("dataAt").textContent = DATA.meta?.generatedDate||"—";
   $("lastRefresh").textContent = new Date().toLocaleString("zh-CN");
@@ -217,11 +219,13 @@ document.querySelectorAll("th.sortable").forEach(th=>{
 });
 $("btnUpdate").addEventListener("click", async ()=>{
   const btn = $("btnUpdate");
-  btn.disabled = true; btn.textContent = "⟳ 更新中…";
+  btn.disabled = true; btn.textContent = "更新中…";
   await loadData(true);
-  btn.textContent = "✓ 已更新 " + new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"});
+  btn.textContent = "更新";
   btn.disabled = false;
-  setTimeout(()=>btn.textContent="⟳ 更新数据", 3000);
+  const _s = document.querySelector("header .upd-stamp b");
+  if (_s) { const d = new Date(), p = n => String(n).padStart(2,"0");
+    _s.textContent = d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes()); }
 });
 
 /* ---------- 每天自动重算剩余时间 ---------- */

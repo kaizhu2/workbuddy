@@ -112,7 +112,14 @@ function bindUI() {
   $('#codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   $('#codeInput').addEventListener('focus', e => e.target.select());
   const rb = $('#refreshBtn');
-  if (rb) rb.onclick = () => { if (S.sym) load(S.sym.code, true); };
+  if (rb) rb.onclick = () => {
+    rb.disabled = true;
+    const t = rb.textContent;
+    rb.textContent = '更新中…';
+    const fin = () => { rb.disabled = false; rb.textContent = t; };
+    if (S.sym) Promise.resolve(load(S.sym.code, true)).then(fin, fin);
+    else fin();
+  };
 
   window.addEventListener('resize', () => {
     [S.bandChart, S.epsChart, S.revChart].forEach(c => c && c.resize());
@@ -274,6 +281,8 @@ function setStatus(kind) {
   const t = S.q && S.q.time;
   const asof = $('#asof');
   if (asof) asof.textContent = t ? t.slice(0, 10) : '—';
+  const stp = document.querySelector('header .upd-stamp b');
+  if (stp && t) stp.textContent = t.slice(0, 16).replace('T', ' ');
   if (kind === 'loading') { el.textContent = '拉取中…'; el.className = 'src live'; return; }
   if (kind === 'error') { el.textContent = '数据源不可用'; el.className = 'src err'; return; }
   if (kind === 'warn') { el.textContent = '部分口径缺失'; el.className = 'src snap'; el.title = Object.values(S.err).join(' / '); return; }

@@ -1999,10 +1999,11 @@
     let ageH = null;
     if (d && d.updated_utc) ageH = (Date.now() - Date.parse(d.updated_utc)) / 3600000;
     const stale = isNum(ageH) && ageH > 6;
-    $('#stamp').innerHTML = (d ? d.updated_cn : '—') +
-      (stale ? ' <span class="tag gold" style="font-size:9.5px">快照 ' + ageH.toFixed(0) + 'h 前</span>' : '');
-    $('#stamp2').innerHTML = S.liveAt
-      ? '<span class="dot-live"></span> 实时行情 ' + S.liveAt.toLocaleTimeString('zh-CN', { hour12: false })
+    const _raw = d ? String(d.updated_cn || '') : '—';
+    $('#stamp').textContent = _raw.slice(0, 16) || '—';
+    if (stale) $('#stamp').title = '快照 ' + ageH.toFixed(0) + ' 小时前生成';
+    if ($('#stamp2')) $('#stamp2').textContent = S.liveAt
+      ? '实时行情 ' + S.liveAt.toLocaleTimeString('zh-CN', { hour12: false })
       : '宏观快照 ' + (d && d.counts ? d.counts.series : 0) + ' 序列';
     $('#footSrc').innerHTML = (d && d.sources ? d.sources.join(' · ') : '') + '<br>' + (d ? d.disclaimer : '');
   }
@@ -2933,7 +2934,8 @@
     const btn = $('#dataRefresh');
     if (!btn) return;
     btn.addEventListener('click', async () => {
-      btn.classList.add('spin'); btn.disabled = true;
+      btn.classList.add('busy'); btn.disabled = true;
+    const _t = btn.querySelector('span') || btn; const _old = _t.textContent; _t.textContent = '更新中…';
       try {
         const before = S.data && S.data.updated_utc;
         await loadData(true);
@@ -2965,7 +2967,7 @@
       console.error(e);
       if (manual) toast('刷新失败：' + e.message);
     } finally {
-      btn.classList.remove('spin'); btn.disabled = false;
+      btn.classList.remove('busy'); btn.disabled = false; _t.textContent = _old || '更新';
     }
   }
 
@@ -3004,8 +3006,8 @@
     try {
       await loadData(false);
     } catch (e) {
-      $('#stamp').textContent = '数据未就绪';
-      $('#stamp2').textContent = '请运行 scripts/fetch_data.py';
+      $('#stamp').textContent = '—';
+      if ($('#stamp2')) $('#stamp2').textContent = '数据未就绪';
       console.error(e);
       return;
     }

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Fetch HK stock daily volume/turnover from Tencent and build crowding dataset."""
-import json, re, sys, time, requests, concurrent.futures
+import json, os, re, sys, time, requests, concurrent.futures
 from collections import defaultdict
 from datetime import datetime
 
-REPO = "/workspace/repo"
+# 仓库根目录：默认取当前文件的上两级，可用环境变量 REPO 覆盖
+REPO = os.environ.get("REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START = "2023-12-31"
 
 # ---- load existing universe (GICS classification) ----

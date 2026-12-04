@@ -6,6 +6,7 @@
 <title>解禁日历 · Lockup Calendar</title>
 <meta name="description" content="A股（创业板指+科创50）、港股通、美股纳指100的限售解禁日历：IPO基石解禁 / PE股东解禁 / 配售解禁分类，未来2个月按时间排序，一周内解禁高亮。">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../common.css">
 <script src="../ETF/vendor/echarts.min.js"></script>
 </head>
 <body>
@@ -16,10 +17,10 @@
     <nav id="nav">
       <a href="./index.html" class="on">总览</a>
     </nav>
-    <div class="sp"></div>
     <div class="asof">
-      <span class="hdmeta" id="hdmeta"></span>
-      <button class="btn" id="btnUpdate">⟳ 更新数据</button>
+      <span class="hdmeta keep" id="hdmeta"></span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="btn-update" id="btnUpdate">更新</button>
     </div>
   </div>
 </header>
@@ -139,5 +140,17 @@
 </div>
 
 <script src="./app.js"></script>
+<script src="../nav-edit.js" defer></script>
+<script src="../header.js"></script>
+<script>
+DeskHeader.init({ asof: "" });
+fetch("./data/lockup-data.json?_=" + Date.now(), { cache: "no-store" })
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (d) {
+    var st = document.querySelector("header .upd-stamp b");
+    var g = d && d.meta && d.meta.generatedAt;
+    if (st && g) st.textContent = DeskHeader.fmt(g);
+  }).catch(function () {});
+</script>
 </body>
 </html>

@@ -82,6 +82,7 @@ tr:hover td{background:#f8fafb}
 .hold-panel{border:1px solid var(--gold);background:#fffdf5;border-radius:10px;padding:14px 16px;margin-bottom:14px}
 footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
 </style>
+<link rel="stylesheet" href="../common.css">
 </head>
 <body>
 <header><div class="hd">
@@ -90,8 +91,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
     <a class="on" href="#">CCASS 终端</a>
   </nav>
   <div class="asof">
-    <span>CCASS 最新可抓日期 <b id="asof">—</b></span>
-    <button class="btn" id="btn-refresh" onclick="refresh()">⟳ 抓取最新</button>
+    <span>CCASS 数据日 <b id="asof">—</b></span>
   </div>
 </div></header>
 
@@ -334,9 +334,9 @@ async function fetchQuotes(codes){
   return quotes;
 }
 async function refresh(){
-  const btn = document.getElementById("btn-refresh");
+  const btn = document.getElementById("updBtn");
   const st = document.getElementById("refresh-status");
-  btn.disabled = true; btn.textContent = "抓取中…";
+  btn.disabled = true; btn.textContent = "更新中…";
   const src = "https://webb-database.com/ccass/bigchanges.asp";
   const proxies = ["https://api.allorigins.win/raw?url="+encodeURIComponent(src),
                    "https://corsproxy.io/?url="+encodeURIComponent(src)];
@@ -372,7 +372,8 @@ async function refresh(){
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 行情定价已按最新价刷新（腾讯财经）。</span>`;
   }
-  btn.disabled = false; btn.textContent = "⟳ 抓取最新";
+  btn.disabled = false; btn.textContent = "更新";
+  if(window.DeskHeaderRef) window.DeskHeaderRef.setAsof(D.asof+" 06:00");
 }
 window.PART_MAP = D.part_map||{};
 
@@ -539,5 +540,9 @@ buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
 window.addEventListener("resize",()=>{ echarts.getInstanceByDom(document.getElementById("chart-ls"))?.resize(); });
 </script>
 <script src="../nav-edit.js" defer></script>
+<script src="../header.js"></script>
+<script>
+window.DeskHeaderRef = DeskHeader.init({ asof: (window.CCASS_DATA && window.CCASS_DATA.generated) || "", label: "最近更新" });
+</script>
 </body>
 </html>

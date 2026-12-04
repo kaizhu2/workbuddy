@@ -15,7 +15,9 @@
 
   /* ---------- header / footer meta ---------- */
   if ($('hdmeta')) $('hdmeta').innerHTML =
-    '数据截至 <b class="num">' + DATA_DATE + '</b> 收盘<br>页面生成 ' + M.generated_at;
+    '数据截至 <b class="num">' + DATA_DATE + '</b> 收盘';
+  var _stamp = document.querySelector('header .upd-stamp b');
+  if (_stamp) _stamp.textContent = (M.generated_at || '').slice(0, 16) || '—';
   if ($('genAt')) $('genAt').textContent = M.generated_at;
   if ($('dataAt')) $('dataAt').textContent = DATA_DATE + ' 收盘';
 
@@ -350,7 +352,7 @@
     var catOf = {}; I.codes.forEach(function(x){ catOf[x.code]=x.cat; });
     var iChart = echarts.init($('iChart'));
     charts.push(iChart);
-    var btn = $('iRefresh'), stat = $('iStat');
+    var stat = $('iStat');
     var timer = null;
 
     function fetchQuotes(){
@@ -439,8 +441,18 @@
 
     if ($('iN')) $('iN').textContent = codes.length;
     if ($('iFold')) $('iFold').textContent = '展开 ' + codes.length + ' 只成分 ETF 的流入明细 ▾';
-    btn.addEventListener('click', function(){ btn.disabled = true;
-      stat.innerHTML = '刷新中…'; fetchQuotes(); setTimeout(function(){btn.disabled=false;}, 1200); });
+    var hdBtnInner = $('hdUpd');
+    if (hdBtnInner) hdBtnInner.addEventListener('click', function(){ hdBtnInner.disabled = true;
+      hdBtnInner.textContent = '更新中…';
+      if (stat) stat.innerHTML = '正在拉取实时行情…';
+      fetchQuotes();
+      setTimeout(function(){ hdBtnInner.disabled = false; hdBtnInner.textContent = '更新';
+        var d = new Date();
+        var _s = document.querySelector('header .upd-stamp b');
+        if (_s) _s.textContent = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' +
+          String(d.getDate()).padStart(2,'0') + ' ' + String(d.getHours()).padStart(2,'0') + ':' +
+          String(d.getMinutes()).padStart(2,'0');
+      }, 1500); });
     if ($('iFold')) $('iFold').addEventListener('click', function(){
       var d = $('iDetail'); d.classList.toggle('open');
       this.textContent = d.classList.contains('open') ? '收起明细 ▴' : '展开 ' + codes.length + ' 只成分 ETF 的流入明细 ▾';

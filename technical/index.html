@@ -177,6 +177,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 .ovleg{display:flex;flex-wrap:wrap;gap:16px;font-size:11.5px;color:var(--dim);margin-top:10px;line-height:1.7}
 .ovleg b{color:var(--ink);font-weight:600}
 </style>
+<link rel="stylesheet" href="../common.css">
 </head>
 <body>
 <div class="wrap">
@@ -188,16 +189,18 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
       <a class="on" href="./index.html">实时分析</a>
       <a href="./rank.html">得分排名</a>
     </nav>
-    <div class="asof"><span id="meta">输入任意港股代码，浏览器端即时计算</span></div>
+    <div class="asof">
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="upd-btn" type="button" id="reload"><span class="t">更新</span></button>
+    </div>
   </div>
 </header>
 
 <div class="picker">
   <input type="text" id="manual" placeholder="输入港股代码，如 700 / 0700 / 0700.HK" maxlength="12" autocomplete="off">
   <button id="go">分析</button>
-  <button class="ghost" id="reload">刷新行情</button>
 </div>
-<div class="hint">支持 1–5 位数字（700 / 0700 / 00700）或 0700.HK 写法；也可输入 HSTECH / HSI 查看指数。数据取自腾讯财经日线，每次打开都重新拉取。</div>
+<div class="hint">支持 700 / 0700 / 0700.HK，或 HSI、HSTECH 等指数。</div>
 <div class="err" id="err"></div>
 <div class="ok" id="okmsg"></div>
 
@@ -205,26 +208,26 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <div id="welcome">
   <div class="hero">
     <h1>输入代码，<span>即时出结果</span></h1>
-    <p>本工具在浏览器里完成全部计算：拉取该股全部日线 → 重建复权序列 → 计算 19 项技术指标信号 → 用 <b>AI 产业链权重</b>合成评分 → 跑滚动回测与 IC 检验。<b>没有任何预计算结果</b>，任何港股代码都能查。</p>
-    <p class="small" style="margin-top:14px">执行假设与离线管线完全一致：信号 t 日收盘生成，t+1 日以 (H+L+C)/3 均价成交，单边成本 8bp。</p>
+    <p class="sub">全部计算在浏览器完成：日线 → 复权序列 → 19 项技术信号 → 产业链权重合成评分 → 滚动回测与 IC 检验。</p>
+    <p class="small">信号 t 日收盘生成，t+1 日以 (H+L+C)/3 均价成交，单边成本 8bp。</p>
     <div class="chips" id="chips"></div>
     <div class="toolrow">
       <a class="tool" href="../stock/">
         <div class="tt">股票多空 <span>Pair Terminal</span></div>
-        <div class="td">一级行业内多空配对、存量多空图谱与今日建仓清单</div>
+        <div class="td">行业内多空配对与建仓清单</div>
         <div class="ta">打开 →</div>
       </a>
       <a class="tool" href="../option/">
         <div class="tt">期权分析 <span>Options</span></div>
-        <div class="td">隐含波动、期限结构与策略回测</div>
+        <div class="td">期权链、隐含波动与异动监测</div>
         <div class="ta">打开 →</div>
       </a>
     </div>
     <div class="steps">
-      <div class="step"><div class="n">STEP 1</div><div class="t">拉取日线</div><div class="d">腾讯财经未复权日线，640 根/页向前翻页，覆盖上市至今</div></div>
-      <div class="step"><div class="n">STEP 2</div><div class="t">修复公司行动</div><div class="d">单日跌幅 &gt;40% 或涨幅 &gt;200% 判定为拆股/送股，按比例回溯修正</div></div>
-      <div class="step"><div class="n">STEP 3</div><div class="t">19 项信号打分</div><div class="d">趋势/动量/均值回归/突破/量能/波动/相对强弱，各自标准化到 −1~+1</div></div>
-      <div class="step"><div class="n">STEP 4</div><div class="t">AI 权重合成</div><div class="d">16 项非零权重加权平均，得到 −1~+1 的综合评分与回测</div></div>
+      <div class="step"><div class="n">STEP 1</div><div class="t">拉取日线</div><div class="d">未复权日线，覆盖上市至今</div></div>
+      <div class="step"><div class="n">STEP 2</div><div class="t">修复公司行动</div><div class="d">单日跌幅 &gt;40% 或涨幅 &gt;200% 视为拆股/送股并回溯修正</div></div>
+      <div class="step"><div class="n">STEP 3</div><div class="t">19 项信号打分</div><div class="d">趋势、动量、均值回归、突破、量能、波动、相对强弱，标准化到 −1~+1</div></div>
+      <div class="step"><div class="n">STEP 4</div><div class="t">权重合成</div><div class="d">16 项权重加权平均，得到综合评分与回测</div></div>
     </div>
   </div>
 </div>
@@ -253,8 +256,8 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   </div>
   <div class="ovwrap"><table id="ovtable"></table></div>
   <div class="ovleg">
-    <span><b>每分析一只股票就追加一行</b>，同一行再次分析会就地刷新，方便横向对比；点击行可回看该股详情，点 × 删除单行</span>
-    <span><b>这张表存在本机浏览器</b>：刷新或关掉页面再回来，标的和上次的详情都还在，不用重算</span>
+    <span>每分析一只追加一行，同行再次分析就地刷新；点击行回看详情，点 × 删除</span>
+    <span>表格存在本机浏览器，刷新后仍在</span>
   </div>
 </div>
 
@@ -372,5 +375,17 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <script src="analyze.js"></script>
 <script src="app.js"></script>
 <script src="../nav-edit.js" defer></script>
+<script src="../header.js"></script>
+<script>
+DeskHeader.init({ asof: "" });
+fetch("scores.json?_=" + Date.now(), { cache: "no-store" })
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (d) {
+    if (!d || !d.generated) return;
+    var st = document.querySelector("header .upd-stamp b");
+    if (st) st.textContent = DeskHeader.fmt(d.generated);
+  })
+  .catch(function () {});
+</script>
 </body>
 </html>

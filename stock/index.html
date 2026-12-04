@@ -204,6 +204,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .chart{width:100%;height:260px}
 .skel{padding:40px;text-align:center;color:var(--ink3);font-size:13px}
 </style>
+<link rel="stylesheet" href="../common.css">
 </head>
 <body>
 
@@ -221,7 +222,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     <div class="asof">
       <span>数据截止 <b id="asof">—</b></span>
       <span>可查询 <b id="nq">—</b> 只</span>
-      <span>配对池 <b id="np">—</b></span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="upd-btn" type="button" id="stockUpd"><span class="t">更新</span></button>
     </div>
   </div>
 </header>
@@ -1926,5 +1928,15 @@ renderLO(); renderFlow(); renderTD(); renderPOS(); renderBT();
 CUR = "00700"; $("#q").value = "00700"; render(CUR);
 </script>
 <script src="../nav-edit.js" defer></script>
+<script src="../header.js"></script>
+<script>
+DeskHeader.init({
+  asof: (window.MN_DATA && (window.MN_DATA.generated || window.MN_DATA.asof)) || "",
+  onClick: function (done) {
+    if (window.LiveUpdate) window.LiveUpdate.run();
+    done("本机数据已更新；如已提交 GitHub，全站将在 Pages 重新部署后生效。");
+  }
+});
+</script>
 </body>
 </html>
