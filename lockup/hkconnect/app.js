@@ -98,6 +98,8 @@ async function loadAll() {
   try { updCache = JSON.parse(localStorage.getItem("hkconnect_upsert") || "null"); } catch (e) { updCache = null; }
   // 本地增量里的新标的并入 byCode, 保证恢复的选股可解析
   if (updCache && updCache.meta) updCache.meta.forEach(x => { if (!byCode[x.c]) byCode[x.c] = x; });
+  const _st = document.querySelector("header .upd-stamp b");
+  if (_st && s.dates && s.dates.length) _st.textContent = s.dates[s.dates.length - 1];
 }
 
 /* ---------- KPI ---------- */
@@ -738,7 +740,12 @@ async function doUpdate() {
   }
   const logEl = $("updLog");
   if (logEl) { logEl.innerHTML = log.map(l => `<div>${l}</div>`).join(""); logEl.classList.add("open"); }
-  btn.disabled = false; btn.textContent = "↻ 抓取最新数据";
+  btn.disabled = false; btn.textContent = "更新";
+  {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    const _s = document.querySelector("header .upd-stamp b");
+    if (_s) _s.textContent = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
 }
 
 /* ---------- nav 高亮 ---------- */
