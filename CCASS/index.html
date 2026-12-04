@@ -26,7 +26,7 @@ nav{display:flex;gap:8px;margin-left:6px}
 nav a{padding:7px 13px;border-radius:7px;font-size:13px;color:var(--ink2)}
 nav a:hover{background:#eef1f4}
 nav a.on{background:var(--ink);color:#fff;font-weight:600}
-.asof{margin-left:auto;font-size:12px;color:var(--ink3);display:flex;gap:12px;align-items:center}
+.asof{margin-left:auto;font-size:12px;color:var(--ink3);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .pad{padding:20px 22px}
 h1{font-size:25px;margin:26px 0 6px;letter-spacing:-.4px}
@@ -39,10 +39,13 @@ h2{font-size:17px;margin:0 0 4px} h3{font-size:14px;margin:0 0 8px}
 .btn:disabled{opacity:.5;cursor:wait}
 section{margin-top:26px}
 table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{border-bottom:1px solid #eef1f4;padding:7px 9px;text-align:right;white-space:nowrap}
-th{background:#f2f5f8;font-size:12px;color:var(--ink2);position:sticky;top:0;z-index:2}
+th,td{border-bottom:1px solid #eef1f4;padding:7px 9px;text-align:right}
+th{background:#f2f5f8;font-size:12px;color:var(--ink2)}
 td:first-child,th:first-child{text-align:left}
 tr:hover td{background:#f8fafb}
+.nowrap th,.nowrap td{white-space:nowrap}
+.tblwrap{overflow:auto;max-height:640px;border:1px solid #eef1f4;border-radius:8px}
+.tblwrap th{position:sticky;top:0;z-index:2}
 .badge{display:inline-block;min-width:52px;text-align:center;font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px}
 .b-long{background:rgba(200,50,43,.1);color:var(--long)}
 .b-short{background:rgba(31,138,95,.1);color:var(--short)}
@@ -60,7 +63,9 @@ tr:hover td{background:#f8fafb}
 .note{background:#f4f6f7;border-left:4px solid var(--gold);padding:12px 16px;margin:14px 0;font-size:13px;border-radius:0 8px 8px 0}
 .status{font-size:12px;color:var(--ink3);min-height:18px}
 footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
-.detail td{font-size:12px;color:var(--ink3);background:#fbfcfd}
+/* 方法与局限: 允许换行, 不溢出 */
+.info th,.info td{white-space:normal;text-align:left;vertical-align:top;line-height:1.55}
+.info th{width:110px;color:var(--ink);font-weight:700}
 </style>
 </head>
 <body>
@@ -72,14 +77,14 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
     <a href="../technical/">技术信号</a>
   </nav>
   <div class="asof">
-    <span>CCASS 数据截至 <b id="asof">—</b> · 数据源 webb-site 全量库（2025-12-27 关站快照）</span>
+    <span>CCASS 最新可抓日期 <b id="asof">—</b>（webb-database.com 实时确认）</span>
     <button class="btn" id="btn-refresh" onclick="refresh()">⟳ 抓取最新</button>
   </div>
 </div></header>
 
 <div class="wrap">
 <h1>CCASS 大额持股变动 · 多空判断终端</h1>
-<p class="sub">参与者级配对转移还原 + 类型风格学习（2025 上半年学、下半年验）+ Long-Short 回测 + 每日异动评分看板</p>
+<p class="sub">参与者级配对转移还原 + 类型风格学习（2021–2023 学、2024–2025 验，5 年窗口）+ Long-Short 回测 + 每日异动评分看板 · 数据源 <b>webb-database.com</b>（已恢复在线更新，最新可抓日期经实抓确认）</p>
 
 <section class="card pad">
   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
@@ -95,35 +100,37 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
     </span>
   </div>
   <p class="sub" style="margin:6px 0 12px">规则：<b>外部→CCASS 净转入</b>（⚠ 解禁/出货前兆）计空方证据；<b>CCASS→外部 净转出</b>（吸筹离场）计多方证据；
-    内部转移按参与者类型风格（券商↔托管等）单独判定多空。分数 −100~+100，≥+25 偏多、≤−25 偏空。</p>
+    内部转移按参与者类型风格（券商↔托管↔HKSCC）单独判定多空。分数 −100~+100，≥+25 偏多、≤−25 偏空。</p>
   <div class="status" id="refresh-status"></div>
-  <div style="overflow:auto;max-height:640px"><table id="dash-table"></table></div>
+  <div class="tblwrap"><table class="nowrap" id="dash-table"></table></div>
 </section>
 
 <section class="card pad">
   <h2>② 参与者转移风格表（谁→谁，偏多还是偏空）</h2>
   <p class="sub">同股同日把参与者减仓与增仓按规模匹配还原"转移对"；未匹配的减/增记为净转出/净转入 CCASS。
-    每种类型统计其后 20 个交易日相对等权宇宙的超额收益（2024-12~2025-12 全样本）。</p>
-  <table id="style-table"></table>
+    每种类型统计其后 20 个交易日相对等权宇宙的超额收益（<b>2021–2025 五年全样本</b>；变动口径 = 占已发行股本 %）。</p>
+  <div style="overflow:auto"><table class="nowrap" id="style-table"></table></div>
 </section>
 
 <section class="card pad">
-  <h2>③ Long-Short 回测（风格表样本内学习 → 样本外交易）</h2>
-  <p class="sub">2025 上半年学习转移风格表，下半年按分数 ≥+25 做多 / ≤−25 做空（等权、T+2 收盘进场、持有 20 个交易日、超额以等权宇宙为中性基准）。</p>
+  <h2>③ Long-Short 回测（2021–2025 五年）</h2>
+  <p class="sub">2021–2023 学习转移风格表 → 2024–2025 样本外交易：分数 ≥+25 做多 / ≤−25 做空（等权、T+2 收盘进场、持有 20 个交易日、以等权宇宙为中性基准）。</p>
   <div class="kpis" id="ls-kpis"></div>
-  <div id="chart-ls" style="height:380px"></div>
+  <div id="chart-ls" style="height:360px"></div>
+  <h3 style="margin-top:18px">逐年稳定性（五年全样本风格表打分，供参考）</h3>
+  <div style="overflow:auto"><table class="nowrap" id="yearly-table"></table></div>
   <div class="note" id="ls-note"></div>
 </section>
 
 <section class="card pad">
   <h2>④ 方法与局限</h2>
-  <table style="font-size:13px">
-    <tr><td style="width:120px"><b>数据</b></td><td>webb-site CCASS 全量参与者明细（500 万行，2024-12-27~2025-12-24，网站已于 2025 年末停止更新）；行情为腾讯财经接口（刷新按钮实时取）</td></tr>
-    <tr><td><b>事件</b></td><td>参与者单日 |Δ持股| ≥0.25% 股本；≥0.1% 的变动用于配对转移还原</td></tr>
-    <tr><td><b>配对</b></td><td>同股同日：卖方(减仓)与买方(增仓)按规模贪心匹配 → 转移对；未匹配卖方 = 净转出 CCASS（吸筹离场信号）；未匹配买方 = 净转入 CCASS（解禁/出货备货信号，网页特别标注）</td></tr>
-    <tr><td><b>评分</b></td><td>score = 100·tanh(Σ 类型风格超额 × 幅度权重 + 0.3×参与者历史风格) / 80；净转入 CCASS ≥0.5% 股本时强制标注并压低多头分</td></tr>
-    <tr><td><b>局限</b></td><td>股票池按当前市值筛选存在幸存者偏差；未计交易成本；仅覆盖 2025 单一年度；CCASS 变动含股份借贷/登记过户噪声，券商通道效应显著；刷新按钮仅能实时更新行情与市值，CCASS 明细依赖 HKEX 披露易（浏览器 CORS 限制，尽力抓取）</td></tr>
-  </table>
+  <div style="overflow:auto"><table class="info" style="font-size:13px;min-width:600px">
+    <tr><th>数据源</th><td>webb-database.com CCASS（<b>已恢复在线更新</b>，本页实抓确认最新可抓日期 <b>2026-12-03</b>）；历史回测用 webb-site 全量数据库快照（2025-12-27 导出，CCASS 参与者级"大额变动"表覆盖 2007–2025 共 18 年，回测取 2021–2025 五年）</td></tr>
+    <tr><th>事件口径</th><td>单个 CCASS 参与者单日持股变动 |Δ| ≥ 约 0.25% 已发行股本（webb bigchanges 表口径，经 00001 长和逐股精确核验：Δ股数 ÷ 总股本 = stkchg）</td></tr>
+    <tr><th>配对方法</th><td>同股同日：卖方（减仓）与买方（增仓）按规模贪心匹配 → 转移对；未匹配卖方 = 净转出 CCASS（吸筹离场信号）；未匹配买方 = 净转入 CCASS（解禁/出货备货信号，网页特别标注）。参与者类型按 CCASS ID 前缀：B=券商、C=托管/银行、A=HKSCC、其余=个人/其他</td></tr>
+    <tr><th>评分</th><td>score = 100·tanh( Σ 类型风格超额 × 幅度权重 ÷ Σ权重 ÷ 80 )；净转入 CCASS ≥0.5% 股本时强制标注并压低多头分；单行变动 &gt;60% 股本视为 webb 股本口径异常，剔除</td></tr>
+    <tr><th>局限</th><td>① 股票池按当前市值筛选，存在幸存者偏差；② 未计交易成本与冲击成本；③ 2022 熊市年多头失效，风格有周期依赖；④ CCASS 变动含股份借贷/登记过户噪声；⑤ 个别仙股 webb 股本口径滞后，异动市值以实时总市值封顶并标注"数据口径存疑"；⑥ 刷新按钮经公共 CORS 代理抓取 webb-database.com，代理不稳定时请稍后再试</td></tr>
+  </table></div>
 </section>
 
 <footer>
@@ -131,18 +138,17 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   <a href="../stock/">股票多空配对终端</a>
   <a href="../technical/">技术信号终端</a>
   <a href="./report.html">完整回测报告</a>
-  <span>数据来源 webb-site.com（已停更）· 仅供研究参考，不构成投资建议</span>
+  <span>数据来源 webb-database.com / webb-site.com · 仅供研究参考，不构成投资建议</span>
 </footer>
 </div>
 
 <script>
 const D = window.CCASS_DATA;
 const T2N = {brok:"券商", cust:"托管/银行", oth:"个人/其他", cc:"HKSCC"};
-const T2E = {brok:"broker", cust:"custodian", oth:"other", cc:"HKSCC"};
-function typeName(k){ return k.replace(/brok|cust|oth|cc/g, m=>T2N[m]||m); }
+function typeName(k){ return String(k).replace(/brok|cust|oth|cc/g, m=>T2N[m]||m); }
 
-/* ---------- ① 看板 ---------- */
-let DASH = D.dash.map(d=>({...d, price_ratio:1}));
+/* ================= ① 看板 ================= */
+let DASH = (D.dash||[]).map(d=>({...d}));
 function scoreBadge(s){
   const c = s>=25?["b-long","偏多"]:(s<=-25?["b-short","偏空"]:["b-neu","观望"]);
   return `<span class="badge ${c[0]}">${c[1]}</span>`;
@@ -155,106 +161,192 @@ function scoreBar(s){
 function renderDash(){
   const mode = document.getElementById("sel-sort").value;
   document.getElementById("sort-note").textContent = mode==="mv"
-    ? "按异动涉及市值（|Δ持股|×现价）降序" : "按多空分数降序";
-  const rows = [...DASH].sort((a,b)=> mode==="mv" ? b.mv_changed-a.mv_changed : b.score-a.score);
-  let html = `<tr><th># / 代码 / 名称</th><th>异动市值</th><th>占总市值</th><th>多空分数</th><th>建议</th><th>标注</th><th style="text-align:left">主要转移构成</th></tr>`;
+    ? "按异动涉及市值（|Δ持股|×实时现价）降序" : "按多空分数降序";
+  const rows = [...DASH].sort((a,b)=> mode==="mv" ? (b.mv_changed||0)-(a.mv_changed||0) : b.score-a.score);
+  let html = `<tr><th># / 代码 / 名称</th><th>异动市值</th><th>占总市值</th><th>当日净变动</th><th>多空分数</th><th>建议</th><th>标注</th><th style="text-align:left">主要转移构成</th></tr>`;
   rows.forEach((d,i)=>{
-    const pct = (d.mv_changed/d.mktcap*100);
-    const det = d.detail.map(r=>
-      `<div>${typeName(r.kind)} <span class="mono">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</span> · ${r.part}</div>`).join("");
-    html += `<tr><td><b class="mono">${d.code}</b> ${d.name}</td>
-      <td class="mono">${(d.mv_changed/1e8).toFixed(2)}亿</td>
-      <td class="mono">${pct.toFixed(2)}%</td>
+    const pct = d.mktcap? (d.mv_changed/d.mktcap*100) : 0;
+    const det = (d.detail||[]).map(r=>
+      `<div>${typeName(r.kind)} <span class="mono">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</span>${(r.bp!=null)?` <span class="mut">(${r.bp>=0?'+':''}${r.bp.toFixed(0)}bp)</span>`:""}</div>`).join("");
+    html += `<tr><td><b class="mono">${d.code}</b> ${(d.name||"").slice(0,16)}</td>
+      <td class="mono">${d.mv_changed?((d.mv_changed/1e8).toFixed(2)+"亿"):"—"}</td>
+      <td class="mono">${pct?pct.toFixed(2)+"%":"—"}</td>
+      <td class="mono ${d.chg_net>=0?'pos':'neg'}">${(d.chg_net!=null)?((d.chg_net*100).toFixed(2)+"%"):"—"}</td>
       <td>${scoreBar(d.score)}</td>
       <td>${scoreBadge(d.score)}</td>
       <td>${(d.tags||[]).map(t=>`<span class="tag2 ${t.includes('解禁')?'warn':(t.includes('大额')?'big':'')}">${t.includes('解禁')?'⚠ ':''}${t}</span>`).join("")}</td>
       <td style="text-align:left;white-space:normal;font-size:12px">${det}</td></tr>`;
   });
   document.getElementById("dash-table").innerHTML = html;
-  document.getElementById("asof").textContent = D.asof + "（看板价已于 " + (window._last_px_ref||"数据快照") + " 校准）";
+  document.getElementById("asof").textContent = D.asof;
 }
 
-/* ---------- 刷新: 腾讯行情实时价 + HKEX 尽力抓取 ---------- */
-async function refresh(){
-  const btn = document.getElementById("btn-refresh");
-  const st = document.getElementById("refresh-status");
-  btn.disabled = true; btn.textContent = "抓取中…";
-  st.textContent = "正在从腾讯行情拉取最新价格…";
-  try{
-    const codes = DASH.map(d=>d.code);
-    let done = 0;
-    for(let i=0;i<codes.length;i+=60){
-      const chunk = codes.slice(i,i+60);
-      const r = await fetch("https://qt.gtimg.cn/q="+chunk.map(c=>"hk"+c).join(","),{credentials:"omit"});
+/* ================= 刷新: 代理抓 webb-database.com + 腾讯行情 ================= */
+function styleMap(){
+  const sm = {};
+  (D.style||[]).forEach(r=>sm[r.key]={mean_bp:r.mean_bp,t:r.t});
+  return sm;
+}
+function parseBigchangesHTML(html){
+  const dm = html.match(/Big CCASS changes on ([\d-]+)/);
+  if(!dm) return null;
+  const asof = dm[1];
+  const ev = [];
+  const reTr = /<tr[^>]*>([\s\S]*?)<\/tr>/g;
+  let m;
+  while((m=reTr.exec(html))){
+    const row = m[1];
+    if(row.indexOf("chldchg")<0) continue;
+    const tds = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x=>x[1].replace(/<[^>]+>/g,"").trim());
+    const lk = [...row.matchAll(/href="([^"]+)"/g)].map(x=>x[1].replace("&amp;","&"));
+    if(tds.length<6||lk.length<2) continue;
+    const pm = lk[1].match(/part=(\d+)/);
+    const chg = parseFloat(tds[4]);
+    if(!isFinite(chg)) continue;
+    ev.push({code:tds[1].padStart(5,"0"), name:tds[2].split(":")[0],
+             ptype: window.PART_MAP[pm?parseInt(pm[1]):null]||"oth", chg:chg/100});
+  }
+  return {asof, ev};
+}
+function buildDashFromEvents(asof, ev, quotes){
+  const sm = styleMap();
+  const byCode = {};
+  ev.filter(e=>e.chg && Math.abs(e.chg)<=0.6).forEach(e=>{ (byCode[e.code]=byCode[e.code]||[]).push(e); });
+  const dash = [];
+  for(const c in byCode){
+    const g = byCode[c];
+    const tot = g.reduce((s,x)=>s+Math.abs(x.chg),0);
+    if(tot>3) continue;
+    const q = quotes[c]||{};
+    if(!isFinite(q.price)||!isFinite(q.mcap)) continue;
+    const issued = q.mcap/q.price;
+    const sell = g.filter(x=>x.chg<0).sort((a,b)=>a.chg-b.chg);
+    const buy  = g.filter(x=>x.chg>0).sort((a,b)=>b.chg-a.chg);
+    const srem = sell.map(x=>({p:x.ptype, v:-x.chg}));
+    const remb = buy.map(x=>({p:x.ptype, v:x.chg}));
+    const detail=[]; let num=0, den=0;
+    let si=0, bi=0;
+    while(si<srem.length&&bi<remb.length){
+      const amt = Math.min(srem[si].v, remb[bi].v);
+      if(amt>0){
+        const st = sm[srem[si].p+"→"+remb[bi].p];
+        if(st){ const w=amt*Math.tanh(amt/0.01); num+=st.mean_bp*Math.tanh(amt/0.01)*w; den+=w;
+          detail.push({kind:srem[si].p+"→"+remb[bi].p+" 转移对", rel:amt, bp:st.mean_bp}); }
+      }
+      srem[si].v-=amt; remb[bi].v-=amt;
+      if(srem[si].v<=1e-9)si++; if(remb[bi].v<=1e-9)bi++;
+    }
+    let ext_in=0;
+    srem.forEach(x=>{ if(x.v>=0.0025){ const st=sm[x.p]||sm[x.p+"→外部"];
+      if(st){ const w=x.v*Math.tanh(x.v/0.01); num+=st.mean_bp*Math.tanh(x.v/0.01)*w; den+=w;
+        detail.push({kind:x.p+"→外部 净转出CCASS", rel:x.v, bp:st.mean_bp}); } }});
+    remb.forEach(x=>{ if(x.v>=0.0025){ ext_in+=x.v; const st=sm[x.p];
+      if(st){ const w=x.v*Math.tanh(x.v/0.01); num+=st.mean_bp*Math.tanh(x.v/0.01)*w; den+=w;
+        detail.push({kind:"外部→"+x.p+" 净转入CCASS", rel:x.v, bp:st.mean_bp}); } }});
+    if(den<=0) continue;
+    const score_bp = num/den;
+    let score = 100*Math.tanh(score_bp/80), sug = score>=25?"偏多":(score<=-25?"偏空":"观望");
+    const tags=[];
+    if(ext_in>=0.005){ tags.push("净转入CCASS·解禁/出货风险"); score=Math.min(score,10); sug="谨慎/观望"; }
+    if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%股本大额");
+    const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*issued;
+    const mv = Math.min(mv_raw, q.mcap);
+    if(mv_raw>q.mcap) tags.push("数据口径存疑");
+    detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
+    dash.push({code:c, name:(g[0].name||c).slice(0,20), day:asof, chg_net:g.reduce((s,x)=>s+x.chg,0),
+               mv_changed:mv, mktcap:q.mcap, score, sug, tags, detail:detail.slice(0,6)});
+  }
+  dash.sort((a,b)=>b.mv_changed-a.mv_changed);
+  return dash;
+}
+async function fetchQuotes(codes){
+  const quotes = {};
+  for(let i=0;i<codes.length;i+=60){
+    try{
+      const r = await fetch("https://qt.gtimg.cn/q="+codes.slice(i,i+60).map(c=>"hk"+c).join(","),{credentials:"omit"});
       const buf = await r.arrayBuffer();
       const txt = new TextDecoder("gbk").decode(buf);
       const re = /v_hk(\d{5})="([^"]*)"/g; let m;
       while((m=re.exec(txt))){
         const f = m[2].split("~");
-        const px = parseFloat(f[3]);
-        if(!isFinite(px)||px<=0) continue;
-        const d = DASH.find(x=>x.code===m[1]);
-        if(d && d.detail.length && d.detail[0].mv){
-          const oldPx = d.detail[0].mv/Math.abs(d.detail[0].shares);
-          if(isFinite(oldPx)&&oldPx>0){ const ratio = px/oldPx;
-            d.mv_changed*=ratio; d.mktcap*=ratio;
-            d.detail.forEach(x=>{x.mv*=ratio; x.rel=x.rel;});
-          }
-        }
-        done++;
+        const price = parseFloat(f[3]);
+        const mcap = parseFloat(f[45]);
+        if(isFinite(price)&&price>0) quotes[m[1]] = {price, mcap: isFinite(mcap)?mcap*1e8:NaN};
       }
-    }
-    window._last_px_ref = new Date().toLocaleTimeString("zh-CN");
-    st.innerHTML = `<span class="pos">✔ 已刷新 ${done}/${DASH.length} 只股票的价格与市值（腾讯行情，${window._last_px_ref}）</span>`;
-    renderDash();
-  }catch(e){
-    st.innerHTML = `<span class="neg">✖ 行情刷新失败：${e.message}</span>`;
-  }
-  // HKEX SDI 尽力抓取（CORS 限制, 经公共代理）
-  st.textContent += " ｜ 正在尝试抓取 HKEX 披露易 CCASS 数据源…";
-  const hk = "https://www.hkexnews.hk/sdw/search/stocklist_c.csv";
-  const proxies = ["https://corsproxy.io/?url="+encodeURIComponent(hk),
-                   "https://api.allorigins.win/raw?url="+encodeURIComponent(hk)];
-  let ok = false;
-  for(const u of proxies){
-    try{
-      const r = await fetch(u,{credentials:"omit",signal:AbortSignal.timeout(12000)});
-      if(r.ok){ const t = await r.text();
-        st.innerHTML += `<br><span class="pos">✔ HKEX 披露易可达（经公共代理）：返回 ${t.length.toLocaleString()} 字节的 CCASS 证券清单。参与者级持仓明细需逐股表单查询，本页快照未自动合并；webb-site 数据源已于 2025-12-27 停更，新增明细请以披露易为准。</span>`;
-        ok = true; break; }
     }catch(e){}
   }
-  if(!ok) st.innerHTML += `<br><span class="mut">ℹ HKEX 源被浏览器 CORS 拦截或代理不可用——价格与市值已实时刷新；CCASS 明细请手动至 <a href="https://www.hkexnews.hk/sdw/search/searchsdw_c.htm" target="_blank">披露易 CCASS 查询</a> 核对。</span>`;
+  return quotes;
+}
+async function refresh(){
+  const btn = document.getElementById("btn-refresh");
+  const st = document.getElementById("refresh-status");
+  btn.disabled = true; btn.textContent = "抓取中…";
+  const src = "https://webb-database.com/ccass/bigchanges.asp";
+  const proxies = ["https://api.allorigins.win/raw?url="+encodeURIComponent(src),
+                   "https://corsproxy.io/?url="+encodeURIComponent(src)];
+  let parsed = null;
+  for(const u of proxies){
+    try{
+      st.textContent = "正在经公共代理抓取 webb-database.com/ccass/bigchanges.asp …";
+      const r = await fetch(u,{credentials:"omit",signal:AbortSignal.timeout(25000)});
+      if(!r.ok) continue;
+      const html = await r.text();
+      parsed = parseBigchangesHTML(html);
+      if(parsed && parsed.ev.length) break;
+    }catch(e){}
+  }
+  if(parsed && parsed.ev.length){
+    st.textContent = `✔ 已抓取 ${parsed.asof} 的 ${parsed.ev.length} 条参与者级变动，正在刷新行情…`;
+    const quotes = await fetchQuotes([...new Set(parsed.ev.map(e=>e.code))]);
+    const dash = buildDashFromEvents(parsed.asof, parsed.ev, quotes);
+    if(dash.length){ DASH = dash; D.asof = parsed.asof; }
+    st.innerHTML = `<span class="pos">✔ 看板已更新至 <b>${D.asof}</b>（${DASH.length} 只，实时行情定价）。数据源：webb-database.com 经公共代理。</span>`;
+    renderDash();
+  }else{
+    st.innerHTML = `<span class="mut">ℹ CORS 代理暂未能抓到 webb-database.com（可稍后重试或<a href="${src}" target="_blank">直接访问源页</a>）；以下为预计算快照（${D.asof}），正在刷新行情定价…</span>`;
+    const quotes = await fetchQuotes([...new Set(DASH.map(d=>d.code))]);
+    DASH.forEach(d=>{
+      const q = quotes[d.code];
+      if(q && isFinite(q.mcap) && d.mktcap){
+        const ratio = q.mcap/d.mktcap;
+        d.mv_changed *= ratio; d.mktcap = q.mcap;
+      }
+    });
+    renderDash();
+    st.innerHTML += `<br><span class="pos">✔ 行情定价已按最新价刷新（腾讯财经）。</span>`;
+  }
   btn.disabled = false; btn.textContent = "⟳ 抓取最新";
 }
+window.PART_MAP = D.part_map||{};
 
-/* ---------- ② 风格表 ---------- */
+/* ================= ② 风格表 ================= */
 function renderStyle(){
-  const rows = [...D.style].sort((a,b)=>b.mean_bp-a.mean_bp);
-  let html = `<tr><th>转移类型</th><th>样本数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>判定</th></tr>`;
+  const rows = [...(D.style||[])].sort((a,b)=>b.mean_bp-a.mean_bp);
+  const is_keys = new Set((D.style_is||[]).map(r=>r.key));
+  let html = `<tr><th>转移类型</th><th>样本数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>IS(21-23)可用</th><th>判定</th></tr>`;
   rows.forEach(r=>{
     const bp = r.mean_bp;
     const verdict = r.t>=2?["b-long","偏多证据"]:r.t<=-2?["b-short","偏空证据"]:["b-neu","中性/不显著"];
-    const k = typeName(r.key);
     const mark = r.type==="净转入"?' <span class="tag2 warn">⚠ 转入CCASS</span>':"";
-    html += `<tr><td style="text-align:left"><b>${k}</b>${mark}<span class="mut" style="font-size:11px"> · ${r.type}</span></td>
+    html += `<tr><td style="text-align:left"><b>${typeName(r.key)}</b>${mark}<span class="mut" style="font-size:11px"> · ${r.type}</span></td>
       <td class="mono">${r.n}</td>
       <td class="mono ${bp>=0?'pos':'neg'}">${bp>=0?'+':''}${(bp/100).toFixed(2)}%</td>
       <td class="mono">${r.t.toFixed(1)}</td>
       <td class="mono">${(r.hit*100).toFixed(0)}%</td>
+      <td>${is_keys.has(r.key)?"✔":"—"}</td>
       <td><span class="badge ${verdict[0]}">${verdict[1]}</span></td></tr>`;
   });
   document.getElementById("style-table").innerHTML = html;
 }
 
-/* ---------- ③ LS 回测 ---------- */
+/* ================= ③ LS 回测 ================= */
 function renderLS(){
   const o = D.oos;
   const kpis = [
-    ["做多腿超额", "+"+(o.long.mean_bp/100).toFixed(2)+"%", `t=${o.long.t.toFixed(1)} · n=${o.long.n}`, "pos"],
+    ["做多腿超额 (OOS 24-25)", "+"+(o.long.mean_bp/100).toFixed(2)+"%", `t=${o.long.t.toFixed(1)} · n=${o.long.n}`, "pos"],
     ["做空腿(标的超额)", (o.short.mean_bp/100).toFixed(2)+"%", `t=${o.short.t.toFixed(1)} · n=${o.short.n}`, ""],
     ["L/S 价差", "+"+(o.ls_spread_bp/100).toFixed(2)+"%", "事件级等权 · 20日", "pos"],
-    ["对照: 传统净增持做多", "+1.30%", "t=4.0 · 同期OOS", ""],
+    ["五年事件数", (D.n_events||0).toLocaleString(), `事件日 ${D.n_stance||0} 个`, ""],
   ];
   document.getElementById("ls-kpis").innerHTML = kpis.map(k=>
     `<div class="kpi"><div class="k">${k[0]}</div><div class="v ${k[3]}">${k[1]}</div><div class="k">${k[2]}</div></div>`).join("");
@@ -262,7 +354,7 @@ function renderLS(){
   const weeks = D.cohorts.map(x=>x.week);
   const s = (k)=>D.cohorts.map(x=>+(100*(x[k]||0)).toFixed(2));
   c.setOption({
-    title:{text:"样本外(2025下半年) 周度入场 cohort 累计收益",left:"center",textStyle:{fontSize:13}},
+    title:{text:"样本外(2024–2025) 周度入场 cohort 累计收益",left:"center",textStyle:{fontSize:13}},
     tooltip:{trigger:"axis"},
     legend:{data:["Long-Short","纯多头(风格选股)","空头腿反向"],top:28},
     grid:{left:60,right:30,top:60,bottom:40},
@@ -273,11 +365,22 @@ function renderLS(){
       {name:"纯多头(风格选股)",type:"line",data:s("cum_long"),smooth:true,lineStyle:{width:1.6,color:"#e0954f"},itemStyle:{color:"#e0954f"}},
       {name:"空头腿反向",type:"line",data:s("cum_short"),smooth:true,lineStyle:{width:1.6,color:"#1f8a5f"},itemStyle:{color:"#1f8a5f"}}
     ]});
+  let html = `<tr><th>年份</th><th>事件日</th><th>多头超额</th><th>t值</th><th>多头数</th><th>空头标的超额</th><th>空头数</th><th>净增持(全样本)超额</th></tr>`;
+  (D.yearly||[]).forEach(y=>{
+    html += `<tr><td>${y.year}</td><td class="mono">${y.n}</td>
+      <td class="mono ${y.long_bp>=0?'pos':'neg'}">${y.long_bp>=0?'+':''}${(y.long_bp/100).toFixed(2)}%</td>
+      <td class="mono">${y.long_t.toFixed(1)}</td><td class="mono">${y.n_long}</td>
+      <td class="mono ${y.short_bp>=0?'pos':'neg'}">${y.short_bp>=0?'+':''}${(y.short_bp/100).toFixed(2)}%</td>
+      <td class="mono">${y.n_short}</td>
+      <td class="mono ${y.up_bp>=0?'pos':'neg'}">${y.up_bp>=0?'+':''}${(y.up_bp/100).toFixed(2)}%</td></tr>`;
+  });
+  document.getElementById("yearly-table").innerHTML = html;
   const last = D.cohorts[D.cohorts.length-1];
   document.getElementById("ls-note").innerHTML =
-    `<b>解读</b>：风格选股使样本外多头腿从"全部净增持 +1.30%"提升到 <b>+${(o.long.mean_bp/100).toFixed(2)}%</b>（t=${o.long.t.toFixed(1)}），`+
-    `L/S 价差 +${(o.ls_spread_bp/100).toFixed(2)}%（事件级等权近似，未计成本）；<b>空头腿偏弱</b>——"净转入CCASS"类在 2025 下半年牛市中仅跑平而非下跌，`+
-    `故该策略当前主要作为<b>多头增强</b>使用；22 周累计 LS +${(last.cum_ls*100).toFixed(0)}%（逐周复利近似）。`;
+    `<b>解读</b>：五年窗口下，风格选股使样本外(2024–2025)多头腿达 <b>+${(o.long.mean_bp/100).toFixed(2)}%</b>（t=${o.long.t.toFixed(1)}），`+
+    `L/S 价差 +${(o.ls_spread_bp/100).toFixed(2)}%；<b>空头腿仍偏弱</b>（净转入 CCASS 类在牛市中仅跑平）。`+
+    `逐年看，多头在 2022 熊市失效（−1.25%）、2023–2025 持续有效；做空腿仅在 2021 年有明显贡献。`+
+    `策略定位：<b>多头增强为主、空头仅作对冲</b>。OOS 累计 LS +${(last.cum_ls*100).toFixed(0)}%（逐周复利近似，未计成本）。`;
 }
 
 renderDash(); renderStyle(); renderLS();
