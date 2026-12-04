@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>解禁日历 · Lockup Calendar</title>
+<meta name="description" content="A股（创业板指+科创50）、港股通、美股纳指100的限售解禁日历：IPO基石解禁 / PE股东解禁 / 配售解禁分类，未来2个月按时间排序，一周内解禁高亮。">
+<link rel="stylesheet" href="./style.css">
+<script src="../ETF/vendor/echarts.min.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>解禁日历</span></a>
+    <nav id="nav">
+      <a href="./index.html" class="on">总览</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero" style="padding:22px 0 4px">
+    <div class="kpis" id="kpis"></div>
+    <div class="live" id="live"></div>
+  </div>
+
+  <section id="week">
+    <div class="sh"><span class="en">01 / Next 7 Days</span><h2>未来一周解禁 · 高亮预警</h2><div class="line"></div>
+      <div class="sp"></div>
+      <button class="btn" id="btnUpdate">↻ 立即更新数据</button></div>
+    <p class="sub">以下为 <b id="weekRange">—</b> 内解禁的标的，<b class="up">红色底纹为 7 天内解禁</b>。剩余天数每天自动刷新，无需手动更新数据。</p>
+    <div id="weekCards"></div>
+  </section>
+
+  <section id="calendar">
+    <div class="sh"><span class="en">02 / Calendar</span><h2>未来 2 个月解禁日历</h2><div class="line"></div></div>
+    <p class="sub">按解禁日期从近到远排序，点击表头可按<b>解禁市值</b>重排。覆盖：<b>创业板指 + 科创50 成分股（A股）</b>、<b>港股通全部标的</b>、<b>纳斯达克100 成分股</b>。</p>
+    <div class="panel pad">
+      <div class="filters">
+        <div class="chips" id="mktChips">
+          <button class="chip on" data-mkt="all">全部市场</button>
+          <button class="chip" data-mkt="a">A股（创业/科创）</button>
+          <button class="chip" data-mkt="hk">港股（港股通）</button>
+          <button class="chip" data-mkt="us">美股（纳指100）</button>
+        </div>
+        <div class="chips" id="catChips" style="margin-top:8px">
+          <button class="chip sm on" data-cat="all">全部类型</button>
+          <button class="chip sm" data-cat="ipo_corner">IPO基石/战略配售解禁</button>
+          <button class="chip sm" data-cat="ipo_holder">控股股东/PE股东解禁</button>
+          <button class="chip sm" data-cat="pe_place">定增/配售解禁</button>
+          <button class="chip sm" data-cat="incentive">股权激励</button>
+          <button class="chip sm" data-cat="other">其他</button>
+        </div>
+      </div>
+      <div id="calChart" style="height:240px;margin:14px 0 4px"></div>
+      <p class="psub" style="margin:0 0 10px">按日解禁市值（折算为亿元人民币：港币×0.92、美元×7.10，仅为量级参考）。悬停查看明细。</p>
+      <div class="tw">
+        <table class="itab" id="mainTable">
+          <thead><tr>
+            <th data-sort="date" class="sortable on">解禁日 / 倒计时</th>
+            <th>市场</th>
+            <th>标的</th>
+            <th>解禁类型</th>
+            <th data-sort="shares" class="sortable">解禁股数</th>
+            <th data-sort="ratio" class="sortable">占总股本</th>
+            <th data-sort="mcap" class="sortable">解禁市值</th>
+            <th>现价</th>
+            <th>备注</th>
+          </tr></thead>
+          <tbody id="mainRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="rule">
+    <div class="sh"><span class="en">03 / Methodology</span><h2>三类解禁的口径与数据源</h2><div class="line"></div></div>
+    <div class="grid2">
+      <div class="panel pad">
+        <p class="ptitle">A股 · 创业板指 + 科创50 成分股</p>
+        <div class="prose" style="margin-top:6px">
+          <p><b>数据源：</b>东方财富「限售解禁」明细表（精确到批次、股数、比例、市值），每天收盘后可增量更新。</p>
+          <p><b>类型划分：</b>
+            ① <b>IPO股东解禁</b>（首发原股东限售，多为控股股东/实控人，锁 12–36 个月）；<br>
+            ② <b>IPO战略配售/基石类解禁</b>（首发战略配售股份，多为战配基金与券商跟投，锁 12–24 个月）；<br>
+            ③ <b>定增/PE配售解禁</b>（定向增发机构配售股份，即 PE/机构参与再融资的解禁，锁 6–12 个月）；<br>
+            ④ 股权激励、追加承诺等归类为其他。</p>
+          <p><b>比例与市值：</b>占总股本比例与解禁市值为交易所口径精确值（市值为万元，页面按亿元显示）。</p>
+        </div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">港股 · 港股通全部标的（709 只）</p>
+        <div class="prose" style="margin-top:6px">
+          <p><b>规则口径（港交所上市规则）：</b>
+            ① <b>IPO基石投资者解禁</b>＝上市日 + 6 个月；<br>
+            ② <b>控股股东解禁</b>＝上市日 + 6 + 6 = 12 个月；<br>
+            ③ <b>PE/Pre-IPO 股东解禁</b>＝按招股书约定 6–12 个月，本页按 12 个月兜底口径推算；<br>
+            ④ <b>配售限制</b>：A+H 公司 H 股与全流通股份按各自锁定期到期日推算。</p>
+          <p><b>人工校准：</b>对市值靠前与一周内解禁的标的，已按<b>招股书/上市公告</b>校准解禁股数（如京东工业 20.35 亿股、智谱 4.08 亿股等），来源在备注列注明；其余为规则推算，标注 <b>est/估算</b>。</p>
+          <p><b>覆盖范围：</b>深交所「港股通标的证券名单」全量 709 只；上市信息来自港交所 F10。</p>
+        </div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">美股 · 纳斯达克100 成分股</p>
+        <div class="prose" style="margin-top:6px">
+          <p><b>规则口径：</b>美股 IPO 锁定期（Lock-up）通常为上市后 <b>180 天</b>，近年大型 IPO（如 SpaceX）采用<b>阶梯式解禁</b>（财报触发 + 固定日滚动 + 180 天兜底）。早期风投/员工/大股东按各自锁定期分别到期。</p>
+          <p><b>人工校准：</b>纳指 100 中绝大多数为上市多年的老股（无锁定期），仅纳入近期 IPO 且锁定期未完全到期的标的（当前为 SpaceX，2026-12-09 满 180 天解禁、2027-06 马斯克 42% 股份解禁）。</p>
+        </div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">更新机制（增量 + 缓存）</p>
+        <div class="prose" style="margin-top:6px">
+          <p><b>页面侧：</b>每次打开自动拉取最新 <code>lockup-data.json</code>（浏览器缓存 5 分钟 + localStorage 兜底）；<b>剩余天数/倒计时由本地日期每天自动重算</b>，不点更新也会每天刷新。</p>
+          <p><b>数据侧：</b>仓库内置抓取脚本 <code>tools/fetch_lockup.py</code>，成分股名单、上市日期、行情全部落本地缓存（<code>cache/</code>），只增量抓取变化的解禁明细；GitHub Actions 每日自动重跑并提交最新数据。</p>
+          <p><b>免责：</b>解禁≠减持，本页仅为供给压力参考，不构成投资建议。港股规则推算条目请以公司公告为准。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>口径速查</h4>
+        <p><b>一周内解禁：</b>今天 → 今天+7 天，页面顶部高亮区。<b>2 个月：</b>今天 → 今天+60 天，下方日历表全部列出。</p>
+        <p><b>倒计时：</b>以访问设备本地日期计算，跨天自动更新；<b>T+0</b> 显示「今日解禁」。</p>
+        <p><b>市值口径：</b>A股解禁市值为人民币；港股为港元（按 H 股价格×解禁股数）；美股为美元。图表折算人民币仅为量级参考。</p>
+        <p><b>数据源：</b>东方财富限售解禁明细 · 深交所港股通名单 · 东财港股 F10 · 腾讯财经行情 · stockanalysis.com · 招股书/上市公告人工校准。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>这个页面是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的一个子终端，与其他终端共用同一套视觉语言。</p>
+        <p style="margin-top:18px;color:#9aa4ae">生成时间 <span id="genAt" class="num">—</span><br>数据截至 <span id="dataAt" class="num">—</span><br>页面最后刷新 <span id="lastRefresh" class="num">—</span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script src="./app.js"></script>
+</body>
+</html>
