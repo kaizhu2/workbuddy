@@ -142,21 +142,46 @@ def em_get(report, columns="ALL", page=1, size=500, sort=None, filt=None):
                  headers={"Referer": "https://quote.eastmoney.com/"})
 
 def tencent_quotes(syms):
-    """批量行情: 返回 {sym: [fields]}  ; 市值统一折算为『亿』(港币/美元/人民币原币)"""
+    """批量行情: 返回 {sym: [fields]}  ; 市值统一折算为『亿』(港币/美元/人民币原币)
+    单批失败时重试并降批大小，避免一批限流导致整名录丢股票。"""
     out = {}
-    for i in range(0, len(syms), 60):
+    i = 0
+    while i < len(syms):
         chunk = syms[i:i + 60]
-        try:
-            txt = http("https://qt.gtimg.cn/q=" + ",".join(chunk), headers={"Referer": "https://finance.qq.com/"}).decode("gbk", "ignore")
-        except Exception:
-            continue
-        for line in txt.split(";"):
-            if '"' not in line:
-                continue
-            f = line.split('"')[1].split("~")
-            if len(f) < 50 or not f[2]:
-                continue
-            out[f[2]] = f
+        ok = False
+        for attempt in range(3):
+            try:
+                txt = http("https://qt.gtimg.cn/q=" + ",".join(chunk),
+                           headers={"Referer": "https://finance.qq.com/"}).decode("gbk", "ignore")
+                got = 0
+                for line in txt.split(";"):
+                    if '"' not in line:
+                        continue
+                    f = line.split('"')[1].split("~")
+                    if len(f) < 50 or not f[2]:
+                        continue
+                    out[f[2]] = f
+                    got += 1
+                ok = True
+                break
+            except Exception:
+                time.sleep(1.0 * (attempt + 1))
+        if not ok:
+            # 整批失败：逐个重试，仍失败就丢弃这批（宁可少几只也不能全丢）
+            for s in chunk:
+                try:
+                    t = http("https://qt.gtimg.cn/q=" + s,
+                             headers={"Referer": "https://finance.qq.com/"}).decode("gbk", "ignore")
+                    for line in t.split(";"):
+                        if '"' not in line:
+                            continue
+                        f = line.split('"')[1].split("~")
+                        if len(f) >= 50 and f[2]:
+                            out[f[2]] = f
+                    time.sleep(0.05)
+                except Exception:
+                    pass
+        i += 60
         time.sleep(0.15)
     return out
 
@@ -258,18 +283,28 @@ HK_SEED = sorted(set(HK_SEED.split()))
 
 def hk_stock_list():
     """东财港股正股名录：3039 只（主板 + 创业板），已剔除窝轮/牛熊证/ETF 等衍生品。
-    返回 {code: {name, type, board, ind}}"""
+    返回 {code: {name, type, board, ind}}
+
+    注意：东财接口偶发限流，单页失败会中断整个循环，导致名录只剩一部分
+    （实测曾只拿到 0 条，港股大盘股小米直接消失）。这里对每页重试 3 次，
+    单页失败只跳过该页而不是 break，保证名录完整。"""
     out = {}
     for p in range(1, 12):
-        try:
-            r = em_get("RPT_HKF10_INFO_SECURITYINFO",
-                       "SECURITY_CODE,SECURITY_NAME_ABBR,SECURITY_TYPE,BOARD,BELONG_INDUSTRY",
-                       p, 500)
-        except Exception:
-            break
-        d = (r.get("result") or {}).get("data") or []
+        d = None
+        for attempt in range(3):
+            try:
+                r = em_get("RPT_HKF10_INFO_SECURITYINFO",
+                           "SECURITY_CODE,SECURITY_NAME_ABBR,SECURITY_TYPE,BOARD,BELONG_INDUSTRY",
+                           p, 500)
+                d = (r.get("result") or {}).get("data") or []
+                if d:
+                    break
+            except Exception:
+                pass
+            time.sleep(1.2 * (attempt + 1))
         if not d:
-            break
+            print("  [HK名录] 第 %d 页取不到，跳过" % p, flush=True)
+            continue
         for x in d:
             c = (x.get("SECURITY_CODE") or "").strip()
             if not c:
@@ -278,7 +313,7 @@ def hk_stock_list():
                       "tp": x.get("SECURITY_TYPE") or "",
                       "bd": x.get("BOARD") or "",
                       "ind": x.get("BELONG_INDUSTRY") or ""}
-        time.sleep(0.15)
+        time.sleep(0.25)
     return out
 
 
