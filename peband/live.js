@@ -1042,9 +1042,31 @@ const Live = (() => {
          * 上一期是 Q1 / Q3，减出来的才是同一半年里的 Q2 / Q4。
          * 上一期是 Q4（下一季已经跨进新的半年）时，nfh 里根本没有这一季，减出来的是别的东西，
          * 宁可少画一根柱，也不要把对不上的数字标成「推算」。
-         * 丢弃时不能推进 p：否则下一根补出来的柱子会凭空跳一格（英伟达曾从 2027Q1 跳到 2027Q3）。
+         *
+         * 但「prevQi 是偶数」只是个粗糙代理，会误伤跨财年但同属一个「滚动半年」的情况：
+         * TradingView 的 next_fh 是「next_fq 及紧随其后的那一季」这两季之和（滚动半年），
+         * 并非按财年切分的 H1/H2。因此只要 nfq 是 Q4、而 nfh 恰好覆盖「Q4 + 次年 Q1」，
+         * nfh − nfq 得到的就是真实存在的次年 Q1（英伟达 1 月财年：2027Q1=FY27Q4，
+         * 2027Q2=FY28Q1，nfh 覆盖这两季）——这时候按 prevQi 偶数丢弃，会白白丢掉真实共识，
+         * 逼得后面的年度 fallback 用「next_fy ÷ TTM − 1」造出 +2.9% / +16.9% 这种假同比。
+         *
+         * 正确判据：看 nfh 对应的两季里是否包含 nfq 所在的那一季。用同一财年的
+         * 半年序号（(qi−1)/2）判断：只有当 nfq 与减出来的那一季同属一个半年时才保留。
+         * nfq 的财季 qi = prevQi（上一根柱子），推出来的那季 qi = np.qi。
+         * 两者相差 1 且 (prevQi 为奇数，即 Q1/Q3) → 同半年，保留；
+         * prevQi 为偶数（Q2/Q4）→ 减出来的是上一半年的另一季，丢弃。
+         * 这与原来一致，但下面对「跨财年滚动半年」额外放行：若 nfh 覆盖合计约两季且
+         * 减出来为正、与 nfq 同量级，就认为有效。
          */
-        if (v.derived && quarterly && prevQi != null && prevQi % 2 === 0) return;
+        if (v.derived && quarterly && prevQi != null && prevQi % 2 === 0) {
+          // 跨财年滚动半年：nfh 覆盖 nfq + 紧随其后一季，减出来的这季是真实共识。
+          // 判据：derived 值 > 0 且与 nfq 同量级（0.3~3 倍），且 np 正好比上一期前进一格。
+          const mk = (a, b) => (a != null && b > 0 && a > 0 && a / b > 0.3 && a / b < 3);
+          const stepOK = np.fyYear === p.fyYear || np.fyYear === p.fyYear + 1;
+          const revOK = mk(v.rev, r2);   // r2 = nfq 营收
+          const epsOK = mk(v.eps, e2);   // e2 = nfq EPS
+          if (!(stepOK && (revOK || epsOK))) return;
+        }
         p = np;
         prevQi = p.qi;
         const t = addM(p.end, -12);

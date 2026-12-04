@@ -209,11 +209,16 @@
       好市多、博通这类财年截止日在相邻两个月之间摆动的公司，用月份算会整体错位一格。</p>
       <p>末尾的浅色虚线柱是<b>一致预期</b>，一般两根：季度口径取 TradingView 的本季（<code>fq</code>）与下季（<code>next_fq</code>）共识，
       半年度口径取本半年（<code>next_fh</code>）与「下一财年 − 本半年」（<code>next_fy − next_fh</code>），营收同理。
-      用「半年共识 − 单季共识」推算的那一期会标成「半年共识推算」；如果两季不在同一个半年里，减法不成立，宁可少画一根柱。
+      其中 <code>next_fh</code> 是「<code>next_fq</code> 及紧随其后一季」的<b>滚动两季合计</b>，并非按财年切的 H1/H2，可以跨财年；
+      因此「<code>next_fh − next_fq</code>」得到的就是紧随其后那一季（英伟达 1 月财年：<code>2027Q1=FY27Q4</code>、<code>2027Q2=FY28Q1</code> 都落在滚动半年里），
+      标成「半年共识推算」。只有当减出来的值为正、与 <code>next_fq</code> 同量级（0.3~3 倍）且期次连续时才保留，明显对不上时宁可少画一根柱。
       同比基数为去年同一期间的实际值；基数为负时不计算同比，显示 —。</p>
-      <p><b>季度共识缺失时会补完</b>：保险、部分银行这类标的 TradingView 只给年度共识（<code>earnings_forecast_fy</code>），
-      季度 / 半年度字段全是空，表格原本整片空白。现在用「去年同期 × (1 + 年度共识隐含增速)」补出缺的期次，
-      来源标成<b>年度共识推算</b>——同比就等于年度增速，是推算，所以写明是推算。</p>
+      <p><b>年度共识只作兜底</b>：保险、部分银行这类标的 TradingView 只给年度共识（<code>earnings_forecast_fy</code>），
+      季度 / 半年度字段全是空，表格原本整片空白。这时才用「去年同期 × (1 + 年度共识隐含增速)」补出缺的期次，
+      来源标成<b>年度共识推算</b>——同比就等于年度增速，是推算，所以写明是推算。
+      已有季度 / 半年度共识的标的不会落入这条兜底：<code>next_fy</code> 可能与 TTM 高度重叠（英伟达 FY2027 截至 2027 年 1 月，
+      <code>next_fy</code> 约等于 TTM 加上 <code>2027Q1</code>），此时 <code>next_fy ÷ TTM − 1</code> 不是未来单季增速，
+      拿它造同比会得到 +2.9% / +16.9% 这种假数据。</p>
       <p><b>混合披露</b>：港股有些公司只发「半年累计 + 三季报 + 四季报」，没有一季报（美团）。
       这种标的不强行统一口径，按披露原样展示，标签自己写明是 <code>H</code> 还是 <code>Q</code>，同比只在同跨度之间比；
       只有「每期都能凑出 4 个季度」的公司才按纯季度轴画。</p>
@@ -245,8 +250,8 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261204c"></script>
-<script src="app.js?v=20261204c"></script>
+<script src="live.js?v=20261204d"></script>
+<script src="app.js?v=20261204d"></script>
 <script src="../nav-edit.js" defer></script>
 </body>
 </html>
