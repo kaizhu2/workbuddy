@@ -1655,6 +1655,67 @@
     const cmd = (S.data && S.data.cmd) || [];
     const bt = (S.data && S.data.bt) || {};
 
+    /* ---- 四条主线传导结论（与规则引擎同源） ---- */
+    const usdStrong = (c.dxy20 || 0) > 1 && (c.dReal || 0) >= 0;
+    const usdWeak = (c.dxy20 || 0) < -1;
+    const cnyStab = (c.cnSpread20 || 0) > 0 && (c.cny20 || 0) < 0.3;
+    const cnyPress = (c.cnSpread20 || 0) < 0 || (c.cny20 || 0) > 0.5;
+    const gold = cmd.find((x) => x.en === 'Gold') || {};
+    const wti = cmd.find((x) => x.en === 'WTI Crude') || {};
+    const brt = cmd.find((x) => x.en === 'Brent') || {};
+    const goldBull = (c.dReal || 0) < 0 || (c.real10 || 9) < 1.5;
+    const goldBear = (c.dReal || 0) > 5 && (c.dxy20 || 0) > 0;
+    const oilUp = (wti.r60 || 0) > 5;
+    const oilDn = (wti.r60 || 0) < -5;
+    const bwSpread = isNum(wti.price) && isNum(brt.price) ? brt.price - wti.price : null;
+    const fxVerdict = [
+      ['美元', 'USD Call', [
+        '<b>利率锚</b>：10Y 实际利率 <b>' + nf(c.real10, 2) + '%</b>（20 日 ' + bpS(c.dReal) + '）——实际利率是美元的核心定价锚，' +
+        ((c.dReal || 0) > 0 ? '上行吸引套息与债券资金流入美元；' : '回落削弱美元的息差吸引力。'),
+        '<b>价格动量</b>：美元指数 <b>' + nf(c.dxy, 2) + '</b>（20 日 ' + pctS(c.dxy20, 1) + ' / 60 日 ' + pctS(c.dxy60, 1) + '）。',
+        '<b>避险渠道</b>：VIX ' + nf(c.vix, 1) + '，HY OAS 20 日 ' + bpS(c.dHy) + '——' +
+        ((c.dHy || 0) > 15 || (c.vix || 0) > 22 ? '风险偏好收缩时全球美元流动性收紧，美元买盘增强。' : '风险偏好平稳，避险溢价有限。'),
+        '<b>传导</b>：' + (usdStrong ? '强美元压制非美货币与以美元计价的大宗商品，新兴市场面临资金流出压力。'
+          : usdWeak ? '弱美元减轻非美与大宗的计价压力，利好人民币资产与黄金。' : '美元中性震荡，汇率回归各自利差与基本面定价。')
+      ], usdStrong ? '结论：<b>强美元环境</b>——非美货币逢高减仓，大宗与新兴市场 β 受压；美元指数 20 日动量转负再切换。'
+        : usdWeak ? '结论：<b>弱美元窗口</b>——非美货币与黄金可超配，关注人民币资产外资回流。'
+        : '结论：<b>美元中性</b>——货币对回归套息与利差逻辑，不做单边美元敞口。'],
+      ['人民币', 'CNY Call', [
+        '<b>利差渠道</b>：中美 10Y 利差 <b>' + bpS(c.cnSpread) + '</b>（20 日 ' + bpS(c.cnSpread20) + '）——利差决定外资持有人民币债券的机会成本，' +
+        ((c.cnSpread20 || 0) < 0 ? '倒挂仍在加深，流出压力未解除。' : '倒挂收窄，外资回流窗口打开。'),
+        '<b>基本面</b>：M1−M2 ' + nf(c.cnM1M2, 1) + 'pp、社融 3 月脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) + ' 万亿——国内信用扩张是汇率的长期锚。' +
+        '制造业 PMI ' + nf(c.cnPmi, 1) + (c.cnPmi >= 50 ? '（荣枯线上）' : '（荣枯线下）') + '。',
+        '<b>价格</b>：USDCNY <b>' + nf(c.cny, 4) + '</b>（20 日 ' + pctS(c.cny20, 1) + '，正 = 人民币贬值），美元指数 20 日 ' + pctS(c.dxy20, 1) + '。',
+        '<b>传导</b>：' + (cnyPress ? '利差倒挂 + 贬值动量 → 外资对人民币风险资产的配置意愿受限，港股弹性受压制。'
+          : '利差与价格动量同时改善 → 人民币企稳升值，利好港股与人民币债券外资流入。')
+      ], cnyStab ? '结论：<b>贬值压力缓解，人民币企稳</b>——港股（恒生）与中长久期中债可加大配置；USDCNY 跌破前低确认升值趋势。'
+        : cnyPress ? '结论：<b>贬值压力仍在</b>——对冲敞口优先，港股仓位受利差约束；等利差 20 日走阔转收窄再解除对冲。'
+        : '结论：<b>中性</b>——汇率窄幅区间，跟随美元指数被动波动，不做主动敞口。'],
+      ['黄金', 'Gold Call', [
+        '<b>机会成本</b>：10Y 实际利率 <b>' + nf(c.real10, 2) + '%</b>（20 日 ' + bpS(c.dReal) + '）——持有黄金不生息，实际利率是最大的持有成本，' +
+        ((c.dReal || 0) < 0 ? '实际利率回落，机会成本下降，金价顺风。' : '实际利率上行，压制无息资产估值。'),
+        '<b>计价与避险</b>：美元指数 20 日 ' + pctS(c.dxy20, 1) + '，VIX ' + nf(c.vix, 1) + '——弱美元与地缘/避险需求都对金价构成支撑。',
+        '<b>价格与比价</b>：金价 ' + nf(c.gold, 0) + ' 美元（60 日 ' + pctS(gold.r60, 1) + '），金油比 ' + nf(c.goldOil, 0) +
+        '——' + (isNum(c.goldOil) && c.goldOil > 25 ? '金油比处于高位，避险需求主导、工业需求偏弱。' : '比价中性。'),
+        '<b>传导</b>：' + (goldBull ? '实际利率下行 + 弱美元 → 黄金的宏观顺风组合。'
+          : goldBear ? '实际利率上行 + 强美元 → 黄金面临双重逆风。' : '宏观驱动中性，金价跟随动量与仓位。')
+      ], goldBull ? '结论：<b>宏观顺风，黄金可超配</b>——实际利率反弹 40bp 或美元 20 日转强即降档；央行购金/ETF 流向数据不可得，仓位控制弥补。'
+        : goldBear ? '结论：<b>双重逆风，黄金低配</b>——实际利率见顶回落前不做左侧抄底。'
+        : '结论：<b>中性持有</b>——作为组合尾部风险对冲保留基础仓位，动量转负再减。'],
+      ['原油', 'Oil Call', [
+        '<b>需求端</b>：中国制造业 PMI ' + nf(c.cnPmi, 1) + '、美国 WEI ' + nf(c.wei, 2) + '——中美景气度决定原油需求增量，' +
+        ((c.cnPmi || 50) >= 50 ? '中国回到扩张区间对油市是边际利好。' : '中国仍在收缩区间，需求端缺乏弹性。'),
+        '<b>价格动量</b>：WTI <b>' + nf(c.oil, 2) + '</b> 美元（60 日 ' + pctS(wti.r60, 1) + '），Brent−WTI 价差 ' +
+        (bwSpread === null ? '—' : nf(bwSpread, 2)) + ' 美元——价差走阔指向海运供需或地缘扰动。',
+        '<b>计价</b>：美元指数 20 日 ' + pctS(c.dxy20, 1) + '——' + ((c.dxy20 || 0) > 0 ? '强美元对以美元计价的油价构成折价。' : '弱美元减轻计价压力。'),
+        '<b>传导</b>：' + (oilUp ? '油价趋势向上 → 通胀预期抬头，利空长久期债券，利好能源股与通胀保值。'
+          : oilDn ? '油价走弱 → 通胀压力缓解，利于债券久期，能源股承压。' : '油价区间震荡，对通胀路径影响中性。')
+      ], oilUp ? '结论：<b>油市趋势向上</b>——能源敞口可超配，同时警惕其对美债久期的压制；OPEC+ 增产与库存数据不可得，用价格动量替代。'
+        : oilDn ? '结论：<b>需求主导的弱势</b>——减能源敞口，油价的通缩信号反而利好债券久期。'
+        : '结论：<b>区间震荡</b>——供给端（OPEC+/地缘）主导短线波动，不做趋势敞口，逢极端价差做均值回复。']
+    ];
+    $('#fxVerdict').innerHTML = fxVerdict.map((v) => bondVerdictCard(v[0] + ' · 传导与结论', v[1], v[2], v[3])).join('');
+
     // state cards
     const cmdMom = cmd.map((x) => x.r60).filter(isNum);
     const avgMom = cmdMom.length ? cmdMom.reduce((a, b) => a + b, 0) / cmdMom.length : null;
@@ -1682,7 +1743,7 @@
       '<div class="panel state k3"><div class="lbl">商品动量（60日均值）</div>' +
       '<div class="val ' + cls(avgMom) + '">' + pctS(avgMom, 1) +
       '<small>' + (avgMom > 2 ? '趋势向上' : avgMom < -2 ? '趋势向下' : '震荡') + '</small></div>' +
-      '<div class="desc">9 个品种 60 日涨跌的等权平均</div>' +
+      '<div class="desc">8 个品种 60 日涨跌的等权平均</div>' +
       '<div class="gauge"><div class="track" style="background:linear-gradient(90deg,#1f8a5f,#c9b98a,#c8322b)">' +
       '<div class="needle" style="left:' + clamp(50 + (avgMom || 0) * 6, 3, 97) + '%"></div></div>' +
       '<div class="scale"><span>空头</span><span>中性</span><span>多头</span></div></div></div>',

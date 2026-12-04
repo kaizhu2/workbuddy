@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
-<link rel="stylesheet" href="./styles.css?v=20261205d">
+<link rel="stylesheet" href="./styles.css?v=20261205e">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -280,10 +280,13 @@
 <!-- ==================== 汇率 · 大宗 ==================== -->
 <section class="page" id="p-fx">
   <h1>汇率 · 大宗商品</h1>
-  <p class="sub">18 个汇率对与 9 个大宗品种的<b>实时报价与近一年走势</b>，配上系统化交易信号与<b>十年日频回测</b>。
+  <p class="sub">8 个最常交易的汇率对（含 USDCNY / USDHKD）与 8 个大宗品种的<b>实时报价与近一年走势</b>，配上系统化交易信号与<b>十年日频回测</b>。
     策略取自公开的对冲基金方法论：<b>时间序列动量（TSMOM）</b>、<b>双均线趋势</b>、<b>通道突破</b>、
     <b>估值均值回复</b>，以及<b>截面动量</b>（多强空弱）。所有回测都含交易成本、按 10% 年化波动率定仓、信号滞后一日执行，
     没有未来函数。</p>
+
+  <div class="sec-hd"><h2>传导逻辑与结论</h2><span class="hint">美元 / 人民币 / 黄金 / 原油四条主线，读数驱动、与规则引擎同源</span></div>
+  <div class="grid g2" id="fxVerdict"></div>
 
   <div class="grid g4" id="fxState"></div>
 
@@ -707,7 +710,7 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261205d"></script>
+<script src="./app.js?v=20261205e"></script>
 <script src="../nav-edit.js" defer></script>
 </body>
 </html>
