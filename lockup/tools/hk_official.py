@@ -336,8 +336,8 @@ def fetch_official_lockups(stocks, listing_map):
         # 上市未满约16个月的才有锁定期事件需要解析
         if ld_ < today - dt.timedelta(days=500):
             continue
-        if code in out and out[code].get("events") is not None:
-            continue
+        if code in out and out[code].get("events"):
+            continue          # 仅缓存成功结果; 失败条目每次运行自动重试
         todo.append(s)
     if todo:
         # 并行下载 PDF (requests 线程安全), 串行解析 (PyMuPDF 非线程安全)
