@@ -311,12 +311,23 @@ const Live = (() => {
     if (span <= 8.6) return `${y}H${m <= 6 ? 1 : 2}`;
     return `${y}FY`;
   };
-  /** 缓存取回后把日期字段还原成 Date */
+  /**
+   * 缓存取回后把日期字段还原成 Date，并且**必须用当前代码重算标签**。
+   *
+   * 缓存里存的是上一版生成的 label / fyLabel / qi：改过 calLabel 之后，
+   * 用户浏览器里那份 12 小时内的旧缓存会一直把旧标签原样吐出来，
+   * 于是「季度标签缺少 2026Q3 / 2026Q4 / 2026H2」这种修复在用户端看不出效果——
+   * 因为根本没走到重算这段代码。数字（eps/rev/fyStart）还在，标签完全可以从它们重建。
+   */
   const revive = o => {
-    if (o && o.periods) o.periods.forEach(p => {
-      if (!(p.end instanceof Date)) p.end = new Date(p.end);
-      if (!(p.fyStart instanceof Date)) p.fyStart = new Date(p.fyStart);
-    });
+    if (o && o.periods) {
+      o.periods.forEach(p => {
+        if (!(p.end instanceof Date)) p.end = new Date(p.end);
+        if (!(p.fyStart instanceof Date)) p.fyStart = new Date(p.fyStart);
+      });
+      labelPeriods(o.periods);   // 重新贴 label / fyLabel / qi / fyYear，丢弃缓存里的旧值
+      attachYoY(o.periods);      // 同比基数不变，但重算一遍保证与重算后的期间一致
+    }
     return o;
   };
   const spanM = (a, b) => (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth()) + (b.getUTCDate() - a.getUTCDate()) / 30;
@@ -468,7 +479,7 @@ const Live = (() => {
   const periodsOf = rows => attachYoY(labelPeriods(periodSeries(rows)));
 
   async function reportsHK(sym) {
-    const key = 'pb.rep2.' + sym.code;
+    const key = 'pb.rep3.' + sym.code;
     const hit = readLS(key, TTL.val);
     if (hit) return revive(hit);
     const secu = sym.hk5 + '.HK';
@@ -515,7 +526,7 @@ const Live = (() => {
   }
 
   async function reportsUS(sym, q) {
-    const key = 'pb.rep2.' + sym.code;
+    const key = 'pb.rep3.' + sym.code;
     const hit = readLS(key, TTL.val);
     if (hit) return revive(hit);
     const secu = usSecu(sym, q);
@@ -552,7 +563,7 @@ const Live = (() => {
   }
 
   async function reportsA(sym) {
-    const key = 'pb.repA.' + sym.code;
+    const key = 'pb.repB.' + sym.code;
     const hit = readLS(key, TTL.val);
     if (hit) return revive(hit);
     const code = sym.code;

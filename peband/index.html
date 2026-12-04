@@ -160,7 +160,8 @@
     <div class="doc">
       <h3>为什么可以「静态托管 + 实时数据」</h3>
       <p>GitHub Pages 只能托管静态文件，不能跑后端。所以数据全部由<b>浏览器直接请求</b>带 CORS 的公开接口，
-      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 20 秒、财报与估值 12 小时、汇率 6 小时），过期即重新请求。</p>
+      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 20 秒、财报与估值 12 小时、汇率 6 小时），过期即重新请求。
+      财报数据即使命中本地缓存，也会按当前规则<b>重新计算季度 / 半年度标签</b>，避免旧缓存继续显示过期标签。</p>
 
       <h3>数据来源</h3>
       <p><b>行情</b>：腾讯 <code>qt.gtimg.cn</code>，A 股 / 港股 / 美股 / 指数同一接口，60 秒刷新一次。<br/>
@@ -244,8 +245,8 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js"></script>
-<script src="app.js"></script>
+<script src="live.js?v=20261204c"></script>
+<script src="app.js?v=20261204c"></script>
 <script src="../nav-edit.js" defer></script>
 </body>
 </html>
