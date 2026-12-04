@@ -100,9 +100,9 @@
       renderStamp();
     }
 
-    if (!own || typeof opt.onClick !== 'function') { /* 页面按钮由页面自己绑定 */ }
-    btn.onclick = function () {
-      if (!own || typeof opt.onClick !== 'function') return;
+    /* 只有本脚本新建的按钮才接管点击；复用的页面按钮绝不覆盖页面已绑定的 onclick */
+    if (own && typeof opt.onClick === 'function') {
+      btn.onclick = function () {
       busy(true, '更新中');
       var finished = false;
       var timer;
@@ -122,7 +122,8 @@
                  function () { if (!finished) done(); });
         }
       } catch (e) { done('更新失败：' + e.message); }
-    };
+      };
+    }
 
     /* --- 4. 轻量提示 --- */
     function toast(msg) {
