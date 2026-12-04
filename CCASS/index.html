@@ -176,6 +176,7 @@ const fmtT = t => (t==null||!isFinite(t)) ? "—" : t.toFixed(1);
 const PART_NAMES = D.part_names||{};
 const PART_SIG = D.part_sig||{};
 const PART_ACT = D.part_act||{};
+const PART_LAST = D.part_last||{};
 const pname = pid => (PART_NAMES[String(pid)]||"").slice(0,16);
 const MCAP_MIN = 1e10;  // 100亿港元
 
@@ -301,6 +302,7 @@ function buildDashFromEvents(asof, ev, quotes){
     if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%大额");
     const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*issued;
     const mv = Math.min(mv_raw, q.mcap);
+    if(!(isFinite(mv) && mv>=5e7)) continue;   // 异动市值<0.5亿剔除
     if(mv_raw>q.mcap) tags.push("口径存疑");
     detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
     dash.push({code:c, name:(g[0].name||c).slice(0,20), day:asof, chg_net:g.reduce((s,x)=>s+x.chg,0),
@@ -362,7 +364,7 @@ async function refresh(){
         d.mv_changed *= ratio; d.mktcap = q.mcap;
       }
     });
-    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN);
+    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=5e7);
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 行情定价已按最新价刷新（腾讯财经）。</span>`;
   }
@@ -454,6 +456,7 @@ function renderTop(){
   let html = "";
   topList.forEach(([pid,r],i)=>{
     const isBuy = r.kind==="buy";
+    const PL = PART_LAST[String(pid)];
     html += `<div class="pcard" id="pc-${pid}" onclick="showHold(${pid})">
       <div class="rk">#${i+1} · ${T2N[r.ptype]||r.ptype}</div>
       <div class="nm">${r.name}</div>
@@ -461,6 +464,7 @@ function renderTop(){
         <span class="mono ${r.mean_bp>=0?'pos':'neg'}">${fmt(r.mean_bp)}/20日</span></div>
       <div class="row"><span class="mut">平均波动</span><b class="mono">${(r.abs_bp/100).toFixed(2)}%</b></div>
       <div class="row"><span class="mut">近1年事件</span><b class="mono">${PART_ACT[String(pid)]||"—"} 次</b></div>
+      ${(PL?`<div class="row"><span class="mut">最近操作</span><span style="text-align:right"><b class="mono">${PL.code}</b> <span class="mut">${PL.name.slice(0,8)}</span><br><span class="tag2" style="background:${PL.chg>=0?'rgba(200,50,43,.08)':'rgba(31,138,95,.08)'}">${PL.chg>=0?'买入/转入':'卖出/转出'} ${PL.chg>=0?'+':''}${PL.chg.toFixed(2)}%</span> <span class="mono mut">${PL.date.slice(2)}</span></span></div>`:"")}
     </div>`;
   });
   document.getElementById("top20").innerHTML = html;
