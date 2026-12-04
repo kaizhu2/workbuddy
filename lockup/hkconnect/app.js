@@ -369,9 +369,12 @@ function renderFlow() {
   const ds = allDates();
   const flow = padFlow(SECTOR.sector.ALL.flow);
   const w = flow.slice(i0, i1 + 1);
-  const x = ds.slice(i0, i1 + 1);
+  // 累计线自窗口起点归零: 在首日前插入 0 基准点
+  const lead = i0 > 0 ? ds[i0 - 1] : "";
+  const x = [lead, ...ds.slice(i0, i1 + 1)];
   let cum = 0;
-  const cumArr = w.map(v => { cum += (v || 0); return +cum.toFixed(1); });
+  const cumArr = [0];
+  w.forEach(v => { cum += (v || 0); cumArr.push(+cum.toFixed(1)); });
   const fc = getChart($("flowChart"));
   if (fc) fc.setOption({
     backgroundColor: "transparent", animation: false,
@@ -385,7 +388,7 @@ function renderFlow() {
     ],
     dataZoom: [{ type: "inside" }],
     series: [
-      { name: "每日净流入", type: "bar", data: w.map(v => v === null ? null : +v.toFixed(2)),
+      { name: "每日净流入", type: "bar", data: [null, ...w.map(v => v === null ? null : +v.toFixed(2))],
         itemStyle: { color: p => (p.value > 0 ? "#c8322b" : p.value < 0 ? "#1f8a5f" : "#9aa4ad") }, barMaxWidth: 4 },
       { name: "累计净流入", type: "line", data: cumArr, yAxisIndex: 1, symbol: "none",
         lineStyle: { width: 1.8, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
@@ -667,13 +670,13 @@ async function doUpdate() {
       } else log.push("HKEX 代理不可用（不影响东财增量）");
     } catch (e) { log.push("HKEX 代理失败: " + e.message); }
     localStorage.setItem("hkconnect_upsert", JSON.stringify(updCache));
-    initSliders(); renderKPI(); renderChart();
+    if ($("dStart")) { initSliders(); renderKPI(); renderChart(); renderFlow(); }
     log.push("✅ 更新完成，已写入本地缓存");
   } catch (e) {
     log.push("❌ 更新失败: " + e.message);
   }
-  $("updLog").innerHTML = log.map(l => `<div>${l}</div>`).join("");
-  $("updLog").classList.add("open");
+  const logEl = $("updLog");
+  if (logEl) { logEl.innerHTML = log.map(l => `<div>${l}</div>`).join(""); logEl.classList.add("open"); }
   btn.disabled = false; btn.textContent = "↻ 抓取最新数据";
 }
 
@@ -688,10 +691,31 @@ function initNav() {
   });
 }
 
-/* ---------- 启动 ---------- */
+/* ---------- 启动 (双页分流: 南向数据 index / 交易策略 strategy) ---------- */
 (async function main() {
-  $("btnUpdate").onclick = doUpdate;
-  $("updFold").onclick = () => $("updLog").classList.toggle("open");
+  const isStrategy = document.body.dataset.page === "strategy";
+  const btnUpd = $("btnUpdate");
+  if (btnUpd) btnUpd.onclick = doUpdate;
+  const fold = $("updFold");
+  if (fold) fold.onclick = () => $("updLog").classList.toggle("open");
+  window.addEventListener("resize", () => {
+    if (typeof echarts === "undefined") return;
+    ["chart", "flowChart", "btChart"].forEach(id => {
+      const el = $(id);
+      if (!el) return;
+      const inst = echarts.getInstanceByDom(el);
+      if (inst) inst.resize();
+    });
+  });
+  await loadAll();
+  if (isStrategy) {
+    // 交易策略页
+    const ds = allDates();
+    $("hdmeta").innerHTML = `数据区间<br><b class="num">${ds[0]} ~ ${ds[ds.length - 1]}</b>${updCache ? "<br>含本地增量" : ""}`;
+    renderStrategy();
+    return;
+  }
+  // 南向数据页
   ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"].forEach(id => $(id).onchange = () => { renderChart(); saveState(); });
   document.querySelectorAll('input[name="flowLvl"]').forEach(r => r.onchange = () => { renderFlow(); saveState(); });
   document.querySelectorAll('input[name="sigLvl"]').forEach(r => r.onchange = () => { renderSig(); saveState(); });
@@ -704,12 +728,9 @@ function initNav() {
     expandedInds.has(k) ? expandedInds.delete(k) : expandedInds.add(k);
     renderFlow();
   });
-  window.addEventListener("resize", () => chart && chart.resize());
-  await loadAll();
-  initStockInput(); initCategoryChecks(); initSliders(); initNav();
+  initStockInput(); initCategoryChecks(); initSliders();
   const restored = restoreState();
   stateReady = true; saveState();
-  renderKPI(); renderSig(); renderStrategy(); renderChart();
-  renderFlow();
+  renderKPI(); renderSig(); renderChart(); renderFlow();
   if (restored) toast("已恢复上次的查询内容");
 })();
