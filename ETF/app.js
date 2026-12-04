@@ -404,10 +404,11 @@
     }
 
     function draw(sum){
-      var cats = ['今日盘中 · 实时', '20日均值 / 日', '20日最高 / 日', '20日最低 / 日'];
-      var vals = [sum, I.mean20, I.hi20, I.lo20];
-      var colors = [sum>=0?'rgba(200,50,43,.85)':'rgba(31,138,95,.85)', '#8a93a0',
-                    'rgba(200,50,43,.40)', 'rgba(31,138,95,.40)'];
+      // ECharts 类目轴自下而上排列，这里倒序存放 → 视觉上“今日”在最上
+      var cats = ['20日最低 / 日', '20日最高 / 日', '20日均值 / 日', '今日盘中 · 实时'];
+      var vals = [I.lo20, I.hi20, I.mean20, sum];
+      var colors = ['rgba(31,138,95,.40)', 'rgba(200,50,43,.40)', '#8a93a0',
+                    sum>=0?'rgba(200,50,43,.85)':'rgba(31,138,95,.85)'];
       iChart.setOption({
         grid:{left:110,right:70,top:14,bottom:24},
         tooltip:{trigger:'axis', axisPointer:{type:'shadow'},

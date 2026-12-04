@@ -35,8 +35,37 @@
     <div class="live" id="live"></div>
   </div>
 
+  <section id="intraday">
+    <div class="sh"><span class="en">01 / Intraday Flow</span><h2>A股指数 ETF 日内资金流向 · 实时</h2><div class="line"></div></div>
+    <p class="sub">覆盖 <b class="num" id="iN">—</b> 只 A股宽基 / 创业板 / 科创板 / 小盘指数 ETF（口径与逐日资金流一致，不含行业 ETF）。图中把<b>今日盘中累计净流入</b>与<b>近 20 个完整交易日的日均 / 最高 / 最低</b>并排对比。盘中数值为估算口径：腾讯实时快照 + Chaikin 收盘位置加权，<b>每 60 秒自动刷新</b>，也可手动点击更新。</p>
+    <div class="panel pad">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <p class="ptitle" style="margin:0">今日盘中流向 vs 20 日均值</p>
+        <button class="btn" id="iRefresh">↻ 立即更新</button>
+      </div>
+      <div class="igrid" style="margin-top:10px">
+        <div id="iChart" style="height:220px"></div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="ibox" id="iLive"><div class="l">今日盘中净流入（实时）</div><div class="v flat">—</div><div class="s">A股盘中滚动更新，收盘后为全天值</div></div>
+          <div class="ibox" id="iDiff"><div class="l">相对 20 日均值</div><div class="v flat">—</div><div class="s">差值（亿元），衡量今天比平时激进还是保守</div></div>
+        </div>
+      </div>
+      <div class="istat" id="iStat">初始化中…</div>
+      <div class="foldbtn" id="iFold">展开成分 ETF 明细 ▾</div>
+      <div id="iDetail">
+        <div class="tw"><table class="itab"><thead><tr><th>ETF</th><th>现价</th><th>涨跌%</th><th>成交额(亿)</th><th>估算净流入(亿)</th></tr></thead><tbody id="iRows"></tbody></table></div>
+      </div>
+    </div>
+    <div class="note-box">
+      <b>这张图怎么读：</b>“估算净流入”= 成交额 × (2×现价 − 最高 − 最低) ÷ (最高 − 最低)，收盘位置越贴近当日高点，买盘越主导计为正；
+      一价板（涨停/跌停）按涨跌方向全额计入，方向矛盾时打四折。它与下方逐日资金流（收盘后口径）使用同一套公式，
+      所以<b>盘中数值可以直接和 20 日均值对标</b>——比如盘中已做到均值的两倍，收盘大概率显著高于日常水平。
+      盘中 09:30–15:00 之间数值滚动变化，15:00 收盘后即为全天口径。
+    </div>
+  </section>
+
   <section id="overview">
-    <div class="sh"><span class="en">01 / Overview</span><h2>资金流向总览</h2><div class="line"></div></div>
+    <div class="sh"><span class="en">02 / Overview</span><h2>资金流向总览</h2><div class="line"></div></div>
     <p class="sub">横轴是资金强度（净流入 ÷ 同期成交额），它剔除了“盘子大小”的干扰，可以直接横向比较；纵轴是标的 20 日涨跌。右上角＝钱和价一起走，左上角＝价涨钱走（背离），右下角＝钱进价没动（左侧）。</p>
     <div class="grid2">
       <div class="panel pad">
@@ -65,35 +94,6 @@
     <div class="panel pad" style="margin-top:16px">
       <p class="ptitle">一句话结论</p>
       <div class="prose" id="overviewText" style="margin-top:6px"></div>
-    </div>
-  </section>
-
-  <section id="intraday">
-    <div class="sh"><span class="en">02 / Intraday Flow</span><h2>A股指数 ETF 日内资金流向 · 实时</h2><div class="line"></div></div>
-    <p class="sub">覆盖 <b class="num" id="iN">—</b> 只 A股宽基 / 创业板 / 科创板 / 小盘指数 ETF（口径与逐日资金流一致，不含行业 ETF）。图中把<b>今日盘中累计净流入</b>与<b>近 20 个完整交易日的日均 / 最高 / 最低</b>并排对比。盘中数值为估算口径：腾讯实时快照 + Chaikin 收盘位置加权，<b>每 60 秒自动刷新</b>，也可手动点击更新。</p>
-    <div class="panel pad">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <p class="ptitle" style="margin:0">今日盘中流向 vs 20 日均值</p>
-        <button class="btn" id="iRefresh">↻ 立即更新</button>
-      </div>
-      <div class="igrid" style="margin-top:10px">
-        <div id="iChart" style="height:220px"></div>
-        <div style="display:flex;flex-direction:column;gap:10px">
-          <div class="ibox" id="iLive"><div class="l">今日盘中净流入（实时）</div><div class="v flat">—</div><div class="s">A股盘中滚动更新，收盘后为全天值</div></div>
-          <div class="ibox" id="iDiff"><div class="l">相对 20 日均值</div><div class="v flat">—</div><div class="s">差值（亿元），衡量今天比平时激进还是保守</div></div>
-        </div>
-      </div>
-      <div class="istat" id="iStat">初始化中…</div>
-      <div class="foldbtn" id="iFold">展开成分 ETF 明细 ▾</div>
-      <div id="iDetail">
-        <div class="tw"><table class="itab"><thead><tr><th>ETF</th><th>现价</th><th>涨跌%</th><th>成交额(亿)</th><th>估算净流入(亿)</th></tr></thead><tbody id="iRows"></tbody></table></div>
-      </div>
-    </div>
-    <div class="note-box">
-      <b>这张图怎么读：</b>“估算净流入”= 成交额 × (2×现价 − 最高 − 最低) ÷ (最高 − 最低)，收盘位置越贴近当日高点，买盘越主导计为正；
-      一价板（涨停/跌停）按涨跌方向全额计入，方向矛盾时打四折。它与下方逐日资金流（收盘后口径）使用同一套公式，
-      所以<b>盘中数值可以直接和 20 日均值对标</b>——比如盘中已做到均值的两倍，收盘大概率显著高于日常水平。
-      盘中 09:30–15:00 之间数值滚动变化，15:00 收盘后即为全天口径。
     </div>
   </section>
 
