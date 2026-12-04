@@ -479,15 +479,19 @@ function subHtml(o, level, i0, i1) {
 }
 
 /* ---------- 板块意义表 ---------- */
-function gradeJS(r) {
+// lvl=1 时覆盖/市值/事件数用下辖二级行业的平均值计分 (与二级阈值同一量纲, 防止聚合求和导致体量分自动满分)
+function gradeJS(r, lvl) {
   let sc = 0;
   if (r.own >= 10) sc += 2; else if (r.own >= 5) sc += 1;
-  if (r.cov >= 8) sc += 1;
+  const cov = lvl === 1 ? (r.covMean ?? r.cov) : r.cov;
+  const val = lvl === 1 ? (r.valMean ?? r.val) : r.val;
+  const nev = lvl === 1 ? (r.nevMean ?? r.nev) : (r.nev || 0);
+  if (cov >= 8) sc += 1;
   if (r.corr !== null && Math.abs(r.corr) > 0.10) sc += 3;
   else if (r.corr !== null && Math.abs(r.corr) > 0.05) sc += 2;
   else if (r.corr !== null && Math.abs(r.corr) > 0.02) sc += 1;
-  if (r.val >= 500) sc += 1;
-  if ((r.nev || 0) >= 400) sc += 1;
+  if (val >= 500) sc += 1;
+  if (nev >= 400) sc += 1;
   return sc >= 6 ? "显著" : (sc >= 3 ? "中等" : "较弱");
 }
 function renderSig() {
@@ -497,19 +501,20 @@ function renderSig() {
   if (lvl === 2) {
     list = ANA.significance.map(r => ({ ...r }));
   } else {
-    // 一级行业: 二级聚合 (IC 按事件数加权)
+    // 一级行业: 二级聚合 (IC 按事件数加权; 评级用二级均值口径, 避免求和送分)
     const bySec = {};
     ANA.significance.forEach(r => {
-      const g = bySec[r.sector] || (bySec[r.sector] = { i: r.sector, n: 0, cov: 0, val: 0, nev: 0, flow20: 0, _wo: 0, _ic: [] });
+      const g = bySec[r.sector] || (bySec[r.sector] = { i: r.sector, n: 0, cov: 0, val: 0, nev: 0, flow20: 0, _wo: 0, _ic: [], _m: 0 });
       g.n += r.n; g.cov += r.cov; g.val += r.val; g.nev += r.nev; g.flow20 += r.flow20;
-      g._wo += r.own * (r.val || 0);
+      g._wo += r.own * (r.val || 0); g._m += 1;
       if (r.corr !== null && r.corr !== undefined) g._ic.push([r.corr, r.nev || 1]);
     });
     list = Object.values(bySec).map(g => {
       const wsum = g._ic.reduce((a, x) => a + x[0] * x[1], 0), wtot = g._ic.reduce((a, x) => a + x[1], 0);
       const r = { i: g.i, sector: "", n: g.n, cov: g.cov, val: g.val, nev: g.nev, flow20: g.flow20,
-        own: g.val ? g._wo / g.val : 0, corr: wtot ? wsum / wtot : null };
-      r.grade = gradeJS(r);
+        own: g.val ? g._wo / g.val : 0, corr: wtot ? wsum / wtot : null,
+        covMean: g._m ? g.cov / g._m : 0, valMean: g._m ? g.val / g._m : 0, nevMean: g._m ? g.nev / g._m : 0 };
+      r.grade = gradeJS(r, 1);
       return r;
     });
   }
@@ -532,7 +537,8 @@ function renderSig() {
   $("sigTable").innerHTML = `<thead><tr><th>${lvl === 2 ? "二级行业 (GICS口径)" : "一级行业 (二级聚合)"}</th><th>一级</th><th>个股数</th><th>平均持仓比例</th><th>覆盖(>1%)</th><th>持仓市值(亿)</th><th>事件数</th><th>近20日净流入(亿)</th><th>行业模型样本外IC</th><th>评级</th></tr></thead><tbody>${rows}</tbody>`;
   const strong = ANA.significance.filter(r => r.grade === "显著").slice(0, 6).map(r => r.i);
   const weak = ANA.significance.filter(r => r.grade === "较弱").slice(0, 6).map(r => r.i);
-  const lvlNote = lvl === 1 ? `<br><b>一级视角：</b>指标由下辖二级行业聚合（持仓市值加权平均持仓比例、事件数加权平均 IC、个股数/市值/净流入求和），评级按聚合后指标重算。` : "";
+  const lvlNote = lvl === 1 ? `<br><b>一级视角：</b>指标由下辖二级行业聚合（持仓市值加权平均持仓比例、事件数加权平均 IC、个股数/市值/净流入求和）；
+    <b>评级改用二级均值口径计分</b>（覆盖/市值/事件数取下辖二级行业的平均值），避免一级求和后体量分自动满格导致全员「显著」。` : "";
   $("sigNote").innerHTML = `<b>重估方法：</b>每个二级行业用<b>板块自身事件数据</b>训练岭回归模型（特征=持仓比例、持仓市值、1/5/30/90日相对增减持、5/20/60日价格动量；目标=未来20日收益），
     按 50/50 与 66/34 两折做时间序列交叉验证，取样本外预测 IC（ Spearman 秩相关）作为南向数据在该板块的<b>信息含量</b>度量。|IC| 越大说明南向持仓/流向数据对该板块未来收益的定价贡献越可预测。
     <br><b>结论：</b>显著板块：<b>${strong.join("、") || "—"}</b>（持仓占比高、覆盖广、行业模型样本外 IC 大——南向数据的预测价值真实存在）。
