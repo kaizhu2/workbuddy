@@ -23,6 +23,13 @@ function sigFilter() { return [...document.querySelectorAll("#sigFilters input:c
 function saveState() {
   if (!stateReady) return;
   try {
+    if (document.body.dataset.page === "strategy") {
+      // 交易策略页: 只保存板块意义层级/筛选
+      const st = JSON.parse(localStorage.getItem(SKEY) || "{}");
+      st.sl = sigLvl(); st.sf = sigFilter();
+      localStorage.setItem(SKEY, JSON.stringify(st));
+      return;
+    }
     const ds = allDates();
     const ids = ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"];
     localStorage.setItem(SKEY, JSON.stringify({
@@ -261,6 +268,7 @@ function syncSliders() {
   $("dStartLabel2").textContent = allDates()[a];
   $("dEndLabel2").textContent = allDates()[b];
   renderFlow();
+  renderTopFlow();
   saveState();
 }
 function dateWindow() {
@@ -483,6 +491,33 @@ function subHtml(o, level, i0, i1) {
   return `<table class="itab"><thead><tr><th>简称</th><th>代码</th><th>港股通持仓比例</th><th>窗口累计净流入(亿)</th><th>总市值(亿港元)</th><th>持仓市值(亿)</th></tr></thead><tbody>` +
     stocks.map(x => `<tr><td>${x.n}</td><td class="num">${x.c}</td><td>${x.r === null ? "—" : fmtN(x.r, 2) + "%"}</td><td class="${cls(x.wf)}"><b>${(x.wf > 0 ? "+" : "") + fmtN(x.wf, 1)}</b></td><td>${x.mc === null ? "—" : fmtN(x.mc, 0)}</td><td>${x.held === null ? "—" : fmtN(x.held, 1)}</td></tr>`).join("") +
     `</tbody></table>`;
+}
+
+/* ---------- 窗口资金流向 Top20 (净流入/净流出, 不含 ETF) ---------- */
+function renderTopFlow() {
+  if (!SECTOR || !stockMeta.length || !$("topFlowIn")) return;
+  const [i0, i1] = dateWindow();
+  const rows = [];
+  stockMeta.forEach(m => {
+    if (m.t === "etf") return;
+    const r = mergeArr("ratio", m.c), sh = mergeArr("shares", m.c), p = mergeArr("close", m.c);
+    if (!r || !r.length) return;
+    let re = null, rs = null;
+    for (let j = Math.min(i1, r.length - 1); j >= 0; j--) { if (r[j] !== null && r[j] !== undefined) { re = r[j]; break; } }
+    for (let j = Math.min(i0, r.length - 1); j >= 0; j--) { if (r[j] !== null && r[j] !== undefined) { rs = r[j]; break; } }
+    let wf = 0, has = false;
+    for (let i = Math.max(1, i0); i <= i1; i++) {
+      if (sh[i] && p[i] && sh[i - 1] !== null && sh[i - 1] !== undefined) { wf += (sh[i] - (sh[i - 1] || 0)) * p[i] / 1e8; has = true; }
+    }
+    if (!has) return;
+    rows.push({ c: m.c, n: m.n, s: m.s || "", i: m.i || "", re, d: (re !== null && rs !== null) ? +(re - rs).toFixed(2) : null, wf });
+  });
+  rows.sort((a, b) => b.wf - a.wf);
+  const mk = list => `<table class="itab"><thead><tr><th>#</th><th>代码</th><th>名称</th><th>一级 / 二级</th><th>期末持仓比例</th><th>变动(pp)</th><th>窗口累计净流入(亿)</th></tr></thead><tbody>` +
+    list.map((x, k) => `<tr><td>${k + 1}</td><td class="num">${x.c}</td><td><b>${x.n}</b></td><td>${x.s} / ${x.i}</td><td>${x.re === null ? "—" : fmtN(x.re, 2) + "%"}</td><td class="${cls(x.d)}">${x.d === null ? "—" : (x.d > 0 ? "+" : "") + x.d}</td><td class="${cls(x.wf)}"><b>${(x.wf > 0 ? "+" : "") + fmtN(x.wf, 1)}</b></td></tr>`).join("") +
+    `</tbody></table>`;
+  $("topFlowIn").innerHTML = mk(rows.slice(0, 20));
+  $("topFlowOut").innerHTML = mk(rows.slice(-20).reverse());
 }
 
 /* ---------- 板块意义表 ---------- */
@@ -735,17 +770,27 @@ function initNav() {
   });
   await loadAll();
   if (isStrategy) {
-    // 交易策略页
+    // 交易策略页: 策略与回测 + 板块意义评估
     const ds = allDates();
     $("hdmeta").innerHTML = `数据区间<br><b class="num">${ds[0]} ~ ${ds[ds.length - 1]}</b>${updCache ? "<br>含本地增量" : ""}`;
+    // 恢复板块意义层级/筛选偏好
+    try {
+      const st = JSON.parse(localStorage.getItem(SKEY) || "null");
+      if (st) {
+        if (st.sl) { const rr = document.querySelector(`input[name="sigLvl"][value="${st.sl}"]`); if (rr) rr.checked = true; }
+        if (Array.isArray(st.sf) && st.sf.length) document.querySelectorAll("#sigFilters input").forEach(x => { x.checked = st.sf.includes(x.dataset.g); });
+      }
+    } catch (e) { }
+    stateReady = true;
+    document.querySelectorAll('input[name="sigLvl"]').forEach(r => r.onchange = () => { renderSig(); saveState(); });
+    document.querySelectorAll("#sigFilters input").forEach(x => x.onchange = () => { renderSig(); saveState(); });
     renderStrategy();
+    renderSig();
     return;
   }
   // 南向数据页
   ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"].forEach(id => $(id).onchange = () => { renderChart(); saveState(); });
   document.querySelectorAll('input[name="flowLvl"]').forEach(r => r.onchange = () => { renderFlow(); saveState(); });
-  document.querySelectorAll('input[name="sigLvl"]').forEach(r => r.onchange = () => { renderSig(); saveState(); });
-  document.querySelectorAll("#sigFilters input").forEach(x => x.onchange = () => { renderSig(); saveState(); });
   // 行业名称点击展开/收起成分股
   $("flowTable").addEventListener("click", e => {
     const el = e.target.closest(".indlink");
@@ -757,6 +802,6 @@ function initNav() {
   initStockInput(); initCategoryChecks(); initSliders();
   const restored = restoreState();
   stateReady = true; saveState();
-  renderKPI(); renderSig(); renderChart(); renderFlow();
+  renderKPI(); renderChart(); renderFlow();
   if (restored) toast("已恢复上次的查询内容");
 })();

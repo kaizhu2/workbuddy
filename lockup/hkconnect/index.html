@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>港股通持股看板 · 南向数据</title>
 <meta name="description" content="港股通（南向资金）数据看板：个股与GICS分类持仓比例与股价联动、板块意义评估。">
-<link rel="stylesheet" href="./style.css?v=7">
+<link rel="stylesheet" href="./style.css?v=8">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
 <script>window.echarts||document.write('<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.5.1/echarts.min.js"><\/script>')</script>
@@ -123,42 +123,18 @@
         </div>
       </div>
       <div id="flowTable" class="tw" style="margin-top:12px"></div>
+
+      <div class="sh" style="margin-top:26px"><span class="en">01c / Window Top Movers</span><h3>窗口资金流向 · 净流入 / 净流出 Top 20</h3><div class="line"></div></div>
+      <p class="sub">按<b>时间滑块</b>选定的窗口，统计全部个股（不含 ETF）的累计净流入（Σ Δ持股数×收盘价）：第一张表为<b>净流入最大</b>的 20 只，第二张表为<b>净流出最大</b>的 20 只。
+      「变动」= 窗口内港股通持仓比例的变化（百分点）。</p>
+      <div class="tw"><div style="font-weight:600;color:#c8322b;margin-bottom:6px">▲ 净流入 Top 20</div><div id="topFlowIn"></div></div>
+      <div class="tw" style="margin-top:12px"><div style="font-weight:600;color:#1f8a5f;margin-bottom:6px">▼ 净流出 Top 20</div><div id="topFlowOut"></div></div>
     </div>
   </section>
 
-  <!-- ============ 02 板块意义 ============ -->
-  <section id="sig">
-    <div class="sh"><span class="en">02 / Which Sectors Matter</span><h2>板块意义评估 · 按 GICS 二级行业</h2><div class="line"></div></div>
-    <p class="sub">判断口径（模型化重估）：<b>①南向持仓占比</b>（话语权）、<b>②覆盖个股数</b>、
-    <b>③行业模型样本外 IC</b>——每个二级行业用<b>板块自身的事件数据</b>训练岭回归模型（持仓 + 增减持 + 价格动量特征），
-    以时间序列交叉验证的样本外预测 IC 衡量南向数据的<b>信息含量</b>、<b>④板块体量</b>。
-    综合评分给出「显著 / 中等 / 较弱」。默认按<b>信号-收益相关（|IC|）</b>从大到小排序，可用下方按键筛选评级、切换一/二级行业视角。</p>
-    <div class="panel pad">
-      <div class="ctl-row two" style="margin-bottom:14px">
-        <div class="field">
-          <label>行业层级</label>
-          <div class="checks">
-            <label class="ck"><input type="radio" name="sigLvl" value="2" checked> GICS 二级行业</label>
-            <label class="ck"><input type="radio" name="sigLvl" value="1"> GICS 一级行业（二级聚合）</label>
-          </div>
-        </div>
-        <div class="field">
-          <label>评级筛选</label>
-          <div class="checks" id="sigFilters">
-            <label class="ck"><input type="checkbox" data-g="显著" checked> 显著</label>
-            <label class="ck"><input type="checkbox" data-g="中等" checked> 中等</label>
-            <label class="ck"><input type="checkbox" data-g="较弱" checked> 较弱</label>
-          </div>
-        </div>
-      </div>
-      <div class="tw"><table class="itab" id="sigTable"></table></div>
-      <div class="note-box" id="sigNote"></div>
-    </div>
-  </section>
-
-  <!-- ============ 03 数据说明 ============ -->
+  <!-- ============ 02 数据说明 ============ -->
   <section id="data">
-    <div class="sh"><span class="en">03 / Data & Update</span><h2>数据说明与增量更新</h2><div class="line"></div></div>
+    <div class="sh"><span class="en">02 / Data & Update</span><h2>数据说明与增量更新</h2><div class="line"></div></div>
     <div class="panel pad">
       <p class="sub" id="dataDesc">
         <b>数据来源：</b>① <b>HKEX 披露易</b>「沪港通及深港通持股记录按日查询」（<span class="num">2025-12-05</span> 起为全量口径，含 ETF，
@@ -178,6 +154,6 @@
   </footer>
 </div>
 
-<script src="./app.js?v=7"></script>
+<script src="./app.js?v=8"></script>
 </body>
 </html>
