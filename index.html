@@ -73,9 +73,10 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .cnum .lbl{overflow:hidden;text-overflow:ellipsis}
 .ct{font-size:17px;font-weight:700;letter-spacing:-.3px;margin:7px 0 2px;
   border-radius:6px;padding:1px 4px;margin-left:-4px;outline:none;transition:background .15s,box-shadow .15s;
-  cursor:text;word-break:break-word}
+  word-break:break-word}
 .ct:hover{background:#f6f8fa}
-.ct:focus{background:#fff;box-shadow:0 0 0 2px rgba(43,95,138,.30)}
+.ct.editing{background:#fff;box-shadow:0 0 0 2px rgba(43,95,138,.35);cursor:text}
+.ct:focus{outline:none}
 .ct:empty:before{content:attr(data-ph);color:#b8c1ca;font-weight:600}
 .ce{font-size:11px;color:var(--ink3);letter-spacing:.6px;text-transform:uppercase}
 .cd{font-size:12px;color:var(--ink2);line-height:1.68;margin:10px 0 0}
@@ -123,7 +124,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
     <div class="hd-right">
       <div class="hint">
         <svg viewBox="0 0 24 24"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01" stroke-linecap="round" stroke-width="2.4"/></svg>
-        拖动卡片调整顺序
+        拖动排序 · 双击标题改名
       </div>
       <button class="btn-reset" id="resetOrder" type="button" title="清除自定义顺序">恢复默认顺序</button>
     </div>
@@ -136,13 +137,13 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <div class="lead">
     <span class="eyebrow">Select a terminal</span>
     <h2>选择一个终端</h2>
-    <p class="sub">卡片可直接拖动，顺序会自动保存</p>
+    <p class="sub">卡片可直接拖动排序，双击卡片标题可改名</p>
   </div>
 <div class="grid" id="cardGrid">
   <a class="card c1" href="./technical/" data-id="technical">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
     <div class="cnum"><span class="no">01</span><span class="sep">/</span><span class="lbl">TECHNICAL</span></div>
-    <div class="ct" contenteditable="true" spellcheck="false" data-default="技术面分析" title="点击可直接修改名称">技术面分析</div>
+    <div class="ct" spellcheck="false" data-default="技术面分析" title="双击可修改名称">技术面分析</div>
     <div class="ce">Live Technical Desk</div>
     <div class="cd">输入任意港股代码，<b>在浏览器里现算</b>：拉取全部日线、重建复权序列、19 项技术信号打分、
       按产业链权重合成评分，并跑滚动回测与 IC 检验。</div>
@@ -157,7 +158,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <a class="card c2" href="./stock/" data-id="stock">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
     <div class="cnum"><span class="no">02</span><span class="sep">/</span><span class="lbl">MARKET NEUTRAL</span></div>
-    <div class="ct" contenteditable="true" spellcheck="false" data-default="股票多空" title="点击可直接修改名称">股票多空</div>
+    <div class="ct" spellcheck="false" data-default="股票多空" title="双击可修改名称">股票多空</div>
     <div class="ce">Pair Terminal</div>
     <div class="cd">不看研报观点，只看<b>交易痕迹</b>：淡仓、卖空成交、南向资金与价格动量，
       在每个一级行业内部还原<b>正在存续的多空配对</b>，给出今日可执行清单。</div>
@@ -172,7 +173,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <a class="card c3" href="./option/" data-id="option">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
     <div class="cnum"><span class="no">03</span><span class="sep">/</span><span class="lbl">OPTIONS</span></div>
-    <div class="ct" contenteditable="true" spellcheck="false" data-default="期权分析" title="点击可直接修改名称">期权分析</div>
+    <div class="ct" spellcheck="false" data-default="期权分析" title="双击可修改名称">期权分析</div>
     <div class="ce">Options Flow Radar</div>
     <div class="cd">两组独立的期权异动监测：<b>中国资产</b>（港股期权 + 中概 ADR）与<b>纳斯达克100</b>成分股，
       用相对放量而非绝对金额排序。</div>
@@ -187,7 +188,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <a class="card c4" href="./crowding/" data-id="crowding">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
     <div class="cnum"><span class="no">04</span><span class="sep">/</span><span class="lbl">CROWDING</span></div>
-    <div class="ct" contenteditable="true" spellcheck="false" data-default="市场拥挤度" title="点击可直接修改名称">市场拥挤度</div>
+    <div class="ct" spellcheck="false" data-default="市场拥挤度" title="双击可修改名称">市场拥挤度</div>
     <div class="ce">Crowding Monitor</div>
     <div class="cd">不看价格看<b>成交占比的历史分位</b>：按 GICS 二级行业追踪成交额占比，
       标注拥挤与清淡板块，判断<b>共识是否过度集中</b>。</div>
@@ -202,7 +203,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <a class="card c5" href="./peband/" data-id="peband">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
     <div class="cnum"><span class="no">05</span><span class="sep">/</span><span class="lbl">VALUATION BAND</span></div>
-    <div class="ct" contenteditable="true" spellcheck="false" data-default="估值带" title="点击可直接修改名称">估值带</div>
+    <div class="ct" spellcheck="false" data-default="估值带" title="双击可修改名称">估值带</div>
     <div class="ce">Forward PE / PS / PB Band</div>
     <div class="cd">输入任意 <b>A 股 / 港股 / 美股 / 指数</b>代码即可看的估值体检：<b>前瞻 PE / PS 估值带</b>、
       5 年真实倍数分位、EPS 增速与一致预期、同业分位。<b>分母是未来十二个月的基本面</b>。</div>
@@ -217,7 +218,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <a class="card c6" href="./ETF/" data-id="etf">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
     <div class="cnum"><span class="no">06</span><span class="sep">/</span><span class="lbl">ETF FLOW</span></div>
-    <div class="ct" contenteditable="true" spellcheck="false" data-default="ETF 资金流向" title="点击可直接修改名称">ETF 资金流向</div>
+    <div class="ct" spellcheck="false" data-default="ETF 资金流向" title="双击可修改名称">ETF 资金流向</div>
     <div class="ce">ETF Flow Desk</div>
     <div class="cd"><b>11 类 ETF</b>、<b>63 只标的</b>的每日成交额按收盘位置加权还原成<b>净流入</b>，
       叠加指数与 BTC/黄金价格，给出未来 2–4 周方向判断与失效位。</div>
@@ -232,7 +233,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <a class="card c7" href="./macro/" data-id="macro">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
     <div class="cnum"><span class="no">07</span><span class="sep">/</span><span class="lbl">GLOBAL MACRO</span></div>
-    <div class="ct" contenteditable="true" spellcheck="false" data-default="全球宏观看板" title="点击可直接修改名称">全球宏观看板</div>
+    <div class="ct" spellcheck="false" data-default="全球宏观看板" title="双击可修改名称">全球宏观看板</div>
     <div class="ce">Global Macro Desk · 中美为主线</div>
     <div class="cd">做深度研究前先看清<b>定价环境</b>：增长、通胀、流动性、汇率与大宗，
       外加 <b>A 股 / 港股 / 美股实时报价</b>。每条数据配<b>「变化 → 中间变量 → 定价」</b>传导链，
@@ -248,7 +249,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <a class="card c6" href="./CCASS/" data-id="ccass">
     <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
     <div class="cnum"><span class="no">08</span><span class="sep">/</span><span class="lbl">CCASS FLOW</span></div>
-    <div class="ct" contenteditable="true" spellcheck="false" data-default="CCASS 大户轨迹" title="点击可直接修改名称">CCASS 大户轨迹</div>
+    <div class="ct" spellcheck="false" data-default="CCASS 大户轨迹" title="双击可修改名称">CCASS 大户轨迹</div>
     <div class="ce">Transfer-Style L/S Terminal</div>
     <div class="cd">把 CCASS 参与者每日变动还原成<b>转移对</b>（谁→谁），按参与者类型学习多空风格：
       <b>净转入</b>标注为空方证据、<b>净转出</b>为多方证据，L/S 样本外验证后输出<b>每日异动看板</b>。</div>
@@ -346,16 +347,21 @@ body.is-editing .card:hover .cfoot span{transform:none}
   // 粘贴时只取纯文本，避免带进外部样式
   grid.addEventListener('paste', function(e){
     var t = e.target.closest('.ct');
-    if(!t) return;
+    if(!t || !isEditing(t)) return;
     e.preventDefault();
     var txt = (e.clipboardData || window.clipboardData).getData('text').replace(/\s+/g, ' ');
     document.execCommand('insertText', false, txt);
   });
   grid.addEventListener('keydown', function(e){
     var t = e.target.closest('.ct');
-    if(!t) return;
+    if(!t || !isEditing(t)) return;
     if(e.key === 'Enter'){ e.preventDefault(); t.blur(); }
-    else if(e.key === 'Escape'){ e.preventDefault(); t.textContent = t.dataset.default || ''; t.blur(); }
+    else if(e.key === 'Escape'){
+      e.preventDefault();
+      t.textContent = t.dataset.saved || t.dataset.default || '';
+      t.blur();
+    }
+    e.stopPropagation();
   });
   grid.addEventListener('focusin', function(e){
     var t = e.target.closest('.ct');
@@ -365,14 +371,65 @@ body.is-editing .card:hover .cfoot span{transform:none}
     var t = e.target.closest('.ct');
     if(!t) return;
     document.body.classList.remove('is-editing');
-    commitTitle(t);
+    endEdit(t);
   });
-  // 编辑中的标题不应触发卡片跳转
+
+  /* ---------- 双击进入改名（单击仍进入终端） ---------- */
+  var editing = null;
+  function isEditing(t){ return t && t.isContentEditable; }
+
+  function startEdit(t){
+    if(isEditing(t)) return;
+    editing = t;
+    t.dataset.saved = t.textContent;
+    t.contentEditable = 'true';
+    t.classList.add('editing');
+    t.focus();
+    // 全选当前文字，方便直接覆盖
+    var r = document.createRange();
+    r.selectNodeContents(t);
+    var sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(r);
+  }
+
+  function endEdit(t){
+    if(!isEditing(t)) return;
+    t.contentEditable = 'false';
+    t.classList.remove('editing');
+    commitTitle(t);
+    if(editing === t) editing = null;
+  }
+
+  grid.addEventListener('dblclick', function(e){
+    var t = e.target.closest('.ct');
+    if(!t) return;
+    e.preventDefault();
+    e.stopPropagation();     // 阻止双击选中文字时卡片跳转
+    startEdit(t);
+  }, true);
+
+  // 单击标题区域：延迟跳转，若期间发生第二次点击则视为双击，改为进入改名
+  var clickTimer = null, pendingCard = null;
   grid.addEventListener('click', function(e){
     var t = e.target.closest('.ct');
     if(!t) return;
-    if(document.activeElement === t){ e.preventDefault(); e.stopPropagation(); }
-  }, false);
+    if(isEditing(t)){ e.preventDefault(); e.stopPropagation(); return; }
+    e.preventDefault();
+    e.stopPropagation();
+    pendingCard = t.closest('.card');
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(function(){
+      var href = pendingCard && pendingCard.getAttribute('href');
+      pendingCard = null;
+      if(href) location.href = href;
+    }, 260);
+  }, true);
+
+  // 双击时取消待执行的跳转
+  grid.addEventListener('dblclick', function(){
+    clearTimeout(clickTimer);
+    pendingCard = null;
+  }, true);
 
   btn.addEventListener('click', function(){
     try{ localStorage.removeItem(KEY); localStorage.removeItem(TKEY); }catch(e){}
