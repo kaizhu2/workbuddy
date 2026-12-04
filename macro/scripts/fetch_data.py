@@ -550,6 +550,17 @@ def main():
     except Exception as e:
         print("[warn] bond block failed: %s" % str(e)[:150], file=sys.stderr)
 
+    # ---- 股票页 ----
+    stock = {"us": {}, "cn": {}, "bt": {}}
+    try:
+        import fetch_stocks
+        stock = fetch_stocks.main(ind=ind, cn=cn, quotes=quotes)
+        print("[ok] stocks: us=%d cn=%d bt=%d (%.0fs)" % (
+            len(stock["us"]), len(stock["cn"]), len(stock["bt"]),
+            stock.get("build_seconds") or 0))
+    except Exception as e:
+        print("[warn] stock block failed: %s" % str(e)[:150], file=sys.stderr)
+
     # ---- 未来一个月中美宏观日历 ----
     calendar = {"events": [], "n": 0, "window": {}, "updated": ""}
     try:
@@ -573,6 +584,7 @@ def main():
         "cn": cn,
         "calendar": calendar,
         "bond": bond,
+        "stock": stock,
         "fx": mk["fx"],
         "cmd": mk["cmd"],
         "bt": mk["bt"],
@@ -581,6 +593,7 @@ def main():
                    "quotes": len(quotes) + len(mk["fx"]) + len(mk["cmd"]),
                    "cal": len(calendar.get("events") or []),
                    "bond": len(bond.get("us") or {}) + len(bond.get("cn") or {}),
+                   "stock": len(stock.get("us") or {}) + len(stock.get("cn") or {}),
                    "hist": len(hist), "bt": len(mk["bt"])},
         "sources": [
             "FRED (fred.stlouisfed.org) — 美国宏观",
@@ -592,6 +605,7 @@ def main():
             "ECB 参考汇率 / 外盘期货日线（AKShare）— 汇率与大宗走势与回测",
             "FRED ACM (THREEFY) / TreasuryDirect TA_WS — 期限溢价与国债拍卖",
             "财政部 TIC — 外资持仓美债（月度）",
+            "Shiller (shillerdata.com ie_data) — 标普 CAPE 与盈利收益率（月度）",
         ],
         "disclaimer": "数据为公开免费源自动抓取，可能存在延迟或缺失；仅供研究参考，不构成投资建议。",
     }

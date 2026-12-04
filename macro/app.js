@@ -1913,6 +1913,7 @@
     try { renderTransmission(); } catch (e) { console.error('tx', e); }
     try { renderCalendar(); } catch (e) { console.error('cal', e); }
     try { renderBond(); } catch (e) { console.error('bond', e); }
+    try { renderStock(); } catch (e) { console.error('stock', e); }
 
     const d = S.data;
     let ageH = null;
@@ -2206,6 +2207,274 @@
       stRow(bt.cn && bt.cn.stats, '中国 · 宏观久期组合') +
       stRow(bt.cn && bt.cn.mom, '中国 · 纯动量对照') +
       stRow(bt.cn && bt.cn.bh, '中国 · 买入持有（10Y）') +
+      '</tbody>';
+  }
+
+  /* ---------- 股票 ---------- */
+  function SSer(m, id) { const st = (S.data && S.data.stock) || {}; return ((st[m] || {})[id]) || null; }
+  function SPts(m, id, n) { const o = SSer(m, id); const p = (o && o.pts) || []; return n ? p.slice(-n) : p; }
+  function slast(m, id) { const o = SSer(m, id); return o ? o.last : null; }
+  function sfld(m, id, f) { const o = SSer(m, id); return o && o[f] != null ? o[f] : null; }
+  function sDec(m, id) { const o = SSer(m, id); return o && o.dec ? o.dec : 2; }
+
+  function sCard(m, id, opts) {
+    const o = SSer(m, id);
+    if (!o) return '';
+    const opts2 = opts || {};
+    const dec = opts2.dec === undefined ? sDec(m, id) : opts2.dec;
+    const col = opts2.col || '#2b5f8a';
+    return kpiCard({
+      name: opts2.name || o.label, en: opts2.en || o.en || '',
+      val: nf(o.last, dec), unit: opts2.unit === undefined ? (o.unit || '') : opts2.unit,
+      sub: opts2.sub || '<span class="mut" style="font-weight:500">' + esc(o.date || '') + '</span>',
+      spark: spark(o.pts, col, 58, 22), foot: opts2.foot || ''
+    });
+  }
+
+  function relMom(m, id, n) {
+    const p = SPts(m, id);
+    if (p.length < n + 2) return null;
+    return (p[p.length - 1][1] / p[p.length - 1 - n][1] - 1) * 100;
+  }
+
+  function norm100(pts) {
+    if (!pts || pts.length < 2 || !pts[0][1]) return [];
+    const b = pts[0][1];
+    return pts.map((p) => [p[0], p[1] / b * 100]);
+  }
+
+  function renderStock() {
+    if (!S.data || !S.data.stock) return;
+    const c = ctx();
+    const st = S.data.stock;
+
+    /* ---- 中国结论 ---- */
+    const csi = SSer('cn', 'CN_CSI300') || {};
+    const above200Cn = (csi.ma200_gap || 0) > 0;
+    const cnErp = slast('cn', 'CN_ERP');
+    const cnErpQ = sfld('cn', 'CN_ERP', 'q10');
+    const cnPeQ = sfld('cn', 'CN_A_PE', 'q10');
+    const mg60 = sfld('cn', 'CN_MARGIN', 'chg60');
+    const xx = slast('cn', 'CN_XXDP');
+    const cnRiskOn = above200Cn && (c.cnM1M2 || 0) > 0;
+    const cnLines = [
+      '<b>信用与流动性</b>：M1−M2 <b>' + nf(c.cnM1M2, 1) + 'pp</b>、社融 12M ' + nf(c.cnSrf, 2) + ' 万亿——' +
+      ((c.cnM1M2 || 0) > 0 ? '资金活化在改善，历史上领先 A 股盈利与风险偏好 1–2 个季度；' : '资金活化不足，盈利拐点尚未确认；'),
+      '<b>动量</b>：沪深300 <b>' + nf(csi.last, 0) + '</b>，距 200 日均线 <b>' + pctS(csi.ma200_gap, 1) + '</b>，近 20 日 ' + pctS(csi.r20) +
+      ' / 60 日 ' + pctS(csi.r60) + '——' + (above200Cn ? '趋势在中长期均线上方，beta 可持有；' : '趋势在均线下方，防守为主。'),
+      '<b>估值</b>：全A 中位 PE <b>' + nf(slast('cn', 'CN_A_PE'), 1) + '倍</b>（10 年 ' + nf(cnPeQ, 0) + '% 分位），' +
+      'A股风险溢价 <b>' + nf(cnErp, 2) + '%</b>（' + nf(cnErpQ, 0) + '% 分位）——' +
+      (cnErpQ !== null && cnErpQ < 40 ? '相对债券的股票性价比仍在舒适区；' : cnErpQ !== null && cnErpQ > 70 ? '股票相对债券已不便宜，控制追高节奏。' : '估值中性，依赖盈利驱动。'),
+      '<b>杠杆情绪</b>：两融余额 ' + nf(slast('cn', 'CN_MARGIN'), 0) + ' 亿（60 日 ' + sign(mg60) + nf(mg60, 0) + '），创业板/沪深300 ' + nf(xx, 3) +
+      (mg60 > 0 ? '——杠杆资金仍在进场，情绪偏热，注意波动放大。' : '——杠杆在收缩，情绪出清中，往往是底部区域特征。')
+    ];
+    const cnFoot = cnRiskOn
+      ? '结论：<b>趋势与信用共振，beta 超配</b>——以沪深300 / 港股为核心，创业板作弹性卫星仓；若两融 60 日增量转负则先减弹性仓。'
+      : '结论：<b>趋势与信用未共振，中低仓位</b>——等 M1−M2 回正或指数收回 200 日线上方再加 beta。';
+
+    /* ---- 美国结论 ---- */
+    const spx = SSer('us', 'US_SP500') || {};
+    const above200Us = (spx.ma200_gap || 0) > 0;
+    const erpUs = slast('us', 'US_ERP');
+    const erpQ = sfld('us', 'US_ERP', 'q10');
+    const cape = slast('us', 'US_CAPE');
+    const ndxRel = relMom('us', 'US_NDXSPX', 21);
+    const usRiskOn = above200Us && (c.dHy || 0) <= 0;
+    const usLines = [
+      '<b>贴现率</b>：10Y 实际利率 <b>' + nf(c.real10, 2) + '%</b>（20 日 ' + bpS(c.dReal) + '），纳指/标普 20 日相对 ' + pctS(ndxRel, 1) + '——' +
+      ((c.dReal || 0) > 0 ? '实际利率上行压制长久期成长股，宽基相对占优；' : '实际利率回落，成长股估值压制缓解。'),
+      '<b>估值</b>：Shiller CAPE <b>' + nf(cape, 1) + '倍</b>，CAPE 盈利收益率 − 10Y = <b>' + nf(erpUs, 2) + '%</b>（近 10 年 ' + nf(erpQ, 0) + '% 分位）——' +
+      (erpQ !== null && erpQ < 30 ? '风险溢价处于历史低位，安全垫薄，回撤容忍度要提前想好；' : erpQ !== null && erpQ > 60 ? '风险溢价回到历史中高位，配置价值改善。' : '估值偏贵但未极端，靠盈利增长消化。'),
+      '<b>动量</b>：标普500 距 200 日均线 <b>' + pctS(spx.ma200_gap, 1) + '</b>，近 20 日 ' + pctS(spx.r20) + ' / 60 日 ' + pctS(spx.r60) + '。',
+      '<b>信用与情绪</b>：VIX ' + nf(c.vix, 1) + '，HY OAS ' + nf(c.hy * 100, 0) + 'bp（20 日 ' + bpS(c.dHy) + '）——' +
+      ((c.dHy || 0) > 0 ? '信用利差走阔，股市的领先预警，先降 beta 再谈抄底。' : '信用环境友好，回撤风险有限。')
+    ];
+    const usFoot = usRiskOn
+      ? '结论：<b>趋势 + 信用双确认，beta 持有</b>——宽基为核心；成长/价值再平衡用纳指相对强弱调节，实际利率拐头即减成长。'
+      : '结论：<b>趋势或信用有一项破位，降 beta</b>——指数收复 200 日线且 HY 利差重新收窄前，不加仓。';
+
+    $('#stockVerdict').innerHTML =
+      bondVerdictCard('中国 · 股票结论', 'CN Equity Call', cnLines, cnFoot) + ' ' +
+      bondVerdictCard('美国 · 股票结论', 'US Equity Call', usLines, usFoot);
+
+    /* ---- 投资建议 6 张 ---- */
+    const advice = [];
+    const A = (region, title, dir, txt, trig) => advice.push({ region, title, dir, txt, trig });
+    // 中国
+    A('中国', '大盘 β（沪深300）', cnRiskOn ? '超配' : above200Cn ? '标配' : '低配',
+      '距 200 日线 ' + pctS(csi.ma200_gap, 1) + ' / M1−M2 ' + nf(c.cnM1M2, 1) + 'pp / 风险溢价 ' + nf(cnErp, 2) + '%',
+      'M1−M2 回正且站上 200 日线 → 加仓；跌破 200 日线 3% 或两融骤降 → 降档');
+    A('中国', '风格：大盘 vs 小盘', (xx !== null && relMom('cn', 'CN_XXDP', 42) > 0) ? '小盘弹性' : '大盘价值',
+      '创业板/沪深300 ' + nf(xx, 3) + '（20 日 ' + pctS(relMom('cn', 'CN_XXDP', 21), 1) + '），小盘占优' + (relMom('cn', 'CN_XXDP', 42) > 0 ? '延续' : '减弱'),
+      '风险溢价 < 20% 分位且两融 60 日增 > 800 亿 → 收敛小盘；剪刀差再走阔 → 回到小盘');
+    A('中国', '港股（恒生）', (SSer('cn', 'CN_HSI') && SSer('cn', 'CN_HSI').ma200_gap > 0 && (c.cnSpread || 0) > -300) ? '超配' : '标配',
+      '恒生距 200 日线 ' + pctS((SSer('cn', 'CN_HSI') || {}).ma200_gap, 1) + '，中美利差 ' + bpS(c.cnSpread) + ' / USDCNY ' + nf(c.cny, 4),
+      '利差收窄至 −200bp 内且人民币企稳 → 外资回流弹性最大；利差再走深 → 回 A 股');
+    // 美国
+    A('美国', '大盘 β（标普500）', usRiskOn ? '超配' : above200Us ? '标配' : '低配',
+      '距 200 日线 ' + pctS(spx.ma200_gap, 1) + ' / ERP ' + nf(erpUs, 2) + '%（' + nf(erpQ, 0) + '% 分位）/ VIX ' + nf(c.vix, 1),
+      'ERP 升破 60% 分位 → 定投加仓；跌破 200 日线且 HY 利差 > 420bp → 降 beta');
+    A('美国', '成长 vs 宽基', (ndxRel > 0) ? '偏成长' : '偏宽基',
+      '纳指/标普 20 日 ' + pctS(ndxRel, 1) + '，10Y 实际利率 20 日 ' + bpS(c.dReal),
+      '实际利率连续上行 40bp → 减成长加宽基；实际利率拐头 + 相对强弱回升 → 切回成长');
+    A('美国', '防守与对冲', (c.dHy || 0) > 15 ? '对冲优先' : (c.vix < 16 ? '标配卫星仓' : '正常'),
+      'VIX ' + nf(c.vix, 1) + ' / HY OAS ' + nf(c.hy * 100, 0) + 'bp（20 日 ' + bpS(c.dHy) + '）',
+      'HY OAS 走破 400bp → 降 beta 至低配；VIX < 14 时可卖波动率增强收益');
+    $('#stockSignals').innerHTML = advice.map((a) =>
+      '<div class="panel pad"><div style="display:flex;align-items:center;gap:8px">' +
+      (a.region === '中国' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') +
+      '<b style="font-size:13px">' + esc(a.title) + '</b>' +
+      '<span class="tag ' + (a.dir === '超配' ? 'up' : a.dir === '低配' || a.dir === '对冲优先' ? 'down' : '') + '" style="margin-left:auto">' + esc(a.dir) + '</span></div>' +
+      '<div class="mut" style="margin-top:8px;font-size:12px;line-height:1.7">' + esc(a.txt) + '</div>' +
+      '<div class="src" style="margin-top:8px"><b>触发：</b>' + esc(a.trig) + '</div></div>').join('');
+
+    /* ---- 中国卡 ---- */
+    const q3 = (code, dec) => { const q = quote(code); return q ? (sign(q.pct) + nf(q.pct, dec === undefined ? 2 : dec) + '%') : ''; };
+    $('#cnStockCards').innerHTML = [
+      sCard('cn', 'CN_CSI300', { name: '沪深 300', en: 'CSI 300', col: '#c8322b', foot: '今日 ' + q3('sh000300') + ' · 距 200 日线 ' + pctS((SSer('cn', 'CN_CSI300') || {}).ma200_gap, 1) }),
+      sCard('cn', 'CN_CSI500', { name: '中证 500', en: 'CSI 500', col: '#2b5f8a', foot: '今日 ' + q3('sh000905') }),
+      sCard('cn', 'CN_CHINEXT', { name: '创业板指', en: 'ChiNext', col: '#a9812f', foot: '今日 ' + q3('sz399006') }),
+      sCard('cn', 'CN_HSI', { name: '恒生指数', en: 'Hang Seng', col: '#7a5fb8', foot: '今日 ' + q3('hkHSI') })
+    ].join('');
+    $('#cnStockCards2').innerHTML = [
+      sCard('cn', 'CN_A_PE', { name: '全A 中位 PE-TTM', en: 'All-A Median PE', dec: 1, unit: '倍', col: '#c8322b', foot: '10 年 ' + nf(cnPeQ, 0) + '% 分位' }),
+      sCard('cn', 'CN_ERP', { name: 'A股风险溢价', en: 'Equity Risk Premium', dec: 2, unit: '%', col: '#c8322b', foot: '10 年 ' + nf(cnErpQ, 0) + '% 分位' }),
+      sCard('cn', 'CN_MARGIN', { name: '两融余额', en: 'Margin Balance', dec: 0, unit: '亿', col: '#2b5f8a', foot: '60 日 ' + sign(mg60) + nf(mg60, 0) + ' 亿' }),
+      sCard('cn', 'CN_M1M2_PP', { name: 'M1−M2 剪刀差', en: 'M1−M2', unit: 'pp', col: '#a9812f', foot: '资金活化领先盈利' })
+    ].join('');
+
+    /* ---- 中国图 ---- */
+    chart($('#cnIdxChart'), {
+      series: [
+        { pts: norm100(SPts('cn', 'CN_CSI300')), color: '#c8322b' },
+        { pts: norm100(SPts('cn', 'CN_CSI500')), color: '#2b5f8a' },
+        { pts: norm100(SPts('cn', 'CN_CHINEXT')), color: '#a9812f' },
+        { pts: norm100(SPts('cn', 'CN_HSI')), color: '#7a5fb8' }
+      ], h: 180, yDec: 0
+    });
+    $('#cnIdxMeta').textContent = '起点归一 = 100';
+    chart($('#cnRelChart'), { series: [{ pts: SPts('cn', 'CN_XXDP'), color: '#c8322b' }], h: 180, yDec: 3 });
+    chart($('#cnPeChart'), {
+      series: [
+        { pts: SPts('cn', 'CN_A_PE'), color: '#c8322b' },
+        { pts: SPts('cn', 'CN_300_PE'), color: '#2b5f8a', axis: 'r' }
+      ], h: 180, yDec: 1, yDec2: 1
+    });
+    $('#cnPeMeta').textContent = '中位 PE ' + nf(slast('cn', 'CN_A_PE'), 1) + '倍 · 300PE ' + nf(slast('cn', 'CN_300_PE'), 1) + '倍';
+    chart($('#cnErpChart'), { series: [{ pts: SPts('cn', 'CN_ERP'), color: '#c8322b', area: true }], h: 180, yDec: 2 });
+    $('#cnErpFoot').innerHTML = '当前 ' + nf(cnErp, 2) + '%，近 10 年 ' + nf(cnErpQ, 0) + '% 分位——分位越低 = 股票相对债券越便宜，历史上 30% 分位以下加仓 A 股的胜率占优。';
+    chart($('#cnMarginChart'), { series: [{ pts: SPts('cn', 'CN_MARGIN', 760), color: '#c8322b' }], h: 180, yDec: 0 });
+    $('#cnMarginMeta').textContent = '近 ' + Math.round(Math.min(760, (SPts('cn', 'CN_MARGIN').length || 1) * 2)) + ' 个交易日';
+    (function () {
+      const csiP = SPts('cn', 'CN_CSI300');
+      const m1 = SPts('cn', 'CN_M1M2_PP');
+      if (!csiP.length || !m1.length) return;
+      chart($('#cnM1EqChart'), {
+        series: [
+          { pts: csiP, color: '#c8322b' },
+          { pts: m1, color: '#2b5f8a', axis: 'r' }
+        ], h: 180, yDec: 0, yDec2: 1
+      });
+      $('#cnM1EqMeta').textContent = csiP[0][0] + ' ~ ' + csiP[csiP.length - 1][0];
+    })();
+
+    /* ---- 美国卡 ---- */
+    $('#usStockCards').innerHTML = [
+      sCard('us', 'US_SP500', { name: '标普 500', en: 'S&P 500', col: '#2b5f8a', foot: '今日 ' + q3('usINX') + ' · 距 200 日线 ' + pctS(spx.ma200_gap, 1) }),
+      sCard('us', 'US_NDX', { name: '纳斯达克 100', en: 'Nasdaq 100', col: '#c8322b', foot: '今日 ' + q3('usNDX') }),
+      sCard('us', 'US_DJIA', { name: '道琼斯', en: 'Dow Jones', col: '#a9812f', foot: '今日 ' + q3('usDJI') }),
+      sCard('us', 'US_NDXSPX', { name: '纳指 / 标普 相对强弱', en: 'NDX/SPX', dec: 3, col: '#7a5fb8', foot: '20 日 ' + pctS(ndxRel, 1) })
+    ].join('');
+    $('#usStockCards2').innerHTML = [
+      sCard('us', 'US_CAPE', { name: 'Shiller CAPE', en: 'Shiller CAPE', dec: 1, unit: '倍', col: '#c8322b', foot: sfld('us', 'US_CAPE', 'asof') ? '官方数据至 ' + sfld('us', 'US_CAPE', 'asof') : '' }),
+      sCard('us', 'US_ERP', { name: '股权风险溢价', en: 'CAPE EY − GS10', dec: 2, unit: '%', col: '#2b5f8a', foot: '10 年 ' + nf(erpQ, 0) + '% 分位' }),
+      sCard('us', 'DFII10', { name: '10Y 实际利率', en: 'Real 10Y', col: '#c8322b', foot: '20 日 ' + bpS(c.dReal) }),
+      sCard('us', 'VIXCLS', { name: 'VIX', en: 'Volatility Index', dec: 2, col: '#a9812f', foot: 'HY OAS ' + nf(c.hy * 100, 0) + 'bp' })
+    ].join('');
+
+    /* ---- 美国图 ---- */
+    chart($('#usIdxChart'), {
+      series: [
+        { pts: norm100(SPts('us', 'US_SP500')), color: '#c8322b' },
+        { pts: norm100(SPts('us', 'US_NDX')), color: '#2b5f8a' },
+        { pts: norm100(SPts('us', 'US_DJIA')), color: '#a9812f' }
+      ], h: 180, yDec: 0
+    });
+    $('#usIdxMeta').textContent = '起点归一 = 100 · FRED 日频';
+    chart($('#usRelChart'), { series: [{ pts: SPts('us', 'US_NDXSPX'), color: '#c8322b' }], h: 180, yDec: 3 });
+    chart($('#usCapeChart'), { series: [{ pts: SPts('us', 'US_CAPE'), color: '#c8322b' }], h: 180, yDec: 1 });
+    $('#usCapeFoot').innerHTML = '当前 ' + nf(cape, 1) + '倍（数据至 ' + (sfld('us', 'US_CAPE', 'asof') || '—') + '）。1881 年以来 CAPE 中位数约 17 倍，40 倍以上历史上 10 年年化实际回报普遍为负——但高 CAPE 可以维持很多年，不能当择时信号单独使用。';
+    chart($('#usErpChart'), { series: [{ pts: SPts('us', 'US_ERP'), color: '#c8322b', area: true }], h: 180, yDec: 2 });
+    $('#usErpFoot').innerHTML = '当前 ' + nf(erpUs, 2) + '%（近 10 年 ' + nf(erpQ, 0) + '% 分位）。' + (erpUs < 0 ? '盈利收益率低于无风险利率，股票安全垫为负——历史上这类环境的 10 年回报分布很差。' : '溢价为正但处于低位，市场为增长付高价。');
+    (function () {
+      const ndxP = SPts('us', 'US_NDX');
+      const rl = SPts('us', 'DFII10');
+      if (!ndxP.length || !rl.length) return;
+      chart($('#usRealChart'), {
+        series: [
+          { pts: ndxP, color: '#2b5f8a' },
+          { pts: rl, color: '#c8322b', axis: 'r' }
+        ], h: 180, yDec: 0, yDec2: 2
+      });
+      $('#usRealMeta').textContent = '实际利率 ' + nf(c.real10, 2) + '%';
+    })();
+    (function () {
+      const vix = SPts('us', 'VIXCLS', 430);
+      const hy = SPts('us', 'BAMLH0A0HYM2', 430);
+      if (!vix.length) return;
+      chart($('#usRiskChart'), {
+        series: [
+          { pts: vix, color: '#c8322b' },
+          { pts: hy, color: '#2b5f8a', axis: 'r' }
+        ], h: 180, yDec: 1, yDec2: 2
+      });
+      $('#usRiskMeta').textContent = '近 ' + Math.round(vix.length / 21) + ' 个月';
+    })();
+
+    /* ---- 回测 ---- */
+    const bt = st.bt || {};
+    const stRow = (s, name) => s ? '<tr><td><b>' + esc(name) + '</b></td>' +
+      '<td class="num ' + (s.sharpe > 0.5 ? 'up' : s.sharpe < 0 ? 'down' : '') + '"><b>' + nf(s.sharpe, 2) + '</b></td>' +
+      '<td class="num ' + (s.cagr > 0 ? 'up' : 'down') + '">' + sign(s.cagr) + nf(s.cagr, 2) + '%</td>' +
+      '<td class="num">' + nf(s.vol, 1) + '%</td>' +
+      '<td class="num down">' + nf(s.maxdd, 1) + '%</td>' +
+      '<td class="num">' + nf(s.hit, 0) + '%</td>' +
+      '<td class="num">' + nf(s.turnover, 1) + '</td></tr>'
+      : '<tr><td colspan="7" class="mut">' + esc(name) + ' 数据不足</td></tr>';
+    const btCard = (k, color) => {
+      const b = bt[k];
+      if (!b || !b.stats) return '<div class="panel pad mut">回测暂缺（' + esc(k) + '）</div>';
+      const s = b.stats;
+      return '<div class="panel pad"><div style="display:flex;align-items:baseline;gap:10px">' +
+        '<h3 style="margin:0">' + esc(b.name) + '</h3>' +
+        '<span class="tag ' + (s.sharpe > 0.5 ? 'up' : s.sharpe < 0 ? 'down' : '') + '" style="margin-left:auto">Sharpe ' + nf(s.sharpe, 2) + '</span></div>' +
+        '<div class="grid g4" style="margin-top:10px;gap:8px">' +
+        '<div><div class="src">年化</div><b style="font-size:15px" class="' + (s.cagr > 0 ? 'up' : 'down') + '">' + sign(s.cagr) + nf(s.cagr, 2) + '%</b></div>' +
+        '<div><div class="src">波动</div><b style="font-size:15px">' + nf(s.vol, 1) + '%</b></div>' +
+        '<div><div class="src">最大回撤</div><b style="font-size:15px" class="down">' + nf(s.maxdd, 1) + '%</b></div>' +
+        '<div><div class="src">月胜率</div><b style="font-size:15px">' + nf(s.hit, 0) + '%</b></div></div>' +
+        '<div class="mut" style="margin-top:10px;font-size:12px;line-height:1.7">' + esc(b.desc) + '</div>' +
+        '<div class="src" style="margin-top:6px">当前信号 ' + nf(b.pos, 2) + ' · 对照：纯动量 Sharpe ' + nf(b.mom && b.mom.sharpe, 2) + ' · 买入持有 Sharpe ' + nf(b.bh && b.bh.sharpe, 2) + '</div></div>';
+    };
+    $('#stockBtCards').innerHTML = btCard('us', '#c8322b') + btCard('cn', '#2b5f8a') + btCard('hk', '#a9812f');
+    chart($('#stockEqChart'), {
+      series: [
+        { pts: (bt.us && bt.us.equity) || [], color: '#c8322b' },
+        { pts: (bt.cn && bt.cn.equity) || [], color: '#2b5f8a' },
+        { pts: (bt.hk && bt.hk.equity) || [], color: '#a9812f' }
+      ], h: 200, yDec: 2
+    });
+    $('#stockBtTable').innerHTML = '<thead><tr><th>策略</th><th class="num">Sharpe</th><th class="num">年化</th>' +
+      '<th class="num">波动</th><th class="num">最大回撤</th><th class="num">月胜率</th><th class="num">年换手</th></tr></thead><tbody>' +
+      stRow(bt.us && bt.us.stats, '美国 · 标普500 宏观组合') +
+      stRow(bt.us && bt.us.mom, '美国 · 纯动量对照') +
+      stRow(bt.us && bt.us.bh, '美国 · 买入持有（价格）') +
+      stRow(bt.cn && bt.cn.stats, '中国 · 沪深300 宏观组合') +
+      stRow(bt.cn && bt.cn.mom, '中国 · 纯动量对照') +
+      stRow(bt.cn && bt.cn.bh, '中国 · 买入持有（价格）') +
+      stRow(bt.hk && bt.hk.stats, '香港 · 恒生 宏观组合') +
+      stRow(bt.hk && bt.hk.mom, '香港 · 纯动量对照') +
+      stRow(bt.hk && bt.hk.bh, '香港 · 买入持有（价格）') +
       '</tbody>';
   }
 

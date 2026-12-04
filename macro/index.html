@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
-<link rel="stylesheet" href="./styles.css?v=20261205b">
+<link rel="stylesheet" href="./styles.css?v=20261205c">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -20,6 +20,7 @@
       <button data-p="fx">汇率 · 大宗</button>
       <button data-p="tx">传导 · 交易</button>
       <button data-p="bond">债券</button>
+      <button data-p="stock">股票</button>
       <button data-p="cal">日历</button>
     </nav>
     <div class="hd-r">
@@ -518,6 +519,133 @@
   </div>
 </section>
 
+<!-- ==================== 股票 ==================== -->
+<section class="page" id="p-stock">
+  <h1>股票 · 中美市场环境与配置</h1>
+  <p class="sub">服务于<b>A 股 / 港股 / 美股</b>的大盘配置决策：先给中美各自的股票结论与投资建议，
+    再按「指数与动量 → 估值与风险溢价 → 杠杆与情绪」对称展示数据。
+    中国的定价核心是<b>信用（M1−M2）与两融杠杆</b>，美国的定价核心是<b>贴现率（实际利率）与 CAPE 风险溢价</b>。
+    策略部分给出标普500 / 沪深300 / 恒生三个宏观组合的 <b>10 年回测</b>（含成本与波动率目标）。</p>
+
+  <div class="sec-hd"><h2>结论 · 中国 vs 美国</h2><span class="hint">由下方读数推导，随数据自动更新</span></div>
+  <div class="grid g2" id="stockVerdict"></div>
+
+  <div class="sec-hd"><h2>股票投资建议</h2><span class="hint">方向 + 触发条件 + 失效条件</span></div>
+  <div class="grid g4" id="stockSignals"></div>
+
+  <!-- ============ 中国 ============ -->
+  <div class="sec-hd"><h2>中国 · 指数与情绪</h2><span class="hint">指数动量 → 估值风险溢价 → 杠杆与信用</span></div>
+  <div class="grid g4" id="cnStockCards"></div>
+  <div class="grid g4" style="margin-top:14px" id="cnStockCards2"></div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">A 股主要指数（10 年归一化）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnIdxMeta"></span></div>
+      <div id="cnIdxChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>沪深300</span><span><i style="background:#2b5f8a"></i>中证500</span><span><i style="background:#a9812f"></i>创业板指</span><span><i style="background:#7a5fb8"></i>恒生指数</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">大小盘相对强弱</h3><span class="tag line" style="margin-left:auto">创业板 ÷ 沪深300</span></div>
+      <div id="cnRelChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>创业板 / 沪深300（升 = 小盘占优）</span></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">全A 估值 · 中位 PE-TTM</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnPeMeta"></span></div>
+      <div id="cnPeChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>全A 中位 PE-TTM</span><span><i style="background:#2b5f8a"></i>沪深300 滚动 PE（右）</span></div>
+      <div class="src">中位 PE 比加权 PE 更能代表「典型股票」的估值，规避金融股拉低指数 PE 的失真。</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">A股风险溢价</h3><span class="tag line" style="margin-left:auto">300 盈利收益率 − 中债10Y</span></div>
+      <div id="cnErpChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>A股风险溢价（%）</span></div>
+      <div class="src" id="cnErpFoot">—</div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">两融余额（杠杆情绪）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnMarginMeta"></span></div>
+      <div id="cnMarginChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>融资余额（亿元）</span></div>
+      <div class="src">融资余额快速上行 = 杠杆资金追涨（情绪过热信号）；骤降 = 强平去杠杆，往往对应急跌阶段。</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">信用与股市（M1−M2 vs 沪深300）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnM1EqMeta"></span></div>
+      <div id="cnM1EqChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>沪深300（左）</span><span><i style="background:#2b5f8a"></i>M1−M2 剪刀差（右，pp）</span></div>
+      <div class="src">M1−M2 回升代表资金活化，历史上领先 A 股盈利与风险偏好 1–2 个季度。</div>
+    </div>
+  </div>
+
+  <!-- ============ 美国 ============ -->
+  <div class="sec-hd"><h2>美国 · 指数与估值</h2><span class="hint">指数动量 → CAPE 风险溢价 → 贴现率与信用</span></div>
+  <div class="grid g4" id="usStockCards"></div>
+  <div class="grid g4" style="margin-top:14px" id="usStockCards2"></div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">美股主要指数（10 年归一化）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usIdxMeta"></span></div>
+      <div id="usIdxChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>标普500</span><span><i style="background:#2b5f8a"></i>纳斯达克100</span><span><i style="background:#a9812f"></i>道琼斯</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">成长 vs 宽基</h3><span class="tag line" style="margin-left:auto">纳指100 ÷ 标普500</span></div>
+      <div id="usRelChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>纳指100 / 标普500（升 = 成长占优）</span></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">Shiller CAPE（周期调整市盈率）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usCapeMeta"></span></div>
+      <div id="usCapeChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>CAPE</span></div>
+      <div class="src" id="usCapeFoot">—</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">股权风险溢价</h3><span class="tag line" style="margin-left:auto">CAPE 盈利收益率 − 10Y 国债</span></div>
+      <div id="usErpChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>股权风险溢价（%）</span></div>
+      <div class="src" id="usErpFoot">—</div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">贴现率 · 10Y 实际利率 vs 纳指</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usRealMeta"></span></div>
+      <div id="usRealChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>纳斯达克100（左）</span><span><i style="background:#c8322b"></i>10Y 实际利率（右，%）</span></div>
+      <div class="src">长久期成长股对实际利率最敏感：实际利率快速上行期，纳指相对宽基普遍跑输。</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">风险偏好 · VIX 与 HY 利差</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usRiskMeta"></span></div>
+      <div id="usRiskChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>VIX（左）</span><span><i style="background:#2b5f8a"></i>高收益债 OAS（右，%）</span></div>
+      <div class="src">股市大幅回撤前，信用利差通常先走阔——HY OAS 是比 VIX 更领先的信号。</div>
+    </div>
+  </div>
+
+  <!-- ============ 策略回测 ============ -->
+  <div class="sec-hd"><h2>股票策略 · 10 年回测</h2><span class="hint">价格指数 · 含成本 5bp · 10% 波动率目标 · 信号滞后一日</span></div>
+  <div class="grid g3" id="stockBtCards"></div>
+  <div class="panel pad" style="margin-top:14px">
+    <h3>策略权益曲线（10 年）</h3>
+    <div id="stockEqChart" style="margin-top:10px"></div>
+    <div class="legend"><span><i style="background:#c8322b"></i>美国 · 标普500</span><span><i style="background:#2b5f8a"></i>中国 · 沪深300</span><span><i style="background:#a9812f"></i>香港 · 恒生</span></div>
+  </div>
+  <div class="panel" style="margin-top:14px"><div class="tbl-wrap"><table id="stockBtTable"></table></div></div>
+  <div class="panel pad" style="margin-top:14px">
+    <h3>方法与数据缺口（如实说明）</h3>
+    <ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">
+      <li><b>价格指数</b>：标普500（FRED，恰好 10 年日频）、沪深300 / 中证500 / 创业板 / 上证（新浪全历史）、恒生（新浪）、纳指100 / 道琼斯（FRED）。回测均为<b>价格指数、不含股息</b>——美股股息率约 1.3%、沪深300 约 2.5%，买入持有对照低估了总回报。</li>
+      <li><b>信号</b>：动量（12-1 月）40% + 双均线（50/200）30% + 估值均值回复（3 年对数 z）30%；信号滞后一日，无未来函数。每档仓按 60 日已实现波动率定标到 10% 年化，杠杆上限 2 倍。</li>
+      <li><b>估值</b>：全A 中位 PE-TTM 与沪深300 PE 来自乐咕乐股；CAPE 与 CAPE 盈利收益率 − GS10 来自 Shiller 官方 ie_data（月度，更新至最近一月）；两融余额为中证金融全市场口径。</li>
+      <li><b>数据缺口</b>：美股个股盈利预测（FactSet / 彭博付费）、PE 分位的多空对照（Shiller 数据止于月度）、A股北向资金明细（2024-08 起交易所停止实时披露）、美股 Put/Call 与散户仓位（AAII 已关闭公开接口）、期权隐含偏度——这些暂不可得，未用编造数据填充。</li>
+      <li><b>样本内回测</b>：历史统计不构成未来收益承诺；组合的意义在于给出「何时该承担股票风险」的纪律参照，而非择股。</li>
+    </ul>
+  </div>
+</section>
+
 <footer>
   <div>
     <b style="color:var(--ink2)">GLOBAL MACRO DESK</b> · 与 <a href="../index.html">HK Research Desk</a> ·
@@ -528,6 +656,6 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261205b"></script>
+<script src="./app.js?v=20261205c"></script>
 </body>
 </html>
