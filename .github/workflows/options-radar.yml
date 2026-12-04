@@ -1,0 +1,52 @@
+name: options-radar-data
+
+# Beijing time = UTC+8. Runs hourly from 07:00 to 23:00 CST so that the 08:00
+# check happens on time and later runs can catch the OCC open-interest refresh
+# (published in the US morning, i.e. Beijing evening) and build 30 minutes after.
+on:
+  schedule:
+    - cron: "0 23,0-15 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force a rebuild even if data has not changed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: options-radar-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install --quiet requests pandas openpyxl
+
+      - name: Probe US option feed and build if ready
+        run: python option/scripts/update.py ${{ github.event.inputs.force == 'true' && '--force' || '' }}
+
+      - name: Commit data
+        run: |
+          git config user.name "options-radar-bot"
+          git config user.email "options-radar-bot@users.noreply.github.com"
+          git add option/data
+          if git diff --staged --quiet; then
+            echo "no data change"
+          else
+            git commit -m "data: options radar $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            git push
+          fi
