@@ -1369,6 +1369,8 @@ function switchPage(name){
   const el = $('#p-'+name); if (el) el.classList.add('on');
   if (name === 'wl') renderWL();
   saveUI();
+  // 手动切换页面时清掉 ?c= 深链：否则刷新永远回到旧查询股，忽略用户当前所在的页
+  if (location.search) history.replaceState(null,'', location.pathname);
 }
 $('#nav').addEventListener('click', e=>{
   const b = e.target.closest('button'); if(!b) return;
