@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港股通持股看板 · Southbound Desk</title>
+<meta name="description" content="港股通（南向资金）持股数据看板：个股与GICS分类持仓比例与股价联动、板块意义评估、基于增减持信号的交易建议与回测。">
+<link rel="stylesheet" href="./style.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>港股通持股看板</span></a>
+    <nav id="nav">
+      <a href="#query" class="on">持仓查询</a>
+      <a href="#sig">板块意义</a>
+      <a href="#strategy">策略与回测</a>
+      <a href="#data">数据说明</a>
+    </nav>
+    <div class="sp"></div>
+    <button class="btn" id="btnUpdate">↻ 抓取最新数据</button>
+    <div class="hdmeta" id="hdmeta"></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero" style="padding:22px 0 4px">
+    <div class="kpis" id="kpis"></div>
+    <div class="live" id="live"></div>
+  </div>
+
+  <!-- ============ 01 持仓查询 ============ -->
+  <section id="query">
+    <div class="sh"><span class="en">01 / Holdings Explorer</span><h2>持仓查询 · 个股与 GICS 分类</h2><div class="line"></div></div>
+    <p class="sub">输入个股代码/名称（最多 <b>5</b> 个），或勾选 <b>GICS 一级 / 二级分类</b>（ETF 单列一类）。
+    用滑块控制起始与结束日期，勾选显示<b>港股通持仓比例</b>与<b>对应股价</b>曲线。</p>
+
+    <div class="panel pad">
+      <div class="ctl">
+        <div class="ctl-row">
+          <div class="field grow">
+            <label>个股（代码或名称，回车添加，最多5个）</label>
+            <input id="stockInput" type="text" placeholder="例如 00700 / 腾讯 / 09988 / 美团" autocomplete="off" list="stockList">
+            <datalist id="stockList"></datalist>
+            <div class="chips" id="stockChips"></div>
+          </div>
+        </div>
+
+        <div class="ctl-row two">
+          <div class="field">
+            <label>起始日期：<b class="num" id="dStartLabel">—</b></label>
+            <input id="dStart" type="range" min="0" max="100" value="0">
+          </div>
+          <div class="field">
+            <label>结束日期：<b class="num" id="dEndLabel">—</b></label>
+            <input id="dEnd" type="range" min="0" max="100" value="100">
+          </div>
+        </div>
+
+        <div class="ctl-row two">
+          <div class="field">
+            <label>显示曲线（个股模式）</label>
+            <div class="checks">
+              <label class="ck"><input type="checkbox" id="showRatio" checked> 持仓比例（占已发行股份 %）</label>
+              <label class="ck"><input type="checkbox" id="showPrice" checked> 股价（前复权，右轴）</label>
+            </div>
+          </div>
+          <div class="field">
+            <label>显示曲线（分类模式）</label>
+            <div class="checks">
+              <label class="ck"><input type="checkbox" id="showVal" checked> 港股通持仓市值（亿港元）</label>
+              <label class="ck"><input type="checkbox" id="showFlow" checked> 日净流入（柱，右轴）</label>
+              <label class="ck"><input type="checkbox" id="showOwn"> 加权持仓比例 %</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="ctl-row two">
+          <div class="field">
+            <label>GICS 一级分类（Sector）</label>
+            <div class="checks grid" id="sectorChecks"></div>
+          </div>
+          <div class="field">
+            <label>GICS 二级分类（Industry）<span class="hint">（随一级联动，可选全部）</span></label>
+            <div class="checks grid scroll" id="industryChecks"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="chart" style="height:460px"></div>
+      <div class="note-box" id="chartNote">选择个股或分类后显示图表。</div>
+      <div id="selTable" class="tw"></div>
+    </div>
+  </section>
+
+  <!-- ============ 02 板块意义 ============ -->
+  <section id="sig">
+    <div class="sh"><span class="en">02 / Which Sectors Matter</span><h2>板块意义评估 · 按 GICS 二级行业</h2><div class="line"></div></div>
+    <p class="sub">判断口径：<b>①南向持仓占比</b>（话语权）、<b>②覆盖个股数</b>（持仓比例&gt;1%的家数）、
+    <b>③信号-收益相关</b>（个股 5 日南向增减持与未来 20 日收益的相关系数）、<b>④板块体量</b>。
+    综合评分给出「显著 / 中等 / 较弱」。</p>
+    <div class="panel pad">
+      <div class="tw"><table class="itab" id="sigTable"></table></div>
+      <div class="note-box" id="sigNote"></div>
+    </div>
+  </section>
+
+  <!-- ============ 03 策略与回测 ============ -->
+  <section id="strategy">
+    <div class="sh"><span class="en">03 / Strategy & Backtest</span><h2>交易策略 · 10 条高置信建议</h2><div class="line"></div></div>
+    <p class="sub">信号：<b>过去 1 / 5 / 30 / 90 个交易日</b>的南向<b>增减持幅度</b>（持仓比例变化，pct）。
+    对历史全样本按信号十分位做事件研究，选出区分度最高的信号-期限组合；再按 1d/5d/30d/90d 综合 Z 分挑出当前 10 条建议。</p>
+    <div class="panel pad">
+      <div class="tw"><table class="itab" id="pickTable"></table></div>
+      <div class="note-box" id="pickNote"></div>
+      <div class="igrid" style="margin-top:12px">
+        <div id="btChart" style="height:300px"></div>
+        <div id="btStat" class="ibox"><div class="l">回测摘要</div><div class="v" id="btStatV">—</div><div class="s" id="btStatS"></div></div>
+      </div>
+      <div class="tw" style="margin-top:12px"><table class="itab" id="btTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ 04 数据说明 ============ -->
+  <section id="data">
+    <div class="sh"><span class="en">04 / Data & Update</span><h2>数据说明与增量更新</h2><div class="line"></div></div>
+    <div class="panel pad">
+      <p class="sub" id="dataDesc">
+        <b>数据来源：</b>① <b>HKEX 披露易</b>「沪港通及深港通持股记录按日查询」（<span class="num">2025-12-05</span> 起为全量口径，含 ETF，
+        与中央结算系统 A00003/A00004 日终持股一致）；② <b>东方财富数据中心</b>（<span class="num">2024-12-31</span> ~
+        <span class="num">2025-12-04</span> 补充历史，约 670 只股票口径、不含 ETF，ETF 序列从 2025-12-05 起始）。
+        股价为前复权收盘价（腾讯行情）。持股比例 = 南向持股 ÷ 已发行股份。<br>
+        <b>更新机制：</b>点击右上角「抓取最新数据」，浏览器直接请求东方财富接口抓取最新交易日增量（支持 CORS，无需代理），
+        合并进本地缓存（localStorage）后立即刷新图表；存量数据走本地缓存不重复抓取。ETF 与部分小盘股的最新增量请以 HKEX 口径的下一次全量构建为准。
+      </p>
+      <div class="foldbtn" id="updFold">更新日志 ▾</div>
+      <div id="updLog" style="display:none;margin-top:8px" class="istat"></div>
+    </div>
+  </section>
+
+  <footer>
+    <p>数据仅供研究参考，不构成投资建议。 · HK RESEARCH DESK · 港股通持股看板</p>
+  </footer>
+</div>
+
+<script src="./app.js"></script>
+</body>
+</html>
