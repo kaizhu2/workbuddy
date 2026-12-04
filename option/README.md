@@ -13,15 +13,22 @@ groups**:
 Each group is ranked on its own, so the top 3–5 names of the China session are never
 crowded out by the top 3–5 names of the Nasdaq-100 session. A third, chain-only tier
 (largest US caps + index options) widens the option-chain lookup without joining the
-radar. The page also has a **check-for-updates** button that re-reads `meta.json`,
-compares the HK/US data dates and build stamp, and reloads the payloads in place when
-the nightly job has published something new.
+radar.
+
+The **更新数据** button does not read the committed snapshot — it re-fetches everything
+in the browser (`live.js`): the HKEX daily derivative reports are downloaded and unzipped
+client-side, Nasdaq option chains are pulled per symbol, quotes and daily bars come from
+Tencent, and the whole detector is re-run in JavaScript with the same rules as
+`scripts/build.py`. The header then shows the report date that was actually fetched, not
+the last build stamp. Nasdaq blocks most datacenters, so when the US channel cannot be
+reached that market falls back to the published snapshot and is labelled **快照**
+(the same applies to HK if HKEX is unreachable).
 
 ## What the page does
 
 | Tab | Content |
 | --- | --- |
-| **异动雷达** | The strongest 3–5 names per group: relative option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Group switch (all / China / Nasdaq-100), market and direction filters, and a *检查更新* button. |
+| **异动雷达** | The strongest 3–5 names per group: relative option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Group switch (all / China / Nasdaq-100), market and direction filters, and an *更新数据* button that re-fetches live. |
 | **期权链查询** | Type any covered code or index — `00700`, `9988.HK`, `BABA`, `NVDA`, `HSI`, `NDX`. Four stacked views: ① volume by expiry, ② open interest by expiry, ③ top-10 call / top-10 put contracts by notional, ④ the full strike ladder for the expiry you click. |
 | **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, an old-vs-new comparison of the detector on the same sessions, and the **多空模拟盘** (paper book) — NAV curve, current positions and closed trades. |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
@@ -91,9 +98,10 @@ with the underlying (no option leverage, no theta). The rules are fixed in
 | NAV | `start × (1 + Σ weight × return)`, a fixed-notional attribution book, so re-running a build never double counts a day. |
 
 The ledger is **idempotent per session**: `build.py` opens the day's trades once and
-only re-marks on later runs. The browser re-reads `paper.json` on every load and, on
-the **first 检查更新 click of the day** (tracked in `localStorage`), forces a
-`no-store` refresh and reports the new book in the toast.
+only re-marks on later runs. It is advanced by the nightly build, **not** by the live
+refresh in the browser (the live path only re-scores the radar). The browser re-reads
+`paper.json` on every load and on the **first 更新数据 click of the day** (tracked in
+`localStorage`).
 
 `backtest.py` replays the same rules over the whole event sample and stores the curve
 under `backtest.json → paper`, so the chart has ~13 months of history from day one and
@@ -102,6 +110,49 @@ the live book simply continues from where the replay stopped. That replay is
 
 Because call-heavy flow has historically underperformed (−2.67% excess in the sample),
 most signals land on the short leg, so the book usually carries negative net exposure.
+
+## Live refresh (`live.js`)
+
+| Step | Route | Notes |
+| --- | --- | --- |
+| HK option chains | HKEX `dqeYYMMDD.zip` + `hsio`/`hhio`/`htio`/`mhio` | fetched through a CORS proxy, unzipped with `DecompressionStream('deflate-raw')`, parsed in JS |
+| HK / US quotes | `qt.gtimg.cn` | CORS-open, fetched directly, GBK decoded |
+| HK / US daily bars | `web.ifzq.gtimg.cn` | CORS-open; used for the price chart and the two-week forecast |
+| US option chains | `api.nasdaq.com` | per symbol; IV solved from the mid price |
+| Volume baseline | `data/volhist.json` | 20-session medians, static |
+| Calibration | `data/backtest.json` | static |
+
+HKEX and Nasdaq both refuse cross-origin reads, so the two feeds go through a public
+CORS proxy (corsfix first, then a few fallbacks; the last working one is remembered).
+If you run your own proxy, paste it in **数据与规则 → 实时抓取通道** — it is stored in
+`localStorage` and used first. When the US channel is blocked the radar keeps the
+published US names and marks them **快照**; the chain lookup then reads
+`data/chains/*.json` instead of going live.
+
+Because the two markets are fetched independently, the header reports them separately:
+`港股期权 2026-12-03 实时 · 美股期权 2026-12-02 快照`.
+
+If the public proxies are rate-limited from your network, deploy the 15-line worker
+below (free tier is enough) and paste its URL into **数据与规则 → 实时抓取通道**:
+
+```js
+export default {
+  async fetch(req) {
+    const target = new URL(req.url).searchParams.get("url");
+    if (!target) return new Response("missing url", { status: 400 });
+    const r = await fetch(target, {
+      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+                 "accept": "application/json, text/plain, */*" }
+    });
+    const h = new Headers(r.headers);
+    h.set("access-control-allow-origin", "*");
+    return new Response(r.body, { status: r.status, headers: h });
+  }
+};
+```
+
+The page calls it as `<worker>?url=<encoded target>`, so `{url}` is optional — a plain
+prefix ending in `?url=` works too.
 
 ## Update timing
 
@@ -127,7 +178,7 @@ The backtest refreshes weekly, not daily.
 | Nasdaq-100 membership | Nasdaq `quote/list-type/nasdaq100` |
 | Contract sizes | HKEX *List of Stock Option Classes Available for Trading* (xlsx) |
 | US option chains | Nasdaq public option-chain API; IV solved from mid price with Black-Scholes |
-| Quotes / history | Tencent Finance (HK, adjusted) and Nasdaq historical (US) |
+| Quotes / history | Tencent Finance (HK & US, adjusted daily bars; CORS-open) and Nasdaq historical (US) |
 
 ## Enabling the scheduled refresh
 
