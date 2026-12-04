@@ -15,6 +15,9 @@ import json, os, re, sys, time, argparse, datetime as dt
 import concurrent.futures as cf
 import requests
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hk_official
+
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120", "Referer": "https://quote.eastmoney.com/"}
 
@@ -90,9 +93,16 @@ def get_a_lift(codes, days):
     filt = f"(FREE_DATE>'{today - dt.timedelta(days=1)}')(FREE_DATE<'{today + dt.timedelta(days=days)}')"
     rows, pn = [], 1
     while True:
-        r = requests.get("https://datacenter-web.eastmoney.com/api/data/v1/get", headers={"Referer": "https://data.eastmoney.com/"}, params=dict(
-            sortColumns="FREE_DATE", sortTypes=1, pageSize=500, pageNumber=pn,
-            reportName="RPT_LIFT_STAGE", columns="ALL", source="WEB", client="WEB", filter=filt), timeout=20).json()
+        for attempt in range(3):
+            try:
+                r = requests.get("https://datacenter-web.eastmoney.com/api/data/v1/get", headers={"Referer": "https://data.eastmoney.com/"}, params=dict(
+                    sortColumns="FREE_DATE", sortTypes=1, pageSize=500, pageNumber=pn,
+                    reportName="RPT_LIFT_STAGE", columns="ALL", source="WEB", client="WEB", filter=filt), timeout=30).json()
+                break
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(3)
         res = r.get("result")
         if not res:
             break
@@ -191,14 +201,45 @@ def add_months(d, n):
     day = min(d.day, [31, 29 if y % 4 == 0 and (y % 100 != 0 or y % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1])
     return dt.date(y, m, day)
 
-def get_hk_lockups(ggt, listing, quotes, days):
-    """规则推算: 上市+6个月=基石投资者解禁; 上市+12个月=控股股东/Pre-IPO(PE)股东解禁。
-    若人工校准文件 cache/hk_manual.json 有该股数据则用精确值。"""
+def get_hk_lockups(ggt, listing, quotes, days, official=None):
+    """港股解禁事件, 优先级: 披露易官方禁售承诺(精确) > 人工校准 > 规则推算(+6/12个月)"""
     manual = load_cache("hk_manual.json", 3650) or {}
+    official = official or {}
     today = dt.date.today()
     evs = []
     for s in ggt:
         code = s["code"]
+        q = quotes.get(code) or {}
+        man = manual.get(code, {})
+        if man.get("manualOverride") is False:
+            continue
+        name = s["name"] or q.get("name") or code
+
+        # 1) 官方精确数据: 港交所配发结果公告「禁售承諾」章节
+        off = official.get(code)
+        if off and off.get("events"):
+            for oe in off["events"]:
+                try:
+                    if not (today - dt.timedelta(days=5) <= dt.date.fromisoformat(oe["date"]) <= today + dt.timedelta(days=days)):
+                        continue
+                except Exception:
+                    continue
+                cats = list(dict.fromkeys(oe.get("cat", []))) if isinstance(oe.get("cat"), list) else [oe.get("cat")]
+                holders = oe.get("holders", [])
+                evs.append({
+                    "code": code, "name": name, "date": oe["date"], "listDate": listing.get(code),
+                    "cat": "+".join(cats) or "锁定期届满",
+                    "catKey": ("ipo_corner" if cats == ["IPO基石投资者解禁"] else ("mixed" if len(cats) > 1 else "ipo_holder")),
+                    "market": "hk", "price": q.get("price"), "mcapYi": q.get("mcapYi"),
+                    "sharesWan": round(oe["shares"] / 10000, 1), "est": False,
+                    "ratioTotal": oe.get("pct"),
+                    "mcapWan": round(oe["shares"] / 10000 * q["price"], 1) if q.get("price") else None,
+                    "note": "官方披露: " + "、".join(holders[:4]) + (f" 等{len(holders)}名股东" if len(holders) > 4 else ""),
+                    "source": "港交所披露易配发结果公告",
+                })
+            continue
+
+        # 2) 规则推算 / 人工校准
         ld = listing.get(code)
         if not ld:
             continue
@@ -206,22 +247,18 @@ def get_hk_lockups(ggt, listing, quotes, days):
             ld_ = dt.date.fromisoformat(ld)
         except Exception:
             continue
-        q = quotes.get(code) or {}
-        man = manual.get(code, {})
-        if man.get("manualOverride") is False:
-            continue
         for offset, cat, cat_key in ((6, "IPO基石投资者解禁", "ipo_corner"), (12, "控股股东/PE股东解禁", "ipo_holder")):
             ed = add_months(ld_, offset)
             if not (today - dt.timedelta(days=5) <= ed <= today + dt.timedelta(days=days)):
                 continue
             e = {
-                "code": code, "name": s["name"] or q.get("name") or code, "date": ed.isoformat(), "listDate": ld,
+                "code": code, "name": name, "date": ed.isoformat(), "listDate": ld,
                 "cat": man.get(f"cat{offset}", cat), "catKey": man.get(f"catKey{offset}", cat_key),
                 "market": "hk", "price": q.get("price"), "mcapYi": q.get("mcapYi"),
             }
             if man.get(f"date{offset}"):
                 e["date"] = man[f"date{offset}"]
-            if man.get(f"shares{offset}"):           # 人工校准解禁股数(万股)
+            if man.get(f"shares{offset}"):
                 e["sharesWan"] = man[f"shares{offset}"]
                 e["est"] = bool(man.get(f"est{offset}", False))
                 if q.get("price"):
@@ -299,7 +336,10 @@ def main():
     print(f"[港股通] {len(ggt)} 只")
     listing = get_hk_listing_dates([s["code"] for s in ggt])
     quotes = get_hk_quotes([s["code"] for s in ggt])
-    hk = get_hk_lockups(ggt, listing, quotes, args.window)
+    official = hk_official.fetch_official_lockups(ggt, listing)
+    n_off = sum(1 for v in official.values() if v.get("events"))
+    print(f"[港股官方] {n_off} 只已解析披露易禁售承诺")
+    hk = get_hk_lockups(ggt, listing, quotes, args.window, official)
     print(f"[港股] 解禁事件 {len(hk)} 条")
 
     ndx = get_ndx100()
