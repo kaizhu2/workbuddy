@@ -1238,15 +1238,32 @@
     })();
     $('#rateCmpMeta').textContent = 'LPR ' + nf(c.lpr1, 2) + '% · Fed ' + nf(last('DFEDTARU'), 2) + '%';
 
-    // 中美股指归一化 (近 8 个月)
-    chart($('#eqCmpChart'), {
-      series: [
-        { pts: normPts((S.data.hist || {}).sh000300, 160), color: '#c8322b' },
-        { pts: normPts((S.data.hist || {}).usINX, 160), color: '#2b5f8a' },
-        { pts: normPts((S.data.hist || {}).hkHSI, 160), color: '#a9812f' }
-      ], h: 180, yDec: 2
-    });
-    $('#eqCmpMeta').textContent = '区间: ' + (function () { const h = (S.data.hist || {}).sh000300; return h && h.length ? h[0][0] + ' ~ ' + h[h.length - 1][0] : '—'; })();
+    // 中美股指归一化：优先股票页 10 年周频序列（数据最全版本），快照缺失时回落 160 天日线
+    (function () {
+      const stk = (S.data && S.data.stock) || {};
+      const s3 = (((stk.cn || {}).CN_CSI300) || {}).pts || [];
+      const sp = (((stk.us || {}).US_SP500) || {}).pts || [];
+      const hs = (((stk.cn || {}).CN_HSI) || {}).pts || [];
+      if (s3.length > 100 && sp.length > 100) {
+        chart($('#eqCmpChart'), {
+          series: [
+            { pts: norm100(s3), color: '#c8322b' },
+            { pts: norm100(sp), color: '#2b5f8a' },
+            { pts: norm100(hs), color: '#a9812f' }
+          ], h: 180, yDec: 0
+        });
+        $('#eqCmpMeta').textContent = '10 年周频 · 起点 = 100（股票页数据）';
+      } else {
+        chart($('#eqCmpChart'), {
+          series: [
+            { pts: normPts((S.data.hist || {}).sh000300, 160), color: '#c8322b' },
+            { pts: normPts((S.data.hist || {}).usINX, 160), color: '#2b5f8a' },
+            { pts: normPts((S.data.hist || {}).hkHSI, 160), color: '#a9812f' }
+          ], h: 180, yDec: 2
+        });
+        $('#eqCmpMeta').textContent = '区间: ' + (function () { const h = (S.data.hist || {}).sh000300; return h && h.length ? h[0][0] + ' ~ ' + h[h.length - 1][0] : '—'; })();
+      }
+    })();
 
     // 中美货币增速
     chart($('#m2CmpChart'), {
@@ -1914,6 +1931,8 @@
     try { renderCalendar(); } catch (e) { console.error('cal', e); }
     try { renderBond(); } catch (e) { console.error('bond', e); }
     try { renderStock(); } catch (e) { console.error('stock', e); }
+    try { envSummaries(); } catch (e) { console.error('env', e); }
+    try { renderData(); } catch (e) { console.error('data', e); }
 
     const d = S.data;
     let ageH = null;
@@ -1956,11 +1975,8 @@
       '<div class="note" style="margin-top:10px">' + foot + '</div></div>';
   }
 
-  function renderBond() {
-    if (!S.data || !S.data.bond) return;
-    const c = ctx();
-    const bd = S.data.bond;
-
+  /* 债券结论 + 建议（债券页与数据页共用，阈值与传导规则引擎统一） */
+  function bondViews(c) {
     /* ---- 中国结论 ---- */
     const cnLong = (c.cnM1M2 || 0) < 0 && (c.cnPpi || 0) < 1.5;
     const cn10down = (c.cn10Chg20 || 0) < 0;
@@ -2000,11 +2016,7 @@
       ? '结论：<b>久期顺风，可超配中长端</b>——优先 5-10Y 段；熊陡风险用短端承接，信用债以 IG 为主。'
       : '结论：<b>久期逆风，防守为先</b>——缩至短端 / 浮动利率，等核心 PCE 回到 2.5% 以下或定价缺口转负再拉久期。';
 
-    $('#bondVerdict').innerHTML =
-      bondVerdictCard('中国 · 债券结论', 'CN Duration Call', cnVerdictLines, cnFoot) + ' ' +
-      bondVerdictCard('美国 · 债券结论', 'US Duration Call', usVerdictLines, usFoot);
-
-    /* ---- 投资建议 4-6 张 ---- */
+    /* ---- 投资建议 ---- */
     const advice = [];
     const A = (region, title, dir, txt, trig) => advice.push({ region, title, dir, txt, trig });
     // 中国
@@ -2027,7 +2039,21 @@
     A('美国', '曲线策略', (c.curve || 0) > 0 ? '做陡持有' : '做平',
       '10Y−2Y ' + bpS(c.curve) + '，' + ((c.curve || 0) > 0 ? '正斜率，熊陡风险仍在' : '倒挂，牛陡概率上升'),
       '降息落地 → 转牛陡（2Y 领涨）；拍卖尾部连续走高 → 减长久期');
-    $('#bondSignals').innerHTML = advice.map((a) =>
+    return { cnLines: cnVerdictLines, cnFoot, usLines: usVerdictLines, usFoot, advice,
+      cnLong, usLong, dr7, tp10, tpMean, gap, gauge20, cn10down };
+  }
+
+  function renderBond() {
+    if (!S.data || !S.data.bond) return;
+    const c = ctx();
+    const bd = S.data.bond;
+    const BV = bondViews(c);
+    const { cnLines: cnVerdictLines, cnFoot, usLines: usVerdictLines, usFoot, dr7, tp10, tpMean, gap, gauge20 } = BV;
+
+    $('#bondVerdict').innerHTML =
+      bondVerdictCard('中国 · 债券结论', 'CN Duration Call', cnVerdictLines, cnFoot) + ' ' +
+      bondVerdictCard('美国 · 债券结论', 'US Duration Call', usVerdictLines, usFoot);
+    $('#bondSignals').innerHTML = BV.advice.map((a) =>
       '<div class="panel pad"><div style="display:flex;align-items:center;gap:8px">' +
       (a.region === '中国' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') +
       '<b style="font-size:13px">' + esc(a.title) + '</b>' +
@@ -2243,12 +2269,8 @@
     return pts.map((p) => [p[0], p[1] / b * 100]);
   }
 
-  function renderStock() {
-    if (!S.data || !S.data.stock) return;
-    const c = ctx();
-    const st = S.data.stock;
-
-    /* ---- 中国结论 ---- */
+  /* 股票结论 + 建议（股票页与数据页共用，阈值与传导规则引擎统一） */
+  function equityViews(c) {
     const csi = SSer('cn', 'CN_CSI300') || {};
     const above200Cn = (csi.ma200_gap || 0) > 0;
     const cnErp = slast('cn', 'CN_ERP');
@@ -2256,10 +2278,12 @@
     const cnPeQ = sfld('cn', 'CN_A_PE', 'q10');
     const mg60 = sfld('cn', 'CN_MARGIN', 'chg60');
     const xx = slast('cn', 'CN_XXDP');
-    const cnRiskOn = above200Cn && (c.cnM1M2 || 0) > 0;
+    /* 信用条件与传导规则 cn-credit / cn-m1m2 统一：M1−M2 水平为正 且 社融 3M 脉冲不收缩 */
+    const cnCredit = (c.cnM1M2 || 0) > 0 && (c.cnSrf3m || 0) >= 0;
+    const cnRiskOn = above200Cn && cnCredit;
     const cnLines = [
-      '<b>信用与流动性</b>：M1−M2 <b>' + nf(c.cnM1M2, 1) + 'pp</b>、社融 12M ' + nf(c.cnSrf, 2) + ' 万亿——' +
-      ((c.cnM1M2 || 0) > 0 ? '资金活化在改善，历史上领先 A 股盈利与风险偏好 1–2 个季度；' : '资金活化不足，盈利拐点尚未确认；'),
+      '<b>信用与流动性</b>：M1−M2 <b>' + nf(c.cnM1M2, 1) + 'pp</b>、社融 12M ' + nf(c.cnSrf, 2) + ' 万亿（3 月脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) + '）——' +
+      ((c.cnM1M2 || 0) > 0 ? '资金活化在改善' : '资金活化不足') + ((c.cnSrf3m || 0) >= 0 ? '，信用脉冲未收缩，历史上领先 A 股盈利 1–2 个季度；' : '，且信用脉冲在收缩，盈利拐点尚未确认；'),
       '<b>动量</b>：沪深300 <b>' + nf(csi.last, 0) + '</b>，距 200 日均线 <b>' + pctS(csi.ma200_gap, 1) + '</b>，近 20 日 ' + pctS(csi.r20) +
       ' / 60 日 ' + pctS(csi.r60) + '——' + (above200Cn ? '趋势在中长期均线上方，beta 可持有；' : '趋势在均线下方，防守为主。'),
       '<b>估值</b>：全A 中位 PE <b>' + nf(slast('cn', 'CN_A_PE'), 1) + '倍</b>（10 年 ' + nf(cnPeQ, 0) + '% 分位），' +
@@ -2269,16 +2293,16 @@
       (mg60 > 0 ? '——杠杆资金仍在进场，情绪偏热，注意波动放大。' : '——杠杆在收缩，情绪出清中，往往是底部区域特征。')
     ];
     const cnFoot = cnRiskOn
-      ? '结论：<b>趋势与信用共振，beta 超配</b>——以沪深300 / 港股为核心，创业板作弹性卫星仓；若两融 60 日增量转负则先减弹性仓。'
-      : '结论：<b>趋势与信用未共振，中低仓位</b>——等 M1−M2 回正或指数收回 200 日线上方再加 beta。';
+      ? '结论：<b>趋势 + 信用（M1−M2 与社融脉冲）共振，beta 超配</b>——以沪深300 / 港股为核心，创业板作弹性卫星仓；若两融 60 日增量转负则先减弹性仓。'
+      : '结论：<b>趋势或信用未共振，中低仓位</b>——等 M1−M2 与社融脉冲同向回升、或指数收回 200 日线上方再加 beta。';
 
-    /* ---- 美国结论 ---- */
     const spx = SSer('us', 'US_SP500') || {};
     const above200Us = (spx.ma200_gap || 0) > 0;
     const erpUs = slast('us', 'US_ERP');
     const erpQ = sfld('us', 'US_ERP', 'q10');
     const cape = slast('us', 'US_CAPE');
     const ndxRel = relMom('us', 'US_NDXSPX', 21);
+    /* 风险条件与传导规则 credit 统一：HY OAS 20 日不走阔 */
     const usRiskOn = above200Us && (c.dHy || 0) <= 0;
     const usLines = [
       '<b>贴现率</b>：10Y 实际利率 <b>' + nf(c.real10, 2) + '%</b>（20 日 ' + bpS(c.dReal) + '），纳指/标普 20 日相对 ' + pctS(ndxRel, 1) + '——' +
@@ -2293,24 +2317,24 @@
       ? '结论：<b>趋势 + 信用双确认，beta 持有</b>——宽基为核心；成长/价值再平衡用纳指相对强弱调节，实际利率拐头即减成长。'
       : '结论：<b>趋势或信用有一项破位，降 beta</b>——指数收复 200 日线且 HY 利差重新收窄前，不加仓。';
 
-    $('#stockVerdict').innerHTML =
-      bondVerdictCard('中国 · 股票结论', 'CN Equity Call', cnLines, cnFoot) + ' ' +
-      bondVerdictCard('美国 · 股票结论', 'US Equity Call', usLines, usFoot);
+    /* 港股条件与传导规则 cn-us-spread 统一：利差 20 日方向 + 水平 */
+    const hsi = SSer('cn', 'CN_HSI') || {};
+    const hsiAbove = (hsi.ma200_gap || 0) > 0;
+    const spreadNarrowing = (c.cnSpread20 || 0) > 0;
+    const hkDir = hsiAbove && (spreadNarrowing || (c.cnSpread || 0) > -200) ? '超配'
+      : (hsiAbove || spreadNarrowing) ? '标配' : '低配';
 
-    /* ---- 投资建议 6 张 ---- */
     const advice = [];
     const A = (region, title, dir, txt, trig) => advice.push({ region, title, dir, txt, trig });
-    // 中国
     A('中国', '大盘 β（沪深300）', cnRiskOn ? '超配' : above200Cn ? '标配' : '低配',
-      '距 200 日线 ' + pctS(csi.ma200_gap, 1) + ' / M1−M2 ' + nf(c.cnM1M2, 1) + 'pp / 风险溢价 ' + nf(cnErp, 2) + '%',
-      'M1−M2 回正且站上 200 日线 → 加仓；跌破 200 日线 3% 或两融骤降 → 降档');
+      '距 200 日线 ' + pctS(csi.ma200_gap, 1) + ' / M1−M2 ' + nf(c.cnM1M2, 1) + 'pp / 社融 3M 脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) + ' / 风险溢价 ' + nf(cnErp, 2) + '%',
+      'M1−M2 与社融脉冲同向回升且站上 200 日线 → 加仓；跌破 200 日线 3% 或两融骤降 → 降档');
     A('中国', '风格：大盘 vs 小盘', (xx !== null && relMom('cn', 'CN_XXDP', 42) > 0) ? '小盘弹性' : '大盘价值',
       '创业板/沪深300 ' + nf(xx, 3) + '（20 日 ' + pctS(relMom('cn', 'CN_XXDP', 21), 1) + '），小盘占优' + (relMom('cn', 'CN_XXDP', 42) > 0 ? '延续' : '减弱'),
       '风险溢价 < 20% 分位且两融 60 日增 > 800 亿 → 收敛小盘；剪刀差再走阔 → 回到小盘');
-    A('中国', '港股（恒生）', (SSer('cn', 'CN_HSI') && SSer('cn', 'CN_HSI').ma200_gap > 0 && (c.cnSpread || 0) > -300) ? '超配' : '标配',
-      '恒生距 200 日线 ' + pctS((SSer('cn', 'CN_HSI') || {}).ma200_gap, 1) + '，中美利差 ' + bpS(c.cnSpread) + ' / USDCNY ' + nf(c.cny, 4),
-      '利差收窄至 −200bp 内且人民币企稳 → 外资回流弹性最大；利差再走深 → 回 A 股');
-    // 美国
+    A('中国', '港股（恒生）', hkDir,
+      '恒生距 200 日线 ' + pctS(hsi.ma200_gap, 1) + '，中美利差 ' + bpS(c.cnSpread) + '（20 日 ' + bpS(c.cnSpread20) + '）/ USDCNY ' + nf(c.cny, 4),
+      '利差收窄至 −200bp 内且人民币企稳 → 外资回流弹性最大；利差 20 日重新走阔 → 回 A 股');
     A('美国', '大盘 β（标普500）', usRiskOn ? '超配' : above200Us ? '标配' : '低配',
       '距 200 日线 ' + pctS(spx.ma200_gap, 1) + ' / ERP ' + nf(erpUs, 2) + '%（' + nf(erpQ, 0) + '% 分位）/ VIX ' + nf(c.vix, 1),
       'ERP 升破 60% 分位 → 定投加仓；跌破 200 日线且 HY 利差 > 420bp → 降 beta');
@@ -2320,7 +2344,21 @@
     A('美国', '防守与对冲', (c.dHy || 0) > 15 ? '对冲优先' : (c.vix < 16 ? '标配卫星仓' : '正常'),
       'VIX ' + nf(c.vix, 1) + ' / HY OAS ' + nf(c.hy * 100, 0) + 'bp（20 日 ' + bpS(c.dHy) + '）',
       'HY OAS 走破 400bp → 降 beta 至低配；VIX < 14 时可卖波动率增强收益');
-    $('#stockSignals').innerHTML = advice.map((a) =>
+    return { cnLines, cnFoot, usLines, usFoot, advice, cnRiskOn, usRiskOn, hkDir,
+      csi, above200Cn, cnErp, cnErpQ, cnPeQ, mg60, xx, spx, above200Us, erpUs, erpQ, cape, ndxRel };
+  }
+
+  function renderStock() {
+    if (!S.data || !S.data.stock) return;
+    const c = ctx();
+    const st = S.data.stock;
+    const V = equityViews(c);
+    const { csi, cnErp, cnErpQ, cnPeQ, mg60, xx, spx, erpUs, erpQ, cape, ndxRel } = V;
+
+    $('#stockVerdict').innerHTML =
+      bondVerdictCard('中国 · 股票结论', 'CN Equity Call', V.cnLines, V.cnFoot) + ' ' +
+      bondVerdictCard('美国 · 股票结论', 'US Equity Call', V.usLines, V.usFoot);
+    $('#stockSignals').innerHTML = V.advice.map((a) =>
       '<div class="panel pad"><div style="display:flex;align-items:center;gap:8px">' +
       (a.region === '中国' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') +
       '<b style="font-size:13px">' + esc(a.title) + '</b>' +
@@ -2581,6 +2619,270 @@
     });
   }
 
+  /* ---------- 环境速览（中国 / 美国页顶部） ---------- */
+  function envSummaries() {
+    const c = ctx();
+    const li = (t, v) => '<li><b>' + t + '</b>' + v + '</li>';
+    /* 中国 */
+    if ($('#cnEnv')) {
+      const issues = [];
+      if ((c.cnPpi || 0) < 0) issues.push('<b>工业品通缩</b>：PPI ' + nf(c.cnPpi, 1) + '%，企业盈利的名义增速被压制，实际利率被动偏高——这是当前中国定价的第一矛盾。');
+      if ((c.cnM1M2 || 0) < 0) issues.push('<b>资金活化不足</b>：M1−M2 ' + nf(c.cnM1M2, 1) + 'pp，资金沉淀在定期与理财，宽货币向宽信用的传导尚未完成。');
+      if ((c.cnPmi || 50) < 50) issues.push('<b>生产端收缩</b>：制造业 PMI ' + nf(c.cnPmi, 1) + ' 在荣枯线下，政策预期比基本面更重要。');
+      if ((c.cnSpread || 0) < -250) issues.push('<b>外资约束</b>：中美 10Y 利差 ' + bpS(c.cnSpread) + ' 深度倒挂，外资持有人民币资产的利差补偿要求高，弹性集中在港股。');
+      if ((c.cnSrf3m || 0) < 0) issues.push('<b>信用脉冲回落</b>：社融 3 月增量 ' + nf(c.cnSrf3m, 2) + ' 万亿，融资需求偏弱，指数级行情需要外生驱动。');
+      if (!issues.length) issues.push('主要矛盾缓解：增长、通胀、信用读数未触发典型问题阈值，关注数据边际变化。');
+      $('#cnEnv').innerHTML = '<div style="display:flex;align-items:baseline;gap:10px"><h3 style="margin:0">当前宏观环境</h3>' +
+        '<span class="tag line">客观速览 · 读数驱动</span></div>' +
+        '<div class="grid g2" style="margin-top:10px;gap:14px"><ul style="margin:0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">' +
+        li('增长：', 'GDP 同比 <b>' + nf(c.cnGdp, 1) + '%</b>，制造业 PMI <b>' + nf(c.cnPmi, 1) + '</b>（非制造业 ' + nf(c.cnPmiN, 1) + '），工业增加值 ' + nf(c.cnIp, 1) + '%，社零 ' + nf(c.cnRetail, 1) + '%') +
+        li('通胀：', 'CPI 同比 <b>' + nf(c.cnCpi, 1) + '%</b>，PPI 同比 <b>' + nf(c.cnPpi, 1) + '%</b>，CPI−PPI 剪刀差 ' + nf(c.cnCpiPpi, 1) + 'pp') +
+        li('信用与货币：', '社融 12M 滚动 <b>' + nf(c.cnSrf, 2) + ' 万亿</b>（3 月脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) + '），M1 ' + nf(c.cnM1, 1) + '% / M2 ' + nf(c.cnM2, 1) + '%') +
+        li('政策与外部：', 'LPR 1Y <b>' + nf(c.lpr1, 2) + '%</b> / 5Y ' + nf(c.lpr5, 2) + '%，中债 10Y ' + nf(c.cn10, 2) + '%，中美利差 ' + bpS(c.cnSpread) + '，USDCNY ' + nf(c.cny, 4)) +
+        '</ul><ul style="margin:0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">' +
+        '<li style="list-style:none;margin-left:-16px;font-weight:700;color:var(--ink)">当前面临的问题</li>' +
+        issues.map((x) => '<li>' + x + '</li>').join('') + '</ul></div>';
+    }
+    /* 美国 */
+    if ($('#usEnv')) {
+      const issues = [];
+      if ((c.corePce || 0) > 2.5) issues.push('<b>通胀黏性</b>：核心 PCE ' + nf(c.corePce, 2) + '% 仍在目标上方，「通胀已解决」的叙事不成立，限制长端下行空间与降息节奏。');
+      if ((c.dReal || 0) > 0) issues.push('<b>贴现率压力</b>：10Y 实际利率 ' + nf(c.real10, 2) + '%（20 日 ' + bpS(c.dReal) + '）仍处高位，长久期资产估值受压。');
+      if ((c.dHy || 0) > 0) issues.push('<b>信用边际收紧</b>：HY OAS 20 日走阔 ' + bpS(c.dHy) + '，风险预算在收缩，股市的领先预警。');
+      if ((c.unrate || 0) > 4.2) issues.push('<b>就业走弱</b>：失业率 ' + nf(c.unrate, 1) + '%、非农 3M 均值偏弱，衰退交易随时可能被数据点燃。');
+      if ((c.curve || 0) > 50) issues.push('<b>期限溢价抬升</b>：10Y−2Y ' + bpS(c.curve) + '，长端在定价财政与供给，熊陡对成长股不友好。');
+      if (!issues.length) issues.push('主要矛盾缓解：增长、通胀、信用读数未触发典型问题阈值，关注数据边际变化。');
+      $('#usEnv').innerHTML = '<div style="display:flex;align-items:baseline;gap:10px"><h3 style="margin:0">当前宏观环境</h3>' +
+        '<span class="tag line">客观速览 · 读数驱动</span></div>' +
+        '<div class="grid g2" style="margin-top:10px;gap:14px"><ul style="margin:0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">' +
+        li('增长与就业：', '实际 GDP 环比折年 <b>' + nf(c.gdp, 1) + '%</b>，非农月增 ' + nf(c.pay, 0) + 'k，失业率 <b>' + nf(c.unrate, 1) + '%</b>，WEI ' + nf(c.wei, 2) + '%') +
+        li('通胀：', '核心 PCE <b>' + nf(c.corePce, 2) + '%</b>，核心 CPI ' + nf(c.coreCpi, 2) + '%，10Y 盈亏平衡 ' + nf(c.be10, 2) + '%，5Y5Y 远期 ' + nf(c.fwd, 2) + '%') +
+        li('政策与流动性：', 'EFFR <b>' + nf(c.effr, 2) + '%</b>，SOFR−IORB ' + bpS(c.sofrIorb) + '，净流动性 ' + nf(c.nl, 2) + ' 万亿（4 周 ' + sign(c.nl4w) + nf(c.nl4w, 2) + '），曲线 10-2 ' + bpS(c.curve)) +
+        li('信用：', 'HY OAS <b>' + nf(c.hy * 100, 0) + 'bp</b>（20 日 ' + bpS(c.dHy) + '），IG ' + nf(c.ig * 100, 0) + 'bp，NFCI ' + nf(c.nfci, 2)) +
+        '</ul><ul style="margin:0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">' +
+        '<li style="list-style:none;margin-left:-16px;font-weight:700;color:var(--ink)">当前面临的问题</li>' +
+        issues.map((x) => '<li>' + x + '</li>').join('') + '</ul></div>';
+    }
+  }
+
+  /* ---------- 数据页 ---------- */
+  const stTagCls = { ok: 'up', proxy: 'gold', gap: '' };
+  function stTag(s) { return '<span class="tag ' + stTagCls[s] + '">' + (s === 'ok' ? '已接入' : s === 'proxy' ? '代理' : '缺口') + '</span>'; }
+  function dRow(freq, name, val, chg, why, state, note) {
+    return '<tr><td class="mut" style="white-space:nowrap;font-size:11px">' + freq + '</td>' +
+      '<td><b style="font-size:12.5px">' + esc(name) + '</b>' + (note ? '<div class="sub2" style="text-transform:none;letter-spacing:0">' + esc(note) + '</div>' : '') + '</td>' +
+      '<td class="num" style="white-space:nowrap">' + (val || '<span class="mut">—</span>') + '</td>' +
+      '<td class="num" style="white-space:nowrap">' + (chg || '<span class="mut">—</span>') + '</td>' +
+      '<td class="mut" style="font-size:11.5px;line-height:1.6;min-width:220px">' + esc(why) + '</td>' +
+      '<td style="white-space:nowrap">' + stTag(state) + '</td></tr>';
+  }
+  function dGroup(label) {
+    return '<tr><td colspan="6" style="background:var(--bg2);font-weight:700;font-size:11.5px;letter-spacing:.5px;padding:7px 12px">' + label + '</td></tr>';
+  }
+
+  function stockRows(c) {
+    const V = equityViews(c);
+    const mg20 = sfld('cn', 'CN_MARGIN', 'chg20');
+    const rows = [];
+    const R = (...a) => rows.push(dRow(...a));
+    R('每日', '中美主要股指成交额 / 换手率', null, null,
+      '成交额是增量资金入场的确认信号；换手率历史分位是情绪温度计，极端换手往往出现在阶段顶底', 'gap', '腾讯行情含成交量字段，接入前不参与信号');
+    R('每日', '两融余额变化', nf(slast('cn', 'CN_MARGIN'), 0) + ' 亿',
+      '20 日 ' + sign(mg20) + nf(mg20, 0) + ' 亿 · 60 日 ' + sign(V.mg60) + nf(V.mg60, 0) + ' 亿',
+      '杠杆资金快速进场 = 情绪过热、波动放大；骤降 = 强平去杠杆，对应急跌阶段', 'ok');
+    R('每日', '北向 / 南向流向', null, null,
+      '外资流向是 A/H 定价的边际变量，北向骤出常领先指数破位', 'gap', '北向 2024-08 起交易所停止实时披露；南向可由港交所日报跟踪');
+    (function () {
+      const p = SPts('us', 'VIXCLS', 22);
+      const d = p.length > 21 ? p[p.length - 1][1] - p[0][1] : null;
+      R('每日', 'VIX / MOVE', 'VIX ' + nf(last('VIXCLS'), 2), bpS(d),
+        'VIX 高位 = 对冲比下跌贵之前先减仓；MOVE 是债市波动率，决定久期策略的执行成本', 'proxy', 'MOVE 指数无免费源，未接入');
+    })();
+    R('每日', 'USDCNH 与中美利差', 'USDCNY ' + nf(c.cny, 4), '利差 20 日 ' + bpS(c.cnSpread20),
+      '汇率与利差约束外资风险预算：利差收窄 + 人民币企稳 = 外资回流窗口（港股弹性最大）', 'ok');
+    R('每日', '涨停 / 跌停家数与市场广度', null, null,
+      '广度领先指数：指数新高而广度收缩 = 涨行情尾声；跌停潮 = 流动性冲击信号', 'gap');
+    R('每周', '盈利修正广度', null, null, '上修家数占比是盈利周期最直接的读数，领先 EPS 一至两个月', 'gap');
+    R('每周', 'EPFR 全球资金流向', null, null, '全球基金在中美权益的配置变化，外资回流的先行确认', 'gap');
+    R('每周', '对冲基金杠杆报告', null, null, 'GS PB 杠杆等高频杠杆数据，拥挤去化阶段波动放大', 'gap');
+    R('每周', 'AH 溢价', null, null, '溢价走阔 = A 股情绪相对更贵，收敛常由 H 股补涨驱动；是两地配置的比价锚', 'gap', '恒生 AH 溢价指数可从恒指公司官网获取，待接入');
+    (function () {
+      const dp = D('core_pce_yoy'), cp = D('cpi_yoy');
+      R('每月', 'CPI / PPI / PCE',
+        '美核心 PCE ' + nf(c.corePce, 2) + '% · 中 CPI ' + nf(c.cnCpi, 1) + '% / PPI ' + nf(c.cnPpi, 1) + '%',
+        '美核心 PCE 前值 ' + (dp ? nf(dp.prev, 2) + '%' : '—'),
+        '通胀决定政策空间：PPI 通缩利好中债久期；美通胀黏性压制成长股估值', 'ok');
+    })();
+    R('每月', '社融 / M1 / M2', '社融 12M ' + nf(c.cnSrf, 2) + ' 万亿 · M1−M2 ' + nf(c.cnM1M2, 1) + 'pp',
+      'M1−M2 前值 ' + nf(c.cnM1M2Prev, 1) + 'pp',
+      '中国资产最重要的领先指标组合：社融拐点领先盈利 1–2 个季度，M1−M2 领先风险偏好', 'ok');
+    R('每月', '非农 / JOLTS', '非农月增 ' + nf(c.pay, 0) + 'k · JOLTS ' + nf(last('JTSJOL'), 0) + 'k',
+      '非农前值 ' + nf(c.payPrev, 0) + 'k',
+      '就业决定美联储路径：走弱 = 久期与黄金受益；过强 = 降息预期收敛', 'ok');
+    (function () {
+      R('每月', 'PMI（中美）', '中国制造业 ' + nf(c.cnPmi, 1) + ' · 费城联储 ' + nf(last('GACDFSA066MSFRBPHI'), 1),
+        '中国 3M 均值 ' + nf(c.cnPmi3, 1),
+        '环比扩散指数，50 为荣枯线；美国 ISM 不再免费，用地区联储景气替代', 'proxy', 'ISM 自 2016 年起不免费开放');
+    })();
+    R('每月', '工业企业利润', null, null, '盈利周期的月度确认，与社融脉冲互相验证', 'gap', 'AKShare 有免费接口，待接入');
+    R('每月', '仓位拥挤度复核', null, null, '基金仓位 / 融资买入占比分位，拥挤交易是回撤的放大器', 'gap');
+    R('每季', '财报季 beat rate / guidance', null, null, '超预期比例与指引方向决定盈利因子的有效性', 'gap');
+    R('每季', '基金持仓', null, null, '公募重仓集中度是拥挤度与反弹弹性的来源', 'gap');
+    R('每季', 'GDP', '中 ' + nf(c.cnGdp, 1) + '% · 美（环比折年）' + nf(c.gdp, 1) + '%', null,
+      '增长的根本锚，决定利率中枢与盈利趋势', 'ok');
+    (function () {
+      const xxr = relMom('cn', 'CN_XXDP', 21), nxr = relMom('us', 'US_NDXSPX', 21);
+      R('每季', '风格因子归因（代理）',
+        '创业板/沪深300 20 日 ' + pctS(xxr, 1) + ' · 纳指/标普 20 日 ' + pctS(nxr, 1),
+        null, '用大小盘与成长/宽基相对强弱代理风格轮动的方向', 'proxy', '完整多因子归因需要收益分解数据');
+    })();
+    R('事件', 'FOMC / 政治局会议 / 中央经济工作会议', 'FOMC 见日历页 ★★★', null,
+      '政策事件决定利率与风偏的方向性跳变；国内会议无固定日程，需手动跟踪', 'proxy', '日历页含预测值；国内会议日程手动维护');
+    R('事件', '关税与出口管制', null, null, '直接影响出口链盈利与供应链溢价，事件驱动型重定价', 'gap', '手动跟踪');
+    R('事件', '指数调仓（沪深300 / 标普）', null, null, '调仓日的被动资金流会造成尾盘异动与相关股跳空', 'gap', '指数公司公告手动跟踪');
+    R('事件', '重大解禁', null, null, '解禁市值 / 流通市值比高的个股，事件前出现折价与缩量', 'gap');
+    return rows;
+  }
+
+  function bondRows(c) {
+    const BV = bondViews(c);
+    const rows = [];
+    const R = (...a) => rows.push(dRow(...a));
+    (function () {
+      const off = (BV.dr7 != null && c.lpr1 != null) ? (BV.dr7 - c.lpr1) * 100 : null;
+      R('每日', 'DR007 / SOFR vs 政策利率偏离',
+        'DR007 ' + nf(BV.dr7, 2) + '% vs LPR ' + nf(c.lpr1, 2) + '% · SOFR−IORB ' + bpS(c.sofrIorb),
+        'DR007 − LPR ' + bpS(off),
+        '资金利率低于政策锚 = 银间流动性充裕，carry 支撑短端；回购利差转正 = 准备金稀缺的早期信号', 'ok');
+    })();
+    R('每日', '国债期货基差', null, null, '基差走阔 = 套保盘拥挤或交割压力，是现券情绪的影子指标', 'gap', 'T 系列 / CME 无免费历史');
+    R('每日', 'MOVE 指数', null, null, '债市波动率决定久期策略的执行成本与做市商存货风险', 'gap');
+    R('每日', '中美 10Y 利差', bpS(c.cnSpread), '20 日 ' + bpS(c.cnSpread20),
+      '人民币资产的外部贴现率：深度倒挂约束外资买债与股票估值', 'ok');
+    R('每日', 'USDCNH', 'USDCNY ' + nf(c.cny, 4), '20 日 ' + pctS(c.cny20, 2),
+      '汇率贬值压力 = 中债的外部约束（外资要求更高补偿）；企稳 = 境外增持窗口', 'ok');
+    R('每周', 'NCD 净融资', null, null, '1Y NCD 利率与净融资是银行负债端压力的高频读数，领先存单利率与短端', 'gap');
+    (function () {
+      const aucs = (S.data.bond || {}).auctions || [];
+      const notes = aucs.filter((a) => a.type !== 'Bill');
+      const avg = notes.length ? (notes.slice(0, 12).reduce((x, a) => x + a.btc, 0) / Math.min(12, notes.length)) : null;
+      R('每周', '国债拍卖结果', notes.length ? 'Note/Bond BTC ' + nf(avg, 2) + ' · 拍卖 ' + aucs.length + ' 次（近3月）' : null, null,
+        'bid-to-cover < 2.4 = 需求偏弱，尾部连续走高是供给压力的早期信号', 'ok');
+    })();
+    R('每周', 'CFTC 仓位', null, null, '期货非商业净多头是趋势拥挤度与反向信号的来源', 'gap');
+    R('每周', '理财 / 债基申赎估算', null, null, '赎回负反馈是信用债流动性冲击的主通道（2022-11 复盘）', 'gap', 'NCD 价格与破净率可作代理，待接入');
+    (function () {
+      const dp = D('core_pce_yoy');
+      R('每月', 'CPI / PPI / PCE', '美核心 PCE ' + nf(c.corePce, 2) + '% · 中 PPI ' + nf(c.cnPpi, 1) + '%',
+        '美核心 PCE 前值 ' + (dp ? nf(dp.prev, 2) + '%' : '—'),
+        '通胀路径决定政策空间：PPI 通缩 = 中国久期顺风；美通胀黏性 = 美债久期逆风', 'ok');
+    })();
+    R('每月', '社融 / 信贷', '社融 12M ' + nf(c.cnSrf, 2) + ' 万亿（3 月脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) + '）', null,
+      '宽信用启动 = 久期逆风 + 信用利差压缩；信用停滞 = 资金淤积银行间', 'ok');
+    R('每月', '非农 / JOLTS', '非农月增 ' + nf(c.pay, 0) + 'k · JOLTS ' + nf(last('JTSJOL'), 0) + 'k', '前值 ' + nf(c.payPrev, 0) + 'k',
+      '就业决定美联储路径，进而决定美债短端与曲线形态', 'ok');
+    (function () {
+      R('每月', 'PMI（中美）', '中国制造业 ' + nf(c.cnPmi, 1) + ' · 费城联储 ' + nf(last('GACDFSA066MSFRBPHI'), 1), null,
+        '增长动能的最早月度读数；美国用地区联储替代 ISM', 'proxy', 'ISM 不再免费开放');
+    })();
+    (function () {
+      const tic = (S.data.bond || {}).tic || {};
+      const cnV = tic['中国'] && tic['中国'].vals;
+      R('每月', '外资托管变动', cnV ? '中国大陆持美债 ' + nf(cnV[0], 0) + ' 十亿美元（TIC）' : null,
+        cnV && cnV[1] ? '环比 ' + sign(cnV[0] - cnV[1]) + nf(Math.abs(cnV[0] - cnV[1]), 1) : null,
+        '外资边际减持会给长端供给压力；中债托管明细（中债登 / 上清所）暂未接入', 'proxy', 'TIC 滞后约 2 周');
+    })();
+    R('每季', 'GDP', '中 ' + nf(c.cnGdp, 1) + '% · 美（环比折年）' + nf(c.gdp, 1) + '%', null,
+      '决定政策利率中枢与再融资规模', 'ok');
+    R('每季', '再融资声明（Refunding）', null, null, '发行结构与增量的公告日是长端供给重定价的事件窗口', 'gap', 'Treasury 官网手动跟踪');
+    R('每季', '货政报告（央行 / 美联储）', null, null, '措辞变化（如「资金空转」「更加注重利率风险」）是政策转向的最早文本信号', 'gap', '手动跟踪');
+    R('每季', 'LDI / 险资久期变化', null, null, '负债端久期扩张会放大长端波动（英国 2022-09 LDI 危机复盘）', 'gap');
+    R('事件', 'FOMC', '日历页 ★★★（含点阵图 / 发布会）', null, '利率路径重定价的核心事件，会前降杠杆', 'proxy');
+    R('事件', '政治局会议 / 中央经济工作会议', null, null, '国内政策基调的最高频确认，决定宽信用预期的方向', 'gap', '无固定发布日程，手动跟踪');
+    R('事件', '债务上限', null, null, 'X-date 临近 = TGA 消耗（短端流动性宽松）+ 重启后供给冲击', 'gap', '手动跟踪');
+    R('事件', '重大供给公告', null, null, '增发 / 新券种公告直接抬升期限溢价', 'gap', '手动跟踪');
+    return rows;
+  }
+
+  function renderData() {
+    if (!S.data) return;
+    const c = ctx();
+    const tbl = (rows) => '<thead><tr><th>频率</th><th>指标</th><th class="num">最新读数</th><th class="num">变化</th><th>对资产定价的含义</th><th>状态</th></tr></thead><tbody>' +
+      rows.join('') + '</tbody>';
+    if ($('#stkDataTable')) $('#stkDataTable').innerHTML = tbl(stockRows(c));
+    if ($('#bndDataTable')) $('#bndDataTable').innerHTML = tbl(bondRows(c));
+
+    /* 观点（与债券 / 股票页同一规则引擎） */
+    const EV = equityViews(c);
+    const BV = bondViews(c);
+    if ($('#stkDataView')) {
+      $('#stkDataView').innerHTML =
+        bondVerdictCard('中国 · 股票观点', 'CN Equity Call', EV.cnLines, EV.cnFoot) + ' ' +
+        bondVerdictCard('美国 · 股票观点', 'US Equity Call', EV.usLines, EV.usFoot);
+    }
+    if ($('#bndDataView')) {
+      $('#bndDataView').innerHTML =
+        bondVerdictCard('中国 · 债券观点', 'CN Duration Call', BV.cnLines, BV.cnFoot) + ' ' +
+        bondVerdictCard('美国 · 债券观点', 'US Duration Call', BV.usLines, BV.usFoot);
+    }
+
+    /* 边际变化的影响 */
+    if ($('#stkDataChg')) {
+      const mg20 = sfld('cn', 'CN_MARGIN', 'chg20');
+      const m1d = isNum(c.cnM1M2) && isNum(c.cnM1M2Prev) ? c.cnM1M2 - c.cnM1M2Prev : null;
+      const items = [
+        isNum(m1d) ? '<b>M1−M2 剪刀差环比 ' + sign(m1d) + nf(m1d, 1) + 'pp</b>（前值 ' + nf(c.cnM1M2Prev, 1) + '）→ ' +
+          (m1d > 0 ? '资金活化在边际改善，A 股风险偏好的领先变量往上，小盘与成长弹性先受益。' : '资金继续沉淀，风偏修复缺乏货币面支撑，红利与短债的相对优势延续。') : null,
+        (c.cnSrf3m != null) ? '<b>社融 3 月脉冲 ' + sign(c.cnSrf3m) + nf(c.cnSrf3m, 2) + ' 万亿</b> → ' +
+          (c.cnSrf3m > 0 ? '信用扩张验证中，盈利预期上调的概率上升，顺周期与银行占优。' : '信用收缩，指数级行情缺乏盈利驱动，久期与红利占优。') : null,
+        isNum(mg20) ? '<b>两融余额 20 日 ' + sign(mg20) + nf(mg20, 0) + ' 亿</b> → ' +
+          (mg20 > 800 ? '杠杆资金加速进场，情绪偏热：弹性仓波动放大，注意涨停潮后的均值回归。' : mg20 > 0 ? '杠杆温和回升，情绪修复但未过热。' : '杠杆在收缩，情绪出清中——历史上急跌后的底部区域多伴随该特征。') : null,
+        '<b>A股风险溢价 ' + nf(EV.cnErp, 2) + '%（10 年 ' + nf(EV.cnErpQ, 0) + '% 分位）</b> → ' +
+          (EV.cnErpQ < 30 ? '股债性价比处于历史舒适区，分位再往下是加仓 A 股的高胜率区间。' : EV.cnErpQ > 70 ? '股票相对债券已不便宜，边际买入的资金要求更高的盈利证据。' : '中性区间，方向由信用脉冲决定。'),
+        '<b>美股风险溢价 ' + nf(EV.erpUs, 2) + '%（10 年 ' + nf(EV.erpQ, 0) + '% 分位）</b> → ' +
+          (EV.erpUs < 0 ? '盈利收益率低于无风险利率：安全垫为负，任何盈利下修都会直接打击估值，控制回撤优先于追收益。' : '溢价尚为正，估值靠增长消化，实际利率的方向是关键变量。'),
+        '<b>纳指/标普 20 日 ' + pctS(EV.ndxRel, 1) + '，实际利率 20 日 ' + bpS(c.dReal) + '</b> → ' +
+          ((EV.ndxRel > 0) === (c.dReal < 0) ? '相对强弱与贴现率方向自洽，成长/宽基的配比可维持。' : '相对强弱与贴现率方向背离，说明风格由盈利或拥挤度驱动——此状态不可持续，提前调仓。')
+      ].filter(Boolean);
+      $('#stkDataChg').innerHTML = '<ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px;line-height:1.95;color:var(--ink2)">' +
+        items.map((x) => '<li>' + x + '</li>').join('') + '</ul>';
+    }
+    if ($('#bndDataChg')) {
+      const off = (BV.dr7 != null && c.lpr1 != null) ? (BV.dr7 - c.lpr1) * 100 : null;
+      const items = [
+        '<b>中债 10Y 20 日 ' + bpS(c.cn10Chg20) + '</b> → ' +
+          ((c.cn10Chg20 || 0) < 0 ? '国内贴现率下行，久期策略产生资本利得，成长股与高股息同时受益。' : '长端在给政策转向或供给定价，久期策略防守，信用债优于利率债。'),
+        isNum(off) ? '<b>DR007 − LPR = ' + bpS(off) + '</b> → ' +
+          (off < -60 ? '资金利率显著低于政策锚，银行间淤积，短端 carry 稳定、加杠杆套息的空间大。' : off > 0 ? '资金面贴住或紧于政策锚，宽松有边界，短端防守为主。' : '资金面中性，曲线策略看脉冲数据。') : null,
+        '<b>中美利差 20 日 ' + bpS(c.cnSpread20) + '</b> → ' +
+          ((c.cnSpread20 || 0) > 0 ? '倒挂收窄：外资买债与股票的约束同时缓解，汇率企稳形成双击窗口。' : '倒挂加深：外资要求更高补偿，人民币资产整体承压，港股弹性最大也最敏感。'),
+        isNum(BV.gauge20) ? '<b>流动性水位计 20 日 ' + sign(BV.gauge20) + nf(BV.gauge20, 2) + ' 万亿</b> → ' +
+          (BV.gauge20 > 0 ? '准备金水位回升，回购与国债市场无压力，久期策略的融资成本稳定。' : '水位在消耗，若逼近 3 万亿需警惕 2019-09 / 2023-03 式的流动性事件传导到长端。') : null,
+        '<b>市场定价缺口 ' + nf(BV.gap, 2) + 'pp</b> → ' +
+          (BV.gap < -0.15 ? '市场定价未来宽松：若通胀继续回落则兑现，久期有资本利得期权；若数据反弹则有回吐风险。' : BV.gap > 0.15 ? '市场定价紧缩：久期风险大于收益，浮息与短端占优。' : '定价与政策一致，久期方向跟随数据增量。'),
+        '<b>HY OAS 20 日 ' + bpS(c.dHy) + '</b> → ' +
+          ((c.dHy || 0) > 0 ? '信用利差走阔：信用债先于利率债定价风险，投资级优先、下沉暂停。' : '信用环境友好，利差仍有压缩空间，但收窄至历史低分位后应兑现而非加仓。')
+      ].filter(Boolean);
+      $('#bndDataChg').innerHTML = '<ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px;line-height:1.95;color:var(--ink2)">' +
+        items.map((x) => '<li>' + x + '</li>').join('') + '</ul>';
+    }
+  }
+
+  function bindData() {
+    const btn = $('#dataRefresh');
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      btn.classList.add('spin'); btn.disabled = true;
+      try {
+        const before = S.data && S.data.updated_utc;
+        await loadData(true);
+        if (S.data.updated_utc !== before) { renderAll(); toast('数据已更新 · ' + S.data.updated_cn); }
+        else toast('已是最新快照 · ' + (S.data.updated_cn || ''));
+      } catch (err) { toast('刷新失败：' + err.message); }
+      finally { btn.classList.remove('spin'); btn.disabled = false; }
+    });
+  }
+
   async function loadData(bust) {
     const r = await fetch('./data.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('data.json ' + r.status);
@@ -2635,6 +2937,7 @@
   async function boot() {
     bindNav();
     bindCalendar();
+    bindData();
     if (location.hash) go(location.hash.slice(1));
     $('#refresh').addEventListener('click', () => refresh(true));
     try {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
-<link rel="stylesheet" href="./styles.css?v=20261205c">
+<link rel="stylesheet" href="./styles.css?v=20261205d">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -21,6 +21,7 @@
       <button data-p="tx">传导 · 交易</button>
       <button data-p="bond">债券</button>
       <button data-p="stock">股票</button>
+      <button data-p="data">数据</button>
       <button data-p="cal">日历</button>
     </nav>
     <div class="hd-r">
@@ -89,8 +90,8 @@
 
   <div class="sec-hd">
     <h2>今日交易建议 · 中国</h2>
-    <span class="hint">由规则引擎在实时读数上推演，按强度排序</span>
-    <span class="right"><a href="#" data-goto="tx">查看完整传导 →</a></span>
+    <span class="hint">由规则引擎在实时读数上推演，按强度排序；与债券 / 股票页结论同源</span>
+    <span class="right"><a href="#" data-goto="bond">债券回测 →</a> · <a href="#" data-goto="stock">股票回测 →</a> · <a href="#" data-goto="tx">完整传导 →</a></span>
   </div>
   <div class="grid g3" id="cnSignals"></div>
   <div class="sec-hd"><h2>今日交易建议 · 美国</h2><span class="hint">同一引擎，美国读数</span></div>
@@ -151,6 +152,8 @@
   <p class="sub">官方口径的增长（GDP / PMI / 工业增加值 / 社零）、通胀（CPI / PPI 与剪刀差）、
     信用与货币（社融、M1、M2 及 M1−M2 剪刀差）、政策利率（LPR、中债 2Y/10Y/30Y）与<b>中美利差</b>。
     中国资产的定价核心是<b>信用脉冲</b>与<b>流动性</b>：社融增速拐点通常领先 A 股盈利 1–2 个季度，M1−M2 剪刀差领先风险偏好。</p>
+
+  <div class="panel pad" id="cnEnv"></div>
 
   <div class="grid g4" id="cnGroCards"></div>
   <div class="grid g2" style="margin-top:14px">
@@ -216,6 +219,8 @@
   <p class="sub">增长（实际 GDP、非农、失业率、初请、JOLTS、地区联储景气、WEI）、通胀（CPI / 核心 PCE / 盈亏平衡 / 5Y5Y）、
     流动性（政策利率、SOFR−IORB、美债曲线、美联储净流动性、信用利差、NFCI）。
     <b>PMI 说明</b>：ISM 自 2016 年起不再免费开放，这里用纽约 / 费城 / 达拉斯联储制造业指数与 CFNAI、WEI 作为等价的景气替代。</p>
+
+  <div class="panel pad" id="usEnv"></div>
 
   <div class="sec-hd"><h2>增长与就业</h2><span class="hint">GDP 为环比折年，非农为月度新增</span></div>
   <div class="grid g4" id="groCards"></div>
@@ -646,6 +651,52 @@
   </div>
 </section>
 
+<!-- ==================== 数据 ==================== -->
+<section class="page" id="p-data">
+  <h1>数据 · 监测清单与观点</h1>
+  <p class="sub">按<b>频率分层</b>的股票与债券监测框架：每日盯资金与价格、每周盯流向与持仓、每月盯宏观与盈利、每季盯财报与增长、事件驱动盯政策。
+    已接入本看板数据源的指标<b>自动填入最新读数与变化</b>；公开免费渠道暂时拿不到的如实标注为「缺口」，<b>不用编造数据填充</b>。
+    表后给出当前资产观点（与债券 / 股票页结论同源）与边际变化的影响。</p>
+
+  <div class="panel pad" style="margin-bottom:14px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="tag up">已接入</span><span class="mut" style="font-size:11.5px">本看板数据源，读数自动更新</span>
+      <span class="tag gold" style="margin-left:8px">代理</span><span class="mut" style="font-size:11.5px">用可得序列近似</span>
+      <span class="tag" style="margin-left:8px">缺口</span><span class="mut" style="font-size:11.5px">免费公开渠道暂不可得</span>
+      <button class="btn" id="dataRefresh" style="margin-left:auto" title="重新拉取 data.json 快照">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3.5-7.1"/><path d="M21 3v6h-6"/></svg>
+        <span>更新数据</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ============ 股票 ============ -->
+  <div class="sec-hd"><h2>股票 · 监测清单</h2><span class="hint">频率分层：每日 → 每周 → 每月 → 每季 → 事件</span></div>
+  <div class="panel"><div class="tbl-wrap"><table id="stkDataTable"></table></div></div>
+
+  <div class="sec-hd"><h2>股票 · 当前观点与边际变化</h2><span class="hint">与股票页结论同源，由同一规则引擎生成</span></div>
+  <div class="grid g2" id="stkDataView"></div>
+  <div class="panel pad" style="margin-top:14px"><h3>边际变化的影响</h3><div id="stkDataChg"></div></div>
+
+  <!-- ============ 债券 ============ -->
+  <div class="sec-hd"><h2>债券 · 监测清单</h2><span class="hint">频率分层：每日 → 每周 → 每月 → 每季 → 事件</span></div>
+  <div class="panel"><div class="tbl-wrap"><table id="bndDataTable"></table></div></div>
+
+  <div class="sec-hd"><h2>债券 · 当前观点与边际变化</h2><span class="hint">与债券页结论同源，由同一规则引擎生成</span></div>
+  <div class="grid g2" id="bndDataView"></div>
+  <div class="panel pad" style="margin-top:14px"><h3>边际变化的影响</h3><div id="bndDataChg"></div></div>
+
+  <div class="panel pad" style="margin-top:14px">
+    <h3>使用说明</h3>
+    <ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">
+      <li><b>读数列</b>：已接入指标显示最新值与 20 日（日频）或上期（月频）变化；月度数据在发布日之前显示的是上一期，注意与日历页的发布时间对照。</li>
+      <li><b>缺口处理</b>：北向资金（2024-08 起交易所停止实时披露）、EPFR 流向、CFTC 持仓、MOVE 指数、NCD 净融资、理财申赎等免费渠道不可得——缺口行给出了可替代的免费替代路径，接入前不参与信号计算。</li>
+      <li><b>事件行</b>：FOMC / 非农 / 中国 PMI 等可从日历页获取带预测值的时间表；政治局会议、中央经济工作会议等无固定发布日程，需手动跟踪。</li>
+      <li><b>观点更新</b>：观点由规则引擎在最新读数上重新计算，点「更新数据」重新拉取快照（服务端数据每日构建，日内刷新主要更新实时报价）。</li>
+    </ul>
+  </div>
+</section>
+
 <footer>
   <div>
     <b style="color:var(--ink2)">GLOBAL MACRO DESK</b> · 与 <a href="../index.html">HK Research Desk</a> ·
@@ -656,6 +707,6 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261205c"></script>
+<script src="./app.js?v=20261205d"></script>
 </body>
 </html>
