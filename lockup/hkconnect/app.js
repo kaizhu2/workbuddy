@@ -436,7 +436,7 @@ function renderFlow() {
     <td class="${cls(o.ir5)}">${(o.ir5 > 0 ? "+" : "") + fmtN(o.ir5, 1)} 亿</td>
     <td>${fmtN(o.ival, 0)}</td>
     <td class="${cls(o.icum)}">${o.icum > 0 ? "净流入" : o.icum < 0 ? "净流出" : "持平"}</td></tr>`);
-    parts.push(`<tr class="subrow" data-for="${o.k}" style="display:${exp ? "" : "none"}"><td colspan="7"><div class="subwrap">${exp ? subHtml(o, lvl, i1) : ""}</div></td></tr>`);
+    parts.push(`<tr class="subrow" data-for="${o.k}" style="display:${exp ? "" : "none"}"><td colspan="7"><div class="subwrap">${exp ? subHtml(o, lvl, i0, i1) : ""}</div></td></tr>`);
   });
   $("flowTable").innerHTML = `<table class="itab"><thead><tr><th>${lvl === 2 ? "GICS 二级行业" : "GICS 一级行业"}</th><th>一级</th><th>窗口累计净流入</th><th>占全体比例</th><th>近5日净流入</th><th>期末持仓市值(亿)</th><th>方向</th></tr></thead><tbody>${parts.join("")}</tbody>
     <tfoot><tr><td colspan="2">全体合计（${list.length} 个${lvl === 2 ? "二级" : "一级"}行业${lvl === 1 ? " + ETF" : ""}）</td><td class="${cls(total)}"><b>${(total > 0 ? "+" : "") + fmtN(total, 0)} 亿</b></td><td>100%</td><td colspan="3">窗口 ${x[0]} ~ ${x[x.length - 1]} · 净流入天数 ${fmtN(inDays / valid.length * 100, 0)}%</td></tr></tfoot></table>`;
@@ -444,7 +444,7 @@ function renderFlow() {
 
 /* ---------- 行业展开: 成分明股明细 ---------- */
 const expandedInds = new Set();
-function industryStocks(level, key, i1) {
+function industryStocks(level, key, i0, i1) {
   const arr = [];
   stockMeta.forEach(m => {
     const hit = level === 1 ? m.s === key : m.i === key;
@@ -460,16 +460,21 @@ function industryStocks(level, key, i1) {
       held = si * pi / 1e8;
       if (ri > 0) mc = held / (ri / 100);   // 总市值 = 南向持股/持仓比例 × 价格
     }
-    arr.push({ c: m.c, n: m.n, r: ri, mc, held });
+    // 窗口累计净流入 = Σ Δ持股数 × 当日收盘价 (与全市场口径一致)
+    let wf = 0;
+    for (let i = Math.max(1, i0); i <= i1; i++) {
+      if (s[i] && p[i] && s[i - 1] !== null && s[i - 1] !== undefined) wf += (s[i] - (s[i - 1] || 0)) * p[i] / 1e8;
+    }
+    arr.push({ c: m.c, n: m.n, r: ri, mc, held, wf });
   });
   arr.sort((a, b) => (b.mc === null ? -1 : b.mc) - (a.mc === null ? -1 : a.mc));
   return arr;
 }
-function subHtml(o, level, i1) {
-  const stocks = industryStocks(level, o.k, i1);
+function subHtml(o, level, i0, i1) {
+  const stocks = industryStocks(level, o.k, i0, i1);
   if (!stocks.length) return '<span class="hint">无成分股</span>';
-  return `<table class="itab"><thead><tr><th>简称</th><th>代码</th><th>港股通持仓比例</th><th>总市值(亿港元)</th><th>持仓市值(亿)</th></tr></thead><tbody>` +
-    stocks.map(x => `<tr><td>${x.n}</td><td class="num">${x.c}</td><td>${x.r === null ? "—" : fmtN(x.r, 2) + "%"}</td><td>${x.mc === null ? "—" : fmtN(x.mc, 0)}</td><td>${x.held === null ? "—" : fmtN(x.held, 1)}</td></tr>`).join("") +
+  return `<table class="itab"><thead><tr><th>简称</th><th>代码</th><th>港股通持仓比例</th><th>窗口累计净流入(亿)</th><th>总市值(亿港元)</th><th>持仓市值(亿)</th></tr></thead><tbody>` +
+    stocks.map(x => `<tr><td>${x.n}</td><td class="num">${x.c}</td><td>${x.r === null ? "—" : fmtN(x.r, 2) + "%"}</td><td class="${cls(x.wf)}"><b>${(x.wf > 0 ? "+" : "") + fmtN(x.wf, 1)}</b></td><td>${x.mc === null ? "—" : fmtN(x.mc, 0)}</td><td>${x.held === null ? "—" : fmtN(x.held, 1)}</td></tr>`).join("") +
     `</tbody></table>`;
 }
 
