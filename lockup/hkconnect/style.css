@@ -62,9 +62,24 @@ section{margin:34px 0 44px}
 .panel .field label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bottom:6px}
 .panel .field label b{color:var(--ink)}
 .hint{font-weight:400;color:var(--ink3)}
-#stockInput{width:100%;max-width:520px;font-size:14px;padding:9px 12px;border:1px solid var(--line);
-  border-radius:9px;background:#fbfcfd;outline:none}
-#stockInput:focus{border-color:var(--blue);background:#fff}
+/* 个股输入区 — 视觉焦点 */
+.panel .field.stock-field{background:#f2f7fb;border:1px solid #cbdcea;border-radius:11px;
+  padding:12px 14px 14px;box-shadow:inset 0 1px 0 #fff}
+.panel .field.stock-field>label{display:flex;align-items:center;gap:9px;font-size:13px;
+  color:var(--ink);font-weight:700;margin-bottom:9px}
+.panel .field.stock-field>label::before{content:"";width:4px;height:15px;border-radius:2px;background:var(--blue)}
+.stock-hint{font-size:11.5px;color:var(--ink3);font-weight:500;letter-spacing:.2px}
+#stockInput{width:100%;max-width:100%;font-size:15px;font-weight:600;padding:10px 14px;
+  border:1.5px solid #b3c8d9;border-radius:9px;background:#fff;outline:none;color:var(--ink);
+  transition:border-color .15s,box-shadow .15s}
+#stockInput:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,95,138,.15)}
+#stockInput::placeholder{color:#a9b2bc;font-weight:400}
+#stockChips .chip{background:#e8f1f8;border:1px solid #c0d7ea;color:var(--blue);
+  border-radius:8px;padding:5px 11px;font-size:12.5px;font-weight:700}
+#stockChips .chip .x:hover{color:var(--up)}
+/* 图表空态收起，避免筛选区与提示之间大片空白 */
+#chart{height:460px;transition:height .15s}
+#chart.empty{height:0;margin:0;overflow:hidden}
 .panel .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;min-height:8px}
 .chip{display:inline-flex;align-items:center;gap:7px;background:#eef3f8;border:1px solid #d7e3ee;
   border-radius:8px;padding:4px 10px;font-size:12.5px;font-weight:600}
@@ -73,6 +88,9 @@ section{margin:34px 0 44px}
 input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
 .panel .checks{display:flex;gap:6px 14px;flex-wrap:wrap}
 .panel .checks.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px}
+/* 固定列数: auto-fill 在外层 grid 行高内在计算下会塌缩成1列, 产生大片隐形空白 */
+#sectorChecks{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:560px){#sectorChecks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .panel .checks.grid.scroll{max-height:180px;overflow:auto;border:1px solid var(--line2);border-radius:9px;padding:8px 10px}
 .panel .checks.grid.scroll .ck{white-space:normal;line-height:1.45}
 .panel .ck{font-size:12.5px;color:var(--ink2);display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}

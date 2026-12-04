@@ -331,9 +331,11 @@ function renderChart() {
   } else {
     $("chartNote").textContent = "在上方输入个股代码或勾选分类后显示图表。";
     chart.clear();
+    $("chart").classList.add("empty");
     renderSelTable();
     return;
   }
+  $("chart").classList.remove("empty");
   chart.setOption({
     backgroundColor: "transparent",
     animation: false,
@@ -345,6 +347,7 @@ function renderChart() {
     dataZoom: [{ type: "inside" }],
     series,
   }, true);
+  chart.resize();
   renderSelTable();
 }
 
@@ -808,7 +811,11 @@ function initNav() {
   });
   initStockInput(); initCategoryChecks(); initSliders();
   const restored = restoreState();
-  stateReady = true; saveState();
+  stateReady = true;
+  // 首次打开（无历史查询）默认加载 00700 腾讯控股，避免图表区空白
+  if (!restored && !picked.length && !sectorsSel.size && !industriesSel.size && metaFor("00700")) picked = ["00700"];
+  renderChips();
+  saveState();
   renderKPI(); renderChart(); renderFlow();
   if (restored) toast("已恢复上次的查询内容");
 })();

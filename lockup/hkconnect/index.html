@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>港股通持股看板 · 南向数据</title>
 <meta name="description" content="港股通（南向资金）数据看板：个股与GICS分类持仓比例与股价联动、板块意义评估。">
-<link rel="stylesheet" href="./style.css?v=8">
+<link rel="stylesheet" href="./style.css?v=9">
 <link rel="stylesheet" href="../../common.css">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
@@ -45,8 +45,8 @@
     <div class="panel pad">
       <div class="ctl">
         <div class="ctl-row">
-          <div class="field grow">
-            <label>个股（代码或名称，回车添加，最多5个）</label>
+          <div class="field grow stock-field">
+            <label>个股<span class="stock-hint">输入代码或名称，回车添加 · 最多 5 个</span></label>
             <input id="stockInput" type="text" placeholder="例如 00700 / 腾讯 / 09988 / 美团" autocomplete="off" list="stockList">
             <datalist id="stockList"></datalist>
             <div class="chips" id="stockChips"></div>
@@ -94,7 +94,7 @@
         </div>
       </div>
 
-      <div id="chart" style="height:460px"></div>
+      <div id="chart"></div>
       <div class="note-box" id="chartNote">选择个股或分类后显示图表。</div>
       <div id="selTable" class="tw"></div>
 
@@ -157,7 +157,7 @@
   </footer>
 </div>
 
-<script src="./app.js?v=8"></script>
+<script src="./app.js?v=9"></script>
 <script src="../../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../../nav-edit.js" defer></script>
