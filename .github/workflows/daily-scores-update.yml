@@ -51,7 +51,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "无增量，跳过提交"
           else
-            git commit -m "scores: weekly update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            git commit -m "scores: daily update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
             # 与其他 workflow 可能并发提交，先 rebase 再推，失败重试一次
             git fetch origin main
             git rebase origin/main || { git rebase --abort; exit 1; }
