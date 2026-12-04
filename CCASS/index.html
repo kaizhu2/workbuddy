@@ -39,24 +39,25 @@ h2{font-size:17px;margin:0 0 4px} h3{font-size:14px;margin:0 0 8px}
 .btn:disabled{opacity:.5;cursor:wait}
 section{margin-top:26px}
 table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{border-bottom:1px solid #eef1f4;padding:7px 9px;text-align:right}
+th,td{border-bottom:1px solid #eef1f4;padding:6px 8px;text-align:right}
 th{background:#f2f5f8;font-size:12px;color:var(--ink2)}
 td:first-child,th:first-child{text-align:left}
 tr:hover td{background:#f8fafb}
-.nowrap th,.nowrap td{white-space:nowrap}
-.tblwrap{overflow:auto;max-height:640px;border:1px solid #eef1f4;border-radius:8px}
+.tblwrap{overflow-x:hidden;max-height:640px;border:1px solid #eef1f4;border-radius:8px}
 .tblwrap th{position:sticky;top:0;z-index:2}
-/* 看板最后一列(主要转移构成)保证宽度, 不被其他列挤压 */
-#dash-table th:last-child,#dash-table td:last-child{min-width:380px;max-width:520px}
-.badge{display:inline-block;min-width:52px;text-align:center;font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px}
+/* 看板: 紧凑布局, 无横向滚动 */
+#dash-table{font-size:12.5px}
+#dash-table th,#dash-table td{white-space:nowrap}
+#dash-table th:last-child,#dash-table td:last-child{white-space:normal;min-width:300px}
+#dash-table .dname{max-width:150px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
+.badge{display:inline-block;min-width:46px;text-align:center;font-size:12px;font-weight:700;padding:2px 7px;border-radius:6px}
 .b-long{background:rgba(200,50,43,.1);color:var(--long)}
 .b-short{background:rgba(31,138,95,.1);color:var(--short)}
 .b-neu{background:#eef1f4;color:var(--ink3)}
-.tag2{display:inline-block;font-size:11px;padding:2px 7px;border-radius:5px;background:#f0f2f5;color:var(--ink2);margin:1px 2px 1px 0;font-weight:600}
+.tag2{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;background:#f0f2f5;color:var(--ink2);margin:1px 2px 1px 0;font-weight:600}
 .tag2.warn{background:#fdecea;color:#b03a2e;border:1px dashed #e6a89f}
-.tag2.big{background:#fdf6e7;color:#a9812f}
 .tag2.ok{background:#e8f5ee;color:#1f8a5f}
-.scorebar{position:relative;width:110px;height:8px;background:#eceff2;border-radius:4px;display:inline-block;vertical-align:middle}
+.scorebar{position:relative;width:86px;height:8px;background:#eceff2;border-radius:4px;display:inline-block;vertical-align:middle}
 .scorebar i{position:absolute;top:0;height:100%;border-radius:4px}
 .sc-l{left:50%;background:var(--long)} .sc-s{right:50%;background:var(--short)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
@@ -68,6 +69,16 @@ tr:hover td{background:#f8fafb}
 .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .ctl input[type=text]{height:32px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px;padding:0 10px;width:220px}
 .ctl select{height:32px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px}
+/* TOP20 波动参与者卡片 */
+.top20{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px;margin-bottom:14px}
+.pcard{background:#fbfcfd;border:1px solid var(--line);border-radius:10px;padding:10px 13px;cursor:pointer;transition:border-color .15s}
+.pcard:hover{border-color:var(--blue)}
+.pcard.on{border-color:var(--gold);background:#fdf9ef}
+.pcard .rk{font-size:11px;color:var(--ink3);font-weight:700}
+.pcard .nm{font-size:12.5px;font-weight:700;color:var(--ink);margin:2px 0 4px;line-height:1.35}
+.pcard .nm:hover{color:var(--blue)}
+.pcard .row{font-size:12px;display:flex;justify-content:space-between;gap:6px}
+.hold-panel{border:1px solid var(--gold);background:#fffdf5;border-radius:10px;padding:14px 16px;margin-bottom:14px}
 footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
 </style>
 </head>
@@ -89,6 +100,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 <section class="card pad">
   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
     <h2 style="margin:0">① 最新异动看板</h2>
+    <span class="mut" style="font-size:12px">市值 ≥100亿港元</span>
     <span class="mut" style="font-size:12px" id="sort-note"></span>
     <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
       <label style="font-size:12px;color:var(--ink3)">排序：
@@ -100,12 +112,12 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
     </span>
   </div>
   <div class="status" id="refresh-status"></div>
-  <div class="tblwrap"><table class="nowrap" id="dash-table"></table></div>
+  <div class="tblwrap"><table id="dash-table"></table></div>
 </section>
 
 <section class="card pad">
   <h2>② 参与者转移风格表（2016–2025 十年）</h2>
-  <div style="overflow:auto"><table class="nowrap" id="style-table"></table></div>
+  <div style="overflow:auto"><table id="style-table"></table></div>
 </section>
 
 <section class="card pad">
@@ -113,12 +125,19 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="kpis" id="ls-kpis"></div>
   <div id="chart-ls" style="height:360px"></div>
   <h3 style="margin-top:18px">逐年稳定性（2016–2025）</h3>
-  <div style="overflow:auto"><table class="nowrap" id="yearly-table"></table></div>
+  <div style="overflow:auto"><table id="yearly-table"></table></div>
   <div class="note" id="ls-note"></div>
 </section>
 
 <section class="card pad">
-  <h2>④ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
+  <h2>④ 焦点：造成波动最大的 20 位参与者</h2>
+  <p class="mut" style="font-size:12px;margin:0 0 12px">按其大额进出后标的平均波动幅度排名 · <b style="color:var(--ink)">点击名称查看当前持仓</b></p>
+  <div class="top20" id="top20"></div>
+  <div class="hold-panel" id="hold-panel" style="display:none"></div>
+</section>
+
+<section class="card pad">
+  <h2>⑤ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
   <div class="ctl">
     <input type="text" id="part-q" placeholder="搜索参与者名称…" oninput="renderParts()">
     <label style="font-size:12px;color:var(--ink3)">事件方向：
@@ -138,7 +157,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
     </label>
   </div>
   <div class="status" id="parts-count"></div>
-  <div class="tblwrap"><table class="nowrap" id="parts-table"></table></div>
+  <div class="tblwrap"><table id="parts-table"></table></div>
 </section>
 
 <footer>
@@ -154,6 +173,10 @@ const T2N = {brok:"券商", cust:"托管/银行", oth:"个人/其他", cc:"HKSCC
 function typeName(k){ return String(k).replace(/brok|cust|oth|cc/g, m=>T2N[m]||m); }
 const fmt = (bp,d=2)=> bp==null||!isFinite(bp) ? "—" : (bp>=0?"+":"")+(bp/100).toFixed(d);
 const fmtT = t => (t==null||!isFinite(t)) ? "—" : t.toFixed(1);
+const PART_NAMES = D.part_names||{};
+const PART_SIG = D.part_sig||{};
+const pname = pid => (PART_NAMES[String(pid)]||"").slice(0,16);
+const MCAP_MIN = 1e10;  // 100亿港元
 
 /* ================= ① 看板 ================= */
 let DASH = (D.dash||[]).map(d=>({...d}));
@@ -161,29 +184,27 @@ function scoreBadge(s){
   const c = s>=25?["b-long","偏多"]:(s<=-25?["b-short","偏空"]:["b-neu","观望"]);
   return `<span class="badge ${c[0]}">${c[1]}</span>`;
 }
-function scoreBar(s){
+function scoreCell(s){
   const w = Math.min(Math.abs(s),100)/2;
   const cls = s>=0?"sc-l":"sc-s";
-  return `<span class="scorebar"><i class="${cls}" style="width:${w}%"></i></span> <b class="mono ${s>=0?'pos':'neg'}" style="font-size:12px">${s>=0?'+':''}${s.toFixed(0)}</b>`;
+  return `<span class="scorebar"><i class="${cls}" style="width:${w}%"></i></span> <b class="mono ${s>=0?'pos':'neg'}" style="font-size:12px">${s>=0?'+':''}${s.toFixed(0)}</b> ${scoreBadge(s)}`;
 }
 function renderDash(){
   const mode = document.getElementById("sel-sort").value;
   document.getElementById("sort-note").textContent = mode==="mv"
-    ? "按异动涉及市值（|Δ持股|×实时现价）降序" : "按多空分数降序";
+    ? "按异动涉及市值降序" : "按多空分数降序";
   const rows = [...DASH].sort((a,b)=> mode==="mv" ? (b.mv_changed||0)-(a.mv_changed||0) : b.score-a.score);
-  let html = `<tr><th># / 代码 / 名称</th><th>异动市值</th><th>占总市值</th><th>当日净变动</th><th>多空分数</th><th>建议</th><th>标注</th><th style="text-align:left">主要转移构成</th></tr>`;
-  rows.forEach((d,i)=>{
+  let html = `<tr><th>代码 / 名称</th><th>异动市值 · 占比</th><th>当日净变动</th><th>多空分数 / 建议</th><th>标注</th><th style="text-align:left">主要转移构成</th></tr>`;
+  rows.forEach(d=>{
     const pct = d.mktcap? (d.mv_changed/d.mktcap*100) : 0;
     const det = (d.detail||[]).map(r=>
-      `<div>${typeName(r.kind)} <span class="mono">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</span>${(r.bp!=null)?` <span class="mut">(${fmt(r.bp,0)}bp)</span>`:""}</div>`).join("");
-    html += `<tr><td><b class="mono">${d.code}</b> ${(d.name||"").slice(0,16)}</td>
-      <td class="mono">${d.mv_changed?((d.mv_changed/1e8).toFixed(2)+"亿"):"—"}</td>
-      <td class="mono">${pct?pct.toFixed(2)+"%":"—"}</td>
+      `<div>${(r.src==="具名")?'<span class="tag2 ok" title="具名参与者历史风格">★</span> ':''}${r.kind} <span class="mono">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</span> <b class="mono ${r.bp>=0?'pos':'neg'}" style="font-size:11px">${r.bp>=0?'+':''}${r.bp.toFixed(0)}bp</b></div>`).join("");
+    html += `<tr><td><b class="mono">${d.code}</b> <span class="dname" title="${d.name||""}">${(d.name||"").slice(0,12)}</span></td>
+      <td class="mono">${d.mv_changed?((d.mv_changed/1e8).toFixed(2)+"亿"):"—"}${pct?` · ${(pct).toFixed(2)}%`:""}</td>
       <td class="mono ${d.chg_net>=0?'pos':'neg'}">${(d.chg_net!=null)?((d.chg_net*100).toFixed(2)+"%"):"—"}</td>
-      <td>${scoreBar(d.score)}</td>
-      <td>${scoreBadge(d.score)}</td>
-      <td>${(d.tags||[]).map(t=>`<span class="tag2 ${t.includes('解禁')?'warn':(t.includes('大额')?'big':'')}">${t.includes('解禁')?'⚠ ':''}${t}</span>`).join("")}</td>
-      <td style="text-align:left;white-space:normal;font-size:12px">${det}</td></tr>`;
+      <td>${scoreCell(d.score)}</td>
+      <td>${(d.tags||[]).map(t=>`<span class="tag2 ${t.includes('净转入')?'warn':''}">${t}</span>`).join("")||"—"}</td>
+      <td style="text-align:left;font-size:12px">${det}</td></tr>`;
   });
   document.getElementById("dash-table").innerHTML = html;
   document.getElementById("asof").textContent = D.asof;
@@ -212,6 +233,7 @@ function parseBigchangesHTML(html){
     const chg = parseFloat(tds[4]);
     if(!isFinite(chg)) continue;
     ev.push({code:tds[1].padStart(5,"0"), name:tds[2].split(":")[0],
+             pid: pm?parseInt(pm[1]):null,
              ptype: window.PART_MAP[pm?parseInt(pm[1]):null]||"oth", chg:chg/100});
   }
   return {asof, ev};
@@ -226,43 +248,61 @@ function buildDashFromEvents(asof, ev, quotes){
     const tot = g.reduce((s,x)=>s+Math.abs(x.chg),0);
     if(tot>3) continue;
     const q = quotes[c]||{};
-    if(!isFinite(q.price)||!isFinite(q.mcap)) continue;
+    if(!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN) continue;   // 仅保留>=100亿
     const issued = q.mcap/q.price;
     const sell = g.filter(x=>x.chg<0).sort((a,b)=>a.chg-b.chg);
     const buy  = g.filter(x=>x.chg>0).sort((a,b)=>b.chg-a.chg);
-    const srem = sell.map(x=>({p:x.ptype, v:-x.chg}));
-    const remb = buy.map(x=>({p:x.ptype, v:x.chg}));
+    const srem = sell.map(x=>({p:x.pid, t:x.ptype, n:(pname(x.pid)||x.ptype).slice(0,14), v:-x.chg}));
+    const remb = buy.map(x=>({p:x.pid, t:x.ptype, n:(pname(x.pid)||x.ptype).slice(0,14), v:x.chg}));
     const detail=[]; let num=0, den=0;
     let si=0, bi=0;
     while(si<srem.length&&bi<remb.length){
       const amt = Math.min(srem[si].v, remb[bi].v);
       if(amt>0){
-        const st = sm[srem[si].p+"→"+remb[bi].p];
-        if(st){ const w=amt*Math.tanh(amt/0.01); num+=st.mean_bp*Math.tanh(amt/0.01)*w; den+=w;
-          detail.push({kind:srem[si].p+"→"+remb[bi].p+" 转移对", rel:amt, bp:st.mean_bp}); }
+        // 具名参与者历史风格优先: 卖方(净转出后) + 买方(净买入后) 取均值; 否则类型风格
+        const sS = srem[si].p!=null && PART_SIG[srem[si].p] && PART_SIG[srem[si].p].s;
+        const sB = remb[bi].p!=null && PART_SIG[remb[bi].p] && PART_SIG[remb[bi].p].b;
+        let bpv=null, src="类型", kind;
+        if(sS||sB){
+          bpv = ((sS?sS[0]:0)+(sB?sB[0]:0)) / ((sS?1:0)+(sB?1:0));
+          src = "具名"; kind = `${srem[si].n} → ${remb[bi].n}`;
+        }else{
+          const st = sm[srem[si].t+"→"+remb[bi].t];
+          if(st){ bpv = st.mean_bp; kind = `${srem[si].t}→${remb[bi].t}`; }
+        }
+        if(bpv!=null){ const w=amt*Math.tanh(amt/0.01); num+=bpv*Math.tanh(amt/0.01)*w; den+=w;
+          detail.push({kind, rel:amt, bp:bpv, src}); }
       }
       srem[si].v-=amt; remb[bi].v-=amt;
       if(srem[si].v<=1e-9)si++; if(remb[bi].v<=1e-9)bi++;
     }
-    srem.forEach(x=>{ if(x.v>=0.0025){ const st=sm[x.p]||sm[x.p+"→外部"];
-      if(st){ const w=x.v*Math.tanh(x.v/0.01); num+=st.mean_bp*Math.tanh(x.v/0.01)*w; den+=w;
-        detail.push({kind:x.p+"→外部 净转出CCASS", rel:x.v, bp:st.mean_bp}); } }});
+    srem.forEach(x=>{ if(x.v>=0.0025){
+      let bpv=null, src="类型", kind;
+      const sS = x.p!=null && PART_SIG[x.p] && PART_SIG[x.p].s;
+      if(sS){ bpv=sS[0]; src="具名"; kind=`${x.n} 净转出CCASS`; }
+      else{ const st = sm[x.t]||sm[x.t+"→外部"]; if(st){ bpv=st.mean_bp; kind=`${x.t}→外部 净转出CCASS`; } }
+      if(bpv!=null){ const w=x.v*Math.tanh(x.v/0.01); num+=bpv*Math.tanh(x.v/0.01)*w; den+=w;
+        detail.push({kind, rel:x.v, bp:bpv, src}); } }});
     let ext_in=0;
-    remb.forEach(x=>{ if(x.v>=0.0025){ ext_in+=x.v; const st=sm[x.p];
-      if(st){ const w=x.v*Math.tanh(x.v/0.01); num+=st.mean_bp*Math.tanh(x.v/0.01)*w; den+=w;
-        detail.push({kind:"外部→"+x.p+" 净转入CCASS", rel:x.v, bp:st.mean_bp}); } }});
+    remb.forEach(x=>{ if(x.v>=0.0025){ ext_in+=x.v;
+      let bpv=null, src="类型", kind;
+      const sB = x.p!=null && PART_SIG[x.p] && PART_SIG[x.p].b;
+      if(sB){ bpv=sB[0]; src="具名"; kind=`外部→${x.n} 净转入CCASS`; }
+      else{ const st = sm[x.t]; if(st){ bpv=st.mean_bp; kind=`外部→${x.t} 净转入CCASS`; } }
+      if(bpv!=null){ const w=x.v*Math.tanh(x.v/0.01); num+=bpv*Math.tanh(x.v/0.01)*w; den+=w;
+        detail.push({kind, rel:x.v, bp:bpv, src}); } }});
     if(den<=0) continue;
     const score_bp = num/den;
     const score = 100*Math.tanh(score_bp/80), sug = score>=25?"偏多":(score<=-25?"偏空":"观望");
     const tags=[];
-    if(ext_in>=0.005) tags.push("净转入CCASS ≥0.5%股本");
-    if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%股本大额");
+    if(ext_in>=0.005) tags.push("净转入CCASS≥0.5%");
+    if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%大额");
     const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*issued;
     const mv = Math.min(mv_raw, q.mcap);
-    if(mv_raw>q.mcap) tags.push("数据口径存疑");
+    if(mv_raw>q.mcap) tags.push("口径存疑");
     detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
     dash.push({code:c, name:(g[0].name||c).slice(0,20), day:asof, chg_net:g.reduce((s,x)=>s+x.chg,0),
-               mv_changed:mv, mktcap:q.mcap, score, sug, tags, detail:detail.slice(0,6)});
+               mv_changed:mv, mktcap:q.mcap, score, sug, tags, detail:detail.slice(0,4)});
   }
   dash.sort((a,b)=>b.mv_changed-a.mv_changed);
   return dash;
@@ -308,7 +348,7 @@ async function refresh(){
     const quotes = await fetchQuotes([...new Set(parsed.ev.map(e=>e.code))]);
     const dash = buildDashFromEvents(parsed.asof, parsed.ev, quotes);
     if(dash.length){ DASH = dash; D.asof = parsed.asof; }
-    st.innerHTML = `<span class="pos">✔ 看板已更新至 <b>${D.asof}</b>（${DASH.length} 只，实时行情定价）。数据源：webb-database.com 经公共代理。</span>`;
+    st.innerHTML = `<span class="pos">✔ 看板已更新至 <b>${D.asof}</b>（${DASH.length} 只 ≥100亿，实时行情定价）。</span>`;
     renderDash();
   }else{
     st.innerHTML = `<span class="mut">ℹ CORS 代理暂未能抓到 webb-database.com（可稍后重试或<a href="${src}" target="_blank">直接访问源页</a>）；以下为预计算快照（${D.asof}），正在刷新行情定价…</span>`;
@@ -320,6 +360,7 @@ async function refresh(){
         d.mv_changed *= ratio; d.mktcap = q.mcap;
       }
     });
+    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN);
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 行情定价已按最新价刷新（腾讯财经）。</span>`;
   }
@@ -394,7 +435,52 @@ function renderLS(){
     `策略定位：<b>多头增强为主、空头仅作对冲</b>。OOS 累计 LS ${last?("+"+(last.cum_ls*100).toFixed(0)+"%"):"—"}（逐周复利近似，未计成本）。`;
 }
 
-/* ================= ④ 具名参与者 ================= */
+/* ================= ④ TOP20 波动参与者 ================= */
+let topList = [];
+function buildTop(){
+  const byPart = {};
+  (D.parts||[]).forEach(r=>{
+    if(!byPart[r.part] || r.abs_bp>byPart[r.part].abs_bp) byPart[r.part]=r;
+  });
+  topList = Object.entries(byPart).sort((a,b)=>b[1].abs_bp-a[1].abs_bp).slice(0,20);
+}
+let curHoldPid = null;
+function renderTop(){
+  let html = "";
+  topList.forEach(([pid,r],i)=>{
+    const isBuy = r.kind==="buy";
+    html += `<div class="pcard" id="pc-${pid}" onclick="showHold(${pid})">
+      <div class="rk">#${i+1} · ${T2N[r.ptype]||r.ptype}</div>
+      <div class="nm">${r.name}</div>
+      <div class="row"><span class="tag2" style="background:${isBuy?'rgba(200,50,43,.08)':'rgba(31,138,95,.08)'}">${isBuy?'买入/转入':'卖出/转出'}</span>
+        <span class="mono ${r.mean_bp>=0?'pos':'neg'}">${fmt(r.mean_bp)}/20日</span></div>
+      <div class="row"><span class="mut">平均波动</span><b class="mono">${(r.abs_bp/100).toFixed(2)}%</b></div>
+    </div>`;
+  });
+  document.getElementById("top20").innerHTML = html;
+}
+function showHold(pid){
+  const panel = document.getElementById("hold-panel");
+  if(curHoldPid===pid){ panel.style.display="none"; curHoldPid=null; return; }
+  curHoldPid = pid;
+  document.querySelectorAll(".pcard").forEach(el=>el.classList.remove("on"));
+  const card = document.getElementById("pc-"+pid); if(card) card.classList.add("on");
+  const r = topList.find(x=>String(x[0])===String(pid));
+  const holds = (D.part_holdings||{})[String(pid)]||[];
+  const isBuy = r && r.kind==="buy";
+  let html = `<b>${r?r.name:""}</b> <span class="mut" style="font-size:12px">${T2N[r.ptype]||""} · 代表方向：${isBuy?"大额买入/被转入（其后标的高波动）":"大额卖出/转出（其后标的高波动）"} · CCASS 最新快照持仓（跟踪池内，仅列 ≥0.05%）</span>`;
+  if(!holds.length){ html += `<p class="mut" style="margin:8px 0 0">暂无跟踪池内持仓记录。</p>`; }
+  else{
+    html += `<div style="margin-top:10px"><table style="font-size:12.5px"><tr><th>代码</th><th style="text-align:left">名称</th><th>占已发行股本</th></tr>`+
+      holds.map(h=>`<tr><td class="mono">${h.code}</td><td style="text-align:left">${h.name}</td><td class="mono">${h.pct.toFixed(2)}%</td></tr>`).join("")+
+      `</table></div>`;
+  }
+  panel.innerHTML = html;
+  panel.style.display = "block";
+  panel.scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+
+/* ================= ⑤ 具名参与者画像 ================= */
 function renderParts(){
   const q = (document.getElementById("part-q").value||"").toUpperCase();
   const kind = document.getElementById("part-kind").value;
@@ -410,10 +496,7 @@ function renderParts(){
   let html = `<tr><th>参与者</th><th>类型</th><th>事件方向</th><th>十年事件数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>平均波动幅度</th><th>IS(16-23)超额 / t</th><th>OOS(24-25)超额 / t</th><th>判定</th></tr>`;
   rows.forEach(r=>{
     const isBuy = r.kind==="buy";
-    // 信号方向: 买入事件看正超额, 卖出事件看负超额
-    const sig = isBuy ? r.mean_bp : -r.mean_bp;
     const sigIs = isBuy ? r.is_bp : -r.is_bp;
-    const sigOos = isBuy ? r.oos_bp : -r.oos_bp;
     const tIs = isBuy ? r.is_t : -r.is_t;
     const tOos = isBuy ? r.oos_t : -r.oos_t;
     let verdict, cls;
@@ -438,7 +521,7 @@ function renderParts(){
   document.getElementById("parts-table").innerHTML = html;
 }
 
-renderDash(); renderStyle(); renderLS(); renderParts();
+buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
 window.addEventListener("resize",()=>{ echarts.getInstanceByDom(document.getElementById("chart-ls"))?.resize(); });
 </script>
 <script src="../nav-edit.js" defer></script>
