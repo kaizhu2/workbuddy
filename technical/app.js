@@ -75,7 +75,7 @@
 
     busy = true;
     $("go").disabled = true;
-    $("welcome").classList.add("hidden");
+    if ($("welcome")) $("welcome").classList.add("hidden");
     $("result").classList.add("hidden");
     restored = null;
     var isNew = !ovFind(code);
@@ -129,7 +129,7 @@
       .catch(function (e) {
         loading(false);
         ovRemove(code);
-        $("welcome").classList.remove("hidden");
+        if ($("welcome")) $("welcome").classList.remove("hidden");
         setErr("加载失败：" + (e && e.message ? e.message : e) + "。请检查代码是否正确，或稍后重试。");
         renderOverview();
         console.error(e);
@@ -734,7 +734,7 @@
 
     if (st.detail) {
       lastResult = st.detail;
-      $("welcome").classList.add("hidden");
+      if ($("welcome")) $("welcome").classList.add("hidden");
       $("result").classList.remove("hidden");
       try { render(st.detail); } catch (e) { console.warn("恢复详情失败", e); }
       setOk("已恢复上次的对比表与 " + st.detail.code + " 的详情（缓存，点「刷新行情」重新拉取）");
@@ -897,9 +897,9 @@
 
   function ovFoot() {
     var n = OV.rows.length, pend = OV.rows.filter(function (r) { return r.pending; }).length;
-    $("ovdate").textContent = lastDate ? "行情至 " + lastDate : "实时计算 · 不预存结果";
+    if ($("ovdate")) $("ovdate").textContent = lastDate ? "行情至 " + lastDate : "";
     var memo = restored && n ? " · 已从本机恢复" : "";
-    $("ovstat").textContent = n
+    if ($("ovstat")) $("ovstat").textContent = n
       ? "已加入 " + n + " 只" + (pend ? " · 计算中 " + pend + " 只" : "") + memo +
         (OV.filter !== "all" || OV.sort !== "default" ? " · 筛选/排序已生效" : "")
       : "空";
@@ -960,10 +960,13 @@
   restoreState();
   wireOverview();
 
-  // deep link: ?c=0700
+  // deep link: ?c=0700；首次打开（无深链且横截面为空）默认加载 0700
   var m = location.search.match(/[?&]c=([^&]+)/);
   if (m) {
     $("manual").value = decodeURIComponent(m[1]);
+    setTimeout(run, 60);
+  } else if (!restored) {
+    $("manual").value = "0700";
     setTimeout(run, 60);
   }
 })();

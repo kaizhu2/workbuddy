@@ -530,6 +530,18 @@ def main():
         cn = fetch_cn.main()
     except Exception as e:
         print("[warn] china block failed: %s" % str(e)[:120], file=sys.stderr)
+    # AKShare 在 CI 环境经常整体失败：空结果时回退到上一版 data.json 的 cn，
+    # 避免用空数据把中国页全部冲掉（页面显示一片「—」）。
+    if not (cn.get("ind") or {}):
+        _prev = {}
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data.json"), encoding="utf-8") as _f:
+                _prev = json.load(_f).get("cn") or {}
+        except Exception:
+            pass
+        if (_prev.get("ind") or {}):
+            cn = _prev
+            print("[warn] china block empty: falling back to previous cn data", file=sys.stderr)
 
     # ---- FX & commodity universe + backtests ----
     mk = {"fx": [], "cmd": [], "bt": {}, "pf": {}}

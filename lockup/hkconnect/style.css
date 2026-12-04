@@ -54,27 +54,28 @@ section{margin:34px 0 44px}
 .ptitle{font-size:13.5px;font-weight:700}
 
 /* 控制面板 */
-.ctl{display:flex;flex-direction:column;gap:14px;margin-bottom:16px}
-.ctl-row{display:flex;gap:18px;flex-wrap:wrap}
-.ctl-row.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-@media(max-width:820px){.ctl-row.two{grid-template-columns:1fr}}
-.field.grow{flex:1}
-.field label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bottom:6px}
-.field label b{color:var(--ink)}
+.panel .ctl{display:flex;flex-direction:column;gap:14px;margin-bottom:16px;align-items:stretch}
+.panel .ctl-row{display:flex;gap:18px;flex-wrap:wrap}
+.panel .ctl-row.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:820px){.panel .ctl-row.two{grid-template-columns:1fr}}
+.panel .field.grow{flex:1}
+.panel .field label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bottom:6px}
+.panel .field label b{color:var(--ink)}
 .hint{font-weight:400;color:var(--ink3)}
 #stockInput{width:100%;max-width:520px;font-size:14px;padding:9px 12px;border:1px solid var(--line);
   border-radius:9px;background:#fbfcfd;outline:none}
 #stockInput:focus{border-color:var(--blue);background:#fff}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;min-height:8px}
+.panel .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;min-height:8px}
 .chip{display:inline-flex;align-items:center;gap:7px;background:#eef3f8;border:1px solid #d7e3ee;
   border-radius:8px;padding:4px 10px;font-size:12.5px;font-weight:600}
 .chip .x{cursor:pointer;color:var(--ink3);font-weight:700}
 .chip .x:hover{color:var(--up)}
 input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
-.checks{display:flex;gap:6px 14px;flex-wrap:wrap}
-.checks.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px}
-.checks.grid.scroll{max-height:180px;overflow:auto;border:1px solid var(--line2);border-radius:9px;padding:8px 10px}
-.ck{font-size:12.5px;color:var(--ink2);display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.panel .checks{display:flex;gap:6px 14px;flex-wrap:wrap}
+.panel .checks.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px}
+.panel .checks.grid.scroll{max-height:180px;overflow:auto;border:1px solid var(--line2);border-radius:9px;padding:8px 10px}
+.panel .checks.grid.scroll .ck{white-space:normal;line-height:1.45}
+.panel .ck{font-size:12.5px;color:var(--ink2);display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
 .ck input{accent-color:var(--blue);cursor:pointer}
 .ck:hover{color:var(--ink)}
 

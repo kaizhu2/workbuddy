@@ -35,7 +35,10 @@ nav a.on{background:var(--ink);color:#fff;font-weight:600}
 .asof{margin-left:auto;font-size:12px;color:var(--dim);display:flex;gap:14px;align-items:center}
 .asof #meta{text-align:right;line-height:1.5;font-size:11.5px;max-width:420px}
 .asof #meta b{color:var(--ink);font-weight:600}
-.picker{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-bottom:6px}
+.picker{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:20px 0 6px}
+.picker input[type=text]{flex:0 1 320px;min-width:240px;height:44px;font-size:15px;border-radius:10px}
+.picker #go{height:44px;padding:0 26px;font-size:14.5px;border-radius:10px}
+.picker .chips{margin-left:4px}
 select,input[type=text],button{font-family:inherit;font-size:14px}
 select,input[type=text]{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
   border-radius:9px;padding:10px 13px;outline:none;min-width:210px;transition:.15s}
@@ -126,29 +129,12 @@ canvas{display:block;width:100%}
 .hidden{display:none!important}
 footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim)}
 
-/* ---------- welcome ---------- */
-.hero{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:28px 26px;margin:22px 0 8px;box-shadow:var(--shadow)}
-.hero h1{font-size:25px;margin:0 0 8px;font-weight:700;letter-spacing:-.4px}
-.hero h1 span{color:var(--gold)}
-.hero p{margin:8px 0;font-size:13.5px;color:var(--dim);max-width:820px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+/* ---------- picker & chips ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:6px 14px;
   font-size:12.5px;cursor:pointer;transition:.15s;color:var(--ink)}
 .chip:hover{border-color:var(--gold);color:var(--gold)}
 .chip b{color:var(--gold);font-weight:600}
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:20px}
-.step{background:#f8fafb;border:1px solid var(--line);border-radius:9px;padding:13px 15px}
-.step .n{font-size:11px;color:var(--gold);font-weight:700;letter-spacing:.08em}
-.step .t{font-size:13px;font-weight:600;margin:4px 0}
-.step .d{font-size:11.5px;color:var(--dim);line-height:1.55}
-.toolrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:18px}
-.tool{display:block;border:1px solid var(--line);border-radius:11px;padding:14px 16px;background:#fbfcfd;
-  text-decoration:none;color:var(--ink);transition:.15s}
-.tool:hover{border-color:#c3ccd4;background:#fff;box-shadow:var(--shadow)}
-.tool .tt{font-size:13.5px;font-weight:700}
-.tool .tt span{font-size:10.5px;color:var(--dim);font-weight:500;letter-spacing:.4px;margin-left:5px}
-.tool .td{font-size:11.5px;color:var(--dim);line-height:1.6;margin-top:4px}
-.tool .ta{font-size:11.5px;color:var(--blue);font-weight:600;margin-top:6px}
 
 /* ---------- cross-section ---------- */
 .ovhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin:0 0 10px}
@@ -198,48 +184,16 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 </header>
 
 <div class="picker">
-  <input type="text" id="manual" placeholder="输入港股代码，如 700 / 0700 / 0700.HK" maxlength="12" autocomplete="off">
+  <input type="text" id="manual" placeholder="输入港股代码 / 指数，如 700 / 0700.HK / HSI" maxlength="12" autocomplete="off">
   <button id="go">分析</button>
+  <div class="chips" id="chips"></div>
 </div>
-<div class="hint">支持 700 / 0700 / 0700.HK，或 HSI、HSTECH 等指数。</div>
 <div class="err" id="err"></div>
 <div class="ok" id="okmsg"></div>
 
-<!-- ============ WELCOME ============ -->
-<div id="welcome">
-  <div class="hero">
-    <h1>输入代码，<span>即时出结果</span></h1>
-    <p class="sub">全部计算在浏览器完成：日线 → 复权序列 → 19 项技术信号 → 产业链权重合成评分 → 滚动回测与 IC 检验。</p>
-    <p class="small">信号 t 日收盘生成，t+1 日以 (H+L+C)/3 均价成交，单边成本 8bp。</p>
-    <div class="chips" id="chips"></div>
-    <div class="toolrow">
-      <a class="tool" href="../stock/">
-        <div class="tt">股票多空 <span>Pair Terminal</span></div>
-        <div class="td">行业内多空配对与建仓清单</div>
-        <div class="ta">打开 →</div>
-      </a>
-      <a class="tool" href="../option/">
-        <div class="tt">期权分析 <span>Options</span></div>
-        <div class="td">期权链、隐含波动与异动监测</div>
-        <div class="ta">打开 →</div>
-      </a>
-    </div>
-    <div class="steps">
-      <div class="step"><div class="n">STEP 1</div><div class="t">拉取日线</div><div class="d">未复权日线，覆盖上市至今</div></div>
-      <div class="step"><div class="n">STEP 2</div><div class="t">修复公司行动</div><div class="d">单日跌幅 &gt;40% 或涨幅 &gt;200% 视为拆股/送股并回溯修正</div></div>
-      <div class="step"><div class="n">STEP 3</div><div class="t">19 项信号打分</div><div class="d">趋势、动量、均值回归、突破、量能、波动、相对强弱，标准化到 −1~+1</div></div>
-      <div class="step"><div class="n">STEP 4</div><div class="t">权重合成</div><div class="d">16 项权重加权平均，得到综合评分与回测</div></div>
-    </div>
-  </div>
-</div>
-
 <!-- ============ CROSS-SECTION ============ -->
 <div id="overview">
-  <div class="ovhead">
-    <h2 style="margin:0">横截面对比 <em id="ovdate">—</em></h2>
-    <span class="small" id="ovstat"></span>
-  </div>
-  <div class="ovbar" id="ovbar">
+    <div class="ovbar" id="ovbar">
     <button class="tab on" data-sort="default">默认排序</button>
     <button class="tab" data-sort="comp">综合评分</button>
     <button class="tab" data-sort="ytd">YTD</button>
