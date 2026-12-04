@@ -64,22 +64,26 @@
     }
     var label = opt.label || '最近更新';
     var asof = opt.asof || h.getAttribute('data-asof') || '';
-    stamp.innerHTML = label + ' <b>' + fmt(asof) + '</b>';
+    function renderStamp() {
+      var bEl = stamp.querySelector('b');
+      if (bEl) { bEl.textContent = fmt(asof); if (!stamp.textContent.trim()) stamp.insertBefore(document.createTextNode(label + ' '), bEl); }
+      else stamp.innerHTML = label + ' <b>' + fmt(asof) + '</b>';
+    }
+    renderStamp();
 
-    /* --- 2. 清理页面里零散的同类按钮，只保留一个 --- */
-    Array.prototype.forEach.call(
-      document.querySelectorAll('.btn-update, .btn-upd, .live-upd-btn, .asof .btn.tiny'),
-      function (b) { if (b.parentNode) b.parentNode.removeChild(b); }
-    );
-
-    /* --- 3. 统一按钮 --- */
-    var btn = h.querySelector('.upd-btn');
+    /* --- 2. 统一按钮：优先复用页面已有按钮，绝不删除页面自身的功能按钮 --- */
+    var btn = h.querySelector('.upd-btn, .btn-update, .btn-upd');
+    var own = false;
     if (!btn) {
       btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'upd-btn';
       btn.innerHTML = '<i class="ring" style="display:none"></i><span class="t">更新</span>';
       h.appendChild(btn);
+      own = true;
+    }
+    if (btn.classList.contains('btn-update') || btn.classList.contains('btn-upd')) {
+      btn.classList.add('upd-btn');           /* 统一蓝色样式，保留原 class 以兼容页面 JS */
     }
 
     function busy(on, txt) {
@@ -93,11 +97,12 @@
 
     function setAsof(v) {
       asof = v || asof;
-      stamp.innerHTML = label + ' <b>' + fmt(asof) + '</b>';
+      renderStamp();
     }
 
+    if (!own || typeof opt.onClick !== 'function') { /* 页面按钮由页面自己绑定 */ }
     btn.onclick = function () {
-      if (typeof opt.onClick !== 'function') return;
+      if (!own || typeof opt.onClick !== 'function') return;
       busy(true, '更新中');
       var finished = false;
       var timer;

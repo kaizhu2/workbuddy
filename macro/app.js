@@ -2943,7 +2943,7 @@
         if (S.data.updated_utc !== before) { renderAll(); toast('数据已更新 · ' + S.data.updated_cn); }
         else toast('已是最新快照 · ' + (S.data.updated_cn || ''));
       } catch (err) { toast('刷新失败：' + err.message); }
-      finally { btn.classList.remove('spin'); btn.disabled = false; }
+      finally { btn.classList.remove('busy'); btn.disabled = false; _t.textContent = _old || '更新'; }
     });
   }
 
@@ -2968,7 +2968,8 @@
       console.error(e);
       if (manual) toast('刷新失败：' + e.message);
     } finally {
-      btn.classList.remove('busy'); btn.disabled = false; _t.textContent = _old || '更新';
+      btn.classList.remove('busy'); btn.disabled = false;
+      const _t = btn.querySelector('span') || btn; _t.textContent = '更新';
     }
   }
 
