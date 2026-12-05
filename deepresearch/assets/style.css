@@ -4,22 +4,22 @@
    ========================================================================== */
 
 :root {
-  --ink: #14202b;
-  --ink-2: #3a4756;
-  --ink-3: #6b7885;
-  --rule: #d9dfe6;
-  --rule-2: #eceff3;
+  --ink: #101418;
+  --ink-2: #3d4750;
+  --ink-3: #6b7580;
+  --rule: #e3e6ea;
+  --rule-2: #eef1f4;
   --paper: #ffffff;
-  --bg: #f3f5f8;
-  --navy: #10365c;
-  --navy-2: #1c4f80;
-  --gold: #9a7b33;
-  --up: #b02418;      /* 涨 / 正向 */
-  --down: #12704a;    /* 跌 / 负向 */
+  --bg: #f6f7f9;
+  --navy: #2b5f8a;
+  --navy-2: #24506f;
+  --gold: #a9812f;
+  --up: #c8322b;      /* 涨 / 正向 */
+  --down: #1f8a5f;    /* 跌 / 负向 */
   --warn: #b06a00;
-  --shadow: 0 1px 2px rgba(16, 38, 64, .06), 0 8px 28px rgba(16, 38, 64, .07);
-  --serif: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
-  --sans: "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", system-ui, -apple-system, sans-serif;
+  --shadow: 0 1px 2px rgba(16,20,24,.05), 0 6px 18px rgba(16,20,24,.05);
+  --serif: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --mono: "SF Mono", "JetBrains Mono", "Roboto Mono", Menlo, Consolas, monospace;
 }
 
@@ -607,3 +607,15 @@ a:hover { text-decoration: underline; }
   content: "已编辑"; position: absolute; right: 0; bottom: -13px;
   font: 9px/1 var(--sans); color: #9a7b33; background: #fffaf0; padding: 1px 4px; border-radius: 2px;
 }
+
+/* ---------- 删除段落按钮（编辑态） ---------- */
+.del-block {
+  display: none; position: absolute; top: 2px; right: 0;
+  font: 10px/1 var(--sans); color: #b02418; background: #fff; border: 1px solid #e3c4c0;
+  border-radius: 4px; padding: 2px 6px; cursor: pointer; z-index: 5;
+}
+.report.editing p, .report.editing li, .report.editing blockquote,
+.report.editing h2, .report.editing h3 { position: relative; }
+.report.editing .del-block { display: inline-block; opacity: .35; transition: opacity .15s; }
+.report.editing .del-block:hover, .report.editing [contenteditable]:hover > .del-block { opacity: 1; }
+.del-block.del-confirm { background: #b02418; color: #fff; border-color: #b02418; opacity: 1 !important; }

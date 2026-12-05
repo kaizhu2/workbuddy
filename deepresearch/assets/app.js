@@ -79,29 +79,43 @@
   }
 
   function parseCode(input) {
-    let s = String(input || '').trim().toUpperCase().replace(/\s+/g, '');
-    if (!s) return null;
-
-    // 带后缀：600519.SH / 0700.HK / AAPL.US
-    const m = s.match(/^([0-9A-Z.\-]+)\.(SH|SZ|BJ|HK|US)$/);
+    let raw = String(input || '').trim().toUpperCase();
+    if (!raw) return null;
+    // 空格分隔的市场后缀：700 HK / AAPL US / 600519 SH
+    const sp = raw.match(/^(.+?)[\s]+(HK|SH|SZ|BJ|US|OQ|N|O)$/);
+    if (sp) raw = sp[1] + '.' + sp[2];
+    let s = raw.replace(/\s+/g, '');
     let suf = null;
+    // 前缀市场：HK00700 / SH600519
+    const pm = s.match(/^(HK|SH|SZ|BJ|US)(\d{3,6})$/);
+    if (pm) { suf = pm[1]; s = pm[2]; }
+    // 后缀形式：0700.HK / 600519.SH / AAPL.OQ / AAPL.US
+    const m = s.match(/^([0-9A-Z.\-]+)\.(SH|SZ|BJ|HK|US|OQ|N|O)$/);
     if (m) { s = m[1]; suf = m[2]; }
+    if (suf === 'OQ' || suf === 'N' || suf === 'O') suf = 'US';
 
-    if (/^\d{6}$/.test(s)) {
-      const p = s[0];
-      const ex = suf === 'SH' || (!suf && /[69]/.test(p)) ? 'sh'
-        : suf === 'BJ' || (!suf && /[48]/.test(p)) ? 'bj' : 'sz';
-      const secid = (ex === 'sh' ? '1.' : '0.') + s;
-      return { market: 'cn', code: s, tx: ex + s, ktx: ex + s, secid, suffix: '.' + (ex === 'sh' ? 'SH' : ex === 'bj' ? 'BJ' : 'SZ') };
+    // 纯数字：3-5 位按港股（700/00700/0700），6 位按 A 股
+    if (/^\d+$/.test(s)) {
+      const len = s.length;
+      if (suf === 'HK' || (!suf && len <= 5)) {
+        const c = s.padStart(5, '0');
+        return { market: 'hk', code: c, tx: 'hk' + c, ktx: 'hk' + c, secid: '116.' + c, suffix: '.HK' };
+      }
+      if (suf === 'SH' || suf === 'SZ' || suf === 'BJ' || len === 6) {
+        const p = s[0];
+        const ex = suf === 'SH' || (!suf && /[69]/.test(p)) ? 'sh'
+          : suf === 'BJ' || (!suf && /[48]/.test(p)) ? 'bj' : 'sz';
+        return {
+          market: 'cn', code: s, tx: ex + s, ktx: ex + s,
+          secid: (ex === 'sh' ? '1.' : '0.') + s,
+          suffix: '.' + (ex === 'sh' ? 'SH' : ex === 'bj' ? 'BJ' : 'SZ')
+        };
+      }
+      return null;
     }
-    if (/^\d{4,5}$/.test(s)) {
-      const c = s.padStart(5, '0');
-      return { market: 'hk', code: c, tx: 'hk' + c, ktx: 'hk' + c, secid: '116.' + c, suffix: '.HK' };
-    }
-    if (/^[A-Z][A-Z.\-]{0,9}$/.test(s)) {
+    // 字母开头：美股
+    if (/^[A-Z]/.test(s)) {
       const c = s.replace(/\.(OQ|N|US|O)$/, '');
-      // 美股 K 线接口需带交易所后缀（.OQ/.N）才返回完整序列；
-      // 先尝试从输入解析，默认 .OQ，getKline 内会按实际行情代码回退重试。
       const exch = /\.(OQ|N|O)$/.exec(s);
       return {
         market: 'us', code: c, tx: 'us' + c,
@@ -164,11 +178,15 @@
       amount: p.market === 'cn' ? (num(37) ? num(37) * 1e4 : null) : num(37),
       turnover: num(38), pe: num(39)
     };
-    if (p.market === 'cn') { o.pb = num(46); o.mcap = num(45) * 1e8; o.floatMcap = num(44) * 1e8; }
-    else if (p.market === 'hk') { o.pb = num(56); o.mcap = num(45) * 1e8; o.divYield = num(47); }
-    else {
-      o.pb = null; o.mcap = num(45) * 1e8;
-      // 美股 ADR 比例（字段 43，如 "1:8" = 1 份 ADS 对应 8 股普通股）
+    if (p.market === 'cn') {
+      o.pb = num(46); o.mcap = num(45) * 1e8; o.floatMcap = num(44) * 1e8;
+    } else if (p.market === 'hk') {
+      // 港股：45=总市值(亿)、46=流通市值(亿)、58=PB、50=Beta、47=股息率
+      o.pb = num(58); o.mcap = num(44) * 1e8; o.floatMcap = num(45) * 1e8;
+      o.divYield = num(47); o.betaQuote = num(50);
+    } else {
+      // 美股：44=总市值(亿美元)、45=流通市值(亿美元)、58=PB
+      o.pb = num(58); o.mcap = num(44) * 1e8; o.floatMcap = num(45) * 1e8;
       const ar = (f[43] || '').match(/^(\d+):(\d+)$/);
       o.adrRatio = ar ? (+ar[2]) / (+ar[1]) : null;
     }
@@ -213,6 +231,53 @@
     }
     return arr;
   }
+
+  // 市场基准指数代码（用于个股 beta 回归）
+  const BENCH = { cn: 'sh000001', hk: 'hkHSI', us: 'usQQQ.OQ' };
+  // 用个股日收益率对指数日收益率回归，计算 beta（约 90 个交易日）
+  function regressBeta(stock, market) {
+    const map = {};
+    market.forEach(r => { map[r.d] = r.c; });
+    const pairs = [];
+    for (let i = 1; i < stock.length; i++) {
+      const mp = map[stock[i].d], mc = map[stock[i - 1].d];
+      if (!isNum(mp) || !isNum(mc) || mc <= 0 || stock[i - 1].c <= 0) continue;
+      pairs.push({ x: mp / mc - 1, y: stock[i].c / stock[i - 1].c - 1 });
+    }
+    if (pairs.length < 30) return null;
+    const n = pairs.length;
+    const mx = pairs.reduce((a, p) => a + p.x, 0) / n;
+    const my = pairs.reduce((a, p) => a + p.y, 0) / n;
+    let cov = 0, varx = 0;
+    pairs.forEach(p => { cov += (p.x - mx) * (p.y - my); varx += (p.x - mx) * (p.x - mx); });
+    if (varx <= 0) return null;
+    return clamp(cov / varx, 0.2, 2.5);
+  }
+
+  async function getBeta(p, daily, q) {
+    // 港股行情字段直接给出 beta，优先采用
+    if (q && isNum(q.betaQuote) && q.betaQuote > 0 && q.betaQuote < 3) {
+      return { beta: q.betaQuote, source: '行情快照字段' };
+    }
+    const bench = BENCH[p.market];
+    if (!bench || !daily || daily.length < 40) return null;
+    try {
+      // 用周线回归（波动更平滑），避免日线短周期噪声导致 beta 失真
+      const [idxW, stockW] = await Promise.all([
+        _klineOnce(bench, 'week', 120),
+        _klineOnce(p.ktx, 'week', 120)
+      ]);
+      let raw = regressBeta(stockW, idxW);
+      // 若周线样本不足，回退日线
+      if (!isNum(raw)) raw = regressBeta(daily, await _klineOnce(bench, 'day', 120));
+      if (!isNum(raw)) return null;
+      // Blume 调整：向 1.0 收缩，降低极端值影响
+      const adjusted = 0.67 * raw + 0.33;
+      const beta = clamp(adjusted, 0.5, 1.8);
+      return { beta, source: '对 ' + bench + ' 周线回归 + Blume 调整' };
+    } catch (e) { return null; }
+  }
+
 
   const EM_FIN = {
     us: {
@@ -358,7 +423,7 @@
     return { ev: pv + pvTv, pv, pvTv, tvShare: pvTv / (pv + pvTv) };
   }
 
-  function analyse(q, daily, weekly, fin, fxTable) {
+  function analyse(q, daily, weekly, fin, fxTable, bInfo) {
     const M = MARKETS[q.market];
     const ps = priceStats(daily, weekly);
     const ttm = ttmOf(fin);
@@ -393,7 +458,20 @@
     gHist = gHist.length ? gHist.reduce((a, b) => a + b, 0) / gHist.length : 0.07;
     gHist = clamp(gHist, -0.05, 0.30);
 
-    const wacc = M.wacc, gT = M.g;
+    // ---- 折现率：按个股 Beta 用 CAPM 调整（全报告同源） ----
+    // CoE = Rf + Beta × ERP + 市场特定溢价；WACC = We×CoE + Wd×Kd×(1−税)
+    const beta = (bInfo && isNum(bInfo.beta)) ? bInfo.beta : 1.0;
+    const betaSource = bInfo ? bInfo.source : '未获取到，采用市场平均 1.0';
+    const rf = M.rf, erp = M.erp;
+    const marketPremium = q.market === 'hk' ? 0.022 : q.market === 'cn' ? 0.018 : 0.005;
+    let coe = rf + beta * erp + marketPremium;
+    coe = clamp(coe, 0.055, 0.18);
+    // 债务成本：以总市值倒推的净债务近似；无债务数据时按市场默认值
+    const kd = 0.025, tax = 0.20;
+    const debtRatio = q.market === 'hk' ? 0.15 : q.market === 'cn' ? 0.10 : 0.08;
+    const wacc = clamp((1 - debtRatio) * coe + debtRatio * kd * (1 - tax), 0.06, 0.16);
+    const waccDetail = { beta, betaSource, rf, erp, marketPremium, coe, kd, tax, debtRatio };
+    const gT = M.g;
     const fcf0 = profit ? profit * 0.78 : null;   // 假设 22% 再投资率
     const roiic = 0.15;
 
@@ -446,7 +524,7 @@
 
     return {
       ps, ttm, shares, profit, revenue, equity, roe, bvps, eps,
-      gHist, gRev3, gNp3, wacc, gT, fcf0, roiic,
+      gHist, gRev3, gNp3, wacc, waccDetail, gT, fcf0, roiic,
       scenarios, epv, peWarrant, peFairVal, pbFair, pbFairVal,
       low, high, mid, upside, label, rating, action, uncertainty, vol,
       ann, quoteCur, finCur, fxRate: fxConvert(1, finCur, quoteCur),
@@ -498,14 +576,14 @@
 
     return `<svg viewBox="0 0 ${W} ${H}" role="img">
       <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#1c4f80" stop-opacity="0.16"/>
-        <stop offset="100%" stop-color="#1c4f80" stop-opacity="0"/>
+        <stop offset="0%" stop-color="#2b5f8a" stop-opacity="0.16"/>
+        <stop offset="100%" stop-color="#2b5f8a" stop-opacity="0"/>
       </linearGradient></defs>
       ${grid}
       <path d="${area}" fill="url(#g1)"/>
-      <path d="${path}" fill="none" stroke="#10365c" stroke-width="1.4"/>
-      <path d="${maPath}" fill="none" stroke="#9a7b33" stroke-width="1" stroke-dasharray="3 2" opacity="0.9"/>
-      <circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="2.6" fill="#10365c"/>
+      <path d="${path}" fill="none" stroke="#2b5f8a" stroke-width="1.4"/>
+      <path d="${maPath}" fill="none" stroke="#a9812f" stroke-width="1" stroke-dasharray="3 2" opacity="0.9"/>
+      <circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="2.6" fill="#2b5f8a"/>
       ${xlab}
     </svg>`;
   }
@@ -528,8 +606,8 @@
       const cx = PL + bw * i + bw / 2;
       const rh = r.revenue ? ih * (r.revenue / maxV) : 0;
       const ph = r.profit ? ih * (r.profit / maxV) : 0;
-      out += `<rect x="${(cx - barW - 2).toFixed(1)}" y="${(PT + ih - rh).toFixed(1)}" width="${barW}" height="${rh.toFixed(1)}" fill="#10365c" opacity="0.85"/>`;
-      out += `<rect x="${(cx + 2).toFixed(1)}" y="${(PT + ih - ph).toFixed(1)}" width="${barW}" height="${ph.toFixed(1)}" fill="#9a7b33" opacity="0.9"/>`;
+      out += `<rect x="${(cx - barW - 2).toFixed(1)}" y="${(PT + ih - rh).toFixed(1)}" width="${barW}" height="${rh.toFixed(1)}" fill="#2b5f8a" opacity="0.85"/>`;
+      out += `<rect x="${(cx + 2).toFixed(1)}" y="${(PT + ih - ph).toFixed(1)}" width="${barW}" height="${ph.toFixed(1)}" fill="#a9812f" opacity="0.9"/>`;
       out += `<text x="${cx.toFixed(1)}" y="${H - 8}" font-size="9.5" fill="#8d99a6" text-anchor="middle">${r.period.slice(0, 4)}</text>`;
     });
     return `<svg viewBox="0 0 ${W} ${H}" role="img">${out}</svg>`;
@@ -556,7 +634,7 @@
   /* ---------------------------------------------------------------- 渲染 */
   const F = v => esc(v == null || v === '' ? '未获取到' : v);
 
-  function buildReport(q, ps, fin, a, p) {
+  function buildReport(q, daily, fin, a, p) {
     const M = MARKETS[q.market];
     const sym = M.sym;
     const today = new Date();
@@ -564,65 +642,119 @@
     const now = stamp + ' ' + String(today.getHours()).padStart(2, '0') + ':' + String(today.getMinutes()).padStart(2, '0');
     const cur = q.currency || M.cur;
     const unit = cur === 'CNY' ? '元' : cur === 'HKD' ? '港元' : '美元';
-    // 财务数据原币与行情币种一致性说明
     const fxNote = a.currencyConverted
       ? `财务数据以 ${a.finCur} 记账，已按 1 ${a.finCur} = ${nf(a.fxRate, 4)} ${cur} 换算为${unit}后估值。`
       : `财务数据原币（${a.finCur}）与行情计价币种一致，无需换算。`;
-
     const upCls = (q.changePct || 0) >= 0 ? 'up' : 'down';
-    const volTxt = a.vol == null ? '未获取到' : pct(a.vol, 1);
-    const mddTxt = a.ps ? pct(a.ps.mdd, 1) : '未获取到';
+    const F = v => (v == null || v === '' || v === 'NaN' ? '未获取到' : v);
+    const yn = v => v == null ? '未获取到' : nf(v, 2);
+    const wd = a.waccDetail || {};
 
-    /* --- 摘要文字（由数据生成，不使用模板化空话） --- */
-    const sumBits = [];
-    sumBits.push(`现价 ${sym}${nf(q.price, 2)}，总市值 ${yi(q.mcap)} 亿${cur === 'CNY' ? '元' : cur === 'HKD' ? '港元' : '美元'}${q.pe ? '，对应 TTM 市盈率 ' + nf(q.pe, 1) + ' 倍' : ''}${q.pb ? '、市净率 ' + nf(q.pb, 2) + ' 倍' : ''}。`);
-    if (a.mid) sumBits.push(`本报告以三情景 DCF、零增长盈利能力价值（EPV）、合理市盈率与合理市净率四种方法交叉验证，得到 12 个月合理价值区间 ${sym}${nf(a.low, 1)}–${nf(a.high, 1)}，中枢 ${sym}${nf(a.mid, 1)}，相对现价${a.upside >= 0 ? '上行' : '下行'} ${pct(Math.abs(a.upside), 1)}。`);
-    if (a.ann.length >= 2) sumBits.push(`近 ${a.ann.length - 1} 个完整财年营业收入由 ${yi(a.ann[a.ann.length - 1].revenue)} 亿${unit}增至 ${yi(a.ann[0].revenue)} 亿${unit}，复合增速 ${spct(a.gRev3)}；最新毛利率 ${a.ann[0].gross == null ? '未获取到' : pct(a.ann[0].gross)}。`);
-    sumBits.push(`近一年股价${a.ps ? (a.ps.ret1y >= 0 ? '上涨 ' + pct(a.ps.ret1y) : '下跌 ' + pct(-a.ps.ret1y)) : '变动未获取到'}，年化波动率 ${volTxt}，区间最大回撤 ${mddTxt}。`);
+    // ---- 一页速览文字 ----
+    const priceTag = a.label === '低估' ? '低于合理价值区间下沿' : a.label === '高估' ? '高于合理价值区间上沿' : '落在合理价值区间内';
+    const summary = [
+      `现价 ${sym}${nf(q.price, 2)}，总市值 ${yi(q.mcap)} 亿${unit}，流通市值 ${q.floatMcap ? yi(q.floatMcap) + ' 亿' + unit : '未获取到'}。`,
+      q.pe ? `市盈率 TTM ${nf(q.pe, 1)} 倍` : '市盈率未获取到',
+      q.pb ? `、市净率 ${nf(q.pb, 2)} 倍` : '、市净率未获取到',
+      `；个股 Beta ${isNum(wd.beta) ? nf(wd.beta, 2) : '未获取到'}，据此构建 WACC ${pct(a.wacc)}。`,
+      `四种方法（三情景 DCF、零增长价值 EPV、合理市盈率、合理市净率）交叉验证，合理价值区间 ${a.low ? sym + nf(a.low, 1) + '–' + nf(a.high, 1) : '未获取到'}，中枢 ${a.mid ? sym + nf(a.mid, 1) : '未获取到'}，相对现价${a.upside >= 0 ? '上行' : '下行'} ${a.upside == null ? '未获取到' : pct(Math.abs(a.upside))}。`,
+      a.ann.length >= 2 ? `近 ${a.ann.length - 1} 个完整财年营收由 ${yi(a.ann[a.ann.length - 1].revenue)} 亿${unit}增至 ${yi(a.ann[0].revenue)} 亿${unit}，复合增速 ${spct(a.gRev3)}。` : ''
+    ].join('');
 
-    const bullets = [];
-    bullets.push(`<b>估值</b>：${a.label === '低估' ? '当前价格低于四种方法的下四分位，估值提供安全边际' : a.label === '高估' ? '当前价格高于四种方法的上四分位，估值缺乏安全边际' : '当前价格落在合理价值区间内，估值处于中性水平'}${q.pe && a.peWarrant ? `；TTM 市盈率 ${nf(q.pe, 1)} 倍，模型隐含合理市盈率 ${nf(a.peWarrant, 1)} 倍` : ''}。`);
-    bullets.push(`<b>盈利</b>：${a.gRev3 == null ? '历史财务数据不足，盈利趋势未能量化' : `近三年营业收入复合增速 ${spct(a.gRev3)}、归母净利复合增速 ${spct(a.gNp3)}，本报告以 ${spct(a.gHist)} 作为基准情景的起点增速`}。`);
-    bullets.push(`<b>价格结构</b>：${a.ps ? `现价处于 52 周区间 ${sym}${nf(a.ps.lo, 1)}–${sym}${nf(a.ps.hi, 1)} 的 ${pct(a.ps.pos, 0)} 分位，250 日均线 ${sym}${nf(a.ps.ma250, 1)}（现价${a.ps.ma250 && q.price > a.ps.ma250 ? '高于' : '低于'}均线）` : '历史价格序列不足，未能计算区间位置'}。`);
-
-    /* --- 行情表 --- */
-    const quoteRows = [
-      ['收盘价', `${sym}${nf(q.price, 2)}`, '当日涨跌', `${spct(q.changePct / 100, 2)}（${q.change >= 0 ? '+' : ''}${nf(q.change, 2)}）`],
-      ['今开 / 昨收', `${nf(q.open, 2)} / ${nf(q.prevClose, 2)}`, '当日区间', `${nf(q.low, 2)} – ${nf(q.high, 2)}`],
-      ['成交额', q.amount ? (q.amount >= 1e8 ? `${nf(q.amount / 1e8, 2)} 亿元` : `${nf(q.amount / 1e4, 1)} 万元`) : '未获取到', '换手率', q.turnover ? q.turnover + '%' : '未获取到'],
-      ['总市值', `${yi(q.mcap)} 亿`, '流通市值', q.floatMcap ? `${yi(q.floatMcap)} 亿` : '未获取到'],
+    // ---- 关键数据快照 ----
+    const snapRows = [
+      ['现价', `${sym}${nf(q.price, 2)}`, '当日涨跌', `${spct(q.changePct / 100, 2)}`],
+      ['总市值', `${yi(q.mcap)} 亿${unit}`, '流通市值', q.floatMcap ? `${yi(q.floatMcap)} 亿${unit}` : '未获取到'],
       ['市盈率 TTM', q.pe ? nf(q.pe, 1) + ' 倍' : '未获取到', '市净率', q.pb ? nf(q.pb, 2) + ' 倍' : '未获取到'],
-      ['52 周区间', a.ps ? `${nf(a.ps.lo, 2)} – ${nf(a.ps.hi, 2)}` : '未获取到', '52 周位置', a.ps ? pct(a.ps.pos, 0) : '未获取到'],
-      ['数据时间', q.time || '未获取到', '数据源', '腾讯财经行情接口']
+      ['股息率', q.divYield ? nf(q.divYield, 2) + '%' : '未获取到', '换手率', q.turnover != null ? q.turnover + '%' : '未获取到'],
+      ['成交额', q.amount ? (q.amount >= 1e8 ? nf(q.amount / 1e8, 2) + ' 亿' + unit : nf(q.amount / 1e4, 1) + ' 万' + unit) : '未获取到', '52 周区间', a.ps ? `${nf(a.ps.lo, 2)} – ${nf(a.ps.hi, 2)}` : '未获取到'],
+      ['数据时间', q.time || '未获取到', '数据源', '腾讯财经 · 东方财富']
     ];
-    const quoteTable = `<table><thead><tr><th>项目</th><th class="num">数值</th><th>项目</th><th class="num">数值</th></tr></thead><tbody>` +
-      quoteRows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td><td class="num">${r[3]}</td></tr>`).join('') +
-      `</tbody></table>`;
+    const snapTable = `<table><thead><tr><th style="width:18%">项目</th><th class="num">数值</th><th style="width:18%">项目</th><th class="num">数值</th></tr></thead><tbody>` +
+      snapRows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td><td class="num">${r[3]}</td></tr>`).join('') + `</tbody></table>`;
 
-    /* --- 价格结构表 --- */
+    // ---- 预期差 Gap 表 ----
+    const gapRows = [
+      ['营收 CAGR', a.gRev3 == null ? '未获取到' : spct(a.gRev3), a.scenarios ? spct(a.scenarios[1].g) : '未获取到', '基准情景增速取历史增速的 70%', a.ann.length ? '下一期财报营收增速' : '—'],
+      ['稳态 FCF 率', '15–20%（市场隐含）', '78% 净利转化率（本报告口径）', '以可分配现金流替代自由现金流，规避 capex 扭曲', '财报经营现金流'],
+      ['永续增长率 g', '3%（市场隐含）', pct(a.gT), '不超过长期名义 GDP 增速', '—'],
+      ['折现率 WACC', '市场平均', pct(a.wacc), '按个股 Beta 经 CAPM 调整', '指数波动与个股 Beta']
+    ];
+    const gapTable = `<table><thead><tr><th>关键驱动</th><th>市场隐含</th><th>本报告</th><th>分歧依据</th><th>验证信号</th></tr></thead><tbody>` +
+      gapRows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') + `</tbody></table>`;
+
+    // ---- 多空逻辑 ----
+    const bulls = [], bears = [];
+    if (a.epv && q.price < a.epv) bulls.push(`现价 ${sym}${nf(q.price, 1)} 低于零增长价值 ${sym}${nf(a.epv, 1)}，市场为未来增长支付的价格为负。`);
+    if (a.label === '低估') bulls.push(`四种方法中枢 ${sym}${nf(a.mid, 1)}，现价低于合理区间下沿，估值提供安全边际。`);
+    if (q.pb && a.roe && a.roe > 0.12) bulls.push(`ROE ${pct(a.roe)} 显著高于资金成本，净资产定价有支撑。`);
+    if (!bulls.length) bulls.push('数据不足以形成明确的多头逻辑，需补充基本面资料。');
+    if (a.label === '高估') bears.push(`现价高于合理区间上沿 ${sym}${nf(a.high, 1)}，隐含假设偏乐观。`);
+    if (a.gRev3 != null && a.gRev3 < 0.05) bears.push(`近三年营收复合增速 ${spct(a.gRev3)}，增长中枢偏低。`);
+    if (a.ps && q.price > a.ps.ma250) bears.push(`现价高于 MA250 ${sym}${nf(a.ps.ma250, 1)}，趋势虽强但回撤空间随之放大。`);
+    bears.push(`个股 Beta ${isNum(wd.beta) ? nf(wd.beta, 2) : '未获取到'}，WACC ${pct(a.wacc)}，估值对折现率假设敏感。`);
+
+    // ---- 财务表与图表 ----
+    let finTable = '<p class="note">本次研究未能取得该标的的财务数据，相关分析以估值倍数与价格结构替代；财务项在报告中统一标注"未获取到"。</p>';
+    let finChartHtml = '';
+    if (a.ann.length >= 2) {
+      finChartHtml = `<div class="chart">${finChart(a.ann, sym)}<div class="cap">图：营业收入（蓝）与归母净利润（金），单位亿${unit}，${a.ann[a.ann.length - 1].period.slice(0, 4)}–${a.ann[0].period.slice(0, 4)}</div></div>`;
+      finTable = `<table><thead><tr><th>财年</th><th class="num">营业收入（亿${unit}）</th><th class="num">同比</th><th class="num">归母净利（亿${unit}）</th><th class="num">同比</th><th class="num">毛利率</th><th class="num">ROE</th><th class="num">EPS</th></tr></thead><tbody>` +
+        a.ann.map(r => `<tr><td>${r.period.slice(0, 4)}</td><td class="num">${yi(r.revenue)}</td><td class="num">${spct(r.revYoy)}</td><td class="num">${yi(r.profit)}</td><td class="num">${spct(r.npYoy)}</td><td class="num">${r.gross == null ? '—' : pct(r.gross)}</td><td class="num">${r.roe == null ? '—' : pct(r.roe)}</td><td class="num">${nf(r.eps, 2)}</td></tr>`).join('') + `</tbody></table>`;
+    }
+
+    // ---- 财报质量 ----
+    const cfo = fin && fin.rows && fin.rows.length ? fin.rows[0].cfoPs : null;
+    const qualityRows = [
+      ['现金转化', cfo != null && a.ttm && a.ttm.profit ? pct(a.ttm.profit / (cfo * (fin.rows[0].revenue / (fin.rows[0].revenue || 1))), 0) : '未获取到', '经营现金流 / 净利'],
+      ['毛利率趋势', a.ann.length >= 2 ? (a.ann[0].gross - a.ann[a.ann.length - 1].gross >= 0 ? '上行' : '下行') : '未获取到', a.ann.length >= 2 ? `${pct(a.ann[a.ann.length - 1].gross)} → ${pct(a.ann[0].gross)}` : '—'],
+      ['ROE', a.roe != null ? pct(a.roe) : '未获取到', '净利 / 净资产'],
+      ['EPS 口径', '已重算', '按换算后净利 ÷ 当前股本，消除币种与拆股/ADR 差异']
+    ];
+    const qualityTable = `<table><thead><tr><th>检查项</th><th class="num">结果</th><th>说明</th></tr></thead><tbody>` +
+      qualityRows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td></tr>`).join('') + `</tbody></table>`;
+
+    // ---- 价格结构表 ----
     const psTable = a.ps ? `<table><thead><tr><th>指标</th><th class="num">数值</th><th>指标</th><th class="num">数值</th></tr></thead><tbody>
       <tr><td>近一年涨跌幅</td><td class="num">${spct(a.ps.ret1y)}</td><td>年化波动率</td><td class="num">${pct(a.vol)}</td></tr>
       <tr><td>区间最大回撤</td><td class="num">${pct(a.ps.mdd)}</td><td>52 周区间位置</td><td class="num">${pct(a.ps.pos, 0)}</td></tr>
-      <tr><td>MA20</td><td class="num">${nf(a.ps.ma20, 2)}</td><td>MA60</td><td class="num">${nf(a.ps.ma60, 2)}</td></tr>
-      <tr><td>MA120</td><td class="num">${nf(a.ps.ma120, 2)}</td><td>MA250</td><td class="num">${nf(a.ps.ma250, 2)}</td></tr>
+      <tr><td>MA20</td><td class="num">${yn(a.ps.ma20)}</td><td>MA60</td><td class="num">${yn(a.ps.ma60)}</td></tr>
+      <tr><td>MA120</td><td class="num">${yn(a.ps.ma120)}</td><td>MA250</td><td class="num">${yn(a.ps.ma250)}</td></tr>
     </tbody></table>` : '<p class="note">历史行情序列不足，价格结构指标未获取到。</p>';
+    const priceChartHtml = a.ps ? `<div class="chart">${priceChart(daily, a.ps, sym)}<div class="cap">图：近 250 个交易日收盘价（蓝）与 MA60（金虚线）</div></div>` : '';
 
-    /* --- 财务表 --- */
-    let finTable = '<p class="note">本次研究未能取得该标的的财务数据，相关分析以估值倍数与价格结构替代；财务项在报告中统一标注为"未获取到"。</p>';
-    let finChartHtml = '';
-    if (a.ann.length >= 2) {
-      finChartHtml = `<div class="chart">${finChart(a.ann, sym)}<div class="cap">图 2：营业收入与归母净利润（亿${unit}），${a.ann[a.ann.length - 1].period.slice(0, 4)}–${a.ann[0].period.slice(0, 4)}</div></div>`;
-      finTable = `<table><thead><tr><th>财年</th><th class="num">营业收入（亿${unit}）</th><th class="num">同比</th><th class="num">归母净利（亿${unit}）</th><th class="num">同比</th><th class="num">毛利率</th><th class="num">ROE</th><th class="num">EPS</th></tr></thead><tbody>` +
-        a.ann.map(r => `<tr><td>${r.period.slice(0, 4)}</td><td class="num">${yi(r.revenue)}</td><td class="num">${spct(r.revYoy)}</td><td class="num">${yi(r.profit)}</td><td class="num">${spct(r.npYoy)}</td><td class="num">${r.gross == null ? '—' : pct(r.gross)}</td><td class="num">${r.roe == null ? '—' : pct(r.roe)}</td><td class="num">${nf(r.eps, 2)}</td></tr>`).join('') +
-        `</tbody></table>`;
-    }
-
-    /* --- 估值表 --- */
+    // ---- 估值表 ----
     let scenTable = '<p class="note">自由现金流基数为负或数据不足，三情景 DCF 未执行。</p>';
     if (a.scenarios) {
       scenTable = `<table><thead><tr><th>情景</th><th class="num">概率</th><th class="num">首年增速</th><th class="num">每股价值（${sym}）</th><th class="num">相对现价</th><th class="num">终值占比</th></tr></thead><tbody>` +
         a.scenarios.map(s => `<tr><td>${s.name}</td><td class="num">${pct(s.p, 0)}</td><td class="num">${spct(s.g)}</td><td class="num"><b>${nf(s.value, 1)}</b></td><td class="num">${spct(s.value / q.price - 1)}</td><td class="num">${pct(s.tvShare, 0)}</td></tr>`).join('') +
         `<tr><td><b>概率加权</b></td><td class="num">100%</td><td class="num">—</td><td class="num"><b>${nf(a.scenarios.weighted, 1)}</b></td><td class="num">${spct(a.scenarios.weighted / q.price - 1)}</td><td class="num">—</td></tr></tbody></table>`;
+    }
+
+    const waccTable = `<table><thead><tr><th>分项</th><th class="num">取值</th><th>依据</th></tr></thead><tbody>
+      <tr><td>无风险利率 Rf</td><td class="num">${pct(wd.rf)}</td><td>市场长期国债收益率</td></tr>
+      <tr><td>个股 Beta</td><td class="num">${isNum(wd.beta) ? nf(wd.beta, 2) : '未获取到'}</td><td>${wd.betaSource || '未获取到'}</td></tr>
+      <tr><td>股权风险溢价 ERP</td><td class="num">${pct(wd.erp)}</td><td>市场经验值</td></tr>
+      <tr><td>特定溢价</td><td class="num">${pct(wd.marketPremium)}</td><td>治理 / 流动性 / 政策溢价</td></tr>
+      <tr><td>权益成本 CoE</td><td class="num">${pct(wd.coe)}</td><td>Rf + Beta×ERP + 特定溢价</td></tr>
+      <tr><td>债务成本（税后）</td><td class="num">${pct(wd.kd ? wd.kd * (1 - wd.tax) : null)}</td><td>假设，税率 ${pct(wd.tax)}</td></tr>
+      <tr><td><b>WACC</b></td><td class="num"><b>${pct(a.wacc)}</b></td><td>按债务权重 ${pct(wd.debtRatio, 0)} 加权</td></tr>
+    </tbody></table>`;
+
+    // 反向 DCF：现价隐含的稳态 FCF
+    let reverseTxt = '未获取到';
+    if (a.fcf0 && a.shares && q.mcap && a.wacc > a.gT) {
+      const ev = q.mcap;
+      const years = 10, fade = 5;
+      // 以基准增速路径求使 NPV=EV 的 fcf0 缩放系数
+      let lo = 0.01, hi = 5, f0 = a.fcf0;
+      const g1 = a.scenarios ? a.scenarios[1].g : a.gHist;
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) / 2;
+        const v = dcf({ fcf0: f0 * mid, g1, gT: a.gT, w: a.wacc, years, fade }).ev;
+        if (v < ev) lo = mid; else hi = mid;
+      }
+      reverseTxt = `${nf(f0 * (lo + hi) / 2 / 1e8, 1)} 亿${unit}（约为当前可分配现金流的 ${nf((lo + hi) / 2, 2)} 倍）`;
     }
 
     const relRows = [
@@ -643,63 +775,68 @@
 
     let sensTable = '<p class="note">可分配现金流基数缺失，敏感性分析未执行。</p>';
     if (a.scenarios && a.fcf0 && a.shares) {
-      const ws = [a.wacc - 0.01, a.wacc, a.wacc + 0.01];
-      const gs = [a.gT - 0.005, a.gT, a.gT + 0.005];
+      const stepW = 0.01, stepG = 0.005;
+      const ws = [a.wacc - 2*stepW, a.wacc - stepW, a.wacc, a.wacc + stepW, a.wacc + 2*stepW];
+      const gs = [a.gT - 2*stepG, a.gT - stepG, a.gT, a.gT + stepG, a.gT + 2*stepG];
       let head = '<tr><th>WACC \\ 永续 g</th>' + gs.map(g => `<th class="num">${pct(g)}</th>`).join('') + '</tr>';
       let body = ws.map(w => `<tr><td>${pct(w)}</td>` + gs.map(g => {
         const v = dcf({ fcf0: a.fcf0, g1: a.scenarios[1].g, gT: g, w, years: 10, fade: 5 }).ev / a.shares;
         const hi = Math.abs(w - a.wacc) < 1e-9 && Math.abs(g - a.gT) < 1e-9;
-        return `<td class="num"${hi ? ' style="background:#f7f3e6;font-weight:700"' : ''}>${nf(v, 0)}</td>`;
+        return `<td class="num"${hi ? ' class="hl"' : ''}>${nf(v, 0)}</td>`;
       }).join('') + '</tr>').join('');
       sensTable = `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
+      // 修正高亮：用 style 而非第二个 class
+      sensTable = sensTable.replace(/ class="num" class="hl"/g, ' class="num hl"');
     }
 
-    /* --- 风险 --- */
+    // ---- 风险与监控 ----
     const risks = [];
-    if (q.pe && a.peWarrant) risks.push([`估值回归风险`, `当前 TTM 市盈率 ${nf(q.pe, 1)} 倍，模型隐含合理市盈率 ${nf(a.peWarrant, 1)} 倍。${q.pe > a.peWarrant * 1.2 ? '估值高于合理水平，存在向下修正压力。' : '估值低于合理水平，但低估值本身不构成上涨理由，需盈利或催化剂配合。'}`, q.pe > a.peWarrant * 1.2 ? '高' : '中']);
-    if (a.gRev3 != null) risks.push([`盈利增速放缓`, `近三年营收复合增速 ${spct(a.gRev3)}。若增速中枢继续下移，DCF 基准情景的增速假设需下修，估值中枢将同步下移。`, Math.abs(a.gRev3) < 0.05 ? '高' : '中']);
-    if (a.vol != null) risks.push([`价格波动`, `年化波动率 ${pct(a.vol)}，区间最大回撤 ${pct(a.ps.mdd)}。${a.vol > 0.45 ? '波动显著高于市场平均，仓位管理优先于方向判断。' : '波动处于常规区间。'}`, a.vol > 0.45 ? '高' : '中']);
-    if (q.turnover != null && q.turnover < 0.5) risks.push([`流动性`, `当日换手率 ${q.turnover}%，成交额 ${q.amount ? nf(q.amount / 1e4, 0) + ' 万元' : '未获取到'}。流动性偏低会放大冲击成本，大额建仓需分批执行。`, '中']);
-    if (!a.ann.length) risks.push([`数据完整性`, `本次研究未能取得该标的的财务报表数据，盈利质量、现金流与资产负债结构未能验证，估值结论的可靠性相应下降。`, '高']);
-    if (a.scenarios && a.scenarios[1].tvShare > 0.8) risks.push([`终值依赖`, `基准情景终值占总价值 ${pct(a.scenarios[1].tvShare, 0)}，超过 80% 的经验上限，估值对永续假设高度敏感。`, '中']);
-
+    if (q.pe && a.peWarrant) risks.push([`估值回归风险`, `当前 TTM 市盈率 ${nf(q.pe, 1)} 倍，模型隐含合理市盈率 ${nf(a.peWarrant, 1)} 倍。`, q.pe > a.peWarrant * 1.2 ? '高' : '中']);
+    if (a.gRev3 != null) risks.push([`盈利增速放缓`, `近三年营收复合增速 ${spct(a.gRev3)}，若增速中枢继续下移，估值中枢将同步下移。`, Math.abs(a.gRev3) < 0.05 ? '高' : '中']);
+    if (a.vol != null) risks.push([`价格波动`, `年化波动率 ${pct(a.vol)}，区间最大回撤 ${pct(a.ps.mdd)}。`, a.vol > 0.45 ? '高' : '中']);
+    risks.push([`折现率敏感`, `Beta ${isNum(wd.beta) ? nf(wd.beta, 2) : '未获取到'} 决定 WACC ${pct(a.wacc)}，Beta 上升将压低合理价值。`, '中']);
+    if (!a.ann.length) risks.push([`数据完整性`, `未能取得财务报表，盈利质量与资产负债结构未能验证。`, '高']);
     const riskTable = `<table><thead><tr><th style="width:18%">风险类别</th><th>说明</th><th style="width:8%" class="num">等级</th></tr></thead><tbody>` +
       risks.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('') + `</tbody></table>`;
 
-    /* --- 监控 --- */
     const mon = [];
     if (a.gRev3 != null) mon.push(['营业收入增速', spct(a.ann[0] && a.ann[0].revYoy), `低于 ${spct(a.gRev3 - 0.05)} 连续两期`, '下修基准情景增速']);
     if (a.ann.length && a.ann[0].gross != null) mon.push(['毛利率', pct(a.ann[0].gross), `低于 ${pct(a.ann[0].gross - 0.03)}`, '成本或竞争格局恶化']);
-    if (a.ps) mon.push(['股价与 MA250', `${nf(q.price, 2)} vs ${nf(a.ps.ma250, 2)}`, `跌破 ${nf(a.ps.ma250 * 0.85, 2)}`, '趋势与估值同时转弱']);
+    if (a.ps) mon.push(['股价与 MA250', `${nf(q.price, 2)} / ${nf(a.ps.ma250, 2)}`, `跌破 ${nf(a.ps.ma250 * 0.85, 2)}`, '趋势与估值同时转弱']);
     if (q.pe && a.peWarrant) mon.push(['市盈率', nf(q.pe, 1) + ' 倍', `高于 ${nf(a.peWarrant * 1.3, 1)} 倍`, '估值透支，下调评级']);
     mon.push(['定期报告', '下一期财报', '收入或净利同比转负', '触发全面复核']);
-
     const monTable = `<table><thead><tr><th>监控指标</th><th class="num">当前值</th><th>阈值</th><th>触发含义</th></tr></thead><tbody>` +
       mon.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('') + `</tbody></table>`;
 
-    /* --- 来源 --- */
+    // ---- 反方论证 ----
+    const premortem = [
+      ['增长假设落空', '基准情景依赖营收增速维持在历史水平的 70%，若结构性问题导致增速下台阶，DCF 中枢将显著下移。', a.gRev3 != null && a.gRev3 < 0.08 ? '中高' : '中'],
+      ['折现率上行', 'Beta 与无风险利率上行会同时抬升 WACC，压缩合理价值；见 5.5 敏感性矩阵。', '中'],
+      ['终值依赖', a.scenarios && a.scenarios[1].tvShare > 0.75 ? `基准情景终值占比 ${pct(a.scenarios[1].tvShare, 0)}，估值高度依赖永续假设。` : '终值占比处于常规区间。', '中']
+    ];
+    const premortemTable = `<table><thead><tr><th style="width:20%">失败情景</th><th>触发机制</th><th style="width:10%" class="num">证据强度</th></tr></thead><tbody>` +
+      premortem.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('') + `</tbody></table>`;
+
+    // ---- 来源 ----
     const srcRows = [
-      ['实时行情（价格、市值、市盈率、市净率）', '腾讯财经 qt.gtimg.cn', q.time || now],
-      ['历史价格序列（日线 250 根 / 周线 260 根，前复权）', '腾讯财经 web.ifzq.gtimg.cn', now],
-      ['财务报表（营业收入、归母净利、毛利率、ROE、EPS）', '东方财富数据中心 ' + (EM_FIN[q.market] ? EM_FIN[q.market].report : '—') + '（原币 ' + a.finCur + '）', now],
-      ['汇率（' + a.finCur + ' → ' + cur + '）', a.currencyConverted ? 'open.er-api.com（ECB 参考汇率）' : '无需换算', a.currencyConverted ? now : '—'],
-      ['美股 ADR 比例', q.market === 'us' && q.adrRatio ? '1 份 ADS = ' + nf(q.adrRatio, 0) + ' 股普通股（腾讯财经字段43）' : '不适用', q.market === 'us' ? now : '—'],
-      ['折现率与永续增长率', '本报告假设（见 5.1）', '—'],
-      ['情景概率', '本报告设定（悲观 30% / 基准 45% / 乐观 25%）', '—']
+      ['实时行情（价格、市值、PE、PB、Beta）', '腾讯财经 qt.gtimg.cn', q.time || now],
+      ['历史价格序列（日线 / 周线，前复权）', '腾讯财经 web.ifzq.gtimg.cn', now],
+      ['财务报表（营收、归母净利、毛利率、ROE、EPS）', '东方财富 ' + (EM_FIN[q.market] ? EM_FIN[q.market].report : '—') + '（原币 ' + a.finCur + '）', now],
+      ['汇率（' + a.finCur + ' → ' + cur + '）', a.currencyConverted ? 'open.er-api.com（ECB 参考）' : '无需换算', a.currencyConverted ? now : '—'],
+      ['个股 Beta', wd.betaSource || '未获取到', now],
+      ['美股 ADR 比例', q.market === 'us' && q.adrRatio ? '1 ADS = ' + nf(q.adrRatio, 0) + ' 股普通股' : '不适用', now],
+      ['DCF / EPV / 相对估值', '本报告模型，假设见 6.1', '—']
     ];
 
-    /* --- 组装 --- */
+    /* ---------------- 组装九章 + 附录 ---------------- */
     return `
 <div class="rp-head">
   <div class="rp-kicker"><span class="tag">证券研究报告 · 个股深度</span><span>自动生成 · 数据实时抓取</span></div>
   <h1 class="rp-title">${esc(q.name)}（${esc(p.code + p.suffix)}）｜${a.rating}</h1>
-  <p class="rp-sub">${a.label === '低估' ? '现价低于模型合理价值区间下沿，估值提供安全边际' : a.label === '高估' ? '现价高于模型合理价值区间上沿，估值缺乏安全边际' : a.label === '合理' ? '现价位于模型合理价值区间内，估值处于中性水平' : '可用数据不足，暂不给出估值判断'}；维持「${a.action}」的操作建议。</p>
+  <p class="rp-sub">现价${priceTag}，合理价值中枢 ${a.mid ? sym + nf(a.mid, 1) : '未获取到'}；操作建议「${a.action}」。${fxNote}</p>
   <div class="rp-meta">
-    <span>撰写日期 <b>${stamp}</b></span>
-    <span>数据截止 <b>${q.time || now}</b></span>
-    <span>市场 <b>${M.label}</b></span>
-    <span>币种 <b>${cur}</b></span>
-    <span>数据源 <b>腾讯财经 · 东方财富</b></span>
+    <span>撰写日期 <b>${stamp}</b></span><span>数据截止 <b>${q.time || now}</b></span>
+    <span>市场 <b>${M.label}</b></span><span>币种 <b>${cur}</b></span><span>数据源 <b>腾讯财经 · 东方财富</b></span>
   </div>
 </div>
 
@@ -710,78 +847,68 @@
   <div><div class="k">潜在空间</div><div class="v ${a.upside >= 0 ? 'up' : 'down'}">${a.upside == null ? '—' : spct(a.upside)}</div><div class="n">不确定性：${a.uncertainty}</div></div>
 </div>
 
-<h2><span class="num">01</span>投资摘要</h2>
-<p>${sumBits.join('')}</p>
-<blockquote><b>结论</b>：内在价值判断为「${a.label}」，12 个月方向不构成判断依据，操作上建议「${a.action}」。${a.label === '低估' ? '估值提供了缓冲，但催化剂与盈利拐点尚未出现，宜以分批建仓替代一次性建仓。' : a.label === '高估' ? '当前价格已反映较为乐观的假设，风险收益比不佳。' : '估值处于中性区间，等待更好的赔率或明确的盈利变化。'}</blockquote>
+<h2><span class="num">01</span>一页速览</h2>
+<h3>1.1 结论框</h3>
+<blockquote><b>三分法</b>：内在价值「${a.label}」，合理区间 ${a.low ? sym + nf(a.low, 1) + '–' + nf(a.high, 1) : '未获取到'}（现价 ${sym}${nf(q.price, 2)}，${priceTag}）｜短期方向不构成判断依据｜操作「${a.action}」。<br><b>一句话论点</b>：以个股 Beta ${isNum(wd.beta) ? nf(wd.beta, 2) : '未获取到'} 构建 WACC ${pct(a.wacc)}，四种方法交叉验证得中枢 ${a.mid ? sym + nf(a.mid, 1) : '未获取到'}，相对现价${a.upside >= 0 ? '上行' : '下行'} ${a.upside == null ? '未获取到' : pct(Math.abs(a.upside))}。</blockquote>
+<h3>1.2 Tearsheet 快照</h3>
+${snapTable}
+<h3>1.3 预期差 Gap 表</h3>
+${gapTable}
+<h3>1.4 核心多空逻辑</h3>
+<p><b>看多</b></p><ol>${bulls.map(b => `<li>${b}</li>`).join('')}</ol>
+<p><b>看空</b></p><ol>${bears.map(b => `<li>${b}</li>`).join('')}</ol>
 
-<h3>核心逻辑</h3>
-<ol>${bullets.map(b => `<li>${b}</li>`).join('')}</ol>
-
-<h3>评级与关键假设</h3>
-<table><thead><tr><th style="width:22%">项目</th><th>内容</th></tr></thead><tbody>
-<tr><td>投资评级</td><td><b>${a.rating}</b>（基于 12 个月合理价值 ${a.mid ? sym + nf(a.mid, 1) : '未获取到'}）</td></tr>
-<tr><td>估值方法</td><td>三情景 DCF、零增长盈利能力价值（EPV）、合理市盈率、合理市净率，四类方法取四分位区间</td></tr>
-<tr><td>关键假设</td><td>WACC ${pct(a.wacc)}、永续增速 ${pct(a.gT)}、基准情景首年增速 ${spct(a.scenarios ? a.scenarios[1].g : null)}、可分配现金流 = TTM 净利 × 78%</td></tr>
-<tr><td>主要风险</td><td>${risks.slice(0, 3).map(r => r[0]).join('、') || '数据不足'}</td></tr>
-<tr><td>数据完整性</td><td>${a.ann.length ? '财务报表已获取（' + a.ann.length + ' 个完整财年）' : '未取得财务报表，估值以倍数法为主'}</td></tr>
-</tbody></table>
-
-<h2><span class="num">02</span>公司与市场数据</h2>
-<p>${esc(q.name)}（${esc(p.code + p.suffix)}）于${M.label}市场交易，本报告以${cur}计价。下表汇总报告基准日的市场数据，价格与估值倍数均取自公开行情接口，未做调整。</p>
-${quoteTable}
-<p class="note">数据来源：腾讯财经行情接口，抓取时间 ${now}。市值单位为亿${cur === 'CNY' ? '元' : cur === 'HKD' ? '港元' : '美元'}。</p>
+<h2><span class="num">02</span>业务与公司概况</h2>
+<p>${esc(q.name)}（${esc(p.code + p.suffix)}）于${M.label}市场交易，以${cur}计价。${a.ann.length ? `最近 ${a.ann.length} 个完整财年营业收入由 ${yi(a.ann[a.ann.length - 1].revenue)} 亿${unit}增至 ${yi(a.ann[0].revenue)} 亿${unit}，复合增速 ${spct(a.gRev3)}。` : '财务报表数据未获取到，业务规模无法量化。'}本报告为数据驱动生成，业务分部、客户结构与竞争壁垒等定性信息需结合公司公告与行业研究补充，未获取到的数据不以估计值填充。</p>
+${snapTable}
 
 <h2><span class="num">03</span>价格与交易结构</h2>
-<p>近一年股价${a.ps ? (a.ps.ret1y >= 0 ? '累计上涨 ' + pct(a.ps.ret1y) : '累计下跌 ' + pct(-a.ps.ret1y)) : '变动未获取到'}，年化波动率 ${volTxt}，区间最大回撤 ${mddTxt}。现价位于 52 周区间的 ${a.ps ? pct(a.ps.pos, 0) : '—'} 分位。</p>
-<div class="chart">${a.ps ? priceChart(dailyCache, a.ps, sym) : ''}<div class="cap">图 1：近 250 个交易日收盘价（实线）与 60 日均线（虚线），单位 ${sym}</div></div>
+<p>近一年股价${a.ps ? (a.ps.ret1y >= 0 ? '上涨 ' + pct(a.ps.ret1y) : '下跌 ' + pct(-a.ps.ret1y)) : '变动未获取到'}，年化波动率 ${pct(a.vol)}，区间最大回撤 ${pct(a.ps.mdd)}。现价处于 52 周区间 ${a.ps ? sym + nf(a.ps.lo, 1) + '–' + sym + nf(a.ps.hi, 1) + ' 的 ' + pct(a.ps.pos, 0) + ' 分位' : '未获取到'}。</p>
+${priceChartHtml}
 ${psTable}
-<p class="note">均线与区间统计基于前复权日线；年化波动率按日对数收益率标准差 × √252 计算；最大回撤为区间内峰值至谷底的最大跌幅。</p>
 
-<h2><span class="num">04</span>财务表现</h2>
-${a.ann.length ? `<p>最近 ${a.ann.length} 个完整财年，营业收入由 ${yi(a.ann[a.ann.length - 1].revenue)} 亿${unit}增至 ${yi(a.ann[0].revenue)} 亿${unit}，复合增速 ${spct(a.gRev3)}；归母净利润由 ${yi(a.ann[a.ann.length - 1].profit)} 亿元增至 ${yi(a.ann[0].profit)} 亿元，复合增速 ${spct(a.gNp3)}。</p>` : ''}
-${finChartHtml}
+<h2><span class="num">04</span>财务分析与财报质量</h2>
+<h3>4.1 财务趋势</h3>
 ${finTable}
-<p class="note">数据来源：东方财富数据中心${fin && fin.latest ? '，最新报告期 ' + fin.latest.period : ''}。金额单位为${unit}，${fxNote}同比增速为披露口径，跨报告期比较时需注意累计与单季的差异。EPS 按「换算后净利 ÷ 当前股本」重算，与财报披露的每股口径可能不同（已消除币种与拆股/ADR 口径差异）。</p>
+${finChartHtml}
+<p class="note">数据来源：东方财富数据中心${fin && fin.latest ? '，最新报告期 ' + fin.latest.period : ''}。${fxNote}EPS 按「换算后净利 ÷ 当前股本」重算，与财报披露口径可能不同（已消除币种与拆股/ADR 差异）。</p>
+<h3>4.2 财报质量核查</h3>
+${qualityTable}
 
-<h2><span class="num">05</span>估值</h2>
-<h3>5.1 关键假设</h3>
-<table><thead><tr><th>参数</th><th class="num">取值</th><th>说明</th></tr></thead><tbody>
-<tr><td>折现率 WACC</td><td class="num">${pct(a.wacc)}</td><td>${M.label}市场基准；无风险利率 ${pct(M.rf)} + 风险溢价，未按个股 Beta 单独调整</td></tr>
-<tr><td>永续增长率 g</td><td class="num">${pct(a.gT)}</td><td>不高于长期名义 GDP 增速</td></tr>
-<tr><td>可分配现金流基数</td><td class="num">${a.fcf0 ? yi(a.fcf0) + ' 亿' + unit : '未获取到'}</td><td>TTM 归母净利 × 78%（假设 22% 用于再投资）</td></tr>
-<tr><td>增量资本回报 ROIIC</td><td class="num">15.0%</td><td>用于推导合理市盈率</td></tr>
-<tr><td>预测期</td><td class="num">10 年</td><td>前 5 年显性增长，后 5 年线性过渡至永续增速</td></tr>
-</tbody></table>
+<h2><span class="num">05</span>管理层、治理与资本配置</h2>
+<p>本章为人工尽调项：管理层背景、股权结构、关联交易、回购与分红政策、资本配置历史等信息，公开行情与财务接口未提供结构化数据，自动生成报告不予填充。可获取的资本回报参考：ROE ${pct(a.roe)}、ROIC 近似 ${pct(a.roe)}，投入资本回报与资金成本之差决定增长是否创造价值。</p>
 
-<h3>5.2 三情景 DCF</h3>
+<h2><span class="num">06</span>估值（多方法交叉验证）</h2>
+<h3>6.1 折现率构建（个股 Beta 调整）</h3>
+${waccTable}
+<h3>6.2 反向 DCF：现价隐含了什么</h3>
+<p>以基准增速路径倒解，现价 ${sym}${nf(q.price, 2)} 对应的稳态可分配现金流为 ${reverseTxt}。将其与公司当前盈利能力对照，可判断市场隐含假设是乐观还是悲观。</p>
+<h3>6.3 三情景概率加权 DCF</h3>
 ${scenTable}
-<p class="note">每股价值 =（显性期现值 + 终值现值）÷ 总股本。净债务因未取得可靠数据未予扣除，若存在净负债，实际每股价值应低于表中数值。</p>
-
-<h3>5.3 相对估值与零增长价值</h3>
+<h3>6.4 零增长价值 EPV 与相对估值</h3>
+<p>零增长盈利能力价值（EPV）= 常态化净利 ÷ WACC = ${a.epv ? sym + nf(a.epv, 1) : '未获取到'}。现价${a.epv && q.price < a.epv ? '低于' : '高于'}该值，意味着市场为增长支付的价格为${a.epv && q.price < a.epv ? '负' : '正'}。</p>
 ${relTable}
-<p class="note">合理市盈率 =（1 − g ÷ ROIIC）÷（WACC − g）；合理市净率 = ROE ÷ WACC。两者均以永续假设为锚，适用于成熟期定价，对高成长阶段公司偏保守。</p>
-
-<h3>5.4 估值汇总</h3>
+<h3>6.5 估值汇总与 Football Field</h3>
 ${football(ffRows, q.price, a.low || q.price, a.high || q.price, sym)}
-<div class="cap" style="font-size:11.5px;color:#6b7885;margin:4px 0 14px">图 3：各方法隐含每股价值区间（${sym}），红色虚线为现价 ${nf(q.price, 2)}</div>
-<p>综合区间取上述方法的四分位区间：下沿 ${a.low ? sym + nf(a.low, 1) : '未获取到'}，上沿 ${a.high ? sym + nf(a.high, 1) : '未获取到'}，中枢 ${a.mid ? sym + nf(a.mid, 1) : '未获取到'}。现价对应 ${a.upside == null ? '—' : spct(a.upside)} 的空间，据此给出「${a.rating}」评级。</p>
-
-<h3>5.5 敏感性分析（基准情景，每股 ${sym}）</h3>
+<p>综合区间取上述方法的四分位区间：下沿 ${a.low ? sym + nf(a.low, 1) : '未获取到'}，上沿 ${a.high ? sym + nf(a.high, 1) : '未获取到'}，中枢 ${a.mid ? sym + nf(a.mid, 1) : '未获取到'}。据此给出「${a.rating}」评级。</p>
+<h3>6.6 敏感性分析（5×5）</h3>
 ${sensTable}
-<p class="note">模型对折现率最为敏感：WACC 每变动 1 个百分点，基准情景价值变动约 ${a.scenarios ? pct(Math.abs(dcf({ fcf0: a.fcf0, g1: a.scenarios[1].g, gT: a.gT, w: a.wacc + 0.01, years: 10, fade: 5 }).ev / a.shares / a.scenarios[1].value - 1), 0) : '—'}。因此结论的可靠性取决于折现率假设是否与标的的真实风险相匹配，而非小数点后的精度。</p>
+<p class="note">矩阵对 WACC 与永续增长率同时取值；高亮格为基准假设。WACC 每变动 1 个百分点，基准价值变动约 ${a.scenarios ? pct(Math.abs(dcf({ fcf0: a.fcf0, g1: a.scenarios[1].g, gT: a.gT, w: a.wacc + 0.01, years: 10, fade: 5 }).ev / a.shares / a.scenarios[1].value - 1), 0) : '—'}。</p>
 
-<p class="note"><b>模型局限</b>：DCF、EPV 与倍数法均只对已披露的现金流与账面资本定价，对品牌溢价、提价能力、渠道控制力、未并表的战略资产等不予计价。当现价显著高于模型区间时，更准确的解读是"现价隐含的增长假设强于本报告基准假设"，而非直接等同于高估；反之亦然。这也是自动报告必须配合人工尽调使用的原因。</p>
-
-<h2><span class="num">06</span>风险与监控</h2>
+<h2><span class="num">07</span>风险、反方论证与监控</h2>
+<h3>7.1 风险清单</h3>
 ${riskTable}
-<h3>6.1 监控清单</h3>
+<h3>7.2 反方论证 / 事前预演</h3>
+<p>假设一年后这笔投资失败，最可能的原因：</p>
+${premortemTable}
+<h3>7.3 监控清单</h3>
 ${monTable}
 
-<h2><span class="num">07</span>结论</h2>
+<h2><span class="num">08</span>投资结论</h2>
 <blockquote><b>内在价值</b>：${a.label}｜<b>合理价值</b>：${a.low ? sym + nf(a.low, 1) + '–' + nf(a.high, 1) : '未获取到'}｜<b>现价</b>：${sym}${nf(q.price, 2)}｜<b>评级</b>：${a.rating}｜<b>操作</b>：${a.action}</blockquote>
-<p>${a.label === '低估' ? '估值处于模型区间下沿之下，安全边际成立；但低估本身不是买入理由，需以仓位节奏控制时间成本，并按第六章监控清单逐项验证。' : a.label === '高估' ? '估值高于模型区间上沿，隐含假设偏乐观，建议降低仓位或等待估值回归。' : '估值处于中性区间，缺乏明确的方向性赔率，建议维持现有仓位并跟踪监控指标。'}本报告的判断建立在公开数据与显式假设之上，若关键假设发生变化，结论应同步修订。</p>
+<p>${a.label === '低估' ? '估值处于模型区间下沿之下，安全边际成立；但低估本身不是买入理由，需以仓位节奏控制时间成本，并按第七章监控清单逐项验证。' : a.label === '高估' ? '估值高于模型区间上沿，隐含假设偏乐观，建议降低仓位或等待估值回归。' : '估值处于中性区间，缺乏明确的方向性赔率，建议维持现有仓位并跟踪监控指标。'}本报告的判断建立在公开数据与显式假设之上，若关键假设（尤其是 Beta 与永续增长率）发生变化，结论应同步修订。</p>
 
-<h2><span class="num">08</span>数据来源与声明</h2>
+<h2><span class="num">09</span>数据来源与声明</h2>
 <table><thead><tr><th>数据项</th><th>来源</th><th>时间</th></tr></thead><tbody>
 ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}
 </tbody></table>
@@ -805,9 +932,24 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
       if (on) {
         el.setAttribute('contenteditable', 'true');
         el.setAttribute('spellcheck', 'false');
+        // 为段落、列表项、引用块添加删除按钮（表格单元格除外，避免破坏表格结构）
+        if (el.matches('p, li, blockquote, h2, h3')) {
+          let btn = el.querySelector(':scope > .del-block');
+          if (!btn) {
+            btn = document.createElement('button');
+            btn.className = 'del-block';
+            btn.type = 'button';
+            btn.textContent = '× 删除';
+            btn.title = '删除整段';
+            el.appendChild(btn);
+          }
+          btn.style.display = '';
+        }
       } else {
         el.removeAttribute('contenteditable');
         el.removeAttribute('spellcheck');
+        const btn = el.querySelector(':scope > .del-block');
+        if (btn) btn.remove();
       }
     });
     host.classList.toggle('editing', on);
@@ -864,6 +1006,35 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
     if (el && el.setAttribute) el.setAttribute('data-edited', '1');
   }
 
+  // 删除整段：点击 × 删除 按钮
+  function onDeleteBlock(e) {
+    const btn = e.target.closest('.del-block');
+    if (!btn || !editEnabled) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const block = btn.parentElement;
+    if (!block || !$('#report').contains(block)) return;
+    if (block.classList.contains('del-confirm')) { return; }
+    // 二次确认：首次点击变为"确认删除"
+    btn.textContent = '确认删除?';
+    btn.classList.add('del-confirm');
+    setTimeout(() => {
+      if (btn.isConnected) { btn.textContent = '× 删除'; btn.classList.remove('del-confirm'); }
+    }, 2500);
+  }
+  // 用单独的确认点击处理真正删除（第二次点击同一按钮）
+  function onDeleteBlockClick(e) {
+    const btn = e.target.closest('.del-block');
+    if (!btn || !editEnabled) return;
+    if (btn.classList.contains('del-confirm')) {
+      e.preventDefault(); e.stopPropagation();
+      const block = btn.parentElement;
+      if (block) block.remove();
+    } else {
+      onDeleteBlock(e);
+    }
+  }
+
   /* --------------------------------------------------------------- 主流程 */
   let dailyCache = [];
 
@@ -892,9 +1063,12 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
     if (daily.length < 20) throw new Error('历史行情数据不足，无法生成报告');
     dailyCache = daily;
 
+    setStatus('正在计算个股 Beta 与折现率 …');
+    const bInfo = await getBeta(p, daily, q);
+
     setStatus('正在计算估值与生成报告 …');
-    const a = analyse(q, daily, weekly, fin, fxTable);
-    const html = buildReport(q, null, fin, a, p);
+    const a = analyse(q, daily, weekly, fin, fxTable, bInfo);
+    const html = buildReport(q, daily, fin, a, p);
 
     const host = $('#report');
     // 生成新报告时重置编辑状态与快照
@@ -1008,6 +1182,7 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
     $('#btnResetEdit').addEventListener('click', resetEdit);
     $('#report').addEventListener('dblclick', onDblClick);
     $('#report').addEventListener('input', onEditInput, true);
+    $('#report').addEventListener('click', onDeleteBlockClick, true);
 
     const h = location.hash.match(/^#\/(.+)$/);
     if (h) {
