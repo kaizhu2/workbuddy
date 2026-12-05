@@ -3,57 +3,150 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>财报质量与造假风险筛查 · A股 / 港股 / 美股</title>
+<title>财报质量筛查 · A股 / 港股 / 美股</title>
+<meta name="description" content="输入代码，实时抓取 A股 / 港股 / 美股年报，看 M-score 与 F-score 的 12 期趋势、同业对比与困境风险得分。">
 <link rel="stylesheet" href="styles.css">
+<script src="./vendor/echarts.min.js"></script>
 </head>
 <body>
+
 <header>
-  <div class="wrap">
-    <div class="brand"><a href="../index.html" style="color:#8fb2cd;text-decoration:none">← 研究终端</a> &nbsp;·&nbsp; FINANCIAL STATEMENT QUALITY SCREEN</div>
-    <h1>输入一个代码，看清它的报表</h1>
-    <p class="sub">A 股 / 港股 / 美股 · 实时抓取年报数据 · Beneish M-score、Piotroski F-score 与机器学习风险模型</p>
-    <div class="searchbar">
-      <input id="code" type="text" placeholder="600519 / 00700.HK / AAPL" autocomplete="off" spellcheck="false">
-      <button id="go">分析</button>
-    </div>
-    <div class="examples">
-      <span>试试：</span>
-      <a data-c="600519">600519 贵州茅台</a>
-      <a data-c="002174">002174 游族网络</a>
-      <a data-c="00700.HK">00700 腾讯控股</a>
-      <a data-c="0981.HK">0981 中芯国际</a>
-      <a data-c="AAPL">AAPL 苹果</a>
-      <a data-c="MAT">MAT 美泰</a>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>财报质量筛查</span></a>
+    <nav id="nav">
+      <a href="#q" class="on">筛查</a>
+      <a href="#bt">回测</a>
+      <a href="#method">方法</a>
+    </nav>
+    <div class="asof">
+      <span class="hdmeta keep">数据源 东方财富 F10 · 页面加载时实时抓取</span>
+      <span class="stamp">财年口径 <b id="asofY">—</b></span>
     </div>
   </div>
 </header>
 
-<main class="wrap">
-  <div id="status" class="status hidden"></div>
-  <div id="result" class="hidden"></div>
+<div class="wrap">
 
-  <section id="intro" class="intro">
-    <h2>这套工具在做什么</h2>
-    <div class="cards3">
-      <div class="icard"><div class="n">01</div><h3>抓真实报表</h3><p>通过东方财富 F10 接口实时读取最近三期年报，统一三市场科目口径，不做本地缓存。</p></div>
-      <div class="icard"><div class="n">02</div><h3>两套经典评分</h3><p>Beneish M-score 识别盈余操纵迹象，Piotroski F-score 衡量基本面强弱，并与同行业、同市值区间的 5 家可比公司逐项对比。</p></div>
-      <div class="icard"><div class="n">03</div><h3>分市场训练的风险模型</h3><p>用三个市场各自的历史面板数据训练逻辑回归，M-score 与 F-score 作为特征参与建模，输出 0–100 的报表风险分。</p></div>
+  <section class="hero" id="q">
+    <div class="eyebrow">Statement Quality Screen · A / HK / US</div>
+    <h1>输入一个代码，看清报表<em>是不是真的</em></h1>
+    <p class="lead">三市场年报实时抓取，不算花活：<b>M-score 与 F-score 看 12 个财年的走向</b>，<b>和同行业可比公司并排比</b>，
+      再用分市场训练的模型给出<b>未来一年陷入困境的统计概率</b>。趋势比单点重要，相对位置比绝对值重要。</p>
+
+    <div class="searchbar">
+      <input id="code" type="text" placeholder="600519 / 00700.HK / AAPL" autocomplete="off" spellcheck="false">
+      <button id="go" class="btn-go">分析</button>
     </div>
-    <h2 style="margin-top:34px">模型回测</h2>
-    <p class="sub2">按时间切分（训练 ≤2021，测试 ≥2022），标签为“当期健康、下一年度出现亏损且经营现金流为负”。特征包含 M-score、F-score 及其分项。</p>
-    <div class="tbl-wrap"><table id="mstats"><thead><tr><th>市场</th><th>训练样本</th><th>正样本率</th><th>测试 AUC</th><th>KS</th><th>Top10% 命中率</th><th>提升倍数</th></tr></thead><tbody></tbody></table></div>
-    <div class="note">
-      <strong>先读这段：</strong>模型预测的是“下一年度出现亏损且经营现金流为负”的财务困境概率，属于报表异常的统计代理变量，<em>不等于司法认定的财务造假</em>。没有任何公开数据集覆盖三市场的造假认定，任何声称能直接算出“造假概率”的模型都值得怀疑。
+    <div class="examples">
+      <span>试试</span>
+      <a data-c="600519">600519 贵州茅台</a>
+      <a data-c="002174">002174 游族网络</a>
+      <a data-c="300750">300750 宁德时代</a>
+      <a data-c="00700.HK">00700 腾讯控股</a>
+      <a data-c="0981.HK">00981 中芯国际</a>
+      <a data-c="AAPL">AAPL 苹果</a>
+      <a data-c="MAT">MAT 美泰</a>
+    </div>
+    <div id="status" class="status"></div>
+  </section>
+
+  <section id="result" class="hide"></section>
+
+  <section id="intro">
+    <div class="sh"><span class="en">Overview</span><h2>这套东西在做什么</h2><div class="line"></div></div>
+    <div class="grid3">
+      <div class="panel pad"><div class="no">01</div><h3>抓真实报表，不缓存</h3>
+        <p class="ptxt">东方财富 F10 接口同时覆盖 A 股、港股、美股三套报表，页面在浏览器里直接请求，取最近 13 个财年，本地不做快照。</p></div>
+      <div class="panel pad"><div class="no">02</div><h3>看趋势，不看单点</h3>
+        <p class="ptxt">M-score 与 F-score 各画 12 个财年，目标公司一条实线，5 家同行业可比公司做背景，同业中位数做虚线。单年数值噪音大，斜率才说明问题。</p></div>
+      <div class="panel pad"><div class="no">03</div><h3>分市场训练的模型</h3>
+        <p class="ptxt">三市场各一个逻辑回归，特征含 M-score、F-score 及其分项，标签是"下一年度亏损且经营现金流为负"。输出经先验校准的概率。</p></div>
     </div>
   </section>
-</main>
 
-<footer class="wrap">
-  <p>数据来源：东方财富 F10（datacenter.eastmoney.com），页面加载时实时请求。M-score 阈值 −1.78 来自 Beneish (1999)，F-score 来自 Piotroski (2000)。</p>
-  <p>本工具用于研究与筛查，不构成投资建议。指标异常只是提问的起点，不是结论。</p>
-</footer>
+  <section id="bt">
+    <div class="sh"><span class="en">01 / Backtest</span><h2>这个综合得分，能不能帮你跑赢</h2><div class="line"></div></div>
+    <p class="sub">给每一年重新打分（预测第 Y 年时只用 Y−1 年及以前的样本训练，避免前视），每年 4 月底建仓、持有 12 个月，
+      把股票按得分分成五组，看<b>最优质组（Q1）</b>相对同行业、同市场能不能拿到超额。样本为三市场共 <b class="num" id="btN">—</b> 个公司-年度观测。</p>
 
-<script src="app.js"></script>
-<script src="ui.js"></script>
+    <div class="panel pad" id="btHead" style="margin-bottom:14px"></div>
+    <div class="kpis" id="btKpis" style="margin-top:0"></div>
+
+    <div class="btctl" id="btCtl"></div>
+
+    <div class="grid2">
+      <div class="panel pad">
+        <p class="ptitle">五组年化超额收益</p>
+        <p class="psub">Q1 = 信号认为最优质，Q5 = 最差。柱高为相对同市场等权组合的年化超额，悬停看相对同行业的超额。</p>
+        <div id="qChart" class="chart"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">Q1 / Q5 / 市场 的累计净值</p>
+        <p class="psub">每年 4 月底调仓、等权持有 12 个月，从 1 起算。<span id="cumMk" class="tag bl">A 股</span></p>
+        <div id="cumChart" class="chart"></div>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:14px">
+      <div class="panel pad">
+        <p class="ptitle">分年截面 IC</p>
+        <p class="psub">信号与未来 12 个月超额收益的 Spearman 秩相关。柱子为正，说明"越优质 → 收益越高"在该年成立。</p>
+        <div id="icChart" class="chart sm"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">三个信号横向比</p>
+        <p class="psub">同样的分组与持有期，只换排序信号。价差 = Q1 超额 − Q5 超额（百分点），t 值为逐年价差的 t 检验。</p>
+        <div class="tw"><table id="fTable"><thead><tr><th>信号</th><th>Q1 超额</th><th>Q1−Q5</th><th>价差 t</th><th>IC 均值</th><th>IC t</th><th>Q1 胜率</th></tr></thead><tbody></tbody></table></div>
+        <div class="note-box" id="btNote"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="method">
+    <div class="sh"><span class="en">02 / Method</span><h2>方法、口径与它测不出来的东西</h2><div class="line"></div></div>
+    <div class="grid2">
+      <div class="panel pad prose">
+        <h3>M-score 怎么算的</h3>
+        <p>Beneish (1999) 八变量模型：<code>M = −4.84 + 0.920·DSRI + 0.528·GMI + 0.404·AQI + 0.892·SGI + 0.115·DEPI − 0.172·SGAI + 4.679·TATA − 0.327·LVGI</code>。阈值 −1.78，高于阈值视为存在盈余操纵迹象。</p>
+        <p>它的已知问题：<b>高增长公司被系统性推高</b>（SGI 权重 0.892），轻资产与金融业不适用，原样本是美国制造业。所以这里只把它当<b>提问的起点</b>，并且一定要看 12 期的走向——从 −2.8 走到 −1.9 的信息量，远大于"是否越过 −1.78"。</p>
+        <h3>M-score 做了稳健化处理</h3>
+        <p>原版公式在两种情况下会给出离谱的值：<b>应收接近 0</b>时 DSRI 会爆掉（茅台 2014 年应收 430 万、收入 316 亿，DSRI 算出 4.5，M-score 变成 +1.4），<b>折旧基数很小时</b> DEPI 同理。这里的处理是：应收/收入低于 0.5% 时 DSRI 置 1；各指数截断在 [0.5, 2]，SGI 截断在 [0.5, 4]，TATA 截断在 ±0.5。不这么处理，趋势图画的其实是基数噪音。</p>
+        <h3>F-score 怎么算的</h3>
+        <p>Piotroski (2000) 九项二元检验：ROA&gt;0、CFO&gt;0、ΔROA&gt;0、CFO&gt;ROA、Δ杠杆&lt;0、Δ流动比率&gt;0、未增发、Δ毛利率&gt;0、Δ资产周转&gt;0。它衡量<b>基本面在变好还是变差</b>，不识别造假——这两件事经常被混为一谈。</p>
+      </div>
+      <div class="panel pad prose">
+        <h3>模型预测的不是"造假概率"</h3>
+        <p>没有任何公开数据集覆盖三市场的造假认定，所以标签用的是<b>可观测的财务困境</b>：当期健康、下一年度净利润为负且经营现金流为负。这是报表异常的统计代理，<b>不等于司法或监管认定的财务造假</b>。任何声称能直接算出"造假概率"的模型都值得怀疑。</p>
+        <h3>回测的三个偏差，得说清楚</h3>
+        <ul>
+          <li><b>幸存者偏差</b>：股票池是当前仍在上市的公司，退市与长期停牌的不在样本里。这会让所有分组的收益都被抬高，但对分组的<b>相对</b>排序影响较小。</li>
+          <li><b>建仓时点</b>：统一按次年 4 月底建仓，A 股年报 4 月 30 日前披露完毕；美股 10-K 分布更散，个别公司存在轻微前视。</li>
+          <li><b>样本量</b>：单市场只有几百家公司、不到十个年度截面，IC 的标准误很大。所以看的是方向与单调性，不是小数点后两位。</li>
+        </ul>
+        <h3>跨市场不可比的字段</h3>
+        <p>股权质押率只有 A 股有制度性数据；合同资产、预付款项、在建工程只有 A 股单列；商誉减值 A 股无法从利润表分离。港股缺科目时按缺失处理，不硬凑。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>数据与口径</h4>
+        <p>财务数据 ← 东方财富 F10 三表接口（<code>datacenter.eastmoney.com/securities</code>），返回 <code>Access-Control-Allow-Origin: *</code>，浏览器可直连；行业分类与市值 ← 同一接口的公司资料与估值表；回测行情 ← 新浪财经月线（A 股）、腾讯财经月线（港股 / 美股）。</p>
+        <p>所有指标在浏览器内现算，没有预存的公司财务快照。同业名单在构建时生成（含行业与市值），但每家的财务数据都是查询时实时抓取。</p>
+        <p><b>免责：</b>本页是研究工具，不构成投资建议。指标异常只是提问的起点——真正的判断要回到附注、治理动机和产业链验证。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>本页是 <a href="../index.html">HK Research Desk</a> 的一个子终端，与 ETF 资金流向、CCASS 持仓等页面共用同一套数据口径与视觉语言。</p>
+        <p style="margin-top:18px;color:#9aa4ae">M-score: Beneish (1999) · F-score: Piotroski (2000)<br>页面加载时间 <span id="genAt" class="num">—</span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script src="app.js?v=3"></script>
+<script src="ui.js?v=3"></script>
 </body>
 </html>
