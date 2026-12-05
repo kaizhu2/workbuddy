@@ -50,9 +50,19 @@
   <div class="toolbar hidden" id="toolbar">
     <div class="who"></div>
     <div class="acts">
+      <button id="btnEdit" title="双击报告内任意文字即可直接修改">编辑报告</button>
       <button id="btnPdf" class="primary">下载 PDF</button>
       <button id="btnPrint">打印 / 另存为 PDF</button>
       <button id="btnTop">回到顶部</button>
+    </div>
+  </div>
+
+  <div class="editbar hidden" id="editbar">
+    <span class="dot"></span>
+    <span id="editMsg">编辑模式已开启 · 双击报告内文字即可修改，修改后的内容将同步到 PDF</span>
+    <div class=" acts">
+      <button id="btnDoneEdit">完成编辑</button>
+      <button id="btnResetEdit">还原数据版本</button>
     </div>
   </div>
 

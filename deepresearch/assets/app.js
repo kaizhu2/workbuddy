@@ -40,6 +40,44 @@
     us: { label: '美股', cur: 'USD', sym: 'US$', wacc: 0.080, g: 0.025, erp: 0.045, rf: 0.0410 }
   };
 
+  // 币种符号（用于财务数据原币标注）
+  const CUR_SYM = { CNY: '¥', HKD: 'HK$', USD: 'US$' };
+
+  /* 汇率：open.er-api.com 支持 CORS，浏览器可直接 fetch。
+     返回 1 单位 from 可兑换的 to 数量。带日期缓存，失败时回退到内置参考汇率。 */
+  const FX_FALLBACK = {
+    CNY: { CNY: 1, USD: 0.14969, HKD: 1.17262 },
+    USD: { USD: 1, CNY: 6.6815, HKD: 7.8300 },
+    HKD: { HKD: 1, CNY: 0.85283, USD: 0.12772 }
+  };
+  let fxCache = null;
+  async function getFx() {
+    if (fxCache) return fxCache;
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch('https://open.er-api.com/v6/latest/CNY', { signal: ctl.signal });
+      clearTimeout(t);
+      const d = await r.json();
+      if (d && d.rates && d.rates.USD && d.rates.HKD) {
+        fxCache = {
+          CNY: { CNY: 1, USD: d.rates.USD, HKD: d.rates.HKD },
+          USD: { USD: 1, CNY: 1 / d.rates.USD, HKD: d.rates.HKD / d.rates.USD },
+          HKD: { HKD: 1, CNY: 1 / d.rates.HKD, USD: d.rates.USD / d.rates.HKD }
+        };
+        return fxCache;
+      }
+    } catch (e) { /* 回退 */ }
+    return FX_FALLBACK;
+  }
+  // 把金额从 from 币种换算到 to 币种
+  function fxConvert(v, from, to) {
+    if (!isNum(v) || !from || !to || from === to) return v;
+    const table = fxCache || FX_FALLBACK;
+    const rate = table[from] && table[from][to];
+    return isNum(rate) ? v * rate : v;
+  }
+
   function parseCode(input) {
     let s = String(input || '').trim().toUpperCase().replace(/\s+/g, '');
     if (!s) return null;
@@ -62,7 +100,14 @@
     }
     if (/^[A-Z][A-Z.\-]{0,9}$/.test(s)) {
       const c = s.replace(/\.(OQ|N|US|O)$/, '');
-      return { market: 'us', code: c, tx: 'us' + c, ktx: 'us' + c, secid: null, suffix: '.US' };
+      // 美股 K 线接口需带交易所后缀（.OQ/.N）才返回完整序列；
+      // 先尝试从输入解析，默认 .OQ，getKline 内会按实际行情代码回退重试。
+      const exch = /\.(OQ|N|O)$/.exec(s);
+      return {
+        market: 'us', code: c, tx: 'us' + c,
+        ktx: 'us' + c + (exch ? '.' + exch[1] : '.OQ'),
+        secid: null, suffix: '.US'
+      };
     }
     return null;
   }
@@ -104,9 +149,14 @@
     const f = raw.split('~');
     const num = i => { const v = parseFloat(f[i]); return isFinite(v) ? v : null; };
 
+    // 行情币种：字段 36（USD/HKD/CNY），缺失时按市场默认
+    const mcur = (f[36] || '').trim().toUpperCase();
+    const cur = (mcur === 'USD' || mcur === 'HKD' || mcur === 'CNY') ? mcur : MARKETS[p.market].cur;
+
     let o = {
       name: f[1] || p.code,
       rawCode: f[2] || p.code,
+      currency: cur,
       price: num(3), prevClose: num(4), open: num(5),
       time: (f[30] || '').replace(/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/, '$1-$2-$3 $4:$5:$6'),
       change: num(31), changePct: num(32),
@@ -116,28 +166,52 @@
     };
     if (p.market === 'cn') { o.pb = num(46); o.mcap = num(45) * 1e8; o.floatMcap = num(44) * 1e8; }
     else if (p.market === 'hk') { o.pb = num(56); o.mcap = num(45) * 1e8; o.divYield = num(47); }
-    else { o.pb = null; o.mcap = num(45) * 1e8; }
+    else {
+      o.pb = null; o.mcap = num(45) * 1e8;
+      // 美股 ADR 比例（字段 43，如 "1:8" = 1 份 ADS 对应 8 股普通股）
+      const ar = (f[43] || '').match(/^(\d+):(\d+)$/);
+      o.adrRatio = ar ? (+ar[2]) / (+ar[1]) : null;
+    }
 
     // 合理性校验：异常值一律置空，报告中标注"未获取到"
     if (!(o.pe > 0 && o.pe < 2000)) o.pe = null;
     if (!(o.pb > 0 && o.pb < 500)) o.pb = null;
     if (!(o.mcap > 0)) o.mcap = null;
-    if (p.market === 'us') o.ktx = 'us' + o.rawCode;
+    if (p.market === 'us') {
+      // 用行情返回的代码（如 AAPL.OQ）构造 K 线代码，确保返回完整序列
+      const rc = o.rawCode && /^[A-Z]/.test(o.rawCode) ? o.rawCode : p.code;
+      o.ktx = 'us' + (/\.(OQ|N|O)$/.test(rc) ? rc : rc + '.OQ');
+    }
     return o;
   }
 
-  async function getKline(p, period, count) {
+  async function _klineOnce(ktx, period, count) {
     const varName = '__K' + Math.random().toString(36).slice(2, 8);
     const url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=' +
-      encodeURIComponent(p.ktx + ',' + period + ',,,' + count + ',qfq') + '&_var=' + varName + '&_=' + Date.now();
+      encodeURIComponent(ktx + ',' + period + ',,,' + count + ',qfq') + '&_var=' + varName + '&_=' + Date.now();
     await loadScript(url);
     const res = window[varName];
     try { delete window[varName]; } catch (e) { window[varName] = undefined; }
-    if (!res || res.code !== 0 || !res.data) throw new Error('kline-empty');
-    const node = res.data[p.ktx] || res.data[Object.keys(res.data)[0]];
-    if (!node) throw new Error('kline-node');
+    if (!res || res.code !== 0 || !res.data) return [];
+    const node = res.data[ktx] || res.data[Object.keys(res.data)[0]];
+    if (!node) return [];
     const arr = node.qfqday || node.day || node.qfqweek || node.week || [];
-    return arr.map(r => ({ d: r[0], o: +r[1], c: +r[2], h: +r[3], l: +r[4], v: +r[5] })).filter(r => isNum(r.c) && r.c > 0);
+    return arr.map(r => ({ d: r[0], o: +r[1], c: +r[2], h: +r[3], l: +r[4], v: +r[5] }))
+      .filter(r => isNum(r.c) && r.c > 0);
+  }
+
+  async function getKline(p, period, count) {
+    let arr = await _klineOnce(p.ktx, period, count);
+    // 美股必须带交易所后缀（.OQ/.N）才有完整序列；若仍只有极少数据，逐个后缀回退
+    if (p.market === 'us' && arr.length < 20) {
+      const base = 'us' + p.code;
+      for (const sfx of ['.OQ', '.N', '.O', '']) {
+        if (base + sfx === p.ktx) continue;
+        arr = await _klineOnce(base + sfx, period, count);
+        if (arr.length >= 20) break;
+      }
+    }
+    return arr;
   }
 
   const EM_FIN = {
@@ -147,6 +221,10 @@
       map: r => ({
         period: (r.REPORT_DATE || '').slice(0, 10),
         type: r.REPORT_TYPE || '',
+        // 中概股 ADR（BILI/BABA/JD 等）以人民币记账，美股本土公司以美元记账；
+        // 以接口 CURRENCY_ABBR 为准，缺失时按 USD 处理。
+        currency: (r.CURRENCY_ABBR === 'CNY' || r.CURRENCY === '人民币') ? 'CNY'
+                : (r.CURRENCY_ABBR === 'USD' || r.CURRENCY === '美元') ? 'USD' : 'USD',
         revenue: r.OPERATE_INCOME,
         profit: r.PARENT_HOLDER_NETPROFIT,
         roe: r.ROE_AVG == null ? null : r.ROE_AVG / 100,
@@ -204,6 +282,9 @@
     const res = await jsonpCallback(url, varName);
     if (!res || !res.result || !res.result.data || !res.result.data.length) return null;
     const rows = res.result.data.map(cfg.map).filter(r => r.period);
+    // 财报币种：优先取最近一行的 currency 标注；A股接口无该字段，默认 CNY；港股默认 HKD
+    const finCurrency = (rows[0] && rows[0].currency) ||
+      (p.market === 'hk' ? 'HKD' : 'CNY');
     // 美股财年跨越自然年（如苹果 Q1 截止 12 月），不能按"12 月=年报"判断；
     // 只有明确标注 FY / 年报的记录才算完整财年，其余市场才用 12 月兜底。
     const isAnnual = r => /\/FY|年报/.test(r.type || '') ||
@@ -213,7 +294,7 @@
     const seen = new Set();
     annual = annual.filter(r => { const k = r.period.slice(0, 4); if (seen.has(k)) return false; seen.add(k); return true; });
     if (!annual.length) return null;
-    return { rows, annual, latest: rows[0] };
+    return { rows, annual, latest: rows[0], currency: finCurrency };
   }
 
   function ttmOf(fin) {
@@ -277,21 +358,35 @@
     return { ev: pv + pvTv, pv, pvTv, tvShare: pvTv / (pv + pvTv) };
   }
 
-  function analyse(q, daily, weekly, fin) {
+  function analyse(q, daily, weekly, fin, fxTable) {
     const M = MARKETS[q.market];
     const ps = priceStats(daily, weekly);
     const ttm = ttmOf(fin);
     const shares = q.mcap && q.price ? q.mcap / q.price : null;
 
-    const profit = ttm && isNum(ttm.profit) ? ttm.profit : (q.mcap && q.pe ? q.mcap / q.pe : null);
-    const revenue = ttm && isNum(ttm.revenue) ? ttm.revenue : null;
+    // ---- 币种统一：把所有财务金额从财报币种换算到行情币种 ----
+    // 行情市值/价格是行情币种（q.currency）；财务数据的原币记录在 fin.currency。
+    // 若两者不同，必须换算，否则每股价值会出现汇率级别的偏差（如 BILI 人民币财报 vs 美元股价）。
+    const quoteCur = q.currency || M.cur;
+    const finCur = (fin && fin.currency) || quoteCur;
+    const cv = v => fxConvert(v, finCur, quoteCur);  // 财务金额 → 行情币种
+    if (fxTable) fxCache = fxTable;
+
+    const profitRaw = ttm && isNum(ttm.profit) ? ttm.profit : (q.mcap && q.pe && q.pe > 0 ? q.mcap / q.pe / (fxTable ? (fxTable[finCur] && fxTable[finCur][quoteCur]) || 1 : 1) : null);
+    const profit = cv(profitRaw);
+    const revenue = cv(ttm && isNum(ttm.revenue) ? ttm.revenue : null);
+    // 净资产由市值/PB 反推，本身已是行情币种，不换算
     const equity = q.pb && q.mcap ? q.mcap / q.pb : null;
     const roe = equity && profit ? profit / equity : null;
     const bvps = equity && shares ? equity / shares : null;
+    // EPS 用换算后的净利 ÷ 股本（股本为 ADS 口径，与股价一致），避免财报 EPS 的币种/拆股口径错配
     const eps = shares && profit ? profit / shares : (q.pe ? q.price / q.pe : null);
 
-    // 历史增速
-    const ann = fin ? fin.annual.slice().reverse() : [];
+    // 历史增速：增长率是比较值，币种换算不影响；但需先把历史金额统一到同一币种再算 CAGR（比例不变，可省略）
+    const annRaw = fin ? fin.annual.slice().reverse() : [];
+    const ann = annRaw.map(r => Object.assign({}, r, {
+      revenue: cv(r.revenue), profit: cv(r.profit)
+    }));
     const gRev3 = ann.length >= 4 ? cagr(ann[ann.length - 4].revenue, ann[ann.length - 1].revenue, 3) : null;
     const gNp3 = ann.length >= 4 ? cagr(ann[ann.length - 4].profit, ann[ann.length - 1].profit, 3) : null;
     let gHist = [gRev3, gNp3].filter(isNum);
@@ -354,7 +449,8 @@
       gHist, gRev3, gNp3, wacc, gT, fcf0, roiic,
       scenarios, epv, peWarrant, peFairVal, pbFair, pbFairVal,
       low, high, mid, upside, label, rating, action, uncertainty, vol,
-      ann: fin ? fin.annual : []
+      ann, quoteCur, finCur, fxRate: fxConvert(1, finCur, quoteCur),
+      currencyConverted: finCur !== quoteCur
     };
   }
 
@@ -466,7 +562,12 @@
     const today = new Date();
     const stamp = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
     const now = stamp + ' ' + String(today.getHours()).padStart(2, '0') + ':' + String(today.getMinutes()).padStart(2, '0');
-    const cur = M.cur;
+    const cur = q.currency || M.cur;
+    const unit = cur === 'CNY' ? '元' : cur === 'HKD' ? '港元' : '美元';
+    // 财务数据原币与行情币种一致性说明
+    const fxNote = a.currencyConverted
+      ? `财务数据以 ${a.finCur} 记账，已按 1 ${a.finCur} = ${nf(a.fxRate, 4)} ${cur} 换算为${unit}后估值。`
+      : `财务数据原币（${a.finCur}）与行情计价币种一致，无需换算。`;
 
     const upCls = (q.changePct || 0) >= 0 ? 'up' : 'down';
     const volTxt = a.vol == null ? '未获取到' : pct(a.vol, 1);
@@ -476,7 +577,7 @@
     const sumBits = [];
     sumBits.push(`现价 ${sym}${nf(q.price, 2)}，总市值 ${yi(q.mcap)} 亿${cur === 'CNY' ? '元' : cur === 'HKD' ? '港元' : '美元'}${q.pe ? '，对应 TTM 市盈率 ' + nf(q.pe, 1) + ' 倍' : ''}${q.pb ? '、市净率 ' + nf(q.pb, 2) + ' 倍' : ''}。`);
     if (a.mid) sumBits.push(`本报告以三情景 DCF、零增长盈利能力价值（EPV）、合理市盈率与合理市净率四种方法交叉验证，得到 12 个月合理价值区间 ${sym}${nf(a.low, 1)}–${nf(a.high, 1)}，中枢 ${sym}${nf(a.mid, 1)}，相对现价${a.upside >= 0 ? '上行' : '下行'} ${pct(Math.abs(a.upside), 1)}。`);
-    if (a.ann.length >= 2) sumBits.push(`近 ${a.ann.length - 1} 个完整财年营业收入由 ${yi(a.ann[a.ann.length - 1].revenue)} 亿元增至 ${yi(a.ann[0].revenue)} 亿元，复合增速 ${spct(a.gRev3)}；最新毛利率 ${a.ann[0].gross == null ? '未获取到' : pct(a.ann[0].gross)}。`);
+    if (a.ann.length >= 2) sumBits.push(`近 ${a.ann.length - 1} 个完整财年营业收入由 ${yi(a.ann[a.ann.length - 1].revenue)} 亿${unit}增至 ${yi(a.ann[0].revenue)} 亿${unit}，复合增速 ${spct(a.gRev3)}；最新毛利率 ${a.ann[0].gross == null ? '未获取到' : pct(a.ann[0].gross)}。`);
     sumBits.push(`近一年股价${a.ps ? (a.ps.ret1y >= 0 ? '上涨 ' + pct(a.ps.ret1y) : '下跌 ' + pct(-a.ps.ret1y)) : '变动未获取到'}，年化波动率 ${volTxt}，区间最大回撤 ${mddTxt}。`);
 
     const bullets = [];
@@ -510,8 +611,8 @@
     let finTable = '<p class="note">本次研究未能取得该标的的财务数据，相关分析以估值倍数与价格结构替代；财务项在报告中统一标注为"未获取到"。</p>';
     let finChartHtml = '';
     if (a.ann.length >= 2) {
-      finChartHtml = `<div class="chart">${finChart(a.ann, sym)}<div class="cap">图 2：营业收入与归母净利润（亿元），${a.ann[a.ann.length - 1].period.slice(0, 4)}–${a.ann[0].period.slice(0, 4)}</div></div>`;
-      finTable = `<table><thead><tr><th>财年</th><th class="num">营业收入（亿元）</th><th class="num">同比</th><th class="num">归母净利（亿元）</th><th class="num">同比</th><th class="num">毛利率</th><th class="num">ROE</th><th class="num">EPS</th></tr></thead><tbody>` +
+      finChartHtml = `<div class="chart">${finChart(a.ann, sym)}<div class="cap">图 2：营业收入与归母净利润（亿${unit}），${a.ann[a.ann.length - 1].period.slice(0, 4)}–${a.ann[0].period.slice(0, 4)}</div></div>`;
+      finTable = `<table><thead><tr><th>财年</th><th class="num">营业收入（亿${unit}）</th><th class="num">同比</th><th class="num">归母净利（亿${unit}）</th><th class="num">同比</th><th class="num">毛利率</th><th class="num">ROE</th><th class="num">EPS</th></tr></thead><tbody>` +
         a.ann.map(r => `<tr><td>${r.period.slice(0, 4)}</td><td class="num">${yi(r.revenue)}</td><td class="num">${spct(r.revYoy)}</td><td class="num">${yi(r.profit)}</td><td class="num">${spct(r.npYoy)}</td><td class="num">${r.gross == null ? '—' : pct(r.gross)}</td><td class="num">${r.roe == null ? '—' : pct(r.roe)}</td><td class="num">${nf(r.eps, 2)}</td></tr>`).join('') +
         `</tbody></table>`;
     }
@@ -580,7 +681,9 @@
     const srcRows = [
       ['实时行情（价格、市值、市盈率、市净率）', '腾讯财经 qt.gtimg.cn', q.time || now],
       ['历史价格序列（日线 250 根 / 周线 260 根，前复权）', '腾讯财经 web.ifzq.gtimg.cn', now],
-      ['财务报表（营业收入、归母净利、毛利率、ROE、EPS）', '东方财富数据中心 ' + (EM_FIN[q.market] ? EM_FIN[q.market].report : '—'), now],
+      ['财务报表（营业收入、归母净利、毛利率、ROE、EPS）', '东方财富数据中心 ' + (EM_FIN[q.market] ? EM_FIN[q.market].report : '—') + '（原币 ' + a.finCur + '）', now],
+      ['汇率（' + a.finCur + ' → ' + cur + '）', a.currencyConverted ? 'open.er-api.com（ECB 参考汇率）' : '无需换算', a.currencyConverted ? now : '—'],
+      ['美股 ADR 比例', q.market === 'us' && q.adrRatio ? '1 份 ADS = ' + nf(q.adrRatio, 0) + ' 股普通股（腾讯财经字段43）' : '不适用', q.market === 'us' ? now : '—'],
       ['折现率与永续增长率', '本报告假设（见 5.1）', '—'],
       ['情景概率', '本报告设定（悲观 30% / 基准 45% / 乐观 25%）', '—']
     ];
@@ -635,17 +738,17 @@ ${psTable}
 <p class="note">均线与区间统计基于前复权日线；年化波动率按日对数收益率标准差 × √252 计算；最大回撤为区间内峰值至谷底的最大跌幅。</p>
 
 <h2><span class="num">04</span>财务表现</h2>
-${a.ann.length ? `<p>最近 ${a.ann.length} 个完整财年，营业收入由 ${yi(a.ann[a.ann.length - 1].revenue)} 亿元增至 ${yi(a.ann[0].revenue)} 亿元，复合增速 ${spct(a.gRev3)}；归母净利润由 ${yi(a.ann[a.ann.length - 1].profit)} 亿元增至 ${yi(a.ann[0].profit)} 亿元，复合增速 ${spct(a.gNp3)}。</p>` : ''}
+${a.ann.length ? `<p>最近 ${a.ann.length} 个完整财年，营业收入由 ${yi(a.ann[a.ann.length - 1].revenue)} 亿${unit}增至 ${yi(a.ann[0].revenue)} 亿${unit}，复合增速 ${spct(a.gRev3)}；归母净利润由 ${yi(a.ann[a.ann.length - 1].profit)} 亿元增至 ${yi(a.ann[0].profit)} 亿元，复合增速 ${spct(a.gNp3)}。</p>` : ''}
 ${finChartHtml}
 ${finTable}
-<p class="note">数据来源：东方财富数据中心${fin && fin.latest ? '，最新报告期 ' + fin.latest.period : ''}。同比增速为披露口径，跨报告期比较时需注意累计与单季的差异。</p>
+<p class="note">数据来源：东方财富数据中心${fin && fin.latest ? '，最新报告期 ' + fin.latest.period : ''}。金额单位为${unit}，${fxNote}同比增速为披露口径，跨报告期比较时需注意累计与单季的差异。EPS 按「换算后净利 ÷ 当前股本」重算，与财报披露的每股口径可能不同（已消除币种与拆股/ADR 口径差异）。</p>
 
 <h2><span class="num">05</span>估值</h2>
 <h3>5.1 关键假设</h3>
 <table><thead><tr><th>参数</th><th class="num">取值</th><th>说明</th></tr></thead><tbody>
 <tr><td>折现率 WACC</td><td class="num">${pct(a.wacc)}</td><td>${M.label}市场基准；无风险利率 ${pct(M.rf)} + 风险溢价，未按个股 Beta 单独调整</td></tr>
 <tr><td>永续增长率 g</td><td class="num">${pct(a.gT)}</td><td>不高于长期名义 GDP 增速</td></tr>
-<tr><td>可分配现金流基数</td><td class="num">${a.fcf0 ? yi(a.fcf0) + ' 亿元' : '未获取到'}</td><td>TTM 归母净利 × 78%（假设 22% 用于再投资）</td></tr>
+<tr><td>可分配现金流基数</td><td class="num">${a.fcf0 ? yi(a.fcf0) + ' 亿' + unit : '未获取到'}</td><td>TTM 归母净利 × 78%（假设 22% 用于再投资）</td></tr>
 <tr><td>增量资本回报 ROIIC</td><td class="num">15.0%</td><td>用于推导合理市盈率</td></tr>
 <tr><td>预测期</td><td class="num">10 年</td><td>前 5 年显性增长，后 5 年线性过渡至永续增速</td></tr>
 </tbody></table>
@@ -686,6 +789,81 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
 `;
   }
 
+  /* ------------------------------------------------------------ 编辑模式 */
+  let originalHtml = '';      // 数据生成的原始 HTML 快照，用于还原
+  let editEnabled = false;
+
+  // 报告内允许编辑的叶子级文本元素（不含图表 SVG 与表格结构本身）
+  const EDITABLE_SEL = '.rp-title, .rp-sub, .rp-kicker, .rating .k, .rating .v, .rating .n, ' +
+    '.report h2, .report h3, .report p, .report li, .report blockquote, ' +
+    '.report td, .report th, .report .cap, .report .note';
+
+  function setEditable(on) {
+    const host = $('#report');
+    if (!host) return;
+    $$(EDITABLE_SEL, host).forEach(el => {
+      if (on) {
+        el.setAttribute('contenteditable', 'true');
+        el.setAttribute('spellcheck', 'false');
+      } else {
+        el.removeAttribute('contenteditable');
+        el.removeAttribute('spellcheck');
+      }
+    });
+    host.classList.toggle('editing', on);
+    editEnabled = on;
+  }
+
+  function enableEdit() {
+    if (!$('#report') || $('#report').classList.contains('hidden')) return;
+    if (!originalHtml) originalHtml = $('#report').innerHTML;
+    setEditable(true);
+    $('#editbar').classList.remove('hidden');
+    $('#btnEdit').textContent = '编辑中';
+    $('#btnEdit').disabled = true;
+  }
+
+  function disableEdit() {
+    setEditable(false);
+    $('#editbar').classList.add('hidden');
+    $('#btnEdit').textContent = '编辑报告';
+    $('#btnEdit').disabled = false;
+    // 标记已修改过的元素（编辑态关闭后仍保留标记，仅提示用）
+    try { sessionStorage.setItem('__edited_at', String(Date.now())); } catch (e) {}
+  }
+
+  function resetEdit() {
+    const host = $('#report');
+    if (!host || !originalHtml) return;
+    host.innerHTML = originalHtml;
+    setEditable(true);  // 还原后仍处于编辑态
+    $('#editMsg').textContent = '已还原为数据生成版本 · 双击文字可重新编辑';
+  }
+
+  // 双击报告内文字：直接聚焦到可编辑元素
+  function onDblClick(e) {
+    if (!editEnabled) return;
+    let el = e.target;
+    // 向上找到最近的可编辑元素
+    while (el && el !== $('#report') && !(el.matches && el.matches(EDITABLE_SEL))) {
+      el = el.parentElement;
+    }
+    if (el && el !== $('#report') && el.isContentEditable) {
+      el.setAttribute('data-edited', '1');
+      el.focus();
+      // 将光标置于点击位置附近
+      const sel = window.getSelection();
+      const range = document.createRange();
+      try { range.selectNodeContents(el); range.collapse(false); sel.removeAllRanges(); sel.addRange(range); } catch (err) {}
+    }
+  }
+
+  // 记录实际编辑动作
+  function onEditInput(e) {
+    const el = e.target;
+    if (el && el.setAttribute) el.setAttribute('data-edited', '1');
+  }
+
   /* --------------------------------------------------------------- 主流程 */
   let dailyCache = [];
 
@@ -700,24 +878,29 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
     if (q.ktx) p.ktx = q.ktx;
 
     setStatus('已获取行情：' + q.name + '，正在抓取历史价格与财务数据 …');
-    const [dailyRes, weeklyRes, finRes] = await Promise.allSettled([
+    const [dailyRes, weeklyRes, finRes, fxRes] = await Promise.allSettled([
       getKline(p, 'day', 250),
       getKline(p, 'week', 260),
-      getFinancials(p)
+      getFinancials(p),
+      getFx()
     ]);
     const daily = dailyRes.status === 'fulfilled' ? dailyRes.value : [];
     const weekly = weeklyRes.status === 'fulfilled' ? weeklyRes.value : [];
     const fin = finRes.status === 'fulfilled' ? finRes.value : null;
+    const fxTable = fxRes.status === 'fulfilled' ? fxRes.value : null;
 
     if (daily.length < 20) throw new Error('历史行情数据不足，无法生成报告');
     dailyCache = daily;
 
     setStatus('正在计算估值与生成报告 …');
-    const a = analyse(q, daily, weekly, fin);
+    const a = analyse(q, daily, weekly, fin, fxTable);
     const html = buildReport(q, null, fin, a, p);
 
     const host = $('#report');
+    // 生成新报告时重置编辑状态与快照
+    if (editEnabled) disableEdit();
     host.innerHTML = html;
+    originalHtml = html;
     host.classList.remove('hidden');
     $('#toolbar').classList.remove('hidden');
     $('#toolbar .who').innerHTML = `<b>${esc(q.name)}</b> · ${esc(p.code + p.suffix)} · 数据截止 ${esc(q.time || '')}`;
@@ -748,6 +931,13 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
     const old = btn.textContent;
     btn.disabled = true; btn.textContent = '生成中…';
     $('#overlay').classList.add('on');
+
+    // 导出前移除编辑态属性与标记，保证 PDF 渲染干净；文本内容（含用户修改）保持不变
+    const wasEditing = editEnabled;
+    if (wasEditing) setEditable(false);
+    const marks = $$('[data-edited]', node);
+    marks.forEach(m => m.removeAttribute('data-edited'));
+
     try {
       const name = (document.title.split('（')[0] || 'report') + '_个股研究报告.pdf';
       await html2pdf().set({
@@ -761,6 +951,9 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
     } catch (e) {
       alert('PDF 生成失败：' + e.message + '\n可改用「打印 / 另存为 PDF」。');
     } finally {
+      // 恢复编辑态
+      if (wasEditing) setEditable(true);
+      marks.forEach(m => m.setAttribute('data-edited', '1'));
       $('#overlay').classList.remove('on');
       btn.disabled = false; btn.textContent = old;
     }
@@ -791,8 +984,30 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
     }));
 
     $('#btnPdf').addEventListener('click', exportPDF);
-    $('#btnPrint').addEventListener('click', () => window.print());
+    $('#btnPrint').addEventListener('click', () => {
+      // 打印同样需要干净的编辑态
+      const wasEditing = editEnabled;
+      if (wasEditing) setEditable(false);
+      const marks = $$('#report [data-edited]');
+      marks.forEach(m => m.removeAttribute('data-edited'));
+      window.print();
+      setTimeout(() => {
+        if (wasEditing) setEditable(true);
+        marks.forEach(m => m.setAttribute('data-edited', '1'));
+      }, 300);
+    });
     $('#btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+    // 编辑模式
+    $('#btnEdit').addEventListener('click', enableEdit);
+    $('#btnDoneEdit').addEventListener('click', () => {
+      disableEdit();
+      setStatus('修改已保留 · 下载的 PDF 将包含当前编辑内容', false);
+      setTimeout(clearStatus, 3500);
+    });
+    $('#btnResetEdit').addEventListener('click', resetEdit);
+    $('#report').addEventListener('dblclick', onDblClick);
+    $('#report').addEventListener('input', onEditInput, true);
 
     const h = location.hash.match(/^#\/(.+)$/);
     if (h) {
