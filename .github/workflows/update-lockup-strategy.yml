@@ -2,7 +2,7 @@ name: update-lockup-strategy
 
 on:
   schedule:
-    - cron: "0 23 * * 0"   # 每周日 UTC 23:00 (周一07:00 北京) 重跑5年回测
+    - cron: "7 23 * * 0"   # 每周日 UTC 23:07 (周一07:07 北京) 重跑5年回测
   workflow_dispatch: {}
 
 permissions:

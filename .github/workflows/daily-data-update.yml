@@ -1,10 +1,10 @@
 name: daily-data-update
 
-# 每天北京时间 06:00（UTC 22:00）统一更新各终端数据。
+# 每天北京时间 06:07（UTC 22:07）统一更新各终端数据。
 # announcement 有独立 workflow（announcement-update.yml，07:10 / 20:10 各一次），此处不重复跑。
 on:
   schedule:
-    - cron: "0 22 * * *"
+    - cron: "7 22 * * *"   # 北京 06:07，错开整点避免 GitHub 调度高峰丢弃
   workflow_dispatch: {}
 
 permissions:
