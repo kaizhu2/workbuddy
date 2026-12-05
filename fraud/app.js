@@ -32,12 +32,17 @@ function parseCode(raw) {
   let s = (raw || "").trim().toUpperCase().replace(/\s+/g, "");
   if (!s) return null;
   let m;
-  if ((m = s.match(/^(\d{4,5})\.HK$/))) return { market: "HK", code: m[1].padStart(5, "0") };
-  if ((m = s.match(/^HK(\d{4,5})$/))) return { market: "HK", code: m[1].padStart(5, "0") };
+  // 显式带市场后缀：港股 1-5 位补齐 5 位（支持 5 / 700 / 00700）
+  if ((m = s.match(/^(\d{1,5})\.HK$/))) return { market: "HK", code: m[1].padStart(5, "0") };
+  if ((m = s.match(/^HK[:.]?(\d{1,5})$/))) return { market: "HK", code: m[1].padStart(5, "0" ) };
+  // A 股 6 位（带或不带交易所前缀）
   if ((m = s.match(/^(\d{6})\.(SH|SZ|BJ)$/))) return { market: "A", code: m[1] };
   if ((m = s.match(/^(SH|SZ|BJ)(\d{6})$/))) return { market: "A", code: m[2] };
   if ((m = s.match(/^(\d{6})$/))) return { market: "A", code: m[1] };
-  if ((m = s.match(/^(\d{4,5})$/))) return { market: "HK", code: m[1].padStart(5, "0") };
+  // 纯数字：6 位=A 股；1-5 位=港股（补齐到 5 位，如 5→00005、700→00700）
+  if ((m = s.match(/^(\d{6})$/))) return { market: "A", code: m[1] };
+  if ((m = s.match(/^(\d{1,5})$/))) return { market: "HK", code: m[1].padStart(5, "0") };
+  // 字母：美股（允许 . 和 -，如 BRK.B）
   if ((m = s.match(/^([A-Z][A-Z.\-]{0,6})$/))) return { market: "US", code: m[1] };
   return null;
 }
