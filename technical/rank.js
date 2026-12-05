@@ -34,30 +34,26 @@
     { k: "_rk", t: "#" },
     { k: "code", t: "代码" },
     { k: "name", t: "名称" },
+    { k: "comp_v2", t: "综合评分", s: true, num: true },
+    { k: "sharpe_hold", t: "做多<br>Sharpe", s: true, num: true },
+    { k: "sharpe_ls_hold", t: "多空<br>Sharpe", s: true, num: true },
+    { k: "ret_YTD", t: "YTD", s: true, num: true },
     { k: "mv", t: "市值<br><span style='font-weight:400'>亿港元</span>", s: true, num: true },
     { k: "close", t: "收盘", num: true },
     { k: "chg_pct", t: "日涨跌", s: true, num: true },
-    { k: "ret_YTD", t: "YTD", s: true, num: true },
     { k: "rsi", t: "RSI", s: true, num: true },
-    { k: "adx", t: "ADX", s: true, num: true },
     { k: "ma20_dist", t: "MA20", s: true, num: true },
     { k: "ma60_dist", t: "MA60", s: true, num: true },
-    { k: "comp_v2", t: "新评分<br><span style='font-weight:400'>29因子</span>", s: true, num: true },
-    { k: "comp", t: "旧评分", s: true, num: true },
-    { k: "rank_pct", t: "分位", s: true, num: true },
-    { k: "state", t: "状态", s: true, num: true },
     { k: "chip_profit", t: "获利盘", s: true, num: true },
-    { k: "sharpe_hold", t: "Sharpe<br><span style='font-weight:400'>多·2025→</span>", s: true, num: true },
-    { k: "sharpe_ls_hold", t: "Sharpe<br><span style='font-weight:400'>空·2025→</span>", s: true, num: true },
-    { k: "ic_hold", t: "IC<br><span style='font-weight:400'>5·2025→</span>", s: true, num: true },
-    { k: "last_date", t: "行情日", num: true }
+    { k: "state", t: "状态", s: true, num: true }
   ];
 
   // ------------------------------------------------------------------ 排序值
   function val(r, k) {
-    if (k === "state") {                       // 状态按强弱给分，便于排序
+    if (k === "state") {                       // 状态由新评分决定，按强弱给分
       var m = { "多头": 2, "偏多": 1, "中性": 0, "偏空": -1, "空头": -2 };
-      return m[r.state] != null ? m[r.state] : null;
+      var st = stateOf(r);
+      return st && m[st] != null ? m[st] : null;
     }
     if (k === "name") return r.name || "";
     if (k === "code") return r.code || "";
@@ -66,22 +62,22 @@
     return N(r[k]) ? r[k] : null;
   }
 
+  // 状态完全由新评分(comp_v2)决定：≥+0.10 多头 / >0 偏多 / >−0.10 中性 / ≤−0.10 偏空
+  function stateOf(r) {
+    if (!N(r.comp_v2)) return null;
+    if (r.comp_v2 >= 0.10) return "多头";
+    if (r.comp_v2 > 0) return "偏多";
+    if (r.comp_v2 > -0.10) return "中性";
+    return "偏空";
+  }
   function stateTag(st) {
     if (!st) return '<span class="tag neu">—</span>';
     var k = /多/.test(st) ? "buy" : /空/.test(st) ? "sell" : "neu";
     return '<span class="tag ' + k + '">' + st + "</span>";
   }
 
-  // 当前评分口径：排序为新评分时用 comp_v2，否则用旧 comp
-  function scoreKey() { return S.sort === "comp_v2" ? "comp_v2" : "comp"; }
-  function isBull(r) {
-    if (scoreKey() === "comp_v2") return N(r.comp_v2) && r.comp_v2 > 0;
-    return r.state === "多头" || r.state === "偏多";
-  }
-  function isBear(r) {
-    if (scoreKey() === "comp_v2") return N(r.comp_v2) && r.comp_v2 < 0;
-    return r.state === "空头" || r.state === "偏空";
-  }
+  function isBull(r) { return N(r.comp_v2) && r.comp_v2 > 0; }
+  function isBear(r) { return N(r.comp_v2) && r.comp_v2 < 0; }
 
   // ------------------------------------------------------------------ 筛选
   function passes(r) {
@@ -90,40 +86,35 @@
     if (f === "all") return true;
     if (f === "buy") return isBull(r);
     if (f === "sell") return isBear(r);
-    if (f === "mid") {
-      if (scoreKey() === "comp_v2") return N(r.comp_v2) && Math.abs(r.comp_v2) < 0.02;
-      var st = r.state || "";
-      return st === "中性" || st === "";
-    }
+    if (f === "mid") return N(r.comp_v2) && Math.abs(r.comp_v2) <= 0.10;
     return true;
   }
 
   // ------------------------------------------------------------------ 渲染
   function renderKpis(rows) {
     var n = rows.length;
-    var sk = scoreKey();
     var multi = rows.filter(isBull).length;
     var short = rows.filter(isBear).length;
-    var comps = rows.map(function (r) { return r[sk]; }).filter(N);
+    var comps = rows.map(function (r) { return r.comp_v2; }).filter(N);
     var avg = comps.length ? comps.reduce(function (a, b) { return a + b; }, 0) / comps.length : null;
     var pos = comps.filter(function (x) { return x > 0; }).length;
     var sh = rows.map(function (r) { return r.sharpe_hold; }).filter(N);
     var shAvg = sh.length ? sh.reduce(function (a, b) { return a + b; }, 0) / sh.length : null;
 
-    // 最弱评分（当前口径）
+    // 最弱评分
     var worst = rows.slice().sort(function (a, b) {
-      return (a[sk] == null ? 9 : a[sk]) - (b[sk] == null ? 9 : b[sk]);
+      return (a.comp_v2 == null ? 9 : a.comp_v2) - (b.comp_v2 == null ? 9 : b.comp_v2);
     })[0];
 
     var cards = [
       ["样本", n + " 只", "市值 ≥ " + S.mvFloor + " 亿"],
-      ["偏多以上", multi + " 只", "占 " + (n ? Math.round(multi / n * 100) : 0) + "%"],
-      ["偏空以下", short + " 只", "占 " + (n ? Math.round(short / n * 100) : 0) + "%"],
-      ["平均" + (sk === "comp_v2" ? "新评分" : "评分"),
+      ["评分转正", multi + " 只", "占 " + (n ? Math.round(multi / n * 100) : 0) + "%"],
+      ["评分为负", short + " 只", "占 " + (n ? Math.round(short / n * 100) : 0) + "%"],
+      ["平均评分",
         (avg == null ? "—" : (avg > 0 ? "+" : "") + avg.toFixed(3)),
         (comps.length ? pos + "/" + comps.length + " 只为正" : "—")],
-      ["Sharpe 多·2025→ 均值", fmt(shAvg, 2), sh.length + " 只可算"],
-      ["最弱评分", worst && N(worst[sk]) ? worst[sk].toFixed(2) : "—",
+      ["做多 Sharpe 均值", fmt(shAvg, 2), sh.length + " 只可算"],
+      ["最弱评分", worst && N(worst.comp_v2) ? worst.comp_v2.toFixed(2) : "—",
         worst ? worst.name + " " + worst.code : "—"]
     ];
     $("rkpis").innerHTML = cards.map(function (c) {
@@ -159,8 +150,7 @@
 
   function renderSummary(rows) {
     var n = rows.length;
-    var sk = scoreKey();
-    var comps = rows.map(function (r) { return r[sk]; }).filter(N);
+    var comps = rows.map(function (r) { return r.comp_v2; }).filter(N);
     var avgComp = avg(comps);
     var multi = rows.filter(isBull).length;
     var short = rows.filter(isBear).length;
@@ -177,7 +167,7 @@
     });
     var secs = Object.keys(groups).map(function (sec) {
       var g = groups[sec];
-      var cps = g.map(function (r) { return r[sk]; }).filter(N);
+      var cps = g.map(function (r) { return r.comp_v2; }).filter(N);
       var shs = g.map(function (r) { return r.sharpe_hold; }).filter(N);
       var ytds = g.map(function (r) { return r.ret_YTD; }).filter(N);
       var mu = g.filter(isBull).length;
@@ -189,13 +179,12 @@
     }).filter(function (s) { return s.n >= 3; })
       .sort(function (a, b) { return (b.avg || -9) - (a.avg || -9); });
 
-    var lab = sk === "comp_v2" ? "新模型评分" : "技术评分";
-    if ($("sumtitle")) $("sumtitle").textContent = sk === "comp_v2" ? "全市场多因子评分总结" : "全市场技术面总结";
+    if ($("sumtitle")) $("sumtitle").textContent = "全市场多因子评分总结";
     var txt = "样本共 <b>" + n + "</b> 只市值 ≥ " + S.mvFloor + " 亿港元的港股。" +
-      "当前平均" + lab + " <b>" + (avgComp == null ? "—" : (avgComp > 0 ? "+" : "") + avgComp.toFixed(3)) + "</b>，" +
-      (sk === "comp_v2" ? "评分转正 <b>" : "偏多以上 <b>") + multi + "</b> 只（" + (n ? Math.round(multi / n * 100) : 0) + "%），" +
-      (sk === "comp_v2" ? "评分为负 <b>" : "偏空以下 <b>") + short + "</b> 只（" + (n ? Math.round(short / n * 100) : 0) + "%）。" +
-      "2025 以来策略 Sharpe 均值 <b>" + fmt(avgSh, 2) + "</b>，YTD 均值 <b>" + pctf(avgYtd, 1) + "</b>。";
+      "当前平均评分 <b>" + (avgComp == null ? "—" : (avgComp > 0 ? "+" : "") + avgComp.toFixed(3)) + "</b>，" +
+      "评分转正 <b>" + multi + "</b> 只（" + (n ? Math.round(multi / n * 100) : 0) + "%），" +
+      "评分为负 <b>" + short + "</b> 只（" + (n ? Math.round(short / n * 100) : 0) + "%）。" +
+      "做多 Sharpe 均值 <b>" + fmt(avgSh, 2) + "</b>，YTD 均值 <b>" + pctf(avgYtd, 1) + "</b>。";
     $("summarytxt").innerHTML = txt;
 
     // 投资建议
@@ -205,11 +194,11 @@
     if (n === 0) {
       advice = "当前筛选无标的，建议放宽条件。";
     } else if (avgComp > 0.10 && pctPos(comps) > 0.5) {
-      advice = "<b>整体偏多。</b>技术面多头占优，可关注评分靠前、Sharpe·2025→ 为正的个股；高 RSI/高获利盘标的注意分批。";
+      advice = "<b>整体偏多。</b>多因子评分多头占优，可关注评分靠前、做多 Sharpe 为正的个股；高 RSI/高获利盘标的注意分批。";
     } else if (avgComp < -0.05 || short > multi) {
       advice = "<b>整体偏空/谨慎。</b>空头信号占优，建议控制仓位、以防御性板块为主，等待评分转强后再加仓。";
     } else {
-      advice = "<b>结构分化。</b>多空力量均衡，建议按板块择优：关注评分高、Sharpe·2025→ 为正的龙头；回避最弱评分板块。";
+      advice = "<b>结构分化。</b>多空力量均衡，建议按板块择优：关注评分高、做多 Sharpe 为正的龙头；回避最弱评分板块。";
     }
     // 追加最/最差板块
     if (best && worstSec) {
@@ -221,7 +210,7 @@
     // 板块表
     var maxBar = 0.001;
     secs.forEach(function (s) { maxBar = Math.max(maxBar, Math.abs(s.avg || 0)); });
-    $("sectable").innerHTML = "<thead><tr><th>板块</th><th>只数</th><th>平均评分</th><th>偏多占比</th><th>Sharpe 多·25→</th><th>YTD</th></tr></thead><tbody>" +
+    $("sectable").innerHTML = "<thead><tr><th>板块</th><th>只数</th><th>平均评分</th><th>评分转正占比</th><th>做多 Sharpe</th><th>YTD</th></tr></thead><tbody>" +
       secs.map(function (s) {
         var w = Math.round(Math.abs(s.avg || 0) / maxBar * 44);
         var bar = '<span class="bar"><i class="' + (s.avg < 0 ? "neg" : "") + '" style="' +
@@ -247,8 +236,8 @@
       ? "样本外（2025→）Sharpe " + fmt(m.oos_sharpe, 2) + "（因子在该区间整体偏弱，提示样本内过拟合风险）"
       : "样本外数据不可用";
     $("modeladvice").innerHTML =
-      "<b>解读：</b>新评分是<b>全市场横截面排名</b>信号（做多相对强的、回避相对弱的），与旧评分（逐股择时）" +
-      "相关性低、互为补充。5 个样本内折 Sharpe 均为正，但 " + oosTxt + "——建议把新评分用于<b>横向比较与筛选</b>，不宜单独作择时依据。";
+      "<b>解读：</b>综合评分是<b>全市场横截面排名</b>信号（做多相对强的、回避相对弱的）。" +
+      "5 个样本内折 Sharpe 均为正，但 " + oosTxt + "——建议把评分用于<b>横向比较与筛选</b>，不宜单独作择时依据。";
 
     var rows = [
       ["样本内 Sharpe", fmt(base, 2), "<b class='up'>" + fmt(train, 2) + "</b>"],
@@ -297,9 +286,8 @@
       });
     }
 
-    var maxAbs = 0.001, maxAbsV2 = 0.001;
+    var maxAbsV2 = 0.001;
     rows.forEach(function (r) {
-      if (N(r.comp)) maxAbs = Math.max(maxAbs, Math.abs(r.comp));
       if (N(r.comp_v2)) maxAbsV2 = Math.max(maxAbsV2, Math.abs(r.comp_v2));
     });
 
@@ -324,43 +312,32 @@
     }
 
     var body = rows.map(function (r, i) {
-      var barW = N(r.comp) ? Math.abs(r.comp) / maxAbs * 100 : 0;
-      var bar = N(r.comp) && r.comp !== 0
-        ? '<span class="bar"><i class="' + (r.comp < 0 ? "neg" : "") + '" style="' +
-          (r.comp < 0 ? "right:50%;width:" + (barW / 2) + "%" : "left:50%;width:" + (barW / 2) + "%") +
-          '"></i></span>'
-        : "";
       var barW2 = N(r.comp_v2) ? Math.abs(r.comp_v2) / maxAbsV2 * 100 : 0;
       var bar2 = N(r.comp_v2) && r.comp_v2 !== 0
         ? '<span class="bar v2"><i class="' + (r.comp_v2 < 0 ? "neg" : "") + '" style="' +
           (r.comp_v2 < 0 ? "right:50%;width:" + (barW2 / 2) + "%" : "left:50%;width:" + (barW2 / 2) + "%") +
           '"></i></span>'
         : "";
-      return '<tr data-code="' + r.code + '"' + (r.state === "多头" || r.state === "偏多" ? ' class="top"' : "") + ">" +
+      var st = stateOf(r);
+      return '<tr data-code="' + r.code + '"' + (st === "多头" || st === "偏多" ? ' class="top"' : "") + ">" +
         '<td class="rk">' + (i + 1) + "</td>" +
         '<td class="cd">' + r.code +
           '<a class="rd" href="./index.html?c=' + r.code + '" title="在实时分析页重算这只" onclick="event.stopPropagation()">↗</a></td>' +
         '<td class="nm" title="' + (r.name || "") + '">' + (r.name || "—") + "</td>" +
+        '<td class="num comp v2cell ' + cls(r.comp_v2) + '" title="' + factorTip(r) + '">' + bar2 +
+          (N(r.comp_v2) ? (r.comp_v2 > 0 ? "+" : "") + r.comp_v2.toFixed(2) : "—") + "</td>" +
+        '<td class="num ' + cls(r.sharpe_hold) + '">' + fmt(r.sharpe_hold, 2) + "</td>" +
+        '<td class="num ' + cls(r.sharpe_ls_hold) + '">' + fmt(r.sharpe_ls_hold, 2) + "</td>" +
+        '<td class="num ' + cls(r.ret_YTD) + '">' + pctf(r.ret_YTD, 1) + "</td>" +
         '<td class="num">' + fmt(r.mv, 0) + "</td>" +
         '<td class="num">' + fmt(r.close, 2) + "</td>" +
         '<td class="num ' + cls(r.chg_pct) + '">' + pctf(r.chg_pct, 2) + "</td>" +
-        '<td class="num ' + cls(r.ret_YTD) + '">' + pctf(r.ret_YTD, 1) + "</td>" +
         '<td class="num">' + fmt(r.rsi, 1) + "</td>" +
-        '<td class="num">' + fmt(r.adx, 1) + "</td>" +
         '<td class="num ' + cls(r.ma20_dist) + '">' + pctf(r.ma20_dist, 1) + "</td>" +
         '<td class="num ' + cls(r.ma60_dist) + '">' + pctf(r.ma60_dist, 1) + "</td>" +
-        '<td class="num comp v2cell ' + cls(r.comp_v2) + '" title="' + factorTip(r) + '">' + bar2 +
-          (N(r.comp_v2) ? (r.comp_v2 > 0 ? "+" : "") + r.comp_v2.toFixed(2) : "—") + "</td>" +
-        '<td class="num comp ' + cls(r.comp) + '">' + bar +
-          (N(r.comp) ? (r.comp > 0 ? "+" : "") + r.comp.toFixed(2) : "—") + "</td>" +
-        '<td class="num">' + (N(r.rank_pct) ? r.rank_pct.toFixed(1) : "—") + "</td>" +
-        "<td>" + stateTag(r.state) + "</td>" +
         '<td class="num ' + (N(r.chip_profit) ? (r.chip_profit > 50 ? "up" : "down") : "") + '">' +
           (N(r.chip_profit) ? Math.round(r.chip_profit) + "%" : "—") + "</td>" +
-        '<td class="num ' + cls(r.sharpe_hold) + '">' + fmt(r.sharpe_hold, 2) + "</td>" +
-        '<td class="num ' + cls(r.sharpe_ls_hold) + '">' + fmt(r.sharpe_ls_hold, 2) + "</td>" +
-        '<td class="num ' + cls(r.ic_hold) + '">' + fmt(r.ic_hold, 3) + "</td>" +
-        '<td class="num" style="color:var(--dim);font-size:11px">' + (r.last_date || "—") + "</td>" +
+        "<td>" + stateTag(st) + "</td>" +
         "</tr>";
     }).join("");
 
@@ -407,7 +384,9 @@
     try {
       var st = JSON.parse(localStorage.getItem(KEY) || "null");
       if (!st) return;
-      if (st.sort) S.sort = st.sort;
+      // 只接受当前存在的排序列（忽略已删除的 comp/ic_hold/sharpe_is 等旧 key）
+      var valid = COLS.filter(function (c) { return c.s; }).map(function (c) { return c.k; });
+      if (st.sort && valid.indexOf(st.sort) >= 0) S.sort = st.sort;
       if (st.dir) S.dir = st.dir;
       if (st.filter) S.filter = st.filter;
       if (st.mvFloor) S.mvFloor = st.mvFloor;

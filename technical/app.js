@@ -8,6 +8,25 @@
   var D = window.LiveData, A = window.LiveAnalyze;
   var BASE = window.LiveBaseline || null;
 
+  // 新模型评分序列 + 因子明细（离线训练快照），加载一次后复用
+  var V2 = { series: null, detail: null, loading: null };
+  function loadV2() {
+    if (V2.loading) return V2.loading;
+    V2.loading = Promise.all([
+      fetch("panel/v2_series.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+      fetch("scores.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    ]).then(function (res) {
+      V2.series = res[0];
+      var detail = {};
+      if (res[1] && res[1].rows) {
+        res[1].rows.forEach(function (row) { if (row.f_detail) detail[row.code] = row.f_detail; });
+      }
+      V2.detail = detail;
+      return V2;
+    });
+    return V2.loading;
+  }
+
   // Group membership comes from the pipeline payload (baseline.groups), not from
   // the per-stock result object, so new tickers are classified on the fly.
   // "1347.HK" / "01347" / "1347" -> "1347"
@@ -89,7 +108,8 @@
 
     var t0 = performance.now();
 
-    D.load(q, function (n) {
+    loadV2().then(function () {
+    return D.load(q, function (n) {
       loading(true, "正在拉取 <b>" + code + "</b> 日线 … 已获取 <b>" + n + "</b> 根");
     })
       .then(function (meta) {
@@ -97,12 +117,17 @@
         return D.bench(function (n) {
           loading(true, "正在拉取基准（恒生科技指数）… 已获取 <b>" + n + "</b> 根");
         }).then(function (bdf) {
-          loading(true, "正在计算 19 项指标信号与回测 …");
+          loading(true, "正在用新模型计算综合评分与回测 …");
           // yield so the spinner paints
           return new Promise(function (res) { setTimeout(function () { res(bdf); }, 30); })
             .then(function (bdf2) {
               var bc = D.alignBench(bdf2, meta.df.index);
-              var r = A.analyse(meta.df, bc, meta);
+              var v2info = V2.series ? {
+                dates: V2.series.dates,
+                series: V2.series.series,
+                detail: V2.detail || {}
+              } : null;
+              var r = A.analyse(meta.df, bc, meta, v2info);
               r._ms = Math.round(performance.now() - t0);
               return r;
             });
@@ -135,6 +160,13 @@
         console.error(e);
       })
       .then(function () { busy = false; $("go").disabled = false; });
+    }).catch(function (e) {
+      loading(false);
+      busy = false; $("go").disabled = false;
+      ovRemove(code);
+      setErr("加载失败：" + (e && e.message ? e.message : e));
+      console.error(e);
+    });
   }
 
   // ================================================================ render all
@@ -419,23 +451,28 @@
         "对照实验：把同样的重拟合流程套到 " + Object.keys(bch).length + " 只老股上，" + neg + " 只的检验段同样<b>没有</b>改善。" +
         "结论——这段「提升」来自几个月样本的过拟合，<b>所以本页仍按组权重计算，不采用重拟合结果</b>。</li>";
     }
+    var isV2 = d.score_model === "v2";
     $("methodblock").innerHTML =
-      '<h2>方法论 <em>权重从哪里来</em></h2>' +
+      '<h2>方法论 <em>综合评分从哪里来</em></h2>' +
       '<div class="panel"><ol style="margin:0;padding-left:20px;font-size:13.5px">' +
-      "<li><b>19 项技术信号</b>覆盖趋势、动量、均值回归、突破、量能、波动与相对强弱七大类，每项先归一化到 −1~+1，再做 3 日滚动平滑。</li>" +
-      "<li><b>权重来自 AI 产业链分组</b>：对 9 只 AI 供应链标的（联想、建滔、长飞、智谱、ASML 替代链、华虹、中芯等）独立训练，" +
-      "优化目标为 做多 Sharpe + 0.45×多空 Sharpe + 0.35×IC，在 5 个互不重叠时间折上计算，任一分折失去优势即重罚。</li>" +
-      "<li><b>约束</b>：单指标权重上限 16%、类别上限 30%，并向等权做 L1 收缩，避免过拟合到个别指标。</li>" +
-      "<li><b>本页对任意港股套用该组权重</b>：若标的与 AI 产业链的驱动结构不同，评分解释力会下降——请把回测表与 IC 一并阅读，" +
-      "IC 接近 0 或为负说明该权重对这一标的不适用。</li>" +
-      regNote +
-      "<li><b>零预计算</b>：所有数字（含回测净值）都在你的浏览器里从原始日线现算，与离线管线逐项对齐（误差 &lt; 1e-6）。</li>" +
+      "<li><b>新模型（29 因子）</b>：19 项技术信号（趋势/动量/均值回归/突破/量能/波动/相对强弱），" +
+      "再加 5 项量价因子（量价背离、放量强度、收盘位置、Amihud 非流动性、换手稳定性）与 5 项横截面因子" +
+      "（板块动量、风格轮动、市值因子、横截面动量排名）。</li>" +
+      "<li><b>权重训练</b>：用<b>全部 242 只</b>市值 ≥300 亿港元港股，在 2019–2024 样本内以横截面多空组合" +
+      "（5 日调仓、多空各 20%、8bp 成本）优化 Sharpe + IC + 5 折一致性。样本内 Sharpe 由等权 −0.42 提升至 <b>0.85</b>，" +
+      "5 折全正；2025→ 样本外偏弱，提示过拟合风险。</li>" +
+      "<li><b>本页评分</b>：" + (isV2
+        ? "直接采用该股在<b>得分排名页同一份新模型评分序列</b>（按日期对齐），并在下方列出 19 项技术信号的权重贡献；横截面/量价因子已计入综合评分。"
+        : "该股不在 242 只训练样本内，暂以 19 项技术信号的模型权重合成近似评分（横截面因子无法逐股复算）。") + "</li>" +
+      "<li><b>口径说明</b>：综合评分是<b>全市场横向排名</b>信号（做多相对强的、回避相对弱的），与逐股择时不同；" +
+      "回测表为按该评分在该股自身序列上的做多/多空表现，请把 Sharpe 与 IC 一并阅读。</li>" +
+      "<li><b>因子明细来源</b>：综合评分与横截面/量价因子分来自离线训练快照（随仓库提交）；" +
+      "技术信号的分值在浏览器里由原始日线现算，两者口径一致。</li>" +
       "</ol></div>";
 
     $("caveat").innerHTML =
-      "<b>关于适用范围：</b>本页使用的是 <b>AI 产业链分组</b> 的指标权重。同一标的若属于平台/消费/金融等结构，" +
-      "部分信号（如突破、量能）的预测力会明显弱于 AI 链，回测的 Sharpe 与 IC 会体现这一点。" +
-      "评分只反映「按这套权重衡量的技术面强弱」，不等于投资建议。";
+      "<b>关于适用范围：</b>新模型评分是<b>全市场横截面排名</b>，主要用途是横向比较与筛选；" +
+      "用于单只股票择时（本页回测）仅供参考。样本外（2025→）表现偏弱，评分不等于投资建议，请结合基本面与 risk control 独立判断。";
   }
 
   /* ============================================================== canvas code */
@@ -663,10 +700,9 @@
   var OV_COLS = [
     ["代码", null], ["名称", null], ["收盘", null], ["日涨跌", null],
     ["YTD", null], ["距52高", null], ["RSI", null], ["ADX", null], ["MA20", null], ["MA60", null],
-    ["评分", null], ["分位", null], ["状态", null], ["获利盘", null],
-    ["Sharpe<br><span style='font-weight:400'>多·IS</span>", null],
-    ["Sharpe<br><span style='font-weight:400'>空·IS</span>", null],
-    ["Sharpe<br><span style='font-weight:400'>多·2025→</span>", null],
+    ["综合评分", null], ["分位", null], ["状态", null], ["获利盘", null],
+    ["做多<br>Sharpe", null],
+    ["多空<br>Sharpe", null],
     ["", null]
   ];
 
@@ -849,13 +885,12 @@
         return '<tr data-code="' + row.key + '" class="pending' + (isSel ? " sel" : "") + '">' +
           "<td>" + row.code + ' <span class="lk">…</span></td>' +
           '<td class="nm">计算中…</td>' +
-          '<td colspan="' + (OV_COLS.length - 2) + '" class="small" style="text-align:left;color:var(--dim)">正在拉取日线并计算 19 项信号 …</td>' +
+          '<td colspan="' + (OV_COLS.length - 2) + '" class="small" style="text-align:left;color:var(--dim)">正在拉取日线并用新模型计算评分 …</td>' +
           rm + "</tr>";
       }
       var T = function (txt, cl) { return '<td class="num ' + (cl || "") + '">' + txt + "</td>"; };
-      var iS = d.bt && d.bt.IS ? d.bt.IS.Sharpe : null;
-      var iL = d.btLS && d.btLS.IS ? d.btLS.IS.Sharpe : null;
-      var hS = d.bt && d.bt.HOLD ? d.bt.HOLD.Sharpe : null;
+      var hS = d.bt && d.bt.HOLD ? d.bt.HOLD.Sharpe : null;      // 做多 Sharpe（2025→）
+      var hLS = d.btLS && d.btLS.HOLD ? d.btLS.HOLD.Sharpe : null; // 多空 Sharpe（2025→）
       var pf = d.chip ? d.chip.profit_ratio : null;
       return '<tr data-code="' + row.key + '"' + (isSel ? ' class="sel"' : "") + ">" +
         "<td>" + d.code + " <span class=\"lk\" title=\"实时计算\">●</span></td>" +
@@ -871,7 +906,7 @@
         T(fmt(d.comp_pctile, 0)) +
         "<td>" + stateTag(d.state) + "</td>" +
         T(pf == null ? "—" : fmt(pf, 0) + "%", pf > 50 ? "up" : "down") +
-        T(fmt(iS, 2), cls(iS)) + T(fmt(iL, 2), cls(iL)) + T(fmt(hS, 2), cls(hS)) +
+        T(fmt(hS, 2), cls(hS)) + T(fmt(hLS, 2), cls(hLS)) +
         '<td><button class="x" data-del="' + row.key + '" title="删除该行">×</button></td>' +
         "</tr>";
     }).join("");

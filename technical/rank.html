@@ -227,23 +227,39 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 .btnpri:disabled{opacity:.5;cursor:not-allowed}
 
 /* 表 */
-.rkwrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);
-  max-height:calc(100vh - 140px);position:relative}
-#rktable{font-size:12.5px;min-width:920px}
-#rktable th{position:sticky;top:0;background:#fbfcfd;z-index:3;font-size:11px;padding:8px 7px;
-  border-bottom:1px solid var(--line)}
+.rkwrap{border:1px solid var(--line);border-radius:10px;background:var(--panel);
+  max-height:calc(100vh - 140px);overflow-y:auto;overflow-x:hidden;position:relative}
+#rktable{font-size:12px;width:100%;table-layout:fixed}
+#rktable th{position:sticky;top:0;background:#fbfcfd;z-index:3;font-size:10.5px;padding:8px 4px;
+  border-bottom:1px solid var(--line);line-height:1.3}
 #rktable th.s{cursor:pointer;user-select:none}
 #rktable th.s:hover{color:var(--ink);background:#f4f7f9}
 #rktable th .ar{font-size:9px;color:var(--gold);margin-left:2px}
 #rktable th.on{color:var(--ink)}
 #rktable th.on .ar{color:var(--gold)}
-#rktable td{padding:6px 7px;white-space:nowrap;border-bottom:1px solid #f2f4f6}
+#rktable td{padding:6px 4px;white-space:nowrap;border-bottom:1px solid #f2f4f6;overflow:hidden;text-overflow:ellipsis}
 #rktable tbody tr:hover{background:#fafbfc}
 #rktable tbody tr.top{background:rgba(217,169,74,.055)}
 #rktable tbody tr.top:hover{background:rgba(217,169,74,.10)}
+/* 15 列固定宽度：合计 100%，避免横向滚动条 */
+#rktable th:nth-child(1),#rktable td:nth-child(1){width:3.5%}
+#rktable th:nth-child(2),#rktable td:nth-child(2){width:7%}
+#rktable th:nth-child(3),#rktable td:nth-child(3){width:12%}
+#rktable th:nth-child(4),#rktable td:nth-child(4){width:10.5%}
+#rktable th:nth-child(5),#rktable td:nth-child(5){width:6.5%}
+#rktable th:nth-child(6),#rktable td:nth-child(6){width:6.5%}
+#rktable th:nth-child(7),#rktable td:nth-child(7){width:6%}
+#rktable th:nth-child(8),#rktable td:nth-child(8){width:7%}
+#rktable th:nth-child(9),#rktable td:nth-child(9){width:5.5%}
+#rktable th:nth-child(10),#rktable td:nth-child(10){width:6%}
+#rktable th:nth-child(11),#rktable td:nth-child(11){width:4.5%}
+#rktable th:nth-child(12),#rktable td:nth-child(12){width:6%}
+#rktable th:nth-child(13),#rktable td:nth-child(13){width:6%}
+#rktable th:nth-child(14),#rktable td:nth-child(14){width:6.5%}
+#rktable th:nth-child(15),#rktable td:nth-child(15){width:6%}
 #rktable .rk{color:var(--dim);font-variant-numeric:tabular-nums;font-size:11px}
 #rktable .cd{font-weight:600;font-variant-numeric:tabular-nums}
-#rktable .nm{max-width:132px;overflow:hidden;text-overflow:ellipsis;text-align:left}
+#rktable .nm{overflow:hidden;text-overflow:ellipsis;text-align:left}
 #rktable .comp{font-weight:700;font-variant-numeric:tabular-nums}
 #rktable .bar{display:inline-block;width:44px;height:5px;border-radius:3px;background:#eef1f4;
   position:relative;overflow:hidden;vertical-align:middle;margin-right:7px}
@@ -289,11 +305,11 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 </div>
 
 <div class="note" id="intronote">
-  <b>这张表每天由 GitHub Actions 自动更新。</b>基础数据（行情、旧评分）每天早上 <b>4:07（北京时间）</b>
-  由 workflow 用与「实时分析」页相同的引擎重算并提交。此外提供<b>新评分</b>（comp_v2）：19 技术 + 5 量价 +
-  5 横截面（市值/板块/风格轮动）共 <b>29 因子</b>，用全部 242 只样本训练、横截面多空回测优化；
-  <b>旧评分</b>（comp）为原 19 技术逐股择时评分。两套口径不同，可切换对比。
-  <a href="./research_v2.html" style="font-weight:600">查看新模型研究报告 →</a>
+  <b>这张表每天由 GitHub Actions 自动更新。</b>综合评分采用<b>新模型</b>：19 技术 + 5 量价 +
+  5 横截面（市值/板块/风格轮动）共 <b>29 因子</b>，用全部 242 只样本训练、横截面多空回测优化（样本内 Sharpe 0.85）。
+  评分是<b>全市场横向排名</b>信号，用于横向比较与筛选；「实时分析」页对同一只股票给出该模型的分解明细。
+  <a href="./research_v2.html" style="font-weight:600">查看模型研究报告 →</a> ·
+  <a href="./factor_comparison.html" style="font-weight:600">19 vs 29 因子对比 →</a>
 </div>
 
 <!-- 新模型回测面板 -->
@@ -327,7 +343,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
     </div>
     <div style="flex:1 1 360px">
       <h3>各板块评分</h3>
-      <table class="sectable" id="sectable"><thead><tr><th>板块</th><th>只数</th><th>平均评分</th><th>偏多占比</th><th>Sharpe 多·25→</th><th>YTD</th></tr></thead><tbody></tbody></table>
+      <table class="sectable" id="sectable"><thead><tr><th>板块</th><th>只数</th><th>平均评分</th><th>评分转正占比</th><th>做多 Sharpe</th><th>YTD</th></tr></thead><tbody></tbody></table>
     </div>
   </div>
 </div>
@@ -336,10 +352,9 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   <div class="ctrlbox">
     <div class="h"><span class="ttl">排序</span><span class="sub">点击切换升/降序</span></div>
     <div class="ctrlrow" id="sortrow">
-      <button class="tab" data-sort="comp_v2" style="border-color:#c8a94a;background:rgba(217,169,74,.12)">★ 新模型评分</button>
-      <button class="tab" data-sort="comp">旧评分</button>
-      <button class="tab" data-sort="sharpe_hold">Sharpe 多·2025→</button>
-      <button class="tab" data-sort="sharpe_ls_hold">Sharpe 空·2025→</button>
+      <button class="tab" data-sort="comp_v2" style="border-color:#c8a94a;background:rgba(217,169,74,.12)">★ 综合评分</button>
+      <button class="tab" data-sort="sharpe_hold">做多 Sharpe</button>
+      <button class="tab" data-sort="sharpe_ls_hold">多空 Sharpe</button>
       <button class="tab" data-sort="ret_YTD">YTD</button>
       <button class="tab" data-sort="mv">市值</button>
       <button class="tab" data-sort="rsi">RSI</button>
@@ -369,10 +384,10 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 </div>
 
 <div class="legend2">
-  <span><b>新评分</b>（29 因子横截面模型，默认排序）：鼠标悬停可看该股板块动量/风格轮动/量价背离等因子分；<b>旧评分</b>为原 19 技术逐股择时</span>
-  <span><b>Sharpe 多/空 · 2025→</b> 为留出期（2025-01-01 至今）的回测，跨股可比；<b>分位</b> 为旧评分在本表样本内的百分位</span>
-  <span><b>获利盘</b> 近 500 日筹码分布中成本低于现价的比例</span>
-  <span>点行首 <b>↗</b> 可在「实时分析」页对该股重算一遍；数据每天早上 4:07 由 workflow 自动更新</span>
+  <span><b>综合评分</b>：29 因子横截面模型的全市场排名信号，鼠标悬停可看该股板块动量/风格轮动/量价背离等因子分</span>
+  <span><b>做多 Sharpe / 多空 Sharpe</b>：均为 2025 年以来的留出期回测，跨股可比（做多=只做多头，多空=多空组合）</span>
+  <span><b>获利盘</b> 近 500 日筹码分布中成本低于现价的比例；<b>状态</b>由综合评分阈值决定</span>
+  <span>点行首 <b>↗</b> 可在「实时分析」页查看该股的模型分解；数据每天早上 4:07 由 workflow 自动更新</span>
 </div>
 
 <footer>

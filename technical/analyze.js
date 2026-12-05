@@ -32,6 +32,31 @@
     // 三项在 AI 组训练中权重收敛到 0，仍参与展示但贡献为 0。
   };
 
+  // ---- 新模型（29 因子）权重，来自 panel/weights_v2.json -------------------
+  // 其中 19 技术信号前端可逐股复算；5 量价 + 5 横截面因子由离线训练快照提供，
+  // 综合评分 comp 直接采用导出的 v2 序列（见 analyse 的 v2info 参数）。
+  var W_V2 = {
+    "Trend — MA structure (multi-MA)":     0.0440,
+    "Trend — MA20/60 cross regime":        0.0023,
+    "Momentum — MACD (12/26/9)":           0.0000,
+    "Trend — ADX/DMI (14)":                0.0000,
+    "Mean-rev — Bollinger %B (20,2)":      0.0000,
+    "Breakout — Keltner (20,2ATR)":        0.0256,
+    "Breakout — Donchian 20D":             0.0000,
+    "Volume — OBV trend":                  0.0000,
+    "Volume — MFI (14)":                   0.1517,
+    "Momentum — RSI 14 (mean-rev)":        0.0395,
+    "Momentum — RSI 14 (trend-regime)":    0.0000,
+    "Momentum — Stochastic (14,3)":        0.0238,
+    "Momentum — Williams %R (14)":         0.0432,
+    "Vol regime — ATR squeeze breakout":   0.0000,
+    "Trend — Ichimoku (9/26/52)":          0.0002,
+    "Trend — Aroon (25)":                  0.0109,
+    "Momentum — CCI (20)":                 0.0000,
+    "Rel. strength vs HSTECH (20D)":       0.0086,
+    "Volume — Up/Down volume ratio":       0.0000
+  };
+
   var CAT_ORDER = ["趋势", "动量", "均值回归", "突破", "量能", "波动", "相对强弱"];
 
   // ---- 执行假设（与离线管线完全一致）--------------------------------------
@@ -120,14 +145,38 @@
    * @param {object} df     {index,open,high,low,close,volume,n}
    * @param {number[]} benchClose aligned HSTECH closes (same length as df)
    * @param {object} meta   {code,name,bars,from,to}
+   * @param {object} v2info 可选：新模型评分序列 {dates:[...], series:{code:[...]}}
    */
-  function analyse(df, benchClose, meta) {
+  function analyse(df, benchClose, meta, v2info) {
     var o = E.prep(df, benchClose);
     var sa = scoreAll(o);
-    var comp = composite(sa.cache, W_AI);
+    var fallbackComp = composite(sa.cache, W_AI);
 
     var n = df.close.length, last = n - 1;
     var dates = df.index;
+
+    // ---- 综合评分：优先用新模型(29因子)每日横截面评分，按日期对齐到个股日线 ----
+    var comp = fallbackComp, v2Aligned = false;
+    if (v2info && v2info.dates && v2info.series) {
+      var arr = v2info.series[meta.code] || v2info.series[("00000" + meta.code).slice(-5)];
+      if (arr) {
+        var vmap = {};
+        for (var vi = 0; vi < v2info.dates.length; vi++) {
+          if (arr[vi] != null) vmap[v2info.dates[vi]] = arr[vi];
+        }
+        var aligned = new Array(n);
+        var covered = 0;
+        for (var di = 0; di < n; di++) {
+          var dv = vmap[dates[di]];
+          if (dv != null) { aligned[di] = dv; covered++; } else aligned[di] = nan;
+        }
+        // 需要足够覆盖度才用真评分（否则个股上市太晚/不在样本内）
+        if (covered >= Math.min(120, n * 0.3)) {
+          comp = aligned;
+          v2Aligned = true;
+        }
+      }
+    }
 
     // ---- date windows -----------------------------------------------------
     var lastDate = dates[last];
@@ -163,10 +212,12 @@
     var ytd = ytdStats(o, df, comp, dates, last);
 
     // ---- indicator cards --------------------------------------------------
+    // 用新模型权重展示信号贡献；综合评分本身来自 v2 序列（含横截面因子，前端不逐股复算）
+    var W_USE = v2Aligned ? W_V2 : W_AI;
     var cards = [];
     for (var i = 0; i < sa.names.length; i++) {
       var nm = sa.names[i];
-      var w = (W_AI[nm] || 0) * 100;
+      var w = (W_USE[nm] || 0) * 100;
       var s = sa.cache[nm];
       var sc = s[last];
       var catRaw = E.SIGNALS[nm][0];
@@ -177,7 +228,7 @@
         w: rnd(w, 1),
         score: NUM(sc) ? rnd(sc, 3) : null,
         pctl: pctileOfLast(s),
-        contrib: NUM(sc) ? rnd(sc * (W_AI[nm] || 0), 3) : null,
+        contrib: NUM(sc) ? rnd(sc * (W_USE[nm] || 0), 3) : null,
         state: !NUM(sc) ? "—" : sc > 0.15 ? "多" : sc < -0.15 ? "空" : "中"
       });
     }
@@ -310,6 +361,8 @@
       bench_HSTECH: benchRet,
       rel_perf: rel,
       comp: rnd(compNow, 4),
+      score_model: v2Aligned ? "v2" : "fallback",
+      f_detail: v2info && v2info.detail ? v2info.detail[meta.code] : null,
       comp_pctile: compP === null ? null : rnd(compP, 0),
       comp_20d_ago: last >= 20 ? rnd(comp[last - 20], 4) : null,
       comp_60d_ago: last >= 60 ? rnd(comp[last - 60], 4) : null,

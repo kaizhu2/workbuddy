@@ -47,9 +47,9 @@ def main():
             "fold_sharpe": w["fold_detail"]["folds"], "fold_mean": w["fold_detail"]["mean"],
             "oos_sharpe": w["oos_result"]["sharpe"] if w.get("oos_result") else None,
             "cat_sum": w["cat_sum"],
-            "note": "新模型训练快照(静态)；基础行情/旧评分每日更新。样本内Sharpe见上，样本外仅参考。"
+            "note": "新模型评分训练快照(静态)；基础行情每日更新。样本内Sharpe见上，样本外仅参考。"
         }
-        doc["note_v2"] = "comp_v2 为新模型评分（29因子横截面训练快照）；comp 为旧19技术逐股择时评分。"
+        doc["note_v2"] = "综合评分(comp_v2)为唯一评分口径：29因子横截面训练快照；实时分析页同源展示。"
     json.dump(doc, open(SCORES, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"injected comp_v2 into {n}/{len(doc['rows'])} rows")
     return 0
