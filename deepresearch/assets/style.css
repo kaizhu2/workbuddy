@@ -619,3 +619,28 @@ a:hover { text-decoration: underline; }
 .report.editing .del-block { display: inline-block; opacity: .35; transition: opacity .15s; }
 .report.editing .del-block:hover, .report.editing [contenteditable]:hover > .del-block { opacity: 1; }
 .del-block.del-confirm { background: #b02418; color: #fff; border-color: #b02418; opacity: 1 !important; }
+
+/* ---------- 完整研究底稿（人工深度报告正文） ---------- */
+.dossier-note {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #6b5a1e;
+  background: #fffaf0;
+  border: 1px solid #ecd9a4;
+  border-left: 3px solid var(--gold);
+  border-radius: 3px;
+  padding: 10px 14px;
+  margin: 0 0 22px;
+}
+/* 底稿中的 Football Field */
+.report .ffwrap { margin: 14px 0 20px; font-family: var(--sans); font-size: 12.5px; }
+.report .frow { overflow: hidden; margin: 0; padding: 5px 0; }
+.report .fc1 { float: left; width: 20%; white-space: nowrap; box-sizing: border-box; color: var(--ink-2); }
+.report .fc2 { float: left; width: 52%; box-sizing: border-box; }
+.report .fc3 { float: left; width: 28%; padding-left: 10px; white-space: nowrap; box-sizing: border-box; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.report .ffwrap .track { position: relative; height: 14px; width: 100%; background: repeating-linear-gradient(to right, #eef1f4 0 .5pt, transparent .5pt 18.18%); border-bottom: .5px solid var(--rule); }
+.report .ffwrap .bar { position: absolute; top: 3px; height: 8px; background: var(--blue); border-radius: 1px; }
+.report .ffwrap .bar.sum { background: var(--gold); }
+.report .ffwrap .mk { position: absolute; top: -2px; width: 0; height: 18px; border-left: 1px dashed var(--red); }
+/* 底稿中内联小色块（强调用 em 标签，已有全局样式） */

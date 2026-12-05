@@ -634,6 +634,42 @@
   /* ---------------------------------------------------------------- 渲染 */
   const F = v => esc(v == null || v === '' ? '未获取到' : v);
 
+  /* 完整研究底稿：部分标的（如 0700）已有人工撰写的九章深度报告，
+     其定性结论（护城河评分、财报可信度、管理层、分析师、催化剂、多空 3+3）
+     无法从公开行情/财务接口自动取得。识别到底稿时，用底稿正文替换自动
+     生成章节，保证框架和内容与深度研究版逐条一致；实时行情、评级头部
+     仍按当前抓取数据渲染。 */
+  function buildDossierReport(q, a, p, dossierHtml) {
+    const M = MARKETS[q.market];
+    const sym = M.sym;
+    const cur = q.currency || M.cur;
+    const upCls = (q.changePct || 0) >= 0 ? 'up' : 'down';
+    const wd = a.waccDetail || {};
+    const stamp = new Date().toLocaleDateString('zh-CN');
+    // 底稿结论口径：与正文研究一致（数据基准 2026-12-04），实时行情仅作价格快照
+    const d = window.RESEARCH_DOSSIER_META || { rating: '低估', low: '340–500 元 / 399–587 港元', mid: '420 元', action: '小仓位分批试探' };
+    return `
+<div class="rp-head">
+  <div class="rp-kicker"><span class="tag">证券研究报告 · 个股深度</span><span>完整底稿 · 实时行情校准</span></div>
+  <h1 class="rp-title">${esc(q.name)}（${esc(p.code + p.suffix)}）｜${d.rating}</h1>
+  <p class="rp-sub">内在价值判断「${d.rating}」，综合区间 ${d.low}（中枢 ${d.mid}）；操作建议「${d.action}」。顶部行情为实时抓取快照，正文为完整研究底稿（数据基准 2026-12-04）。</p>
+  <div class="rp-meta">
+    <span>撰写日期 <b>${stamp}</b></span><span>正文数据基准 <b>2026-12-04</b></span>
+    <span>实时行情 <b>${esc(q.time || '')}</b></span><span>市场 <b>${M.label}</b></span>
+    <span>实时现价 <b>${sym}${nf(q.price, 2)}（${spct(q.changePct / 100, 2)}）</b></span><span>个股 Beta <b>${isNum(wd.beta) ? nf(wd.beta, 2) : '未获取到'}</b></span>
+  </div>
+</div>
+<div class="rating">
+  <div><div class="k">内在价值判断</div><div class="v">${d.rating}</div><div class="n">基于完整研究底稿</div></div>
+  <div><div class="k">综合估值区间</div><div class="v" style="font-size:15px">${d.low}</div><div class="n">中枢 ${d.mid}</div></div>
+  <div><div class="k">实时现价</div><div class="v ${upCls}">${sym}${nf(q.price, 2)}</div><div class="n">${spct(q.changePct / 100, 2)} · 快照</div></div>
+  <div><div class="k">投资动作</div><div class="v" style="font-size:15px">${d.action}</div><div class="n">财报可信度 B · 置信度中</div></div>
+</div>
+<div class="dossier-note">本页正文为完整研究底稿（九章＋附录），含业务与竞争分析、护城河评分、财报可信度核查、管理层与资本配置、分析师评价、新闻催化剂及多空 3+3 逻辑。顶部评级与估值区间取自底稿研究结论（数据基准 2026-12-04），实时行情仅作价格快照，二者基准不同。</div>
+${dossierHtml}
+`;
+  }
+
   function buildReport(q, daily, fin, a, p) {
     const M = MARKETS[q.market];
     const sym = M.sym;
@@ -1068,7 +1104,11 @@ ${srcRows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).
 
     setStatus('正在计算估值与生成报告 …');
     const a = analyse(q, daily, weekly, fin, fxTable, bInfo);
-    const html = buildReport(q, daily, fin, a, p);
+    // 若该标的有人工撰写的完整研究底稿，用它替换自动生成的九章正文
+    const dossier = (window.RESEARCH_DOSSIER && window.RESEARCH_DOSSIER[p.code]) || null;
+    const html = dossier
+      ? buildDossierReport(q, a, p, dossier)
+      : buildReport(q, daily, fin, a, p);
 
     const host = $('#report');
     // 生成新报告时重置编辑状态与快照
