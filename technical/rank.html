@@ -249,6 +249,10 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   position:relative;overflow:hidden;vertical-align:middle;margin-right:7px}
 #rktable .bar>i{position:absolute;top:0;bottom:0;background:var(--gold);border-radius:3px}
 #rktable .bar>i.neg{background:#8fb8a9}
+#rktable .bar.v2{background:#e8eef4}
+#rktable .bar.v2>i{background:var(--blue)}
+#rktable .bar.v2>i.neg{background:#b0a0c8}
+#rktable .v2cell{background:rgba(217,169,74,.07);cursor:help}
 #rktable tr:hover .rd{opacity:1}
 .rd{opacity:0;font-size:11px;color:var(--blue);margin-left:4px;transition:.12s}
 .ovempty{text-align:left;padding:16px;font-size:12.5px;color:var(--dim);line-height:1.7}
@@ -285,9 +289,29 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 </div>
 
 <div class="note" id="intronote">
-  <b>这张表是每日快照，由 GitHub Actions 自动更新。</b>数据来自仓库里的 <code>scores.json</code>，
-  每天早上 <b>4:07（北京时间）</b>由 workflow 抓取全市场行情、用与「实时分析」页完全相同的引擎
-  （同一套 19 项信号、同一套权重、t+1 均价成交与 8bp 成本）离线算好后提交推送，无需手动刷新。
+  <b>这张表每天由 GitHub Actions 自动更新。</b>基础数据（行情、旧评分）每天早上 <b>4:07（北京时间）</b>
+  由 workflow 用与「实时分析」页相同的引擎重算并提交。此外提供<b>新评分</b>（comp_v2）：19 技术 + 5 量价 +
+  5 横截面（市值/板块/风格轮动）共 <b>29 因子</b>，用全部 242 只样本训练、横截面多空回测优化；
+  <b>旧评分</b>（comp）为原 19 技术逐股择时评分。两套口径不同，可切换对比。
+  <a href="./research_v2.html" style="font-weight:600">查看新模型研究报告 →</a>
+</div>
+
+<!-- 新模型回测面板 -->
+<div class="summary" id="modelpanel">
+  <div class="top">
+    <div class="verdict">
+      <h3>新模型 · 29 因子横截面选股</h3>
+      <p id="modeltxt">正在读取模型回测结果 …</p>
+      <div class="advice" id="modeladvice">—</div>
+    </div>
+    <div style="flex:1 1 380px">
+      <h3>样本内回测 · 242 只全样本</h3>
+      <table class="sectable" id="modeltable"><thead><tr>
+        <th>指标</th><th>等权基线</th><th>训练后权重</th>
+      </tr></thead><tbody></tbody></table>
+      <div class="small" id="modelfold" style="margin-top:8px"></div>
+    </div>
+  </div>
 </div>
 
 <div class="grid kpis rkpis" id="rkpis"></div>
@@ -297,7 +321,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <div class="summary" id="summary">
   <div class="top">
     <div class="verdict">
-      <h3>全市场技术面总结</h3>
+      <h3 id="sumtitle">全市场评分总结</h3>
       <p id="summarytxt">正在计算 …</p>
       <div class="advice" id="advicetxt">投资建议：加载中</div>
     </div>
@@ -312,7 +336,8 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   <div class="ctrlbox">
     <div class="h"><span class="ttl">排序</span><span class="sub">点击切换升/降序</span></div>
     <div class="ctrlrow" id="sortrow">
-      <button class="tab" data-sort="comp">综合评分</button>
+      <button class="tab" data-sort="comp_v2" style="border-color:#c8a94a;background:rgba(217,169,74,.12)">★ 新模型评分</button>
+      <button class="tab" data-sort="comp">旧评分</button>
       <button class="tab" data-sort="sharpe_hold">Sharpe 多·2025→</button>
       <button class="tab" data-sort="sharpe_ls_hold">Sharpe 空·2025→</button>
       <button class="tab" data-sort="ret_YTD">YTD</button>
@@ -344,8 +369,8 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 </div>
 
 <div class="legend2">
-  <span><b>评分</b> −1 ~ +1 的加权信号合成，条形向右为多、向左为空；<b>分位</b> 是在本表样本内的排名百分位</span>
-  <span><b>Sharpe 多/空 · 2025→</b> 为留出期（2025-01-01 至今）的回测，跨股可比</span>
+  <span><b>新评分</b>（29 因子横截面模型，默认排序）：鼠标悬停可看该股板块动量/风格轮动/量价背离等因子分；<b>旧评分</b>为原 19 技术逐股择时</span>
+  <span><b>Sharpe 多/空 · 2025→</b> 为留出期（2025-01-01 至今）的回测，跨股可比；<b>分位</b> 为旧评分在本表样本内的百分位</span>
   <span><b>获利盘</b> 近 500 日筹码分布中成本低于现价的比例</span>
   <span>点行首 <b>↗</b> 可在「实时分析」页对该股重算一遍；数据每天早上 4:07 由 workflow 自动更新</span>
 </div>
