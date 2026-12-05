@@ -1,0 +1,372 @@
+{
+ "config": {
+  "iters": 600,
+  "seeds": [
+   3,
+   7,
+   42,
+   101
+  ],
+  "n19": 19,
+  "n29": 29,
+  "train": [
+   "2019-01-01",
+   "2024-12-31"
+  ],
+  "rebal": 5,
+  "q": 0.2,
+  "cost_bp": 8.0
+ },
+ "experiments": {
+  "A_19因子": {
+   "metric": 0.2785,
+   "detail": {
+    "label": "A_19因子_seed101",
+    "sharpe": 0.2785,
+    "ic": 0.00959,
+    "ann": 1.68,
+    "mdd": -13.32,
+    "turnover": 0.97,
+    "fold_mean": 0.3322,
+    "folds": [
+     -0.232,
+     1.489,
+     -0.153,
+     0.625,
+     -0.068
+    ],
+    "oos_sharpe": -0.1005,
+    "oos_ic": 0.00493
+   },
+   "weights": [
+    {
+     "name": "Trend — MA structure (multi-MA)",
+     "cat": "19技术",
+     "w": 0.15765
+    },
+    {
+     "name": "Trend — MA20/60 cross regime",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Momentum — MACD (12/26/9)",
+     "cat": "19技术",
+     "w": 0.08646
+    },
+    {
+     "name": "Trend — ADX/DMI (14)",
+     "cat": "19技术",
+     "w": 0.00292
+    },
+    {
+     "name": "Mean-rev — Bollinger %B (20,2)",
+     "cat": "19技术",
+     "w": 0.10996
+    },
+    {
+     "name": "Breakout — Keltner (20,2ATR)",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Breakout — Donchian 20D",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Volume — OBV trend",
+     "cat": "19技术",
+     "w": 5e-05
+    },
+    {
+     "name": "Volume — MFI (14)",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Momentum — RSI 14 (mean-rev)",
+     "cat": "19技术",
+     "w": 0.15975
+    },
+    {
+     "name": "Momentum — RSI 14 (trend-regime)",
+     "cat": "19技术",
+     "w": 0.1053
+    },
+    {
+     "name": "Momentum — Stochastic (14,3)",
+     "cat": "19技术",
+     "w": 0.10762
+    },
+    {
+     "name": "Momentum — Williams %R (14)",
+     "cat": "19技术",
+     "w": 0.01993
+    },
+    {
+     "name": "Vol regime — ATR squeeze breakout",
+     "cat": "19技术",
+     "w": 0.07082
+    },
+    {
+     "name": "Trend — Ichimoku (9/26/52)",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Trend — Aroon (25)",
+     "cat": "19技术",
+     "w": 0.00276
+    },
+    {
+     "name": "Momentum — CCI (20)",
+     "cat": "19技术",
+     "w": 0.01762
+    },
+    {
+     "name": "Rel. strength vs HSTECH (20D)",
+     "cat": "19技术",
+     "w": 0.00148
+    },
+    {
+     "name": "Volume — Up/Down volume ratio",
+     "cat": "19技术",
+     "w": 0.15765
+    }
+   ]
+  },
+  "A_29因子": {
+   "metric": 1.0433,
+   "detail": {
+    "label": "A_29因子_seed7",
+    "sharpe": 1.0433,
+    "ic": 0.02738,
+    "ann": 9.78,
+    "mdd": -5.87,
+    "turnover": 1.141,
+    "fold_mean": 1.086,
+    "folds": [
+     0.3,
+     1.349,
+     1.045,
+     1.639,
+     1.097
+    ],
+    "oos_sharpe": 0.5264,
+    "oos_ic": 0.0141
+   },
+   "weights": [
+    {
+     "name": "Trend — MA structure (multi-MA)",
+     "cat": "19技术",
+     "w": 0.07847
+    },
+    {
+     "name": "Trend — MA20/60 cross regime",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Momentum — MACD (12/26/9)",
+     "cat": "19技术",
+     "w": 0.08031
+    },
+    {
+     "name": "Trend — ADX/DMI (14)",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Mean-rev — Bollinger %B (20,2)",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Breakout — Keltner (20,2ATR)",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Breakout — Donchian 20D",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Volume — OBV trend",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Volume — MFI (14)",
+     "cat": "19技术",
+     "w": 0.11243
+    },
+    {
+     "name": "Momentum — RSI 14 (mean-rev)",
+     "cat": "19技术",
+     "w": 0.14332
+    },
+    {
+     "name": "Momentum — RSI 14 (trend-regime)",
+     "cat": "19技术",
+     "w": 0.00075
+    },
+    {
+     "name": "Momentum — Stochastic (14,3)",
+     "cat": "19技术",
+     "w": 0.00363
+    },
+    {
+     "name": "Momentum — Williams %R (14)",
+     "cat": "19技术",
+     "w": 0.05871
+    },
+    {
+     "name": "Vol regime — ATR squeeze breakout",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Trend — Ichimoku (9/26/52)",
+     "cat": "19技术",
+     "w": 0.03608
+    },
+    {
+     "name": "Trend — Aroon (25)",
+     "cat": "19技术",
+     "w": 0.02131
+    },
+    {
+     "name": "Momentum — CCI (20)",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "Rel. strength vs HSTECH (20D)",
+     "cat": "19技术",
+     "w": 0.05061
+    },
+    {
+     "name": "Volume — Up/Down volume ratio",
+     "cat": "19技术",
+     "w": 0.0
+    },
+    {
+     "name": "VP — Volume surge (20D)",
+     "cat": "量价",
+     "w": 0.0
+    },
+    {
+     "name": "VP — Price-volume divergence (20D)",
+     "cat": "量价",
+     "w": 0.09877
+    },
+    {
+     "name": "VP — Turnover stability (60D)",
+     "cat": "量价",
+     "w": 0.0
+    },
+    {
+     "name": "VP — Close location value (20D)",
+     "cat": "量价",
+     "w": 0.01239
+    },
+    {
+     "name": "VP — Amihud illiquidity (20D)",
+     "cat": "量价",
+     "w": 0.0
+    },
+    {
+     "name": "CS — Size factor (cap percentile)",
+     "cat": "横截面",
+     "w": 0.00051
+    },
+    {
+     "name": "CS — Sector momentum (20D)",
+     "cat": "横截面",
+     "w": 0.15604
+    },
+    {
+     "name": "CS — Style rotation momentum",
+     "cat": "横截面",
+     "w": 0.1452
+    },
+    {
+     "name": "CS — Style rotation volatility",
+     "cat": "横截面",
+     "w": 0.00145
+    },
+    {
+     "name": "CS — Cross-sectional momentum rank",
+     "cat": "横截面",
+     "w": 0.0
+    }
+   ]
+  },
+  "B_29因子_上线配置": {
+   "metric": 0.9026,
+   "detail": {
+    "label": "B_29因子_seed7",
+    "sharpe": 0.9026,
+    "ic": 0.02776,
+    "ann": 8.19,
+    "mdd": -9.18,
+    "turnover": 1.268,
+    "fold_mean": 1.1029,
+    "folds": [
+     1.246,
+     0.752,
+     1.488,
+     1.126,
+     0.903
+    ],
+    "oos_sharpe": -0.7721,
+    "oos_ic": 0.0099
+   }
+  },
+  "S_19因子_纯Sharpe": {
+   "metric": 0.2373,
+   "detail": {
+    "label": "S_19因子_纯Sharpe_seed3",
+    "sharpe": 0.2373,
+    "ic": 0.01128,
+    "ann": 1.35,
+    "mdd": -16.49,
+    "turnover": 0.925,
+    "fold_mean": 0.2521,
+    "folds": [
+     -0.498,
+     0.811,
+     -0.671,
+     0.765,
+     0.853
+    ],
+    "oos_sharpe": -0.2388,
+    "oos_ic": 4e-05
+   }
+  },
+  "S_29因子_纯Sharpe": {
+   "metric": 1.0072,
+   "detail": {
+    "label": "S_29因子_纯Sharpe_seed7",
+    "sharpe": 1.0072,
+    "ic": 0.02598,
+    "ann": 8.73,
+    "mdd": -9.09,
+    "turnover": 1.178,
+    "fold_mean": 1.2045,
+    "folds": [
+     0.311,
+     0.433,
+     1.118,
+     2.768,
+     1.394
+    ],
+    "oos_sharpe": -0.7257,
+    "oos_ic": 0.0007
+   }
+  }
+ },
+ "elapsed_sec": 474.3
+}
