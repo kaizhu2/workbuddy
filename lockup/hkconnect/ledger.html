@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港股通持股看板 · 实盘台账</title>
+<meta name="description" content="港股通实盘台账：个股净流入因子模型的开平仓记录、当前持仓与累计收益率。">
+<link rel="stylesheet" href="./style.css?v=9">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
+<script>window.echarts||document.write('<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.5.1/echarts.min.js"><\/script>')</script>
+<script>window.echarts||document.write('<script src="https://lib.staticfile.net/echarts/5.5.1/echarts.min.js"><\/script>')</script>
+</head>
+<body data-page="ledger">
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>港股通持股看板</span></a>
+    <nav id="nav">
+      <a href="./index.html">南向数据</a>
+      <a href="./strategy.html">交易策略</a>
+      <a href="./ledger.html" class="on">实盘台账</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- ============ 实盘台账 ============ -->
+  <section id="ledger">
+    <div class="sh"><span class="en">Live Ledger</span><h2>实盘台账 · 个股净流入模型</h2><div class="line"></div></div>
+    <p class="sub">只记实盘成交，不含历史回填拟合：<b>每 10 个交易日开盘前更新策略</b>，按<b>当日 (H+L+C)/3 均价</b>建立
+    「做多实盘」(评分 Top10 等权) 与「多空实盘」(做多 Top10 + 做空 Bottom10)；<b>每次更新时先平掉到期仓位</b>，再登记新一批信号。
+    未平仓仓位按最新收盘价盯市。策略口径与「交易策略」页完全一致（过去两年逐股训练、样本外 IC ≥ 0.15 入池）。</p>
+    <div class="panel pad">
+      <div class="igrid" id="kpi"></div>
+      <div class="sh" style="margin-top:22px"><span class="en">Cumulative Return</span><h3>累计收益率</h3><div class="line"></div></div>
+      <div id="cumChart" style="height:330px"></div>
+      <div class="sh" style="margin-top:22px"><span class="en">Open Positions</span><h3>当前实盘持仓（未平仓）</h3><div class="line"></div></div>
+      <p class="sub">最近一次调仓建立的仓位，按<b>最新收盘价</b>盯市；浮动盈亏为未实现收益。</p>
+      <div class="tw"><table class="itab" id="openTable"></table></div>
+      <div class="sh" style="margin-top:22px"><span class="en">Rebalances</span><h3>每期调仓与累计收益率</h3><div class="line"></div></div>
+      <div class="tw"><table class="itab" id="periodTable"></table></div>
+      <div class="sh" style="margin-top:22px"><span class="en">Trade Blotter</span><h3>完整开平仓台账</h3><div class="line"></div></div>
+      <div class="tw" style="max-height:540px;overflow:auto"><table class="itab" id="tradeTable"></table></div>
+      <div class="note-box" id="noteBox"></div>
+    </div>
+  </section>
+
+</div>
+
+<footer id="ft" style="text-align:center;color:#8a94a0;font-size:12px;padding:26px 0 34px">
+  HK RESEARCH DESK · 港股通持股看板 · 数据源: HKEX披露易 / 东方财富 / 腾讯行情 · 仅供研究参考，不构成投资建议
+</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const fmtN = (v, d = 2) => (v === null || v === undefined || isNaN(v)) ? "—" : (+v).toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
+const sgn = (v, d = 2) => (v > 0 ? "+" : "") + fmtN(v, d);
+
+(async function main() {
+  let ANA;
+  try { ANA = await (await fetch("data/analysis.json")).json(); } catch (e) { $("#noteBox").textContent = "数据加载失败: " + e.message; return; }
+  const L = ANA.ledger;
+  if (!L) { $("#noteBox").textContent = "analysis.json 中暂无台账数据。"; return; }
+  const S = L.stats;
+  $("#hdmeta").innerHTML = `台账区间<br><b class="num">${L.start} ~ ${L.asof}</b>`;
+
+  /* ---- KPI ---- */
+  const kpi = [
+    { l: "做多实盘累计", v: sgn(S.long_cum) + "%", c: cls(S.long_cum) },
+    { l: "多空实盘累计", v: sgn(S.ls_cum) + "%", c: cls(S.ls_cum) },
+    { l: "全池等权基准", v: sgn(S.bench_cum) + "%", c: cls(S.bench_cum) },
+    { l: "已平仓交易", v: `${S.n_tr} 笔`, c: "" },
+    { l: "多头笔胜率", v: S.long_win === null ? "—" : S.long_win + "%", c: "" },
+    { l: "空头笔胜率", v: S.short_win === null ? "—" : S.short_win + "%", c: "" },
+    { l: "期胜率(多空)", v: S.period_win === null ? "—" : S.period_win + "%", c: "" },
+    { l: "多头最大回撤", v: "-" + fmtN(S.long_mdd, 1) + "%", c: "down" },
+    { l: "多空最大回撤", v: "-" + fmtN(S.ls_mdd, 1) + "%", c: "down" },
+    { l: "当前在场仓位", v: `${S.n_open} 笔`, c: "" },
+  ];
+  $("#kpi").innerHTML = kpi.map(k => `<div class="ibox"><div class="l">${k.l}</div><div class="v ${k.c}" style="font-size:19px">${k.v}</div></div>`).join("");
+
+  /* ---- 累计收益率曲线 ---- */
+  const cv = L.curve;
+  if (window.echarts) {
+    const ch = echarts.init($("#cumChart"));
+    ch.setOption({
+      backgroundColor: "transparent", animation: false,
+      tooltip: { trigger: "axis", valueFormatter: v => ((v - 1) * 100).toFixed(1) + "%" },
+      legend: { top: 0, textStyle: { fontSize: 11 } },
+      grid: { left: 56, right: 20, top: 30, bottom: 40 },
+      xAxis: { type: "category", data: cv.dates, axisLabel: { fontSize: 10 } },
+      yAxis: { type: "value", axisLabel: { formatter: v => ((v - 1) * 100).toFixed(0) + "%" }, splitLine: { lineStyle: { color: "#eef1f4" } } },
+      series: [
+        { name: "多空实盘", type: "line", data: cv.ls, symbol: "none", lineStyle: { width: 2, color: "#c8322b" }, itemStyle: { color: "#c8322b" }, markLine: { silent: true, symbol: "none", lineStyle: { color: "#9aa4ad", type: "dashed" }, data: [{ yAxis: 1 }], label: { formatter: "0%" } } },
+        { name: "做多实盘", type: "line", data: cv.long, symbol: "none", lineStyle: { width: 1.5, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
+        { name: "全池等权基准", type: "line", data: cv.bench, symbol: "none", lineStyle: { width: 1.2, color: "#6b7580", type: "dashed" }, itemStyle: { color: "#6b7580" } },
+      ],
+    });
+    window.addEventListener("resize", () => ch.resize());
+  }
+
+  /* ---- 当前持仓 ---- */
+  const dirTag = d => `<span class="tag ${d === "多" ? "lo" : "sh"}">${d === "多" ? "做多" : "做空"}</span>`;
+  const orows = L.open.map((p, k) => `<tr><td>${k + 1}</td><td><b>${p.c}</b> ${p.n || ""}</td><td>${dirTag(p.dir)}</td>
+    <td>${p.od}</td><td>${fmtN(p.opx, 2)}</td><td>${fmtN(p.px, 2)}</td>
+    <td class="${cls(p.unrl)}"><b>${p.unrl === null ? "—" : sgn(p.unrl) + "%"}</b></td>
+    <td>${p.dir === "多" ? "做多实盘 + 多空实盘" : "多空实盘"}</td></tr>`).join("");
+  $("#openTable").innerHTML = `<thead><tr><th>#</th><th>标的</th><th>方向</th><th>开仓日</th><th>开仓均价</th><th>最新收盘</th><th>浮动盈亏</th><th>所属组合</th></tr></thead><tbody>${orows || '<tr><td colspan="8">当前无在场仓位</td></tr>'}</tbody>`;
+
+  /* ---- 每期调仓 ---- */
+  const prows = L.periods.map(p => `<tr><td>${p.od}</td><td>${p.xd}</td>
+    <td class="${cls(p.long)}">${sgn(p.long)}%</td>
+    <td class="${cls(p.short)}">${sgn(p.short)}%</td>
+    <td class="${cls(p.ls)}"><b>${sgn(p.ls)}%</b></td>
+    <td class="${cls(p.bench)}">${sgn(p.bench)}%</td>
+    <td class="${cls(p.cum_l)}">${sgn(p.cum_l)}%</td>
+    <td class="${cls(p.cum_ls)}"><b>${sgn(p.cum_ls)}%</b></td>
+    <td>${p.nl}多/${p.ns}空</td></tr>`).join("");
+  $("#periodTable").innerHTML = `<thead><tr><th>开仓日</th><th>平仓日</th><th>多头期收益</th><th>空头期收益</th><th>多空期收益</th><th>全池基准</th><th>累计多头</th><th>累计多空</th><th>期初建仓</th></tr></thead><tbody>${prows}</tbody>`;
+
+  /* ---- 完整开平仓台账 (倒序) ---- */
+  const tds = L.trades.slice().sort((a, b) => b.xd.localeCompare(a.xd) || a.c.localeCompare(b.c));
+  const trows = tds.map((t, k) => `<tr><td class="hint">${t.xd}</td><td><b>${t.c}</b> ${t.n || ""}</td><td>${dirTag(t.dir)}</td>
+    <td class="hint">${t.od}</td><td>${fmtN(t.opx, 2)}</td><td>${fmtN(t.xpx, 2)}</td><td>${t.days}</td>
+    <td class="${cls(t.ret_s)}"><b>${sgn(t.ret_s)}%</b></td><td class="hint">${t.pd} 期</td></tr>`).join("");
+  $("#tradeTable").innerHTML = `<thead><tr><th>平仓日</th><th>标的</th><th>方向</th><th>开仓日</th><th>开仓均价</th><th>平仓均价</th><th>持有(交易日)</th><th>收益率</th><th>所属调仓期</th></tr></thead><tbody>${trows}</tbody>`;
+
+  /* ---- 说明 ---- */
+  $("#noteBox").innerHTML = `<b>记账口径：</b>${L.avg_note}。等权 10 只/侧，未计交易成本、融券费率与冲击成本；
+    个别标的因停牌等取不到均价时按收盘价成交或跳过。<br>
+    <b>读数：</b>做多实盘累计 <b class="${cls(S.long_cum)}">${sgn(S.long_cum)}%</b> vs 基准 ${sgn(S.bench_cum)}%
+    （超额 ${sgn(S.long_cum - S.bench_cum)}pp${S.long_cum - S.bench_cum >= 0 ? "，多头侧有正超额" : "，<b>多头侧未跑赢基准</b>"}）；
+    多空实盘累计 <b class="${cls(S.ls_cum)}">${sgn(S.ls_cum)}%</b>、最大回撤 ${fmtN(S.ls_mdd, 1)}%。
+    多空收益主要来自空头侧（空头笔胜率 ${S.short_win}%、多头笔胜率 ${S.long_win}%）。<br>
+    <b>更新机制：</b>台账随每个交易日数据自动重建——数据更新后重跑策略分析，新调仓期自动追加、到期仓位自动平仓入账。
+    历史统计不构成未来保证，请配合止损与分散。`;
+})();
+</script>
+</body>
+</html>
