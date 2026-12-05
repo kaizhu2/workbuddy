@@ -38,6 +38,13 @@
 .sec-head h2{margin:2px 0 0;font-size:17px;color:var(--ink);letter-spacing:-.2px}
 .sec-en{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ink3);font-weight:700}
 .sec-tag{font-size:11px;color:var(--ink3);border:1px solid var(--line);border-radius:999px;padding:3px 11px;background:#fff}
+.mkt-block + .mkt-block{border-top:1px dashed var(--line)}
+.mkt-block-head{display:flex;align-items:center;gap:9px;padding:10px 18px;background:#f7f9fb;border-bottom:1px solid var(--line2)}
+.mk-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:5px}
+.mk-badge.a{background:rgba(200,50,43,.09);color:var(--up)}
+.mk-badge.hk{background:rgba(43,95,138,.10);color:var(--blue)}
+.mk-badge.us{background:rgba(91,74,138,.10);color:var(--purple)}
+.mkt-block-n{font-size:11px;color:var(--ink3)}
 .sec-cols{display:grid;grid-template-columns:1fr 1fr;gap:0}
 .sec-col{padding:14px 18px}
 .sec-col.danger{border-right:1px solid var(--line2)}
@@ -105,7 +112,7 @@
         <p>当前 M-score 取各股<b>最新完整财年</b>（年报口径，跨市场可比）。趋势为<b>最近 12 个财报季</b>：A 股为一季报 / 中报 / 三季报累计同比，港股为一季报 / 中报，美股为财年错位的 Q1 / Q2 / Q3。
           各市场报告期不同，已在每个点标注报告类型与日期，横轴按报告期先后排列——<b>看方向与拐点，别跨市场比绝对值</b>。</p>
         <p>GICS 一级映射：港股取东财 <code>INDUSTRY_TYPE</code> 首段（原生 GICS 一级）；美股 GICS 四级子行业名、A 股申万二级行业按规则归并到 11 个一级行业，个别跨界公司归歧义以主观归类为准。</p>
-        <p>市场筛选仅在<b>各行业的榜单样本内</b>（每行业 M 最高 5 + 最低 5）过滤，不重新从全市场排序；榜单已剔除年报历史不足 2 期的公司。</p>
+        <p>榜单按 <b>A股 / 港股 / 美股各自独立</b>排名：每个行业在每个市场分别取 M 最高 5 + 最低 5，港股不再与 A股/美股混排；已剔除年报历史不足 2 期的公司。顶部可按市场筛选查看。</p>
         <p><b>免责：</b>本页是研究工具，不构成投资建议。M-score 越高只表示越可能存在盈余操纵迹象，<b>不等于造假认定</b>；真值判断需回到审计意见、关联交易与现金流逐笔勾稽。</p>
       </div>
       <div>
@@ -117,7 +124,7 @@
   </footer>
 </div>
 
-<script src="sector.js?v=2"></script>
+<script src="sector.js?v=3"></script>
 <script src="../header.js"></script>
 <script src="../nav-edit.js"></script>
 <script>

@@ -1,7 +1,8 @@
-/* ============ GICS 行业 M-score 排行榜 ============
-   静态数据 sector.json：11 个 GICS 一级行业，各 top5（M最高）+ bottom5（M最低）
-   每只票附 12 季 M-score（标注报告期并对齐到统一季度轴）
-   支持按市场（全部/A股/港股/美股）筛选
+/* ============ GICS 行业 M-score 排行榜（每市场独立榜单） ============
+   静态数据 sector.json：11 个 GICS 一级行业，每个行业按 A股/港股/美股
+   各自列出 M-score 最高 5 只（最可疑）+ 最低 5 只（最干净）。
+   每只票附最近 12 个财报季 M-score 趋势（标注报告期）。
+   顶部市场筛选：全部 / A股 / 港股 / 美股。
 */
 let DATA = null;
 let MKT_FILTER = 'ALL';
@@ -11,6 +12,7 @@ const $ = (s, el) => (el || document).querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (v, d = 2) => (v == null || !isFinite(v)) ? '—' : Number(v).toFixed(d);
 const MKT = { A: 'A股', HK: '港股', US: '美股' };
+const MKT_ORDER = ['A', 'HK', 'US'];
 const mCls = (v) => v == null ? '' : (v > THR ? 'up' : 'down');
 
 /* ---- 迷你趋势图：按该股自身季度序列画 SVG sparkline（浅色背景适配） ---- */
@@ -56,52 +58,58 @@ function stockRow(st, wide) {
   </div>`;
 }
 
-/* ---- 按市场筛选 + 排序：在该行业榜单样本内取该市场 M 最高/最低各最多5只 ---- */
-function filterArr(arr) {
-  let a = (arr || []).filter(s => MKT_FILTER === 'ALL' || s.market === MKT_FILTER);
-  return a;
-}
-function topOf(arr) { return filterArr(arr).slice().sort((x, y) => y.mscore - x.mscore).slice(0, 5); }
-function botOf(arr) { return filterArr(arr).slice().sort((x, y) => x.mscore - y.mscore).slice(0, 5); }
-
-/* ---- 一个 GICS 行业卡片 ---- */
-function sectorCard(sec) {
-  // sec.top / sec.bottom 是全市场榜单；合并去重后按市场筛选，再分别取最高/最低
-  const all = [];
-  const seen = new Set();
-  [...(sec.top || []), ...(sec.bottom || [])].forEach(s => {
-    if (!seen.has(s.code)) { seen.add(s.code); all.push(s); }
-  });
-  const top = topOf(all), bot = botOf(all);
+/* ---- 单个市场的小榜单块 ---- */
+function marketBlock(sec, mk) {
+  const d = sec.markets[mk];
+  if (!d) return '';
+  const top = d.top || [], bot = d.bottom || [];
   const tip = top.some(s => s.mscore > THR) ? '含越线个股' : '均在阈值下';
-  const col = (arr, side) => arr.length ? arr.map(s => stockRow(s, false)).join('')
-    : `<div class="col-empty">该市场无榜单样本</div>`;
-  return `<section class="sec-card" id="sec-${esc(sec.en).replace(/\s/g, '')}">
-    <div class="sec-head">
-      <div><span class="sec-en">${esc(sec.en)}</span><h2>${esc(sec.zh)}</h2></div>
-      <div class="sec-tag">${top.length + bot.length} 只样本</div>
+  const col = (arr) => arr.length ? arr.map(s => stockRow(s, false)).join('')
+    : `<div class="col-empty">该行业该市场无榜单样本</div>`;
+  return `<div class="mkt-block" data-mk="${mk}">
+    <div class="mkt-block-head">
+      <span class="mk-badge ${mk.toLowerCase()}">${MKT[mk]}</span>
+      <span class="mkt-block-n">${d.n} 只样本 · 最可疑 top${top.length} / 最干净 bottom${bot.length} · ${tip}</span>
     </div>
     <div class="sec-cols">
       <div class="sec-col danger">
-        <div class="col-head"><span class="dot red"></span><b>M-score 最高 · 最可疑</b><span class="col-sub">${tip}</span></div>
+        <div class="col-head"><span class="dot red"></span><b>M-score 最高 · 最可疑</b></div>
         <div class="col-note">越靠上 M 越高，越可能存在盈余操纵迹象；只是统计信号，非造假认定。</div>
-        ${col(top, 'top')}
+        ${col(top)}
       </div>
       <div class="sec-col safe">
-        <div class="col-head"><span class="dot green"></span><b>M-score 最低 · 最干净</b><span class="col-sub">阈值下</span></div>
+        <div class="col-head"><span class="dot green"></span><b>M-score 最低 · 最干净</b></div>
         <div class="col-note">M 越低越不像操纵；低 M 不等于没有风险，只是没触发该模型的异常。</div>
-        ${col(bot, 'bot')}
+        ${col(bot)}
       </div>
     </div>
+  </div>`;
+}
+
+/* ---- 一个 GICS 行业卡片：按市场各自成榜 ---- */
+function sectorCard(sec) {
+  const mks = MKT_FILTER === 'ALL' ? MKT_ORDER : [MKT_FILTER];
+  const blocks = mks.map(mk => {
+    const d = sec.markets[mk];
+    if (MKT_FILTER === 'ALL' && (!d || !d.n)) return ''; // 全部视图隐藏空市场
+    return marketBlock(sec, mk);
+  }).join('');
+  const shown = mks.reduce((n, mk) => n + ((sec.markets[mk] && sec.markets[mk].n) || 0), 0);
+  return `<section class="sec-card" id="sec-${esc(sec.en).replace(/\s/g, '')}">
+    <div class="sec-head">
+      <div><span class="sec-en">${esc(sec.en)}</span><h2>${esc(sec.zh)}</h2></div>
+      <div class="sec-tag">${shown} 只样本</div>
+    </div>
+    ${blocks || '<div class="col-empty">该行业暂无榜单样本</div>'}
   </section>`;
 }
 
 /* ---- 顶部说明 ---- */
 function intro() {
   return `<section class="hero sec-hero">
-    <div class="eyebrow">GICS Sector Screen · 11 Sectors</div>
-    <h1>每个一级行业，谁的报表<em>最可疑</em>、谁最干净</h1>
-    <p class="lead">按 <b>GICS 11 个一级行业</b>分组，各列出当前 M-score <b>最高 5 只</b>（越可疑）与<b>最低 5 只</b>（越干净）。
+    <div class="eyebrow">GICS Sector Screen · Per-Market · 11 Sectors</div>
+    <h1>每个一级行业，分市场看谁的报表<em>最可疑</em>、谁最干净</h1>
+    <p class="lead">按 <b>GICS 11 个一级行业</b>分组，<b>A股 / 港股 / 美股各自独立</b>列出当前 M-score <b>最高 5 只</b>（越可疑）与<b>最低 5 只</b>（越干净）——港股不再被 A股/美股挤占名额。
       每只票画一条 <b>最近 12 个财报季的 M-score 趋势</b>，鼠标悬停可看每季的报告期与数值。点股票名回到筛查页看完整分析。</p>
     <div class="dir-box">
       <div class="dir-ttl">先把方向说清楚：M-score 越高，越可疑</div>
@@ -126,21 +134,16 @@ function mktFilter() {
 function render() {
   $('#secIntro').innerHTML = intro();
   $('#mktFilter').innerHTML = mktFilter();
-  const nav = $('#secNav');
   $('#secNavWrap').innerHTML = navTabs();
   const navEl = $('#secNav');
   navEl.innerHTML = DATA.sectors.map((s, i) => `<a href="#sec-${esc(s.en).replace(/\s/g, '')}" data-i="${i}" class="${i === 0 ? 'on' : ''}">${esc(s.zh)}</a>`).join('');
   $('#secList').innerHTML = DATA.sectors.map(s => sectorCard(s)).join('');
   const gt = new Date().toLocaleString('zh-CN');
   if ($('#genAt2')) $('#genAt2').textContent = gt;
-  const nStocks = DATA.sectors.reduce((n, s) => {
-    const seen = new Set();
-    [...(s.top || []), ...(s.bottom || [])].forEach(x => {
-      if (MKT_FILTER === 'ALL' || x.market === MKT_FILTER) seen.add(x.code);
-    });
-    return n + seen.size;
-  }, 0);
-  $('#secMeta').textContent = `${DATA.sectors.length} 个行业 · ${nStocks} 只样本${MKT_FILTER === 'ALL' ? '' : '（' + MKT[MKT_FILTER] + '）'} · 每期标注报告类型`;
+  const mks = MKT_FILTER === 'ALL' ? MKT_ORDER : [MKT_FILTER];
+  const nStocks = DATA.sectors.reduce((n, s) =>
+    n + mks.reduce((a, mk) => a + ((s.markets[mk] && s.markets[mk].n) || 0), 0), 0);
+  $('#secMeta').textContent = `${DATA.sectors.length} 个行业 · ${nStocks} 只样本${MKT_FILTER === 'ALL' ? '（三市场独立）' : '（' + MKT[MKT_FILTER] + '）'} · 每期标注报告类型`;
   // 事件：市场筛选
   $('#mktFilter').querySelectorAll('button[data-mkt]').forEach(b => b.addEventListener('click', () => {
     MKT_FILTER = b.dataset.mkt;
