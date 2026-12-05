@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
-<link rel="stylesheet" href="./styles.css?v=20261205e">
+<link rel="stylesheet" href="./styles.css?v=20261205f">
 <link rel="stylesheet" href="../common.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
 </head>
@@ -376,7 +376,9 @@
     以及可推导时的<b>环比 / 同比</b>（环比同比由本看板自有的官方序列自算，比日历源更完整）。
     「市场含义」一列写清该数据会通过哪条传导链影响资产定价。
     百度日历源缺失的核心数据（非农、初请、CPI/PCE、ISM、中国 PMI/社融、FOMC 等）
-    按<b>官方发布规则推算补充</b>，事件下方注明推算依据；标注"预计日期"的以官方排期为准。</p>
+    按<b>官方发布规则推算补充</b>，事件下方注明推算依据；标注"预计日期"的以官方排期为准。
+    规则事件在浏览器端<b>以"今天"为窗口实时推算</b>：「刷新日历」只重算日历页，
+    右上角「更新」按钮才会重拉快照并刷新整个看板（含实时行情）。</p>
 
   <div class="grid g4" id="calStats"></div>
 
@@ -399,7 +401,13 @@
     </div>
   </div>
 
-  <div class="panel" style="margin-top:14px"><div class="tbl-wrap" id="calWrap"><table id="calTable"></table></div></div>
+  <div class="panel" style="margin-top:14px"><div class="tbl-wrap cal-scroll" id="calWrap" style="max-height:660px"><table id="calTable"></table></div></div>
+
+  <div class="sec-hd" style="margin-top:26px">
+    <h2>过去一个月 · 已公布重要数据</h2>
+    <span class="hint">按发布规则回溯生成，公布值从本看板自有官方序列回填；序列未覆盖的留空</span>
+  </div>
+  <div class="panel"><div class="tbl-wrap cal-scroll" id="calPastWrap" style="max-height:400px"><table id="calPastTable"></table></div></div>
 
   <div class="panel pad" style="margin-top:14px">
     <h3>怎么用这份日历</h3>
@@ -704,7 +712,7 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261205e"></script>
+<script src="./app.js?v=20261205f"></script>
 <script src="../header.js"></script>
 <script>
 DeskHeader.init({ asof: "" });

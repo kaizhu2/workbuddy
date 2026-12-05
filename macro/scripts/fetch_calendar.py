@@ -476,20 +476,12 @@ def main(ind=None, cn=None):
     start = today.strftime("%Y-%m-%d")
     end = (today + timedelta(days=DAYS_AHEAD)).strftime("%Y-%m-%d")
     events = fetch_events(start, end)
-
-    # 规则化补充：核心数据百度源缺失，按发布规则推算；百度已有同日同主题则跳过
-    baidu_idx = {}
-    for ev in events:
-        baidu_idx.setdefault((ev.get("_day"), ev.get("region")), []).append(ev.get("title") or "")
-    kept = []
-    for rv in ruled_events(start, end):
-        titles = baidu_idx.get((rv["_day"], rv["region"])) or []
-        if any(re.search(p, t) for p in rv["_dedup"] for t in titles):
-            continue
-        kept.append(rv)
-    n_rule = len(kept)
-    events = events + kept
-
+    if len(events) < 10:  # 百度接口偶发抖动：歇 3 秒重拉一次
+        time.sleep(3)
+        events = fetch_events(start, end)
+    # 注：规则化核心事件（非农/初请/CPI/PMI/社融等）改由前端 renderCalendar
+    # 以"今天"为窗口实时生成（ruled 逻辑 JS 版），快照只保留百度源事件，
+    # 避免静态 data.json 中的推算事件随日期推移过期。
     out = []
     for ev in events:
         mom, yoy = growth(ev, None) or (None, None)
@@ -516,8 +508,7 @@ def main(ind=None, cn=None):
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     with open(CACHE, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, ensure_ascii=False)
-    print("calendar: %d events (%s ~ %s, %d ruled-added) in %.0fs"
-          % (len(out), start, end, n_rule, time.time() - t0), flush=True)
+    print("calendar: %d events (%s ~ %s) in %.0fs" % (len(out), start, end, time.time() - t0), flush=True)
     return payload
 
 

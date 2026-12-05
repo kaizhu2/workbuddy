@@ -281,3 +281,9 @@ ul.plain b{color:var(--ink2)}
 .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 #calRefresh.spin svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---- 日历页固定高度滚动容器 ---- */
+.cal-scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.cal-scroll::-webkit-scrollbar { width: 8px; }
+.cal-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.cal-scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--panel2); }

@@ -2626,34 +2626,293 @@
       '</tr>';
   }
 
+  /* ---------- 日历规则事件（客户端实时生成，"刷新日历"即重算） ---------- */
+  function p2c(n) { return (n < 10 ? '0' : '') + n; }
+  function calValid(y, m, d) { return d <= new Date(y, m, 0).getDate(); }
+  function ymdLocal(dt) { return dt.getFullYear() + '-' + p2c(dt.getMonth() + 1) + '-' + p2c(dt.getDate()); }
+  function rv2(v) { return isNum(v) ? Math.round(v * 100) / 100 : null; }
+
+  function usDST(y, m, d) {  // 3月第二个周日 ~ 11月第一个周日
+    if (m > 3 && m < 11) return true;
+    if (m < 3 || m > 11) return false;
+    const firstSun = 1 + ((7 - new Date(y, m - 1, 1).getDay()) % 7);
+    return m === 3 ? d >= firstSun + 7 : d < firstSun;
+  }
+  function etToBj(y, m, d, hh, mi) {  // 美东 → 北京（Date 的本地字段 = 北京墙上时间）
+    const t = new Date(Date.UTC(y, m - 1, d, hh, mi));
+    t.setUTCHours(t.getUTCHours() + (usDST(y, m, d) ? 12 : 13));
+    return new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes());
+  }
+  function usHoliday(y, m, d) {
+    if ((m === 1 && d === 1) || (m === 6 && d === 19) || (m === 7 && d === 4) ||
+        (m === 11 && d === 11) || (m === 12 && d === 25)) return true;
+    const mon = [];
+    for (let i = 1; i <= 31; i++) if (calValid(y, m, i) && new Date(y, m - 1, i).getDay() === 1) mon.push(i);
+    if (m === 1 && mon.length >= 3 && d === mon[2]) return true;
+    if (m === 2 && mon.length >= 3 && d === mon[2]) return true;
+    if (m === 5 && mon.length && d === mon[mon.length - 1]) return true;
+    if (m === 9 && mon.length && d === mon[0]) return true;
+    if (m === 10 && mon.length >= 2 && d === mon[1]) return true;
+    if (m === 11) {
+      const ths = [];
+      for (let i = 1; i <= 30; i++) if (calValid(y, 11, i) && new Date(y, 10, i).getDay() === 3) ths.push(i);
+      if (ths.length >= 4 && d === ths[3]) return true;
+    }
+    return false;
+  }
+  function cnHoliday(y, m, d) { return (m === 1 && d === 1) || (m === 5 && d <= 5) || (m === 10 && d <= 7); }
+  function nextBday(y, m, d, us, cn) {
+    let dt = new Date(y, m - 1, d);
+    for (;;) {
+      const wd = dt.getDay(), yy = dt.getFullYear(), mm = dt.getMonth() + 1, dd = dt.getDate();
+      let ok = wd >= 1 && wd <= 5;
+      if (ok && us && usHoliday(yy, mm, dd)) ok = false;
+      if (ok && cn && cnHoliday(yy, mm, dd)) ok = false;
+      if (ok) return dt;
+      dt.setDate(dt.getDate() + 1);
+    }
+  }
+  function nthBday(y, m, n, us) {
+    let dt = new Date(y, m - 1, 1), c = 0;
+    for (;;) {
+      const wd = dt.getDay(), yy = dt.getFullYear(), mm = dt.getMonth() + 1, dd = dt.getDate();
+      if (wd >= 1 && wd <= 5 && !(us && usHoliday(yy, mm, dd))) { c++; if (c === n) return dt; }
+      dt.setDate(dt.getDate() + 1);
+    }
+  }
+  function lastBday(y, m) {
+    let dt = new Date(y, m, 0);
+    while (dt.getDay() === 0 || dt.getDay() === 6) dt.setDate(dt.getDate() - 1);
+    return dt;
+  }
+  function firstWD(y, m, wd) { return 1 + ((wd - new Date(y, m - 1, 1).getDay()) % 7); }
+
+  function sPts(key, src) {
+    const o = (src === 'cn' ? (S.data.cn || {}).ind : S.data.ind || {})[key];
+    return (o && o.pts) || [];
+  }
+  function mVal(pts, y, m) {
+    const pre = y + '-' + p2c(m);
+    let v = null;
+    pts.forEach((p) => { if (p[0] && p[0].slice(0, 7) === pre && isNum(p[1])) v = p[1]; });
+    return v;
+  }
+  function lastLEQ(pts, ymd) {
+    let v = null;
+    pts.forEach((p) => { if (p[0] <= ymd && isNum(p[1])) v = p[1]; });
+    return v;
+  }
+  function yoyAt(pts, y, m) {
+    const a = mVal(pts, y, m), b = mVal(pts, y - 1, m);
+    return (isNum(a) && b) ? (a / b - 1) * 100 : null;
+  }
+  function momAt(pts, y, m) {
+    const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+    const a = mVal(pts, y, m), b = mVal(pts, py, pm);
+    return (isNum(a) && b) ? (a / b - 1) * 100 : null;
+  }
+  function diffAt(pts, y, m) {
+    const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+    const a = mVal(pts, y, m), b = mVal(pts, py, pm);
+    return (isNum(a) && b) ? a - b : null;
+  }
+  // 事件公布值/前值：cur=数据期值, prev=上期值
+  function calVals(title, rel) {
+    const Y = rel.getFullYear(), M = rel.getMonth() + 1;
+    const dm = M === 1 ? 12 : M - 1, dmy = M === 1 ? Y - 1 : Y;      // 月度数据月份 = 上月
+    const pm = dm === 1 ? 12 : dm - 1, pmy = dm === 1 ? dmy - 1 : dmy;
+    if (title.indexOf('中国') === 0) {
+      if (title.indexOf('官方制造业PMI') >= 0) return [mVal(sPts('CN_PMI_MFG', 'cn'), Y, M), mVal(sPts('CN_PMI_MFG', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1)];
+      if (title.indexOf('非制造业PMI') >= 0) return [mVal(sPts('CN_PMI_NMFG', 'cn'), Y, M), mVal(sPts('CN_PMI_NMFG', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1)];
+      if (title.indexOf('CPI同比') >= 0) return [mVal(sPts('CN_CPI_YOY', 'cn'), dmy, dm), mVal(sPts('CN_CPI_YOY', 'cn'), pmy, pm)];
+      if (title.indexOf('PPI同比') >= 0) return [mVal(sPts('CN_PPI_YOY', 'cn'), dmy, dm), mVal(sPts('CN_PPI_YOY', 'cn'), pmy, pm)];
+      if (title.indexOf('M2同比') >= 0) return [mVal(sPts('CN_M2_YOY', 'cn'), dmy, dm), mVal(sPts('CN_M2_YOY', 'cn'), pmy, pm)];
+      if (title.indexOf('工业增加值') >= 0) return [mVal(sPts('CN_IP_YOY', 'cn'), dmy, dm), mVal(sPts('CN_IP_YOY', 'cn'), pmy, pm)];
+      if (title.indexOf('社会消费品') >= 0) return [mVal(sPts('CN_RETAIL_YOY', 'cn'), dmy, dm), mVal(sPts('CN_RETAIL_YOY', 'cn'), pmy, pm)];
+      if (title.indexOf('GDP') >= 0) {
+        const qm = { '一季度': 3, '二季度': 6, '三季度': 9, '四季度': 12 }[(title.match(/季度/) || [''])[0] || ''] || null;
+        const qy = +(title.match(/(\d{4})年/) || [0, Y])[1];
+        if (!qm) return [null, null];
+        const pq = qm === 3 ? 12 : qm - 3, pqy = qm === 3 ? qy - 1 : qy;
+        return [mVal(sPts('CN_GDP_YOY', 'cn'), qy, qm), mVal(sPts('CN_GDP_YOY', 'cn'), pqy, pq)];
+      }
+      if (title.indexOf('LPR') >= 0) return [mVal(sPts('CN_LPR1Y', 'cn'), Y, M), mVal(sPts('CN_LPR1Y', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1)];
+      return [null, null];  // 社融/贷款(流量)/财新/出口等无对应序列
+    }
+    if (title.indexOf('非农') >= 0) { const p = sPts('PAYEMS'); return [rv2((diffAt(p, dmy, dm) || 0) / 10), rv2((diffAt(p, pmy, pm) || 0) / 10)]; }
+    if (title.indexOf('失业率') >= 0) return [mVal(sPts('UNRATE'), dmy, dm), mVal(sPts('UNRATE'), pmy, pm)];
+    if (title.indexOf('初请') >= 0) {
+      const p = sPts('ICSA');
+      const c = lastLEQ(p, ymdLocal(new Date(rel.getTime() - 5 * 864e5)));
+      const f = lastLEQ(p, ymdLocal(new Date(rel.getTime() - 12 * 864e5)));
+      return [(c || 0) / 1e4, (f || 0) / 1e4];
+    }
+    if (title.indexOf('核心CPI') >= 0) return [rv2(yoyAt(sPts('CPILFESL'), dmy, dm)), rv2(yoyAt(sPts('CPILFESL'), pmy, pm))];
+    if (title.indexOf('CPI同比') >= 0) return [rv2(yoyAt(sPts('CPIAUCSL'), dmy, dm)), rv2(yoyAt(sPts('CPIAUCSL'), pmy, pm))];
+    if (title.indexOf('PPI同比') >= 0) return [rv2(yoyAt(sPts('PPIFIS'), dmy, dm)), rv2(yoyAt(sPts('PPIFIS'), pmy, pm))];
+    if (title.indexOf('核心PCE') >= 0) return [rv2(yoyAt(sPts('PCEPILFE'), dmy, dm)), rv2(yoyAt(sPts('PCEPILFE'), pmy, pm))];
+    if (title.indexOf('PCE物价') >= 0) return [rv2(yoyAt(sPts('PCEPI'), dmy, dm)), rv2(yoyAt(sPts('PCEPI'), pmy, pm))];
+    if (title.indexOf('零售') >= 0) return [rv2(momAt(sPts('RSAFS'), dmy, dm)), rv2(momAt(sPts('RSAFS'), pmy, pm))];
+    if (title.indexOf('密歇根') >= 0) return [mVal(sPts('UMCSENT'), Y, M), mVal(sPts('UMCSENT'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1)];
+    return [null, null];  // ISM/JOLTS/EIA/FOMC 无对应序列
+  }
+
+  function ruledCal(startS, endS, withPub) {
+    const out = [];
+    const add = (t, region, star, title, note, dedup, vals) => {
+      const ds = ymdLocal(t);
+      if (ds < startS || ds > endS) return;
+      out.push({ date: ds, time: p2c(t.getHours()) + ':' + p2c(t.getMinutes()),
+        region, star, title, former: rv2(vals ? vals[1] : null),
+        pub: withPub ? rv2(vals ? vals[0] : null) : null, rule: true, note, dedup });
+    };
+    const sy = +startS.slice(0, 4), sm = +startS.slice(5, 7);
+    const ey = +endS.slice(0, 4), em = +endS.slice(5, 7);
+    for (let y = sy; y <= ey; y++) {
+      for (let m = 1; m <= 12; m++) {
+        if ((y < sy || (y === sy && m < sm)) || (y > ey || (y === ey && m > em))) continue;
+        const dm = m === 1 ? 12 : m - 1, dmy = m === 1 ? y - 1 : y;
+        // ---- 美国 ----
+        for (let th = 1; th <= 31; th++) {
+          if (!calValid(y, m, th)) break;
+          if (new Date(y, m - 1, th).getDay() === 3) {  // 周三 EIA
+            const rel = th + (usHoliday(y, m, th) ? 1 : 0);
+            add(etToBj(y, m, rel, 10, 30), '美国', 2, '美国EIA商业原油库存周变化(万桶)',
+              '周度例行 · 每周三 10:30 美东', ['库存周变化|EIA商业原油库存']);
+          } else if (new Date(y, m - 1, th).getDay() === 4) {  // 周四初请
+            const rel = th + (usHoliday(y, m, th) ? 1 : 0);
+            add(etToBj(y, m, rel, 8, 30), '美国', 2, '美国初请失业金人数(万人)',
+              '周度例行 · 每周四 8:30 美东', ['初请'],
+              calVals('美国初请失业金人数(万人)', new Date(y, m - 1, rel, 8, 30)));
+          }
+        }
+        let ff = firstWD(y, m, 5);   // JS getDay: 周五 = 5
+        if (usHoliday(y, m, ff)) ff += 7;
+        (function () {
+          const rel = etToBj(y, m, ff, 8, 30);
+          add(rel, '美国', 3, '美国' + dm + '月非农就业人数变动(万人)', '每月第一个周五 8:30 美东 · 就业报告', ['非农'], calVals('美国11月非农就业人数变动(万人)', rel));
+          add(rel, '美国', 3, '美国' + dm + '月失业率(%)', '与非农同场发布', ['失业率'], calVals('美国11月失业率(%)', rel));
+          const cpi = etToBj(y, m, 12, 8, 30);
+          add(cpi, '美国', 3, '美国' + dm + '月CPI同比(%)', '预计日期 · 以 BLS 排期为准', ['CPI(同比|年率)'], calVals('美国11月CPI同比(%)', cpi));
+          add(cpi, '美国', 2, '美国' + dm + '月核心CPI同比(%)', '预计日期 · 与 CPI 同场', ['核心CPI'], calVals('美国11月核心CPI同比(%)', cpi));
+          const ppi = etToBj(y, m, 13, 8, 30);
+          add(ppi, '美国', 2, '美国' + dm + '月PPI同比(%)', '预计日期 · 通常在 CPI 次日', ['PPI(同比|年率)'], calVals('美国11月PPI同比(%)', ppi));
+          const ret = etToBj(y, m, 16, 8, 30);
+          add(ret, '美国', 2, '美国' + dm + '月零售销售环比(%)', '预计日期 · 月中发布', ['零售'], calVals('美国11月零售销售环比(%)', ret));
+          const pce = etToBj(y, m, 26, 8, 30);
+          add(pce, '美国', 3, '美国' + dm + '月PCE物价同比(%)', '预计日期 · 月末个人收支报告', ['PCE物价'], calVals('美国11月PCE物价同比(%)', pce));
+          add(pce, '美国', 2, '美国' + dm + '月核心PCE物价同比(%)', '预计日期 · 美联储通胀锚', ['核心PCE'], calVals('美国11月核心PCE物价同比(%)', pce));
+          const d1 = nthBday(y, m, 1, true), d3 = nthBday(y, m, 3, true);
+          add(new Date(d1.getFullYear(), d1.getMonth(), d1.getDate(), 22, 0), '美国', 2, '美国' + dm + '月ISM制造业PMI', '第 1 个工作日 10:00 美东', ['ISM']);
+          add(new Date(d3.getFullYear(), d3.getMonth(), d3.getDate(), 22, 0), '美国', 2, '美国' + dm + '月ISM服务业PMI', '第 3 个工作日 10:00 美东', ['ISM']);
+          add(new Date(d1.getFullYear(), d1.getMonth(), d1.getDate(), 22, 0), '美国', 2, '美国' + dm + '月JOLTS职位空缺(万人)', '预计日期 · 领先非农 1-2 个月', ['JOLTS|职位空缺']);
+          add(etToBj(y, m, firstWD(y, m, 5) + 7, 10, 0), '美国', 2, '美国' + m + '月密歇根大学消费者信心初值', '第 2 个周五 10:00 美东', ['密歇根'], calVals('美国12月密歇根大学消费者信心初值', new Date(y, m - 1, firstWD(y, m, 5) + 7, 22, 0)));
+        })();
+        if (m === 1 || m === 4 || m === 7 || m === 10) {
+          const q = { 1: '四季度', 4: '一季度', 7: '二季度', 10: '三季度' }[m];
+          add(etToBj(y, m, 28, 8, 30), '美国', 3, '美国' + (m === 1 ? y - 1 : y) + '年' + q + '实际GDP年化季率(初值)(%)', '预计日期 · BEA 三轮发布中的第一轮', ['GDP']);
+        }
+        // ---- 中国 ----
+        const lb = lastBday(y, m);
+        add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 3, '中国' + m + '月官方制造业PMI', '每月最后一个工作日 9:30 · 统计局', ['制造业PMI'], calVals('中国12月官方制造业PMI', new Date(y, m - 1, 1, 9, 30)));
+        add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 2, '中国' + m + '月非制造业PMI', '与制造业 PMI 同场', ['非制造业PMI'], calVals('中国12月非制造业PMI', new Date(y, m - 1, 1, 9, 30)));
+        const nb = nextBday(y, m, 1, false, true);
+        add(new Date(nb.getFullYear(), nb.getMonth(), nb.getDate(), 9, 45), '中国', 2, '中国' + m + '月财新制造业PMI', '第 1 个工作日 9:45 · 财新/标普', ['财新']);
+        const t7 = nextBday(y, m, 7, false, true);
+        add(new Date(t7.getFullYear(), t7.getMonth(), t7.getDate(), 10, 0), '中国', 2, '中国' + dm + '月出口金额同比(%)', '预计日期 · 海关总署', ['出口|进口|贸易']);
+        const t9 = nextBday(y, m, 9, false, true);
+        add(new Date(t9.getFullYear(), t9.getMonth(), t9.getDate(), 9, 30), '中国', 3, '中国' + dm + '月CPI同比(%)', '预计日期 · 统计局', ['CPI(同比|年率)'], calVals('中国11月CPI同比(%)', new Date(y, m - 1, 1, 9, 30)));
+        add(new Date(t9.getFullYear(), t9.getMonth(), t9.getDate(), 9, 30), '中国', 3, '中国' + dm + '月PPI同比(%)', '与 CPI 同场发布', ['PPI(同比|年率)'], calVals('中国11月PPI同比(%)', new Date(y, m - 1, 1, 9, 30)));
+        const t11 = nextBday(y, m, 11, false, true);
+        add(new Date(t11.getFullYear(), t11.getMonth(), t11.getDate(), 10, 0), '中国', 3, '中国' + dm + '月社会融资规模增量(亿元)', '预计日期 · 央行金融统计数据，实际发布不定时', ['社会融资|社融']);
+        add(new Date(t11.getFullYear(), t11.getMonth(), t11.getDate(), 10, 0), '中国', 2, '中国' + dm + '月M2同比(%)', '与社融同场', ['M2'], calVals('中国11月M2同比(%)', new Date(y, m - 1, 1, 10, 0)));
+        add(new Date(t11.getFullYear(), t11.getMonth(), t11.getDate(), 10, 0), '中国', 2, '中国' + dm + '月新增人民币贷款(亿元)', '与社融同场', ['贷款']);
+        const t15 = nextBday(y, m, 15, false, true);
+        add(new Date(t15.getFullYear(), t15.getMonth(), t15.getDate(), 10, 0), '中国', 2, '中国' + dm + '月工业增加值同比(%)', '预计日期 · 统计局经济运行数据', ['工业增加值'], calVals('中国11月工业增加值同比(%)', new Date(y, m - 1, 1, 10, 0)));
+        add(new Date(t15.getFullYear(), t15.getMonth(), t15.getDate(), 10, 0), '中国', 2, '中国' + dm + '月社会消费品零售同比(%)', '与工业增加值同场', ['社会消费品|社零'], calVals('中国11月社会消费品零售同比(%)', new Date(y, m - 1, 1, 10, 0)));
+        const lp = nextBday(y, m, 20, false, true);
+        add(new Date(lp.getFullYear(), lp.getMonth(), lp.getDate(), 9, 30), '中国', 3, '中国' + m + '月LPR报价(1Y/5Y)(%)', '每月 20 日（节假日顺延）9:30', ['LPR'], calVals('中国12月LPR报价(1Y/5Y)(%)', new Date(lp.getFullYear(), lp.getMonth(), 1, 9, 30)));
+        if (m === 1 || m === 4 || m === 7 || m === 10) {
+          const q = { 1: '四季度', 4: '一季度', 7: '二季度', 10: '三季度' }[m];
+          const tg = nextBday(y, m, 17, false, true);
+          add(new Date(tg.getFullYear(), tg.getMonth(), tg.getDate(), 10, 0), '中国', 3, '中国' + (m === 1 ? y - 1 : y) + '年' + q + 'GDP同比(%)', '预计日期 · 统计局季度发布', ['GDP'], calVals('中国2025年四季度GDP同比(%)', new Date(y, m - 1, 1, 10, 0)));
+        }
+      }
+    }
+    // FOMC 决议 / SEP / 纪要（官方固定日程）
+    [['2026-01-28', 0], ['2026-03-18', 1], ['2026-04-29', 0], ['2026-06-17', 1],
+     ['2026-07-29', 0], ['2026-09-16', 1], ['2026-10-28', 0], ['2026-12-09', 1]].forEach((it) => {
+      const p = it[0].split('-').map(Number);
+      add(etToBj(p[0], p[1], p[2], 14, 0), '美国', 3, '美国FOMC利率决议', '官方日程 · 声明 14:00 美东（北京次日凌晨）', ['FOMC|联邦基金利率']);
+      if (it[1]) add(etToBj(p[0], p[1], p[2], 14, 0), '美国', 2, '美国FOMC经济预测摘要(SEP)', '与决议同场（季度会议发布点阵图）', ['SEP|预测摘要']);
+      let mins = new Date(p[0], p[1] - 1, p[2]); mins.setDate(mins.getDate() + 21);
+      while (mins.getDay() !== 3) mins.setDate(mins.getDate() + 1);
+      add(etToBj(mins.getFullYear(), mins.getMonth() + 1, mins.getDate(), 14, 0), '美国', 2, '美国FOMC会议纪要', '决议后三周三的 14:00 美东', ['纪要']);
+    });
+    return out;
+  }
+
   function renderCalendar() {
     const cal = (S.data && S.data.calendar) || {};
-    const evs = (cal.events || []);
-    $('#calStats').innerHTML = calStats(cal);
-    $('#calMeta').textContent = '快照 ' + (cal.updated || '—') + ' · ' + evs.length + ' 个事件';
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const winS = ymdLocal(today), winE = ymdLocal(new Date(today.getTime() + 33 * 864e5));
+    // 未来 = 百度快照(仅今天起) + 实时推算的规则事件（去重）
+    const baidu = (cal.events || []).filter((e) => e.date >= winS);
+    const ruled = ruledCal(winS, winE, false);
+    const idx = {};
+    baidu.forEach((e) => { const k = e.date + e.region; (idx[k] = idx[k] || []).push(e.title || ''); });
+    const evs = baidu.concat(ruled.filter((r) =>
+      !r.dedup.some((p) => (idx[r.date + r.region] || []).some((t) => t.match(new RegExp(p))))));
+    evs.sort((a, b) => a.date.localeCompare(b.date) || b.star - a.star || (a.time || '').localeCompare(b.time || ''));
+    // 过去一月（规则事件 + 从自有官方序列回填公布值）
+    const pastS = ymdLocal(new Date(today.getTime() - 30 * 864e5));
+    const pastE = ymdLocal(new Date(today.getTime() - 864e5));
+    const past = ruledCal(pastS, pastE, true)
+      .filter((e) => e.star >= 2)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.star - a.star);
+    CAL.win = { start: winS, end: winE };
+
+    $('#calStats').innerHTML = calStats({ events: evs, window: CAL.win, updated: cal.updated });
+    $('#calMeta').textContent = '快照 ' + (cal.updated || '—') + ' · 未来 ' + evs.length + ' 个 · 回顾 ' + past.length + ' 个（规则事件按今天实时推算）';
 
     let list = evs.filter((e) => CAL.region === 'all' || e.region === CAL.region);
     if (CAL.sort === 'star') list = list.slice().sort((a, b) => (b.star - a.star) || a.date.localeCompare(b.date));
 
     if (!list.length) {
-      $('#calTable').innerHTML = '<tbody><tr><td class="mut" style="padding:20px">暂无日历数据，请运行 scripts/fetch_calendar.py 或点击刷新</td></tr></tbody>';
-      return;
+      $('#calTable').innerHTML = '<tbody><tr><td class="mut" style="padding:20px">暂无日历数据，请点击「刷新日历」重算</td></tr></tbody>';
+    } else {
+      // 按日期分组
+      const rows = [];
+      let lastDate = null;
+      list.forEach((e) => {
+        if (CAL.sort === 'date' && e.date !== lastDate) {
+          lastDate = e.date;
+          const hi = evs.filter((x) => x.date === e.date && x.star >= 2).length;
+          rows.push('<tr><td colspan="9" style="background:var(--bg2);font-weight:700;font-size:11.5px;letter-spacing:.5px;padding:7px 12px">' +
+            esc(e.date) + ' · ' + hi + ' 个 ★★ 以上事件</td></tr>');
+        }
+        rows.push(calRow(e));
+      });
+      $('#calTable').innerHTML = '<thead><tr><th>时间</th><th>地区</th><th>事件</th><th>重要</th>' +
+        '<th class="num">上期</th><th class="num">预测</th><th class="num">公布</th>' +
+        '<th class="num">环比</th><th class="num">同比</th></tr></thead><tbody>' + rows.join('') + '</tbody>';
     }
-    // 按日期分组
-    const rows = [];
-    let lastDate = null;
-    list.forEach((e) => {
-      if (CAL.sort === 'date' && e.date !== lastDate) {
-        lastDate = e.date;
-        const hi = evs.filter((x) => x.date === e.date && x.star >= 2).length;
-        rows.push('<tr><td colspan="9" style="background:var(--bg2);font-weight:700;font-size:11.5px;letter-spacing:.5px;padding:7px 12px">' +
-          esc(e.date) + ' · ' + hi + ' 个 ★★ 以上事件</td></tr>');
-      }
-      rows.push(calRow(e));
-    });
-    $('#calTable').innerHTML = '<thead><tr><th>时间</th><th>地区</th><th>事件</th><th>重要</th>' +
-      '<th class="num">上期</th><th class="num">预测</th><th class="num">公布</th>' +
-      '<th class="num">环比</th><th class="num">同比</th></tr></thead><tbody>' + rows.join('') + '</tbody>';
+    // 过去一月表
+    const plist = past.filter((e) => CAL.region === 'all' || e.region === CAL.region);
+    const v1 = (v, dec) => (isNum(v) ? nf(v, dec === undefined ? 2 : dec) : '<span class="mut">—</span>');
+    const prow = (e) => '<tr' + (e.star === 3 ? ' style="background:rgba(200,50,43,.045)"' : '') + '>' +
+      '<td class="mut" style="white-space:nowrap">' + esc(e.date.slice(5)) + ' ' + esc(e.time || '') + '</td>' +
+      '<td>' + (e.region === '中国' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') + '</td>' +
+      '<td><b style="font-size:12.5px">' + esc(e.title) + '</b>' +
+      (e.note ? '<div class="sub2" style="text-transform:none;letter-spacing:0">' + esc(e.note) + '</div>' : '') + '</td>' +
+      '<td class="mut" style="white-space:nowrap">' + '★'.repeat(e.star) + '<span class="mut">' + '☆'.repeat(3 - e.star) + '</span></td>' +
+      '<td class="num">' + v1(e.former) + '</td>' +
+      '<td class="num"><b>' + v1(e.pub) + '</b></td>' +
+      '<td class="mut" style="font-size:11.5px">' + (isNum(e.pub) ? '' : '序列未覆盖') + '</td></tr>';
+    $('#calPastTable').innerHTML = '<thead><tr><th>时间</th><th>地区</th><th>事件</th><th>重要</th>' +
+      '<th class="num">上期</th><th class="num">公布</th><th>备注</th></tr></thead><tbody>' +
+      (plist.length ? plist.map(prow).join('') : '<tr><td colspan="7" class="mut" style="padding:20px">暂无</td></tr>') +
+      '</tbody>';
   }
 
   function bindCalendar() {
@@ -2673,10 +2932,11 @@
       const btn = $('#calRefresh'); btn.classList.add('spin'); btn.disabled = true;
       try {
         const before = S.data && S.data.calendar && S.data.calendar.updated;
-        await loadData(true);
-        if ((S.data.calendar || {}).updated !== before) toast('日历已更新 · ' + (S.data.calendar || {}).updated);
-        else toast('已是最新快照 · ' + (S.data.calendar || {}).updated);
-        renderCalendar();
+        try { await loadData(true); } catch (e) { /* 快照拉取失败时仍本地重算 */ }
+        renderCalendar();  // 只重渲染日历页（规则事件按今天实时推算）
+        const after = S.data && S.data.calendar && S.data.calendar.updated;
+        toast(after !== before ? '日历快照已更新 · ' + after
+          : '日历已按今天重算 · 窗口 ' + CAL.win.start + ' ~ ' + CAL.win.end);
       } catch (err) { toast('刷新失败：' + err.message); }
       finally { btn.classList.remove('spin'); btn.disabled = false; }
     });
