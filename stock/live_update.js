@@ -84,7 +84,10 @@
       throw new Error("GitHub GET " + r.status);
     });
   }
-  function ghPut(path, content, message, token) {
+  /* 提交单个文件。并发场景（另一个客户端/定时任务刚提交过）会返回 409/422：
+     「is at <sha> but expected <sha>」——重新读取最新 sha 后重试，最多 3 轮。 */
+  function ghPut(path, content, message, token, attempt) {
+    attempt = attempt || 0;
     return ghGetSha(path, token).then(function (sha) {
       var body = { message: message, content: b64(content) };
       if (sha) body.sha = sha;
@@ -93,8 +96,16 @@
         headers: { Authorization: "token " + token, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
         body: JSON.stringify(body)
       }).then(function (r) {
-        if (!r.ok) return r.json().then(function (j) { throw new Error("GitHub PUT " + r.status + " " + (j.message || "")); });
-        return true;
+        if (r.ok) return true;
+        return r.json().then(function (j) {
+          var msg = j && j.message ? j.message : "";
+          var conflict = (r.status === 409 || r.status === 422) || /is at .* but expected/i.test(msg);
+          if (conflict && attempt < 2) {
+            return new Promise(function (res) { setTimeout(res, 600 + attempt * 900); })
+              .then(function () { return ghPut(path, content, message, token, attempt + 1); });
+          }
+          throw new Error("GitHub PUT " + r.status + " " + msg);
+        });
       });
     });
   }
