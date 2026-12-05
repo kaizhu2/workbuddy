@@ -47,10 +47,10 @@ function restoreState() {
   if (!st) return false;
   picked = (st.picked || []).filter(c => metaFor(c)).slice(0, 5);
   (st.secs || []).forEach(s => sectorsSel.add(s));
-  (st.inds || []).forEach(i => industriesSel.add(i));
+  (st.inds || []).forEach(v => { const k = normIndKey(v); if (k) industriesSel.add(k); });
   // 同步勾选框 UI
   document.querySelectorAll("#sectorChecks input").forEach(cb => { if (sectorsSel.has(cb.dataset.sec)) cb.checked = true; });
-  document.querySelectorAll("#industryChecks input").forEach(cb => { if (industriesSel.has(cb.dataset.ind)) cb.checked = true; });
+  document.querySelectorAll("#industryChecks input").forEach(cb => { if (industriesSel.has(cb.dataset.key)) cb.checked = true; });
   // 显示开关
   const ids = ["showRatio", "showPrice", "normPrice", "showVal", "showFlow", "showOwn"];
   (st.tg || []).forEach((v, k) => { if (ids[k] && $(ids[k])) $(ids[k]).checked = !!v; });
@@ -205,14 +205,14 @@ function initCategoryChecks() {
     `<label class="ck"><input type="checkbox" data-sec="${s}"> ${s}</label>`).join("");
   $("sectorChecks").innerHTML = secHtml +
     `<label class="ck"><input type="checkbox" data-sec="ETF"> <b>ETF</b></label>`;
-  // 二级分类: 按一级排序列出
+  // 二级分类: 按一级排序列出; 勾选状态用「一级|二级」复合键, 同名二级行业(如 Textiles 同时属于可选消费与工业)不会互相干扰
   const indList = [];
   secOrder.sort().forEach(s => {
     [...new Set(secMap[s])].sort().forEach(i => indList.push({ s, i }));
   });
   $("industryChecks").innerHTML = indList.map(x =>
-    `<label class="ck"><input type="checkbox" data-ind="${x.i}" data-parent="${x.s}"> ${x.i}</label>`).join("") +
-    `<label class="ck"><input type="checkbox" data-ind="ETF" data-parent="ETF"> ETF</label>`;
+    `<label class="ck"><input type="checkbox" data-key="${x.s}|${x.i}" data-ind="${x.i}" data-parent="${x.s}"> ${x.i}</label>`).join("") +
+    `<label class="ck"><input type="checkbox" data-key="ETF" data-ind="ETF" data-parent="ETF"> ETF</label>`;
 
   $("sectorChecks").querySelectorAll("input").forEach(cb => cb.onchange = () => {
     const s = cb.dataset.sec;
@@ -220,29 +220,43 @@ function initCategoryChecks() {
     else {
       if (cb.checked) {
         sectorsSel.add(s);
-        $("industryChecks").querySelectorAll(`input[data-parent="${s}"]`).forEach(x => { x.checked = true; industriesSel.add(x.dataset.ind); });
+        $("industryChecks").querySelectorAll(`input[data-parent="${s}"]`).forEach(x => { x.checked = true; industriesSel.add(x.dataset.key); });
       } else {
         sectorsSel.delete(s);
-        $("industryChecks").querySelectorAll(`input[data-parent="${s}"]`).forEach(x => { x.checked = false; industriesSel.delete(x.dataset.ind); });
+        $("industryChecks").querySelectorAll(`input[data-parent="${s}"]`).forEach(x => { x.checked = false; industriesSel.delete(x.dataset.key); });
       }
     }
     renderChart(); saveState();
   });
   $("industryChecks").querySelectorAll("input").forEach(cb => cb.onchange = () => {
-    const i = cb.dataset.ind;
-    cb.checked ? industriesSel.add(i) : industriesSel.delete(i);
+    const k = cb.dataset.key;
+    cb.checked ? industriesSel.add(k) : industriesSel.delete(k);
     renderChart(); saveState();
   });
 }
-function selectedGroups() {
-  let g = [...sectorsSel];
-  industriesSel.forEach(i => { if (!sectorsSel.has(bySectorOf(i)) && i !== "ETF") g.push(i); });
-  if (industriesSel.has("ETF") && !g.includes("ETF")) g.push("ETF");
-  return g.slice(0, 6);
+/* 同名二级行业集合(出现在多个一级之下), 图表聚合键需带一级前缀 */
+function dupIndustries() {
+  const seen = {};
+  stockMeta.forEach(m => { if (m.t === "stock" && m.i) (seen[m.i] = seen[m.i] || new Set()).add(m.s); });
+  return new Set(Object.keys(seen).filter(i => seen[i].size > 1));
 }
-function bySectorOf(ind) {
-  const m = stockMeta.find(x => x.i === ind);
-  return m ? m.s : ind;
+function splitKey(k) { const p = k.split("|"); return [p[0], p.slice(1).join("|")]; }
+/* 旧版状态(纯行业名)迁移为复合键; 同名行业无法判属, 丢弃 */
+function normIndKey(v) {
+  if (!v || v === "ETF" || v.includes("|")) return v;
+  const ss = new Set(stockMeta.filter(m => m.t === "stock" && m.i === v).map(m => m.s));
+  return ss.size === 1 ? [...ss][0] + "|" + v : null;
+}
+function selectedGroups() {
+  const dup = dupIndustries();
+  let g = [...sectorsSel];
+  industriesSel.forEach(k => {
+    if (k === "ETF") { if (!g.includes("ETF")) g.push("ETF"); return; }
+    const [s, i] = splitKey(k);
+    if (!s || !i || sectorsSel.has(s)) return;   // 已勾选一级时由一级组展示
+    g.push(dup.has(i) ? `${s}|${i}` : i);        // 重名行业用带前缀的聚合键, 其余用行业名
+  });
+  return g.slice(0, 6);
 }
 
 /* ---------- 时间滑块 (上下两组联动) ---------- */
@@ -326,16 +340,17 @@ function renderChart() {
     gs.forEach(g => {
       const agg = SECTOR.sector[g];
       if (!agg) return;
+      const lb = g.includes("|") ? g.replace("|", "·") : g;   // 重名行业带一级前缀展示
       const col = PALETTE[li++ % PALETTE.length];
       const v = agg.val.slice(i0, i1 + 1);
       const f = (agg.flow || []).slice(i0, i1 + 1);
       const own = v.map((x, k) => agg.den[i0 + k] ? x / agg.den[i0 + k] * 100 : null);
-      if (wantVal) series.push({ name: `${g} 持仓市值`, type: "line", data: v, yAxisIndex: 0, symbol: "none",
-        lineStyle: { width: 1.8, color: col }, itemStyle: { color: col } }), legend.push(`${g} 市值`);
-      if (wantFlow) series.push({ name: `${g} 净流入`, type: "bar", data: f, yAxisIndex: yaxes.length - 1,
-        itemStyle: { color: col, opacity: 0.45 }, barMaxWidth: 6 }), legend.push(`${g} 净流入`);
-      if (wantOwn) series.push({ name: `${g} 占比%`, type: "line", data: own.map(x => x && +x.toFixed(2)), yAxisIndex: yaxes.length - 1,
-        symbol: "none", lineStyle: { width: 1.2, type: "dashed", color: col }, itemStyle: { color: col } }), legend.push(`${g} 占比%`);
+      if (wantVal) series.push({ name: `${lb} 持仓市值`, type: "line", data: v, yAxisIndex: 0, symbol: "none",
+        lineStyle: { width: 1.8, color: col }, itemStyle: { color: col } }), legend.push(`${lb} 市值`);
+      if (wantFlow) series.push({ name: `${lb} 净流入`, type: "bar", data: f, yAxisIndex: yaxes.length - 1,
+        itemStyle: { color: col, opacity: 0.45 }, barMaxWidth: 6 }), legend.push(`${lb} 净流入`);
+      if (wantOwn) series.push({ name: `${lb} 占比%`, type: "line", data: own.map(x => x && +x.toFixed(2)), yAxisIndex: yaxes.length - 1,
+        symbol: "none", lineStyle: { width: 1.2, type: "dashed", color: col }, itemStyle: { color: col } }), legend.push(`${lb} 占比%`);
     });
     $("chartNote").innerHTML = `分类模式：实线=港股通持仓市值（亿港元，左轴），柱=日净流入（右轴），虚线=市值加权持仓比例。分组上限 6 个（先勾选优先）。`;
   } else {
@@ -451,13 +466,14 @@ function renderFlow() {
     const icum = f.reduce((a, b) => a + (b || 0), 0);
     const ir5 = f.slice(-5).reduce((a, b) => a + (b || 0), 0);
     const ival = (g.val || [])[Math.min(i1, (g.val || []).length - 1)];
-    return { k, sec: k === "ETF" ? "—" : (IND2SEC[k] || "其他"), icum, ir5, ival };
+    const sec = k === "ETF" ? "—" : (k.includes("|") ? splitKey(k)[0] : (IND2SEC[k] || "其他"));
+    return { k, nm: k.includes("|") ? splitKey(k)[1] : k, sec, icum, ir5, ival };
   }).filter(o => (o.ival || 0) > 0 || Math.abs(o.icum) > 0.5);
   list.sort((a, b) => b.icum - a.icum);
   const parts = [];
   list.forEach(o => {
     const exp = expandedInds.has(o.k);
-    parts.push(`<tr><td><b class="indlink" data-k="${o.k}">${o.k}</b> <span class="arr">${exp ? "▾" : "▸"}</span></td><td>${o.sec}</td>
+    parts.push(`<tr><td><b class="indlink" data-k="${o.k}">${o.nm}</b> <span class="arr">${exp ? "▾" : "▸"}</span></td><td>${o.sec}</td>
     <td class="${cls(o.icum)}"><b>${(o.icum > 0 ? "+" : "") + fmtN(o.icum, 1)} 亿</b></td>
     <td>${fmtN(total ? o.icum / total * 100 : 0, 1)}%</td>
     <td class="${cls(o.ir5)}">${(o.ir5 > 0 ? "+" : "") + fmtN(o.ir5, 1)} 亿</td>
@@ -472,9 +488,12 @@ function renderFlow() {
 /* ---------- 行业展开: 成分明股明细 ---------- */
 const expandedInds = new Set();
 function industryStocks(level, key, i0, i1) {
+  // key 可为一级名、二级名, 或重名行业的限定键「一级|二级」
+  const q = key.includes("|") ? splitKey(key) : null;
   const arr = [];
   stockMeta.forEach(m => {
-    const hit = level === 1 ? m.s === key : m.i === key;
+    const hit = level === 1 ? m.s === key
+      : q ? (m.i === q[1] && m.s === q[0]) : m.i === key;
     if (!hit) return;
     const r = mergeArr("ratio", m.c), s = mergeArr("shares", m.c), p = mergeArr("close", m.c);
     let ri = null, si = null;
