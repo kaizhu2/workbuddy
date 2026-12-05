@@ -39,6 +39,9 @@
       <div class="icard"><div class="n">02</div><h3>两套经典评分</h3><p>Beneish M-score 识别盈余操纵迹象，Piotroski F-score 衡量基本面强弱，并与同行业、同市值区间的 5 家可比公司逐项对比。</p></div>
       <div class="icard"><div class="n">03</div><h3>分市场训练的风险模型</h3><p>用三个市场各自的历史面板数据训练逻辑回归，M-score 与 F-score 作为特征参与建模，输出 0–100 的报表风险分。</p></div>
     </div>
+    <h2 style="margin-top:34px">模型回测</h2>
+    <p class="sub2">按时间切分（训练 ≤2021，测试 ≥2022），标签为“当期健康、下一年度出现亏损且经营现金流为负”。特征包含 M-score、F-score 及其分项。</p>
+    <div class="tbl-wrap"><table id="mstats"><thead><tr><th>市场</th><th>训练样本</th><th>正样本率</th><th>测试 AUC</th><th>KS</th><th>Top10% 命中率</th><th>提升倍数</th></tr></thead><tbody></tbody></table></div>
     <div class="note">
       <strong>先读这段：</strong>模型预测的是“下一年度出现亏损且经营现金流为负”的财务困境概率，属于报表异常的统计代理变量，<em>不等于司法认定的财务造假</em>。没有任何公开数据集覆盖三市场的造假认定，任何声称能直接算出“造假概率”的模型都值得怀疑。
     </div>

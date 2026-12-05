@@ -252,6 +252,15 @@ function median(a) { const b = a.filter(v => isFinite(v)).sort((x, y) => x - y);
 document.addEventListener("DOMContentLoaded", async () => {
   try { MODEL = await (await fetch("model.json")).json(); } catch (e) { console.warn("model.json 加载失败", e); }
   try { PEERS = await (await fetch("peers.json")).json(); } catch (e) { console.warn("peers.json 加载失败", e); }
+  const tb = document.querySelector("#mstats tbody");
+  if (tb && MODEL) {
+    const nm = { A: "A 股", HK: "港股", US: "美股" };
+    tb.innerHTML = Object.keys(nm).filter(k => MODEL[k]).map(k => {
+      const c = MODEL[k];
+      return `<tr><td>${nm[k]}</td><td>${c.n_train}</td><td>${(c.base_rate * 100).toFixed(1)}%</td>
+        <td>${c.auc_test}</td><td>${c.ks_test}</td><td>${(c.prec10 * 100).toFixed(0)}%</td><td>${c.lift10}×</td></tr>`;
+    }).join("");
+  }
   $("#go").addEventListener("click", () => analyze($("#code").value));
   $("#code").addEventListener("keydown", e => { if (e.key === "Enter") analyze($("#code").value); });
   const q = new URLSearchParams(location.search).get("code");
