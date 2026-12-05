@@ -1,4 +1,4 @@
-/* ============ 数据层：三市场年报抓取与指标计算 ============ */
+/* ============ 数据层：三市场年报+季报抓取、扩展指标与造假路径评分 ============ */
 const API = "https://datacenter.eastmoney.com/securities/api/data/v1/get";
 
 /* ---------- 请求：CORS 优先，失败回退 JSONP ---------- */
@@ -43,246 +43,315 @@ function parseCode(raw) {
 }
 const aSuffix = (c) => (c[0] === "6" ? "SH" : c[0] === "0" || c[0] === "3" ? "SZ" : "BJ");
 
-/* ---------- A 股 ---------- */
-async function fetchA(code) {
-  const sec = code + "." + aSuffix(code);
-  const reports = { bal: "RPT_F10_FINANCE_GBALANCE", inc: "RPT_F10_FINANCE_GINCOME", cf: "RPT_F10_FINANCE_GCASHFLOW" };
-  const out = {};
-  await Promise.all(Object.entries(reports).map(async ([k, rn]) => {
-    const j = await emGet({
-      reportName: rn, columns: "ALL", pageSize: "200", pageNumber: "1",
-      source: "F10", client: "PC", filter: `(SECUCODE="${sec}")(REPORT_TYPE="年报")`
-    });
-    out[k] = ((j.result || {}).data || []).filter(x => (x.REPORT_DATE || "").slice(5, 10) === "12-31");
-  }));
-  const years = {};
-  const put = (rows, key) => {
-    for (const r of rows) {
-      const y = (r.REPORT_DATE || "").slice(0, 4);
-      if (!y) continue;
-      (years[y] = years[y] || {})[key] = r;
-    }
+/* ---------- 原始行 -> 标准字段 ---------- */
+const nz = (x) => (typeof x === "number" && isFinite(x) ? x : (x == null ? null : Number(x) || null));
+function mapA(b, i, c) {
+  const g = (d, k) => nz(d && d[k]);
+  const debt = ["SHORT_LOAN","LONG_LOAN","BOND_PAYABLE","SHORT_BOND_PAYABLE","LEASE_LIAB",
+    "NONCURRENT_LIAB_1YEAR","SHORT_FIN_PAYABLE"].reduce((s, k) => s + (g(b, k) || 0), 0);
+  return {
+    ta:g(b,"TOTAL_ASSETS"), ca:g(b,"TOTAL_CURRENT_ASSETS"), cl:g(b,"TOTAL_CURRENT_LIAB"),
+    ppe:g(b,"FIXED_ASSET"), cash:g(b,"MONETARYFUNDS"), ar:g(b,"ACCOUNTS_RECE"), inv:g(b,"INVENTORY"),
+    ap:g(b,"ACCOUNTS_PAYABLE"), equity:g(b,"TOTAL_EQUITY"), liab:g(b,"TOTAL_LIABILITIES"),
+    goodwill:g(b,"GOODWILL"), shares:g(b,"SHARE_CAPITAL"), otherRec:g(b,"TOTAL_OTHER_RECE"),
+    contractAsset:g(b,"CONTRACT_ASSET"), contractLiab:g(b,"CONTRACT_LIAB"), prepay:g(b,"PREPAYMENT"),
+    cip:g(b,"CIP"), longPrepaid:g(b,"LONG_PREPAID_EXPENSE"),
+    bioAsset:(g(b,"PRODUCTIVE_BIOLOGY_ASSET")||0)+(g(b,"CONSUMPTIVE_BIOLOGICAL_ASSET")||0),
+    develop:g(b,"DEVELOP_EXPENSE"), debt,
+    rev:g(i,"OPERATE_INCOME"), cogs:g(i,"OPERATE_COST"),
+    sga:(g(i,"SALE_EXPENSE")||0)+(g(i,"MANAGE_EXPENSE")||0), rd:g(i,"RESEARCH_EXPENSE"),
+    ni:g(i,"PARENT_NETPROFIT"), deduct:g(i,"DEDUCT_PARENT_NETPROFIT"), tax:g(i,"INCOME_TAX"),
+    pretax:g(i,"TOTAL_PROFIT"), intinc:g(i,"FE_INTEREST_INCOME"), intexp:g(i,"FE_INTEREST_EXPENSE"),
+    nonop:g(i,"NONBUSINESS_INCOME"), investInc:g(i,"INVEST_INCOME"),
+    assetImp:(g(i,"ASSET_IMPAIRMENT_INCOME")||0)+(g(i,"CREDIT_IMPAIRMENT_INCOME")||0),
+    cfo:g(c,"NETCASH_OPERATE"), capex:g(c,"CONSTRUCT_LONG_ASSET"),
+    dep:g(c,"FA_IR_DEPR") || g(c,"IR_DEPR"), taxPaid:g(c,"PAY_ALL_TAX"), staffPay:g(c,"PAY_STAFF_CASH"),
+    opinion:(typeof (b.OPINION_TYPE||i.OPINION_TYPE)==="string"?(b.OPINION_TYPE||i.OPINION_TYPE):null),
+    notice:(typeof (b.NOTICE_DATE||i.NOTICE_DATE)==="string"?(b.NOTICE_DATE||i.NOTICE_DATE):null)
   };
-  put(out.bal, "b"); put(out.inc, "i"); put(out.cf, "c");
+}
+function mapLong(bb, ii, cc) {
+  const g = (o, ...ks) => { for (const k of ks) { const v = nz(o && o[k]); if (v != null) return v; } return null; };
+  const rev = g(ii,"营业收入","营业额","主营收入","Revenue");
+  const gp = g(ii,"毛利","毛利额","Gross Profit");
+  return {
+    ta:g(bb,"总资产","资产总计"), ca:g(bb,"流动资产合计","流动资产"), cl:g(bb,"流动负债合计","流动负债"),
+    ppe:g(bb,"物业、厂房及设备","固定资产","物业厂房及设备"),
+    cash:(g(bb,"现金及现金等价物","现金及等价物")||0)+(g(bb,"短期投资","短期存款")||0),
+    ar:g(bb,"应收账款","应收帐款","accountsReceivable"), inv:g(bb,"存货"), ap:g(bb,"应付账款","应付帐款"),
+    equity:g(bb,"股东权益合计","股东权益"), liab:g(bb,"总负债","负债合计"),
+    goodwill:g(bb,"商誉"), shares:g(bb,"普通股","股本"), otherRec:g(bb,"其他应收账款","其他应收款"),
+    contractLiab:g(bb,"递延收入","合约负债","合同负债"), contractAsset:g(bb,"合同资产"),
+    prepay:g(bb,"预付款项","预付账款"), cip:g(bb,"在建工程"),
+    debt:(g(bb,"短期债务","短期贷款","短期借款")||0)+(g(bb,"长期负债","长期贷款","长期借款")||0),
+    rev, cogs:(rev!=null&&gp!=null)?rev-gp:g(ii,"营业成本","主营成本"),
+    sga:(g(ii,"营销费用","销售及分销费用")||0)+(g(ii,"营业费用","行政开支","管理费用")||0),
+    rd:g(ii,"研发费用","研究及开发费用"), ni:g(ii,"净利润","股东应占溢利","归属于普通股股东净利润"),
+    tax:g(ii,"所得税","税项"), pretax:g(ii,"持续经营税前利润","除税前溢利"),
+    intinc:g(ii,"利息收入"), intexp:g(ii,"利息支出","融资成本"),
+    cfo:g(cc,"经营活动产生的现金流量净额","经营业务现金净额"), capex:g(cc,"购买固定资产","购建固定资产"),
+    dep:g(cc,"折旧及摊销","加:折旧及摊销"), taxPaid:g(cc,"支付的各项税费","已付税项"),
+    staffPay:g(cc,"支付给职工以及为职工支付的现金","雇员福利开支"), opinion:null, notice:null
+  };
+}
+
+/* ---------- A股：年报 + 季报（每种 REPORT_TYPE 分开请求再合并） ---------- */
+async function fetchA(code, kind) {
+  const sec = code + "." + aSuffix(code);
+  const reports = { bal:"RPT_F10_FINANCE_GBALANCE", inc:"RPT_F10_FINANCE_GINCOME", cf:"RPT_F10_FINANCE_GCASHFLOW" };
+  const types = kind === "annual" ? ["年报"] : ["中报","一季报","三季报"];
+  const byDate = {};
+  const jobs = [];
+  for (const rt of types) for (const [k, rn] of Object.entries(reports)) {
+    jobs.push((async () => {
+      const j = await emGet({ reportName:rn, columns:"ALL", pageSize:"300", pageNumber:"1",
+        source:"F10", client:"PC", filter:`(SECUCODE="${sec}")(REPORT_TYPE="${rt}")` });
+      const rows=((j.result||{}).data||[]);
+      for(const r of rows){ const d=(r.REPORT_DATE||"").slice(0,10); if(!d) continue; (byDate[d]=byDate[d]||{})[k]=r; }
+    })());
+  }
+  await Promise.all(jobs);
   const res = {};
-  for (const [y, v] of Object.entries(years)) {
-    if (!v.b || !v.i) continue;
-    const b = v.b, i = v.i, c = v.c || {}, g = (d, k) => (d && typeof d[k] === "number" ? d[k] : null);
-    res[y] = {
-      ta: g(b, "TOTAL_ASSETS"), ca: g(b, "TOTAL_CURRENT_ASSETS"), ppe: g(b, "FIXED_ASSET"),
-      cash: g(b, "MONETARYFUNDS"), ar: g(b, "ACCOUNTS_RECE"), inv: g(b, "INVENTORY"),
-      ap: g(b, "ACCOUNTS_PAYABLE"), equity: g(b, "TOTAL_EQUITY"), liab: g(b, "TOTAL_LIABILITIES"),
-      goodwill: g(b, "GOODWILL") || 0, shares: g(b, "SHARE_CAPITAL"),
-      otherRec: g(b, "TOTAL_OTHER_RECE"), contractLiab: g(b, "CONTRACT_LIAB"),
-      debt: ["SHORT_LOAN", "LONG_LOAN", "BOND_PAYABLE", "LEASE_LIAB", "NONCURRENT_LIAB_1YEAR"]
-        .reduce((s, k) => s + (g(b, k) || 0), 0),
-      rev: g(i, "OPERATE_INCOME"), cogs: g(i, "OPERATE_COST"),
-      sga: (g(i, "SALE_EXPENSE") || 0) + (g(i, "MANAGE_EXPENSE") || 0),
-      ni: g(i, "PARENT_NETPROFIT"), tax: g(i, "INCOME_TAX"), pretax: g(i, "TOTAL_PROFIT"),
-      intinc: g(i, "FE_INTEREST_INCOME"),
-      cfo: g(c, "NETCASH_OPERATE"), capex: g(c, "CONSTRUCT_LONG_ASSET"),
-      dep: g(c, "FA_IR_DEPR") || g(c, "IR_DEPR")
-    };
+  for (const [d, v] of Object.entries(byDate)) {
+    if (!v.bal || !v.inc) continue;
+    const rt = v.bal.REPORT_TYPE || v.inc.REPORT_TYPE || "";
+    const q = rt.indexOf("一季报")>=0?"Q1":rt.indexOf("三季报")>=0?"Q3":rt.indexOf("中报")>=0?"H1":"FY";
+    res[d] = Object.assign(mapA(v.bal, v.inc, v.cf||{}), { date:d, label:d.slice(0,4)+" "+q, q });
   }
   return res;
 }
 
-/* ---------- 港股 / 美股（长表接口） ---------- */
+/* ---------- 港股 / 美股 长表 ---------- */
 async function fetchLong(reportName, secucode, source, extra) {
-  const j = await emGet({
-    reportName, columns: "ALL", pageSize: "1000", pageNumber: "1",
-    source: source || "F10", client: "PC",
-    sortColumns: "REPORT_DATE", sortTypes: "-1",
-    filter: `(SECUCODE="${secucode}")` + (extra || "")
-  });
-  const rows = (j.result || {}).data || [];
+  const j = await emGet({ reportName, columns:"ALL", pageSize:"1500", pageNumber:"1",
+    source:source||"F10", client:"PC", sortColumns:"REPORT_DATE", sortTypes:"-1",
+    filter:`(SECUCODE="${secucode}")`+(extra||"") });
+  const rows = (j.result||{}).data||[];
   const byDate = {};
   for (const r of rows) {
-    const d = (r.REPORT_DATE || "").slice(0, 10);
-    const nm = r.STD_ITEM_NAME || r.ITEM_NAME;
-    const v = r.AMOUNT;
-    if (!d || !nm || v == null) continue;
-    (byDate[d] = byDate[d] || {})[nm] = v;
+    const d=(r.REPORT_DATE||"").slice(0,10), nm=r.STD_ITEM_NAME||r.ITEM_NAME, v=r.AMOUNT;
+    if (!d||!nm||v==null) continue;
+    (byDate[d]=byDate[d]||{})[nm]=v;
   }
-  const annual = Object.keys(byDate).filter(d => byDate[d]["总资产"] != null).sort();
-  return { byDate, annual };
+  return byDate;
 }
-
-async function fetchHK(code) {
-  const sec = code.padStart(5, "0") + ".HK";
-  const [b, i, c] = await Promise.all([
-    fetchLong("RPT_HKF10_FN_BALANCE_PC", sec, "F10", '(DATE_TYPE_CODE="001")'),
-    fetchLong("RPT_HKF10_FN_INCOME_PC", sec, "F10", '(DATE_TYPE_CODE="001")'),
-    fetchLong("RPT_HKF10_FN_CASHFLOW_PC", sec, "F10", '(DATE_TYPE_CODE="001")')
-  ]);
+async function fetchHK(code, kind) {
+  const sec = code.padStart(5,"0")+".HK";
+  const dts = kind === "annual" ? ["001"] : ["002","003"]; // 年报 / 中报+一季报
+  const reps = { bal:"RPT_HKF10_FN_BALANCE_PC", inc:"RPT_HKF10_FN_INCOME_PC", cf:"RPT_HKF10_FN_CASHFLOW_PC" };
+  const maps = {bal:{},inc:{},cf:{}};
+  const jobs=[];
+  for(const dt of dts) for(const [k,rn] of Object.entries(reps)){
+    jobs.push((async()=>{ const m=await fetchLong(rn,sec,"F10",`(DATE_TYPE_CODE="${dt}")`);
+      Object.assign(maps[k],m); })());
+  }
+  await Promise.all(jobs);
+  const dates = Object.keys(maps.bal).filter(d=>maps.bal[d]&&maps.bal[d]["总资产"]!=null).sort();
   const res = {};
-  for (const d of Object.keys(b.byDate)) {
-    const bb = b.byDate[d] || {}, ii = i.byDate[d] || {}, cc = c.byDate[d] || {};
-    if (bb["总资产"] == null) continue;
-    const g = (o, k) => (typeof o[k] === "number" ? o[k] : null);
-    const rev = g(ii, "营业额"), gp = g(ii, "毛利");
-    res[d.slice(0, 4)] = {
-      ta: g(bb, "总资产"), ca: g(bb, "流动资产合计"), ppe: g(bb, "物业厂房及设备"),
-      cash: (g(bb, "现金及等价物") || 0) + (g(bb, "短期存款") || 0),
-      ar: g(bb, "应收帐款"), inv: g(bb, "存货"), ap: g(bb, "应付帐款"),
-      equity: g(bb, "股东权益"), liab: g(bb, "总负债"), goodwill: g(bb, "无形资产") || 0,
-      shares: g(bb, "股本"), otherRec: g(bb, "其他应收款"), contractLiab: g(bb, "合约负债"),
-      debt: ["短期贷款", "长期贷款", "应付票据"].reduce((s, k) => s + (g(bb, k) || 0), 0),
-      rev, cogs: rev != null && gp != null ? rev - gp : null,
-      sga: (g(ii, "销售及分销费用") || 0) + (g(ii, "行政开支") || 0),
-      ni: g(ii, "股东应占溢利"), tax: g(ii, "税项"), pretax: g(ii, "除税前溢利"),
-      intinc: g(ii, "利息收入"),
-      cfo: g(cc, "经营业务现金净额"), capex: g(cc, "购建固定资产"), dep: g(cc, "加:折旧及摊销")
-    };
+  for (const d of dates) {
+    const md=(d.slice(5)=== "12-31")?"FY":(d.slice(5)==="06-30")?"H1":"Q1";
+    res[d]=Object.assign(mapLong(maps.bal[d],maps.inc[d]||{},maps.cf[d]||{}),{date:d,label:d.slice(0,4)+" "+md,q:md});
   }
   return res;
 }
-
-async function fetchUS(code) {
-  const suffixes = code.includes(".") ? [""] : [".O", ".N", ".A"];
-  let b = null, i = null, c = null;
+async function fetchUS(code, kind) {
+  const suffixes = code.includes(".")?[""]:[".O",".N",".A"];
+  const dts = kind==="annual"?["001"]:["003","004","002"]; // Q1,Q2累计,Q3累计
+  const reps={bal:"RPT_USF10_FN_BALANCE",inc:"RPT_USF10_FN_INCOME",cf:"RPT_USSK_FN_CASHFLOW"};
+  let maps=null;
   for (const suf of suffixes) {
     try {
-      const [bb, ii, cc] = await Promise.all([
-        fetchLong("RPT_USF10_FN_BALANCE", code + suf, "SECURITIES", '(REPORT_TYPE="年报")'),
-        fetchLong("RPT_USF10_FN_INCOME", code + suf, "SECURITIES", '(REPORT_TYPE="年报")'),
-        fetchLong("RPT_USSK_FN_CASHFLOW", code + suf, "SECURITIES", '(REPORT_TYPE="年报")')
-      ]);
-      if (Object.keys(bb.byDate).length) { b = bb; i = ii; c = cc; break; }
-    } catch (e) { /* 换下一个交易所后缀 */ }
+      const m={bal:{},inc:{},cf:{}};
+      const jobs=[];
+      for(const dt of dts) for(const [k,rn] of Object.entries(reps)){
+        jobs.push((async()=>{const mm=await fetchLong(rn,code+suf,"SECURITIES",`(DATE_TYPE_CODE="${dt}")`);Object.assign(m[k],mm);})());
+      }
+      await Promise.all(jobs);
+      if (Object.keys(m.bal).length) { maps=m; break; }
+    } catch(e){}
   }
-  if (!b) throw new Error("美股接口未返回数据");
-  const res = {};
-  for (const d of Object.keys(b.byDate)) {
-    const bb = b.byDate[d] || {}, ii = (i && i.byDate[d]) || {}, cc = (c && c.byDate[d]) || {};
-    if (bb["总资产"] == null) continue;
-    const g = (o, k) => (typeof o[k] === "number" ? o[k] : null);
-    res[d.slice(0, 4)] = {
-      ta: g(bb, "总资产"), ca: g(bb, "流动资产合计"), ppe: g(bb, "物业、厂房及设备"),
-      cash: (g(bb, "现金及现金等价物") || 0) + (g(bb, "短期投资") || 0),
-      ar: g(bb, "应收账款"), inv: g(bb, "存货"), ap: g(bb, "应付账款"),
-      equity: g(bb, "股东权益合计"), liab: g(bb, "总负债"), goodwill: g(bb, "商誉") || 0,
-      shares: g(bb, "普通股"), otherRec: g(bb, "其他应收账款"), contractLiab: g(bb, "递延收入"),
-      debt: (g(bb, "短期债务") || 0) + (g(bb, "长期负债") || 0),
-      rev: g(ii, "营业收入"), cogs: g(ii, "营业成本"),
-      sga: (g(ii, "营销费用") || 0) + (g(ii, "营业费用") || 0),
-      ni: g(ii, "净利润"), tax: g(ii, "所得税"), pretax: g(ii, "持续经营税前利润"),
-      intinc: g(ii, "利息收入"),
-      cfo: g(cc, "经营活动产生的现金流量净额"), capex: g(cc, "购买固定资产"), dep: g(cc, "折旧及摊销")
-    };
+  if (!maps) throw new Error("美股接口未返回数据");
+  const dates=Object.keys(maps.bal).filter(d=>maps.bal[d]&&maps.bal[d]["总资产"]!=null).sort();
+  const res={};
+  for (const d of dates) {
+    // 美股财年9月结束：Q1=12月(dt003) Q2=3月(dt002) Q3=6月(dt004) FY=9月(dt001)
+    const md = kind==="annual" ? "FY" : ({ "12":"Q1","03":"Q2","06":"Q3","09":"FY" }[d.slice(5,7)]||"Q");
+    res[d]=Object.assign(mapLong(maps.bal[d],maps.inc[d]||{},maps.cf[d]||{}),{date:d,label:d.slice(0,4)+" "+md,q:md});
   }
   return res;
 }
-
-/* ---------- 指标 ---------- */
-const dv = (a, b) => (a == null || b == null || b === 0 ? null : a / b);
-const nz = (x) => (x == null ? 0 : x);
-
-function computeAt(ym, y, yp) {
-  const t = ym[y], p = ym[yp];
-  if (!t || !p) return null;
-  const ta = t.ta, pta = p.ta;
-  const gm = dv(t.rev != null && t.cogs != null ? t.rev - t.cogs : null, t.rev);
-  const gmp = dv(p.rev != null && p.cogs != null ? p.rev - p.cogs : null, p.rev);
-  const lev = dv(t.debt, ta), levp = dv(p.debt, pta);
-  // 稳健化：极小基数会让指数爆掉（应收接近 0 时 DSRI 可以到 4 以上），先截断再入模
-  const cl = (x, lo, hi) => (x == null || !isFinite(x) ? null : Math.max(lo, Math.min(hi, x)));
-  const ars = dv(t.ar, t.rev), arsp = dv(p.ar, p.rev);
-  const dsri = (ars != null && arsp != null && ars > 0.005 && arsp > 0.005) ? cl(ars / arsp, 0.5, 2) : 1;
-  const gmi = cl(dv(gmp, gm), 0.5, 2);
-  const aq = ta ? 1 - (nz(t.ca) + nz(t.ppe)) / ta : null;
-  const aqp = pta ? 1 - (nz(p.ca) + nz(p.ppe)) / pta : null;
-  const aqi = cl(dv(aq, aqp), 0.5, 2);
-  const sgi = cl(dv(t.rev, p.rev), 0.5, 4);
-  const depi = cl(dv(dv(p.dep, p.ppe), dv(t.dep, t.ppe)), 0.5, 2);
-  const sgai = cl(dv(dv(t.sga, t.rev), dv(p.sga, p.rev)), 0.5, 2);
-  const tata = cl(ta ? (nz(t.ni) - nz(t.cfo)) / ta : null, -0.5, 0.5);
-  const roa = dv(t.ni, ta), roap = dv(p.ni, pta);
-  const croa = dv(t.cfo, ta), croap = dv(p.cfo, pta);
-  const cr = dv(t.ca, t.liab), crp = dv(p.ca, p.liab);
-  const at = dv(t.rev, ta), atp = dv(p.rev, pta);
-
-  const M = -4.84 + 0.920 * (dsri || 1) + 0.528 * (gmi || 1) + 0.404 * (aqi || 1) + 0.892 * (sgi || 1)
-    + 0.115 * (depi || 1) - 0.172 * (sgai || 1) + 4.679 * (tata || 0) - 0.327 * (lev || 0);
-
-  const f = [
-    (roa || 0) > 0 ? 1 : 0,
-    (t.cfo || 0) > 0 ? 1 : 0,
-    roa != null && roap != null && roa > roap ? 1 : 0,
-    croa != null && roa != null && croa > roa ? 1 : 0,
-    lev != null && levp != null && lev < levp ? 1 : 0,
-    cr != null && crp != null && cr > crp ? 1 : 0,
-    t.shares != null && p.shares != null && t.shares <= p.shares * 1.001 ? 1 : 0,
-    gm != null && gmp != null && gm > gmp ? 1 : 0,
-    at != null && atp != null && at > atp ? 1 : 0
-  ];
-  const avgCash = ((t.cash || 0) + (p.cash || 0)) / 2;
-  return {
-    year: Number(y), prevYear: Number(yp), raw: t, prev: p,
-    m: { dsri, gmi, aqi, sgi, depi, sgai, lvgi: dv(lev, levp), tata, total: M },
-    f: { items: f, total: f.reduce((a, b) => a + b, 0) },
-    roa, cfo_ta: croa, cash_ta: dv(t.cash, ta), debt_ta: lev, gw_eq: dv(t.goodwill, t.equity),
-    curr: cr, net_margin: dv(t.ni, t.rev), rev_g: dv(t.rev, p.rev) ? t.rev / p.rev - 1 : null,
-    ar_days: dv(t.ar, t.rev) != null ? (t.ar / t.rev) * 365 : null,
-    inv_days: dv(t.inv, t.cogs) != null ? (t.inv / t.cogs) * 365 : null,
-    int_yield: dv(t.intinc, avgCash), log_ta: ta ? Math.log(ta) : null,
-    neg_eq: t.equity != null && t.equity < 0 ? 1 : 0,
-    accrual: tata, cfo_ni: t.ni && t.ni > 0 ? dv(t.cfo, t.ni) : null,
-    sga_ratio: dv(t.sga, t.rev), tax_rate: dv(t.tax, t.pretax),
-    other_rec_ta: dv(t.otherRec, ta), cl_rev: dv(t.contractLiab, t.rev)
-  };
+async function fetchAll(market, code, kind) {
+  if (market==="A") return fetchA(code, kind);
+  if (market==="HK") return fetchHK(code, kind);
+  return fetchUS(code, kind);
 }
 
-/** 返回按年份升序的完整序列（每期都需要上一期做同比） */
-function buildSeries(ym, maxN) {
-  const ys = Object.keys(ym).sort();
-  const out = [];
-  for (let k = 1; k < ys.length; k++) {
-    const o = computeAt(ym, ys[k], ys[k - 1]);
-    if (o && o.raw.ta) out.push(o);
+/* ---------- 指标计算 ---------- */
+const dv=(a,b)=>(a==null||b==null||b===0?null:a/b);
+const cl=(x,lo,hi)=>(x==null||!isFinite(x)?null:Math.max(lo,Math.min(hi,x)));
+function computeAt(t,p) {
+  if (!t||!p) return null;
+  const ta=t.ta, pta=p.ta;
+  if (!ta||!pta) return null;
+  const rev=t.rev,prev=p.rev;
+  const gm=dv((rev!=null&&t.cogs!=null)?rev-t.cogs:null,rev);
+  const gmp=dv((prev!=null&&p.cogs!=null)?prev-p.cogs:null,prev);
+  const lev=dv(t.debt,ta), levp=dv(p.debt,pta);
+  const ars=dv(t.ar,rev), arsp=dv(p.ar,prev);
+  const dsri=(ars!=null&&arsp!=null&&ars>0.005&&arsp>0.005)?cl(ars/arsp,0.5,2):1;
+  const gmi=cl(dv(gmp,gm),0.5,2);
+  const aq=ta?1-((t.ca||0)+(t.ppe||0))/ta:null;
+  const aqp=pta?1-((p.ca||0)+(p.ppe||0))/pta:null;
+  const aqi=cl(dv(aq,aqp),0.5,2);
+  const sgi=cl(dv(rev,prev),0.5,4);
+  const depi=cl(dv(dv(p.dep,p.ppe),dv(t.dep,t.ppe)),0.5,2);
+  const sgai=cl(dv(dv(t.sga,rev),dv(p.sga,prev)),0.5,2);
+  const tata=cl(ta?((t.ni||0)-(t.cfo||0))/ta:null,-0.5,0.5);
+  const roa=dv(t.ni,ta), roap=dv(p.ni,pta), croa=dv(t.cfo,ta);
+  const cr=dv(t.ca,t.cl), crp=dv(p.ca,p.cl);
+  const at=dv(rev,ta), atp=dv(prev,pta);
+  const M=-4.84+0.920*(dsri||1)+0.528*(gmi||1)+0.404*(aqi||1)+0.892*(sgi||1)
+    +0.115*(depi||1)-0.172*(sgai||1)+4.679*(tata||0)-0.327*(lev||0);
+  const f=[(roa||0)>0?1:0,(t.cfo||0)>0?1:0,roa!=null&&roap!=null&&roa>roap?1:0,
+    croa!=null&&roa!=null&&croa>roa?1:0,lev!=null&&levp!=null&&lev<levp?1:0,
+    cr!=null&&crp!=null&&cr>crp?1:0,
+    t.shares!=null&&p.shares!=null&&t.shares<=p.shares*1.001?1:0,
+    gm!=null&&gmp!=null&&gm>gmp?1:0,at!=null&&atp!=null&&at>atp?1:0];
+  // 两张表扩展指标
+  const avgTa=(ta+pta)/2, avgCash=((t.cash||0)+(p.cash||0))/2;
+  const accrual=dv((t.ni||0)-(t.cfo||0),avgTa);
+  const cfoNi=(t.ni&&t.ni>0)?dv(t.cfo,t.ni):null;
+  const fcf=(t.cfo!=null)?(t.cfo-(t.capex||0)):null;
+  const arG=dv(t.ar,p.ar), revG=dv(rev,prev);
+  const arGap=(arG!=null&&revG!=null)?arG-revG:null;
+  const dedRatio=(t.ni&&t.ni>0)?dv(t.deduct,t.ni):null;
+  const taxRate=dv(t.tax,t.pretax);
+  const intYield=dv(t.intinc,avgCash);
+  const cashTa=dv(t.cash,ta), debtTa=dv(t.debt,ta);
+  const otherRecTa=dv(t.otherRec,ta), prepayTa=dv(t.prepay,ta), cipTa=dv(t.cip,ta);
+  const caTa=dv(t.contractAsset,ta), gwEq=dv(t.goodwill,t.equity);
+  const invDays=dv(t.inv,t.cogs)!=null?(t.inv/t.cogs)*365:null;
+  const apDays=dv(t.ap,t.cogs)!=null?(t.ap/t.cogs)*365:null;
+  const taxPaidRev=dv(t.taxPaid,rev), staffPayRev=dv(t.staffPay,rev);
+  const rdSum=(t.rd||0)+(t.develop||0);
+  const rdCapRate=rdSum>0?dv(t.develop,rdSum):null;
+  const depRate=dv(t.dep,p.ppe);
+  let noticeLag=null;
+  if (t.notice&&t.notice.length>=10){
+    const [ny,nm,nd]=t.notice.slice(0,10).split("-").map(Number);
+    if(ny&&nm&&nd){ const a=Date.UTC(Number(t.date.slice(0,4)),11,31), b=Date.UTC(ny,nm-1,nd); noticeLag=Math.round((b-a)/86400000); }
   }
-  return maxN ? out.slice(-maxN) : out;
+  return {
+    date:t.date, label:t.label, year:Number(t.date.slice(0,4)), q:t.q, raw:t,
+    m:{dsri,gmi,aqi,sgi,depi,sgai,lvgi:dv(lev,levp),tata,total:M},
+    f:{items:f,total:f.reduce((a,b)=>a+b,0)},
+    roa,cfo_ta:croa,cash_ta:cashTa,debt_ta:debtTa,gw_eq:gwEq,curr:cr,
+    net_margin:dv(t.ni,rev),rev_g:revG,ar_days:dv(t.ar,rev)!=null?(t.ar/rev)*365:null,
+    inv_days:invDays,log_ta:ta>0?Math.log(ta):null,neg_eq:(t.equity!=null&&t.equity<0)?1:0,
+    accrual,cfo_ni:cfoNi,fcf,fcf_ta:dv(fcf,ta),ar_gap:arGap,gm,ded_ratio:dedRatio,tax_rate:taxRate,
+    int_yield:intYield,other_rec_ta:otherRecTa,prepay_ta:prepayTa,cip_ta:cipTa,
+    contract_asset_ta:caTa,contract_liab_rev:dv(t.contractLiab,rev),ap_days:apDays,
+    tax_paid_rev:taxPaidRev,staff_pay_rev:staffPayRev,rd_cap_rate:rdCapRate,dep_rate:depRate,
+    longPrepaidRatio:dv(t.longPrepaid,ta),bioAssetRatio:dv(t.bioAsset,ta),
+    nonstd:(t.opinion&&(/无法表示|否定意见|带强调事项|带持续经营|非标准/.test(t.opinion)||/保留意见/.test(t.opinion)&&!/无保留/.test(t.opinion)))?1:(t.opinion?0:null),
+    notice_lag:noticeLag
+  };
+}
+/* 年度序列：每年一条，用上一年度做同比 */
+function buildAnnual(byDate, maxN) {
+  const keys=Object.keys(byDate).filter(d=>byDate[d]&&byDate[d].q==="FY").sort();
+  const out=[];
+  for(let k=1;k<keys.length;k++){
+    const o=computeAt(byDate[keys[k]],byDate[keys[k-1]]);
+    if(o&&o.raw.ta) out.push(o);
+  }
+  return maxN?out.slice(-maxN):out;
+}
+/* 季度序列：按报告期排序，同比用"去年同季度"；若不足则用上一期 */
+function buildQuarter(byDate, maxN) {
+  const keys=Object.keys(byDate).sort();
+  const out=[];
+  for(const d of keys){
+    const t=byDate[d]; if(!t||!t.ta) continue;
+    // 找去年同期（同一 q，年份-1）
+    const ly=Number(d.slice(0,4))-1;
+    const cand=keys.find(k=>k!==d && Number(k.slice(0,4))===ly && byDate[k].q===t.q);
+    const p=cand?byDate[cand]:null;
+    const o=computeAt(t,p);
+    if(o) out.push(o);
+  }
+  return maxN?out.slice(-maxN):out;
+}
+
+/* ---------- 造假路径 + 治理红旗评分 ---------- */
+function flag(v, op, thr){ return v!=null&&isFinite(v)?(op(v,thr)?1:0):0; }
+function fraudScore(t, peers) {
+  const med = (key)=>{ const a=peers.map(x=>x[key]).filter(v=>v!=null&&isFinite(v)).sort((x,y)=>x-y);
+    if(!a.length) return null; return a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2; };
+  const peerMedGm=med("gm"), peerMedInv=med("inv_days"), peerMedAr=med("ar_days");
+  // 路径A：虚增利润
+  const A={};
+  A['应收/合同资产异常']=Math.max(flag(t.ar_gap,(v,x)=>v>x,0.15), flag(t.contract_asset_ta,(v,x)=>v>x,0.05),
+    (peerMedAr&&t.ar_days!=null&&t.ar_days>peerMedAr*1.3)?1:0);
+  A['毛利率偏离同业']=(peerMedGm!=null&&t.gm!=null&&t.gm-peerMedGm>0.05)?1:0;
+  A['存货周转异常']=(peerMedInv&&t.inv_days!=null&&t.inv_days>peerMedInv*1.3)?1:0;
+  A['费用资本化']=Math.max(flag(t.rd_cap_rate,(v,x)=>v>x,0.5), flag(t.cip_ta,(v,x)=>v>x,0.15),
+    flag(t.longPrepaidRatio,(v,x)=>v>x,0.05));
+  // 路径B：虚增资产
+  const B={};
+  B['存贷双高']=(t.cash_ta>0.25&&t.debt_ta>0.20)?1:0;
+  B['利息收入不匹配']=(t.cash_ta>0.15&&t.int_yield!=null&&t.int_yield<0.01)?1:0;
+  B['其他应收/预付偏高']=Math.max(flag(t.other_rec_ta,(v,x)=>v>x,0.05), flag(t.prepay_ta,(v,x)=>v>x,0.10));
+  B['在建工程偏高']=flag(t.cip_ta,(v,x)=>v>x,0.20);
+  B['商誉与并购']=flag(t.gw_eq,(v,x)=>v>x,0.30);
+  B['生物资产/存货难盘点']=flag(t.bioAssetRatio,(v,x)=>v>x,0.05);
+  // 治理红旗
+  const G={};
+  G['非标审计意见']=t.nonstd===1?1:0;
+  G['披露时滞>120天']=flag(t.notice_lag,(v,x)=>v>x,120);
+  G['扣非占比过低']=flag(t.ded_ratio,(v,x)=>v<x,0.7);
+  G['应计利润过高']=flag(t.accrual,(v,x)=>v>x,0.10);
+  G['现金转化过弱']=flag(t.cfo_ni,(v,x)=>v<x,0.8);
+  const sub=(o)=>{const v=Object.values(o);return v.length?v.reduce((a,b)=>a+b,0):0;};
+  const a=sub(A),b=sub(B),g=sub(G);
+  return {A,B,G,a,b,g,total:a+b+g,max:Object.keys(A).length+Object.keys(B).length+Object.keys(G).length,
+    score:Math.round((a+b+g)/(Object.keys(A).length+Object.keys(B).length+Object.keys(G).length)*100)};
 }
 
 /* ---------- 模型打分 ---------- */
-let MODEL = null;
-const GET = {
-  mscore: x => x.m.total, fscore: x => x.f.total, tata: x => x.accrual,
-  dsri: x => x.m.dsri, sgi: x => x.m.sgi, lvgi: x => x.m.lvgi,
-  cash_ta: x => x.cash_ta, debt_ta: x => x.debt_ta, gw_eq: x => x.gw_eq,
-  roa: x => x.roa, rev_g: x => x.rev_g, log_ta: x => x.log_ta,
-  neg_eq: x => x.neg_eq, ar_days: x => x.ar_days, cfo_ta: x => x.cfo_ta
-};
-function modelScore(m, market) {
-  const cfg = MODEL && MODEL[market];
-  if (!cfg || !m) return null;
-  let z = cfg.intercept;
-  const drivers = [];
-  cfg.features.forEach((name, i) => {
-    let v = (GET[name] || (x => x[name]))(m);
-    if (v == null || !isFinite(v)) v = cfg.median[i];
-    v = Math.max(cfg.clip[name][0], Math.min(cfg.clip[name][1], v));
-    const x = (v - cfg.mean[i]) / cfg.std[i];
-    z += cfg.coef[i] * x;
-    drivers.push({ name: (cfg.nice && cfg.nice[i]) || name, contrib: cfg.coef[i] * x, value: v });
+let MODEL=null;
+const GET={ mscore:x=>x.m.total,fscore:x=>x.f.total,tata:x=>x.accrual,dsri:x=>x.m.dsri,sgi:x=>x.m.sgi,
+  lvgi:x=>x.m.lvgi,cash_ta:x=>x.cash_ta,debt_ta:x=>x.debt_ta,gw_eq:x=>x.gw_eq,roa:x=>x.roa,
+  rev_g:x=>x.rev_g,log_ta:x=>x.log_ta,neg_eq:x=>x.neg_eq,ar_days:x=>x.ar_days,cfo_ta:x=>x.cfo_ta,
+  cfo_ni:x=>x.cfo_ni,fcf_ta:x=>x.fcf_ta,ar_gap:x=>x.ar_gap,int_yield:x=>x.int_yield,
+  ded_ratio:x=>x.ded_ratio,tax_rate:x=>x.tax_rate,other_rec_ta:x=>x.other_rec_ta,prepay_ta:x=>x.prepay_ta,
+  cip_ta:x=>x.cip_ta,inv_days:x=>x.inv_days,ap_days:x=>x.ap_days,rd_cap_rate:x=>x.rd_cap_rate,
+  nonstd:x=>x.nonstd,notice_lag:x=>x.notice_lag };
+function modelScore(m,market){
+  const cfg=MODEL&&MODEL[market];
+  if(!cfg||!m) return null;
+  let z=cfg.intercept; const drivers=[];
+  cfg.features.forEach((name,i)=>{
+    let v=(GET[name]||(x=>x[name]))(m);
+    if(v==null||!isFinite(v)) v=cfg.median[i];
+    const cp=cfg.clip[name]||[-Infinity,Infinity];
+    v=Math.max(cp[0],Math.min(cp[1],v));
+    const x=(v-cfg.mean[i])/cfg.std[i];
+    z+=cfg.coef[i]*x;
+    drivers.push({name:(cfg.nice&&cfg.nice[i])||name,contrib:cfg.coef[i]*x,value:v});
   });
-  const prior = cfg.base_rate;
-  const p = 1 / (1 + Math.exp(-(z + Math.log(prior / (1 - prior)))));
-  drivers.sort((a, b) => Math.abs(b.contrib) - Math.abs(a.contrib));
-  return { prob: p, score: Math.round(p * 1000) / 10, drivers };
+  const prior=cfg.base_rate;
+  const p=1/(1+Math.exp(-(z+Math.log(prior/(1-prior)))));
+  drivers.sort((a,b)=>Math.abs(b.contrib)-Math.abs(a.contrib));
+  return {prob:p,score:Math.round(p*1000)/10,drivers};
 }
 
 /* ---------- 同业 ---------- */
-let PEERS = null;
-async function loadPeers() {
-  if (PEERS) return PEERS;
-  PEERS = await (await fetch("peers.json")).json();
-  return PEERS;
-}
-function pickPeers(market, code, industry, mcap) {
-  const list = (PEERS[market] || []).filter(x => x.code !== code && (!industry || x.industry === industry));
-  if (!list.length) return [];
-  if (mcap) list.sort((a, b) => Math.abs(a.mcap - mcap) - Math.abs(b.mcap - mcap));
-  else list.sort((a, b) => b.mcap - a.mcap);
-  return list.slice(0, 5);
+let PEERS=null;
+async function loadPeers(){ if(PEERS)return PEERS; PEERS=await(await fetch("peers.json")).json(); return PEERS; }
+function pickPeers(market,code,industry,mcap){
+  const list=(PEERS[market]||[]).filter(x=>x.code!==code&&(!industry||x.industry===industry));
+  if(!list.length)return[];
+  if(mcap)list.sort((a,b)=>Math.abs(a.mcap-mcap)-Math.abs(b.mcap-mcap)); else list.sort((a,b)=>b.mcap-a.mcap);
+  return list.slice(0,5);
 }

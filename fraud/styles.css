@@ -181,6 +181,37 @@ td.l{text-align:left}
 .bt-head .it .k{font-size:10.5px;color:var(--ink3);font-weight:600}
 .bt-head .it .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px}
 
+/* ---------- 造假路径面板 ---------- */
+.fp-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}
+.fp-sc{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fbfcfd}
+.fp-sc .n{font-size:11px;color:var(--ink3);font-weight:600}
+.fp-sc .v{font-size:23px;font-weight:700;font-variant-numeric:tabular-nums;margin:3px 0 7px;letter-spacing:-.5px}
+.fp-sc .v span{font-size:12px;color:var(--ink3);font-weight:500}
+.fp-bar{height:5px;background:#eceff2;border-radius:3px;overflow:hidden}
+.fp-bar i{display:block;height:100%;border-radius:3px;transition:width .4s}
+.fp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.fp-grp{border:1px solid var(--line2);border-radius:9px;padding:11px 13px}
+.fp-t{font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:8px;letter-spacing:.2px}
+.fp-items{display:flex;flex-direction:column;gap:6px}
+.fp-it{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3)}
+.fp-it .dot{width:6px;height:6px;border-radius:50%;background:#d4dae0;flex:none}
+.fp-it.hit{color:var(--ink2)}
+.fp-it.hit .dot{background:var(--up)}
+.fp-it b{margin-left:auto;font-weight:600;font-size:11px;color:var(--ink3)}
+.fp-it.hit b{color:var(--up)}
+@media(max-width:900px){.fp-sum,.fp-grid{grid-template-columns:1fr}}
+
+/* ---------- M-score 对照表 ---------- */
+.tbl-wrap{margin-top:14px;border-top:1px solid var(--line2);padding-top:14px}
+.tbl-title{font-size:12px;font-weight:700;color:var(--ink2);margin-bottom:8px}
+.tbl-title span{font-weight:500;color:var(--ink3);font-size:11px;margin-left:6px}
+.ms-table{font-size:11px}
+.ms-table th,.ms-table td{padding:6px 7px;text-align:right;white-space:nowrap}
+.ms-table th:first-child,.ms-table td:first-child{text-align:left;position:sticky;left:0;background:var(--panel);font-weight:600}
+.ms-table td:first-child{max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.ms-table tr.self td{background:#fbf5f4;font-weight:600}
+.ms-table tr.self td:first-child{background:#fbf5f4;color:var(--up)}
+
 /* ---------- footer ---------- */
 footer{margin:50px 0 0;padding:26px 0 50px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px}
 footer .fg{display:grid;grid-template-columns:1.5fr 1fr;gap:30px}

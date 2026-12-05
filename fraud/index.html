@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>财报质量筛查 · A股 / 港股 / 美股</title>
-<meta name="description" content="输入代码，实时抓取 A股 / 港股 / 美股年报，看 M-score 与 F-score 的 12 期趋势、同业对比与困境风险得分。">
+<meta name="description" content="输入代码，实时抓取 A股 / 港股 / 美股年报与季报，看 M-score 与 F-score 的 12 期趋势、年度与季度同业对照、造假路径与治理红旗评分。">
 <link rel="stylesheet" href="styles.css">
 <script src="./vendor/echarts.min.js"></script>
 </head>
@@ -30,8 +30,8 @@
   <section class="hero" id="q">
     <div class="eyebrow">Statement Quality Screen · A / HK / US</div>
     <h1>输入一个代码，看清报表<em>是不是真的</em></h1>
-    <p class="lead">三市场年报实时抓取，不算花活：<b>M-score 与 F-score 看 12 个财年的走向</b>，<b>和同行业可比公司并排比</b>，
-      再用分市场训练的模型给出<b>未来一年陷入困境的统计概率</b>。趋势比单点重要，相对位置比绝对值重要。</p>
+    <p class="lead">三市场年报 + 季报实时抓取：<b>M-score 与 F-score 看 12 个财年的走向</b>，<b>年度与季度两张表把标的和同业并排比</b>，
+      再按<b>虚增利润 / 虚增资产 / 治理红旗</b>三条路径逐项打分，给出综合风险分。趋势比单点重要，可复核的红旗比一个黑箱概率重要。</p>
 
     <div class="searchbar">
       <input id="code" type="text" placeholder="600519 / 00700.HK / AAPL" autocomplete="off" spellcheck="false">
@@ -55,19 +55,20 @@
   <section id="intro">
     <div class="sh"><span class="en">Overview</span><h2>这套东西在做什么</h2><div class="line"></div></div>
     <div class="grid3">
-      <div class="panel pad"><div class="no">01</div><h3>抓真实报表，不缓存</h3>
-        <p class="ptxt">东方财富 F10 接口同时覆盖 A 股、港股、美股三套报表，页面在浏览器里直接请求，取最近 13 个财年，本地不做快照。</p></div>
-      <div class="panel pad"><div class="no">02</div><h3>看趋势，不看单点</h3>
-        <p class="ptxt">M-score 与 F-score 各画 12 个财年，目标公司一条实线，5 家同行业可比公司做背景，同业中位数做虚线。单年数值噪音大，斜率才说明问题。</p></div>
-      <div class="panel pad"><div class="no">03</div><h3>分市场训练的模型</h3>
-        <p class="ptxt">三市场各一个逻辑回归，特征含 M-score、F-score 及其分项，标签是"下一年度亏损且经营现金流为负"。输出经先验校准的概率。</p></div>
+      <div class="panel pad"><div class="no">01</div><h3>年报 + 季报，实时抓取</h3>
+        <p class="ptxt">东方财富 F10 同时覆盖三市场三张报表，年报与季报在浏览器里直接请求。年度看 12 期趋势，季度看最近 8 季拐点，本地不做快照。</p></div>
+      <div class="panel pad"><div class="no">02</div><h3>两套 M-score 对照表</h3>
+        <p class="ptxt">每个 M-score 图下方都有一张表：标的 + 5 家同业，按年度、按季度分别列出 M-score。同一行横向比，同一列纵向看趋势，谁在恶化一目了然。</p></div>
+      <div class="panel pad"><div class="no">03</div><h3>造假路径 + 分市场模型</h3>
+        <p class="ptxt">应计、现金转化、应收增速差、存贷双高、扣非占比等十余项指标，按虚增利润 / 虚增资产 / 治理红旗归集打分；三市场各训一个模型，全部指标进入特征与回测。</p></div>
     </div>
   </section>
 
   <section id="bt">
     <div class="sh"><span class="en">01 / Backtest</span><h2>这个综合得分，能不能帮你跑赢</h2><div class="line"></div></div>
     <p class="sub">给每一年重新打分（预测第 Y 年时只用 Y−1 年及以前的样本训练，避免前视），每年 4 月底建仓、持有 12 个月，
-      把股票按得分分成五组，看<b>最优质组（Q1）</b>相对同行业、同市场能不能拿到超额。样本为三市场共 <b class="num" id="btN">—</b> 个公司-年度观测。</p>
+      把股票按得分分成五组，看<b>最优质组（Q1）</b>相对同行业、同市场能不能拿到超额。四个信号横向比：综合得分、M-score、F-score 与造假路径分。
+      样本为三市场共 <b class="num" id="btN">—</b> 个公司-年度观测，模型特征已扩展到两张表的全部可得指标。</p>
 
     <div class="panel pad" id="btHead" style="margin-bottom:14px"></div>
     <div class="kpis" id="btKpis" style="margin-top:0"></div>
@@ -111,8 +112,12 @@
         <p>它的已知问题：<b>高增长公司被系统性推高</b>（SGI 权重 0.892），轻资产与金融业不适用，原样本是美国制造业。所以这里只把它当<b>提问的起点</b>，并且一定要看 12 期的走向——从 −2.8 走到 −1.9 的信息量，远大于"是否越过 −1.78"。</p>
         <h3>M-score 做了稳健化处理</h3>
         <p>原版公式在两种情况下会给出离谱的值：<b>应收接近 0</b>时 DSRI 会爆掉（茅台 2014 年应收 430 万、收入 316 亿，DSRI 算出 4.5，M-score 变成 +1.4），<b>折旧基数很小时</b> DEPI 同理。这里的处理是：应收/收入低于 0.5% 时 DSRI 置 1；各指数截断在 [0.5, 2]，SGI 截断在 [0.5, 4]，TATA 截断在 ±0.5。不这么处理，趋势图画的其实是基数噪音。</p>
+        <h3>季报 M-score 的口径</h3>
+        <p>Beneish 原模型是年度的。季报没有统一权威口径，这里用<b>年初至今累计</b>的流量项对齐去年同一季报类型做同比，存量项用期末值，TATA 按当期累计 / 总资产，并沿用同样的稳健化截断。因此<b>季报 M-score 与年度值不可直接比绝对值</b>，只用来看拐点与方向；阈值 −1.78 在季报上仅作参考线。</p>
         <h3>F-score 怎么算的</h3>
         <p>Piotroski (2000) 九项二元检验：ROA&gt;0、CFO&gt;0、ΔROA&gt;0、CFO&gt;ROA、Δ杠杆&lt;0、Δ流动比率&gt;0、未增发、Δ毛利率&gt;0、Δ资产周转&gt;0。它衡量<b>基本面在变好还是变差</b>，不识别造假——这两件事经常被混为一谈。</p>
+        <h3>造假路径分怎么来的</h3>
+        <p>把可复核的报表红旗按三条路径归集：<b>A 虚增利润</b>（应收 / 合同资产增速差、毛利率偏离同业、存货周转异常、研发资本化与在建工程资本化）、<b>B 虚增资产</b>（存贷双高、利息收入与存款不匹配、其他应收 / 预付偏高、在建工程与商誉占比）、<b>治理红旗</b>（非标审计意见、披露时滞、扣非占比、应计与现金转化）。每命中一项计一分，换算成 0–100。<b>它只覆盖公开接口能取到的字段</b>——受限资金、表外负债、客户关联、董监高变动、问询函等需读附注与公告，人工核查。</p>
       </div>
       <div class="panel pad prose">
         <h3>模型预测的不是"造假概率"</h3>
@@ -124,7 +129,7 @@
           <li><b>样本量</b>：单市场只有几百家公司、不到十个年度截面，IC 的标准误很大。所以看的是方向与单调性，不是小数点后两位。</li>
         </ul>
         <h3>跨市场不可比的字段</h3>
-        <p>股权质押率只有 A 股有制度性数据；合同资产、预付款项、在建工程只有 A 股单列；商誉减值 A 股无法从利润表分离。港股缺科目时按缺失处理，不硬凑。</p>
+        <p>扣非净利润、预付款项、在建工程、合同资产、审计意见、披露时滞、支付税费 / 薪酬几乎只有 A 股单列；港股部分覆盖应收、税费；美股商誉、存货周转覆盖较好。训练时每个市场按<b>自身字段覆盖率</b>选择特征子集（A 股 34 个、港股 25 个、美股 24 个），缺失字段按中位数填补，不硬凑也跨平台比。</p>
       </div>
     </div>
   </section>
@@ -146,7 +151,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3"></script>
-<script src="ui.js?v=3"></script>
+<script src="app.js?v=4"></script>
+<script src="ui.js?v=5"></script>
 </body>
 </html>
