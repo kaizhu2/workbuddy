@@ -408,17 +408,15 @@ def _spark_sa(t, n=50):
         return []
 
 
-def attach_sparks(evs, back=31, n=45):
-    """为过去一个月内已解禁的股票补充: 近 n 个交易日收盘序列 + 解禁日至今涨跌幅"""
+def attach_sparks(evs, back=31, n=30):
+    """为全部事件(过去一个月 + 未来窗口)补充: 近 n 个交易日收盘序列; 已解禁的再算解禁日至今涨跌幅"""
     today = dt.date.today()
     t0 = today.isoformat()
-    lo = (today - dt.timedelta(days=back)).isoformat()
     def _m(e):
         return "a" if e.get("market") in ("a", "cyb", "kcb") else e.get("market")
     todo = {}
     for e in evs:
-        if lo <= e["date"] < t0:
-            todo.setdefault((_m(e), e["code"]), None)
+        todo.setdefault((_m(e), e["code"]), None)
     if not todo:
         return evs
     for (mkt, code) in list(todo.keys()):

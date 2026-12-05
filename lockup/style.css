@@ -172,8 +172,20 @@ footer{margin:44px 0 0;border-top:1px solid var(--line);padding:26px 0 40px}
 #upTable td:first-child{white-space:nowrap}
 
 /* 过去一个月复盘表: 列宽约束, 避免备注/走势被挤压 */
-#pastTable{min-width:1030px}
-#pastTable td,#pastTable th{padding-left:6px;padding-right:6px}
-#pastTable .spk{width:140px}
-.notecell{min-width:158px;max-width:180px;white-space:normal;line-height:1.45;
+/* 两表统一: 固定列宽布局, 桌面端不出现横向滚动条 */
+#mainTable,#pastTable{table-layout:fixed;width:100%;font-size:11.5px}
+#mainTable th,#mainTable td,#pastTable th,#pastTable td{padding:5px 6px;overflow:hidden;text-overflow:ellipsis}
+#mainTable .spk svg,#pastTable .spk svg{max-width:100%}
+.notecell{white-space:normal;line-height:1.45;font-size:11px;
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-width:900px){
+  #mainTable,#pastTable{table-layout:auto;min-width:880px}
+  .notecell{-webkit-line-clamp:2}
+}
+
+/* 两表细节: 日期两行、代码换行、类型短标签 */
+.dt{font-size:11px;color:var(--ink2);line-height:1.3}
+.cd2{color:var(--ink3);font-size:10.5px}
+#mainTable .cd,#pastTable .cd{display:inline-block;margin-top:2px;font-size:10px;padding:1px 6px}
+#mainTable td:nth-child(3),#pastTable td:nth-child(3){white-space:normal;line-height:1.35}
+#mainTable td:nth-child(2),#pastTable td:nth-child(2){padding-left:4px;padding-right:4px}

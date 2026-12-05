@@ -41,6 +41,19 @@ function catKeyOf(e){
   if(["ipo_corner","ipo_holder","pe_place","incentive"].includes(k)) return k;
   return "other";
 }
+const CAT_SHORT = {ipo_corner:"基石/战配", ipo_holder:"控股/PE", pe_place:"定增/配售", incentive:"股权激励", other:"其他", mixed:"多类"};
+function shortCat(e){
+  const full = e.cat || CAT_NAME[catKeyOf(e)] || "";
+  if(!full) return "—";
+  const kw = [["基石","基石"],["战略配售","战配"],["机构配售","配售"],["定增","定增"],["配售","配售"],
+              ["股权激励","激励"],["控股股东","控股"],["Pre-IPO","PreIPO"],["股东","股东"],
+              ["锁定期","锁定期"],["追加承诺","承诺"],["激励","激励"]];
+  const parts = full.split("+").map(p=>{
+    for(const kv of kw) if(p.indexOf(kv[0]) >= 0) return kv[1];
+    return p.replace(/解禁|\s/g,"").slice(0,5);
+  });
+  return [...new Set(parts)].join("+") || full.slice(0,6);
+}
 const CAT_NAME = {ipo_corner:"IPO基石/战略配售", ipo_holder:"控股股东/PE股东", pe_place:"定增/PE配售", incentive:"股权激励", other:"其他", mixed:"多类合并"};
 
 /* ---------- data loading (增量: 页面缓存 + 每次拉最新) ---------- */
@@ -158,14 +171,15 @@ function renderTable(evs){
     const cat = catKeyOf(e);
     const typCls = {ipo_corner:"corner",ipo_holder:"holder",pe_place:"place",incentive:"incentive",other:"",mixed:""}[cat]||"";
     return `<tr ${daysUntil(e.date)<=7?'style="background:#fff7f6"':""}>
-      <td>${e.date} ${cdBadge(e)}</td>
+      <td><div class="dt">${e.date}</div>${cdBadge(e)}</td>
       <td><span class="mtag ${e.marketGroup}">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]}</span></td>
-      <td><b>${e.name||e.code}</b> <span style="color:var(--ink3)">${e.code}</span></td>
-      <td><span class="ttag ${typCls}">${e.cat||CAT_NAME[cat]}</span></td>
+      <td><b>${e.name||e.code}</b> <span class="cd2">${e.code}</span></td>
+      <td><span class="ttag ${typCls}" title="${(e.cat||CAT_NAME[cat]||"").replace(/"/g,"&quot;")}">${shortCat(e)}</span></td>
       <td>${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</td>
       <td>${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?'<span style="color:var(--gold)">est</span>':"—")}</td>
       <td><b>${fmtMcap(e)}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}</td>
       <td>${currencyOf(e)}${fmtNum(e.price,2)}</td>
+      <td class="spk" style="text-align:left">${sparkSVG(e.spark, e.date, 100, 30)}</td>
       <td class="nt" style="font-size:11px;color:var(--ink3);text-align:left"><div class="notecell" title="${(e.note||(e.listDate?"上市日 "+e.listDate:"")||"").replace(/"/g,"&quot;")}">${e.note||(e.listDate?"上市日 "+e.listDate:"")}${e.source?'<br>来源: '+e.source:""}</div></td>
     </tr>`;
   }).join("");
@@ -198,7 +212,7 @@ function renderPast(){
   evs.sort((a,b)=> a.date < b.date ? 1 : a.date > b.date ? -1 : (b.mcapWan||0)-(a.mcapWan||0));
   if(!evs.length){ box.innerHTML = `<tr><td colspan="11" class="empty">过去一个月无解禁记录</td></tr>`; return; }
   const pc = $("pastCount");
-  if(pc) pc.textContent = `共 ${evs.length} 条 · 近 45 个交易日收盘走势（金色虚线＝解禁日）· 表格可上下/左右滚动`;
+  if(pc) pc.textContent = `共 ${evs.length} 条 · 近 30 个交易日收盘走势（金色虚线＝解禁日）· 表格可上下滚动`;
   box.innerHTML = evs.map(e=>{
     const cat = catKeyOf(e);
     const typCls = {ipo_corner:"corner",ipo_holder:"holder",pe_place:"place",incentive:"incentive",other:"",mixed:""}[cat]||"";
@@ -211,17 +225,17 @@ function renderPast(){
       : `<b class="${ret>=0?'up':'down'}">${ret>=0?"+":""}${ret.toFixed(1)}%</b>`;
     const days = -daysUntil(e.date);
     return `<tr>
-      <td>${e.date} <span class="cd cool">${days===0?"今日":days+"天前"}</span></td>
+      <td><div class="dt">${e.date}</div><span class="cd cool">${days===0?"今日":days+"天前"}</span></td>
       <td><span class="mtag ${e.marketGroup}">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]}</span></td>
-      <td><b>${e.name||e.code}</b> <span style="color:var(--ink3)">${e.code}</span></td>
-      <td><span class="ttag ${typCls}">${e.cat||CAT_NAME[cat]}</span></td>
+      <td><b>${e.name||e.code}</b> <span class="cd2">${e.code}</span></td>
+      <td><span class="ttag ${typCls}" title="${(e.cat||CAT_NAME[cat]||"").replace(/"/g,"&quot;")}">${shortCat(e)}</span></td>
       <td>${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</td>
       <td>${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?'<span style="color:var(--gold)">est</span>':"—")}</td>
       <td><b>${fmtMcap(e)}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}</td>
       <td>${currencyOf(e)}${fmtNum(e.price,2)}</td>
       <td>${retTxt}</td>
-      <td class="spk" style="text-align:left">${sparkSVG(e.spark, e.date, 134, 36)}</td>
-      <td class="nt" style="white-space:normal;font-size:11px;color:var(--ink3);text-align:left">${e.note||(e.listDate?"上市日 "+e.listDate:"")}${e.source?'<br>来源: '+e.source:""}</td>
+      <td class="spk" style="text-align:left">${sparkSVG(e.spark, e.date, 100, 30)}</td>
+      <td class="nt" style="text-align:left"><div class="notecell" title="${(e.note||"").replace(/"/g,"&quot;")}">${e.note||(e.listDate?"上市日 "+e.listDate:"")}${e.source?'<br>来源: '+e.source:""}</div></td>
     </tr>`;
   }).join("");
 }

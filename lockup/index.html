@@ -41,7 +41,7 @@
 
   <section id="calendar">
     <div class="sh"><span class="en">02 / Calendar</span><h2>未来 2 个月解禁日历</h2><div class="line"></div></div>
-    <p class="sub">按解禁日期从近到远排序，点击表头可按<b>解禁市值</b>重排。覆盖：<b>创业板指 + 科创50 成分股（A股）</b>、<b>港股通全部标的</b>、<b>纳斯达克100 成分股</b>。</p>
+    <p class="sub">按解禁日期从近到远排序，点击表头可按<b>解禁市值</b>重排；<b>走势列</b>为近 30 个交易日收盘走势，金色虚线＝解禁日。覆盖：<b>创业板指 + 科创50 成分股（A股）</b>、<b>港股通全部标的</b>、<b>纳斯达克100 成分股</b>。</p>
     <div class="panel pad">
       <div class="filters">
         <div class="chips" id="mktChips">
@@ -63,6 +63,11 @@
       <p class="psub" style="margin:0 0 10px">按日解禁市值（折算为亿元人民币：港币×0.92、美元×7.10，仅为量级参考）。悬停查看明细。</p>
       <div class="tw twscroll">
         <table class="itab" id="mainTable">
+          <colgroup>
+            <col style="width:94px"><col style="width:50px"><col style="width:132px"><col style="width:104px">
+            <col style="width:84px"><col style="width:60px"><col style="width:92px"><col style="width:74px">
+            <col style="width:100px"><col>
+          </colgroup>
           <thead><tr>
             <th data-sort="date" class="sortable on">解禁日 / 倒计时</th>
             <th>市场</th>
@@ -72,6 +77,7 @@
             <th data-sort="ratio" class="sortable">占总股本</th>
             <th data-sort="mcap" class="sortable">解禁市值</th>
             <th>现价</th>
+            <th style="text-align:left">走势（近30日）</th>
             <th>备注</th>
           </tr></thead>
           <tbody id="mainRows"></tbody>
@@ -83,7 +89,7 @@
 
   <section id="past">
     <div class="sh"><span class="en">03 / Past Month</span><h2>过去一个月解禁 · 走势复盘</h2><div class="line"></div></div>
-    <p class="sub">近 <b id="pastRange">—</b> 已解禁的标的（按解禁日倒序），右侧为<b>解禁日至今的日收盘走势</b>（金色虚线为解禁日），<b class="up">红涨绿跌</b>；「解禁后涨跌」＝解禁日收盘 → 最新收盘。</p>
+    <p class="sub">近 <b id="pastRange">—</b> 已解禁的标的（按解禁日倒序），走势列为<b>近 30 个交易日收盘</b>（金色虚线＝解禁日），<b class="up">红涨绿跌</b>；「解禁后涨跌」＝解禁日收盘 → 最新收盘。</p>
     <div class="panel pad">
       <div class="chips" id="pastChips">
         <button class="chip sm on" data-mkt="all">全部市场</button>
@@ -93,6 +99,11 @@
       </div>
       <div class="tw" style="max-height:560px;overflow-y:auto;margin-top:10px">
         <table class="itab" id="pastTable">
+          <colgroup>
+            <col style="width:94px"><col style="width:50px"><col style="width:124px"><col style="width:98px">
+            <col style="width:80px"><col style="width:60px"><col style="width:88px"><col style="width:74px">
+            <col style="width:66px"><col style="width:100px"><col>
+          </colgroup>
           <thead><tr>
             <th>解禁日 / 已过</th>
             <th>市场</th>
@@ -103,7 +114,7 @@
             <th>解禁市值</th>
             <th>现价</th>
             <th>解禁后涨跌</th>
-            <th style="text-align:left">走势（近45个交易日）</th>
+            <th style="text-align:left">走势（近30日）</th>
             <th>备注</th>
           </tr></thead>
           <tbody id="pastRows"></tbody>
