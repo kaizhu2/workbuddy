@@ -170,3 +170,10 @@ footer{margin:44px 0 0;border-top:1px solid var(--line);padding:26px 0 40px}
 .scard-stats b{font-size:14px;font-variant-numeric:tabular-nums}
 #facTable td,#upTable td{white-space:nowrap}
 #upTable td:first-child{white-space:nowrap}
+
+/* 过去一个月复盘表: 列宽约束, 避免备注/走势被挤压 */
+#pastTable{min-width:1030px}
+#pastTable td,#pastTable th{padding-left:6px;padding-right:6px}
+#pastTable .spk{width:140px}
+.notecell{min-width:158px;max-width:180px;white-space:normal;line-height:1.45;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

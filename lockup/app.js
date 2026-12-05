@@ -20,6 +20,11 @@ function daysUntil(dateStr){ return Math.round((new Date(dateStr+"T00:00:00") - 
 function fmtNum(n, d){ if(n==null||isNaN(n)) return "—"; return Number(n).toLocaleString("zh-CN",{maximumFractionDigits:d==null?1:d, minimumFractionDigits:0}); }
 function cnYi(wan){ return wan!=null ? (wan/10000) : null; }   // 万→亿
 
+function fmtMcap(e){
+  if(e.mcapWan==null) return "—";
+  const c = currencyOf(e);
+  return e.mcapWan >= 1000 ? c + fmtNum(e.mcapWan/10000,1) + "亿" : c + fmtNum(e.mcapWan,0) + "万";
+}
 function currencyOf(e){ return e.market==="a" ? "¥" : (e.market==="hk" ? "HK$" : "$"); }
 function mcapRmbYi(e){ return e.mcapWan!=null ? e.mcapWan/10000 * (e.market==="a"?1:(e.market==="hk"?FX_HKD:FX_USD)) : null; }
 
@@ -159,9 +164,9 @@ function renderTable(evs){
       <td><span class="ttag ${typCls}">${e.cat||CAT_NAME[cat]}</span></td>
       <td>${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</td>
       <td>${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?'<span style="color:var(--gold)">est</span>':"—")}</td>
-      <td><b>${currencyOf(e)}${e.mcapWan!=null?fmtNum(cnYi(e.mcapWan),1)+"亿":"—"}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}</td>
+      <td><b>${fmtMcap(e)}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}</td>
       <td>${currencyOf(e)}${fmtNum(e.price,2)}</td>
-      <td style="max-width:330px;white-space:normal;font-size:11px;color:var(--ink3);text-align:left">${e.note||(e.listDate?"上市日 "+e.listDate:"")}${e.source?'<br>来源: '+e.source:""}</td>
+      <td class="nt" style="font-size:11px;color:var(--ink3);text-align:left"><div class="notecell" title="${(e.note||(e.listDate?"上市日 "+e.listDate:"")||"").replace(/"/g,"&quot;")}">${e.note||(e.listDate?"上市日 "+e.listDate:"")}${e.source?'<br>来源: '+e.source:""}</div></td>
     </tr>`;
   }).join("");
 }
@@ -191,9 +196,9 @@ function renderPast(){
   let evs = allEvents().filter(e=>e.date < t && e.date >= from);
   if(pastMkt !== "all") evs = evs.filter(e=>e.marketGroup === pastMkt);
   evs.sort((a,b)=> a.date < b.date ? 1 : a.date > b.date ? -1 : (b.mcapWan||0)-(a.mcapWan||0));
-  if(!evs.length){ box.innerHTML = `<tr><td colspan="7" class="empty">过去一个月无解禁记录</td></tr>`; return; }
+  if(!evs.length){ box.innerHTML = `<tr><td colspan="11" class="empty">过去一个月无解禁记录</td></tr>`; return; }
   const pc = $("pastCount");
-  if(pc) pc.textContent = `共 ${evs.length} 条 · 近 45 个交易日收盘走势，金色虚线为解禁日`;
+  if(pc) pc.textContent = `共 ${evs.length} 条 · 近 45 个交易日收盘走势（金色虚线＝解禁日）· 表格可上下/左右滚动`;
   box.innerHTML = evs.map(e=>{
     const cat = catKeyOf(e);
     const typCls = {ipo_corner:"corner",ipo_holder:"holder",pe_place:"place",incentive:"incentive",other:"",mixed:""}[cat]||"";
@@ -210,9 +215,13 @@ function renderPast(){
       <td><span class="mtag ${e.marketGroup}">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]}</span></td>
       <td><b>${e.name||e.code}</b> <span style="color:var(--ink3)">${e.code}</span></td>
       <td><span class="ttag ${typCls}">${e.cat||CAT_NAME[cat]}</span></td>
-      <td>${e.mcapWan!=null?currencyOf(e)+fmtNum(cnYi(e.mcapWan),1)+"亿":"—"}</td>
+      <td>${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</td>
+      <td>${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?'<span style="color:var(--gold)">est</span>':"—")}</td>
+      <td><b>${fmtMcap(e)}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}</td>
+      <td>${currencyOf(e)}${fmtNum(e.price,2)}</td>
       <td>${retTxt}</td>
-      <td style="text-align:left">${sparkSVG(e.spark, e.date, 170, 40)}</td>
+      <td class="spk" style="text-align:left">${sparkSVG(e.spark, e.date, 134, 36)}</td>
+      <td class="nt" style="white-space:normal;font-size:11px;color:var(--ink3);text-align:left">${e.note||(e.listDate?"上市日 "+e.listDate:"")}${e.source?'<br>来源: '+e.source:""}</td>
     </tr>`;
   }).join("");
 }
