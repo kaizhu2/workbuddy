@@ -181,14 +181,20 @@
     if (p.market === 'cn') {
       o.pb = num(46); o.mcap = num(45) * 1e8; o.floatMcap = num(44) * 1e8;
     } else if (p.market === 'hk') {
-      // 港股：45=总市值(亿)、46=流通市值(亿)、58=PB、50=Beta、47=股息率
-      o.pb = num(58); o.mcap = num(44) * 1e8; o.floatMcap = num(45) * 1e8;
+      // 港股：44=流通市值(亿)、45=总市值(亿)、53=总市值(亿)；58=PB、50=Beta、47=股息率
+      // 实测中国移动 hk00941：44=16030(流通)、45=16726(总)，44<45，故 45 为总市值
+      o.pb = num(58); o.mcap = num(45) * 1e8; o.floatMcap = num(44) * 1e8;
       o.divYield = num(47); o.betaQuote = num(50);
     } else {
-      // 美股：44=总市值(亿美元)、45=流通市值(亿美元)、58=PB
-      o.pb = num(58); o.mcap = num(44) * 1e8; o.floatMcap = num(45) * 1e8;
+      // 美股：44=流通市值(亿美元)、45=总市值(亿美元)、53=总市值、58=PB、47=EPS
+      // 实测 NVDA：44=32190(流通)、45=33518(总)，44<45，故 45 为总市值
+      o.pb = num(58); o.mcap = num(45) * 1e8; o.floatMcap = num(44) * 1e8;
       const ar = (f[43] || '').match(/^(\d+):(\d+)$/);
       o.adrRatio = ar ? (+ar[2]) / (+ar[1]) : null;
+    }
+    // 合理性校验：总市值不应显著小于流通市值；若取反则对调
+    if (o.mcap != null && o.floatMcap != null && o.mcap < o.floatMcap * 0.98) {
+      const t = o.mcap; o.mcap = o.floatMcap; o.floatMcap = t;
     }
 
     // 合理性校验：异常值一律置空，报告中标注"未获取到"
@@ -350,10 +356,13 @@
     // 财报币种：优先取最近一行的 currency 标注；A股接口无该字段，默认 CNY；港股默认 HKD
     const finCurrency = (rows[0] && rows[0].currency) ||
       (p.market === 'hk' ? 'HKD' : 'CNY');
-    // 美股财年跨越自然年（如苹果 Q1 截止 12 月），不能按"12 月=年报"判断；
-    // 只有明确标注 FY / 年报的记录才算完整财年，其余市场才用 12 月兜底。
+    // 只有明确标注 FY / 年报的记录才算完整财年：
+    //  · 美股 REPORT_TYPE 形如 "2026/FY"，用 /FY 判定；
+    //  · 港股 REPORT_TYPE 形如 "2026年年报"，用"年报"判定。港股财年多为 3 月结束，
+    //    绝不能用"12 月=年报"兜底——那会把三季报（如 2025-12-31）误当完整财年。
+    //  · A 股 REPORT_TYPE 可能为空，财年截至 12 月，用 12 月兜底。
     const isAnnual = r => /\/FY|年报/.test(r.type || '') ||
-      (p.market !== 'us' && r.period.slice(5, 7) === '12');
+      (p.market === 'cn' && r.period.slice(5, 7) === '12');
     let annual = rows.filter(isAnnual).slice(0, 6);
     // 同一财年去重（防御接口重复行）
     const seen = new Set();
@@ -442,18 +451,23 @@
     const revenue = cv(ttm && isNum(ttm.revenue) ? ttm.revenue : null);
     // 净资产由市值/PB 反推，本身已是行情币种，不换算
     const equity = q.pb && q.mcap ? q.mcap / q.pb : null;
-    const roe = equity && profit ? profit / equity : null;
+    // ROE：优先采用财报直接披露的 ROE_AVG（与财务表口径一致），
+    // 只有在财报缺失时才退化为「净利/反推净资产」。
+    // 注意：用 mcap/PB 反推的净资产口径与净利不匹配（如 NVDA 会虚高至 400%+），不可作为主口径。
+    const reportedRoe = fin && fin.latest && isNum(fin.latest.roe) ? fin.latest.roe : null;
+    const roe = reportedRoe != null ? reportedRoe : (equity && profit ? profit / equity : null);
     const bvps = equity && shares ? equity / shares : null;
     // EPS 用换算后的净利 ÷ 股本（股本为 ADS 口径，与股价一致），避免财报 EPS 的币种/拆股口径错配
     const eps = shares && profit ? profit / shares : (q.pe ? q.price / q.pe : null);
 
-    // 历史增速：增长率是比较值，币种换算不影响；但需先把历史金额统一到同一币种再算 CAGR（比例不变，可省略）
-    const annRaw = fin ? fin.annual.slice().reverse() : [];
-    const ann = annRaw.map(r => Object.assign({}, r, {
+    // 历史增速：fin.annual 已是「最新在前」（2026→2021），此处保持一致，不再反转。
+    // 全报告统一约定：ann[0] = 最新完整财年，ann[ann.length-1] = 最早完整财年。
+    const ann = fin ? fin.annual.map(r => Object.assign({}, r, {
       revenue: cv(r.revenue), profit: cv(r.profit)
-    }));
-    const gRev3 = ann.length >= 4 ? cagr(ann[ann.length - 4].revenue, ann[ann.length - 1].revenue, 3) : null;
-    const gNp3 = ann.length >= 4 ? cagr(ann[ann.length - 4].profit, ann[ann.length - 1].profit, 3) : null;
+    })) : [];
+    // CAGR 需要「期初→期末」：近 3 年 = 从 ann[3]（三年前）到 ann[0]（最新）
+    const gRev3 = ann.length >= 4 ? cagr(ann[3].revenue, ann[0].revenue, 3) : null;
+    const gNp3 = ann.length >= 4 ? cagr(ann[3].profit, ann[0].profit, 3) : null;
     let gHist = [gRev3, gNp3].filter(isNum);
     gHist = gHist.length ? gHist.reduce((a, b) => a + b, 0) / gHist.length : 0.07;
     gHist = clamp(gHist, -0.05, 0.30);
@@ -740,9 +754,12 @@ ${dossierHtml}
     }
 
     // ---- 财报质量 ----
-    const cfo = fin && fin.rows && fin.rows.length ? fin.rows[0].cfoPs : null;
+    // 现金转化率 = 经营现金流 / 净利。两个接口都提供「每股经营现金流」与「每股收益」，
+    // 用同一报告期的 cfoPs / eps 相除即得，口径一致（避免用累计 CFO 去除 TTM 净利）。
+    const lr = fin && fin.rows && fin.rows.length ? fin.rows[0] : null;
+    const cashConv = lr && isNum(lr.cfoPs) && isNum(lr.eps) && lr.eps !== 0 ? lr.cfoPs / lr.eps : null;
     const qualityRows = [
-      ['现金转化', cfo != null && a.ttm && a.ttm.profit ? pct(a.ttm.profit / (cfo * (fin.rows[0].revenue / (fin.rows[0].revenue || 1))), 0) : '未获取到', '经营现金流 / 净利'],
+      ['现金转化', cashConv != null ? pct(cashConv, 0) : '未获取到', '每股经营现金流 / 每股收益（同一报告期）'],
       ['毛利率趋势', a.ann.length >= 2 ? (a.ann[0].gross - a.ann[a.ann.length - 1].gross >= 0 ? '上行' : '下行') : '未获取到', a.ann.length >= 2 ? `${pct(a.ann[a.ann.length - 1].gross)} → ${pct(a.ann[0].gross)}` : '—'],
       ['ROE', a.roe != null ? pct(a.roe) : '未获取到', '净利 / 净资产'],
       ['EPS 口径', '已重算', '按换算后净利 ÷ 当前股本，消除币种与拆股/ADR 差异']
