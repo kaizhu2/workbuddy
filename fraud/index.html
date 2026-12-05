@@ -6,6 +6,7 @@
 <title>财报质量筛查 · A股 / 港股 / 美股</title>
 <meta name="description" content="输入代码，实时抓取 A股 / 港股 / 美股年报与季报，看 M-score 与 F-score 的 12 期趋势、年度与季度同业对照、造假路径与治理红旗评分。">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../common.css">
 <script src="./vendor/echarts.min.js"></script>
 </head>
 <body>
@@ -14,13 +15,11 @@
   <div class="hd">
     <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>财报质量筛查</span></a>
     <nav id="nav">
-      <a href="#q" class="on">筛查</a>
-      <a href="sector.html">行业榜</a>
-      <a href="#bt">回测</a>
-      <a href="#method">方法</a>
+      <a href="#q" class="on" data-navkey="screen">筛查</a>
+      <a href="sector.html" data-navkey="sector">行业榜</a>
     </nav>
     <div class="asof">
-      <span class="hdmeta keep">数据源 东方财富 F10 · 页面加载时实时抓取</span>
+      <span class="hdmeta keep">数据源 东方财富 F10 · 实时抓取</span>
       <span class="stamp">财年口径 <b id="asofY">—</b></span>
     </div>
   </div>
@@ -153,7 +152,18 @@
   </footer>
 </div>
 
-<script src="app.js?v=5"></script>
-<script src="ui.js?v=5"></script>
+<script src="app.js?v=6"></script>
+<script src="ui.js?v=6"></script>
+<script src="../header.js"></script>
+<script src="../nav-edit.js"></script>
+<script>
+  if (window.DeskHeader) {
+    DeskHeader.init({
+      asof: new Date().toISOString().slice(0,16).replace('T',' '),
+      label: '页面更新',
+      onClick: function(){ location.reload(); }
+    });
+  }
+</script>
 </body>
 </html>
