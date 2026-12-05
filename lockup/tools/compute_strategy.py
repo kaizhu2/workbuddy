@@ -8,7 +8,7 @@
 - 对未来一周解禁个股输出预计影响 / 跌幅范围 / 交易方向 / 持有期限
 输出: data/strategy-data.json
 """
-import argparse, datetime as dt, json, os, sys
+import argparse, datetime as dt, json, os, re, sys
 import concurrent.futures as cf
 import requests
 
@@ -121,10 +121,39 @@ def get_hk_total_shares(codes):
     return c
 
 
+def get_us_caps(codes):
+    """美股市值(亿, USD) —— stockanalysis.com 个股页; 仅缓存成功, 失败自动重试"""
+    c = load("us_caps.json") or {}
+    todo = [x for x in codes if x not in c]
+
+    def dl(t):
+        try:
+            txt = requests.get(f"https://stockanalysis.com/stocks/{t.lower()}/",
+                               headers={"User-Agent": "Mozilla/5.0 Chrome/120"}, timeout=20).text
+            i = txt.find("market-cap/")
+            m = re.search(r">([0-9.]+)\s*([TBM])\b", txt[i:i + 1500]) if i >= 0 else None
+            if m:
+                mult = {"T": 1e4, "B": 10.0, "M": 0.01}[m.group(2)]
+                return t, round(float(m.group(1)) * mult, 2)
+        except Exception:
+            pass
+        return t, None
+
+    if todo:
+        with cf.ThreadPoolExecutor(6) as ex:
+            for t, v in ex.map(dl, todo):
+                if v:
+                    c[t] = v
+        save("us_caps.json", c)
+    return c
+
+
 def enrich(events):
     """补充因子: 个股市值 / 解禁占比(占流通or总) / 换手率"""
     hk_codes = sorted({e["code"] for e in events if e["market"] == "hk"})
     hk_ts = get_hk_total_shares(hk_codes) if hk_codes else {}
+    us_codes = sorted({e["code"] for e in events if e["market"] == "us"})
+    us_caps = get_us_caps(us_codes) if us_codes else {}
     for e in events:
         mkt = e["market"]
         rows = e.get("_rows") or []
@@ -139,8 +168,8 @@ def enrich(events):
             ts = hk_ts.get(e["code"])
             if ts and px:
                 e["capYi"] = ts * px / 1e8
-        else:  # us: 腾讯qt市值字段探测
-            e["capYi"] = None
+        else:  # us: stockanalysis 个股页市值
+            e["capYi"] = us_caps.get(e["code"])
         # 解禁规模占比: 解禁市值/个股市值
         if e.get("capYi") and e.get("mcapWan"):
             e["sizeRatio"] = round(e["mcapWan"] / 1e4 / e["capYi"] * 100, 2)
@@ -509,7 +538,7 @@ def main():
             "generatedDate": today.isoformat(),
             "period": f"{start} ~ {(today - dt.timedelta(days=75)).isoformat()}",
             "samples": {m: sum(1 for e in full if e["market"] == m) for m in ("a", "hk", "us")},
-            "note": "事件研究法, 收益为相对市场基准(沪深300/恒指/纳斯达克综合)的超额收益; 策略回测含幸存者偏差与流动性假设, 仅供研究参考",
+            "note": "事件研究法, 收益为相对市场基准(沪深300/恒生指数/纳指100ETF·腾讯无美股指数历史K线,以QQQ代理)的超额收益; 美股解禁默认按IPO+180天惯例, 手工登记的特殊解禁安排(如阶梯式解禁)以实际日期计; 策略回测含幸存者偏差与流动性假设, 仅供研究参考",
         },
         "curves": curves,
         "groups": groups_cache,

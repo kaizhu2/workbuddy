@@ -48,7 +48,8 @@ def add_months(d, m):
 
 
 # ---------------- K线 ----------------
-BENCH = {"a": "sh000300", "hk": "hkHSI", "us": "usIXIC"}
+# 美股: 腾讯对美股指数(纳指综合 usIXIC)不提供历史K线, 只返回最新1天 → 用纳指100ETF(QQQ)作代理
+BENCH = {"a": "sh000300", "hk": "hkHSI", "us": "usQQQ"}
 
 
 KLINE_UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36",
@@ -91,6 +92,20 @@ def _tencent_kline(sym, start, end, count=800):
 TENCENT_DOWN = False          # 反爬熔断: 触发后本进程内跳过腾讯接口
 
 
+def _sa_kline(sym, start, end):
+    """stockanalysis.com 历史日K (美股兜底源, 腾讯被反爬时启用); 'a'=复权收盘"""
+    t = sym[2:] if sym.startswith("us") else sym
+    r = requests.get(f"https://stockanalysis.com/api/symbol/s/{t}/history",
+                     params={"range": "5Y", "period": "Daily"},
+                     headers={"User-Agent": "Mozilla/5.0 Chrome/126", "Referer": "https://stockanalysis.com/"},
+                     timeout=20)
+    data = ((r.json() or {}).get("data")) or []
+    out = [{"d": x["t"], "c": float(x.get("a") or x["c"]), "v": float(x.get("v") or 0)}
+           for x in data if x.get("t") and x.get("c")]
+    out.sort(key=lambda x: x["d"])
+    return [x for x in out if start <= x["d"] <= end]
+
+
 def _sina_kline(sym, start, end):
     """新浪A股日K(不复权, volume=股), datalen可达1300根覆盖5年"""
     n = 1400
@@ -125,9 +140,9 @@ def _kline_span(sym, start, end):
 def kline_market(sym, mkt, start, end):
     """按市场缓存的日K线, 空结果不缓存。A股: 新浪(主)+腾讯(备); 港美: 腾讯"""
     key = f"kline2_{mkt}_{sym}.json"
-    c = load(key, 12) or {}
+    c_any = load(key) or {}                              # 不带TTL, 供抓取失败时兜底
     yest = (dt.date.fromisoformat(end) - dt.timedelta(days=1)).isoformat()
-    hit = c.get("full") if (c.get("end") or "") >= yest else None   # 1天容差: 特征计算不依赖当日
+    hit = c_any.get("full") if (c_any.get("end") or "") >= yest else None   # 1天容差: 特征计算不依赖当日
     if hit:
         return hit
     global TENCENT_DOWN
@@ -148,9 +163,15 @@ def kline_market(sym, mkt, start, end):
             rows = _kline_span(sym, start, end)
         except Exception:
             rows = []
+    if not rows and mkt == "us":       # 腾讯失败/熔断 → stockanalysis 兜底
+        try:
+            rows = _sa_kline(sym, start, end)
+        except Exception:
+            rows = []
     if rows:                       # 空结果不缓存, 下次重试
         save(key, {"end": end, "full": rows})
-    return rows
+        return rows
+    return c_any.get("full") or []   # 抓取失败(反爬/超时): 回退旧缓存, 避免基准或个股整体缺失
 
 
 def closes_map(rows):
@@ -249,6 +270,7 @@ def hk_official_events(ipos, today):
     """逐IPO下载配发结果公告, 解析禁售承诺 → 精确解禁事件 (复用hk_official解析器)"""
     key = "hk_bt_official.json"
     out = {k: v for k, v in (load(key) or {}).items() if v}   # 仅缓存成功, 失败自动重试
+    todo = [s for s in ipos if not out.get(s["code"])]
     if todo:
         def dl(s):
             code = s["code"]
@@ -263,6 +285,12 @@ def hk_official_events(ipos, today):
                     documentType=-1, fromDate=frm, toDate=to, title="配發結果", searchType=0,
                     t1code=-2, t2Gcode=-2, t2code=-2, t3code=-2, lang="ZH"), timeout=25).json()
                 rows = json.loads(r.get("result") or "[]")
+                if not rows:       # 中文标题未命中 → 英文"Allotment Results"兜底
+                    r = requests.get("https://www1.hkexnews.hk/search/titleSearchServlet.do", headers=UA, params=dict(
+                        sortDir=0, sortByOptions="DateTime", category=0, market="SEHK", stockId=sid,
+                        documentType=-1, fromDate=frm, toDate=to, title="Allotment Results", searchType=0,
+                        t1code=-2, t2Gcode=-2, t2code=-2, t3code=-2, lang="EN"), timeout=25).json()
+                    rows = json.loads(r.get("result") or "[]")
                 urls = ["https://www1.hkexnews.hk" + x["FILE_LINK"] for x in rows
                         if x.get("FILE_TYPE") == "PDF" and "配發結果" in (x.get("SHORT_TEXT", "") + x.get("TITLE", ""))]
                 best = None
@@ -340,7 +368,10 @@ def _sa_ipo_rows(year):
 
 def build_us_events(start_iso, today, end_d=None):
     end_d = end_d or today + dt.timedelta(days=10)
-    """美股IPO(剔除SPAC) → 上市+180天锁定期届满事件"""
+    """美股解禁事件: IPO+180天惯例锁定期为主;
+    - 事件按"解禁日落窗"过滤(上市日在窗口前的IPO, 其解禁日落在窗内也纳入, 2021年扩样)
+    - us_manual.json 手工登记的特殊解禁安排(阶梯式/提前触发/非180天)覆盖默认事件
+    - SPAC(名含Acquisition)剔除"""
     y0, y1 = int(start_iso[:4]), today.year
     ipos, cache = [], load("us_bt_ipos.json") or {}
     for y in range(y0, y1 + 1):
@@ -351,16 +382,33 @@ def build_us_events(start_iso, today, end_d=None):
         cache[y] = rows
         ipos += rows
         save("us_bt_ipos.json", cache)
-    ipos = [x for x in ipos if "Acquisition" not in x["name"] and start_iso <= x["listDate"]]
+    ipos = [x for x in ipos if "Acquisition" not in x["name"]]
     ipos = list({x["code"]: x for x in ipos}.values())
-    evs = []
+    evs = {}
     for s in ipos:
         ed = dt.date.fromisoformat(s["listDate"]) + dt.timedelta(days=180)
         if dt.date.fromisoformat(start_iso) <= ed <= end_d:
-            evs.append({"code": s["code"], "name": s["name"], "date": ed.isoformat(),
-                        "listDate": s["listDate"], "cat": "IPO锁定期届满(180天)", "catKey": "ipo_holder",
-                        "official": False})
-    return evs
+            evs[(s["code"], ed.isoformat())] = {"code": s["code"], "name": s["name"], "date": ed.isoformat(),
+                                                "listDate": s["listDate"], "cat": "IPO锁定期届满(180天)",
+                                                "catKey": "ipo_holder", "official": False}
+    # 特殊解禁安排覆盖默认180天(如 SpaceX 阶梯式: 财报档/滚动释放/180天分批)
+    manual = load("us_manual.json") or {}
+    for code, m in manual.items():
+        for k in [k for k in evs if k[0] == code]:     # 手工登记的股票: 用特殊安排替换默认180天事件
+            del evs[k]
+        list_d = next((x["listDate"] for x in ipos if x["code"] == code), "")
+        for e in m.get("events", []):
+            try:
+                if not (dt.date.fromisoformat(start_iso) <= dt.date.fromisoformat(e["date"]) <= end_d):
+                    continue
+            except Exception:
+                continue
+            evs[(code, e["date"])] = {"code": code, "name": m.get("name", code), "date": e["date"],
+                                      "listDate": list_d or e["date"],
+                                      "cat": e.get("cat", "特殊解禁安排"), "catKey": e.get("catKey", "other"),
+                                      "sharesWan": e.get("sharesWan"), "ratioTotal": e.get("ratioTotal"),
+                                      "note": e.get("note"), "official": True}
+    return list(evs.values())
 
 
 # ---------------- 事件特征与收益 ----------------
@@ -426,8 +474,10 @@ def main():
     print(f"[A股] {len(a_evs)}条事件 / {len(a_codes)}只股票", flush=True)
 
     # ---- 港股 ----
-    ipos = build_hk_ipos(start, (today - dt.timedelta(days=80)).isoformat())
-    print(f"[港股] {len(ipos)}只IPO(近5年)", flush=True)
+    # 扫描窗口前移12个月: 窗口起点前上市的IPO, 其+6/+12个月解禁日可能落在回测窗内 (扩样)
+    ipos = build_hk_ipos((dt.date.fromisoformat(start) - dt.timedelta(days=370)).isoformat(),
+                         (today - dt.timedelta(days=80)).isoformat())
+    print(f"[港股] {len(ipos)}只IPO(扫描窗口较回测窗前移1年)", flush=True)
     official = hk_official_events(ipos, today)
     n_off = sum(1 for v in official.values() if v)
     hk_evs = build_hk_events(ipos, official, today)
