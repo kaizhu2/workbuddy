@@ -31,7 +31,7 @@ function saveState() {
       return;
     }
     const ds = allDates();
-    const ids = ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"];
+    const ids = ["showRatio", "showPrice", "normPrice", "showVal", "showFlow", "showOwn"];
     localStorage.setItem(SKEY, JSON.stringify({
       picked,
       secs: [...sectorsSel], inds: [...industriesSel],
@@ -52,7 +52,7 @@ function restoreState() {
   document.querySelectorAll("#sectorChecks input").forEach(cb => { if (sectorsSel.has(cb.dataset.sec)) cb.checked = true; });
   document.querySelectorAll("#industryChecks input").forEach(cb => { if (industriesSel.has(cb.dataset.ind)) cb.checked = true; });
   // 显示开关
-  const ids = ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"];
+  const ids = ["showRatio", "showPrice", "normPrice", "showVal", "showFlow", "showOwn"];
   (st.tg || []).forEach((v, k) => { if (ids[k] && $(ids[k])) $(ids[k]).checked = !!v; });
   // 行业层级 / 评级筛选
   if (st.fl) { const r = document.querySelector(`input[name="flowLvl"][value="${st.fl}"]`); if (r) r.checked = true; }
@@ -98,8 +98,6 @@ async function loadAll() {
   try { updCache = JSON.parse(localStorage.getItem("hkconnect_upsert") || "null"); } catch (e) { updCache = null; }
   // 本地增量里的新标的并入 byCode, 保证恢复的选股可解析
   if (updCache && updCache.meta) updCache.meta.forEach(x => { if (!byCode[x.c]) byCode[x.c] = x; });
-  const _st = document.querySelector("header .upd-stamp b");
-  if (_st && s.dates && s.dates.length) _st.textContent = s.dates[s.dates.length - 1];
 }
 
 /* ---------- KPI ---------- */
@@ -291,7 +289,7 @@ function renderChart() {
 
   if (picked.length) {
     if (wantRatio) yaxes.push({ type: "value", name: "持仓比例 %", position: "left", axisLabel: { formatter: "{value}%" }, splitLine: { show: true, lineStyle: { color: "#eef1f4" } } });
-    if (wantPrice) yaxes.push({ type: "value", name: "股价(前复权)", position: "right", scale: true, splitLine: { show: false } });
+    if (wantPrice) yaxes.push({ type: "value", name: $("normPrice") && $("normPrice").checked ? "均一化股价(起点=1)" : "股价(前复权)", position: "right", scale: true, splitLine: { show: false } });
     let li = 0;
     picked.forEach(c => {
       const s = seriesFor(c), m = metaFor(c) || {};
@@ -302,12 +300,24 @@ function renderChart() {
         legend.push(`${c} 持仓%`);
       }
       if (wantPrice && s.close.length) {
-        series.push({ name: `${c} ${m.n || ""} 股价`, type: "line", data: s.close.slice(i0, i1 + 1), yAxisIndex: yaxes.length - 1,
-          symbol: "none", lineStyle: { width: 1.2, type: "dashed", color: col }, itemStyle: { color: col }, connectNulls: true });
+        let pdata = s.close.slice(i0, i1 + 1);
+        const wantNorm = $("normPrice") && $("normPrice").checked;
+        if (wantNorm) {
+          // 均一化: 以滑块起始时间点为 1 (起点无数据时取窗口内首个有效值), 显示相对起点的累计涨跌
+          let base = null;
+          for (const v of pdata) { if (v !== null && v !== undefined) { base = v; break; } }
+          if (base > 0) pdata = pdata.map(v => (v === null || v === undefined) ? null : +(v / base).toFixed(4));
+        }
+        series.push({ name: `${c} ${m.n || ""} 股价`, type: "line", data: pdata, yAxisIndex: yaxes.length - 1,
+          symbol: "none", lineStyle: { width: 1.2, type: "dashed", color: col }, itemStyle: { color: col }, connectNulls: true,
+          tooltip: { valueFormatter: v => v == null ? "—" : (wantNorm ? `${((v - 1) * 100).toFixed(2)}% (×${v.toFixed(3)})` : v) } });
         legend.push(`${c} 股价`);
       }
     });
-    $("chartNote").innerHTML = `个股模式：实线=港股通持仓比例（占已发行股份%），虚线=股价（前复权，右轴）。${yaxes.length ? "" : "请在上方勾选要显示的曲线。"}`;
+    const normOn = $("normPrice") && $("normPrice").checked;
+    $("chartNote").innerHTML = normOn
+      ? `个股模式：实线=港股通持仓比例，虚线=<b>均一化股价</b>（滑块起始时间点=1，右轴为相对起点的倍数，tooltip 显示累计涨跌%）。所有股票在窗口起点均=1，拖动滑块后自动以新起点重新归一。`
+      : `个股模式：实线=港股通持仓比例（占已发行股份%），虚线=股价（前复权，右轴）。${yaxes.length ? "" : "请在上方勾选要显示的曲线。"}`;
   } else if (selectedGroups().length) {
     const gs = selectedGroups();
     yaxes.push({ type: "value", name: "持仓市值(亿)", position: "left", scale: true, splitLine: { show: true, lineStyle: { color: "#eef1f4" } } });
@@ -331,11 +341,9 @@ function renderChart() {
   } else {
     $("chartNote").textContent = "在上方输入个股代码或勾选分类后显示图表。";
     chart.clear();
-    $("chart").classList.add("empty");
     renderSelTable();
     return;
   }
-  $("chart").classList.remove("empty");
   chart.setOption({
     backgroundColor: "transparent",
     animation: false,
@@ -347,7 +355,6 @@ function renderChart() {
     dataZoom: [{ type: "inside" }],
     series,
   }, true);
-  chart.resize();
   renderSelTable();
 }
 
@@ -595,43 +602,39 @@ function renderSig() {
 
 /* ---------- 策略与回测 (90天滚动训练模型) ---------- */
 function renderStrategy() {
-  if (!ANA || !ANA.model) return;
-  const mo = ANA.model, bt = ANA.backtest["model_f20"];
-  // 模型权重说明
-  const wstr = (mo.wlabel || []).map((l, k) => `${l}: <b>${(mo.weights[k] > 0 ? "+" : "") + fmtN(mo.weights[k], 2)}</b>`).join(" · ");
-  $("pickNote").innerHTML = `<b>模型：</b>岭回归（λ=${fmtN(mo.ridge, 1)}），特征=${(mo.wlabel || []).join("、")}，目标=未来 ${mo.fwd} 个交易日收益；
-    <b>滚动训练</b>——每 ${mo.rebal} 个交易日用最近 ${mo.train_win} 个交易日中收益已实现的样本（${fmtN(mo.train_n, 0)} 条事件）重新估计权重并样本外打分，共 ${mo.rebalances} 次调仓、${fmtN(mo.oos_n, 0)} 条样本外事件。<br>
-    <b>最新训练权重：</b>${wstr}<br>
-    <b>方向判定：</b>滚动 OOS IC 均值 = <b class="down">${fmtN(mo.ic_mean, 3)}</b>（模型看多侧跑输的比例 ${(100 - (mo.ic_pos || 0)).toFixed(0)}%）——存在<b>南向追高效应</b>，故<b>反向使用模型</b>：做多模型看空侧、回避/做空模型看多侧。
-    事件研究（期内归一十分位）显示<b>模型最看多侧 D1 未来 ${mo.fwd} 日平均跑输基准 ${fmtN(Math.abs(bt.buckets[0].ex), 2)}pp</b>；
-    <b>多空对冲组合</b>（做多看空侧 + 做空看多侧）每期平均 <b class="up">+${fmtN(bt.ls_mean, 2)}%</b>、胜率 <b class="up">${fmtN(bt.ls_win, 0)}%</b>。
-    多头候选（防守型）见下方「多头候选」；本表 10 条为<b>回避/做空候选</b>（模型看多侧）。预期超额与置信度为历史统计而非预测，建议配合止损与分散。`;
+  if (!ANA || !ANA.smeta) return;
+  const sm = ANA.smeta, sb = ANA.sbt, cv = ANA.scurve;
+  $("pickNote").innerHTML = `<b>方法（个股专属模型）：</b>对每只个股<b>单独训练</b>岭回归模型（λ=${fmtN(sm.lam, 1)}）——
+    用该股<b>过去两年</b>的日频历史（净流入=Δ港股通持股数×收盘价），估计「南向净流入因子」对<b>该股自身</b>未来 ${sm.fwd} 个交易日收益的个别影响：
+    特征 = ${sm.flabel.join("、")}（按个股自身历史标准化、裁剪 ±3σ），目标 = 未来 ${sm.fwd} 日收益%。
+    模型可靠性 = 个股内时间前 70% 训练 → 后 30% 验证的<b>样本外秩相关 IC</b>——只有 IC ≥ ${sm.ic_th}（净流入-收益规律稳定）的个股才进入建议池。 <br>
+    <b>打分：</b>把该股<b>最新一天</b>的特征代入个股模型——其中 <b>30 日累计净流入</b>即该股<b>过去 30 天的南向净流入情况</b>——
+    评分 = 预期未来 ${sm.fwd} 日收益(%)。评分 > 0 → <b>做多</b>；评分 < 0 → <b>回避/做空</b>。<br>
+    <b>回测（样本外、无前视）：</b>每 10 个交易日用当时已实现的过去两年数据重训全部个股模型并重新打分，
+    在「规律稳定」池内做多评分 Top10 / 做空 Bottom10 等权、持有 ${sm.fwd} 日。
+    多空对冲累计 <b class="up">+${fmtN((cv.ls[cv.ls.length - 1] - 1) * 100, 1)}%</b>、每期胜率 <b class="up">${fmtN(sm.ls_win, 0)}%</b>。
+    覆盖：${sm.universe} 只个股具备可训练历史，其中 ${sm.covered} 只样本充足（≥${sm.min_samp} 条已实现收益）且规律稳定。
+    <b>注意：</b>回测期内市场大幅下跌，纯多头侧未跑赢基准，对冲收益主要来自回避/做空侧；历史统计不构成未来保证，请配合止损与分散。`;
 
-  const rows = ANA.picks.map((p, k) => {
-    return `<tr><td>${k + 1}</td><td><b>${p.c}</b> ${p.n || ""}</td><td>${p.s} / ${p.i === "ETF" ? "ETF" : (p.i || "")}</td>
-      <td><span class="tag ${p.dir === "做多" ? "lo" : "sh"}">${p.dir}</span></td>
-      <td>${fmtN(p.r)}%</td>
-      <td class="${cls(p.a1)}">${(p.a1 > 0 ? "+" : "") + fmtN(p.a1)}pp</td>
-      <td class="${cls(p.a5)}">${(p.a5 > 0 ? "+" : "") + fmtN(p.a5)}pp</td>
-      <td class="${cls(p.a30)}">${(p.a30 > 0 ? "+" : "") + fmtN(p.a30)}pp</td>
-      <td class="${cls(p.a90)}">${(p.a90 > 0 ? "+" : "") + fmtN(p.a90)}pp</td>
-      <td>${fmtN(p.score, 2)}</td>
-      <td class="${cls(p.exp)}"><b>${(p.exp > 0 ? "+" : "") + fmtN(p.exp)}pp</b></td>
-      <td>${fmtN(p.win, 0)}%</td>
-      <td>${p.hold}</td></tr>`;
-  }).join("");
-  $("pickTable").innerHTML = `<thead><tr><th>#</th><th>标的</th><th>分类</th><th>方向</th><th>当前持仓比例</th><th>Δ1日</th><th>Δ5日</th><th>Δ30日</th><th>Δ90日</th><th>模型评分</th><th>预期超额(${mo.fwd}日)</th><th>置信度(L/S胜率)</th><th>建议持仓期限</th></tr></thead><tbody>${rows}</tbody>`;
+  const icc = p => `<td>${p.ic === null || p.ic === undefined ? "—" : (p.ic > 0 ? "+" : "") + fmtN(p.ic, 2)}</td>`;
+  const rowHtml = (p, k, tag, tagcls) => `<tr><td>${k + 1}</td><td><b>${p.c}</b> ${p.n || ""}</td><td>${p.s || ""} / ${p.i || ""}</td>
+    <td class="${cls(p.beta)}">${(p.beta > 0 ? "+" : "") + fmtN(p.beta, 2)}%</td>${icc(p)}
+    <td class="${cls(p.infl30)}">${(p.infl30 > 0 ? "+" : "") + fmtN(p.infl30, 1)}</td>
+    <td class="${cls(p.p30)}">${(p.p30 > 0 ? "+" : "") + fmtN(p.p30, 1)}%</td>
+    <td>${fmtN(p.r)}%</td><td>${fmtN(p.v, 0)}</td>
+    <td class="${cls(p.score)}"><b>${(p.score > 0 ? "+" : "") + fmtN(p.score)}%</b></td>
+    <td><span class="tag ${tagcls}">${tag}</span></td></tr>`;
+  const head = `<thead><tr><th>#</th><th>标的</th><th>分类</th><th>净流入敏感度β(30日流入/1σ→未来${sm.fwd}日)</th><th>个股样本外IC</th><th>近30日净流入(亿)</th><th>近30日涨跌</th><th>持仓比例</th><th>持仓市值(亿)</th><th>评分(预期${sm.fwd}日收益)</th><th>建议</th></tr></thead>`;
+  const rows = ANA.spicks.map((p, k) => rowHtml(p, k, "做多", "lo")).join("");
+  $("pickTable").innerHTML = `${head}<tbody>${rows}</tbody>`;
 
-  // 多头候选
-  if (ANA.longpicks && ANA.longpicks.length) {
-    const lr = ANA.longpicks.map(p => `<tr><td><b>${p.c}</b> ${p.n || ""}</td><td>${p.i || ""}</td><td>${fmtN(p.r)}%</td><td>${fmtN(p.v, 0)} 亿</td>
-      <td class="${cls(p.exp)}">${(p.exp > 0 ? "+" : "") + fmtN(p.exp)}pp</td><td>${fmtN(p.win, 1)}%</td></tr>`).join("");
-    $("longTable").innerHTML = `<thead><tr><th>标的</th><th>二级行业</th><th>持仓比例</th><th>持仓市值</th><th>预期超额(${mo.fwd}日)</th><th>跑赢基准比例</th></tr></thead><tbody>${lr}</tbody>`;
+  if (ANA.savoids && ANA.savoids.length) {
+    const ar = ANA.savoids.map((p, k) => rowHtml(p, k, "回避/做空", "sh")).join("");
+    $("longTable").innerHTML = `${head}<tbody>${ar}</tbody>`;
     $("longWrap").style.display = "";
   } else if ($("longWrap")) $("longWrap").style.display = "none";
 
-  // 回测曲线: 反向多头 / 多空对冲 / 基准
-  const cv = ANA.curve;
+  // 回测曲线: 做多Top10 / 多空对冲 / 基准
   const btc = getChart($("btChart"));
   btc.setOption({
     backgroundColor: "transparent", animation: false,
@@ -642,23 +645,22 @@ function renderStrategy() {
     yAxis: { type: "value", axisLabel: { formatter: v => (v * 100 - 100).toFixed(0) + "%" } },
     series: [
       { name: "多空对冲(L/S)", type: "line", data: cv.ls, symbol: "none", lineStyle: { width: 1.8, color: "#c8322b" }, itemStyle: { color: "#c8322b" } },
-      { name: "反向多头(看空侧Top10%)", type: "line", data: cv.top, symbol: "none", lineStyle: { width: 1.3, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
-      { name: "全样本等权基准", type: "line", data: cv.bench, symbol: "none", lineStyle: { width: 1.2, color: "#6b7580", type: "dashed" }, itemStyle: { color: "#6b7580" } },
+      { name: `做多Top10(评分最高)`, type: "line", data: cv.long, symbol: "none", lineStyle: { width: 1.3, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
+      { name: "全池等权基准", type: "line", data: cv.bench, symbol: "none", lineStyle: { width: 1.2, color: "#6b7580", type: "dashed" }, itemStyle: { color: "#6b7580" } },
     ],
   });
-  const a = cv.ls[cv.ls.length - 1], b = cv.bench[cv.bench.length - 1], t = cv.top[cv.top.length - 1];
-  $("btStatV").textContent = `L/S ${((a - 1) * 100).toFixed(1)}% · 多头 ${((t - 1) * 100).toFixed(1)}% vs 基准 ${((b - 1) * 100).toFixed(1)}%`;
+  const a = cv.ls[cv.ls.length - 1], b = cv.bench[cv.bench.length - 1], tt = cv.long[cv.long.length - 1];
+  $("btStatV").textContent = `L/S ${((a - 1) * 100).toFixed(1)}% · 多头 ${((tt - 1) * 100).toFixed(1)}% vs 基准 ${((b - 1) * 100).toFixed(1)}%`;
   $("btStatV").className = "v " + (a > 1 ? "up" : "down");
-  $("btStatS").textContent = `样本外回测（${cv.dates[1]} ~ ${cv.dates[cv.dates.length - 1]}，每 ${mo.rebal} 个交易日按最近 ${mo.train_win} 日数据重训模型、持有 ${mo.fwd} 日）。多空对冲=做多模型看空侧Top10%+做空看多侧Top10%（等权）；反向多头=仅做多看空侧。未计交易成本与融券费率。`;
+  $("btStatS").textContent = `样本外回测（${cv.dates[1]} ~ ${cv.dates[cv.dates.length - 1]}，共 ${sm.bt_periods} 期；每期对全部个股重训模型并打分，做多Top10+做空Bottom10等权，持有 ${sm.fwd} 日）。多空对冲每期胜率 ${sm.ls_win === null ? "—" : sm.ls_win + "%"}。未计交易成本与融券费率。`;
 
-  // 十分位表 (期内归一: D1=模型最看多 → D10=最看空)
-  const tr = bt.buckets.map((b, i) => `<tr><td>D${i + 1}${i === 0 ? " (模型最看多)" : i === 9 ? " (模型最看空)" : ""}</td>
-    <td>${b.n}</td>
-    <td class="${cls(b.mean)}">${(b.mean > 0 ? "+" : "") + fmtN(b.mean)}%</td>
-    <td class="${cls(b.ex)}">${(b.ex > 0 ? "+" : "") + fmtN(b.ex)}pp</td>
-    <td>${fmtN(b.win, 1)}%</td></tr>`).join("");
-  $("btTable").innerHTML = `<thead><tr><th>十分位(期内归一)</th><th>样本数</th><th>未来${mo.fwd}日平均收益</th><th>相对基准超额</th><th>跑赢基准比例</th></tr></thead><tbody>${tr}</tbody>
-    <tfoot><tr><td>全样本</td><td>${bt.n}</td><td>${bt.all_mean}%</td><td>${bt.all_ex}pp</td><td>—</td></tr></tfoot>`;
+  // 各期明细
+  const tr = sb.periods.map(x => `<tr><td>${x.d}</td><td>${x.n}</td>
+    <td class="${cls(x.long)}">${(x.long > 0 ? "+" : "") + fmtN(x.long)}%</td>
+    <td class="${cls(x.short)}">${(x.short > 0 ? "+" : "") + fmtN(x.short)}%</td>
+    <td class="${cls(x.bench)}">${(x.bench > 0 ? "+" : "") + fmtN(x.bench)}%</td>
+    <td class="${cls(x.ls)}"><b>${(x.ls > 0 ? "+" : "") + fmtN(x.ls)}%</b></td></tr>`).join("");
+  $("btTable").innerHTML = `<thead><tr><th>调仓日</th><th>建议池个股</th><th>做多Top10收益</th><th>做空Bottom10收益</th><th>全池基准</th><th>多空对冲(L/S)</th></tr></thead><tbody>${tr}</tbody>`;
 }
 
 /* ---------- 更新按钮 ---------- */
@@ -743,12 +745,7 @@ async function doUpdate() {
   }
   const logEl = $("updLog");
   if (logEl) { logEl.innerHTML = log.map(l => `<div>${l}</div>`).join(""); logEl.classList.add("open"); }
-  btn.disabled = false; btn.textContent = "更新";
-  {
-    const d = new Date(), p = n => String(n).padStart(2, "0");
-    const _s = document.querySelector("header .upd-stamp b");
-    if (_s) _s.textContent = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
-  }
+  btn.disabled = false; btn.textContent = "↻ 抓取最新数据";
 }
 
 /* ---------- nav 高亮 ---------- */
@@ -799,7 +796,7 @@ function initNav() {
     return;
   }
   // 南向数据页
-  ["showRatio", "showPrice", "showVal", "showFlow", "showOwn"].forEach(id => $(id).onchange = () => { renderChart(); saveState(); });
+  ["showRatio", "showPrice", "normPrice", "showVal", "showFlow", "showOwn"].forEach(id => $(id).onchange = () => { renderChart(); saveState(); });
   document.querySelectorAll('input[name="flowLvl"]').forEach(r => r.onchange = () => { renderFlow(); saveState(); });
   // 行业名称点击展开/收起成分股
   $("flowTable").addEventListener("click", e => {
@@ -811,11 +808,7 @@ function initNav() {
   });
   initStockInput(); initCategoryChecks(); initSliders();
   const restored = restoreState();
-  stateReady = true;
-  // 首次打开（无历史查询）默认加载 00700 腾讯控股，避免图表区空白
-  if (!restored && !picked.length && !sectorsSel.size && !industriesSel.size && metaFor("00700")) picked = ["00700"];
-  renderChips();
-  saveState();
+  stateReady = true; saveState();
   renderKPI(); renderChart(); renderFlow();
   if (restored) toast("已恢复上次的查询内容");
 })();
