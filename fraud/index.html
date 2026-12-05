@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>财报质量与造假风险筛查 · A股 / 港股 / 美股</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><a href="../index.html" style="color:#8fb2cd;text-decoration:none">← 研究终端</a> &nbsp;·&nbsp; FINANCIAL STATEMENT QUALITY SCREEN</div>
+    <h1>输入一个代码，看清它的报表</h1>
+    <p class="sub">A 股 / 港股 / 美股 · 实时抓取年报数据 · Beneish M-score、Piotroski F-score 与机器学习风险模型</p>
+    <div class="searchbar">
+      <input id="code" type="text" placeholder="600519 / 00700.HK / AAPL" autocomplete="off" spellcheck="false">
+      <button id="go">分析</button>
+    </div>
+    <div class="examples">
+      <span>试试：</span>
+      <a data-c="600519">600519 贵州茅台</a>
+      <a data-c="002174">002174 游族网络</a>
+      <a data-c="00700.HK">00700 腾讯控股</a>
+      <a data-c="0981.HK">0981 中芯国际</a>
+      <a data-c="AAPL">AAPL 苹果</a>
+      <a data-c="MAT">MAT 美泰</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="status" class="status hidden"></div>
+  <div id="result" class="hidden"></div>
+
+  <section id="intro" class="intro">
+    <h2>这套工具在做什么</h2>
+    <div class="cards3">
+      <div class="icard"><div class="n">01</div><h3>抓真实报表</h3><p>通过东方财富 F10 接口实时读取最近三期年报，统一三市场科目口径，不做本地缓存。</p></div>
+      <div class="icard"><div class="n">02</div><h3>两套经典评分</h3><p>Beneish M-score 识别盈余操纵迹象，Piotroski F-score 衡量基本面强弱，并与同行业、同市值区间的 5 家可比公司逐项对比。</p></div>
+      <div class="icard"><div class="n">03</div><h3>分市场训练的风险模型</h3><p>用三个市场各自的历史面板数据训练逻辑回归，M-score 与 F-score 作为特征参与建模，输出 0–100 的报表风险分。</p></div>
+    </div>
+    <div class="note">
+      <strong>先读这段：</strong>模型预测的是“下一年度出现亏损且经营现金流为负”的财务困境概率，属于报表异常的统计代理变量，<em>不等于司法认定的财务造假</em>。没有任何公开数据集覆盖三市场的造假认定，任何声称能直接算出“造假概率”的模型都值得怀疑。
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>数据来源：东方财富 F10（datacenter.eastmoney.com），页面加载时实时请求。M-score 阈值 −1.78 来自 Beneish (1999)，F-score 来自 Piotroski (2000)。</p>
+  <p>本工具用于研究与筛查，不构成投资建议。指标异常只是提问的起点，不是结论。</p>
+</footer>
+
+<script src="app.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
