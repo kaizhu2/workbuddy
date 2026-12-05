@@ -718,9 +718,23 @@
         .sort(function (a, b) { return b.sp - a.sp; }).slice(0, 3);
       var longs = flowStocks.filter(function (x) { return x.sec === s; })
         .sort(function (a, b) { return b.lp - a.lp; }).slice(0, 3);
-      var pairsF = [];
-      for (var k = 0; k < Math.min(longs.length, shorts.length); k++) {
-        var L2 = longs[k], S2 = shorts[k];
+      var pairsF = [], used = {};
+      /* 多腿与空腿各自按 LP / SP 取 Top3，但同一只股票在一个板块内只能出现一次：
+         SP 与 LP 共享「净做空流量 / 淡仓变动」两项（符号相反），极端标的会同时挤进
+         两侧榜单（例如 PING AN 既是最被做空、也是最多头压力），若按名次各自对拉，
+         会出现「自己做空自己」或「同一只股票既当多腿又当空腿」的伪配对。
+         这里按 SP 名次遍历空腿，为每个空腿挑一只 LP 最高、且全板块未被占用过的多腿。 */
+      for (var si = 0; si < shorts.length; si++) {
+        var S2 = shorts[si];
+        if (used[S2.code]) continue;
+        var L2 = null;
+        for (var li = 0; li < longs.length; li++) {
+          var cand = longs[li];
+          if (cand.code === S2.code || used[cand.code]) continue;
+          L2 = cand; break;
+        }
+        if (!L2) continue;
+        used[L2.code] = 1; used[S2.code] = 1;
         pairsF.push({
           lc: L2.code, ln: L2.name, lind: L2.ind, lsi: L2.si, ld2c: L2.d2c, lnsf: L2.nsf,
           lr20: L2.r20, lpe: L2.pe, lsb: L2.sb, ladv: L2.adv,
