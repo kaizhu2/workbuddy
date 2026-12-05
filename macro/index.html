@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
-<link rel="stylesheet" href="./styles.css?v=20261205f">
+<link rel="stylesheet" href="./styles.css?v=20261205g">
 <link rel="stylesheet" href="../common.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
 </head>
@@ -543,6 +543,11 @@
   <div class="sec-hd"><h2>股票投资建议</h2><span class="hint">方向 + 触发条件 + 失效条件</span></div>
   <div class="grid g4" id="stockSignals"></div>
 
+  <div class="sec-hd"><h2>宏观环境 → GICS 行业影响</h2><span class="hint">中美 11 个板块并排对照 · 规则引擎在实时读数上推演</span></div>
+  <div class="grid g2" id="stockSectors"></div>
+  <p class="sub" style="margin-top:-6px">每行给出宏观驱动逻辑（引用当前读数）与板块指数的动量确认（20 日 / 60 日 / 距 200 日线）。
+    中国用全指/申万行业指数、美国用 SPDR Select Sector ETF 作动量代理；部分行业含定性政策项（如集采），已单独注明。</p>
+
   <!-- ============ 中国 ============ -->
   <div class="sec-hd"><h2>中国 · 指数与情绪</h2><span class="hint">指数动量 → 估值风险溢价 → 杠杆与信用</span></div>
   <div class="grid g4" id="cnStockCards"></div>
@@ -712,7 +717,7 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261205f"></script>
+<script src="./app.js?v=20261205g"></script>
 <script src="../header.js"></script>
 <script>
 DeskHeader.init({ asof: "" });
