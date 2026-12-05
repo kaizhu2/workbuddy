@@ -40,10 +40,17 @@ button.ghost{background:#eef1f4;color:var(--ink)}
 .pickgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:820px){.pickgrid{grid-template-columns:1fr}}
 </style>
+<link rel="stylesheet" href="../common.css">
 </head>
 <body>
-<header><div class="hd"><a class="logo" href="./index.html"><i></i>HK RESEARCH DESK</a>
-<span class="mut" style="font-size:13px">CCASS 个股资金画像 · UBO 穿透 · 20 日走势模型</span></div></header>
+<header><div class="hd">
+  <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>CCASS 大户轨迹</span></a>
+  <nav>
+    <a href="./index.html">CCASS 终端</a>
+    <a class="on" href="#">个股分析</a>
+  </nav>
+  <div class="asof"><span>模型数据日 <b id="asof">—</b></span></div>
+</div></header>
 <div class="wrap">
 <h1>个股资金画像与走势模型</h1>
 <p class="mut" style="margin-top:0">输入港股代码（5 位）查询：近 5 年参与者逐日转移 + 当前持仓 → 机构族/UBO 穿透 → 模型打分与方向判断</p>
@@ -62,6 +69,7 @@ button.ghost{background:#eef1f4;color:var(--ink)}
 <section class="card" id="flows-sec"></section>
 </div>
 
+<section class="card" id="twostage-sec"></section>
 <section class="card" id="model-sec"></section>
 <section class="card" id="picks"></section>
 </div>
@@ -74,7 +82,8 @@ const num = v => (v==null||!isFinite(v))?"—":Number(v).toLocaleString();
 async function boot(){
   try{
     const r=await fetch("./stock_meta.json"); Object.assign(M,await r.json());
-    renderModel(); renderPicks();
+    document.getElementById("asof").textContent=(M.picks&&M.picks.asof)||"—";
+    renderTwoStage(); renderModel(); renderPicks();
   }catch(e){document.getElementById("status").textContent="元数据加载失败: "+e}
 }
 async function load(){
@@ -131,6 +140,37 @@ function renderStock(){
    `<h2>近 5 年逐日 CCASS 转移（最近 120 条，共 ${num(CUR.events.length)} 条）</h2>
     <div class="tblwrap"><table>${fh}</table></div>`;
 }
+let PICK_SRC="twostage";   // twostage | single
+function renderTwoStage(){
+  const t=M.twostage; if(!t){document.getElementById("twostage-sec").style.display="none";return}
+  const fl=t.first_layer["机构族"]||{};
+  const cmp=t.comparison||{};
+  const desc={"纯资金分":"仅资金分序列(无动量/市值)","资金分+控制":"资金分 + 20/60日动量 + 市值"};
+  const vn={"机构族|纯资金分":"机构族·纯资金分","机构族|资金分+控制":"机构族·+控制",
+            "具名参与者|纯资金分":"具名·纯资金分","具名参与者|资金分+控制":"具名·+控制"};
+  let ch=`<tr><th>券商系 / 机构族</th><th>历史冲击系数</th><th>含义</th></tr>`;
+  (fl.top||[]).slice(0,10).forEach(([k,v])=>{
+    const mean = v>0 ? "转入后偏多 / 转出后偏空" : "转入后偏空 / 转出后偏多";
+    ch+=`<tr><td>${k}</td><td class="mono ${v>=0?'pos':'neg'}">${v>0?'+':''}${v.toFixed(2)}</td><td class="mut">${mean}</td></tr>`;
+  });
+  let chtml=`<tr><th>第二层变体</th><th>IS-CV IC</th><th>OOS 排序IC</th><th>OOS多头超额</th><th>OOS空头超额</th></tr>`;
+  Object.entries(cmp).forEach(([k,v])=>{
+    const hi=k===t.chosen;
+    chtml+=`<tr${hi?' style="background:#fbf6e9"':''}><td>${vn[k]||k}${hi?' <span class="tag2 top">CV最优</span>':''}</td>`+
+      `<td class="mono">${v.cv_ic>=0?'+':''}${v.cv_ic.toFixed(3)}</td>`+
+      `<td class="mono ${v.oos_ic>=0?'pos':'neg'}">${v.oos_ic>=0?'+':''}${v.oos_ic.toFixed(3)}</td>`+
+      `<td class="mono pos">${fmtPct(v.oos_long_bp/100)}</td><td class="mono pos">${fmtPct(v.oos_short_bp/100)}</td></tr>`;
+  });
+  const op=t.oos_pure, b=t.baseline||{};
+  document.getElementById("twostage-sec").innerHTML=
+   `<h2>两阶段 stacked 模型：按你的思路实现</h2>
+    <p class="mut" style="margin-top:0">第一层按每个券商系/具名席位的历史「转入/转出 + 转移量 → 未来 20 日超额」学冲击系数，对每天每只股票的边际转移打一个 CCASS 资金分；第二层用过去一段时间的资金分序列（当日 / 5/10/20/60 日累计 / 动能 / 方向一致性）训练模型预测未来走势。超参只在样本内(2016–23)时序 CV 选择，样本外(2024–25)一次性评估，避免前视。</p>
+    <div class="note"><b>诚实的结论</b>：这套两阶段框架的样本外排序 IC 为 <b>${op.ic.toFixed(3)}</b>（多头组 +${(op.long.bp/100).toFixed(2)}%、空头组也 +${(op.short.bp/100).toFixed(2)}%，两者都跑赢等权基准），说明资金分序列<b>无法有效区分谁会跑赢</b>——和单层基线（IC ${(b.oos_ic||0).toFixed(3)}）一致，<b>CCASS 转移只能做多头增强，不能支撑独立排序/做空</b>。下列多空名单应理解为「资金流方向最强的候选」，不是收益预测。</div>
+    <div class="pickgrid">
+      <div><h3>第一层：券商系历史冲击系数（IS 学到）</h3><div class="tblwrap"><table>${ch}</table></div></div>
+      <div><h3>第二层：4 个变体 IS-CV / OOS 对比</h3><div class="tblwrap"><table>${chtml}</table></div></div>
+    </div>`;
+}
 function renderModel(){
   const m=M.model; if(!m)return;
   const o=m.oos;
@@ -154,13 +194,24 @@ function renderModel(){
     <div class="pickgrid"><div><h3>模型权重</h3><div class="tblwrap"><table>${ch}</table></div></div><div><h3>逐年多空表现</h3><div class="tblwrap"><table>${yh}</table></div></div></div>`;
 }
 function renderPicks(){
-  const p=M.picks; if(!p)return;
-  const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="document.getElementById('q').value='${x.code}';load();window.scrollTo({top:0,behavior:'smooth'})">${x.code}</a></td><td style="text-align:left">${x.name}</td><td class="mono">${x.mcap}亿</td><td class="mono ${x.score>=0?'pos':'neg'}">${x.score.toFixed(0)}</td><td class="mono ${x.net45>=0?'pos':'neg'}">${fmtPct(x.net45)}</td></tr>`;
-  let lh=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>得分</th><th>净变动</th></tr>`,sh=lh;
+  const ts=M.twostage_picks, single=M.picks;
+  const p = PICK_SRC==="twostage" ? ts : single;
+  if(!p)return;
+  const isTS=PICK_SRC==="twostage";
+  const extra=x=>isTS
+    ? `<td class="mono ${x.flow20>=0?'pos':'neg'}">${(x.flow20==null?"—":(x.flow20>=0?"+":"")+x.flow20.toFixed(2)+"%")}</td>`
+    : `<td class="mono ${(x.net45||0)>=0?'pos':'neg'}">${fmtPct(x.net45)}</td>`;
+  const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="document.getElementById('q').value='${x.code}';load();window.scrollTo({top:0,behavior:'smooth'})">${x.code}</a></td><td style="text-align:left">${x.name}${(x.tags||[]).map(t=>` <span class="tag2 warn">${t}</span>`).join("")}</td><td class="mono">${x.mcap}亿</td><td class="mono ${x.score>=0?'pos':'neg'}">${x.score.toFixed(0)}</td>${extra(x)}</tr>`;
+  const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>得分</th><th>${isTS?'20日资金流':'净变动'}</th></tr>`;
+  let lh=head,sh=head;
   p.longs.forEach((x,i)=>lh+=row(x,i)); p.shorts.forEach((x,i)=>sh+=row(x,i));
+  const sw=`<div style="display:flex;gap:6px;margin:10px 0 4px">
+    <button class="${isTS?'':'ghost'}" style="height:30px;font-size:12px;margin:0" onclick="PICK_SRC='twostage';renderPicks()">两阶段资金分模型</button>
+    <button class="${isTS?'ghost':''}" style="height:30px;font-size:12px;margin:0" onclick="PICK_SRC='single';renderPicks()">单层 Ridge 模型</button></div>`;
   document.getElementById("picks").innerHTML=
    `<h2>当前得分最看好 / 最看空（市值 &gt;50 亿，截至 ${p.asof}）</h2>
-    <p class="mut" style="margin-top:0">点击代码查看个股画像；看空名单允许做空，但模型回测显示空头腿不成立，务必配合对冲与严格风控。</p>
+    <p class="mut" style="margin-top:0">点击代码查看个股画像；看空名单允许做空，但两套模型回测均显示空头腿不成立，务必配合对冲与严格风控。</p>
+    ${sw}
     <div class="pickgrid"><div><h3><span class="badge b-long">最看好 TOP10</span></h3><div class="tblwrap"><table>${lh}</table></div></div>
     <div><h3><span class="badge b-short">最看空 TOP10 · 可做空</span></h3><div class="tblwrap"><table>${sh}</table></div></div></div>`;
 }
