@@ -57,7 +57,23 @@
     "Volume — Up/Down volume ratio":       0.0000
   };
 
-  var CAT_ORDER = ["趋势", "动量", "均值回归", "突破", "量能", "波动", "相对强弱"];
+  var CAT_ORDER = ["趋势", "动量", "均值回归", "突破", "量能", "波动", "相对强弱", "量价", "横截面"];
+
+  // ---- 量价/横截面因子（新模型 29 因子中的 10 项离线因子）--------------------
+  // 权重来自 panel/weights_v2.json；因子分来自训练快照 scores.json f_detail，
+  // 浏览器无法逐股复算（横截面需要全市场数据），显示时标注「快照」。
+  var W_OFF = {
+    "VP — Price-volume divergence (20D)": { w: 0.15996, cat: "量价", cn: "量价 — 量价背离（20日）" },
+    "VP — Volume surge (20D)":            { w: 0.14110, cat: "量价", cn: "量价 — 放量强度（20日）" },
+    "CS — Style rotation momentum":       { w: 0.14401, cat: "横截面", cn: "横截面 — 风格轮动动量" },
+    "CS — Sector momentum (20D)":         { w: 0.10930, cat: "横截面", cn: "横截面 — 板块动量（20日）" },
+    "CS — Size factor (cap percentile)":  { w: 0.03880, cat: "横截面", cn: "横截面 — 市值因子（市值分位）" },
+    "VP — Close location value (20D)":    { w: 0.03620, cat: "量价", cn: "量价 — 收盘位置（20日）" },
+    "VP — Amihud illiquidity (20D)":      { w: 0.01130, cat: "量价", cn: "量价 — Amihud 非流动性（20日）" },
+    "CS — Style rotation volatility":     { w: 0.00850, cat: "横截面", cn: "横截面 — 风格轮动波动" },
+    "VP — Turnover stability (60D)":      { w: 0.00110, cat: "量价", cn: "量价 — 换手稳定性（60日）" },
+    "CS — Cross-sectional momentum rank": { w: 0.00000, cat: "横截面", cn: "横截面 — 横截面动量排名" }
+  };
 
   // ---- 执行假设（与离线管线完全一致）--------------------------------------
   var EXEC = {
@@ -225,14 +241,35 @@
         name: E.CN[nm] || nm,
         raw: nm,
         cat: E.CAT_CN[catRaw] || catRaw,
-        w: rnd(w, 1),
+        w: rnd(w, 2),
+        wr: W_USE[nm] || 0,
+        src: "live",
         score: NUM(sc) ? rnd(sc, 3) : null,
         pctl: pctileOfLast(s),
         contrib: NUM(sc) ? rnd(sc * (W_USE[nm] || 0), 3) : null,
         state: !NUM(sc) ? "—" : sc > 0.15 ? "多" : sc < -0.15 ? "空" : "中"
       });
     }
-    cards.sort(function (a, b) { return b.w - a.w; });
+    // 量价/横截面因子（离线训练快照分）：池内股票才有 f_detail；权重>0 的快照因子一并展示，
+    // 与 19 项技术信号合成完整 29 因子视图
+    var fdetail = v2info && v2info.detail ? v2info.detail[meta.code] : null;
+    if (fdetail && v2Aligned) {
+      for (var onm in W_OFF) {
+        if (!Object.prototype.hasOwnProperty.call(W_OFF, onm)) continue;
+        if (onm === "Volume — MFI (14)") continue;          // 技术信号, 上方已实时计算
+        var om = W_OFF[onm];
+        var osv = fdetail[onm];
+        cards.push({
+          name: om.cn, raw: onm, cat: om.cat,
+          w: rnd(om.w * 100, 2), wr: om.w, src: "snap",
+          score: NUM(osv) ? rnd(osv, 3) : null,
+          pctl: null,
+          contrib: NUM(osv) ? rnd(osv * om.w, 3) : null,
+          state: !NUM(osv) ? "—" : osv > 0.15 ? "多" : osv < -0.15 ? "空" : "中"
+        });
+      }
+    }
+    cards.sort(function (a, b) { return b.wr - a.wr; });
 
     var compNow = comp[last];
     var compP = pctileOfLast(comp);
@@ -363,6 +400,14 @@
       comp: rnd(compNow, 4),
       score_model: v2Aligned ? "v2" : "fallback",
       f_detail: v2info && v2info.detail ? v2info.detail[meta.code] : null,
+      snap_asof: (v2info && v2info.asof) || null,
+      model: (function () {
+        var act = cards.filter(function (c) { return c.wr > 0; });
+        return { n_total: cards.length, n_active: act.length,
+                 n_live: act.filter(function (c) { return c.src === "live"; }).length,
+                 n_snap: act.filter(function (c) { return c.src === "snap"; }).length,
+                 n_snap_missing: act.filter(function (c) { return c.src === "snap" && c.score == null; }).length };
+      })(),
       comp_pctile: compP === null ? null : rnd(compP, 0),
       comp_20d_ago: last >= 20 ? rnd(comp[last - 20], 4) : null,
       comp_60d_ago: last >= 60 ? rnd(comp[last - 60], 4) : null,
@@ -514,6 +559,6 @@
     };
   }
 
-  root.LiveAnalyze = { analyse: analyse, W_AI: W_AI, EXEC: EXEC, CAT_ORDER: CAT_ORDER,
+  root.LiveAnalyze = { analyse: analyse, W_AI: W_AI, W_V2: W_V2, W_OFF: W_OFF, EXEC: EXEC, CAT_ORDER: CAT_ORDER,
                        IS_START: IS_START, IS_END: IS_END, HOLD_START: HOLD_START };
 })(typeof window !== "undefined" ? window : this);

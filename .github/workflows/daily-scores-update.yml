@@ -47,11 +47,15 @@ jobs:
       - name: Inject v2 model scores
         run: python3 technical/tools/inject_scores_v2.py
 
+      # 4) 重建新模型实盘台账（做多/多空双账户，开盘前按前一收盘信号生成当日动作）
+      - name: Build ledger.json
+        run: node technical/tools/build_ledger.js
+
       - name: Commit and push
         run: |
           git config user.name "weekly-scores-bot"
           git config user.email "weekly-scores-bot@users.noreply.github.com"
-          git add technical/scores.json technical/tools/pool.json
+          git add technical/scores.json technical/ledger.json technical/tools/pool.json
           if git diff --cached --quiet; then
             echo "无增量，跳过提交"
           else

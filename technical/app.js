@@ -125,6 +125,7 @@
               var v2info = V2.series ? {
                 dates: V2.series.dates,
                 series: V2.series.series,
+                asof: V2.series.asof || null,
                 detail: V2.detail || {}
               } : null;
               var r = A.analyse(meta.df, bc, meta, v2info);
@@ -230,14 +231,17 @@
       (d.comp_20d_ago > 0 ? "+" : "") + fmt(d.comp_20d_ago, 2) +
       " · 60 日前 " + (d.comp_60d_ago > 0 ? "+" : "") + fmt(d.comp_60d_ago, 2);
 
-    var up = d.cards.filter(function (c) { return c.score > 0.15; }).length;
-    var dn = d.cards.filter(function (c) { return c.score < -0.15; }).length;
+    var act = d.cards.filter(function (c) { return c.wr > 0; });
+    var up = act.filter(function (c) { return c.score != null && c.score > 0.15; }).length;
+    var dn = act.filter(function (c) { return c.score != null && c.score < -0.15; }).length;
+    var miss = act.filter(function (c) { return c.score == null; }).length;
     var trendBias = (d.ma20_dist > 0 && d.ma60_dist > 0) ? "站上 MA20 与 MA60"
       : (d.ma20_dist < 0 && d.ma60_dist < 0) ? "位于 MA20 与 MA60 下方" : "均线多空交织";
     var macdBias = d.macd_hist > 0 ? "MACD 柱为正" : "MACD 柱为负";
     $("vtext").innerHTML =
       "价格<b>" + trendBias + "</b>（MA20 " + pct(d.ma20_dist, 1) + "，MA60 " + pct(d.ma60_dist, 1) + "），" +
-      macdBias + "；19 项指标中看多 " + up + " 项、看空 " + dn + " 项、其余中性。综合评分 <b>" +
+      macdBias + "；新模型 29 因子中权重&gt;0 的 " + act.length + " 项里看多 " + up + " 项、看空 " + dn + " 项" +
+      (miss ? "、快照明细缺失 " + miss + " 项" : "") + "，其余中性。综合评分 <b>" +
       (v > 0 ? "+" : "") + v.toFixed(2) + "</b> 落在「" + d.state + "」区间。";
 
     var H = d.bt.HOLD || {}, LH = (d.btLS && d.btLS.HOLD) || {};
@@ -252,18 +256,22 @@
 
   // -------------------------------------------------------------- score rows
   function renderScores(d) {
-    var c = d.cards.filter(function (x) { return x.w > 0; });
-    var maxW = Math.max.apply(null, c.map(function (x) { return x.w; }));
+    // 新模型权重>0 的全部因子：技术信号实时计算，量价/横截面取训练快照分
+    var c = d.cards.filter(function (x) { return x.wr > 0; });
+    var maxW = Math.max.apply(null, c.map(function (x) { return x.wr; }));
     $("scores").innerHTML = c.map(function (x) {
-      var sc = Math.max(-1, Math.min(1, x.score || 0));
+      var snap = x.src === "snap";
+      var has = x.score != null;
+      var sc = has ? Math.max(-1, Math.min(1, x.score)) : 0;
       var wpx = Math.abs(sc) * 50;
-      var col = sc > 0.15 ? C.up : sc < -0.15 ? C.down : "#6b7580";
+      var col = has ? (sc > 0.15 ? C.up : sc < -0.15 ? C.down : "#6b7580") : "#6b7580";
       var left = sc >= 0 ? 50 : 50 - wpx;
       return '<div class="srow">' +
         '<div class="n">' + x.name + "<small>" + x.cat + " · 权重 " + x.w + "%" +
-        (x.w === maxW ? " · 最高" : "") + "</small></div>" +
-        '<div class="b"><i style="left:' + left + "%;width:" + wpx + "%;background:" + col + '"></i></div>' +
-        '<div class="v" style="color:' + col + '">' + (x.score > 0 ? "+" : "") + (x.score || 0).toFixed(2) + "</div>" +
+        (snap ? ' · <span style="color:var(--gold)">快照</span>' : "") +
+        (x.wr === maxW ? " · 最高" : "") + "</small></div>" +
+        '<div class="b"><i style="left:' + left + "%;width:" + wpx + "%;background:" + (has ? col : "transparent") + '"></i></div>' +
+        '<div class="v" style="color:' + col + '">' + (has ? (x.score > 0 ? "+" : "") + x.score.toFixed(2) : "—") + "</div>" +
         "</div>";
     }).join("");
   }
@@ -323,21 +331,26 @@
   function renderIndTable(d) {
     var c = d.cards;
     $("indtable").innerHTML =
-      "<thead><tr><th>指标</th><th>类别</th><th>权重%</th><th>信号分</th><th>历史分位</th>" +
+      "<thead><tr><th>指标</th><th>类别</th><th>来源</th><th>权重%</th><th>信号分</th><th>历史分位</th>" +
       "<th>加权贡献</th><th>方向</th></tr></thead><tbody>" +
       c.map(function (x) {
-        var tag = x.score > 0.15 ? "<span class='tag buy'>多</span>"
+        var tag = x.score == null ? "<span class='tag neu'>—</span>"
+          : x.score > 0.15 ? "<span class='tag buy'>多</span>"
           : x.score < -0.15 ? "<span class='tag sell'>空</span>"
           : "<span class='tag neu'>中</span>";
+        var src = x.src === "snap"
+          ? '<span class="tag ai" title="离线训练快照分">快照</span>'
+          : '<span class="tag ot" title="浏览器按日线实时计算">实时</span>';
         return "<tr><td>" + x.name + '</td><td style="text-align:left;color:var(--dim)">' + x.cat + "</td>" +
-          '<td class="num">' + (x.w || 0).toFixed(1) + "</td>" +
-          '<td class="num ' + cls(x.score) + '">' + (x.score > 0 ? "+" : "") + fmt(x.score, 2) + "</td>" +
+          "<td>" + src + "</td>" +
+          '<td class="num">' + (x.w || 0).toFixed(2) + "</td>" +
+          '<td class="num ' + cls(x.score) + '">' + (x.score == null ? "—" : (x.score > 0 ? "+" : "") + fmt(x.score, 2)) + "</td>" +
           '<td class="num">' + (x.pctl == null ? "—" : x.pctl.toFixed(0)) + "</td>" +
-          '<td class="num ' + cls(x.contrib) + '">' + (x.contrib > 0 ? "+" : "") + fmt(x.contrib, 2) + "</td>" +
+          '<td class="num ' + cls(x.contrib) + '">' + (x.contrib == null ? "—" : (x.contrib > 0 ? "+" : "") + fmt(x.contrib, 3)) + "</td>" +
           "<td>" + tag + "</td></tr>";
       }).join("") +
-      '<tr class="total"><td>合计</td><td></td>' +
-      '<td class="num">' + c.reduce(function (a, b) { return a + (b.w || 0); }, 0).toFixed(1) + "</td>" +
+      '<tr class="total"><td>合计（综合评分）</td><td></td><td></td>' +
+      '<td class="num">' + c.reduce(function (a, b) { return a + (b.w || 0); }, 0).toFixed(2) + "</td>" +
       '<td></td><td></td><td class="num ' + cls(d.comp) + '">' + (d.comp > 0 ? "+" : "") + fmt(d.comp, 2) + "</td><td></td></tr></tbody>";
   }
 
@@ -462,7 +475,7 @@
       "（5 日调仓、多空各 20%、8bp 成本）优化 Sharpe + IC + 5 折一致性。样本内 Sharpe 由等权 −0.42 提升至 <b>0.85</b>，" +
       "5 折全正；2025→ 样本外偏弱，提示过拟合风险。</li>" +
       "<li><b>本页评分</b>：" + (isV2
-        ? "直接采用该股在<b>得分排名页同一份新模型评分序列</b>（按日期对齐），并在下方列出 19 项技术信号的权重贡献；横截面/量价因子已计入综合评分。"
+        ? "直接采用该股在<b>得分排名页同一份新模型评分序列</b>（按日期对齐）；「当前指标评分」与「指标明细」列出<b>全部 29 因子</b>——技术信号在浏览器实时算分，量价/横截面因子为训练快照分（权重&gt;0 者全部展示）。"
         : "该股不在 242 只训练样本内，暂以 19 项技术信号的模型权重合成近似评分（横截面因子无法逐股复算）。") + "</li>" +
       "<li><b>口径说明</b>：综合评分是<b>全市场横向排名</b>信号（做多相对强的、回避相对弱的），与逐股择时不同；" +
       "回测表为按该评分在该股自身序列上的做多/多空表现，请把 Sharpe 与 IC 一并阅读。</li>" +

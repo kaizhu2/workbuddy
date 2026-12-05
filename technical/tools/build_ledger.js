@@ -1,0 +1,416 @@
+#!/usr/bin/env node
+/* ============================================================================
+ * technical/tools/build_ledger.js — 新模型(29因子)实盘台账离线构建
+ *
+ * 策略（与实时分析页「执行假设」同口径）：
+ *   - 信号：新模型每日横截面综合评分 comp（panel/v2_series.json，训练快照日之前为
+ *     离线管线真实序列；快照日之后为合成口径——技术信号实时算分 + 量价/横截面因子
+ *     冻结快照分，按权重合成，并用每只个股快照日前 60 日的偏差做水平校准）。
+ *   - 做多实盘(LO)：前一日收盘 评分>0 的股票，当日 (H+L+C)/3 均价开仓；
+ *     评分≤0 平仓。组合内等权。
+ *   - 多空实盘(LS)：评分>+0.10 做多、<−0.10 做空（多空两组各 50% 资金、组内等权）、
+ *     其间平仓。
+ *   - 成本：单边 8bp，按换手权重计提；先平后开。
+ *   - 只记实盘、不含历史回填：开账日 = 评分快照倒数第 3 个交易日（首批建仓），
+ *     之后每个交易日按前一收盘信号更新。
+ *
+ * 用法：node technical/tools/build_ledger.js   （CI 每天开盘前随 scores.json 一起重建）
+ * ==========================================================================*/
+"use strict";
+const path = require("path");
+const fs = require("fs");
+const DIR = path.join(__dirname, "..");
+global.window = {};
+require(path.join(DIR, "data.js"));
+require(path.join(DIR, "engine.js"));
+require(path.join(DIR, "analyze.js"));
+const LD = global.window.LiveData;
+const E = global.LiveEngine || global.window.LiveEngine;
+const A = global.window.LiveAnalyze;
+
+const OUT = path.join(DIR, "ledger.json");
+const V2 = JSON.parse(fs.readFileSync(path.join(DIR, "panel", "v2_series.json"), "utf8"));
+const PATCH = JSON.parse(fs.readFileSync(path.join(DIR, "panel", "scores_v2_patch.json"), "utf8")).patch;
+const SCORES = fs.existsSync(path.join(DIR, "scores.json"))
+  ? JSON.parse(fs.readFileSync(path.join(DIR, "scores.json"), "utf8")) : null;
+
+const N_BARS = 640;
+const CONC = 10;
+const COST = 8e-4;                 // 单边 8bp
+const LS_BAND = 0.10;
+const OVERLAP_N = 60;              // 合成口径的水平校准窗口
+const MAX_TRADES = 4000;           // 已平交易保留上限（最新优先）
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function NUM(x) { return typeof x === "number" && isFinite(x); }
+function fromISO(d, years) { const x = new Date(d); x.setFullYear(x.getFullYear() - years); return x.toISOString().slice(0, 10); }
+
+const NAMES = {};
+if (SCORES && SCORES.rows) SCORES.rows.forEach((r) => { NAMES[r.code] = r.name || r.code; });
+
+// ---- 因子权重（技术 = A.W_V2 的 19 项；离线 = A.W_OFF 的 10 项）-------------
+const TECH_W = {}; let TECH_W_SUM = 0;
+for (const k in A.W_V2) { TECH_W[k] = A.W_V2[k]; if (A.W_V2[k] > 0) TECH_W_SUM += A.W_V2[k]; }
+let OFF_W_SUM = 0;
+for (const k in A.W_OFF) if (A.W_OFF[k].w > 0) OFF_W_SUM += A.W_OFF[k].w;
+
+const CODES = Object.keys(V2.series);
+const V2_DATES = V2.dates;
+const ASOF = V2.asof;
+const V2_IDX = {}; V2_DATES.forEach((d, i) => { V2_IDX[d] = i; });
+console.log(`v2 series: ${CODES.length} stocks, ${V2_DATES.length} days, asof=${ASOF}`);
+
+// ---- 拉取 K 线并计算 19 项技术信号 -----------------------------------------
+async function mapConc(items, conc, fn) {
+  const results = new Array(items.length);
+  let cur = 0;
+  async function worker() { while (cur < items.length) { const i = cur++; results[i] = await fn(items[i], i); } }
+  await Promise.all(Array.from({ length: Math.min(conc, items.length) }, worker));
+  return results;
+}
+
+let benchDf = null;
+const STOCK = {};   // code -> {df, avg:{date:px}, close:{date:px}, sig:{name:[...]}, bias}
+let nFail = 0;
+
+async function buildOne(code) {
+  const sym = "hk" + code;
+  let rows = null;
+  for (let t = 0; t < 3 && !rows; t++) {
+    try { rows = await LD.fullHistory(sym, fromISO(new Date(), 3.6)); }
+    catch (e) { await sleep(800 * (t + 1)); }
+  }
+  if (!rows || !rows.length) throw new Error("no bars");
+  const df = LD.repair(rows.slice(-N_BARS));
+  if (df.n < 300) throw new Error("bars<300");
+  const benchClose = LD.alignBench(benchDf, df.index);
+  const o = E.prep(df, benchClose);
+  const sig = {};
+  for (const nm in E.SIGNALS) sig[nm] = E.scoreSeries(o, E.SIGNALS[nm][1]);
+  const avg = {}, close = {};
+  for (let i = 0; i < df.n; i++) {
+    const d = df.index[i];
+    if (NUM(df.high[i]) && NUM(df.low[i]) && NUM(df.close[i])) avg[d] = (df.high[i] + df.low[i] + df.close[i]) / 3;
+    if (NUM(df.close[i])) close[d] = df.close[i];
+  }
+  STOCK[code] = { df, sig, avg, close };
+}
+
+// ---- 合成评分（快照日之后）：技术实时 + 离线冻结，按权重合成 ---------------
+function fdOf(code) { return (PATCH[code] && PATCH[code].f_detail) || null; }
+
+function blendRaw(code, date) {
+  const st = STOCK[code];
+  if (!st) return null;
+  const di = st.df.index.indexOf(date);
+  if (di < 0) return null;
+  let num = 0, wsum = 0;
+  for (const nm in TECH_W) {
+    const w = TECH_W[nm];
+    if (!(w > 0)) continue;
+    const v = st.sig[nm][di];
+    if (!NUM(v)) return null;          // 技术信号缺失(数据太短等) → 该股当日不入信号集
+    num += v * w; wsum += w;
+  }
+  const fd = fdOf(code);
+  if (fd) {
+    for (const nm in A.W_OFF) {
+      const m = A.W_OFF[nm];
+      if (!(m.w > 0)) continue;
+      const v = fd[nm];
+      if (!NUM(v)) continue;           // 快照未含明细的因子跳过(分子分母同减)
+      num += v * m.w; wsum += m.w;
+    }
+  }
+  return wsum > 0 ? num / wsum : null;
+}
+
+function compAt(code, date) {
+  // 优先用离线真实序列
+  const vi = V2_IDX[date];
+  if (vi != null) {
+    const arr = V2.series[code];
+    if (arr && NUM(arr[vi])) return arr[vi];
+    return null;                        // 快照序列里有这一天但该股无值(上市晚等) → 不入集
+  }
+  // 快照日之后：合成口径 − 个股水平偏差校准
+  const st = STOCK[code];
+  if (!st) return null;
+  const b = blendRaw(code, date);
+  if (b == null) return null;
+  return b - (st.bias || 0);
+}
+
+function calibrate(code) {
+  const st = STOCK[code];
+  if (!st) return null;
+  const arr = V2.series[code];
+  if (!arr) return null;
+  const n = V2_DATES.length;
+  const diffs = [];
+  for (let k = Math.max(0, n - OVERLAP_N); k < n; k++) {
+    const d = V2_DATES[k];
+    if (!NUM(arr[k])) continue;
+    const b = blendRaw(code, d);
+    if (b == null) continue;
+    diffs.push(arr[k] - b);
+  }
+  if (diffs.length < 20) { st.bias = 0; return null; }
+  st.bias = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+  return st.bias;
+}
+
+// ---- 相关性校验（合成 vs 真实, 快照日前 60 日）-----------------------------
+function corr(a, b) {
+  const n = Math.min(a.length, b.length);
+  const xs = a.slice(a.length - n), ys = b.slice(b.length - n);
+  let mx = 0, my = 0, c = 0;
+  for (let i = 0; i < n; i++) { if (NUM(xs[i]) && NUM(ys[i])) { mx += xs[i]; my += ys[i]; c++; } }
+  if (c < 10) return null;
+  mx /= c; my /= c;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) {
+    if (!NUM(xs[i]) || !NUM(ys[i])) continue;
+    const dx = xs[i] - mx, dy = ys[i] - my;
+    sxy += dx * dy; sxx += dx * dx; syy += dy * dy;
+  }
+  return sxx && syy ? sxy / Math.sqrt(sxx * syy) : null;
+}
+
+// ---- 台账模拟 ---------------------------------------------------------------
+// 主日历 = v2 日期(≤asof) ∪ 基准(HSTECH)日期(>asof)
+function masterDates(benchDates) {
+  const out = V2_DATES.slice();
+  const set = new Set(V2_DATES);
+  for (const d of benchDates) if (!set.has(d) && d > ASOF) { out.push(d); set.add(d); }
+  return out.sort();
+}
+
+function simulate(acct, dates) {
+  // dates: 主日历; dates[0]=首个信号日, dates[1]=首个成交日
+  const dirOf = (v) => acct === "LO" ? (v > 0 ? 1 : 0) : (v > LS_BAND ? 1 : v < -LS_BAND ? -1 : 0);
+  const exitReason = { LO: { 0: "评分转负" }, LS: { 0: "评分回到中性带", "-1": "评分升出空头带", 1: "评分跌出多头带" } };
+  const nav = [{ d: dates[0], v: 1 }];
+  const rets = [];
+  const trades = [];
+  let held = {};           // code -> {dir, od, opx, j0, w}
+  for (let j = 1; j < dates.length; j++) {
+    const d = dates[j], dp = dates[j - 1];
+    // 1) 上一持仓区间 [dp均价, d均价] 的收益（持仓集合 = j-1 日调仓后的在场仓位）
+    let pr = 0;
+    {
+      const codes = Object.keys(held);
+      let s = 0, c = 0;
+      for (const cd of codes) {
+        const p = STOCK[cd]; if (!p) continue;
+        const a0 = p.avg[dp], a1 = p.avg[d];
+        if (!NUM(a0) || !NUM(a1) || a0 <= 0) continue;
+        let r = a1 / a0 - 1;
+        if (held[cd].dir === -1) r = -r;
+        s += r * held[cd].w; c++;
+      }
+      pr = s;              // 个别股缺价时权重缺口视为现金(收益0)
+    }
+    // 2) 当日 d 调仓（先平后开，按 d 日均价），基于 dp 收盘信号
+    //    先算全目标集, 再等权归一（分母=目标持仓总数, 含持续在场者）
+    const newHeld = {};
+    const weight = acct === "LO" ? 1 : 0.5;
+    let nLo = 0, nSh = 0;
+    for (const cd of CODES) {
+      const sig = compAt(cd, dp);
+      const p = STOCK[cd];
+      if (!p) continue;
+      if (!NUM(sig)) { if (held[cd]) { newHeld[cd] = held[cd]; nLo += held[cd].dir === 1 ? 1 : 0; nSh += held[cd].dir === -1 ? 1 : 0; } continue; }   // 信号缺失: 保留原仓
+      const want = dirOf(sig);
+      const px = p.avg[d];
+      const cur = held[cd];
+      if (want === 0) {
+        if (cur) {
+          trades.push({ a: acct, c: cd, n: NAMES[cd] || cd, dir: cur.dir === 1 ? "多" : "空",
+            od: cur.od, opx: +cur.opx.toFixed(3), xd: d, xpx: +px.toFixed(3),
+            ret: +((cur.dir === 1 ? (px / cur.opx - 1) : (1 - px / cur.opx)) * 100).toFixed(2),
+            days: j - cur.j0, why: exitReason[acct][String(cur.dir)] });
+        }
+        continue;
+      }
+      if (!NUM(px)) { if (cur) { newHeld[cd] = cur; nLo += cur.dir === 1 ? 1 : 0; nSh += cur.dir === -1 ? 1 : 0; } continue; }              // 缺价: 保留原仓
+      if (cur && cur.dir === want) { newHeld[cd] = cur; nLo += want === 1 ? 1 : 0; nSh += want === -1 ? 1 : 0; continue; }   // 持续在场
+      if (cur && cur.dir !== want) {
+        trades.push({ a: acct, c: cd, n: NAMES[cd] || cd, dir: cur.dir === 1 ? "多" : "空",
+          od: cur.od, opx: +cur.opx.toFixed(3), xd: d, xpx: +px.toFixed(3),
+          ret: +((cur.dir === 1 ? (px / cur.opx - 1) : (1 - px / cur.opx)) * 100).toFixed(2),
+          days: j - cur.j0, why: exitReason[acct][String(cur.dir)] });
+      }
+      newHeld[cd] = { dir: want, od: d, opx: px, j0: j, w: 0 };
+      nLo += want === 1 ? 1 : 0; nSh += want === -1 ? 1 : 0;
+    }
+    // 3) 等权归一 + 换手成本
+    let turn = 0;
+    for (const cd of CODES) {
+      let nw = 0;
+      if (newHeld[cd]) nw = newHeld[cd].dir === 1 ? weight / Math.max(1, nLo) : weight / Math.max(1, nSh);
+      const ow = held[cd] ? held[cd].w : 0;
+      turn += Math.abs(nw - ow);
+      if (newHeld[cd]) newHeld[cd].w = nw;
+    }
+    const dayRet = pr - turn * COST;
+    rets.push(dayRet);
+    nav.push({ d, v: +(nav[nav.length - 1].v * (1 + dayRet)).toFixed(6) });
+    held = newHeld;
+  }
+  return { nav, rets, trades, held };
+}
+
+function statsOf(nav, rets, trades, held) {
+  const cum = (nav[nav.length - 1].v - 1) * 100;
+  const days = rets.length;
+  const years = days / 244;
+  const ann = years > 0 && nav[0].v > 0 ? (Math.pow(nav[nav.length - 1].v, 1 / years) - 1) * 100 : null;
+  const mean = rets.reduce((a, b) => a + b, 0) / Math.max(1, rets.length);
+  const sd = rets.length > 1 ? Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / (rets.length - 1)) : null;
+  const sharpe = sd ? mean / sd * Math.sqrt(244) : null;
+  let peak = -1, mdd = 0;
+  for (const x of nav) { peak = Math.max(peak, x.v); if (peak > 0) mdd = Math.max(mdd, (peak - x.v) / peak); }
+  const closed = trades.length;
+  const wins = trades.filter(t => t.ret > 0).length;
+  const heldCodes = Object.keys(held);
+  let unreal = 0, wsum = 0, best = null, worst = null;
+  const lastD = nav[nav.length - 1].d;
+  for (const cd of heldCodes) {
+    const p = STOCK[cd]; if (!p) continue;
+    const px = p.close[lastD] || p.avg[lastD];
+    if (!NUM(px)) continue;
+    const h = held[cd];
+    const r = h.dir === 1 ? (px / h.opx - 1) : (1 - px / h.opx);
+    unreal += r * h.w; wsum += h.w;
+    best = best == null ? r : Math.max(best, r);
+    worst = worst == null ? r : Math.min(worst, r);
+  }
+  const retsT = trades.map(t => t.ret);
+  retsT.sort((a, b) => a - b);
+  return {
+    cum: +cum.toFixed(2), ann: ann == null ? null : +ann.toFixed(2),
+    sharpe: sharpe == null ? null : +sharpe.toFixed(2), mdd: +(mdd * 100).toFixed(2),
+    days, n_closed: closed, win_rate: closed ? +(wins / closed * 100).toFixed(1) : null,
+    avg_ret: closed ? +(trades.reduce((a, b) => a + b.ret, 0) / closed).toFixed(2) : null,
+    med_ret: retsT.length ? retsT[Math.floor(retsT.length / 2)] : null,
+    avg_hold: closed ? +(trades.reduce((a, b) => a + b.days, 0) / closed).toFixed(1) : null,
+    n_open: heldCodes.length,
+    unreal: wsum ? +(unreal * 100).toFixed(2) : 0,
+    gross: +(wsum * 100).toFixed(0),
+    best: best == null ? null : +(best * 100).toFixed(2),
+    worst: worst == null ? null : +(worst * 100).toFixed(2)
+  };
+}
+
+// ---- 主流程 -----------------------------------------------------------------
+(async () => {
+  const t0 = Date.now();
+  console.log("fetching benchmark (HSTECH) …");
+  benchDf = await LD.bench();
+  console.log(`fetching klines for ${CODES.length} stocks (conc=${CONC}) …`);
+  await mapConc(CODES, CONC, async (code) => {
+    try { await buildOne(code); } catch (e) { nFail++; }
+  });
+  console.log(`klines ok: ${CODES.length - nFail}/${CODES.length} (fail ${nFail})`);
+
+  // 校准 + 校验
+  let cors = [];
+  for (const code of CODES) {
+    calibrate(code);
+    const st = STOCK[code];
+    if (!st || !V2.series[code]) continue;
+    const n = V2_DATES.length;
+    const act = [], blend = [];
+    for (let k = Math.max(0, n - OVERLAP_N); k < n; k++) {
+      if (!NUM(V2.series[code][k])) continue;
+      const b = blendRaw(code, V2_DATES[k]);
+      if (b == null) continue;
+      act.push(V2.series[code][k]); blend.push(b - (st.bias || 0));
+    }
+    if (act.length >= 20) { const c = corr(act, blend); if (c != null) cors.push(c); }
+  }
+  const corrMean = cors.length ? +(cors.reduce((a, b) => a + b, 0) / cors.length).toFixed(3) : null;
+  console.log(`blend calibration: corr(mean)=${corrMean} over ${cors.length} stocks`);
+
+  const bdates = benchDf.index;
+  const M = masterDates(bdates);
+  // 开账: 首个信号日 = 倒数第 3 个可用交易日
+  const startIdx = M.length - 3;
+  const win = M.slice(Math.max(0, startIdx));
+  console.log(`ledger window: ${win[0]} → ${win[win.length - 1]} (${win.length} days)`);
+
+  const lo = simulate("LO", win);
+  const ls = simulate("LS", win);
+  const keep = (t) => t.slice(-MAX_TRADES);
+  const loTrades = keep(lo.trades), lsTrades = keep(ls.trades);
+
+  // 当前持仓 + 下次更新预览（最新收盘信号）
+  const lastD = win[win.length - 1];
+  function openView(acct, held) {
+    const out = [];
+    for (const cd of Object.keys(held)) {
+      const h = held[cd];
+      const p = STOCK[cd]; if (!p) continue;
+      const px = p.close[lastD] || p.avg[lastD];
+      const unrl = NUM(px) ? +((h.dir === 1 ? (px / h.opx - 1) : (1 - px / h.opx)) * 100).toFixed(2) : null;
+      const sig = compAt(cd, lastD);
+      out.push({ a: acct, c: cd, n: NAMES[cd] || cd, dir: h.dir === 1 ? "多" : "空", od: h.od,
+        opx: +h.opx.toFixed(3), px: NUM(px) ? +px.toFixed(2) : null, unrl, w: +(h.w * 100).toFixed(2),
+        sig: NUM(sig) ? +sig.toFixed(4) : null });
+    }
+    out.sort((x, y) => y.w - x.w);
+    return out;
+  }
+  function preview(acct, held) {
+    // 下一交易日动作: 以最新收盘信号对比当前在场
+    const open = [], close = [];
+    for (const cd of CODES) {
+      const sig = compAt(cd, lastD);
+      if (!NUM(sig)) continue;
+      const p = STOCK[cd]; if (!p) continue;
+      const dirOf = acct === "LO" ? (sig > 0 ? 1 : 0) : (sig > LS_BAND ? 1 : sig < -LS_BAND ? -1 : 0);
+      const cur = held[cd];
+      if (dirOf === 0 && cur) close.push({ c: cd, n: NAMES[cd] || cd, dir: cur.dir === 1 ? "多" : "空", sig: +sig.toFixed(4) });
+      if (dirOf !== 0 && (!cur || cur.dir !== dirOf)) open.push({ c: cd, n: NAMES[cd] || cd, dir: dirOf === 1 ? "多" : "空", sig: +sig.toFixed(4) });
+    }
+    return { signal_date: lastD, exec_note: "下一交易日开盘前执行，按当日 (H+L+C)/3 均价成交", open, close };
+  }
+
+  const ledger = {
+    version: 1,
+    generated: new Date().toISOString().replace("T", " ").slice(0, 16),
+    signal_source: "新模型(29因子)每日横截面评分 panel/v2_series.json",
+    signal_asof: ASOF,
+    ext_note: `快照日(${ASOF})之后为合成口径：19 项技术信号实时算分 + 量价/横截面因子冻结快照分按权重合成，并用快照前 ${OVERLAP_N} 日的个股水平偏差校准（校准后合成序列与真实序列的相关系数均值 ${corrMean}）。`,
+    start_date: win[0],
+    first_batch: win[1] || win[0],
+    pool: CODES.length,
+    cost_bp: 8,
+    accounts: {
+      LO: { nav: lo.nav, stats: statsOf(lo.nav, lo.rets, loTrades, lo.held) },
+      LS: { nav: ls.nav, stats: statsOf(ls.nav, ls.rets, lsTrades, ls.held) }
+    },
+    trades: { LO: loTrades, LS: lsTrades },
+    open: { LO: openView("LO", lo.held), LS: openView("LS", ls.held) },
+    next: { LO: preview("LO", lo.held), LS: preview("LS", ls.held) }
+  };
+  // 基准曲线（HSTECH 收盘归一）
+  (function () {
+    let base = null;
+    const arr = [];
+    for (const d of bdates) {
+      if (d < win[0]) continue;
+      const c = benchDf.close[bdates.indexOf(d)];
+      if (!NUM(c)) continue;
+      if (base == null) base = c;
+      arr.push({ d, v: +(c / base).toFixed(4) });
+    }
+    ledger.bench = arr;
+  })();
+
+  fs.writeFileSync(OUT, JSON.stringify(ledger, null, 1));
+  console.log(`saved ledger.json: LO cum=${ledger.accounts.LO.stats.cum}% (open ${ledger.accounts.LO.stats.n_open}), ` +
+    `LS cum=${ledger.accounts.LS.stats.cum}% (open ${ledger.accounts.LS.stats.n_open}), ` +
+    `trades LO=${loTrades.length}/LS=${lsTrades.length}, ${(Date.now() - t0) / 1000}s`);
+})().catch((e) => { console.error("FATAL", e); process.exit(1); });
