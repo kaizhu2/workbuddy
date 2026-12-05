@@ -7,7 +7,7 @@ const LS_KEY = "lockup_data_v1";
 const DAY = 86400000;
 
 let DATA = null;
-let mktFilter = "all", catFilter = "all";
+let mktFilter = "all", catFilter = "all", pastMkt = "all";
 let sortKey = "date", sortDir = 1;
 let lastRenderDate = null;
 
@@ -105,6 +105,7 @@ function render(){
   renderWeek(week);
   renderTable(horizon);
   renderChart(horizon);
+  renderPast();
 }
 
 function addDaysISO(isoStr, n){ const d = new Date(isoStr+"T00:00:00"); d.setDate(d.getDate()+n); return iso(d); }
@@ -146,6 +147,8 @@ function filtered(){
 function renderTable(evs){
   const rows = filtered();
   if(!rows.length){ $("mainRows").innerHTML = `<tr><td colspan="9" class="empty">当前筛选条件下无解禁事件</td></tr>`; return; }
+  const mc = $("mainCount");
+  if(mc) mc.textContent = `共 ${rows.length} 条 · 表格区域可上下滚动查看全部，表头保持吸顶`;
   $("mainRows").innerHTML = rows.map(e=>{
     const cat = catKeyOf(e);
     const typCls = {ipo_corner:"corner",ipo_holder:"holder",pe_place:"place",incentive:"incentive",other:"",mixed:""}[cat]||"";
@@ -163,7 +166,57 @@ function renderTable(evs){
   }).join("");
 }
 
-/* ---------- chart ---------- */
+/* ---------- 过去一个月解禁 · 走势复盘 ---------- */
+function sparkSVG(spark, lockDate, w, h){
+  if(!spark || spark.length < 2) return `<span style="color:var(--ink3);font-size:11px">暂无走势</span>`;
+  const pad = 3;
+  const cs = spark.map(p=>p[1]);
+  const mn = Math.min(...cs), mx = Math.max(...cs);
+  const X = i => pad + i*(w-2*pad)/(spark.length-1);
+  const Y = v => mx===mn ? h/2 : (h-pad) - (v-mn)/(mx-mn)*(h-2*pad);
+  const pts = spark.map((p,i)=>X(i).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ");
+  const up = cs[cs.length-1] >= cs[0];
+  const col = up ? "var(--up)" : "var(--down)";
+  const li = spark.findIndex(p=>p[0] >= lockDate);
+  const mark = li>=0 ? `<line x1="${X(li).toFixed(1)}" y1="1" x2="${X(li).toFixed(1)}" y2="${h-1}" stroke="#a9812f" stroke-width="1" stroke-dasharray="2 2"/>` : "";
+  const dot = `<circle cx="${X(spark.length-1).toFixed(1)}" cy="${Y(cs[cs.length-1]).toFixed(1)}" r="1.9" fill="${col}"/>`;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="vertical-align:middle;display:block">
+    ${mark}<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>${dot}</svg>`;
+}
+
+function renderPast(){
+  const box = $("pastRows"); if(!box) return;
+  const t = todayISO(), from = addDaysISO(t, -31);
+  $("pastRange").textContent = `${from} → ${t}`;
+  let evs = allEvents().filter(e=>e.date < t && e.date >= from);
+  if(pastMkt !== "all") evs = evs.filter(e=>e.marketGroup === pastMkt);
+  evs.sort((a,b)=> a.date < b.date ? 1 : a.date > b.date ? -1 : (b.mcapWan||0)-(a.mcapWan||0));
+  if(!evs.length){ box.innerHTML = `<tr><td colspan="7" class="empty">过去一个月无解禁记录</td></tr>`; return; }
+  const pc = $("pastCount");
+  if(pc) pc.textContent = `共 ${evs.length} 条 · 近 45 个交易日收盘走势，金色虚线为解禁日`;
+  box.innerHTML = evs.map(e=>{
+    const cat = catKeyOf(e);
+    const typCls = {ipo_corner:"corner",ipo_holder:"holder",pe_place:"place",incentive:"incentive",other:"",mixed:""}[cat]||"";
+    let ret = e.retLock;
+    if(ret == null && e.spark && e.spark.length > 1){
+      const li = e.spark.findIndex(p=>p[0] >= e.date);
+      if(li >= 0) ret = (e.spark[e.spark.length-1][1] / e.spark[li][1] - 1) * 100;
+    }
+    const retTxt = ret==null ? `<span style="color:var(--ink3)">—</span>`
+      : `<b class="${ret>=0?'up':'down'}">${ret>=0?"+":""}${ret.toFixed(1)}%</b>`;
+    const days = -daysUntil(e.date);
+    return `<tr>
+      <td>${e.date} <span class="cd cool">${days===0?"今日":days+"天前"}</span></td>
+      <td><span class="mtag ${e.marketGroup}">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]}</span></td>
+      <td><b>${e.name||e.code}</b> <span style="color:var(--ink3)">${e.code}</span></td>
+      <td><span class="ttag ${typCls}">${e.cat||CAT_NAME[cat]}</span></td>
+      <td>${e.mcapWan!=null?currencyOf(e)+fmtNum(cnYi(e.mcapWan),1)+"亿":"—"}</td>
+      <td>${retTxt}</td>
+      <td style="text-align:left">${sparkSVG(e.spark, e.date, 170, 40)}</td>
+    </tr>`;
+  }).join("");
+}
+
 let chart = null;
 function renderChart(evs){
   const el = $("calChart");
@@ -198,6 +251,7 @@ function renderChart(evs){
   });
 }
 
+/* ---------- chart ---------- */
 /* ---------- interactions ---------- */
 $("mktChips").addEventListener("click", e=>{
   const b = e.target.closest(".chip"); if(!b) return;
@@ -208,6 +262,12 @@ $("catChips").addEventListener("click", e=>{
   const b = e.target.closest(".chip"); if(!b) return;
   [...$("catChips").children].forEach(x=>x.classList.remove("on")); b.classList.add("on");
   catFilter = b.dataset.cat; render();
+});
+const _pc = $("pastChips");
+if(_pc) _pc.addEventListener("click", e=>{
+  const b = e.target.closest(".chip"); if(!b) return;
+  [..._pc.children].forEach(x=>x.classList.remove("on")); b.classList.add("on");
+  pastMkt = b.dataset.mkt; renderPast();
 });
 document.querySelectorAll("th.sortable").forEach(th=>{
   th.addEventListener("click", ()=>{

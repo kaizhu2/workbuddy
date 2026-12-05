@@ -61,7 +61,7 @@
       </div>
       <div id="calChart" style="height:240px;margin:14px 0 4px"></div>
       <p class="psub" style="margin:0 0 10px">按日解禁市值（折算为亿元人民币：港币×0.92、美元×7.10，仅为量级参考）。悬停查看明细。</p>
-      <div class="tw">
+      <div class="tw twscroll">
         <table class="itab" id="mainTable">
           <thead><tr>
             <th data-sort="date" class="sortable on">解禁日 / 倒计时</th>
@@ -77,11 +77,40 @@
           <tbody id="mainRows"></tbody>
         </table>
       </div>
+      <p class="psub" id="mainCount" style="margin:8px 0 0"></p>
+    </div>
+  </section>
+
+  <section id="past">
+    <div class="sh"><span class="en">03 / Past Month</span><h2>过去一个月解禁 · 走势复盘</h2><div class="line"></div></div>
+    <p class="sub">近 <b id="pastRange">—</b> 已解禁的标的（按解禁日倒序），右侧为<b>解禁日至今的日收盘走势</b>（金色虚线为解禁日），<b class="up">红涨绿跌</b>；「解禁后涨跌」＝解禁日收盘 → 最新收盘。</p>
+    <div class="panel pad">
+      <div class="chips" id="pastChips">
+        <button class="chip sm on" data-mkt="all">全部市场</button>
+        <button class="chip sm" data-mkt="a">A股</button>
+        <button class="chip sm" data-mkt="hk">港股</button>
+        <button class="chip sm" data-mkt="us">美股</button>
+      </div>
+      <div class="tw" style="max-height:560px;overflow-y:auto;margin-top:10px">
+        <table class="itab" id="pastTable">
+          <thead><tr>
+            <th>解禁日</th>
+            <th>市场</th>
+            <th>标的</th>
+            <th>解禁类型</th>
+            <th>解禁市值</th>
+            <th>解禁后涨跌</th>
+            <th style="text-align:left">走势（近45个交易日）</th>
+          </tr></thead>
+          <tbody id="pastRows"></tbody>
+        </table>
+      </div>
+      <p class="psub" id="pastCount" style="margin:8px 0 0"></p>
     </div>
   </section>
 
   <section id="rule">
-    <div class="sh"><span class="en">03 / Methodology</span><h2>三类解禁的口径与数据源</h2><div class="line"></div></div>
+    <div class="sh"><span class="en">04 / Methodology</span><h2>三类解禁的口径与数据源</h2><div class="line"></div></div>
     <div class="grid2">
       <div class="panel pad">
         <p class="ptitle">A股 · 创业板指 + 科创50 成分股</p>
@@ -127,6 +156,7 @@
       <div>
         <h4>口径速查</h4>
         <p><b>一周内解禁：</b>今天 → 今天+7 天，页面顶部高亮区。<b>2 个月：</b>今天 → 今天+60 天，下方日历表全部列出。</p>
+        <p><b>过去一个月复盘：</b>今天−31 天 → 今天的已解禁标的，附「解禁日收盘→最新收盘」涨跌幅与近 45 个交易日收盘走势（金色虚线＝解禁日）。</p>
         <p><b>倒计时：</b>以访问设备本地日期计算，跨天自动更新；<b>T+0</b> 显示「今日解禁」。</p>
         <p><b>市值口径：</b>A股解禁市值为人民币；港股为港元（按 H 股价格×解禁股数）；美股为美元。图表折算人民币仅为量级参考。</p>
         <p><b>数据源：</b>东方财富限售解禁明细 · 深交所港股通名单 · 东财港股 F10 · 腾讯财经行情 · stockanalysis.com · 招股书/上市公告人工校准。</p>

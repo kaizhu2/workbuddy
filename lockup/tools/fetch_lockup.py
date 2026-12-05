@@ -87,10 +87,10 @@ def map_type(typ):
     cat_key = "mixed" if len(keys) > 1 else (list(keys)[0] if keys else "other")
     return cat, cat_key
 
-def get_a_lift(codes, days):
-    """拉取未来 days 天全市场解禁, 本地过滤成分股; 返回 [{code,name,date,cat,cat_key,shares_wan,ratio_total,ratio_float,mcap_wan,price}]"""
+def get_a_lift(codes, days, back=31):
+    """拉取过去 back 天 + 未来 days 天全市场解禁, 本地过滤成分股; 返回 [{code,name,date,cat,cat_key,shares_wan,ratio_total,ratio_float,mcap_wan,price}]"""
     today = dt.date.today()
-    filt = f"(FREE_DATE>'{today - dt.timedelta(days=1)}')(FREE_DATE<'{today + dt.timedelta(days=days)}')"
+    filt = f"(FREE_DATE>'{today - dt.timedelta(days=back)}')(FREE_DATE<'{today + dt.timedelta(days=days)}')"
     rows, pn = [], 1
     while True:
         for attempt in range(3):
@@ -225,7 +225,7 @@ def get_hk_total_shares(codes):
         save_cache("hk_total_shares.json", c)
     return c
 
-def get_hk_lockups(ggt, listing, quotes, days, official=None):
+def get_hk_lockups(ggt, listing, quotes, days, official=None, back=31):
     """港股解禁事件, 优先级: 披露易官方禁售承诺(精确) > 人工校准 > 规则推算(+6/12个月)"""
     manual = load_cache("hk_manual.json", 3650) or {}
     official = official or {}
@@ -244,7 +244,7 @@ def get_hk_lockups(ggt, listing, quotes, days, official=None):
         if off and off.get("events"):
             for oe in off["events"]:
                 try:
-                    if not (today - dt.timedelta(days=5) <= dt.date.fromisoformat(oe["date"]) <= today + dt.timedelta(days=days)):
+                    if not (today - dt.timedelta(days=back) <= dt.date.fromisoformat(oe["date"]) <= today + dt.timedelta(days=days)):
                         continue
                 except Exception:
                     continue
@@ -273,7 +273,7 @@ def get_hk_lockups(ggt, listing, quotes, days, official=None):
             continue
         for offset, cat, cat_key in ((6, "IPO基石投资者解禁", "ipo_corner"), (12, "控股股东/PE股东解禁", "ipo_holder")):
             ed = add_months(ld_, offset)
-            if not (today - dt.timedelta(days=5) <= ed <= today + dt.timedelta(days=days)):
+            if not (today - dt.timedelta(days=back) <= ed <= today + dt.timedelta(days=days)):
                 continue
             e = {
                 "code": code, "name": name, "date": ed.isoformat(), "listDate": ld,
@@ -324,14 +324,14 @@ def get_us_quotes(tickers):
     save_cache("us_quotes.json", c)
     return c
 
-def get_us_lockups(quotes, days):
+def get_us_lockups(quotes, days, back=31):
     manual = load_cache("us_manual.json", 3650) or {}
     today = dt.date.today()
     evs = []
     for t, m in manual.items():
         for e in m.get("events", []):
             ed = dt.date.fromisoformat(e["date"])
-            if today - dt.timedelta(days=5) <= ed <= today + dt.timedelta(days=days):
+            if today - dt.timedelta(days=back) <= ed <= today + dt.timedelta(days=days):
                 q = quotes.get(t, {})
                 evs.append({
                     "code": t, "name": m.get("name", t), "date": e["date"], "cat": e["cat"], "catKey": e.get("catKey", "other"),
@@ -361,10 +361,93 @@ def fill_missing_ratios(evs, hk_total_shares=None):
         if total_shares > 0:
             r["ratioTotal"] = round(min(r["sharesWan"] * 1e4 / total_shares * 100, 100), 2)
 
+# ---------------- 走势迷你图(过去一个月解禁股票) ----------------
+KLINE_UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36",
+            "Referer": "https://gu.qq.com/"}
+
+
+def _spark_sina(sym, n=50):
+    """A股日K(新浪, 不复权)"""
+    try:
+        r = requests.get("https://quotes.sina.com.cn/cn/api/jsonp_v2.php/var%20_=/CN_MarketDataService.getKLineData",
+                         params={"symbol": sym, "scale": 240, "ma": "no", "datalen": n},
+                         headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn/"}, timeout=20).text
+        m = re.search(r"\((\[.*\])\)", r, re.S)
+        if not m:
+            return []
+        return [{"d": a["day"], "c": float(a["close"])} for a in json.loads(m.group(1))]
+    except Exception:
+        return []
+
+
+def _spark_tencent(sym, n=50):
+    """港股/美股日K(腾讯前复权)"""
+    try:
+        r = requests.get("https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get",
+                         params={"param": f"{sym},day,,,{n},qfq"}, headers=KLINE_UA, timeout=20)
+        if r.text.lstrip().startswith("<"):        # 反爬挑战页
+            return []
+        d = (r.json().get("data") or {}).get(sym, {})
+        arr = d.get("qfqday") or d.get("day") or []
+        return [{"d": x[0], "c": float(x[2])} for x in arr]
+    except Exception:
+        return []
+
+
+def _spark_sa(t, n=50):
+    """美股兜底: stockanalysis.com 历史日K"""
+    try:
+        r = requests.get(f"https://stockanalysis.com/api/symbol/s/{t}/history",
+                         params={"range": "6M", "period": "Daily"},
+                         headers={"User-Agent": "Mozilla/5.0 Chrome/126", "Referer": "https://stockanalysis.com/"}, timeout=20)
+        data = ((r.json() or {}).get("data")) or []
+        out = [{"d": x["t"], "c": float(x.get("a") or x["c"])} for x in data if x.get("t") and x.get("c")]
+        out.sort(key=lambda x: x["d"])
+        return out[-n:]
+    except Exception:
+        return []
+
+
+def attach_sparks(evs, back=31, n=45):
+    """为过去一个月内已解禁的股票补充: 近 n 个交易日收盘序列 + 解禁日至今涨跌幅"""
+    today = dt.date.today()
+    t0 = today.isoformat()
+    lo = (today - dt.timedelta(days=back)).isoformat()
+    def _m(e):
+        return "a" if e.get("market") in ("a", "cyb", "kcb") else e.get("market")
+    todo = {}
+    for e in evs:
+        if lo <= e["date"] < t0:
+            todo.setdefault((_m(e), e["code"]), None)
+    if not todo:
+        return evs
+    for (mkt, code) in list(todo.keys()):
+        if mkt == "a":
+            sym = ("sz" if code[0] in "03" else "sh") + code
+            rows = _spark_sina(sym, n + 10)
+        elif mkt == "hk":
+            rows = _spark_tencent("hk" + code, n + 10)
+        else:
+            rows = _spark_tencent("us" + code + ".OQ", n + 10) or _spark_tencent("us" + code + ".N", n + 10) or _spark_sa(code, n + 10)
+        todo[(mkt, code)] = rows[-n:] if rows else []
+    for e in evs:
+        rows = todo.get((_m(e), e["code"]))
+        if not rows:
+            continue
+        e["spark"] = [[r["d"], round(r["c"], 2)] for r in rows]
+        # 解禁日(或之后首个交易日)收盘 → 最新收盘
+        i = next((k for k, r in enumerate(rows) if r["d"] >= e["date"]), None)
+        if i is not None and rows[-1]["c"]:
+            e["px0"] = round(rows[i]["c"], 2)
+            e["retLock"] = round((rows[-1]["c"] / rows[i]["c"] - 1) * 100, 2)
+    return evs
+
+
 # ---------------- main ----------------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--window", type=int, default=70, help="向前看多少天")
+    ap.add_argument("--back", type=int, default=31, help="回看多少天(过去解禁复盘)")
     ap.add_argument("--outdir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
     args = ap.parse_args()
 
@@ -373,7 +456,7 @@ def main():
     a_codes = [x["code"] for x in cyb + kc]
     print(f"[cons] 创业板指 {len(cyb)} + 科创50 {len(kc)} = {len(a_codes)} 只")
 
-    a = get_a_lift(a_codes, args.window)
+    a = get_a_lift(a_codes, args.window, args.back)
     print(f"[A股] 解禁事件 {len(a)} 条")
 
     ggt = get_ggt_list()
@@ -383,13 +466,13 @@ def main():
     official = hk_official.fetch_official_lockups(ggt, listing)
     n_off = sum(1 for v in official.values() if v.get("events"))
     print(f"[港股官方] {n_off} 只已解析披露易禁售承诺")
-    hk = get_hk_lockups(ggt, listing, quotes, args.window, official)
+    hk = get_hk_lockups(ggt, listing, quotes, args.window, official, args.back)
     print(f"[港股] 解禁事件 {len(hk)} 条")
 
     ndx = get_ndx100()
     us_manual = load_cache("us_manual.json", 3650) or {}
     usq = get_us_quotes(list(us_manual.keys()))
-    us = get_us_lockups(usq, args.window)
+    us = get_us_lockups(usq, args.window, args.back)
     print(f"[美股] 纳指100 {len(ndx)} 只, 解禁事件 {len(us)} 条")
 
     hk_ts = get_hk_total_shares([r["code"] for r in hk])
@@ -398,11 +481,17 @@ def main():
     n_ratio = sum(1 for r in hk + us if r.get("ratioTotal") is not None)
     print(f"[占比] 港股+美股 {len(hk)+len(us)} 条中 {n_ratio} 条有占比")
 
+    print("[走势] 补充过去一个月解禁个股K线...")
+    attach_sparks(a + hk + us, args.back)
+    n_sp = sum(1 for e in a + hk + us if e.get("spark"))
+    print(f"[走势] {n_sp} 条已带走势数据")
+
     data = {
         "meta": {
             "generatedAt": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
             "generatedDate": dt.date.today().isoformat(),
             "windowDays": args.window,
+            "pastDays": args.back,
             "coverage": {
                 "a": f"创业板指({len(cyb)}) + 科创50({len(kc)}) 成分股",
                 "hk": f"港股通全部 {len(ggt)} 只标的",
