@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>权益研究终端 · 个股深度报告生成</title>
+<meta name="description" content="输入 A 股、港股或美股代码，浏览器端实时抓取行情与财务数据，生成可下载 PDF 的个股深度研究报告。">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="mark">权益研究<span>终端</span></div>
+    <div class="sub">Equity Research Terminal</div>
+  </div>
+  <nav>
+    <a href="#generator">报告生成</a>
+    <a href="reports/tencent-0700hk.html">深度报告库</a>
+    <a href="#method">方法说明</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" id="generator">
+    <p class="eyebrow">Real-time Equity Research</p>
+    <h1>输入证券代码，生成一份可交付的个股深度报告</h1>
+    <p class="lede">行情、估值与财务数据在浏览器端实时抓取，测算与排版在本地完成。输出包含投资摘要、价格结构、财务表现、多方法估值、风险监控与数据来源的完整报告，可直接下载 PDF。</p>
+
+    <form class="searchbar" id="searchForm" autocomplete="off">
+      <input id="codeInput" name="code" type="text" inputmode="text" spellcheck="false"
+             placeholder="股票代码，如 600519 / 00700 / AAPL / 300750.SZ">
+      <button type="submit">生成报告</button>
+    </form>
+
+    <div class="chips">
+      <span class="chip" data-code="600519"><b>贵州茅台</b> 600519</span>
+      <span class="chip" data-code="00700"><b>腾讯控股</b> 00700</span>
+      <span class="chip" data-code="300750"><b>宁德时代</b> 300750</span>
+      <span class="chip" data-code="AAPL"><b>苹果</b> AAPL</span>
+      <span class="chip" data-code="NVDA"><b>英伟达</b> NVDA</span>
+      <span class="chip" data-code="09988"><b>阿里巴巴</b> 09988</span>
+    </div>
+
+    <p class="hint">支持 A 股（沪深北）、港股、美股。数据源为公开行情与财务接口，抓取失败的项目在报告中统一标注「未获取到」，不以估计值填充。</p>
+  </section>
+
+  <div class="status hidden" id="status"></div>
+
+  <div class="toolbar hidden" id="toolbar">
+    <div class="who"></div>
+    <div class="acts">
+      <button id="btnPdf" class="primary">下载 PDF</button>
+      <button id="btnPrint">打印 / 另存为 PDF</button>
+      <button id="btnTop">回到顶部</button>
+    </div>
+  </div>
+
+  <div class="report-wrap">
+    <article class="report hidden" id="report"></article>
+  </div>
+
+  <section class="library" id="library">
+    <h2>深度报告库</h2>
+    <p class="sub">人工撰写的完整深度报告，含分部拆解、治理评估、财报质量核查与情景概率分配。</p>
+    <div class="cards">
+      <div class="card">
+        <div class="tag">互联网平台 · 港股</div>
+        <h3>腾讯控股（0700.HK）</h3>
+        <p>市场把腾讯定价成一只零增长债券：现价低于零增长价值 9%，PVGO 为 −12%。报告以五种方法交叉验证，给出 340–500 元人民币的合理区间，并逐项拆解 AI 资本开支对现金流结构的冲击。</p>
+        <div class="links">
+          <a href="reports/tencent-0700hk.html">在线阅读</a>
+          <a href="reports/tencent-0700hk.pdf">下载 PDF</a>
+        </div>
+      </div>
+      <div class="card">
+        <div class="tag">使用说明</div>
+        <h3>如何阅读自动生成的报告</h3>
+        <p>自动报告以行情与财务数据为输入，估值部分采用统一的折现率与显式假设。所有假设列于第 5.1 节，可据此判断结论的敏感度；数据缺口一律标注「未获取到」。</p>
+        <div class="links"><a href="#method">方法说明</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="library" id="method">
+    <h2>方法说明</h2>
+    <p class="sub">自动报告与人工深度报告共用同一套估值纪律。</p>
+    <div class="cards">
+      <div class="card">
+        <div class="tag">估值</div>
+        <h3>四类方法交叉验证</h3>
+        <p>三情景 DCF（悲观 30% / 基准 45% / 乐观 25%）、零增长盈利能力价值 EPV、合理市盈率（1−g/ROIIC）÷（WACC−g）、合理市净率 ROE÷WACC。四类结果取四分位区间作为综合区间，避免单一模型主导结论。</p>
+      </div>
+      <div class="card">
+        <div class="tag">数据</div>
+        <h3>口径与缺口处理</h3>
+        <p>价格与市值取最近收盘；财务取最近报告期并还原 TTM；折现率按市场设定（A 股 9.0%、港股 9.5%、美股 8.5%）。接口未返回或校验不通过的字段一律标注「未获取到」，不做插补。</p>
+      </div>
+      <div class="card">
+        <div class="tag">边界</div>
+        <h3>自动报告的局限</h3>
+        <p>不含分部收入、治理评估、管理层访谈与产业链验证，也不判断商业模式的可持续性。它适合作为研究起点与估值锚，不能替代人工尽调。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="inner">
+    <p><b>免责声明</b>：本站内容由程序依据公开数据生成，仅供研究参考，不构成对任何证券的买卖要约、投资建议或收益承诺。财务数据以交易所与公司披露为准，第三方接口可能存在延迟或口径差异；估值模型对折现率、永续增长率与再投资假设高度敏感。使用者应独立判断并自行承担全部后果。</p>
+    <p style="margin-top:10px;color:#8d99a6">数据源：腾讯财经行情接口 · 东方财富数据中心 ｜ 所有计算在浏览器本地完成，不上传任何输入。</p>
+  </div>
+</footer>
+
+<div class="overlay" id="overlay"><div class="box"><div class="spin"></div>正在生成 PDF，请稍候…</div></div>
+
+<script src="assets/vendor/html2pdf.bundle.min.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
