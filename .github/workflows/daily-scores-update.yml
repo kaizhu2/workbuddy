@@ -43,6 +43,10 @@ jobs:
       - name: Build scores.json
         run: node technical/tools/build_scores.js
 
+      # 3) 合并新模型(29因子)评分快照 —— 训练快照是静态的，每日只更新基础行情/旧评分
+      - name: Inject v2 model scores
+        run: python3 technical/tools/inject_scores_v2.py
+
       - name: Commit and push
         run: |
           git config user.name "weekly-scores-bot"
