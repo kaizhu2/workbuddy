@@ -2428,32 +2428,45 @@
       '<div class="mut" style="margin-top:8px;font-size:12px;line-height:1.7">' + esc(a.txt) + '</div>' +
       '<div class="src" style="margin-top:8px"><b>触发：</b>' + esc(a.trig) + '</div></div>').join('');
 
-    /* ---- 宏观环境 → GICS 行业影响表 ---- */
+    /* ---- 宏观环境 → GICS 行业影响表（中美共享一条滚动条、逐行对齐） ---- */
     const sc = st.sectors;
     if (sc && (sc.us || sc.cn)) {
       const dirCls = { '利多': 'up', '利空': 'down' };
-      const momCell = (r) => '<td class="num"><span class="' + cls(r.r20) + '">' + pctS(r.r20, 1) + '</span>' +
+      const GRID = 'display:grid;grid-template-columns:88px 50px 1fr 106px;gap:0 10px;align-items:start';
+      const momCell = (r) => '<div style="text-align:right"><span class="' + cls(r.r20) + '">' + pctS(r.r20, 1) + '</span>' +
         ' <span class="mut" style="font-size:11px">/</span> <span class="' + cls(r.r60) + '">' + pctS(r.r60, 1) + '</span>' +
-        (r.gap === null || r.gap === undefined ? '' : '<div class="sub2" style="text-transform:none;letter-spacing:0">距200日线 <span class="' + cls(r.gap) + '">' + pctS(r.gap, 1) + '</span></div>') + '</td>';
-      const secTable = (rows, region) =>
-        '<div class="panel pad" style="padding:12px 10px"><div style="display:flex;align-items:center;gap:8px">' +
-        (region === 'cn' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') +
-        '<b style="font-size:13px">GICS 11 板块 · 宏观影响</b>' +
-        (region === 'cn' ? '<span class="mut" style="margin-left:auto;font-size:11px">动量代理：全指 / 申万行业指数</span>' : '<span class="mut" style="margin-left:auto;font-size:11px">动量代理：SPDR Sector ETF</span>') +
-        '</div><div class="tbl-wrap" style="margin-top:8px;max-height:560px;overflow-y:auto"><table style="font-size:12px">' +
-        '<thead><tr><th style="width:88px">板块</th><th style="width:52px">影响</th><th>宏观驱动（当前读数）</th><th style="width:110px" class="num">板块动量 20日/60日</th></tr></thead><tbody>' +
-        rows.map((r) => {
-          const drivers = (r.drivers || []).map((d) => '<div style="margin:2px 0">· ' + esc(d) + '</div>').join('');
-          return '<tr><td><b style="font-size:12.5px">' + esc(r.name) + '</b>' +
-            '<div class="sub2" style="text-transform:none;letter-spacing:0">' + esc(r.en) + (r.proxy && r.proxy !== r.en ? ' · ' + esc(r.proxy) : '') + '</div></td>' +
-            '<td><span class="tag ' + (dirCls[r.dir] || '') + '" style="min-width:34px;text-align:center">' + esc(r.dir) + '</span></td>' +
-            '<td style="font-size:11.5px;line-height:1.65;color:var(--mut2)">' + drivers + '</td>' +
-            momCell(r) + '</tr>';
-        }).join('') + '</tbody></table></div></div>';
-      const both = [];
-      if (sc.cn && sc.cn.length) both.push(secTable(sc.cn, 'cn'));
-      if (sc.us && sc.us.length) both.push(secTable(sc.us, 'us'));
-      $('#stockSectors').innerHTML = both.join(' ');
+        (r.gap === null || r.gap === undefined ? '' : '<div class="sub2" style="text-transform:none;letter-spacing:0">距200日线 <span class="' + cls(r.gap) + '">' + pctS(r.gap, 1) + '</span></div>') + '</div>';
+      const half = (r, region) => {
+        if (!r) return '<div class="mut" style="font-size:12px">—</div>';
+        const drivers = (r.drivers || []).map((d) => '<div style="margin:2px 0">· ' + esc(d) + '</div>').join('');
+        return '<div style="' + GRID + '">' +
+          '<div><b style="font-size:12.5px">' + esc(r.name) + '</b>' +
+          '<div class="sub2" style="text-transform:none;letter-spacing:0">' + esc(r.en) + (r.proxy && r.proxy !== r.en ? ' · ' + esc(r.proxy) : '') + '</div></div>' +
+          '<div><span class="tag ' + (dirCls[r.dir] || '') + '" style="min-width:34px;text-align:center">' + esc(r.dir) + '</span></div>' +
+          '<div style="font-size:11.5px;line-height:1.65;color:var(--mut2)">' + drivers + '</div>' +
+          momCell(r) + '</div>';
+      };
+      const headHalf = (region) =>
+        '<div style="' + GRID + '">' +
+        '<div style="font-weight:700;font-size:11.5px">板块</div>' +
+        '<div style="font-weight:700;font-size:11.5px">影响</div>' +
+        '<div style="font-weight:700;font-size:11.5px">宏观驱动（当前读数）</div>' +
+        '<div style="font-weight:700;font-size:11.5px;text-align:right">动量 20日/60日</div></div>';
+      const n = Math.max((sc.cn || []).length, (sc.us || []).length);
+      const rowsHtml = [];
+      for (let i = 0; i < n; i++) {
+        rowsHtml.push('<tr><td class="sec-half">' + half((sc.cn || [])[i], 'cn') + '</td>' +
+          '<td class="sec-half" style="border-left:1px solid var(--line)">' + half((sc.us || [])[i], 'us') + '</td></tr>');
+      }
+      $('#stockSectors').innerHTML =
+        '<div class="panel pad" style="grid-column:1/-1;padding:12px 10px">' +
+        '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:13px">GICS 11 板块 · 宏观影响（中国 ｜ 美国）</b>' +
+        '<span class="mut" style="margin-left:auto;font-size:11px">左=中国（全指/申万代理） · 右=美国（SPDR Sector ETF） · 同步滚动、逐行对齐</span></div>' +
+        '<div class="tbl-wrap" style="margin-top:8px;max-height:640px;overflow-y:auto;overscroll-behavior:contain">' +
+        '<table style="font-size:12px;table-layout:fixed;width:100%">' +
+        '<thead><tr><th style="width:50%"><div style="margin-bottom:6px"><span class="tag up">中国</span><b style="font-size:12.5px;margin-left:6px">宏观影响</b></div>' + headHalf('cn') + '</th>' +
+        '<th style="width:50%"><div style="margin-bottom:6px"><span class="tag">美国</span><b style="font-size:12.5px;margin-left:6px">宏观影响</b></div>' + headHalf('us') + '</th></tr></thead>' +
+        '<tbody>' + rowsHtml.join('') + '</tbody></table></div></div>';
     } else {
       $('#stockSectors').innerHTML = '<div class="panel pad mut">行业影响表数据未就绪（build_sectors 未返回），请点击右上角更新后重试。</div>';
     }
