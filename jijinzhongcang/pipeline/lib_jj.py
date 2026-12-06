@@ -47,45 +47,42 @@ def next_quarter(label):
 
 def qend(label):
     y=int(label[:4]);q=int(label[-1])
-    return f'{y}-{[0,3,6,9,12][q]}-{[0,31,30,30,31][q]}'
+    return f'{y}-{[0,3,6,9,12][q]:02d}-{[0,31,30,30,31][q]:02d}'
 
 def fetch_jjcc(code,year):
-    """-> list of {'end':date,'h':[{code,name,r,s,v}]} for the year, max date first."""
+    """-> list of {'end':date,'h':[{code,name,r,s,v}]} for the year, max date first.
+    表结构随年份不同（早年 7 列、近年 9 列），故按"单元格内容"定位而非固定列号；
+    年报披露全部持仓，统一按占净值比取前 10 大重仓。"""
     url=(f'https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=jjcc&code={code}'
          f'&topline=10&year={year}&month=12&dt=14')
     s=http_get(url)
     if not s:return []
     m=re.search(r'content:"(.*?)",arr',s,re.S)
-    if not m:
-        m=re.search(r'content:"(.*)"\}?;',s,re.S)
-        if not m:return []
+    if not m:return []
     content=m.group(1)
-    boxes=content.split("<div class='boxitem")
     out=[]
-    for b in boxes:
-        dm=re.search(r"截止至：<font class='px12'>([\d-]+)</font>",b)
-        if not dm:continue
-        end=dm.group(1)
-        rows=re.findall(r'<tr>(.*?)</tr>',b,re.S)
-        h=[]
-        for row in rows:
+    for end,body in re.findall(r"截止至：<font class='px12'>([\d-]+)</font>(.*?)</table>",content,re.S):
+        rows=[]
+        for row in re.findall(r'<tr>(.*?)</tr>',body,re.S):
             cells=[re.sub(r'<[^>]+>','',c).replace('&nbsp;','').strip()
                    for c in re.findall(r"<td[^>]*>(.*?)</td>",row,re.S)]
-            if len(cells)<9:continue
-            cm=re.search(r'>([0-9A-Z]{4,6})<',re.findall(r"<td[^>]*>(.*?)</td>",row,re.S)[1] or '')
-            code_m=re.findall(r"<td[^>]*>(.*?)</td>",row,re.S)
-            cm=re.search(r'>([0-9A-Z]{4,6})<',code_m[1]) if len(code_m)>1 else None
-            nm=re.search(r'>([^<]+)</a>',code_m[2]) if len(code_m)>2 else None
-            if not cm or not nm:continue
+            if len(cells)<6:continue
+            ci=next((i for i,c in enumerate(cells[:4]) if re.fullmatch(r'[0-9A-Z]{4,6}',c)),None)
+            if ci is None or ci+1>=len(cells):continue
+            scode=cells[ci];name=cells[ci+1]
+            ri=next((i for i,c in enumerate(cells) if c.endswith('%')),None)
+            if ri is None or ri+2>=len(cells):continue
             def fnum(x):
-                try:return float(x.replace(',',''))
+                try:return float(x.replace(',','').replace('%',''))
                 except:return 0.0
-            r_pct=fnum(cells[6].replace('%',''))
-            sh=fnum(cells[7]);val=fnum(cells[8])
+            r_pct=fnum(cells[ri])
             if r_pct<=0:continue
-            h.append({'code':cm.group(1),'name':nm.group(1),'r':r_pct,'s':sh,'v':val})
-        if h:out.append({'end':end,'h':h})
-    out.sort(key=lambda x:-x['end'])
+            rows.append({'code':scode,'name':name,'r':r_pct,
+                         's':fnum(cells[ri+1]),'v':fnum(cells[ri+2])})
+        if rows:
+            rows.sort(key=lambda x:-x['r'])
+            out.append({'end':end,'h':rows[:10]})
+    out.sort(key=lambda x:x['end'],reverse=True)
     return out
 
 def tx_prefix(code,hk):
@@ -293,3 +290,125 @@ def compute_accum(d):
     return {'add':build('add'),'trim':build('trim'),
             'note':{'latest':L,'prev':P,'cap':'港股总市值按 0.92 折算为人民币亿元',
                     'perf':f'上季度={P}→{L} 季末涨跌；上季度至今={L} 季末→现价'}}
+
+# ======================================================================
+# 纯线上数据源（build.py 使用）：基金列表 / 规模 / 净值 / K线 / 行业分类
+# 说明：这里只放"取数"函数，任何数值都实时来自公开接口，不读本地快照。
+# ======================================================================
+def _arr_after(s,marker):
+    """取 JS 里的数组字面量（pingzhongdata 的净值序列是数组，_json_after 只取对象）。"""
+    i=s.find(marker)
+    if i<0:return None
+    j=s.find('[',i)
+    if j<0:return None
+    try:
+        obj,_=json.JSONDecoder().raw_decode(s[j:])
+        return obj
+    except Exception:
+        return None
+
+def fund_list():
+    """全市场公募基金清单（代码/简称/名称/类型），来源：天天基金 fundcode_search.js"""
+    s=http_get('https://fund.eastmoney.com/js/fundcode_search.js',headers={'User-Agent':UA['User-Agent']})
+    rows=re.findall(r'\["(\d{6})","([^"]*)","([^"]*)","([^"]*)"',s or '')
+    return [{'code':a,'abbr':b,'name':d,'type':e} for a,b,d,e in rows]
+
+def fund_scale(code):
+    """最新一期基金规模（亿元），来源：天天基金 F10 规模变动表。"""
+    s=http_get(f'https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=gmbd&code={code}')
+    if not s:return 0.0
+    m=re.findall(r"<td>(\d{4}-\d{2}-\d{2})</td>(?:<td[^>]*>[^<]*</td>){3}<td class='tor'>([\d,\.]+)</td>",s)
+    if not m:
+        m=re.findall(r"<td class='tor'>([\d,\.]+)</td>",s)
+        if not m:return 0.0
+        try:return float(m[0].replace(',',''))
+        except Exception:return 0.0
+    try:return float(m[0][1].replace(',',''))
+    except Exception:return 0.0
+
+def fund_nav(code):
+    """全历史单位净值 [[YYYY-MM-DD, nav], ...] 升序，来源：天天基金 pingzhongdata。"""
+    s=http_get(f'https://fund.eastmoney.com/pingzhongdata/{code}.js',headers={'User-Agent':UA['User-Agent']})
+    if not s:return []
+    arr=_arr_after(s,'var Data_netWorthTrend = ')
+    out=[]
+    for pt in arr or []:
+        try:
+            d=datetime.datetime.fromtimestamp(pt['x']/1000).date().isoformat()
+            out.append([d,float(pt['y'])])
+        except Exception:continue
+    return out
+
+def kline_map(code,hk,period='day',n=640):
+    """腾讯行情 K 线 -> {YYYY-MM-DD: 收盘价}。period=day/week。"""
+    p=tx_prefix(code,hk)
+    key='qfq'+period
+    url=f'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={p},{period},,,{n},qfq'
+    s=http_get(url,headers={'User-Agent':UA['User-Agent']})
+    if not s:return {}
+    try:
+        d=json.loads(s)['data'][p]
+        rows=d.get(key) or d.get(period) or []
+        return {r[0][:10]:float(r[2]) for r in rows if len(r)>2}
+    except Exception:
+        return {}
+
+# 东财行业/港股行业 -> GICS 一级（分类口径映射表，非数据快照；数值全部来自线上接口）
+GICS_RULES=[
+ (('半导体','电子','资讯科技','计算机','软件','硬件','光学','消费电子','电子零件'),'信息技术'),
+ (('电讯','通讯','通信','媒体','传媒','互联网','游戏'),'通信服务'),
+ (('银行','保险','证券','券商','金融','多元金融','信托','交易所'),'金融'),
+ (('地产','房地产','物业','REIT'),'房地产'),
+ (('医药','医疗','生物','制药','保健','健康'),'医疗保健'),
+ (('食品','饮料','酒','乳','农','渔','牧','种植','烟草','日用消费'),'日常消费'),
+ (('汽车','家电','服装','纺织','零售','餐饮','旅游','酒店','教育','耐用消费','娱乐','博彩','航空服务'),'可选消费'),
+ (('煤炭','石油','天然气','油气','能源','燃气'),'能源'),
+ (('电力','公用','水务','环保','燃气供应'),'公用事业'),
+ (('化工','化学','材料','钢铁','有色','金属','建材','水泥','玻璃','造纸','包装','黄金'),'材料'),
+ (('机械','设备','工程','建筑','运输','航运','港口','物流','国防','军工','工业','电气设备','电源设备','自动化'),'工业'),
+]
+def em_to_gics(em):
+    s=(em or '').strip()
+    if not s:return '其他'
+    for keys,g in GICS_RULES:
+        for k in keys:
+            if k in s:return g
+    return '其他'
+
+def em_industry_a(codes):
+    """A 股东财行业（EM2016 一级），批量查询，来源：东财 F10 基础资料。"""
+    out={}
+    def secid(c):
+        if c.startswith('6'):return c+'.SH'
+        if c.startswith(('0','3')):return c+'.SZ'
+        if c.startswith(('4','8')):return c+'.BJ'
+        return None
+    ids=[(c,secid(c)) for c in codes if secid(c)]
+    for i in range(0,len(ids),60):
+        chunk=ids[i:i+60]
+        filt='(SECUCODE in ('+','.join('"%s"'%s for _,s in chunk)+'))'
+        url=('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_BASIC_ORGINFO'
+             '&columns=SECUCODE,EM2016&pageSize=100&filter='+urllib.parse.quote(filt,safe=''))
+        s=http_get(url,headers={'User-Agent':UA['User-Agent'],'Referer':'https://emweb.securities.eastmoney.com/'})
+        if not s:continue
+        try:
+            for r in (json.loads(s).get('result') or {}).get('data') or []:
+                out[r['SECUCODE'].split('.')[0]]=r.get('EM2016') or ''
+        except Exception:pass
+    return out
+
+def em_industry_hk(codes):
+    """港股东财行业（BELONG_INDUSTRY），批量查询，来源：东财港股 F10 公司资料。"""
+    out={}
+    for i in range(0,len(codes),50):
+        chunk=codes[i:i+50]
+        filt='(SECUCODE in ('+','.join('"%s.HK"'%c for c in chunk)+'))'
+        url=('https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName=RPT_HKF10_INFO_ORGPROFILE'
+             '&columns=SECUCODE,SECURITY_NAME_ABBR,BELONG_INDUSTRY&pageSize=100&filter='+urllib.parse.quote(filt,safe=''))
+        s=http_get(url,headers={'User-Agent':UA['User-Agent'],'Referer':'https://emweb.securities.eastmoney.com/'})
+        if not s:continue
+        try:
+            for r in (json.loads(s).get('result') or {}).get('data') or []:
+                out[r['SECUCODE'].split('.')[0]]=r.get('BELONG_INDUSTRY') or ''
+        except Exception:pass
+    return out

@@ -155,7 +155,10 @@
     var hkV = 0;
     Object.keys(AGG.stocks).forEach(function (c) { if (AGG.stocks[c].hk) hkV += qv(c, L).v; });
     var items = [
-      { k: '样本基金', v: D.meta.n_funds, s: 'A股规模TOP + 港股高配', c: '' },
+      { k: '样本基金', v: D.meta.n_funds, s: (function () {
+          var u = D.meta.universe || {};
+          return 'A股规模TOP' + (u.a_top || '') + ' ' + (u.n_a || '') + ' 只 · 港股≥' + (u.hk_min || 20) + '% ' + (u.n_hk || '') + ' 只';
+        })(), c: '' },
       { k: '覆盖重仓股', v: D.meta.n_stocks, s: '含港股 ' + Object.keys(AGG.stocks).filter(function (c) { return AGG.stocks[c].hk; }).length + ' 只', c: '' },
       { k: '重仓市值合计', v: fmt(yi(tv), 0), u: '亿元', s: '上季 ' + fmt(yi(pv), 0) + ' 亿', c: cls(ch) },
       { k: '季度市值变动', v: sgn(yi(ch), 0), u: '亿元', s: (pv ? sgn(ch / pv * 100, 1) + '%' : '—') + ' 环比', c: cls(ch) },
