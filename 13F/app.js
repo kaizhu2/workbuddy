@@ -295,11 +295,74 @@ function renderOverview(){
     fmt(Math.abs(D.meta.totalValue-D.meta.prevTotalValue)/100000000,0)+' 亿美元。</p>';
   txt+='<p>行业层面，加仓最明显的是 <b>'+adds.slice(0,3).map(function(o){return o.s+'（+'+fmt(o.chg/100000000,1)+'亿$）';}).join('、')+
     '</b>；减仓主要集中在 <b>'+trims.slice(0,3).map(function(o){return o.s+'（'+fmt(o.chg/100000000,1)+'亿$）';}).join('、')+'</b>。</p>';
-  txt+='<p>个股层面， mainstream 基金净加仓 <b>'+topAdd.map(function(a){return (a.name||a.t)+'（+'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+
+  txt+='<p>个股层面，主流基金净加仓 <b>'+topAdd.map(function(a){return (a.name||a.t)+'（+'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+
     '</b>，净减仓 <b>'+topTrim.map(function(a){return (a.name||a.t)+'（'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+'</b>。</p>';
+  var B=(D.analytics&&D.analytics.buys20)||[];
+  if(B.length){
+    var avgQ=B.reduce(function(s,x){return s+x.perfQ;},0)/B.length;
+    var avgS=B.reduce(function(s,x){return s+x.perfSince;},0)/B.length;
+    txt+='<p>按占上市公司总市值比例看，最近一季基金加建仓最集中的是 <b>'+B.slice(0,5).map(function(x){
+      return (tickObj(x.t).name||x.t)+'（'+fmt(x.ratio,2)+'%）';}).join('、')+
+      '</b>；这 20 只股票上一季平均'+(avgQ>=0?'上涨':'下跌')+' <b class="'+cls(avgQ)+'">'+fmt(Math.abs(avgQ),1)+'%</b>，'+
+      '季末至今平均'+(avgS>=0?'上涨':'下跌')+' <b class="'+cls(avgS)+'">'+fmt(Math.abs(avgS),1)+'%</b>。</p>';
+  }
   txt+='<p class="mut">提示：13F 仅披露美股多头持仓且有 45 天申报滞后，"加仓/减仓"包含价格涨跌与仓位调整的合计效果，不等同于主动交易意图。</p>';
   var ot=document.getElementById('overviewText');if(ot)ot.innerHTML=txt;
   renderSectorTrend();
+  renderAnalytics();
+}
+/* ---------- 分析模块：调仓最准基金 / 高比例加建仓 ---------- */
+function skillDetail(id){
+  var f=FUNDS.filter(function(x){return x.id===id;})[0];
+  if(!f)return '<div class="empty" style="padding:10px">无基金明细</div>';
+  var prev={};(f.hprev||[]).forEach(function(h){prev[h.t]=h;});
+  var ops=(f.holdings||[]).map(function(h){
+    var p=prev[h.t],ds=h.s-(p?p.s:0),dv=h.v-(p?p.v:0);
+    return {t:h.t,v:h.v,ds:ds,dv:dv};
+  }).filter(function(x){return x.ds!==0;}).sort(function(a,b){return Math.abs(b.dv)-Math.abs(a.dv);}).slice(0,20);
+  if(!ops.length)return '<div class="empty" style="padding:10px">最新季度无变动</div>';
+  return '<div class="skilldetail-box"><div class="tdtitle">最新操作（市值变动绝对值前 20）· '+esc(f.name)+' · '+LQ+'</div>'+
+    '<table class="tbl tdtable"><thead><tr><th>股票</th><th>代码</th><th>市值(万$)</th><th>市值变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+    ops.map(function(x){
+      var o=tickObj(x.t);
+      return '<tr><td class="nm" title="'+esc(o.name||x.t)+'">'+esc(o.name||x.t)+'</td><td class="tk">'+esc(x.t)+'</td>'+
+        '<td>'+fmt(x.v/10000,1)+'</td><td class="'+cls(x.dv)+'">'+fmt(x.dv/10000,1)+'</td>'+
+        '<td class="'+cls(x.ds)+'">'+fmt(x.ds/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
+}
+function renderAnalytics(){
+  var A=D.analytics||{},f20=A.funds20||[],b20=A.buys20||[];
+  var ftb=document.querySelector('#skillTable tbody');
+  if(ftb){
+    ftb.innerHTML=f20.map(function(x){
+      return '<tr class="skillrow" data-id="'+esc(x.id)+'"><td class="num">'+x.rank+'</td>'+
+        '<td class="nm">'+esc(x.name)+'<span class="chev">▶</span></td>'+
+        '<td class="'+cls(x.ret)+'">'+signed(x.ret*100,1)+'%</td>'+
+        '<td>'+fmt(x.gross/100000000,0)+'</td><td>'+x.nq+'</td><td>'+x.nops+'</td></tr>'+
+        '<tr class="skilldetail" style="display:none"><td colspan="6"></td></tr>';
+    }).join('')||'<tr><td colspan="6" class="empty">暂无数据</td></tr>';
+    ftb.querySelectorAll('tr.skillrow').forEach(function(tr){
+      tr.addEventListener('click',function(){
+        var detail=this.nextElementSibling,open=this.classList.toggle('open');
+        detail.style.display=open?'':'none';
+        if(open&&!detail.firstElementChild.innerHTML)detail.firstElementChild.innerHTML=skillDetail(this.dataset.id);
+      });
+    });
+  }
+  var btb=document.querySelector('#buyRatioTable tbody');
+  if(btb){
+    btb.innerHTML=b20.map(function(x){
+      var o=tickObj(x.t);
+      return '<tr><td class="num">'+x.rank+'</td>'+
+        '<td class="nm" title="'+esc(o.name||x.t)+'">'+esc(o.name||x.t)+cnTag(x.t)+'</td>'+
+        '<td class="tk">'+esc(x.t)+'</td><td>'+fmt(x.buy/100000000,2)+'</td>'+
+        '<td>'+fmt(x.ratio,2)+'%</td>'+
+        '<td class="'+cls(x.perfQ)+'">'+signed(x.perfQ,1)+'%</td>'+
+        '<td class="'+cls(x.perfSince)+'">'+signed(x.perfSince,1)+'%</td></tr>';
+    }).join('')||'<tr><td colspan="7" class="empty">暂无数据</td></tr>';
+  }
+  var asof=document.getElementById('skillAsOf');
+  if(asof)asof.textContent=A.priceDate?('行情截至 '+A.priceDate):'';
+  document.querySelectorAll('.q-latest').forEach(function(el){el.textContent=A.lastQ||LQ;});
 }
 /* GICS 一级行业 12 季度配置趋势折线图 */
 var TREND_PAL=['#c8322b','#2b5f8a','#a9812f','#1f8a5f','#5b4a8a','#2f7d7a','#d4703a','#6b7580','#b0497a','#3a7d9e','#8a7b3a','#7a5b3a'];

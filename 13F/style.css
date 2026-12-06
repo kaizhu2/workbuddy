@@ -148,8 +148,7 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding-top:22px}
 .seg button:hover{color:var(--blue)}
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,20,24,.09)}
 .mut-note{font-size:11px;color:var(--ink3);margin:8px 0 0;line-height:1.7}
-/* top-30 tables */
-.tw.tall{max-height:660px;overflow:auto;overflow-x:hidden;border-bottom:1px solid var(--line2)}
+/* top-30 tables (全显示，无滚动条) */
 .tbl.topstock{table-layout:fixed}
 .tbl.topstock th,.tbl.topstock td{padding:6px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tbl.topstock th:nth-child(1),.tbl.topstock td:nth-child(1){width:28px;text-align:center}
@@ -172,6 +171,31 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding-top:22px}
 .tbl.tdtable th:nth-child(3),.tbl.tdtable td:nth-child(3){width:15%}
 .tbl.tdtable th:nth-child(4),.tbl.tdtable td:nth-child(4){width:14%}
 .tbl.tdtable th:nth-child(5),.tbl.tdtable td:nth-child(5){width:15%}
+/* analytics tables (skill / buy ratio) */
+.tbl.an-table{table-layout:fixed;width:100%}
+.tbl.an-table th,.tbl.an-table td{padding:6px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.an-table th:nth-child(1),.tbl.an-table td:nth-child(1){width:28px;text-align:center}
+#skillTable th:nth-child(2),#skillTable td:nth-child(2){width:32%;text-align:left}
+#skillTable th:nth-child(3),#skillTable td:nth-child(3){width:16%}
+#skillTable th:nth-child(4),#skillTable td:nth-child(4){width:16%}
+#skillTable th:nth-child(5),#skillTable td:nth-child(5){width:11%}
+#skillTable th:nth-child(6),#skillTable td:nth-child(6){width:13%}
+#buyRatioTable th:nth-child(2),#buyRatioTable td:nth-child(2){width:27%;text-align:left}
+#buyRatioTable th:nth-child(3),#buyRatioTable td:nth-child(3){width:11%;text-align:left}
+#buyRatioTable th:nth-child(4),#buyRatioTable td:nth-child(4){width:14%}
+#buyRatioTable th:nth-child(5),#buyRatioTable td:nth-child(5){width:11%}
+#buyRatioTable th:nth-child(6),#buyRatioTable td:nth-child(6){width:13%}
+#buyRatioTable th:nth-child(7),#buyRatioTable td:nth-child(7){width:13%}
+.tbl.an-table tr.skillrow{cursor:pointer}
+.tbl.an-table tr.skillrow:hover{background:#f3f7fb}
+.tbl.an-table .chev{display:inline-block;font-size:9px;color:var(--ink3);margin-left:3px;transition:transform .15s}
+.tbl.an-table tr.skillrow.open .chev{transform:rotate(90deg)}
+.tbl.an-table tr.skilldetail>td{padding:0!important;white-space:normal!important;border-bottom:1px solid var(--line2);background:#fbfcfe}
+.skilldetail-box{padding:6px 10px 12px}
+.skilldetail-box .tdtitle{font-size:11px;color:var(--ink3);font-weight:700;margin-bottom:6px}
+#skillAsOf{font-size:10.5px;white-space:nowrap}
+.q-latest{color:var(--ink)}
+@media(max-width:600px){.tbl.an-table{font-size:10.5px}.tbl.an-table th,.tbl.an-table td{padding:5px 2px}}
 /* lists page kpis */
 #listKpis{grid-template-columns:repeat(3,1fr)}
 @media(max-width:860px){#listKpis{grid-template-columns:repeat(2,1fr)}}
