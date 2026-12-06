@@ -142,14 +142,12 @@ function renderFunds(){
     fth('holdings','持仓数量')+fth('top10','前10仓位%')+'</tr></thead>';
   var html=show.map(function(f){
     var st=isStar(f.id);
-    var top=f.source==='top'||f.source==='whalewisdom_top';
     var h=f.holdings||[];
     var top10=h.slice(0,10).reduce(function(s,x){return s+x.v;},0);
     var conc=f.lastNav?top10/f.lastNav*100:0;
     var row='<tr class="fundrow'+(st?' starred':'')+'" data-id="'+f.id+'">'+
       '<td><span class="star'+(st?' on':'')+'" data-star="'+f.id+'" title="星标置顶">'+(st?'★':'☆')+'</span></td>'+
       '<td style="text-align:left"><span class="fn" data-fund="'+f.id+'">'+esc(f.name)+'</span>'+
-        '<span class="tag '+(top?'hk':'a')+'">'+(top?'Top':'清单')+'</span>'+
         '<div class="mut" style="font-size:10.5px">'+esc(f.sec||('CIK '+f.cik))+'</div></td>'+
       '<td>'+fmt(f.lastNav/100000000,1)+'</td>'+
       '<td class="num">'+esc(f.period||'—')+'</td>'+
