@@ -90,6 +90,20 @@
       <p class="mut-note">口径：占比 = 该行业当季持仓市值 ÷ 当季全部基金持仓总市值；市值口径单位为亿美元。两者均反映 13F 披露持仓的结构变化。</p>
     </div>
 
+    <div class="panel pad" id="skillPanel" style="margin-top:16px">
+      <div class="trend-head">
+        <div>
+          <p class="ptitle">调仓最准基金 TOP 20</p>
+          <p class="psub">结合<b>季度末持仓的下季表现</b>与<b>调仓带来的收益</b>两部分综合评分（最新季度用季末至今表现）；<b>点击基金名</b>展开逐季分解与最新操作</p>
+        </div>
+        <span class="mut-note" id="skillAsOf"></span>
+      </div>
+      <div class="tw"><table class="tbl an-table" id="skillTable"><thead><tr>
+        <th>#</th><th>基金</th><th>持仓表现</th><th>调仓收益</th><th>综合</th><th>调仓规模(亿$)</th><th>有效季度</th><th>最新调仓(只)</th>
+      </tr></thead><tbody></tbody></table></div>
+      <p class="mut-note">口径：<b>持仓表现</b>= 该基金季度末全部持仓（值加权）在下一验证期的平均涨跌；<b>调仓收益</b>= 当季增减持股数 × 季末价在验证期的涨跌，减持按反向计收益。<b>综合 = 50% 持仓表现 + 50% 调仓收益</b>，并按半衰期 4 个季度做指数衰减加权（近期调仓权重更高）；最新季度（<span class="q-latest"></span>）的验证期为季末至今。调仓规模为未加权实际金额，仅统计有季度末股价的股票。</p>
+    </div>
+
     <div class="grid2" style="margin-top:16px">
       <div class="panel pad">
         <p class="ptitle">加仓最多个股 TOP 30</p>
@@ -101,19 +115,6 @@
         <p class="psub">按全部基金合计持仓市值减少额排序；<b>点击个股</b>展开变动绝对值最大的前 20 只基金</p>
         <div class="tw"><table class="tbl topstock" id="trimTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>持仓市值(亿$)</th><th>变动(亿$)</th><th>基金</th></tr></thead><tbody></tbody></table></div>
       </div>
-    </div>
-    <div class="panel pad" style="margin-top:16px" id="skillPanel">
-      <div class="trend-head">
-        <div>
-          <p class="ptitle">调仓最准基金 TOP 20</p>
-          <p class="psub">按每季调仓后下一季真实股价表现加权计算综合收益率（最新季度用季末至今表现）；<b>点击基金名</b>展开最新操作</p>
-        </div>
-        <span class="mut-note" id="skillAsOf"></span>
-      </div>
-      <div class="tw"><table class="tbl an-table" id="skillTable"><thead><tr>
-        <th>#</th><th>基金</th><th>综合收益率</th><th>调仓规模(亿$)</th><th>有效季度</th><th>最新调仓(只)</th>
-      </tr></thead><tbody></tbody></table></div>
-      <p class="mut-note">口径：对每只股票，基金当季增持额 × 下季涨跌幅；减持额按反向计收益。综合收益率 = 累计调仓收益 ÷ 累计调仓绝对额。<b>近期调仓权重更高</b>：以半衰期 4 个季度做指数加权（最近一季权重 = 1，越往前每 4 季减半），"调仓规模"为未加权实际金额；仅统计有季度末股价的股票。</p>
     </div>
 
     <div class="panel pad" style="margin-top:16px" id="buyRatioPanel">

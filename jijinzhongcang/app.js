@@ -295,19 +295,21 @@
     if (th) th.textContent = '减仓(亿元)';
   }
 
-  /* 基金调仓命中榜 TOP20 */
+  /* 调仓最准基金 TOP20 */
   var openSkill = {};
   function renderSkill() {
     if (!$('skillResult')) return;
     var list = (D.meta.skill || []).slice();
     var note = D.meta.skill_note || {};
     if (!list.length) { $('skillResult').innerHTML = '<div class="empty">暂无数据</div>'; return; }
-    var h = '<div class="tw"><table class="tbl"><thead><tr><th>#</th><th>基金</th><th>类型</th><th>规模(亿元)</th><th>调仓综合收益率</th><th>最新调仓至今</th><th>命中率</th><th>有效季度</th></tr></thead><tbody>';
+    var h = '<div class="tw"><table class="tbl"><thead><tr><th>#</th><th>基金</th><th>类型</th><th>规模(亿元)</th><th>持仓表现</th><th>调仓收益</th><th>综合</th><th>最新调仓至今</th><th>命中率</th><th>有效季度</th></tr></thead><tbody>';
     list.forEach(function (r, i) {
       h += '<tr><td class="num">' + (i + 1) + '</td>' +
         '<td class="nm" style="text-align:left"><span class="foldbtn" data-skill="' + r.code + '">' + (openSkill[r.code] ? '▾ ' : '▸ ') + '</span><b>' + esc(r.name) + '</b> <span class="num mut">' + r.code + '</span></td>' +
         '<td><span class="tag ' + (r.tag === 'hk' ? 'hk' : 'a') + '">' + esc(r.type) + '</span></td>' +
         '<td>' + (r.scale ? fmt(r.scale, 1) : '—') + '</td>' +
+        '<td class="' + cls(r.holdRet) + '">' + sgn(r.holdRet, 2) + '%</td>' +
+        '<td class="' + cls(r.tradeRet) + '">' + sgn(r.tradeRet, 2) + '%</td>' +
         '<td class="' + cls(r.ret) + '"><b>' + sgn(r.ret, 2) + '%</b></td>' +
         '<td class="' + cls(r.now_ret) + '">' + sgn(r.now_ret, 2) + '%</td>' +
         '<td>' + fmt(r.hit, 0) + '%</td><td>' + r.nq + '</td></tr>';
@@ -318,8 +320,10 @@
     });
     h += '</tbody></table></div>';
     h += '<p class="mut" style="font-size:10.5px;margin:10px 0 0">口径：' + esc(note.method || '') +
-      '；参与评价基金 ' + (note.total_funds || 0) + ' 只（有效季度 ≥ ' + (note.min_q || 6) + '）。「最新调仓至今」=' + esc(note.now_ret_label || '最新季度调仓至今') +
-      '，按季末价→现价计算，单独列示且已计入综合收益。调仓收益含价格涨跌与仓位调整合计效果，不等同主动交易能力，不构成投资建议。</p>';
+      '；参与评价基金 ' + (note.total_funds || 0) + ' 只（有效季度 ≥ ' + (note.min_q || 6) +
+      '，单季持仓披露覆盖 ≥ ' + (note.cov_min_pp || 10) + 'pp）。季报仅披露前十大重仓，持仓表现为该部分持仓的加权表现。' +
+      '「最新调仓至今」=' + esc(note.now_ret_label || '最新季度调仓至今') +
+      '，按季末价→现价计算，已计入综合收益。收益含价格涨跌与仓位调整合计效果，不等同主动交易能力，不构成投资建议。</p>';
     $('skillResult').innerHTML = h;
     Array.prototype.forEach.call($('skillResult').querySelectorAll('[data-skill]'), function (e) {
       e.addEventListener('click', function () { var c = e.getAttribute('data-skill'); openSkill[c] = !openSkill[c]; renderSkill(); });
@@ -328,16 +332,19 @@
   function skillDetail(f, r) {
     var hs = (f.quarters[L] || { h: [] }).h.slice().sort(function (a, b) { return b.r - a.r; });
     var ps = (f.quarters[P] || { h: [] }).h;
-    var s = '<tr class="frow"><td colspan="8" style="padding:10px 16px;background:#fbfcfd">';
-    s += '<p class="ptitle" style="margin:2px 0 6px"><b>' + esc(f.name) + '</b> · 最新操作（' + L + '）· 调仓综合 <span class="' + cls(r.ret) + '">' + sgn(r.ret, 2) + '%</span> · 最新调仓至今 <span class="' + cls(r.now_ret) + '">' + sgn(r.now_ret, 2) + '%</span></p>';
-    // 逐季度调仓收益（体现时间衰减权重与"至今"验证点）
+    var s = '<tr class="frow"><td colspan="10" style="padding:10px 16px;background:#fbfcfd">';
+    s += '<p class="ptitle" style="margin:2px 0 6px"><b>' + esc(f.name) + '</b> · 最新操作（' + L + '）· 持仓表现 <span class="' + cls(r.holdRet) + '">' + sgn(r.holdRet, 2) + '%</span> · 调仓收益 <span class="' + cls(r.tradeRet) + '">' + sgn(r.tradeRet, 2) + '%</span> · 综合 <span class="' + cls(r.ret) + '">' + sgn(r.ret, 2) + '%</span> · 最新调仓至今 <span class="' + cls(r.now_ret) + '">' + sgn(r.now_ret, 2) + '%</span></p>';
+    // 逐季分解：持仓表现 / 调仓收益 / 综合（体现时间衰减权重与"至今"验证点）
     var pq = r.perq || [];
     if (pq.length) {
-      s += '<p class="psub" style="margin:2px 0 4px">逐季调仓收益（验证季度 · 权重 w · 收益）</p>';
+      s += '<p class="psub" style="margin:2px 0 4px">逐季分解（验证季度 · 权重 w · 持仓表现 h / 调仓收益 t / 综合）</p>';
       s += '<div style="display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px">';
       pq.forEach(function (p) {
         s += '<span style="display:inline-block;border:1px solid var(--line2);border-radius:6px;padding:3px 7px;font-size:10.5px;white-space:nowrap;background:' + (p.now ? '#fff7ed' : '#fff') + '">' +
-          '<span class="mut">' + esc(p.q) + '</span> <span class="mut">w' + fmt(p.w, 1) + '</span> <b class="' + cls(p.r) + '">' + sgn(p.r, 1) + '%</b></span>';
+          '<span class="mut">' + esc(p.q) + '</span> <span class="mut">w' + fmt(p.w, 2) + '</span> ' +
+          '<span class="' + cls(p.h) + '">h' + sgn(p.h, 1) + '%</span> ' +
+          '<span class="' + cls(p.t) + '">t' + sgn(p.t, 1) + '%</span> ' +
+          '<b class="' + cls(p.c) + '">' + sgn(p.c, 1) + '%</b></span>';
       });
       s += '</div>';
     }

@@ -312,16 +312,29 @@ function renderOverview(){
   renderAnalytics();
 }
 /* ---------- 分析模块：调仓最准基金 / 高比例加建仓 ---------- */
-function skillDetail(id){
+function skillDetail(id,an){
   var f=FUNDS.filter(function(x){return x.id===id;})[0];
   if(!f)return '<div class="empty" style="padding:10px">无基金明细</div>';
+  var out='';
+  // 逐季分解：持仓表现 / 调仓收益 / 综合（含时间衰减权重）
+  if(an&&an.perq&&an.perq.length){
+    out+='<div class="skilldetail-box"><div class="tdtitle">逐季分解（验证季度 · 衰减权重 w · 持仓表现 h / 调仓收益 t / 综合）· '+esc(f.name)+'</div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 10px">'+
+      an.perq.map(function(q){
+        return '<span style="display:inline-block;border:1px solid var(--line2);border-radius:6px;padding:3px 7px;font-size:10.5px;white-space:nowrap;background:'+(q.now?'#fff7ed':'#fff')+'">'+
+          '<span class="mut">'+esc(q.q)+'</span> <span class="mut">w'+q.w+'</span> '+
+          '<span class="'+cls(q.h)+'">h '+signed(q.h,1)+'%</span> '+
+          '<span class="'+cls(q.t)+'">t '+signed(q.t,1)+'%</span> '+
+          '<b class="'+cls(q.c)+'">'+signed(q.c,1)+'%</b></span>';
+      }).join('')+'</div></div>';
+  }
   var prev={};(f.hprev||[]).forEach(function(h){prev[h.t]=h;});
   var ops=(f.holdings||[]).map(function(h){
     var p=prev[h.t],ds=h.s-(p?p.s:0),dv=h.v-(p?p.v:0);
     return {t:h.t,v:h.v,ds:ds,dv:dv};
   }).filter(function(x){return x.ds!==0;}).sort(function(a,b){return Math.abs(b.dv)-Math.abs(a.dv);}).slice(0,20);
-  if(!ops.length)return '<div class="empty" style="padding:10px">最新季度无变动</div>';
-  return '<div class="skilldetail-box"><div class="tdtitle">最新操作（市值变动绝对值前 20）· '+esc(f.name)+' · '+LQ+'</div>'+
+  if(!ops.length)return out+'<div class="empty" style="padding:10px">最新季度无变动</div>';
+  return out+'<div class="skilldetail-box"><div class="tdtitle">最新操作（市值变动绝对值前 20）· '+esc(f.name)+' · '+LQ+'</div>'+
     '<table class="tbl tdtable"><thead><tr><th>股票</th><th>代码</th><th>市值(万$)</th><th>市值变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
     ops.map(function(x){
       var o=tickObj(x.t);
@@ -333,18 +346,21 @@ function renderAnalytics(){
   var A=D.analytics||{},f20=A.funds20||[],b20=A.buys20||[];
   var ftb=document.querySelector('#skillTable tbody');
   if(ftb){
+    var A_BY_ID={};(A.funds20||[]).forEach(function(x){A_BY_ID[x.id]=x;});
     ftb.innerHTML=f20.map(function(x){
       return '<tr class="skillrow" data-id="'+esc(x.id)+'"><td class="num">'+x.rank+'</td>'+
         '<td class="nm">'+esc(x.name)+'<span class="chev">▶</span></td>'+
-        '<td class="'+cls(x.ret)+'">'+signed(x.ret*100,1)+'%</td>'+
+        '<td class="'+cls(x.holdRet)+'">'+signed(x.holdRet*100,1)+'%</td>'+
+        '<td class="'+cls(x.tradeRet)+'">'+signed(x.tradeRet*100,1)+'%</td>'+
+        '<td class="'+cls(x.ret)+'"><b>'+signed(x.ret*100,1)+'%</b></td>'+
         '<td>'+fmt(x.gross/100000000,0)+'</td><td>'+x.nq+'</td><td>'+x.nops+'</td></tr>'+
-        '<tr class="skilldetail" style="display:none"><td colspan="6"></td></tr>';
-    }).join('')||'<tr><td colspan="6" class="empty">暂无数据</td></tr>';
+        '<tr class="skilldetail" style="display:none"><td colspan="8"></td></tr>';
+    }).join('')||'<tr><td colspan="8" class="empty">暂无数据</td></tr>';
     ftb.querySelectorAll('tr.skillrow').forEach(function(tr){
       tr.addEventListener('click',function(){
         var detail=this.nextElementSibling,open=this.classList.toggle('open');
         detail.style.display=open?'':'none';
-        if(open&&!detail.firstElementChild.innerHTML)detail.firstElementChild.innerHTML=skillDetail(this.dataset.id);
+        if(open&&!detail.firstElementChild.innerHTML)detail.firstElementChild.innerHTML=skillDetail(this.dataset.id,A_BY_ID[this.dataset.id]);
       });
     });
   }
