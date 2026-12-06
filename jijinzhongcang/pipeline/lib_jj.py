@@ -138,6 +138,29 @@ def batch_quotes(prefixed_codes):
         list(ex.map(one,batches))
     return out
 
+# ---------- 定期报告公布日期（更新时间） ----------
+def report_pubdate(code,end=None):
+    """返回最新定期报告（季报/中报/年报）的公布日期 YYYY-MM-DD。"""
+    s=http_get(f'https://api.fund.eastmoney.com/f10/JJGG?fundCode={code}&pageIndex=1&pageSize=30&type=3')
+    if not s:return None
+    obj=_json_after(s,'{')
+    rows=(obj or {}).get('Data') or []
+    toks=[]
+    if end and len(end)>=7:
+        y=int(end[:4]);q=(int(end[5:7])-1)//3+1
+        toks=[f'{y}年第{q}季度报告']
+        if q==2:toks.append(f'{y}年中期报告')
+        if q==4:toks.append(f'{y}年年度报告')
+    hit=None
+    for r in rows:
+        t=r.get('TITLE') or ''
+        if any(k in t for k in toks):hit=r;break
+    if not hit:
+        for r in rows:
+            t=r.get('TITLE') or ''
+            if '季度报告' in t or '中期报告' in t or '年度报告' in t:hit=r;break
+    return hit.get('PUBLISHDATEDesc') if hit else None
+
 # ---------- skill (two-part composite, same as 13F) ----------
 HOLD_W=0.5;TRADE_W=0.5;HALF=4.0;MIN_Q=6;MIN_COV=10.0
 

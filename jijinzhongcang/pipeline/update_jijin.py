@@ -72,6 +72,8 @@ def main():
                 f['quarters'][lab]={'end':end,'h':box['h']}
                 f['updated']=end
                 f['fetched']=NOWS[:10]
+                pub=JJ.report_pubdate(code,end)
+                if pub:f['pub']=pub
                 # navq: nav on/before quarter end (within 15 days)
                 endd=datetime.date.fromisoformat(end)
                 cand=[(pt['x'],pt['y']) for pt in nw if pt.get('x')]

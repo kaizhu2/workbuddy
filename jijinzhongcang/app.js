@@ -389,9 +389,25 @@
   }
 
   function findStock(q) {
-    q = String(q || '').trim().toLowerCase(); if (!q) return null;
-    if (AGG.stocks[q]) return q;
-    var hits = Object.keys(AGG.stocks).filter(function (c) { return c.toLowerCase() === q || AGG.stocks[c].name.toLowerCase().indexOf(q) >= 0; });
+    var raw = String(q || '').trim(); if (!raw) return null;
+    var lc = raw.toLowerCase();
+    if (AGG.stocks[raw]) return raw;
+    if (AGG.stocks[lc]) return lc;
+    // 归一化：去掉 sh/sz/hk 前缀与 .HK/.SH/.SZ 后缀、空格与分隔符
+    var t = lc.replace(/^(sh|sz|hk|us)[\.:]?/, '').replace(/\.(sh|sz|hk|ss)$/, '').replace(/[^0-9a-z\.]/g, '');
+    if (AGG.stocks[t]) return t;
+    // 纯数字代码：支持省略前导零（港股 5 位、A 股 6 位），如 2513 → 02513、9903 → 09903
+    if (/^\d+$/.test(t)) {
+      var cands = [], p5 = ('00000' + t).slice(-5), p6 = ('000000' + t).slice(-6);
+      if (p5 !== t && AGG.stocks[p5]) cands.push(p5);
+      if (p6 !== t && AGG.stocks[p6]) cands.push(p6);
+      if (cands.length) return cands.sort(function (a, b) { return qv(b, L).v - qv(a, L).v; })[0];
+    }
+    // 代码包含 / 名称模糊匹配
+    var hits = Object.keys(AGG.stocks).filter(function (c) {
+      var nm = AGG.stocks[c].name.toLowerCase();
+      return c.toLowerCase() === t || nm.indexOf(lc) >= 0 || (t && c.indexOf(t) === 0 && /^\d+$/.test(t));
+    });
     return hits.length ? hits.sort(function (a, b) { return qv(b, L).v - qv(a, L).v; })[0] : null;
   }
   function renderHot() {
@@ -479,6 +495,7 @@
         case 'hk': x = a.hk; y = b.hk; break;
         case 'pos': x = (a.quarters[L] || { h: [] }).h.reduce(function (s, h) { return s + h.r; }, 0); y = (b.quarters[L] || { h: [] }).h.reduce(function (s, h) { return s + h.r; }, 0); break;
         case 'mv': x = (a.quarters[L] || { h: [] }).h.reduce(function (s, h) { return s + h.v; }, 0); y = (b.quarters[L] || { h: [] }).h.reduce(function (s, h) { return s + h.v; }, 0); break;
+        case 'pub': x = a.pub || ''; y = b.pub || ''; break;
         default: x = a.updated; y = b.updated;
       }
       if (typeof x === 'string') return x.localeCompare(y) * fundSort.d;
@@ -493,22 +510,19 @@
     if ($('fundCount')) $('fundCount').textContent = '共 ' + list.length + ' 只 · 星标 ' + Object.keys(st).length + ' 只';
     var head = '<thead><tr><th style="width:36px">★</th>' + headTh('name', '基金名称', '', fundSort) +
       headTh('scale', '当前规模', '亿元', fundSort) + headTh('hk', '港股%', '', fundSort) +
-      headTh('updated', '报告期', '', fundSort) + headTh('mv', '重仓市值', '亿元', fundSort) +
-      headTh('pos', '前10仓位', '%', fundSort) + '<th>最新季度变动</th></tr></thead>';
+      headTh('updated', '报告期', '', fundSort) + headTh('pub', '更新时间', '', fundSort) +
+      headTh('mv', '重仓市值', '亿元', fundSort) + headTh('pos', '前10仓位', '%', fundSort) + '</tr></thead>';
     var items = list.map(function (f) {
       var hs = (f.quarters[L] || { h: [] }).h, ps = (f.quarters[P] || { h: [] }).h;
       var pos = hs.reduce(function (s, x) { return s + x.r; }, 0), ppos = ps.reduce(function (s, x) { return s + x.r; }, 0);
       var mv = hs.reduce(function (s, x) { return s + x.v; }, 0), pmv = ps.reduce(function (s, x) { return s + x.v; }, 0);
-      var top = hs.slice().sort(function (a, b) { return b.r - a.r; })[0];
-      var chg = '—';
-      if (top) { var old = ps.filter(function (x) { return x.code === top.code; })[0]; chg = esc(top.name) + ' ' + (old ? pctColor(top.r - old.r, 2) + 'pp' : '<span class="up">新进</span>'); }
       var html = '<tr><td><span class="star ' + (st[f.code] ? 'on' : '') + '" data-star="' + f.code + '">' + (st[f.code] ? '★' : '☆') + '</span></td>' +
         '<td><span class="fn" data-fund="' + f.code + '">' + esc(f.name) + '</span><span class="tag ' + (f.tag === 'hk' ? 'hk' : 'a') + '">' + (f.tag === 'hk' ? '港股高配' : 'A股TOP') + '</span>' +
         '<div class="mut" style="font-size:10.5px">' + f.code + ' · ' + esc(f.type) + '</div></td>' +
         '<td>' + (f.scale ? fmt(f.scale, 1) : '—') + '</td><td>' + (f.hk ? fmt(f.hk, 1) : '—') + '</td>' +
-        '<td class="num">' + (f.updated || '—') + '</td><td>' + fmt(yi(mv), 1) + '</td>' +
-        '<td>' + fmt(pos, 1) + (ps.length ? '<br><span class="delta ' + cls(pos - ppos) + '">' + sgn(pos - ppos, 1) + '</span>' : '') + '</td>' +
-        '<td style="text-align:left">' + chg + '<br><span class="mut" style="font-size:10px">市值 ' + pctColor(yi(mv - pmv), 1) + ' 亿</span></td></tr>';
+        '<td class="num">' + (f.updated || '—') + '</td>' +
+        '<td class="num">' + (f.pub || '—') + '</td><td>' + fmt(yi(mv), 1) + '</td>' +
+        '<td>' + fmt(pos, 1) + (ps.length ? '<br><span class="delta ' + cls(pos - ppos) + '">' + sgn(pos - ppos, 1) + '</span>' : '') + '</td></tr>';
       var out = [{ html: html, always: !!openFunds[f.code] }];
       if (openFunds[f.code]) out.push({ html: fundDetail(f), always: true });
       return out;
