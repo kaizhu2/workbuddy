@@ -115,6 +115,9 @@ h3{font-size:14px;margin:0 0 8px}
   background:#eef1f4;color:var(--ink2);cursor:pointer;user-select:none}
 .pill:hover{background:#e3e6ea}
 .pill.on{background:var(--ink);color:#fff}
+.sigma-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);
+  cursor:pointer;user-select:none;background:#f7f9fb;border:1px solid var(--line);border-radius:8px;padding:5px 10px}
+.sigma-toggle input{margin:0;accent-color:var(--ink);cursor:pointer}
 .sel{border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit;font-size:12px;
   background:#fff;color:var(--ink);margin-left:5px;outline:none}
 .sel:focus{border-color:var(--ink3)}
@@ -375,7 +378,9 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
   </div>
 
   <div class="card pad" style="margin-bottom:16px">
-    <h2><span id="t-ind-ratio">成交额占比走势</span> <span class="muted small">· %</span></h2>
+    <h2><span id="t-ind-ratio">成交额占比走势</span> <span class="muted small">· %</span>
+      <label class="sigma-toggle" style="float:right;font-weight:400"><input type="checkbox" id="ind-sigma"><span>显示 ±1σ 带</span></label>
+    </h2>
     <div id="c-ind-ratio" class="chart tall"></div>
   </div>
 
@@ -453,7 +458,9 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
   </div>
 
   <div class="card pad" style="margin-bottom:16px">
-    <h2><span id="t-theme-ratio">主题成交额占比走势</span> <span class="muted small">· %</span></h2>
+    <h2><span id="t-theme-ratio">主题成交额占比走势</span> <span class="muted small">· %</span>
+      <label class="sigma-toggle" style="float:right;font-weight:400"><input type="checkbox" id="theme-sigma"><span>显示 ±1σ 带</span></label>
+    </h2>
     <div id="c-theme-ratio" class="chart tall"></div>
   </div>
 
@@ -623,13 +630,26 @@ const HK_IND = HK_D.ind;
 const HK_N = HK_D.dates.length;
 function hkRatio(ind){ const a=HK_D.mkt.a[HK_N-1]; return a>0 ? (HK_IND[ind].a[HK_N-1]||0)/a : 0; }
 
+// —— UI 偏好（市场/口径/±1σ 开关）：统一持久化 ——
+const UI_KEY="crowd_ui_v1";
+let uiPref={market:"hk", metric:"a", sigma:false};
+function loadUI(){
+  try{ const p=JSON.parse(localStorage.getItem(UI_KEY)||"null"); if(p&&typeof p==="object") uiPref=Object.assign(uiPref,p); }catch(e){}
+  if(!CD.markets[uiPref.market]) uiPref.market="hk";
+  if(uiPref.metric!=="a"&&uiPref.metric!=="v") uiPref.metric="a";
+  uiPref.sigma=!!uiPref.sigma;
+}
+function saveUI(){ try{ localStorage.setItem(UI_KEY,JSON.stringify(uiPref)); }catch(e){} }
+loadUI();
+
 // —— 展示层：随二级标签切换的市场 ——
-let ACTIVE_MARKET = "hk";
+let ACTIVE_MARKET = uiPref.market;
 let D = CD.markets[ACTIVE_MARKET];
 let N = D.dates.length;
 let DATES = D.dates;
 let MKT_A = D.mkt.a, MKT_V = D.mkt.v;
-let METRIC = "a"; // "a"=成交额, "v"=成交量
+let METRIC = uiPref.metric; // "a"=成交额, "v"=成交量
+let showSigma = uiPref.sigma; // ±1σ 带开关（行业页 + 主题页联动）
 function mkt(){ return METRIC==="a" ? MKT_A : MKT_V; }
 function indSeries(ind){ return IND[ind][METRIC]; }
 let IND = D.ind;
@@ -665,6 +685,37 @@ function pctRankSeries(arr){
 function ratiosWith(series, m){ return series.map((a,i)=> m[i]>0 ? a/m[i] : 0); }
 function ratios(series){ return ratiosWith(series, mkt()); }
 function mean(a){ return a.reduce((s,x)=>s+x,0)/a.length; }
+// 求序列均值与总体标准差（用于 ±1σ 历史区间带）
+function meanStd(a){
+  if(!a||!a.length) return {m:0,sd:0};
+  const m=a.reduce((s,x)=>s+x,0)/a.length;
+  const v=a.reduce((s,x)=>s+(x-m)*(x-m),0)/a.length;
+  return {m,sd:Math.sqrt(v)};
+}
+// 生成某折线颜色的浅色版本（向白色混合 t）
+function lighten(hex,t){
+  const h=String(hex).replace("#","");
+  const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
+  const f=x=>Math.round(x+(255-x)*t);
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+// 为单条折线生成 ±1σ 历史区间带配置（浅色填充 + 稀疏虚线边界），直接并入该 series
+// data 为该折线的百分比数值数组；color 为折线原色。开关关闭时返回空对象。
+function sigmaMarks(data, color){
+  if(!showSigma || !data || data.length<2) return {};
+  const {m,sd}=meanStd(data);
+  const up=m+sd, lo=m-sd;
+  const mid=lighten(color,0.55);
+  const fill=lighten(color,0.82);
+  return {
+    markArea:{silent:true,itemStyle:{color:fill,opacity:0.55},
+      data:[[{yAxis:lo},{yAxis:up}]]},
+    markLine:{silent:true,symbol:"none",
+      lineStyle:{color:mid,width:1,type:"dashed",opacity:0.9},
+      label:{show:false},
+      data:[{yAxis:up},{yAxis:lo}]}
+  };
+}
 // 移动平均平滑：n<=1 时原样返回；边界用递减窗口，避免序列缩短
 function smooth(arr, n){
   if(!arr || n<=1) return arr ? arr.slice() : [];
@@ -921,12 +972,20 @@ function renderOverview(){
 // INDUSTRY PAGE
 // =====================================================================
 // 勾选状态持久化到 localStorage
-const SEL_KEY="crowd_sel_v1";
-function saveSel(){
-  try{ localStorage.setItem(SEL_KEY,JSON.stringify({ind:[...selInd],theme:[...selTheme]})); }catch(e){}
+const SEL_KEY="crowd_sel_v2";
+function readSelAll(){
+  try{ return JSON.parse(localStorage.getItem(SEL_KEY)||"{}")||{}; }catch(e){ return {}; }
 }
-function loadSel(){
-  try{ return JSON.parse(localStorage.getItem(SEL_KEY)||"null"); }catch(e){ return null; }
+function saveSel(){
+  try{
+    const all=readSelAll();
+    all[ACTIVE_MARKET]={ind:[...selInd],theme:[...selTheme]};
+    localStorage.setItem(SEL_KEY,JSON.stringify(all));
+  }catch(e){}
+}
+function loadSel(m){
+  const all=readSelAll();
+  return all[m||ACTIVE_MARKET]||null;
 }
 const selInd=new Set();
 function renderIndPicks(){
@@ -963,9 +1022,11 @@ function renderIndCharts(){
   o1.tooltip.valueFormatter=v=>(+v).toFixed(2)+"%";
   o1.series=arr.map((ind,i)=>{
     const r=smooth(IND_R[ind], smoothN);
-    return {name:ind,type:"line",data:r.map(x=>x*100),showSymbol:false,smooth:.1,
-      lineStyle:{width:1.8,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]},
-      emphasis:{focus:"series"}};
+    const col=PAL[i%PAL.length];
+    const data=r.map(x=>x*100);
+    return Object.assign({name:ind,type:"line",data,showSymbol:false,smooth:.1,
+      lineStyle:{width:1.8,color:col},itemStyle:{color:col},
+      emphasis:{focus:"series"}}, sigmaMarks(data,col));
   });
   mk("c-ind-ratio").setOption(o1,true);
 
@@ -1084,8 +1145,11 @@ function renderThemeCharts(){
   o1.tooltip.valueFormatter=v=>(+v).toFixed(2)+"%";
   o1.series=arr.map((t,i)=>{
     const r=smooth(themeSeries[t.id][METRIC], smoothN);
-    return {name:t.name,type:"line",data:r.map(x=>x*100),
-      showSymbol:false,smooth:.1,lineStyle:{width:2,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}};
+    const col=PAL[i%PAL.length];
+    const data=r.map(x=>x*100);
+    return Object.assign({name:t.name,type:"line",data,
+      showSymbol:false,smooth:.1,lineStyle:{width:2,color:col},itemStyle:{color:col}},
+      sigmaMarks(data,col));
   });
   mk("c-theme-ratio").setOption(o1,true);
 
@@ -1630,18 +1694,22 @@ function syncMarketTabs(){
 }
 function setMarket(m){
   if(!CD.markets[m] || m===ACTIVE_MARKET) return;
-  ACTIVE_MARKET=m;
+  saveSel(); // 保存当前市场勾选
+  ACTIVE_MARKET=m; uiPref.market=m; saveUI();
   D=CD.markets[m]; N=D.dates.length; DATES=D.dates;
   MKT_A=D.mkt.a; MKT_V=D.mkt.v;
   IND=D.ind; IND_NAMES=Object.keys(IND).sort();
   UNIV=D.universe; STOCK_NAMES=D.stockNames;
-  METRIC="a"; const ms=document.getElementById("metric-sel"); if(ms) ms.value="a";
-  selInd.clear();
   recomputeIndStats();
-  // 默认选中该市场拥挤 TOP10 行业
-  [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
-  // 默认选中该市场全部主题
-  activeThemes().forEach(t=>{ if(!(t.id in themeSeries)) selTheme.add(t.id); });
+  // 恢复该市场保存的勾选；首次进入则默认 TOP10 行业 + 全部主题
+  const saved=loadSel(m);
+  selInd.clear();
+  if(saved && Array.isArray(saved.ind)) saved.ind.forEach(i=>{ if(IND_NAMES.includes(i)) selInd.add(i); });
+  else [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
+  selTheme.clear();
+  const validThemeIds=new Set(activeThemes().map(t=>t.id));
+  if(saved && Array.isArray(saved.theme)) saved.theme.forEach(id=>{ if(validThemeIds.has(id)) selTheme.add(id); });
+  else activeThemes().forEach(t=>selTheme.add(t.id));
   syncMarketTabs();
   renderOverview(); renderIndPicks(); renderIndCharts();
   renderThemeChips(); renderThemePicks(); renderThemeCharts();
@@ -1649,6 +1717,20 @@ function setMarket(m){
 }
 document.querySelectorAll(".mtabs button[data-m]").forEach(b=>{
   b.onclick=()=>setMarket(b.dataset.m);
+});
+
+// ±1σ 带开关：行业页 / 主题页联动，持久化
+function syncSigmaUI(){
+  ["ind-sigma","theme-sigma"].forEach(id=>{ const el=document.getElementById(id); if(el) el.checked=showSigma; });
+}
+function setSigma(on){
+  showSigma=!!on; uiPref.sigma=showSigma; saveUI();
+  syncSigmaUI(); renderIndCharts(); renderThemeCharts();
+  toast(showSigma?"已显示 ±1σ 历史区间带":"已隐藏 ±1σ 历史区间带",100);
+}
+["ind-sigma","theme-sigma"].forEach(id=>{
+  const el=document.getElementById(id);
+  if(el) el.onchange=e=>setSigma(e.target.checked);
 });
 
 // =====================================================================
@@ -1684,7 +1766,7 @@ document.getElementById("ind-top").onclick=()=>{
 };
 document.getElementById("btn-update").onclick=incrementalUpdate;
 document.getElementById("metric-sel").onchange=e=>{
-  METRIC=e.target.value; BT_RESULT=null;
+  METRIC=e.target.value; uiPref.metric=METRIC; saveUI(); BT_RESULT=null;
   recomputeIndStats(); updateTitles();
   renderOverview(); renderIndPicks(); renderIndCharts(); renderThemeCharts();
   renderRecommendation(); renderBacktest();
@@ -1718,6 +1800,8 @@ document.getElementById("rec-goto").onclick=()=>{
 
 // init
 updateTitles();
+{ const ms=document.getElementById("metric-sel"); if(ms) ms.value=METRIC; }
+syncSigmaUI();
 loadThemes();          // 先载入主题（预设 + 用户自定义）
 const savedSel=loadSel();
 if(savedSel && Array.isArray(savedSel.ind)){

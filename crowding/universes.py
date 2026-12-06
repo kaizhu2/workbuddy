@@ -141,7 +141,7 @@ US_RAW = {
     "DIS": ("Walt Disney", "Entertainment", "Communication Services"),
     "NFLX": ("Netflix", "Entertainment", "Communication Services"),
     "WBD": ("Warner Bros Discovery", "Entertainment", "Communication Services"),
-    "PARA": ("Paramount Global", "Entertainment", "Communication Services"),
+    "PSKY": ("Paramount Skydance", "Entertainment", "Communication Services"),
     "SPOT": ("Spotify", "Entertainment", "Communication Services"),
     # Wireless Telecommunication Services
     "TMUS": ("T-Mobile US", "Wireless Telecommunication Services", "Communication Services"),

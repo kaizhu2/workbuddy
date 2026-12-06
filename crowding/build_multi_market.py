@@ -22,11 +22,44 @@ REPO = os.environ.get("REPO") or "/workspace/repo"
 CROWD = f"{REPO}/crowding"
 START = "2024-01-01"
 END = "2030-12-31"
-H = {"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"}
+H = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", "Referer": "https://gu.qq.com/"}
 URL_HK = "https://ifzq.gtimg.cn/appstock/app/hkfqkline/get"
 URL_US = "https://ifzq.gtimg.cn/appstock/app/usfqkline/get"
 URL_CN = "https://ifzq.gtimg.cn/appstock/app/fqkline/get"
 URL_Q = "https://qt.gtimg.cn/q="
+
+# Sanity bounds for a single stock's close price (guards against corrupted feeds
+# where volume-scale integers leak into the OHLC fields). Max legitimate prices:
+# US BRK.B ~ 600, CN 600519 ~ 1500, HK large caps < 100000.
+MAX_PRICE = {"us": 5000.0, "cn": 10000.0, "hk": 100000.0}
+REF_PRICE = {}  # code -> current reference price from quote API
+
+
+def fetch_ref_prices(sym_by_code):
+    """Fetch current price per code from the quote API for bar sanity checks."""
+    global REF_PRICE
+    REF_PRICE = {}
+    items = list(sym_by_code.items())
+    for i in range(0, len(items), 60):
+        chunk = items[i:i+60]
+        try:
+            r = requests.get(URL_Q + ",".join(s for _, s in chunk), timeout=15)
+            txt = r.content.decode("gbk", "ignore")
+            import re
+            for code, sym in chunk:
+                m = re.search(r'v_' + re.escape(sym) + r'="([^"]*)"', txt)
+                if m:
+                    f = m.group(1).split("~")
+                    if len(f) > 4:
+                        try:
+                            p = float(f[3] or 0)
+                            if p > 0:
+                                REF_PRICE[code] = p
+                        except (ValueError, TypeError):
+                            pass
+        except Exception:
+            pass
+    return REF_PRICE
 
 # ---------------------------------------------------------------------------
 # Resolve US symbol suffix (.OQ for NASDAQ, .N for NYSE/AMEX) by probing.
@@ -48,8 +81,21 @@ def resolve_us(code):
 
 
 def fetch_bars(args):
-    """Fetch daily bars -> {code: {date: (close, volume, amount)}}."""
-    code, sym, url = args
+    """Fetch daily bars -> {code: {date: (close, volume, amount)}}.
+
+    Robustness:
+      * US/CN feeds occasionally return corrupted OHLC where the price fields
+        carry volume-scale integers (e.g. PARA.OQ showed 1e4-1e8). We reject any
+        bar whose close is outside a sane absolute range for the market, and
+        cross-check reference price from the quote API when available.
+      * CN A-share volume unit differs: main-board codes report volume in 手
+        (lots of 100 shares) while STAR (688/689) report in 股 (shares). We
+        normalise main-board volume by 100 so that vol*close is a consistent
+        turnover proxy across all CN stocks.
+    """
+    code, sym, url, market = args
+    # reference price (from quote snapshot) used to reject corrupted bars
+    ref = REF_PRICE.get(code, 0.0)
     for attempt in range(3):
         try:
             r = requests.get(url, params={"param": f"{sym},day,{START},{END},800,qfq"},
@@ -66,14 +112,23 @@ def fetch_bars(args):
                 try:
                     close = float(row[2])
                     vol = float(row[5]) if len(row) > 5 else 0.0
+                    # --- price sanity: reject corrupted bars ----------------
+                    if close <= 0 or close > MAX_PRICE.get(market, 1e5):
+                        continue
+                    if ref > 0 and (close > ref * 10 or close < ref / 10):
+                        continue
+                    # --- volume unit normalisation (CN main board = 手) -----
+                    if market == "cn" and not code.startswith(("688", "689")):
+                        vol = vol * 100.0
                     # HK qfqday has amount at index 8; US/CN fqkline have only volume
                     amt = float(row[8]) if len(row) > 8 and row[8] else 0.0
                     if amt <= 0 and close > 0:
                         amt = vol * close  # proxy: turnover value
+                    if amt <= 0:
+                        continue
                 except (ValueError, TypeError):
                     continue
-                if close > 0:
-                    out[dt] = (close, vol, amt)
+                out[dt] = (close, vol, amt)
             return code, out
         except Exception:
             if attempt == 2:
@@ -260,13 +315,14 @@ def main():
     us_syms = {c: s for c, s in us_syms.items() if s}
     print(f"[us] resolved {len(us_syms)}/{len(US_RAW)} symbols in {time.time()-t0:.0f}s", flush=True)
 
-    tasks = [(c, sym, URL_US) for c, sym in us_syms.items()]
+    fetch_ref_prices({c: "us" + c for c in us_syms})  # quote symbol = usAAPL
+    tasks = [(c, sym, URL_US, "us") for c, sym in us_syms.items()]
     us_bars = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
         for c, b in ex.map(fetch_bars, tasks):
             us_bars[c] = b
     print(f"[us] fetched {len(us_bars)} stocks in {time.time()-t0:.0f}s", flush=True)
-    us_caps = fetch_quote([(c, c) for c in us_syms])  # quote symbol = code (e.g. usAAPL)
+    us_caps = fetch_quote([(c, "us" + c) for c in us_syms])  # quote symbol = usAAPL
     us_univ = {c: list(US_RAW[c]) for c in us_syms}
     us_names = {c: US_RAW[c][0] for c in us_syms}
     m, s = build_market(US_RAW, us_univ, us_names, us_bars, us_caps, "us", "美股", "US$", "us")
@@ -275,7 +331,8 @@ def main():
 
     # ---------------- CN ----------------
     cn_syms = {c: cn_symbol(c) for c in CN_RAW}
-    tasks = [(c, sym, URL_CN) for c, sym in cn_syms.items()]
+    fetch_ref_prices(cn_syms)  # quote symbols like sh600519
+    tasks = [(c, sym, URL_CN, "cn") for c, sym in cn_syms.items()]
     cn_bars = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=32) as ex:
         for c, b in ex.map(fetch_bars, tasks):
