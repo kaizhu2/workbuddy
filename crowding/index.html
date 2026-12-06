@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>港股板块交易拥挤度 · 决策终端</title>
+<title>多市场板块交易拥挤度 · 决策终端（港股/美股/A股）</title>
 <style>
 :root{
   --bg:#f6f7f9; --panel:#fff; --ink:#101418; --ink2:#3d4750; --ink3:#6b7580; --ink4:#9aa5b1;
@@ -94,6 +94,15 @@ h3{font-size:14px;margin:0 0 8px}
 .chart{width:100%;height:420px}
 .chart.tall{height:480px}
 .chart.short{height:300px}
+
+/* market tabs (secondary) */
+.mtabs{display:flex;gap:4px;background:#eef1f4;border:1px solid var(--line);border-radius:9px;
+  padding:4px;width:fit-content;margin:0 0 14px}
+.mtabs button{border:0;background:transparent;color:var(--ink2);padding:7px 18px;border-radius:6px;
+  font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:.15s;white-space:nowrap}
+.mtabs button:hover{background:#e3e6ea;color:var(--ink)}
+.mtabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(16,20,24,.12)}
+.mtabs .mdesc{align-self:center;font-size:11px;color:var(--ink3);margin-left:10px;padding-right:10px}
 
 /* controls */
 .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
@@ -220,7 +229,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 <body>
 <header>
   <div class="hd">
-    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>市场拥挤度 · Crowding Monitor</span></a>
+    <a class="logo" href="../index.html"><i></i>RESEARCH DESK <span>多市场拥挤度 · HK / US / CN</span></a>
     <nav id="nav">
       <button data-p="ov" class="on">市场概览</button>
       <button data-p="ind">行业拥挤度</button>
@@ -261,8 +270,15 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
     <div id="rec-body" class="rec-body"></div>
   </div>
 
+  <div class="mtabs" data-mtabs="ov">
+    <button data-m="hk" class="on">港股</button>
+    <button data-m="us">美股</button>
+    <button data-m="cn">A股</button>
+    <span class="mdesc" id="ov-market-desc"></span>
+  </div>
+
   <div class="hero">
-    <h1>港股板块交易拥挤度</h1>
+    <h1 id="ov-title">港股板块交易拥挤度</h1>
     <p class="sub">基于 GICS 二级行业成交额占全市场比例的历史分位 · 数据自 2024-01-02 起</p>
     <div class="hero-grid">
       <div class="state-box" style="background:#fbfcfd">
@@ -307,7 +323,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
   </div>
 
   <div class="card pad" style="margin-top:16px">
-    <h2>子行业市值与成交 <span class="muted small">· 单位：亿港元</span></h2>
+    <h2>子行业市值与成交 <span class="muted small" id="mcap-unit">· 单位：亿港元</span></h2>
     <p class="sub">总市值 = 行业内成分股市值之和（腾讯实时行情）；每日总成交额 = 行业成分股当日成交额之和，均为最新交易日数据。</p>
     <div class="tbl-wrap" style="max-height:520px">
       <table id="t-mcap">
@@ -325,6 +341,13 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 <section class="page" id="p-ind">
   <h1>行业拥挤度 <span class="muted" style="font-size:14px;font-weight:400">GICS 二级行业 · 成交额占比 & 历史分位</span></h1>
   <p class="sub">勾选行业查看时间序列。占比 = 行业成交额 / 全市场成交额；历史分位 = 当前占比在全部历史交易日中的百分位。</p>
+
+  <div class="mtabs" data-mtabs="ind">
+    <button data-m="hk" class="on">港股</button>
+    <button data-m="us">美股</button>
+    <button data-m="cn">A股</button>
+    <span class="mdesc" id="ind-market-desc"></span>
+  </div>
 
   <div class="card pad" style="margin-bottom:16px">
     <div class="controls">
@@ -377,8 +400,15 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 
 <!-- ============ THEME ============ -->
 <section class="page" id="p-theme">
-  <h1>自定义主题 <span class="muted" style="font-size:14px;font-weight:400">1–20 只股票组合 · 成交额占比 & 历史分位</span></h1>
-  <p class="sub">输入股票代码（空格/逗号/换行分隔），创建多个主题。主题成交额占比 = 主题内股票成交额之和 / 全市场成交额。数据从腾讯财经实时拉取并与主历史序列对齐。</p>
+  <h1>自定义主题 <span class="muted" style="font-size:14px;font-weight:400">1–20 只同市场股票组合 · 成交额占比 & 历史分位</span></h1>
+  <p class="sub">先选市场，再输入该市场的股票代码（空格/逗号/换行分隔）创建主题。主题占比 = 组合内股票成交额之和 / 全市场成交额。每个市场预设 3 个主题（各 12 只股票）；历史分位通过统一抽象接口 MarketEngine 计算。</p>
+
+  <div class="mtabs" data-mtabs="theme">
+    <button data-m="hk" class="on">港股</button>
+    <button data-m="us">美股</button>
+    <button data-m="cn">A股</button>
+    <span class="mdesc" id="theme-market-desc"></span>
+  </div>
 
   <div class="card pad" style="margin-bottom:16px">
     <div class="theme-editor">
@@ -388,7 +418,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
       </div>
       <div>
         <textarea id="theme-codes" placeholder="输入 1–20 个港股代码，如：00700 09988 01810 01347"></textarea>
-        <div class="hint">5位港股代码，支持空格 / 逗号 / 换行分隔</div>
+        <div class="hint" id="theme-codes-hint">港股：5 位数字代码；美股：字母代码（如 AAPL）；A股：6 位数字代码。支持空格 / 逗号 / 换行分隔</div>
       </div>
       <div style="padding-top:2px">
         <button class="btn primary" id="theme-add" style="width:100%">+ 添加主题</button>
@@ -553,6 +583,9 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 <script src="crowding_engine.js"></script>
 <script src="history.js"></script>
 <script src="api-data.js"></script>
+<script src="market-data.js"></script>
+<script src="market-api.js"></script>
+<script src="market_engine.js"></script>
 <script>
 // CI 的 fetch_data.py 每次刷新会重写 data.js（只保留基础字段），
 // 派生字段（市值/回测收益）统一从 derived.js 合并回来。
@@ -579,19 +612,35 @@ if(window.CROWD_DATA && window.CROWD_DERIVED){
 (function(){
 "use strict";
 
-const D = window.CROWD_DATA;
-if(!D){ document.body.innerHTML="<h2 style='padding:40px'>数据文件 data.js 加载失败</h2>"; return; }
+const CD = window.CROWD_MARKETS;                 // 多市场注册中心 (market-data.js)
+const ME = (window.MarketEngine && window.MarketEngine.MarketEngine)
+  ? new window.MarketEngine.MarketEngine() : null; // 统一抽象接口 (market_engine.js)
+if(!window.CROWD_DATA || !CD){ document.body.innerHTML="<h2 style='padding:40px'>数据文件加载失败：请确认 data.js / market-data.js 已加载</h2>"; return; }
 
+// —— 回测/建议层：始终绑定港股 12 年权威数据（保留完整研究框架）——
+const HK_D = window.CROWD_DATA;                  // 已由上方脚本合并 derived
+const HK_IND = HK_D.ind;
+const HK_N = HK_D.dates.length;
+function hkRatio(ind){ const a=HK_D.mkt.a[HK_N-1]; return a>0 ? (HK_IND[ind].a[HK_N-1]||0)/a : 0; }
+
+// —— 展示层：随二级标签切换的市场 ——
+let ACTIVE_MARKET = "hk";
+let D = CD.markets[ACTIVE_MARKET];
 let N = D.dates.length;
 let DATES = D.dates;
-const MKT_A = D.mkt.a, MKT_V = D.mkt.v;
+let MKT_A = D.mkt.a, MKT_V = D.mkt.v;
 let METRIC = "a"; // "a"=成交额, "v"=成交量
 function mkt(){ return METRIC==="a" ? MKT_A : MKT_V; }
 function indSeries(ind){ return IND[ind][METRIC]; }
-const IND = D.ind;
-const IND_NAMES = Object.keys(IND).sort();
-const UNIV = D.universe;
-const STOCK_NAMES = D.stockNames;
+let IND = D.ind;
+let IND_NAMES = Object.keys(IND).sort();
+let UNIV = D.universe;
+let STOCK_NAMES = D.stockNames;
+const MARKET_META = {
+  hk:{name:"港股", cur:"亿港元", unit:"亿港元", hint:"港股：5 位数字代码，如 00700 09988", ph:"输入 1–20 个港股代码，如：00700 09988 01810 01347"},
+  us:{name:"美股", cur:"亿美元", unit:"亿美元", hint:"美股：字母代码，如 AAPL MSFT NVDA", ph:"输入 1–20 个美股代码，如：AAPL MSFT NVDA TSLA"},
+  cn:{name:"A股",  cur:"亿元",  unit:"亿元",  hint:"A股：6 位数字代码，如 600519 000858", ph:"输入 1–20 个 A股代码，如：600519 000858 601899"}
+};
 
 // palette
 const PAL = ["#c8322b","#2b5f8a","#1f8a5f","#a9812f","#5b4a8a","#d97b3a","#3a8a9c","#8c5a9e",
@@ -692,8 +741,9 @@ function colorForPct(p){
 // precompute industry ratios & stats (recomputable on metric / smoothing change)
 // IND_STATS  = 平滑后统计（概览、勾选、排名、回测信号使用）
 // IND_STATS_RAW = 原始未平滑统计（明细表对照使用）
-const IND_R = {}, IND_STATS = {}, IND_STATS_RAW = {};
+let IND_R = {}, IND_STATS = {}, IND_STATS_RAW = {};
 function recomputeIndStats(){
+  IND_R = {}; IND_STATS = {}; IND_STATS_RAW = {};
   IND_NAMES.forEach(ind=>{
     const r = ratios(indSeries(ind));
     IND_R[ind] = r;
@@ -947,67 +997,57 @@ function renderIndCharts(){
 }
 
 // =====================================================================
-// THEME PAGE
+// THEME PAGE (multi-market, powered by unified MarketEngine)
 // =====================================================================
-const THEME_KEY="crowd_themes_v1";
-let themes=[]; // {id,name,codes,data:Array<{date,amt}>}
+const THEME_KEY="crowd_themes_v2";
+let themes=[]; // {id,name,codes,market,preset?}
 const selTheme=new Set();
-const themeSeries={}; // id -> ratios aligned to DATES
+const themeSeries={}; // id -> {a:[],v:[]} ratios aligned to market DATES
+
+function presetThemes(market){
+  return (CD.themes[market]||[]).map(t=>({id:t.id,name:t.name,codes:t.codes,market,preset:true}));
+}
+function activeThemes(){ return themes.filter(t=>t.market===ACTIVE_MARKET); }
 
 function loadThemes(){
-  try{ themes=JSON.parse(localStorage.getItem(THEME_KEY)||"[]"); }catch(e){ themes=[]; }
-  themes.forEach(t=>{
-    if(t.series && t.series.a && t.series.v) themeSeries[t.id]=t.series;
-    else if(Array.isArray(t.series)) themeSeries[t.id]={a:t.series,v:t.series}; // legacy
-  });
+  let saved=[];
+  try{ saved=JSON.parse(localStorage.getItem(THEME_KEY)||"[]"); }catch(e){ saved=[]; }
+  themes=[];
+  ["hk","us","cn"].forEach(m=>{ presetThemes(m).concat(saved.filter(t=>t.market===m)).forEach(t=>themes.push(t)); });
 }
 function saveThemes(){
-  const out=themes.map(t=>({id:t.id,name:t.name,codes:t.codes,series:themeSeries[t.id]}));
-  localStorage.setItem(THEME_KEY,JSON.stringify(out));
+  const custom=themes.filter(t=>!t.preset).map(t=>({id:t.id,name:t.name,codes:t.codes,market:t.market}));
+  localStorage.setItem(THEME_KEY,JSON.stringify(custom));
 }
-function parseCodes(str){
-  return [...new Set(String(str).split(/[\s,，;；\n]+/).map(s=>s.replace(/[^0-9]/g,"").padStart(5,"0"))
-    .filter(s=>/^\d{5}$/.test(s)))].slice(0,20);
+function parseCodes(str, market){
+  market=market||ACTIVE_MARKET;
+  const tokens=[...new Set(String(str).split(/[\s,，;；\n]+/).map(s=>s.trim()).filter(Boolean))];
+  if(market==="hk") return tokens.map(s=>s.replace(/\D/g,"").padStart(5,"0")).filter(s=>/^\d{5}$/.test(s)).slice(0,20);
+  if(market==="cn") return tokens.map(s=>s.replace(/\D/g,"")).filter(s=>/^\d{6}$/.test(s)).slice(0,20);
+  return tokens.map(s=>s.toUpperCase().replace(/[^A-Z.]/g,"")).filter(s=>/^[A-Z]/.test(s)).slice(0,20);
 }
 
-async function fetchTheme(t){
-  const status=document.getElementById("theme-status");
-  status.className="status"; status.textContent=`正在拉取「${t.name}」的历史成交量…`;
-  const url=`https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param=hk${t.codes[0]},day,${D.start},2030-12-31,800,qfq`;
-  // fetch all codes in parallel
-  const results=await Promise.all(t.codes.map(async code=>{
-    try{
-      const u=`https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param=hk${code},day,${D.start},2030-12-31,800,qfq`;
-      const r=await fetch(u,{credentials:"omit"});
-      const j=await r.json();
-      const d=(j.data||{})["hk"+code]||{};
-      const rows=d.qfqday||d.day||[];
-      const ma={}, mv={};
-      rows.forEach(row=>{ if(row[0]>=D.start){
-        const a=parseFloat(row[8]), v=parseFloat(row[5]);
-        ma[row[0]]=(isFinite(a)?a:0); mv[row[0]]=(isFinite(v)?v:0);
-      } });
-      return {ma,mv};
-    }catch(e){ return {ma:{},mv:{}}; }
-  }));
-  // align
-  const seriesA=new Array(N).fill(0), seriesV=new Array(N).fill(0);
-  for(let i=0;i<N;i++){
-    let sa=0,sv=0;
-    for(const r of results){ sa+=(r.ma[DATES[i]]||0); sv+=(r.mv[DATES[i]]||0); }
-    seriesA[i]=sa; seriesV[i]=sv;
-  }
-  return {a:ratiosWith(seriesA,MKT_A), v:ratiosWith(seriesV,MKT_V)};
+// Compute theme ratio series via unified abstract interface — no network fetch needed.
+function buildThemeSeries(t){
+  if(!ME) return null;
+  const raw=ME.themeRatioSeries(t.codes,{market:t.market});
+  if(!raw) return null;
+  const sd=(window.CROWD_MARKET_STOCK.stocks[t.market]||{}).dates||[];
+  const map={}; sd.forEach((d,i)=>map[d]=i);
+  const a=new Array(N).fill(0);
+  for(let i=0;i<N;i++){ const j=map[DATES[i]]; if(j!==undefined) a[i]=raw[j]||0; }
+  return {a, v:a.slice()};
 }
 
 function renderThemeChips(){
   const box=document.getElementById("theme-chips");
-  if(!themes.length){ box.innerHTML='<span class="muted small">暂无自定义主题，请在上方添加。</span>'; return; }
-  box.innerHTML=themes.map(t=>`<span class="chip"><b>${t.name}</b> <span class="muted">${t.codes.length}只</span>
-    <button data-id="${t.id}" title="删除">×</button></span>`).join("");
+  const arr=activeThemes();
+  if(!arr.length){ box.innerHTML='<span class="muted small">暂无主题，请在上方添加。</span>'; return; }
+  box.innerHTML=arr.map(t=>`<span class="chip"><b>${t.name}</b> <span class="muted">${t.codes.length}只</span>${t.preset?' <span class="muted" style="font-size:10px">预设</span>':''}
+    ${t.preset?'':`<button data-id="${t.id}" title="删除">×</button>`}</span>`).join("");
   box.querySelectorAll("button").forEach(b=>{
     b.onclick=()=>{
-      const id=+b.dataset.id;
+      const id=b.dataset.id;
       themes=themes.filter(t=>t.id!==id);
       selTheme.delete(id); delete themeSeries[id];
       saveThemes(); saveSel(); renderThemeChips(); renderThemePicks(); renderThemeCharts();
@@ -1016,20 +1056,26 @@ function renderThemeChips(){
 }
 function renderThemePicks(){
   const box=document.getElementById("theme-picks");
-  if(!themes.length){ box.innerHTML='<span class="muted small">请先添加主题。</span>'; document.getElementById("theme-count").textContent="已选 0"; return; }
-  box.innerHTML=themes.map(t=>`<label class="pick-row"><input type="checkbox" value="${t.id}" ${selTheme.has(t.id)?"checked":""}>
+  const arr=activeThemes();
+  if(!arr.length){ box.innerHTML='<span class="muted small">请先添加主题。</span>'; document.getElementById("theme-count").textContent="已选 0"; return; }
+  box.innerHTML=arr.map(t=>`<label class="pick-row"><input type="checkbox" value="${t.id}" ${selTheme.has(t.id)?"checked":""}>
     <span class="nm">${t.name}</span><span class="v">${t.codes.length}只</span></label>`).join("");
   box.querySelectorAll("input").forEach(cb=>{
-    cb.onchange=()=>{ cb.checked?selTheme.add(+cb.value):selTheme.delete(+cb.value);
-      saveSel(); document.getElementById("theme-count").textContent="已选 "+selTheme.size; renderThemeCharts(); };
+    cb.onchange=()=>{ const id=cb.value; cb.checked?selTheme.add(id):selTheme.delete(id);
+      saveSel(); renderThemePicks(); renderThemeCharts(); };
   });
-  document.getElementById("theme-count").textContent="已选 "+selTheme.size;
+  document.getElementById("theme-count").textContent="已选 "+arr.filter(t=>selTheme.has(t.id)).length;
 }
 
 function renderThemeCharts(){
-  const arr=themes.filter(t=>selTheme.has(t.id)&&themeSeries[t.id]);
+  // build series on demand for selected themes of the active market
+  activeThemes().filter(t=>selTheme.has(t.id)).forEach(t=>{
+    if(!themeSeries[t.id]){ const s=buildThemeSeries(t); if(s) themeSeries[t.id]=s; }
+  });
+  const arr=activeThemes().filter(t=>selTheme.has(t.id)&&themeSeries[t.id]);
   if(!arr.length){
-    mk("c-theme-ratio").clear(); mk("c-theme-pct").clear();
+    if(mk("c-theme-ratio")) mk("c-theme-ratio").clear();
+    if(mk("c-theme-pct")) mk("c-theme-pct").clear();
     document.querySelector("#t-theme tbody").innerHTML=""; return;
   }
   const o1=baseOpt();
@@ -1075,7 +1121,7 @@ function renderThemeCharts(){
 //   回测层（回测/交易建议）：history.js 全12年（BT_N / BT_DATES / BT_RET）—— 权威口径
 // 两个合格行业列表已核对：均为同样 42 个 GICS 二级行业。
 // ---------------------------------------------------------------------
-const BT = D.backtest || {eligible:[], ret:{}};
+const BT = HK_D.backtest || {eligible:[], ret:{}};
 const H = window.CROWD_HISTORY || null;
 const HAS_LONG = !!(H && H.dates && H.ret && H.eligible && H.eligible.length);
 const BT_DATES = HAS_LONG ? H.dates : DATES;
@@ -1335,12 +1381,12 @@ function renderRecommendation(){
   if(sub) sub.textContent=`${dimLabel} · `+(isTh(btPref.mode)
     ? `当前策略：${thCfg(btPref.mode).label}，分位穿越阈值时买卖。`
     : "结合拥挤度横截面策略与当前板块信号自动生成。");
-  document.getElementById("rec-asof").textContent=`· ${D.asof} 数据 · ${smoothN} 日平滑 · ${metricName()}口径 · 回测信号基于 12 年样本`;
+  document.getElementById("rec-asof").textContent=`· ${HK_D.asof} 港股数据 · ${smoothN} 日平滑 · ${metricName()}口径 · 12 年样本（建议层固定港股）`;
   if(!BT_RESULT){ el.innerHTML='<div class="muted small">暂无可交易的板块数据。</div>'; return; }
   const R=BT_RESULT, pct=R.pct, th=isTh(btPref.mode), cfg=th?thCfg(btPref.mode):null;
   const tgt=btTargets(pct,BT_N-1);
   const picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
-  const scored=ELIG.map((ind,k)=>({ind,k,p:pct[ind][BT_N-1],cur:IND_STATS[ind].cur,cap:D.mcap[ind]||0,n:D.mcapN[ind]||0}));
+  const scored=ELIG.map((ind,k)=>({ind,k,p:pct[ind][BT_N-1],cur:hkRatio(ind),cap:HK_D.mcap[ind]||0,n:HK_D.mcapN[ind]||0}));
   const avgP=mean(scored.map(o=>o.p));
   const stance=avgP>=65?{cls:"def",txt:"防御",pos:"40%",note:"板块整体处于高拥挤区，建议降低仓位、优先控制回撤。"}
              :avgP<=35?{cls:"agg",txt:"进攻",pos:"80%",note:"板块整体成交清淡，逆向布局窗口开启，可适度提高仓位。"}
@@ -1370,7 +1416,7 @@ function renderRecommendation(){
     warnTitle=btPref.mode==="momentum"?"清淡预警 · 分位最低":"拥挤预警 · 分位最高";
     warnColor=btPref.mode==="momentum"?"var(--cold)":"var(--hot)";
     const nextIdx=R.logs.length?R.logs[R.logs.length-1].t+(+btPref.period):WARM;
-    const nextDate=nextIdx>=BT_N-1?"下一交易日":(BT_DATES[nextIdx]||D.asof);
+    const nextDate=nextIdx>=BT_N-1?"下一交易日":(BT_DATES[nextIdx]||HK_D.asof);
     extraLine=`<div class="rec-line"><span>下次调仓日</span><span class="p">${nextDate}</span></div>`;
   }
   el.innerHTML=`
@@ -1473,13 +1519,13 @@ function renderBacktest(){
   mk("c-bt-year").setOption(o3,true);
 
   // 当前信号表
-  const tgt=btTargets(R.pct,N-1), picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
-  const rows=ELIG.map((ind,k)=>({ind,k,p:R.pct[ind][BT_N-1],cur:IND_STATS[ind].cur}))
+  const tgt=btTargets(R.pct,BT_N-1), picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
+  const rows=ELIG.map((ind,k)=>({ind,k,p:R.pct[ind][BT_N-1],cur:hkRatio(ind)}))
     .sort((a,b)=>b.p-a.p);
   document.querySelector("#t-bt tbody").innerHTML=rows.map(o=>{
     const ind=o.ind;
-    return `<tr><td><b>${ind}</b></td><td class="muted">${IND[ind].s}</td>
-      <td class="num">${(D.mcap[ind]||0).toFixed(0)}</td><td class="num">${D.mcapN[ind]||0}</td>
+    return `<tr><td><b>${ind}</b></td><td class="muted">${HK_IND[ind].s}</td>
+      <td class="num">${(HK_D.mcap[ind]||0).toFixed(0)}</td><td class="num">${HK_D.mcapN[ind]||0}</td>
       <td class="num">${fmtPct(o.cur)}</td>
       <td class="num"><span class="tag ${o.p>=80?"hot":o.p<=20?"cold":""}">${o.p.toFixed(1)}%</span></td>
       <td>${signalTag(ind,o.p,picks)}</td></tr>`;
@@ -1491,8 +1537,9 @@ function renderBacktest(){
 // =====================================================================
 async function incrementalUpdate(){
   const btn=document.getElementById("btn-update");
+  if(ACTIVE_MARKET!=="hk"){ toast("实时更新仅支持港股；美股/A股请使用构建脚本刷新",100); return; }
   btn.disabled=true; btn.textContent="更新中…";
-  const codes=Object.keys(STOCK_NAMES);
+  const codes=Object.keys(HK_D.stockNames);
   const batchSize=80;
   const chunks=[];
   for(let i=0;i<codes.length;i+=batchSize) chunks.push(codes.slice(i,i+batchSize));
@@ -1527,24 +1574,30 @@ async function incrementalUpdate(){
     btn.disabled=false; btn.textContent="更新";
     toast("未获取到有效行情数据",100); return;
   }
-  const isNew = newDate > D.asof;
-  if(!isNew && newDate < D.asof){
+  const isNew = newDate > HK_D.asof;
+  if(!isNew && newDate < HK_D.asof){
     btn.disabled=false; btn.textContent="更新";
-    toast("实时行情日期早于本地数据（"+newDate+" < "+D.asof+"）",100); return;
+    toast("实时行情日期早于本地数据（"+newDate+" < "+HK_D.asof+"）",100); return;
   }
 
   let sumA=0,sumV=0;
   const indA={}, indV={};
   for(const code in todayA){
     sumA+=todayA[code]; sumV+=todayV[code];
-    if(UNIV[code]){ const ind=UNIV[code][1]; indA[ind]=(indA[ind]||0)+todayA[code]; indV[ind]=(indV[ind]||0)+todayV[code]; }
+    if(HK_D.universe[code]){ const ind=HK_D.universe[code][1]; indA[ind]=(indA[ind]||0)+todayA[code]; indV[ind]=(indV[ind]||0)+todayV[code]; }
   }
-  const pos = isNew ? DATES.length : DATES.length-1;
-  if(isNew) DATES.push(newDate);
-  MKT_A[pos]=sumA; MKT_V[pos]=sumV;
-  IND_NAMES.forEach(ind=>{ IND[ind].a[pos]=indA[ind]||0; IND[ind].v[pos]=indV[ind]||0; });
-  if(isNew){ for(const id in themeSeries){ themeSeries[id].a.push(0); themeSeries[id].v.push(0); } }
-  D.asof=newDate;
+  const pos = isNew ? HK_D.dates.length : HK_D.dates.length-1;
+  if(isNew) HK_D.dates.push(newDate);
+  HK_D.mkt.a[pos]=sumA; HK_D.mkt.v[pos]=sumV;
+  Object.keys(HK_IND).forEach(ind=>{ HK_IND[ind].a[pos]=indA[ind]||0; HK_IND[ind].v[pos]=indV[ind]||0; });
+  HK_D.asof=newDate;
+  // 同步到展示层（CD.markets.hk 为构建时快照，需与 CI 数据保持一致）
+  if(D===CD.markets.hk){
+    if(isNew) D.dates.push(newDate);
+    D.mkt.a[pos]=sumA; D.mkt.v[pos]=sumV; D.asof=newDate;
+    D.dates.forEach((dt,i)=>{ const k=HK_D.dates.indexOf(dt); if(k>=0){ IND_NAMES.forEach(ind=>{ D.ind[ind].a[i]=HK_IND[ind].a[k]; D.ind[ind].v[i]=HK_IND[ind].v[k]; }); } });
+    if(isNew) IND_NAMES.forEach(ind=>{ D.ind[ind].a[D.dates.length-1]=indA[ind]||0; D.ind[ind].v[D.dates.length-1]=indV[ind]||0; });
+  }
   { var _st=document.querySelector("header .upd-stamp b"); if(_st) _st.textContent = new Date().toISOString().slice(0,16).replace("T"," "); }
 
   N=DATES.length;
@@ -1561,28 +1614,68 @@ async function incrementalUpdate(){
 }
 
 // =====================================================================
+// MARKET SWITCHING (secondary tabs on overview / industry / theme)
+// =====================================================================
+function syncMarketTabs(){
+  document.querySelectorAll(".mtabs").forEach(bar=>{
+    bar.querySelectorAll("button[data-m]").forEach(b=>b.classList.toggle("on",b.dataset.m===ACTIVE_MARKET));
+  });
+  const meta=MARKET_META[ACTIVE_MARKET], mi=CD.meta.perMarket[ACTIVE_MARKET];
+  const desc=`${meta.name} · ${mi.days} 交易日 · ${mi.ind} 个行业 · ${mi.stocks} 只股票`;
+  ["ov","ind","theme"].forEach(p=>{ const el=document.getElementById(p+"-market-desc"); if(el) el.textContent=desc; });
+  const ovTitle=document.getElementById("ov-title"); if(ovTitle) ovTitle.textContent=meta.name+"板块交易拥挤度";
+  const mcu=document.getElementById("mcap-unit"); if(mcu) mcu.textContent="· 单位：亿"+meta.cur.replace("亿","");
+  const hint=document.getElementById("theme-codes-hint"); if(hint) hint.textContent=meta.hint+"（支持空格/逗号/换行分隔）";
+  const ta=document.getElementById("theme-codes"); if(ta) ta.placeholder=meta.ph;
+}
+function setMarket(m){
+  if(!CD.markets[m] || m===ACTIVE_MARKET) return;
+  ACTIVE_MARKET=m;
+  D=CD.markets[m]; N=D.dates.length; DATES=D.dates;
+  MKT_A=D.mkt.a; MKT_V=D.mkt.v;
+  IND=D.ind; IND_NAMES=Object.keys(IND).sort();
+  UNIV=D.universe; STOCK_NAMES=D.stockNames;
+  METRIC="a"; const ms=document.getElementById("metric-sel"); if(ms) ms.value="a";
+  selInd.clear();
+  recomputeIndStats();
+  // 默认选中该市场拥挤 TOP10 行业
+  [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
+  // 默认选中该市场全部主题
+  activeThemes().forEach(t=>{ if(!(t.id in themeSeries)) selTheme.add(t.id); });
+  syncMarketTabs();
+  renderOverview(); renderIndPicks(); renderIndCharts();
+  renderThemeChips(); renderThemePicks(); renderThemeCharts();
+  toast("已切换至"+MARKET_META[m].name,100);
+}
+document.querySelectorAll(".mtabs button[data-m]").forEach(b=>{
+  b.onclick=()=>setMarket(b.dataset.m);
+});
+
+// =====================================================================
 // EVENTS + INIT
 // =====================================================================
-document.getElementById("theme-add").onclick=async()=>{
+document.getElementById("theme-add").onclick=()=>{
   const name=document.getElementById("theme-name").value.trim();
-  const codes=parseCodes(document.getElementById("theme-codes").value);
+  const codes=parseCodes(document.getElementById("theme-codes").value, ACTIVE_MARKET);
   const st=document.getElementById("theme-status");
+  const mkName=MARKET_META[ACTIVE_MARKET].name;
   if(!name){ st.className="status err"; st.textContent="请输入主题名称"; return; }
-  if(!codes.length){ st.className="status err"; st.textContent="请至少输入 1 个有效的港股代码"; return; }
-  if(themes.length>=20){ st.className="status err"; st.textContent="最多创建 20 个主题"; return; }
-  const t={id:Date.now()+Math.floor(Math.random()*1000),name,codes};
-  st.className="status"; st.textContent="正在拉取数据…";
-  try{
-    themeSeries[t.id]=await fetchTheme(t);
-    themes.push(t); selTheme.add(t.id);
-    saveThemes(); saveSel();
-    document.getElementById("theme-name").value=""; document.getElementById("theme-codes").value="";
-    st.className="status ok"; st.textContent=`✓ 已添加「${name}」，${codes.length} 只股票`;
-    renderThemeChips(); renderThemePicks(); renderThemeCharts();
-  }catch(e){ st.className="status err"; st.textContent="数据拉取失败："+e.message; }
+  if(!codes.length){ st.className="status err"; st.textContent=`请至少输入 1 个有效的${mkName}代码`; return; }
+  if(activeThemes().filter(t=>!t.preset).length>=20){ st.className="status err"; st.textContent="每个市场最多创建 20 个自定义主题"; return; }
+  const t={id:"u_"+Date.now()+Math.floor(Math.random()*1000),name,codes,market:ACTIVE_MARKET};
+  const series=buildThemeSeries(t);
+  if(!series){ st.className="status err"; st.textContent="代码不在当前市场数据中，请检查后重试"; return; }
+  const valid=series.a.some(v=>v>0);
+  if(!valid){ st.className="status err"; st.textContent="这些代码在当前市场无有效成交数据"; return; }
+  themeSeries[t.id]=series;
+  themes.push(t); selTheme.add(t.id);
+  saveThemes(); saveSel();
+  document.getElementById("theme-name").value=""; document.getElementById("theme-codes").value="";
+  st.className="status ok"; st.textContent=`✓ 已添加「${name}」（${mkName}），${codes.length} 只股票`;
+  renderThemeChips(); renderThemePicks(); renderThemeCharts();
 };
-document.getElementById("theme-all").onclick=()=>{ themes.forEach(t=>selTheme.add(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
-document.getElementById("theme-none").onclick=()=>{ selTheme.clear(); saveSel(); renderThemePicks(); renderThemeCharts(); };
+document.getElementById("theme-all").onclick=()=>{ activeThemes().forEach(t=>selTheme.add(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
+document.getElementById("theme-none").onclick=()=>{ activeThemes().forEach(t=>selTheme.delete(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
 document.getElementById("ind-all").onclick=()=>{ IND_NAMES.forEach(i=>selInd.add(i)); saveSel(); renderIndPicks(); renderIndCharts(); };
 document.getElementById("ind-none").onclick=()=>{ selInd.clear(); saveSel(); renderIndPicks(); renderIndCharts(); };
 document.getElementById("ind-top").onclick=()=>{
@@ -1625,20 +1718,20 @@ document.getElementById("rec-goto").onclick=()=>{
 
 // init
 updateTitles();
-renderOverview();
-loadThemes();          // 先载入主题（供主题勾选恢复使用）
+loadThemes();          // 先载入主题（预设 + 用户自定义）
 const savedSel=loadSel();
 if(savedSel && Array.isArray(savedSel.ind)){
   savedSel.ind.forEach(i=>{ if(IND_NAMES.includes(i)) selInd.add(i); });
 }else{
-  // 首次访问：默认选拥挤 TOP10
   [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
 }
 if(savedSel && Array.isArray(savedSel.theme)){
   savedSel.theme.forEach(id=>{ if(themes.some(t=>t.id===id)) selTheme.add(id); });
 }else{
-  themes.forEach(t=>selTheme.add(t.id));
+  activeThemes().forEach(t=>selTheme.add(t.id));
 }
+syncMarketTabs();
+renderOverview();
 renderIndPicks(); renderIndCharts();
 renderThemeChips(); renderThemePicks(); renderThemeCharts();
 renderRecommendation(); renderBacktest();
