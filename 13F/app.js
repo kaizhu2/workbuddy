@@ -498,10 +498,15 @@ function renderStockRows(){
 /* ---------- ticker search ---------- */
 var searchChart=null;
 function doSearch(t){
-  t=(t||'').trim().toUpperCase();if(!t)return;
-  var a=AGG[t];
+  t=(t||'').trim().toUpperCase().replace(/\//g,'.');if(!t)return;
   var st=document.getElementById('tickerStatus');
-  if(!a){st.innerHTML='<span class="down">未找到 '+esc(t)+' 的 13F 持仓</span>';document.getElementById('searchResult').innerHTML='';return;}
+  var a=AGG[t];
+  if(!a){var alt=t.replace(/-/g,'.');if(alt!==t&&AGG[alt]){t=alt;a=AGG[alt];}}
+  if(!a){var sug=Object.keys(AGG).filter(function(k){return k.indexOf(t)===0;}).sort(function(x,y){
+    return (AGG[y].cur?AGG[y].cur.v:0)-(AGG[x].cur?AGG[x].cur.v:0);}).slice(0,5);
+    if(sug.length){st.innerHTML='<span class="mut">未找到 '+esc(t)+'，相近代码：'+sug.map(function(k){return '<a href="javascript:void(0)" onclick="window.__f13search(\''+k+'\')">'+esc(k)+'</a>';}).join(' · ')+'</span>';}
+    else{st.innerHTML='<span class="down">未找到 '+esc(t)+' 的 13F 持仓</span>';}
+    document.getElementById('searchResult').innerHTML='';return;}
   st.innerHTML='找到 <b>'+esc(t)+'</b> · '+esc(a.name||tickObj(t).name||'');
   var o=tickObj(t);
   var q=D.stockQ[t]||[];
@@ -744,5 +749,6 @@ function init(){
     Object.keys(fundChart).forEach(function(k){if(fundChart[k])fundChart[k].resize();});
   });
 }
+window.__f13search=doSearch;
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

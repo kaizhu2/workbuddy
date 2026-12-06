@@ -1,8 +1,11 @@
 /* 主题估值 — 同市场股票组合的整体法加权估值带
  *
- * 主题倍数(t) = Σ mcap_i(t) ÷ Σ [ mcap_i(t) / 倍数_i(t) ]
+ * 主题倍数(t) = Σ w_i(t) ÷ Σ [ w_i(t) / 倍数_i(t) ]
  * 等价于按盈利/营收/净资产加权的平均值，避免小市值股把倍数拉飞。
- * 历史市值 = 当前市值 ×（当时复权价 ÷ 当前价），拆股已按股本口径修正；
+ * 权重 w_i 用「对应市场的流通市值」（自由流通口径，TradingView float_shares_outstanding × 价格），
+ * 无流通股本数据时退回总市值。超大盘成分受单一权重上限约束：按主题成分数分档
+ * （≤5 只 40%、6~9 只 30%、10~19 只 25%、≥20 只 20%），超限部分按比例再分配给未触限成分。
+ * 历史权重 = 当前流通市值 ×（当时复权价 ÷ 当前价），拆股已按股本口径修正；
  * 新上市或数据不足的成分在缺失时点自动剔除，不参与加权。
  */
 'use strict';
@@ -12,6 +15,35 @@ const Theme = (() => {
   const UIKEY = 'pb.themeUI.v1';
   const SPAN_YEARS = 10;
   const MAX_MULT = 200;
+
+  // 单一成分权重上限（按主题成分数分档），指数加权惯例
+  function capFor(n) {
+    if (n <= 5) return 0.40;
+    if (n <= 9) return 0.30;
+    if (n <= 19) return 0.25;
+    return 0.20;
+  }
+  const capPct = c => Math.round(c * 100) + '%';
+
+  /** 迭代封顶再分配：把超过上限的权重按比例分给未触限成分，返回归一化权重数组 */
+  function capWeights(raw, cap) {
+    const w = raw.map(v => (v > 0 && isFinite(v)) ? v : 0);
+    const S = w.reduce((s, v) => s + v, 0);
+    if (S <= 0) return null;
+    let f = w.map(v => v / S);
+    for (let it = 0; it < 60; it++) {
+      let excess = 0, rest = 0;
+      const over = f.map(v => {
+        const o = v > cap + 1e-9;
+        if (o) excess += v - cap; else rest += v;
+        return o;
+      });
+      if (excess <= 1e-9) break;
+      if (rest <= 1e-9) { const eq = 1 / f.length; return f.map(() => eq); }  // 全部触限不可行，退化为等权
+      f = f.map((v, i) => over[i] ? cap : v + excess * (v / rest));
+    }
+    return f;
+  }
 
   // 每个市场两个默认主题。成分用「代码」或「代码:标签」。
   const DEFAULTS = [
@@ -202,6 +234,7 @@ const Theme = (() => {
       if (!q || q.price == null) throw new Error('无行情');
       const fund = await Live.fundamentals(sym, q).catch(() => null);
       const d = await Live.series(sym, q, fund, { years: SPAN_YEARS, freq: 'd' });
+      const consensus = !!(d.meta && d.meta.consensus);
       // history() 对个别美股（如 AAPL 2020 4:1 拆股）的前复权修正不完整，
       // close 序列会残留 0.25 这类断层。这里从最新点往前扫描，把 ≥2 倍的跳变
       // 平滑回同一股本口径，保证市值权重连续（分红级别的小跳不动）。
@@ -227,15 +260,26 @@ const Theme = (() => {
       const dates = Object.keys(byDate).sort();
       const closeNow = dates.length ? byDate[dates[dates.length - 1]].close : null;
       const mcapNow = (fund && fund.mcap > 0) ? fund.mcap : null;
-      return (cache[m.code] = { q, fund, byDate, dates, closeNow, mcapNow, err: null });
+      // 流通市值（当前）：自由流通股本 × 拆股修正后的当前价；无流通数据为 null（退回总市值）
+      const floatMcapNow = (fund && fund.floatShares > 0 && closeNow) ? fund.floatShares * closeNow : null;
+      return (cache[m.code] = { q, fund, byDate, dates, closeNow, mcapNow, floatMcapNow, consensus, err: null });
     } catch (e) {
       return (cache[m.code] = { err: e.message || String(e) });
     }
   }
 
-  /** 整体法加权：逐日期对齐 */
+  /** 单一成分的原始权重：流通市值优先，无流通数据退回总市值，再退回价格相对权重 */
+  function weightOf(c, v) {
+    const base = c.floatMcapNow || c.mcapNow;
+    if (base > 0 && c.closeNow) return base * (v.close / c.closeNow);
+    return c.closeNow ? v.close / c.closeNow : null;
+  }
+
+  /** 整体法加权：逐日期对齐，权重按流通市值 + 单一上限封顶再分配 */
   function aggregate(members) {
     const keys = { pe: 'pe', ps: 'ps', pb: 'pb' };
+    const t = current();
+    const capBase = Math.max(members.length, (t && t.members.length) || 0);
     // 收集所有日期
     const allDates = new Set();
     members.forEach(m => { const c = cache[m.code]; if (c && !c.err) c.dates.forEach(d => allDates.add(d)); });
@@ -244,19 +288,25 @@ const Theme = (() => {
     dates.forEach(date => {
       const row = { date, n: 0 };
       ['pe', 'ps', 'pb'].forEach(k => {
-        let sumW = 0, sumWM = 0, n = 0;
+        const ws = [], mults = [];
         members.forEach(m => {
           const c = cache[m.code]; if (!c || c.err) return;
           const v = c.byDate[date]; if (!v) return;
           const mult = v[keys[k]];
           if (!(mult > 0) || mult > MAX_MULT) return;
-          // 历史市值权重：有 mcapNow 用 mcapNow×价格比；否则用价格比本身（相对权重）
-          const w = c.mcapNow && c.closeNow ? c.mcapNow * (v.close / c.closeNow) : (v.close / c.closeNow);
+          const w = weightOf(c, v);
           if (!(w > 0)) return;
-          sumW += w; sumWM += w / mult; n++;
+          ws.push(w); mults.push(mult);
         });
-        row[k] = n > 0 && sumWM > 0 ? sumW / sumWM : null;
-        if (k === 'pe') row.n = n;
+        if (k === 'pe') row.n = ws.length;
+        if (!ws.length) { row[k] = null; return; }
+        // 上限按主题成分数取档；若当日可用成分太少导致上限不可行，放宽到 1/n
+        const cap = Math.max(capFor(capBase), 1 / ws.length);
+        const f = capWeights(ws, cap);
+        if (!f) { row[k] = null; return; }
+        let sumW = 0, sumWM = 0;
+        f.forEach((fi, i) => { sumW += fi; sumWM += fi / mults[i]; });
+        row[k] = sumWM > 0 ? sumW / sumWM : null;
       });
       out.push(row);
     });
@@ -289,7 +339,7 @@ const Theme = (() => {
     const t = current(); if (!t) return;
     const el = $('#themeMeta'); if (!el) return;
     const ok = t.members.filter(m => cache[m.code] && !cache[m.code].err).length;
-    el.textContent = extra || `${t.members.length} 只成分 · ${ok} 只数据可用 · ${ui.mkt} · 整体法加权`;
+    el.textContent = extra || `${t.members.length} 只成分 · ${ok} 只数据可用 · ${ui.mkt} · 流通市值加权 · 单一上限 ${capPct(capFor(t.members.length))}`;
     $('#themeTitle').textContent = t.name;
     $('#themeBadge').textContent = { A: 'A股', HK: '港股', US: '美股' }[t.mkt] || '';
     $('#themeChartTitle').textContent = t.name + ' · 主题估值带';
@@ -297,19 +347,23 @@ const Theme = (() => {
 
   function renderTable() {
     const t = current(); const body = $('#themeBody'); if (!t || !body) return;
-    if (!t.members.length) { body.innerHTML = '<tr><td colspan="11" class="loading">尚无成分，请在上方批量添加</td></tr>'; return; }
+    if (!t.members.length) { body.innerHTML = '<tr><td colspan="12" class="loading">尚无成分，请在上方批量添加</td></tr>'; return; }
+    const fmtCap = v => (v / 1e8 >= 10000 ? (v / 1e12).toFixed(2) + '万亿' : (v / 1e8).toFixed(0) + '亿');
     body.innerHTML = t.members.map((m, i) => {
       const c = cache[m.code];
       const q = c && c.q;
       const last = c && c.dates && c.dates.length ? c.byDate[c.dates[c.dates.length - 1]] : null;
-      const st = c ? (c.err ? `<span class="state-warn" title="${esc(c.err)}">数据不足</span>` : `<span class="state-ok">正常</span>`) : '<span class="state-warn">待加载</span>';
+      const st = c ? (c.err ? `<span class="state-warn" title="${esc(c.err)}">数据不足</span>`
+        : c.consensus ? `<span class="state-warn" title="东财无该股财报：估值分母为当前一致预期近似，历史带只反映价格变化">共识近似</span>`
+        : `<span class="state-ok">正常</span>`) : '<span class="state-warn">待加载</span>';
       const px = q && q.price != null ? fmtM(q.price) : '—';
-      const mc = c && c.mcapNow ? (c.mcapNow / 1e8 >= 10000 ? (c.mcapNow / 1e12).toFixed(2) + '万亿' : (c.mcapNow / 1e8).toFixed(0) + '亿') : '—';
+      const mc = c && c.mcapNow ? fmtCap(c.mcapNow) : '—';
+      const fc = c && c.floatMcapNow ? fmtCap(c.floatMcapNow) : (c && !c.err && c.mcapNow ? '<span title="无流通股本数据，按总市值加权">≈' + fmtCap(c.mcapNow) + '</span>' : '—');
       return `<tr>
         <td class="num">${i + 1}</td>
         <td class="mono">${esc(m.code)}</td>
         <td class="tagcell"><span class="tagcell" data-tag="${esc(m.code)}">${esc(m.tag)}</span></td>
-        <td class="num">${px}</td><td class="num">${mc}</td>
+        <td class="num">${px}</td><td class="num">${mc}</td><td class="num">${fc}</td>
         <td class="num">—</td>
         <td class="num">${last && last.pe ? fmtM(last.pe) + 'x' : '—'}</td>
         <td class="num">${last && last.ps ? fmtM(last.ps) + 'x' : '—'}</td>
@@ -321,15 +375,19 @@ const Theme = (() => {
         </span></td>
       </tr>`;
     }).join('');
-    // 权重：用当前市值占比回填
+    // 权重：当前流通市值（无则总市值），按主题单一上限封顶再分配
     const t2 = current();
-    const mcaps = t2.members.map(m => cache[m.code] && cache[m.code].mcapNow);
-    const total = mcaps.reduce((s, v) => s + (v || 0), 0);
-    if (total > 0) {
+    const raw = t2.members.map(m => { const c = cache[m.code]; return (c && !c.err) ? (c.floatMcapNow || c.mcapNow || 0) : 0; });
+    const cap = capFor(t2.members.length);
+    const f = capWeights(raw, cap);
+    if (f) {
       body.querySelectorAll('tr').forEach((tr, i) => {
-        const w = mcaps[i];
-        const cell = tr.children[5];
-        if (cell && w) cell.textContent = (w / total * 100).toFixed(1) + '%';
+        const cell = tr.children[6];
+        if (!cell) return;
+        if (raw[i] > 0) {
+          const capped = f[i] >= cap - 1e-9 && raw[i] / raw.reduce((s, v) => s + v, 0) > cap + 1e-6;
+          cell.innerHTML = (f[i] * 100).toFixed(1) + '%' + (capped ? ' <span style="color:#a3322b" title="触及单一权重上限 ' + capPct(cap) + '，超出部分已按比例再分配">*</span>' : '');
+        } else cell.textContent = '—';
       });
     }
     $$('#themeBody [data-edit]').forEach(b => b.onclick = () => {
@@ -492,7 +550,7 @@ const Theme = (() => {
             if (a && b && (b / a > 1.8 || b / a < 0.55)) jumps++;
           }
         }
-        o[k] = { err: c.err, n: c.dates ? c.dates.length : 0, mcapNow: c.mcapNow, jumps };
+        o[k] = { err: c.err, n: c.dates ? c.dates.length : 0, mcapNow: c.mcapNow, floatMcapNow: c.floatMcapNow, consensus: c.consensus, jumps };
         return o;
       }, {}),
       seriesLen: series ? series.length : 0,
