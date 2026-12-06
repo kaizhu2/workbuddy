@@ -149,7 +149,29 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding-top:22px}
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,20,24,.09)}
 .mut-note{font-size:11px;color:var(--ink3);margin:8px 0 0;line-height:1.7}
 /* top-30 tables */
-.tw.tall{max-height:660px;overflow:auto;border-bottom:1px solid var(--line2)}
+.tw.tall{max-height:660px;overflow:auto;overflow-x:hidden;border-bottom:1px solid var(--line2)}
+.tbl.topstock{table-layout:fixed}
+.tbl.topstock th,.tbl.topstock td{padding:6px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.topstock th:nth-child(1),.tbl.topstock td:nth-child(1){width:28px;text-align:center}
+.tbl.topstock th:nth-child(2),.tbl.topstock td:nth-child(2){width:37%;text-align:left}
+.tbl.topstock th:nth-child(3),.tbl.topstock td:nth-child(3){width:20%;text-align:left}
+.tbl.topstock th:nth-child(4),.tbl.topstock td:nth-child(4){width:15%}
+.tbl.topstock th:nth-child(5),.tbl.topstock td:nth-child(5){width:15%}
+.tbl.topstock th:nth-child(6),.tbl.topstock td:nth-child(6){width:10%;text-align:center}
+.tbl.topstock tr.toprow{cursor:pointer}
+.tbl.topstock tr.toprow:hover{background:#f3f7fb}
+.tbl.topstock .chev{display:inline-block;font-size:9px;color:var(--ink3);margin-left:4px;transition:transform .15s}
+.tbl.topstock tr.toprow.open .chev{transform:rotate(90deg)}
+.tbl.topstock tr.topdetail>td{padding:0!important;white-space:normal!important;border-bottom:1px solid var(--line2);background:#fbfcfe}
+.topdetail-box{padding:6px 10px 12px}
+.topdetail-box .tdtitle{font-size:11px;color:var(--ink3);font-weight:700;margin-bottom:6px}
+.tbl.tdtable{table-layout:fixed;font-size:11px}
+.tbl.tdtable th,.tbl.tdtable td{padding:4px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.tdtable th:nth-child(1),.tbl.tdtable td:nth-child(1){width:40%;text-align:left}
+.tbl.tdtable th:nth-child(2),.tbl.tdtable td:nth-child(2){width:16%;text-align:left}
+.tbl.tdtable th:nth-child(3),.tbl.tdtable td:nth-child(3){width:15%}
+.tbl.tdtable th:nth-child(4),.tbl.tdtable td:nth-child(4){width:14%}
+.tbl.tdtable th:nth-child(5),.tbl.tdtable td:nth-child(5){width:15%}
 /* lists page kpis */
 #listKpis{grid-template-columns:repeat(3,1fr)}
 @media(max-width:860px){#listKpis{grid-template-columns:repeat(2,1fr)}}

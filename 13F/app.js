@@ -247,12 +247,41 @@ function renderOverview(){
     legend:{orient:'vertical',right:0,top:'center',textStyle:{fontSize:10.5},itemWidth:10,itemHeight:10},
     series:[{type:'pie',radius:['42%','72%'],center:['34%','50%'],data:pie,label:{show:false},
       itemStyle:{borderColor:'#fff',borderWidth:2}}]});
-  // add / trim tables
+  // add / trim tables (expandable: top-20 funds by abs value change)
+  function fundDetailRows(t){
+    var list=FUNDS.map(function(f){
+      var c=(f.holdings||[]).filter(function(h){return h.t===t;})[0];
+      var p=(f.hprev||[]).filter(function(h){return h.t===t;})[0];
+      if(!c&&!p)return null;
+      var chg=(c?c.v:0)-(p?p.v:0), chgS=(c?c.s:0)-(p?p.s:0);
+      return {name:f.name,date:f.date,cur:c?c.v:0,chg:chg,chgS:chgS};
+    }).filter(Boolean);
+    list.sort(function(a,b){return Math.abs(b.chg)-Math.abs(a.chg);});
+    list=list.slice(0,20);
+    if(!list.length)return '<div class="empty" style="padding:10px">无基金持仓明细</div>';
+    return '<div class="topdetail-box"><div class="tdtitle">变动绝对值最大的前 20 只基金 · '+esc(t)+'</div>'+
+      '<table class="tbl tdtable"><thead><tr><th>基金</th><th>日期</th><th>市值(万$)</th><th>变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+      list.map(function(x){
+        return '<tr><td class="nm" title="'+esc(x.name)+'">'+esc(x.name)+'</td><td class="num">'+esc(x.date)+'</td>'+
+          '<td>'+fmt(x.cur/10000,1)+'</td><td class="'+cls(x.chg)+'">'+fmt(x.chg/10000,1)+'</td>'+
+          '<td class="'+cls(x.chgS)+'">'+fmt(x.chgS/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
+  }
   function fillTable(id,rows){
-    document.querySelector('#'+id+' tbody').innerHTML=rows.map(function(a,i){
-      return '<tr><td class="num">'+(i+1)+'</td><td class="nm">'+esc(a.name)+cnTag(a.t)+'</td><td class="tk">'+esc(a.t)+'</td>'+
-        '<td>'+esc(a.sector)+'</td><td>'+fmt(a.cur.v/100000000,2)+'</td>'+
-        '<td class="'+cls(a.chgV)+'">'+signed(a.chgV/100000000,2)+'</td><td>'+a.cur.n+'</td></tr>';}).join('');
+    var tb=document.querySelector('#'+id+' tbody');
+    tb.innerHTML=rows.map(function(a,i){
+      return '<tr class="toprow" data-t="'+esc(a.t)+'"><td class="num">'+(i+1)+'</td>'+
+        '<td class="nm" title="'+esc(a.name)+'">'+esc(a.name)+cnTag(a.t)+'</td><td class="tk">'+esc(a.t)+'</td>'+
+        '<td>'+fmt(a.cur.v/100000000,2)+'</td>'+
+        '<td class="'+cls(a.chgV)+'">'+signed(a.chgV/100000000,2)+'</td><td>'+a.cur.n+' <span class="chev">▶</span></td></tr>'+
+        '<tr class="topdetail" style="display:none"><td colspan="6"></td></tr>';}).join('');
+    tb.querySelectorAll('tr.toprow').forEach(function(tr){
+      tr.addEventListener('click',function(){
+        var detail=this.nextElementSibling;
+        var open=this.classList.toggle('open');
+        detail.style.display=open?'':'none';
+        if(open&&!detail.firstElementChild.innerHTML)detail.firstElementChild.innerHTML=fundDetailRows(this.dataset.t);
+      });
+    });
   }
   fillTable('addTable',STOCKS.slice().sort(function(a,b){return b.chgV-a.chgV;}).slice(0,30));
   fillTable('trimTable',STOCKS.slice().sort(function(a,b){return a.chgV-b.chgV;}).slice(0,30));
@@ -271,7 +300,6 @@ function renderOverview(){
   txt+='<p class="mut">提示：13F 仅披露美股多头持仓且有 45 天申报滞后，"加仓/减仓"包含价格涨跌与仓位调整的合计效果，不等同于主动交易意图。</p>';
   var ot=document.getElementById('overviewText');if(ot)ot.innerHTML=txt;
   renderSectorTrend();
-  renderSectorTable();
 }
 /* GICS 一级行业 12 季度配置趋势折线图 */
 var TREND_PAL=['#c8322b','#2b5f8a','#a9812f','#1f8a5f','#5b4a8a','#2f7d7a','#d4703a','#6b7580','#b0497a','#3a7d9e','#8a7b3a','#7a5b3a'];
@@ -309,25 +337,6 @@ function renderSectorTrend(){
     series:series
   },true);
 }
-function renderSectorTable(){
-  var H=D.sectorHistory||{};
-  var names=Object.keys(H).sort(function(a,b){return (H[b][Q.length-1]||0)-(H[a][Q.length-1]||0);});
-  var th='<tr><th>GICS 一级行业</th>'+Q.map(function(q){return '<th>'+q+'</th>';}).join('')+'<th>本季占比变动</th></tr>';
-  var tb=names.map(function(s){
-    var arr=H[s]||[];
-    var last=arr[Q.length-1]||0, prev=arr[Q.length-2]||0;
-    var pLast=D.meta.totalValue?last/D.meta.totalValue*100:0;
-    var pPrev=D.meta.prevTotalValue?prev/D.meta.prevTotalValue*100:0;
-    var dp=pLast-pPrev;
-    return '<tr><td class="nm">'+esc(s)+'</td>'+Q.map(function(q,i){
-      var v=arr[i]||0;var pv=D.meta.qTotal&&D.meta.qTotal[i]?v/D.meta.qTotal[i]*100:0;
-      return '<td>'+fmt(v/100000000,1)+' / '+fmt(pv,1)+'%</td>';}).join('')+
-      '<td class="'+cls(dp)+'">'+signed(dp,2)+' pp</td></tr>';
-  }).join('');
-  document.querySelector('#sectorTable thead').innerHTML=th;
-  document.querySelector('#sectorTable tbody').innerHTML=tb;
-}
-
 /* ---------- master stock table ---------- */
 function renderStocks(){
   var secs={};STOCKS.forEach(function(a){secs[a.sector]=1;});
