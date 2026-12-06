@@ -27,7 +27,8 @@ function sectorName(s){return s||'其他';}
 
 /* ---------- localStorage star/pin ---------- */
 var LS_KEY='hkrd13f.v1';
-var state={stars:{},order:[],tab:'all',fundShow:20,stockShow:60,stockSort:'value',stockDir:-1};
+var state={stars:{},order:[],tab:'all',fundShow:20,stockShow:60,stockSort:'value',stockDir:-1,
+  fundSort:'date',chinaSort:'value',sectorTrendMode:'pct'};
 try{var sv=JSON.parse(localStorage.getItem(LS_KEY)||'{}');if(sv&&typeof sv==='object')Object.assign(state,sv);}catch(e){}
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
 function isStar(id){return !!state.stars[id];}
@@ -68,15 +69,24 @@ function renderKPIs(){
     {k:'本周加仓 / 减仓',v:'<span class="up">'+up+'</span> / <span class="down">'+dn+'</span>',s:'个股数量（按市值变动）'},
     {k:'中概股持仓',v:fmt(cnVal/100000000,1)+' 亿$',s:totalCN.length+' 只 · 占比 '+fmt(cnVal/D.meta.totalValue*100,2)+'%'}
   ];
-  document.getElementById('kpis').innerHTML=items.map(function(x){
-    return '<div class="kpi"><div class="k">'+x.k+'</div><div class="v">'+x.v+'</div><div class="s">'+x.s+'</div></div>';}).join('');
-  document.getElementById('nFunds').textContent=FUNDS.length;
-  document.getElementById('hdmeta').textContent='13F · '+LQ;
-  document.querySelector('.upd-stamp b').textContent=D.meta.generated_at||'—';
-  document.getElementById('genAt').textContent=D.meta.generated_at||'—';
-  document.getElementById('dataAt').textContent=LQ+'（'+D.meta.qdates[D.meta.qdates.length-1]+'）';
-  document.getElementById('cntAll').textContent=FUNDS.length;
-  document.getElementById('cntStar').textContent=FUNDS.filter(function(f){return isStar(f.id);}).length;
+  function setHTML(id,html){var el=document.getElementById(id);if(el)el.innerHTML=html;}
+  function setTxt(id,t){var el=document.getElementById(id);if(el)el.textContent=t;}
+  var kpiHTML=function(list){return list.map(function(x){
+    return '<div class="kpi"><div class="k">'+x.k+'</div><div class="v">'+x.v+'</div><div class="s">'+x.s+'</div></div>';}).join('');};
+  setHTML('kpis',kpiHTML(items));
+  setTxt('nFunds',FUNDS.length);
+  setTxt('hdmeta','13F · '+LQ);
+  var sb=document.querySelector('.upd-stamp b');if(sb)sb.textContent=D.meta.generated_at||'—';
+  setTxt('genAt',D.meta.generated_at||'—');
+  setTxt('dataAt',LQ+'（'+D.meta.qdates[D.meta.qdates.length-1]+'）');
+  setTxt('cntAll',FUNDS.length);
+  setTxt('cntStar',FUNDS.filter(function(f){return isStar(f.id);}).length);
+  // 列表页 KPI
+  setHTML('listKpis',kpiHTML([
+    {k:'覆盖基金',v:FUNDS.length+' 家',s:'用户提供 '+FUNDS.filter(function(f){return f.source==='provided';}).length+' · Top '+FUNDS.filter(function(f){return f.source==='top'||f.source==='whalewisdom_top';}).length},
+    {k:'中国相关股票',v:totalCN.length+' 只',s:'持仓 '+fmt(cnVal/100000000,1)+' 亿$ · 占比 '+fmt(cnVal/D.meta.totalValue*100,2)+'%'},
+    {k:'全部持仓股票',v:STOCKS.length+' 只',s:LQ+' · 三个列表均可排序'}
+  ]));
 }
 
 /* ---------- fund list ---------- */
@@ -88,7 +98,24 @@ function sortedFunds(){
   else if(tab==='provided'||tab==='top')arr=arr.filter(function(f){return tab==='provided'?f.source==='provided':(f.source==='top'||f.source==='whalewisdom_top');});
   if(window._fundQuery){var q=window._fundQuery.toLowerCase();
     arr=arr.filter(function(f){return (f.name+' '+(f.sec||'')+' '+f.tags).toLowerCase().indexOf(q)>=0;});}
-  // starred & custom order on top
+  var fs=state.fundSort||'date';
+  if(fs!=='date'){
+    // 显式排序口径：全局按该口径排序
+    function fval(f){
+      if(fs==='value')return f.lastNav;
+      if(fs==='navchg')return f.navChg;
+      if(fs==='holdings')return (f.holdings||[]).length;
+      if(fs==='name')return f.name||'';
+      return f.date||'';
+    }
+    arr.sort(function(a,b){
+      var va=fval(a),vb=fval(b);
+      if(typeof va==='string')return va.localeCompare(vb);
+      return vb-va;
+    });
+    return arr;
+  }
+  // 默认：星标 & 自定义顺序置顶，其余按申报更新时间
   var stars=arr.filter(function(f){return isStar(f.id);});
   var rank={};state.order.forEach(function(id,i){rank[id]=i;});
   stars.sort(function(a,b){return (rank[a.id]===undefined?999:rank[a.id])-(rank[b.id]===undefined?999:rank[b.id]);});
@@ -227,8 +254,8 @@ function renderOverview(){
         '<td>'+esc(a.sector)+'</td><td>'+fmt(a.cur.v/100000000,2)+'</td>'+
         '<td class="'+cls(a.chgV)+'">'+signed(a.chgV/100000000,2)+'</td><td>'+a.cur.n+'</td></tr>';}).join('');
   }
-  fillTable('addTable',STOCKS.slice().sort(function(a,b){return b.chgV-a.chgV;}).slice(0,15));
-  fillTable('trimTable',STOCKS.slice().sort(function(a,b){return a.chgV-b.chgV;}).slice(0,15));
+  fillTable('addTable',STOCKS.slice().sort(function(a,b){return b.chgV-a.chgV;}).slice(0,30));
+  fillTable('trimTable',STOCKS.slice().sort(function(a,b){return a.chgV-b.chgV;}).slice(0,30));
   // narrative
   var adds=SECTORS.filter(function(o){return o.chg>0;}).sort(function(a,b){return b.chg-a.chg;});
   var trims=SECTORS.filter(function(o){return o.chg<0;}).sort(function(a,b){return a.chg-b.chg;});
@@ -242,8 +269,45 @@ function renderOverview(){
   txt+='<p>个股层面， mainstream 基金净加仓 <b>'+topAdd.map(function(a){return (a.name||a.t)+'（+'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+
     '</b>，净减仓 <b>'+topTrim.map(function(a){return (a.name||a.t)+'（'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+'</b>。</p>';
   txt+='<p class="mut">提示：13F 仅披露美股多头持仓且有 45 天申报滞后，"加仓/减仓"包含价格涨跌与仓位调整的合计效果，不等同于主动交易意图。</p>';
-  document.getElementById('overviewText').innerHTML=txt;
+  var ot=document.getElementById('overviewText');if(ot)ot.innerHTML=txt;
+  renderSectorTrend();
   renderSectorTable();
+}
+/* GICS 一级行业 12 季度配置趋势折线图 */
+var TREND_PAL=['#c8322b','#2b5f8a','#a9812f','#1f8a5f','#5b4a8a','#2f7d7a','#d4703a','#6b7580','#b0497a','#3a7d9e','#8a7b3a','#7a5b3a'];
+var trendChart=null;
+function renderSectorTrend(){
+  var el=document.getElementById('chartSectorTrend');if(!el)return;
+  var H=D.sectorHistory||{};
+  var names=Object.keys(H).sort(function(a,b){return (H[b][Q.length-1]||0)-(H[a][Q.length-1]||0);});
+  if(!names.length){el.innerHTML='<div class="empty">暂无行业历史数据</div>';return;}
+  var mode=state.sectorTrendMode||'pct';
+  var isPct=mode==='pct';
+  var series=names.map(function(s,i){
+    var arr=H[s]||[];
+    var data=Q.map(function(q,j){
+      var v=arr[j]||0;
+      return isPct?(D.meta.qTotal&&D.meta.qTotal[j]?+(v/D.meta.qTotal[j]*100).toFixed(2):0):+(v/100000000).toFixed(1);
+    });
+    var col=TREND_PAL[i%TREND_PAL.length];
+    return {name:s,type:'line',data:data,smooth:true,symbol:'circle',symbolSize:4,showSymbol:false,
+      lineStyle:{color:col,width:1.8},itemStyle:{color:col},emphasis:{focus:'series'}};
+  });
+  if(trendChart&&trendChart.getDom()!==el){trendChart.dispose();trendChart=null;}
+  if(!trendChart)trendChart=echarts.init(el);
+  trendChart.setOption({
+    animation:false,color:TREND_PAL,
+    tooltip:{trigger:'axis',textStyle:{fontSize:11},formatter:function(ps){
+      var out=ps[0].axisValue+'<br>';
+      ps.forEach(function(p){out+=p.marker+' '+p.seriesName+' <b>'+fmt(p.value,isPct?2:1)+(isPct?'%':' 亿$')+'</b><br>';});
+      return out;}},
+    legend:{type:'scroll',bottom:0,itemWidth:12,itemHeight:8,textStyle:{fontSize:10.5,color:INK2},pageTextStyle:{fontSize:10,color:INK3}},
+    grid:{left:58,right:20,top:20,bottom:56},
+    xAxis:{type:'category',boundaryGap:false,data:Q,axisLabel:{fontSize:10.5,color:INK3},axisLine:{lineStyle:{color:LINE}}},
+    yAxis:{type:'value',name:isPct?'占全部持仓 %':'持仓市值 亿$',nameTextStyle:{fontSize:10,color:INK3},
+      axisLabel:{fontSize:10,color:INK3},splitLine:{lineStyle:{color:'#f0f2f4'}}},
+    series:series
+  },true);
 }
 function renderSectorTable(){
   var H=D.sectorHistory||{};
@@ -364,8 +428,21 @@ function doSearch(t){
 
 /* ---------- china ---------- */
 function renderChina(){
-  var cn=STOCKS.filter(function(a){return isCN(a.t);}).sort(function(a,b){return b.cur.v-a.cur.v;});
-  document.getElementById('chinaCount').textContent='共 '+cn.length+' 只中国相关股票（A股 / 港股 / 中概股 ADR）';
+  var cn=STOCKS.filter(function(a){return isCN(a.t);});
+  var cs=state.chinaSort||'value';
+  cn.sort(function(a,b){
+    var va,vb;
+    if(cs==='chgV'){va=a.chgV;vb=b.chgV;}
+    else if(cs==='chgS'){va=a.cur.s-a.prev.s;vb=b.cur.s-b.prev.s;}
+    else if(cs==='funds'){va=a.cur.n;vb=b.cur.n;}
+    else if(cs==='name'){va=a.name||a.t;vb=b.name||b.t;}
+    else if(cs==='ticker'){va=a.t;vb=b.t;}
+    else{va=a.cur.v;vb=b.cur.v;}
+    if(typeof va==='string')return va.localeCompare(vb);
+    return vb-va;
+  });
+  var cc=document.getElementById('chinaCount');
+  if(cc)cc.textContent='共 '+cn.length+' 只中国相关股票（A股 / 港股 / 中概股 ADR）';
   if(!cn.length){document.getElementById('chinaList').innerHTML='<div class="empty">暂无中国相关持仓</div>';return;}
   document.getElementById('chinaList').innerHTML=cn.map(function(a,i){
     var o=tickObj(a.t);var typ=o.cnType||(o.cn?'CHN':'');
@@ -436,47 +513,81 @@ function bindUpdate(){
     s.onerror=function(){btn.disabled=false;btn.textContent='更新';if(st)st.textContent='数据刷新失败，请稍后重试';};
     s.src='./data.js?t='+Date.now();document.head.appendChild(s);
   }
-  document.getElementById('hdUpd').addEventListener('click',upd);
+  var ud=document.getElementById('hdUpd');if(ud)ud.addEventListener('click',upd);
 }
 
 /* ---------- init ---------- */
 function init(){
   renderKPIs();
-  document.getElementById('fundTabs').addEventListener('click',function(e){
-    var b=e.target.closest('.tab');if(!b)return;
-    state.tab=b.dataset.tab;save();
-    this.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x===b);});
-    state.fundShow=20;renderFunds();
-  });
-  document.getElementById('fundSearch').addEventListener('input',function(){window._fundQuery=this.value.trim();state.fundShow=20;renderFunds();});
-  document.getElementById('fundMore').addEventListener('click',function(){state.fundShow+=30;renderFunds();});
-  document.getElementById('resetStar').addEventListener('click',function(){
-    if(confirm('清除所有星标与置顶顺序？')){state.stars={};state.order=[];save();renderFunds();}
-  });
-  document.getElementById('pinMode').addEventListener('click',function(){
-    pinMode=!pinMode;document.body.classList.toggle('pinmode',pinMode);
-    this.classList.toggle('on',pinMode);this.textContent=pinMode?'完成排序':'置顶管理';renderFunds();
-  });
-  renderFunds();
-  renderOverview();
-  renderStocks();
-  document.getElementById('stockMore').addEventListener('click',function(){state.stockShow+=60;renderStockRows();});
-  var quick=['AAPL','NVDA','MSFT','GOOGL','BRK.B','BABA','PDD','TSLA','META','AMZN'];
-  document.getElementById('quickTickers').innerHTML=quick.map(function(t){return '<button data-t="'+t+'">'+t+'</button>';}).join('');
-  document.getElementById('quickTickers').addEventListener('click',function(e){
-    var b=e.target.closest('button');if(!b)return;
-    document.getElementById('tickerInput').value=b.dataset.t;doSearch(b.dataset.t);
-  });
-  document.getElementById('tickerGo').addEventListener('click',function(){doSearch(document.getElementById('tickerInput').value);});
-  document.getElementById('tickerInput').addEventListener('keydown',function(e){if(e.key==='Enter')doSearch(this.value);});
-  renderChina();
+  // 顶部导航为两个页面切换；按 data-page 标记当前页
+  var nav=document.getElementById('nav');
+  if(nav){
+    var page=nav.getAttribute('data-page')||'';
+    nav.querySelectorAll('a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href').indexOf('./'+page+'.html')>=0);});
+  }
+  // ===== 列表页：基金列表 =====
+  if(document.getElementById('fundList')){
+    var fundTabs=document.getElementById('fundTabs');
+    fundTabs.addEventListener('click',function(e){
+      var b=e.target.closest('.tab');if(!b)return;
+      state.tab=b.dataset.tab;save();
+      this.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x===b);});
+      state.fundShow=20;renderFunds();
+    });
+    document.getElementById('fundSearch').addEventListener('input',function(){window._fundQuery=this.value.trim();state.fundShow=20;renderFunds();});
+    var fsSel=document.getElementById('fundSort');
+    if(fsSel){fsSel.value=state.fundSort||'date';fsSel.onchange=function(){state.fundSort=this.value;save();renderFunds();};}
+    document.getElementById('fundMore').addEventListener('click',function(){state.fundShow+=30;renderFunds();});
+    document.getElementById('resetStar').addEventListener('click',function(){
+      if(confirm('清除所有星标与置顶顺序？')){state.stars={};state.order=[];save();renderFunds();}
+    });
+    document.getElementById('pinMode').addEventListener('click',function(){
+      pinMode=!pinMode;document.body.classList.toggle('pinmode',pinMode);
+      this.classList.toggle('on',pinMode);this.textContent=pinMode?'完成排序':'置顶管理';renderFunds();
+    });
+    renderFunds();
+  }
+  // ===== 总览页：行业变化 + 趋势图 + TOP30 =====
+  if(document.getElementById('chartSector')){
+    var tm=document.getElementById('trendMode');
+    if(tm){
+      tm.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',b.dataset.m===(state.sectorTrendMode||'pct'));});
+      tm.addEventListener('click',function(e){
+        var b=e.target.closest('button');if(!b)return;
+        state.sectorTrendMode=b.dataset.m;save();
+        tm.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});
+        renderSectorTrend();
+      });
+    }
+    renderOverview();
+  }
+  // ===== 列表页：全部股票总表（列头点击排序） =====
+  if(document.getElementById('masterTable')){
+    renderStocks();
+    document.getElementById('stockMore').addEventListener('click',function(){state.stockShow+=60;renderStockRows();});
+  }
+  // ===== 总览页：个股检索 =====
+  var qt=document.getElementById('quickTickers');
+  if(qt){
+    var quick=['AAPL','NVDA','MSFT','GOOGL','BRK.B','BABA','PDD','TSLA','META','AMZN'];
+    qt.innerHTML=quick.map(function(t){return '<button data-t="'+t+'">'+t+'</button>';}).join('');
+    qt.addEventListener('click',function(e){
+      var b=e.target.closest('button');if(!b)return;
+      document.getElementById('tickerInput').value=b.dataset.t;doSearch(b.dataset.t);
+    });
+    document.getElementById('tickerGo').addEventListener('click',function(){doSearch(document.getElementById('tickerInput').value);});
+    document.getElementById('tickerInput').addEventListener('keydown',function(e){if(e.key==='Enter')doSearch(this.value);});
+  }
+  // ===== 列表页：中国相关股票列表 =====
+  if(document.getElementById('chinaList')){
+    var csSel=document.getElementById('chinaSort');
+    if(csSel){csSel.value=state.chinaSort||'value';csSel.onchange=function(){state.chinaSort=this.value;save();renderChina();};}
+    renderChina();
+  }
   bindUpdate();
-  // anchors nav
-  document.querySelectorAll('#nav a').forEach(function(a){
-    a.addEventListener('click',function(){document.querySelectorAll('#nav a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});
-  });
   window.addEventListener('resize',function(){
     if(searchChart)searchChart.resize();
+    if(trendChart)trendChart.resize();
     Object.keys(fundChart).forEach(function(k){if(fundChart[k])fundChart[k].resize();});
   });
 }

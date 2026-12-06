@@ -141,4 +141,16 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding-top:22px}
 .fg h4{font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3)}
 .fg p{font-size:11.5px;color:var(--ink2);line-height:1.8;margin:0 0 8px}
 .fg b{color:var(--ink)}
+/* trend chart + segmented control */
+.trend-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.seg{display:inline-flex;background:#f2f5f8;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;flex:0 0 auto}
+.seg button{font:inherit;font-size:11.5px;font-weight:600;color:var(--ink2);background:transparent;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--blue)}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,20,24,.09)}
+.mut-note{font-size:11px;color:var(--ink3);margin:8px 0 0;line-height:1.7}
+/* top-30 tables */
+.tw.tall{max-height:660px;overflow:auto;border-bottom:1px solid var(--line2)}
+/* lists page kpis */
+#listKpis{grid-template-columns:repeat(3,1fr)}
+@media(max-width:860px){#listKpis{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:600px){.hd{flex-wrap:wrap}.hd nav{order:3;width:100%;overflow-x:auto}}
