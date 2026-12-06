@@ -97,6 +97,15 @@ td{padding:7px 8px;border-bottom:1px solid var(--line2);text-align:right;font-va
 tr:last-child td{border-bottom:0}
 tbody tr:hover{background:#fafbfc}
 .tw{overflow-x:auto;max-width:100%}
+.tw.tall{max-height:660px;overflow:auto;border:1px solid var(--line2);border-radius:10px;background:#fff}
+.tw.tall thead th{position:sticky;top:0;z-index:3;background:#fff;box-shadow:0 1px 0 var(--line)}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{font-size:10.5px;color:var(--ink3);font-weight:700;text-align:right;padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:6px 9px;border-bottom:1px solid var(--line2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl th:nth-child(2),.tbl td:nth-child(2),.tbl th:nth-child(3),.tbl td:nth-child(3){text-align:left}
+.tbl tbody tr:hover{background:#fafbfc}
+.tbl .nm{font-weight:600}
+.tbl .tk{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:var(--ink2)}
 .tag{font-size:10px;font-weight:700;padding:2px 6px;border-radius:5px;margin-left:6px;white-space:nowrap}
 .tag.a{background:rgba(200,50,43,.08);color:var(--up)}
 .tag.hk{background:rgba(43,95,138,.10);color:var(--blue)}

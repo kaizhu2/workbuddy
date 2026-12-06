@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>基金季报重仓 · Fund Holdings Desk</title>
-<meta name="description" content="基金季报重仓分析：A股规模头部公募基金与港股高配基金的季度重仓、仓位与行业迁徙、GICS 分类 12 季度追踪与个股检索。">
+<title>基金季报重仓 · 总览</title>
+<meta name="description" content="基金季报重仓分析：A股规模头部公募基金与港股高配基金的季度重仓、仓位与行业迁徙、GICS 分类 12 季度趋势与个股检索。">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="../common.css">
 <script src="./vendor/echarts.min.js"></script>
@@ -13,11 +13,9 @@
 
 <header>
   <div class="hd">
-    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>基金季报重仓</span></a>
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>总览</span></a>
     <nav id="nav">
-      <a href="#lookup" class="on">个股检索</a>
-      <a href="#overview">总览</a>
-      <a href="#industry">行业分析</a>
+      <a href="./index.html" class="on">总览</a>
       <a href="./lists.html">持仓列表</a>
     </nav>
     <div class="asof">
@@ -32,7 +30,7 @@
 
   <div class="hero" style="padding:26px 0 4px">
     <div class="eyebrow">FUND QUARTERLY HOLDINGS · FUND HOLDINGS DESK</div>
-    <h1>基金季报重仓 <em>分析台</em></h1>
+    <h1>基金季报重仓 <em>总览</em></h1>
     <p class="lead">覆盖 <b>A 股规模头部公募基金</b> 与 <b>港股持仓 ≥20% 的基金</b>，按季报口径追踪重仓股、仓位与行业迁徙。所有持仓均为<b>基金季报披露的前十大重仓</b>，季度变动为相邻两季报的边际差。</p>
     <div class="kpis" id="kpis"></div>
   </div>
@@ -68,6 +66,19 @@
     </div>
 
     <div class="panel pad" style="margin-top:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div><p class="ptitle" style="margin:0">行业配置趋势 · 近 12 季度</p><p class="psub">每条线为一个 GICS 一级行业；点击右上角切换显示数量，图例可点击隐藏 / 显示</p></div>
+        <div class="chips" style="margin:0" id="trendTop">
+          <span class="chip on" data-n="6">TOP 6</span>
+          <span class="chip" data-n="10">TOP 10</span>
+          <span class="chip" data-n="0">全部行业</span>
+        </div>
+      </div>
+      <div id="gicsTrend" class="chart" style="height:360px"></div>
+      <p class="mut" style="font-size:11px;margin:6px 0 0">口径：占比 = 该行业当季重仓市值 ÷ 当季全部重仓市值；市值口径单位为亿元。</p>
+    </div>
+
+    <div class="panel pad" style="margin-top:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
         <div><p class="ptitle" style="margin:0">GICS 一级行业 · 持仓明细</p><p class="psub">点击表头可排序，口径与「持仓列表」一致</p></div>
         <span class="status">单位：亿元 / 百分点</span>
@@ -76,39 +87,17 @@
       <div class="foldmore" id="indMore"></div>
     </div>
 
-    <div class="panel pad" style="margin-top:16px">
-      <p class="ptitle">个股加仓 / 减仓 TOP 30</p>
-      <p class="psub">加仓前 15 + 减仓前 15，样本基金合计重仓市值的季度变化；点击个股可展开<b>变动绝对值最大的前 20 只基金</b></p>
-      <div id="stkChart" class="chart tall"></div>
-      <div id="stkTopTableWrap" class="tblwrap" style="margin-top:14px"><div class="tw"><table id="stkTopTable"></table></div></div>
-      <div class="foldmore" id="stkTopMore"></div>
-    </div>
-  </section>
-
-  <section id="industry">
-    <div class="sh"><span class="en">03 / Sector History</span><h2>GICS 一级分类 · 近 12 季度持仓与比例变动</h2><div class="line"></div></div>
-    <p class="sub">每行是一个 GICS 一级分类，单元格为该季度末样本基金在该行业的合计重仓市值占比；括号内为相对上季度的比例变动（百分点）。可切换为市值口径（亿元）。</p>
-    <div class="panel pad">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-        <p class="ptitle" style="margin:0">行业配置迁移矩阵</p>
-        <div class="chips" style="margin:0" id="gicsMode">
-          <span class="chip on" data-m="pct">占比 %</span>
-          <span class="chip" data-m="mv">市值 亿元</span>
-        </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
+        <p class="ptitle">加仓最多个股 TOP 30</p>
+        <p class="psub">按全部基金合计重仓市值增加额排序；点击个股展开变动最大的前 20 只基金</p>
+        <div class="tw tall"><table class="tbl" id="addTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>持仓市值(亿元)</th><th>变动(亿元)</th><th>基金数</th></tr></thead><tbody></tbody></table></div>
       </div>
-      <div class="tw"><table id="gicsTable"></table></div>
-      <p class="istat" id="gicsNote"></p>
-    </div>
-    <div class="panel pad" style="margin-top:16px">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <div><p class="ptitle" style="margin:0">行业配置趋势 · 近 12 季度</p><p class="psub">点击右上角切换显示行业数量；图例可点击隐藏 / 显示对应行业</p></div>
-        <div class="chips" style="margin:0" id="trendTop">
-          <span class="chip on" data-n="6">TOP 6</span>
-          <span class="chip" data-n="10">TOP 10</span>
-          <span class="chip" data-n="0">全部行业</span>
-        </div>
+      <div class="panel pad">
+        <p class="ptitle">减仓最多个股 TOP 30</p>
+        <p class="psub">按全部基金合计重仓市值减少额排序；点击个股展开变动最大的前 20 只基金</p>
+        <div class="tw tall"><table class="tbl" id="trimTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>持仓市值(亿元)</th><th>变动(亿元)</th><th>基金数</th></tr></thead><tbody></tbody></table></div>
       </div>
-      <div id="gicsTrend" class="chart" style="height:360px"></div>
     </div>
   </section>
 
@@ -131,8 +120,9 @@
   var hm = document.getElementById('hdmeta');
   if (hm) hm.innerHTML = '季报截至 <b class="num">' + (D.meta.latest || '—') + '</b> · 覆盖 <b class="num">' + (D.meta.n_funds || 0) + '</b> 只基金';
   if (window.DeskHeader) DeskHeader.init({ asof: stamp });
-  // 兼容旧链接 #funds：跳转至持仓列表页
-  if (location.hash === '#funds') { location.replace('./lists.html#funds'); }
+  if (location.hash === '#funds' || location.hash === '#hk' || location.hash === '#stocks') {
+    location.replace('./lists.html' + location.hash);
+  }
 })();
 </script>
 </body>
