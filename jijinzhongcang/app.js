@@ -77,6 +77,58 @@
     } else mb.innerHTML = '';
   }
 
+  /* ---------- 个股展开：变动绝对值最大的前 20 只基金 ---------- */
+  var OPSTATE = {}, OP_LIMIT = 20;
+  var PIE_COLORS = ['#c8322b','#2b5f8a','#a9812f','#2f7d7a','#5b4a8a','#3d4750','#b5651d','#7a8b99',
+                    '#8a4b6b','#4f7a4f','#8a7d3d','#3f6f8f'];
+  function fundOpsRows(code) {
+    var cur = qv(code, L), prev = qv(code, P), rows = [];
+    cur.rows.forEach(function (r) {
+      var pr = prev.rows.filter(function (x) { return x.f === r.f; })[0];
+      rows.push({ f: r.f, fn: r.fn, tag: r.tag, s: r.s,
+        ds: pr ? r.s - pr.s : null, r: r.r, dr: pr ? r.r - pr.r : null,
+        v: r.v, dv: pr ? r.v - pr.v : null, exited: false });
+    });
+    prev.rows.forEach(function (x) {
+      if (!cur.rows.some(function (r) { return r.f === x.f; })) {
+        rows.push({ f: x.f, fn: x.fn, tag: x.tag, s: x.s, ds: -x.s,
+          r: x.r, dr: -x.r, v: x.v, dv: -x.v, exited: true });
+      }
+    });
+    rows.sort(function (a, b) { return Math.abs(b.dv || 0) - Math.abs(a.dv || 0); });
+    return rows;
+  }
+  function opTableHtml(code, key, withType) {
+    OPSTATE[key] = OPSTATE[key] || { open: false };
+    var st = OPSTATE[key], rows = fundOpsRows(code);
+    var lim = st.open ? rows.length : OP_LIMIT;
+    var ncols = withType ? 8 : 7;
+    var h = '<table class="subtab"><thead><tr><th>基金</th>' + (withType ? '<th>类型</th>' : '') +
+      '<th>持股万股</th><th>Δ万股</th><th>占净值%</th><th>Δpp</th><th>市值万元</th><th>操作</th></tr></thead><tbody>';
+    rows.slice(0, lim).forEach(function (r) {
+      var op = r.exited ? '<span class="down">退出</span>' :
+        (r.ds === null ? '<span class="up">新进</span>' :
+          (r.ds > 0 ? '<span class="up">加仓</span>' : (r.ds < 0 ? '<span class="down">减仓</span>' : '持平')));
+      h += '<tr' + (r.exited ? ' style="opacity:.62"' : '') + '><td style="text-align:left"><b>' + esc(r.fn) + '</b> <span class="num mut">' + r.f + '</span></td>' +
+        (withType ? '<td><span class="tag ' + (r.tag === 'hk' ? 'hk' : 'a') + '">' + (r.tag === 'hk' ? '港股高配' : 'A股TOP') + '</span></td>' : '') +
+        '<td>' + fmt(r.s, 2) + '</td><td>' + (r.ds === null ? (r.exited ? pctColor(r.ds, 2) : '—') : pctColor(r.ds, 2)) + '</td>' +
+        '<td>' + fmt(r.r, 2) + '</td><td>' + (r.dr === null ? (r.exited ? pctColor(r.dr, 2) : '—') : pctColor(r.dr, 2)) + '</td>' +
+        '<td>' + fmt(r.v, 0) + '</td><td>' + op + '</td></tr>';
+    });
+    if (rows.length > OP_LIMIT) {
+      h += '<tr><td colspan="' + ncols + '" style="text-align:center;padding:8px">' +
+        '<span class="foldbtn" data-opfold="' + key + '">' +
+        (st.open ? '收起，仅显示变动最大的前 20 只基金 ▴' :
+          '展开全部 ' + rows.length + ' 只基金（按市值变动绝对值排序） ▾') + '</span></td></tr>';
+    }
+    return h + '</tbody></table>';
+  }
+  function refreshOp(key) {
+    if (key.indexOf('top_') === 0) renderStkTopTable();
+    else if (key.indexOf('hk_') === 0) renderHk();
+    else if (key.indexOf('lk_') === 0 && $('lookupInput') && $('lookupInput').value) doLookup($('lookupInput').value);
+  }
+
   /* ---------- 星标 ---------- */
   var SKEY = 'hkdesk.jj.star.v1';
   function stars() { try { return JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -196,6 +248,96 @@
     });
   }
 
+  /* 行业持仓明细表（与持仓列表口径一致） */
+  var indSort = { k: 'dv', d: -1 };
+  function renderIndTable() {
+    if (!$('indTable')) return;
+    var tv = AGG.totals[L] || 0, pv = AGG.totals[P] || 0;
+    var rows = Object.keys(AGG.gics).map(function (g) {
+      var cur = (AGG.gics[g].q[L] || {}), prev = (AGG.gics[g].q[P] || {});
+      var v = cur.v || 0, pv2 = prev.v || 0;
+      return { g: g, v: v, dv: v - pv2, share: tv ? v / tv * 100 : 0,
+        dshare: (tv ? v / tv * 100 : 0) - (pv ? pv2 / pv * 100 : 0),
+        n: cur.n || 0, dn: (cur.n || 0) - (prev.n || 0) };
+    });
+    rows.sort(function (a, b) {
+      var x = a[indSort.k], y = b[indSort.k];
+      if (typeof x === 'string') return x.localeCompare(y) * indSort.d;
+      return (x - y) * indSort.d;
+    });
+    var cols = [['g', 'GICS 一级分类'], ['v', '重仓市值', '亿元'], ['dv', 'Δ市值', '亿元'],
+                ['share', '占重仓', '%'], ['dshare', 'Δ占比', 'pp'], ['n', '个股数'], ['dn', 'Δ个股']];
+    var head = '<thead><tr>' + cols.map(function (c) { return headTh(c[0], c[1], c[2] || '', indSort); }).join('') + '</tr></thead>';
+    var items = rows.map(function (r) {
+      return { html: '<tr><td style="text-align:left"><b>' + esc(r.g) + '</b></td>' +
+        '<td>' + fmt(yi(r.v), 2) + '</td><td>' + pctColor(yi(r.dv), 2) + '</td>' +
+        '<td>' + fmt(r.share, 2) + '</td><td>' + pctColor(r.dshare, 2) + '</td>' +
+        '<td>' + r.n + '</td><td>' + (r.dn === 0 ? '—' : pctColor(r.dn, 0)) + '</td></tr>' };
+    });
+    paintTable('indTable', 'indMore', head, items, 'ind');
+    bindSort('indTable', function (k) {
+      if (indSort.k === k) indSort.d *= -1; else { indSort.k = k; indSort.d = (k === 'g') ? 1 : -1; }
+      renderIndTable();
+    });
+  }
+
+  /* 行业持仓占比饼图 */
+  function renderGicsPie() {
+    if (!$('gicsPie')) return;
+    var gs = gicsList();
+    var data = gs.map(function (g) { return { name: g, value: +yi((AGG.gics[g].q[L] || {}).v || 0).toFixed(2) }; });
+    var psub = document.querySelector('#overview .grid2 .panel:nth-child(2) .psub');
+    if (psub) psub.innerHTML = '按 <span class="num">' + L + '</span> 重仓市值计算，悬停查看亿元与占比';
+    mk('gicsPie', {
+      color: PIE_COLORS,
+      tooltip: { trigger: 'item', formatter: function (p) { return p.name + '<br/>重仓市值 <b>' + fmt(p.value, 2) + ' 亿元</b>（' + fmt(p.percent, 1) + '%）'; } },
+      legend: { type: 'scroll', orient: 'vertical', right: 4, top: 'middle', textStyle: { color: C.ink2, fontSize: 10.5 }, itemWidth: 10, itemHeight: 8 },
+      series: [{ type: 'pie', radius: ['40%', '68%'], center: ['36%', '52%'], avoidLabelOverlap: true,
+        itemStyle: { borderColor: '#fff', borderWidth: 2 },
+        label: { show: true, formatter: '{b}\n{d}%', fontSize: 10, color: C.ink2, lineHeight: 14 },
+        labelLine: { length: 8, length2: 6 },
+        data: data }]
+    });
+  }
+
+  /* 个股加仓/减仓 TOP 30 明细表：每行可展开变动前 20 基金 */
+  var topSort = { k: 'dv', d: -1 }, openTop = {};
+  function renderStkTopTable() {
+    if (!$('stkTopTable')) return;
+    var sr = stockRows(L).sort(function (a, b) { return b.dv - a.dv; });
+    var top = sr.slice(0, 15).concat(sr.slice().sort(function (a, b) { return a.dv - b.dv; }).slice(0, 15).reverse());
+    top.sort(function (a, b) {
+      var x = a[topSort.k], y = b[topSort.k];
+      if (typeof x === 'string') return x.localeCompare(y) * topSort.d;
+      return (x - y) * topSort.d;
+    });
+    var cols = [['code', '代码'], ['name', '股票'], ['gics', 'GICS'], ['v', '重仓市值', '亿元'], ['dv', 'Δ市值', '亿元'],
+                ['s', '持股', '万股'], ['ds', 'Δ持股', '万股'], ['share', '占重仓', '%'], ['n', '基金数'], ['dn', 'Δ基金']];
+    var head = '<thead><tr><th style="width:26px"></th>' + cols.map(function (c) { return headTh(c[0], c[1], c[2] || '', topSort); }).join('') + '</tr></thead>';
+    var flat = [];
+    top.forEach(function (r) {
+      flat.push({ html: '<tr><td><span class="foldbtn" data-top="' + r.code + '">' + (openTop[r.code] ? '▾' : '▸') + '</span></td>' +
+        '<td class="num">' + r.code + '</td>' +
+        '<td style="text-align:left"><b>' + esc(r.name) + '</b>' + (r.hk ? ' <span class="mkt HK">港股</span>' : '') + '</td>' +
+        '<td>' + esc(r.gics) + '</td><td>' + fmt(yi(r.v), 2) + '</td><td>' + pctColor(yi(r.dv), 2) + '</td>' +
+        '<td>' + fmt(r.s, 1) + '</td><td>' + pctColor(r.ds, 1) + '</td>' +
+        '<td>' + fmt(r.share, 2) + '</td><td>' + r.n + '</td>' +
+        '<td>' + (r.dn === 0 ? '—' : pctColor(r.dn, 0)) + '</td></tr>', always: !!openTop[r.code] });
+      if (openTop[r.code]) flat.push({ html: '<tr class="frow"><td colspan="11" style="padding:10px 16px;background:#fbfcfd">' +
+        '<p class="ptitle" style="margin:2px 0 8px">各基金对 <b>' + esc(r.name) + '</b> 的操作 · ' + L + '（按市值变动绝对值排序，默认前 20 只）</p>' +
+        opTableHtml(r.code, 'top_' + r.code, true) + '</td></tr>', always: true });
+    });
+    paintTable('stkTopTable', 'stkTopMore', head, flat, 'stktop');
+    var tbl = $('stkTopTable');
+    Array.prototype.forEach.call(tbl.querySelectorAll('[data-top]'), function (e) {
+      e.addEventListener('click', function () { var c = e.getAttribute('data-top'); openTop[c] = !openTop[c]; renderStkTopTable(); });
+    });
+    bindSort('stkTopTable', function (k) {
+      if (topSort.k === k) topSort.d *= -1; else { topSort.k = k; topSort.d = (k === 'code' || k === 'name' || k === 'gics') ? 1 : -1; }
+      renderStkTopTable();
+    });
+  }
+
   function findStock(q) {
     q = String(q || '').trim().toLowerCase(); if (!q) return null;
     if (AGG.stocks[q]) return q;
@@ -237,24 +379,8 @@
         '<span style="font-size:11px;color:var(--ink3);font-weight:600;margin-left:3px">' + x.u + '</span></div><div class="s">' + x.s + '</div></div>';
     }).join('') + '</div>';
     h += '<div id="lkChart" class="chart" style="height:280px"></div>';
-    h += '<p class="ptitle" style="margin:16px 0 6px">' + L + ' 持仓基金明细（按持股数排序）</p>';
-    h += '<div class="tw"><table class="subtab"><thead><tr><th>基金</th><th>类型</th><th>持股万股</th><th>Δ万股</th><th>占净值%</th><th>Δpp</th><th>市值万元</th><th>Δ市值</th></tr></thead><tbody>';
-    var rows = cur.rows.slice().sort(function (a, b) { return b.s - a.s; });
-    rows.forEach(function (r) {
-      var pr = (qv(code, P).rows || []).filter(function (x) { return x.f === r.f; })[0];
-      var ds = pr ? r.s - pr.s : null, dr = pr ? r.r - pr.r : null;
-      h += '<tr><td style="text-align:left"><b>' + esc(r.fn) + '</b> <span class="num mut">' + r.f + '</span></td>' +
-        '<td><span class="tag ' + (r.tag === 'hk' ? 'hk' : 'a') + '">' + (r.tag === 'hk' ? '港股高配' : 'A股TOP') + '</span></td>' +
-        '<td>' + fmt(r.s, 2) + '</td><td>' + (ds === null ? '<span class="up">新进</span>' : pctColor(ds, 2)) + '</td>' +
-        '<td>' + fmt(r.r, 2) + '</td><td>' + (dr === null ? '<span class="up">新进</span>' : pctColor(dr, 2)) + '</td>' +
-        '<td>' + fmt(r.v, 0) + '</td><td>' + (pr ? pctColor(r.v - pr.v, 0) : '—') + '</td></tr>';
-    });
-    qv(code, P).rows.filter(function (x) { return !cur.rows.some(function (r) { return r.f === x.f; }); }).forEach(function (x) {
-      h += '<tr style="opacity:.6"><td style="text-align:left">' + esc(x.fn) + '</td><td><span class="tag a">退出</span></td>' +
-        '<td>' + fmt(x.s, 2) + '</td><td><span class="down">' + fmt(-x.s, 2) + '</span></td><td>' + fmt(x.r, 2) + '</td>' +
-        '<td><span class="down">' + fmt(-x.r, 2) + '</span></td><td>' + fmt(x.v, 0) + '</td><td><span class="down">' + fmt(-x.v, 0) + '</span></td></tr>';
-    });
-    h += '</tbody></table></div>';
+    h += '<p class="ptitle" style="margin:16px 0 6px">' + L + ' 持仓基金明细（按市值变动绝对值排序，默认前 20 只）</p>';
+    h += '<div class="tw">' + opTableHtml(code, 'lk_' + code, true) + '</div>';
     $('lookupResult').innerHTML = h;
     mk('lkChart', {
       tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
@@ -276,6 +402,8 @@
   RENDER.fund = function () { renderFunds(); };
   RENDER.stk = function () { renderStocks(); };
   RENDER.hk = function () { renderHk(); };
+  RENDER.ind = function () { renderIndTable(); };
+  RENDER.stktop = function () { renderStkTopTable(); };
 
   function headTh(k, t, n, sort) {
     return '<th class="s ' + (sort.k === k ? (sort.d === 1 ? 'asc' : 'desc') : '') + '" data-k="' + k + '">' + t + (n ? '<br><span style="font-weight:400">' + n + '</span>' : '') + '</th>';
@@ -473,26 +601,9 @@
     });
   }
   function hkDetail(code) {
-    var cur = qv(code, L), prev = qv(code, P);
-    var rows = cur.rows.slice().sort(function (a, b) { return b.v - a.v; });
-    var s = '<tr class="frow"><td colspan="10" style="padding:10px 16px;background:#fbfcfd">' +
-      '<p class="ptitle" style="margin:2px 0 8px">各基金对 <b>' + esc(AGG.stocks[code].name) + '</b> 的操作 · ' + L + '</p>' +
-      '<table class="subtab"><thead><tr><th>基金</th><th>持股万股</th><th>Δ万股</th><th>占净值%</th><th>Δpp</th><th>市值万元</th><th>操作</th></tr></thead><tbody>';
-    rows.forEach(function (r) {
-      var pr = prev.rows.filter(function (x) { return x.f === r.f; })[0];
-      var ds = pr ? r.s - pr.s : null, dr = pr ? r.r - pr.r : null;
-      var op = !pr ? '<span class="up">新进</span>' : (ds > 0 ? '<span class="up">加仓</span>' : (ds < 0 ? '<span class="down">减仓</span>' : '持平'));
-      s += '<tr><td style="text-align:left"><b>' + esc(r.fn) + '</b> <span class="num mut">' + r.f + '</span></td>' +
-        '<td>' + fmt(r.s, 2) + '</td><td>' + (ds === null ? '—' : pctColor(ds, 2)) + '</td>' +
-        '<td>' + fmt(r.r, 2) + '</td><td>' + (dr === null ? '—' : pctColor(dr, 2)) + '</td>' +
-        '<td>' + fmt(r.v, 0) + '</td><td>' + op + '</td></tr>';
-    });
-    prev.rows.filter(function (x) { return !cur.rows.some(function (r) { return r.f === x.f; }); }).forEach(function (x) {
-      s += '<tr style="opacity:.6"><td style="text-align:left">' + esc(x.fn) + '</td><td>' + fmt(x.s, 2) + '</td>' +
-        '<td><span class="down">' + fmt(-x.s, 2) + '</span></td><td>' + fmt(x.r, 2) + '</td>' +
-        '<td><span class="down">' + fmt(-x.r, 2) + '</span></td><td>' + fmt(x.v, 0) + '</td><td><span class="down">退出</span></td></tr>';
-    });
-    return s + '</tbody></table></td></tr>';
+    return '<tr class="frow"><td colspan="10" style="padding:10px 16px;background:#fbfcfd">' +
+      '<p class="ptitle" style="margin:2px 0 8px">各基金对 <b>' + esc(AGG.stocks[code].name) + '</b> 的操作 · ' + L + '（按市值变动绝对值排序，默认前 20 只）</p>' +
+      opTableHtml(code, 'hk_' + code, false) + '</td></tr>';
   }
 
   /* ---------- 行情更新 ---------- */
@@ -578,6 +689,14 @@
     });
     if ($('lookupInput')) $('lookupInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLookup(this.value); });
     if ($('hdUpd')) $('hdUpd').addEventListener('click', updateAll);
+    // 个股展开列表的「展开全部 / 收起」委托
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      while (t && t !== document && (!t.getAttribute || !t.getAttribute('data-opfold'))) t = t.parentNode;
+      if (!t || t === document) return;
+      var key = t.getAttribute('data-opfold'), st = OPSTATE[key]; if (!st) return;
+      st.open = !st.open; refreshOp(key);
+    });
     Array.prototype.forEach.call(document.querySelectorAll('nav a'), function (a) {
       a.addEventListener('click', function () {
         Array.prototype.forEach.call(document.querySelectorAll('nav a'), function (x) { x.classList.remove('on'); });
@@ -593,6 +712,9 @@
   try { pick = localStorage.getItem('hkdesk.jj.lookup'); if (pick) localStorage.removeItem('hkdesk.jj.lookup'); } catch (e) {}
   renderKpis();
   renderIndChart();
+  renderGicsPie();
+  renderIndTable();
+  renderStkTopTable();
   renderGics();
   renderGicsTrend();
   renderFunds();
