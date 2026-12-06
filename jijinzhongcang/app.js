@@ -318,14 +318,15 @@
     var st = stars();
     var h = '<div class="tw"><table class="tbl"><thead><tr><th>#</th><th style="width:34px">星标</th><th>基金</th><th>类型</th><th>规模(亿元)</th><th>综合得分</th><th>持仓收益<span class="mut" style="font-weight:400">／分位</span></th><th>调仓收益<span class="mut" style="font-weight:400">／分位</span></th><th>合计收益</th><th>最新至今</th><th>命中率</th><th>有效季度</th></tr></thead><tbody>';
     list.forEach(function (r, i) {
+      var hV = (r.hold != null ? r.hold : r.holdRet), tV = (r.trade != null ? r.trade : r.tradeRet);
       h += '<tr><td class="num">' + (i + 1) + '</td>' +
         '<td><span class="star ' + (st[r.code] ? 'on' : '') + '" data-skillstar="' + r.code + '" title="点击切换星标">' + (st[r.code] ? '★' : '☆') + '</span></td>' +
         '<td class="nm" style="text-align:left"><span class="foldbtn" data-skill="' + r.code + '">' + (openSkill[r.code] ? '▾ ' : '▸ ') + '</span><b>' + esc(r.name) + '</b> <span class="num mut">' + r.code + '</span></td>' +
         '<td><span class="tag ' + (r.tag === 'hk' ? 'hk' : 'a') + '">' + esc(r.type) + '</span></td>' +
         '<td>' + (r.scale ? fmt(r.scale, 1) : '—') + '</td>' +
-        '<td><b>' + fmt(r.score, 1) + '</b></td>' +
-        '<td class="' + cls(r.hold) + '">' + sgn(r.hold, 1) + '% <span class="mut">/' + fmt(r.hold_pct, 0) + '</span></td>' +
-        '<td class="' + cls(r.trade) + '">' + sgn(r.trade, 1) + '% <span class="mut">/' + fmt(r.trade_pct, 0) + '</span></td>' +
+        '<td><b>' + (r.score != null ? fmt(r.score, 1) : '—') + '</b></td>' +
+        '<td class="' + cls(hV) + '">' + sgn(hV, 1) + '% <span class="mut">/' + (r.hold_pct != null ? fmt(r.hold_pct, 0) : '—') + '</span></td>' +
+        '<td class="' + cls(tV) + '">' + sgn(tV, 1) + '% <span class="mut">/' + (r.trade_pct != null ? fmt(r.trade_pct, 0) : '—') + '</span></td>' +
         '<td class="' + cls(r.ret) + '"><b>' + sgn(r.ret, 1) + '%</b></td>' +
         '<td class="' + cls(r.now_ret) + '">' + sgn(r.now_ret, 1) + '%</td>' +
         '<td>' + fmt(r.hit, 0) + '%</td><td>' + r.nq + '</td></tr>';
@@ -349,18 +350,20 @@
     var hs = (f.quarters[L] || { h: [] }).h.slice().sort(function (a, b) { return b.r - a.r; });
     var ps = (f.quarters[P] || { h: [] }).h;
     var s = '<tr class="frow"><td colspan="12" style="padding:10px 16px;background:#fbfcfd">';
-    s += '<p class="ptitle" style="margin:2px 0 6px"><b>' + esc(f.name) + '</b> · 最新操作（' + L + '）· 综合得分 <b>' + fmt(r.score, 1) + '</b> · 持仓 <span class="' + cls(r.hold) + '">' + sgn(r.hold, 1) + '%</span> · 调仓 <span class="' + cls(r.trade) + '">' + sgn(r.trade, 1) + '%</span> · 最新至今 <span class="' + cls(r.now_ret) + '">' + sgn(r.now_ret, 1) + '%</span></p>';
+    var hV = (r.hold != null ? r.hold : r.holdRet), tV = (r.trade != null ? r.trade : r.tradeRet);
+    s += '<p class="ptitle" style="margin:2px 0 6px"><b>' + esc(f.name) + '</b> · 最新操作（' + L + '）· 综合得分 <b>' + (r.score != null ? fmt(r.score, 1) : '—') + '</b> · 持仓 <span class="' + cls(hV) + '">' + sgn(hV, 1) + '%</span> · 调仓 <span class="' + cls(tV) + '">' + sgn(tV, 1) + '%</span> · 最新至今 <span class="' + cls(r.now_ret) + '">' + sgn(r.now_ret, 1) + '%</span></p>';
     // 逐季分解：持仓(选股) / 调仓(择时) / 合计，体现时间衰减权重与"至今"验证点
     var pq = r.perq || [];
     if (pq.length) {
       s += '<p class="psub" style="margin:2px 0 4px">逐季分解（验证季度 · w · 持仓／调仓／合计，合计＝持仓＋调仓）</p>';
       s += '<div style="display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px">';
       pq.forEach(function (p) {
+        var pr = (p.r != null ? p.r : p.c);
         s += '<span style="display:inline-block;border:1px solid var(--line2);border-radius:6px;padding:3px 7px;font-size:10.5px;white-space:nowrap;background:' + (p.now ? '#fff7ed' : '#fff') + '">' +
           '<span class="mut">' + esc(p.q) + '</span> <span class="mut">w' + fmt(p.w, 1) + '</span> ' +
           '<span class="' + cls(p.h) + '">持' + sgn(p.h, 1) + '</span> / ' +
           '<span class="' + cls(p.t) + '">调' + sgn(p.t, 1) + '</span> / ' +
-          '<b class="' + cls(p.r) + '">' + sgn(p.r, 1) + '%</b></span>';
+          '<b class="' + cls(pr) + '">' + sgn(pr, 1) + '%</b></span>';
       });
       s += '</div>';
     }

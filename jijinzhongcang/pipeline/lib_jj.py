@@ -154,7 +154,7 @@ def compute_skill(d):
     funds=[]
     for f in d['funds']:
         qs=f.get('quarters',{})
-        hn=ht=hd=0.0;nq=0;perq=[]
+        hn=ht=hd=0.0;hc=1.0;nq=0;perq=[]
         for i in range(N):
             cur=qs.get(QLAB[i])
             if not cur:continue
@@ -186,19 +186,34 @@ def compute_skill(d):
             trade_q=tn/td
             comp_q=HOLD_W*hold_q+TRADE_W*trade_q
             hn+=w*hold_q;ht+=w*trade_q;hd+=w;nq+=1
+            hc*=(1+comp_q)**w          # 合计收益：加权复利（含Beta，仅参考）
             perq.append({'q':lab,'w':round(w,3),'h':round(hold_q*100,2),
-                         't':round(trade_q*100,2),'c':round(comp_q*100,2),'now':is_now})
+                         't':round(trade_q*100,2),'c':round(comp_q*100,2),
+                         'r':round(comp_q*100,2),'now':is_now})
         if nq>=MIN_Q and hd>0:
             holdRet=hn/hd;tradeRet=ht/hd
-            ret=HOLD_W*holdRet+TRADE_W*tradeRet
+            ret=hc-1
             hit=sum(1 for q in perq if q['c']>0)/nq*100
             funds.append({'code':f['code'],'name':f['name'],'type':f.get('type',''),
                           'scale':f.get('scale'),'tag':f.get('tag'),
                           'ret':round(ret*100,2),'holdRet':round(holdRet*100,2),
-                          'tradeRet':round(tradeRet*100,2),'now_ret':perq[-1]['t'],
+                          'tradeRet':round(tradeRet*100,2),'now_ret':perq[-1]['c'],
                           'hit':round(hit,1),'nq':nq,
                           'gross_pp':0.0,'perq':perq})
-    funds.sort(key=lambda x:-x['ret'])
+    # 双引擎百分位综合得分（与前端一致）：持仓、调仓各自在全体基金中取百分位，等权合成，
+    # 避免绝对相加时被单一行业 Beta 主导。
+    def _pct_rank(vals):
+        n=len(vals);order=sorted(range(n),key=lambda i:vals[i]);out=[0.0]*n
+        for rank,i in enumerate(order):
+            out[i]=rank/(n-1)*100 if n>1 else 50.0
+        return out
+    if funds:
+        hr=_pct_rank([x['holdRet'] for x in funds]);tr=_pct_rank([x['tradeRet'] for x in funds])
+        for x,a,b in zip(funds,hr,tr):
+            x['hold']=x['holdRet'];x['trade']=x['tradeRet']
+            x['hold_pct']=round(a,1);x['trade_pct']=round(b,1)
+            x['score']=round(HOLD_W*a+TRADE_W*b,1)
+    funds.sort(key=lambda x:-x.get('score',0))
     for i,x in enumerate(funds[:20],1):x['rank']=i
     return funds[:20],len(funds),NOWQ
 
