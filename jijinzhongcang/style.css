@@ -70,6 +70,13 @@ section{margin:38px 0 0}
 .psub{font-size:11.5px;color:var(--ink3);margin:0 0 8px}
 .chart{width:100%;height:300px}
 .chart.sm{height:260px}
+.chart.tall{height:530px}
+/* 长表滚动容器：折叠时限制高度、展开后可滚动 */
+.tblwrap{position:relative;border:1px solid var(--line2);border-radius:10px;background:#fff}
+.tblwrap .tw{max-height:560px;overflow:auto}
+.tblwrap thead th{position:sticky;top:0;z-index:3;background:#fff;box-shadow:0 1px 0 var(--line)}
+.foldmore{margin-top:10px;text-align:center}
+.foldmore .foldbtn{font-size:12.5px}
 .prose{font-size:13.5px;color:var(--ink2);line-height:1.85}
 .prose b{color:var(--ink);font-weight:600}
 .prose .hl{background:linear-gradient(180deg,transparent 62%,rgba(200,50,43,.14) 62%);padding:0 2px}
