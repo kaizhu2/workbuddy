@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GICS 行业 M-score 排行榜 · 财报质量筛查</title>
-<meta name="description" content="按 GICS 11 个一级行业列出当前 M-score 最高与最低的 5 只股票，每只展示最近 12 个财报季的 M-score 趋势。">
+<meta name="description" content="按 GICS 11 个一级行业列出当前 M-score 最高与最低的 5 只股票，每只展示最近 12 个财报期的 M-score 趋势。">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="../common.css">
 <style>
@@ -77,6 +77,8 @@
 .spark-empty{font-size:11px;color:var(--ink3);font-style:italic}
 .sp-cap{display:flex;justify-content:space-between;font-size:10px;color:var(--ink3);margin-top:2px}
 .col-empty{font-size:12px;color:var(--ink3);padding:16px 0;text-align:center;font-style:italic}
+.col-why{text-align:left;padding:16px 18px;line-height:1.8;color:var(--ink2);font-style:normal}
+.col-why b{color:var(--ink)}
 .sec-card-na .sec-head{background:#f7f7f5}
 .sec-na{padding:20px 22px}
 .sec-na-ttl{font-size:14px;font-weight:700;color:var(--gold);margin-bottom:8px}
@@ -116,7 +118,7 @@
     <div class="fg">
       <div>
         <h4>口径与对齐</h4>
-        <p>当前 M-score 取各股<b>最新完整财年</b>（年报口径，跨市场可比）。趋势为<b>最近 12 个财报季</b>：A 股为一季报 / 中报 / 三季报累计同比，港股为一季报 / 中报，美股为财年错位的 Q1 / Q2 / Q3。
+        <p>当前 M-score 取各股<b>最新完整财年</b>（年报口径，跨市场可比）。趋势为<b>最近 12 个财报期</b>：A 股为一季报 / 中报 / 三季报累计同比，港股为一季报 / 中报（<b>部分公司不披露季报、只有中报，按半年报口径计算并标注「中报」</b>，非历年财年公司按各自财年对齐判定报告期类型），美股为财年错位的 Q1 / Q2 / Q3。
           各市场报告期不同，已在每个点标注报告类型与日期，横轴按报告期先后排列——<b>看方向与拐点，别跨市场比绝对值</b>。</p>
         <p>GICS 一级映射：港股取东财 <code>INDUSTRY_TYPE</code> 首段（原生 GICS 一级）；美股 GICS 四级子行业名、A 股申万二级行业按规则归并到 11 个一级行业，个别跨界公司归歧义以主观归类为准。</p>
         <p>榜单按 <b>A股 / 港股 / 美股各自独立</b>排名：每个行业在每个市场分别取 M 最高 5 + 最低 5，港股不再与 A股/美股混排；已剔除年报历史不足 2 期的公司。顶部可按市场筛选查看。</p>
@@ -132,7 +134,7 @@
   </footer>
 </div>
 
-<script src="sector.js?v=6"></script>
+<script src="sector.js?v=7"></script>
 <script src="../header.js"></script>
 <script src="../nav-edit.js"></script>
 <script>

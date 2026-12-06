@@ -79,14 +79,16 @@ async function analyze(raw) {
   $("#result").classList.add("hide");
   const _intro=$("#intro");if(_intro)_intro.classList.add("hide");
   $("#go").disabled = true;
-  setStatus(`正在抓取 ${p.code} 的年报与季报…`);
+  setStatus(`正在抓取 ${p.code} 的年报与定期报告…`);
   try {
     if (!PEERS) await loadPeers();
     const both = await loadBoth(p.market, p.code);
     const secCode = p.market==="US"?p.code+".O":p.market==="HK"?p.code+".HK":null;
     const prof = await getProfile(p.market, p.code, secCode);
     const peerList = pickPeers(p.market, p.code, prof.industry, prof.mcap);
-    setStatus(`已取到 ${both.annual.length} 期年报、${both.quarter.length} 期季报，正在抓取 ${peerList.length} 家可比公司…`);
+    // 港股部分公司只披露半年报：若季度序列全部为 H1（中报），口径文字整体切换
+    const semi = both.quarter.length > 0 && both.quarter.every(s => s.q === "H1");
+    setStatus(`已取到 ${both.annual.length} 期年报、${both.quarter.length} 期${semi ? "半年报" : "季报"}，正在抓取 ${peerList.length} 家可比公司…`);
     const peers = [];
     await Promise.all(peerList.map(async (x) => {
       try {
@@ -107,6 +109,8 @@ async function analyze(raw) {
 /* ---------- 结论 ---------- */
 function render(p, prof, both, peers) {
   const series = both.annual, quarter = both.quarter;
+  // 半年报口径：季度序列全部为中报（H1）——多见于仅披露中报的港股公司
+  const semi = quarter.length > 0 && quarter.every(s => s.q === "H1");
   const t = series[series.length-1];
   const ms = modelScore(t, p.market);
   const years = series.map(s=>s.label);
@@ -145,7 +149,7 @@ function render(p, prof, both, peers) {
         <span class="num">${esc(p.code)}</span>
         ${prof.industry?`<span>行业 <b>${esc(prof.industry)}</b></span>`:""}
         <span>最新年报 <b class="num">${t.label}</b></span>
-        <span>最新季报 <b class="num">${quarter.length?quarter[quarter.length-1].label:"—"}</b></span>
+        <span>${semi?"最新中报":"最新季报"} <b class="num">${quarter.length?quarter[quarter.length-1].label:"—"}</b></span>
         ${prof.mcap?`<span>市值 <b class="num">${esc(prof.mcap)}</b>${p.market==="A"?" 亿元":p.market==="HK"?" 亿港元":" 亿美元"}</span>`:""}
         <span>可比公司 <b class="num">${peers.length}</b> 家</span>
       </div>
@@ -205,18 +209,18 @@ function render(p, prof, both, peers) {
   const peerQ = peers.map(x=>x.quarter);
   const medMQ = seriesMedian(peerQ, qLabels, "m");
   html += `<section>
-    <div class="sh"><span class="en">M-score · Quarterly</span><h2>Beneish M-score · 最近 ${quarter.length} 个季报</h2><div class="line"></div></div>
-    <p class="sub">季报口径：流量项用<b>年初至今累计</b>、同比对齐去年同一季报类型，TATA 按当期累计/总资产。<b>年度与季报 M-score 不可直接比绝对值</b>，季报看的是拐点与方向。阈值 −1.78 仅作参考线。</p>
+    <div class="sh"><span class="en">M-score · ${semi?"Semi-annual":"Quarterly"}</span><h2>Beneish M-score · 最近 ${quarter.length} ${semi?"期半年报":"个季报"}</h2><div class="line"></div></div>
+    <p class="sub">${semi?"半年报":"季报"}口径：流量项用<b>年初至今累计</b>、同比对齐去年同一${semi?"半年度":"季报"}类型，TATA 按当期累计/总资产。<b>年度与${semi?"半年报":"季报"} M-score 不可直接比绝对值</b>，${semi?"半年报":"季报"}看的是拐点与方向。阈值 −1.78 仅作参考线。</p>
     <div class="panel pad">
       ${tstatStrip([
-        ["最新季",fmtNum(quarter.length?quarter[quarter.length-1].m.total:null),null],
-        ["近4季斜率",fmtSgn(slope(quarter.slice(-4).map(s=>s.m.total)),3),null],
+        [semi?"最新一期":"最新季",fmtNum(quarter.length?quarter[quarter.length-1].m.total:null),null],
+        [semi?"近4期斜率":"近4季斜率",fmtSgn(slope(quarter.slice(-4).map(s=>s.m.total)),3),null],
         ["同业中位(最新)",fmtNum(medMQ[medMQ.length-1]),null],
-        ["越阈值季数",quarter.filter(s=>s.m.total>-1.78).length+"/"+quarter.length,null]
+        [semi?"越阈值期数":"越阈值季数",quarter.filter(s=>s.m.total>-1.78).length+"/"+quarter.length,null]
       ])}
       <div id="mqChart" class="chart"></div>
     </div>
-    ${quarterMTable(quarter, peers, prof, p)}
+    ${quarterMTable(quarter, peers, prof, p, semi)}
   </section>`;
 
   /* ---- F-score 趋势（年度） ---- */
@@ -345,11 +349,12 @@ function annualMTable(series, peers, prof, p) {
     </table></div></div>`;
 }
 
-/* ---------- 季度 M-score 表（标的+同业） ---------- */
-function quarterMTable(quarter, peers, prof, p) {
+/* ---------- 季度/半年度 M-score 表（标的+同业） ---------- */
+function quarterMTable(quarter, peers, prof, p, semi) {
+  if (semi == null) semi = quarter.length > 0 && quarter.every(s => s.q === "H1");
   const all=[{name:prof.name,code:p.code,series:quarter,self:true}].concat(peers.map(x=>({name:x.name,code:x.code,series:x.quarter})));
   const labels=quarter.map(s=>s.label);
-  return `<div class="tbl-wrap"><div class="tbl-title">季度 M-score 对照 <span>标的 + ${peers.length} 家同业 · 最近 8 季</span></div>
+  return `<div class="tbl-wrap"><div class="tbl-title">${semi?"半年度":"季度"} M-score 对照 <span>标的 + ${peers.length} 家同业 · 最近 8 ${semi?"期":"季"}</span></div>
     <div class="tw"><table class="ms-table">
       <thead><tr><th>公司</th>${labels.slice(-8).map(l=>`<th>${esc(l)}</th>`).join("")}</tr></thead>
       <tbody>${all.map(c=>{

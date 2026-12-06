@@ -100,6 +100,9 @@ function mapLong(bb, ii, cc) {
   };
 }
 
+/* 报告期短标签：半年报口径用「中报」，不再用 H1/Q1 这类季度词指代半年报 */
+const Q_SHORT = { Q1:"Q1", Q2:"Q2", Q3:"Q3", H1:"中报", FY:"年报" };
+
 /* ---------- A股：年报 + 季报（每种 REPORT_TYPE 分开请求再合并） ---------- */
 async function fetchA(code, kind) {
   const sec = code + "." + aSuffix(code);
@@ -121,7 +124,7 @@ async function fetchA(code, kind) {
     if (!v.bal || !v.inc) continue;
     const rt = v.bal.REPORT_TYPE || v.inc.REPORT_TYPE || "";
     const q = rt.indexOf("一季报")>=0?"Q1":rt.indexOf("三季报")>=0?"Q3":rt.indexOf("中报")>=0?"H1":"FY";
-    res[d] = Object.assign(mapA(v.bal, v.inc, v.cf||{}), { date:d, label:d.slice(0,4)+" "+q, q });
+    res[d] = Object.assign(mapA(v.bal, v.inc, v.cf||{}), { date:d, label:d.slice(0,4)+" "+(Q_SHORT[q]||q), q });
   }
   return res;
 }
@@ -151,11 +154,33 @@ async function fetchHK(code, kind) {
       Object.assign(maps[k],m); })());
   }
   await Promise.all(jobs);
+  // 港股财年截止日不一定是 12-31（如 3 月年结）。抓年报期确定财年截止月，
+  // 据此把报告期正确判定为 一季报(Q1) / 中报(H1) / 三季报(Q3)，避免把半年报错标成 Q1。
+  let fyMonths = null;
+  if (kind !== "annual") {
+    try {
+      const am = await fetchLong("RPT_HKF10_FN_BALANCE_PC", sec, "F10", `(DATE_TYPE_CODE="001")`);
+      const months = Object.keys(am).map(d=>Number(d.slice(5,7))).filter(Boolean);
+      fyMonths = [...new Set(months)];
+    } catch(e){}
+  }
+  const mdOf = (d) => {
+    const m = Number(d.slice(5,7));
+    if (fyMonths && fyMonths.length) {
+      for (const fy of fyMonths) {
+        const off = (m - fy + 12) % 12;
+        if (off === 3) return "Q1";
+        if (off === 6) return "H1";
+        if (off === 9) return "Q3";
+      }
+    }
+    return (d.slice(5)==="12-31")?"FY":(d.slice(5)==="06-30")?"H1":"Q1";
+  };
   const dates = Object.keys(maps.bal).filter(d=>maps.bal[d]&&maps.bal[d]["总资产"]!=null).sort();
   const res = {};
   for (const d of dates) {
-    const md=(d.slice(5)=== "12-31")?"FY":(d.slice(5)==="06-30")?"H1":"Q1";
-    res[d]=Object.assign(mapLong(maps.bal[d],maps.inc[d]||{},maps.cf[d]||{}),{date:d,label:d.slice(0,4)+" "+md,q:md});
+    const md = kind==="annual" ? "FY" : mdOf(d);
+    res[d]=Object.assign(mapLong(maps.bal[d],maps.inc[d]||{},maps.cf[d]||{}),{date:d,label:d.slice(0,4)+" "+(Q_SHORT[md]||md),q:md});
   }
   return res;
 }
@@ -163,7 +188,7 @@ async function fetchUS(code, kind) {
   const suffixes = code.includes(".")?[""]:[".O",".N",".A"];
   const dts = kind==="annual"?["001"]:["003","004","002"]; // Q1,Q2累计,Q3累计
   const reps={bal:"RPT_USF10_FN_BALANCE",inc:"RPT_USF10_FN_INCOME",cf:"RPT_USSK_FN_CASHFLOW"};
-  let maps=null;
+  let maps=null, usedSuf=null;
   for (const suf of suffixes) {
     try {
       const m={bal:{},inc:{},cf:{}};
@@ -172,16 +197,38 @@ async function fetchUS(code, kind) {
         jobs.push((async()=>{const mm=await fetchLong(rn,code+suf,"SECURITIES",`(DATE_TYPE_CODE="${dt}")`);Object.assign(m[k],mm);})());
       }
       await Promise.all(jobs);
-      if (Object.keys(m.bal).length) { maps=m; break; }
+      if (Object.keys(m.bal).length) { maps=m; usedSuf=suf; break; }
     } catch(e){}
   }
   if (!maps) throw new Error("美股接口未返回数据");
+  // 美股财年截止日不一定是 9 月（如 NVDA/HD 1 月年结）。抓年报期确定财年截止月，
+  // 据此正确编号 Q1/Q2/Q3，避免非 9 月年结公司全部落成模糊的 "Q"。
+  let fyMonths = null;
+  if (kind !== "annual" && usedSuf != null) {
+    try {
+      const am = await fetchLong("RPT_USF10_FN_BALANCE", code + usedSuf, "SECURITIES", `(DATE_TYPE_CODE="001")`);
+      const months = Object.keys(am).map(d=>Number(d.slice(5,7))).filter(Boolean);
+      fyMonths = [...new Set(months)];
+    } catch(e){}
+  }
+  const qOf = (d) => {
+    const m = Number(d.slice(5,7));
+    if (fyMonths && fyMonths.length) {
+      for (const fy of fyMonths) {
+        const off = (m - fy + 12) % 12;
+        if (off === 3) return "Q1";
+        if (off === 6) return "Q2";
+        if (off === 9) return "Q3";
+      }
+    }
+    // 兜底：财年 9 月结束的老映射
+    return ({ "12":"Q1","03":"Q2","06":"Q3","09":"FY" }[d.slice(5,7)]||"Q");
+  };
   const dates=Object.keys(maps.bal).filter(d=>maps.bal[d]&&maps.bal[d]["总资产"]!=null).sort();
   const res={};
   for (const d of dates) {
-    // 美股财年9月结束：Q1=12月(dt003) Q2=3月(dt002) Q3=6月(dt004) FY=9月(dt001)
-    const md = kind==="annual" ? "FY" : ({ "12":"Q1","03":"Q2","06":"Q3","09":"FY" }[d.slice(5,7)]||"Q");
-    res[d]=Object.assign(mapLong(maps.bal[d],maps.inc[d]||{},maps.cf[d]||{}),{date:d,label:d.slice(0,4)+" "+md,q:md});
+    const md = kind==="annual" ? "FY" : qOf(d);
+    res[d]=Object.assign(mapLong(maps.bal[d],maps.inc[d]||{},maps.cf[d]||{}),{date:d,label:d.slice(0,4)+" "+(Q_SHORT[md]||md),q:md});
   }
   return res;
 }
