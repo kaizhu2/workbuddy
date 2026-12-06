@@ -168,14 +168,14 @@
           (x.qret === null ? '—' : pctColor(x.qret, 1)) + '，至今 ' + (x.tret === null ? '—' : pctColor(x.tret, 1)) + '）';
       }).join('、');
     }
-    var ac = D.meta.accum || { add: [], build: [] };
+    var ac = D.meta.accum || { add: [], trim: [] };
     $('narrative').innerHTML =
       '<p><b>' + L + ' 季度，样本基金前十大重仓市值合计 ' + fmt(yi(tv), 0) + ' 亿元，较 ' + P + ' ' +
       (ch >= 0 ? '增加' : '减少') + ' <span class="' + cls(ch) + '">' + fmt(Math.abs(yi(ch)), 0) + ' 亿元（' + (pv ? sgn(ch / pv * 100, 1) : '—') + '%）</span>。</b></p>' +
       '<ul><li>行业层面，加仓最多的是 ' + list(up, 'g', ' 亿') + '；减仓最多的是 ' + list(dn, 'g', ' 亿') + '。</li>' +
       '<li>个股层面，增持居前为 ' + list(sup, 'name', ' 亿') + '；减持居前为 ' + list(sdn, 'name', ' 亿') + '。</li>' +
       '<li>港股重仓合计 <b>' + fmt(yi(hkV), 0) + ' 亿元</b>，占全部重仓 ' + fmt(tv ? hkV / tv * 100 : 0, 1) + '%。</li>' +
-      (ac.add.length ? '<li><b>加仓相对市值比例</b>最高：' + perfList(ac.add) + '。<b>建仓相对市值比例</b>最高：' + perfList(ac.build) + '。可见上季度集中加仓的医药、港股多在上季上涨，但「至今」多数回吐，追高需谨慎。</li>' : '') +
+      (ac.add.length ? '<li><b>加仓相对市值比例</b>最高：' + perfList(ac.add) + '。<b>减仓相对市值比例</b>最高：' + perfList(ac.trim) + '。可见上季度集中加仓的医药、港股多在上季上涨，但「至今」多数回吐；而减仓居前的光模块、半导体多在上季下跌，减仓事后看较为正确。</li>' : '') +
       '</ul>';
   }
 
@@ -271,7 +271,7 @@
     renderTop30('trimTable', trims, topTrimOpen);
   }
 
-  /* 加仓/建仓相对市值 TOP20 */
+  /* 加仓/减仓相对市值 TOP20 */
   function renderAccum() {
     var ac = D.meta.accum;
     if (!ac || !$('accAddTable')) return;
@@ -289,7 +289,10 @@
       }).join('');
     }
     fill('accAddTable', ac.add || []);
-    fill('accBuildTable', ac.build || []);
+    fill('accTrimTable', ac.trim || []);
+    // 减仓列改为红色/绿色按 A 股习惯（减仓金额本身用中性，表现的涨跌用红涨绿跌）
+    var th = document.querySelector('#accTrimTable thead th:nth-child(5)');
+    if (th) th.textContent = '减仓(亿元)';
   }
 
   /* 基金调仓命中榜 TOP20 */

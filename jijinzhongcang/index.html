@@ -78,10 +78,23 @@
       <p class="mut" style="font-size:11px;margin:6px 0 0">口径：占比 = 该行业当季重仓市值 ÷ 当季全部重仓市值；市值口径单位为亿元。</p>
     </div>
 
+  </section>
+
+  <section id="skill">
+    <div class="sh"><span class="en">03 / Fund Skill</span><h2>基金调仓命中榜 TOP 20 · 谁对市场判断最准</h2><div class="line"></div></div>
+    <p class="sub">结合历史上<b>每季度披露的仓位增减</b>与<b>真实股价表现</b>：以每只股票的 Δ占净值比例 为权重乘以其验证区间涨跌，逐季复利得到「调仓部分综合收益率」。<b>近期季度权重更高</b>（指数衰减，半衰期 4 季），并纳入<b>最新季度季末至今</b>的表现单独列示。点击基金名可展开查看逐季收益与最新持仓操作。</p>
+    <div class="panel pad">
+      <div id="skillResult"></div>
+    </div>
+  </section>
+
+  <section id="accum">
+    <div class="sh"><span class="en">04 / Add & Reduce</span><h2>个股加减仓排行 · 相对市值与绝对金额</h2><div class="line"></div></div>
+    <p class="sub">从两个角度观察上个季度（<span class="num acc-q"></span>）基金的加减仓：一是相对个股总市值的比例，二是绝对市值变动额。<b class="up">红色＝加仓</b>、<b class="down">绿色＝减仓</b>。</p>
     <div class="panel pad" style="margin-top:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-        <div><p class="ptitle" style="margin:0">加仓 / 建仓相对股票市值比例 TOP 20</p>
-          <p class="psub">上个季度（<span class="num acc-q"></span>）基金加仓、建仓金额相对该股总市值比例最高的各 20 只；列出上季度涨跌与上季度至今表现</p></div>
+        <div><p class="ptitle" style="margin:0">加仓 / 减仓相对股票市值比例 TOP 20</p>
+          <p class="psub">上个季度（<span class="num acc-q"></span>）基金加仓、减仓金额相对该股总市值比例最高的各 20 只；列出上季度涨跌与上季度至今表现</p></div>
       </div>
       <div class="grid2" style="margin-top:8px">
         <div>
@@ -89,11 +102,11 @@
           <div class="tw"><table class="tbl" id="accAddTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>加仓(亿元)</th><th>占市值%</th><th>上季%</th><th>至今%</th></tr></thead><tbody></tbody></table></div>
         </div>
         <div>
-          <p class="ptitle" style="margin:0 0 6px;font-size:12px">建仓 TOP 20</p>
-          <div class="tw"><table class="tbl" id="accBuildTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>建仓(亿元)</th><th>占市值%</th><th>上季%</th><th>至今%</th></tr></thead><tbody></tbody></table></div>
+          <p class="ptitle" style="margin:0 0 6px;font-size:12px">减仓 TOP 20</p>
+          <div class="tw"><table class="tbl" id="accTrimTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>减仓(亿元)</th><th>占市值%</th><th>上季%</th><th>至今%</th></tr></thead><tbody></tbody></table></div>
         </div>
       </div>
-      <p class="mut" style="font-size:10.5px;margin:8px 0 0">口径：加仓＝两季均持有且市值增加；建仓＝上季无、本季新进。占市值＝Σ加仓/建仓市值 ÷ 该股总市值（港股总市值按 0.92 折人民币）。上季＝<span class="num acc-p"></span>末→<span class="num acc-q"></span>末；至今＝<span class="num acc-q"></span>末→现价。</p>
+      <p class="mut" style="font-size:10.5px;margin:8px 0 0">口径：加仓＝两季均持有且市值增加；减仓＝两季均持有且市值减少（新进与清仓不计入本表）。占市值＝Σ加仓/减仓市值 ÷ 该股总市值（港股总市值按 0.92 折人民币）。上季＝<span class="num acc-p"></span>末→<span class="num acc-q"></span>末；至今＝<span class="num acc-q"></span>末→现价。</p>
     </div>
 
     <div class="grid2" style="margin-top:16px">
@@ -107,14 +120,6 @@
         <p class="psub">按全部基金合计重仓市值减少额排序；点击个股展开变动最大的前 20 只基金</p>
         <div class="tw tall"><table class="tbl" id="trimTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>持仓市值(亿元)</th><th>变动(亿元)</th><th>基金数</th></tr></thead><tbody></tbody></table></div>
       </div>
-    </div>
-  </section>
-
-  <section id="skill">
-    <div class="sh"><span class="en">03 / Fund Skill</span><h2>基金调仓命中榜 TOP 20 · 谁对市场判断最准</h2><div class="line"></div></div>
-    <p class="sub">结合历史上<b>每季度披露的仓位增减</b>与<b>真实股价表现</b>：以每只股票的 Δ占净值比例 为权重乘以其验证区间涨跌，逐季复利得到「调仓部分综合收益率」。<b>近期季度权重更高</b>（指数衰减，半衰期 4 季），并纳入<b>最新季度季末至今</b>的表现单独列示。点击基金名可展开查看逐季收益与最新持仓操作。</p>
-    <div class="panel pad">
-      <div id="skillResult"></div>
     </div>
   </section>
 
