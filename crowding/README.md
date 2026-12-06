@@ -35,7 +35,59 @@ GICS 二级行业成交额/成交量占全市场比例的历史分位监控终�
 ## 数据生成
 
 ```bash
-python3 fetch_data.py          # 全市场与行业日度成交额/成交量
+python3 fetch_data.py          # 全市场与行业日度成交额/成交量（CI 每日增量刷新，只写基础字段）
 python3 add_mcap.py            # 行业及个股市值、成交额
 python3 build_backtest_data.py # 合格子行业等权日收益率
+python3 build_long_history.py  # 分段抓取 2014 至今的长历史（history.js）
+python3 build_api_data.py      # 生成个股成交占比数据（api-data.js）
+node compare_backtest.js       # 单维/多维/自适应口径回测对比
 ```
+
+**数据文件分层**（CI 只刷新 `data.js`，派生与长历史文件独立存放，互不覆盖）：
+- `data.js` — 基础数据：日期轴、全市场与行业成交、GICS 分类（CI 每日刷新）
+- `derived.js` — 派生数据：市值、个股成交额、回测收益（含 `backtestDates` 对齐轴）
+- `history.js` — 长历史：2014 至今，42 行业的成交额/换手率/动量/波动率多维序列
+- `api-data.js` — 个股成交占比历史（供 CrowdingAPI 使用）
+
+## 拥挤度数据接口 CrowdingAPI
+
+`crowding_engine.js` 暴露了可复用的 `CrowdingAPI`，供本站及其他项目读取**每只个股的拥挤度历史数据**。纯前端、无依赖，也支持 Node `require`。
+
+在页面引入（按顺序）：
+```html
+<script src="crowding_engine.js"></script>
+<script src="data.js"></script>
+<script src="derived.js"></script>
+<script src="history.js"></script>
+<script src="api-data.js"></script>
+```
+调用示例：
+```js
+const api = new CrowdingAPI();              // 自动读取 window 上的数据文件
+
+api.stockLatest('00700');                   // 最新拥挤度分位（0-100）：16.5
+api.stockSeries('00700');                   // 历史序列（数组）
+api.stockSeries('00700', {smooth:20, objects:true}); // [{date,score}, ...]
+
+api.industryLatest('Banks');                // 行业多维分项 {ratio,turnover,momentum,volatility,composite}
+api.industrySeries('Banks', {dim:'composite'}); // 行业多维拥挤度序列
+api.ranking();                              // 全行业拥挤度排名（降序）
+```
+接口方法：
+| 方法 | 说明 |
+|---|---|
+| `stockSeries(code, opts)` | 个股拥挤度历史；`opts`: `smooth`(默认10)、`dim`、`objects`(返回日期对象) |
+| `stockLatest(code, opts)` | 个股最新拥挤度 |
+| `industrySeries(ind, opts)` | 行业拥挤度序列；`dim`: `composite`/`ratio`/`turnover`/`mom`/`vol` |
+| `industryLatest(ind, opts)` | 行业最新多维分项 |
+| `ranking(opts)` | 全行业排名 |
+| `inUniverse(code)` / `industryOf(code)` | 分类查询 |
+
+个股拥挤度定义：个股成交额占全市场成交额比例的**扩张窗口历史分位**（10 日平滑），0-100，越高越拥挤。数据覆盖 2024-01 至今；行业多维数据覆盖 2014 至今。数据为静态快照，**不构成投资建议**。
+
+## 多维口径与回测效果
+
+`bt-dimmode` 支持三种口径：`single`（单维成交占比）、`multi`（四维合成）、`adaptive`（多维+市场状态自适应阈值）。12 年样本的诚实结论见 `/crowding/upgrade_report.html`：
+- 所有择时策略均跑输买入持有（12 年 +570%）；
+- 多维合成的价值在**降低回撤与换手**（50/55 回撤 -32%→-18%），而非提高收益；
+- 自适应阈值在宽阈值策略上改善风险调整收益。

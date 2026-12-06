@@ -253,6 +253,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
         <a class="btn" href="./strategy.html" target="_blank" rel="noopener">择时策略研究</a>
         <a class="btn" href="./feasibility.html" target="_blank" rel="noopener">可行性报告</a>
+        <a class="btn" href="./upgrade_report.html" target="_blank" rel="noopener">框架升级报告</a>
         <button class="btn" id="rec-goto">查看策略回测 →</button>
       </div>
     </div>
@@ -495,6 +496,13 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
           <option value="0.1" selected>0.10%</option><option value="0.2">0.20%</option>
         </select>
       </label>
+      <label class="small"><b>拥挤度口径 <span class="tag blue" style="font-size:9px">NEW</span></b>
+        <select id="bt-dimmode" class="sel">
+          <option value="single" selected>单维 · 成交占比分位</option>
+          <option value="multi">多维 · 交易+换手+动量+波动</option>
+          <option value="adaptive">多维 + 市场状态自适应</option>
+        </select>
+      </label>
       <button class="btn primary" id="bt-run">重新运行</button>
     </div>
     <p class="sub" style="margin-bottom:0" id="bt-desc"></p>
@@ -539,6 +547,29 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 
 <script src="echarts.min.js"></script>
 <script src="data.js"></script>
+<script src="derived.js"></script>
+<script src="crowding_engine.js"></script>
+<script src="history.js"></script>
+<script src="api-data.js"></script>
+<script>
+// CI 的 fetch_data.py 每次刷新会重写 data.js（只保留基础字段），
+// 派生字段（市值/回测收益）统一从 derived.js 合并回来。
+if(window.CROWD_DATA && window.CROWD_DERIVED){
+  var D0=window.CROWD_DATA, V0=window.CROWD_DERIVED;
+  Object.assign(D0, V0);
+  // 回测收益按日期对齐到主日期轴：CI 刷新带来的新日期收益填 0
+  if(V0.backtest && V0.backtest.ret && D0.backtestDates){
+    var map={}; D0.backtestDates.forEach(function(dt,i){ map[dt]=i; });
+    var aligned={};
+    Object.keys(V0.backtest.ret).forEach(function(ind){
+      var src=V0.backtest.ret[ind], arr=new Array(D0.dates.length).fill(0);
+      for(var j=0;j<src.length && j<D0.backtestDates.length;j++) arr[map[D0.backtestDates[j]]]=src[j];
+      aligned[ind]=arr;
+    });
+    D0.backtest.ret=aligned;
+  }
+}
+</script>
 <script>
 /* =====================================================================
  * 港股板块交易拥挤度 · 前端逻辑
@@ -598,7 +629,7 @@ function smooth(arr, n){
 // ---------- global smoothing & preferences (shared by all pages) ----------
 const PREF_KEY="crowd_pref_v1", SM_KEY="crowd_smooth_v1";
 let smoothN=10;
-let btPref={mode:"avoid",period:20,k:5,cost:0.1};
+let btPref={mode:"avoid",period:20,k:5,cost:0.1,dimmode:"single"};
 // 单行业阈值择时预设：buy/sell 为历史分位阈值(%)；dir=rev 买低卖高 / momo 买高卖低
 // 每个子行业独立判断，带滞回区间：只在穿越阈值时改变仓位，中间区间维持原状态
 const TH_PRESETS={
@@ -1042,7 +1073,7 @@ const WARM = Math.max(120, Math.floor(N*0.2));
 let BT_RESULT = null;
 
 // 扩张窗口历史分位：t 时刻只用 0..t 的平滑占比，避免前视
-function btPctSeries(){
+function btPctSingle(){
   const out={};
   ELIG.forEach(ind=>{
     const sm=smooth(IND_R[ind], smoothN), sorted=[], arr=new Array(N);
@@ -1057,14 +1088,63 @@ function btPctSeries(){
   });
   return out;
 }
+// 多维拥挤度分位：成交占比+换手率+动量+波动率合成，按日期对齐到主日期轴
+function btPctMulti(){
+  const H=window.CROWD_HISTORY;
+  if(!H || !H.ind || !window.CrowdingEngine) return btPctSingle();
+  const E=window.CrowdingEngine;
+  const hIdx={}; (H.dates||[]).forEach((dt,i)=>hIdx[dt]=i);
+  const out={};
+  ELIG.forEach(ind=>{
+    const hi=H.ind[ind];
+    if(!hi){ out[ind]=new Array(N).fill(50); return; }
+    // 对齐到主日期轴
+    const pick=(arr)=>DATES.map(dt=>{ const j=hIdx[dt]; return (j!==undefined&&arr&&arr[j]!==undefined)?arr[j]:0; });
+    // 各维度先平滑（与单维口径一致），再合成；否则未平滑序列的分位噪音会被放大
+    const a=pick(hi.a), turn=pick(hi.turn), mom=pick(hi.mom), vol=pick(hi.vol);
+    const comp=E.compositeCrowding({
+      ratio:smooth(a,smoothN), turnover:smooth(turn,smoothN),
+      momentum:smooth(mom,smoothN), volatility:smooth(vol,smoothN)
+    });
+    out[ind]=comp;
+  });
+  return out;
+}
+function btPctSeries(){
+  const mode=btPref.dimmode||'single';
+  if(mode!=='single') return btPctMulti();
+  return btPctSingle();
+}
+// 市场状态序列：全行业平均拥挤度分位 + 波动水平分位 → calm/normal/stressed
+let MARKET_STATE=null, ADAPTIVE_CFG=null;
+function computeMarketState(pct){
+  const avg=new Array(N).fill(0);
+  ELIG.forEach(ind=>{ for(let t=0;t<N;t++) avg[t]+=pct[ind][t]/ELIG.length; });
+  const avgPct=CrowdingEngine.pctRankSeries(avg);
+  // 波动代理：行业拥挤度的横截面离散度
+  const disp=new Array(N).fill(0);
+  for(let t=0;t<N;t++){
+    const vals=ELIG.map(ind=>pct[ind][t]);
+    disp[t]=CrowdingEngine.std(vals);
+  }
+  const dispPct=CrowdingEngine.pctRankSeries(disp);
+  return avgPct.map((v,t)=>v>=70||dispPct[t]>=75?'stressed':(v<=35&&dispPct[t]<=40?'calm':'normal'));
+}
 // 阈值择时状态机：st[t] = t 日收盘后的持仓状态(0/1)，次日生效
 // 滞回：仅在穿越买入/卖出阈值时切换，中间区间维持原状态，避免频繁交易
-function thStateSeries(p, cfg){
+// adaptive=true 时按市场状态逐日调整阈值（拥挤市场收紧买入、放宽卖出）
+function thStateSeries(p, cfg, states){
   const st=new Array(N); let s=0;
   for(let t=0;t<N;t++){
     const v=p[t];
-    if(cfg.dir==="rev"){ if(v<=cfg.buy) s=1; else if(v>=cfg.sell) s=0; }
-    else { if(v>=cfg.buy) s=1; else if(v<=cfg.sell) s=0; }
+    let buy=cfg.buy, sell=cfg.sell;
+    if(states){
+      const stt=states[t];
+      if(stt==='stressed'){ buy=Math.max(20,buy-10); sell=Math.min(90,sell+10); }
+      else if(stt==='calm'){ buy=Math.min(80,buy+5); sell=Math.max(30,sell-5); }
+    }
+    if(cfg.dir==="rev"){ if(v<=buy) s=1; else if(v>=sell) s=0; }
+    else { if(v>=buy) s=1; else if(v<=sell) s=0; }
     st[t]=s;
   }
   return st;
@@ -1072,7 +1152,9 @@ function thStateSeries(p, cfg){
 function btTargets(pct, t){
   if(isTh(btPref.mode)){
     const cfg=thCfg(btPref.mode), w=1/ELIG.length;
-    return ELIG.map(ind=>thStateSeries(pct[ind],cfg)[t]*w);
+    const adaptive=(btPref.dimmode==='adaptive');
+    const states=adaptive?(MARKET_STATE||computeMarketState(pct)):null;
+    return ELIG.map(ind=>thStateSeries(pct[ind],cfg,states)[t]*w);
   }
   const mode=btPref.mode, K=+btPref.k;
   const arr=ELIG.map((ind,k)=>({k,p:pct[ind][t]}));
@@ -1091,7 +1173,9 @@ function btTargets(pct, t){
 // t 日收盘生成信号、t+1 日起生效；换手成本在状态切换时扣除
 function btRunThreshold(pct){
   const cfg=thCfg(btPref.mode), cost=(+btPref.cost)/100;
-  const st={}; ELIG.forEach(ind=>st[ind]=thStateSeries(pct[ind],cfg));
+  const adaptive=(btPref.dimmode==='adaptive');
+  const states=adaptive?computeMarketState(pct):null;
+  const st={}; ELIG.forEach(ind=>st[ind]=thStateSeries(pct[ind],cfg,states));
   let eq=1, bench=1, peak=1, bpeak=1, mdd=0, bmdd=0;
   const eqC=new Array(N).fill(NaN), bC=new Array(N).fill(NaN);
   eqC[WARM]=1; bC[WARM]=1;
@@ -1131,7 +1215,7 @@ function btRunThreshold(pct){
   const mu=mean(rets), sd=Math.sqrt(rets.reduce((s,x)=>s+(x-mu)*(x-mu),0)/rets.length);
   const bmu=mean(bRets), bsd=Math.sqrt(bRets.reduce((s,x)=>s+(x-bmu)*(x-bmu),0)/bRets.length);
   return {
-    pct, st, cfg, eqC, bC, logs,
+    pct, st, cfg, eqC, bC, logs, states, dimmode:btPref.dimmode,
     total:eqC[N-1]-1, bTotal:bC[N-1]-1,
     ann:Math.pow(Math.max(eqC[N-1],1e-6),252/days)-1,
     bann:Math.pow(Math.max(bC[N-1],1e-6),252/days)-1,
@@ -1145,6 +1229,7 @@ function btRunThreshold(pct){
 function btRun(){
   if(!ELIG.length) return null;
   const pct=btPctSeries();
+  MARKET_STATE=(btPref.dimmode==='adaptive')?computeMarketState(pct):null;
   if(isTh(btPref.mode)) return btRunThreshold(pct);
   const period=+btPref.period, cost=(+btPref.cost)/100;
   let eq=1, bench=1, peak=1, bpeak=1, mdd=0, bmdd=0;
@@ -1196,16 +1281,22 @@ function btRun(){
 }
 function strategyDesc(){
   const K=+btPref.k, P=+btPref.period;
+  const dimTag=btPref.dimmode==='multi'?'【多维口径】':btPref.dimmode==='adaptive'?'【多维+状态自适应】':'';
+  let stateTag='';
+  if(btPref.dimmode==='adaptive'&&MARKET_STATE){
+    const cur=MARKET_STATE[N-1]||'normal';
+    stateTag=` 当前市场状态：${cur==='stressed'?'高波动（收紧买入/放宽卖出）':cur==='calm'?'低波动（放宽买入/收紧卖出）':'常态'}。`;
+  }
   if(isTh(btPref.mode)){
     const c=thCfg(btPref.mode);
     const cond=c.dir==="rev"
       ? `分位 ≤ ${c.buy}% 建仓、≥ ${c.sell}% 平仓`
       : `分位 ≥ ${c.buy}% 建仓、≤ ${c.sell}% 平仓`;
-    return `${c.label}：每个子行业独立择时，${cond}，中间区间维持原仓位（滞回），等权持有在手行业；${c.note}。此模式按日监控信号，不使用持仓数与调仓周期。`;
+    return `${dimTag}${c.label}：每个子行业独立择时，${cond}，中间区间维持原仓位（滞回），等权持有在手行业；${c.note}。此模式按日监控信号，不使用持仓数与调仓周期。${stateTag}`;
   }
-  if(btPref.mode==="momentum") return `动量策略：每 ${P} 个交易日选取平滑占比历史分位最高的 ${K} 个子行业等权持有，押注资金持续集中带来的趋势延续。`;
-  if(btPref.mode==="avoid") return `过热回避策略：每 ${P} 个交易日剔除历史分位 > 80% 的过热板块，对其余合格板块等权持有，规避拥挤踩踏（此模式不使用持仓数）。`;
-  return `反转策略：每 ${P} 个交易日选取平滑占比历史分位最低（最清淡）的 ${K} 个子行业等权持有，博弈低拥挤板块的均值回归。`;
+  if(btPref.mode==="momentum") return `${dimTag}动量策略：每 ${P} 个交易日选取平滑占比历史分位最高的 ${K} 个子行业等权持有，押注资金持续集中带来的趋势延续。`;
+  if(btPref.mode==="avoid") return `${dimTag}过热回避策略：每 ${P} 个交易日剔除历史分位 > 80% 的过热板块，对其余合格板块等权持有，规避拥挤踩踏（此模式不使用持仓数）。${stateTag}`;
+  return `${dimTag}反转策略：每 ${P} 个交易日选取平滑占比历史分位最低（最清淡）的 ${K} 个子行业等权持有，博弈低拥挤板块的均值回归。`;
 }
 function signalTag(ind, p, picks){
   if(isTh(btPref.mode)){
@@ -1226,9 +1317,10 @@ function renderRecommendation(){
   const el=document.getElementById("rec-body"); if(!el) return;
   if(!BT_RESULT) BT_RESULT=btRun();
   const sub=document.getElementById("rec-sub");
-  if(sub) sub.textContent=isTh(btPref.mode)
-    ? `当前策略：${thCfg(btPref.mode).label} · 单行业阈值择时，分位穿越阈值时买卖。`
-    : "结合拥挤度横截面策略与当前板块信号自动生成。";
+  const dimLabel=(btPref.dimmode==='multi'?'多维合成口径':btPref.dimmode==='adaptive'?'多维+状态自适应':'单维成交占比口径');
+  if(sub) sub.textContent=`${dimLabel} · `+(isTh(btPref.mode)
+    ? `当前策略：${thCfg(btPref.mode).label}，分位穿越阈值时买卖。`
+    : "结合拥挤度横截面策略与当前板块信号自动生成。");
   document.getElementById("rec-asof").textContent=`· ${D.asof} 数据 · ${smoothN} 日平滑 · ${metricName()}口径`;
   if(!BT_RESULT){ el.innerHTML='<div class="muted small">暂无可交易的板块数据。</div>'; return; }
   const R=BT_RESULT, pct=R.pct, th=isTh(btPref.mode), cfg=th?thCfg(btPref.mode):null;
@@ -1291,7 +1383,7 @@ function renderBacktest(){
   BT_RESULT=btRun();
   const R=BT_RESULT;
   const th=isTh(btPref.mode);
-  ["mode","period","k","cost"].forEach(k=>{ const e=document.getElementById("bt-"+k); if(e) e.value=String(btPref[k]); });
+  ["mode","period","k","cost","dimmode"].forEach(k=>{ const e=document.getElementById("bt-"+k); if(e) e.value=String(btPref[k]||""); });
   document.getElementById("bt-k").disabled=(btPref.mode==="avoid"||th);
   document.getElementById("bt-period").disabled=th;
   document.getElementById("bt-desc").textContent=strategyDesc();
@@ -1504,10 +1596,10 @@ document.getElementById("metric-sel").onchange=e=>{
 syncSmoothUI();
 
 // 回测参数（记忆）
-["mode","period","k","cost"].forEach(k=>{
+["mode","period","k","cost","dimmode"].forEach(k=>{
   const e=document.getElementById("bt-"+k);
   if(!e) return;
-  e.onchange=()=>{ btPref[k]=e.value; savePref(); renderBacktest(); renderRecommendation(); };
+  e.onchange=()=>{ btPref[k]=e.value; savePref(); BT_RESULT=null; renderBacktest(); renderRecommendation(); };
 });
 document.getElementById("bt-run").onclick=()=>{ renderBacktest(); renderRecommendation(); toast("回测已重新运行",100); };
 document.getElementById("rec-goto").onclick=()=>{
