@@ -290,15 +290,16 @@ function renderOverview(){
       var p=(f.hprev||[]).filter(function(h){return h.t===t;})[0];
       if(!c&&!p)return null;
       var chg=(c?c.v:0)-(p?p.v:0), chgS=(c?c.s:0)-(p?p.s:0);
-      return {name:f.name,date:f.date,cur:c?c.v:0,chg:chg,chgS:chgS};
+      return {name:f.name,date:f.date,cur:c?c.v:0,chg:chg,chgS:chgS,act:!p?'新建仓':(!c?'清仓':(chgS>0?'加仓':(chgS<0?'减仓':'不变')))};
     }).filter(Boolean);
-    list.sort(function(a,b){return Math.abs(b.chg)-Math.abs(a.chg);});
+    list.sort(function(a,b){return Math.abs(b.chgS)-Math.abs(a.chgS);});
     list=list.slice(0,20);
     if(!list.length)return '<div class="empty" style="padding:10px">无基金持仓明细</div>';
-    return '<div class="topdetail-box"><div class="tdtitle">变动绝对值最大的前 20 只基金 · '+esc(t)+'</div>'+
-      '<table class="tbl tdtable"><thead><tr><th>基金</th><th>日期</th><th>市值(万$)</th><th>变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+    return '<div class="topdetail-box"><div class="tdtitle">持股变动绝对值最大的前 20 只基金 · '+esc(t)+'</div>'+
+      '<table class="tbl tdtable"><thead><tr><th>基金</th><th>日期</th><th>操作</th><th>市值(万$)</th><th>变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
       list.map(function(x){
         return '<tr><td class="nm" title="'+esc(x.name)+'">'+esc(x.name)+'</td><td class="num">'+esc(x.date)+'</td>'+
+          '<td class="'+cls(x.chgS)+'">'+x.act+'</td>'+
           '<td>'+fmt(x.cur/10000,1)+'</td><td class="'+cls(x.chg)+'">'+fmt(x.chg/10000,1)+'</td>'+
           '<td class="'+cls(x.chgS)+'">'+fmt(x.chgS/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
   }
@@ -514,9 +515,11 @@ function doSearch(t){
   var fundList=FUNDS.map(function(f){
     var c=(f.holdings||[]).filter(function(h){return h.t===t;})[0];
     var p=(f.hprev||[]).filter(function(h){return h.t===t;})[0];
-    if(!c)return null;
-    return {name:f.name,date:f.date,source:f.source,c:c,p:p,chg:c.v-(p?p.v:0),chgS:c.s-(p?p.s:0),nav:f.lastNav};
-  }).filter(Boolean).sort(function(x,y){return y.c.v-x.c.v;});
+    if(!c&&!p)return null;
+    var chg=(c?c.v:0)-(p?p.v:0), chgS=(c?c.s:0)-(p?p.s:0);
+    return {name:f.name,date:f.date,source:f.source,c:c,p:p,chg:chg,chgS:chgS,nav:f.lastNav,
+      act:!p?'新建仓':(!c?'清仓':(chgS>0?'加仓':(chgS<0?'减仓':'不变')))};
+  }).filter(Boolean).sort(function(x,y){return Math.abs(y.chgS)-Math.abs(x.chgS);});
   var kpi=[
     {l:'最新持仓市值',v:fmt(a.cur.v/100000000,2)+' 亿$',c:''},
     {l:'季度市值变动',v:signed(a.chgV/100000000,2)+' 亿$',c:cls(a.chgV)},
@@ -526,12 +529,13 @@ function doSearch(t){
   var html='<div class="sr-head"><span class="t">'+esc(t)+'</span><span class="n">'+esc(a.name||'')+' · '+esc(o.sector||'其他')+cnTag(t)+'</span></div>';
   html+='<div class="sr-kpis">'+kpi.map(function(x){return '<div class="sr-kpi"><div class="l">'+x.l+'</div><div class="v '+x.c+'">'+x.v+'</div></div>';}).join('')+'</div>';
   html+='<div id="srChart" class="sr-chart"></div>';
-  html+='<p class="ptitle">持仓基金明细（'+fundList.length+' 家）· 最新季度边际变化</p>';
-  html+='<div class="tw" style="max-height:420px;overflow:auto"><table class="tbl"><thead><tr><th>基金</th><th>日期</th><th>持股数(万股)</th><th>市值(万$)</th><th>占基金比</th><th>市值变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+  html+='<p class="ptitle">持仓基金明细（'+fundList.length+' 家 · 含建仓/退出）· 按持股变动绝对值排序</p>';
+  html+='<div class="tw" style="max-height:420px;overflow:auto"><table class="tbl"><thead><tr><th>基金</th><th>日期</th><th>操作</th><th>持股数(万股)</th><th>市值(万$)</th><th>占基金比</th><th>市值变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
     fundList.map(function(x){
-      var w=x.nav?x.c.v/x.nav*100:0;
-      return '<tr><td class="nm">'+esc(x.name)+'</td><td class="num">'+esc(x.date)+'</td><td>'+fmt(x.c.s/10000,1)+'</td>'+
-        '<td>'+fmt(x.c.v/10000,1)+'</td><td>'+fmt(w,2)+'%</td>'+
+      var w=(x.c&&x.nav)?x.c.v/x.nav*100:0;
+      return '<tr><td class="nm">'+esc(x.name)+'</td><td class="num">'+esc(x.date)+'</td>'+
+        '<td class="'+cls(x.chgS)+'">'+x.act+'</td>'+
+        '<td>'+(x.c?fmt(x.c.s/10000,1):'—')+'</td><td>'+(x.c?fmt(x.c.v/10000,1):'—')+'</td><td>'+(x.c?fmt(w,2)+'%':'—')+'</td>'+
         '<td class="'+cls(x.chg)+'">'+fmt(x.chg/10000,1)+'</td><td class="'+cls(x.chgS)+'">'+fmt(x.chgS/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
   document.getElementById('searchResult').innerHTML=html;
   setTimeout(function(){
