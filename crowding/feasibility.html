@@ -1,0 +1,285 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港股拥挤度研究：数据缺口与框架提升可行性报告</title>
+<style>
+:root{--bg:#f6f7f9;--ink:#101418;--ink2:#3d4750;--ink3:#6b7580;--line:#e3e6ea;--hot:#c8322b;--cold:#1f8a5f;--blue:#2b5f8a;--amber:#b8860b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:34px 22px 90px}
+h1{font-size:29px;margin:0 0 8px;letter-spacing:-.6px;line-height:1.35}
+h2{font-size:19px;margin:0 0 14px;padding-bottom:9px;border-bottom:2px solid var(--ink);display:flex;align-items:center;gap:9px}
+h2 .n{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;background:var(--ink);color:#fff;border-radius:6px;font-size:13px;flex:none}
+h3{font-size:15px;margin:20px 0 8px;color:var(--ink)}
+.sub{color:var(--ink3);font-size:13px;margin:0 0 26px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 26px;margin-bottom:18px;box-shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.04)}
+.answer{background:linear-gradient(135deg,#fff 0%,#fbfcfd 100%);border-left:5px solid var(--hot)}
+.answer .big{font-size:18px;font-weight:700;line-height:1.85;margin:6px 0}
+.answer .big em{font-style:normal;color:var(--hot)}
+.answer .big em.g{color:var(--cold)}
+.hl{background:#fff5cc;padding:1px 5px;border-radius:3px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #eef1f4;vertical-align:top}
+th{font-size:11px;color:var(--ink3);font-weight:600;background:#fafbfc;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.pos{color:var(--hot);font-weight:700}.neg{color:var(--cold);font-weight:700}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:5px;background:#f0f2f5;color:var(--ink2);font-weight:600;white-space:nowrap}
+.tag.hot{background:#fdecea;color:#b32d26}.tag.cold{background:#e8f4ec;color:#1a7048}
+.tag.blue{background:#e8f0f6;color:#2b5f8a}.tag.amber{background:#fbf2dc;color:#8a6508}
+.tag.p0{background:#fdecea;color:#b32d26}.tag.p1{background:#fbf2dc;color:#8a6508}.tag.p2{background:#e8f4ec;color:#1a7048}
+.note{background:#f7f9fb;border:1px solid var(--line);border-radius:9px;padding:14px 16px;font-size:12.5px;color:var(--ink2);line-height:1.9;margin:12px 0}
+.note b{color:var(--ink)}
+.note.warn{background:#fff9f8;border-color:#f3d5d2}.note.warn b{color:#b32d26}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+ul{margin:8px 0;padding-left:20px}li{margin:6px 0}
+.kicker{font-size:11px;color:var(--ink3);letter-spacing:1px;text-transform:uppercase;font-weight:700}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;text-align:center}
+.stat .v{font-size:23px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:var(--blue)}
+.stat .l{font-size:11px;color:var(--ink3);margin-top:3px}
+.timeline{position:relative;padding-left:26px;margin:14px 0}
+.timeline:before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl-item{position:relative;margin-bottom:16px}
+.tl-item:before{content:"";position:absolute;left:-23px;top:5px;width:11px;height:11px;border-radius:50%;background:#fff;border:2px solid var(--blue)}
+.tl-item .tl-h{font-weight:700;font-size:13.5px}
+.tl-item .tl-m{font-size:11px;color:var(--ink3);margin:2px 0 4px}
+@media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+@media print{body{background:#fff}.card{box-shadow:none;break-inside:avoid}}
+</style></head><body><div class="wrap">
+
+<h1>港股交易拥挤度研究：数据缺口与框架提升可行性报告</h1>
+<p class="sub">基于现有「HK RESEARCH DESK · 拥挤度终端」的数据资产与方法基线 · 评估日期 2026-12-06 · 面向下一阶段研究路线决策</p>
+
+<div class="card answer">
+  <div class="kicker">执行摘要 · Executive Summary</div>
+  <div class="big">现有框架已把<em>「单一价量维度（成交额/成交量占比）的横截面择时」</em>做到可用，但研究价值受限于三个结构性短板：<em>样本仅 2.85 年且无完整牛熊</em>、<em>拥挤度定义只有"价量占比"一个维度</em>、<em>缺少资金流向与微观交易结构证据</em>。</div>
+  <div class="big">最高优先级不是「加更多策略」，而是 <em class="g">①把历史样本扩到 10 年以上、②引入"资金流 × 波动 × 估值"的多维拥挤度、③用市场状态自适应替代固定阈值</em>。数据层面这三件事<em class="g">全部可在零新增采购成本下完成</em>——腾讯接口已验证可分段回溯至 2016 年，日K含换手率字段，实时接口返回 PE/PB/振幅等 15+ 可用字段。</div>
+  <div class="big">结论：研究框架从「 monolayer 价量拥挤度」升级为「<em>多层拥挤度 + 状态自适应择时</em>」在技术与数据上均<em class="g">完全可行</em>，建议按本报告 P0→P2 路线分三阶段推进。</div>
+</div>
+
+<div class="grid3">
+  <div class="stat"><div class="v">719</div><div class="l">当前交易日（2.85 年）</div></div>
+  <div class="stat"><div class="v">95.6%</div><div class="l">行业成交额覆盖全市场</div></div>
+  <div class="stat"><div class="v">42 / 61</div><div class="l">回测合格 / 全部子行业</div></div>
+  <div class="stat"><div class="v">2016</div><div class="l">腾讯接口实测最早可回溯年</div></div>
+  <div class="stat"><div class="v">640</div><div class="l">单次请求上限（需分段拼接）</div></div>
+  <div class="stat"><div class="v">~15</div><div class="l">实时接口可用字段数（未利用）</div></div>
+</div>
+<p class="sub" style="margin-top:10px">以上数字均来自对 <b>data.js</b> 数据文件与腾讯行情接口的本次实测，非估计值。</p>
+
+<h2><span class="n">1</span>现状盘点：我们已有什么</h2>
+
+<div class="card">
+  <h3>1.1 数据资产清单</h3>
+  <table>
+    <thead><tr><th>数据项</th><th>内容</th><th class="num">规模</th><th>来源</th><th>局限</th></tr></thead>
+    <tbody>
+      <tr><td><b>全市场成交额/成交量</b></td><td>每日总量，作为占比分母</td><td class="num">719 日</td><td>腾讯日K聚合</td><td>仅总量，无涨跌分布</td></tr>
+      <tr><td><b>61 个二级行业成交额/量</b></td><td>按 GICS 归集的行业日度成交</td><td class="num">61 × 719</td><td>558 只成分股聚合</td><td>静态成分（用当前名单回溯历史）</td></tr>
+      <tr><td><b>行业市值 / 成分股数</b></td><td>当前总市值、成分数量</td><td class="num">61 行业</td><td>实时快照</td><td class="neg">仅当前截面，无历史市值序列</td></tr>
+      <tr><td><b>行业等权日收益</b></td><td>42 个合格行业的成分股等权收益</td><td class="num">42 × 719</td><td>腾讯前复权收盘价</td><td>等权非市值加权；无个股级收益留存</td></tr>
+      <tr><td><b>全股票池</b></td><td>2447 只港股代码与名称</td><td class="num">2447</td><td>静态清单</td><td>无退市/上市状态变更记录</td></tr>
+      <tr><td><b>交易建议 / 回测</b></td><td>8 类策略、净值曲线、回撤、分年收益</td><td class="num">前端计算</td><td>浏览器端</td><td>样本内为主，样本外验证有限</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>关键判断：</b>数据资产的核心缺口不是"量不够"，而是<b>维度单一</b>——所有信号都建立在「成交额/成交量占比」这一个时间序列上。这决定了无论叠加多少策略，信息集的上限都被锁死。</div>
+</div>
+
+<div class="card">
+  <h3>1.2 框架能力基线</h3>
+  <table>
+    <thead><tr><th>模块</th><th>已实现能力</th><th>可复用资产</th></tr></thead>
+    <tbody>
+      <tr><td><b>市场概览</b></td><td>格局判断、市值成交表、成分股展开、交易建议</td><td>rec-* 组件、全局平滑联动</td></tr>
+      <tr><td><b>行业拥挤度</b></td><td>61 行业分组勾选、占比/分位时序、历史明细</td><td>扩张窗口分位算法、本地持久化</td></tr>
+      <tr><td><b>自定义主题</b></td><td>1–20 只股票自定义组合、浏览器端拉数计算</td><td>主题序列计算引擎</td></tr>
+      <tr><td><b>策略回测</b></td><td>3 类横截面 + 5 类阈值择时，可调周期/持仓/成本</td><td>无前视回测引擎、滞回状态机</td></tr>
+      <tr><td><b>全局控制</b></td><td>1–22 日平滑、成交额/成交量口径切换、增量更新</td><td>四页联动、localStorage 记忆</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2><span class="n">2</span>数据缺口：还需要什么数据</h2>
+
+<div class="card">
+  <h3>2.1 缺口分层总览</h3>
+  <p>按「对研究结论的边际价值 × 获取难度」把待补数据分为三层：</p>
+  <table>
+    <thead><tr><th>层级</th><th>数据</th><th>获取方式</th><th>成本</th><th class="num">边际价值</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag p0">P0 必补</span></td><td><b>长历史日线</b>（2016 至今）、<b>换手率</b>、<b>个股级历史收益</b></td><td>腾讯接口分段抓取</td><td>零采购，1–2 天开发</td><td class="num pos">★★★★★</td></tr>
+      <tr><td><span class="tag p0">P0 必补</span></td><td><b>历史成分与市值</b>（point-in-time）</td><td>接口快照 + 缓存版本化</td><td>需持续积累</td><td class="num pos">★★★★★</td></tr>
+      <tr><td><span class="tag p1">P1 重要</span></td><td><b>市场波动率</b>（恒指/VHSI）、<b>行业估值分位</b>（PE/PB）</td><td>实时接口字段 + 已有 peband 模块</td><td>零采购</td><td class="num">★★★★</td></tr>
+      <tr><td><span class="tag p1">P1 重要</span></td><td><b>卖空数据</b>（沽空比率）、<b>南向资金</b>持股/流入</td><td>港交所披露 / 第三方接口</td><td>需验证接口稳定性</td><td class="num">★★★★</td></tr>
+      <tr><td><span class="tag p2">P2 增强</span></td><td><b>资金流</b>（主力净流入）、<b>日内分布</b>、<b>龙虎榜/机构持仓</b></td><td>商业数据源或券商接口</td><td class="neg">可能需付费</td><td class="num">★★★</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>2.2 P0：长历史与点时间数据（最高优先级）</h3>
+  <div class="grid2">
+    <div>
+      <h4 style="font-size:14px;margin:4px 0">为什么最关键的短板是样本长度</h4>
+      <ul>
+        <li>当前 <b>2.85 年</b>样本几乎只包含单一市场状态（2024–2026），无法区分"策略有效"与"恰好赶上一轮行情"。</li>
+        <li>此前阈值研究已发现：<b>逐行业最优阈值在样本内漂移、样本外不复现</b>——这是短样本过拟合的典型症状。</li>
+        <li>拥挤度是<b>状态依赖</b>指标：牛市高位拥挤可持续数月，熊市低位可长期低迷。没有跨越牛熊的样本，任何阈值都无法验证稳健性。</li>
+      </ul>
+    </div>
+    <div>
+      <h4 style="font-size:14px;margin:4px 0">可行性实测结论</h4>
+      <div class="note warn" style="margin-top:4px">
+        <b>技术障碍已排除：</b>腾讯日K接口单次上限 640 根，但通过滚动 <code>end</code> 参数分段抓取，实测可拼接至 <b>2016-05</b> 及更早（本次验证到 end=2018-12-31 仍返回 640 根）。扩展至 10 年样本<b>仅需重构抓取脚本，无采购成本</b>。<br>
+        <b>代价：</b>请求量约放大 4 倍（2447 股票 × 多段），需并发控制与断点续抓。
+      </div>
+    </div>
+  </div>
+  <div class="note"><b>点时间（point-in-time）问题：</b>当前行业成分与市值是"用今天名单回溯历史"，存在幸存者偏差与成分变更偏差。理想做法是保存每期成分快照。虽然历史快照无法回溯补全，但<b>从现在起做版本化缓存</b>可阻止偏差继续累积，并在报告中明确标注历史部分的这一局限。</div>
+</div>
+
+<div class="card">
+  <h3>2.3 腾讯接口未利用字段（零成本可得）</h3>
+  <p>本次实测实时接口（<code>qt.gtimg.cn/q=hk00700</code>）返回 <b>78 个字段</b>、日K返回 <b>9 列</b>，其中多项与拥挤度直接相关却被丢弃：</p>
+  <table>
+    <thead><tr><th>字段</th><th>内容</th><th>拥挤度研究用途</th></tr></thead>
+    <tbody>
+      <tr><td>日K [7] 换手率</td><td>每日换手率（已验证，如 0.270）</td><td class="pos">比成交额占比更纯粹的拥挤度代理——剔除价格因素影响</td></tr>
+      <tr><td>日K [3][4] 最高/最低</td><td>日内价格区间</td><td>构建波动率、振幅指标，识别"高位放量滞涨"的过热信号</td></tr>
+      <tr><td>实时 [39] 市盈率</td><td>PE（如 12.21）</td><td>估值分位，区分"低拥挤=被低估"还是"无人问津"</td></tr>
+      <tr><td>实时 [43] 市净率</td><td>PB（如 3.45）</td><td>估值拥挤度维度，与 peband 模块天然对接</td></tr>
+      <tr><td>实时 [48][49] 52周高低</td><td>年内最高/最低价</td><td>价格位置因子，交叉验证拥挤度信号</td></tr>
+      <tr><td>实时 [57][58] 涨跌幅/振幅</td><td>多周期涨跌与振幅</td><td>动量/反转确认，避免拥挤度单一维度误判</td></tr>
+      <tr><td>实时 [45] 总市值</td><td>市值（当前已用）</td><td>从行业级扩展为个股级拥挤度、市值加权收益</td></tr>
+    </tbody>
+  </table>
+  <div class="note">这些字段<b>已在现有数据管道中传输但被丢弃</b>（<code>build_backtest_data.py</code> 只取收盘价，<code>fetch_data.py</code> 只取成交量与成交额）。接入它们属于"修改解析逻辑"级别的工作，边际成本极低。</div>
+</div>
+
+<div class="card">
+  <h3>2.4 P1/P2：资金流、情绪与微观结构</h3>
+  <table>
+    <thead><tr><th>数据</th><th>研究价值</th><th>可获取性评估</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr><td><b>恒指波幅指数 VHSI</b></td><td>市场风险偏好基准，用于拥挤度的市场状态调节</td><td>本次探测 Yahoo Finance 接口受限（429）；可用港交所或券商源</td><td><span class="tag p1">P1</span> 优先找稳定源</td></tr>
+      <tr><td><b>卖空成交比率</b></td><td>港股特色：空头拥挤度与多头拥挤度的背离是强信号</td><td>港交所每日披露，公开可得</td><td><span class="tag p1">P1</span> 值得接入</td></tr>
+      <tr><td><b>南向资金（港股通）</b></td><td>内地资金流向是近年港股定价的重要边际力量</td><td>第三方接口稳定性需验证（本次东财接口 502）</td><td><span class="tag p1">P1</span> 验证后接入</td></tr>
+      <tr><td><b>主力资金净流入</b></td><td>区分"被动放量"与"主动抢筹"</td><td>多来自商业数据，免费源稳定性差</td><td><span class="tag p2">P2</span> 谨慎采购</td></tr>
+      <tr><td><b>分钟级/逐笔数据</b></td><td>真正刻画日内拥挤形成过程</td><td>数据量巨大、成本高、存储压力</td><td><span class="tag p2">P2</span> 研究一期不做</td></tr>
+    </tbody>
+  </table>
+  <div class="note warn"><b>诚实提示：</b>本次对外部数据源做了真实探测——东财接口返回 502、Yahoo Finance 返回 429、港交所部分页面 404。这提示<b>依赖免费第三方接口有稳定性风险</b>。策略上应以"腾讯已验证稳定的接口"为主干，外部源作为可选增强，并设计降级方案。</div>
+</div>
+
+<h2><span class="n">3</span>框架提升：怎么改</h2>
+
+<div class="card">
+  <h3>3.1 方法层：从"单维度拥挤度"到"多维拥挤度合成"</h3>
+  <p>当前拥挤度 = f(成交额占比分位)。建议升级为可解释的多因子合成：</p>
+  <table>
+    <thead><tr><th>维度</th><th>代理指标</th><th>数据是否已具备</th></tr></thead>
+    <tbody>
+      <tr><td><b>交易拥挤</b></td><td>成交额占比分位、换手率分位</td><td><span class="tag cold">已具备 + 换手率待接入</span></td></tr>
+      <tr><td><b>价格拥挤</b></td><td>偏离均线幅度、52周位置、动量</td><td><span class="tag amber">可从已有 OHLC 计算</span></td></tr>
+      <tr><td><b>估值拥挤</b></td><td>行业 PE/PB 历史分位</td><td><span class="tag blue">实时字段 + peband 可复用</span></td></tr>
+      <tr><td><b>波动拥挤</b></td><td>已实现波动率、振幅分位</td><td><span class="tag amber">可从高低价计算</span></td></tr>
+      <tr><td><b>资金拥挤</b></td><td>卖空比率、南向净流入</td><td><span class="tag hot">需外部源</span></td></tr>
+    </tbody>
+  </table>
+  <div class="note">合成方式建议从<b>等权 z-score 平均</b>起步（透明、稳健、易解释），而非一上来就用 PCA/机器学习——后者在短样本上极易过拟合，且失去可解释性。可先做"三维拥挤度雷达图"作为可视化验证。</div>
+</div>
+
+<div class="card">
+  <h3>3.2 研究层：解决"阈值不复现"的根本方法</h3>
+  <div class="grid2">
+    <div>
+      <h4 style="font-size:14px;margin:4px 0">A. 市场状态自适应</h4>
+      <ul>
+        <li>用全市场平均拥挤度、VHSI 等定义"高波动/低波动"状态。</li>
+        <li>在不同状态下采用不同阈值，而非全样本固定 30/70。</li>
+        <li>预期可显著改善此前"固定阈值样本外失效"的问题。</li>
+      </ul>
+    </div>
+    <div>
+      <h4 style="font-size:14px;margin:4px 0">B. 严格的样本外验证协议</h4>
+      <ul>
+        <li>固定 <b>扩展窗口 walk-forward</b>：前 60% 训练、后 40% 测试（已有雏形，需标准化）。</li>
+        <li>加入 <b>脉冲响应检验</b>：信号触发后 N 日累计超额收益的统计显著性。</li>
+        <li>报告置信区间与交易次数，避免"3–5 次交易"式过拟合结论。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>3.3 工程与产品层</h3>
+  <table>
+    <thead><tr><th>方向</th><th>具体提升</th><th>优先级</th></tr></thead>
+    <tbody>
+      <tr><td><b>数据管道</b></td><td>分段抓取脚本、断点续抓、版本化快照、数据质量校验（缺失/异常值告警）</td><td><span class="tag p0">P0</span></td></tr>
+      <tr><td><b>回测引擎</b></td><td>市值加权收益对照、滑点模型、容量约束、组合层面的风险归因</td><td><span class="tag p1">P1</span></td></tr>
+      <tr><td><b>可视化</b></td><td>多维拥挤度雷达图、行业轮动热力图、信号-收益脉冲响应图</td><td><span class="tag p1">P1</span></td></tr>
+      <tr><td><b>交互</b></td><td>阈值滑块实时调参、自定义策略保存分享、预警订阅</td><td><span class="tag p2">P2</span></td></tr>
+      <tr><td><b>站点协同</b></td><td>与 valuation（peband）、technical 模块互相引用信号，形成统一研究台</td><td><span class="tag p2">P2</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2><span class="n">4</span>可行性矩阵与实施路线</h2>
+
+<div class="card">
+  <h3>4.1 改进项可行性矩阵</h3>
+  <table>
+    <thead><tr><th>改进项</th><th>数据可得性</th><th>技术难度</th><th>预期价值</th><th class="num">优先级</th></tr></thead>
+    <tbody>
+      <tr><td>扩展历史样本至 10 年</td><td><span class="tag cold">高（已实测）</span></td><td>中（需分段抓取）</td><td class="pos">极高</td><td class="num"><span class="tag p0">P0</span></td></tr>
+      <tr><td>接入换手率/估值/波动字段</td><td><span class="tag cold">高（现成）</span></td><td>低（改解析）</td><td class="pos">高</td><td class="num"><span class="tag p0">P0</span></td></tr>
+      <tr><td>点时间成分/市值版本化</td><td><span class="tag amber">中（需积累）</span></td><td>中</td><td class="pos">高</td><td class="num"><span class="tag p0">P0</span></td></tr>
+      <tr><td>多维拥挤度合成</td><td><span class="tag cold">高</span></td><td>中</td><td class="pos">高</td><td class="num"><span class="tag p1">P1</span></td></tr>
+      <tr><td>市场状态自适应阈值</td><td><span class="tag amber">中</span></td><td>中高</td><td class="pos">高</td><td class="num"><span class="tag p1">P1</span></td></tr>
+      <tr><td>卖空 / 南向资金接入</td><td><span class="tag hot">需验证</span></td><td>中</td><td>中高</td><td class="num"><span class="tag p1">P1</span></td></tr>
+      <tr><td>分钟级/逐笔数据</td><td><span class="tag hot">低</span></td><td>高</td><td>中</td><td class="num"><span class="tag p2">P2</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>4.2 三阶段路线图</h3>
+  <div class="timeline">
+    <div class="tl-item"><div class="tl-h">阶段一 · 数据地基（约 1–2 周）</div><div class="tl-m">P0 · 零采购成本 · 产出"可信的样本"</div>
+      <ul><li>重构 <code>fetch_data.py</code> 支持分段滚动抓取，样本扩至 2016 至今。</li><li>解析并保留换手率、OHLC、PE/PB 字段，建立个股级数据集。</li><li>建立数据版本化与质量校验，明确标注历史成分偏差。</li></ul></div>
+    <div class="tl-item"><div class="tl-h">阶段二 · 方法升级（约 2–4 周）</div><div class="tl-m">P1 · 产出"更稳健的策略"</div>
+      <ul><li>实现 3–5 维拥挤度合成与雷达图可视化。</li><li>标准化 walk-forward 验证协议，加入脉冲响应与置信区间。</li><li>接入市场状态变量，测试自适应阈值。</li></ul></div>
+    <div class="tl-item"><div class="tl-h">阶段三 · 深度增强（1 月以上）</div><div class="tl-m">P2 · 视数据与资源情况取舍</div>
+      <ul><li>验证并接入卖空比率、南向资金等港股特色数据。</li><li>市值加权收益、风险归因、容量约束。</li><li>与站点其他模块协同，构建统一研究台。</li></ul></div>
+  </div>
+</div>
+
+<h2><span class="n">5</span>风险与局限</h2>
+<div class="card">
+  <div class="grid2">
+    <div>
+      <ul>
+        <li><b>幸存者偏差：</b>历史成分用当前名单回溯，无法完全修复，只能标注并停止累积。</li>
+        <li><b>外部接口稳定性：</b>本次探测到东财 502、Yahoo 429，免费源不可作为唯一依赖。</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li><b>过拟合风险：</b>扩样本前不应基于现有 2.85 年数据调参得出强结论。</li>
+        <li><b>拥挤度本质：</b>它是交易结构指标，不是价值指标，低分位可能是"无人问津"而非"被低估"。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note warn">本报告为研究方法与数据可行性的技术评估，不构成投资建议。所有策略结论需在扩样本与样本外验证后才能赋予置信度。</div>
+</div>
+
+<h2><span class="n">6</span>结论与建议</h2>
+<div class="card answer">
+  <div class="big">一句话结论：<em>数据不缺"量"，缺的是"时间跨度"与"维度"</em>。把样本从 2.85 年扩到 10 年、把拥挤度从单一价量扩展到多维合成，是本框架价值跃升的两个杠杆，且<em class="g">均无新增采购成本</em>。</div>
+  <div class="big">建议决策：立即启动<em class="g">阶段一（数据地基）</em>，它是后续所有方法升级的前提；在此之前，应对现有 8 类策略的结论保持"样本内参考"的定性，避免据此做实盘决策。</div>
+</div>
+
+<p class="sub" style="margin-top:26px;text-align:center;border-top:1px solid var(--line);padding-top:16px">
+方法说明：本报告的数据字段、接口限制、覆盖率与回溯深度均基于 2026-12-06 对 <b>data.js</b> 与腾讯行情接口的真实探测；外部源可获取性为当日实测结果，可能随时间变化。报告生成于 HK RESEARCH DESK 拥挤度研究框架。
+</p>
+
+</div></body></html>

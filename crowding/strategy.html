@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>单一子行业拥挤度择时策略研究</title>
+<script src="./echarts.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--ink:#101418;--ink2:#3d4750;--ink3:#6b7580;--line:#e3e6ea;--hot:#c8322b;--cold:#1f8a5f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:30px 22px 80px}
+h1{font-size:27px;margin:0 0 6px;letter-spacing:-.5px}h2{font-size:18px;margin:0 0 12px}
+.sub{color:var(--ink3);font-size:13px;margin:0 0 22px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 24px;margin-bottom:18px;box-shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.05)}
+.answer{background:linear-gradient(135deg,#fff 0%,#fbfcfd 100%);border-left:5px solid var(--hot)}
+.answer .big{font-size:19px;font-weight:700;line-height:1.8;margin:8px 0}
+.answer .big em{font-style:normal;color:var(--hot)}
+.answer .big em.g{color:var(--cold)}
+.hl{background:#fff5cc;padding:1px 5px;border-radius:3px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #eef1f4}
+th{font-size:11px;color:var(--ink3);font-weight:600;background:#fafbfc}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.pos{color:var(--hot);font-weight:700}.neg{color:var(--cold);font-weight:700}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:5px;background:#f0f2f5;color:var(--ink2);font-weight:600}
+.tag.hot{background:#fdecea;color:#b32d26}.tag.cold{background:#e8f4ec;color:#1a7048}
+.chart{width:100%;height:430px}
+.note{background:#f7f9fb;border:1px solid var(--line);border-radius:9px;padding:14px 16px;font-size:12.5px;color:var(--ink2);line-height:1.9}
+.note b{color:var(--ink)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+ul{margin:8px 0;padding-left:20px}li{margin:5px 0}
+.kicker{font-size:11px;color:var(--ink3);letter-spacing:1px;text-transform:uppercase;font-weight:700}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+
+<h1>单一子行业：拥挤度择时策略研究</h1>
+<p class="sub">42 个合格 GICS 二级子行业 · 2024-01-02 至 2026-12-02（719 个交易日）· 10 日平滑占比的扩张窗口历史分位 · 单边成本 0.1% · 信号收盘生成、次日起生效</p>
+
+<div class="card answer">
+  <div class="kicker">核心结论</div>
+  <div class="big">问题中的前提需要反转：<em>不是「拥挤度上升时买入」，而是「拥挤度下降到低位时买入、回升到高位时卖出」</em>——反转策略显著优于追高策略。</div>
+  <p style="margin:10px 0 0;color:var(--ink2)">
+  追高（拥挤度升到 80% 分位买入、跌回 60% 卖出）在 42 个行业上的中位收益为 <span class="neg">-0.7%</span>，仅 <b>7%</b> 的行业跑赢买入持有；
+  而反转（跌到 30% 分位买入、升到 70% 卖出）中位收益 <span class="pos">+39.2%</span>，夏普 0.88，最大回撤 -24%。
+  但必须坦白：<span class="hl">没有任何固定阈值能稳定跑赢「一直持有」</span>（中位收益 58%）——拥挤度择时的真正价值在于<b>降低回撤、提升风险调整后收益</b>，而非提高绝对收益。</p>
+</div>
+
+<div class="card">
+  <h2>一、最优买入/卖出阈值：取决于目标</h2>
+  <table>
+    <thead><tr><th>目标</th><th>买入阈值</th><th>卖出阈值</th><th class="num">中位收益</th><th class="num">中位夏普</th><th class="num">中位最大回撤</th><th class="num">跑赢持有比例</th></tr></thead>
+    <tbody>
+      <tr><td><b>风险调整后最优</b> <span class="tag">推荐</span></td><td>分位 ≤ 50%</td><td>分位 ≥ 55%</td><td class="num">43.6%</td><td class="num pos">0.92</td><td class="num pos">-24.0%</td><td class="num">40%</td></tr>
+      <tr><td><b>回撤控制最优</b></td><td>分位 ≤ 35%</td><td>分位 ≥ 65%</td><td class="num">41.2%</td><td class="num pos">0.90</td><td class="num pos">-23.4%</td><td class="num">38%</td></tr>
+      <tr><td><b>稳健经典</b></td><td>分位 ≤ 30%</td><td>分位 ≥ 70%</td><td class="num">39.2%</td><td class="num pos">0.88</td><td class="num pos">-24.0%</td><td class="num">31%</td></tr>
+      <tr><td><b>收益最大化（近似满仓）</b></td><td>分位 ≤ 80%</td><td>分位 ≥ 95%</td><td class="num pos">50.4%</td><td class="num">0.74</td><td class="num neg">-32.4%</td><td class="num">52%</td></tr>
+      <tr><td>追高策略（问题假设）</td><td>分位 ≥ 80%</td><td>分位 ≤ 60%</td><td class="num neg">-0.7%</td><td class="num neg">0.14</td><td class="num">-23.7%</td><td class="num neg">7%</td></tr>
+      <tr style="background:#fafbfc"><td><b>买入持有基准</b></td><td>—</td><td>—</td><td class="num pos">58.0%</td><td class="num">0.79</td><td class="num neg">-35.2%</td><td class="num">—</td></tr>
+    </tbody>
+  </table>
+  <p class="sub" style="margin:14px 0 0">「分位 ≤ 50% 买、≥ 55% 卖」的窄带反转在风险调整维度最优：夏普从 0.79 提升到 0.92（+16%），最大回撤从 -35% 收窄到 -24%。代价是牺牲约 15 个百分点的绝对收益。</p>
+</div>
+
+<div class="grid2">
+  <div class="card"><h2>二、反转策略阈值热力图（中位夏普）</h2><p class="sub" style="margin-bottom:6px">行=买入分位（越低越清淡），列=卖出分位（越高越拥挤）；仅显示买&lt;卖的有效组合</p><div id="hm-contr" class="chart" style="height:400px"></div></div>
+  <div class="card"><h2>三、追高策略阈值热力图（中位夏普）</h2><p class="sub" style="margin-bottom:6px">行=买入分位，列=卖出分位；仅显示买&gt;卖的有效组合</p><div id="hm-momo" class="chart" style="height:400px"></div></div>
+</div>
+
+<div class="card">
+  <h2>四、为什么不能给出「唯一最佳阈值」</h2>
+  <div class="note">
+    <b>1. 逐行业最优点极不稳定。</b>对 42 个行业分别网格搜索，最优阈值在成交额/成交量、不平滑/10日/20日平滑之间完全漂移，且很多「最佳」结果只有 3–5 次交易——典型的样本内过拟合。<br>
+    <b>2. 样本外验证不支持择时。</b>用前 60% 数据训练、后 40% 测试：训练选出的阈值在样本外中位收益多为 0%（信号很少触发），虽然 67%–76% 的行业「跑赢」持有，但主要因为空仓躲过了下跌，而非抓住了上涨。<br>
+    <b>3. 成本与换手敏感。</b>窄带反转（50/55）年均触发约 8 次交易，成本 0.1% 单向已计入；若成本升至 0.2%，优势明显缩窄。<br>
+    <b>4. 样本期单一。</b>仅 2024–2026 约 2.7 年，港股整体上行，长期持有天然占优；缺乏熊市与震荡市样本，结论不可外推。
+  </div>
+</div>
+
+<div class="card">
+  <h2>五、可执行的建议</h2>
+  <ul>
+    <li><b>单一行业择时方向：反转</b>——在拥挤度历史分位跌破 30–50% 时建仓，回升到 65–70% 时减仓，而不是追高。</li>
+    <li><b>目标收益优先</b>：接受「持有为主、偶尔避险」，即买入阈值放宽到 50–80%、卖出阈值 90–95%，中位收益最接近持有，同时规避极端拥挤顶部。</li>
+    <li><b>目标风险优先</b>：采用 50/55 窄带反转，夏普 0.92、最大回撤 -24%，适合对回撤敏感的账户。</li>
+    <li><b>必须结合行业基本面</b>：拥挤度是交易结构指标，不是价值指标。低分位可能是「无人问津」而非「被低估」，应与盈利趋势、估值、资金流方向交叉验证。</li>
+    <li><b>不要对单行业做阈值最优化</b>：样本内最优阈值几乎无法在样本外复现，统一规则 + 纪律执行优于逐行业调参。</li>
+  </ul>
+</div>
+
+<div class="card" style="font-size:12px;color:var(--ink3)">
+  方法：占比 = 子行业成交额 / 全市场成交额；10 日移动平均平滑；历史分位 = 当前平滑占比在当日及以前全部交易日中的百分位（扩张窗口，无前视）；仓位在信号次日生效；交易成本单边 0.1%。收益率 = 行业内 GICS 成分股等权日收益（腾讯前复权收盘价）。数据来源：腾讯财经。仅供研究参考，不构成投资建议。
+</div>
+
+<script>
+const HM={"momo": {"20_10": [0.313, 0.65, -0.2315, 0.19], "30_10": [0.3348, 0.614, -0.2436, 0.119], "30_20": [0.1896, 0.455, -0.3262, 0.143], "40_10": [0.3328, 0.605, -0.25, 0.19], "40_20": [0.1815, 0.48, -0.3386, 0.167], "40_30": [0.191, 0.468, -0.3804, 0.167], "50_10": [0.2384, 0.555, -0.3324, 0.167], "50_20": [0.1444, 0.377, -0.4221, 0.143], "50_30": [0.1202, 0.374, -0.4424, 0.167], "50_40": [0.0615, 0.286, -0.4716, 0.143], "60_10": [0.2311, 0.511, -0.311, 0.167], "60_20": [0.1546, 0.384, -0.4101, 0.167], "60_30": [0.109, 0.376, -0.4226, 0.167], "60_40": [0.0511, 0.256, -0.4889, 0.143], "60_50": [0.0525, 0.27, -0.4916, 0.119], "70_10": [0.2183, 0.504, -0.3046, 0.143], "70_20": [0.0981, 0.33, -0.4436, 0.167], "70_30": [0.0818, 0.296, -0.4668, 0.167], "70_40": [0.0283, 0.215, -0.5238, 0.071], "70_50": [-0.0011, 0.19, -0.537, 0.071], "70_60": [0.028, 0.22, -0.4745, 0.071], "80_10": [0.2539, 0.513, -0.3114, 0.143], "80_20": [0.1295, 0.369, -0.4155, 0.167], "80_30": [0.1002, 0.325, -0.4475, 0.143], "80_40": [0.0343, 0.214, -0.5109, 0.119], "80_50": [0.0202, 0.202, -0.5248, 0.071], "80_60": [-0.0065, 0.135, -0.4452, 0.071], "80_70": [-0.0333, 0.06, -0.4669, 0.071], "90_10": [0.1556, 0.409, -0.3533, 0.19], "90_20": [0.1246, 0.376, -0.4136, 0.19], "90_30": [0.0874, 0.359, -0.4309, 0.119], "90_40": [0.055, 0.287, -0.4665, 0.095], "90_50": [0.0003, 0.102, -0.5523, 0.095], "90_60": [0.0094, 0.133, -0.4226, 0.071], "90_70": [0.0035, 0.131, -0.4446, 0.071], "90_80": [-0.0122, 0.047, -0.4543, 0.048]}, "contr": {"10_20": [0.1272, 0.654, -0.4861, 0.143], "10_30": [0.1518, 0.623, -0.4728, 0.19], "10_40": [0.1811, 0.626, -0.4462, 0.19], "10_50": [0.2096, 0.66, -0.3923, 0.214], "10_60": [0.1949, 0.616, -0.3622, 0.262], "10_70": [0.2376, 0.696, -0.3124, 0.238], "10_80": [0.2464, 0.641, -0.2954, 0.214], "10_90": [0.328, 0.679, -0.2074, 0.238], "20_30": [0.2141, 0.747, -0.3874, 0.238], "20_40": [0.2841, 0.738, -0.2749, 0.214], "20_50": [0.3152, 0.8, -0.2334, 0.238], "20_60": [0.3558, 0.822, -0.1805, 0.286], "20_70": [0.3617, 0.802, -0.1449, 0.357], "20_80": [0.3278, 0.708, -0.1645, 0.357], "20_90": [0.3557, 0.728, -0.1758, 0.381], "30_40": [0.3, 0.782, -0.2852, 0.238], "30_50": [0.3615, 0.818, -0.2379, 0.238], "30_60": [0.3991, 0.853, -0.1474, 0.262], "30_70": [0.392, 0.882, -0.1143, 0.31], "30_80": [0.3754, 0.728, -0.1254, 0.357], "30_90": [0.3623, 0.736, -0.1352, 0.333], "40_50": [0.398, 0.858, -0.1941, 0.286], "40_60": [0.3845, 0.834, -0.1249, 0.333], "40_70": [0.4316, 0.828, -0.0853, 0.381], "40_80": [0.3794, 0.738, -0.0775, 0.429], "40_90": [0.3736, 0.725, -0.0828, 0.381], "50_60": [0.4284, 0.843, -0.1136, 0.381], "50_70": [0.4283, 0.852, -0.0713, 0.429], "50_80": [0.4088, 0.842, -0.086, 0.381], "50_90": [0.4652, 0.83, -0.0487, 0.429], "60_70": [0.4079, 0.684, -0.1096, 0.405], "60_80": [0.3867, 0.657, -0.0214, 0.381], "60_90": [0.4085, 0.677, -0.0407, 0.381], "70_80": [0.3703, 0.617, -0.0055, 0.5], "70_90": [0.4295, 0.668, -0.0331, 0.429], "80_90": [0.3979, 0.629, -0.0206, 0.452]}};
+function heat(id,key,note){
+  const el=document.getElementById(id);const c=echarts.init(el);
+  const buys=[10,20,30,40,50,60,70,80,90],sells=[10,20,30,40,50,60,70,80,90];
+  const pts=[];let vals=[];
+  buys.forEach(b=>sells.forEach(s=>{const k=b+'_'+s;if(HM[key][k]){vals.push(HM[key][k][1]);pts.push([sells.indexOf(s),buys.indexOf(b),HM[key][k][1],HM[key][k][0],HM[key][k][2],HM[key][k][3]]);}}));
+  const min=Math.min(...vals),max=Math.max(...vals);
+  c.setOption({
+    animation:false,
+    grid:{left:64,right:24,top:16,bottom:52},
+    tooltip:{formatter:p=>{const d=p.data;return `买入分位 ${buys[d[1]]}% → 卖出分位 ${sells[d[0]]}%<br/>中位夏普 <b>${d[2].toFixed(2)}</b><br/>中位收益 ${(d[3]*100).toFixed(1)}%<br/>超额 ${(d[4]*100).toFixed(1)}%<br/>跑赢比例 ${(d[5]*100).toFixed(0)}%`}},
+    xAxis:{type:'category',data:sells.map(x=>x+'%'),name:'卖出分位',nameLocation:'middle',nameGap:30,splitArea:{show:true}},
+    yAxis:{type:'category',data:buys.map(x=>x+'%'),name:'买入分位',splitArea:{show:true}},
+    visualMap:{min:min,max:max,calculable:false,orient:'horizontal',left:'center',bottom:0,
+      inRange:{color:['#1f8a5f','#7fc4a6','#eef1f4','#e8a08f','#c8322b']},
+      text:['高夏普','低夏普'],textStyle:{fontSize:10}},
+    series:[{type:'heatmap',data:pts,label:{show:true,fontSize:9,formatter:p=>p.data[2].toFixed(2)},
+      itemStyle:{borderColor:'#fff',borderWidth:1}}]
+  });
+  return c;
+}
+const c1=heat('hm-contr','contr');const c2=heat('hm-momo','momo');
+window.addEventListener('resize',()=>{c1.resize();c2.resize()});
+</script>
+</div></body></html>

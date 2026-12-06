@@ -250,7 +250,11 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
         <h2>当前交易建议 <span class="muted small" id="rec-asof">· 基于最新数据</span></h2>
         <p class="sub" style="margin-bottom:0" id="rec-sub">结合拥挤度反转策略与当前板块信号自动生成。</p>
       </div>
-      <button class="btn" id="rec-goto">查看策略回测 →</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <a class="btn" href="./strategy.html" target="_blank" rel="noopener">择时策略研究</a>
+        <a class="btn" href="./feasibility.html" target="_blank" rel="noopener">可行性报告</a>
+        <button class="btn" id="rec-goto">查看策略回测 →</button>
+      </div>
     </div>
     <div id="rec-body" class="rec-body"></div>
   </div>
