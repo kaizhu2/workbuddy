@@ -53,56 +53,6 @@
 
   <section id="result" class="hide"></section>
 
-  <section id="intro">
-    <div class="sh"><span class="en">Overview</span><h2>这套东西在做什么</h2><div class="line"></div></div>
-    <div class="grid3">
-      <div class="panel pad"><div class="no">01</div><h3>年报 + 季报，实时抓取</h3>
-        <p class="ptxt">东方财富 F10 同时覆盖三市场三张报表，年报与季报在浏览器里直接请求。年度看 12 期趋势，季度看最近 8 季拐点，本地不做快照。</p></div>
-      <div class="panel pad"><div class="no">02</div><h3>两套 M-score 对照表</h3>
-        <p class="ptxt">每个 M-score 图下方都有一张表：标的 + 5 家同业，按年度、按季度分别列出 M-score。同一行横向比，同一列纵向看趋势，谁在恶化一目了然。</p></div>
-      <div class="panel pad"><div class="no">03</div><h3>造假路径 + 分市场模型</h3>
-        <p class="ptxt">应计、现金转化、应收增速差、存贷双高、扣非占比等十余项指标，按虚增利润 / 虚增资产 / 治理红旗归集打分；三市场各训一个模型，全部指标进入特征与回测。</p></div>
-    </div>
-  </section>
-
-  <section id="bt">
-    <div class="sh"><span class="en">01 / Backtest</span><h2>这个综合得分，能不能帮你跑赢</h2><div class="line"></div></div>
-    <p class="sub">给每一年重新打分（预测第 Y 年时只用 Y−1 年及以前的样本训练，避免前视），每年 4 月底建仓、持有 12 个月，
-      把股票按得分分成五组，看<b>最优质组（Q1）</b>相对同行业、同市场能不能拿到超额。四个信号横向比：综合得分、M-score、F-score 与造假路径分。
-      样本为三市场共 <b class="num" id="btN">—</b> 个公司-年度观测，模型特征已扩展到两张表的全部可得指标。</p>
-
-    <div class="panel pad" id="btHead" style="margin-bottom:14px"></div>
-    <div class="kpis" id="btKpis" style="margin-top:0"></div>
-
-    <div class="btctl" id="btCtl"></div>
-
-    <div class="grid2">
-      <div class="panel pad">
-        <p class="ptitle">五组年化超额收益</p>
-        <p class="psub">Q1 = 信号认为最优质，Q5 = 最差。柱高为相对同市场等权组合的年化超额，悬停看相对同行业的超额。</p>
-        <div id="qChart" class="chart"></div>
-      </div>
-      <div class="panel pad">
-        <p class="ptitle">Q1 / Q5 / 市场 的累计净值</p>
-        <p class="psub">每年 4 月底调仓、等权持有 12 个月，从 1 起算。<span id="cumMk" class="tag bl">A 股</span></p>
-        <div id="cumChart" class="chart"></div>
-      </div>
-    </div>
-
-    <div class="grid2" style="margin-top:14px">
-      <div class="panel pad">
-        <p class="ptitle">分年截面 IC</p>
-        <p class="psub">信号与未来 12 个月超额收益的 Spearman 秩相关。柱子为正，说明"越优质 → 收益越高"在该年成立。</p>
-        <div id="icChart" class="chart sm"></div>
-      </div>
-      <div class="panel pad">
-        <p class="ptitle">三个信号横向比</p>
-        <p class="psub">同样的分组与持有期，只换排序信号。价差 = Q1 超额 − Q5 超额（百分点），t 值为逐年价差的 t 检验。</p>
-        <div class="tw"><table id="fTable"><thead><tr><th>信号</th><th>Q1 超额</th><th>Q1−Q5</th><th>价差 t</th><th>IC 均值</th><th>IC t</th><th>Q1 胜率</th></tr></thead><tbody></tbody></table></div>
-        <div class="note-box" id="btNote"></div>
-      </div>
-    </div>
-  </section>
 
   <section id="method">
     <div class="sh"><span class="en">02 / Method</span><h2>方法、口径与它测不出来的东西</h2><div class="line"></div></div>
@@ -145,7 +95,7 @@
       </div>
       <div>
         <h4>关于</h4>
-        <p>本页是 <a href="../index.html">HK Research Desk</a> 的一个子终端，与 ETF 资金流向、CCASS 持仓等页面共用同一套数据口径与视觉语言。</p>
+        <p>本页是 <a href="../index.html">HK Research Desk</a> 的一个子终端，与 <a href="../ETF/">ETF 资金流向</a>、<a href="../CCASS/">CCASS 持仓</a>等页面共用同一套数据口径与视觉语言。</p>
         <p style="margin-top:18px;color:#9aa4ae">M-score: Beneish (1999) · F-score: Piotroski (2000)<br>页面加载时间 <span id="genAt" class="num">—</span></p>
       </div>
     </div>
@@ -153,7 +103,7 @@
 </div>
 
 <script src="app.js?v=6"></script>
-<script src="ui.js?v=6"></script>
+<script src="ui.js?v=7"></script>
 <script src="../header.js"></script>
 <script src="../nav-edit.js"></script>
 <script>

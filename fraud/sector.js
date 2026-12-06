@@ -58,31 +58,50 @@ function stockRow(st, wide) {
   </div>`;
 }
 
-/* ---- 单个市场的小榜单块 ---- */
+/* ---- 单个市场的小榜单块 ----
+   规则：top 列最高者仍低于阈值 −1.78 → 该市场无可疑标的，隐藏"最可疑"列；
+        bottom 列最低者仍高于阈值 → 无干净标的，隐藏"最干净"列。 */
 function marketBlock(sec, mk) {
   const d = sec.markets[mk];
   if (!d) return '';
   const top = d.top || [], bot = d.bottom || [];
-  const tip = top.some(s => s.mscore > THR) ? '含越线个股' : '均在阈值下';
+  const showTop = top.length && top[0].mscore != null && top[0].mscore > THR;
+  const showBot = bot.length && bot[0].mscore != null && bot[0].mscore < THR;
   const col = (arr) => arr.length ? arr.map(s => stockRow(s, false)).join('')
     : `<div class="col-empty">该行业该市场无榜单样本</div>`;
-  return `<div class="mkt-block" data-mk="${mk}">
-    <div class="mkt-block-head">
+  // 两列都隐藏：给出原因说明
+  if (!showTop && !showBot) {
+    const allAbove = bot.length && bot[0].mscore > THR;
+    const why = allAbove
+      ? '该行业该市场所有样本的 M-score 都高于 −1.78（全行业盈余操纵迹象偏强），没有"低于阈值"的干净标的可列。'
+      : '该行业该市场所有样本的 M-score 都低于 −1.78，没有越过阈值（可疑）的标的。';
+    return `<div class="mkt-block" data-mk="${mk}">
+      <div class="mkt-block-head">
+        <span class="mk-badge ${mk.toLowerCase()}">${MKT[mk]}</span>
+        <span class="mkt-block-n">${d.n} 只样本 · 均在一侧</span>
+      </div>
+      <div class="col-empty" style="text-align:left;padding:14px 18px">${why}</div>
+    </div>`;
+  }
+  // 单列时占满整行
+  const one = (showTop !== showBot);
+  const head = `<div class="mkt-block-head">
       <span class="mk-badge ${mk.toLowerCase()}">${MKT[mk]}</span>
-      <span class="mkt-block-n">${d.n} 只样本 · 最可疑 top${top.length} / 最干净 bottom${bot.length} · ${tip}</span>
-    </div>
-    <div class="sec-cols">
-      <div class="sec-col danger">
-        <div class="col-head"><span class="dot red"></span><b>M-score 最高 · 最可疑</b></div>
-        <div class="col-note">越靠上 M 越高，越可能存在盈余操纵迹象；只是统计信号，非造假认定。</div>
-        ${col(top)}
-      </div>
-      <div class="sec-col safe">
-        <div class="col-head"><span class="dot green"></span><b>M-score 最低 · 最干净</b></div>
-        <div class="col-note">M 越低越不像操纵；低 M 不等于没有风险，只是没触发该模型的异常。</div>
-        ${col(bot)}
-      </div>
-    </div>
+      <span class="mkt-block-n">${d.n} 只样本 · 最可疑 top${showTop ? top.length : 0} / 最干净 bottom${showBot ? bot.length : 0}</span>
+    </div>`;
+  let cols = '';
+  if (showTop) cols += `<div class="sec-col danger${one ? ' solo' : ''}">
+      <div class="col-head"><span class="dot red"></span><b>M-score 最高 · 最可疑</b><span class="col-sub">含越线个股</span></div>
+      <div class="col-note">越靠上 M 越高，越可能存在盈余操纵迹象；只是统计信号，非造假认定。</div>
+      ${col(top)}
+    </div>`;
+  if (showBot) cols += `<div class="sec-col safe${one ? ' solo' : ''}">
+      <div class="col-head"><span class="dot green"></span><b>M-score 最低 · 最干净</b><span class="col-sub">阈值下</span></div>
+      <div class="col-note">M 越低越不像操纵；低 M 不等于没有风险，只是没触发该模型的异常。</div>
+      ${col(bot)}
+    </div>`;
+  return `<div class="mkt-block" data-mk="${mk}">${head}
+    <div class="sec-cols${one ? ' one' : ''}">${cols}</div>
   </div>`;
 }
 

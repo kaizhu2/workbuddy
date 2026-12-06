@@ -77,7 +77,7 @@ async function analyze(raw) {
   const p = parseCode(raw);
   if (!p) { setStatus("无法识别代码。A 股 6 位数字、港股 4–5 位（可加 .HK）、美股字母代码。", true); return; }
   $("#result").classList.add("hide");
-  $("#intro").classList.add("hide");
+  const _intro=$("#intro");if(_intro)_intro.classList.add("hide");
   $("#go").disabled = true;
   setStatus(`正在抓取 ${p.code} 的年报与季报…`);
   try {
@@ -490,139 +490,12 @@ function drawTrend(id, labels, series, peers, medSeries, key, thr, kind) {
   c.resize();
 }
 
-/* ============ 回测区（保留） ============ */
-let BT=null,btMk="A",btSig="main";
-const SIGNAL={main:"综合得分",mscore:"M-score 单用",fscore:"F-score 单用",fraud:"造假路径分"};
-const SIGCOLOR={main:"#2b5f8a",mscore:"#a9812f",fscore:"#2f7d7a",fraud:"#5b4a8a"};
-
-function renderBacktest(){
-  if(!BT)return;
-  const keys=["A","HK","US"].filter(k=>BT[k]&&BT[k].main);
-  if(!keys.length)return;
-  $("#btN").textContent=keys.reduce((s,k)=>s+BT[k].n_obs,0).toLocaleString();
-  const cards=keys.map(k=>{const m=BT[k].main;return `<div class="kpi"><div class="k">${MKNAME[k]} · 综合得分 Q1（最低风险）</div>
-    <div class="v ${m.q1_exc>0?"up":"down"}">${fmtSgn(m.q1_exc,1)}<span style="font-size:13px">%</span></div>
-    <div class="s">年化超额 vs 同市场 · Q1−Q5 ${fmtSgn(m.spread_mkt,1)}pct · t ${fmtNum(m.spread_t,2)}</div></div>`;});
-  const aF=BT.A&&BT.A.fraud;
-  cards.push(`<div class="kpi"><div class="k">A 股 · 造假路径分 Q1</div>
-    <div class="v ${aF&&aF.q1_exc>0?"up":"down"}">${aF?fmtSgn(aF.q1_exc,1):"—"}<span style="font-size:13px">%</span></div>
-    <div class="s">三市场中最稳的正向信号 · IC t ${aF?fmtNum(aF.ic_t,2):"—"}</div></div>`);
-  $("#btKpis").innerHTML=cards.join("");
-  $("#btHead").innerHTML=buildBtHead();
-  buildBtControls();
-  drawAll();
-}
-function buildBtHead(){
-  const A=BT.A&&BT.A.main,H=BT.HK&&BT.HK.main,U=BT.US&&BT.US.main;
-  const AM=BT.A&&BT.A.mscore, AF=BT.A&&BT.A.fraud, UF=BT.US&&BT.US.fraud;
-  const neg=[A,H,U].filter(x=>x&&x.spread_mkt<0).length;
-  const q1s=[["A 股",A],["港股",H],["美股",U]].filter(x=>x[1]).map(([n,m])=>`${n} ${fmtSgn(m.q1_exc,1)}%`).join("、");
-  let p1=`<p style="margin:0"><b>结论一：把全部指标塞进一个困境模型，反而选不出赢家。</b>
-    三市场最低风险组（Q1）年化超额 ${q1s}，${neg} 个市场为负——按综合分挑“报表最干净”的一批，长期并不跑赢。
-    模型的重心落在盈利能力与规模上，把 M-score 的信号盖了过去。</p>`;
-  let p2="";
-  if(AF){
-    p2=`<p style="margin:8px 0 0"><b>结论二：真正有效的是“造假路径分”——三市场全部正向且单调。</b>
-      A 股 Q1 年化超额 <b>${fmtSgn(AF.q1_exc,1)}%</b>、Q1−Q5 价差 <b>${fmtSgn(AF.spread_mkt,1)}</b> 个百分点（t ${fmtNum(AF.spread_t,2)}，IC t ${fmtNum(AF.ic_t,2)}，五组${isMono(AF.quint_mkt)?"单调":"接近单调"}），
-      港股 ${fmtSgn(BT.HK&&BT.HK.fraud?BT.HK.fraud.q1_exc:null,1)}%、美股 ${fmtSgn(UF?UF.q1_exc:null,1)}% 同向。
-      应计、应收增速差、存贷结构这些“排雷”指标分开看，比揉进一个概率更有排序力。</p>`;
-  }
-  let p3="";
-  if(AM){
-    p3=`<p style="margin:8px 0 0"><b>结论三：M-score 单用在 A 股仍有效，越洋越弱。</b>
-      A 股 Q1 年化超额 <b>${fmtSgn(AM.q1_exc,1)}%</b>（t ${fmtNum(AM.spread_t,2)}，IC t ${fmtNum(AM.ic_t,2)}），港股同向但更弱，美股基本无效——
-      与 Beneish 原样本为美国制造业、对轻资产与高增长失效的结论一致。F-score 识别“变差”而非“造假”，单用几乎没有选股力。</p>`;
-  }
-  const p4=`<p style="margin:8px 0 0">正确用法：<b>用造假路径分做行业内的正向筛选，用 M-score 辅助，综合概率只用来排除尾部风险</b>。
-    回测为长周期统计结论，样本为仍上市公司的公司-年度，存在幸存者偏差； IC 的绝对值不大，看方向与单调性，别迷信小数点。</p>`;
-  const box=(k,v,s2)=>`<div class="it"><div class="k">${k}</div><div class="v">${v}</div><div class="k" style="font-weight:500;margin-top:2px">${s2}</div></div>`;
-  const row=`<div class="row">
-    ${box("造假路径分 · A 股 Q1−Q5",AF?fmtSgn(AF.spread_mkt,1)+"pct":"—",AF?"t "+fmtNum(AF.spread_t,2):"")}
-    ${box("造假路径分 · 美股 Q1−Q5",UF?fmtSgn(UF.spread_mkt,1)+"pct":"—",UF?"IC t "+fmtNum(UF.ic_t,2):"")}
-    ${box("M-score · A 股 Q1−Q5",AM?fmtSgn(AM.spread_mkt,1)+"pct":"—",AM?"IC t "+fmtNum(AM.ic_t,2):"")}
-    ${box("综合得分 · A 股 Q1−Q5",A?fmtSgn(A.spread_mkt,1)+"pct":"—",A?"t "+fmtNum(A.spread_t,2):"")}
-  </div>`;
-  return `<div class="bt-head">${p1}${p2}${p3}${p4}${row}</div>`;
-}
-function buildBtControls(){
-  const bar=$("#btCtl");if(!bar)return;
-  bar.innerHTML=`<span class="lb">市场</span>`+["A","HK","US"].map(k=>`<button class="chip" data-mk="${k}">${MKNAME[k]}</button>`).join("")+
-    `<span class="lb" style="margin-left:14px">信号</span>`+Object.keys(SIGNAL).map(k=>`<button class="chip" data-sig="${k}">${SIGNAL[k]}</button>`).join("");
-  bar.querySelectorAll("[data-mk]").forEach(b=>b.addEventListener("click",()=>{btMk=b.dataset.mk;drawAll();}));
-  bar.querySelectorAll("[data-sig]").forEach(b=>b.addEventListener("click",()=>{btSig=b.dataset.sig;drawAll();}));
-}
-function drawAll(){
-  document.querySelectorAll("[data-mk]").forEach(b=>b.classList.toggle("on",b.dataset.mk===btMk));
-  document.querySelectorAll("[data-sig]").forEach(b=>b.classList.toggle("on",b.dataset.sig===btSig));
-  const sigName=SIGNAL[btSig],mkName=MKNAME[btMk];
-  const tag=$("#cumMk");if(tag)tag.textContent=mkName+" · "+sigName;
-  drawQuint();drawCum();drawIC();renderFactorTable();renderBtNote();
-}
-function cur(){return BT[btMk]&&BT[btMk][btSig];}
-function drawQuint(){
-  const c=mkChart("qChart");const m=cur();if(!c||!m)return;
-  const col=SIGCOLOR[btSig]||"#2b5f8a";
-  c.setOption({grid:{left:50,right:16,top:24,bottom:34},
-    tooltip:{trigger:"axis",axisPointer:{type:"shadow"},backgroundColor:"rgba(16,20,24,.92)",borderWidth:0,textStyle:{color:"#fff",fontSize:11.5},
-      formatter:(ps)=>{const i=ps[0].dataIndex;const ind=m.quint_ind?m.quint_ind[i]:null;return `<b>Q${i+1}${i===0?"（最优质）":i===4?"（最差）":""}</b><br>`+`对市场 <b>${ps[0].value>0?"+":""}${ps[0].value}%</b>`+(ind==null?"":`<br>对行业 <b>${ind>0?"+":""}${ind}%</b>`);}},
-    xAxis:{type:"category",data:["Q1","Q2","Q3","Q4","Q5"],axisLine:{lineStyle:{color:"#e3e6ea"}},axisTick:{show:false},axisLabel:{fontSize:11,color:"#6b7580"}},
-    yAxis:{type:"value",name:"年化超额 %",nameTextStyle:{fontSize:10,color:"#9aa4ae"},splitLine:{lineStyle:{color:"#eef1f4"}},axisLabel:{fontSize:10.5,color:"#6b7580"}},
-    series:[{type:"bar",barMaxWidth:46,data:m.quint_mkt.map(v=>({value:v,itemStyle:{color:v>=0?col:"#b9c2cb",borderRadius:v>=0?[4,4,0,0]:[0,0,4,4]}})),
-      label:{show:true,position:"top",fontSize:10.5,color:"#3d4750",formatter:p=>(p.value>0?"+":"")+p.value+"%"},
-      markLine:{silent:true,symbol:"none",label:{show:false},lineStyle:{color:"#c9d0d8",width:1},data:[{yAxis:0}]}}]},true);c.resize();
-}
-function drawCum(){
-  const c=mkChart("cumChart");const m=cur();if(!c||!m||!m.cum)return;
-  const yrs=["起点",...m.cum.years.map(String)];const pad=a=>[1,...a];const col=SIGCOLOR[btSig]||"#2b5f8a";
-  c.setOption({grid:{left:48,right:16,top:30,bottom:26},
-    tooltip:{trigger:"axis",backgroundColor:"rgba(16,20,24,.92)",borderWidth:0,textStyle:{color:"#fff",fontSize:11.5},valueFormatter:v=>(v==null?"—":v.toFixed(2)+"×")},
-    legend:{top:0,right:0,itemWidth:12,itemHeight:2,textStyle:{fontSize:11,color:"#6b7580"}},
-    xAxis:{type:"category",data:yrs,boundaryGap:false,axisLine:{lineStyle:{color:"#e3e6ea"}},axisTick:{show:false},axisLabel:{fontSize:10.5,color:"#6b7580"}},
-    yAxis:{type:"value",scale:true,splitLine:{lineStyle:{color:"#eef1f4"}},axisLabel:{fontSize:10.5,color:"#6b7580",formatter:"{value}×"}},
-    series:[{name:"Q1 最优质",type:"line",data:pad(m.cum.top),symbol:"none",smooth:true,lineStyle:{width:2.4,color:col},itemStyle:{color:col},
-      areaStyle:{color:{type:"linear",x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:col+"26"},{offset:1,color:col+"00"}]}}},
-      {name:"市场等权",type:"line",data:pad(m.cum.mkt),symbol:"none",smooth:true,lineStyle:{width:1.6,color:"#8b98a5"},itemStyle:{color:"#8b98a5"}},
-      {name:"Q5 最差",type:"line",data:pad(m.cum.bot),symbol:"none",smooth:true,lineStyle:{width:1.6,color:"#c9a3a0",type:"dashed"},itemStyle:{color:"#c9a3a0"}}]},true);c.resize();
-}
-function drawIC(){
-  const c=mkChart("icChart");const m=cur();if(!c||!m)return;
-  const col=SIGCOLOR[btSig]||"#2b5f8a";
-  c.setOption({grid:{left:42,right:12,top:18,bottom:30},
-    tooltip:{trigger:"axis",axisPointer:{type:"shadow"},backgroundColor:"rgba(16,20,24,.92)",borderWidth:0,textStyle:{color:"#fff",fontSize:11.5},valueFormatter:v=>(v==null?"—":v.toFixed(3))},
-    xAxis:{type:"category",data:m.ic.map(x=>String(x[0])),axisLine:{lineStyle:{color:"#e3e6ea"}},axisTick:{show:false},axisLabel:{fontSize:10,color:"#6b7580",interval:0,rotate:m.ic.length>8?45:0}},
-    yAxis:{type:"value",splitLine:{lineStyle:{color:"#eef1f4"}},axisLabel:{fontSize:10.5,color:"#6b7580"}},
-    series:[{type:"bar",barMaxWidth:18,data:m.ic.map(x=>({value:x[1],itemStyle:{color:x[1]>=0?col:"#c9a3a0",borderRadius:x[1]>=0?[3,3,0,0]:[0,0,3,3]}}))}]},true);c.resize();
-}
-function renderFactorTable(){
-  const tb=$("#fTable tbody");if(!tb)return;
-  const rows=Object.keys(SIGNAL).map(k=>{const m=BT[btMk]&&BT[btMk][k];if(!m)return"";
-    const on=k===btSig;return `<tr class="${on?"self":""}"><td>${SIGNAL[k]}</td>
-      <td class="${m.q1_exc>0?"up":"down"}">${fmtSgn(m.q1_exc,1)}%</td>
-      <td>${fmtSgn(m.spread_mkt,1)}</td><td>${m.spread_t==null?"—":fmtNum(m.spread_t,2)}</td>
-      <td>${fmtNum(m.ic_mean,3)}</td><td>${m.ic_t==null?"—":fmtNum(m.ic_t,2)}</td>
-      <td>${(m.win_q1*100).toFixed(0)}%</td></tr>`;}).join("");
-  tb.innerHTML=rows;
-}
-function renderBtNote(){
-  const el=$("#btNote");const m=cur();if(!el||!m)return;
-  const mk=MKNAME[btMk],sig=SIGNAL[btSig];
-  const mono=m.spread_mkt>0?isMono(m.quint_mkt):isMonoUp(m.quint_mkt);
-  let txt;
-  if(m.spread_mkt>0&&Math.abs(m.spread_t||0)>1.7){txt=`<b>${mk}：${sig}在样本内是有效信号。</b>Q1 比 Q5 每年多 ${fmtSgn(m.spread_mkt,1)} 个百分点，分组${mono?"单调":"基本单调"}，t 值 ${fmtNum(m.spread_t,2)}。`;}
-  else if(m.spread_mkt>0){txt=`<b>${mk}：${sig}方向对，但不够硬。</b>Q1 比 Q5 多 ${fmtSgn(m.spread_mkt,1)} 个百分点，t 值只有 ${fmtNum(m.spread_t,2)}。`;}
-  else{txt=`<b>${mk}：${sig}是反向或无效的。</b>Q1 相对 Q5 ${fmtSgn(m.spread_mkt,1)} 个百分点，分组${mono?"从 Q1 到 Q5 逐级变好，方向相反":"没有单调性"}，t 值 ${fmtNum(m.spread_t,2)}。`;}
-  txt+=` 样本 ${m.n} 个公司-年度观测，${m.years[0]}–${m.years[m.years.length-1]} 年，${m.ic.length} 个年度截面。`;
-  el.innerHTML=txt;
-}
-function isMono(a){return a&&a.every((v,i)=>i===0||v<=a[i-1]+0.4);}
-function isMonoUp(a){return a&&a.every((v,i)=>i===0||v>=a[i-1]-0.4);}
 
 /* ---------- 事件 ---------- */
 document.addEventListener("DOMContentLoaded",async()=>{
   $("#genAt").textContent=new Date().toLocaleString("zh-CN",{hour12:false}).slice(0,16);
   try{MODEL=await(await fetch("model.json")).json();}catch(e){console.warn("model.json",e);}
   try{PEERS=await(await fetch("peers.json")).json();}catch(e){console.warn("peers.json",e);}
-  try{BT=await(await fetch("bt.json")).json();renderBacktest();}catch(e){console.warn("bt.json",e);}
   $("#go").addEventListener("click",()=>analyze($("#code").value));
   $("#code").addEventListener("keydown",e=>{if(e.key==="Enter")analyze($("#code").value);});
   document.querySelectorAll(".examples a").forEach(a=>a.addEventListener("click",()=>{$("#code").value=a.dataset.c;analyze(a.dataset.c);}));
