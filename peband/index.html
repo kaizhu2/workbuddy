@@ -290,7 +290,11 @@
       单次最多 2000 根，10 年日线自动往前翻页补取。<br/>
       <b>A 股估值</b>：东方财富 <code>RPT_VALUEANALYSIS_DET</code>，交易所口径的<b>日频</b> PE_TTM / PB_MRQ / PS_TTM（序列自 2018 年起）。<br/>
       <b>A 股单季 EPS / 营收</b>：<code>RPT_F10_FINANCE_MAINFINADATA</code>，按报告期累计值差分还原单期。<br/>
-      <b>港股 / 美股财报</b>：<code>RPT_HKF10_FN_MAININDICATOR</code> / <code>RPT_USF10_FN_GMAININDICATOR</code>，按报告期还原 TTM 净利润、营收、每股净资产，以及单期 EPS 与营收。<br/>
+      <b>港股 / 美股财报</b>：<code>RPT_HKF10_FN_MAININDICATOR</code> / <code>RPT_USF10_FN_GMAININDICATOR</code>，按报告期还原 TTM 净利润、营收、每股净资产，以及单期 EPS 与营收。
+      东财美股主指标表缺一部分股票（摩根大通、高盛、美银、摩根士丹利、伯克希尔、沃尔玛等金融与零售龙头），
+      这些标的自动退回 TradingView 共识近似：<b>分母取当前一致预期口径、全历史持有不变</b>——EPS 锚用 TTM 实际值（末段渐变到下一财年共识），
+      净资产锚用 TV 最新每股净资产（顺带让这些美股的 PB 估值带可用）。历史带因此只反映价格变化、不含财报台阶，
+      图例与主题成分表会标注「共识近似」，估值水平可信、历史分位只作参考。<br/>
       <b>一致预期与同业</b>：TradingView 扫描接口，取下一财年 EPS / 营收共识、本季与下季（或本半年与下半年）共识、行业分类，以及同行业市值前 30 只的横截面。</p>
 
       <h3>核心口径：倍数 = 股价 ÷ 未来十二个月每股基本面</h3>
@@ -335,7 +339,9 @@
       超限部分按比例再分配给未触限成分（苹果、腾讯这类巨头通常触限，表格里标 *）。
       历史权重 = 当前流通市值 ×（拆股修正后的当时价 ÷ 当前价），并额外平滑个别美股前复权数据里残留的拆股断层（如苹果 2020 年 4:1）；
       新上市或某时点数据不足的成分自动剔除、不参与那一天加权。A 股 / 港股 / 美股各内置两个默认主题，成分标签与主题可增删改，
-      时间区间同样用两端滑块，所有编辑与滑块位置都保存在本地。美股财报没有逐期每股净资产，PB 一栏如实显示 —。</p>
+      时间区间同样用两端滑块，所有编辑与滑块位置都保存在本地。权重用流通市值并设单一上限（见上）；
+      东财缺财报的美股金融成分（摩根大通、高盛等）退回 TradingView 共识近似并在状态列标注；
+      美股财报没有逐期每股净资产，除共识近似成分外 PB 一栏如实显示 —。</p>
 
       <h3>季度 EPS / 营收同比增速</h3>
       <p>按报告期的累计值差分还原<b>单期</b> EPS 与<b>单期</b>营收，与去年同跨度、同报告期的那一期相比得到同比。
@@ -392,9 +398,9 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261206a"></script>
-<script src="app.js?v=20261206a"></script>
-<script src="theme.js?v=20261206a"></script>
+<script src="live.js?v=20261206b"></script>
+<script src="app.js?v=20261206b"></script>
+<script src="theme.js?v=20261206b"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>

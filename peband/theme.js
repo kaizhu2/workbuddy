@@ -234,6 +234,7 @@ const Theme = (() => {
       if (!q || q.price == null) throw new Error('无行情');
       const fund = await Live.fundamentals(sym, q).catch(() => null);
       const d = await Live.series(sym, q, fund, { years: SPAN_YEARS, freq: 'd' });
+      const consensus = !!(d.meta && d.meta.consensus);
       // history() 对个别美股（如 AAPL 2020 4:1 拆股）的前复权修正不完整，
       // close 序列会残留 0.25 这类断层。这里从最新点往前扫描，把 ≥2 倍的跳变
       // 平滑回同一股本口径，保证市值权重连续（分红级别的小跳不动）。
@@ -261,7 +262,7 @@ const Theme = (() => {
       const mcapNow = (fund && fund.mcap > 0) ? fund.mcap : null;
       // 流通市值（当前）：自由流通股本 × 拆股修正后的当前价；无流通数据为 null（退回总市值）
       const floatMcapNow = (fund && fund.floatShares > 0 && closeNow) ? fund.floatShares * closeNow : null;
-      return (cache[m.code] = { q, fund, byDate, dates, closeNow, mcapNow, floatMcapNow, err: null });
+      return (cache[m.code] = { q, fund, byDate, dates, closeNow, mcapNow, floatMcapNow, consensus, err: null });
     } catch (e) {
       return (cache[m.code] = { err: e.message || String(e) });
     }
@@ -352,7 +353,9 @@ const Theme = (() => {
       const c = cache[m.code];
       const q = c && c.q;
       const last = c && c.dates && c.dates.length ? c.byDate[c.dates[c.dates.length - 1]] : null;
-      const st = c ? (c.err ? `<span class="state-warn" title="${esc(c.err)}">数据不足</span>` : `<span class="state-ok">正常</span>`) : '<span class="state-warn">待加载</span>';
+      const st = c ? (c.err ? `<span class="state-warn" title="${esc(c.err)}">数据不足</span>`
+        : c.consensus ? `<span class="state-warn" title="东财无该股财报：估值分母为当前一致预期近似，历史带只反映价格变化">共识近似</span>`
+        : `<span class="state-ok">正常</span>`) : '<span class="state-warn">待加载</span>';
       const px = q && q.price != null ? fmtM(q.price) : '—';
       const mc = c && c.mcapNow ? fmtCap(c.mcapNow) : '—';
       const fc = c && c.floatMcapNow ? fmtCap(c.floatMcapNow) : (c && !c.err && c.mcapNow ? '<span title="无流通股本数据，按总市值加权">≈' + fmtCap(c.mcapNow) + '</span>' : '—');
@@ -547,7 +550,7 @@ const Theme = (() => {
             if (a && b && (b / a > 1.8 || b / a < 0.55)) jumps++;
           }
         }
-        o[k] = { err: c.err, n: c.dates ? c.dates.length : 0, mcapNow: c.mcapNow, floatMcapNow: c.floatMcapNow, jumps };
+        o[k] = { err: c.err, n: c.dates ? c.dates.length : 0, mcapNow: c.mcapNow, floatMcapNow: c.floatMcapNow, consensus: c.consensus, jumps };
         return o;
       }, {}),
       seriesLen: series ? series.length : 0,

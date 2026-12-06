@@ -757,6 +757,27 @@ const Live = (() => {
    * opt = { years: 1|3|5|10, freq: 'd'|'w' }
    * eps / revps / bps 均为「报价币种」的 TTM 每股值；ntmPe / ntmPs 是未来十二个月口径的倍数。
    */
+  /**
+   * 美股财报回退：东财主指标表缺一部分美股的数据（摩根大通、高盛、美银、摩根士丹利、
+   * 沃尔玛、伯克希尔等，实测科技/消费股齐全），退回 TradingView 共识构造锚点序列。
+   * 分母取当前共识口径、全历史持有不变：EPS 锚用 TTM 实际值（末段经成长系数渐变到
+   * 下一财年共识，与其他股票的 NTM 口径衔接），净资产锚用 TV 最新每股净资产
+   * （美股此前 PB 不可用，这里顺带补上），营收锚用 TTM ÷ 最新股数。
+   * 因此历史带只反映价格变化、不含财报台阶，页面上明确标注「共识近似」。
+   */
+  function consensusRep(sym, fund) {
+    const shares = (fund && fund.mcap > 0 && fund.close > 0) ? fund.mcap / fund.close : null;
+    const eps = (fund && fund.epsT > 0) ? fund.epsT : null;
+    const bps = (fund && fund.bvps > 0) ? fund.bvps : null;
+    const revps = (fund && fund.revT > 0 && shares) ? fund.revT / shares : null;
+    if (!eps && !bps && !revps) return null;
+    return {
+      ttm: [{ eff: '1900-01-01', date: iso(new Date()), np: eps, bps, rev: revps, shares: 1, cur: sym.cur || 'USD' }],
+      periods: [],
+      consensus: true,
+    };
+  }
+
   async function series(sym, q, fund, opt) {
     const years = (opt && opt.years) || 5;
     const freq = (opt && opt.freq) === 'w' ? 'w' : 'd';
@@ -766,6 +787,7 @@ const Live = (() => {
 
     let rows = [];
     let periods = [];
+    let consensusMode = false;   // 美股东财缺财报时用 TV 共识近似（见 consensusRep）
 
     if (sym.mkt === 'A' && sym.kind !== 'index') {
       const v = await valA(sym, years);
@@ -778,8 +800,13 @@ const Live = (() => {
       periods = (await reportsA(sym).catch(() => ({ periods: [] }))).periods;
     } else {
       const repP = sym.kind === 'index' ? Promise.resolve({ ttm: [], periods: [] })
-        : (sym.mkt === 'HK' ? reportsHK(sym) : reportsUS(sym, q));
+        : (sym.mkt === 'HK' ? reportsHK(sym) : reportsUS(sym, q).catch(e => {
+            const cr = consensusRep(sym, fund);
+            if (!cr) throw e;
+            return cr;
+          }));
       const [hist, repU] = await Promise.all([history(sym, q, freq, years), repP]);
+      consensusMode = !!repU.consensus;
       periods = repU.periods || [];
       const rates = await fx();
       const sharesUS = (sym.mkt === 'US' && fund && fund.mcap && fund.close) ? fund.mcap / fund.close : null;
@@ -889,7 +916,7 @@ const Live = (() => {
     });
 
     const hasFwd = !!(fund && ((fund.fyEps != null && fund.epsT > 0) || (fund.fyRev != null && fund.revT > 0)));
-    const out = { rows, meta: { kEps, kRev, hasFwd, years, freq }, periods };
+    const out = { rows, meta: { kEps, kRev, hasFwd, years, freq, consensus: consensusMode }, periods };
     seriesCache[ck] = { t: Date.now(), v: out };
     return out;
   }

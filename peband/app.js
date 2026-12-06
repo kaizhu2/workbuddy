@@ -540,6 +540,9 @@ function renderBandLegend(isIndex, b) {
   const sigTxt = S.sigma && b.z != null
     ? `<span style="color:#a3322b">μ±σ ${fmtM(b.sigma.lower)}~${fmtM(b.sigma.upper)}${u} · 当前 ${b.z >= 0 ? '+' : ''}${b.z.toFixed(2)}σ</span>`
     : '';
+  const consTxt = (!isIndex && S.meta && S.meta.consensus)
+    ? ` <span style="color:#a3322b" title="东财无该股财报：估值分母为当前 TradingView 一致预期的近似值，历史带只反映价格变化、不含财报台阶">共识近似</span>`
+    : '';
   box.innerHTML = `
     <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
     ${isIndex ? '' : '<span><i style="background:#2b5f8a"></i>股价（左轴）</span>'}
@@ -547,7 +550,7 @@ function renderBandLegend(isIndex, b) {
     <span>P50 ${fmtM(b.bands.p50)}${u}</span><span>P25 ${fmtM(b.bands.p25)}${u}</span>
     <span>P10 ${fmtM(b.bands.p10)}${u}</span>
     ${sigTxt}
-    <span style="color:#9aa4ae">${b.n} 个${S.freq === 'w' ? '周' : '交易日'}</span>`;
+    <span style="color:#9aa4ae">${b.n} 个${S.freq === 'w' ? '周' : '交易日'}</span>${consTxt}`;
 }
 
 function whyNotMetric() {
