@@ -54,11 +54,23 @@ def fetch(code, end):
                 hit = row
                 break
     if not hit:
+        # 次新基金（上市未满一季）无季报，回退到《上市交易公告书》披露日
+        for t in (0, 1):
+            try:
+                r2 = S.get('https://api.fund.eastmoney.com/f10/JJGG',
+                           params={'fundCode': code, 'pageIndex': 1, 'pageSize': 50, 'type': t}, timeout=20)
+                rows2 = (r2.json() or {}).get('Data') or []
+            except Exception:
+                continue
+            for row in rows2:
+                ti = row.get('TITLE') or ''
+                if '上市交易公告书' in ti:
+                    return {'pub': row['PUBLISHDATEDesc'], 'title': ti}
         return None
     return {'pub': hit['PUBLISHDATEDesc'], 'title': hit['TITLE']}
 
 
-todo = [f for f in funds if f['code'] not in cache]
+todo = [f for f in funds if not (cache.get(f['code']) or {}).get('pub')]
 print('funds:', len(funds), 'cached:', len(cache), 'todo:', len(todo), flush=True)
 done = 0
 with cf.ThreadPoolExecutor(max_workers=8) as ex:

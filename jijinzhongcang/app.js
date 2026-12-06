@@ -469,14 +469,19 @@
   RENDER.stk = function () { renderStocks(); };
   RENDER.hk = function () { renderHk(); };
 
-  function headTh(k, t, n, sort) {
-    return '<th class="s ' + (sort.k === k ? (sort.d === 1 ? 'asc' : 'desc') : '') + '" data-k="' + k + '">' + t + (n ? '<br><span style="font-weight:400">' + n + '</span>' : '') + '</th>';
+  function headTh(k, t, n, sort, tip) {
+    return '<th class="s ' + (sort.k === k ? (sort.d === 1 ? 'asc' : 'desc') : '') + '" data-k="' + k + '"' + (tip ? ' title="' + tip + '"' : '') + '>' + t + (n ? '<br><span style="font-weight:400">' + n + '</span>' : '') + '</th>';
   }
   function bindSort(tblId, handler) {
     var el = $(tblId); if (!el) return;
     Array.prototype.forEach.call(el.querySelectorAll('th.s'), function (e) {
       e.addEventListener('click', function () { handler(e.getAttribute('data-k')); });
     });
+  }
+  function pubCell(f) {
+    if (!f.pub) return '—';
+    var star = (f.pubtitle || '').indexOf('上市交易公告书') >= 0 ? '<sup style="color:var(--ink3)">*</sup>' : '';
+    return esc(f.pub) + star;
   }
   function fundRows() {
     var st = stars();
@@ -510,7 +515,7 @@
     if ($('fundCount')) $('fundCount').textContent = '共 ' + list.length + ' 只 · 星标 ' + Object.keys(st).length + ' 只';
     var head = '<thead><tr><th style="width:36px">★</th>' + headTh('name', '基金名称', '', fundSort) +
       headTh('scale', '当前规模', '亿元', fundSort) + headTh('hk', '港股%', '', fundSort) +
-      headTh('updated', '报告期', '', fundSort) + headTh('pub', '更新时间', '', fundSort) +
+      headTh('updated', '报告期', '', fundSort) + headTh('pub', '更新时间', '季报公布日', fundSort, '基金最近一期定期报告（季报/中报/年报）的公布日期；带 * 为次新基金尚无季报，取《上市交易公告书》披露日') +
       headTh('mv', '重仓市值', '亿元', fundSort) + headTh('pos', '前10仓位', '%', fundSort) + '</tr></thead>';
     var items = list.map(function (f) {
       var hs = (f.quarters[L] || { h: [] }).h, ps = (f.quarters[P] || { h: [] }).h;
@@ -521,7 +526,7 @@
         '<div class="mut" style="font-size:10.5px">' + f.code + ' · ' + esc(f.type) + '</div></td>' +
         '<td>' + (f.scale ? fmt(f.scale, 1) : '—') + '</td><td>' + (f.hk ? fmt(f.hk, 1) : '—') + '</td>' +
         '<td class="num">' + (f.updated || '—') + '</td>' +
-        '<td class="num">' + (f.pub || '—') + '</td><td>' + fmt(yi(mv), 1) + '</td>' +
+        '<td class="num" title="' + esc(f.pubtitle || '') + '">' + pubCell(f) + '</td><td>' + fmt(yi(mv), 1) + '</td>' +
         '<td>' + fmt(pos, 1) + (ps.length ? '<br><span class="delta ' + cls(pos - ppos) + '">' + sgn(pos - ppos, 1) + '</span>' : '') + '</td></tr>';
       var out = [{ html: html, always: !!openFunds[f.code] }];
       if (openFunds[f.code]) out.push({ html: fundDetail(f), always: true });

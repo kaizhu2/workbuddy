@@ -139,12 +139,15 @@ def batch_quotes(prefixed_codes):
     return out
 
 # ---------- 定期报告公布日期（更新时间） ----------
-def report_pubdate(code,end=None):
-    """返回最新定期报告（季报/中报/年报）的公布日期 YYYY-MM-DD。"""
-    s=http_get(f'https://api.fund.eastmoney.com/f10/JJGG?fundCode={code}&pageIndex=1&pageSize=30&type=3')
-    if not s:return None
-    obj=_json_after(s,'{')
-    rows=(obj or {}).get('Data') or []
+def report_pubinfo(code,end=None):
+    """返回最新定期报告（季报/中报/年报）的公布日期与标题。
+    次新基金（上市未满一季、尚无季报）回退到《上市交易公告书》的披露日，
+    因为其持仓数据本就来自该公告书。"""
+    def rows_of(t):
+        s=http_get(f'https://api.fund.eastmoney.com/f10/JJGG?fundCode={code}&pageIndex=1&pageSize=50&type={t}')
+        if not s:return []
+        return ((_json_after(s,'{') or {}).get('Data') or [])
+    rows=rows_of(3)
     toks=[]
     if end and len(end)>=7:
         y=int(end[:4]);q=(int(end[5:7])-1)//3+1
@@ -159,7 +162,18 @@ def report_pubdate(code,end=None):
         for r in rows:
             t=r.get('TITLE') or ''
             if '季度报告' in t or '中期报告' in t or '年度报告' in t:hit=r;break
-    return hit.get('PUBLISHDATEDesc') if hit else None
+    if hit:return {'pub':hit.get('PUBLISHDATEDesc'),'title':hit.get('TITLE') or ''}
+    for t in (0,1):
+        for r in rows_of(t):
+            ti=r.get('TITLE') or ''
+            if '上市交易公告书' in ti:
+                return {'pub':r.get('PUBLISHDATEDesc'),'title':ti}
+    return None
+
+def report_pubdate(code,end=None):
+    """返回最新定期报告（季报/中报/年报）的公布日期 YYYY-MM-DD。"""
+    v=report_pubinfo(code,end)
+    return v.get('pub') if v else None
 
 # ---------- skill (two-part composite, same as 13F) ----------
 HOLD_W=0.5;TRADE_W=0.5;HALF=4.0;MIN_Q=6;MIN_COV=10.0
