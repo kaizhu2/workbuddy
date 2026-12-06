@@ -175,13 +175,42 @@ function render() {
   }));
 }
 
+/* 带缓存破坏 + 重试的加载：避免浏览器/CDN 缓存旧版 sector.json 导致结构不匹配或偶发失败 */
+async function loadData() {
+  const urls = [
+    'sector.json?t=' + Date.now(),
+    'sector.json',
+  ];
+  let lastErr = null;
+  for (const url of urls) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      // 结构校验：新版数据应有 sectors[].markets
+      if (!j || !Array.isArray(j.sectors) || !j.sectors[0] || !j.sectors[0].markets) {
+        throw new Error('数据格式异常');
+      }
+      return j;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('未知错误');
+}
+
 async function init() {
   try {
-    const r = await fetch('sector.json');
-    DATA = await r.json();
+    DATA = await loadData();
     render();
   } catch (e) {
-    $('#secList').innerHTML = `<div class="load-err">数据加载失败：${esc(e.message)}。请刷新重试。</div>`;
+    $('#secList').innerHTML = `<div class="load-err">
+      数据加载失败：${esc(e.message)}。<br>请点击重试或强制刷新（Ctrl/Cmd + F5）清除缓存。
+      <div style="margin-top:12px"><button id="retryBtn" style="padding:7px 18px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;font-weight:600">重试加载</button></div>
+    </div>`;
+    const btn = $('#retryBtn');
+    if (btn) btn.addEventListener('click', () => {
+      $('#secList').innerHTML = '<div class="load-err">正在重新加载…</div>';
+      init();
+    });
   }
 }
 init();
