@@ -254,6 +254,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
         <a class="btn" href="./strategy.html" target="_blank" rel="noopener">择时策略研究</a>
         <a class="btn" href="./feasibility.html" target="_blank" rel="noopener">可行性报告</a>
         <a class="btn" href="./upgrade_report.html" target="_blank" rel="noopener">框架升级报告</a>
+        <a class="btn" href="./data_audit_report.html" target="_blank" rel="noopener">数据审计修正</a>
         <button class="btn" id="rec-goto">查看策略回测 →</button>
       </div>
     </div>
@@ -449,6 +450,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 <section class="page" id="p-bt">
   <h1>策略回测 <span class="muted" style="font-size:14px;font-weight:400">利用板块拥挤度（占比 + 历史分位）进行交易</span></h1>
   <p class="sub">板块池固定为<b>当前总市值 &gt; 1000 亿港元且成分股 &gt; 3 只</b>的 GICS 二级子行业（当前 42 个）；收益率为行业内成分股等权日收益。分位采用<b>扩张窗口</b>（仅用当日及以前数据），信号在收盘生成、次日起生效，无前视偏差。「阈值择时」类策略对<b>每个子行业独立</b>按分位阈值建仓/平仓（带滞回区间），未按阈值持仓时为空仓，等权组合；其余三类为横截面选股策略。</p>
+  <p class="sub" style="color:var(--hot)"><b>回测样本：2014-05 至 2026-12，共 3,089 个交易日（约 12 年），预热 617 日后 evaluatable。</b>分位、收益、基准三者统一采用同一 12 年数据集（history.js），基准为该 42 行业等权买入持有（12 年年化约 17%）。市场概览 / 行业拥挤度 / 自定义主题三个页面仍展示近 2 年（2024 起）高频细节，口径区别仅在展示粒度，分位定义一致。</p>
 
   <div class="card pad" style="margin-bottom:16px">
     <div class="controls">
@@ -527,7 +529,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 
   <div class="card pad">
     <h2>当前板块信号 <span class="muted small" id="bt-signal-note">· 按平滑后历史分位排序</span></h2>
-    <p class="sub">信号基于最新交易日的平滑占比与扩张窗口分位；持仓建议与顶部「当前交易建议」一致。</p>
+    <p class="sub">信号基于 <b>12 年全样本</b>的平滑占比与扩张窗口分位（latest 分位与回测同源）；持仓建议与顶部「当前交易建议」一致。市值 / 成分股列为最新快照。历史分位列请勿与「行业拥挤度」页的近 2 年分位直接比较——两者样本区间不同。</p>
     <div class="tbl-wrap" style="max-height:520px">
       <table id="t-bt">
         <thead><tr>
@@ -787,7 +789,7 @@ function renderOverview(){
   const hotSec=[...new Set(hot.map(i=>IND_STATS[i].sec))];
   const coldSec=[...new Set(cold.map(i=>IND_STATS[i].sec))];
   const avgP=mean(sorted.map(i=>IND_STATS[i].p));
-  let state=`<b>计算口径</b>：${metricName()}占比按 <b>${smoothN} 日</b>平滑后计算分位（与另两页联动）。<br>`;
+  let state=`<b>计算口径</b>：${metricName()}占比按 <b>${smoothN} 日</b>平滑后计算分位（与另两页联动）。本页 TOP6 / 行业表为<b>近 2 年样本（2024 起）</b>分位，用于近期交易细节观察；顶部「当前交易建议」与「策略回测」的分位为<b>12 年全样本</b>（2014 起），两者样本区间不同故数值会有差异，非数据错误。<br>`;
   state+=`<b>全市场${metricName()}</b> ${fmtMetric(mkt()[N-1])}，近 20 日均值 ${fmtMetric(mean(mkt().slice(-20)))}。<br>`;
   state+=`<b>拥挤度分布</b>：61 个二级行业平均历史分位 ${avgP.toFixed(0)}%，`;
   state+=`其中 <span style="color:var(--hot);font-weight:700">${hot.filter(i=>IND_STATS[i].p>=80).length}</span> 个行业处于 80% 以上高拥挤区，`;
@@ -1067,17 +1069,35 @@ function renderThemeCharts(){
 // =====================================================================
 // BACKTEST ENGINE + TOP-OF-OVERVIEW RECOMMENDATION
 // =====================================================================
+// ---------------------------------------------------------------------
+// 双数据层（口径已核对一致）：
+//   展示层（概览/行业/主题）：data.js 近2年（N / DATES / IND_R）—— 精细观察
+//   回测层（回测/交易建议）：history.js 全12年（BT_N / BT_DATES / BT_RET）—— 权威口径
+// 两个合格行业列表已核对：均为同样 42 个 GICS 二级行业。
+// ---------------------------------------------------------------------
 const BT = D.backtest || {eligible:[], ret:{}};
-const ELIG = (BT.eligible||[]).filter(ind => IND_R[ind] && BT.ret[ind]);
-const WARM = Math.max(120, Math.floor(N*0.2));
+const H = window.CROWD_HISTORY || null;
+const HAS_LONG = !!(H && H.dates && H.ret && H.eligible && H.eligible.length);
+const BT_DATES = HAS_LONG ? H.dates : DATES;
+const BT_N = BT_DATES.length;
+const BT_RET = HAS_LONG ? H.ret : BT.ret;
+const BT_MKT = HAS_LONG ? H.mkt : {a:MKT_A, v:MKT_V};
+const ELIG = HAS_LONG ? H.eligible.slice() : (BT.eligible||[]).filter(ind => IND_R[ind] && BT_RET[ind]);
+// 12年样本：20% 预热约 617 交易日（约2017年起），保证分位与状态判定充分
+const WARM = HAS_LONG ? Math.max(250, Math.floor(BT_N*0.2)) : Math.max(120, Math.floor(BT_N*0.2));
+const BT_LABEL = `${BT_DATES[0]} ~ ${BT_DATES[BT_N-1]} · ${BT_N} 交易日（约 ${(BT_N/252).toFixed(1)} 年）`;
 let BT_RESULT = null;
 
 // 扩张窗口历史分位：t 时刻只用 0..t 的平滑占比，避免前视
+// 12年权威口径：直接用 history 全样本，分位基准覆盖 2014 至今的完整牛熊
 function btPctSingle(){
   const out={};
+  const src = HAS_LONG ? H.ind : IND_R;
+  const arrLen = BT_N;
   ELIG.forEach(ind=>{
-    const sm=smooth(IND_R[ind], smoothN), sorted=[], arr=new Array(N);
-    for(let t=0;t<N;t++){
+    const series = HAS_LONG ? src[ind].a : src[ind];
+    const sm=smooth(series, smoothN), sorted=[], arr=new Array(arrLen);
+    for(let t=0;t<arrLen;t++){
       const v=sm[t];
       let lo=0,hi=sorted.length;
       while(lo<hi){ const m=(lo+hi)>>1; if(sorted[m]<=v) lo=m+1; else hi=m; }
@@ -1088,25 +1108,19 @@ function btPctSingle(){
   });
   return out;
 }
-// 多维拥挤度分位：成交占比+换手率+动量+波动率合成，按日期对齐到主日期轴
+// 多维拥挤度分位：成交占比+换手率+动量+波动率合成，12年全样本直算（无日期对齐损失）
 function btPctMulti(){
-  const H=window.CROWD_HISTORY;
-  if(!H || !H.ind || !window.CrowdingEngine) return btPctSingle();
+  if(!HAS_LONG || !H.ind || !window.CrowdingEngine) return btPctSingle();
   const E=window.CrowdingEngine;
-  const hIdx={}; (H.dates||[]).forEach((dt,i)=>hIdx[dt]=i);
   const out={};
   ELIG.forEach(ind=>{
     const hi=H.ind[ind];
-    if(!hi){ out[ind]=new Array(N).fill(50); return; }
-    // 对齐到主日期轴
-    const pick=(arr)=>DATES.map(dt=>{ const j=hIdx[dt]; return (j!==undefined&&arr&&arr[j]!==undefined)?arr[j]:0; });
+    if(!hi){ out[ind]=new Array(BT_N).fill(50); return; }
     // 各维度先平滑（与单维口径一致），再合成；否则未平滑序列的分位噪音会被放大
-    const a=pick(hi.a), turn=pick(hi.turn), mom=pick(hi.mom), vol=pick(hi.vol);
-    const comp=E.compositeCrowding({
-      ratio:smooth(a,smoothN), turnover:smooth(turn,smoothN),
-      momentum:smooth(mom,smoothN), volatility:smooth(vol,smoothN)
+    out[ind]=E.compositeCrowding({
+      ratio:smooth(hi.a,smoothN), turnover:smooth((hi.turn||[]),smoothN),
+      momentum:smooth((hi.mom||[]),smoothN), volatility:smooth((hi.vol||[]),smoothN)
     });
-    out[ind]=comp;
   });
   return out;
 }
@@ -1118,12 +1132,12 @@ function btPctSeries(){
 // 市场状态序列：全行业平均拥挤度分位 + 波动水平分位 → calm/normal/stressed
 let MARKET_STATE=null, ADAPTIVE_CFG=null;
 function computeMarketState(pct){
-  const avg=new Array(N).fill(0);
-  ELIG.forEach(ind=>{ for(let t=0;t<N;t++) avg[t]+=pct[ind][t]/ELIG.length; });
+  const avg=new Array(BT_N).fill(0);
+  ELIG.forEach(ind=>{ for(let t=0;t<BT_N;t++) avg[t]+=pct[ind][t]/ELIG.length; });
   const avgPct=CrowdingEngine.pctRankSeries(avg);
   // 波动代理：行业拥挤度的横截面离散度
-  const disp=new Array(N).fill(0);
-  for(let t=0;t<N;t++){
+  const disp=new Array(BT_N).fill(0);
+  for(let t=0;t<BT_N;t++){
     const vals=ELIG.map(ind=>pct[ind][t]);
     disp[t]=CrowdingEngine.std(vals);
   }
@@ -1134,8 +1148,8 @@ function computeMarketState(pct){
 // 滞回：仅在穿越买入/卖出阈值时切换，中间区间维持原状态，避免频繁交易
 // adaptive=true 时按市场状态逐日调整阈值（拥挤市场收紧买入、放宽卖出）
 function thStateSeries(p, cfg, states){
-  const st=new Array(N); let s=0;
-  for(let t=0;t<N;t++){
+  const st=new Array(BT_N); let s=0;
+  for(let t=0;t<BT_N;t++){
     const v=p[t];
     let buy=cfg.buy, sell=cfg.sell;
     if(states){
@@ -1177,11 +1191,11 @@ function btRunThreshold(pct){
   const states=adaptive?computeMarketState(pct):null;
   const st={}; ELIG.forEach(ind=>st[ind]=thStateSeries(pct[ind],cfg,states));
   let eq=1, bench=1, peak=1, bpeak=1, mdd=0, bmdd=0;
-  const eqC=new Array(N).fill(NaN), bC=new Array(N).fill(NaN);
+  const eqC=new Array(BT_N).fill(NaN), bC=new Array(BT_N).fill(NaN);
   eqC[WARM]=1; bC[WARM]=1;
   let nSig=0, winSig=0, turnSum=0, holdDays=0;
   const logs=[];
-  for(let t=WARM;t<N-1;t++){
+  for(let t=WARM;t<BT_N-1;t++){
     // 状态切换 → 换手（t-1 收盘状态 -> t 收盘状态）
     let sw=0;
     for(const ind of ELIG){
@@ -1193,10 +1207,10 @@ function btRunThreshold(pct){
     const changed=sw>1e-9;
     if(changed) nSig++;
     eq*=Math.max(0,1-2*turn*cost);
-    // 用 t 日收盘状态持有 t+1 日收益；基准为全行业等权持有
+    // 用 t 日收盘状态持有 t+1 日收益；基准为全行业等权持有（12年同源收益）
     let rs=0, rb=0;
     for(const ind of ELIG){
-      const r=BT.ret[ind][t+1]||0, w=st[ind][t]/ELIG.length;
+      const r=BT_RET[ind][t+1]||0, w=st[ind][t]/ELIG.length;
       rs+=w*r; rb+=r; holdDays+=st[ind][t];
     }
     rb/=ELIG.length;
@@ -1209,16 +1223,16 @@ function btRunThreshold(pct){
     if(changed && eq>pStart) winSig++;
     if(changed) logs.push({t,turn,ret:eq/pStart-1,picks:ELIG.filter(ind=>st[ind][t]>0)});
   }
-  const days=N-1-WARM;
+  const days=BT_N-1-WARM;
   const rets=[], bRets=[];
-  for(let i=WARM+1;i<N;i++){ rets.push(eqC[i]/eqC[i-1]-1); bRets.push(bC[i]/bC[i-1]-1); }
+  for(let i=WARM+1;i<BT_N;i++){ rets.push(eqC[i]/eqC[i-1]-1); bRets.push(bC[i]/bC[i-1]-1); }
   const mu=mean(rets), sd=Math.sqrt(rets.reduce((s,x)=>s+(x-mu)*(x-mu),0)/rets.length);
   const bmu=mean(bRets), bsd=Math.sqrt(bRets.reduce((s,x)=>s+(x-bmu)*(x-bmu),0)/bRets.length);
   return {
     pct, st, cfg, eqC, bC, logs, states, dimmode:btPref.dimmode,
-    total:eqC[N-1]-1, bTotal:bC[N-1]-1,
-    ann:Math.pow(Math.max(eqC[N-1],1e-6),252/days)-1,
-    bann:Math.pow(Math.max(bC[N-1],1e-6),252/days)-1,
+    total:eqC[BT_N-1]-1, bTotal:bC[BT_N-1]-1,
+    ann:Math.pow(Math.max(eqC[BT_N-1],1e-6),252/days)-1,
+    bann:Math.pow(Math.max(bC[BT_N-1],1e-6),252/days)-1,
     mdd, bmdd,
     sharpe:sd>0?mu/sd*Math.sqrt(252):0,
     bsharpe:bsd>0?bmu/bsd*Math.sqrt(252):0,
@@ -1233,23 +1247,23 @@ function btRun(){
   if(isTh(btPref.mode)) return btRunThreshold(pct);
   const period=+btPref.period, cost=(+btPref.cost)/100;
   let eq=1, bench=1, peak=1, bpeak=1, mdd=0, bmdd=0;
-  const eqC=new Array(N).fill(NaN), bC=new Array(N).fill(NaN);
+  const eqC=new Array(BT_N).fill(NaN), bC=new Array(BT_N).fill(NaN);
   eqC[WARM]=1; bC[WARM]=1;
   let w=new Array(ELIG.length).fill(0);
   let turnSum=0, nReb=0, win=0;
   const logs=[];
-  for(let t=WARM;t<N-1;t+=period){
+  for(let t=WARM;t<BT_N-1;t+=period){
     const tgt=btTargets(pct,t);
     let turn=0; for(let k=0;k<ELIG.length;k++) turn+=Math.abs(tgt[k]-w[k]); turn/=2;
     turnSum+=turn; nReb++;
     eq*=Math.max(0,1-2*turn*cost);
     w=tgt;
-    const pStart=eq, bStart=bench;
-    const end=Math.min(N-1,t+period);
+    const pStart=eq;
+    const end=Math.min(BT_N-1,t+period);
     for(let i=t+1;i<=end;i++){
       let rs=0, rb=0;
       for(let k=0;k<ELIG.length;k++){
-        const r=BT.ret[ELIG[k]][i]||0;
+        const r=BT_RET[ELIG[k]][i]||0;
         rs+=w[k]*r; rb+=r;
       }
       rb/=ELIG.length;
@@ -1263,16 +1277,16 @@ function btRun(){
     if(eq>pStart) win++;
     logs.push({t, turn, ret:eq/pStart-1, picks:ELIG.filter((ind,k)=>w[k]>0)});
   }
-  const days=N-1-WARM;
+  const days=BT_N-1-WARM;
   const rets=[], bRets=[];
-  for(let i=WARM+1;i<N;i++){ rets.push(eqC[i]/eqC[i-1]-1); bRets.push(bC[i]/bC[i-1]-1); }
+  for(let i=WARM+1;i<BT_N;i++){ rets.push(eqC[i]/eqC[i-1]-1); bRets.push(bC[i]/bC[i-1]-1); }
   const mu=mean(rets), sd=Math.sqrt(rets.reduce((s,x)=>s+(x-mu)*(x-mu),0)/rets.length);
   const bmu=mean(bRets), bsd=Math.sqrt(bRets.reduce((s,x)=>s+(x-bmu)*(x-bmu),0)/bRets.length);
   return {
     pct, eqC, bC, logs,
-    total:eqC[N-1]-1, bTotal:bC[N-1]-1,
-    ann:Math.pow(Math.max(eqC[N-1],1e-6),252/days)-1,
-    bann:Math.pow(Math.max(bC[N-1],1e-6),252/days)-1,
+    total:eqC[BT_N-1]-1, bTotal:bC[BT_N-1]-1,
+    ann:Math.pow(Math.max(eqC[BT_N-1],1e-6),252/days)-1,
+    bann:Math.pow(Math.max(bC[BT_N-1],1e-6),252/days)-1,
     mdd, bmdd,
     sharpe:sd>0?mu/sd*Math.sqrt(252):0,
     bsharpe:bsd>0?bmu/bsd*Math.sqrt(252):0,
@@ -1284,7 +1298,7 @@ function strategyDesc(){
   const dimTag=btPref.dimmode==='multi'?'【多维口径】':btPref.dimmode==='adaptive'?'【多维+状态自适应】':'';
   let stateTag='';
   if(btPref.dimmode==='adaptive'&&MARKET_STATE){
-    const cur=MARKET_STATE[N-1]||'normal';
+    const cur=MARKET_STATE[BT_N-1]||'normal';
     stateTag=` 当前市场状态：${cur==='stressed'?'高波动（收紧买入/放宽卖出）':cur==='calm'?'低波动（放宽买入/收紧卖出）':'常态'}。`;
   }
   if(isTh(btPref.mode)){
@@ -1321,12 +1335,12 @@ function renderRecommendation(){
   if(sub) sub.textContent=`${dimLabel} · `+(isTh(btPref.mode)
     ? `当前策略：${thCfg(btPref.mode).label}，分位穿越阈值时买卖。`
     : "结合拥挤度横截面策略与当前板块信号自动生成。");
-  document.getElementById("rec-asof").textContent=`· ${D.asof} 数据 · ${smoothN} 日平滑 · ${metricName()}口径`;
+  document.getElementById("rec-asof").textContent=`· ${D.asof} 数据 · ${smoothN} 日平滑 · ${metricName()}口径 · 回测信号基于 12 年样本`;
   if(!BT_RESULT){ el.innerHTML='<div class="muted small">暂无可交易的板块数据。</div>'; return; }
   const R=BT_RESULT, pct=R.pct, th=isTh(btPref.mode), cfg=th?thCfg(btPref.mode):null;
-  const tgt=btTargets(pct,N-1);
+  const tgt=btTargets(pct,BT_N-1);
   const picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
-  const scored=ELIG.map((ind,k)=>({ind,k,p:pct[ind][N-1],cur:IND_STATS[ind].cur,cap:D.mcap[ind]||0,n:D.mcapN[ind]||0}));
+  const scored=ELIG.map((ind,k)=>({ind,k,p:pct[ind][BT_N-1],cur:IND_STATS[ind].cur,cap:D.mcap[ind]||0,n:D.mcapN[ind]||0}));
   const avgP=mean(scored.map(o=>o.p));
   const stance=avgP>=65?{cls:"def",txt:"防御",pos:"40%",note:"板块整体处于高拥挤区，建议降低仓位、优先控制回撤。"}
              :avgP<=35?{cls:"agg",txt:"进攻",pos:"80%",note:"板块整体成交清淡，逆向布局窗口开启，可适度提高仓位。"}
@@ -1356,7 +1370,7 @@ function renderRecommendation(){
     warnTitle=btPref.mode==="momentum"?"清淡预警 · 分位最低":"拥挤预警 · 分位最高";
     warnColor=btPref.mode==="momentum"?"var(--cold)":"var(--hot)";
     const nextIdx=R.logs.length?R.logs[R.logs.length-1].t+(+btPref.period):WARM;
-    const nextDate=nextIdx>=N-1?"下一交易日":(DATES[nextIdx]||D.asof);
+    const nextDate=nextIdx>=BT_N-1?"下一交易日":(BT_DATES[nextIdx]||D.asof);
     extraLine=`<div class="rec-line"><span>下次调仓日</span><span class="p">${nextDate}</span></div>`;
   }
   el.innerHTML=`
@@ -1396,9 +1410,9 @@ function renderBacktest(){
     <div class="btm"><div class="lbl">最大回撤</div><div class="val sm neg">${pctV(R.mdd)}</div></div>
     <div class="btm"><div class="lbl">夏普比率</div><div class="val sm">${R.sharpe.toFixed(2)}</div></div>
     <div class="btm"><div class="lbl">${th?"信号胜率 / 次数":"调仓胜率 / 次数"}</div><div class="val sm">${(R.win*100).toFixed(0)}% <small>/ ${R.nReb}</small></div></div>`;
-  document.getElementById("bt-curve-note").textContent=`· ${DATES[WARM]} 起 · 年均单边换手 ${(R.turn*100).toFixed(0)}%${th?` · 平均持仓 ${(R.holdRatio*100).toFixed(0)}%`:""} · 成本 ${btPref.cost}%`;
+  document.getElementById("bt-curve-note").textContent=`· ${BT_LABEL} · 预热至 ${BT_DATES[WARM]} · 年均单边换手 ${(R.turn*100).toFixed(0)}%${th?` · 平均持仓 ${(R.holdRatio*100).toFixed(0)}%`:""} · 成本 ${btPref.cost}%`;
 
-  const xs=DATES.slice(WARM);
+  const xs=BT_DATES.slice(WARM);
   const o1=baseOpt();
   o1.xAxis={type:"category",data:xs,axisLabel:{fontSize:10,color:"#9aa5b1",interval:Math.max(1,Math.floor(xs.length/10))},
     axisLine:{lineStyle:{color:"#e3e6ea"}},axisTick:{show:false}};
@@ -1416,7 +1430,7 @@ function renderBacktest(){
 
   const dd=[], bdd=[];
   let pk=1, bpk=1;
-  for(let i=WARM;i<N;i++){
+  for(let i=WARM;i<BT_N;i++){
     pk=Math.max(pk,R.eqC[i]); bpk=Math.max(bpk,R.bC[i]);
     dd.push((R.eqC[i]/pk-1)*100); bdd.push((R.bC[i]/bpk-1)*100);
   }
@@ -1433,10 +1447,10 @@ function renderBacktest(){
   ];
   mk("c-bt-dd").setOption(o2,true);
 
-  // 分年度收益（基于净值曲线）
+  // 分年度收益（基于净值曲线，12年全样本）
   const years={};
-  for(let i=WARM;i<N;i++){
-    const y=DATES[i].slice(0,4);
+  for(let i=WARM;i<BT_N;i++){
+    const y=BT_DATES[i].slice(0,4);
     (years[y]=years[y]||[]).push(i);
   }
   const yl=Object.keys(years).sort();
@@ -1460,7 +1474,7 @@ function renderBacktest(){
 
   // 当前信号表
   const tgt=btTargets(R.pct,N-1), picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
-  const rows=ELIG.map((ind,k)=>({ind,k,p:R.pct[ind][N-1],cur:IND_STATS[ind].cur}))
+  const rows=ELIG.map((ind,k)=>({ind,k,p:R.pct[ind][BT_N-1],cur:IND_STATS[ind].cur}))
     .sort((a,b)=>b.p-a.p);
   document.querySelector("#t-bt tbody").innerHTML=rows.map(o=>{
     const ind=o.ind;

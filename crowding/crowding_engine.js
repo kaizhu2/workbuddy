@@ -153,6 +153,20 @@
       return this.inUniverse(code) ? this.data.universe[code][1] : null;
     }
 
+    // 数据元信息：供外部项目判断口径与可用区间
+    meta(){
+      const dates = this.seriesDates();
+      return {
+        stockDays: dates.length,
+        start: dates[0] || null,
+        end: dates[dates.length-1] || null,
+        years: dates.length ? +(dates.length/252).toFixed(1) : 0,
+        nStocks: (this.apiData && this.apiData.ratio) ? Object.keys(this.apiData.ratio).length : 0,
+        industryDays: (this.history && this.history.dates) ? this.history.dates.length : 0,
+        scale: (this.apiData && this.apiData.scale) || 1
+      };
+    }
+
     // 个股成交占比序列 = 个股成交额 / 全市场成交额
     // 注意：现有 data.js 仅存行业级成交，个股级成交来自 derived.mcapStock 的当日值；
     //       若需完整个股历史，请加载 api-data.js（由 build_api_data.py 生成）
@@ -166,17 +180,23 @@
       return this._cache[key] = s ? s.map(v=>v/scale) : null;
     }
 
-    // 个股拥挤度历史：返回 [{date, score}] 或纯数值数组
+    // 返回该接口覆盖的日期轴：优先 12 年 api-data.js，回退 data.js（近2年）
+    seriesDates(){
+      if(this.apiData && this.apiData.dates && this.apiData.dates.length) return this.apiData.dates;
+      if(this.history && this.history.dates && this.history.dates.length) return this.history.dates;
+      return (this.data && this.data.dates) || [];
+    }
+
+    // 个股拥挤度历史：返回 [{date, score}] 或纯数值数组（12年全样本）
     stockSeries(code, opts){
       opts = opts || {};
-      const dim = opts.dim || 'ratio';
       const sn = opts.smooth || 10;
       const asObjects = !!opts.objects;
       const raw = this.stockRatioSeries(code);
       if(!raw) return null;
       const sm = smooth(raw, sn);
       const pct = pctRankSeries(sm);
-      const dates = (this.data && this.data.dates) || [];
+      const dates = this.seriesDates();
       if(asObjects) return pct.map((v,i)=>({date:dates[i]||null, score:Math.round(v*10)/10}));
       return pct.map(v=>Math.round(v*10)/10);
     }
