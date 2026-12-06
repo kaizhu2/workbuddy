@@ -355,8 +355,22 @@ const Live = (() => {
     const rows = Array.from(byEnd.values()).sort((a, b) => a.date - b.date);
     const ann = rows.filter(r => r.L >= 11);
     // 起始日等于某个财年起点 = 累计口径（港股全部如此，美股 001 也是）；否则是美股的单季行（007）
-    const fyStarts = new Set(ann.map(a => iso(a.start)));
-    const isCum = r => fyStarts.has(iso(r.start));
+    const fyStartDates = ann.map(a => a.start).sort((a, b) => a - b);
+    // 当前财年（最新年报之后）还没有年报行，它的财年起点不在上面集合里——
+    // 用「晚于最新年报的行」的最早 start 推断补上。否则当前财年的中报/三季报
+    // 会被误判为单季，退化到年化近似（腾讯 2026 中报 TTM 曾被年化成 218B，真实 235B）
+    const lastAnn = ann.reduce((a, b) => (!a || b.date > a.date) ? b : a, null);
+    if (lastAnn) {
+      const newer = rows.filter(x => x.date > lastAnn.date && x.v != null);
+      if (newer.length) {
+        const curStart = newer.reduce((m, x) => (x.start < m ? x.start : m), newer[0].start);
+        fyStartDates.push(curStart);
+      }
+    }
+    // 财年起点判定用 ±10 天模糊匹配：东财的美股财年起点有时差一天
+    // （NVDA FY20Q1 start=2019-01-29，财年起点却是 2019-01-28），精确匹配会让
+    // Q1 行误判为「非累计」，退化到年化近似，PE band 上出现 ±65% 的假跳变
+    const isCum = r => r.L >= 11 || fyStartDates.some(s => Math.abs(s - r.start) < 10 * DAY);
 
     const out = new Map();
     rows.forEach(r => {
@@ -369,9 +383,19 @@ const Live = (() => {
       if (!isCum(r)) {
         const q = rows.filter(x => x.L < 4 && x.v != null && x.date <= r.date && !isCum(x))
           .sort((a, b) => b.date - a.date).slice(0, 4);
-        out.set(iso(r.date), (q.length === 4 && (r.date - q[3].date) / DAY < 400)
-          ? q.reduce((s, x) => s + x.v, 0)
-          : r.v * 12 / r.L);
+        if (q.length === 4 && (r.date - q[3].date) / DAY < 400) {
+          out.set(iso(r.date), q.reduce((s, x) => s + x.v, 0));
+          return;
+        }
+        // 东财早期常缺单季行，凑不满 4 个时先试「最近年报 + 本季 − 去年同季」；
+        // 直接年化（×12/L）会让该期 TTM 偏离 60%+（NVDA FY20Q1 曾被年化成 1.45B，
+        // 真实约 3.6B，PE band 上出现 -65%/+89% 的假跳变），只在去年同季也缺时才用
+        const fy = ann.filter(a => a.v != null && a.date <= new Date(r.start.getTime() + 20 * DAY))
+          .sort((a, b) => b.date - a.date)[0];
+        const yag = new Date(r.date); yag.setUTCFullYear(yag.getUTCFullYear() - 1);
+        // 去年同季行不限累计/单季——财年起点的 Q1 行（L<4）本身就是单季值
+        const prevQ = rows.find(x => x.L < 4 && x.v != null && Math.abs((x.date - yag) / DAY) < 45);
+        out.set(iso(r.date), (fy && prevQ) ? fy.v + r.v - prevQ.v : r.v * 12 / r.L);
         return;
       }
 
@@ -479,7 +503,7 @@ const Live = (() => {
   const periodsOf = rows => attachYoY(labelPeriods(periodSeries(rows)));
 
   async function reportsHK(sym) {
-    const key = 'pb.rep3.' + sym.code;
+    const key = 'pb.rep4.' + sym.code;
     const hit = readLS(key, TTL.val);
     if (hit) return revive(hit);
     const secu = sym.hk5 + '.HK';
@@ -505,7 +529,10 @@ const Live = (() => {
     const proT = toTtm(rows.map(r => ({ ...r, date: r.end, v: r.profit })));
     const ttm = rows.map((r, i) => ({
       date: iso(r.end),
-      eff: effDate(r.end, 45),
+      // 东财港股无公告日字段，按披露惯例近似：年报（12月末年结）实际约 2.5 个月后发布，
+      // 期末+45 天会把年报台阶整体提前约 5 周（腾讯年报 eff 曾显示为 2 月中，实际 3 月中）；
+      // 中报 / 季报约 45 天内发布，维持 +45
+      eff: effDate(r.end, r.L >= 11 ? 75 : 45),
       np: proT[i] != null ? proT[i] : (r.epsGiven != null && r.shares ? r.epsGiven * r.shares : null),
       rev: revT[i], bps: r.bps, shares: r.shares, cur: r.cur,
     })).filter(r => r.np != null || r.bps != null);
@@ -526,11 +553,11 @@ const Live = (() => {
   }
 
   async function reportsUS(sym, q) {
-    const key = 'pb.rep3.' + sym.code;
+    const key = 'pb.rep4.' + sym.code;
     const hit = readLS(key, TTL.val);
     if (hit) return revive(hit);
     const secu = usSecu(sym, q);
-    const cols = 'REPORT_DATE,START_DATE,DATE_TYPE_CODE,BASIC_EPS,PARENT_HOLDER_NETPROFIT,OPERATE_INCOME,CURRENCY_ABBR';
+    const cols = 'REPORT_DATE,START_DATE,DATE_TYPE_CODE,NOTICE_DATE,BASIC_EPS,PARENT_HOLDER_NETPROFIT,OPERATE_INCOME,CURRENCY_ABBR';
     const url = `${EM}?reportName=RPT_USF10_FN_GMAININDICATOR&columns=${cols}`
       + `&filter=${encodeURIComponent(`(SECUCODE="${secu}")`)}`
       + `&pageNumber=1&pageSize=120&sortColumns=REPORT_DATE&sortTypes=-1`;
@@ -544,16 +571,41 @@ const Live = (() => {
         end, start, L: spanM(start, end) + 0.3,
         rev: num(r.OPERATE_INCOME), profit: num(r.PARENT_HOLDER_NETPROFIT),
         cum: num(r.BASIC_EPS), cur: r.CURRENCY_ABBR || 'USD',
+        notice: D(r.NOTICE_DATE),
       };
     }).filter(Boolean);
 
     const revT = toTtm(rows.map(r => ({ ...r, date: r.end, v: r.rev })));
     const proT = toTtm(rows.map(r => ({ ...r, date: r.end, v: r.profit })));
-    const ttm = rows.map((r, i) => ({
-      date: iso(r.end),
-      eff: effDate(r.end, 45),
-      np: proT[i], rev: revT[i], cur: r.cur,
-    })).filter(r => r.np != null || r.rev != null);
+    // 同一报告期常有「单季 + 累计」两条（DATE_TYPE_CODE 007/001 等），TTM 值相同，
+    // 输出只保留 start 最早（累计口径）的那一条，避免下游重复
+    const pickCum = new Map();
+    rows.forEach((r, i) => {
+      const k = iso(r.end);
+      const cur = pickCum.get(k);
+      if (!cur || r.start < cur.start) pickCum.set(k, { r, i });
+    });
+    const ttm = [];
+    pickCum.forEach(({ r, i }) => {
+      const np = proT[i], rev = revT[i];
+      if (np == null && rev == null) return;
+      // NOTICE_DATE 只有是「首次公告」时才是真实披露日；重述行的 NOTICE_DATE 会是
+      // 后续财报的更新日（NVDA 2019 年期的公告日曾被刷新成 2021 年），直接用会让
+      // 数据可用顺序错乱、PE band 出现 ±70% 的假跳变。判据：公告日超过期末 +100 天
+      // （美股 10-K/10-Q 法定上限约 90 天）视为重述污染，退回期末+45 天近似。
+      const fresh = (r.notice && (r.notice - r.end) <= 100 * DAY) ? r.notice : null;
+      ttm.push({
+        date: iso(r.end),
+        eff: effDate(r.end, 45, fresh),
+        np, rev, cur: r.cur,
+      });
+    });
+    // 保持与东财一致的新→旧顺序（下游按此约定取最新行）
+    ttm.sort((a, b) => (a.date > b.date ? -1 : 1));
+    // 可用顺序单调性兜底：后一期不可能比前一期更早披露
+    for (let i = 1; i < ttm.length; i++) {
+      if (ttm[i].eff > ttm[i - 1].eff) ttm[i].eff = ttm[i - 1].eff;
+    }
 
     const periods = periodsOf(rows);
     const out = { ttm, periods };
@@ -731,8 +783,10 @@ const Live = (() => {
       periods = repU.periods || [];
       const rates = await fx();
       const sharesUS = (sym.mkt === 'US' && fund && fund.mcap && fund.close) ? fund.mcap / fund.close : null;
-      // 港股财报币种字段不可信，用 TTM 营收比反推一次；A / 美 不动
-      const ttmRevRow = [...repU.ttm].reverse().find(x => x.rev > 0);
+      // 港股财报币种字段不可信，用 TTM 营收比反推一次；A / 美 不动。
+      // 显式取「最新一期 rev>0」，不依赖 ttm 数组的排序约定
+      const ttmRevRow = repU.ttm.filter(x => x.rev > 0)
+        .sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
       const stmtCur = (sym.mkt === 'HK' && ttmRevRow && fund && fund.revT)
         ? inferCur(ttmRevRow.rev, fund.revT, sym.cur, rates) : null;
 
@@ -808,11 +862,25 @@ const Live = (() => {
       return lo;
     };
 
+    // 末段渐变：t 落在实际数据最后 12 个月里时，t+12 已超出数据窗口，原本直接切换到
+    // 「当前 TTM × 当前成长系数」外推，交界处一天内跳变可达 10%+（茅台曾 +11%）。
+    // 改为线性过渡：从「已实现 TTM」（w=0，与实际段连续）平滑走到「当前一致预期口径」（w=1），
+    // 过渡带内的财报台阶也被权重阻尼。
+    const lastD = rows.length ? D(rows[rows.length - 1].date) : null;
+    const blendFrom = lastD ? addM(lastD, -12) : null;
+    const lastRev = rows.length ? rows[rows.length - 1].revps : null;
+
     rows.forEach(r => {
       const d = D(r.date);
       const j = d ? firstAtOrAfter(iso(addM(d, 12))) : rows.length;
-      const e = (j < rows.length && rows[j].eps) ? rows[j].eps : (r.eps ? r.eps * kEps : null);
-      const v = (j < rows.length && rows[j].revps) ? rows[j].revps : (r.revps ? r.revps * kRev : null);
+      let e = (j < rows.length && rows[j].eps) ? rows[j].eps : (r.eps ? r.eps * kEps : null);
+      let v = (j < rows.length && rows[j].revps) ? rows[j].revps : (r.revps ? r.revps * kRev : null);
+      if (blendFrom && d && d > blendFrom && j >= rows.length) {
+        const span = lastD - blendFrom;
+        const w = span > 0 ? Math.min(1, Math.max(0, (d - blendFrom) / span)) : 1;
+        if (lastEps && r.eps && e != null) e = (1 - w) * lastEps + w * e;
+        if (lastRev && r.revps && v != null) v = (1 - w) * lastRev + w * v;
+      }
       r.ntmEps = e;
       r.ntmRev = v;
       r.ntmPe = (e && r.close) ? r.close / e : null;

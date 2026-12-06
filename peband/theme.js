@@ -454,10 +454,6 @@ const Theme = (() => {
         markArea: {
           silent: true,
           data: [
-            area(st.p10, st.p25, 'rgba(215,235,224,.75)'),
-            area(st.p25, st.p50, 'rgba(230,241,234,.75)'),
-            area(st.p50, st.p75, 'rgba(249,232,229,.75)'),
-            area(st.p75, st.p90, 'rgba(244,219,216,.75)'),
             ...(ui.sigma && st.std > 0 ? [area(st.mean - st.std, st.mean + st.std, 'rgba(200,50,43,.06)')] : []),
           ],
         },

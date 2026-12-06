@@ -680,10 +680,6 @@ function renderBandChart(isIndex, b) {
         markArea: {
           silent: true,
           data: [
-            area(bd.p10, bd.p25, 'rgba(215,235,224,.75)'),
-            area(bd.p25, bd.p50, 'rgba(230,241,234,.75)'),
-            area(bd.p50, bd.p75, 'rgba(249,232,229,.75)'),
-            area(bd.p75, bd.p90, 'rgba(244,219,216,.75)'),
             ...(S.sigma && b.std > 0 ? [area(b.sigma.lower, b.sigma.upper, 'rgba(200,50,43,.06)')] : []),
           ],
         },
