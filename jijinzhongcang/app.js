@@ -85,17 +85,20 @@
     var cur = qv(code, L), prev = qv(code, P), rows = [];
     cur.rows.forEach(function (r) {
       var pr = prev.rows.filter(function (x) { return x.f === r.f; })[0];
+      // 建仓（上季未持有）也给出完整 Δ：Δ万股=当前持股、Δpp=当前占净值、Δ市值=当前市值
       rows.push({ f: r.f, fn: r.fn, tag: r.tag, s: r.s,
-        ds: pr ? r.s - pr.s : null, r: r.r, dr: pr ? r.r - pr.r : null,
-        v: r.v, dv: pr ? r.v - pr.v : null, exited: false });
+        ds: pr ? r.s - pr.s : r.s, r: r.r, dr: pr ? r.r - pr.r : r.r,
+        v: r.v, dv: pr ? r.v - pr.v : r.v, entered: !pr, exited: false });
     });
     prev.rows.forEach(function (x) {
       if (!cur.rows.some(function (r) { return r.f === x.f; })) {
+        // 退出（本季已清仓）：Δ 为负的上季值
         rows.push({ f: x.f, fn: x.fn, tag: x.tag, s: x.s, ds: -x.s,
-          r: x.r, dr: -x.r, v: x.v, dv: -x.v, exited: true });
+          r: x.r, dr: -x.r, v: x.v, dv: -x.v, entered: false, exited: true });
       }
     });
-    rows.sort(function (a, b) { return Math.abs(b.dv || 0) - Math.abs(a.dv || 0); });
+    // 统一按「Δ万股绝对值」排序（建仓/退出按持股变动全额参与排序）
+    rows.sort(function (a, b) { return Math.abs(b.ds || 0) - Math.abs(a.ds || 0); });
     return rows;
   }
   function opTableHtml(code, key, withType) {
@@ -107,19 +110,19 @@
       '<th>持股万股</th><th>Δ万股</th><th>占净值%</th><th>Δpp</th><th>市值万元</th><th>操作</th></tr></thead><tbody>';
     rows.slice(0, lim).forEach(function (r) {
       var op = r.exited ? '<span class="down">退出</span>' :
-        (r.ds === null ? '<span class="up">新进</span>' :
+        (r.entered ? '<span class="up">建仓</span>' :
           (r.ds > 0 ? '<span class="up">加仓</span>' : (r.ds < 0 ? '<span class="down">减仓</span>' : '持平')));
       h += '<tr' + (r.exited ? ' style="opacity:.62"' : '') + '><td style="text-align:left"><b>' + esc(r.fn) + '</b> <span class="num mut">' + r.f + '</span></td>' +
         (withType ? '<td><span class="tag ' + (r.tag === 'hk' ? 'hk' : 'a') + '">' + (r.tag === 'hk' ? '港股高配' : 'A股TOP') + '</span></td>' : '') +
-        '<td>' + fmt(r.s, 2) + '</td><td>' + (r.ds === null ? (r.exited ? pctColor(r.ds, 2) : '—') : pctColor(r.ds, 2)) + '</td>' +
-        '<td>' + fmt(r.r, 2) + '</td><td>' + (r.dr === null ? (r.exited ? pctColor(r.dr, 2) : '—') : pctColor(r.dr, 2)) + '</td>' +
+        '<td>' + fmt(r.s, 2) + '</td><td>' + pctColor(r.ds, 2) + '</td>' +
+        '<td>' + fmt(r.r, 2) + '</td><td>' + pctColor(r.dr, 2) + '</td>' +
         '<td>' + fmt(r.v, 0) + '</td><td>' + op + '</td></tr>';
     });
     if (rows.length > OP_LIMIT) {
       h += '<tr><td colspan="' + ncols + '" style="text-align:center;padding:8px">' +
         '<span class="foldbtn" data-opfold="' + key + '">' +
         (st.open ? '收起，仅显示变动最大的前 20 只基金 ▴' :
-          '展开全部 ' + rows.length + ' 只基金（按市值变动绝对值排序） ▾') + '</span></td></tr>';
+          '展开全部 ' + rows.length + ' 只基金（按Δ万股绝对值排序） ▾') + '</span></td></tr>';
     }
     return h + '</tbody></table>';
   }
@@ -266,8 +269,8 @@
         '<td>' + fmt(yi(r.v), 2) + '</td><td class="' + cls(r.dv) + '">' + sgn(yi(r.dv), 2) + '</td><td>' + r.n + '</td></tr>';
       if (openMap[r.code]) {
         h += '<tr class="frow"><td colspan="7" style="padding:10px 14px;background:#fbfcfd">' +
-          '<p class="ptitle" style="margin:2px 0 8px">各基金对 <b>' + esc(r.name) + '</b> 的操作 · ' + L + '（按市值变动绝对值排序，默认前 20 只）</p>' +
-          opTableHtml(r.code, (openMap === topAddOpen ? 'topadd_' : 'toptrim_') + r.code, true) + '</td></tr>';
+          '<p class="ptitle" style="margin:2px 0 8px">各基金对 <b>' + esc(r.name) + '</b> 的操作 · ' + L + '（按Δ万股绝对值排序，默认前 20 只）</p>' +
+          '<div class="tw">' + opTableHtml(r.code, (openMap === topAddOpen ? 'topadd_' : 'toptrim_') + r.code, true) + '</div></td></tr>';
       }
     });
     el.innerHTML = h + '</tbody>';
@@ -448,7 +451,7 @@
         '<span style="font-size:11px;color:var(--ink3);font-weight:600;margin-left:3px">' + x.u + '</span></div><div class="s">' + x.s + '</div></div>';
     }).join('') + '</div>';
     h += '<div id="lkChart" class="chart" style="height:280px"></div>';
-    h += '<p class="ptitle" style="margin:16px 0 6px">' + L + ' 持仓基金明细（按市值变动绝对值排序，默认前 20 只）</p>';
+    h += '<p class="ptitle" style="margin:2px 0 8px">' + L + ' 持仓基金明细（按Δ万股绝对值排序，默认前 20 只）</p>';
     h += '<div class="tw">' + opTableHtml(code, 'lk_' + code, true) + '</div>';
     $('lookupResult').innerHTML = h;
     mk('lkChart', {
@@ -672,8 +675,8 @@
   }
   function hkDetail(code) {
     return '<tr class="frow"><td colspan="10" style="padding:10px 16px;background:#fbfcfd">' +
-      '<p class="ptitle" style="margin:2px 0 8px">各基金对 <b>' + esc(AGG.stocks[code].name) + '</b> 的操作 · ' + L + '（按市值变动绝对值排序，默认前 20 只）</p>' +
-      opTableHtml(code, 'hk_' + code, false) + '</td></tr>';
+      '<p class="ptitle" style="margin:2px 0 8px">各基金对 <b>' + esc(AGG.stocks[code].name) + '</b> 的操作 · ' + L + '（按Δ万股绝对值排序，默认前 20 只）</p>' +
+      '<div class="tw">' + opTableHtml(code, 'hk_' + code, false) + '</div></td></tr>';
   }
 
   /* ---------- 行情更新 ---------- */
