@@ -1187,6 +1187,7 @@ const Live = (() => {
     'earnings_per_share_forecast_next_fh',
     'revenue_forecast_fq', 'revenue_forecast_next_fq', 'revenue_forecast_next_fh',
     'total_revenue_fq',
+    'float_shares_outstanding',
   ];
 
   async function tvScan(market, body, ms = 15000) {
@@ -1225,6 +1226,7 @@ const Live = (() => {
       sector: d[10] || null, industry: d[11] || null, desc: d[12] || '',
       fq: N(d[13]), nfq: N(d[14]), nfh: N(d[15]),
       fqRev: N(d[16]), nfqRev: N(d[17]), nfhRev: N(d[18]), revFq: N(d[19]),
+      floatShares: N(d[20]),   // 自由流通股本（指数编制口径），主题估值用于流通市值加权
       ticker: t,
     };
   }

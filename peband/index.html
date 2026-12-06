@@ -167,7 +167,7 @@
   <section class="card pad picker">
     <div class="picker-row">
       <div class="field grow">
-        <label>主题 <span class="hint">同一市场的股票组合，整体法加权</span></label>
+        <label>主题 <span class="hint">同一市场的股票组合，流通市值加权</span></label>
         <div class="codebox">
           <select id="themeSelect" class="sel"></select>
           <button id="themeNew" class="btn">新建</button>
@@ -200,14 +200,14 @@
 
   <section class="card pad" id="themeListCard">
     <div class="detail-head">
-      <div><h2 id="themeTitle">主题成分</h2><p class="sub" id="themeSub">加权口径：主题倍数 = 总市值 ÷ 各成分「市值 ÷ 倍数」之和</p></div>
+      <div><h2 id="themeTitle">主题成分</h2><p class="sub" id="themeSub">加权口径：流通市值加权（含单一权重上限）</p></div>
       <div class="badge" id="themeBadge">—</div>
     </div>
     <div class="tablewrap">
       <table id="themeTable">
         <thead><tr>
           <th class="num">#</th><th>代码</th><th>标签</th>
-          <th class="num">股价</th><th class="num">市值</th><th class="num">权重</th>
+          <th class="num">股价</th><th class="num">总市值</th><th class="num">流通市值</th><th class="num">权重</th>
           <th class="num">NTM PE</th><th class="num">NTM PS</th><th class="num">PB</th>
           <th class="num">状态</th><th>操作</th>
         </tr></thead>
@@ -220,7 +220,7 @@
     <div class="detail-head">
       <div>
         <h1 id="themeChartTitle">主题估值带</h1>
-        <p class="sub" id="themeChartSub">整体法加权的未来十二个月估值中位数走势</p>
+        <p class="sub" id="themeChartSub">流通市值加权的未来十二个月估值走势</p>
       </div>
       <div class="badge" id="themeMetricBadge">NTM PE</div>
     </div>
@@ -261,8 +261,11 @@
     </div>
     <div id="themeChart" class="chart"></div>
     <div class="footnote" id="themeFootnote">
-      主题倍数采用<b>整体法</b>：Σ总市值 ÷ Σ(成分市值 ÷ 成分倍数)，等价于按盈利/营收/净资产加权的平均值，避免小市值股放大倍数。
-      历史市值 = 当前市值 ×（当时复权价 ÷ 当前价），拆股已按股本口径修正；新上市或数据不足的成分在对应时点自动剔除，不参与加权。
+      主题倍数采用<b>整体法</b>：Σ权重 ÷ Σ(成分权重 ÷ 成分倍数)，等价于按盈利/营收/净资产加权的平均值，避免小市值股放大倍数。
+      权重用<b>对应市场的流通市值</b>（自由流通股本 × 价格，指数编制同口径；无流通数据时退回总市值，表格中以 ≈ 标注）。
+      单一成分设权重上限，按主题成分数分档：<b>≤5 只 40%、6~9 只 30%、10~19 只 25%、≥20 只 20%</b>，
+      触限成分在权重列标 *，超出部分按比例再分配给未触限成分（历史序列逐日同样施加）。
+      历史权重 = 当前流通市值 ×（当时复权价 ÷ 当前价），拆股已按股本口径修正；新上市或数据不足的成分在对应时点自动剔除，不参与加权。
     </div>
   </section>
 
@@ -326,8 +329,11 @@
 
       <h3>主题估值</h3>
       <p>把同一市场的多只股票组成一个主题，按<b>整体法</b>计算主题的未来十二个月 PE / PS 与 PB：
-      主题倍数 = Σ总市值 ÷ Σ(成分市值 ÷ 成分倍数)，等价于按盈利 / 营收 / 净资产加权的平均值，避免小市值股把倍数拉飞。
-      历史市值 = 当前市值 ×（拆股修正后的当时价 ÷ 当前价），并额外平滑个别美股前复权数据里残留的拆股断层（如苹果 2020 年 4:1）；
+      权重用<b>对应市场的流通市值</b>（自由流通股本 × 价格，与指数编制的自由流通口径一致，如茅台约 38%、工行这类国家队高持股银行流通比例很低），
+      无流通股本数据的成分退回总市值并在表格标注。主题倍数 = Σ权重 ÷ Σ(成分权重 ÷ 成分倍数)，等价于按盈利 / 营收 / 净资产加权的平均值，避免小市值股把倍数拉飞。
+      为避免单一巨头主导整个主题，按成分数分档设置<b>单一权重上限</b>：≤5 只 40%、6~9 只 30%、10~19 只 25%、≥20 只 20%，
+      超限部分按比例再分配给未触限成分（苹果、腾讯这类巨头通常触限，表格里标 *）。
+      历史权重 = 当前流通市值 ×（拆股修正后的当时价 ÷ 当前价），并额外平滑个别美股前复权数据里残留的拆股断层（如苹果 2020 年 4:1）；
       新上市或某时点数据不足的成分自动剔除、不参与那一天加权。A 股 / 港股 / 美股各内置两个默认主题，成分标签与主题可增删改，
       时间区间同样用两端滑块，所有编辑与滑块位置都保存在本地。美股财报没有逐期每股净资产，PB 一栏如实显示 —。</p>
 
@@ -386,9 +392,9 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261204g"></script>
-<script src="app.js?v=20261204g"></script>
-<script src="theme.js?v=20261204g"></script>
+<script src="live.js?v=20261206a"></script>
+<script src="app.js?v=20261206a"></script>
+<script src="theme.js?v=20261206a"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>
