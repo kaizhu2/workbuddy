@@ -86,8 +86,18 @@ function marketBlock(sec, mk) {
   </div>`;
 }
 
+/* ---- 金融行业特殊说明：M-score 不适用 ---- */
+function naNotice() {
+  return `<div class="sec-na">
+    <div class="sec-na-ttl">金融业 · 本榜单不适用</div>
+    <p>Beneish M-score 的构造依赖<b>应收账款、存货、毛利率、资产周转率</b>等指标，而银行 / 保险 / 券商的资产负债表与利润表结构完全不同，强行套用会失真。因此本榜单在 <b>A股 / 港股 / 美股三个市场一致排除金融股</b>，不给出该行业的 M-score 排名。</p>
+    <p class="sec-na-sub">需要评估金融机构的财务质量，请改用资本充足率、不良贷款率、拨备覆盖率、偿付能力充足率等行业专用指标。</p>
+  </div>`;
+}
+
 /* ---- 一个 GICS 行业卡片：按市场各自成榜 ---- */
 function sectorCard(sec) {
+  const isFinance = sec.en === 'Financials';
   const mks = MKT_FILTER === 'ALL' ? MKT_ORDER : [MKT_FILTER];
   const blocks = mks.map(mk => {
     const d = sec.markets[mk];
@@ -95,6 +105,15 @@ function sectorCard(sec) {
     return marketBlock(sec, mk);
   }).join('');
   const shown = mks.reduce((n, mk) => n + ((sec.markets[mk] && sec.markets[mk].n) || 0), 0);
+  if (isFinance) {
+    return `<section class="sec-card sec-card-na" id="sec-${esc(sec.en).replace(/\s/g, '')}">
+      <div class="sec-head">
+        <div><span class="sec-en">${esc(sec.en)}</span><h2>${esc(sec.zh)}</h2></div>
+        <div class="sec-tag">不适用 M-score</div>
+      </div>
+      ${naNotice()}
+    </section>`;
+  }
   return `<section class="sec-card" id="sec-${esc(sec.en).replace(/\s/g, '')}">
     <div class="sec-head">
       <div><span class="sec-en">${esc(sec.en)}</span><h2>${esc(sec.zh)}</h2></div>
@@ -110,7 +129,7 @@ function intro() {
     <div class="eyebrow">GICS Sector Screen · Per-Market · 11 Sectors</div>
     <h1>每个一级行业，分市场看谁的报表<em>最可疑</em>、谁最干净</h1>
     <p class="lead">按 <b>GICS 11 个一级行业</b>分组，<b>A股 / 港股 / 美股各自独立</b>列出当前 M-score <b>最高 5 只</b>（越可疑）与<b>最低 5 只</b>（越干净）——港股不再被 A股/美股挤占名额。
-      每只票画一条 <b>最近 12 个财报季的 M-score 趋势</b>，鼠标悬停可看每季的报告期与数值。点股票名回到筛查页看完整分析。</p>
+      每只票画一条 <b>最近 12 个财报季的 M-score 趋势</b>，鼠标悬停可看每季的报告期与数值。点股票名回到筛查页看完整分析。金融业因报表结构不适用 M-score，三市场一致排除并标注。</p>
     <div class="dir-box">
       <div class="dir-ttl">先把方向说清楚：M-score 越高，越可疑</div>
       <p>Beneish M-score 的标准阈值是 <b>−1.78</b>。<b class="up">高于 −1.78</b> 表示盈余操纵迹象更强（越可能是"做出来"的利润）；
