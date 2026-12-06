@@ -13,6 +13,7 @@
     <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>估值带 · A股 / 港股 / 美股</span></a>
     <nav id="topnav">
       <button class="on" data-view="board">估值看板</button>
+      <button data-view="theme">主题估值</button>
       <button data-view="about">口径说明</button>
     </nav>
     <div class="asof">
@@ -48,16 +49,19 @@
         <div class="codetip">倍数 = 当时股价 ÷ 当时未来 12 个月基本面</div>
       </div>
       <div class="field rangefield">
-        <label>区间与频率 <span class="hint">估值与股价同步重采样</span></label>
-        <div class="seg" id="rangeTabs">
-          <button data-range="1">1年</button>
-          <button data-range="3">3年</button>
-          <button class="on" data-range="5">5年</button>
-          <button data-range="10">10年</button>
-        </div>
-        <div class="seg" id="freqTabs" style="margin-top:6px">
-          <button class="on" data-freq="d">日度</button>
-          <button data-freq="w">周度</button>
+        <label>时间区间 <span class="hint">拖动两端滑块，图表实时跟随</span></label>
+        <div class="rangebox">
+          <div class="rangeval" id="rangeLabel">—</div>
+          <div class="dual-range" id="dualRange">
+            <div class="dual-track"><div class="dual-fill" id="rangeFill"></div></div>
+            <input type="range" id="rangeStart" min="0" max="100" value="50" step="1" aria-label="起始时间">
+            <input type="range" id="rangeEnd" min="0" max="100" value="100" step="1" aria-label="结束时间">
+          </div>
+          <div class="rangehint"><span>最早</span><span>最新</span></div>
+          <div class="seg" id="freqTabs" style="margin-top:6px">
+            <button class="on" data-freq="d">日度</button>
+            <button data-freq="w">周度</button>
+          </div>
         </div>
       </div>
     </div>
@@ -97,6 +101,9 @@
           <h3 id="bandTitle">估值带</h3>
           <div class="legend" id="bandLegend"></div>
         </div>
+        <label class="switch" title="显示历史估值均值 ±1 倍标准差区间">
+          <input type="checkbox" id="sigmaToggle"><span class="track"></span><span class="stxt">±1σ 区间</span>
+        </label>
       </div>
       <div id="bandChart" class="chart"></div>
     </div>
@@ -153,6 +160,115 @@
 </div>
 </div>
 
+<!-- 主题估值 -->
+<div class="page" id="view-theme">
+<div class="wrap">
+
+  <section class="card pad picker">
+    <div class="picker-row">
+      <div class="field grow">
+        <label>主题 <span class="hint">同一市场的股票组合，整体法加权</span></label>
+        <div class="codebox">
+          <select id="themeSelect" class="sel"></select>
+          <button id="themeNew" class="btn">新建</button>
+          <button id="themeRename" class="btn">重命名</button>
+          <button id="themeDel" class="btn danger">删除</button>
+        </div>
+        <div class="codetip" id="themeMeta">—</div>
+      </div>
+      <div class="field">
+        <label>市场</label>
+        <div class="seg" id="themeMktTabs">
+          <button data-mkt="A">A股</button>
+          <button class="on" data-mkt="HK">港股</button>
+          <button data-mkt="US">美股</button>
+        </div>
+        <div class="codetip">切换市场显示该市场的主题</div>
+      </div>
+    </div>
+    <div class="picker-row bottom">
+      <div class="field grow">
+        <label>批量添加成分 <span class="hint">逗号 / 空格 / 换行分隔，自动识别市场</span></label>
+        <div class="codebox">
+          <input id="themeInput" type="text" placeholder="0700.HK, 9988.HK, 3690.HK" autocomplete="off" spellcheck="false">
+          <button id="themeAdd" class="btn primary">添加</button>
+        </div>
+        <div class="codetip">输入代码或「代码:标签」，例如 0700.HK:腾讯；重复代码自动去重</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card pad" id="themeListCard">
+    <div class="detail-head">
+      <div><h2 id="themeTitle">主题成分</h2><p class="sub" id="themeSub">加权口径：主题倍数 = 总市值 ÷ 各成分「市值 ÷ 倍数」之和</p></div>
+      <div class="badge" id="themeBadge">—</div>
+    </div>
+    <div class="tablewrap">
+      <table id="themeTable">
+        <thead><tr>
+          <th class="num">#</th><th>代码</th><th>标签</th>
+          <th class="num">股价</th><th class="num">市值</th><th class="num">权重</th>
+          <th class="num">NTM PE</th><th class="num">NTM PS</th><th class="num">PB</th>
+          <th class="num">状态</th><th>操作</th>
+        </tr></thead>
+        <tbody id="themeBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card pad" id="themeChartCard">
+    <div class="detail-head">
+      <div>
+        <h1 id="themeChartTitle">主题估值带</h1>
+        <p class="sub" id="themeChartSub">整体法加权的未来十二个月估值中位数走势</p>
+      </div>
+      <div class="badge" id="themeMetricBadge">NTM PE</div>
+    </div>
+    <div class="field" style="margin:14px 0 6px">
+      <label>时间区间 <span class="hint">拖动两端滑块，图表实时跟随</span></label>
+      <div class="rangebox">
+        <div class="rangeval" id="themeRangeLabel">—</div>
+        <div class="dual-range" id="themeDualRange">
+          <div class="dual-track"><div class="dual-fill" id="themeRangeFill"></div></div>
+          <input type="range" id="themeRangeStart" min="0" max="100" value="50" step="1" aria-label="起始时间">
+          <input type="range" id="themeRangeEnd" min="0" max="100" value="100" step="1" aria-label="结束时间">
+        </div>
+        <div class="rangehint"><span>最早</span><span>最新</span></div>
+      </div>
+    </div>
+    <div class="kpis" id="themeKpis">
+      <div class="kpi"><span class="k">加权 NTM P/E</span><b class="v" id="tPe">—</b></div>
+      <div class="kpi"><span class="k">加权 NTM P/S</span><b class="v" id="tPs">—</b></div>
+      <div class="kpi"><span class="k">加权 PB</span><b class="v" id="tPb">—</b></div>
+      <div class="kpi"><span class="k" id="tPePctK">P/E 分位</span><b class="v" id="tPePct">—</b></div>
+      <div class="kpi"><span class="k" id="tPsPctK">P/S 分位</span><b class="v" id="tPsPct">—</b></div>
+    </div>
+    <div class="chart-title">
+      <div>
+        <h3 id="themeBandTitle">主题估值带</h3>
+        <div class="legend" id="themeBandLegend"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:16px">
+        <label class="switch" title="显示主题估值均值 ±1 倍标准差区间">
+          <input type="checkbox" id="themeSigmaToggle"><span class="track"></span><span class="stxt">±1σ 区间</span>
+        </label>
+        <div class="seg small" id="themeMetricTabs">
+          <button class="on" data-metric="pe">NTM PE</button>
+          <button data-metric="ps">NTM PS</button>
+          <button data-metric="pb">PB</button>
+        </div>
+      </div>
+    </div>
+    <div id="themeChart" class="chart"></div>
+    <div class="footnote" id="themeFootnote">
+      主题倍数采用<b>整体法</b>：Σ总市值 ÷ Σ(成分市值 ÷ 成分倍数)，等价于按盈利/营收/净资产加权的平均值，避免小市值股放大倍数。
+      历史市值 = 当前市值 ×（当时复权价 ÷ 当前价），拆股已按股本口径修正；新上市或数据不足的成分在对应时点自动剔除，不参与加权。
+    </div>
+  </section>
+
+</div>
+</div>
+
 <!-- 口径说明 -->
 <div class="page" id="view-about">
 <div class="wrap">
@@ -195,9 +311,19 @@
       取<b>除最新一点以外</b>的全部样本的 P10 / P25 / P50 / P75 / P90 画成估值带。
       <b>分位</b>就是当前前瞻倍数在这段样本里的位置——因为分母是当时的未来盈利而不是今天的 EPS，它和「股价分位」不是一回事。
       倍数超过 200x 视为无意义（基本面接近 0），不参与统计。</p>
-      <p>区间 <b>1 / 3 / 5 / 10 年</b>，频率 <b>日度 / 周度</b>，估值与股价用同一套重采样：港股、美股直接拉对应周期的 K 线；
+      <p><b>时间区间用两端滑块</b>指定起止（覆盖最长 10 年窗口），拖动时估值带、分位与 KPI <b>实时重算</b>，且起止位置会被记住。
+      页面一次性拉满 10 年数据、滑块只做前端过滤，所以拖动零网络请求。频率 <b>日度 / 周度</b>，估值与股价用同一套重采样：港股、美股直接拉对应周期的 K 线；
       A 股取东财日频估值序列，周度按自然周取最后一个交易日。周度采样点数少、噪声小，日度更能看清短窗口的极值。
       10 年日线约 2500 个点，首次加载要翻页补取，之后走浏览器缓存。</p>
+      <p>打开<b>±1σ 区间</b>开关后，图上用与倍数折线同色的浅色稀疏虚线画出历史估值均值上下一个标准差的边界与区域，
+      悬停时提示当前估值相对均值处于几个标准差（z = (当前 − 均值) ÷ 标准差）。标准差用所选区间内除最新点以外样本的<b>总体标准差</b>，与分位同一窗口。</p>
+
+      <h3>主题估值</h3>
+      <p>把同一市场的多只股票组成一个主题，按<b>整体法</b>计算主题的未来十二个月 PE / PS 与 PB：
+      主题倍数 = Σ总市值 ÷ Σ(成分市值 ÷ 成分倍数)，等价于按盈利 / 营收 / 净资产加权的平均值，避免小市值股把倍数拉飞。
+      历史市值 = 当前市值 ×（拆股修正后的当时价 ÷ 当前价），并额外平滑个别美股前复权数据里残留的拆股断层（如苹果 2020 年 4:1）；
+      新上市或某时点数据不足的成分自动剔除、不参与那一天加权。A 股 / 港股 / 美股各内置两个默认主题，成分标签与主题可增删改，
+      时间区间同样用两端滑块，所有编辑与滑块位置都保存在本地。美股财报没有逐期每股净资产，PB 一栏如实显示 —。</p>
 
       <h3>季度 EPS / 营收同比增速</h3>
       <p>按报告期的累计值差分还原<b>单期</b> EPS 与<b>单期</b>营收，与去年同跨度、同报告期的那一期相比得到同比。
@@ -213,8 +339,10 @@
       半年度口径取本半年（<code>next_fh</code>）与「下一财年 − 本半年」（<code>next_fy − next_fh</code>），营收同理。
       其中 <code>next_fh</code> 是「<code>next_fq</code> 及紧随其后一季」的<b>滚动两季合计</b>，并非按财年切的 H1/H2，可以跨财年；
       因此「<code>next_fh − next_fq</code>」得到的就是紧随其后那一季（英伟达 1 月财年：<code>2027Q1=FY27Q4</code>、<code>2027Q2=FY28Q1</code> 都落在滚动半年里），
-      标成「半年共识推算」。只有当减出来的值为正、与 <code>next_fq</code> 同量级（0.3~3 倍）且期次连续时才保留，明显对不上时宁可少画一根柱。
-      同比基数为去年同一期间的实际值；基数为负时不计算同比，显示 —。</p>
+      标成「半年共识推算」。半年度披露的公司第二期则用「下一财年 − 下一半年」（EPS 用 <code>next_fy − next_fh</code>）得到另一半年。
+      只有当减出来的值为正、与基准期同量级（0.3~3 倍）且期次连续时才保留，明显对不上时宁可少画一根柱——
+      TradingView 偶发把「下一财年营收」错填进 <code>next_fh</code>（如友邦两者几乎相等），相减只剩残差，
+      这种假数据（曾算出 −99.9% 的假同比）会被同量级校验挡掉。同比基数为去年同一期间的实际值；基数为负时不计算同比，显示 —。</p>
       <p><b>年度共识只作兜底</b>：保险、部分银行这类标的 TradingView 只给年度共识（<code>earnings_forecast_fy</code>），
       季度 / 半年度字段全是空，表格原本整片空白。这时才用「去年同期 × (1 + 年度共识隐含增速)」补出缺的期次，
       来源标成<b>年度共识推算</b>——同比就等于年度增速，是推算，所以写明是推算。
@@ -252,8 +380,9 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261204d"></script>
-<script src="app.js?v=20261204d"></script>
+<script src="live.js?v=20261204f"></script>
+<script src="app.js?v=20261204f"></script>
+<script src="theme.js?v=20261204f"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>

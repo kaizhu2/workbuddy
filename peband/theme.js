@@ -1,0 +1,505 @@
+/* 主题估值 — 同市场股票组合的整体法加权估值带
+ *
+ * 主题倍数(t) = Σ mcap_i(t) ÷ Σ [ mcap_i(t) / 倍数_i(t) ]
+ * 等价于按盈利/营收/净资产加权的平均值，避免小市值股把倍数拉飞。
+ * 历史市值 = 当前市值 ×（当时复权价 ÷ 当前价），拆股已按股本口径修正；
+ * 新上市或数据不足的成分在缺失时点自动剔除，不参与加权。
+ */
+'use strict';
+
+const Theme = (() => {
+  const KEY = 'pb.themes.v1';
+  const UIKEY = 'pb.themeUI.v1';
+  const SPAN_YEARS = 10;
+  const MAX_MULT = 200;
+
+  // 每个市场两个默认主题。成分用「代码」或「代码:标签」。
+  const DEFAULTS = [
+    { id: 'hk-tech', name: '港股互联网科技', mkt: 'HK', members: [
+      { code: '0700.HK', tag: '腾讯' }, { code: '9988.HK', tag: '阿里' },
+      { code: '3690.HK', tag: '美团' }, { code: '9618.HK', tag: '京东' },
+      { code: '9888.HK', tag: '百度' }, { code: '1810.HK', tag: '小米' },
+    ]},
+    { id: 'hk-fin', name: '港股金融保险', mkt: 'HK', members: [
+      { code: '2318.HK', tag: '平安' }, { code: '1299.HK', tag: '友邦' },
+      { code: '0005.HK', tag: '汇丰' }, { code: '0939.HK', tag: '建行' },
+      { code: '1398.HK', tag: '工行' }, { code: '0388.HK', tag: '港交所' },
+    ]},
+    { id: 'a-liquor', name: 'A股白酒消费', mkt: 'A', members: [
+      { code: '600519.SH', tag: '茅台' }, { code: '000858.SZ', tag: '五粮液' },
+      { code: '000568.SZ', tag: '泸州老窖' }, { code: '600809.SH', tag: '山西汾酒' },
+      { code: '002304.SZ', tag: '洋河' },
+    ]},
+    { id: 'a-bank', name: 'A股银行蓝筹', mkt: 'A', members: [
+      { code: '601398.SH', tag: '工行' }, { code: '601939.SH', tag: '建行' },
+      { code: '601288.SH', tag: '农行' }, { code: '600036.SH', tag: '招行' },
+      { code: '601166.SH', tag: '兴业' },
+    ]},
+    { id: 'us-tech', name: '美股科技巨头', mkt: 'US', members: [
+      { code: 'AAPL', tag: '苹果' }, { code: 'MSFT', tag: '微软' },
+      { code: 'GOOGL', tag: '谷歌' }, { code: 'AMZN', tag: '亚马逊' },
+      { code: 'NVDA', tag: '英伟达' }, { code: 'META', tag: 'Meta' },
+    ]},
+    { id: 'us-fin', name: '美股金融', mkt: 'US', members: [
+      { code: 'JPM', tag: '摩根大通' }, { code: 'BRK.B', tag: '伯克希尔' },
+      { code: 'GS', tag: '高盛' }, { code: 'MS', tag: '摩根士丹利' },
+      { code: 'BAC', tag: '美银' },
+    ]},
+  ];
+
+  let themes = [];
+  let ui = { active: 'hk-tech', mkt: 'HK', rs: 50, re: 100, sigma: false, metric: 'pe' };
+  let cache = {};            // code -> {q, fund, byDate:{date:{pe,ps,pb,close}}, mcapNow, closeNow, err}
+  let series = null;         // 当前主题的加权序列 [{date, pe, ps, pb, n}]
+  let chart = null;
+  let loading = false;
+  let token = 0;             // 防止并发覆盖
+
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const fmtM = v => (v == null || !isFinite(v)) ? '—' : (Math.abs(v) < 0.1 ? Number(v).toFixed(3) : Math.abs(v) < 10 ? Number(v).toFixed(2) : Number(v).toFixed(1));
+
+  function read(key, fb) { try { return JSON.parse(localStorage.getItem(key)) || fb; } catch (e) { return fb; } }
+  function write(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+
+  function init() {
+    themes = read(KEY, null);
+    if (!Array.isArray(themes) || !themes.length) {
+      themes = JSON.parse(JSON.stringify(DEFAULTS));
+      write(KEY, themes);
+    }
+    const su = read(UIKEY, {});
+    ui = Object.assign(ui, su);
+    if (!themes.some(t => t.id === ui.active)) ui.active = themes.find(t => t.mkt === ui.mkt)?.id || themes[0].id;
+    const cur = themes.find(t => t.id === ui.active);
+    if (cur) ui.mkt = cur.mkt;
+    bind();
+    renderThemeSelect();
+    syncUI();
+    if ($('#view-theme') && $('#view-theme').classList.contains('on')) onShow();
+  }
+
+  function persist() { write(KEY, themes); write(UIKEY, ui); }
+  function current() { return themes.find(t => t.id === ui.active) || null; }
+
+  function bind() {
+    $$('#themeMktTabs button').forEach(b => b.onclick = () => {
+      ui.mkt = b.dataset.mkt;
+      const t = themes.find(x => x.mkt === ui.mkt);
+      if (t) ui.active = t.id;
+      persist(); renderThemeSelect(); syncUI(); recompute();
+    });
+    $('#themeSelect').onchange = e => {
+      ui.active = e.target.value;
+      const t = current(); if (t) ui.mkt = t.mkt;
+      persist(); syncUI(); recompute();
+    };
+    $('#themeNew').onclick = newTheme;
+    $('#themeRename').onclick = renameTheme;
+    $('#themeDel').onclick = delTheme;
+    $('#themeAdd').onclick = addMembers;
+    $('#themeInput').addEventListener('keydown', e => { if (e.key === 'Enter') addMembers(); });
+
+    $$('#themeMetricTabs button').forEach(b => b.onclick = () => {
+      ui.metric = b.dataset.metric; persist(); syncMetricTabs(); renderChart(); updateKpis();
+    });
+    const sig = $('#themeSigmaToggle');
+    if (sig) sig.onchange = () => { ui.sigma = sig.checked; persist(); renderChart(); };
+    const a = $('#themeRangeStart'), z = $('#themeRangeEnd');
+    const onRange = which => {
+      let x = +a.value, y = +z.value;
+      if (x >= y - 2) { if (which === 'start') x = Math.max(0, y - 2); else y = Math.min(100, x + 2); a.value = x; z.value = y; }
+      ui.rs = x; ui.re = y; persist(); syncRange(); renderChart(); updateKpis();
+    };
+    a.oninput = () => onRange('start');
+    z.oninput = () => onRange('end');
+    window.addEventListener('resize', () => { if (chart && $('#view-theme').classList.contains('on')) chart.resize(); });
+  }
+
+  function newTheme() {
+    const name = prompt('新主题名称', ui.mkt + '主题');
+    if (!name || !name.trim()) return;
+    const id = 't' + Date.now();
+    themes.push({ id, name: name.trim(), mkt: ui.mkt, members: [] });
+    ui.active = id; persist(); renderThemeSelect(); syncUI(); recompute();
+  }
+  function renameTheme() {
+    const t = current(); if (!t) return;
+    const name = prompt('重命名主题', t.name);
+    if (!name || !name.trim()) return;
+    t.name = name.trim(); persist(); renderThemeSelect(); renderMeta();
+  }
+  function delTheme() {
+    const t = current(); if (!t) return;
+    if (!confirm('删除主题「' + t.name + '」？')) return;
+    themes = themes.filter(x => x.id !== t.id);
+    if (!themes.length) { themes = JSON.parse(JSON.stringify(DEFAULTS)); }
+    ui.active = themes.find(x => x.mkt === ui.mkt)?.id || themes[0].id;
+    persist(); renderThemeSelect(); syncUI(); recompute();
+  }
+  function addMembers() {
+    const t = current(); if (!t) return;
+    const raw = $('#themeInput').value.trim();
+    if (!raw) return;
+    const parts = raw.split(/[,，\s\n]+/).filter(Boolean);
+    let added = 0;
+    parts.forEach(tok => {
+      const [codeRaw, tag] = tok.split(':');
+      const sym = (typeof Live !== 'undefined') ? Live.parse(codeRaw) : null;
+      if (!sym || sym.kind !== 'stock') return;
+      // 同市场校验
+      if (sym.mkt !== t.mkt) return;
+      if (t.members.some(m => m.code === sym.code)) return;
+      t.members.push({ code: sym.code, tag: (tag || sym.code).trim() });
+      added++;
+    });
+    $('#themeInput').value = '';
+    persist(); renderTable(); renderMeta();
+    if (added) recompute(); else alert('没有可添加的同市场股票代码（自动跳过重复 / 跨市场 / 无法识别的代码）');
+  }
+
+  function renderThemeSelect() {
+    const sel = $('#themeSelect'); if (!sel) return;
+    const list = themes.filter(t => t.mkt === ui.mkt);
+    sel.innerHTML = list.map(t => `<option value="${t.id}" ${t.id === ui.active ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  }
+  function syncUI() {
+    $$('#themeMktTabs button').forEach(b => b.classList.toggle('on', b.dataset.mkt === ui.mkt));
+    const sel = $('#themeSelect');     if (sel) sel.value = ui.active;
+    const sig = $('#themeSigmaToggle'); if (sig) sig.checked = ui.sigma;
+    syncMetricTabs(); syncRange();
+  }
+  function syncMetricTabs() {
+    $$('#themeMetricTabs button').forEach(b => b.classList.toggle('on', b.dataset.metric === ui.metric));
+  }
+  function syncRange() {
+    const a = $('#themeRangeStart'), z = $('#themeRangeEnd');
+    if (a && z) { a.value = ui.rs; z.value = ui.re; }
+    const last = series && series.length ? series[series.length - 1].date : null;
+    const fill = $('#themeRangeFill'), label = $('#themeRangeLabel');
+    if (fill) { fill.style.left = ui.rs + '%'; fill.style.width = (ui.re - ui.rs) + '%'; }
+    if (label) {
+      if (last) {
+        const s = pctDate(last, ui.rs), e = pctDate(last, ui.re);
+        label.textContent = `${s.slice(0, 7)} ~ ${e.slice(0, 7)}`;
+      } else label.textContent = '—';
+    }
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function onShow() {
+    if (chart) chart.resize();
+    if (!series) recompute();
+  }
+
+  /** 拉一只成分的历史序列并缓存 */
+  async function loadMember(m) {
+    if (cache[m.code]) return cache[m.code];
+    const sym = Live.parse(m.code);
+    if (!sym) return (cache[m.code] = { err: '无法识别代码' });
+    try {
+      const q = await Live.quote(sym);
+      if (!q || q.price == null) throw new Error('无行情');
+      const fund = await Live.fundamentals(sym, q).catch(() => null);
+      const d = await Live.series(sym, q, fund, { years: SPAN_YEARS, freq: 'd' });
+      // history() 对个别美股（如 AAPL 2020 4:1 拆股）的前复权修正不完整，
+      // close 序列会残留 0.25 这类断层。这里从最新点往前扫描，把 ≥2 倍的跳变
+      // 平滑回同一股本口径，保证市值权重连续（分红级别的小跳不动）。
+      const rawRows = (d.rows || []).slice();
+      const pxFix = new Array(rawRows.length).fill(1);
+      let acc = 1;
+      for (let i = rawRows.length - 1; i > 0; i--) {
+        const cur = rawRows[i].close, prev = rawRows[i - 1].close;
+        if (cur && prev) {
+          const r = cur / prev;
+          if (r > 1.8 || r < 0.55) acc *= r;   // 拆股量级：把更早的价格折算到当前股本口径
+        }
+        pxFix[i - 1] = acc;
+      }
+      const byDate = {};
+      rawRows.forEach((r, i) => {
+        const pe = r.ntmPe > 0 && r.ntmPe <= MAX_MULT ? r.ntmPe : null;
+        const ps = r.ntmPs > 0 && r.ntmPs <= MAX_MULT ? r.ntmPs : null;
+        const pb = r.pb > 0 && r.pb <= MAX_MULT ? r.pb : null;
+        const close = r.close * pxFix[i];   // 拆股修正后的价格，用于市值权重
+        byDate[r.date] = { pe, ps, pb, close };
+      });
+      const dates = Object.keys(byDate).sort();
+      const closeNow = dates.length ? byDate[dates[dates.length - 1]].close : null;
+      const mcapNow = (fund && fund.mcap > 0) ? fund.mcap : null;
+      return (cache[m.code] = { q, fund, byDate, dates, closeNow, mcapNow, err: null });
+    } catch (e) {
+      return (cache[m.code] = { err: e.message || String(e) });
+    }
+  }
+
+  /** 整体法加权：逐日期对齐 */
+  function aggregate(members) {
+    const keys = { pe: 'pe', ps: 'ps', pb: 'pb' };
+    // 收集所有日期
+    const allDates = new Set();
+    members.forEach(m => { const c = cache[m.code]; if (c && !c.err) c.dates.forEach(d => allDates.add(d)); });
+    const dates = Array.from(allDates).sort();
+    const out = [];
+    dates.forEach(date => {
+      const row = { date, n: 0 };
+      ['pe', 'ps', 'pb'].forEach(k => {
+        let sumW = 0, sumWM = 0, n = 0;
+        members.forEach(m => {
+          const c = cache[m.code]; if (!c || c.err) return;
+          const v = c.byDate[date]; if (!v) return;
+          const mult = v[keys[k]];
+          if (!(mult > 0) || mult > MAX_MULT) return;
+          // 历史市值权重：有 mcapNow 用 mcapNow×价格比；否则用价格比本身（相对权重）
+          const w = c.mcapNow && c.closeNow ? c.mcapNow * (v.close / c.closeNow) : (v.close / c.closeNow);
+          if (!(w > 0)) return;
+          sumW += w; sumWM += w / mult; n++;
+        });
+        row[k] = n > 0 && sumWM > 0 ? sumW / sumWM : null;
+        if (k === 'pe') row.n = n;
+      });
+      out.push(row);
+    });
+    return out;
+  }
+
+  async function recompute() {
+    const t = current(); if (!t) return;
+    const my = ++token;
+    loading = true;
+    renderMeta('计算中…');
+    renderTable();
+    try {
+      await Promise.all(t.members.map(m => loadMember(m)));
+      if (my !== token) return;
+      series = aggregate(t.members);
+      renderTable();
+      renderMeta();
+      syncRange();
+      renderChart();
+      updateKpis();
+    } catch (e) {
+      renderMeta('计算失败：' + (e.message || e));
+    } finally {
+      if (my === token) loading = false;
+    }
+  }
+
+  function renderMeta(extra) {
+    const t = current(); if (!t) return;
+    const el = $('#themeMeta'); if (!el) return;
+    const ok = t.members.filter(m => cache[m.code] && !cache[m.code].err).length;
+    el.textContent = extra || `${t.members.length} 只成分 · ${ok} 只数据可用 · ${ui.mkt} · 整体法加权`;
+    $('#themeTitle').textContent = t.name;
+    $('#themeBadge').textContent = { A: 'A股', HK: '港股', US: '美股' }[t.mkt] || '';
+    $('#themeChartTitle').textContent = t.name + ' · 主题估值带';
+  }
+
+  function renderTable() {
+    const t = current(); const body = $('#themeBody'); if (!t || !body) return;
+    if (!t.members.length) { body.innerHTML = '<tr><td colspan="11" class="loading">尚无成分，请在上方批量添加</td></tr>'; return; }
+    body.innerHTML = t.members.map((m, i) => {
+      const c = cache[m.code];
+      const q = c && c.q;
+      const last = c && c.dates && c.dates.length ? c.byDate[c.dates[c.dates.length - 1]] : null;
+      const st = c ? (c.err ? `<span class="state-warn" title="${esc(c.err)}">数据不足</span>` : `<span class="state-ok">正常</span>`) : '<span class="state-warn">待加载</span>';
+      const px = q && q.price != null ? fmtM(q.price) : '—';
+      const mc = c && c.mcapNow ? (c.mcapNow / 1e8 >= 10000 ? (c.mcapNow / 1e12).toFixed(2) + '万亿' : (c.mcapNow / 1e8).toFixed(0) + '亿') : '—';
+      return `<tr>
+        <td class="num">${i + 1}</td>
+        <td class="mono">${esc(m.code)}</td>
+        <td class="tagcell"><span class="tagcell" data-tag="${esc(m.code)}">${esc(m.tag)}</span></td>
+        <td class="num">${px}</td><td class="num">${mc}</td>
+        <td class="num">—</td>
+        <td class="num">${last && last.pe ? fmtM(last.pe) + 'x' : '—'}</td>
+        <td class="num">${last && last.ps ? fmtM(last.ps) + 'x' : '—'}</td>
+        <td class="num">${last && last.pb ? fmtM(last.pb) + 'x' : '—'}</td>
+        <td class="num">${st}</td>
+        <td><span class="row-actions">
+          <button class="btn sm" data-edit="${esc(m.code)}">改名</button>
+          <button class="btn sm danger" data-del="${esc(m.code)}">删</button>
+        </span></td>
+      </tr>`;
+    }).join('');
+    // 权重：用当前市值占比回填
+    const t2 = current();
+    const mcaps = t2.members.map(m => cache[m.code] && cache[m.code].mcapNow);
+    const total = mcaps.reduce((s, v) => s + (v || 0), 0);
+    if (total > 0) {
+      body.querySelectorAll('tr').forEach((tr, i) => {
+        const w = mcaps[i];
+        const cell = tr.children[5];
+        if (cell && w) cell.textContent = (w / total * 100).toFixed(1) + '%';
+      });
+    }
+    $$('#themeBody [data-edit]').forEach(b => b.onclick = () => {
+      const m = t.members.find(x => x.code === b.dataset.edit); if (!m) return;
+      const v = prompt('成分标签', m.tag);
+      if (v != null) { m.tag = v.trim() || m.code; persist(); renderTable(); }
+    });
+    $$('#themeBody [data-del]').forEach(b => b.onclick = () => {
+      t.members = t.members.filter(x => x.code !== b.dataset.del);
+      persist(); renderTable(); renderMeta(); recompute();
+    });
+  }
+
+  function visibleSeries() {
+    if (!series || !series.length) return [];
+    const last = series[series.length - 1].date;
+    const s = pctDate(last, ui.rs), e = pctDate(last, ui.re);
+    return series.filter(r => r.date >= s && r.date <= e);
+  }
+  function pctDate(lastDateStr, pct) {
+    const last = new Date((lastDateStr || '').slice(0, 10) + 'T00:00:00Z');
+    const y = SPAN_YEARS - (SPAN_YEARS * pct) / 100;
+    return new Date(last.getTime() - y * 365.25 * 864e5).toISOString().slice(0, 10);
+  }
+
+  function stat(rows, key) {
+    const vals = rows.map(r => r[key]).filter(v => v > 0 && isFinite(v)).sort((a, b) => a - b);
+    if (vals.length < 15) return null;
+    const n = vals.length;
+    const mean = vals.reduce((s, v) => s + v, 0) / n;
+    const std = Math.sqrt(vals.reduce((s, v) => s + (v - mean) ** 2, 0) / n);
+    const last = rows[rows.length - 1][key];
+    const q = p => { const i = (n - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return lo === hi ? vals[lo] : vals[lo] + (vals[hi] - vals[lo]) * (i - lo); };
+    return {
+      n, mean, std,
+      cur: last > 0 ? last : null,
+      z: last > 0 && std > 0 ? (last - mean) / std : null,
+      pct: last > 0 ? Math.round(vals.filter(v => v <= last).length / n * 100) : null,
+      p10: q(.1), p25: q(.25), p50: q(.5), p75: q(.75), p90: q(.9),
+    };
+  }
+
+  function updateKpis() {
+    const rows = visibleSeries();
+    const pe = stat(rows, 'pe'), ps = stat(rows, 'ps'), pb = stat(rows, 'pb');
+    const set = (id, v) => { const e = $('#' + id); if (e) e.textContent = v; };
+    set('tPe', pe && pe.cur ? fmtM(pe.cur) + 'x' : '—');
+    set('tPs', ps && ps.cur ? fmtM(ps.cur) + 'x' : '—');
+    set('tPb', pb && pb.cur ? fmtM(pb.cur) + 'x' : '—');
+    set('tPePct', pe && pe.pct != null ? 'P' + pe.pct : '—');
+    set('tPsPct', ps && ps.pct != null ? 'P' + ps.pct : '—');
+    const kp = $('#tPePctK'), ks = $('#tPsPctK');
+    if (kp) kp.firstChild.textContent = 'P/E 区间分位 ';
+    if (ks) ks.firstChild.textContent = 'P/S 区间分位 ';
+    const tint = (id, p) => { const e = $('#' + id); if (e) e.style.color = p == null ? 'var(--ink)' : p <= 30 ? 'var(--short)' : p >= 70 ? 'var(--long)' : 'var(--ink)'; };
+    tint('tPePct', pe && pe.pct); tint('tPsPct', ps && ps.pct);
+  }
+
+  function renderChart() {
+    const el = $('#themeChart'); if (!el) return;
+    if (!chart) chart = echarts.init(el, null, { renderer: 'svg' });
+    const rows = visibleSeries();
+    const key = ui.metric;
+    const st = stat(rows, key);
+    if (!st) {
+      chart.setOption({ animation: false, graphic: [{ type: 'text', left: 'center', top: 'middle', style: { text: '所选区间数据不足，无法计算主题估值带', fill: '#9aa4ae', fontSize: 13 } }], xAxis: { show: false }, yAxis: { show: false }, series: [] }, true);
+      $('#themeBandLegend').textContent = '';
+      return;
+    }
+    const dates = rows.map(r => r.date);
+    const val = rows.map(r => +(r[key] || 0).toFixed(3));
+    const sgLo = st.mean - st.std, sgHi = st.mean + st.std;
+    const sg = ui.sigma && st.std > 0 ? [sgLo, sgHi] : [];
+    const rawLo = Math.min(st.p10, st.cur, ...val, ...sg);
+    const rawHi = Math.max(st.p90, st.cur, ...val, ...sg);
+    const pad = Math.max((rawHi - rawLo) * 0.06, Math.abs(rawHi) * 0.01, 1e-6);
+    const sc = niceScale(rawLo - pad, rawHi + pad);
+    const unit = 'x';
+    const area = (lo, hi, color) => [{ yAxis: +lo.toFixed(4), itemStyle: { color } }, { yAxis: +hi.toFixed(4) }];
+    const label = { pe: 'NTM PE', ps: 'NTM PS', pb: 'PB' }[key];
+
+    $('#themeBandTitle').textContent = (current()?.name || '主题') + ' · ' + label + ' 估值带'
+      + `（${dates[0].slice(0, 7)} ~ ${dates[dates.length - 1].slice(0, 7)}）`;
+    $('#themeBandLegend').innerHTML = `
+      <span><i style="background:#c8322b"></i>当前 ${fmtM(st.cur)}${unit} · P${st.pct}</span>
+      <span>P90 ${fmtM(st.p90)}${unit}</span><span>P50 ${fmtM(st.p50)}${unit}</span><span>P10 ${fmtM(st.p10)}${unit}</span>
+      ${ui.sigma && st.std > 0 ? `<span style="color:#a3322b">μ±σ ${fmtM(st.mean - st.std)}~${fmtM(st.mean + st.std)}${unit} · 当前 ${st.z >= 0 ? '+' : ''}${st.z.toFixed(2)}σ</span>` : ''}
+      <span style="color:#9aa4ae">${st.n} 个交易日 · ${rows[0].n} 只成分</span>`;
+
+    chart.setOption({
+      animation: false,
+      grid: { left: 52, right: 20, top: 24, bottom: 34 },
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'cross', label: { backgroundColor: '#8a94a0' } },
+        backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
+        textStyle: { color: '#101418', fontSize: 12 },
+        formatter: params => {
+          if (!params.length) return '';
+          const i = params[0].dataIndex;
+          let s = `<b>${dates[i]}</b><br/>${label}: <b>${fmtM(val[i])}${unit}</b><br/>`;
+          if (ui.sigma && st.std > 0) {
+            const z = (val[i] - st.mean) / st.std;
+            s += `<span style="color:#a3322b">当前估值 ${z >= 0 ? '+' : ''}${z.toFixed(2)}σ（均值 ${fmtM(st.mean)}${unit}）</span>`;
+          }
+          return s;
+        },
+      },
+      xAxis: {
+        type: 'category', data: dates, boundaryGap: false,
+        axisLine: { lineStyle: { color: '#cbd2d9' } },
+        axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true, interval: Math.max(0, Math.floor(dates.length / 8)), formatter: v => dates.length > 500 ? String(v).slice(2, 7) : v },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: 'value', scale: true, min: sc.min, max: sc.max, interval: sc.step,
+        axisLabel: { color: '#c8322b', fontSize: 10, formatter: v => fmtM(v) + unit },
+        splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
+      },
+      series: [{
+        name: label, type: 'line', symbol: 'none', smooth: true, data: val, z: 2,
+        lineStyle: { color: '#c8322b', width: 1.8 },
+        markArea: {
+          silent: true,
+          data: [
+            area(st.p10, st.p25, 'rgba(215,235,224,.75)'),
+            area(st.p25, st.p50, 'rgba(230,241,234,.75)'),
+            area(st.p50, st.p75, 'rgba(249,232,229,.75)'),
+            area(st.p75, st.p90, 'rgba(244,219,216,.75)'),
+            ...(ui.sigma && st.std > 0 ? [area(st.mean - st.std, st.mean + st.std, 'rgba(200,50,43,.06)')] : []),
+          ],
+        },
+        markLine: {
+          silent: true, symbol: 'none',
+          data: [
+            { yAxis: +st.p50.toFixed(4), lineStyle: { color: '#9aa4ae', width: 1.2, type: 'dashed' }, label: { show: false } },
+            ...(ui.sigma && st.std > 0 ? [
+              { yAxis: +sgHi.toFixed(4), lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '+1σ', position: 'insideEndTop', color: '#a3322b', fontSize: 10 } },
+              { yAxis: +sgLo.toFixed(4), lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '-1σ', position: 'insideEndBottom', color: '#a3322b', fontSize: 10 } },
+            ] : []),
+          ],
+        },
+      }],
+    }, true);
+  }
+
+  function niceScale(lo, hi) {
+    const span = Math.max(hi - lo, 1e-6), step0 = span / 5;
+    const p10 = Math.pow(10, Math.floor(Math.log10(step0))), n = step0 / p10;
+    const step = (n <= 1.2 ? 1 : n <= 2.2 ? 2 : n <= 3 ? 2.5 : n <= 6 ? 5 : 10) * p10;
+    return { min: +(Math.floor(lo / step) * step).toFixed(6), max: +(Math.ceil(hi / step) * step).toFixed(6), step: +step.toFixed(6) };
+  }
+
+  // 只读调试钩子：供自动化回归检查成分缓存与加权序列
+  return {
+    init, onShow,
+    debug: () => ({
+      ui: JSON.parse(JSON.stringify(ui)),
+      cache: Object.keys(cache).reduce((o, k) => {
+        const c = cache[k];
+        let jumps = 0;
+        if (c && c.dates) {
+          for (let i = 1; i < c.dates.length; i++) {
+            const a = c.byDate[c.dates[i - 1]].close, b = c.byDate[c.dates[i]].close;
+            if (a && b && (b / a > 1.8 || b / a < 0.55)) jumps++;
+          }
+        }
+        o[k] = { err: c.err, n: c.dates ? c.dates.length : 0, mcapNow: c.mcapNow, jumps };
+        return o;
+      }, {}),
+      seriesLen: series ? series.length : 0,
+    }),
+  };
+})();

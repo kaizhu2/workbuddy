@@ -201,3 +201,49 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   .mini th,.mini td{padding:5px 9px}
   .mini th{font-size:10px}
 }
+
+/* ---- 双端时间滑块 ---- */
+.rangebox{min-width:0}
+.rangeval{font-size:12px;color:var(--ink2);font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:2px}
+.dual-range{position:relative;height:22px;margin:2px 6px 0}
+.dual-track{position:absolute;top:9px;left:0;right:0;height:4px;background:var(--line);border-radius:3px}
+.dual-fill{position:absolute;height:100%;background:var(--blue);border-radius:3px;opacity:.75}
+.dual-range input[type=range]{
+  position:absolute;top:0;left:0;width:100%;height:22px;margin:0;background:none;pointer-events:none;
+  -webkit-appearance:none;appearance:none;
+}
+.dual-range input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;pointer-events:auto;cursor:pointer;
+  width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--blue);
+  box-shadow:0 1px 3px rgba(0,0,0,.2);
+}
+.dual-range input[type=range]::-moz-range-thumb{
+  pointer-events:auto;cursor:pointer;width:12px;height:12px;border-radius:50%;
+  background:#fff;border:2px solid var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.2);
+}
+.rangehint{display:flex;justify-content:space-between;font-size:10px;color:#9aa4ae;margin-top:1px}
+
+/* ---- σ 开关 ---- */
+.switch{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;color:var(--ink2);white-space:nowrap;user-select:none}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch .track{width:30px;height:17px;border-radius:10px;background:#cbd2d9;position:relative;transition:.18s;flex:0 0 auto}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.18s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.switch input:checked + .track{background:var(--long)}
+.switch input:checked + .track::after{transform:translateX(13px)}
+.switch .stxt{font-weight:600}
+
+/* ---- select / 危险按钮 ---- */
+.sel{border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;background:#fff;min-width:180px;flex:1 1 auto}
+.sel:focus{border-color:var(--blue);outline:none}
+.btn.danger{color:#a33229;border-color:#e6c4c0}
+.btn.danger:hover{background:#fbeceb}
+.btn.sm{padding:4px 9px;font-size:12px}
+
+/* ---- 主题成分表 ---- */
+#themeTable td,#themeTable th{white-space:nowrap}
+#themeTable .tagcell{max-width:160px;overflow:hidden;text-overflow:ellipsis}
+#themeTable input.tagedit{width:100%;max-width:150px;border:1px solid var(--blue);border-radius:5px;padding:2px 6px;font:inherit;font-size:12px}
+.row-actions{display:inline-flex;gap:4px}
+.state-ok{color:var(--short);font-size:11px}
+.state-warn{color:#a0651f;font-size:11px}
+.state-err{color:#a33229;font-size:11px}

@@ -1,17 +1,35 @@
 /* 估值带终端 — 前端逻辑
  *
  * 一条主线：倍数(t) = 不复权价(t) ÷ 未来十二个月的每股基本面(t)
- * 所以「N 年分位」是真正的历史倍数分位，而不是股价分位。
+ * 所以「区间分位」是真正的历史倍数分位，而不是股价分位。
  *
  * 图上一律双轴：左轴股价，右轴倍数（估值带画在右轴）。
- * 区间（1/3/5/10 年）与频率（日/周）由用户选，估值序列与价格同步重采样。
+ * 时间区间由两端滑块指定，频率（日/周）由用户选，估值序列与价格同步重采样。
  */
 'use strict';
+
+/** 一次拉取的数据跨度（年）；滑块只在这个窗口里过滤，拖动不重新请求 */
+const SPAN_YEARS = 10;
+
+/** UI 状态持久化：区间滑块、σ 开关、口径、频率、标的代码都记住 */
+const UI_KEY = 'pb.ui.v1';
+function loadUI() {
+  try { return JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch (e) { return {}; }
+}
+function saveUI() {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify({
+      rs: S.rs, re: S.re, sigma: S.sigma, metric: S.metric, freq: S.freq, symbol: S.sym && S.sym.code,
+    }));
+  } catch (e) { /* 配额满就算了 */ }
+}
 
 const S = {
   sym: null,
   metric: 'pe',
-  range: 5,        // 年
+  rs: 50,          // 起始滑块百分比 0~100（0=窗口最早，100=最新）
+  re: 100,         // 结束滑块百分比
+  sigma: false,    // 是否显示 ±1σ 区间
   freq: 'd',       // d | w
   q: null,
   fund: null,
@@ -62,15 +80,26 @@ const FREQ_NAME = { d: '日度', w: '周度' };
 
 /* ---------------- 初始化 ---------------- */
 async function init() {
+  const ui = loadUI();
+  if (typeof ui.rs === 'number') S.rs = Math.max(0, Math.min(100, ui.rs));
+  if (typeof ui.re === 'number') S.re = Math.max(0, Math.min(100, ui.re));
+  if (S.rs >= S.re) { S.rs = Math.max(0, S.re - 20); }
+  if (typeof ui.sigma === 'boolean') S.sigma = ui.sigma;
+  if (ui.metric && METRIC[ui.metric]) S.metric = ui.metric;
+  if (ui.freq === 'w' || ui.freq === 'd') S.freq = ui.freq;
+
   bindUI();
   renderChips();
   const qs = new URLSearchParams(location.search);
   if (qs.get('view') === 'about') switchView('about');
-  if (qs.get('range')) S.range = +qs.get('range') || 5;
+  if (qs.get('view') === 'theme') switchView('theme');
   if (qs.get('freq')) S.freq = qs.get('freq') === 'w' ? 'w' : 'd';
+  if (qs.get('sigma')) S.sigma = qs.get('sigma') === '1';
   syncTabs();
-  const target = qs.get('symbol') || '0700.HK';
+  syncRangeUI();
+  const target = qs.get('symbol') || ui.symbol || '0700.HK';
   await load(target);
+  if (typeof Theme !== 'undefined') Theme.init();
   setInterval(() => { if (!document.hidden && S.sym) refreshQuote(); }, 60000);
 }
 
@@ -89,17 +118,34 @@ function bindUI() {
     renderDetail();
   });
 
-  $$('#rangeTabs button').forEach(b => b.onclick = () => {
-    if (S.range === +b.dataset.range) return;
-    S.range = +b.dataset.range;
-    syncTabs();
-    reloadSeries();
-  });
+  // 双端时间滑块：只做前端过滤，不重新请求
+  const rStart = $('#rangeStart'), rEnd = $('#rangeEnd');
+  if (rStart && rEnd) {
+    const onRange = which => {
+      let a = +rStart.value, b = +rEnd.value;
+      if (a >= b - 2) {
+        if (which === 'start') a = Math.max(0, b - 2);
+        else b = Math.min(100, a + 2);
+        rStart.value = a; rEnd.value = b;
+      }
+      S.rs = a; S.re = b;
+      syncRangeUI();
+      saveUI();
+      buildBands();
+      renderDetail();
+    };
+    rStart.oninput = () => onRange('start');
+    rEnd.oninput = () => onRange('end');
+  }
+
+  const sig = $('#sigmaToggle');
+  if (sig) sig.onchange = () => { S.sigma = sig.checked; saveUI(); renderDetail(); };
 
   $$('#freqTabs button').forEach(b => b.onclick = () => {
     if (S.freq === b.dataset.freq) return;
     S.freq = b.dataset.freq;
     syncTabs();
+    saveUI();
     reloadSeries();
   });
 
@@ -129,14 +175,51 @@ function bindUI() {
 function switchView(v) {
   $$('#topnav button').forEach(x => x.classList.toggle('on', x.dataset.view === v));
   $('#view-board').classList.toggle('on', v === 'board');
+  $('#view-theme').classList.toggle('on', v === 'theme');
   $('#view-about').classList.toggle('on', v === 'about');
   if (v === 'board') setTimeout(() => { if (S.bandChart) S.bandChart.resize(); }, 30);
+  if (v === 'theme' && typeof Theme !== 'undefined') setTimeout(() => Theme.onShow(), 30);
 }
 
 function syncTabs() {
   $$('#metricTabs button').forEach(b => b.classList.toggle('on', b.dataset.metric === S.metric));
-  $$('#rangeTabs button').forEach(b => b.classList.toggle('on', +b.dataset.range === S.range));
   $$('#freqTabs button').forEach(b => b.classList.toggle('on', b.dataset.freq === S.freq));
+  const sig = $('#sigmaToggle'); if (sig) sig.checked = S.sigma;
+}
+
+/** 滑块 <-> 百分比同步，并刷新轨道填充与日期文字 */
+function syncRangeUI() {
+  const a = $('#rangeStart'), b = $('#rangeEnd');
+  if (a && b) { a.value = S.rs; b.value = S.re; }
+  paintRange('#rangeFill', '#rangeLabel', S.rs, S.re, lastRowDate());
+}
+function paintRange(fillSel, labelSel, rs, re, lastDate) {
+  const fill = $(fillSel), label = $(labelSel);
+  if (fill) { fill.style.left = rs + '%'; fill.style.width = (re - rs) + '%'; }
+  if (label && lastDate) {
+    const start = pctDate(lastDate, rs), end = pctDate(lastDate, re);
+    label.textContent = `${start.slice(0, 7)} ~ ${end.slice(0, 7)}`;
+  } else if (label) label.textContent = '—';
+}
+
+/**
+ * 百分比 -> 日期：以数据最新点为锚，百分比线性映射到 [最新点 - SPAN_YEARS, 最新点]。
+ * 用时间戳线性插值比按索引更稳（日/周频率点密度不同）。
+ */
+function pctDate(lastDateStr, pct) {
+  const last = new Date((lastDateStr || '').slice(0, 10) + 'T00:00:00Z');
+  const y = SPAN_YEARS - (SPAN_YEARS * pct) / 100;
+  const d = new Date(last.getTime() - y * 365.25 * 864e5);
+  return d.toISOString().slice(0, 10);
+}
+function lastRowDate() {
+  return S.rows && S.rows.length ? S.rows[S.rows.length - 1].date : null;
+}
+/** 当前滑块对应的起止日期（含），用于 bandOfRows 过滤 */
+function spanRange() {
+  const last = lastRowDate();
+  if (!last) return null;
+  return { start: pctDate(last, S.rs), end: pctDate(last, S.re) };
 }
 
 /* ---------------- 载入一只标的 ---------------- */
@@ -219,9 +302,10 @@ async function reloadSeries() {
 
 async function fetchRows() {
   const sym = S.sym, q = S.q, fund = S.fund;
-  const opt = { years: S.range, freq: S.freq };
+  // 固定拉满 SPAN_YEARS，滑块只在前端过滤；这样拖动滑块零网络、即时响应
+  const opt = { years: SPAN_YEARS, freq: S.freq };
   if (sym.kind === 'index') {
-    const hist = await Live.history(sym, q, S.freq, S.range).catch(e => { S.err.hist = e.message; return []; });
+    const hist = await Live.history(sym, q, S.freq, SPAN_YEARS).catch(e => { S.err.hist = e.message; return []; });
     S.rows = hist.map(r => ({ date: r.date, close: r.close }));
     S.meta = null;
   } else {
@@ -245,14 +329,15 @@ async function livePeriods(sym, q, fund) {
 function buildBands() {
   const price = S.q ? S.q.price : null;
   if (!price || !S.rows.length) { S.bands = {}; return; }
+  const rg = spanRange();
   if (S.sym.kind === 'index') {
-    S.bands = { index: bandOfRows(S.rows, 'close', price, S.range) };
+    S.bands = { index: bandOfRows(S.rows, 'close', price, rg) };
     return;
   }
   S.bands = {
-    pe: bandOfRows(S.rows, 'ntmPe', price, S.range),
-    ps: bandOfRows(S.rows, 'ntmPs', price, S.range),
-    pb: bandOfRows(S.rows, 'pb', price, S.range),
+    pe: bandOfRows(S.rows, 'ntmPe', price, rg),
+    ps: bandOfRows(S.rows, 'ntmPs', price, rg),
+    pb: bandOfRows(S.rows, 'pb', price, rg),
   };
 }
 
@@ -308,26 +393,38 @@ function quantile(sorted, q) {
   return lo === hi ? sorted[lo] : sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
 }
 
-function bandOfRows(rows, key, priceNow, years) {
+function bandOfRows(rows, key, priceNow, range) {
   const isIndex = key === 'close';
-  const y = years || S.range;
-  const cut = new Date(Date.now() - y * 365.25 * 864e5).toISOString().slice(0, 10);
+  const rg = range || spanRange();
   const pts = rows
     .map(r => ({ date: r.date, close: r.close, m: r[key] }))
-    .filter(p => p.date >= cut && p.m != null && isFinite(p.m) && p.m > 0 && (isIndex || p.m <= MAX_MULT));
+    .filter(p => (!rg || (p.date >= rg.start && p.date <= rg.end))
+      && p.m != null && isFinite(p.m) && p.m > 0 && (isIndex || p.m <= MAX_MULT));
   if (pts.length < 20) return null;
 
   const last = pts[pts.length - 1];
   const cur = isIndex ? priceNow : last.m * (priceNow / last.close);
   if (!isFinite(cur) || cur <= 0 || (!isIndex && cur > MAX_MULT)) return null;
 
+  // 分位数与统计量都用「除最新一点以外」的窗口，避免当前点把自己算进分位
   const win = pts.slice(0, pts.length - 1);
   const vals = win.map(p => p.m).sort((a, b) => a - b);
   if (vals.length < 15) return null;
+  const n = vals.length;
+  const mean = vals.reduce((s, v) => s + v, 0) / n;
+  // 总体标准差（描述当前样本的分布位置，用 n 而非 n-1）
+  const variance = vals.reduce((s, v) => s + (v - mean) * (v - mean), 0) / n;
+  const std = Math.sqrt(variance);
 
   return {
-    key, cur, pts, vals, n: vals.length, years: y,
-    percentile: Math.round(vals.filter(v => v <= cur).length / vals.length * 100),
+    key, cur, pts, vals, n,
+    mean, std,
+    z: std > 0 ? (cur - mean) / std : null,
+    percentile: Math.round(vals.filter(v => v <= cur).length / n * 100),
+    sigma: {
+      upper: mean + std, lower: Math.max(0, mean - std),
+      zPct: std > 0 ? Math.round((vals.filter(v => v <= cur).length / n) * 100) : null,
+    },
     bands: {
       p10: quantile(vals, .10), p25: quantile(vals, .25), p50: quantile(vals, .50),
       p75: quantile(vals, .75), p90: quantile(vals, .90),
@@ -347,6 +444,7 @@ function renderSkeleton() {
 function renderDetail() {
   const sym = S.sym, q = S.q;
   if (!sym || !q) return;
+  syncRangeUI();
   const isIndex = sym.kind === 'index';
   const m = METRIC[S.metric];
   const band = activeBand();
@@ -376,8 +474,8 @@ function renderDetail() {
   $('#kpiPs').textContent = psV ? fmtM(psV) + 'x' : '—';
   $('#kpiPsPct').textContent = bPs ? pctStr(bPs.percentile) : '—';
   const kPe = $('#kpiPePctK'), kPs = $('#kpiPsPctK');
-  if (kPe) kPe.firstChild.textContent = `P/E ${S.range}年分位 `;
-  if (kPs) kPs.firstChild.textContent = `P/S ${S.range}年分位 `;
+  if (kPe) kPe.firstChild.textContent = `P/E 区间分位 `;
+  if (kPs) kPs.firstChild.textContent = `P/S 区间分位 `;
 
   tintPct('#kpiPePct', bPe ? bPe.percentile : null);
   tintPct('#kpiPsPct', bPs ? bPs.percentile : null);
@@ -425,8 +523,8 @@ function bandWhy(isIndex, band) {
   if (valid === 0) return whyNotMetric();
   if (valid < 20) {
     return isIndex
-      ? `${S.range} 年只有 ${valid} 个${S.freq === 'w' ? '周' : '交易日'}的行情，样本不足`
-      : `${S.range} 年只有 ${valid} 个${S.freq === 'w' ? '周' : '交易日'}有正的未来基本面，画不出估值带`;
+      ? `所选区间只有 ${valid} 个${S.freq === 'w' ? '周' : '交易日'}的行情，样本不足`
+      : `所选区间只有 ${valid} 个${S.freq === 'w' ? '周' : '交易日'}有正的未来基本面，画不出估值带`;
   }
   return whyNotMetric();
 }
@@ -438,12 +536,17 @@ function renderBandLegend(isIndex, b) {
     return;
   }
   const u = isIndex ? '' : 'x';
+  const spanTxt = `${b.range.start.slice(0, 7)}~${b.range.end.slice(0, 7)}`;
+  const sigTxt = S.sigma && b.z != null
+    ? `<span style="color:#a3322b">μ±σ ${fmtM(b.sigma.lower)}~${fmtM(b.sigma.upper)}${u} · 当前 ${b.z >= 0 ? '+' : ''}${b.z.toFixed(2)}σ</span>`
+    : '';
   box.innerHTML = `
-    <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · ${b.years}年${pctStr(b.percentile)}</span>
+    <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
     ${isIndex ? '' : '<span><i style="background:#2b5f8a"></i>股价（左轴）</span>'}
     <span>P90 ${fmtM(b.bands.p90)}${u}</span><span>P75 ${fmtM(b.bands.p75)}${u}</span>
     <span>P50 ${fmtM(b.bands.p50)}${u}</span><span>P25 ${fmtM(b.bands.p25)}${u}</span>
     <span>P10 ${fmtM(b.bands.p10)}${u}</span>
+    ${sigTxt}
     <span style="color:#9aa4ae">${b.n} 个${S.freq === 'w' ? '周' : '交易日'}</span>`;
 }
 
@@ -494,8 +597,10 @@ function renderBandChart(isIndex, b) {
 
   const sMax = Math.max.apply(null, mult);
   const sMin = Math.min.apply(null, mult);
-  const rawLo = Math.min(bd.p10, b.cur, sMin);
-  const rawHi = Math.max(bd.p90, b.cur, sMax);
+  // σ 开关打开时把 ±1σ 边界也纳入轴范围，避免虚线被裁掉
+  const sg = S.sigma && b.std > 0 ? [b.sigma.lower, b.sigma.upper] : [];
+  const rawLo = Math.min(bd.p10, b.cur, sMin, ...sg);
+  const rawHi = Math.max(bd.p90, b.cur, sMax, ...sg);
   const pad = Math.max((rawHi - rawLo) * 0.06, Math.abs(rawHi) * 0.01, 1e-6);
   const sc = niceScale(rawLo - pad, rawHi + pad);
   const decimals = sc.step >= 1 ? (Number.isInteger(sc.step) ? 0 : 1) : sc.step >= 0.1 ? 1 : 2;
@@ -525,6 +630,14 @@ function renderBandChart(isIndex, b) {
           if (p.seriesName === '股价') s += `${p.marker}股价: <b>${fmt(p.value)} ${curLabel}</b><br/>`;
           else s += `${p.marker}${p.seriesName}: <b>${fmtM(p.value)}${unit}</b><br/>`;
         });
+        // 当前位置的估值处于均值上下几个标准差
+        if (S.sigma && b.std > 0) {
+          const atLast = i === dates.length - 1;
+          const mv = atLast ? b.cur : +mult[i];
+          const z = (mv - b.mean) / b.std;
+          s += `<span style="color:#a3322b">当前估值 ${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`
+            + `（均值 ${fmtM(b.mean)}${unit} · σ ${fmtM(b.std)}${unit}）</span><br/>`;
+        }
         return s;
       },
     },
@@ -571,13 +684,18 @@ function renderBandChart(isIndex, b) {
             area(bd.p25, bd.p50, 'rgba(230,241,234,.75)'),
             area(bd.p50, bd.p75, 'rgba(249,232,229,.75)'),
             area(bd.p75, bd.p90, 'rgba(244,219,216,.75)'),
+            ...(S.sigma && b.std > 0 ? [area(b.sigma.lower, b.sigma.upper, 'rgba(200,50,43,.06)')] : []),
           ],
         },
         markLine: {
           silent: true, symbol: 'none',
-          data: [{ yAxis: +bd.p50.toFixed(4) }],
-          lineStyle: { color: '#9aa4ae', width: 1.2, type: 'dashed' },
-          label: { show: false },
+          data: [
+            { yAxis: +bd.p50.toFixed(4), lineStyle: { color: '#9aa4ae', width: 1.2, type: 'dashed' }, label: { show: false } },
+            ...(S.sigma && b.std > 0 ? [
+              { yAxis: +b.sigma.upper.toFixed(4), name: '+1σ', lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '+1σ', position: 'insideEndTop', color: '#a3322b', fontSize: 10 } },
+              { yAxis: +b.sigma.lower.toFixed(4), name: '-1σ', lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '-1σ', position: 'insideEndBottom', color: '#a3322b', fontSize: 10 } },
+            ] : []),
+          ],
         },
       },
       {
