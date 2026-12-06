@@ -1,0 +1,484 @@
+/* 13F Flow Desk — 机构持仓分析交互 */
+(function(){
+'use strict';
+var D=window.F13_DATA;
+if(!D){document.body.insertAdjacentHTML('afterbegin','<div style="padding:30px;color:#c8322b">数据未加载，请刷新页面。</div>');return;}
+var UP='#c8322b',DOWN='#1f8a5f',INK='#101418',INK2='#3d4750',INK3='#6b7580',LINE='#e3e6ea',BLUE='#2b5f8a',GOLD='#a9812f';
+var Q=D.meta.quarters, LQ=D.meta.latestQ, PQ=D.meta.prevQ;
+var FUNDS=D.funds, TICK=D.tickers||{};
+
+/* ---------- helpers ---------- */
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function fmt(x,d){d=d===undefined?1:d; if(x==null||isNaN(x))return '—';
+  return Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});}
+function signed(x,d){d=(d===undefined?1:d); if(x==null||isNaN(x))return '—';
+  return (x>0?'+':'')+fmt(x,d);}
+function cls(x){return x>0?'up':(x<0?'down':'flat');}
+function color(x){return x>0?UP:(x<0?DOWN:INK3);}
+function qidx(q){return Q.indexOf(q);}
+function tickObj(t){return TICK[t]||{name:t,sector:'其他',cn:0};}
+function isCN(t){var o=tickObj(t);return !!(o.cn||o.cnType);}
+function cnTag(t){var o=tickObj(t);
+  if(o.cnType==='A')return '<span class="tag2 warn">A股</span>';
+  if(o.cnType==='HK')return '<span class="tag2 warn">港股</span>';
+  if(o.cnType||o.cn)return '<span class="tag2 warn">中概</span>';
+  return '';}
+function sectorName(s){return s||'其他';}
+
+/* ---------- localStorage star/pin ---------- */
+var LS_KEY='hkrd13f.v1';
+var state={stars:{},order:[],tab:'all',fundShow:20,stockShow:60,stockSort:'value',stockDir:-1};
+try{var sv=JSON.parse(localStorage.getItem(LS_KEY)||'{}');if(sv&&typeof sv==='object')Object.assign(state,sv);}catch(e){}
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
+function isStar(id){return !!state.stars[id];}
+function toggleStar(id){state.stars[id]=!state.stars[id];if(state.stars[id])state.order.push(id);save();renderFunds();}
+
+/* ---------- derived data ---------- */
+// aggregate all funds' latest & prev holdings -> ticker level
+var AGG={};
+function ensure(t){if(!AGG[t])AGG[t]={t:t,name:tickObj(t).name||t,sector:tickObj(t).sector||'其他',
+  cur:{v:0,s:0,n:0},prev:{v:0,s:0,n:0}};return AGG[t];}
+FUNDS.forEach(function(f){
+  (f.holdings||[]).forEach(function(h){var a=ensure(h.t);a.cur.v+=h.v;a.cur.s+=h.s;a.cur.n++;});
+  (f.hprev||[]).forEach(function(h){var a=ensure(h.t);a.prev.v+=h.v;a.prev.s+=h.s;a.prev.n++;});
+});
+Object.keys(AGG).forEach(function(t){var a=AGG[t];
+  a.chgV=a.cur.v-a.prev.v; a.chgPct=a.prev.v>0?a.chgV/a.prev.v*100:(a.cur.v>0?100:0);
+  a.chgN=a.cur.n-a.prev.n; a.weight=D.meta.totalValue?a.cur.v/D.meta.totalValue*100:0;});
+var STOCKS=Object.keys(AGG).map(function(t){return AGG[t];});
+
+/* fund aggregate metrics */
+FUNDS.forEach(function(f){
+  f.nav=f.nav||[];
+  f.lastNav=f.nav[f.nav.length-1]||0;
+  f.prevNav=f.nav[f.nav.length-2]||0;
+  f.navChg=f.prevNav?(f.lastNav-f.prevNav)/f.prevNav*100:(f.lastNav?100:0);
+  f.value=f.lastNav;
+});
+
+/* ---------- KPIs ---------- */
+function renderKPIs(){
+  var totalCN=STOCKS.filter(function(a){return isCN(a.t);});
+  var cnVal=totalCN.reduce(function(s,a){return s+a.cur.v;},0);
+  var up=STOCKS.filter(function(a){return a.chgV>0;}).length;
+  var dn=STOCKS.filter(function(a){return a.chgV<0;}).length;
+  var items=[
+    {k:'覆盖基金',v:FUNDS.length+' 家',s:'用户提供 '+FUNDS.filter(function(f){return f.source==='provided';}).length+' · Top '+FUNDS.filter(function(f){return f.source==='top'||f.source==='whalewisdom_top';}).length},
+    {k:'最新季度总持仓',v:fmt(D.meta.totalValue/100000000,0)+' 亿$',s:LQ+' · 上季 '+fmt(D.meta.prevTotalValue/100000000,0)+' 亿$'},
+    {k:'本周加仓 / 减仓',v:'<span class="up">'+up+'</span> / <span class="down">'+dn+'</span>',s:'个股数量（按市值变动）'},
+    {k:'中概股持仓',v:fmt(cnVal/100000000,1)+' 亿$',s:totalCN.length+' 只 · 占比 '+fmt(cnVal/D.meta.totalValue*100,2)+'%'}
+  ];
+  document.getElementById('kpis').innerHTML=items.map(function(x){
+    return '<div class="kpi"><div class="k">'+x.k+'</div><div class="v">'+x.v+'</div><div class="s">'+x.s+'</div></div>';}).join('');
+  document.getElementById('nFunds').textContent=FUNDS.length;
+  document.getElementById('hdmeta').textContent='13F · '+LQ;
+  document.querySelector('.upd-stamp b').textContent=D.meta.generated_at||'—';
+  document.getElementById('genAt').textContent=D.meta.generated_at||'—';
+  document.getElementById('dataAt').textContent=LQ+'（'+D.meta.qdates[D.meta.qdates.length-1]+'）';
+  document.getElementById('cntAll').textContent=FUNDS.length;
+  document.getElementById('cntStar').textContent=FUNDS.filter(function(f){return isStar(f.id);}).length;
+}
+
+/* ---------- fund list ---------- */
+var fundChart={};
+function sortedFunds(){
+  var arr=FUNDS.slice();
+  var tab=state.tab;
+  if(tab==='star')arr=arr.filter(function(f){return isStar(f.id);});
+  else if(tab==='provided'||tab==='top')arr=arr.filter(function(f){return tab==='provided'?f.source==='provided':(f.source==='top'||f.source==='whalewisdom_top');});
+  if(window._fundQuery){var q=window._fundQuery.toLowerCase();
+    arr=arr.filter(function(f){return (f.name+' '+(f.sec||'')+' '+f.tags).toLowerCase().indexOf(q)>=0;});}
+  // starred & custom order on top
+  var stars=arr.filter(function(f){return isStar(f.id);});
+  var rank={};state.order.forEach(function(id,i){rank[id]=i;});
+  stars.sort(function(a,b){return (rank[a.id]===undefined?999:rank[a.id])-(rank[b.id]===undefined?999:rank[b.id]);});
+  var others=arr.filter(function(f){return !isStar(f.id);});
+  others.sort(function(a,b){return (b.date||'').localeCompare(a.date||'');});
+  return stars.concat(others);
+}
+function renderFunds(){
+  var arr=sortedFunds();
+  document.getElementById('cntStar').textContent=FUNDS.filter(function(f){return isStar(f.id);}).length;
+  var show=arr.slice(0,state.fundShow);
+  var html=show.map(function(f){
+    var st=isStar(f.id);
+    var top=f.source==='top'||f.source==='whalewisdom_top';
+    var h=f.holdings||[];
+    return '<div class="fund'+(st?' starred':'')+'" data-id="'+f.id+'">'+
+      '<div class="fund-head" data-toggle="'+f.id+'">'+
+        '<span class="star'+(st?' on':'')+'" data-star="'+f.id+'" title="星标置顶">'+(st?'★':'☆')+'</span>'+
+        '<span class="grip" title="拖动排序">⠿</span>'+
+        '<span class="fund-name">'+esc(f.name)+' <span class="fund-sec'+(top?' top':'')+'">'+(top?'TOP':'清单')+'</span></span>'+
+        '<span class="fund-meta"><span class="fund-date">'+esc(f.date)+'</span>'+
+          '<span>持仓 '+fmt(f.lastNav/100000000,1)+' 亿$</span>'+
+          '<span class="fund-chg '+cls(f.navChg)+'">'+signed(f.navChg,1)+'%</span>'+
+          '<span>'+h.length+' 只</span></span>'+
+        '<span class="fund-chev">▼</span>'+
+      '</div>'+
+      '<div class="fund-body"><div class="fund-grid">'+
+        '<div><p class="fund-sub">最新持仓（按持仓比例排序）· '+LQ+'</p>'+
+          '<div class="tw" style="max-height:360px;overflow:auto"><table class="tbl hold-tbl"><thead><tr>'+
+          '<th>#</th><th>股票</th><th>代码</th><th>行业</th><th>持股数(万股)</th><th>市值(万$)</th><th>比例</th><th>市值变动(万$)</th>'+
+          '</tr></thead><tbody>'+holdRows(f)+'</tbody></table></div>'+
+        '</div>'+
+        '<div><p class="fund-sub">历史净值（13F 持仓总市值）</p>'+
+          '<div class="navbox"><div class="l">最新净值</div><div class="v '+cls(f.navChg)+'">'+fmt(f.lastNav/100000000,2)+' 亿$</div>'+
+          '<div class="l">季度变动 <b class="'+cls(f.navChg)+'">'+signed(f.navChg,2)+'%</b></div>'+
+          '<div class="chart" id="nav_'+f.id+'"></div></div>'+
+        '</div>'+
+      '</div></div>'+
+    '</div>';
+  }).join('');
+  var el=document.getElementById('fundList');
+  el.innerHTML=html||'<div class="empty">没有符合条件的基金</div>';
+  document.getElementById('fundMore').style.display=arr.length>state.fundShow?'inline-block':'none';
+  document.getElementById('fundMore').textContent='展开更多（剩余 '+(arr.length-state.fundShow)+' 家）▾';
+  // bind
+  el.querySelectorAll('.fund-head').forEach(function(h){
+    h.addEventListener('click',function(e){
+      if(e.target.closest('.star'))return;
+      var id=this.getAttribute('data-toggle');
+      var card=this.closest('.fund');card.classList.toggle('open');
+      if(card.classList.contains('open'))setTimeout(function(){drawNav(id);},30);
+    });
+  });
+  el.querySelectorAll('.star').forEach(function(s){
+    s.addEventListener('click',function(e){e.stopPropagation();toggleStar(this.getAttribute('data-star'));});
+  });
+  if(pinMode)initDrag();
+}
+function holdRows(f){
+  var prev={};(f.hprev||[]).forEach(function(h){prev[h.t]=h;});
+  var hs=(f.holdings||[]).slice().sort(function(a,b){return b.v-a.v;});
+  var nav=f.lastNav||1;
+  return hs.map(function(h,i){
+    var p=prev[h.t],chg=p?(h.v-p.v):h.v;
+    var pct=h.v/nav*100;
+    var o=tickObj(h.t);
+    return '<tr><td class="num">'+(i+1)+'</td><td class="nm">'+esc(o.name||h.t)+cnTag(h.t)+'</td>'+
+      '<td class="tk">'+esc(h.t)+'</td><td>'+esc(o.sector||'其他')+'</td>'+
+      '<td>'+fmt(h.s/10000,1)+'</td><td>'+fmt(h.v/10000,1)+'</td>'+
+      '<td><span class="fbar" style="width:'+Math.max(2,Math.min(60,pct*3))+'px"></span>'+fmt(pct,2)+'%</td>'+
+      '<td class="'+cls(chg)+'">'+fmt(chg/10000,1)+'</td></tr>';
+  }).join('');
+}
+function drawNav(id){
+  var f=FUNDS.filter(function(x){return x.id===id;})[0];if(!f)return;
+  var el=document.getElementById('nav_'+id);if(!el)return;
+  var ch=echarts.getInstanceByDom(el)||echarts.init(el);
+  var vals=f.nav.map(function(v){return +(v/100000000).toFixed(2);});
+  ch.setOption({animation:false,grid:{left:48,right:12,top:14,bottom:22},
+    tooltip:{trigger:'axis',textStyle:{fontSize:11},formatter:function(p){return Q[p[0].dataIndex]+'<br>净值 <b>'+fmt(p[0].value,2)+' 亿$</b>';}},
+    xAxis:{type:'category',data:Q,axisLabel:{fontSize:9,interval:2,color:INK3},axisLine:{lineStyle:{color:LINE}}},
+    yAxis:{type:'value',scale:true,splitLine:{lineStyle:{color:'#f0f2f4'}},axisLabel:{fontSize:9,color:INK3}},
+    series:[{type:'line',data:vals,smooth:true,symbol:'circle',symbolSize:4,lineStyle:{color:BLUE,width:2},itemStyle:{color:BLUE},
+      areaStyle:{color:'rgba(43,95,138,.08)'}}]});
+}
+
+/* pin drag */
+var pinMode=false;
+function initDrag(){
+  var list=document.getElementById('fundList');
+  list.querySelectorAll('.fund.starred').forEach(function(card){
+    card.draggable=true;
+    card.ondragstart=function(e){e.dataTransfer.setData('text/plain',card.dataset.id);card.classList.add('dragging');};
+    card.ondragend=function(){card.classList.remove('dragging');list.querySelectorAll('.dropzone').forEach(function(x){x.classList.remove('dropzone');});};
+    card.ondragover=function(e){e.preventDefault();card.classList.add('dropzone');};
+    card.ondragleave=function(){card.classList.remove('dropzone');};
+    card.ondrop=function(e){
+      e.preventDefault();card.classList.remove('dropzone');
+      var src=e.dataTransfer.getData('text/plain');if(!src||src===card.dataset.id)return;
+      var order=state.order.filter(function(x){return x!==src;});
+      var target=card.dataset.id;var ti=order.indexOf(target);
+      if(ti<0)order.push(src);else order.splice(ti,0,src);
+      state.order=order;save();renderFunds();
+    };
+  });
+}
+
+/* ---------- overview ---------- */
+var SECTORS=[];
+function renderOverview(){
+  // sector aggregation
+  var sec={};
+  STOCKS.forEach(function(a){var s=a.sector||'其他';if(!sec[s])sec[s]={s:s,cur:0,prev:0,n:0};sec[s].cur+=a.cur.v;sec[s].prev+=a.prev.v;sec[s].n++;});
+  SECTORS=Object.keys(sec).map(function(s){var o=sec[s];o.chg=o.cur-o.prev;return o;}).sort(function(a,b){return b.cur-a.cur;});
+  // sector bar
+  var el=document.getElementById('chartSector');var ch=echarts.init(el);
+  var arr=SECTORS.slice().sort(function(a,b){return a.chg-b.chg;});
+  ch.setOption({animation:false,grid:{left:96,right:56,top:12,bottom:24},
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'},textStyle:{fontSize:11},formatter:function(p){
+      var o=arr[p[0].dataIndex];return o.s+'<br>本季 '+fmt(o.cur/100000000,1)+' 亿$<br>变动 <b>'+signed(o.chg/100000000,1)+' 亿$</b>';}},
+    xAxis:{type:'value',axisLabel:{fontSize:10,color:INK3,formatter:function(v){return fmt(v/100000000,0);}},splitLine:{lineStyle:{color:'#f0f2f4'}}},
+    yAxis:{type:'category',data:arr.map(function(o){return o.s;}),axisLabel:{fontSize:10.5,color:INK2},axisLine:{lineStyle:{color:LINE}}},
+    series:[{type:'bar',data:arr.map(function(o){return {value:o.chg,itemStyle:{color:color(o.chg)}};}),barWidth:'58%',
+      label:{show:true,position:'right',fontSize:10,formatter:function(p){return signed(p.value/100000000,1);},color:function(p){return color(p.value);}}}]});
+  // pie
+  var pe=document.getElementById('chartPie');var pc=echarts.init(pe);
+  var pie=SECTORS.slice(0,10).map(function(o){return {name:o.s,value:+(o.cur/100000000).toFixed(2)};});
+  pc.setOption({animation:false,tooltip:{trigger:'item',textStyle:{fontSize:11},formatter:function(p){return p.name+'<br>'+fmt(p.value,1)+' 亿$ ('+p.percent+'%)';}},
+    legend:{orient:'vertical',right:0,top:'center',textStyle:{fontSize:10.5},itemWidth:10,itemHeight:10},
+    series:[{type:'pie',radius:['42%','72%'],center:['34%','50%'],data:pie,label:{show:false},
+      itemStyle:{borderColor:'#fff',borderWidth:2}}]});
+  // add / trim tables
+  function fillTable(id,rows){
+    document.querySelector('#'+id+' tbody').innerHTML=rows.map(function(a,i){
+      return '<tr><td class="num">'+(i+1)+'</td><td class="nm">'+esc(a.name)+cnTag(a.t)+'</td><td class="tk">'+esc(a.t)+'</td>'+
+        '<td>'+esc(a.sector)+'</td><td>'+fmt(a.cur.v/100000000,2)+'</td>'+
+        '<td class="'+cls(a.chgV)+'">'+signed(a.chgV/100000000,2)+'</td><td>'+a.cur.n+'</td></tr>';}).join('');
+  }
+  fillTable('addTable',STOCKS.slice().sort(function(a,b){return b.chgV-a.chgV;}).slice(0,15));
+  fillTable('trimTable',STOCKS.slice().sort(function(a,b){return a.chgV-b.chgV;}).slice(0,15));
+  // narrative
+  var adds=SECTORS.filter(function(o){return o.chg>0;}).sort(function(a,b){return b.chg-a.chg;});
+  var trims=SECTORS.filter(function(o){return o.chg<0;}).sort(function(a,b){return a.chg-b.chg;});
+  var topAdd=STOCKS.slice().sort(function(a,b){return b.chgV-a.chgV;}).slice(0,5);
+  var topTrim=STOCKS.slice().sort(function(a,b){return a.chgV-b.chgV;}).slice(0,5);
+  var txt='<p>本季度（<b>'+LQ+'</b>）全部 '+FUNDS.length+' 家基金合计持仓 <b>'+fmt(D.meta.totalValue/100000000,0)+' 亿美元</b>，'+
+    '上季度为 '+fmt(D.meta.prevTotalValue/100000000,0)+' 亿美元，整体'+(D.meta.totalValue>=D.meta.prevTotalValue?'<b class="up">增加</b>':'<b class="down">减少</b>')+' '+
+    fmt(Math.abs(D.meta.totalValue-D.meta.prevTotalValue)/100000000,0)+' 亿美元。</p>';
+  txt+='<p>行业层面，加仓最明显的是 <b>'+adds.slice(0,3).map(function(o){return o.s+'（+'+fmt(o.chg/100000000,1)+'亿$）';}).join('、')+
+    '</b>；减仓主要集中在 <b>'+trims.slice(0,3).map(function(o){return o.s+'（'+fmt(o.chg/100000000,1)+'亿$）';}).join('、')+'</b>。</p>';
+  txt+='<p>个股层面， mainstream 基金净加仓 <b>'+topAdd.map(function(a){return (a.name||a.t)+'（+'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+
+    '</b>，净减仓 <b>'+topTrim.map(function(a){return (a.name||a.t)+'（'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+'</b>。</p>';
+  txt+='<p class="mut">提示：13F 仅披露美股多头持仓且有 45 天申报滞后，"加仓/减仓"包含价格涨跌与仓位调整的合计效果，不等同于主动交易意图。</p>';
+  document.getElementById('overviewText').innerHTML=txt;
+  renderSectorTable();
+}
+function renderSectorTable(){
+  var H=D.sectorHistory||{};
+  var names=Object.keys(H).sort(function(a,b){return (H[b][Q.length-1]||0)-(H[a][Q.length-1]||0);});
+  var th='<tr><th>GICS 一级行业</th>'+Q.map(function(q){return '<th>'+q+'</th>';}).join('')+'<th>本季占比变动</th></tr>';
+  var tb=names.map(function(s){
+    var arr=H[s]||[];
+    var last=arr[Q.length-1]||0, prev=arr[Q.length-2]||0;
+    var pLast=D.meta.totalValue?last/D.meta.totalValue*100:0;
+    var pPrev=D.meta.prevTotalValue?prev/D.meta.prevTotalValue*100:0;
+    var dp=pLast-pPrev;
+    return '<tr><td class="nm">'+esc(s)+'</td>'+Q.map(function(q,i){
+      var v=arr[i]||0;var pv=D.meta.qTotal&&D.meta.qTotal[i]?v/D.meta.qTotal[i]*100:0;
+      return '<td>'+fmt(v/100000000,1)+' / '+fmt(pv,1)+'%</td>';}).join('')+
+      '<td class="'+cls(dp)+'">'+signed(dp,2)+' pp</td></tr>';
+  }).join('');
+  document.querySelector('#sectorTable thead').innerHTML=th;
+  document.querySelector('#sectorTable tbody').innerHTML=tb;
+}
+
+/* ---------- master stock table ---------- */
+function renderStocks(){
+  var secs={};STOCKS.forEach(function(a){secs[a.sector]=1;});
+  var sel=document.getElementById('sectorFilter');
+  sel.innerHTML='<option value="">全部行业</option>'+Object.keys(secs).sort().map(function(s){return '<option value="'+esc(s)+'">'+esc(s)+'</option>';}).join('');
+  sel.onchange=function(){state.stockShow=60;renderStockRows();};
+  document.getElementById('countryFilter').onchange=function(){state.stockShow=60;renderStockRows();};
+  document.getElementById('stockSearch').oninput=function(){window._stockQuery=this.value.trim().toLowerCase();state.stockShow=60;renderStockRows();};
+  document.querySelectorAll('#masterTable th').forEach(function(th){
+    th.onclick=function(){var k=this.dataset.k;if(!k)return;
+      if(state.stockSort===k)state.stockDir*=-1;else{state.stockSort=k;state.stockDir=-1;}
+      document.querySelectorAll('#masterTable th').forEach(function(x){x.classList.remove('sorted');});
+      this.classList.add('sorted');renderStockRows();};
+  });
+  renderStockRows();
+}
+function renderStockRows(){
+  var q=window._stockQuery||'',sf=document.getElementById('sectorFilter').value,cf=document.getElementById('countryFilter').value;
+  var arr=STOCKS.filter(function(a){
+    if(q&&(a.t+' '+(a.name||'')).toLowerCase().indexOf(q)<0)return false;
+    if(sf&&a.sector!==sf)return false;
+    if(cf==='china'&&!isCN(a.t))return false;
+    return true;});
+  var k=state.stockSort,dir=state.stockDir;
+  arr.sort(function(a,b){
+    var va=k==='chgPct'?a.chgPct:(k==='chgValue'?a.chgV:(k==='chgFunds'?a.chgN:(k==='weight'?a.weight:(k==='name'?a.name:(k==='sector'?a.sector:(k==='ticker'?a.t:a[k==='value'?'cur':k]))))));
+    var vb=k==='chgPct'?b.chgPct:(k==='chgValue'?b.chgV:(k==='chgFunds'?b.chgN:(k==='weight'?b.weight:(k==='name'?b.name:(k==='sector'?b.sector:(k==='ticker'?b.t:b[k==='value'?'cur':k]))))));
+    if(k==='cur'||k==='shares'||k==='value'){va=a.cur[k==='shares'?'s':'v'];vb=b.cur[k==='shares'?'s':'v'];}
+    if(typeof va==='string')return va.localeCompare(vb)*dir;
+    return (va-vb)*dir;});
+  document.getElementById('stockCount').textContent='共 '+arr.length+' 只股票';
+  var show=arr.slice(0,state.stockShow);
+  document.querySelector('#masterTable tbody').innerHTML=show.map(function(a){
+    return '<tr><td class="nm">'+esc(a.name||a.t)+cnTag(a.t)+'</td><td class="tk">'+esc(a.t)+'</td>'+
+      '<td>'+esc(a.sector)+'</td><td>'+fmt(a.cur.v/100000000,2)+'</td><td>'+fmt(a.cur.s/10000,1)+'</td>'+
+      '<td>'+a.cur.n+'</td><td>'+fmt(a.weight,2)+'%</td>'+
+      '<td class="'+cls(a.chgV)+'">'+signed(a.chgV/100000000,2)+'</td>'+
+      '<td class="'+cls(a.chgPct)+'">'+signed(a.chgPct,1)+'%</td>'+
+      '<td class="'+cls(a.chgN)+'">'+signed(a.chgN,0)+'</td></tr>';}).join('')||'<tr><td colspan="10" class="empty">无结果</td></tr>';
+  document.getElementById('stockMore').style.display=arr.length>state.stockShow?'inline-block':'none';
+  document.getElementById('stockMore').textContent='显示更多（剩余 '+(arr.length-state.stockShow)+' 只）▾';
+}
+
+/* ---------- ticker search ---------- */
+var searchChart=null;
+function doSearch(t){
+  t=(t||'').trim().toUpperCase();if(!t)return;
+  var a=AGG[t];
+  var st=document.getElementById('tickerStatus');
+  if(!a){st.innerHTML='<span class="down">未找到 '+esc(t)+' 的 13F 持仓</span>';document.getElementById('searchResult').innerHTML='';return;}
+  st.innerHTML='找到 <b>'+esc(t)+'</b> · '+esc(a.name||tickObj(t).name||'');
+  var o=tickObj(t);
+  var q=D.stockQ[t]||[];
+  var px=D.priceQ[t]||[];
+  var fundList=FUNDS.map(function(f){
+    var c=(f.holdings||[]).filter(function(h){return h.t===t;})[0];
+    var p=(f.hprev||[]).filter(function(h){return h.t===t;})[0];
+    if(!c)return null;
+    return {name:f.name,date:f.date,source:f.source,c:c,p:p,chg:c.v-(p?p.v:0),chgS:c.s-(p?p.s:0),nav:f.lastNav};
+  }).filter(Boolean).sort(function(x,y){return y.c.v-x.c.v;});
+  var kpi=[
+    {l:'最新持仓市值',v:fmt(a.cur.v/100000000,2)+' 亿$',c:''},
+    {l:'季度市值变动',v:signed(a.chgV/100000000,2)+' 亿$',c:cls(a.chgV)},
+    {l:'持股数变动',v:signed((a.cur.s-a.prev.s)/10000,1)+' 万股',c:cls(a.cur.s-a.prev.s)},
+    {l:'持仓基金数',v:a.cur.n+' 家 ('+signed(a.chgN,0)+')',c:cls(a.chgN)}
+  ];
+  var html='<div class="sr-head"><span class="t">'+esc(t)+'</span><span class="n">'+esc(a.name||'')+' · '+esc(o.sector||'其他')+cnTag(t)+'</span></div>';
+  html+='<div class="sr-kpis">'+kpi.map(function(x){return '<div class="sr-kpi"><div class="l">'+x.l+'</div><div class="v '+x.c+'">'+x.v+'</div></div>';}).join('')+'</div>';
+  html+='<div id="srChart" class="sr-chart"></div>';
+  html+='<p class="ptitle">持仓基金明细（'+fundList.length+' 家）· 最新季度边际变化</p>';
+  html+='<div class="tw" style="max-height:420px;overflow:auto"><table class="tbl"><thead><tr><th>基金</th><th>日期</th><th>持股数(万股)</th><th>市值(万$)</th><th>占基金比</th><th>市值变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+    fundList.map(function(x){
+      var w=x.nav?x.c.v/x.nav*100:0;
+      return '<tr><td class="nm">'+esc(x.name)+'</td><td class="num">'+esc(x.date)+'</td><td>'+fmt(x.c.s/10000,1)+'</td>'+
+        '<td>'+fmt(x.c.v/10000,1)+'</td><td>'+fmt(w,2)+'%</td>'+
+        '<td class="'+cls(x.chg)+'">'+fmt(x.chg/10000,1)+'</td><td class="'+cls(x.chgS)+'">'+fmt(x.chgS/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
+  document.getElementById('searchResult').innerHTML=html;
+  setTimeout(function(){
+    var el=document.getElementById('srChart');if(!el)return;
+    if(searchChart){searchChart.dispose();searchChart=null;}
+    searchChart=echarts.init(el);
+    var series=[{name:'合计持股数(万股)',type:'bar',data:q.map(function(v){return +(v/10000).toFixed(1);}),
+      itemStyle:{color:'rgba(43,95,138,.75)'},yAxisIndex:0}];
+    if(px&&px.length){
+      series.push({name:'季度末股价($)',type:'line',data:px,yAxisIndex:1,smooth:true,
+        lineStyle:{color:UP,width:2},itemStyle:{color:UP},symbolSize:5});
+    }
+    searchChart.setOption({animation:false,
+      tooltip:{trigger:'axis',textStyle:{fontSize:11}},
+      legend:{data:series.map(function(s){return s.name;}),top:0,textStyle:{fontSize:11}},
+      grid:{left:56,right:62,top:36,bottom:30},
+      xAxis:{type:'category',data:Q,axisLabel:{fontSize:10,color:INK3}},
+      yAxis:[{type:'value',name:'万股',nameTextStyle:{fontSize:10,color:INK3},axisLabel:{fontSize:10,color:INK3},splitLine:{lineStyle:{color:'#f0f2f4'}}},
+        {type:'value',name:'股价$',nameTextStyle:{fontSize:10,color:INK3},axisLabel:{fontSize:10,color:UP},splitLine:{show:false}}],
+      series:series});
+  },40);
+}
+
+/* ---------- china ---------- */
+function renderChina(){
+  var cn=STOCKS.filter(function(a){return isCN(a.t);}).sort(function(a,b){return b.cur.v-a.cur.v;});
+  document.getElementById('chinaCount').textContent='共 '+cn.length+' 只中国相关股票（A股 / 港股 / 中概股 ADR）';
+  if(!cn.length){document.getElementById('chinaList').innerHTML='<div class="empty">暂无中国相关持仓</div>';return;}
+  document.getElementById('chinaList').innerHTML=cn.map(function(a,i){
+    var o=tickObj(a.t);var typ=o.cnType||(o.cn?'CHN':'');
+    var tag=typ==='A'?'A股':(typ==='HK'?'港股':'中概ADR');
+    return '<div class="china-item" data-t="'+esc(a.t)+'">'+
+      '<div class="china-head"><span class="tag2 warn">'+tag+'</span>'+
+        '<span class="china-name">'+esc(a.name||a.t)+' <span class="tk">'+esc(a.t)+'</span></span>'+
+        '<span class="fund-meta"><span>持仓 '+fmt(a.cur.v/100000000,2)+' 亿$</span>'+
+        '<span class="fund-chg '+cls(a.chgV)+'">'+signed(a.chgV/100000000,2)+' 亿$</span>'+
+        '<span>'+a.cur.n+' 家基金</span></span><span class="fund-chev">▼</span></div>'+
+      '<div class="china-body"><div id="cnDetail_'+i+'"></div></div></div>';
+  }).join('');
+  var items=document.querySelectorAll('#chinaList .china-item');
+  items.forEach(function(item){
+    item.querySelector('.china-head').addEventListener('click',function(){
+      item.classList.toggle('open');
+      if(item.classList.contains('open')){
+        var t=item.dataset.t;
+        var html='<table class="tbl"><thead><tr><th>基金</th><th>日期</th><th>持股数(万股)</th><th>市值(万$)</th><th>市值变动(万$)</th><th>操作</th></tr></thead><tbody>';
+        FUNDS.forEach(function(f){
+          var c=(f.holdings||[]).filter(function(h){return h.t===t;})[0];
+          var p=(f.hprev||[]).filter(function(h){return h.t===t;})[0];
+          if(!c&&!p)return;
+          var chg=(c?c.v:0)-(p?p.v:0);
+          var act=!p?'新建仓':(!c?'清仓':(chg>0?'加仓':(chg<0?'减仓':'不变')));
+          html+='<tr><td class="nm">'+esc(f.name)+'</td><td class="num">'+esc(f.date)+'</td>'+
+            '<td>'+fmt((c?c.s:0)/10000,1)+'</td><td>'+fmt((c?c.v:0)/10000,1)+'</td>'+
+            '<td class="'+cls(chg)+'">'+fmt(chg/10000,1)+'</td><td class="'+cls(chg)+'">'+act+'</td></tr>';
+        });
+        html+='</tbody></table>';
+        item.querySelector('.china-body').innerHTML=html;
+      }
+    });
+  });
+}
+
+/* ---------- update button ---------- */
+function bindUpdate(){
+  function upd(){
+    var btn=document.getElementById('hdUpd');if(btn.disabled)return;
+    btn.disabled=true;btn.textContent='检查中…';
+    var st=document.getElementById('tickerStatus');
+    // 1) reload hosted dataset with cache-bust
+    var s=document.createElement('script');
+    s.onload=function(){
+      // 2) check SEC EDGAR for newer 13F filings (CORS-enabled)
+      var newer=0,checked=0;
+      var sample=FUNDS.slice(0,30);
+      sample.forEach(function(f){
+        fetch('https://data.sec.gov/submissions/CIK'+String(f.cik).padStart(10,'0')+'.json',
+          {headers:{'Accept':'application/json'}})
+          .then(function(r){return r.json();})
+          .then(function(d){
+            var rec=d.filings&&d.filings.recent;if(!rec)return;
+            for(var i=0;i<rec.form.length;i++){
+              if((rec.form[i]==='13F-HR'||rec.form[i]==='13F-HR/A')&&rec.filingDate[i]>f.date){newer++;break;}
+            }
+          }).catch(function(){})
+          .finally(function(){checked++;if(checked===sample.length){
+            btn.disabled=false;btn.textContent='更新';
+            var msg=newer?('SEC 上发现 '+newer+'/'+sample.length+' 家基金有更新的申报；本页数据快照为 '+D.meta.generated_at):
+              ('数据已是最新（抽查 '+sample.length+' 家基金，无更新申报）');
+            if(st)st.innerHTML='<span class="'+(newer?'up':'mut')+'">'+msg+'</span>';
+            else alert(msg);
+          }});
+      });
+    };
+    s.onerror=function(){btn.disabled=false;btn.textContent='更新';if(st)st.textContent='数据刷新失败，请稍后重试';};
+    s.src='./data.js?t='+Date.now();document.head.appendChild(s);
+  }
+  document.getElementById('hdUpd').addEventListener('click',upd);
+}
+
+/* ---------- init ---------- */
+function init(){
+  renderKPIs();
+  document.getElementById('fundTabs').addEventListener('click',function(e){
+    var b=e.target.closest('.tab');if(!b)return;
+    state.tab=b.dataset.tab;save();
+    this.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x===b);});
+    state.fundShow=20;renderFunds();
+  });
+  document.getElementById('fundSearch').addEventListener('input',function(){window._fundQuery=this.value.trim();state.fundShow=20;renderFunds();});
+  document.getElementById('fundMore').addEventListener('click',function(){state.fundShow+=30;renderFunds();});
+  document.getElementById('resetStar').addEventListener('click',function(){
+    if(confirm('清除所有星标与置顶顺序？')){state.stars={};state.order=[];save();renderFunds();}
+  });
+  document.getElementById('pinMode').addEventListener('click',function(){
+    pinMode=!pinMode;document.body.classList.toggle('pinmode',pinMode);
+    this.classList.toggle('on',pinMode);this.textContent=pinMode?'完成排序':'置顶管理';renderFunds();
+  });
+  renderFunds();
+  renderOverview();
+  renderStocks();
+  document.getElementById('stockMore').addEventListener('click',function(){state.stockShow+=60;renderStockRows();});
+  var quick=['AAPL','NVDA','MSFT','GOOGL','BRK.B','BABA','PDD','TSLA','META','AMZN'];
+  document.getElementById('quickTickers').innerHTML=quick.map(function(t){return '<button data-t="'+t+'">'+t+'</button>';}).join('');
+  document.getElementById('quickTickers').addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;
+    document.getElementById('tickerInput').value=b.dataset.t;doSearch(b.dataset.t);
+  });
+  document.getElementById('tickerGo').addEventListener('click',function(){doSearch(document.getElementById('tickerInput').value);});
+  document.getElementById('tickerInput').addEventListener('keydown',function(e){if(e.key==='Enter')doSearch(this.value);});
+  renderChina();
+  bindUpdate();
+  // anchors nav
+  document.querySelectorAll('#nav a').forEach(function(a){
+    a.addEventListener('click',function(){document.querySelectorAll('#nav a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});
+  });
+  window.addEventListener('resize',function(){
+    if(searchChart)searchChart.resize();
+    Object.keys(fundChart).forEach(function(k){if(fundChart[k])fundChart[k].resize();});
+  });
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();

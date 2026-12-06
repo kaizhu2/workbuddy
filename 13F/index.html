@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>13F 机构持仓分析 · 13F Flow Desk</title>
+<meta name="description" content="美股 13F 机构持仓分析：100+ 知名基金持仓变动、行业配置、个股加仓减仓、中概股追踪与个股检索。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../common.css">
+<script src="./vendor/echarts.min.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>13F 机构持仓分析</span></a>
+    <nav id="nav">
+      <a href="#funds" class="on">基金</a>
+      <a href="#overview">行业总览</a>
+      <a href="#stocks">股票总表</a>
+      <a href="#search">个股检索</a>
+      <a href="#china">中概股</a>
+    </nav>
+    <div class="asof">
+      <span class="hdmeta keep" id="hdmeta"></span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="btn-update" id="hdUpd" type="button">更新</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero" style="padding:26px 0 4px">
+    <div class="eyebrow">US Institutional Holdings · SEC 13F</div>
+    <h1>13F <em>机构持仓</em>分析台</h1>
+    <p class="lead">追踪 <b id="nFunds">—</b> 家知名机构最近 <b>12 个季度</b>的美股 13F 持仓：按更新时间浏览、星标置顶、查看持仓比例与季度边际变动，汇总行业配置、个股加减仓与中概股持仓。</p>
+    <div class="kpis" id="kpis"></div>
+  </div>
+
+  <!-- 01 FUNDS -->
+  <section id="funds">
+    <div class="sh"><span class="en">01 / Fund Watch</span><h2>基金持仓列表</h2><div class="line"></div></div>
+    <p class="sub">按 13F <b>申报更新时间</b>排序；<b>点击基金名</b>展开按持仓比例排序的持仓明细、最新季度变动与历史净值走势。点击 <b>★</b> 星标重点关注基金，可手动置顶（记忆保存在本地浏览器）。</p>
+    <div class="panel pad">
+      <div class="toolbar">
+        <div class="tabs" id="fundTabs">
+          <button class="tab on" data-tab="all">全部 <span id="cntAll">0</span></button>
+          <button class="tab" data-tab="star">★ 星标 <span id="cntStar">0</span></button>
+          <button class="tab" data-tab="provided">用户清单</button>
+          <button class="tab" data-tab="top">WhaleWisdom Top</button>
+        </div>
+        <div class="tools">
+          <input id="fundSearch" class="inp" placeholder="搜索基金 / 经理…" type="text">
+          <button class="btn ghost tiny" id="pinMode" type="button">置顶管理</button>
+          <button class="btn ghost tiny" id="resetStar" type="button">重置</button>
+        </div>
+      </div>
+      <div class="hintbar">提示：星标基金自动排在列表顶部；「置顶管理」模式下可拖动卡片调整星标基金顺序。</div>
+      <div id="fundList" class="fund-list"></div>
+      <div class="foldbtn" id="fundMore">展开更多 ▾</div>
+    </div>
+  </section>
+
+  <!-- 02 OVERVIEW -->
+  <section id="overview">
+    <div class="sh"><span class="en">02 / Sector Overview</span><h2>总体仓位与行业变化</h2><div class="line"></div></div>
+    <p class="sub">汇总全部基金最新一个季度 vs 上一季度的持仓市值变化。<b>红涨绿跌</b>（A股口径）：加仓为红、减仓为绿。行业采用 GICS 一级分类。</p>
+    <div class="grid2">
+      <div class="panel pad">
+        <p class="ptitle">GICS 一级行业：本季度加仓 / 减仓</p>
+        <p class="psub">持仓市值变动（亿美元）= 本期合计市值 − 上期合计市值</p>
+        <div id="chartSector" class="chart" style="height:340px"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">行业持仓占比</p>
+        <p class="psub">最新季度市值占比 vs 上一季度</p>
+        <div id="chartPie" class="chart" style="height:340px"></div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
+        <p class="ptitle">加仓最多个股 TOP 15</p>
+        <p class="psub">按全部基金合计持仓市值增加额排序</p>
+        <div class="tw"><table class="tbl" id="addTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>持仓市值(亿$)</th><th>变动(亿$)</th><th>基金数</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">减仓最多个股 TOP 15</p>
+        <p class="psub">按全部基金合计持仓市值减少额排序</p>
+        <div class="tw"><table class="tbl" id="trimTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>持仓市值(亿$)</th><th>变动(亿$)</th><th>基金数</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <p class="ptitle">一句话结论</p>
+      <div class="prose" id="overviewText" style="margin-top:6px"></div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <p class="ptitle">GICS 一级分类 · 最近 12 个季度持股及比例变动</p>
+      <p class="psub">每个单元格：<b>持仓市值(亿美元) / 占全部持仓比例%</b>；最右列为本季度比例变动（百分点）。</p>
+      <div class="tw" style="max-height:520px;overflow:auto"><table class="tbl" id="sectorTable"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- 03 STOCKS -->
+  <section id="stocks">
+    <div class="sh"><span class="en">03 / Stock Master</span><h2>全部持仓股票总表</h2><div class="line"></div></div>
+    <p class="sub">最新季度全部基金合并后的股票持仓，可按任意口径排序；点击列名切换升降序。标注 <span class="tag2 warn">中概</span> 为中国相关股票。</p>
+    <div class="panel pad">
+      <div class="toolbar">
+        <div class="tools">
+          <input id="stockSearch" class="inp" placeholder="搜索代码 / 公司名…" type="text">
+          <select id="sectorFilter" class="inp"><option value="">全部行业</option></select>
+          <select id="countryFilter" class="inp"><option value="">全部地区</option><option value="china">仅中概股</option></select>
+          <span class="status" id="stockCount"></span>
+        </div>
+      </div>
+      <div class="tw" style="max-height:680px;overflow:auto">
+        <table class="tbl sortable" id="masterTable"><thead><tr>
+          <th data-k="name">股票</th><th data-k="ticker">代码</th><th data-k="sector">GICS行业</th>
+          <th data-k="value">持仓市值(亿$)</th><th data-k="shares">持股数(万股)</th><th data-k="funds">基金数</th>
+          <th data-k="weight">占比</th><th data-k="chgValue">市值变动(亿$)</th><th data-k="chgPct">变动%</th><th data-k="chgFunds">基金数变动</th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+      <div class="foldbtn" id="stockMore">显示更多 ▾</div>
+    </div>
+  </section>
+
+  <!-- 04 SEARCH -->
+  <section id="search">
+    <div class="sh"><span class="en">04 / Ticker Lookup</span><h2>个股持仓检索</h2><div class="line"></div></div>
+    <p class="sub">输入股票代码（如 <b>AAPL</b>、<b>NVDA</b>、<b>BABA</b>），查询最新季度整体持仓变动、持仓基金明细及边际变化，并叠加过去 12 个季度的整体持股与股价走势。</p>
+    <div class="panel pad">
+      <div class="toolbar">
+        <div class="tools">
+          <input id="tickerInput" class="inp" placeholder="输入股票代码，如 AAPL" type="text" style="width:220px">
+          <button class="btn" id="tickerGo" type="button">查询</button>
+          <span class="status" id="tickerStatus"></span>
+        </div>
+        <div class="quick" id="quickTickers"></div>
+      </div>
+      <div id="searchResult"></div>
+    </div>
+  </section>
+
+  <!-- 05 CHINA -->
+  <section id="china">
+    <div class="sh"><span class="en">05 / China Related</span><h2>中国相关股票持仓</h2><div class="line"></div></div>
+    <p class="sub">标注持仓中的 <b>A股 / 港股 / 美股中概股（ADR）</b>。列表说明每只中国相关股票的最新季度整体持仓变化；<b>点击展开</b>显示每只基金对该股票的操作。</p>
+    <div class="panel pad">
+      <div class="toolbar"><div class="tools"><span class="status" id="chinaCount"></span></div></div>
+      <div id="chinaList"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>方法论（不藏起来的那部分）</h4>
+        <p><b>数据来源：</b>全部持仓数据来自 <a href="https://www.sec.gov/divisions/investment/13f.shtml" target="_blank">SEC EDGAR 13F-HR</a> 官方申报文件，覆盖最近 12 个报告季度。基金清单来自用户提供清单 + WhaleWisdom 头部基金（因站点无法直接抓取，采用 SEC 实际申报实体匹配）。</p>
+        <p><b>口径：</b>同一基金同一 CUSIP 的多条投票权记录已合并；市值单位为美元，<code>亿$</code> = 1 亿美元。持仓比例 = 个股市值 ÷ 该基金持仓总市值。行业分类为 GICS 一级，由 Nasdaq / S&P Global 映射得到。</p>
+        <p><b>中国相关标注：</b>识别 A股、港股及美股中概股（ADR / 中资背景）；13F 主要覆盖美股上市证券，A股与港股直接持仓较少，标注以 SEC 申报的发行人与 CUSIP 为准。</p>
+        <p><b>价格：</b>个股检索图中的股价为季度末收盘价（Nasdaq 历史行情），与 13F 报告期对齐。<b>免责：</b>13F 有 45 天申报滞后、仅披露多头、不含现金与空头，不构成投资建议。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>这个页面是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的子终端，与其他终端共用数据口径与视觉语言。</p>
+        <p style="margin-top:18px;color:#9aa4ae">生成时间 <span id="genAt" class="num"></span><br>数据截至 <span id="dataAt" class="num"></span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+<script src="../header.js"></script>
+<script>DeskHeader.init({ asof: (window.F13_DATA && window.F13_DATA.meta && window.F13_DATA.meta.generated_at) || "" });</script>
+<script src="../nav-edit.js" defer></script>
+</body>
+</html>
