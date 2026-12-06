@@ -60,38 +60,41 @@ function stockRow(st, wide) {
 
 /* ---- 单个市场的小榜单块 ----
    规则：两列（最可疑 / 最干净）永远并排展示、绝不合并；
-        某一侧没有合格个股时，在该侧显示留空原因说明。 */
+        只列真正越过阈值的个股——"最可疑"列仅收 M > −1.78，"最干净"列仅收 M < −1.78，
+        不达标一侧或个股不展示（表格允许部分空缺），空列给出原因说明。 */
 function marketBlock(sec, mk) {
   const d = sec.markets[mk];
   if (!d) return '';
-  const top = d.top || [], bot = d.bottom || [];
-  const showTop = top.length && top[0].mscore != null && top[0].mscore > THR;
-  const showBot = bot.length && bot[0].mscore != null && bot[0].mscore < THR;
+  const topAll = d.top || [], botAll = d.bottom || [];
+  // 只保留阈值同侧的个股：越线（> −1.78）进"最可疑"，阈值下（< −1.78）进"最干净"
+  const top = topAll.filter(s => s.mscore != null && isFinite(s.mscore) && s.mscore > THR);
+  const bot = botAll.filter(s => s.mscore != null && isFinite(s.mscore) && s.mscore < THR);
+  const showTop = top.length > 0, showBot = bot.length > 0;
   // 留空原因说明
-  const whyTop = !top.length
+  const whyTop = !topAll.length
     ? '该行业该市场暂无可列示样本（年报历史不足 2 期或数据缺失），因此"最可疑"一侧留空。'
     : `该行业该市场<b>全部 ${d.n} 只样本</b>的最新 M-score 都低于阈值 −1.78，没有越过阈值的可疑标的——模型未发现明显的盈余操纵迹象，这是相对健康的信号，"最可疑"一侧留空。`;
-  const whyBot = !bot.length
+  const whyBot = !botAll.length
     ? '该行业该市场暂无可列示样本（年报历史不足 2 期或数据缺失），因此"最干净"一侧留空。'
     : `该行业该市场<b>全部 ${d.n} 只样本</b>的最新 M-score 都高于阈值 −1.78，没有低于阈值的干净标的——全行业的报表异常信号普遍偏强，M-score 在此失去区分度，请对该行业整体保持警惕并结合现金流等指标判断。`;
-  const colBody = (show, arr, why) => show
+  const colBody = (arr, why) => arr.length
     ? arr.map(s => stockRow(s, false)).join('')
     : `<div class="col-empty col-why">${why}</div>`;
   const head = `<div class="mkt-block-head">
       <span class="mk-badge ${mk.toLowerCase()}">${MKT[mk]}</span>
-      <span class="mkt-block-n">${d.n} 只样本 · 最可疑 top${showTop ? top.length : 0} / 最干净 bottom${showBot ? bot.length : 0}</span>
+      <span class="mkt-block-n">${d.n} 只样本 · 越线 top${top.length} / 阈值下 bottom${bot.length}</span>
     </div>`;
   return `<div class="mkt-block" data-mk="${mk}">${head}
     <div class="sec-cols">
       <div class="sec-col danger">
-        <div class="col-head"><span class="dot red"></span><b>M-score 最高 · 最可疑</b><span class="col-sub">${showTop ? '含越线个股' : '无可疑标的'}</span></div>
-        <div class="col-note">越靠上 M 越高，越可能存在盈余操纵迹象；只是统计信号，非造假认定。</div>
-        ${colBody(showTop, top, whyTop)}
+        <div class="col-head"><span class="dot red"></span><b>M-score 最高 · 最可疑</b><span class="col-sub">${showTop ? `越线 ${top.length} 只` : '无可疑标的'}</span></div>
+        <div class="col-note">越靠上 M 越高，越可能存在盈余操纵迹象；只是统计信号，非造假认定。仅列越过阈值 −1.78 的个股。</div>
+        ${colBody(top, whyTop)}
       </div>
       <div class="sec-col safe">
-        <div class="col-head"><span class="dot green"></span><b>M-score 最低 · 最干净</b><span class="col-sub">${showBot ? '阈值下' : '无干净标的'}</span></div>
-        <div class="col-note">M 越低越不像操纵；低 M 不等于没有风险，只是没触发该模型的异常。</div>
-        ${colBody(showBot, bot, whyBot)}
+        <div class="col-head"><span class="dot green"></span><b>M-score 最低 · 最干净</b><span class="col-sub">${showBot ? `阈值下 ${bot.length} 只` : '无干净标的'}</span></div>
+        <div class="col-note">M 越低越不像操纵；低 M 不等于没有风险，只是没触发该模型的异常。仅列阈值之下的个股。</div>
+        ${colBody(bot, whyBot)}
       </div>
     </div>
   </div>`;
@@ -139,7 +142,7 @@ function intro() {
   return `<section class="hero sec-hero">
     <div class="eyebrow">GICS Sector Screen · Per-Market · 11 Sectors</div>
     <h1>每个一级行业，分市场看谁的报表<em>最可疑</em>、谁最干净</h1>
-    <p class="lead">按 <b>GICS 11 个一级行业</b>分组，<b>A股 / 港股 / 美股各自独立</b>列出当前 M-score <b>最高 5 只</b>（越可疑）与<b>最低 5 只</b>（越干净）——港股不再被 A股/美股挤占名额。
+    <p class="lead">按 <b>GICS 11 个一级行业</b>分组，<b>A股 / 港股 / 美股各自独立</b>排名——"最可疑"列只收<b>越过阈值 −1.78</b> 的个股，"最干净"列只收<b>阈值之下</b>的个股，不达标的票不列示（表格允许部分空缺）。
       每只票画一条 <b>最近 12 个财报期的 M-score 趋势</b>（港股部分公司只有中报，按<b>半年报口径</b>计算并标注「中报」；A股/美股为季报），鼠标悬停可看每期的报告期与数值。点股票名回到筛查页看完整分析。金融业因报表结构不适用 M-score，三市场一致排除并标注。</p>
     <div class="dir-box">
       <div class="dir-ttl">先把方向说清楚：M-score 越高，越可疑</div>
