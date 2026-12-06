@@ -97,7 +97,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line2);text-align:right;font-va
 tr:last-child td{border-bottom:0}
 tbody tr:hover{background:#fafbfc}
 .tw{overflow-x:auto;max-width:100%}
-.tw.tall{max-height:660px;overflow:auto;border:1px solid var(--line2);border-radius:10px;background:#fff}
+.tw.tall{max-height:none;overflow:visible;border:1px solid var(--line2);border-radius:10px;background:#fff}
 .tw.tall thead th{position:sticky;top:0;z-index:3;background:#fff;box-shadow:0 1px 0 var(--line)}
 .tbl{width:100%;border-collapse:collapse;font-size:12px}
 .tbl th{font-size:10.5px;color:var(--ink3);font-weight:700;text-align:right;padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap}

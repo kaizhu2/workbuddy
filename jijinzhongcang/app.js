@@ -162,12 +162,21 @@
     var sup = sr.filter(function (x) { return x.dv > 0; }).slice(0, 5);
     var sdn = sr.filter(function (x) { return x.dv < 0; }).sort(function (a, b) { return a.dv - b.dv; }).slice(0, 5);
     function list(xs, key, unit) { return xs.map(function (x) { return '<b>' + esc(x[key]) + '</b> ' + pctColor(yi(x.dv), 1) + unit; }).join('、'); }
+    function perfList(xs) {
+      return xs.slice(0, 5).map(function (x) {
+        return '<b>' + esc(x.name) + '</b>（占市值 ' + fmt(x.ratio, 2) + '%；上季 ' +
+          (x.qret === null ? '—' : pctColor(x.qret, 1)) + '，至今 ' + (x.tret === null ? '—' : pctColor(x.tret, 1)) + '）';
+      }).join('、');
+    }
+    var ac = D.meta.accum || { add: [], build: [] };
     $('narrative').innerHTML =
       '<p><b>' + L + ' 季度，样本基金前十大重仓市值合计 ' + fmt(yi(tv), 0) + ' 亿元，较 ' + P + ' ' +
       (ch >= 0 ? '增加' : '减少') + ' <span class="' + cls(ch) + '">' + fmt(Math.abs(yi(ch)), 0) + ' 亿元（' + (pv ? sgn(ch / pv * 100, 1) : '—') + '%）</span>。</b></p>' +
       '<ul><li>行业层面，加仓最多的是 ' + list(up, 'g', ' 亿') + '；减仓最多的是 ' + list(dn, 'g', ' 亿') + '。</li>' +
       '<li>个股层面，增持居前为 ' + list(sup, 'name', ' 亿') + '；减持居前为 ' + list(sdn, 'name', ' 亿') + '。</li>' +
-      '<li>港股重仓合计 <b>' + fmt(yi(hkV), 0) + ' 亿元</b>，占全部重仓 ' + fmt(tv ? hkV / tv * 100 : 0, 1) + '%。</li></ul>';
+      '<li>港股重仓合计 <b>' + fmt(yi(hkV), 0) + ' 亿元</b>，占全部重仓 ' + fmt(tv ? hkV / tv * 100 : 0, 1) + '%。</li>' +
+      (ac.add.length ? '<li><b>加仓相对市值比例</b>最高：' + perfList(ac.add) + '。<b>建仓相对市值比例</b>最高：' + perfList(ac.build) + '。可见上季度集中加仓的医药、港股多在上季上涨，但「至今」多数回吐，追高需谨慎。</li>' : '') +
+      '</ul>';
   }
 
   function renderIndChart() {
@@ -207,39 +216,6 @@
       xAxis: Object.assign({ type: 'category', boundaryGap: false, data: QS }, AX),
       yAxis: Object.assign({ type: 'value', name: '占重仓 %', axisLabel: { formatter: '{value}%', color: C.ink3, fontSize: 10 } }, AX),
       series: series
-    });
-  }
-
-  /* 行业持仓明细表（与持仓列表口径一致） */
-  var indSort = { k: 'dv', d: -1 };
-  function renderIndTable() {
-    if (!$('indTable')) return;
-    var tv = AGG.totals[L] || 0, pv = AGG.totals[P] || 0;
-    var rows = Object.keys(AGG.gics).map(function (g) {
-      var cur = (AGG.gics[g].q[L] || {}), prev = (AGG.gics[g].q[P] || {});
-      var v = cur.v || 0, pv2 = prev.v || 0;
-      return { g: g, v: v, dv: v - pv2, share: tv ? v / tv * 100 : 0,
-        dshare: (tv ? v / tv * 100 : 0) - (pv ? pv2 / pv * 100 : 0),
-        n: cur.n || 0, dn: (cur.n || 0) - (prev.n || 0) };
-    });
-    rows.sort(function (a, b) {
-      var x = a[indSort.k], y = b[indSort.k];
-      if (typeof x === 'string') return x.localeCompare(y) * indSort.d;
-      return (x - y) * indSort.d;
-    });
-    var cols = [['g', 'GICS 一级分类'], ['v', '重仓市值', '亿元'], ['dv', 'Δ市值', '亿元'],
-                ['share', '占重仓', '%'], ['dshare', 'Δ占比', 'pp'], ['n', '个股数'], ['dn', 'Δ个股']];
-    var head = '<thead><tr>' + cols.map(function (c) { return headTh(c[0], c[1], c[2] || '', indSort); }).join('') + '</tr></thead>';
-    var items = rows.map(function (r) {
-      return { html: '<tr><td style="text-align:left"><b>' + esc(r.g) + '</b></td>' +
-        '<td>' + fmt(yi(r.v), 2) + '</td><td>' + pctColor(yi(r.dv), 2) + '</td>' +
-        '<td>' + fmt(r.share, 2) + '</td><td>' + pctColor(r.dshare, 2) + '</td>' +
-        '<td>' + r.n + '</td><td>' + (r.dn === 0 ? '—' : pctColor(r.dn, 0)) + '</td></tr>' };
-    });
-    paintTable('indTable', 'indMore', head, items, 'ind');
-    bindSort('indTable', function (k) {
-      if (indSort.k === k) indSort.d *= -1; else { indSort.k = k; indSort.d = (k === 'g') ? 1 : -1; }
-      renderIndTable();
     });
   }
 
@@ -293,6 +269,81 @@
     var trims = sr.filter(function (r) { return r.dv < 0; }).sort(function (a, b) { return a.dv - b.dv; }).slice(0, 30);
     renderTop30('addTable', adds, topAddOpen);
     renderTop30('trimTable', trims, topTrimOpen);
+  }
+
+  /* 加仓/建仓相对市值 TOP20 */
+  function renderAccum() {
+    var ac = D.meta.accum;
+    if (!ac || !$('accAddTable')) return;
+    document.querySelectorAll('.acc-q').forEach(function (e) { e.textContent = L; });
+    document.querySelectorAll('.acc-p').forEach(function (e) { e.textContent = P; });
+    function fill(id, rows) {
+      var el = $(id); if (!el) return;
+      el.querySelector('tbody').innerHTML = rows.map(function (r, i) {
+        return '<tr><td class="num">' + (i + 1) + '</td>' +
+          '<td class="nm" style="text-align:left"><b>' + esc(r.name) + '</b>' + (r.hk ? ' <span class="mkt HK">港股</span>' : '') + '</td>' +
+          '<td class="tk">' + r.code + '</td><td>' + esc(r.gics) + '</td>' +
+          '<td>' + fmt(r.v, 2) + '</td><td>' + fmt(r.ratio, 2) + '</td>' +
+          '<td class="' + cls(r.qret) + '">' + (r.qret === null ? '—' : sgn(r.qret, 1)) + '</td>' +
+          '<td class="' + cls(r.tret) + '">' + (r.tret === null ? '—' : sgn(r.tret, 1)) + '</td></tr>';
+      }).join('');
+    }
+    fill('accAddTable', ac.add || []);
+    fill('accBuildTable', ac.build || []);
+  }
+
+  /* 基金调仓命中榜 TOP20 */
+  var openSkill = {};
+  function renderSkill() {
+    if (!$('skillResult')) return;
+    var list = (D.meta.skill || []).slice();
+    var note = D.meta.skill_note || {};
+    if (!list.length) { $('skillResult').innerHTML = '<div class="empty">暂无数据</div>'; return; }
+    var h = '<div class="tw"><table class="tbl"><thead><tr><th>#</th><th>基金</th><th>类型</th><th>规模(亿元)</th><th>调仓综合收益率</th><th>命中率</th><th>有效季度</th></tr></thead><tbody>';
+    list.forEach(function (r, i) {
+      h += '<tr><td class="num">' + (i + 1) + '</td>' +
+        '<td class="nm" style="text-align:left"><span class="foldbtn" data-skill="' + r.code + '">' + (openSkill[r.code] ? '▾ ' : '▸ ') + '</span><b>' + esc(r.name) + '</b> <span class="num mut">' + r.code + '</span></td>' +
+        '<td><span class="tag ' + (r.tag === 'hk' ? 'hk' : 'a') + '">' + esc(r.type) + '</span></td>' +
+        '<td>' + (r.scale ? fmt(r.scale, 1) : '—') + '</td>' +
+        '<td class="' + cls(r.ret) + '"><b>' + sgn(r.ret, 2) + '%</b></td>' +
+        '<td>' + fmt(r.hit, 0) + '%</td><td>' + r.nq + '</td></tr>';
+      if (openSkill[r.code]) {
+        var f = D.funds.filter(function (x) { return x.code === r.code; })[0];
+        if (f) h += skillDetail(f, r);
+      }
+    });
+    h += '</tbody></table></div>';
+    h += '<p class="mut" style="font-size:10.5px;margin:10px 0 0">口径：' + esc(note.method || '') +
+      '；参与评价基金 ' + (note.total_funds || 0) + ' 只（有效季度 ≥ ' + (note.min_q || 6) + '）。调仓收益含价格涨跌与仓位调整合计效果，不等同主动交易能力，不构成投资建议。</p>';
+    $('skillResult').innerHTML = h;
+    Array.prototype.forEach.call($('skillResult').querySelectorAll('[data-skill]'), function (e) {
+      e.addEventListener('click', function () { var c = e.getAttribute('data-skill'); openSkill[c] = !openSkill[c]; renderSkill(); });
+    });
+  }
+  function skillDetail(f, r) {
+    var hs = (f.quarters[L] || { h: [] }).h.slice().sort(function (a, b) { return b.r - a.r; });
+    var ps = (f.quarters[P] || { h: [] }).h;
+    var s = '<tr class="frow"><td colspan="7" style="padding:10px 16px;background:#fbfcfd">';
+    s += '<p class="ptitle" style="margin:2px 0 6px"><b>' + esc(f.name) + '</b> · 最新操作（' + L + '）· 调仓综合 <span class="' + cls(r.ret) + '">' + sgn(r.ret, 2) + '%</span></p>';
+    s += '<table class="subtab"><thead><tr><th>#</th><th>股票</th><th>市场</th><th>占净值%</th><th>Δpp</th><th>持股万股</th><th>Δ万股</th><th>市值万元</th></tr></thead><tbody>';
+    if (!hs.length) s += '<tr><td colspan="8" style="text-align:center;color:var(--ink3)">无持仓明细</td></tr>';
+    hs.forEach(function (x, i) {
+      var sm = D.stocks[x.code] || {};
+      var old = ps.filter(function (y) { return y.code === x.code; })[0];
+      var dr = old ? x.r - old.r : null, ds = old ? x.s - old.s : null;
+      s += '<tr><td>' + (i + 1) + '</td><td style="text-align:left"><b>' + esc(x.name) + '</b> <span class="num mut">' + x.code + '</span></td>' +
+        '<td><span class="mkt ' + (sm.hk ? 'HK' : 'CN') + '">' + (sm.hk ? '港股' : 'A股') + '</span></td>' +
+        '<td>' + fmt(x.r, 2) + '</td><td>' + (dr === null ? '<span class="up">新进</span>' : pctColor(dr, 2)) + '</td>' +
+        '<td>' + fmt(x.s, 2) + '</td><td>' + (ds === null ? '<span class="up">新进</span>' : pctColor(ds, 2)) + '</td><td>' + fmt(x.v, 0) + '</td></tr>';
+    });
+    ps.forEach(function (p) {
+      if (!hs.some(function (x) { return x.code === p.code; })) {
+        s += '<tr style="opacity:.65"><td>—</td><td style="text-align:left">' + esc(p.name) + ' <span class="num mut">' + p.code + '</span></td>' +
+          '<td><span class="mkt CN">退出</span></td><td>' + fmt(p.r, 2) + '</td><td><span class="down">' + fmt(-p.r, 2) + '</span></td>' +
+          '<td>' + fmt(p.s, 2) + '</td><td><span class="down">' + fmt(-p.s, 2) + '</span></td><td>—</td></tr>';
+      }
+    });
+    return s + '</tbody></table></td></tr>';
   }
 
   function findStock(q) {
@@ -359,7 +410,6 @@
   RENDER.fund = function () { renderFunds(); };
   RENDER.stk = function () { renderStocks(); };
   RENDER.hk = function () { renderHk(); };
-  RENDER.ind = function () { renderIndTable(); };
 
   function headTh(k, t, n, sort) {
     return '<th class="s ' + (sort.k === k ? (sort.d === 1 ? 'asc' : 'desc') : '') + '" data-k="' + k + '">' + t + (n ? '<br><span style="font-weight:400">' + n + '</span>' : '') + '</th>';
@@ -661,11 +711,12 @@
   var pick = null;
   try { pick = localStorage.getItem('hkdesk.jj.lookup'); if (pick) localStorage.removeItem('hkdesk.jj.lookup'); } catch (e) {}
   renderKpis();
+  renderAccum();
   renderIndChart();
   renderGicsPie();
-  renderIndTable();
   renderTopTables();
   renderGicsTrend();
+  renderSkill();
   renderFunds();
   renderStocks();
   renderHk();
