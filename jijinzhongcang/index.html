@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>基金季报重仓 · Fund Holdings Desk</title>
+<meta name="description" content="基金季报重仓分析：A股规模头部公募基金与港股高配基金的季度重仓、仓位与行业变化、GICS 分类 12 季度追踪、个股检索与港股持仓明细。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../common.css">
+<script src="./vendor/echarts.min.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>基金季报重仓</span></a>
+    <nav id="nav">
+      <a href="#overview" class="on">总览</a>
+      <a href="#funds">基金列表</a>
+      <a href="#industry">行业分析</a>
+      <a href="#stocks">股票总表</a>
+      <a href="#lookup">个股检索</a>
+      <a href="#hk">港股持仓</a>
+    </nav>
+    <div class="asof">
+      <span class="hdmeta keep" id="hdmeta"></span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="btn-update" id="hdUpd" type="button"><i class="ring" style="display:none"></i><span class="t">更新</span></button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero" style="padding:26px 0 4px">
+    <div class="eyebrow">FUND QUARTERLY HOLDINGS · FUND HOLDINGS DESK</div>
+    <h1>基金季报重仓 <em>分析台</em></h1>
+    <p class="lead">覆盖 <b>A 股规模头部公募基金</b> 与 <b>港股持仓 ≥20% 的基金</b>，按季报口径追踪重仓股、仓位与行业迁徙。所有持仓均为<b>基金季报披露的前十大重仓</b>，季度变动为相邻两季报的边际差；点击基金名可展开个股明细与净值走势。</p>
+    <div class="kpis" id="kpis"></div>
+  </div>
+
+  <section id="overview">
+    <div class="sh"><span class="en">01 / Overview</span><h2>本季度主流基金在买什么</h2><div class="line"></div></div>
+    <p class="sub">对样本基金的重仓市值按 GICS 一级分类与个股汇总，比较最新季度相对上一季度的变化。<b class="up">红色＝加仓</b>、<b class="down">绿色＝减仓</b>（A 股习惯配色）。</p>
+    <div class="panel pad prose" id="narrative">正在汇总…</div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
+        <p class="ptitle">GICS 一级行业 · 重仓市值季度变动</p>
+        <p class="psub">单位：亿元；正值为加仓，负值为减仓</p>
+        <div id="indChart" class="chart sm"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">个股加仓 / 减仓 TOP 10</p>
+        <p class="psub">样本基金合计重仓市值的季度变化</p>
+        <div id="stkChart" class="chart sm"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="industry">
+    <div class="sh"><span class="en">02 / Sector History</span><h2>GICS 一级分类 · 近 12 季度持仓与比例变动</h2><div class="line"></div></div>
+    <p class="sub">每行是一个 GICS 一级分类，单元格为该季度末样本基金在该行业的合计重仓市值占比；括号内为相对上季度的比例变动（百分点）。可切换为市值口径（亿元）。</p>
+    <div class="panel pad">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+        <p class="ptitle" style="margin:0">行业配置迁移矩阵</p>
+        <div class="chips" style="margin:0" id="gicsMode">
+          <span class="chip on" data-m="pct">占比 %</span>
+          <span class="chip" data-m="mv">市值 亿元</span>
+        </div>
+      </div>
+      <div class="tw"><table id="gicsTable"></table></div>
+      <p class="istat" id="gicsNote"></p>
+    </div>
+  </section>
+
+  <section id="funds">
+    <div class="sh"><span class="en">03 / Fund Desk</span><h2>基金列表 · 按更新时间排序</h2><div class="line"></div></div>
+    <p class="sub">点击基金名展开<b>按占净值比例排序</b>的持仓明细（含最新季度持股数 / 比例变动）与历史净值。星标可手动置顶，保存在本机浏览器。</p>
+    <div class="panel pad">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+        <input id="fundSearch" class="inp" placeholder="搜索基金名称 / 代码" autocomplete="off">
+        <div class="chips" style="margin:0" id="fundChips">
+          <span class="chip on" data-f="all">全部</span>
+          <span class="chip" data-f="a">A股规模 TOP</span>
+          <span class="chip" data-f="hk">港股 ≥20%</span>
+          <span class="chip" data-f="star">★ 星标</span>
+        </div>
+        <span class="sp"></span>
+        <span class="status" id="fundCount"></span>
+      </div>
+      <div class="tw"><table id="fundTable"></table></div>
+    </div>
+  </section>
+
+  <section id="stocks">
+    <div class="sh"><span class="en">04 / Stock Master</span><h2>全部持仓股票总表</h2><div class="line"></div></div>
+    <p class="sub">汇总样本基金最新季度的全部重仓股，可按任意数值列排序、按市场与行业筛选。<b class="mkt HK">港股</b> 以蓝色标注。</p>
+    <div class="panel pad">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+        <input id="stockSearch" class="inp" placeholder="搜索股票代码 / 名称" autocomplete="off">
+        <div class="chips" style="margin:0" id="stkChips">
+          <span class="chip on" data-m="all">全部</span>
+          <span class="chip" data-m="hk">仅港股</span>
+          <span class="chip" data-m="cn">仅 A 股</span>
+        </div>
+        <select id="stkGics" class="sel"><option value="">全部 GICS 行业</option></select>
+        <span class="sp"></span>
+        <span class="status" id="stkCount"></span>
+      </div>
+      <div class="tw"><table id="stockTable"></table></div>
+    </div>
+  </section>
+
+  <section id="lookup">
+    <div class="sh"><span class="en">05 / Stock Lookup</span><h2>个股检索 · 持仓变动与股价</h2><div class="line"></div></div>
+    <p class="sub">输入股票代码或名称，查看最新季度总体持仓变动、持仓基金明细与边际变化，以及过去 12 个季度合计持股与股价的叠加走势。</p>
+    <div class="panel pad">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <input id="lookupInput" class="inp" style="max-width:360px" placeholder="例如 600519 / 贵州茅台 / 00700" autocomplete="off">
+        <div class="chips" style="margin:0" id="lookupHot"></div>
+      </div>
+      <div id="lookupResult" style="margin-top:18px"></div>
+    </div>
+  </section>
+
+  <section id="hk">
+    <div class="sh"><span class="en">06 / Hong Kong</span><h2>港股持仓 · 逐股逐基金操作</h2><div class="line"></div></div>
+    <p class="sub">列出样本基金全部港股重仓的季度变化。点击任意港股展开<b>每只基金的持股数与占净值比例变动</b>。</p>
+    <div class="panel pad">
+      <div class="tw"><table id="hkTable"></table></div>
+    </div>
+  </section>
+
+  <footer>
+    <div>数据来源：天天基金（东方财富）公开季报数据、腾讯财经行情 · GICS 一级分类由公开行业分类映射，仅供研究参考。</div>
+    <div class="mut" style="margin-top:4px">季报仅披露前十大重仓，不代表基金全部持仓；季度变动受基金申赎、股价波动与披露口径影响。本页不构成投资建议。 <a href="../index.html">← 返回主页</a></div>
+  </footer>
+
+</div>
+
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+<script src="../header.js"></script>
+<script>
+(function(){
+  var D = window.JJ_DATA || {meta:{}};
+  var stamp = (D.meta.generated_at||'').slice(0,16);
+  var _b = document.querySelector('header .upd-stamp b');
+  if (_b) _b.textContent = stamp || '—';
+  var hm = document.getElementById('hdmeta');
+  if (hm) hm.innerHTML = '季报截至 <b class="num">' + (D.meta.latest||'—') + '</b> · 覆盖 <b class="num">' + (D.meta.n_funds||0) + '</b> 只基金';
+  if (window.DeskHeader) DeskHeader.init({asof: stamp});
+})();
+</script>
+</body>
+</html>
