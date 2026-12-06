@@ -1,0 +1,32 @@
+name: update-jijin
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 5"
+permissions:
+  contents: write
+concurrency:
+  group: update-jijin
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run updater
+        run: python jijinzhongcang/pipeline/update_jijin.py
+      - name: Commit & push
+        run: |
+          git config user.name "kaizhu2-bot"
+          git config user.email "kaizhu2@users.noreply.github.com"
+          git add jijinzhongcang/ || true
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "基金季报重仓: 自动数据更新 $(date -u +%Y-%m-%d)"
+            git push origin main
+          fi

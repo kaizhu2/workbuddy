@@ -200,3 +200,37 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding-top:22px}
 #listKpis{grid-template-columns:repeat(3,1fr)}
 @media(max-width:860px){#listKpis{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:600px){.hd{flex-wrap:wrap}.hd nav{order:3;width:100%;overflow-x:auto}}
+
+/* ---- unified fund list table (jijin style) ---- */
+.star{cursor:pointer;font-size:15px;color:#c8ced5;user-select:none;padding:0 4px}
+.star.on{color:var(--gold)}
+.fn{cursor:pointer;font-weight:600;color:var(--ink)}
+.fn:hover{color:var(--blue);text-decoration:underline}
+.tblwrap{position:relative;border:1px solid var(--line2);border-radius:10px;background:#fff}
+.tblwrap .tw{max-height:560px;overflow:auto}
+.tblwrap thead th{position:sticky;top:0;z-index:3;background:#fff;box-shadow:0 1px 0 var(--line)}
+.tbl th.s{cursor:pointer;white-space:nowrap}
+.tbl th.s:hover{color:var(--blue)}
+.foldmore{margin-top:10px;text-align:center}
+.frow{background:#fbfcfd}
+.frow td{border-bottom:1px solid var(--line2)}
+tr.fundrow{cursor:pointer}
+tr.fundrow:hover{background:#fbfcfd}
+tr.fundrow.starred{background:#fffdf8}
+tr.fundrow.dragging{opacity:.4}
+tr.fundrow.dropzone{box-shadow:inset 0 3px 0 var(--blue)}
+.subtab{width:100%;font-size:11.5px;margin:4px 0 8px}
+.subtab th{font-size:10px;position:static;background:transparent;padding:5px 7px;border-bottom:1px solid var(--line)}
+.subtab td{padding:5px 7px;border-bottom:1px solid var(--line2)}
+.navwrap{display:grid;grid-template-columns:1fr 260px;gap:14px;align-items:stretch;margin:6px 0 10px}
+@media(max-width:800px){.navwrap{grid-template-columns:1fr}}
+.navchart{height:190px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.navstats{display:flex;flex-direction:column;gap:8px}
+.nbox{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fbfcfd}
+.nbox .l{font-size:10.5px;color:var(--ink3);font-weight:600}
+.nbox .v{font-size:19px;font-weight:700;margin:2px 0}
+.nbox .s{font-size:10.5px;color:var(--ink3)}
+.mkt{font-size:10px;font-weight:700;padding:2px 6px;border-radius:5px}
+.mkt.HK{background:rgba(43,95,138,.10);color:var(--blue)}
+.mkt.CN{background:rgba(200,50,43,.08);color:var(--up)}
+.mkt.US{background:rgba(91,74,138,.10);color:var(--purple)}
