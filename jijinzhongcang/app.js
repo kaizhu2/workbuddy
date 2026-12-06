@@ -299,13 +299,14 @@
     var list = (D.meta.skill || []).slice();
     var note = D.meta.skill_note || {};
     if (!list.length) { $('skillResult').innerHTML = '<div class="empty">暂无数据</div>'; return; }
-    var h = '<div class="tw"><table class="tbl"><thead><tr><th>#</th><th>基金</th><th>类型</th><th>规模(亿元)</th><th>调仓综合收益率</th><th>命中率</th><th>有效季度</th></tr></thead><tbody>';
+    var h = '<div class="tw"><table class="tbl"><thead><tr><th>#</th><th>基金</th><th>类型</th><th>规模(亿元)</th><th>调仓综合收益率</th><th>最新调仓至今</th><th>命中率</th><th>有效季度</th></tr></thead><tbody>';
     list.forEach(function (r, i) {
       h += '<tr><td class="num">' + (i + 1) + '</td>' +
         '<td class="nm" style="text-align:left"><span class="foldbtn" data-skill="' + r.code + '">' + (openSkill[r.code] ? '▾ ' : '▸ ') + '</span><b>' + esc(r.name) + '</b> <span class="num mut">' + r.code + '</span></td>' +
         '<td><span class="tag ' + (r.tag === 'hk' ? 'hk' : 'a') + '">' + esc(r.type) + '</span></td>' +
         '<td>' + (r.scale ? fmt(r.scale, 1) : '—') + '</td>' +
         '<td class="' + cls(r.ret) + '"><b>' + sgn(r.ret, 2) + '%</b></td>' +
+        '<td class="' + cls(r.now_ret) + '">' + sgn(r.now_ret, 2) + '%</td>' +
         '<td>' + fmt(r.hit, 0) + '%</td><td>' + r.nq + '</td></tr>';
       if (openSkill[r.code]) {
         var f = D.funds.filter(function (x) { return x.code === r.code; })[0];
@@ -314,7 +315,8 @@
     });
     h += '</tbody></table></div>';
     h += '<p class="mut" style="font-size:10.5px;margin:10px 0 0">口径：' + esc(note.method || '') +
-      '；参与评价基金 ' + (note.total_funds || 0) + ' 只（有效季度 ≥ ' + (note.min_q || 6) + '）。调仓收益含价格涨跌与仓位调整合计效果，不等同主动交易能力，不构成投资建议。</p>';
+      '；参与评价基金 ' + (note.total_funds || 0) + ' 只（有效季度 ≥ ' + (note.min_q || 6) + '）。「最新调仓至今」=' + esc(note.now_ret_label || '最新季度调仓至今') +
+      '，按季末价→现价计算，单独列示且已计入综合收益。调仓收益含价格涨跌与仓位调整合计效果，不等同主动交易能力，不构成投资建议。</p>';
     $('skillResult').innerHTML = h;
     Array.prototype.forEach.call($('skillResult').querySelectorAll('[data-skill]'), function (e) {
       e.addEventListener('click', function () { var c = e.getAttribute('data-skill'); openSkill[c] = !openSkill[c]; renderSkill(); });
@@ -323,8 +325,19 @@
   function skillDetail(f, r) {
     var hs = (f.quarters[L] || { h: [] }).h.slice().sort(function (a, b) { return b.r - a.r; });
     var ps = (f.quarters[P] || { h: [] }).h;
-    var s = '<tr class="frow"><td colspan="7" style="padding:10px 16px;background:#fbfcfd">';
-    s += '<p class="ptitle" style="margin:2px 0 6px"><b>' + esc(f.name) + '</b> · 最新操作（' + L + '）· 调仓综合 <span class="' + cls(r.ret) + '">' + sgn(r.ret, 2) + '%</span></p>';
+    var s = '<tr class="frow"><td colspan="8" style="padding:10px 16px;background:#fbfcfd">';
+    s += '<p class="ptitle" style="margin:2px 0 6px"><b>' + esc(f.name) + '</b> · 最新操作（' + L + '）· 调仓综合 <span class="' + cls(r.ret) + '">' + sgn(r.ret, 2) + '%</span> · 最新调仓至今 <span class="' + cls(r.now_ret) + '">' + sgn(r.now_ret, 2) + '%</span></p>';
+    // 逐季度调仓收益（体现时间衰减权重与"至今"验证点）
+    var pq = r.perq || [];
+    if (pq.length) {
+      s += '<p class="psub" style="margin:2px 0 4px">逐季调仓收益（验证季度 · 权重 w · 收益）</p>';
+      s += '<div style="display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px">';
+      pq.forEach(function (p) {
+        s += '<span style="display:inline-block;border:1px solid var(--line2);border-radius:6px;padding:3px 7px;font-size:10.5px;white-space:nowrap;background:' + (p.now ? '#fff7ed' : '#fff') + '">' +
+          '<span class="mut">' + esc(p.q) + '</span> <span class="mut">w' + fmt(p.w, 1) + '</span> <b class="' + cls(p.r) + '">' + sgn(p.r, 1) + '%</b></span>';
+      });
+      s += '</div>';
+    }
     s += '<table class="subtab"><thead><tr><th>#</th><th>股票</th><th>市场</th><th>占净值%</th><th>Δpp</th><th>持股万股</th><th>Δ万股</th><th>市值万元</th></tr></thead><tbody>';
     if (!hs.length) s += '<tr><td colspan="8" style="text-align:center;color:var(--ink3)">无持仓明细</td></tr>';
     hs.forEach(function (x, i) {
