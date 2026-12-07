@@ -33,23 +33,26 @@
 
   <section id="intraday">
     <div class="sh"><span class="en">01 / Intraday Flow</span><h2>A股指数 ETF 日内资金流向 · 实时</h2><div class="line"></div></div>
-    <p class="sub">覆盖 <b class="num" id="iN">—</b> 只 A股宽基 / 创业板 / 科创板 / 小盘指数 ETF（口径与逐日资金流一致，不含行业 ETF）。图中把<b>今日盘中累计净流入</b>与<b>近 20 个完整交易日的日均 / 最高 / 最低</b>并排对比。盘中数值为估算口径：腾讯实时快照 + Chaikin 收盘位置加权，<b>每 60 秒自动刷新</b>，也可手动点击更新。</p>
+    <p class="sub">覆盖 <b class="num" id="iN">—</b> 只 A股宽基 / 创业板 / 科创板 / 小盘指数 ETF（口径与逐日资金流一致，不含行业 ETF）。图中把<b>今日盘中累计净流入</b>与<b>近 20 个完整交易日的日均 / 最高 / 最低</b>并排对比，
+      并同时给出<b>国家队常用宽基载体合计</b>的同口径实时值与 20 日均值对比。盘中数值为估算口径：腾讯实时快照 + Chaikin 收盘位置加权，<b>每 60 秒自动刷新</b>，也可手动点击更新。</p>
     <div class="panel pad">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <p class="ptitle" style="margin:0">今日盘中流向 vs 20 日均值</p>
         <button class="btn" id="iRefresh">↻ 立即更新</button>
       </div>
       <div class="igrid" style="margin-top:10px">
-        <div id="iChart" style="height:220px"></div>
+        <div id="iChart" style="height:250px"></div>
         <div style="display:flex;flex-direction:column;gap:10px">
-          <div class="ibox" id="iLive"><div class="l">今日盘中净流入（实时）</div><div class="v flat">—</div><div class="s">A股盘中滚动更新，收盘后为全天值</div></div>
-          <div class="ibox" id="iDiff"><div class="l">相对 20 日均值</div><div class="v flat">—</div><div class="s">差值（亿元），衡量今天比平时激进还是保守</div></div>
+          <div class="ibox" id="iLive"><div class="l">全部指数 ETF · 今日盘中净流入</div><div class="v flat">—</div><div class="s">A股盘中滚动更新，收盘后为全天值</div></div>
+          <div class="ibox" id="iDiff"><div class="l">全部 · 相对 20 日均值</div><div class="v flat">—</div><div class="s">差值（亿元），衡量今天比平时激进还是保守</div></div>
+          <div class="ibox st" id="iSTLive"><div class="l">国家队载体 · 今日盘中净流入</div><div class="v flat st">—</div><div class="s">全部带「国家队」标记的宽基 ETF 实时合计</div></div>
+          <div class="ibox st" id="iSTDiff"><div class="l">国家队载体 · 相对其 20 日均值</div><div class="v flat st">—</div><div class="s">差值（亿元）</div></div>
         </div>
       </div>
       <div class="istat" id="iStat">初始化中…</div>
       <div class="foldbtn" id="iFold">展开成分 ETF 明细 ▾</div>
       <div id="iDetail">
-        <div class="tw"><table class="itab"><thead><tr><th>ETF</th><th>现价</th><th>涨跌%</th><th>成交额(亿)</th><th>估算净流入(亿)</th></tr></thead><tbody id="iRows"></tbody></table></div>
+        <div class="tw"><table class="itab"><thead><tr><th>ETF</th><th>现价</th><th>涨跌%</th><th>成交额(亿)</th><th>估算净流入(亿)</th><th>20日日均(亿)</th></tr></thead><tbody id="iRows"></tbody></table></div>
       </div>
     </div>
     <div class="note-box">
@@ -57,6 +60,8 @@
       一价板（涨停/跌停）按涨跌方向全额计入，方向矛盾时打四折。它与下方逐日资金流（收盘后口径）使用同一套公式，
       所以<b>盘中数值可以直接和 20 日均值对标</b>——比如盘中已做到均值的两倍，收盘大概率显著高于日常水平。
       盘中 09:30–15:00 之间数值滚动变化，15:00 收盘后即为全天口径。
+      <br><br>图中<b>紫色系列</b>是<b>国家队常用宽基载体</b>口径（全部带「国家队」标记的 ETF 合计，20 日均值/高低均按这批标的自身重算），
+      与灰色系的全口径分开对比——两者衡量的是同一笔钱的不同切面：全口径看市场整体情绪，国家队口径看配置型资金的动作。
     </div>
   </section>
 

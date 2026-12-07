@@ -1,5 +1,7 @@
 (function(){
   var D = window.ETF_DATA, C = D.cats, M = D.meta, S = D.summary, I = D.intraday_cn || {};
+  var ST = D.state_team || {};                    // 国家队载体独立口径
+  var ST_CODES = (ST.codes||[]).map(function(x){return x.code;});
   var UP='#c8322b', DOWN='#1f8a5f', INK='#101418', INK2='#3d4750', INK3='#6b7580', LINE='#e3e6ea';
   var charts = [];
   function n(x,d){ d = d===undefined?1:d;
@@ -59,20 +61,37 @@
   /* ---------- 强度排名条形图（通用） ---------- */
   function rankChart(id, key, flowKey, title){
     var el = $(id); if (!el) return;
-    var rk = C.slice().sort(function(a,b){return a[key]-b[key];});
+    var rk = C.slice();
+    if (ST.n && ST[key] !== undefined){
+      rk.push({short:'国家队载体', st:true, n:ST.n, bench:ST.bench||{r20:0},
+               flowKey:ST[flowKey], f1:ST.f1, f5:ST.f5, f20:ST.f20});
+      rk[rk.length-1][key] = ST[key];
+    }
+    rk = rk.sort(function(a,b){return a[key]-b[key];});
+    var STC = '#6b4ea8';                                   // 国家队专属高亮色（与涨跌红绿区分）
     mk(el, {
-      grid:{left:78,right:64,top:10,bottom:22},
+      grid:{left:96,right:70,top:10,bottom:22},
       tooltip:{trigger:'axis',axisPointer:{type:'shadow'},
         formatter:function(p){var c=rk[p[0].dataIndex];
-          return '<b>'+c.short+'</b><br>资金强度 '+c[key].toFixed(1)+'%<br>净流入 '+sgn(c[flowKey],0)+' 亿元<br>标的 20 日涨跌 '+sgn(c.bench.r20,2)+'%';}},
+          return '<b>'+c.short+(c.st?'（'+c.n+' 只）':'')+'</b><br>资金强度 '+c[key].toFixed(1)+'%<br>净流入 '+sgn(c[flowKey],0)+' 亿元'+
+                 (c.st?'<br><span style="color:#6b4ea8">国家队常用宽基载体合计</span>':'')+
+                 '<br>标的 20 日涨跌 '+sgn(c.bench.r20,2)+'%';}},
       xAxis:Object.assign({type:'value', axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'},
         splitLine:{lineStyle:{color:'#f0f2f5'}}}, {axisLine:{show:false}}),
       yAxis:{type:'category', data:rk.map(function(c){return c.short;}),
-        axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false}, axisLabel:{color:INK2,fontSize:11.5,fontWeight:600}},
-      series:[{type:'bar', data:rk.map(function(c){return {value:c[key], itemStyle:{color:c[key]>=0?UP:DOWN, borderRadius:[0,3,3,0]}};}),
+        axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
+        axisLabel:{color:INK2, fontSize:11.5, fontWeight:600,
+          formatter:function(v){return v==='国家队载体'?'{st|国家队载体}':v;},
+          rich:{st:{color:'#fff', backgroundColor:STC, fontSize:10.5, fontWeight:700,
+                    padding:[2,6,2,6], borderRadius:3}}}},
+      series:[{type:'bar', data:rk.map(function(c){
+                  return {value:c[key], itemStyle: c.st
+                    ? {color:STC, borderRadius:[0,3,3,0], shadowBlur:6, shadowColor:'rgba(107,78,168,.35)'}
+                    : {color:c[key]>=0?UP:DOWN, borderRadius:[0,3,3,0]}};}),
         barWidth:'58%',
         label:{show:true, position:'right', fontSize:10.5, color:INK3,
-          formatter:function(p){return sgn(rk[p.dataIndex][flowKey],0)+'亿';}}}]
+          formatter:function(p){var c=rk[p.dataIndex];
+            return (c.st?'★ ':'')+sgn(c[flowKey],0)+'亿';}}}]
     });
   }
   rankChart('chartRank','intensity20','f20');
@@ -122,7 +141,8 @@
       '但 20 日仍是净流出，属于<b>急跌后的抢反弹</b>，不是趋势资金。</p>'+
       '<p><b>国家队常用载体也在同步看：</b>看板已覆盖 <b>'+STATE_N+
       '</b> 只国家队历史上最常操作的宽基 ETF（沪深300 四只、上证50、上证综指、A500 两只、中证500 四只、中证1000 两只、创业板、科创50 三只、科创综指一只），'+
-      '它们近 20 日合计净流入 <b>'+sgn(STATE_F20,0)+' 亿元</b>、近 5 日 <b>'+sgn(STATE_F5,0)+' 亿元</b>。'+
+      '它们近 20 日合计净流入 <b>'+sgn(STATE_F20,0)+' 亿元</b>（强度 '+(ST.intensity20!==undefined?ST.intensity20.toFixed(1):'—')+'%）、近 5 日 <b>'+sgn(STATE_F5,0)+' 亿元</b>、最近交易日 <b>'+sgn(ST.f1,0)+' 亿元</b>。'+
+      '三张资金强度排名图里紫色高亮的 <b>★国家队载体</b> 就是这批标的的合计口径，可直接与其他 11 类横向比较。'+
       '注意：ETF 持有人身份不公开，公开数据无法直接确认“国家队买卖”，只能靠这些载体的<b>份额变化与异常放量</b>来间接推断。</p>';
   }
 
@@ -351,11 +371,17 @@
   /* ---------- 排名表 ---------- */
   if ($('rankTable')){
     var rk2 = C.slice().sort(function(a,b){return b.score-a.score;});
-    document.querySelector('#rankTable tbody').innerHTML = rk2.map(function(c,i){
+    var html2 = rk2.map(function(c,i){
       return '<tr><td>'+(i+1)+'</td><td style="text-align:left"><b>'+c.short+'</b></td>'+
         '<td class="'+cls(c.f20)+'">'+sgn(c.f20,0)+'</td><td class="'+cls(c.bench.r20)+'">'+sgn(c.bench.r20,2)+'%</td>'+
         '<td>'+c.score.toFixed(2)+'</td><td><span class="vd '+c.tone+'" style="font-size:11px;padding:2px 8px">'+c.verdict+'</span></td></tr>';
     }).join('');
+    if (ST.n){
+      html2 += '<tr class="sumrow st"><td>★</td><td style="text-align:left"><b>国家队载体合计（'+ST.n+' 只）</b></td>'+
+        '<td class="'+cls(ST.f20)+'">'+sgn(ST.f20,0)+'</td><td class="'+cls(ST.bench?ST.bench.r20:0)+'">'+sgn(ST.bench?ST.bench.r20:0,2)+'%</td>'+
+        '<td>—</td><td><span class="vd flat" style="font-size:11px;padding:2px 8px">配置型资金</span></td></tr>';
+    }
+    document.querySelector('#rankTable tbody').innerHTML = html2;
   }
 
   /* ---------- A股指数 ETF 日内实时流向 ---------- */
@@ -404,51 +430,102 @@
       if (!rows.length){ stat.innerHTML = '<span class="down">刷新失败：未取到行情数据</span>'; return; }
       var sum = rows.reduce(function(a,r){return a + r.flow;}, 0);
       var amtSum = rows.reduce(function(a,r){return a + r.amt;}, 0);
+      // 国家队载体实时合计（19 只，全部落在 A股指数 ETF 口径内）
+      var stRows = rows.filter(function(r){ return ST_CODES.indexOf(r.code) >= 0; });
+      var stSum = stRows.reduce(function(a,r){return a + r.flow;}, 0);
+      var stAmt = stRows.reduce(function(a,r){return a + r.amt;}, 0);
       todayV = sum;
-      draw(sum);
+      draw(sum, stSum);
       var lv = $('iLive').querySelector('.v');
       lv.className = 'v ' + cls(sum); lv.textContent = sgn(sum,1);
       var diff = sum - I.mean20;
       var dv = $('iDiff').querySelector('.v');
       dv.className = 'v ' + cls(diff); dv.textContent = sgn(diff,1);
+      if ($('iSTLive')){
+        var sl = $('iSTLive').querySelector('.v');
+        sl.className = 'v st ' + cls(stSum); sl.textContent = sgn(stSum,1);
+        var sd = stSum - (ST.mean20||0);
+        var sdv = $('iSTDiff').querySelector('.v');
+        sdv.className = 'v st ' + cls(sd); sdv.textContent = sgn(sd,1);
+        var sdd = $('iSTDiff').querySelector('.s');
+        if (sdd) sdd.innerHTML = '差值（亿元）· 对比其自身 20 日均值 '+sgn(ST.mean20||0,1)+' 亿';
+      }
       var now = new Date();
       stat.innerHTML = '行情时间 <b>'+t+'</b>（'+rows.length+'/'+codes.length+' 只） · 快照成交额合计 <b>'+n(amtSum,1)+'</b> 亿<br>'+
         '更新于 '+now.toTimeString().slice(0,8)+' · 每 60 秒自动刷新 · 数据源：腾讯财经实时快照';
-      renderRows(rows);
+      renderRows(rows, stRows);
     }
 
-    function draw(sum){
+    var STC = '#6b4ea8';
+    function draw(sum, stSum){
       // ECharts 类目轴自下而上排列，这里倒序存放 → 视觉上“今日”在最上
       var cats = ['20日最低 / 日', '20日最高 / 日', '20日均值 / 日', '今日盘中 · 实时'];
       var vals = [I.lo20, I.hi20, I.mean20, sum];
       var colors = ['rgba(31,138,95,.40)', 'rgba(200,50,43,.40)', '#8a93a0',
                     sum>=0?'rgba(200,50,43,.85)':'rgba(31,138,95,.85)'];
+      var stVals = [ST.lo20, ST.hi20, ST.mean20, stSum];
+      var stColors = ['rgba(107,78,168,.26)', 'rgba(107,78,168,.36)', 'rgba(107,78,168,.55)', STC];
       iChart.setOption({
-        grid:{left:110,right:70,top:14,bottom:24},
+        grid:{left:112,right:74,top:38,bottom:26},
+        legend:{data:['全部 '+codes.length+' 只','国家队 '+ST.n+' 只'], left:0, top:0,
+          itemWidth:10, itemHeight:8, itemGap:14, textStyle:{color:INK3, fontSize:10.5}},
         tooltip:{trigger:'axis', axisPointer:{type:'shadow'},
-          formatter:function(p){return '<b>'+cats[p[0].dataIndex]+'</b><br>'+sgn(vals[p[0].dataIndex],2)+' 亿元';}},
+          formatter:function(ps){var i0 = ps[0].dataIndex; var out='<b>'+cats[i0]+'</b>';
+            ps.forEach(function(p){
+              out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+
+                     p.color+'"></span> '+p.seriesName+'：'+sgn(p.value,2)+' 亿元';
+            });
+            return out;}},
         xAxis:Object.assign({type:'value', axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}亿'},
           splitLine:{lineStyle:{color:'#f0f2f5'}}}, {axisLine:{show:false}}),
         yAxis:{type:'category', data:cats, axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
           axisLabel:{color:INK2,fontSize:11.5,fontWeight:600}},
-        series:[{type:'bar', data:vals.map(function(v,k){return {value:v, itemStyle:{color:colors[k], borderRadius:[0,3,3,0]}};}),
-          barWidth:'52%',
-          label:{show:true, position:'right', fontSize:11, fontWeight:600, color:INK2,
-            formatter:function(p){return sgn(vals[p.dataIndex],2)+'亿';}}}]
+        series:[
+          {name:'全部 '+codes.length+' 只', type:'bar', barGap:'18%',
+            itemStyle:{color:'#98a2ad'},
+            data:vals.map(function(v,k){return {value:v, itemStyle:{color:colors[k], borderRadius:[0,3,3,0]}};}),
+            barWidth:'42%',
+            label:{show:true, position:'right', fontSize:10.5, fontWeight:600, color:INK2,
+              formatter:function(p){return sgn(vals[p.dataIndex],2)+'亿';}}},
+          {name:'国家队 '+ST.n+' 只', type:'bar', itemStyle:{color:STC},
+            data:stVals.map(function(v,k){return {value:v, itemStyle:{color:stColors[k], borderRadius:[0,3,3,0]}};}),
+            barWidth:'42%',
+            label:{show:true, position:'right', fontSize:10.5, fontWeight:600, color:STC,
+              formatter:function(p){return sgn(stVals[p.dataIndex],2)+'亿';}}}
+        ]
       }, true);
     }
 
-    function renderRows(rows){
+    function renderRows(rows, stRows){
       var maxAbs = Math.max.apply(null, rows.map(function(r){return Math.abs(r.flow);})) || 1;
       rows.sort(function(a,b){return b.flow - a.flow;});
-      document.getElementById('iRows').innerHTML = rows.map(function(r){
+      var isSt = function(c){ return ST_CODES.indexOf(c) >= 0; };
+      var avgOf = {};                                     // code -> 该 ETF 近 20 日日均资金流
+      (ST.codes||[]).forEach(function(x){ avgOf[x.code] = x.flow20avg; });
+      var body = rows.map(function(r){
         var w = Math.max(3, Math.round(Math.abs(r.flow)/maxAbs*100));
         var bar = '<span class="fbar" style="width:'+w+'%;max-width:110px;background:'+(r.flow>=0?'rgba(200,50,43,.75)':'rgba(31,138,95,.75)')+'"></span>';
-        return '<tr><td>'+r.name+'<span style="color:#9aa4ae;font-size:10.5px"> '+r.code.replace(/^sh|^sz/,'')+
-          '</span> <span class="tag" style="font-size:9.5px">'+catOf[r.code]+'</span></td>'+
+        var av = avgOf[r.code];
+        return '<tr class="'+(isSt(r.code)?'strow':'')+'"><td>'+r.name+
+          '<span style="color:#9aa4ae;font-size:10.5px"> '+r.code.replace(/^sh|^sz/,'')+
+          '</span> <span class="tag" style="font-size:9.5px">'+catOf[r.code]+'</span>'+
+          (isSt(r.code)?' <span class="tag st" style="font-size:9.5px">国家队</span>':'')+'</td>'+
           '<td>'+r.px.toFixed(3)+'</td><td class="'+cls(r.pct)+'">'+sgn(r.pct,2)+'%</td>'+
-          '<td>'+n(r.amt,2)+'</td><td class="'+cls(r.flow)+'"><b>'+sgn(r.flow,2)+'</b> '+bar+'</td></tr>';
+          '<td>'+n(r.amt,2)+'</td><td class="'+cls(r.flow)+'"><b>'+sgn(r.flow,2)+'</b> '+bar+'</td>'+
+          '<td class="'+(av!==undefined?cls(av):'')+'">'+(av!==undefined?sgn(av,1):'—')+'</td></tr>';
       }).join('');
+      // 合计行：总计 + 国家队合计
+      var sumAll = rows.reduce(function(a,r){return a+r.flow;}, 0);
+      var amtAll = rows.reduce(function(a,r){return a+r.amt;}, 0);
+      var sumSt = stRows.reduce(function(a,r){return a+r.flow;}, 0);
+      var amtSt = stRows.reduce(function(a,r){return a+r.amt;}, 0);
+      var foot = '<tr class="sumrow"><td>合计 · 全部 '+rows.length+' 只指数 ETF</td><td>—</td><td>—</td>'+
+                 '<td>'+n(amtAll,2)+'</td><td class="'+cls(sumAll)+'"><b>'+sgn(sumAll,2)+'</b></td>'+
+                 '<td class="'+cls(I.mean20)+'">'+sgn(I.mean20,1)+'</td></tr>'+
+                 '<tr class="sumrow st"><td>★ 合计 · 国家队载体 '+stRows.length+' 只</td><td>—</td><td>—</td>'+
+                 '<td>'+n(amtSt,2)+'</td><td class="'+cls(sumSt)+'"><b>'+sgn(sumSt,2)+'</b></td>'+
+                 '<td class="'+cls(ST.mean20||0)+'">'+sgn(ST.mean20||0,1)+'</td></tr>';
+      document.getElementById('iRows').innerHTML = body + foot;
     }
 
     if ($('iN')) $('iN').textContent = codes.length;
