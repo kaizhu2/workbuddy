@@ -7,7 +7,8 @@
  1. 刷新港股通名单/上市日缓存 (fetch_lockup, 强制刷新名单)
  2. 增量解析近期港股IPO披露易「配发结果公告」禁售承诺 (hk_official, 自动覆盖新上市)
  3. 重建 a/hk/us 明细 + index (build_stock_detail; A股解禁全量重抓, 自动含新股)
- 4. 美股: 现价刷新 + 新上市美股自动发现(上市180天规则推算锁定期, 标记"待校准")
+ 4. 美股: 现价刷新 + SEC 招股书自动发现新IPO(lock-up 期限/股数按招股书原文核定);
+    人工条目中标注"待校准"的, 用 cache/us_calibrated.json 的招股书核定数据升级
  5. 重建 bond(可转债) / equity_actions(股本变动) / extra(送转/配售锁定/港股CB)
 """
 import os, sys, json, time, subprocess, datetime as dt
@@ -138,6 +139,15 @@ def refresh_us():
     old = json.load(open(os.path.join(OUT, "us.json")))
     us, new_codes = {}, []
 
+    # 招股书校准数据 (由 calibrate_us.py 生成, 静态提交到仓库, 供人工条目升级)
+    cal_path = os.path.join(CACHE, "us_calibrated.json")
+    cal = {}
+    if os.path.exists(cal_path):
+        try:
+            cal = json.load(open(cal_path, encoding="utf-8"))
+        except Exception:
+            cal = {}
+
     # 1) 腾讯批量行情 (0.2s/40只, 远快于新浪逐个请求)
     manual_codes = [c for c, *_ in bsd.US_MANUAL]
     quotes = us_ipo.qq_quotes(manual_codes)
@@ -145,6 +155,28 @@ def refresh_us():
 
     for code, name, ld, evs in bsd.US_MANUAL:
         p = quotes.get(code, {}).get("price") or sina_px(code) or (old.get(code, {}).get("e") or [{}])[0].get(6)
+        c = cal.get(code)
+        if c and c.get("lock_days"):
+            # 招股书核定: 用招股书原文替换人工推算 (锚点 doc_date > 提交日 > 上市日)
+            cand = {
+                "doc_date": c.get("doc_date") or c.get("source_date") or c.get("listing_day"),
+                "price": c.get("price") or p,
+                "lock_days": c.get("lock_days"),
+                "lock_shares": c.get("lock_shares"),
+                "shares_out": c.get("shares_out"),
+                "tranche_shares": c.get("tranche_shares") or {},
+            }
+            cevents, _ = us_ipo.build_events(cand)
+            if cevents:
+                e = []
+                for ev in cevents:
+                    ev = list(ev)
+                    ev[5] = round(ev[3] * p, 1) if (ev[3] and p) else None
+                    e.append(ev)
+                us[code] = {"n": name, "ld": ld, "ts": None, "e": e}
+                print(f"    ~ {code} 招股书核定 {len(e)} 批 (锚点 {cand['doc_date']})")
+                continue
+        # 无招股书数据: 保留人工推算条目
         e = []
         for (d, t, k, sh, r, holders, note) in evs:
             mcap = round(sh * p, 1) if (p and sh) else None

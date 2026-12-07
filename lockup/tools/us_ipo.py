@@ -359,17 +359,45 @@ def _extract_lock_days(p):
     return sorted(days)
 
 
+def _to_wan_shares(raw, unit):
+    """把招股书里的股数文本转成「万股」。
+
+    单位明确时: billion=1e9股=1e5万股, million=1e6股=1e2万股, thousand=1e3股=0.1万股。
+    单位缺失时:
+      - 带千分位逗号或数值≥1e5 的, 视为「绝对股数」, ÷1e4;
+      - 小数(如 3.7 / 1.6)多半省略了 billion/million, 按 million×1e2 处理。
+    """
+    v = _num(raw)
+    if not v:
+        return None
+    u = (unit or "").lower()
+    if u == "billion":
+        return round(v * 1e5, 1)
+    if u == "million":
+        return round(v * 1e2, 1)
+    if u == "thousand":
+        return round(v * 0.1, 1)
+    # 无单位
+    if ("," in raw or v >= 1e5):
+        return round(v / 1e4, 1)     # 绝对股数
+    return round(v * 1e2, 1)         # 小数, 视为 million
+
+
 def _extract_lock_shares(p):
     """锁定股数(单位: 万股) 与 占比"""
     sh = pct = None
-    # "an aggregate of approximately 15.5 billion shares" —— billion=1e9 股 = 1e5 万股
-    m = re.search(r"(?:representing|covering|consisting of)\s+an? aggregate of approximately\s+"
-                  r"([\d,\.]+)\s*(billion|million|thousand)?\s+shares", p, re.I)
-    if m:
-        v = _num(m.group(1))
-        if v:
-            mult = {"billion": 1e5, "million": 1e2, "thousand": 0.1}.get((m.group(2) or "").lower(), 1e2)
-            sh = round(v * mult, 1)
+    # 优先在 lock-up 语境内找锁定股数; 避免误匹配员工 RSU 授予等非锁定股数
+    scopes = [p]
+    lu = re.search(r"[Ll]ock-?up (?:agreements?|period|arrangements?)", p)
+    if lu:
+        scopes.insert(0, p[max(0, lu.start() - 6000): lu.start() + 30000])
+    for scope in scopes:
+        m = re.search(r"(?:representing|covering|consisting of)\s+an? aggregate of approximately\s+"
+                      r"([\d,\.]+)\s*(billion|million|thousand)?\s+shares", scope, re.I)
+        if m:
+            sh = _to_wan_shares(m.group(1), m.group(2))
+            if sh:
+                break
     m = re.search(r"([\d\.]+)\s*%\s*of (?:our|the) (?:outstanding |fully diluted |issued and )?"
                   r"(?:shares|common stock|outstanding shares|common shares)", p, re.I)
     if m:
@@ -388,11 +416,7 @@ def _extract_tranche_shares(p, days):
     for pat in pats:
         m = re.search(pat, p, re.I)
         if m:
-            v = _num(m.group(1))
-            if v:
-                mult = {"billion": 1e5, "million": 1e2, "thousand": 0.1}.get(
-                    (m.group(2) or "").lower(), 1e2)
-                return round(v * mult, 1)
+            return _to_wan_shares(m.group(1), m.group(2))
     return None
 
 
@@ -626,7 +650,7 @@ def build_events(cand, listing_day=None):
     px = cand.get("price") or cand.get("close")
     days = cand.get("lock_days") or []
     sh = cand.get("lock_shares")
-    pct = cand.get("lock_pct")
+    shares_out = cand.get("shares_out")   # 发行后总股本(股)
     events = []
 
     if days:
@@ -643,12 +667,20 @@ def build_events(cand, listing_day=None):
             # 分档锁定股数 (招股书常见 "3.7 billion shares subject to the 180-day lock-up")
             tranche = cand.get("tranche_shares", {}).get(str(d))
             sh_use = tranche if tranche else sh
+            # 占比按「分档股数 / 发行后总股本」计算; 招股书里 "5% of outstanding shares"
+            # 常指董事持股等非锁定语境, 不可直接用, 无总股本时留空而非显示误导值。
+            pct = None
+            if sh_use and shares_out:
+                calc = round(sh_use * 1e4 / shares_out * 100, 1)
+                if 0 < calc <= 100:      # 锁定股数占比不可能 >100%, 否则视为提取有误
+                    pct = calc
             events.append([end.isoformat(), title, "ipo_holder", sh_use, pct, None, px,
                            len(holders), holders,
                            f"{ld} 招股书日 + {d} 天；lock-up 条款按招股书核定"
                            + (f"；发行价 {px} 美元" if px else ""), 1])
         basis = "招股书核定"
     else:
+        pct = None
         for d, title in ((180, "IPO锁定期届满（180天，推算）"),
                          (365, "内部人锁定期届满（12个月，推算）")):
             end = base + dt.timedelta(days=d)

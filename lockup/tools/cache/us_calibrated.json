@@ -1,0 +1,192 @@
+{
+ "ANT": {
+  "ticker": "ANT",
+  "doc_date": "2026-11-18",
+  "listing_day": "2026-11-19",
+  "price": 83.0,
+  "lock_days": [
+   30,
+   90,
+   180,
+   195,
+   365
+  ],
+  "lock_shares": 1550000.0,
+  "lock_pct": 5.0,
+  "tranche_shares": {
+   "180": 370000.0
+  },
+  "shares_out": null,
+  "source_acc": "000162828026074944",
+  "source_date": "2026-11-19"
+ },
+ "CRWV": {
+  "ticker": "CRWV",
+  "doc_date": "2025-03-27",
+  "listing_day": "2025-03-28",
+  "price": 40.0,
+  "lock_days": [
+   30,
+   90,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 5.0,
+  "tranche_shares": {},
+  "shares_out": null,
+  "source_acc": "000119312525067651",
+  "source_date": "2025-03-31"
+ },
+ "CRCL": {
+  "ticker": "CRCL",
+  "doc_date": null,
+  "listing_day": "2025-06-05",
+  "price": 31.0,
+  "lock_days": [
+   25,
+   30,
+   90,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 5.0,
+  "tranche_shares": {},
+  "shares_out": null,
+  "source_acc": "000119312525135795",
+  "source_date": "2025-06-05"
+ },
+ "CHYM": {
+  "ticker": "CHYM",
+  "doc_date": "2025-06-11",
+  "listing_day": "2025-06-12",
+  "price": 27.0,
+  "lock_days": [
+   30,
+   90,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 6.0,
+  "tranche_shares": {},
+  "shares_out": 332239249.0,
+  "source_acc": "000162828025030855",
+  "source_date": "2025-06-12"
+ },
+ "FIG": {
+  "ticker": "FIG",
+  "doc_date": "2025-07-30",
+  "listing_day": "2025-07-31",
+  "price": 33.0,
+  "lock_days": [
+   30,
+   90,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 9.0,
+  "tranche_shares": {},
+  "shares_out": null,
+  "source_acc": "000162828025037014",
+  "source_date": "2025-07-31"
+ },
+ "KLAR": {
+  "ticker": "KLAR",
+  "doc_date": "2025-09-09",
+  "listing_day": "2025-09-10",
+  "price": null,
+  "lock_days": [
+   30,
+   90,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 25.0,
+  "tranche_shares": {},
+  "shares_out": 377255045.0,
+  "source_acc": "000200329225000052",
+  "source_date": "2025-09-10"
+ },
+ "FIGR": {
+  "ticker": "FIGR",
+  "doc_date": "2025-09-10",
+  "listing_day": "2025-09-11",
+  "price": 25.0,
+  "lock_days": [
+   30,
+   180,
+   181
+  ],
+  "lock_shares": null,
+  "lock_pct": 5.0,
+  "tranche_shares": {},
+  "shares_out": 170623441.0,
+  "source_acc": "000206412425000013",
+  "source_date": "2025-09-11"
+ },
+ "GEMI": {
+  "ticker": "GEMI",
+  "doc_date": "2025-09-11",
+  "listing_day": "2025-09-12",
+  "price": 28.0,
+  "lock_days": [
+   30,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 10.0,
+  "tranche_shares": {},
+  "shares_out": null,
+  "source_acc": "000110465925089710",
+  "source_date": "2025-09-15"
+ },
+ "STUB": {
+  "ticker": "STUB",
+  "doc_date": "2025-09-16",
+  "listing_day": "2025-09-17",
+  "price": 23.5,
+  "lock_days": [
+   30,
+   90,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 5.0,
+  "tranche_shares": {},
+  "shares_out": 343063283.0,
+  "source_acc": "000119312525206300",
+  "source_date": "2025-09-17"
+ },
+ "NTSK": {
+  "ticker": "NTSK",
+  "doc_date": "2025-09-17",
+  "listing_day": "2025-09-18",
+  "price": 19.0,
+  "lock_days": [
+   30,
+   145,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 15.0,
+  "tranche_shares": {},
+  "shares_out": 47800000.0,
+  "source_acc": "000119312525207534",
+  "source_date": "2025-09-18"
+ },
+ "MDLN": {
+  "ticker": "MDLN",
+  "doc_date": "2025-12-16",
+  "listing_day": "2025-12-17",
+  "price": 29.0,
+  "lock_days": [
+   30,
+   180
+  ],
+  "lock_shares": null,
+  "lock_pct": 100.0,
+  "tranche_shares": {},
+  "shares_out": null,
+  "source_acc": "000119312525323742",
+  "source_date": "2025-12-18"
+ }
+}
