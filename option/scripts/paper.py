@@ -29,8 +29,8 @@ from datetime import datetime, timedelta, timezone
 CST = timezone(timedelta(hours=8))
 
 POLICY = {
-    "version": 1,
-    "name": "反向校准 · 多空模拟盘 v1",
+    "version": 2,
+    "name": "反向校准 · 多空模拟盘 v2 (分市场权重 + 纯OI方向)",
     "budget": 0.24,          # gross opened per day, fraction of starting capital
     "one_side_cap": 0.12,    # a day with signals on one side only
     "name_cap": 0.08,

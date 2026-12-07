@@ -1,19 +1,15 @@
 {
- "generated_at": "2026-12-07T11:19:19+08:00",
+ "generated_at": "2026-12-07T12:16:38+08:00",
  "sources": {
   "hk": "HKEX daily derivatives reports (stock & index options), official contract-size table",
   "us": "Nasdaq option chain API (China / HK ADRs >= USD 500m, Nasdaq-100 members, largest US caps, NDX index options)",
   "quotes": "Tencent Finance real-time quotes & daily bars; Nasdaq historical bars"
  },
  "update": {
-  "policy": "每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日：已更新则立即构建；未更新则持续探测，在检测到刷新后 30 分钟构建。港股随同一流程更新。",
-  "checked_at": "2026-12-07T11:19:12+08:00",
-  "us_session": "2026-12-04",
+  "policy": "每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日；已更新则立即构建，未更新则在检测到刷新后 30 分钟构建",
+  "checked_at": "2026-12-07T12:16:38+08:00",
   "us_data_date": "2026-12-06",
-  "us_fresh": true,
-  "oi_changed_at": "2026-12-06T11:10:06+08:00",
-  "waited_minutes": 1449,
-  "build_reason": "美股期权数据已更新至 2026-12-04，检查时已就绪，立即构建"
+  "us_fresh": null
  },
  "hk_trade_date": "2026-12-04",
  "us_trade_date": "2026-12-06",
@@ -25,8 +21,8 @@
   "us_extra": 309,
   "us_index": 1,
   "chains": 619,
-  "anomalies": 8,
+  "anomalies": 10,
   "anomalies_cn": 5,
-  "anomalies_ndx": 3
+  "anomalies_ndx": 5
  }
 }

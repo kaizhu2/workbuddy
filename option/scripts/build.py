@@ -618,14 +618,21 @@ OIHIST = os.path.join(DATA, "oihist.json")
 VOL_PRIOR = {"US": 0.020, "HK": 0.025}   # daily option volume / open interest
 VOL_FLOOR = {"US": 200, "HK": 500}
 
-# Composite-score weights.  ΔOI (fresh builds + unwinds) is now the single
-# biggest input for *both* markets: the user asked to substantially raise
-# its weight across the board.  intensity / rvol / size / ΔOI.
-OI_WEIGHT = 0.45
-WEIGHTS = {"intensity": 0.25, "rvol": 0.16, "size": 0.14, "oi": OI_WEIGHT}
-# Share of the direction signal that comes from OI skew once there is a
-# meaningful fresh build (the rest is premium flow).
-OI_FLOW_SHARE = 0.55
+# Composite-score weights, trained separately per market (see
+# research_out.json / RESEARCH_分市场回测.md):
+#   HK 40/20/15/25 — walk-forward grid search found volume/turnover more
+#                    predictive than ΔOI for HK names (OOS spread +3.65%).
+#   US 25/16/14/45 — no historical option-chain archive exists for US names,
+#                    so keep the v4 weights (ΔOI-led) until snapshots accumulate.
+WEIGHTS_HK = {"intensity": 0.40, "rvol": 0.20, "size": 0.15, "oi": 0.25}
+WEIGHTS_US = {"intensity": 0.25, "rvol": 0.16, "size": 0.14, "oi": 0.45}
+WEIGHTS = WEIGHTS_HK  # backwards-compatible alias (HK is the backtested market)
+OI_WEIGHT = WEIGHTS_US["oi"]
+
+# Share of the direction signal that comes from OI skew (the rest is premium
+# flow).  Walk-forward search on HK found 1.0 (pure OI skew) best; combined
+# with the reversal of the signal this lifts OOS long/short spread to +3.58%.
+OI_FLOW_SHARE = 1.0
 
 
 def vol_prior(market, tot_oi):
@@ -986,13 +993,14 @@ SEL_MIN_KEEP = 3       # ... but never fewer than this when candidates exist
 
 
 def composite_score(hits, tot_prem, market, rvol=1.0, oi=None, base_vol=None):
-    """0-10 score.  ΔOI (fresh builds + unwinds) is the dominant factor for
-    both markets.
+    """0-10 score, with market-specific trained weights.
 
-    Weights: intensity 25% / rvol 16% / size 14% / ΔOI 45%.  When no OI data
-    is available at all (e.g. the very first US build before an OI snapshot
-    exists), the three volume terms are renormalised to sum to 1.
+    HK  = 40/20/15/25 (intensity/rvol/size/ΔOI) — walk-forward trained.
+    US  = 25/16/14/45 — v4, kept until US option-chain history accumulates.
+    When no OI data is available at all (first US build before any snapshot),
+    the three volume terms are renormalised to sum to 1.
     """
+    w = WEIGHTS_HK if market == "HK" else WEIGHTS_US
     strong = [h for h in hits if h["score"] >= 2.0][:5]
     if not strong:
         return 0.0
@@ -1003,14 +1011,14 @@ def composite_score(hits, tot_prem, market, rvol=1.0, oi=None, base_vol=None):
     inten_n = min(intensity / 3.2, 1.0)
     if oi:
         oi_n = oi_signal(oi, base_vol)
-        return round(10 * (WEIGHTS["intensity"] * inten_n +
-                           WEIGHTS["rvol"] * rvol_n +
-                           WEIGHTS["size"] * prem_n +
-                           WEIGHTS["oi"] * oi_n), 2)
-    vol_sum = WEIGHTS["intensity"] + WEIGHTS["rvol"] + WEIGHTS["size"]
-    return round(10 * (WEIGHTS["intensity"] * inten_n +
-                       WEIGHTS["rvol"] * rvol_n +
-                       WEIGHTS["size"] * prem_n) / vol_sum, 2)
+        return round(10 * (w["intensity"] * inten_n +
+                           w["rvol"] * rvol_n +
+                           w["size"] * prem_n +
+                           w["oi"] * oi_n), 2)
+    vol_sum = w["intensity"] + w["rvol"] + w["size"]
+    return round(10 * (w["intensity"] * inten_n +
+                       w["rvol"] * rvol_n +
+                       w["size"] * prem_n) / vol_sum, 2)
 
 
 def composite_score_legacy(hits, tot_prem, market):
@@ -1116,7 +1124,11 @@ def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None, 
     base_up = calibration.get("base_up", 0.5)
     base_mean = calibration.get("base_mean", 0.0)
     bkt = ">=7" if score >= 7 else ("5.5-7" if score >= 5.5 else "<5.5")
-    direction = "bullish" if flow > 0 else "bearish"
+    # CONTRARIAN: option flow is a reverse indicator, so the *predicted*
+    # direction is the opposite of the raw flow.  `direction` is now the
+    # prediction (matching the backtest's `dir` and the radar direction badge);
+    # `flow_label` still reports the raw money flow separately.
+    direction = "bearish" if flow > 0 else "bullish"
     buckets = calibration.get("buckets") or {}
     cal = buckets.get(f"{direction}|{bkt}")
     if abs(flow) <= 0.12:
@@ -1131,15 +1143,18 @@ def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None, 
         p_up = base_up + (cal["win"] - base_up) * shrink
         basis = "backtest"
     else:
+        # No backtest bucket (e.g. US): still apply the contrarian prior,
+        # so raw call-heavy flow shifts the odds DOWN, not up.
         excess = 0.0
-        p_up = 0.5 + 0.06 * (1 if flow > 0 else -1)
+        p_up = 0.5 - 0.06 * (1 if flow > 0 else -1)
         basis = "flow"
     if basis == "backtest":
         exp_ret = base_mean + excess
         label = "看涨" if exp_ret > 0.5 else "看跌" if exp_ret < -0.5 else "中性"
     else:
         exp_ret = 0.0
-        label = flow_label if flow_label != "混合" else "中性"
+        # predicted direction is the reverse of the raw money flow
+        label = ("看跌" if flow > 0 else "看涨") if flow_label != "混合" else "中性"
     p_up = min(max(p_up, 0.05), 0.95)
     mid = spot * (1 + exp_ret / 100.0)
     return {
@@ -1499,7 +1514,8 @@ def build(hk_only=False, max_us=None):
                 fc["wall_exp"] = near[0]
         call_prem, put_prem = call_prem0, put_prem0
         net = call_prem - put_prem
-        direction = ("bullish" if fc["flow"] > 0.12 else "bearish" if fc["flow"] < -0.12 else "mixed")
+        # radar direction badge = predicted direction (reverse of raw flow)
+        direction = ("bearish" if fc["flow"] > 0.12 else "bullish" if fc["flow"] < -0.12 else "mixed")
         anomalies.append({
             "id": uid, "market": ch["market"], "code": ch["code"], "name": ch["name"],
             "kind": ch["kind"], "group": ch.get("group"), "price": ch["price"],

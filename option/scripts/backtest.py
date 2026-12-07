@@ -225,7 +225,12 @@ def main():
         for cand in B.select_top(cands):
             if abs(cand["flow"]) <= 0.12:
                 continue                       # mixed flow, no directional event
-            direction = "bullish" if cand["flow"] > 0 else "bearish"
+            # Walk-forward backtest showed option flow is a CONTRARIAN signal:
+            # call-heavy (flow>0) sessions were followed by underperformance.
+            # `dir` is the PREDICTED 10-day direction (the reverse of the raw
+            # flow), so the summary/calibration and the live radar all speak
+            # the same language.  Raw flow is still retained in `flow_raw`.
+            direction = "bearish" if cand["flow"] > 0 else "bullish"
             hb = bars[cand["code"]]
             idx = None
             for i in range(len(hb) - 1, -1, -1):
@@ -238,14 +243,16 @@ def main():
             if not st:
                 continue
             events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
-                           "dir": direction, "score": cand["score"], "rvol": cand["rvol"],
+                           "dir": direction,
+                           "flow_raw": ("bullish" if cand["flow"] > 0 else "bearish"),
+                           "score": cand["score"], "rvol": cand["rvol"],
                            "prem": round(cand["tot"]), "oi_n": cand.get("oi_n", 0),
                            "oi_driven": cand.get("oi_driven", False), **st})
 
         for cand in B.select_top(legacy_cands):
             if abs(cand["flow"]) <= 0.12:
                 continue
-            direction = "bullish" if cand["flow"] > 0 else "bearish"
+            direction = "bearish" if cand["flow"] > 0 else "bullish"
             hb = bars[cand["code"]]
             idx = None
             for i in range(len(hb) - 1, -1, -1):
@@ -342,7 +349,7 @@ def main():
     events.sort(key=lambda e: (e["d"], -e["score"]), reverse=True)
     payload = {
         "generated_at": datetime.now(B.timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
-        "version": 4,
+        "version": 5,
         "sample": {
             "start": min((e["d"] for e in events), default=None),
             "end": max((e["d"] for e in events), default=None),
@@ -351,10 +358,11 @@ def main():
             "price_history_years": 3,
             "note": ("事件样本来自 HKEX 仍在线归档的全部期权日报（约 12 个月），按时间顺序回放，"
                      "每日使用该标的此前 20 个交易日的成交量中位数作为基准，无未来函数。"
-                     "v4：ΔOI 升为两市共同的主导因子（评分权重 45%，强度 25% / 相对放量 16% / 名义额 14%），"
-                     "ΔOI 强度在 10% 换手即饱和，方向信号 55% 来自 ΔOI 多空偏斜、45% 来自权利金流向；"
-                     "港股 ΔOI 取港交所每日报告的 CHANGE IN OI，美股由上一交易日 OI 快照逐合约相减得到。"
-                     "美股期权历史链无公开来源，自上线日起累积相对成交量基准。"),
+                     "v5（分市场训练 + 反向信号）：期权资金流是反向指标（call-heavy 之后跑输），"
+                     "事件的 dir 字段为预测方向=资金流的反向，flow_raw 保留原始资金流。"
+                     "港股评分权重 强度40/相对放量20/名义额15/ΔOI25（walk-forward 网格搜索 OOS 价差 +3.65%），"
+                     "美股无历史期权链仍用 v4 的 25/16/14/45；方向融合 100% 来自 ΔOI 多空偏斜。"
+                     "港股 ΔOI 取港交所每日报告的 CHANGE IN OI，美股由上一交易日 OI 快照逐合约相减得到。"),
         },
         "baseline": baseline,
         "baseline_same_window": base_sp,

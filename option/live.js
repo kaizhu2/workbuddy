@@ -24,7 +24,7 @@ window.LIVE = (function () {
   var PROXY_KEY = "or_proxy";
   // Composite-score weights: ΔOI is the dominant factor for both markets.
   var W = { intensity: 0.25, rvol: 0.16, size: 0.14, oi: 0.45 };
-  var OI_FLOW_SHARE = 0.55;
+  var OI_FLOW_SHARE = 1.0;   // walk-forward: pure OI skew is the best direction input
 
   var HK_INDEX = [
     { code: "HSI", prefix: "hsio", mult: 50, q: "hkHSI", name: "恒生指数", en: "Hang Seng Index" },
@@ -762,7 +762,8 @@ window.LIVE = (function () {
     var baseUp = calib && calib.base_up != null ? calib.base_up : 0.5;
     var baseMean = calib && calib.base_mean != null ? calib.base_mean : 0;
     var bkt = score >= 7 ? ">=7" : score >= 5.5 ? "5.5-7" : "<5.5";
-    var direction = flow > 0 ? "bullish" : "bearish";
+    // CONTRARIAN: predicted direction = reverse of raw option flow
+    var direction = flow > 0 ? "bearish" : "bullish";
     var buckets = (calib && calib.buckets) || {};
     var cal = buckets[direction + "|" + bkt] || null;
     if (Math.abs(flow) <= 0.12) {
@@ -778,7 +779,8 @@ window.LIVE = (function () {
       pUp = baseUp + (cal.win - baseUp) * shrink;
       basis = "backtest";
     } else {
-      pUp = 0.5 + 0.06 * (flow > 0 ? 1 : -1);
+      // contrarian prior even without a backtest bucket
+      pUp = 0.5 - 0.06 * (flow > 0 ? 1 : -1);
       basis = "flow";
     }
     var expRet, label;
@@ -787,7 +789,7 @@ window.LIVE = (function () {
       label = expRet > 0.5 ? "看涨" : expRet < -0.5 ? "看跌" : "中性";
     } else {
       expRet = 0;
-      label = flowLabel === "混合" ? "中性" : flowLabel;
+      label = flowLabel === "混合" ? "中性" : (flow > 0 ? "看跌" : "看涨");
     }
     pUp = Math.min(Math.max(pUp, 0.05), 0.95);
     var mid = spot * (1 + expRet / 100);
@@ -1050,7 +1052,8 @@ window.LIVE = (function () {
     }
     var callPrem = 0, putPrem = 0;
     strong.forEach(function (h) { if (h.cp === "C") callPrem += h.prem; else putPrem += h.prem; });
-    var direction = fc.flow > 0.12 ? "bullish" : fc.flow < -0.12 ? "bearish" : "mixed";
+    // radar direction badge uses the PREDICTED direction (reverse of raw flow)
+    var direction = fc.flow > 0.12 ? "bearish" : fc.flow < -0.12 ? "bullish" : "mixed";
     return {
       id: ch.id, market: ch.market, code: ch.code, name: ch.name, kind: ch.kind,
       group: ch.group, price: ch.price, chg: ch.chg, mult: ch.mult, asof: ch.asof,

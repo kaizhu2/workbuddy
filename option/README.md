@@ -70,15 +70,20 @@ small caps out before they could be scored.
 Both radar groups use exactly the same detector, thresholds and score formula; the
 only difference is the pool they are ranked in.
 
-Those per-contract scores then collapse into a **0–10 name score**, with the *same*
-weights in both markets:
-25% intensity (mean of the five strongest contracts / 3.2) +
-16% relative volume (`log2(rvol)/3`) + 14% absolute scale (`log10` USD notional / 2.5) +
-**45% OI-change intensity** (gross |ΔOI| / open interest, saturating at 10% of the book
-rebuilt in a day). ΔOI is the single dominant factor; absolute notional is demoted to
-14% so a big-cap's routine turnover cannot crowd out a small-cap's position shift. Only
-the top 5 names of each group pass, with a floor of 4.8; if fewer than three clear the
-floor, the top three are kept.
+Those per-contract scores then collapse into a **0–10 name score**, with
+**market-specific weights trained by walk-forward grid search** (see
+`scripts/research_out.json` / `RESEARCH_分市场回测.md`):
+
+- **HK — 40% intensity** (mean of the five strongest contracts / 3.2) + **20% relative
+  volume** (`log2(rvol)/3`) + **15% absolute scale** (`log10` USD notional / 2.5) +
+  **25% OI-change intensity** (gross |ΔOI| / open interest, saturating at 10% of the
+  book rebuilt in a day). The search found volume/turnover more predictive than ΔOI for
+  HK names (OOS long/short spread +3.65%).
+- **US — v4 weights 25/16/14/45** kept until a US option-chain history exists; HKEX
+  publishes archived daily reports, Nasdaq does not.
+
+Only the top 5 names of each group pass, with a floor of 4.8; if fewer than three clear
+the floor, the top three are kept.
 
 The relative-volume baseline is the name's own median daily option volume over the
 previous 20 sessions. HK baselines are seeded by replaying the HKEX archive
@@ -86,18 +91,26 @@ previous 20 sessions. HK baselines are seeded by replaying the HKEX archive
 `open interest × 2%` until 20 sessions exist. This is what lets a 5x day in a USD 800m
 ADR outrank a routine USD 100m-premium day in a mega cap.
 
-Direction is the sign of call minus put notional across contracts that survive the
-expiry and deep-ITM filters (±12% band), not the whole chain. On names with a genuine
-fresh OI build it is blended **45/55** with the **OI skew** — the sign of (fresh call OI
-− fresh put OI) — so that a large position build leans the headline direction even when
-the traded notional is mixed; with no meaningful new positions the premium flow stands
-alone. The live forecast and the backtest use the identical `signal_flow` definition,
-so the calibration buckets line up with the signal being scored.
+Raw money flow is the sign of call minus put notional across contracts that survive the
+expiry and deep-ITM filters (±12% band), not the whole chain. It is blended with the
+**OI skew** — the sign of (fresh call OI − fresh put OI). Walk-forward search found
+**100% OI skew** is the best direction input (v5 raises `OI_FLOW_SHARE` from 0.55 to 1.0);
+with no meaningful new positions the premium flow stands alone. The live forecast and
+the backtest use the identical `signal_flow` definition, so the calibration buckets
+line up with the signal being scored.
+
+**The flow signal is contrarian:** walk-forward testing showed call-heavy flow is
+followed by *under*-performance. The radar's `direction` and "两周判断" therefore show
+the **predicted** direction — the reverse of raw flow — while the raw flow is reported
+separately in the detail panel ("资金流向"). Backtest events store `dir` (predicted)
+and `flow_raw` (raw money flow) so the summary, calibration and radar all speak the
+same language.
 
 ## Two-week forecast
 
 The flow signal is **not** trusted blindly. `scripts/backtest.py` replays every archived
-HKEX session with the **volume + ΔOI** detector (v4, ΔOI weighted 45%) and stores
+HKEX session with the **volume + ΔOI** detector (v5: HK weights 40/20/15/25, contrarian
+direction, 100% OI skew) and stores
 conditional statistics (direction × score bucket → mean 10-day excess return and hit
 rate versus the same-window baseline); it also reports a separate `oi_driven` slice and
 the legacy volume-only detector on the same sessions. The live forecast applies those
