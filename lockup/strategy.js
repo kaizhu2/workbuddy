@@ -51,7 +51,7 @@ function renderKpis() {
   const kpis = [
     { t: "回测样本", v: `${s.a + s.hk + s.us}`, d: `A股 ${s.a} · 港股 ${s.hk} · 美股 ${s.us}` },
     { t: "有效策略", v: `${D.strategies.length}`, d: `t>2 的强显著策略 ${best.length} 个` },
-    { t: "解禁后20日平均超额", v: fmtPct(avgD20()), d: "三市场合并, 相对基准", c: avgD20() < 0 ? "down" : "up" },
+    { t: "解禁后20日平均超额", v: fmtPct(avgD20()), d: "T-1→T+20, 含解禁当日", c: avgD20() < 0 ? "down" : "up" },
     { t: "未来一周解禁", v: `${D.upcoming.length}`, d: "已套用最优策略给出判断" },
   ];
   $("#kpis").innerHTML = kpis.map(k => `
@@ -95,7 +95,9 @@ function renderCurve() {
     yAxis: { type: "value", axisLabel: { formatter: "{value}%", fontSize: 11 }, splitLine: { lineStyle: { color: "#eef1f4" } } },
     series: [
       { name: "平均超额收益", type: "line", data: series.avg, showSymbol: false, lineStyle: { width: 2.4, color: "#c0392b" }, itemStyle: { color: "#c0392b" },
-        areaStyle: { color: "rgba(192,57,43,.06)" } },
+        areaStyle: { color: "rgba(192,57,43,.06)" },
+        markLine: { silent: true, symbol: "none", label: { formatter: "解禁日 T0", fontSize: 10, color: "#a9812f", position: "insideEndTop" },
+          lineStyle: { color: "#a9812f", type: "dashed", width: 1 }, data: [{ xAxis: c.labels.indexOf(0) }] } },
       { name: "中位数", type: "line", data: series.med, showSymbol: false, lineStyle: { width: 1.4, type: "dashed", color: "#7f8c9b" }, itemStyle: { color: "#7f8c9b" } },
       { name: "P25~P75下沿", type: "line", data: series.p25, showSymbol: false, lineStyle: { opacity: .5, width: 1, color: "#2980b9" }, itemStyle: { color: "#2980b9" } },
       { name: "P75上沿", type: "line", data: series.p75, showSymbol: false, lineStyle: { opacity: .5, width: 1, color: "#27ae60" }, itemStyle: { color: "#27ae60" } },
@@ -112,12 +114,13 @@ function renderGroups() {
       <td>${g.catKey === "all" && g.factor === "all" ? MKT[g.market] + "全部" : g.label}${g.catKey && g.catKey !== "all" && g.factor === "all" ? ` <span class="mut">(${g.catKey})</span>` : ""}</td>
       <td>${g.n}</td>
       <td class="${(g.winD20 ?? 50) > 55 ? "down" : ""}">${g.winD20 == null ? "—" : g.winD20 + "%"}</td>
+      <td class="${cls(g.avgD0)}">${fmtPct(g.avgD0)}</td>
       <td class="${cls(g.avgD20)}">${fmtPct(g.avgD20)}</td>
       <td class="${cls(g.medD20)}">${fmtPct(g.medD20)}</td>
       <td class="mono">${g.p25D20 == null ? "—" : g.p25D20 + "% ~ " + g.p75D20 + "%"}</td>
       <td class="${cls(g.avgDD20)}">${fmtPct(g.avgDD20)}</td>
       <td>${g.tD20 ?? "—"}${Math.abs(g.tD20 || 0) > 1.96 ? " *" : ""}</td>
-    </tr>`).join("") || `<tr><td colspan="8" class="empty">该分组样本不足</td></tr>`;
+    </tr>`).join("") || `<tr><td colspan="9" class="empty">该分组样本不足</td></tr>`;
 }
 
 function renderStrats() {

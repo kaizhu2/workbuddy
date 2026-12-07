@@ -8,7 +8,7 @@
 - 对未来一周解禁个股套用最优策略 → 预计影响/跌幅范围/交易方向/持有期限
 用法: python3 backtest.py --outdir ../../data
 """
-import argparse, datetime as dt, json, os, re, sys, time
+import argparse, bisect, datetime as dt, json, os, re, sys, time
 import concurrent.futures as cf
 import requests
 
@@ -191,6 +191,17 @@ TYPE_A = {
 }
 
 
+def _latest_a_cache():
+    try:
+        fs = [f for f in os.listdir(CACHE) if f.startswith("a_events_") and f.endswith(".json")]
+    except Exception:
+        return None
+    if not fs:
+        return None
+    f = max(fs, key=lambda x: os.path.getmtime(os.path.join(CACHE, x)))
+    return load(f, None)
+
+
 def build_a_events(start_iso, end_iso):
     """东财 RPT_LIFT_STAGE 全市场解禁事件 (含流通股本/解禁前后涨跌幅参考字段)"""
     key = f"a_events_{start_iso}_{end_iso}.json"
@@ -199,11 +210,24 @@ def build_a_events(start_iso, end_iso):
         return hit
     evs, pn = [], 1
     while True:
-        r = requests.get("https://datacenter-web.eastmoney.com/api/data/v1/get", headers=UA_EM, params=dict(
-            sortColumns="FREE_DATE", sortTypes=1, pageSize=500, pageNumber=pn,
-            reportName="RPT_LIFT_STAGE", columns="ALL", source="WEB", client="WEB",
-            filter=f"(FREE_DATE>='{start_iso}')(FREE_DATE<='{end_iso}')"), timeout=25).json()
-        res = r.get("result")
+        res = None
+        for attempt in range(4):                 # 东财偶发超时 → 重试
+            try:
+                r = requests.get("https://datacenter-web.eastmoney.com/api/data/v1/get", headers=UA_EM, params=dict(
+                    sortColumns="FREE_DATE", sortTypes=1, pageSize=500, pageNumber=pn,
+                    reportName="RPT_LIFT_STAGE", columns="ALL", source="WEB", client="WEB",
+                    filter=f"(FREE_DATE>='{start_iso}')(FREE_DATE<='{end_iso}')"), timeout=30).json()
+                res = r.get("result")
+                break
+            except Exception as ex:
+                print(f"  [A股] 第{pn}页重试{attempt+1}/4: {type(ex).__name__}", flush=True)
+                time.sleep(3 * (attempt + 1))
+        if res is None:                          # 彻底失败 → 用最近一次缓存兜底
+            cached = _latest_a_cache()
+            if cached:
+                print(f"  [A股] 抓取失败, 回退最近缓存 {len(cached)} 条", flush=True)
+                return cached
+            return evs
         if not res:
             break
         for d in res["data"]:
@@ -375,13 +399,13 @@ def build_us_events(start_iso, today, end_d=None):
     y0, y1 = int(start_iso[:4]), today.year
     ipos, cache = [], load("us_bt_ipos.json") or {}
     for y in range(y0, y1 + 1):
-        if y in cache:
-            ipos += cache[y]
-            continue
-        rows = _sa_ipo_rows(y)
-        cache[y] = rows
+        rows = cache.get(str(y)) or cache.get(y) or []      # JSON key 是字符串
+        if not rows:                       # 未缓存或上次抓取失败 → 重试, 空结果不落盘
+            rows = _sa_ipo_rows(y)
+            if rows:
+                cache[str(y)] = rows
+                save("us_bt_ipos.json", cache)
         ipos += rows
-        save("us_bt_ipos.json", cache)
     ipos = [x for x in ipos if "Acquisition" not in x["name"]]
     ipos = list({x["code"]: x for x in ipos}.values())
     evs = {}
@@ -412,8 +436,13 @@ def build_us_events(start_iso, today, end_d=None):
 
 
 # ---------------- 事件特征与收益 ----------------
-def event_stats(rows, ev_date, is_hk=False, total_shares=None):
-    """给定K线与事件日, 计算相对基准的CAR: 用事件日前后自然日映射到交易日"""
+def event_stats(rows, ev_date, bench_rows=None, is_hk=False, total_shares=None):
+    """给定K线与事件日, 计算收益特征。
+
+    收益口径: 基准价 = 解禁日(T0)前一交易日收盘, 因此 d0/d5/d20/d40 都从解禁当天开始算,
+    包含解禁当日涨跌(旧版本以 T0 收盘为基准, 漏掉了解禁当天的冲击)。
+    传入 bench_rows 时额外输出相对基准的超额收益 x0/x5/x10/x20/x40 与超额回撤 dd20x。
+    """
     if not rows:
         return None
     dates = [r["d"] for r in rows]
@@ -426,7 +455,7 @@ def event_stats(rows, ev_date, is_hk=False, total_shares=None):
     if i < 20 or i + 45 > len(dates):      # 需完整前20后45交易日窗口
         return None
     cs = [r["c"] for r in rows]
-    bench = None
+    b0 = i - 1                             # 基准: 解禁前一交易日收盘
 
     def ret(a, b):
         return (cs[b] / cs[a] - 1) * 100
@@ -440,20 +469,60 @@ def event_stats(rows, ev_date, is_hk=False, total_shares=None):
 
     out = {
         "i": i,
-        "pre5": ret(i - 5, i - 1),            # T-5→T-1
-        "runup20": ret(i - 20, i - 1),        # T-20→T-1
-        "d5": ret(i, i + 5), "d10": ret(i, i + 10),
-        "d20": ret(i, i + 20) if i + 20 < len(cs) else None,
-        "d40": ret(i, i + 40) if i + 40 < len(cs) else None,
-        "dd20": maxdd(i, min(i + 20, len(cs) - 1)),
-        "px": cs[i - 1],
+        "pre5": ret(i - 5, b0),               # T-5→T-1
+        "runup20": ret(i - 20, b0),           # T-20→T-1
+        "d0": ret(b0, i),                     # 解禁当日(相对前一日收盘)
+        "d5": ret(b0, i + 5), "d10": ret(b0, i + 10),
+        "d20": ret(b0, i + 20) if i + 20 < len(cs) else None,
+        "d40": ret(b0, i + 40) if i + 40 < len(cs) else None,
+        "dd20": maxdd(b0, min(i + 20, len(cs) - 1)),
+        "px": cs[b0],                         # 基准价(解禁前一交易日收盘)
     }
+
+    # ---- 相对基准的超额收益(按日期对齐, 缺失日取之前最近交易日) ----
+    if bench_rows:
+        bdates = [r["d"] for r in bench_rows]
+        bmap = {r["d"]: r["c"] for r in bench_rows}
+
+        def bclose(d):
+            c = bmap.get(d)
+            if c:
+                return c
+            k = bisect.bisect_right(bdates, d) - 1
+            return bmap[bdates[k]] if k >= 0 else None
+
+        base_b = bclose(dates[b0])
+
+        def xret(b):
+            if not base_b or b >= len(cs):
+                return None
+            cb = bclose(dates[b])
+            if not cb:
+                return None
+            return ret(b0, b) - (cb / base_b - 1) * 100
+
+        def xdd(a, b):
+            if not base_b:
+                return None
+            peak, dd = 0.0, 0.0
+            for k in range(a, b + 1):
+                cb = bclose(dates[k])
+                if not cb:
+                    return None
+                v = (cs[k] / cs[b0] - 1) - (cb / base_b - 1)
+                peak = max(peak, v)
+                dd = min(dd, v - peak)
+            return dd * 100
+
+        out.update({"x0": xret(i), "x5": xret(i + 5), "x10": xret(i + 10),
+                    "x20": xret(i + 20), "x40": xret(i + 40),
+                    "dd20x": xdd(b0, min(i + 20, len(cs) - 1))})
+
     out["hit20"] = out["d20"] is not None
     # 量能: 事件后5日均量 / 前20日均量
     v = [r["v"] for r in rows]
     v20 = sum(v[i - 20:i]) / 20
     out["volspike"] = (sum(v[i:i + 5]) / 5) / v20 if v20 > 0 else None
-    # 换手率(事件后5日均): 量/流通股本
     return out
 
 
@@ -523,7 +592,7 @@ def main():
     for mkt, evs in (("a", a_evs), ("hk", hk_evs), ("us", us_evs)):
         for e in evs:
             rows = prices.get((mkt, e["code"]))
-            st = event_stats(rows, e["date"])
+            st = event_stats(rows, e["date"], bench_rows.get(mkt))
             if not st:
                 continue
             e2 = dict(e)

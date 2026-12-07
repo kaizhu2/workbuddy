@@ -72,14 +72,15 @@ def locate(rows, ev_date):
 
 
 def car_curve(rows, bench_rows, ev_date, lo=-20, hi=40):
+    """解禁前后累计超额收益曲线。
+    基准 = 解禁日(T0)前一交易日收盘, 即曲线在 T-1 处为 0, T0 点即为解禁当日的超额收益。
+    (旧版本以 T0 收盘为 0 点, 会把解禁当天的冲击吃掉, 低估解禁效应)"""
     i = locate(rows, ev_date)
-    if i is None or i + lo < 0 or i + hi >= len(rows):
-        i2 = locate(rows, ev_date)
-        if i2 is None:
-            return None
-        if i2 + hi >= len(rows) or i2 + lo < 0:
-            return None
-    i = locate(rows, ev_date)
+    if i is None:
+        return None
+    b0 = i - 1                                  # 基准下标: 解禁前一交易日
+    if b0 + lo < 0 or i + hi >= len(rows):
+        return None
     bd = [r["d"] for r in bench_rows]
     bc = [r["c"] for r in bench_rows]
     bmap = {d: k for k, d in enumerate(bd)}
@@ -89,12 +90,13 @@ def car_curve(rows, bench_rows, ev_date, lo=-20, hi=40):
         if not cand:
             return None
         bi = cand[0]
-    if bi + hi >= len(bc) or bi + lo < 0:
+    bb = bi - 1                                 # 基准对应基准指数的前一日
+    if bb < 0 or bi + hi >= len(bc) or bi + lo < 0:
         return None
     out = []
-    for k in range(lo, hi + 1):
-        sr = rows[i + k]["c"] / rows[i]["c"] - 1
-        br = bc[bi + k] / bc[bi] - 1
+    for k in range(lo, hi + 1):                 # k = 相对 T0 的交易日偏移
+        sr = rows[i + k]["c"] / rows[b0]["c"] - 1
+        br = bc[bi + k] / bc[bb] - 1
         out.append(round((sr - br) * 100, 2))
     return out
 
@@ -201,11 +203,15 @@ def enrich(events):
 
 
 def group_stats(evs, label, factor=None):
-    """一组事件的统计: n, 胜率(d20<0), d5/d20均值中位, 最大回撤, t值"""
-    def collect(key):
+    """一组事件的统计: n, 胜率(d20<0), d0/d5/d20均值中位, 最大回撤, t值。
+    收益一律用相对基准的超额(x*), 缺失时回退绝对收益(d*); 基准价=解禁前一交易日收盘"""
+    def collect(key, alt=None):
         vals = [e[key] for e in evs if e.get(key) is not None]
+        if not vals and alt:
+            vals = [e[alt] for e in evs if e.get(alt) is not None]
         return vals
-    d5, d20, dd = collect("d5"), collect("d20"), collect("dd20")
+    d0 = collect("x0", "d0")
+    d5, d20, dd = collect("x5", "d5"), collect("x20", "d20"), collect("dd20x", "dd20")
     pre5 = collect("pre5")
     n = len(evs)
     if n == 0:
@@ -214,6 +220,7 @@ def group_stats(evs, label, factor=None):
     return {
         "label": label, "factor": factor or "all", "n": n,
         "winD20": round(sum(1 for x in d20 if x < 0) / len(d20) * 100, 1) if d20 else None,
+        "avgD0": round(sum(d0) / len(d0), 2) if d0 else None,
         "avgD5": round(sum(d5) / len(d5), 2) if d5 else None,
         "avgD20": round(sum(d20) / len(d20), 2) if d20 else None,
         "medD20": round(med(d20), 2) if d20 else None,
@@ -538,7 +545,7 @@ def main():
             "generatedDate": today.isoformat(),
             "period": f"{start} ~ {(today - dt.timedelta(days=75)).isoformat()}",
             "samples": {m: sum(1 for e in full if e["market"] == m) for m in ("a", "hk", "us")},
-            "note": "事件研究法, 收益为相对市场基准(沪深300/恒生指数/纳指100ETF·腾讯无美股指数历史K线,以QQQ代理)的超额收益; 美股解禁默认按IPO+180天惯例, 手工登记的特殊解禁安排(如阶梯式解禁)以实际日期计; 策略回测含幸存者偏差与流动性假设, 仅供研究参考",
+            "note": "事件研究法, 收益基准价=解禁日前一交易日收盘(故解禁后收益包含解禁当日涨跌), 相对市场基准(沪深300/恒生指数/纳指100ETF·腾讯无美股指数历史K线,以QQQ代理)的超额收益; 美股解禁默认按IPO+180天惯例, 手工登记的特殊解禁安排(如阶梯式解禁)以实际日期计; 策略回测含幸存者偏差与流动性假设, 仅供研究参考",
         },
         "curves": curves,
         "groups": groups_cache,

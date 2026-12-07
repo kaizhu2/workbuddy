@@ -23,7 +23,8 @@ function cnYi(wan){ return wan!=null ? (wan/10000) : null; }   // 万→亿
 function fmtMcap(e){
   if(e.mcapWan==null) return "—";
   const c = currencyOf(e);
-  return e.mcapWan >= 1000 ? c + fmtNum(e.mcapWan/10000,1) + "亿" : c + fmtNum(e.mcapWan,0) + "万";
+  if(e.mcapWan >= 10000) return c + fmtNum(e.mcapWan/10000,1) + "亿";
+  return c + fmtNum(e.mcapWan,0) + "万";
 }
 function currencyOf(e){ return e.market==="a" ? "¥" : (e.market==="hk" ? "HK$" : "$"); }
 function mcapRmbYi(e){ return e.mcapWan!=null ? e.mcapWan/10000 * (e.market==="a"?1:(e.market==="hk"?FX_HKD:FX_USD)) : null; }
@@ -218,11 +219,13 @@ function renderPast(){
     const typCls = {ipo_corner:"corner",ipo_holder:"holder",pe_place:"place",incentive:"incentive",other:"",mixed:""}[cat]||"";
     let ret = e.retLock;
     if(ret == null && e.spark && e.spark.length > 1){
+      // 兜底: 基准 = 解禁前一交易日收盘(解禁当日有行情时 li>0)
       const li = e.spark.findIndex(p=>p[0] >= e.date);
-      if(li >= 0) ret = (e.spark[e.spark.length-1][1] / e.spark[li][1] - 1) * 100;
+      if(li > 0) ret = (e.spark[e.spark.length-1][1] / e.spark[li-1][1] - 1) * 100;
     }
+    const retTip = `解禁前一日收盘${e.px0!=null?(" "+e.px0):""} → 最新收盘${e.retD0!=null?("；解禁当日 "+(e.retD0>=0?"+":"")+e.retD0+"%"):""}`;
     const retTxt = ret==null ? `<span style="color:var(--ink3)">—</span>`
-      : `<b class="${ret>=0?'up':'down'}">${ret>=0?"+":""}${ret.toFixed(1)}%</b>`;
+      : `<b class="${ret>=0?'up':'down'}" title="${retTip}">${ret>=0?"+":""}${ret.toFixed(1)}%</b>`;
     const days = -daysUntil(e.date);
     return `<tr>
       <td><div class="dt">${e.date}</div><span class="cd cool">${days===0?"今日":days+"天前"}</span></td>

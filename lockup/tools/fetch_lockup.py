@@ -408,8 +408,17 @@ def _spark_sa(t, n=50):
         return []
 
 
+def _spark_cache_load():
+    return load_cache("sparks.json", 3650) or {}
+
+
+def _spark_cache_save(c):
+    save_cache("sparks.json", c)
+
+
 def attach_sparks(evs, back=31, n=30):
-    """为全部事件(过去一个月 + 未来窗口)补充: 近 n 个交易日收盘序列; 已解禁的再算解禁日至今涨跌幅"""
+    """为全部事件补充: 近 n 个交易日收盘序列;
+    已解禁的再算「解禁前一交易日收盘 → 最新收盘」涨跌幅(即从解禁当天开始计算, 含解禁当日涨跌)"""
     today = dt.date.today()
     t0 = today.isoformat()
     def _m(e):
@@ -419,25 +428,46 @@ def attach_sparks(evs, back=31, n=30):
         todo.setdefault((_m(e), e["code"]), None)
     if not todo:
         return evs
+    sc = _spark_cache_load()
+    stale = set()
     for (mkt, code) in list(todo.keys()):
         if mkt == "a":
             sym = ("sz" if code[0] in "03" else "sh") + code
-            rows = _spark_sina(sym, n + 10)
+            rows = _spark_sina(sym, n + 12)
         elif mkt == "hk":
-            rows = _spark_tencent("hk" + code, n + 10)
+            rows = _spark_tencent("hk" + code, n + 12)
         else:
-            rows = _spark_tencent("us" + code + ".OQ", n + 10) or _spark_tencent("us" + code + ".N", n + 10) or _spark_sa(code, n + 10)
-        todo[(mkt, code)] = rows[-n:] if rows else []
+            rows = _spark_tencent("us" + code + ".OQ", n + 12) or _spark_tencent("us" + code + ".N", n + 12) or _spark_sa(code, n + 12)
+        if rows:
+            sc[f"{mkt}|{code}"] = {"t": t0, "rows": rows}
+        else:
+            # 抓取失败(如腾讯反爬) → 用近3日内的缓存走势兜底, 避免整块数据消失
+            c = sc.get(f"{mkt}|{code}")
+            if c and c.get("rows"):
+                try:
+                    if (today - dt.date.fromisoformat(c["t"])).days <= 3:
+                        rows = c["rows"]
+                        stale.add((mkt, code))
+                except Exception:
+                    pass
+        todo[(mkt, code)] = rows or []
+    _spark_cache_save(sc)
     for e in evs:
         rows = todo.get((_m(e), e["code"]))
         if not rows:
             continue
-        e["spark"] = [[r["d"], round(r["c"], 2)] for r in rows]
-        # 解禁日(或之后首个交易日)收盘 → 最新收盘
+        e["spark"] = [[r["d"], round(r["c"], 2)] for r in rows[-n:]]
+        # 解禁日(或其后首个交易日) = 事件当日; 基准价 = 其前一交易日收盘
         i = next((k for k, r in enumerate(rows) if r["d"] >= e["date"]), None)
-        if i is not None and rows[-1]["c"]:
-            e["px0"] = round(rows[i]["c"], 2)
-            e["retLock"] = round((rows[-1]["c"] / rows[i]["c"] - 1) * 100, 2)
+        if i is None or i < 1 or not rows[-1]["c"]:
+            continue
+        base = rows[i - 1]["c"]          # 解禁前最后一个交易日收盘
+        e["px0"] = round(base, 2)        # 基准价
+        e["pxT"] = round(rows[i]["c"], 2)  # 解禁当日收盘
+        e["retLock"] = round((rows[-1]["c"] / base - 1) * 100, 2)
+        e["retD0"] = round((rows[i]["c"] / base - 1) * 100, 2)   # 解禁当日涨跌
+        if (_m(e), e["code"]) in stale:
+            e["sparkStale"] = True
     return evs
 
 
