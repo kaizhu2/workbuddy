@@ -132,7 +132,7 @@ function renderStock(){
   const hasProf=(CUR.profiles||[]).length>0;
   document.getElementById("profile-sec").innerHTML=
    `<h2>参与者分档画像：谁在交易这只股票（大额 / 小额 × 买卖方向）</h2>
-    <p class="mut" style="margin-top:0">每个参与者按其历史交易后的 20 日超额收益画像，并区分<b>大额转移（单笔≥2亿港元，流通市值口径）</b>与小额、买入与卖出。IS=2016–23 学习，OOS=2024–25 验证；t 值越高表示历史信号越稳定。点击个股页顶部「综合画像模型」查看整体回测。</p>
+    <p class="mut" style="margin-top:0">每个参与者按其历史交易后的 20 日超额收益画像，并区分<b>大额转移（单笔≥2亿港元，流通市值口径）</b>与小额、买入与卖出。IS=2016–23 学习，OOS=2024–26 验证；t 值越高表示历史信号越稳定。点击个股页顶部「综合画像模型」查看整体回测。</p>
     ${hasProf?`<div class="tblwrap"><table>${ph}</table></div>`:`<div class="note">该股近 5 年无满足画像样本量（≥20）的参与者记录。</div>`}`;
 
   // UBO 穿透

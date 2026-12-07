@@ -120,15 +120,15 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 </section>
 
 <section class="card pad">
-  <h2>② 参与者转移风格表（2016–2025 十年）</h2>
+  <h2>② 参与者转移风格表（<span class="dyn-years"></span>）</h2>
   <div style="overflow:auto"><table id="style-table"></table></div>
 </section>
 
 <section class="card pad">
-  <h2>③ Long-Short 回测（十年窗口）</h2>
+  <h2>③ Long-Short 回测（<span class="dyn-years"></span> 窗口）</h2>
   <div class="kpis" id="ls-kpis"></div>
   <div id="chart-ls" style="height:360px"></div>
-  <h3 style="margin-top:18px">逐年稳定性（2016–2025）</h3>
+  <h3 style="margin-top:18px">逐年稳定性（<span class="dyn-years"></span>）</h3>
   <div style="overflow:auto"><table id="yearly-table"></table></div>
   <div class="note" id="ls-note"></div>
 </section>
@@ -154,9 +154,9 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
     </label>
     <label style="font-size:12px;color:var(--ink3)">排序：
       <select id="part-sort" onchange="renderParts()">
-        <option value="is_t">按 IS(16–23) t 值</option>
-        <option value="oos_t">按 OOS(24–25) t 值</option>
-        <option value="t">按十年全样本 t 值</option>
+        <option value="is_t" id="opt-is">按 IS(16–23) t 值</option>
+        <option value="oos_t" id="opt-oos">按 OOS(24–25) t 值</option>
+        <option value="t">按全样本 t 值</option>
         <option value="abs_bp">按平均波动幅度</option>
       </select>
     </label>
@@ -184,6 +184,13 @@ const PART_SIG = D.part_sig||{};
 const PART_ACT = D.part_act||{};
 const PART_LAST = D.part_last||{};
 const PART_TOP = new Set(Object.keys(D.part_act||{}));   // TOP20 波动参与者(强展示名单)
+// 动态年份(随数据末端自动更新, 避免写死)
+const Y0 = (D.bt_start||"2016").slice(0,4);
+const Y1 = (D.bt_end||"2025").slice(0,4);
+const YS = (D.split||"2024").slice(0,4);          // OOS 起点
+const YI = String(Number(YS)-1);                  // IS 终点
+const OOS_TAG = YS.slice(2)+"-"+Y1.slice(2);      // 如 24-26
+const IS_TAG  = Y0.slice(2)+"-"+YI.slice(2);      // 如 16-23
 const pname = pid => (PART_NAMES[String(pid)]||"").slice(0,16);
 const MCAP_MIN = 1e10;  // 100亿港元
 const BIG_MV_MIN = 1e9; // 单笔大额转移市值门槛10亿港元(净变动<0.3%时的替代纳入条件)
@@ -418,10 +425,10 @@ function renderStyle(){
 function renderLS(){
   const o = D.oos;
   const kpis = [
-    ["做多腿超额 (OOS 24-25)", fmt(o.long.mean_bp), `t=${fmtT(o.long.t)} · n=${o.long.n}`, o.long.mean_bp>=0?"pos":"neg"],
+    [`做多腿超额 (OOS ${OOS_TAG})`, fmt(o.long.mean_bp), `t=${fmtT(o.long.t)} · n=${o.long.n}`, o.long.mean_bp>=0?"pos":"neg"],
     ["做空腿(标的超额)", fmt(o.short.mean_bp), `t=${fmtT(o.short.t)} · n=${o.short.n}`, o.short.mean_bp>=0?"pos":"neg"],
     ["L/S 价差", fmt(o.ls_spread_bp), "事件级等权 · 20日", "pos"],
-    ["十年事件数", (D.n_events||0).toLocaleString(), `事件日 ${D.n_stance||0} 个 · 2016–2025`, ""],
+    ["全样本事件数", (D.n_events||0).toLocaleString(), `事件日 ${D.n_stance||0} 个 · ${Y0}–${Y1}`, ""],
   ];
   document.getElementById("ls-kpis").innerHTML = kpis.map(k=>
     `<div class="kpi"><div class="k">${k[0]}</div><div class="v ${k[3]}">${k[1]}</div><div class="k">${k[2]}</div></div>`).join("");
@@ -429,7 +436,7 @@ function renderLS(){
   const weeks = D.cohorts.map(x=>x.week);
   const s = (k)=>D.cohorts.map(x=>+(100*(x[k]||0)).toFixed(2));
   c.setOption({
-    title:{text:"样本外(2024–2025) 周度入场 cohort 累计收益",left:"center",textStyle:{fontSize:13}},
+    title:{text:`样本外(${YS}–${Y1}) 周度入场 cohort 累计收益`,left:"center",textStyle:{fontSize:13}},
     tooltip:{trigger:"axis"},
     legend:{data:["Long-Short","纯多头(风格选股)","空头腿反向"],top:28},
     grid:{left:60,right:30,top:60,bottom:40},
@@ -454,10 +461,10 @@ function renderLS(){
   const cc = (D.style||[]).find(r=>r.key==="cust→cust");
   const last = D.cohorts[D.cohorts.length-1];
   document.getElementById("ls-note").innerHTML =
-    `<b>解读</b>：十年全样本下，<b>券商→券商转移 ${fmt(bb?bb.mean_bp:0)}%（t=${bb?bb.t.toFixed(1):'—'}）</b>与`+
+    `<b>解读</b>：${Y0}–${Y1} 全样本下，<b>券商→券商转移 ${fmt(bb?bb.mean_bp:0)}%（t=${bb?bb.t.toFixed(1):'—'}）</b>与`+
     `<b>托管→托管 ${fmt(cc?cc.mean_bp:0)}%（t=${cc?cc.t.toFixed(1):'—'}）</b>两类风格最为显著、跨越多轮牛熊；`+
-    `样本外(2024–2025)多头腿 <b>${fmt(o.long.mean_bp)}%</b>（t=${fmtT(o.long.t)}），L/S 价差 ${fmt(o.ls_spread_bp)}%。`+
-    `逐年看多头信号有周期依赖（2017、2025 强，2016、2021 弱）；做空腿标的仍跑赢，仅作对冲参考。`+
+    `样本外(${YS}–${Y1})多头腿 <b>${fmt(o.long.mean_bp)}%</b>（t=${fmtT(o.long.t)}），L/S 价差 ${fmt(o.ls_spread_bp)}%。`+
+    `逐年看多头信号有周期依赖（详见上表逐年数据）；做空腿标的仍跑赢，仅作对冲参考。`+
     `策略定位：<b>多头增强为主、空头仅作对冲</b>。OOS 累计 LS ${last?("+"+(last.cum_ls*100).toFixed(0)+"%"):"—"}（逐周复利近似，未计成本）。`;
 }
 
@@ -525,8 +532,8 @@ function renderParts(){
     if(skey==="abs_bp") return (b.abs_bp||0)-(a.abs_bp||0);
     return Math.abs(sv(b[skey]))-Math.abs(sv(a[skey]));
   });
-  document.getElementById("parts-count").textContent = `${rows.length} 条记录（IS = 2016–2023 发现窗口，OOS = 2024–2025 验证窗口）`;
-  let html = `<tr><th>参与者</th><th>类型</th><th>事件方向</th><th>十年事件数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>平均波动幅度</th><th>IS(16-23)超额 / t</th><th>OOS(24-25)超额 / t</th><th>判定</th></tr>`;
+  document.getElementById("parts-count").textContent = `${rows.length} 条记录（IS = ${Y0}–${YI} 发现窗口，OOS = ${YS}–${Y1} 验证窗口）`;
+  let html = `<tr><th>参与者</th><th>类型</th><th>事件方向</th><th>全样本事件数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>平均波动幅度</th><th>IS(${IS_TAG})超额 / t</th><th>OOS(${OOS_TAG})超额 / t</th><th>判定</th></tr>`;
   rows.forEach(r=>{
     const isBuy = r.kind==="buy";
     const sigIs = isBuy ? r.is_bp : -r.is_bp;
@@ -564,6 +571,11 @@ function renderCompNote(){
   const yrNote=yr.length?`逐年 LS ${posY}/${yr.length} 年为正`:"";
   el.innerHTML=`<b>模型已升级</b>：画像从「只看比例」改为「净变动比例 × 转移市值（按<b>港股流通市值</b>计）」双维度，并按大额/小额 × 买卖方向重新刻画每位参与者。新回测揭示核心规律：<b>画像信号强度是反向指标</b>——大额集中转移越剧烈（无论方向）后续越跑输。做多「最安静」/ 做空「最剧烈」后，OOS 多空价差 <b>${bp(o.ls_bp)}</b>（旧版 ${bp(cmp.old_ls)}）、多头腿 <b>${bp(o.long.bp)}（t=${o.long.t?o.long.t.toFixed(1):'—'}）</b>、IC ${o.ic!=null?o.ic.toFixed(3):'—'}${yrNote?'，'+yrNote:''}。完整方法与多空名单见 <a href="./stock.html">个股资金画像页</a>。`;
 }
+// 填充所有动态年份占位
+document.querySelectorAll('.dyn-years').forEach(e=>e.textContent=`${Y0}–${Y1}`);
+const optIs=document.getElementById('opt-is'), optOos=document.getElementById('opt-oos');
+if(optIs) optIs.textContent=`按 IS(${IS_TAG}) t 值`;
+if(optOos) optOos.textContent=`按 OOS(${OOS_TAG}) t 值`;
 renderCompNote(); buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
 window.addEventListener("resize",()=>{ echarts.getInstanceByDom(document.getElementById("chart-ls"))?.resize(); });
 </script>
