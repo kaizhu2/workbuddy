@@ -300,7 +300,11 @@ footer{margin:44px 0 0;border-top:1px solid var(--line);padding:26px 0 40px}
 
 /* ================= 公司行动 / 合股拆股板块 ================= */
 .sk-legend .ln.split{border-top:1.5px dashed #d98a2b}
+.sk-legend .ln.bonus{border-top:1.5px dashed #2e9e6b}
+.sk-legend .ln.place{border-top:1.5px dashed #b5651d}
 .sk-bd-ico.eq{background:#b06a1e}
+.sk-bd-ico.cb{background:#7a4fb0}
+.sk-bd-ico.bp{background:#2e9e6b}
 .eq-tab{table-layout:fixed;width:100%;font-size:12px}
 .eq-tab th,.eq-tab td{padding:6px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .eq-tab thead th{background:#fcfcfd;font-size:10.5px;color:var(--ink3);font-weight:600}
@@ -312,4 +316,13 @@ footer{margin:44px 0 0;border-top:1px solid var(--line);padding:26px 0 40px}
 .eq-tab td.eq-lock.hot{color:var(--up);font-weight:600}
 .ttag.split{background:#fdf1e4;color:#b06a1e}
 .ttag.cb{background:#f0ebf9;color:#7a4fb0}
-@media(max-width:900px){.eq-tab{table-layout:auto;min-width:720px}}
+.ttag.corner{background:#eef6f2;color:var(--down)}
+.ttag.place{background:#fdf0e6;color:#b5651d}
+.hkcb-tab{table-layout:fixed;width:100%;font-size:12px}
+.hkcb-tab th,.hkcb-tab td{padding:7px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hkcb-tab thead th{background:#fcfcfd;font-size:10.5px;color:var(--ink3);font-weight:600}
+.hkcb-tab td.hkcb-note{white-space:normal;line-height:1.45;font-size:11px;color:var(--ink2)}
+.hkcb-tab td.num{font-variant-numeric:tabular-nums}
+.hkcb-tab tr.bd-past td{color:#9aa4ae}
+.bp-bd .eq-tab td.eq-lock{font-variant-numeric:tabular-nums}
+@media(max-width:900px){.eq-tab{table-layout:auto;min-width:720px}.hkcb-tab{table-layout:auto;min-width:760px}}

@@ -19,7 +19,7 @@
   const CAT_CLS = { ipo_corner: "corner", ipo_holder: "holder", pe_place: "place", incentive: "incentive" };
 
   const $ = (id) => document.getElementById(id);
-  let IDX = null, LIB = {}, BOND = null, EQ = null, cur = null, chart = null, KL = null, seq = 0, busy = false;
+  let IDX = null, LIB = {}, BOND = null, EQ = null, EXTRA = null, cur = null, chart = null, KL = null, seq = 0, busy = false;
 
   /* ---------- utils ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -82,6 +82,17 @@
       for (const code in EQ.d) {
         if (!have.has(code + "|hk")) {
           rows.push([code, (EQ.d[code].n || code), "hk", 0, null, null]);
+          have.add(code + "|hk");
+        }
+      }
+    }
+    if (EXTRA && EXTRA.d) {
+      for (const code in EXTRA.d) {
+        const v = EXTRA.d[code];
+        const mk = /^\d{6}$/.test(code) ? "a" : "hk";
+        if (!have.has(code + "|" + mk)) {
+          rows.push([code, (v.n || code), mk, 0, null, null]);
+          have.add(code + "|" + mk);
         }
       }
     }
@@ -110,6 +121,15 @@
       EQ = await r.json();
     } catch (e) { EQ = { d: {} }; }
     return EQ;
+  }
+
+  async function loadExtra() {
+    if (EXTRA) return EXTRA;
+    try {
+      const r = await fetch("./data/stock/extra.json", { cache: "force-cache" });
+      EXTRA = await r.json();
+    } catch (e) { EXTRA = { d: {} }; }
+    return EXTRA;
   }
 
   function normCode(q) {
@@ -291,7 +311,7 @@
     try {
       code = normCode(code);
       if (market === "hk") code = padHK(code);
-      await Promise.all([loadIndex(), loadBond(), loadEquity()]);
+      await Promise.all([loadIndex(), loadBond(), loadEquity(), loadExtra()]);
       let row = findExact(code);
       let st = null;
       if (row) {
@@ -302,8 +322,6 @@
             code, name: raw.n, market: row[2], ts: raw.ts, listDate: raw.ld,
             events: (raw.e || []).map((a) => evFromArr(a, row[2]))
           };
-          if (row[2] === "a" && BOND && BOND.d && BOND.d[code]) st.bonds = BOND.d[code].cb || [];
-          if (row[2] === "hk" && EQ && EQ.d && EQ.d[code]) st.equity = EQ.d[code].e || [];
         }
       }
       // 仅有可转债、无解禁记录的 A 股: 构造仅债券视图
@@ -319,8 +337,25 @@
       if (!st && detectMarket(code) === "a") {
         try {
           st = await fetchAOnline(code);
-          if (st && BOND && BOND.d && BOND.d[code]) st.bonds = BOND.d[code].cb || [];
         } catch (e) { st = null; }
+      }
+      // 仅有补充事件(港股CB/送转/配售)的股票: 构造视图
+      if (!st && EXTRA && EXTRA.d && EXTRA.d[code]) {
+        const mk = /^\d{6}$/.test(code) ? "a" : "hk";
+        st = { code, name: EXTRA.d[code].n || code, market: mk, ts: null,
+               events: [], extraOnly: true };
+      }
+      if (st) {
+        // 关联补充数据: 可转债(A股) / 港股CB / 送转股 / 配售锁定 (无论是否有解禁记录)
+        if (BOND && BOND.d && BOND.d[code]) st.bonds = (st.bonds || []).concat(BOND.d[code].cb || []);
+        if (EQ && EQ.d && EQ.d[code]) st.equity = (st.equity || []).concat(EQ.d[code].e || []);
+        if (EXTRA && EXTRA.d && EXTRA.d[code]) {
+          const ex = EXTRA.d[code];
+          st.bonus = ex.b || [];
+          st.place = ex.p || [];
+          st.hkcb = ex.hcb || [];
+          if ((!st.name || st.name === code) && ex.n) st.name = ex.n;
+        }
       }
       if (!st) {
         out.innerHTML = notFound(code);
@@ -390,10 +425,15 @@
       '<div class="sk-legend"><span><i class="dot fut"></i>未来解禁</span><span><i class="dot past"></i>历史解禁</span>' +
       '<span><i class="ln fut"></i>解禁时点（未来）</span><span><i class="ln past"></i>解禁时点（历史）</span>' +
       (st.bonds && st.bonds.length ? '<span><i class="ln cb"></i>CB发行</span><span><i class="ln cbexp"></i>CB到期</span>' : "") +
+      (st.hkcb && st.hkcb.length ? '<span><i class="ln cb"></i>CB发行</span><span><i class="ln cbexp"></i>CB到期</span>' : "") +
+      (st.bonus && st.bonus.length ? '<span><i class="ln bonus"></i>送转股</span>' : "") +
+      (st.place && st.place.some((p) => p[1]) ? '<span><i class="ln place"></i>配售锁定到期</span>' : "") +
       (st.equity && st.equity.some((e) => e[1] === "consolidate" || e[1] === "split") ? '<span><i class="ln split"></i>合股/拆股</span>' : "") +
-      '<span class="dim">走势为日收盘价（A股不复权／港美前复权），虚线＝解禁／债券时点</span></div>' +
+      '<span class="dim">走势为日收盘价（A股不复权／港美前复权），虚线＝解禁／债券／股本事件时点</span></div>' +
       '<div id="skChart" class="sk-chart"></div><p class="psub sk-cap" id="skCap"></p>' +
       bondSection(st) +
+      hkcbSection(st) +
+      bonusPlaceSection(st) +
       equitySection(st) +
       '<div class="tw twscroll sk-tw"><table class="itab sk-tab"><colgroup>' +
       '<col style="width:86px"><col style="width:72px"><col style="width:142px"><col style="width:118px">' +
@@ -450,6 +490,85 @@
       rowsHtml + "</tbody></table></div>" +
       '<p class="psub bd-foot">数据：东方财富可转债列表（发行日/到期日/规模/初始转股价/转股期），最新转股价取自集思录存续券；' +
       "“转股价(初始→最新)”中仅列初始值表示未发生调整或暂无最新值。可转债转股会增加股本，构成潜在供给。</p></div>";
+  }
+
+  /* ---------- 港股可换股债券 (CB) 板块 ---------- */
+  function hkcbSection(st) {
+    const cbs = st.hkcb || [];
+    if (!cbs.length) return "";
+    const t = tISO();
+    const head = '<div class="sk-bd hkcb-bd"><span class="sk-bd-ico cb">CB</span>' +
+      '<b>可换股债券 / 可转债（港股）</b><span class="sk-bd-meta">' + cbs.length + " 只</span></div>";
+    const rowsHtml = cbs.map((b) => {
+      const past = b.expire && b.expire < t;
+      return '<tr class="' + (past ? "bd-past" : "bd-live") + '">' +
+        '<td><b>' + esc(b.name || b.id || "可换股债券") + "</b></td>" +
+        "<td>" + (b.issue || "—") + "</td>" +
+        "<td>" + (b.expire || "—") + "</td>" +
+        '<td class="num">' + esc(b.scale || "—") + "</td>" +
+        '<td class="num">' + (b.cp != null ? (b.cp_cur || "") + " " + fmt(b.cp, 2) : "—") + "</td>" +
+        '<td class="hkcb-note">' + esc(b.note || "") + "</td></tr>";
+    }).join("");
+    return '<div class="sk-bd">' + head +
+      '<div class="tw twscroll"><table class="itab hkcb-tab"><colgroup>' +
+      '<col style="width:170px"><col style="width:100px"><col style="width:100px"><col style="width:120px">' +
+      '<col style="width:110px"><col></colgroup>' +
+      '<thead><tr><th>债券简称</th><th>发行日</th><th>到期日</th><th>发行规模</th>' +
+      "<th>初始换股价</th><th>说明</th></tr></thead><tbody>" +
+      rowsHtml + "</tbody></table></div>" +
+      '<p class="psub bd-foot">港股可换股债券来自公司公告（东方财富／新浪财经等），因港交所 F10 无结构化债券接口，' +
+      "此处为已核实的重要券种；到期日按公告期限推算，换股价以公告初始值列示，实际以公司公告为准。</p></div>";
+  }
+
+  /* ---------- 送转股 / 公司配售股份锁定期 板块 ---------- */
+  function bonusPlaceSection(st) {
+    const bonus = st.bonus || [];
+    const place = st.place || [];
+    if (!bonus.length && !place.length) return "";
+    const t = tISO();
+    const groups = [];
+    if (bonus.length) {
+      groups.push('<tr class="eq-grp"><td colspan="6">送转股 · 除权除息（' + bonus.length + " 次）</td></tr>");
+      bonus.slice().sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 12).forEach((e) => {
+        const past = e[0] < t;
+        groups.push('<tr class="' + (past ? "past" : "fut") + '"><td>' + e[0] + "</td>" +
+          '<td><span class="ttag corner">' + esc(e[1]) + "</span></td>" +
+          '<td class="eq-note" colspan="3">报告期 ' + (e[4] || "—") + "（送股 " + fmt(e[2], 1) +
+          " / 转增 " + fmt(e[3], 1) + " 每10股）</td>" +
+          '<td class="eq-lock">' + (past ? "已实施" : "待实施") + "</td></tr>");
+      });
+      if (bonus.length > 12) groups.push('<tr class="eq-more"><td colspan="6">另有 ' + (bonus.length - 12) + " 次更早的送转股（已折叠）</td></tr>");
+    }
+    if (place.length) {
+      const withExp = place.filter((p) => p[1]);
+      groups.push('<tr class="eq-grp"><td colspan="6">公司配售股份锁定期 · 定增/配售（' + place.length +
+        " 笔，其中 " + withExp.length + " 笔可确定到期）</td></tr>");
+      place.slice().sort((a, b) => (b[0] || "") < (a[0] || "") ? 1 : -1).slice(0, 14).forEach((p) => {
+        const issue = p[0], expiry = p[1], shares = p[2], lock = p[3], way = p[4], price = p[5];
+        const past = expiry && expiry < t;
+        const cd = expiry ? (past ? "已到期 " + expiry : "距到期 " + days(expiry) + " 天") : "锁定期未确定";
+        groups.push('<tr class="' + (expiry && !past ? "fut" : "past") + '"><td>' + (issue || "—") + "</td>" +
+          '<td><span class="ttag place">配售/定增</span></td>' +
+          '<td class="eq-note" colspan="3">' + esc(way || "非公开发行") +
+          (shares != null ? " · " + fmt(shares, 1) + "万股" : "") +
+          (price != null ? " · 发行价 " + fmt(price, 2) : "") +
+          (lock ? " · 锁定 " + esc(lock) : "") + "</td>" +
+          '<td class="eq-lock' + (expiry && !past ? " hot" : "") + '">' + cd + "</td></tr>");
+      });
+      if (place.length > 14) groups.push('<tr class="eq-more"><td colspan="6">另有 ' + (place.length - 14) + " 笔更早的配售（已折叠）</td></tr>");
+    }
+    return '<div class="sk-bd bp-bd">' +
+      '<div class="sk-bd-head"><span class="sk-bd-ico bp">BP</span><b>送转股 / 公司配售股份锁定期</b>' +
+      '<span class="sk-bd-meta">' + (bonus.length ? "送转 " + bonus.length + " 次" : "") +
+      (bonus.length && place.length ? " · " : "") +
+      (place.length ? "配售 " + place.length + " 笔" : "") + "</span></div>" +
+      '<div class="tw twscroll"><table class="itab eq-tab"><colgroup>' +
+      '<col style="width:104px"><col style="width:110px"><col><col style="width:120px">' +
+      '<col style="width:100px"><col style="width:120px"></colgroup>' +
+      '<thead><tr><th>日期</th><th>事件</th><th colspan="3">说明</th><th>状态 / 到期</th></tr></thead><tbody>' +
+      groups.join("") + "</tbody></table></div>" +
+      '<p class="psub bd-foot">送转股按除权除息日列示。配售/定增锁定期按每笔公告的发行日 + 各自锁定期逐笔计算，' +
+      "锁定期为区间（如 1-3 年）或无法确定的不列到期日。数据源：东方财富分红送配与增发详情。</p></div>";
   }
 
   /* ---------- 公司行动 / 合股拆股板块 (港股) ---------- */
@@ -566,9 +685,12 @@
     const pStart = dnum(rows[0][0]).getTime();
     let minT = Math.max(dnum(addDays(firstEv, -180)).getTime(), pStart - 20 * DAY);
     let maxT = Math.max(dnum(addDays(lastFut, 40)).getTime(), dnum(addDays(t, 20)).getTime());
-    // 纳入可转债 / 合股拆股日期区间
+    // 纳入可转债 / 合股拆股 / 港股CB / 送转股 / 配售锁定 日期区间
     const extraDates = [];
     (st.bonds || []).forEach((b) => extraDates.push(b[4], b[5]));
+    (st.hkcb || []).forEach((b) => extraDates.push(b.issue, b.expire));
+    (st.bonus || []).forEach((b) => extraDates.push(b[0]));
+    (st.place || []).forEach((p) => extraDates.push(p[0], p[1]));
     (st.equity || []).forEach((e) => { if (e[1] === "consolidate" || e[1] === "split") extraDates.push(e[0]); });
     extraDates.forEach((d) => { if (d) {
       const ms = dnum(d).getTime();
@@ -611,6 +733,37 @@
         xAxis: expire, lineStyle: { color: "#8a5fc0", type: "dotted", width: 1.2, opacity: 0.7 },
         label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#8a5fc0",
           formatter: "CB到期 " + b[1], rotate: 90, align: "left", distance: 3 }
+      });
+    });
+    // 港股可换股债券 发行(蓝) / 到期(紫) 标注
+    (st.hkcb || []).forEach((b) => {
+      if (b.issue) marks.push({
+        xAxis: b.issue, lineStyle: { color: "#2f7db5", type: "dotted", width: 1.2, opacity: 0.7 },
+        label: { show: true, position: "insideStartTop", fontSize: 8.5, color: "#2f7db5",
+          formatter: "CB发行 " + (b.name || "CB"), rotate: 90, align: "right", distance: 3 }
+      });
+      if (b.expire) marks.push({
+        xAxis: b.expire, lineStyle: { color: "#8a5fc0", type: "dotted", width: 1.2, opacity: 0.7 },
+        label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#8a5fc0",
+          formatter: "CB到期 " + (b.name || "CB"), rotate: 90, align: "left", distance: 3 }
+      });
+    });
+    // 送转股除权除息 (绿色虚线)
+    (st.bonus || []).forEach((b) => {
+      if (!b[0]) return;
+      marks.push({
+        xAxis: b[0], lineStyle: { color: "#2e9e6b", type: "dashed", width: 1.1, opacity: 0.75 },
+        label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#2e9e6b",
+          formatter: "送转 " + (b[1] || ""), rotate: 90, align: "left", distance: 3 }
+      });
+    });
+    // 公司配售股份锁定期到期 (棕红虚线, 逐笔确定)
+    (st.place || []).forEach((p) => {
+      if (!p[1]) return; // 锁定期不确定, 不画
+      marks.push({
+        xAxis: p[1], lineStyle: { color: "#b5651d", type: "dashed", width: 1.2, opacity: 0.8 },
+        label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#b5651d",
+          formatter: "配售到期 " + (p[3] || ""), rotate: 90, align: "left", distance: 3 }
       });
     });
     // 合股/拆股竖线 (橙色虚线)
