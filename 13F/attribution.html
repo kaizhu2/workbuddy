@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>13F 加仓/减仓归因拆分 · 13F Flow Desk</title>
+<meta name="description" content="美股 13F 持仓变动归因：将市值变动拆分为增持效应（净交易）与价格效应（股价涨跌），行业与个股双层展示。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../common.css">
+<script src="./vendor/echarts.min.js"></script>
+<style>
+.formula{background:#f2f6f9;border-left:3px solid var(--blue,#2b5f8a);padding:12px 16px;border-radius:0 10px 10px 0;
+  font-size:13px;color:var(--ink2,#5a6b7d);margin:10px 0;line-height:1.9}
+.formula b{color:var(--ink,#1c2b3a)}
+.formula .f{font-family:ui-monospace,Consolas,monospace;background:#fff;padding:1px 6px;border-radius:4px;border:1px solid var(--line,#e5e9ee)}
+.formula.warn{border-left-color:#d4a017}
+.tgl{display:inline-flex;border:1px solid var(--line,#e5e9ee);border-radius:8px;overflow:hidden;font-size:12px}
+.tgl button{border:0;background:#fff;padding:5px 14px;cursor:pointer;color:var(--ink2,#5a6b7d)}
+.tgl button.on{background:var(--blue,#2b5f8a);color:#fff}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--ink2,#5a6b7d);margin:8px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+#secChart{width:100%;height:520px}
+.toolbar{display:flex;align-items:center;gap:10px;margin:10px 0}
+.toolbar input{flex:0 0 260px;border:1px solid var(--line,#e5e9ee);border-radius:8px;padding:7px 12px;font-size:13px;outline:none}
+.toolbar input:focus{border-color:var(--blue,#2b5f8a)}
+.attr-tbl th{text-align:right;cursor:pointer;user-select:none}
+.attr-tbl th.noSort{cursor:default}
+.sector-tag{display:inline-block;font-size:11px;color:var(--ink3,#8fa0b0);background:#f2f6f9;border-radius:4px;padding:1px 6px;margin-left:6px}
+.bar{display:inline-flex;height:14px;width:180px;position:relative;vertical-align:middle}
+.bar::after{content:'';position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#c8d2da}
+.bar span{position:absolute;top:2px;height:10px}
+.tscroll{max-height:620px;overflow:auto;border:1px solid var(--line,#e5e9ee);border-radius:10px;background:var(--panel,#fff)}
+.notes{font-size:12px;color:var(--ink3,#8fa0b0);line-height:1.9}
+.notes b{color:var(--ink2,#5a6b7d)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>13F 机构持仓分析</span></a>
+    <nav id="nav" data-page="attribution">
+      <a href="./index.html">分析总览</a>
+      <a href="./lists.html">持仓列表</a>
+      <a href="./attribution.html" class="on">归因拆分</a>
+    </nav>
+    <div class="asof">
+      <span class="hdmeta keep" id="hdmeta"></span>
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="btn-update" id="hdUpd" type="button">更新</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero" style="padding:26px 0 4px">
+    <div class="eyebrow">Return Attribution · SEC 13F</div>
+    <h1>加仓 / 减仓<em>归因拆分</em></h1>
+    <p class="lead">把 13F 持仓的市值变动拆成 <b>增持效应（净交易）</b>与 <b>价格效应（股价涨跌）</b>两个来源，行业与个股双层展示，看清「涨」到底是基金买出来的还是市场涨出来的。</p>
+    <div class="kpis" id="attrKpis"></div>
+  </div>
+
+  <!-- 01 方法 -->
+  <section id="method">
+    <div class="sh"><span class="en">01 / Methodology</span><h2>拆分方法</h2><div class="line"></div></div>
+    <div class="formula">
+      每只股票本季市值变动 <span class="f">ΔV = V₁ − V₀</span>，用季度末价格收益率 <span class="f">r = P₁ / P₀ − 1</span> 拆为两项（严格加和，无残差）：<br>
+      <b>价格效应</b> ＝ <span class="f">V₀ × r</span>　—— 期初持仓如原地不动，仅因股价变动产生的市值变化<br>
+      <b>增持效应</b>（净交易）＝ <span class="f">ΔV − V₀ × r</span>　—— 基金相对「持有不动」的净买入 / 净卖出，含新建仓与清仓<br>
+      新建仓（V₀=0）全部计入增持效应；清仓（V₁=0）时增持效应为 <span class="f">−V₀ × (1+r)</span>（即清掉了本可随价增长的仓位）。
+    </div>
+    <div class="formula warn">
+      <b>为什么不用「持股数 × 价格」拆分？</b>　数据源（WhaleWisdom）的股数字段质量不可靠——例如 Soros 申报持有 Zscaler 1.88 亿股（超过公司总股本 1.55 亿股）、部分基金申报市值 ÷ 股数得到的隐含单价不足 1 美元，明显失真。而「申报市值」与「季度末收盘价」两个口径可靠，故采用市值×收益率归因法。代价是假设期初持仓在整个季度内持有，期间调仓的时点误差会略微低估价格效应、高估增持效应。
+    </div>
+  </section>
+
+  <!-- 02 行业 -->
+  <section id="sectorAttr">
+    <div class="sh"><span class="en">02 / Sector Attribution</span><h2>GICS 一级行业 · 变动归因</h2><div class="line"></div>
+      <div class="sh-r"><div class="tgl" id="secTgl"><button class="on" data-m="abs">金额（亿$）</button><button data-m="pct">100% 占比</button></div></div>
+    </div>
+    <div class="legend"><span><i style="background:#2b5f8a"></i>增持效应（净交易）</span><span><i style="background:#e8973a"></i>价格效应</span></div>
+    <div id="secChart"></div>
+  </section>
+
+  <!-- 03 个股 -->
+  <section id="stockAttr">
+    <div class="sh"><span class="en">03 / Stock Attribution</span><h2>个股 · 变动归因</h2><div class="line"></div>
+      <div class="sh-r"><span class="mut" style="font-size:12px">默认按 |市值变动| 前 120，点击表头切换排序</span></div>
+    </div>
+    <div class="toolbar"><input id="attrQ" placeholder="搜索股票 / 代码 / 行业（支持中文行业名）…"></div>
+    <div class="legend"><span><i style="background:#2b5f8a"></i>增持效应（右=净买入 左=净卖出）</span><span><i style="background:#e8973a"></i>价格效应</span></div>
+    <div class="tscroll"><table class="tbl attr-tbl" id="attrTbl">
+      <thead><tr>
+        <th>股票</th><th>最新市值<br>亿$</th><th>市值变动<br>亿$</th><th>增持效应<br>亿$</th><th>价格效应<br>亿$</th><th>价格贡献<br>占比</th><th class="noSort">归因构成（中轴=0）</th>
+      </tr></thead><tbody></tbody>
+    </table></div>
+  </section>
+
+  <!-- 04 说明 -->
+  <section id="attrNotes">
+    <div class="sh"><span class="en">04 / Notes</span><h2>口径说明</h2><div class="line"></div></div>
+    <div class="notes">
+      ① 13F 仅披露美股多头持仓，申报滞后约 45 天；「市值变动」是价格与仓位的合计效果，本页将其拆开归因。<br>
+      ② 价格效应按「期初市值 × 季度末价格收益率」估算，隐含假设期初持仓持有到期末；增持效应为剔除价格后的净交易额，与真实的主动申赎金额存在时点误差。<br>
+      ③ 同一公司多类股份（如 BRK.A / BRK.B、GOOG / GOOGL）按各自代码与价格分别拆分。<br>
+      ④ 无季度价格数据的持仓（部分 ETF / 注册主体）无法拆分，单独计入「无法拆分」；持仓值超过公司总市值的标的属数据源错误，已剔除。<br>
+      ⑤ 增持效应含被动成分：ETF 申赎、指数调仓导致的持股变化同样计入，13F 无法区分主动与被动。<br>
+      ⑥ 个别基金上季无申报，其本期全部持仓会体现为增持效应；若基金中途大幅调仓，价格 / 增持的时点误差会增大。
+    </div>
+  </section>
+
+</div>
+
+<script src="./data.js"></script>
+<script src="../common-update.js"></script>
+<script src="./attr.js"></script>
+<script src="../header.js"></script>
+<script>
+DeskHeader.init({ asof: (window.F13_DATA && window.F13_DATA.meta && window.F13_DATA.meta.generated_at) || "" });
+(function(){
+  var ud=document.getElementById('hdUpd');if(!ud||typeof WBUpdate==='undefined')return;
+  ud.addEventListener('click',function(){
+    if(ud.disabled)return;
+    ud.disabled=true;ud.textContent='检查中…';
+    WBUpdate.checkSEC(window.F13_DATA.funds,function(res){
+      ud.disabled=false;ud.textContent='更新';
+      if(!(res.updated||[]).length){
+        WBUpdate.dialog('<b>数据已是最新</b><div style="color:#5a6b7d;margin-top:4px">已核对 '+res.checked+' 家基金的 SEC 申报，无新的季度披露。</div>',12000);
+      }else{
+        WBUpdate.dialog('<b>检测到 '+res.updated.length+' 家基金有新披露</b><div style="margin-top:6px;color:#5a6b7d">新数据需运行 updater 后才会进入本页，请稍后再点「更新」确认。</div>');
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
