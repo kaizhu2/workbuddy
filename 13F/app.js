@@ -197,7 +197,7 @@ function fundDetail(f){
     '<div class="nbox"><div class="l">近 12 季末总持仓(亿$)</div><div class="v" style="font-size:13px">'+
       f.nav.map(function(v){return fmt(v/100000000,1);}).join(' · ')+'</div></div>'+
     '</div></div>';
-  s+='<table class="subtab"><thead><tr><th>#</th><th>股票</th><th>市场</th><th>占比%</th><th>Δpp</th><th>持股万股</th><th>Δ万股</th><th>市值(万$)</th></tr></thead><tbody>';
+  s+='<table class="subtab"><thead><tr><th>#</th><th>股票</th><th>市场</th><th>占比%</th><th>Δpp</th><th>持股万股</th><th>Δ万股</th><th>市值(亿$)</th></tr></thead><tbody>';
   if(!hs.length)s+='<tr><td colspan="8" style="text-align:center;color:var(--ink3)">无持仓明细</td></tr>';
   hs.forEach(function(x,i){
     var o=tickObj(x.t);
@@ -209,7 +209,7 @@ function fundDetail(f){
       '<td><span class="mkt '+(o.cn?'CN':'US')+'">'+(o.cn?'中概':'美股')+'</span></td>'+
       '<td>'+fmt(pct,2)+'</td><td>'+(pctP===null?'<span class="up">新进</span>':signed(pct-pctP,2))+'</td>'+
       '<td>'+fmt(x.s/10000,1)+'</td><td>'+(ds===null?'<span class="up">新进</span>':signed(ds/10000,1))+'</td>'+
-      '<td>'+fmt(x.v/10000,1)+'</td></tr>';
+      '<td>'+fmt(x.v/100000000,2)+'</td></tr>';
   });
   Object.keys(prev).forEach(function(t){
     if(hs.some(function(x){return x.t===t;}))return;
@@ -269,11 +269,11 @@ function renderOverview(){
   // sector bar
   var el=document.getElementById('chartSector');var ch=echarts.init(el);
   var arr=SECTORS.slice().sort(function(a,b){return a.chg-b.chg;});
-  ch.setOption({animation:false,grid:{left:96,right:56,top:12,bottom:24},
+  ch.setOption({animation:false,grid:{left:8,right:56,top:12,bottom:24,containLabel:true},
     tooltip:{trigger:'axis',axisPointer:{type:'shadow'},textStyle:{fontSize:11},formatter:function(p){
       var o=arr[p[0].dataIndex];return o.s+'<br>本季 '+fmt(o.cur/100000000,1)+' 亿$<br>变动 <b>'+signed(o.chg/100000000,1)+' 亿$</b>';}},
     xAxis:{type:'value',axisLabel:{fontSize:10,color:INK3,formatter:function(v){return fmt(v/100000000,0);}},splitLine:{lineStyle:{color:'#f0f2f4'}}},
-    yAxis:{type:'category',data:arr.map(function(o){return o.s;}),axisLabel:{fontSize:10.5,color:INK2},axisLine:{lineStyle:{color:LINE}}},
+    yAxis:{type:'category',data:arr.map(function(o){return o.s;}),axisLabel:{fontSize:10.5,color:INK2,width:150,overflow:'truncate'},axisLine:{lineStyle:{color:LINE}}},
     series:[{type:'bar',data:arr.map(function(o){return {value:o.chg,itemStyle:{color:color(o.chg)}};}),barWidth:'58%',
       label:{show:true,position:'right',fontSize:10,formatter:function(p){return signed(p.value/100000000,1);},color:function(p){return color(p.value);}}}]});
   // pie
@@ -296,11 +296,11 @@ function renderOverview(){
     list=list.slice(0,20);
     if(!list.length)return '<div class="empty" style="padding:10px">无基金持仓明细</div>';
     return '<div class="topdetail-box"><div class="tdtitle">持股变动绝对值最大的前 20 只基金 · '+esc(t)+'</div>'+
-      '<table class="tbl tdtable"><thead><tr><th>基金</th><th>日期</th><th>操作</th><th>市值(万$)</th><th>变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+      '<table class="tbl tdtable"><thead><tr><th>基金</th><th>日期</th><th>操作</th><th>市值(亿$)</th><th>变动(亿$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
       list.map(function(x){
         return '<tr><td class="nm" title="'+esc(x.name)+'">'+esc(x.name)+'</td><td class="num">'+esc(x.date)+'</td>'+
           '<td class="'+cls(x.chgS)+'">'+x.act+'</td>'+
-          '<td>'+fmt(x.cur/10000,1)+'</td><td class="'+cls(x.chg)+'">'+fmt(x.chg/10000,1)+'</td>'+
+          '<td>'+fmt(x.cur/100000000,2)+'</td><td class="'+cls(x.chg)+'">'+fmt(x.chg/100000000,2)+'</td>'+
           '<td class="'+cls(x.chgS)+'">'+fmt(x.chgS/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
   }
   function fillTable(id,rows){
@@ -372,11 +372,11 @@ function skillDetail(id,an){
   }).filter(function(x){return x.ds!==0;}).sort(function(a,b){return Math.abs(b.dv)-Math.abs(a.dv);}).slice(0,20);
   if(!ops.length)return out+'<div class="empty" style="padding:10px">最新季度无变动</div>';
   return out+'<div class="skilldetail-box"><div class="tdtitle">最新操作（市值变动绝对值前 20）· '+esc(f.name)+' · '+LQ+'</div>'+
-    '<table class="tbl tdtable"><thead><tr><th>股票</th><th>代码</th><th>市值(万$)</th><th>市值变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+    '<table class="tbl tdtable"><thead><tr><th>股票</th><th>代码</th><th>市值(亿$)</th><th>市值变动(亿$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
     ops.map(function(x){
       var o=tickObj(x.t);
       return '<tr><td class="nm" title="'+esc(o.name||x.t)+'">'+esc(o.name||x.t)+'</td><td class="tk">'+esc(x.t)+'</td>'+
-        '<td>'+fmt(x.v/10000,1)+'</td><td class="'+cls(x.dv)+'">'+fmt(x.dv/10000,1)+'</td>'+
+        '<td>'+fmt(x.v/100000000,2)+'</td><td class="'+cls(x.dv)+'">'+fmt(x.dv/100000000,2)+'</td>'+
         '<td class="'+cls(x.ds)+'">'+fmt(x.ds/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
 }
 function renderAnalytics(){
@@ -530,13 +530,13 @@ function doSearch(t){
   html+='<div class="sr-kpis">'+kpi.map(function(x){return '<div class="sr-kpi"><div class="l">'+x.l+'</div><div class="v '+x.c+'">'+x.v+'</div></div>';}).join('')+'</div>';
   html+='<div id="srChart" class="sr-chart"></div>';
   html+='<p class="ptitle">持仓基金明细（'+fundList.length+' 家 · 含建仓/退出）· 按持股变动绝对值排序</p>';
-  html+='<div class="tw" style="max-height:420px;overflow:auto"><table class="tbl"><thead><tr><th>基金</th><th>日期</th><th>操作</th><th>持股数(万股)</th><th>市值(万$)</th><th>占基金比</th><th>市值变动(万$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+  html+='<div class="tw" style="max-height:420px;overflow:auto"><table class="tbl"><thead><tr><th>基金</th><th>日期</th><th>操作</th><th>持股数(万股)</th><th>市值(亿$)</th><th>占基金比</th><th>市值变动(亿$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
     fundList.map(function(x){
       var w=(x.c&&x.nav)?x.c.v/x.nav*100:0;
       return '<tr><td class="nm">'+esc(x.name)+'</td><td class="num">'+esc(x.date)+'</td>'+
         '<td class="'+cls(x.chgS)+'">'+x.act+'</td>'+
-        '<td>'+(x.c?fmt(x.c.s/10000,1):'—')+'</td><td>'+(x.c?fmt(x.c.v/10000,1):'—')+'</td><td>'+(x.c?fmt(w,2)+'%':'—')+'</td>'+
-        '<td class="'+cls(x.chg)+'">'+fmt(x.chg/10000,1)+'</td><td class="'+cls(x.chgS)+'">'+fmt(x.chgS/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
+        '<td>'+(x.c?fmt(x.c.s/10000,1):'—')+'</td><td>'+(x.c?fmt(x.c.v/100000000,2):'—')+'</td><td>'+(x.c?fmt(w,2)+'%':'—')+'</td>'+
+        '<td class="'+cls(x.chg)+'">'+fmt(x.chg/100000000,2)+'</td><td class="'+cls(x.chgS)+'">'+fmt(x.chgS/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
   document.getElementById('searchResult').innerHTML=html;
   setTimeout(function(){
     var el=document.getElementById('srChart');if(!el)return;
@@ -594,7 +594,7 @@ function renderChina(){
       item.classList.toggle('open');
       if(item.classList.contains('open')){
         var t=item.dataset.t;
-        var html='<table class="tbl"><thead><tr><th>基金</th><th>日期</th><th>持股数(万股)</th><th>市值(万$)</th><th>市值变动(万$)</th><th>操作</th></tr></thead><tbody>';
+        var html='<table class="tbl"><thead><tr><th>基金</th><th>日期</th><th>持股数(万股)</th><th>市值(亿$)</th><th>市值变动(亿$)</th><th>操作</th></tr></thead><tbody>';
         FUNDS.forEach(function(f){
           var c=(f.holdings||[]).filter(function(h){return h.t===t;})[0];
           var p=(f.hprev||[]).filter(function(h){return h.t===t;})[0];
@@ -602,8 +602,8 @@ function renderChina(){
           var chg=(c?c.v:0)-(p?p.v:0);
           var act=!p?'新建仓':(!c?'清仓':(chg>0?'加仓':(chg<0?'减仓':'不变')));
           html+='<tr><td class="nm">'+esc(f.name)+'</td><td class="num">'+esc(f.date)+'</td>'+
-            '<td>'+fmt((c?c.s:0)/10000,1)+'</td><td>'+fmt((c?c.v:0)/10000,1)+'</td>'+
-            '<td class="'+cls(chg)+'">'+fmt(chg/10000,1)+'</td><td class="'+cls(chg)+'">'+act+'</td></tr>';
+            '<td>'+fmt((c?c.s:0)/10000,1)+'</td><td>'+fmt((c?c.v:0)/100000000,2)+'</td>'+
+            '<td class="'+cls(chg)+'">'+fmt(chg/100000000,2)+'</td><td class="'+cls(chg)+'">'+act+'</td></tr>';
         });
         html+='</tbody></table>';
         item.querySelector('.china-body').innerHTML=html;
