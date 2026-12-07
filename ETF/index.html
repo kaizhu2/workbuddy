@@ -34,11 +34,11 @@
   <section id="intraday">
     <div class="sh"><span class="en">01 / Intraday Flow</span><h2>A股指数 ETF 日内资金流向 · 实时</h2><div class="line"></div></div>
     <p class="sub">覆盖 <b class="num" id="iN">—</b> 只 A股宽基 / 创业板 / 科创板 / 小盘指数 ETF（口径与逐日资金流一致，不含行业 ETF）。下图为<b>近 20 个交易日</b>的每日净流入柱状图：
-      每根柱子按<b>国家队常用宽基载体（深紫）</b>与<b>其余指数 ETF（浅色）</b>堆叠而成，叠加一条对总体资金流的 <b>20 日均线</b>（红线）——
+      每根柱子按<b>国家队常用宽基载体（紫色）</b>与<b>其余指数 ETF（浅灰蓝）</b>堆叠而成，叠加一条对总体资金流的 <b>20 日均线</b>（金色）——
       柱子在均线上方代表当日资金强于近期常态，下方则代表弱于常态。今日盘中会实时追加/替换最后一根柱。盘中数值为估算口径：腾讯实时快照 + Chaikin 收盘位置加权，<b>每 60 秒自动刷新</b>，也可手动点击更新。</p>
     <div class="panel pad">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <p class="ptitle" style="margin:0">近 20 日每日净流入 · 国家队拆分</p>
+        <p class="ptitle" style="margin:0">近 20 日每日净流入 · 国家队拆分<span style="font-size:10.5px;color:#9aa3ad;font-weight:500;margin-left:6px">单位：亿元</span></p>
         <button class="btn" id="iRefresh">↻ 立即更新</button>
       </div>
       <div class="igrid" style="margin-top:10px">
@@ -59,7 +59,7 @@
     <div class="note-box">
       <b>这张图怎么读：</b>每根柱子的<b>总高度</b>是当日全部 A股指数 ETF 的净流入，<b>深紫色段</b>是国家队常用宽基载体的贡献，
       <b>浅色段</b>是其余指数 ETF ——这样可以直接看出"这一天的钱主要是国家队在动，还是市场自己在动"。
-      <b>红线</b>是总体资金流的 20 日均线：柱子在红线之上，说明当日资金强度高于近一个月的常态；柱子在线下，则低于常态。
+      <b>金色线</b>是总体资金流的 20 日均线：柱子在线之上，说明当日资金强于近一个月的常态；柱子在线下，则弱于常态。
       连续多日柱子偏离均线同侧，就是趋势性资金行为；柱子忽正忽负围着均线打转，则属于存量博弈。
       <br><br><b>口径说明：</b>"估算净流入" = 成交额 × (2×现价 − 最高 − 最低) ÷ (最高 − 最低)，收盘位置越贴近当日高点，买盘越主导计为正；
       一价板（涨停/跌停）按涨跌方向全额计入，方向矛盾时打四折。它与逐日资金流（收盘后口径）使用同一套公式，
@@ -74,19 +74,19 @@
     <div class="grid2">
       <div class="panel pad">
         <p class="ptitle">1 日资金强度排名</p>
-        <p class="psub">最近完整交易日净流入 ÷ 日均成交额（美股/港股为各自最近交易日），看的是<b>当天的边际方向</b></p>
+        <p class="psub">左列＝资金强度（当日净流入 ÷ <b>当日成交额</b>），右列＝净流入金额；美股/港股取各自最近交易日。看的是<b>当天的边际方向</b></p>
         <div id="chartRank1" class="chart"></div>
       </div>
       <div class="panel pad">
         <p class="ptitle">5 日资金强度排名</p>
-        <p class="psub">近 5 日净流入 ÷ 同期成交额，看的是<b>一周级别的资金改道</b></p>
+        <p class="psub">左列＝资金强度（5 日净流入 ÷ 5 日成交额），右列＝净流入金额；看的是<b>一周级别的资金改道</b></p>
         <div id="chartRank5" class="chart"></div>
       </div>
     </div>
     <div class="grid2" style="margin-top:16px">
       <div class="panel pad">
         <p class="ptitle">20 日资金强度排名</p>
-        <p class="psub">括号内为 20 日净流入金额（亿元人民币，美股/港股按汇率折算）</p>
+        <p class="psub">左列＝资金强度（20 日净流入 ÷ 20 日成交额），右列＝20 日净流入金额（亿元，美股/港股按汇率折算）</p>
         <div id="chartRank" class="chart"></div>
       </div>
       <div class="panel pad">

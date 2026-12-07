@@ -59,39 +59,97 @@
   }
 
   /* ---------- 强度排名条形图（通用） ---------- */
-  function rankChart(id, key, flowKey, title){
+  var STC = '#5b3fa8', STC_L = '#b7a4ec';                 // 国家队专属高亮（与涨跌红绿区分）
+  function barGrad(v, isSt){
+    var dark, light;
+    if (isSt){ dark = STC; light = STC_L; }
+    else if (v >= 0){ dark = '#c0392b'; light = '#efb6b0'; }
+    else { dark = '#177a52'; light = '#a9d9c1'; }
+    return new echarts.graphic.LinearGradient(0, 0, 1, 0, v >= 0
+      ? [{offset:0, color:light}, {offset:1, color:dark}]     // 正值：零点浅、末端深
+      : [{offset:0, color:dark},  {offset:1, color:light}]);  // 负值：末端（左）深
+  }
+  function niceB(v, up){                                   // 坐标轴取整：±5/10/20 的整数倍
+    var a = Math.abs(v), step = a > 60 ? 20 : (a > 25 ? 10 : 5);
+    var r = up ? Math.ceil(v/step)*step : Math.floor(v/step)*step;
+    return r || 0;
+  }
+  function rankChart(id, key, flowKey){
     var el = $(id); if (!el) return;
     var rk = C.slice();
     if (ST.n && ST[key] !== undefined){
       rk.push({short:'国家队载体', st:true, n:ST.n, bench:ST.bench||{r20:0},
-               flowKey:ST[flowKey], f1:ST.f1, f5:ST.f5, f20:ST.f20});
+               f1:ST.f1, f5:ST.f5, f20:ST.f20, turn1:ST.turn1, turn5:ST.turn5, turn20:ST.turn20});
       rk[rk.length-1][key] = ST[key];
     }
-    rk = rk.sort(function(a,b){return a[key]-b[key];});
-    var STC = '#6b4ea8';                                   // 国家队专属高亮色（与涨跌红绿区分）
+    // 严格按数值升序（最小的在最下方），保证条形长度与排序一致
+    rk.sort(function(a,b){ var x=+a[key]||0, y=+b[key]||0; return x-y; });
+    var turnKey = key === 'intensity1' ? 'turn1' : (key === 'intensity5' ? 'turn5' : 'turn20');
+    var names = rk.map(function(c){ return c.short; });
     mk(el, {
-      grid:{left:96,right:70,top:10,bottom:22},
-      tooltip:{trigger:'axis',axisPointer:{type:'shadow'},
-        formatter:function(p){var c=rk[p[0].dataIndex];
-          return '<b>'+c.short+(c.st?'（'+c.n+' 只）':'')+'</b><br>资金强度 '+c[key].toFixed(1)+'%<br>净流入 '+sgn(c[flowKey],0)+' 亿元'+
-                 (c.st?'<br><span style="color:#6b4ea8">国家队常用宽基载体合计</span>':'')+
-                 '<br>标的 20 日涨跌 '+sgn(c.bench.r20,2)+'%';}},
-      xAxis:Object.assign({type:'value', axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}%'},
-        splitLine:{lineStyle:{color:'#f0f2f5'}}}, {axisLine:{show:false}}),
-      yAxis:{type:'category', data:rk.map(function(c){return c.short;}),
-        axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
-        axisLabel:{color:INK2, fontSize:11.5, fontWeight:600,
-          formatter:function(v){return v==='国家队载体'?'{st|国家队载体}':v;},
-          rich:{st:{color:'#fff', backgroundColor:STC, fontSize:10.5, fontWeight:700,
-                    padding:[2,6,2,6], borderRadius:3}}}},
-      series:[{type:'bar', data:rk.map(function(c){
-                  return {value:c[key], itemStyle: c.st
-                    ? {color:STC, borderRadius:[0,3,3,0], shadowBlur:6, shadowColor:'rgba(107,78,168,.35)'}
-                    : {color:c[key]>=0?UP:DOWN, borderRadius:[0,3,3,0]}};}),
-        barWidth:'58%',
-        label:{show:true, position:'right', fontSize:10.5, color:INK3,
-          formatter:function(p){var c=rk[p.dataIndex];
-            return (c.st?'★ ':'')+sgn(c[flowKey],0)+'亿';}}}]
+      animationDuration:600,
+      grid:{left:156,right:86,top:16,bottom:26},
+      tooltip:{trigger:'item',
+        backgroundColor:'rgba(255,255,255,.98)',borderColor:'#e3e6ea',borderWidth:1,
+        padding:[10,12],textStyle:{color:INK,fontSize:11.5},
+        extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',
+        formatter:function(p){
+          var c = rk[p.dataIndex], tk = turnKey;
+          return '<b>'+c.short+(c.st?'（'+c.n+' 只合计）':'')+'</b>'+
+            '<br><span style="color:'+(c.st?STC:INK3)+'">资金强度 '+sgn(c[key],1)+'%</span>'+
+            '<br>净流入 '+sgn(c[flowKey],1)+' 亿元'+
+            '<br>同期成交额 '+n(c[tk],0)+' 亿元'+
+            (c.st?'<br><span style="color:'+STC+'">国家队常用宽基载体合计</span>':'')+
+            '<br><span style="color:'+INK3+'">标的 20 日涨跌 '+sgn(c.bench?c.bench.r20:0,2)+'%</span>';}},
+      xAxis:{type:'value', axisLine:{show:false}, axisTick:{show:false},
+        axisLabel:{color:'#9aa3ad', fontSize:10, formatter:'{value}%'},
+        splitLine:{lineStyle:{color:'#f2f4f7'}},
+        min:function(v){ return Math.min(0, niceB(v.min, false)); },
+        max:function(v){ return Math.max(0, niceB(v.max, true)); }},
+      yAxis:[
+        {type:'category', data:names, axisLine:{show:false}, axisTick:{show:false},
+         axisLabel:{margin:10,
+           formatter:function(v,i){
+             var c = rk[i];
+             var ns = c.st ? 'nst' : 'n';
+             var vs = c.st ? 'vst' : ((c[key]||0) >= 0 ? 'vup' : 'vdn');
+             return '{'+ns+'|'+v+'}{'+vs+'|'+sgn(c[key]||0,1)+'%}';
+           },
+           rich:{
+             n:{color:INK2, fontSize:11.5, fontWeight:600, width:62, align:'right'},
+             nst:{color:STC, fontSize:10, fontWeight:700, width:62, align:'center',
+                  backgroundColor:'#f3eefc', borderColor:'#ded2f7', borderWidth:1,
+                  borderRadius:10, padding:[4,0,4,0]},
+             vup:{color:'#c0392b', fontSize:11, fontWeight:800, width:56, align:'right'},
+             vdn:{color:'#177a52', fontSize:11, fontWeight:800, width:56, align:'right'},
+             vst:{color:STC, fontSize:11, fontWeight:800, width:56, align:'right'}
+           }}},
+        {type:'category', data:names, position:'right', axisLine:{show:false}, axisTick:{show:false},
+         axisLabel:{margin:6, color:'#a2abb5', fontSize:10.5,
+           formatter:function(v,i){ return sgn(rk[i][flowKey]||0,0)+'亿'; }}}
+      ],
+      series:[{type:'bar', yAxisIndex:0, barWidth:'54%',
+        data:rk.map(function(c){
+          var v = c[key]||0;
+          return {value:v, itemStyle:{
+            color:barGrad(v, c.st),
+            borderRadius: v >= 0 ? [0,5,5,0] : [5,0,0,5],
+            shadowBlur: c.st ? 10 : 0, shadowColor:'rgba(91,63,168,.22)'}};}),
+        markLine:{silent:true, symbol:'none', label:{show:false},
+          lineStyle:{color:'#c4ccd6', width:1, type:'dashed'}, data:[{xAxis:0}]}
+      }],
+      media:[{query:{maxWidth:520}, option:{
+        grid:{left:108, right:58},
+        xAxis:{splitNumber:4, axisLabel:{fontSize:9.5}},
+        yAxis:[
+          {axisLabel:{rich:{
+            n:{width:50, fontSize:10.5},
+            nst:{width:50, fontSize:9, padding:[3,0,3,0]},
+            vup:{width:42, fontSize:10}, vdn:{width:42, fontSize:10}, vst:{width:42, fontSize:10}
+          }}},
+          {axisLabel:{fontSize:9.5}}
+        ]
+      }},{query:{maxWidth:400}, option:{xAxis:{splitNumber:3}}}]
     });
   }
   rankChart('chartRank','intensity20','f20');
@@ -125,23 +183,34 @@
   if ($('overviewText')){
     var inC = S.top_in, outC = S.top_out;
     var usF20 = S.by_mkt.US.f20, cnF20 = S.by_mkt.CN.f20, hkF20 = S.by_mkt.HK.f20;
+    function fw(v){ return v >= 0 ? '净流入' : '净流出'; }
+    function av(v,d){ return n(Math.abs(v), d===undefined?0:d); }
+    var f5up = S.total_f5 >= 0;
+    var al = C.filter(function(x){return x.key==='a_large';})[0];
+    var alAll = al.f20 > 0 && al.f5 > 0 && al.f60 > 0;
+    var g = ['a_chinext','a_star','a_tech'].map(function(k){ return C.filter(function(x){return x.key===k;})[0]; });
     $('overviewText').innerHTML =
-      '<p><b>过去 20 个交易日，钱在整体离场，但最近 5 天掉头了。</b>11 类合计 20 日净流出 <b>'+n(Math.abs(S.total_f20),0)+' 亿元</b>，'+
-      '而近 5 日转为净流入 <b>'+sgn(S.total_f5,0)+' 亿元</b>。这种“中期失血、短期回补”的组合，通常出现在一轮调整的尾部——不是趋势已经反转，而是卖压暂时耗尽。</p>'+
+      '<p><b>过去 20 个交易日，钱在整体离场'+(f5up?'，最近 5 天开始回补':'，最近 5 天也没能止血')+'。</b>'+
+      '11 类合计 20 日净流出 <b>'+av(S.total_f20)+' 亿元</b>，近 5 日'+
+      (f5up
+        ? '转为净流入 <b>'+sgn(S.total_f5,0)+' 亿元</b>。这种“中期失血、短期回补”的组合，通常出现在一轮调整的尾部——不是趋势已经反转，而是卖压暂时耗尽。'
+        : '仍<b>净流出 '+av(S.total_f5)+' 亿元</b>。中期和短期同向失血，说明卖压还没释放完，现在谈底部为时过早。')+'</p>'+
       '<p><b>流出的主力是美股（'+sgn(usF20,0)+' 亿）和港股（'+sgn(hkF20,0)+' 亿）。</b>'+
-      '按资金强度排出逃最狠的三类：<b>'+outC[0].short+'</b>（20 日净流出 '+n(Math.abs(outC[0].f20),0)+' 亿、强度 '+outC[0].i20.toFixed(1)+'%）、'+
-      '<b>'+outC[1].short+'</b>（'+n(Math.abs(outC[1].f20),0)+' 亿、'+outC[1].i20.toFixed(1)+'%）、'+
-      '<b>'+outC[2].short+'</b>（'+n(Math.abs(outC[2].f20),0)+' 亿、'+outC[2].i20.toFixed(1)+'%）。'+
+      '按资金强度排出逃最狠的三类：<b>'+outC[0].short+'</b>（20 日净流出 '+av(outC[0].f20)+' 亿、强度 '+outC[0].i20.toFixed(1)+'%）、'+
+      '<b>'+outC[1].short+'</b>（'+av(outC[1].f20)+' 亿、'+outC[1].i20.toFixed(1)+'%）、'+
+      '<b>'+outC[2].short+'</b>（'+av(outC[2].f20)+' 亿、'+outC[2].i20.toFixed(1)+'%）。'+
       (outC.filter(function(x){return x.short.indexOf('BTC')>=0 || x.short.indexOf('黄金')>=0;}).length
         ? '贵金属与加密这两个 2026 年最拥挤的交易，正在被系统性降低仓位。'
         : '')+'</p>'+
-      '<p><b>唯一持续吸金的是 A股大盘（'+sgn(S.top_in[0].f20,0)+' 亿，强度 +'+S.top_in[0].i20.toFixed(1)+'%）。</b>'+
-      '它也是 11 类里唯一 20 日、5 日、60 日三个窗口<b>全部为正</b>的类别——说明这不是短线脉冲，而是有持续性的配置型资金（大概率来自宽基 ETF 的机构申赎）。'+
-      '与之对照，创业板 5 日吸金 '+sgn(C.filter(function(x){return x.key==='a_chinext';})[0].f5,0)+' 亿、科创板 '+sgn(C.filter(function(x){return x.key==='a_star';})[0].f5,0)+' 亿，'+
-      '但 20 日仍是净流出，属于<b>急跌后的抢反弹</b>，不是趋势资金。</p>'+
+      '<p><b>'+(al.f20>=0?'唯一持续吸金的是 A股大盘':'流出最轻的是 A股大盘')+'（'+sgn(al.f20,0)+' 亿，强度 '+sgn(al.intensity20,1)+'%）。</b>'+
+      (alAll
+        ? '它也是 11 类里唯一 20 日、5 日、60 日三个窗口<b>全部为正</b>的类别——说明这不是短线脉冲，而是有持续性的配置型资金（大概率来自宽基 ETF 的机构申赎）。'
+        : '它在 11 类里 20 日强度排第一，是“卖压最轻”的一档；但三个窗口仍是净流出，属于<b>相对抗跌</b>，还不是增量资金进场。')+
+      '与之对照，创业板 5 日'+fw(g[0].f5)+' '+av(g[0].f5)+' 亿、科创板'+fw(g[1].f5)+' '+av(g[1].f5)+' 亿、芯片'+fw(g[2].f5)+' '+av(g[2].f5)+' 亿，'+
+      '20 日口径则仍全部为净流出，属于<b>急跌后的抢反弹</b>，不是趋势资金。</p>'+
       '<p><b>国家队常用载体也在同步看：</b>看板已覆盖 <b>'+STATE_N+
       '</b> 只国家队历史上最常操作的宽基 ETF（沪深300 四只、上证50、上证综指、A500 两只、中证500 四只、中证1000 两只、创业板、科创50 三只、科创综指一只），'+
-      '它们近 20 日合计净流入 <b>'+sgn(STATE_F20,0)+' 亿元</b>（强度 '+(ST.intensity20!==undefined?ST.intensity20.toFixed(1):'—')+'%）、近 5 日 <b>'+sgn(STATE_F5,0)+' 亿元</b>、最近交易日 <b>'+sgn(ST.f1,0)+' 亿元</b>。'+
+      '它们近 20 日合计'+fw(STATE_F20)+' <b>'+av(STATE_F20)+' 亿元</b>（强度 '+(ST.intensity20!==undefined?ST.intensity20.toFixed(1):'—')+'%）、近 5 日'+fw(STATE_F5)+' <b>'+av(STATE_F5)+' 亿元</b>、最近交易日'+fw(ST.f1)+' <b>'+av(ST.f1)+' 亿元</b>。'+
       '三张资金强度排名图里紫色高亮的 <b>★国家队载体</b> 就是这批标的的合计口径，可直接与其他 11 类横向比较。'+
       '注意：ETF 持有人身份不公开，公开数据无法直接确认“国家队买卖”，只能靠这些载体的<b>份额变化与异常放量</b>来间接推断。</p>';
   }
@@ -314,7 +383,7 @@
     document.getElementById('outlook').innerHTML =
       '<div class="prose">'+
       '<h3>主线一：A股内部的“大盘防守 → 成长进攻”切换已经发生</h3>'+
-      '<p>20 日维度上，<b>A股大盘</b>吸金 '+sgn(C.filter(function(x){return x.key==='a_large';})[0].f20,0)+' 亿，是全场唯一的持续净流入；'+
+      '<p>20 日维度上，<b>A股大盘</b>'+(C.filter(function(x){return x.key==='a_large';})[0].f20>=0?'吸金 ':'仍净流出 ')+n(Math.abs(C.filter(function(x){return x.key==='a_large';})[0].f20),0)+' 亿，是 11 类里资金强度最高的一档；'+
       '但 5 日维度上，钱明显改道：<b>创业板 '+sgn(C.filter(function(x){return x.key==='a_chinext';})[0].f5,0)+' 亿</b>、'+
       '<b>科创板 '+sgn(C.filter(function(x){return x.key==='a_star';})[0].f5,0)+' 亿</b>、'+
       '<b>A股芯片 '+sgn(C.filter(function(x){return x.key==='a_tech';})[0].f5,0)+' 亿</b>，'+
@@ -326,7 +395,7 @@
       '<p><b>美股黄金</b> 20 日净流出 '+n(Math.abs(C.filter(function(x){return x.key==='us_gold';})[0].f20),0)+' 亿（强度 '+C.filter(function(x){return x.key==='us_gold';})[0].intensity20.toFixed(1)+'%），'+
       '<b>美股 BTC</b> 净流出 '+n(Math.abs(C.filter(function(x){return x.key==='us_btc';})[0].f20),0)+' 亿，BTC 20 日 '+sgn(C.filter(function(x){return x.key==='us_btc';})[0].bench.r20,2)+'%，'+
       '已跌破 MA60 '+C.filter(function(x){return x.key==='us_btc';})[0].dev60.toFixed(1)+'%。'+
-      '注意细节：黄金 5 日已转为净流入 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].f5,0)+' 亿、价格 5 日 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].bench.r5,2)+'%，'+
+      '注意细节：黄金 5 日'+(C.filter(function(x){return x.key==='us_gold';})[0].f5>=0?'已转为净流入 ':'仍是净流出 ')+n(Math.abs(C.filter(function(x){return x.key==='us_gold';})[0].f5),0)+' 亿、价格 5 日 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].bench.r5,2)+'%，'+
       '是<b>止跌而非反转</b>——真正的反转需要看到 20 日资金强度由负转正，目前还差得远。</p>'+
       '<h3>主线三：港股的杀跌还没结束</h3>'+
       '<p><b>港股指数</b> 20 日净流出 '+n(Math.abs(C.filter(function(x){return x.key==='hk_index';})[0].f20),0)+' 亿、'+
@@ -337,7 +406,7 @@
       '<ul>'+
         '<li><b>基准情景（概率最高）：A股成长接棒，指数级别震荡向上。</b>资金已连续 5 日回流创业板/科创板/芯片，若这一节奏能维持 2 周以上，'+
         '科创 50 有望挑战 '+C.filter(function(x){return x.key==='a_star';})[0].bench.hi20.toLocaleString('en-US',{maximumFractionDigits:2})+'（20 日高点）；'+
-        'A股大盘则因资金已经“买满”，弹性反而最小，更适合做底仓而不是进攻。</li>'+
+        'A股大盘是权重底仓，弹性天然最小，适合做底仓而不是进攻。</li>'+
         '<li><b>乐观情景：全球风险偏好修复，港股补涨。</b>触发条件是恒生科技收复 '+C.filter(function(x){return x.key==='hk_tech';})[0].bench.ma20.toLocaleString('en-US',{maximumFractionDigits:2})+'（MA20）并且南向资金连续 5 日净买入。'+
         '此时港股科技的弹性会大于 A股，因为它的空头回补空间更大。</li>'+
         '<li><b>风险情景：美股继续去杠杆，拖累全球。</b>美股 BTC 已跌破 MA60、黄金同步走弱，如果 BTC 失守 '+C.filter(function(x){return x.key==='us_btc';})[0].bench.lo20.toLocaleString('en-US',{maximumFractionDigits:0})+'（20 日低点），'+
@@ -462,7 +531,7 @@
       renderRows(rows, stRows);
     }
 
-    var STC = '#6b4ea8';
+    var STC = '#5b3fa8';
     var B = I.bars || {dates:[], total:[], st:[], other:[], ma20:[]};
     // 组装柱状图数据：今日盘中用实时值替换/追加最后一根，MA20 同步重算
     function buildBars(sum, stSum){
@@ -496,46 +565,57 @@
       var dates = BB.dates, tot = BB.tot, stv = BB.stv, oth = BB.oth, ma = BB.ma;
       var isToday = BB.isToday;
       var md = dates.map(function(d){ return d.slice(5).replace('-','/'); });
+      function vgrad(c1,c2){
+        return new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:c1},{offset:1,color:c2}]);
+      }
       iChart.setOption({
-        grid:{left:64,right:22,top:38,bottom:40},
+        grid:{left:56,right:26,top:46,bottom:44},
         legend:{data:['国家队载体','其余指数 ETF','20 日均线'], left:0, top:0,
-          itemWidth:10, itemHeight:8, itemGap:14, textStyle:{color:INK3, fontSize:10.5}},
-        tooltip:{trigger:'axis', axisPointer:{type:'shadow'},
+          icon:'roundRect', itemWidth:9, itemHeight:9, itemGap:16,
+          textStyle:{color:INK3, fontSize:10.5}},
+        tooltip:{trigger:'axis', axisPointer:{type:'shadow', shadowStyle:{color:'rgba(91,63,168,.05)'}},
+          backgroundColor:'rgba(255,255,255,.98)', borderColor:'#e3e6ea', borderWidth:1,
+          padding:[10,12], textStyle:{color:INK, fontSize:11.5},
+          extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',
           formatter:function(ps){
             var i0 = ps[0].dataIndex;
             var isLast = (i0 === tot.length-1);
-            var out = '<b>'+dates[i0]+'</b>'+(isLast&&isToday?' <span style="color:#c8322b">· 今日盘中实时</span>':'');
-            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+STC+'"></span> 国家队载体：'+sgn(stv[i0],1)+' 亿';
-            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:#aeb7c0"></span> 其余指数 ETF：'+sgn(oth[i0],1)+' 亿';
-            out += '<br><b>合计净流入：'+sgn(tot[i0],1)+' 亿</b>';
-            out += '<br><span style="display:inline-block;width:12px;height:2px;background:#c8322b"></span> 20 日均线：'+sgn(ma[i0],1)+' 亿';
+            var out = '<b>'+dates[i0]+'</b>'+(isLast&&isToday?' <span style="color:#5b3fa8">· 今日盘中</span>':'');
+            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+STC+'"></span> 国家队载体 '+sgn(stv[i0],1)+' 亿';
+            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:#b9c5d3"></span> 其余指数 ETF '+sgn(oth[i0],1)+' 亿';
+            out += '<br><b>合计 '+sgn(tot[i0],1)+' 亿</b>';
+            out += '<br><span style="display:inline-block;width:12px;height:2px;background:#d08a2c;vertical-align:middle"></span> 20 日均线 '+sgn(ma[i0],1)+' 亿';
             return out;
           }},
         xAxis:Object.assign({}, AX, {type:'category', data:md,
-          axisLabel:{color:INK3, fontSize:10, interval:1, rotate:md.length>16?40:0,
+          axisLabel:{color:'#8b949e', fontSize:10, interval:1, rotate:md.length>16?40:0,
             margin:10, hideOverlap:true}}),
-        yAxis:Object.assign({}, AX, {type:'value', name:'亿元', nameTextStyle:{color:INK3,fontSize:10},
-          axisLabel:{color:INK3,fontSize:10, formatter:function(v){return v>=1000?(v/1000).toFixed(1)+'k':v;}}}),
+        yAxis:Object.assign({}, AX, {type:'value',
+          axisLabel:{color:'#8b949e',fontSize:10, formatter:function(v){return v>=1000?(v/1000).toFixed(1)+'k':v;}},
+          splitLine:{lineStyle:{color:'#f2f4f7'}}}),
         series:[
-          {name:'国家队载体', type:'bar', stack:'flow', barWidth:'56%',
-            itemStyle:{color:STC},
+          {name:'国家队载体', type:'bar', stack:'flow', barWidth:'52%',
+            itemStyle:{color:'#6a4fb3'},
             data:stv.map(function(v,k){
               return {value:v, itemStyle:(isToday && k===stv.length-1)
-                ? {color:STC, borderColor:'#4b3276', borderWidth:1.5}
-                : {color:STC}};
+                ? {color:vgrad('#8b6fd6','#5b3fa8'), borderColor:'#3f2a78', borderWidth:1.2}
+                : {color:vgrad('#8b6fd6','#5b3fa8')}};
             })},
           {name:'其余指数 ETF', type:'bar', stack:'flow',
+            itemStyle:{color:'#bcc8d6'},
             data:oth.map(function(v,k){
-              return {value:v, itemStyle:(isToday && k===oth.length-1)
-                ? {color: v>=0 ? '#d99a96' : '#8fc9ae', borderColor:'#6b7580', borderWidth:1}
-                : {color: v>=0 ? '#e3b7b4' : '#b5d8c8'}};
-            }),
-            itemStyle:{color:'#aeb7c0'}},
-          {name:'20 日均线', type:'line', symbol:'circle', symbolSize:4,
-            data:ma, z:5, step:false,
-            lineStyle:{color:'#c8322b', width:1.8},
-            itemStyle:{color:'#c8322b'},
-            tooltip:{trigger:'axis'}}
+              return {value:v, itemStyle:{
+                color:vgrad('#d3dce6','#b6c3d2'),
+                borderRadius: v>=0 ? [4,4,0,0] : [0,0,4,4],
+                borderColor:(isToday && k===oth.length-1)?'#8d99a8':'transparent',
+                borderWidth:(isToday && k===oth.length-1)?1:0}};
+            })},
+          {name:'20 日均线', type:'line', symbol:'circle', symbolSize:5,
+            data:ma, z:6, smooth:false,
+            lineStyle:{color:'#d08a2c', width:2},
+            itemStyle:{color:'#fff', borderColor:'#d08a2c', borderWidth:2},
+            markLine:{silent:true, symbol:'none', label:{show:false},
+              lineStyle:{color:'#cfd6de', width:1}, data:[{yAxis:0}]}}
         ]
       }, true);
     }
