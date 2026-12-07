@@ -28,6 +28,20 @@ from datetime import datetime
 
 import requests
 
+# ---- 全局网络超时保护 ----
+# AKShare 的部分接口（如 stock_margin_account_info）内部 requests 调用不带 timeout，
+# 在 CI / 弱网环境会无限挂起，拖垮整个 stock 块（#stock 页随即显示"数据未就绪"）。
+# 这里给所有 requests 注入默认超时，让失败快速返回，由各层 try/except 兜住并回落。
+_orig_request = requests.Session.request
+
+
+def _request_with_timeout(self, method, url, **kwargs):
+    kwargs.setdefault("timeout", 18)
+    return _orig_request(self, method, url, **kwargs)
+
+
+requests.Session.request = _request_with_timeout
+
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "stocks_daily.json")

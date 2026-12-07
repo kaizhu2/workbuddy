@@ -2629,13 +2629,14 @@
     const star3 = evs.filter((e) => e.star === 3).length;
     const star2 = evs.filter((e) => e.star === 2).length;
     const cnN = evs.filter((e) => e.region === '中国').length;
+    const hkN = evs.filter((e) => e.region === '港股').length;
     const usN = evs.filter((e) => e.region === '美国').length;
     const noise = /(钻井|EIA月报|竞拍|外资净买入)/;
     const next = evs.filter((e) => e.star >= 2 && !e.pub && !noise.test(e.title))[0];
     return [
       '<div class="panel state k3"><div class="lbl">事件总数</div><div class="val">' + evs.length + '<small>' +
       ((cal && cal.window) ? '窗口 ' + cal.window.start + ' ~ ' + cal.window.end : '') + '</small>' +
-      '<div class="desc">中国 ' + cnN + ' · 美国 ' + usN + '</div></div></div>',
+      '<div class="desc">中国 ' + cnN + ' · 港股 ' + hkN + ' · 美国 ' + usN + '</div></div></div>',
       '<div class="panel state k1"><div class="lbl">★★★ 高重要性</div><div class="val">' + star3 + '<small>个事件</small></div>' +
       '<div class="desc">非农 / CPI / FOMC / 中国 PMI 量级</div></div></div>',
       '<div class="panel state k2"><div class="lbl">★★ 中重要性</div><div class="val">' + star2 + '<small>个事件</small></div>' +
@@ -2647,6 +2648,10 @@
     ].join('');
   }
 
+  const regTag = (r) => r === '中国' ? '<span class="tag up">中国</span>'
+    : r === '港股' ? '<span class="tag" style="background:rgba(169,129,47,.14);color:#8a6a1f">港股</span>'
+      : '<span class="tag">美国</span>';
+
   function calRow(e) {
     const gf = (g, dec) => {
       if (!g || !isNum(g.v)) return '<span class="mut">—</span>';
@@ -2654,18 +2659,20 @@
       return '<b class="' + cls(g.u === '%' ? g.v : g.v) + '">' + txt + '</b>';
     };
     const v1 = (v, dec) => (isNum(v) ? nf(v, dec === undefined ? 2 : dec) : '<span class="mut">—</span>');
+    // 指数调整 / 生效等「日程型」事件没有上期、预测、公布值，数值列统一占位
+    const sched = !isNum(e.former) && !isNum(e.fcst) && /调整|生效|检讨|再平衡/.test(e.title || '');
     return '<tr' + (e.star === 3 ? ' style="background:rgba(200,50,43,.045)"' : '') + '>' +
       '<td class="mut" style="white-space:nowrap">' + esc(e.date.slice(5)) + ' ' + esc(e.time || '') + '</td>' +
-      '<td>' + (e.region === '中国' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') + '</td>' +
+      '<td>' + regTag(e.region) + '</td>' +
       '<td><b style="font-size:12.5px">' + esc(e.title) + '</b>' +
       (e.impl || e.note ? '<div class="sub2" style="text-transform:none;letter-spacing:0">' +
         esc((e.note ? e.note + ' · ' : '') + (e.impl || '')) + '</div>' : '') + '</td>' +
       '<td class="mut" style="white-space:nowrap">' + '★'.repeat(e.star) + '<span class="mut">' + '☆'.repeat(3 - e.star) + '</span></td>' +
-      '<td class="num">' + v1(e.former) + '</td>' +
-      '<td class="num"><b>' + (isNum(e.fcst) ? nf(e.fcst, 2) : '<span class="mut">—</span>') + '</b></td>' +
-      '<td class="num">' + (e.pub != null ? esc(e.pub) : '<span class="mut">未公布</span>') + '</td>' +
-      '<td class="num">' + gf(e.mom) + '</td>' +
-      '<td class="num">' + gf(e.yoy) + '</td>' +
+      '<td class="num">' + (sched ? '<span class="mut">—</span>' : v1(e.former)) + '</td>' +
+      '<td class="num"><b>' + (sched ? '<span class="mut">—</span>' : (isNum(e.fcst) ? nf(e.fcst, 2) : '<span class="mut">—</span>')) + '</b></td>' +
+      '<td class="num">' + (sched ? '<span class="tag">日程</span>' : (e.pub != null ? esc(e.pub) : '<span class="mut">未公布</span>')) + '</td>' +
+      '<td class="num">' + (sched ? '<span class="mut">—</span>' : gf(e.mom)) + '</td>' +
+      '<td class="num">' + (sched ? '<span class="mut">—</span>' : gf(e.yoy)) + '</td>' +
       '</tr>';
   }
 
@@ -2729,6 +2736,11 @@
     return dt;
   }
   function firstWD(y, m, wd) { return 1 + ((wd - new Date(y, m - 1, 1).getDay()) % 7); }
+  // 第 n 个星期 wd（wd: 0=周日 … 5=周五），越界返回 null
+  function nthWD(y, m, wd, n) {
+    const d = firstWD(y, m, wd) + (n - 1) * 7;
+    return calValid(y, m, d) ? d : null;
+  }
 
   function sPts(key, src) {
     const o = (src === 'cn' ? (S.data.cn || {}).ind : S.data.ind || {})[key];
@@ -2855,6 +2867,51 @@
           const q = { 1: '四季度', 4: '一季度', 7: '二季度', 10: '三季度' }[m];
           add(etToBj(y, m, 28, 8, 30), '美国', 3, '美国' + (m === 1 ? y - 1 : y) + '年' + q + '实际GDP年化季率(初值)(%)', '预计日期 · BEA 三轮发布中的第一轮', ['GDP']);
         }
+        // ---- 指数调整：A股 / 港股 / 美股主要指数的「调整日」与「生效日」 ----
+        // A股（中证指数公司）：每年 6 / 12 月第二个周五收盘后公布名单，下一交易日开盘生效
+        if (m === 6 || m === 12) {
+          const d2 = nthWD(y, m, 5, 2);
+          if (d2) {
+            const eff = nextBday(y, m, d2 + 1, false, true);
+            const pubRaw = new Date(eff.getTime() - 14 * 864e5);
+            const pub = nextBday(pubRaw.getFullYear(), pubRaw.getMonth() + 1, pubRaw.getDate(), false, true);
+            add(new Date(pub.getFullYear(), pub.getMonth(), pub.getDate(), 18, 0), '中国', 2,
+              '中证指数公司公布 ' + m + ' 月样本调整名单（沪深300 / 中证500 / 中证1000 / 上证50）',
+              '调整日 · 收盘后公告，约生效前 2 周', ['指数调整|样本调整']);
+            add(new Date(eff.getFullYear(), eff.getMonth(), eff.getDate(), 9, 30), '中国', 2,
+              '沪深300 / 中证500 / 中证1000 / 上证50 样本调整生效',
+              '生效日 · 第二个周五后的下一交易日开盘实施，被动资金尾盘再平衡', ['指数调整|样本调整']);
+          }
+        }
+        // 港股（恒生指数公司）：3 / 6 / 9 / 12 月第一个周五收盘后生效，前一个月末公布检讨结果
+        if (m === 3 || m === 6 || m === 9 || m === 12) {
+          const d1 = nthWD(y, m, 5, 1);
+          if (d1) {
+            const eff = nextBday(y, m, d1, false, false);
+            const pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y;
+            const pLast = lastBday(py, pm);
+            add(new Date(pLast.getFullYear(), pLast.getMonth(), pLast.getDate(), 18, 0), '港股', 2,
+              '恒生指数公司公布季度检讨结果（恒指 / 恒生科技 / 恒生国企）',
+              '调整日 · 检讨月前一个月末公告，含成分股与权重变动', ['恒生|季度检讨|指数调整']);
+            add(new Date(eff.getFullYear(), eff.getMonth(), eff.getDate(), 9, 30), '港股', 2,
+              '恒生指数 / 恒生科技 / 恒生国企 季度检讨生效',
+              '生效日 · 季月第一个周五收盘后，下一交易日实施', ['恒生|季度检讨|指数调整']);
+          }
+        }
+        // 美股（S&P DJI / Nasdaq）：3 / 6 / 9 / 12 月第三个周五（四巫日）收盘后生效
+        if (m === 3 || m === 6 || m === 9 || m === 12) {
+          const d3 = nthWD(y, m, 5, 3);
+          if (d3) {
+            const pubRaw = new Date(y, m - 1, d3 - 7);
+            const pub = nextBday(pubRaw.getFullYear(), pubRaw.getMonth() + 1, pubRaw.getDate(), false, false);
+            add(new Date(pub.getFullYear(), pub.getMonth(), pub.getDate(), 18, 0), '美国', 2,
+              '标普道琼斯 / 纳斯达克公布季度指数调整名单',
+              '调整日 · 生效前约 1 周公告', ['指数调整|季度再平衡']);
+            add(new Date(y, m - 1, d3, 22, 0), '美国', 3,
+              '标普500 / 纳斯达克100 季度再平衡生效（四巫日）',
+              '生效日 · 第三个周五收盘后，尾盘成交与波动显著放大', ['指数调整|四巫日|季度再平衡']);
+          }
+        }
         // ---- 中国 ----
         const lb = lastBday(y, m);
         add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 3, '中国' + m + '月官方制造业PMI', '每月最后一个工作日 9:30 · 统计局', ['制造业PMI'], calVals('中国12月官方制造业PMI', new Date(y, m - 1, 1, 9, 30)));
@@ -2945,13 +3002,14 @@
     const v1 = (v, dec) => (isNum(v) ? nf(v, dec === undefined ? 2 : dec) : '<span class="mut">—</span>');
     const prow = (e) => '<tr' + (e.star === 3 ? ' style="background:rgba(200,50,43,.045)"' : '') + '>' +
       '<td class="mut" style="white-space:nowrap">' + esc(e.date.slice(5)) + ' ' + esc(e.time || '') + '</td>' +
-      '<td>' + (e.region === '中国' ? '<span class="tag up">中国</span>' : '<span class="tag">美国</span>') + '</td>' +
+      '<td>' + regTag(e.region) + '</td>' +
       '<td><b style="font-size:12.5px">' + esc(e.title) + '</b>' +
       (e.note ? '<div class="sub2" style="text-transform:none;letter-spacing:0">' + esc(e.note) + '</div>' : '') + '</td>' +
       '<td class="mut" style="white-space:nowrap">' + '★'.repeat(e.star) + '<span class="mut">' + '☆'.repeat(3 - e.star) + '</span></td>' +
       '<td class="num">' + v1(e.former) + '</td>' +
       '<td class="num"><b>' + v1(e.pub) + '</b></td>' +
-      '<td class="mut" style="font-size:11.5px">' + (isNum(e.pub) ? '' : '序列未覆盖') + '</td></tr>';
+      '<td class="mut" style="font-size:11.5px">' + (isNum(e.pub) ? '' :
+        (/调整|生效|检讨|再平衡/.test(e.title || '') ? '日程事件' : '序列未覆盖')) + '</td></tr>';
     $('#calPastTable').innerHTML = '<thead><tr><th>时间</th><th>地区</th><th>事件</th><th>重要</th>' +
       '<th class="num">上期</th><th class="num">公布</th><th>备注</th></tr></thead><tbody>' +
       (plist.length ? plist.map(prow).join('') : '<tr><td colspan="7" class="mut" style="padding:20px">暂无</td></tr>') +

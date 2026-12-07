@@ -32,6 +32,19 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+# ---- 全局网络超时保护 ----
+# 免费数据源（FRED / 腾讯 / CFETS / ECB）在弱网或限流时可能长时间不返回；
+# 统一注入默认超时，保证单点失败不会拖垮整份快照。
+_orig_request = requests.Session.request
+
+
+def _request_with_timeout(self, method, url, **kwargs):
+    kwargs.setdefault("timeout", 20)
+    return _orig_request(self, method, url, **kwargs)
+
+
+requests.Session.request = _request_with_timeout
+
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/122.0 Safari/537.36"}
@@ -511,13 +524,15 @@ def main():
     dxy, cross, ecb_cny = build_fx()
     cny = build_cny() or ecb_cny
 
-    # 日线序列：抓取失败时沿用上一次快照，避免动量类规则整体失效
-    prev_hist = {}
+    # 上一版快照：任一模块抓取失败时整体回落，避免"一次网络抖动把整页冲成空白"
+    prev = {}
     try:
         with open(os.path.abspath(args.out), encoding="utf-8") as fh:
-            prev_hist = json.load(fh).get("hist") or {}
+            prev = json.load(fh) or {}
     except Exception:
-        pass
+        prev = {}
+    # 日线序列：抓取失败时沿用上一次快照，避免动量类规则整体失效
+    prev_hist = prev.get("hist") or {}
     hist = build_hist()
     for _k, _v in prev_hist.items():
         hist.setdefault(_k, _v)
@@ -550,6 +565,14 @@ def main():
         mk = fetch_markets.build()
     except Exception as e:
         print("[warn] markets block failed: %s" % str(e)[:120], file=sys.stderr)
+    # 空结果回落上一版：汇率/商品是 #fx 页的全部内容，缺失会导致整页空白
+    if not (mk.get("fx") or mk.get("cmd")):
+        _pfx, _pcmd = prev.get("fx") or [], prev.get("cmd") or []
+        if _pfx or _pcmd:
+            mk = {"fx": _pfx, "cmd": _pcmd,
+                  "bt": prev.get("bt") or {}, "pf": prev.get("pf") or {}}
+            print("[warn] markets empty -> fallback to previous snapshot (fx=%d cmd=%d)"
+                  % (len(_pfx), len(_pcmd)), file=sys.stderr)
 
     # ---- 债券页 ----
     bond = {"us": {}, "cn": {}, "auctions": [], "tic": {}, "bt": {}}
@@ -561,17 +584,37 @@ def main():
             bond.get("build_seconds") or 0))
     except Exception as e:
         print("[warn] bond block failed: %s" % str(e)[:150], file=sys.stderr)
+    if not (bond.get("us") or bond.get("cn")):
+        if (prev.get("bond") or {}).get("us") or (prev.get("bond") or {}).get("cn"):
+            bond = prev["bond"]
+            print("[warn] bond empty -> fallback to previous snapshot", file=sys.stderr)
 
     # ---- 股票页 ----
-    stock = {"us": {}, "cn": {}, "bt": {}}
+    # sectors 必须在初始结构里占位：它是 #stock 页 GICS 行业影响表的唯一数据源，
+    # 若 fetch_stocks 抛异常，旧的初始化会把它整体丢掉，页面只能显示"数据未就绪"。
+    stock = {"us": {}, "cn": {}, "bt": {}, "sectors": None,
+             "updated": "", "build_seconds": 0}
     try:
         import fetch_stocks
         stock = fetch_stocks.main(ind=ind, cn=cn, quotes=quotes)
-        print("[ok] stocks: us=%d cn=%d bt=%d (%.0fs)" % (
+        print("[ok] stocks: us=%d cn=%d bt=%d sectors=%s (%.0fs)" % (
             len(stock["us"]), len(stock["cn"]), len(stock["bt"]),
+            "yes" if stock.get("sectors") else "no",
             stock.get("build_seconds") or 0))
     except Exception as e:
         print("[warn] stock block failed: %s" % str(e)[:150], file=sys.stderr)
+    _ps = prev.get("stock") or {}
+    # 单项回落：sectors 单独缺失时只补 sectors，不牺牲本次新抓到的个股/指数
+    if not stock.get("sectors") and _ps.get("sectors"):
+        stock["sectors"] = _ps["sectors"]
+        print("[warn] sectors empty -> fallback to previous snapshot", file=sys.stderr)
+    # 整体回落：连个股与指数都为空时，整块用上一版
+    if not (stock.get("us") or stock.get("cn")):
+        if _ps.get("us") or _ps.get("cn"):
+            _keep_sc = stock.get("sectors") or _ps.get("sectors")
+            stock = dict(_ps)
+            stock["sectors"] = _keep_sc
+            print("[warn] stock empty -> fallback to previous snapshot", file=sys.stderr)
 
     # ---- 未来一个月中美宏观日历 ----
     calendar = {"events": [], "n": 0, "window": {}, "updated": ""}
@@ -580,6 +623,10 @@ def main():
         calendar = fetch_calendar.main(ind=ind, cn=cn.get("ind") or {})
     except Exception as e:
         print("[warn] calendar block failed: %s" % str(e)[:120], file=sys.stderr)
+    if not (calendar.get("events") or []):
+        if (prev.get("calendar") or {}).get("events"):
+            calendar = prev["calendar"]
+            print("[warn] calendar empty -> fallback to previous snapshot", file=sys.stderr)
 
     now_utc = datetime.now(timezone.utc)
     payload = {
