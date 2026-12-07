@@ -215,6 +215,40 @@ US_MANUAL = [
     ("BIRK", "Birkenstock", "2023-10-11", [
         ("2024-04-08", "IPO锁定期届满（180天）", "ipo_holder", 17000, 90.0, ["L Catterton 等 Pre-IPO 股东"], "2023-10-11 上市"),
     ]),
+    # 2025 年主要美股 IPO（锁定期按标准 180 天/12 个月规则推算, 待公告校准）
+    ("CRWV", "CoreWeave", "2025-03-28", [
+        ("2025-09-24", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["NVIDIA、Jane Street 等首发前股东"], "2025-03-28 上市，发行价 40 美元，募资 15 亿，美股史上最大 AI IPO；实际为阶梯解禁，待公告校准"),
+        ("2026-03-28", "内部人锁定期届满（12个月，推算）", "ipo_holder", None, None, ["创始人 Michael Intrator 等"], "内部人 12 个月锁定推算"),
+    ]),
+    ("CRCL", "Circle Internet Group", "2025-06-05", [
+        ("2025-12-02", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["General Catalyst、IDG 等首发前股东"], "2025-06-05 上市，发行价 31 美元，USDC 稳定币发行商；待公告校准"),
+        ("2026-06-05", "内部人锁定期届满（12个月，推算）", "ipo_holder", None, None, ["创始人 Jeremy Allaire 等"], "内部人 12 个月锁定推算"),
+    ]),
+    ("CHYM", "Chime Financial", "2025-06-12", [
+        ("2025-12-09", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["Sequoia、ARK 等首发前股东"], "2025-06-12 上市，发行价 14.5 美元；待公告校准"),
+    ]),
+    ("FIG", "Figma", "2025-07-31", [
+        ("2026-01-27", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["Index、Greylock 及老股转让股东"], "2025-07-31 上市，发行价 33 美元，发行含 2446 万股老股；待公告校准"),
+        ("2026-07-31", "内部人锁定期届满（12个月，推算）", "ipo_holder", None, None, ["CEO Dylan Field 及员工"], "内部人 12 个月锁定推算"),
+    ]),
+    ("KLAR", "Klarna Group", "2025-09-10", [
+        ("2026-03-09", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["Sequoia、Permira 等首发前股东"], "2025-09-10 上市，发行价 40 美元；待公告校准"),
+    ]),
+    ("FIGR", "Figure Technology", "2025-09-11", [
+        ("2026-03-10", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["Ribbon、a16z 等首发前股东"], "2025-09-11 上市，发行价 43 美元；待公告校准"),
+    ]),
+    ("GEMI", "Gemini Space Station", "2025-09-12", [
+        ("2026-03-11", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["Winklevoss 兄弟等首发前股东"], "2025-09-12 上市，发行价 28 美元；待公告校准"),
+    ]),
+    ("STUB", "StubHub", "2025-09-17", [
+        ("2026-03-16", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["Madison Square Garden 等 Pre-IPO 股东"], "2025-09-17 上市，发行价 24.5 美元；待公告校准"),
+    ]),
+    ("NTSK", "Netskope", "2025-09-18", [
+        ("2026-03-17", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["Sequoia、Lightspeed 等首发前股东"], "2025-09-18 上市，发行价 19 美元；待公告校准"),
+    ]),
+    ("MDLN", "Medline Industries", "2025-12-17", [
+        ("2026-06-15", "IPO锁定期届满（180天，推算）", "ipo_holder", None, None, ["Blackstone、Carlyle 等首发前股东"], "2025-12-17 上市，募资 62.6 亿美元，2025 年全球最大 IPO；待公告校准"),
+    ]),
 ]
 
 def us_price(code):

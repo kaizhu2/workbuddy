@@ -130,7 +130,7 @@ def refresh_us():
         """东财美股按上市日倒序, 发现近期IPO (curl+requests 双通道, 多host重试)"""
         import subprocess, urllib.parse
         cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat().replace("-", "")
-        out, seen_total = [], 0
+        out, seen_total, diff = [], 0, None
         for host in ("push2.eastmoney.com", "82.push2.eastmoney.com", "push2delay.eastmoney.com"):
             p = dict(pn=1, pz=200, po=0, np=1, fltt=2, invt=2, fid="f26",
                      fs="m:105,m:106,m:107", fields="f12,f14,f20,f26")
@@ -163,6 +163,8 @@ def refresh_us():
                     print(f"[US发现] {host}/{ch} 失败:", repr(e)[:90])
             if diff:
                 break
+        if not out:
+            print("[US发现] 所有行情host不可用, 本轮跳过美股IPO自动发现 (US_MANUAL 仍每日刷新现价)")
         print(f"[US发现] 近{days}天上市且市值≥8亿美元: {len(out)} 只 (列表行数 {seen_total})")
         for x in out[:15]:
             print("    ", x["code"], x["name"], x["ld"])
