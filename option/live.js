@@ -22,6 +22,9 @@ window.LIVE = (function () {
   var VOL_FLOOR = { US: 200, HK: 500 };
   var SEL_TOP_N = 5, SEL_FLOOR = 4.8, SEL_MIN_KEEP = 3;
   var PROXY_KEY = "or_proxy";
+  // Composite-score weights: ΔOI is the dominant factor for both markets.
+  var W = { intensity: 0.25, rvol: 0.16, size: 0.14, oi: 0.45 };
+  var OI_FLOW_SHARE = 0.55;
 
   var HK_INDEX = [
     { code: "HSI", prefix: "hsio", mult: 50, q: "hkHSI", name: "恒生指数", en: "Hang Seng Index" },
@@ -64,13 +67,17 @@ window.LIVE = (function () {
 
   var ST = { route: "", hkAt: null, usAt: null, hkOk: null, usOk: null, probe: {} };
 
-  /* --------------------------------------------------------------- 代理 */
+  /* --------------------------------------------------------------- 代理
+   * 公共 CORS 代理随时可能被限流/关停，这里按可用性排序并保留多条备选。
+   * corsproxy.io 的免费通道也已加入（旧版遗漏）。任何一条成功即记住，避免
+   * 每次都从头轮一遍死通道。全部失败时不再报错：页面回退到已发布快照。 */
   var PROXIES = [
-    ["corsfix", function (u) { return "https://proxy.corsfix.com/?url=" + encodeURIComponent(u); }],
+    ["cors.lol", function (u) { return "https://api.cors.lol/?url=" + encodeURIComponent(u); }],
+    ["corsproxy.io", function (u) { return "https://corsproxy.io/?url=" + encodeURIComponent(u); }],
     ["allorigins", function (u) { return "https://api.allorigins.win/raw?url=" + encodeURIComponent(u); }],
     ["codetabs", function (u) { return "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(u); }],
-    ["cors.lol", function (u) { return "https://api.cors.lol/?url=" + encodeURIComponent(u); }],
-    ["thingproxy", function (u) { return "https://thingproxy.freeboard.io/fetch/" + u; }]
+    ["corsfix", function (u) { return "https://proxy.corsfix.com/?url=" + encodeURIComponent(u); }],
+    ["cors.eu.org", function (u) { return "https://cors.eu.org/" + u; }]
   ];
   var good = "";
   try { good = localStorage.getItem("or_proxy_good") || ""; } catch (e) { good = ""; }
@@ -581,7 +588,7 @@ window.LIVE = (function () {
   }
 
   /* day-over-day open-interest change (HKEX publishes this directly;
-     Nasdaq has no per-contract change, so US rows carry doi = 0). */
+     Nasdaq OI is diffed against the previous snapshot in data/oihist.json). */
   function oiChangeStats(rows, totOi) {
     var cAdd = 0, pAdd = 0, cCut = 0, pCut = 0;
     rows.forEach(function (r) {
@@ -598,11 +605,11 @@ window.LIVE = (function () {
     if (!oi) return 0;
     var churn = oi.fresh + oi.cut;
     var totOi = Math.max(oi.tot_oi || 0, 1);
-    return Math.min(churn / totOi / 0.15, 1);
+    return Math.min(churn / totOi / 0.10, 1);
   }
   /* direction signal shared with the backtest: premium flow + OI skew */
   function signalFlow(flowPrem, oi) {
-    if (oi && oi.fresh >= 400) return 0.60 * flowPrem + 0.40 * oi.skew;
+    if (oi && oi.fresh >= 400) return (1 - OI_FLOW_SHARE) * flowPrem + OI_FLOW_SHARE * oi.skew;
     return flowPrem;
   }
 
@@ -628,7 +635,7 @@ window.LIVE = (function () {
       var ew = expiryWeight(dte);
       if (ew <= 0) return;
       var doiRaw = r.doi || 0;
-      var oiBig = useOi && market === "HK" &&
+      var oiBig = useOi &&
         Math.abs(doiRaw) >= Math.max(0.02 * baseVol, 500);
       if (r.vol < minVol && !oiBig) return;
       var prem = r.vol * r.last * mult;
@@ -645,16 +652,16 @@ window.LIVE = (function () {
       s += Math.min(Math.log10(1 + premUsd / 2e5) / 1.6, 1) * 0.90;
       if (Math.abs(money - 1) >= 0.03 && Math.abs(money - 1) <= 0.20) s += 0.45;
       if (aiv && r.iv > aiv * 1.20) s += Math.min((r.iv / aiv - 1) * 2, 0.8);
-      if (useOi && market === "HK") {
+      if (useOi) {
         var doi = doiRaw;
         var doiFrac = Math.abs(doi) / Math.max(r.oi, 1);
         var doiVsBase = Math.abs(doi) / Math.max(baseVol, 1);
         if (doi > 0) {
-          s += Math.min(Math.log2(1 + doiFrac / 0.10) / 2.5, 1) * 0.55;
-          s += Math.min(Math.log2(1 + doiVsBase / 0.04) / 2.0, 1) * 0.45;
+          s += Math.min(Math.log2(1 + doiFrac / 0.10) / 2.5, 1) * 0.85;
+          s += Math.min(Math.log2(1 + doiVsBase / 0.04) / 2.0, 1) * 0.65;
         } else if (doi < 0) {
-          s += Math.min(Math.log2(1 + doiFrac / 0.12) / 2.5, 1) * 0.40;
-          s += Math.min(Math.log2(1 + doiVsBase / 0.05) / 2.0, 1) * 0.30;
+          s += Math.min(Math.log2(1 + doiFrac / 0.12) / 2.5, 1) * 0.60;
+          s += Math.min(Math.log2(1 + doiVsBase / 0.05) / 2.0, 1) * 0.45;
         }
       } else if (doiRaw > 0 && doiRaw / Math.max(r.oi, 1) > 0.15) s += 0.40;
       if (turn < 0.3 && doiRaw <= 0) s -= 0.70;
@@ -678,12 +685,14 @@ window.LIVE = (function () {
     var usd = totPrem / (market === "HK" ? FX_HKD : 1);
     var premN = Math.min(Math.log10(1 + usd / 1e6) / 2.5, 1);
     var rvolN = Math.min(Math.log2(Math.max(rvol, 1)) / 3, 1);
-    if (oi && market === "HK") {
+    var intenN = Math.min(intensity / 3.2, 1);
+    if (oi) {
       var oiN = oiSignal(oi, baseVol);
-      return round(10 * (0.40 * Math.min(intensity / 3.2, 1) + 0.26 * rvolN +
-        0.14 * premN + 0.20 * oiN), 2);
+      return round(10 * (W.intensity * intenN + W.rvol * rvolN +
+        W.size * premN + W.oi * oiN), 2);
     }
-    return round(10 * (0.50 * Math.min(intensity / 3.2, 1) + 0.32 * rvolN + 0.18 * premN), 2);
+    var volSum = W.intensity + W.rvol + W.size;
+    return round(10 * (W.intensity * intenN + W.rvol * rvolN + W.size * premN) / volSum, 2);
   }
 
   function selectTop(cands) {
@@ -832,7 +841,8 @@ window.LIVE = (function () {
   }
 
   /* ------------------------------------------------------- 抓取主流程 */
-  var CACHE = { dqe: null, dqeAt: 0, idx: {}, volhist: null, calib: null, quotes: {} };
+  var CACHE = { dqe: null, dqeAt: 0, idx: {}, volhist: null, oihist: null,
+    calib: null, quotes: {} };
 
   function volhist() {
     if (CACHE.volhist) return Promise.resolve(CACHE.volhist);
@@ -842,6 +852,30 @@ window.LIVE = (function () {
       CACHE.volhist.us = CACHE.volhist.us || {};
       return CACHE.volhist;
     }).catch(function () { return { hk: {}, us: {} }; });
+  }
+
+  /* Previous session's per-contract OI (published snapshot).  Nasdaq only
+     publishes the OI level, so US ΔOI = fresh OI − this baseline. */
+  function oihist() {
+    if (CACHE.oihist) return Promise.resolve(CACHE.oihist);
+    return fetchT("data/oihist.json", {}, 15000).then(function (t) {
+      CACHE.oihist = JSON.parse(t) || {};
+      CACHE.oihist.us = CACHE.oihist.us || {};
+      return CACHE.oihist;
+    }).catch(function () { return { us: {} }; });
+  }
+
+  function applyPrevDoi(rows, prev, asof) {
+    if (!prev || !prev.oi) return;
+    // Same data date as the published snapshot: reuse the ΔOI already derived
+    // at build time, otherwise diffing against the same OI would give zero.
+    var sameDay = prev.d && asof && prev.d >= asof;
+    rows.forEach(function (r) {
+      if (!r.oi) { r.doi = 0; return; }
+      var ck = r.exp + "|" + r.strike + "|" + r.cp;
+      if (sameDay && prev.doi) { r.doi = prev.doi[ck] || 0; }
+      else { r.doi = r.oi - (prev.oi[ck] || 0); }
+    });
   }
 
   function calibration(fallback) {
@@ -963,7 +997,9 @@ window.LIVE = (function () {
     var asof = ch.asof;
     var bv = baseVolume(vh, ch.market, ch.code, ch.tot_oi, asof);
     var rvol = ch.tot_vol / Math.max(bv, 1);
-    var oi = ch.market === "HK" ? oiChangeStats(rows, ch.tot_oi) : null;
+    // ΔOI drives both markets now; US rows carry doi diffed against the
+    // previous OI snapshot in buildUs()/chainFor().
+    var oi = oiChangeStats(rows, ch.tot_oi);
     var oiN = oiSignal(oi, bv);
     var oiDriven = !!(oi && oiN >= 0.45 && oi.fresh >= 4000);
     var hits = detect(rows, spot, ch.mult, ch.market, asof, bv, oi, true);
@@ -974,7 +1010,7 @@ window.LIVE = (function () {
     hits.forEach(function (h) { totPrem += h.prem; });
     var usdPrem = totPrem / (ch.market === "HK" ? FX_HKD : 1);
     if (!oiDriven && rvol < 1.8 && !(usdPrem >= 2.5e7 && rvol >= 1.2)) return null;
-    var premFloor = ch.market === "HK" ? (oiDriven ? 0 : 8e5) : 1.5e5;
+    var premFloor = oiDriven ? 0 : (ch.market === "HK" ? 8e5 : 1.5e5);
     if (totPrem < premFloor) return null;
     var score = compositeScore(hits, totPrem, ch.market, rvol, oi, bv);
     var cAll = 0, pAll = 0, nExp = 0;
@@ -1060,10 +1096,8 @@ window.LIVE = (function () {
       })
       .catch(function () { return false; });
 
-    return volhist().then(function (vh) {
-      return calibration(opts.calib).then(function (calib) {
-        return { vh: vh, calib: calib };
-      });
+    return Promise.all([volhist(), oihist(), calibration(opts.calib)]).then(function (env3) {
+      return { vh: env3[0], oih: env3[1], calib: env3[2] };
     }).then(function (env) {
       step("hk-report", "run", "查找最新港交所日报");
       return buildHk(step).then(function (hk) {
@@ -1137,6 +1171,10 @@ window.LIVE = (function () {
             if (!spot) return;
             var asof = usDataDate(item.res.lastTrade) || hktNow().toISOString().slice(0, 10);
             var today = parseDay(asof);
+            // Derive US ΔOI from the published previous-session OI snapshot.
+            var usOih = CACHE.oihist || env.oih || {};
+            var prev = (usOih.us || {})[t.code];
+            if (prev) applyPrevDoi(rows, prev, asof);
             rows.forEach(function (r) {
               var T = Math.max(daysBetween(r.exp, asof), 0) / 365;
               var mid = r.bid > 0 && r.ask > 0 ? (r.bid + r.ask) / 2 : r.last;
@@ -1342,14 +1380,19 @@ window.LIVE = (function () {
         res.rows.forEach(function (r) { if (r.oi > 0 && r.strike > spot) spot = r.strike; });
       }
       var asof = usDataDate(res.lastTrade) || hktNow().toISOString().slice(0, 10);
-      res.rows.forEach(function (r) {
-        var T = Math.max(daysBetween(r.exp, asof), 0) / 365;
-        var mid = r.bid > 0 && r.ask > 0 ? (r.bid + r.ask) / 2 : r.last;
-        r.iv = mid > 0 ? (bsIV(mid, spot, r.strike, T, r.cp) || 0) : 0;
+      // US ΔOI: reuse published ΔOI for the same date, else diff vs prior OI.
+      return oihist().then(function (oh) {
+        var prev = (oh.us || {})[sym];
+        if (prev) applyPrevDoi(res.rows, prev, asof);
+        res.rows.forEach(function (r) {
+          var T = Math.max(daysBetween(r.exp, asof), 0) / 365;
+          var mid = r.bid > 0 && r.ask > 0 ? (r.bid + r.ask) / 2 : r.last;
+          r.iv = mid > 0 ? (bsIV(mid, spot, r.strike, T, r.cp) || 0) : 0;
+        });
+        return chainPack(id, "US", sym, item.name, item.kind, spot, item.chg || 0, 100,
+          res.rows, asof, { group: item.group, name_en: item.name_en,
+            iv_atm: round(atmIV(res.rows, spot), 4), live: true });
       });
-      return chainPack(id, "US", sym, item.name, item.kind, spot, item.chg || 0, 100,
-        res.rows, asof, { group: item.group, name_en: item.name_en,
-          iv_atm: round(atmIV(res.rows, spot), 4), live: true });
     }).catch(function () { return null; });
   }
 

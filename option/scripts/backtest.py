@@ -342,7 +342,7 @@ def main():
     events.sort(key=lambda e: (e["d"], -e["score"]), reverse=True)
     payload = {
         "generated_at": datetime.now(B.timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
-        "version": 3,
+        "version": 4,
         "sample": {
             "start": min((e["d"] for e in events), default=None),
             "end": max((e["d"] for e in events), default=None),
@@ -351,8 +351,10 @@ def main():
             "price_history_years": 3,
             "note": ("事件样本来自 HKEX 仍在线归档的全部期权日报（约 12 个月），按时间顺序回放，"
                      "每日使用该标的此前 20 个交易日的成交量中位数作为基准，无未来函数。"
-                     "v3：港股异动改用「交易量 + 港交所每日报告的逐日未平仓净变动(ΔOI)」综合打分，"
-                     "方向信号混合权利金流向与 ΔOI 多空偏斜；美股期权历史链无公开来源，自上线日起累积相对成交量基准。"),
+                     "v4：ΔOI 升为两市共同的主导因子（评分权重 45%，强度 25% / 相对放量 16% / 名义额 14%），"
+                     "ΔOI 强度在 10% 换手即饱和，方向信号 55% 来自 ΔOI 多空偏斜、45% 来自权利金流向；"
+                     "港股 ΔOI 取港交所每日报告的 CHANGE IN OI，美股由上一交易日 OI 快照逐合约相减得到。"
+                     "美股期权历史链无公开来源，自上线日起累积相对成交量基准。"),
         },
         "baseline": baseline,
         "baseline_same_window": base_sp,

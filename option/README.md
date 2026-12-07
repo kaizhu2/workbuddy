@@ -47,16 +47,18 @@ Per contract, a score combines:
 * notional premium `price × volume × contract size` (0.9× log10, auxiliary only)
 * implied vol above the at-the-money level (up to +0.8)
 * 3%–20% out-of-the-money, i.e. a directional bet (+0.45)
-* **day-over-day open-interest change (HK, first-class):** HKEX reports publish
-  `CHANGE IN OI` for every contract, i.e. today's OI minus the *previous trading day's*
-  OI. A large fresh build is scored by its size against both contract OI and the name's
-  baseline (up to +1.0); a large unwind is scored on its own (up to +0.7) — both are
+* **day-over-day open-interest change (both markets, first-class, dominant weight):**
+  HKEX reports publish `CHANGE IN OI` for every contract, i.e. today's OI minus the
+  *previous trading day's* OI. Nasdaq publishes only the OI *level*, so for US names
+  ΔOI is derived by diffing today's OI against the previous session's per-contract
+  snapshot (`data/oihist.json`); on a same-date live refresh the stored ΔOI is reused.
+  A large fresh build is scored by its size against both contract OI and the name's
+  baseline (up to +1.5); a large unwind is scored on its own (up to +1.05) — both are
   directional information, so a stock whose positions shift heavily is found even
-  without a volume spike. Nasdaq publishes no per-contract ΔOI, so US chains carry 0
-  and keep the original `+0.4 if ΔOI > 15% of OI` rule (in practice inert).
+  without a volume spike. A name with no prior OI snapshot has ΔOI = 0.
 * penalty for churn against existing inventory (−0.7)
 
-**OI-driven names.** A HK name whose gross |ΔOI| is ≥6.75% of its open interest with
+**OI-driven names.** A name whose gross |ΔOI| is ≥4.5% of its open interest with
 ≥4,000 contracts freshly built qualifies as an anomaly on the OI signal alone, even
 when volume is quiet and notional is small. Their radar rows are marked *持仓驱动*.
 
@@ -68,14 +70,15 @@ small caps out before they could be scored.
 Both radar groups use exactly the same detector, thresholds and score formula; the
 only difference is the pool they are ranked in.
 
-Those per-contract scores then collapse into a **0–10 name score**.
-*US (volume-only):* 50% intensity (mean of the five strongest contracts / 3.2) +
-32% relative volume (`log2(rvol)/3`) + 18% absolute scale (`log10` USD notional / 2.5).
-*HK (volume + OI):* 40% intensity + 26% relative volume + 14% absolute scale +
-**20% OI-change intensity** (gross |ΔOI| / open interest, capped at 15%, so a name
-rebuilding a fifth of its book in one day scores full marks). Only the top 5 names of
-the session pass, with a floor of 4.8; if fewer than three clear the floor, the top
-three are kept.
+Those per-contract scores then collapse into a **0–10 name score**, with the *same*
+weights in both markets:
+25% intensity (mean of the five strongest contracts / 3.2) +
+16% relative volume (`log2(rvol)/3`) + 14% absolute scale (`log10` USD notional / 2.5) +
+**45% OI-change intensity** (gross |ΔOI| / open interest, saturating at 10% of the book
+rebuilt in a day). ΔOI is the single dominant factor; absolute notional is demoted to
+14% so a big-cap's routine turnover cannot crowd out a small-cap's position shift. Only
+the top 5 names of each group pass, with a floor of 4.8; if fewer than three clear the
+floor, the top three are kept.
 
 The relative-volume baseline is the name's own median daily option volume over the
 previous 20 sessions. HK baselines are seeded by replaying the HKEX archive
@@ -84,22 +87,23 @@ previous 20 sessions. HK baselines are seeded by replaying the HKEX archive
 ADR outrank a routine USD 100m-premium day in a mega cap.
 
 Direction is the sign of call minus put notional across contracts that survive the
-expiry and deep-ITM filters (±12% band), not the whole chain. On HK names it is blended
-60/40 with the **OI skew** — the sign of (fresh call OI − fresh put OI) — so that a large
-position build leans the headline direction even when the traded notional is mixed.
-The live forecast and the backtest use the identical `signal_flow` definition, so the
-calibration buckets line up with the signal being scored.
+expiry and deep-ITM filters (±12% band), not the whole chain. On names with a genuine
+fresh OI build it is blended **45/55** with the **OI skew** — the sign of (fresh call OI
+− fresh put OI) — so that a large position build leans the headline direction even when
+the traded notional is mixed; with no meaningful new positions the premium flow stands
+alone. The live forecast and the backtest use the identical `signal_flow` definition,
+so the calibration buckets line up with the signal being scored.
 
 ## Two-week forecast
 
 The flow signal is **not** trusted blindly. `scripts/backtest.py` replays every archived
-HKEX session with the **volume + ΔOI** detector (v3) and stores conditional statistics
-(direction × score bucket → mean 10-day excess return and hit rate versus the
-same-window baseline); it also reports a separate `oi_driven` slice and the legacy
-volume-only detector on the same sessions. The live forecast applies those numbers with
-a 35% shrink toward the baseline, then builds a ±1 ATR (10-day) band adjusted for the
-IV premium. On the current sample the OI-driven events win 47% of the time versus 41%
-for the legacy detector.
+HKEX session with the **volume + ΔOI** detector (v4, ΔOI weighted 45%) and stores
+conditional statistics (direction × score bucket → mean 10-day excess return and hit
+rate versus the same-window baseline); it also reports a separate `oi_driven` slice and
+the legacy volume-only detector on the same sessions. The live forecast applies those
+numbers with a 35% shrink toward the baseline, then builds a ±1 ATR (10-day) band
+adjusted for the IV premium. On the current sample the new detector wins 43.7% of the
+time (446 events) versus 40.6% for the legacy one, with the OI-driven slice at 44.4%.
 Max Pain and the largest-OI strike (gamma wall) come from the nearest expiry.
 
 US names have no free historical option chain, so their forecast is flagged as
@@ -141,14 +145,17 @@ most signals land on the short leg, so the book usually carries negative net exp
 | HK / US daily bars | `web.ifzq.gtimg.cn` | CORS-open; used for the price chart and the two-week forecast |
 | US option chains | `api.nasdaq.com` | per symbol; IV solved from the mid price |
 | Volume baseline | `data/volhist.json` | 20-session medians, static |
+| US OI baseline | `data/oihist.json` | previous session's per-contract OI (and derived ΔOI), static |
 | Calibration | `data/backtest.json` | static |
 
 HKEX and Nasdaq both refuse cross-origin reads, so the two feeds go through a public
-CORS proxy (corsfix first, then a few fallbacks; the last working one is remembered).
+CORS proxy (several providers tried in order; the last working one is remembered).
 If you run your own proxy, paste it in **数据与规则 → 实时抓取通道** — it is stored in
-`localStorage` and used first. When the US channel is blocked the radar keeps the
-published US names and marks them **快照**; the chain lookup then reads
-`data/chains/*.json` instead of going live.
+`localStorage` and used first. Public proxies are unreliable and are frequently
+rate-limited or shut down; when no channel works, **更新数据** silently reloads the
+latest published snapshot and reports that the real-time channel is temporarily
+unavailable (never a hard error). The radar keeps the published names marked **快照**,
+and the chain lookup falls back to `data/chains/*.json` after a short timeout.
 
 Because the two markets are fetched independently, the header reports them separately:
 `港股期权 2026-12-03 实时 · 美股期权 2026-12-02 快照`.

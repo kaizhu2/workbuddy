@@ -293,14 +293,36 @@
           Math.round((Date.now() - t0) / 1000) + "s", "ok");
         setTimeout(liveClose, 6000);
       } else {
+        // 公共代理随时可能限流/关停：这是网络环境限制，不是数据错误。
+        // 静默重载仓库里最新已发布快照，给出中性提示，不再弹“代理不可达”错误。
         $("liveCfg").hidden = false;
-        msg("实时通道不可用（港交所与 Nasdaq 均无法经公共代理访问），仍显示已发布快照。" +
-          "可在“数据与规则 → 实时抓取通道”填入自己的代理后重试。", "err");
+        return loadAll(true).then(function () {
+          S.live = false;
+          renderMeta(); renderRadar(); renderAbout();
+          if (S.chainCur) openChain(S.chainCur);
+          var m2 = S.meta || {};
+          msg("已刷新至最新已发布数据（港股 " + (m2.hk_trade_date || "–") +
+            " · 美股 " + (m2.us_trade_date || "–") + "）；实时通道暂不可用。" +
+            "如需实时抓取，可在“数据与规则 → 实时抓取通道”填入自己的代理。", "ok");
+          return loadPaper(true).catch(function () { return null; });
+        });
       }
       return loadPaper(true).catch(function () { return null; });
     }).catch(function (e) {
-      liveStep("score", "err", e && e.message ? e.message : "失败");
-      msg("实时抓取失败：" + (e && e.message ? e.message : e) + "（保留当前数据）", "err");
+      // 任何抓取异常都降级为“重载已发布快照”，不向用户抛代理错误。
+      liveStep("score", "err", "通道暂不可用，回退快照");
+      return loadAll(true).then(function () {
+        S.live = false;
+        renderMeta(); renderRadar(); renderAbout();
+        if (S.chainCur) openChain(S.chainCur);
+        var m2 = S.meta || {};
+        msg("已刷新至最新已发布数据（港股 " + (m2.hk_trade_date || "–") +
+          " · 美股 " + (m2.us_trade_date || "–") + "）；实时通道暂不可用。" +
+          "如需实时抓取，可在“数据与规则 → 实时抓取通道”填入自己的代理。", "ok");
+        return loadPaper(true).catch(function () { return null; });
+      }, function () {
+        msg("已保留当前数据；实时通道暂不可用。", "ok");
+      });
     }).then(function () {
       S.checking = false; setBtn(false);
     });
@@ -805,13 +827,21 @@
     return getJSON(dataURL("data/chains/" + id + ".json")).then(function (ch) { S.chains[id] = ch; return ch; });
   }
 
-  /* 先试实时抓取，失败再回落到已发布的快照 */
+  /* 先试实时抓取，失败/超时再回落到已发布的快照。
+   * 公共代理不可达时 chainFor 会逐条代理轮训，可能拖很久；给一个 12 秒上限，
+   * 保证查询页始终能快速显示已发布快照，而不是一直停在“正在抓取”。 */
   function getChainLive(id, item) {
     if (S.chains[id]) return Promise.resolve(S.chains[id]);
     var p = (window.LIVE && item)
       ? LIVE.chainFor(item).catch(function () { return null; })
       : Promise.resolve(null);
-    return p.then(function (live) {
+    var bounded = new Promise(function (resolve) {
+      var done = false;
+      var finish = function (v) { if (!done) { done = true; resolve(v || null); } };
+      p.then(finish, function () { finish(null); });
+      setTimeout(function () { finish(null); }, 12000);
+    });
+    return bounded.then(function (live) {
       if (live) { live.live = true; S.chains[id] = live; return live; }
       return getChain(id);
     });
@@ -847,23 +877,37 @@
       "<b>" + text + "</b></td>";
   }
 
+  /* 双向数据条：中线在中间，正数向右（红/加仓），负数向左（绿/减仓）。 */
+  function doiBarCell(v, maxAbs) {
+    var mag = Math.abs(v || 0);
+    var w = maxAbs ? Math.min(50, mag / maxAbs * 50) : 0;   // 半格宽，各占一侧
+    var fill = "";
+    if (mag > 0 && w > 0) {
+      fill = '<i class="' + (v > 0 ? "pos" : "neg") + '" style="width:' + w.toFixed(1) + '%"></i>';
+    }
+    return '<td class="mono doiCell ' + cls(v) + '">' +
+      '<span class="axis"></span>' + fill + '<b>' + dOI(v) + "</b></td>";
+  }
+
   /* 期权当日变动 · 按到期日
-   * 港交所每日衍生品报告直接给出每张合约的 CHANGE IN OI（= 当日未平仓 − 前一交易日未平仓），
-   * 因此「前一交易日 OI」= 当前 OI − ΔOI，净变动即 ΔOI。美股 Nasdaq 链不提供逐合约 ΔOI，
-   * 这类标的该表显示占位说明，不影响港交所数据。 */
+   * Call / Put 净变动 ΔOI 排在最前两列，并用双向数据条显示加减仓长短。
+   * 港交所每日报告直接给出 CHANGE IN OI（当日未平仓 − 前一交易日未平仓）；
+   * 美股 Nasdaq 只给 OI 水平，ΔOI 由上一份 OI 快照（data/oihist.json）逐合约相减得到。 */
   function expDoiTable(ch, groups) {
     var hasDoi = groups.some(function (g) { return g.c.doi || g.p.doi; });
-    var tc = 0, tp = 0, tdc = 0, tdp = 0;
+    var tc = 0, tp = 0, tdc = 0, tdp = 0, maxAbs = 0;
     groups.forEach(function (g) {
       tc += g.c.oi; tp += g.p.oi; tdc += g.c.doi; tdp += g.p.doi;
+      maxAbs = Math.max(maxAbs, Math.abs(g.c.doi), Math.abs(g.p.doi));
     });
     var h = '<table class="ctbl doi-tbl"><thead><tr><th>到期日</th>' +
-      '<th>Call 最新未平仓</th><th>Call 前一日</th><th>Call 净变动 ΔOI</th>' +
-      '<th>Put 最新未平仓</th><th>Put 前一日</th><th>Put 净变动 ΔOI</th>' +
+      '<th>Call 净变动 ΔOI</th><th>Put 净变动 ΔOI</th>' +
+      '<th>Call 最新未平仓</th><th>Call 前一日</th>' +
+      '<th>Put 最新未平仓</th><th>Put 前一日</th>' +
       "<th>净变动合计</th></tr></thead><tbody>";
     if (!hasDoi) {
       h += '<tr><td colspan="8" class="dim" style="text-align:center;padding:18px">' +
-        "该数据源（Nasdaq）不提供逐合约未平仓净变动（ΔOI）。港交所标的可见完整的当日持仓变动。</td></tr>";
+        "当前数据源不提供逐合约未平仓净变动（ΔOI）：需先有一份前一交易日 OI 快照才能逐合约相减。港交所标的始终可见完整的当日持仓变动。</td></tr>";
     } else {
       groups.forEach(function (g) {
         if (!g.c.oi && !g.p.oi && !g.c.doi && !g.p.doi) return;
@@ -871,12 +915,12 @@
         var net = g.c.doi + g.p.doi;
         h += '<tr data-exp="' + g.exp + '">' +
           '<td class="mono">' + g.exp + "</td>" +
+          doiBarCell(g.c.doi, maxAbs) +
+          doiBarCell(g.p.doi, maxAbs) +
           '<td class="mono">' + vol(g.c.oi) + "</td>" +
           '<td class="mono dim">' + (g.c.doi ? vol(cPrev) : "–") + "</td>" +
-          '<td class="mono ' + cls(g.c.doi) + '">' + dOI(g.c.doi) + "</td>" +
           '<td class="mono">' + vol(g.p.oi) + "</td>" +
           '<td class="mono dim">' + (g.p.doi ? vol(pPrev) : "–") + "</td>" +
-          '<td class="mono ' + cls(g.p.doi) + '">' + dOI(g.p.doi) + "</td>" +
           '<td class="mono ' + cls(net) + '"><b>' + dOI(net) + "</b></td>" +
           "</tr>";
       });
@@ -885,12 +929,12 @@
     if (hasDoi) {
       var netAll = tdc + tdp;
       h += "<tfoot><tr><td>合计</td>" +
+        doiBarCell(tdc, maxAbs) +
+        doiBarCell(tdp, maxAbs) +
         '<td class="mono">' + vol(tc) + "</td>" +
         '<td class="mono dim">' + vol(tc - tdc) + "</td>" +
-        '<td class="mono ' + cls(tdc) + '">' + dOI(tdc) + "</td>" +
         '<td class="mono">' + vol(tp) + "</td>" +
         '<td class="mono dim">' + vol(tp - tdp) + "</td>" +
-        '<td class="mono ' + cls(tdp) + '">' + dOI(tdp) + "</td>" +
         '<td class="mono ' + cls(netAll) + '"><b>' + dOI(netAll) + "</b></td>" +
         "</tr></tfoot>";
     }
@@ -1288,7 +1332,7 @@
         row("升级后 · 成交量 + ΔOI", cmp["new"], "gold") +
         (cmp.oi_driven ? row("其中 · OI 持仓驱动", cmp.oi_driven) : "") +
         "</tbody></table></div>" +
-        '<div class="hint">升级后事件更多、胜率更高；绝对名义额不再是主要排序依据，因此小盘股的突然放量可以与大盘股的日常大额成交同台竞争。港股进一步纳入 OI 净变动（ΔOI），其中“持仓驱动”子集的 10 日胜率更高，说明逐日加减仓能捕捉到单纯成交量看不到的信号。</div></div>';
+        '<div class="hint">v4：ΔOI（逐日未平仓净变动）升为两市共同的主导因子，评分权重 45%。升级后事件更多、胜率更高；绝对名义额不再是主要排序依据，因此小盘股的突然放量可以与大盘股的日常大额成交同台竞争，而“持仓驱动”子集（call/put 数量大幅增减）的 10 日胜率更高。</div></div>';
     }
     var cal = (bt.calibration || {}).buckets || {};
     var baseMean = (bt.calibration || {}).base_mean || 0;
@@ -1609,13 +1653,13 @@
     var m = $("aboutMethod");
     if (m) m.innerHTML =
       kvp("到期日过滤", "≤2 日到期的合约直接剔除（到期日附近的成交多为指派、平仓与做市对冲，没有方向含义）；3–4 日权重 0.45，5–7 日 0.75，8 日以上 1.0。深度价内（偏离现价 >12%）视为替代持股，权重再乘 0.55") +
-      kvp("单张合约评分", "换手率 log2（2.2×，成交量 ÷ max(持仓量, 1% 基准量)）、标的相对放量（1.6×）、名义额 log10（0.9×，仅作辅助）、价外 3%–20%（+0.45）、IV 高于 ATM 20% 以上（最多 +0.8）。港股另计 ΔOI：新开仓按占自身持仓 / 基准量计分（最多 +1.0），平仓减仓同样计分（最多 +0.7，方向与加仓相反）；美股（Nasdaq 无逐合约 ΔOI）保留旧规则“新增持仓占 OI>15%（+0.4）”。并对“换手率<0.3 且无新增持仓”的旧仓对倒扣除 0.7") +
-      kvp("当日持仓变动（ΔOI）", "港股用港交所每日报告逐合约的 CHANGE IN OI（= 当日未平仓 − 前一交易日未平仓，港交所直接给出），加仓与减仓都计分；ΔOI 相对基准足够大时，即使成交量清淡也能入选，标记为“持仓驱动”。美股数据源（Nasdaq）不提供逐合约 ΔOI，保持只用成交量") +
-      kvp("标的异动评分（0–10）", "美股：50% 强度（前 5 张合约平均分 / 3.2）+ 32% 相对放量（log2(放量倍数)/3）+ 18% 绝对名义额（log10 / 2.5）。港股：强度 40% + 相对放量 26% + 名义额 14% + ΔOI 20%（gross |ΔOI| ÷ 总 OI，15% 封顶）。绝对金额权重压低，避免“谁盘子大谁上榜”；港股 ΔOI 足够大（占基准≥0.45 且新仓≥4000 张）可豁免相对放量 / 名义额门槛") +
+      kvp("单张合约评分", "换手率 log2（2.2×，成交量 ÷ max(持仓量, 1% 基准量)）、标的相对放量（1.6×）、名义额 log10（0.9×，仅作辅助）、价外 3%–20%（+0.45）、IV 高于 ATM 20% 以上（最多 +0.8）。两市均计 ΔOI：新开仓按占自身持仓 / 基准量计分（最多 +1.5），平仓减仓同样计分（最多 +1.05，方向与加仓相反）。并对“换手率<0.3 且无新增持仓”的旧仓对倒扣除 0.7") +
+      kvp("当日持仓变动（ΔOI）", "港股用港交所每日报告逐合约的 CHANGE IN OI（= 当日未平仓 − 前一交易日未平仓，港交所直接给出）。Nasdaq 只发布 OI 水平、不给逐合约变动，故美股 ΔOI 由本页保存的“上一交易日 OI 快照”（data/oihist.json）逐合约相减得到。加仓与减仓都计分；ΔOI 相对基准足够大时，即使成交量清淡也能入选，标记为“持仓驱动”。无前一交易日快照的标的 ΔOI 记为 0") +
+      kvp("标的异动评分（0–10）", "两市统一：强度 25%（前 5 张合约平均分 / 3.2）+ 相对放量 16%（log2(放量倍数)/3）+ 名义额 14%（log10 / 2.5）+ ΔOI 45%（gross |ΔOI| ÷ 总 OI，10% 即饱和）。ΔOI 是主导因子，绝对金额仅占 14%，避免“谁盘子大谁上榜”；ΔOI 足够大（占基准≥0.45 且新仓≥4000 张）可豁免相对放量 / 名义额门槛") +
       kvp("相对放量的基准", "该标的过去 20 个交易日的全链期权成交量中位数。港股基准由港交所日报按时间回放生成；美股无公开历史链，自上而累积，不足 20 日时用“持仓量 × 2%”作为先验，并随每日快照逐步替换") +
       kvp("入选规则", "至少 2 张强合约（评分≥2），且满足“≥3 张”或“2 张 + 相对放量≥3.5×”；相对放量≥1.8×，或名义额≥2500 万美元且放量≥1.2×；异动名义额≥80 万港元 / 15 万美元；再按评分取前 5 名、门槛 4.8 分") +
       kvp("为什么旧版会漏掉小盘股", "旧版要求单张合约名义额≥25 万美元、标的当日≥50 万美元。TIGR 这类 4 美元股价、7.8 亿美元市值的标的，全链名义额通常只有几十万美元，单张合约要 4000 张以上才够 25 万美元——散户式的分散放量永远过不了门槛，而大盘股的日常大额成交却长期霸榜") +
-      kvp("方向", "全链看涨名义额与看跌名义额之差，只统计过滤后的合约（≥3 日到期、非深度价内），净偏向超过 12% 才判定方向，否则记为混合") +
+      kvp("方向", "55% 来自 ΔOI 多空偏斜（新开 call 减新开 put）+ 45% 来自权利金流向，只统计过滤后的合约（≥3 日到期、非深度价内）；净偏向超过 12% 才判定方向，否则记为混合。无足够新仓时以权利金流向为准") +
       kvp("两周预测", "方向来自资金流，涨跌幅度与概率来自回测的条件分布（按方向 × 评分分组，向基准收缩 35%）；波动区间用 20 日 ATR × √10 并以 IV 溢价修正") +
       kvp("关键价位", "Max Pain 为最近到期日使期权买方总赔付最小的行权价；Gamma 墙为最近到期日未平仓量最大的行权价") +
       '<div class="note">评分与概率是横截面排序工具，不是收益率保证。历史校准见“历史回测”页。</div>';
@@ -1623,7 +1667,7 @@
     var s = $("aboutSrc");
     if (s) s.innerHTML =
       kv("港股期权", "港交所每日衍生品报告 dqeYYMMDD.zip（股票期权，含逐张合约成交价、成交量、未平仓量、OI 变化、IV）") +
-      kv("美股期权", "Nasdaq 公开期权链接口，逐张合约的最新价、买卖价、成交量、未平仓量；IV 由中间价用 Black-Scholes 反解") +
+      kv("美股期权", "Nasdaq 公开期权链接口，逐张合约的最新价、买卖价、成交量、未平仓量；IV 由中间价用 Black-Scholes 反解；ΔOI 由上一交易日 OI 快照逐合约相减得到") +
       kv("行情", "腾讯财经实时报价与日线（港股 / 美股，前复权，允许跨域直连）") +
       kv("合约乘数", "港交所《可交易股票期权类别》官方表") +
       kv("实时抓取", "live.js：浏览器端下载港交所日报（zip 本地解压）与 Nasdaq 期权链，用与构建脚本相同的规则重新打分；港交所与 Nasdaq 不允许跨域，故经公共 CORS 代理转发") +

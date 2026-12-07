@@ -611,8 +611,21 @@ FX_HKD = 7.8          # premium is normalised to USD before scoring / ranking
 # kept in data/volhist.json (seeded from the HKEX archive by scripts/backtest.py,
 # appended on every live build).
 VOLHIST = os.path.join(DATA, "volhist.json")
+# Previous session's per-contract open interest, used to derive a genuine
+# day-over-day ΔOI for US names (Nasdaq publishes OI but not its change).
+# HKEX reports CHANGE IN OI directly, so HK does not need this fallback.
+OIHIST = os.path.join(DATA, "oihist.json")
 VOL_PRIOR = {"US": 0.020, "HK": 0.025}   # daily option volume / open interest
 VOL_FLOOR = {"US": 200, "HK": 500}
+
+# Composite-score weights.  ΔOI (fresh builds + unwinds) is now the single
+# biggest input for *both* markets: the user asked to substantially raise
+# its weight across the board.  intensity / rvol / size / ΔOI.
+OI_WEIGHT = 0.45
+WEIGHTS = {"intensity": 0.25, "rvol": 0.16, "size": 0.14, "oi": OI_WEIGHT}
+# Share of the direction signal that comes from OI skew once there is a
+# meaningful fresh build (the rest is premium flow).
+OI_FLOW_SHARE = 0.55
 
 
 def vol_prior(market, tot_oi):
@@ -653,6 +666,64 @@ def save_volhist(vh):
             json.dump(vh, f, ensure_ascii=False, separators=(",", ":"))
     except Exception:                                             # noqa: BLE001
         pass
+
+
+def load_oihist():
+    """Previous session's per-contract OI, keyed by (market, code, exp|strike|cp)."""
+    try:
+        with open(OIHIST, encoding="utf-8") as f:
+            h = json.load(f)
+        h.setdefault("us", {})
+        h.setdefault("hk", {})
+        return h
+    except Exception:                                             # noqa: BLE001
+        return {"us": {}, "hk": {}}
+
+
+def save_oihist(h, chains, asof):
+    """Persist each chain's current OI (and the ΔOI that produced it).
+
+    ``oi`` becomes the baseline for the next build's US ΔOI.  ``doi`` is kept
+    so a browser live-update that fetches the *same* data date can reuse the
+    published ΔOI instead of diffing against itself and getting zero.
+    Stored compactly as ``{sym: {d, oi: {key: oi}, doi: {key: doi}}}``.
+    """
+    snap = {}
+    for ch in chains.values():
+        key = "hk" if ch["market"] == "HK" else "us"
+        m = snap.setdefault(key, {})
+        exps = ch["expiries"]
+        per, per_doi = {}, {}
+        for r in ch["rows"]:
+            ck = exps[r[0]] + "|" + str(r[1]) + "|" + ("C" if r[2] == 0 else "P")
+            per[ck] = r[5]
+            per_doi[ck] = r[6]
+        rec = {"d": ch["asof"], "oi": per}
+        if key == "us":
+            rec["doi"] = per_doi
+        m[ch["code"]] = rec
+    out = {"asof": asof, "hk": snap.get("hk", {}), "us": snap.get("us", {})}
+    try:
+        with open(OIHIST, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    except Exception:                                             # noqa: BLE001
+        pass
+
+
+def apply_prev_doi(rows, prev_oi):
+    """Fill per-contract ΔOI for a US chain from the previous session's OI.
+
+    ``prev_oi`` maps ``exp|strike|C|P`` -> OI from the last build.  A contract
+    that existed before gets ``ΔOI = today OI − prior OI``; a brand-new contract
+    gets ``ΔOI = today OI`` (it is by definition a fresh build).  HKEX already
+    gives the authoritative CHANGE IN OI, so this is only used for US rows.
+    """
+    for r in rows:
+        if not r.get("oi"):
+            r["doi"] = 0
+            continue
+        ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
+        r["doi"] = r["oi"] - int(prev_oi.get(ck, 0))
 
 
 def hist_volumes(vh, market, code, asof, n=20):
@@ -698,10 +769,10 @@ def oi_change_stats(rows, tot_oi=0):
     """Day-over-day open-interest change, grouped by call / put.
 
     HKEX publishes ``CHANGE IN OI`` for every contract: it is exactly
-    ``today's OI - previous trading day's OI``.  Nasdaq does not publish a
-    per-contract change, so US rows carry ``doi = 0`` and these stats are
-    zero (the radar simply falls back to the volume-only signal there).
-    Returns totals of *fresh* (positive) OI, net OI and gross churn.
+    ``today's OI - previous trading day's OI``.  Nasdaq does not publish the
+    change, so for US names ``doi`` is derived from the previous build's
+    per-contract OI snapshot (data/oihist.json).  Returns totals of *fresh*
+    (positive) OI, net OI and gross churn.
     """
     c_add = p_add = c_cut = p_cut = 0
     for r in rows:
@@ -738,7 +809,9 @@ def oi_signal(oi, base_vol):
     churn = oi.get("fresh", 0) + oi.get("cut", 0)
     tot_oi = max(oi.get("tot_oi", 0) or 0, 1)
     frac = churn / tot_oi
-    return min(frac / 0.15, 1.0)
+    # ΔOI is now the dominant factor: saturate at 10% of the book rebuilt
+    # (was 15%) so a genuine position shift scales the score strongly.
+    return min(frac / 0.10, 1.0)
 
 
 def signal_flow(flow_prem, oi=None):
@@ -749,7 +822,7 @@ def signal_flow(flow_prem, oi=None):
     OI skew only contributes when there is a meaningful fresh OI build.
     """
     if oi and oi.get("fresh", 0) >= 400:
-        return 0.60 * flow_prem + 0.40 * oi.get("skew", 0.0)
+        return (1 - OI_FLOW_SHARE) * flow_prem + OI_FLOW_SHARE * oi.get("skew", 0.0)
     return flow_prem
 
 
@@ -793,11 +866,12 @@ def detect_anomalies(rows, spot, mult, market, asof=None, base_vol=None,
         ew = expiry_weight(dte)
         if ew <= 0:
             continue
-        # OI-driven contracts (HK): a large day-over-day position change is a
-        # signal even when volume is quiet, so relax the volume/premium floors
-        # when |ΔOI| is large against the name's own baseline.
+        # OI-driven contracts: a large day-over-day position change is a signal
+        # even when volume is quiet, so relax the volume/premium floors when
+        # |ΔOI| is large against the name's own baseline.  Applies to both HK
+        # (HKEX CHANGE IN OI) and US (ΔOI derived from the OI snapshot).
         doi_raw = int(r.get("doi", 0) or 0)
-        oi_big = (use_oi and market == "HK" and
+        oi_big = (use_oi and
                   abs(doi_raw) >= max(0.02 * base_vol, 500))
         if r["vol"] < min_vol and not oi_big:
             continue
@@ -819,21 +893,22 @@ def detect_anomalies(rows, spot, mult, market, asof=None, base_vol=None,
             s += 0.45                      # out-of-the-money, directional bet
         if aiv and r["iv"] > aiv * 1.20:
             s += min((r["iv"] / aiv - 1) * 2, 0.8)
-        # --- day-over-day open-interest change (HK only; US doi is always 0)
+        # --- day-over-day open-interest change (both markets; the single most
+        #     heavily weighted input).  Fresh builds and unwinds both score.
         doi = int(r.get("doi", 0) or 0)
-        if use_oi and market == "HK":
+        if use_oi:
             # fresh OI as a fraction of the contract's own inventory and of the
             # name's baseline volume: a big build with no trade is still a bet
             doi_frac = abs(doi) / max(r["oi"], 1)
             doi_vs_base = abs(doi) / max(base_vol, 1)
             if doi > 0:
                 # newly opened positions -- stronger when genuinely large
-                s += min(math.log2(1 + doi_frac / 0.10) / 2.5, 1.0) * 0.55
-                s += min(math.log2(1 + doi_vs_base / 0.04) / 2.0, 1.0) * 0.45
+                s += min(math.log2(1 + doi_frac / 0.10) / 2.5, 1.0) * 0.85
+                s += min(math.log2(1 + doi_vs_base / 0.04) / 2.0, 1.0) * 0.65
             elif doi < 0:
                 # position unwind / close-out is itself a signal (dir-relevant)
-                s += min(math.log2(1 + doi_frac / 0.12) / 2.5, 1.0) * 0.40
-                s += min(math.log2(1 + doi_vs_base / 0.05) / 2.0, 1.0) * 0.30
+                s += min(math.log2(1 + doi_frac / 0.12) / 2.5, 1.0) * 0.60
+                s += min(math.log2(1 + doi_vs_base / 0.05) / 2.0, 1.0) * 0.45
         else:
             if doi > 0 and doi / max(r["oi"], 1) > 0.15:
                 s += 0.40                  # fresh positions opened today
@@ -893,12 +968,12 @@ SEL_MIN_KEEP = 3       # ... but never fewer than this when candidates exist
 
 
 def composite_score(hits, tot_prem, market, rvol=1.0, oi=None, base_vol=None):
-    """0-10 score. Volume-only: intensity 50% / rvol 32% / size 18%.
+    """0-10 score.  ΔOI (fresh builds + unwinds) is the dominant factor for
+    both markets.
 
-    HK with OI data blends in a fourth term -- day-over-day open-interest
-    change -- so that a large net position build/unwind counts alongside the
-    交易量 signal.  Weights: intensity 40% / rvol 26% / size 14% / ΔOI 20%.
-    US (no per-contract ΔOI from Nasdaq) keeps the original three-term formula.
+    Weights: intensity 25% / rvol 16% / size 14% / ΔOI 45%.  When no OI data
+    is available at all (e.g. the very first US build before an OI snapshot
+    exists), the three volume terms are renormalised to sum to 1.
     """
     strong = [h for h in hits if h["score"] >= 2.0][:5]
     if not strong:
@@ -907,11 +982,17 @@ def composite_score(hits, tot_prem, market, rvol=1.0, oi=None, base_vol=None):
     usd = tot_prem / (FX_HKD if market == "HK" else 1.0)
     prem_n = min(math.log10(1 + usd / 1e6) / 2.5, 1.0)
     rvol_n = min(math.log2(max(rvol, 1.0)) / 3.0, 1.0)
-    if oi and market == "HK":
+    inten_n = min(intensity / 3.2, 1.0)
+    if oi:
         oi_n = oi_signal(oi, base_vol)
-        return round(10 * (0.40 * min(intensity / 3.2, 1.0) + 0.26 * rvol_n +
-                           0.14 * prem_n + 0.20 * oi_n), 2)
-    return round(10 * (0.50 * min(intensity / 3.2, 1.0) + 0.32 * rvol_n + 0.18 * prem_n), 2)
+        return round(10 * (WEIGHTS["intensity"] * inten_n +
+                           WEIGHTS["rvol"] * rvol_n +
+                           WEIGHTS["size"] * prem_n +
+                           WEIGHTS["oi"] * oi_n), 2)
+    vol_sum = WEIGHTS["intensity"] + WEIGHTS["rvol"] + WEIGHTS["size"]
+    return round(10 * (WEIGHTS["intensity"] * inten_n +
+                       WEIGHTS["rvol"] * rvol_n +
+                       WEIGHTS["size"] * prem_n) / vol_sum, 2)
 
 
 def composite_score_legacy(hits, tot_prem, market):
@@ -1097,6 +1178,10 @@ def chain_pack(uid, market, code, name, kind, spot, chg, mult, rows, asof, extra
 # ------------------------------------------------------------------ build
 def build(hk_only=False, max_us=None):
     os.makedirs(CHAINS, exist_ok=True)
+    # Load the previous session's OI *before* clearing the chain files: US
+    # open interest is only published as a level, so ΔOI comes from diffing
+    # against this snapshot.  The persisted file is rewritten at the end.
+    prev_oi_hist = load_oihist().get("us", {})
     for f in os.listdir(CHAINS):
         if f.endswith(".json"):
             os.remove(os.path.join(CHAINS, f))
@@ -1222,6 +1307,10 @@ def build(hk_only=False, max_us=None):
                 return None
             asof = us_data_date(lt) or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
             today = datetime.strptime(asof, "%Y-%m-%d").date()
+            # Derive per-contract ΔOI from the previous session's OI snapshot.
+            prev = prev_oi_hist.get(sym, {})
+            if prev and prev.get("d", "") < asof:
+                apply_prev_doi(rows, prev.get("oi") or {})
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
@@ -1263,6 +1352,9 @@ def build(hk_only=False, max_us=None):
             asof = us_data_date(lt) or us_date or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
             today = datetime.strptime(asof, "%Y-%m-%d").date()
             spot = us_index_value(lt) or max((r["strike"] for r in rows if r["oi"] > 0), default=0) or 0
+            prev_ndx = prev_oi_hist.get("NDX", {})
+            if prev_ndx and prev_ndx.get("d", "") < asof:
+                apply_prev_doi(rows, prev_ndx.get("oi") or {})
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
@@ -1295,7 +1387,9 @@ def build(hk_only=False, max_us=None):
         asof = datetime.strptime(ch["asof"], "%Y-%m-%d").date()
         bv = base_volume(vh, ch["market"], ch["code"], ch["tot_oi"], ch["asof"])
         rvol = ch["tot_vol"] / max(bv, 1)
-        oi = oi_change_stats(rows, ch["tot_oi"]) if ch["market"] == "HK" else None
+        # ΔOI now drives both markets: HKEX reports it directly; for US rows
+        # it was derived from the previous OI snapshot in one_us()/NDX above.
+        oi = oi_change_stats(rows, ch["tot_oi"])
         oi_n = oi_signal(oi, bv)
         # An OI-driven name shifts a large number of positions without a huge
         # volume spike; it still qualifies, with a tighter OI bar to avoid noise.
@@ -1312,7 +1406,7 @@ def build(hk_only=False, max_us=None):
         usd_prem = tot_prem / (FX_HKD if ch["market"] == "HK" else 1.0)
         if not oi_driven and rvol < 1.8 and not (usd_prem >= 2.5e7 and rvol >= 1.2):
             continue                       # not unusual, and not a genuine whale day
-        prem_floor = (0.0 if oi_driven else 8e5) if ch["market"] == "HK" else 1.5e5
+        prem_floor = 0.0 if oi_driven else (8e5 if ch["market"] == "HK" else 1.5e5)
         if tot_prem < prem_floor:
             continue
         score0 = composite_score(hits, tot_prem, ch["market"], rvol, oi=oi, base_vol=bv)
@@ -1435,6 +1529,8 @@ def build(hk_only=False, max_us=None):
     if snap_us and us_date:
         vh.setdefault("us", {})[us_date] = snap_us
     save_volhist(vh)
+    # Persist this session's OI as the baseline for the next build's US ΔOI.
+    save_oihist(prev_oi_hist, chains, us_date or hk_date)
 
     # ---- write chain files
     for uid, ch in chains.items():

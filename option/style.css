@@ -142,6 +142,13 @@ tbody tr:hover{background:#f8fafc}
 .ctbl td.p i{background:rgba(31,138,95,.15)}
 .ctbl.ladder td.c i{background:rgba(200,50,43,.22)}
 .ctbl.ladder td.p i{background:rgba(31,138,95,.22)}
+/* 双向 ΔOI 数据条：中线在正中，正向右红、负向左绿 */
+.doiCell{position:relative;text-align:right}
+.doiCell .axis{position:absolute;left:50%;top:3px;bottom:3px;width:1px;background:var(--line);z-index:0}
+.doiCell i{position:absolute;top:5px;bottom:5px;z-index:0;min-width:2px;border-radius:2px}
+.doiCell i.pos{left:50%;background:rgba(200,50,43,.26)}
+.doiCell i.neg{right:50%;background:rgba(31,138,95,.26)}
+.doiCell b{position:relative;z-index:1;font-weight:600}
 .ctbl td.itm{background:#fdfaf1}
 .ctbl tfoot td{background:#f7f8fa;border-top:1px solid var(--line);border-bottom:0;
   font-weight:600;padding:7px 8px}
