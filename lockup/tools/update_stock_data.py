@@ -127,23 +127,35 @@ def refresh_us():
             return None
 
     def em_recent_ipos(days=400, min_mcap_usd=8e8):
-        """东财美股按上市日倒序, 发现近期IPO (本地环境可能被限流, 失败则跳过)"""
+        """东财美股按上市日倒序, 发现近期IPO (多host重试; 失败则跳过)"""
         try:
             import urllib.parse
-            p = dict(pn=1, pz=100, po=0, np=1, fltt=2, invt=2, fid="f26",
-                     fs="m:105,m:106,m:107", fields="f12,f14,f20,f26")
-            url = "https://push2.eastmoney.com/api/qt/clist/get?" + urllib.parse.urlencode(p)
-            r = requests.get(url, headers=UA, timeout=20)
-            data = (r.json().get("data") or {})
             cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat().replace("-", "")
-            out = []
-            for row in (data.get("diff") or []):
-                ld = str(row.get("f26") or "")
-                if len(ld) == 8 and ld >= cutoff:
-                    mc = row.get("f20")
-                    if isinstance(mc, (int, float)) and mc < min_mcap_usd:
-                        continue
-                    out.append({"code": row["f12"], "name": row["f14"], "ld": f"{ld[:4]}-{ld[4:6]}-{ld[6:]}"})
+            out, seen_total = [], 0
+            for host in ("push2.eastmoney.com", "82.push2.eastmoney.com", "1.push2.eastmoney.com"):
+                try:
+                    p = dict(pn=1, pz=200, po=0, np=1, fltt=2, invt=2, fid="f26",
+                             fs="m:105,m:106,m:107", fields="f12,f14,f20,f26")
+                    r = requests.get("https://" + host + "/api/qt/clist/get?" + urllib.parse.urlencode(p),
+                                     headers=UA, timeout=20)
+                    data = (r.json().get("data") or {})
+                    diff = data.get("diff") or []
+                    seen_total = len(diff)
+                    for row in diff:
+                        ld = str(row.get("f26") or "")
+                        if len(ld) == 8 and ld >= cutoff:
+                            mc = row.get("f20")
+                            if isinstance(mc, (int, float)) and mc < min_mcap_usd:
+                                continue
+                            out.append({"code": row["f12"], "name": row["f14"],
+                                        "ld": f"{ld[:4]}-{ld[4:6]}-{ld[6:]}"})
+                    if diff:
+                        break
+                except Exception as e:
+                    print(f"[US发现] {host} 失败:", repr(e)[:100])
+            print(f"[US发现] 近{days}天上市且市值≥8亿美元: {len(out)} 只 (列表行数 {seen_total})")
+            for x in out[:15]:
+                print("    ", x["code"], x["name"], x["ld"])
             return out
         except Exception as e:
             print("[US发现] 东财列表不可用, 跳过新IPO发现:", repr(e)[:120])
