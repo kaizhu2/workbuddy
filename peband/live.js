@@ -25,10 +25,11 @@ const Live = (() => {
   const KL = 'https://web.ifzq.gtimg.cn/appstock/app/kline/kline';
   const EM = 'https://datacenter-web.eastmoney.com/api/data/v1/get';
   const EM_KLINE = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
+  const EM_REPORT = 'https://reportapi.eastmoney.com/report/list';
   const TV = 'https://scanner.tradingview.com/';
   const FX_URL = 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY,HKD';
 
-  const TTL = { quote: 20e3, hist: 12 * 3600e3, val: 12 * 3600e3, fx: 6 * 3600e3, peer: 10 * 60e3 };
+  const TTL = { quote: 20e3, hist: 12 * 3600e3, val: 12 * 3600e3, fx: 6 * 3600e3, peer: 10 * 60e3, rev: 12 * 3600e3 };
   const WIN = 61;          // 分位窗口：最近 61 个月（含当月），排名用前 60 个完整月
   const MAX_MULT = 200;    // 超过 200x 视为无意义（基本面接近 0）
 
@@ -1044,6 +1045,192 @@ const Live = (() => {
     };
   }
 
+  /* ---------------- 8. 分析师预期修正（研报一致预期 EPS） ----------------
+   * 数据源：东方财富研报中心 reportapi.eastmoney.com/report/list（CORS 开放，仅覆盖 A 股）。
+   * 每篇研报带机构名、发布日期、评级、以及对未来三个财年的 EPS 预测。
+   * 这些字段相对「研报发布年份」：
+   *   predictThisYearEps → 发布年 FY，predictNextYearEps → +1，predictNextTwoYearEps → +2。
+   * 要得到某个固定财年（例如 FY2026）的一致预期演变，必须跨发布年份收集指向该 FY 的预测：
+   *   2024 年研报的 nextTwoYear、2025 年的 nextYear、2026 年的 thisYear。
+   * 方法：以最近 N 个不同机构的「最新预测」求均值构造一致预期序列；把相近日期的研报聚成一波，
+   * 当这一波把一致预期推动了 >=3% 时记为一次「预期修正事件」，并统计其中上调 / 下调的机构数。
+   */
+  const REV_THRESHOLD = 0.03;   // 一致预期变动达到 3% 记为事件
+  const REV_WAVE_DAYS = 10;     // 相隔 <=10 天的研报合并为一波
+  const REV_COOLDOWN = 18;      // 两次事件至少间隔 18 天，避免同一轮下调被重复计数
+  const REV_WINDOW = 8;         // 一致预期取最近 8 个不同机构的最新预测
+  const REV_BREADTH_DAYS = 120; // breadth / magnitude 的回溯窗口
+
+  const revDay = s => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || '');
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null;
+  };
+
+  async function revPages(sym, pages = 4) {
+    const out = [];
+    const end = new Date().toISOString().slice(0, 10);
+    const begin = (new Date(Date.now() - 3.2 * 365.25 * 864e5)).toISOString().slice(0, 10);
+    for (let p = 1; p <= pages; p++) {
+      const q = new URLSearchParams({
+        code: sym.code.replace(/\D/g, '').slice(0, 6), pageSize: 100, pageNo: p,
+        qType: 0, beginTime: begin, endTime: end,
+        fields: '', industryCode: '*', rating: '*', ratingchange: '*',
+      });
+      let j = null;
+      for (let a = 0; a < 2 && !j; a++) {
+        try { j = await getJSON(EM_REPORT + '?' + q.toString(), null, 15000); }
+        catch (e) { if (a === 0) await new Promise(r => setTimeout(r, 600)); }
+      }
+      const arr = (j && j.data) || (j && j.result && j.result.data);
+      if (!Array.isArray(arr) || !arr.length) break;
+      out.push(...arr);
+      const total = j.TotalPage || (j.result && j.result.pages) || 1;
+      if (p >= total) break;
+    }
+    return out;
+  }
+
+  /** 分析师预期修正：A 股个股返回 { events, series, breadth, magnitude, ... }，其余返回 null */
+  async function revisions(sym, opt) {
+    if (!sym || sym.mkt !== 'A' || sym.kind === 'index') return null;
+    const key = `pb.k5.rev.${sym.code}`;
+    const hit = readLS(key, TTL.rev);
+    if (hit && hit.arr) return shapeReport(hit);
+
+    const rows = await revPages(sym, 4).catch(() => []);
+    if (!rows.length) {
+      const stale = readLSStale(key);
+      return stale && stale.arr ? shapeReport(stale) : null;
+    }
+
+    const curYear = rows[0] && rows[0].currentYear ? +rows[0].currentYear : new Date().getFullYear();
+    // 指向各财年的预测点：{ date, org, eps, rating, title }
+    const byFy = {};
+    for (const r of rows) {
+      const y = +(String(r.publishDate || '').slice(0, 4));
+      if (!y || y < 2000) continue;
+      const date = String(r.publishDate || '').slice(0, 10);
+      const org = r.orgSName || r.orgName || '';
+      const rating = r.emRatingName || r.sRatingName || '';
+      const title = r.title || '';
+      const fields = [[r.predictThisYearEps, y], [r.predictNextYearEps, y + 1], [r.predictNextTwoYearEps, y + 2]];
+      for (const [v, fy] of fields) {
+        const eps = parseFloat(v);
+        if (!(eps > 0) || fy < curYear || fy > curYear + 2) continue;
+        (byFy[fy] || (byFy[fy] = [])).push({ date, org, eps, rating, title });
+      }
+    }
+    // 目标财年：覆盖预测最多的那个（通常是当前财年）
+    let fy = curYear, best = -1;
+    for (const k of Object.keys(byFy)) {
+      const n = byFy[k].length;
+      if (n > best) { best = n; fy = +k; }
+    }
+    const arr = (byFy[fy] || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    if (arr.length < 10) {
+      const stale = readLSStale(key);
+      return stale && stale.arr ? shapeReport(stale) : null;
+    }
+    writeLS(key, { arr, fy, nReports: rows.length, updated: Date.now() });
+    return shapeReport({ arr, fy, nReports: rows.length, updated: Date.now() });
+  }
+
+  /** 由预测点数组计算一致预期序列、修正事件、广度与幅度 */
+  function shapeReport(cache) {
+    const arr = cache.arr, fy = cache.fy;
+    // 一致预期：取截至某点、最近 REV_WINDOW 个不同机构的最新预测均值
+    const consensus = (upto, strict) => {
+      const seen = {};
+      const start = strict ? upto - 1 : upto;
+      for (let j = start; j >= 0; j--) {
+        const o = arr[j].org;
+        if (o && !(o in seen)) seen[o] = arr[j].eps;
+        if (Object.keys(seen).length >= REV_WINDOW) break;
+      }
+      const vs = Object.keys(seen).map(k => seen[k]);
+      return vs.length >= 3 ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
+    };
+    // 按相近日期聚成一波
+    const dates = Array.from(new Set(arr.map(x => x.date))).sort();
+    const waves = [];
+    for (const d of dates) {
+      if (waves.length && revDay(d) - revDay(waves[waves.length - 1].end) <= REV_WAVE_DAYS) {
+        waves[waves.length - 1].end = d;
+      } else waves.push({ start: d, end: d });
+    }
+    const events = [];
+    const series = [];
+    let lastEventDay = null;
+    for (const w of waves) {
+      const idxs = [];
+      for (let i = 0; i < arr.length; i++) if (arr[i].date >= w.start && arr[i].date <= w.end) idxs.push(i);
+      if (!idxs.length) continue;
+      const i0 = idxs[0], i1 = idxs[idxs.length - 1];
+      const before = consensus(i0, true), after = consensus(i1, false);
+      if (before == null || after == null) continue;
+      series.push({ date: w.end, eps: +after.toFixed(4), n: idxs.length });
+      const mag = after / before - 1;
+      const orgs = new Set(idxs.map(i => arr[i].org).filter(Boolean));
+      if (Math.abs(mag) < REV_THRESHOLD) continue;
+      if (orgs.size < 2 && Math.abs(mag) < 0.06) continue;
+      if (lastEventDay != null && revDay(w.end) - revDay(lastEventDay) < REV_COOLDOWN) continue;
+      // 逐机构：相对自己上一期预测的变动方向
+      let up = 0, dn = 0;
+      const details = [];
+      for (const i of idxs) {
+        const e = arr[i];
+        let prev = null;
+        for (let j = i - 1; j >= 0; j--) {
+          if (arr[j].org && arr[j].org === e.org && revDay(e.date) - revDay(arr[j].date) <= 400) { prev = arr[j].eps; break; }
+        }
+        const base = prev != null ? prev : before;
+        const d = base > 0 ? e.eps / base - 1 : 0;
+        if (d > 0.004) up++; else if (d < -0.004) dn++;
+        details.push({ org: e.org, rating: e.rating, title: e.title, date: e.date, eps: e.eps, delta: +(d * 100).toFixed(1), prev: prev != null ? +prev.toFixed(4) : null });
+      }
+      events.push({
+        date: w.end, dir: mag > 0 ? 'up' : 'down', mag: +(mag * 100).toFixed(1),
+        up, dn, orgs: orgs.size, before: +before.toFixed(4), after: +after.toFixed(4),
+        details,
+      });
+      lastEventDay = w.end;
+    }
+
+    // 广度 / 幅度：最近 REV_BREADTH_DAYS 内，相对各自上一期预测的上下调机构数 + 一致预期变化
+    const lastDay = revDay(arr[arr.length - 1].date);
+    let up = 0, dn = 0;
+    const seenOrg = {};
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (lastDay - revDay(e.date) > REV_BREADTH_DAYS) continue;
+      if (!e.org || seenOrg[e.org]) continue;
+      let prev = null;
+      for (let j = i - 1; j >= 0; j--) {
+        if (arr[j].org && arr[j].org === e.org && revDay(e.date) - revDay(arr[j].date) <= 400) { prev = arr[j].eps; break; }
+      }
+      seenOrg[e.org] = 1;
+      if (prev == null) continue;
+      if (e.eps > prev * 1.004) up++; else if (e.eps < prev * 0.996) dn++;
+    }
+    const epsNow = consensus(arr.length - 1, false);
+    const cutIdx = (() => {
+      for (let i = arr.length - 1; i >= 0; i--) if (lastDay - revDay(arr[i].date) > REV_BREADTH_DAYS) return i + 1;
+      return 0;
+    })();
+    const epsPrev = consensus(Math.max(0, cutIdx - 1), false);
+    const magnitude = (epsNow != null && epsPrev != null) ? +((epsNow / epsPrev - 1) * 100).toFixed(1) : null;
+    const total = up + dn;
+    return {
+      ok: true, fy, n: arr.length, nReports: cache.nReports || arr.length,
+      updated: cache.updated || null,
+      series, events,
+      breadth: { up, dn, total, net: total ? +((up - dn) / total).toFixed(3) : null },
+      magnitude, epsNow: epsNow != null ? +epsNow.toFixed(4) : null,
+      windowDays: REV_BREADTH_DAYS,
+      first: arr[0].date, last: arr[arr.length - 1].date,
+    };
+  }
+
   /** 同业单只：NTM 倍数 + 5 年历史分位（周频采样，够用且省流量） */
   async function peerStats(sym, q, fund) {
     const d = await series(sym, q, fund, { years: 5, freq: 'w' });
@@ -1400,6 +1587,7 @@ const Live = (() => {
   return {
     parse, quotes, quote, history, series, peerStats, periodPanel, bandOf,
     fundamentals, peers, fx, reportsA, reportsHK, reportsUS, periodSeries, labelPeriods, toTtm,
+    revisions,
     INDEX, TTL, MAX_MULT, normTime,
   };
 })();

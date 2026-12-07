@@ -19,7 +19,7 @@ function loadUI() {
 function saveUI() {
   try {
     localStorage.setItem(UI_KEY, JSON.stringify({
-      rs: S.rs, re: S.re, sigma: S.sigma, metric: S.metric, freq: S.freq, symbol: S.sym && S.sym.code,
+      rs: S.rs, re: S.re, sigma: S.sigma, metric: S.metric, freq: S.freq, revMark: S.revMark, symbol: S.sym && S.sym.code,
     }));
   } catch (e) { /* 配额满就算了 */ }
 }
@@ -36,6 +36,8 @@ const S = {
   rows: [],
   meta: null,
   eps: null,
+  rev: null,          // 分析师预期修正（研报一致预期 EPS + 修正事件）
+  revMark: true,      // 是否在主图股价线上标注修正事件
   peers: null,
   peerLive: null,
   peerStats: {},
@@ -46,6 +48,7 @@ const S = {
   bandChart: null,
   epsChart: null,
   revChart: null,
+  revConsChart: null,   // 一致预期 EPS 时序小图
 };
 
 const $ = s => document.querySelector(s);
@@ -87,6 +90,7 @@ async function init() {
   if (typeof ui.sigma === 'boolean') S.sigma = ui.sigma;
   if (ui.metric && METRIC[ui.metric]) S.metric = ui.metric;
   if (ui.freq === 'w' || ui.freq === 'd') S.freq = ui.freq;
+  if (typeof ui.revMark === 'boolean') S.revMark = ui.revMark;
 
   bindUI();
   renderChips();
@@ -141,6 +145,15 @@ function bindUI() {
   const sig = $('#sigmaToggle');
   if (sig) sig.onchange = () => { S.sigma = sig.checked; saveUI(); renderDetail(); };
 
+  const rm = $('#revMarkToggle');
+  if (rm) {
+    rm.checked = S.revMark;
+    rm.onchange = () => {
+      S.revMark = rm.checked; saveUI();
+      renderBandChart(!!(S.sym && S.sym.kind === 'index'), activeBand());
+    };
+  }
+
   $$('#freqTabs button').forEach(b => b.onclick = () => {
     if (S.freq === b.dataset.freq) return;
     S.freq = b.dataset.freq;
@@ -168,7 +181,7 @@ function bindUI() {
   };
 
   window.addEventListener('resize', () => {
-    [S.bandChart, S.epsChart, S.revChart].forEach(c => c && c.resize());
+    [S.bandChart, S.epsChart, S.revChart, S.revConsChart].forEach(c => c && c.resize());
   });
 }
 
@@ -185,6 +198,7 @@ function syncTabs() {
   $$('#metricTabs button').forEach(b => b.classList.toggle('on', b.dataset.metric === S.metric));
   $$('#freqTabs button').forEach(b => b.classList.toggle('on', b.dataset.freq === S.freq));
   const sig = $('#sigmaToggle'); if (sig) sig.checked = S.sigma;
+  const rm = $('#revMarkToggle'); if (rm) rm.checked = S.revMark;
 }
 
 /** 滑块 <-> 百分比同步，并刷新轨道填充与日期文字 */
@@ -230,7 +244,7 @@ async function load(input, force) {
 
   S.loading = true;
   S.sym = sym; S.q = null; S.fund = null; S.rows = []; S.meta = null;
-  S.peers = null; S.eps = null; S.bands = {}; S.err = {}; S.peerLive = null; S.peerStats = {};
+  S.peers = null; S.eps = null; S.rev = null; S.bands = {}; S.err = {}; S.peerLive = null; S.peerStats = {};
   if (force) { try { localStorage.clear(); } catch (e) { /* 忽略 */ } }
   syncChipHighlight();
   $('#codeInput').value = sym.code;
@@ -248,6 +262,9 @@ async function load(input, force) {
 
     await fetchRows();
     if (sym.kind !== 'index') S.eps = await livePeriods(sym, q, fund);
+    if (sym.mkt === 'A' && sym.kind !== 'index') {
+      S.rev = await Live.revisions(sym).catch(e => { S.err.rev = e.message; return null; });
+    }
 
     S.peers = await Live.peers(sym, fund).catch(e => { S.err.peer = e.message; return null; });
 
@@ -497,7 +514,186 @@ function renderDetail() {
     renderYoY('rev');
   }
 
+  renderRevision(isIndex);
   renderTable(isIndex);
+}
+
+/* ---------------- 分析师预期修正 ---------------- */
+function revUp(v) { return v != null && v > 0; }
+
+function renderRevision(isIndex) {
+  const block = $('#revisionBlock');
+  if (!block) return;
+  const rev = S.rev;
+  const reason = !rev
+    ? (isIndex ? '指数没有分析师一致预期'
+      : (S.sym && S.sym.mkt !== 'A' ? '该市场暂无逐篇研报的一致预期修正数据（东方财富研报接口仅覆盖 A 股）'
+        : (S.err.rev ? '研报数据不可用：' + S.err.rev : '正在拉取研报一致预期…')))
+    : null;
+
+  $('#revisionTitle').textContent = '分析师预期修正 · FY' + (rev ? rev.fy : '—');
+  const legend = $('#revisionLegend');
+  if (legend) legend.innerHTML = rev
+    ? `<span><i style="background:#c8322b"></i>上调预期</span><span><i style="background:#1f8a5f"></i>下调预期</span>
+       <span class="muted" title="东方财富研报中心，逐篇研报的机构 EPS 预测；仅 A 股">来源：东方财富研报 · ${num(rev.nReports)} 篇 / ${num(rev.n)} 个预测点 · FY${rev.fy}</span>`
+    : `<span class="muted">${esc(reason)}</span>`;
+
+  const summary = $('#revSummary');
+  if (summary) {
+    if (!rev) {
+      summary.innerHTML = '';
+    } else {
+      const b = rev.breadth;
+      const net = b.net;
+      const netTxt = net == null ? '—' : (net > 0 ? '净上调 ' : net < 0 ? '净下调 ' : '持平 ') + Math.round(Math.abs(net) * 100) + '%';
+      const netColor = net == null ? 'var(--ink)' : net > 0 ? 'var(--long)' : net < 0 ? 'var(--short)' : 'var(--ink)';
+      const magTxt = rev.magnitude == null ? '—' : (rev.magnitude > 0 ? '+' : '') + rev.magnitude + '%';
+      const magColor = rev.magnitude == null ? 'var(--ink)' : rev.magnitude > 0 ? 'var(--long)' : rev.magnitude < 0 ? 'var(--short)' : 'var(--ink)';
+      summary.innerHTML = `
+        <div class="rev-kpi"><span class="k">一致预期 EPS <i class="tip" title="当前财年（FY${rev.fy}）一致预期每股收益，取最近 ${REV_WINDOW_TIP} 家机构最新预测均值">?</i></span><b>${fmt(rev.epsNow, 2)} 元</b></div>
+        <div class="rev-kpi"><span class="k">修正广度 <i class="tip" title="最近 ${rev.windowDays} 天内，相对各自上一期预测，上调 / 下调的机构家数">?</i></span><b><span style="color:var(--long)">${b.up} 上调</span> / <span style="color:var(--short)">${b.dn} 下调</span></b></div>
+        <div class="rev-kpi"><span class="k">净修正方向</span><b style="color:${netColor}">${netTxt}</b></div>
+        <div class="rev-kpi"><span class="k">修正幅度 <i class="tip" title="最近 ${rev.windowDays} 天一致预期 EPS 的变化百分比">?</i></span><b style="color:${magColor}">${magTxt}</b></div>
+        <div class="rev-kpi"><span class="k">大幅变动事件</span><b>${rev.events.length} 次</b></div>`;
+    }
+  }
+
+  renderConsensusChart(rev);
+  renderRevisionTable(rev);
+}
+const REV_WINDOW_TIP = 8;
+
+/** 一致预期 EPS 时序 + 修正事件点 */
+function renderConsensusChart(rev) {
+  const el = $('#revConsChart');
+  if (!el) return;
+  if (!S.revConsChart) S.revConsChart = echarts.init(el, null, { renderer: 'svg' });
+  if (!rev || !rev.series.length) {
+    S.revConsChart.setOption(emptyOption(rev ? '预测点不足' : '暂无数据'), true);
+    return;
+  }
+  const series = rev.series;
+  const dates = series.map(p => p.date);
+  const eps = series.map(p => p.eps);
+  const evByDate = {};
+  rev.events.forEach(e => { (evByDate[e.date] || (evByDate[e.date] = [])).push(e); });
+
+  const pts = series.map((p, i) => {
+    const evs = evByDate[p.date];
+    const up = evs && evs.some(e => e.dir === 'up');
+    const dn = evs && evs.some(e => e.dir === 'down');
+    const color = up ? '#c8322b' : dn ? '#1f8a5f' : null;
+    return {
+      value: eps[i],
+      symbol: color ? 'triangle' : 'none',
+      symbolSize: color ? 11 : 0,
+      symbolRotate: up ? 0 : 180,
+      itemStyle: color ? { color, borderColor: '#fff', borderWidth: 1 } : undefined,
+    };
+  });
+
+  S.revConsChart.setOption({
+    animation: false,
+    grid: { left: 52, right: 18, top: 18, bottom: 26 },
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: '#cbd2d9' } },
+      backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
+      textStyle: { color: '#101418', fontSize: 12 },
+      formatter: pp => {
+        const i = pp[0].dataIndex;
+        let s = `<b>${dates[i]}</b><br/>FY${rev.fy} 一致预期 EPS: <b>${fmt(eps[i], 2)} 元</b>`;
+        const evs = evByDate[dates[i]];
+        if (evs) evs.forEach(e => {
+          s += `<br/><span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">${e.dir === 'up' ? '上调' : '下调'} ${Math.abs(e.mag)}% · ${e.up} 上调 / ${e.dn} 下调 · ${e.orgs} 家机构</span>`;
+        });
+        return s;
+      },
+    },
+    xAxis: {
+      type: 'category', data: dates, boundaryGap: false,
+      axisLine: { lineStyle: { color: '#cbd2d9' } },
+      axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true, interval: Math.max(0, Math.floor(dates.length / 6)) },
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: 'value', scale: true,
+      axisLabel: { color: '#6b7580', fontSize: 10, formatter: v => fmt(v, 2) },
+      splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
+    },
+    series: [{
+      name: '一致预期 EPS', type: 'line', data: pts, symbol: 'none', smooth: true, z: 2,
+      lineStyle: { color: '#7a5fa8', width: 2 },
+      areaStyle: { color: 'rgba(122,95,168,.07)' },
+      markPoint: {
+        data: series.map((p, i) => evByDate[p.date] ? { coord: [dates[i], eps[i]] } : null).filter(Boolean),
+        symbol: 'circle', symbolSize: 1, label: { show: false }, silent: true,
+      },
+    }],
+  }, true);
+}
+
+/** 修正事件明细表 */
+function renderRevisionTable(rev) {
+  const body = $('#revBody');
+  if (!body) return;
+  const wrap = $('#revTableWrap');
+  if (!rev || !rev.events.length) {
+    body.innerHTML = `<tr><td colspan="7" class="loading">${rev ? '近期没有达到 ±3% 的显著预期修正事件' : '—'}</td></tr>`;
+    if (wrap) wrap.style.display = '';
+    return;
+  }
+  const rows = rev.events.slice().reverse(); // 最新在前
+  body.innerHTML = rows.map((e, i) => {
+    const up = e.dir === 'up';
+    const color = up ? 'var(--long)' : 'var(--short)';
+    const sign = up ? '+' : '−';
+    const leaders = (e.details || []).slice().sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 3)
+      .map(d => `${esc(d.org)}${d.delta > 0 ? '+' : ''}${d.delta}%`).join('、');
+    const more = (e.details || []).length > 3 ? ' 等' : '';
+    return `<tr class="rev-row" data-i="${rev.events.length - 1 - i}">
+      <td class="num">${e.date}</td>
+      <td><span class="rev-dir ${up ? 'up' : 'down'}">${up ? '▲ 上调' : '▼ 下调'}</span></td>
+      <td class="num" style="color:${color};font-weight:600">${sign}${Math.abs(e.mag)}%</td>
+      <td class="num"><span style="color:var(--long)">${e.up}</span> / <span style="color:var(--short)">${e.dn}</span> <span class="muted">(${e.orgs}家)</span></td>
+      <td class="num">${fmt(e.before, 2)} → ${fmt(e.after, 2)}</td>
+      <td class="rev-lead" title="${esc(leaders)}">${esc(leaders)}${more}</td>
+      <td class="num"><button class="rev-detail-btn" data-i="${rev.events.length - 1 - i}">明细</button></td>
+    </tr>`;
+  }).join('');
+
+  $$('#revBody .rev-detail-btn').forEach(btn => btn.onclick = ev => {
+    ev.stopPropagation();
+    showRevDetail(rev.events[+btn.dataset.i], rev.fy);
+  });
+}
+
+function showRevDetail(e, fy) {
+  let m = $('#revModal');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'revModal'; m.className = 'modal-mask';
+    m.innerHTML = `<div class="modal-box"><div class="modal-head"><h3 id="revModalTitle">研报明细</h3><button class="modal-close" id="revModalClose">×</button></div><div class="modal-body" id="revModalBody"></div></div>`;
+    document.body.appendChild(m);
+    $('#revModalClose').onclick = () => m.classList.remove('on');
+    m.onclick = ev => { if (ev.target === m) m.classList.remove('on'); };
+  }
+  const up = e.dir === 'up';
+  $('#revModalTitle').textContent = `${e.date} · ${up ? '上调' : '下调'} ${Math.abs(e.mag)}% · FY${fy}`;
+  const ds = (e.details || []).slice().sort((a, b) => Math.abs(b.delta || 0) - Math.abs(a.delta || 0));
+  $('#revModalBody').innerHTML = `
+    <p class="rev-modal-sum">一致预期 EPS <b>${fmt(e.before, 2)} → ${fmt(e.after, 2)} 元</b>；
+    ${e.up} 家上调 / ${e.dn} 家下调，共 ${e.orgs} 家机构参与本轮修正。</p>
+    <div class="tablewrap"><table class="mini">
+      <thead><tr><th>机构</th><th>日期</th><th class="num">本次 EPS 预测</th><th class="num">较上期</th><th>评级</th><th>研报标题</th></tr></thead>
+      <tbody>${ds.map(d => `<tr>
+        <td>${esc(d.org)}</td><td class="muted">${esc(d.date)}</td>
+        <td class="num">${fmt(d.eps, 2)}</td>
+        <td class="num ${d.delta > 0 ? 'up' : d.delta < 0 ? 'down' : ''}">${d.delta == null ? '—' : (d.delta > 0 ? '+' : '') + d.delta + '%'}</td>
+        <td>${esc(d.rating)}</td>
+        <td class="rev-title" title="${esc(d.title)}">${esc(d.title)}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>
+    <p class="rev-modal-note">「较上期」为该机构本篇研报对 FY${fy} 的 EPS 预测，相对其上一篇同财年预测的变化；首次覆盖或间隔过久则以修正前一致预期为基准。幅度为该轮研报把一致预期均值推动的百分比。</p>`;
+  m.classList.add('on');
 }
 
 function tintPct(sel, p) {
@@ -617,6 +813,38 @@ function renderBandChart(isIndex, b) {
     { yAxis: +hi.toFixed(4) },
   ];
 
+  // 分析师预期修正事件：映射到图内最近的交易日，用竖直虚线 + 三角标在股价线上
+  const revLines = [], revPoints = [], revOnDate = {};
+  if (S.revMark && S.rev && S.rev.events && S.rev.events.length && !isIndex) {
+    const dateSet = dates; // 已按时间升序
+    S.rev.events.forEach(e => {
+      // 取不晚于事件日的最近一个交易日
+      let idx = -1;
+      for (let i = dateSet.length - 1; i >= 0; i--) {
+        if (dateSet[i] <= e.date) { idx = i; break; }
+      }
+      if (idx < 0 || idx >= dateSet.length) return;
+      const d = dateSet[idx];
+      (revOnDate[d] || (revOnDate[d] = [])).push(e);
+      const up = e.dir === 'up';
+      const color = up ? 'rgba(200,50,43,.55)' : 'rgba(31,138,95,.55)';
+      revLines.push({
+        xAxis: d,
+        lineStyle: { color, width: 1.1, type: 'dashed' },
+        label: {
+          show: true, formatter: (up ? '+' : '−') + Math.abs(e.mag) + '%',
+          position: up ? 'insideEndTop' : 'insideEndBottom',
+          color: up ? '#a3322b' : '#17724d', fontSize: 9,
+        },
+      });
+      revPoints.push({
+        value: [d, price[idx]], symbol: up ? 'triangle' : 'triangle',
+        symbolRotate: up ? 0 : 180, symbolSize: 9,
+        itemStyle: { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
+      });
+    });
+  }
+
   S.bandChart.setOption({
     animation: false,
     grid: { left: 58, right: 62, top: 30, bottom: 34 },
@@ -632,6 +860,11 @@ function renderBandChart(isIndex, b) {
           if (p.value == null || p.seriesName === '当前') return;
           if (p.seriesName === '股价') s += `${p.marker}股价: <b>${fmt(p.value)} ${curLabel}</b><br/>`;
           else s += `${p.marker}${p.seriesName}: <b>${fmtM(p.value)}${unit}</b><br/>`;
+        });
+        // 分析师预期修正事件
+        const evs = revOnDate[dates[i]];
+        if (evs) evs.forEach(e => {
+          s += `<span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">分析师${e.dir === 'up' ? '上调' : '下调'}一致预期 ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
         });
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {
@@ -701,6 +934,8 @@ function renderBandChart(isIndex, b) {
         name: '股价', type: 'line', symbol: 'none', smooth: true, yAxisIndex: 0, data: price, z: 4,
         lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 },
         areaStyle: isIndex ? undefined : { color: 'rgba(43,95,138,.05)' },
+        markPoint: revPoints.length ? { data: revPoints, silent: true } : undefined,
+        markLine: revLines.length ? { silent: true, symbol: 'none', data: revLines } : undefined,
       },
       {
         name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,

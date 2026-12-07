@@ -129,6 +129,38 @@
       <div id="revChart" class="chart short"></div>
       <div class="fwd-table" id="revFwd"></div>
     </div>
+
+    <!-- 分析师预期修正 -->
+    <div class="chart-block" id="revisionBlock">
+      <div class="chart-title">
+        <div>
+          <h3 id="revisionTitle">分析师预期修正</h3>
+          <div class="legend" id="revisionLegend">逐篇研报的一致预期 EPS；仅 A 股</div>
+        </div>
+        <label class="switch" title="在主图股价线上以竖线标注一致预期大幅变动的事件">
+          <input type="checkbox" id="revMarkToggle"><span class="track"></span><span class="stxt">图上标注事件</span>
+        </label>
+      </div>
+      <div class="rev-summary" id="revSummary"></div>
+      <div id="revConsChart" class="chart short"></div>
+      <div class="rev-table-head">一致预期大幅变动事件 <span class="muted">（相对变动 ≥ ±3%；点「明细」查看逐篇研报）</span></div>
+      <div class="tablewrap" id="revTableWrap">
+        <table class="rev-table">
+          <thead><tr>
+            <th class="num">日期</th><th>方向</th><th class="num">幅度</th>
+            <th class="num">上调/下调</th><th class="num">一致预期 EPS</th><th>主要调整机构</th><th class="num">操作</th>
+          </tr></thead>
+          <tbody id="revBody"></tbody>
+        </table>
+      </div>
+      <div class="footnote" id="revFootnote">
+        数据来自<b>东方财富研报中心</b>逐篇券商研报对当前财年（FY）的 EPS 预测（A 股，接口不覆盖港股 / 美股）。
+        一致预期 EPS 取最近 <b>8 家机构各自最新预测</b>的均值；把相隔不超过 10 天的研报聚成一波，
+        当这一波把一致预期均值推动 <b>±3% 以上</b>记为一次修正事件（同一轮调整设 18 天冷却，避免重复计数）。
+        「上调 / 下调」按机构本篇相对其上一篇同财年预测的方向统计，首次覆盖以修正前一致预期为基准。
+        修正广度 / 幅度统计最近 <b>120 天</b>。研报预测存在幸存与乐观偏差，仅供研究参考。
+      </div>
+    </div>
   </section>
 
   <!-- 同业对比 -->
@@ -381,6 +413,24 @@
       再按双方最新的 TTM 对齐每股口径（阿里 ADR 一份等于 8 股普通股，不折算会把同比算成 +1100%）。
       A 股的一致预期有时还停在刚披露的那一季，此时检测到共识与实际值差 &lt;15% 就跳过它，而不是把已公布的季度标成未来。</p>
 
+      <h3>分析师预期修正（revision breadth / magnitude）</h3>
+      <p>在<b>个股详情</b>里新增「分析师预期修正」区块，并在上方<b>主图的股价线</b>上以竖直虚线 + 三角标出一致预期发生大幅变动的事件
+      （<b>红色向上 = 上调，绿色向下 = 下调</b>，可在区块右上角开关「图上标注事件」）。数据源是<b>东方财富研报中心</b>逐篇券商研报，
+      每篇研报带机构名、发布日期、评级以及对未来三个财年的 EPS 预测；该接口<b>只覆盖 A 股</b>，港股 / 美股与指数会明确标注暂无数据。</p>
+      <p><b>财年对齐</b>是关键：研报里的「今年 / 明年 / 后年」是相对<b>研报发布年份</b>的，而非一个固定的当前年。
+      要得到某个固定财年（例如 FY2026）的一致预期演变，必须跨发布年份收集指向该财年的预测——
+      2024 年研报的「后年」、2025 年的「明年」、2026 年的「今年」——否则会把不同财年的预测混在一起，得出假的下调序列。
+      页面自动选取<b>预测覆盖最多</b>的财年作为目标 FY（通常是当前财年）。</p>
+      <p><b>一致预期 EPS</b> = 截至该时点、最近 <b>8 家不同机构各自最新预测</b>的均值（至少 3 家才计算），
+      随研报逐篇更新形成时序。<b>修正事件</b>：把相隔不超过 10 天的研报聚成一波，若这一波把一致预期均值推动 <b>≥ ±3%</b> 即记一次事件；
+      单家机构要 ≥ ±6% 才算，同一轮调整设 <b>18 天冷却</b>，避免财报季密集研报被重复计数。
+      「上调 / 下调家数」按机构<b>本篇相对其上一篇同财年预测</b>的方向统计（间隔超过 400 天或首次覆盖，则以修正前一致预期为基准）。</p>
+      <p><b>修正广度（breadth）</b> = 最近 120 天内上调家数占比的净额 (上调 − 下调) / (上调 + 下调)，取值 −1 ~ +1；
+      <b>修正幅度（magnitude）</b> = 同期一致预期 EPS 的变化百分比。图上与表格里点开「明细」，
+      可看到每篇研报的机构、日期、本次 EPS 预测、较上期变化、评级与标题。
+      研报预测天然存在<b>乐观偏差与幸存偏差</b>（只有写研报的机构进入样本，停止覆盖的不计入），且分布稀疏、财报季集中，
+      因此这里刻画的是<b>预期被修正的方向与力度</b>，不是全市场预期本身；仅供研究参考。</p>
+
       <h3>同业对比</h3>
       <p>同市场、同行业、市值靠前约 30 只的实时横截面（多取十几只用于剔除没有财报、无法算分位的标的）。倍数一律为<b>未来十二个月口径</b>；
       每一行的「5 年分位」是该股自身近五年（周频采样）历史前瞻倍数中的位置——所以它比单纯的横截面排名更有信息量：
@@ -405,9 +455,9 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261206d"></script>
-<script src="app.js?v=20261206d"></script>
-<script src="theme.js?v=20261206d"></script>
+<script src="live.js?v=20261207a"></script>
+<script src="app.js?v=20261207a"></script>
+<script src="theme.js?v=20261207a"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>
