@@ -235,27 +235,14 @@ const Theme = (() => {
       const fund = await Live.fundamentals(sym, q).catch(() => null);
       const d = await Live.series(sym, q, fund, { years: SPAN_YEARS, freq: 'd' });
       const consensus = !!(d.meta && d.meta.consensus);
-      // history() 对个别美股（如 AAPL 2020 4:1 拆股）的前复权修正不完整，
-      // close 序列会残留 0.25 这类断层。这里从最新点往前扫描，把 ≥2 倍的跳变
-      // 平滑回同一股本口径，保证市值权重连续（分红级别的小跳不动）。
-      const rawRows = (d.rows || []).slice();
-      const pxFix = new Array(rawRows.length).fill(1);
-      let acc = 1;
-      for (let i = rawRows.length - 1; i > 0; i--) {
-        const cur = rawRows[i].close, prev = rawRows[i - 1].close;
-        if (cur && prev) {
-          const r = cur / prev;
-          if (r > 1.8 || r < 0.55) acc *= r;   // 拆股量级：把更早的价格折算到当前股本口径
-        }
-        pxFix[i - 1] = acc;
-      }
+      // history() 已在数据层把美股拆合股价格统一换算到当前股本口径，这里直接用，
+      // 不能再按跳变二次缩放（否则拆股前的市值权重会被重复缩小）。
       const byDate = {};
-      rawRows.forEach((r, i) => {
+      (d.rows || []).forEach(r => {
         const pe = r.ntmPe > 0 && r.ntmPe <= MAX_MULT ? r.ntmPe : null;
         const ps = r.ntmPs > 0 && r.ntmPs <= MAX_MULT ? r.ntmPs : null;
         const pb = r.pb > 0 && r.pb <= MAX_MULT ? r.pb : null;
-        const close = r.close * pxFix[i];   // 拆股修正后的价格，用于市值权重
-        byDate[r.date] = { pe, ps, pb, close };
+        byDate[r.date] = { pe, ps, pb, close: r.close };
       });
       const dates = Object.keys(byDate).sort();
       const closeNow = dates.length ? byDate[dates[dates.length - 1]].close : null;

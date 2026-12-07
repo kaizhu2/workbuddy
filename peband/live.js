@@ -62,6 +62,17 @@ const Live = (() => {
   };
 
   const US_EX = { OQ: 'NASDAQ', N: 'NYSE', AM: 'AMEX', PK: 'OTC', OB: 'OTC' };
+  /**
+   * 美股代码别名。腾讯与 TradingView 都只认带点的 BRK.B / BRK.A，
+   * 用户常写的 BRK / BRK-B / BRK-A / BRKB / BRKA 一律归一化。
+   * 无后缀的 BRK 按流动性默认指 B 股（A 股单价 87 万美元，几乎不作交易标的）。
+   */
+  const US_ALIAS = {
+    BRK: 'BRK.B', BRKB: 'BRK.B', 'BRK-B': 'BRK.B', 'BRK.B': 'BRK.B', 'BRK/B': 'BRK.B',
+    BRKA: 'BRK.A', 'BRK-A': 'BRK.A', 'BRK.A': 'BRK.A', 'BRK/A': 'BRK.A',
+    'BF.B': 'BF.B', 'BF-B': 'BF.B', BFB: 'BF.B',
+    'GOOG': 'GOOG', 'GOOGL': 'GOOGL',
+  };
   const BARE_INDEX = {
     '000300': '000300.SH', '000905': '000905.SH', '000016': '000016.SH',
     '399001': '399001.SZ', '399006': '399006.SZ',
@@ -97,10 +108,12 @@ const Live = (() => {
       };
     }
 
-    m = s.match(/^([A-Z][A-Z.\-]{0,9}?)(?:\.US)?$/);
+    // 美股：清洗 BRK/B、BRK B 这类分隔符写法，再查别名表归一化
+    const usRaw = s.replace(/\.US$/, '').replace(/[\/ ]/g, m1 => (m1 === '/' ? '-' : ''));
+    const usCode = US_ALIAS[usRaw] || US_ALIAS[usRaw.replace(/-/g, '.')] || usRaw;
+    m = usCode.match(/^[A-Z][A-Z.\-]{0,9}$/);
     if (m) {
-      const code = m[1];
-      return { mkt: 'US', kind: 'stock', code, tx: 'us' + code, cur: 'USD', name: null, tv: null };
+      return { mkt: 'US', kind: 'stock', code: usCode, tx: 'us' + usCode, cur: 'USD', name: null, tv: null };
     }
     return null;
   }
@@ -262,16 +275,67 @@ const Live = (() => {
     const adjBy = new Map(adj.map(x => [x.date, x.close]));
     const rows = raw.map(x => ({ date: x.date, raw: x.close, adj: adjBy.get(x.date) || null }));
     const f = new Array(rows.length).fill(1);
-    let acc = 1;
-    for (let i = rows.length - 1; i >= 0; i--) {
-      if (i < rows.length - 1) {
-        const a = rows[i], b = rows[i + 1];
-        if (a.adj && b.adj) {
-          const step = (b.adj / b.raw) / (a.adj / a.raw);
-          if (step > 1.15) acc /= step;
+    if (sym.mkt === 'US') {
+      /**
+       * 美股的腾讯前复权接口（usfqkline）只返回首末两个锚点，拿不到逐日 qfq，
+       * 上面那套「qfq ÷ 不复权」的比值法在这里等于没有，拆股日的 1:10 / 1:20
+       * 断层会原样留在价格里，配合「净利 ÷ 当前股数」的每股口径，把历史 PE 放大
+       * 10~20 倍（NVDA 2024 前 400x、GOOGL 2022 前 460x 的假值）。
+       *
+       * 改用跳变检测：不复权价格在拆股当日会留下一个干净的整数比台阶（1/N 或 N，
+       * N∈{2,3,4,5,10,20,...}），而真实单日涨跌极少超过 ±40%。从最新往最早扫描，
+       * 每遇一个接近 1/N 或 N 的台阶就把更早的价格乘上该因子，统一换算到当前股本口径；
+       * 用 8% 容差包住拆股当天的正常涨跌，同时不会把 3:2 拆股（0.67）这类小比例误判。
+       * 只有在能匹配到标准比例时才修正，避免把偶发的单日暴跌当成拆股。
+       */
+      const SPLITS = [2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30, 40, 50, 100];
+      // 已知拆股事件表：跳变比率在 4:1 / 5:1 之间歧义时（如 TSLA 2020-08-31 当日 +12%，
+      // 0.225 同时接近 1/4 与 1/5），用权威事件日期精确指定因子，避免缩放错 25%。
+      // 键为「代码|生效日」，值为新:旧股数比（5 表示 5:1 拆股，1/10 表示 1:10 合股）。
+      const KNOWN = {
+        'TSLA|2020-08-31': 5, 'TSLA|2022-08-25': 3,
+        'NVDA|2021-07-20': 4, 'NVDA|2024-06-10': 10,
+        'AAPL|2020-08-31': 4, 'GOOGL|2022-07-18': 20, 'GOOG|2022-07-18': 20,
+        'AMZN|2022-06-06': 20, 'AVGO|2024-07-15': 10,
+        'SHOP|2022-06-06': 10, 'CMG|2024-06-26': 50,
+      };
+      let acc = 1;
+      for (let i = rows.length - 1; i > 0; i--) {
+        const prev = rows[i - 1].raw, cur = rows[i].raw;
+        if (prev && cur) {
+          const r = cur / prev;
+          if (r < 0.62 || r > 1.65) {
+            const known = KNOWN[sym.code + '|' + rows[i].date];
+            let factor = known ? 1 / known : null;
+            if (!factor) {
+              // 拆股当天股价本身会涨跌，r = (1/N) × (1+当日涨跌)，偏离 1/N 可达 ±25%。
+              // 取 log(r×N) 最接近 0 的 N 作为拆股倍率。
+              let best = Infinity;
+              for (const n of SPLITS) {
+                for (const cand of [1 / n, n]) {
+                  const dev = Math.abs(Math.log(r / cand));
+                  if (dev <= 0.25 && dev < best) { best = dev; factor = cand; }
+                }
+              }
+            }
+            if (factor) acc *= factor;
+          }
         }
+        f[i - 1] = acc;
       }
-      f[i] = acc;
+    } else {
+      // 港股 qfq 接口返回完整逐日数据：沿用「前复权 ÷ 不复权」比值检测拆股
+      let acc = 1;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (i < rows.length - 1) {
+          const a = rows[i], b = rows[i + 1];
+          if (a.adj && b.adj) {
+            const step = (b.adj / b.raw) / (a.adj / a.raw);
+            if (step > 1.15) acc /= step;
+          }
+        }
+        f[i] = acc;
+      }
     }
     const out = rows.map((r, i) => ({ date: r.date, close: +(r.raw * f[i]).toFixed(4) }));
     writeLS(key, out);
