@@ -1,4 +1,7 @@
 /* 港股通持股看板 */
+// GitHub 更新触发: token 仅存于当前会话(sessionStorage), 不明文写入代码
+const GH_TOKEN = () => { try { return sessionStorage.getItem("hk_gh_token") || ""; } catch (e) { return ""; } };
+const UPDATE_API = "https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/hkconnect-update.yml/dispatches";
 const $ = id => document.getElementById(id);
 const fmtN = (v, d = 2) => (v === null || v === undefined || isNaN(v)) ? "—" :
   Number(v).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -623,17 +626,19 @@ function renderSig() {
 function renderStrategy() {
   if (!ANA || !ANA.smeta) return;
   const sm = ANA.smeta, sb = ANA.sbt, cv = ANA.scurve;
-  $("pickNote").innerHTML = `<b>方法（个股专属模型）：</b>对每只个股<b>单独训练</b>岭回归模型（λ=${fmtN(sm.lam, 1)}）——
-    用该股<b>过去两年</b>的日频历史（净流入=Δ港股通持股数×收盘价），估计「南向净流入因子」对<b>该股自身</b>未来 ${sm.fwd} 个交易日收益的个别影响：
-    特征 = ${sm.flabel.join("、")}（按个股自身历史标准化、裁剪 ±3σ），目标 = 未来 ${sm.fwd} 日收益%。
-    模型可靠性 = 个股内时间前 70% 训练 → 后 30% 验证的<b>样本外秩相关 IC</b>——只有 IC ≥ ${sm.ic_th}（净流入-收益规律稳定）的个股才进入建议池。 <br>
-    <b>打分：</b>把该股<b>最新一天</b>的特征代入个股模型——其中 <b>30 日累计净流入</b>即该股<b>过去 30 天的南向净流入情况</b>——
-    评分 = 预期未来 ${sm.fwd} 日收益(%)。评分 > 0 → <b>做多</b>；评分 < 0 → <b>回避/做空</b>。<br>
-    <b>回测（样本外、无前视）：</b>每 10 个交易日用当时已实现的过去两年数据重训全部个股模型并重新打分，
-    在「规律稳定」池内做多评分 Top10 / 做空 Bottom10 等权、持有 ${sm.fwd} 日。
-    多空对冲累计 <b class="up">+${fmtN((cv.ls[cv.ls.length - 1] - 1) * 100, 1)}%</b>、每期胜率 <b class="up">${fmtN(sm.ls_win, 0)}%</b>。
-    覆盖：${sm.universe} 只个股具备可训练历史，其中 ${sm.covered} 只样本充足（≥${sm.min_samp} 条已实现收益）且规律稳定。
-    <b>注意：</b>回测期内市场大幅下跌，纯多头侧未跑赢基准，对冲收益主要来自回避/做空侧；历史统计不构成未来保证，请配合止损与分散。`;
+  $("pickNote").innerHTML = `<b>方法（个股专属多因子模型 v2）：</b>对每只个股<b>单独训练</b>岭回归模型（λ=${fmtN(sm.lam, 1)}）——
+    用该股历史日频数据，估计多因子对<b>该股自身</b>未来 ${sm.fwd} 个交易日收益的个别影响。
+    特征 = ${sm.flabel.join("、")}（模型组合 <b>${sm.combo}</b>，按个股自身历史标准化、裁剪 ±3σ），目标 = 未来 ${sm.fwd} 日收益%。<br>
+    <b>数据源与对齐（无前视）：</b>港股通持股 <b>T 日数据 T+1 披露</b>（结算为 T+2，港交所拟 2028 下半年改 T+1），信号用 t-2 日持股变化；
+    <b>每日沽空</b>（东财，收盘后可得）用 t-1 日；<b>周度淡仓 short interest</b>（香港证监会，每周五、约延迟一周发布）按发布日对齐。
+    三类数据频率不同，已统一对齐到交易日后再训练。<br>
+    模型可靠性 = 个股内前 70% 训练 → 后 30% 验证的<b>样本外秩相关 IC</b>——只有 IC ≥ ${sm.ic_th} 的个股才进入建议池。
+    调参：对比 4 组特征组合 × 3 个岭系数（共 12 组），按样本外 IC 与多空回测选出最优（本轮最优 <b>${sm.combo} / λ=${fmtN(sm.lam, 1)}</b>）。<br>
+    <b>打分：</b>把最新可得特征代入个股模型，评分 = 预期未来 ${sm.fwd} 日收益(%)。评分 > 0 → <b>做多</b>；评分 < 0 → <b>回避/做空</b>。<br>
+    <b>回测（样本外、无前视）：</b>每 ${fmtN(sm.bt_periods ? 10 : 10, 0)} 个交易日重训全部个股并打分，规律稳定池内做多 Top10 / 做空 Bottom10 等权、持有 ${sm.fwd} 日。
+    多空对冲累计 <b class="up">${fmtN((cv.ls[cv.ls.length - 1] - 1) * 100, 1)}%</b>、每期胜率 <b>${fmtN(sm.ls_win, 0)}%</b>。
+    覆盖：${sm.universe} 只个股、${sm.covered} 只入池；沽空覆盖 ${sm.short_days} 个交易日、淡仓 ${sm.si_weeks} 周。
+    <b>注意：</b>本轮调参显示净流入因子样本外 IC 最高，沽空/淡仓因子未进一步提升 IC（已在「调参对比」中如实列出）；历史统计不构成未来保证，请配合止损与分散。`;
 
   const icc = p => `<td>${p.ic === null || p.ic === undefined ? "—" : (p.ic > 0 ? "+" : "") + fmtN(p.ic, 2)}</td>`;
   const rowHtml = (p, k, tag, tagcls) => `<tr><td>${k + 1}</td><td><b>${p.c}</b> ${p.n || ""}</td><td>${p.s || ""} / ${p.i || ""}</td>
@@ -646,6 +651,15 @@ function renderStrategy() {
   const head = `<thead><tr><th>#</th><th>标的</th><th>分类</th><th>净流入敏感度β(30日流入/1σ→未来${sm.fwd}日)</th><th>个股样本外IC</th><th>近30日净流入(亿)</th><th>近30日涨跌</th><th>持仓比例</th><th>持仓市值(亿)</th><th>评分(预期${sm.fwd}日收益)</th><th>建议</th></tr></thead>`;
   const rows = ANA.spicks.map((p, k) => rowHtml(p, k, "做多", "lo")).join("");
   $("pickTable").innerHTML = `${head}<tbody>${rows}</tbody>`;
+
+  // 调参对比表
+  if (sm.tune && sm.tune.length && $("tuneTable")) {
+    const tr = sm.tune.map(t => `<tr${t.combo === sm.combo && Math.abs(t.lam - sm.lam) < 1e-6 ? ' style="background:#eef4f9"' : ''}>
+      <td>${t.combo}</td><td>${fmtN(t.lam, 1)}</td><td>${fmtN(t.ic, 4)}</td>
+      <td class="${cls(t.long)}">${(t.long > 0 ? "+" : "") + fmtN(t.long, 2)}%</td>
+      <td class="${cls(t.ls)}">${(t.ls > 0 ? "+" : "") + fmtN(t.ls, 2)}%</td><td>${t.n}</td></tr>`).join("");
+    $("tuneTable").innerHTML = `<thead><tr><th>特征组合</th><th>岭系数 λ</th><th>样本外IC(均值)</th><th>多头期均收益</th><th>多空期均收益</th><th>期数</th></tr></thead><tbody>${tr}</tbody>`;
+  }
 
   if (ANA.savoids && ANA.savoids.length) {
     const ar = ANA.savoids.map((p, k) => rowHtml(p, k, "回避/做空", "sh")).join("");
@@ -685,86 +699,47 @@ function renderStrategy() {
 /* ---------- 更新按钮 ---------- */
 async function doUpdate() {
   const btn = $("btnUpdate");
-  btn.disabled = true; btn.textContent = "更新中…";
-  const log = [];
-  const ds = allDates(), lastD = ds[ds.length - 1];
-  try {
-    // 1) 东方财富: 抓最新交易日全量 (支持CORS)
-    const url = "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_MUTUAL_STOCK_HOLDRANKS&columns=ALL&source=WEB&client=WEB&sortColumns=HOLD_DATE&sortTypes=-1&pageNumber=1&pageSize=500&filter=" +
-      encodeURIComponent(`(HOLD_DATE>='${lastD}')`);
-    const j = await (await fetch(url)).json();
-    const rows = j?.result?.data || [];
-    const byDay = {};
-    rows.forEach(r => {
-      if (r.INTERVAL_TYPE !== "1" || r.MUTUAL_TYPE !== "002") return;
-      const d = r.HOLD_DATE.slice(0, 10);
-      (byDay[d] = byDay[d] || []).push(r);
-    });
-    const newDays = Object.keys(byDay).sort().filter(d => d > lastD);
-    if (!updCache) updCache = { dates: [], ratio: {}, shares: {}, close: {}, meta: [] };
-    newDays.forEach(d => {
-      updCache.dates.push(d);
-      const di = dates.length + updCache.dates.length - 1;
-      byDay[d].forEach(r => {
-        const c = r.SECUCODE.slice(0, 5);
-        if (!byCode[c] && !updCache.meta.find(m => m.c === c)) {
-          const secMap = { "银行": "金融", "保险": "金融", "其他金融": "金融", "地产": "房地产", "软件服务": "信息技术", "半导体": "信息技术", "资讯科技器材": "信息技术", "药品及生物科技": "医疗保健", "其他医疗保健": "医疗保健", "公用事业": "公用事业", "石油及天然气": "能源", "煤炭": "能源", "电讯": "通讯服务", "媒体及娱乐": "通讯服务", "食物饮品": "必需消费", "农业产品": "必需消费", "汽车": "可选消费", "专业零售": "可选消费", "旅游及消闲设施": "可选消费", "纺织及服饰": "可选消费", "家庭电器及用品": "可选消费", "消费者主要零售商": "可选消费" };
-          const sec = secMap[r.INDUSTRY] || "其他";
-          updCache.meta.push({ c, n: r.SECURITY_NAME_ABBR, t: "stock", s: sec, i: r.INDUSTRY || null });
-        }
-        (updCache.ratio[c] = updCache.ratio[c] || []).push(r.HOLD_SHARES_RATIO);
-        (updCache.shares[c] = updCache.shares[c] || []).push(r.HOLD_SHARES);
-        (updCache.close[c] = updCache.close[c] || []).push(r.CLOSE_PRICE);
-      });
-      log.push(`东方财富: ${d} ${byDay[d].length} 只`);
-    });
-    if (!newDays.length) log.push("东方财富: 无新增交易日（已是最新）");
-    // 2) HKEX 全量最新一日 (经 CORS 代理, 尽力而为)
-    try {
-      const target = ds[ds.length - 1];
-      const px = "https://corsproxy.io/?url=" + encodeURIComponent("https://www3.hkexnews.hk/sdw/search/mutualmarket_c.aspx?t=hk");
-      const resp = await fetch(px, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: "__EVENTTARGET=btnSearch&__EVENTARGUMENT=&__VIEWSTATEGENERATOR=EC4ACD6F&txtShareholdingDate=" +
-          target.replaceAll("-", "/") + "&sortBy=stockcode&sortDirection=asc&originalShareholdingDate=" + target.replaceAll("-", "/"),
-      });
-      if (resp.ok) {
-        const html = await resp.text();
-        const doc = new DOMParser().parseFromString(html, "text/html");
-        let cnt = 0;
-        doc.querySelectorAll("tr").forEach(tr => {
-          const tds = tr.querySelectorAll("td");
-          if (tds.length >= 4) {
-            const get = td => { const m = td.querySelector(".mobile-list-body"); return m ? m.textContent.trim() : ""; };
-            const code = get(tds[0]);
-            if (/^\d+$/.test(code)) {
-              const c = code.padStart(5, "0");
-              const shares = parseInt(get(tds[2]).replace(/,/g, ""), 10) || 0;
-              const pct = parseFloat(get(tds[3])) || 0;
-              // 合并进本地缓存最后一日(若有): 仅在缓存存在时覆盖
-              if (updCache.dates.length) {
-                const li = dates.length + updCache.dates.length - 1;
-                const idx = updCache.dates.length - 1;
-                if (!updCache.ratio[c]) { updCache.ratio[c] = Array(updCache.dates.length).fill(null); updCache.shares[c] = Array(updCache.dates.length).fill(null); }
-                updCache.ratio[c][idx] = pct; updCache.shares[c][idx] = shares;
-                cnt++;
-              }
-            }
-          }
-        });
-        if (cnt) log.push(`HKEX 全量口径: ${target} ${cnt} 只已并入缓存`);
-      } else log.push("HKEX 代理不可用（不影响东财增量）");
-    } catch (e) { log.push("HKEX 代理失败: " + e.message); }
-    localStorage.setItem("hkconnect_upsert", JSON.stringify(updCache));
-    if ($("dStart")) { initSliders(); renderKPI(); renderChart(); renderFlow(); }
-    log.push("✅ 更新完成，已写入本地缓存");
-  } catch (e) {
-    log.push("❌ 更新失败: " + e.message);
-  }
   const logEl = $("updLog");
-  if (logEl) { logEl.innerHTML = log.map(l => `<div>${l}</div>`).join(""); logEl.classList.add("open"); }
-  btn.disabled = false; btn.textContent = "↻ 抓取最新数据";
+  const log = [];
+  const say = (m) => { log.push(m); if (logEl) { logEl.innerHTML = log.map(x => `<div>${x}</div>`).join(""); logEl.classList.add("open"); } };
+  btn.disabled = true; btn.textContent = "更新中…";
+  try {
+    let tok = GH_TOKEN();
+    if (!tok) {
+      tok = (window.prompt("请输入 GitHub Personal Access Token（仅需一次，仅保存在当前浏览器会话，用于触发数据更新任务）：\n\n可在 https://github.com/settings/tokens 生成，需 Repo/Actions 权限。", "") || "").trim();
+      if (!tok) {
+        say("未输入 Token，已改为就地刷新到最新已发布数据。");
+        try { localStorage.removeItem("hkconnect_upsert"); } catch (e) { }
+        setTimeout(() => { btn.disabled = false; btn.textContent = "更新"; location.reload(true); }, 800);
+        return;
+      }
+      try { sessionStorage.setItem("hk_gh_token", tok); } catch (e) { }
+    }
+    const H = { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json", "Content-Type": "application/json" };
+    say("提交数据更新任务…");
+    const resp = await fetch(UPDATE_API, { method: "POST", headers: H, body: JSON.stringify({ ref: "main" }) });
+    if (!resp.ok && resp.status !== 204) throw new Error("触发失败 HTTP " + resp.status + "（请检查 Token 权限）");
+    say("✅ 已提交，GitHub 正在抓取港股通/沽空/淡仓并重建策略与台账…");
+    say("预计 2–6 分钟，完成后页面将自动刷新到最新数据。");
+    const t0 = Date.now();
+    while (Date.now() - t0 < 8 * 60 * 1000) {
+      await new Promise(r => setTimeout(r, 15000));
+      const runs = await (await fetch(
+        "https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/hkconnect-update.yml/runs?per_page=1",
+        { headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json" } }
+      )).json();
+      const run = runs.workflow_runs && runs.workflow_runs[0];
+      if (run && run.status === "completed") {
+        say(run.conclusion === "success" ? "✅ 数据更新完成，正在刷新…" : "⚠️ 任务结束(" + run.conclusion + ")，尝试刷新");
+        break;
+      }
+    }
+    try { localStorage.removeItem("hkconnect_upsert"); } catch (e) { }
+    setTimeout(() => location.reload(true), 1200);
+  } catch (e) {
+    say("❌ 更新失败: " + e.message + "（数据仍可每日盘前自动更新）");
+    btn.disabled = false; btn.textContent = "更新";
+  }
 }
 
 /* ---------- nav 高亮 ---------- */

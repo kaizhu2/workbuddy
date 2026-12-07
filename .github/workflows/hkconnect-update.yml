@@ -1,0 +1,57 @@
+name: hkconnect-update
+
+# 港股通持股看板数据更新: 抓港股通增量 + 每日沽空 + 周度淡仓 -> 重建数据/策略/台账 -> 推送
+# 前端「更新」按钮通过 workflow_dispatch 触发; 每日盘前定时兜底。
+on:
+  schedule:
+    - cron: "0 1 * * 1-5"   # 北京时间 09:00 (港股开盘前), 周一至周五
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hkconnect-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install --quiet numpy
+
+      - name: Fetch data (港股通/沽空/淡仓/价格, 增量)
+        working-directory: lockup/hkconnect
+        run: python3 tools/fetch_data.py all
+
+      - name: Build series/sector
+        working-directory: lockup/hkconnect
+        run: python3 tools/build_data.py
+
+      - name: Analyze (策略/回测/台账增量)
+        working-directory: lockup/hkconnect
+        run: python3 tools/analysis.py
+
+      - name: Commit and push
+        run: |
+          git config user.name "hkconnect-bot"
+          git config user.email "hkconnect-bot@users.noreply.github.com"
+          git add lockup/hkconnect/data lockup/hkconnect/tools
+          if git diff --cached --quiet; then
+            echo "无增量，跳过提交"
+          else
+            git commit -m "data(hkconnect): 港股通/沽空/淡仓增量更新 + 策略台账 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi

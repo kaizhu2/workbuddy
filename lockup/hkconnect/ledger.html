@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>港股通持股看板 · 实盘台账</title>
 <meta name="description" content="港股通实盘台账：个股净流入因子模型的开平仓记录、当前持仓与累计收益率。">
-<link rel="stylesheet" href="./style.css?v=10">
+<link rel="stylesheet" href="./style.css?v=11">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
 <script>window.echarts||document.write('<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.5.1/echarts.min.js"><\/script>')</script>
@@ -23,6 +23,7 @@
     </nav>
     <div class="sp"></div>
     <div class="hdmeta" id="hdmeta"></div>
+    <button class="btn" id="btnUpdate">更新</button>
   </div>
 </header>
 
@@ -60,8 +61,40 @@ const $ = s => document.querySelector(s);
 const fmtN = (v, d = 2) => (v === null || v === undefined || isNaN(v)) ? "—" : (+v).toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
 const sgn = (v, d = 2) => (v > 0 ? "+" : "") + fmtN(v, d);
+const GH_TOKEN = () => { try { return sessionStorage.getItem("hk_gh_token") || ""; } catch (e) { return ""; } };
+const UPDATE_API = "https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/hkconnect-update.yml/dispatches";
+async function doUpdate() {
+  const btn = $("#btnUpdate"); if (!btn) return;
+  btn.disabled = true; btn.textContent = "更新中…";
+  const nb = $("#noteBox");
+  const say = m => { if (nb) nb.innerHTML = m; };
+  try {
+    let tok = GH_TOKEN();
+    if (!tok) {
+      tok = (window.prompt("请输入 GitHub Personal Access Token（仅需一次，仅保存在当前浏览器会话）：", "") || "").trim();
+      if (!tok) { say("未输入 Token，已就地刷新到最新数据。"); setTimeout(()=>location.reload(true),800); return; }
+      try { sessionStorage.setItem("hk_gh_token", tok); } catch (e) { }
+    }
+    say("提交数据更新任务…");
+    const r = await fetch(UPDATE_API, { method: "POST",
+      headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json", "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main" }) });
+    if (!r.ok && r.status !== 204) throw new Error("触发失败 HTTP " + r.status);
+    say("✅ 已提交，正在抓取港股通/沽空/淡仓并重建策略与台账…约 2–6 分钟后自动刷新。");
+    const t0 = Date.now();
+    while (Date.now() - t0 < 8 * 60 * 1000) {
+      await new Promise(z => setTimeout(z, 15000));
+      const runs = await (await fetch("https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/hkconnect-update.yml/runs?per_page=1",
+        { headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json" } })).json();
+      const run = runs.workflow_runs && runs.workflow_runs[0];
+      if (run && run.status === "completed") break;
+    }
+    setTimeout(() => location.reload(true), 1200);
+  } catch (e) { say("❌ 更新失败: " + e.message); btn.disabled = false; btn.textContent = "更新"; }
+}
 
 (async function main() {
+  const btnU = $("#btnUpdate"); if (btnU) btnU.onclick = doUpdate;
   let ANA;
   try { ANA = await (await fetch("data/analysis.json")).json(); } catch (e) { $("#noteBox").textContent = "数据加载失败: " + e.message; return; }
   const L = ANA.ledger;
