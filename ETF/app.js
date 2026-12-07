@@ -501,7 +501,8 @@
       rows.sort(function(a,b){return b.flow - a.flow;});
       var isSt = function(c){ return ST_CODES.indexOf(c) >= 0; };
       var avgOf = {};                                     // code -> 该 ETF 近 20 日日均资金流
-      (ST.codes||[]).forEach(function(x){ avgOf[x.code] = x.flow20avg; });
+      C.forEach(function(c){ (c.funds||[]).forEach(function(f){ avgOf[f.code] = f.flow20avg; }); });
+      (ST.codes||[]).forEach(function(x){ if (avgOf[x.code]===undefined) avgOf[x.code] = x.flow20avg; });
       var body = rows.map(function(r){
         var w = Math.max(3, Math.round(Math.abs(r.flow)/maxAbs*100));
         var bar = '<span class="fbar" style="width:'+w+'%;max-width:110px;background:'+(r.flow>=0?'rgba(200,50,43,.75)':'rgba(31,138,95,.75)')+'"></span>';
