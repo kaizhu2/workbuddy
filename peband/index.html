@@ -286,13 +286,13 @@
 
       <h3>数据来源</h3>
       <p><b>行情</b>：腾讯 <code>qt.gtimg.cn</code>，A 股 / 港股 / 美股 / 指数同一接口，60 秒刷新一次。<br/>
-      <b>日线 / 周线</b>：腾讯 <code>kline/kline</code>，最长 10 年<b>不复权</b>收盘价——估值倍数必须用不复权价配当时的每股基本面，复权价会把历史倍数压低。
-      单次最多 2000 根，10 年日线自动往前翻页补取。<br/>
-      <b>拆股 / 合股修正</b>：港股的腾讯前复权接口返回完整逐日数据，用「前复权 ÷ 不复权」的比值识别拆股台阶；
-      美股的前复权接口只返回首末两个锚点、没有逐日数据，改用跳变检测——不复权价在拆股日会留下一个接近 1/N 的干净台阶
-      （N 为 2/3/4/5/10/20 等常见比例），把更早的价格统一换算到当前股本口径，与「净利 ÷ 当前股数」的每股基本面匹配。
-      对比率有歧义的标的（如特斯拉 2020 年 5:1 拆股当天涨 12%，0.225 同时接近 1/4 与 1/5）内置权威拆股事件表精确指定因子。
-      修正前 NVDA 2024 拆股前 PE 一度显示 400x、GOOGL 2022 拆股前 460x 的假值，修正后整条序列连续、当前 PE 与 TradingView 下财年共识一致。<br/>
+      <b>日线 / 周线</b>：A 股 / 港股 / 指数用腾讯 <code>kline/kline</code>，最长 10 年收盘价，单次最多 2000 根、自动往前翻页补取。<br/>
+      <b>拆股 / 合股修正（不猜比例）</b>：复权因子直接取自数据商的权威记录，不从价格跳变反推、也不用事件表硬编码。
+      <br/>· <b>美股</b>：东方财富<b>后复权</b>（<code>fqt=2</code>）序列，按最新点归一化到实时价。后复权从上市首日起逐段累乘，
+      没有「折算到当前」的累积误差（东财前复权 <code>fqt=1</code> 在 AVGO 2016 年重组等复杂情形会把早期价格算成 0.1 美元这类脏值），
+      因此改用后复权。复权已把拆股 / 合股 / 分红还原到当前股本口径，价格序列天然连续，与「净利 ÷ 当前股数」的每股口径一致。
+      <br/>· <b>港股</b>：腾讯前复权接口返回完整逐日数据，用「前复权 ÷ 不复权」的比值还原拆股台阶。
+      早期版本靠价格跳变猜 1/N 比例，NVDA 2024 拆股前 PE 一度显示 400x、GOOGL 2022 拆股前 460x 的假值；现全部改为权威复权数据，整条序列连续、当前 PE 与 TradingView 下财年共识一致。<br/>
       <b>美股代码别名</b>：<code>BRK</code> / <code>BRKB</code> / <code>BRK-B</code> / <code>BRK/B</code> 统一识别为 <code>BRK.B</code>（B 股，默认），
       <code>BRKA</code> / <code>BRK-A</code> / <code>BRK/A</code> 识别为 <code>BRK.A</code>（A 股），其余大小写、<code>/</code> 与 <code>.</code> 写法自动归一化。<br/>
       <b>A 股估值</b>：东方财富 <code>RPT_VALUEANALYSIS_DET</code>，交易所口径的<b>日频</b> PE_TTM / PB_MRQ / PS_TTM（序列自 2018 年起）。<br/>
@@ -405,9 +405,9 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261206c"></script>
-<script src="app.js?v=20261206c"></script>
-<script src="theme.js?v=20261206c"></script>
+<script src="live.js?v=20261206d"></script>
+<script src="app.js?v=20261206d"></script>
+<script src="theme.js?v=20261206d"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>

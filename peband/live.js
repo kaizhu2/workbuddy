@@ -24,6 +24,7 @@ const Live = (() => {
   const TXQ = 'https://qt.gtimg.cn/q=';
   const KL = 'https://web.ifzq.gtimg.cn/appstock/app/kline/kline';
   const EM = 'https://datacenter-web.eastmoney.com/api/data/v1/get';
+  const EM_KLINE = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
   const TV = 'https://scanner.tradingview.com/';
   const FX_URL = 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY,HKD';
 
@@ -251,80 +252,99 @@ const Live = (() => {
   }
 
   /**
-   * 历史价格：不复权价 + 拆股修正。
-   * 财报里的每股数据是按最新股本重述过的，价格也必须换到同一股本口径，
-   * 否则苹果 2020 年 4:1 拆股会在图上留下 75% 的断崖。
-   * 用「前复权 ÷ 不复权」的比值找 15% 以上的跳变：拆股是大跳，分红是几个点的小步长，
-   * 只把大跳计入修正因子——既修掉拆股，又不会像直接用前复权那样把分红也扣掉。
+   * 美股代码 → 东方财富 secid（市场号.代码）。
+   * 东财用 105=NASDAQ / 106=NYSE / 107=AMEX；BRK.B 这类带点代码在东财用下划线 BRK_B。
+   * 交易所从腾讯行情的 tvTicker 后缀推断（OQ→NASDAQ, N→NYSE, AM→AMEX）。
+   */
+  function emSecid(sym, q) {
+    const t = (q && q.tvTicker) || '';
+    const mm = t.match(/^[A-Z.\-]+\.([A-Z]{1,2})$/);
+    const ex = mm ? mm[1] : '';
+    const mkt = ex === 'N' ? 106 : ex === 'AM' ? 107 : 105;   // OQ/未知默认 NASDAQ
+    const code = sym.code.replace(/\./g, '_');
+    return mkt + '.' + code;
+  }
+
+  /**
+   * 东方财富「后复权」（fqt=2）日线/周线，再归一化到当前价。
+   *
+   * 为什么用后复权而不是前复权（fqt=1）：前复权把全部历史逐段折算到当前股本，
+   * 长历史 + 复杂公司重组（如 AVGO 2016  Avago→Broadcom）时东财的累积因子会算错，
+   * 出现 0.1 美元这类脏数据；后复权从上市首日起逐段累乘，没有"折算到当前"的
+   * 累积误差，序列始终连续。
+   *
+   * 复权因子完全来自数据商记录的拆股 / 合股 / 分红事实，零猜测、零事件表。
+   * 归一化：前复权价(t) = 后复权价(t) ÷ 后复权价(最新) × 当前真实价 q.price，
+   * 使最新点严格等于实时价、历史点换算到当前股本口径，与「净利 ÷ 当前股数」
+   * 的每股口径一致。单次最多 2000 根，用 end 日期往前翻页；限流时退避重试。
+   */
+  async function emKline(sym, q, period, count) {
+    const secid = emSecid(sym, q);
+    const klt = period === 'week' ? 102 : 101;
+    const all = [];
+    let end = '20500101';   // 未来日期＝取最新一批；东财不接受空 end（会返回 rc=102）
+    for (let guard = 0; guard < 4 && all.length < count; guard++) {
+      const take = Math.min(2000, count - all.length);
+      let arr = null;
+      // 东财对密集请求会临时限流：最多 4 次退避重试后放弃该页
+      for (let attempt = 0; attempt < 4 && !arr; attempt++) {
+        const u = `${EM_KLINE}?secid=${secid}&klt=${klt}&fqt=2&fields1=f1,f2,f3&fields2=f51,f53&lmt=${take}&end=${end}`;
+        try {
+          const j = await getJSON(u, {}, 15000);
+          const kl = (j && j.data && j.data.klines) || [];
+          const rows = kl.map(x => { const p = String(x).split(','); return { date: p[0], close: parseFloat(p[1]) }; })
+            .filter(x => x.date && isFinite(x.close) && x.close > 0);
+          if (rows.length) arr = rows;
+        } catch (e) { /* 限流/超时，下面的退避后重试 */ }
+        if (!arr) await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+      }
+      if (!arr || !arr.length) break;
+      all.unshift(...arr);
+      if (arr.length < take) break;          // 已到最早，无需再翻
+      end = arr[0].date.replace(/-/g, '');   // 下一页以本页最早日期为 end
+    }
+    const seen = new Set();
+    const uniq = all.filter(r => (seen.has(r.date) ? false : (seen.add(r.date), true))).slice(-count);
+    if (!uniq.length) return uniq;
+    // 后复权 → 当前股本口径：以后复权序列最新点为锚，缩放到实时价。
+    // q.price 可能缺失（停牌等），此时用后复权最新点自身作为相对价格。
+    const anchor = uniq[uniq.length - 1].close;
+    const px = (q && q.price > 0) ? q.price : anchor;
+    const k = px / anchor;
+    return uniq.map(r => ({ date: r.date, close: +(r.close * k).toFixed(4) }));
+  }
+
+  /**
+   * 历史价格：
+   *  · 美股个股 → 东方财富后复权价（fqt=2）归一化到当前价，权威复权、价格连续、零猜测；
+   *  · 港股 → 腾讯 qfq 接口返回完整逐日数据，用「前复权 ÷ 不复权」比值检测拆股；
+   *  · A 股个股 → 走 valA 估值链，这里不返回；A 股指数 → 腾讯不复权（指数无拆股）。
    */
   async function history(sym, q, freq, years) {
     if (sym.mkt === 'A' && sym.kind !== 'index') return [];
     const period = freq === 'w' ? 'week' : 'day';
     const count = Math.ceil(((years || 5) + 0.6) * (freq === 'w' ? 52 : 250));
     const k = klKey(sym, q);
-    const key = `pb.k4.${k}.${period}.${years || 5}`;
+    const key = `pb.k5.${k}.${period}.${years || 5}`;   // k5：美股改用东财权威前复权价
     const hit = readLS(key, TTL.hist);
     if (hit && hit.length) return hit;
 
-    const [raw, adj] = await Promise.all([
-      kline(sym, q, period, count, ''),
-      kline(sym, q, period, count, 'qfq').catch(() => []),
-    ]);
-    if (!raw.length) throw new Error('无' + (period === 'day' ? '日线' : '周线') + '数据');
-
-    const adjBy = new Map(adj.map(x => [x.date, x.close]));
-    const rows = raw.map(x => ({ date: x.date, raw: x.close, adj: adjBy.get(x.date) || null }));
-    const f = new Array(rows.length).fill(1);
-    if (sym.mkt === 'US') {
-      /**
-       * 美股的腾讯前复权接口（usfqkline）只返回首末两个锚点，拿不到逐日 qfq，
-       * 上面那套「qfq ÷ 不复权」的比值法在这里等于没有，拆股日的 1:10 / 1:20
-       * 断层会原样留在价格里，配合「净利 ÷ 当前股数」的每股口径，把历史 PE 放大
-       * 10~20 倍（NVDA 2024 前 400x、GOOGL 2022 前 460x 的假值）。
-       *
-       * 改用跳变检测：不复权价格在拆股当日会留下一个干净的整数比台阶（1/N 或 N，
-       * N∈{2,3,4,5,10,20,...}），而真实单日涨跌极少超过 ±40%。从最新往最早扫描，
-       * 每遇一个接近 1/N 或 N 的台阶就把更早的价格乘上该因子，统一换算到当前股本口径；
-       * 用 8% 容差包住拆股当天的正常涨跌，同时不会把 3:2 拆股（0.67）这类小比例误判。
-       * 只有在能匹配到标准比例时才修正，避免把偶发的单日暴跌当成拆股。
-       */
-      const SPLITS = [2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30, 40, 50, 100];
-      // 已知拆股事件表：跳变比率在 4:1 / 5:1 之间歧义时（如 TSLA 2020-08-31 当日 +12%，
-      // 0.225 同时接近 1/4 与 1/5），用权威事件日期精确指定因子，避免缩放错 25%。
-      // 键为「代码|生效日」，值为新:旧股数比（5 表示 5:1 拆股，1/10 表示 1:10 合股）。
-      const KNOWN = {
-        'TSLA|2020-08-31': 5, 'TSLA|2022-08-25': 3,
-        'NVDA|2021-07-20': 4, 'NVDA|2024-06-10': 10,
-        'AAPL|2020-08-31': 4, 'GOOGL|2022-07-18': 20, 'GOOG|2022-07-18': 20,
-        'AMZN|2022-06-06': 20, 'AVGO|2024-07-15': 10,
-        'SHOP|2022-06-06': 10, 'CMG|2024-06-26': 50,
-      };
-      let acc = 1;
-      for (let i = rows.length - 1; i > 0; i--) {
-        const prev = rows[i - 1].raw, cur = rows[i].raw;
-        if (prev && cur) {
-          const r = cur / prev;
-          if (r < 0.62 || r > 1.65) {
-            const known = KNOWN[sym.code + '|' + rows[i].date];
-            let factor = known ? 1 / known : null;
-            if (!factor) {
-              // 拆股当天股价本身会涨跌，r = (1/N) × (1+当日涨跌)，偏离 1/N 可达 ±25%。
-              // 取 log(r×N) 最接近 0 的 N 作为拆股倍率。
-              let best = Infinity;
-              for (const n of SPLITS) {
-                for (const cand of [1 / n, n]) {
-                  const dev = Math.abs(Math.log(r / cand));
-                  if (dev <= 0.25 && dev < best) { best = dev; factor = cand; }
-                }
-              }
-            }
-            if (factor) acc *= factor;
-          }
-        }
-        f[i - 1] = acc;
-      }
+    let out;
+    if (sym.mkt === 'US' && sym.kind !== 'index') {
+      // 美股个股：东财 fqt=1 前复权价，拆股/合股/分红已在数据源层面还原到当前股本口径，
+      // 价格序列天然连续，与「净利 ÷ 当前股数」的每股口径一致，无需任何比例猜测。
+      out = await emKline(sym, q, period, count);
+      if (!out.length) throw new Error('无' + (period === 'day' ? '日线' : '周线') + '数据');
     } else {
-      // 港股 qfq 接口返回完整逐日数据：沿用「前复权 ÷ 不复权」比值检测拆股
+      // 港股 / 美股指数：腾讯 qfq 接口返回完整逐日数据，沿用「前复权 ÷ 不复权」比值检测拆股
+      const [raw, adj] = await Promise.all([
+        kline(sym, q, period, count, ''),
+        kline(sym, q, period, count, 'qfq').catch(() => []),
+      ]);
+      if (!raw.length) throw new Error('无' + (period === 'day' ? '日线' : '周线') + '数据');
+      const adjBy = new Map(adj.map(x => [x.date, x.close]));
+      const rows = raw.map(x => ({ date: x.date, raw: x.close, adj: adjBy.get(x.date) || null }));
+      const f = new Array(rows.length).fill(1);
       let acc = 1;
       for (let i = rows.length - 1; i >= 0; i--) {
         if (i < rows.length - 1) {
@@ -336,8 +356,8 @@ const Live = (() => {
         }
         f[i] = acc;
       }
+      out = rows.map((r, i) => ({ date: r.date, close: +(r.raw * f[i]).toFixed(4) }));
     }
-    const out = rows.map((r, i) => ({ date: r.date, close: +(r.raw * f[i]).toFixed(4) }));
     writeLS(key, out);
     return out;
   }
