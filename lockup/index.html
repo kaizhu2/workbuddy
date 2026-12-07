@@ -33,6 +33,29 @@
     <div class="live" id="live"></div>
   </div>
 
+  <section id="stock">
+    <div class="sh"><span class="en">00 / Stock Lookup</span><h2>个股解禁时间表 · 输入代码生成</h2><div class="line"></div></div>
+    <p class="sub">输入 <b>A股 6 位代码</b>（300750）、<b>港股 5 位代码</b>（00700）或 <b>美股代码</b>（AAPL），也可直接搜名称。生成该标的<b>全部解禁批次</b>：<b class="up">未来解禁红色高亮</b>、<b>历史解禁灰显</b>，走势图用<b>虚线</b>标注每个解禁时点，一眼看清「之前 / 之后」。</p>
+    <div class="panel pad sk-panel">
+      <div class="sk-bar">
+        <div class="sk-field">
+          <svg class="ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.6"></circle><path d="M10.5 10.5 14 14" stroke-linecap="round"></path></svg>
+          <input id="skInput" type="text" placeholder="输入代码或名称：300750 / 00700 / AAPL" autocomplete="off" spellcheck="false">
+          <div class="sk-suggest" id="skSuggest"></div>
+        </div>
+        <button class="btn sk-btn" id="skBtn">生成时间表</button>
+      </div>
+      <div class="sk-quick"><span>快捷：</span>
+        <button class="chip sm" data-sk="688795">688795 摩尔线程</button>
+        <button class="chip sm" data-sk="301516">301516 中远通</button>
+        <button class="chip sm" data-sk="300750">300750 宁德时代</button>
+        <button class="chip sm" data-sk="02659">02659 宝济药业-B</button>
+        <button class="chip sm" data-sk="SPCX">SPCX SpaceX</button>
+      </div>
+      <div id="skOut" class="sk-out"></div>
+    </div>
+  </section>
+
   <section id="week">
     <div class="sh"><span class="en">01 / Next 7 Days</span><h2>未来一周解禁 · 高亮预警</h2><div class="line"></div></div>
     <p class="sub">以下为 <b id="weekRange">—</b> 内解禁的标的，<b class="up">红色底纹为 7 天内解禁</b>。剩余天数每天自动刷新，无需手动更新数据。</p>
@@ -156,6 +179,14 @@
         </div>
       </div>
       <div class="panel pad">
+        <p class="ptitle">个股代码查询 · 全量解禁时间表</p>
+        <div class="prose" style="margin-top:6px">
+          <p><b>覆盖：</b>A股全市场 <b id="mA"></b> 只（2022–2029 共 <b id="mAE"></b> 批）、港股通 <b id="mHK"></b> 只近年上市标的、美股近年 IPO <b id="mUS"></b> 只。输入代码或名称即可生成该股历史＋未来全部批次。</p>
+          <p><b>股东名称：</b>港股逐户名单来自港交所披露易《配发结果公告》「禁售承諾」章节；A股为交易所口径的<b>股东类别与户数</b>（逐户名单见公司《限售股上市流通公告》）；美股为公开披露的内部人 / Pre-IPO 股东。</p>
+          <p><b>视觉与口径：</b>未来批次红色高亮、历史批次灰显；走势图虚线＝解禁日（<b class="up">红＝未来</b>、灰＝历史）。A股市值为交易所精确值，港美股为解禁股数×解禁日前收盘价，未来批次按现价估算（标 ≈）。</p>
+        </div>
+      </div>
+      <div class="panel pad">
         <p class="ptitle">更新机制（增量 + 缓存）</p>
         <div class="prose" style="margin-top:6px">
           <p><b>页面侧：</b>每次打开自动拉取最新 <code>lockup-data.json</code>（浏览器缓存 5 分钟 + localStorage 兜底）；<b>剩余天数/倒计时由本地日期每天自动重算</b>，不点更新也会每天刷新。</p>
@@ -172,6 +203,7 @@
         <h4>口径速查</h4>
         <p><b>一周内解禁：</b>今天 → 今天+7 天，页面顶部高亮区。<b>2 个月：</b>今天 → 今天+60 天，下方日历表全部列出。</p>
         <p><b>过去一个月复盘：</b>今天−31 天 → 今天的已解禁标的，附「解禁前一交易日收盘→最新收盘」涨跌幅（含解禁当日）与近 45 个交易日收盘走势（金色虚线＝解禁日）。</p>
+        <p><b>个股查询：</b>页面顶部输入 A股 / 港股 / 美股代码，生成该股历史＋未来全部解禁批次表与带虚线解禁时点的走势图。</p>
         <p><b>倒计时：</b>以访问设备本地日期计算，跨天自动更新；<b>T+0</b> 显示「今日解禁」。</p>
         <p><b>市值口径：</b>A股解禁市值为人民币；港股为港元（按 H 股价格×解禁股数）；美股为美元。图表折算人民币仅为量级参考。</p>
         <p><b>数据源：</b>东方财富限售解禁明细 · 深交所港股通名单 · 东财港股 F10 · 腾讯财经行情 · stockanalysis.com · 招股书/上市公告人工校准。</p>
@@ -186,6 +218,11 @@
 </div>
 
 <script src="./app.js"></script>
+<script>
+const m={a:4108,ae:14240,hk:259,us:6};
+for(const k in m){const e=document.getElementById("m"+k.toUpperCase());if(e)e.textContent=m[k].toLocaleString("zh-CN")}
+</script>
+<script src="./stock.js"></script>
 <script src="../nav-edit.js" defer></script>
 <script src="../header.js"></script>
 <script>

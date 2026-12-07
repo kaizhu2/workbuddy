@@ -1,0 +1,583 @@
+/* 个股解禁时间表 · stock.js
+   输入 A股 / 港股 / 美股代码 → 生成该股全部解禁批次(历史+未来) + 走势图标线 */
+(function () {
+  "use strict";
+  const DAY = 86400000;
+  const FX = { hk: 0.92, us: 7.10 };
+  const CUR = { a: "¥", hk: "HK$", us: "$" };
+  const MKT_NAME = { a: "A股", hk: "港股", us: "美股" };
+  const LS_LAST = "lockup_stock_last";
+  const HOLDER_HINT = {
+    ipo_holder: "首发前股东（控股股东/实控人及一致行动人）",
+    ipo_corner: "战略投资者（战配基金/保荐跟投）",
+    pe_place: "定增获配机构（PE/公募/保险）",
+    incentive: "激励对象（董监高/核心员工）",
+    extend: "追加承诺方",
+    mixed: "多类限售股东",
+    other: "限售股东"
+  };
+  const CAT_CLS = { ipo_corner: "corner", ipo_holder: "holder", pe_place: "place", incentive: "incentive" };
+
+  const $ = (id) => document.getElementById(id);
+  let IDX = null, LIB = {}, cur = null, chart = null, KL = null, seq = 0, busy = false;
+
+  /* ---------- utils ---------- */
+  const pad = (n) => String(n).padStart(2, "0");
+  function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function today() { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function tISO() { return iso(today()); }
+  function dnum(s) { return new Date(s + "T00:00:00"); }
+  function days(s) { return Math.round((dnum(s) - today()) / DAY); }
+  function addDays(s, n) { const d = dnum(s); d.setDate(d.getDate() + n); return iso(d); }
+  function fmt(n, d) { if (n == null || isNaN(n)) return "—"; return Number(n).toLocaleString("zh-CN", { maximumFractionDigits: d == null ? 1 : d }); }
+  function yi(wan, mkt) { return wan == null ? "—" : CUR[mkt] + fmt(wan / 10000, wan / 10000 >= 100 ? 0 : 2) + "亿"; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  /* ---------- JSONP ---------- */
+  function jsonp(url, param, timeout) {
+    return new Promise((res, rej) => {
+      const v = "__skjp" + (++seq);
+      const s = document.createElement("script");
+      const t = setTimeout(() => { done(); rej(new Error("timeout")); }, timeout || 14000);
+      function done() { clearTimeout(t); s.remove(); try { delete window[v]; } catch (e) { window[v] = undefined; } }
+      s.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + param + "=" + v;
+      s.onload = () => { const d = window[v]; done(); d ? res(d) : rej(new Error("empty")); };
+      s.onerror = () => { done(); rej(new Error("net")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function jsonpVar(url, varName, timeout) {
+    return new Promise((res, rej) => {
+      const s = document.createElement("script");
+      const t = setTimeout(() => { done(); rej(new Error("timeout")); }, timeout || 12000);
+      function done() { clearTimeout(t); s.remove(); }
+      s.src = url;
+      s.onload = () => { const d = window[varName]; done(); d ? res(d) : rej(new Error("empty")); };
+      s.onerror = () => { done(); rej(new Error("net")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  /* ---------- index & library ---------- */
+  async function loadIndex() {
+    if (IDX) return IDX;
+    const r = await fetch("./data/stock/index.json", { cache: "force-cache" });
+    IDX = await r.json();
+    return IDX;
+  }
+  function allRows() {
+    if (!IDX) return [];
+    return [].concat(IDX.a || [], IDX.hk || [], IDX.us || []);
+  }
+  async function loadLib(m) {
+    if (LIB[m]) return LIB[m];
+    const r = await fetch("./data/stock/" + m + ".json", { cache: "force-cache" });
+    LIB[m] = await r.json();
+    return LIB[m];
+  }
+
+  function normCode(q) {
+    return String(q || "").trim().toUpperCase().replace(/\s+/g, "")
+      .replace(/^(SH|SZ|BJ|HK|US)[.:]?/, (m) => m.replace(/[.:]/g, ""))
+      .replace(/\.(SH|SZ|BJ|HK|US)$/, "");
+  }
+  function detectMarket(c) {
+    if (/^\d{6}$/.test(c)) return "a";
+    if (/^\d{1,5}$/.test(c)) return "hk";
+    if (/^[A-Z][A-Z.\-]{0,6}$/.test(c)) return "us";
+    return null;
+  }
+  function padHK(c) { return /^\d{1,5}$/.test(c) ? c.padStart(5, "0") : c; }
+
+  function findExact(c) {
+    const rows = allRows();
+    const mk = detectMarket(c);
+    if (mk === "hk") c = padHK(c);
+    for (const r of rows) if (r[0] === c && (!mk || r[2] === mk)) return r;
+    for (const r of rows) if (r[0] === c) return r;
+    return null;
+  }
+  function suggest(q, limit) {
+    q = q.trim();
+    if (!q) return [];
+    const c = normCode(q).toUpperCase();
+    const rows = allRows();
+    const scored = [];
+    for (const r of rows) {
+      const [code, name, mk] = r;
+      let s = 0;
+      if (code === c || (mk === "hk" && code === padHK(c))) s = 100;
+      else if (code.indexOf(c) === 0) s = 80 - code.length;
+      else if (name.indexOf(q) === 0) s = 70;
+      else if (name.indexOf(q) > 0) s = 50;
+      else if (c.length >= 2 && code.indexOf(c) > 0) s = 30;
+      if (s > 0) scored.push([s, r]);
+    }
+    scored.sort((a, b) => b[0] - a[0] || (b[1][3] || 0) - (a[1][3] || 0));
+    return scored.slice(0, limit || 8).map((x) => x[1]);
+  }
+
+  /* ---------- 行情(K线) ---------- */
+  const KL_HOSTS = [
+    "https://ifzq.gtimg.cn/appstock/app/{ep}/get?param={p}",
+    "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/{ep}/get?param={p}",
+    "https://web.ifzq.gtimg.cn/appstock/app/{ep}/get?param={p}"
+  ];
+  async function getJSON(url) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal });
+      if (!r.ok) throw new Error("http " + r.status);
+      const txt = await r.text();
+      return JSON.parse(txt.replace(/^[^\{]*/, ""));
+    } finally { clearTimeout(t); }
+  }
+  async function qqKline(ep, param) {
+    for (const h of KL_HOSTS) {
+      const url = h.replace("{ep}", ep).replace("{p}", encodeURIComponent(param));
+      try {
+        const d = await getJSON(url);
+        if (d && d.code === 0) return d;
+      } catch (e) { /* next host */ }
+      try {
+        const d = await jsonp(url, "_var", 10000);
+        if (d && d.code === 0) return d;
+      } catch (e) { /* next host */ }
+    }
+    return null;
+  }
+  async function sinaKline(mkt, code) {
+    try {
+      if (mkt === "a") {
+        const p = code[0] === "6" ? "sh" : (code[0] === "4" || code[0] === "8" ? "bj" : "sz");
+        const v = "__skSina" + (++seq);
+        const arr = await jsonpVar("https://money.finance.sina.com.cn/quotes_service/api/jsonp_v2.php/var%20" + v +
+          "=/CN_MarketData.getKLineData?symbol=" + p + code + "&scale=240&ma=no&datalen=1600", v);
+        try { delete window[v]; } catch (e) { }
+        return (arr || []).map((r) => [r.day, +r.close]).filter((r) => isFinite(r[1]));
+      }
+      if (mkt === "us") {
+        const arr = await getJSON("https://stock.finance.sina.com.cn/usstock/api/json_v2.php/US_MinKService.getDailyK?symbol=" + code + "&___qn=3");
+        return (arr || []).map((r) => [r.d, +r.c]).filter((r) => isFinite(r[1]));
+      }
+    } catch (e) { }
+    return null;
+  }
+  async function kline(mkt, code) {
+    const key = mkt + ":" + code;
+    if (KL && KL[key]) return KL[key];
+    let rows = null;
+    if (mkt === "us") {
+      for (const suf of [".OQ", ".N", ".A"]) {
+        const d = await qqKline("usfqkline", "us" + code + suf + ",day,,,640,qfq");
+        if (d) { rows = pickRows(d, "us" + code + suf); if (rows && rows.length) break; }
+      }
+    } else {
+      const sym = mkt === "a" ? (code[0] === "6" ? "sh" : (code[0] === "4" || code[0] === "8" ? "bj" : "sz")) + code : "hk" + code;
+      if (mkt === "a") rows = await sinaKline("a", code);
+      if (!rows || !rows.length) {
+        const d = await qqKline("fqkline", sym + ",day,,,1500,qfq");
+        if (d) rows = pickRows(d, sym);
+      }
+    }
+    if (!rows || !rows.length) rows = await sinaKline(mkt, code);
+    KL = KL || {}; KL[key] = rows && rows.length ? rows : null;
+    return KL[key];
+  }
+  function pickRows(d, sym) {
+    const o = d && d.data && d.data[sym];
+    if (!o) return null;
+    const arr = o.qfqday || o.day || [];
+    return arr.map((r) => [r[0], +r[2]]).filter((r) => isFinite(r[1]));
+  }
+
+  /* ---------- 事件模型 ---------- */
+  function evFromArr(a, mkt) {
+    return {
+      date: a[0], cat: a[1], key: a[2] || "other",
+      sharesWan: a[3], ratio: a[4], mcapWan: a[5], price: a[6],
+      holders: Array.isArray(a[8]) ? a[8] : [], holderNum: a[7] || 0,
+      src: a[9] || "", est: !!a[10], mkt: mkt
+    };
+  }
+  function holderText(e) {
+    if (e.holders && e.holders.length) {
+      const h = e.holders.slice(0, 3).join("、");
+      return h + (e.holders.length > 3 ? " 等" + e.holders.length + "名" : "");
+    }
+    const base = HOLDER_HINT[e.key] || HOLDER_HINT.other;
+    return base + (e.holderNum > 1 ? " · " + e.holderNum + "户" : "");
+  }
+
+  /* ---------- 在线兜底: A股任意代码 ---------- */
+  async function fetchAOnline(code) {
+    const filt = encodeURIComponent('(SECURITY_CODE="' + code + '")');
+    const url = "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LIFT_STAGE&columns=ALL" +
+      "&pageNumber=1&pageSize=200&sortColumns=FREE_DATE&sortTypes=1&source=WEB&client=WEB&filter=" + filt;
+    const d = await jsonp(url, "callback");
+    const rows = (d && d.result && d.result.data) || [];
+    if (!rows.length) return null;
+    const TYPE_MAP = {
+      "首发原股东限售股份": ["首发原股东限售（控股股东/实控人及一致行动人）", "ipo_holder"],
+      "首发战略配售股份": ["首发战略配售（战配基金/保荐跟投）", "ipo_corner"],
+      "首发机构配售股份": ["首发机构配售", "ipo_corner"],
+      "定向增发机构配售股份": ["定向增发机构配售（PE/机构）", "pe_place"],
+      "股权激励限售股份": ["股权激励限售", "incentive"],
+      "追加承诺限售股份上市流通": ["追加承诺限售", "extend"]
+    };
+    const evs = rows.map((r) => {
+      const typ = r.FREE_SHARES_TYPE || "其他";
+      const m = TYPE_MAP[typ] || [typ.replace(/限售股份|上市流通/g, ""), "other"];
+      const sh = r.ABLE_FREE_SHARES || r.CURRENT_FREE_SHARES || 0;
+      const mcap = r.LIFT_MARKET_CAP;
+      return {
+        date: (r.FREE_DATE || "").slice(0, 10), cat: m[0], key: m[1],
+        sharesWan: sh, ratio: r.TOTAL_RATIO ? +(r.TOTAL_RATIO * 100).toFixed(3) : null,
+        mcapWan: mcap, price: r.NEW || (mcap && sh ? mcap / sh : null),
+        holders: [], holderNum: r.BATCH_HOLDER_NUM || 0, src: "东方财富(在线)", mkt: "a"
+      };
+    });
+    const last = evs[evs.length - 1];
+    return {
+      code, name: rows[0].SECURITY_NAME_ABBR, market: "a",
+      ts: last.ratio ? Math.round(last.sharesWan / (last.ratio / 100)) : null,
+      events: evs, online: true
+    };
+  }
+
+  /* ---------- 主流程 ---------- */
+  async function show(code, market) {
+    if (busy) return;
+    busy = true;
+    const out = $("skOut");
+    out.innerHTML = '<div class="sk-loading"><i></i>正在生成解禁时间表…</div>';
+    try {
+      code = normCode(code);
+      if (market === "hk") code = padHK(code);
+      await loadIndex();
+      let row = findExact(code);
+      let st = null;
+      if (row) {
+        const lib = await loadLib(row[2]);
+        const raw = lib[code];
+        if (raw) {
+          st = {
+            code, name: raw.n, market: row[2], ts: raw.ts, listDate: raw.ld,
+            events: (raw.e || []).map((a) => evFromArr(a, row[2]))
+          };
+        }
+      }
+      if (!st && detectMarket(code) === "a") {
+        try { st = await fetchAOnline(code); } catch (e) { st = null; }
+      }
+      if (!st) {
+        out.innerHTML = notFound(code);
+        busy = false;
+        return;
+      }
+      st.events.sort((a, b) => (a.date < b.date ? -1 : 1));
+      cur = st;
+      try { localStorage.setItem(LS_LAST, JSON.stringify({ code, market: st.market })); } catch (e) { }
+      render(st);
+      KL = KL || {};
+      KL[st.market + ":" + code] = null;
+      loadChart(st);
+    } catch (e) {
+      console.warn(e);
+      out.innerHTML = '<div class="sk-empty">加载失败：' + esc(e.message) + '，请稍后重试。</div>';
+    }
+    busy = false;
+  }
+
+  function notFound(code) {
+    const mk = detectMarket(code);
+    const tip = mk === "us"
+      ? "美股仅收录近年 IPO（锁定期 180 天）的标的；上市多年的公司已无在册锁定期。"
+      : (mk === "hk" ? "港股库覆盖港股通标的；上市多年的公司已无未到期锁定期。" : "请检查代码是否为 6 位 A 股代码。");
+    return '<div class="sk-empty"><b>未找到 ' + esc(code) + ' 的解禁记录</b><p>' + tip +
+      '</p><p class="dim">可尝试：300750 宁德时代 · 688469 芯联集成 · 00700 腾讯控股 · SPCX SpaceX</p></div>';
+  }
+
+  function render(st) {
+    const t = tISO();
+    const fut = st.events.filter((e) => e.date >= t);
+    const past = st.events.filter((e) => e.date < t).reverse();
+    const next = fut[0];
+    const h12 = addDays(t, 365);
+    const f12 = fut.filter((e) => e.date <= h12);
+    const cap12 = f12.reduce((s, e) => s + (e.mcapWan || 0), 0);
+    const sh12 = f12.reduce((s, e) => s + (e.sharesWan || 0), 0);
+    const r12 = st.ts ? (sh12 / st.ts) * 100 : f12.reduce((s, e) => s + (e.ratio || 0), 0);
+
+    const head = '<div class="sk-head">' +
+      '<span class="mtag ' + st.market + '">' + MKT_NAME[st.market] + "</span>" +
+      '<span class="sk-name">' + esc(st.name) + "</span>" +
+      '<span class="sk-code">' + esc(st.code) + (st.market === "a" ? (st.code[0] === "6" ? ".SH" : ".SZ") : st.market === "hk" ? ".HK" : "") + "</span>" +
+      '<span class="sk-px" id="skPx">—</span>' +
+      (st.listDate ? '<span class="sk-ld">上市 ' + st.listDate + "</span>" : "") +
+      "</div>";
+
+    const stats = '<div class="sk-stats">' +
+      stat("未来 12 个月解禁", '<span id="skCap12">' + (f12.length ? CUR[st.market] + fmt(cap12 / 10000, 1) + "亿" : "无") + "</span>",
+        '<span id="skR12">' + f12.length + " 批 · 占比 " + (r12 ? fmt(r12, 2) + "%" : "—") + "</span>") +
+      stat("最近一次解禁", next ? next.date.slice(5) : "—", next ? (days(next.date) === 0 ? "今日解禁" : "还有 " + days(next.date) + " 天") : "已无未到期批次") +
+      stat("历史解禁批次", past.length + " 批", past.length ? "最近 " + past[0].date : "—") +
+      stat("总股本", st.ts ? fmt(st.ts / 10000, 2) + " 亿股" : "—", st.market === "a" ? "按最新批次反推" : "港交所/F10") +
+      "</div>";
+
+    const rows = [];
+    rows.push('<tr class="skg fut"><td colspan="8">未来解禁 · ' + fut.length + " 批" + (next ? "（下一批 " + next.date + "）" : "") + "</td></tr>");
+    if (!fut.length) rows.push('<tr><td colspan="8" class="sk-none">无未到期解禁批次</td></tr>');
+    fut.forEach((e) => rows.push(rowHtml(e, true)));
+    rows.push('<tr class="sk-today"><td colspan="8"><span>今天 ' + t + "</span></td></tr>");
+    rows.push('<tr class="skg past"><td colspan="8">历史解禁 · ' + past.length + " 批（按时间倒序）</td></tr>");
+    if (!past.length) rows.push('<tr><td colspan="8" class="sk-none">库内暂无历史批次（数据窗口 2022 年起）</td></tr>');
+    past.forEach((e) => rows.push(rowHtml(e, false)));
+
+    $("skOut").innerHTML = head + stats +
+      '<div class="sk-legend"><span><i class="dot fut"></i>未来解禁</span><span><i class="dot past"></i>历史解禁</span>' +
+      '<span><i class="ln fut"></i>解禁时点（未来）</span><span><i class="ln past"></i>解禁时点（历史）</span>' +
+      '<span class="dim">走势为日收盘价（A股不复权／港美前复权），虚线＝解禁日</span></div>' +
+      '<div id="skChart" class="sk-chart"></div><p class="psub sk-cap" id="skCap"></p>' +
+      '<div class="tw twscroll sk-tw"><table class="itab sk-tab"><colgroup>' +
+      '<col style="width:86px"><col style="width:72px"><col style="width:142px"><col style="width:118px">' +
+      '<col style="width:72px"><col style="width:98px"><col style="width:104px"><col><col style="width:160px">' +
+      '</colgroup><thead><tr><th>解禁日</th><th>距今</th><th>解禁类型</th><th>解禁股数</th><th>占总股本</th>' +
+      "<th>解禁市值</th><th>当时股价</th><th style=\"text-align:left\">解禁股东</th><th style=\"text-align:left\">备注</th></tr></thead><tbody>" +
+      rows.join("") + "</tbody></table></div>" +
+      '<p class="psub sk-foot">A股解禁股东为交易所披露的<b>股东类别与户数</b>（逐户名单见公司《限售股上市流通公告》）；港股为港交所披露易《配发结果公告》禁售承諾章节的<b>逐户名单</b>。' +
+      "解禁市值＝解禁股数×解禁日收盘价（未来批次按现价估算，标 ≈）。解禁≠减持，仅供供给压力参考。</p>";
+  }
+
+  function shortCat(e) {
+    let c = (e.cat || "").replace(/（[^）]*）/g, "");
+    if (c.length > 15) {
+      const parts = c.split("+").map((p) => p.replace(/解禁|限售/g, "").slice(0, 7));
+      c = parts.slice(0, 2).join("+") + (parts.length > 2 ? "+…" : "");
+    }
+    return c;
+  }
+
+  function stat(k, v, s) {
+    return '<div class="sk-stat"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + s + "</div></div>";
+  }
+
+  function rowHtml(e, future) {
+    const dd = days(e.date);
+    const cd = future
+      ? (dd === 0 ? '<span class="cd today">今日</span>' : '<span class="cd ' + (dd <= 7 ? "hot" : dd <= 30 ? "warm" : "cool") + '">' + (dd === 1 ? "明日" : dd + " 天") + "</span>")
+      : '<span class="cd cool">已过 ' + (-dd) + " 天</span>";
+    const ratio = e.ratio != null ? fmt(e.ratio, 2) + "%" : "—";
+    const est = future || e.est;
+    const capCell = e.mcapWan != null ? (est ? "≈" : "") + yi(e.mcapWan, e.mkt) : "—";
+    const px = e.price != null ? (est ? "≈" : "") + CUR[e.mkt] + fmt(e.price, 2) : "—";
+    const cls = CAT_CLS[e.key] || "";
+    const note = e.src ? e.src : (e.key === "mixed" ? "多类合并" : "");
+    return '<tr class="' + (future ? "fut" : "past") + '" data-d="' + e.date + '" data-s="' + (e.sharesWan || "") + '">' +
+      "<td>" + e.date + "</td><td>" + cd + "</td>" +
+      '<td><span class="ttag ' + cls + '" title="' + esc(e.cat) + '">' + esc(shortCat(e)) + "</span></td>" +
+      '<td class="num">' + (e.sharesWan != null ? (e.sharesWan >= 10000 ? fmt(e.sharesWan / 10000, 2) + " 亿股" : fmt(e.sharesWan, 1) + " 万股") : "—") + "</td>" +
+      '<td class="num">' + ratio + "</td>" +
+      '<td class="num mcap">' + capCell + "</td>" +
+      '<td class="num px">' + px + "</td>" +
+      '<td style="text-align:left" class="hold" title="' + esc(holderText(e)) + '">' + esc(holderText(e)) + "</td>" +
+      '<td style="text-align:left" class="nt">' + esc(note) + "</td></tr>";
+  }
+
+  /* ---------- 图表 ---------- */
+  async function loadChart(st) {
+    const el = $("skChart");
+    if (!el || !window.echarts) return;
+    el.innerHTML = '<div class="sk-nochart sk-load">正在加载走势…</div>';
+    const rows = await kline(st.market, st.code);
+    if (!cur || cur.code !== st.code) return;
+    if (!rows || !rows.length) {
+      el.style.height = "auto";
+      el.innerHTML = '<div class="sk-nochart">走势数据暂不可用（行情源超时），表格数据不受影响。</div>';
+      return;
+    }
+    fillFromKline(st, rows);
+    if (!chart || chart.getDom() !== el) chart = echarts.init(el);
+    const evs = st.events;
+    const t = tISO();
+    const firstEv = evs.length ? evs[0].date : rows[0][0];
+    const lastFut = evs.length ? evs[evs.length - 1].date : t;
+    const pStart = dnum(rows[0][0]).getTime();
+    let minT = Math.max(dnum(addDays(firstEv, -180)).getTime(), pStart - 20 * DAY);
+    let maxT = Math.max(dnum(addDays(lastFut, 40)).getTime(), dnum(addDays(t, 20)).getTime());
+    const CAP = 5 * 365 * DAY;
+    if (maxT - minT > CAP) minT = maxT - CAP;
+    const nFut = evs.filter((e) => e.date >= t).length;
+    const nBefore = evs.filter((e) => dnum(e.date).getTime() < minT).length;
+    const capEl = $("skCap");
+    if (capEl) capEl.textContent = nBefore ? "走势区间外另有 " + nBefore + " 批更早解禁（见下表）" : "";
+
+    let lastLab = null;
+    const marks = evs.map((e) => {
+      const f = e.date >= t;
+      const lab = f && (lastLab == null || (dnum(e.date) - dnum(lastLab)) / DAY >= 60);
+      if (lab) lastLab = e.date;
+      return {
+        xAxis: e.date,
+        lineStyle: { color: f ? "#c8322b" : "#8b949e", type: "dashed", width: f ? 1.4 : 1.1, opacity: f ? 0.9 : 0.85 },
+        label: {
+          show: !!lab, position: "insideEndTop", fontSize: 9.5,
+          color: "#c8322b", fontWeight: 600, rotate: 90, align: "left", distance: 4,
+          formatter: e.date.slice(2).replace(/-/g, "/")
+        },
+        emphasis: { lineStyle: { width: 2 } }
+      };
+    });
+    marks.push({
+      xAxis: t, lineStyle: { color: "#101418", type: "solid", width: 1, opacity: 0.35 },
+      label: { show: true, position: "insideEndBottom", fontSize: 9, color: "#101418", formatter: "今天" }
+    });
+
+    chart.setOption({
+      animation: false,
+      grid: { left: 52, right: 18, top: 34, bottom: 34 },
+      tooltip: {
+        trigger: "axis", confine: true,
+        axisPointer: { type: "line", lineStyle: { color: "#c9ced4" } },
+        formatter: (ps) => {
+          if (!ps.length) return "";
+          const d = ps[0].axisValue;
+          const hit = evs.filter((e) => e.date === d);
+          let h = "<b>" + d + "</b><br>" + ps[0].marker + "收盘 " + fmt(ps[0].value[1], 2);
+          hit.forEach((e) => {
+            h += '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed #ddd">' +
+              "<b style='color:" + (e.date >= t ? "#c8322b" : "#6b7580") + "'>解禁 · " + esc(e.cat) + "</b><br>" +
+              "股数 " + (e.sharesWan != null ? fmt(e.sharesWan, 1) + " 万股" : "—") +
+              " · 占比 " + (e.ratio != null ? fmt(e.ratio, 2) + "%" : "—") + "<br>" +
+              "市值 " + (e.mcapWan != null ? yi(e.mcapWan, e.mkt) : "—") + "<br>" +
+              "<span style='color:#6b7580'>" + esc(holderText(e)) + "</span></div>";
+          });
+          return h;
+        }
+      },
+      xAxis: {
+        type: "time", min: minT, max: maxT,
+        axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => { const d = new Date(v); return String(d.getFullYear()).slice(2) + "/" + pad(d.getMonth() + 1); } },
+        axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false }
+      },
+      yAxis: {
+        type: "value", scale: true, position: "left",
+        axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => fmt(v, v >= 1000 ? 0 : 2) },
+        splitLine: { lineStyle: { color: "#eef1f4" } }
+      },
+      dataZoom: [{ type: "inside", throttle: 60 }],
+      series: [{
+        type: "line", name: "收盘价", data: rows.map((r) => [r[0], r[1]]),
+        showSymbol: false, symbolSize: 5,
+        lineStyle: { width: 1.5, color: "#2b5f8a" },
+        itemStyle: { color: "#2b5f8a" },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(43,95,138,.16)" }, { offset: 1, color: "rgba(43,95,138,0)" }]) },
+        markArea: {
+          silent: true, itemStyle: { color: "rgba(200,50,43,.045)" },
+          label: { show: true, position: "insideTop", fontSize: 10, color: "#c8322b", opacity: .75, formatter: "未来" },
+          data: [[{ xAxis: t }, { xAxis: maxT }]]
+        },
+        markLine: { silent: true, symbol: "none", data: marks }
+      }]
+    }, true);
+    // 现价
+    const last = rows[rows.length - 1], prev = rows[rows.length - 2] || last;
+    const chg = (last[1] - prev[1]) / prev[1] * 100;
+    const px = $("skPx");
+    if (px) px.innerHTML = CUR[st.market] + fmt(last[1], 2) + ' <b class="' + (chg >= 0 ? "up" : "down") + '">' + (chg >= 0 ? "+" : "") + fmt(chg, 2) + "%</b>";
+  }
+
+  /* 用K线回填: 当时股价 / 当时解禁市值(港元·美元) + 汇总 */
+  function fillFromKline(st, rows) {
+    const idx = rows.map((r) => r[0]);
+    const lastPx = rows[rows.length - 1][1];
+    const t = tISO();
+    const h12 = addDays(t, 365);
+    const f12 = st.events.filter((e) => e.date >= t && e.date <= h12);
+    if (f12.length) {
+      const cap = f12.reduce((s, e) => s + (e.mcapWan != null ? e.mcapWan : (e.sharesWan || 0) * lastPx), 0);
+      const sh = f12.reduce((s, e) => s + (e.sharesWan || 0), 0);
+      const r = st.ts ? (sh / st.ts) * 100 : f12.reduce((s, e) => s + (e.ratio || 0), 0);
+      const c = $("skCap12"), rr = $("skR12");
+      if (c) c.textContent = cap ? "≈" + CUR[st.market] + fmt(cap / 10000, 1) + "亿" : "—";
+      if (rr && r) rr.textContent = f12.length + " 批 · 占比 " + fmt(r, 2) + "%";
+    }
+    if (st.market === "a") return;
+    document.querySelectorAll("#skOut tr[data-d]").forEach((tr) => {
+      const d = tr.dataset.d, sh = parseFloat(tr.dataset.s);
+      if (!isFinite(sh) || !sh) return;
+      let i = idx.length - 1;
+      while (i >= 0 && idx[i] > d) i--;
+      const isFut = d >= t;
+      const p = isFut ? lastPx : (i >= 0 ? rows[i][1] : null);
+      if (p == null) return;
+      const cap = sh * p; // 万元
+      const cell = tr.querySelector(".mcap");
+      if (cell) cell.innerHTML = (isFut ? "≈" : "") + yi(cap, st.market);
+      const pcell = tr.querySelector(".px");
+      if (pcell) pcell.textContent = (isFut ? "≈" : "") + CUR[st.market] + fmt(p, 2);
+    });
+  }
+
+  /* ---------- 交互 ---------- */
+  function bind() {
+    const inp = $("skInput"), btn = $("skBtn"), sug = $("skSuggest");
+    if (!inp) return;
+    let items = [], active = -1;
+
+    function closeSug() { sug.classList.remove("on"); active = -1; }
+    function draw() {
+      if (!items.length) { closeSug(); return; }
+      sug.innerHTML = items.map((r, i) =>
+        '<div class="sk-opt' + (i === active ? " on" : "") + '" data-c="' + r[0] + '" data-m="' + r[2] + '">' +
+        '<span class="mtag ' + r[2] + '">' + MKT_NAME[r[2]] + "</span>" +
+        '<b class="num">' + r[0] + "</b><span>" + esc(r[1]) + "</span>" +
+        '<span class="dim">' + (r[3] || 0) + " 批" + (r[4] ? " · 下次 " + r[4].slice(5) : "") + "</span></div>").join("");
+      sug.classList.add("on");
+    }
+    let timer = null;
+    inp.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        await loadIndex();
+        items = suggest(inp.value, 8); active = items.length ? 0 : -1; draw();
+      }, 90);
+    });
+    inp.addEventListener("focus", async () => { await loadIndex(); if (inp.value.trim()) { items = suggest(inp.value, 8); draw(); } });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!items.length) return;
+        e.preventDefault();
+        active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        draw();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (active >= 0 && items[active]) { inp.value = items[active][0]; closeSug(); show(items[active][0], items[active][2]); }
+        else if (inp.value.trim()) { closeSug(); show(inp.value); }
+      } else if (e.key === "Escape") closeSug();
+    });
+    sug.addEventListener("mousedown", (e) => {
+      const o = e.target.closest(".sk-opt"); if (!o) return;
+      e.preventDefault();
+      inp.value = o.dataset.c; closeSug(); show(o.dataset.c, o.dataset.m);
+    });
+    btn.addEventListener("click", () => { if (inp.value.trim()) { closeSug(); show(inp.value); } });
+    document.addEventListener("click", (e) => { if (!e.target.closest(".sk-field")) closeSug(); });
+
+    document.querySelectorAll("[data-sk]").forEach((b) => {
+      b.addEventListener("click", () => { inp.value = b.dataset.sk; show(b.dataset.sk); });
+    });
+
+    // 深链 & 上次查询
+    const q = new URLSearchParams(location.search).get("code");
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(LS_LAST) || "null"); } catch (e) { }
+    if (q) { inp.value = q; show(q); }
+    else if (last && last.code) { inp.value = last.code; show(last.code, last.market); }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
+  else bind();
+})();

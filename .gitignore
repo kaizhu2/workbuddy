@@ -19,3 +19,6 @@ technical/panel/*.npz
 #  - data/state.json   各市场增量进度（CI 判断增量窗口）
 #  - data/cache/       摘要缓存 / DI 去重 / DI sid 映射（避免重复抓取）
 #  - data/di_sid.json  （旧位置）
+
+# 个股解禁数据构建的中间页缓存
+lockup/tools/cache/a_lift_pages/
