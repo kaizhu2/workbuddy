@@ -113,11 +113,20 @@ def refresh_hk_official():
 
 
 def refresh_us():
-    """美股: 现价刷新 + 新上市美股自动发现(规则推算, 标记待校准)"""
+    """美股: 现价刷新 + 新上市美股自动发现(SEC EDGAR 招股书核定)
+
+    自动发现不再依赖东方财富 push2 (GitHub Runner 上会地域性失效),
+    改用 SEC EDGAR 官方接口:
+      - 全文检索 424B4(最终招股书) 发现 IPO
+      - 解析招股书得到 lock-up 期限 / 发行价 / 锁定股数
+      - 腾讯批量行情刷新现价
+    """
     import requests
     import build_stock_detail as bsd
+    import us_ipo
 
     def sina_px(code):
+        """新浪美股日K 末条收盘价 (备用价源, 腾讯失败时兜底)"""
         try:
             r = requests.get("https://stock.finance.sina.com.cn/usstock/api/json_v2.php/US_MinKService.getDailyK",
                              params={"symbol": code, "___qn": 3}, headers=UA, timeout=15)
@@ -126,80 +135,45 @@ def refresh_us():
         except Exception:
             return None
 
-    def em_recent_ipos(days=400, min_mcap_usd=8e8):
-        """东财美股按上市日倒序, 发现近期IPO (curl+requests 双通道, 多host重试)"""
-        import subprocess, urllib.parse
-        cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat().replace("-", "")
-        out, seen_total, diff = [], 0, None
-        for host in ("push2.eastmoney.com", "82.push2.eastmoney.com", "push2delay.eastmoney.com"):
-            p = dict(pn=1, pz=200, po=0, np=1, fltt=2, invt=2, fid="f26",
-                     fs="m:105,m:106,m:107", fields="f12,f14,f20,f26")
-            url = "https://" + host + "/api/qt/clist/get?" + urllib.parse.urlencode(p)
-            body = None
-            for ch in ("curl", "requests"):
-                try:
-                    if ch == "curl":
-                        pr = subprocess.run(["curl", "-sS", "--max-time", "25", "-A", UA["User-Agent"],
-                                             "-H", "Referer: https://quote.eastmoney.com/", url],
-                                            capture_output=True)
-                        body = pr.stdout.decode("utf-8", "ignore")
-                    else:
-                        body = requests.get(url, headers=dict(UA, Referer="https://quote.eastmoney.com/"),
-                                            timeout=20).text
-                    data = (json.loads(body).get("data") or {})
-                    diff = data.get("diff") or []
-                    if diff:
-                        seen_total = len(diff)
-                        for row in diff:
-                            ld = str(row.get("f26") or "")
-                            if len(ld) == 8 and ld >= cutoff:
-                                mc = row.get("f20")
-                                if isinstance(mc, (int, float)) and mc < min_mcap_usd:
-                                    continue
-                                out.append({"code": row["f12"], "name": row["f14"],
-                                            "ld": f"{ld[:4]}-{ld[4:6]}-{ld[6:]}"})
-                        break
-                except Exception as e:
-                    print(f"[US发现] {host}/{ch} 失败:", repr(e)[:90])
-            if diff:
-                break
-        if not out:
-            print("[US发现] 所有行情host不可用, 本轮跳过美股IPO自动发现 (US_MANUAL 仍每日刷新现价)")
-        print(f"[US发现] 近{days}天上市且市值≥8亿美元: {len(out)} 只 (列表行数 {seen_total})")
-        for x in out[:15]:
-            print("    ", x["code"], x["name"], x["ld"])
-        return out
-
     old = json.load(open(os.path.join(OUT, "us.json")))
     us, new_codes = {}, []
+
+    # 1) 腾讯批量行情 (0.2s/40只, 远快于新浪逐个请求)
+    manual_codes = [c for c, *_ in bsd.US_MANUAL]
+    quotes = us_ipo.qq_quotes(manual_codes)
+    print(f"[US] 腾讯行情有效 {len(quotes)}/{len(manual_codes)} 只")
+
     for code, name, ld, evs in bsd.US_MANUAL:
-        p = sina_px(code) or (old.get(code, {}).get("e") or [{}])[0].get(6)
+        p = quotes.get(code, {}).get("price") or sina_px(code) or (old.get(code, {}).get("e") or [{}])[0].get(6)
         e = []
         for (d, t, k, sh, r, holders, note) in evs:
             mcap = round(sh * p, 1) if (p and sh) else None
             e.append([d, t, k, sh, r, mcap, p, len(holders), holders, note, 1])
         us[code] = {"n": name, "ld": ld, "ts": None, "e": e}
 
-    # 新上市美股: 自动加入 180天/12个月 规则推算条目
-    for ipo in em_recent_ipos():
-        code = ipo["code"]
+    # 2) SEC EDGAR 自动发现新上市美股 (lock-up 期限按招股书核定)
+    try:
+        cands = us_ipo.discover_ipo_universe(days=400, min_mcap_usd=8e8)
+    except Exception as e:
+        print("!! SEC IPO 发现失败:", repr(e)[:200])
+        cands = []
+
+    for cand in cands:
+        code = cand["ticker"]
         if code in us or not code.isalpha():
             continue
-        p = sina_px(code)
-        if not p:
+        events, basis = us_ipo.build_events(cand)
+        if not events:
             continue
-        ldd = dt.date.fromisoformat(ipo["ld"])
-        note = "自动发现的美股新上市: 锁定期按标准180天/内部人12个月推算, 待公告校准"
-        e = [[(ldd + dt.timedelta(days=180)).isoformat(), "IPO锁定期届满（180天，推算）", "ipo_holder",
-              None, None, None, p, 0, [], note, 1],
-             [(ldd + dt.timedelta(days=365)).isoformat(), "内部人锁定期届满（12个月，推算）", "ipo_holder",
-              None, None, None, p, 0, [], note, 1]]
-        us[code] = {"n": ipo["name"], "ld": ipo["ld"], "ts": None, "e": e}
+        ld = cand.get("doc_date") or cand.get("date_424b4")
+        us[code] = {"n": cand.get("sec_name") or cand["name"], "ld": ld,
+                    "ts": None, "e": events}
         new_codes.append(code)
+        print(f"    + {code} {cand['name'][:26]:28s} {ld} lock={cand.get('lock_days')} [{basis}]")
 
     with open(os.path.join(OUT, "us.json"), "w", encoding="utf-8") as f:
         json.dump(us, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"[US] {len(us)} 只 (新增自动发现: {new_codes})")
+    print(f"[US] {len(us)} 只 (SEC 自动发现新增: {len(new_codes)} -> {new_codes})")
     return new_codes
 
 

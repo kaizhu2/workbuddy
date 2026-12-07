@@ -1,3 +1,6 @@
 cache/allot_*.pdf
 __pycache__/
 *.pyc
+
+# 美股招股书原文缓存（体积大, 本地增量复用, 不入库）
+cache/us_pros/
