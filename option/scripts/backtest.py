@@ -187,17 +187,28 @@ def main():
             bv = B.base_volume(vh, "HK", sehk, tot_oi, day)
             rvol = tot_vol / max(bv, 1)
 
-            hits = B.detect_anomalies(c["rows"], spot, mult, "HK", d, bv)
+            oi = B.oi_change_stats(c["rows"], tot_oi)
+            oi_n = B.oi_signal(oi, bv)
+            oi_driven = bool(oi_n >= 0.45 and oi["fresh"] >= 4000)
+            hits = B.detect_anomalies(c["rows"], spot, mult, "HK", d, bv,
+                                      oi=oi, use_oi=True)
             strong = [h for h in hits if h["score"] >= 2.0][:12]
-            if len(strong) >= 2 and (len(strong) >= 3 or rvol >= 3.5):
+            qual = (len(strong) >= 1) if oi_driven else (
+                len(strong) >= 2 and (len(strong) >= 3 or rvol >= 3.5))
+            if qual:
                 tot = sum(h["prem"] for h in hits)
                 usd = tot / B.FX_HKD
-                if (rvol >= 1.8 or (usd >= 2.5e7 and rvol >= 1.2)) and tot >= 8e5:
+                vol_ok = oi_driven or rvol >= 1.8 or (usd >= 2.5e7 and rvol >= 1.2)
+                prem_floor = 0.0 if oi_driven else 8e5
+                if vol_ok and tot >= prem_floor:
                     c_all, p_all = eligible_flow(c["rows"], spot, d, mult)
+                    prem_flow = (c_all - p_all) / (c_all + p_all or 1)
                     cands.append({"code": sehk, "hits": hits, "strong": strong, "tot": tot,
-                                  "flow": (c_all - p_all) / (c_all + p_all or 1),
-                                  "score": B.composite_score(hits, tot, "HK", rvol),
-                                  "rvol": round(rvol, 2), "base": round(bv)})
+                                  "flow": B.signal_flow(prem_flow, oi),
+                                  "score": B.composite_score(hits, tot, "HK", rvol,
+                                                             oi=oi, base_vol=bv),
+                                  "rvol": round(rvol, 2), "base": round(bv),
+                                  "oi_n": round(oi_n, 3), "oi_driven": oi_driven})
 
             lhits = B.detect_anomalies_legacy(c["rows"], spot, mult, "HK")
             lstrong = [h for h in lhits if h["score"] >= 2.0][:12]
@@ -228,7 +239,8 @@ def main():
                 continue
             events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
                            "dir": direction, "score": cand["score"], "rvol": cand["rvol"],
-                           "prem": round(cand["tot"]), **st})
+                           "prem": round(cand["tot"]), "oi_n": cand.get("oi_n", 0),
+                           "oi_driven": cand.get("oi_driven", False), **st})
 
         for cand in B.select_top(legacy_cands):
             if abs(cand["flow"]) <= 0.12:
@@ -322,11 +334,15 @@ def main():
         }
 
     comparison = {"new": brief(events, summary), "old": brief(legacy_events, legacy_summary)}
+    oi_events = [e for e in events if e.get("oi_driven")]
+    if oi_events:
+        oi_summary, _ = summarize(oi_events, base_sp)
+        comparison["oi_driven"] = brief(oi_events, oi_summary)
 
     events.sort(key=lambda e: (e["d"], -e["score"]), reverse=True)
     payload = {
         "generated_at": datetime.now(B.timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
-        "version": 2,
+        "version": 3,
         "sample": {
             "start": min((e["d"] for e in events), default=None),
             "end": max((e["d"] for e in events), default=None),
@@ -335,7 +351,8 @@ def main():
             "price_history_years": 3,
             "note": ("事件样本来自 HKEX 仍在线归档的全部期权日报（约 12 个月），按时间顺序回放，"
                      "每日使用该标的此前 20 个交易日的成交量中位数作为基准，无未来函数。"
-                     "美股期权历史链无公开来源，自上线日起累积相对成交量基准。"),
+                     "v3：港股异动改用「交易量 + 港交所每日报告的逐日未平仓净变动(ΔOI)」综合打分，"
+                     "方向信号混合权利金流向与 ΔOI 多空偏斜；美股期权历史链无公开来源，自上线日起累积相对成交量基准。"),
         },
         "baseline": baseline,
         "baseline_same_window": base_sp,

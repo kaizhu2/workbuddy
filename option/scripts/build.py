@@ -694,19 +694,84 @@ def expiry_weight(dte):
     return 1.0
 
 
-def detect_anomalies(rows, spot, mult, market, asof=None, base_vol=None):
+def oi_change_stats(rows, tot_oi=0):
+    """Day-over-day open-interest change, grouped by call / put.
+
+    HKEX publishes ``CHANGE IN OI`` for every contract: it is exactly
+    ``today's OI - previous trading day's OI``.  Nasdaq does not publish a
+    per-contract change, so US rows carry ``doi = 0`` and these stats are
+    zero (the radar simply falls back to the volume-only signal there).
+    Returns totals of *fresh* (positive) OI, net OI and gross churn.
+    """
+    c_add = p_add = c_cut = p_cut = 0
+    for r in rows:
+        d = int(r.get("doi", 0) or 0)
+        if r["cp"] == "C":
+            if d > 0:
+                c_add += d
+            else:
+                c_cut -= d
+        else:
+            if d > 0:
+                p_add += d
+            else:
+                p_cut -= d
+    fresh = c_add + p_add
+    cut = c_cut + p_cut
+    net = (c_add - c_cut) - (p_add - p_cut)
+    return {"c_add": c_add, "p_add": p_add, "c_cut": c_cut, "p_cut": p_cut,
+            "fresh": fresh, "cut": cut, "net": net, "tot_oi": tot_oi,
+            "skew": (c_add - p_add) / max(fresh, 1)}
+
+
+def oi_signal(oi, base_vol):
+    """0-1 intensity of the day's total OI change.
+
+    The measure is gross |ΔOI| (fresh builds + unwinds) as a fraction of the
+    name's open interest: how much of the interest book was rebuilt today.
+    Typical HK names sit at 1-5%; 12%+ is a genuine position shake-up.  Using
+    OI (not volume) as the denominator keeps the score comparable across small
+    and large caps and matches the units of ΔOI (contracts).
+    """
+    if not oi:
+        return 0.0
+    churn = oi.get("fresh", 0) + oi.get("cut", 0)
+    tot_oi = max(oi.get("tot_oi", 0) or 0, 1)
+    frac = churn / tot_oi
+    return min(frac / 0.15, 1.0)
+
+
+def signal_flow(flow_prem, oi=None):
+    """Direction signal = premium flow blended with OI net-change skew.
+
+    Both the live forecast and the backtest MUST use this single definition so
+    that the calibration buckets line up with the signal being scored.  The
+    OI skew only contributes when there is a meaningful fresh OI build.
+    """
+    if oi and oi.get("fresh", 0) >= 400:
+        return 0.60 * flow_prem + 0.40 * oi.get("skew", 0.0)
+    return flow_prem
+
+
+def detect_anomalies(rows, spot, mult, market, asof=None, base_vol=None,
+                     oi=None, use_oi=True):
     """Score every contract for unusual activity, return sorted hits.
 
-    Three changes versus the original detector:
+    Four changes versus the original detector:
       * near-expiry contracts (0-2 DTE) are excluded and expiry week is
         down-weighted -- forced liquidation is not a signal;
       * the hard premium floors are scaled down so that mid/small caps are not
         filtered out before they can be scored;
       * contract intensity is measured against the name's own volume baseline,
         so a 10x day in TIGR competes with a routine day in BABA.
+      * (HK) day-over-day open-interest change is a first-class input: a large
+        fresh build or unwind on a contract is scored on its own, so a stock
+        whose positions shift heavily without a volume spike is still found.
     """
     min_vol = 50 if market == "US" else 100
     min_prem = 8.0e3 if market == "US" else 6.0e4        # HKD / USD notional floor
+    if oi is None:
+        oi = oi_change_stats(rows)
     aiv = atm_iv(rows, spot) or 0.35
     tot_vol = sum(r["vol"] for r in rows)
     if base_vol is None:
@@ -728,10 +793,16 @@ def detect_anomalies(rows, spot, mult, market, asof=None, base_vol=None):
         ew = expiry_weight(dte)
         if ew <= 0:
             continue
-        if r["vol"] < min_vol:
+        # OI-driven contracts (HK): a large day-over-day position change is a
+        # signal even when volume is quiet, so relax the volume/premium floors
+        # when |ΔOI| is large against the name's own baseline.
+        doi_raw = int(r.get("doi", 0) or 0)
+        oi_big = (use_oi and market == "HK" and
+                  abs(doi_raw) >= max(0.02 * base_vol, 500))
+        if r["vol"] < min_vol and not oi_big:
             continue
         prem = r["vol"] * r["last"] * mult
-        if prem < min_prem:
+        if prem < min_prem and not oi_big:
             continue
         money = r["strike"] / spot if spot else 1
         itm = (spot > r["strike"]) if r["cp"] == "C" else (spot < r["strike"])
@@ -748,9 +819,25 @@ def detect_anomalies(rows, spot, mult, market, asof=None, base_vol=None):
             s += 0.45                      # out-of-the-money, directional bet
         if aiv and r["iv"] > aiv * 1.20:
             s += min((r["iv"] / aiv - 1) * 2, 0.8)
-        if r["doi"] > 0 and r["doi"] / max(r["oi"], 1) > 0.15:
-            s += 0.40                      # fresh positions opened today
-        if turn < 0.3 and r["doi"] <= 0:
+        # --- day-over-day open-interest change (HK only; US doi is always 0)
+        doi = int(r.get("doi", 0) or 0)
+        if use_oi and market == "HK":
+            # fresh OI as a fraction of the contract's own inventory and of the
+            # name's baseline volume: a big build with no trade is still a bet
+            doi_frac = abs(doi) / max(r["oi"], 1)
+            doi_vs_base = abs(doi) / max(base_vol, 1)
+            if doi > 0:
+                # newly opened positions -- stronger when genuinely large
+                s += min(math.log2(1 + doi_frac / 0.10) / 2.5, 1.0) * 0.55
+                s += min(math.log2(1 + doi_vs_base / 0.04) / 2.0, 1.0) * 0.45
+            elif doi < 0:
+                # position unwind / close-out is itself a signal (dir-relevant)
+                s += min(math.log2(1 + doi_frac / 0.12) / 2.5, 1.0) * 0.40
+                s += min(math.log2(1 + doi_vs_base / 0.05) / 2.0, 1.0) * 0.30
+        else:
+            if doi > 0 and doi / max(r["oi"], 1) > 0.15:
+                s += 0.40                  # fresh positions opened today
+        if turn < 0.3 and doi <= 0:
             s -= 0.70                      # churn against existing inventory
         s *= ew * (0.55 if itm else 1.0)
         hits.append({
@@ -805,11 +892,13 @@ SEL_FLOOR = 4.8        # absolute floor on the 0-10 composite score
 SEL_MIN_KEEP = 3       # ... but never fewer than this when candidates exist
 
 
-def composite_score(hits, tot_prem, market, rvol=1.0):
-    """0-10 score: intensity 50%, relative volume 32%, absolute size 18%.
+def composite_score(hits, tot_prem, market, rvol=1.0, oi=None, base_vol=None):
+    """0-10 score. Volume-only: intensity 50% / rvol 32% / size 18%.
 
-    Absolute premium is deliberately a minority term: for a mega cap, a large
-    dollar amount is routine; a 5x jump in its own option volume is not.
+    HK with OI data blends in a fourth term -- day-over-day open-interest
+    change -- so that a large net position build/unwind counts alongside the
+    交易量 signal.  Weights: intensity 40% / rvol 26% / size 14% / ΔOI 20%.
+    US (no per-contract ΔOI from Nasdaq) keeps the original three-term formula.
     """
     strong = [h for h in hits if h["score"] >= 2.0][:5]
     if not strong:
@@ -818,6 +907,10 @@ def composite_score(hits, tot_prem, market, rvol=1.0):
     usd = tot_prem / (FX_HKD if market == "HK" else 1.0)
     prem_n = min(math.log10(1 + usd / 1e6) / 2.5, 1.0)
     rvol_n = min(math.log2(max(rvol, 1.0)) / 3.0, 1.0)
+    if oi and market == "HK":
+        oi_n = oi_signal(oi, base_vol)
+        return round(10 * (0.40 * min(intensity / 3.2, 1.0) + 0.26 * rvol_n +
+                           0.14 * prem_n + 0.20 * oi_n), 2)
     return round(10 * (0.50 * min(intensity / 3.2, 1.0) + 0.32 * rvol_n + 0.18 * prem_n), 2)
 
 
@@ -890,7 +983,7 @@ def load_calibration():
         return {"base_up": 0.5, "base_mean": 0.0, "buckets": {}, "window": None}
 
 
-def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None):
+def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None, oi=None):
     """Two-week view: flow direction, then the historical conditional outcome.
 
     The flow signal itself is *not* trusted blindly: HK data shows heavy call
@@ -907,11 +1000,12 @@ def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None):
     else:
         tot = call_prem + put_prem
         flow = (call_prem - put_prem) / tot if tot else 0.0
-    flow_label = "看涨" if flow > 0.12 else "看跌" if flow < -0.12 else "混合"
-
     doi_call = sum(max(h["doi"], 0) for h in hits if h["cp"] == "C")
     doi_put = sum(max(h["doi"], 0) for h in hits if h["cp"] == "P")
     doi_skew = (doi_call - doi_put) / max(doi_call + doi_put, 1)
+    # blend premium flow with the day-over-day OI skew for the direction signal
+    flow = signal_flow(flow, oi)
+    flow_label = "看涨" if flow > 0.12 else "看跌" if flow < -0.12 else "混合"
 
     m5, m20 = momentum(bars, 5), momentum(bars, 20)
     rv = realised_vol(bars)
@@ -1201,17 +1295,27 @@ def build(hk_only=False, max_us=None):
         asof = datetime.strptime(ch["asof"], "%Y-%m-%d").date()
         bv = base_volume(vh, ch["market"], ch["code"], ch["tot_oi"], ch["asof"])
         rvol = ch["tot_vol"] / max(bv, 1)
-        hits = detect_anomalies(rows, spot, ch["mult"], ch["market"], asof, bv)
+        oi = oi_change_stats(rows, ch["tot_oi"]) if ch["market"] == "HK" else None
+        oi_n = oi_signal(oi, bv)
+        # An OI-driven name shifts a large number of positions without a huge
+        # volume spike; it still qualifies, with a tighter OI bar to avoid noise.
+        oi_driven = bool(oi and oi_n >= 0.45 and oi["fresh"] >= 4000)
+        hits = detect_anomalies(rows, spot, ch["mult"], ch["market"], asof, bv,
+                                oi=oi, use_oi=True)
         strong = [h for h in hits if h["score"] >= 2.0][:12]
-        if len(strong) < 2 or (len(strong) < 3 and rvol < 3.5):
+        if oi_driven:
+            if len(strong) < 1:
+                continue
+        elif len(strong) < 2 or (len(strong) < 3 and rvol < 3.5):
             continue
         tot_prem = sum(h["prem"] for h in hits)
         usd_prem = tot_prem / (FX_HKD if ch["market"] == "HK" else 1.0)
-        if rvol < 1.8 and not (usd_prem >= 2.5e7 and rvol >= 1.2):
+        if not oi_driven and rvol < 1.8 and not (usd_prem >= 2.5e7 and rvol >= 1.2):
             continue                       # not unusual, and not a genuine whale day
-        if tot_prem < (8e5 if ch["market"] == "HK" else 1.5e5):
+        prem_floor = (0.0 if oi_driven else 8e5) if ch["market"] == "HK" else 1.5e5
+        if tot_prem < prem_floor:
             continue
-        score0 = composite_score(hits, tot_prem, ch["market"], rvol)
+        score0 = composite_score(hits, tot_prem, ch["market"], rvol, oi=oi, base_vol=bv)
         # direction uses only contracts that survive the expiry / deep-ITM filter
         elig = []
         for r in rows:
@@ -1231,6 +1335,7 @@ def build(hk_only=False, max_us=None):
         cands.append({"uid": uid, "ch": ch, "rows": rows, "hits": hits, "strong": strong,
                       "tot_prem": tot_prem, "score": score0, "flow_prem": (c_all, p_all),
                       "rvol": rvol, "base_vol": bv, "n_expiry": n_exp,
+                      "oi": oi, "oi_n": oi_n, "oi_driven": oi_driven,
                       "group": ch.get("group")})
 
     log("candidates:", len(cands), "scores:",
@@ -1255,7 +1360,8 @@ def build(hk_only=False, max_us=None):
         aiv = ch.get("iv_atm") or atm_iv(rows, spot)
         call_prem0 = sum(h["prem"] for h in strong if h["cp"] == "C")
         put_prem0 = sum(h["prem"] for h in strong if h["cp"] == "P")
-        fc = forecast(spot, strong, hist, aiv, CALIB, ch["market"], score0, cand["flow_prem"])
+        fc = forecast(spot, strong, hist, aiv, CALIB, ch["market"], score0,
+                      cand["flow_prem"], oi=cand.get("oi"))
         fc["max_pain"] = max_pain(rows)
         # nearest expiry >= 5 days out, for gamma wall
         near = [e for e in ch["expiries"] if e >= (datetime.now().date()).isoformat()]
@@ -1282,6 +1388,8 @@ def build(hk_only=False, max_us=None):
             "iv_atm": round(aiv, 4),
             "rvol": round(cand["rvol"], 2), "base_vol": round(cand["base_vol"]),
             "n_expiry": cand["n_expiry"],
+            "oi_change": cand.get("oi"), "oi_n": round(cand.get("oi_n", 0), 3),
+            "oi_driven": bool(cand.get("oi_driven")),
             "contracts": strong,
             "forecast": fc,
         })

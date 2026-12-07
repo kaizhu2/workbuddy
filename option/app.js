@@ -506,6 +506,10 @@
       '<span class="pill">期权数据 ' + a.asof + "</span>" +
       '<span class="pill">相对放量 ' + (a.rvol || 0).toFixed(1) + "×</span>" +
       '<span class="pill">评分 ' + a.score.toFixed(2) + "</span>" +
+      (a.oi_change
+        ? '<span class="pill">ΔOI 加仓 ' + vol(a.oi_change.c_add || 0) + " / 减仓 " + vol(a.oi_change.cut || 0) +
+          (a.oi_driven ? " · 持仓驱动" : "") + "</span>"
+        : "") +
       '<span class="pill">异动合约 ' + a.n_strong + " / 命中 " + a.n_hits + "</span>" +
       '<span style="margin-left:auto"><button class="act ghost" id="toChain">完整期权链 ↗</button></span>' +
       "</div>" +
@@ -523,7 +527,13 @@
             '<div class="lbl" style="left:' + labR + '%">' + nf(hi, 2) + "</div></div>" +
           '<div class="hint" style="margin-bottom:8px">区间为未来 10 个交易日的 1 倍 ATR 波动带（按 IV 溢价修正），黑线为现价 ' +
             nf(px, 2) + "；预期中枢见上方数值。</div>" +
-          kv("资金流向", (f.flow_label || "–") + "　净偏向 " + ((f.flow > 0 ? "+" : "") + (f.flow * 100).toFixed(0)) + "%", f.flow > 0 ? "up" : f.flow < 0 ? "down" : "dim") +
+          kv("资金流向（成交量 + ΔOI）", (f.flow_label || "–") + "　净偏向 " + ((f.flow > 0 ? "+" : "") + (f.flow * 100).toFixed(0)) + "%", f.flow > 0 ? "up" : f.flow < 0 ? "down" : "dim") +
+          (a.oi_change
+            ? kv("未平仓净变动", "Call " + dOI(a.oi_change.c_add - a.oi_change.c_cut) +
+                "　Put " + dOI(a.oi_change.p_add - a.oi_change.p_cut) +
+                " 张（加仓 " + vol(a.oi_change.fresh) + " / 减仓 " + vol(a.oi_change.cut) + "）",
+                (a.oi_change.net > 0 ? "up" : a.oi_change.net < 0 ? "down" : "dim"))
+            : "") +
           kv("相对放量", (a.rvol || 0).toFixed(1) + "×　" + vol(a.vol) + " 张 / 20 日基准 " + vol(a.base_vol), (a.rvol || 0) >= 3 ? "up" : "dim") +
           kv("已剔除近到期合约", (a.n_expiry || 0) + " 个（≤2 日到期且有成交，多为强制平仓）", "dim") +
           (f.basis === "backtest"
@@ -545,7 +555,7 @@
       '<h3 style="margin:18px 0 8px;font-size:12.5px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase">触发异动的期权合约</h3>' +
       contractTable(a) +
       '<div class="sect"><div class="sh"><h3>期权链</h3>' +
-        '<span>与“期权链查询”页一致：① 当日成交量 · ② 存续未平仓 · ③ 名义额 Top 10 · ④ 完整期权链</span></div>' +
+        '<span>与“期权链查询”页一致：① 当日变动 ΔOI · ② 当日成交量 · ③ 存续未平仓 · ④ 名义额 Top 10 · ⑤ 完整期权链</span></div>' +
         '<div class="js-chain"></div></div>' +
       "</div>";
 
@@ -814,12 +824,13 @@
       if (!e) return;
       var g = map[e];
       if (!g) {
-        g = map[e] = { exp: e, c: { vol: 0, oi: 0, prem: 0 }, p: { vol: 0, oi: 0, prem: 0 }, strikes: {} };
+        g = map[e] = { exp: e, c: { vol: 0, oi: 0, prem: 0, doi: 0 }, p: { vol: 0, oi: 0, prem: 0, doi: 0 }, strikes: {} };
         out.push(g);
       }
       var side = r[2] === 0 ? g.c : g.p;
       side.vol += r[4];
       side.oi += r[5];
+      side.doi += r[6] || 0;
       side.prem += r[4] * r[3] * ch.mult;
       var k = r[1];
       if (!g.strikes[k]) g.strikes[k] = {};
@@ -834,6 +845,56 @@
     return '<td class="mono cellbar ' + side + '">' +
       (w > 0 ? '<i style="width:' + w.toFixed(1) + '%"></i>' : "") +
       "<b>" + text + "</b></td>";
+  }
+
+  /* 期权当日变动 · 按到期日
+   * 港交所每日衍生品报告直接给出每张合约的 CHANGE IN OI（= 当日未平仓 − 前一交易日未平仓），
+   * 因此「前一交易日 OI」= 当前 OI − ΔOI，净变动即 ΔOI。美股 Nasdaq 链不提供逐合约 ΔOI，
+   * 这类标的该表显示占位说明，不影响港交所数据。 */
+  function expDoiTable(ch, groups) {
+    var hasDoi = groups.some(function (g) { return g.c.doi || g.p.doi; });
+    var tc = 0, tp = 0, tdc = 0, tdp = 0;
+    groups.forEach(function (g) {
+      tc += g.c.oi; tp += g.p.oi; tdc += g.c.doi; tdp += g.p.doi;
+    });
+    var h = '<table class="ctbl doi-tbl"><thead><tr><th>到期日</th>' +
+      '<th>Call 最新未平仓</th><th>Call 前一日</th><th>Call 净变动 ΔOI</th>' +
+      '<th>Put 最新未平仓</th><th>Put 前一日</th><th>Put 净变动 ΔOI</th>' +
+      "<th>净变动合计</th></tr></thead><tbody>";
+    if (!hasDoi) {
+      h += '<tr><td colspan="8" class="dim" style="text-align:center;padding:18px">' +
+        "该数据源（Nasdaq）不提供逐合约未平仓净变动（ΔOI）。港交所标的可见完整的当日持仓变动。</td></tr>";
+    } else {
+      groups.forEach(function (g) {
+        if (!g.c.oi && !g.p.oi && !g.c.doi && !g.p.doi) return;
+        var cPrev = g.c.oi - g.c.doi, pPrev = g.p.oi - g.p.doi;
+        var net = g.c.doi + g.p.doi;
+        h += '<tr data-exp="' + g.exp + '">' +
+          '<td class="mono">' + g.exp + "</td>" +
+          '<td class="mono">' + vol(g.c.oi) + "</td>" +
+          '<td class="mono dim">' + (g.c.doi ? vol(cPrev) : "–") + "</td>" +
+          '<td class="mono ' + cls(g.c.doi) + '">' + dOI(g.c.doi) + "</td>" +
+          '<td class="mono">' + vol(g.p.oi) + "</td>" +
+          '<td class="mono dim">' + (g.p.doi ? vol(pPrev) : "–") + "</td>" +
+          '<td class="mono ' + cls(g.p.doi) + '">' + dOI(g.p.doi) + "</td>" +
+          '<td class="mono ' + cls(net) + '"><b>' + dOI(net) + "</b></td>" +
+          "</tr>";
+      });
+    }
+    h += "</tbody>";
+    if (hasDoi) {
+      var netAll = tdc + tdp;
+      h += "<tfoot><tr><td>合计</td>" +
+        '<td class="mono">' + vol(tc) + "</td>" +
+        '<td class="mono dim">' + vol(tc - tdc) + "</td>" +
+        '<td class="mono ' + cls(tdc) + '">' + dOI(tdc) + "</td>" +
+        '<td class="mono">' + vol(tp) + "</td>" +
+        '<td class="mono dim">' + vol(tp - tdp) + "</td>" +
+        '<td class="mono ' + cls(tdp) + '">' + dOI(tdp) + "</td>" +
+        '<td class="mono ' + cls(netAll) + '"><b>' + dOI(netAll) + "</b></td>" +
+        "</tr></tfoot>";
+    }
+    return h + "</table>";
   }
 
   function expVolTable(ch, groups) {
@@ -1023,19 +1084,22 @@
   }
 
   function chainSections(ch, groups) {
-    return '<div class="sect"><div class="sh"><h3>① 当日成交量 · 按到期日</h3>' +
+    return '<div class="sect"><div class="sh"><h3>① 期权当日变动 · 按到期日</h3>' +
+        '<span>数据日期 <b>' + (ch.asof || "–") + '</b> · ΔOI = 当日未平仓 − 前一交易日未平仓（港交所每日报告直接给出）；正数为加仓、负数为减仓，点击行跳到该到期日的完整期权链</span></div>' +
+        '<div class="tbl js-expdoi">' + expDoiTable(ch, groups) + "</div></div>" +
+      '<div class="sect"><div class="sh"><h3>② 当日成交量 · 按到期日</h3>' +
         '<span>红色为 Call、绿色为 Put；点击任意行跳到该到期日的完整期权链</span></div>' +
         '<div class="tbl js-expvol">' + expVolTable(ch, groups) + "</div></div>" +
-      '<div class="sect"><div class="sh"><h3>② 存续未平仓量 · 按到期日</h3>' +
+      '<div class="sect"><div class="sh"><h3>③ 存续未平仓量 · 按到期日</h3>' +
         '<span>收盘后的未平仓合约数（美股为上一交易日结算值）；占比按同侧全链计算</span></div>' +
         '<div class="tbl js-expoi">' + expOiTable(ch, groups) + "</div></div>" +
-      '<div class="sect"><div class="sh"><h3>③ 名义成交额最大的 10 张合约</h3>' +
+      '<div class="sect"><div class="sh"><h3>④ 名义成交额最大的 10 张合约</h3>' +
         '<span>名义额 = 成交价 × 成交量 × 合约乘数</span></div>' +
         '<div class="two"><div class="tbl"><div class="minihead"><b class="up">Call</b><span>Top 10</span></div>' +
           topPremiumTable(ch, "C") + "</div>" +
         '<div class="tbl"><div class="minihead"><b class="down">Put</b><span>Top 10</span></div>' +
           topPremiumTable(ch, "P") + "</div></div></div>" +
-      '<div class="sect"><div class="sh"><h3>④ 完整期权链</h3>' +
+      '<div class="sect"><div class="sh"><h3>⑤ 完整期权链</h3>' +
         '<span>点击到期日切换；行权价取现价 ±10% 区间，最多 30 档</span></div>' +
         '<div class="exps js-expchips"></div>' +
         '<div class="seg js-mode" style="margin-bottom:10px">' +
@@ -1078,7 +1142,7 @@
         paintLadder();
       };
     });
-    Array.prototype.forEach.call(root.querySelectorAll(".js-expvol tbody tr, .js-expoi tbody tr"), function (tr) {
+    Array.prototype.forEach.call(root.querySelectorAll(".js-expdoi tbody tr, .js-expvol tbody tr, .js-expoi tbody tr"), function (tr) {
       tr.onclick = function () {
         if (!tr.dataset.exp) return;
         pick = tr.dataset.exp;
@@ -1221,9 +1285,10 @@
         '<div class="tbl"><table><thead><tr><th>版本</th><th>事件数</th><th>10 日平均</th>' +
         '<th>10 日胜率</th><th>看涨 / 看跌事件</th><th>看涨 − 看跌</th></tr></thead><tbody>' +
         row("升级前 · 绝对名义额", cmp.old) +
-        row("升级后 · 相对放量", cmp["new"], "gold") +
+        row("升级后 · 成交量 + ΔOI", cmp["new"], "gold") +
+        (cmp.oi_driven ? row("其中 · OI 持仓驱动", cmp.oi_driven) : "") +
         "</tbody></table></div>" +
-        '<div class="hint">升级后事件更多、胜率更高；绝对名义额不再是主要排序依据，因此小盘股的突然放量可以与大盘股的日常大额成交同台竞争。</div></div>';
+        '<div class="hint">升级后事件更多、胜率更高；绝对名义额不再是主要排序依据，因此小盘股的突然放量可以与大盘股的日常大额成交同台竞争。港股进一步纳入 OI 净变动（ΔOI），其中“持仓驱动”子集的 10 日胜率更高，说明逐日加减仓能捕捉到单纯成交量看不到的信号。</div></div>';
     }
     var cal = (bt.calibration || {}).buckets || {};
     var baseMean = (bt.calibration || {}).base_mean || 0;
@@ -1544,8 +1609,9 @@
     var m = $("aboutMethod");
     if (m) m.innerHTML =
       kvp("到期日过滤", "≤2 日到期的合约直接剔除（到期日附近的成交多为指派、平仓与做市对冲，没有方向含义）；3–4 日权重 0.45，5–7 日 0.75，8 日以上 1.0。深度价内（偏离现价 >12%）视为替代持股，权重再乘 0.55") +
-      kvp("单张合约评分", "换手率 log2（2.2×，成交量 ÷ max(持仓量, 1% 基准量)）、标的相对放量（1.6×）、名义额 log10（0.9×，仅作辅助）、价外 3%–20%（+0.45）、IV 高于 ATM 20% 以上（最多 +0.8）、当日新增持仓占 OI>15%（+0.4），并对“换手率<0.3 且无新增持仓”的旧仓对倒扣除 0.7") +
-      kvp("标的异动评分（0–10）", "50% 强度（前 5 张合约平均分 / 3.2）+ 32% 相对放量（log2(放量倍数)/3）+ 18% 绝对名义额（log10 / 2.5）。绝对金额只占 18%，避免“谁盘子大谁上榜”") +
+      kvp("单张合约评分", "换手率 log2（2.2×，成交量 ÷ max(持仓量, 1% 基准量)）、标的相对放量（1.6×）、名义额 log10（0.9×，仅作辅助）、价外 3%–20%（+0.45）、IV 高于 ATM 20% 以上（最多 +0.8）。港股另计 ΔOI：新开仓按占自身持仓 / 基准量计分（最多 +1.0），平仓减仓同样计分（最多 +0.7，方向与加仓相反）；美股（Nasdaq 无逐合约 ΔOI）保留旧规则“新增持仓占 OI>15%（+0.4）”。并对“换手率<0.3 且无新增持仓”的旧仓对倒扣除 0.7") +
+      kvp("当日持仓变动（ΔOI）", "港股用港交所每日报告逐合约的 CHANGE IN OI（= 当日未平仓 − 前一交易日未平仓，港交所直接给出），加仓与减仓都计分；ΔOI 相对基准足够大时，即使成交量清淡也能入选，标记为“持仓驱动”。美股数据源（Nasdaq）不提供逐合约 ΔOI，保持只用成交量") +
+      kvp("标的异动评分（0–10）", "美股：50% 强度（前 5 张合约平均分 / 3.2）+ 32% 相对放量（log2(放量倍数)/3）+ 18% 绝对名义额（log10 / 2.5）。港股：强度 40% + 相对放量 26% + 名义额 14% + ΔOI 20%（gross |ΔOI| ÷ 总 OI，15% 封顶）。绝对金额权重压低，避免“谁盘子大谁上榜”；港股 ΔOI 足够大（占基准≥0.45 且新仓≥4000 张）可豁免相对放量 / 名义额门槛") +
       kvp("相对放量的基准", "该标的过去 20 个交易日的全链期权成交量中位数。港股基准由港交所日报按时间回放生成；美股无公开历史链，自上而累积，不足 20 日时用“持仓量 × 2%”作为先验，并随每日快照逐步替换") +
       kvp("入选规则", "至少 2 张强合约（评分≥2），且满足“≥3 张”或“2 张 + 相对放量≥3.5×”；相对放量≥1.8×，或名义额≥2500 万美元且放量≥1.2×；异动名义额≥80 万港元 / 15 万美元；再按评分取前 5 名、门槛 4.8 分") +
       kvp("为什么旧版会漏掉小盘股", "旧版要求单张合约名义额≥25 万美元、标的当日≥50 万美元。TIGR 这类 4 美元股价、7.8 亿美元市值的标的，全链名义额通常只有几十万美元，单张合约要 4000 张以上才够 25 万美元——散户式的分散放量永远过不了门槛，而大盘股的日常大额成交却长期霸榜") +

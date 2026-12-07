@@ -580,9 +580,37 @@ window.LIVE = (function () {
     return 1;
   }
 
-  function detect(rows, spot, mult, market, asof, baseVol) {
+  /* day-over-day open-interest change (HKEX publishes this directly;
+     Nasdaq has no per-contract change, so US rows carry doi = 0). */
+  function oiChangeStats(rows, totOi) {
+    var cAdd = 0, pAdd = 0, cCut = 0, pCut = 0;
+    rows.forEach(function (r) {
+      var d = r.doi || 0;
+      if (r.cp === "C") { if (d > 0) cAdd += d; else cCut -= d; }
+      else { if (d > 0) pAdd += d; else pCut -= d; }
+    });
+    var fresh = cAdd + pAdd, cut = cCut + pCut;
+    return { c_add: cAdd, p_add: pAdd, c_cut: cCut, p_cut: pCut,
+      fresh: fresh, cut: cut, net: (cAdd - cCut) - (pAdd - pCut), tot_oi: totOi || 0,
+      skew: (cAdd - pAdd) / Math.max(fresh, 1) };
+  }
+  function oiSignal(oi, baseVol) {
+    if (!oi) return 0;
+    var churn = oi.fresh + oi.cut;
+    var totOi = Math.max(oi.tot_oi || 0, 1);
+    return Math.min(churn / totOi / 0.15, 1);
+  }
+  /* direction signal shared with the backtest: premium flow + OI skew */
+  function signalFlow(flowPrem, oi) {
+    if (oi && oi.fresh >= 400) return 0.60 * flowPrem + 0.40 * oi.skew;
+    return flowPrem;
+  }
+
+  function detect(rows, spot, mult, market, asof, baseVol, oi, useOi) {
     var minVol = market === "US" ? 50 : 100;
     var minPrem = market === "US" ? 8e3 : 6e4;
+    if (useOi == null) useOi = true;
+    if (!oi) oi = oiChangeStats(rows);
     var aiv = atmIV(rows, spot) || 0.35;
     var totVol = 0, totOI = 0;
     rows.forEach(function (r) { totVol += r.vol; totOI += r.oi; });
@@ -599,9 +627,12 @@ window.LIVE = (function () {
       }
       var ew = expiryWeight(dte);
       if (ew <= 0) return;
-      if (r.vol < minVol) return;
+      var doiRaw = r.doi || 0;
+      var oiBig = useOi && market === "HK" &&
+        Math.abs(doiRaw) >= Math.max(0.02 * baseVol, 500);
+      if (r.vol < minVol && !oiBig) return;
       var prem = r.vol * r.last * mult;
-      if (prem < minPrem) return;
+      if (prem < minPrem && !oiBig) return;
       var money = spot ? r.strike / spot : 1;
       var itm = r.cp === "C" ? spot > r.strike : spot < r.strike;
       if (itm && Math.abs(money - 1) > 0.12) return;
@@ -614,8 +645,19 @@ window.LIVE = (function () {
       s += Math.min(Math.log10(1 + premUsd / 2e5) / 1.6, 1) * 0.90;
       if (Math.abs(money - 1) >= 0.03 && Math.abs(money - 1) <= 0.20) s += 0.45;
       if (aiv && r.iv > aiv * 1.20) s += Math.min((r.iv / aiv - 1) * 2, 0.8);
-      if (r.doi > 0 && r.doi / Math.max(r.oi, 1) > 0.15) s += 0.40;
-      if (turn < 0.3 && r.doi <= 0) s -= 0.70;
+      if (useOi && market === "HK") {
+        var doi = doiRaw;
+        var doiFrac = Math.abs(doi) / Math.max(r.oi, 1);
+        var doiVsBase = Math.abs(doi) / Math.max(baseVol, 1);
+        if (doi > 0) {
+          s += Math.min(Math.log2(1 + doiFrac / 0.10) / 2.5, 1) * 0.55;
+          s += Math.min(Math.log2(1 + doiVsBase / 0.04) / 2.0, 1) * 0.45;
+        } else if (doi < 0) {
+          s += Math.min(Math.log2(1 + doiFrac / 0.12) / 2.5, 1) * 0.40;
+          s += Math.min(Math.log2(1 + doiVsBase / 0.05) / 2.0, 1) * 0.30;
+        }
+      } else if (doiRaw > 0 && doiRaw / Math.max(r.oi, 1) > 0.15) s += 0.40;
+      if (turn < 0.3 && doiRaw <= 0) s -= 0.70;
       s *= ew * (itm ? 0.55 : 1);
       hits.push({
         exp: r.exp, strike: r.strike, cp: r.cp, last: r.last, vol: r.vol, oi: r.oi,
@@ -627,7 +669,7 @@ window.LIVE = (function () {
     return hits;
   }
 
-  function compositeScore(hits, totPrem, market, rvol) {
+  function compositeScore(hits, totPrem, market, rvol, oi, baseVol) {
     var strong = hits.filter(function (h) { return h.score >= 2; }).slice(0, 5);
     if (!strong.length) return 0;
     var intensity = 0;
@@ -636,6 +678,11 @@ window.LIVE = (function () {
     var usd = totPrem / (market === "HK" ? FX_HKD : 1);
     var premN = Math.min(Math.log10(1 + usd / 1e6) / 2.5, 1);
     var rvolN = Math.min(Math.log2(Math.max(rvol, 1)) / 3, 1);
+    if (oi && market === "HK") {
+      var oiN = oiSignal(oi, baseVol);
+      return round(10 * (0.40 * Math.min(intensity / 3.2, 1) + 0.26 * rvolN +
+        0.14 * premN + 0.20 * oiN), 2);
+    }
     return round(10 * (0.50 * Math.min(intensity / 3.2, 1) + 0.32 * rvolN + 0.18 * premN), 2);
   }
 
@@ -680,7 +727,7 @@ window.LIVE = (function () {
     return Math.sqrt(v * 252);
   }
 
-  function forecast(spot, hits, bars, aiv, calib, market, score, flowPrem) {
+  function forecast(spot, hits, bars, aiv, calib, market, score, flowPrem, oi) {
     var callPrem = 0, putPrem = 0, doiCall = 0, doiPut = 0;
     hits.forEach(function (h) {
       if (h.cp === "C") { callPrem += h.prem; if (h.doi > 0) doiCall += h.doi; }
@@ -694,8 +741,9 @@ window.LIVE = (function () {
       var tot = callPrem + putPrem;
       flow = tot ? (callPrem - putPrem) / tot : 0;
     }
-    var flowLabel = flow > 0.12 ? "看涨" : flow < -0.12 ? "看跌" : "混合";
     var doiSkew = (doiCall - doiPut) / Math.max(doiCall + doiPut, 1);
+    flow = signalFlow(flow, oi);
+    var flowLabel = flow > 0.12 ? "看涨" : flow < -0.12 ? "看跌" : "混合";
     var m5 = momentum(bars, 5), m20 = momentum(bars, 20);
     var rv = realisedVol(bars);
     var volPrem = rv ? (aiv - rv) / rv : 0;
@@ -915,15 +963,20 @@ window.LIVE = (function () {
     var asof = ch.asof;
     var bv = baseVolume(vh, ch.market, ch.code, ch.tot_oi, asof);
     var rvol = ch.tot_vol / Math.max(bv, 1);
-    var hits = detect(rows, spot, ch.mult, ch.market, asof, bv);
+    var oi = ch.market === "HK" ? oiChangeStats(rows, ch.tot_oi) : null;
+    var oiN = oiSignal(oi, bv);
+    var oiDriven = !!(oi && oiN >= 0.45 && oi.fresh >= 4000);
+    var hits = detect(rows, spot, ch.mult, ch.market, asof, bv, oi, true);
     var strong = hits.filter(function (h) { return h.score >= 2; }).slice(0, 12);
-    if (strong.length < 2 || (strong.length < 3 && rvol < 3.5)) return null;
+    if (oiDriven) { if (strong.length < 1) return null; }
+    else if (strong.length < 2 || (strong.length < 3 && rvol < 3.5)) return null;
     var totPrem = 0;
     hits.forEach(function (h) { totPrem += h.prem; });
     var usdPrem = totPrem / (ch.market === "HK" ? FX_HKD : 1);
-    if (rvol < 1.8 && !(usdPrem >= 2.5e7 && rvol >= 1.2)) return null;
-    if (totPrem < (ch.market === "HK" ? 8e5 : 1.5e5)) return null;
-    var score = compositeScore(hits, totPrem, ch.market, rvol);
+    if (!oiDriven && rvol < 1.8 && !(usdPrem >= 2.5e7 && rvol >= 1.2)) return null;
+    var premFloor = ch.market === "HK" ? (oiDriven ? 0 : 8e5) : 1.5e5;
+    if (totPrem < premFloor) return null;
+    var score = compositeScore(hits, totPrem, ch.market, rvol, oi, bv);
     var cAll = 0, pAll = 0, nExp = 0;
     rows.forEach(function (r) {
       var dte = daysBetween(r.exp, asof);
@@ -937,13 +990,15 @@ window.LIVE = (function () {
       else pAll += r.vol * r.last * ch.mult;
     });
     return { ch: ch, rows: rows, hits: hits, strong: strong, tot_prem: totPrem,
-      score: score, flow_prem: [cAll, pAll], rvol: rvol, base_vol: bv, n_expiry: nExp };
+      score: score, flow_prem: [cAll, pAll], rvol: rvol, base_vol: bv, n_expiry: nExp,
+      oi: oi, oi_n: oiN, oi_driven: oiDriven };
   }
 
   function anomalyFrom(cand, hist, calib) {
     var ch = cand.ch, rows = cand.rows, strong = cand.strong;
     var aiv = ch.iv_atm || atmIV(rows, ch.price);
-    var fc = forecast(ch.price, strong, hist || [], aiv, calib, ch.market, cand.score, cand.flow_prem);
+    var fc = forecast(ch.price, strong, hist || [], aiv, calib, ch.market, cand.score,
+      cand.flow_prem, cand.oi);
     fc.max_pain = maxPain(rows);
     var nowIso = hktNow().toISOString().slice(0, 10);
     var near = ch.expiries.filter(function (e) { return e >= nowIso; });
@@ -969,7 +1024,8 @@ window.LIVE = (function () {
       n_hits: cand.hits.length, n_strong: strong.length,
       vol: ch.tot_vol, oi: ch.tot_oi, call_vol: ch.call_vol, put_vol: ch.put_vol,
       iv_atm: round(aiv, 4), rvol: round(cand.rvol, 2), base_vol: Math.round(cand.base_vol),
-      n_expiry: cand.n_expiry, contracts: strong, forecast: fc, live: true
+      n_expiry: cand.n_expiry, oi_change: cand.oi, oi_n: round(cand.oi_n, 3),
+      oi_driven: !!cand.oi_driven, contracts: strong, forecast: fc, live: true
     };
   }
 
