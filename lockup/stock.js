@@ -75,7 +75,7 @@
   /* ---------- index & library ---------- */
   async function loadIndex() {
     if (IDX) return IDX;
-    const r = await fetch("./data/stock/index.json", { cache: "force-cache" });
+    const r = await fetch("./data/stock/index.json", { cache: "no-cache" });
     IDX = await r.json();
     return IDX;
   }
@@ -113,7 +113,7 @@
   }
   async function loadLib(m) {
     if (LIB[m]) return LIB[m];
-    const r = await fetch("./data/stock/" + m + ".json", { cache: "force-cache" });
+    const r = await fetch("./data/stock/" + m + ".json", { cache: "no-cache" });
     LIB[m] = await r.json();
     return LIB[m];
   }
@@ -121,7 +121,7 @@
   async function loadBond() {
     if (BOND) return BOND;
     try {
-      const r = await fetch("./data/stock/bond.json", { cache: "force-cache" });
+      const r = await fetch("./data/stock/bond.json", { cache: "no-cache" });
       BOND = await r.json();
     } catch (e) { BOND = { d: {} }; }
     return BOND;
@@ -130,7 +130,7 @@
   async function loadEquity() {
     if (EQ) return EQ;
     try {
-      const r = await fetch("./data/stock/equity_actions.json", { cache: "force-cache" });
+      const r = await fetch("./data/stock/equity_actions.json", { cache: "no-cache" });
       EQ = await r.json();
     } catch (e) { EQ = { d: {} }; }
     return EQ;
@@ -139,7 +139,7 @@
   async function loadExtra() {
     if (EXTRA) return EXTRA;
     try {
-      const r = await fetch("./data/stock/extra.json", { cache: "force-cache" });
+      const r = await fetch("./data/stock/extra.json", { cache: "no-cache" });
       EXTRA = await r.json();
     } catch (e) { EXTRA = { d: {} }; }
     return EXTRA;
