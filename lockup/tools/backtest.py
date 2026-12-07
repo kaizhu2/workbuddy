@@ -174,6 +174,29 @@ def kline_market(sym, mkt, start, end):
     return c_any.get("full") or []   # 抓取失败(反爬/超时): 回退旧缓存, 避免基准或个股整体缺失
 
 
+def peer_bench(rows_list):
+    """同池等权基准: 每只样本股以自身首个交易日收盘归一(=1), 逐日横截面等权平均。
+    相比大盘指数(沪深300/恒指/QQQ), 可消除"中小盘·次新股 vs 大盘"的风格差;
+    不做逐日再平衡, 避免高波动个股的再平衡拖累。返回 [{"d":date,"c":level}]。"""
+    acc = {}
+    for rows in rows_list:
+        if not rows:
+            continue
+        base = rows[0]["c"]
+        if not base or base <= 0:
+            continue
+        for r in rows:
+            c = r["c"]
+            if c and c > 0:
+                acc.setdefault(r["d"], []).append(c / base)
+    out = []
+    for d in sorted(acc):
+        v = acc[d]
+        if len(v) >= 20:                      # 样本过少的日子不参与
+            out.append({"d": d, "c": sum(v) / len(v)})
+    return out
+
+
 def closes_map(rows):
     return {r["d"]: r["c"] for r in rows}, rows
 
@@ -584,7 +607,12 @@ def main():
             done += 1
             if done % 200 == 0:
                 print(f"  [K线] {done}/{len(items)}", flush=True)
-    bench_rows = {m: kline_market(sym, m, ks, ke) for m, sym in BENCH.items()}
+    # 基准: 各市场同池等权(消除大小盘风格差); 取不到样本时回退大盘指数
+    bench_rows = {}
+    for m in ("a", "hk", "us"):
+        rl = [r for (mk, _), r in prices.items() if mk == m and r]
+        bench_rows[m] = peer_bench(rl) if len(rl) >= 30 else kline_market(BENCH[m], m, ks, ke)
+        print(f"  [基准] {m}: 同池等权 {len(rl)} 只", flush=True)
     print(f"[K线] 完成 (A股命中 {sum(1 for (m,_),r in prices.items() if m=='a' and r)})", flush=True)
 
     # ---- 事件特征 ----

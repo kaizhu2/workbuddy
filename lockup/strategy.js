@@ -85,7 +85,7 @@ function renderCurve() {
   const series = c && c[key] ? c[key] : c?.all;
   $("#curveNote").textContent = series ? `样本 ${series.n} 条事件` : "该组合样本不足";
   if (!series) return;
-  const mk = [{ a: "沪深300", hk: "恒生指数", us: "纳指100(QQQ)" }[m]];
+  const mk = "同池等权基准";
   chart.setOption({
     grid: { left: 52, right: 20, top: 36, bottom: 28 },
     tooltip: { trigger: "axis", valueFormatter: v => v + "%" },

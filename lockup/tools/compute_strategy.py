@@ -15,7 +15,7 @@ import requests
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "cache")
 sys.path.insert(0, HERE)
-from backtest import load, save, kline_market, BENCH, add_months  # noqa
+from backtest import load, save, kline_market, BENCH, add_months, peer_bench  # noqa
 
 UA_EMW = {"User-Agent": "Mozilla/5.0 Chrome/120", "Referer": "https://emweb.securities.eastmoney.com/"}
 SIZE_BUCKETS = [(0, 3, "<3%"), (3, 8, "3~8%"), (8, 15, "8~15%"), (15, 999, ">15%")]
@@ -507,7 +507,14 @@ def main():
     enrich(full)
 
     print("[曲线] 计算CAR...", flush=True)
-    bench = {m: kline_market(sym, m, start, today.isoformat()) for m, sym in BENCH.items()}
+    bench = {}
+    for m in ("a", "hk", "us"):
+        seen, rl = set(), []
+        for e in full:
+            if e["market"] == m and e["code"] not in seen and e.get("_rows"):
+                seen.add(e["code"]); rl.append(e["_rows"])
+        bench[m] = peer_bench(rl) if len(rl) >= 30 else kline_market(BENCH[m], m, start, today.isoformat())
+        print(f"  [基准] {m}: 同池等权 {len(rl)} 只", flush=True)
     curves = {}
     labels = list(range(-20, 41))
     for mkt in ("a", "hk", "us"):
@@ -545,7 +552,7 @@ def main():
             "generatedDate": today.isoformat(),
             "period": f"{start} ~ {(today - dt.timedelta(days=75)).isoformat()}",
             "samples": {m: sum(1 for e in full if e["market"] == m) for m in ("a", "hk", "us")},
-            "note": "事件研究法, 收益基准价=解禁日前一交易日收盘(故解禁后收益包含解禁当日涨跌), 相对市场基准(沪深300/恒生指数/纳指100ETF·腾讯无美股指数历史K线,以QQQ代理)的超额收益; 美股解禁默认按IPO+180天惯例, 手工登记的特殊解禁安排(如阶梯式解禁)以实际日期计; 策略回测含幸存者偏差与流动性假设, 仅供研究参考",
+            "note": "事件研究法, 收益基准价=解禁日前一交易日收盘(故解禁后收益包含解禁当日涨跌), 相对各市场同池等权基准(样本股日收益等权合成,消除大小盘风格差)的超额收益; 美股解禁默认按IPO+180天惯例, 手工登记的特殊解禁安排(如阶梯式解禁)以实际日期计; 策略回测含幸存者偏差与流动性假设, 仅供研究参考",
         },
         "curves": curves,
         "groups": groups_cache,
