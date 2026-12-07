@@ -201,3 +201,34 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
 .itab tr.sumrow.st td{background:linear-gradient(90deg,#f5efff,#fbf9ff 55%,#fbf9ff);border-top:1px solid #e3d8f8}
 .itab tr.sumrow.st td:first-child{color:#4c2f8f;box-shadow:inset 3px 0 0 #7c5cd6}
 .tag.st{background:#f2ecfc;color:#5b3fa8;border:1px solid #e3d8f8;font-size:9.5px;padding:1px 5px}
+
+/* 场外联接基金（蓝系，与场内红绿/国家队紫区分） */
+.fdcards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:860px){.fdcards{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.fdcards{grid-template-columns:1fr}}
+.fdbox{border:1px solid #dfe6ee;border-radius:10px;padding:12px 14px;
+  background:linear-gradient(180deg,#fbfcfe,#f6f9fc);box-shadow:inset 3px 0 0 #4a6f96}
+.fdbox .l{font-size:11px;color:#5c7691;font-weight:600;letter-spacing:.2px}
+.fdbox .v{font-size:23px;font-weight:700;letter-spacing:-.5px;margin-top:3px;font-variant-numeric:tabular-nums;color:#27435f}
+.fdbox .v.up{color:var(--up)} .fdbox .v.down{color:var(--down)}
+.fdbox .s{font-size:11px;color:var(--ink3);margin-top:2px;line-height:1.5}
+.fdbox .tagx{font-size:9.5px;font-weight:700;color:#3f6288;background:#eaf0f7;border:1px solid #d8e2ee;
+  border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+
+.fdrow{margin-top:14px;border-top:1px dashed #e6eaef;padding-top:12px}
+.fdhd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.fdhd b{font-size:12.5px;color:#27435f}
+.fdhd span{font-size:11.5px;color:var(--ink3)}
+.fdhd .d{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:#eef3f8;color:#4a6f96}
+.fdtab th,.fdtab td{padding:5px 8px;font-size:11.5px}
+.fdtab td:first-child{color:var(--ink2)}
+.dir{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:5px;white-space:nowrap}
+.dir.same{background:rgba(43,95,138,.10);color:#2b5f8a}
+.dir.opp{background:rgba(169,129,47,.12);color:#8a6a20}
+.fdtable tr.fdh td{background:#f7f9fc;font-weight:600}
+.fdtab{max-width:980px}
+.fdtabnote{font-size:11px;color:#8b949e;margin-top:9px;line-height:1.75}
+.fdtabnote b{color:#5c6b7a}
+#fdTable{min-width:720px}
+.fdtab{min-width:660px}
+@media(max-width:640px){.fdhd{gap:6px}.fdhd span{font-size:11px}}

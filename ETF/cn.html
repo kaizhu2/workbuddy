@@ -29,11 +29,26 @@
   <div class="hero" style="padding-bottom:0">
     <div class="eyebrow">ETF Sector Detail · CN</div>
     <h1><em>A股 ETF</em> 逐类拆解</h1>
-    <p class="lead">大盘宽基 / 创业板 / 科创板 / 小盘 / 医药 / 半导体芯片，共六大类的每日资金流、对应指数与研判。</p>
+    <p class="lead">大盘宽基 / 创业板 / 科创板 / 小盘 / 医药 / 半导体芯片，共六大类的每日资金流、对应指数与研判，并叠加<b>场外联接基金</b>的真实申赎（季度口径、T+1 对齐）。</p>
   </div>
 
+
+  <section id="feederMkt">
+    <div class="sh"><span class="en">01 / Off-Exchange</span><h2>A股头部 ETF 的场外入口 · 联接基金</h2><div class="line"></div></div>
+    <p class="sub">同一批指数，场外资金走的是<b>联接基金</b>：没有成交量，但份额变化是<b>真实申赎</b>。
+      口径上做了两处对齐——① 净值按<b>同一交易日</b>与场内配对（场外净值 T+1 才落地，页面标注滞后天数）；
+      ② 资金流用<b>季度</b>口径（季报的期间申购 − 期间赎回），并与<b>同一季度</b>的场内资金流并列比较，不跨窗口硬拼。</p>
+    <div class="fdcards" id="fdCards"></div>
+    <div class="panel pad" style="margin-top:14px">
+      <p class="ptitle">各类别 · 场外季度净申购（近 4 个季度）</p>
+      <p class="psub">单位亿元；柱在零轴上方＝场外净申购。下方各类别卡片里还有逐只联接基金的净值与规模。</p>
+      <div id="fdChart" class="chart sm"></div>
+    </div>
+    <div class="note-box" id="fdNote"></div>
+  </section>
+
   <section id="cats">
-    <div class="sh"><span class="en">01 / Sector Detail</span><h2>A股 ETF · 6 大类</h2><div class="line"></div></div>
+    <div class="sh"><span class="en">02 / Sector Detail</span><h2>A股 ETF · 6 大类</h2><div class="line"></div></div>
     <p class="sub">每张卡片：上方是<b>每日净流入</b>（柱）与<b>累计净流入</b>（线），下方是<b>对应指数/标的价格</b>与 MA20；右侧是该类别的研判、关键位与成分 ETF 明细。回到总览请点顶部导航或左上角 <a href="./index.html">总览</a>。</p>
     <div id="catList"></div>
   </section>
@@ -43,8 +58,9 @@
       <div>
         <h4>方法论（不藏起来的那部分）</h4>
         <p><b>资金流怎么算的：</b>ETF 没有公开的每日申赎数据，所以这里用<b>成交额加权方向系数</b>（Chaikin Money Flow 的口径）：<code>净流入 = 成交额 × (2×收盘 − 最高 − 最低) ÷ (最高 − 最低)</code>。收盘越靠近当日最高，说明买盘越主导，计为正流入；越靠近最低计为负。这是<b>估算值</b>，衡量的是“钱的意愿”，不是申赎份额。</p>
+        <p><b>场外联接基金：</b>ETF 的场外镜像。它没有成交量，但<b>份额变化是真实申赎</b>（季报披露“期间申购 / 期间赎回 / 期末份额”），净值虽是日频、却要 <b>T+1</b> 才落地。看板把场外净值与场内 ETF 按<b>同一交易日</b>配对（绝不各取最后一根相减），资金流则用<b>季度</b>口径，并与<b>同一季度</b>的场内资金流并列比较，不跨窗口硬拼。</p>
         <p><b>跨市场可比：</b>美股、港股成交额分别按 <code>USD/CNY</code>、<code>HKD/CNY</code> 汇率折算成亿元人民币；A股 ETF 的成交量单位是“手”，已×100 还原为份额。</p>
-        <p><b>数据源：</b>A股/港股 ETF 与指数 ← 腾讯财经日线 + 实时快照；美股 ETF ← Nasdaq 官方历史行情；BTC/黄金现货 ← Binance（BTCUSDT / PAXGUSDT）。全部为公开免费接口，每日收盘后重跑。</p>
+        <p><b>数据源：</b>A股/港股 ETF 与指数 ← 腾讯财经日线 + 实时快照；美股 ETF ← Nasdaq 官方历史行情；BTC/黄金现货 ← Binance（BTCUSDT / PAXGUSDT）；场外联接基金 ← 天天基金（单位净值 / 季报申赎）。全部为公开免费接口，每日收盘后重跑。</p>
         <p><b>免责：</b>本页所有“偏多/偏空”均为基于历史数据的统计推演，样本内检验，不构成投资建议。资金流是估算值，模型有失效期，请以失效位（MA20 / 20 日高低点）作为纪律。</p>
       </div>
       <div>

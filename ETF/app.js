@@ -23,6 +23,189 @@
   var STATE_F5 = stAll.reduce(function(a,f){return a + f.f5;}, 0);
 
 
+  /* ---------- 场外联接基金（A股/港股头部 ETF 的场外入口） ---------- */
+  var FD = D.feeders || {};
+  var FD_C = ['#cbd8e6', '#9fb6cd', '#6f8dae', '#3f6288'];   // 场外专属蓝系（4 个季度由浅到深）
+
+  function fdScope(){ return (window.MKT === 'CN' || window.MKT === 'HK') ? window.MKT : 'ALL'; }
+  function fdMktOf(k){ return k.indexOf('hk') === 0 ? 'HK' : 'CN'; }
+  function fdAgg(scope){
+    var o = {scale:0, qflow:0, qflow_prev:0, n:0, cats:[], fdq:0, etfq:0, qdays:0};
+    if (!FD.cats) return o;
+    Object.keys(FD.cats).forEach(function(k){
+      if (scope !== 'ALL' && fdMktOf(k) !== scope) return;
+      var c = FD.cats[k];
+      o.scale += c.scale; o.qflow += c.qflow; o.qflow_prev += c.qflow_prev; o.n += c.n;
+      o.fdq += c.qflow; o.etfq += c.etf_qflow; o.qdays = Math.max(o.qdays, c.qdays);
+      o.cats.push(c);
+    });
+    return o;
+  }
+
+  /* 每个类别卡片里的场外明细块 */
+  function fdBlock(c){
+    var lag = FD.lag || 0;
+    var lagTxt = lag > 0 ? '滞后场内 ' + lag + ' 个交易日' : '与场内同日';
+    var rows = c.funds.map(function(f){
+      return '<tr><td style="text-align:left">' + f.name +
+        '</td><td>' + f.nav.toFixed(4) + '</td>' +
+        '<td class="' + cls(f.chg1) + '">' + sgn(f.chg1, 2) + '%</td>' +
+        '<td>' + n(f.scale, 2) + '</td>' +
+        '<td class="' + cls(f.qflow) + '">' + sgn(f.qflow, 2) + '</td>' +
+        '<td class="' + cls(f.qflow_prev) + '">' + sgn(f.qflow_prev, 2) + '</td>' +
+        '<td>' + n(f.total_share, 2) + '</td></tr>';
+    }).join('');
+    return '<div class="fdrow">' +
+      '<div class="fdhd"><b>场外联接基金</b>' +
+        '<span>' + c.n + ' 只 · 场外规模 <b>' + n(c.scale, 1) + ' 亿</b>（季报 ' + c.scale_date + '）' +
+        ' · 最近季度净申购 <b>' + sgn(c.qflow, 1) + ' 亿</b>' +
+        ' · 净值截至 ' + c.nav_date + '（' + lagTxt + '）</span>' +
+        '<span class="d">T+1 口径</span></div>' +
+      '<div class="tw"><table class="itab fdtab"><thead><tr><th>联接基金</th><th>单位净值</th><th>当日</th>' +
+        '<th>规模(亿)</th><th>季度净申购(亿)</th><th>上季度(亿)</th><th>份额(亿份)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div style="font-size:11px;color:#8b949e;margin-top:6px">季度净申购 =（期间申购 − 期间赎回）× 期末净值；' +
+        '净值涨跌与对应 ETF <b>同一交易日</b> 配对，当前偏离 ' + sgn(c.dev1, 0) + 'bp（' + c.chg1.toFixed(2) + '% vs 场内 ' +
+        c.etf_chg1.toFixed(2) + '%），差异来自联接基金不满仓与现金拖累。</div>' +
+      '</div>';
+  }
+
+  if ($('fdCards')){
+    var scope = fdScope(), A = fdAgg(scope);
+    var lag = FD.lag || 0;
+    var lagTxt = lag > 0 ? ('场外净值较场内滞后 ' + lag + ' 个交易日') : '场外净值已与场内同日';
+    var cards;
+    if (scope === 'ALL'){
+      var cnA = fdAgg('CN'), hkA = fdAgg('HK');
+      cards = [
+        {l:'场外联接规模合计', v:n(A.scale, 1), u:'亿元', s:A.n + ' 只 · 季报 ' + FD.q_end, c:''},
+        {l:'最近季度净申购', v:sgn(A.qflow, 1), u:'亿元', s:'上季度 ' + sgn(A.qflow_prev, 1) + ' 亿 · ' + (A.qflow >= 0 ? '场外转为净申购' : '场外仍在净赎回'), c:cls(A.qflow)},
+        {l:'A股场外', v:n(cnA.scale, 1), u:'亿元', s:'Q3 净申购 ' + sgn(cnA.qflow, 1) + ' 亿 · ' + cnA.n + ' 只', c:''},
+        {l:'港股场外', v:n(hkA.scale, 1), u:'亿元', s:'Q3 净申购 ' + sgn(hkA.qflow, 1) + ' 亿 · ' + hkA.n + ' 只', c:''}
+      ];
+    } else {
+      var fdq = A.qflow / (A.qdays || 60), etfq = A.etfq / (A.qdays || 60);
+      cards = [
+        {l:'场外联接规模', v:n(A.scale, 1), u:'亿元', s:A.n + ' 只 · 季报 ' + FD.q_end, c:''},
+        {l:'最近季度净申购', v:sgn(A.qflow, 1), u:'亿元', s:'上季度 ' + sgn(A.qflow_prev, 1) + ' 亿', c:cls(A.qflow)},
+        {l:'场外日均净申购', v:sgn(fdq, 2), u:'亿/日', s:'按 ' + (A.qdays || 60) + ' 个交易日摊薄', c:cls(fdq)},
+        {l:'同季度场内日均', v:sgn(etfq, 2), u:'亿/日', s:(fdq >= 0) === (etfq >= 0) ? '与场外同向' : '与场外背离', c:cls(etfq)}
+      ];
+    }
+    $('fdCards').innerHTML = cards.map(function(x){
+      return '<div class="fdbox"><div class="l">' + x.l + '</div>' +
+        '<div class="v ' + x.c + '">' + x.v +
+        (x.u ? '<span style="font-size:11.5px;font-weight:600;color:#7d8b99;margin-left:3px">' + x.u + '</span>' : '') +
+        '</div><div class="s">' + x.s + '</div></div>';
+    }).join('');
+
+    /* 季度净申购：类别 × 4 个季度 */
+    if ($('fdChart') && FD.cats){
+      var cats = Object.keys(FD.cats).filter(function(k){ return scope === 'ALL' || fdMktOf(k) === scope; })
+        .sort(function(a, b){
+          function last(k){ var t = FD.cats[k].qtrend; return t.length ? t[t.length - 1][1] : 0; }
+          return last(b) - last(a);
+        });
+      var qs = (FD.cats[cats[0]] || {qtrend:[]}).qtrend.map(function(x){ return x[0]; });
+      var series = qs.map(function(q, i){
+        return {name: q.slice(0, 7), type:'bar', barMaxWidth: cats.length <= 4 ? 24 : 13, barGap:'14%',
+          itemStyle:{color: FD_C[i] || FD_C[3], borderRadius:[2,2,0,0]},
+          data: cats.map(function(k){
+            var t = FD.cats[k].qtrend.filter(function(x){ return x[0] === q; })[0];
+            return t ? t[1] : null;
+          })};
+      });
+      mk($('fdChart'), {
+        grid:{left:56, right:16, top:34, bottom:56},
+        legend:{data:qs.map(function(q){return q.slice(0,7);}), left:0, top:0, itemWidth:9, itemHeight:9,
+          itemGap:14, textStyle:{color:INK3, fontSize:10.5}},
+        tooltip:{trigger:'axis', axisPointer:{type:'shadow', shadowStyle:{color:'rgba(63,98,136,.06)'}},
+          backgroundColor:'rgba(255,255,255,.98)', borderColor:'#e3e6ea', borderWidth:1, padding:[9,11],
+          textStyle:{color:INK, fontSize:11.5}, extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:9px;',
+          formatter:function(ps){
+            var s = '<b>' + FD.cats[cats[ps[0].dataIndex]].short + '</b>';
+            ps.forEach(function(p){ if (p.value !== null) s += '<br>' + p.marker + p.seriesName + ' 季 ' + sgn(p.value, 1) + ' 亿'; });
+            return s;
+          }},
+        xAxis:{type:'category', data:cats.map(function(k){ return FD.cats[k].short; }),
+          axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
+          axisLabel:{color:INK3, fontSize:10.5, interval:0, rotate: cats.length > 5 ? 32 : 0}},
+        yAxis:{type:'value', axisLabel:{color:INK3, fontSize:10, formatter:'{value}'},
+          splitLine:{lineStyle:{color:'#f2f4f7'}}},
+        series:series
+      });
+    }
+  }
+
+  /* 场外净值 vs 场内 ETF 曲线（仅总览） */
+  if ($('fdCurve') && FD.curves && FD.curves.CN){
+    var cv = FD.curves, md = cv.CN.dates.map(function(d){ return d.slice(5).replace('-', '/'); });
+    function line(name, arr, color, dash){
+      return {name:name, type:'line', data:arr, symbol:'none', smooth:false, connectNulls:true,
+        lineStyle:{color:color, width:dash ? 1.2 : 2, type:dash ? 'dashed' : 'solid', opacity:dash ? .85 : 1},
+        itemStyle:{color:color}};
+    }
+    mk($('fdCurve'), {
+      grid:{left:48, right:18, top:36, bottom:44},
+      legend:{left:0, top:0, itemWidth:14, itemHeight:8, itemGap:14, textStyle:{color:INK3, fontSize:10.5}},
+      tooltip:{trigger:'axis', textStyle:{color:INK, fontSize:11.5},
+        backgroundColor:'rgba(255,255,255,.98)', borderColor:'#e3e6ea', borderWidth:1,
+        extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:9px;',
+        formatter:function(ps){
+          var s = '<b>' + ps[0].axisValue + '</b>';
+          ps.forEach(function(p){ s += '<br>' + p.marker + p.seriesName + ' ' + (p.value === null ? '—' : p.value.toFixed(2)); });
+          return s;
+        }},
+      xAxis:{type:'category', data:md, boundaryGap:false, axisLine:{lineStyle:{color:LINE}},
+        axisTick:{show:false}, axisLabel:{color:INK3, fontSize:10, interval: Math.max(0, Math.floor(md.length / 6) - 1)}},
+      yAxis:{type:'value', scale:true, axisLabel:{color:INK3, fontSize:10}, splitLine:{lineStyle:{color:'#f2f4f7'}}},
+      series:[
+        line('A股 场外净值', cv.CN.nav, '#3f6288', false),
+        line('A股 场内 ETF', cv.CN.etf, '#8ba3bd', true),
+        cv.HK ? line('港股 场外净值', cv.HK.nav, '#1f7f7a', false) : null,
+        cv.HK ? line('港股 场内 ETF', cv.HK.etf, '#7fb3ae', true) : null
+      ].filter(Boolean)
+    });
+  }
+
+  /* 场外 ↔ 场内 同季度对照表（仅总览） */
+  if ($('fdTable') && FD.cats){
+    var keys = Object.keys(FD.cats).sort(function(a, b){ return FD.cats[b].scale - FD.cats[a].scale; });
+    var tot = {scale:0, qflow:0, qflow_prev:0, n:0};
+    var body = keys.map(function(k){
+      var c = FD.cats[k];
+      tot.scale += c.scale; tot.qflow += c.qflow; tot.qflow_prev += c.qflow_prev; tot.n += c.n;
+      return '<tr><td><b>' + c.short + '</b> <span class="tag ' + (fdMktOf(k) === 'HK' ? 'bl' : 'up') + '">' +
+        (fdMktOf(k) === 'HK' ? '港股' : 'A股') + '</span></td>' +
+        '<td>' + c.n + ' 只</td><td>' + n(c.scale, 1) + '</td>' +
+        '<td class="' + cls(c.qflow) + '">' + sgn(c.qflow, 1) + '</td>' +
+        '<td class="' + cls(c.qflow_prev) + '">' + sgn(c.qflow_prev, 1) + '</td>' +
+        '<td class="' + cls(c.fd_qdaily) + '">' + sgn(c.fd_qdaily, 2) + '</td>' +
+        '<td class="' + cls(c.etf_qdaily) + '">' + sgn(c.etf_qdaily, 2) + '</td>' +
+        '<td><span class="dir ' + (c.same_dir ? 'same' : 'opp') + '">' + (c.same_dir ? '同向' : '背离') + '</span></td></tr>';
+    }).join('');
+    body += '<tr class="fdh"><td><b>合计</b></td><td>' + tot.n + ' 只</td><td>' + n(tot.scale, 1) + '</td>' +
+      '<td class="' + cls(tot.qflow) + '">' + sgn(tot.qflow, 1) + '</td>' +
+      '<td class="' + cls(tot.qflow_prev) + '">' + sgn(tot.qflow_prev, 1) + '</td>' +
+      '<td colspan="3" style="text-align:right;color:#8b949e">场外口径：季报申赎 · 场内口径：成交方向估算</td></tr>';
+    document.querySelector('#fdTable tbody').innerHTML = body;
+  }
+
+  if ($('fdNote')){
+    var lag2 = FD.lag || 0;
+    $('fdNote').innerHTML =
+      '<b>为什么场外要单独算，不能直接加进日频资金流：</b>联接基金是<b>场外</b>基金，交易所不披露它的成交量，' +
+      '基金公司只在<b>季报</b>里公布“期间申购 / 期间赎回 / 期末份额”，所以场外资金流最细只能到<b>季度</b>；' +
+      '把它摊进日频会把一个季度的钱压到某一天，反而失真。' +
+      '<br><br><b>T+1 怎么对齐：</b>场外净值要等收盘后清算才出，港股 QDII 联接通常 <b>T+1</b> 才公布 T 日净值。' +
+      '所以这里所有日频比较都按<b>净值日期与 ETF 交易日严格 join</b>，绝不“各取最后一根”直接相减——' +
+      '那等于拿 T-1 的场外涨跌去比 T 的场内涨跌，必然错。当前场外净值截至 <b>' + (FD.asof || '—') + '</b>，' +
+      (lag2 > 0 ? '较场内滞后 <b>' + lag2 + '</b> 个交易日。' : '与场内最新交易日一致。') +
+      '<br><br><b>口径差异：</b>场外是<b>真实申赎份额</b>，场内是<b>成交额 × 收盘位置</b>的估算“资金流”，两者不是同一个东西。' +
+      '方向一致时结论更硬；背离时通常意味着<b>场外的散户在申购、场内的机构在减仓</b>（或反之），本身就是一条信息。' +
+      '<br><br><b>覆盖范围：</b>A股 6 类 + 港股 3 类，每类取规模靠前的 2–8 只联接基金（以 A 类份额为主，C/E/I 类不重复计入）。' +
+      '美股 ETF 无对应场外联接，故不覆盖。';
+  }
+
   /* ---------- header / footer meta ---------- */
   if ($('hdmeta')) $('hdmeta').innerHTML =
     '数据截至 <b class="num">' + DATA_DATE + '</b> 收盘<br>页面生成 ' + M.generated_at;
@@ -212,7 +395,23 @@
       '</b> 只国家队历史上最常操作的宽基 ETF（沪深300 四只、上证50、上证综指、A500 两只、中证500 四只、中证1000 两只、创业板、科创50 三只、科创综指一只），'+
       '它们近 20 日合计'+fw(STATE_F20)+' <b>'+av(STATE_F20)+' 亿元</b>（强度 '+(ST.intensity20!==undefined?ST.intensity20.toFixed(1):'—')+'%）、近 5 日'+fw(STATE_F5)+' <b>'+av(STATE_F5)+' 亿元</b>、最近交易日'+fw(ST.f1)+' <b>'+av(ST.f1)+' 亿元</b>。'+
       '三张资金强度排名图里紫色高亮的 <b>★国家队载体</b> 就是这批标的的合计口径，可直接与其他 11 类横向比较。'+
-      '注意：ETF 持有人身份不公开，公开数据无法直接确认“国家队买卖”，只能靠这些载体的<b>份额变化与异常放量</b>来间接推断。</p>';
+      '注意：ETF 持有人身份不公开，公开数据无法直接确认“国家队买卖”，只能靠这些载体的<b>份额变化与异常放量</b>来间接推断。</p>'+
+      (FD.cats ? (function(){
+        var A = fdAgg('ALL'), cnA = fdAgg('CN'), hkA = fdAgg('HK');
+        var fdq = A.qflow / (A.qdays || 60), etfq = A.etfq / (A.qdays || 60);
+        var same = (fdq >= 0) === (etfq >= 0);
+        return '<p><b>场外这条线要单独看。</b>A股/港股头部 ETF 的联接基金（场外，'+A.n+' 只、合计 <b>'+n(A.scale,0)+
+          ' 亿元</b>）最近一个季度净申购 <b>'+sgn(A.qflow,1)+' 亿元</b>，较上季度 '+sgn(A.qflow_prev,1)+
+          ' 亿元'+(A.qflow >= 0 && A.qflow_prev < 0 ? '由负转正' : (A.qflow < 0 && A.qflow_prev >= 0 ? '由正转负' : '延续原方向'))+
+          '；拆开是 A股 '+sgn(cnA.qflow,1)+' 亿、港股 '+sgn(hkA.qflow,1)+' 亿。'+
+          '同一季度里，这 9 类的场内资金流是 '+sgn(A.etfq,0)+' 亿（日均 '+sgn(etfq,1)+' 亿），'+
+          (same
+            ? '与场外<b>同向</b>——场外与场内是同一批钱、同一个方向，这个信号的可靠性更高。'
+            : '与场外<b>方向背离</b>。注意两边口径不同：场外是真实申赎份额，场内是成交方向估算，下跌季度天然偏负，'+
+              '所以这种背离更该读成 <b>场内卖压由场外承接</b>，而不是“场外也在跑”。')+
+          '场外规模远小于同类场内 ETF，它更像“边际增量资金”的观察窗，而不是主导力量。</p>';
+      })() : '');
+  
   }
 
   /* ---------- 更新时间表 ---------- */
@@ -226,6 +425,8 @@
         DATA_DATE,'腾讯财经日线'],
       ['加密（BTC）','7×24 无休','实时（秒级）','UTC 0 点 = 北京 08:00 切日',
         M.btc_date,'Binance K 线'],
+      ['场外联接（CN/HK）','无交易所收盘（按净值确认）','T 日 21:00 – T+1 晚间','场外无成交量；净值 T 日盘后清算，港股 QDII 联接常 T+1 才披露；份额按季报',
+        (D.feeders||{}).asof || '—','天天基金 净值 / 季报'],
     ];
     document.querySelector('#updTable tbody').innerHTML = rows.map(function(r){
       return '<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td style="text-align:left">'+r[3]+
@@ -357,6 +558,8 @@
           '</div>'+
         '</div>';
       list.appendChild(div);
+      var fc = FD.cats && FD.cats[c.key];
+      if (fc) div.querySelector('.cbody').insertAdjacentHTML('beforeend', fdBlock(fc));
       c._flow = mk(div.querySelector('#flow-'+c.key), flowOption(c, 60));
       c._px = mk(div.querySelector('#px-'+c.key), priceOption(c, 0));
       c._pxIdx = 0;
