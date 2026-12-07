@@ -117,16 +117,50 @@ _cik_map = {}
 
 
 def cik_to_ticker():
-    """SEC 官方 CIK → (名称, ticker, 交易所) 映射 (每次进程内缓存)"""
+    """SEC 官方 CIK → (名称, ticker, 交易所) 映射 (每次进程内缓存)
+
+    同一 CIK 可能对应多个代码 (普通股 + 权证/优先股), 只保留普通股代码。
+    """
     if _cik_map:
         return _cik_map
     try:
         d = json.loads(_get(CIK_MAP_URL, SEC_UA, timeout=45))
         for row in d.get("data", []):
-            _cik_map[str(row[0])] = {"name": row[1], "ticker": row[2], "exch": row[3]}
+            cik, name, ticker, exch = str(row[0]), row[1], row[2], row[3]
+            cur = _cik_map.get(cik)
+            cand = {"name": name, "ticker": ticker, "exch": exch}
+            if cur is None:
+                _cik_map[cik] = cand
+            elif _better_ticker(cand, cur):
+                _cik_map[cik] = cand
     except Exception as e:
         print("  [SEC] CIK 映射获取失败:", repr(e)[:90])
     return _cik_map
+
+
+def _better_ticker(cand, cur):
+    """择优: 排除权证/优先股等非普通股代码"""
+    def bad(t, name):
+        if re.search(r"(W/|C/Wts|Warrants|Preferred|Pr|Pf)", t or "", re.I):
+            return True
+        if re.search(r"(warrant|preferred|unit)", name or "", re.I):
+            return True
+        return False
+    cand_bad = bad(cand["ticker"], cand["name"])
+    cur_bad = bad(cur["ticker"], cur["name"])
+    if cur_bad and not cand_bad:
+        return True
+    if cand_bad and not cur_bad:
+        return False
+    # 都是普通代码: 交易所优先 Nasdaq/NYSE (权证多在 OTC)
+    def rank(x):
+        e = (x.get("exch") or "").lower()
+        if e in ("nyse", "nasdaq"):
+            return 2
+        if e.startswith("nyse") or e.startswith("nasdaq"):
+            return 1
+        return 0
+    return rank(cand) > rank(cur)
 
 
 def _quarter_index(y, q):
@@ -161,34 +195,35 @@ def sec_424b4_ipos(start, end, max_hits=1500):
     if isinstance(end, str):
         end = dt.date.fromisoformat(end)
     ciks = cik_to_ticker()
-    sy, ey = start.year, end.year
+    # 覆盖区间涉及的所有季度 (含首尾不完整季度)
     quarters = []
-    for y in range(sy, ey + 1):
-        for q in (1, 2, 3, 4):
-            # 季度起点落在 [start, end] 内才需要
-            m0 = (y - 1) * 12 + (q - 1) * 3
-            if start <= dt.date(y, (q - 1) * 3 + 1, 1) and dt.date(y, (q - 1) * 3 + 1, 1) <= end:
-                quarters.append((y, q))
-            elif dt.date(y, (q - 1) * 3 + 1, 1) > end:
-                break
-    # 保证覆盖边界季度
-    for y in range(sy, ey + 1):
-        for q in (1, 2, 3, 4):
-            d0 = dt.date(y, (q - 1) * 3 + 1, 1)
-            if d0.year == sy and (q - 1) * 3 + 1 <= start.month <= (q - 1) * 3 + 3:
-                if (y, q) not in quarters:
-                    quarters.append((y, q))
+    y, q = start.year, (start.month - 1) // 3 + 1
+    while True:
+        quarters.append((y, q))
+        q += 1
+        if q > 4:
+            q, y = 1, y + 1
+        if dt.date(y, (q - 1) * 3 + 1, 1) > end:
+            break
 
     rows = []
-    for (y, q) in quarters:
-        rows += _quarter_index(y, q)
+    for (yy, qq) in quarters:
+        rows += _quarter_index(yy, qq)
 
     out = []
     for r in rows:
         if not (start.isoformat() <= r["date"] <= end.isoformat()):
             continue
-        tk = (ciks.get(r["cik"]) or {}).get("ticker")
-        if not tk:
+        info = ciks.get(r["cik"])
+        if not info:
+            continue
+        tk = info["ticker"]
+        # 排除权证/优先股/OTC 杂码
+        if not tk or not re.match(r"^[A-Z]{1,5}$", tk):
+            continue
+        if re.search(r"(W/|C/Wts|Warrant|Preferred|Pr |Pf )", tk, re.I):
+            continue
+        if (info.get("exch") or "").upper() in ("OTC", "OTCM", "OTCQB", "OTCQX", "PINK"):
             continue
         out.append({"ticker": tk, "name": r["name"], "date": r["date"],
                     "acc": r["acc"], "cik": r["cik"],
@@ -210,13 +245,21 @@ def _resolve_doc(cik, acc):
         t = _get(url, SEC_UA, timeout=60)
     except Exception:
         return None
-    # 优先取文件名含 424b4 的文档
     docs = re.findall(r'href="[^"]*/([^"/]+\.htm)"', t, re.I)
+    # 优先: 文件名含 424b4
     for d in docs:
         if re.search(r"424b4", d, re.I):
             return d
+    # 次选: 招股书常见命名 (含 s-1 / f-1 / 424 痕迹, 或为发行主体文档)
     for d in docs:
-        if not re.match(r"^(index|R\d+|Financial_Report|Show|report)", d, re.I):
+        if re.search(r"(s-1|f-1|424|prospect)", d, re.I):
+            return d
+    # 兜底: 排除 SEC 站点固定页面
+    skip = re.compile(r"^(index|search|brokers|quickedgar|secforms|publicdocs|upcoming|"
+                      r"sec_access|oacq|privacy|R\d+|Financial_Report|Show|report|"
+                      r"form\.|\w+\.xml)", re.I)
+    for d in docs:
+        if not skip.match(d):
             return d
     return None
 

@@ -3,7 +3,8 @@ name: lockup-data-update
 # 个股解禁时间表数据统一增量更新 (A股/港股/美股 + 债券/公司行动/补充事件)
 # - A股: 东方财富解禁明细全量重抓, 新上市股票自动纳入
 # - 港股: 港股通名单强制刷新 + 近期新IPO披露易禁售承诺增量解析
-# - 美股: 现价刷新 + 近400天新上市IPO自动发现(180天/12个月规则推算, 标记待校准)
+# - 美股: 现价刷新 + 近400天新上市IPO自动发现
+#         (SEC EDGAR 季度完整索引发现424B4最终招股书, lock-up期限按招股书核定)
 # 数据目录: lockup/data/stock/*.json
 on:
   schedule:
@@ -33,6 +34,15 @@ jobs:
 
       - name: Install deps
         run: pip install --quiet requests akshare pymupdf pynacl
+
+      # 招股书原文缓存跨次复用, 避免每日重复下载 (体积大, 不入 git)
+      - name: Restore prospectus cache
+        uses: actions/cache@v4
+        with:
+          path: lockup/tools/cache/us_pros
+          key: us-pros-${{ github.run_id }}
+          restore-keys: |
+            us-pros-
 
       - name: Run stock data update
         working-directory: lockup/tools
