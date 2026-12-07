@@ -1,0 +1,51 @@
+name: lockup-data-update
+
+# 个股解禁时间表数据统一增量更新 (A股/港股/美股 + 债券/公司行动/补充事件)
+# - A股: 东方财富解禁明细全量重抓, 新上市股票自动纳入
+# - 港股: 港股通名单强制刷新 + 近期新IPO披露易禁售承诺增量解析
+# - 美股: 现价刷新 + 近400天新上市IPO自动发现(180天/12个月规则推算, 标记待校准)
+# 数据目录: lockup/data/stock/*.json
+on:
+  schedule:
+    - cron: "17 22 * * 1-5"   # 北京 06:17, 每个交易日早晨
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lockup-data-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.LOCKUP_TOKEN || github.token }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install --quiet requests akshare pymupdf pynacl
+
+      - name: Run stock data update
+        working-directory: lockup/tools
+        run: python update_stock_data.py
+
+      - name: Commit if changed
+        run: |
+          git config user.name "lockup-bot"
+          git config user.email "actions@github.com"
+          git add lockup/data/stock/*.json lockup/tools/cache/*.json || true
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "chore(lockup): 个股数据更新 $(date -u +%F) (A/HK/US+债券+公司行动)"
+            git push
+          fi

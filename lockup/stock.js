@@ -58,6 +58,19 @@
       document.head.appendChild(s);
     });
   }
+  // 东财使用「函数调用式」JSONP: cb=name → name({...}), 需把 window[name] 定义为函数
+  function jsonpCall(url, param, timeout) {
+    return new Promise((res, rej) => {
+      const v = "__skcall" + (++seq);
+      const s = document.createElement("script");
+      const t = setTimeout(() => { done(); rej(new Error("timeout")); }, timeout || 12000);
+      function done() { clearTimeout(t); s.remove(); try { delete window[v]; } catch (e) { window[v] = undefined; } }
+      window[v] = function (d) { done(); d ? res(d) : rej(new Error("empty")); };
+      s.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + param + "=" + v;
+      s.onerror = () => { done(); rej(new Error("net")); };
+      document.head.appendChild(s);
+    });
+  }
 
   /* ---------- index & library ---------- */
   async function loadIndex() {
@@ -220,24 +233,125 @@
     } catch (e) { }
     return null;
   }
-  async function kline(mkt, code) {
-    const key = mkt + ":" + code;
+  // 东财前复权K线: 正确处理港股/A股拆股、合股、送转、分红造成的价格跳变。
+  // 腾讯 fqkline 对港股忽略 qfq 参数(返回不复权价), 是比亚迪 01211 2025 年送转后
+  // 走势图出现 396→135 断崖的根因。东财 fqt=1 为真正前复权, 作为走势图首选源。
+  function emSecid(mkt, code) {
+    if (mkt === "hk") return "116." + code;
+    if (mkt === "a") return (code[0] === "6" ? "1." : "0.") + code; // 1=沪, 0=深/北
+    if (mkt === "us") return null; // 美股由调用方逐个市场后缀尝试
+    return null;
+  }
+  async function emKlineOne(secid) {
+    const url = "https://push2his.eastmoney.com/api/qt/stock/kline/get" +
+      "?secid=" + secid + "&klt=101&fqt=1&fields1=f1,f2,f3,f4,f5,f6" +
+      "&fields2=f51,f52,f53,f54,f55,f56,f57,f58&beg=0&end=20500101&lmt=1600";
+    try {
+      const d = await jsonpCall(url, "cb", 9000);
+      const kl = (d && d.data && d.data.klines) || [];
+      if (kl.length) {
+        return kl.map((s) => { const p = s.split(","); return [p[0], +p[2]]; })
+                  .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && isFinite(r[1]));
+      }
+    } catch (e) { /* fallback */ }
+    return null;
+  }
+  async function emKline(mkt, code) {
+    if (mkt === "us") {
+      for (const pfx of ["105", "106", "107"]) { // 105=NASDAQ 106=NYSE 107=AMEX
+        const rows = await emKlineOne(pfx + "." + code);
+        if (rows && rows.length) return rows;
+      }
+      return null;
+    }
+    const sid = emSecid(mkt, code);
+    return sid ? emKlineOne(sid) : null;
+  }
+  // 不复权K线: 仅用于回填表格「当时股价/市值」, 不能用前复权价污染历史真实价格
+  async function klineRaw(mkt, code) {
+    const key = mkt + ":raw:" + code;
     if (KL && KL[key]) return KL[key];
     let rows = null;
     if (mkt === "us") {
       for (const suf of [".OQ", ".N", ".A"]) {
-        const d = await qqKline("usfqkline", "us" + code + suf + ",day,,,640,qfq");
+        const d = await qqKline("uskline", "us" + code + suf + ",day,,,640");
         if (d) { rows = pickRows(d, "us" + code + suf); if (rows && rows.length) break; }
       }
-    } else {
-      const sym = mkt === "a" ? (code[0] === "6" ? "sh" : (code[0] === "4" || code[0] === "8" ? "bj" : "sz")) + code : "hk" + code;
-      if (mkt === "a") rows = await sinaKline("a", code);
+      if (!rows || !rows.length) rows = await sinaKline("us", code); // 新浪美股为不复权
+    } else if (mkt === "a") {
+      rows = await sinaKline("a", code); // 新浪A股为不复权价
       if (!rows || !rows.length) {
-        const d = await qqKline("fqkline", sym + ",day,,,1500,qfq");
-        if (d) rows = pickRows(d, sym);
+        const d = await qqKline("kline", "sh" + code + ",day,,,1500");
+        if (d) rows = pickRows(d, "sh" + code);
+      }
+    } else { // 港股: 腾讯 fqkline 对港股忽略 qfq, 返回的 day 即不复权价
+      const d = await qqKline("fqkline", "hk" + code + ",day,,,1500,qfq");
+      if (d) rows = pickRows(d, "hk" + code);
+    }
+    KL = KL || {}; KL[key] = rows && rows.length ? rows : null;
+    return KL[key];
+  }
+  // 用「实际价格跳变」对不复权价做本地前复权(东财不可用时的兜底)。
+  // 只在公司行动日(送转/红股/合拆股/资本重组)附近观察到显著跳变时才还原,
+  // 避免盲目套用股本比例——同一批送转常拆成「除权日+派发日」两条记录,
+  // 价格只在除权日跳一次(如比亚迪 2025-06-10 ×3, 07-29 只是股份到账不跳价)。
+  // events: [date, type, label, lock, ratio, ...]
+  function localAdjust(rows, events) {
+    if (!rows || !rows.length || !events || !events.length) return rows;
+    const PRICE_EVENT = /送转|红股|转增|consolidate|split|capitaliz|资本重组|合股|拆股/i;
+    const dates = [];
+    events.forEach((e) => {
+      const label = String(e[1] || "") + String(e[2] || "");
+      if (PRICE_EVENT.test(label) && e[0]) dates.push(e[0]);
+    });
+    if (!dates.length) return rows;
+    const datesIdx = rows.map((r) => r[0]);
+    const jumps = [];
+    dates.forEach((d) => {
+      // 事件日及其后 3 个交易日内的第一根K线, 与之前最后一根比较
+      let i = 0;
+      while (i < datesIdx.length && datesIdx[i] < d) i++;
+      if (i <= 0 || i >= datesIdx.length) return;
+      const before = rows[i - 1][1], after = rows[i][1];
+      if (!before || !after) return;
+      const ratio = before / after;
+      // 显著跳变才算(送转/合股等): 下跌≥25% 或 上涨≥60%(合股)
+      if (ratio >= 1.25 || ratio <= 0.625) jumps.push({ date: datesIdx[i], factor: ratio });
+    });
+    if (!jumps.length) return rows;
+    jumps.sort((a, b) => a.date < b.date ? 1 : -1);
+    return rows.map((row) => {
+      let factor = 1;
+      for (const j of jumps) { if (row[0] < j.date) factor *= j.factor; }
+      return Math.abs(factor - 1) < 0.001 ? row : [row[0], +(row[1] / factor).toFixed(3)];
+    });
+  }
+  async function kline(mkt, code) {
+    const key = mkt + ":" + code;
+    if (KL && KL[key]) return KL[key];
+    let rows = await emKline(mkt, code); // 首选: 东财真前复权
+    let adjusted = !!rows && rows.length > 0;
+    if (!adjusted) {
+      if (mkt === "us") {
+        for (const suf of [".OQ", ".N", ".A"]) {
+          const d = await qqKline("usfqkline", "us" + code + suf + ",day,,,640,qfq");
+          if (d) { rows = pickRows(d, "us" + code + suf); if (rows && rows.length) { adjusted = true; break; } }
+        }
+      } else {
+        const raw = await klineRaw(mkt, code);
+        if (raw && raw.length) {
+          rows = raw;
+          // 用本地公司行动比例做前复权(港股/A股送转合拆股)
+          if (EQ && EQ.d && EQ.d[code] && EQ.d[code].e) rows = localAdjust(rows, EQ.d[code].e);
+          if (EXTRA && EXTRA.d && EXTRA.d[code] && EXTRA.d[code].b) {
+            // extra 送转股: [exDate, ratio文案, ...] → 伪事件, 同样用实际跳变还原
+            const pseudo = EXTRA.d[code].b.map((b) => [b[0], "送转股", b[1]]);
+            rows = localAdjust(rows, pseudo);
+          }
+          adjusted = true;
+        }
       }
     }
-    if (!rows || !rows.length) rows = await sinaKline(mkt, code);
     KL = KL || {}; KL[key] = rows && rows.length ? rows : null;
     return KL[key];
   }
@@ -432,7 +546,7 @@
       (st.bonus && st.bonus.length ? '<span><i class="ln bonus"></i>送转股</span>' : "") +
       (st.place && st.place.some((p) => p[1]) ? '<span><i class="ln place"></i>配售锁定到期</span>' : "") +
       (st.equity && st.equity.some((e) => e[1] === "consolidate" || e[1] === "split") ? '<span><i class="ln split"></i>合股/拆股</span>' : "") +
-      '<span class="dim">走势为日收盘价（A股不复权／港美前复权），虚线＝解禁／债券／股本事件时点</span></div>' +
+      '<span class="dim">走势为前复权日收盘价（已还原拆股／合股／送转／分红造成的价格跳变），虚线＝解禁／债券／股本事件时点；表格「当时股价」为不复权历史价</span></div>' +
       '<div id="skChart" class="sk-chart"></div><p class="psub sk-cap" id="skCap"></p>' +
       bondSection(st) +
       hkcbSection(st) +
@@ -672,14 +786,16 @@
     const el = $("skChart");
     if (!el || !window.echarts) return;
     el.innerHTML = '<div class="sk-nochart sk-load">正在加载走势…</div>';
-    const rows = await kline(st.market, st.code);
+    const rows = await kline(st.market, st.code); // 前复权, 用于走势图
     if (!cur || cur.code !== st.code) return;
     if (!rows || !rows.length) {
       el.style.height = "auto";
       el.innerHTML = '<div class="sk-nochart">走势数据暂不可用（行情源超时），表格数据不受影响。</div>';
       return;
     }
-    fillFromKline(st, rows);
+    // 表格「当时股价/市值」用不复权历史价回填, 避免前复权价污染历史真实价格
+    const raw = await klineRaw(st.market, st.code);
+    fillFromKline(st, raw && raw.length ? raw : rows);
     if (!chart || chart.getDom() !== el) chart = echarts.init(el);
     const evs = st.events;
     const t = tISO();
@@ -724,31 +840,35 @@
       };
     });
     // 可转债 发行(蓝) / 到期(紫) 标注
+    // 标签统一加白色半透明背景框, 避免竖排文字压在K线上看不清;
+    // CB名称缩短(去掉"可换股债券/可转债"等冗余字样), 只保留可辨识部分。
+    const labBg = { backgroundColor: "rgba(255,255,255,0.88)", padding: [2, 4], borderRadius: 2, borderWidth: 0.5 };
+    const shortName = (s) => String(s || "").replace(/可换股债券|可转换公司债券|可转债|债券/g, "").trim() || "CB";
     const bonds = st.bonds || [];
     bonds.forEach((b) => {
       const issue = b[4], expire = b[5], delisted = b[7] && b[7] < t;
       if (issue) marks.push({
         xAxis: issue, lineStyle: { color: "#2f7db5", type: "dotted", width: 1.2, opacity: 0.7 },
-        label: { show: true, position: "insideStartTop", fontSize: 8.5, color: "#2f7db5",
-          formatter: "CB发行 " + b[1], rotate: 90, align: "right", distance: 3 }
+        label: Object.assign({ show: true, position: "insideStartTop", fontSize: 9.5, color: "#2f7db5",
+          formatter: "CB发行 " + shortName(b[1]), rotate: 0, align: "left", distance: 4 }, labBg)
       });
       if (expire && (!delisted || expire >= t)) marks.push({
-        xAxis: expire, lineStyle: { color: "#8a5fc0", type: "dotted", width: 1.2, opacity: 0.7 },
-        label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#8a5fc0",
-          formatter: "CB到期 " + b[1], rotate: 90, align: "left", distance: 3 }
+        xAxis: expire, lineStyle: { color: "#8a5fc0", type: "dotted", width: 1.4, opacity: 0.9 },
+        label: Object.assign({ show: true, position: "insideEndBottom", fontSize: 9.5, color: "#8a5fc0", fontWeight: 600,
+          formatter: "CB到期 " + shortName(b[1]), rotate: 0, align: "right", distance: 4 }, labBg)
       });
     });
     // 港股可换股债券 发行(蓝) / 到期(紫) 标注
     (st.hkcb || []).forEach((b) => {
       if (b.issue) marks.push({
         xAxis: b.issue, lineStyle: { color: "#2f7db5", type: "dotted", width: 1.2, opacity: 0.7 },
-        label: { show: true, position: "insideStartTop", fontSize: 8.5, color: "#2f7db5",
-          formatter: "CB发行 " + (b.name || "CB"), rotate: 90, align: "right", distance: 3 }
+        label: Object.assign({ show: true, position: "insideStartTop", fontSize: 9.5, color: "#2f7db5",
+          formatter: "CB发行 " + shortName(b.name), rotate: 0, align: "left", distance: 4 }, labBg)
       });
       if (b.expire) marks.push({
-        xAxis: b.expire, lineStyle: { color: "#8a5fc0", type: "dotted", width: 1.2, opacity: 0.7 },
-        label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#8a5fc0",
-          formatter: "CB到期 " + (b.name || "CB"), rotate: 90, align: "left", distance: 3 }
+        xAxis: b.expire, lineStyle: { color: "#8a5fc0", type: "dotted", width: 1.4, opacity: 0.9 },
+        label: Object.assign({ show: true, position: "insideEndBottom", fontSize: 9.5, color: "#8a5fc0", fontWeight: 600,
+          formatter: "CB到期 " + shortName(b.name), rotate: 0, align: "right", distance: 4 }, labBg)
       });
     });
     // 送转股除权除息 (绿色虚线)
@@ -756,8 +876,8 @@
       if (!b[0]) return;
       marks.push({
         xAxis: b[0], lineStyle: { color: "#2e9e6b", type: "dashed", width: 1.1, opacity: 0.75 },
-        label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#2e9e6b",
-          formatter: "送转 " + (b[1] || ""), rotate: 90, align: "left", distance: 3 }
+        label: Object.assign({ show: true, position: "insideEndTop", fontSize: 9, color: "#2e9e6b",
+          formatter: "送转 " + (b[1] || ""), rotate: 0, distance: 3 }, labBg)
       });
     });
     // 公司配售股份锁定期到期 (棕红虚线, 逐笔确定)
@@ -765,8 +885,8 @@
       if (!p[1]) return; // 锁定期不确定, 不画
       marks.push({
         xAxis: p[1], lineStyle: { color: "#b5651d", type: "dashed", width: 1.2, opacity: 0.8 },
-        label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#b5651d",
-          formatter: "配售到期 " + (p[3] || ""), rotate: 90, align: "left", distance: 3 }
+        label: Object.assign({ show: true, position: "insideEndTop", fontSize: 9, color: "#b5651d",
+          formatter: "配售到期 " + (p[3] || ""), rotate: 0, distance: 3 }, labBg)
       });
     });
     // 合股/拆股竖线 (橙色虚线)
@@ -775,8 +895,8 @@
       if (!e[0]) return;
       marks.push({
         xAxis: e[0], lineStyle: { color: "#d98a2b", type: "dashed", width: 1.2, opacity: 0.8 },
-        label: { show: true, position: "insideEndTop", fontSize: 9, color: "#d98a2b", fontWeight: 600,
-          formatter: e[2] || "股本重组", rotate: 90, align: "left", distance: 3 }
+        label: Object.assign({ show: true, position: "insideEndTop", fontSize: 9, color: "#d98a2b", fontWeight: 600,
+          formatter: e[2] || "股本重组", rotate: 0, distance: 3 }, labBg)
       });
     });
     marks.push({
