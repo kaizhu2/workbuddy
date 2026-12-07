@@ -28,7 +28,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install deps
-        run: pip install --quiet numpy
+        run: pip install --quiet "numpy<2"
 
       - name: Fetch data (港股通/沽空/淡仓/价格, 增量)
         working-directory: lockup/hkconnect

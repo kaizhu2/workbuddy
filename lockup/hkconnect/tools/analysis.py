@@ -232,7 +232,7 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI):
 
     def z_pred(md, feat):
         v = np.array([fvec(feat, md["fset"])])
-        return float(np.clip((v - md["mu"]) / md["sd"], -3, 3) @ md["w"] + md["b"])
+        return float((np.clip((v - md["mu"]) / md["sd"], -3, 3) @ md["w"] + md["b"]).item())
 
     def val_at_t(c, t):
         sh = shares.get(c) or []; p = close.get(c) or []
