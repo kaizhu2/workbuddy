@@ -202,15 +202,26 @@ def main():
             arr.append(round(v, 4) if isinstance(v, (int, float)) else v)
         return arr
 
-    ratio_arr = {m["c"]: to_arr(ratio[m["c"]]) for m in meta if m["c"] in ratio}
-    shares_arr = {m["c"]: to_arr(shares[m["c"]]) for m in meta if m["c"] in shares}
+    def ffill(arr):
+        """前向填充: 某交易日缺失披露时用最近一次有效值, 序列开头仍为 None。
+        HKEX 全量口径偶有抓取失败(empty)或东财口径日不含 ETF, 缺失日不填充会使
+        ETF/未细分行业当日持仓市值归零。持股/价格沿用前值是合理近似。"""
+        out, last = [], None
+        for v in arr:
+            if v is not None:
+                last = v
+            out.append(last)
+        return out
+
+    ratio_arr = {m["c"]: ffill(to_arr(ratio[m["c"]])) for m in meta if m["c"] in ratio}
+    shares_arr = {m["c"]: ffill(to_arr(shares[m["c"]])) for m in meta if m["c"] in shares}
     close_arr = {}
     for m in meta:
         c = m["c"]
         pm = price_map.get(c, {})
         arr = [pm.get(d) for d in all_dates]
-        # 兼容腾讯K线日期与数据日期错位: 用就近日期映射
-        close_arr[c] = [round(x, 4) if x else None for x in arr]
+        # 兼容腾讯K线日期与数据日期错位: 用就近日期映射; 缺价用前收盘价填充
+        close_arr[c] = ffill([round(x, 4) if x else None for x in arr])
 
     # 保存 series
     json.dump({"dates": all_dates,
