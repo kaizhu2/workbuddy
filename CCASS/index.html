@@ -497,10 +497,11 @@ function showHold(pid){
   curHoldPid = pid;
   document.querySelectorAll(".pcard").forEach(el=>el.classList.remove("on"));
   const card = document.getElementById("pc-"+pid); if(card) card.classList.add("on");
-  const r = topList.find(x=>String(x[0])===String(pid));
+  const found = topList.find(x=>String(x[0])===String(pid));
+  const r = found ? found[1] : null;
   const holds = (D.part_holdings||{})[String(pid)]||[];
   const isBuy = r && r.kind==="buy";
-  let html = `<b>${r?r.name:""}</b> <span class="mut" style="font-size:12px">${T2N[r.ptype]||""} · 代表方向：${isBuy?"大额买入/被转入（其后标的高波动）":"大额卖出/转出（其后标的高波动）"} · CCASS 最新快照持仓（跟踪池内，仅列 ≥0.05%）</span>`;
+  let html = `<b>${r?r.name:""}</b> <span class="mut" style="font-size:12px">${(r&&T2N[r.ptype])||""} · 代表方向：${isBuy?"大额买入/被转入（其后标的高波动）":"大额卖出/转出（其后标的高波动）"} · CCASS 最新快照持仓（跟踪池内，仅列 ≥0.05%）</span>`;
   if(!holds.length){ html += `<p class="mut" style="margin:8px 0 0">暂无跟踪池内持仓记录。</p>`; }
   else{
     html += `<div style="margin-top:10px"><table style="font-size:12.5px"><tr><th>代码</th><th style="text-align:left">名称</th><th>占已发行股本</th></tr>`+
@@ -558,7 +559,10 @@ function renderCompNote(){
   if(!c||!el){ if(el)el.style.display="none"; return; }
   const o=c.oos||{}, cmp=c.compare||{}, lo=c.longonly||{};
   const bp=v=>(v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(0)+"bp";
-  el.innerHTML=`<b>模型已升级</b>：画像从「只看比例」改为「净变动比例 × 转移市值（按<b>港股流通市值</b>计）」双维度，并按大额/小额 × 买卖方向重新刻画每位参与者。新回测揭示核心规律：<b>画像信号强度是反向指标</b>——大额集中转移越剧烈（无论方向）后续越跑输。做多「最安静」/ 做空「最剧烈」后，OOS 多空价差 <b>${bp(o.ls_bp)}</b>（旧版 ${bp(cmp.old_ls)}）、多头腿 <b>${bp(o.long.bp)}（t=${o.long.t?o.long.t.toFixed(1):'—'}）</b>、IC ${o.ic!=null?o.ic.toFixed(3):'—'}，10 年逐年 LS 全部为正。完整方法与多空名单见 <a href="./stock.html">个股资金画像页</a>。`;
+  const yr=c.yearly||[];
+  const posY=yr.filter(y=>(y.ls_bp||0)>0).length;
+  const yrNote=yr.length?`逐年 LS ${posY}/${yr.length} 年为正`:"";
+  el.innerHTML=`<b>模型已升级</b>：画像从「只看比例」改为「净变动比例 × 转移市值（按<b>港股流通市值</b>计）」双维度，并按大额/小额 × 买卖方向重新刻画每位参与者。新回测揭示核心规律：<b>画像信号强度是反向指标</b>——大额集中转移越剧烈（无论方向）后续越跑输。做多「最安静」/ 做空「最剧烈」后，OOS 多空价差 <b>${bp(o.ls_bp)}</b>（旧版 ${bp(cmp.old_ls)}）、多头腿 <b>${bp(o.long.bp)}（t=${o.long.t?o.long.t.toFixed(1):'—'}）</b>、IC ${o.ic!=null?o.ic.toFixed(3):'—'}${yrNote?'，'+yrNote:''}。完整方法与多空名单见 <a href="./stock.html">个股资金画像页</a>。`;
 }
 renderCompNote(); buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
 window.addEventListener("resize",()=>{ echarts.getInstanceByDom(document.getElementById("chart-ls"))?.resize(); });
