@@ -569,19 +569,14 @@
     openDetail(want);
   }
 
-  /* 与前一日 OI 边际变动：在上方筛选标签决定的标的池里，分别列出中国资产与
-     美股的 Call OI 净增 / 净减最多的各 5 只；Put 变化量紧邻 Call，均用数据条。 */
+  /* 与前一日 OI 边际变动：始终基于全部监测标的，分别列出中国资产与
+     美股的 Call OI 净增 / 净减最多的各 5 只；Put 变化量紧邻 Call，均用数据条。
+      deliberately 不受上方分组 / 市场筛选标签影响，四栏恒定全部展示。 */
   function renderOiFlow() {
     var box = $("oiFlow");
     if (!box) return;
     var cn = S.uni.filter(function (x) { return x.kind === "stock" && x.group === "cn" && isNum(x.c_doi); });
     var us = S.uni.filter(function (x) { return x.kind === "stock" && x.market === "US" && x.group !== "cn" && isNum(x.c_doi); });
-    if (S.filter.g === "cn") us = [];
-    if (S.filter.g === "ndx") { cn = []; us = us.filter(function (x) { return x.group === "ndx"; }); }
-    if (S.filter.m !== "all") {
-      cn = cn.filter(function (x) { return x.market === S.filter.m; });
-      us = us.filter(function (x) { return x.market === S.filter.m; });
-    }
     var sections = [
       { t: "中国资产 · Call OI 净增最多", rows: cn.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, 5) },
       { t: "中国资产 · Call OI 净减最多", rows: cn.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, 5) },
@@ -592,12 +587,12 @@
     var maxAbs = 0;
     allRows.forEach(function (x) { maxAbs = Math.max(maxAbs, Math.abs(x.c_doi), Math.abs(x.p_doi)); });
     var h = '<div class="box oiflow"><div class="boxhd"><h3>与前一日 OI 边际变动 · Call 净增 / 净减 TOP5</h3>' +
-      '<span class="hint">相对前一交易日的未平仓净变动；正数为加仓（红向右）、负数为减仓（绿向左）。随上方分组 / 市场标签联动。</span></div>' +
+      '<span class="hint">基于全部监测标的排序，不受上方筛选标签影响。相对前一交易日的未平仓净变动；正数为加仓（红向右）、负数为减仓（绿向左）。</span></div>' +
       '<div class="oi-grid">';
     sections.forEach(function (sec) {
       h += '<div class="oi-col"><div class="oi-hd">' + sec.t + "</div>";
       if (!sec.rows.length) {
-        h += '<div class="oi-empty">当前筛选无标的</div></div>';
+        h += '<div class="oi-empty">暂无数据</div></div>';
         return;
       }
       h += '<table class="ctbl oi-tbl"><colgroup><col style="width:42%"><col style="width:29%"><col style="width:29%"></colgroup>' +

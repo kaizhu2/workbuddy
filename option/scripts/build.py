@@ -1329,6 +1329,14 @@ def build(hk_only=False, max_us=None):
             prev = prev_oi_hist.get(sym, {})
             if prev and prev.get("d", "") < asof:
                 apply_prev_doi(rows, prev.get("oi") or {})
+            elif prev and prev.get("doi"):
+                # Data date did not advance (weekend / stale source): the fresh
+                # OI equals the published baseline, so a diff would zero out.
+                # Reuse the ΔOI already derived at the last real build instead.
+                per_doi = prev["doi"]
+                for r in rows:
+                    ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
+                    r["doi"] = int(per_doi.get(ck, 0))
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
@@ -1373,6 +1381,11 @@ def build(hk_only=False, max_us=None):
             prev_ndx = prev_oi_hist.get("NDX", {})
             if prev_ndx and prev_ndx.get("d", "") < asof:
                 apply_prev_doi(rows, prev_ndx.get("oi") or {})
+            elif prev_ndx and prev_ndx.get("doi"):
+                per_doi = prev_ndx["doi"]
+                for r in rows:
+                    ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
+                    r["doi"] = int(per_doi.get(ck, 0))
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
