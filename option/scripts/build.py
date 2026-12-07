@@ -795,6 +795,24 @@ def oi_change_stats(rows, tot_oi=0):
             "skew": (c_add - p_add) / max(fresh, 1)}
 
 
+def doi_net(ch):
+    """Whole-chain net one-day OI change, split by call / put.
+
+    ``CHANGE IN OI`` is already a net figure per contract (today minus the
+    previous trading day), so summing it over a side gives that side's net
+    build (+, 加仓) or unwind (−, 减仓).  Used by the "与前一日 OI 边际变动"
+    table, which ranks every monitored name by its call-side net change.
+    """
+    c = p = 0
+    for r in ch["rows"]:
+        d = int(r[6] or 0)
+        if r[2] == 0:
+            c += d
+        else:
+            p += d
+    return c, p
+
+
 def oi_signal(oi, base_vol):
     """0-1 intensity of the day's total OI change.
 
@@ -1538,12 +1556,19 @@ def build(hk_only=False, max_us=None):
             json.dump(ch, f, ensure_ascii=False, separators=(",", ":"))
     log("chains written:", len(chains))
 
+    # Attach whole-chain net ΔOI (call / put) to every monitored name so the
+    # "与前一日 OI 边际变动" leaderboard can rank all names, not just anomalies.
+    doi_by_id = {uid: doi_net(ch) for uid, ch in chains.items()}
     dedup = {}
     for x in universe:
         prev = dedup.get(x["id"])
         if prev is None or (x.get("vol") or 0) > (prev.get("vol") or 0):
             dedup[x["id"]] = x
     universe = list(dedup.values())
+    for x in universe:
+        c, p = doi_by_id.get(x["id"], (0, 0))
+        x["c_doi"] = c
+        x["p_doi"] = p
     universe.sort(key=lambda x: (x.get("group") or "", x["market"], -(x.get("vol") or 0)))
     with open(os.path.join(DATA, "universe.json"), "w", encoding="utf-8") as f:
         json.dump({"asof_hk": hk_date, "asof_us": us_date, "items": universe},

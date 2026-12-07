@@ -10,6 +10,29 @@
     paper: null, paperAt: null
   };
   var GROUP_LABEL = { cn: "中国资产", ndx: "纳斯达克100", spx: "美股大市值", idx: "指数" };
+  var UI_KEY = "option.ui.v1";
+
+  /* 记住勾选项：分组/市场/方向/排序、期权链成交量/持仓切换、当前标签页。
+     这些是纯展示偏好，与实时数据无关，单独存一份 localStorage。 */
+  function saveUI() {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({
+        filter: S.filter, ladder: S.ladderMode, tab: S.tab || "radar"
+      }));
+    } catch (e) {}
+  }
+  function loadUI() {
+    var u;
+    try { u = JSON.parse(localStorage.getItem(UI_KEY) || "null"); } catch (e) {}
+    if (!u || typeof u !== "object") return;
+    var f = u.filter || {};
+    if (f.g === "all" || f.g === "cn" || f.g === "ndx") S.filter.g = f.g;
+    if (f.m === "all" || f.m === "HK" || f.m === "US") S.filter.m = f.m;
+    if (f.d === "all" || f.d === "bullish" || f.d === "bearish") S.filter.d = f.d;
+    if (f.s === "score" || f.s === "prem" || f.s === "vol" || f.s === "chg") S.filter.s = f.s;
+    if (u.ladder === "oi" || u.ladder === "vol") S.ladderMode = u.ladder;
+    if (u.tab === "radar" || u.tab === "chain" || u.tab === "bt" || u.tab === "about") S.tab = u.tab;
+  }
 
   /* ------------------------------------------------------------ helpers */
   function $(id) { return document.getElementById(id); }
@@ -96,6 +119,17 @@
     if (!isNum(v) || v === 0) return "–";
     return (v > 0 ? "+" : "") + nf(v);
   }
+  /* 美股全称常带 Common Stock / Inc. / Class A 等后缀，表格里只留品牌名。 */
+  function shortName(name) {
+    if (!name) return "";
+    var s = String(name);
+    s = s.replace(/\s*\([^)]*\b(?:DE|ADS|ADR)\b[^)]*\)/gi, "");
+    s = s.replace(/\s*\b(?:American Depository Shares|American Depositary Shares|Ordinary Shares|Common Shares|Common Stock)\b.*$/i, "");
+    s = s.replace(/\s*\bClass\s+[A-Z]\b.*$/i, "");
+    s = s.replace(/,?\s*\b(?:Inc\.?|Incorporated|Corporation|Corp\.?|Limited|Ltd\.?|Holdings?|Company|Co\.?|plc)\b\.?/gi, "");
+    s = s.replace(/[,\s]+$/g, "").replace(/^\s+/, "");
+    return s || name;
+  }
   var CHARTS = [];
   function mountChart(dom, option) {
     if (!dom || !window.echarts) return null;
@@ -135,6 +169,7 @@
   }
 
   function init() {
+    loadUI();
     loadAll().then(function () {
       renderMeta();
       renderRadar();
@@ -144,14 +179,17 @@
       bindChain();
       bindUpdate();
       loadBacktest();
+      syncRadarChips();                    // restore remembered filter selections
       var h = location.hash.replace("#", "");
       if (h && /^tab-/.test(h)) switchTab(h.slice(4));
-      if (h && /^(HK|US|HKX|USX)_/.test(h)) {
+      else if (h && /^(HK|US|HKX|USX)_/.test(h)) {
         switchTab("chain");
         openChain(h);
       } else if (h) {
         var cid = resolveCode(h);            // allow #BABA / #00700 shortcuts
         if (cid) { switchTab("chain"); openChain(cid); $("q").value = h; }
+      } else if (S.tab && S.tab !== "radar") {
+        switchTab(S.tab);                    // remember last tab when no hash
       }
     }).catch(function (e) {
       $("meta").innerHTML = '<span class="down">数据加载失败：' + e.message + "</span>";
@@ -349,14 +387,25 @@
     });
   }
   function switchTab(name) {
+    S.tab = name;
     Array.prototype.forEach.call($("tabs").children, function (b) {
       b.classList.toggle("on", b.dataset.tab === name);
     });
     ["radar", "chain", "bt", "about"].forEach(function (t) {
       $("tab-" + t).hidden = t !== name;
     });
-    location.hash = "tab-" + name;
+    if (location.hash !== "tab-" + name) location.hash = "tab-" + name;
     if (name === "bt") setTimeout(function () { renderBtCharts(); renderPaperChart(); }, 40);
+    saveUI();
+  }
+
+  function syncRadarChips() {
+    var map = [["g", "data-g"], ["m", "data-f"], ["d", "data-d"], ["s", "data-s"]];
+    map.forEach(function (p) {
+      Array.prototype.forEach.call($("radarCtrl").querySelectorAll("[" + p[1] + "]"), function (x) {
+        x.classList.toggle("on", x.getAttribute(p[1]) === S.filter[p[0]]);
+      });
+    });
   }
 
   /* -------------------------------------------------------------- radar */
@@ -365,28 +414,28 @@
       b.onclick = function () {
         S.filter.g = b.dataset.g;
         $("radarCtrl").querySelectorAll("[data-g]").forEach(function (x) { x.classList.toggle("on", x === b); });
-        renderRadar();
+        saveUI(); renderRadar();
       };
     });
     Array.prototype.forEach.call($("radarCtrl").querySelectorAll("[data-f]"), function (b) {
       b.onclick = function () {
         S.filter.m = b.dataset.f;
         $("radarCtrl").querySelectorAll("[data-f]").forEach(function (x) { x.classList.toggle("on", x === b); });
-        renderRadar();
+        saveUI(); renderRadar();
       };
     });
     Array.prototype.forEach.call($("radarCtrl").querySelectorAll("[data-d]"), function (b) {
       b.onclick = function () {
         S.filter.d = b.dataset.d;
         $("radarCtrl").querySelectorAll("[data-d]").forEach(function (x) { x.classList.toggle("on", x === b); });
-        renderRadar();
+        saveUI(); renderRadar();
       };
     });
     Array.prototype.forEach.call($("radarCtrl").querySelectorAll("[data-s]"), function (b) {
       b.onclick = function () {
         S.filter.s = b.dataset.s;
         $("radarCtrl").querySelectorAll("[data-s]").forEach(function (x) { x.classList.toggle("on", x === b); });
-        renderRadar();
+        saveUI(); renderRadar();
       };
     });
   }
@@ -454,39 +503,58 @@
     if (!rows.length) {
       $("radarTbl").innerHTML = '<div class="empty">当前筛选条件下没有异动标的</div>';
       $("radarDetail").innerHTML = "";
+      renderOiFlow();
       return;
     }
-    var maxScore = 10;
-    var h = ['<table><thead><tr>',
-      "<th>代码 / 名称</th><th>市场</th><th>现价</th><th>涨跌</th>",
+    var maxScore = 10, maxDoi = 0;
+    rows.forEach(function (a) {
+      var oi = a.oi_change || {};
+      maxDoi = Math.max(maxDoi, Math.abs((oi.c_add || 0) - (oi.c_cut || 0)),
+        Math.abs((oi.p_add || 0) - (oi.p_cut || 0)));
+    });
+    /* 紧凑两行式表头 + 固定列宽：整张表自适应容器宽度，不出现横向滚动条。
+       Call / Put 一日净变动 ΔOI 各占一列，用双向数据条（红加仓/绿减仓）。 */
+    var h = ['<table class="radar-tbl"><colgroup>',
+      '<col style="width:16%"><col style="width:8%"><col style="width:10%">',
+      '<col style="width:8%"><col style="width:6%"><col style="width:12%">',
+      '<col style="width:12%"><col style="width:12%"><col style="width:8%">',
+      '<col style="width:8%"></colgroup><thead><tr>',
+      "<th>代码 / 名称</th><th>现价 / 涨跌</th>",
       '<th title="当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数">相对放量</th>',
       "<th>异动评分</th><th>方向</th>",
-      "<th>看涨名义</th><th>看跌名义</th><th>最大单笔</th><th>主力合约</th><th title=\"回测校准后的两周方向；与当日资金流方向可能不同\">两周判断</th>",
+      '<th title="Call 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Call ΔOI</th>',
+      '<th title="Put 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Put ΔOI</th>',
+      "<th>看涨 / 看跌名义</th><th>最大单笔</th>",
+      '<th title="回测校准后的两周方向；与当日资金流方向可能不同">两周判断</th>',
       "</tr></thead><tbody>"].join("");
     rows.forEach(function (a) {
       var top = (a.contracts || [])[0] || {};
       var big = (a.contracts || []).slice().sort(function (x, y) { return y.prem - x.prem; })[0] || top;
-      var main = (a.contracts || []).slice().sort(function (x, y) { return (y.vol || 0) - (x.vol || 0); })[0] || top;
+      var oi = a.oi_change || {};
+      var cNet = (oi.c_add || 0) - (oi.c_cut || 0);
+      var pNet = (oi.p_add || 0) - (oi.p_cut || 0);
       var f = a.forecast || {};
       var prob = f.p_up;
       if (f.label === "看跌" && isNum(prob)) prob = 1 - prob;
       var rv = a.rvol || 0;
+      var brief = shortName(a.name);
       h += '<tr data-id="' + a.id + '">' +
-        '<td><span class="code">' + a.code + '</span><span class="nm">' + a.name + "</span>" +
-          (a.live === false ? ' <span class="badge snap" title="该市场实时通道不可达，沿用上次构建的数据">快照</span>' : "") + "</td>" +
-        "<td>" + mktBadge(a.market, a.kind, a.group) + "</td>" +
-        '<td class="mono">' + nf(a.price, a.price < 10 ? 3 : 2) + "</td>" +
-        '<td class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</td>" +
+        '<td class="radname"><span class="code">' + a.code + '</span><span class="nm" title="' + a.name + '">' + brief + "</span>" +
+          mktBadge(a.market, a.kind, a.group) +
+          (a.live === false ? ' <span class="badge snap" title="实时通道不可达，沿用上次构建的数据">快照</span>' : "") + "</td>" +
+        '<td class="mono"><span class="rline">' + nf(a.price, a.price < 10 ? 3 : 2) +
+          ' <b class="' + cls(a.chg) + '">' + pct(a.chg) + "</b></span></td>" +
         '<td class="mono num' + (rv >= 3 ? " hot" : "") + '"><b class="' + (rv >= 3 ? "gold" : "") + '">' + rv.toFixed(1) + '×</b>' +
           '<span class="mb"><i style="width:' + Math.min(100, rv / 6 * 100) + '%"></i></span>' +
-          '<span class="cp">' + vol(a.vol) + ' 张 · 基准 ' + vol(a.base_vol) + "</span></td>" +
+          '<span class="cp">' + vol(a.vol) + ' 张 / ' + vol(a.base_vol) + "</span></td>" +
         '<td><span class="score">' + (a.score || 0).toFixed(2) + '</span><div class="bar" style="margin-top:3px"><i style="width:' +
         Math.min(100, (a.score || 0) / maxScore * 100) + '%"></i></div></td>' +
         "<td>" + dirBadge(a.direction) + "</td>" +
-        '<td class="mono up">' + money(f.call_prem_all || a.call_prem, a.market) + "</td>" +
-        '<td class="mono down">' + money(f.put_prem_all || a.put_prem, a.market) + "</td>" +
+        doiBarCell(cNet, maxDoi) +
+        doiBarCell(pNet, maxDoi) +
+        '<td class="mono"><span class="rline up">' + money(f.call_prem_all || a.call_prem, a.market) + "</span>" +
+          '<span class="rline down">' + money(f.put_prem_all || a.put_prem, a.market) + "</span></td>" +
         '<td class="mono">' + money(big.prem, a.market) + "</td>" +
-        '<td class="mono dim">' + (main.exp ? dstr(main.exp) + " " + (main.cp === "C" ? "C" : "P") + " " + nf(main.strike, 1) : "–") + "</td>" +
         '<td class="mono ' + (f.label === "看涨" ? "up" : f.label === "看跌" ? "down" : "dim") + '" title="' +
         (f.label === "中性" ? "上涨概率 " + ((f.p_up || 0) * 100).toFixed(0) + "%" : "方向命中概率") + '">' +
         (f.label || "–") + (isNum(prob) && (f.label === "看涨" || f.label === "看跌") ? " " + (prob * 100).toFixed(0) + "%" : "") + "</td>" +
@@ -497,7 +565,52 @@
       tr.onclick = function () { openDetail(tr.dataset.id); };
     });
     var want = S.cur && rows.some(function (r) { return r.id === S.cur; }) ? S.cur : rows[0].id;
+    renderOiFlow();
     openDetail(want);
+  }
+
+  /* 与前一日 OI 边际变动：在上方筛选标签决定的标的池里，分别列出中国资产与
+     美股的 Call OI 净增 / 净减最多的各 5 只；Put 变化量紧邻 Call，均用数据条。 */
+  function renderOiFlow() {
+    var box = $("oiFlow");
+    if (!box) return;
+    var cn = S.uni.filter(function (x) { return x.kind === "stock" && x.group === "cn" && isNum(x.c_doi); });
+    var us = S.uni.filter(function (x) { return x.kind === "stock" && x.market === "US" && x.group !== "cn" && isNum(x.c_doi); });
+    if (S.filter.g === "cn") us = [];
+    if (S.filter.g === "ndx") { cn = []; us = us.filter(function (x) { return x.group === "ndx"; }); }
+    if (S.filter.m !== "all") {
+      cn = cn.filter(function (x) { return x.market === S.filter.m; });
+      us = us.filter(function (x) { return x.market === S.filter.m; });
+    }
+    var sections = [
+      { t: "中国资产 · Call OI 净增最多", rows: cn.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, 5) },
+      { t: "中国资产 · Call OI 净减最多", rows: cn.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, 5) },
+      { t: "美股 · Call OI 净增最多", rows: us.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, 5) },
+      { t: "美股 · Call OI 净减最多", rows: us.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, 5) }
+    ];
+    var allRows = sections.reduce(function (s, sec) { return s.concat(sec.rows); }, []);
+    var maxAbs = 0;
+    allRows.forEach(function (x) { maxAbs = Math.max(maxAbs, Math.abs(x.c_doi), Math.abs(x.p_doi)); });
+    var h = '<div class="box oiflow"><div class="boxhd"><h3>与前一日 OI 边际变动 · Call 净增 / 净减 TOP5</h3>' +
+      '<span class="hint">相对前一交易日的未平仓净变动；正数为加仓（红向右）、负数为减仓（绿向左）。随上方分组 / 市场标签联动。</span></div>' +
+      '<div class="oi-grid">';
+    sections.forEach(function (sec) {
+      h += '<div class="oi-col"><div class="oi-hd">' + sec.t + "</div>";
+      if (!sec.rows.length) {
+        h += '<div class="oi-empty">当前筛选无标的</div></div>';
+        return;
+      }
+      h += '<table class="ctbl oi-tbl"><colgroup><col style="width:42%"><col style="width:29%"><col style="width:29%"></colgroup>' +
+        '<thead><tr><th>代码 / 名称</th><th>Call ΔOI</th><th>Put ΔOI</th></tr></thead><tbody>';
+      sec.rows.forEach(function (x) {
+        h += '<tr><td class="name"><span class="code">' + x.code + '</span><span class="nm" title="' + x.name + '">' +
+          shortName(x.name) + "</span></td>" +
+          doiBarCell(x.c_doi, maxAbs) + doiBarCell(x.p_doi, maxAbs) + "</tr>";
+      });
+      h += "</tbody></table></div>";
+    });
+    h += "</div></div>";
+    box.innerHTML = h;
   }
 
   function card(k, v, n) {
@@ -1183,7 +1296,7 @@
         Array.prototype.forEach.call(seg.querySelectorAll("button"), function (x) {
           x.classList.toggle("on", x === b);
         });
-        paintLadder();
+        saveUI(); paintLadder();
       };
     });
     Array.prototype.forEach.call(root.querySelectorAll(".js-expdoi tbody tr, .js-expvol tbody tr, .js-expoi tbody tr"), function (tr) {

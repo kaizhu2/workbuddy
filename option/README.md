@@ -28,7 +28,7 @@ reached that market falls back to the published snapshot and is labelled **快�
 
 | Tab | Content |
 | --- | --- |
-| **异动雷达** | The strongest 3–5 names per group: relative option volume, score, direction, call/put notional, largest single contract, main contract, two-week call. Group switch (all / China / Nasdaq-100), market and direction filters, and an *更新数据* button that re-fetches live. |
+| **异动雷达** | The strongest 3–5 names per group in a compact, width-fitting table (no horizontal scroll): short US names, relative option volume, score, direction, **per-day call / put OI net change (ΔOI)** with diverging bars, call/put notional, largest single contract, two-week call. Below it, the **与前一日 OI 边际变动** leaderboard lists the top-5 and bottom-5 names by call OI net change for China assets and US stocks (put change shown adjacently, also as bars). Group / market / direction filters drive both tables and are remembered in `localStorage`, as is the active tab and the volume/OI ladder toggle. An *更新数据* button re-fetches live. |
 | **期权链查询** | Type any covered code or index — `00700`, `9988.HK`, `BABA`, `NVDA`, `HSI`, `NDX`. Five stacked views: ① **daily OI change by expiry (ΔOI vs the previous trading day)**, ② volume by expiry, ③ open interest by expiry, ④ top-10 call / top-10 put contracts by notional, ⑤ the full strike ladder for the expiry you click. |
 | **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, an old-vs-new comparison of the detector on the same sessions, and the **多空模拟盘** (paper book) — NAV curve, current positions and closed trades. |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
@@ -146,6 +146,7 @@ most signals land on the short leg, so the book usually carries negative net exp
 | US option chains | `api.nasdaq.com` | per symbol; IV solved from the mid price |
 | Volume baseline | `data/volhist.json` | 20-session medians, static |
 | US OI baseline | `data/oihist.json` | previous session's per-contract OI (and derived ΔOI), static |
+| Per-name ΔOI | `data/universe.json` | `c_doi` / `p_doi` = whole-chain net OI change vs the previous session, call / put (sum of `CHANGE IN OI`), powers the OI-margins leaderboard |
 | Calibration | `data/backtest.json` | static |
 
 HKEX and Nasdaq both refuse cross-origin reads, so the two feeds go through a public
