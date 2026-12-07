@@ -53,6 +53,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (v, d) { d = d === undefined ? 2 : d;
     return (v === null || v === undefined || isNaN(v)) ? "—" : Number(v).toFixed(d); };
+  var sfmt = function (v, d) { var s = fmt(v, d); return s === "—" ? s : (v > 0 ? "+" : "") + s; };
   var pct = function (v, d) { d = d === undefined ? 1 : d;
     return (v === null || v === undefined || isNaN(v)) ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(d) + "%"; };
   var cls = function (v) { return (v === null || v === undefined || isNaN(v)) ? "flat" : v > 0 ? "up" : v < 0 ? "down" : "flat"; };
@@ -218,7 +219,7 @@
   function renderVerdict(d) {
     var v = d.comp;
     var el = $("vval");
-    el.textContent = (v > 0 ? "+" : "") + v.toFixed(2);
+    el.textContent = sfmt(v, 2);
     el.style.color = v > 0.1 ? C.up : v < -0.1 ? C.down : C.dim;
     var pos = Math.max(0, Math.min(100, (v + 0.6) / 1.2 * 100));
     $("vscale").innerHTML =
@@ -242,7 +243,7 @@
       "价格<b>" + trendBias + "</b>（MA20 " + pct(d.ma20_dist, 1) + "，MA60 " + pct(d.ma60_dist, 1) + "），" +
       macdBias + "；新模型 29 因子中权重&gt;0 的 " + act.length + " 项里看多 " + up + " 项、看空 " + dn + " 项" +
       (miss ? "、快照明细缺失 " + miss + " 项" : "") + "，其余中性。综合评分 <b>" +
-      (v > 0 ? "+" : "") + v.toFixed(2) + "</b> 落在「" + d.state + "」区间。";
+      sfmt(v, 2) + "</b> 落在「" + d.state + "」区间。";
 
     var H = d.bt.HOLD || {}, LH = (d.btLS && d.btLS.HOLD) || {};
     $("vkv").innerHTML =

@@ -182,9 +182,16 @@
         }
         var aligned = new Array(n);
         var covered = 0;
+        var lastValid = nan;
         for (var di = 0; di < n; di++) {
           var dv = vmap[dates[di]];
-          if (dv != null) { aligned[di] = dv; covered++; } else aligned[di] = nan;
+          if (dv != null) {
+            aligned[di] = dv; covered++; lastValid = dv;
+          } else {
+            // 快照截止日之后可能还有更新的交易日：沿用最后一个有效评分，
+            // 避免末位为 NaN 导致 comp=null（实时页渲染会崩）。
+            aligned[di] = NUM(lastValid) ? lastValid : nan;
+          }
         }
         // 需要足够覆盖度才用真评分（否则个股上市太晚/不在样本内）
         if (covered >= Math.min(120, n * 0.3)) {
