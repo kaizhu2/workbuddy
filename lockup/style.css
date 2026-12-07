@@ -272,3 +272,28 @@ footer{margin:44px 0 0;border-top:1px solid var(--line);padding:26px 0 40px}
 }
 .sk-cap{margin:4px 0 0;min-height:0;font-size:11px;color:var(--ink3)}
 .sk-cap:empty{display:none}
+
+/* ================= 可转债 / 债券融资板块 ================= */
+.sk-legend .ln.cb{border-top:2px dotted #2f7db5}
+.sk-legend .ln.cbexp{border-top:2px dotted #8a5fc0}
+.sk-bd{margin:16px 0 6px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.sk-bd-head{display:flex;align-items:center;gap:9px;padding:10px 14px;background:#f7f9fb;border-bottom:1px solid var(--line)}
+.sk-bd-head b{font-size:13px;letter-spacing:.2px}
+.sk-bd-ico{font-size:9.5px;font-weight:800;letter-spacing:.5px;color:#fff;background:var(--blue);
+  padding:2px 6px;border-radius:4px}
+.sk-bd-meta{margin-left:auto;font-size:11px;color:var(--ink3)}
+.sk-bd .twscroll{max-height:none}
+.bd-tab{table-layout:fixed;width:100%;font-size:12px}
+.bd-tab th,.bd-tab td{padding:7px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-tab thead th{background:#fcfcfd;font-size:10.5px;color:var(--ink3);font-weight:600}
+.bd-tab td.bd-range{white-space:normal;line-height:1.4;font-size:11px;color:var(--ink2)}
+.bd-tab td.num{font-variant-numeric:tabular-nums}
+.bd-tab tr.bd-past td{color:#9aa4ae}
+.bd-tab tr.bd-past td b{color:#7d8791}
+.bd-tab .bd-sub{font-size:10.5px;color:var(--ink3)}
+.bd-st{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:4px;white-space:nowrap}
+.bd-st.on{background:#eef6f2;color:var(--down)}
+.bd-st.mid{background:#fdf3e4;color:var(--gold)}
+.bd-st.off{background:#f0f2f5;color:#9aa4ae}
+.bd-foot{padding:8px 12px;margin:0;font-size:11px;color:var(--ink3);border-top:1px solid var(--line2);background:#fcfcfd}
+@media(max-width:900px){.bd-tab{table-layout:auto;min-width:820px}}

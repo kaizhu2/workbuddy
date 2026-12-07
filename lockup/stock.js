@@ -19,7 +19,7 @@
   const CAT_CLS = { ipo_corner: "corner", ipo_holder: "holder", pe_place: "place", incentive: "incentive" };
 
   const $ = (id) => document.getElementById(id);
-  let IDX = null, LIB = {}, cur = null, chart = null, KL = null, seq = 0, busy = false;
+  let IDX = null, LIB = {}, BOND = null, cur = null, chart = null, KL = null, seq = 0, busy = false;
 
   /* ---------- utils ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -68,13 +68,31 @@
   }
   function allRows() {
     if (!IDX) return [];
-    return [].concat(IDX.a || [], IDX.hk || [], IDX.us || []);
+    const rows = [].concat(IDX.a || [], IDX.hk || [], IDX.us || []);
+    if (BOND && BOND.d) {
+      const have = new Set(rows.map((r) => r[0] + "|" + r[2]));
+      for (const code in BOND.d) {
+        if (!have.has(code + "|a")) {
+          rows.push([code, (BOND.d[code].n || code), "a", 0, null, null]);
+        }
+      }
+    }
+    return rows;
   }
   async function loadLib(m) {
     if (LIB[m]) return LIB[m];
     const r = await fetch("./data/stock/" + m + ".json", { cache: "force-cache" });
     LIB[m] = await r.json();
     return LIB[m];
+  }
+
+  async function loadBond() {
+    if (BOND) return BOND;
+    try {
+      const r = await fetch("./data/stock/bond.json", { cache: "force-cache" });
+      BOND = await r.json();
+    } catch (e) { BOND = { d: {} }; }
+    return BOND;
   }
 
   function normCode(q) {
@@ -256,7 +274,7 @@
     try {
       code = normCode(code);
       if (market === "hk") code = padHK(code);
-      await loadIndex();
+      await Promise.all([loadIndex(), loadBond()]);
       let row = findExact(code);
       let st = null;
       if (row) {
@@ -267,10 +285,19 @@
             code, name: raw.n, market: row[2], ts: raw.ts, listDate: raw.ld,
             events: (raw.e || []).map((a) => evFromArr(a, row[2]))
           };
+          if (row[2] === "a" && BOND && BOND.d && BOND.d[code]) st.bonds = BOND.d[code].cb || [];
         }
       }
+      // 仅有可转债、无解禁记录的 A 股: 构造仅债券视图
+      if (!st && detectMarket(code) === "a" && BOND && BOND.d && BOND.d[code]) {
+        st = { code, name: BOND.d[code].n || code, market: "a", ts: null,
+               events: [], bonds: BOND.d[code].cb || [], bondOnly: true };
+      }
       if (!st && detectMarket(code) === "a") {
-        try { st = await fetchAOnline(code); } catch (e) { st = null; }
+        try {
+          st = await fetchAOnline(code);
+          if (st && BOND && BOND.d && BOND.d[code]) st.bonds = BOND.d[code].cb || [];
+        } catch (e) { st = null; }
       }
       if (!st) {
         out.innerHTML = notFound(code);
@@ -339,8 +366,10 @@
     $("skOut").innerHTML = head + stats +
       '<div class="sk-legend"><span><i class="dot fut"></i>未来解禁</span><span><i class="dot past"></i>历史解禁</span>' +
       '<span><i class="ln fut"></i>解禁时点（未来）</span><span><i class="ln past"></i>解禁时点（历史）</span>' +
-      '<span class="dim">走势为日收盘价（A股不复权／港美前复权），虚线＝解禁日</span></div>' +
+      (st.bonds && st.bonds.length ? '<span><i class="ln cb"></i>CB发行</span><span><i class="ln cbexp"></i>CB到期</span>' : "") +
+      '<span class="dim">走势为日收盘价（A股不复权／港美前复权），虚线＝解禁／债券时点</span></div>' +
       '<div id="skChart" class="sk-chart"></div><p class="psub sk-cap" id="skCap"></p>' +
+      bondSection(st) +
       '<div class="tw twscroll sk-tw"><table class="itab sk-tab"><colgroup>' +
       '<col style="width:86px"><col style="width:72px"><col style="width:142px"><col style="width:118px">' +
       '<col style="width:72px"><col style="width:98px"><col style="width:104px"><col><col style="width:160px">' +
@@ -348,7 +377,54 @@
       "<th>解禁市值</th><th>当时股价</th><th style=\"text-align:left\">解禁股东</th><th style=\"text-align:left\">备注</th></tr></thead><tbody>" +
       rows.join("") + "</tbody></table></div>" +
       '<p class="psub sk-foot">A股解禁股东为交易所披露的<b>股东类别与户数</b>（逐户名单见公司《限售股上市流通公告》）；港股为港交所披露易《配发结果公告》禁售承諾章节的<b>逐户名单</b>。' +
+      "<b>定向增发配售／首发战略配售／首发机构配售</b>等即配售股份的锁定到期，已在表中按类型列出。" +
       "解禁市值＝解禁股数×解禁日收盘价（未来批次按现价估算，标 ≈）。解禁≠减持，仅供供给压力参考。</p>";
+  }
+
+  /* ---------- 可转债 / 债券融资板块 ---------- */
+  function bondSection(st) {
+    const bonds = st.bonds || [];
+    if (!bonds.length) return "";
+    const t = tISO();
+    // 存续优先(未到期/未摘牌), 再按到期日
+    const sorted = bonds.slice().sort((a, b) => {
+      const aa = (a[7] && a[7] < t) ? 1 : 0, bb = (b[7] && b[7] < t) ? 1 : 0;
+      if (aa !== bb) return aa - bb;
+      return (b[5] || "") < (a[5] || "") ? -1 : 1;
+    });
+    const alive = bonds.filter((b) => !(b[7] && b[7] < t)).length;
+    const totScale = bonds.reduce((s, b) => s + (b[8] || 0), 0);
+    const head = '<div class="sk-bd-head"><span class="sk-bd-ico">CB</span>' +
+      '<b>可转债 / 债券融资</b>' +
+      '<span class="sk-bd-meta">' + bonds.length + " 只 · 存续 " + alive + " 只 · 累计发行规模 " +
+      (totScale ? "¥" + fmt(totScale, 1) + "亿" : "—") + "</span></div>";
+    const rowsHtml = sorted.map((b) => {
+      const isPast = b[7] && b[7] < t;
+      const cpNow = b[10], cpInit = b[9];
+      const cpCell = cpNow != null
+        ? (cpInit != null && Math.abs(cpNow - cpInit) > 0.001
+            ? fmt(cpInit, 2) + " → <b>" + fmt(cpNow, 2) + "</b>"
+            : fmt(cpNow, 2))
+        : (cpInit != null ? fmt(cpInit, 2) : "—");
+      const stCls = isPast ? "off" : (b[13] === "转股期内" ? "on" : "mid");
+      return '<tr class="' + (isPast ? "bd-past" : "bd-live") + '" data-bd="' + b[0] + '">' +
+        '<td><b class="num">' + esc(b[0]) + '</b><br><span class="bd-sub">' + esc(b[1]) + '</span></td>' +
+        "<td>" + (b[4] || "—") + "</td>" +
+        "<td>" + (b[5] || "—") + "</td>" +
+        '<td class="num">' + (b[8] != null ? "¥" + fmt(b[8], 2) + "亿" : "—") + "</td>" +
+        '<td class="num">' + cpCell + "</td>" +
+        '<td class="bd-range">' + (b[11] || "—") + (b[12] && b[12] !== b[11] ? " ~ " + b[12] : "") + "</td>" +
+        '<td><span class="bd-st ' + stCls + '">' + esc(b[13] || "—") + "</span></td></tr>";
+    }).join("");
+    return '<div class="sk-bd">' + head +
+      '<div class="tw twscroll"><table class="itab bd-tab"><colgroup>' +
+      '<col style="width:150px"><col style="width:100px"><col style="width:100px"><col style="width:96px">' +
+      '<col style="width:130px"><col><col style="width:100px"></colgroup>' +
+      '<thead><tr><th>债券代码 / 简称</th><th>发行日</th><th>到期日</th><th>发行规模</th>' +
+      "<th>转股价(初始→最新)</th><th>转股期</th><th>状态</th></tr></thead><tbody>" +
+      rowsHtml + "</tbody></table></div>" +
+      '<p class="psub bd-foot">数据：东方财富可转债列表（发行日/到期日/规模/初始转股价/转股期），最新转股价取自集思录存续券；' +
+      "“转股价(初始→最新)”中仅列初始值表示未发生调整或暂无最新值。可转债转股会增加股本，构成潜在供给。</p></div>";
   }
 
   function shortCat(e) {
@@ -407,6 +483,14 @@
     const pStart = dnum(rows[0][0]).getTime();
     let minT = Math.max(dnum(addDays(firstEv, -180)).getTime(), pStart - 20 * DAY);
     let maxT = Math.max(dnum(addDays(lastFut, 40)).getTime(), dnum(addDays(t, 20)).getTime());
+    // 纳入可转债日期区间
+    (st.bonds || []).forEach((b) => {
+      [b[4], b[5]].forEach((d) => { if (d) {
+        const ms = dnum(d).getTime();
+        if (ms < minT) minT = ms - 20 * DAY;
+        if (ms > maxT) maxT = ms + 20 * DAY;
+      }});
+    });
     const CAP = 5 * 365 * DAY;
     if (maxT - minT > CAP) minT = maxT - CAP;
     const nFut = evs.filter((e) => e.date >= t).length;
@@ -429,6 +513,21 @@
         },
         emphasis: { lineStyle: { width: 2 } }
       };
+    });
+    // 可转债 发行(蓝) / 到期(紫) 标注
+    const bonds = st.bonds || [];
+    bonds.forEach((b) => {
+      const issue = b[4], expire = b[5], delisted = b[7] && b[7] < t;
+      if (issue) marks.push({
+        xAxis: issue, lineStyle: { color: "#2f7db5", type: "dotted", width: 1.2, opacity: 0.7 },
+        label: { show: true, position: "insideStartTop", fontSize: 8.5, color: "#2f7db5",
+          formatter: "CB发行 " + b[1], rotate: 90, align: "right", distance: 3 }
+      });
+      if (expire && (!delisted || expire >= t)) marks.push({
+        xAxis: expire, lineStyle: { color: "#8a5fc0", type: "dotted", width: 1.2, opacity: 0.7 },
+        label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#8a5fc0",
+          formatter: "CB到期 " + b[1], rotate: 90, align: "left", distance: 3 }
+      });
     });
     marks.push({
       xAxis: t, lineStyle: { color: "#101418", type: "solid", width: 1, opacity: 0.35 },
@@ -534,7 +633,8 @@
         '<div class="sk-opt' + (i === active ? " on" : "") + '" data-c="' + r[0] + '" data-m="' + r[2] + '">' +
         '<span class="mtag ' + r[2] + '">' + MKT_NAME[r[2]] + "</span>" +
         '<b class="num">' + r[0] + "</b><span>" + esc(r[1]) + "</span>" +
-        '<span class="dim">' + (r[3] || 0) + " 批" + (r[4] ? " · 下次 " + r[4].slice(5) : "") + "</span></div>").join("");
+        '<span class="dim">' + (r[3] || 0) + " 批" + (r[4] ? " · 下次 " + r[4].slice(5) : "") +
+        ((!r[3] && BOND && BOND.d && BOND.d[r[0]]) ? " · 含可转债" : "") + "</span></div>").join("");
       sug.classList.add("on");
     }
     let timer = null;
