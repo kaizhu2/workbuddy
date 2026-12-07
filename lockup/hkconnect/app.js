@@ -207,7 +207,7 @@ function initCategoryChecks() {
   const secHtml = secOrder.sort().map(s =>
     `<label class="ck"><input type="checkbox" data-sec="${s}"> ${s}</label>`).join("");
   $("sectorChecks").innerHTML = secHtml +
-    `<label class="ck"><input type="checkbox" data-sec="ETF"> <b>ETF</b></label>`;
+    `<label class="ck"><input type="checkbox" data-sec="ETF"> ETF</label>`;
   // 二级分类: 按一级排序列出; 勾选状态用「一级|二级」复合键, 同名二级行业(如 Textiles 同时属于可选消费与工业)不会互相干扰
   const indList = [];
   secOrder.sort().forEach(s => {

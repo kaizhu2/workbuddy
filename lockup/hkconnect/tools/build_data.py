@@ -203,9 +203,7 @@ def main():
         return arr
 
     def ffill(arr):
-        """前向填充: 某交易日缺失披露时用最近一次有效值, 序列开头仍为 None。
-        HKEX 全量口径偶有抓取失败(empty)或东财口径日不含 ETF, 缺失日不填充会使
-        ETF/未细分行业当日持仓市值归零。持股/价格沿用前值是合理近似。"""
+        """前向填充: 某交易日缺失披露/价格时用最近一次有效值。"""
         out, last = [], None
         for v in arr:
             if v is not None:
@@ -213,15 +211,46 @@ def main():
             out.append(last)
         return out
 
-    ratio_arr = {m["c"]: ffill(to_arr(ratio[m["c"]])) for m in meta if m["c"] in ratio}
-    shares_arr = {m["c"]: ffill(to_arr(shares[m["c"]])) for m in meta if m["c"] in shares}
+    def backfill_head(arr):
+        """用首个有效值回填序列开头的空档(首个有效日之前)。"""
+        first = next((v for v in arr if v is not None), None)
+        if first is None:
+            return arr
+        out, started = [], False
+        for v in arr:
+            if v is not None:
+                started = True
+            out.append(v if started else first)
+        return out
+
+    LEGACY_CUTOFF = "2025-12-31"  # 持股首日不晚于此=老标的(口径切换致早期缺数据), 可回填
+
+    def is_legacy(arr):
+        for i, v in enumerate(arr):
+            if v is not None:
+                return all_dates[i] <= LEGACY_CUTOFF
+        return False
+
+    # ETF / 未细分行业等标的东财口径(≤2025-12-04)不披露, 持股首日在 2025-12-05(HKEX全量起点)。
+    # 这类老标的用其首个有效值回填早期空档, 使市值曲线从区间起点连续; 2026 年新纳入标的保留真实起点。
+    raw_ratio = {m["c"]: to_arr(ratio[m["c"]]) for m in meta if m["c"] in ratio}
+    raw_shares = {m["c"]: to_arr(shares[m["c"]]) for m in meta if m["c"] in shares}
+    ratio_arr, shares_arr = {}, {}
+    for c, arr in raw_ratio.items():
+        legacy = is_legacy(raw_shares.get(c, arr))
+        ratio_arr[c] = ffill(backfill_head(arr) if legacy else arr)
+    for c, arr in raw_shares.items():
+        legacy = is_legacy(arr)
+        shares_arr[c] = ffill(backfill_head(arr) if legacy else arr)
     close_arr = {}
     for m in meta:
         c = m["c"]
         pm = price_map.get(c, {})
         arr = [pm.get(d) for d in all_dates]
-        # 兼容腾讯K线日期与数据日期错位: 用就近日期映射; 缺价用前收盘价填充
-        close_arr[c] = ffill([round(x, 4) if x else None for x in arr])
+        # 兼容腾讯K线日期与数据日期错位: 用就近日期映射; 老标的缺价用前收盘价填充
+        legacy = is_legacy(raw_shares.get(c, []))
+        cl = [round(x, 4) if x else None for x in arr]
+        close_arr[c] = ffill(backfill_head(cl) if legacy else cl)
 
     # 保存 series
     json.dump({"dates": all_dates,
