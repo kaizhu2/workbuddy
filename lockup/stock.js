@@ -310,7 +310,10 @@
     out.innerHTML = '<div class="sk-loading"><i></i>正在生成解禁时间表…</div>';
     try {
       code = normCode(code);
-      if (market === "hk") code = padHK(code);
+      // 港股代码统一补齐为 5 位：深链 / 手动回车 / 按钮点击都不会传 market 参数,
+      // 必须按代码本身判断, 否则 1211 这类 4 位港股码会因查表键不匹配而误报「未找到」。
+      // padHK 对已是 5 位的代码幂等, 重复补全无害。
+      if (market === "hk" || detectMarket(code) === "hk") code = padHK(code);
       await Promise.all([loadIndex(), loadBond(), loadEquity(), loadExtra()]);
       let row = findExact(code);
       let st = null;
