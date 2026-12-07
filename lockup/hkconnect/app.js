@@ -49,8 +49,8 @@ function restoreState() {
   try { st = JSON.parse(localStorage.getItem(SKEY) || "null"); } catch (e) { }
   if (!st) return false;
   picked = (st.picked || []).filter(c => metaFor(c)).slice(0, 5);
-  (st.secs || []).forEach(s => sectorsSel.add(s));
-  (st.inds || []).forEach(v => { const k = normIndKey(v); if (k) industriesSel.add(k); });
+  (st.secs || []).forEach(s => { if (s !== "其他") sectorsSel.add(s); });
+  (st.inds || []).forEach(v => { const k = normIndKey(v); if (k && k !== "其他" && !k.startsWith("其他|")) industriesSel.add(k); });
   // 同步勾选框 UI
   document.querySelectorAll("#sectorChecks input").forEach(cb => { if (sectorsSel.has(cb.dataset.sec)) cb.checked = true; });
   document.querySelectorAll("#industryChecks input").forEach(cb => { if (industriesSel.has(cb.dataset.key)) cb.checked = true; });
@@ -200,7 +200,7 @@ let sectorsSel = new Set(), industriesSel = new Set();
 function initCategoryChecks() {
   const secOrder = [], secMap = {};
   stockMeta.forEach(m => {
-    if (m.t === "etf") return;
+    if (m.t === "etf" || m.s === "其他") return;  // "其他"不作为可勾选分类
     if (!secMap[m.s]) { secMap[m.s] = []; secOrder.push(m.s); }
     secMap[m.s].push(m.i || "未细分");
   });
