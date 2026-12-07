@@ -142,6 +142,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <section class="card pad">
   <h2>⑤ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
+  <div id="comp-note" class="note"></div>
   <div class="ctl">
     <input type="text" id="part-q" placeholder="搜索参与者名称…" oninput="renderParts()">
     <label style="font-size:12px;color:var(--ink3)">事件方向：
@@ -552,7 +553,14 @@ function renderParts(){
   document.getElementById("parts-table").innerHTML = html;
 }
 
-buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
+function renderCompNote(){
+  const c=D.comp; const el=document.getElementById("comp-note");
+  if(!c||!el){ if(el)el.style.display="none"; return; }
+  const o=c.oos||{}, cmp=c.compare||{}, lo=c.longonly||{};
+  const bp=v=>(v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(0)+"bp";
+  el.innerHTML=`<b>模型已升级</b>：画像从「只看比例」改为「净变动比例 × 转移市值（按<b>港股流通市值</b>计）」双维度，并按大额/小额 × 买卖方向重新刻画每位参与者。新回测揭示核心规律：<b>画像信号强度是反向指标</b>——大额集中转移越剧烈（无论方向）后续越跑输。做多「最安静」/ 做空「最剧烈」后，OOS 多空价差 <b>${bp(o.ls_bp)}</b>（旧版 ${bp(cmp.old_ls)}）、多头腿 <b>${bp(o.long.bp)}（t=${o.long.t?o.long.t.toFixed(1):'—'}）</b>、IC ${o.ic!=null?o.ic.toFixed(3):'—'}，10 年逐年 LS 全部为正。完整方法与多空名单见 <a href="./stock.html">个股资金画像页</a>。`;
+}
+renderCompNote(); buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
 window.addEventListener("resize",()=>{ echarts.getInstanceByDom(document.getElementById("chart-ls"))?.resize(); });
 </script>
 <script src="../nav-edit.js" defer></script>

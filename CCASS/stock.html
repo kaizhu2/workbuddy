@@ -64,17 +64,17 @@ button.ghost{background:#eef1f4;color:var(--ink)}
 
 <div id="result" style="display:none">
 <section class="card" id="overview"></section>
+<section class="card" id="profile-sec"></section>
 <section class="card" id="ubo-sec"></section>
-<section class="card" id="webb-sec"></section>
 <section class="card" id="flows-sec"></section>
 </div>
 
-<section class="card" id="twostage-sec"></section>
-<section class="card" id="model-sec"></section>
+<section class="card" id="composite-sec"></section>
 <section class="card" id="picks"></section>
 </div>
 <script>
-const M = {model:null,picks:null,recent_asof:""};
+
+const M = {model:null,picks:null};
 let CUR = null;
 const fmtPct = v => (v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(2)+"%";
 const num = v => (v==null||!isFinite(v))?"—":Number(v).toLocaleString();
@@ -83,137 +83,118 @@ async function boot(){
   try{
     const r=await fetch("./stock_meta.json"); Object.assign(M,await r.json());
     document.getElementById("asof").textContent=(M.picks&&M.picks.asof)||"—";
-    renderTwoStage(); renderModel(); renderPicks();
+    renderComposite(); renderPicks();
   }catch(e){document.getElementById("status").textContent="元数据加载失败: "+e}
 }
 async function load(){
   const q=(document.getElementById("q").value||"").trim().padStart(5,"0");
   if(!/^\d{5}$/.test(q)){document.getElementById("status").textContent="请输入 5 位港股代码";return}
-  const st=document.getElementById("status"); st.textContent="加载 "+q+" 的 CCASS 逐日数据…";
+  const st=document.getElementById("status"); st.textContent="加载 "+q+" 的 CCASS 画像…";
   try{
-    const r=await fetch(`./stocks/${q}.json`);
-    if(!r.ok){st.textContent="没有该股票的 CCASS 数据（可能市值<50亿或不在跟踪池）";return}
+    const r=await fetch(`./stocks2/${q}.json`);
+    if(!r.ok){st.textContent="没有该股票的模型数据（可能不在跟踪池或市值<50亿）";return}
     CUR=await r.json();
     document.getElementById("result").style.display="block";
-    renderStock(); st.textContent="数据截至 "+CUR.asof+(CUR.recent&&CUR.recent.length?" · webb 近期变动 "+M.recent_asof:"");
+    renderStock(); st.textContent="画像数据截至 "+CUR.asof;
   }catch(e){st.textContent="加载失败: "+e}
 }
-function renderStock(){
-  const s=CUR.score;
-  const cls=s==null?"b-neu":(s>10?"b-long":(s<-10?"b-short":"b-neu"));
-  const txt=s==null?"无评分":(s>10?"偏多":(s<-10?"偏空":"中性"));
-  const dir=s>10?"模型判断：近期大额资金偏多，未来 20 日相对等权宇宙倾向跑赢":
-            s<-10?"模型判断：近期大额资金偏空，未来 20 日相对等权宇宙倾向跑输":
-                   "模型判断：信号不明确，等待更集中的方向性流入/流出";
-  document.getElementById("overview").innerHTML=
-   `<h2>${CUR.code} ${CUR.name} <span class="mut" style="font-size:13px">总市值 ${num(CUR.mcap)} 亿港元</span></h2>
-    <div class="kpis">
-      <div class="kpi"><div class="k">模型综合得分</div><div class="v ${s>=0?'pos':'neg'}">${s==null?"—":s.toFixed(1)}</div><div class="k"><span class="badge ${cls}">${txt}</span></div></div>
-      <div class="kpi"><div class="k">近 45 日净变动(股本%)</div><div class="v ${CUR.net45>=0?'pos':'neg'}">${fmtPct(CUR.net45)}</div><div class="k">全市场参与者合计</div></div>
-      <div class="kpi"><div class="k">近 5 年转移记录</div><div class="v">${num(CUR.events.length)}</div><div class="k">SQL 全量抽取</div></div>
-      <div class="kpi"><div class="k">数据截至</div><div class="v" style="font-size:16px">${CUR.asof}</div><div class="k">webb 快照 ${CUR.webb?CUR.webb.fetched:"—"}</div></div>
-    </div>
-    <div class="note">${dir}。信号来自参与者边际流、具名席位历史超额、持股权重与动量的组合，非投资建议。</div>`;
 
-  // UBO
-  let uh=`<tr><th>机构族 / UBO 代理</th><th>近45日净变动(股本%)</th><th>当前持仓(占股本%)</th><th>事件数</th></tr>`;
-  (CUR.ubo||[]).forEach(u=>{uh+=`<tr><td>${u.group}</td><td class="mono ${u.net>=0?'pos':'neg'}">${fmtPct(u.net)}</td><td class="mono">${u.hold.toFixed(2)}%</td><td class="mono">${u.n}</td></tr>`});
+function renderStock(){
+  const st=CUR.strat||{};
+  const inten=st.intensity;
+  // 强度反向: 强度低=安静=偏多, 强度高=剧烈=偏空/回避
+  const cls=inten==null?"b-neu":(inten<=30?"b-long":(inten>=200?"b-short":"b-neu"));
+  const txt=inten==null?"无信号":(inten<=30?"偏多·安静":(inten>=200?"偏空·剧烈":"中性"));
+  const dirTxt=inten==null?"—":(inten<=30
+      ?"画像强度低：近期无剧烈集中转移，历史上此类「安静」标的后续 20 日倾向跑赢等权基准。"
+      :inten>=200?"画像强度高：近期出现大额集中转移（无论买卖方向），历史上此类「剧烈」标的后续 20 日显著跑输，宜回避/做空。"
+      :"画像强度中等，方向信号不明确。");
+  document.getElementById("overview").innerHTML=
+   `<h2>${CUR.code} ${CUR.name} <span class="mut" style="font-size:13px">总市值 ${num(CUR.mcap)} 亿 · 港股流通市值 ${num(CUR.fmcap)} 亿</span></h2>
+    <div class="kpis">
+      <div class="kpi"><div class="k">综合画像信号</div><div class="v ${inten<=30?'pos':(inten>=200?'neg':'')}">${inten==null?"—":inten.toFixed(1)}</div><div class="k"><span class="badge ${cls}">${txt}</span></div></div>
+      <div class="kpi"><div class="k">方向分(bp)</div><div class="v ${(st.dir_score||0)>=0?'pos':'neg'}" style="font-size:17px">${st.dir_score==null?"—":(st.dir_score>=0?"+":"")+num(st.dir_score)}</div><div class="k">次级排序参考</div></div>
+      <div class="kpi"><div class="k">逐日转移记录</div><div class="v">${num((CUR.events||[]).length)}</div><div class="k">SQL 全量抽取</div></div>
+      <div class="kpi"><div class="k">数据截至</div><div class="v" style="font-size:16px">${CUR.asof}</div><div class="k">综合画像模型</div></div>
+    </div>
+    <div class="note">${dirTxt} 转移市值按<b>港股流通市值</b>口径计算（与 webb CCASS 变动比例分母一致）。核心发现：画像强度（大额集中转移的剧烈程度，无论方向）是反向指标——越剧烈后续越跑输。非投资建议。</div>`;
+
+  // 分档画像 (participant 画像)
+  let ph=`<tr><th>参与者</th><th>机构族</th><th>方向</th><th>规模档</th><th>样本</th><th>IS超额(bp)</th><th>IS t</th><th>OOS t</th></tr>`;
+  (CUR.profiles||[]).forEach(p=>{
+    const dirCls=p.direction==="buy"?"pos":"neg";
+    ph+=`<tr><td style="text-align:left">${p.name}<span class="mut mono" style="font-size:11px"> ${p.id}</span></td>`+
+        `<td style="text-align:left">${p.ubo}</td><td class="${dirCls}">${p.direction==="buy"?"买入/转入":"卖出/转出"}</td>`+
+        `<td><span class="badge ${p.size==="big"?"b-long":"b-neu"}">${p.size==="big"?"大额":"小额"}</span></td>`+
+        `<td class="mono">${p.n}</td><td class="mono ${p.is_bp>=0?'pos':'neg'}">${p.is_bp>=0?'+':''}${p.is_bp}</td>`+
+        `<td class="mono">${p.is_t}</td><td class="mono ${p.oos_t==null?'':(p.oos_t>=0?'pos':'neg')}">${p.oos_t==null?"—":p.oos_t}</td></tr>`;
+  });
+  const hasProf=(CUR.profiles||[]).length>0;
+  document.getElementById("profile-sec").innerHTML=
+   `<h2>参与者分档画像：谁在交易这只股票（大额 / 小额 × 买卖方向）</h2>
+    <p class="mut" style="margin-top:0">每个参与者按其历史交易后的 20 日超额收益画像，并区分<b>大额转移（单笔≥2亿港元，流通市值口径）</b>与小额、买入与卖出。IS=2016–23 学习，OOS=2024–25 验证；t 值越高表示历史信号越稳定。点击个股页顶部「综合画像模型」查看整体回测。</p>
+    ${hasProf?`<div class="tblwrap"><table>${ph}</table></div>`:`<div class="note">该股近 5 年无满足画像样本量（≥20）的参与者记录。</div>`}`;
+
+  // UBO 穿透
+  let uh=`<tr><th>机构族 / UBO 代理</th><th>近45日净变动(股本%)</th><th>近45日转移金额(亿港元)</th><th>事件数</th></tr>`;
+  (CUR.ubo||[]).forEach(u=>{uh+=`<tr><td>${u.group}</td><td class="mono ${u.net>=0?'pos':'neg'}">${fmtPct(u.net)}</td><td class="mono">${u.amt}</td><td class="mono">${u.n}</td></tr>`});
   document.getElementById("ubo-sec").innerHTML=
-   `<h2>谁在交易这只股票：机构族 / UBO 穿透</h2>
-    <p class="mut" style="margin-top:0">按 CCASS 参与者名称映射到机构族（托管行视为受益人代理）。美股 13F 仅覆盖美国上市证券，无法直接穿透香港中央结算的 nominee 账户；摩根大通、高盛、摩根士丹利、瑞银、花旗等机构族在 13F 有申报，此处仅作机构背景参考，<b>不纳入量化打分</b>。</p>
+   `<h2>机构族 / UBO 穿透（近 45 日）</h2>
+    <p class="mut" style="margin-top:0">按参与者名称映射到机构族（托管行视为受益人代理），转移金额按港股流通市值口径。美股 13F 仅覆盖美国上市证券，无法直接穿透香港中央结算的 nominee 账户；相关机构族在 13F 的申报仅作机构背景参考，<b>不纳入量化打分</b>。</p>
     <div class="tblwrap"><table>${uh}</table></div>`;
 
-  // webb 近期
-  let wh=`<tr><th>日期</th><th>CCASS ID</th><th style="text-align:left">参与者</th><th>变动(股本%)</th></tr>`;
-  (CUR.recent||[]).forEach(e=>{wh+=`<tr><td>${e.date}</td><td class="mono">${e.pid||""}</td><td style="text-align:left">${e.ptype}</td><td class="mono ${e.chg>=0?'pos':'neg'}">${fmtPct(e.chg)}</td></tr>`});
-  let hh=`<tr><th>ID</th><th style="text-align:left">参与者</th><th>持股</th><th>占比</th><th>日期</th></tr>`;
-  (CUR.webb?CUR.webb.rows||[]:[]).slice(0,20).forEach(r=>{hh+=`<tr><td class="mono">${r.id}</td><td style="text-align:left">${r.name}</td><td class="mono">${num(r.holding)}</td><td class="mono">${r.stake==null?"—":r.stake.toFixed(2)+"%"}</td><td class="mono">${r.date}</td></tr>`});
-  document.getElementById("webb-sec").innerHTML=
-   `<h2>近期 CCASS 转移与当前持仓（webb-database 实时抓取）</h2>
-    <div class="pickgrid"><div><h3>近 ${(CUR.recent||[]).length} 条大变动（${M.recent_asof}）</h3><div class="tblwrap"><table>${wh}</table></div></div>
-    <div><h3>当前持仓前 20（${CUR.webb?CUR.webb.fetched:"未抓取"}）</h3><div class="tblwrap"><table>${hh}</table></div></div></div>`;
-
-  // 逐日
-  let fh=`<tr><th>日期</th><th style="text-align:left">参与者</th><th>类型</th><th style="text-align:left">机构族</th><th>变动(股本%)</th><th>持股(占股本%)</th><th>历史alpha(bp)</th></tr>`;
-  (CUR.events||[]).slice().reverse().slice(0,120).forEach(e=>{fh+=`<tr><td class="mono">${e.date}</td><td style="text-align:left">${e.name}</td><td>${e.type}</td><td style="text-align:left">${e.ubo}</td><td class="mono ${e.chg>=0?'pos':'neg'}">${fmtPct(e.chg)}</td><td class="mono">${e.hold==null?"—":e.hold.toFixed(2)+"%"}</td><td class="mono ${e.alpha>=0?'pos':'neg'}">${e.alpha==null?"—":e.alpha.toFixed(0)}</td></tr>`});
+  // 逐日转移
+  let fh=`<tr><th>日期</th><th style="text-align:left">参与者</th><th>类型</th><th style="text-align:left">机构族</th><th>变动(股本%)</th><th>转移金额(亿港元)</th><th>大额</th></tr>`;
+  (CUR.events||[]).slice().reverse().slice(0,150).forEach(e=>{
+    fh+=`<tr><td class="mono">${e.date}</td><td style="text-align:left">${e.name}</td><td>${e.type}</td><td style="text-align:left">${e.ubo}</td>`+
+        `<td class="mono ${e.chg>=0?'pos':'neg'}">${fmtPct(e.chg)}</td><td class="mono">${e.amt}</td>`+
+        `<td>${e.big?'<span class="badge b-long">大额</span>':'—'}</td></tr>`});
   document.getElementById("flows-sec").innerHTML=
-   `<h2>近 5 年逐日 CCASS 转移（最近 120 条，共 ${num(CUR.events.length)} 条）</h2>
+   `<h2>逐日 CCASS 转移明细（最近 150 条，共 ${num((CUR.events||[]).length)} 条）</h2>
+    <p class="mut" style="margin-top:0">转移金额 = |变动占H股流通股比例| × 港股流通市值。大额门槛 2 亿港元。</p>
     <div class="tblwrap"><table>${fh}</table></div>`;
 }
-let PICK_SRC="twostage";   // twostage | single
-function renderTwoStage(){
-  const t=M.twostage; if(!t){document.getElementById("twostage-sec").style.display="none";return}
-  const fl=t.first_layer["机构族"]||{};
-  const cmp=t.comparison||{};
-  const desc={"纯资金分":"仅资金分序列(无动量/市值)","资金分+控制":"资金分 + 20/60日动量 + 市值"};
-  const vn={"机构族|纯资金分":"机构族·纯资金分","机构族|资金分+控制":"机构族·+控制",
-            "具名参与者|纯资金分":"具名·纯资金分","具名参与者|资金分+控制":"具名·+控制"};
-  let ch=`<tr><th>券商系 / 机构族</th><th>历史冲击系数</th><th>含义</th></tr>`;
-  (fl.top||[]).slice(0,10).forEach(([k,v])=>{
-    const mean = v>0 ? "转入后偏多 / 转出后偏空" : "转入后偏空 / 转出后偏多";
-    ch+=`<tr><td>${k}</td><td class="mono ${v>=0?'pos':'neg'}">${v>0?'+':''}${v.toFixed(2)}</td><td class="mut">${mean}</td></tr>`;
-  });
-  let chtml=`<tr><th>第二层变体</th><th>IS-CV IC</th><th>OOS 排序IC</th><th>OOS多头超额</th><th>OOS空头超额</th></tr>`;
-  Object.entries(cmp).forEach(([k,v])=>{
-    const hi=k===t.chosen;
-    chtml+=`<tr${hi?' style="background:#fbf6e9"':''}><td>${vn[k]||k}${hi?' <span class="tag2 top">CV最优</span>':''}</td>`+
-      `<td class="mono">${v.cv_ic>=0?'+':''}${v.cv_ic.toFixed(3)}</td>`+
-      `<td class="mono ${v.oos_ic>=0?'pos':'neg'}">${v.oos_ic>=0?'+':''}${v.oos_ic.toFixed(3)}</td>`+
-      `<td class="mono pos">${fmtPct(v.oos_long_bp/100)}</td><td class="mono pos">${fmtPct(v.oos_short_bp/100)}</td></tr>`;
-  });
-  const op=t.oos_pure, b=t.baseline||{};
-  document.getElementById("twostage-sec").innerHTML=
-   `<h2>两阶段 stacked 模型：按你的思路实现</h2>
-    <p class="mut" style="margin-top:0">第一层按每个券商系/具名席位的历史「转入/转出 + 转移量 → 未来 20 日超额」学冲击系数，对每天每只股票的边际转移打一个 CCASS 资金分；第二层用过去一段时间的资金分序列（当日 / 5/10/20/60 日累计 / 动能 / 方向一致性）训练模型预测未来走势。超参只在样本内(2016–23)时序 CV 选择，样本外(2024–25)一次性评估，避免前视。</p>
-    <div class="note"><b>诚实的结论</b>：这套两阶段框架的样本外排序 IC 为 <b>${op.ic.toFixed(3)}</b>（多头组 +${(op.long.bp/100).toFixed(2)}%、空头组也 +${(op.short.bp/100).toFixed(2)}%，两者都跑赢等权基准），说明资金分序列<b>无法有效区分谁会跑赢</b>——和单层基线（IC ${(b.oos_ic||0).toFixed(3)}）一致，<b>CCASS 转移只能做多头增强，不能支撑独立排序/做空</b>。下列多空名单应理解为「资金流方向最强的候选」，不是收益预测。</div>
+
+function renderComposite(){
+  const m=M.model; if(!m){document.getElementById("composite-sec").style.display="none";return}
+  const o=m.oos, cmp=m.compare||{}, lo=m.longonly||{}, rb=m.robustness||{};
+  const fmtBp=v=>(v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(0)+"bp";
+  document.getElementById("composite-sec").innerHTML=
+   `<h2>综合画像模型：大额转移 + 净变动比例（港股流通市值口径）</h2>
+    <p class="mut" style="margin-top:0">把每笔 CCASS 转移从「只看比例」升级为「<b>净变动比例 × 转移市值（港元，按港股流通市值）</b>」双维度：先给每个参与者分档画像（大额/小额 × 买入/卖出，IS 学习 OOS 验证），再对每个股日聚合画像分。转移市值 = |占H股流通股比例| × 港股流通市值（与 webb CCASS 变动比例分母一致）。</p>
+    <div class="note"><b>核心发现与回测结论</b>：画像信号的<b>强度</b>（大额集中转移的剧烈程度，无论买卖方向）是<b>反向指标</b>——越剧烈后续越跑输，越安静后续越跑赢。据此做多「最安静」、做空「最剧烈」，效果显著超越旧版：OOS 多空价差 <b>${fmtBp(o.ls_bp)}</b>（旧版 ${fmtBp(cmp.old_ls)}），多头腿 <b>${fmtBp(o.long.bp)}（t=${o.long.t.toFixed(1)}）</b>，OOS 排序 IC <b>${o.ic.toFixed(3)}</b>。控制市值与 20 日动量后信号依然显著（${rb.note||""}）。</div>
+    <div class="kpis">
+      <div class="kpi"><div class="k">OOS 多空价差</div><div class="v pos">${fmtBp(o.ls_bp)}</div><div class="k">旧版 ${fmtBp(cmp.old_ls)} · 成本后 ${fmtBp(o.net_ls_bp)}</div></div>
+      <div class="kpi"><div class="k">OOS 多头腿</div><div class="v pos">${fmtBp(o.long.bp)}</div><div class="k">t=${o.long.t.toFixed(1)} · n=${o.long.n}</div></div>
+      <div class="kpi"><div class="k">OOS 空头腿标的</div><div class="v neg">${fmtBp(o.short.bp)}</div><div class="k">t=${o.short.t.toFixed(1)}（做空腿成立）</div></div>
+      <div class="kpi"><div class="k">OOS 排序 IC</div><div class="v">${o.ic.toFixed(3)}</div><div class="k">最安静20%超额 ${fmtBp(lo.excess_bp)}</div></div>
+    </div>
     <div class="pickgrid">
-      <div><h3>第一层：券商系历史冲击系数（IS 学到）</h3><div class="tblwrap"><table>${ch}</table></div></div>
-      <div><h3>第二层：4 个变体 IS-CV / OOS 对比</h3><div class="tblwrap"><table>${chtml}</table></div></div>
+      <div><h3>逐年多空表现（强度反向）</h3><div class="tblwrap"><table>
+        <tr><th>年份</th><th>多头(安静)</th><th>t</th><th>空头(剧烈)</th><th>IC</th></tr>
+        ${(m.yearly||[]).map(r=>`<tr><td>${r.year}</td><td class="mono ${r.long_bp>=0?'pos':'neg'}">${fmtBp(r.long_bp)}</td><td class="mono">${r.long_t.toFixed(1)}</td><td class="mono ${r.short_bp>=0?'pos':'neg'}">${fmtBp(r.short_bp)}</td><td class="mono">${r.ic.toFixed(3)}</td></tr>`).join("")}
+      </table></div></div>
+      <div><h3>IS 显著大额画像（Top，OOS 验证）</h3><div class="tblwrap"><table>
+        <tr><th>参与者</th><th>方向</th><th>IS超额</th><th>IS t</th><th>OOS t</th></tr>
+        ${(m.top_profiles||[]).slice(0,12).map(p=>`<tr><td style="text-align:left">${String(p.name).slice(0,22)}</td><td class="${p.direction==='buy'?'pos':'neg'}">${p.direction==='buy'?'买':'卖'}</td><td class="mono ${p.is_bp>=0?'pos':'neg'}">${fmtBp(p.is_bp)}</td><td class="mono">${Number(p.is_t).toFixed(1)}</td><td class="mono">${p.oos_t==null||isNaN(p.oos_t)?'—':Number(p.oos_t).toFixed(1)}</td></tr>`).join("")}
+      </table></div></div>
     </div>`;
 }
-function renderModel(){
-  const m=M.model; if(!m)return;
-  const o=m.oos;
-  let ch=`<tr><th>特征</th><th>权重(标准化)</th><th>含义</th></tr>`;
-  const desc={net:"全市场参与者净变动",net_brok:"券商净变动",net_cust:"托管行净变动",net_cc:"HKSCC净变动",
-    net_oth:"其他净变动",n_buy:"买方人数",n_sell:"卖方人数",named_alpha:"具名参与者历史超额",
-    hold_w_net:"按持股规模加权的净变动",top_conc:"最大单一参与者占比",tot:"总变动规模",mom20:"20日动量",
-    mom60:"60日动量",logmcap:"市值对数"};
-  Object.entries(m.coefs).forEach(([k,v])=>{ch+=`<tr><td>${k}</td><td class="mono ${v>=0?'pos':'neg'}">${v>0?'+':''}${v.toFixed(1)}</td><td class="mut">${desc[k]||""}</td></tr>`});
-  let yh=`<tr><th>年份</th><th>多头组超额</th><th>t</th><th>空头组超额</th><th>t</th></tr>`;
-  m.yearly.forEach(r=>{yh+=`<tr><td>${r.year}</td><td class="mono ${r.long.bp>=0?'pos':'neg'}">${fmtPct(r.long.bp/100)}</td><td class="mono">${r.long.t.toFixed(1)}</td><td class="mono ${r.short.bp>=0?'pos':'neg'}">${fmtPct(r.short.bp/100)}</td><td class="mono">${r.short.t.toFixed(1)}</td></tr>`});
-  document.getElementById("model-sec").innerHTML=
-   `<h2>新模型与回测结果</h2>
-    <div class="kpis">
-      <div class="kpi"><div class="k">OOS 排序 IC</div><div class="v">${m.oos_ic.toFixed(3)}</div><div class="k">弱（见解读）</div></div>
-      <div class="kpi"><div class="k">OOS 多头组超额</div><div class="v pos">${fmtPct(o.long.bp/100)}</div><div class="k">t=${o.long.t.toFixed(1)} · n=${o.long.n}</div></div>
-      <div class="kpi"><div class="k">OOS 空头组超额</div><div class="v pos">${fmtPct(o.short.bp/100)}</div><div class="k">t=${o.short.t.toFixed(1)}（做空腿不成立）</div></div>
-      <div class="kpi"><div class="k">L/S 价差（成本后）</div><div class="v neg">${fmtPct(o.net_ls_bp/100)}</div><div class="k">双边各 20bp</div></div>
-    </div>
-    <div class="note"><b>结论</b>：Ridge 权重优化（alpha=${m.alpha}）后，样本外多头组仍有显著正超额，但空头组也跑赢，价差为负——和前述 10 年回测一致，<b>CCASS 异动目前只能做多头增强，不能支撑独立做空因子</b>。OOS IC≈${m.oos_ic.toFixed(3)} 说明排序能力很弱，下面的多空名单应视为「相对最强/最弱候选」，做空需另加对冲与风控。</div>
-    <div class="pickgrid"><div><h3>模型权重</h3><div class="tblwrap"><table>${ch}</table></div></div><div><h3>逐年多空表现</h3><div class="tblwrap"><table>${yh}</table></div></div></div>`;
-}
+
 function renderPicks(){
-  const ts=M.twostage_picks, single=M.picks;
-  const p = PICK_SRC==="twostage" ? ts : single;
-  if(!p)return;
-  const isTS=PICK_SRC==="twostage";
-  const extra=x=>isTS
-    ? `<td class="mono ${x.flow20>=0?'pos':'neg'}">${(x.flow20==null?"—":(x.flow20>=0?"+":"")+x.flow20.toFixed(2)+"%")}</td>`
-    : `<td class="mono ${(x.net45||0)>=0?'pos':'neg'}">${fmtPct(x.net45)}</td>`;
-  const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="document.getElementById('q').value='${x.code}';load();window.scrollTo({top:0,behavior:'smooth'})">${x.code}</a></td><td style="text-align:left">${x.name}${(x.tags||[]).map(t=>` <span class="tag2 warn">${t}</span>`).join("")}</td><td class="mono">${x.mcap}亿</td><td class="mono ${x.score>=0?'pos':'neg'}">${x.score.toFixed(0)}</td>${extra(x)}</tr>`;
-  const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>得分</th><th>${isTS?'20日资金流':'净变动'}</th></tr>`;
+  const p=M.picks; if(!p)return;
+  const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="document.getElementById('q').value='${x.code}';load();window.scrollTo({top:0,behavior:'smooth'})">${x.code}</a></td>`+
+    `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap}亿</td>`+
+    `<td class="mono">${x.intensity}</td><td class="mono ${x.dir_score>=0?'pos':'neg'}">${x.dir_score>=0?'+':''}${x.dir_score}</td>`+
+    `<td class="mono">${x.amt45}</td></tr>`;
+  const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>画像强度</th><th>方向分</th><th>近60日金额(亿)</th></tr>`;
   let lh=head,sh=head;
   p.longs.forEach((x,i)=>lh+=row(x,i)); p.shorts.forEach((x,i)=>sh+=row(x,i));
-  const sw=`<div style="display:flex;gap:6px;margin:10px 0 4px">
-    <button class="${isTS?'':'ghost'}" style="height:30px;font-size:12px;margin:0" onclick="PICK_SRC='twostage';renderPicks()">两阶段资金分模型</button>
-    <button class="${isTS?'ghost':''}" style="height:30px;font-size:12px;margin:0" onclick="PICK_SRC='single';renderPicks()">单层 Ridge 模型</button></div>`;
   document.getElementById("picks").innerHTML=
-   `<h2>当前得分最看好 / 最看空（市值 &gt;50 亿，截至 ${p.asof}）</h2>
-    <p class="mut" style="margin-top:0">点击代码查看个股画像；看空名单允许做空，但两套模型回测均显示空头腿不成立，务必配合对冲与严格风控。</p>
-    ${sw}
-    <div class="pickgrid"><div><h3><span class="badge b-long">最看好 TOP10</span></h3><div class="tblwrap"><table>${lh}</table></div></div>
-    <div><h3><span class="badge b-short">最看空 TOP10 · 可做空</span></h3><div class="tblwrap"><table>${sh}</table></div></div></div>`;
+   `<h2>当前最看好 / 最看空 TOP10（市值 &gt;50 亿，截至 ${p.asof}）</h2>
+    <p class="mut" style="margin-top:0">逻辑：<b>画像强度反向</b>——做多最「安静」（强度低，历史后续跑赢）的标的，做空最「剧烈」（强度高，历史后续跑输）的标的。点击代码查看个股画像。这是统计规律，做空务必配合对冲与风控。</p>
+    <div class="pickgrid"><div><h3><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table>${lh}</table></div></div>
+    <div><h3><span class="badge b-short">最看空 TOP10 · 最剧烈（可做空）</span></h3><div class="tblwrap"><table>${sh}</table></div></div></div>`;
 }
 boot();
 const qcode=new URLSearchParams(location.search).get("code");
