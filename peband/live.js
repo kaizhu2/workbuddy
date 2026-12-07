@@ -26,6 +26,9 @@ const Live = (() => {
   const EM = 'https://datacenter-web.eastmoney.com/api/data/v1/get';
   const EM_KLINE = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
   const EM_REPORT = 'https://reportapi.eastmoney.com/report/list';
+  // 港美股没有逐篇研报 EPS 预测，用东财机构评级行动里的「目标价」构造一致预期修正
+  const EM_RATING_HK = 'RPT_HKPCF10_INFO_ORGRATING';
+  const EM_RATING_US = 'RPT_USF10_INFO_ORGRATING';
   const TV = 'https://scanner.tradingview.com/';
   const FX_URL = 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY,HKD';
 
@@ -1092,9 +1095,21 @@ const Live = (() => {
     return out;
   }
 
-  /** 分析师预期修正：A 股个股返回 { events, series, breadth, magnitude, ... }，其余返回 null */
+  /**
+   * 分析师预期修正总入口。
+   *  A 股：逐篇研报的机构 EPS 预测（reportapi）
+   *  港股/美股：东财机构评级行动里的目标价（研报 EPS 预测接口不覆盖这两个市场），
+   *             用目标价一致预期代替 EPS 一致预期，事件/广度/幅度算法完全一致。
+   */
   async function revisions(sym, opt) {
-    if (!sym || sym.mkt !== 'A' || sym.kind === 'index') return null;
+    if (!sym || sym.kind === 'index') return null;
+    if (sym.mkt === 'A') return revisionsA(sym);
+    if (sym.mkt === 'HK' || sym.mkt === 'US') return revisionsRating(sym, opt && opt.q);
+    return null;
+  }
+
+  /** A 股：逐篇研报 EPS 一致预期修正 */
+  async function revisionsA(sym) {
     const key = `pb.k5.rev.${sym.code}`;
     const hit = readLS(key, TTL.rev);
     if (hit && hit.arr) return shapeReport(hit);
@@ -1135,6 +1150,90 @@ const Live = (() => {
     }
     writeLS(key, { arr, fy, nReports: rows.length, updated: Date.now() });
     return shapeReport({ arr, fy, nReports: rows.length, updated: Date.now() });
+  }
+
+  /** 港美股评级接口的 SECUCODE：港股 00700.HK；美股从行情 tvTicker 后缀推交易所 */
+  function ratingSecu(sym, q) {
+    if (sym.mkt === 'HK') return sym.hk5 + '.HK';
+    const t = (q && q.tvTicker) || '';
+    const mm = t.match(/^[A-Z.\-]+\.([A-Z]{1,2})$/);
+    const ex = mm ? mm[1] : 'OQ';                       // AAPL.OQ / JPM.N / BRK.B.N
+    const suf = ex === 'N' ? 'N' : ex === 'AM' ? 'AM' : 'O'; // 东财美股 secucode 用 .O/.N/.AM
+    return sym.code.replace(/\./g, '_') + '.' + suf;
+  }
+
+  /** 拉机构评级行动全部分页（东财 datacenter，CORS 开放） */
+  async function ratingPages(sym, q) {
+    const secu = ratingSecu(sym, q);
+    const rn = sym.mkt === 'HK' ? EM_RATING_HK : EM_RATING_US;
+    const out = [];
+    for (let p = 1; p <= 12; p++) {
+      const qp = new URLSearchParams({
+        reportName: rn, columns: 'ALL', pageSize: 100, pageNo: p,
+        filter: `(SECUCODE="${secu}")`,
+      });
+      let j = null;
+      for (let a = 0; a < 2 && !j; a++) {
+        try { j = await getJSON(EM + '?' + qp.toString(), {}, 15000); }
+        catch (e) { if (a === 0) await new Promise(r => setTimeout(r, 600)); }
+      }
+      const res = (j && j.result) || {};
+      const arr = Array.isArray(res.data) ? res.data : [];
+      if (!arr.length) break;
+      out.push(...arr);
+      if (p >= (res.pages || 1)) break;
+    }
+    return out;
+  }
+
+  /**
+   * 港美股：东财研报接口没有逐篇 EPS 预测，改用机构评级行动里的目标价构造一致预期。
+   * 每条行动 = 一个「预测点」{date, org, eps:目标价, rating, title}，后续 shapeReport 完全复用。
+   * 目标价单位随市场：港股 HKD、美股 USD；无财年概念（fy=null）。
+   */
+  async function revisionsRating(sym, q) {
+    const key = `pb.k5.revR.${sym.code}`;
+    const hit = readLS(key, TTL.rev);
+    if (hit && hit.arr) return shapeRating(hit);
+
+    const rows = await ratingPages(sym, q).catch(() => []);
+    const cut = Date.now() - 4 * 365.25 * 864e5; // 目标价行动取最近 4 年
+    const arr = [];
+    for (const r of rows) {
+      const date = String(r.PUBLISH_DATE || '').slice(0, 10);
+      const day = revDay(date);
+      if (day == null || day * 864e5 < cut) continue;
+      const eps = parseFloat(r.TARGET_PRICE);
+      if (!(eps > 0)) continue;                    // 无目标价的纯评级行动不入序列
+      const org = r.ORG_NAME || r.ORG_CODE || '';
+      const rating = r.RATING_NAME || '';
+      const pre = parseFloat(r.PRE_TARGET_PRICE);
+      const chg = r.TARGET_PRICE_CHANGE || '';
+      const title = [rating, chg ? `目标价 ${pre > 0 ? pre + '→' : ''}${eps}（${chg}）` : `目标价 ${eps}`].filter(Boolean).join(' · ');
+      arr.push({ date, org, eps, rating, title });
+    }
+    arr.sort((a, b) => a.date.localeCompare(b.date));
+    if (arr.length < 10) {
+      const stale = readLSStale(key);
+      return stale && stale.arr ? shapeRating(stale) : null;
+    }
+    const cache = {
+      arr, nReports: rows.length, updated: Date.now(),
+      metric: 'target', unit: sym.mkt === 'HK' ? 'HKD' : 'USD',
+      source: sym.mkt === 'HK' ? '东方财富港股机构评级' : '东方财富美股机构评级',
+    };
+    writeLS(key, cache);
+    return shapeRating(cache);
+  }
+
+  function shapeRating(cache) {
+    const r = shapeReport(cache);
+    if (!r) return r;
+    r.fy = null;                       // 目标价无财年概念
+    r.metric = 'target';
+    r.unit = cache.unit || 'USD';
+    r.source = cache.source || '';
+    return r;
   }
 
   /** 由预测点数组计算一致预期序列、修正事件、广度与幅度 */
@@ -1225,6 +1324,7 @@ const Live = (() => {
     return {
       ok: true, fy, n: arr.length, nReports: cache.nReports || arr.length,
       updated: cache.updated || null,
+      metric: cache.metric || 'eps', unit: cache.unit || '元', source: cache.source || '',
       series, events,
       breadth: { up, dn, total, net: total ? +((up - dn) / total).toFixed(3) : null },
       magnitude, epsNow: epsNow != null ? +epsNow.toFixed(4) : null,

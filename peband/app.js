@@ -262,8 +262,8 @@ async function load(input, force) {
 
     await fetchRows();
     if (sym.kind !== 'index') S.eps = await livePeriods(sym, q, fund);
-    if (sym.mkt === 'A' && sym.kind !== 'index') {
-      S.rev = await Live.revisions(sym).catch(e => { S.err.rev = e.message; return null; });
+    if (sym.kind !== 'index') {
+      S.rev = await Live.revisions(sym, { q }).catch(e => { S.err.rev = e.message; return null; });
     }
 
     S.peers = await Live.peers(sym, fund).catch(e => { S.err.peer = e.message; return null; });
@@ -520,6 +520,18 @@ function renderDetail() {
 
 /* ---------------- 分析师预期修正 ---------------- */
 function revUp(v) { return v != null && v > 0; }
+// 双口径：A 股为逐篇研报 EPS 一致预期；港美股为机构评级行动里的目标价一致预期
+function revMetric(rev) { return rev && rev.metric === 'target' ? 'target' : 'eps'; }
+function revName(rev) { return revMetric(rev) === 'target' ? '一致目标价' : '一致预期 EPS'; }
+function revUnit(rev) {
+  if (revMetric(rev) === 'target') return rev.unit === 'HKD' ? '港元' : (rev.unit === 'USD' ? '美元' : (rev.unit || ''));
+  return '元';
+}
+function revFy(rev) { return revMetric(rev) === 'target' ? '目标价' : 'FY' + rev.fy; }
+function revSrc(rev) {
+  return rev && rev.source ? rev.source
+    : '东方财富研报中心，逐篇研报的机构 EPS 预测';
+}
 
 function renderRevision(isIndex) {
   const block = $('#revisionBlock');
@@ -527,15 +539,16 @@ function renderRevision(isIndex) {
   const rev = S.rev;
   const reason = !rev
     ? (isIndex ? '指数没有分析师一致预期'
-      : (S.sym && S.sym.mkt !== 'A' ? '该市场暂无逐篇研报的一致预期修正数据（东方财富研报接口仅覆盖 A 股）'
-        : (S.err.rev ? '研报数据不可用：' + S.err.rev : '正在拉取研报一致预期…')))
+      : (S.err.rev ? '修正数据不可用：' + S.err.rev : '正在拉取分析师一致预期…'))
     : null;
 
-  $('#revisionTitle').textContent = '分析师预期修正 · FY' + (rev ? rev.fy : '—');
+  $('#revisionTitle').textContent = '分析师预期修正 · ' + (rev ? revFy(rev) : '—');
+  const consCol = $('#revConsCol');
+  if (consCol) consCol.textContent = rev ? revName(rev) : '一致预期';
   const legend = $('#revisionLegend');
   if (legend) legend.innerHTML = rev
     ? `<span><i style="background:#c8322b"></i>上调预期</span><span><i style="background:#1f8a5f"></i>下调预期</span>
-       <span class="muted" title="东方财富研报中心，逐篇研报的机构 EPS 预测；仅 A 股">来源：东方财富研报 · ${num(rev.nReports)} 篇 / ${num(rev.n)} 个预测点 · FY${rev.fy}</span>`
+       <span class="muted" title="${esc(revSrc(rev))}">来源：${esc(rev.source || '东方财富研报')} · ${num(rev.nReports)} 条记录 / ${num(rev.n)} 个预测点 · ${revFy(rev)}</span>`
     : `<span class="muted">${esc(reason)}</span>`;
 
   const summary = $('#revSummary');
@@ -549,11 +562,15 @@ function renderRevision(isIndex) {
       const netColor = net == null ? 'var(--ink)' : net > 0 ? 'var(--long)' : net < 0 ? 'var(--short)' : 'var(--ink)';
       const magTxt = rev.magnitude == null ? '—' : (rev.magnitude > 0 ? '+' : '') + rev.magnitude + '%';
       const magColor = rev.magnitude == null ? 'var(--ink)' : rev.magnitude > 0 ? 'var(--long)' : rev.magnitude < 0 ? 'var(--short)' : 'var(--ink)';
+      const mName = revName(rev), mUnit = revUnit(rev);
+      const mTip = revMetric(rev) === 'target'
+        ? `当前一致目标价（取最近 ${REV_WINDOW_TIP} 家机构最新目标价均值），单位 ${mUnit}`
+        : `当前财年（FY${rev.fy}）一致预期每股收益，取最近 ${REV_WINDOW_TIP} 家机构最新预测均值`;
       summary.innerHTML = `
-        <div class="rev-kpi"><span class="k">一致预期 EPS <i class="tip" title="当前财年（FY${rev.fy}）一致预期每股收益，取最近 ${REV_WINDOW_TIP} 家机构最新预测均值">?</i></span><b>${fmt(rev.epsNow, 2)} 元</b></div>
+        <div class="rev-kpi"><span class="k">${mName} <i class="tip" title="${mTip}">?</i></span><b>${fmt(rev.epsNow, 2)} ${mUnit}</b></div>
         <div class="rev-kpi"><span class="k">修正广度 <i class="tip" title="最近 ${rev.windowDays} 天内，相对各自上一期预测，上调 / 下调的机构家数">?</i></span><b><span style="color:var(--long)">${b.up} 上调</span> / <span style="color:var(--short)">${b.dn} 下调</span></b></div>
         <div class="rev-kpi"><span class="k">净修正方向</span><b style="color:${netColor}">${netTxt}</b></div>
-        <div class="rev-kpi"><span class="k">修正幅度 <i class="tip" title="最近 ${rev.windowDays} 天一致预期 EPS 的变化百分比">?</i></span><b style="color:${magColor}">${magTxt}</b></div>
+        <div class="rev-kpi"><span class="k">修正幅度 <i class="tip" title="最近 ${rev.windowDays} 天${mName}的变化百分比">?</i></span><b style="color:${magColor}">${magTxt}</b></div>
         <div class="rev-kpi"><span class="k">大幅变动事件</span><b>${rev.events.length} 次</b></div>`;
     }
   }
@@ -601,7 +618,7 @@ function renderConsensusChart(rev) {
       textStyle: { color: '#101418', fontSize: 12 },
       formatter: pp => {
         const i = pp[0].dataIndex;
-        let s = `<b>${dates[i]}</b><br/>FY${rev.fy} 一致预期 EPS: <b>${fmt(eps[i], 2)} 元</b>`;
+        let s = `<b>${dates[i]}</b><br/>${revFy(rev)} ${revName(rev)}: <b>${fmt(eps[i], 2)} ${revUnit(rev)}</b>`;
         const evs = evByDate[dates[i]];
         if (evs) evs.forEach(e => {
           s += `<br/><span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">${e.dir === 'up' ? '上调' : '下调'} ${Math.abs(e.mag)}% · ${e.up} 上调 / ${e.dn} 下调 · ${e.orgs} 家机构</span>`;
@@ -621,7 +638,7 @@ function renderConsensusChart(rev) {
       splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
     },
     series: [{
-      name: '一致预期 EPS', type: 'line', data: pts, symbol: 'none', smooth: true, z: 2,
+      name: revName(rev), type: 'line', data: pts, symbol: 'none', smooth: true, z: 2,
       lineStyle: { color: '#7a5fa8', width: 2 },
       areaStyle: { color: 'rgba(122,95,168,.07)' },
       markPoint: {
@@ -663,11 +680,13 @@ function renderRevisionTable(rev) {
 
   $$('#revBody .rev-detail-btn').forEach(btn => btn.onclick = ev => {
     ev.stopPropagation();
-    showRevDetail(rev.events[+btn.dataset.i], rev.fy);
+    showRevDetail(rev.events[+btn.dataset.i], rev);
   });
 }
 
-function showRevDetail(e, fy) {
+function showRevDetail(e, rev) {
+  const fy = revFy(rev), mName = revName(rev), mUnit = revUnit(rev);
+  const isTarget = revMetric(rev) === 'target';
   let m = $('#revModal');
   if (!m) {
     m = document.createElement('div'); m.id = 'revModal'; m.className = 'modal-mask';
@@ -677,13 +696,13 @@ function showRevDetail(e, fy) {
     m.onclick = ev => { if (ev.target === m) m.classList.remove('on'); };
   }
   const up = e.dir === 'up';
-  $('#revModalTitle').textContent = `${e.date} · ${up ? '上调' : '下调'} ${Math.abs(e.mag)}% · FY${fy}`;
+  $('#revModalTitle').textContent = `${e.date} · ${up ? '上调' : '下调'} ${Math.abs(e.mag)}% · ${fy}`;
   const ds = (e.details || []).slice().sort((a, b) => Math.abs(b.delta || 0) - Math.abs(a.delta || 0));
   $('#revModalBody').innerHTML = `
-    <p class="rev-modal-sum">一致预期 EPS <b>${fmt(e.before, 2)} → ${fmt(e.after, 2)} 元</b>；
+    <p class="rev-modal-sum">${mName} <b>${fmt(e.before, 2)} → ${fmt(e.after, 2)} ${mUnit}</b>；
     ${e.up} 家上调 / ${e.dn} 家下调，共 ${e.orgs} 家机构参与本轮修正。</p>
     <div class="tablewrap"><table class="mini">
-      <thead><tr><th>机构</th><th>日期</th><th class="num">本次 EPS 预测</th><th class="num">较上期</th><th>评级</th><th>研报标题</th></tr></thead>
+      <thead><tr><th>机构</th><th>日期</th><th class="num">本次${isTarget ? '目标价' : 'EPS 预测'}</th><th class="num">较上期</th><th>评级</th><th>${isTarget ? '评级 / 目标价行动' : '研报标题'}</th></tr></thead>
       <tbody>${ds.map(d => `<tr>
         <td>${esc(d.org)}</td><td class="muted">${esc(d.date)}</td>
         <td class="num">${fmt(d.eps, 2)}</td>
@@ -692,7 +711,9 @@ function showRevDetail(e, fy) {
         <td class="rev-title" title="${esc(d.title)}">${esc(d.title)}</td>
       </tr>`).join('')}</tbody>
     </table></div>
-    <p class="rev-modal-note">「较上期」为该机构本篇研报对 FY${fy} 的 EPS 预测，相对其上一篇同财年预测的变化；首次覆盖或间隔过久则以修正前一致预期为基准。幅度为该轮研报把一致预期均值推动的百分比。</p>`;
+    <p class="rev-modal-note">${isTarget
+      ? `「较上期」为该机构本次目标价相对其上一条目标价的变化；首次覆盖或间隔过久则以修正前一致预期为基准。幅度为该轮行动把一致目标价均值推动的百分比。目标价来自${esc(rev.source || '东方财富机构评级')}，原始币种（港元 / 美元），未做汇率折算。`
+      : `「较上期」为该机构本篇研报对 FY${fy} 的 EPS 预测，相对其上一篇同财年预测的变化；首次覆盖或间隔过久则以修正前一致预期为基准。幅度为该轮研报把一致预期均值推动的百分比。`}</p>`;
   m.classList.add('on');
 }
 
@@ -864,7 +885,7 @@ function renderBandChart(isIndex, b) {
         // 分析师预期修正事件
         const evs = revOnDate[dates[i]];
         if (evs) evs.forEach(e => {
-          s += `<span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">分析师${e.dir === 'up' ? '上调' : '下调'}一致预期 ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
+          s += `<span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">分析师${e.dir === 'up' ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
         });
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {
