@@ -392,6 +392,9 @@
     charts.push(iChart);
     var btn = $('iRefresh'), stat = $('iStat');
     var timer = null;
+    var QUOTE_DATE = '';
+    function round2(x){ return Math.round(x*100)/100; }
+    function dkey(d){ return String(d||'').replace(/-/g,''); }
 
     function fetchQuotes(){
       var old = document.getElementById('iquote');
@@ -425,6 +428,7 @@
           flow *= 0.4;   // 收盘位置加权方向与涨跌方向矛盾时，打折处理
         }
         if (!t) t = f[30];
+        if (!QUOTE_DATE && t && String(t).length >= 8) QUOTE_DATE = String(t).slice(0,4)+'-'+String(t).slice(4,6)+'-'+String(t).slice(6,8);
         rows.push({code:code, name:f[1], px:px, pct:pct, amt:amtYi, flow:+flow.toFixed(2)});
       });
       if (!rows.length){ stat.innerHTML = '<span class="down">刷新失败：未取到行情数据</span>'; return; }
@@ -435,10 +439,12 @@
       var stSum = stRows.reduce(function(a,r){return a + r.flow;}, 0);
       var stAmt = stRows.reduce(function(a,r){return a + r.amt;}, 0);
       todayV = sum;
-      draw(sum, stSum);
+      var BB = buildBars(sum, stSum);
+      draw(BB);
       var lv = $('iLive').querySelector('.v');
       lv.className = 'v ' + cls(sum); lv.textContent = sgn(sum,1);
-      var diff = sum - I.mean20;
+      var maNow = BB.ma.length ? BB.ma[BB.ma.length-1] : I.mean20;
+      var diff = sum - maNow;
       var dv = $('iDiff').querySelector('.v');
       dv.className = 'v ' + cls(diff); dv.textContent = sgn(diff,1);
       if ($('iSTLive')){
@@ -457,41 +463,79 @@
     }
 
     var STC = '#6b4ea8';
-    function draw(sum, stSum){
-      // ECharts 类目轴自下而上排列，这里倒序存放 → 视觉上“今日”在最上
-      var cats = ['20日最低 / 日', '20日最高 / 日', '20日均值 / 日', '今日盘中 · 实时'];
-      var vals = [I.lo20, I.hi20, I.mean20, sum];
-      var colors = ['rgba(31,138,95,.40)', 'rgba(200,50,43,.40)', '#8a93a0',
-                    sum>=0?'rgba(200,50,43,.85)':'rgba(31,138,95,.85)'];
-      var stVals = [ST.lo20, ST.hi20, ST.mean20, stSum];
-      var stColors = ['rgba(107,78,168,.26)', 'rgba(107,78,168,.36)', 'rgba(107,78,168,.55)', STC];
+    var B = I.bars || {dates:[], total:[], st:[], other:[], ma20:[]};
+    // 组装柱状图数据：今日盘中用实时值替换/追加最后一根，MA20 同步重算
+    function buildBars(sum, stSum){
+      var dates = B.dates.slice();
+      var tot = B.total.slice();
+      var stv = B.st.slice();
+      var oth = B.other.slice();
+      var ma = B.ma20.slice();
+      var qk = dkey(QUOTE_DATE), lk = dkey(dates[dates.length-1]);
+      var isToday = false;
+      if (qk){
+        if (qk === lk){
+          isToday = true;
+          var prev19a = tot.slice(-20,-1);            // 前 19 个完整交易日
+          tot[tot.length-1] = sum; stv[stv.length-1] = stSum;
+          oth[oth.length-1] = round2(sum - stSum);
+          ma[ma.length-1] = round2((sum + prev19a.reduce(function(a,x){return a+x;},0)) / 20);
+        } else if (qk > lk){
+          isToday = true;
+          var prev19 = tot.slice(-19);                 // push 之前取，避免把今日算两遍
+          var prevMa = prev19.length === 19
+            ? round2((sum + prev19.reduce(function(a,x){return a+x;},0)) / 20)
+            : ma[ma.length-1];
+          dates.push(QUOTE_DATE); tot.push(sum); stv.push(stSum);
+          oth.push(round2(sum - stSum)); ma.push(prevMa);
+        }
+      }
+      return {dates:dates, tot:tot, stv:stv, oth:oth, ma:ma, isToday:isToday};
+    }
+    function draw(BB){
+      var dates = BB.dates, tot = BB.tot, stv = BB.stv, oth = BB.oth, ma = BB.ma;
+      var isToday = BB.isToday;
+      var md = dates.map(function(d){ return d.slice(5).replace('-','/'); });
       iChart.setOption({
-        grid:{left:112,right:74,top:38,bottom:26},
-        legend:{data:['全部 '+codes.length+' 只','国家队 '+ST.n+' 只'], left:0, top:0,
+        grid:{left:64,right:22,top:38,bottom:40},
+        legend:{data:['国家队载体','其余指数 ETF','20 日均线'], left:0, top:0,
           itemWidth:10, itemHeight:8, itemGap:14, textStyle:{color:INK3, fontSize:10.5}},
         tooltip:{trigger:'axis', axisPointer:{type:'shadow'},
-          formatter:function(ps){var i0 = ps[0].dataIndex; var out='<b>'+cats[i0]+'</b>';
-            ps.forEach(function(p){
-              out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+
-                     p.color+'"></span> '+p.seriesName+'：'+sgn(p.value,2)+' 亿元';
-            });
-            return out;}},
-        xAxis:Object.assign({type:'value', axisLabel:{color:INK3,fontSize:10.5,formatter:'{value}亿'},
-          splitLine:{lineStyle:{color:'#f0f2f5'}}}, {axisLine:{show:false}}),
-        yAxis:{type:'category', data:cats, axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
-          axisLabel:{color:INK2,fontSize:11.5,fontWeight:600}},
+          formatter:function(ps){
+            var i0 = ps[0].dataIndex;
+            var isLast = (i0 === tot.length-1);
+            var out = '<b>'+dates[i0]+'</b>'+(isLast&&isToday?' <span style="color:#c8322b">· 今日盘中实时</span>':'');
+            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+STC+'"></span> 国家队载体：'+sgn(stv[i0],1)+' 亿';
+            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:#aeb7c0"></span> 其余指数 ETF：'+sgn(oth[i0],1)+' 亿';
+            out += '<br><b>合计净流入：'+sgn(tot[i0],1)+' 亿</b>';
+            out += '<br><span style="display:inline-block;width:12px;height:2px;background:#c8322b"></span> 20 日均线：'+sgn(ma[i0],1)+' 亿';
+            return out;
+          }},
+        xAxis:Object.assign({}, AX, {type:'category', data:md,
+          axisLabel:{color:INK3, fontSize:10, interval:1, rotate:md.length>16?40:0,
+            margin:10, hideOverlap:true}}),
+        yAxis:Object.assign({}, AX, {type:'value', name:'亿元', nameTextStyle:{color:INK3,fontSize:10},
+          axisLabel:{color:INK3,fontSize:10, formatter:function(v){return v>=1000?(v/1000).toFixed(1)+'k':v;}}}),
         series:[
-          {name:'全部 '+codes.length+' 只', type:'bar', barGap:'18%',
-            itemStyle:{color:'#98a2ad'},
-            data:vals.map(function(v,k){return {value:v, itemStyle:{color:colors[k], borderRadius:[0,3,3,0]}};}),
-            barWidth:'42%',
-            label:{show:true, position:'right', fontSize:10.5, fontWeight:600, color:INK2,
-              formatter:function(p){return sgn(vals[p.dataIndex],2)+'亿';}}},
-          {name:'国家队 '+ST.n+' 只', type:'bar', itemStyle:{color:STC},
-            data:stVals.map(function(v,k){return {value:v, itemStyle:{color:stColors[k], borderRadius:[0,3,3,0]}};}),
-            barWidth:'42%',
-            label:{show:true, position:'right', fontSize:10.5, fontWeight:600, color:STC,
-              formatter:function(p){return sgn(stVals[p.dataIndex],2)+'亿';}}}
+          {name:'国家队载体', type:'bar', stack:'flow', barWidth:'56%',
+            itemStyle:{color:STC},
+            data:stv.map(function(v,k){
+              return {value:v, itemStyle:(isToday && k===stv.length-1)
+                ? {color:STC, borderColor:'#4b3276', borderWidth:1.5}
+                : {color:STC}};
+            })},
+          {name:'其余指数 ETF', type:'bar', stack:'flow',
+            data:oth.map(function(v,k){
+              return {value:v, itemStyle:(isToday && k===oth.length-1)
+                ? {color: v>=0 ? '#d99a96' : '#8fc9ae', borderColor:'#6b7580', borderWidth:1}
+                : {color: v>=0 ? '#e3b7b4' : '#b5d8c8'}};
+            }),
+            itemStyle:{color:'#aeb7c0'}},
+          {name:'20 日均线', type:'line', symbol:'circle', symbolSize:4,
+            data:ma, z:5, step:false,
+            lineStyle:{color:'#c8322b', width:1.8},
+            itemStyle:{color:'#c8322b'},
+            tooltip:{trigger:'axis'}}
         ]
       }, true);
     }
