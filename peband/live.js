@@ -1078,7 +1078,9 @@ const Live = (() => {
       });
       let j = null;
       for (let a = 0; a < 2 && !j; a++) {
-        try { j = await getJSON(EM_REPORT + '?' + q.toString(), null, 15000); }
+        // 东财研报接口对外部 Referer 返回 567（无 CORS 头），必须去掉 Referer；
+        // 其余东财接口不受影响，故只在这里设置 no-referrer。
+        try { j = await getJSON(EM_REPORT + '?' + q.toString(), { referrerPolicy: 'no-referrer' }, 15000); }
         catch (e) { if (a === 0) await new Promise(r => setTimeout(r, 600)); }
       }
       const arr = (j && j.data) || (j && j.result && j.result.data);
