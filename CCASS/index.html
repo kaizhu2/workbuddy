@@ -104,7 +104,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 <section class="card pad">
   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
     <h2 style="margin:0">① 最新异动看板</h2>
-    <span class="mut" style="font-size:12px">市值 ≥100亿港元 · 净变动≥0.3% <b>或</b> 单笔转移≥10亿港元（变动比例按已发行股本計）</span>
+    <span class="mut" style="font-size:12px">市值 ≥100亿港元 · 净变动≥0.3% <b>或</b> 单笔转移≥10亿港元（按港股流通市值計）</span>
     <span class="mut" style="font-size:12px" id="sort-note"></span>
     <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
       <label style="font-size:12px;color:var(--ink3)">排序：
@@ -260,10 +260,11 @@ function buildDashFromEvents(asof, ev, quotes){
     const netChg = g.reduce((s,x)=>s+x.chg,0);
     const q = quotes[c]||{};
     if(!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN) continue;  // 仅保留>=100亿
-    // 转移市值 = |变动比例| × 已发行股本 × 股价 = |变动比例| × 总市值(港元)
+    // 转移市值 = |变动比例| × 港股流通股本 × 股价 = |变动比例| × 港股流通市值(港元)
     // 纳入: 净变动|比例|>=0.3% OR 单笔大额转移市值>=10亿港元
+    const cap = isFinite(q.fmcap)&&q.fmcap>0 ? q.fmcap : q.mcap;
     const maxChg = Math.max(...g.map(x=>Math.abs(x.chg)));
-    const bigMv = maxChg*q.mcap;
+    const bigMv = maxChg*cap;
     if(Math.abs(netChg)<0.003 && bigMv<BIG_MV_MIN) continue;
     const sell = g.filter(x=>x.chg<0).sort((a,b)=>a.chg-b.chg);
     const buy  = g.filter(x=>x.chg>0).sort((a,b)=>b.chg-a.chg);
@@ -314,13 +315,13 @@ function buildDashFromEvents(asof, ev, quotes){
     if(bigMv>=BIG_MV_MIN) tags.push("大额转移"+(bigMv/1e8).toFixed(0)+"亿");
     if(ext_in>=0.005) tags.push("净转入CCASS≥0.5%");
     if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%大额");
-    const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*q.mcap;
-    const mv = Math.min(mv_raw, q.mcap);
+    const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*cap;
+    const mv = Math.min(mv_raw, cap);
     if(!(isFinite(mv) && mv>=5e7)) continue;   // 异动市值<0.5亿剔除
-    if(mv_raw>q.mcap) tags.push("口径存疑");
+    if(mv_raw>cap) tags.push("口径存疑");
     detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
     dash.push({code:c, name:(g[0].name||c).slice(0,20), day:asof, chg_net:netChg,
-               mv_changed:mv, big_mv:bigMv, mktcap:q.mcap, score, sug, tags, detail:detail.slice(0,4), top20:isTop});
+               mv_changed:mv, big_mv:bigMv, mktcap:q.mcap, float_mcap:cap, score, sug, tags, detail:detail.slice(0,4), top20:isTop});
   }
   dash.sort((a,b)=>b.mv_changed-a.mv_changed);
   return dash;
@@ -336,8 +337,10 @@ async function fetchQuotes(codes){
       while((m=re.exec(txt))){
         const f = m[2].split("~");
         const price = parseFloat(f[3]);
-        const mcap = parseFloat(f[45]);
-        if(isFinite(price)&&price>0) quotes[m[1]] = {price, mcap: isFinite(mcap)?mcap*1e8:NaN};
+        const mcap = parseFloat(f[45]);          // 总市值 — 公司规模筛选
+        let fmcap = parseFloat(f[44]);           // 港股流通市值 — CCASS变动比例分母口径
+        if(!isFinite(fmcap)||fmcap<=0) fmcap = mcap;
+        if(isFinite(price)&&price>0) quotes[m[1]] = {price, mcap: isFinite(mcap)?mcap*1e8:NaN, fmcap:(isFinite(fmcap)?fmcap*1e8:NaN)};
       }
     }catch(e){}
   }
@@ -374,8 +377,11 @@ async function refresh(){
     DASH.forEach(d=>{
       const q = quotes[d.code];
       if(q && isFinite(q.mcap) && d.mktcap){
-        const ratio = q.mcap/d.mktcap;
-        d.mv_changed *= ratio; d.mktcap = q.mcap;
+        const newCap = (isFinite(q.fmcap)&&q.fmcap>0) ? q.fmcap : q.mcap;   // 用流通市值重定价
+        const oldCap = (d.float_mcap&&d.float_mcap>0) ? d.float_mcap : d.mktcap;
+        const ratio = newCap/oldCap;
+        d.mv_changed *= ratio; d.big_mv = (d.big_mv||0)*ratio;
+        d.mktcap = q.mcap; d.float_mcap = newCap;
       }
     });
     DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=5e7);
