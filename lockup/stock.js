@@ -19,7 +19,7 @@
   const CAT_CLS = { ipo_corner: "corner", ipo_holder: "holder", pe_place: "place", incentive: "incentive" };
 
   const $ = (id) => document.getElementById(id);
-  let IDX = null, LIB = {}, BOND = null, cur = null, chart = null, KL = null, seq = 0, busy = false;
+  let IDX = null, LIB = {}, BOND = null, EQ = null, cur = null, chart = null, KL = null, seq = 0, busy = false;
 
   /* ---------- utils ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -69,11 +69,19 @@
   function allRows() {
     if (!IDX) return [];
     const rows = [].concat(IDX.a || [], IDX.hk || [], IDX.us || []);
+    const have = new Set(rows.map((r) => r[0] + "|" + r[2]));
     if (BOND && BOND.d) {
-      const have = new Set(rows.map((r) => r[0] + "|" + r[2]));
       for (const code in BOND.d) {
         if (!have.has(code + "|a")) {
           rows.push([code, (BOND.d[code].n || code), "a", 0, null, null]);
+          have.add(code + "|a");
+        }
+      }
+    }
+    if (EQ && EQ.d) {
+      for (const code in EQ.d) {
+        if (!have.has(code + "|hk")) {
+          rows.push([code, (EQ.d[code].n || code), "hk", 0, null, null]);
         }
       }
     }
@@ -93,6 +101,15 @@
       BOND = await r.json();
     } catch (e) { BOND = { d: {} }; }
     return BOND;
+  }
+
+  async function loadEquity() {
+    if (EQ) return EQ;
+    try {
+      const r = await fetch("./data/stock/equity_actions.json", { cache: "force-cache" });
+      EQ = await r.json();
+    } catch (e) { EQ = { d: {} }; }
+    return EQ;
   }
 
   function normCode(q) {
@@ -274,7 +291,7 @@
     try {
       code = normCode(code);
       if (market === "hk") code = padHK(code);
-      await Promise.all([loadIndex(), loadBond()]);
+      await Promise.all([loadIndex(), loadBond(), loadEquity()]);
       let row = findExact(code);
       let st = null;
       if (row) {
@@ -286,12 +303,18 @@
             events: (raw.e || []).map((a) => evFromArr(a, row[2]))
           };
           if (row[2] === "a" && BOND && BOND.d && BOND.d[code]) st.bonds = BOND.d[code].cb || [];
+          if (row[2] === "hk" && EQ && EQ.d && EQ.d[code]) st.equity = EQ.d[code].e || [];
         }
       }
       // 仅有可转债、无解禁记录的 A 股: 构造仅债券视图
       if (!st && detectMarket(code) === "a" && BOND && BOND.d && BOND.d[code]) {
         st = { code, name: BOND.d[code].n || code, market: "a", ts: null,
                events: [], bonds: BOND.d[code].cb || [], bondOnly: true };
+      }
+      // 仅有公司行动、无解禁记录的港股: 构造仅公司行动视图
+      if (!st && detectMarket(code) === "hk" && EQ && EQ.d && EQ.d[code]) {
+        st = { code, name: EQ.d[code].n || code, market: "hk", ts: null,
+               events: [], equity: EQ.d[code].e || [], equityOnly: true };
       }
       if (!st && detectMarket(code) === "a") {
         try {
@@ -367,9 +390,11 @@
       '<div class="sk-legend"><span><i class="dot fut"></i>未来解禁</span><span><i class="dot past"></i>历史解禁</span>' +
       '<span><i class="ln fut"></i>解禁时点（未来）</span><span><i class="ln past"></i>解禁时点（历史）</span>' +
       (st.bonds && st.bonds.length ? '<span><i class="ln cb"></i>CB发行</span><span><i class="ln cbexp"></i>CB到期</span>' : "") +
+      (st.equity && st.equity.some((e) => e[1] === "consolidate" || e[1] === "split") ? '<span><i class="ln split"></i>合股/拆股</span>' : "") +
       '<span class="dim">走势为日收盘价（A股不复权／港美前复权），虚线＝解禁／债券时点</span></div>' +
       '<div id="skChart" class="sk-chart"></div><p class="psub sk-cap" id="skCap"></p>' +
       bondSection(st) +
+      equitySection(st) +
       '<div class="tw twscroll sk-tw"><table class="itab sk-tab"><colgroup>' +
       '<col style="width:86px"><col style="width:72px"><col style="width:142px"><col style="width:118px">' +
       '<col style="width:72px"><col style="width:98px"><col style="width:104px"><col><col style="width:160px">' +
@@ -425,6 +450,64 @@
       rowsHtml + "</tbody></table></div>" +
       '<p class="psub bd-foot">数据：东方财富可转债列表（发行日/到期日/规模/初始转股价/转股期），最新转股价取自集思录存续券；' +
       "“转股价(初始→最新)”中仅列初始值表示未发生调整或暂无最新值。可转债转股会增加股本，构成潜在供给。</p></div>";
+  }
+
+  /* ---------- 公司行动 / 合股拆股板块 (港股) ---------- */
+  const EQ_LOCK_TYPES = { "配售": 1, "供股": 1, "公开招股": 1, "代价发行": 1, "增发": 1,
+    "可换股票据": 1, "资本化发行": 1, "红股发行(转增)": 1, "以股代息": 1, "超额配售": 1 };
+  const EQ_CLS = { consolidate: "split", split: "split", restructure: "split",
+    "配售": "place", "供股": "place", "公开招股": "place", "增发": "place", "代价发行": "place",
+    "可换股票据": "cb", "红股发行(转增)": "corner", "资本化发行": "corner", "以股代息": "corner" };
+  function equitySection(st) {
+    const evs = st.equity || [];
+    if (!evs.length) return "";
+    const t = tISO();
+    const splits = evs.filter((e) => e[1] === "consolidate" || e[1] === "split" || e[1] === "restructure")
+                      .sort((a, b) => a[0] < b[0] ? 1 : -1);
+    const others = evs.filter((e) => EQ_LOCK_TYPES[e[1]])
+                      .sort((a, b) => a[0] < b[0] ? 1 : -1);
+    if (!splits.length && !others.length) return "";
+    const splitTag = splits.length
+      ? "合股/拆股 " + splits.length + " 次" : "";
+    const lockTag = others.length ? " · 股权融资/供给事件 " + others.length + " 次" : "";
+    const head = '<div class="sk-bd-head"><span class="sk-bd-ico eq">EQ</span>' +
+      '<b>公司行动 · 股本变动</b><span class="sk-bd-meta">' + splitTag + lockTag + "</span></div>";
+
+    const groups = [];
+    if (splits.length) {
+      groups.push('<tr class="eq-grp"><td colspan="4">合股 / 拆股 · 股本重组（' + splits.length + ' 次）</td></tr>');
+      splits.slice(0, 12).forEach((e) => groups.push(eqRow(e, true)));
+      if (splits.length > 12) groups.push('<tr class="eq-more"><td colspan="4">另有 ' + (splits.length - 12) + ' 次更早的股本重组</td></tr>');
+    }
+    if (others.length) {
+      groups.push('<tr class="eq-grp"><td colspan="4">会带来锁定期 / 供给变化的公司事件（' + others.length + ' 次）</td></tr>');
+      // 按类型分组, 每类最多列3条, 避免高频转股刷屏
+      const byType = {};
+      others.forEach((e) => { (byType[e[1]] = byType[e[1]] || []).push(e); });
+      const order = Object.keys(byType).sort((a, b) => byType[b].length - byType[a].length);
+      order.forEach((ty) => {
+        const arr = byType[ty];
+        arr.slice(0, 3).forEach((e) => groups.push(eqRow(e, false)));
+        if (arr.length > 3) groups.push('<tr class="eq-more"><td colspan="4">「' + esc(ty) + '」另有 ' + (arr.length - 3) + ' 次（已折叠）</td></tr>');
+      });
+    }
+    return '<div class="sk-bd eq-bd">' + head +
+      '<div class="tw twscroll"><table class="itab eq-tab"><colgroup>' +
+      '<col style="width:104px"><col style="width:150px"><col><col style="width:180px"></colgroup>' +
+      '<thead><tr><th>日期</th><th>事件</th><th>说明</th><th>锁定 / 供给属性</th></tr></thead><tbody>' +
+      groups.join("") + "</tbody></table></div>" +
+      '<p class="psub bd-foot">合股/拆股按东财「资本重组」事件与相邻股本比例还原（如 5合1、1拆4），其本身不新增限售股，但会重设股价基准、常与供股/配售打包；' +
+      "配售、供股、代价发行、增发等新发行股份常附带禁售承诺或构成后续供给。数据源：东方财富港股 F10 股本变动。</p></div>";
+  }
+  function eqRow(e, isSplit) {
+    const date = e[0], label = e[2] || e[1], note = e[6] || "";
+    const lockTxt = isSplit ? "股本基准调整（非新增限售）"
+      : (e[3] ? "含锁定/禁售属性" : "潜在供给");
+    const cls = EQ_CLS[e[1]] || "";
+    return '<tr><td>' + date + '</td>' +
+      '<td><span class="ttag ' + cls + '">' + esc(label) + "</span></td>" +
+      '<td class="eq-note">' + esc(note) + "</td>" +
+      '<td class="eq-lock' + (e[3] ? " hot" : "") + '">' + lockTxt + "</td></tr>";
   }
 
   function shortCat(e) {
@@ -483,14 +566,15 @@
     const pStart = dnum(rows[0][0]).getTime();
     let minT = Math.max(dnum(addDays(firstEv, -180)).getTime(), pStart - 20 * DAY);
     let maxT = Math.max(dnum(addDays(lastFut, 40)).getTime(), dnum(addDays(t, 20)).getTime());
-    // 纳入可转债日期区间
-    (st.bonds || []).forEach((b) => {
-      [b[4], b[5]].forEach((d) => { if (d) {
-        const ms = dnum(d).getTime();
-        if (ms < minT) minT = ms - 20 * DAY;
-        if (ms > maxT) maxT = ms + 20 * DAY;
-      }});
-    });
+    // 纳入可转债 / 合股拆股日期区间
+    const extraDates = [];
+    (st.bonds || []).forEach((b) => extraDates.push(b[4], b[5]));
+    (st.equity || []).forEach((e) => { if (e[1] === "consolidate" || e[1] === "split") extraDates.push(e[0]); });
+    extraDates.forEach((d) => { if (d) {
+      const ms = dnum(d).getTime();
+      if (ms < minT) minT = ms - 20 * DAY;
+      if (ms > maxT) maxT = ms + 20 * DAY;
+    }});
     const CAP = 5 * 365 * DAY;
     if (maxT - minT > CAP) minT = maxT - CAP;
     const nFut = evs.filter((e) => e.date >= t).length;
@@ -527,6 +611,16 @@
         xAxis: expire, lineStyle: { color: "#8a5fc0", type: "dotted", width: 1.2, opacity: 0.7 },
         label: { show: true, position: "insideEndTop", fontSize: 8.5, color: "#8a5fc0",
           formatter: "CB到期 " + b[1], rotate: 90, align: "left", distance: 3 }
+      });
+    });
+    // 合股/拆股竖线 (橙色虚线)
+    (st.equity || []).forEach((e) => {
+      if (!(e[1] === "consolidate" || e[1] === "split")) return;
+      if (!e[0]) return;
+      marks.push({
+        xAxis: e[0], lineStyle: { color: "#d98a2b", type: "dashed", width: 1.2, opacity: 0.8 },
+        label: { show: true, position: "insideEndTop", fontSize: 9, color: "#d98a2b", fontWeight: 600,
+          formatter: e[2] || "股本重组", rotate: 90, align: "left", distance: 3 }
       });
     });
     marks.push({
