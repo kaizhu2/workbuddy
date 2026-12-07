@@ -377,8 +377,11 @@
     「市场含义」一列写清该数据会通过哪条传导链影响资产定价。
     百度日历源缺失的核心数据（非农、初请、CPI/PCE、ISM、中国 PMI/社融、FOMC 等）
     按<b>官方发布规则推算补充</b>，事件下方注明推算依据；标注"预计日期"的以官方排期为准。
-    同时覆盖<b>中美港主要股票指数的调整日与生效日</b>：沪深300 / 中证500 / 中证1000 / 上证50（每年 6、12 月）、
-    恒生指数 / 恒生科技 / 恒生国企（每季 3、6、9、12 月）、标普500 / 纳斯达克100（每季第三个周五 · 四巫日），
+    同时覆盖<b>中美港与全球主要股票指数的调整日与生效日</b>，<b>每个指数单独成行、调整日与生效日分开列出</b>：
+    沪深300 / 中证500 / 中证1000 / 上证50（每年 6、12 月）、
+    恒生指数 / 恒生科技指数 / 恒生中国企业指数（每季 3、6、9、12 月）、标普500 / 纳斯达克100（每季第三个周五 · 四巫日）、
+    <b>富时罗素 GEIS 全球指数（3、9 月半年度检讨）与富时中国A50指数（每季）</b>、
+    <b>MSCI 中国 / 新兴市场 / ACWI 指数（2、5、8、11 月季度检讨，月末收盘后生效）</b>，
     便于提前安排被动资金再平衡前后的仓位与流动性。
     规则事件在浏览器端<b>以"今天"为窗口实时推算</b>：「刷新日历」只重算日历页，
     右上角「更新」按钮才会重拉快照并刷新整个看板（含实时行情）。</p>
@@ -392,6 +395,7 @@
         <button class="chip" data-r="中国">中国</button>
         <button class="chip" data-r="港股">港股</button>
         <button class="chip" data-r="美国">美国</button>
+        <button class="chip" data-r="指数">指数</button>
       </div>
       <div class="chips" id="calSort">
         <button class="chip on" data-s="date">按日期</button>
@@ -406,6 +410,12 @@
   </div>
 
   <div class="panel" style="margin-top:14px"><div class="tbl-wrap cal-scroll" id="calWrap" style="max-height:660px"><table id="calTable"></table></div></div>
+
+  <div class="sec-hd" style="margin-top:26px">
+    <h2>指数调整 · 分指数速查</h2>
+    <span class="hint">每个指数单独一行，「调整日（公布名单）」与「生效日（实施）」分列；按生效日排序，7 天内标红</span>
+  </div>
+  <div class="panel"><div class="tbl-wrap cal-scroll" style="max-height:480px"><table id="calIdxTable"></table></div></div>
 
   <div class="sec-hd" style="margin-top:26px">
     <h2>过去一个月 · 已公布重要数据</h2>
@@ -721,7 +731,7 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261207a"></script>
+<script src="./app.js?v=20261207b"></script>
 <script src="../header.js"></script>
 <script>
 DeskHeader.init({ asof: "" });
