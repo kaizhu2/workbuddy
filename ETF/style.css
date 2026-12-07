@@ -185,3 +185,5 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
 .tag.down{background:rgba(31,138,95,.09);color:var(--down)}
 .tag.bl{background:rgba(43,95,138,.09);color:var(--blue)}
 .tag.gd{background:rgba(169,129,47,.10);color:var(--gold)}
+
+.tag.st{background:rgba(200,50,43,.10);color:#c8322b;font-size:9.5px;padding:1px 5px}

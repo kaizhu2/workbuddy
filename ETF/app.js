@@ -13,6 +13,14 @@
   var DATA_DATE = M.data_date || C[0].bench.last_date;
   if ($('fundCount')) $('fundCount').textContent = C.reduce(function(a,c){return a+c.funds.length;}, 0);
 
+  /* ---------- 国家队载体口径 ---------- */
+  var stAll = [];
+  C.forEach(function(c){ (c.st_funds||[]).forEach(function(f){ stAll.push(f); }); });
+  var STATE_N = stAll.length;
+  var STATE_F20 = stAll.reduce(function(a,f){return a + f.f20;}, 0);
+  var STATE_F5 = stAll.reduce(function(a,f){return a + f.f5;}, 0);
+
+
   /* ---------- header / footer meta ---------- */
   if ($('hdmeta')) $('hdmeta').innerHTML =
     '数据截至 <b class="num">' + DATA_DATE + '</b> 收盘';
@@ -113,7 +121,11 @@
       '<p><b>唯一持续吸金的是 A股大盘（'+sgn(S.top_in[0].f20,0)+' 亿，强度 +'+S.top_in[0].i20.toFixed(1)+'%）。</b>'+
       '它也是 11 类里唯一 20 日、5 日、60 日三个窗口<b>全部为正</b>的类别——说明这不是短线脉冲，而是有持续性的配置型资金（大概率来自宽基 ETF 的机构申赎）。'+
       '与之对照，创业板 5 日吸金 '+sgn(C.filter(function(x){return x.key==='a_chinext';})[0].f5,0)+' 亿、科创板 '+sgn(C.filter(function(x){return x.key==='a_star';})[0].f5,0)+' 亿，'+
-      '但 20 日仍是净流出，属于<b>急跌后的抢反弹</b>，不是趋势资金。</p>';
+      '但 20 日仍是净流出，属于<b>急跌后的抢反弹</b>，不是趋势资金。</p>'+
+      '<p><b>国家队常用载体也在同步看：</b>看板已覆盖 <b>'+STATE_N+
+      '</b> 只国家队历史上最常操作的宽基 ETF（沪深300 四只、上证50、上证综指、A500 两只、中证500 四只、中证1000 两只、创业板、科创50 三只、科创综指一只），'+
+      '它们近 20 日合计净流入 <b>'+sgn(STATE_F20,0)+' 亿元</b>、近 5 日 <b>'+sgn(STATE_F5,0)+' 亿元</b>。'+
+      '注意：ETF 持有人身份不公开，公开数据无法直接确认“国家队买卖”，只能靠这些载体的<b>份额变化与异常放量</b>来间接推断。</p>';
   }
 
   /* ---------- 更新时间表 ---------- */
@@ -249,7 +261,9 @@
                 '<div class="lv dn"><div class="t">失效 / 风险位</div>'+c.risk+'</div>'+
               '</div>'+
               '<div class="tw"><table class="mini"><thead><tr><th>ETF</th><th>价格</th><th>今日</th><th>20日净流入</th></tr></thead><tbody>'+
-              c.funds.map(function(f){return '<tr><td style="text-align:left">'+f.label+'</td><td>'+f.px+
+              c.funds.map(function(f){return '<tr><td style="text-align:left">'+f.label+
+                (f.st?' <span class="tag st" title="国家队常用宽基操作载体">国家队</span>':'')+
+                '</td><td>'+f.px+
                 '</td><td class="'+cls(f.chg1)+'">'+sgn(f.chg1,2)+'%</td><td class="'+cls(f.f20)+'">'+sgn(f.f20,1)+'</td></tr>';}).join('')+
               '</tbody></table></div>'+
             '</div>'+
