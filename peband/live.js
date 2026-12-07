@@ -153,6 +153,13 @@ const Live = (() => {
       return o.v;
     } catch (e) { return null; }
   }
+  /** 读缓存但忽略 TTL：网络临时失败（如东财限流）时降级用陈旧数据顶上，好过整块白屏 */
+  function readLSStale(key) {
+    try {
+      const o = JSON.parse(localStorage.getItem(key));
+      return (o && o.v && o.v.length) ? o.v : null;
+    } catch (e) { return null; }
+  }
   function writeLS(key, v) {
     try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), v })); } catch (e) { /* 配额满就算了 */ }
   }
@@ -325,38 +332,44 @@ const Live = (() => {
     const period = freq === 'w' ? 'week' : 'day';
     const count = Math.ceil(((years || 5) + 0.6) * (freq === 'w' ? 52 : 250));
     const k = klKey(sym, q);
-    const key = `pb.k5.${k}.${period}.${years || 5}`;   // k5：美股改用东财权威前复权价
+    const key = `pb.k5.${k}.${period}.${years || 5}`;   // k5：美股改用东财权威后复权价
     const hit = readLS(key, TTL.hist);
     if (hit && hit.length) return hit;
+    const stale = readLSStale(key);   // 网络失败时的降级备份（可能已过期）
 
-    let out;
+    let out = null;
     if (sym.mkt === 'US' && sym.kind !== 'index') {
-      // 美股个股：东财 fqt=1 前复权价，拆股/合股/分红已在数据源层面还原到当前股本口径，
-      // 价格序列天然连续，与「净利 ÷ 当前股数」的每股口径一致，无需任何比例猜测。
-      out = await emKline(sym, q, period, count);
-      if (!out.length) throw new Error('无' + (period === 'day' ? '日线' : '周线') + '数据');
+      // 美股个股：东财 fqt=2 后复权价归一化到当前价，拆股/合股/分红已在数据源层面
+      // 还原到当前股本口径，价格序列天然连续，与「净利 ÷ 当前股数」的每股口径一致。
+      out = await emKline(sym, q, period, count).catch(() => []);
     } else {
       // 港股 / 美股指数：腾讯 qfq 接口返回完整逐日数据，沿用「前复权 ÷ 不复权」比值检测拆股
       const [raw, adj] = await Promise.all([
-        kline(sym, q, period, count, ''),
+        kline(sym, q, period, count, '').catch(() => []),
         kline(sym, q, period, count, 'qfq').catch(() => []),
       ]);
-      if (!raw.length) throw new Error('无' + (period === 'day' ? '日线' : '周线') + '数据');
-      const adjBy = new Map(adj.map(x => [x.date, x.close]));
-      const rows = raw.map(x => ({ date: x.date, raw: x.close, adj: adjBy.get(x.date) || null }));
-      const f = new Array(rows.length).fill(1);
-      let acc = 1;
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (i < rows.length - 1) {
-          const a = rows[i], b = rows[i + 1];
-          if (a.adj && b.adj) {
-            const step = (b.adj / b.raw) / (a.adj / a.raw);
-            if (step > 1.15) acc /= step;
+      if (raw.length) {
+        const adjBy = new Map(adj.map(x => [x.date, x.close]));
+        const rows = raw.map(x => ({ date: x.date, raw: x.close, adj: adjBy.get(x.date) || null }));
+        const f = new Array(rows.length).fill(1);
+        let acc = 1;
+        for (let i = rows.length - 1; i >= 0; i--) {
+          if (i < rows.length - 1) {
+            const a = rows[i], b = rows[i + 1];
+            if (a.adj && b.adj) {
+              const step = (b.adj / b.raw) / (a.adj / a.raw);
+              if (step > 1.15) acc /= step;
+            }
           }
+          f[i] = acc;
         }
-        f[i] = acc;
+        out = rows.map((r, i) => ({ date: r.date, close: +(r.raw * f[i]).toFixed(4) }));
       }
-      out = rows.map((r, i) => ({ date: r.date, close: +(r.raw * f[i]).toFixed(4) }));
+    }
+    // 网络全失败（限流 / 断网）时退回陈旧缓存，避免整块白屏；仍无数据才抛错
+    if (!out || !out.length) {
+      if (stale) return stale;
+      throw new Error('无' + (period === 'day' ? '日线' : '周线') + '数据');
     }
     writeLS(key, out);
     return out;
