@@ -172,3 +172,11 @@ td.nm{font-weight:600;color:var(--ink)}
   .tl-cols{grid-template-columns:1fr}
   .future-grid{grid-template-columns:1fr}
 }
+
+/* ===== A+H 专属通道卡片 ===== */
+.ah-card{border-left-color:var(--purple)}
+.ah-tag{display:inline-block;font-size:11px;font-weight:600;border-radius:6px;padding:2px 9px}
+.ah-tag.fast{background:#e6f4ec;color:#137a45}
+.ah-tag.slow{background:#fff2e0;color:#a86a00}
+.ah-tag.normal{background:#eaf0fa;color:#3556a8}
+.fc-chip.ah{background:#f0eafb;color:#5b4a8a}
