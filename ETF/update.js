@@ -61,25 +61,35 @@
     return m ? m + ' 分 ' + (s % 60) + ' 秒' : s + ' 秒';
   }
 
+  function reloadFresh() { location.replace(location.pathname + '?fresh=' + Date.now()); }
+
+  /* 跑完后 data.js 还要等 Pages 部署，这里轮询直到拿到新的 generated_at 再刷新；
+     若 90 秒内一直没变，说明本次数据源没出新数据（无增量），不必刷新 */
+  function waitFresh(prev, t0, tries) {
+    fetch('./data.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (txt) {
+      var m = /"generated_at":"([^"]+)"/.exec(txt);
+      if (m && prev && m[1] !== prev) {
+        say('<div class="hd2">数据已更新</div>用时 ' + elapsed(t0) + '，正在刷新页面…');
+        setTimeout(reloadFresh, 700);
+        return;
+      }
+      if (tries <= 0) {
+        say('<div class="hd2">已是最新</div>用时 ' + elapsed(t0) + '，数据源暂无新增（无增量），页面无需刷新。');
+        setTimeout(hide, 6000);
+        return;
+      }
+      say('<div class="hd2">数据已更新</div>等待 Pages 部署 · 已 ' + elapsed(t0) +
+        '<br><span style="color:#8b949e">通常 30–60 秒，拿到新文件后自动刷新</span>');
+      setTimeout(function () { waitFresh(prev, t0, tries - 1); }, 15000);
+    }).catch(function () { setTimeout(reloadFresh, 800); });
+  }
+
   function finish(ok, run, t0) {
     clearTimeout(timer); timer = null;
     localStorage.removeItem(LS);
     setBusy(false);
     if (ok) {
-      var prev = (meta().generated_at || '');
-      say('<div class="hd2">数据已更新</div>用时 ' + elapsed(t0) + '，正在刷新页面…');
-      /* 比对生成时间：没变化说明本次无增量（数据源还没出新数据），不必刷新 */
-      fetch('./data.js?t=' + Date.now()).then(function (r) { return r.text(); }).then(function (txt) {
-        var m = /"generated_at":"([^"]+)"/.exec(txt);
-        if (m && prev && m[1] === prev) {
-          say('<div class="hd2">已是最新</div>用时 ' + elapsed(t0) + '，数据源暂无新增（无增量），页面无需刷新。');
-          setTimeout(hide, 6000);
-        } else {
-          setTimeout(function () { location.replace(location.pathname + '?fresh=' + Date.now()); }, 900);
-        }
-      }).catch(function () {
-        setTimeout(function () { location.replace(location.pathname + '?fresh=' + Date.now()); }, 900);
-      });
+      waitFresh(meta().generated_at || '', t0, 6);
     } else {
       say('<div class="hd2">更新失败</div>GitHub Actions 执行未通过，' +
         (run ? '<a href="' + run.html_url + '" target="_blank" rel="noopener">查看日志</a>' : '请稍后重试') + '。');
