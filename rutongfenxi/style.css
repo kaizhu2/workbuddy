@@ -108,3 +108,6 @@ td.nm{font-weight:600;color:var(--ink)}
 #forecastBox li{margin:4px 0}
 
 .disclaimer{text-align:center;color:var(--ink3);font-size:11.5px;margin-top:36px;padding-top:18px;border-top:1px solid var(--line)}
+
+/* 图表数据说明 */
+.note-sm{font-size:11px;color:#8b939b;line-height:1.7;margin:10px 0 0;padding-top:10px;border-top:1px dashed #e6e9ed}
