@@ -394,13 +394,9 @@
     };
   });
 
-  /* ---------- nav scroll ---------- */
-  const secs=[...document.querySelectorAll('section[id], .hero[id]')];
-  window.addEventListener('scroll',()=>{
-    let cur='core';
-    secs.forEach(s=>{ if(window.scrollY+120>=s.offsetTop) cur=s.id; });
-    document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+cur));
-  });
+  /* ---------- nav: 仅保留"总览"(返回本页顶部)，无需滚动高亮 ---------- */
+  const navHome=document.querySelector('#nav a');
+  if(navHome) navHome.addEventListener('click',e=>{e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});});
 
   /* ---------- 整体走势标签切换 ---------- */
   document.querySelectorAll('#curveTabs .ctab').forEach(b=>{
