@@ -311,58 +311,61 @@
     el2.querySelector("span").textContent = txt || "";
   }
 
+  /* 同步服务端已发布的最新数据。服务端（GitHub Actions）每小时直连港交所 /
+     Nasdaq 抓取并用与页面相同的规则重建 data/*.json，因此这里只需带 cache-bust
+     重新拉取一次即可拿到最新异动，不再依赖浏览器端不可靠的公共 CORS 代理。 */
+  function syncPublished(t0, note) {
+    return loadAll(true).then(function () {
+      S.live = false;
+      renderMeta(); renderRadar(); renderAbout();
+      if (S.chainCur) openChain(S.chainCur);
+      S.bt = null; loadBacktest();
+      var m = S.meta || {};
+      msg("已更新至最新数据（港股 " + (m.hk_trade_date || "–") +
+        " · 美股 " + (m.us_trade_date || "–") + " · 异动 " + S.anom.length + " 个）" +
+        (note ? "　" + note : "") + "　耗时 " + Math.round((Date.now() - t0) / 1000) + "s", "ok");
+      return loadPaper(true).catch(function () { return null; });
+    }, function () {
+      msg("已保留当前数据，暂时无法获取更新。", "ok");
+    });
+  }
+
   function liveUpdate() {
     if (!window.LIVE) { msg("实时引擎未加载（live.js 缺失）", "err"); return; }
     S.checking = true;
-    setBtn(true, "抓取中…");
-    liveOpen();
+    setBtn(true, "更新中…");
     var t0 = Date.now();
+    var custom = LIVE.getProxy();
+
+    // 默认：服务端自动更新为主通道，直接同步最新发布数据，不报代理错误。
+    if (!custom) {
+      return syncPublished(t0, "数据由服务端每小时自动更新").then(function () {
+        S.checking = false; setBtn(false);
+      });
+    }
+
+    // 配置了自定义代理：优先尝试浏览器实时抓取，失败则静默回退快照。
+    liveOpen();
     LIVE.run({
       published: { uni: S.uni, anom: S.anom, meta: S.meta },
       calib: (S.bt || {}).calibration
     }, liveStep).then(function (res) {
-      applyLive(res);
       var m = res.meta;
-      var head = "港股期权 " + (m.hk_trade_date || "–") + (m.hk_live ? "（实时）" : "（快照）") +
-        " · 美股期权 " + (m.us_trade_date || "–") + (m.us_live ? "（实时）" : "（快照）");
       var good = m.hk_live || m.us_live;
       if (good) {
+        applyLive(res);
+        var head = "港股期权 " + (m.hk_trade_date || "–") + (m.hk_live ? "（实时）" : "（快照）") +
+          " · 美股期权 " + (m.us_trade_date || "–") + (m.us_live ? "（实时）" : "（快照）");
         msg("已更新：" + head + "　异动 " + res.anom.length + " 个 · 耗时 " +
           Math.round((Date.now() - t0) / 1000) + "s", "ok");
         setTimeout(liveClose, 6000);
-      } else {
-        // 公共代理随时可能限流/关停：这是网络环境限制，不是数据错误。
-        // 静默重载仓库里最新已发布快照，给出中性提示，不再弹“代理不可达”错误。
-        $("liveCfg").hidden = false;
-        return loadAll(true).then(function () {
-          S.live = false;
-          renderMeta(); renderRadar(); renderAbout();
-          if (S.chainCur) openChain(S.chainCur);
-          var m2 = S.meta || {};
-          msg("已刷新至最新已发布数据（港股 " + (m2.hk_trade_date || "–") +
-            " · 美股 " + (m2.us_trade_date || "–") + "）；实时通道暂不可用。" +
-            "如需实时抓取，可在“数据与规则 → 实时抓取通道”填入自己的代理。", "ok");
-          return loadPaper(true).catch(function () { return null; });
-        });
-      }
-      return loadPaper(true).catch(function () { return null; });
-    }).catch(function (e) {
-      // 任何抓取异常都降级为“重载已发布快照”，不向用户抛代理错误。
-      liveStep("score", "err", "通道暂不可用，回退快照");
-      return loadAll(true).then(function () {
-        S.live = false;
-        renderMeta(); renderRadar(); renderAbout();
-        if (S.chainCur) openChain(S.chainCur);
-        var m2 = S.meta || {};
-        msg("已刷新至最新已发布数据（港股 " + (m2.hk_trade_date || "–") +
-          " · 美股 " + (m2.us_trade_date || "–") + "）；实时通道暂不可用。" +
-          "如需实时抓取，可在“数据与规则 → 实时抓取通道”填入自己的代理。", "ok");
         return loadPaper(true).catch(function () { return null; });
-      }, function () {
-        msg("已保留当前数据；实时通道暂不可用。", "ok");
-      });
+      }
+      return syncPublished(t0, "实时通道暂不可用，已用代理通道回退到最新快照");
+    }).catch(function () {
+      return syncPublished(t0, "实时通道暂不可用，已回退到最新快照");
     }).then(function () {
-      S.checking = false; setBtn(false);
+      liveClose(); S.checking = false; setBtn(false);
     });
   }
 
@@ -1703,9 +1706,10 @@
         kv("港股期权链", "港交所每日衍生品报告（dqe / hsio / hhio / htio / mhio 的 zip），浏览器直接下载并解压，覆盖全部期权类别与四个指数期权") +
         kv("美股期权链", "Nasdaq 公开期权链接口，逐张合约的最新价、买卖价、成交量、未平仓量；IV 由中间价用 Black-Scholes 反解") +
         kv("行情", "腾讯财经实时报价（港股与美股现价、涨跌幅），允许跨域，浏览器直连") +
-        kv("跨域通道", "港交所与 Nasdaq 均不允许跨域，抓取经公共 CORS 代理转发；页面会记住最近一次成功的通道") +
-        '<div class="note">点击右上角“更新数据”后，页面会在浏览器里重新抓取、重新打分，数据日期以抓取到的报告为准，与仓库最后一次构建时间无关。' +
-        "若美股期权链抓取失败（Nasdaq 会拦截多数代理），该市场自动沿用已发布快照，并在页头标注“快照”。</div>" +
+        kv("跨域通道", "港交所与 Nasdaq 均不允许浏览器跨域。默认由服务端每小时直连抓取并发布；浏览器实时抓取为可选增强，需自备代理") +
+        '<div class="note">数据更新以服务端为准：GitHub Actions 每小时直连港交所与 Nasdaq 抓取最新报告，用与页面相同的规则重建并发布 data/*.json。' +
+        "点击右上角“更新数据”会带缓存破坏参数重新拉取服务端最新发布的数据，通常几秒内完成，无需依赖公共代理。" +
+        "若配置了自定义代理，页面会先在浏览器里现抓现算，失败时自动回退到最新快照，不会报代理错误。</div>" +
         '<div class="pxrow"><label>自定义代理（可选，形如 https://your-worker.example.com/?url={url}）</label>' +
         '<input type="text" id="proxyInput" placeholder="留空则使用内置代理列表" value="' + px + '">' +
         '<button class="act" id="proxySave">保存并测试</button><span id="proxyMsg" class="hint"></span></div>' +
@@ -1747,7 +1751,7 @@
 
     var m = S.meta || {};
     $("aboutTiming").innerHTML =
-      kv("实时抓取", "点击右上角“更新数据”，浏览器当场下载港交所日报与 Nasdaq 期权链，并在页面里重新打分") +
+      kv("更新方式", "服务端每小时自动抓取发布；点“更新数据”即时拉取服务端最新版。可选：配置自定义代理后在浏览器里实时现抓") +
       kv("港股期权数据日期", (m.hk_trade_date || "–") + (m.live ? (m.hk_live ? "　（本次实时抓取）" : "　（快照）") : "")) +
       kv("美股期权数据日期", (m.us_trade_date || "–") + (m.live ? (m.us_live ? "　（本次实时抓取）" : "　（快照）") : "")) +
       (m.live ? kv("抓取时间", m.live_at + "　耗时 " + Math.round((m.fetch_ms || 0) / 1000) + "s" +

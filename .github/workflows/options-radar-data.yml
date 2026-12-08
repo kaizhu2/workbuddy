@@ -1,11 +1,12 @@
 name: options-radar-data
 
-# Beijing time = UTC+8. Runs hourly from 07:00 to 23:00 CST so that the 08:00
-# check happens on time and later runs can catch the OCC open-interest refresh
-# (published in the US morning, i.e. Beijing evening) and build 30 minutes after.
+# Beijing time = UTC+8. Hourly probing of the option feeds. The orchestrator
+# (option/scripts/update.py v2) rebuilds only when the feed's as-of date advances
+# or the OI fingerprint changes; probe-only runs exit in seconds. Running hourly
+# covers both the HKEX evening report and the US OCC open-interest refresh.
 on:
   schedule:
-    - cron: "0 23,0-15 * * *"
+    - cron: "12 * * * *"   # every hour at :12 UTC; off-peak minute to avoid scheduler drops
   workflow_dispatch:
     inputs:
       force:
@@ -48,5 +49,9 @@ jobs:
             echo "no data change"
           else
             git commit -m "data: options radar $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
-            git push
+            # Other workflows (daily-data-update, announcement, etc.) may commit
+            # concurrently. Rebase before pushing, retry once on failure.
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
           fi

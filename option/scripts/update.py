@@ -1,17 +1,21 @@
 """
-Update orchestrator.
+Update orchestrator (v2).
 
-Rule implemented here (as requested):
-  * Probe the US option feed at 08:00 Beijing time.
-  * If the previous US session's option data is already published, build right away.
-  * Otherwise keep probing; as soon as the data flips to the new session, wait
-    30 minutes and then build (avoids ingesting a half-written OI file).
+Runs frequently (hourly via GitHub Actions). On every run:
+  * Probe the live option feeds — the Nasdaq option-chain "as of" date plus an
+    OI fingerprint from a few liquid ADRs (HKEX reports are picked up by build.py).
+  * If the feed has advanced to a *new session* (or its OI fingerprint changed
+    intra-day), rebuild all data with scripts/build.py and let the caller
+    commit it.  Otherwise exit immediately — a probe-only run is cheap.
 
-The probe compares the option-chain "as of" date with the last completed US
-session and fingerprints total open interest, so a refresh is detected even when
-the date string lags. State is kept in data/state.json and committed with the data.
-
-The backtest is refreshed weekly (the request says it does not need daily updates).
+Design note (why v2): the old v1 held a "wait 30 minutes after detecting a
+change" state machine.  With a once- or twice-daily workflow that timer never
+elapsed on a subsequent run, and because the fingerprint was overwritten even
+on a skipped run, the build could be skipped forever — data silently froze at
+an old session even though the feed had moved on.  v2 uses the feed's own
+as-of date as the single source of truth: a completed session's as-of date is
+stable, so no timer is needed.  A fingerprint change is a secondary trigger
+for intra-day updates.  Backtests are still refreshed weekly.
 """
 import json
 import os
@@ -25,10 +29,11 @@ import build as B  # noqa: E402
 
 DATA = B.DATA
 STATE = os.path.join(DATA, "state.json")
+META = os.path.join(DATA, "meta.json")
 CST = timezone(timedelta(hours=8))
 ET = timezone(timedelta(hours=-5))
-POLICY = ("每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日：已更新则立即构建；"
-          "未更新则持续探测，在检测到刷新后 30 分钟构建。港股随同一流程更新。")
+POLICY = ("每小时探测港交所日报与 Nasdaq 期权数据；数据源 as-of 日期推进到新的交易日，"
+          "或未平仓量指纹发生变化时，立即重建全部异动数据并发布。回测每周刷新一次。")
 
 US_HOLIDAYS = {
     # observed market holidays, 2025-2027 (enough for the probe's look-back)
@@ -62,12 +67,17 @@ def probe():
     return (max(dates) if dates else None), fp
 
 
-def load_state():
+def load_json(path, fallback):
     try:
-        with open(STATE, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
     except Exception:                                             # noqa: BLE001
-        return {}
+        return fallback
+
+
+def save_json(path, obj):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
 
 
 def run(cmd):
@@ -81,50 +91,35 @@ def main():
     now_et = datetime.now(ET)
     session = last_us_session(now_et)
     data_date, fp = probe()
-    st = load_state()
+    st = load_json(STATE, {})
+    meta = load_json(META, {})
 
-    changed = st.get("oi_fp") is not None and fp != st.get("oi_fp")
-    if st.get("oi_fp") is None:
-        # first observation: record the baseline, we cannot tell which session it belongs to
-        st["oi_session"] = st.get("oi_session")
-    elif changed:
-        st["oi_changed_at"] = now_cst.isoformat(timespec="seconds")
-        st["oi_session"] = session.isoformat()
-    st["oi_fp"] = fp
+    # --- Decide whether to rebuild, using the feed's as-of date as truth. ---
+    last_feed_date = st.get("feed_date")
+    last_fp = st.get("oi_fp")
+    fp_changed = last_fp is not None and fp != last_fp
+    date_advanced = bool(data_date and (not last_feed_date or data_date > last_feed_date))
+    pub_us = meta.get("us_trade_date")
+    pub_behind = bool(data_date and pub_us and data_date > pub_us)
+
+    do_build = bool(force or date_advanced or fp_changed or pub_behind)
+    B.log(f"probe: feed={data_date} session={session} last_feed={last_feed_date} "
+          f"fp_changed={fp_changed} pub_us={pub_us} "
+          f"advance={date_advanced} behind={pub_behind} -> build={do_build}")
+
     st["probed_at"] = now_cst.isoformat(timespec="seconds")
+    st["feed_date"] = data_date
     st["us_data_date"] = data_date
     st["us_session"] = session.isoformat()
+    st["oi_fp"] = fp
 
-    oi_session = st.get("oi_session")
-    if not oi_session:
-        # bootstrap: assume the snapshot we just read belongs to the last session
-        oi_session = session.isoformat()
-        st["oi_session"] = oi_session
-    fresh = bool(oi_session >= session.isoformat())
-    since = None
-    if st.get("oi_changed_at"):
-        since = (now_cst - datetime.fromisoformat(st["oi_changed_at"])).total_seconds() / 60
-
-    ready = fresh and (force or since is None or since >= 30)
-    B.log(f"probe: feed_date={data_date} session={session} oi_session={oi_session} "
-          f"fresh={fresh} oi_changed={changed} "
-          f"since={None if since is None else round(since)}min ready={ready}")
-
-    built_for = st.get("built_for")
-    hk_prev = st.get("hk_built")
-    if not ready:
-        st["skip_reason"] = ("美股期权数据尚未更新至 " + session.isoformat() + "，等待下一次探测")
-        with open(STATE, "w", encoding="utf-8") as f:
-            json.dump(st, f, ensure_ascii=False, indent=1)
+    if not do_build:
+        st["skip_reason"] = "数据源无变化（as-of " + str(data_date) + "），跳过构建"
+        save_json(STATE, st)
         B.log("skip:", st["skip_reason"])
         return 0
 
-    built_for = st.get("built_for")
-    if built_for == f"{data_date}|{fp}" and not force:
-        B.log("already built for", data_date, "- nothing to do")
-        return 0
-
-    # weekly backtest refresh
+    # --- Rebuild.  Backtest on a weekly cadence only. ---
     bt = os.path.join(DATA, "backtest.json")
     need_bt = force or not os.path.exists(bt) or \
         (time.time() - os.path.getmtime(bt)) > 7 * 86400
@@ -137,34 +132,32 @@ def main():
         B.log("build failed rc=", rc)
         return rc
 
-    # stamp the run metadata
-    meta_path = os.path.join(DATA, "meta.json")
-    with open(meta_path, encoding="utf-8") as f:
-        meta = json.load(f)
+    # Refresh meta in case build.py rewrote it.
+    meta = load_json(META, {})
+    fresh = bool(data_date and data_date >= session.isoformat())
+    if force:
+        reason = "手动强制构建"
+    elif date_advanced or pub_behind:
+        reason = "数据源推进至 " + str(data_date)
+    else:
+        reason = "未平仓量指纹发生变化"
     meta["update"] = {
         "policy": POLICY,
         "checked_at": now_cst.isoformat(timespec="seconds"),
         "us_session": session.isoformat(),
         "us_data_date": data_date,
         "us_fresh": fresh,
-        "oi_changed_at": st.get("oi_changed_at"),
-        "waited_minutes": None if since is None else round(since),
-        "build_reason": ("手动触发构建"
-                         if force else
-                         "美股期权数据已更新至 " + session.isoformat() + "，检查时已就绪，立即构建"
-                         if since is None or since >= 30 else
-                         "检测到数据刷新后等待 30 分钟构建"),
+        "feed_date": data_date,
+        "build_reason": reason,
     }
-    with open(meta_path, "w", encoding="utf-8") as f:
-        json.dump(meta, f, ensure_ascii=False, indent=1)
+    save_json(META, meta)
 
-    st["built_for"] = f"{data_date}|{fp}"
-    st["hk_built"] = meta.get("hk_trade_date")
     st["built_at"] = now_cst.isoformat(timespec="seconds")
+    st["built_feed_date"] = data_date
+    st["hk_built"] = meta.get("hk_trade_date")
     st["skip_reason"] = None
-    with open(STATE, "w", encoding="utf-8") as f:
-        json.dump(st, f, ensure_ascii=False, indent=1)
-    B.log("build complete for", data_date, "hk", meta.get("hk_trade_date"))
+    save_json(STATE, st)
+    B.log("build complete for feed", data_date, "hk", meta.get("hk_trade_date"))
     return 0
 
 
