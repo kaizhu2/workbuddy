@@ -264,12 +264,11 @@ function parseBigchangesHTML(html){
 function buildDashFromEvents(asof, ev, quotes){
   const sm = styleMap();
   const byCode = {};
-  ev.filter(e=>e.chg && Math.abs(e.chg)<=0.6).forEach(e=>{ (byCode[e.code]=byCode[e.code]||[]).push(e); });
+  // 异常清洗: 完全不剔除(>60%单行、股票级>300%股本均保留)
+  ev.filter(e=>e.chg).forEach(e=>{ (byCode[e.code]=byCode[e.code]||[]).push(e); });
   const dash = [];
   for(const c in byCode){
     const g = byCode[c];
-    const tot = g.reduce((s,x)=>s+Math.abs(x.chg),0);
-    if(tot>3) continue;
     const isTop = g.some(x=>x.pid!=null && PART_TOP.has(String(x.pid)));  // TOP20参与者参与仅打标签
     const netChg = g.reduce((s,x)=>s+x.chg,0);
     const q = quotes[c]||{};
@@ -335,7 +334,7 @@ function buildDashFromEvents(asof, ev, quotes){
     if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%大额");
     const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*cap;
     const mv = Math.min(mv_raw, cap);
-    if(!(isFinite(mv) && mv>=5e7)) continue;   // 异动市值<0.5亿剔除
+    if(!(isFinite(mv) && mv>=1e8)) continue;   // 异动市值<1亿剔除
     if(mv_raw>cap) tags.push("口径存疑");
     detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
     dash.push({code:c, name:(g[0].name||c).slice(0,20), day:asof, chg_net:netChg,
@@ -402,7 +401,7 @@ async function refresh(){
         d.mktcap = q.mcap; d.float_mcap = newCap;
       }
     });
-    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=5e7);
+    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=1e8);
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 行情定价已按最新价刷新（腾讯财经）。</span>`;
   }
