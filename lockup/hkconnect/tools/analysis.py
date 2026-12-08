@@ -81,10 +81,17 @@ def spearman(a, b):
     return float(np.corrcoef(ra, rb)[0, 1])
 
 
-def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI):
+def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=None):
     nd = len(dates); last = nd - 1
     date_idx = {d: i for i, d in enumerate(dates)}
     stock_meta = [m for m in meta if m["t"] == "stock"]
+
+    # 回测冻结: 已有回测结果则复用, 不再随每日增量重算(调参表/净值曲线/回测期/最优模型)
+    # 其余(实盘台账/最新建议/板块显著性/数据统计)仍基于最新数据每天更新。
+    FROZEN = None
+    if frozen_prev and frozen_prev.get("smeta") and frozen_prev.get("scurve") and frozen_prev.get("sbt"):
+        FROZEN = frozen_prev
+        print("[frozen-backtest] reuse previous backtest (combo/lam/tune/curve/periods)")
 
     def val_at(c, i):
         s = shares.get(c, [])[i] if i < len(shares.get(c, [])) else None
@@ -260,7 +267,7 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI):
               "base+si": BASE_FEATS + SI_FEATS, "base+short+si": ALL_FEATS}
     tune_rows = []
     sample_ts = list(range(260, nd - FWD2, max(10, REBAL * 2)))[:24]
-    for name, fset in combos.items():
+    for name, fset in ({} if FROZEN else combos.items()):
         for lam in (1.0, 3.0, 6.0):
             ic_list = []; ls_rets = []; long_rets = []
             for t in sample_ts:
@@ -285,14 +292,23 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI):
                               "ls": round(float(np.mean(ls_rets)) if ls_rets else 0.0, 3),
                               "n": len(ic_list)})
     tune_rows.sort(key=lambda x: (-x["ic"], -x["ls"]))
-    best = tune_rows[0] if tune_rows else {"combo": "base+short+si", "lam": LAM2}
-    BEST_SET = combos.get(best["combo"], ALL_FEATS)
-    BEST_LAM = float(best["lam"]) if best["lam"] in (1.0, 3.0, 6.0) else LAM2
-    print("tune best:", best)
+    if FROZEN:
+        # 冻结模式: 沿用已确定的最优模型参数, 保证台账/建议与回测口径一致
+        _fm = FROZEN["smeta"]
+        best = {"combo": _fm.get("combo", "base"), "lam": _fm.get("lam", LAM2)}
+        BEST_SET = _fm.get("features", BASE_FEATS)
+        BEST_LAM = float(best["lam"]) if best["lam"] in (1.0, 3.0, 6.0) else LAM2
+        tune_rows = _fm.get("tune", [])   # 台账 model.tune 也需沿用冻结值, 避免被清空
+        print("tune best (frozen):", best)
+    else:
+        best = tune_rows[0] if tune_rows else {"combo": "base+short+si", "lam": LAM2}
+        BEST_SET = combos.get(best["combo"], ALL_FEATS)
+        BEST_LAM = float(best["lam"]) if best["lam"] in (1.0, 3.0, 6.0) else LAM2
+        print("tune best:", best)
 
-    # 最终回测
+    # 最终回测 (冻结时跳过, 输出阶段直接复用旧曲线/回测期)
     bt_dates = [dates[0]]; cl = [1.0]; cb = [1.0]; cls_ = [1.0]; periods = []
-    for t in range(260, nd - FWD2, REBAL):
+    for t in ([] if FROZEN else range(260, nd - FWD2, REBAL)):
         pool = pool_at(t, BEST_SET, ic_th=IC_TH, lam=BEST_LAM)
         if len(pool) < 20: continue
         fwds = [x["fwd"] for x in pool if x["fwd"] is not None]
@@ -516,28 +532,46 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI):
     for row in sig_rows: row["grade"] = grade(row)
     sig_rows.sort(key=lambda r: (-(abs(r["corr"]) if r["corr"] is not None else 0), -r["own"]))
 
-    return {
-        "smeta": {"fwd": FWD2, "lam": BEST_LAM, "min_samp": MIN_SAMP, "ic_th": IC_TH,
-                  "features": BEST_SET, "combo": best["combo"], "universe": len(panels),
-                  "covered": len(scored), "bt_periods": len(periods), "tune": tune_rows,
-                  "flabel": [{"f1": "当日净流入", "f5": "5日净流入", "f30": "30日净流入",
-                              "sh20": "20日均沽空比率", "shchg": "沽空比率变化",
-                              "si": "淡仓占发行股%", "sichg": "淡仓周变化"}.get(k, k) for k in BEST_SET],
-                  "ls_win": round(100 * sum(1 for x in periods if x["ls"] > 0) / len(periods), 1) if periods else None,
-                  "data_align": "持股T+1披露(信号用t-2)/沽空T日收盘(t-1)/淡仓周度+7日发布",
-                  "short_days": len({d for dm in SHORT.get("codes", {}).values() for d in dm}),
-                  "si_weeks": len(SI.get("weeks", []))},
-        "spicks": picks, "savoids": avoids,
-        "scurve": {"dates": bt_dates, "long": [round(v, 4) for v in cl],
-                   "bench": [round(v, 4) for v in cb], "ls": [round(v, 4) for v in cls_]},
-        "sbt": {"periods": periods}, "ledger": ledger, "significance": sig_rows,
-    }
+    flabel = [{"f1": "当日净流入", "f5": "5日净流入", "f30": "30日净流入",
+               "sh20": "20日均沽空比率", "shchg": "沽空比率变化",
+               "si": "淡仓占发行股%", "sichg": "淡仓周变化"}.get(k, k) for k in BEST_SET]
+    smeta_new = {"fwd": FWD2, "lam": BEST_LAM, "min_samp": MIN_SAMP, "ic_th": IC_TH,
+                 "features": BEST_SET, "combo": best["combo"], "universe": len(panels),
+                 "covered": len(scored), "bt_periods": len(periods), "tune": tune_rows,
+                 "flabel": flabel,
+                 "ls_win": round(100 * sum(1 for x in periods if x["ls"] > 0) / len(periods), 1) if periods else None,
+                 "data_align": "持股T+1披露(信号用t-2)/沽空T日收盘(t-1)/淡仓周度+7日发布",
+                 "short_days": len({d for dm in SHORT.get("codes", {}).values() for d in dm}),
+                 "si_weeks": len(SI.get("weeks", []))}
+    scurve_new = {"dates": bt_dates, "long": [round(v, 4) for v in cl],
+                  "bench": [round(v, 4) for v in cb], "ls": [round(v, 4) for v in cls_]}
+
+    if FROZEN:
+        # 回测数据冻结: 调参表/回测净值曲线/回测期完全沿用首次结果;
+        # smeta 仅保留随每天数据变化的环境统计(覆盖度/样本天数等), 回测相关字段保持冻结值。
+        fm = dict(FROZEN["smeta"])
+        for k in ("universe", "covered", "short_days", "si_weeks"):
+            if k in smeta_new: fm[k] = smeta_new[k]
+        out = {"smeta": fm, "spicks": picks, "savoids": avoids,
+               "scurve": FROZEN["scurve"], "sbt": FROZEN["sbt"],
+               "ledger": ledger, "significance": sig_rows}
+    else:
+        out = {"smeta": smeta_new, "spicks": picks, "savoids": avoids,
+               "scurve": scurve_new, "sbt": {"periods": periods},
+               "ledger": ledger, "significance": sig_rows}
+    return out
 
 
 def main():
     S, M, SEC, SHORT, SI = load()
+    # 读取已有回测结果作为冻结基线(不存在则首次完整生成)
+    prev = None
+    try:
+        prev = json.load(open(os.path.join(DATA, "analysis.json")))
+    except Exception:
+        prev = None
     ana = run(S["dates"], M["stocks"], S["ratio"], S["close"], S["shares"],
-              SEC["sector"], SHORT, SI)
+              SEC["sector"], SHORT, SI, frozen_prev=prev)
     json.dump(ana, open(os.path.join(DATA, "analysis.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     print("saved analysis.json")
 
