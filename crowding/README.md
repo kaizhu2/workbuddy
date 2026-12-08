@@ -147,7 +147,9 @@ python3 build_multi_market.py   # 抓取美股/A股并重建 market-data.js + ma
 - 美股代码自动探测后缀（`.OQ` 纳斯达克 / `.N` 纽交所）；A股按首位数字映射 `sh`/`sz`
 - 股票池与预设主题集中定义在 `universes.py`，方便增删成分股或主题
 - 数据源 `ifzq.gtimg.cn`（三端点统一），无金额字段时用 `成交量 × 收盘价` 作为成交额代理
-- CI 仅刷新港股 `data.js`；多市场文件独立，不会被覆盖
+- **每日 CI 更新链**（`fetch_data.py` 尾部自动驱动）：`data.js`（基础成交）→ `add_mcap.py`（市值）→ `build_derived.py`（只刷新市值、冻结回测）→ `build_multi_market.py`（三市场展示）。多市场文件每日重建。
+- **回测数据冻结**：12 年全样本回测框架（`history.js`、`api-data.js`、`derived.js` 中的 `backtest`/`backtestDates`）属静态研究成果，不再每日重算；`build_multi_market.py` 仍会读取这些冻结文件。前端对「data.js 日期增长、回测冻结」已做对齐（新增交易日收益回填 0）。
+- 需要主动刷新回测时，手动运行全链：`python3 rebuild_all.py`（它会为 `build_derived.py` 加上 `CROWDING_REFRESH_BACKTEST=1` 开关）。
 
 ## 多维口径与回测效果
 

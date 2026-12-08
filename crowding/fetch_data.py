@@ -158,7 +158,12 @@ print(f"wrote {path} ({len(open(path).read())/1024:.0f} KB)", flush=True)
 # api-data.js / history.js / derived.js as supporting layers. Writing only
 # data.js leaves every other page frozen at the day it was last built by hand.
 # The daily CI runs this exact file (`python crowding/fetch_data.py`), so drive
-# the whole chain here. rebuild_all.py sets CROWDING_NO_DOWNSTREAM=1 when it
+# the DAILY chain here: refresh near-2y display data + market caps + derived
+# caps + the three-market registry. The 12-year backtest framework
+# (history.js / api-data.js / backtest fields) is FROZEN by product decision —
+# it is a static research artifact and is NOT recomputed daily. Those frozen
+# files are still READ by build_multi_market.py, so they must simply exist.
+# rebuild_all.py (manual, full chain) sets CROWDING_NO_DOWNSTREAM=1 when it
 # calls us, to avoid running the tail twice.
 if os.environ.get("CROWDING_NO_DOWNSTREAM") != "1":
     import subprocess
@@ -166,10 +171,7 @@ if os.environ.get("CROWDING_NO_DOWNSTREAM") != "1":
     env = dict(os.environ, REPO=REPO, CROWDING_NO_DOWNSTREAM="1")
     downstream = [
         ("add_mcap.py",           "data.js 市值"),
-        ("build_backtest_data.py","data.js 行业收益"),
-        ("build_derived.py",      "derived.js 派生字段"),
-        ("build_long_history.py", "history.js 12年行业历史"),
-        ("build_api_data.py",     "api-data.js 12年个股占比"),
+        ("build_derived.py",      "derived.js 市值刷新/回测冻结"),
         ("build_multi_market.py", "market-data.js / market-api.js 三市场"),
     ]
     failed = []
