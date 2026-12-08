@@ -53,14 +53,56 @@ const DEFAULT_SELECTED = ['META US', '700 HK', '1211 HK', '600519 CH'];
 
 /* 财务对比指标：key 来自 Live.periodPanel 的 list/fwd 字段（eps, rev, yoy, yoyRev）
  * 另含从 A股 MAINFINADATA / 港美 F10 派生的利润率类指标（在 enrich 阶段计算）。 */
+/* 财务指标（40+），key 对应 fin-data.json 的字段。
+ * group 用于分组显示；fmt: big=金额, pct=百分比, num=数值, days=天数, x=倍数 */
 const FIN_METRICS = [
-  { key: 'rev',   label: '营业收入', fmt: 'big' },
-  { key: 'eps',   label: '每股收益', fmt: 'num' },
-  { key: 'yoyRev',label: '营收同比', fmt: 'pct' },
-  { key: 'yoy',   label: 'EPS同比',  fmt: 'pct' },
-  { key: 'grossMargin', label: '毛利率', fmt: 'pct' },
-  { key: 'netMargin',   label: '净利率', fmt: 'pct' },
-  { key: 'roe',   label: 'ROE', fmt: 'pct' },
+  // 利润表
+  { key: 'revenue',        label: '营业收入',     group: '利润表', fmt: 'big' },
+  { key: 'revenueGrowth',  label: '营收同比%',    group: '利润表', fmt: 'pct' },
+  { key: 'grossProfit',    label: '毛利润',       group: '利润表', fmt: 'big' },
+  { key: 'grossMargin',    label: '毛利率%',      group: '利润表', fmt: 'pct' },
+  { key: 'ebitda',         label: 'EBITDA',       group: '利润表', fmt: 'big' },
+  { key: 'ebitdaMargin',   label: 'EBITDA率%',    group: '利润表', fmt: 'pct' },
+  { key: 'operatingIncome',label: '营业利润',     group: '利润表', fmt: 'big' },
+  { key: 'operatingMargin',label: '营业利润率%',  group: '利润表', fmt: 'pct' },
+  { key: 'opGrowth',       label: '营业利润同比%',group: '利润表', fmt: 'pct' },
+  { key: 'netIncome',      label: '净利润',       group: '利润表', fmt: 'big' },
+  { key: 'netMargin',      label: '净利率%',      group: '利润表', fmt: 'pct' },
+  { key: 'eps',            label: 'EPS',          group: '利润表', fmt: 'num' },
+  { key: 'epsGrowth',      label: 'EPS同比%',     group: '利润表', fmt: 'pct' },
+  // 费用
+  { key: 'rnd',            label: '研发费用',     group: '费用', fmt: 'big' },
+  { key: 'rndPct',         label: '研发费用%',    group: '费用', fmt: 'pct' },
+  { key: 'sga',            label: 'SG&A',         group: '费用', fmt: 'big' },
+  { key: 'sgaPct',         label: 'SG&A%',        group: '费用', fmt: 'pct' },
+  { key: 'depreciation',   label: '折旧摊销',     group: '费用', fmt: 'big' },
+  { key: 'depreciationPct',label: '折旧摊销%',    group: '费用', fmt: 'pct' },
+  // 资产负债
+  { key: 'totalAssets',    label: '总资产',       group: '资产负债', fmt: 'big' },
+  { key: 'totalLiabilities',label: '总负债',      group: '资产负债', fmt: 'big' },
+  { key: 'debtAssetRatio', label: '资产负债率%',  group: '资产负债', fmt: 'pct' },
+  { key: 'debt',           label: '有息负债',     group: '资产负债', fmt: 'big' },
+  { key: 'netDebt',        label: '净负债',       group: '资产负债', fmt: 'big' },
+  { key: 'receivables',    label: '应收账款',     group: '资产负债', fmt: 'big' },
+  { key: 'payables',       label: '应付账款',     group: '资产负债', fmt: 'big' },
+  { key: 'inventory',      label: '存货',         group: '资产负债', fmt: 'big' },
+  { key: 'otherNonCurrentAssets', label: '其他长期资产', group: '资产负债', fmt: 'big' },
+  { key: 'contractLiabilities', label: '合约负债', group: '资产负债', fmt: 'big' },
+  // 运营效率
+  { key: 'inventoryDays',  label: '存货周转天数', group: '运营效率', fmt: 'days' },
+  { key: 'receivableDays', label: '应收账款账期', group: '运营效率', fmt: 'days' },
+  { key: 'payableDays',    label: '应付账款账期', group: '运营效率', fmt: 'days' },
+  // 现金流
+  { key: 'fcf',            label: '自由现金流',   group: '现金流', fmt: 'big' },
+  { key: 'capex',          label: '资本开支',     group: '现金流', fmt: 'big' },
+  { key: 'buyback',        label: '回购金额',     group: '现金流', fmt: 'big' },
+  { key: 'dividendPaid',   label: '派息金额',     group: '现金流', fmt: 'big' },
+  { key: 'dps',            label: '每股股息',     group: '现金流', fmt: 'num' },
+  // 回报率与其他
+  { key: 'roa',            label: 'ROA',          group: '回报率', fmt: 'pct' },
+  { key: 'roe',            label: 'ROE',          group: '回报率', fmt: 'pct' },
+  { key: 'roic',           label: 'ROIC',         group: '回报率', fmt: 'pct' },
+  { key: 'shares',         label: '股本数',       group: '其他', fmt: 'big' },
 ];
 const VAL_METRICS = [
   { key: 'ntmPe', label: '未来12月PE' },
@@ -80,11 +122,36 @@ let state = {
   selected: [],
   rangeYears: 5,
   valMetric: 'ntmPe',
-  finMetric: 'rev',
+  finMetric: 'revenue',
   normPrice: true,
   activeCat: null,
 };
 const dataCache = {};   // code -> { quote, fund, series, panel, name, err }
+let FIN_DATA = null;    // 静态财务数据（stockanalysis.com 抓取，40+ 指标 × 20 季度）
+
+/* 把用户代码映射到 fin-data.json 的 key，如 "META US"->"US:META", "700 HK"->"HK:0700" */
+function finKey(code) {
+  const c = String(code).toUpperCase().trim();
+  let m = c.match(/^([A-Z0-9.\-]+)\s+US$/);
+  if (m) return 'US:' + m[1];
+  m = c.match(/^(\d{1,5})\s+HK$/);
+  if (m) return 'HK:' + m[1].padStart(4, '0');
+  m = c.match(/^(\d{6})\s+CH$/);
+  if (m) return 'A:' + m[1];
+  // 已是标准格式
+  if (/^(US|HK|A):/.test(c)) return c;
+  return c.replace(/\.HK$/, '').replace(/^0+(?=\d)/, '');
+}
+
+/* 加载静态财务数据（失败不影响其他功能） */
+async function loadFinData() {
+  try {
+    const r = await fetch('fin-data.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    FIN_DATA = await r.json();
+    return true;
+  } catch (e) { FIN_DATA = { stocks: {} }; return false; }
+}
 
 function loadState() {
   try {
@@ -123,6 +190,7 @@ function fmtNum(v, fmt) {
   if (v == null || !isFinite(v)) return '—';
   const a = Math.abs(v);
   if (fmt === 'pct') return (v * 100).toFixed(1) + '%';
+  if (fmt === 'days') return v.toFixed(1) + '天';
   if (fmt === 'big') {
     if (a >= 1e12) return (v / 1e12).toFixed(2) + '万亿';
     if (a >= 1e8) return (v / 1e8).toFixed(1) + '亿';
@@ -152,6 +220,23 @@ function setStatus(kind, txt) {
   el.className = 'status ' + kind;
   $('statusTxt').textContent = txt;
 }
+/* 选股区运行状态 */
+function setRun(kind, txt) {
+  const dot = $('runDot');
+  if (dot) dot.className = 'dot ' + (kind || '');
+  const t = $('runTxt');
+  if (t) t.textContent = txt;
+}
+function setRunIdle(txt){ setRun('', txt); }
+/* 逐只股票状态标签 */
+function renderStockStatus(list) {
+  const box = $('stockStatus');
+  if (!box) return;
+  box.innerHTML = (list || []).map(s => {
+    const label = s.kind === 'ok' ? '✓' : s.kind === 'warn' ? '!' : s.kind === 'load' ? '◌' : '×';
+    return `<span class="ss ${s.kind}" title="${esc(s.tip||'')}"><span class="dot"></span>${esc(s.code)} ${label} ${esc(s.text||'')}</span>`;
+  }).join('');
+}
 
 /* ============ 渲染：分类与选股 ============ */
 function renderCats() {
@@ -161,7 +246,15 @@ function renderCats() {
     `${esc(c.name)} <span class="cnt">${c.stocks.length}</span>`+
     `</div>`).join('');
   box.querySelectorAll('.cat-tab').forEach(el => {
-    el.onclick = () => { state.activeCat = el.dataset.cat; saveState(); renderCats(); renderPick(); };
+    el.onclick = () => {
+      const cat = state.cats.find(c => c.id === el.dataset.cat);
+      state.activeCat = el.dataset.cat;
+      // 切换分类 = 清空当前已选，全选新分类下所有股票
+      state.selected = cat ? cat.stocks.map(s => s.code) : [];
+      saveState(); renderCats(); renderPick();
+      setRunIdle('已切换到「' + (cat ? cat.name : '') + '」，全选 ' + state.selected.length + ' 只股票。点击「查询数据」加载。');
+      clearCharts();
+    };
   });
 }
 function renderPick() {
@@ -192,13 +285,15 @@ function renderPick() {
 function toggleStock(code) {
   const i = state.selected.indexOf(code);
   if (i >= 0) state.selected.splice(i, 1); else state.selected.push(code);
-  saveState(); renderPick(); refreshAll();
+  saveState(); renderPick(); clearCharts();
+  setRunIdle('选股已变更（' + state.selected.length + ' 只）。点击「查询数据」重新加载。');
 }
 function delStock(code) {
   state.cats.forEach(c => { c.stocks = c.stocks.filter(s => s.code !== code); });
   state.selected = state.selected.filter(x => x !== code);
   delete dataCache[code];
-  saveState(); renderCats(); renderPick(); refreshAll();
+  saveState(); renderCats(); renderPick(); clearCharts();
+  setRunIdle('已删除股票。点击「查询数据」重新加载。');
 }
 function renderSelbar() {
   const bar = $('selbar');
@@ -211,7 +306,7 @@ function renderSelbar() {
     (state.selected.length ? `<button class="pill sm" id="btnClearSel" style="margin-left:auto">清空</button>` : '');
   bar.querySelectorAll('.cx').forEach(el => el.onclick = () => toggleStock(el.dataset.code));
   const cs = $('btnClearSel');
-  if (cs) cs.onclick = () => { state.selected = []; saveState(); renderPick(); refreshAll(); };
+  if (cs) cs.onclick = () => { state.selected = []; saveState(); renderPick(); clearCharts(); setRunIdle('已清空选择。点击「查询数据」重新加载。'); };
 }
 
 /* ============ 渲染：控制标签 ============ */
@@ -219,7 +314,8 @@ function renderControls() {
   $('rangePills').innerHTML = RANGES.map(r =>
     `<button class="pill ${r.y===state.rangeYears?'on':''}" data-y="${r.y}">${r.label}</button>`).join('');
   $('rangePills').querySelectorAll('.pill').forEach(el => el.onclick = () => {
-    state.rangeYears = +el.dataset.y; saveState(); renderControls(); refreshAll();
+    state.rangeYears = +el.dataset.y; saveState(); renderControls();
+    drawVal(); drawPx(); drawFin();
   });
 
   $('valMetricPills').innerHTML = VAL_METRICS.map(m =>
@@ -228,8 +324,14 @@ function renderControls() {
     state.valMetric = el.dataset.k; saveState(); renderControls(); drawVal();
   });
 
-  $('finMetricPills').innerHTML = FIN_METRICS.map(m =>
-    `<button class="pill sm ${m.key===state.finMetric?'on':''}" data-k="${m.key}">${m.label}</button>`).join('');
+  // 财务指标按 group 分组显示
+  const groups = {};
+  FIN_METRICS.forEach(m => { (groups[m.group] = groups[m.group] || []).push(m); });
+  $('finMetricPills').innerHTML = Object.keys(groups).map(g =>
+    `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:6px">`+
+    `<span style="font-size:10px;color:var(--ink4);font-weight:600">${esc(g)}</span>`+
+    groups[g].map(m => `<button class="pill sm ${m.key===state.finMetric?'on':''}" data-k="${m.key}">${m.label}</button>`).join('')+
+    `</span>`).join('');
   $('finMetricPills').querySelectorAll('.pill').forEach(el => el.onclick = () => {
     state.finMetric = el.dataset.k; saveState(); renderControls(); drawFin();
   });
@@ -281,7 +383,8 @@ function confirmModal() {
     renderCats(); renderPick();
     // 自动选中新增的股票
     codes.forEach(c => { if (!state.selected.includes(c)) state.selected.push(c); });
-    saveState(); renderPick(); refreshAll();
+    saveState(); renderPick(); clearCharts();
+    setRunIdle('已添加 ' + codes.length + ' 只股票。点击「查询数据」加载。');
   } else {
     const name = $('inpCatName').value.trim();
     if (!name) { $('modalErr').textContent = '请输入分类名称'; return; }
@@ -317,6 +420,10 @@ async function loadOne(code) {
   if (dataCache[code]) return dataCache[code];
   const rec = { code, name: findStock(code)?.name || code, err: [], ok: false };
   dataCache[code] = rec;
+  // 静态财务数据（stockanalysis.com，40+ 指标 × 20 季度）
+  if (FIN_DATA && FIN_DATA.stocks) {
+    rec.finStatic = FIN_DATA.stocks[finKey(code)] || null;
+  }
   let sym, q = null, fund = null;
   try {
     sym = Live.parse(toLiveCode(code));
@@ -359,32 +466,72 @@ async function loadOne(code) {
 }
 
 let loadToken = 0;
+let stockStatusList = [];
 async function refreshAll() {
   const token = ++loadToken;
   const codes = state.selected.slice();
   if (!codes.length) {
-    ['valChart','pxChart','finChart'].forEach(id => {
-      const el = $(id); if (el) el.innerHTML = '<div class="empty">请先选择股票</div>';
-    });
-    ['valTableWrap','pxTableWrap','finTableWrap'].forEach(id => $(id).innerHTML = '');
+    clearCharts();
     setStatus('ok', '未选择股票');
+    setRunIdle('请先选择股票，再点击「查询数据」。');
+    renderStockStatus([]);
     return;
   }
-  setStatus('load', `加载 ${codes.length} 只股票数据…`);
-  // 并发加载，限制并发数
+  const btn = $('btnQuery');
+  if (btn) btn.disabled = true;
+  setStatus('load', '加载中…');
+  setRun('load', `正在查询 ${codes.length} 只股票的实时数据（估值 / 股价 / 财务）…`);
+  stockStatusList = codes.map(c => ({ code: c, kind: 'load', text: '查询中' }));
+  renderStockStatus(stockStatusList);
+
   const results = [];
   for (let i = 0; i < codes.length; i += 4) {
     const batch = codes.slice(i, i + 4);
-    const r = await Promise.all(batch.map(loadOne));
-    if (token !== loadToken) return; // 已被新请求取代
-    results.push(...r);
+    // 并行加载本批
+    const loaded = await Promise.all(batch.map(async code => {
+      const rec = await loadOne(code);
+      return rec;
+    }));
+    if (token !== loadToken) return;
+    results.push(...loaded);
+    // 更新每只股票状态
+    loaded.forEach(rec => {
+      const idx = codes.indexOf(rec.code);
+      const hasSeries = !!(rec.series && rec.series.rows && rec.series.rows.length);
+      const hasHist = !!(rec.hist && rec.hist.length);
+      const hasFin = !!(rec.finStatic || (rec.panel && (rec.panel.list.length || rec.panel.fwd.length)));
+      const parts = [];
+      if (hasSeries) parts.push('估值');
+      if (hasHist) parts.push('股价');
+      if (hasFin) parts.push('财务');
+      let kind = 'ok', text = '完整';
+      if (!parts.length) { kind = 'err'; text = '无数据'; }
+      else if (parts.length < 3) { kind = 'warn'; text = parts.join('/'); }
+      else { text = '完整'; }
+      stockStatusList[idx] = { code: rec.code, kind, text, tip: rec.err.length ? rec.err.join('；') : '全部数据可用' };
+    });
+    renderStockStatus(stockStatusList);
+    setRun('load', `已查询 ${Math.min(i + 4, codes.length)}/${codes.length} 只…`);
     setStatus('load', `加载中 ${Math.min(i+4, codes.length)}/${codes.length}…`);
   }
   if (token !== loadToken) return;
   window._recs = results;
-  const errCnt = results.filter(r => r.err.length).length;
-  setStatus(errCnt ? 'warn' : 'ok', `已加载 ${results.length} 只 · ${errCnt ? errCnt+' 只有部分数据缺失' : '数据完整'}`);
+  const errCnt = stockStatusList.filter(s => s.kind !== 'ok').length;
+  setStatus(errCnt ? 'warn' : 'ok', `已加载 ${results.length} 只 · ${errCnt ? errCnt+' 只需要关注' : '数据完整'}`);
+  setRun(errCnt ? 'warn' : 'ok', `查询完成：${results.length} 只股票，${errCnt ? errCnt+' 只存在部分数据缺失（见下方标签）' : '全部数据完整'}。更新于 ${new Date().toLocaleTimeString('zh-CN')}`);
+  if (btn) btn.disabled = false;
   drawVal(); drawPx(); drawFin();
+}
+/* 清空三张图和表格，提示重新查询 */
+function clearCharts() {
+  window._recs = [];
+  ['valChart','pxChart','finChart'].forEach(id => {
+    const el = $(id); if (!el) return;
+    if (el._chart) { el._chart.clear(); }
+    el.innerHTML = '<div class="empty">选股已变更，请点击「查询数据」加载</div>';
+    if (el._chart) { try { el._chart.dispose(); } catch(e){} el._chart = null; }
+  });
+  ['valTableWrap','pxTableWrap','finTableWrap'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
 }
 
 /* ============ 图表通用 ============ */
@@ -545,16 +692,44 @@ function drawPx() {
   $('pxTableWrap').innerHTML = html;
 }
 
-/* ============ 图3：财务数据对比（12季度真实 + 2季度预测） ============ */
+/* ============ 图3：财务数据对比（20季度真实 + 2季度预测，40+指标） ============ */
+/* 报告期日期 "2026-09-30" -> 季度标签 "2026Q3" */
+function dateToLabel(d) {
+  const m = String(d).match(/(\d{4})-(\d{2})/);
+  if (!m) return String(d);
+  return m[1] + 'Q' + Math.ceil(Number(m[2]) / 3);
+}
+/* 季度标签排序键 */
+function periodKey(label) {
+  const m = String(label).match(/(\d{4})Q(\d)|(\d{4})H(\d)|(\d{4})/);
+  if (!m) return 0;
+  const y = +(m[1] || m[3]);
+  let mo = 0;
+  if (m[2]) mo = +m[2] * 3;
+  else if (m[4]) mo = +m[4] * 6;
+  return y * 12 + mo;
+}
+/* 按年数返回需要保留的季度数（1年≈4,3年≈12,5年≈20,10年≈20全部） */
+function quartersForYears(y) {
+  if (y <= 1) return 5;
+  if (y <= 3) return 13;
+  return 21; // 静态数据最多20期，多留一点给预测
+}
+
 function drawFin() {
-  const recs = (window._recs || []).filter(r => r.panel && (r.panel.list.length || r.panel.fwd.length));
+  const allRecs = window._recs || [];
+  // 有静态财务数据，或有 Live panel 的股票
+  const recs = allRecs.filter(r => (r.finStatic && r.finStatic.periods && r.finStatic.periods.length) ||
+    (r.panel && (r.panel.list.length || r.panel.fwd.length)));
   const el = $('finChart');
-  if (!recs.length) { el.innerHTML = '<div class="empty">所选股票暂无财务数据</div>'; $('finTableWrap').innerHTML=''; return; }
+  if (!recs.length) { el.innerHTML = '<div class="empty">所选股票暂无财务数据，请点击「查询数据」</div>'; $('finTableWrap').innerHTML=''; return; }
   el.innerHTML = '';
   if (!el._chart || el._chart._disposed) el._chart = echarts.init(el);
   const c = chart('finChart');
   const metric = state.finMetric;
   const meta = FIN_METRICS.find(m => m.key === metric) || FIN_METRICS[0];
+  const keep = quartersForYears(state.rangeYears);
+
   const opt = baseOpt();
   opt.legend.data = [];
   opt.xAxis.data = [];
@@ -565,88 +740,90 @@ function drawFin() {
   opt.tooltip.trigger = 'axis';
   opt.tooltip.valueFormatter = v => v == null ? '—' : fmtNum(v, meta.fmt);
 
-  // 收集所有季度标签（按时间排序，取每只股票的并集）
+  // 收集所有季度标签并集（历史 + 预测），按时间排序
   const labels = new Set();
+  const stockSeries = []; // {rec, color, map(label->{v,est})}
   recs.forEach(r => {
-    r.panel.list.forEach(p => labels.add(p.label));
-    r.panel.fwd.forEach(p => labels.add(p.label));
+    const smap = {};
+    if (r.finStatic && r.finStatic.periods) {
+      const ps = r.finStatic.periods;
+      const vals = r.finStatic.data[metric];
+      const n = Math.min(keep, ps.length);
+      for (let i = 0; i < n; i++) {
+        const lb = dateToLabel(ps[i]);
+        const v = vals ? vals[i] : null;
+        if (v != null) { smap[lb] = { v: +v, est: false }; labels.add(lb); }
+      }
+    } else if (r.panel) {
+      r.panel.list.slice(-keep).forEach(p => {
+        const v = p[metric];
+        if (v != null) { smap[p.label] = { v: +v, est: false }; labels.add(p.label); }
+      });
+    }
+    // 未来2季度预测：优先用 panel.fwd 的 eps/rev/yoy，其余指标留空
+    if (r.panel && r.panel.fwd) {
+      r.panel.fwd.forEach(f => {
+        let v = null;
+        if (metric === 'eps') v = f.eps;
+        else if (metric === 'revenue') v = f.rev;
+        else if (metric === 'epsGrowth') v = f.yoy;
+        else if (metric === 'revenueGrowth') v = f.yoyRev;
+        if (v != null) { smap[f.label] = { v: +v, est: true }; labels.add(f.label); }
+      });
+    }
+    stockSeries.push({ rec: r, map: smap });
   });
-  const labelArr = Array.from(labels);
-  // 按 label 字符串中的年份+季度排序
-  labelArr.sort((a, b) => periodKey(a) - periodKey(b));
+  const labelArr = Array.from(labels).sort((a, b) => periodKey(a) - periodKey(b));
   opt.xAxis.data = labelArr;
   opt.xAxis.axisLabel = { fontSize: 9, color: '#888', rotate: 45,
-    interval: labelArr.length > 18 ? Math.ceil(labelArr.length / 14) - 1 : 0 };
+    interval: labelArr.length > 16 ? Math.ceil(labelArr.length / 13) - 1 : 0 };
 
   const series = [];
-  recs.forEach((r, i) => {
+  stockSeries.forEach(({ rec, map }, i) => {
     const color = colorOf(i);
-    // 真实值
-    const actual = {};
-    r.panel.list.forEach(p => { actual[p.label] = p[metric]; });
-    // 预测值
-    const forecast = {};
-    r.panel.fwd.forEach(p => { forecast[p.label] = p[metric]; });
-    const hasActual = r.panel.list.length > 0;
+    const actualData = labelArr.map(l => map[l] && !map[l].est ? +map[l].v.toFixed(4) : null);
+    const forecastData = labelArr.map(l => map[l] && map[l].est ? +map[l].v.toFixed(4) : null);
     series.push({
-      name: r.name, type: 'line', data: labelArr.map(l => actual[l] != null ? +actual[l].toFixed(4) : null),
-      showSymbol: true, symbolSize: 5, lineStyle: { width: 2.2, color }, itemStyle: { color },
-      connectNulls: true, emphasis: { focus: 'series' },
+      name: rec.name, type: 'line', data: actualData, showSymbol: true, symbolSize: 5,
+      lineStyle: { width: 2.2, color }, itemStyle: { color }, connectNulls: true,
+      emphasis: { focus: 'series' },
     });
-    // 预测线：把历史最后一点也带上，使虚线从实际末端平滑接续；无实际历史的股票不画预测线
-    if (hasActual) {
-      const fdata = labelArr.map(l => forecast[l] != null ? +forecast[l].toFixed(4) : null);
-      const lastActualIdx = labelArr.findIndex((l, idx) => actual[l] != null &&
-        labelArr.slice(idx+1).every(ll => actual[ll] == null));
-      if (lastActualIdx >= 0 && fdata[lastActualIdx] == null) fdata[lastActualIdx] = +actual[labelArr[lastActualIdx]].toFixed(4);
+    // 预测线：从历史末端接续
+    if (forecastData.some(v => v != null)) {
+      const lastHist = labelArr.map((l, idx) => ({ l, idx })).filter(x => map[x.l] && !map[x.l].est).pop();
+      if (lastHist && forecastData[lastHist.idx] == null) forecastData[lastHist.idx] = +map[lastHist.l].v.toFixed(4);
       series.push({
-        name: r.name + ' (预测)', type: 'line', data: fdata,
-        showSymbol: true, symbolSize: 6, symbol: 'diamond',
-        lineStyle: { width: 2, color, type: 'dashed', opacity: .8 },
-        itemStyle: { color, opacity: .55 }, connectNulls: false,
-        tooltip: { show: true },
+        name: rec.name + ' (预测)', type: 'line', data: forecastData,
+        showSymbol: true, symbolSize: 7, symbol: 'diamond',
+        lineStyle: { width: 2, color, type: 'dashed', opacity: .85 },
+        itemStyle: { color, opacity: .6 }, connectNulls: false,
       });
-      opt.legend.data.push(r.name, r.name + ' (预测)');
+      opt.legend.data.push(rec.name, rec.name + ' (预测)');
     } else {
-      opt.legend.data.push(r.name);
+      opt.legend.data.push(rec.name);
     }
   });
   opt.series = series;
-  // 分隔实际与预测的分界：用 markArea 或竖线
-  const firstFwdLabel = recs[0]?.panel.fwd[0]?.label;
-  if (firstFwdLabel && labelArr.includes(firstFwdLabel)) {
-    const idx = labelArr.indexOf(firstFwdLabel);
-    opt.series[0].markLine = {
-      silent: true, symbol: 'none',
-      lineStyle: { color: '#a9812f', type: 'dashed', width: 1 },
-      label: { formatter: '预测 →', fontSize: 10, color: '#a9812f', position: 'insideEndTop' },
+  // 预测分界线
+  const fwdLabels = labelArr.filter(l => stockSeries.some(s => s.map[l] && s.map[l].est));
+  if (fwdLabels.length && series.length) {
+    const idx = labelArr.indexOf(fwdLabels[0]);
+    series[0].markLine = {
+      silent: true, symbol: 'none', lineStyle: { color: '#a9812f', type: 'dashed', width: 1 },
+      label: { formatter: '预测→', fontSize: 10, color: '#a9812f', position: 'insideEndTop' },
       data: [{ xAxis: idx - 0.5 }],
     };
   }
   opt.grid.bottom = 78;
   c.setOption(opt, true);
-
-  drawFinTable(labelArr, recs, meta, firstFwdLabel);
+  drawFinTable(labelArr, stockSeries, meta, fwdLabels[0]);
 }
 
-function periodKey(label) {
-  const m = String(label).match(/(\d{4})Q(\d)|(\d{4})H(\d)|(\d{4})/);
-  if (!m) return 0;
-  const y = +(m[1] || m[3]);
-  let mo = 0;
-  if (m[2]) mo = +m[2] * 3;        // Q1→3, Q2→6, Q3→9, Q4→12
-  else if (m[4]) mo = +m[4] * 6;   // H1→6, H2→12
-  return y * 12 + mo;
-}
-
-function drawFinTable(labels, recs, meta, firstFwdLabel) {
+function drawFinTable(labels, stockSeries, meta, firstFwdLabel) {
   let html = `<div class="tbl-wrap"><table><thead><tr><th>股票</th>` +
-    labels.map(l => `<th>${esc(l)}</th>`).join('') + `</tr></thead><tbody>`;
-  recs.forEach(r => {
-    const map = {};
-    r.panel.list.forEach(p => map[p.label] = { v: p[meta.key], est: false });
-    r.panel.fwd.forEach(p => map[p.label] = { v: p[meta.key], est: true });
-    html += `<tr><td>${esc(r.name)} <span class="muted">${esc(r.code)}</span></td>`;
+    labels.map(l => `<th${l===firstFwdLabel?' style="color:var(--gold)"':''}>${esc(l)}</th>`).join('') + `</tr></thead><tbody>`;
+  stockSeries.forEach(({ rec, map }) => {
+    html += `<tr><td>${esc(rec.name)} <span class="muted">${esc(rec.code)}</span></td>`;
     labels.forEach(l => {
       const cell = map[l];
       if (!cell || cell.v == null) html += `<td class="muted">—</td>`;
@@ -655,30 +832,37 @@ function drawFinTable(labels, recs, meta, firstFwdLabel) {
     html += '</tr>';
   });
   html += '</tbody></table></div>';
-  html += `<div class="note" style="border:none;padding-top:4px">* = 预测值（一致预期）；「—」= 无数据。所有金额按各公司记账币种，未做汇率换算。</div>`;
+  html += `<div class="note" style="border:none;padding-top:4px">* = 预测值（TradingView 一致预期，仅 EPS/营收/同比）；「—」= 该市场/公司无此指标披露，按要求留空。金额按各公司记账币种，未做汇率换算。</div>`;
   $('finTableWrap').innerHTML = html;
 }
 
 /* ============ 初始化 ============ */
-function init() {
+async function init() {
   loadState();
+  // 首次加载：清空已选并全选当前分类（保证与标签逻辑一致）
+  const active = state.cats.find(c => c.id === state.activeCat);
+  state.selected = active ? active.stocks.map(s => s.code) : [];
   renderCats();
   renderPick();
   renderControls();
+  clearCharts();
+  setRunIdle('已就绪。点击「查询数据」开始加载所选股票的实时数据（估值 / 股价 / 财务）。');
 
   // 事件绑定
   $('btnSelAll').onclick = () => {
     const cat = state.cats.find(c => c.id === state.activeCat);
     if (!cat) return;
     cat.stocks.forEach(s => { if (!state.selected.includes(s.code)) state.selected.push(s.code); });
-    saveState(); renderPick(); refreshAll();
+    saveState(); renderPick(); clearCharts();
+    setRunIdle('已全选本类。点击「查询数据」重新加载。');
   };
   $('btnSelNone').onclick = () => {
     const cat = state.cats.find(c => c.id === state.activeCat);
     if (!cat) return;
     const codes = new Set(cat.stocks.map(s => s.code));
     state.selected = state.selected.filter(x => !codes.has(x));
-    saveState(); renderPick(); refreshAll();
+    saveState(); renderPick(); clearCharts();
+    setRunIdle('已清空本类选择。点击「查询数据」重新加载。');
   };
   $('btnManage').onclick = () => openModal('add');
   $('btnAddCat').onclick = () => openModal('cat');
@@ -691,14 +875,22 @@ function init() {
     state.selected = DEFAULT_SELECTED.slice();
     state.activeCat = state.cats[0].id;
     for (const k in dataCache) delete dataCache[k];
-    saveState(); renderCats(); renderPick(); refreshAll();
+    saveState(); renderCats(); renderPick(); clearCharts();
+    setRunIdle('已恢复默认。点击「查询数据」加载。');
   };
+  $('btnQuery').onclick = () => refreshAll();
 
   window.addEventListener('resize', () => {
     ['valChart','pxChart','finChart'].forEach(id => { if ($(id)._chart) $(id)._chart.resize(); });
   });
 
-  refreshAll();
+  // 后台加载静态财务数据（不阻塞页面）；加载完成后提示可查询
+  const ok = await loadFinData();
+  setRunIdle(ok
+    ? '已就绪：财务数据库已加载（stockanalysis.com，40+指标）。点击「查询数据」开始。'
+    : '已就绪：财务数据库未加载，仅用实时数据源。点击「查询数据」开始。');
+  // 测试钩子：URL 带 #autoload 时自动查询（便于自动化验证，正常访问无影响）
+  if (location.hash === '#autoload') refreshAll();
 }
 document.addEventListener('DOMContentLoaded', init);
 

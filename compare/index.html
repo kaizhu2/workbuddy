@@ -136,6 +136,24 @@ tr.est td:first-child{background:#fffdf5}
 .modal .err{color:var(--up);font-size:12px;min-height:18px;margin-top:8px}
 .modal-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 
+/* query bar / run status */
+.runbar{display:flex;gap:12px;align-items:center;margin-top:14px;padding:12px 14px;
+  background:linear-gradient(135deg,#f7f9fb,#fff);border:1px solid var(--line);border-radius:10px}
+.runbar .btn.primary{font-size:13px;padding:9px 18px;white-space:nowrap}
+.runbar .btn.primary:disabled{opacity:.55;cursor:wait}
+.runstatus{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2);flex:1;min-width:0}
+.runstatus .dot{width:8px;height:8px;border-radius:50%;background:var(--ink4);flex-shrink:0}
+.runstatus .dot.load{background:var(--accent);animation:pulse 1s infinite}
+.runstatus .dot.ok{background:var(--down)}
+.runstatus .dot.warn{background:var(--gold)}
+.stock-status{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.stock-status .ss{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 9px;
+  border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--ink2)}
+.stock-status .ss .dot{width:6px;height:6px;border-radius:50%;background:var(--ink4)}
+.stock-status .ss.ok .dot{background:var(--down)}
+.stock-status .ss.warn .dot{background:var(--gold)}
+.stock-status .ss.err .dot{background:var(--up)}
+.stock-status .ss.load .dot{background:var(--accent);animation:pulse 1s infinite}
 .note{font-size:11px;color:var(--ink4);line-height:1.7;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line2)}
 .legend-inline{display:inline-flex;gap:4px;align-items:center;font-size:11px;color:var(--ink3)}
 .legend-inline i{width:8px;height:8px;border-radius:2px;display:inline-block}
@@ -159,7 +177,7 @@ tr.est td:first-child{background:#fffdf5}
   <div class="card pad">
     <div class="sec-head">
       <div><h2><span class="sec-num">0</span>选择股票</h2>
-        <p class="sub">点击分类切换 · 勾选股票加入对比 · 可增删股票和新增分类（自动保存到本地）</p></div>
+        <p class="sub">点击分类标签 = 清空当前并全选该类股票 · 可增删股票和新增分类（自动保存到本地）</p></div>
       <div class="controls" style="margin:0">
         <button class="btn sm" id="btnReset">恢复默认</button>
         <button class="btn sm primary" id="btnManage">+ 添加股票</button>
@@ -182,6 +200,16 @@ tr.est td:first-child{background:#fffdf5}
     </div>
 
     <div class="selbar" id="selbar"></div>
+
+    <!-- 查询按钮与运行状态 -->
+    <div class="runbar" id="runbar">
+      <button class="btn primary" id="btnQuery">▶ 查询数据</button>
+      <div class="runstatus" id="runstatus">
+        <span class="dot" id="runDot"></span>
+        <span id="runTxt">点击「查询数据」开始加载所选股票的实时数据（估值 / 股价 / 财务）。</span>
+      </div>
+    </div>
+    <div class="stock-status" id="stockStatus"></div>
   </div>
 
   <!-- 全局时间控制 -->
@@ -230,15 +258,15 @@ tr.est td:first-child{background:#fffdf5}
   <div class="card pad">
     <div class="sec-head">
       <div><h2><span class="sec-num">3</span>财务数据对比</h2>
-        <p class="sub">过去 12 个季度真实值 + 未来 2 个季度预测值（虚线/浅色），港股无季报者用半年报口径</p></div>
+        <p class="sub">过去 20 个季度真实值 + 未来 2 个季度预测值（虚线/菱形）；支持 40+ 指标切换，数据来自 stockanalysis.com 海外财报库</p></div>
       <div class="controls" style="margin:0" id="finCtl">
         <span class="ctl-label">指标</span>
-        <div id="finMetricPills" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+        <div id="finMetricPills" style="display:flex;gap:5px;flex-wrap:wrap;max-width:1000px"></div>
       </div>
     </div>
     <div id="finChart" class="chart tall"></div>
     <div id="finTableWrap"></div>
-    <div class="note">历史为财报真实披露数字；预测来自 TradingView 一致预期（下一季度/半年度/年度共识），标注为「预测」。不同公司财年结束月份不同，横轴按各公司财季标签（如 2026Q3）对齐。无数据的期间留空。</div>
+    <div class="note">历史 20 季度为 stockanalysis.com 汇总的财报真实数字（收入/利润/现金流/资产负债/比率等 40+ 指标）；未来 2 季度预测来自 TradingView 一致预期（EPS/营收），标注「预测」。表中「—」表示该市场/公司无此指标披露（如 Meta 无存货、互联网公司无股息），按要求留空。横轴按报告期结束日对齐。</div>
   </div>
 
 </div>
