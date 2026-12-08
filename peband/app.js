@@ -461,7 +461,30 @@ function renderSkeleton() {
   $('#stockName').textContent = S.sym ? S.sym.code : '—';
   $('#stockSub').textContent = '拉取实时数据…';
   ['kpiPrice', 'kpiPe', 'kpiPePct', 'kpiPs', 'kpiPsPct'].forEach(id => { const e = $('#' + id); if (e) e.textContent = '—'; });
-  $('#tableBody').innerHTML = '<tr><td colspan="8" class="loading">拉取同业数据…</td></tr>';
+  const tb = $('#tableBody'); if (tb) tb.innerHTML = '<tr><td colspan="8" class="loading">拉取同业数据…</td></tr>';
+
+  // 清空所有数据展示区，避免查询新标的时残留上一只股票的内容造成误会
+  const clearChart = id => {
+    const el = $('#' + id);
+    if (!el) return;
+    const inst = (typeof echarts !== 'undefined') && echarts.getInstanceByDom(el);
+    if (inst) inst.clear();
+  };
+  clearChart('bandChart'); clearChart('revConsChart'); clearChart('frChart');
+  const bl = $('#bandLegend'); if (bl) bl.innerHTML = '';
+  const bt = $('#bandTitle'); if (bt) bt.textContent = '估值带';
+
+  const rt = $('#revisionTitle'); if (rt) rt.textContent = '分析师预期修正';
+  const rl = $('#revisionLegend'); if (rl) rl.innerHTML = '<span class="muted">正在加载分析师一致预期数据…</span>';
+  const rs = $('#revSummary'); if (rs) rs.innerHTML = '';
+  const rcons = $('#revConsCol'); if (rcons) rcons.textContent = '一致预期';
+  const rbody = $('#revBody'); if (rbody) rbody.innerHTML = '<tr><td colspan="7" class="loading">正在加载…</td></tr>';
+  const rhead = $('#revTableHead'); if (rhead) rhead.textContent = '一致预期大幅变动事件';
+  const rhint = $('#revTableHeadHint'); if (rhint) rhint.textContent = '（相对变动 ≥ ±3%；点「明细」查看逐条记录）';
+
+  const frb = $('#frBlock'); if (frb) frb.style.display = 'none';
+  const frs = $('#frSummary'); if (frs) frs.innerHTML = '';
+  const frleg = $('#frLegend'); if (frleg) frleg.innerHTML = '';
 }
 
 function renderDetail() {
@@ -563,21 +586,19 @@ function renderRevision(isIndex) {
     if (!rev) {
       summary.innerHTML = '';
     } else {
-      const b = rev.breadth;
-      const net = b.net;
-      const netTxt = net == null ? '—' : (net > 0 ? '净上调 ' : net < 0 ? '净下调 ' : '持平 ') + Math.round(Math.abs(net) * 100) + '%';
-      const netColor = net == null ? 'var(--ink)' : net > 0 ? 'var(--long)' : net < 0 ? 'var(--short)' : 'var(--ink)';
+      const b = rev.breadth || { up: 0, dn: 0 };
+      const netDiff = b.up - b.dn;   // 净家数：上调家数 − 下调家数比百分比更不易被小样本误导
+      const netTxt = netDiff === 0 ? '持平' : (netDiff > 0 ? '净上调 ' : '净下调 ') + Math.abs(netDiff) + ' 家';
+      const netColor = netDiff > 0 ? 'var(--long)' : netDiff < 0 ? 'var(--short)' : 'var(--ink)';
       const magTxt = rev.magnitude == null ? '—' : (rev.magnitude > 0 ? '+' : '') + rev.magnitude + '%';
       const magColor = rev.magnitude == null ? 'var(--ink)' : rev.magnitude > 0 ? 'var(--long)' : rev.magnitude < 0 ? 'var(--short)' : 'var(--ink)';
       const mName = revName(rev), mUnit = revUnit(rev);
-      const mTip = revMetric(rev) === 'target'
-        ? `当前一致目标价（取最近 ${REV_WINDOW_TIP} 家机构最新目标价均值），单位 ${mUnit}`
-        : `当前财年（FY${rev.fy}）一致预期每股收益，取最近 ${REV_WINDOW_TIP} 家机构最新预测均值`;
+      const wd = rev.windowDays || 120;
       summary.innerHTML = `
-        <div class="rev-kpi"><span class="k">${mName} <i class="tip" title="${mTip}">?</i></span><b>${fmt(rev.epsNow, 2)} ${mUnit}</b></div>
-        <div class="rev-kpi"><span class="k">修正广度 <i class="tip" title="最近 ${rev.windowDays} 天内，相对各自上一期预测，上调 / 下调的机构家数">?</i></span><b><span style="color:var(--long)">${b.up} 上调</span> / <span style="color:var(--short)">${b.dn} 下调</span></b></div>
+        <div class="rev-kpi"><span class="k">${mName}</span><b>${fmt(rev.epsNow, 2)} ${mUnit}</b></div>
+        <div class="rev-kpi"><span class="k">修正广度 <span class="muted" style="font-size:11px">近${wd}天</span></span><b><span style="color:var(--long)">${b.up} 上调</span> / <span style="color:var(--short)">${b.dn} 下调</span></b></div>
         <div class="rev-kpi"><span class="k">净修正方向</span><b style="color:${netColor}">${netTxt}</b></div>
-        <div class="rev-kpi"><span class="k">修正幅度 <i class="tip" title="最近 ${rev.windowDays} 天${mName}的变化百分比">?</i></span><b style="color:${magColor}">${magTxt}</b></div>
+        <div class="rev-kpi"><span class="k">修正幅度 <span class="muted" style="font-size:11px">近${wd}天${mName}</span></span><b style="color:${magColor}">${magTxt}</b></div>
         <div class="rev-kpi"><span class="k">大幅变动事件</span><b>${rev.events.length} 次</b></div>`;
     }
   }
@@ -862,10 +883,10 @@ function renderForeignRatings() {
     const implied = (px && tp.avg) ? (tp.avg / px - 1) * 100 : null;
     const ic = implied == null ? 'var(--ink)' : implied >= 0 ? 'var(--long)' : 'var(--short)';
     summary.innerHTML = `
-      <div class="rev-kpi"><span class="k">一致目标价 <i class="tip" title="全市场分析师目标价均值 / 中位数，原始币种 ${esc(fr.curr)}">?</i></span><b>${fmt(tp.avg, 2)} <span class="muted" style="font-size:11px">${esc(fr.curr)}</span></b></div>
+      <div class="rev-kpi"><span class="k">一致目标价 <span class="muted" style="font-size:11px">${esc(fr.curr)}</span></span><b>${fmt(tp.avg, 2)}</b></div>
       <div class="rev-kpi"><span class="k">目标价区间</span><b style="font-size:13px">${fmt(tp.low, 0)} – ${fmt(tp.high, 0)}</b></div>
-      <div class="rev-kpi"><span class="k">隐含空间 <i class="tip" title="一致目标价相对当前股价的涨跌幅">?</i></span><b style="color:${ic}">${implied == null ? '—' : (implied >= 0 ? '+' : '') + fmt(implied, 1) + '%'}</b></div>
-      <div class="rev-kpi"><span class="k">综合评级 <i class="tip" title="近 12 月评级分布：看多=(强力买入+买入)，看空=(卖出+强力卖出)">?</i></span><b>${rec ? esc(rec.consensus || '—') : '—'} <span class="muted" style="font-size:11px">${total}家</span></b></div>
+      <div class="rev-kpi"><span class="k">隐含空间</span><b style="color:${ic}">${implied == null ? '—' : (implied >= 0 ? '+' : '') + fmt(implied, 1) + '%'}</b></div>
+      <div class="rev-kpi"><span class="k">综合评级 <span class="muted" style="font-size:11px">近12月</span></span><b>${rec ? esc(rec.consensus || '—') : '—'} <span class="muted" style="font-size:11px">${total}家</span></b></div>
       <div class="rev-kpi"><span class="k">看多 / 看空</span><b><span style="color:var(--long)">${bull}</span> / <span style="color:var(--short)">${bear}</span>${bullPct == null ? '' : ` <span class="muted" style="font-size:11px">${bullPct}%</span>`}</b></div>`;
   }
 
@@ -1056,7 +1077,7 @@ function renderBandChart(isIndex, b) {
   ];
 
   // 分析师预期修正事件：映射到图内最近的交易日，用实心三角标在股价线上（不画竖直虚线）。
-  // 与投行调价的空心三角共用同一个「方向标注」开关（S.frMark）统一显示 / 关闭。
+  // 与投行调价的空心三角共用同一个「预期调整」开关（S.frMark）统一显示 / 关闭。
   const revPoints = [], revOnDate = {};
   if (S.frMark && S.rev && S.rev.events && S.rev.events.length && !isIndex) {
     const dateSet = dates; // 已按时间升序
@@ -1126,16 +1147,22 @@ function renderBandChart(isIndex, b) {
         if (evs) evs.forEach(e => {
           s += `<span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">分析师${e.dir === 'up' ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
         });
-        // 外资投行目标价调整（仅有明确前后值变化的行动）
+        // 外资投行目标价调整（仅有明确前后值变化的行动）——展示完整调整细节
         const frs = frOnDate[dates[i]];
         if (frs) {
           const cc = (S.fr && S.fr.curr) || '';
-          frs.slice(0, 6).forEach(a => {
+          frs.slice(0, 8).forEach(a => {
             const up = a.ptNow > a.ptOld;
+            const pct = a.ptOld > 0 ? ((a.ptNow / a.ptOld - 1) * 100) : null;
+            const chg = pct == null ? '' : ` ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
             const pt = `${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}`;
-            s += `<span style="color:${up ? '#a3322b' : '#17724d'}">投行调价 · ${esc(a.firm)} ${up ? '上调' : '下调'} ${pt} ${esc(cc)}</span><br/>`;
+            const action = a.action ? ` · ${esc(a.action)}` : '';
+            const rating = a.rating ? ` · ${esc(a.rating)}` : '';
+            const analyst = a.analyst ? `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">分析师 ${esc(a.analyst)}</span>` : '';
+            s += `<span style="color:${up ? '#a3322b' : '#17724d'}">△ 投行${up ? '上调' : '下调'}目标价 · ${esc(a.firm)}${action}${rating}<br/>`
+              + `<span style="margin-left:12px">${pt} ${esc(cc)}${chg}${analyst}</span></span><br/>`;
           });
-          if (frs.length > 6) s += `<span class="muted">… 另有 ${frs.length - 6} 家</span><br/>`;
+          if (frs.length > 8) s += `<span class="muted">… 另有 ${frs.length - 8} 家</span><br/>`;
         }
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {
