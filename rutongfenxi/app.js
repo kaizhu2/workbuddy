@@ -40,7 +40,9 @@
       data:groups[g].map(r=>[r.avg,r.amt,r.name,r.code]),
       symbolSize:v=>Math.max(8,Math.min(22,Math.log10(v[0]+1)*6)),
       itemStyle:{color:color[g],opacity:.82,borderColor:'#fff',borderWidth:.5},
-      emphasis:{focus:'series'}
+      emphasis:{focus:'series',scale:1.3,label:{show:true,formatter:p=>p.data[2],position:'top',fontSize:10,fontWeight:'bold',color:'#101418'}},
+      animationDelay:idx=>idx*8,
+      animationEasing:'elasticOut'
     }));
     chart.setOption({
       tooltip:{trigger:'item',formatter:p=>`<b>${p.data[2]} (${p.data[3]})</b><br>12月均市值: ${fmt(p.data[0])}亿<br>成交额: ${fmt(p.data[1],3)}亿`},
@@ -50,7 +52,7 @@
         axisLabel:{fontSize:9,color:'#6b7580',formatter:v=>v},splitLine:{lineStyle:{color:'#eef1f4'}},axisLine:{lineStyle:{color:'#e3e6ea'}}},
       yAxis:{type:'log',name:'成交额(亿)',min:.0005,max:2,axisLabel:{fontSize:9,color:'#6b7580',formatter:v=>v},splitLine:{lineStyle:{color:'#eef1f4'}}},
       series,
-      graphic:[{type:'line',shape:{x1:0,y1:0,x2:0,y2:0},silent:true}]
+      animation:true,animationDuration:900,animationEasing:'cubicOut'
     });
     // 门槛线
     chart.setOption({series:series.concat([
@@ -226,8 +228,16 @@
     const markLines=evs.map(e=>({
       xAxis:e.date,
       lineStyle:{color:e.type==='纳入'?UP:DOWN,type:'dashed',width:1.5},
-      label:{formatter:`${e.type}\n${e.date.slice(0,7)}`,fontSize:10,color:e.type==='纳入'?UP:DOWN,position:'insideEndTop'}
+      label:{formatter:`${e.type==='纳入'?'⬆入通':'⬇剔除'}\n${e.date.slice(0,7)}`,fontSize:10,fontWeight:'bold',color:e.type==='纳入'?UP:DOWN,position:'insideEndTop',backgroundColor:'rgba(255,255,255,.85)',padding:[3,5],borderRadius:3}
     }));
+    // 事件点在价格线上的标记
+    const evtPoints=evs.map(e=>{
+      let idx=dates.indexOf(e.date);
+      if(idx<0){ // 找最近交易日
+        for(let i=0;i<dates.length;i++){if(dates[i]>=e.date){idx=i;break;}}
+      }
+      return idx>=0?{coord:[idx,closes[idx]],value:e.type==='纳入'?'入':'出',itemStyle:{color:e.type==='纳入'?UP:DOWN}}:null;
+    }).filter(Boolean);
     const out=$('skOut');
     const meta=`<div class="stock-meta"><span><b>${name}</b> (${code})</span><span>数据区间 <b>${dates[0]}</b> ~ <b>${dates[dates.length-1]}</b></span><span>共 <b>${kl.length}</b> 个交易日</span><span>事件 <b>${evs.length}</b> 个</span></div>`;
     out.innerHTML=meta+'<div id="stockChart" class="stock-chart"></div>';
@@ -255,7 +265,8 @@
       series:[
         {name:'收盘价',type:'line',data:closes,xAxisIndex:0,yAxisIndex:0,showSymbol:false,smooth:true,
           lineStyle:{color:BLUE,width:1.8},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(43,95,138,.22)'},{offset:1,color:'rgba(43,95,138,0)'}])},
-          markLine:{silent:true,symbol:'none',data:markLines}},
+          markLine:{silent:true,symbol:'none',data:markLines},
+          markPoint:{symbol:'circle',symbolSize:26,data:evtPoints,label:{fontSize:10,color:'#fff',fontWeight:'bold'},tooltip:{show:false}}},
         {name:'成交量',type:'bar',data:volData,xAxisIndex:1,yAxisIndex:1}
       ]
     };
