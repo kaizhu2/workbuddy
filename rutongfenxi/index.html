@@ -17,8 +17,7 @@
       <a href="#core" class="on">总览</a>
       <a href="#lookup">个股查询</a>
       <a href="#screen">市值测算</a>
-      <a href="#timeline">调整历史</a>
-      <a href="#forecast">未来展望</a>
+      <a href="#timeline">调整时间表</a>
     </nav>
     <div class="asof">
       <span class="upd-stamp">数据截止 <b id="asof">—</b></span>
@@ -65,6 +64,20 @@
       <div id="skOut" class="sk-out"><div class="empty">输入代码或点击上方快捷标的，生成该股 5 年股价与成交量走势图（首次加载行情数据约需数秒）。</div></div>
       <p class="note-sm">数据说明：价格为前复权收盘价，成交量单位为股；近一年为日线、更早为周线（周收盘价 / 周成交量合计）。个别标的因拆股、并股或数据源口径差异，长周期走势可能存在跳空。</p>
     </div>
+
+    <!-- 整体入通/剔除前后走势 -->
+    <div class="panel pad" style="margin-top:16px">
+      <div class="ptitle">整体入通 / 剔除前后走势（事件研究法）</div>
+      <p class="psub">以事件日为 0 点，展示前后 <b>30 / 60 个交易日</b>的等权重平均累计涨跌幅。入通可按类型切换分类查看。</p>
+      <div class="curve-tabs" id="curveTabs">
+        <button class="ctab on" data-curve="allin">全部入通</button>
+        <button class="ctab" data-curve="ipo">IPO新股入通</button>
+        <button class="ctab" data-curve="old">老股-市值上涨纳入</button>
+        <button class="ctab" data-curve="exit">剔除</button>
+      </div>
+      <div class="curve-meta" id="curveMeta"></div>
+      <div id="curveChart" class="chart-box curve-chart"></div>
+    </div>
   </section>
 
   <!-- 市值测算 -->
@@ -93,17 +106,18 @@
     </div>
   </section>
 
-  <!-- 调整历史 -->
+  <!-- 调整历史 + 未来时间表 -->
   <section id="timeline">
-    <div class="sh"><span class="en">03 / Adjustment History</span><h2>港股通调整批次时间表</h2><div class="line"></div></div>
-    <p class="sub">依据交易所公告及权威媒体整理，<b>已剔除 ETF 数据及改名反复调整等噪音</b>。绿色=纳入批次，蓝色=临时调整。</p>
-    <div class="panel pad"><div id="tblTimeline" class="tblwrap"></div></div>
-  </section>
+    <div class="sh"><span class="en">03 / Adjustment History & Outlook</span><h2>港股通调整批次时间表</h2><div class="line"></div></div>
+    <p class="sub">按<b>生效日倒序</b>排列，点击批次可展开<b>完整调入 / 调出名单</b>。依据交易所公告及权威媒体整理，已剔除 ETF 数据及改名等噪音。绿色=定期检讨，蓝色=临时调整，紫色=未来窗口。</p>
 
-  <!-- 未来展望 -->
-  <section id="forecast">
-    <div class="sh"><span class="en">04 / Outlook</span><h2>未来半年入通展望</h2><div class="line"></div></div>
-    <div class="panel pad" id="forecastBox"></div>
+    <!-- 未来可确定的时间表 -->
+    <div class="future-hd"><span class="en">FORWARD LOOKING · 按现行规则可确定的窗口</span></div>
+    <div class="future-grid" id="futureGrid"></div>
+
+    <!-- 历史批次 -->
+    <div class="future-hd" style="margin-top:22px"><span class="en">HISTORICAL · 历史调整批次（点击展开名单）</span></div>
+    <div class="timeline-list" id="timelineList"></div>
   </section>
 
   <div class="disclaimer">本报告基于公开数据整理测算，仅供研究参考，不构成投资建议。数据来源：上交所、深交所、恒生指数公司、东方财富。</div>
