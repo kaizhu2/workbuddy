@@ -198,20 +198,71 @@
       '</ul>';
   }
 
+  /* GICS 一级行业 · 本季度变动归因：市值变动 = 增持效应(净交易) + 价格效应(股价涨跌)
+     方法：个股 价格效应 = 上季重仓市值 × (P_L/P_P − 1)；增持效应 = 市值变动 − 价格效应。
+     新建仓(P=0)价格效应记 0、清仓(L=0)以 −上季市值×收益率计入价格效应后残差归增持。
+     缺失任季价格的标的不计入（无法归因），在副标题标注覆盖率。 */
+  var attrMode = 'abs';
   function renderIndChart() {
     if (!$('indChart')) return;
-    var rows = Object.keys(AGG.gics).map(function (g) {
-      return { g: g, dv: ((AGG.gics[g].q[L] || {}).v || 0) - ((AGG.gics[g].q[P] || {}).v || 0) };
-    }).sort(function (a, b) { return a.dv - b.dv; });
-    mk('indChart', {
-      grid: { left: 78, right: 18, top: 8, bottom: 22 },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: function (p) { return p[0].name + '<br/>季度变动 <b>' + sgn(yi(p[0].value), 2) + ' 亿元</b>'; } },
-      xAxis: Object.assign({ type: 'value', name: '亿元' }, AX),
-      yAxis: Object.assign({ type: 'category', data: rows.map(function (r) { return r.g; }) }, AX, { axisLabel: { color: C.ink2, fontSize: 11 }, splitLine: { show: false } }),
-      series: [{ type: 'bar', data: rows.map(function (r) {
-        return { value: +yi(r.dv).toFixed(2), itemStyle: { color: r.dv > 0 ? C.up : C.down, borderRadius: r.dv > 0 ? [0, 3, 3, 0] : [3, 0, 0, 3] } };
-      }), barMaxWidth: 15, label: { show: true, position: 'right', fontSize: 10, color: C.ink3, formatter: function (p) { return sgn(p.value, 1); } } }]
+    var AT = {}, noPx = 0, noPxV = 0, coveredV = 0;
+    Object.keys(AGG.stocks).forEach(function (c) {
+      var s = AGG.stocks[c];
+      var v1 = (s.q[L] || {}).v || 0, v0 = (s.q[P] || {}).v || 0, dv = v1 - v0;
+      if (!v0 && !v1) return;
+      var sm = D.stocks[c] || {};
+      var p1 = (sm.p || {})[L], p0 = (sm.p || {})[P];
+      if (!(p1 > 0 && p0 > 0)) { noPx++; noPxV += Math.abs(dv); return; }
+      var pE = v0 * (p1 / p0 - 1);
+      var sE = dv - pE;
+      var g = s.gics || '其他';
+      var o = AT[g] || (AT[g] = { g: g, dv: 0, pE: 0, sE: 0, n: 0 });
+      o.dv += dv; o.pE += pE; o.sE += sE; o.n++; coveredV += Math.abs(dv);
     });
+    var rows = Object.keys(AT).map(function (k) { return AT[k]; })
+      .sort(function (a, b) { return Math.abs(b.dv) - Math.abs(a.dv); });
+    // 副标题标注归因覆盖
+    var psub = $('indChart').parentNode.querySelector('.psub');
+    if (psub) psub.innerHTML = '市值变动拆为 <b>增持效应</b>（基金净买入 / 净卖出）与 <b>价格效应</b>（股价涨跌），悬停查看行业明细 · 已归因 ' + (coveredV / (coveredV + noPxV) * 100 || 0).toFixed(0) + '% 市值';
+    var ch = chartMap.indChart || echarts.init($('indChart'), null, { renderer: 'canvas' });
+    chartMap.indChart = ch;
+    function draw() {
+      var S = rows.map(function (r) { return +yi(r.sE).toFixed(2); });
+      var PE = rows.map(function (r) { return +yi(r.pE).toFixed(2); });
+      if (attrMode === 'pct') {
+        S = rows.map(function (r) { return r.dv ? +(r.sE / Math.abs(r.dv) * 100).toFixed(1) : 0; });
+        PE = rows.map(function (r) { return r.dv ? +(r.pE / Math.abs(r.dv) * 100).toFixed(1) : 0; });
+      }
+      ch.setOption({
+        animation: false,
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, textStyle: { fontSize: 11 }, formatter: function (ps) {
+          var r = rows[ps[0].dataIndex];
+          var lines = [r.g + '（' + r.n + ' 只重仓股）', '市值变动 <b>' + sgn(yi(r.dv), 1) + ' 亿元</b>'];
+          ps.forEach(function (p) { lines.push(p.seriesName + ' <b>' + sgn(p.value, 1) + (attrMode === 'pct' ? '%' : ' 亿元') + '</b>'); });
+          return lines.join('<br/>');
+        } },
+        legend: { top: 0, textStyle: { color: C.ink2, fontSize: 11 } },
+        grid: { left: 8, right: 24, top: 30, bottom: 22, containLabel: true },
+        xAxis: Object.assign({ type: 'value' }, AX),
+        yAxis: Object.assign({ type: 'category', data: rows.map(function (r) { return r.g; }) }, AX,
+          { axisLabel: { color: C.ink2, fontSize: 11, width: 120, overflow: 'truncate' }, splitLine: { show: false } }),
+        series: [
+          { name: '增持效应', type: 'bar', stack: 'a', data: S, barMaxWidth: 22, itemStyle: { color: C.blue } },
+          { name: '价格效应', type: 'bar', stack: 'a', data: PE, barMaxWidth: 22, itemStyle: { color: C.gold } }
+        ]
+      }, true);
+    }
+    draw();
+    var seg = $('attrMode');
+    if (seg && !seg._bound) {
+      seg._bound = 1;
+      seg.addEventListener('click', function (e) {
+        var t = e.target.closest('.chip'); if (!t) return;
+        attrMode = t.dataset.m;
+        this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === t); });
+        draw();
+      });
+    }
   }
 
   /* GICS 一级行业 · 本季度变动归因（13F 风格横向条形图） */

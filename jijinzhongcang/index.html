@@ -52,17 +52,24 @@
     <p class="sub">对样本基金的重仓市值按 GICS 一级分类与个股汇总，比较最新季度相对上一季度的变化。<b class="up">红色＝加仓</b>、<b class="down">绿色＝减仓</b>（A 股习惯配色）。</p>
     <div class="panel pad prose" id="narrative">正在汇总…</div>
 
-    <div class="grid2" style="margin-top:16px">
-      <div class="panel pad">
-        <p class="ptitle">GICS 一级行业 · 重仓市值季度变动</p>
-        <p class="psub">单位：亿元；正值为加仓，负值为减仓</p>
-        <div id="indChart" class="chart sm"></div>
+    <div class="panel pad" style="margin-top:16px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div>
+          <p class="ptitle" style="margin:0">GICS 一级行业 · 本季度变动归因</p>
+          <p class="psub">市值变动拆为 <b>增持效应</b>（基金净买入 / 净卖出）与 <b>价格效应</b>（股价涨跌），悬停查看行业明细</p>
+        </div>
+        <div class="chips" style="margin:0" id="attrMode">
+          <span class="chip on" data-m="abs">金额 亿元</span>
+          <span class="chip" data-m="pct">100% 占比</span>
+        </div>
       </div>
-      <div class="panel pad">
-        <p class="ptitle">行业持仓占比 · 最新季度</p>
-        <p class="psub">按 <span class="num">—</span> 重仓市值计算，悬停查看亿元与占比</p>
-        <div id="gicsPie" class="chart sm"></div>
-      </div>
+      <div id="indChart" class="chart" style="height:400px"></div>
+    </div>
+
+    <div class="panel pad" style="margin-top:16px">
+      <p class="ptitle">行业持仓占比 · 最新季度</p>
+      <p class="psub">按 <span class="num">—</span> 重仓市值计算，悬停查看亿元与占比</p>
+      <div id="gicsPie" class="chart sm"></div>
     </div>
 
     <div class="panel pad" style="margin-top:16px">
