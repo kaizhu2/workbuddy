@@ -19,7 +19,7 @@ function loadUI() {
 function saveUI() {
   try {
     localStorage.setItem(UI_KEY, JSON.stringify({
-      rs: S.rs, re: S.re, sigma: S.sigma, metric: S.metric, freq: S.freq, revMark: S.revMark, symbol: S.sym && S.sym.code,
+      rs: S.rs, re: S.re, sigma: S.sigma, metric: S.metric, freq: S.freq, revMark: S.revMark, frMark: S.frMark, symbol: S.sym && S.sym.code,
     }));
   } catch (e) { /* 配额满就算了 */ }
 }
@@ -38,6 +38,7 @@ const S = {
   eps: null,
   rev: null,          // 分析师预期修正（研报一致预期 EPS + 修正事件）
   revMark: true,      // 是否在主图股价线上标注修正事件
+  frMark: true,       // 是否在主图标注外资投行目标价调整时间
   fr: null,           // 海外投行评级/目标价（服务端抓取静态 JSON，仅美股）
   peers: null,
   peerLive: null,
@@ -93,6 +94,7 @@ async function init() {
   if (ui.metric && METRIC[ui.metric]) S.metric = ui.metric;
   if (ui.freq === 'w' || ui.freq === 'd') S.freq = ui.freq;
   if (typeof ui.revMark === 'boolean') S.revMark = ui.revMark;
+  if (typeof ui.frMark === 'boolean') S.frMark = ui.frMark;
 
   bindUI();
   renderChips();
@@ -156,6 +158,15 @@ function bindUI() {
     };
   }
 
+  const fm = $('#frMarkToggle');
+  if (fm) {
+    fm.checked = S.frMark;
+    fm.onchange = () => {
+      S.frMark = fm.checked; saveUI();
+      renderBandChart(!!(S.sym && S.sym.kind === 'index'), activeBand());
+    };
+  }
+
   $$('#freqTabs button').forEach(b => b.onclick = () => {
     if (S.freq === b.dataset.freq) return;
     S.freq = b.dataset.freq;
@@ -201,6 +212,7 @@ function syncTabs() {
   $$('#freqTabs button').forEach(b => b.classList.toggle('on', b.dataset.freq === S.freq));
   const sig = $('#sigmaToggle'); if (sig) sig.checked = S.sigma;
   const rm = $('#revMarkToggle'); if (rm) rm.checked = S.revMark;
+  const fm = $('#frMarkToggle'); if (fm) fm.checked = S.frMark;
 }
 
 /** 滑块 <-> 百分比同步，并刷新轨道填充与日期文字 */
@@ -671,13 +683,17 @@ function renderRevisionTable(rev) {
     const leaders = (e.details || []).slice().sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 3)
       .map(d => `${esc(d.org)}${d.delta > 0 ? '+' : ''}${d.delta}%`).join('、');
     const more = (e.details || []).length > 3 ? ' 等' : '';
+    const srcs = e.sources || [];
+    const srcTag = srcs.length
+      ? `<span class="rev-src ${srcs.length > 1 ? 'both' : (srcs[0] === '外资' ? 'fr' : 'em')}" title="数据来源：${esc(srcs.join(' + '))}">${srcs.length > 1 ? '东财+外资' : esc(srcs[0])}</span> `
+      : '';
     return `<tr class="rev-row" data-i="${rev.events.length - 1 - i}">
       <td class="num">${e.date}</td>
       <td><span class="rev-dir ${up ? 'up' : 'down'}">${up ? '▲ 上调' : '▼ 下调'}</span></td>
       <td class="num" style="color:${color};font-weight:600">${sign}${Math.abs(e.mag)}%</td>
       <td class="num"><span style="color:var(--long)">${e.up}</span> / <span style="color:var(--short)">${e.dn}</span> <span class="muted">(${e.orgs}家)</span></td>
       <td class="num">${fmt(e.before, 2)} → ${fmt(e.after, 2)}</td>
-      <td class="rev-lead" title="${esc(leaders)}">${esc(leaders)}${more}</td>
+      <td class="rev-lead" title="${esc(leaders)}">${srcTag}${esc(leaders)}${more}</td>
       <td class="num"><button class="rev-detail-btn" data-i="${rev.events.length - 1 - i}">明细</button></td>
     </tr>`;
   }).join('');
@@ -934,9 +950,16 @@ function renderBandLegend(isIndex, b) {
   const consTxt = (!isIndex && S.meta && S.meta.consensus)
     ? ` <span style="color:#a3322b" title="东财无该股财报：估值分母为当前 TradingView 一致预期的近似值，历史带只反映价格变化、不含财报台阶">共识近似</span>`
     : '';
+  const frTxt = (!isIndex && S.frMark && S.fr && S.fr.actions && S.fr.actions.some(a => a.ptNow > 0))
+    ? ` <span style="color:#5b6ebe" title="外资投行目标价调整的时间，用蓝色虚线标在股价线上">● 投行调价</span>`
+    : '';
+  const revTxt = (!isIndex && S.revMark && S.rev && S.rev.events && S.rev.events.length)
+    ? ` <span title="一致预期大幅变动事件，红/绿三角标注">▲ 预期修正</span>`
+    : '';
   box.innerHTML = `
     <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
     ${isIndex ? '' : '<span><i style="background:#2b5f8a"></i>股价（左轴）</span>'}
+    ${revTxt}${frTxt}
     <span>P90 ${fmtM(b.bands.p90)}${u}</span><span>P75 ${fmtM(b.bands.p75)}${u}</span>
     <span>P50 ${fmtM(b.bands.p50)}${u}</span><span>P25 ${fmtM(b.bands.p25)}${u}</span>
     <span>P10 ${fmtM(b.bands.p10)}${u}</span>
@@ -1040,6 +1063,39 @@ function renderBandChart(isIndex, b) {
     });
   }
 
+  // 外资投行目标价调整时间：映射到图内最近交易日，用蓝色细虚线 + 圆点标在股价线上。
+  // 与修正事件（红/绿三角）区分：这里标的是「某投行在某天调整了目标价」这一动作本身。
+  const frLines = [], frPoints = [], frOnDate = {};
+  if (S.frMark && S.fr && S.fr.actions && S.fr.actions.length && !isIndex) {
+    const dateSet = dates;
+    const seen = new Set(); // 同一天只画一条线，明细在 tooltip 汇总
+    S.fr.actions.forEach(a => {
+      if (!(a.ptNow > 0)) return;              // 无目标价的纯评级行动不标
+      const date = String(a.date || '').slice(0, 10);
+      let idx = -1;
+      for (let i = dateSet.length - 1; i >= 0; i--) {
+        if (dateSet[i] <= date) { idx = i; break; }
+      }
+      if (idx < 0 || idx >= dateSet.length) return;
+      const d = dateSet[idx];
+      (frOnDate[d] || (frOnDate[d] = [])).push(a);
+      if (seen.has(d)) return;
+      seen.add(d);
+      frLines.push({
+        xAxis: d,
+        lineStyle: { color: 'rgba(91,110,190,.45)', width: 0.9, type: 'dashed' },
+        label: {
+          show: true, formatter: '投行调价',
+          position: 'insideStartTop', color: '#5b6ebe', fontSize: 8,
+        },
+      });
+      frPoints.push({
+        value: [d, price[idx]], symbol: 'circle', symbolSize: 6,
+        itemStyle: { color: '#5b6ebe', borderColor: '#fff', borderWidth: 1 },
+      });
+    });
+  }
+
   S.bandChart.setOption({
     animation: false,
     grid: { left: 58, right: 62, top: 30, bottom: 34 },
@@ -1061,6 +1117,17 @@ function renderBandChart(isIndex, b) {
         if (evs) evs.forEach(e => {
           s += `<span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">分析师${e.dir === 'up' ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
         });
+        // 外资投行目标价调整
+        const frs = frOnDate[dates[i]];
+        if (frs) {
+          const cc = (S.fr && S.fr.curr) || '';
+          frs.slice(0, 6).forEach(a => {
+            const pt = (a.ptOld != null && a.ptNow != null)
+              ? `${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}` : (a.ptNow != null ? fmt(a.ptNow, 0) : '');
+            s += `<span style="color:#5b6ebe">投行调价 · ${esc(a.firm)} ${esc(a.action || '')}${pt ? ' · ' + pt + ' ' + esc(cc) : ''}</span><br/>`;
+          });
+          if (frs.length > 6) s += `<span style="color:#5b6ebe">… 另有 ${frs.length - 6} 家</span><br/>`;
+        }
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {
           const atLast = i === dates.length - 1;
@@ -1129,8 +1196,8 @@ function renderBandChart(isIndex, b) {
         name: '股价', type: 'line', symbol: 'none', smooth: true, yAxisIndex: 0, data: price, z: 4,
         lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 },
         areaStyle: isIndex ? undefined : { color: 'rgba(43,95,138,.05)' },
-        markPoint: revPoints.length ? { data: revPoints, silent: true } : undefined,
-        markLine: revLines.length ? { silent: true, symbol: 'none', data: revLines } : undefined,
+        markPoint: (revPoints.length || frPoints.length) ? { data: revPoints.concat(frPoints), silent: true } : undefined,
+        markLine: (revLines.length || frLines.length) ? { silent: true, symbol: 'none', data: revLines.concat(frLines) } : undefined,
       },
       {
         name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,

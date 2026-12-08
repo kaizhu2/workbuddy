@@ -1126,13 +1126,15 @@ const Live = (() => {
   /**
    * 分析师预期修正总入口。
    *  A 股：逐篇研报的机构 EPS 预测（reportapi）
-   *  港股/美股：东财机构评级行动里的目标价（研报 EPS 预测接口不覆盖这两个市场），
-   *             用目标价一致预期代替 EPS 一致预期，事件/广度/幅度算法完全一致。
+   *  美股：外资投行一致目标价（stockanalysis.com，不再用东财）
+   *  港股：东财机构评级行动目标价 + 外资投行一致目标价，两者综合变动合并
+   *  （研报 EPS 预测接口不覆盖港美股，用目标价一致预期代替 EPS 一致预期）。
    */
   async function revisions(sym, opt) {
     if (!sym || sym.kind === 'index') return null;
     if (sym.mkt === 'A') return revisionsA(sym);
-    if (sym.mkt === 'HK' || sym.mkt === 'US') return revisionsRating(sym, opt && opt.q);
+    if (sym.mkt === 'US') return revisionsForeign(sym);
+    if (sym.mkt === 'HK') return revisionsHK(sym, opt && opt.q);
     return null;
   }
 
@@ -1262,6 +1264,164 @@ const Live = (() => {
     r.unit = cache.unit || 'USD';
     r.source = cache.source || '';
     return r;
+  }
+
+  /* ---- 外资投行 + 东财 综合修正（美股仅外资；港股两者合并） ---- */
+
+  /** 外资评级行动 → 逐机构预测点 {date, org, eps, rating, title, delta, prev, src} */
+  function foreignPoints(fr) {
+    const out = [];
+    for (const a of ((fr && fr.actions) || [])) {
+      const eps = parseFloat(a.ptNow);
+      const date = String(a.date || '').slice(0, 10);
+      if (!(eps > 0) || !date) continue;
+      const prev = parseFloat(a.ptOld);
+      const org = a.firm || '';
+      const rating = a.rating || '';
+      const title = `${a.action || ''} ${rating} · 目标价 ${prev > 0 ? prev + '→' : ''}${eps}`.trim();
+      out.push({
+        date, org, eps, rating, title,
+        delta: prev > 0 ? +((eps / prev - 1) * 100).toFixed(1) : null,
+        prev: prev > 0 ? prev : null, src: '外资',
+      });
+    }
+    return out;
+  }
+
+  /** 东财评级行动 rows → 逐机构预测点（最近 cut 之后、有目标价的） */
+  function ratingPoints(rows, cut) {
+    const arr = [];
+    for (const r of (rows || [])) {
+      const date = String(r.PUBLISH_DATE || '').slice(0, 10);
+      const day = revDay(date);
+      if (day == null || day * 864e5 < cut) continue;
+      const eps = parseFloat(r.TARGET_PRICE);
+      if (!(eps > 0)) continue;
+      const org = r.ORG_NAME || r.ORG_CODE || '';
+      const rating = r.RATING_NAME || '';
+      const pre = parseFloat(r.PRE_TARGET_PRICE);
+      const chg = r.TARGET_PRICE_CHANGE || '';
+      const title = [rating, chg ? `目标价 ${pre > 0 ? pre + '→' : ''}${eps}（${chg}）` : `目标价 ${eps}`].filter(Boolean).join(' · ');
+      arr.push({
+        date, org, eps, rating, title,
+        delta: pre > 0 ? +((eps / pre - 1) * 100).toFixed(1) : null,
+        prev: pre > 0 ? pre : null, src: '东财',
+      });
+    }
+    return arr;
+  }
+
+  /** 一致目标价序列 → 修正事件（外资动作历史短时的兜底：用月度一致预期变动推导） */
+  function eventsFromSeries(series, fp, arr, unit, sourceLabel, cache) {
+    if (!series || series.length < 2) return null;
+    const events = [];
+    let lastEventDay = null;
+    const dirCount = pts => {
+      let up = 0, dn = 0;
+      for (const p of (pts || [])) {
+        if (p.prev > 0 && p.eps > 0) {
+          if (p.eps > p.prev * 1.004) up++; else if (p.eps < p.prev * 0.996) dn++;
+        }
+      }
+      return { up, dn };
+    };
+    for (let i = 1; i < series.length; i++) {
+      const prev = series[i - 1], cur = series[i];
+      const before = prev.eps, after = cur.eps;
+      if (!(before > 0) || !(after > 0)) continue;
+      const mag = after / before - 1;
+      if (Math.abs(mag) < REV_THRESHOLD) continue;
+      if (lastEventDay != null && revDay(cur.date) - revDay(lastEventDay) < REV_COOLDOWN) continue;
+      const near = (arr || []).filter(p => Math.abs(revDay(p.date) - revDay(cur.date)) <= 45);
+      const dc = dirCount(near);
+      const details = near.map(p => ({
+        org: p.org, rating: p.rating, title: p.title, date: p.date,
+        eps: p.eps, delta: p.delta, prev: p.prev, src: p.src,
+      }));
+      events.push({
+        date: cur.date, dir: mag > 0 ? 'up' : 'down', mag: +(mag * 100).toFixed(1),
+        up: dc.up, dn: dc.dn, orgs: new Set(near.map(p => p.org).filter(Boolean)).size,
+        before: +before.toFixed(4), after: +after.toFixed(4), details, sources: ['外资'],
+      });
+      lastEventDay = cur.date;
+    }
+    const epsNow = series[series.length - 1].eps;
+    const bd = dirCount(fp);
+    const total = bd.up + bd.dn;
+    return {
+      ok: true, fy: null, n: series.length, nReports: (fp || []).length,
+      updated: cache && cache.updated,
+      metric: 'target', unit, source: sourceLabel,
+      series, events,
+      breadth: { up: bd.up, dn: bd.dn, total, net: total ? +((bd.up - bd.dn) / total).toFixed(3) : null },
+      magnitude: series.length >= 2 ? +((series[series.length - 1].eps / series[series.length - 2].eps - 1) * 100).toFixed(1) : null,
+      epsNow: +epsNow.toFixed(4), windowDays: REV_BREADTH_DAYS,
+      first: series[0].date, last: series[series.length - 1].date,
+      sources: ['外资'],
+    };
+  }
+
+  /**
+   * 综合修正：外资 actions（+ 港股东财目标价点）合并成预测点数组，
+   * 一致预期序列用外资 tpSeries（月度一致目标价）。
+   * 预测点 >=10 时用 shapeReport 综合算事件；否则用 tpSeries 月度变动推导。
+   */
+  function shapeExternal(fr, emPoints, unit, sourceLabel, cache) {
+    const fp = foreignPoints(fr);
+    const arr = (emPoints || []).concat(fp).sort((a, b) => a.date.localeCompare(b.date));
+    const tpSeries = (fr.tpSeries || []).map(p => ({ date: String(p.date).slice(0, 10), eps: p.v }));
+    let base = null;
+    if (arr.length >= 10) {
+      base = shapeReport({ arr, fy: null, nReports: arr.length, updated: cache && cache.updated, metric: 'target', unit, source: sourceLabel });
+      if (base) { base.fy = null; base.metric = 'target'; base.unit = unit; base.source = sourceLabel; }
+    }
+    if (!base) base = eventsFromSeries(tpSeries, fp, arr, unit, sourceLabel, cache);
+    if (!base) return null;
+    // 给事件标注来源（东财 / 外资 / 两者）
+    if (base.events && arr.length) {
+      base.events.forEach(e => {
+        const near = arr.filter(p => Math.abs(revDay(p.date) - revDay(e.date)) <= REV_WAVE_DAYS);
+        const ss = Array.from(new Set(near.map(p => p.src).filter(Boolean)));
+        e.sources = ss.length ? ss : (base.sources || ['综合']);
+      });
+    }
+    base.frSeries = tpSeries;
+    base.frActions = fr.actions || [];
+    base.tp = fr.tp || {};
+    base.mkt = fr.mkt || null;
+    base.frUpdated = fr.updated || null;
+    if ((!base.series || !base.series.length) && tpSeries.length) base.series = tpSeries;
+    return base;
+  }
+
+  /** 美股：只用外资投行数据（stockanalysis.com），不再走东财 */
+  async function revisionsForeign(sym) {
+    const fr = await foreignRatings(sym).catch(() => null);
+    if (!fr) return null;
+    if (!(fr.tpSeries || []).length && !(fr.actions || []).length) return null;
+    return shapeExternal(fr, [], fr.curr || 'USD', '外资投行 · stockanalysis.com 一致目标价', null);
+  }
+
+  /** 港股：东财机构评级目标价 + 外资投行一致目标价，两者综合变动 */
+  async function revisionsHK(sym, q) {
+    const key = `pb.k5.revR.${sym.code}`;
+    const hit = readLS(key, TTL.rev);
+    const fr = await foreignRatings(sym).catch(() => null);
+    const rows = await ratingPages(sym, q).catch(() => []);
+    const cut = Date.now() - 4 * 365.25 * 864e5;
+    const emPoints = ratingPoints(rows, cut);
+    let r = null;
+    if (fr || emPoints.length >= 10) {
+      r = shapeExternal(fr || { tpSeries: [], actions: [], tp: {} }, emPoints, 'HKD',
+        '东方财富港股评级 + 外资投行(stockanalysis.com) 一致目标价', { updated: Date.now() });
+    }
+    if (r) {
+      writeLS(key, { arr: emPoints.concat(foreignPoints(fr)), nReports: rows.length, updated: Date.now(), metric: 'target', unit: 'HKD' });
+      return r;
+    }
+    // 东财不足且无外资：退化到旧缓存
+    if (hit && hit.arr) return shapeRating(hit);
+    return null;
   }
 
   /** 由预测点数组计算一致预期序列、修正事件、广度与幅度 */
