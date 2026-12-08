@@ -26,15 +26,15 @@
     $('asof').textContent = D.asof;
     const t=D.threshold, k=D.kpi;
     const cards=[
-      {k:'纳入门槛（规则 / 研报参考）',v:`${t.entry_rule} / ${t.entry_dyn}亿`,s:'港元 · 12月均市值',c:''},
-      {k:'剔除门槛（规则 / 研报参考）',v:`${t.exit_rule} / ${t.exit_dyn}亿`,s:'港元 · 缓冲机制',c:''},
+      {k:'纳入门槛（规则 / 实算）',v:`${t.entry_rule} / ${t.entry_dyn}亿`,s:'港元 · 12月均市值',c:''},
+      {k:'剔除门槛（规则 / 实算）',v:`${t.exit_rule} / ${t.exit_dyn}亿`,s:'港元 · 缓冲机制',c:''},
       {k:'市值达标候选',v:k.n_entry,s:'12月均市值≥'+D.threshold.entry_dyn+'亿',c:'hl'},
       {k:'市值接近候选',v:k.n_near,s:D.threshold.entry_rule+'-'+D.threshold.entry_dyn+'亿 · 需观察',c:''},
       {k:'IPO入通前 / 后',v:`${k.ipo_pre>0?'+':''}${k.ipo_pre}% / ${k.ipo_post}%`,s:`前30日 / 后60日 · ${k.ipo_n}只`,c:'gn'},
       {k:'剔除后60日',v:`${k.exit_post>0?'+':''}${k.exit_post}%`,s:'平均涨跌幅',c:'gn'},
     ];
     $('kpis').innerHTML = cards.map(c=>`<div class="kpi ${c.c}"><div class="k">${c.k}</div><div class="v">${c.v}</div><div class="s">${c.s}</div></div>`).join('');
-    $('keyFind').innerHTML = `<b>关键发现：</b>① 规则下限纳入50亿/调出40亿，但页面暂列2026年3月检讨的第三方历史参考门槛约<b class="up">${t.entry_dyn}亿/${t.exit_dyn}亿</b>；A+H股不受40亿调出限制，W股首次纳入需183日日均≥200亿+成交≥60亿。② 2024年8月新规将市值计算改为「每日市值均值」，堵住月末突击。③ IPO新股入通前30日平均<b class="up">+${k.ipo_pre}%</b>（炒预期），入通后60日平均<b class="down">${k.ipo_post}%</b>，<b>${k.ipo_n}只样本全部下跌</b>（利好兑现）。④ 剔除后60日平均<b class="down">${k.exit_post}%</b>，被动资金撤离效应显著。`;
+    $('keyFind').innerHTML = `<b>关键发现：</b>① 规则下限纳入50亿/调出40亿，但按恒生综指累计市值覆盖率边界（新进入94% / 退出96%）实算的当前门槛约<b class="up">${t.entry_dyn}亿/${t.exit_dyn}亿</b>；A+H股不受40亿调出限制，W股首次纳入需183日日均≥200亿+成交≥60亿。② 2024年8月新规将市值计算改为「每日市值均值」，堵住月末突击。③ IPO新股入通前30日平均<b class="up">+${k.ipo_pre}%</b>（炒预期），入通后60日平均<b class="down">${k.ipo_post}%</b>，<b>${k.ipo_n}只样本全部下跌</b>（利好兑现）。④ 剔除后60日平均<b class="down">${k.exit_post}%</b>，被动资金撤离效应显著。`;
   }
 
   /* ---------- 散点图: 纳入候选 ---------- */
