@@ -4,8 +4,19 @@ name: daily-scores-update
 # 也可在 Actions 页面手动触发（workflow_dispatch）。
 on:
   schedule:
-    - cron: "7 20 * * *"   # 北京 04:07，错开整点避免 GitHub 调度高峰丢弃
-  workflow_dispatch: {}
+    # GitHub 的 schedule 在活跃仓库上可能被延迟甚至丢弃（实测 12-08 当天一次都没触发），
+    # 这里放多个时间点兜底；每个时间点都带「今日已更新则跳过」的幂等检查，不会重复计算。
+    # 港股 16:00 收盘，收盘后跑才能拿到「当日收盘」；错峰三点互为兜底（幂等，不重复计算）。
+    - cron: "20 8 * * 1-5"    # 北京 16:20（主：收盘后取当日收盘）
+    - cron: "20 10 * * 1-5"   # 北京 18:20（备：主跑被延迟/丢弃时补）
+    - cron: "7 22 * * 1-5"    # 北京 06:07（兜底：次日开盘前）
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '忽略「今日已更新」检查，强制重建'
+        required: false
+        default: 'false'
+        type: boolean
 
 permissions:
   contents: write
@@ -34,27 +45,50 @@ jobs:
       - name: Install deps
         run: pip install --quiet requests openpyxl
 
+      # 0) 幂等检查：今天已经更新过就跳过（多个兜底时间点不会重复跑）
+      - name: Check today's data
+        id: guard
+        run: |
+          TODAY=$(TZ=Asia/Shanghai date +%F)
+          ASOF=$(python3 -c "import json;print(json.load(open('technical/scores.json')).get('asof') or '')" 2>/dev/null || echo "")
+          FORCE="${{ github.event.inputs.force }}"
+          if [ "$FORCE" = "true" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"; echo "force=true，强制重建"
+          elif [ "$ASOF" = "$TODAY" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "行情已更新至今日（asof=$ASOF），本次跳过"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"; echo "需要更新：asof=$ASOF，今日=$TODAY"
+          fi
+
       # 1) HKEX 证券列表 → 股票池（失败时 build 脚本回退用现有 scores.json 的代码）
       - name: Build stock pool
+        if: steps.guard.outputs.skip != 'true'
         continue-on-error: true
         run: python3 technical/tools/pool_hkex.py
 
       # 2) 全市场行情 + 引擎计算 → scores.json
+      #    每日只更新行情/评分数据，跳过历史回测（Sharpe/IC），回测字段沿用上次结果
       - name: Build scores.json
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          SKIP_BACKTEST: "1"
         run: node technical/tools/build_scores.js
 
       # 3) 合并新模型(29因子)评分快照 —— 训练快照是静态的，每日只更新基础行情/旧评分
       - name: Inject v2 model scores
+        if: steps.guard.outputs.skip != 'true'
         run: python3 technical/tools/inject_scores_v2.py
 
       # 4) 重建新模型实盘台账（做多/多空双账户，开盘前按前一收盘信号生成当日动作）
       # 台账依赖外部行情接口，偶发网络失败不应拖垮 scores.json 的每日推送。
       - name: Build ledger.json
+        if: steps.guard.outputs.skip != 'true'
         id: ledger
         continue-on-error: true
         run: node technical/tools/build_ledger.js
 
       - name: Commit and push
+        if: steps.guard.outputs.skip != 'true'
         run: |
           git config user.name "weekly-scores-bot"
           git config user.email "weekly-scores-bot@users.noreply.github.com"

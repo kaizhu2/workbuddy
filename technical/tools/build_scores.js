@@ -36,6 +36,8 @@ const args = process.argv.slice(2);
 function argVal(k) { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; }
 const LIMIT = argVal("--limit") ? +argVal("--limit") : 0;
 const OUTPATH = argVal("--out") || OUT;
+// 每日只更新行情/评分数据时可跳过历史回测（Sharpe/IC），沿用上次 scores.json 里的回测字段
+const SKIP_BACKTEST = process.env.SKIP_BACKTEST === "1" || args.includes("--no-backtest");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -141,7 +143,7 @@ async function getBench() {
 
 const KEY_EXEC = A.EXEC;
 
-async function buildOne(code, q, bdf) {
+async function buildOne(code, q, bdf, prevRow) {
   const sym = "hk" + code;
   const raw = await LD.fullHistory(sym, fromISO(new Date(), 3.6));
   if (!raw || !raw.length) throw new Error("no bars");
@@ -171,23 +173,34 @@ async function buildOne(code, q, bdf) {
     return tot.map((x) => x / ws);
   })();
 
-  // ---- 回测窗口 ----
-  const isA = idxOfDate(dates, A.IS_START), isB = lastIdxOnOrBefore(dates, A.IS_END);
-  const hA = idxOfDate(dates, A.HOLD_START), hB = last;
-  const bt = (a, b, mode, band) => {
-    if (b <= a) return null;
-    const r = E.run(comp, df, a, b, mode, band, KEY_EXEC.cost_bp);
-    if (!r) return null;
-    const out = {};
-    for (const k in r) out[k] = rnd(r[k], 2);
-    return out;
-  };
-  const btLong = { IS: bt(isA, isB, "long", KEY_EXEC.long_band), HOLD: bt(hA, hB, "long", KEY_EXEC.long_band) };
-  const btLS = { IS: bt(isA, isB, "longshort", KEY_EXEC.ls_band), HOLD: bt(hA, hB, "longshort", KEY_EXEC.ls_band) };
-  const icHold = (() => {
+  // ---- 回测窗口（SKIP_BACKTEST=1 时跳过，沿用上次结果）----
+  let btLong = { IS: null, HOLD: null }, btLS = { IS: null, HOLD: null }, icHold = null;
+  if (SKIP_BACKTEST && prevRow) {
+    btLong = {
+      IS: prevRow.sharpe_is == null ? null : { Sharpe: prevRow.sharpe_is },
+      HOLD: prevRow.sharpe_hold == null ? null : { Sharpe: prevRow.sharpe_hold, CAGR: prevRow.cagr_hold, MaxDD: prevRow.mdd_hold }
+    };
+    btLS = {
+      IS: prevRow.sharpe_ls_is == null ? null : { Sharpe: prevRow.sharpe_ls_is },
+      HOLD: prevRow.sharpe_ls_hold == null ? null : { Sharpe: prevRow.sharpe_ls_hold }
+    };
+    icHold = prevRow.ic_hold == null ? null : prevRow.ic_hold;
+  } else {
+    const isA = idxOfDate(dates, A.IS_START), isB = lastIdxOnOrBefore(dates, A.IS_END);
+    const hA = idxOfDate(dates, A.HOLD_START), hB = last;
+    const bt = (a, b, mode, band) => {
+      if (b <= a) return null;
+      const r = E.run(comp, df, a, b, mode, band, KEY_EXEC.cost_bp);
+      if (!r) return null;
+      const out = {};
+      for (const k in r) out[k] = rnd(r[k], 2);
+      return out;
+    };
+    btLong = { IS: bt(isA, isB, "long", KEY_EXEC.long_band), HOLD: bt(hA, hB, "long", KEY_EXEC.long_band) };
+    btLS = { IS: bt(isA, isB, "longshort", KEY_EXEC.ls_band), HOLD: bt(hA, hB, "longshort", KEY_EXEC.ls_band) };
     const v = E.icOf(comp, df, hA, hB, 5);
-    return NUM(v) ? rnd(v, 4) : null;
-  })();
+    icHold = NUM(v) ? rnd(v, 4) : null;
+  }
 
   // ---- 状态 ----
   const compNow = comp[last];
@@ -264,9 +277,10 @@ function classify(code, name, prevMap) {
 /* ---------- main ---------- */
 (async () => {
   const t0 = Date.now();
-  const prev = fs.existsSync(OUTPATH) ? JSON.parse(fs.readFileSync(OUTPATH, "utf8")) : null;
-  const prevSector = {};
-  if (prev) prev.rows.forEach((r) => { if (r.sector) prevSector[r.code] = r.sector; });
+  // 上次结果始终读真实的 scores.json（即使本次 --out 到别处），用于沿用回测字段/板块
+  const prev = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, "utf8")) : null;
+  const prevSector = {}, prevByCode = {};
+  if (prev) prev.rows.forEach((r) => { if (r.sector) prevSector[r.code] = r.sector; prevByCode[r.code] = r; });
 
   let codes = loadPool();
   console.log("抓取批量行情 …");
@@ -282,7 +296,7 @@ function classify(code, name, prevMap) {
   let done = 0;
   await mapConc(target, CONC, async (code) => {
     try {
-      const row = await buildOne(code, quotes[code], bdf);
+      const row = await buildOne(code, quotes[code], bdf, prevByCode[code]);
       row.sector = classify(code, row.name, prevSector);
       rows.push(row);
     } catch (e) {

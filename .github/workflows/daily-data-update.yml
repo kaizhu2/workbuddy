@@ -9,7 +9,13 @@ on:
     - cron: "20 8 * * 1-5"    # 北京 16:20（主：收盘后取当日收盘）
     - cron: "20 10 * * 1-5"   # 北京 18:20（备：主跑被延迟/丢弃时补）
     - cron: "7 22 * * *"      # 北京 06:07（兜底：次日开盘前）
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '忽略「今日已更新」检查，强制重建'
+        required: false
+        default: 'false'
+        type: boolean
 
 permissions:
   contents: write
@@ -38,33 +44,55 @@ jobs:
       - name: Install deps
         run: pip install --quiet requests
 
+      # 0) 幂等检查：代表性子数据今天都已更新就跳过（多个兜底时间点不重复跑）
+      - name: Check today's data
+        id: guard
+        run: |
+          TODAY=$(TZ=Asia/Shanghai date +%F)
+          D1=$(grep -oE '"date"\s*:\s*"[0-9]{4}-[0-9]{2}-[0-9]{2}"' macro/data.json 2>/dev/null | head -1 | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
+          D2=$(grep -oE '"date"\s*:\s*"[0-9]{4}-[0-9]{2}-[0-9]{2}"' option/data/meta.json 2>/dev/null | head -1 | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
+          FORCE="${{ github.event.inputs.force }}"
+          if [ "$FORCE" = "true" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"; echo "force=true，强制重建"
+          elif [ "$D1" = "$TODAY" ] && [ "$D2" = "$TODAY" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "数据今日已更新（macro=$D1 option=$D2），跳过"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"; echo "需要更新：macro=$D1 option=$D2，今日=$TODAY"
+          fi
+
       # ---------- 各生成器独立执行，单个失败不影响其他 ----------
       - name: stock · 多空配对数据
+        if: steps.guard.outputs.skip != 'true'
         id: stock
         continue-on-error: true
         run: node stock/tools/build_live.js
 
       - name: macro · 宏观快照
+        if: steps.guard.outputs.skip != 'true'
         id: macro
         continue-on-error: true
         run: python macro/scripts/fetch_data.py --out macro/data.json
 
       - name: crowding · 板块拥挤度
+        if: steps.guard.outputs.skip != 'true'
         id: crowding
         continue-on-error: true
         run: python crowding/fetch_data.py
 
       - name: option · 期权异动雷达
+        if: steps.guard.outputs.skip != 'true'
         id: option
         continue-on-error: true
         run: python option/scripts/update.py || true
 
       - name: lockup · 解禁时间表
+        if: steps.guard.outputs.skip != 'true'
         id: lockup
         continue-on-error: true
         run: python lockup/tools/fetch_lockup.py --outdir lockup/data
 
       - name: Commit and push
+        if: steps.guard.outputs.skip != 'true'
         run: |
           git config user.name "daily-data-bot"
           git config user.email "daily-data-bot@users.noreply.github.com"
