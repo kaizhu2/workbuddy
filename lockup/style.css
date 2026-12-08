@@ -302,6 +302,7 @@ footer{margin:44px 0 0;border-top:1px solid var(--line);padding:26px 0 40px}
 .sk-legend .ln.split{border-top:1.5px dashed #d98a2b}
 .sk-legend .ln.bonus{border-top:1.5px dashed #2e9e6b}
 .sk-legend .ln.place{border-top:1.5px dashed #b5651d}
+.sk-legend .vol{width:8px;height:11px;border-radius:1px;display:inline-block;background:rgba(200,50,43,.55);border:1px solid rgba(200,50,43,.7)}
 .sk-bd-ico.eq{background:#b06a1e}
 .sk-bd-ico.cb{background:#7a4fb0}
 .sk-bd-ico.bp{background:#2e9e6b}

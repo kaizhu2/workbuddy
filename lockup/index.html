@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>解禁日历 · Lockup Calendar</title>
 <meta name="description" content="A股（创业板指+科创50）、港股通、美股近年IPO的限售解禁日历：IPO基石解禁 / PE股东解禁 / 配售解禁分类，未来2个月按时间排序，一周内解禁高亮。">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=20261208a">
 <link rel="stylesheet" href="../common.css">
 <script src="../ETF/vendor/echarts.min.js"></script>
 </head>
@@ -35,7 +35,7 @@
 
   <section id="stock">
     <div class="sh"><span class="en">00 / Stock Lookup</span><h2>个股解禁时间表 · 输入代码生成</h2><div class="line"></div></div>
-    <p class="sub">输入 <b>A股 6 位代码</b>（300750）、<b>港股 5 位代码</b>（00700）或 <b>美股代码</b>（AAPL），也可直接搜名称。生成该标的<b>全部解禁批次</b>：<b class="up">未来解禁红色高亮</b>、<b>历史解禁灰显</b>，走势图用<b>虚线</b>标注每个解禁时点，一眼看清「之前 / 之后」。</p>
+    <p class="sub">输入 <b>A股 6 位代码</b>（300750）、<b>港股 5 位代码</b>（00700）或 <b>美股代码</b>（AAPL），也可直接搜名称。生成该标的<b>全部解禁批次</b>：<b class="up">未来解禁红色高亮</b>、<b>历史解禁灰显</b>；走势图上方为<b>收盘价</b>、下方为<b>成交额柱状图（红涨绿跌）</b>，用<b>虚线</b>标注每个解禁时点，一眼看清「之前 / 之后」。</p>
     <div class="panel pad sk-panel">
       <div class="sk-bar">
         <div class="sk-field">
@@ -238,7 +238,7 @@ fetch("./data/stock/equity_actions.json").then(r=>r.json()).then(d=>{
   const e=document.getElementById("mEQ");if(e&&d.n)e.textContent=d.n.toLocaleString("zh-CN");
 }).catch(()=>{});
 </script>
-<script src="./stock.js?v=20261207f"></script>
+<script src="./stock.js?v=20261208a"></script>
 <script src="../nav-edit.js" defer></script>
 <script src="../header.js"></script>
 <script>

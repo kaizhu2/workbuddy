@@ -20,6 +20,7 @@
 
   const $ = (id) => document.getElementById(id);
   let IDX = null, LIB = {}, BOND = null, EQ = null, EXTRA = null, cur = null, chart = null, KL = null, seq = 0, busy = false;
+  const AMT = {};   // 成交额缓存(单位: 元), key 与 KL 一致; 与价格序列解耦, 互不污染
 
   /* ---------- utils ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -224,10 +225,16 @@
         const arr = await jsonpVar("https://money.finance.sina.com.cn/quotes_service/api/jsonp_v2.php/var%20" + v +
           "=/CN_MarketData.getKLineData?symbol=" + p + code + "&scale=240&ma=no&datalen=1600", v);
         try { delete window[v]; } catch (e) { }
+        const amts = {};
+        (arr || []).forEach((r) => { if (isFinite(+r.volume) && isFinite(+r.close)) amts[r.day] = +r.volume * +r.close; });
+        if (Object.keys(amts).length) AMT[p + code] = amts;
         return (arr || []).map((r) => [r.day, +r.close]).filter((r) => isFinite(r[1]));
       }
       if (mkt === "us") {
         const arr = await getJSON("https://stock.finance.sina.com.cn/usstock/api/json_v2.php/US_MinKService.getDailyK?symbol=" + code + "&___qn=3");
+        const amts = {};
+        (arr || []).forEach((r) => { if (isFinite(+r.a) && +r.a > 0) amts[r.d] = +r.a; });
+        if (Object.keys(amts).length) AMT["us:" + code] = amts;
         return (arr || []).map((r) => [r.d, +r.c]).filter((r) => isFinite(r[1]));
       }
     } catch (e) { }
@@ -250,6 +257,13 @@
       const d = await jsonpCall(url, "cb", 9000);
       const kl = (d && d.data && d.data.klines) || [];
       if (kl.length) {
+        // f57(索引6)=成交额(元); 同时按 secid 缓存, 供图表柱状图使用
+        const amts = {};
+        kl.forEach((s) => {
+          const p = s.split(",");
+          if (/^\d{4}-\d{2}-\d{2}$/.test(p[0]) && p[6] && isFinite(+p[6])) amts[p[0]] = +p[6];
+        });
+        AMT[secid] = amts;
         return kl.map((s) => { const p = s.split(","); return [p[0], +p[2]]; })
                   .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && isFinite(r[1]));
       }
@@ -355,10 +369,39 @@
     KL = KL || {}; KL[key] = rows && rows.length ? rows : null;
     return KL[key];
   }
+  // 取成交额序列(按日期映射), 兼容各数据源写入的不同 key; 返回 [[date, 元], ...]
+  function amountsFor(mkt, code) {
+    const keys = [];
+    if (mkt === "us") {
+      ["105", "106", "107"].forEach((p) => keys.push(p + "." + code));
+      [".OQ", ".N", ".A"].forEach((s) => keys.push("us" + code + s));
+      keys.push("us:" + code);
+    } else if (mkt === "hk") {
+      keys.push("116." + code, "hk" + code);
+    } else {
+      const p = code[0] === "6" ? "sh" : (code[0] === "4" || code[0] === "8" ? "bj" : "sz");
+      keys.push((code[0] === "6" ? "1." : "0.") + code, p + code);
+    }
+    for (const k of keys) {
+      const m = AMT[k];
+      if (m && Object.keys(m).length) {
+        return Object.keys(m).sort().map((d) => [d, m[d]]);
+      }
+    }
+    return null;
+  }
   function pickRows(d, sym) {
     const o = d && d.data && d.data[sym];
     if (!o) return null;
     const arr = o.qfqday || o.day || [];
+    // 提取成交额: 腾讯美股 usfqkline 索引8 为成交额(元); 若缺失, 用成交量(索引5)×收盘价估算。
+    const amts = {};
+    arr.forEach((r) => {
+      let a = (r.length > 8 && isFinite(+r[8]) && +r[8] > 0) ? +r[8] : null;
+      if (!a && r.length > 5 && isFinite(+r[5]) && isFinite(+r[2])) a = +r[5] * +r[2]; // 量×价
+      if (a && /^\d{4}-\d{2}-\d{2}$/.test(r[0])) amts[r[0]] = a;
+    });
+    if (Object.keys(amts).length) AMT[sym] = amts;
     return arr.map((r) => [r[0], +r[2]]).filter((r) => isFinite(r[1]));
   }
 
@@ -540,6 +583,7 @@
 
     $("skOut").innerHTML = head + stats +
       '<div class="sk-legend"><span><i class="dot fut"></i>未来解禁</span><span><i class="dot past"></i>历史解禁</span>' +
+      '<span><i class="vol"></i>成交额（红涨绿跌）</span>' +
       '<span><i class="ln fut"></i>解禁时点（未来）</span><span><i class="ln past"></i>解禁时点（历史）</span>' +
       (st.bonds && st.bonds.length ? '<span><i class="ln cb"></i>CB发行</span><span><i class="ln cbexp"></i>CB到期</span>' : "") +
       (st.hkcb && st.hkcb.length ? '<span><i class="ln cb"></i>CB发行</span><span><i class="ln cbexp"></i>CB到期</span>' : "") +
@@ -904,9 +948,20 @@
       label: { show: true, position: "insideEndBottom", fontSize: 9, color: "#101418", formatter: "今天" }
     });
 
+    // 成交额序列(元→亿元), 与价格序列按日期对齐; 用独立 y 轴画在下方, 不污染价格坐标
+    const amtRaw = amountsFor(st.market, st.code);
+    const amtYi = amtRaw ? amtRaw.map((r) => [r[0], +(r[1] / 1e8).toFixed(2)]) : null;
+    const amtMap = amtYi ? Object.fromEntries(amtYi) : null;
+    const hasAmt = !!(amtYi && amtYi.length);
+    const priceIdx = {}; rows.forEach((r, i) => { priceIdx[r[0]] = i; });
+    const PRICE_H = hasAmt ? "56%" : null;   // 有成交额时价格区压缩到上方
+
     chart.setOption({
       animation: false,
-      grid: { left: 52, right: 18, top: 34, bottom: 34 },
+      grid: hasAmt ? [
+        { left: 52, right: 52, top: 34, height: "54%" },
+        { left: 52, right: 52, top: "70%", height: "15%" }
+      ] : { left: 52, right: 18, top: 34, bottom: 34 },
       tooltip: {
         trigger: "axis", confine: true,
         axisPointer: { type: "line", lineStyle: { color: "#c9ced4" } },
@@ -924,6 +979,7 @@
           d = d.slice(0, 10);
           const hit = evs.filter((e) => e.date === d);
           let h = "<b>" + d + "</b><br>" + ps[0].marker + "收盘 " + fmt(ps[0].value[1], 2);
+          if (amtMap && amtMap[d] != null) h += "<br>成交额 " + fmt(amtMap[d], 2) + " 亿元";
           hit.forEach((e) => {
             h += '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed #ddd">' +
               "<b style='color:" + (e.date >= t ? "#c8322b" : "#6b7580") + "'>解禁 · " + esc(e.cat) + "</b><br>" +
@@ -935,19 +991,35 @@
           return h;
         }
       },
-      xAxis: {
+      xAxis: hasAmt ? [
+        { type: "time", min: minT, max: maxT, gridIndex: 0,
+          axisLabel: { show: false }, axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false } },
+        { type: "time", min: minT, max: maxT, gridIndex: 1,
+          axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => { const dd = new Date(v); return String(dd.getFullYear()).slice(2) + "/" + pad(dd.getMonth() + 1); } },
+          axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false } }
+      ] : {
         type: "time", min: minT, max: maxT,
-        axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => { const d = new Date(v); return String(d.getFullYear()).slice(2) + "/" + pad(d.getMonth() + 1); } },
+        axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => { const dd = new Date(v); return String(dd.getFullYear()).slice(2) + "/" + pad(dd.getMonth() + 1); } },
         axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false }
       },
-      yAxis: {
+      yAxis: hasAmt ? [
+        { type: "value", scale: true, position: "left", gridIndex: 0,
+          axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => fmt(v, v >= 1000 ? 0 : 2) },
+          splitLine: { lineStyle: { color: "#eef1f4" } } },
+        { type: "value", scale: true, position: "right", gridIndex: 1, name: "成交额(亿)", nameTextStyle: { fontSize: 9, color: "#6b7580" },
+          axisLabel: { fontSize: 9, color: "#6b7580", formatter: (v) => fmt(v, v >= 100 ? 0 : 1) },
+          splitLine: { show: false } }
+      ] : {
         type: "value", scale: true, position: "left",
         axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => fmt(v, v >= 1000 ? 0 : 2) },
         splitLine: { lineStyle: { color: "#eef1f4" } }
       },
-      dataZoom: [{ type: "inside", throttle: 60 }],
+      dataZoom: hasAmt
+        ? [{ type: "inside", throttle: 60, xAxisIndex: [0, 1] }]
+        : [{ type: "inside", throttle: 60 }],
       series: [{
         type: "line", name: "收盘价", data: rows.map((r) => [r[0], r[1]]),
+        xAxisIndex: 0, yAxisIndex: 0,
         showSymbol: false, symbolSize: 5,
         lineStyle: { width: 1.5, color: "#2b5f8a" },
         itemStyle: { color: "#2b5f8a" },
@@ -958,7 +1030,20 @@
           data: [[{ xAxis: t }, { xAxis: maxT }]]
         },
         markLine: { silent: true, symbol: "none", data: marks }
-      }]
+      }].concat(hasAmt ? [{
+        type: "bar", name: "成交额", data: amtYi, xAxisIndex: 1, yAxisIndex: 1,
+        barMaxWidth: 8, progressive: 2000, progressiveThreshold: 3000,
+        itemStyle: {
+          color: (p) => {
+            // 按当日股价涨跌着色: 涨红跌绿(中国习惯)。用日期对齐到价格序列取昨收。
+            const d = p.value && p.value[0];
+            const i = priceIdx[d];
+            if (i == null || i <= 0) return "rgba(120,130,140,.4)";
+            const up = rows[i][1] >= rows[i - 1][1];
+            return up ? "rgba(200,50,43,.45)" : "rgba(46,158,107,.45)";
+          }
+        }
+      }] : [])
     }, true);
     // 现价
     const last = rows[rows.length - 1], prev = rows[rows.length - 2] || last;
