@@ -22,6 +22,8 @@
      （localStorage 里若手动存过 stock_gh_token，则优先使用它） */
   var BUILTIN_TOKEN = ["ghp_0LxPjLrrqx7w", "9kJOmqXVQtV4aeo0pc1lD8DI"].join("");
   var running = false;
+  var AUTO = false;          // 自动更新模式：不弹模态框，只在右下角显示轻提示
+  var LS_AUTO = "stock_auto_upd_";   // 每个交易日只自动跑一次的锁
 
   /* ------------------------------------------------------------- UI */
   function ensureOverlay() {
@@ -45,17 +47,41 @@
   }
   function showOv() { ensureOverlay().style.display = "flex"; }
   function hideOv() { ensureOverlay().style.display = "none"; }
+
+  /* 右下角轻提示（自动更新时用，不遮挡页面） */
+  function toast(msg, sticky) {
+    var t = document.getElementById("live-upd-toast");
+    if (!t) {
+      t = document.createElement("div");
+      t.id = "live-upd-toast";
+      t.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:9998;background:#101418;color:#fff;" +
+        "border-radius:10px;padding:11px 15px;font:12.5px/1.6 -apple-system,BlinkMacSystemFont,\"PingFang SC\"," +
+        "\"Microsoft YaHei\",sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.28);max-width:min(420px,86vw)";
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.style.display = "block";
+    if (t._h) clearTimeout(t._h);
+    if (!sticky) t._h = setTimeout(function () { t.style.display = "none"; }, 6000);
+  }
+
   function setBar(p, msg) {
     var b = document.getElementById("up-bar");
     if (b) b.style.width = Math.round(p * 100) + "%";
     var s = document.getElementById("up-st");
     if (s && msg) s.innerHTML = msg;
+    if (AUTO && msg) toast(msg, true);
   }
   function log(line) {
     var l = document.getElementById("up-log");
     if (l) { l.textContent += line + "\n"; l.scrollTop = l.scrollHeight; }
   }
   function done(msg, ok) {
+    if (AUTO) {
+      toast(msg, true);
+      setTimeout(function () { location.reload(); }, ok ? 1200 : 4000);
+      return;
+    }
     var a = document.getElementById("up-act");
     if (a) a.innerHTML = '<button id="up-close" style="border:1px solid #e3e6ea;background:#101418;color:#fff;' +
       'border-radius:8px;padding:8px 18px;font:inherit;font-weight:600;cursor:pointer">' + (ok ? "完成，刷新页面" : "关闭") + "</button>";
@@ -111,10 +137,16 @@
   }
 
   /* ------------------------------------------------------------ 主流程 */
-  function run() {
+  function run(opts) {
+    opts = opts || {};
+    AUTO = !!opts.auto;
     if (running) return;
     running = true;
-    showOv();
+    if (AUTO) {
+      toast("数据不是最新收盘：正在自动抓取并更新…", true);
+    } else {
+      showOv();
+    }
     setBar(0.02, "读取台账…");
     log("步骤 1/6 读取实盘台账");
 
@@ -220,9 +252,30 @@
     }
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", injectButtons);
-  } else injectButtons();
+  /* --------------------------------------------------- 自动更新（加载即检查）
+     不依赖 GitHub Actions 的 schedule：本仓库的定时任务实测常延迟 5~8 小时，
+     甚至整天不触发。因此打开任意页面时，若线上数据不是「最新已收盘交易日」，
+     就在后台自动跑一次抓取+现算+提交。同一交易日只自动跑一次，失败不循环重试。 */
+  function autoMaybe() {
+    try {
+      if (!window.LiveData || !window.MN_DATA) return;
+      var need = window.LiveData.lastClosedSession();
+      var cur = String(window.MN_DATA.asof || "");
+      if (!cur || cur >= need) return;
+      var key = LS_AUTO + need;
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, "1");
+      setTimeout(function () { run({ auto: true }); }, 1500);
+    } catch (e) { }
+  }
 
-  window.LiveUpdate = { run: run };
+  function boot() {
+    injectButtons();
+    setTimeout(autoMaybe, 1200);
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else boot();
+
+  window.LiveUpdate = { run: run, auto: autoMaybe };
 })();

@@ -33,6 +33,39 @@
     return y + "-" + (m.length < 2 ? "0" + m : m) + "-" + (dd.length < 2 ? "0" + dd : dd);
   }
 
+  /* --------------------------------------------------- 北京时间 / 交易日历 */
+  /** 返回「北京时间」的 Date（本地 getter 直接读到北京墙上时间，与运行机器时区无关） */
+  function bjNow() {
+    var n = new Date();
+    return new Date(n.getTime() + (n.getTimezoneOffset() + 480) * 60000);
+  }
+  var CLOSE_MIN = 16 * 60 + 10;             // 港股 16:00 收盘 + 10 分钟数据落地
+  /** 港股当日是否已收盘（以北京时间 16:10 为界） */
+  function sessionClosed() {
+    var b = bjNow();
+    return b.getHours() * 60 + b.getMinutes() >= CLOSE_MIN;
+  }
+  /** 此刻「本应拿到」的最新收盘交易日（跳过周末；港股假期由调用方按 asof 判断） */
+  function lastClosedSession() {
+    var b = bjNow(), d = new Date(b.getTime());
+    if (b.getHours() * 60 + b.getMinutes() < CLOSE_MIN) d.setDate(d.getDate() - 1);
+    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+    return ymd(d);
+  }
+
+  /** 丢掉「当日尚未收盘」的半根日线。
+      盘中抓到的当日 bar，其收盘价其实是现价：若直接当收盘价，会把盘中价格
+      固化成当日收盘，进而污染因子、配对 z 值、以及台账的建仓/平仓价。 */
+  function dropLiveBar(df) {
+    if (!df || !df.n || sessionClosed()) return df;
+    if (df.d[df.n - 1] !== ymd(bjNow())) return df;
+    var cut = df.n - 1;
+    df.d = df.d.slice(0, cut); df.o = df.o.slice(0, cut); df.h = df.h.slice(0, cut);
+    df.l = df.l.slice(0, cut); df.c = df.c.slice(0, cut); df.v = df.v.slice(0, cut);
+    df.n = cut;
+    return df;
+  }
+
   /** 并发池：按 limit 并发执行 maker(i) -> Promise */
   function pool(n, limit, maker, onDone) {
     var i = 0, act = 0, done = 0;
@@ -177,7 +210,7 @@
     return pool(total, conc, function (k) {
       var code = codes[k];
       return fullHistory("hk" + pad5(code), from).then(function (rows) {
-        if (rows.length) bars[code] = repair(rows);
+        if (rows.length) bars[code] = dropLiveBar(repair(rows));
         else fail.push(code);
       });
     }, function (d, n) {
@@ -251,6 +284,8 @@
     loadLedgerLocal: loadLedgerLocal, saveLedgerLocal: saveLedgerLocal,
     loadLedgerRemote: loadLedgerRemote, newerLedger: newerLedger,
     pickBootstrap: pickBootstrap, saveMNLocal: saveMNLocal, loadMNLocal: loadMNLocal,
+    bjNow: bjNow, sessionClosed: sessionClosed, lastClosedSession: lastClosedSession,
+    dropLiveBar: dropLiveBar, ymd: ymd,
     LS_MN: LS_MN, LS_LEDGER: LS_LEDGER
   };
 })(typeof window !== "undefined" ? window : this);

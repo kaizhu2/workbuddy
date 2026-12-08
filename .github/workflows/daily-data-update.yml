@@ -4,7 +4,11 @@ name: daily-data-update
 # announcement 有独立 workflow（announcement-update.yml，07:10 / 20:10 各一次），此处不重复跑。
 on:
   schedule:
-    - cron: "7 22 * * *"   # 北京 06:07，错开整点避免 GitHub 调度高峰丢弃
+    # 港股 16:00 收盘，收盘后跑才能拿到「当日收盘」。
+    # 本仓库 schedule 实测常延迟 5~8 小时，故设三个错峰时点互为兜底（每次运行幂等，无变化则不提交）。
+    - cron: "20 8 * * 1-5"    # 北京 16:20（主：收盘后取当日收盘）
+    - cron: "20 10 * * 1-5"   # 北京 18:20（备：主跑被延迟/丢弃时补）
+    - cron: "7 22 * * *"      # 北京 06:07（兜底：次日开盘前）
   workflow_dispatch: {}
 
 permissions:

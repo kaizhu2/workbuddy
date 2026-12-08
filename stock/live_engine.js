@@ -70,8 +70,12 @@
     return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * q))] : 0;
   }
   function nowStr() {
-    var d = new Date(), p = function (x) { return (x < 10 ? "0" : "") + x; };
-    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+    /* 统一按北京时间输出：CI 跑在 UTC runner 上，若用本地时间，
+       页面会显示成「UTC 时间但标注为最近更新」，看起来像少更新了 8 小时 */
+    var d = new Date();
+    var b = new Date(d.getTime() + (d.getTimezoneOffset() + 480) * 60000);
+    var p = function (x) { return (x < 10 ? "0" : "") + x; };
+    return b.getFullYear() + "-" + p(b.getMonth() + 1) + "-" + p(b.getDate()) + " " + p(b.getHours()) + ":" + p(b.getMinutes());
   }
   function r1(x) { return x == null || !isFinite(x) ? null : Math.round(x * 10) / 10; }
   function r2(x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; }

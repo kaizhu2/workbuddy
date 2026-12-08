@@ -38,6 +38,24 @@ const ledger = JSON.parse(fs.readFileSync(path.join(DIR, "ledger.json"), "utf8")
     mn.shape.rows.forEach(r => { r[1] = r[1].map(i => i - off); });
   }
   const dataJs = "window.MN_DATA=" + JSON.stringify(mn) + ";\n";
+
+  /* 幂等：同一天、同一个收盘日、台账也没变，就不重写（避免一天多次运行刷出无意义提交） */
+  let skip = false;
+  try {
+    const s = fs.readFileSync(path.join(DIR, "data.js"), "utf8");
+    const prev = JSON.parse(s.slice(s.indexOf("=") + 1).trim().replace(/;\s*$/, ""));
+    const bj = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    const sameDay = prev.asof === mn.asof;
+    const sameBuildDay = String(prev.generated || "").slice(0, 10) === bj;
+    const sameLedger = prev.pos && mn.pos &&
+      prev.pos.rows.length === mn.pos.rows.length && prev.pos.asof === mn.pos.asof;
+    if (sameDay && sameBuildDay && sameLedger) skip = true;
+  } catch (e) { }
+
+  if (skip) {
+    console.log("无新收盘日（asof=" + mn.asof + "），跳过写盘");
+    return;
+  }
   fs.writeFileSync(path.join(DIR, "data.js"), dataJs);
   fs.writeFileSync(path.join(DIR, "ledger.json"), JSON.stringify(ledger));
   console.log("data.js", (dataJs.length / 1024).toFixed(0) + "KB, ledger trades:", ledger.trades.length,
