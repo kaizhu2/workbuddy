@@ -8,11 +8,11 @@ turnover ratios: date, close, volume, turnover-rate, amount.
 Output: history.js  -> window.CROWD_HISTORY = {dates, mkt:{a,v}, ind:{...}, eligible, ret}
         (industry-level long history for robustness validation of the strategy)
 """
-import json, time, requests, concurrent.futures
+import json, os, time, requests, concurrent.futures
 from collections import defaultdict
 from datetime import date, timedelta
 
-REPO = "/workspace/repo"
+REPO = os.environ.get("REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = f"{REPO}/crowding/data.js"
 DERIVED = f"{REPO}/crowding/derived.js"
 OUT = f"{REPO}/crowding/history.js"
@@ -28,7 +28,9 @@ codes = sorted({c for c in univ if univ[c][1] in eligible})
 print(f"eligible sectors={len(eligible)} stocks={len(codes)}", flush=True)
 
 # segment end dates: 640 trading days ~ 2.5y. 4 segments reach ~2016.
-ENDS = ["2016-12-31", "2019-06-30", "2021-12-31", "2024-06-30", "2026-12-05"]
+# Last segment uses a far-future end so the API clips to the latest available
+# trading day (never hardcode "today", otherwise the dataset freezes in time).
+ENDS = ["2016-12-31", "2019-06-30", "2021-12-31", "2024-06-30", "2030-12-31"]
 
 def fetch_seg(args):
     code, end = args
@@ -137,6 +139,24 @@ def realized_vol(r, win=20):
             var = sum((x-mu)*(x-mu) for x in seg)/win
             out[i] = round((var**0.5)*(252**0.5), 6)
     return out
+
+# ---- trim degenerate leading/trailing days --------------------------------
+# A few upstream symbols occasionally return a stray very old bar (e.g. 2006)
+# whose amount is zero for the whole eligible universe. Keep the date axis
+# aligned to days that actually carry market turnover, so the "12 年" label and
+# percentile warm-up are not skewed by an empty row at index 0.
+keep = [i for i in range(N) if market_a[i] > 0 or market_v[i] > 0]
+if keep and (keep[0] != 0 or keep[-1] != N - 1 or len(keep) != N):
+    lo, hi = keep[0], keep[-1]
+    print(f"trim date axis: {N} -> {hi-lo+1} days ({dates[lo]}~{dates[hi]})", flush=True)
+    dates = dates[lo:hi+1]
+    market_a, market_v = market_a[lo:hi+1], market_v[lo:hi+1]
+    for ind in eligible:
+        ind_a[ind] = ind_a[ind][lo:hi+1]
+        ind_v[ind] = ind_v[ind][lo:hi+1]
+        ind_turn_mean[ind] = ind_turn_mean[ind][lo:hi+1]
+        ret[ind] = ret[ind][lo:hi+1]
+    N = len(dates)
 
 ind_mom = {ind: momentum(ret[ind]) for ind in eligible}
 ind_vol = {ind: realized_vol(ret[ind]) for ind in eligible}

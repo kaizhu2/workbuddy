@@ -14,7 +14,7 @@ Integer scaling keeps the file compact (~0.01% resolution on percent share).
 import json, time, requests, concurrent.futures, os
 from collections import defaultdict
 
-REPO = "/workspace/repo"
+REPO = os.environ.get("REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = f"{REPO}/crowding/data.js"
 HIST = f"{REPO}/crowding/history.js"
 OUT = f"{REPO}/crowding/api-data.js"
@@ -30,7 +30,8 @@ mkt_a = hist["mkt"]["a"]
 print(f"stocks={len(all_codes)} days={N} {dates[0]}~{dates[-1]}", flush=True)
 
 # segment end dates: 640 trading days ~ 2.5y each. 5 segments reach ~2014.
-ENDS = ["2016-12-31", "2019-06-30", "2021-12-31", "2024-06-30", "2026-12-05"]
+# Far-future end clips to the latest available trading day on the API side.
+ENDS = ["2016-12-31", "2019-06-30", "2021-12-31", "2024-06-30", "2030-12-31"]
 
 def fetch_seg(args):
     code, end = args

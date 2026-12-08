@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """补充行业总市值数据（腾讯实时行情 field 45 = 总市值，单位亿港元）。"""
-import json, re, requests, concurrent.futures
+import json, os, re, requests, concurrent.futures
 from collections import defaultdict
 
-REPO = "/workspace/repo"
+REPO = os.environ.get("REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 path = f"{REPO}/crowding/data.js"
 s = open(path).read().replace("window.CROWD_DATA=", "", 1).rstrip().rstrip(";")
 D = json.loads(s)

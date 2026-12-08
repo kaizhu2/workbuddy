@@ -18,7 +18,7 @@ from datetime import datetime
 
 from universes import US_RAW, CN_RAW, HK_THEMES, US_THEMES, CN_THEMES, cn_symbol
 
-REPO = os.environ.get("REPO") or "/workspace/repo"
+REPO = os.environ.get("REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CROWD = f"{REPO}/crowding"
 START = "2024-01-01"
 END = "2030-12-31"
@@ -69,7 +69,7 @@ def resolve_us(code):
     for suffix in (".OQ", ".N"):
         sym = "us" + code + suffix
         try:
-            r = requests.get(URL_US, params={"param": f"{sym},day,2024-01-01,2026-12-31,800,qfq"},
+            r = requests.get(URL_US, params={"param": f"{sym},day,{START},2030-12-31,800,qfq"},
                              headers=H, timeout=15)
             d = (r.json().get("data") or {}).get(sym) or {}
             rows = d.get("qfqday") or d.get("day") or []
@@ -262,7 +262,7 @@ def main():
         print(f"[hk] fetching {len(missing)} missing theme stocks: {missing}", flush=True)
         api_dates = api["dates"]
         aidx = {dt: i for i, dt in enumerate(api_dates)}
-        ends = ["2016-12-31", "2019-06-30", "2021-12-31", "2024-06-30", "2026-12-05"]
+        ends = ["2016-12-31", "2019-06-30", "2021-12-31", "2024-06-30", "2030-12-31"]
         mkt_a = hk_mkt_a
 
         def fetch_hk_theme(args):

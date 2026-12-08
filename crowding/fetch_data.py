@@ -150,3 +150,44 @@ with open(path, "w") as f:
     json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
     f.write(";")
 print(f"wrote {path} ({len(open(path).read())/1024:.0f} KB)", flush=True)
+
+# ---------------------------------------------------------------------------
+# Full rebuild chain
+# ---------------------------------------------------------------------------
+# index.html renders primarily from market-data.js / market-api.js, with
+# api-data.js / history.js / derived.js as supporting layers. Writing only
+# data.js leaves every other page frozen at the day it was last built by hand.
+# The daily CI runs this exact file (`python crowding/fetch_data.py`), so drive
+# the whole chain here. rebuild_all.py sets CROWDING_NO_DOWNSTREAM=1 when it
+# calls us, to avoid running the tail twice.
+if os.environ.get("CROWDING_NO_DOWNSTREAM") != "1":
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    env = dict(os.environ, REPO=REPO, CROWDING_NO_DOWNSTREAM="1")
+    downstream = [
+        ("add_mcap.py",           "data.js 市值"),
+        ("build_backtest_data.py","data.js 行业收益"),
+        ("build_derived.py",      "derived.js 派生字段"),
+        ("build_long_history.py", "history.js 12年行业历史"),
+        ("build_api_data.py",     "api-data.js 12年个股占比"),
+        ("build_multi_market.py", "market-data.js / market-api.js 三市场"),
+    ]
+    failed = []
+    for i, (script, label) in enumerate(downstream, 1):
+        t0 = time.time()
+        print(f"\n===== [{i+1}/{len(downstream)+1}] {script} · {label} =====", flush=True)
+        try:
+            rc = subprocess.call([sys.executable, os.path.join(here, script)], cwd=here, env=env)
+        except Exception as e:
+            rc = 1
+            print(f"  EXCEPTION: {e}", flush=True)
+        if rc != 0:
+            failed.append(script)
+            print(f"  !! FAILED (rc={rc}) after {time.time()-t0:.0f}s", flush=True)
+        else:
+            print(f"  OK in {time.time()-t0:.0f}s", flush=True)
+    print("\n===== crowding rebuild finished =====", flush=True)
+    if failed:
+        print("FAILED STEPS: " + ", ".join(failed), flush=True)
+        sys.exit(1)
+    print("ALL STEPS OK", flush=True)

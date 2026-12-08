@@ -5,9 +5,9 @@ Uses Tencent qfq daily close prices of all GICS-classified constituent stocks
 in the eligible sectors (current mcap > 1000e8 HKD and > 3 constituents),
 then aggregates to one equal-weight daily return per sector.
 """
-import json, time, requests, concurrent.futures
+import json, os, time, requests, concurrent.futures
 
-REPO = "/workspace/repo"
+REPO = os.environ.get("REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = f"{REPO}/crowding/data.js"
 
 d = json.loads(open(PATH).read().replace("window.CROWD_DATA=", "", 1).rstrip().rstrip(";"))
