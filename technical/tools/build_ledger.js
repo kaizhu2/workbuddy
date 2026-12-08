@@ -413,4 +413,15 @@ function statsOf(nav, rets, trades, held) {
   console.log(`saved ledger.json: LO cum=${ledger.accounts.LO.stats.cum}% (open ${ledger.accounts.LO.stats.n_open}), ` +
     `LS cum=${ledger.accounts.LS.stats.cum}% (open ${ledger.accounts.LS.stats.n_open}), ` +
     `trades LO=${loTrades.length}/LS=${lsTrades.length}, ${(Date.now() - t0) / 1000}s`);
-})().catch((e) => { console.error("FATAL", e); process.exit(1); });
+})().catch((e) => {
+  // CI 每天与 scores.json 一起重建台账；台账依赖外部行情接口，偶发网络失败
+  // 不应导致整个 daily-scores-update workflow 失败（否则 scores.json 的每日
+  // 推送会被一并跳过）。失败时保留上一版 ledger.json，正常退出让评分照常推送。
+  console.error("WARN ledger build failed, keeping previous ledger.json:", e && e.message ? e.message : e);
+  if (!fs.existsSync(OUT)) {
+    // 仓库中通常已有 ledger.json；极端情况下首次构建即失败仍以 0 退出，
+    // 由 workflow 的 git add 决定是否纳入提交。
+    console.error("WARN no existing ledger.json to keep");
+  }
+  process.exit(0);
+});
