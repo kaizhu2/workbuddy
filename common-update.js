@@ -4,7 +4,11 @@ window.WBUpdate = (function () {
   var PAT_KEY = 'wb_gh_pat';
   var dlgTimer = null;
 
-  function pat() { try { return localStorage.getItem(PAT_KEY) || ''; } catch (e) { return ''; } }
+  /* 全站统一 PAT：优先 wb_gh_pat，兼容 stock 页的 stock_gh_token，避免用户重复配置 */
+  function pat() {
+    try { return localStorage.getItem(PAT_KEY) || localStorage.getItem('stock_gh_token') || ''; }
+    catch (e) { return ''; }
+  }
 
   function ensureDlg() {
     var d = document.getElementById('wbDialog');
@@ -32,12 +36,14 @@ window.WBUpdate = (function () {
     var d = ensureDlg();
     clearTimeout(dlgTimer);
     d.style.display = 'block';
-    d.innerHTML = '<div style="font-weight:700;margin-bottom:6px">配置 GitHub Token 以自动更新站点数据</div>' +
-      '<div style="color:#5a6b7d;font-size:11.5px;margin-bottom:8px">站点数据更新由 GitHub Actions 完成，需要一个具备 repo 权限的 Personal Access Token（仅保存在本机浏览器）。</div>' +
+    d.innerHTML = '<div style="display:flex;align-items:flex-start;gap:8px"><div style="flex:1">' +
+      '<div style="font-weight:700;margin-bottom:6px">配置 GitHub Token 以自动更新站点数据</div>' +
+      '<div style="color:#5a6b7d;font-size:11.5px;margin-bottom:8px">站点数据更新由 GitHub Actions 完成，需要一个具备 repo 权限的 Personal Access Token（仅保存在本机浏览器）。</div></div>' +
+      '<span data-wbdlg-close style="cursor:pointer;color:#9aa4ae;font-size:14px;line-height:1">×</span></div>' +
       '<input id="wbPatInp" type="password" placeholder="ghp_… / github_pat_…" style="width:100%;box-sizing:border-box;border:1px solid #dfe5ea;border-radius:8px;padding:7px 9px;font-size:12px;margin-bottom:8px">' +
       '<div style="display:flex;gap:8px;justify-content:flex-end"><span id="wbPatSkip" style="cursor:pointer;color:#9aa4ae;padding:4px 8px">跳过</span>' +
       '<button id="wbPatOk" style="cursor:pointer;background:#2b5f8a;color:#fff;border:none;border-radius:8px;padding:6px 14px">保存并更新</button></div>';
-    d.querySelector('[data-wbdlg-close]').onclick = function () { d.style.display = 'none'; };
+    d.querySelector('[data-wbdlg-close]').onclick = function () { clearTimeout(dlgTimer); d.style.display = 'none'; };
     d.querySelector('#wbPatSkip').onclick = function () { d.style.display = 'none'; cb(''); };
     d.querySelector('#wbPatOk').onclick = function () {
       var v = d.querySelector('#wbPatInp').value.trim();

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CCASS 大户轨迹 · 转移风格多空终端</title>
 <script src="../stock/vendor/echarts.min.js"></script>
+<script src="../common-update.js"></script>
 <script src="./data.js"></script>
 <style>
 :root{
@@ -363,38 +364,15 @@ async function fetchQuotes(codes){
   }
   return quotes;
 }
-async function refresh(){
-  const btn = document.getElementById("updBtn");
-  const st = document.getElementById("refresh-status");
-  btn.disabled = true; btn.textContent = "更新中…";
-  const src = "https://webb-database.com/ccass/bigchanges.asp";
-  const proxies = ["https://api.allorigins.win/raw?url="+encodeURIComponent(src),
-                   "https://corsproxy.io/?url="+encodeURIComponent(src)];
-  let parsed = null;
-  for(const u of proxies){
-    try{
-      st.textContent = "正在经公共代理抓取 webb-database.com/ccass/bigchanges.asp …";
-      const r = await fetch(u,{credentials:"omit",signal:AbortSignal.timeout(25000)});
-      if(!r.ok) continue;
-      const html = await r.text();
-      parsed = parseBigchangesHTML(html);
-      if(parsed && parsed.ev.length) break;
-    }catch(e){}
-  }
-  if(parsed && parsed.ev.length){
-    st.textContent = `✔ 已抓取 ${parsed.asof} 的 ${parsed.ev.length} 条参与者级变动，正在刷新行情…`;
-    const quotes = await fetchQuotes([...new Set(parsed.ev.map(e=>e.code))]);
-    const dash = buildDashFromEvents(parsed.asof, parsed.ev, quotes);
-    if(dash.length){ DASH = dash; D.asof = parsed.asof; }
-    st.innerHTML = `<span class="pos">✔ 看板已更新至 <b>${D.asof}</b>（${DASH.length} 只 ≥100亿，实时行情定价）。</span>`;
-    renderDash();
-  }else{
-    st.innerHTML = `<span class="mut">ℹ CORS 代理暂未能抓到 webb-database.com（可稍后重试或<a href="${src}" target="_blank">直接访问源页</a>）；以下为预计算快照（${D.asof}），正在刷新行情定价…</span>`;
-    const quotes = await fetchQuotes([...new Set(DASH.map(d=>d.code))]);
+const WF_FILE = "ccass-daily-update.yml";   // 云端更新 workflow（服务端抓取，不受浏览器 CORS 限制）
+function repriceLocal(st){
+  // 等待期间先用腾讯实时行情给当前快照重定价（直连 CORS 可用）
+  const quotes = fetchQuotes([...new Set(DASH.map(d=>d.code))]);
+  return quotes.then(qs=>{
     DASH.forEach(d=>{
-      const q = quotes[d.code];
+      const q = qs[d.code];
       if(q && isFinite(q.mcap) && d.mktcap){
-        const newCap = (isFinite(q.fmcap)&&q.fmcap>0) ? q.fmcap : q.mcap;   // 用流通市值重定价
+        const newCap = (isFinite(q.fmcap)&&q.fmcap>0) ? q.fmcap : q.mcap;
         const oldCap = (d.float_mcap&&d.float_mcap>0) ? d.float_mcap : d.mktcap;
         const ratio = newCap/oldCap;
         d.mv_changed *= ratio; d.big_mv = (d.big_mv||0)*ratio;
@@ -403,10 +381,44 @@ async function refresh(){
     });
     DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=1e8);
     renderDash();
-    st.innerHTML += `<br><span class="pos">✔ 行情定价已按最新价刷新（腾讯财经）。</span>`;
+    st.innerHTML += `<br><span class="pos">✔ 本机行情已按最新价重估（腾讯财经）。</span>`;
+  }).catch(()=>{});
+}
+function refresh(){
+  const btn = document.getElementById("updBtn");
+  const st = document.getElementById("refresh-status");
+  btn.disabled = true; btn.textContent = "更新中…";
+  st.textContent = "准备触发云端更新…";
+  const W = window.WBUpdate;
+  if(!W){ st.innerHTML = `<span class="mut">更新组件未加载，请刷新页面重试。</span>`; btn.disabled=false; btn.textContent="更新"; return; }
+
+  function go(token){
+    if(!token){ st.innerHTML = `<span class="mut">已取消。云端更新需配置 GitHub Token（仅存本机）。</span>`; btn.disabled=false; btn.textContent="更新"; return; }
+    st.textContent = "已触发云端更新：服务端正在抓取 webb-database.com 最新异动并重算看板（约 1–2 分钟）…";
+    repriceLocal(st);
+    W.dispatch(WF_FILE, function(ok, msg){
+      if(!ok){
+        st.innerHTML = `<span class="mut">云端触发失败：${msg}。<a href="https://github.com/kaizhu2/workbuddy/actions/workflows/${WF_FILE}" target="_blank">查看状态</a>（本机行情已重估）。</span>`;
+        btn.disabled=false; btn.textContent="更新"; return;
+      }
+      st.innerHTML += `<br><span class="mut">云端任务已启动，等待数据生成与 Pages 部署…</span>`;
+      W.pollRun(WF_FILE, function(conclusion){
+        if(conclusion==="success"){
+          st.innerHTML = `<span class="pos">✔ 云端更新完成，正在加载最新数据…</span>`;
+          setTimeout(()=>W.finish("ccass"), 600);   // cache-bust 刷新，加载新 data.js
+        }else{
+          st.innerHTML += `<br><span class="mut">云端任务${conclusion==="failure"?"失败":"超时"}，<a href="https://github.com/kaizhu2/workbuddy/actions/workflows/${WF_FILE}" target="_blank">查看日志</a>；本机行情已重估。</span>`;
+          btn.disabled=false; btn.textContent="更新";
+        }
+      }, 30);
+    });
   }
-  btn.disabled = false; btn.textContent = "更新";
-  if(window.DeskHeaderRef) window.DeskHeaderRef.setAsof(D.asof+" 06:00");
+  const tok = W.pat();
+  if(tok) go(tok);
+  else {
+    st.innerHTML = `<span class="mut">云端更新需一次性配置 GitHub Token（classic，勾 repo；仅存本机）。</span>`;
+    W.patPrompt(go);
+  }
 }
 window.PART_MAP = D.part_map||{};
 
