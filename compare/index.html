@@ -228,7 +228,7 @@ tr.est td:first-child{background:#fffdf5}
   <div class="card pad">
     <div class="sec-head">
       <div><h2><span class="sec-num">1</span>估值对比 · 未来12个月</h2>
-        <p class="sub">NTM PE / NTM PS / PB 多股票走势对比，下方表格显示当前值与近5年历史分位</p></div>
+        <p class="sub">NTM PE / NTM PS / PB 多股票走势对比（1/3年日度、5/10年周度），下方表格显示当前值与近5年历史分位</p></div>
       <div class="controls" style="margin:0" id="valCtl">
         <span class="ctl-label">指标</span>
         <div id="valMetricPills"></div>
@@ -236,7 +236,7 @@ tr.est td:first-child{background:#fffdf5}
     </div>
     <div id="valChart" class="chart tall"></div>
     <div id="valTableWrap"></div>
-    <div class="note">口径：倍数 = 当前股价 ÷ 未来十二个月每股基本面。NTM 基本面在历史区间用「t+12 已实现 TTM」，最近区间用一致预期增速外推；分位为当前值在近 5 年序列中的位置（不含当日）。数据来自东方财富 / TradingView，仅供研究参考。</div>
+    <div class="note">口径：倍数 = 当前股价 ÷ 未来十二个月每股基本面。NTM 基本面在历史区间用「t+12 已实现 TTM」，最近区间用一致预期增速外推；分位为当前值在近 5 年序列中的位置（不含当日）。频率：1年 / 3年为日度，5年 / 10年为周度（每周取最后交易日）。实时数据来自东方财富 / TradingView，静态兜底来自 stockanalysis.com 季度估值，仅供研究参考。</div>
   </div>
 
   <!-- 股价对比 -->
@@ -251,7 +251,7 @@ tr.est td:first-child{background:#fffdf5}
     </div>
     <div id="pxChart" class="chart"></div>
     <div id="pxTableWrap"></div>
-    <div class="note">价格采用前复权口径，已还原历史拆股/合股/分红造成的价格跳变；归一化模式下各股票在所选区间起点统一为 100，便于比较相对涨幅。</div>
+    <div class="note">价格采用前复权口径，已还原历史拆股/合股/分红造成的价格跳变；归一化模式下各股票在所选区间起点统一为 100，便于比较相对涨幅。静态兜底为腾讯 / 新浪财经 10 年前复权日线，实时数据补充后自动替换。</div>
   </div>
 
   <!-- 财务数据对比 -->

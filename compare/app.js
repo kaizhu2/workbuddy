@@ -128,10 +128,16 @@ let state = {
 };
 const dataCache = {};   // code -> { quote, fund, series, panel, name, err }
 let FIN_DATA = null;    // 静态财务数据（stockanalysis.com 抓取，40+ 指标 × 20 季度）
+let PRICE_DATA = null;  // 静态前复权股价（腾讯/新浪抓取，10 年日线，用于股价图兜底）
 
+/* 特殊代码映射：用户代码 -> fin-data.json / price-data.json 的 key */
+const CODE_ALIAS = {
+  '2330 TT': 'US:TSM',   // 台积电台股 -> 用台积电 ADR 的美股 key
+};
 /* 把用户代码映射到 fin-data.json 的 key，如 "META US"->"US:META", "700 HK"->"HK:0700" */
 function finKey(code) {
   const c = String(code).toUpperCase().trim();
+  if (CODE_ALIAS[c]) return CODE_ALIAS[c];
   let m = c.match(/^([A-Z0-9.\-]+)\s+US$/);
   if (m) return 'US:' + m[1];
   m = c.match(/^(\d{1,5})\s+HK$/);
@@ -143,14 +149,26 @@ function finKey(code) {
   return c.replace(/\.HK$/, '').replace(/^0+(?=\d)/, '');
 }
 
-/* 加载静态财务数据（失败不影响其他功能） */
-async function loadFinData() {
-  try {
-    const r = await fetch('fin-data.json', { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    FIN_DATA = await r.json();
-    return true;
-  } catch (e) { FIN_DATA = { stocks: {} }; return false; }
+/* 并行加载静态财务 + 静态股价（失败不影响其他功能） */
+async function loadStaticData() {
+  const out = {};
+  await Promise.all([
+    fetch('fin-data.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+      FIN_DATA = (j && j.stocks) ? j : { stocks: {} }; out.fin = !!(j && j.stocks);
+    }).catch(() => { FIN_DATA = { stocks: {} }; out.fin = false; }),
+    fetch('price-data.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+      PRICE_DATA = (j && j.stocks) ? j : { stocks: {} }; out.price = !!(j && j.stocks);
+    }).catch(() => { PRICE_DATA = { stocks: {} }; out.price = false; }),
+  ]);
+  return out;
+}
+
+/* Promise 超时竞速：实时接口卡住时快速降级到静态数据 */
+function withTimeout(p, ms) {
+  return Promise.race([
+    p,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('超时')), ms)),
+  ]);
 }
 
 function loadState() {
@@ -413,60 +431,94 @@ function toLiveCode(code) {
   return t.replace(/\s+/g, '');
 }
 
-/* ============ 数据加载 ============ */
-/* 为每只股票加载: quote / fundamentals / series(NTM估值) / periodPanel(财务季度)
- * 使用 Live 模块；失败时记录错误并降级。 */
-async function loadOne(code) {
-  if (dataCache[code]) return dataCache[code];
-  const rec = { code, name: findStock(code)?.name || code, err: [], ok: false };
+/* ============ 数据加载 ============
+ * 两阶段：① 静态快照（fin-data / price-data）本地即时填充 → 三张图秒出；
+ *        ② 实时数据（行情/预期/估值/K线/财报）并发补充，带超时竞速，失败保留静态兜底。 */
+
+/* 阶段①：用静态文件填充 rec（同步、零网络），保证点击后立即有图 */
+function buildStaticRec(code) {
+  const rec = dataCache[code] || { code, name: findStock(code)?.name || code, err: [], ok: false };
   dataCache[code] = rec;
-  // 静态财务数据（stockanalysis.com，40+ 指标 × 20 季度）
-  if (FIN_DATA && FIN_DATA.stocks) {
-    rec.finStatic = FIN_DATA.stocks[finKey(code)] || null;
+  const k = finKey(code);
+  if (FIN_DATA && FIN_DATA.stocks) rec.finStatic = FIN_DATA.stocks[k] || null;
+  if (PRICE_DATA && PRICE_DATA.stocks) {
+    const arr = PRICE_DATA.stocks[k] || [];
+    rec.hist = arr.map(r => ({ date: r[0], close: r[1] }));
   }
-  let sym, q = null, fund = null;
+  return rec;
+}
+
+/* 阶段②：实时补充。quote 先行，其余只依赖 q 的任务全部并发；series 依赖 fund。
+ * 每个网络调用都用 withTimeout 限流，避免东财不可达时的多次退避把整体拖到 60 秒。 */
+async function enrichLiveRec(rec) {
+  if (rec._liveDone) return rec;
+  rec._liveDone = true;
+  const code = rec.code;
+  let sym = null, q = null, fund = null;
   try {
     sym = Live.parse(toLiveCode(code));
     if (!sym) throw new Error('代码无法识别');
     rec.sym = sym;
   } catch (e) { rec.err.push('解析:' + e.message); return rec; }
 
-  // 行情（用于现价估值换算）
-  try { q = await Live.quote(sym); rec.quote = q; if (q && q.name) rec.name = q.name; }
-  catch (e) { rec.err.push('行情:' + e.message); }
-
-  // 一致预期（TradingView）
-  try { fund = await Live.fundamentals(sym, q); rec.fund = fund; }
-  catch (e) { rec.err.push('预期:' + e.message); }
-
-  // 估值序列（历史 + NTM）
+  // 行情（后续步骤的锚：现价、交易所后缀）。超时/失败立刻降级，不层层等待。
   try {
-    rec.series = await Live.series(sym, q, fund, { years: 11, freq: 'd' });
-  } catch (e) { rec.err.push('估值:' + e.message); }
+    q = await withTimeout(Live.quote(sym), 4500);
+    rec.quote = q;
+    if (q && q.name) rec.name = q.name;
+  } catch (e) { rec.err.push('行情:' + e.message); }
 
-  // 财务季度面板
-  try {
-    const periodsP = sym.mkt === 'A' ? Live.reportsA(sym).then(r => r.periods)
-      : sym.mkt === 'HK' ? Live.reportsHK(sym).then(r => r.periods)
-      : Live.reportsUS(sym, q).then(r => r.periods);
-    const [periods, rates] = await Promise.all([periodsP, Live.fx().catch(() => null)]);
+  // 一次性并发所有实时任务；单任务超时短，失败仅记录、保留静态兜底。
+  // 全部 Promise 都带 catch，Promise.all 不会因单个失败而卡住整批。
+  // fund 先解析（series 需要它），但与其它任务并发推进；series 等 fund promise 落定后再发起。
+  const fundP = withTimeout(Live.fundamentals(sym, q), 6000)
+    .then(f => { fund = f; rec.fund = f; return f; }).catch(e => { rec.err.push('预期:' + e.message); return null; });
+  const jobs = [
+    fundP,
+    withTimeout(Live.history(sym, q, 'd', 11), 8000)
+      .then(k => { if (k && k.length) rec.hist = k; }).catch(e => rec.err.push('K线:' + e.message)),
+    fundP.then(() => withTimeout(Live.series(sym, q, fund, { years: 11, freq: 'd' }), 8000))
+      .then(s => { rec.series = s; }).catch(e => rec.err.push('估值:' + e.message)),
+  ];
+  const repP = sym.mkt === 'A' ? Live.reportsA(sym).then(r => r.periods)
+    : sym.mkt === 'HK' ? Live.reportsHK(sym).then(r => r.periods)
+    : Live.reportsUS(sym, q).then(r => r.periods);
+  jobs.push(withTimeout(repP, 7000).then(async periods => {
+    const rates = await withTimeout(Live.fx(), 4000).catch(() => null);
     rec.panel = Live.periodPanel(periods, fund, sym.mkt, rates, sym.cur);
-    // 扩展：A股/港股补充利润率与ROE（Live 原生只提取 eps/rev）
-    await enrichFinMetrics(rec, sym);
-  } catch (e) { rec.err.push('财务:' + e.message); }
+  }).catch(e => rec.err.push('财务:' + e.message)));
+  await Promise.all(jobs);
 
-  // 前复权价格序列（用于股价对比）
-  try {
-    const k = await Live.history(sym, q, 'd', 11);
-    rec.hist = k;
-  } catch (e) { rec.err.push('K线:' + e.message); }
-
-  rec.ok = !!(rec.series || rec.panel || rec.hist);
+  rec.ok = !!(rec.series || rec.panel || rec.hist || rec.finStatic);
   return rec;
 }
 
 let loadToken = 0;
 let stockStatusList = [];
+function recStatus(rec) {
+  const hasLiveSeries = !!(rec.series && rec.series.rows && rec.series.rows.length);
+  // 估值：实时序列 或 静态估值历史（stockanalysis peForward/ps/pb）任一可用即算有
+  const fs = rec.finStatic;
+  const hasStaticVal = !!(fs && fs.valuation && ['peForward','ps','pb'].some(k => Array.isArray(fs.valuation[k]) && fs.valuation[k].some(v => v != null)));
+  const hasVal = hasLiveSeries || hasStaticVal;
+  const hasFinStatic = !!(fs && fs.periods && fs.periods.length);
+  const hasHist = !!(rec.hist && rec.hist.length);
+  const hasPanel = !!(rec.panel && (rec.panel.list.length || rec.panel.fwd.length));
+  const hasFin = hasFinStatic || hasPanel;
+  const parts = [];
+  if (hasVal) parts.push('估值');
+  if (hasHist) parts.push('股价');
+  if (hasFin) parts.push('财务');
+  let kind = 'ok', text = '完整';
+  if (!parts.length) { kind = 'err'; text = '无数据'; }
+  else if (parts.length < 3) { kind = 'warn'; text = parts.join('/'); }
+  const src = [];
+  if (hasLiveSeries) src.push('实时估值');
+  if (hasPanel) src.push('实时财报');
+  const tip = (rec.err.length ? rec.err.join('；') : '') + (src.length ? ' · 已补充' + src.join('/') : ' · 静态数据');
+  return { kind, text, tip: tip.trim().replace(/^ · /, '') };
+}
+
 async function refreshAll() {
   const token = ++loadToken;
   const codes = state.selected.slice();
@@ -479,66 +531,61 @@ async function refreshAll() {
   }
   const btn = $('btnQuery');
   if (btn) btn.disabled = true;
-  setStatus('load', '加载中…');
-  setRun('load', `正在查询 ${codes.length} 只股票的实时数据（估值 / 股价 / 财务）…`);
-  stockStatusList = codes.map(c => ({ code: c, kind: 'load', text: '查询中' }));
-  renderStockStatus(stockStatusList);
 
-  const results = [];
-  for (let i = 0; i < codes.length; i += 4) {
-    const batch = codes.slice(i, i + 4);
-    // 并行加载本批
-    const loaded = await Promise.all(batch.map(async code => {
-      const rec = await loadOne(code);
-      return rec;
-    }));
+  /* 阶段①：静态快照立即出图（零网络等待） */
+  const recs = codes.map(buildStaticRec);
+  window._recs = recs;
+  stockStatusList = recs.map(r => ({ code: r.code, kind: 'ok', text: '静态就绪', tip: '静态财务/股价已加载，正在补充实时数据' }));
+  renderStockStatus(stockStatusList);
+  setStatus('load', '静态数据已就绪，补充实时行情…');
+  setRun('load', `已加载 ${codes.length} 只股票的静态估值/财务/股价，正在后台补充实时数据…`);
+  drawVal(); drawPx(); drawFin();
+
+  /* 阶段②：实时数据分批并发补充，每完成一批即刷新一次图与逐股状态 */
+  for (let i = 0; i < recs.length; i += 4) {
     if (token !== loadToken) return;
-    results.push(...loaded);
-    // 更新每只股票状态
-    loaded.forEach(rec => {
+    const batch = recs.slice(i, i + 4);
+    await Promise.all(batch.map(r => enrichLiveRec(r)));
+    if (token !== loadToken) return;
+    batch.forEach(rec => {
       const idx = codes.indexOf(rec.code);
-      const hasSeries = !!(rec.series && rec.series.rows && rec.series.rows.length);
-      const hasHist = !!(rec.hist && rec.hist.length);
-      const hasFin = !!(rec.finStatic || (rec.panel && (rec.panel.list.length || rec.panel.fwd.length)));
-      const parts = [];
-      if (hasSeries) parts.push('估值');
-      if (hasHist) parts.push('股价');
-      if (hasFin) parts.push('财务');
-      let kind = 'ok', text = '完整';
-      if (!parts.length) { kind = 'err'; text = '无数据'; }
-      else if (parts.length < 3) { kind = 'warn'; text = parts.join('/'); }
-      else { text = '完整'; }
-      stockStatusList[idx] = { code: rec.code, kind, text, tip: rec.err.length ? rec.err.join('；') : '全部数据可用' };
+      stockStatusList[idx] = { code: rec.code, ...recStatus(rec) };
     });
     renderStockStatus(stockStatusList);
-    setRun('load', `已查询 ${Math.min(i + 4, codes.length)}/${codes.length} 只…`);
-    setStatus('load', `加载中 ${Math.min(i+4, codes.length)}/${codes.length}…`);
+    drawVal(); drawPx(); drawFin();
+    setRun('load', `实时数据 ${Math.min(i + 4, codes.length)}/${codes.length} 只…`);
+    setStatus('load', `补充中 ${Math.min(i+4, codes.length)}/${codes.length}…`);
   }
   if (token !== loadToken) return;
-  window._recs = results;
   const errCnt = stockStatusList.filter(s => s.kind !== 'ok').length;
-  setStatus(errCnt ? 'warn' : 'ok', `已加载 ${results.length} 只 · ${errCnt ? errCnt+' 只需要关注' : '数据完整'}`);
-  setRun(errCnt ? 'warn' : 'ok', `查询完成：${results.length} 只股票，${errCnt ? errCnt+' 只存在部分数据缺失（见下方标签）' : '全部数据完整'}。更新于 ${new Date().toLocaleTimeString('zh-CN')}`);
+  setStatus(errCnt ? 'warn' : 'ok', `已加载 ${recs.length} 只 · ${errCnt ? errCnt+' 只需要关注' : '数据完整'}`);
+  setRun(errCnt ? 'warn' : 'ok', `查询完成：${recs.length} 只股票，${errCnt ? errCnt+' 只存在部分数据缺失（见下方标签）' : '全部数据完整'}。更新于 ${new Date().toLocaleTimeString('zh-CN')}`);
   if (btn) btn.disabled = false;
-  drawVal(); drawPx(); drawFin();
 }
 /* 清空三张图和表格，提示重新查询 */
 function clearCharts() {
   window._recs = [];
-  ['valChart','pxChart','finChart'].forEach(id => {
-    const el = $(id); if (!el) return;
-    if (el._chart) { el._chart.clear(); }
-    el.innerHTML = '<div class="empty">选股已变更，请点击「查询数据」加载</div>';
-    if (el._chart) { try { el._chart.dispose(); } catch(e){} el._chart = null; }
-  });
+  ['valChart','pxChart','finChart'].forEach(id => clearChartDom(id, '选股已变更，请点击「查询数据」加载'));
   ['valTableWrap','pxTableWrap','finTableWrap'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
 }
 
 /* ============ 图表通用 ============ */
+/* 复用已有 ECharts 实例；容器被 empty 提示占用时先清空再 init。
+ * 注意：isDisposed() 才是标准判定，原来用的 _disposed 属性永远为 undefined。 */
 function chart(id) {
   const el = $(id);
-  if (!el._chart) el._chart = echarts.init(el);
+  if (el._chart && !el._chart.isDisposed()) return el._chart;
+  el.innerHTML = '';
+  el._chart = echarts.init(el);
   return el._chart;
+}
+/* 图表无数据时：dispose 旧实例 + 显示提示，避免残留 canvas 与实例脱节 */
+function clearChartDom(id, msg) {
+  const el = $(id);
+  if (!el) return;
+  if (el._chart && !el._chart.isDisposed()) { try { el._chart.dispose(); } catch (e) {} }
+  el._chart = null;
+  el.innerHTML = '<div class="empty">' + msg + '</div>';
 }
 function baseOpt(titleText) {
   return {
@@ -553,33 +600,58 @@ function baseOpt(titleText) {
   };
 }
 function colorOf(i){ return PALETTE[i % PALETTE.length]; }
-function trimByYears(rows, years) {
+function trimByYears(rows, years, fromDate) {
   if (!rows || !rows.length) return rows;
-  const cut = new Date(Date.now() - years * 365.25 * 864e5).toISOString().slice(0, 10);
+  // 以序列最新点为基准回溯，而不是 Date.now()，避免静态数据"当前"日期与系统时间错位
+  const anchor = fromDate || (rows[rows.length - 1] || {}).date;
+  const base = anchor ? new Date(anchor + 'T00:00:00Z') : new Date();
+  const cut = new Date(base.getTime() - years * 365.25 * 864e5).toISOString().slice(0, 10);
   return rows.filter(r => r.date >= cut);
 }
+/* 按自然周降采样：每周取最后一个交易日的值（保留完整的估值字段） */
+function toWeekly(rows) {
+  if (!rows || rows.length < 2) return rows;
+  const out = [];
+  let curWeek = null;
+  for (const r of rows) {
+    const d = new Date((r.date || '').slice(0, 10) + 'T00:00:00Z');
+    // ISO 周：以周一为起点
+    const day = (d.getUTCDay() + 6) % 7;
+    const monday = new Date(d.getTime() - day * 864e5).toISOString().slice(0, 10);
+    if (monday !== curWeek) { curWeek = monday; out.push(r); }
+    else out[out.length - 1] = r;  // 同周取最后一点（rows 按日期升序）
+  }
+  return out;
+}
+/* 估值图频率策略：1/3 年用日度，5/10 年用周度 */
+function valFreq(years){ return years >= 5 ? 'w' : 'd'; }
 
 /* ============ 图1：估值对比（NTM PE / PS / PB） ============ */
-/* 为 rec 生成估值序列行 [{date, ntmPe, ntmPs, pb}]：
- * 优先 Live.series（日频，真实环境完整）；无数据时用 fin-data.json 的 stockanalysis 估值历史兜底（季度频）。 */
-function valRowsOf(rec, years) {
+/* 为 rec 生成估值序列行 [{date, ntmPe, ntmPs, pb}]（始终按日期升序）：
+ * 优先 Live.series（日频，真实环境完整）；无数据时用 fin-data.json 的 stockanalysis 估值历史兜底（季度频）。
+ * freq: 'd' 日度 / 'w' 周度；静态季度数据无法降采样为真实日度，保持原样。 */
+function valRowsOf(rec, years, freq) {
+  freq = freq || 'd';
   if (rec.series && rec.series.rows && rec.series.rows.length) {
-    return { rows: trimByYears(rec.series.rows, years), source: 'live' };
+    let rows = rec.series.rows.slice().sort((a, b) => a.date < b.date ? -1 : 1);
+    rows = trimByYears(rows, years);
+    if (freq === 'w') rows = toWeekly(rows);
+    return { rows, source: 'live' };
   }
   const fs = rec.finStatic;
   if (fs && fs.periods && fs.valuation) {
-    const vm = { ntmPe: 'peForward', ntmPs: 'ps', pb: 'pb' };
-    const key = vm[state.valMetric] || 'peForward';
-    const vals = fs.valuation[key];
-    const rows = [];
-    const cut = new Date(Date.now() - (years + 0.3) * 365.25 * 864e5).toISOString().slice(0, 10);
-    if (vals) {
-      fs.periods.forEach((d, i) => {
-        if (d >= cut && vals[i] != null && vals[i] > 0 && vals[i] < 1000)
-          rows.push({ date: d, ntmPe: fs.valuation.peForward && fs.valuation.peForward[i],
-            ntmPs: fs.valuation.ps && fs.valuation.ps[i], pb: fs.valuation.pb && fs.valuation.pb[i] });
-      });
-    }
+    // 静态估值记录按报告期 -> 合并成 {date -> record} 再按日期升序输出
+    const map = new Map();
+    fs.periods.forEach((d, i) => {
+      const pe = fs.valuation.peForward && fs.valuation.peForward[i];
+      const ps = fs.valuation.ps && fs.valuation.ps[i];
+      const pb = fs.valuation.pb && fs.valuation.pb[i];
+      if (d && (pe != null || ps != null || pb != null)) {
+        map.set(d.slice(0, 10), { date: d.slice(0, 10), ntmPe: pe, ntmPs: ps, pb: pb });
+      }
+    });
+    let rows = Array.from(map.values()).sort((a, b) => a.date < b.date ? -1 : 1);
+    rows = trimByYears(rows, years);
     if (rows.length) return { rows, source: 'static' };
   }
   return { rows: [], source: 'none' };
@@ -589,12 +661,11 @@ function drawVal() {
   const allRecs = window._recs || [];
   const years = state.rangeYears;
   const metric = state.valMetric;
+  const freq = valFreq(years);
   // 只保留有估值数据的股票；记录来源
-  const info = allRecs.map(r => ({ rec: r, ...valRowsOf(r, years) })).filter(x => x.rows.length);
+  const info = allRecs.map(r => ({ rec: r, ...valRowsOf(r, years, freq) })).filter(x => x.rows.length);
   const el = $('valChart');
-  if (!info.length) { el.innerHTML = '<div class="empty">所选股票暂无估值数据，请点击「查询数据」</div>'; $('valTableWrap').innerHTML=''; return; }
-  el.innerHTML = '';
-  if (!el._chart || el._chart._disposed) el._chart = echarts.init(el);
+  if (!info.length) { clearChartDom('valChart', '所选股票暂无估值数据，请点击「查询数据」'); $('valTableWrap').innerHTML=''; return; }
   const c = chart('valChart');
   const opt = baseOpt();
   opt.legend.data = [];
@@ -604,13 +675,14 @@ function drawVal() {
     const color = colorOf(i);
     rows.forEach(x => allDates.add(x.date));
     const data = rows.map(r => [r.date, (metric === 'pb' ? r.pb : r[metric])]);
+    const freqTag = freq === 'w' ? '周' : '日';
     series.push({
-      name: rec.name + (source === 'static' ? ' (季)' : ''), type: 'line', data,
-      showSymbol: source === 'static', symbolSize: 4, smooth: 0.2,
+      name: rec.name + (source === 'static' ? ' (季)' : ' · ' + freqTag), type: 'line', data,
+      showSymbol: source === 'static' || rows.length < 40, symbolSize: 4, smooth: 0.2,
       lineStyle: { width: 2, color, type: source === 'static' ? 'dashed' : 'solid' },
       itemStyle: { color }, connectNulls: true, emphasis: { focus: 'series' },
     });
-    opt.legend.data.push(rec.name + (source === 'static' ? ' (季)' : ''));
+    opt.legend.data.push(rec.name + (source === 'static' ? ' (季)' : ' · ' + freqTag));
   });
   opt.xAxis.data = Array.from(allDates).sort();
   opt.yAxis.name = metric === 'ntmPe' ? 'PE (倍)' : metric === 'ntmPs' ? 'PS (倍)' : 'PB (倍)';
@@ -625,15 +697,16 @@ function drawVal() {
 }
 
 function drawValTable(info, metric) {
-  const rows = info.map(({ rec, rows, source }) => {
-    // 用完整序列（近5年）计算分位
-    const full = valRowsOf(rec, 5).rows;
+  const rows = info.map(({ rec, source }) => {
+    // 分位统计固定用近 5 年完整序列（日频日度点足够多），当前值取时间最新的有效点
+    const full = valRowsOf(rec, 5, 'd').rows;
     const pts = full.map(r => ({ date: r.date, m: metric === 'pb' ? r.pb : r[metric] }))
-      .filter(p => p.m != null && isFinite(p.m) && p.m > 0 && p.m < 200);
+      .filter(p => p.m != null && isFinite(p.m) && p.m > 0 && p.m < 1000)
+      .sort((a, b) => a.date < b.date ? -1 : 1);
     let band = null;
-    if (pts.length >= 15) {
-      const cur = pts[pts.length - 1].m;
-      const vals = pts.slice(0, -1).map(p => p.m).sort((a, b) => a - b);
+    if (pts.length >= 8) {
+      const cur = pts[pts.length - 1].m;         // 最新点 = 当前值
+      const vals = pts.slice(0, -1).map(p => p.m).sort((a, b) => a - b);  // 历史不含当日
       const qt = q => { const i = (vals.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
         return lo === hi ? vals[lo] : vals[lo] + (vals[hi] - vals[lo]) * (i - lo); };
       band = { cur, n: vals.length, percentile: Math.round(vals.filter(v => v <= cur).length / vals.length * 100),
@@ -665,10 +738,7 @@ function drawValTable(info, metric) {
 /* ============ 图2：股价对比（前复权，可归一化） ============ */
 function drawPx() {
   const recs = (window._recs || []).filter(r => r.hist && r.hist.length);
-  const el = $('pxChart');
-  if (!recs.length) { el.innerHTML = '<div class="empty">所选股票暂无股价数据</div>'; $('pxTableWrap').innerHTML=''; return; }
-  el.innerHTML = '';
-  if (!el._chart || el._chart._disposed) el._chart = echarts.init(el);
+  if (!recs.length) { clearChartDom('pxChart', '所选股票暂无股价数据'); $('pxTableWrap').innerHTML=''; return; }
   const c = chart('pxChart');
   const years = state.rangeYears;
   const opt = baseOpt();
@@ -753,10 +823,7 @@ function drawFin() {
   // 有静态财务数据，或有 Live panel 的股票
   const recs = allRecs.filter(r => (r.finStatic && r.finStatic.periods && r.finStatic.periods.length) ||
     (r.panel && (r.panel.list.length || r.panel.fwd.length)));
-  const el = $('finChart');
-  if (!recs.length) { el.innerHTML = '<div class="empty">所选股票暂无财务数据，请点击「查询数据」</div>'; $('finTableWrap').innerHTML=''; return; }
-  el.innerHTML = '';
-  if (!el._chart || el._chart._disposed) el._chart = echarts.init(el);
+  if (!recs.length) { clearChartDom('finChart', '所选股票暂无财务数据，请点击「查询数据」'); $('finTableWrap').innerHTML=''; return; }
   const c = chart('finChart');
   const metric = state.finMetric;
   const meta = FIN_METRICS.find(m => m.key === metric) || FIN_METRICS[0];
@@ -913,14 +980,19 @@ async function init() {
   $('btnQuery').onclick = () => refreshAll();
 
   window.addEventListener('resize', () => {
-    ['valChart','pxChart','finChart'].forEach(id => { if ($(id)._chart) $(id)._chart.resize(); });
+    ['valChart','pxChart','finChart'].forEach(id => {
+      if ($(id)._chart && !$(id)._chart.isDisposed()) $(id)._chart.resize();
+    });
   });
 
-  // 后台加载静态财务数据（不阻塞页面）；加载完成后提示可查询
-  const ok = await loadFinData();
-  setRunIdle(ok
-    ? '已就绪：财务数据库已加载（stockanalysis.com，40+指标）。点击「查询数据」开始。'
-    : '已就绪：财务数据库未加载，仅用实时数据源。点击「查询数据」开始。');
+  // 后台并行加载静态财务 + 静态股价（不阻塞页面交互）
+  const s = await loadStaticData();
+  const parts = [];
+  if (s.fin) parts.push('财务库');
+  if (s.price) parts.push('股价库');
+  setRunIdle(parts.length
+    ? `已就绪：${parts.join(' + ')}已加载（40+财务指标 / 10年前复权股价）。点击「查询数据」，图表即时呈现后再补充实时数据。`
+    : '已就绪：静态数据库未加载，仅用实时数据源。点击「查询数据」开始。');
   // 测试钩子：URL 带 #autoload 时自动查询（便于自动化验证，正常访问无影响）
   if (location.hash === '#autoload') refreshAll();
 }
