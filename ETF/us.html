@@ -21,6 +21,11 @@
     </nav>
     <div class="sp"></div>
     <div class="hdmeta" id="hdmeta"></div>
+    <div class="updbar">
+      <span class="upd-stamp" id="updStamp">数据 <b>—</b></span>
+      <button id="refreshBtn" class="btn-update" title="在线刷新全部数据（GitHub Actions，约 8–15 分钟）"><span class="ring"></span><span class="tx">更新</span></button>
+      <div class="upd-msg" id="updMsg"></div>
+    </div>
   </div>
 </header>
 
@@ -57,7 +62,11 @@
 </div>
 
 <script>window.MKT="US"</script>
-<script src="./data.js"></script>
+<script>
+(function(){var q=location.search.indexOf('fresh=')>=0?'?t='+Date.now():'';
+document.write('<script src="./data.js'+q+'"><\/script>');})();
+</script>
 <script src="./app.js"></script>
+<script src="./update.js"></script>
 </body>
 </html>

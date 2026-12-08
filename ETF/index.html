@@ -21,6 +21,11 @@
     </nav>
     <div class="sp"></div>
     <div class="hdmeta" id="hdmeta"></div>
+    <div class="updbar">
+      <span class="upd-stamp" id="updStamp">数据 <b>—</b></span>
+      <button id="refreshBtn" class="btn-update" title="在线刷新全部数据（GitHub Actions，约 8–15 分钟）"><span class="ring"></span><span class="tx">更新</span></button>
+      <div class="upd-msg" id="updMsg"></div>
+    </div>
   </div>
 </header>
 
@@ -136,6 +141,8 @@
   <section id="update">
     <div class="sh"><span class="en">04 / Data Latency</span><h2>数据更新时间：三个市场各是几点</h2><div class="line"></div></div>
     <p class="sub">下面这张表是这套看板真正依赖的“数据时刻表”。每一行都是实测结果，不是官方口径的复述。</p>
+    <p class="sub" style="margin-top:-4px"><b>自动更新：</b>每天 <b>03:24</b>（北京时间）由 GitHub Actions 自动重跑一次，只刷新数据（抓行情 → 指标 → 最新截面评分 → 场外联接 → <code>data.js</code>），<b>不重跑因子回测</b>。
+      想立刻刷新，点右上角 <b>更新</b>：它会触发同一条工作流，约 8–15 分钟跑完，完成后页面自动刷新。</p>
     <div class="panel pad">
       <div class="tw"><table id="updTable">
         <thead><tr>
@@ -198,7 +205,11 @@
 </div>
 
 <script>window.MKT="ALL"</script>
-<script src="./data.js"></script>
+<script>
+(function(){var q=location.search.indexOf('fresh=')>=0?'?t='+Date.now():'';
+document.write('<script src="./data.js'+q+'"><\/script>');})();
+</script>
 <script src="./app.js"></script>
+<script src="./update.js"></script>
 </body>
 </html>
