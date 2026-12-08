@@ -28,19 +28,19 @@
     const cards=[
       {k:'纳入门槛（规则 / 实际）',v:`${t.entry_rule} / ${t.entry_dyn}亿`,s:'港元 · 12月均市值',c:''},
       {k:'剔除门槛（规则 / 实际）',v:`${t.exit_rule} / ${t.exit_dyn}亿`,s:'港元 · 缓冲机制',c:''},
-      {k:'市值达标候选',v:k.n_entry,s:'12月均市值≥93亿',c:'hl'},
-      {k:'市值接近候选',v:k.n_near,s:'50-93亿 · 需观察',c:''},
+      {k:'市值达标候选',v:k.n_entry,s:'12月均市值≥'+D.threshold.entry_dyn+'亿',c:'hl'},
+      {k:'市值接近候选',v:k.n_near,s:D.threshold.entry_rule+'-'+D.threshold.entry_dyn+'亿 · 需观察',c:''},
       {k:'IPO入通前 / 后',v:`${k.ipo_pre>0?'+':''}${k.ipo_pre}% / ${k.ipo_post}%`,s:`前30日 / 后60日 · ${k.ipo_n}只`,c:'gn'},
       {k:'剔除后60日',v:`${k.exit_post>0?'+':''}${k.exit_post}%`,s:'平均涨跌幅',c:'gn'},
     ];
     $('kpis').innerHTML = cards.map(c=>`<div class="kpi ${c.c}"><div class="k">${c.k}</div><div class="v">${c.v}</div><div class="s">${c.s}</div></div>`).join('');
-    $('keyFind').innerHTML = `<b>关键发现：</b>① 规则下限纳入50亿/调出40亿，但实际门槛随恒生综指95%覆盖率浮动至约<b class="up">93亿/62亿</b>；A+H股不受40亿调出限制，W股首次纳入需183日日均≥200亿+成交≥60亿。② 2024年8月新规将市值计算改为「每日市值均值」，堵住月末突击。③ IPO新股入通前30日平均<b class="up">+${k.ipo_pre}%</b>（炒预期），入通后60日平均<b class="down">${k.ipo_post}%</b>，<b>${k.ipo_n}只样本全部下跌</b>（利好兑现）。④ 剔除后60日平均<b class="down">${k.exit_post}%</b>，被动资金撤离效应显著。`;
+    $('keyFind').innerHTML = `<b>关键发现：</b>① 规则下限纳入50亿/调出40亿，但按恒生综指累计市值覆盖率实算的实际门槛约<b class="up">${t.entry_dyn}亿/${t.exit_dyn}亿</b>；A+H股不受40亿调出限制，W股首次纳入需183日日均≥200亿+成交≥60亿。② 2024年8月新规将市值计算改为「每日市值均值」，堵住月末突击。③ IPO新股入通前30日平均<b class="up">+${k.ipo_pre}%</b>（炒预期），入通后60日平均<b class="down">${k.ipo_post}%</b>，<b>${k.ipo_n}只样本全部下跌</b>（利好兑现）。④ 剔除后60日平均<b class="down">${k.exit_post}%</b>，被动资金撤离效应显著。`;
   }
 
   /* ---------- 散点图: 纳入候选 ---------- */
   function chartEntry(){
     const el=$('chartEntry'); const chart=echarts.init(el);
-    const cats={'达标':'达标(≥93亿)','接近':'接近(50-93亿)','W股':'W股限制','市值不足':'市值不足'};
+    const cats={'达标':'达标(≥'+D.threshold.entry_dyn+'亿)','接近':'接近('+D.threshold.entry_rule+'-'+D.threshold.entry_dyn+'亿)','W股':'W股限制','市值不足':'市值不足'};
     const color={'达标':UP,'接近':'#e8833a','W股':PURPLE,'市值不足':'#9aa2aa'};
     const groups={};
     D.entry.forEach(r=>{
@@ -70,7 +70,7 @@
     });
     // 门槛线
     chart.setOption({series:series.concat([
-      {type:'line',data:[[93,.0005],[93,2]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1},silent:true,tooltip:{show:false}},
+      {type:'line',data:[[D.threshold.entry_dyn,.0005],[D.threshold.entry_dyn,2]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1},silent:true,tooltip:{show:false}},
       {type:'line',data:[[50,.0005],[50,2]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1},silent:true,tooltip:{show:false}}
     ])});
     window.addEventListener('resize',()=>chart.resize());
@@ -88,7 +88,7 @@
       yAxis:{type:'category',data:[],axisLabel:{fontSize:9,color:'#6b7580'}},
       series:[
         {name:'高风险(<40亿)',type:'scatter',data:hi.map(r=>[r.avg,'高风险',r.name]),symbolSize:14,itemStyle:{color:UP}},
-        {name:'中风险(40-62亿)',type:'scatter',data:mid.map(r=>[r.avg,'中风险',r.name]),symbolSize:10,itemStyle:{color:'#e8833a',opacity:.8}}
+        {name:'中风险('+D.threshold.exit_rule+'-'+D.threshold.exit_dyn+'亿)',type:'scatter',data:mid.map(r=>[r.avg,'中风险',r.name]),symbolSize:10,itemStyle:{color:'#e8833a',opacity:.8}}
       ]
     });
     // 用自定义y分布: 改为散点在x轴抖动
@@ -98,9 +98,9 @@
       yAxis:{type:'value',min:0,max:3,show:false},
       series:[
         {name:'高风险(<40亿)',type:'scatter',symbolSize:13,itemStyle:{color:UP},data:all.filter(r=>r.risk.indexOf('高')>=0).map((r,i)=>[r.avg,1,r.name])},
-        {name:'中风险(40-62亿)',type:'scatter',symbolSize:9,itemStyle:{color:'#e8833a',opacity:.8},data:all.filter(r=>r.risk.indexOf('中')>=0).map((r,i)=>[r.avg,2,r.name])},
+        {name:'中风险('+D.threshold.exit_rule+'-'+D.threshold.exit_dyn+'亿)',type:'scatter',symbolSize:9,itemStyle:{color:'#e8833a',opacity:.8},data:all.filter(r=>r.risk.indexOf('中')>=0).map((r,i)=>[r.avg,2,r.name])},
         {type:'line',data:[[40,0],[40,3]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1},silent:true,tooltip:{show:false}},
-        {type:'line',data:[[62,0],[62,3]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1},silent:true,tooltip:{show:false}}
+        {type:'line',data:[[D.threshold.exit_dyn,0],[D.threshold.exit_dyn,3]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1},silent:true,tooltip:{show:false}}
       ]
     });
     window.addEventListener('resize',()=>chart.resize());
