@@ -996,10 +996,10 @@ function renderBandLegend(isIndex, b) {
     ? ` <span style="color:#a3322b" title="东财无该股财报：估值分母为当前 TradingView 一致预期的近似值，历史带只反映价格变化、不含财报台阶">共识近似</span>`
     : '';
   const frTxt = (!isIndex && S.frMark && S.fr && S.fr.actions && S.fr.actions.some(a => a.ptOld > 0 && a.ptNow > 0 && a.ptOld !== a.ptNow))
-    ? ` <span title="投行目标价调整：股价线上空心红三角=上调、空心绿三角=下调（仅标有明确前后目标价变化的行动）">△ 投行调价</span>`
+    ? ` <span title="空心 △ = 投行目标价调整：红=上调、绿=下调，只标有明确前后目标价变化的行动。与实心三角共存于同一天时用空心区分，避免重叠。悬停可看机构/评级/前后价/分析师">△ 投行调价</span>`
     : '';
   const revTxt = (!isIndex && S.frMark && S.rev && S.rev.events && S.rev.events.length)
-    ? ` <span title="一致预期大幅变动事件：股价线上实心红三角=上调、实心绿三角=下调">▲ 预期修正</span>`
+    ? ` <span title="实心 ▲ = 一致预期大幅变动事件：红=上调、绿=下调。与空心三角共存于同一天时用实心区分，避免重叠。悬停可看各机构调整明细">▲ 预期修正</span>`
     : '';
   box.innerHTML = `
     <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
@@ -1076,23 +1076,29 @@ function renderBandChart(isIndex, b) {
     { yAxis: +hi.toFixed(4) },
   ];
 
-  // 分析师预期修正事件：映射到图内最近的交易日，用实心三角标在股价线上（不画竖直虚线）。
+  // 两类标注（实心 ▲=一致预期修正、空心 △=投行调价）共用同一套日期映射，避免口径不一致：
+  // 统一规范化为 YYYY-MM-DD，再落到「不晚于该日期的最近一个交易日」。
+  const mapDay = raw => {
+    const s = String(raw || '').slice(0, 10);
+    if (!s) return null;
+    for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= s) return { d: dates[i], idx: i };
+    return null;
+  };
+
+  // 分析师预期修正事件：实心三角标在股价线上（不画竖直虚线）。
   // 与投行调价的空心三角共用同一个「预期调整」开关（S.frMark）统一显示 / 关闭。
-  const revPoints = [], revOnDate = {};
+  const revPoints = [], revOnDate = {}, revSeen = new Set();
   if (S.frMark && S.rev && S.rev.events && S.rev.events.length && !isIndex) {
-    const dateSet = dates; // 已按时间升序
     S.rev.events.forEach(e => {
-      // 取不晚于事件日的最近一个交易日
-      let idx = -1;
-      for (let i = dateSet.length - 1; i >= 0; i--) {
-        if (dateSet[i] <= e.date) { idx = i; break; }
-      }
-      if (idx < 0 || idx >= dateSet.length) return;
-      const d = dateSet[idx];
-      (revOnDate[d] || (revOnDate[d] = [])).push(e);
+      const m = mapDay(e.date);
+      if (!m) return;
+      const d = m.d;
+      (revOnDate[d] || (revOnDate[d] = [])).push(e);   // 同一天全部明细都进 tooltip
+      if (revSeen.has(d)) return;                       // 同一天只画一个三角，避免重叠
+      revSeen.add(d);
       const up = e.dir === 'up';
       revPoints.push({
-        coord: [d, price[idx]], symbol: 'triangle',
+        coord: [d, price[m.idx]], symbol: 'triangle',
         symbolRotate: up ? 0 : 180, symbolSize: 9,
         itemStyle: { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
       });
@@ -1103,23 +1109,18 @@ function renderBandChart(isIndex, b) {
   // 用空心三角标在股价线上，与修正事件的实心三角区分；无前值 / 无目标价 / 目标价不变的行动不标，避免噪音。
   const frPoints = [], frOnDate = {}, frSeen = new Set();
   if (S.frMark && S.fr && S.fr.actions && S.fr.actions.length && !isIndex) {
-    const dateSet = dates;
     S.fr.actions.forEach(a => {
       // 必须同时有前值和新值、且两者不等，才算一次真正的「目标价调整」
       if (!(a.ptOld > 0) || !(a.ptNow > 0) || a.ptOld === a.ptNow) return;
-      const date = String(a.date || '').slice(0, 10);
-      let idx = -1;
-      for (let i = dateSet.length - 1; i >= 0; i--) {
-        if (dateSet[i] <= date) { idx = i; break; }
-      }
-      if (idx < 0 || idx >= dateSet.length) return;
-      const d = dateSet[idx];
-      (frOnDate[d] || (frOnDate[d] = [])).push(a);
-      if (frSeen.has(d)) return;               // 同一天只画一个三角，明细在 tooltip 汇总
+      const m = mapDay(a.date);
+      if (!m) return;
+      const d = m.d;
+      (frOnDate[d] || (frOnDate[d] = [])).push(a);       // 同一天全部明细都进 tooltip
+      if (frSeen.has(d)) return;                         // 同一天只画一个三角
       frSeen.add(d);
       const up = a.ptNow > a.ptOld;
       frPoints.push({
-        coord: [d, price[idx]], symbol: 'triangle',
+        coord: [d, price[m.idx]], symbol: 'triangle',
         symbolRotate: up ? 0 : 180, symbolSize: 9,
         itemStyle: { color: '#fff', borderColor: up ? '#c8322b' : '#1f8a5f', borderWidth: 1.8 },
       });
@@ -1142,12 +1143,20 @@ function renderBandChart(isIndex, b) {
           if (p.seriesName === '股价') s += `${p.marker}股价: <b>${fmt(p.value)} ${curLabel}</b><br/>`;
           else s += `${p.marker}${p.seriesName}: <b>${fmtM(p.value)}${unit}</b><br/>`;
         });
-        // 分析师预期修正事件
+        // 一致预期修正事件（实心 ▲）：与投行调价一样展示完整明细
         const evs = revOnDate[dates[i]];
-        if (evs) evs.forEach(e => {
-          s += `<span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">分析师${e.dir === 'up' ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
+        if (evs) evs.slice(0, 8).forEach(e => {
+          const up = e.dir === 'up';
+          s += `<span style="color:${up ? '#a3322b' : '#17724d'}">▲ 分析师${up ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
+          (e.details || []).slice(0, 8).forEach(dt => {
+            const dOrg = esc(dt.org || '机构');
+            const dRating = dt.rating ? ` · ${esc(dt.rating)}` : '';
+            const dDelta = (dt.delta != null) ? ` ${dt.delta > 0 ? '+' : ''}${dt.delta}%` : '';
+            s += `<span style="margin-left:12px;color:#6b7580;font-size:11px">${dOrg}${dRating}${dDelta}</span><br/>`;
+          });
         });
-        // 外资投行目标价调整（仅有明确前后值变化的行动）——展示完整调整细节
+        if (evs && evs.length > 8) s += `<span class="muted">… 另有 ${evs.length - 8} 项修正</span><br/>`;
+        // 外资投行目标价调整（空心 △，仅有明确前后值变化的行动）——展示完整调整细节
         const frs = frOnDate[dates[i]];
         if (frs) {
           const cc = (S.fr && S.fr.curr) || '';
