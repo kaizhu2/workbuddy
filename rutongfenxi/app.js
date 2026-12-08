@@ -122,37 +122,106 @@
       h+=`<tr><td class="num">${r.code}</td><td class="nm">${r.name}</td><td>${r.ah?'是':'—'}</td><td class="num">${fmt(r.avg)}亿</td><td class="num">${fmt(r.cur)}亿</td><td><span class="tag ${cls}">${r.risk}</span></td></tr>`;
     });
     $('tblExit').innerHTML=h+'</tbody></table>';
-    // 时间线
-    h='<table><thead><tr><th>生效日</th><th>类型</th><th>调入</th><th>调出</th><th>说明</th></tr></thead><tbody>';
-    D.timeline.forEach(t=>{
-      let inc=(t['纳入']||[]).slice(0,5).join('、')||'—';
-      let exc=(t['剔除']||[]).slice(0,5).join('、')||'—';
-      if(t['纳入数']> (t['纳入']||[]).length) inc+=` 等${t['纳入数']}只`;
-      if(t['剔除数']> (t['剔除']||[]).length) exc+=` 等${t['剔除数']}只`;
-      const cls=(t['类型'].indexOf('检讨')>=0||t['类型'].indexOf('定期')>=0)?'t-grn':'t-blu';
-      h+=`<tr><td class="num">${t['生效日']}</td><td><span class="tag ${cls}">${t['类型']}</span></td><td class="up">${inc}</td><td class="down">${exc}</td><td style="color:#888;font-size:11px">${t['备注']||''}</td></tr>`;
-    });
-    $('tblTimeline').innerHTML=h+'</tbody></table>';
   }
 
-  /* ---------- 展望 ---------- */
-  function renderForecast(){
-    const names=D.entry.filter(r=>r.flag.indexOf('达标')>=0).slice(0,8).map(r=>r.name).join('、');
-    const near=D.entry.filter(r=>r.flag.indexOf('接近')>=0).slice(0,8).map(r=>r.name).join('、');
-    $('forecastBox').innerHTML=`
-      <h3>关键调整窗口</h3>
-      <ul>
-        <li><b>2027年3月9日前后</b>（数据截止 2026-12-31，2027年2月下旬公布）：重点关注当前市值达标且流动性改善的候选。</li>
-        <li><b>2027年6月8日前后</b>（数据截止 2027-03-31，5月下旬公布）：结合一季度市值与新股表现。</li>
-        <li><b>快速纳入</b>：大型新股上市首日市值排名前10%者，上市后第10个交易日即可纳入指数；A+H股稳价期后+A股上市满10日自动调入。</li>
-      </ul>
-      <h3>重点候选跟踪</h3>
-      <ul>
-        <li>🟢 <b>市值达标（高确定性，仍须满足恒生综指成份股+流动性）</b>：${names}</li>
-        <li>🟡 <b>市值接近（额外标注）</b>：${near} —— 若股价上涨或成交放大有望达标</li>
-        <li>🟣 <b>W股</b>：需183日日均≥200亿+成交≥60亿，当前候选暂不满足</li>
-      </ul>
-      <div class="callout" style="margin-top:12px"><b>提示：</b>市值为必要条件非充分条件，实际入通需同时满足恒生综指成份股身份（95%覆盖率+流动性测试）及交易所特殊情形排除条款。</div>`;
+  /* ---------- 调整时间表：可展开完整名单 ---------- */
+  function renderTimeline(){
+    const box=$('timelineList');
+    if(!box||!D.timeline) return;
+    // 已按生效日倒序（gen_data 保证）
+    const nm=D.names||{};
+    const chip=(item,cls)=>`<span class="tl-name ${cls}">${item.n||'—'}${item.c?`<span class="cd">${item.c}</span>`:''}</span>`;
+    box.innerHTML=D.timeline.map((t,i)=>{
+      const cls=t.itype==='定期'?'t-grn':'t-blu';
+      const incs=(t.inc||[]), excs=(t.exc||[]);
+      const incShort=incs.slice(0,4).map(x=>x.n).join('、')||'—';
+      const excShort=excs.slice(0,3).map(x=>x.n).join('、')||'—';
+      const incHtml=incs.length?incs.map(x=>chip(x,'inc')).join(''):'<span style="color:#aaa;font-size:11.5px">无</span>';
+      const excHtml=excs.length?excs.map(x=>chip(x,'exc')).join(''):'<span style="color:#aaa;font-size:11.5px">无</span>';
+      return `<div class="tl-item${i===0?' open':''}">
+        <div class="tl-head" data-i="${i}">
+          <div class="tl-date">${t.eff}<small>公布 ${t.date}</small></div>
+          <div class="tl-type"><span class="tag ${cls}">${t.type}</span></div>
+          <div class="tl-summary"><span class="up">▲入 ${incs.length}</span> · <span class="down">▼出 ${excs.length}</span>　${incShort}${excs.length?' / 出:'+excShort:''}</div>
+          <div class="tl-toggle"><span class="arw">▶</span> 展开名单</div>
+        </div>
+        <div class="tl-body">
+          <div class="tl-cols">
+            <div class="tl-col"><h4>▲ 调入 <span style="color:var(--up)">${incs.length}</span> 只</h4><div class="tl-names">${incHtml}</div></div>
+            <div class="tl-col"><h4>▼ 调出 <span style="color:var(--down)">${excs.length}</span> 只</h4><div class="tl-names">${excHtml}</div></div>
+          </div>
+          ${t.note?`<div class="tl-note">${t.note}</div>`:''}
+        </div>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.tl-head').forEach(hd=>{
+      hd.onclick=()=>{
+        const item=hd.parentElement;
+        item.classList.toggle('open');
+        hd.querySelector('.tl-toggle').childNodes[1].textContent=item.classList.contains('open')?' 收起名单':' 展开名单';
+      };
+    });
+  }
+
+  /* ---------- 未来可确定的进通时间表 ---------- */
+  function renderFuture(){
+    const box=$('futureGrid');
+    if(!box||!D.future) return;
+    box.innerHTML=D.future.map(f=>{
+      const cand=(f.cands||[]).map(x=>`<span class="fc-chip">${x.n} <span style="opacity:.6">${x.avg}亿</span></span>`).join('');
+      const near=(f.near||[]).map(x=>`<span class="fc-chip near">${x.n}</span>`).join('');
+      return `<div class="fcard">
+        <div class="fc-date">${f.date} <span style="font-size:11px;font-weight:400;color:var(--ink3)">生效窗口</span></div>
+        <div class="fc-label">${f.label}</div>
+        <div class="fc-row"><b>数据截止</b> ${f.dataCut}　<b>公布</b> ${f.announce}</div>
+        <div class="fc-row"><b>可能标的 · 市值达标（${(f.cands||[]).length} 只，按12月均市值）</b></div>
+        <div class="fc-cands">${cand}</div>
+        <div class="fc-row"><b>接近门槛（观察）</b></div>
+        <div class="fc-cands">${near}</div>
+        <div class="fc-note">${f.note}</div>
+      </div>`;
+    }).join('')+`<div class="fcard" style="border-left-color:var(--blue)">
+        <div class="fc-date" style="color:var(--blue)">随时 · 快速纳入通道</div>
+        <div class="fc-label">规则确定、时间不定</div>
+        <div class="fc-note" style="border-color:var(--line)">
+          <b>大型新股</b>：上市首日市值进入恒生综指前10%，快速纳入指数与港股通。<br>
+          <b>A+H 股</b>：H股价格稳定期结束，且对应A股上市满10个交易日 → 自动调入（如牧原股份、大族数控、景旺电子等）。<br>
+          <b>主要上市转换</b>：第二上市转主要/双重主要上市，满足条件后快速纳入（如阿里巴巴 2024-09）。<br>
+          此类窗口<b>无法提前锁定具体日期</b>，但触发条件由规则明确定义。
+        </div>
+      </div>`;
+  }
+
+  /* ---------- 整体入通/剔除前后走势 ---------- */
+  let curveChart=null;
+  function renderCurve(key){
+    if(!D.curve||!D.curve.series) return;
+    const s=D.curve.series[key]||D.curve.series.allin;
+    const el=$('curveChart');
+    if(!s||!s.curve||!el) return;
+    $('curveMeta').innerHTML=`样本 <b>${s.n}</b> 只 · 事件日=0 · 前30日 / 后60日等权重平均累计涨跌幅`;
+    if(curveChart){curveChart.dispose();curveChart=null;}
+    curveChart=echarts.init(el);
+    const x=D.curve.x;
+    const up=key==='exit'?DOWN:UP;
+    curveChart.setOption({
+      animation:true,
+      grid:{left:52,right:18,top:24,bottom:34},
+      tooltip:{trigger:'axis',formatter:p=>`第 ${p[0].axisValue} 交易日<br><b>${p[0].value>0?'+':''}${p[0].value}%</b>`},
+      xAxis:{type:'category',data:x,axisLabel:{fontSize:9,color:'#6b7580',interval:9,formatter:v=>(v>0?'+':'')+v},axisLine:{lineStyle:{color:'#e3e6ea'}}},
+      yAxis:{type:'value',axisLabel:{fontSize:9,color:'#6b7580',formatter:v=>v+'%'},splitLine:{lineStyle:{color:'#eef1f4'}}},
+      series:[{
+        type:'line',data:s.curve,showSymbol:false,smooth:true,
+        lineStyle:{color:up,width:2.2},
+        areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:key==='exit'?'rgba(31,138,95,.22)':'rgba(200,50,43,.22)'},{offset:1,color:'rgba(255,255,255,0)'}])},
+        markLine:{silent:true,symbol:'none',data:[{xAxis:30,lineStyle:{color:'#888',type:'dashed',width:1},label:{formatter:'事件日',fontSize:10,color:'#666',position:'insideEndTop'}}]},
+        markPoint:{symbol:'circle',symbolSize:8,data:[
+          {coord:[30,s.curve[30]],itemStyle:{color:up},label:{show:false}},
+          {coord:[90,s.curve[90]],itemStyle:{color:up},label:{show:true,formatter:`${s.curve[90]}%`,position:'right',fontSize:10,color:up,fontWeight:'bold'}}
+        ]}
+      }]
+    });
+    setTimeout(()=>curveChart.resize(),50);
   }
 
   /* ---------- 个股查询 ---------- */
@@ -318,10 +387,22 @@
     document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+cur));
   });
 
+  /* ---------- 整体走势标签切换 ---------- */
+  document.querySelectorAll('#curveTabs .ctab').forEach(b=>{
+    b.onclick=()=>{
+      document.querySelectorAll('#curveTabs .ctab').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+      renderCurve(b.dataset.curve);
+    };
+  });
+  window.addEventListener('resize',()=>{if(curveChart)curveChart.resize();});
+
   /* ---------- init ---------- */
   renderKPI();
   chartEntry();
   chartExit();
   renderTables();
-  renderForecast();
+  renderTimeline();
+  renderFuture();
+  renderCurve('allin');
 })();
