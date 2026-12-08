@@ -20,15 +20,22 @@ body{margin:0;background:var(--bg);color:var(--ink);
 button{font-family:inherit}
 .wrap{max-width:1400px;margin:0 auto;padding:0 22px 80px}
 
-/* header */
+/* header —— 对齐 peband / 主站 common.css 的品牌化导航 */
 header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px solid var(--line);
   position:sticky;top:0;z-index:50;box-shadow:0 2px 10px rgba(16,20,24,.04)}
-.hd{max-width:1400px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.logo{font-weight:700;font-size:17px;letter-spacing:.2px;display:flex;align-items:center;gap:9px;color:var(--ink)}
-.logo i{width:10px;height:10px;border-radius:2px;background:var(--up);display:inline-box;display:inline-block;
-  box-shadow:0 0 0 3px rgba(200,50,43,.12)}
+.hd{max-width:1400px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.logo{font-weight:700;font-size:16px;letter-spacing:.1px;display:flex;align-items:center;gap:9px;color:var(--ink);
+  text-decoration:none;white-space:nowrap}
+.logo:hover{color:var(--ink)}
+.logo i{width:9px;height:9px;border-radius:2px;background:var(--gold);display:inline-block;
+  box-shadow:0 0 0 3px rgba(169,129,47,.13);flex:none}
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
-.hd .spacer{flex:1}
+.hd nav{display:flex;gap:2px;margin-left:6px;flex-wrap:wrap;align-items:center}
+.hd nav a{border:0;background:transparent;color:var(--ink2);padding:7px 13px;border-radius:7px;
+  font:inherit;font-size:13px;cursor:pointer;transition:background .15s,color .15s;text-decoration:none;white-space:nowrap}
+.hd nav a:hover{background:#eef1f4;color:var(--ink)}
+.hd nav a.on{background:var(--ink);color:#fff;font-weight:600}
+.hd .asof{margin-left:auto;display:flex;align-items:center;gap:10px}
 .status{font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:6px}
 .status .dot{width:7px;height:7px;border-radius:50%;background:var(--ink4)}
 .status.ok .dot{background:var(--down)}
@@ -165,9 +172,15 @@ tr.est td:first-child{background:#fffdf5}
 <body>
 <header>
   <div class="hd">
-    <div class="logo"><i></i>同行业股票对比 <span>· A股 / 港股 / 美股</span></div>
-    <div class="spacer"></div>
-    <div class="status load" id="status"><span class="dot"></span><span id="statusTxt">就绪</span></div>
+    <a class="logo" href="../index.html" title="返回终端总览"><i></i>HK RESEARCH DESK <span>同行业对比 · A股 / 港股 / 美股</span></a>
+    <nav id="topnav">
+      <a href="../index.html">终端总览</a>
+      <a href="../peband/">估值带</a>
+      <a href="./index.html" class="on">同行业对比</a>
+    </nav>
+    <div class="asof">
+      <div class="status load" id="status"><span class="dot"></span><span id="statusTxt">就绪</span></div>
+    </div>
   </div>
 </header>
 
