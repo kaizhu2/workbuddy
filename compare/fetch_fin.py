@@ -59,6 +59,10 @@ FIELD_MAP = {
     'costOfRevenue': 'cor',
 }
 
+
+# 估值历史字段（用于估值图兜底，来自 ratios 页面）
+VAL_FIELDS = {'pe': 'pe', 'peForward': 'peForward', 'ps': 'ps', 'pb': 'pb'}
+
 SUBPAGES = ['income-statement', 'balance-sheet', 'cash-flow-statement', 'ratios', 'overview']
 
 def fetch(url, retries=3):
@@ -200,6 +204,13 @@ def scrape_stock(name, code):
                 denom = spec[1]
                 if denom in raw:
                     result['data'][field] = days(raw[k], raw[denom]) if op == 'invDays' else div(raw[k], raw[denom])
+    # 估值历史序列（按日期对齐，供估值图兜底）
+    val_data = {}
+    for vf, src in VAL_FIELDS.items():
+        m = page_map(all_html.get('ratios', ''), src)
+        if m:
+            val_data[vf] = [m.get(i) for i in range(n)]
+    result['valuation'] = val_data
     result['fields'] = list(result['data'].keys())
     return result
 

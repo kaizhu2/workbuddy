@@ -560,58 +560,90 @@ function trimByYears(rows, years) {
 }
 
 /* ============ 图1：估值对比（NTM PE / PS / PB） ============ */
+/* 为 rec 生成估值序列行 [{date, ntmPe, ntmPs, pb}]：
+ * 优先 Live.series（日频，真实环境完整）；无数据时用 fin-data.json 的 stockanalysis 估值历史兜底（季度频）。 */
+function valRowsOf(rec, years) {
+  if (rec.series && rec.series.rows && rec.series.rows.length) {
+    return { rows: trimByYears(rec.series.rows, years), source: 'live' };
+  }
+  const fs = rec.finStatic;
+  if (fs && fs.periods && fs.valuation) {
+    const vm = { ntmPe: 'peForward', ntmPs: 'ps', pb: 'pb' };
+    const key = vm[state.valMetric] || 'peForward';
+    const vals = fs.valuation[key];
+    const rows = [];
+    const cut = new Date(Date.now() - (years + 0.3) * 365.25 * 864e5).toISOString().slice(0, 10);
+    if (vals) {
+      fs.periods.forEach((d, i) => {
+        if (d >= cut && vals[i] != null && vals[i] > 0 && vals[i] < 1000)
+          rows.push({ date: d, ntmPe: fs.valuation.peForward && fs.valuation.peForward[i],
+            ntmPs: fs.valuation.ps && fs.valuation.ps[i], pb: fs.valuation.pb && fs.valuation.pb[i] });
+      });
+    }
+    if (rows.length) return { rows, source: 'static' };
+  }
+  return { rows: [], source: 'none' };
+}
+
 function drawVal() {
-  const recs = (window._recs || []).filter(r => r.series && r.series.rows && r.series.rows.length);
-  const el = $('valChart');
-  if (!recs.length) { el.innerHTML = '<div class="empty">所选股票暂无估值数据</div>'; $('valTableWrap').innerHTML=''; return; }
-  el.innerHTML = '';
-  if (!el._chart || el._chart._disposed) el._chart = echarts.init(el);
+  const allRecs = window._recs || [];
   const years = state.rangeYears;
   const metric = state.valMetric;
+  // 只保留有估值数据的股票；记录来源
+  const info = allRecs.map(r => ({ rec: r, ...valRowsOf(r, years) })).filter(x => x.rows.length);
+  const el = $('valChart');
+  if (!info.length) { el.innerHTML = '<div class="empty">所选股票暂无估值数据，请点击「查询数据」</div>'; $('valTableWrap').innerHTML=''; return; }
+  el.innerHTML = '';
+  if (!el._chart || el._chart._disposed) el._chart = echarts.init(el);
   const c = chart('valChart');
   const opt = baseOpt();
   opt.legend.data = [];
-  opt.xAxis.data = [];
-  opt.yAxis.name = metric === 'ntmPe' ? 'PE (倍)' : metric === 'ntmPs' ? 'PS (倍)' : 'PB (倍)';
-  opt.yAxis.nameTextStyle = { fontSize: 10, color: '#888' };
-
   const series = [];
   let allDates = new Set();
-  const trimmed = recs.map((r, i) => {
-    const rows = trimByYears(r.series.rows, years);
+  info.forEach(({ rec, rows, source }, i) => {
+    const color = colorOf(i);
     rows.forEach(x => allDates.add(x.date));
-    return { rec: r, rows, color: colorOf(i) };
+    const data = rows.map(r => [r.date, (metric === 'pb' ? r.pb : r[metric])]);
+    series.push({
+      name: rec.name + (source === 'static' ? ' (季)' : ''), type: 'line', data,
+      showSymbol: source === 'static', symbolSize: 4, smooth: 0.2,
+      lineStyle: { width: 2, color, type: source === 'static' ? 'dashed' : 'solid' },
+      itemStyle: { color }, connectNulls: true, emphasis: { focus: 'series' },
+    });
+    opt.legend.data.push(rec.name + (source === 'static' ? ' (季)' : ''));
   });
   opt.xAxis.data = Array.from(allDates).sort();
-
-  trimmed.forEach(({ rec, rows, color }, i) => {
-    const data = rows.map(r => [r.date, (metric==='pb'?r.pb:r[metric])]);
-    series.push({
-      name: rec.name, type: 'line', data, showSymbol: false, smooth: 0.2,
-      lineStyle: { width: 2, color }, itemStyle: { color },
-      connectNulls: true,
-      emphasis: { focus: 'series' },
-    });
-    opt.legend.data.push(rec.name);
-  });
+  opt.yAxis.name = metric === 'ntmPe' ? 'PE (倍)' : metric === 'ntmPs' ? 'PS (倍)' : 'PB (倍)';
+  opt.yAxis.nameTextStyle = { fontSize: 10, color: '#888' };
   opt.series = series;
   opt.tooltip.valueFormatter = v => (v == null ? '—' : Number(v).toFixed(2) + 'x');
   opt.dataZoom = [{ type: 'inside', start: 0, end: 100 }, { type: 'slider', height: 16, bottom: 6,
     textStyle: { fontSize: 9 }, borderColor: '#ddd' }];
   opt.grid.bottom = 62;
   c.setOption(opt, true);
-
-  drawValTable(recs, metric, years);
+  drawValTable(info, metric);
 }
 
-function drawValTable(recs, metric, years) {
-  const rows = recs.map(r => {
-    const b = Live.bandOf(r.series.rows, metric, r.quote?.price || (r.series.rows.length?r.series.rows[r.series.rows.length-1].close:null), 5);
-    return { rec: r, band: b };
+function drawValTable(info, metric) {
+  const rows = info.map(({ rec, rows, source }) => {
+    // 用完整序列（近5年）计算分位
+    const full = valRowsOf(rec, 5).rows;
+    const pts = full.map(r => ({ date: r.date, m: metric === 'pb' ? r.pb : r[metric] }))
+      .filter(p => p.m != null && isFinite(p.m) && p.m > 0 && p.m < 200);
+    let band = null;
+    if (pts.length >= 15) {
+      const cur = pts[pts.length - 1].m;
+      const vals = pts.slice(0, -1).map(p => p.m).sort((a, b) => a - b);
+      const qt = q => { const i = (vals.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
+        return lo === hi ? vals[lo] : vals[lo] + (vals[hi] - vals[lo]) * (i - lo); };
+      band = { cur, n: vals.length, percentile: Math.round(vals.filter(v => v <= cur).length / vals.length * 100),
+        p10: qt(.1), p25: qt(.25), p50: qt(.5), p75: qt(.75), p90: qt(.9) };
+    }
+    return { rec, band, source };
   });
   let html = `<div class="tbl-wrap"><table><thead><tr>
     <th>股票</th><th>当前值</th><th>5年分位</th><th>10%分位</th><th>25%</th><th>50%</th><th>75%</th><th>90%</th><th>数据点</th></tr></thead><tbody>`;
-  rows.forEach(({ rec, band }) => {
+  rows.forEach(({ rec, band, source }) => {
     if (!band) {
       html += `<tr><td>${esc(rec.name)} <span class="muted">${esc(rec.code)}</span></td>`+
         `<td colspan="8" class="muted" style="text-align:center">近5年数据不足，无法计算分位</td></tr>`;
@@ -620,7 +652,7 @@ function drawValTable(recs, metric, years) {
     const p = band.percentile;
     const pc = p <= 30 ? 'down' : p >= 70 ? 'up' : '';
     const bar = `<span class="mini-bar"><i style="width:${p}%;background:${p<=30?'#1f8a5f':p>=70?'#c8322b':'#2b5f8a'}"></i></span>`;
-    html += `<tr><td>${esc(rec.name)} <span class="muted">${esc(rec.code)}</span></td>`+
+    html += `<tr><td>${esc(rec.name)} <span class="muted">${esc(rec.code)}</span>${source==='static'?' <span class="tag">季</span>':''}</td>`+
       `<td class="${pc}"><b>${fmtMult(band.cur)}x</b></td>`+
       `<td class="${pc}">${p}%${bar}</td>`+
       `<td>${fmtMult(band.p10)}</td><td>${fmtMult(band.p25)}</td><td>${fmtMult(band.p50)}</td>`+
