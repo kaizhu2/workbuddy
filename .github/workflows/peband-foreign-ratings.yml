@@ -42,5 +42,5 @@ jobs:
             git commit -m "peband: 外资行评级/目标价数据更新 $(date -u +%Y-%m-%d)"
             git fetch origin main
             git rebase origin/main || { git rebase --abort; exit 1; }
-            git push origin main
+            git push origin main || { sleep 20; git fetch origin main; git rebase origin/main && git push origin main; }
           fi

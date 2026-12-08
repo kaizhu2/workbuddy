@@ -28,5 +28,7 @@ jobs:
             echo "No changes"
           else
             git commit -m "基金季报重仓: 自动数据更新 $(date -u +%Y-%m-%d)"
-            git push origin main
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push origin main || { sleep 20; git fetch origin main; git rebase origin/main && git push origin main; }
           fi

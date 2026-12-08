@@ -57,5 +57,7 @@ jobs:
             echo "no changes"
           else
             git commit -m "chore(lockup): 个股数据更新 $(date -u +%F) (A/HK/US+债券+公司行动)"
-            git push
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
           fi
