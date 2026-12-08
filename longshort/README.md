@@ -1,8 +1,8 @@
-# 股票多空 · 决策终端（全实时版）— /longshort/ 独立部署
+# 股票多空 · 决策终端（全实时版）— /longshort/
 
-> 本目录是 `stock/` 的完整平移副本，独立部署在 https://kaizhu2.github.io/workbuddy/longshort/ ，
-> 拥有独立的 `data.js`、`ledger.json`、浏览器缓存键（`longshort_*`）与 CI 更新步骤，
-> 与 `stock/` 互不影响，可各自演进。
+> 线上地址：https://kaizhu2.github.io/workbuddy/longshort/
+> 原 `/stock/` 路径已于 2026-12-08 平移至本目录并下线，全站导航与首页卡片均指向 `/longshort/`。
+> 本目录拥有独立的 `data.js`、`ledger.json`、浏览器缓存键（`longshort_*`）与 CI 更新步骤。
 
 本目录自 2026-12 起改为**全网页端实时更新**：做多推荐 / 多空推荐（配对查询）/
 存量多空图谱 / 今日建议 / 实盘台账的全部数据在浏览器里现算，

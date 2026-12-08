@@ -12,7 +12,7 @@ from GitHub Pages; no build step, no server.
 | `/` | 导航页 | Landing page linking to the three terminals |
 | `/technical/` | 技术面 · 实时分析 | Browser-side calculator for any HK ticker: fetch full daily history, repair corporate actions, score 19 technical signals, apply AI-supply-chain weights, run long-only / long-short backtests and IC tests |
 | `/technical/batch/` | 批量查询 | The original offline pipeline report for 21 names: cross-section overview, per-stock indicator detail, backtests and IC |
-| `/stock/` | 股票多空 | Market-neutral pair terminal: industry-internal long/short pairs from short-interest and flow data |
+| `/longshort/` | 股票多空 | Market-neutral pair terminal: industry-internal long/short pairs from short-interest and flow data |
 | `/option/` | 期权分析 | Options flow radar: implied vol, term structure, event windows |
 | `/ETF/` | ETF 资金流向 | 总览页：11 类 ETF（美股 BTC/黄金、A股大盘/创业板/科创/小盘/医药/芯片、港股医药/科技/指数）的每日净流入、对应指数价格、数据更新时刻表与 2–4 周研判；含 **A股指数 ETF 日内流向 vs 历史 20 日均值实时对比图**（腾讯行情盘中快照，可手动更新、盘中每 60 秒自动刷新），顶部导航可切换市场 |
 | `/ETF/cn/` | A股 ETF | A股 6 类 ETF 逐类拆解（大盘/创业板/科创/小盘/医药/芯片），每类展示成交额最大的成分品种 |

@@ -4,9 +4,9 @@ window.WBUpdate = (function () {
   var PAT_KEY = 'wb_gh_pat';
   var dlgTimer = null;
 
-  /* 全站统一 PAT：优先 wb_gh_pat，兼容 stock 页的 stock_gh_token，避免用户重复配置 */
+  /* 全站统一 PAT：优先 wb_gh_pat，兼容 longshort 页的 longshort_gh_token / 旧 stock_gh_token，避免用户重复配置 */
   function pat() {
-    try { return localStorage.getItem(PAT_KEY) || localStorage.getItem('stock_gh_token') || ''; }
+    try { return localStorage.getItem(PAT_KEY) || localStorage.getItem('longshort_gh_token') || localStorage.getItem('stock_gh_token') || ''; }
     catch (e) { return ''; }
   }
 
