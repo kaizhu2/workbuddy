@@ -228,7 +228,7 @@ tr.est td:first-child{background:#fffdf5}
   <div class="card pad">
     <div class="sec-head">
       <div><h2><span class="sec-num">1</span>估值对比 · 未来12个月</h2>
-        <p class="sub">NTM PE / NTM PS / PB 多股票走势对比（1/3年日度、5/10年周度），下方表格显示当前值与近5年历史分位</p></div>
+        <p class="sub">NTM PE / NTM PS / PB 走势对比（1/3年日度、5/10年周度），下方表格显示三指标当前值与近5年分位</p></div>
       <div class="controls" style="margin:0" id="valCtl">
         <span class="ctl-label">指标</span>
         <div id="valMetricPills"></div>
@@ -236,7 +236,7 @@ tr.est td:first-child{background:#fffdf5}
     </div>
     <div id="valChart" class="chart tall"></div>
     <div id="valTableWrap"></div>
-    <div class="note">口径：倍数 = 当前股价 ÷ 未来十二个月每股基本面。NTM 基本面在历史区间用「t+12 已实现 TTM」，最近区间用一致预期增速外推；分位为当前值在近 5 年序列中的位置（不含当日）。频率：1年 / 3年为日度，5年 / 10年为周度（每周取最后交易日）。实时数据来自东方财富 / TradingView，静态兜底来自 stockanalysis.com 季度估值，仅供研究参考。</div>
+    <div class="note">口径：倍数 = 当前股价 ÷ 未来十二个月每股基本面。频率：1年 / 3年为日度，5年 / 10年为周度（每周取最后交易日）。默认使用静态日频估值序列（stockanalysis 季度估值锚点 × 前复权股价插值，覆盖10年），实时数据可用时自动替换为东方财富 / TradingView 的完整 NTM 算法结果。表格「当前值」取序列最新点，「5年分位」为当前值在近5年日度序列中的位置（不含当日）。仅供研究参考。</div>
   </div>
 
   <!-- 股价对比 -->
@@ -258,7 +258,7 @@ tr.est td:first-child{background:#fffdf5}
   <div class="card pad">
     <div class="sec-head">
       <div><h2><span class="sec-num">3</span>财务数据对比</h2>
-        <p class="sub">过去 20 个季度真实值 + 未来 2 个季度预测值（虚线/菱形）；支持 40+ 指标切换，数据来自 stockanalysis.com 海外财报库</p></div>
+        <p class="sub">过去 20 个季度真实值 + 未来 2 个季度预测值（虚线/菱形）；支持 40+ 指标切换，预测来自 stockanalysis.com 分析师一致预期</p></div>
       <div class="controls" style="margin:0" id="finCtl">
         <span class="ctl-label">指标</span>
         <div id="finMetricPills" style="display:flex;gap:5px;flex-wrap:wrap;max-width:1000px"></div>
@@ -266,7 +266,7 @@ tr.est td:first-child{background:#fffdf5}
     </div>
     <div id="finChart" class="chart tall"></div>
     <div id="finTableWrap"></div>
-    <div class="note">历史 20 季度为 stockanalysis.com 汇总的财报真实数字（收入/利润/现金流/资产负债/比率等 40+ 指标）；未来 2 季度预测来自 TradingView 一致预期（EPS/营收），标注「预测」。表中「—」表示该市场/公司无此指标披露（如 Meta 无存货、互联网公司无股息），按要求留空。横轴按报告期结束日对齐。</div>
+    <div class="note">历史 20 季度为 stockanalysis.com 汇总的财报真实数字（收入/利润/现金流/资产负债/比率等 40+ 指标）；未来 2 季度预测来自 stockanalysis.com 分析师一致预期（EPS/营收/同比，标注「预测」），实时环境下补充 TradingView 预期。表中「—」表示该市场/公司无此指标披露或无一致预期（如 Meta 无存货），按要求留空。横轴按报告期结束日对齐。</div>
   </div>
 
 </div>

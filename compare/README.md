@@ -23,7 +23,7 @@ cd stock-compare && python3 -m http.server 8765
 ## 功能
 
 ### 1. 估值对比（未来12个月）
-NTM PE / PS / PB 多股票走势 + 下方表格（当前值 + 近5年 10/25/50/75/90 分位 + 分位条）。口径：倍数 = 股价 ÷ 未来12个月每股基本面。**频率策略：1年 / 3年用日度数据，5年 / 10年用周度数据（每周取最后交易日）。** 分位表固定用近 5 年日度序列，当前值取序列最新点、历史分位不含当日。数据来自东方财富 / TradingView（实时日频），无实时数据时回退 stockanalysis 季度估值（虚线 +「(季)」）。
+NTM PE / PS / PB 多股票走势。**频率策略：1年 / 3年用日度数据，5年 / 10年用周度数据（每周取最后交易日）**——由预生成的 10 年日频估值序列（`valseries-data.json`）降采样得到，切换范围可见真实点数差异（1年≈251、3年≈752、5年≈262、10年≈523）。下方表格按股票列出 **PE / PS / PB 各自的当前值 + 近5年分位**（不再显示 10/25/50/75/90 分位）。口径：倍数 = 股价 ÷ 未来12个月每股基本面；当前值取序列最新点，分位不含当日。默认用静态日频估值（stockanalysis 季度估值锚点 × 前复权股价插值），实时数据可用时自动替换为东方财富 / TradingView 完整 NTM 算法。
 
 ### 2. 股价对比
 前复权价（自动还原拆股/合股/分红），起点归一化开关，下方表格含区间涨跌（红涨绿跌）、最高/最低/交易日数。
@@ -36,7 +36,7 @@ NTM PE / PS / PB 多股票走势 + 下方表格（当前值 + 近5年 10/25/50/7
   - 运营效率：存货周转天数、应收账款账期、应付账款账期
   - 现金流：FCF、CAPEX、回购金额、派息金额、每股股息
   - 回报率：ROA、ROE、ROIC；其他：股本数
-- **未来 2 个季度预测**（虚线菱形）：来自 TradingView 一致预期（EPS / 营收 / 同比），其他指标无季度预测则留空。
+- **未来 2 个季度预测**（虚线菱形）：来自 stockanalysis.com 分析师一致预期（EPS / 营收 / 同比，31/36 只股票覆盖），实时环境下补充 TradingView 预期，其他指标无季度预测则留空。
 - 下方表格逐季显示具体数字，`*` 标注预测值，`—` 表示该公司无此指标披露（按要求留空）。
 - 指标按组显示在标签栏，时间范围联动截取季度数。
 
@@ -45,7 +45,8 @@ NTM PE / PS / PB 多股票走势 + 下方表格（当前值 + 近5年 10/25/50/7
 | 数据 | 来源 | 方式 |
 |---|---|---|
 | 估值 / 财报 TTM / 一致预期 | 东方财富、TradingView（复用 peband 的 `live.js`） | 浏览器实时 |
-| 估值历史兜底（PE/ForwardPE/PS/PB） | stockanalysis.com | 静态 `fin-data.json`，图中以虚线 +「(季)」标注 |
+| 10年日频估值序列（PE/PS/PB） | stockanalysis 季度估值锚点 × 前复权股价插值 | 静态 `valseries-data.json`（`fetch_valforecast.py` 生成），支持真实日/周频率 |
+| 未来2季度 EPS/营收/同比预测 | stockanalysis.com forecast | 静态 `forecast-data.json`（31/36 只覆盖） |
 | 前复权股价 | 腾讯、新浪财经 | 静态 `price-data.json`（10年日线兜底）+ 浏览器实时补充 |
 | 40+ 财务指标 × 20 季度 | stockanalysis.com | 预生成静态 `fin-data.json`（`fetch_fin.py` 抓取，支持美股/港股/A股） |
 
@@ -59,11 +60,14 @@ stock-compare/
 ├── app.js              # 应用逻辑：标签全选、两阶段查询、三张图、状态
 ├── fin-data.json       # 预生成财务数据库（stockanalysis.com）
 ├── price-data.json     # 预生成前复权股价（36只×10年日线，腾讯/新浪）
+├── valseries-data.json # 预生成10年日频估值序列（支持日/周频率切换）
+├── forecast-data.json  # 预生成未来2季度预测（stockanalysis forecast）
 ├── vendor/
 │   ├── echarts.min.js
 │   └── live.js         # 数据层（复用 peband）
 ├── fetch_fin.py        # 财务数据抓取脚本（构建时用）
 ├── fetch_prices.py     # 股价数据抓取脚本（构建时用）
+├── fetch_valforecast.py# 日频估值+预测生成脚本（构建时用）
 └── README.md
 ```
 

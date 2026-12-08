@@ -129,6 +129,8 @@ let state = {
 const dataCache = {};   // code -> { quote, fund, series, panel, name, err }
 let FIN_DATA = null;    // 静态财务数据（stockanalysis.com 抓取，40+ 指标 × 20 季度）
 let PRICE_DATA = null;  // 静态前复权股价（腾讯/新浪抓取，10 年日线，用于股价图兜底）
+let VALSERIES_DATA = null;  // 日频 NTM 估值序列（季度估值锚点+每日股价插值，10年日频）
+let FORECAST_DATA = null;   // 未来2季度 EPS/营收预测（stockanalysis forecast）
 
 /* 特殊代码映射：用户代码 -> fin-data.json / price-data.json 的 key */
 const CODE_ALIAS = {
@@ -149,16 +151,18 @@ function finKey(code) {
   return c.replace(/\.HK$/, '').replace(/^0+(?=\d)/, '');
 }
 
-/* 并行加载静态财务 + 静态股价（失败不影响其他功能） */
+/* 并行加载全部静态数据（失败不影响其他功能） */
 async function loadStaticData() {
   const out = {};
+  const load = (name, url, setter) => fetch(url, { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => { setter(j); out[name] = !!(j && j.stocks); })
+    .catch(() => { setter(null); out[name] = false; });
   await Promise.all([
-    fetch('fin-data.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
-      FIN_DATA = (j && j.stocks) ? j : { stocks: {} }; out.fin = !!(j && j.stocks);
-    }).catch(() => { FIN_DATA = { stocks: {} }; out.fin = false; }),
-    fetch('price-data.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
-      PRICE_DATA = (j && j.stocks) ? j : { stocks: {} }; out.price = !!(j && j.stocks);
-    }).catch(() => { PRICE_DATA = { stocks: {} }; out.price = false; }),
+    load('fin', 'fin-data.json', j => { FIN_DATA = (j && j.stocks) ? j : { stocks: {} }; }),
+    load('price', 'price-data.json', j => { PRICE_DATA = (j && j.stocks) ? j : { stocks: {} }; }),
+    load('valseries', 'valseries-data.json', j => { VALSERIES_DATA = (j && j.stocks) ? j : { stocks: {} }; }),
+    load('forecast', 'forecast-data.json', j => { FORECAST_DATA = (j && j.stocks) ? j : { stocks: {} }; }),
   ]);
   return out;
 }
@@ -445,6 +449,8 @@ function buildStaticRec(code) {
     const arr = PRICE_DATA.stocks[k] || [];
     rec.hist = arr.map(r => ({ date: r[0], close: r[1] }));
   }
+  if (VALSERIES_DATA && VALSERIES_DATA.stocks) rec.valSeries = VALSERIES_DATA.stocks[k] || null;
+  if (FORECAST_DATA && FORECAST_DATA.stocks) rec.forecast = FORECAST_DATA.stocks[k] || null;
   return rec;
 }
 
@@ -497,9 +503,10 @@ let loadToken = 0;
 let stockStatusList = [];
 function recStatus(rec) {
   const hasLiveSeries = !!(rec.series && rec.series.rows && rec.series.rows.length);
-  // 估值：实时序列 或 静态估值历史（stockanalysis peForward/ps/pb）任一可用即算有
+  // 估值：实时序列 / 静态日频估值 / 季度估值 任一可用即算有
   const fs = rec.finStatic;
-  const hasStaticVal = !!(fs && fs.valuation && ['peForward','ps','pb'].some(k => Array.isArray(fs.valuation[k]) && fs.valuation[k].some(v => v != null)));
+  const hasStaticVal = !!(rec.valSeries && rec.valSeries.length) ||
+    !!(fs && fs.valuation && ['peForward','ps','pb'].some(k => Array.isArray(fs.valuation[k]) && fs.valuation[k].some(v => v != null)));
   const hasVal = hasLiveSeries || hasStaticVal;
   const hasFinStatic = !!(fs && fs.periods && fs.periods.length);
   const hasHist = !!(rec.hist && rec.hist.length);
@@ -632,12 +639,21 @@ function valFreq(years){ return years >= 5 ? 'w' : 'd'; }
  * freq: 'd' 日度 / 'w' 周度；静态季度数据无法降采样为真实日度，保持原样。 */
 function valRowsOf(rec, years, freq) {
   freq = freq || 'd';
+  // ① 实时日频序列（真实浏览器环境，含 TTM/NTM 完整算法）
   if (rec.series && rec.series.rows && rec.series.rows.length) {
     let rows = rec.series.rows.slice().sort((a, b) => a.date < b.date ? -1 : 1);
     rows = trimByYears(rows, years);
     if (freq === 'w') rows = toWeekly(rows);
     return { rows, source: 'live' };
   }
+  // ② 静态日频估值序列（季度锚点×每日股价插值，覆盖10年日频，支持真实周度降采样）
+  if (rec.valSeries && rec.valSeries.length) {
+    let rows = rec.valSeries.slice().sort((a, b) => a.date < b.date ? -1 : 1);
+    rows = trimByYears(rows, years);
+    if (freq === 'w') rows = toWeekly(rows);
+    return { rows, source: 'daily' };
+  }
+  // ③ 季度估值兜底（最少数据）
   const fs = rec.finStatic;
   if (fs && fs.periods && fs.valuation) {
     // 静态估值记录按报告期 -> 合并成 {date -> record} 再按日期升序输出
@@ -676,13 +692,14 @@ function drawVal() {
     rows.forEach(x => allDates.add(x.date));
     const data = rows.map(r => [r.date, (metric === 'pb' ? r.pb : r[metric])]);
     const freqTag = freq === 'w' ? '周' : '日';
+    const tag = source === 'static' ? ' (季)' : source === 'daily' ? ' · ' + freqTag : ' · ' + freqTag;
     series.push({
-      name: rec.name + (source === 'static' ? ' (季)' : ' · ' + freqTag), type: 'line', data,
+      name: rec.name + tag, type: 'line', data,
       showSymbol: source === 'static' || rows.length < 40, symbolSize: 4, smooth: 0.2,
       lineStyle: { width: 2, color, type: source === 'static' ? 'dashed' : 'solid' },
       itemStyle: { color }, connectNulls: true, emphasis: { focus: 'series' },
     });
-    opt.legend.data.push(rec.name + (source === 'static' ? ' (季)' : ' · ' + freqTag));
+    opt.legend.data.push(rec.name + tag);
   });
   opt.xAxis.data = Array.from(allDates).sort();
   opt.yAxis.name = metric === 'ntmPe' ? 'PE (倍)' : metric === 'ntmPs' ? 'PS (倍)' : 'PB (倍)';
@@ -693,43 +710,38 @@ function drawVal() {
     textStyle: { fontSize: 9 }, borderColor: '#ddd' }];
   opt.grid.bottom = 62;
   c.setOption(opt, true);
-  drawValTable(info, metric);
+  drawValTable(info);
 }
 
-function drawValTable(info, metric) {
-  const rows = info.map(({ rec, source }) => {
-    // 分位统计固定用近 5 年完整序列（日频日度点足够多），当前值取时间最新的有效点
-    const full = valRowsOf(rec, 5, 'd').rows;
-    const pts = full.map(r => ({ date: r.date, m: metric === 'pb' ? r.pb : r[metric] }))
-      .filter(p => p.m != null && isFinite(p.m) && p.m > 0 && p.m < 1000)
-      .sort((a, b) => a.date < b.date ? -1 : 1);
-    let band = null;
-    if (pts.length >= 8) {
-      const cur = pts[pts.length - 1].m;         // 最新点 = 当前值
-      const vals = pts.slice(0, -1).map(p => p.m).sort((a, b) => a - b);  // 历史不含当日
-      const qt = q => { const i = (vals.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
-        return lo === hi ? vals[lo] : vals[lo] + (vals[hi] - vals[lo]) * (i - lo); };
-      band = { cur, n: vals.length, percentile: Math.round(vals.filter(v => v <= cur).length / vals.length * 100),
-        p10: qt(.1), p25: qt(.25), p50: qt(.5), p75: qt(.75), p90: qt(.9) };
-    }
-    return { rec, band, source };
-  });
+/* 计算单个指标的当前值与近5年分位（当前值取最新点，历史不含当日） */
+function valBandOf(rec, key) {
+  const full = valRowsOf(rec, 5, 'd').rows;
+  const pts = full.map(r => ({ date: r.date, m: key === 'pb' ? r.pb : r[key] }))
+    .filter(p => p.m != null && isFinite(p.m) && p.m > 0 && p.m < 1000)
+    .sort((a, b) => a.date < b.date ? -1 : 1);
+  if (pts.length < 8) return null;
+  const cur = pts[pts.length - 1].m;
+  const vals = pts.slice(0, -1).map(p => p.m).sort((a, b) => a - b);
+  const percentile = Math.round(vals.filter(v => v <= cur).length / vals.length * 100);
+  return { cur, percentile, n: vals.length };
+}
+function drawValTable(info) {
+  const rows = info.map(({ rec, source }) => ({
+    rec, source,
+    pe: valBandOf(rec, 'ntmPe'), ps: valBandOf(rec, 'ntmPs'), pb: valBandOf(rec, 'pb'),
+  }));
+  const cell = b => {
+    if (!b) return `<td class="muted">—</td><td class="muted">—</td>`;
+    const pc = b.percentile <= 30 ? 'down' : b.percentile >= 70 ? 'up' : '';
+    const bar = `<span class="mini-bar"><i style="width:${b.percentile}%;background:${b.percentile<=30?'#1f8a5f':b.percentile>=70?'#c8322b':'#2b5f8a'}"></i></span>`;
+    return `<td class="${pc}"><b>${fmtMult(b.cur)}x</b></td><td class="${pc}">${b.percentile}%${bar}</td>`;
+  };
   let html = `<div class="tbl-wrap"><table><thead><tr>
-    <th>股票</th><th>当前值</th><th>5年分位</th><th>10%分位</th><th>25%</th><th>50%</th><th>75%</th><th>90%</th><th>数据点</th></tr></thead><tbody>`;
-  rows.forEach(({ rec, band, source }) => {
-    if (!band) {
-      html += `<tr><td>${esc(rec.name)} <span class="muted">${esc(rec.code)}</span></td>`+
-        `<td colspan="8" class="muted" style="text-align:center">近5年数据不足，无法计算分位</td></tr>`;
-      return;
-    }
-    const p = band.percentile;
-    const pc = p <= 30 ? 'down' : p >= 70 ? 'up' : '';
-    const bar = `<span class="mini-bar"><i style="width:${p}%;background:${p<=30?'#1f8a5f':p>=70?'#c8322b':'#2b5f8a'}"></i></span>`;
-    html += `<tr><td>${esc(rec.name)} <span class="muted">${esc(rec.code)}</span>${source==='static'?' <span class="tag">季</span>':''}</td>`+
-      `<td class="${pc}"><b>${fmtMult(band.cur)}x</b></td>`+
-      `<td class="${pc}">${p}%${bar}</td>`+
-      `<td>${fmtMult(band.p10)}</td><td>${fmtMult(band.p25)}</td><td>${fmtMult(band.p50)}</td>`+
-      `<td>${fmtMult(band.p75)}</td><td>${fmtMult(band.p90)}</td><td class="muted">${band.n}</td></tr>`;
+    <th rowspan="2">股票</th><th colspan="2">PE · 未来12月</th><th colspan="2">PS · 未来12月</th><th colspan="2">PB</th>
+    </tr><tr><th>当前值</th><th>5年分位</th><th>当前值</th><th>5年分位</th><th>当前值</th><th>5年分位</th></tr></thead><tbody>`;
+  rows.forEach(({ rec, pe, ps, pb, source }) => {
+    html += `<tr><td>${esc(rec.name)} <span class="muted">${esc(rec.code)}</span>${source==='static'?' <span class="tag">季</span>':''}</td>` +
+      cell(pe) + cell(ps) + cell(pb) + '</tr>';
   });
   html += '</tbody></table></div>';
   $('valTableWrap').innerHTML = html;
@@ -859,7 +871,7 @@ function drawFin() {
         if (v != null) { smap[p.label] = { v: +v, est: false }; labels.add(p.label); }
       });
     }
-    // 未来2季度预测：优先用 panel.fwd 的 eps/rev/yoy，其余指标留空
+    // 未来2季度预测①：TradingView panel.fwd（eps/rev/yoy）
     if (r.panel && r.panel.fwd) {
       r.panel.fwd.forEach(f => {
         let v = null;
@@ -868,6 +880,32 @@ function drawFin() {
         else if (metric === 'epsGrowth') v = f.yoy;
         else if (metric === 'revenueGrowth') v = f.yoyRev;
         if (v != null) { smap[f.label] = { v: +v, est: true }; labels.add(f.label); }
+      });
+    }
+    // 未来2季度预测②：stockanalysis forecast（EPS/营收绝对值 + 同比），覆盖 panel 缺失的股票
+    if (r.forecast && r.forecast.length) {
+      r.forecast.forEach(f => {
+        let v = null;
+        if (metric === 'eps') v = f.eps;
+        else if (metric === 'revenue') v = f.revenue;
+        else if (metric === 'epsGrowth' || metric === 'revenueGrowth') {
+          const key = metric === 'epsGrowth' ? 'eps' : 'revenue';
+          const fs = r.finStatic && r.finStatic.data && r.finStatic.data[key];
+          const fp = r.finStatic && r.finStatic.periods;
+          // 找去年同季度的历史值
+          const m = String(f.label).match(/(\d{4})Q(\d)/);
+          if (fs && fp && m) {
+            const target = (Number(m[1]) - 1) + '-';
+            for (let i = 0; i < fp.length; i++) {
+              if (String(fp[i]).startsWith(target) && dateToLabel(fp[i]) === (Number(m[1])-1)+'Q'+m[2] && fs[i] > 0) {
+                const forecastVal = key === 'eps' ? f.eps : f.revenue;
+                v = forecastVal / fs[i] - 1;
+                break;
+              }
+            }
+          }
+        }
+        if (v != null && smap[f.label] == null) { smap[f.label] = { v: +v, est: true }; labels.add(f.label); }
       });
     }
     stockSeries.push({ rec: r, map: smap });
@@ -931,7 +969,7 @@ function drawFinTable(labels, stockSeries, meta, firstFwdLabel) {
     html += '</tr>';
   });
   html += '</tbody></table></div>';
-  html += `<div class="note" style="border:none;padding-top:4px">* = 预测值（TradingView 一致预期，仅 EPS/营收/同比）；「—」= 该市场/公司无此指标披露，按要求留空。金额按各公司记账币种，未做汇率换算。</div>`;
+  html += `<div class="note" style="border:none;padding-top:4px">* = 预测值（stockanalysis.com 分析师一致预期 + TradingView 一致预期，EPS/营收/同比）；「—」= 该市场/公司无此指标披露，按要求留空。金额按各公司记账币种，未做汇率换算。</div>`;
   $('finTableWrap').innerHTML = html;
 }
 
@@ -990,8 +1028,10 @@ async function init() {
   const parts = [];
   if (s.fin) parts.push('财务库');
   if (s.price) parts.push('股价库');
+  if (s.valseries) parts.push('日频估值');
+  if (s.forecast) parts.push('预测库');
   setRunIdle(parts.length
-    ? `已就绪：${parts.join(' + ')}已加载（40+财务指标 / 10年前复权股价）。点击「查询数据」，图表即时呈现后再补充实时数据。`
+    ? `已就绪：${parts.join(' + ')}已加载（40+财务指标 / 10年日频估值 / 前复权股价 / 未来2季预测）。点击「查询数据」，图表即时呈现后再补充实时数据。`
     : '已就绪：静态数据库未加载，仅用实时数据源。点击「查询数据」开始。');
   // 测试钩子：URL 带 #autoload 时自动查询（便于自动化验证，正常访问无影响）
   if (location.hash === '#autoload') refreshAll();
