@@ -238,9 +238,7 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
       <button data-p="one">单只查询</button>
     </nav>
     <div class="asof">
-      <span>库内 <b id="nAll">—</b> 条</span>
-      <span>覆盖 <b id="nDay">—</b> 天</span>
-      <span>名录 <b id="nUni">—</b> 只</span>
+      <span>最新更新 <b id="updTime">—</b></span>
       <button class="updbtn" id="updAll" title="抓取 A股 / 港股 / 美股 公告与港交所权益披露的增量">
         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
              stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1520,18 +1518,33 @@ buildCatBtns($('#fc2'));
 /* 头栏统计 */
 (function(){
   const nAll = EV.length;
-  const days = new Set(EV.map(e=>(e.dt||'').slice(0,10)).filter(Boolean)).size;
-  $('#nAll').textContent = nAll.toLocaleString();
-  $('#nDay').textContent = days;
   let nUni = 0;
   for (const mk of ['A','HK','US']) nUni += (RAW.markets[mk]?.all||[]).length;
-  $('#nUni').textContent = nUni.toLocaleString();
   $('#foot').innerHTML = `数据截止 ${RAW.asof||'—'} · A 股交易日 ${RAW.aTradeDate||'—'} · ` +
     `名录 ${nUni.toLocaleString()} 只（A ${(RAW.markets.A?.all||[]).length} / ` +
     `港股 ${(RAW.markets.HK?.all||[]).length} / 美股 ${(RAW.markets.US?.all||[]).length}）· ` +
     `库内 ${nAll.toLocaleString()} 条公告<br>` +
     `原文链接直接指向巨潮资讯 / 披露易 / SEC EDGAR，本站不转存任何 PDF`;
 })();
+
+/* 右上角「最新更新」= 数据文件最后部署时间（云端每次抓取打包后重新部署）。
+   用 HEAD 请求只读响应头，不下载 2MB 数据；失败时回退到数据日期 asof。 */
+async function showDataTime(){
+  const el = $('#updTime');
+  try{
+    const r = await fetch('data/events.js?t=' + Date.now(), {method:'HEAD', cache:'no-store'});
+    const lm = r.headers.get('last-modified');
+    if (lm){
+      const d = new Date(new Date(lm).getTime() + 8*3600*1000);  // UTC → 北京时间
+      const p = x => String(x).padStart(2,'0');
+      el.textContent = d.getUTCFullYear() + '-' + p(d.getUTCMonth()+1) + '-' + p(d.getUTCDate())
+        + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+      return;
+    }
+  }catch(e){}
+  el.textContent = (RAW.asof||'—') + '（数据日期）';
+}
+showDataTime();
 
 /* 初始查询：?c= 分享链接 > 上次记忆 > 默认重点列表 */
 (function(){
