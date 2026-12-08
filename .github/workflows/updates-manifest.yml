@@ -1,0 +1,42 @@
+name: updates-manifest
+
+# 汇总首页各卡片对应子项目的最新数据更新时间，生成 updates.json。
+# 读取各项目数据文件内的 generated/asof 字段（无字段的用其最后 git 提交时间），
+# 内容幂等：数据没变则不产生提交。排程错峰，避开整点调度高峰。
+on:
+  schedule:
+    - cron: "50 0 * * *"   # 北京 08:50（各早间数据 workflow 06:07~08:47 之后）
+    - cron: "50 12 * * *"  # 北京 20:50（收盘后数据 workflow 之后）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: updates-manifest
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 需要完整 git 历史以读取文件最后提交时间
+
+      - name: 生成 updates.json
+        run: python3 tools/build_updates.py
+
+      - name: Commit and push
+        run: |
+          git config user.name "updates-bot"
+          git config user.email "updates-bot@users.noreply.github.com"
+          git add updates.json
+          if git diff --cached --quiet; then
+            echo "时间无变化，跳过提交"
+          else
+            git commit -m "chore: 刷新首页各项目最近更新时间"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi

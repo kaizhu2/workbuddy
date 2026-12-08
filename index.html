@@ -90,7 +90,10 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .cfoot{margin-top:auto;padding-top:12px;display:flex;align-items:center;gap:8px;font-size:12px;
   color:var(--blue);font-weight:600}
 .cfoot span{transition:.15s}
-.card:hover .cfoot span{transform:translateX(3px)}
+.card:hover .cfoot>span:last-child{transform:translateX(3px)}
+/* 每张卡片展示对应子项目的最新数据更新时间 */
+.cfoot .cupd{margin-right:auto;color:var(--ink3);font-weight:500;font-size:11px;white-space:nowrap}
+.cfoot .cupd b{color:var(--ink2);font-weight:600;font-variant-numeric:tabular-nums}
 
 /* 拖拽把手 */
 .grip{position:absolute;top:14px;right:12px;width:22px;height:22px;border-radius:6px;
@@ -604,10 +607,32 @@ body.is-editing .card:hover .cfoot span{transform:none}
   }, true);
   window.addEventListener('dragstart', function(e){ if(e.target.closest('.card')) e.preventDefault(); });
 
+  /* ---------- 各子项目最近更新时间 ---------- */
+  function loadUpdates(){
+    fetch('updates.json', {cache:'no-cache'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if(!d || !d.items) return;
+        cards().forEach(function(c){
+          var foot = c.querySelector('.cfoot');
+          if(!foot || foot.querySelector('.cupd')) return;
+          var id = c.dataset.id;
+          var val = d.items[id];
+          var el = document.createElement('span');
+          el.className = 'cupd';
+          if(val){ el.innerHTML = '最近更新 <b>' + val + '</b>'; }
+          else { el.textContent = '最近更新 —'; }
+          foot.insertBefore(el, foot.firstChild);
+        });
+      })
+      .catch(function(){ /* 时间不可用时静默，不影响卡片功能 */ });
+  }
+
   /* ---------- 初始化 ---------- */
   restore();     // 1) 恢复自定义顺序
   applyTitles(); // 2) 应用自定义名称
   renumber();    // 3) 按最终位置重排编号
+  loadUpdates(); // 4) 拉取各子项目最近更新时间
 })();
 </script>
 </body>
