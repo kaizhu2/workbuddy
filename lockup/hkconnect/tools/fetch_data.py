@@ -16,9 +16,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # .../lockup/hkconnect
 DATA = os.path.join(ROOT, "data")
 DAILY = os.path.join(DATA, "daily")
+HKEX = os.path.join(DATA, "hkex")
 PRICE = os.path.join(DATA, "price")
 SHORT = os.path.join(DATA, "short")
-for d in (DAILY, PRICE, SHORT):
+for d in (DAILY, HKEX, PRICE, SHORT):
     os.makedirs(d, exist_ok=True)
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
@@ -63,8 +64,18 @@ def fetch_holding_day(d):
     pageSize=100 规避大响应 IncompleteRead; 只留 MUTUAL_TYPE=002(港股通)。"""
     ds = d.isoformat()
     cache = os.path.join(DAILY, ds + ".json")
-    if os.path.exists(cache) or os.path.exists(cache + ".empty"):
+    marker = cache + ".empty"
+    if os.path.exists(cache):
         return "cached"
+    if os.path.exists(marker):
+        try:
+            n_retry = int(open(marker).read().strip() or "0")
+        except Exception:
+            n_retry = 0
+        if n_retry >= HKEX_MAX_EMPTY_RETRY:
+            return "skip"
+    else:
+        n_retry = 0
     filt = f"(HOLD_DATE='{ds}')"
     rows, page = [], 1
     while True:
@@ -86,7 +97,7 @@ def fetch_holding_day(d):
         page += 1
     slim = [{k: r.get(k) for k in HOLD_FIELDS} for r in rows if r.get("MUTUAL_TYPE") == "002"]
     if not slim:
-        open(cache + ".empty", "w").write("empty")
+        open(marker, "w").write(str(n_retry + 1))
         return "empty"
     json.dump(slim, open(cache, "w"), ensure_ascii=False, separators=(",", ":"))
     return "ok"
@@ -103,6 +114,103 @@ def run_holdings():
         except Exception as e:
             print(f"[holding] FAIL {d}: {e}", flush=True)
     print(f"[holding] ok={ok} empty={empty}", flush=True)
+
+
+# ---------------- 1b) HKEX 全量持股(含ETF) ----------------
+# 东财口径不含 ETF; ETF 数据只能来自港交所披露易「沪港通及深港通持股纪录」。
+HKEX_URL = "https://www3.hkexnews.hk/sdw/search/mutualmarket_c.aspx?t=hk"
+HKEX_MAX_EMPTY_RETRY = 6   # .empty 最多重试次数, 超过则视为非交易日永久跳过
+
+
+def fetch_hkex_day(d):
+    """抓取港交所披露易某日港股通全量持股(含ETF), 写入 data/hkex/YYYY-MM-DD.json。
+    格式与历史一致: [{"c":代码5位, "n":名称, "s":持股数, "p":持股比例%}, ...]"""
+    ds = d.isoformat()
+    cache = os.path.join(HKEX, ds + ".json")
+    marker = cache + ".empty"
+    if os.path.exists(cache):
+        return "cached"
+    if os.path.exists(marker):
+        # 读取已重试次数, 超限则跳过(节假日/非披露日)
+        try:
+            n_retry = int(open(marker).read().strip() or "0")
+        except Exception:
+            n_retry = 0
+        if n_retry >= HKEX_MAX_EMPTY_RETRY:
+            return "skip"
+    else:
+        n_retry = 0
+
+    body = urllib.parse.urlencode({
+        "__EVENTTARGET": "btnSearch", "__EVENTARGUMENT": "",
+        "__VIEWSTATEGENERATOR": "EC4ACD6F",
+        "txtShareholdingDate": d.strftime("%Y/%m/%d"),
+        "sortBy": "stockcode", "sortDirection": "asc",
+        "originalShareholdingDate": d.strftime("%Y/%m/%d"),
+    }).encode()
+    try:
+        raw = get_hkex(body)
+        html = raw.decode("utf-8", "ignore")
+    except Exception as e:
+        print(f"[hkex] {ds} fetch fail: {e}", flush=True)
+        open(marker, "w").write(str(n_retry + 1))
+        return "fail"
+
+    def cell(td):
+        m = re.search(r"mobile-list-body[^>]*>(.*?)</div>", td, re.S)
+        s = m.group(1) if m else td
+        return re.sub(r"<[^>]+>", "", s).replace("&nbsp;", " ").strip()
+
+    rows = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
+        tds = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)
+        if len(tds) < 4:
+            continue
+        raw_code = cell(tds[0]).replace(" ", "")
+        if not re.fullmatch(r"\d{1,5}", raw_code):
+            continue
+        code = raw_code.zfill(5)
+        if code.startswith("8") or code.startswith("9"):
+            continue
+        shares = int(cell(tds[2]).replace(",", "") or "0") or 0
+        pct = float(cell(tds[3]).replace("%", "").replace(",", "") or "0") or 0.0
+        rows.append({"c": code, "n": cell(tds[1]), "s": shares, "p": round(pct, 4)})
+
+    if not rows:
+        open(marker, "w").write(str(n_retry + 1))
+        return "empty"
+    if os.path.exists(marker):
+        os.remove(marker)
+    json.dump(rows, open(cache, "w"), ensure_ascii=False, separators=(",", ":"))
+    return "ok"
+
+
+def get_hkex(body, tries=4, timeout=45):
+    last = None
+    for a in range(tries):
+        try:
+            req = urllib.request.Request(HKEX_URL, data=body, headers={
+                **UA, "Content-Type": "application/x-www-form-urlencoded"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except Exception as e:
+            last = e
+            time.sleep(1.2 * (a + 1))
+    raise RuntimeError(str(last))
+
+
+def run_hkex():
+    start = series_last_date() - datetime.timedelta(days=5)  # 回看5天防遗漏/修订
+    ok = empty = cached = 0
+    for d in weekdays(start, TODAY):
+        try:
+            st = fetch_hkex_day(d)
+            if st == "ok": ok += 1
+            elif st == "empty": empty += 1
+            elif st == "cached": cached += 1
+        except Exception as e:
+            print(f"[hkex] FAIL {d}: {e}", flush=True)
+    print(f"[hkex] ok={ok} empty={empty} cached={cached}", flush=True)
 
 
 # ---------------- 2) 收盘价增量 ----------------
@@ -331,6 +439,7 @@ def run_short_interest():
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     if which in ("all", "holding"): run_holdings()
+    if which in ("all", "holding", "hkex"): run_hkex()
     if which in ("all", "price"): run_prices()
     if which in ("all", "short"): run_short_daily()
     if which in ("all", "si"): run_short_interest()

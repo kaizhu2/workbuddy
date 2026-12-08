@@ -4,7 +4,9 @@ name: hkconnect-update
 # 前端「更新」按钮通过 workflow_dispatch 触发; 每日盘前定时兜底。
 on:
   schedule:
-    - cron: "0 1 * * 1-5"   # 北京时间 09:00 (港股开盘前), 周一至周五
+    # 错开整点避开 GitHub 调度高峰(整点任务常被丢弃/延迟数小时)
+    - cron: "47 0 * * 1-5"   # 北京时间 08:47 盘前, 周一至周五
+    - cron: "37 12 * * 1-5"  # 北京时间 20:37 傍晚补漏(T+1 当日披露后), 周一至周五
   workflow_dispatch: {}
 
 permissions:
@@ -30,7 +32,7 @@ jobs:
       - name: Install deps
         run: pip install --quiet "numpy<2"
 
-      - name: Fetch data (港股通/沽空/淡仓/价格, 增量)
+      - name: Fetch data (港股通/港交所全量含ETF/沽空/淡仓/价格, 增量)
         working-directory: lockup/hkconnect
         run: python3 tools/fetch_data.py all
 
