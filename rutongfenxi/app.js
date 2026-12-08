@@ -258,12 +258,9 @@
       lineStyle:{color:e.type==='纳入'?UP:DOWN,type:'dashed',width:1.5},
       label:{formatter:`${e.type==='纳入'?'⬆入通':'⬇剔除'}\n${e.date.slice(0,7)}`,fontSize:10,fontWeight:'bold',color:e.type==='纳入'?UP:DOWN,position:'insideEndTop',backgroundColor:'rgba(255,255,255,.85)',padding:[3,5],borderRadius:3}
     }));
-    // 事件点在价格线上的标记
+    // 事件点在价格线上的标记（与虚线使用相同的吸附逻辑，避免停牌股错位）
     const evtPoints=evs.map(e=>{
-      let idx=dates.indexOf(e.date);
-      if(idx<0){ // 找最近交易日
-        for(let i=0;i<dates.length;i++){if(dates[i]>=e.date){idx=i;break;}}
-      }
+      const idx=dates.indexOf(snapDate(e.date));
       return idx>=0?{coord:[idx,closes[idx]],value:e.type==='纳入'?'入':'出',itemStyle:{color:e.type==='纳入'?UP:DOWN}}:null;
     }).filter(Boolean);
     const out=$('skOut');
