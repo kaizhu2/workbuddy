@@ -22,3 +22,9 @@ technical/panel/*.npz
 
 # 个股解禁数据构建的中间页缓存
 lockup/tools/cache/a_lift_pages/
+
+# ETF 看板每日构建中间产物（只提交 ETF/data.js）
+ETF/build/raw.json
+ETF/build/dashboard.json
+ETF/build/feeder_raw.json
+ETF/build/feeder_raw/

@@ -1,0 +1,54 @@
+name: etf-data-update
+
+# ETF 看板每日数据刷新（只更新数据，不重跑因子回测）
+# 北京时间 06:40 = UTC 22:40：此时 A股/港股 前一交易日已收盘，美股当夜也已收盘，
+# 三个市场的日线都完整，适合做一次全量快照。
+on:
+  schedule:
+    - cron: "40 22 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: etf-data-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install --quiet requests pandas numpy
+
+      # fetch → analyze → 最新截面评分(--daily，跳过 IC/分层回测) → 场外联接 → data.js
+      - name: Refresh ETF data
+        run: bash ETF/build/run_daily.sh
+
+      # 数据不完整就不提交（防止某个接口当天挂掉把半截数据推上线）
+      - name: Verify
+        run: python3 ETF/build/verify.py
+
+      - name: Commit and push
+        run: |
+          git config user.name "etf-data-bot"
+          git config user.email "etf-data-bot@users.noreply.github.com"
+          git add ETF/data.js
+          if git diff --cached --quiet; then
+            echo "无增量，跳过提交"
+            exit 0
+          fi
+          git commit -m "data(ETF): daily update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+          git fetch origin main
+          git rebase origin/main || { git rebase --abort; exit 1; }
+          git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
