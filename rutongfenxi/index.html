@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港股通入通分析 · HK Connect Inclusion</title>
+<meta name="description" content="港股通纳入与剔除规则、市值门槛测算、历史调整时间表、未来展望，以及入通/剔除前后股价与成交量走势研究。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../common.css">
+<script src="../lockup/vendor/echarts.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>入通分析</span></a>
+    <nav id="nav">
+      <a href="#core" class="on">总览</a>
+      <a href="#lookup">个股查询</a>
+      <a href="#screen">市值测算</a>
+      <a href="#timeline">调整历史</a>
+      <a href="#forecast">未来展望</a>
+    </nav>
+    <div class="asof">
+      <span class="upd-stamp">数据截止 <b id="asof">—</b></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- HERO: 标题 + 核心结论卡片 -->
+  <div class="hero">
+    <div class="title-row">
+      <div>
+        <div class="eyebrow">HK STOCK CONNECT · INCLUSION & EXCLUSION</div>
+        <h1>港股通入通分析</h1>
+        <p class="lead">市值门槛测算 · 候选标的筛查 · 历史批次复盘 · 入通/剔除前后股价与成交量走势研究</p>
+      </div>
+    </div>
+    <!-- KPI卡片: 含市值门槛 + 股价研究结论 -->
+    <div class="kpis" id="kpis"></div>
+    <div class="callout" id="keyFind"></div>
+  </div>
+
+  <!-- 个股查询 -->
+  <section id="lookup">
+    <div class="sh"><span class="en">01 / Stock Lookup</span><h2>个股入通 / 剔除走势查询</h2><div class="line"></div></div>
+    <p class="sub">输入 <b>港股 5 位代码</b>（如 00700、09988、02477）或股票名称，生成该标的<b>入通 / 剔除日前后</b>的股价与成交量走势图；若同一标的同时存在入通与剔除记录，可勾选事件类型分别查看。图中<b class="up">红色虚线</b>标注事件日，<b>上方面板为收盘价</b>、<b>下方为成交量柱状图（红涨绿跌）</b>。</p>
+    <div class="panel pad">
+      <div class="sk-bar">
+        <div class="sk-field">
+          <svg class="ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.6"></circle><path d="M10.5 10.5 14 14" stroke-linecap="round"></path></svg>
+          <input id="skInput" type="text" placeholder="输入代码或名称：00700 / 09988 / 微创医疗" autocomplete="off" spellcheck="false">
+          <div class="sk-suggest" id="skSuggest"></div>
+        </div>
+        <button class="btn sk-btn" id="skBtn">生成走势</button>
+      </div>
+      <div class="sk-quick"><span>快捷：</span>
+        <button class="chip sm" data-sk="09988">09988 阿里巴巴-W</button>
+        <button class="chip sm" data-sk="06616">06616 环球新材（入通+剔除）</button>
+        <button class="chip sm" data-sk="06623">06623 陆控（入通+剔除）</button>
+        <button class="chip sm" data-sk="02477">02477 经纬天地</button>
+        <button class="chip sm" data-sk="00853">00853 微创医疗</button>
+      </div>
+      <div class="evfilter" id="evFilter" style="display:none"></div>
+      <div id="skOut" class="sk-out"></div>
+    </div>
+  </section>
+
+  <!-- 市值测算 -->
+  <section id="screen">
+    <div class="sh"><span class="en">02 / Market Cap Screening</span><h2>市值门槛测算：潜在纳入与剔除</h2><div class="line"></div></div>
+    <p class="sub">12个月平均市值按 <b>2024 新规</b>（每日市值均值，剔除停牌日）测算。规则下限为纳入 50 亿 / 调出 40 亿港元，但恒生综指按 95% 覆盖率选股，实际门槛随市场浮动（当前参考 <b class="up">93 亿 / 62 亿</b>）。</p>
+    <div class="grid2">
+      <div class="panel pad">
+        <div class="ptitle">未入通候选 · 12月均市值 vs 成交额</div>
+        <p class="psub">红=达标 橙=接近 紫=W股限制 灰=市值不足</p>
+        <div id="chartEntry" class="chart-box"></div>
+      </div>
+      <div class="panel pad">
+        <div class="ptitle">存量标的 · 调出风险分布（非A+H）</div>
+        <p class="psub">红=高风险(&lt;40亿) 橙=中风险(40-62亿)</p>
+        <div id="chartExit" class="chart-box"></div>
+      </div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <div class="tabs" id="screenTabs">
+        <button class="tab on" data-tab="entry">潜在纳入</button>
+        <button class="tab" data-tab="exit">调出风险</button>
+      </div>
+      <div id="tblEntry" class="tblwrap"></div>
+      <div id="tblExit" class="tblwrap" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- 调整历史 -->
+  <section id="timeline">
+    <div class="sh"><span class="en">03 / Adjustment History</span><h2>港股通调整批次时间表</h2><div class="line"></div></div>
+    <p class="sub">依据交易所公告及权威媒体整理，<b>已剔除 ETF 数据及改名反复调整等噪音</b>。绿色=纳入批次，蓝色=临时调整。</p>
+    <div class="panel pad"><div id="tblTimeline" class="tblwrap"></div></div>
+  </section>
+
+  <!-- 未来展望 -->
+  <section id="forecast">
+    <div class="sh"><span class="en">04 / Outlook</span><h2>未来半年入通展望</h2><div class="line"></div></div>
+    <div class="panel pad" id="forecastBox"></div>
+  </section>
+
+  <div class="disclaimer">本报告基于公开数据整理测算，仅供研究参考，不构成投资建议。数据来源：上交所、深交所、恒生指数公司、东方财富。</div>
+</div>
+
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
