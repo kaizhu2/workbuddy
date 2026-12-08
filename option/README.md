@@ -198,18 +198,22 @@ prefix ending in `?url=` works too.
 
 ## Update timing
 
-The US option feed (OCC clearing → Nasdaq) publishes the previous session's volume
-and open interest in the US morning, which is **Beijing evening**. The job therefore:
-
-1. probes at **08:00 Beijing** whether the previous session is already published;
-2. builds immediately if it is;
-3. otherwise keeps probing hourly and builds **30 minutes after** it detects the refresh.
+The workflow probes the live feeds **hourly**. It compares the feed's own as-of date
+with the last published date (and an OI fingerprint for intra-day refreshes): when the
+data has advanced to a new session it runs `build.py` immediately and publishes; when
+nothing changed it exits in seconds. This covers both the HKEX evening report and the
+US OCC open-interest refresh without any fixed wait timer.
 
 `option/data/meta.json → update` records the probe time, the data date, whether it was
 fresh, and the build reason shown in the page footer. HK data rides along in the same
 run (HKEX publishes its daily derivative report around 21:00 HKT).
 
-The backtest refreshes weekly, not daily.
+**Only data is published by this pipeline — the backtest is never run automatically.**
+`scripts/backtest.py` is a slow, research-only job run manually whenever the scoring
+model changes; `build.py` reads the existing `backtest.json` calibration read-only to
+produce forecasts. The page's "更新" button just re-fetches the server's latest
+published data (cache-busted); a browser-side live grab is an opt-in extra that
+requires a custom CORS proxy and silently falls back on failure.
 
 ## Data sources
 
@@ -222,23 +226,13 @@ The backtest refreshes weekly, not daily.
 | US option chains | Nasdaq public option-chain API; IV solved from mid price with Black-Scholes |
 | Quotes / history | Tencent Finance (HK & US, adjusted daily bars; CORS-open) and Nasdaq historical (US) |
 
-## Enabling the scheduled refresh
+## Scheduled refresh
 
-GitHub only accepts workflow files from a token with the `workflow` scope, so the
-workflow ships as a template at `option/ci/options-radar.yml`. To turn it on, either
-
-* upload that file through the GitHub web UI as `.github/workflows/options-radar.yml`
-  (Actions → New workflow → “set up a workflow yourself”), or
-* push it with a token that has `workflow` scope:
-
-```bash
-git mv option/ci/options-radar.yml .github/workflows/options-radar.yml
-git commit -m "ci: enable options radar data refresh" && git push
-```
-
-Once present it runs hourly between 07:00 and 23:00 Beijing time, probes the US feed,
-builds when the data is ready (or 30 minutes after it refreshes) and commits
-`option/data`. Nothing else is needed — the page is pure static.
+The workflow is live at `.github/workflows/options-radar-data.yml` (note: GitHub only
+accepts workflow files pushed with a token that has the `workflow` scope). It runs
+hourly at `:12` UTC, probes the feeds, rebuilds and commits `option/data` only when the
+data has actually advanced, and rebases before pushing to coexist with the other
+workflows. Nothing else is needed — the page is pure static.
 
 ## Local run
 
@@ -246,7 +240,7 @@ builds when the data is ready (or 30 minutes after it refreshes) and commits
 pip install requests pandas openpyxl
 python option/scripts/build.py            # HK + US chains, anomalies, forecasts (~15 min)
 python option/scripts/build.py --max-us 5 # quick smoke test with 5 US names
-python option/scripts/backtest.py         # event study (weekly)
+python option/scripts/backtest.py         # event study / calibration — manual only, NOT in the auto pipeline
 python option/scripts/update.py --force   # probe + build + stamp meta.update
 python -m http.server -d option 8099      # then open http://localhost:8099
 ```

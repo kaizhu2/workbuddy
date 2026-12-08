@@ -15,13 +15,17 @@ on a skipped run, the build could be skipped forever — data silently froze at
 an old session even though the feed had moved on.  v2 uses the feed's own
 as-of date as the single source of truth: a completed session's as-of date is
 stable, so no timer is needed.  A fingerprint change is a secondary trigger
-for intra-day updates.  Backtests are still refreshed weekly.
+for intra-day updates.
+
+Backtests are NOT refreshed by this pipeline — scripts/backtest.py is a slow,
+research-only job run manually when the scoring model changes.  Daily runs only
+rebuild and publish the latest data (build.py reads the existing backtest.json
+calibration read-only to produce forecasts).
 """
 import json
 import os
 import subprocess
 import sys
-import time
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -33,7 +37,7 @@ META = os.path.join(DATA, "meta.json")
 CST = timezone(timedelta(hours=8))
 ET = timezone(timedelta(hours=-5))
 POLICY = ("每小时探测港交所日报与 Nasdaq 期权数据；数据源 as-of 日期推进到新的交易日，"
-          "或未平仓量指纹发生变化时，立即重建全部异动数据并发布。回测每周刷新一次。")
+          "或未平仓量指纹发生变化时，立即重建并发布最新异动数据（不运行回测）。")
 
 US_HOLIDAYS = {
     # observed market holidays, 2025-2027 (enough for the probe's look-back)
@@ -119,14 +123,8 @@ def main():
         B.log("skip:", st["skip_reason"])
         return 0
 
-    # --- Rebuild.  Backtest on a weekly cadence only. ---
-    bt = os.path.join(DATA, "backtest.json")
-    need_bt = force or not os.path.exists(bt) or \
-        (time.time() - os.path.getmtime(bt)) > 7 * 86400
-    if need_bt:
-        B.log("refreshing backtest (weekly cadence)")
-        run([sys.executable, "scripts/backtest.py"])
-
+    # --- Rebuild & publish latest data only. Backtests are research-only and
+    #     are never run here; build.py reads the existing calibration read-only. ---
     rc = run([sys.executable, "scripts/build.py"])
     if rc != 0:
         B.log("build failed rc=", rc)
