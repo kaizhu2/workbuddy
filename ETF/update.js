@@ -66,8 +66,20 @@
     localStorage.removeItem(LS);
     setBusy(false);
     if (ok) {
+      var prev = (meta().generated_at || '');
       say('<div class="hd2">数据已更新</div>用时 ' + elapsed(t0) + '，正在刷新页面…');
-      setTimeout(function () { location.replace(location.pathname + '?fresh=' + Date.now()); }, 1200);
+      /* 比对生成时间：没变化说明本次无增量（数据源还没出新数据），不必刷新 */
+      fetch('./data.js?t=' + Date.now()).then(function (r) { return r.text(); }).then(function (txt) {
+        var m = /"generated_at":"([^"]+)"/.exec(txt);
+        if (m && prev && m[1] === prev) {
+          say('<div class="hd2">已是最新</div>用时 ' + elapsed(t0) + '，数据源暂无新增（无增量），页面无需刷新。');
+          setTimeout(hide, 6000);
+        } else {
+          setTimeout(function () { location.replace(location.pathname + '?fresh=' + Date.now()); }, 900);
+        }
+      }).catch(function () {
+        setTimeout(function () { location.replace(location.pathname + '?fresh=' + Date.now()); }, 900);
+      });
     } else {
       say('<div class="hd2">更新失败</div>GitHub Actions 执行未通过，' +
         (run ? '<a href="' + run.html_url + '" target="_blank" rel="noopener">查看日志</a>' : '请稍后重试') + '。');
