@@ -217,7 +217,9 @@ def main():
         elif code.endswith("USDT"):
             d = bn_klines(code)
         elif code[:2] in ("sh", "sz"):
-            d = tx_kline(code) or sina_kline(code)     # 腾讯限流时切新浪
+            d = tx_kline(code)
+            if d is None:
+                d = sina_kline(code)                    # 腾讯限流/501 时切新浪
         elif code[:2] == "hk":
             d = tx_kline(code)
         else:
