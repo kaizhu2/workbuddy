@@ -984,8 +984,8 @@ function renderBandLegend(isIndex, b) {
   const consTxt = (!isIndex && S.meta && S.meta.consensus)
     ? ` <span style="color:#a3322b" title="东财无该股财报：估值分母为当前 TradingView 一致预期的近似值，历史带只反映价格变化、不含财报台阶">共识近似</span>`
     : '';
-  const frTxt = (!isIndex && S.frMark && S.fr && S.fr.actions && S.fr.actions.some(a => a.ptNow > 0))
-    ? ` <span style="color:#5b6ebe" title="外资投行目标价调整的时间，用蓝色虚线标在股价线上">● 投行调价</span>`
+  const frTxt = (!isIndex && S.frMark && S.fr && S.fr.actions && S.fr.actions.some(a => a.ptOld > 0 && a.ptNow > 0 && a.ptOld !== a.ptNow))
+    ? ` <span title="外资投行目标价调整：股价线上空心红三角=上调、空心绿三角=下调（仅标有明确前后目标价变化的行动）">△ 投行调价</span>`
     : '';
   const revTxt = (!isIndex && S.revMark && S.rev && S.rev.events && S.rev.events.length)
     ? ` <span title="一致预期大幅变动事件，红/绿三角标注">▲ 预期修正</span>`
@@ -1090,21 +1090,21 @@ function renderBandChart(isIndex, b) {
         },
       });
       revPoints.push({
-        value: [d, price[idx]], symbol: up ? 'triangle' : 'triangle',
+        coord: [d, price[idx]], symbol: 'triangle',
         symbolRotate: up ? 0 : 180, symbolSize: 9,
         itemStyle: { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
       });
     });
   }
 
-  // 外资投行目标价调整时间：映射到图内最近交易日，用蓝色细虚线 + 圆点标在股价线上。
-  // 与修正事件（红/绿三角）区分：这里标的是「某投行在某天调整了目标价」这一动作本身。
-  const frLines = [], frPoints = [], frOnDate = {};
+  // 外资投行目标价调整：只标注「有明确前值→新值且确实发生变化」的行动（红=上调 / 绿=下调）。
+  // 用空心三角标在股价线上，与修正事件的实心三角区分；无前值 / 无目标价 / 目标价不变的行动不标，避免噪音。
+  const frPoints = [], frOnDate = {}, frSeen = new Set();
   if (S.frMark && S.fr && S.fr.actions && S.fr.actions.length && !isIndex) {
     const dateSet = dates;
-    const seen = new Set(); // 同一天只画一条线，明细在 tooltip 汇总
     S.fr.actions.forEach(a => {
-      if (!(a.ptNow > 0)) return;              // 无目标价的纯评级行动不标
+      // 必须同时有前值和新值、且两者不等，才算一次真正的「目标价调整」
+      if (!(a.ptOld > 0) || !(a.ptNow > 0) || a.ptOld === a.ptNow) return;
       const date = String(a.date || '').slice(0, 10);
       let idx = -1;
       for (let i = dateSet.length - 1; i >= 0; i--) {
@@ -1113,19 +1113,13 @@ function renderBandChart(isIndex, b) {
       if (idx < 0 || idx >= dateSet.length) return;
       const d = dateSet[idx];
       (frOnDate[d] || (frOnDate[d] = [])).push(a);
-      if (seen.has(d)) return;
-      seen.add(d);
-      frLines.push({
-        xAxis: d,
-        lineStyle: { color: 'rgba(91,110,190,.45)', width: 0.9, type: 'dashed' },
-        label: {
-          show: true, formatter: '投行调价',
-          position: 'insideStartTop', color: '#5b6ebe', fontSize: 8,
-        },
-      });
+      if (frSeen.has(d)) return;               // 同一天只画一个三角，明细在 tooltip 汇总
+      frSeen.add(d);
+      const up = a.ptNow > a.ptOld;
       frPoints.push({
-        value: [d, price[idx]], symbol: 'circle', symbolSize: 6,
-        itemStyle: { color: '#5b6ebe', borderColor: '#fff', borderWidth: 1 },
+        coord: [d, price[idx]], symbol: 'triangle',
+        symbolRotate: up ? 0 : 180, symbolSize: 9,
+        itemStyle: { color: '#fff', borderColor: up ? '#c8322b' : '#1f8a5f', borderWidth: 1.8 },
       });
     });
   }
@@ -1151,16 +1145,16 @@ function renderBandChart(isIndex, b) {
         if (evs) evs.forEach(e => {
           s += `<span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">分析师${e.dir === 'up' ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
         });
-        // 外资投行目标价调整
+        // 外资投行目标价调整（仅有明确前后值变化的行动）
         const frs = frOnDate[dates[i]];
         if (frs) {
           const cc = (S.fr && S.fr.curr) || '';
           frs.slice(0, 6).forEach(a => {
-            const pt = (a.ptOld != null && a.ptNow != null)
-              ? `${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}` : (a.ptNow != null ? fmt(a.ptNow, 0) : '');
-            s += `<span style="color:#5b6ebe">投行调价 · ${esc(a.firm)} ${esc(a.action || '')}${pt ? ' · ' + pt + ' ' + esc(cc) : ''}</span><br/>`;
+            const up = a.ptNow > a.ptOld;
+            const pt = `${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}`;
+            s += `<span style="color:${up ? '#a3322b' : '#17724d'}">投行调价 · ${esc(a.firm)} ${up ? '上调' : '下调'} ${pt} ${esc(cc)}</span><br/>`;
           });
-          if (frs.length > 6) s += `<span style="color:#5b6ebe">… 另有 ${frs.length - 6} 家</span><br/>`;
+          if (frs.length > 6) s += `<span class="muted">… 另有 ${frs.length - 6} 家</span><br/>`;
         }
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {
@@ -1231,7 +1225,7 @@ function renderBandChart(isIndex, b) {
         lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 },
         areaStyle: isIndex ? undefined : { color: 'rgba(43,95,138,.05)' },
         markPoint: (revPoints.length || frPoints.length) ? { data: revPoints.concat(frPoints), silent: true } : undefined,
-        markLine: (revLines.length || frLines.length) ? { silent: true, symbol: 'none', data: revLines.concat(frLines) } : undefined,
+        markLine: revLines.length ? { silent: true, symbol: 'none', data: revLines } : undefined,
       },
       {
         name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,
