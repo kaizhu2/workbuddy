@@ -990,7 +990,7 @@ function renderBandLegend(isIndex, b) {
   const u = isIndex ? '' : 'x';
   const spanTxt = `${b.range.start.slice(0, 7)}~${b.range.end.slice(0, 7)}`;
   const sigTxt = S.sigma && b.z != null
-    ? `<span style="color:#a3322b">μ±σ ${fmtM(b.sigma.lower)}~${fmtM(b.sigma.upper)}${u} · 当前 ${b.z >= 0 ? '+' : ''}${b.z.toFixed(2)}σ</span>`
+    ? `<span style="color:#7950b8">μ±σ ${fmtM(b.sigma.lower)}~${fmtM(b.sigma.upper)}${u} · 当前 ${b.z >= 0 ? '+' : ''}${b.z.toFixed(2)}σ</span>`
     : '';
   const consTxt = (!isIndex && S.meta && S.meta.consensus)
     ? ` <span style="color:#a3322b" title="东财无该股财报：估值分母为当前 TradingView 一致预期的近似值，历史带只反映价格变化、不含财报台阶">共识近似</span>`
@@ -1002,7 +1002,7 @@ function renderBandLegend(isIndex, b) {
     ? ` <span title="实心 ▲ = 一致预期大幅变动事件：红=上调、绿=下调。与空心三角共存于同一天时用实心区分，避免重叠。悬停可看各机构调整明细">▲ 预期修正</span>`
     : '';
   box.innerHTML = `
-    <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
+    <span><i style="background:#7950b8"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
     ${isIndex ? '' : '<span><i style="background:#2b5f8a"></i>股价（左轴）</span>'}
     ${revTxt}${frTxt}
     <span>P90 ${fmtM(b.bands.p90)}${u}</span><span>P75 ${fmtM(b.bands.p75)}${u}</span>
@@ -1099,7 +1099,7 @@ function renderBandChart(isIndex, b) {
       const up = e.dir === 'up';
       revPoints.push({
         coord: [d, price[m.idx]], symbol: 'triangle',
-        symbolRotate: up ? 0 : 180, symbolSize: 9,
+        symbolRotate: up ? 0 : 180, symbolSize: 12,
         itemStyle: { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
       });
     });
@@ -1121,7 +1121,7 @@ function renderBandChart(isIndex, b) {
       const up = a.ptNow > a.ptOld;
       frPoints.push({
         coord: [d, price[m.idx]], symbol: 'triangle',
-        symbolRotate: up ? 0 : 180, symbolSize: 9,
+        symbolRotate: up ? 0 : 180, symbolSize: 12,
         itemStyle: { color: '#fff', borderColor: up ? '#c8322b' : '#1f8a5f', borderWidth: 1.8 },
       });
     });
@@ -1178,7 +1178,7 @@ function renderBandChart(isIndex, b) {
           const atLast = i === dates.length - 1;
           const mv = atLast ? b.cur : +mult[i];
           const z = (mv - b.mean) / b.std;
-          s += `<span style="color:#a3322b">当前估值 ${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`
+          s += `<span style="color:#7950b8">当前估值 ${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`
             + `（均值 ${fmtM(b.mean)}${unit} · σ ${fmtM(b.std)}${unit}）</span><br/>`;
         }
         return s;
@@ -1207,10 +1207,10 @@ function renderBandChart(isIndex, b) {
       {
         type: 'value', position: 'right', scale: true,
         name: isIndex ? '' : (METRIC[S.metric].axis + ' (右轴)'),
-        nameTextStyle: { color: '#c8322b', fontSize: 11, align: 'right' },
+        nameTextStyle: { color: '#7950b8', fontSize: 11, align: 'right' },
         min: isIndex ? undefined : sc.min, max: isIndex ? undefined : sc.max,
         interval: isIndex ? undefined : sc.step,
-        axisLabel: { color: '#c8322b', fontSize: 10, formatter: v => fmt(v, decimals) + unit },
+        axisLabel: { color: '#7950b8', fontSize: 10, formatter: v => fmt(v, decimals) + unit },
         splitLine: { show: false },
         axisLine: { show: false }, axisTick: { show: false },
       },
@@ -1219,11 +1219,11 @@ function renderBandChart(isIndex, b) {
       {
         name: isIndex ? '指数点位' : METRIC[S.metric].axis, type: 'line', symbol: 'none', smooth: true,
         yAxisIndex: isIndex ? 0 : 1, data: mult, z: 2,
-        lineStyle: { color: '#c8322b', width: 1.8 },
+        lineStyle: { color: '#7950b8', width: 1.8 },
         markArea: {
           silent: true,
           data: [
-            ...(S.sigma && b.std > 0 ? [area(b.sigma.lower, b.sigma.upper, 'rgba(200,50,43,.06)')] : []),
+            ...(S.sigma && b.std > 0 ? [area(b.sigma.lower, b.sigma.upper, 'rgba(121,80,184,.07)')] : []),
           ],
         },
         markLine: {
@@ -1231,8 +1231,8 @@ function renderBandChart(isIndex, b) {
           data: [
             { yAxis: +bd.p50.toFixed(4), lineStyle: { color: '#9aa4ae', width: 1.2, type: 'dashed' }, label: { show: false } },
             ...(S.sigma && b.std > 0 ? [
-              { yAxis: +b.sigma.upper.toFixed(4), name: '+1σ', lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '+1σ', position: 'insideEndTop', color: '#a3322b', fontSize: 10 } },
-              { yAxis: +b.sigma.lower.toFixed(4), name: '-1σ', lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '-1σ', position: 'insideEndBottom', color: '#a3322b', fontSize: 10 } },
+              { yAxis: +b.sigma.upper.toFixed(4), name: '+1σ', lineStyle: { color: 'rgba(121,80,184,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '+1σ', position: 'insideEndTop', color: '#7950b8', fontSize: 10 } },
+              { yAxis: +b.sigma.lower.toFixed(4), name: '-1σ', lineStyle: { color: 'rgba(121,80,184,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '-1σ', position: 'insideEndBottom', color: '#7950b8', fontSize: 10 } },
             ] : []),
           ],
         },
@@ -1245,7 +1245,7 @@ function renderBandChart(isIndex, b) {
       },
       {
         name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,
-        itemStyle: { color: '#c8322b', borderColor: '#fff', borderWidth: 2 },
+        itemStyle: { color: '#7950b8', borderColor: '#fff', borderWidth: 2 },
       },
     ],
   }, true);
