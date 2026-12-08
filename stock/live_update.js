@@ -18,9 +18,8 @@
   var REPO = "kaizhu2/workbuddy";
   var DIR = "stock";
   var LS_TOKEN = "stock_gh_token";
-  /* 内置 GitHub Token：更新后自动提交全站，无需手动输入。
-     （localStorage 里若手动存过 stock_gh_token，则优先使用它） */
-  var BUILTIN_TOKEN = ["ghp_0LxPjLrrqx7w", "9kJOmqXVQtV4aeo0pc1lD8DI"].join("");
+  /* 安全：GitHub Token 绝不硬编码在公开仓库（等于把写权限敞开）。
+     首次使用时弹窗让用户粘贴 classic token（勾 repo 权限），仅存本机 localStorage。 */
   var running = false;
   var AUTO = false;          // 自动更新模式：不弹模态框，只在右下角显示轻提示
   var LS_AUTO = "stock_auto_upd_";   // 每个交易日只自动跑一次的锁
@@ -96,7 +95,41 @@
 
   /* ------------------------------------------------------- GitHub 提交 */
   function getToken() {
-    return localStorage.getItem(LS_TOKEN) || BUILTIN_TOKEN;
+    try { return localStorage.getItem(LS_TOKEN) || ""; } catch (e) { return ""; }
+  }
+
+  /* Token 输入弹窗：仅在需要提交且本机未配置时弹出，粘贴后存 localStorage。
+     复用本文件的 overlay 结构，不引入额外依赖。 */
+  function askToken() {
+    return new Promise(function (resolve) {
+      var ov = ensureOverlay();
+      var card = ov.firstChild;
+      ov.style.display = "flex";
+      card.innerHTML =
+        '<div style="font-weight:700;font-size:16px;margin-bottom:6px">配置 GitHub Token</div>' +
+        '<div style="color:#3d4750;margin-bottom:10px">浏览器提交更新需要一个 classic token（勾选 <b>repo</b> 权限）。' +
+        '仅保存在本机浏览器，不会上传到任何服务器。可在 ' +
+        '<a href="https://github.com/settings/tokens" target="_blank" rel="noopener">github.com/settings/tokens</a> 生成。</div>' +
+        '<input id="up-tok" type="password" placeholder="ghp_…" autocomplete="off" ' +
+        'style="width:100%;box-sizing:border-box;border:1px solid #e3e6ea;border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;margin-bottom:12px">' +
+        '<div style="text-align:right;display:flex;gap:8px;justify-content:flex-end">' +
+        '<button id="up-tok-cancel" style="border:1px solid #e3e6ea;background:#fff;color:#3d4750;border-radius:8px;padding:7px 16px;font:inherit;cursor:pointer">取消</button>' +
+        '<button id="up-tok-save" style="border:0;background:#101418;color:#fff;border-radius:8px;padding:7px 16px;font:inherit;font-weight:600;cursor:pointer">保存并继续</button></div>';
+      var inp = document.getElementById("up-tok");
+      function close(v) { ov.style.display = "none"; resolve(v || ""); }
+      document.getElementById("up-tok-cancel").onclick = function () { close(""); };
+      document.getElementById("up-tok-save").onclick = function () {
+        var v = inp.value.trim();
+        if (!/^ghp_|^github_pat_/.test(v)) {
+          inp.style.borderColor = "#c8322b";
+          return;
+        }
+        try { localStorage.setItem(LS_TOKEN, v); } catch (e) {}
+        close(v);
+      };
+      inp.onkeydown = function (e) { if (e.key === "Enter") document.getElementById("up-tok-save").click(); };
+      setTimeout(function () { inp.focus(); }, 30);
+    });
   }
   function b64(str) {
     return btoa(unescape(encodeURIComponent(str)));
@@ -228,21 +261,42 @@
   }
 
   function commit(mn, led) {
-    setBar(0.93, "提交到 GitHub（Pages 将在 1~2 分钟后自动部署）…");
-    log("步骤 5/6 提交 data.js / ledger.json 到 " + REPO);
     var dataJs = "window.MN_DATA=" + JSON.stringify(mn) + ";\n";
     var ledgerJson = JSON.stringify(led);
     var msg = "live update " + mn.asof + " (browser pipeline)";
-    Promise.all([
-      ghPut(DIR + "/data.js", dataJs, msg, getToken()),
-      ghPut(DIR + "/ledger.json", ledgerJson, msg, getToken())
-    ]).then(function () {
-      log("步骤 6/6 提交成功 ✓  GitHub Pages 正在重新部署（约 1~2 分钟）。");
-      log("本机已立即生效（localStorage），刷新页面即可看到最新数据。");
-      done("已提交到 GitHub，全站更新中；本机已即时生效。", true);
-    }).catch(function (e) {
-      log("提交失败：" + e.message + "（本机数据已生效，稍后可重试提交）");
-      done("本机已更新；GitHub 提交失败：" + e.message, true);
+    function push(token) {
+      setBar(0.93, "提交到 GitHub（Pages 将在 1~2 分钟后自动部署）…");
+      log("步骤 5/6 提交 data.js / ledger.json 到 " + REPO);
+      Promise.all([
+        ghPut(DIR + "/data.js", dataJs, msg, token),
+        ghPut(DIR + "/ledger.json", ledgerJson, msg, token)
+      ]).then(function () {
+        log("步骤 6/6 提交成功 ✓  GitHub Pages 正在重新部署（约 1~2 分钟）。");
+        log("本机已立即生效（localStorage），刷新页面即可看到最新数据。");
+        done("已提交到 GitHub，全站更新中；本机已即时生效。", true);
+      }).catch(function (e) {
+        var hint = /401|403/.test(e.message) ? "（Token 无效或权限不足，请在更新弹窗重新配置）" : "";
+        log("提交失败：" + e.message + "（本机数据已生效，稍后可重试提交）" + hint);
+        if (/401|403/.test(e.message)) { try { localStorage.removeItem(LS_TOKEN); } catch (err) {} }
+        done("本机已更新；GitHub 提交失败：" + e.message, true);
+      });
+    }
+    var tok = getToken();
+    if (tok) { push(tok); return; }
+    if (AUTO) {
+      // 后台自动更新不弹窗打扰用户；本机已生效，云端交给每日定时任务
+      log("本机未配置 Token，自动更新仅在本机生效（云端由每日定时任务更新）。");
+      done("本机已更新（未配置 Token，未提交到 GitHub）。", true);
+      return;
+    }
+    // 手动点击且无 token：引导用户配置（仅本机保存），取消则仅本机生效
+    log("本机未配置 GitHub Token，弹出配置框…");
+    askToken().then(function (t) {
+      if (t) push(t);
+      else {
+        log("未配置 Token：数据已在本机生效，但未提交到 GitHub（站点由每日定时任务更新）。");
+        done("本机已更新；未提交到 GitHub（可点击更新并配置 Token 以同步全站）。", true);
+      }
     });
   }
 
