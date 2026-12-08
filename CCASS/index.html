@@ -45,10 +45,13 @@ td:first-child,th:first-child{text-align:left}
 tr:hover td{background:#f8fafb}
 .tblwrap{overflow-x:hidden;max-height:640px;border:1px solid #eef1f4;border-radius:8px}
 .tblwrap th{position:sticky;top:0;z-index:2}
-/* 看板: 紧凑布局, 无横向滚动 */
-#dash-table{font-size:12.5px}
-#dash-table th,#dash-table td{white-space:nowrap}
-#dash-table th:last-child,#dash-table td:last-child{white-space:normal;min-width:300px}
+/* 看板: 固定列宽 + 自适应换行, 无横向滚动 */
+.dashwrap{overflow-x:clip}
+#dash-table{table-layout:fixed;font-size:12.5px}
+#dash-table th,#dash-table td{white-space:normal}
+#dash-table th{text-align:center;white-space:nowrap}
+#dash-table td:first-child{text-align:left}
+#dash-table td:nth-child(5),#dash-table td:last-child{overflow-wrap:anywhere}
 #dash-table .dname{max-width:150px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
 .badge{display:inline-block;min-width:46px;text-align:center;font-size:12px;font-weight:700;padding:2px 7px;border-radius:6px}
 .b-long{background:rgba(200,50,43,.1);color:var(--long)}
@@ -116,7 +119,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
     </span>
   </div>
   <div class="status" id="refresh-status"></div>
-  <div class="tblwrap"><table id="dash-table"></table></div>
+  <div class="tblwrap dashwrap"><table id="dash-table"></table></div>
 </section>
 
 <section class="card pad">
@@ -211,7 +214,8 @@ function renderDash(){
   document.getElementById("sort-note").textContent = mode==="mv"
     ? "按异动涉及市值降序" : "按多空分数降序";
   const rows = [...DASH].sort((a,b)=> mode==="mv" ? (b.mv_changed||0)-(a.mv_changed||0) : b.score-a.score);
-  let html = `<tr><th>代码 / 名称</th><th>异动市值 · 占比</th><th>当日净变动</th><th>多空分数 / 建议</th><th>标注</th><th style="text-align:left">主要转移构成</th></tr>`;
+  let html = `<colgroup><col style="width:12%"><col style="width:13%"><col style="width:10%"><col style="width:14%"><col style="width:19%"><col style="width:32%"></colgroup>`
+    + `<tr><th>代码 / 名称</th><th>异动市值 · 占比</th><th>当日净变动</th><th>多空分数 / 建议</th><th>标注</th><th>主要转移构成</th></tr>`;
   rows.forEach(d=>{
     const pct = d.mktcap? (d.mv_changed/d.mktcap*100) : 0;
     const det = (d.detail||[]).map(r=>{
