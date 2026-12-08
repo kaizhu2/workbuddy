@@ -207,6 +207,10 @@
         ledger: led, ldate: ldate, axis: axis
       });
 
+      /* 回测证据只读：沿用页面上已发布的 bt，绝不重算、不随更新变化
+         （每日更新只覆盖信号 / 配对 / 持仓 / 净值） */
+      if (window.MN_DATA && window.MN_DATA.bt) mn.bt = window.MN_DATA.bt;
+
       setBar(0.9, "写入本地…");
       log("步骤 4/6 保存结果");
       LiveData.saveMNLocal(mn);

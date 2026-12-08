@@ -30,6 +30,18 @@ const ledger = JSON.parse(fs.readFileSync(path.join(DIR, "ledger.json"), "utf8")
   console.log("最新交易日:", ldate);
 
   const mn = LE.computeAll({ cfg: CFG, bars: data.bars, quotes: data.quotes, ledger, ldate, axis });
+
+  /* 回测证据只读：一律沿用已发布 data.js 里的 bt，绝不重算、也不随 live_config 改动而变化。
+     （每天更新只覆盖信号 / 配对 / 持仓 / 净值；回测页是固定基准） */
+  let prevData = null;
+  try {
+    const s = fs.readFileSync(path.join(DIR, "data.js"), "utf8");
+    prevData = JSON.parse(s.slice(s.indexOf("=") + 1).trim().replace(/;\s*$/, ""));
+  } catch (e) { }
+  if (prevData && prevData.bt) {
+    mn.bt = prevData.bt;
+  }
+
   // shape.axis 只保留尾部 300 根以控制体积（lday 索引基于全轴，需同步平移）
   const TRIM = 300;
   if (mn.shape.axis.length > TRIM) {
@@ -42,8 +54,7 @@ const ledger = JSON.parse(fs.readFileSync(path.join(DIR, "ledger.json"), "utf8")
   /* 幂等：同一天、同一个收盘日、台账也没变，就不重写（避免一天多次运行刷出无意义提交） */
   let skip = false;
   try {
-    const s = fs.readFileSync(path.join(DIR, "data.js"), "utf8");
-    const prev = JSON.parse(s.slice(s.indexOf("=") + 1).trim().replace(/;\s*$/, ""));
+    const prev = prevData;
     const bj = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
     const sameDay = prev.asof === mn.asof;
     const sameBuildDay = String(prev.generated || "").slice(0, 10) === bj;

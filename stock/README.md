@@ -62,6 +62,17 @@ Token 内置在 `live_update.js`（`BUILTIN_TOKEN`），因此**任何访客都�
 若仓库为公开库，建议改为：① 换用仅授权 `kaizhu2/workbuddy` / Contents 读写的 fine-grained token；
 ② 或把 token 存进浏览器 localStorage（键 `stock_gh_token`，会优先于内置值使用）后从源码移除内置值。
 
+## 回测证据：只读冻结（不随每日更新）
+
+- 回测页（`bt`：perf / yearly / curve / dd / levels / reasons / book / lo_perf / lo_quintile / lo_curve / new）
+  是**固定基准**，日期戳为 `live_config.js` 的 `built`（2026-12-02）。
+- 每日更新（CI 或页面自动更新）只覆盖：日线/快照、因子、LO 评分、配对统计与 alpha、
+  今日建仓清单、存量多空图谱、市场 regime、实盘台账与净值曲线。
+- 代码层保证：`build_live.js` 与 `live_update.js` 都会把 `mn.bt` **强制替换成已发布 data.js 里的 bt**，
+  即使有人改了 `live_config.js` 里的 bt，也不会随下一次更新泄漏到线上。
+- 校验：每次更新前后 `md5(bt)` 不变（实测 2026-12-07 → 2026-12-08 两次更新均为
+  `e468cafa1fb2fdc7d2caea9acc22ddcc`）。
+
 ## 数据实时性边界（不藏起来）
 
 | 数据 | 来源 | 更新频率 |

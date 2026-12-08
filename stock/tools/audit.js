@@ -77,10 +77,25 @@ for (const c in D.pairs) {
       // 闸门自洽
       const zmin = (lv === "L1N" || lv === "L1S") ? 1.6 : 1.5;
       const amin = lv === "L3" ? 1.0 : 0.30;
-      const expectGate = Math.abs(o.z) >= zmin && o.alpha != null && o.alpha >= amin;
-      if (!!o.gate !== !!expectGate) {
-        // 可融券标志不在 data 里，只有 z/alpha 可验；允许 gate 更严
-        if (expectGate && !o.gate_ok) { badGate++; if (ex.gate.length < 6) ex.gate.push(`${c}|${tgt}/${oth} z=${o.z} a=${o.alpha} gate=${o.gate_ok}`); }
+      /* 闸门 = |z| 达标 且 alpha 达标 且 两腿都可融券（uni[code][6]）。
+         少了「可融券」这一项会误报：例如 03328 BANKCOMM 无券，z/alpha 再好也不可执行。 */
+      const shortable = D.universe[o.long_code] && D.universe[o.short_code] &&
+        D.universe[o.long_code][6] !== 0 && D.universe[o.short_code][6] !== 0;
+      /* 闸门是「严格阈值」判断，而数据里 z 保留 2 位、alpha 保留 3 位：
+         alpha 原值 0.2996 会显示成 0.3，此时 gate=false 是正确的（确实 < 0.30）。
+         因此不用等值比较，而是「带死区的双向校验」：
+           · 明确达标（高于阈值一个取整单位）→ gate 必须为 true
+           · 明确不达标（低于阈值一个取整单位）或不可融券 → gate 必须为 false
+         阈值附近的灰色地带不判错。 */
+      const mustGate = Math.abs(o.z) >= zmin + 0.005 && o.alpha != null &&
+        o.alpha >= amin + 5e-4 && shortable;
+      const mustNot = Math.abs(o.z) < zmin - 0.005 ||
+        (o.alpha != null && o.alpha < amin - 5e-4) || !shortable;
+      if (mustGate && !o.gate_ok) {
+        badGate++; if (ex.gate.length < 6) ex.gate.push(`${c}|${tgt}/${oth} 达标却未开闸 z=${o.z} a=${o.alpha}`);
+      }
+      if (mustNot && o.gate_ok) {
+        badGate++; if (ex.gate.length < 6) ex.gate.push(`${c}|${tgt}/${oth} 不达标却开闸 z=${o.z} a=${o.alpha}`);
       }
       if (num(o.alpha) && o.gate_ok) { badGate++; if (ex.gate.length < 6) ex.gate.push(`${c} alpha 缺失却 gate=true`); }
     });

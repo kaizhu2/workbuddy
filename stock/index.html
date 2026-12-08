@@ -305,6 +305,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   <h1>回测证据</h1>
   <p class="sub">组合为 20 个配对、每对 8% 名义、<b>只做同一 GICS 一级行业内</b>的配对、逐日按收盘价 mark-to-market、
      信号取上一交易日收盘、成交按当日 (H+L+C)/3 均价（无前视）。成本单边 8bp。</p>
+  <p class="sub" id="bt-frozen" style="margin-top:4px"></p>
   <div id="bt" style="margin-top:18px"></div>
 </section>
 
@@ -1151,6 +1152,11 @@ function renderTD() {
    ============================================================ */
 function renderBT() {
   const B0 = D.bt;
+  const built = (window.STOCK_CFG && window.STOCK_CFG.built) || "—";
+  const note = document.getElementById("bt-frozen");
+  if (note) note.innerHTML = `🔒 回测证据<b>冻结于 ${built}</b>，<b>不随每日更新变化</b>；` +
+    `每日更新只影响做多推荐 / 多空推荐 / 存量多空图谱 / 今日建议 / 实盘台账（信号、配对、持仓与净值），` +
+    `本页数字是固定基准，用于对照实盘表现。`;
   // LS 部分用「当前规则重跑」的账本（B0.new），LO 部分沿用 lo_perf/lo_curve
   const B = B0.new
     ? Object.assign({}, B0.new, { lo_perf: B0.lo_perf, lo_quintile: B0.lo_quintile, lo_curve: B0.lo_curve })
