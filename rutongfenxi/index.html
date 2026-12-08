@@ -44,7 +44,7 @@
   <!-- 个股查询 -->
   <section id="lookup">
     <div class="sh"><span class="en">01 / Stock Lookup</span><h2>个股入通 / 剔除走势查询</h2><div class="line"></div></div>
-    <p class="sub">输入 <b>港股 5 位代码</b>（如 00700、09988、02477）或股票名称，生成该标的<b>入通 / 剔除日前后</b>的股价与成交量走势图；若同一标的同时存在入通与剔除记录，可勾选事件类型分别查看。图中<b class="up">红色虚线</b>标注事件日（覆盖 <b>1210 只港股</b>，最长回溯至 2021-12，近一年为日线、更早为周线），<b>上方面板为收盘价</b>、<b>下方为成交量柱状图（红涨绿跌）</b>。</p>
+    <p class="sub">输入 <b>港股 5 位代码</b>（如 00700、09988、01810）或股票名称，生成该标的<b>入通 / 剔除日前后</b>的股价与成交量走势图；若同一标的同时存在入通与剔除记录，可勾选事件类型分别查看。图中<b class="up">红色虚线</b>标注事件日（覆盖 <b>1210 只港股</b>，最长回溯至 2021-12，近一年为日线、更早为周线），<b>上方面板为收盘价</b>、<b>下方为成交量柱状图（红涨绿跌）</b>。</p>
     <div class="panel pad">
       <div class="sk-bar">
         <div class="sk-field">
@@ -62,7 +62,7 @@
         <button class="chip sm" data-sk="00853">00853 微创医疗</button>
       </div>
       <div class="evfilter" id="evFilter" style="display:none"></div>
-      <div id="skOut" class="sk-out"></div>
+      <div id="skOut" class="sk-out"><div class="empty">输入代码或点击上方快捷标的，生成该股 5 年股价与成交量走势图（首次加载行情数据约需数秒）。</div></div>
       <p class="note-sm">数据说明：价格为前复权收盘价，成交量单位为股；近一年为日线、更早为周线（周收盘价 / 周成交量合计）。个别标的因拆股、并股或数据源口径差异，长周期走势可能存在跳空。</p>
     </div>
   </section>
