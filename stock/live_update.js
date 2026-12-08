@@ -263,8 +263,9 @@
       var cur = String(window.MN_DATA.asof || "");
       if (!cur || cur >= need) return;
       var key = LS_AUTO + need;
-      if (localStorage.getItem(key)) return;
-      localStorage.setItem(key, "1");
+      var n = parseInt(localStorage.getItem(key) || "0", 10) || 0;
+      if (n >= 2) return;                       // 同一收盘日最多自动尝试 2 次（失败不无限重试）
+      localStorage.setItem(key, String(n + 1));
       setTimeout(function () { run({ auto: true }); }, 1500);
     } catch (e) { }
   }
