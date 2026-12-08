@@ -4,6 +4,20 @@
   const $ = id => document.getElementById(id);
   if(!D){ console.error('data not loaded'); return; }
 
+  /* 行情数据懒加载：kline.js 约 10MB，首次查询时加载 */
+  let KL=null, klLoading=false, klCbs=[];
+  function ensureKL(cb){
+    if(window.RT_KLINE){ KL=window.RT_KLINE; cb(); return; }
+    klCbs.push(cb);
+    if(klLoading) return;
+    klLoading=true;
+    const sc=document.createElement('script');
+    sc.src='./kline.js?v=5y';
+    sc.onload=()=>{ KL=window.RT_KLINE; klLoading=false; const q=klCbs; klCbs=[]; q.forEach(f=>{try{f()}catch(e){console.error(e)}}); };
+    sc.onerror=()=>{ klLoading=false; klCbs=[]; $('skOut').innerHTML='<div class="empty">行情数据加载失败，请检查网络后刷新重试。</div>'; };
+    document.head.appendChild(sc);
+  }
+
   const UP='#c8322b', DOWN='#1f8a5f', BLUE='#2b5f8a', PURPLE='#5b4a8a', GOLD='#a9812f';
   const fmt=(v,d=1)=> (v==null||isNaN(v))?'—':Number(v).toFixed(d);
 
@@ -160,7 +174,7 @@
     if(!q){box.classList.remove('on');return;}
     let opts=[];
     // 代码匹配
-    for(const c of Object.keys(D.kline)){
+    for(const c of D.klineCodes){
       const n=D.names[c]||'';
       if(c.indexOf(q)>=0 || n.toLowerCase().indexOf(q)>=0){
         opts.push({c,n});
@@ -183,11 +197,17 @@
   function doLookup(){
     const code=resolveCode($('skInput').value);
     const out=$('skOut');
-    if(!code || !D.kline[code]){
+    if(!code || !(D.klineCodes||[]).includes(code)){
       out.innerHTML='<div class="empty">未找到该代码的行情数据，请尝试其他代码或名称。</div>';
       $('evFilter').style.display='none';
       return;
     }
+    if(!window.RT_KLINE){
+      out.innerHTML='<div class="empty">正在加载 '+(D.klineCodes.length)+' 只个股 5 年行情数据（约 10MB），首次加载约需数秒…</div>';
+      ensureKL(doLookup);
+      return;
+    }
+    KL=window.RT_KLINE;
     curEvents=(D.events[code]||[]).slice();
     const name=D.names[code]||code;
     // 事件筛选器
@@ -216,7 +236,7 @@
   }
 
   function drawStock(code,name){
-    const kl=D.kline[code];
+    const kl=KL[code];
     const evs=curEvents.filter(e=>selTypes.has(e.type));
     const dates=kl.map(r=>r[0]);
     const closes=kl.map(r=>+r[1]);
@@ -224,9 +244,17 @@
     // 颜色: 红涨绿跌
     const colors=closes.map((c,i)=> i===0 ? (c>=closes[0]?UP:DOWN) : (c>=closes[i-1]?UP:DOWN));
     const volData=vols.map((v,i)=>({value:v,itemStyle:{color:colors[i]}}));
+    // 事件日吸附到最近的数据点（早期为周线）
+    const snapDate=ds=>{
+      if(dates.indexOf(ds)>=0) return ds;
+      let best=dates[0], bd=Infinity;
+      const t0=new Date(ds).getTime();
+      for(const d of dates){ const diff=Math.abs(new Date(d).getTime()-t0); if(diff<bd){bd=diff;best=d;} }
+      return best;
+    };
     // markLine事件日
     const markLines=evs.map(e=>({
-      xAxis:e.date,
+      xAxis:snapDate(e.date),
       lineStyle:{color:e.type==='纳入'?UP:DOWN,type:'dashed',width:1.5},
       label:{formatter:`${e.type==='纳入'?'⬆入通':'⬇剔除'}\n${e.date.slice(0,7)}`,fontSize:10,fontWeight:'bold',color:e.type==='纳入'?UP:DOWN,position:'insideEndTop',backgroundColor:'rgba(255,255,255,.85)',padding:[3,5],borderRadius:3}
     }));
@@ -239,7 +267,7 @@
       return idx>=0?{coord:[idx,closes[idx]],value:e.type==='纳入'?'入':'出',itemStyle:{color:e.type==='纳入'?UP:DOWN}}:null;
     }).filter(Boolean);
     const out=$('skOut');
-    const meta=`<div class="stock-meta"><span><b>${name}</b> (${code})</span><span>数据区间 <b>${dates[0]}</b> ~ <b>${dates[dates.length-1]}</b></span><span>共 <b>${kl.length}</b> 个交易日</span><span>事件 <b>${evs.length}</b> 个</span></div>`;
+    const meta=`<div class="stock-meta"><span><b>${name}</b> (${code})</span><span>数据区间 <b>${dates[0]}</b> ~ <b>${dates[dates.length-1]}</b></span><span>共 <b>${kl.length}</b> 个数据点（近一年日线 / 更早周线）</span><span>事件 <b>${evs.length}</b> 个</span></div>`;
     out.innerHTML=meta+'<div id="stockChart" class="stock-chart"></div>';
     if(curChart){curChart.dispose();curChart=null;}
     curChart=echarts.init($('stockChart'));
