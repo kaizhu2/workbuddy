@@ -18,6 +18,11 @@ on:
         required: false
         default: 'false'
         type: boolean
+      watchlist:
+        description: '页面编辑后的三市场重点列表（JSON 字符串，留空则用仓库现有配置）'
+        required: false
+        default: ''
+        type: string
   schedule:
     # 每天北京时间 07:10 与 20:10 各跑一次增量
     - cron: '10 23 * * *'
@@ -45,6 +50,15 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
           pip install --quiet pymupdf
+      - name: Apply watchlist from page
+        working-directory: announcement
+        env:
+          WATCHLIST_JSON: ${{ github.event.inputs.watchlist }}
+        run: |
+          if [ -n "$WATCHLIST_JSON" ]; then
+            printf '%s' "$WATCHLIST_JSON" > data/watchlist.json
+            python3 -c "import json;w=json.load(open('data/watchlist.json'));assert all(isinstance(w[k],list) and w[k] for k in ('A','HK','US'));print('重点列表已应用:',{k:len(w[k]) for k in ('A','HK','US')})"
+          fi
       - name: Restore feed cache
         # feed / cache 已随仓库提交（存量数据），这里只是额外保险；
         # key 固定按天滚动，保证每个自然日都能命中一次并刷新。
@@ -108,7 +122,7 @@ jobs:
           git add announcement/data/feed.jsonl.gz announcement/data/events.js \
                   announcement/data/universe.json announcement/data/state.json \
                   announcement/data/cn_org.json announcement/data/hk_di.jsonl \
-                  announcement/data/cache
+                  announcement/data/watchlist.json announcement/data/cache
           if git diff --cached --quiet; then
             echo "无增量"
           else

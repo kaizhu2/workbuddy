@@ -868,6 +868,18 @@ def fetch_us(ciks, frm, to):
 # ================================================================ 抓取编排
 FEED = os.path.join(DATA, "feed.jsonl.gz")
 UNIV = os.path.join(DATA, "universe.json")
+# 用户自定义重点池（页面编辑后同步到这里）；云端 DI 抓取与 universe.top 都读它
+WATCHLIST = os.path.join(DATA, "watchlist.json")
+
+def load_watchlist():
+    """读取自定义重点池。缺失/损坏时返回 None，走默认的市值前 50。"""
+    try:
+        w = json.load(open(WATCHLIST, encoding="utf-8"))
+        if all(isinstance(w.get(k), list) and w[k] for k in ("A", "HK", "US")):
+            return w
+    except Exception:
+        pass
+    return None
 EVENTS = os.path.join(DATA, "events.js")
 
 def load_feed():
@@ -1011,12 +1023,20 @@ def build_universe(verbose=True):
     # 美股代码统一成裸 Ticker 显示
     for x in us:
         x["c"] = x["c"].split(".")[0]
+    wl = load_watchlist()
+    def top_of(mk, arr):
+        if wl:
+            want = [c for c in wl[mk] if c]
+            have = {x["c"] for x in arr}
+            # 只取仍在名录内的代码，保持用户编辑的顺序；不再用市值前 50 补齐
+            return [c for c in want if c in have]
+        return [x["c"] for x in arr[:50]]
     u = {
         "asof": TODAY.isoformat(),
         "aTradeDate": td,
-        "A": {"name": "A股", "all": a, "top": [x["c"] for x in a[:50]], "cur": "CNY"},
-        "HK": {"name": "港股", "all": hk, "top": [x["c"] for x in hk[:50]], "cur": "HKD"},
-        "US": {"name": "美股", "all": us, "top": [x["c"] for x in us[:50]], "cur": "USD"},
+        "A": {"name": "A股", "all": a, "top": top_of("A", a), "cur": "CNY"},
+        "HK": {"name": "港股", "all": hk, "top": top_of("HK", hk), "cur": "HKD"},
+        "US": {"name": "美股", "all": us, "top": top_of("US", us), "cur": "USD"},
     }
     json.dump(u, open(UNIV, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     if verbose:

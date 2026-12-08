@@ -326,7 +326,7 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
       <textarea id="wUS" spellcheck="false" placeholder="AAPL NVDA MSFT …"></textarea>
     </div>
     <div class="wlfoot">
-      <button class="btn2 dark" id="wlApply">应用并刷新列表</button>
+      <button class="btn2 dark" id="wlApply">保存并同步到云端</button>
       <button class="btn2" id="wlReset">恢复默认（市值前 50）</button>
       <button class="btn2" id="wlFold">收起编辑区</button>
       <span class="wltip" id="wlTip">改动会立刻存入本地缓存</span>
@@ -1132,19 +1132,67 @@ async function liveRefresh(key){
 /* ============================================================
    7. 重点列表
    ============================================================ */
-const LS = 'annDesk.watch.v1';
+const LS = 'annDesk.watch.v2';
+const LS_OLD = 'annDesk.watch.v1';
+/* 默认港股重点池：用户指定的 98 只（与 data/watchlist.json 一致）。
+   云端 watchlist.json 存在时以其为准；本地改动优先级最高。 */
+const DEFAULT_HK = '700 941 9988 981 728 1810 3308 9999 2475 3690 1347 9618 992 6809 9961 3986 2513 9888 2423 762 2476 6869 2050 788 763 6613 501 6618 9976 1688 1377 1024 3228 1888 2249 2382 100 3898 9901 3757 2076 6082 1989 9903 241 148 1070 20 6166 285 2018 1385 522 9626 9880 1797 3888 696 268 552 2577 9981 1304 1879 9698 772 1729 780 136 9611 9899 2400 1415 2276 6088 638 3896 1357 6060 1860 1060 9911 6682 1833 856 354 3393 2556 1883 2155 2590 826 3738 6687 9959 1478 777 2533'.trim().split(/\s+/).map(x=>x.padStart(5,'0'));
+let CLOUD_WL = null;
 function defaults(){
-  return { A:(RAW.markets.A?.top||[]).slice(), HK:(RAW.markets.HK?.top||[]).slice(), US:(RAW.markets.US?.top||[]).slice() };
+  return { A:(RAW.markets.A?.top||[]).slice(), HK:DEFAULT_HK.slice(), US:(RAW.markets.US?.top||[]).slice() };
 }
 function loadWL(){
   try{
     const o = JSON.parse(localStorage.getItem(LS) || 'null');
     if (o && o.A && o.HK && o.US) return o;
+    // 从 v1 迁移：旧版默认（港股前 50）自动升级为新的 98 只默认；
+    // 用户真正自定义过的列表原样保留。
+    const prev = JSON.parse(localStorage.getItem(LS_OLD) || 'null');
+    if (prev && prev.A && prev.HK && prev.US){
+      const oldDef = (RAW.markets.HK?.top||[]).slice();
+      if (JSON.stringify(prev.HK) !== JSON.stringify(oldDef)) {
+        const migrated = { A:prev.A, HK:prev.HK, US:prev.US };
+        localStorage.setItem(LS, JSON.stringify(migrated));
+        return migrated;
+      }
+      localStorage.setItem(LS, JSON.stringify(defaults()));
+    }
   }catch(e){}
   return defaults();
 }
 function saveWL(o){
-  try{ localStorage.setItem(LS, JSON.stringify(o)); }catch(e){}
+  try{ localStorage.setItem(LS, JSON.stringify(o)); return true; }catch(e){ return false; }
+}
+function b64utf8(str){ return btoa(String.fromCharCode.apply(null, new TextEncoder().encode(str))); }
+/* 把编辑后的三市场列表写入仓库 data/watchlist.json：
+   这样「更新全部数据」才会抓新加的代码，且换设备/清缓存后仍在。 */
+async function cloudSaveWL(o, tok){
+  const path = 'announcement/data/watchlist.json';
+  const url = `https://api.github.com/repos/${REPO}/contents/${path}`;
+  const H = { 'Authorization':'Bearer '+tok, 'Accept':'application/vnd.github+json',
+              'Content-Type':'application/json' };
+  let sha = null;
+  try{ const cur = await ghJSON(url, {headers:H}); sha = cur.sha; }catch(e){}
+  const content = JSON.stringify({ asof:new Date().toISOString().slice(0,10),
+                                   note:'页面编辑同步的重点池', A:o.A, HK:o.HK, US:o.US });
+  const body = { message:'announcement: 同步用户编辑的重点列表', content:b64utf8(content) };
+  if (sha) body.sha = sha;
+  await ghJSON(url, {method:'PUT', headers:H, body:JSON.stringify(body)});
+}
+/* 页面加载时读云端列表：本地没存过就直接采用；本地存过则以本地为准 */
+async function loadCloudWL(){
+  try{
+    const r = await fetch('data/watchlist.json?t=' + Date.now(), {cache:'no-store'});
+    if (!r.ok) return;
+    const w = await r.json();
+    CLOUD_WL = { A:w.A||[], HK:w.HK||[], US:w.US||[] };
+    let local = null;
+    try{ local = localStorage.getItem(LS); }catch(e){}
+    if (!local){
+      WL = JSON.parse(JSON.stringify(CLOUD_WL)); fillWL(WL); renderWL();
+      $('#wlTip').innerHTML = '已加载云端重点列表（港股 ' + WL.HK.length + ' 只）';
+    }
+  }catch(e){}
 }
 function parseCodes(txt, mk){
   const arr = txt.split(/[\s,，、;；\n\r\t]+/).map(x=>x.trim()).filter(Boolean);
@@ -1171,18 +1219,34 @@ function wlCodes(o){
 let WL = loadWL();
 fillWL(WL);
 
-function wlUpdate(){
+function wlUpdate(opts){
+  opts = opts || {};
   const o = {
     A:  parseCodes($('#wA').value, 'A'),
     HK: parseCodes($('#wHK').value, 'HK'),
     US: parseCodes($('#wUS').value, 'US'),
   };
-  WL = o; saveWL(o);
+  WL = o;
+  const localOK = saveWL(o);
   const n = o.A.length + o.HK.length + o.US.length;
   const known = [...wlCodes(o)].filter(k=>NAME[k]).length;
-  $('#wlTip').innerHTML = `已保存 · A ${o.A.length} / HK ${o.HK.length} / US ${o.US.length} 只` +
-    (known < n ? ` · <span style="color:var(--gold)">${n-known} 只不在名录</span>` : '');
+  const base = `已保存${localOK?'（本机）':'（本机存储不可用）'} · A ${o.A.length} / HK ${o.HK.length} / US ${o.US.length} 只`
+    + (known < n ? ` · <span style="color:var(--gold)">${n-known} 只不在名录</span>` : '');
+  $('#wlTip').innerHTML = base;
   renderWL();
+  const tok = getToken();
+  if (opts.cloud){
+    if (!tok){
+      $('#wlTip').innerHTML = base + ' · <span style="color:var(--gold)">未设置 Token，无法同步云端；点 🔑 设置后可跨设备保存</span>';
+      return;
+    }
+    $('#wlTip').innerHTML = base + ' · ☁ 同步中…';
+    cloudSaveWL(o, tok).then(()=>{
+      $('#wlTip').innerHTML = base + ' · <b style="color:var(--ok,#1a7f4b)">✔ 云端已同步，更新任务会按此列表抓取</b>';
+    }).catch(e=>{
+      $('#wlTip').innerHTML = base + ' · <span style="color:var(--bad,#b23)">☁ 云端同步失败（本地已保存；更新时仍会随任务参数带上该列表）：' + esc(String(e.message||e).slice(0,30)) + '</span>';
+    });
+  }
 }
 
 function renderWL(){
@@ -1227,13 +1291,13 @@ function renderWL(){
     || `<div class="empty"><b>重点列表最近没有符合条件的重要公告</b>可放宽「重要性」筛选或点上方「更新」</div>`;
 }
 
-$('#wlApply').addEventListener('click', wlUpdate);
+$('#wlApply').addEventListener('click', ()=>wlUpdate({cloud:true}));
 ['#wA','#wHK','#wUS'].forEach(s=>{
   $(s).addEventListener('change', wlUpdate);
   $(s).addEventListener('blur', wlUpdate);
 });
 $('#wlReset').addEventListener('click', ()=>{
-  if (!confirm('恢复为三大市场各自市值前 50 名？当前自定义列表会被覆盖。')) return;
+  if (!confirm('恢复默认列表（港股为用户指定的 98 只，A股/美股为市值前 50）？当前自定义列表会被覆盖。')) return;
   WL = defaults(); saveWL(WL); fillWL(WL); wlUpdate();
 });
 $('#wlFold').addEventListener('click', e=>{
@@ -1339,7 +1403,8 @@ async function triggerUpdateAll(){
       method:'POST',
       headers:{ 'Authorization':'Bearer '+tok, 'Accept':'application/vnd.github+json',
                 'Content-Type':'application/json' },
-      body: JSON.stringify({ ref:'main', inputs:{ market:'ALL', days:'7' } })
+      body: JSON.stringify({ ref:'main', inputs:{ market:'ALL', days:'7',
+                                                   watchlist: JSON.stringify(WL) } })
     });
   }catch(err){
     const m = String(err.message || err);
@@ -1363,17 +1428,19 @@ async function triggerUpdateAll(){
   }
   setBtn('busy','抓取中…');
   note('已提交云端任务：<b>A股 + 港股（含权益披露）+ 美股</b> 同时抓取增量，'
-     + '通常 3–8 分钟。完成后本页会自动提示，届时刷新即可。<br>'
-     + '<span style="color:var(--ink3)">已下载过的原文和公告会走缓存，不会重复抓取。</span>');
+     + '按当前编辑的三市场重点列表覆盖，通常 15–30 分钟。完成后本页会自动提示。<br>'
+     + '<span style="color:var(--ink3)">已下载过的原文和公告会走缓存，不会重复抓取；等待期间可继续浏览，页面不会刷新。</span>');
   pollRun(0, tok);
 }
 
 /* 轮询最近一次 run 的状态 */
 function pollRun(n, tok){
   clearTimeout(pollTimer);
-  if (n > 120){                       // 最长等约 20 分钟
+  if (n > 450){                       // 最长等约 45 分钟（港股 DI 98 只 + A/美股全量，实测约 20-30 分钟）
     setBtn('', null);
-    note('等待超时，可稍后手动刷新页面查看结果。', 'err');
+    note('任务已运行超过 45 分钟仍未结束（可能仍在抓 DI 或遇到限流）。'
+       + '<a href="https://github.com/' + REPO + '/actions/workflows/' + WORKFLOW + '" target="_blank" style="font-weight:600">查看实时日志 →</a>'
+       + '，结束后刷新本页即可看到新数据。', 'err');
     return;
   }
   pollTimer = setTimeout(async ()=>{
@@ -1410,7 +1477,8 @@ function pollRun(n, tok){
         return;
       }
       setBtn('busy', st === 'queued' ? '排队中…' : '抓取中…');
-      note(`云端任务运行中（${esc(r0.status)}）。本次覆盖 A股 / 港股（含权益披露）/ 美股，含原文缓存去重。`, null);
+      note(`云端任务运行中（${esc(r0.status)}，已等待 ${Math.round(n*0.1)} 分钟）。本次按当前重点列表覆盖 A股 / 港股（含权益披露）/ 美股。`
+         + `<a href="${esc(r0.html_url||'#')}" target="_blank" style="font-weight:600">查看实时日志 →</a>`, null);
     }
     pollRun(n+1, tok);
   }, 6000);
@@ -1497,6 +1565,7 @@ buildCatBtns($('#fc2'));
 })();
 
 renderWL();
+loadCloudWL();
 </script>
 </body>
 </html>

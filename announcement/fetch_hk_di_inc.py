@@ -37,9 +37,11 @@ def save_seen(s):
 
 
 def codes_from_universe():
-    """只抓重点池（universe.HK.top，默认市值前 50）。
-    DI 站点每只股票要 5-7 秒（检索入口 + 列表 + 明细页），120 只要 12 分钟以上，
-    远超 Actions 的耐心；50 只控制在 5 分钟内。"""
+    """抓自定义重点池：优先 data/watchlist.json（页面编辑后同步），
+    其次 universe.HK.top（默认市值前 50）。DI 每只约 2-4 秒，4 并发下 100 只约 3-5 分钟。"""
+    w = B.load_watchlist()
+    if w:
+        return list(w["HK"])
     u = json.load(open(B.UNIV, encoding="utf-8"))
     return list(u["HK"].get("top") or [])
 
