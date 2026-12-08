@@ -1,0 +1,52 @@
+name: ccass-daily-update
+
+# CCASS 异动看板每日更新
+# - 仅重算「异动看板 dash」注入 data.js；回测 / 画像字段（style/cohorts/yearly/
+#   oos/parts/part_sig/part_holdings/part_act/part_last 等）固定不动，不重算。
+# - 依赖随仓库提交的轻量文件（CCASS/_pipeline/），不需要本地历史大 CSV。
+on:
+  schedule:
+    - cron: "33 22 * * 1-5"   # 北京 06:33（交易日早晨），错开 daily-data-update 06:07 / lockup 06:17
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ccass-daily-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.CCASS_TOKEN || github.token }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install --quiet requests numpy pandas
+
+      - name: Run CCASS daily update
+        working-directory: CCASS/_pipeline
+        run: python daily_update.py
+
+      - name: Commit if changed
+        run: |
+          git config user.name "ccass-bot"
+          git config user.email "actions@github.com"
+          git add CCASS/data.js
+          if git diff --cached --quiet; then
+            echo "无增量，跳过提交"
+          else
+            git commit -m "data(ccass): 异动看板每日更新 $(date -u +%F)"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi
