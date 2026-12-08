@@ -721,7 +721,7 @@ function showRevDetail(e, rev) {
   m.classList.add('on');
 }
 
-/* ---------------- 海外投行评级与目标价（美股，服务端抓取） ---------------- */
+/* ---------------- 海外投行 / 港股大行评级与目标价（服务端抓取） ---------------- */
 function frActionClass(action) {
   const a = String(action || '').toLowerCase();
   if (/upgrad|reiterat|initiat|overweight|buy/.test(a)) return 'up';
@@ -740,21 +740,37 @@ function renderForeignRatings() {
   const block = $('#frBlock');
   if (!block) return;
   const fr = S.fr;
-  const isUS = S.sym && S.sym.mkt === 'US';
+  const mkt = S.sym && S.sym.mkt;
+  const isUS = mkt === 'US';
+  const isHK = mkt === 'HK';
 
-  // 无数据/非美股：隐藏整块，避免干扰
-  if (!fr || !isUS) {
+  // 无数据 / 非美股非港股：隐藏整块，避免干扰
+  if (!fr || (!isUS && !isHK)) {
     block.style.display = 'none';
     if (S.frChart) { S.frChart.dispose(); S.frChart = null; }
     return;
   }
   block.style.display = '';
 
-  $('#frTitle').textContent = '海外投行评级与目标价 · ' + fr.ticker;
+  const who = isHK ? '港股大行评级与目标价' : '海外投行评级与目标价';
+  $('#frTitle').textContent = who + ' · ' + fr.ticker;
   const legend = $('#frLegend');
   if (legend) {
     legend.innerHTML = `<span><i style="background:var(--long)"></i>上调/重申</span><span><i style="background:var(--short)"></i>下调</span>
       <span class="muted" title="${esc(fr.source)}">来源：${esc(fr.source)} · 数据更新 ${esc(fr.updated || fr.docUpdated || '—')} · 目标价 ${esc(fr.curr)}</span>`;
+  }
+  const hint = $('#frTableHint');
+  if (hint) hint.textContent = `（点机构名查看分析师；目标价为原始币种 ${fr.curr}）`;
+  const footnote = $('#frFootnote');
+  if (footnote) {
+    const srcDesc = isHK
+      ? '汇总的港股大行 / 券商评级行动（含摩根士丹利、高盛、瑞银、花旗、巴克莱、汇丰、野村等外资大行及中资券商）'
+      : '汇总的华尔街投行评级行动（高盛 / 摩根士丹利 / 摩根大通 / 瑞银 / 花旗 / 巴克莱等）';
+    footnote.innerHTML = `数据来自 <b>stockanalysis.com</b> ${srcDesc}，由服务端每日定时抓取生成静态数据
+      （相对浏览器 CORS 限制，此方式更稳定）。目标价为<b>原始币种 ${esc(fr.curr)}</b>，未做汇率折算。
+      「动作」中 <b>Upgrades=上调评级、Downgrades=下调评级、Maintains=维持、Reiterates=重申、Initiates=首次覆盖</b>；
+      「目标价（前→后）」为该机构本次评级行动中目标价相对上一期的变化，「调整」为其百分比幅度（仅目标价前后值都存在时计算）。
+      顶部时序为全市场一致目标价均值的历史走势。机构预测存在乐观偏差与滞后，仅供研究参考。`;
   }
 
   // ---- KPI ----

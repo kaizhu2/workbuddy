@@ -1096,14 +1096,15 @@ const Live = (() => {
   }
 
   /**
-   * 海外投行（华尔街机构）评级与目标价 —— 读取服务端定时抓取生成的静态 JSON
+   * 海外投行 / 港股大行评级与目标价 —— 读取服务端定时抓取生成的静态 JSON
    * （peband/data/foreign-ratings.json，见 tools/fetch_foreign_ratings.py）。
-   * 仅美股有数据；数据源 stockanalysis.com，目标价原始币种 USD。
-   * 整个 JSON 只加载一次并缓存；按 ticker 索引返回，未收录返回 null。
+   * 美股（华尔街投行）+ 港股（大行/中资券商）均有数据；数据源 stockanalysis.com，
+   * 目标价为原始币种（美股 USD / 港股 HKD）。
+   * 整个 JSON 只加载一次并缓存；按 sym.code 索引返回，未收录返回 null。
    */
   let _frCache = null, _frPromise = null;
   async function foreignRatings(sym) {
-    if (!sym || sym.mkt !== 'US' || sym.kind === 'index') return null;
+    if (!sym || (sym.mkt !== 'US' && sym.mkt !== 'HK') || sym.kind === 'index') return null;
     if (!_frPromise) {
       _frPromise = getJSON('data/foreign-ratings.json', null, 12000)
         .then(j => { _frCache = j && j.stocks ? j : null; return _frCache; })
@@ -1114,7 +1115,7 @@ const Live = (() => {
     const rec = doc.stocks[sym.code];
     if (!rec) return null;
     return {
-      ok: true, ticker: sym.code, curr: rec.curr || 'USD',
+      ok: true, ticker: sym.code, mkt: rec.mkt || sym.mkt, curr: rec.curr || (sym.mkt === 'HK' ? 'HKD' : 'USD'),
       updated: rec.updated || null, source: doc.source || 'stockanalysis.com',
       docUpdated: doc.updated || null,
       tp: rec.tp || {}, tpSeries: rec.tpSeries || [],
