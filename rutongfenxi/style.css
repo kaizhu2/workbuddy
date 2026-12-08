@@ -111,3 +111,12 @@ td.nm{font-weight:600;color:var(--ink)}
 
 /* 图表数据说明 */
 .note-sm{font-size:11px;color:#8b939b;line-height:1.7;margin:10px 0 0;padding-top:10px;border-top:1px dashed #e6e9ed}
+
+/* 移动端：导航横向滚动，表格可滑动 */
+@media(max-width:720px){
+  nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:0;padding-bottom:2px}
+  nav::-webkit-scrollbar{display:none}
+  nav a{white-space:nowrap;font-size:12px;padding:6px 8px}
+  .tblwrap{-webkit-overflow-scrolling:touch}
+  table{font-size:12px}
+}
