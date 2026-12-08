@@ -315,8 +315,16 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
 <script src="vendor/echarts.min.js"></script>
 <script src="live_config.js"></script>
-<script src="live_data.js"></script>
-<script src="data.js"></script>
+<script>
+/* 缓存击穿：GitHub Pages 的 CDN 与浏览器对静态资源都有 10 分钟缓存，
+   静态引用 data.js 会读到旧快照（看起来像「今天没更新」）。
+   这里按 5 分钟一档加时间戳引入，既不浪费带宽，又保证打开即最新。 */
+(function () {
+  var t = Math.floor(Date.now() / 300000);
+  document.write('<script src="live_data.js?t=' + t + '"><\/script>');
+  document.write('<script src="data.js?t=' + t + '"><\/script>');
+})();
+</script>
 <script>
 /* 引导：localStorage 里由「更新数据」按钮生成的实时数据比仓库快照新时，优先使用 */
 window.MN_DATA = LiveData.pickBootstrap(window.MN_DATA);
