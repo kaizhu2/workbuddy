@@ -19,7 +19,7 @@ function loadUI() {
 function saveUI() {
   try {
     localStorage.setItem(UI_KEY, JSON.stringify({
-      rs: S.rs, re: S.re, sigma: S.sigma, metric: S.metric, freq: S.freq, revMark: S.revMark, frMark: S.frMark, symbol: S.sym && S.sym.code,
+      rs: S.rs, re: S.re, sigma: S.sigma, metric: S.metric, freq: S.freq, frMark: S.frMark, symbol: S.sym && S.sym.code,
     }));
   } catch (e) { /* 配额满就算了 */ }
 }
@@ -37,8 +37,7 @@ const S = {
   meta: null,
   eps: null,
   rev: null,          // 分析师预期修正（研报一致预期 EPS + 修正事件）
-  revMark: true,      // 是否在主图股价线上标注修正事件
-  frMark: true,       // 是否在主图标注外资投行目标价调整时间
+  frMark: true,       // 是否在主图股价线上标注方向三角（实心=预期修正事件，空心=投行调价；统一开关）
   fr: null,           // 海外投行评级/目标价（服务端抓取静态 JSON，仅美股）
   peers: null,
   peerLive: null,
@@ -93,7 +92,6 @@ async function init() {
   if (typeof ui.sigma === 'boolean') S.sigma = ui.sigma;
   if (ui.metric && METRIC[ui.metric]) S.metric = ui.metric;
   if (ui.freq === 'w' || ui.freq === 'd') S.freq = ui.freq;
-  if (typeof ui.revMark === 'boolean') S.revMark = ui.revMark;
   if (typeof ui.frMark === 'boolean') S.frMark = ui.frMark;
 
   bindUI();
@@ -150,21 +148,14 @@ function bindUI() {
   const sig = $('#sigmaToggle');
   if (sig) sig.onchange = () => { S.sigma = sig.checked; saveUI(); renderDetail(); };
 
-  const rm = $('#revMarkToggle');
-  if (rm) {
-    rm.checked = S.revMark;
-    rm.onchange = () => {
-      S.revMark = rm.checked; saveUI();
-      renderBandChart(!!(S.sym && S.sym.kind === 'index'), activeBand());
-    };
-  }
-
   const fm = $('#frMarkToggle');
   if (fm) {
     fm.checked = S.frMark;
     fm.onchange = () => {
       S.frMark = fm.checked; saveUI();
-      renderBandChart(!!(S.sym && S.sym.kind === 'index'), activeBand());
+      const isIndex = !!(S.sym && S.sym.kind === 'index'), band = activeBand();
+      renderBandLegend(isIndex, band);   // 图例随开关同步显隐
+      renderBandChart(isIndex, band);
     };
   }
 
@@ -212,7 +203,6 @@ function syncTabs() {
   $$('#metricTabs button').forEach(b => b.classList.toggle('on', b.dataset.metric === S.metric));
   $$('#freqTabs button').forEach(b => b.classList.toggle('on', b.dataset.freq === S.freq));
   const sig = $('#sigmaToggle'); if (sig) sig.checked = S.sigma;
-  const rm = $('#revMarkToggle'); if (rm) rm.checked = S.revMark;
   const fm = $('#frMarkToggle'); if (fm) fm.checked = S.frMark;
 }
 
@@ -985,10 +975,10 @@ function renderBandLegend(isIndex, b) {
     ? ` <span style="color:#a3322b" title="东财无该股财报：估值分母为当前 TradingView 一致预期的近似值，历史带只反映价格变化、不含财报台阶">共识近似</span>`
     : '';
   const frTxt = (!isIndex && S.frMark && S.fr && S.fr.actions && S.fr.actions.some(a => a.ptOld > 0 && a.ptNow > 0 && a.ptOld !== a.ptNow))
-    ? ` <span title="外资投行目标价调整：股价线上空心红三角=上调、空心绿三角=下调（仅标有明确前后目标价变化的行动）">△ 投行调价</span>`
+    ? ` <span title="投行目标价调整：股价线上空心红三角=上调、空心绿三角=下调（仅标有明确前后目标价变化的行动）">△ 投行调价</span>`
     : '';
-  const revTxt = (!isIndex && S.revMark && S.rev && S.rev.events && S.rev.events.length)
-    ? ` <span title="一致预期大幅变动事件，红/绿三角标注">▲ 预期修正</span>`
+  const revTxt = (!isIndex && S.frMark && S.rev && S.rev.events && S.rev.events.length)
+    ? ` <span title="一致预期大幅变动事件：股价线上实心红三角=上调、实心绿三角=下调">▲ 预期修正</span>`
     : '';
   box.innerHTML = `
     <span><i style="background:#c8322b"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
@@ -1065,9 +1055,10 @@ function renderBandChart(isIndex, b) {
     { yAxis: +hi.toFixed(4) },
   ];
 
-  // 分析师预期修正事件：映射到图内最近的交易日，用竖直虚线 + 三角标在股价线上
-  const revLines = [], revPoints = [], revOnDate = {};
-  if (S.revMark && S.rev && S.rev.events && S.rev.events.length && !isIndex) {
+  // 分析师预期修正事件：映射到图内最近的交易日，用实心三角标在股价线上（不画竖直虚线）。
+  // 与投行调价的空心三角共用同一个「方向标注」开关（S.frMark）统一显示 / 关闭。
+  const revPoints = [], revOnDate = {};
+  if (S.frMark && S.rev && S.rev.events && S.rev.events.length && !isIndex) {
     const dateSet = dates; // 已按时间升序
     S.rev.events.forEach(e => {
       // 取不晚于事件日的最近一个交易日
@@ -1079,16 +1070,6 @@ function renderBandChart(isIndex, b) {
       const d = dateSet[idx];
       (revOnDate[d] || (revOnDate[d] = [])).push(e);
       const up = e.dir === 'up';
-      const color = up ? 'rgba(200,50,43,.55)' : 'rgba(31,138,95,.55)';
-      revLines.push({
-        xAxis: d,
-        lineStyle: { color, width: 1.1, type: 'dashed' },
-        label: {
-          show: true, formatter: (up ? '+' : '−') + Math.abs(e.mag) + '%',
-          position: up ? 'insideEndTop' : 'insideEndBottom',
-          color: up ? '#a3322b' : '#17724d', fontSize: 9,
-        },
-      });
       revPoints.push({
         coord: [d, price[idx]], symbol: 'triangle',
         symbolRotate: up ? 0 : 180, symbolSize: 9,
@@ -1225,7 +1206,6 @@ function renderBandChart(isIndex, b) {
         lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 },
         areaStyle: isIndex ? undefined : { color: 'rgba(43,95,138,.05)' },
         markPoint: (revPoints.length || frPoints.length) ? { data: revPoints.concat(frPoints), silent: true } : undefined,
-        markLine: revLines.length ? { silent: true, symbol: 'none', data: revLines } : undefined,
       },
       {
         name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,
