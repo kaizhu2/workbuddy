@@ -283,6 +283,9 @@ function renderOverview(){
     legend:{orient:'vertical',right:0,top:'center',textStyle:{fontSize:10.5},itemWidth:10,itemHeight:10},
     series:[{type:'pie',radius:['42%','72%'],center:['34%','50%'],data:pie,label:{show:false},
       itemStyle:{borderColor:'#fff',borderWidth:2}}]});
+
+  // sector attribution: value change = share (net trading) effect + price effect
+  renderSectorAttr();
   // add / trim tables (expandable: top-20 funds by abs value change)
   function fundDetailRows(t){
     var list=FUNDS.map(function(f){
@@ -347,6 +350,58 @@ function renderOverview(){
   var ot=document.getElementById('overviewText');if(ot)ot.innerHTML=txt;
   renderSectorTrend();
   renderAnalytics();
+}
+/* ---------- 行业变动归因：增持效应 vs 价格效应 ---------- */
+var attrMode='abs';
+function renderSectorAttr(){
+  var el=document.getElementById('chartSectorAttr');if(!el)return;
+  var junkSet={};(D.meta.junk||[]).forEach(function(t){junkSet[t]=1;});
+  var PQ_=D.priceQ||{},AT={};
+  STOCKS.forEach(function(a){
+    if(junkSet[a.t])return;
+    var px=PQ_[a.t]||[],P0=px[px.length-2],P1=px[px.length-1];
+    if(P0==null||P1==null)return;
+    var pE=a.prev.v>0?a.prev.v*(P1/P0-1):0;
+    var sE=a.chgV-pE;
+    var s=a.sector||'其他';
+    var o=AT[s]||(AT[s]={s:s,dv:0,pE:0,sE:0,n:0});
+    o.dv+=a.chgV;o.pE+=pE;o.sE+=sE;o.n++;
+  });
+  var arr=Object.keys(AT).map(function(k){return AT[k];}).sort(function(a,b){return Math.abs(b.dv)-Math.abs(a.dv);});
+  var ch=echarts.getInstanceByDom(el)||echarts.init(el);
+  function draw(){
+    var S1=arr.map(function(o){return +(o.sE/100000000).toFixed(2);});
+    var P1=arr.map(function(o){return +(o.pE/100000000).toFixed(2);});
+    if(attrMode==='pct'){
+      S1=arr.map(function(o){return o.dv?+(o.sE/Math.abs(o.dv)*100).toFixed(1):0;});
+      P1=arr.map(function(o){return o.dv?+(o.pE/Math.abs(o.dv)*100).toFixed(1):0;});
+    }
+    ch.setOption({animation:false,
+      tooltip:{trigger:'axis',axisPointer:{type:'shadow'},textStyle:{fontSize:11},formatter:function(ps){
+        var o=arr[ps[0].dataIndex];
+        var lines=[o.s+'（'+o.n+' 只标的）','市值变动 <b>'+signed(o.dv/100000000,1)+' 亿$</b>'];
+        ps.forEach(function(p){lines.push(p.seriesName+' <b>'+signed(p.value,1)+(attrMode==='pct'?'%':' 亿$')+'</b>');});
+        return lines.join('<br>');}},
+      legend:{top:0,textStyle:{fontSize:11}},grid:{left:8,right:44,top:30,bottom:22,containLabel:true},
+      xAxis:{type:'value',axisLabel:{fontSize:10,color:INK3},splitLine:{lineStyle:{color:'#f0f2f4'}}},
+      yAxis:{type:'category',data:arr.map(function(o){return o.s;}),axisLabel:{fontSize:11,color:INK2,width:150,overflow:'truncate'},axisLine:{lineStyle:{color:LINE}}},
+      series:[
+        {name:'增持效应',type:'bar',stack:'a',data:S1,itemStyle:{color:'#2b5f8a'},barWidth:'55%'},
+        {name:'价格效应',type:'bar',stack:'a',data:P1,itemStyle:{color:'#e8973a'}}
+      ]},true);
+  }
+  draw();
+  var seg=document.getElementById('attrMode');
+  if(seg&&!seg._bound){
+    seg._bound=1;
+    seg.addEventListener('click',function(e){
+      var b=e.target.closest('button');if(!b)return;
+      attrMode=b.dataset.m;
+      this.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});
+      draw();
+    });
+  }
+  window.addEventListener('resize',function(){ch.resize();});
 }
 /* ---------- 分析模块：调仓最准基金 / 高比例加建仓 ---------- */
 function skillDetail(id,an){

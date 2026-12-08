@@ -177,6 +177,23 @@ meta={'generated_at':datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
       'quarters':QLAB,'qdates':QDATE,'latestQ':QLAB[-1],'prevQ':QLAB[-2],
       'nFunds':len(funds),'totalValue':totalValue,'prevTotalValue':prevTotal,
       'qTotal':[round(x,0) for x in qTotal]}
+
+# 数据质量护栏：持仓市值超过公司总市值的标的视为映射错误，写入 meta.junk 供前端剔除
+junk=[]
+EXT=BASE+'/prices_ext.json'
+if os.path.exists(EXT):
+    try:
+        _ext=json.load(open(EXT))
+        _last=len(QUARTS)-1
+        for _t,_arr in stockQ.items():
+            _m=(_ext.get(_t) or {}).get('mcap') or 0
+            _v=_arr[_last][1] if _last<len(_arr) else 0
+            if _m>0 and _v>_m:
+                junk.append(_t)
+    except Exception as _e:
+        print('junk scan skipped:',_e)
+meta['junk']=junk
+print('junk tickers (value>mcap):',len(junk))
 analytics={}
 AP=BASE+'/analytics.json'
 if os.path.exists(AP):

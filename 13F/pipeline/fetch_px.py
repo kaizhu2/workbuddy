@@ -22,26 +22,34 @@ def num(x):
     try:return float(str(x).replace('$','').replace(',','').strip())
     except Exception:return None
 
+def _rows(d):
+    return (((d or {}).get('data') or {}).get('tradesTable') or {}).get('rows') or []
+
 def fetch_history(t,start,end=None):
-    """-> {date: close} from Nasdaq historical API."""
+    """-> {date: close} from Nasdaq historical API. 自动在 stocks/etf 间回退。"""
     end=end or datetime.date.today().isoformat()
-    d=get(f'https://api.nasdaq.com/api/quote/{t}/historical?assetclass=stocks&fromdate={start}&todate={end}&limit=1600')
     by={}
-    if d and d.get('data') and d['data'].get('tradesTable') and d['data']['tradesTable'].get('rows'):
-        for r in d['data']['tradesTable']['rows']:
+    for ac in ('stocks','etf'):
+        d=get(f'https://api.nasdaq.com/api/quote/{t}/historical?assetclass={ac}&fromdate={start}&todate={end}&limit=1600')
+        for r in _rows(d):
             try:
                 dt=datetime.datetime.strptime(r['date'],'%m/%d/%Y').date()
                 px=num(r['close'])
                 if px is not None:by[dt]=px
             except Exception:pass
+        if by:break
     return by
 
 def fetch_summary(t):
-    """-> (latest close, mcap) or (None,None)."""
-    d=get(f'https://api.nasdaq.com/api/quote/{t}/summary?assetclass=stocks')
-    if d and d.get('data') and d['data'].get('summaryData'):
-        sd=d['data']['summaryData']
-        return num(sd.get('PreviousClose',{}).get('value')),num(sd.get('MarketCap',{}).get('value'))
+    """-> (latest close, mcap) or (None,None). 自动在 stocks/etf 间回退。"""
+    for ac in ('stocks','etf'):
+        d=get(f'https://api.nasdaq.com/api/quote/{t}/summary?assetclass={ac}')
+        if d and d.get('data') and d['data'].get('summaryData'):
+            sd=d['data']['summaryData']
+            px=num(sd.get('PreviousClose',{}).get('value'))
+            mc=num(sd.get('MarketCap',{}).get('value'))
+            if px is not None or mc is not None:
+                return px,mc
     return None,None
 
 def qclose(by,qe):

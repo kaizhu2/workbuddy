@@ -1,1 +1,3 @@
 cache/
+openfigi_cache.json
+*.bak.*

@@ -17,7 +17,6 @@
     <nav id="nav" data-page="index">
       <a href="./index.html" class="on">分析总览</a>
       <a href="./lists.html">持仓列表</a>
-      <a href="./attribution.html">归因拆分</a>
     </nav>
     <div class="asof">
       <span class="hdmeta keep" id="hdmeta"></span>
@@ -74,6 +73,20 @@
         <p class="psub">最新季度市值占比 vs 上一季度</p>
         <div id="chartPie" class="chart" style="height:340px"></div>
       </div>
+    </div>
+
+    <div class="panel pad" style="margin-top:16px">
+      <div class="trend-head">
+        <div>
+          <p class="ptitle">GICS 一级行业 · 本季度变动归因</p>
+          <p class="psub">市值变动拆为 <b>增持效应</b>（基金净买入 / 净卖出）与 <b>价格效应</b>（股价涨跌），悬停查看行业明细</p>
+        </div>
+        <div class="seg" id="attrMode">
+          <button class="on" data-m="abs" type="button">金额 亿$</button>
+          <button data-m="pct" type="button">100% 占比</button>
+        </div>
+      </div>
+      <div id="chartSectorAttr" class="chart" style="height:430px"></div>
     </div>
 
     <div class="panel pad" style="margin-top:16px">
