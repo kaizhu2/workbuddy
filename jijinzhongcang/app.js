@@ -214,6 +214,42 @@
     });
   }
 
+  /* GICS 一级行业 · 本季度变动归因（13F 风格横向条形图） */
+  function renderGicsAttr() {
+    if (!$('gicsAttr')) return;
+    document.querySelectorAll('.attr-q').forEach(function (e) { e.textContent = L; });
+    document.querySelectorAll('.attr-p').forEach(function (e) { e.textContent = P; });
+    var rows = Object.keys(AGG.gics).map(function (g) {
+      var cur = (AGG.gics[g].q[L] || {}).v || 0;
+      var prev = (AGG.gics[g].q[P] || {}).v || 0;
+      return { g: g, cur: cur, prev: prev, chg: cur - prev };
+    }).sort(function (a, b) { return a.chg - b.chg; });
+    var maxAbs = Math.max.apply(null, rows.map(function (r) { return Math.abs(yi(r.chg)); }).concat([1]));
+    mk('gicsAttr', {
+      animation: false,
+      grid: { left: 92, right: 62, top: 10, bottom: 26 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, textStyle: { fontSize: 11 }, formatter: function (p) {
+        var o = rows[p[0].dataIndex];
+        var pct = o.prev ? (o.chg / o.prev * 100) : null;
+        return o.g + '<br/>本季 <b>' + fmt(yi(o.cur), 2) + ' 亿元</b><br/>上季 ' + fmt(yi(o.prev), 2) +
+          ' 亿元<br/>变动 <b class="' + cls(o.chg) + '">' + sgn(yi(o.chg), 2) + ' 亿元</b>' +
+          (pct === null ? '' : '（' + sgn(pct, 1) + '%）');
+      } },
+      xAxis: Object.assign({ type: 'value', name: '亿元', nameTextStyle: { color: C.ink3, fontSize: 10 },
+        axisLabel: { color: C.ink3, fontSize: 10, formatter: function (v) { return fmt(v, 0); } },
+        min: function (v) { return Math.floor(Math.min(v.min, -maxAbs * 1.05) / 500) * 500; },
+        max: function (v) { return Math.ceil(Math.max(v.max, maxAbs * 1.25) / 500) * 500; } }, AX),
+      yAxis: Object.assign({ type: 'category', data: rows.map(function (r) { return r.g; }) }, AX,
+        { axisLabel: { color: C.ink2, fontSize: 11 }, splitLine: { show: false } }),
+      series: [{ type: 'bar', barWidth: '58%', data: rows.map(function (r) {
+        var col = r.chg > 0 ? C.up : C.down;
+        return { value: +yi(r.chg).toFixed(2), itemStyle: { color: col,
+          borderRadius: r.chg > 0 ? [0, 3, 3, 0] : [3, 0, 0, 3] },
+          label: { color: col } };
+      }), label: { show: true, position: 'right', fontSize: 10, formatter: function (p) { return sgn(p.value, 1); } } }]
+    });
+  }
+
   var trendTop = 6;
   function gicsList() {
     return Object.keys(AGG.gics).sort(function (a, b) {
@@ -781,6 +817,7 @@
   renderKpis();
   renderAccum();
   renderIndChart();
+  renderGicsAttr();
   renderGicsPie();
   renderTopTables();
   renderGicsTrend();
