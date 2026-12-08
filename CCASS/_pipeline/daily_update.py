@@ -30,11 +30,22 @@ MV_MIN = 1e8            # 异动市值下限 1 亿港元
 # ---------------- 抓取 ----------------
 def fetch_bigchanges():
     url = "https://webb-database.com/ccass/bigchanges.asp"
-    h = requests.get(url, timeout=40, headers={"User-Agent": "Mozilla/5.0"}).text
-    m = re.search(r"Big CCASS changes on ([\d-]+)", h)
-    if not m or "403 - Forbidden" in h:
-        raise RuntimeError("bigchanges.asp 抓取失败或返回 403")
-    return m.group(1), h
+    last = None
+    for attempt in range(3):
+        try:
+            r = requests.get(url, timeout=40,
+                             headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                                                    "(KHTML, like Gecko) Chrome/120 Safari/537.36",
+                                      "Accept": "text/html,application/xhtml+xml"})
+            h = r.text
+            m = re.search(r"Big CCASS changes on ([\d-]+)", h)
+            if m and "403 - Forbidden" not in h and h.count("chldchg") > 50:
+                return m.group(1), h
+            last = f"status={r.status_code} len={len(h)} date={m.group(1) if m else None} "
+            last += f"chldchg={h.count('chldchg')} head={h[:200]!r}"
+        except Exception as e:
+            last = f"exception={e}"
+    raise RuntimeError("bigchanges.asp 抓取失败: " + str(last))
 
 
 def fetch_quotes(codes):
