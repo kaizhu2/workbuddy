@@ -168,6 +168,21 @@
     const box=$('futureGrid');
     if(!box||!D.future) return;
     box.innerHTML=D.future.map(f=>{
+      if(f.kind==='ah'){
+        const rules=(f.rule||[]).map(r=>`<div class="fc-row" style="margin:7px 0"><span class="ah-tag ${r.tag}">${r.t}</span><span style="display:block;margin-top:3px;line-height:1.6">${r.d}</span></div>`).join('');
+        const cases=(f.cases||[]).map(x=>`<span class="fc-chip ah">${x.n} <span style="opacity:.6">${x.g}</span></span>`).join('');
+        const planned=(f.planned||[]).map(x=>`<span class="fc-chip near">${x.n}</span>`).join('');
+        return `<div class="fcard ah-card">
+          <div class="fc-date">${f.date}</div>
+          <div class="fc-label">${f.label}</div>
+          ${rules}
+          <div class="fc-row"><b>已落地案例（弃绿鞋·首日入通，7 家）</b></div>
+          <div class="fc-cands">${cases}</div>
+          <div class="fc-row"><b>拟采用（观察）</b></div>
+          <div class="fc-cands">${planned}</div>
+          <div class="fc-note">${f.note}</div>
+        </div>`;
+      }
       const cand=(f.cands||[]).map(x=>`<span class="fc-chip">${x.n} <span style="opacity:.6">${x.avg}亿</span></span>`).join('');
       const near=(f.near||[]).map(x=>`<span class="fc-chip near">${x.n}</span>`).join('');
       return `<div class="fcard">
@@ -199,7 +214,7 @@
     const s=D.curve.series[key]||D.curve.series.allin;
     const el=$('curveChart');
     if(!s||!s.curve||!el) return;
-    $('curveMeta').innerHTML=`样本 <b>${s.n}</b> 只 · 事件日=0 · 前30日 / 后60日等权重平均累计涨跌幅`;
+    $('curveMeta').innerHTML=`样本 <b>${s.n}</b> 只 · 事件日=0 · 前30日 / 后60日等权重平均累计涨跌幅`+(s.desc?` · <span style="color:var(--purple)">${s.desc}</span>`:'');
     if(curveChart){curveChart.dispose();curveChart=null;}
     curveChart=echarts.init(el);
     const x=D.curve.x;
