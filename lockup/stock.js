@@ -912,7 +912,16 @@
         axisPointer: { type: "line", lineStyle: { color: "#c9ced4" } },
         formatter: (ps) => {
           if (!ps.length) return "";
-          const d = ps[0].axisValue;
+          // time 轴下 axisValue 是毫秒时间戳(如 1796572800000), 直接显示会是一串巨数。
+          // 优先取数据里的原始日期字符串(YYYY-MM-DD), 回退时用 UTC 从时间戳还原, 避免时区偏移。
+          let d = ps[0].value && ps[0].value[0];
+          if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(d)) {
+            const ms = Number(d != null ? d : ps[0].axisValue);
+            const dt = new Date(ms);
+            d = dt.getUTCFullYear() + "-" + String(dt.getUTCMonth() + 1).padStart(2, "0") +
+                "-" + String(dt.getUTCDate()).padStart(2, "0");
+          }
+          d = d.slice(0, 10);
           const hit = evs.filter((e) => e.date === d);
           let h = "<b>" + d + "</b><br>" + ps[0].marker + "收盘 " + fmt(ps[0].value[1], 2);
           hit.forEach((e) => {
