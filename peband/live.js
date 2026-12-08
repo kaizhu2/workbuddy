@@ -1096,6 +1096,33 @@ const Live = (() => {
   }
 
   /**
+   * 海外投行（华尔街机构）评级与目标价 —— 读取服务端定时抓取生成的静态 JSON
+   * （peband/data/foreign-ratings.json，见 tools/fetch_foreign_ratings.py）。
+   * 仅美股有数据；数据源 stockanalysis.com，目标价原始币种 USD。
+   * 整个 JSON 只加载一次并缓存；按 ticker 索引返回，未收录返回 null。
+   */
+  let _frCache = null, _frPromise = null;
+  async function foreignRatings(sym) {
+    if (!sym || sym.mkt !== 'US' || sym.kind === 'index') return null;
+    if (!_frPromise) {
+      _frPromise = getJSON('data/foreign-ratings.json', null, 12000)
+        .then(j => { _frCache = j && j.stocks ? j : null; return _frCache; })
+        .catch(() => { _frCache = null; return null; });
+    }
+    const doc = _frCache || await _frPromise;
+    if (!doc) return null;
+    const rec = doc.stocks[sym.code];
+    if (!rec) return null;
+    return {
+      ok: true, ticker: sym.code, curr: rec.curr || 'USD',
+      updated: rec.updated || null, source: doc.source || 'stockanalysis.com',
+      docUpdated: doc.updated || null,
+      tp: rec.tp || {}, tpSeries: rec.tpSeries || [],
+      actions: rec.actions || [], recs: rec.recs || [],
+    };
+  }
+
+  /**
    * 分析师预期修正总入口。
    *  A 股：逐篇研报的机构 EPS 预测（reportapi）
    *  港股/美股：东财机构评级行动里的目标价（研报 EPS 预测接口不覆盖这两个市场），
@@ -1689,7 +1716,7 @@ const Live = (() => {
   return {
     parse, quotes, quote, history, series, peerStats, periodPanel, bandOf,
     fundamentals, peers, fx, reportsA, reportsHK, reportsUS, periodSeries, labelPeriods, toTtm,
-    revisions,
+    revisions, foreignRatings,
     INDEX, TTL, MAX_MULT, normTime,
   };
 })();

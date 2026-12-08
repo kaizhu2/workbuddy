@@ -38,6 +38,7 @@ const S = {
   eps: null,
   rev: null,          // 分析师预期修正（研报一致预期 EPS + 修正事件）
   revMark: true,      // 是否在主图股价线上标注修正事件
+  fr: null,           // 海外投行评级/目标价（服务端抓取静态 JSON，仅美股）
   peers: null,
   peerLive: null,
   peerStats: {},
@@ -49,6 +50,7 @@ const S = {
   epsChart: null,
   revChart: null,
   revConsChart: null,   // 一致预期 EPS 时序小图
+  frChart: null,        // 海外投行目标价均值时序小图
 };
 
 const $ = s => document.querySelector(s);
@@ -181,7 +183,7 @@ function bindUI() {
   };
 
   window.addEventListener('resize', () => {
-    [S.bandChart, S.epsChart, S.revChart, S.revConsChart].forEach(c => c && c.resize());
+    [S.bandChart, S.epsChart, S.revChart, S.revConsChart, S.frChart].forEach(c => c && c.resize());
   });
 }
 
@@ -244,7 +246,7 @@ async function load(input, force) {
 
   S.loading = true;
   S.sym = sym; S.q = null; S.fund = null; S.rows = []; S.meta = null;
-  S.peers = null; S.eps = null; S.rev = null; S.bands = {}; S.err = {}; S.peerLive = null; S.peerStats = {};
+  S.peers = null; S.eps = null; S.rev = null; S.fr = null; S.bands = {}; S.err = {}; S.peerLive = null; S.peerStats = {};
   if (force) { try { localStorage.clear(); } catch (e) { /* 忽略 */ } }
   syncChipHighlight();
   $('#codeInput').value = sym.code;
@@ -265,6 +267,7 @@ async function load(input, force) {
     if (sym.kind !== 'index') {
       S.rev = await Live.revisions(sym, { q }).catch(e => { S.err.rev = e.message; return null; });
     }
+    S.fr = await Live.foreignRatings(sym).catch(e => { S.err.fr = e.message; return null; });
 
     S.peers = await Live.peers(sym, fund).catch(e => { S.err.peer = e.message; return null; });
 
@@ -515,6 +518,7 @@ function renderDetail() {
   }
 
   renderRevision(isIndex);
+  renderForeignRatings();
   renderTable(isIndex);
 }
 
@@ -715,6 +719,160 @@ function showRevDetail(e, rev) {
       ? `「较上期」为该机构本次目标价相对其上一条目标价的变化；首次覆盖或间隔过久则以修正前一致预期为基准。幅度为该轮行动把一致目标价均值推动的百分比。目标价来自${esc(rev.source || '东方财富机构评级')}，原始币种（港元 / 美元），未做汇率折算。`
       : `「较上期」为该机构本篇研报对 FY${fy} 的 EPS 预测，相对其上一篇同财年预测的变化；首次覆盖或间隔过久则以修正前一致预期为基准。幅度为该轮研报把一致预期均值推动的百分比。`}</p>`;
   m.classList.add('on');
+}
+
+/* ---------------- 海外投行评级与目标价（美股，服务端抓取） ---------------- */
+function frActionClass(action) {
+  const a = String(action || '').toLowerCase();
+  if (/upgrad|reiterat|initiat|overweight|buy/.test(a)) return 'up';
+  if (/downgrad|underweight|sell/.test(a)) return 'down';
+  return 'flat';
+}
+function frRatingClass(rating) {
+  const r = String(rating || '').toLowerCase();
+  if (/strong buy|buy|overweight|outperform|add|accumulate/.test(r)) return 'buy';
+  if (/sell|underweight|underperform|reduce/.test(r)) return 'sell';
+  if (/hold|neutral|market|equal/.test(r)) return 'hold';
+  return '';
+}
+
+function renderForeignRatings() {
+  const block = $('#frBlock');
+  if (!block) return;
+  const fr = S.fr;
+  const isUS = S.sym && S.sym.mkt === 'US';
+
+  // 无数据/非美股：隐藏整块，避免干扰
+  if (!fr || !isUS) {
+    block.style.display = 'none';
+    if (S.frChart) { S.frChart.dispose(); S.frChart = null; }
+    return;
+  }
+  block.style.display = '';
+
+  $('#frTitle').textContent = '海外投行评级与目标价 · ' + fr.ticker;
+  const legend = $('#frLegend');
+  if (legend) {
+    legend.innerHTML = `<span><i style="background:var(--long)"></i>上调/重申</span><span><i style="background:var(--short)"></i>下调</span>
+      <span class="muted" title="${esc(fr.source)}">来源：${esc(fr.source)} · 数据更新 ${esc(fr.updated || fr.docUpdated || '—')} · 目标价 ${esc(fr.curr)}</span>`;
+  }
+
+  // ---- KPI ----
+  const summary = $('#frSummary');
+  if (summary) {
+    const tp = fr.tp || {};
+    const rec = fr.recs && fr.recs.length ? fr.recs[fr.recs.length - 1] : null;
+    const total = rec && rec.total ? rec.total : 0;
+    const bull = rec ? (rec.strongBuy || 0) + (rec.buy || 0) : 0;
+    const bear = rec ? (rec.sell || 0) + (rec.strongSell || 0) : 0;
+    const bullPct = total ? Math.round(bull / total * 100) : null;
+    // 目标价相对现价的隐含空间
+    const px = S.q && S.q.price;
+    const implied = (px && tp.avg) ? (tp.avg / px - 1) * 100 : null;
+    const ic = implied == null ? 'var(--ink)' : implied >= 0 ? 'var(--long)' : 'var(--short)';
+    summary.innerHTML = `
+      <div class="rev-kpi"><span class="k">一致目标价 <i class="tip" title="全市场分析师目标价均值 / 中位数，原始币种 ${esc(fr.curr)}">?</i></span><b>${fmt(tp.avg, 2)} <span class="muted" style="font-size:11px">${esc(fr.curr)}</span></b></div>
+      <div class="rev-kpi"><span class="k">目标价区间</span><b style="font-size:13px">${fmt(tp.low, 0)} – ${fmt(tp.high, 0)}</b></div>
+      <div class="rev-kpi"><span class="k">隐含空间 <i class="tip" title="一致目标价相对当前股价的涨跌幅">?</i></span><b style="color:${ic}">${implied == null ? '—' : (implied >= 0 ? '+' : '') + fmt(implied, 1) + '%'}</b></div>
+      <div class="rev-kpi"><span class="k">综合评级 <i class="tip" title="近 12 月评级分布：看多=(强力买入+买入)，看空=(卖出+强力卖出)">?</i></span><b>${rec ? esc(rec.consensus || '—') : '—'} <span class="muted" style="font-size:11px">${total}家</span></b></div>
+      <div class="rev-kpi"><span class="k">看多 / 看空</span><b><span style="color:var(--long)">${bull}</span> / <span style="color:var(--short)">${bear}</span>${bullPct == null ? '' : ` <span class="muted" style="font-size:11px">${bullPct}%</span>`}</b></div>`;
+  }
+
+  // ---- 一致目标价时序小图 ----
+  const chartEl = $('#frChart');
+  if (chartEl && fr.tpSeries && fr.tpSeries.length) {
+    if (!S.frChart) S.frChart = echarts.init(chartEl, null, { renderer: 'svg' });
+    const dates = fr.tpSeries.map(p => p.date);
+    const vals = fr.tpSeries.map(p => p.v);
+    // 评级行动按日期聚合，映射到时序上标注
+    const actByDate = {};
+    (fr.actions || []).forEach(a => { if (a.date) (actByDate[a.date] || (actByDate[a.date] = [])).push(a); });
+    const pts = fr.tpSeries.map((p, i) => {
+      const acts = actByDate[p.date] || [];
+      const hasUp = acts.some(a => frActionClass(a.action) === 'up' || (a.ptNow && a.ptOld && a.ptNow > a.ptOld));
+      const hasDn = acts.some(a => frActionClass(a.action) === 'down' || (a.ptNow && a.ptOld && a.ptNow < a.ptOld));
+      const color = hasUp ? '#c8322b' : hasDn ? '#1f8a5f' : null;
+      return {
+        value: vals[i],
+        symbol: color ? 'triangle' : 'none', symbolSize: color ? 11 : 0,
+        symbolRotate: hasDn && !hasUp ? 180 : 0,
+        itemStyle: color ? { color, borderColor: '#fff', borderWidth: 1 } : undefined,
+      };
+    });
+    S.frChart.setOption({
+      animation: false,
+      grid: { left: 52, right: 18, top: 18, bottom: 26 },
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: '#cbd2d9' } },
+        backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
+        textStyle: { color: '#101418', fontSize: 12 },
+        formatter: pp => {
+          const i = pp[0].dataIndex;
+          let s = `<b>${dates[i]}</b><br/>一致目标价均值: <b>${fmt(vals[i], 2)} ${esc(fr.curr)}</b>`;
+          const acts = actByDate[dates[i]] || [];
+          acts.slice(0, 4).forEach(a => {
+            const cls = frActionClass(a.action);
+            const col = cls === 'up' ? '#a3322b' : cls === 'down' ? '#17724d' : '#6b7580';
+            const pt = (a.ptNow && a.ptOld) ? ` · ${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}` : (a.ptNow ? ` · ${fmt(a.ptNow, 0)}` : '');
+            s += `<br/><span style="color:${col}">${esc(a.firm)}: ${esc(a.action)}${pt}</span>`;
+          });
+          return s;
+        },
+      },
+      xAxis: {
+        type: 'category', data: dates, boundaryGap: false,
+        axisLine: { lineStyle: { color: '#cbd2d9' } },
+        axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true, interval: Math.max(0, Math.floor(dates.length / 6)) },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: 'value', scale: true,
+        axisLabel: { color: '#6b7580', fontSize: 10, formatter: v => fmt(v, 0) },
+        splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
+      },
+      series: [{
+        name: '一致目标价', type: 'line', data: pts, smooth: true, z: 2,
+        lineStyle: { color: '#2b5f8a', width: 2 },
+        areaStyle: { color: 'rgba(43,95,138,.07)' },
+      }],
+    }, true);
+  }
+
+  // ---- 评级行动表 ----
+  const body = $('#frBody');
+  const wrap = $('#frTableWrap');
+  if (body) {
+    const acts = (fr.actions || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (!acts.length) {
+      body.innerHTML = `<tr><td colspan="7" class="loading">近期没有评级行动记录</td></tr>`;
+    } else {
+      body.innerHTML = acts.map(a => {
+        const cls = frActionClass(a.action);
+        const actTxt = { up: '上调/重申', down: '下调', flat: '维持' }[cls];
+        let ptCell = '—', chgCell = '—';
+        if (a.ptNow != null) {
+          ptCell = a.ptOld != null
+            ? `${fmt(a.ptOld, 0)}<span class="arrow">→</span>${fmt(a.ptNow, 0)}`
+            : fmt(a.ptNow, 0);
+        }
+        if (a.ptNow != null && a.ptOld != null && a.ptOld > 0) {
+          const chg = (a.ptNow / a.ptOld - 1) * 100;
+          const cc = chg > 0 ? 'up' : chg < 0 ? 'down' : '';
+          chgCell = `<span class="fr-chg ${cc}">${chg > 0 ? '+' : ''}${fmt(chg, 1)}%</span>`;
+        }
+        return `<tr class="rev-row">
+          <td class="num muted">${esc(a.date)}</td>
+          <td class="fr-firm" title="${esc(a.firm)}">${esc(a.firm)}</td>
+          <td class="fr-analyst" title="${esc(a.analyst)}">${esc(a.analyst || '—')}</td>
+          <td><span class="fr-act ${cls}">${esc(a.action || actTxt)}</span></td>
+          <td><span class="fr-rating ${frRatingClass(a.rating)}">${esc(a.rating || '—')}</span></td>
+          <td class="num fr-pt">${ptCell}</td>
+          <td class="num">${chgCell}</td>
+        </tr>`;
+      }).join('');
+    }
+    if (wrap) wrap.style.display = '';
+  }
 }
 
 function tintPct(sel, p) {

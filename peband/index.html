@@ -162,6 +162,36 @@
         修正广度 / 幅度统计最近 <b>120 天</b>。预测存在幸存与乐观偏差，仅供研究参考。
       </div>
     </div>
+
+    <!-- 海外投行评级与目标价 -->
+    <div class="chart-block" id="frBlock">
+      <div class="chart-title">
+        <div>
+          <h3 id="frTitle">海外投行评级与目标价 · 美股</h3>
+          <div class="legend" id="frLegend">华尔街机构的评级行动与目标价调整</div>
+        </div>
+      </div>
+      <div class="rev-summary" id="frSummary"></div>
+      <div id="frChart" class="chart short"></div>
+      <div class="rev-table-head">近期评级与目标价调整 <span class="muted">（点机构名查看分析师；目标价为原始币种 USD）</span></div>
+      <div class="tablewrap" id="frTableWrap">
+        <table class="rev-table">
+          <thead><tr>
+            <th class="num">日期</th><th>机构（投行）</th><th>分析师</th><th>动作</th>
+            <th>评级</th><th class="num">目标价（前→后）</th><th class="num">调整</th>
+          </tr></thead>
+          <tbody id="frBody"></tbody>
+        </table>
+      </div>
+      <div class="footnote" id="frFootnote">
+        数据来自 <b>stockanalysis.com</b> 汇总的华尔街投行评级行动，由服务端每日定时抓取生成静态数据
+        （相对浏览器 CORS 限制，此方式更稳定）。<b>仅覆盖美股</b>，机构为高盛 / 摩根士丹利 / 摩根大通 / 瑞银 / 花旗 / 巴克莱等海外投行
+        （相对 A 股投资者的「外资行」）。目标价为<b>原始币种美元（USD）</b>，未做汇率折算。
+        「动作」中 <b>Upgrades=上调评级、Downgrades=下调评级、Maintains=维持、Reiterates=重申、Initiates=首次覆盖</b>；
+        「目标价（前→后）」为该机构本次评级行动中目标价相对上一期的变化，「调整」为其百分比幅度（仅目标价前后值都存在时计算）。
+        顶部时序为全市场一致目标价均值的历史走势。机构预测存在乐观偏差与滞后，仅供研究参考。
+      </div>
+    </div>
   </section>
 
   <!-- 同业对比 -->
@@ -458,9 +488,9 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261207b"></script>
-<script src="app.js?v=20261207b"></script>
-<script src="theme.js?v=20261207b"></script>
+<script src="live.js?v=20261208a"></script>
+<script src="app.js?v=20261208a"></script>
+<script src="theme.js?v=20261208a"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>
