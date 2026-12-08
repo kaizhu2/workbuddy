@@ -105,8 +105,9 @@ async function init() {
   if (qs.get('sigma')) S.sigma = qs.get('sigma') === '1';
   syncTabs();
   syncRangeUI();
-  const target = qs.get('symbol') || ui.symbol || '0700.HK';
-  await load(target);
+  // 默认不自动载入任何标的：有明确指定（URL 参数或上次选择）才加载，否则显示原始页面
+  const target = qs.get('symbol') || ui.symbol;
+  if (target) await load(target);
   if (typeof Theme !== 'undefined') Theme.init();
   setInterval(() => { if (!document.hidden && S.sym) refreshQuote(); }, 60000);
 }
@@ -666,42 +667,122 @@ function renderConsensusChart(rev) {
 }
 
 /** 修正事件明细表 */
+/** 把外资投行的逐条评级行动映射成「事件表」格式，与修正事件合并展示 */
+function actionRows(fr) {
+  if (!fr || !fr.actions || !fr.actions.length) return [];
+  return fr.actions.filter(a => a.ptNow != null || a.ptOld != null).map(a => {
+    const now = +a.ptNow, old = +a.ptOld;
+    let dir = 'flat', mag = null;
+    if (now > 0 && old > 0) {
+      mag = +((now / old - 1) * 100).toFixed(1);
+      dir = mag > 0 ? 'up' : mag < 0 ? 'down' : 'flat';
+    } else if (now > 0) {
+      const cls = frActionClass(a.action);
+      dir = cls === 'up' ? 'up' : cls === 'down' ? 'down' : 'flat';
+    }
+    return {
+      kind: 'action', date: String(a.date || '').slice(0, 10), dir, mag,
+      up: dir === 'up' ? 1 : 0, dn: dir === 'down' ? 1 : 0, orgs: 1,
+      before: old > 0 ? old : null, after: now > 0 ? now : null,
+      sources: ['外资'],
+      raw: a,
+    };
+  }).filter(r => r.date);
+}
+
 function renderRevisionTable(rev) {
   const body = $('#revBody');
   if (!body) return;
   const wrap = $('#revTableWrap');
-  if (!rev || !rev.events.length) {
+  const head = $('#revTableHead');
+  const headHint = $('#revTableHeadHint');
+  const isHKUS = S.sym && (S.sym.mkt === 'HK' || S.sym.mkt === 'US');
+  const acts = isHKUS ? actionRows(S.fr) : [];
+  const hasActs = acts.length > 0;
+  if (head) head.textContent = hasActs ? '预期修正与投行评级行动' : '一致预期大幅变动事件';
+  if (headHint) headHint.textContent = hasActs
+    ? '（「事件」=多机构一致预期变动 ≥±3%；「评级行动」=单家投行目标价调整，按日期合并）'
+    : '（相对变动 ≥ ±3%；点「明细」查看逐条记录）';
+
+  // 合并两类记录，统一按日期降序（最新在前）
+  const evRows = (rev && rev.events ? rev.events : []).map(e => ({ ...e, kind: e.kind || 'event' }));
+  const all = evRows.concat(acts).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+  if (!all.length) {
     body.innerHTML = `<tr><td colspan="7" class="loading">${rev ? '近期没有达到 ±3% 的显著预期修正事件' : '—'}</td></tr>`;
     if (wrap) wrap.style.display = '';
     return;
   }
-  const rows = rev.events.slice().reverse(); // 最新在前
-  body.innerHTML = rows.map((e, i) => {
+  body.innerHTML = all.map((e, ri) => {
+    const isAction = e.kind === 'action';
     const up = e.dir === 'up';
-    const color = up ? 'var(--long)' : 'var(--short)';
-    const sign = up ? '+' : '−';
-    const leaders = (e.details || []).slice().sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 3)
-      .map(d => `${esc(d.org)}${d.delta > 0 ? '+' : ''}${d.delta}%`).join('、');
-    const more = (e.details || []).length > 3 ? ' 等' : '';
+    const flat = e.dir === 'flat';
+    const color = flat ? 'var(--ink2)' : up ? 'var(--long)' : 'var(--short)';
+    const sign = flat ? '' : up ? '+' : '−';
+    const magTxt = (e.mag != null) ? `${sign}${Math.abs(e.mag)}%` : '—';
+    const dirTxt = isAction ? (flat ? '维持' : up ? '▲ 上调' : '▼ 下调') : (up ? '▲ 上调' : '▼ 下调');
+    const leaders = isAction
+      ? (e.raw.firm || '')
+      : (e.details || []).slice().sort((a, b) => Math.abs(b.delta || 0) - Math.abs(a.delta || 0)).slice(0, 3)
+          .map(d => `${esc(d.org)}${d.delta > 0 ? '+' : ''}${d.delta}%`).join('、');
+    const more = !isAction && (e.details || []).length > 3 ? ' 等' : '';
     const srcs = e.sources || [];
-    const srcTag = srcs.length
+    const kindTag = isAction
+      ? `<span class="rev-src act" title="单家投行的逐条评级行动（目标价调整）">评级行动</span> `
+      : '';
+    const srcTag = !isAction && srcs.length
       ? `<span class="rev-src ${srcs.length > 1 ? 'both' : (srcs[0] === '外资' ? 'fr' : 'em')}" title="数据来源：${esc(srcs.join(' + '))}">${srcs.length > 1 ? '东财+外资' : esc(srcs[0])}</span> `
       : '';
-    return `<tr class="rev-row" data-i="${rev.events.length - 1 - i}">
+    return `<tr class="rev-row">
       <td class="num">${e.date}</td>
-      <td><span class="rev-dir ${up ? 'up' : 'down'}">${up ? '▲ 上调' : '▼ 下调'}</span></td>
-      <td class="num" style="color:${color};font-weight:600">${sign}${Math.abs(e.mag)}%</td>
+      <td>${isAction && flat ? `<span class="rev-dir flat">维持</span>` : `<span class="rev-dir ${up ? 'up' : 'down'}">${dirTxt}</span>`}</td>
+      <td class="num" style="color:${color};font-weight:${flat ? 400 : 600}">${magTxt}</td>
       <td class="num"><span style="color:var(--long)">${e.up}</span> / <span style="color:var(--short)">${e.dn}</span> <span class="muted">(${e.orgs}家)</span></td>
-      <td class="num">${fmt(e.before, 2)} → ${fmt(e.after, 2)}</td>
-      <td class="rev-lead" title="${esc(leaders)}">${srcTag}${esc(leaders)}${more}</td>
-      <td class="num"><button class="rev-detail-btn" data-i="${rev.events.length - 1 - i}">明细</button></td>
+      <td class="num">${e.before != null || e.after != null ? `${fmt(e.before, 2)} → ${fmt(e.after, 2)}` : '—'}</td>
+      <td class="rev-lead" title="${esc(leaders)}">${kindTag}${srcTag}${esc(leaders)}${more}</td>
+      <td class="num"><button class="rev-detail-btn" data-i="${ri}">明细</button></td>
     </tr>`;
   }).join('');
 
   $$('#revBody .rev-detail-btn').forEach(btn => btn.onclick = ev => {
     ev.stopPropagation();
-    showRevDetail(rev.events[+btn.dataset.i], rev);
+    const row = all[+btn.dataset.i];
+    if (!row) return;
+    if (row.kind === 'action') showActionDetail(row.raw);
+    else showRevDetail(row, rev);
   });
+}
+
+/** 单条投行评级行动明细 */
+function showActionDetail(a) {
+  let m = $('#revModal');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'revModal'; m.className = 'modal-mask';
+    m.innerHTML = `<div class="modal-box"><div class="modal-head"><h3 id="revModalTitle">评级行动明细</h3><button class="modal-close" id="revModalClose">×</button></div><div class="modal-body" id="revModalBody"></div></div>`;
+    document.body.appendChild(m);
+    $('#revModalClose').onclick = () => m.classList.remove('on');
+    m.onclick = ev => { if (ev.target === m) m.classList.remove('on'); };
+  }
+  const cls = frActionClass(a.action);
+  const dirTxt = { up: '上调 / 重申 / 首次覆盖', down: '下调', flat: '维持' }[cls] || (a.action || '—');
+  const now = +a.ptNow, old = +a.ptOld;
+  const chg = (now > 0 && old > 0) ? ((now / old - 1) * 100).toFixed(1) : null;
+  const curr = (S.fr && S.fr.curr) || '';
+  $('#revModalTitle').textContent = `${a.date} · ${esc(a.firm)}`;
+  $('#revModalBody').innerHTML = `
+    <p class="rev-modal-sum">评级行动：<b>${esc(a.action || '—')}</b>（${esc(dirTxt)}）；
+    评级 <b>${esc(a.rating || '—')}</b>；目标价 <b>${old > 0 ? fmt(old, 2) + ' → ' : ''}${now > 0 ? fmt(now, 2) : '—'} ${esc(curr)}</b>${chg != null ? `（${chg > 0 ? '+' : ''}${chg}%）` : ''}。</p>
+    <div class="tablewrap"><table class="mini">
+      <thead><tr><th>机构</th><th>分析师</th><th>动作</th><th>评级</th><th class="num">目标价（前→后）</th><th class="num">调整</th></tr></thead>
+      <tbody><tr>
+        <td>${esc(a.firm)}</td><td>${esc(a.analyst || '—')}</td>
+        <td>${esc(a.action || '—')}</td><td>${esc(a.rating || '—')}</td>
+        <td class="num">${old > 0 ? fmt(old, 0) + ' → ' : ''}${now > 0 ? fmt(now, 0) : '—'}</td>
+        <td class="num ${chg > 0 ? 'up' : chg < 0 ? 'down' : ''}">${chg == null ? '—' : (chg > 0 ? '+' : '') + chg + '%'}</td>
+      </tr></tbody>
+    </table></div>
+    <p class="rev-modal-note">数据来源 stockanalysis.com 汇总的外资投行 / 港股大行评级行动。目标价为原始币种（${esc(curr)}），未做汇率折算。仅供研究参考。</p>`;
+  m.classList.add('on');
 }
 
 function showRevDetail(e, rev) {
@@ -775,19 +856,7 @@ function renderForeignRatings() {
     legend.innerHTML = `<span><i style="background:var(--long)"></i>上调/重申</span><span><i style="background:var(--short)"></i>下调</span>
       <span class="muted" title="${esc(fr.source)}">来源：${esc(fr.source)} · 数据更新 ${esc(fr.updated || fr.docUpdated || '—')} · 目标价 ${esc(fr.curr)}</span>`;
   }
-  const hint = $('#frTableHint');
-  if (hint) hint.textContent = `（点机构名查看分析师；目标价为原始币种 ${fr.curr}）`;
-  const footnote = $('#frFootnote');
-  if (footnote) {
-    const srcDesc = isHK
-      ? '汇总的港股大行 / 券商评级行动（含摩根士丹利、高盛、瑞银、花旗、巴克莱、汇丰、野村等外资大行及中资券商）'
-      : '汇总的华尔街投行评级行动（高盛 / 摩根士丹利 / 摩根大通 / 瑞银 / 花旗 / 巴克莱等）';
-    footnote.innerHTML = `数据来自 <b>stockanalysis.com</b> ${srcDesc}，由服务端每日定时抓取生成静态数据
-      （相对浏览器 CORS 限制，此方式更稳定）。目标价为<b>原始币种 ${esc(fr.curr)}</b>，未做汇率折算。
-      「动作」中 <b>Upgrades=上调评级、Downgrades=下调评级、Maintains=维持、Reiterates=重申、Initiates=首次覆盖</b>；
-      「目标价（前→后）」为该机构本次评级行动中目标价相对上一期的变化，「调整」为其百分比幅度（仅目标价前后值都存在时计算）。
-      顶部时序为全市场一致目标价均值的历史走势。机构预测存在乐观偏差与滞后，仅供研究参考。`;
-  }
+  // 脚注说明用静态 HTML（逐条评级行动已整合到上方事件表），币种在图例与 KPI 中标注
 
   // ---- KPI ----
   const summary = $('#frSummary');
@@ -869,42 +938,7 @@ function renderForeignRatings() {
       }],
     }, true);
   }
-
-  // ---- 评级行动表 ----
-  const body = $('#frBody');
-  const wrap = $('#frTableWrap');
-  if (body) {
-    const acts = (fr.actions || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    if (!acts.length) {
-      body.innerHTML = `<tr><td colspan="7" class="loading">近期没有评级行动记录</td></tr>`;
-    } else {
-      body.innerHTML = acts.map(a => {
-        const cls = frActionClass(a.action);
-        const actTxt = { up: '上调/重申', down: '下调', flat: '维持' }[cls];
-        let ptCell = '—', chgCell = '—';
-        if (a.ptNow != null) {
-          ptCell = a.ptOld != null
-            ? `${fmt(a.ptOld, 0)}<span class="arrow">→</span>${fmt(a.ptNow, 0)}`
-            : fmt(a.ptNow, 0);
-        }
-        if (a.ptNow != null && a.ptOld != null && a.ptOld > 0) {
-          const chg = (a.ptNow / a.ptOld - 1) * 100;
-          const cc = chg > 0 ? 'up' : chg < 0 ? 'down' : '';
-          chgCell = `<span class="fr-chg ${cc}">${chg > 0 ? '+' : ''}${fmt(chg, 1)}%</span>`;
-        }
-        return `<tr class="rev-row">
-          <td class="num muted">${esc(a.date)}</td>
-          <td class="fr-firm" title="${esc(a.firm)}">${esc(a.firm)}</td>
-          <td class="fr-analyst" title="${esc(a.analyst)}">${esc(a.analyst || '—')}</td>
-          <td><span class="fr-act ${cls}">${esc(a.action || actTxt)}</span></td>
-          <td><span class="fr-rating ${frRatingClass(a.rating)}">${esc(a.rating || '—')}</span></td>
-          <td class="num fr-pt">${ptCell}</td>
-          <td class="num">${chgCell}</td>
-        </tr>`;
-      }).join('');
-    }
-    if (wrap) wrap.style.display = '';
-  }
+  // 逐条评级行动已整合到「分析师预期修正」事件表，本区块只保留一致目标价变化图 + KPI
 }
 
 function tintPct(sel, p) {

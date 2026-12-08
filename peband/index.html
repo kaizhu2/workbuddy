@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>估值带终端 · A股 / 港股 / 美股 PE·PB·PS Band（实时）</title>
-<link rel="stylesheet" href="style.css?v=20261208c">
+<link rel="stylesheet" href="style.css?v=20261208d">
 <link rel="stylesheet" href="../common.css">
 </head>
 <body>
@@ -148,7 +148,7 @@
       </div>
       <div class="rev-summary" id="revSummary"></div>
       <div id="revConsChart" class="chart short"></div>
-      <div class="rev-table-head">一致预期大幅变动事件 <span class="muted">（相对变动 ≥ ±3%；点「明细」查看逐条记录）</span></div>
+      <div class="rev-table-head"><span id="revTableHead">一致预期大幅变动事件</span> <span class="muted" id="revTableHeadHint">（相对变动 ≥ ±3%；点「明细」查看逐条记录）</span></div>
       <div class="tablewrap" id="revTableWrap">
         <table class="rev-table">
           <thead><tr>
@@ -165,7 +165,9 @@
         目标价为原始币种（港股港元 / 美股美元），未做汇率折算。算法一致：一致预期取最近 <b>8 家机构各自最新预测</b>的均值；
         把相隔不超过 10 天的记录聚成一波，当这一波把一致预期均值推动 <b>±3% 以上</b>记为一次修正事件（同一轮调整设 18 天冷却，避免重复计数）。
         「上调 / 下调」按机构本次相对其上一次预测的方向统计，首次覆盖以修正前一致预期为基准；修正广度 / 幅度统计最近 <b>120 天</b>。
-        另在<b>估值带主图</b>以蓝色虚线 + 圆点标注每次投行目标价调整的时间（可用图上方「投行调价」开关切换）。预测存在幸存与乐观偏差，仅供研究参考。
+        <b>港美股</b>的表格把「大幅变动事件」与外资投行的<b>逐条评级行动</b>合并展示（后者以「评级行动」标记、幅度列显示该机构本次目标价调整幅度）；
+        逐条行动同时保留在下方「海外投行评级与目标价」区块的一致目标价变化图中。另在<b>估值带主图</b>以蓝色虚线 + 圆点标注每次投行目标价调整的时间（可用图上方「投行调价」开关切换）。
+        预测存在幸存与乐观偏差，仅供研究参考。
       </div>
     </div>
 
@@ -179,23 +181,11 @@
       </div>
       <div class="rev-summary" id="frSummary"></div>
       <div id="frChart" class="chart short"></div>
-      <div class="rev-table-head">近期评级与目标价调整 <span class="muted" id="frTableHint">（点机构名查看分析师；目标价为原始币种 USD）</span></div>
-      <div class="tablewrap" id="frTableWrap">
-        <table class="rev-table">
-          <thead><tr>
-            <th class="num">日期</th><th>机构（投行）</th><th>分析师</th><th>动作</th>
-            <th>评级</th><th class="num">目标价（前→后）</th><th class="num">调整</th>
-          </tr></thead>
-          <tbody id="frBody"></tbody>
-        </table>
-      </div>
       <div class="footnote" id="frFootnote">
-        数据来自 <b>stockanalysis.com</b> 汇总的华尔街投行评级行动，由服务端每日定时抓取生成静态数据
-        （相对浏览器 CORS 限制，此方式更稳定）。<b>仅覆盖美股</b>，机构为高盛 / 摩根士丹利 / 摩根大通 / 瑞银 / 花旗 / 巴克莱等海外投行
-        （相对 A 股投资者的「外资行」）。目标价为<b>原始币种美元（USD）</b>，未做汇率折算。
-        「动作」中 <b>Upgrades=上调评级、Downgrades=下调评级、Maintains=维持、Reiterates=重申、Initiates=首次覆盖</b>；
-        「目标价（前→后）」为该机构本次评级行动中目标价相对上一期的变化，「调整」为其百分比幅度（仅目标价前后值都存在时计算）。
-        顶部时序为全市场一致目标价均值的历史走势。机构预测存在乐观偏差与滞后，仅供研究参考。
+        本区块展示<b>一致目标价均值的历史走势</b>（全市场分析师）及当前一致目标价、目标价区间、隐含空间与评级分布；
+        逐条评级行动（机构 / 分析师 / 动作 / 评级 / 目标价前→后）已整合到上方「分析师预期修正」的事件表中统一呈现。
+        数据来自 <b>stockanalysis.com</b> 汇总的外资投行 / 港股大行评级行动，由服务端每日定时抓取生成静态数据（相对浏览器 CORS 限制，此方式更稳定）。
+        目标价为<b>原始币种 HKD / USD</b>，未做汇率折算；机构预测存在乐观偏差与滞后，仅供研究参考。
       </div>
     </div>
   </section>
@@ -494,9 +484,9 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261208c"></script>
-<script src="app.js?v=20261208c"></script>
-<script src="theme.js?v=20261208c"></script>
+<script src="live.js?v=20261208d"></script>
+<script src="app.js?v=20261208d"></script>
+<script src="theme.js?v=20261208d"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>

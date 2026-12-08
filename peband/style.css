@@ -264,11 +264,13 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 .rev-dir{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600}
 .rev-dir.up{color:#a3322b;background:#fbeceb}
 .rev-dir.down{color:#17724d;background:#e9f5ef}
+.rev-dir.flat{color:#6b7580;background:#eef0f2}
 .rev-lead{max-width:260px;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
 .rev-src{display:inline-block;padding:0 5px;border-radius:4px;font-size:10px;font-weight:600;line-height:16px;vertical-align:1px;margin-right:3px}
 .rev-src.em{color:#8a6d1f;background:#fbf4dd}
 .rev-src.fr{color:#4a5bae;background:#eef0fb}
 .rev-src.both{color:#7a4a9e;background:#f3ecfa}
+.rev-src.act{color:#3a6385;background:#e8f1f8}
 .band-switches{display:inline-flex;align-items:center;gap:14px;flex-wrap:wrap}
 .rev-detail-btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 9px;font:inherit;font-size:11px;color:var(--blue);cursor:pointer}
 .rev-detail-btn:hover{background:#eef4fa}
