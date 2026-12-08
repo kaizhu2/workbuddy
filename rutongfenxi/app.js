@@ -34,7 +34,7 @@
       {k:'剔除后60日',v:`${k.exit_post>0?'+':''}${k.exit_post}%`,s:'平均涨跌幅',c:'gn'},
     ];
     $('kpis').innerHTML = cards.map(c=>`<div class="kpi ${c.c}"><div class="k">${c.k}</div><div class="v">${c.v}</div><div class="s">${c.s}</div></div>`).join('');
-    $('keyFind').innerHTML = `<b>关键发现：</b>① 规则下限纳入50亿/调出40亿，但按恒生综指累计市值覆盖率边界（新进入94% / 退出96%）实算的当前门槛约<b class="up">${t.entry_dyn}亿/${t.exit_dyn}亿</b>；A+H股不受40亿调出限制，W股首次纳入需183日日均≥200亿+成交≥60亿。② 2024年8月新规将市值计算改为「每日市值均值」，堵住月末突击。③ IPO新股入通前30日平均<b class="up">+${k.ipo_pre}%</b>（炒预期），入通后60日平均<b class="down">${k.ipo_post}%</b>，<b>${k.ipo_n}只样本全部下跌</b>（利好兑现）。④ 剔除后60日平均<b class="down">${k.exit_post}%</b>，被动资金撤离效应显著。`;
+    $('keyFind').innerHTML = `<b>关键发现：</b>① 规则下限纳入50亿/调出40亿，但按恒生综指累计市值覆盖率边界（新进入94% / 退出96%）以过去12个月日均市值实算的当前门槛约<b class="up">${t.entry_dyn}亿/${t.exit_dyn}亿</b>；A+H股不受40亿调出限制，W股首次纳入需183日日均≥200亿+成交≥60亿。② 2024年8月新规将市值计算改为「每日市值均值」，堵住月末突击。③ IPO新股入通前30日平均<b class="up">+${k.ipo_pre}%</b>（炒预期），入通后60日平均<b class="down">${k.ipo_post}%</b>，<b>${k.ipo_n}只样本全部下跌</b>（利好兑现）。④ 剔除后60日平均<b class="down">${k.exit_post}%</b>，被动资金撤离效应显著。`;
   }
 
   /* ---------- 散点图: 纳入候选 ---------- */
