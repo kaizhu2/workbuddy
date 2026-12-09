@@ -136,19 +136,42 @@ let FORECAST_DATA = null;   // 未来2季度 EPS/营收预测（stockanalysis fo
 const CODE_ALIAS = {
   '2330 TT': 'US:TSM',   // 台积电台股 -> 用台积电 ADR 的美股 key
 };
-/* 把用户代码映射到 fin-data.json 的 key，如 "META US"->"US:META", "700 HK"->"HK:0700" */
+/* 美股多类别股票代码归一化（与 vendor/live.js 的 US_ALIAS 对齐）：
+ * 伯克希尔 B 股：BRK / BRKB / BRK-B / BRK.B / BRK/B 一律 -> BRK.B；
+ * 伯克希尔 A 股：BRKA / BRK-A / BRK.A / BRK/A -> BRK.A；
+ * 百富门 B 股：BFB / BF-B / BF.B / BF/B -> BF.B。
+ * 注意：GOOG（C 类）与 GOOGL（A 类）是两只独立交易的股票，绝不合并。 */
+const US_TICKER_ALIAS = {
+  'BRK': 'BRK.B', 'BRKB': 'BRK.B', 'BRK-B': 'BRK.B', 'BRK.B': 'BRK.B', 'BRK/B': 'BRK.B',
+  'BRKA': 'BRK.A', 'BRK-A': 'BRK.A', 'BRK.A': 'BRK.A', 'BRK/A': 'BRK.A',
+  'BFB': 'BF.B', 'BF-B': 'BF.B', 'BF.B': 'BF.B', 'BF/B': 'BF.B',
+};
+function normUSTicker(t) {
+  const s = String(t).toUpperCase().replace(/[\/ ]/g, m => (m === '/' ? '-' : ''));
+  return US_TICKER_ALIAS[s] || US_TICKER_ALIAS[s.replace(/-/g, '.')] || s;
+}
+/* 把用户代码映射到 fin-data.json 的 key，如 "META US"->"US:META", "700 HK"->"HK:0700"。
+ * 兼容四种写法：带市场后缀（META US）、裸美股代码（AAPL / BRK.B）、
+ * 数字港股（700 / 0700.HK）、6 位 A 股（600519）。美股代码统一走别名归一化。 */
 function finKey(code) {
   const c = String(code).toUpperCase().trim();
   if (CODE_ALIAS[c]) return CODE_ALIAS[c];
-  let m = c.match(/^([A-Z0-9.\-]+)\s+US$/);
-  if (m) return 'US:' + m[1];
+  let m = c.match(/^([A-Z0-9.\-/]+)\s+US$/);
+  if (m) return 'US:' + normUSTicker(m[1]);
   m = c.match(/^(\d{1,5})\s+HK$/);
   if (m) return 'HK:' + m[1].padStart(4, '0');
   m = c.match(/^(\d{6})\s+CH$/);
   if (m) return 'A:' + m[1];
   // 已是标准格式
   if (/^(US|HK|A):/.test(c)) return c;
-  return c.replace(/\.HK$/, '').replace(/^0+(?=\d)/, '');
+  // 港股 .HK 后缀（0700.HK / 700.HK）
+  m = c.match(/^(\d{1,5})\.HK$/);
+  if (m) return 'HK:' + m[1].padStart(4, '0');
+  // 裸代码：按与 live.js 一致的市场推断规则补前缀
+  if (/^\d{6}$/.test(c)) return 'A:' + c;                       // 6 位 -> A 股
+  if (/^\d{1,5}$/.test(c)) return 'HK:' + c.padStart(4, '0');   // 短数字 -> 港股
+  if (/^[A-Z][A-Z0-9.\-/]{0,9}$/.test(c)) return 'US:' + normUSTicker(c); // 美股字母代码（含 BRK/B 等）
+  return c.replace(/^0+(?=\d)/, '');
 }
 
 /* 并行加载全部静态数据（失败不影响其他功能） */
@@ -195,14 +218,18 @@ function saveState() {
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function mktOf(code) {
-  const c = String(code).toUpperCase();
+  const c = String(code).toUpperCase().trim();
   if (/\.HK$| HK$|^\d{1,5}$/.test(c) && !/\.US| US$| CH$| SH|SZ/.test(c)) return 'HK';
   if (/\.HK$| HK$/.test(c)) return 'HK';
   if (/\.US$| US$/.test(c)) return 'US';
   if (/ CH$| SH$| SZ$|\.SH$|\.SZ$|^\d{6}$/.test(c)) return 'A';
   if (/\.TT$| TT$/.test(c)) return 'TW';
   if (/\.KS$| KS$/.test(c)) return 'KR';
-  return c.includes('.') ? 'US' : 'HK';
+  // 裸代码：字母开头（含 BRK-B / BRK.B / GOOGL 等多类别美股）一律按美股；
+  // 仅纯数字落到港股（与 live.js parse 一致）。
+  if (/^[A-Z]/.test(c)) return 'US';
+  if (/^\d/.test(c)) return 'HK';
+  return 'US';
 }
 function findStock(code) {
   for (const cat of state.cats) { const s = cat.stocks.find(x => x.code === code); if (s) return s; }
@@ -447,7 +474,7 @@ function buildStaticRec(code) {
   if (FIN_DATA && FIN_DATA.stocks) rec.finStatic = FIN_DATA.stocks[k] || null;
   if (PRICE_DATA && PRICE_DATA.stocks) {
     const arr = PRICE_DATA.stocks[k] || [];
-    rec.hist = arr.map(r => ({ date: r[0], close: r[1] }));
+    rec.hist = normalizeSplits(arr.map(r => ({ date: r[0], close: r[1] })));
   }
   if (VALSERIES_DATA && VALSERIES_DATA.stocks) rec.valSeries = VALSERIES_DATA.stocks[k] || null;
   if (FORECAST_DATA && FORECAST_DATA.stocks) rec.forecast = FORECAST_DATA.stocks[k] || null;
@@ -482,7 +509,8 @@ async function enrichLiveRec(rec) {
   const jobs = [
     fundP,
     withTimeout(Live.history(sym, q, 'd', 11), 8000)
-      .then(k => { if (k && k.length) rec.hist = k; }).catch(e => rec.err.push('K线:' + e.message)),
+      .then(k => { if (k && k.length) rec.hist = normalizeSplits(k.slice().sort((a,b)=>a.date<b.date?-1:1)); })
+      .catch(e => rec.err.push('K线:' + e.message)),
     fundP.then(() => withTimeout(Live.series(sym, q, fund, { years: 11, freq: 'd' }), 8000))
       .then(s => { rec.series = s; }).catch(e => rec.err.push('估值:' + e.message)),
   ];
@@ -632,6 +660,42 @@ function toWeekly(rows) {
 }
 /* 估值图频率策略：1/3 年用日度，5/10 年用周度 */
 function valFreq(years){ return years >= 5 ? 'w' : 'd'; }
+
+/* ============ 拆股 / 合股系统性归一化 ============
+ * 背景：静态股价用腾讯/新浪前复权、实时美股用东财后复权，理论上已复权。
+ * 但数据源偶发返回未复权片段（尤其用户新增股票、数据源切换时），
+ * 会在拆股/合股日出现接近整数倍的跳变（NVDA 10:1 → 单日 ~0.1 倍）。
+ * 这里在展示层做最后一道兜底：识别相邻日的异常倍率，若接近常见拆/合股比例
+ * 就把跳变之前的价格按系数缩放到跳变后口径，保证整条序列连续、可比。
+ * 常见比例：2:1 / 3:1 / 4:1 / 5:1 / 10:1 / 20:1（拆股），及其倒数（合股/反向拆股）。 */
+const SPLIT_RATIOS = [3, 4, 5, 10, 20];  // 不含 2:1：单日 ±50% 在个股中并不罕见，避免误伤
+function detectSplitFactor(r1, r2) {
+  if (!(r1 > 0 && r2 > 0)) return null;
+  const ratio = r2 / r1;  // 后一日 / 前一日
+  // 拆股：ratio ≈ 1/N（价格骤降，如 NVDA 10:1 → 0.1）；合股：ratio ≈ N（价格骤升）
+  for (const n of SPLIT_RATIOS) {
+    if (Math.abs(ratio - 1 / n) / (1 / n) < 0.03) return 1 / n;  // 拆股
+    if (Math.abs(ratio - n) / n < 0.03) return n;                // 合股
+  }
+  return null;
+}
+/* rows 按日期升序，最新口径 = 最后一段不动。
+ * 从后往前：每遇到一个断点倍率 f（后段/前段），把其之前所有历史点乘以累积 scale。
+ * 拆股 f=1/N → scale 变小 → 旧高价被缩放到新低口径；合股反之。 */
+function normalizeSplits(rows) {
+  if (!rows || rows.length < 2) return rows;
+  let scale = 1;
+  const out = new Array(rows.length);
+  out[rows.length - 1] = { ...rows[rows.length - 1] };
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const f = detectSplitFactor(rows[i - 1].close, rows[i].close);
+    if (f) scale *= f;
+    out[i - 1] = { ...rows[i - 1], close: +(rows[i - 1].close * scale).toFixed(4) };
+  }
+  const changed = out.some((r, i) => Math.abs(r.close - rows[i].close) > 1e-6);
+  if (changed) console.info('[split-normalize] 已消除拆股/合股跳变，共', rows.length, '点');
+  return out;
+}
 
 /* ============ 图1：估值对比（NTM PE / PS / PB） ============ */
 /* 为 rec 生成估值序列行 [{date, ntmPe, ntmPs, pb}]（始终按日期升序）：

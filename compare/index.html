@@ -173,11 +173,6 @@ tr.est td:first-child{background:#fffdf5}
 <header>
   <div class="hd">
     <a class="logo" href="../index.html" title="返回终端总览"><i></i>HK RESEARCH DESK <span>同行业对比 · A股 / 港股 / 美股</span></a>
-    <nav id="topnav">
-      <a href="../index.html">终端总览</a>
-      <a href="../peband/">估值带</a>
-      <a href="./index.html" class="on">同行业对比</a>
-    </nav>
     <div class="asof">
       <div class="status load" id="status"><span class="dot"></span><span id="statusTxt">就绪</span></div>
     </div>
@@ -264,7 +259,7 @@ tr.est td:first-child{background:#fffdf5}
     </div>
     <div id="pxChart" class="chart"></div>
     <div id="pxTableWrap"></div>
-    <div class="note">价格采用前复权口径，已还原历史拆股/合股/分红造成的价格跳变；归一化模式下各股票在所选区间起点统一为 100，便于比较相对涨幅。静态兜底为腾讯 / 新浪财经 10 年前复权日线，实时数据补充后自动替换。</div>
+    <div class="note">价格采用前复权口径，已还原历史拆股/合股/分红造成的价格跳变（含 NVDA 多次拆股、BRK 多类别股票）；展示层另做异常倍率检测兜底，确保曲线连续。归一化模式下各股票在所选区间起点统一为 100，便于把 BRK.A（高单价）与其他股票同图比较。静态兜底为腾讯 / 新浪财经 10 年前复权日线，实时数据补充后自动替换。</div>
   </div>
 
   <!-- 财务数据对比 -->
@@ -294,7 +289,7 @@ tr.est td:first-child{background:#fffdf5}
     <div id="nameGroup">
       <label>股票代码</label>
       <input type="text" id="inpCodes" placeholder="例如：META US, 700 HK, 600519 CH, NVDA US">
-      <div class="hint">支持格式：<b>META US</b>（美股）、<b>700 HK</b> 或 <b>0700.HK</b>（港股）、<b>600519 CH</b> 或 <b>600519.SH</b>（A股）</div>
+      <div class="hint">支持格式：<b>META US</b> / <b>BRK.B</b>（美股，含 BRK-B / BRKB 等别名）、<b>700 HK</b> 或 <b>0700.HK</b>（港股）、<b>600519 CH</b> 或 <b>600519.SH</b>（A股）。GOOG（C类）与 GOOGL（A类）分别计价。</div>
     </div>
     <div id="catGroup" style="display:none">
       <label>分类名称</label>
