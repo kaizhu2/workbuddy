@@ -10,6 +10,32 @@
   const fmt = (v, d = 1) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
   const US_SUFFIX = D.usSuffix || {};   // 美股代码 -> 交易所后缀
 
+  // ---------- 通用日期解析: 支持多种格式 -> YYYY-MM-DD ----------
+  // 支持: 2025-01-01 / 2025/1/1 / 2025.1.1 / 20250101 / 2025年1月1日 /
+  //       1/1/2025 / 01-01-2025 / 2025 01 01 / 2025-1-1 等
+  function parseFlexibleDate(raw) {
+    if (raw == null) return null;
+    let s = String(raw).trim();
+    if (!s) return null;
+    let y, mo, d;
+    // 中文: 2025年1月2日
+    let m = s.match(/^(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?$/);
+    if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else if (/^\d{8}$/.test(s)) { y = +s.slice(0, 4); mo = +s.slice(4, 6); d = +s.slice(6, 8); } // 20250102
+    else {
+      // 纯数字分隔符: 空格 / - / . / /
+      const p = s.split(/[\s\-\.\/]+/).filter(Boolean);
+      if (p.length !== 3) return null;
+      if (p[0].length === 4) { y = +p[0]; mo = +p[1]; d = +p[2]; }            // 年在前
+      else if (p[2].length === 4) { y = +p[2]; mo = +p[0]; d = +p[1]; }        // 年在后 (1/1/2025)
+      else return null;
+    }
+    if (!y || !mo || !d || y < 1900 || y > 2200 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null; // 排除 2/30 等非法日期
+    return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
   // 事件标签配色
   const EV_COLOR = {
     'IPO':'#c8322b', '入通':'#1f5fa8', '老股东解禁':'#b56500', 'IPO基石解禁':'#8a5fc0',
@@ -29,6 +55,7 @@
   let curCode = null, curName = null, curMkt = null;
   let curEvents = [];       // 当前标的当前事件类型下的事件
   let curIdx = 0;           // 当前事件索引
+  let lastCustomDate = '2025-01-01';   // 「指定日期」最近一次有效日期
   let stockChart = null, researchChart = null;
   let earnQChart = null, divQChart = null;
   let KL_CACHE = {};        // 行情缓存
@@ -349,8 +376,17 @@
 
   function getEventsForType() {
     if (curType === '指定日期') {
-      const d = $('customDate').value || '2025-01-01';
-      return [{ d, t: '指定日期', st: '自定义事件点', desc: '用户指定的观察日期' }];
+      const raw = $('customDate').value;
+      const d = parseFlexibleDate(raw);
+      const hint = $('dateHint');
+      if (d) {
+        lastCustomDate = d;
+        if (raw !== d) $('customDate').value = d;              // 回写为标准格式, 便于图表统一显示
+        if (hint) hint.textContent = `已识别为 ${d} · 以该日期为事件点（0 点）观察前后走势`;
+      } else if (hint) {
+        hint.textContent = `日期格式无法识别（当前沿用 ${lastCustomDate}），请用 2025-01-01 / 2025/1/1 / 20250101 / 2025年1月1日 等形式`;
+      }
+      return [{ d: d || lastCustomDate, t: '指定日期', st: '自定义事件点', desc: '用户指定的观察日期' }];
     }
     const node = (D.events || {})[curCode];
     let evs = node ? (node.ev || []).filter(e => e.t === curType) : [];
@@ -444,12 +480,41 @@
     if (v >= 1e4) return (v / 1e4).toFixed(1) + '万';
     return Number(v).toFixed(0);
   }
+  // 在末尾追加若干未来工作日(空数据), 供图表右侧留出空白、展示未来时间轴
+  function buildFutureWeekdays(lastDate, n) {
+    const out = [];
+    const dt = new Date(lastDate + 'T00:00:00');
+    if (isNaN(dt.getTime())) return out;
+    let guard = 0;
+    while (out.length < n && guard++ < n * 3) {
+      dt.setDate(dt.getDate() + 1);
+      const wd = dt.getDay();
+      if (wd === 0 || wd === 6) continue;   // 跳过周末
+      const y = dt.getFullYear(), m = String(dt.getMonth() + 1).padStart(2, '0'), d = String(dt.getDate()).padStart(2, '0');
+      out.push(`${y}-${m}-${d}`);
+    }
+    return out;
+  }
   function drawStock(code, name, rows, events) {
     const out = $('skOut');
-    const dates = rows.map(r => r[0]);
-    const closes = rows.map(r => +r[1]);
-    const amounts = rows.map(r => +r[3] || 0);        // 成交额
-    const colors = closes.map((c, i) => i === 0 ? (c >= closes[0] ? UP : DOWN) : (c >= closes[i - 1] ? UP : DOWN));
+    const realDates = rows.map(r => r[0]);
+    const realCloses = rows.map(r => +r[1]);
+    const realAmounts = rows.map(r => +r[3] || 0);    // 成交额
+    // 右侧未来时间轴(空数据), 使整体图表右端留出空白
+    // 若「指定日期」落在未来, 则扩展未来区间直到覆盖该日期, 保证该日期能显示在图上
+    const lastReal = realDates[realDates.length - 1];
+    // 未来区间宽度: 按数据长度取约 4%, 下限 24 / 上限 60 个工作日, 保证长短历史都能看到右侧留白
+    let futureN = Math.max(24, Math.min(60, Math.round(realDates.length * 0.04)));
+    const selEvent = events[curIdx];
+    if (curType === '指定日期' && selEvent && selEvent.d > lastReal) {
+      const gapDays = Math.ceil((new Date(selEvent.d + 'T00:00:00') - new Date(lastReal + 'T00:00:00')) / 86400000);
+      futureN = Math.max(futureN, Math.ceil(gapDays * 5 / 7) + 8);   // 含周末余量
+    }
+    const futureDates = buildFutureWeekdays(lastReal, futureN);
+    const dates = realDates.concat(futureDates);
+    const closes = realCloses.concat(futureDates.map(() => null));
+    const amounts = realAmounts.concat(futureDates.map(() => null));
+    const colors = closes.map((c, i) => c == null ? DOWN : (i === 0 ? (c >= closes[0] ? UP : DOWN) : (c >= closes[i - 1] ? UP : DOWN)));
     const amtData = amounts.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } }));
 
     // 事件日吸附到最近数据点
@@ -467,11 +532,14 @@
       const sd = snap(e.d);
       const isSel = (sd === selDate);
       const color = EV_COLOR[e.t] || '#888';
+      const labelTxt = isSel
+        ? (e.t === '指定日期' ? `◆ 指定日期\n${e.d}` : `◆ 事件发生日\n${e.t} · ${e.d}`)
+        : `${e.t}`;
       return {
         xAxis: sd,
         lineStyle: { color: isSel ? color : '#b9c2cc', type: 'dashed', width: isSel ? 2 : 1 },
         label: {
-          formatter: isSel ? `◆ 事件发生日\n${e.t} · ${e.d}` : `${e.t}`,
+          formatter: labelTxt,
           fontSize: isSel ? 10 : 9, fontWeight: isSel ? 'bold' : 'normal',
           color: isSel ? color : '#9aa4ae',
           position: 'insideEndTop', backgroundColor: 'rgba(255,255,255,.9)',
@@ -482,29 +550,35 @@
     });
     // 当前事件点高亮
     const selIdx = selDate != null ? dates.indexOf(selDate) : -1;
-    const evtPoints = selIdx >= 0 ? [{ coord: [selIdx, closes[selIdx]], value: '◆', itemStyle: { color: EV_COLOR[sel.t] || '#888' } }] : [];
+    const evtPoints = selIdx >= 0 && closes[selIdx] != null ? [{ coord: [selIdx, closes[selIdx]], value: '◆', itemStyle: { color: EV_COLOR[sel.t] || '#888' } }] : [];
     // 自动缩放: 聚焦事件日前后约120个交易日(共240), 便于观察事件效应
     let zStart = 0, zEnd = 100;
     if (selIdx >= 0 && dates.length > 260) {
       const half = 120;
       let a = Math.max(0, selIdx - half), b = Math.min(dates.length - 1, selIdx + half);
+      // 若事件窗口已接近真实数据末端, 右端延伸到未来空白末端, 保证右侧未来时间轴留白可见
+      if (b >= realDates.length - 1 - 10) b = dates.length - 1;
       zStart = +(a / (dates.length - 1) * 100).toFixed(2);
       zEnd = +(b / (dates.length - 1) * 100).toFixed(2);
       if (zEnd - zStart < 15) { zStart = Math.max(0, zStart - 7); zEnd = Math.min(100, zEnd + 7); }
     }
 
+    const selDisp = (curType === '指定日期' && sel) ? sel.d : null;
     const meta = `<div class="stock-meta"><span><b>${esc(name)}</b> (${esc(code)} · ${MKT_NAME[curMkt]})</span>` +
-      `<span>数据区间 <b>${dates[0]}</b> ~ <b>${dates[dates.length - 1]}</b></span>` +
+      `<span>数据区间 <b>${realDates[0]}</b> ~ <b>${realDates[realDates.length - 1]}</b></span>` +
       `<span>共 <b>${rows.length}</b> 个交易日</span><span>${esc(curType)}事件 <b>${events.length}</b> 个</span>` +
-      `<span class="dim">前复权 · 已还原拆股/合股/送转</span></div>`;
+      (selDisp ? `<span>观察日期 <b style="color:${EV_COLOR['指定日期']}">${esc(selDisp)}</b></span>` : '') +
+      `<span class="dim">前复权 · 已还原拆股/合股/送转 · 右侧为未来时间轴</span></div>`;
     out.innerHTML = meta + '<div id="stockChart" class="stock-chart"></div>';
     if (stockChart) { stockChart.dispose(); stockChart = null; }
     stockChart = echarts.init($('stockChart'));
+    const futureStart = realDates[realDates.length - 1];
     const opt = {
       animation: false,
       tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, confine: true, formatter: p => {
         const idx = p[0].dataIndex;
         let h = `<b>${p[0].axisValue}</b><br>`;
+        if (closes[idx] == null) { h += '<span class="dim">未来交易日（暂无数据）</span>'; return h; }
         h += `<span style="color:${BLUE}">●</span> 收盘价(前复权): <b>${fmt(closes[idx], 2)}</b><br>`;
         h += `<span style="color:${UP}">●</span> 成交额: <b>${fmtAmt(amounts[idx])}</b>`;
         return h;
@@ -528,6 +602,8 @@
           lineStyle: { color: BLUE, width: 1.8 },
           areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(43,95,138,.22)' }, { offset: 1, color: 'rgba(43,95,138,0)' }]) },
           markLine: { silent: true, symbol: 'none', data: marks },
+          markArea: futureDates.length ? { silent: true, itemStyle: { color: 'rgba(120,132,145,.05)' },
+            data: [[{ xAxis: futureStart, label: { show: false } }, { xAxis: futureDates[futureDates.length - 1], label: { show: false } }]] } : undefined,
           markPoint: { symbol: 'diamond', symbolSize: 20, data: evtPoints, label: { fontSize: 11, color: '#fff', fontWeight: 'bold' }, tooltip: { show: false } } },
         { name: '成交额', type: 'bar', data: amtData, xAxisIndex: 1, yAxisIndex: 1 }
       ]
@@ -833,6 +909,7 @@
   $('evNext').onclick = () => { if (!curEvents.length) return; curIdx = (curIdx + 1) % curEvents.length; $('evSelect').value = curIdx; $('evSelect').onchange(); };
   $('customDateBtn').onclick = () => { if (curCode) { const rows = KL_CACHE[curMkt + ':' + curCode] || []; if (rows.length) { curEvents = getEventsForType(); curIdx = 0; renderEventDetail(); drawStock(curCode, curName, rows, curEvents); } } };
   $('customDate').addEventListener('change', () => $('customDateBtn').click());
+  $('customDate').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('customDateBtn').click(); } });
 
   window.addEventListener('resize', () => {
     if (stockChart) stockChart.resize();

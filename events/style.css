@@ -99,8 +99,11 @@ section{margin:36px 0 0}
 /* event type tabs */
 .evtype-wrap{margin-top:16px;padding-top:14px;border-top:1px solid var(--line2)}
 .evtype-label{font-size:12px;font-weight:600;color:var(--ink2);margin-bottom:8px}
-.evtype-tabs{display:flex;gap:7px;flex-wrap:wrap}
-.etype{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:9px;padding:7px 14px;font:inherit;font-size:12.5px;cursor:pointer;transition:.15s;position:relative}
+.evtype-tabs{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.evtype-tabs::-webkit-scrollbar{height:6px}
+.evtype-tabs::-webkit-scrollbar-thumb{background:#cfd6dd;border-radius:3px}
+.evtype-tabs::-webkit-scrollbar-track{background:transparent}
+.etype{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:9px;padding:6px 11px;font:inherit;font-size:12px;cursor:pointer;transition:.15s;position:relative;flex:0 0 auto;white-space:nowrap}
 .etype:hover{border-color:var(--blue);color:var(--blue)}
 .etype.on{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
 .etype .n{font-size:10px;opacity:.75;margin-left:5px}
@@ -163,8 +166,11 @@ td.nm{font-weight:600;color:var(--ink)}
 .t-pur{background:#f0eafb;color:#5b4a8a}.t-gry{background:#eef1f4;color:#5b6470}
 
 /* research */
-.curve-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
-.ctab{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:8px;padding:6px 14px;font:inherit;font-size:12px;cursor:pointer;transition:.15s}
+.curve-tabs{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin:2px 0 10px;padding-bottom:6px;scrollbar-width:thin}
+.curve-tabs::-webkit-scrollbar{height:6px}
+.curve-tabs::-webkit-scrollbar-thumb{background:#cfd6dd;border-radius:3px}
+.curve-tabs::-webkit-scrollbar-track{background:transparent}
+.ctab{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:8px;padding:6px 14px;font:inherit;font-size:12px;cursor:pointer;transition:.15s;flex:0 0 auto;white-space:nowrap}
 .ctab:hover{border-color:var(--blue);color:var(--blue)}
 .ctab.on{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
 .ctab .tabcnt{display:inline-block;margin-left:5px;font-size:10.5px;line-height:1;padding:2px 5px;border-radius:8px;background:#eef2f6;color:var(--ink3);font-weight:600;vertical-align:middle}

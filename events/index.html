@@ -88,9 +88,9 @@
       <!-- 指定日期输入 -->
       <div class="date-input-row" id="dateInputRow" style="display:none">
         <label>指定日期：</label>
-        <input type="date" id="customDate" value="2025-01-01">
+        <input type="text" id="customDate" value="2025-01-01" placeholder="如 2025-01-01 / 2025/1/1 / 2025.1.1 / 20250101 / 2025年1月1日 / 1/1/2025" autocomplete="off" spellcheck="false">
         <button class="btn tiny" id="customDateBtn">定位</button>
-        <span class="dim">以该日期为事件点（0 点）观察前后走势</span>
+        <span class="dim" id="dateHint">以该日期为事件点（0 点）观察前后走势，支持多种日期格式</span>
       </div>
 
       <!-- 重复事件切换 -->
