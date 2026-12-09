@@ -508,7 +508,7 @@ const Theme = (() => {
 
   function renderChart() {
     const el = $('#themeChart'); if (!el) return;
-    if (!chart) chart = echarts.init(el, null, { renderer: 'svg' });
+    if (!chart) chart = echarts.init(el, null, { renderer: 'canvas' });
     const rows = visibleSeries();
     const key = ui.metric;
     const st = stat(rows, key);

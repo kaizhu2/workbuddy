@@ -320,9 +320,7 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 }
 
 /* ---- 分析工具 / 大图 / 监控清单 ---- */
-.zoom-btn{border:1px solid var(--line);background:#fff;color:var(--ink2);width:28px;height:26px;
-  border-radius:6px;cursor:pointer;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
-.zoom-btn:hover{border-color:var(--blue);color:var(--blue);background:#f7fafd}
+.chart{cursor:zoom-in}
 .btn.mini{padding:5px 11px;font-size:12px;border-radius:6px}
 .sel.mini{min-width:0;width:auto;padding:4px 8px;font-size:12px}
 .sortable{cursor:pointer;user-select:none;position:relative;white-space:nowrap}
@@ -399,3 +397,11 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   .watch-item .wstat{margin-left:0;width:100%}
   .bt-controls{gap:10px}
 }
+
+/* 图表加载骨架：清空旧图后给一层微光，避免大片空白让人以为卡死 */
+.chart.is-loading{position:relative;background:#fafbfc;border-radius:8px;overflow:hidden}
+.chart.is-loading::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,#f4f6f8 0%,#eceff3 45%,#f4f6f8 90%);
+  background-size:300% 100%;animation:chartShimmer 1.15s ease-in-out infinite}
+@keyframes chartShimmer{0%{background-position:100% 0}100%{background-position:0 0}}
+@media (prefers-reduced-motion: reduce){.chart.is-loading::after{animation:none}}

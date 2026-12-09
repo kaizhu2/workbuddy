@@ -40,7 +40,7 @@ const Features = (() => {
     if (!el) return null;
     if (!F.charts[key] || (F.charts[key].isDisposed && F.charts[key].isDisposed())) {
       if (el.firstChild && !el.querySelector('canvas,svg')) el.innerHTML = ''; // 清掉占位文字
-      F.charts[key] = echarts.init(el, null, opts || { renderer: 'svg' });
+      F.charts[key] = echarts.init(el, null, opts || { renderer: 'canvas' });
     }
     return F.charts[key];
   }
@@ -97,7 +97,7 @@ const Features = (() => {
       const live = S.peerLive && S.peerLive[x.key];
       const px = (live && live.price != null) ? live.price : x.close;
       const pe = (px && x.fyEps > 0) ? px / x.fyEps : null;
-      const g = (x.fyEps > 0 && x.epsT > 0) ? (x.fyEps / x.epsT - 1) * 100 : null;
+      const g = (typeof peerGrowth === 'function') ? peerGrowth(x) : null;
       if (pe == null || g == null || !isFinite(g)) return;
       pts.push({ name: (live && live.name) || x.name, code: shortCode(x.tv), growth: g, pct: st.pctPe, mcap: x.mcap || 0, self: !!x.isSelf, pe });
     });
@@ -494,6 +494,37 @@ const Features = (() => {
   }
 
   /* ================= 大图模式 ================= */
+  /** 可双击放大的图表容器（不再占用标题栏放按钮） */
+  const ZOOMABLE = ['bandChart', 'epsChart', 'revChart', 'revConsChart', 'frChart', 'themeChart'];
+
+  function bindZoom() {
+    ZOOMABLE.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el || el.dataset.zoomBound) return;
+      el.dataset.zoomBound = '1';
+      el.title = '双击放大';
+      el.style.cursor = 'zoom-in';
+      /**
+       * 不能只监听 dblclick：ECharts（zrender）在 mousedown 里做了 preventDefault，
+       * 浏览器因此不会再合成 click / dblclick，画布上的双击永远收不到。
+       * 这里自己在 pointerdown 上做「双击」判定，鼠标与触屏都适用。
+       */
+      let last = { t: 0, x: 0, y: 0 };
+      el.addEventListener('pointerdown', e => {
+        const now = Date.now();
+        const near = Math.abs(e.clientX - last.x) < 12 && Math.abs(e.clientY - last.y) < 12;
+        if (now - last.t < 380 && near) {
+          last = { t: 0, x: 0, y: 0 };
+          openZoom(id);
+        } else {
+          last = { t: now, x: e.clientX, y: e.clientY };
+        }
+      }, true);
+      // 兜底：非画布区域（如图表内边距）仍走原生 dblclick
+      el.addEventListener('dblclick', () => openZoom(id), true);
+    });
+  }
+
   function openZoom(chartId) {
     const srcEl = document.getElementById(chartId);
     if (!srcEl) return;
@@ -507,7 +538,7 @@ const Features = (() => {
     mask.innerHTML = `<div class="zoom-panel"><div class="zoom-head"><h3>${esc(title)}</h3><button class="zoom-close" title="关闭">✕</button></div><div class="zoom-body" id="zoomBody"></div></div>`;
     document.body.appendChild(mask);
     const body = mask.querySelector('#zoomBody');
-    const zInst = echarts.init(body, null, { renderer: 'svg' });
+    const zInst = echarts.init(body, null, { renderer: 'canvas' });
     try {
       const opt = inst.getOption();
       opt.animation = false;
@@ -702,8 +733,7 @@ const Features = (() => {
 
   /* ================= 初始化 ================= */
   function init() {
-    // 大图按钮
-    $$('.zoom-btn').forEach(b => b.onclick = () => openZoom(b.dataset.chart));
+    bindZoom();
     // 导出
     const ep = $('#exportPngBtn'); if (ep) ep.onclick = () => exportPNG('bandChart', '估值带');
     const ec = $('#exportCsvBtn'); if (ec) ec.onclick = exportCSV;

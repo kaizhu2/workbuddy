@@ -75,6 +75,7 @@ const S = {
   revChart: null,
   revConsChart: null,   // 一致预期 EPS 时序小图
   frChart: null,        // 海外投行目标价均值时序小图
+  bandPainted: false,   // 估值带是否已画过（决定刷新时是否重播动画）
   tableSort: { key: 'mcap', dir: -1 },  // 同业表排序：key + 方向（-1 降序 / 1 升序）
 };
 
@@ -166,6 +167,7 @@ function bindUI() {
   // 双端时间滑块：只做前端过滤，不重新请求
   const rStart = $('#rangeStart'), rEnd = $('#rangeEnd');
   if (rStart && rEnd) {
+    let rangeTimer = null;
     const onRange = which => {
       let a = +rStart.value, b = +rEnd.value;
       if (a >= b - 2) {
@@ -177,7 +179,16 @@ function bindUI() {
       syncRangeUI();
       saveUI();
       buildBands();
-      renderDetail();
+      /**
+       * 拖动时只重画估值带这一张图（其余 KPI / EPS / 营收 / 同业 / 分析工具
+       * 在拖动过程中并不会变，全量 renderDetail 每帧要重画 6 张图 + 几张表，明显掉帧）。
+       * 松手 160ms 后再补一次全量渲染，保证数字与图表最终一致。
+       */
+      const isIndex = !!(S.sym && S.sym.kind === 'index');
+      renderBandLegend(isIndex, activeBand());
+      renderBandChart(isIndex, activeBand());
+      clearTimeout(rangeTimer);
+      rangeTimer = setTimeout(() => renderDetail(), 160);
     };
     rStart.oninput = () => onRange('start');
     rEnd.oninput = () => onRange('end');
@@ -281,37 +292,71 @@ function spanRange() {
 }
 
 /* ---------------- 载入一只标的 ---------------- */
+/**
+ * 载入序号：每次发起新载入就自增，异步回调靠它判断自己是否已经过期。
+ * 以前用一个 S.loading 布尔锁，载入期间点别的股票完全没反应（体感「卡住」）；
+ * 现在新请求直接接管，旧请求的后续渲染自动丢弃。
+ */
+let loadSeq = 0;
+
 async function load(input, force) {
   const sym = typeof input === 'string' ? Live.parse(input) : input;
   if (!sym) { toast('无法识别的代码：' + input); return; }
-  if (S.loading) return;
+
+  const my = ++loadSeq;
+  const stale = () => my !== loadSeq;
 
   S.loading = true;
   S.sym = sym; S.q = null; S.fund = null; S.rows = []; S.meta = null;
   S.peers = null; S.eps = null; S.rev = null; S.fr = null; S.bands = {}; S.err = {}; S.peerLive = null; S.peerStats = {};
+  S.bandPainted = false;
   if (force) { try { localStorage.clear(); } catch (e) { /* 忽略 */ } }
   syncChipHighlight();
   $('#codeInput').value = sym.code;
-  setStatus('loading');
+  setStatus('loading', '行情');
   renderSkeleton();
 
   try {
     const q = await Live.quote(sym).catch(e => { S.err.quote = e.message; return null; });
+    if (stale()) return;
     S.q = q;
     if (!q || q.price == null) throw new Error('没有取到 ' + sym.code + ' 的行情，代码可能不存在');
     S.sym.name = (q.name || sym.name || sym.code).trim();
+    setStatus('loading', '财报 / 预期 / 评级');
 
-    const fund = await Live.fundamentals(sym, q).catch(e => { S.err.fund = e.message; return null; });
-    S.fund = fund;
+    /**
+     * 第一轮并行：这三路互不依赖，串行等待是纯粹的浪费——
+     * 财报口径（TradingView）、一致预期修正（东财研报）、投行评级（东财）
+     * 各自 0.3~1.5s，并行后总耗时等于最慢的那一路。
+     */
+    const [fund, rev, fr] = await Promise.all([
+      Live.fundamentals(sym, q).catch(e => { S.err.fund = e.message; return null; }),
+      sym.kind !== 'index'
+        ? Live.revisions(sym, { q }).catch(e => { S.err.rev = e.message; return null; })
+        : Promise.resolve(null),
+      Live.foreignRatings(sym).catch(e => { S.err.fr = e.message; return null; }),
+    ]);
+    if (stale()) return;
+    S.fund = fund; S.rev = rev; S.fr = fr;
+    setStatus('loading', '估值序列 / 同业');
 
-    await fetchRows();
-    if (sym.kind !== 'index') S.eps = await livePeriods(sym, q, fund);
-    if (sym.kind !== 'index') {
-      S.rev = await Live.revisions(sym, { q }).catch(e => { S.err.rev = e.message; return null; });
-    }
-    S.fr = await Live.foreignRatings(sym).catch(e => { S.err.fr = e.message; return null; });
-
-    S.peers = await Live.peers(sym, fund).catch(e => { S.err.peer = e.message; return null; });
+    /**
+     * 第二轮并行：估值序列（K 线 + 估值历史，最慢）、单期财报、同业横截面
+     * 都只依赖 fund，一起发出去。以前是依次 await，主图要等完前面所有请求才动。
+     */
+    const rowsP = fetchRows(my).then(() => {
+      // 序列一到就先把主图与 KPI 画出来，不必等同业 / 单期财报（慢源超时也不会白屏）
+      if (stale()) return;
+      buildBands();
+      renderDetail();
+    });
+    const [, eps, peers] = await Promise.all([
+      rowsP,
+      sym.kind !== 'index' ? livePeriods(sym, q, fund) : Promise.resolve(null),
+      Live.peers(sym, fund).catch(e => { S.err.peer = e.message; return null; }),
+    ]);
+    if (stale()) return;
+    S.eps = eps; S.peers = peers;
 
     if (S.peers && S.peers.list.length) {
       const pairs = S.peers.list.map(x => ({ x, sym: symFromTv(x.tv) }));
@@ -320,6 +365,7 @@ async function load(input, force) {
       if (syms.length) {
         try {
           const m = await Live.quotes(syms);
+          if (stale()) return;
           S.peerLive = {};
           pairs.forEach(pp => { if (pp.sym && m[pp.sym.code]) S.peerLive[pp.sym.code] = m[pp.sym.code]; });
         } catch (e) { S.peerLive = null; }
@@ -333,14 +379,17 @@ async function load(input, force) {
     // 同业历史分位要逐只拉财报，先渲染表格再异步补
     fillPeerStats();
   } catch (e) {
+    if (stale()) return;
     S.err.fatal = e.message || String(e);
     renderDetail();
     setStatus('error');
     toast(e.message || '载入失败');
   } finally {
-    S.loading = false;
-    S.lastRefresh = Date.now();
-    saveUI();
+    if (my === loadSeq) {
+      S.loading = false;
+      S.lastRefresh = Date.now();
+      saveUI();
+    }
   }
 }
 
@@ -363,16 +412,18 @@ async function reloadSeries() {
   }
 }
 
-async function fetchRows() {
+async function fetchRows(token) {
   const sym = S.sym, q = S.q, fund = S.fund;
   // 固定拉满 SPAN_YEARS，滑块只在前端过滤；这样拖动滑块零网络、即时响应
   const opt = { years: SPAN_YEARS, freq: S.freq };
   if (sym.kind === 'index') {
     const hist = await Live.history(sym, q, S.freq, SPAN_YEARS).catch(e => { S.err.hist = e.message; return []; });
+    if (token != null && token !== loadSeq) return;   // 已被新的载入接管，别覆盖
     S.rows = hist.map(r => ({ date: r.date, close: r.close }));
     S.meta = null;
   } else {
     const d = await Live.series(sym, q, fund, opt).catch(e => { S.err.val = e.message; return null; });
+    if (token != null && token !== loadSeq) return;
     if (d) { S.rows = d.rows; S.meta = d.meta; }
   }
 }
@@ -423,7 +474,7 @@ async function refreshQuote() {
 }
 
 /* ---------------- 状态条 ---------------- */
-function setStatus(kind) {
+function setStatus(kind, step) {
   const el = $('#liveTag');
   if (!el) return;
   const t = S.q && S.q.time;
@@ -431,7 +482,12 @@ function setStatus(kind) {
   if (asof) asof.textContent = t ? t.slice(0, 10) : '—';
   const stp = document.querySelector('header .upd-stamp b');
   if (stp && t) stp.textContent = t.slice(0, 16).replace('T', ' ');
-  if (kind === 'loading') { el.textContent = '拉取中…'; el.className = 'src live'; return; }
+  if (kind === 'loading') {
+    el.textContent = step ? `拉取中 · ${step}` : '拉取中…';
+    el.className = 'src live';
+    el.title = '正在并行拉取数据，主图会先用已到达的部分渲染';
+    return;
+  }
   if (kind === 'error') { el.textContent = '数据源不可用'; el.className = 'src err'; return; }
   if (kind === 'warn') { el.textContent = '部分口径缺失'; el.className = 'src snap'; el.title = Object.values(S.err).join(' / '); return; }
   el.textContent = '实时 ' + (t ? t.slice(11, 16) : '—');
@@ -511,6 +567,10 @@ function renderSkeleton() {
     if (inst) inst.clear();
   };
   clearChart('bandChart'); clearChart('revConsChart'); clearChart('frChart');
+  // 图表区显示骨架微光，而不是一片空白（清空后立刻给「正在加载」的视觉反馈）
+  ['bandChart', 'epsChart', 'revChart', 'revConsChart', 'frChart'].forEach(id => {
+    const e = $('#' + id); if (e) e.classList.add('is-loading');
+  });
   const bl = $('#bandLegend'); if (bl) bl.innerHTML = '';
   const bt = $('#bandTitle'); if (bt) bt.textContent = '估值带';
 
@@ -569,16 +629,29 @@ function renderDetail() {
   // ---- PEG：前瞻 PE ÷ 下一财年 EPS 增速(%)；增速为负或缺失不适用 ----
   const pegEl = $('#kpiPeg');
   if (pegEl) {
-    const g = (!isIndex && f.fyEps > 0 && f.epsT > 0) ? (f.fyEps / f.epsT - 1) * 100 : null;
+    /**
+     * 增速基数必须是「上一个完整财年的实际 EPS」，不能用 TTM：
+     * next_fy 是「还没披露的那个财年」（12 月时＝当年），TTM 已含该财年三个季度，
+     * 两者相除的增速天然趋近 0 甚至为负——工行就会因此被误判成负增长、PEG 不显示。
+     * 优先用东财财报算出的完整财年值，缺失时才退回 TTM。
+     */
+    const epsBase = (f.epsFy > 0) ? f.epsFy
+      : (S.eps && S.eps.fyBase && S.eps.fyBase.eps > 0) ? S.eps.fyBase.eps
+      : (f.epsT > 0 ? f.epsT : null);
+    const g = (!isIndex && f.fyEps > 0 && epsBase > 0) ? (f.fyEps / epsBase - 1) * 100 : null;
     const peg = (peV && g && g > 0) ? peV / g : null;
-    pegEl.textContent = peg == null ? '—' : fmt(peg, 2);
+    pegEl.textContent = peg == null ? (g != null && g <= 0 ? '不适用' : '—') : fmt(peg, 2);
     pegEl.style.color = peg == null ? '' : peg < 1 ? 'var(--short)' : peg > 2 ? 'var(--long)' : '';
     const pk = $('#kpiPegK');
     if (pk) {
       const tip = pk.querySelector('.tip');
-      if (tip) tip.title = (g == null || !(g > 0))
-        ? '增速为负或缺失，PEG 不适用（PEG 只对正增长有意义）'
-        : `前瞻 PE ${fmtM(peV)}x ÷ EPS 增速 ${pctSign(g / 100)} = PEG ${fmt(peg, 2)}；<1 相对增速偏便宜，>2 偏贵`;
+      const baseName = (f.epsFy > 0) ? '上一财年实际'
+        : (S.eps && S.eps.fyBase && S.eps.fyBase.year) ? `FY${S.eps.fyBase.year} 实际` : 'TTM';
+      if (tip) tip.title = g == null
+        ? '缺少一致预期 EPS 或财报 EPS，PEG 无法计算'
+        : g <= 0
+          ? `下一财年 EPS 预期 ${fmtM(f.fyEps)} vs ${baseName} ${fmtM(epsBase)}，增速 ${pctSign(g / 100)}：负增长时 PEG 没有意义，故不显示`
+          : `前瞻 PE ${fmtM(peV)}x ÷ EPS 增速 ${pctSign(g / 100)}（${fmtM(f.fyEps)} vs ${baseName} ${fmtM(epsBase)}）= PEG ${fmt(peg, 2)}；<1 相对增速偏便宜，>2 偏贵`;
     }
   }
 
@@ -603,6 +676,7 @@ function renderDetail() {
   renderForeignRatings();
   renderTable(isIndex);
   if (window.Features) { try { Features.onDetail(isIndex); } catch (e) { /* 扩展模块异常不影响主流程 */ } }
+  $$('.chart.is-loading').forEach(e => e.classList.remove('is-loading'));
 }
 
 /* ---------------- 分析师预期修正 ---------------- */
@@ -669,7 +743,7 @@ const REV_WINDOW_TIP = 8;
 function renderConsensusChart(rev) {
   const el = $('#revConsChart');
   if (!el) return;
-  if (!S.revConsChart) S.revConsChart = echarts.init(el, null, { renderer: 'svg' });
+  if (!S.revConsChart) S.revConsChart = echarts.init(el, null, { renderer: 'canvas' });
   if (!rev || !rev.series.length) {
     S.revConsChart.setOption(emptyOption(rev ? '预测点不足' : '暂无数据'), true);
     return;
@@ -950,7 +1024,7 @@ function renderForeignRatings() {
   // ---- 一致目标价时序小图 ----
   const chartEl = $('#frChart');
   if (chartEl && fr.tpSeries && fr.tpSeries.length) {
-    if (!S.frChart) S.frChart = echarts.init(chartEl, null, { renderer: 'svg' });
+    if (!S.frChart) S.frChart = echarts.init(chartEl, null, { renderer: 'canvas' });
     const dates = fr.tpSeries.map(p => p.date);
     const vals = fr.tpSeries.map(p => p.v);
     // 评级行动按日期聚合，映射到时序上标注
@@ -1101,7 +1175,7 @@ function niceScale(lo, hi) {
 
 function renderBandChart(isIndex, b) {
   const el = $('#bandChart');
-  if (!S.bandChart) S.bandChart = echarts.init(el, null, { renderer: 'svg' });
+  if (!S.bandChart) S.bandChart = echarts.init(el, null, { renderer: 'canvas' });
   if (!b) {
     S.bandChart.setOption(emptyOption(bandWhy(isIndex, b)), true);
     return;
@@ -1305,14 +1379,17 @@ function renderBandChart(isIndex, b) {
         itemStyle: { color: '#7950b8', borderColor: '#fff', borderWidth: 2 },
       },
     ],
+    // 首帧给动画，之后的刷新（渐进首屏 / 拖动区间）不再重播，避免同一张图反复「长出来」
+    animation: !S.bandPainted,
   }, true);
+  S.bandPainted = true;
 }
 
 /* ---------------- 单期同比（EPS / 营收） ---------------- */
 function yoyPanel(kind) {
   const isRev = kind === 'rev';
-  if (!isRev && !S.epsChart) S.epsChart = echarts.init($('#epsChart'), null, { renderer: 'svg' });
-  if (isRev && !S.revChart) S.revChart = echarts.init($('#revChart'), null, { renderer: 'svg' });
+  if (!isRev && !S.epsChart) S.epsChart = echarts.init($('#epsChart'), null, { renderer: 'canvas' });
+  if (isRev && !S.revChart) S.revChart = echarts.init($('#revChart'), null, { renderer: 'canvas' });
   return {
     chart: isRev ? S.revChart : S.epsChart,
     legend: isRev ? '#revLegend' : '#epsLegend',
@@ -1515,7 +1592,7 @@ function renderTable(isIndex) {
       <td class="num td-mult"><span class="pct ${cls}">${r.pe ? fmtM(r.pe) : '—'}</span></td>
       <td class="num">${r.ps ? fmtM(r.ps) : '—'}</td>
       <td class="num td-pct" data-pct="${r.x.key}" style="${r.pct == null ? '' : r.pct <= 30 ? 'color:var(--short)' : r.pct >= 70 ? 'color:var(--long)' : ''}">${r.pct == null ? '<span class="muted">…</span>' : pctStr(r.pct)}</td>
-      <td class="num td-peg"><span class="pct ${pegCls}" title="${r.growth == null ? '' : 'EPS 增速 ' + pctSign(r.growth / 100)}">${r.peg == null ? '—' : fmt(r.peg, 2)}</span></td>
+      <td class="num td-peg"><span class="pct ${pegCls}" title="${r.growth == null ? '缺少一致预期 EPS 或财报 EPS，无法计算' : r.growth <= 0 ? `EPS 增速 ${pctSign(r.growth / 100)}：负增长时 PEG 没有意义` : 'EPS 增速 ' + pctSign(r.growth / 100)}">${r.peg == null ? (r.growth != null && r.growth <= 0 ? '<span class="muted">负增长</span>' : '—') : fmt(r.peg, 2)}</span></td>
     </tr>`;
   }).join('');
 
@@ -1526,10 +1603,18 @@ function renderTable(isIndex) {
   syncSortHeaders();
 }
 
-/** 下一财年 EPS 增速（%）：(下一财年一致预期 EPS ÷ 当前 TTM EPS − 1) × 100 */
+/**
+ * 下一财年 EPS 增速（%）：下一财年一致预期 EPS ÷ 基数 − 1。
+ *
+ * 基数优先取「上一个完整财年的实际 EPS」（TV 的 earnings_per_share_diluted_fy），
+ * 因为 next_fy 是尚未披露的那个财年，用 TTM 当基数会把这个财年已过去的季度重复算进去，
+ * 增速被系统性压低到 0 附近甚至转负（银行股尤其明显，PEG 会整列消失）。
+ */
 function peerGrowth(x) {
-  if (!(x.fyEps > 0) || !(x.epsT > 0)) return null;
-  const g = (x.fyEps / x.epsT - 1) * 100;
+  if (!(x.fyEps > 0)) return null;
+  const base = x.epsFy > 0 ? x.epsFy : (x.epsT > 0 ? x.epsT : null);
+  if (!base) return null;
+  const g = (x.fyEps / base - 1) * 100;
   return isFinite(g) ? g : null;
 }
 
@@ -1595,8 +1680,23 @@ async function fillPeerStats() {
   });
 
   let i = 0;
-  const worker = async () => { while (i < jobs.length) { const k = i++; await jobs[k](); } };
+  /**
+   * 同业分位是逐只拉财报算出来的（30+ 只、每只两个请求），整批跑完要好几秒。
+   * 以前只在全部结束后通知一次，分析工具区会长时间停在「正在计算…」。
+   * 这里做 400ms 去抖：凑够一批就先画，后面的再补，图表能提前几秒出来。
+   */
+  let peersTimer = null;
+  const nudge = () => {
+    if (peersTimer) return;
+    peersTimer = setTimeout(() => {
+      peersTimer = null;
+      if (token !== (S.sym && S.sym.code)) return;
+      if (window.Features) { try { Features.onPeers(token); } catch (e) { /* 忽略 */ } }
+    }, 400);
+  };
+  const worker = async () => { while (i < jobs.length) { const k = i++; await jobs[k](); nudge(); } };
   await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  if (peersTimer) { clearTimeout(peersTimer); peersTimer = null; }
   if (token !== (S.sym && S.sym.code)) return;
   if (window.Features) { try { Features.onPeers(token); } catch (e) { /* 扩展模块异常不影响主流程 */ } }
 }

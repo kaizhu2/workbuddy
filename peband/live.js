@@ -29,6 +29,21 @@ const Live = (() => {
   // 港美股没有逐篇研报 EPS 预测，用东财机构评级行动里的「目标价」构造一致预期修正
   const EM_RATING_HK = 'RPT_HKPCF10_INFO_ORGRATING';
   const EM_RATING_US = 'RPT_USF10_INFO_ORGRATING';
+  /**
+   * 并发去重：同一个 key 的请求只发一次。
+   * 页面里 series（要历史估值+财报）和 periodPanel（要财报）会同时要同一份数据，
+   * 以前会各发一次，白白多等一个来回。
+   */
+  const inflight = new Map();
+  function dedupe(key, fn) {
+    if (inflight.has(key)) return inflight.get(key);
+    const p = fn();
+    inflight.set(key, p);
+    const done = () => inflight.delete(key);
+    p.then(done, done);
+    return p;
+  }
+
   const TV = 'https://scanner.tradingview.com/';
   const FX_URL = 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY,HKD';
 
@@ -298,10 +313,10 @@ const Live = (() => {
       const take = Math.min(2000, count - all.length);
       let arr = null;
       // 东财对密集请求会临时限流：最多 4 次退避重试后放弃该页
-      for (let attempt = 0; attempt < 4 && !arr; attempt++) {
+      for (let attempt = 0; attempt < 2 && !arr; attempt++) {
         const u = `${EM_KLINE}?secid=${secid}&klt=${klt}&fqt=2&fields1=f1,f2,f3&fields2=f51,f53&lmt=${take}&end=${end}`;
         try {
-          const j = await getJSON(u, {}, 15000);
+          const j = await getJSON(u, {}, 9000);
           const kl = (j && j.data && j.data.klines) || [];
           const rows = kl.map(x => { const p = String(x).split(','); return { date: p[0], close: parseFloat(p[1]) }; })
             .filter(x => x.date && isFinite(x.close) && x.close > 0);
@@ -537,7 +552,18 @@ const Live = (() => {
       list.sort((a, b) => a.end - b.end);
       let prev = null;
       list.forEach(r => {
-        const eps = prev ? r.cum - prev.cum : r.cum;
+        /**
+         * 单季 EPS 优先用「归母净利润差 ÷ 总股本」算，而不是「累计 EPS 相减」。
+         *
+         * 东财的 EPSJB 只保留两位小数（工行 2026Q3 = 0.78、中报 = 0.47），
+         * 相减得到的单季 0.31 其实带着最多 ±0.01 的量化误差——对 0.25 量级的银行季度 EPS
+         * 就是 ±4%，再算同比会变成 +14.8% 这种假信号（真实只有 +10%）。
+         * 净利润是精确到元的，除以总股本得到 0.3141，与我们和 TradingView 的 TTM 完全对得上。
+         */
+        const npS = (prev ? r.np - prev.np : r.np);
+        const epsExact = (npS != null && r.shares > 0) ? npS / r.shares : null;
+        const eps = (epsExact != null && isFinite(epsExact)) ? epsExact
+          : (prev ? r.cum - prev.cum : r.cum);
         const rev = !prev ? (r.rev == null ? null : r.rev)
           : (r.rev != null && prev.rev != null ? r.rev - prev.rev : null);
         const span = prev ? spanM(prev.end, r.end) : spanM(r.start, r.end);
@@ -715,12 +741,17 @@ const Live = (() => {
     return out;
   }
 
-  async function reportsA(sym) {
-    const key = 'pb.repB.' + sym.code;
+  function reportsA(sym) {
+    const key = 'pb.repC.' + sym.code;
     const hit = readLS(key, TTL.val);
-    if (hit) return revive(hit);
+    if (hit) return Promise.resolve(revive(hit));
+    return dedupe(key, () => reportsA_raw(sym));
+  }
+
+  async function reportsA_raw(sym) {
+    const key = 'pb.repC.' + sym.code;
     const code = sym.code;
-    const url = `${EM}?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=REPORT_DATE,REPORT_TYPE,EPSJB,TOTALOPERATEREVE`
+    const url = `${EM}?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=REPORT_DATE,REPORT_TYPE,EPSJB,TOTALOPERATEREVE,PARENTNETPROFIT,TOTAL_SHARE`
       + `&filter=${encodeURIComponent(`(SECUCODE="${code}")`)}`
       + `&pageNumber=1&pageSize=48&sortColumns=REPORT_DATE&sortTypes=-1`;
     const j = await getJSON(url, {}, 20000);
@@ -731,7 +762,11 @@ const Live = (() => {
       if (!end) return null;
       // A 股财年固定为自然年
       const start = new Date(Date.UTC(end.getUTCFullYear(), 0, 1));
-      return { end, start, cum: num(r.EPSJB), rev: num(r.TOTALOPERATEREVE), cur: 'CNY' };
+      return {
+        end, start, cum: num(r.EPSJB), rev: num(r.TOTALOPERATEREVE), cur: 'CNY',
+        // 归母净利润 + 期末总股本：用来把单季 EPS 精确算出来（见 periodSeries 注释）
+        np: num(r.PARENTNETPROFIT), shares: num(r.TOTAL_SHARE),
+      };
     }).filter(Boolean);
     const out = { ttm: [], periods: periodsOf(rows) };
     writeLS(key, out);
@@ -741,11 +776,16 @@ const Live = (() => {
   /* ---------------- 4. A 股日频估值 ---------------- */
   const ym = d => d.slice(0, 7);
 
-  async function valA(sym, years) {
+  function valA(sym, years) {
     const y = years || 5;
     const key = `pb.val4.${sym.code}.${y}`;
     const hit = readLS(key, TTL.val);
-    if (hit) return hit;
+    if (hit) return Promise.resolve(hit);
+    return dedupe(key, () => valA_raw(sym, y));
+  }
+
+  async function valA_raw(sym, y) {
+    const key = `pb.val4.${sym.code}.${y}`;
     const code = sym.code.slice(0, 6);
     const from = iso(new Date(Date.now() - (y + 0.3) * 365.25 * DAY));
     const url = `${EM}?reportName=RPT_VALUEANALYSIS_DET&columns=TRADE_DATE,CLOSE_PRICE,PE_TTM,PB_MRQ,PS_TTM`
@@ -891,14 +931,18 @@ const Live = (() => {
     let consensusMode = false;   // 美股东财缺财报时用 TV 共识近似（见 consensusRep）
 
     if (sym.mkt === 'A' && sym.kind !== 'index') {
-      const v = await valA(sym, years);
+      // 历史估值与财报互不依赖，并行取（财报还有并发去重，periodPanel 同时要也不会重复请求）
+      const [v, rep] = await Promise.all([
+        valA(sym, years),
+        reportsA(sym).catch(() => ({ periods: [] })),
+      ]);
       rows = v.map(r => ({
         date: r.date, close: r.close,
         eps: r.pe ? r.close / r.pe : null,
         revps: r.ps ? r.close / r.ps : null,
         bps: r.pb ? r.close / r.pb : null,
       }));
-      periods = (await reportsA(sym).catch(() => ({ periods: [] }))).periods;
+      periods = rep.periods;
     } else {
       const repP = sym.kind === 'index' ? Promise.resolve({ ttm: [], periods: [] })
         : (sym.mkt === 'HK' ? reportsHK(sym) : reportsUS(sym, q).catch(e => {
@@ -1686,6 +1730,31 @@ const Live = (() => {
     };
 
     const fwd = [];
+    /**
+     * 上一个「完整财年」的实际 EPS / 营收：既做年度共识推算的增速基数，
+     * 也回传给上层做 PEG 的分母（见 app.js）。
+     */
+    const fyBase = (() => {
+      if (mixed) return null;                 // 单季/半年混排时求和会重复计，宁可退回 TTM
+      const need = quarterly ? 4 : 2;
+      const byFy = new Map();
+      list.forEach(p => {
+        const k = String(p.fyYear || '');
+        if (!k) return;
+        if (!byFy.has(k)) byFy.set(k, []);
+        byFy.get(k).push(p);
+      });
+      const keys = [...byFy.keys()].sort();
+      for (let i = keys.length - 1; i >= 0; i--) {
+        const arr = byFy.get(keys[i]);
+        if (arr.length < need) continue;
+        const eps = arr.reduce((s, p) => s + (p.eps || 0), 0);
+        const rev = arr.reduce((s, p) => s + (p.rev || 0), 0);
+        if (!(eps > 0)) continue;
+        return { year: +keys[i], eps, rev: rev > 0 ? rev : null };
+      }
+      return null;
+    })();
     if (fund) {
       /**
        * 缺失的共识不能直接乘：JS 里 null * k 等于 0，会把「没有共识」变成一根 0% 的柱子
@@ -1767,12 +1836,13 @@ const Live = (() => {
        * 于是表格整片空白。这里用「去年同期 × (1 + 年度共识隐含增速)」补出一到两期，
        * 同比就等于年度增速，来源标成「年度共识推算」——是推算就说清楚，不是不填。
        */
-      const gOf = (fy, ttm) => {
+      const gOf = (fy, base) => {
         const v = nz(conv(fy));
-        return (v != null && ttm > 0) ? Math.max(-0.9, Math.min(3, v / ttm - 1)) : null;
+        return (v != null && base > 0) ? Math.max(-0.9, Math.min(3, v / base - 1)) : null;
       };
-      const gEps = gOf(fund.fyEps, sumOf('eps'));
-      const gRev = gOf(fund.fyRev, sumOf('rev'));
+      // 基数优先级：TV 的上财年实际 EPS（与共识同一口径）> 东财财报算出的完整财年 > TTM
+      const gEps = gOf(fund.fyEps, (fund.epsFy > 0 ? fund.epsFy : (fyBase && fyBase.eps) || sumOf('eps')));
+      const gRev = gOf(fund.fyRev, (fyBase && fyBase.rev) || sumOf('rev'));
       for (let guard = 0; guard < 2 && fwd.length < 2; guard++) {
         if (gEps == null && gRev == null) break;
         p = nextPeriod(p, step);
@@ -1788,7 +1858,7 @@ const Live = (() => {
         });
       }
     }
-    return { list, fwd, quarterly, mixed, fye, cur: sc, step };
+    return { list, fwd, quarterly, mixed, fye, cur: sc, step, fyBase };
   }
 
   /* ---------------- 7. TradingView：一致预期 + 同业 ---------------- */
@@ -1803,6 +1873,7 @@ const Live = (() => {
     'revenue_forecast_fq', 'revenue_forecast_next_fq', 'revenue_forecast_next_fh',
     'total_revenue_fq',
     'float_shares_outstanding',
+    'earnings_per_share_diluted_fy',   // 上一个完整财年的实际 EPS：PEG 的增速基数
   ];
 
   async function tvScan(market, body, ms = 15000) {
@@ -1842,6 +1913,7 @@ const Live = (() => {
       fq: N(d[13]), nfq: N(d[14]), nfh: N(d[15]),
       fqRev: N(d[16]), nfqRev: N(d[17]), nfhRev: N(d[18]), revFq: N(d[19]),
       floatShares: N(d[20]),   // 自由流通股本（指数编制口径），主题估值用于流通市值加权
+      epsFy: N(d[21]),         // 上一完整财年 EPS（实际值）
       ticker: t,
     };
   }
@@ -1852,7 +1924,7 @@ const Live = (() => {
     const mk = TV_MARKET[sym.mkt];
     const cols = ['description', 'close', 'market_cap_basic', 'price_earnings_ttm', 'sector',
       'earnings_per_share_forecast_next_fy', 'earnings_per_share_diluted_ttm',
-      'revenue_forecast_next_fy', 'total_revenue'];
+      'revenue_forecast_next_fy', 'total_revenue', 'earnings_per_share_diluted_fy'];
     const want = { columns: cols, sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' }, range: [0, limit + 12] };
     let rows = [];
     let label = '';
@@ -1881,7 +1953,7 @@ const Live = (() => {
       list.push({
         tv: tvCode, name: nm, close: num(d[1]), mcap: num(d[2]), pe,
         sector: d[4] || null, isSelf: tvCode === fund.ticker,
-        fyEps: num(d[5]), epsT: num(d[6]), fyRev: num(d[7]), revT: num(d[8]),
+        fyEps: num(d[5]), epsT: num(d[6]), fyRev: num(d[7]), revT: num(d[8]), epsFy: num(d[9]),
       });
     });
     if (list.length < 5) return null;

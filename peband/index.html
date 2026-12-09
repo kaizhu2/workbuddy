@@ -4,8 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>估值带终端 · A股 / 港股 / 美股 PE·PB·PS Band（实时）</title>
-<link rel="stylesheet" href="style.css?v=20261208j">
+<link rel="stylesheet" href="style.css?v=20261208k">
 <link rel="stylesheet" href="../common.css">
+<!-- 数据源预连接：首屏要同时打 5 个域，提前做完 DNS + TLS 能省掉每路 100~300ms -->
+<link rel="preconnect" href="https://qt.gtimg.cn" crossorigin>
+<link rel="preconnect" href="https://web.ifzq.gtimg.cn" crossorigin>
+<link rel="preconnect" href="https://datacenter-web.eastmoney.com" crossorigin>
+<link rel="preconnect" href="https://push2his.eastmoney.com" crossorigin>
+<link rel="preconnect" href="https://reportapi.eastmoney.com" crossorigin>
+<link rel="preconnect" href="https://scanner.tradingview.com" crossorigin>
+<link rel="dns-prefetch" href="//push2his.eastmoney.com">
+<link rel="dns-prefetch" href="//scanner.tradingview.com">
 </head>
 <body>
 <header>
@@ -109,7 +118,6 @@
           <label class="switch" title="显示历史估值均值 ±1 倍标准差区间">
             <input type="checkbox" id="sigmaToggle"><span class="track"></span><span class="stxt">±1σ 区间</span>
           </label>
-          <button class="zoom-btn" data-chart="bandChart" title="放大查看">⤢</button>
         </div>
       </div>
       <div id="bandChart" class="chart"></div>
@@ -121,7 +129,6 @@
           <h3 id="epsTitle">季度 EPS 同比增速</h3>
           <div class="legend" id="epsLegend">红涨绿跌；浅色虚线边框为一致预期</div>
         </div>
-        <button class="zoom-btn" data-chart="epsChart" title="放大查看">⤢</button>
       </div>
       <div id="epsChart" class="chart short"></div>
       <div class="fwd-table" id="epsFwd"></div>
@@ -133,7 +140,6 @@
           <h3 id="revTitle">季度营收同比增速</h3>
           <div class="legend" id="revLegend">红涨绿跌；浅色虚线边框为一致预期</div>
         </div>
-        <button class="zoom-btn" data-chart="revChart" title="放大查看">⤢</button>
       </div>
       <div id="revChart" class="chart short"></div>
       <div class="fwd-table" id="revFwd"></div>
@@ -146,7 +152,6 @@
           <h3 id="revisionTitle">分析师预期修正</h3>
           <div class="legend" id="revisionLegend">正在加载分析师一致预期数据…</div>
         </div>
-        <button class="zoom-btn" data-chart="revConsChart" title="放大查看">⤢</button>
       </div>
       <div class="rev-summary" id="revSummary"></div>
       <div id="revConsChart" class="chart short"></div>
@@ -182,7 +187,6 @@
           <h3 id="frTitle">海外投行评级与目标价 · 美股</h3>
           <div class="legend" id="frLegend">华尔街机构的评级行动与目标价调整</div>
         </div>
-        <button class="zoom-btn" data-chart="frChart" title="放大查看">⤢</button>
       </div>
       <div class="rev-summary" id="frSummary"></div>
       <div id="frChart" class="chart short"></div>
@@ -407,7 +411,6 @@
         <div class="legend" id="themeBandLegend"></div>
       </div>
       <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-        <button class="zoom-btn" data-chart="themeChart" title="放大查看">⤢</button>
         <label class="switch" title="在估值带上叠加「先归一化再按权重加权的股价走势」（右轴，起点=100）">
           <input type="checkbox" id="themePxToggle"><span class="track"></span><span class="stxt">加权股价</span>
         </label>
@@ -589,10 +592,10 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261208j"></script>
-<script src="app.js?v=20261208j"></script>
-<script src="theme.js?v=20261208j"></script>
-<script src="features.js?v=20261208j"></script>
+<script src="live.js?v=20261208k"></script>
+<script src="app.js?v=20261208k"></script>
+<script src="theme.js?v=20261208k"></script>
+<script src="features.js?v=20261208k"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>
