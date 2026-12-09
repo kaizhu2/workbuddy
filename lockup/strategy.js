@@ -25,7 +25,7 @@ async function boot() {
   renderStrats();
   renderUpcoming();
   $("#hdmeta").innerHTML = `回测区间 ${D.meta?.period || "—"}<br>样本 A ${D.meta?.samples?.a || 0} · 港 ${D.meta?.samples?.hk || 0} · 美 ${D.meta?.samples?.us || 0}`;
-  $("btnUpdate").addEventListener("click", update);
+  $("#btnUpdate").addEventListener("click", update);
 }
 
 async function update() {

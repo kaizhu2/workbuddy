@@ -1,0 +1,176 @@
+name: full-project-update
+
+# 每天北京时间 03:24（UTC 19:24 前一日）统一更新整个项目的全部数据：
+#   stock / macro / crowding / option / lockup 解禁日历 / lockup 个股数据(A·HK·US+债券+公司行动)
+#   / 解禁策略回测(含 strategy-data.json) / technical 评分台账 / hkconnect / peband 外资评级
+#   / 13F 持仓 / 基金季报重仓 / announcement 公告增量。
+# 单个生成器失败不影响其他；最后统一 rebase + 重试推送。
+# 也可用 token 在 Actions 页面手动触发（workflow_dispatch）。
+on:
+  schedule:
+    - cron: "24 19 * * *"   # 北京 03:24，错开整点避免 GitHub 调度高峰丢弃
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: full-project-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.FULL_UPDATE_TOKEN || github.token }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install system deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+
+      - name: Install Python deps
+        run: pip install --quiet requests pandas "numpy<2" akshare pymupdf pynacl openpyxl beautifulsoup4
+
+      # 招股书原文 / 公告 feed 缓存跨次复用，避免每日重复下载
+      - name: Restore caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            lockup/tools/cache/us_pros
+            announcement/data/feed.jsonl.gz
+            announcement/data/cache
+          key: fullupdate-${{ github.run_id }}
+          restore-keys: |
+            fullupdate-
+            us-pros-
+            annfeed-
+
+      # ---------- 各生成器独立执行，单个失败不影响其他 ----------
+      - name: stock · 多空配对数据
+        continue-on-error: true
+        run: node stock/tools/build_live.js
+
+      - name: macro · 宏观快照
+        continue-on-error: true
+        run: python macro/scripts/fetch_data.py --out macro/data.json
+
+      - name: crowding · 板块拥挤度
+        continue-on-error: true
+        run: python crowding/fetch_data.py
+
+      - name: option · 期权异动雷达
+        continue-on-error: true
+        run: python option/scripts/update.py || true
+
+      - name: lockup · 解禁日历 (总览)
+        continue-on-error: true
+        run: python lockup/tools/fetch_lockup.py --outdir lockup/data
+
+      - name: lockup · 个股解禁数据 (A/HK/US + 债券 + 公司行动)
+        continue-on-error: true
+        working-directory: lockup/tools
+        run: python update_stock_data.py
+
+      - name: "lockup · 解禁策略回测 (phase 1: events + klines)"
+        continue-on-error: true
+        working-directory: lockup/tools
+        run: python backtest.py
+
+      - name: "lockup · 解禁策略回测 (phase 2: strategy-data.json)"
+        continue-on-error: true
+        working-directory: lockup/tools
+        run: python compute_strategy.py --outdir ../../lockup/data
+
+      - name: technical · 股票池 (HKEX)
+        continue-on-error: true
+        run: python3 technical/tools/pool_hkex.py || true
+
+      - name: technical · 评分
+        continue-on-error: true
+        run: node technical/tools/build_scores.js
+
+      - name: technical · v2 模型评分快照
+        continue-on-error: true
+        run: python3 technical/tools/inject_scores_v2.py
+
+      - name: technical · 实盘台账
+        continue-on-error: true
+        run: node technical/tools/build_ledger.js
+
+      - name: hkconnect · 港股通/沽空/淡仓抓取
+        continue-on-error: true
+        working-directory: lockup/hkconnect
+        run: python3 tools/fetch_data.py all
+
+      - name: hkconnect · 重建序列/板块
+        continue-on-error: true
+        working-directory: lockup/hkconnect
+        run: python3 tools/build_data.py
+
+      - name: hkconnect · 策略/回测/台账
+        continue-on-error: true
+        working-directory: lockup/hkconnect
+        run: python3 tools/analysis.py
+
+      - name: peband · 外资行评级/目标价
+        continue-on-error: true
+        run: python3 peband/tools/fetch_foreign_ratings.py
+
+      - name: 13F · 机构持仓更新
+        continue-on-error: true
+        run: python 13F/pipeline/update_13f.py
+
+      - name: jijin · 基金季报重仓更新
+        continue-on-error: true
+        run: python jijinzhongcang/pipeline/update_jijin.py
+
+      - name: announcement · 公告 universe + US/A 增量
+        continue-on-error: true
+        working-directory: announcement
+        run: |
+          python build_data.py universe
+          python build_data.py update --market US --days 10
+          python build_data.py update --market A --days 10
+
+      - name: announcement · 港股全市场逐日 + DI
+        continue-on-error: true
+        working-directory: announcement
+        run: |
+          python fetch_hk_day.py 10 --fast
+          python build_data.py merge-shard --file data/hk_day.jsonl
+          python fetch_hk_di_inc.py 10 || echo "DI 抓取部分失败，继续"
+          python build_data.py merge-shard --file data/hk_di.jsonl
+
+      - name: announcement · 摘要 + 归类 + 打包
+        continue-on-error: true
+        working-directory: announcement
+        run: |
+          python enrich.py --days 14 --limit 1800 || echo "摘要生成部分失败，继续"
+          python reclassify.py
+          python build_data.py pack
+
+      - name: Commit and push
+        run: |
+          git config user.name "full-update-bot"
+          git config user.email "full-update-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "无增量，跳过提交"
+          else
+            git commit -m "data: full project update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            # 其他 workflow 可能同时提交，先 rebase 再推，失败重试一次
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi

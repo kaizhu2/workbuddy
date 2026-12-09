@@ -33,6 +33,13 @@ nav a.on{background:var(--ink);color:#fff;font-weight:600}
   font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0 16px;white-space:nowrap}
 .btn:hover{background:#2a323a}
 .btn:disabled{opacity:.5;cursor:wait}
+/* 统一的「更新」按钮：蓝底（与 common.css 一致，供 strategy.html 独立引用） */
+.btn-update{height:34px;border:0;border-radius:8px;background:var(--blue);color:#fff;
+  font:inherit;font-size:13px;font-weight:600;letter-spacing:.2px;cursor:pointer;padding:0 16px;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  transition:background .15s,box-shadow .15s}
+.btn-update:hover{background:#24506f;box-shadow:0 2px 8px rgba(43,95,138,.24)}
+.btn-update:disabled{opacity:.6;cursor:wait;box-shadow:none}
 
 /* hero */
 .hero{padding:34px 0 8px}
