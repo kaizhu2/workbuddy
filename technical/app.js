@@ -109,7 +109,10 @@
 
     var t0 = performance.now();
 
+    // 先给评分区一个占位（V2 没加载完时显示纯文字，加载完后显示快照因子）
+    $("scores").innerHTML = '<div class="small" style="color:var(--dim)">⟳ 正在加载评分快照…</div>';
     loadV2().then(function () {
+      renderScoresSnapshot(code, "loading");
     return D.load(q, function (n) {
       loading(true, "正在拉取 <b>" + code + "</b> 日线 … 已获取 <b>" + n + "</b> 根");
     })
@@ -158,6 +161,7 @@
         ovRemove(code);
         if ($("welcome")) $("welcome").classList.remove("hidden");
         setErr("加载失败：" + (e && e.message ? e.message : e) + "。请检查代码是否正确，或稍后重试。");
+        renderScoresSnapshot(code, "fail");
         renderOverview();
         console.error(e);
       })
@@ -167,6 +171,7 @@
       busy = false; $("go").disabled = false;
       ovRemove(code);
       setErr("加载失败：" + (e && e.message ? e.message : e));
+      renderScoresSnapshot(code, "fail");
       console.error(e);
     });
   }
@@ -275,6 +280,37 @@
         '<div class="v" style="color:' + col + '">' + (has ? (x.score > 0 ? "+" : "") + x.score.toFixed(2) : "—") + "</div>" +
         "</div>";
     }).join("");
+  }
+
+  // 行情未就绪/加载失败时的兜底：用 scores.json 的 f_detail 显示离线因子分，
+  // 技术信号标「待行情」。保证「当前指标评分」区块永不空白。
+  var SNAP_W = [
+    ["量价 — 量价背离（20日）", "量价", 16.0, "VP — Price-volume divergence (20D)"],
+    ["横截面 — 风格轮动动量", "横截面", 14.4, "CS — Style rotation momentum"],
+    ["量价 — 放量强度（20日）", "量价", 14.1, "VP — Volume surge (20D)"],
+    ["横截面 — 板块动量（20日）", "横截面", 10.9, "CS — Sector momentum (20D)"],
+    ["横截面 — 市值因子（市值分位）", "横截面", 3.9, "CS — Size factor (cap percentile)"],
+    ["量价 — 收盘位置（20日）", "量价", 3.6, "VP — Close location value (20D)"],
+    ["量价 — Amihud 非流动性（20日）", "量价", 1.1, "VP — Amihud illiquidity（20D）"]
+  ];
+  function renderScoresSnapshot(code, stage) {
+    var fd = (V2.detail && V2.detail[code]) || null;
+    var head = '<div class="small" style="color:var(--dim);margin-bottom:6px">' +
+      (stage === "loading" ? "⟳ 正在拉取行情并实时计算技术信号…（下方先显示离线快照因子）"
+        : "⚠ 行情暂不可用，下方为训练快照的离线因子分；技术信号待行情恢复后实时计算") + "</div>";
+    var rows = SNAP_W.map(function (w) {
+      var name = w[0], cat = w[1], wp = w[2], raw = w[3];
+      var v = fd && typeof fd[raw] === "number" ? fd[raw] : null;
+      var col = v == null ? "#6b7580" : v > 0.15 ? C.up : v < -0.15 ? C.down : "#6b7580";
+      var wpx = v == null ? 0 : Math.min(1, Math.abs(v)) * 50;
+      var left = v == null || v >= 0 ? 50 : 50 - wpx;
+      return '<div class="srow">' +
+        '<div class="n">' + name + "<small>" + cat + " · 权重 " + wp + "% · <span style=\"color:var(--gold)\">快照</span></small></div>" +
+        '<div class="b"><i style="left:' + left + "%;width:" + wpx + "%;background:" + (v == null ? "transparent" : col) + '"></i></div>' +
+        '<div class="v" style="color:' + col + '">' + (v == null ? "—" : (v > 0 ? "+" : "") + v.toFixed(2)) + "</div>" +
+        "</div>";
+    }).join("");
+    $("scores").innerHTML = head + rows;
   }
 
   // ------------------------------------------------------------------ chip text

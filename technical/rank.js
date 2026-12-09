@@ -22,8 +22,10 @@
     sort: "comp_v2",
     dir: -1,
     filter: "all",
+    gics: "all",
     mvFloor: 300,
-    stale: null
+    stale: null,
+    gicsMap: {}
   };
 
   var KEY = "hktech.rank.v1";
@@ -34,6 +36,7 @@
     { k: "_rk", t: "#" },
     { k: "code", t: "代码" },
     { k: "name", t: "名称" },
+    { k: "_gics", t: "GICS<br><span style='font-weight:400'>一级行业</span>" },
     { k: "comp_v2", t: "综合评分", s: true, num: true },
     { k: "sharpe_hold", t: "做多<br>Sharpe", s: true, num: true },
     { k: "sharpe_ls_hold", t: "多空<br>Sharpe", s: true, num: true },
@@ -50,6 +53,7 @@
 
   // ------------------------------------------------------------------ 排序值
   function val(r, k) {
+    if (k === "_gics") return S.gicsMap[r.code] || r._gics || "其他";
     if (k === "state") {                       // 状态由新评分决定，按强弱给分
       var m = { "多头": 2, "偏多": 1, "中性": 0, "偏空": -1, "空头": -2 };
       var st = stateOf(r);
@@ -82,6 +86,10 @@
   // ------------------------------------------------------------------ 筛选
   function passes(r) {
     if (N(r.mv) && r.mv < S.mvFloor) return false;
+    if (S.gics && S.gics !== "all") {
+      var g = S.gicsMap[r.code] || r._gics || "其他";
+      if (g !== S.gics) return false;
+    }
     var f = S.filter;
     if (f === "all") return true;
     if (f === "buy") return isBull(r);
@@ -324,6 +332,7 @@
         '<td class="cd">' + r.code +
           '<a class="rd" href="./index.html?c=' + r.code + '" title="在实时分析页重算这只" onclick="event.stopPropagation()">↗</a></td>' +
         '<td class="nm" title="' + (r.name || "") + '">' + (r.name || "—") + "</td>" +
+        '<td class="gics-cell">' + (S.gicsMap[r.code] || r._gics || "—") + "</td>" +
         '<td class="num comp v2cell ' + cls(r.comp_v2) + '" title="' + factorTip(r) + '">' + bar2 +
           (N(r.comp_v2) ? (r.comp_v2 > 0 ? "+" : "") + r.comp_v2.toFixed(2) : "—") + "</td>" +
         '<td class="num ' + cls(r.sharpe_hold) + '">' + fmt(r.sharpe_hold, 2) + "</td>" +
@@ -360,6 +369,7 @@
       if (b.dataset.sort) b.classList.toggle("on", b.dataset.sort === S.sort);
       if (b.dataset.filter) b.classList.toggle("on", b.dataset.filter === S.filter);
       if (b.dataset.mvf) b.classList.toggle("on", +b.dataset.mvf === S.mvFloor);
+      if (b.dataset.gics) b.classList.toggle("on", b.dataset.gics === S.gics);
     });
   }
 
@@ -376,7 +386,7 @@
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        sort: S.sort, dir: S.dir, filter: S.filter, mvFloor: S.mvFloor
+        sort: S.sort, dir: S.dir, filter: S.filter, gics: S.gics, mvFloor: S.mvFloor
       }));
     } catch (e) { /* 忽略 */ }
   }
@@ -390,7 +400,34 @@
       if (st.dir) S.dir = st.dir;
       if (st.filter) S.filter = st.filter;
       if (st.mvFloor) S.mvFloor = st.mvFloor;
+      if (st.gics) S.gics = st.gics;
     } catch (e) { /* 忽略 */ }
+  }
+
+  // 生成 GICS 一级行业筛选按钮（按当前样本内的行业动态列出）
+  function buildGicsBar() {
+    var box = $("gicsrow");
+    if (!box) return;
+    var counts = {};
+    S.rows.forEach(function (r) {
+      var g = S.gicsMap[r.code] || "其他";
+      counts[g] = (counts[g] || 0) + 1;
+    });
+    var order = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+    var html = '<span class="lab">GICS 行业</span>' +
+      '<button class="tab gics" data-gics="all">全部</button>' +
+      order.map(function (g) {
+        return '<button class="tab gics" data-gics="' + g + '">' + g +
+          ' <span style="opacity:.6;font-size:10.5px">' + counts[g] + '</span></button>';
+      }).join("");
+    box.innerHTML = html;
+    // 重新绑定新生成的按钮
+    Array.prototype.forEach.call(box.querySelectorAll(".tab.gics"), function (b) {
+      b.onclick = function () {
+        S.gics = b.dataset.gics;
+        save(); renderAll();
+      };
+    });
   }
 
   // ------------------------------------------------------------------ 载入
@@ -398,14 +435,20 @@
 
   function loadData() {
     setStatus("正在读取 scores.json …");
-    return fetch("scores.json", { cache: "no-cache" })
-      .then(function (r) {
+    var gicsP = fetch("gics_sector.json", { cache: "no-cache" })
+      .then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; });
+    return Promise.all([fetch("scores.json", { cache: "no-cache" }), gicsP])
+      .then(function (res) {
+        var r = res[0];
         if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
+        return r.json().then(function (d) { return { d: d, gics: res[1] }; });
       })
-      .then(function (d) {
+      .then(function (o) {
+        var d = o.d;
         if (!d || !d.rows || !d.rows.length) throw new Error("scores.json 为空");
+        S.gicsMap = o.gics || {};
         S.rows = d.rows;
+        buildGicsBar();
         S.meta = d;
         S.stale = null;
         $("meta").innerHTML = "<b>" + d.n + "</b> 只 · 行情至 <b>" + (d.asof || "—") +
@@ -439,6 +482,8 @@
         S.filter = b.dataset.filter;
       } else if (b.dataset.mvf) {
         S.mvFloor = +b.dataset.mvf;
+      } else if (b.dataset.gics) {
+        S.gics = b.dataset.gics;
       }
       save();
       renderAll();
