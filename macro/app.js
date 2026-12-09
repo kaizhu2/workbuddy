@@ -2622,7 +2622,7 @@
   }
 
   /* ---------- 日历 ---------- */
-  const CAL = { region: 'all', sort: 'date' };
+  const CAL = { region: 'all', sort: 'date', fresh: null };
 
   function calStats(cal) {
     const evs = (cal && cal.events) || [];
@@ -2654,12 +2654,17 @@
       : r === '指数' ? '<span class="tag" style="background:rgba(60,90,160,.13);color:#3a5aa0">指数</span>'
         : '<span class="tag">美国</span>';
 
+  // 环比/同比单元格：g = {v, u}，u: '%' | 'pp' | '万'
+  function gfCell(g, dec) {
+    if (!g || !isNum(g.v)) return '<span class="mut">—</span>';
+    const txt = g.u === '%' ? sign(g.v) + nf(g.v, dec === undefined ? 2 : dec) + '%'
+      : g.u === '万' ? sign(g.v) + nf(g.v, 2) + '万'
+        : sign(g.v) + nf(g.v, 2) + 'pp';
+    return '<b class="' + cls(g.v) + '">' + txt + '</b>';
+  }
+
   function calRow(e) {
-    const gf = (g, dec) => {
-      if (!g || !isNum(g.v)) return '<span class="mut">—</span>';
-      const txt = g.u === '%' ? sign(g.v) + nf(g.v, dec === undefined ? 2 : dec) + '%' : sign(g.v) + nf(g.v, 2) + 'pp';
-      return '<b class="' + cls(g.u === '%' ? g.v : g.v) + '">' + txt + '</b>';
-    };
+    const gf = (g, dec) => gfCell(g, dec);
     const v1 = (v, dec) => (isNum(v) ? nf(v, dec === undefined ? 2 : dec) : '<span class="mut">—</span>');
     // 指数调整 / 生效等「日程型」事件没有上期、预测、公布值，数值列统一占位
     const sched = !isNum(e.former) && !isNum(e.fcst) && /调整|生效|检讨|再平衡/.test(e.title || '');
@@ -2839,8 +2844,33 @@
   }
 
   function sPts(key, src) {
-    const o = (src === 'cn' ? (S.data.cn || {}).ind : S.data.ind || {})[key];
-    return (o && o.pts) || [];
+    let pts = ((((src === 'cn' ? (S.data.cn || {}).ind : S.data.ind || {})[key]) || {}).pts) || [];
+    pts = pts.slice();
+    // 合并「刷新日历」实时抓到的已公布读数（快照滞后时补最新月份）
+    if (CAL.fresh && CAL.fresh[key]) {
+      const have = {};
+      pts.forEach((p) => { have[p[0]] = 1; });
+      CAL.fresh[key].forEach((p) => { if (!have[p[0]]) pts.push(p); });
+      pts.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    }
+    return pts;
+  }
+  // 实时抓取已公布的中文宏观数据（EastMoney datacenter，CORS 开放）
+  // CPI: NATIONAL_SAME=同比 / NATIONAL_SEQUENTIAL=环比; PPI: BASE_SAME=同比; PMI: MAKE/NMAKE_INDEX
+  async function fetchFreshCN() {
+    const get = async (rep) => {
+      const r = await fetch('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=' + rep +
+        '&columns=ALL&pageSize=26&sortColumns=REPORT_DATE&sortTypes=-1&pageNumber=1', { cache: 'no-store' });
+      const j = await r.json();
+      return (j.success && j.result && j.result.data) || [];
+    };
+    const f = {};
+    const mv = (arr, k) => arr.map((d) => [d.REPORT_DATE.slice(0, 10), d[k]]).filter((x) => isNum(x[1]));
+    try { const cpi = await get('RPT_ECONOMY_CPI'); f.CN_CPI_YOY = mv(cpi, 'NATIONAL_SAME'); f.CN_CPI_MOM = mv(cpi, 'NATIONAL_SEQUENTIAL'); } catch (e) { /* 离线时忽略 */ }
+    try { f.CN_PPI_YOY = mv(await get('RPT_ECONOMY_PPI'), 'BASE_SAME'); } catch (e) {}
+    try { const pmi = await get('RPT_ECONOMY_PMI'); f.CN_PMI_MFG = mv(pmi, 'MAKE_INDEX'); f.CN_PMI_NMFG = mv(pmi, 'NMAKE_INDEX'); } catch (e) {}
+    CAL.fresh = Object.keys(f).length ? f : null;
+    return CAL.fresh ? Object.keys(CAL.fresh).length : 0;
   }
   function mVal(pts, y, m) {
     const pre = y + '-' + p2c(m);
@@ -2873,13 +2903,13 @@
     const dm = M === 1 ? 12 : M - 1, dmy = M === 1 ? Y - 1 : Y;      // 月度数据月份 = 上月
     const pm = dm === 1 ? 12 : dm - 1, pmy = dm === 1 ? dmy - 1 : dmy;
     if (title.indexOf('中国') === 0) {
-      if (title.indexOf('官方制造业PMI') >= 0) return [mVal(sPts('CN_PMI_MFG', 'cn'), Y, M), mVal(sPts('CN_PMI_MFG', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1)];
-      if (title.indexOf('非制造业PMI') >= 0) return [mVal(sPts('CN_PMI_NMFG', 'cn'), Y, M), mVal(sPts('CN_PMI_NMFG', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1)];
-      if (title.indexOf('CPI同比') >= 0) return [mVal(sPts('CN_CPI_YOY', 'cn'), dmy, dm), mVal(sPts('CN_CPI_YOY', 'cn'), pmy, pm)];
+      if (title.indexOf('官方制造业PMI') >= 0) { const a = mVal(sPts('CN_PMI_MFG', 'cn'), Y, M), b = mVal(sPts('CN_PMI_MFG', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
+      if (title.indexOf('非制造业PMI') >= 0) { const a = mVal(sPts('CN_PMI_NMFG', 'cn'), Y, M), b = mVal(sPts('CN_PMI_NMFG', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
+      if (title.indexOf('CPI同比') >= 0) return [mVal(sPts('CN_CPI_YOY', 'cn'), dmy, dm), mVal(sPts('CN_CPI_YOY', 'cn'), pmy, pm), mVal(sPts('CN_CPI_MOM', 'cn'), dmy, dm), '%'];
       if (title.indexOf('PPI同比') >= 0) return [mVal(sPts('CN_PPI_YOY', 'cn'), dmy, dm), mVal(sPts('CN_PPI_YOY', 'cn'), pmy, pm)];
-      if (title.indexOf('M2同比') >= 0) return [mVal(sPts('CN_M2_YOY', 'cn'), dmy, dm), mVal(sPts('CN_M2_YOY', 'cn'), pmy, pm)];
-      if (title.indexOf('工业增加值') >= 0) return [mVal(sPts('CN_IP_YOY', 'cn'), dmy, dm), mVal(sPts('CN_IP_YOY', 'cn'), pmy, pm)];
-      if (title.indexOf('社会消费品') >= 0) return [mVal(sPts('CN_RETAIL_YOY', 'cn'), dmy, dm), mVal(sPts('CN_RETAIL_YOY', 'cn'), pmy, pm)];
+      if (title.indexOf('M2同比') >= 0) { const a = mVal(sPts('CN_M2_YOY', 'cn'), dmy, dm), b = mVal(sPts('CN_M2_YOY', 'cn'), pmy, pm); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
+      if (title.indexOf('工业增加值') >= 0) { const a = mVal(sPts('CN_IP_YOY', 'cn'), dmy, dm), b = mVal(sPts('CN_IP_YOY', 'cn'), pmy, pm); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
+      if (title.indexOf('社会消费品') >= 0) { const a = mVal(sPts('CN_RETAIL_YOY', 'cn'), dmy, dm), b = mVal(sPts('CN_RETAIL_YOY', 'cn'), pmy, pm); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
       if (title.indexOf('GDP') >= 0) {
         const qm = { '一季度': 3, '二季度': 6, '三季度': 9, '四季度': 12 }[(title.match(/季度/) || [''])[0] || ''] || null;
         const qy = +(title.match(/(\d{4})年/) || [0, Y])[1];
@@ -2887,25 +2917,25 @@
         const pq = qm === 3 ? 12 : qm - 3, pqy = qm === 3 ? qy - 1 : qy;
         return [mVal(sPts('CN_GDP_YOY', 'cn'), qy, qm), mVal(sPts('CN_GDP_YOY', 'cn'), pqy, pq)];
       }
-      if (title.indexOf('LPR') >= 0) return [mVal(sPts('CN_LPR1Y', 'cn'), Y, M), mVal(sPts('CN_LPR1Y', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1)];
-      return [null, null];  // 社融/贷款(流量)/财新/出口等无对应序列
+      if (title.indexOf('LPR') >= 0) { const a = mVal(sPts('CN_LPR1Y', 'cn'), Y, M), b = mVal(sPts('CN_LPR1Y', 'cn'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
+      return [null, null, null, null];  // 社融/贷款(流量)/财新/出口/ISM/JOLTS/EIA/FOMC 等无对应序列
     }
-    if (title.indexOf('非农') >= 0) { const p = sPts('PAYEMS'); return [rv2((diffAt(p, dmy, dm) || 0) / 10), rv2((diffAt(p, pmy, pm) || 0) / 10)]; }
-    if (title.indexOf('失业率') >= 0) return [mVal(sPts('UNRATE'), dmy, dm), mVal(sPts('UNRATE'), pmy, pm)];
+    if (title.indexOf('非农') >= 0) { const p = sPts('PAYEMS'); const a = rv2((diffAt(p, dmy, dm) || 0) / 10), b = rv2((diffAt(p, pmy, pm) || 0) / 10); return [a, b, isNum(a) && isNum(b) ? rv2(a - b) : null, '万']; }
+    if (title.indexOf('失业率') >= 0) { const a = mVal(sPts('UNRATE'), dmy, dm), b = mVal(sPts('UNRATE'), pmy, pm); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
     if (title.indexOf('初请') >= 0) {
       const p = sPts('ICSA');
       const c = lastLEQ(p, ymdLocal(new Date(rel.getTime() - 5 * 864e5)));
       const f = lastLEQ(p, ymdLocal(new Date(rel.getTime() - 12 * 864e5)));
-      return [(c || 0) / 1e4, (f || 0) / 1e4];
+      return [(c || 0) / 1e4, (f || 0) / 1e4, isNum(c) && isNum(f) ? rv2((c - f) / 1e4) : null, '万'];
     }
-    if (title.indexOf('核心CPI') >= 0) return [rv2(yoyAt(sPts('CPILFESL'), dmy, dm)), rv2(yoyAt(sPts('CPILFESL'), pmy, pm))];
-    if (title.indexOf('CPI同比') >= 0) return [rv2(yoyAt(sPts('CPIAUCSL'), dmy, dm)), rv2(yoyAt(sPts('CPIAUCSL'), pmy, pm))];
-    if (title.indexOf('PPI同比') >= 0) return [rv2(yoyAt(sPts('PPIFIS'), dmy, dm)), rv2(yoyAt(sPts('PPIFIS'), pmy, pm))];
-    if (title.indexOf('核心PCE') >= 0) return [rv2(yoyAt(sPts('PCEPILFE'), dmy, dm)), rv2(yoyAt(sPts('PCEPILFE'), pmy, pm))];
-    if (title.indexOf('PCE物价') >= 0) return [rv2(yoyAt(sPts('PCEPI'), dmy, dm)), rv2(yoyAt(sPts('PCEPI'), pmy, pm))];
-    if (title.indexOf('零售') >= 0) return [rv2(momAt(sPts('RSAFS'), dmy, dm)), rv2(momAt(sPts('RSAFS'), pmy, pm))];
-    if (title.indexOf('密歇根') >= 0) return [mVal(sPts('UMCSENT'), Y, M), mVal(sPts('UMCSENT'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1)];
-    return [null, null];  // ISM/JOLTS/EIA/FOMC 无对应序列
+    if (title.indexOf('核心CPI') >= 0) return [rv2(yoyAt(sPts('CPILFESL'), dmy, dm)), rv2(yoyAt(sPts('CPILFESL'), pmy, pm)), rv2(momAt(sPts('CPILFESL'), dmy, dm)), '%'];
+    if (title.indexOf('CPI同比') >= 0) return [rv2(yoyAt(sPts('CPIAUCSL'), dmy, dm)), rv2(yoyAt(sPts('CPIAUCSL'), pmy, pm)), rv2(momAt(sPts('CPIAUCSL'), dmy, dm)), '%'];
+    if (title.indexOf('PPI同比') >= 0) return [rv2(yoyAt(sPts('PPIFIS'), dmy, dm)), rv2(yoyAt(sPts('PPIFIS'), pmy, pm)), rv2(momAt(sPts('PPIFIS'), dmy, dm)), '%'];
+    if (title.indexOf('核心PCE') >= 0) return [rv2(yoyAt(sPts('PCEPILFE'), dmy, dm)), rv2(yoyAt(sPts('PCEPILFE'), pmy, pm)), rv2(momAt(sPts('PCEPILFE'), dmy, dm)), '%'];
+    if (title.indexOf('PCE物价') >= 0) return [rv2(yoyAt(sPts('PCEPI'), dmy, dm)), rv2(yoyAt(sPts('PCEPI'), pmy, pm)), rv2(momAt(sPts('PCEPI'), dmy, dm)), '%'];
+    if (title.indexOf('零售') >= 0) { const a = rv2(momAt(sPts('RSAFS'), dmy, dm)), b = rv2(momAt(sPts('RSAFS'), pmy, pm)); return [a, b, a, '%', rv2(yoyAt(sPts('RSAFS'), dmy, dm))]; }
+    if (title.indexOf('密歇根') >= 0) { const a = mVal(sPts('UMCSENT'), Y, M), b = mVal(sPts('UMCSENT'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp', rv2(yoyAt(sPts('UMCSENT'), Y, M))]; }
+    return [null, null, null, null];  // ISM/JOLTS/EIA/FOMC 无对应序列
   }
 
   function ruledCal(startS, endS, withPub) {
@@ -2913,9 +2943,16 @@
     const add = (t, region, star, title, note, dedup, vals) => {
       const ds = ymdLocal(t);
       if (ds < startS || ds > endS) return;
+      // vals = [cur(数据期值), prev(上期), mom(环比), momU('%'|'pp'|'万'), yoy(可选，缺省同比类标题取 cur)]
+      const mom = vals && isNum(vals[2]) ? { v: vals[2], u: vals[3] || 'pp' } : null;
+      const yoy = vals && isNum(vals[4]) ? { v: vals[4], u: '%' }
+        : (vals && isNum(vals[0]) && /同比|年率/.test(title)) ? { v: vals[0], u: '%' } : null;
+      // 发布时间已过且数据可得（含实时抓取）→ 也显示公布值（事件恰在今天/快照滞后时仍能更新）
+      const passed = t.getTime() <= Date.now();
       out.push({ date: ds, time: p2c(t.getHours()) + ':' + p2c(t.getMinutes()),
         region, star, title, former: rv2(vals ? vals[1] : null),
-        pub: withPub ? rv2(vals ? vals[0] : null) : null, rule: true, note, dedup });
+        pub: (withPub || passed) && vals && isNum(vals[0]) ? rv2(vals[0]) : null,
+        mom, yoy, rule: true, note, dedup });
     };
     const sy = +startS.slice(0, 4), sm = +startS.slice(5, 7);
     const ey = +endS.slice(0, 4), em = +endS.slice(5, 7);
@@ -3067,11 +3104,13 @@
       '<td class="mut" style="white-space:nowrap">' + '★'.repeat(e.star) + '<span class="mut">' + '☆'.repeat(3 - e.star) + '</span></td>' +
       '<td class="num">' + v1(e.former) + '</td>' +
       '<td class="num"><b>' + v1(e.pub) + '</b></td>' +
+      '<td class="num">' + gfCell(e.mom) + '</td>' +
+      '<td class="num">' + gfCell(e.yoy) + '</td>' +
       '<td class="mut" style="font-size:11.5px">' + (isNum(e.pub) ? '' :
         (/调整|生效|检讨|再平衡/.test(e.title || '') ? '日程事件' : '序列未覆盖')) + '</td></tr>';
     $('#calPastTable').innerHTML = '<thead><tr><th>时间</th><th>地区</th><th>事件</th><th>重要</th>' +
-      '<th class="num">上期</th><th class="num">公布</th><th>备注</th></tr></thead><tbody>' +
-      (plist.length ? plist.map(prow).join('') : '<tr><td colspan="7" class="mut" style="padding:20px">暂无</td></tr>') +
+      '<th class="num">上期</th><th class="num">公布</th><th class="num">环比</th><th class="num">同比</th><th>备注</th></tr></thead><tbody>' +
+      (plist.length ? plist.map(prow).join('') : '<tr><td colspan="9" class="mut" style="padding:20px">暂无</td></tr>') +
       '</tbody>';
     renderIdxTable(today);
   }
@@ -3137,11 +3176,14 @@
       const btn = $('#calRefresh'); btn.classList.add('spin'); btn.disabled = true;
       try {
         const before = S.data && S.data.calendar && S.data.calendar.updated;
-        try { await loadData(true); } catch (e) { /* 快照拉取失败时仍本地重算 */ }
-        renderCalendar();  // 只重渲染日历页（规则事件按今天实时推算）
+        const [snapOk, freshN] = await Promise.all([
+          loadData(true).then(() => true).catch(() => false),   // 快照（其他页面数据）
+          fetchFreshCN()                                        // 实时已公布读数（CPI/PPI/PMI，含环比）
+        ]);
+        renderCalendar();  // 只重渲染日历页（规则事件按今天实时推算 + 实时公布值）
         const after = S.data && S.data.calendar && S.data.calendar.updated;
-        toast(after !== before ? '日历快照已更新 · ' + after
-          : '日历已按今天重算 · 窗口 ' + CAL.win.start + ' ~ ' + CAL.win.end);
+        const freshTxt = freshN ? '，实时补入 ' + freshN + ' 组已公布读数（CPI/PPI/PMI）' : '';
+        toast((snapOk && after !== before ? '日历快照已更新 · ' + after : '日历已按今天重算 · 窗口 ' + CAL.win.start + ' ~ ' + CAL.win.end) + freshTxt);
       } catch (err) { toast('刷新失败：' + err.message); }
       finally { btn.classList.remove('spin'); btn.disabled = false; }
     });
@@ -3481,6 +3523,8 @@
     renderAll();
     const ok = await loadQuotes();
     if (ok) { parseLive(); renderAll(); }
+    // 实时抓取已公布的中文宏观数据（CPI/PPI/PMI），抓到后仅重渲染日历页
+    fetchFreshCN().then((n) => { if (n) renderCalendar(); }).catch(() => {});
     setInterval(async () => {
       const ok2 = await loadQuotes();
       if (ok2) { parseLive(); renderAll(); }
