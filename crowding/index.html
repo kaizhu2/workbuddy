@@ -400,7 +400,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 
 <!-- ============ INDUSTRY ============ -->
 <section class="page" id="p-ind">
-  <h1>行业拥挤度 <span class="muted" style="font-size:14px;font-weight:400">GICS 二级行业 · 成交额占比 & 历史分位</span></h1>
+  <h1>行业拥挤度 <span class="muted" style="font-size:14px;font-weight:400" id="ind-hd-sub">GICS 二级行业 · 成交额占比 & 历史分位</span></h1>
   <p class="sub">勾选行业查看时间序列。占比 = 行业成交额 / 全市场成交额；历史分位 = 当前占比在全部历史交易日中的百分位。</p>
 
   <div class="mtabs" data-mtabs="ind">
@@ -428,7 +428,6 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
       <b class="small">选择行业</b>
       <button class="btn" id="ind-all">全选</button>
       <button class="btn" id="ind-none">清空</button>
-      <button class="btn" id="ind-top">仅拥挤 TOP10</button>
       <div class="spacer"></div>
       <span class="muted small" id="ind-count">已选 0</span>
     </div>
@@ -877,10 +876,12 @@ function sectorStats(indNames){
     const agg=new Array(N).fill(0);
     inds.forEach(ind=>{ const r=IND_R[ind]; for(let i=0;i<N;i++) agg[i]+=(r[i]||0); });
     const s=smooth(agg,smoothN);
-    out[sec]={cur:s[N-1],p:pctRank(s,s[N-1]),avg:mean(s),n:inds.length,inds};
+    out[sec]={cur:s[N-1],p:pctRank(s,s[N-1]),avg:mean(s),n:inds.length,inds,
+      series:s,pcts:pctRankSeries(s),d20:N>20?(s[N-1]-s[N-21]):0};
   }
   return out;
 }
+function allSecNames(){ return [...new Set(IND_NAMES.map(n=>IND[n].s||"其他"))].sort(); }
 function recomputeIndStats(){
   IND_R = {}; IND_STATS = {}; IND_STATS_RAW = {};
   IND_NAMES.forEach(ind=>{
@@ -1118,7 +1119,7 @@ function readSelAll(){
 function saveSel(){
   try{
     const all=readSelAll();
-    all[ACTIVE_MARKET]={ind:[...selInd],theme:[...selTheme]};
+    all[ACTIVE_MARKET]={ind:[...selInd],sec:[...selSec],theme:[...selTheme]};
     localStorage.setItem(SEL_KEY,JSON.stringify(all));
   }catch(e){}
 }
@@ -1126,7 +1127,8 @@ function loadSel(m){
   const all=readSelAll();
   return all[m||ACTIVE_MARKET]||null;
 }
-const selInd=new Set();
+const selInd=new Set();   // 二级行业勾选
+const selSec=new Set();   // 一级行业勾选（一级视图）
 // 选择行业视图级别：2=二级行业，1=一级行业（持久化）
 const IND_PICK_LEVEL_KEY="crowd_ind_pick_level_v1";
 let indPickLevel=2;
@@ -1181,15 +1183,14 @@ function renderIndPicks(){
       h+="</div>";
     });
   } else {
-    // 一级行业：一级行业名可展开其下全部成分股；勾选=选中其下全部二级行业
+    // 一级行业：一级行业名可展开其下全部成分股；勾选=选中该一级行业（下方显示其聚合拥挤度）
     const secs={};
     IND_NAMES.forEach(ind=>{ const sec=IND[ind].s||"其他"; (secs[sec]=secs[sec]||[]).push(ind); });
     let si=0;
     Object.keys(secs).sort().forEach(sec=>{
       const inds=secs[sec], key="i1-"+(si++);
-      const allOn=inds.every(i=>selInd.has(i));
       h+=`<div class="pick-group">
-        <label class="pick-row"><input type="checkbox" class="sec-cb" data-sec="${sec}" ${allOn?"checked":""}>
+        <label class="pick-row"><input type="checkbox" class="sec-cb" data-sec="${sec}" ${selSec.has(sec)?"checked":""}>
           <span class="nm ind-name" data-exp="${key}" title="点击展开该一级行业全部成分股">${sec}<span class="caret">▶</span></span>
           <span class="v">${inds.length} 个二级</span></label>
         <div class="ind-stocks" data-detail-for="${key}">${indStocksDetail(1,sec)}</div>
@@ -1201,7 +1202,7 @@ function renderIndPicks(){
     cb.onchange=()=>{
       if(cb.classList.contains("sec-cb")){
         const sec=cb.dataset.sec;
-        IND_NAMES.filter(n=>(IND[n].s||"其他")===sec).forEach(n=>cb.checked?selInd.add(n):selInd.delete(n));
+        cb.checked?selSec.add(sec):selSec.delete(sec);
       } else {
         cb.checked?selInd.add(cb.value):selInd.delete(cb.value);
       }
@@ -1211,19 +1212,52 @@ function renderIndPicks(){
   bindIndExpand(box);
   updateIndCount();
 }
-function updateIndCount(){ document.getElementById("ind-count").textContent="已选 "+selInd.size; }
+function updateIndCount(){
+  const n=indPickLevel===1?selSec.size:selInd.size;
+  document.getElementById("ind-count").textContent="已选 "+n;
+}
 
 function renderIndCharts(){
-  const arr=[...selInd].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,12); // cap 12 for readability
+  const isL1=indPickLevel===1;
+  // 明细表表头随级别切换
+  const thead=document.querySelector("#t-ind thead tr");
+  if(thead) thead.innerHTML=isL1
+    ? `<th>一级行业</th><th>所含二级行业</th><th class="num">当前占比</th><th class="num">历史均值</th>
+       <th class="num">历史分位</th><th class="num">20日变化</th><th class="num">成分股</th>`
+    : `<th>行业</th><th>一级行业</th><th class="num">当前占比</th><th class="num">历史均值</th>
+       <th class="num">历史分位</th><th class="num">20日变化</th><th class="num">成分股</th>`;
+  const subHd=document.getElementById("ind-hd-sub");
+  if(subHd) subHd.textContent=isL1?"GICS 一级行业 · 成交额占比 & 历史分位（聚合）":"GICS 二级行业 · 成交额占比 & 历史分位";
+  const ratioT=document.getElementById("t-ind-ratio");
+  if(ratioT) ratioT.textContent=isL1?"一级行业成交额占比走势":"成交额占比走势";
+
+  // 依据级别组装绘图数据：{name, series, pcts, p, cur, avg, d20, n, sec, inds}
+  const IND_OK=validIndNames();
+  let chartData, tableData;
+  if(isL1){
+    const ss=sectorStats(IND_OK);
+    const secs=allSecNames().filter(s=>selSec.has(s) && ss[s]);
+    chartData=secs.map(s=>({name:s,series:ss[s].series,pcts:ss[s].pcts,p:ss[s].p,cur:ss[s].cur,
+      avg:ss[s].avg,d20:ss[s].d20,n:ss[s].n,inds:ss[s].inds}));
+    tableData=allSecNames().filter(s=>ss[s]).map(s=>({name:s,stat:ss[s],level:1,inds:ss[s].inds,n:UNIV?Object.keys(UNIV).filter(c=>(UNIV[c][2]||"其他")===s).length:ss[s].n}));
+    tableData.sort((a,b)=>b.stat.p-a.stat.p);
+  } else {
+    chartData=[...selInd].filter(i=>IND_STATS[i]).map(ind=>({name:ind,series:smooth(IND_R[ind],smoothN),
+      pcts:pctRankSeries(IND_R[ind]),p:IND_STATS[ind].p,cur:IND_STATS[ind].cur,
+      avg:IND_STATS[ind].avg,d20:IND_STATS[ind].d20,n:IND_STATS[ind].n,sec:IND_STATS[ind].sec}));
+    tableData=[...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).map(ind=>({name:ind,stat:IND_STATS_RAW[ind],level:2}));
+  }
+  chartData.sort((a,b)=>b.p-a.p);
+  const arr=chartData.slice(0,12); // cap 12
+
   const o1=baseOpt();
   o1.yAxis={type:"value",axisLabel:{formatter:v=>v.toFixed(1)+"%",fontSize:10,color:"#9aa5b1"},
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o1.tooltip.valueFormatter=v=>(+v).toFixed(2)+"%";
-  o1.series=arr.map((ind,i)=>{
-    const r=smooth(IND_R[ind], smoothN);
+  o1.series=arr.map((d,i)=>{
     const col=PAL[i%PAL.length];
-    const data=r.map(x=>x*100);
-    return Object.assign({name:ind,type:"line",data,showSymbol:false,smooth:.1,
+    const data=d.series.map(x=>x*100);
+    return Object.assign({name:d.name,type:"line",data,showSymbol:false,smooth:.1,
       lineStyle:{width:1.8,color:col},itemStyle:{color:col},
       emphasis:{focus:"series"}}, sigmaMarks(data,col));
   });
@@ -1233,27 +1267,24 @@ function renderIndCharts(){
   o2.yAxis={type:"value",min:0,max:100,axisLabel:{formatter:"{value}%",fontSize:10,color:"#9aa5b1"},
     splitLine:{lineStyle:{color:"#f0f2f5"}}};
   o2.tooltip.valueFormatter=v=>(+v).toFixed(1)+"%";
-  o2.series=arr.map((ind,i)=>{
-    const r=smooth(IND_R[ind], smoothN);
-    return {name:ind,type:"line",data:pctRankSeries(r),showSymbol:false,smooth:.1,
-      lineStyle:{width:1.6,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}};
-  });
+  o2.series=arr.map((d,i)=>({name:d.name,type:"line",data:d.pcts,showSymbol:false,smooth:.1,
+    lineStyle:{width:1.6,color:PAL[i%PAL.length]},itemStyle:{color:PAL[i%PAL.length]}}));
   o2.series.push({type:"line",data:new Array(N).fill(50),showSymbol:false,silent:true,
     lineStyle:{color:"#c8ced4",type:"dashed",width:1},tooltip:{show:false}});
   mk("c-ind-pct").setOption(o2,true);
 
   // table
   const tb=document.querySelector("#t-ind tbody");
-  const sorted=[...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p);
-  tb.innerHTML=sorted.map((ind,i)=>{
-    const s=IND_STATS_RAW[ind];
+  tb.innerHTML=tableData.map((d,i)=>{
+    const s=d.stat;
     const dc=s.d20*100;
     const dcHtml=`<span style="color:${dc>=0?"var(--hot)":"var(--cold)"}">${dc>=0?"+":""}${dc.toFixed(2)}%</span>`;
-    return `<tr class="mcap-row" data-r="${i}" title="点击展开成分股"><td><span class="caret">▶</span><b>${ind}</b></td><td class="muted">${s.sec}</td>
+    const col2=isL1?`<td class="muted">${d.inds.length} 个</td>`:`<td class="muted">${s.sec}</td>`;
+    return `<tr class="mcap-row" data-r="${i}" title="点击展开成分股"><td><span class="caret">▶</span><b>${d.name}</b></td>${col2}
       <td class="num">${fmtPct(s.cur)}</td><td class="num">${fmtPct(s.avg)}</td>
       <td class="num"><span class="tag ${s.p>=80?"hot":s.p<=20?"cold":""}">${s.p.toFixed(1)}%</span></td>
-      <td class="num">${dcHtml}</td><td class="num">${s.n}</td></tr>
-      <tr class="detail-row" data-d="${i}" style="display:none"><td colspan="7"><div class="detail-inner">${indStocksDetail(2,ind)}</div></td></tr>`;
+      <td class="num">${dcHtml}</td><td class="num">${d.n!==undefined?d.n:s.n}</td></tr>
+      <tr class="detail-row" data-d="${i}" style="display:none"><td colspan="7"><div class="detail-inner">${indStocksDetail(d.level,d.name)}</div></td></tr>`;
   }).join("");
   tb.querySelectorAll("tr.mcap-row").forEach(row=>{
     row.onclick=()=>{
@@ -2070,9 +2101,12 @@ function setMarket(m){
   recomputeIndStats();
   // 恢复该市场保存的勾选；首次进入则默认 TOP10 行业 + 全部主题
   const saved=loadSel(m);
-  selInd.clear();
+  selInd.clear(); selSec.clear();
   if(saved && Array.isArray(saved.ind)) saved.ind.forEach(i=>{ if(IND_NAMES.includes(i)) selInd.add(i); });
   else [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
+  const secAll=allSecNames();
+  if(saved && Array.isArray(saved.sec)) saved.sec.forEach(s=>{ if(secAll.includes(s)) selSec.add(s); });
+  else secAll.forEach(s=>selSec.add(s));
   selTheme.clear();
   const validThemeIds=new Set(activeThemes().map(t=>t.id));
   if(saved && Array.isArray(saved.theme)) saved.theme.forEach(id=>{ if(validThemeIds.has(id)) selTheme.add(id); });
@@ -2144,15 +2178,17 @@ document.querySelectorAll("#ind-lv-tabs button").forEach(b=>{
     if(lv===indPickLevel) return;
     indPickLevel=lv;
     try{ localStorage.setItem(IND_PICK_LEVEL_KEY,String(lv)); }catch(e){}
-    renderIndPicks();
+    renderIndPicks(); renderIndCharts();
   };
 });
 document.getElementById("theme-all").onclick=()=>{ activeThemes().forEach(t=>selTheme.add(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
 document.getElementById("theme-none").onclick=()=>{ activeThemes().forEach(t=>selTheme.delete(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
-document.getElementById("ind-all").onclick=()=>{ IND_NAMES.forEach(i=>selInd.add(i)); saveSel(); renderIndPicks(); renderIndCharts(); };
-document.getElementById("ind-none").onclick=()=>{ selInd.clear(); saveSel(); renderIndPicks(); renderIndCharts(); };
-document.getElementById("ind-top").onclick=()=>{
-  selInd.clear(); [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
+document.getElementById("ind-all").onclick=()=>{
+  if(indPickLevel===1) allSecNames().forEach(s=>selSec.add(s)); else IND_NAMES.forEach(i=>selInd.add(i));
+  saveSel(); renderIndPicks(); renderIndCharts();
+};
+document.getElementById("ind-none").onclick=()=>{
+  if(indPickLevel===1) selSec.clear(); else selInd.clear();
   saveSel(); renderIndPicks(); renderIndCharts();
 };
 document.getElementById("btn-update").onclick=incrementalUpdate;
@@ -2200,6 +2236,9 @@ if(savedSel && Array.isArray(savedSel.ind)){
 }else{
   [...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).slice(0,10).forEach(i=>selInd.add(i));
 }
+const initSecs=allSecNames();
+if(savedSel && Array.isArray(savedSel.sec)) savedSel.sec.forEach(s=>{ if(initSecs.includes(s)) selSec.add(s); });
+else initSecs.forEach(s=>selSec.add(s));
 if(savedSel && Array.isArray(savedSel.theme)){
   savedSel.theme.forEach(id=>{ if(themes.some(t=>t.id===id)) selTheme.add(id); });
 }else{
