@@ -258,10 +258,13 @@
 
   <section class="card pad" id="themeListCard">
     <div class="detail-head">
-      <div><h2 id="themeTitle">主题成分</h2><p class="sub" id="themeSub">加权口径：流通市值加权（含单一权重上限）</p></div>
+      <div class="fold-head" id="themeListHead" title="点击展开 / 收起主题成分表">
+        <span class="fold-arrow" id="themeListArrow">▾</span>
+        <div><h2 id="themeTitle">主题成分</h2><p class="sub" id="themeSub">加权口径：流通市值加权（含单一权重上限）</p></div>
+      </div>
       <div class="badge" id="themeBadge">—</div>
     </div>
-    <div class="tablewrap">
+    <div class="tablewrap" id="themeListWrap">
       <table id="themeTable">
         <thead><tr>
           <th class="num">#</th><th>代码</th><th>标签</th>
@@ -306,7 +309,10 @@
         <h3 id="themeBandTitle">主题估值带</h3>
         <div class="legend" id="themeBandLegend"></div>
       </div>
-      <div style="display:flex;align-items:center;gap:16px">
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+        <label class="switch" title="在估值带上叠加「先归一化再按权重加权的股价走势」（右轴，起点=100）">
+          <input type="checkbox" id="themePxToggle"><span class="track"></span><span class="stxt">加权股价</span>
+        </label>
         <label class="switch" title="显示主题估值均值 ±1 倍标准差区间">
           <input type="checkbox" id="themeSigmaToggle"><span class="track"></span><span class="stxt">±1σ 区间</span>
         </label>
@@ -323,7 +329,8 @@
       权重用<b>对应市场的流通市值</b>（自由流通股本 × 价格，指数编制同口径；无流通数据时退回总市值，表格中以 ≈ 标注）。
       单一成分设权重上限，按主题成分数分档：<b>≤5 只 40%、6~9 只 30%、10~19 只 25%、≥20 只 20%</b>，
       触限成分在权重列标 *，超出部分按比例再分配给未触限成分（历史序列逐日同样施加）。
-      历史权重 = 当前流通市值 ×（拆股修正后的当时价 ÷ 当前价），拆股在数据层已统一换算到当前股本口径（见「数据来源」）；新上市或数据不足的成分在对应时点自动剔除，不参与加权。
+      历史权重 = 当前流通市值 ×（拆股修正后的当时价 ÷ 当前价），拆股在数据层已统一换算到当前股本口径（见「数据来源」）；新上市或数据不足的成分在对应时点自动剔除，不参与加权。<br/>
+      勾选<b>加权股价</b>会在图上叠加一条<b>先归一化再按权重加权的股价走势</b>（右轴，所选区间起点=100）：每只成分股价先除以区间首日价格归一化，再按与估值相同的当日流通市值权重加权，用于直观看估值变化来自股价还是盈利。
     </div>
   </section>
 
@@ -486,7 +493,7 @@
 <script src="universe.js"></script>
 <script src="live.js?v=20261208g"></script>
 <script src="app.js?v=20261208i"></script>
-<script src="theme.js?v=20261208g"></script>
+<script src="theme.js?v=20261208i"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>

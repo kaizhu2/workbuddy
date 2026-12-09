@@ -80,7 +80,7 @@ const Theme = (() => {
   ];
 
   let themes = [];
-  let ui = { active: 'hk-tech', mkt: 'HK', rs: 50, re: 100, sigma: false, metric: 'pe' };
+  let ui = { active: 'hk-tech', mkt: 'HK', rs: 50, re: 100, sigma: false, metric: 'pe', pxOn: false, listOpen: true };
   let cache = {};            // code -> {q, fund, byDate:{date:{pe,ps,pb,close}}, mcapNow, closeNow, err}
   let series = null;         // 当前主题的加权序列 [{date, pe, ps, pb, n}]
   let chart = null;
@@ -137,6 +137,12 @@ const Theme = (() => {
     });
     const sig = $('#themeSigmaToggle');
     if (sig) sig.onchange = () => { ui.sigma = sig.checked; persist(); renderChart(); };
+    const px = $('#themePxToggle');
+    if (px) px.onchange = () => { ui.pxOn = px.checked; persist(); renderChart(); };
+    const head = $('#themeListHead');
+    if (head) head.onclick = () => {
+      ui.listOpen = !ui.listOpen; persist(); syncListFold();
+    };
     const a = $('#themeRangeStart'), z = $('#themeRangeEnd');
     const onRange = which => {
       let x = +a.value, y = +z.value;
@@ -199,7 +205,16 @@ const Theme = (() => {
     $$('#themeMktTabs button').forEach(b => b.classList.toggle('on', b.dataset.mkt === ui.mkt));
     const sel = $('#themeSelect');     if (sel) sel.value = ui.active;
     const sig = $('#themeSigmaToggle'); if (sig) sig.checked = ui.sigma;
-    syncMetricTabs(); syncRange();
+    const px = $('#themePxToggle');     if (px) px.checked = ui.pxOn;
+    syncMetricTabs(); syncRange(); syncListFold();
+  }
+  function syncListFold() {
+    const wrap = $('#themeListWrap'), arrow = $('#themeListArrow');
+    if (wrap) wrap.style.display = ui.listOpen === false ? 'none' : '';
+    if (arrow) {
+      arrow.classList.toggle('collapsed', ui.listOpen === false);
+      arrow.setAttribute('title', ui.listOpen === false ? '点击展开' : '点击收起');
+    }
   }
   function syncMetricTabs() {
     $$('#themeMetricTabs button').forEach(b => b.classList.toggle('on', b.dataset.metric === ui.metric));
@@ -400,6 +415,44 @@ const Theme = (() => {
     return new Date(last.getTime() - y * 365.25 * 864e5).toISOString().slice(0, 10);
   }
 
+  /**
+   * 先归一化再按权重加权的股价走势：
+   * 每只成分当日价 ÷ 该成分在区间首日的价格（归一化，消除量级差异），
+   * 再按与估值相同的「当日流通市值 + 单一上限封顶」权重加权，区间起点=100。
+   * 与 aggregate() 共用 capFor/capWeights/weightOf，口径一致。
+   */
+  function weightedPrice(rows) {
+    if (!rows || rows.length < 2) return null;
+    const t = current(); if (!t) return null;
+    const capBase = t.members.length;
+    const dates = rows.map(r => r.date);
+    const first = dates[0];
+    // 每只成分在区间首日的收盘价（作为归一化基准）
+    const baseClose = {};
+    t.members.forEach(m => {
+      const c = cache[m.code];
+      if (c && !c.err && c.byDate[first] && c.byDate[first].close > 0) baseClose[m.code] = c.byDate[first].close;
+    });
+    if (!Object.keys(baseClose).length) return null;
+    const out = [];
+    dates.forEach(date => {
+      const ws = [], norms = [];
+      t.members.forEach(m => {
+        const c = cache[m.code]; if (!c || c.err || !(m.code in baseClose)) return;
+        const v = c.byDate[date]; if (!v || !(v.close > 0)) return;
+        const w = weightOf(c, v); if (!(w > 0)) return;
+        ws.push(w); norms.push(v.close / baseClose[m.code]);
+      });
+      if (!ws.length) { out.push(null); return; }
+      const cap = Math.max(capFor(capBase), 1 / ws.length);
+      const f = capWeights(ws, cap); if (!f) { out.push(null); return; }
+      let sum = 0;
+      f.forEach((fi, i) => { sum += fi * norms[i]; });
+      out.push(+(sum * 100).toFixed(3));  // f 已归一化，起点≈100
+    });
+    return out;
+  }
+
   function stat(rows, key) {
     const vals = rows.map(r => r[key]).filter(v => v > 0 && isFinite(v)).sort((a, b) => a - b);
     if (vals.length < 15) return null;
@@ -446,6 +499,7 @@ const Theme = (() => {
     }
     const dates = rows.map(r => r.date);
     const val = rows.map(r => +(r[key] || 0).toFixed(3));
+    const px = ui.pxOn ? weightedPrice(rows) : null;
     const sgLo = st.mean - st.std, sgHi = st.mean + st.std;
     const sg = ui.sigma && st.std > 0 ? [sgLo, sgHi] : [];
     const rawLo = Math.min(st.p10, st.cur, ...val, ...sg);
@@ -462,11 +516,12 @@ const Theme = (() => {
       <span><i style="background:#c8322b"></i>当前 ${fmtM(st.cur)}${unit} · P${st.pct}</span>
       <span>P90 ${fmtM(st.p90)}${unit}</span><span>P50 ${fmtM(st.p50)}${unit}</span><span>P10 ${fmtM(st.p10)}${unit}</span>
       ${ui.sigma && st.std > 0 ? `<span style="color:#a3322b">μ±σ ${fmtM(st.mean - st.std)}~${fmtM(st.mean + st.std)}${unit} · 当前 ${st.z >= 0 ? '+' : ''}${st.z.toFixed(2)}σ</span>` : ''}
+      ${px ? `<span><i style="background:#2b5f8a"></i>加权股价（右轴，起点100）当前 ${fmtM(px[px.length - 1])}</span>` : ''}
       <span style="color:#9aa4ae">${st.n} 个交易日 · ${rows[0].n} 只成分</span>`;
 
     chart.setOption({
       animation: false,
-      grid: { left: 52, right: 20, top: 24, bottom: 34 },
+      grid: { left: 52, right: px ? 58 : 20, top: 24, bottom: 34 },
       tooltip: {
         trigger: 'axis', axisPointer: { type: 'cross', label: { backgroundColor: '#8a94a0' } },
         backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
@@ -477,7 +532,10 @@ const Theme = (() => {
           let s = `<b>${dates[i]}</b><br/>${label}: <b>${fmtM(val[i])}${unit}</b><br/>`;
           if (ui.sigma && st.std > 0) {
             const z = (val[i] - st.mean) / st.std;
-            s += `<span style="color:#a3322b">当前估值 ${z >= 0 ? '+' : ''}${z.toFixed(2)}σ（均值 ${fmtM(st.mean)}${unit}）</span>`;
+            s += `<span style="color:#a3322b">当前估值 ${z >= 0 ? '+' : ''}${z.toFixed(2)}σ（均值 ${fmtM(st.mean)}${unit}）</span><br/>`;
+          }
+          if (px && px[i] != null) {
+            s += `<span style="color:#2b5f8a">加权股价: <b>${fmtM(px[i])}</b>（起点100）</span>`;
           }
           return s;
         },
@@ -488,11 +546,18 @@ const Theme = (() => {
         axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true, interval: Math.max(0, Math.floor(dates.length / 8)), formatter: v => dates.length > 500 ? String(v).slice(2, 7) : v },
         splitLine: { show: false },
       },
-      yAxis: {
-        type: 'value', scale: true, min: sc.min, max: sc.max, interval: sc.step,
-        axisLabel: { color: '#c8322b', fontSize: 10, formatter: v => fmtM(v) + unit },
-        splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
-      },
+      yAxis: [
+        {
+          type: 'value', scale: true, min: sc.min, max: sc.max, interval: sc.step,
+          axisLabel: { color: '#c8322b', fontSize: 10, formatter: v => fmtM(v) + unit },
+          splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
+        },
+        ...(px ? [{
+          type: 'value', scale: true, position: 'right',
+          axisLabel: { color: '#2b5f8a', fontSize: 10, formatter: v => Math.round(v) },
+          splitLine: { show: false }, axisLine: { show: false }, axisTick: { show: false },
+        }] : []),
+      ],
       series: [{
         name: label, type: 'line', symbol: 'none', smooth: true, data: val, z: 2,
         lineStyle: { color: '#c8322b', width: 1.8 },
@@ -512,7 +577,16 @@ const Theme = (() => {
             ] : []),
           ],
         },
-      }],
+      },
+      ...(px ? [{
+        name: '加权股价', type: 'line', yAxisIndex: 1, symbol: 'none', smooth: true, data: px, z: 1,
+        lineStyle: { color: '#2b5f8a', width: 1.6, opacity: 0.9 },
+        markLine: {
+          silent: true, symbol: 'none',
+          data: [{ yAxis: 100, lineStyle: { color: 'rgba(43,95,138,.4)', width: 1, type: 'dashed' }, label: { show: true, formatter: '100', position: 'insideEndTop', color: '#2b5f8a', fontSize: 10 } }],
+        },
+      }] : []),
+      ],
     }, true);
   }
 
