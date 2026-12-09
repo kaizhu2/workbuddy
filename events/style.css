@@ -108,7 +108,10 @@ section{margin:36px 0 0}
 
 .quarter-wrap{margin-top:22px;padding-top:18px;border-top:2px solid var(--line2)}
 .qblk{margin-bottom:26px}
-.qblk .ptitle{color:var(--ink);font-size:13.5px}
+.qblk .ptitle{color:var(--ink);font-size:13.5px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.qnav{display:inline-flex;align-items:center;gap:8px;font-weight:400}
+.qnav .navbtn{width:26px;height:26px;font-size:15px}
+.qnav .qpos{font-size:11px;color:var(--ink3);min-width:56px;text-align:center}
 .qmeta{font-size:11.5px;color:var(--ink3);margin:-2px 0 6px;line-height:1.6}
 .qmeta b{color:var(--ink2)}
 .qchart{height:320px}

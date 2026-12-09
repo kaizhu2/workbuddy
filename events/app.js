@@ -13,12 +13,12 @@
   // 事件标签配色
   const EV_COLOR = {
     'IPO':'#c8322b', '入通':'#1f5fa8', '老股东解禁':'#b56500', 'IPO基石解禁':'#8a5fc0',
-    '合股拆股':'#5b4a8a', '宣布特殊股息':'#a9812f', '派发特殊股息':'#a9812f',
+    'IPO180天解禁':'#a34fa0', '合股拆股':'#5b4a8a', '宣布特殊股息':'#a9812f', '派发特殊股息':'#a9812f',
     '派息':'#1a7a46', '业绩':'#2b6e7a', '指定日期':'#5b6470'
   };
   const EV_CLASS = {
     'IPO':'t-red','入通':'t-blu','老股东解禁':'t-org','IPO基石解禁':'t-pur',
-    '合股拆股':'t-pur','宣布特殊股息':'t-org','派发特殊股息':'t-org',
+    'IPO180天解禁':'t-pur','合股拆股':'t-pur','宣布特殊股息':'t-org','派发特殊股息':'t-org',
     '派息':'t-grn','业绩':'t-blu','指定日期':'t-gry'
   };
 
@@ -28,8 +28,12 @@
   let curEvents = [];       // 当前标的当前事件类型下的事件
   let curIdx = 0;           // 当前事件索引
   let stockChart = null, researchChart = null;
+  let earnQChart = null, divQChart = null;
   let KL_CACHE = {};        // 行情缓存
   let seq = 0;
+  // 季度图独立事件索引: 每张图默认显示最新事件, 左右箭头独立切换
+  let earnQIdx = 0, divQIdx = 0;   // 在当前事件列表中的索引(0=最新)
+  let earnQList = [], divQList = [];
 
   // ---------- KPI / 关键发现 ----------
   function renderKPI() {
@@ -299,17 +303,32 @@
     return KL_CACHE[key];
   }
 
+  // 清空所有图表实例(点击生成时立即执行, 避免旧图残留)
+  function clearCharts() {
+    [['stockChart', () => stockChart, v => stockChart = v],
+     ['researchChart', () => researchChart, v => researchChart = v],
+     ['earnQChart', () => earnQChart, v => earnQChart = v],
+     ['divQChart', () => divQChart, v => divQChart = v]].forEach(([id, get, set]) => {
+      const c = get(); if (c) { try { c.dispose(); } catch (e) {} set(null); }
+    });
+    const out = $('skOut');
+    if (out) out.innerHTML = '<div class="sk-loading">正在加载行情并生成走势…</div>';
+    ['earnQChart','divQChart'].forEach(id => { const el = $(id); if (el) el.innerHTML = ''; });
+    ['earnQMeta','divQMeta','earnQTable','divQTable','earnQPos','divQPos'].forEach(id => { const el = $(id); if (el) el.innerHTML = ''; });
+    $('evSwitch').style.display = 'none';
+    $('evDetail').style.display = 'none';
+    $('evTableWrap').style.display = 'none';
+  }
+
   // ---------- 查询 ----------
   async function doLookup() {
     const code = resolveCode($('skInput').value);
     if (!code) { $('skOut').innerHTML = '<div class="empty">未识别该代码，请输入 A股6位 / 港股5位 / 美股代码，或股票名称。</div>'; return; }
+    clearCharts();   // 先清空当前所有图表
     curCode = code;
     curName = NAMES[code] || code;
     curMkt = marketOf(code);
     $('skOut').innerHTML = '<div class="sk-loading">正在加载 ' + esc(code) + ' 前复权行情并生成走势…</div>';
-    $('evSwitch').style.display = 'none';
-    $('evDetail').style.display = 'none';
-    $('evTableWrap').style.display = 'none';
     const rows = await fetchKline(curMkt, code);
     if (curCode !== code) return;
     if (!rows || !rows.length) {
@@ -317,9 +336,9 @@
       return;
     }
     KL_CACHE[curMkt + ':' + code] = rows;
+    curIdx = 0;   // 默认显示最新事件
     renderEvTypes();   // 刷新标签上的当前标的事件数
-    updateEventSwitch();
-    renderEventTable();
+    updateEventSwitch();   // 内部已调用 renderEventTable, 不重复
     renderQuarterCharts();   // 近4季度业绩/派息窗口走势
   }
 
@@ -346,7 +365,7 @@
       drawStock(curCode, curName, rows, []);
       return;
     }
-    if (curIdx >= curEvents.length) curIdx = 0;
+    curIdx = curEvents.length - 1;   // 默认显示最新一次事件(列表按日期升序, 最新在末尾)
     $('evSwitch').style.display = 'flex';
     $('evCount').textContent = curEvents.length;
     $('evSelect').innerHTML = curEvents.map((e, i) =>
@@ -451,7 +470,7 @@
     if (stockChart) { stockChart.dispose(); stockChart = null; }
     stockChart = echarts.init($('stockChart'));
     const opt = {
-      animation: true,
+      animation: false,
       tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, confine: true, formatter: p => {
         const idx = p[0].dataIndex;
         let h = `<b>${p[0].axisValue}</b><br>`;
@@ -483,12 +502,12 @@
       ]
     };
     stockChart.setOption(opt);
-    setTimeout(() => stockChart.resize(), 40);
+    stockChart.resize();
   }
 
   // ---------- 近4季度 业绩/派息 窗口走势 ----------
-  let earnQChart = null, divQChart = null;
   const QPRE = 5, QPOST = 10;   // 前1周≈5交易日, 后2周≈10交易日
+  const QMAX = 8;               // 可左右切换的最近事件数
 
   function snapIdx(dates, ds) {
     if (!dates || !dates.length) return -1;
@@ -517,15 +536,16 @@
   const TM_LABEL = { '盘前': '盘前 BMO', '盘后': '盘后 AMC', '盘中': '盘中', '未知': '时段未知' };
   const TM_CLS = { '盘前': 'badge-bmo', '盘后': 'badge-amc', '盘中': 'badge-intraday', '未知': 'badge-unknown' };
 
-  function lastNQuarterEvents(type, n) {
+  // 该类型可切换的事件列表(最新在前)
+  function getQEvents(type) {
     const node = (D.events || {})[curCode];
     let evs = node ? (node.ev || []).filter(e => e.t === type) : [];
     if (type === '派息') {
       // 优先除权/除息类事件, 避免预案公告重复
-      const ex = evs.filter(e => /除权|除息|送|以股代息/.test(e.st || ''));
+      const ex = evs.filter(e => /除权|除息|送|以股代息|派息/.test(e.st || ''));
       if (ex.length >= 2) evs = ex;
     }
-    return evs.slice().sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, n).reverse();
+    return evs.slice().sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, QMAX);
   }
 
   function buildQSeries(rows, ev, type) {
@@ -534,11 +554,14 @@
     const amounts = rows.map(r => +r[3] || 0);
     const ei = snapIdx(dates, ev.d);
     if (ei < QPRE || ei + QPOST >= rows.length) return null;
-    const base = closes[ei - 1];
-    if (!base || base <= 0) return null;
     const tm = type === '业绩' ? earningsTiming(rows, ei, ev) : null;
     // 首日反应交易日: 盘后发布 -> 次日; 盘前/盘中 -> 事件当日
     const ri = (tm === '盘后') ? ei + 1 : ei;
+    // rebase: 盘后以"事件当日收盘"为0(次日才反应); 盘前/盘中/派息以前一日收盘为0(当日反应)
+    const baseIdx = (tm === '盘后') ? ei : ei - 1;
+    const base = closes[baseIdx];
+    if (!base || base <= 0) return null;
+    const rebaseT = baseIdx - ei;   // 0=事件日, -1=事件前一日
     const pts = [];
     for (let t = -QPRE; t <= QPOST; t++) {
       const i = ei + t;
@@ -548,99 +571,124 @@
         chg: i > 0 ? +((closes[i] / closes[i - 1] - 1) * 100).toFixed(2) : 0
       });
     }
-    return { ev, ei, ri, tm, pts, base };
+    return { ev, ei, ri, tm, pts, base, rebaseT };
   }
 
-  const Q_COLORS = ['#8a97a5', '#5b8fc0', '#2b6e7a', '#c8322b'];
-
+  const Q_COLOR = '#2b6e7a';
   function drawQuarter(kind) {
     const isEarn = kind === '业绩';
     const chartId = isEarn ? 'earnQChart' : 'divQChart';
     const tableId = isEarn ? 'earnQTable' : 'divQTable';
     const metaId = isEarn ? 'earnQMeta' : 'divQMeta';
+    const posId = isEarn ? 'earnQPos' : 'divQPos';
     const rows = KL_CACHE[curMkt + ':' + curCode] || [];
-    const evs = lastNQuarterEvents(kind, 4);
-    if (!rows.length || !evs.length) {
-      $(metaId).innerHTML = '该标的暂无近4个季度的' + kind + '事件数据。';
+    const list = getQEvents(kind);
+    let idx = isEarn ? earnQIdx : divQIdx;
+    if (!rows.length || !list.length) {
+      $(metaId).innerHTML = '该标的暂无' + kind + '事件数据。';
       $(tableId).innerHTML = '';
+      $(posId).textContent = '';
       if (isEarn && earnQChart) { earnQChart.dispose(); earnQChart = null; }
       if (!isEarn && divQChart) { divQChart.dispose(); divQChart = null; }
       $(chartId).innerHTML = '<div class="empty">暂无数据</div>';
       return;
     }
-    const S = evs.map(e => buildQSeries(rows, e, kind)).filter(Boolean);
-    if (!S.length) {
-      $(metaId).innerHTML = '该标的近4个季度的' + kind + '事件缺少对应行情区间，暂无法绘制。';
+    if (idx >= list.length) idx = 0;
+    // 若当前事件缺少足够行情区间, 自动跳到最近一期可用的事件
+    let S = buildQSeries(rows, list[idx], kind);
+    let realIdx = idx;
+    if (!S) {
+      for (let k = 0; k < list.length; k++) {
+        const cand = buildQSeries(rows, list[k], kind);
+        if (cand) { S = cand; realIdx = k; break; }
+      }
+    }
+    if (!S) {
+      $(metaId).innerHTML = '该标的近期的' + kind + '事件均缺少对应行情区间。';
+      $(tableId).innerHTML = '';
+      $(posId).textContent = '';
       return;
     }
-    // 说明文字: 标注每期发布时段 + 首日反应涨跌
-    let meta = `<b>${esc(curName)}</b> 近 ${S.length} 次${kind} · 累计涨跌以事件前一日收盘为 0 · 虚线为事件日 · `;
-    if (isEarn) {
-      meta += S.map((s, i) => {
-        const fchg = s.pts.find(p => p.t === (s.ri - s.ei));
-        return `<span>${s.ev.d}<span class="badge-tm ${TM_CLS[s.tm]}">${TM_LABEL[s.tm]}</span> 首日 <b class="${fchg && fchg.chg >= 0 ? 'up' : 'down'}">${fchg ? (fchg.chg > 0 ? '+' : '') + fchg.chg : '—'}%</b></span>`;
-      }).join(' · ');
+    idx = realIdx;
+    if (isEarn) earnQIdx = idx; else divQIdx = idx;
+    const ev = list[idx];
+    $(posId).textContent = `第${idx + 1}/${list.length}次`;
+    // 说明文字: 标注 rebase 位置与发布时段
+    let meta = `<b>${esc(curName)}</b> · ${esc(ev.d)} · `;
+    if (isEarn && S.tm === '盘后') {
+      meta += `以<b>事件当日收盘</b>为 0（盘后发布，次日反应）`;
     } else {
-      meta += S.map(s => s.ev.d).join(' · ');
+      meta += `以<b>事件前一日收盘</b>为 0（${isEarn ? TM_LABEL[S.tm] + '发布，当日反应' : '除息日反应'}）`;
+    }
+    meta += ` · 虚线为事件日`;
+    if (isEarn) {
+      const fchg = S.pts.find(p => p.t === (S.ri - S.ei));
+      meta += ` · <span class="badge-tm ${TM_CLS[S.tm]}">${TM_LABEL[S.tm]}</span> 首日 <b class="${fchg && fchg.chg >= 0 ? 'up' : 'down'}">${fchg ? (fchg.chg > 0 ? '+' : '') + fchg.chg : '—'}%</b>`;
     }
     $(metaId).innerHTML = meta;
 
-    // 图: 每个季度一条累计涨跌曲线
+    // 图: 单条标准折线(不平滑)
     const xAxis = [];
     for (let t = -QPRE; t <= QPOST; t++) xAxis.push(t === 0 ? '事件日' : (t > 0 ? '+' + t : String(t)));
-    const series = S.map((s, i) => ({
-      name: s.ev.d + (isEarn ? ' ' + TM_LABEL[s.tm] : ''),
-      type: 'line', data: s.pts.map(p => p.cum), showSymbol: false, smooth: true,
-      lineStyle: { color: Q_COLORS[i], width: i === S.length - 1 ? 2.4 : 1.5, type: i === S.length - 1 ? 'solid' : 'solid' },
-      itemStyle: { color: Q_COLORS[i] },
-      markLine: i === 0 ? { silent: true, symbol: 'none', data: [{ xAxis: '事件日', lineStyle: { color: '#888', type: 'dashed', width: 1 }, label: { formatter: '事件日', fontSize: 10, color: '#666', position: 'insideEndTop' } }] } : undefined
-    }));
     const oldChart = isEarn ? earnQChart : divQChart;
-    if (oldChart) { oldChart.dispose(); }
+    if (oldChart) oldChart.dispose();
     if (isEarn) earnQChart = echarts.init($(chartId)); else divQChart = echarts.init($(chartId));
     const c = isEarn ? earnQChart : divQChart;
     c.setOption({
-      animation: true,
-      legend: { data: series.map(s => s.name), top: 0, textStyle: { fontSize: 10.5, color: '#6b7580' }, type: 'scroll' },
+      animation: false,
+      legend: { data: ['累计涨跌'], top: 0, textStyle: { fontSize: 10.5, color: '#6b7580' } },
       tooltip: { trigger: 'axis', confine: true, formatter: p => {
-        let h = `<b>${xAxis[p[0].dataIndex]}</b><br>`;
-        p.forEach(x => { h += `${x.marker}${x.seriesName}: <b class="${x.value >= 0 ? 'up' : 'down'}">${x.value > 0 ? '+' : ''}${x.value}%</b><br>`; });
-        return h;
+        const pt = S.pts[p[0].dataIndex];
+        return `<b>${xAxis[p[0].dataIndex]} · ${pt.date}</b><br>收盘(前复权): <b>${fmt(pt.close, 2)}</b><br>累计涨跌: <b class="${pt.cum >= 0 ? 'up' : 'down'}">${pt.cum > 0 ? '+' : ''}${pt.cum}%</b><br>当日涨跌: <b class="${pt.chg >= 0 ? 'up' : 'down'}">${pt.chg > 0 ? '+' : ''}${pt.chg}%</b>`;
       }},
       grid: { left: 48, right: 16, top: 34, bottom: 30 },
       xAxis: { type: 'category', data: xAxis, axisLabel: { fontSize: 9.5, color: '#6b7580', interval: 1 }, axisLine: { lineStyle: { color: '#e3e6ea' } } },
       yAxis: { type: 'value', axisLabel: { fontSize: 9.5, color: '#6b7580', formatter: v => v + '%' }, splitLine: { lineStyle: { color: '#eef1f4' } } },
-      series
+      series: [{
+        name: '累计涨跌', type: 'line', data: S.pts.map(p => p.cum), showSymbol: false, smooth: false,
+        lineStyle: { color: Q_COLOR, width: 2.2 }, itemStyle: { color: Q_COLOR },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(43,110,122,.18)' }, { offset: 1, color: 'rgba(43,110,122,0)' }]) },
+        markLine: { silent: true, symbol: 'none', data: [
+          { xAxis: '事件日', lineStyle: { color: '#c8322b', type: 'dashed', width: 1.4 }, label: { formatter: '事件日', fontSize: 10, color: '#c8322b', position: 'insideEndTop' } },
+          { yAxis: 0, lineStyle: { color: '#b9c2cc', type: 'dashed', width: 1 }, label: { show: false } }
+        ]}
+      }]
     });
-    setTimeout(() => c.resize(), 40);
+    c.resize();
 
-    // 表格: 每一行=相对交易日, 列=各季度(收盘价 + 当日涨跌%)
-    let head = '<tr><th>相对日</th><th>日期</th>';
-    S.forEach((s, i) => { head += `<th colspan="2">${s.ev.d}${isEarn ? ' <span class="badge-tm ' + TM_CLS[s.tm] + '">' + TM_LABEL[s.tm] + '</span>' : ''}</th>`; });
-    head += '</tr><tr><th></th><th></th>';
-    S.forEach(() => { head += '<th>收盘</th><th>当日涨跌</th>'; });
-    head += '</tr>';
+    // 表格: 每日股价变化(收盘/当日涨跌/累计涨跌)
     let body = '';
     for (let t = -QPRE; t <= QPOST; t++) {
-      const p0 = S[0].pts[t + QPRE];
+      const p = S.pts[t + QPRE];
+      const isFirst = (S.ri - S.ei) === t;
+      const isRebase = S.rebaseT === t;
       const tag = t === 0 ? '<b style="color:#c8322b">事件日</b>' : String(t);
-      body += `<tr><td class="num">${tag}</td><td class="num dim">${p0.date}</td>`;
-      S.forEach(s => {
-        const p = s.pts[t + QPRE];
-        const isFirst = (s.ri - s.ei) === t;
-        const bgc = isFirst ? ' style="background:#fff8e6"' : '';
-        body += `<td class="num"${bgc}>${fmt(p.close, 2)}</td><td class="num${bgc}"><b class="${p.chg >= 0 ? 'up' : 'down'}">${p.chg > 0 ? '+' : ''}${p.chg}%</b></td>`;
-      });
-      body += '</tr>';
+      let bgc = '';
+      if (isFirst) bgc = ' style="background:#fff8e6"';
+      else if (isRebase) bgc = ' style="background:#f0f6fc"';
+      const note = isFirst ? '<span class="badge-tm badge-amc">首日反应</span>' : (isRebase ? '<span class="dim">=0%</span>' : '');
+      body += `<tr><td class="num">${tag}</td><td class="num dim">${p.date}</td><td class="num"${bgc}>${fmt(p.close, 2)}</td><td class="num${bgc}"><b class="${p.chg >= 0 ? 'up' : 'down'}">${p.chg > 0 ? '+' : ''}${p.chg}%</b></td><td class="num${bgc}"><b class="${p.cum >= 0 ? 'up' : 'down'}">${p.cum > 0 ? '+' : ''}${p.cum}%</b></td><td class="dim">${note}</td></tr>`;
     }
-    $(tableId).innerHTML = '<table><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+    $(tableId).innerHTML = '<table><thead><tr><th>相对日</th><th>日期</th><th>收盘(前复权)</th><th>当日涨跌</th><th>累计涨跌</th><th>备注</th></tr></thead><tbody>' + body + '</tbody></table>';
   }
 
   function renderQuarterCharts() {
     if (!curCode) { $('quarterWrap').style.display = 'none'; return; }
     $('quarterWrap').style.display = 'block';
+    earnQIdx = 0; divQIdx = 0;   // 默认显示最新一期
     drawQuarter('业绩');
     drawQuarter('派息');
+  }
+
+  // 季度图左右切换: 索引增大=更早一期, 减小=更新一期(0=最新)
+  function quarterNav(kind, delta) {
+    const isEarn = kind === '业绩';
+    const list = getQEvents(kind);
+    if (!list.length) return;
+    let idx = isEarn ? earnQIdx : divQIdx;
+    idx = Math.max(0, Math.min(list.length - 1, idx + delta));
+    if (isEarn) earnQIdx = idx; else divQIdx = idx;
+    drawQuarter(kind);   // 直接切换对应图表
   }
 
   // ---------- 平均走势研究 ----------
@@ -691,7 +739,7 @@
     if (researchChart) { researchChart.dispose(); researchChart = null; }
     researchChart = echarts.init($('researchChart'));
     researchChart.setOption({
-      animation: true,
+      animation: false,
       grid: { left: 52, right: 20, top: 24, bottom: 34 },
       tooltip: { trigger: 'axis', formatter: p => `第 ${p[0].axisValue} 交易日<br><b>${p[0].value > 0 ? '+' : ''}${p[0].value}%</b>` },
       xAxis: { type: 'category', data: x, axisLabel: { fontSize: 9, color: '#6b7580', interval: 9, formatter: v => (v > 0 ? '+' : '') + v }, axisLine: { lineStyle: { color: '#e3e6ea' } } },
@@ -703,7 +751,7 @@
         markLine: { silent: true, symbol: 'none', data: [{ xAxis: 30, lineStyle: { color: '#888', type: 'dashed', width: 1 }, label: { formatter: '事件日', fontSize: 10, color: '#666', position: 'insideEndTop' } }] }
       }]
     });
-    setTimeout(() => researchChart && researchChart.resize(), 40);
+    if (researchChart) researchChart.resize();
   }
   let researchSub = '全部';
 
@@ -713,6 +761,12 @@
   $('skBtn').onclick = doLookup;
   document.querySelectorAll('.chip[data-sk]').forEach(b => b.onclick = () => { $('skInput').value = b.dataset.sk; doLookup(); });
   document.addEventListener('click', e => { if (!e.target.closest('.sk-field')) $('skSuggest').classList.remove('on'); });
+
+  // 季度图左右切换箭头
+  $('earnQPrev').onclick = () => quarterNav('业绩', -1);
+  $('earnQNext').onclick = () => quarterNav('业绩', 1);
+  $('divQPrev').onclick = () => quarterNav('派息', -1);
+  $('divQNext').onclick = () => quarterNav('派息', 1);
 
   $('evSelect').onchange = e => { curIdx = +e.target.value; renderEventDetail(); const rows = KL_CACHE[curMkt + ':' + curCode] || []; drawStock(curCode, curName, rows, curEvents); };
   $('evPrev').onclick = () => { if (!curEvents.length) return; curIdx = (curIdx - 1 + curEvents.length) % curEvents.length; $('evSelect').value = curIdx; $('evSelect').onchange(); };
