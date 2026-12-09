@@ -247,22 +247,23 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 #rktable tbody tr:hover{background:#fafbfc}
 #rktable tbody tr.top{background:rgba(217,169,74,.055)}
 #rktable tbody tr.top:hover{background:rgba(217,169,74,.10)}
-/* 15 列固定宽度：合计 100%，避免横向滚动条 */
-#rktable th:nth-child(1),#rktable td:nth-child(1){width:3.5%}
-#rktable th:nth-child(2),#rktable td:nth-child(2){width:7%}
-#rktable th:nth-child(3),#rktable td:nth-child(3){width:12%}
-#rktable th:nth-child(4),#rktable td:nth-child(4){width:10.5%}
-#rktable th:nth-child(5),#rktable td:nth-child(5){width:6.5%}
-#rktable th:nth-child(6),#rktable td:nth-child(6){width:6.5%}
+/* 16 列固定宽度：合计 100%。名称列收窄，综合评分列加宽以完整显示 bar + 数值 */
+#rktable th:nth-child(1),#rktable td:nth-child(1){width:3%}
+#rktable th:nth-child(2),#rktable td:nth-child(2){width:6.5%}
+#rktable th:nth-child(3),#rktable td:nth-child(3){width:8.5%}
+#rktable th:nth-child(4),#rktable td:nth-child(4){width:9%}
+#rktable th:nth-child(5),#rktable td:nth-child(5){width:12%}
+#rktable th:nth-child(6),#rktable td:nth-child(6){width:6%}
 #rktable th:nth-child(7),#rktable td:nth-child(7){width:6%}
-#rktable th:nth-child(8),#rktable td:nth-child(8){width:7%}
+#rktable th:nth-child(8),#rktable td:nth-child(8){width:6%}
 #rktable th:nth-child(9),#rktable td:nth-child(9){width:5.5%}
-#rktable th:nth-child(10),#rktable td:nth-child(10){width:6%}
-#rktable th:nth-child(11),#rktable td:nth-child(11){width:4.5%}
-#rktable th:nth-child(12),#rktable td:nth-child(12){width:6%}
-#rktable th:nth-child(13),#rktable td:nth-child(13){width:6%}
-#rktable th:nth-child(14),#rktable td:nth-child(14){width:6.5%}
-#rktable th:nth-child(15),#rktable td:nth-child(15){width:6%}
+#rktable th:nth-child(10),#rktable td:nth-child(10){width:5.5%}
+#rktable th:nth-child(11),#rktable td:nth-child(11){width:5%}
+#rktable th:nth-child(12),#rktable td:nth-child(12){width:4.5%}
+#rktable th:nth-child(13),#rktable td:nth-child(13){width:5.5%}
+#rktable th:nth-child(14),#rktable td:nth-child(14){width:5.5%}
+#rktable th:nth-child(15),#rktable td:nth-child(15){width:5.5%}
+#rktable th:nth-child(16),#rktable td:nth-child(16){width:6%}
 #rktable .rk{color:var(--dim);font-variant-numeric:tabular-nums;font-size:11px}
 #rktable .cd{font-weight:600;font-variant-numeric:tabular-nums}
 #rktable .nm{overflow:hidden;text-overflow:ellipsis;text-align:left}
@@ -271,9 +272,12 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   position:relative;overflow:hidden;vertical-align:middle;margin-right:7px}
 #rktable .bar>i{position:absolute;top:0;bottom:0;background:var(--gold);border-radius:3px}
 #rktable .bar>i.neg{background:#8fb8a9}
-#rktable .bar.v2{background:#e8eef4}
+#rktable .bar.v2{width:52px;margin-right:6px;background:#e8eef4}
 #rktable .bar.v2>i{background:var(--blue)}
 #rktable .bar.v2>i.neg{background:#b0a0c8}
+/* 综合评分：bar 与数值整体不被截断，数值右对齐 */
+#rktable td.v2cell{overflow:visible;text-overflow:clip}
+#rktable td.v2cell .numval{display:inline-block;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
 #rktable .v2cell{background:rgba(217,169,74,.07);cursor:help}
 #rktable tr:hover .rd{opacity:1}
 .rd{opacity:0;font-size:11px;color:var(--blue);margin-left:4px;transition:.12s}
@@ -407,6 +411,6 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 
 </div>
 
-<script src="rank.js?v=20261209"></script>
+<script src="rank.js?v=20261209b"></script>
 </body>
 </html>

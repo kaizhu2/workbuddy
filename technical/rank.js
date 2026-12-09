@@ -334,7 +334,8 @@
         '<td class="nm" title="' + (r.name || "") + '">' + (r.name || "—") + "</td>" +
         '<td class="gics-cell">' + (S.gicsMap[r.code] || r._gics || "—") + "</td>" +
         '<td class="num comp v2cell ' + cls(r.comp_v2) + '" title="' + factorTip(r) + '">' + bar2 +
-          (N(r.comp_v2) ? (r.comp_v2 > 0 ? "+" : "") + r.comp_v2.toFixed(2) : "—") + "</td>" +
+          '<span class="numval">' +
+          (N(r.comp_v2) ? (r.comp_v2 > 0 ? "+" : "") + r.comp_v2.toFixed(2) : "—") + "</span></td>" +
         '<td class="num ' + cls(r.sharpe_hold) + '">' + fmt(r.sharpe_hold, 2) + "</td>" +
         '<td class="num ' + cls(r.sharpe_ls_hold) + '">' + fmt(r.sharpe_ls_hold, 2) + "</td>" +
         '<td class="num ' + cls(r.ret_YTD) + '">' + pctf(r.ret_YTD, 1) + "</td>" +
