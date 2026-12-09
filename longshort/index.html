@@ -195,6 +195,43 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .flabel.fs{background:rgba(31,138,95,.1);color:var(--short)}
 .flabel.fl{background:rgba(200,50,43,.09);color:var(--long)}
 
+/* ---------- 象限查询 ---------- */
+.flowq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 6px}
+.flowq .inp{height:38px;max-width:340px;font-size:13px}
+.flowq .go{height:38px;padding:0 18px;font-size:13px}
+.flowq .clr{height:38px;padding:0 15px;border:1px solid var(--line);background:#fff;border-radius:9px;
+  font:inherit;font-size:13px;color:var(--ink2);cursor:pointer;transition:.15s}
+.flowq .clr:hover{background:#f8fafb;border-color:#c3ccd4}
+.flowq .msg{font-size:12px;color:var(--ink3)}
+.fqhead{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:16px 0 8px}
+.fqhead .cd{font-family:ui-monospace,monospace;font-size:15px;font-weight:700;letter-spacing:-.2px}
+.fqhead .nm{font-size:15.5px;font-weight:700;letter-spacing:-.2px}
+.fqhead .pos-txt{margin-left:auto;font-size:11.5px;color:var(--ink3)}
+.fqwrap{border:1px solid var(--line);border-radius:11px;overflow:hidden;margin-top:4px}
+table.fq{width:100%;border-collapse:collapse}
+table.fq th{font-size:11px;letter-spacing:.3px;color:var(--ink3);font-weight:600;background:#fbfcfd;
+  padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.fq td{padding:11px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+table.fq tbody tr:last-child td{border-bottom:0}
+table.fq .dir{white-space:nowrap;width:132px}
+table.fq .mk{display:block;font-size:10.5px;color:var(--ink3);letter-spacing:.2px;line-height:1.5}
+table.fq .v{display:block;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.45}
+table.fq .v.tot{font-size:20px;letter-spacing:-.5px}
+table.fq .z{display:block;font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums;margin-top:1px}
+table.fq tr.fsrow td{background:rgba(31,138,95,.03)}
+table.fq tr.flrow td{background:rgba(200,50,43,.025)}
+table.fq tr:hover td{background:#fafbfc}
+.fqnote{background:#f2f6fb;border:1px solid #dbe6f2;border-radius:9px;padding:10px 13px;font-size:11.5px;
+  line-height:1.85;color:var(--ink2);margin-top:12px}
+@media(max-width:720px){
+  .fqhead .pos-txt{margin-left:0;width:100%}
+  table.fq{min-width:620px}
+  table.fq .dir{width:auto}
+  table.fq td,table.fq th{padding:8px 7px}
+  table.fq .v{font-size:13px}
+  table.fq .v.tot{font-size:17px}
+}
+
 /* misc */
 .foot{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3);line-height:1.8}
 .disc{background:#fff;border:1px solid #f0e0c2;border-left:3px solid var(--gold);border-radius:9px;
@@ -892,8 +929,16 @@ function renderFlow() {
 
   h += `<div class="card pad" style="margin-top:16px">
     <h2>多空压力象限</h2>
-    <p class="sub" style="margin-bottom:8px">横轴 SP（做空压力），纵轴 LP（多头压力）。右下角 = 市场同时在买它、做空它（分歧最大）；左上角 = 资金一致看多</p>
+    <p class="sub" style="margin-bottom:8px">横轴 SP（做空压力），纵轴 LP（多头压力）。右上角 = 市场同时在买它、做空它（分歧最大）；左上角 = 资金一致看多。虚线为 0.8σ 分界。</p>
+    <div class="flowq">
+      <input id="fq" class="inp" list="fq-list" placeholder="输入代码 / 名称定位，如 00700、700、腾讯、TENCENT" autocomplete="off" spellcheck="false">
+      <datalist id="fq-list"></datalist>
+      <button class="go" id="fq-go" type="button">定位</button>
+      <button class="clr" id="fq-clr" type="button">清除</button>
+      <span class="msg" id="fq-msg">样本 ${(F.stocks || []).length} 只 · 也可直接点图上的点</span>
+    </div>
     <div id="c-flow" style="height:330px"></div>
+    <div id="fq-out"></div>
   </div>`;
 
   h += `<h2 style="margin:26px 0 4px">按一级行业拆解 · 每个行业正在存续的配对</h2>
@@ -966,7 +1011,7 @@ function renderFlow() {
     const mk2 = lab => st.filter(x => x.lab === lab);
     c.setOption({
       animation: false,
-      grid: { left: 48, right: 18, top: 16, bottom: 34 },
+      grid: { left: 58, right: 22, top: 16, bottom: 34 },
       tooltip: {
         formatter: o => {
           const x = o.data[2];
@@ -980,7 +1025,7 @@ function renderFlow() {
         nameTextStyle: { fontSize: 11, color: "#6b7580" },
         min: -3.2, max: 3.2, axisLabel: { fontSize: 10, color: "#9aa5b1" },
         splitLine: { lineStyle: { color: "#f2f4f6" } }, axisLine: { lineStyle: { color: "#e3e6ea" } } },
-      yAxis: { name: "LP 多头压力 →", nameLocation: "middle", nameGap: 30,
+      yAxis: { name: "LP 多头压力 →", nameLocation: "middle", nameGap: 38,
         nameTextStyle: { fontSize: 11, color: "#6b7580" },
         min: -3.2, max: 3.2, axisLabel: { fontSize: 10, color: "#9aa5b1" },
         splitLine: { lineStyle: { color: "#f2f4f6" } }, axisLine: { lineStyle: { color: "#e3e6ea" } } },
@@ -993,12 +1038,215 @@ function renderFlow() {
           data: mk2("FL").map(x => [x.sp, x.lp, x]) },
         { name: "中性", type: "scatter", symbolSize: 4, itemStyle: { color: "#b7c0c8", opacity: .55 },
           data: mk2("").map(x => [x.sp, x.lp, x]) },
+        /* 查询高亮：默认空数据，定位时只更新这一个 series */
+        { id: "fq-hl", name: "查询标的", type: "scatter", symbolSize: 21, z: 30, silent: false,
+          itemStyle: { color: "rgba(255,255,255,.01)", borderColor: "#101418", borderWidth: 2.5,
+            shadowBlur: 10, shadowColor: "rgba(16,20,24,.22)" },
+          label: { show: true, position: "right", fontSize: 11, fontWeight: "bold", color: "#101418",
+            backgroundColor: "rgba(255,255,255,.9)", borderColor: "#101418", borderWidth: 1,
+            borderRadius: 4, padding: [2, 5],
+            formatter: o => (o.data && o.data[2] ? o.data[2].code : "") },
+          data: [],
+          markLine: { silent: true, symbol: "none", label: { show: false },
+            lineStyle: { color: "#101418", type: "dashed", width: 1, opacity: .42 }, data: [] } },
       ],
-      legend: { right: 8, top: 0, itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11, color: "#6b7580" } },
+      legend: { right: 8, top: 0, itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11, color: "#6b7580" },
+        data: ["FUNDING SHORT", "FUNDING LONG", "中性"] },
     });
+    fqInit(c, st);
   }, 40);
 }
 
+
+/* ============================================================
+   4b. 象限查询：输入代码 → 图上高亮 + 分项明细表
+   ============================================================ */
+let FQ = null;   // { ch, st, G, sel }
+let FQ_CN = null;   // 中文名表（首次输入中文时按需加载，来源：announcement/data/universe.json）
+
+function fqLoadCN(cb) {
+  if (FQ_CN) return cb();
+  fetch("../announcement/data/universe.json", { cache: "force-cache" })
+    .then(r => (r.ok ? r.json() : null))
+    .then(d => {
+      const arr = (d && d.HK && d.HK.all) || [];
+      FQ_CN = arr.filter(o => o.c && o.n).map(o => [String(o.n).toUpperCase(), o.c]);
+      cb();
+    })
+    .catch(() => { FQ_CN = []; cb(); });
+}
+
+/* 与引擎同一套行业内稳健 z：中位数 / (IQR×0.7413)，截断 ±3 */
+function fqRZ(v, arr) {
+  const a = (arr || []).filter(isFinite).slice().sort((p, q) => p - q);
+  const n = a.length;
+  if (n < 5) return null;
+  const med = a[Math.floor(n / 2)], q1 = a[Math.floor(n * 0.25)], q3 = a[Math.floor(n * 0.75)];
+  const iqr = (q3 - q1) * 0.7413;
+  if (!(iqr > 1e-9)) return null;
+  return Math.max(-3, Math.min(3, (v - med) / iqr));
+}
+
+function fqFind(st, raw) {
+  let kw = String(raw || "").trim().toUpperCase().replace(/^HK[.:]?/, "").replace(/\.HK$/, "");
+  if (!kw) return null;
+  const num = kw.replace(/[^0-9]/g, "");
+  const nz = t => t.replace(/^0+/, "");
+  let hit = st.filter(x => x.code === kw);
+  if (!hit.length && num) hit = st.filter(x => nz(x.code) === nz(num));
+  if (!hit.length) hit = st.filter(x => x.code.includes(kw) || String(x.name).toUpperCase().includes(kw));
+  if (!hit.length) return null;
+  hit.sort((a, b) => ((b.lab ? 1 : 0) - (a.lab ? 1 : 0)) ||
+    (Math.abs(b.sp) + Math.abs(b.lp) - Math.abs(a.sp) - Math.abs(a.lp)));
+  return hit[0];
+}
+
+function fqCard(x) {
+  const g = (FQ.G && FQ.G[x.sec]) || {};
+  const sec = FQ.st.filter(t => t.sec === x.sec);
+  const rankOf = k => {
+    const a = sec.filter(t => t[k] != null).slice().sort((p, q) => q[k] - p[k]);
+    return { r: a.findIndex(t => t.code === x.code) + 1, n: a.length };
+  };
+  const rs = rankOf("sp"), rl = rankOf("lp");
+  const zOf = (v, k) => (v == null ? null : fqRZ(v, g[k] || []));
+  const cell = (label, txt, z, w, c2) => `<td>
+      <span class="mk">${label}</span>
+      <span class="v ${c2 || ""}">${txt}</span>
+      <span class="z">z ${z == null ? "—" : sgn(z, 2)} · 权重 ${w}</span></td>`;
+
+  const lab = x.lab === "FS" ? '<span class="flabel fs">FUNDING SHORT</span>'
+    : x.lab === "FL" ? '<span class="flabel fl">FUNDING LONG</span>'
+      : '<span class="tag">中性 · 未达 0.8σ</span>';
+  const q = (x.sp >= 0.8 && x.lp >= 0.8) ? ["右上 · 多空分歧最大", "市场同时在买它、也在做空它"]
+    : (x.sp >= 0.8) ? ["右下 · 以被做空为主", "做空压力高、多头压力低"]
+      : (x.lp >= 0.8) ? ["左上 · 资金一致看多", "多头压力高、做空压力低"]
+        : ["左下 · 中性区", "多空压力都不显著"];
+
+  return `<div class="fqhead">
+      <span class="cd">${x.code}</span><span class="nm">${esc(x.name)}</span>
+      ${lab}
+      <span class="tag">${esc(x.sec)}</span>
+      <span class="mut" style="font-size:11.5px">${esc(x.ind)}</span>
+      <span class="pos-txt">${q[0]} · ${q[1]}</span>
+    </div>
+    <div class="fqwrap"><div class="tbl-wrap"><table class="fq">
+      <thead><tr><th>压力方向</th><th>分项 ①</th><th>分项 ②</th><th>分项 ③</th><th>分项 ④</th>
+        <th class="num">总分</th></tr></thead>
+      <tbody>
+        <tr class="fsrow">
+          <td class="dir"><span class="flabel fs">SP · 做空压力</span>
+            <span class="mk" style="margin-top:4px">FUNDING SHORT</span></td>
+          ${cell("淡仓占流通盘", f2(x.si, 2) + "%", zOf(x.si, "si"), "0.35")}
+          ${cell("回补天数", x.d2c == null ? "—" : f2(x.d2c, 1) + " 日", zOf(x.d2c, "d2c"), "0.20")}
+          ${cell("净做空流量（4周）", x.nsf == null ? "—" : sgn(x.nsf, 2) + "%", zOf(x.nsf, "nsf"), "0.25", x.nsf == null ? "" : cls(-x.nsf))}
+          ${cell("淡仓 4 周变动", x.sichg == null ? "—" : sgn(x.sichg, 1) + "%", zOf(x.sichg, "sichg"), "0.20", x.sichg == null ? "" : cls(-x.sichg))}
+          <td class="num"><span class="mk">做空压力总分</span>
+            <span class="v tot neg">${sgn(x.sp, 2)}</span>
+            <span class="z">行业第 ${rs.r}/${rs.n}</span></td>
+        </tr>
+        <tr class="flrow">
+          <td class="dir"><span class="flabel fl">LP · 多头压力</span>
+            <span class="mk" style="margin-top:4px">FUNDING LONG</span></td>
+          ${cell("南向净买 / 市值", x.sb == null ? "—" : sgn(x.sb, 3) + "%", zOf(x.sb, "sb"), "0.35", x.sb == null ? "" : cls(x.sb))}
+          ${cell("20 日动量", x.r20 == null ? "—" : sgn(x.r20, 1) + "%", zOf(x.r20, "r20"), "0.30", x.r20 == null ? "" : cls(x.r20))}
+          ${cell("净做空流量（4周）", x.nsf == null ? "—" : sgn(x.nsf, 2) + "%", zOf(x.nsf, "nsf"), "−0.20", x.nsf == null ? "" : cls(-x.nsf))}
+          ${cell("淡仓变动", x.sichg == null ? "—" : sgn(x.sichg, 1) + "%", zOf(x.sichg, "sichg"), "−0.15", x.sichg == null ? "" : cls(-x.sichg))}
+          <td class="num"><span class="mk">多头压力总分</span>
+            <span class="v tot pos">${sgn(x.lp, 2)}</span>
+            <span class="z">行业第 ${rl.r}/${rl.n}</span></td>
+        </tr>
+      </tbody></table></div></div>
+    <div class="fqnote"><b>口径</b>：
+      SP = 0.35·淡仓占流通盘 + 0.20·回补天数 + 0.25·净做空流量 + 0.20·淡仓4周变动；
+      LP = 0.35·南向净买/市值 + 0.30·20日动量 − 0.20·净做空流量 − 0.15·淡仓变动。
+      各分项先在<b>同一 GICS 一级行业内</b>做稳健 z（中位数 / IQR×0.7413，截断 ±3）再按权重合成，
+      所以「总分」衡量的是<b>行业内的相对位置</b>，不是绝对水平；表内 z 由页面按同一公式从展示值复算，
+      与引擎总分可能有 ±0.01 的四舍五入差异。
+      净做空流量 = 4 周淡仓变动股数 × 现价 ÷ 近 4 周成交额，正值 = 空头在加仓；
+      南向净买/市值只覆盖南向十大活跃股，不在名单内显示「—」并按剩余权重重归一。
+      SFC 淡仓数据截止 ${esc((D.flow || {}).sfc_date || "—")}。</div>`;
+}
+
+function fqPick(x) {
+  if (!FQ || !x) return;
+  FQ.sel = x;
+  FQ.ch.setOption({
+    series: [{
+      id: "fq-hl", data: [[x.sp, x.lp, x]],
+      /* 靠右边缘时把标签放到左侧，避免被裁掉 */
+      label: { position: x.sp > 2.3 ? "left" : "right" },
+      markLine: { silent: true, symbol: "none", label: { show: false },
+        lineStyle: { color: "#101418", type: "dashed", width: 1, opacity: .42 },
+        data: [{ xAxis: x.sp }, { yAxis: x.lp }] }
+    }]
+  });
+  const out = $("#fq-out");
+  if (out) out.innerHTML = fqCard(x);
+  const msg = $("#fq-msg");
+  if (msg) msg.textContent = `已定位 ${x.code} ${x.name}（${x.sec}）`;
+}
+
+function fqClear() {
+  if (!FQ) return;
+  FQ.sel = null;
+  FQ.ch.setOption({ series: [{ id: "fq-hl", data: [], markLine: { data: [] } }] });
+  try { FQ.ch.dispatchAction({ type: "hideTip" }); } catch (e) { }
+  const out = $("#fq-out");
+  if (out) out.innerHTML = "";
+  const msg = $("#fq-msg");
+  if (msg) msg.textContent = `样本 ${FQ.st.length} 只 · 也可直接点图上的点`;
+}
+
+function fqInit(ch, st) {
+  /* 每个一级行业内部的分项样本，用于复算稳健 z */
+  const bySector = {};
+  st.forEach(x => {
+    const g = (bySector[x.sec] = bySector[x.sec] ||
+      { si: [], d2c: [], nsf: [], sichg: [], r20: [], sb: [] });
+    ["si", "d2c", "nsf", "sichg", "r20", "sb"].forEach(k => { if (x[k] != null) g[k].push(x[k]); });
+  });
+  FQ = { ch, st, G: bySector, sel: null };
+
+  const list = $("#fq-list");
+  if (list) {
+    list.innerHTML = st.slice().sort((a, b) => a.code.localeCompare(b.code))
+      .map(x => `<option value="${x.code}">${esc(x.name)} · ${esc(x.sec)}</option>`).join("");
+  }
+  const inp = $("#fq"), msg = $("#fq-msg");
+  const miss = kw => { if (msg) msg.textContent = `未找到「${kw}」——象限只覆盖有 SFC 淡仓数据的 ${st.length} 只`; };
+  const go = () => {
+    if (!inp) return;
+    const raw = inp.value.trim();
+    if (!raw) { if (msg) msg.textContent = "请输入代码 / 名称"; return; }
+    const x = fqFind(st, raw);
+    if (x) { inp.value = x.code; fqPick(x); return; }
+    /* 中文名：按需加载中文名表后模糊匹配 */
+    if (/[^\x00-\x7F]/.test(raw)) {
+      if (msg) msg.textContent = "正在匹配中文名…";
+      fqLoadCN(() => {
+        const kw = raw.toUpperCase();
+        /* 同名可能对应多个柜台（如 01299 友邦保险 / 81299 友邦保险-R），取第一个落在象限样本里的 */
+        const codes = (FQ_CN || []).filter(o => o[0].includes(kw)).map(o => o[1]);
+        const y = codes.map(c => st.find(t => t.code === c)).find(Boolean) || null;
+        if (y) { inp.value = y.code; fqPick(y); } else miss(raw);
+      });
+      return;
+    }
+    miss(raw);
+  };
+  const goBtn = $("#fq-go"), clrBtn = $("#fq-clr");
+  if (goBtn) goBtn.onclick = go;
+  if (clrBtn) clrBtn.onclick = () => { if (inp) inp.value = ""; fqClear(); };
+  if (inp) {
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+    inp.addEventListener("input", () => { if (!inp.value.trim()) fqClear(); });
+  }
+  ch.on("click", p => {
+    const x = p && p.data && p.data[2];
+    if (x && x.code) { if (inp) inp.value = x.code; fqPick(x); }
+  });
+}
 
 /* ============================================================
    5. 今日建仓
