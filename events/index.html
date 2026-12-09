@@ -161,10 +161,14 @@
   <!-- 02 平均走势研究 -->
   <section id="research">
     <div class="sh"><span class="en">02 / Event Study</span><h2>近5年事件平均走势研究</h2><div class="line"></div></div>
-    <p class="sub">以事件日为 0 点，展示前后 <b>30 / 60 个交易日</b>的等权重平均累计涨跌幅（前复权）。每类事件可进一步按<b>细分类型</b>切换查看，点击标签切换。样本来自近5年全市场事件。</p>
+    <p class="sub">以事件日为 0 点，展示前后 <b>30 / 60 个交易日</b>的等权重平均累计涨跌幅（前复权）。可先按 <b>A股 / 港股 / 美股</b>分市场统计，再按<b>细分类型</b>切换查看；事件大类标签内数字为该市场下的事件次数。合股拆股曲线已还原拆股/合股造成的机械价格跳变，使事件日前后走势连续可比。</p>
 
     <div class="panel pad">
-      <div class="ptitle">事件大类</div>
+      <div class="mkt-filter-row">
+        <div class="ptitle">市场</div>
+        <div class="curve-tabs" id="mktTabs"></div>
+      </div>
+      <div class="ptitle">事件大类 <span class="tab-hint">标签内数字为该市场下的事件次数</span></div>
       <div class="curve-tabs" id="researchTabs"></div>
       <div class="subdiv-wrap">
         <div class="ptitle">细分类型</div>

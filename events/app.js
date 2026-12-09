@@ -723,13 +723,40 @@
   }
 
   // ---------- 平均走势研究 ----------
+  const MKT_LABEL = {all:'全部市场', a:'A股', hk:'港股', us:'美股'};
+  const MKT_CNT_KEY = {all:'all', a:'a', hk:'hk', us:'us'};
+  function getCurveGroup(t, mkt) {
+    if (mkt === 'all') return (D.curves || {})[t];
+    const by = D.curvesByMkt || {};
+    return (by[mkt] || {})[t];
+  }
+  function eventCnt(t, mkt) {
+    const ec = (D.eventCounts || {})[t] || {};
+    return ec[MKT_CNT_KEY[mkt]] || 0;
+  }
   function renderResearch() {
     const types = (D.types || []).slice();
-    $('researchTabs').innerHTML = types.map(t =>
-      `<button class="ctab ${t === curType ? 'on' : ''}" data-type="${t}">${t}</button>`).join('');
+    // 市场筛选标签
+    const mkts = ['all', ...(D.markets3 || ['a','hk','us'])];
+    $('mktTabs').innerHTML = mkts.map(m =>
+      `<button class="ctab ${m === researchMkt ? 'on' : ''}" data-mkt="${m}">${MKT_LABEL[m] || m}</button>`).join('');
+    $('mktTabs').querySelectorAll('.ctab').forEach(b => {
+      b.onclick = () => {
+        researchMkt = b.dataset.mkt;
+        researchSub = '全部';
+        renderResearch();
+      };
+    });
+
+    // 事件大类标签(带当前市场事件次数)
+    $('researchTabs').innerHTML = types.map(t => {
+      const n = eventCnt(t, researchMkt);
+      return `<button class="ctab ${t === curType ? 'on' : ''}" data-type="${t}">${t}<span class="tabcnt">${n}</span></button>`;
+    }).join('');
     $('researchTabs').querySelectorAll('.ctab').forEach(b => {
       b.onclick = () => {
         curType = b.dataset.type;
+        researchSub = '全部';
         $('researchTabs').querySelectorAll('.ctab').forEach(x => x.classList.remove('on'));
         b.classList.add('on');
         // 同步左侧标签
@@ -740,8 +767,8 @@
       };
     });
 
-    // 细分
-    const grp = (D.curves || {})[curType];
+    // 细分(取当前市场的曲线分组)
+    const grp = getCurveGroup(curType, researchMkt);
     let subs = [];
     if (grp && grp.subs) subs = Object.keys(grp.subs);
     const allSubs = ['全部', ...subs];
@@ -754,19 +781,20 @@
 
     const curve = researchSub === '全部' ? (grp && grp.all) : (grp && grp.subs && grp.subs[researchSub]);
     const analysis = (D.analysis || {})[curType] || '暂无分析。';
-    $('researchAnalysis').innerHTML = `<h4>${esc(curType)} · ${esc(researchSub)} — 解读</h4>${esc(analysis)}`;
+    const mktName = MKT_LABEL[researchMkt] || researchMkt;
+    $('researchAnalysis').innerHTML = `<h4>${esc(curType)} · ${esc(researchSub)} · ${esc(mktName)} — 解读</h4>${esc(analysis)}`;
     const x = D.curveX || [];
     if (!curve || !curve.curve || !x.length) {
-      $('researchMeta').textContent = '该细分暂无足够样本（需≥3只）。';
+      $('researchMeta').textContent = `${mktName} · 该细分暂无足够样本（需≥3只）。`;
       if (researchChart) { researchChart.dispose(); researchChart = null; }
-      $('researchChart').innerHTML = '<div class="empty">该细分暂无足够样本，试试其他细分类型。</div>';
+      $('researchChart').innerHTML = `<div class="empty">${mktName}暂无足够样本，试试切换市场或其他细分类型。</div>`;
       return;
     }
     const arr = curve.curve;
     const up = curType === '入通' && researchSub === '剔除港股通' ? DOWN : UP;
     const fmtPct = v => v == null ? '—' : `${v > 0 ? '+' : ''}${v}%`;
     const clsPct = v => v == null ? 'flat' : (v >= 0 ? 'up' : 'down');
-    $('researchMeta').innerHTML = `样本 <b>${curve.n}</b> 只 · 事件日=0 · 前30日 <b class="${clsPct(arr[0])}">${fmtPct(arr[0])}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>`;
+    $('researchMeta').innerHTML = `${mktName} · 事件 <b>${eventCnt(curType, researchMkt)}</b> 次 · 曲线样本 <b>${curve.n}</b> 只 · 事件日=0 · 前30日 <b class="${clsPct(arr[0])}">${fmtPct(arr[0])}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>`;
     if (researchChart) { researchChart.dispose(); researchChart = null; }
     researchChart = echarts.init($('researchChart'));
     researchChart.setOption({
@@ -785,6 +813,7 @@
     if (researchChart) researchChart.resize();
   }
   let researchSub = '全部';
+  let researchMkt = 'all';   // 研究区市场筛选: all/a/hk/us
 
   // ---------- 事件绑定 ----------
   $('skInput').addEventListener('input', e => suggest(e.target.value));

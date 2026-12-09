@@ -169,6 +169,19 @@ for code, evs in clustered.items():
         last_by_sub[kk] = e['d']
     node['ev'].sort(key=lambda x: x.get('d', ''))
 
+# 同步事件计数(用于研究区标签显示), 按各市场重新统计
+if 'eventCounts' in D:
+    ec = {}
+    for t in D.get('types', []):
+        cnt = {'all': 0, 'a': 0, 'hk': 0, 'us': 0}
+        for _code, _v in EV.items():
+            for _e in _v.get('ev', []):
+                if _e.get('t') == t:
+                    cnt['all'] += 1
+                    if _v.get('mkt') in cnt: cnt[_v['mkt']] += 1
+        ec[t] = cnt
+    D['eventCounts'] = ec
+
 D['asof'] = today
 out = prefix + json.dumps(D, ensure_ascii=False, separators=(',', ':')) + ';\n'
 with open(DATA_JS, 'w', encoding='utf-8') as f: f.write(out)
