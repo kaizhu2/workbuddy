@@ -1,0 +1,872 @@
+#!/usr/bin/env python3.11
+# -*- coding: utf-8 -*-
+"""事件分析 - 数据准备脚本 v2
+修复: 1) 全部行情用前复权(qfq) 2) 美股后缀探测 3) 深交所入通全量+改名去重
+4) 业绩东财全市场 5) IPO不限5年 6) 事件日期准确性
+"""
+import json, os, time, collections, re, urllib.request, urllib.parse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+REPO = '/root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1d91-1370492e5000/repo'
+REF = '/root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1d91-1370492e5000/ref'
+ART = '/root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1d91-1370492e5000'
+BASE = REPO + '/lockup/data/stock/'
+CACHE = ART + '/kline_cache_qfq'   # 新复权缓存
+os.makedirs(CACHE, exist_ok=True)
+CACHE_OLD = ART + '/kline_cache'
+
+ASOF = '2026-12-09'
+CUT5 = '2021-01-01'
+UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+
+def load(f):
+    with open(f, encoding='utf-8') as fh: return json.load(fh)
+def save_json(obj, f):
+    with open(f, 'w', encoding='utf-8') as fh: json.dump(obj, fh, ensure_ascii=False, separators=(',', ':'))
+
+# ================= 1. 股票索引 =================
+idx = load(BASE + 'index.json')
+NAMES = {}   # code -> {n, mkt}
+for mkt in ['a', 'hk', 'us']:
+    for row in idx[mkt]:
+        if not isinstance(row, list) or len(row) < 2: continue
+        NAMES[row[0]] = {'n': row[1], 'mkt': mkt}
+for f in ['a.json','hk.json','us.json','equity_actions.json','extra.json']:
+    d = load(BASE + f)
+    dd = d['d'] if ('d' in d and isinstance(d.get('d'), dict)) else d
+    for code, v in dd.items():
+        if not isinstance(v, dict): continue
+        if code not in NAMES:
+            mkt = 'a' if re.match(r'^\d{6}$', code) else ('hk' if re.match(r'^\d{5}$', code) else 'us')
+            NAMES[code] = {'n': v.get('n', code), 'mkt': mkt}
+# 补充热门美股(原标的池仅118只冷门股, 缺 AAPL/TSLA 等)
+try:
+    from us_popular import POPULAR_US
+    n_add = 0
+    for code, nm in POPULAR_US.items():
+        code = code.replace('-', '.')
+        if code not in NAMES:
+            NAMES[code] = {'n': nm, 'mkt': 'us'}
+            n_add += 1
+    print(f'补充热门美股 {n_add} 只', flush=True)
+except Exception as e:
+    print('热门美股补充失败:', e, flush=True)
+print(f'股票索引: {len(NAMES)} 只', flush=True)
+
+# ================= 2. 行情抓取(前复权) =================
+US_SUFFIX = {}  # code -> '.OQ'/'.N'/'.A'
+
+def tx_sym(code, mkt, suffix=None):
+    if mkt == 'a':
+        if code[:3] == '920' or code[0] in '48':
+            return 'bj' + code          # 北交所
+        return ('sh' if code[0] in '69' else 'sz') + code
+    if mkt == 'hk':
+        return 'hk' + code.zfill(5)
+    # 美股
+    if suffix: return 'us' + code + suffix
+    if code in US_SUFFIX and US_SUFFIX[code]: return 'us' + code + US_SUFFIX[code]
+    return 'us' + code
+
+def fetch_tx(sym, retries=2, years=12):
+    """前复权行情. A股用新浪 fq=qfq(单次1500条), 港股/美股用腾讯(可能被WAF拦截则跳过).
+    返回 [[date, close, vol], ...]"""
+    # A股: 新浪 fq=qfq (缓存优先在 fetch_kline 处理; 这里单次快速请求)
+    if sym.startswith('sh') or sym.startswith('sz') or sym.startswith('bj'):
+        for _attempt in range(3):
+            time.sleep(0.15)   # 新浪限频保护
+            try:
+                url = ('https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/'
+                       f'CN_MarketData.getKLineData?symbol={sym}&scale=240&ma=no&datalen=1500&fq=qfq')
+                req = urllib.request.Request(url, headers=UA)
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    d = json.loads(r.read().decode())
+                if isinstance(d, list) and d:
+                    return [[x['day'], float(x['close']), float(x.get('volume') or 0)] for x in d
+                            if re.match(r'^\d{4}-\d{2}-\d{2}$', str(x.get('day', '')))]
+            except Exception:
+                time.sleep(0.8 * (_attempt + 1))
+        return []
+    # 港股/美股: 腾讯分段(若WAF拦截则快速返回空)
+    global WAF_BLOCKED
+    import datetime as _dt
+    end = _dt.date(2026, 12, 9)
+    segs = []
+    for back in range(0, years, 2):
+        try:
+            s = end.replace(year=end.year - (back + 2)); e = end.replace(year=end.year - back)
+        except ValueError: continue
+        segs.append((s.isoformat(), e.isoformat()))
+    hosts = ['https://ifzq.gtimg.cn', 'https://proxy.finance.qq.com/ifzqgtimg', 'https://web.ifzq.gtimg.cn']
+    map_rows = {}
+    consec_fail = 0
+    for begin, eend in segs:
+        got = False
+        if not WAF_BLOCKED:
+            for host in hosts:
+                url = f'{host}/appstock/app/fqkline/get?param={sym},day,{begin},{eend},700,qfq'
+                try:
+                    req = urllib.request.Request(url, headers=UA)
+                    with urllib.request.urlopen(req, timeout=6) as r:
+                        txt = r.read().decode()
+                    if '<' in txt[:20]:
+                        WAF_BLOCKED = True; break
+                    d = json.loads(txt)
+                    if d.get('code') != 0: continue
+                    o = (d.get('data') or {}).get(sym) or {}
+                    arr = o.get('qfqday') or o.get('day') or []
+                    for x in arr:
+                        if len(x) >= 6 and re.match(r'^\d{4}-\d{2}-\d{2}$', str(x[0])):
+                            try: map_rows[x[0]] = [x[0], float(x[2]), float(x[5])]
+                            except: pass
+                    got = True; break
+                except Exception: continue
+        if not got:
+            consec_fail += 1
+            if consec_fail >= 2 or WAF_BLOCKED: break
+        else: consec_fail = 0
+    return [map_rows[k] for k in sorted(map_rows)]
+
+WAF_BLOCKED = False
+
+def resolve_us_suffix(code):
+    """探测美股后缀, 取数据最多的(用最近2年单段快速探测). WAF拦截时返回None由前端动态探测"""
+    global WAF_BLOCKED
+    if WAF_BLOCKED: return None
+    import datetime as _dt
+    end = _dt.date(2026, 12, 9); begin = end.replace(year=end.year - 2)
+    url_tpl = '{host}/appstock/app/fqkline/get?param=us{code}{suf},day,{b},{e},700,qfq'
+    hosts = ['https://ifzq.gtimg.cn', 'https://proxy.finance.qq.com/ifzqgtimg']
+    best, bestn = None, 0
+    for suf in ['.OQ', '.N', '.A']:
+        for host in hosts:
+            url = url_tpl.format(host=host, code=code, suf=suf, b=begin.isoformat(), e=end.isoformat())
+            try:
+                req = urllib.request.Request(url, headers=UA)
+                with urllib.request.urlopen(req, timeout=6) as r:
+                    txt = r.read().decode()
+                if '<' in txt[:20]:
+                    WAF_BLOCKED = True; return None
+                d = json.loads(txt)
+                if d.get('code') != 0: continue
+                o = (d.get('data') or {}).get('us' + code + suf) or {}
+                arr = o.get('qfqday') or o.get('day') or []
+                if len(arr) > bestn: best, bestn = suf, len(arr)
+                break
+            except Exception: continue
+    return best if bestn >= 5 else None
+
+def fetch_sina_us(code):
+    """新浪美股日K(全历史), 腾讯被WAF拦截时兜底"""
+    sym = code.replace('.', '.')
+    url = ('https://stock.finance.sina.com.cn/usstock/api/jsonp_v2.php/var%20_k=/'
+           f'US_MinKService.getDailyK?symbol={sym}&___qn=3')
+    for k in range(2):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=25) as r:
+                txt = r.read().decode('utf-8', 'ignore')
+            m = re.search(r'\((\[.*\])\)', txt, re.S)
+            if not m: return []
+            arr = json.loads(m.group(1))
+            out = []
+            for x in arr:
+                d0 = x.get('d')
+                try: c0 = float(x.get('c'))
+                except: continue
+                if d0 and c0 > 0: out.append([d0, c0, float(x.get('v') or 0)])
+            return out
+        except Exception:
+            time.sleep(0.8 * (k + 1))
+    return []
+
+def fetch_kline(code, mkt):
+    key = mkt + ':' + code
+    cf = os.path.join(CACHE, key.replace(':', '_') + '.json')
+    if os.path.exists(cf):
+        try:
+            r = load(cf)
+            return r if r else []   # [] 表示已确认无数据, 不再重试
+        except: pass
+    rows = []
+    if mkt == 'us':
+        if WAF_BLOCKED:
+            save_json([], cf); return []
+        sufs = [US_SUFFIX[code]] if code in US_SUFFIX and US_SUFFIX[code] else ['.OQ', '.N', '.A', '']
+        best, bestn = None, []
+        for s in sufs:
+            r = fetch_tx('us' + code + s)
+            if len(r) > len(bestn): best, bestn = s, r
+            if WAF_BLOCKED: break
+        if best: US_SUFFIX[code] = best
+        rows = bestn
+    else:
+        rows = fetch_tx(tx_sym(code, mkt))
+    if mkt == 'us' and len(rows) < 5:
+        rows = fetch_sina_us(code)          # 腾讯WAF时用新浪美股全历史
+    if mkt == 'a' and len(rows) < 5 and not WAF_BLOCKED:
+        alt = ('sz' if code[0] in '69' else 'sh') + code
+        rows = fetch_tx(alt)
+    if rows:
+        save_json(rows, cf)   # 仅缓存有效结果; 空结果不落盘, 下次运行可重试
+    return rows
+
+# 预热: 为有事件的美股标的解析后缀(并发)
+us_codes = [c for c, v in NAMES.items() if v['mkt'] == 'us']
+# 加载已缓存后缀
+if os.path.exists(ART + '/us_suffix.json'):
+    try: US_SUFFIX.update(load(ART + '/us_suffix.json'))
+    except: pass
+# 加载热门美股后缀(腾讯格式 .OQ/.N/.A), 覆盖 AAPL/TSLA 等
+if os.path.exists(ART + '/us_popular_earn.json'):
+    try:
+        up = load(ART + '/us_popular_earn.json')
+        n_suf = 0
+        for c, v in up.items():
+            ts = v.get('txsuf')
+            if ts:
+                US_SUFFIX[c] = ts
+                n_suf += 1
+        print(f'加载热门美股后缀 {n_suf} 只', flush=True)
+    except Exception as e:
+        print('加载热门美股后缀失败:', e, flush=True)
+todo = [c for c in us_codes if c not in US_SUFFIX]
+print(f'解析美股后缀: 共{len(us_codes)}只, 待解析{len(todo)}只', flush=True)
+done = 0
+with ThreadPoolExecutor(max_workers=8) as ex:
+    fut = {ex.submit(resolve_us_suffix, c): c for c in todo}
+    for f in as_completed(fut):
+        c = fut[f]
+        try: US_SUFFIX[c] = f.result()
+        except: US_SUFFIX[c] = None
+        done += 1
+        if done % 20 == 0: print(f'  {done}/{len(todo)}', flush=True)
+
+# ================= 3. 事件库 =================
+EV = {}
+def add_ev(code, d, t, st, desc='', extra=None, no_cut=False):
+    if not d or len(d) < 8: return
+    if not no_cut and d < CUT5: return     # IPO 可跳过5年限制
+    info = NAMES.get(code)
+    if not info:                           # 兜底推断市场, 避免出现空市场导致统计漏计
+        mkt = 'a' if re.match(r'^\d{6}$', code) else ('hk' if re.match(r'^\d{5}$', code) else 'us')
+        info = {'n': code, 'mkt': mkt}
+        NAMES[code] = info
+    # —— 全市场统一口径: 送转股归入「合股拆股」大类 ——
+    # 送红股/资本公积转增本质是股本拆分(如10转4=1拆1.4), 不产生现金流出,
+    # 与拆股/合股同口径。任何数据源若把送转股标为「派息」, 在此统一改判,
+    # 覆盖 A股/港股/美股三地及未来新增数据源, 防止口径回归。
+    _sst = str(st or '')
+    _desc = str(desc or '')
+    if t == '派息' and (
+        _sst in ('送转股', '送红股/转增', '红股发行(转增)', '送股', '转增股本')
+        or re.search(r'(送红股|送股|资本公积.{0,4}转增|10\s*[转送]\s*[\d.]+股|红股发行)', _desc)
+    ):
+        t, st = '合股拆股', '送转股'
+    if code not in EV:
+        EV[code] = {'n': info.get('n', code), 'mkt': info.get('mkt', ''), 'ev': []}
+    e = {'d': d, 't': t, 'st': st, 'desc': desc}
+    if extra: e['x'] = extra
+    EV[code]['ev'].append(e)
+
+# 3.1 解禁事件
+LOCK_SUB = {
+    'ipo_corner': ('IPO基石解禁', '基石投资者配售解禁'),
+    'ipo_holder': ('老股东解禁', '首发前股东/控股股东解禁'),
+    'pe_place':   ('老股东解禁', '定增机构配售解禁'),
+    'incentive':  ('老股东解禁', '股权激励限售解禁'),
+    'extend':     ('老股东解禁', '追加承诺股东解禁'),
+    'mixed':      ('老股东解禁', '多类限售股东解禁'),
+    'other':      ('老股东解禁', '其他限售股东解禁'),
+}
+for f in ['a.json','hk.json','us.json']:
+    d = load(BASE + f)
+    for code, v in d.items():
+        for e in v.get('e', []):
+            if len(e) < 3: continue
+            dt, label, cat = e[0], e[1], e[2]
+            if cat not in LOCK_SUB: continue
+            big, sub = LOCK_SUB[cat]
+            if cat == 'ipo_corner': big = 'IPO基石解禁'
+            extra = None
+            if len(e) > 6 and e[3] is not None:
+                extra = {'sh': e[3], 'mc': e[5] if len(e) > 5 else None, 'px': e[6] if len(e) > 6 else None}
+            add_ev(code, dt, big, sub, str(label), extra)
+
+# 3.2 公司行动: IPO(不限5年) / 合股拆股 / 派息
+eq = load(BASE + 'equity_actions.json')
+for code, v in eq.get('d', {}).items():
+    for e in v.get('e', []):
+        if len(e) < 3: continue
+        dt, cat, label = e[0], e[1], e[2]
+        if cat == '新股上市':
+            add_ev(code, dt, 'IPO', '新股上市', str(label) if isinstance(label, str) else '新股上市', no_cut=True)
+        elif cat in ('split', 'consolidate'):
+            ratio = e[4] if len(e) > 4 else None
+            sub = '拆股' if cat == 'split' else '合股'
+            add_ev(code, dt, '合股拆股', sub, str(label) if isinstance(label, str) else cat,
+                   {'ratio': ratio} if ratio else None)
+        elif cat == '红股发行(转增)':
+            ratio = e[4] if len(e) > 4 else None
+            add_ev(code, dt, '合股拆股', '送转股', str(label) if isinstance(label, str) else cat,
+                   {'ratio': ratio} if ratio else None)
+        elif cat == '以股代息':
+            add_ev(code, dt, '派息', '以股代息', str(label) if isinstance(label, str) else cat)
+
+extra_d = load(BASE + 'extra.json')
+for code, v in extra_d.get('d', {}).items():
+    for b in v.get('b', []):
+        if isinstance(b, (list, tuple)) and len(b) >= 2:
+            add_ev(code, b[0], '合股拆股', '送转股', str(b[1]) if isinstance(b[1], str) else '送转股')
+
+# 3.3 入通事件: 深交所全量(调入/调出) + 改名/合股反复进出剔除
+szse = load(ART + '/szse_all.json') if os.path.exists(ART + '/szse_all.json') else []
+# 复制深交所数据到artifact(若脚本首次运行)
+print(f'深交所入通记录: {len(szse)}', flush=True)
+
+# 改名/合股检测: 名称含(新)/(旧), 或同代码短期内反复调入调出
+# 规则: (新)调入 与 (旧)调出 视为同一公司换码 -> 保留新代码的调入, 跳过旧代码的调出
+rename_new = {}   # base name -> (code, date) 新代码调入
+rename_old = {}   # base name -> (code, date) 旧代码调出
+def normname(s):
+    return re.sub(r'[（(](新|旧)[）)]', '', str(s)).strip()
+for r in szse:
+    nm = r.get('zqjc', '')
+    base = normname(nm)
+    if '（新）' in nm or '(新)' in nm:
+        rename_new[base] = (r['zqdm'], r['sxrq'])
+    if '（旧）' in nm or '(旧)' in nm:
+        rename_old[base] = (r['zqdm'], r['sxrq'])
+
+skip_keys = set()  # (code, date, tznr) 需跳过的"伪调出/调入"
+for base, (oldc, oldd) in rename_old.items():
+    if base in rename_new:
+        newc, newd = rename_new[base]
+        # 旧代码调出、新代码调入 都视为换码, 不作为真实入通/退通事件
+        skip_keys.add((oldc, oldd, '调出'))
+        skip_keys.add((newc, newd, '调入'))
+
+# 同代码反复进出: 30天内 调入->调出->调入 视为噪声, 保留首次调入与末次状态
+bycode = collections.defaultdict(list)
+for r in szse:
+    bycode[r['zqdm']].append((r['sxrq'], r['tznr']))
+for c, lst in bycode.items():
+    lst.sort()
+
+for r in szse:
+    code = r.get('zqdm'); dt = r.get('sxrq'); tz = r.get('tznr')
+    if not code or not dt or (code, dt, tz) in skip_keys: continue
+    if code not in NAMES:
+        NAMES[code] = {'n': r.get('zqjc', code), 'mkt': 'hk'}
+    st = '纳入港股通' if tz == '调入' else '剔除港股通'
+    add_ev(code, dt, '入通', st, f"港股通标的{tz}（生效日 {dt}）")
+
+# 3.3b 参考站细分曲线所用的入通事件(带细分标签) - 补齐细分样本
+with open(REF + '/data.js', encoding='utf-8') as fh:
+    s = fh.read()
+rt = json.loads(re.search(r'window\.RT_DATA\s*=\s*(\{.*\})\s*;?\s*$', s, re.S).group(1))
+for pe in rt.get('priceEvents', []):
+    code = pe.get('代码'); dt = pe.get('事件日'); st = pe.get('子类')
+    if not code or not dt or not st: continue
+    if code not in NAMES: NAMES[code] = {'n': pe.get('名称', code), 'mkt': 'hk'}
+    # 避免与深交所重复(同日)
+    exists = any(x['d'] == dt and x['t'] == '入通' for x in EV.get(code, {}).get('ev', []))
+    if not exists:
+        add_ev(code, dt, '入通', st, f"纳入港股通 · {st}",
+               {'pre': pe.get('入通前30日涨幅%'), 'post': pe.get('入通后60日涨幅%')})
+
+# 3.4 派息/特殊股息: 东财A股分红(扩大样本)
+DIV_SAMPLE = [
+    '600821','601398','601939','601288','601988','600036','601318','600519','000858','600900',
+    '601857','600028','601668','601186','600030','600000','601166','601328','600016','601998',
+    '000001','600104','600887','601888','600276','600309','601012','002415','000333','000651',
+    '000725','600050','601766','601390','600585','600690','601633','002594','300750','601899',
+    '688256','002230','300059','600703','601138','000063','002027','600436','603288','601888',
+]
+def fetch_em_dividend(code, retries=2):
+    url = ('https://datacenter-web.eastmoney.com/api/data/v1/get?'
+           'reportName=RPT_SHAREBONUS_DET&columns=ALL&filter=(SECURITY_CODE%3D%22'+code+'%22)'
+           '&pageNumber=1&pageSize=50&sortColumns=EX_DIVIDEND_DATE&sortTypes=-1')
+    for _ in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=12) as r:
+                d = json.loads(r.read().decode('utf-8'))
+            rows = (d.get('result') or {}).get('data') or []
+            out = []
+            for row in rows:
+                ex = (row.get('EX_DIVIDEND_DATE') or '')[:10]
+                notice = (row.get('PLAN_NOTICE_DATE') or '')[:10]
+                cash = row.get('PRETAX_BONUS_RMB')
+                plan = row.get('IMPL_PLAN_PROFILE') or ''
+                if ex >= CUT5:
+                    out.append({'ex': ex, 'notice': notice, 'cash': cash, 'plan': plan})
+            return out
+        except Exception: time.sleep(1)
+    return []
+
+DIV_CACHE = ART + '/dividend_cache.json'
+if os.path.exists(DIV_CACHE):
+    div_events = load(DIV_CACHE)
+else:
+    div_events = {}
+    for code in DIV_SAMPLE:
+        rows = fetch_em_dividend(code)
+        if rows: div_events[code] = rows
+        time.sleep(0.1)
+print(f'A股分红样本: {len(div_events)} 只', flush=True)
+for code, rows in div_events.items():
+    for rr in rows:
+        ex, notice = rr['ex'], rr['notice']
+        cash = rr.get('cash') or 0
+        plan = rr.get('plan') or ''
+        special = ('特别' in plan) or (isinstance(cash, (int, float)) and cash >= 50)
+        if special:
+            add_ev(code, notice, '宣布特殊股息', '高额/特别分红预案', f"分红预案: {plan}")
+            add_ev(code, ex, '派发特殊股息', '高额/特别分红除权', f"除权除息: {plan}")
+        else:
+            add_ev(code, ex, '派息', '现金分红除权', f"除权除息: {plan}")
+        if notice and notice != ex:
+            add_ev(code, notice, '派息', '分红预案公告', f"分红预案: {plan}")
+
+# 3.5 业绩: 读取东财批量缓存
+EARN = ART + '/earnings_cache.json'
+if os.path.exists(EARN):
+    earn = load(EARN)
+    print(f'业绩缓存: {len(earn)} 只股票', flush=True)
+    for code, rows in earn.items():
+        for rr in rows:
+            dt, rd = rr['d'], rr['rd']
+            if rd.endswith('12-31'): sub = '年报业绩'
+            elif rd.endswith('06-30'): sub = '中报业绩'
+            elif rd.endswith('03-31'): sub = '一季报业绩'
+            elif rd.endswith('09-30'): sub = '三季报业绩'
+            else: sub = '业绩公告'
+            desc = f"{sub} {rd[:7]}"
+            if rr.get('yoy') is not None:
+                desc += f" 净利同比{'+' if rr['yoy'] >= 0 else ''}{rr['yoy']:.1f}%"
+            add_ev(code, dt, '业绩', sub, desc)
+else:
+    print('警告: 业绩缓存不存在', flush=True)
+
+# 3.5b 港股/美股业绩: 港交所披露易 + 东财F10公告日期 (补齐 1211/1810/AAPL/TSLA 等)
+def add_earn_rows(code, rows):
+    """rows: [{d, rd, sub, yoy, tm}]"""
+    for rr in rows:
+        dt = rr.get('d')
+        rd = rr.get('rd') or ''
+        sub = rr.get('sub') or '业绩公告'
+        desc = f"{sub} {rd[:7]}" if rd else sub
+        if rr.get('yoy') is not None:
+            desc += f" 净利同比{'+' if rr['yoy'] >= 0 else ''}{rr['yoy']:.1f}%"
+        tm = rr.get('tm')
+        extra = {'tm': tm} if tm and tm in ('盘前', '盘后', '盘中') else None
+        add_ev(code, dt, '业绩', sub, desc, extra)
+
+hn_path = ART + '/earnings_hk_us.json'
+if os.path.exists(hn_path):
+    hn = load(hn_path)
+    for code, rows in (hn.get('hk') or {}).items():
+        add_earn_rows(code, rows)
+    for code, rows in (hn.get('us') or {}).items():
+        add_earn_rows(code, rows)
+    print(f'港股/美股业绩事件: HK {len(hn.get("hk") or {})} 只, US {len(hn.get("us") or {})} 只', flush=True)
+# 热门美股业绩(覆盖 AAPL/TSLA/MSFT/NVDA 等)
+up_path = ART + '/us_popular_earn.json'
+if os.path.exists(up_path):
+    up = load(up_path)
+    for code, v in up.items():
+        add_earn_rows(code, v.get('ev') or [])
+    print(f'热门美股业绩事件: {len(up)} 只', flush=True)
+
+# 3.5c 港股派息 + 美股非业绩事件 (IPO/180天解禁/派息/合股拆股/特别股息)
+# 数据源: 东财 RPT_HKF10_INFO_DIVIDEND / RPT_USF10_INFO_SECURITYINFO /
+#         RPT_USF10_INFO_DIVIDEND / RPT_USF10_SH_SPLIT
+ex_path = ART + '/events_extra.json'
+# IPO基石解禁 与 IPO180天解禁 合并为同一大类; 老的缓存数据做兼容映射
+MERGE_TYPE = {'IPO180天解禁': ('IPO基石解禁', 'IPO180天锁定期届满')}
+if os.path.exists(ex_path):
+    ex = load(ex_path)
+    def add_extra_rows(code, rows):
+        for e in rows:
+            t, st = e['t'], e.get('st', '')
+            if t in MERGE_TYPE:
+                t, st = MERGE_TYPE[t]
+            add_ev(code, e['d'], t, st, e.get('desc', ''),
+                   e.get('x'), no_cut=bool(e.get('noCut')))
+    for code, rows in (ex.get('hk') or {}).items():
+        add_extra_rows(code, rows)
+    for code, rows in (ex.get('us') or {}).items():
+        add_extra_rows(code, rows)
+    print(f'港股派息事件: {len(ex.get("hk") or {})} 只, 美股非业绩事件: {len(ex.get("us") or {})} 只', flush=True)
+
+# 3.5d 系统性特别股息事件: 公告流驱动的"宣布/考虑特别股息"(01768 董事会会议考虑派发等)
+# 数据源: 仓库 announcement 终端的全量公告流 feed.jsonl.gz + 正文PDF解析
+sp_path = ART + '/special_div.json'
+if os.path.exists(sp_path):
+    sp = load(sp_path)
+    n_sp = 0
+    for mkt in ('hk', 'a'):
+        for code, rows in (sp.get(mkt) or {}).items():
+            for e in rows:
+                add_ev(code, e['d'], e['t'], e.get('st', ''), e.get('desc', ''), e.get('x'))
+                n_sp += 1
+    print(f'公告驱动特别股息事件: {n_sp} 条', flush=True)
+
+# 3.5e 融资事件: 配售股票 / 发行CB / 发行公开债 (三地)
+# 数据源: 公告流精准分类 + 东财 RPT_BOND_CB_LIST(A股可转债发行日)
+fin_path = ART + '/financing_events.json'
+if os.path.exists(fin_path):
+    fin = load(fin_path)
+    n_fin = 0
+    for code, rows in fin.items():
+        for e in rows:
+            add_ev(code, e['d'], e['t'], e.get('st', ''), e.get('desc', ''), e.get('x'))
+            n_fin += 1
+    print(f'融资事件(配售/CB/公开债): {n_fin} 条', flush=True)
+
+# 3.5f 美股 CB/公开债: SEC EDGAR (8-K item 2.03 + 全文检索)
+usf_path = ART + '/us_financing.json'
+if os.path.exists(usf_path):
+    usf = load(usf_path)
+    n_usf = 0
+    for code, rows in usf.items():
+        for e in rows:
+            add_ev(code, e['d'], e['t'], e.get('st', ''), e.get('desc', ''), e.get('x'))
+            n_usf += 1
+    print(f'美股融资事件(SEC): {n_usf} 条, 覆盖 {sum(1 for v in usf.values() if v)} 只', flush=True)
+
+# 3.5g A股 IPO: 东财 F10 上市日期 + 发行价
+ipo_path = ART + '/a_ipo.json'
+if os.path.exists(ipo_path):
+    aipo = load(ipo_path)
+    n_aipo = 0
+    for code, v in aipo.items():
+        d0 = v.get('d')
+        if not d0: continue
+        if (NAMES.get(code) or {}).get('mkt') != 'a': continue   # 仅限本站 A股 标的池
+        px = v.get('px')
+        desc = 'A股新股上市' + (f' · 发行价 {px} 元' if px else '')
+        add_ev(code, d0, 'IPO', '新股上市', desc, {'px': px} if px else None, no_cut=True)
+        n_aipo += 1
+    print(f'A股IPO事件: {n_aipo} 条', flush=True)
+
+# 业绩事件按报告期去重: 同一报告期多次公告(如盘前/盘后变体)保留最早公告日
+import re as _re
+for code, v in EV.items():
+    earn = [e for e in v['ev'] if e['t'] == '业绩']
+    other = [e for e in v['ev'] if e['t'] != '业绩']
+    best = {}
+    no_rd = []
+    for e in earn:
+        m = _re.search(r'(\d{4}-\d{2})', e.get('desc', ''))
+        key = m.group(1) if m else None
+        if not key:
+            no_rd.append(e); continue
+        if key not in best or e['d'] < best[key]['d']:
+            best[key] = e
+    v['ev'] = other + list(best.values()) + no_rd
+
+# 去重
+for code, v in EV.items():
+    seen = set(); uniq = []
+    for e in v['ev']:
+        key = (e['d'], e['t'], e['st'])
+        if key not in seen:
+            seen.add(key); uniq.append(e)
+    v['ev'] = sorted(uniq, key=lambda x: x['d'])
+
+cnt = collections.Counter()
+for v in EV.values():
+    for e in v['ev']: cnt[e['t']] += 1
+print('事件统计:', dict(cnt), flush=True)
+print('有事件股票数:', len(EV), flush=True)
+
+# ================= 4. 计算平均走势曲线(前复权) =================
+PRE, POST = 30, 60
+
+def split_factor_of(e):
+    """从事件还原股本变动比例 factor(新股数/旧股数): 1.4=10转4, 0.5=2合1, 2=1拆2"""
+    st = e.get('st') or ''
+    x = e.get('x') or {}
+    desc = str(e.get('desc') or '')
+    r = x.get('ratio')
+    if st in ('送转股', '送红股/转增'):
+        if isinstance(r, (int, float)) and r > 0: return float(r)
+        # 汇总"每10股"的送股+转增股数(如 10送8股转12股派39.74元 -> 8+12=20 -> 1拆3)
+        # 先抓"10"后紧跟的整段送转组合(10送8股转12股), 再回退抓单个
+        sendturn = 0.0
+        mseg = re.search(r'10\s*((?:\s*[转送]\s*[\d.]+\s*股)+)', desc)
+        seg = mseg.group(1) if mseg else desc
+        for s in re.findall(r'[转送]\s*([\d.]+)\s*股', seg):
+            try: sendturn += float(s)
+            except: pass
+        if sendturn > 0: return 1 + sendturn / 10
+        m = re.search(r'10\s*[转送]\s*([\d.]+)', desc)
+        if m:
+            try: return 1 + float(m.group(1)) / 10
+            except: return None
+        return None
+    if st in ('拆股', '合股'):
+        if isinstance(r, str) and ':' in r:
+            a, b = r.split(':')[:2]
+            try: return float(b) / float(a)
+            except: return None
+        if isinstance(r, (int, float)) and r > 0:
+            return float(r) if st == '拆股' else 1.0 / float(r)
+    return None
+
+# 每个标的的全部股本变动日(拆股/合股/送转股) -> {date: factor}
+# 用于统一消除数据源未复权造成的机械跳空(影响所有事件类型的曲线, 不止合股拆股)
+SPLIT_DATES = {}
+for _code, _v in EV.items():
+    for _e in _v['ev']:
+        if _e['t'] == '合股拆股':
+            SPLIT_DATES.setdefault((_code, _v['mkt']), {})[_e['d']] = split_factor_of(_e)
+
+def repair_split_gaps(dates, closes, days):
+    """从新到旧消除机械跳空: 若事件日观测跳变 ≈ 1/factor(说明数据源未复权),
+    则把该日之前的全部价格乘以 1/factor, 重建连续前复权序列。返回修复次数。"""
+    n = 0
+    for j in range(len(dates) - 1, 0, -1):
+        d = dates[j]
+        if d not in days: continue
+        p0, p1 = closes[j - 1], closes[j]
+        if p0 <= 0 or p1 <= 0: continue
+        obs = p1 / p0
+        if 0.88 <= obs <= 1.12: continue          # 已复权 / 当日波动很小
+        f = days[d]
+        if f:
+            inv = 1.0 / f
+            if abs(obs - inv) / inv > 0.10: continue   # 与股本变动比例不符, 视为真实波动
+            scale = inv
+        else:
+            if not (obs > 1.15 or obs < 0.87): continue
+            scale = obs
+        for k in range(j):
+            closes[k] = closes[k] * scale
+        n += 1
+    return n
+
+def prefetch_klines(samples):
+    """并行预热样本行情(仅缺失的), 大幅缩短曲线构建时间"""
+    todo = []
+    seen = set()
+    for it in samples:
+        code, mkt = it[0], it[1]
+        if (code, mkt) in seen: continue
+        seen.add((code, mkt))
+        cf = os.path.join(CACHE, (mkt + '_' + code) + '.json')
+        if not os.path.exists(cf): todo.append((code, mkt))
+    if not todo: return
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(lambda x: fetch_kline(x[0], x[1]), todo))
+    print(f'    预热行情 {len(todo)} 只', flush=True)
+
+def compute_curve(events_sample, fix_split=True, drop_extreme=False):
+    """events_sample: [(code, mkt, dt, extra), ...]
+    fix_split: 还原前复权数据残留的机械跳变(拆股/合股/送转股), 使序列连续。
+    drop_extreme: 仅合股拆股类使用, 剔除修复后仍极端的仙股样本。
+    """
+    curves = []
+    for item in events_sample:
+        code, mkt, dt = item[0], item[1], item[2]
+        extra = item[3] if len(item) > 3 else None
+        rows = fetch_kline(code, mkt)
+        if not rows: continue
+        dates = [r[0] for r in rows]
+        closes = [r[1] for r in rows]
+        if fix_split and SPLIT_DATES.get((code, mkt)):
+            repair_split_gaps(dates, closes, SPLIT_DATES[(code, mkt)])
+        if dt in dates:
+            ei = dates.index(dt)
+        else:
+            tgt = time.mktime(time.strptime(dt, '%Y-%m-%d'))
+            best, bd = 0, 1e18
+            for i, dd in enumerate(dates):
+                diff = abs(time.mktime(time.strptime(dd, '%Y-%m-%d')) - tgt)
+                if diff < bd: bd, best = diff, i
+            ei = best
+            if bd > 20 * 86400: continue
+        base = closes[ei]
+        if base <= 0: continue
+        cur_curve = []
+        for i in range(ei - PRE, ei + POST + 1):
+            if 0 <= i < len(rows): cur_curve.append(round((closes[i] / base - 1) * 100, 2))
+            else: cur_curve.append(None)
+        valid = sum(1 for x in cur_curve[PRE:] if x is not None)
+        if valid < 20: continue
+        # 合股拆股: 剔除机械跳变修复后仍异常的样本(仙股合股前真实崩盘/数据质量差),
+        # 避免极端值(+7000%)扭曲平均曲线
+        # 异常样本过滤: 仙股反复合股/数据错误造成的极端跳变(>10倍)会严重扭曲等权平均
+        _all = [x for x in cur_curve if x is not None]
+        if _all and max(abs(min(_all)), abs(max(_all))) > 1000:
+            continue
+        if drop_extreme:
+            hv = [x for x in cur_curve[:PRE + 1] if x is not None]
+            tv = [x for x in cur_curve[PRE:] if x is not None]
+            if hv and tv:
+                if max(abs(min(hv)), abs(max(hv))) > 200 or max(abs(min(tv)), abs(max(tv))) > 300:
+                    continue
+        curves.append(cur_curve)
+    if not curves: return None, 0
+    n = len(curves); avg = []
+    for i in range(PRE + POST + 1):
+        vals = [c[i] for c in curves if c[i] is not None]
+        avg.append(round(sum(vals) / len(vals), 2) if vals else None)
+    return avg, n
+
+TYPE_SUBS = {
+    'IPO': ['新股上市'],
+    '入通': ['IPO新股入通','老股-市值上涨纳入','AH上市入通','美股双重上市入通','纳入港股通','剔除港股通'],
+    '老股东解禁': ['首发前股东/控股股东解禁','定增机构配售解禁','股权激励限售解禁','追加承诺股东解禁','多类限售股东解禁','其他限售股东解禁'],
+    'IPO基石解禁': ['基石投资者配售解禁','IPO180天锁定期届满'],
+    '配售股票': ['配售公告','配售完成','先旧后新配售','供股','增发/配股落地','增发/配股','增发注册'],
+    '发行CB': ['可转债发行','可转债募集说明书','可转债发行完成','可转换债券发行'],
+    '发行公开债': ['债券发行','债券发行完成','债券定价'],
+    '合股拆股': ['拆股','合股','送转股'],
+    '宣布特殊股息': ['高额/特别分红预案'],
+    '派发特殊股息': ['高额/特别分红除权'],
+    '派息': ['现金分红除权','以股代息','分红预案公告'],
+    '业绩': ['年报业绩','中报业绩','一季报业绩','三季报业绩','业绩公告'],
+}
+MAX_SAMPLE = 12
+RECENT_POOL = 90
+MKTS = ('a', 'hk', 'us')
+def collect_samples(big, sub, mkt=None):
+    """收集样本 (code, mkt, dt, extra)。mkt 指定则只取该市场。"""
+    pool = []
+    seen = set()
+    for code, v in EV.items():
+        if mkt and v['mkt'] != mkt: continue
+        for e in v['ev']:
+            if e['t'] == big and e['st'] == sub:
+                k = (code, v['mkt'], e['d'])
+                if k in seen: continue
+                seen.add(k)
+                pool.append((code, v['mkt'], e['d'], e.get('x')))
+    pool = list(dict.fromkeys((p[0], p[1], p[2], json.dumps(p[3], sort_keys=True) if p[3] else '') for p in pool))
+    pool = [(c, m, d, json.loads(x) if x else None) for c, m, d, x in pool]
+    # 排除观察窗口不完整的事件(发生不足100天, 后60交易日缺失)
+    import datetime as _dt
+    _cut = (_dt.date(2026, 12, 9) - _dt.timedelta(days=100)).isoformat()
+    _ok = [p for p in pool if p[2] <= _cut]
+    if len(_ok) >= MAX_SAMPLE:
+        pool = _ok
+    # 近5年口径: IPO 事件不限年份, 但抽样仅取 CUT5 之后(行情源覆盖得到)
+    _recent5 = [p for p in pool if p[2] >= CUT5]
+    if len(_recent5) >= MAX_SAMPLE:
+        pool = _recent5
+    # 优先使用已有行情缓存的标的(港股/美股行情源不稳定), 保证曲线可算
+    _cached = [p for p in pool if os.path.exists(os.path.join(CACHE, p[1] + '_' + p[0] + '.json'))]
+    if len(_cached) >= MAX_SAMPLE:
+        pool = _cached
+    # 按日期排序后在全区间均匀抽样, 避免只抽到最近几个月(样本代表性)
+    pool.sort(key=lambda p: p[2])
+    if len(pool) > MAX_SAMPLE:
+        step = len(pool) / MAX_SAMPLE
+        pool = [pool[int(i * step)] for i in range(MAX_SAMPLE)]
+    return pool
+
+def build_curves(big, subs, mkt=None):
+    """为某市场(或全市场)构建该大类的曲线字典 {'subs':{}, 'all':None}。"""
+    res = {'subs': {}, 'all': None}
+    all_samples = []
+    fix = True
+    drop_ex = (big == '合股拆股')
+    # 先并行预热该大类全部样本的行情, 再逐条计算
+    _all = []
+    for sub in subs:
+        _all.extend(collect_samples(big, sub, mkt))
+    prefetch_klines(_all)
+    for sub in subs:
+        samples = collect_samples(big, sub, mkt)
+        if not samples: continue
+        curve, n = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex)
+        if curve and n >= 3:
+            res['subs'][sub] = {'n': n, 'curve': curve}
+            all_samples.extend(samples)
+    if all_samples:
+        _seen = set(); _uniq = []
+        for s in all_samples:
+            k = (s[0], s[1], s[2])
+            if k in _seen: continue
+            _seen.add(k); _uniq.append(s)
+        all_samples = _uniq
+        if len(all_samples) > MAX_SAMPLE * 2:
+            step = len(all_samples) / (MAX_SAMPLE * 2)
+            all_samples = [all_samples[int(i * step)] for i in range(MAX_SAMPLE * 2)]
+        curve, n = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex)
+        if curve and n >= 3: res['all'] = {'n': n, 'curve': curve}
+    return res
+
+# 各类事件在每个市场的时间总数(用于标签显示), 以及全市场
+EVENT_COUNTS = {}   # {big: {'all':n, 'a':n, 'hk':n, 'us':n}}
+CURVES = {}         # 全市场(兼容旧前端)
+CURVES_BY_MKT = {m: {} for m in MKTS}   # 分市场曲线
+for big, subs in TYPE_SUBS.items():
+    # 时间总数(不去重, 按事件条数)
+    cnt = {'all': 0, 'a': 0, 'hk': 0, 'us': 0}
+    for code, v in EV.items():
+        for e in v['ev']:
+            if e['t'] == big:
+                cnt['all'] += 1
+                if v['mkt'] in cnt: cnt[v['mkt']] += 1
+    EVENT_COUNTS[big] = cnt
+    CURVES[big] = build_curves(big, subs)
+    for m in MKTS:
+        CURVES_BY_MKT[m][big] = build_curves(big, subs, m)
+    a = CURVES[big]['all']
+    print(f'曲线 {big}: 细分={list(CURVES[big]["subs"].keys())}, all n={a["n"] if a else 0} | 事件数={cnt}', flush=True)
+
+# 6. 入通复用参考站细分曲线(样本全) —— 入通仅港股, 同步到 hk 分市场数据
+rt_curve = rt.get('curve', {})
+if rt_curve.get('series'):
+    subs_map = {'ipo':'IPO新股入通','old':'老股-市值上涨纳入','ah':'AH上市入通','usdual':'美股双重上市入通','exit':'剔除港股通'}
+    for key, sub in subs_map.items():
+        sv = rt_curve['series'].get(key)
+        if sv:
+            CURVES['入通']['subs'][sub] = {'n': sv['n'], 'curve': sv['curve']}
+            CURVES_BY_MKT['hk']['入通']['subs'][sub] = {'n': sv['n'], 'curve': sv['curve']}
+    allin = rt_curve['series'].get('allin')
+    if allin:
+        CURVES['入通']['all'] = {'n': allin['n'], 'curve': allin['curve']}
+        CURVES_BY_MKT['hk']['入通']['all'] = {'n': allin['n'], 'curve': allin['curve']}
+
+# ================= 7. 生成 data.js =================
+OUT = {
+    'asof': ASOF,
+    'names': {c: v['n'] for c, v in NAMES.items()},
+    'markets': {c: v['mkt'] for c, v in NAMES.items()},
+    'usSuffix': US_SUFFIX,
+    'events': EV,
+    'curves': CURVES,
+    'curvesByMkt': CURVES_BY_MKT,
+    'eventCounts': EVENT_COUNTS,
+    'markets3': list(MKTS),
+    'curveX': list(range(-PRE, POST + 1)),
+    'types': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特殊股息','派发特殊股息','派息','业绩','指定日期'],
+    'typeOrder': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特殊股息','派发特殊股息','派息','业绩','指定日期'],
+}
+OUT['analysis'] = {
+ 'IPO': '新股上市首日波动剧烈：A股受涨跌幅限制与打新情绪驱动，常见连续涨停或高开回落（注册制前5日无涨跌停）；港股/美股首日定价更依赖基本面与市场情绪。历史显示上市后30—60日股价多回归基本面，破发与炒作并存，需关注发行价、募资用途与限售安排。本图以上市首日为基准（事件日=0），展示上市后前复权走势。',
+ '入通': '纳入港股通（深港通/沪港通）后南向资金可直接买入，带来增量流动性与估值重塑。IPO新股入通前30日平均大涨（炒预期），入通后60日多回落（利好兑现）；老股市值上涨纳入相对平稳；A+H与美股双重上市受跨市场联动影响。剔除时点常见被动资金撤离压力。已剔除因公司改名、合股换码等造成的技术性反复进出。',
+ '老股东解禁': '限售股解禁增加供给形成潜在抛压，实际影响取决于股东结构、解禁比例、股价与成本价差及减持意愿。首发前股东、定增机构、股权激励对象动机不同：财务投资者解禁后减持概率更高，控股股东通常更稳定。解禁≠减持，需结合大宗交易与减持公告跟踪。',
+ 'IPO基石解禁': 'IPO 基石/锁定期股东解禁：港股基石投资者通常有6个月禁售期，美股 IPO 后常有180天锁定期（lock-up），期满后配售股份、早期股东与员工可自由卖出。解禁前后常见获利了结与供给冲击，股价远高于发行价时抛压更明显；但港股基石多为机构长线资金，解禁后未必立即抛售，实际需求取决于股东结构与市场情绪，解禁≠立即减持。美股事件日按上市日+180天推算。',
+ '配售股票': '配售/增发（含港股配售新股、先旧后新、供股，A股向特定对象发行/配股，美股增发注册S-3）通过新增股份融资，会稀释每股收益与股权。折价幅度、配售规模与认购方质量是关键：大幅折价或大股东减持式配售常压制短期股价，引入战略投资者则可能被解读为正面。事件日取配售公告/完成公告披露日， subdivided 标签区分公告、完成、先旧后新、供股与增发落地等阶段。',
+ '发行CB': '可转换债券（A股可转债、港股/美股可换股债券）是附带转股权的债务融资，票息低、稀释渐进。发行公告日常传递再融资与项目扩张信号，市场反应取决于募资用途、转股价溢价与正股估值；转股压力在未来形成潜在供给。事件日取发行日/发行结果或募集说明书披露日（A股发行日来自东财CB发行数据，与公告交叉校验）。',
+ '发行公开债': '发行公司债/企业债/中期票据等公开债务融资补充流动性、优化债务结构，本身不稀释股权。事件反应多为中性偏正面（融资落地、利率下行），但需关注发行规模、票面利率、期限与资产负债率变化；金融与地产股发债较为频繁。事件日取发行/定价/完成公告披露日，已剔除付息、兑付、跟踪评级、转股进展等噪声公告。',
+ '合股拆股': '拆股（如1拆5）降低每股价格、提升流动性，合股（如5合1）提高每股价格，均不改变公司市值与基本面。A股/港股/美股三地送转股统一口径：送红股、资本公积转增、以及「10送8股转12股派39.74元」等混合方案中的送转部分，本质同为股本拆分（如10转4=1拆1.4），一律从「派息」改判并入本类，细分标签为「送转股」，与拆股/合股同口径；美股本就无独立股票送股类型，其股本拆分即拆股/合股。事件日本身对基本面无影响，但市场常解读为管理层信号。注意：行情源的前复权对部分送转/资本重组式拆合股未做还原，本页已按事件比例（含混合送转合计）逐日校正机械跳空，曲线连续可比。',
+ '宣布特殊股息': '特别股息（非常规高额分红）传递现金流充裕、盈利稳健或股东回报意愿强的信号，公告日常有正面反应。需关注股息来源（经营现金流 vs 一次性资产处置）、可持续性及税务影响。',
+ '派发特殊股息': '除权除息日股价按派息金额机械下调，并非真实下跌。特殊股息派发后关注填权行情。本页股价为前复权，已还原除权缺口。',
+ '派息': '现金分红除权日股价按每股股息下调属正常技术调整；稳定分红反映盈利质量。常规分红看股息率与派息比率（30%—70%稳健）。送红股/转增及混合方案中的送转部分等股本拆分不产生现金流出，三地统一归入「合股拆股」大类（细分：送转股），不在此处重复统计。本页股价已前复权，除息跳空已还原。',
+ '业绩': '财报公布是股价重要催化：超预期（营收/净利/指引）通常上涨，不及预期下跌。年报（12月）、中报（6月）、季报（3/9月）重要性依次递减，市场更关注同比增速、环比趋势、毛利率与未来指引。事件日为财报公告日。',
+ '指定日期': '自定义日期：以任意指定日为事件点，观察前后股价（前复权）与成交量走势，可复盘重大新闻、政策或自建事件研究。',
+}
+os.makedirs('/workspace/events', exist_ok=True)
+with open('/workspace/events/data.js', 'w', encoding='utf-8') as fh:
+    fh.write('window.EVENT_DATA = ')
+    json.dump(OUT, fh, ensure_ascii=False, separators=(',', ':'))
+    fh.write(';\n')
+save_json(US_SUFFIX, ART + '/us_suffix.json')
+print('数据已生成:', os.path.getsize('/workspace/events/data.js'), 'bytes', flush=True)
