@@ -203,6 +203,20 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 .chip b{font-weight:600}
 .chip button{border:0;background:none;color:var(--ink3);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}
 .chip button:hover{color:var(--hot)}
+.chip .ed{border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:11px;margin-right:5px}
+.chip .ed:hover{border-color:var(--hot);color:var(--hot)}
+.theme-edit-box{border:1px solid var(--line2);border-radius:10px;background:#fafbfc;padding:12px;margin-top:10px}
+.theme-edit-box .te-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.theme-edit-box .te-head b{font-size:13px}
+.theme-edit-box .te-head .muted{font-size:11px}
+.theme-edit-box .te-stocks{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:10px;min-height:26px}
+.theme-edit-box .te-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.theme-edit-box .te-add input{max-width:320px}
+.theme-edit-box .te-msg{font-size:11px;color:var(--ink3);margin-top:6px}
+.stock-chip{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:6px;
+  padding:3px 7px;font-size:11px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.stock-chip button{border:0;background:none;color:var(--ink3);cursor:pointer;font-size:13px;line-height:1;padding:0}
+.stock-chip button:hover{color:var(--hot)}
 .status{font-size:12px;color:var(--ink3);padding:6px 0}
 .status.err{color:var(--hot)}
 .status.ok{color:var(--cold)}
@@ -422,8 +436,8 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
         <div class="hint">给主题起个名字</div>
       </div>
       <div>
-        <textarea id="theme-codes" placeholder="输入 1–20 个港股代码，如：00700 09988 01810 01347"></textarea>
-        <div class="hint" id="theme-codes-hint">港股：5 位数字代码；美股：字母代码（如 AAPL）；A股：6 位数字代码。支持空格 / 逗号 / 换行分隔</div>
+        <textarea id="theme-codes" placeholder="如：939 HK 3988 HK 1288 HK　　或　　00700 09988 01810"></textarea>
+        <div class="hint" id="theme-codes-hint">支持「代码 市场」格式（如 <b>939 HK 3988 HK</b> / <b>ADBE US TSM US</b>，空格、逗号、Tab、换行均可）；也可只填代码，按当前市场解析。市场标识：HK / US / CN（港股 / 美股 / A股）</div>
       </div>
       <div style="padding-top:2px">
         <button class="btn primary" id="theme-add" style="width:100%">+ 添加主题</button>
@@ -431,6 +445,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
     </div>
     <div id="theme-status" class="status"></div>
     <div id="theme-chips" style="margin-top:8px"></div>
+    <div id="theme-edit-box" class="theme-edit-box" style="display:none"></div>
   </div>
 
   <div class="card pad" style="margin-bottom:16px">
@@ -1060,32 +1075,121 @@ function renderIndCharts(){
 // =====================================================================
 // THEME PAGE (multi-market, powered by unified MarketEngine)
 // =====================================================================
-const THEME_KEY="crowd_themes_v2";
+const THEME_KEY="crowd_themes_v2";       // 用户自定义主题
+const THEME_DEL_KEY="crowd_theme_del_v1";  // 被删除的预设主题 id（预设可被整体删除）
+const THEME_EDIT_KEY="crowd_theme_edit_v1";// 预设主题的编辑覆盖：{id:{name,codes}}
 let themes=[]; // {id,name,codes,market,preset?}
 const selTheme=new Set();
 const themeSeries={}; // id -> {a:[],v:[]} ratios aligned to market DATES
 
 function presetThemes(market){
-  return (CD.themes[market]||[]).map(t=>({id:t.id,name:t.name,codes:t.codes,market,preset:true}));
+  return (CD.themes[market]||[]).map(t=>({id:t.id,name:t.name,codes:t.codes.slice(),market,preset:true}));
 }
 function activeThemes(){ return themes.filter(t=>t.market===ACTIVE_MARKET); }
+
+function loadDeletedPresets(){
+  try{ const a=JSON.parse(localStorage.getItem(THEME_DEL_KEY)||"[]"); return Array.isArray(a)?a:[]; }catch(e){ return []; }
+}
+function saveDeletedPresets(ids){ localStorage.setItem(THEME_DEL_KEY,JSON.stringify(ids)); }
+function loadPresetEdits(){
+  try{ const o=JSON.parse(localStorage.getItem(THEME_EDIT_KEY)||"{}"); return (o&&typeof o==="object")?o:{}; }catch(e){ return {}; }
+}
+function savePresetEdits(o){ localStorage.setItem(THEME_EDIT_KEY,JSON.stringify(o)); }
 
 function loadThemes(){
   let saved=[];
   try{ saved=JSON.parse(localStorage.getItem(THEME_KEY)||"[]"); }catch(e){ saved=[]; }
+  const deleted=loadDeletedPresets(), edits=loadPresetEdits();
   themes=[];
-  ["hk","us","cn"].forEach(m=>{ presetThemes(m).concat(saved.filter(t=>t.market===m)).forEach(t=>themes.push(t)); });
+  ["hk","us","cn"].forEach(m=>{
+    presetThemes(m).filter(t=>!deleted.includes(t.id)).map(t=>{
+      if(edits[t.id]){
+        if(Array.isArray(edits[t.id].codes)) t.codes=edits[t.id].codes.slice();
+        if(edits[t.id].name) t.name=edits[t.id].name;
+      }
+      return t;
+    }).concat(saved.filter(t=>t.market===m)).forEach(t=>themes.push(t));
+  });
 }
 function saveThemes(){
   const custom=themes.filter(t=>!t.preset).map(t=>({id:t.id,name:t.name,codes:t.codes,market:t.market}));
   localStorage.setItem(THEME_KEY,JSON.stringify(custom));
 }
+// 预设主题的改动（增删股票 / 改名）持久化为覆盖，不改写自定义主题列表
+function persistTheme(t){
+  if(t.preset){
+    const edits=loadPresetEdits();
+    edits[t.id]={name:t.name,codes:t.codes.slice()};
+    savePresetEdits(edits);
+  }else{
+    saveThemes();
+  }
+}
+// 整体删除主题：预设记入黑名单，自定义从列表移除；同时清掉编辑覆盖
+function removeTheme(id){
+  const t=themes.find(x=>x.id===id);
+  themes=themes.filter(x=>x.id!==id);
+  selTheme.delete(id); delete themeSeries[id];
+  if(t && t.preset){
+    const deleted=loadDeletedPresets(); if(!deleted.includes(id)) deleted.push(id); saveDeletedPresets(deleted);
+    const edits=loadPresetEdits(); if(edits[id]){ delete edits[id]; savePresetEdits(edits); }
+  }else{
+    saveThemes();
+  }
+}
+// 市场标识别名 → 标准市场键
+const MKT_ALIAS={HK:"hk",HKG:"hk",XHKG:"hk",港股:"hk",US:"us",USA:"us",XNAS:"us",XNYS:"us",美股:"us",
+  CN:"cn",A:"cn",SH:"cn",SZ:"cn",XSHG:"cn",XSHE:"cn",A股:"cn","A股":"cn",沪深:"cn"};
+function normMarket(raw){
+  if(!raw) return null;
+  const s=String(raw).trim().toUpperCase().replace(/^\.|\.$/g,"");
+  return MKT_ALIAS[s]||MKT_ALIAS[String(raw).trim()]||null;
+}
+// 按市场规范化单个代码
+function normCode(raw, market){
+  const s=String(raw).trim();
+  if(market==="hk"){ const d=s.replace(/\D/g,""); return /^\d{1,5}$/.test(d)? d.padStart(5,"0"):null; }
+  if(market==="cn"){ const d=s.replace(/\D/g,""); return /^\d{6}$/.test(d)? d:null; }
+  const c=s.toUpperCase().replace(/[^A-Z.]/g,""); return /^[A-Z]/.test(c)? c:null; // us
+}
+/**
+ * 解析股票代码输入，支持两种写法（可混用）：
+ *   1) 代码 + 市场标识成对：「939 HK 3988 HK」「ADBE US\tTSM US」（空格/Tab/逗号/换行分隔）
+ *   2) 纯代码列表：00700 09988（按传入 market 解析）
+ * 返回 { market, codes }：market 为出现最多的市场（成对话）；codes 已按该市场规范化、去重、最多 20 个。
+ * 明确带市场标识的 token 其市场优先；未标识的 token 归入主市场。
+ */
 function parseCodes(str, market){
   market=market||ACTIVE_MARKET;
-  const tokens=[...new Set(String(str).split(/[\s,，;；\n]+/).map(s=>s.trim()).filter(Boolean))];
-  if(market==="hk") return tokens.map(s=>s.replace(/\D/g,"").padStart(5,"0")).filter(s=>/^\d{5}$/.test(s)).slice(0,20);
-  if(market==="cn") return tokens.map(s=>s.replace(/\D/g,"")).filter(s=>/^\d{6}$/.test(s)).slice(0,20);
-  return tokens.map(s=>s.toUpperCase().replace(/[^A-Z.]/g,"")).filter(s=>/^[A-Z]/.test(s)).slice(0,20);
+  const rawTokens=String(str).split(/[\s,，;；\t\n]+/).map(s=>s.trim()).filter(Boolean);
+  if(!rawTokens.length) return {market, codes:[]};
+  const pairs=[]; // {code, market|null}
+  const tally={hk:0,us:0,cn:0};
+  for(let i=0;i<rawTokens.length;i++){
+    const tk=rawTokens[i], nxt=rawTokens[i+1];
+    const nm=normMarket(nxt);
+    // 形如「939 HK」：当前是代码、下一个是市场标识
+    if(nm && !normMarket(tk)){
+      pairs.push({code:tk, market:nm}); tally[nm]++; i++; continue;
+    }
+    // 形如「HK 939」：当前是市场标识、下一个是代码
+    const cm=normMarket(tk);
+    if(cm && !normMarket(nxt)){
+      pairs.push({code:nxt, market:cm}); tally[cm]++; i++; continue;
+    }
+    if(cm) continue; // 孤立市场标识，跳过
+    pairs.push({code:tk, market:null}); // 无标识代码
+  }
+  // 主市场：出现最多的显式市场；若无显式市场则用当前市场
+  let main=market, best=0;
+  for(const m of ["hk","us","cn"]) if(tally[m]>best){ best=tally[m]; main=m; }
+  const seen=new Set(), codes=[];
+  for(const p of pairs){
+    const mk=p.market||main, c=normCode(p.code, mk);
+    if(c && !seen.has(c)){ seen.add(c); codes.push(c); }
+    if(codes.length>=20) break;
+  }
+  return {market:main, codes};
 }
 
 // Compute theme ratio series via unified abstract interface — no network fetch needed.
@@ -1100,20 +1204,85 @@ function buildThemeSeries(t){
   return {a, v:a.slice()};
 }
 
+let editingThemeId=null; // 正在编辑股票的主题 id
+
 function renderThemeChips(){
   const box=document.getElementById("theme-chips");
   const arr=activeThemes();
   if(!arr.length){ box.innerHTML='<span class="muted small">暂无主题，请在上方添加。</span>'; return; }
   box.innerHTML=arr.map(t=>`<span class="chip"><b>${t.name}</b> <span class="muted">${t.codes.length}只</span>${t.preset?' <span class="muted" style="font-size:10px">预设</span>':''}
-    ${t.preset?'':`<button data-id="${t.id}" title="删除">×</button>`}</span>`).join("");
-  box.querySelectorAll("button").forEach(b=>{
+    <button class="ed" data-edit="${t.id}" title="增删股票">✎ 编辑股票</button>
+    <button data-del="${t.id}" title="删除主题">×</button></span>`).join("");
+  box.querySelectorAll("button[data-del]").forEach(b=>{
     b.onclick=()=>{
-      const id=b.dataset.id;
-      themes=themes.filter(t=>t.id!==id);
-      selTheme.delete(id); delete themeSeries[id];
-      saveThemes(); saveSel(); renderThemeChips(); renderThemePicks(); renderThemeCharts();
+      const t=themes.find(x=>x.id===b.dataset.del);
+      if(!t || !confirm(`确定删除主题「${t.name}」？`)) return;
+      removeTheme(t.id);
+      if(editingThemeId===t.id) closeThemeEditor();
+      saveSel(); renderThemeChips(); renderThemeEditor(); renderThemePicks(); renderThemeCharts();
+      toast("已删除主题「"+t.name+"」",100);
     };
   });
+  box.querySelectorAll("button[data-edit]").forEach(b=>{
+    b.onclick=()=>openThemeEditor(b.dataset.edit);
+  });
+}
+
+// —— 主题股票编辑面板（预设 / 自定义通用）——
+function openThemeEditor(id){
+  const t=themes.find(x=>x.id===id);
+  if(!t) return;
+  editingThemeId=id;
+  renderThemeEditor();
+}
+function closeThemeEditor(){
+  editingThemeId=null;
+  const box=document.getElementById("theme-edit-box");
+  box.style.display="none"; box.innerHTML="";
+}
+function renderThemeEditor(note){
+  const box=document.getElementById("theme-edit-box");
+  const t=themes.find(x=>x.id===editingThemeId);
+  if(!t){ box.style.display="none"; box.innerHTML=""; return; }
+  box.style.display="";
+  const mk=MARKET_META[t.market].name;
+  box.innerHTML=`<div class="te-head"><b>编辑主题「${t.name}」</b><span class="muted">${mk} · ${t.codes.length} 只${t.preset?' · 预设（改动会保存为覆盖）':''}</span>
+      <span style="flex:1"></span><button class="btn" data-close>收起</button></div>
+    <div class="te-stocks">${t.codes.map(c=>`<span class="stock-chip">${c}<button data-rm="${c}" title="移除">×</button></span>`).join("")||'<span class="muted small">暂无股票</span>'}</div>
+    <div class="te-add">
+      <input type="text" data-add placeholder="添加股票，如：939 HK 3988 HK 或 00700 09988">
+      <button class="btn primary" data-addbtn>+ 加入</button>
+      <span class="muted small">最多 20 只，仅保留当前市场（${mk}）</span>
+    </div>
+    <div class="te-msg" data-msg></div>`;
+  const msg=(txt,err)=>{ const e=box.querySelector("[data-msg]"); e.textContent=txt; e.style.color=err?"var(--hot)":"var(--cold)"; };
+  if(note) msg(note.txt, note.err);
+  box.querySelector("[data-close]").onclick=closeThemeEditor;
+  box.querySelectorAll("button[data-rm]").forEach(b=>b.onclick=()=>{
+    const removed=b.dataset.rm;
+    t.codes=t.codes.filter(c=>c!==removed);
+    persistTheme(t); delete themeSeries[t.id];
+    renderThemeChips(); renderThemeEditor({txt:"已移除 "+removed,err:false}); renderThemePicks(); renderThemeCharts();
+  });
+  const doAdd=()=>{
+    const inp=box.querySelector("[data-add]");
+    // 编辑面板内只允许加入当前市场的股票：解析「代码 市场」或纯代码，过滤市场标识
+    const rawTokens=String(inp.value).split(/[\s,，;；\t\n]+/).filter(Boolean);
+    const added=[];
+    for(let i=0;i<rawTokens.length;i++){
+      const tk=rawTokens[i];
+      if(normMarket(tk)) continue; // 市场标识 token，跳过（代码本身按当前市场规范化）
+      const c=normCode(tk, t.market);
+      if(c && !t.codes.includes(c) && !added.includes(c) && t.codes.length+added.length<20) added.push(c);
+    }
+    if(!added.length){ msg("没有可添加的有效代码（需属于"+mk+"）",true); return; }
+    t.codes.push(...added);
+    persistTheme(t); delete themeSeries[t.id];
+    inp.value="";
+    renderThemeChips(); renderThemeEditor({txt:"已加入 "+added.length+" 只："+added.join(" "),err:false}); renderThemePicks(); renderThemeCharts();
+  };
+  box.querySelector("[data-addbtn]").onclick=doAdd;
+  box.querySelector("[data-add]").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); doAdd(); } };
 }
 function renderThemePicks(){
   const box=document.getElementById("theme-picks");
@@ -1689,11 +1858,14 @@ function syncMarketTabs(){
   ["ov","ind","theme"].forEach(p=>{ const el=document.getElementById(p+"-market-desc"); if(el) el.textContent=desc; });
   const ovTitle=document.getElementById("ov-title"); if(ovTitle) ovTitle.textContent=meta.name+"板块交易拥挤度";
   const mcu=document.getElementById("mcap-unit"); if(mcu) mcu.textContent="· 单位：亿"+meta.cur.replace("亿","");
-  const hint=document.getElementById("theme-codes-hint"); if(hint) hint.textContent=meta.hint+"（支持空格/逗号/换行分隔）";
-  const ta=document.getElementById("theme-codes"); if(ta) ta.placeholder=meta.ph;
+  const hint=document.getElementById("theme-codes-hint");
+  if(hint) hint.innerHTML=meta.hint+'；支持「代码 市场」格式（如 <b>939 HK 3988 HK</b> / <b>ADBE US TSM US</b>，空格、逗号、Tab、换行均可），也可只填代码按当前市场解析';
+  const ta=document.getElementById("theme-codes");
+  if(ta) ta.placeholder='如：939 HK 3988 HK 1288 HK　　或　　'+meta.ph.replace(/^输入 1–20 个[^，,]*[，,]?\s*/,"");
 }
 function setMarket(m){
   if(!CD.markets[m] || m===ACTIVE_MARKET) return;
+  closeThemeEditor(); // 切换市场时收起股票编辑面板
   saveSel(); // 保存当前市场勾选
   ACTIVE_MARKET=m; uiPref.market=m; saveUI();
   D=CD.markets[m]; N=D.dates.length; DATES=D.dates;
@@ -1738,22 +1910,26 @@ function setSigma(on){
 // =====================================================================
 document.getElementById("theme-add").onclick=()=>{
   const name=document.getElementById("theme-name").value.trim();
-  const codes=parseCodes(document.getElementById("theme-codes").value, ACTIVE_MARKET);
+  const input=document.getElementById("theme-codes").value;
   const st=document.getElementById("theme-status");
-  const mkName=MARKET_META[ACTIVE_MARKET].name;
   if(!name){ st.className="status err"; st.textContent="请输入主题名称"; return; }
-  if(!codes.length){ st.className="status err"; st.textContent=`请至少输入 1 个有效的${mkName}代码`; return; }
-  if(activeThemes().filter(t=>!t.preset).length>=20){ st.className="status err"; st.textContent="每个市场最多创建 20 个自定义主题"; return; }
-  const t={id:"u_"+Date.now()+Math.floor(Math.random()*1000),name,codes,market:ACTIVE_MARKET};
+  const parsed=parseCodes(input, ACTIVE_MARKET);
+  if(!parsed.codes.length){ st.className="status err"; st.textContent="请至少输入 1 个有效代码（支持「939 HK」或纯代码）"; return; }
+  // 带市场标识时采用输入里的主市场；否则用当前市场
+  const market=parsed.market, codes=parsed.codes;
+  if(themes.filter(t=>t.market===market && !t.preset).length>=20){ st.className="status err"; st.textContent="每个市场最多创建 20 个自定义主题"; return; }
+  const t={id:"u_"+Date.now()+Math.floor(Math.random()*1000),name,codes,market};
   const series=buildThemeSeries(t);
-  if(!series){ st.className="status err"; st.textContent="代码不在当前市场数据中，请检查后重试"; return; }
-  const valid=series.a.some(v=>v>0);
-  if(!valid){ st.className="status err"; st.textContent="这些代码在当前市场无有效成交数据"; return; }
+  if(!series){ st.className="status err"; st.textContent=`代码不在${MARKET_META[market].name}数据中，请检查后重试`; return; }
+  if(!series.a.some(v=>v>0)){ st.className="status err"; st.textContent="这些代码在该市场无有效成交数据"; return; }
   themeSeries[t.id]=series;
   themes.push(t); selTheme.add(t.id);
   saveThemes(); saveSel();
   document.getElementById("theme-name").value=""; document.getElementById("theme-codes").value="";
-  st.className="status ok"; st.textContent=`✓ 已添加「${name}」（${mkName}），${codes.length} 只股票`;
+  st.className="status ok";
+  const switched=market!==ACTIVE_MARKET;
+  st.textContent=`✓ 已添加「${name}」（${MARKET_META[market].name}），${codes.length} 只股票`+(switched?" · 已切换至该市场":"");
+  if(switched){ setMarket(market); }
   renderThemeChips(); renderThemePicks(); renderThemeCharts();
 };
 document.getElementById("theme-all").onclick=()=>{ activeThemes().forEach(t=>selTheme.add(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
