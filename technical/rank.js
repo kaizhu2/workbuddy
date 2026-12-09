@@ -166,10 +166,10 @@
     var ytd = rows.map(function (r) { return r.ret_YTD; }).filter(N);
     var avgSh = avg(sh), avgYtd = avg(ytd);
 
-    // 板块聚合
+    // 板块聚合 —— 统一用 GICS 一级行业（修正后无"其他"），回退到粗分类
     var groups = {};
     rows.forEach(function (r) {
-      var sec = r.sector || "其他";
+      var sec = S.gicsMap[r.code] || r._gics || "其他";
       if (!groups[sec]) groups[sec] = [];
       groups[sec].push(r);
     });

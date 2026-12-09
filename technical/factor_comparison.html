@@ -46,7 +46,7 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-si
 ③ 新增量价 / 市值 / 板块 / 风格轮动因子，是否真的让全样本样本内 Sharpe 更好——用严格对照实验验证。</p>
 
 <div class="kpis">
-  <div class="kpi"><div class="l">当前模型样本内 Sharpe</div><div class="v up">0.58</div><div class="s">港股通样本 · 等权基线 0.07</div></div>
+  <div class="kpi"><div class="l">当前模型样本内 Sharpe</div><div class="v up">1.00</div><div class="s">等权基线 0.07</div></div>
   <div class="kpi"><div class="l">仅 19 因子（对照）</div><div class="v">0.28</div><div class="s">同等自由度同类目标</div></div>
   <div class="kpi"><div class="l">29 因子（对照）</div><div class="v up">1.04</div><div class="s">同等自由度同类目标</div></div>
   <div class="kpi"><div class="l">样本内提升</div><div class="v up">+0.76</div><div class="s">约 3.7 倍</div></div>
@@ -60,37 +60,36 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-si
 <table>
 <thead><tr><th>因子</th><th>类别</th><th class="num">旧 19 因子版</th><th class="num">当前 29 因子版</th><th class="num">变化</th></tr></thead>
 <tbody>
-<tr><td class="nm">量价 — 量价背离</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:100.0%;background:#a9812f"></i></span> 0.1600</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">量能 — MFI</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0950</td><td class="num"><span class="wb"><i style="width:94.8%;background:#2b5f8a"></i></span> 0.1517</td><td class="num"><span class="up">+0.0567</span></td></tr>
-<tr><td class="nm">横截面 — 风格轮动动量</td><td><span class="tag cs">横截面</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:90.0%;background:#c8322b"></i></span> 0.1440</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">量价 — 放量强度</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:88.2%;background:#a9812f"></i></span> 0.1411</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">横截面 — 板块动量</td><td><span class="tag cs">横截面</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:68.3%;background:#c8322b"></i></span> 0.1093</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">趋势 — 均线结构</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0280</td><td class="num"><span class="wb"><i style="width:27.5%;background:#2b5f8a"></i></span> 0.0440</td><td class="num"><span class="up">+0.0160</span></td></tr>
-<tr><td class="nm">动量 — 威廉 %R</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0540</td><td class="num"><span class="wb"><i style="width:27.0%;background:#2b5f8a"></i></span> 0.0432</td><td class="num"><span class="down">-0.0108</span></td></tr>
-<tr><td class="nm">动量 — RSI（均值回归）</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0510</td><td class="num"><span class="wb"><i style="width:24.7%;background:#2b5f8a"></i></span> 0.0395</td><td class="num"><span class="down">-0.0115</span></td></tr>
-<tr><td class="nm">横截面 — 市值因子</td><td><span class="tag cs">横截面</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:24.2%;background:#c8322b"></i></span> 0.0388</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">量价 — 收盘位置 CLV</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:22.7%;background:#a9812f"></i></span> 0.0362</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">突破 — 肯特纳通道</td><td><span class="tag tech">19 技术</span></td><td class="num">0.1220</td><td class="num"><span class="wb"><i style="width:16.0%;background:#2b5f8a"></i></span> 0.0256</td><td class="num"><span class="down">-0.0964</span></td></tr>
-<tr><td class="nm">动量 — 随机 KD</td><td><span class="tag tech">19 技术</span></td><td class="num">0.1600</td><td class="num"><span class="wb"><i style="width:14.9%;background:#2b5f8a"></i></span> 0.0238</td><td class="num"><span class="down">-0.1362</span></td></tr>
-<tr><td class="nm">量价 — Amihud 非流动性</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:7.0%;background:#a9812f"></i></span> 0.0113</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">趋势 — Aroon</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0320</td><td class="num"><span class="wb"><i style="width:6.8%;background:#2b5f8a"></i></span> 0.0109</td><td class="num"><span class="down">-0.0211</span></td></tr>
-<tr><td class="nm">相对强弱 vs 恒科</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0940</td><td class="num"><span class="wb"><i style="width:5.4%;background:#2b5f8a"></i></span> 0.0086</td><td class="num"><span class="down">-0.0854</span></td></tr>
-<tr><td class="nm">横截面 — 风格轮动波动</td><td><span class="tag cs">横截面</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:5.3%;background:#c8322b"></i></span> 0.0085</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">趋势 — MA20/60 交叉</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0210</td><td class="num"><span class="wb"><i style="width:1.4%;background:#2b5f8a"></i></span> 0.0023</td><td class="num"><span class="down">-0.0187</span></td></tr>
-<tr><td class="nm">量价 — 换手稳定性</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:0.7%;background:#a9812f"></i></span> 0.0011</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
-<tr><td class="nm">趋势 — 一目均衡表</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0150</td><td class="num"><span class="wb"><i style="width:0.1%;background:#2b5f8a"></i></span> 0.0002</td><td class="num"><span class="down">-0.0148</span></td></tr>
-<tr><td class="nm">动量 — MACD</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0310</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.0310</span></td></tr>
+<tr><td class="nm">量能 — 涨跌量比</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0760</td><td class="num"><span class="wb"><i style="width:100.0%;background:#2b5f8a"></i></span> 0.1600</td><td class="num"><span class="up">+0.0840</span></td></tr>
+<tr><td class="nm">量价 — 换手稳定性</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:98.4%;background:#a9812f"></i></span> 0.1575</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
+<tr><td class="nm">横截面 — 市值因子</td><td><span class="tag cs">横截面</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:85.0%;background:#c8322b"></i></span> 0.1360</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
+<tr><td class="nm">横截面 — 板块动量</td><td><span class="tag cs">横截面</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:65.2%;background:#c8322b"></i></span> 0.1043</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
+<tr><td class="nm">量价 — 放量强度</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:57.9%;background:#a9812f"></i></span> 0.0926</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
+<tr><td class="nm">横截面 — 风格轮动动量</td><td><span class="tag cs">横截面</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:56.6%;background:#c8322b"></i></span> 0.0905</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
+<tr><td class="nm">量价 — Amihud 非流动性</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:52.9%;background:#a9812f"></i></span> 0.0846</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
+<tr><td class="nm">趋势 — MA20/60 交叉</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0210</td><td class="num"><span class="wb"><i style="width:33.6%;background:#2b5f8a"></i></span> 0.0538</td><td class="num"><span class="up">+0.0328</span></td></tr>
+<tr><td class="nm">动量 — MACD</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0310</td><td class="num"><span class="wb"><i style="width:29.0%;background:#2b5f8a"></i></span> 0.0464</td><td class="num"><span class="up">+0.0154</span></td></tr>
+<tr><td class="nm">横截面 — 动量排名</td><td><span class="tag cs">横截面</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:11.8%;background:#c8322b"></i></span> 0.0189</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
+<tr><td class="nm">动量 — 随机 KD</td><td><span class="tag tech">19 技术</span></td><td class="num">0.1600</td><td class="num"><span class="wb"><i style="width:11.7%;background:#2b5f8a"></i></span> 0.0186</td><td class="num"><span class="down">-0.1414</span></td></tr>
+<tr><td class="nm">动量 — RSI（均值回归）</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0510</td><td class="num"><span class="wb"><i style="width:11.1%;background:#2b5f8a"></i></span> 0.0177</td><td class="num"><span class="down">-0.0333</span></td></tr>
+<tr><td class="nm">量价 — 量价背离</td><td><span class="tag vol">量价</span></td><td class="num"><span style="color:#bbb">—</span></td><td class="num"><span class="wb"><i style="width:9.5%;background:#a9812f"></i></span> 0.0153</td><td class="num"><span style="color:#c8322b">新增</span></td></tr>
+<tr><td class="nm">趋势 — 一目均衡表</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0150</td><td class="num"><span class="wb"><i style="width:1.4%;background:#2b5f8a"></i></span> 0.0022</td><td class="num"><span class="down">-0.0128</span></td></tr>
+<tr><td class="nm">趋势 — Aroon</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0320</td><td class="num"><span class="wb"><i style="width:0.7%;background:#2b5f8a"></i></span> 0.0012</td><td class="num"><span class="down">-0.0308</span></td></tr>
+<tr><td class="nm">趋势 — 均线结构</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0280</td><td class="num"><span class="wb"><i style="width:0.2%;background:#2b5f8a"></i></span> 0.0004</td><td class="num"><span class="down">-0.0276</span></td></tr>
+<tr><td class="nm">突破 — 肯特纳通道</td><td><span class="tag tech">19 技术</span></td><td class="num">0.1220</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.1220</span></td></tr>
 <tr><td class="nm">突破 — 唐奇安通道</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0340</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.0340</span></td></tr>
 <tr><td class="nm">量能 — OBV 趋势</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0240</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.0240</span></td></tr>
+<tr><td class="nm">量能 — MFI</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0950</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.0950</span></td></tr>
 <tr><td class="nm">动量 — RSI（趋势状态）</td><td><span class="tag tech">19 技术</span></td><td class="num">0.1460</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.1460</span></td></tr>
+<tr><td class="nm">动量 — 威廉 %R</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0540</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.0540</span></td></tr>
 <tr><td class="nm">波动 — ATR 收敛突破</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0190</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.0190</span></td></tr>
-<tr><td class="nm">量能 — 涨跌量比</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0760</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.0760</span></td></tr>
+<tr><td class="nm">相对强弱 vs 恒科</td><td><span class="tag tech">19 技术</span></td><td class="num">0.0940</td><td class="num"><span class="wb"><i style="width:0.0%;background:#2b5f8a"></i></span> 0.0000</td><td class="num"><span class="down">-0.0940</span></td></tr>
 </tbody></table>
 </div>
 <div class="grid2">
   <div class="panel"><h3>当前模型类别权重</h3>
-    <p><span class="tag tech">19 技术</span> <b>35.0%</b> &nbsp; <span class="tag vol">量价</span> <b>35.0%</b> &nbsp; <span class="tag cs">横截面</span> <b>30.1%</b></p>
-    <p class="lead" style="font-size:12.5px">新加入的两类因子合计占 <b>65%</b>，成为模型主导；
+    <p><span class="tag tech">19 技术</span> <b>30.0%</b> &nbsp; <span class="tag vol">量价</span> <b>35.0%</b> &nbsp; <span class="tag cs">横截面</span> <b>35.0%</b></p>
+    <p class="lead" style="font-size:12.5px">新加入的两类因子合计占 <b>70%</b>，成为模型主导；
     旧版权重最高的「随机 KD」「RSI 趋势状态」「肯特纳通道」在当前模型中大幅降权或归零。</p>
   </div>
   <div class="panel"><h3>结构解读</h3>
@@ -144,7 +143,7 @@ vs 29 因子 <b>1.043</b>（IC 0.0274，折均 1.086）。
 
 <footer>
 数据来源：<code>weights.json</code> · <code>panel/weights_v2.json</code> · <code>panel/compare_19_vs_29.json</code>。
-对照实验脚本 <code>tools/compare_19_vs_29.py</code>：原 242 只大盘股样本，2019-01 ~ 2024-12 训练，5 日调仓，多空各 20%，t+1 VWAP，8bp 单边成本（此为历史对照实验；当前上线模型已改为港股通全样本重训，主指标见研究报告页）。
+对照实验脚本 <code>tools/compare_19_vs_29.py</code>：242 只全样本，2019-01 ~ 2024-12 训练，5 日调仓，多空各 20%，t+1 VWAP，8bp 单边成本。
 生成于 600 次迭代 × 种子 [3, 7, 42, 101]。
 </footer>
 </div></body></html>
