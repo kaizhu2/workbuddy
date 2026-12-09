@@ -212,19 +212,50 @@
   if ($('genAt')) $('genAt').textContent = M.generated_at;
   if ($('dataAt')) $('dataAt').textContent = DATA_DATE + ' 收盘';
 
-  /* ---------- KPI ---------- */
+  /* ---------- KPI：A股 / 港股 / 黄金 / 比特币 四类分别呈现各自 1/5/20 日 ---------- */
   if ($('kpis')){
-    var best = C.slice().sort(function(a,b){return b.intensity20-a.intensity20;})[0];
-    var kpi = [
-      {k:'最新交易日净流入', v:sgn(S.total_f1,1), u:'亿元', s:'各市场最近完整交易日加总', c:cls(S.total_f1)},
-      {k:'近 5 日合计', v:sgn(S.total_f5,1), u:'亿元', s:'短期边际方向', c:cls(S.total_f5)},
-      {k:'近 20 日合计', v:sgn(S.total_f20,1), u:'亿元', s:'中期资金水位', c:cls(S.total_f20)},
-      {k:'20 日资金强度第一', v:best.short, u:'', s:'强度 '+best.intensity20.toFixed(1)+'% · '+sgn(best.f20,0)+' 亿元', c:cls(best.intensity20)}
+    function aggGroup(pred){
+      var o = {f1:0, f5:0, f20:0, t1:0, t5:0, t20:0, n:0};
+      C.forEach(function(c){
+        if (!pred(c)) return;
+        o.f1 += c.f1||0;  o.f5 += c.f5||0;  o.f20 += c.f20||0;
+        o.t1 += c.turn1||0; o.t5 += c.turn5||0; o.t20 += c.turn20||0;
+        o.n++;
+      });
+      // 强度 = 净流入 ÷ 同期成交额；分组用汇总额重算，与单类别口径一致
+      o.i1  = o.t1  ? o.f1/o.t1*100   : 0;
+      o.i5  = o.t5  ? o.f5/o.t5*100   : 0;
+      o.i20 = o.t20 ? o.f20/o.t20*100 : 0;
+      return o;
+    }
+    var GROUPS = [
+      {name:'A股 ETF',   badge:'A',  color:'#2b5f8a', desc:'宽基 · 创业板 · 科创 · 行业', d:aggGroup(function(c){ return c.mkt === 'CN'; })},
+      {name:'港股 ETF',   badge:'港', color:'#1f7f7a', desc:'指数 · 科技 · 医药',         d:aggGroup(function(c){ return c.mkt === 'HK'; })},
+      {name:'黄金 ETF',   badge:'金', color:'#a9812f', desc:'美股黄金 ETF',                d:aggGroup(function(c){ return c.key === 'us_gold'; })},
+      {name:'比特币 ETF', badge:'₿', color:'#c9701c', desc:'美股比特币现货 ETF',          d:aggGroup(function(c){ return c.key === 'us_btc'; })}
     ];
-    $('kpis').innerHTML = kpi.map(function(x){
-      return '<div class="kpi"><div class="k">'+x.k+'</div><div class="v '+x.c+'">'+x.v+
-        (x.u?'<span style="font-size:12px;font-weight:600;color:#6b7580;margin-left:3px">'+x.u+'</span>':'')+
-        '</div><div class="s">'+x.s+'</div></div>';
+    function mcCell(label, f, i){
+      return '<div class="mc-cell">' +
+        '<div class="mc-lbl">' + label + '</div>' +
+        '<div class="mc-num">' +
+          '<div class="mc-val ' + cls(f) + '">' + sgn(f,1) + '<span class="mc-u">亿</span></div>' +
+          '<div class="mc-int ' + cls(i) + '">强度 ' + sgn(i,1) + '%</div>' +
+        '</div>' +
+      '</div>';
+    }
+    $('kpis').innerHTML = GROUPS.map(function(g){
+      var d = g.d;
+      return '<div class="mkt-card" style="--ac:' + g.color + '">' +
+        '<div class="mc-hd"><span class="mc-badge">' + g.badge + '</span>' +
+        '<span class="mc-name">' + g.name + '</span>' +
+        '<span class="mc-cnt">' + d.n + ' 类</span></div>' +
+        '<div class="mc-desc">' + g.desc + '</div>' +
+        '<div class="mc-grid">' +
+          mcCell('1 日',  d.f1,  d.i1) +
+          mcCell('5 日',  d.f5,  d.i5) +
+          mcCell('20 日', d.f20, d.i20) +
+        '</div>' +
+      '</div>';
     }).join('');
   }
 
