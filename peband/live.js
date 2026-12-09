@@ -647,6 +647,10 @@ const Live = (() => {
       return {
         end, start, L: spanM(start, end) + 0.3,
         rev: num(r.OPERATE_INCOME), profit: num(r.HOLDER_PROFIT),
+        /* periodSeries 按 np 精算单季 EPS（净利润差 ÷ 股本）。
+           港股这里曾只写了 profit，导致 np 恒为空、退回 2 位小数的 BASIC_EPS 相减，
+           工行 2025Q4 基数被记成 0.27（实际 0.2768），同比被抬高到 +25.5%。 */
+        np: num(r.HOLDER_PROFIT),
         bps: pos(r.BPS), shares: num(r.ISSUED_COMMON_SHARES),
         epsGiven: num(r.EPS_TTM), cum: num(r.BASIC_EPS), cur: r.CURRENCY || 'HKD',
       };
