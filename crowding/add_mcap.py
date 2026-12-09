@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""补充行业总市值数据（腾讯实时行情 field 45 = 总市值，单位亿港元）。"""
+"""补充行业市值数据（腾讯实时行情 field 44 = 港股部分市值，单位亿港元）。
+
+港股 H 股（AH 两地上市）的 field 45 是公司总市值（含非港股股本），field 44
+才是港股部分市值（H 股股本 × 港股价格）；纯港股两者相同。页面统一采用
+field 44，避免把 A 股 / 其他市场股本计入港股市值。
+"""
 import json, os, re, requests, concurrent.futures
 from collections import defaultdict
 
@@ -21,7 +26,7 @@ def fetch_batch(batch):
             code, f = m.group(1), m.group(2).split("~")
             if len(f) > 45:
                 try:
-                    cap = float(f[45])           # 总市值，亿港元
+                    cap = float(f[44])           # 港股部分市值（H股股本×港股价格），亿港元
                 except ValueError:
                     cap = 0.0
                 try:
@@ -50,7 +55,7 @@ for code, (cap, amt) in mcap_by_code.items():
 
 D["mcap"] = {ind: round(v, 1) for ind, v in ind_mcap.items()}
 D["mcapN"] = {ind: ind_count[ind] for ind in ind_mcap}
-# 个股级别数据，供展开成分股使用：[总市值(亿港元), 日成交额(亿港元)]
+# 个股级别数据，供展开成分股使用：[港股部分市值(亿港元), 日成交额(亿港元)]
 D["mcapStock"] = {code: [round(cap, 3), round(amt, 4)]
                   for code, (cap, amt) in mcap_by_code.items() if code in universe}
 

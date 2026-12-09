@@ -364,11 +364,11 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
 
   <div class="card pad" style="margin-top:16px">
     <h2>子行业市值与成交 <span class="muted small" id="mcap-unit">· 单位：亿港元</span></h2>
-    <p class="sub">总市值 = 行业内成分股市值之和（腾讯实时行情）；每日总成交额 = 行业成分股当日成交额之和，均为最新交易日数据。</p>
+    <p class="sub">市值 = 行业内成分股<b>港股部分市值</b>之和（腾讯实时行情 field 44，AH 股仅计 H 股股本 × 港股价格，不含公司总股本）；每日总成交额 = 行业成分股当日成交额之和，均为最新交易日数据。</p>
     <div class="tbl-wrap" style="max-height:520px">
       <table id="t-mcap">
         <thead><tr>
-          <th>二级行业</th><th>一级行业</th><th class="num">总市值(亿)</th>
+          <th>二级行业</th><th>一级行业</th><th class="num">港股市值(亿)</th>
           <th class="num">日成交额(亿)</th><th class="num">成交/市值</th><th class="num">成分股</th>
         </tr></thead>
         <tbody></tbody>
