@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>事件驱动股价分析 · Event Study Desk</title>
+<meta name="description" content="输入 A股/港股/美股代码，选择事件标签，生成 IPO/入通/解禁/派息/业绩等事件前后股价与成交量走势，并提供近5年事件研究平均走势分析。">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<script src="./vendor/echarts.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>事件分析</span></a>
+    <nav id="nav">
+      <a href="./index.html" class="on">总览</a>
+      <a href="#lookup">个股查询</a>
+      <a href="#research">平均走势</a>
+    </nav>
+    <div class="asof"><span class="upd-stamp">数据截止 <b id="asof">—</b></span></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- HERO -->
+  <div class="hero">
+    <div class="title-row">
+      <div>
+        <div class="eyebrow">EVENT-DRIVEN PRICE ANALYSIS · A股 / 港股 / 美股</div>
+        <h1>事件驱动股价分析</h1>
+        <p class="lead">IPO · 入通 · 解禁 · 合股拆股 · 派息 · 业绩 — 事件前后股价与成交量走势 + 近5年平均走势研究</p>
+      </div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="callout" id="keyFind"></div>
+  </div>
+
+  <!-- 01 个股查询 -->
+  <section id="lookup">
+    <div class="sh"><span class="en">01 / Event Lookup</span><h2>个股事件走势查询</h2><div class="line"></div></div>
+    <p class="sub">输入 <b>A股 6 位代码</b>（600821）、<b>港股 5 位代码</b>（00700）或 <b>美股代码</b>（AAPL），选择事件标签，生成该标的<b>事件日前后</b>的股价与成交量走势图。图中<b class="up">红色虚线</b>标注事件日，<b>上方面板为收盘价</b>、<b>下方为成交量（红涨绿跌）</b>；重复事件可通过下拉切换。</p>
+
+    <div class="panel pad">
+      <div class="sk-bar">
+        <div class="sk-field">
+          <svg class="ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.6"></circle><path d="M10.5 10.5 14 14" stroke-linecap="round"></path></svg>
+          <input id="skInput" type="text" placeholder="输入代码或名称：600821 / 00700 / AAPL" autocomplete="off" spellcheck="false">
+          <div class="sk-suggest" id="skSuggest"></div>
+        </div>
+        <button class="btn sk-btn" id="skBtn">生成走势</button>
+      </div>
+      <div class="sk-quick"><span>快捷：</span>
+        <button class="chip sm" data-sk="00700">00700 腾讯控股</button>
+        <button class="chip sm" data-sk="600821">600821 金开新能</button>
+        <button class="chip sm" data-sk="01810">01810 小米集团</button>
+        <button class="chip sm" data-sk="09988">09988 阿里巴巴</button>
+      </div>
+
+      <!-- 事件标签选择 -->
+      <div class="evtype-wrap">
+        <div class="evtype-label">选择事件标签：</div>
+        <div class="evtype-tabs" id="evTypeTabs"></div>
+      </div>
+      <!-- 指定日期输入 -->
+      <div class="date-input-row" id="dateInputRow" style="display:none">
+        <label>指定日期：</label>
+        <input type="date" id="customDate" value="2025-01-01">
+        <button class="btn tiny" id="customDateBtn">定位</button>
+        <span class="dim">以该日期为事件点（0 点）观察前后走势</span>
+      </div>
+
+      <!-- 重复事件切换 -->
+      <div class="evswitch" id="evSwitch" style="display:none">
+        <span>该标的共有 <b id="evCount">0</b> 次此类事件，当前查看：</span>
+        <select id="evSelect"></select>
+        <button class="navbtn" id="evPrev" title="上一次">‹</button>
+        <button class="navbtn" id="evNext" title="下一次">›</button>
+      </div>
+
+      <!-- 事件解读 -->
+      <div class="ev-detail" id="evDetail" style="display:none"></div>
+
+      <!-- 图表 -->
+      <div id="skOut" class="sk-out"><div class="empty">输入代码并选择事件标签后，点击「生成走势」查看事件前后股价与成交量走势（首次加载行情数据约需数秒）。</div></div>
+
+      <!-- 全部事件表 -->
+      <div id="evTableWrap" class="ev-table-wrap" style="display:none">
+        <div class="ptitle">该标的全部事件一览</div>
+        <div class="tblwrap" id="evTable"></div>
+      </div>
+
+      <p class="note-sm">数据说明：价格为前复权收盘价（已还原拆股/合股/送转/分红造成的价格跳变），成交量单位为手/股。数据来源于东方财富、腾讯财经，覆盖近5年。事件日期来源于交易所公告、公司公告及公开资料整理。事件研究曲线为等权重平均累计涨跌幅（事件日=0）。</p>
+    </div>
+  </section>
+
+  <!-- 02 平均走势研究 -->
+  <section id="research">
+    <div class="sh"><span class="en">02 / Event Study</span><h2>近5年事件平均走势研究</h2><div class="line"></div></div>
+    <p class="sub">以事件日为 0 点，展示前后 <b>30 / 60 个交易日</b>的等权重平均累计涨跌幅（前复权）。每类事件可进一步按<b>细分类型</b>切换查看，点击标签切换。样本来自近5年全市场事件。</p>
+
+    <div class="panel pad">
+      <div class="ptitle">事件大类</div>
+      <div class="curve-tabs" id="researchTabs"></div>
+      <div class="subdiv-wrap">
+        <div class="ptitle">细分类型</div>
+        <div class="curve-tabs" id="subTabs"></div>
+      </div>
+      <div class="curve-meta" id="researchMeta"></div>
+      <div id="researchChart" class="chart-box curve-chart"></div>
+      <div class="research-analysis" id="researchAnalysis"></div>
+    </div>
+  </section>
+
+  <div class="disclaimer">本报告基于公开数据整理测算，仅供研究参考，不构成投资建议。数据来源：上交所、深交所、港交所、东方财富、腾讯财经。</div>
+</div>
+
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
