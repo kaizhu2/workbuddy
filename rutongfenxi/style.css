@@ -100,6 +100,25 @@ td.nm{font-weight:600;color:var(--ink)}
 .t-red{background:#ffe8e8;color:#c00000}.t-org{background:#fff0e0;color:#b56500}
 .t-grn{background:#e3f5e8;color:#1a7a37}.t-blu{background:#e6f0fb;color:#1f5fa8}
 .t-pur{background:#f0eafb;color:#5b4a8a}
+.t-gry{background:#eef1f4;color:#6b7580}
+
+/* 表格工具栏：筛选 / 搜索 / 排序 / 导出 */
+.tbl-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:9px}
+.tbl-tools input{border:1px solid var(--line);border-radius:7px;padding:5px 9px;font:inherit;font-size:11.5px;color:var(--ink);background:#fafbfc;width:170px}
+.tbl-tools input:focus{outline:0;border-color:var(--blue);background:#fff}
+.tbl-tools .tbtn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 10px;font:inherit;font-size:11.5px;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.tbl-tools .tbtn:hover{border-color:var(--blue);color:var(--blue)}
+.tbl-tools .tbtn.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+.tbl-tools .spacer{flex:1}
+.tbl-tools .cnt{font-size:11px;color:var(--ink3);white-space:nowrap}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--blue)}
+th.sortable .arw{font-size:9px;opacity:.45;margin-left:2px}
+th.sortable.asc .arw,th.sortable.desc .arw{opacity:1;color:var(--blue)}
+tr.clickable{cursor:pointer}
+tr.clickable:hover td{background:#eef4fa}
+td.pos{color:var(--up)} td.neg{color:var(--down)}
+.tbl-hint{font-size:10.5px;color:#9aa2aa;margin:7px 0 0}
 
 /* forecast */
 #forecastBox{font-size:13px}
