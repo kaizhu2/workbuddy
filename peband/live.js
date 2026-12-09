@@ -1544,6 +1544,9 @@ const Live = (() => {
       pctPb: pb ? pb.percentile : null,
       ntmPe: pe ? pe.cur : null,
       ntmPs: ps ? ps.cur : null,
+      // 精简周频历史（约 260 点），供象限图 / 热力图 / 多股叠加复用，避免重复请求。
+      // 只保留绘图需要的字段：date / close / ntmPe / ntmPs / pb。
+      hist: d.rows.map(r => ({ date: r.date, close: r.close, ntmPe: r.ntmPe, ntmPs: r.ntmPs, pb: r.pb })),
     };
   }
 

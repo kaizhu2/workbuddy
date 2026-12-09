@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>估值带终端 · A股 / 港股 / 美股 PE·PB·PS Band（实时）</title>
-<link rel="stylesheet" href="style.css?v=20261208i">
+<link rel="stylesheet" href="style.css?v=20261208j">
 <link rel="stylesheet" href="../common.css">
 </head>
 <body>
@@ -93,6 +93,7 @@
       <div class="kpi"><span class="k" id="kpiPePctK">P/E 5年分位 <i class="tip" title="前瞻 P/E 在所选区间内的真实历史前瞻倍数中的位置（不含最新一点）。历史倍数用的是当时的未来十二个月基本面，不是拿今天的 EPS 去除历史价">?</i></span><b class="v" id="kpiPePct">—</b></div>
       <div class="kpi"><span class="k">前瞻 P/S <i class="tip" title="市值 ÷ 未来十二个月营收，口径与前瞻 P/E 一致">?</i></span><b class="v" id="kpiPs">—</b></div>
       <div class="kpi"><span class="k" id="kpiPsPctK">P/S 5年分位 <i class="tip" title="前瞻 P/S 在所选区间内的真实历史前瞻倍数中的位置">?</i></span><b class="v" id="kpiPsPct">—</b></div>
+      <div class="kpi"><span class="k" id="kpiPegK">PEG <i class="tip" title="前瞻 PE ÷ 下一财年一致预期 EPS 增速(%)；增速为负或缺失时不适用">?</i></span><b class="v" id="kpiPeg">—</b></div>
     </div>
 
     <div class="chart-block">
@@ -108,6 +109,7 @@
           <label class="switch" title="显示历史估值均值 ±1 倍标准差区间">
             <input type="checkbox" id="sigmaToggle"><span class="track"></span><span class="stxt">±1σ 区间</span>
           </label>
+          <button class="zoom-btn" data-chart="bandChart" title="放大查看">⤢</button>
         </div>
       </div>
       <div id="bandChart" class="chart"></div>
@@ -119,6 +121,7 @@
           <h3 id="epsTitle">季度 EPS 同比增速</h3>
           <div class="legend" id="epsLegend">红涨绿跌；浅色虚线边框为一致预期</div>
         </div>
+        <button class="zoom-btn" data-chart="epsChart" title="放大查看">⤢</button>
       </div>
       <div id="epsChart" class="chart short"></div>
       <div class="fwd-table" id="epsFwd"></div>
@@ -130,6 +133,7 @@
           <h3 id="revTitle">季度营收同比增速</h3>
           <div class="legend" id="revLegend">红涨绿跌；浅色虚线边框为一致预期</div>
         </div>
+        <button class="zoom-btn" data-chart="revChart" title="放大查看">⤢</button>
       </div>
       <div id="revChart" class="chart short"></div>
       <div class="fwd-table" id="revFwd"></div>
@@ -142,6 +146,7 @@
           <h3 id="revisionTitle">分析师预期修正</h3>
           <div class="legend" id="revisionLegend">正在加载分析师一致预期数据…</div>
         </div>
+        <button class="zoom-btn" data-chart="revConsChart" title="放大查看">⤢</button>
       </div>
       <div class="rev-summary" id="revSummary"></div>
       <div id="revConsChart" class="chart short"></div>
@@ -177,6 +182,7 @@
           <h3 id="frTitle">海外投行评级与目标价 · 美股</h3>
           <div class="legend" id="frLegend">华尔街机构的评级行动与目标价调整</div>
         </div>
+        <button class="zoom-btn" data-chart="frChart" title="放大查看">⤢</button>
       </div>
       <div class="rev-summary" id="frSummary"></div>
       <div id="frChart" class="chart short"></div>
@@ -200,10 +206,15 @@
     <div class="tablewrap">
       <table id="stockTable">
         <thead><tr>
-          <th class="num">#</th><th>代码</th><th>名称</th>
-          <th class="num">股价</th><th class="num">市值</th>
-          <th class="num" id="thPe">前瞻 P/E</th><th class="num" id="thPs">前瞻 P/S</th>
-          <th class="num" id="thPct">P/E 5年分位</th>
+          <th class="num">#</th>
+          <th class="sortable" data-sort="code">代码</th>
+          <th class="sortable" data-sort="name">名称</th>
+          <th class="num sortable" data-sort="price">股价</th>
+          <th class="num sortable" data-sort="mcap">市值</th>
+          <th class="num sortable" id="thPe" data-sort="pe">前瞻 P/E</th>
+          <th class="num sortable" id="thPs" data-sort="ps">前瞻 P/S</th>
+          <th class="num sortable" id="thPct" data-sort="pct">P/E 5年分位</th>
+          <th class="num sortable" data-sort="peg">PEG</th>
         </tr></thead>
         <tbody id="tableBody"></tbody>
       </table>
@@ -213,6 +224,92 @@
       最近十二个月用一致预期外推；A 股财报取东方财富交易所口径，港股、美股按报告期还原 TTM 净利润与营收。
       <b>5 年分位</b>因此是真实的历史前瞻倍数分位，不是股价分位。数据仅供研究参考，不构成投资建议。
     </div>
+  </section>
+
+  <!-- 分析工具：估值×增长象限 / 多股叠加 / 分位热力 / 目标价测算 / 估值复盘 -->
+  <section class="card pad" id="analysisCard">
+    <div class="detail-head">
+      <div class="fold-head" id="analysisHead" title="点击展开 / 收起分析工具">
+        <span class="fold-arrow" id="analysisArrow">▾</span>
+        <div><h2>分析工具</h2><p class="sub">估值×增长象限 · 多股叠加 · 分位热力 · 目标价测算 · 低估值复盘（基于当前同业与个股历史序列）</p></div>
+      </div>
+      <div class="band-switches">
+        <button class="btn mini" id="exportCsvBtn" title="导出当前同业对比表为 CSV">导出 CSV</button>
+        <button class="btn mini" id="exportPngBtn" title="导出当前估值带图为 PNG">导出 PNG</button>
+      </div>
+    </div>
+
+    <div id="analysisWrap">
+      <!-- 象限 + 目标价测算 两列 -->
+      <div class="tool-grid">
+        <div class="tool-block">
+          <div class="chart-title">
+            <div><h3>估值 × 增长象限</h3><div class="legend" id="quadLegend">横轴=下一财年 EPS 增速，纵轴=PE 历史分位</div></div>
+          </div>
+          <div id="quadChart" class="chart short"></div>
+        </div>
+        <div class="tool-block">
+          <div class="chart-title">
+            <div><h3>目标价测算器</h3><div class="legend" id="calcLegend">给定合理 PE × 一致预期 EPS → 目标价，与投行一致目标价对照</div></div>
+          </div>
+          <div id="calcBox" class="calc-box"></div>
+        </div>
+      </div>
+
+      <!-- 多股叠加 -->
+      <div class="tool-block" style="margin-top:6px">
+        <div class="chart-title">
+          <div><h3>多股归一化走势叠加</h3><div class="legend" id="cmpLegend">勾选同业，先归一化（区间起点=100）再叠加对比</div></div>
+          <div class="band-switches"><button class="btn mini" id="cmpSelectAll" title="全选 / 全不选同业">全选</button></div>
+        </div>
+        <div class="cmp-chips" id="cmpChips"></div>
+        <div id="cmpChart" class="chart short"></div>
+      </div>
+
+      <!-- 热力图 -->
+      <div class="tool-block" style="margin-top:6px">
+        <div class="chart-title">
+          <div><h3>同业估值分位热力图</h3><div class="legend" id="heatLegend">行=同业，列=近 24 个月（周频）；颜色=该股当周 PE 历史分位</div></div>
+          <div class="band-switches">
+            <select id="heatMetric" class="sel mini" title="选择估值口径">
+              <option value="pe">PE 分位</option><option value="ps">PS 分位</option><option value="pb">PB 分位</option>
+            </select>
+          </div>
+        </div>
+        <div id="heatChart" class="chart"></div>
+      </div>
+
+      <!-- 低估值复盘 -->
+      <div class="tool-block" style="margin-top:6px">
+        <div class="chart-title">
+          <div><h3>低估值买入复盘</h3><div class="legend" id="btLegend">历史上 PE 分位跌破阈值后买入，统计后续 N 个月收益分布</div></div>
+        </div>
+        <div class="bt-controls">
+          <label>分位阈值 <input type="number" id="btPct" min="5" max="80" step="5" value="20"></label>
+          <label>持有期 <select id="btHold" class="sel mini"><option value="3">3 个月</option><option value="6">6 个月</option><option value="12" selected>12 个月</option><option value="24">24 个月</option></select></label>
+          <button class="btn primary mini" id="btRun">复盘</button>
+        </div>
+        <div id="btSummary" class="bt-summary"></div>
+        <div id="btChart" class="chart short"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 监控清单 -->
+  <section class="card pad" id="watchCard" style="margin-top:14px">
+    <div class="detail-head">
+      <div><h2>监控清单</h2><p class="sub">加入自选并设阈值，打开页面即看命中项（本地保存，阈值：PE 分位低于 X% 或目标价隐含空间高于 Y%）</p></div>
+      <div class="badge" id="watchBadge">—</div>
+    </div>
+    <div class="watch-bar">
+      <input id="watchInput" type="text" placeholder="代码，如 0700.HK / AAPL / 600519；留空=当前股票" autocomplete="off" spellcheck="false">
+      <label>PE分位&lt;<input type="number" id="watchPct" min="0" max="100" step="5" value="30"></label>
+      <label>目标空间&gt;<input type="number" id="watchUp" min="-100" max="500" step="5" value="20">%</label>
+      <button class="btn primary mini" id="watchAdd">加入监控</button>
+      <button class="btn mini" id="watchRefresh" title="重新评估所有监控项">刷新</button>
+    </div>
+    <div id="watchList" class="watch-list"></div>
+    <div class="footnote">监控项在打开页面或点「更新」时对已缓存的行情/估值做即时判断；分位与目标价数据受各标的更新频率限制，仅供研究参考，不构成投资建议。</div>
   </section>
 
 </div>
@@ -310,6 +407,7 @@
         <div class="legend" id="themeBandLegend"></div>
       </div>
       <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+        <button class="zoom-btn" data-chart="themeChart" title="放大查看">⤢</button>
         <label class="switch" title="在估值带上叠加「先归一化再按权重加权的股价走势」（右轴，起点=100）">
           <input type="checkbox" id="themePxToggle"><span class="track"></span><span class="stxt">加权股价</span>
         </label>
@@ -491,9 +589,10 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261208g"></script>
-<script src="app.js?v=20261208i"></script>
-<script src="theme.js?v=20261208i"></script>
+<script src="live.js?v=20261208j"></script>
+<script src="app.js?v=20261208j"></script>
+<script src="theme.js?v=20261208j"></script>
+<script src="features.js?v=20261208j"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>

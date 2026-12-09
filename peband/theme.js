@@ -111,8 +111,28 @@ const Theme = (() => {
     if ($('#view-theme') && $('#view-theme').classList.contains('on')) onShow();
   }
 
-  function persist() { write(KEY, themes); write(UIKEY, ui); }
+  function persist() {
+    write(KEY, themes); write(UIKEY, ui);
+    // 主题视图内的改动同步到地址栏（若 app 提供了 syncURL）
+    if (typeof window.syncURL === 'function') { try { window.syncURL(); } catch (e) { /* 忽略 */ } }
+  }
   function current() { return themes.find(t => t.id === ui.active) || null; }
+
+  // 供地址栏状态（分享链接）读取 / 还原主题与口径
+  function getState() { return { active: ui.active, mkt: ui.mkt, metric: ui.metric }; }
+  function setState(s) {
+    if (!s) return;
+    if (s.active && themes.some(t => t.id === s.active)) {
+      ui.active = s.active;
+      const t = themes.find(x => x.id === s.active);
+      if (t && t.mkt) ui.mkt = t.mkt;
+    }
+    if (s.metric && ['pe', 'ps', 'pb'].includes(s.metric)) ui.metric = s.metric;
+    persist(); renderThemeSelect(); syncUI();
+    if ($('#view-theme') && $('#view-theme').classList.contains('on')) {
+      if (series) { renderChart(); updateKpis(); } else recompute();
+    }
+  }
 
   function bind() {
     $$('#themeMktTabs button').forEach(b => b.onclick = () => {
@@ -599,7 +619,7 @@ const Theme = (() => {
 
   // 只读调试钩子：供自动化回归检查成分缓存与加权序列
   return {
-    init, onShow,
+    init, onShow, getState, setState,
     debug: () => ({
       ui: JSON.parse(JSON.stringify(ui)),
       cache: Object.keys(cache).reduce((o, k) => {

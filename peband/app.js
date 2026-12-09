@@ -22,6 +22,30 @@ function saveUI() {
       rs: S.rs, re: S.re, sigma: S.sigma, metric: S.metric, freq: S.freq, frMark: S.frMark, symbol: S.sym && S.sym.code,
     }));
   } catch (e) { /* 配额满就算了 */ }
+  syncURL();
+}
+
+/** 把当前视图状态写回地址栏（replaceState，不产生历史记录），便于收藏与分享 */
+function syncURL() {
+  try {
+    const q = new URLSearchParams(location.search);
+    const view = ($('#topnav button.on') || {}).dataset ? $('#topnav button.on').dataset.view : 'board';
+    if (view && view !== 'board') q.set('view', view); else q.delete('view');
+    if (S.sym) q.set('symbol', S.sym.code); else q.delete('symbol');
+    if (S.metric !== 'pe') q.set('metric', S.metric); else q.delete('metric');
+    if (S.freq !== 'd') q.set('freq', S.freq); else q.delete('freq');
+    if (S.sigma) q.set('sigma', '1'); else q.delete('sigma');
+    if (!S.frMark) q.set('frMark', '0'); else q.delete('frMark');
+    if (S.rs !== 50) q.set('rs', String(S.rs)); else q.delete('rs');
+    if (S.re !== 100) q.set('re', String(S.re)); else q.delete('re');
+    if (view === 'theme' && typeof Theme !== 'undefined' && Theme.getState) {
+      const ts = Theme.getState();
+      if (ts.active) q.set('theme', ts.active); else q.delete('theme');
+      if (ts.metric && ts.metric !== 'pe') q.set('tmetric', ts.metric); else q.delete('tmetric');
+    } else { q.delete('theme'); q.delete('tmetric'); }
+    const s = q.toString();
+    history.replaceState(null, '', s ? '?' + s : location.pathname);
+  } catch (e) { /* 某些环境不允许 replaceState，忽略 */ }
 }
 
 const S = {
@@ -51,6 +75,7 @@ const S = {
   revChart: null,
   revConsChart: null,   // 一致预期 EPS 时序小图
   frChart: null,        // 海外投行目标价均值时序小图
+  tableSort: { key: 'mcap', dir: -1 },  // 同业表排序：key + 方向（-1 降序 / 1 升序）
 };
 
 const $ = s => document.querySelector(s);
@@ -95,18 +120,30 @@ async function init() {
   if (typeof ui.frMark === 'boolean') S.frMark = ui.frMark;
 
   bindUI();
+  bindTableSort();
+  if (window.Features) Features.init();
   renderChips();
   const qs = new URLSearchParams(location.search);
+  // 完整状态还原：URL 参数优先于本地记忆，方便分享/收藏直达某个视图
   if (qs.get('view') === 'about') switchView('about');
-  if (qs.get('view') === 'theme') switchView('theme');
+  else if (qs.get('view') === 'theme') switchView('theme');
   if (qs.get('freq')) S.freq = qs.get('freq') === 'w' ? 'w' : 'd';
-  if (qs.get('sigma')) S.sigma = qs.get('sigma') === '1';
+  if (qs.get('sigma') != null) S.sigma = qs.get('sigma') === '1';
+  if (qs.get('metric') && METRIC[qs.get('metric')]) S.metric = qs.get('metric');
+  if (qs.get('frMark') != null) S.frMark = qs.get('frMark') === '1';
+  if (qs.get('rs') != null) S.rs = Math.max(0, Math.min(100, +qs.get('rs') || 0));
+  if (qs.get('re') != null) S.re = Math.max(0, Math.min(100, +qs.get('re') || 100));
+  if (S.rs >= S.re) { S.rs = Math.max(0, S.re - 20); }
   syncTabs();
   syncRangeUI();
   // 默认不自动载入任何标的：有明确指定（URL 参数或上次选择）才加载，否则显示原始页面
   const target = qs.get('symbol') || ui.symbol;
   if (target) await load(target);
-  if (typeof Theme !== 'undefined') Theme.init();
+  if (typeof Theme !== 'undefined') {
+    Theme.init();
+    const tId = qs.get('theme'), tM = qs.get('tmetric');
+    if ((tId || tM) && Theme.setState) Theme.setState({ active: tId || undefined, metric: tM || undefined });
+  }
   setInterval(() => { if (!document.hidden && S.sym) refreshQuote(); }, 60000);
 }
 
@@ -122,6 +159,7 @@ function bindUI() {
   $$('#metricTabs button').forEach(b => b.onclick = () => {
     S.metric = b.dataset.metric;
     syncTabs();
+    saveUI();
     renderDetail();
   });
 
@@ -197,6 +235,7 @@ function switchView(v) {
   $('#view-about').classList.toggle('on', v === 'about');
   if (v === 'board') setTimeout(() => { if (S.bandChart) S.bandChart.resize(); }, 30);
   if (v === 'theme' && typeof Theme !== 'undefined') setTimeout(() => Theme.onShow(), 30);
+  syncURL();
 }
 
 function syncTabs() {
@@ -301,6 +340,7 @@ async function load(input, force) {
   } finally {
     S.loading = false;
     S.lastRefresh = Date.now();
+    saveUI();
   }
 }
 
@@ -461,7 +501,7 @@ function renderSkeleton() {
   $('#stockName').textContent = S.sym ? S.sym.code : '—';
   $('#stockSub').textContent = '拉取实时数据…';
   ['kpiPrice', 'kpiPe', 'kpiPePct', 'kpiPs', 'kpiPsPct'].forEach(id => { const e = $('#' + id); if (e) e.textContent = '—'; });
-  const tb = $('#tableBody'); if (tb) tb.innerHTML = '<tr><td colspan="8" class="loading">拉取同业数据…</td></tr>';
+  const tb = $('#tableBody'); if (tb) tb.innerHTML = '<tr><td colspan="9" class="loading">拉取同业数据…</td></tr>';
 
   // 清空所有数据展示区，避免查询新标的时残留上一只股票的内容造成误会
   const clearChart = id => {
@@ -526,6 +566,22 @@ function renderDetail() {
   tintPct('#kpiPePct', bPe ? bPe.percentile : null);
   tintPct('#kpiPsPct', bPs ? bPs.percentile : null);
 
+  // ---- PEG：前瞻 PE ÷ 下一财年 EPS 增速(%)；增速为负或缺失不适用 ----
+  const pegEl = $('#kpiPeg');
+  if (pegEl) {
+    const g = (!isIndex && f.fyEps > 0 && f.epsT > 0) ? (f.fyEps / f.epsT - 1) * 100 : null;
+    const peg = (peV && g && g > 0) ? peV / g : null;
+    pegEl.textContent = peg == null ? '—' : fmt(peg, 2);
+    pegEl.style.color = peg == null ? '' : peg < 1 ? 'var(--short)' : peg > 2 ? 'var(--long)' : '';
+    const pk = $('#kpiPegK');
+    if (pk) {
+      const tip = pk.querySelector('.tip');
+      if (tip) tip.title = (g == null || !(g > 0))
+        ? '增速为负或缺失，PEG 不适用（PEG 只对正增长有意义）'
+        : `前瞻 PE ${fmtM(peV)}x ÷ EPS 增速 ${pctSign(g / 100)} = PEG ${fmt(peg, 2)}；<1 相对增速偏便宜，>2 偏贵`;
+    }
+  }
+
   $('#bandTitle').textContent = (isIndex ? '指数点位分位带' : m.full + ' 估值带')
     + (band ? `（${band.range.start.slice(0, 7)} ~ ${band.range.end.slice(0, 7)} · ${FREQ_NAME[S.freq]}）` : '');
   renderBandLegend(isIndex, band);
@@ -546,6 +602,7 @@ function renderDetail() {
   renderRevision(isIndex);
   renderForeignRatings();
   renderTable(isIndex);
+  if (window.Features) { try { Features.onDetail(isIndex); } catch (e) { /* 扩展模块异常不影响主流程 */ } }
 }
 
 /* ---------------- 分析师预期修正 ---------------- */
@@ -1403,17 +1460,18 @@ function renderTable(isIndex) {
   $('#thPct').textContent = (S.metric === 'ps' ? 'P/S' : S.metric === 'pb' ? 'PB' : 'P/E') + ' 5年分位';
 
   if (isIndex) {
-    body.innerHTML = '<tr><td colspan="8" class="loading">指数没有同业横截面，输入个股代码查看对比</td></tr>';
+    body.innerHTML = '<tr><td colspan="9" class="loading">指数没有同业横截面，输入个股代码查看对比</td></tr>';
+    syncSortHeaders();
     return;
   }
   if (!p || !p.list.length) {
-    body.innerHTML = `<tr><td colspan="8" class="loading">${S.err.peer ? '同业数据不可用：' + esc(S.err.peer) : '同业样本不足'}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="9" class="loading">${S.err.peer ? '同业数据不可用：' + esc(S.err.peer) : '同业样本不足'}</td></tr>`;
+    syncSortHeaders();
     return;
   }
-  const rows = p.list.slice().sort((a, b) => (b.mcap || 0) - (a.mcap || 0));
-  const medPe = quantile(rows.map(x => ntmPeOf(x)).filter(v => v).sort((a, b) => a - b), .5);
 
-  body.innerHTML = rows.map((x, i) => {
+  // 先按当前排序键构造带派生字段的行
+  const rows = p.list.map(x => {
     const live = S.peerLive && S.peerLive[x.key];
     const nm = (live && live.name) || x.name;
     const px = (live && live.price != null) ? live.price : x.close;
@@ -1421,22 +1479,77 @@ function renderTable(isIndex) {
     const ps = ntmPsOf(x);
     const st = S.peerStats && S.peerStats[x.key];
     const pct = st ? (S.metric === 'ps' ? st.pctPs : S.metric === 'pb' ? st.pctPb : st.pctPe) : null;
-    const cls = pe == null || !medPe ? '' : pe / medPe - 1 <= -0.2 ? 'low' : pe / medPe - 1 >= 0.2 ? 'high' : 'mid';
-    return `<tr data-tv="${esc(x.tv)}" data-key="${esc(x.key)}" class="${x.isSelf ? 'on' : ''}">
+    const growth = peerGrowth(x);            // 下一财年 EPS 增速（%）
+    const peg = (pe && growth && growth > 0) ? pe / growth : null;
+    return { x, nm, px, pe, ps, pct, growth, peg, code: shortCode(x.tv) };
+  });
+
+  const medPe = quantile(rows.map(r => r.pe).filter(v => v).sort((a, b) => a - b), .5);
+  const { key, dir } = S.tableSort;
+  const pick = r => key === 'code' ? r.code : key === 'name' ? r.nm : key === 'price' ? r.px
+    : key === 'mcap' ? (r.x.mcap || 0) : key === 'pe' ? r.pe : key === 'ps' ? r.ps
+    : key === 'pct' ? r.pct : key === 'peg' ? r.peg : (r.x.mcap || 0);
+  rows.sort((a, b) => {
+    let va = pick(a), vb = pick(b);
+    const na = va == null || (typeof va === 'number' && !isFinite(va));
+    const nb = vb == null || (typeof vb === 'number' && !isFinite(vb));
+    if (na && nb) return 0;
+    if (na) return 1;   // 空值始终排最后
+    if (nb) return -1;
+    if (typeof va === 'string' || typeof vb === 'string') {
+      va = String(va); vb = String(vb);
+      return va.localeCompare(vb, 'zh-CN') * dir;
+    }
+    return (va - vb) * dir;
+  });
+
+  body.innerHTML = rows.map((r, i) => {
+    const cls = r.pe == null || !medPe ? '' : r.pe / medPe - 1 <= -0.2 ? 'low' : r.pe / medPe - 1 >= 0.2 ? 'high' : 'mid';
+    const pegCls = r.peg == null ? '' : r.peg < 1 ? 'low' : r.peg > 2 ? 'high' : 'mid';
+    return `<tr data-tv="${esc(r.x.tv)}" data-key="${esc(r.x.key)}" class="${r.x.isSelf ? 'on' : ''}">
       <td class="num">${i + 1}</td>
-      <td class="code">${esc(shortCode(x.tv))}</td>
-      <td class="name" title="${esc(nm)}">${esc(nm)}</td>
-      <td class="num">${fmt(px)}</td>
-      <td class="num">${mcapStr(x.mcap)}</td>
-      <td class="num td-mult"><span class="pct ${cls}">${pe ? fmtM(pe) : '—'}</span></td>
-      <td class="num">${ps ? fmtM(ps) : '—'}</td>
-      <td class="num td-pct" data-pct="${x.key}" style="${pct == null ? '' : pct <= 30 ? 'color:var(--short)' : pct >= 70 ? 'color:var(--long)' : ''}">${pct == null ? '<span class="muted">…</span>' : pctStr(pct)}</td>
+      <td class="code">${esc(r.code)}</td>
+      <td class="name" title="${esc(r.nm)}">${esc(r.nm)}</td>
+      <td class="num">${fmt(r.px)}</td>
+      <td class="num">${mcapStr(r.x.mcap)}</td>
+      <td class="num td-mult"><span class="pct ${cls}">${r.pe ? fmtM(r.pe) : '—'}</span></td>
+      <td class="num">${r.ps ? fmtM(r.ps) : '—'}</td>
+      <td class="num td-pct" data-pct="${r.x.key}" style="${r.pct == null ? '' : r.pct <= 30 ? 'color:var(--short)' : r.pct >= 70 ? 'color:var(--long)' : ''}">${r.pct == null ? '<span class="muted">…</span>' : pctStr(r.pct)}</td>
+      <td class="num td-peg"><span class="pct ${pegCls}" title="${r.growth == null ? '' : 'EPS 增速 ' + pctSign(r.growth / 100)}">${r.peg == null ? '—' : fmt(r.peg, 2)}</span></td>
     </tr>`;
   }).join('');
 
   $$('#tableBody tr[data-tv]').forEach(r => r.onclick = () => {
     const sym = symFromTv(r.dataset.tv);
     if (sym) load(sym);
+  });
+  syncSortHeaders();
+}
+
+/** 下一财年 EPS 增速（%）：(下一财年一致预期 EPS ÷ 当前 TTM EPS − 1) × 100 */
+function peerGrowth(x) {
+  if (!(x.fyEps > 0) || !(x.epsT > 0)) return null;
+  const g = (x.fyEps / x.epsT - 1) * 100;
+  return isFinite(g) ? g : null;
+}
+
+/** 表头排序状态同步：高亮当前排序列与方向 */
+function syncSortHeaders() {
+  $$('#stockTable th.sortable').forEach(th => {
+    th.classList.toggle('asc', th.dataset.sort === S.tableSort.key && S.tableSort.dir === 1);
+    th.classList.toggle('desc', th.dataset.sort === S.tableSort.key && S.tableSort.dir === -1);
+  });
+}
+
+/** 表头点击排序：同列再次点击切换方向，换列默认按该列类型给一个合理初始方向 */
+function bindTableSort() {
+  $$('#stockTable th.sortable').forEach(th => {
+    th.onclick = () => {
+      const key = th.dataset.sort;
+      if (S.tableSort.key === key) S.tableSort.dir *= -1;
+      else S.tableSort = { key, dir: (key === 'code' || key === 'name') ? 1 : -1 };
+      renderTable(!!(S.sym && S.sym.kind === 'index'));
+    };
   });
 }
 
@@ -1484,6 +1597,8 @@ async function fillPeerStats() {
   let i = 0;
   const worker = async () => { while (i < jobs.length) { const k = i++; await jobs[k](); } };
   await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  if (token !== (S.sym && S.sym.code)) return;
+  if (window.Features) { try { Features.onPeers(token); } catch (e) { /* 扩展模块异常不影响主流程 */ } }
 }
 
 function mcapStr(v) {
