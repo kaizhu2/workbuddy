@@ -74,15 +74,27 @@ h3{font-size:14px;margin:0 0 8px}
 .state-box.hot h3 .dot{background:var(--hot)}
 .state-box.cold h3 .dot{background:var(--cold)}
 .state-list{display:flex;flex-direction:column;gap:8px}
-.state-item{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
+.state-group{display:flex;flex-direction:column}
+.state-item{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;cursor:pointer;padding:2px 4px;margin:-2px -4px;border-radius:6px;transition:.12s}
+.state-item:hover{background:rgba(0,0,0,.035)}
 .state-item .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.state-item .pct{font-weight:700;font-variant-numeric:tabular-nums}
+.state-item .caret{display:inline-block;width:11px;color:var(--ink4);font-size:9px;transition:transform .15s;margin-right:2px}
+.state-item.open .caret{transform:rotate(90deg)}
+.state-item .pct{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.state-item .cap{font-size:10px;color:var(--ink4);font-variant-numeric:tabular-nums;white-space:nowrap}
 .state-box.hot .pct{color:var(--hot)}
 .state-box.cold .pct{color:var(--cold)}
 .bar-mini{height:4px;border-radius:2px;background:var(--line2);overflow:hidden;margin-top:3px}
 .bar-mini i{display:block;height:100%;border-radius:2px}
 .state-box.hot .bar-mini i{background:var(--hot)}
 .state-box.cold .bar-mini i{background:var(--cold)}
+.state-detail{display:none;padding:6px 4px 8px 14px;font-size:11px}
+.state-detail table{width:100%;border-collapse:collapse;font-size:10.5px}
+.state-detail th,.state-detail td{padding:3px 4px;border-bottom:1px solid var(--line2);text-align:left}
+.state-detail th{color:var(--ink4);font-weight:500;position:static;background:transparent}
+.state-detail td.num,.state-detail th.num{text-align:right;font-variant-numeric:tabular-nums}
+.state-detail code{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--blue);font-size:10px}
+.state-detail .empty{color:var(--ink4);padding:4px 0}
 
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
 .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;box-shadow:var(--shadow)}
@@ -115,6 +127,13 @@ h3{font-size:14px;margin:0 0 8px}
   background:#eef1f4;color:var(--ink2);cursor:pointer;user-select:none}
 .pill:hover{background:#e3e6ea}
 .pill.on{background:var(--ink);color:#fff}
+.ov-level-tabs{display:inline-flex;gap:4px;margin:8px 0 2px;background:#f7f9fb;border:1px solid var(--line);
+  border-radius:8px;padding:3px}
+.ov-level-tabs button{border:0;background:none;cursor:pointer;font:inherit;font-size:11.5px;color:var(--ink2);
+  padding:5px 12px;border-radius:6px;transition:.15s}
+.ov-level-tabs button:hover{background:#e9edf1}
+.ov-level-tabs button.on{background:var(--ink);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.ov-level-tabs button.on .muted{color:#c9d0d8}
 .sigma-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);
   cursor:pointer;user-select:none;background:#f7f9fb;border:1px solid var(--line);border-radius:8px;padding:5px 10px}
 .sigma-toggle input{margin:0;accent-color:var(--ink);cursor:pointer}
@@ -335,7 +354,11 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
       <span class="muted small">占比与分位均按平滑后计算 · 与另外两页联动并记忆</span>
     </div>
     <h2>行业拥挤度一览 <span class="muted small">· 按当前历史分位排序</span></h2>
-    <p class="sub">红柱 = 拥挤（分位高），绿柱 = 清淡（分位低）；虚线为 50% 中位分位</p>
+    <div class="ov-level-tabs" id="ov-level-tabs">
+      <button data-lv="2" class="on">GICS 二级行业 <span class="muted small" id="ov-lv2-n"></span></button>
+      <button data-lv="1">GICS 一级行业 <span class="muted small" id="ov-lv1-n"></span></button>
+    </div>
+    <p class="sub" id="ov-chart-sub">红柱 = 拥挤（分位高），绿柱 = 清淡（分位低）；虚线为 50% 中位分位</p>
     <div id="c-overview" class="chart" style="height:620px"></div>
   </div>
 
@@ -808,6 +831,24 @@ function colorForPct(p){
 // IND_STATS  = 平滑后统计（概览、勾选、排名、回测信号使用）
 // IND_STATS_RAW = 原始未平滑统计（明细表对照使用）
 let IND_R = {}, IND_STATS = {}, IND_STATS_RAW = {};
+// 行业拥挤度一览图的分组级别：2=GICS二级行业，1=GICS一级行业（持久化）
+const OV_LEVEL_KEY="crowd_ov_level_v1";
+let ovLevel=2;
+try{ const lv=parseInt(localStorage.getItem(OV_LEVEL_KEY),10); if(lv===1||lv===2) ovLevel=lv; }catch(e){}
+// 一级行业聚合：把该一级行业下所有二级行业的占比序列相加 → 平滑 → 统计
+function sectorStats(){
+  const groups={}; // sec -> [ind,...]
+  IND_NAMES.forEach(ind=>{ const sec=IND[ind].s; (groups[sec]=groups[sec]||[]).push(ind); });
+  const out={};
+  for(const sec in groups){
+    const inds=groups[sec];
+    const agg=new Array(N).fill(0);
+    inds.forEach(ind=>{ const r=IND_R[ind]; for(let i=0;i<N;i++) agg[i]+=(r[i]||0); });
+    const s=smooth(agg,smoothN);
+    out[sec]={cur:s[N-1],p:pctRank(s,s[N-1]),avg:mean(s),n:inds.length,inds};
+  }
+  return out;
+}
 function recomputeIndStats(){
   IND_R = {}; IND_STATS = {}; IND_STATS_RAW = {};
   IND_NAMES.forEach(ind=>{
@@ -888,18 +929,53 @@ function renderOverview(){
   const sorted=[...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p);
   const hot=sorted.slice(0,6), cold=sorted.slice(-6).reverse();
 
-  function listHtml(arr){
-    return arr.map(ind=>{
+  // 行业成分股 + 市值明细（展开区复用市场总数据的 mcapStock / universe）
+  function stocksDetail(ind){
+    const stocks=Object.keys(UNIV).filter(c=>UNIV[c][1]===ind).map(c=>{
+      const ms=(D.mcapStock&&D.mcapStock[c])||[0,0];
+      return {code:c,name:UNIV[c][0],cap:ms[0],amt:ms[1]};
+    }).sort((a,b)=>b.cap-a.cap);
+    if(!stocks.length) return '<div class="empty">暂无成分股数据</div>';
+    const tot=stocks.reduce((s,x)=>s+x.cap,0);
+    return `<table><thead><tr><th>代码</th><th>名称</th><th class="num">市值(亿)</th><th class="num">日成交额(亿)</th></tr></thead><tbody>
+      ${stocks.map(s=>`<tr><td><code>${s.code}</code></td><td>${s.name}</td>
+        <td class="num">${s.cap.toFixed(1)}</td><td class="num">${s.amt.toFixed(2)}</td></tr>`).join("")}
+      <tr><td colspan="2"><b>合计 ${stocks.length} 只</b></td><td class="num"><b>${tot.toFixed(0)}</b></td>
+        <td class="num"><b>${stocks.reduce((s,x)=>s+x.amt,0).toFixed(1)}</b></td></tr>
+      </tbody></table>`;
+  }
+  function listHtml(arr,prefix){
+    return arr.map((ind,idx)=>{
       const s=IND_STATS[ind];
       const w=Math.min(100,Math.max(4,s.p));
-      return `<div class="state-item">
-        <span class="nm" title="${ind}">${ind}</span>
-        <span class="pct">${s.p.toFixed(0)}%</span>
-      </div><div class="bar-mini"><i style="width:${w}%"></i></div>`;
+      const key=prefix+idx;
+      const cap=D.mcap&&D.mcap[ind]?D.mcap[ind]:0;
+      return `<div class="state-group">
+        <div class="state-item" data-detail="${key}" title="点击展开成分股与市值">
+          <span class="caret">▶</span>
+          <span class="nm" title="${ind}">${ind}</span>
+          ${cap>0?`<span class="cap">${cap.toFixed(0)}亿</span>`:""}
+          <span class="pct">${s.p.toFixed(0)}%</span>
+        </div>
+        <div class="bar-mini"><i style="width:${w}%"></i></div>
+        <div class="state-detail" data-detail-for="${key}">${stocksDetail(ind)}</div>
+      </div>`;
     }).join("");
   }
-  document.getElementById("hot-list").innerHTML=listHtml(hot);
-  document.getElementById("cold-list").innerHTML=listHtml(cold);
+  const hotBox=document.getElementById("hot-list"), coldBox=document.getElementById("cold-list");
+  hotBox.innerHTML=listHtml(hot,"hot");
+  coldBox.innerHTML=listHtml(cold,"cold");
+  [hotBox,coldBox].forEach(box=>{
+    box.querySelectorAll(".state-item[data-detail]").forEach(item=>{
+      item.onclick=()=>{
+        const key=item.dataset.detail;
+        const detail=box.querySelector(`.state-detail[data-detail-for="${key}"]`);
+        item.classList.toggle("open");
+        detail.style.display=item.classList.contains("open")?"block":"none";
+        setTimeout(resizeAll,30);
+      };
+    });
+  });
 
   // market state text
   const hotSec=[...new Set(hot.map(i=>IND_STATS[i].sec))];
@@ -954,19 +1030,34 @@ function renderOverview(){
     });
   }
 
-  // overview bar chart: centered at 50%
+  // overview bar chart: centered at 50%，支持 GICS 二级 / 一级切换
   const ch=mk("c-overview");
   if(!ch) return;
-  const barSorted=[...IND_NAMES].sort((a,b)=>IND_STATS[a].p-IND_STATS[b].p);
-  const pVals=barSorted.map(i=>IND_STATS[i].p);
-  const cVals=barSorted.map(i=>IND_STATS[i].cur*100);
+  // 标签状态 + 数量
+  document.querySelectorAll("#ov-level-tabs button").forEach(b=>b.classList.toggle("on",+b.dataset.lv===ovLevel));
+  const l2=document.getElementById("ov-lv2-n"), l1=document.getElementById("ov-lv1-n");
+  if(l2) l2.textContent="("+IND_NAMES.length+")";
+  const secStats=sectorStats(), secNames=Object.keys(secStats);
+  if(l1) l1.textContent="("+secNames.length+")";
+  const isSec=ovLevel===1;
+  const statMap=isSec?secStats:IND_STATS;
+  const names=isSec?secNames:[...IND_NAMES];
+  const barSorted=[...names].sort((a,b)=>statMap[a].p-statMap[b].p);
+  const pVals=barSorted.map(i=>statMap[i].p);
+  const left=isSec?170:190;
+  const sub=document.getElementById("ov-chart-sub");
+  if(sub) sub.textContent=isSec
+    ? `一级行业 = 其下所有 GICS 二级行业成交额占比之和；红柱 = 拥挤，绿柱 = 清淡，虚线 = 50% 中位分位`
+    : `红柱 = 拥挤（分位高），绿柱 = 清淡（分位低）；虚线为 50% 中位分位`;
   ch.setOption({
     animation:false,
-    grid:{left:190,right:60,top:10,bottom:30},
+    grid:{left,right:60,top:10,bottom:30},
     tooltip:{trigger:"axis",axisPointer:{type:"shadow"},
       formatter:p=>{
-        const i=p[0].dataIndex, ind=barSorted[i], s=IND_STATS[ind];
-        return `<b>${ind}</b><br/>当前占比 ${fmtPct(s.cur)}<br/>历史均值 ${fmtPct(s.avg)}<br/>历史分位 <b>${s.p.toFixed(1)}%</b>`;
+        const i=p[0].dataIndex, name=barSorted[i], s=statMap[name];
+        let html=`<b>${name}</b><br/>当前占比 ${fmtPct(s.cur)}<br/>历史均值 ${fmtPct(s.avg)}<br/>历史分位 <b>${s.p.toFixed(1)}%</b>`;
+        if(isSec && s.inds) html+=`<br/>含 ${s.n} 个二级行业：${s.inds.join("、")}`;
+        return html;
       }},
     xAxis:{type:"value",min:0,max:100,axisLabel:{formatter:"{value}%",fontSize:10,color:"#9aa5b1"},
       splitLine:{lineStyle:{color:"#f0f2f5"}}},
@@ -1932,6 +2023,16 @@ document.getElementById("theme-add").onclick=()=>{
   if(switched){ setMarket(market); }
   renderThemeChips(); renderThemePicks(); renderThemeCharts();
 };
+document.querySelectorAll("#ov-level-tabs button").forEach(b=>{
+  b.onclick=()=>{
+    const lv=+b.dataset.lv;
+    if(lv===ovLevel) return;
+    ovLevel=lv;
+    try{ localStorage.setItem(OV_LEVEL_KEY,String(lv)); }catch(e){}
+    renderOverview();
+    toast("已切换至 GICS "+lv+" 级行业视图",100);
+  };
+});
 document.getElementById("theme-all").onclick=()=>{ activeThemes().forEach(t=>selTheme.add(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
 document.getElementById("theme-none").onclick=()=>{ activeThemes().forEach(t=>selTheme.delete(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
 document.getElementById("ind-all").onclick=()=>{ IND_NAMES.forEach(i=>selInd.add(i)); saveSel(); renderIndPicks(); renderIndCharts(); };
