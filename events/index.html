@@ -84,13 +84,29 @@
       <!-- 图表 -->
       <div id="skOut" class="sk-out"><div class="empty">输入代码并选择事件标签后，点击「生成走势」查看事件前后股价与成交量走势（首次加载行情数据约需数秒）。</div></div>
 
+      <!-- 近4季度业绩/派息窗口走势 -->
+      <div id="quarterWrap" class="quarter-wrap" style="display:none">
+        <div class="qblk">
+          <div class="ptitle">近4个季度 · 业绩前后走势（前1周 → 后2周）</div>
+          <div class="qmeta" id="earnQMeta"></div>
+          <div id="earnQChart" class="chart-box qchart"></div>
+          <div class="tblwrap" id="earnQTable"></div>
+        </div>
+        <div class="qblk">
+          <div class="ptitle">近4个季度 · 派息前后走势（前1周 → 后2周）</div>
+          <div class="qmeta" id="divQMeta"></div>
+          <div id="divQChart" class="chart-box qchart"></div>
+          <div class="tblwrap" id="divQTable"></div>
+        </div>
+      </div>
+
       <!-- 全部事件表 -->
       <div id="evTableWrap" class="ev-table-wrap" style="display:none">
         <div class="ptitle">该标的全部事件一览</div>
         <div class="tblwrap" id="evTable"></div>
       </div>
 
-      <p class="note-sm">数据说明：价格为<strong>前复权收盘价</strong>，已提前还原拆股/合股/送红股/现金分红造成的价格跳变，走势连续可比；下方为成交额（红涨绿跌）。行情来自东方财富、腾讯财经，除 IPO 外事件样本覆盖近5年，IPO 覆盖上市以来全历史。入通事件含深交所港股通标的调整全量记录，已剔除因公司改名、合股换码造成的技术性反复进出。业绩事件来自东方财富财报公告日；事件日期来自交易所公告与公司公告。事件研究曲线为等权重平均累计涨跌幅（事件日=0，前30/后60交易日）。</p>
+      <p class="note-sm">数据说明：价格为<strong>前复权收盘价</strong>，已提前还原拆股/合股/送红股/现金分红造成的价格跳变，走势连续可比；下方为成交额（红涨绿跌）。行情来自东方财富（fqt=1 前复权，已正确处理美股拆股）、腾讯财经，除 IPO 外事件样本覆盖近5年，IPO 覆盖上市以来全历史。入通事件含深交所港股通标的调整全量记录，已剔除因公司改名、合股换码造成的技术性反复进出。<strong>业绩事件</strong>：A股来自东方财富财报公告日，港股来自<strong>港交所披露易</strong>业绩公告，美股来自<strong>东方财富 F10 财报公告日</strong>（含 AAPL / TSLA / MSFT / NVDA 等热门美股）；盘前/盘后/盘中发布时段据公告时间与股价反应标注，「业绩后首日」涨跌据发布时段对应（盘后为次日反应、盘前/盘中为当日）。下方「近4季度业绩/派息窗口走势」以事件前一日收盘为 0，展示前1周→后2周的逐日涨跌，表内高亮行为业绩首日反应。事件研究曲线为等权重平均累计涨跌幅（事件日=0，前30/后60交易日）。</p>
     </div>
   </section>
 
