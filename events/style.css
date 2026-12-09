@@ -21,8 +21,27 @@ header{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:
 .logo:hover{text-decoration:none}
 .logo i{width:9px;height:9px;border-radius:2px;background:var(--up);display:inline-block;box-shadow:0 0 0 3px rgba(200,50,43,.13)}
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
-.asof{margin-left:auto;font-size:11.5px;color:var(--ink3)}
+.asof{margin-left:auto;font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:10px}
 .upd-stamp b{color:var(--ink2)}
+.updbtn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:8px;padding:5px 10px;font:inherit;font-size:11.5px;cursor:pointer;transition:.15s;white-space:nowrap}
+.updbtn:hover{border-color:var(--blue);color:var(--blue)}
+.updbtn.busy{opacity:.6;cursor:wait}
+.updbtn.ok{color:#1a7a37;border-color:#1a7a37}
+.updbtn.err{color:#b23;border-color:#b23}
+.tokmask{position:fixed;inset:0;background:rgba(15,22,32,.5);z-index:100;display:none;align-items:center;justify-content:center}
+.tokmask.on{display:flex}
+.tokbox{background:#fff;border-radius:14px;padding:22px 24px;width:min(440px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.tokbox h3{margin:0 0 8px;font-size:16px;color:var(--ink)}
+.tokbox p{margin:0 0 14px;font-size:12px;color:var(--ink3);line-height:1.6}
+.tokbox input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;font-size:13px;margin-bottom:8px}
+.tokerr{color:#b23;font-size:11.5px;min-height:16px}
+.tokrow{display:flex;gap:8px;align-items:center;margin-top:8px}
+.tokrow .grow{flex:1}
+.btn2{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:8px;padding:7px 14px;font:inherit;font-size:12px;cursor:pointer}
+.btn2.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+.upd-note{position:fixed;right:18px;bottom:18px;max-width:min(420px,92vw);background:#fff;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:10px;padding:12px 15px;font-size:12px;line-height:1.65;color:var(--ink2);box-shadow:0 8px 30px rgba(0,0,0,.12);z-index:99}
+.upd-note.ok{border-left-color:#1a7a37}
+.upd-note.err{border-left-color:#b23}
 nav{display:flex;gap:2px;margin-left:4px;flex-wrap:wrap}
 nav a{color:var(--ink2);padding:7px 13px;border-radius:7px;font-size:13px;font-weight:500;white-space:nowrap}
 nav a:hover{background:#eef1f4;text-decoration:none;color:var(--ink)}
@@ -123,6 +142,16 @@ section{margin:36px 0 0}
 .qnote{font-size:10.5px;color:#8b939b;margin-top:6px;line-height:1.6}
 
 .ev-table-wrap{margin-top:20px;padding-top:16px;border-top:1px solid var(--line2)}
+/* 融资事件明细(配售/CB/公开债) */
+.fin-wrap{margin-top:20px;padding-top:16px;border-top:1px solid var(--line2)}
+.fin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.fin-blk{min-width:0;background:#fbfcfe;border:1px solid var(--line2);border-radius:10px;padding:12px 14px}
+.fin-blk .ptitle{margin:0 0 6px}
+.fin-note{font-size:11.5px;color:var(--ink3);line-height:1.65;margin:0 0 8px}
+.fin-blk .tblwrap{max-height:280px}
+.fin-blk table{font-size:11.8px}
+.fin-blk th,.fin-blk td{padding:5px 7px}
+@media(max-width:980px){.fin-grid{grid-template-columns:1fr}}
 .tblwrap{max-height:420px;overflow:auto}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 th{background:#f2f4f7;color:var(--ink2);padding:8px 10px;text-align:left;font-weight:600;position:sticky;top:0;z-index:2;white-space:nowrap}

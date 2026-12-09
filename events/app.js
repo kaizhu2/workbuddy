@@ -13,11 +13,13 @@
   // 事件标签配色
   const EV_COLOR = {
     'IPO':'#c8322b', '入通':'#1f5fa8', '老股东解禁':'#b56500', 'IPO基石解禁':'#8a5fc0',
+    '配售股票':'#b0455a', '发行CB':'#7a5aa8', '发行公开债':'#3f6f9c',
     '合股拆股':'#5b4a8a', '宣布特殊股息':'#a9812f', '派发特殊股息':'#a9812f',
     '派息':'#1a7a46', '业绩':'#2b6e7a', '指定日期':'#5b6470'
   };
   const EV_CLASS = {
     'IPO':'t-red','入通':'t-blu','老股东解禁':'t-org','IPO基石解禁':'t-pur',
+    '配售股票':'t-red','发行CB':'t-pur','发行公开债':'t-blu',
     '合股拆股':'t-pur','宣布特殊股息':'t-org','派发特殊股息':'t-org',
     '派息':'t-grn','业绩':'t-blu','指定日期':'t-gry'
   };
@@ -315,6 +317,7 @@
     if (out) out.innerHTML = '<div class="sk-loading">正在加载行情并生成走势…</div>';
     ['earnQChart','divQChart'].forEach(id => { const el = $(id); if (el) el.innerHTML = ''; });
     ['earnQMeta','divQMeta','earnQTable','divQTable','earnQPos','divQPos'].forEach(id => { const el = $(id); if (el) el.innerHTML = ''; });
+    if ($('finWrap')) $('finWrap').style.display = 'none';
     $('evSwitch').style.display = 'none';
     $('evDetail').style.display = 'none';
     $('evTableWrap').style.display = 'none';
@@ -396,6 +399,7 @@
   function renderEventTable() {
     const node = (D.events || {})[curCode];
     const all = node ? (node.ev || []).slice().sort((a, b) => (a.d < b.d ? -1 : 1)) : [];
+    renderFinTables(all);
     if (!all.length) { $('evTableWrap').style.display = 'none'; return; }
     $('evTableWrap').style.display = 'block';
     $('evTable').innerHTML = '<table><thead><tr><th>日期</th><th>事件大类</th><th>细分类型</th><th>说明</th></tr></thead><tbody>' +
@@ -404,6 +408,33 @@
         const on = e.t === curType ? ' style="background:#f0f6fc"' : '';
         return `<tr${on}><td class="num">${e.d}</td><td><span class="tag ${cls}">${esc(e.t)}</span></td><td>${esc(e.st)}</td><td class="dim">${esc(e.desc || '')}</td></tr>`;
       }).join('') + '</tbody></table>';
+  }
+
+  // 融资事件(配售/CB/公开债)明细表 + 文字说明
+  function renderFinTables(all) {
+    const wrap = $('finWrap');
+    if (!wrap) return;
+    const FIN = [
+      { t: '配售股票', table: 'finPlaceTable', note: 'finNotePlace' },
+      { t: '发行CB',   table: 'finCBTable',   note: 'finNoteCB' },
+      { t: '发行公开债', table: 'finBondTable', note: 'finNoteBond' },
+    ];
+    let any = false;
+    FIN.forEach(f => {
+      const rows = all.filter(e => e.t === f.t).slice().sort((a,b) => (a.d < b.d ? 1 : -1)); // 最新在前
+      const noteEl = $(f.note), tblEl = $(f.table);
+      const analysis = ((D.analysis || {})[f.t] || '').split('事件日取')[0].trim();
+      if (noteEl) noteEl.textContent = analysis || '';
+      if (rows.length) any = true;
+      if (tblEl) {
+        tblEl.innerHTML = rows.length
+          ? '<table><thead><tr><th>日期</th><th>细分</th><th>说明</th></tr></thead><tbody>' +
+            rows.map(e => `<tr><td class="num">${e.d}</td><td>${esc(e.st)}</td><td class="dim">${esc(e.desc || '')}</td></tr>`).join('') +
+            '</tbody></table>'
+          : '<div class="qnote">近5年无此类事件记录。</div>';
+      }
+    });
+    wrap.style.display = any ? 'block' : 'none';
   }
 
   // ---------- 个股走势图 ----------
@@ -780,6 +811,112 @@
     if (earnQChart) earnQChart.resize();
     if (divQChart) divQChart.resize();
   });
+
+  // ---------- 云端更新(workflow_dispatch + PAT) ----------
+  const GH_REPO = 'kaizhu2/workbuddy';
+  const GH_WORKFLOW = 'events-update.yml';
+  const TOK_KEY = 'ev_gh_token';
+  const getTok = () => { try { return localStorage.getItem(TOK_KEY) || ''; } catch (e) { return ''; } };
+  const setTok = v => { try { v ? localStorage.setItem(TOK_KEY, v) : localStorage.removeItem(TOK_KEY); } catch (e) {} };
+  let updPoll = null;
+  function updBtn(state, label) {
+    const b = $('evUpdBtn'); if (!b) return;
+    b.classList.remove('busy','ok','err'); if (state) b.classList.add(state);
+    b.disabled = (state === 'busy');
+    const sp = b.querySelector('span'); if (sp) sp.textContent = label || '更新数据';
+  }
+  function updNote(html, state) {
+    const n = $('evUpdNote'); if (!n) return;
+    n.style.display = html ? 'block' : 'none';
+    n.className = 'upd-note' + (state ? ' ' + state : '');
+    if (html) n.innerHTML = html;
+  }
+  function openTok(msg) {
+    const m = $('evTokMask'); if (!m) return;
+    m.classList.add('on');
+    const inp = $('evTokInput'); if (inp) inp.value = getTok();
+    const err = $('evTokErr'); if (err) err.textContent = msg || '';
+  }
+  function closeTok() { const m = $('evTokMask'); if (m) m.classList.remove('on'); }
+  async function ghFetch(url, opt) {
+    const r = await fetch(url, opt);
+    const txt = await r.text();
+    let data = null; try { data = JSON.parse(txt); } catch (e) {}
+    if (!r.ok) {
+      const e = new Error((data && data.message) || ('HTTP ' + r.status));
+      e.status = r.status; throw e;
+    }
+    return data;
+  }
+  async function triggerUpdate() {
+    const tok = getTok();
+    if (!tok) {
+      updBtn('err', '需要 Token');
+      updNote('手动更新需要 GitHub Token（classic token 勾选 <b>repo</b>）。点右侧 🔑 粘贴保存即可。', 'err');
+      openTok('尚未设置 GitHub Token，粘贴后点「保存」再试。');
+      setTimeout(() => updBtn('', null), 4000);
+      return;
+    }
+    updBtn('busy', '触发中…');
+    updNote('正在提交云端抓取任务…');
+    try {
+      await ghFetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/dispatches`, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'main' })
+      });
+    } catch (err) {
+      const m = String(err.message || err);
+      if (err.status === 401 || /401/.test(m)) { setTok(''); openTok('Token 无效或已过期（401），请粘贴新的 token。'); }
+      else if (err.status === 403 || /403/.test(m)) { openTok('Token 权限不足（403）：classic token 需勾选 repo；fine-grained 需本仓库 Actions 读写 + Contents 读。'); }
+      updBtn('err', '触发失败');
+      updNote('触发失败：' + esc(m), 'err');
+      setTimeout(() => updBtn('', null), 6000);
+      return;
+    }
+    updBtn('busy', '抓取中…');
+    updNote('已提交云端任务：抓取三地最新公告与融资事件并回写仓库，通常 2–5 分钟。完成后点击下方刷新查看。');
+    pollRun(0, tok);
+  }
+  function pollRun(n, tok) {
+    clearTimeout(updPoll);
+    if (n > 120) {
+      updBtn('', null);
+      updNote('任务运行较久，可到 <a href="https://github.com/' + GH_REPO + '/actions/workflows/' + GH_WORKFLOW + '" target="_blank" style="font-weight:600">Actions 页面 →</a> 查看，结束后刷新本页。', 'err');
+      return;
+    }
+    updPoll = setTimeout(async () => {
+      let run = null, err = null;
+      try {
+        const d = await ghFetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/runs?per_page=1`, {
+          headers: { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json' }
+        });
+        run = d && d.workflow_runs && d.workflow_runs[0];
+      } catch (e) { err = e; }
+      if (err && (err.status === 401 || err.status === 403)) { setTok(''); updBtn('err', 'Token 失效'); updNote('轮询失败：token 权限不足或已失效。', 'err'); return; }
+      if (run && run.status === 'completed') {
+        if (run.conclusion === 'success') {
+          updBtn('ok', '已更新');
+          updNote('✔ 云端抓取完成，新数据已写入。<a href="javascript:location.reload()" style="font-weight:600">刷新查看 →</a>', 'ok');
+        } else {
+          updBtn('err', '任务失败');
+          updNote('云端任务未成功（' + esc(run.conclusion || '') + '），请查看 Actions 日志。', 'err');
+        }
+        return;
+      }
+      pollRun(n + 1, tok);
+    }, 5000);
+  }
+  $('evUpdBtn').onclick = triggerUpdate;
+  $('evTokBtn').onclick = () => openTok('');
+  $('evTokCancel').onclick = closeTok;
+  $('evTokClear').onclick = () => { setTok(''); $('evTokInput').value = ''; $('evTokErr').textContent = '已清除本地 token。'; };
+  $('evTokSave').onclick = () => {
+    const v = ($('evTokInput').value || '').trim();
+    if (!/^gh[pousr]_|^github_pat_/.test(v)) { $('evTokErr').textContent = 'token 格式看起来不正确（应以 ghp_ / github_pat_ 等开头）。'; return; }
+    setTok(v); closeTok(); triggerUpdate();
+  };
+  $('evTokMask').addEventListener('click', e => { if (e.target === $('evTokMask')) closeTok(); });
 
   // ---------- init ----------
   renderKPI();

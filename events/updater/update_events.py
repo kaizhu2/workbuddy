@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""事件数据增量更新器 (GitHub Actions 运行)
+
+从仓库内 announcement/data/feed.jsonl.gz 提取三地最新公告, 增量补充:
+  - 配售股票 / 发行CB / 发行公开债 (融资事件)
+  - 宣布特殊股息 (标题明确含特别股息)
+并合并进 events/data.js 的 events 字段(按 d+t+st 去重), 更新 asof。
+不重算行情/曲线, 只增补事件, 秒级完成。
+"""
+import json, gzip, os, re, sys, urllib.request, urllib.parse, datetime
+from collections import defaultdict
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root
+DATA_JS = os.path.join(ROOT, 'events', 'data.js')
+FEED = os.path.join(ROOT, 'announcement', 'data', 'feed.jsonl.gz')
+CUT = '2021-01-01'
+UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+UA_EM = {'User-Agent': 'Mozilla/5.0', 'Referer': 'https://data.eastmoney.com/'}
+
+# ---------- 现有 data.js ----------
+raw = open(DATA_JS, encoding='utf-8').read()
+prefix = 'window.EVENT_DATA = '
+D = json.loads(raw[len(prefix):].rstrip().rstrip(';') if raw.startswith(prefix) else raw[raw.index('{'):].rstrip().rstrip(';'))
+EV = D['events']
+NAMES = D['names']; MARKETS = D['markets']
+CODES = set(NAMES)
+before = sum(len(v.get('ev', [])) for v in EV.values())
+
+# ---------- 公告流 ----------
+if not os.path.exists(FEED):
+    print('feed 不存在, 跳过', FEED); sys.exit(0)
+feed = []
+with gzip.open(FEED, 'rt', encoding='utf-8') as f:
+    for line in f:
+        try: feed.append(json.loads(line))
+        except Exception: pass
+print('feed', len(feed), flush=True)
+
+NOISE_BASE = ['付息','派息','兑付','兑息','摘牌','到期兑付','本息','转股价格调整','转股价调整',
+              '转股情况','转股结果','转股暨','持有人会议','跟踪评级','评级报告','受托管理',
+              '核查意见','问询函','反馈意见','补充公告','補充公告','補充公佈','修訂','修订说明',
+              '失效','终止','中止','撤回','注销','账户','募集资金专户','专项账户','结项',
+              '节余募集资金','永久补充流动资金','稳定价格','超额配股权','行使超额','一般性授权',
+              '股东会通告','股东大会通知','预案披露的提示']
+
+def classify_place(t, mkt):
+    if mkt == 'A':
+        land = '向特定对象发行股票' in t or '非公开发行股票' in t or '配股说明书' in t or '配股說明書' in t or '公开增发' in t
+        land = land and any(k in t for k in ['发行情况报告书','上市公告书','发行结果','发行完成','股本变动','配股说明书','配股說明書','公开增发股票发行公告'])
+        return ('配售股票','增发/配股落地') if land else None
+    if mkt == 'US':
+        tl = t.lower()
+        return ('配售股票','增发注册') if any(k in tl for k in ['增发注册','s-3','follow-on','secondary offering','placement','registered direct']) else None
+    POS = ['配售新股份','配售新股','配售新H股','配售新b类股份','配售現有股份','配售现有股份','先旧后新','先舊後新','供股','配售股份','配售新B類股份','配售新H股','根据一般授权配售','根據一般授權配售','根据特别授权配售','根據特別授權配售','配售H股','認購新股份','认购新股份']
+    if any(k in t for k in POS):
+        if any(k in t for k in ['完成','交割']): sub='配售完成'
+        elif '先旧后新' in t or '先舊後新' in t: sub='先旧后新配售'
+        elif '供股' in t: sub='供股'
+        else: sub='配售公告'
+        return ('配售股票', sub)
+    return None
+
+def classify_cb(t, mkt):
+    NOISE = NOISE_BASE + ['赎回','贖回','提前赎回','转换价调整','調整','调整于','转换价','轉股','转股','悉数转换','撤銷上市','撤销上市','上市公告','上市通告']
+    if any(k in t for k in NOISE): return None
+    if mkt == 'A':
+        if '可交换' in t or '可转换公司债券' not in t and '可转债' not in t: return None
+        POS = ['发行可转换公司债券','发行可转换债券','可转换公司债券发行','可转债发行','向不特定对象发行可转换公司债券','发行结果公告','募集说明书','公开发行可转换公司债券']
+        if any(k in t for k in POS):
+            if '发行结果' in t: sub='可转债发行完成'
+            elif '募集说明书' in t: sub='可转债募集说明书'
+            else: sub='可转债发行'
+            return ('发行CB', sub)
+        return None
+    if mkt == 'HK':
+        POS = ['可转换债券','可換股債券','可转换债','可轉債','convertible bond','convertible note']
+        if any(k in t for k in POS) and any(k in t for k in ['发行','發行','认购','認購','完成','定价','定價']):
+            return ('发行CB','可转换债券发行')
+    if mkt == 'US' and any(k in t.lower() for k in ['convertible note','convertible bond']):
+        return ('发行CB','可转换债券发行')
+    return None
+
+def classify_bond(t, mkt):
+    NOISE = NOISE_BASE + ['上市之通告','上市的公告','在深圳证券交易所上市','在上海证券交易所上市','转股','转换','建议注册','建议註冊','通告','提示性公告','预案','预案披露']
+    if any(k in t for k in NOISE): return None
+    if mkt == 'A':
+        if '可交换' in t or '可转换' in t or '可转债' in t: return None
+        POS = ['公开发行公司债券','面向专业投资者公开发行','发行公司债券','公司债券发行','企业债券发行','公开发行短期公司债券','发行结果公告','中期票据','定向发行债券']
+        if any(k in t for k in POS) and any(k in t for k in ['发行','發行']):
+            return ('发行公开债','债券发行完成' if '发行结果' in t else '债券发行')
+        return None
+    if mkt == 'HK':
+        POS = ['中期票据计划','全球中期票据','发行票据','發行票據','票据进行定价','票据進行定價','完成发行','完成發行','发行债券','發行債券','债务融资工具']
+        if any(k in t for k in POS):
+            return ('发行公开债','债券发行完成' if '完成' in t else ('债券定价' if ('定价' in t or '定價' in t) else '债券发行'))
+    if mkt == 'US' and any(k in t.lower() for k in ['senior note','bond offering','debt offering','notes offering']):
+        return ('发行公开债','债券发行')
+    return None
+
+# ---------- 增量收集 ----------
+added = defaultdict(list)
+today = datetime.date.today().isoformat()
+for r in feed:
+    code = r.get('c'); mk = r.get('mk')
+    if code not in CODES: continue
+    dt = (r.get('dt') or '')[:10]
+    if dt < CUT or dt > today: continue
+    t = str(r.get('t', ''))
+    got = classify_place(t, mk) or classify_cb(t, mk) or classify_bond(t, mk)
+    if not got: continue
+    big, sub = got
+    added[code].append({'d': dt, 't': big, 'st': sub, 'desc': t, 'x': {'src':'ann','u':r.get('u','')}})
+    # 特别股息: 标题明确
+    if any(k in t for k in ['特别股息','特別股息','特殊股息']):
+        added[code].append({'d': dt, 't':'宣布特殊股息', 'st':'特别股息公告', 'desc': t, 'x': {'src':'ann'}})
+
+# A股 CB 结构化补漏
+def em_get(filt, pageSize=500):
+    p={'reportName':'RPT_BOND_CB_LIST','columns':'ALL','filter':filt,'source':'SECURITIES','client':'PC','pageSize':str(pageSize),'sortColumns':'PUBLIC_START_DATE','sortTypes':'-1'}
+    url='https://datacenter.eastmoney.com/securities/api/data/v1/get?'+urllib.parse.urlencode(p)
+    try:
+        d=json.loads(urllib.request.urlopen(urllib.request.Request(url,headers=UA_EM),timeout=20).read().decode('utf-8','ignore'))
+        return (d.get('result') or {}).get('data') or []
+    except Exception: return []
+for r in em_get("(PUBLIC_START_DATE>='%s')"%CUT):
+    code = str(r.get('CONVERT_STOCK_CODE') or '').strip()
+    pub = (str(r.get('PUBLIC_START_DATE') or ''))[:10]
+    if not code or code not in CODES or not pub or pub < CUT: continue
+    scale = r.get('ACTUAL_ISSUE_SCALE')
+    desc = '发行可转债「%s」' % (r.get('SECURITY_NAME_ABBR') or '')
+    if scale: desc += ' · 规模%s亿元' % scale
+    added[code].append({'d':pub,'t':'发行CB','st':'可转债发行','desc':desc,'x':{'src':'cb_list','bond':str(r.get('SECURITY_CODE') or ''),'scale':scale}})
+
+# ---------- 增量聚类: 同大类+细分 21 天内视作同一事件(与主管道一致) ----------
+clustered = defaultdict(list)
+for code, evs in added.items():
+    bysub = defaultdict(list)
+    for e in evs: bysub[(e['t'], e['st'])].append(e)
+    out = []
+    for key, lst in bysub.items():
+        lst.sort(key=lambda x: x['d'])
+        last = None
+        for e in lst:
+            if last:
+                d0 = datetime.date.fromisoformat(last); d1 = datetime.date.fromisoformat(e['d'])
+                if (d1 - d0).days <= 21: continue
+            out.append(e); last = e['d']
+    clustered[code] = out
+
+# ---------- 合并进 EV (d+t+st 去重) ----------
+n_new = 0
+for code, evs in clustered.items():
+    node = EV.setdefault(code, {'n': NAMES.get(code, code), 'mkt': MARKETS.get(code, ''), 'ev': []})
+    seen = set((e.get('d'), e.get('t'), e.get('st')) for e in node['ev'])
+    # 已有事件按 大类+细分 记录最近日期, 避免重复补入近 21 天的同类
+    last_by_sub = {}
+    for e in node['ev']:
+        kk = (e.get('t'), e.get('st')); dd = e.get('d', '')
+        if kk not in last_by_sub or dd > last_by_sub[kk]: last_by_sub[kk] = dd
+    for e in evs:
+        k = (e.get('d'), e.get('t'), e.get('st'))
+        if k in seen: continue
+        kk = (e['t'], e['st'])
+        if kk in last_by_sub:
+            d0 = datetime.date.fromisoformat(last_by_sub[kk]); d1 = datetime.date.fromisoformat(e['d'])
+            if abs((d1 - d0).days) <= 21: continue
+        seen.add(k); node['ev'].append(e); n_new += 1
+        last_by_sub[kk] = e['d']
+    node['ev'].sort(key=lambda x: x.get('d', ''))
+
+D['asof'] = today
+out = prefix + json.dumps(D, ensure_ascii=False, separators=(',', ':')) + ';\n'
+with open(DATA_JS, 'w', encoding='utf-8') as f: f.write(out)
+after = sum(len(v.get('ev', [])) for v in EV.values())
+print('新增 %d 条事件, 总计 %d -> %d, asof=%s' % (n_new, before, after, today), flush=True)
