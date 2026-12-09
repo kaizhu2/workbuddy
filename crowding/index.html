@@ -201,6 +201,27 @@ h3{font-size:14px;margin:0 0 8px}
 .pick-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pick-row .v{font-variant-numeric:tabular-nums;color:var(--ink3);font-size:11px}
 .pick-box{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+/* 选择行业：一级/二级切换 + 点击行业名展开成分股 */
+.ind-lv-tabs{display:inline-flex;gap:4px;margin:2px 0 10px;background:#f7f9fb;border:1px solid var(--line);
+  border-radius:8px;padding:3px}
+.ind-lv-tabs button{border:0;background:none;cursor:pointer;font:inherit;font-size:11.5px;color:var(--ink2);
+  padding:5px 12px;border-radius:6px;transition:.15s}
+.ind-lv-tabs button:hover{background:#e9edf1}
+.ind-lv-tabs button.on{background:var(--ink);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.pick-row .nm.ind-name{cursor:pointer;display:flex;align-items:center;gap:4px;color:var(--ink)}
+.pick-row .ind-name:hover{color:var(--blue)}
+.pick-row .ind-name .caret{display:inline-block;width:9px;color:var(--ink4);font-size:9px;
+  transition:transform .15s;flex-shrink:0}
+.pick-row .ind-name.open .caret{transform:rotate(90deg)}
+.pick-grid .pick-group.expanded{grid-column:1/-1;background:#fbfcfd;border:1px solid var(--line2);
+  border-radius:8px;padding:4px 10px 8px;margin:2px 0}
+.ind-stocks{display:none;padding:4px 6px 8px 20px}
+.ind-stocks table{width:100%;max-width:640px;border-collapse:collapse;font-size:10.5px}
+.ind-stocks th,.ind-stocks td{padding:3px 6px;border-bottom:1px solid var(--line2);text-align:left}
+.ind-stocks th{color:var(--ink4);font-weight:500;position:static;background:transparent}
+.ind-stocks td.num,.ind-stocks th.num{text-align:right;font-variant-numeric:tabular-nums}
+.ind-stocks code{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--blue);font-size:10px}
+.ind-stocks .empty{color:var(--ink4);padding:4px 0}
 
 /* table */
 table{width:100%;border-collapse:collapse;font-size:12px}
@@ -410,6 +431,11 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
       <button class="btn" id="ind-top">仅拥挤 TOP10</button>
       <div class="spacer"></div>
       <span class="muted small" id="ind-count">已选 0</span>
+    </div>
+    <div class="ind-lv-tabs" id="ind-lv-tabs">
+      <button data-lv="2" class="on">GICS 二级行业</button>
+      <button data-lv="1">GICS 一级行业</button>
+      <span class="muted small" style="align-self:center;margin-left:8px">点击行业名称可展开其成分股</span>
     </div>
     <div id="ind-picks" class="pick-grid"></div>
   </div>
@@ -1101,28 +1127,88 @@ function loadSel(m){
   return all[m||ACTIVE_MARKET]||null;
 }
 const selInd=new Set();
+// 选择行业视图级别：2=二级行业，1=一级行业（持久化）
+const IND_PICK_LEVEL_KEY="crowd_ind_pick_level_v1";
+let indPickLevel=2;
+try{ const lv=parseInt(localStorage.getItem(IND_PICK_LEVEL_KEY),10); if(lv===1||lv===2) indPickLevel=lv; }catch(e){}
+// 生成某行业包含的成分股明细表（level=1 一级 / level=2 二级）
+function indStocksDetail(level,name){
+  const stocks=Object.keys(UNIV).filter(c=>level===1 ? (UNIV[c][2]||"其他")===name : UNIV[c][1]===name)
+    .map(c=>{ const ms=(D.mcapStock&&D.mcapStock[c])||[0,0]; return {code:c,name:UNIV[c][0],cap:ms[0],amt:ms[1]}; })
+    .sort((a,b)=>b.cap-a.cap);
+  if(!stocks.length) return '<div class="empty">暂无成分股数据</div>';
+  const unit=MARKET_META[ACTIVE_MARKET]?MARKET_META[ACTIVE_MARKET].cur:"亿";
+  const tot=stocks.reduce((s,x)=>s+x.cap,0), totAmt=stocks.reduce((s,x)=>s+x.amt,0);
+  return `<table><thead><tr><th>代码</th><th>名称</th><th class="num">市值(${unit})</th><th class="num">日成交额(${unit})</th></tr></thead><tbody>
+    ${stocks.map(s=>`<tr><td><code>${s.code}</code></td><td>${s.name}</td>
+      <td class="num">${s.cap.toFixed(1)}</td><td class="num">${s.amt.toFixed(2)}</td></tr>`).join("")}
+    <tr><td colspan="2"><b>合计 ${stocks.length} 只</b></td><td class="num"><b>${tot.toFixed(0)}</b></td>
+      <td class="num"><b>${totAmt.toFixed(1)}</b></td></tr></tbody></table>`;
+}
+// 绑定"点击行业名展开成分股"
+function bindIndExpand(box){
+  box.querySelectorAll(".ind-name[data-exp]").forEach(el=>{
+    el.onclick=(e)=>{
+      e.preventDefault(); e.stopPropagation();
+      const key=el.getAttribute("data-exp");
+      const det=box.querySelector(`.ind-stocks[data-detail-for="${key}"]`);
+      if(!det) return;
+      const open=el.classList.toggle("open");
+      det.style.display=open?"block":"none";
+      const grp=el.closest(".pick-group");
+      if(grp) grp.classList.toggle("expanded",open);
+    };
+  });
+}
 function renderIndPicks(){
   const box=document.getElementById("ind-picks");
-  // group by sector
-  const groups={};
-  IND_NAMES.forEach(ind=>{
-    const sec=IND[ind].s||"其他";
-    (groups[sec]=groups[sec]||[]).push(ind);
-  });
+  document.querySelectorAll("#ind-lv-tabs button").forEach(b=>b.classList.toggle("on",+b.dataset.lv===indPickLevel));
   let h="";
-  Object.keys(groups).sort().forEach(sec=>{
-    h+=`<div class="pick-group"><div class="gt">${sec}</div>`;
-    groups[sec].forEach(ind=>{
-      const s=IND_STATS[ind];
-      h+=`<label class="pick-row"><input type="checkbox" value="${ind}" ${selInd.has(ind)?"checked":""}>
-        <span class="nm" title="${ind}">${ind}</span><span class="v">${s.p.toFixed(0)}%</span></label>`;
+  if(indPickLevel===2){
+    // 二级行业：按一级行业分组，行业名可展开成分股
+    const groups={};
+    IND_NAMES.forEach(ind=>{ const sec=IND[ind].s||"其他"; (groups[sec]=groups[sec]||[]).push(ind); });
+    let gi=0;
+    Object.keys(groups).sort().forEach(sec=>{
+      h+=`<div class="pick-group"><div class="gt">${sec}</div>`;
+      groups[sec].forEach(ind=>{
+        const s=IND_STATS[ind], key="i2-"+(gi++);
+        h+=`<label class="pick-row"><input type="checkbox" value="${ind}" ${selInd.has(ind)?"checked":""}>
+          <span class="nm ind-name" data-exp="${key}" title="点击展开成分股">${ind}<span class="caret">▶</span></span>
+          <span class="v">${s.p.toFixed(0)}%</span></label>
+          <div class="ind-stocks" data-detail-for="${key}">${indStocksDetail(2,ind)}</div>`;
+      });
+      h+="</div>";
     });
-    h+="</div>";
-  });
+  } else {
+    // 一级行业：一级行业名可展开其下全部成分股；勾选=选中其下全部二级行业
+    const secs={};
+    IND_NAMES.forEach(ind=>{ const sec=IND[ind].s||"其他"; (secs[sec]=secs[sec]||[]).push(ind); });
+    let si=0;
+    Object.keys(secs).sort().forEach(sec=>{
+      const inds=secs[sec], key="i1-"+(si++);
+      const allOn=inds.every(i=>selInd.has(i));
+      h+=`<div class="pick-group">
+        <label class="pick-row"><input type="checkbox" class="sec-cb" data-sec="${sec}" ${allOn?"checked":""}>
+          <span class="nm ind-name" data-exp="${key}" title="点击展开该一级行业全部成分股">${sec}<span class="caret">▶</span></span>
+          <span class="v">${inds.length} 个二级</span></label>
+        <div class="ind-stocks" data-detail-for="${key}">${indStocksDetail(1,sec)}</div>
+      </div>`;
+    });
+  }
   box.innerHTML=h;
-  box.querySelectorAll("input").forEach(cb=>{
-    cb.onchange=()=>{ cb.checked?selInd.add(cb.value):selInd.delete(cb.value); saveSel(); updateIndCount(); renderIndCharts(); };
+  box.querySelectorAll("input[type=checkbox]").forEach(cb=>{
+    cb.onchange=()=>{
+      if(cb.classList.contains("sec-cb")){
+        const sec=cb.dataset.sec;
+        IND_NAMES.filter(n=>(IND[n].s||"其他")===sec).forEach(n=>cb.checked?selInd.add(n):selInd.delete(n));
+      } else {
+        cb.checked?selInd.add(cb.value):selInd.delete(cb.value);
+      }
+      saveSel(); updateIndCount(); renderIndCharts();
+    };
   });
+  bindIndExpand(box);
   updateIndCount();
 }
 function updateIndCount(){ document.getElementById("ind-count").textContent="已选 "+selInd.size; }
@@ -1159,15 +1245,23 @@ function renderIndCharts(){
   // table
   const tb=document.querySelector("#t-ind tbody");
   const sorted=[...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p);
-  tb.innerHTML=sorted.map(ind=>{
+  tb.innerHTML=sorted.map((ind,i)=>{
     const s=IND_STATS_RAW[ind];
     const dc=s.d20*100;
     const dcHtml=`<span style="color:${dc>=0?"var(--hot)":"var(--cold)"}">${dc>=0?"+":""}${dc.toFixed(2)}%</span>`;
-    return `<tr><td><b>${ind}</b></td><td class="muted">${s.sec}</td>
+    return `<tr class="mcap-row" data-r="${i}" title="点击展开成分股"><td><span class="caret">▶</span><b>${ind}</b></td><td class="muted">${s.sec}</td>
       <td class="num">${fmtPct(s.cur)}</td><td class="num">${fmtPct(s.avg)}</td>
       <td class="num"><span class="tag ${s.p>=80?"hot":s.p<=20?"cold":""}">${s.p.toFixed(1)}%</span></td>
-      <td class="num">${dcHtml}</td><td class="num">${s.n}</td></tr>`;
+      <td class="num">${dcHtml}</td><td class="num">${s.n}</td></tr>
+      <tr class="detail-row" data-d="${i}" style="display:none"><td colspan="7"><div class="detail-inner">${indStocksDetail(2,ind)}</div></td></tr>`;
   }).join("");
+  tb.querySelectorAll("tr.mcap-row").forEach(row=>{
+    row.onclick=()=>{
+      const det=tb.querySelector(`.detail-row[data-d="${row.dataset.r}"]`);
+      const open=row.classList.toggle("open");
+      det.style.display=open?"":"none";
+    };
+  });
 }
 
 // =====================================================================
@@ -2041,6 +2135,16 @@ document.querySelectorAll("#ov-level-tabs button").forEach(b=>{
     try{ localStorage.setItem(OV_LEVEL_KEY,String(lv)); }catch(e){}
     renderOverview();
     toast("已切换至 GICS "+lv+" 级行业视图",100);
+  };
+});
+// 选择行业：一级/二级视图切换
+document.querySelectorAll("#ind-lv-tabs button").forEach(b=>{
+  b.onclick=()=>{
+    const lv=+b.dataset.lv;
+    if(lv===indPickLevel) return;
+    indPickLevel=lv;
+    try{ localStorage.setItem(IND_PICK_LEVEL_KEY,String(lv)); }catch(e){}
+    renderIndPicks();
   };
 });
 document.getElementById("theme-all").onclick=()=>{ activeThemes().forEach(t=>selTheme.add(t.id)); saveSel(); renderThemePicks(); renderThemeCharts(); };
