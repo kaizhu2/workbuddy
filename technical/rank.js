@@ -2,8 +2,8 @@
  * technical/rank.js — 得分排名页
  *
  * 数据来自 scores.json（构建时算好、随仓库提交）。页面本身不做任何计算：
- * 只负责排序、筛选、渲染。快照由 GitHub Actions 每天早上 4:07（北京时间）自动
- * 构建推送，页面读取最新文件即可，无需手动刷新。
+ * 只负责排序、筛选、渲染。名单=港股通全部股票（排除 ETF）；快照由 GitHub Actions
+ * 每交易日收盘后自动构建推送，页面读取最新文件即可，无需手动刷新。
  * ==========================================================================*/
 (function () {
   "use strict";
@@ -23,7 +23,7 @@
     dir: -1,
     filter: "all",
     gics: "all",
-    mvFloor: 300,
+    mvFloor: 0,       // 港股通模式：默认不设市值门槛（由 scores.json universe 决定）
     stale: null,
     gicsMap: {}
   };
@@ -115,7 +115,7 @@
     })[0];
 
     var cards = [
-      ["样本", n + " 只", "市值 ≥ " + S.mvFloor + " 亿"],
+      ["样本", n + " 只", (S.meta && S.meta.universe === "hkconnect-stock") ? "港股通全部" : ("市值 ≥ " + S.mvFloor + " 亿")],
       ["评分转正", multi + " 只", "占 " + (n ? Math.round(multi / n * 100) : 0) + "%"],
       ["评分为负", short + " 只", "占 " + (n ? Math.round(short / n * 100) : 0) + "%"],
       ["平均评分",
@@ -187,8 +187,9 @@
     }).filter(function (s) { return s.n >= 3; })
       .sort(function (a, b) { return (b.avg || -9) - (a.avg || -9); });
 
-    if ($("sumtitle")) $("sumtitle").textContent = "全市场多因子评分总结";
-    var txt = "样本共 <b>" + n + "</b> 只市值 ≥ " + S.mvFloor + " 亿港元的港股。" +
+    if ($("sumtitle")) $("sumtitle").textContent = "港股通多因子评分总结";
+    var uniTxt = (S.meta && S.meta.universe === "hkconnect-stock") ? "港股通全部" : ("市值 ≥ " + S.mvFloor + " 亿港元");
+    var txt = "样本共 <b>" + n + "</b> 只" + uniTxt + "的港股。" +
       "当前平均评分 <b>" + (avgComp == null ? "—" : (avgComp > 0 ? "+" : "") + avgComp.toFixed(3)) + "</b>，" +
       "评分转正 <b>" + multi + "</b> 只（" + (n ? Math.round(multi / n * 100) : 0) + "%），" +
       "评分为负 <b>" + short + "</b> 只（" + (n ? Math.round(short / n * 100) : 0) + "%）。" +
@@ -244,7 +245,7 @@
       ? "样本外（2025→）Sharpe " + fmt(m.oos_sharpe, 2) + "（因子在该区间整体偏弱，提示样本内过拟合风险）"
       : "样本外数据不可用";
     $("modeladvice").innerHTML =
-      "<b>解读：</b>综合评分是<b>全市场横截面排名</b>信号（做多相对强的、回避相对弱的）。" +
+      "<b>解读：</b>综合评分是<b>港股通横截面排名</b>信号（做多相对强的、回避相对弱的）。" +
       "5 个样本内折 Sharpe 均为正，但 " + oosTxt + "——建议把评分用于<b>横向比较与筛选</b>，不宜单独作择时依据。";
 
     var rows = [
@@ -276,7 +277,7 @@
     var rows = S.rows.filter(passes);
     if (!rows.length) {
       tb.innerHTML = head + '<tbody><tr><td colspan="' + COLS.length + '" class="ovempty">' +
-        "当前筛选条件下没有标的。试试把市值门槛调回 ≥300 亿，或切到「全部」。</td></tr></tbody>";
+        "当前筛选条件下没有标的。试试放宽筛选，或切到「全部」。</td></tr></tbody>";
       return;
     }
 
@@ -455,11 +456,11 @@
         $("meta").innerHTML = "<b>" + d.n + "</b> 只 · 行情至 <b>" + (d.asof || "—") +
           "</b><br>快照 " + (d.generated || "—");
         setStatus("行情至 " + (d.asof || "—") + " · 生成于 " + (d.generated || "—") +
-          " · 每天早上 4:07 自动更新");
+          " · 每交易日收盘后自动更新");
         $("footstat").textContent =
           "样本 " + d.n + " 只（扫描 " + d.n_scanned + " 只报价，" +
-          (d.n_pool || "—") + " 只市值达标，跳过 " + (d.n_skip || 0) + " 只历史不足 300 根）；" +
-          "数据文件 scores.json，由 GitHub Actions 每天早上 4:07（北京时间）自动构建。" + (d.note || "");
+          (d.n_pool || "—") + " 只入池，跳过 " + (d.n_skip || 0) + " 只历史不足 300 根）；" +
+          "数据文件 scores.json，由 GitHub Actions 每交易日收盘后自动构建。" + (d.note || "");
         renderAll();
         return d;
       })

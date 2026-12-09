@@ -26,11 +26,15 @@ const E = global.LiveEngine || global.window.LiveEngine;   // engine.js 挂在 g
 const A = global.window.LiveAnalyze;
 
 const OUT = path.join(DIR, "scores.json");
-const MV_FLOOR = 300;                    // 亿港元
+const MV_FLOOR = 300;                    // 亿港元（默认；港股通模式可关闭）
 const N_BARS = 640;                      // 与原快照一致的窗口
 const CONC = 10;                         // 并发数
 const QURL = "https://qt.gtimg.cn/q=";
 const POOL_DEFAULT = path.join(__dirname, "pool.json");
+const POOL_HK = path.join(__dirname, "pool_hkconnect.json");
+// 港股通模式：股票池=港股通全部(排除ETF)，取消市值≥300亿门槛；默认开启。
+const HK_MODE = process.env.HK_MODE !== "0";
+const MV_FLOOR_ACTIVE = process.env.NO_MV_FLOOR === "1" ? 0 : (HK_MODE ? 0 : MV_FLOOR);
 
 const args = process.argv.slice(2);
 function argVal(k) { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; }
@@ -53,7 +57,15 @@ async function getJSON(url, tries = 3) {
 
 /* ---------- 1) 股票池 ---------- */
 function loadPool() {
-  // 优先用 pool.json（由 pool_hkex.py 从 HKEX 列表生成）
+  // 港股通模式优先：pool_hkconnect.json（港股通全部股票，排除 ETF）
+  if (HK_MODE && fs.existsSync(POOL_HK)) {
+    const j = JSON.parse(fs.readFileSync(POOL_HK, "utf8"));
+    if (Array.isArray(j.codes) && j.codes.length > 100) {
+      console.log("pool: pool_hkconnect.json", j.codes.length, "只（港股通）");
+      return j.codes;
+    }
+  }
+  // 其次用 pool.json（由 pool_hkex.py 从 HKEX 列表生成）
   if (fs.existsSync(POOL_DEFAULT)) {
     const j = JSON.parse(fs.readFileSync(POOL_DEFAULT, "utf8"));
     if (Array.isArray(j.codes) && j.codes.length > 100) {
@@ -173,18 +185,19 @@ async function buildOne(code, q, bdf, prevRow) {
     return tot.map((x) => x / ws);
   })();
 
-  // ---- 回测窗口（SKIP_BACKTEST=1 时跳过，沿用上次结果）----
+  // ---- 回测窗口（SKIP_BACKTEST=1 时跳过，沿用上次结果；新股无旧值则留空，绝不重跑）----
   let btLong = { IS: null, HOLD: null }, btLS = { IS: null, HOLD: null }, icHold = null;
-  if (SKIP_BACKTEST && prevRow) {
+  if (SKIP_BACKTEST) {
+    const P = prevRow || {};
     btLong = {
-      IS: prevRow.sharpe_is == null ? null : { Sharpe: prevRow.sharpe_is },
-      HOLD: prevRow.sharpe_hold == null ? null : { Sharpe: prevRow.sharpe_hold, CAGR: prevRow.cagr_hold, MaxDD: prevRow.mdd_hold }
+      IS: P.sharpe_is == null ? null : { Sharpe: P.sharpe_is },
+      HOLD: P.sharpe_hold == null ? null : { Sharpe: P.sharpe_hold, CAGR: P.cagr_hold, MaxDD: P.mdd_hold }
     };
     btLS = {
-      IS: prevRow.sharpe_ls_is == null ? null : { Sharpe: prevRow.sharpe_ls_is },
-      HOLD: prevRow.sharpe_ls_hold == null ? null : { Sharpe: prevRow.sharpe_ls_hold }
+      IS: P.sharpe_ls_is == null ? null : { Sharpe: P.sharpe_ls_is },
+      HOLD: P.sharpe_ls_hold == null ? null : { Sharpe: P.sharpe_ls_hold }
     };
-    icHold = prevRow.ic_hold == null ? null : prevRow.ic_hold;
+    icHold = P.ic_hold == null ? null : P.ic_hold;
   } else {
     const isA = idxOfDate(dates, A.IS_START), isB = lastIdxOnOrBefore(dates, A.IS_END);
     const hA = idxOfDate(dates, A.HOLD_START), hB = last;
@@ -286,9 +299,11 @@ function classify(code, name, prevMap) {
   console.log("抓取批量行情 …");
   const quotes = await fetchQuotes(codes);
   const scanned = Object.keys(quotes).length;
-  const pool = Object.keys(quotes).filter((c) => quotes[c].mv && quotes[c].mv >= MV_FLOOR)
+  // 港股通模式：只要能拉到日线的都纳入（不按市值剔除）；否则沿用市值门槛
+  const pool = Object.keys(quotes)
+    .filter((c) => MV_FLOOR_ACTIVE <= 0 ? true : (quotes[c].mv && quotes[c].mv >= MV_FLOOR_ACTIVE))
     .sort((a, b) => (quotes[b].mv || 0) - (quotes[a].mv || 0));
-  console.log(`行情 ${scanned} 只，市值 ≥ ${MV_FLOOR} 亿：${pool.length} 只`);
+  console.log(`行情 ${scanned} 只，${MV_FLOOR_ACTIVE > 0 ? '市值 ≥ ' + MV_FLOOR_ACTIVE + ' 亿：' : '港股通全部：'}${pool.length} 只`);
 
   const bdf = await getBench();
   const target = LIMIT ? pool.slice(0, LIMIT) : pool;
@@ -326,13 +341,16 @@ function classify(code, name, prevMap) {
   const out = {
     generated: now,
     asof,
-    mv_floor: MV_FLOOR * 1e8,
-    mv_floor_yi: MV_FLOOR,
+    mv_floor: MV_FLOOR_ACTIVE * 1e8,
+    mv_floor_yi: MV_FLOOR_ACTIVE,
+    universe: HK_MODE ? "hkconnect-stock" : "hkex-all",
     n_scanned: scanned,
     n_pool: pool.length,
     n: rows.length,
     n_skip: skipped.length,
-    note: "由 GitHub Actions 每天早上 4:07（北京时间）自动构建并推送；市值取自腾讯行情总市值字段（亿港元）；日线为未复权 640 根，走与实时分析页相同的复权修复与 19 项信号权重。",
+    note: HK_MODE
+      ? "股票池=港股通全部股票（排除 ETF），来自港股通持股看板；由 GitHub Actions 每日收盘后自动构建推送。综合评分 comp_v2 为 29 因子横截面快照（港股通全样本基准）；回测字段沿用上次结果，不重跑。"
+      : "由 GitHub Actions 每天早上 4:07（北京时间）自动构建并推送；市值取自腾讯行情总市值字段（亿港元）；日线为未复权 640 根，走与实时分析页相同的复权修复与 19 项信号权重。",
     skipped,
     rows
   };

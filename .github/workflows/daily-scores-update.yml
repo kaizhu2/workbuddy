@@ -60,18 +60,22 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"; echo "需要更新：asof=$ASOF，今日=$TODAY"
           fi
 
-      # 1) HKEX 证券列表 → 股票池（失败时 build 脚本回退用现有 scores.json 的代码）
-      - name: Build stock pool
+      # 1) 港股通股票池（由港股通持股看板维护，排除 ETF）；缺失时回退 pool_hkex
+      - name: Ensure stock pool
         if: steps.guard.outputs.skip != 'true'
         continue-on-error: true
-        run: python3 technical/tools/pool_hkex.py
+        run: |
+          if [ ! -f technical/tools/pool_hkconnect.json ]; then
+            python3 technical/tools/pool_hkex.py
+          fi
 
-      # 2) 全市场行情 + 引擎计算 → scores.json
-      #    每日只更新行情/评分数据，跳过历史回测（Sharpe/IC），回测字段沿用上次结果
+      # 2) 港股通全名单行情 + 引擎计算 → scores.json（HK_MODE 默认开）
+      #    每日只更新行情数据，跳过历史回测（Sharpe/IC），回测字段沿用上次结果
       - name: Build scores.json
         if: steps.guard.outputs.skip != 'true'
         env:
           SKIP_BACKTEST: "1"
+          HK_MODE: "1"
         run: node technical/tools/build_scores.js
 
       # 3) 合并新模型(29因子)评分快照 —— 训练快照是静态的，每日只更新基础行情/旧评分
@@ -93,7 +97,7 @@ jobs:
           git config user.name "weekly-scores-bot"
           git config user.email "weekly-scores-bot@users.noreply.github.com"
           # scores.json 与股票池必须推送；ledger.json 构建失败时沿用上一版，不影响评分更新
-          git add technical/scores.json technical/tools/pool.json || true
+          git add technical/scores.json technical/tools/pool_hkconnect.json technical/tools/pool.json || true
           if [ -f technical/ledger.json ]; then git add technical/ledger.json || true; fi
           if git diff --cached --quiet; then
             echo "无增量，跳过提交"

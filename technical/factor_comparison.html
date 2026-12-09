@@ -46,7 +46,7 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-si
 ③ 新增量价 / 市值 / 板块 / 风格轮动因子，是否真的让全样本样本内 Sharpe 更好——用严格对照实验验证。</p>
 
 <div class="kpis">
-  <div class="kpi"><div class="l">当前模型样本内 Sharpe</div><div class="v up">0.85</div><div class="s">等权基线 -0.42</div></div>
+  <div class="kpi"><div class="l">当前模型样本内 Sharpe</div><div class="v up">0.58</div><div class="s">港股通样本 · 等权基线 0.07</div></div>
   <div class="kpi"><div class="l">仅 19 因子（对照）</div><div class="v">0.28</div><div class="s">同等自由度同类目标</div></div>
   <div class="kpi"><div class="l">29 因子（对照）</div><div class="v up">1.04</div><div class="s">同等自由度同类目标</div></div>
   <div class="kpi"><div class="l">样本内提升</div><div class="v up">+0.76</div><div class="s">约 3.7 倍</div></div>
@@ -144,7 +144,7 @@ vs 29 因子 <b>1.043</b>（IC 0.0274，折均 1.086）。
 
 <footer>
 数据来源：<code>weights.json</code> · <code>panel/weights_v2.json</code> · <code>panel/compare_19_vs_29.json</code>。
-对照实验脚本 <code>tools/compare_19_vs_29.py</code>：242 只全样本，2019-01 ~ 2024-12 训练，5 日调仓，多空各 20%，t+1 VWAP，8bp 单边成本。
+对照实验脚本 <code>tools/compare_19_vs_29.py</code>：原 242 只大盘股样本，2019-01 ~ 2024-12 训练，5 日调仓，多空各 20%，t+1 VWAP，8bp 单边成本（此为历史对照实验；当前上线模型已改为港股通全样本重训，主指标见研究报告页）。
 生成于 600 次迭代 × 种子 [3, 7, 42, 101]。
 </footer>
 </div></body></html>

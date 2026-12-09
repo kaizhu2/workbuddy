@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>港股得分排名 · 市值 300 亿以上 · HK RESEARCH DESK</title>
+<title>港股得分排名 · 港股通全部 · HK RESEARCH DESK</title>
 <style>
 :root{
   --bg:#f6f7f9; --panel:#ffffff; --panel2:#fbfcfd; --line:#e3e6ea;
@@ -203,7 +203,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 .sectable td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sectable tr:hover{background:#fafbfc}
 .sectable .bar{display:inline-block;width:44px;height:4px;border-radius:2px;background:#eef1f4;position:relative;overflow:hidden;vertical-align:middle;margin-right:5px}
-.sectable .bar>i{position:absolute;top:0;bottom:0;background:var(--gold);border-radius:2px}
+.sectable .bar>i{position:absolute;left:auto;top:0;bottom:0;background:var(--gold);border-radius:2px}
 .sectable .bar>i.neg{background:#8fb8a9}
 
 /* 排序/筛选新布局 */
@@ -270,7 +270,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 #rktable .comp{font-weight:700;font-variant-numeric:tabular-nums}
 #rktable .bar{display:inline-block;width:44px;height:5px;border-radius:3px;background:#eef1f4;
   position:relative;overflow:hidden;vertical-align:middle;margin-right:7px}
-#rktable .bar>i{position:absolute;top:0;bottom:0;background:var(--gold);border-radius:3px}
+#rktable .bar>i{position:absolute;left:auto;top:0;bottom:0;background:var(--gold);border-radius:3px}
 #rktable .bar>i.neg{background:#8fb8a9}
 #rktable .bar.v2{width:52px;margin-right:6px;background:#e8eef4}
 #rktable .bar.v2>i{background:var(--blue)}
@@ -311,14 +311,14 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 </header>
 
 <div class="rkhead">
-  <h2 style="margin:0">得分排名 <em id="sub">市值 300 亿港元以上的全部港股</em></h2>
+  <h2 style="margin:0">得分排名 <em id="sub">港股通全部股票（排除 ETF）</em></h2>
   <span class="as" id="asof">正在读取 scores.json …</span>
 </div>
 
 <div class="note" id="intronote">
-  <b>这张表每天由 GitHub Actions 自动更新。</b>综合评分采用<b>新模型</b>：19 技术 + 5 量价 +
-  5 横截面（市值/板块/风格轮动）共 <b>29 因子</b>，用全部 242 只样本训练、横截面多空回测优化（样本内 Sharpe 0.85）。
-  评分是<b>全市场横向排名</b>信号，用于横向比较与筛选；「实时分析」页对同一只股票给出该模型的分解明细。
+  <b>这张表每交易日收盘后由 GitHub Actions 自动更新。</b>名单为<b>港股通全部股票（排除 ETF）</b>；综合评分采用<b>新模型</b>：19 技术 + 5 量价 +
+  5 横截面（市值/板块/风格轮动）共 <b>29 因子</b>，用全部港股通样本训练、横截面多空回测优化。
+  评分是<b>港股通横向排名</b>信号，用于横向比较与筛选；「实时分析」页对同一只股票给出该模型的分解明细。
   <a href="./research_v2.html" style="font-weight:600">查看模型研究报告 →</a> ·
   <a href="./factor_comparison.html" style="font-weight:600">19 vs 29 因子对比 →</a>
 </div>
@@ -332,7 +332,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
       <div class="advice" id="modeladvice">—</div>
     </div>
     <div style="flex:1 1 380px">
-      <h3>样本内回测 · 242 只全样本</h3>
+      <h3>样本内回测 · 港股通全样本</h3>
       <table class="sectable" id="modeltable"><thead><tr>
         <th>指标</th><th>等权基线</th><th>训练后权重</th>
       </tr></thead><tbody></tbody></table>
@@ -399,10 +399,10 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 </div>
 
 <div class="legend2">
-  <span><b>综合评分</b>：29 因子横截面模型的全市场排名信号，鼠标悬停可看该股板块动量/风格轮动/量价背离等因子分</span>
+  <span><b>综合评分</b>：29 因子横截面模型的港股通排名信号，鼠标悬停可看该股板块动量/风格轮动/量价背离等因子分</span>
   <span><b>做多 Sharpe / 多空 Sharpe</b>：均为 2025 年以来的留出期回测，跨股可比（做多=只做多头，多空=多空组合）</span>
   <span><b>获利盘</b> 近 500 日筹码分布中成本低于现价的比例；<b>状态</b>由综合评分阈值决定</span>
-  <span>点行首 <b>↗</b> 可在「实时分析」页查看该股的模型分解；数据每天早上 4:07 由 workflow 自动更新</span>
+  <span>点行首 <b>↗</b> 可在「实时分析」页查看该股的模型分解；数据每交易日收盘后由 workflow 自动更新</span>
 </div>
 
 <footer>
