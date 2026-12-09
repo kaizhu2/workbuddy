@@ -8,6 +8,7 @@
   const UP = '#c8322b', DOWN = '#1f8a5f', BLUE = '#2b5f8a', PURPLE = '#5b4a8a', GOLD = '#a9812f';
   const MKT_NAME = { a: 'A股', hk: '港股', us: '美股' };
   const fmt = (v, d = 1) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
+  const US_SUFFIX = D.usSuffix || {};   // 美股代码 -> 交易所后缀
 
   // 事件标签配色
   const EV_COLOR = {
@@ -41,7 +42,7 @@
     const nTypes = (D.types || []).filter(t => typeCnt[t]).length;
     const kpis = [
       { k: '覆盖标的', v: nStocks.toLocaleString(), s: 'A股 / 港股 / 美股', cls: 'bl' },
-      { k: '事件记录', v: nEvents.toLocaleString(), s: '近5年事件样本', cls: 'hl' },
+      { k: '事件记录', v: nEvents.toLocaleString(), s: 'IPO全历史·其余近5年', cls: 'hl' },
       { k: '事件大类', v: nTypes, s: '可切换分析', cls: '' },
       { k: '入通样本', v: (D.curves && D.curves['入通'] && D.curves['入通'].all && D.curves['入通'].all.n) || 0, s: '事件研究等权样本', cls: 'bl' },
       { k: '统计窗口', v: '−30 / +60', s: '交易日 · 事件日=0', cls: '' },
@@ -78,12 +79,16 @@
   function resolveCode(q) {
     q = String(q || '').trim().toUpperCase();
     if (!q) return null;
-    if (/^\d{6}$/.test(q)) return q;
-    if (/^\d{5}$/.test(q)) return q;
-    if (/^\d{1,4}$/.test(q)) return q.padStart(5, '0'); // 港股默认补5位
-    if (/^[A-Z.\-]{1,10}$/.test(q)) return q;
-    // 名称搜索
-    for (const [c, n] of Object.entries(NAMES)) if (n === q) return c;
+    // 名称精确匹配优先（避免与数字代码混淆）
+    for (const [c, n] of Object.entries(NAMES)) if (String(n).toUpperCase() === q) return c;
+    if (/^\d{6}$/.test(q)) return q;                       // A股6位
+    if (/^\d{5}$/.test(q)) return q;                       // 港股5位
+    if (/^\d{1,4}$/.test(q)) return q.padStart(5, '0');    // 港股短码补5位
+    // 美股: 允许字母/点/横杠, 支持 BRK.B / BRK-B / GOOGL / SPCX
+    if (/^[A-Z][A-Z0-9.\-]{0,14}$/.test(q)) {
+      // 标准化: BRK-B -> BRK.B（腾讯用点号）
+      return q.replace(/-/g, '.');
+    }
     return null;
   }
   function marketOf(code) {
@@ -117,24 +122,26 @@
   function jsonp(url, param, timeout) {
     return new Promise((res, rej) => {
       const v = '__evjp' + (++seq);
+      let settled = false;
       const s = document.createElement('script');
-      const t = setTimeout(() => { done(); rej(new Error('timeout')); }, timeout || 12000);
-      function done() { clearTimeout(t); s.remove(); try { delete window[v]; } catch (e) { window[v] = undefined; } }
+      const t = setTimeout(() => { if (done()) rej(new Error('timeout')); }, timeout || 12000);
+      function done() { if (settled) return false; settled = true; clearTimeout(t); s.remove(); try { delete window[v]; } catch (e) { window[v] = undefined; } return true; }
       s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + param + '=' + v;
-      s.onload = () => { const d = window[v]; done(); d ? res(d) : rej(new Error('empty')); };
-      s.onerror = () => { done(); rej(new Error('net')); };
+      s.onload = () => { const d = window[v]; if (!done()) return; d ? res(d) : rej(new Error('empty')); };
+      s.onerror = () => { if (done()) rej(new Error('net')); };
       document.head.appendChild(s);
     });
   }
   function jsonpCall(url, param, timeout) {
     return new Promise((res, rej) => {
       const v = '__evcall' + (++seq);
+      let settled = false;
       const s = document.createElement('script');
       const t = setTimeout(() => { done(); rej(new Error('timeout')); }, timeout || 12000);
-      function done() { clearTimeout(t); s.remove(); try { delete window[v]; } catch (e) { window[v] = undefined; } }
-      window[v] = function (d) { done(); d ? res(d) : rej(new Error('empty')); };
+      function done() { if (settled) return false; settled = true; clearTimeout(t); s.remove(); try { delete window[v]; } catch (e) { window[v] = undefined; } return true; }
+      window[v] = function (d) { if (!done()) return; d ? res(d) : rej(new Error('empty')); };
       s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + param + '=' + v;
-      s.onerror = () => { done(); rej(new Error('net')); };
+      s.onerror = () => { if (done()) rej(new Error('net')); };
       document.head.appendChild(s);
     });
   }
@@ -147,68 +154,138 @@
       return JSON.parse(txt.replace(/^[^\{]*/, ''));
     } finally { clearTimeout(t); }
   }
-  const KL_HOSTS = [
-    'https://ifzq.gtimg.cn/appstock/app/{ep}/get?param={p}',
-    'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/{ep}/get?param={p}',
-    'https://web.ifzq.gtimg.cn/appstock/app/{ep}/get?param={p}'
-  ];
-  async function qqKline(ep, param) {
-    for (const h of KL_HOSTS) {
-      const url = h.replace('{ep}', ep).replace('{p}', encodeURIComponent(param));
-      try { const d = await getJSON(url); if (d && d.code === 0) return d; } catch (e) {}
-      try { const d = await jsonp(url, '_var', 9000); if (d && d.code === 0) return d; } catch (e) {}
-    }
-    return null;
-  }
-  function pickRows(d, sym) {
-    const o = (d && d.data && d.data[sym]) || {};
-    const arr = o.qfqday || o.day || [];
-    return arr.filter(a => /^\d{4}-\d{2}-\d{2}$/.test(a[0]) && isFinite(+a[2]))
-              .map(a => [a[0], +a[2], +a[5] || 0]);
+  // ---------- 行情抓取 ----------
+  // 行数据统一为 [date, close(前复权), volume, amount(成交额)]
+  // 主源: 东方财富 JSONP (fqt=1 前复权, 带真实成交额 f57)
+  // 兜底: 腾讯 fqkline/get (qfq 前复权, 无成交额 -> 用 vol*close 估算)
+  function symOf(mkt, code, suffix) {
+    if (mkt === 'a') return (code[0] === '6' || code[0] === '9') ? 'sh' + code : 'sz' + code;
+    if (mkt === 'hk') return 'hk' + String(code).padStart(5, '0');
+    return 'us' + code + (suffix || '');
   }
   async function emKlineOne(secid) {
+    // f51日期 f52开 f53收 f54高 f55低 f56成交量 f57成交额 f58振幅
     const url = 'https://push2his.eastmoney.com/api/qt/stock/kline/get' +
       '?secid=' + secid + '&klt=101&fqt=1&fields1=f1,f2,f3,f4,f5,f6' +
-      '&fields2=f51,f52,f53,f54,f55,f56,f57,f58&beg=0&end=20500101&lmt=1500';
+      '&fields2=f51,f52,f53,f54,f55,f56,f57,f58&beg=0&end=20500101&lmt=1600';
     try {
       const d = await jsonpCall(url, 'cb', 9000);
       const kl = (d && d.data && d.data.klines) || [];
       if (kl.length) {
-        return kl.map(s => { const p = s.split(','); return [p[0], +p[2], +p[5] || 0]; })
-                 .filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && isFinite(r[1]));
+        return kl.map(s => {
+          const p = s.split(',');
+          return [p[0], +p[2], +p[5] || 0, +p[6] || 0];
+        }).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && isFinite(r[1]) && r[1] > 0);
       }
     } catch (e) {}
     return null;
   }
   async function emKline(mkt, code) {
     if (mkt === 'us') {
-      for (const pfx of ['105', '106', '107']) {
+      // 美股 secid: 105=纳斯达克, 106=纽交所, 107=美交所
+      // 优先用已知后缀映射到市场
+      let order = ['105', '106', '107'];
+      const suf = US_SUFFIX[code];
+      if (suf === '.OQ') order = ['105', '106', '107'];
+      else if (suf === '.N') order = ['106', '105', '107'];
+      else if (suf === '.A') order = ['107', '106', '105'];
+      let best = null, bestLen = 0;
+      for (const pfx of order) {
         const rows = await emKlineOne(pfx + '.' + code);
-        if (rows && rows.length) return rows;
+        if (rows && rows.length > bestLen) { best = rows; bestLen = rows.length; }
+        // 带后缀精确匹配时数据量通常最大, 找到>200条即可停
+        if (bestLen > 200 && suf) break;
       }
-      return null;
+      return best;
     }
-    const sid = mkt === 'hk' ? '116.' + code : (code[0] === '6' ? '1.' : '0.') + code;
+    const sid = mkt === 'hk' ? '116.' + code : (code[0] === '6' || code[0] === '9' ? '1.' : '0.') + code;
     return emKlineOne(sid);
+  }
+  const KL_HOSTS = [
+    'https://ifzq.gtimg.cn/appstock/app/fqkline/get?param={p}',
+    'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param={p}',
+    'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={p}'
+  ];
+  async function txKlineOnce(sym, begin, end) {
+    // 腾讯单次最多约640条, 用显式日期区间分段拉取
+    const param = encodeURIComponent(`${sym},day,${begin || ''},${end || ''},700,qfq`);
+    for (const h of KL_HOSTS) {
+      const url = h.replace('{p}', param);
+      let d = null;
+      try { d = await getJSON(url); } catch (e) {}
+      if (!d || d.code !== 0) { try { d = await jsonp(url, '_var', 9000); } catch (e) {} }
+      if (d && d.code === 0) {
+        const o = (d.data && d.data[sym]) || {};
+        const arr = o.qfqday || o.day || [];
+        return arr.filter(a => /^\d{4}-\d{2}-\d{2}$/.test(a[0]) && isFinite(+a[2]))
+                  .map(a => [a[0], +a[2], +a[5] || 0, (+a[5] || 0) * (+a[2])]);
+      }
+    }
+    return null;
+  }
+  async function txKline(sym, years) {
+    // 分段拉取: 每段约2年(<=640交易日), 覆盖指定年数; IPO 用更长(上市以来)
+    const end = new Date(); const endS = end.toISOString().slice(0, 10);
+    const totalY = years || 6;
+    const segs = [];
+    const segYears = 2;
+    for (let back = 0; back < totalY; back += segYears) {
+      const s = new Date(end.getTime()); s.setFullYear(s.getFullYear() - (back + segYears));
+      const e = new Date(end.getTime()); e.setFullYear(e.getFullYear() - back);
+      segs.push([s.toISOString().slice(0, 10), e.toISOString().slice(0, 10)]);
+    }
+    const map = new Map();
+    for (const [b, e] of segs) {
+      const rows = await txKlineOnce(sym, b, e);
+      if (rows) rows.forEach(r => map.set(r[0], r));
+    }
+    if (!map.size) return null;
+    return Array.from(map.values()).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  }
+  async function sinaKline(code) {
+    // 新浪 fq=qfq 前复权, 仅A股; datalen单次1500条
+    const sym = (code[0] === '6' || code[0] === '9') ? 'sh' + code : 'sz' + code;
+    const url = 'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/' +
+      `CN_MarketData.getKLineData?symbol=${sym}&scale=240&ma=no&datalen=1500&fq=qfq`;
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(9000) });
+      const txt = await r.text();
+      const d = JSON.parse(txt.replace(/^[^\\[]*/, ''));
+      if (Array.isArray(d) && d.length) {
+        return d.map(x => [x.day, +x.close, +x.volume || 0, (+x.volume || 0) * (+x.close)]);
+      }
+    } catch (e) {}
+    return null;
   }
   async function fetchKline(mkt, code) {
     const key = mkt + ':' + code;
     if (KL_CACHE[key]) return KL_CACHE[key];
     let rows = null;
-    // 优先东财前复权
+    // 主源: 东财(带真实成交额)
     rows = await emKline(mkt, code);
-    // 兜底腾讯
+    // 兜底1(A股): 新浪 fq=qfq 前复权
+    if ((!rows || !rows.length) && mkt === 'a') {
+      rows = await sinaKline(code);
+    }
+    // 兜底2: 腾讯分段
     if (!rows || !rows.length) {
-      if (mkt === 'a') {
-        const d = await qqKline('kline', (code[0] === '6' ? 'sh' : 'sz') + code + ',day,,,1500');
-        if (d) rows = pickRows(d, (code[0] === '6' ? 'sh' : 'sz') + code);
-      } else if (mkt === 'hk') {
-        const d = await qqKline('fqkline', 'hk' + code + ',day,,,1500,qfq');
-        if (d) rows = pickRows(d, 'hk' + code);
+      // 东财不可用 -> 腾讯分段拉取, 覆盖近15年(东财主源已覆盖全历史)
+      const Y = 15;
+      if (mkt === 'us') {
+        const sufs = US_SUFFIX[code] ? [US_SUFFIX[code]] : ['.OQ', '.N', '.A', ''];
+        let best = null, bestLen = 0;
+        for (const s of sufs) {
+          const r = await txKline(symOf('us', code, s), Y);
+          if (r && r.length > bestLen) { best = r; bestLen = r.length; }
+          if (US_SUFFIX[code] && best) break;
+        }
+        rows = best;
       } else {
-        for (const suf of ['.OQ', '.N', '.A']) {
-          const d = await qqKline('uskline', 'us' + code + suf + ',day,,,1500');
-          if (d) { rows = pickRows(d, 'us' + code + suf); if (rows && rows.length) break; }
+        rows = await txKline(symOf(mkt, code), Y);
+        if (mkt === 'a' && (!rows || rows.length < 5)) {
+          const alt = (code[0] === '6' || code[0] === '9') ? 'sz' + code : 'sh' + code;
+          const r2 = await txKline(alt, Y);
+          if (r2 && r2.length > (rows ? rows.length : 0)) rows = r2;
         }
       }
     }
@@ -223,7 +300,7 @@
     curCode = code;
     curName = NAMES[code] || code;
     curMkt = marketOf(code);
-    $('skOut').innerHTML = '<div class="sk-loading">正在加载 ' + esc(code) + ' 近5年行情并生成走势…</div>';
+    $('skOut').innerHTML = '<div class="sk-loading">正在加载 ' + esc(code) + ' 前复权行情并生成走势…</div>';
     $('evSwitch').style.display = 'none';
     $('evDetail').style.display = 'none';
     $('evTableWrap').style.display = 'none';
@@ -303,13 +380,19 @@
   }
 
   // ---------- 个股走势图 ----------
+  function fmtAmt(v) {
+    if (v == null || !isFinite(v)) return '—';
+    if (v >= 1e8) return (v / 1e8).toFixed(2) + '亿';
+    if (v >= 1e4) return (v / 1e4).toFixed(1) + '万';
+    return Number(v).toFixed(0);
+  }
   function drawStock(code, name, rows, events) {
     const out = $('skOut');
     const dates = rows.map(r => r[0]);
     const closes = rows.map(r => +r[1]);
-    const vols = rows.map(r => +r[2]);
+    const amounts = rows.map(r => +r[3] || 0);        // 成交额
     const colors = closes.map((c, i) => i === 0 ? (c >= closes[0] ? UP : DOWN) : (c >= closes[i - 1] ? UP : DOWN));
-    const volData = vols.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } }));
+    const amtData = amounts.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } }));
 
     // 事件日吸附到最近数据点
     const snap = ds => {
@@ -319,37 +402,56 @@
       for (const d of dates) { const diff = Math.abs(new Date(d).getTime() - t0); if (diff < bd) { bd = diff; best = d; } }
       return best;
     };
-    const marks = events.map(e => {
+    // 当前选中的事件用醒目虚线 + 标签; 其余同类型事件用淡虚线
+    const sel = events[curIdx];
+    const selDate = sel ? snap(sel.d) : null;
+    const marks = events.map((e, i) => {
       const sd = snap(e.d);
+      const isSel = (sd === selDate);
       const color = EV_COLOR[e.t] || '#888';
       return {
         xAxis: sd,
-        lineStyle: { color, type: 'dashed', width: 1.6 },
+        lineStyle: { color: isSel ? color : '#b9c2cc', type: 'dashed', width: isSel ? 2 : 1 },
         label: {
-          formatter: `${e.t}\n${e.d}`, fontSize: 10, fontWeight: 'bold', color,
-          position: 'insideEndTop', backgroundColor: 'rgba(255,255,255,.88)', padding: [3, 5], borderRadius: 3
+          formatter: isSel ? `◆ 事件发生日\n${e.t} · ${e.d}` : `${e.t}`,
+          fontSize: isSel ? 10 : 9, fontWeight: isSel ? 'bold' : 'normal',
+          color: isSel ? color : '#9aa4ae',
+          position: 'insideEndTop', backgroundColor: 'rgba(255,255,255,.9)',
+          padding: isSel ? [4, 6] : [2, 4], borderRadius: 3,
+          show: isSel || events.length <= 8
         }
       };
     });
-    const evtPoints = events.map(e => {
-      const idx = dates.indexOf(snap(e.d));
-      return idx >= 0 ? { coord: [idx, closes[idx]], value: '•', itemStyle: { color: EV_COLOR[e.t] || '#888' } } : null;
-    }).filter(Boolean);
+    // 当前事件点高亮
+    const selIdx = selDate != null ? dates.indexOf(selDate) : -1;
+    const evtPoints = selIdx >= 0 ? [{ coord: [selIdx, closes[selIdx]], value: '◆', itemStyle: { color: EV_COLOR[sel.t] || '#888' } }] : [];
+    // 自动缩放: 聚焦事件日前后约120个交易日(共240), 便于观察事件效应
+    let zStart = 0, zEnd = 100;
+    if (selIdx >= 0 && dates.length > 260) {
+      const half = 120;
+      let a = Math.max(0, selIdx - half), b = Math.min(dates.length - 1, selIdx + half);
+      zStart = +(a / (dates.length - 1) * 100).toFixed(2);
+      zEnd = +(b / (dates.length - 1) * 100).toFixed(2);
+      if (zEnd - zStart < 15) { zStart = Math.max(0, zStart - 7); zEnd = Math.min(100, zEnd + 7); }
+    }
 
     const meta = `<div class="stock-meta"><span><b>${esc(name)}</b> (${esc(code)} · ${MKT_NAME[curMkt]})</span>` +
       `<span>数据区间 <b>${dates[0]}</b> ~ <b>${dates[dates.length - 1]}</b></span>` +
-      `<span>共 <b>${rows.length}</b> 个交易日</span><span>当前事件 <b>${events.length}</b> 个</span></div>`;
+      `<span>共 <b>${rows.length}</b> 个交易日</span><span>${esc(curType)}事件 <b>${events.length}</b> 个</span>` +
+      `<span class="dim">前复权 · 已还原拆股/合股/送转</span></div>`;
     out.innerHTML = meta + '<div id="stockChart" class="stock-chart"></div>';
     if (stockChart) { stockChart.dispose(); stockChart = null; }
     stockChart = echarts.init($('stockChart'));
     const opt = {
       animation: true,
       tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, confine: true, formatter: p => {
+        const idx = p[0].dataIndex;
         let h = `<b>${p[0].axisValue}</b><br>`;
-        p.forEach(pi => { if (pi.seriesType === 'scatter') return; h += `${pi.marker}${pi.seriesName}: ${pi.value != null ? Number(pi.value).toLocaleString() : ''}<br>`; });
+        h += `<span style="color:${BLUE}">●</span> 收盘价(前复权): <b>${fmt(closes[idx], 2)}</b><br>`;
+        h += `<span style="color:${UP}">●</span> 成交额: <b>${fmtAmt(amounts[idx])}</b>`;
         return h;
       }},
-      legend: { data: ['收盘价(前复权)', '成交量'], top: 0, textStyle: { fontSize: 11, color: '#6b7580' } },
+      legend: { data: ['收盘价(前复权)', '成交额'], top: 0, textStyle: { fontSize: 11, color: '#6b7580' } },
       grid: [{ left: 58, right: 18, top: 28, height: '54%' }, { left: 58, right: 18, top: '72%', height: '18%' }],
       xAxis: [
         { type: 'category', data: dates, gridIndex: 0, axisLabel: { show: false }, axisLine: { lineStyle: { color: '#e3e6ea' } } },
@@ -357,16 +459,19 @@
       ],
       yAxis: [
         { scale: true, gridIndex: 0, axisLabel: { fontSize: 9, color: '#6b7580' }, splitLine: { lineStyle: { color: '#eef1f4' } } },
-        { scale: true, gridIndex: 1, axisLabel: { fontSize: 9, color: '#6b7580', formatter: v => (v / 1e6).toFixed(1) + 'M' }, splitLine: { show: false } }
+        { scale: true, gridIndex: 1, axisLabel: { fontSize: 9, color: '#6b7580', formatter: v => fmtAmt(v) }, splitLine: { show: false } }
       ],
-      dataZoom: [{ type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 }, { type: 'slider', xAxisIndex: [0, 1], bottom: 0, height: 16 }],
+      dataZoom: [
+        { type: 'inside', xAxisIndex: [0, 1], start: zStart, end: zEnd },
+        { type: 'slider', xAxisIndex: [0, 1], bottom: 0, height: 16, start: zStart, end: zEnd }
+      ],
       series: [
         { name: '收盘价(前复权)', type: 'line', data: closes, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true,
           lineStyle: { color: BLUE, width: 1.8 },
           areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(43,95,138,.22)' }, { offset: 1, color: 'rgba(43,95,138,0)' }]) },
           markLine: { silent: true, symbol: 'none', data: marks },
-          markPoint: { symbol: 'circle', symbolSize: 22, data: evtPoints, label: { fontSize: 12, color: '#fff', fontWeight: 'bold' }, tooltip: { show: false } } },
-        { name: '成交量', type: 'bar', data: volData, xAxisIndex: 1, yAxisIndex: 1 }
+          markPoint: { symbol: 'diamond', symbolSize: 20, data: evtPoints, label: { fontSize: 11, color: '#fff', fontWeight: 'bold' }, tooltip: { show: false } } },
+        { name: '成交额', type: 'bar', data: amtData, xAxisIndex: 1, yAxisIndex: 1 }
       ]
     };
     stockChart.setOption(opt);
@@ -430,11 +535,7 @@
         type: 'line', data: arr, showSymbol: false, smooth: true,
         lineStyle: { color: up, width: 2.2 },
         areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: up === DOWN ? 'rgba(31,138,95,.22)' : 'rgba(200,50,43,.22)' }, { offset: 1, color: 'rgba(255,255,255,0)' }]) },
-        markLine: { silent: true, symbol: 'none', data: [{ xAxis: 30, lineStyle: { color: '#888', type: 'dashed', width: 1 }, label: { formatter: '事件日', fontSize: 10, color: '#666', position: 'insideEndTop' } }] },
-        markPoint: { symbol: 'circle', symbolSize: 8, data: [
-          { coord: [30, 0], itemStyle: { color: up }, label: { show: false } },
-          { coord: [90, arr[90] || 0], itemStyle: { color: up }, label: { show: arr[90] != null, formatter: `${arr[90] || 0}%`, position: 'right', fontSize: 10, color: up, fontWeight: 'bold' } }
-        ] }
+        markLine: { silent: true, symbol: 'none', data: [{ xAxis: 30, lineStyle: { color: '#888', type: 'dashed', width: 1 }, label: { formatter: '事件日', fontSize: 10, color: '#666', position: 'insideEndTop' } }] }
       }]
     });
     setTimeout(() => researchChart && researchChart.resize(), 40);
