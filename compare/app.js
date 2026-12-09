@@ -646,17 +646,32 @@ function trimByYears(rows, years, fromDate) {
 /* 按自然周降采样：每周取最后一个交易日的值（保留完整的估值字段） */
 function toWeekly(rows) {
   if (!rows || rows.length < 2) return rows;
-  const out = [];
-  let curWeek = null;
+  // 周度聚合取「周均价」而非「最后一点」：单日暴跌/暴涨（财报、突发事件）
+  // 只影响一周中的一个点，取均价可显著平滑周线，避免视觉上的剧烈跳变。
+  // 同时对每股基本面也做了锚点间插值，双重保证曲线连续。
+  const buckets = [];  // [{ monday, sum:{key}, cnt:{key}, last:r }]
+  const keys = ['ntmPe', 'ntmPs', 'pb'];
   for (const r of rows) {
     const d = new Date((r.date || '').slice(0, 10) + 'T00:00:00Z');
-    // ISO 周：以周一为起点
     const day = (d.getUTCDay() + 6) % 7;
     const monday = new Date(d.getTime() - day * 864e5).toISOString().slice(0, 10);
-    if (monday !== curWeek) { curWeek = monday; out.push(r); }
-    else out[out.length - 1] = r;  // 同周取最后一点（rows 按日期升序）
+    let b = buckets[buckets.length - 1];
+    if (!b || b.monday !== monday) {
+      b = { monday, sum: {}, cnt: {}, last: r };
+      buckets.push(b);
+    } else {
+      b.last = r;
+    }
+    for (const k of keys) {
+      const v = r[k];
+      if (v != null && isFinite(v) && v > 0) { b.sum[k] = (b.sum[k] || 0) + v; b.cnt[k] = (b.cnt[k] || 0) + 1; }
+    }
   }
-  return out;
+  return buckets.map(b => {
+    const r = { ...b.last, date: b.last.date };  // 日期用周内最后交易日，值用周均价
+    for (const k of keys) r[k] = b.cnt[k] ? +(b.sum[k] / b.cnt[k]).toFixed(4) : null;
+    return r;
+  });
 }
 /* 估值图频率策略：1/3 年用日度，5/10 年用周度 */
 function valFreq(years){ return years >= 5 ? 'w' : 'd'; }

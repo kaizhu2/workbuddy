@@ -100,7 +100,17 @@ def qlabel(d):
     return ym[:4] + 'Q' + str((mm - 1) // 3 + 1)
 
 def gen_valseries(fin, prices):
-    """用季度估值锚点 + 每日股价生成日频估值序列。"""
+    """用季度估值锚点 + 每日股价生成日频估值序列（平滑版）。
+
+    旧版用「最近锚点估值 × (当日股价/锚点股价)」的阶梯法：财报公布时
+    peForward/ps/pb 会被数据商重估，锚点一切换估值就硬跳变（周度采样更明显）。
+    新版改为在相邻锚点之间对「每股基本面」做线性插值：
+      基本面(t) = 股价 / 倍数，两个锚点的基本面按日期线性过渡；
+      估值(t)   = 当日股价 / 插值基本面。
+    这样锚点处估值精确等于原锚点值，锚点之间连续平滑，消除了断层跳变；
+    同时保留股价的真实波动（如财报暴跌仍会反映在估值里，但是连续逐日的）。
+    """
+    from datetime import date as _date
     result = {}
     for code, f in fin.items():
         periods = f.get('periods') or []
@@ -112,43 +122,82 @@ def gen_valseries(fin, prices):
         if not periods or not px:
             continue
         # 季度锚点：date -> (pe, ps, pb)，只保留有效值，按日期升序
-        anchors = []
+        anchor_vals = []
         for k, d in enumerate(periods):
             peek = (pe[k] if k < len(pe) else None,
                     ps[k] if k < len(ps) else None,
                     pb[k] if k < len(pb) else None)
             if any(isinstance(x, (int, float)) and 0 < x < 2000 for x in peek):
-                anchors.append((str(d)[:10], peek))
-        anchors.sort(key=lambda x: x[0])
+                anchor_vals.append((str(d)[:10], peek))
+        anchor_vals.sort(key=lambda x: x[0])
         # 每日股价升序
-        plist = [(str(p[0])[:10], float(p[1])) for p in px if len(p) >= 2]
+        plist = [(str(p[0])[:10], float(p[1])) for p in px if len(p) >= 2 and float(p[1]) > 0]
         plist.sort(key=lambda x: x[0])
-        if not anchors or not plist:
+        if not anchor_vals or not plist:
             continue
-        # 每个锚点日的股价（取锚点日或之后第一个交易日收盘）
-        px_by_date = dict(plist)
+
         def price_at_or_after(d):
             for pd_, pc in plist:
                 if pd_ >= d:
                     return pc
             return None
-        anchor_px = [(d, price_at_or_after(d), vals) for d, vals in anchors]
-        rows = []
-        ai = 0
-        for pd_, pc in plist:
-            # 推进到 pd_ 之前最近的锚点
-            while ai + 1 < len(anchor_px) and anchor_px[ai + 1][0] <= pd_:
-                ai += 1
-            ad, apx, vals = anchor_px[ai]
+
+        # 锚点日股价 -> 每个锚点每股基本面 = 锚点股价 / 倍数
+        anchors = []  # (date_obj, {key: fund})
+        for d, vals in anchor_vals:
+            apx = price_at_or_after(d)
             if not apx or apx <= 0:
                 continue
-            ratio = pc / apx
-            r = {'date': pd_}
-            got = False
+            funds = {}
             for key, v in zip(('ntmPe', 'ntmPs', 'pb'), vals):
-                if isinstance(v, (int, float)) and 0 < v < 2000:
-                    r[key] = round(v * ratio, 4)
-                    got = True
+                if isinstance(v, (int, float)) and 0 < v < 2000 and v > 0:
+                    funds[key] = apx / v   # 每股基本面
+            if funds:
+                try:
+                    anchors.append((_date.fromisoformat(d), funds))
+                except Exception:
+                    pass
+        if not anchors:
+            continue
+
+        rows = []
+        ai = 0
+        for pd_str, pc in plist:
+            try:
+                pdate = _date.fromisoformat(pd_str)
+            except Exception:
+                continue
+            # 推进到 pd_ 所在区间 [anchors[ai], anchors[ai+1]]
+            while ai + 1 < len(anchors) and anchors[ai + 1][0] <= pdate:
+                ai += 1
+            d0, funds0 = anchors[ai]
+            # 线性插值权重
+            if ai + 1 < len(anchors):
+                d1, funds1 = anchors[ai + 1]
+                span = (d1 - d0).days
+                w = min(max((pdate - d0).days / span, 0.0), 1.0) if span > 0 else 0.0
+            else:
+                funds1, w = funds0, 0.0
+            r = {'date': pd_str}
+            got = False
+            for key in ('ntmPe', 'ntmPs', 'pb'):
+                f0 = funds0.get(key)
+                f1 = funds1.get(key)
+                if f0 is None and f1 is None:
+                    r[key] = None
+                    continue
+                if f0 is None:
+                    f0 = f1
+                if f1 is None:
+                    f1 = f0
+                fund = f0 * (1 - w) + f1 * w
+                if fund > 0 and pc > 0:
+                    mult = pc / fund
+                    if 0 < mult < 2000:
+                        r[key] = round(mult, 4)
+                        got = True
+                    else:
+                        r[key] = None
                 else:
                     r[key] = None
             if got:
