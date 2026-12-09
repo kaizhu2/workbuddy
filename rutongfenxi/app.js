@@ -73,6 +73,9 @@
       {type:'line',data:[[D.threshold.entry_dyn,.0005],[D.threshold.entry_dyn,2]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1},silent:true,tooltip:{show:false}},
       {type:'line',data:[[50,.0005],[50,2]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1},silent:true,tooltip:{show:false}}
     ])});
+    chart.on('click',p=>{
+      if(p.data&&p.data.length>=4&&/^\d{5}$/.test(String(p.data[3]))) gotoStock(p.data[3]);
+    });
     window.addEventListener('resize',()=>chart.resize());
   }
 
@@ -81,7 +84,7 @@
     const el=$('chartExit'); const chart=echarts.init(el);
     const hi=D.exit.filter(r=>r.risk.indexOf('高')>=0), mid=D.exit.filter(r=>r.risk.indexOf('中')>=0);
     chart.setOption({
-      tooltip:{trigger:'item',formatter:p=>`<b>${p.data[2]}</b><br>12月均市值: ${fmt(p.data[0])}亿<br>${p.data[1]}`},
+      tooltip:{trigger:'item',formatter:p=>`<b>${p.data[2]} (${p.data[3]})</b><br>12月均市值: ${fmt(p.data[0])}亿<br>${p.data[1]}`},
       legend:{top:0,textStyle:{fontSize:10,color:'#6b7580'}},
       grid:{left:100,right:16,top:30,bottom:34},
       xAxis:{type:'value',name:'市值(亿)',min:30,max:70,nameLocation:'middle',nameGap:22,axisLabel:{fontSize:9,color:'#6b7580'},splitLine:{lineStyle:{color:'#eef1f4'}}},
@@ -97,31 +100,157 @@
     chart.setOption({
       yAxis:{type:'value',min:0,max:3,show:false},
       series:[
-        {name:'高风险(<40亿)',type:'scatter',symbolSize:13,itemStyle:{color:UP},data:all.filter(r=>r.risk.indexOf('高')>=0).map((r,i)=>[r.avg,1,r.name])},
-        {name:'中风险('+D.threshold.exit_rule+'-'+D.threshold.exit_dyn+'亿)',type:'scatter',symbolSize:9,itemStyle:{color:'#e8833a',opacity:.8},data:all.filter(r=>r.risk.indexOf('中')>=0).map((r,i)=>[r.avg,2,r.name])},
+        {name:'高风险(<40亿)',type:'scatter',symbolSize:13,itemStyle:{color:UP},data:all.filter(r=>r.risk.indexOf('高')>=0).map(r=>[r.avg,1,r.name,r.code])},
+        {name:'中风险('+D.threshold.exit_rule+'-'+D.threshold.exit_dyn+'亿)',type:'scatter',symbolSize:9,itemStyle:{color:'#e8833a',opacity:.8},data:all.filter(r=>r.risk.indexOf('中')>=0).map(r=>[r.avg,2,r.name,r.code])},
         {type:'line',data:[[40,0],[40,3]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1},silent:true,tooltip:{show:false}},
         {type:'line',data:[[D.threshold.exit_dyn,0],[D.threshold.exit_dyn,3]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1},silent:true,tooltip:{show:false}}
       ]
     });
+    chart.on('click',p=>{
+      if(p.data&&p.data.length>=4&&/^\d{5}$/.test(String(p.data[3]))) gotoStock(p.data[3]);
+    });
     window.addEventListener('resize',()=>chart.resize());
+  }
+
+  /* ---------- 通用表格：筛选 / 排序 / 导出 / 行点击 ----------
+     cfg={box, rows, cols:[{k,label,type,tag}], filters:[{v,label,match}], searchKeys,
+          sortKey, sortDir, fileName, title}
+  */
+  function makeTable(cfg){
+    const state={filter:cfg.filters&&cfg.filters.length?cfg.filters[0].v:'__all__',
+                 q:'', sortKey:cfg.sortKey, sortDir:cfg.sortDir||1};
+    const box=$(cfg.box);
+    if(!box) return;
+    const tagCls=v=>v&&v.indexOf('高')>=0?'t-red':v&&(v.indexOf('达标')>=0||v.indexOf('纳入')>=0)?'t-red':v&&v.indexOf('中')>=0?'t-org':v&&v.indexOf('剔除')>=0?'t-grn':'t-gry';
+    function cell(r,c){
+      const v=r[c.k];
+      if(c.type==='tag') return `<td><span class="tag ${tagCls(String(v))}">${v==null?'—':v}</span></td>`;
+      if(c.type==='num') return `<td class="num">${v==null||v===''?'—':(typeof v==='number'?fmt(v,c.d==null?1:c.d):v)+(c.unit||'')}</td>`;
+      if(c.type==='pct'){ const n=Number(v); return `<td class="num ${n>0?'pos':n<0?'neg':''}">${isNaN(n)?'—':(n>0?'+':'')+fmt(n,1)+'%'}</td>`; }
+      if(c.type==='code') return `<td class="num">${v}</td>`;
+      if(c.type==='nm') return `<td class="nm">${v==null?'—':v}</td>`;
+      return `<td>${v==null||v===''?'—':v}</td>`;
+    }
+    function csvVal(r,c){
+      let v=r[c.k]; if(v==null) return '';
+      if(c.type==='pct') return (Number(v)>0?'+':'')+v+'%';
+      if(c.type==='num'&&c.unit) return v+c.unit;
+      return String(v);
+    }
+    function visible(){
+      let rows=cfg.rows.slice();
+      if(state.filter!=='__all__'){
+        const f=(cfg.filters||[]).find(x=>x.v===state.filter);
+        if(f&&f.match) rows=rows.filter(f.match);
+      }
+      if(state.q){
+        const q=state.q.toLowerCase();
+        rows=rows.filter(r=>(cfg.searchKeys||[]).some(k=>String(r[k]||'').toLowerCase().indexOf(q)>=0));
+      }
+      if(state.sortKey){
+        const k=state.sortKey, dir=state.sortDir;
+        rows.sort((a,b)=>{
+          let va=a[k], vb=b[k];
+          if(typeof va==='number'&&typeof vb==='number') return (va-vb)*dir;
+          return String(va==null?'':va).localeCompare(String(vb==null?'':vb),'zh')*dir;
+        });
+      }
+      return rows;
+    }
+    function draw(keepInput){
+      const rows=visible();
+      const inp=box.querySelector('input');
+      const wasFocused=keepInput&&inp&&document.activeElement===inp;
+      const filters=(cfg.filters||[]).map(f=>`<button class="tbtn ${state.filter===f.v?'on':''}" data-f="${f.v}">${f.label}</button>`).join('');
+      const ths=cfg.cols.map(c=>{
+        const sortable=c.sort===false?'':` sortable ${state.sortKey===c.k?(state.sortDir>0?'asc':'desc'):''}`;
+        const arw=c.sort===false?'':`<span class="arw">${state.sortKey===c.k?(state.sortDir>0?'▲':'▼'):'↕'}</span>`;
+        return `<th class="${sortable.trim()}" data-k="${c.k}">${c.label}${arw}</th>`;
+      }).join('');
+      const codeKey=cfg.codeKey||'code';
+      const body=rows.map(r=>`<tr class="clickable" data-code="${r[codeKey]}">${cfg.cols.map(c=>cell(r,c)).join('')}</tr>`).join('');
+      box.innerHTML=`<div class="tbl-tools">
+        ${filters?'<div class="tbtn" style="border:0;background:none;padding-left:0;cursor:default;color:var(--ink3)">筛选</div>'+filters:''}
+        <span class="spacer"></span>
+        <input type="text" placeholder="搜索代码 / 名称" value="${state.q.replace(/"/g,'&quot;')}">
+        <span class="cnt">${rows.length} / ${cfg.rows.length} 条</span>
+        <button class="tbtn" data-export>↓ 导出CSV</button>
+      </div>
+      <table><thead><tr>${ths}</tr></thead><tbody>${body||`<tr><td colspan="${cfg.cols.length}" style="text-align:center;color:#9aa2aa;padding:18px">无匹配数据</td></tr>`}</tbody></table>
+      <p class="tbl-hint">点击表头排序 · 点击数据行查看该股 5 年走势</p>`;
+      box.querySelectorAll('th.sortable').forEach(th=>th.onclick=()=>{
+        const k=th.dataset.k;
+        if(state.sortKey===k) state.sortDir=-state.sortDir;
+        else { state.sortKey=k; state.sortDir=1; }
+        draw();
+      });
+      box.querySelectorAll('.tbtn[data-f]').forEach(b=>b.onclick=()=>{state.filter=b.dataset.f;draw();});
+      const newInp=box.querySelector('input');
+      newInp.oninput=e=>{state.q=e.target.value;draw(true);};
+      if(wasFocused){newInp.focus();newInp.setSelectionRange(newInp.value.length,newInp.value.length);}
+      box.querySelector('[data-export]').onclick=()=>{
+        const head=cfg.cols.map(c=>c.label).join(',');
+        const lines=rows.map(r=>cfg.cols.map(c=>{
+          const v=csvVal(r,c).replace(/"/g,'""');
+          return /[",\n]/.test(v)?`"${v}"`:v;
+        }).join(','));
+        const blob=new Blob(['\uFEFF'+head+'\n'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+        const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+        a.download=cfg.fileName; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+      };
+      box.querySelectorAll('tr.clickable').forEach(tr=>tr.onclick=()=>{
+        const code=tr.dataset.code; if(code&&(D.klineCodes||[]).includes(code)) gotoStock(code);
+      });
+    }
+    draw();
   }
 
   /* ---------- 表格 ---------- */
   function renderTables(){
-    // 纳入
-    let h='<table><thead><tr><th>代码</th><th>名称</th><th>12月均市值</th><th>当前市值</th><th>成交额</th><th>判定</th></tr></thead><tbody>';
-    D.entry.sort((a,b)=>b.avg-a.avg).forEach(r=>{
-      const cls=r.flag.indexOf('达标')>=0?'t-red':'t-org';
-      h+=`<tr><td class="num">${r.code}</td><td class="nm">${r.name}</td><td class="num">${fmt(r.avg)}亿</td><td class="num">${fmt(r.cur)}亿</td><td class="num">${fmt(r.amt,3)}亿</td><td><span class="tag ${cls}">${r.flag}</span></td></tr>`;
+    makeTable({
+      box:'tblEntry', rows:D.entry.slice(), fileName:'港股通_潜在纳入_'+D.asof+'.csv',
+      cols:[
+        {k:'code',label:'代码',type:'code'},{k:'name',label:'名称',type:'nm',sort:false},
+        {k:'avg',label:'12月均市值',type:'num',unit:'亿'},{k:'cur',label:'当前市值',type:'num',unit:'亿'},
+        {k:'amt',label:'成交额',type:'num',d:3,unit:'亿'},{k:'flag',label:'判定',type:'tag'}
+      ],
+      filters:[{v:'__all__',label:'全部'},{v:'达标',label:'达标',match:r=>r.flag.indexOf('达标')>=0},
+               {v:'接近',label:'接近',match:r=>r.flag.indexOf('接近')>=0}],
+      searchKeys:['code','name'], sortKey:'avg', sortDir:-1
     });
-    $('tblEntry').innerHTML=h+'</tbody></table>';
-    // 剔除
-    h='<table><thead><tr><th>代码</th><th>名称</th><th>A+H</th><th>12月均市值</th><th>当前市值</th><th>风险</th></tr></thead><tbody>';
-    D.exit.sort((a,b)=>a.avg-b.avg).forEach(r=>{
-      const cls=r.risk.indexOf('高')>=0?'t-red':'t-org';
-      h+=`<tr><td class="num">${r.code}</td><td class="nm">${r.name}</td><td>${r.ah?'是':'—'}</td><td class="num">${fmt(r.avg)}亿</td><td class="num">${fmt(r.cur)}亿</td><td><span class="tag ${cls}">${r.risk}</span></td></tr>`;
+    makeTable({
+      box:'tblExit', rows:D.exit.slice(), fileName:'港股通_调出风险_'+D.asof+'.csv',
+      cols:[
+        {k:'code',label:'代码',type:'code'},{k:'name',label:'名称',type:'nm',sort:false},
+        {k:'ah',label:'A+H',type:'text',sort:false},{k:'avg',label:'12月均市值',type:'num',unit:'亿'},
+        {k:'cur',label:'当前市值',type:'num',unit:'亿'},{k:'risk',label:'风险',type:'tag'}
+      ],
+      filters:[{v:'__all__',label:'全部'},{v:'高',label:'高风险',match:r=>r.risk.indexOf('高')>=0},
+               {v:'中',label:'中风险',match:r=>r.risk.indexOf('中')>=0}],
+      searchKeys:['code','name'], sortKey:'avg', sortDir:1
     });
-    $('tblExit').innerHTML=h+'</tbody></table>';
+    if(D.priceEvents&&D.priceEvents.length){
+      $('evCount').textContent=D.priceEvents.length;
+      makeTable({
+        box:'tblEvents', rows:D.priceEvents.slice(), fileName:'港股通_事件样本明细_'+D.asof+'.csv', codeKey:'代码',
+        cols:[
+          {k:'代码',label:'代码',type:'code'},{k:'名称',label:'名称',type:'nm',sort:false},
+          {k:'类型',label:'类型',type:'tag',sort:false},{k:'子类',label:'子类',type:'text'},
+          {k:'事件日',label:'事件日',type:'text'},
+          {k:'入通前30日涨幅%',label:'事件前30日',type:'pct'},
+          {k:'事件日涨跌%',label:'事件当日',type:'pct'},
+          {k:'入通后60日涨幅%',label:'事件后60日',type:'pct'},
+          {k:'入通后最高涨幅%',label:'后最高',type:'pct'},
+          {k:'入通后最大回撤%',label:'后最大回撤',type:'pct'},
+          {k:'全程涨幅%',label:'全程',type:'pct'}
+        ],
+        filters:[{v:'__all__',label:'全部'},{v:'纳入',label:'纳入',match:r=>r['类型']==='纳入'},
+                 {v:'剔除',label:'剔除',match:r=>r['类型']==='剔除'},
+                 {v:'IPO新股入通',label:'IPO入通',match:r=>r['子类']==='IPO新股入通'},
+                 {v:'市值下跌剔除',label:'市值剔除',match:r=>r['子类']==='市值下跌剔除'}],
+        searchKeys:['代码','名称'], sortKey:'入通后60日涨幅%', sortDir:1
+      });
+    }
   }
 
   /* ---------- 调整时间表：可展开完整名单 ---------- */
@@ -241,6 +370,13 @@
 
   /* ---------- 个股查询 ---------- */
   let curEvents=[], curChart=null, selTypes=new Set();
+  function gotoStock(code){
+    if(!code||!(D.klineCodes||[]).includes(code)) return;
+    $('skInput').value=code;
+    const sec=$('lookup');
+    if(sec) sec.scrollIntoView({behavior:'smooth',block:'start'});
+    doLookup();
+  }
   function resolveCode(q){
     q=q.trim();
     if(/^\d{5}$/.test(q)) return q;
