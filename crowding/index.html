@@ -831,14 +831,20 @@ function colorForPct(p){
 // IND_STATS  = 平滑后统计（概览、勾选、排名、回测信号使用）
 // IND_STATS_RAW = 原始未平滑统计（明细表对照使用）
 let IND_R = {}, IND_STATS = {}, IND_STATS_RAW = {};
+// 最小成分股数：概览三处（当前交易建议 / 港股板块交易拥挤度 / 行业拥挤度一览）
+// 统一剔除成分股不足该数量的二级行业，避免单只/双只行业的极端分位干扰观察。
+const MIN_IND_STOCKS = 3;
+// 当前展示市场下成分股数达标的二级行业（IND_STATS[ind].n 由当前市场 universe 统计）
+function validIndNames(){ return IND_NAMES.filter(ind=>(IND_STATS[ind]&&IND_STATS[ind].n||0)>=MIN_IND_STOCKS); }
 // 行业拥挤度一览图的分组级别：2=GICS二级行业，1=GICS一级行业（持久化）
 const OV_LEVEL_KEY="crowd_ov_level_v1";
 let ovLevel=2;
 try{ const lv=parseInt(localStorage.getItem(OV_LEVEL_KEY),10); if(lv===1||lv===2) ovLevel=lv; }catch(e){}
 // 一级行业聚合：把该一级行业下所有二级行业的占比序列相加 → 平滑 → 统计
-function sectorStats(){
+// indNames 可传入过滤后的行业列表，使一级聚合同样剔除小行业
+function sectorStats(indNames){
   const groups={}; // sec -> [ind,...]
-  IND_NAMES.forEach(ind=>{ const sec=IND[ind].s; (groups[sec]=groups[sec]||[]).push(ind); });
+  (indNames||IND_NAMES).forEach(ind=>{ const sec=IND[ind].s; (groups[sec]=groups[sec]||[]).push(ind); });
   const out={};
   for(const sec in groups){
     const inds=groups[sec];
@@ -923,10 +929,11 @@ function renderOverview(){
   document.getElementById("k-amt").innerHTML=fmtMetric(mkt()[N-1]);
   document.querySelectorAll(".kpi .lbl")[1].textContent=METRIC==="a"?"最新交易日成交量（亿股）":"最新交易日成交额（亿港元）";
   document.getElementById("k-vol").innerHTML=METRIC==="a"?(MKT_V[N-1]/1e8).toFixed(1):(MKT_A[N-1]/1e4).toFixed(0);
-  document.getElementById("k-ind").textContent=IND_NAMES.length;
+  const IND_OK=validIndNames(); // 剔除成分股不足 MIN_IND_STOCKS 只的二级行业
+  document.getElementById("k-ind").textContent=IND_OK.length;
   document.getElementById("k-days").textContent=N;
 
-  const sorted=[...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p);
+  const sorted=[...IND_OK].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p);
   const hot=sorted.slice(0,6), cold=sorted.slice(-6).reverse();
 
   // 行业成分股 + 市值明细（展开区复用市场总数据的 mcapStock / universe）
@@ -983,7 +990,7 @@ function renderOverview(){
   const avgP=mean(sorted.map(i=>IND_STATS[i].p));
   let state=`<b>计算口径</b>：${metricName()}占比按 <b>${smoothN} 日</b>平滑后计算分位（与另两页联动）。本页 TOP6 / 行业表为<b>近 2 年样本（2024 起）</b>分位，用于近期交易细节观察；顶部「当前交易建议」与「策略回测」的分位为<b>12 年全样本</b>（2014 起），两者样本区间不同故数值会有差异，非数据错误。<br>`;
   state+=`<b>全市场${metricName()}</b> ${fmtMetric(mkt()[N-1])}，近 20 日均值 ${fmtMetric(mean(mkt().slice(-20)))}。<br>`;
-  state+=`<b>拥挤度分布</b>：61 个二级行业平均历史分位 ${avgP.toFixed(0)}%，`;
+  state+=`<b>拥挤度分布</b>：${IND_OK.length} 个二级行业（已剔除成分股不足 ${MIN_IND_STOCKS} 只的行业）平均历史分位 ${avgP.toFixed(0)}%，`;
   state+=`其中 <span style="color:var(--hot);font-weight:700">${hot.filter(i=>IND_STATS[i].p>=80).length}</span> 个行业处于 80% 以上高拥挤区，`;
   state+=`<span style="color:var(--cold);font-weight:700">${cold.filter(i=>IND_STATS[i].p<=20).length}</span> 个行业处于 20% 以下低成交区。<br>`;
   state+=`<b>交易主线</b>：资金集中流向 ${hotSec.slice(0,3).join("、")} 相关板块；`;
@@ -1036,12 +1043,12 @@ function renderOverview(){
   // 标签状态 + 数量
   document.querySelectorAll("#ov-level-tabs button").forEach(b=>b.classList.toggle("on",+b.dataset.lv===ovLevel));
   const l2=document.getElementById("ov-lv2-n"), l1=document.getElementById("ov-lv1-n");
-  if(l2) l2.textContent="("+IND_NAMES.length+")";
-  const secStats=sectorStats(), secNames=Object.keys(secStats);
+  if(l2) l2.textContent="("+IND_OK.length+")";
+  const secStats=sectorStats(IND_OK), secNames=Object.keys(secStats);
   if(l1) l1.textContent="("+secNames.length+")";
   const isSec=ovLevel===1;
   const statMap=isSec?secStats:IND_STATS;
-  const names=isSec?secNames:[...IND_NAMES];
+  const names=isSec?secNames:[...IND_OK];
   const barSorted=[...names].sort((a,b)=>statMap[a].p-statMap[b].p);
   const pVals=barSorted.map(i=>statMap[i].p);
   const left=isSec?170:190;
@@ -1709,8 +1716,11 @@ function renderRecommendation(){
   if(!BT_RESULT){ el.innerHTML='<div class="muted small">暂无可交易的板块数据。</div>'; return; }
   const R=BT_RESULT, pct=R.pct, th=isTh(btPref.mode), cfg=th?thCfg(btPref.mode):null;
   const tgt=btTargets(pct,BT_N-1);
-  const picks=new Set(ELIG.filter((ind,k)=>tgt[k]>0));
-  const scored=ELIG.map((ind,k)=>({ind,k,p:pct[ind][BT_N-1],cur:hkRatio(ind),cap:HK_D.mcap[ind]||0,n:HK_D.mcapN[ind]||0}));
+  // 剔除成分股不足 MIN_IND_STOCKS 只的行业（建议层固定港股，用港股成分股数）
+  // 仅作用于展示列表，回测计算 BT_RESULT 保持不变
+  const scoredAll=ELIG.map((ind,k)=>({ind,k,p:pct[ind][BT_N-1],cur:hkRatio(ind),cap:HK_D.mcap[ind]||0,n:HK_D.mcapN[ind]||0}));
+  const scored=scoredAll.filter(o=>(o.n||0)>=MIN_IND_STOCKS);
+  const picks=new Set(scored.filter(o=>tgt[o.k]>0).map(o=>o.ind));
   const avgP=mean(scored.map(o=>o.p));
   const stance=avgP>=65?{cls:"def",txt:"防御",pos:"40%",note:"板块整体处于高拥挤区，建议降低仓位、优先控制回撤。"}
              :avgP<=35?{cls:"agg",txt:"进攻",pos:"80%",note:"板块整体成交清淡，逆向布局窗口开启，可适度提高仓位。"}
@@ -1729,7 +1739,7 @@ function renderRecommendation(){
     warnTitle=`卖出区 · 分位${cfg.dir==="rev"?"≥":"≤"}${cfg.sell}%`;
     warnColor=cfg.dir==="rev"?"var(--hot)":"var(--cold)";
     warn=inSell.slice(0,6);
-    extraLine=`<div class="rec-line"><span>当前持仓行业</span><span class="p">${picks.size} / ${ELIG.length}</span></div>`;
+    extraLine=`<div class="rec-line"><span>当前持仓行业</span><span class="p">${picks.size} / ${scored.length}</span></div>`;
   }else{
     const buyPool=scored.filter(o=>picks.has(o.ind));
     buyPool.sort((a,b)=>btPref.mode==="contrarian"?a.p-b.p:b.p-a.p);
@@ -1748,7 +1758,7 @@ function renderRecommendation(){
       <h4>市场判断</h4>
       <span class="rec-stance ${stance.cls}">● ${stance.txt} · 建议仓位 ${stance.pos}</span>
       <div class="rec-note">${stance.note}</div>
-      <div class="rec-line"><span>合格子行业</span><span class="p">${ELIG.length} 个</span></div>
+      <div class="rec-line"><span>合格子行业</span><span class="p">${scored.length} 个</span></div>
       <div class="rec-line"><span>平均历史分位</span><span class="p">${avgP.toFixed(0)}%</span></div>
       ${extraLine}
       <div class="rec-line"><span>策略年化(回测)</span><span class="p" style="color:${R.ann>=0?"var(--hot)":"var(--cold)"}">${(R.ann*100).toFixed(1)}%</span></div>
