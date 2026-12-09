@@ -23,9 +23,22 @@
     dir: -1,
     filter: "all",
     gics: "all",
-    mvFloor: 0,       // 港股通模式：默认不设市值门槛（由 scores.json universe 决定）
+    mvBand: "all",    // 市值区间：all | lt300 | ge300 | ge1000 | ge3000
     stale: null,
     gicsMap: {}
+  };
+
+  // 市值区间 -> 判定函数；单位亿港元
+  var MV_BANDS = {
+    all: function (mv) { return true; },
+    lt300: function (mv) { return !N(mv) || mv < 300; },
+    ge300: function (mv) { return N(mv) && mv >= 300; },
+    ge1000: function (mv) { return N(mv) && mv >= 1000; },
+    ge3000: function (mv) { return N(mv) && mv >= 3000; }
+  };
+  var MV_BAND_LABEL = {
+    all: "全部市值", lt300: "市值 &lt;300 亿", ge300: "市值 ≥300 亿",
+    ge1000: "市值 ≥1000 亿", ge3000: "市值 ≥3000 亿"
   };
 
   var KEY = "hktech.rank.v1";
@@ -33,7 +46,6 @@
   // ------------------------------------------------------------------- 列定义
   // k=字段名，t=表头，s=可排序，w=列宽样式
   var COLS = [
-    { k: "_rk", t: "#" },
     { k: "code", t: "代码" },
     { k: "name", t: "名称" },
     { k: "_gics", t: "GICS<br><span style='font-weight:400'>一级行业</span>" },
@@ -42,7 +54,6 @@
     { k: "sharpe_ls_hold", t: "多空<br>Sharpe", s: true, num: true },
     { k: "ret_YTD", t: "YTD", s: true, num: true },
     { k: "mv", t: "市值<br><span style='font-weight:400'>亿港元</span>", s: true, num: true },
-    { k: "close", t: "收盘", num: true },
     { k: "chg_pct", t: "日涨跌", s: true, num: true },
     { k: "rsi", t: "RSI", s: true, num: true },
     { k: "ma20_dist", t: "MA20", s: true, num: true },
@@ -85,7 +96,7 @@
 
   // ------------------------------------------------------------------ 筛选
   function passes(r) {
-    if (N(r.mv) && r.mv < S.mvFloor) return false;
+    if (!(MV_BANDS[S.mvBand] || MV_BANDS.all)(r.mv)) return false;
     if (S.gics && S.gics !== "all") {
       var g = S.gicsMap[r.code] || r._gics || "其他";
       if (g !== S.gics) return false;
@@ -115,7 +126,7 @@
     })[0];
 
     var cards = [
-      ["样本", n + " 只", (S.meta && S.meta.universe === "hkconnect-stock") ? "港股通全部" : ("市值 ≥ " + S.mvFloor + " 亿")],
+      ["样本", n + " 只", (S.meta && S.meta.universe === "hkconnect-stock") ? "港股通全部" : (MV_BAND_LABEL[S.mvBand] || "全部")],
       ["评分转正", multi + " 只", "占 " + (n ? Math.round(multi / n * 100) : 0) + "%"],
       ["评分为负", short + " 只", "占 " + (n ? Math.round(short / n * 100) : 0) + "%"],
       ["平均评分",
@@ -188,7 +199,7 @@
       .sort(function (a, b) { return (b.avg || -9) - (a.avg || -9); });
 
     if ($("sumtitle")) $("sumtitle").textContent = "港股通多因子评分总结";
-    var uniTxt = (S.meta && S.meta.universe === "hkconnect-stock") ? "港股通全部" : ("市值 ≥ " + S.mvFloor + " 亿港元");
+    var uniTxt = (S.meta && S.meta.universe === "hkconnect-stock") ? "港股通全部" : (MV_BAND_LABEL[S.mvBand] || "全部");
     var txt = "样本共 <b>" + n + "</b> 只" + uniTxt + "的港股。" +
       "当前平均评分 <b>" + (avgComp == null ? "—" : (avgComp > 0 ? "+" : "") + avgComp.toFixed(3)) + "</b>，" +
       "评分转正 <b>" + multi + "</b> 只（" + (n ? Math.round(multi / n * 100) : 0) + "%），" +
@@ -329,7 +340,6 @@
         : "";
       var st = stateOf(r);
       return '<tr data-code="' + r.code + '"' + (st === "多头" || st === "偏多" ? ' class="top"' : "") + ">" +
-        '<td class="rk">' + (i + 1) + "</td>" +
         '<td class="cd">' + r.code +
           '<a class="rd" href="./index.html?c=' + r.code + '" title="在实时分析页重算这只" onclick="event.stopPropagation()">↗</a></td>' +
         '<td class="nm" title="' + (r.name || "") + '">' + (r.name || "—") + "</td>" +
@@ -341,7 +351,6 @@
         '<td class="num ' + cls(r.sharpe_ls_hold) + '">' + fmt(r.sharpe_ls_hold, 2) + "</td>" +
         '<td class="num ' + cls(r.ret_YTD) + '">' + pctf(r.ret_YTD, 1) + "</td>" +
         '<td class="num">' + fmt(r.mv, 0) + "</td>" +
-        '<td class="num">' + fmt(r.close, 2) + "</td>" +
         '<td class="num ' + cls(r.chg_pct) + '">' + pctf(r.chg_pct, 2) + "</td>" +
         '<td class="num">' + fmt(r.rsi, 1) + "</td>" +
         '<td class="num ' + cls(r.ma20_dist) + '">' + pctf(r.ma20_dist, 1) + "</td>" +
@@ -370,7 +379,7 @@
     Array.prototype.forEach.call(document.querySelectorAll("#ctrls .tab"), function (b) {
       if (b.dataset.sort) b.classList.toggle("on", b.dataset.sort === S.sort);
       if (b.dataset.filter) b.classList.toggle("on", b.dataset.filter === S.filter);
-      if (b.dataset.mvf) b.classList.toggle("on", +b.dataset.mvf === S.mvFloor);
+      if (b.dataset.mvb) b.classList.toggle("on", b.dataset.mvb === S.mvBand);
       if (b.dataset.gics) b.classList.toggle("on", b.dataset.gics === S.gics);
     });
   }
@@ -388,7 +397,7 @@
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        sort: S.sort, dir: S.dir, filter: S.filter, gics: S.gics, mvFloor: S.mvFloor
+        sort: S.sort, dir: S.dir, filter: S.filter, gics: S.gics, mvBand: S.mvBand
       }));
     } catch (e) { /* 忽略 */ }
   }
@@ -401,7 +410,10 @@
       if (st.sort && valid.indexOf(st.sort) >= 0) S.sort = st.sort;
       if (st.dir) S.dir = st.dir;
       if (st.filter) S.filter = st.filter;
-      if (st.mvFloor) S.mvFloor = st.mvFloor;
+      if (st.mvBand && MV_BANDS[st.mvBand]) S.mvBand = st.mvBand;
+      else if (st.mvFloor != null) {  // 兼容旧版：迁移旧的数值门槛
+        S.mvBand = st.mvFloor >= 3000 ? "ge3000" : st.mvFloor >= 1000 ? "ge1000" : st.mvFloor >= 300 ? "ge300" : "all";
+      }
       if (st.gics) S.gics = st.gics;
     } catch (e) { /* 忽略 */ }
   }
@@ -482,8 +494,8 @@
         if (S.sort === k) S.dir = -S.dir; else { S.sort = k; S.dir = -1; }
       } else if (b.dataset.filter) {
         S.filter = b.dataset.filter;
-      } else if (b.dataset.mvf) {
-        S.mvFloor = +b.dataset.mvf;
+      } else if (b.dataset.mvb) {
+        S.mvBand = b.dataset.mvb;
       } else if (b.dataset.gics) {
         S.gics = b.dataset.gics;
       }

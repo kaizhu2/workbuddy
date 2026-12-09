@@ -43,13 +43,13 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-si
 <div class="wrap">
 <h1>港股多因子模型研究 <span>v2</span></h1>
 <p class="lead">19 技术 + 5 量价 + 5 横截面（市值 / 板块 / 风格轮动）共 29 因子，用<b>港股通全部 995 只</b>股票（排除 ETF，已修正 GICS 分类）训练权重，
-目标为样本内横截面多空组合的 Sharpe 与 IC。生成于 2026-12-09 11:15。</p>
+目标为样本内横截面多空组合的 Sharpe 与 IC。生成于 2026-12-09 11:59。</p>
 
 <div class="kpis">
-  <div class="kpi"><div class="l">样本内 Sharpe</div><div class="v up">1.00</div><div class="s">等权基线 0.07</div></div>
-  <div class="kpi"><div class="l">样本内 IC</div><div class="v">-0.0295</div><div class="s">等权基线 -0.0166</div></div>
-  <div class="kpi"><div class="l">年化收益</div><div class="v">38.4%</div><div class="s">最大回撤 -14.7%</div></div>
-  <div class="kpi"><div class="l">折均 Sharpe</div><div class="v">0.72</div><div class="s">5 折 walk-forward（含负折）</div></div>
+  <div class="kpi"><div class="l">样本内 Sharpe</div><div class="v up">1.01</div><div class="s">等权基线 0.07</div></div>
+  <div class="kpi"><div class="l">样本内 IC</div><div class="v">-0.0285</div><div class="s">等权基线 -0.0166</div></div>
+  <div class="kpi"><div class="l">年化收益</div><div class="v">38.8%</div><div class="s">最大回撤 -15.3%</div></div>
+  <div class="kpi"><div class="l">折均 Sharpe</div><div class="v">0.77</div><div class="s">5 折 walk-forward（含负折）</div></div>
 </div>
 
 <h2>一、方法与数据</h2>
@@ -83,9 +83,9 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-si
 
 <h2>三、训练得到的权重</h2>
 <div class="panel">
-<p class="lead">类别占比：技术 30% · 量价 35% · 横截面 35%。权重由样本内回测表现决定，未人为平均分配。</p>
+<p class="lead">类别占比：技术 31% · 量价 35% · 横截面 34%。权重由样本内回测表现决定，未人为平均分配。</p>
 <table><thead><tr><th>因子</th><th>类别</th><th class="num">权重</th><th></th></tr></thead><tbody>
-<tr><td class="nm">Volume — Up/Down volume ratio</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.1600</td><td><span class="wb"><i style="width:100.0%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">换手稳定性（上涨 × 低量波动）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.1575</td><td><span class="wb"><i style="width:98.4%;background:#a9812f"></i></span></td></tr><tr><td class="nm">市值因子（小市值分位）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.1360</td><td><span class="wb"><i style="width:85.0%;background:#c8322b"></i></span></td></tr><tr><td class="nm">板块动量（所属板块 20 日相对强弱）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.1043</td><td><span class="wb"><i style="width:65.2%;background:#c8322b"></i></span></td></tr><tr><td class="nm">放量强度（成交量/20 日均量）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.0926</td><td><span class="wb"><i style="width:57.9%;background:#a9812f"></i></span></td></tr><tr><td class="nm">风格轮动—动量（市场动量/反转状态 × 个股动量暴露）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.0905</td><td><span class="wb"><i style="width:56.6%;background:#c8322b"></i></span></td></tr><tr><td class="nm">Amihud 非流动性（流动性好的股票得分高）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.0846</td><td><span class="wb"><i style="width:52.9%;background:#a9812f"></i></span></td></tr><tr><td class="nm">Trend — MA20/60 cross regime</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0538</td><td><span class="wb"><i style="width:33.6%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — MACD (12/26/9)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0464</td><td><span class="wb"><i style="width:29.0%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">横截面动量排名</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.0189</td><td><span class="wb"><i style="width:11.8%;background:#c8322b"></i></span></td></tr><tr><td class="nm">Momentum — Stochastic (14,3)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0186</td><td><span class="wb"><i style="width:11.7%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — RSI 14 (mean-rev)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0177</td><td><span class="wb"><i style="width:11.1%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">量价背离（涨跌 × 相对放量）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.0153</td><td><span class="wb"><i style="width:9.5%;background:#a9812f"></i></span></td></tr><tr><td class="nm">Trend — Ichimoku (9/26/52)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0022</td><td><span class="wb"><i style="width:1.4%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Trend — Aroon (25)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0012</td><td><span class="wb"><i style="width:0.7%;background:#2b5f8a"></i></span></td></tr>
+<tr><td class="nm">Volume — Up/Down volume ratio</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.1588</td><td><span class="wb"><i style="width:100.0%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">换手稳定性（上涨 × 低量波动）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.1566</td><td><span class="wb"><i style="width:98.6%;background:#a9812f"></i></span></td></tr><tr><td class="nm">市值因子（小市值分位）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.1383</td><td><span class="wb"><i style="width:87.1%;background:#c8322b"></i></span></td></tr><tr><td class="nm">板块动量（所属板块 20 日相对强弱）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.1061</td><td><span class="wb"><i style="width:66.8%;background:#c8322b"></i></span></td></tr><tr><td class="nm">Amihud 非流动性（流动性好的股票得分高）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.0995</td><td><span class="wb"><i style="width:62.7%;background:#a9812f"></i></span></td></tr><tr><td class="nm">风格轮动—动量（市场动量/反转状态 × 个股动量暴露）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.0921</td><td><span class="wb"><i style="width:58.0%;background:#c8322b"></i></span></td></tr><tr><td class="nm">放量强度（成交量/20 日均量）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.0914</td><td><span class="wb"><i style="width:57.6%;background:#a9812f"></i></span></td></tr><tr><td class="nm">Trend — MA20/60 cross regime</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0546</td><td><span class="wb"><i style="width:34.4%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — MACD (12/26/9)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0470</td><td><span class="wb"><i style="width:29.6%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — RSI 14 (mean-rev)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0209</td><td><span class="wb"><i style="width:13.2%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — Stochastic (14,3)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0144</td><td><span class="wb"><i style="width:9.1%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Rel. strength vs HSTECH (20D)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0075</td><td><span class="wb"><i style="width:4.7%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — Williams %R (14)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0063</td><td><span class="wb"><i style="width:3.9%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">横截面动量排名</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.0042</td><td><span class="wb"><i style="width:2.7%;background:#c8322b"></i></span></td></tr><tr><td class="nm">Trend — MA structure (multi-MA)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0023</td><td><span class="wb"><i style="width:1.4%;background:#2b5f8a"></i></span></td></tr>
 </tbody></table>
 </div>
 
@@ -94,19 +94,19 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-si
 <div class="grid2">
 <div><h3>整体表现</h3>
 <table><tbody>
-<tr><td>样本内 Sharpe</td><td class="num"><b class="up">1.003</b></td><td class="num"><span style="color:var(--dim)">基线 0.067</span></td></tr>
-<tr><td>样本内 IC</td><td class="num"><b>-0.0295</b></td><td class="num"><span style="color:var(--dim)">基线 -0.0166</span></td></tr>
-<tr><td>年化收益</td><td class="num"><b>38.4%</b></td><td class="num">—</td></tr>
-<tr><td>最大回撤</td><td class="num"><b>-14.7%</b></td><td class="num">—</td></tr>
-<tr><td>平均换手</td><td class="num">0.77</td><td class="num">每期</td></tr>
+<tr><td>样本内 Sharpe</td><td class="num"><b class="up">1.011</b></td><td class="num"><span style="color:var(--dim)">基线 0.067</span></td></tr>
+<tr><td>样本内 IC</td><td class="num"><b>-0.0285</b></td><td class="num"><span style="color:var(--dim)">基线 -0.0166</span></td></tr>
+<tr><td>年化收益</td><td class="num"><b>38.8%</b></td><td class="num">—</td></tr>
+<tr><td>最大回撤</td><td class="num"><b>-15.3%</b></td><td class="num">—</td></tr>
+<tr><td>平均换手</td><td class="num">0.78</td><td class="num">每期</td></tr>
 </tbody></table></div>
 <div><h3>5 折稳健性（purged walk-forward）</h3>
-<div class="fold"><span>折 1</span><div class="fb"><i style="width:0.0%"></i></div><b class="down">-1.10</b></div><div class="fold"><span>折 2</span><div class="fb"><i style="width:77.6%"></i></div><b class="up">1.24</b></div><div class="fold"><span>折 3</span><div class="fb"><i style="width:46.9%"></i></div><b class="up">0.75</b></div><div class="fold"><span>折 4</span><div class="fb"><i style="width:68.7%"></i></div><b class="up">1.10</b></div><div class="fold"><span>折 5</span><div class="fb"><i style="width:99.0%"></i></div><b class="up">1.58</b></div>
+<div class="fold"><span>折 1</span><div class="fb"><i style="width:0.0%"></i></div><b class="down">-0.92</b></div><div class="fold"><span>折 2</span><div class="fb"><i style="width:81.4%"></i></div><b class="up">1.30</b></div><div class="fold"><span>折 3</span><div class="fb"><i style="width:46.6%"></i></div><b class="up">0.75</b></div><div class="fold"><span>折 4</span><div class="fb"><i style="width:69.2%"></i></div><b class="up">1.11</b></div><div class="fold"><span>折 5</span><div class="fb"><i style="width:100.0%"></i></div><b class="up">1.60</b></div>
 </div></div>
 </div>
 
 <div class="note warn"><b>过拟合提示：</b>本模型按用户要求以「样本内回测效果最佳」为目标优化。留出窗口（2025-01 至今）Sharpe 为
-<b>0.20</b>（IC -0.0465），仅为参考——该区间这些因子在港股整体偏弱。
+<b>0.18</b>（IC -0.0443），仅为参考——该区间这些因子在港股整体偏弱。
 因此新评分更适合<b>横向比较与筛选</b>，不宜单独作为择时或收益预测依据；请结合基本面与实时分析页综合判断。</div>
 
 <h2>五、如何使用</h2>
