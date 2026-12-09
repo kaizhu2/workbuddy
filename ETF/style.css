@@ -273,3 +273,81 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
 .upd-msg .hd2{font-weight:700;color:var(--ink);margin-bottom:2px}
 .upd-msg.err{border-color:#f0cfcc;background:#fffafa}
 @media(max-width:760px){.upd-stamp{display:none}.btn-update{height:30px;font-size:12px;padding:0 11px}}
+
+/* ===== 高级分析实验室 (lab.js) ===== */
+/* 信号卡 */
+.sgcards{display:grid;grid-template-columns:repeat(5,1fr);gap:11px}
+@media(max-width:1100px){.sgcards{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:680px){.sgcards{grid-template-columns:repeat(2,1fr)}}
+.sg-card{border:1px solid var(--line);border-radius:11px;padding:12px 13px;background:var(--panel);
+  box-shadow:var(--shadow);position:relative;overflow:hidden}
+.sg-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px}
+.sg-card.up:before{background:var(--up)}.sg-card.down:before{background:var(--down)}
+.sg-card.warn:before{background:var(--gold)}.sg-card.flat:before{background:#9aa3ad}
+.sg-card.up{background:linear-gradient(180deg,#fff,#fffafa)}
+.sg-card.down{background:linear-gradient(180deg,#fff,#f8fdfa)}
+.sg-card.warn{background:linear-gradient(180deg,#fff,#fffdf7)}
+.sg-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sg-nm{font-size:12.5px;font-weight:700;color:var(--ink)}
+.sg-tag{font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;white-space:nowrap}
+.sg-card.up .sg-tag{background:rgba(200,50,43,.10);color:var(--up)}
+.sg-card.down .sg-tag{background:rgba(31,138,95,.11);color:var(--down)}
+.sg-card.warn .sg-tag{background:rgba(169,129,47,.13);color:#8a6a20}
+.sg-card.flat .sg-tag{background:#f0f2f5;color:var(--ink3)}
+.sg-big{font-size:19px;font-weight:800;letter-spacing:-.4px;margin-top:8px;color:var(--ink)}
+.sg-card.up .sg-big{color:var(--up)}.sg-card.down .sg-big{color:var(--down)}
+.sg-card.warn .sg-big{color:#8a6a20}
+.sg-desc{font-size:11px;color:var(--ink3);line-height:1.6;margin-top:5px}
+
+/* 回测标签 */
+.btlab{font-size:11.5px;color:var(--ink3);margin:-2px 0 6px;line-height:1.6}
+.btlab b{font-variant-numeric:tabular-nums}
+
+/* 时间机器 */
+.tmbar{display:flex;align-items:center;gap:7px;margin:2px 0 8px;flex-wrap:wrap}
+.tmb{font:inherit;font-size:12px;font-weight:700;color:var(--ink2);background:#f4f6f8;border:1px solid var(--line);
+  border-radius:7px;padding:4px 10px;cursor:pointer}
+.tmb:hover{background:#e9edf1}
+.tmdate{font-size:13px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;margin-left:2px}
+.tmslider{width:100%;accent-color:var(--blue);margin:2px 0 6px}
+.tminfo{font-size:11px;color:var(--ink3);margin-bottom:4px;line-height:1.6}
+.tminfo b{color:var(--ink2)}
+
+/* 对比模式 */
+.cmpbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.sel{font:inherit;font-size:12px;color:var(--ink2);background:#fff;border:1px solid var(--line);
+  border-radius:7px;padding:5px 9px;min-width:100px}
+.cmpbar .rt{margin-left:auto}
+
+/* 预警 */
+.alform{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.alform .sel{min-width:0}
+.alform .sel:nth-child(1){flex:1;min-width:110px}
+.alform .sel:nth-child(2){flex:1;min-width:110px}
+.alform .sel:nth-child(3){width:56px;flex:none}
+.alform input{width:76px;flex:none}
+.btn-sec{font:inherit;font-size:11.5px;font-weight:600;color:var(--blue);background:#eef3f8;border:1px solid #d8e2ee;
+  border-radius:7px;padding:5px 11px;cursor:pointer;margin-bottom:8px}
+.btn-sec:hover{background:#e2ebf4}
+.allist{display:flex;flex-direction:column;gap:6px;margin-top:4px;max-height:260px;overflow:auto}
+.al-empty{font-size:11.5px;color:var(--ink3);padding:10px;background:#fafbfc;border:1px dashed var(--line);border-radius:8px;line-height:1.6}
+.al-item{position:relative;font-size:11.5px;color:var(--ink2);background:#fafbfc;border:1px solid var(--line2);
+  border-radius:8px;padding:8px 66px 8px 11px}
+.al-item.hit{background:#fff8f7;border-color:#f0cfcc}
+.al-t b{color:var(--ink)}
+.al-now{color:var(--ink3);font-variant-numeric:tabular-nums;margin-left:4px}
+.al-h{font-size:10.5px;color:var(--ink3);margin-top:2px}
+.al-item.hit .al-h{color:var(--up);font-weight:700}
+.al-del{position:absolute;right:9px;top:50%;transform:translateY(-50%);font:inherit;font-size:10.5px;
+  color:#9aa3ad;background:none;border:0;cursor:pointer;padding:2px 4px}
+.al-del:hover{color:var(--up)}
+.al-sum{font-size:11.5px;font-weight:700;color:var(--up);padding:6px 0}
+
+/* 导出按钮 */
+.expbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+@media(max-width:680px){.expbtns{grid-template-columns:1fr}}
+.expbtn{font:inherit;text-align:left;background:linear-gradient(180deg,#fbfcfe,#f6f9fc);border:1px solid #dfe6ee;
+  border-radius:10px;padding:11px 13px;cursor:pointer;transition:.15s}
+.expbtn:hover{border-color:#b9c9da;box-shadow:0 3px 10px rgba(43,95,138,.09)}
+.expbtn b{display:block;font-size:13px;color:#27435f}
+.expbtn span{display:block;font-size:10.5px;color:var(--ink3);margin-top:3px;line-height:1.5}

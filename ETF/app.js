@@ -393,58 +393,7 @@
     });
   }
 
-  /* ---------- 总览文字 ---------- */
-  if ($('overviewText')){
-    var inC = S.top_in, outC = S.top_out;
-    var usF20 = S.by_mkt.US.f20, cnF20 = S.by_mkt.CN.f20, hkF20 = S.by_mkt.HK.f20;
-    function fw(v){ return v >= 0 ? '净流入' : '净流出'; }
-    function av(v,d){ return n(Math.abs(v), d===undefined?0:d); }
-    var f5up = S.total_f5 >= 0;
-    var al = C.filter(function(x){return x.key==='a_large';})[0];
-    var alAll = al.f20 > 0 && al.f5 > 0 && al.f60 > 0;
-    var g = ['a_chinext','a_star','a_tech'].map(function(k){ return C.filter(function(x){return x.key===k;})[0]; });
-    $('overviewText').innerHTML =
-      '<p><b>过去 20 个交易日，钱在整体离场'+(f5up?'，最近 5 天开始回补':'，最近 5 天也没能止血')+'。</b>'+
-      '11 类合计 20 日净流出 <b>'+av(S.total_f20)+' 亿元</b>，近 5 日'+
-      (f5up
-        ? '转为净流入 <b>'+sgn(S.total_f5,0)+' 亿元</b>。这种“中期失血、短期回补”的组合，通常出现在一轮调整的尾部——不是趋势已经反转，而是卖压暂时耗尽。'
-        : '仍<b>净流出 '+av(S.total_f5)+' 亿元</b>。中期和短期同向失血，说明卖压还没释放完，现在谈底部为时过早。')+'</p>'+
-      '<p><b>流出的主力是美股（'+sgn(usF20,0)+' 亿）和港股（'+sgn(hkF20,0)+' 亿）。</b>'+
-      '按资金强度排出逃最狠的三类：<b>'+outC[0].short+'</b>（20 日净流出 '+av(outC[0].f20)+' 亿、强度 '+outC[0].i20.toFixed(1)+'%）、'+
-      '<b>'+outC[1].short+'</b>（'+av(outC[1].f20)+' 亿、'+outC[1].i20.toFixed(1)+'%）、'+
-      '<b>'+outC[2].short+'</b>（'+av(outC[2].f20)+' 亿、'+outC[2].i20.toFixed(1)+'%）。'+
-      (outC.filter(function(x){return x.short.indexOf('BTC')>=0 || x.short.indexOf('黄金')>=0;}).length
-        ? '贵金属与加密这两个 2026 年最拥挤的交易，正在被系统性降低仓位。'
-        : '')+'</p>'+
-      '<p><b>'+(al.f20>=0?'唯一持续吸金的是 A股大盘':'流出最轻的是 A股大盘')+'（'+sgn(al.f20,0)+' 亿，强度 '+sgn(al.intensity20,1)+'%）。</b>'+
-      (alAll
-        ? '它也是 11 类里唯一 20 日、5 日、60 日三个窗口<b>全部为正</b>的类别——说明这不是短线脉冲，而是有持续性的配置型资金（大概率来自宽基 ETF 的机构申赎）。'
-        : '它在 11 类里 20 日强度排第一，是“卖压最轻”的一档；但三个窗口仍是净流出，属于<b>相对抗跌</b>，还不是增量资金进场。')+
-      '与之对照，创业板 5 日'+fw(g[0].f5)+' '+av(g[0].f5)+' 亿、科创板'+fw(g[1].f5)+' '+av(g[1].f5)+' 亿、芯片'+fw(g[2].f5)+' '+av(g[2].f5)+' 亿，'+
-      '20 日口径则仍全部为净流出，属于<b>急跌后的抢反弹</b>，不是趋势资金。</p>'+
-      '<p><b>国家队常用载体也在同步看：</b>看板已覆盖 <b>'+STATE_N+
-      '</b> 只国家队历史上最常操作的宽基 ETF（沪深300 四只、上证50、上证综指、A500 两只、中证500 四只、中证1000 两只、创业板、科创50 三只、科创综指一只），'+
-      '它们近 20 日合计'+fw(STATE_F20)+' <b>'+av(STATE_F20)+' 亿元</b>（强度 '+(ST.intensity20!==undefined?ST.intensity20.toFixed(1):'—')+'%）、近 5 日'+fw(STATE_F5)+' <b>'+av(STATE_F5)+' 亿元</b>、最近交易日'+fw(ST.f1)+' <b>'+av(ST.f1)+' 亿元</b>。'+
-      '三张资金强度排名图里紫色高亮的 <b>★国家队载体</b> 就是这批标的的合计口径，可直接与其他 11 类横向比较。'+
-      '注意：ETF 持有人身份不公开，公开数据无法直接确认“国家队买卖”，只能靠这些载体的<b>份额变化与异常放量</b>来间接推断。</p>'+
-      (FD.cats ? (function(){
-        var A = fdAgg('ALL'), cnA = fdAgg('CN'), hkA = fdAgg('HK');
-        var fdq = A.qflow / (A.qdays || 60), etfq = A.etfq / (A.qdays || 60);
-        var same = (fdq >= 0) === (etfq >= 0);
-        return '<p><b>场外这条线要单独看。</b>A股/港股头部 ETF 的联接基金（场外，'+A.n+' 只、合计 <b>'+n(A.scale,0)+
-          ' 亿元</b>）最近一个季度净申购 <b>'+sgn(A.qflow,1)+' 亿元</b>，较上季度 '+sgn(A.qflow_prev,1)+
-          ' 亿元'+(A.qflow >= 0 && A.qflow_prev < 0 ? '由负转正' : (A.qflow < 0 && A.qflow_prev >= 0 ? '由正转负' : '延续原方向'))+
-          '；拆开是 A股 '+sgn(cnA.qflow,1)+' 亿、港股 '+sgn(hkA.qflow,1)+' 亿。'+
-          '同一季度里，这 9 类的场内资金流是 '+sgn(A.etfq,0)+' 亿（日均 '+sgn(etfq,1)+' 亿），'+
-          (same
-            ? '与场外<b>同向</b>——场外与场内是同一批钱、同一个方向，这个信号的可靠性更高。'
-            : '与场外<b>方向背离</b>。注意两边口径不同：场外是真实申赎份额，场内是成交方向估算，下跌季度天然偏负，'+
-              '所以这种背离更该读成 <b>场内卖压由场外承接</b>，而不是“场外也在跑”。')+
-          '场外规模远小于同类场内 ETF，它更像“边际增量资金”的观察窗，而不是主导力量。</p>';
-      })() : '');
-  
-  }
-
+  /* ---------- 总览文字：由 lab.js 的 ruleText() 规则化生成，随数据自适应 ---------- */
   /* ---------- 更新时间表 ---------- */
   if ($('updTable')){
     var rows = [
@@ -612,46 +561,7 @@
     });
   }
 
-  /* ---------- 展望 ---------- */
-  if ($('outlook')){
-    document.getElementById('outlook').innerHTML =
-      '<div class="prose">'+
-      '<h3>主线一：A股内部的“大盘防守 → 成长进攻”切换已经发生</h3>'+
-      '<p>20 日维度上，<b>A股大盘</b>'+(C.filter(function(x){return x.key==='a_large';})[0].f20>=0?'吸金 ':'仍净流出 ')+n(Math.abs(C.filter(function(x){return x.key==='a_large';})[0].f20),0)+' 亿，是 11 类里资金强度最高的一档；'+
-      '但 5 日维度上，钱明显改道：<b>创业板 '+sgn(C.filter(function(x){return x.key==='a_chinext';})[0].f5,0)+' 亿</b>、'+
-      '<b>科创板 '+sgn(C.filter(function(x){return x.key==='a_star';})[0].f5,0)+' 亿</b>、'+
-      '<b>A股芯片 '+sgn(C.filter(function(x){return x.key==='a_tech';})[0].f5,0)+' 亿</b>，'+
-      '三个成长类合计吃下 '+sgn(C.filter(function(x){return ['a_chinext','a_star','a_tech'].indexOf(x.key)>=0;}).reduce(function(a,x){return a+x.f5;},0),0)+' 亿。'+
-      '价格上创业板指 5 日已 '+sgn(C.filter(function(x){return x.key==='a_chinext';})[0].bench.r5,2)+'%、科创 50 '+sgn(C.filter(function(x){return x.key==='a_star';})[0].bench.r5,2)+'%，'+
-      '弹性已经打出来了，但两者都还在 MA60 下方（偏离 '+C.filter(function(x){return x.key==='a_chinext';})[0].dev60.toFixed(1)+'% / '+C.filter(function(x){return x.key==='a_star';})[0].dev60.toFixed(1)+'%），'+
-      '属于<b>超跌反弹的第一段</b>，还不是趋势。</p>'+
-      '<h3>主线二：贵金属与加密的“拥挤交易”正在瓦解</h3>'+
-      '<p><b>美股黄金</b> 20 日净流出 '+n(Math.abs(C.filter(function(x){return x.key==='us_gold';})[0].f20),0)+' 亿（强度 '+C.filter(function(x){return x.key==='us_gold';})[0].intensity20.toFixed(1)+'%），'+
-      '<b>美股 BTC</b> 净流出 '+n(Math.abs(C.filter(function(x){return x.key==='us_btc';})[0].f20),0)+' 亿，BTC 20 日 '+sgn(C.filter(function(x){return x.key==='us_btc';})[0].bench.r20,2)+'%，'+
-      '已跌破 MA60 '+C.filter(function(x){return x.key==='us_btc';})[0].dev60.toFixed(1)+'%。'+
-      '注意细节：黄金 5 日'+(C.filter(function(x){return x.key==='us_gold';})[0].f5>=0?'已转为净流入 ':'仍是净流出 ')+n(Math.abs(C.filter(function(x){return x.key==='us_gold';})[0].f5),0)+' 亿、价格 5 日 '+sgn(C.filter(function(x){return x.key==='us_gold';})[0].bench.r5,2)+'%，'+
-      '是<b>止跌而非反转</b>——真正的反转需要看到 20 日资金强度由负转正，目前还差得远。</p>'+
-      '<h3>主线三：港股的杀跌还没结束</h3>'+
-      '<p><b>港股指数</b> 20 日净流出 '+n(Math.abs(C.filter(function(x){return x.key==='hk_index';})[0].f20),0)+' 亿、'+
-      '<b>港股科技</b> 净流出 '+n(Math.abs(C.filter(function(x){return x.key==='hk_tech';})[0].f20),0)+' 亿，恒生科技 20 日 '+sgn(C.filter(function(x){return x.key==='hk_tech';})[0].bench.r20,2)+'%。'+
-      '5 日虽有 '+sgn(C.filter(function(x){return x.key==='hk_index';})[0].f5,0)+' 亿回流，但价格只在 MA20 下方 '+Math.abs(C.filter(function(x){return x.key==='hk_index';})[0].bench.dev20).toFixed(1)+'% 处挣扎，'+
-      '属于空头趋势里的技术性修复。港股的问题是<b>缺少增量资金</b>，而不是估值太贵——这类下跌通常以时间换空间，不会 V 型。</p>'+
-      '<h3>未来 2–4 周的情景推演</h3>'+
-      '<ul>'+
-        '<li><b>基准情景（概率最高）：A股成长接棒，指数级别震荡向上。</b>资金已连续 5 日回流创业板/科创板/芯片，若这一节奏能维持 2 周以上，'+
-        '科创 50 有望挑战 '+C.filter(function(x){return x.key==='a_star';})[0].bench.hi20.toLocaleString('en-US',{maximumFractionDigits:2})+'（20 日高点）；'+
-        'A股大盘是权重底仓，弹性天然最小，适合做底仓而不是进攻。</li>'+
-        '<li><b>乐观情景：全球风险偏好修复，港股补涨。</b>触发条件是恒生科技收复 '+C.filter(function(x){return x.key==='hk_tech';})[0].bench.ma20.toLocaleString('en-US',{maximumFractionDigits:2})+'（MA20）并且南向资金连续 5 日净买入。'+
-        '此时港股科技的弹性会大于 A股，因为它的空头回补空间更大。</li>'+
-        '<li><b>风险情景：美股继续去杠杆，拖累全球。</b>美股 BTC 已跌破 MA60、黄金同步走弱，如果 BTC 失守 '+C.filter(function(x){return x.key==='us_btc';})[0].bench.lo20.toLocaleString('en-US',{maximumFractionDigits:0})+'（20 日低点），'+
-        '风险资产会二次探底，A股成长的这波反弹大概率在半途夭折——这是当前最需要盯的一个位置。</li>'+
-      '</ul>'+
-      '<h3>一句话操作纪律</h3>'+
-      '<p>资金流是<b>确认工具</b>，不是<b>预测工具</b>（下面这张表会告诉你为什么）。用评分选方向，用 MA20 和 20 日高低点定纪律：'+
-      '<span class="hl">在 MA20 上方做多强势类别，跌破就走；不要在资金已经“买满”的类别里追高</span>。</p>'+
-      '</div>';
-  }
-
+  /* ---------- 展望：由 lab.js 的 ruleText() 规则化生成，随数据自适应 ---------- */
   /* ---------- IC 表 ---------- */
   if ($('icTable')){
     var F = M.factors, fk = Object.keys(F);
