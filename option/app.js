@@ -687,6 +687,11 @@
              f.iv_prem > 0.15 ? "up" : "dim") +
           kv("Max Pain（最近到期）", nf(f.max_pain, 1), "gold") +
           kv("最大未平仓价位（Gamma 墙）", f.wall_strike ? nf(f.wall_strike, 1) + " · " + vol(f.wall_oi) + " 张 · " + dstr(f.wall_exp) : "–", "gold") +
+          (a.skew_persist3 != null
+            ? kv("方向持续性（近3日同向）", (a.skew_persist3 * 100).toFixed(0) + "%" +
+                (a.skew_persist3 >= 0.67 ? " · 已确认，可交易" : " · 未确认，模拟盘跳过"),
+                a.skew_persist3 >= 0.67 ? "up" : "dim")
+            : "") +
           (a.factors
             ? kv("25Δ 偏斜 / 期限斜率",
                 (a.factors.iv_skew_25d == null ? "–" : pct(a.factors.iv_skew_25d * 100, 1)) +
@@ -1416,8 +1421,38 @@
   }
 
   /* ----------------------------------------------------------- backtest */
+  function loadV6Research() {
+    return getJSON(dataURL("data/v6_research.json")).then(function (d) {
+      if (!d) return;
+      var v = d.production_decision && d.production_decision.variants || {};
+      var LABEL = { A_v5: "A · v5 基线", B_persist_only: "B · 持续性过滤",
+        C_atr_only: "C · ATR 止损", D_persist_atr: "D · 持续性+ATR" };
+      var h = '<table><thead><tr><th>策略变体（生产模拟盘口径）</th><th>OOS NAV</th>' +
+        '<th>交易数</th><th>胜率</th><th>盈亏比</th><th>最大回撤</th></tr></thead><tbody>';
+      Object.keys(v).forEach(function (k) {
+        var x = v[k] || {};
+        h += "<tr><td><b>" + (LABEL[k] || k) + "</b>" +
+          (k === (d.production_decision.best) ? ' <span class="pill">最优</span>' : "") + "</td>" +
+          '<td class="mono ' + cls((x.nav || 100) - 100) + '">' + (x.nav == null ? "–" : x.nav.toFixed(2)) + "</td>" +
+          '<td class="mono dim">' + (x.trades == null ? "–" : x.trades) + "</td>" +
+          '<td class="mono">' + (x.win == null ? "–" : (x.win * 100).toFixed(1) + "%") + "</td>" +
+          '<td class="mono">' + (x.pf == null ? "–" : x.pf) + "</td>" +
+          '<td class="mono down">' + (x.max_dd == null ? "–" : x.max_dd + "%") + "</td></tr>";
+      });
+      $("v6Research").innerHTML = h + "</tbody></table>" +
+        '<div class="note" style="margin-top:8px">' + (d.verdict || "") + "</div>" +
+        (d.purged_baseline ? '<div class="note">v5 基线 Purged OOS 价差 ' +
+          pct(d.purged_baseline.spread) + '，bootstrap 95% CI [' +
+          d.purged_baseline.ci.lo + ', ' + d.purged_baseline.ci.hi + ']：' +
+          d.purged_baseline.verdict + "。</div>" : "");
+    }).catch(function () {
+      $("v6Research").innerHTML = '<div class="empty">v6 研究数据尚未生成</div>';
+    });
+  }
+
   function loadBacktest() {
     loadFactorResearch();
+    loadV6Research();
     return getJSON(dataURL("data/backtest.json")).then(function (bt) {
       S.bt = bt;
       renderBt();

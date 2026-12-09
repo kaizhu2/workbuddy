@@ -30,7 +30,7 @@ reached that market falls back to the published snapshot and is labelled **快�
 | --- | --- |
 | **异动雷达** | The strongest 3–5 names per group in a compact, width-fitting table (no horizontal scroll): short US names, relative option volume, score, direction, **per-day call / put OI net change (ΔOI)** with diverging bars, call/put notional, largest single contract, two-week call. Below it, the **与前一日 OI 边际变动** leaderboard lists the top-5 and bottom-5 names by call OI net change for China assets and US stocks (put change shown adjacently, also as bars). Group / market / direction filters drive both tables and are remembered in `localStorage`, as is the active tab and the volume/OI ladder toggle. An *更新数据* button re-fetches live. |
 | **期权链查询** | Type any covered code or index — `00700`, `9988.HK`, `BABA`, `NVDA`, `HSI`, `NDX`. Six stacked views: ① **daily OI change by expiry (ΔOI vs the previous trading day)**, ② volume by expiry, ③ open interest by expiry, ④ top-10 call / top-10 put contracts by notional, ⑤ the full strike ladder for the expiry you click, ⑥ **IV surface heat-map (IV by expiry × moneyness)**. A factor strip above the views shows 25-delta skew, term-structure slope, put-call ratio and the dealer-gamma proxy. |
-| **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, an old-vs-new comparison of the detector on the same sessions, the **多空模拟盘** (paper book) — NAV curve, current positions and closed trades — and an **out-of-sample factor study** of IV skew / term structure / put-call ratio / dealer gamma (rank IC and top-vs-bottom-quartile 10-day spread). |
+| **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, an old-vs-new comparison of the detector on the same sessions, the **多空模拟盘** (paper book) — NAV curve, current positions and closed trades — an **out-of-sample factor study** of IV skew / term structure / put-call ratio / dealer gamma, and a **v6 signal-enhancement experiment** table (purged walk-forward + bootstrap + production-rule strategy comparison). |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
 
 ## Detection logic
@@ -123,6 +123,17 @@ US names have no free historical option chain, so their forecast is flagged as
 uncalibrated and only reflects the flow direction.
 
 ## Option-structure factors (IV / skew / PCR / gamma)
+
+The **v6 enhancement study** (`scripts/research_v6*.py`) tested five ways to
+improve the v5 signal — purged/bootstrap validation, chase filter + zone skews,
+quality weighting + persistence, state-conditional calibration + ATR stops, and
+skew turning point + tiered sizing. A single archive replay feeds every
+experiment. **Result: none of the variants beat v5 under the production paper
+rules on purged OOS events**, so the live strategy is unchanged; the evidence
+chain is published as `data/v6_research.json` and in `RESEARCH_分市场回测.md §9`.
+One副产品: the v5 signal is not statistically significant under a strict
+puraged/bootstrap test (CI spans 0) — the earlier apparent edge partly came
+from overlapping event windows.
 
 `scripts/ivfactors.py` is a pure-function factor library shared by the live
 build, the HKEX replay and the research job. From each session's own option

@@ -677,6 +677,40 @@ def save_volhist(vh):
         pass
 
 
+def load_skewhist():
+    """Daily v5 OI-skew history per code: {code: [skew, ...]} (oldest first).
+    Used to compute signal persistence (does today's skew agree with the last
+    3 sessions?). Appended on every build; capped at 30 sessions.
+    """
+    p = os.path.join(DATA, "skewhist.json")
+    if os.path.exists(p):
+        try:
+            with open(p, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:                                          # noqa: BLE001
+            pass
+    return {}
+
+
+def save_skewhist(h):
+    with open(os.path.join(DATA, "skewhist.json"), "w", encoding="utf-8") as f:
+        json.dump(h, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def persistence(hist, today_skew):
+    """Fraction of the last 3 sessions whose skew sign agrees with today.
+
+    hist is the list of PRIOR sessions' skew (oldest first, excludes today).
+    Returns None when fewer than 2 prior sessions exist.
+    """
+    if not hist or len(hist) < 2:
+        return None
+    recent = hist[-3:]
+    s = 1 if today_skew > 0 else -1 if today_skew < 0 else 0
+    agree = sum(1 for x in recent if (1 if x > 0 else -1 if x < 0 else 0) == s)
+    return round(agree / len(recent), 3)
+
+
 def load_oihist():
     """Previous session's per-contract OI, keyed by (market, code, exp|strike|cp)."""
     try:
@@ -1424,6 +1458,7 @@ def build(hk_only=False, max_us=None):
 
     # ---- anomaly detection + forecast
     vh = load_volhist()
+    skewhist = load_skewhist()
     cands = []
     for uid, ch in chains.items():
         rows = [{"exp": ch["expiries"][r[0]], "strike": r[1],
@@ -1519,6 +1554,8 @@ def build(hk_only=False, max_us=None):
         # radar direction badge = predicted direction (reverse of raw flow)
         direction = ("bearish" if fc["flow"] > 0.12 else "bullish" if fc["flow"] < -0.12 else "mixed")
         fac = F.snapshot(rows, spot, asof, mult=ch["mult"])
+        v5_skew = (cand.get("oi") or {}).get("skew", 0.0) or 0.0
+        pers = persistence(skewhist.get(ch["code"], []), v5_skew)
         anomalies.append({
             "id": uid, "market": ch["market"], "code": ch["code"], "name": ch["name"],
             "kind": ch["kind"], "group": ch.get("group"), "price": ch["price"],
@@ -1537,6 +1574,9 @@ def build(hk_only=False, max_us=None):
             "contracts": strong,
             "forecast": fc,
             "factors": fac,
+            "v5_skew": round(v5_skew, 4),
+            "skew_persist3": pers,
+            "atr_pct": round(atr_pct(hist), 4) if hist else None,
         })
 
     for a in anomalies:
@@ -1582,6 +1622,24 @@ def build(hk_only=False, max_us=None):
     save_volhist(vh)
     # Persist this session's OI as the baseline for the next build's US ΔOI.
     save_oihist(prev_oi_hist, chains, us_date or hk_date)
+
+    # Append today's v5 OI-skew per code for the persistence feature. The
+    # top-level "_asof" guards against double-appending on repeated same-day
+    # builds; arrays are per-code skew histories (oldest first, capped at 30).
+    if skewhist.get("_asof") != hk_date:
+        for uid, ch in chains.items():
+            if ch["market"] != "HK":    # persistence validated on HK only
+                continue
+            frows = [{"exp": ch["expiries"][r[0]], "strike": r[1],
+                      "cp": "C" if r[2] == 0 else "P", "last": r[3], "vol": r[4],
+                      "oi": r[5], "doi": r[6], "iv": r[7]} for r in ch["rows"]]
+            st = oi_change_stats(frows, ch["tot_oi"])
+            arr = skewhist.setdefault(ch["code"], [])
+            arr.append(round(st.get("skew", 0.0), 4))
+            if len(arr) > 30:
+                del arr[:-30]
+        skewhist["_asof"] = hk_date
+        save_skewhist(skewhist)
 
     # ---- attach IV-surface factor snapshot to every chain (both markets).
     # HK rows carry IV straight from the HKEX report; US rows carry IV solved

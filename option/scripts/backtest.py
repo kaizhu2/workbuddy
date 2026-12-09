@@ -159,6 +159,7 @@ def main():
     dates = report_dates()
     events, legacy_events = [], []
     vh = {"hk": {}, "us": {}}
+    skewhist = {}      # code -> [prior sessions' v5 skew]; for persistence
     scanned = 0
 
     for d in dates:
@@ -189,6 +190,13 @@ def main():
             rvol = tot_vol / max(bv, 1)
 
             oi = B.oi_change_stats(c["rows"], tot_oi)
+            # record today's skew for ALL classes (not just candidates) so the
+            # persistence feature sees a continuous history; append after the
+            # event is constructed, so here we snapshot the PRIOR sessions.
+            prev_skews = list(skewhist.get(sehk, []))
+            skewhist.setdefault(sehk, []).append(round(oi.get("skew", 0.0) or 0.0, 4))
+            if len(skewhist[sehk]) > 30:
+                del skewhist[sehk][:-30]
             oi_n = B.oi_signal(oi, bv)
             oi_driven = bool(oi_n >= 0.45 and oi["fresh"] >= 4000)
             hits = B.detect_anomalies(c["rows"], spot, mult, "HK", d, bv,
@@ -210,7 +218,8 @@ def main():
                                                              oi=oi, base_vol=bv),
                                   "rvol": round(rvol, 2), "base": round(bv),
                                   "oi_n": round(oi_n, 3), "oi_driven": oi_driven,
-                                  "rows": c["rows"], "spot": spot, "mult": mult})
+                                  "rows": c["rows"], "spot": spot, "mult": mult,
+                                  "prev_skews": prev_skews, "v5_skew": oi.get("skew", 0.0) or 0.0})
 
             lhits = B.detect_anomalies_legacy(c["rows"], spot, mult, "HK")
             lstrong = [h for h in lhits if h["score"] >= 2.0][:12]
@@ -250,12 +259,15 @@ def main():
             # look-ahead.  US has no archived chain, so factors live only in
             # the current universe snapshot, not in this event sample.
             fac = F.snapshot(cand["rows"], cand["spot"], d, mult=cand["mult"])
+            pers = B.persistence(cand.get("prev_skews", []), cand.get("v5_skew", 0.0))
+            atr = B.atr_pct(hb, idx) if idx else None
             events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
                            "dir": direction,
                            "flow_raw": ("bullish" if cand["flow"] > 0 else "bearish"),
                            "score": cand["score"], "rvol": cand["rvol"],
                            "prem": round(cand["tot"]), "oi_n": cand.get("oi_n", 0),
                            "oi_driven": cand.get("oi_driven", False),
+                           "skew_persist3": pers, "atr_pct": round(atr, 4) if atr else None,
                            "factors": fac, **st})
 
         for cand in B.select_top(legacy_cands):
