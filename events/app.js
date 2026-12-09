@@ -655,22 +655,29 @@
     return evs.slice().sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, QMAX);
   }
 
-  function buildQSeries(rows, ev, type) {
+  // allowPartial=true: 行情区间不完整时(如最新一期财报后交易日不足)按可用区间截取
+  function buildQSeries(rows, ev, type, allowPartial) {
     const dates = rows.map(r => r[0]);
     const closes = rows.map(r => +r[1]);
     const amounts = rows.map(r => +r[3] || 0);
     const ei = snapIdx(dates, ev.d);
-    if (ei < QPRE || ei + QPOST >= rows.length) return null;
+    if (ei < 0) return null;
+    const full = (ei >= QPRE && ei + QPOST < rows.length);
+    if (!full && !allowPartial) return null;
     const tm = type === '业绩' ? earningsTiming(rows, ei, ev) : null;
     // 首日反应交易日: 盘后发布 -> 次日; 盘前/盘中 -> 事件当日
     const ri = (tm === '盘后') ? ei + 1 : ei;
     // rebase: 盘后以"事件当日收盘"为0(次日才反应); 盘前/盘中/派息以前一日收盘为0(当日反应)
     const baseIdx = (tm === '盘后') ? ei : ei - 1;
+    if (baseIdx < 0 || baseIdx >= rows.length) return null;
     const base = closes[baseIdx];
     if (!base || base <= 0) return null;
     const rebaseT = baseIdx - ei;   // 0=事件日, -1=事件前一日
+    const tA = Math.max(-QPRE, -ei);
+    const tB = Math.min(QPOST, rows.length - 1 - ei);
+    if (tB - tA < 3) return null;
     const pts = [];
-    for (let t = -QPRE; t <= QPOST; t++) {
+    for (let t = tA; t <= tB; t++) {
       const i = ei + t;
       pts.push({
         t, date: dates[i], close: closes[i], amount: amounts[i],
@@ -678,7 +685,84 @@
         chg: i > 0 ? +((closes[i] / closes[i - 1] - 1) * 100).toFixed(2) : 0
       });
     }
-    return { ev, ei, ri, tm, pts, base, rebaseT };
+    return { ev, ei, ri, tm, pts, base, rebaseT, tA, tB, zeroIdx: -tA, partial: !full };
+  }
+
+  // 财报口径: 从 desc 提取财年季度(如 2024-12 年报 -> FY2024, 2025-03 -> 2025Q1)
+  const FQ_NAME = { 3: '一季报', 6: '中报', 9: '三季报', 12: '年报' };
+  function fiscalInfo(ev) {
+    const txt = String((ev && ev.desc) || '');
+    const kind = (ev && ev.st) || '';
+    const m = txt.match(/(\d{4})-(\d{2})/);
+    const yoyM = txt.match(/净利同比([+-]?[\d.]+%)/);
+    if (!m) return { fq: '', kind, yoy: yoyM ? yoyM[1] : '' };
+    const y = m[1], mo = +m[2];
+    let fq;
+    if (mo === 12) fq = 'FY' + y;
+    else if (mo === 6) fq = y + 'H1';
+    else if (mo % 3 === 0) fq = y + 'Q' + (mo / 3);
+    else fq = y + '-' + m[2];
+    return { fq, kind: kind || FQ_NAME[mo] || '', yoy: yoyM ? yoyM[1] : '' };
+  }
+
+  // 迷你折线(内联 SVG): 单期业绩 前1周→后2周 累计涨跌, 红涨绿跌
+  function sparkSVG(pts, zeroIdx, baseIdx) {
+    const W = 176, H = 44, padX = 5, padY = 5;
+    if (!pts || pts.length < 3) return '<span class="dim" style="font-size:11px">行情区间不足</span>';
+    const vals = pts.map(p => p.cum);
+    let mn = Math.min(0, ...vals), mx = Math.max(0, ...vals);
+    if (mx - mn < 0.8) { const c = (mx + mn) / 2; mn = c - 0.4; mx = c + 0.4; }
+    const n = pts.length;
+    const X = i => padX + i * (W - padX * 2) / (n - 1);
+    const Y = v => H - padY - (v - mn) / (mx - mn) * (H - padY * 2);
+    const last = vals[n - 1];
+    const col = last >= 0 ? UP : DOWN;
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.cum).toFixed(1)).join(' ');
+    const area = line + ` L${X(n - 1).toFixed(1)} ${H - padY} L${X(0).toFixed(1)} ${H - padY} Z`;
+    const ex = X(zeroIdx);            // 事件日
+    const bx = X(Math.max(0, Math.min(n - 1, baseIdx)));   // 0% 基准点
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">`
+      + `<line x1="0" y1="${Y(0).toFixed(1)}" x2="${W}" y2="${Y(0).toFixed(1)}" stroke="#dfe4ea" stroke-width="1" stroke-dasharray="3 3"/>`
+      + `<path d="${area}" fill="${col}" fill-opacity=".10"/>`
+      + `<path d="${line}" fill="none" stroke="${col}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>`
+      + `<line x1="${ex.toFixed(1)}" y1="1" x2="${ex.toFixed(1)}" y2="${H - 1}" stroke="#c8322b" stroke-width="1" stroke-dasharray="2 2" opacity=".6"/>`
+      + `<circle cx="${bx.toFixed(1)}" cy="${Y(0).toFixed(1)}" r="2.1" fill="#fff" stroke="#8a94a0" stroke-width="1.2"/>`
+      + `<circle cx="${X(n - 1).toFixed(1)}" cy="${Y(last).toFixed(1)}" r="2.6" fill="${col}"/>`
+      + `</svg>`;
+  }
+
+  // 业绩分期表: 每行一期(日期 + 前后走势迷你折线 + 财年季度)
+  function drawEarnTable(rows, list, idx, tableId) {
+    let body = '';
+    list.forEach((e, k) => {
+      const s2 = buildQSeries(rows, e, '业绩', true);
+      const fi = fiscalInfo(e);
+      let spark = '<span class="dim" style="font-size:11px">行情区间不足</span>';
+      let cumTxt = '<span class="dim">—</span>';
+      let tmBadge = '';
+      if (s2) {
+        spark = sparkSVG(s2.pts, s2.zeroIdx, s2.zeroIdx + s2.rebaseT);
+        const lastCum = s2.pts[s2.pts.length - 1].cum;
+        cumTxt = `<b class="${lastCum >= 0 ? 'up' : 'down'}">${lastCum > 0 ? '+' : ''}${fmt(lastCum, 2)}%</b>`
+          + (s2.partial ? '<span class="dim" style="font-size:10px" title="该期财报后交易日不足2周, 按已有区间计算">*</span>' : '');
+        tmBadge = (s2.tm && s2.tm !== '未知')
+          ? `<span class="badge-tm ${TM_CLS[s2.tm] || 'badge-unknown'}">${TM_LABEL[s2.tm] || s2.tm}</span>` : '';
+      }
+      body += `<tr data-q="${k}"${k === idx ? ' class="on"' : ''} title="${esc(e.desc || '')}">`
+        + `<td class="num"><b>${esc(e.d)}</b>${k === idx ? '<span class="qsel">当前</span>' : ''}</td>`
+        + `<td class="sparkcell">${spark}</td>`
+        + `<td class="num">${cumTxt}</td>`
+        + `<td class="qcell-note"><b class="fq">${esc(fi.fq || '—')}</b> <span class="dim">${esc(fi.kind || '')}</span>`
+        + (fi.yoy ? ` <span class="dim qyoy">净利同比 ${esc(fi.yoy)}</span>` : '') + tmBadge + '</td></tr>';
+    });
+    const el = $(tableId);
+    el.innerHTML = '<div class="qspark-cap">最近 ' + list.length + ' 期业绩（新 → 旧）· 每行一期，迷你折线为前1周→后2周累计涨跌，<span style="color:#c8322b">红色虚线</span>为事件日，<span class="dim">空心点为 0% 基准</span>；点击任意一行切换上方图表</div>'
+      + '<table class="qspark-tbl"><thead><tr><th>业绩日期</th><th>前后走势（-5 → +10 交易日）</th><th>区间累计</th><th>备注（财年季度）</th></tr></thead><tbody>'
+      + body + '</tbody></table>';
+    el.classList.add('no-cap');
+    el.querySelectorAll('tr[data-q]').forEach(tr => {
+      tr.onclick = () => { earnQIdx = +tr.dataset.q; drawQuarter('业绩'); };
+    });
   }
 
   const Q_COLOR = '#2b6e7a';
@@ -711,9 +795,16 @@
       }
     }
     if (!S) {
-      $(metaId).innerHTML = '该标的近期的' + kind + '事件均缺少对应行情区间。';
-      $(tableId).innerHTML = '';
+      $(metaId).innerHTML = '该标的近期的' + kind + '事件均缺少完整的前1周/后2周行情区间，暂无法绘制走势图。';
       $(posId).textContent = '';
+      if (isEarn) {
+        // 表格仍按可用区间展示, 便于对照
+        drawEarnTable(rows, list, 0, tableId);
+        if (earnQChart) { earnQChart.dispose(); earnQChart = null; }
+        $(chartId).innerHTML = '<div class="empty">行情区间不足，暂无走势图</div>';
+      } else {
+        $(tableId).innerHTML = '';
+      }
       return;
     }
     idx = realIdx;
@@ -763,20 +854,26 @@
     });
     c.resize();
 
-    // 表格: 每日股价变化(收盘/当日涨跌/累计涨跌)
-    let body = '';
-    for (let t = -QPRE; t <= QPOST; t++) {
-      const p = S.pts[t + QPRE];
-      const isFirst = (S.ri - S.ei) === t;
-      const isRebase = S.rebaseT === t;
-      const tag = t === 0 ? '<b style="color:#c8322b">事件日</b>' : String(t);
-      let bgc = '';
-      if (isFirst) bgc = ' style="background:#fff8e6"';
-      else if (isRebase) bgc = ' style="background:#f0f6fc"';
-      const note = isFirst ? '<span class="badge-tm badge-amc">首日反应</span>' : (isRebase ? '<span class="dim">=0%</span>' : '');
-      body += `<tr><td class="num">${tag}</td><td class="num dim">${p.date}</td><td class="num"${bgc}>${fmt(p.close, 2)}</td><td class="num${bgc}"><b class="${p.chg >= 0 ? 'up' : 'down'}">${p.chg > 0 ? '+' : ''}${p.chg}%</b></td><td class="num${bgc}"><b class="${p.cum >= 0 ? 'up' : 'down'}">${p.cum > 0 ? '+' : ''}${p.cum}%</b></td><td class="dim">${note}</td></tr>`;
+    // 表格
+    if (isEarn) {
+      drawEarnTable(rows, list, idx, tableId);
+    } else {
+      // 派息: 每日股价变化(收盘/当日涨跌/累计涨跌)
+      $(tableId).classList.remove('no-cap');
+      let body = '';
+      for (let t = -QPRE; t <= QPOST; t++) {
+        const p = S.pts[t + QPRE];
+        const isFirst = (S.ri - S.ei) === t;
+        const isRebase = S.rebaseT === t;
+        const tag = t === 0 ? '<b style="color:#c8322b">事件日</b>' : String(t);
+        let bgc = '';
+        if (isFirst) bgc = ' style="background:#fff8e6"';
+        else if (isRebase) bgc = ' style="background:#f0f6fc"';
+        const note = isFirst ? '<span class="badge-tm badge-amc">首日反应</span>' : (isRebase ? '<span class="dim">=0%</span>' : '');
+        body += `<tr><td class="num">${tag}</td><td class="num dim">${p.date}</td><td class="num"${bgc}>${fmt(p.close, 2)}</td><td class="num${bgc}"><b class="${p.chg >= 0 ? 'up' : 'down'}">${p.chg > 0 ? '+' : ''}${p.chg}%</b></td><td class="num${bgc}"><b class="${p.cum >= 0 ? 'up' : 'down'}">${p.cum > 0 ? '+' : ''}${p.cum}%</b></td><td class="dim">${note}</td></tr>`;
+      }
+      $(tableId).innerHTML = '<table><thead><tr><th>相对日</th><th>日期</th><th>收盘(前复权)</th><th>当日涨跌</th><th>累计涨跌</th><th>备注</th></tr></thead><tbody>' + body + '</tbody></table>';
     }
-    $(tableId).innerHTML = '<table><thead><tr><th>相对日</th><th>日期</th><th>收盘(前复权)</th><th>当日涨跌</th><th>累计涨跌</th><th>备注</th></tr></thead><tbody>' + body + '</tbody></table>';
   }
 
   function renderQuarterCharts() {

@@ -144,6 +144,37 @@ section{margin:36px 0 0}
 .badge-unknown{background:#eef1f4;color:#5b6470}
 .qnote{font-size:10.5px;color:#8b939b;margin-top:6px;line-height:1.6}
 
+/* 业绩分期表(每行一期 + 迷你走势) */
+.tblwrap.no-cap{max-height:none;overflow:visible}
+.qspark-cap{font-size:11px;color:var(--ink3);line-height:1.7;margin:2px 0 8px}
+.qspark-tbl{font-size:12px}
+.qspark-tbl th{padding:7px 10px;font-size:11.5px}
+.qspark-tbl td{padding:4px 10px;vertical-align:middle;border-bottom:1px solid var(--line2)}
+.qspark-tbl tbody tr{cursor:pointer;transition:background .12s}
+.qspark-tbl tbody tr:hover td{background:#f7fbfc}
+.qspark-tbl tbody tr.on td{background:#eef6f8}
+.qspark-tbl tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+.qspark-tbl .sparkcell{width:196px;padding:3px 10px}
+.qspark-tbl th:nth-child(1),.qspark-tbl td:nth-child(1){width:130px}
+.qspark-tbl th:nth-child(3),.qspark-tbl td:nth-child(3){width:98px}
+.qspark-tbl svg.spark{display:block;overflow:visible}
+.qspark-tbl .fq{font-size:12px;color:var(--ink);letter-spacing:.2px}
+.qspark-tbl .qyoy{font-size:10.5px}
+.qspark-tbl .qsel{display:inline-block;margin-left:6px;font-size:9.5px;font-weight:600;color:#fff;background:var(--blue);border-radius:3px;padding:0 5px;vertical-align:1px}
+.qspark-tbl .qcell-note{white-space:nowrap;font-size:11.5px}
+@media(max-width:720px){
+  .qspark-tbl{font-size:11px}
+  .qspark-tbl th,.qspark-tbl td{padding:4px 6px}
+  .qspark-tbl th{white-space:normal;line-height:1.3;font-size:10.5px}
+  .qspark-tbl th:nth-child(1),.qspark-tbl td:nth-child(1){width:80px}
+  .qspark-tbl th:nth-child(3),.qspark-tbl td:nth-child(3){display:none}
+  .qspark-tbl .sparkcell{width:120px;padding:3px 4px}
+  .qspark-tbl svg.spark{width:116px;height:34px}
+  .qspark-tbl .qcell-note{white-space:normal;font-size:10.5px;line-height:1.45}
+  .qspark-tbl .qyoy{display:none}
+  .qspark-tbl .qsel{display:none}
+}
+
 .ev-table-wrap{margin-top:20px;padding-top:16px;border-top:1px solid var(--line2)}
 /* 融资事件明细(配售/CB/公开债) */
 .fin-wrap{margin-top:20px;padding-top:16px;border-top:1px solid var(--line2)}
