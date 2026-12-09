@@ -687,6 +687,17 @@
              f.iv_prem > 0.15 ? "up" : "dim") +
           kv("Max Pain（最近到期）", nf(f.max_pain, 1), "gold") +
           kv("最大未平仓价位（Gamma 墙）", f.wall_strike ? nf(f.wall_strike, 1) + " · " + vol(f.wall_oi) + " 张 · " + dstr(f.wall_exp) : "–", "gold") +
+          (a.factors
+            ? kv("25Δ 偏斜 / 期限斜率",
+                (a.factors.iv_skew_25d == null ? "–" : pct(a.factors.iv_skew_25d * 100, 1)) +
+                " / " + (a.factors.term_slope == null ? "–" : (a.factors.term_slope * 100).toFixed(2) + " pt/30d"), "dim") +
+              kv("Put/Call 比（成交 / ΔOI）",
+                (a.factors.pcr_vol == null ? "–" : a.factors.pcr_vol.toFixed(2)) +
+                " / " + (a.factors.pcr_doi == null ? "–" : a.factors.pcr_doi.toFixed(2)), "dim") +
+              kv("做市商 Gamma 敞口（推算）",
+                a.factors.gex == null ? "–" : money(a.factors.gex, a.market),
+                a.factors.gex == null ? "dim" : cls(-a.factors.gex))
+            : "") +
         "</div>" +
         '<div class="box"><h3>价格与预测区间</h3><div id="pxChart" style="height:270px"></div>' +
           '<div class="hint">实线为近 3 个月收盘价，金色阴影为未来 10 个交易日的预期波动区间，虚线为预期中枢。</div></div>' +
@@ -1266,8 +1277,40 @@
         '<div class="seg js-mode" style="margin-bottom:10px">' +
           '<button data-m="vol">当日成交量</button><button data-m="oi">存续未平仓量</button></div>' +
         '<div class="tbl js-ladder"></div></div>' +
+      (ch.surface && ch.surface.expiries && ch.surface.expiries.length
+        ? '<div class="sect"><div class="sh"><h3>⑥ IV 曲面 · 偏斜 / 期限结构</h3>' +
+          '<span>行 = 到期剩余天数，列 = 行权价 / 现价；颜色越深隐含波动率越高。同一行从左到右看偏斜，同一列从上到下看期限结构</span></div>' +
+          ivSurfaceTable(ch.surface) + '</div>'
+        : "") +
       '<div class="note">价内合约带浅底色，浅金底纹行为今日触发异动的合约。' +
-        "港股成交量与未平仓量来自港交所每日衍生品报告；美股来自 Nasdaq 期权链，IV 由中间价反解。</div>";
+        "港股成交量与未平仓量来自港交所每日衍生品报告；美股来自 Nasdaq 期权链，IV 由中间价反解。" +
+        "IV 曲面、偏斜、期限结构、Put-Call Ratio 与做市商 Gamma 敞口均由当日期权链推算，做市商 Gamma 为行业常用近似模型，非真实持仓数据。</div>";
+  }
+
+  /* IV 曲面热力图: moneyness × expiry, cell colour scaled by IV. */
+  function ivSurfaceTable(surf) {
+    var money = surf.moneyness || [], exps = surf.expiries || [];
+    if (!money.length || !exps.length) return '<div class="empty">IV 曲面数据不足</div>';
+    var all = [];
+    exps.forEach(function (e) {
+      (e.ivs || []).forEach(function (v) { if (v != null && isFinite(v)) all.push(v); });
+    });
+    if (!all.length) return '<div class="empty">IV 曲面数据不足</div>';
+    var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
+    function cell(v) {
+      if (v == null || !isFinite(v)) return '<td class="ivs-cell" title="无有效 IV">·</td>';
+      var t = hi > lo ? (v - lo) / (hi - lo) : 0.5;
+      var bg = "rgba(214,158,46," + (0.10 + 0.62 * t).toFixed(3) + ")";
+      return '<td class="ivs-cell mono" style="background:' + bg + '" title="IV ' +
+        (v * 100).toFixed(1) + '%">' + (v * 100).toFixed(0) + "</td>";
+    }
+    var h = '<div class="tbl ivs"><table><thead><tr><th>到期 / 行权比</th>' +
+      money.map(function (m) { return "<th>" + m.toFixed(2) + "</th>"; }).join("") + "</tr></thead><tbody>";
+    exps.forEach(function (e) {
+      h += "<tr><td class=\"dim\">" + nf(e.dte) + "天 <span class=\"dim\">" + e.exp.slice(5) + "</span></td>" +
+        money.map(function (_, i) { return cell((e.ivs || [])[i]); }).join("") + "</tr>";
+    });
+    return h + "</tbody></table></div>";
   }
 
   function bindChainSections(root, ch, groups, hitSet) {
@@ -1329,6 +1372,7 @@
       var groups = chainIndex(ch);
       var pcv = ch.call_vol ? ch.put_vol / ch.call_vol : null;
       var pco = ch.call_oi ? ch.put_oi / ch.call_oi : null;
+      var fac = ch.factors || {};
       S.chainGroups = groups;
       S.chainPick = groups.length ? groups[0].exp : null;
 
@@ -1340,6 +1384,18 @@
         card("Put/Call 成交比", pcv == null ? "–" : pcv.toFixed(2), pcv == null ? "无 Call 成交" : pcv > 1 ? "偏空" : "偏多") +
         card("Put/Call 持仓比", pco == null ? "–" : pco.toFixed(2), "到期日 " + ch.expiries.length + " 个") +
         card("ATM IV", ch.iv_atm ? (ch.iv_atm * 100).toFixed(1) + "%" : "–", "合约乘数 " + nf(ch.mult)) +
+        "</div>" +
+        '<div class="cards" style="margin-top:8px">' +
+        card("25Δ 偏斜 (RR)", fac.iv_skew_25d == null ? "–" : pct(fac.iv_skew_25d * 100, 1),
+             fac.iv_skew_25d == null ? "无 25Δ 合约" : fac.iv_skew_25d > 0 ? "Put 更贵 · 偏空" : "Call 更贵 · 偏多") +
+        card("期限结构斜率", fac.term_slope == null ? "–" : (fac.term_slope * 100).toFixed(2) + " pt/30d",
+             fac.term_near_iv != null && fac.term_far_iv != null
+               ? "近月 " + (fac.term_near_iv * 100).toFixed(1) + "% → 远月 " + (fac.term_far_iv * 100).toFixed(1) + "%"
+               : "ATM IV 跨月") +
+        card("Put/Call ΔOI 比", fac.pcr_doi == null ? "–" : fac.pcr_doi.toFixed(2),
+             fac.pcr_oi != null ? "持仓比 " + fac.pcr_oi.toFixed(2) + " · Δ加权 " + (fac.pcr_oi_delta == null ? "–" : fac.pcr_oi_delta.toFixed(2)) : "按时点") +
+        card("做市商 Gamma 敞口", fac.gex == null ? "–" : money(fac.gex, ch.market),
+             fac.gex == null ? "数据不足" : fac.gex_per_oi != null ? "每万张 " + (fac.gex_per_oi * 1e4).toFixed(0) + " · 推算" : "模型推算") +
         "</div>" +
         '<div class="hint" style="margin:-6px 0 4px">期权数据 <b>' + (ch.asof || "–") + "</b>" +
           (ch.live ? " · 实时抓取于 " + (window.LIVE ? LIVE.hktStamp() : "") : " · 来自已发布快照（该标的实时通道不可用）") +
@@ -1361,6 +1417,7 @@
 
   /* ----------------------------------------------------------- backtest */
   function loadBacktest() {
+    loadFactorResearch();
     return getJSON(dataURL("data/backtest.json")).then(function (bt) {
       S.bt = bt;
       renderBt();
@@ -1368,6 +1425,53 @@
     }).catch(function () {
       $("btCards").innerHTML = '<div class="empty">回测数据尚未生成</div>';
       renderPaper();
+    });
+  }
+
+  function loadFactorResearch() {
+    return getJSON(dataURL("data/research_factors.json")).then(function (d) {
+      var fs = (d && d.factors && d.factors.factors) || {};
+      var keys = Object.keys(fs);
+      if (!keys.length) { $("btFactors").innerHTML = '<div class="empty">因子检验数据尚未生成</div>'; return; }
+      var LABEL = {
+        iv_skew_25d: "25Δ 偏斜 (Put−Call IV)", term_slope: "期限结构斜率 (pt/30d)",
+        pcr_vol: "Put/Call 成交比", pcr_oi: "Put/Call 持仓比",
+        pcr_doi: "Put/Call ΔOI 比", pcr_oi_delta: "Δ 加权持仓 PCR",
+        gex_per_oi: "做市商 Gamma / 持仓 (推算)"
+      };
+      var h = '<table><thead><tr><th>因子</th><th>训练期 IC</th><th>样本外 IC</th><th>样本外 n</th>' +
+        '<th>样本外·低分位收益</th><th>样本外·高分位收益</th><th>样本外价差</th></tr></thead><tbody>';
+      keys.forEach(function (k) {
+        var f = fs[k] || {}, ts = f.test_spread || {};
+        h += "<tr><td><b>" + (LABEL[k] || k) + "</b></td>" +
+          '<td class="mono dim">' + (f.train_ic == null ? "–" : f.train_ic) + "</td>" +
+          '<td class="mono ' + cls(f.test_ic) + '">' + (f.test_ic == null ? "–" : f.test_ic) + "</td>" +
+          '<td class="mono dim">' + (f.test_n || 0) + "</td>" +
+          '<td class="mono ' + cls(ts.low_mean) + '">' + (ts.low_mean == null ? "–" : pct(ts.low_mean)) + "</td>" +
+          '<td class="mono ' + cls(ts.high_mean) + '">' + (ts.high_mean == null ? "–" : pct(ts.high_mean)) + "</td>" +
+          '<td class="mono ' + cls(ts.spread) + '">' + (ts.spread == null ? "–" : pct(ts.spread)) + "</td></tr>";
+      });
+      $("btFactors").innerHTML = h + "</tbody></table>";
+      if (d.incremental && d.incremental.factors) {
+        var inc = d.incremental.factors, base = null, anyGain = false;
+        Object.keys(inc).forEach(function (k) {
+          var a0 = inc[k].a0 && inc[k].a0.test && inc[k].a0.test.spread;
+          if (a0 != null) base = a0;
+          ["a0.25", "a0.5", "a1.0"].forEach(function (a) {
+            var v = inc[k][a] && inc[k][a].test && inc[k][a].test.spread;
+            if (v != null && base != null && v > base) anyGain = true;
+          });
+        });
+        $("factorNote").innerHTML +=
+          '<div class="note" style="margin-top:8px">' +
+          (anyGain
+            ? "增量检验：部分因子融入 v5 信号后样本外价差改善，可进一步作为方向输入的候选。"
+            : "增量检验：把以上因子按不同权重融入当前 v5 信号后，样本外多空价差均未改善。因此它们目前仅作为独立研究维度与展示指标，未进入雷达评分与方向判断——避免破坏已验证的 v5 模型。") +
+          "</div>";
+      }
+      if (d.generated_at) $("factorNote").innerHTML += "　生成于 " + d.generated_at + "。";
+    }).catch(function () {
+      $("btFactors").innerHTML = '<div class="empty">因子检验数据尚未生成（需手动运行 research.py）</div>';
     });
   }
 
@@ -1789,7 +1893,8 @@
       kv("行情", "腾讯财经实时报价与日线（港股 / 美股，前复权，允许跨域直连）") +
       kv("合约乘数", "港交所《可交易股票期权类别》官方表") +
       kv("实时抓取", "live.js：浏览器端下载港交所日报（zip 本地解压）与 Nasdaq 期权链，用与构建脚本相同的规则重新打分；港交所与 Nasdaq 不允许跨域，故经公共 CORS 代理转发") +
-      '<div class="note">构建产物（data/*.json）是页面打开时的初始快照；点“更新数据”后全部由浏览器现抓现算。页面为纯前端，无第三方脚本与追踪。</div>';
+      kv("IV / 偏斜 / PCR / Gamma", "ivfactors.js 从每条期权链自身合约推算：25Δ 偏斜（Put IV−Call IV）、ATM IV 期限结构、Put/Call 比（成交 / 持仓 / ΔOI / Δ 加权）、做市商 Gamma 敞口（Σ 符号×Γ×OI×乘数×现价）。IV 曲面为到期×价内比热力图。港股可跨归档回放，美股为当日快照") +
+      '<div class="note">做市商 Gamma 敞口采用行业常用近似假设（做市商空 Call、多 Put），是基于公开期权链的推算值，非真实持仓披露。因子样本外检验与增量检验见“历史回测”页；它们目前仅作研究维度与展示，未进入雷达评分。构建产物（data/*.json）是页面打开时的初始快照；点“更新数据”后全部由浏览器现抓现算。页面为纯前端，无第三方脚本与追踪。</div>';
   });
 
 })();

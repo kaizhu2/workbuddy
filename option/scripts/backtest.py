@@ -31,6 +31,7 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build as B  # noqa: E402
 import paper as P  # noqa: E402
+import ivfactors as F  # noqa: E402
 
 DATA = B.DATA
 STEP = 2            # scan every 2nd archived session (keeps the sample broad but cheap)
@@ -208,7 +209,8 @@ def main():
                                   "score": B.composite_score(hits, tot, "HK", rvol,
                                                              oi=oi, base_vol=bv),
                                   "rvol": round(rvol, 2), "base": round(bv),
-                                  "oi_n": round(oi_n, 3), "oi_driven": oi_driven})
+                                  "oi_n": round(oi_n, 3), "oi_driven": oi_driven,
+                                  "rows": c["rows"], "spot": spot, "mult": mult})
 
             lhits = B.detect_anomalies_legacy(c["rows"], spot, mult, "HK")
             lstrong = [h for h in lhits if h["score"] >= 2.0][:12]
@@ -242,12 +244,19 @@ def main():
             st = path_stats(hb, idx)
             if not st:
                 continue
+            # IV-surface factors from the same archived session. These are
+            # computed from HKEX-published IV / volume / OI, so they replicate
+            # what a live snapshot would have shown on that date -- no
+            # look-ahead.  US has no archived chain, so factors live only in
+            # the current universe snapshot, not in this event sample.
+            fac = F.snapshot(cand["rows"], cand["spot"], d, mult=cand["mult"])
             events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
                            "dir": direction,
                            "flow_raw": ("bullish" if cand["flow"] > 0 else "bearish"),
                            "score": cand["score"], "rvol": cand["rvol"],
                            "prem": round(cand["tot"]), "oi_n": cand.get("oi_n", 0),
-                           "oi_driven": cand.get("oi_driven", False), **st})
+                           "oi_driven": cand.get("oi_driven", False),
+                           "factors": fac, **st})
 
         for cand in B.select_top(legacy_cands):
             if abs(cand["flow"]) <= 0.12:

@@ -831,6 +831,13 @@ window.LIVE = (function () {
       call_oi: rows.filter(function (r) { return r.cp === "C"; }).reduce(function (s, r) { return s + r.oi; }, 0),
       put_oi: rows.filter(function (r) { return r.cp === "P"; }).reduce(function (s, r) { return s + r.oi; }, 0)
     };
+    // Factor snapshot (IV skew / term structure / PCR / dealer-gamma proxy)
+    // computed with the shared browser engine so live and snapshot paths agree.
+    if (window.IVF) {
+      var frows = rows;
+      o.factors = IVF.snapshot(frows, spot, asof, mult);
+      o.surface = IVF.surface(frows, spot, asof);
+    }
     if (extra) for (var k in extra) if (extra.hasOwnProperty(k)) o[k] = extra[k];
     return o;
   }
@@ -1064,7 +1071,8 @@ window.LIVE = (function () {
       vol: ch.tot_vol, oi: ch.tot_oi, call_vol: ch.call_vol, put_vol: ch.put_vol,
       iv_atm: round(aiv, 4), rvol: round(cand.rvol, 2), base_vol: Math.round(cand.base_vol),
       n_expiry: cand.n_expiry, oi_change: cand.oi, oi_n: round(cand.oi_n, 3),
-      oi_driven: !!cand.oi_driven, contracts: strong, forecast: fc, live: true
+      oi_driven: !!cand.oi_driven, contracts: strong, forecast: fc,
+      factors: ch.factors || null, live: true
     };
   }
 

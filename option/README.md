@@ -29,8 +29,8 @@ reached that market falls back to the published snapshot and is labelled **快�
 | Tab | Content |
 | --- | --- |
 | **异动雷达** | The strongest 3–5 names per group in a compact, width-fitting table (no horizontal scroll): short US names, relative option volume, score, direction, **per-day call / put OI net change (ΔOI)** with diverging bars, call/put notional, largest single contract, two-week call. Below it, the **与前一日 OI 边际变动** leaderboard lists the top-5 and bottom-5 names by call OI net change for China assets and US stocks (put change shown adjacently, also as bars). Group / market / direction filters drive both tables and are remembered in `localStorage`, as is the active tab and the volume/OI ladder toggle. An *更新数据* button re-fetches live. |
-| **期权链查询** | Type any covered code or index — `00700`, `9988.HK`, `BABA`, `NVDA`, `HSI`, `NDX`. Five stacked views: ① **daily OI change by expiry (ΔOI vs the previous trading day)**, ② volume by expiry, ③ open interest by expiry, ④ top-10 call / top-10 put contracts by notional, ⑤ the full strike ladder for the expiry you click. |
-| **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, an old-vs-new comparison of the detector on the same sessions, and the **多空模拟盘** (paper book) — NAV curve, current positions and closed trades. |
+| **期权链查询** | Type any covered code or index — `00700`, `9988.HK`, `BABA`, `NVDA`, `HSI`, `NDX`. Six stacked views: ① **daily OI change by expiry (ΔOI vs the previous trading day)**, ② volume by expiry, ③ open interest by expiry, ④ top-10 call / top-10 put contracts by notional, ⑤ the full strike ladder for the expiry you click, ⑥ **IV surface heat-map (IV by expiry × moneyness)**. A factor strip above the views shows 25-delta skew, term-structure slope, put-call ratio and the dealer-gamma proxy. |
+| **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, an old-vs-new comparison of the detector on the same sessions, the **多空模拟盘** (paper book) — NAV curve, current positions and closed trades — and an **out-of-sample factor study** of IV skew / term structure / put-call ratio / dealer gamma (rank IC and top-vs-bottom-quartile 10-day spread). |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
 
 ## Detection logic
@@ -121,6 +121,36 @@ Max Pain and the largest-OI strike (gamma wall) come from the nearest expiry.
 
 US names have no free historical option chain, so their forecast is flagged as
 uncalibrated and only reflects the flow direction.
+
+## Option-structure factors (IV / skew / PCR / gamma)
+
+`scripts/ivfactors.py` is a pure-function factor library shared by the live
+build, the HKEX replay and the research job. From each session's own option
+chain it derives, with **no look-ahead**:
+
+* **25-delta risk reversal** — `IV(put25) − IV(call25)` on the nearest eligible
+  expiry, delta/gamma from Black-Scholes at each contract's own IV; falls back
+  to a 10%-OTM put-minus-call IV skew when the ladder is too coarse.
+* **Term structure** — ATM IV of each expiry; slope is per-30-calendar-days so
+  it is comparable across names with different expiry ladders.
+* **Put-call ratio** — for volume, open interest and ΔOI, plus a |delta|-weighted
+  OI ratio that discounts far-OTM lottery tickets.
+* **Dealer gamma exposure (GEX)** — `Σ sign × Γ × OI × mult × spot` with sign
+  −1 for calls / +1 for puts, i.e. the industry-standard assumption that dealers
+  are short calls and long puts. Negative GEX = short gamma (trend-amplifying).
+  This is a **model proxy from public chain data, not observable dealer
+  positioning**, and is labelled 推算/近似 everywhere in the page.
+* **IV surface** — an expiry × moneyness (K/S) IV grid rendered as a heat-map
+  in the chain view (HK + US).
+
+`backtest.py` stores the scalar factors on every historical event and `build.py`
+on every chain / anomaly / universe item, so the live radar detail and the
+chain view show the same numbers. HK values are replayable across the archived
+~12 months; **US has no archived chain, so its factors are a current snapshot
+only** and are labelled as such. `scripts/research.py` runs a time-ordered
+70/30 out-of-sample study (rank IC + top/bottom-quartile 10-day spread) and
+publishes `data/research_factors.json`; an incremental test checks whether a
+factor improves the v5 signal before it is allowed into the score.
 
 ## Paper book (多空模拟盘)
 
@@ -225,6 +255,7 @@ requires a custom CORS proxy and silently falls back on failure.
 | Contract sizes | HKEX *List of Stock Option Classes Available for Trading* (xlsx) |
 | US option chains | Nasdaq public option-chain API; IV solved from mid price with Black-Scholes |
 | Quotes / history | Tencent Finance (HK & US, adjusted daily bars; CORS-open) and Nasdaq historical (US) |
+| IV / skew / PCR / GEX | derived in `scripts/ivfactors.py` from each chain's own contracts (HK IV from HKEX report; US IV solved from mid price); GEX is a model proxy, not dealer filings |
 
 ## Scheduled refresh
 
@@ -241,13 +272,15 @@ pip install requests pandas openpyxl
 python option/scripts/build.py            # HK + US chains, anomalies, forecasts (~15 min)
 python option/scripts/build.py --max-us 5 # quick smoke test with 5 US names
 python option/scripts/backtest.py         # event study / calibration — manual only, NOT in the auto pipeline
+python option/scripts/research.py         # factor + incremental OOS study (writes data/research_factors.json)
 python option/scripts/update.py --force   # probe + build + stamp meta.update
 python -m http.server -d option 8099      # then open http://localhost:8099
 ```
 
 Output is plain JSON under `option/data/`: `meta.json`, `universe.json`,
-`anomalies.json`, `backtest.json`, `volhist.json`, `state.json` and one
-`chains/<ID>.json` per underlying (lazy-loaded by the page).
+`anomalies.json`, `backtest.json`, `volhist.json`, `research_factors.json`,
+`state.json` and one `chains/<ID>.json` per underlying (lazy-loaded by the
+page). Each chain carries a `factors` object and an `iv_surface` grid.
 
 `volhist.json` holds the daily total option volume per name used for relative-volume
 baselines. It is seeded from the HKEX archive by `backtest.py` and appended on every

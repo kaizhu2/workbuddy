@@ -29,6 +29,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+import ivfactors as F
+
 CALIB = {"base_up": 0.5, "base_mean": 0.0, "buckets": {}, "window": None}
 
 # radar groups: China assets (HK + China ADRs), Nasdaq-100 members, chain-only, index
@@ -1516,6 +1518,7 @@ def build(hk_only=False, max_us=None):
         net = call_prem - put_prem
         # radar direction badge = predicted direction (reverse of raw flow)
         direction = ("bearish" if fc["flow"] > 0.12 else "bullish" if fc["flow"] < -0.12 else "mixed")
+        fac = F.snapshot(rows, spot, asof, mult=ch["mult"])
         anomalies.append({
             "id": uid, "market": ch["market"], "code": ch["code"], "name": ch["name"],
             "kind": ch["kind"], "group": ch.get("group"), "price": ch["price"],
@@ -1533,6 +1536,7 @@ def build(hk_only=False, max_us=None):
             "oi_driven": bool(cand.get("oi_driven")),
             "contracts": strong,
             "forecast": fc,
+            "factors": fac,
         })
 
     for a in anomalies:
@@ -1579,6 +1583,19 @@ def build(hk_only=False, max_us=None):
     # Persist this session's OI as the baseline for the next build's US ΔOI.
     save_oihist(prev_oi_hist, chains, us_date or hk_date)
 
+    # ---- attach IV-surface factor snapshot to every chain (both markets).
+    # HK rows carry IV straight from the HKEX report; US rows carry IV solved
+    # from the mid price. Both use the same pure functions so the numbers are
+    # directly comparable; US has no archived chain history, so its factors
+    # are a current snapshot only (the page labels this).
+    for ch in chains.values():
+        frows = F.unpack(ch)
+        if frows and ch.get("price"):
+            ch["factors"] = F.snapshot(frows, ch["price"], ch["asof"],
+                                       mult=ch.get("mult") or 100)
+            ch["surface"] = F.iv_surface(frows, ch["price"], ch["asof"])
+    log("chain factors attached:", sum(1 for c in chains.values() if "factors" in c))
+
     # ---- write chain files
     for uid, ch in chains.items():
         with open(os.path.join(CHAINS, uid + ".json"), "w", encoding="utf-8") as f:
@@ -1588,6 +1605,7 @@ def build(hk_only=False, max_us=None):
     # Attach whole-chain net ΔOI (call / put) to every monitored name so the
     # "与前一日 OI 边际变动" leaderboard can rank all names, not just anomalies.
     doi_by_id = {uid: doi_net(ch) for uid, ch in chains.items()}
+    fac_by_id = {uid: ch.get("factors") for uid, ch in chains.items()}
     dedup = {}
     for x in universe:
         prev = dedup.get(x["id"])
@@ -1598,6 +1616,10 @@ def build(hk_only=False, max_us=None):
         c, p = doi_by_id.get(x["id"], (0, 0))
         x["c_doi"] = c
         x["p_doi"] = p
+        fac = fac_by_id.get(x["id"]) or {}
+        for k in ("iv_skew_25d", "term_slope", "pcr_vol", "pcr_oi",
+                  "pcr_oi_delta", "gex", "gex_per_oi"):
+            x[k] = fac.get(k)
     universe.sort(key=lambda x: (x.get("group") or "", x["market"], -(x.get("vol") or 0)))
     with open(os.path.join(DATA, "universe.json"), "w", encoding="utf-8") as f:
         json.dump({"asof_hk": hk_date, "asof_us": us_date, "items": universe},
