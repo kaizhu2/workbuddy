@@ -684,8 +684,12 @@ function valFreq(years){ return years >= 5 ? 'w' : 'd'; }
  * 就把跳变之前的价格按系数缩放到跳变后口径，保证整条序列连续、可比。
  * 常见比例：2:1 / 3:1 / 4:1 / 5:1 / 10:1 / 20:1（拆股），及其倒数（合股/反向拆股）。 */
 const SPLIT_RATIOS = [3, 4, 5, 10, 20];  // 不含 2:1：单日 ±50% 在个股中并不罕见，避免误伤
+const SPLIT_MIN_PRICE = 1;  // 仙股(<1元)的整数倍跳动多为复权压缩后的流动性噪音，非真实拆合股
 function detectSplitFactor(r1, r2) {
   if (!(r1 > 0 && r2 > 0)) return null;
+  // 价格门槛：真实拆/合股标的均为正常价位；<1元的仙股整数倍跳动是数据噪音（如 HK:2899、US:FINV），
+  // 若当拆股处理会把历史价格整体错误缩放，故直接跳过。这些标的的真实拆股已在前复权阶段处理。
+  if (r1 < SPLIT_MIN_PRICE || r2 < SPLIT_MIN_PRICE) return null;
   const ratio = r2 / r1;  // 后一日 / 前一日
   // 拆股：ratio ≈ 1/N（价格骤降，如 NVDA 10:1 → 0.1）；合股：ratio ≈ N（价格骤升）
   for (const n of SPLIT_RATIOS) {
