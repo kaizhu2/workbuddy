@@ -1,0 +1,168 @@
+{
+ "objective": "ls",
+ "generated": "2026-12-10 11:59",
+ "n_factors": 29,
+ "weights": [
+  {
+   "name": "Trend — MA structure (multi-MA)",
+   "cat": "19技术",
+   "w": 0.025642536891624188
+  },
+  {
+   "name": "Trend — MA20/60 cross regime",
+   "cat": "19技术",
+   "w": 0.12841896530842434
+  },
+  {
+   "name": "Momentum — MACD (12/26/9)",
+   "cat": "19技术",
+   "w": 0.03665277607705881
+  },
+  {
+   "name": "Trend — ADX/DMI (14)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Mean-rev — Bollinger %B (20,2)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Breakout — Keltner (20,2ATR)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Breakout — Donchian 20D",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Volume — OBV trend",
+   "cat": "19技术",
+   "w": 0.0010683635517909347
+  },
+  {
+   "name": "Volume — MFI (14)",
+   "cat": "19技术",
+   "w": 0.016318444514290476
+  },
+  {
+   "name": "Momentum — RSI 14 (mean-rev)",
+   "cat": "19技术",
+   "w": 0.037189397035451086
+  },
+  {
+   "name": "Momentum — RSI 14 (trend-regime)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — Stochastic (14,3)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — Williams %R (14)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Vol regime — ATR squeeze breakout",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Trend — Ichimoku (9/26/52)",
+   "cat": "19技术",
+   "w": 0.09332114251338505
+  },
+  {
+   "name": "Trend — Aroon (25)",
+   "cat": "19技术",
+   "w": 0.010061164836535305
+  },
+  {
+   "name": "Momentum — CCI (20)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Rel. strength vs HSTECH (20D)",
+   "cat": "19技术",
+   "w": 0.0013272098522988556
+  },
+  {
+   "name": "Volume — Up/Down volume ratio",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "VP — Volume surge (20D)",
+   "cat": "量价",
+   "w": 0.14192112497550857
+  },
+  {
+   "name": "VP — Price-volume divergence (20D)",
+   "cat": "量价",
+   "w": 0.06860032553442723
+  },
+  {
+   "name": "VP — Turnover stability (60D)",
+   "cat": "量价",
+   "w": 0.03924262368097897
+  },
+  {
+   "name": "VP — Close location value (20D)",
+   "cat": "量价",
+   "w": 0.0669567053363141
+  },
+  {
+   "name": "VP — Amihud illiquidity (20D)",
+   "cat": "量价",
+   "w": 0.0
+  },
+  {
+   "name": "CS — Size factor (cap percentile)",
+   "cat": "横截面",
+   "w": 0.0
+  },
+  {
+   "name": "CS — Sector momentum (20D)",
+   "cat": "横截面",
+   "w": 0.06745407855249455
+  },
+  {
+   "name": "CS — Style rotation momentum",
+   "cat": "横截面",
+   "w": 0.10582514136594486
+  },
+  {
+   "name": "CS — Style rotation volatility",
+   "cat": "横截面",
+   "w": 0.1599999999734728
+  },
+  {
+   "name": "CS — Cross-sectional momentum rank",
+   "cat": "横截面",
+   "w": 0.0
+  }
+ ],
+ "train": {
+  "sharpe": 0.7534561413202175,
+  "ann": 0.0590611904032059,
+  "mdd": -0.12620851157722712,
+  "ic": 0.008923957455537325,
+  "turnover": 0.4135636857207276,
+  "n": 295
+ },
+ "oos": {
+  "sharpe": 0.2063321447166958,
+  "ann": 0.013211014162856749,
+  "mdd": -0.1114270691364706,
+  "ic": 0.00022096341940208123,
+  "turnover": 0.40851753262592116,
+  "n": 95
+ }
+}

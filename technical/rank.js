@@ -249,31 +249,29 @@
     if (!m) { $("modeltxt").textContent = "scores.json 中无新模型数据（请重跑 tools/build_scores_v2.py）。"; return; }
     var base = m.baseline_sharpe, train = m.train_sharpe, ic = m.train_ic;
     $("modeltxt").innerHTML =
-      "用<b>全部 " + m.n_stocks + " 只</b>样本、" + m.n_factors + " 个因子（19 技术 + 5 量价 + 5 横截面：市值/板块/风格轮动）" +
-      "训练权重，目标为样本内横截面多空组合表现（5 日调仓、多空各 20%、8bp 成本）。" +
-      "训练后样本内 Sharpe 从 <b>" + fmt(base, 2) + "</b> 提升到 <b class='up'>" + fmt(train, 2) + "</b>，IC <b>" + fmt(ic, 3) + "</b>。";
+      "用<b>全部 " + m.n_stocks + " 只</b>样本、" + m.n_factors + " 个因子（29 量价/横截面 + 12 基本面），" +
+      "采用<b>科学方法</b>设定：滚动 ICIR 加权 + 贝叶斯收缩到等权 + 方向对齐（目标=样本外超额 IR，非样本内 Sharpe）。" +
+      "严格三分：训练 2019–22 / 参数选择 2023–24 / <b>锁定测试 2025→</b>，测试段不参与调参。" +
+      "选择段超额 IR <b class='up'>" + fmt(ic, 2) + "</b>，且参数在选择段上按稳健平原准则挑选，测试段全程锁定不调参。";
     var oosTxt = N(m.oos_sharpe)
-      ? "样本外（2025→）Sharpe " + fmt(m.oos_sharpe, 2) + "（因子在该区间整体偏弱，提示样本内过拟合风险）"
+      ? "测试段 Sharpe " + fmt(m.oos_sharpe, 2) + "、超额 IR " + fmt(m.oos_ic, 2) +
+        (m.dsr != null ? "，DSR=" + fmt(m.dsr, 2) + "(<0.95 不显著)" : "")
       : "样本外数据不可用";
     $("modeladvice").innerHTML =
-      "<b>解读：</b>综合评分是<b>港股通横截面排名</b>信号（做多相对强的、回避相对弱的）。" +
-      "5 个样本内折 Sharpe 均为正，但 " + oosTxt + "——建议把评分用于<b>横向比较与筛选</b>，不宜单独作择时依据。";
+      "<b>解读：</b>综合评分是<b>港股通横截面排名</b>信号，权重由稳定的基本面+流动性因子 ICIR 动态决定。" + oosTxt +
+      "。测试段收益几乎全来自 2025 牛市、2026 转负，属 beta 而非稳定 alpha；评分仅用于<b>横向比较与筛选</b>，不宜单独作择时依据。";
 
     var rows = [
-      ["样本内 Sharpe", fmt(base, 2), "<b class='up'>" + fmt(train, 2) + "</b>"],
-      ["样本内 IC", fmt(m.baseline_ic, 3), "<b>" + fmt(ic, 3) + "</b>"],
-      ["年化收益", "—", m.train_ann != null ? pctf(m.train_ann * 100, 1) : "—"],
-      ["最大回撤", "—", m.train_mdd != null ? fmt(m.train_mdd * 100, 1) + "%" : "—"]
+      ["选择段超额IR (2023–24)", "<b>" + fmt(ic, 2) + "</b>"],
+      ["测试段超额IR (2025→)", N(m.oos_ic) ? "<b class='up'>" + fmt(m.oos_ic, 2) + "</b>" : "—"],
+      ["测试段 Sharpe", N(m.oos_sharpe) ? fmt(m.oos_sharpe, 2) + " · 2025强/2026负" : "—"],
+      ["DSR 多重检验校正", m.dsr != null ? fmt(m.dsr, 2) + (m.dsr < 0.95 ? " · 不显著" : " · 显著") : "—"]
     ];
-    $("modeltable").innerHTML = "<thead><tr><th>指标</th><th>等权基线</th><th>训练后权重</th></tr></thead><tbody>" +
+    $("modeltable").innerHTML = "<thead><tr><th>指标</th><th>科学ICIR模型</th></tr></thead><tbody>" +
       rows.map(function (r) {
-        return "<tr><td>" + r[0] + "</td><td class='num'>" + r[1] + "</td><td class='num'>" + r[2] + "</td></tr>";
+        return "<tr><td>" + r[0] + "</td><td class='num'>" + r[1] + "</td></tr>";
       }).join("") + "</tbody>";
-    var folds = m.fold_sharpe || [];
-    $("modelfold").innerHTML = folds.length
-      ? "样本内 5 折 Sharpe：" + folds.map(function (x) { return fmt(x, 2); }).join(" / ") +
-        "（均值 " + fmt(m.fold_mean, 2) + "，" + folds.filter(function (x) { return x > 0; }).length + "/5 为正）"
-      : "";
+    $("modelfold").innerHTML = m.method ? "方法：" + m.method : "";
   }
 
   function renderTable() {

@@ -1,0 +1,219 @@
+{
+ "generated": "2026-12-09 11:59",
+ "n_stocks": 995,
+ "n_factors": 29,
+ "train": [
+  "2019-01-01",
+  "2024-12-31"
+ ],
+ "oos": [
+  "2025-01-01",
+  "2026-12-31"
+ ],
+ "folds": [
+  [
+   "2019-01-01",
+   "2019-12-31"
+  ],
+  [
+   "2020-02-01",
+   "2021-06-30"
+  ],
+  [
+   "2021-08-01",
+   "2022-12-31"
+  ],
+  [
+   "2023-02-01",
+   "2023-12-31"
+  ],
+  [
+   "2024-02-01",
+   "2024-12-31"
+  ]
+ ],
+ "rebal": 5,
+ "q": 0.2,
+ "cost_bp": 8.0,
+ "weights": [
+  {
+   "name": "Volume — Up/Down volume ratio",
+   "cat": "19技术",
+   "w": 0.15882
+  },
+  {
+   "name": "VP — Turnover stability (60D)",
+   "cat": "量价",
+   "w": 0.15662
+  },
+  {
+   "name": "CS — Size factor (cap percentile)",
+   "cat": "横截面",
+   "w": 0.13832
+  },
+  {
+   "name": "CS — Sector momentum (20D)",
+   "cat": "横截面",
+   "w": 0.10605
+  },
+  {
+   "name": "VP — Amihud illiquidity (20D)",
+   "cat": "量价",
+   "w": 0.09953
+  },
+  {
+   "name": "CS — Style rotation momentum",
+   "cat": "横截面",
+   "w": 0.09206
+  },
+  {
+   "name": "VP — Volume surge (20D)",
+   "cat": "量价",
+   "w": 0.09141
+  },
+  {
+   "name": "Trend — MA20/60 cross regime",
+   "cat": "19技术",
+   "w": 0.05459
+  },
+  {
+   "name": "Momentum — MACD (12/26/9)",
+   "cat": "19技术",
+   "w": 0.04704
+  },
+  {
+   "name": "Momentum — RSI 14 (mean-rev)",
+   "cat": "19技术",
+   "w": 0.02092
+  },
+  {
+   "name": "Momentum — Stochastic (14,3)",
+   "cat": "19技术",
+   "w": 0.0144
+  },
+  {
+   "name": "Rel. strength vs HSTECH (20D)",
+   "cat": "19技术",
+   "w": 0.00747
+  },
+  {
+   "name": "Momentum — Williams %R (14)",
+   "cat": "19技术",
+   "w": 0.00627
+  },
+  {
+   "name": "CS — Cross-sectional momentum rank",
+   "cat": "横截面",
+   "w": 0.00421
+  },
+  {
+   "name": "Trend — MA structure (multi-MA)",
+   "cat": "19技术",
+   "w": 0.00228
+  },
+  {
+   "name": "Trend — ADX/DMI (14)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Mean-rev — Bollinger %B (20,2)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Breakout — Keltner (20,2ATR)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Breakout — Donchian 20D",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Volume — OBV trend",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Volume — MFI (14)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — RSI 14 (trend-regime)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Vol regime — ATR squeeze breakout",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Trend — Ichimoku (9/26/52)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Trend — Aroon (25)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — CCI (20)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "VP — Price-volume divergence (20D)",
+   "cat": "量价",
+   "w": 0.0
+  },
+  {
+   "name": "VP — Close location value (20D)",
+   "cat": "量价",
+   "w": 0.0
+  },
+  {
+   "name": "CS — Style rotation volatility",
+   "cat": "横截面",
+   "w": 0.0
+  }
+ ],
+ "cat_sum": {
+  "19技术": 0.3118,
+  "横截面": 0.3406,
+  "量价": 0.3476
+ },
+ "baseline": {
+  "sharpe": 0.06735599279438163,
+  "ic": -0.01664335680190026
+ },
+ "train_result": {
+  "sharpe": 1.0114072704798411,
+  "ic": -0.028467123380354984,
+  "ann": 0.3877406120300293,
+  "mdd": -0.15272361040115356,
+  "turnover": 0.7773713605809679
+ },
+ "fold_detail": {
+  "folds": [
+   -0.923,
+   1.302,
+   0.746,
+   1.107,
+   1.604
+  ],
+  "mean": 0.7672244204663605,
+  "std": 0.8900189839805756
+ },
+ "oos_result": {
+  "sharpe": 0.18133362562993569,
+  "ic": -0.04429878823702308,
+  "ann": -0.6432607769966125,
+  "mdd": -0.9342904090881348
+ },
+ "note": "港股通全部样本训练(GICS分类已修正,排除ETF),生产口径充分优化;目标含样本内Sharpe+IC+折稳健;2025→样本外仅参考,提示过拟合风险。"
+}

@@ -58,23 +58,6 @@
     return (v === null || v === undefined || isNaN(v)) ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(d) + "%"; };
   var cls = function (v) { return (v === null || v === undefined || isNaN(v)) ? "flat" : v > 0 ? "up" : v < 0 ? "down" : "flat"; };
 
-  // ------------------------------------------------------------------ examples
-  var EXAMPLES = [
-    ["0700", "腾讯控股"], ["0981", "中芯国际"], ["1347", "华虹宏力"],
-    ["0992", "联想集团"], ["1888", "建滔积层板"], ["1810", "小米集团"],
-    ["9988", "阿里巴巴"], ["3690", "美团"], ["1211", "比亚迪"],
-    ["6869", "长飞光纤"], ["0522", "ASMPT"], ["2382", "舜宇光学"]
-  ];
-
-  function renderChips() {
-    $("chips").innerHTML = EXAMPLES.map(function (e) {
-      return '<div class="chip" data-code="' + e[0] + '"><b>' + e[0] + '</b> ' + e[1] + "</div>";
-    }).join("");
-    Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (c) {
-      c.onclick = function () { $("manual").value = c.dataset.code; run(); };
-    });
-  }
-
   // -------------------------------------------------------------------- status
   function setErr(m) { $("err").textContent = m || ""; }
   function setOk(m) { $("okmsg").textContent = m || ""; }
@@ -1041,17 +1024,13 @@
     }, 180);
   });
 
-  renderChips();
   restoreState();
   wireOverview();
 
-  // deep link: ?c=0700；首次打开（无深链且横截面为空）默认加载 0700
+  // 不再预置任何推荐/默认代码：仅在显式 deep link (?c=代码) 时才加载
   var m = location.search.match(/[?&]c=([^&]+)/);
   if (m) {
     $("manual").value = decodeURIComponent(m[1]);
-    setTimeout(run, 60);
-  } else if (!restored) {
-    $("manual").value = "0700";
     setTimeout(run, 60);
   }
 })();

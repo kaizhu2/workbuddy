@@ -28,3 +28,8 @@ ETF/build/raw.json
 ETF/build/dashboard.json
 ETF/build/feeder_raw.json
 ETF/build/feeder_raw/
+
+# 科学模型原始中间数据（本地生成，不入库）
+technical/panel/flow_raw*.json
+technical/panel/fundamental_raw.json
+technical/shot_*.png

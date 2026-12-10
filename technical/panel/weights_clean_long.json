@@ -1,0 +1,203 @@
+{
+ "generated": "2026-12-10 10:36",
+ "n_stocks": 995,
+ "n_factors": 29,
+ "train": [
+  "2019-01-01",
+  "2024-12-31"
+ ],
+ "oos": [
+  "2025-01-01",
+  "2026-12-31"
+ ],
+ "rebal": 5,
+ "q": 0.2,
+ "cost_bp": 8.0,
+ "objective": "最大化样本内 Sharpe（纯多头）",
+ "data": "FWD_h5（拆股修复 + 横截面 0.5%/99.5% winsorize）+ 可投资域（收盘价≥1 港元、20 日均额≥500 万港元、当日有成交）",
+ "weights": [
+  {
+   "name": "CS — Style rotation momentum",
+   "cat": "横截面",
+   "w": 0.15998
+  },
+  {
+   "name": "VP — Price-volume divergence (20D)",
+   "cat": "量价",
+   "w": 0.15663
+  },
+  {
+   "name": "Trend — Aroon (25)",
+   "cat": "19技术",
+   "w": 0.1412
+  },
+  {
+   "name": "CS — Sector momentum (20D)",
+   "cat": "横截面",
+   "w": 0.14056
+  },
+  {
+   "name": "Trend — MA20/60 cross regime",
+   "cat": "19技术",
+   "w": 0.10845
+  },
+  {
+   "name": "VP — Turnover stability (60D)",
+   "cat": "量价",
+   "w": 0.09373
+  },
+  {
+   "name": "VP — Volume surge (20D)",
+   "cat": "量价",
+   "w": 0.08137
+  },
+  {
+   "name": "Trend — Ichimoku (9/26/52)",
+   "cat": "19技术",
+   "w": 0.03631
+  },
+  {
+   "name": "Volume — MFI (14)",
+   "cat": "19技术",
+   "w": 0.02438
+  },
+  {
+   "name": "Trend — ADX/DMI (14)",
+   "cat": "19技术",
+   "w": 0.02176
+  },
+  {
+   "name": "VP — Close location value (20D)",
+   "cat": "量价",
+   "w": 0.01785
+  },
+  {
+   "name": "Breakout — Keltner (20,2ATR)",
+   "cat": "19技术",
+   "w": 0.00782
+  },
+  {
+   "name": "Momentum — RSI 14 (mean-rev)",
+   "cat": "19技术",
+   "w": 0.00717
+  },
+  {
+   "name": "Vol regime — ATR squeeze breakout",
+   "cat": "19技术",
+   "w": 0.00277
+  },
+  {
+   "name": "Trend — MA structure (multi-MA)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — MACD (12/26/9)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Mean-rev — Bollinger %B (20,2)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Breakout — Donchian 20D",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Volume — OBV trend",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — RSI 14 (trend-regime)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — Stochastic (14,3)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — Williams %R (14)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Momentum — CCI (20)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Rel. strength vs HSTECH (20D)",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "Volume — Up/Down volume ratio",
+   "cat": "19技术",
+   "w": 0.0
+  },
+  {
+   "name": "VP — Amihud illiquidity (20D)",
+   "cat": "量价",
+   "w": 0.0
+  },
+  {
+   "name": "CS — Size factor (cap percentile)",
+   "cat": "横截面",
+   "w": 0.0
+  },
+  {
+   "name": "CS — Style rotation volatility",
+   "cat": "横截面",
+   "w": 0.0
+  },
+  {
+   "name": "CS — Cross-sectional momentum rank",
+   "cat": "横截面",
+   "w": 0.0
+  }
+ ],
+ "cat_sum": {
+  "19技术": 0.3499,
+  "横截面": 0.3005,
+  "量价": 0.3496
+ },
+ "baseline": {
+  "sharpe": 0.04088086735236368,
+  "ic": -0.012635521258013017,
+  "ann": -0.030682978976408593,
+  "mdd": -0.6314343213642528
+ },
+ "train_result": {
+  "sharpe": 0.40772466238505317,
+  "ic": 0.0024696569345930386,
+  "ann": 0.07718598022445122,
+  "mdd": -0.45410948891967673,
+  "turnover": 0.3714240110970947,
+  "n": 295
+ },
+ "oos_result": {
+  "sharpe": 0.20375928191420917,
+  "ic": -0.0019126969117541689,
+  "ann": 0.020724330183011563,
+  "mdd": -0.361658252465928,
+  "turnover": 0.37706275922625476,
+  "n": 95
+ },
+ "note": "样本内 Sharpe 最大化；样本外仅报告不参与优化。",
+ "fold_detail": {
+  "folds": [
+   0.894,
+   1.651,
+   -0.384,
+   -1.435,
+   0.622
+  ],
+  "mean": 0.27
+ }
+}

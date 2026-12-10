@@ -11,10 +11,16 @@
  *   - 多空实盘(LS)：评分>+0.10 做多、<−0.10 做空（多空两组各 50% 资金、组内等权）、
  *     其间平仓。
  *   - 成本：单边 8bp，按换手权重计提；先平后开。
- *   - 只记实盘、不含历史回填：开账日 = 评分快照倒数第 3 个交易日（首批建仓），
- *     之后每个交易日按前一收盘信号更新。
+ *   - 只记实盘、不含历史回填：开账日 = 固定锚点 START_DATE（首次上线日），
+ *     之后每个交易日按前一收盘信号更新。开账日一旦确定不再随运行日滚动。
  *
- * 用法：node technical/tools/build_ledger.js   （CI 每天开盘前随 scores.json 一起重建）
+ * 累积口径（关键）：信号对任意历史日都是确定性的（v2 真实序列 + 快照后合成），
+ *   因此每次重建都从固定开账日 START_DATE 重放到最新交易日：已记账的历史日
+ *   数值稳定不变，新交易日自然追加，净值曲线逐日增长。绝不能用"最近 N 天"
+ *   作为窗口——那会让台账每天重置、累计收益永远只是最近两天的收益。
+ *
+ * 用法：node technical/tools/build_ledger.js   （CI 每天收盘后随 scores.json 一起重建）
+ *   可用环境变量 LEDGER_START=YYYY-MM-DD 覆盖开账锚点（仅模型换口径时手工调整）。
  * ==========================================================================*/
 "use strict";
 const path = require("path");
@@ -29,6 +35,9 @@ const E = global.LiveEngine || global.window.LiveEngine;
 const A = global.window.LiveAnalyze;
 
 const OUT = path.join(DIR, "ledger.json");
+// 固定开账锚点：台账首次上线日。重建时从这里累积重放，不随运行日滚动。
+// 只有模型口径整体更换时才需要手工覆盖（LEDGER_START=YYYY-MM-DD）。
+const START_DATE = process.env.LEDGER_START || "2026-12-02";
 const V2 = JSON.parse(fs.readFileSync(path.join(DIR, "panel", "v2_series.json"), "utf8"));
 const PATCH = JSON.parse(fs.readFileSync(path.join(DIR, "panel", "scores_v2_patch.json"), "utf8")).patch;
 const SCORES = fs.existsSync(path.join(DIR, "scores.json"))
@@ -224,6 +233,9 @@ function simulate(acct, dates) {
       const want = dirOf(sig);
       const px = p.avg[d];
       const cur = held[cd];
+      // 当日无成交均价（停牌/无数据）：无法执行任何买卖，原仓顺延。
+      // 必须在 want===0 的平仓分支之前判断，否则 px.toFixed 会因缺价崩溃。
+      if (!NUM(px)) { if (cur) { newHeld[cd] = cur; nLo += cur.dir === 1 ? 1 : 0; nSh += cur.dir === -1 ? 1 : 0; } continue; }
       if (want === 0) {
         if (cur) {
           trades.push({ a: acct, c: cd, n: NAMES[cd] || cd, dir: cur.dir === 1 ? "多" : "空",
@@ -233,7 +245,6 @@ function simulate(acct, dates) {
         }
         continue;
       }
-      if (!NUM(px)) { if (cur) { newHeld[cd] = cur; nLo += cur.dir === 1 ? 1 : 0; nSh += cur.dir === -1 ? 1 : 0; } continue; }              // 缺价: 保留原仓
       if (cur && cur.dir === want) { newHeld[cd] = cur; nLo += want === 1 ? 1 : 0; nSh += want === -1 ? 1 : 0; continue; }   // 持续在场
       if (cur && cur.dir !== want) {
         trades.push({ a: acct, c: cd, n: NAMES[cd] || cd, dir: cur.dir === 1 ? "多" : "空",
@@ -261,14 +272,16 @@ function simulate(acct, dates) {
   return { nav, rets, trades, held };
 }
 
+const MIN_DAYS_FOR_RATE = 60;   // 少于该交易日数时，年化/Sharpe 样本不足，不输出误导性数值
 function statsOf(nav, rets, trades, held) {
   const cum = (nav[nav.length - 1].v - 1) * 100;
   const days = rets.length;
   const years = days / 244;
-  const ann = years > 0 && nav[0].v > 0 ? (Math.pow(nav[nav.length - 1].v, 1 / years) - 1) * 100 : null;
+  const enough = days >= MIN_DAYS_FOR_RATE;
+  const ann = enough && nav[0].v > 0 ? (Math.pow(nav[nav.length - 1].v, 1 / years) - 1) * 100 : null;
   const mean = rets.reduce((a, b) => a + b, 0) / Math.max(1, rets.length);
   const sd = rets.length > 1 ? Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / (rets.length - 1)) : null;
-  const sharpe = sd ? mean / sd * Math.sqrt(244) : null;
+  const sharpe = enough && sd ? mean / sd * Math.sqrt(244) : null;
   let peak = -1, mdd = 0;
   for (const x of nav) { peak = Math.max(peak, x.v); if (peak > 0) mdd = Math.max(mdd, (peak - x.v) / peak); }
   const closed = trades.length;
@@ -335,10 +348,13 @@ function statsOf(nav, rets, trades, held) {
 
   const bdates = benchDf.index;
   const M = masterDates(bdates);
-  // 开账: 首个信号日 = 倒数第 3 个可用交易日
-  const startIdx = M.length - 3;
-  const win = M.slice(Math.max(0, startIdx));
-  console.log(`ledger window: ${win[0]} → ${win[win.length - 1]} (${win.length} days)`);
+  // 开账日 = 固定锚点，定位到主日历；若锚点早于可用数据则取首个可用交易日。
+  // 每次重建从开账日累积重放到最新交易日，历史净值稳定、新交易日追加。
+  const anchorIdx = M.indexOf(START_DATE);
+  const startIdx = anchorIdx >= 0 ? anchorIdx : 0;
+  const win = M.slice(startIdx);
+  if (win.length < 2) throw new Error("台账窗口不足 2 个交易日，无法计算收益");
+  console.log(`ledger window (fixed anchor ${START_DATE}): ${win[0]} → ${win[win.length - 1]} (${win.length} days)`);
 
   const lo = simulate("LO", win);
   const ls = simulate("LS", win);

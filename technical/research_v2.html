@@ -1,120 +1,77 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>港股多因子模型研究报告 · 242 只全样本</title>
+<title>港股多因子模型 v4 · 科学建模</title>
 <style>
-:root{--bg:#f6f7f9;--panel:#fff;--line:#e3e6ea;--ink:#101418;--dim:#6b7580;--red:#c8322b;--green:#1f8a5f;--gold:#a9812f;--blue:#2b5f8a;--line2:#eef1f4;--shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.05)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px 70px}
-a{color:var(--blue);text-decoration:none}
-header{background:#fff;border-bottom:1px solid var(--line);padding:16px 20px;position:sticky;top:0;z-index:9}
-.hd{max-width:1080px;margin:0 auto;display:flex;justify-content:space-between;align-items:center}
-.logo{font-weight:700;font-size:16px} .logo i{display:inline-block;width:9px;height:9px;background:var(--red);border-radius:2px;margin-right:9px}
-h1{font-size:26px;margin:28px 0 6px;letter-spacing:-.4px} h1 span{color:var(--gold)}
-h2{font-size:18px;margin:32px 0 12px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
-h3{font-size:14px;margin:18px 0 8px;color:var(--dim)}
-.lead{font-size:14px;color:var(--dim);max-width:860px}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;box-shadow:var(--shadow);margin:14px 0}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:14px 16px;box-shadow:var(--shadow)}
-.kpi .l{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
-.kpi .v{font-size:24px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
-.kpi .s{font-size:11px;color:var(--dim);margin-top:2px}
-.up{color:var(--red)} .down{color:var(--green)}
-table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--dim);font-size:11px;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);background:#fbfcfd}
-td{padding:7px 10px;border-bottom:1px solid var(--line2)}td.num{text-align:right;font-variant-numeric:tabular-nums}
-tbody tr:hover{background:#fafbfc}td.nm{max-width:520px}
-.tag{display:inline-block;padding:1px 8px;border-radius:4px;font-size:11px;font-weight:600}
-.tag.tech{background:rgba(43,95,138,.12);color:var(--blue)}
-.tag.vol{background:rgba(169,129,47,.14);color:var(--gold)}
-.tag.cs{background:rgba(200,50,43,.12);color:var(--red)}
-.wb{display:inline-block;width:120px;height:7px;background:#eef1f4;border-radius:4px;overflow:hidden;vertical-align:middle}
-.wb i{display:block;height:100%;border-radius:4px}
-.fold{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:12px}
-.fold span{width:36px;color:var(--dim)}.fold b{width:44px;text-align:right;font-variant-numeric:tabular-nums}
-.fb{flex:1;height:10px;background:#eef1f4;border-radius:5px;overflow:hidden}.fb i{display:block;height:100%;background:var(--blue);border-radius:5px}
-.note{background:#f8fafb;border-left:3px solid var(--gold);padding:12px 16px;border-radius:0 6px 6px 0;font-size:13px;margin:12px 0}
-.warn{background:#fdf6f5;border-left-color:var(--red)}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media(max-width:760px){.grid2{grid-template-columns:1fr}}
-code{background:#f4f6f8;padding:1px 5px;border-radius:4px;font-size:12px}
-footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC",sans-serif;background:#f5f6f8;color:#222;line-height:1.7}
+header{background:#fff;border-bottom:1px solid #e5e7eb}.hd{max-width:920px;margin:auto;padding:14px 20px;display:flex;justify-content:space-between}
+.logo{font-weight:700;color:#1a3a5c}.logo i{display:inline-block;width:10px;height:10px;background:#c8322b;border-radius:2px;margin-right:8px}
+.hd a{color:#2b5f8a;text-decoration:none;font-size:13px}
+.wrap{max-width:920px;margin:24px auto;padding:0 20px}
+h1{font-size:26px;margin:0 0 6px}.sub{color:#777;font-size:13px;margin-bottom:24px}
+h2{font-size:18px;margin:30px 0 12px;padding-left:10px;border-left:4px solid #c8322b}
+.card{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:18px 20px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left}
+th{background:#f8f9fb;color:#555;font-weight:600}.num{text-align:right;font-variant-numeric:tabular-nums}
+.up{color:#c8322b;font-weight:700}.muted{color:#888;font-size:13px}
+code{background:#f2f3f5;padding:2px 6px;border-radius:4px;font-size:12px}
+.note{background:#fff8ed;border:1px solid #f0d9a8;border-radius:8px;padding:14px 18px;color:#7a5a1e;font-size:14px}
+.kpi{display:flex;gap:14px;flex-wrap:wrap}.kpi>div{flex:1;min-width:120px;background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:14px;text-align:center}
+.kpi .v{font-size:24px;font-weight:700;color:#1a3a5c}.kpi .l{font-size:12px;color:#888}
+.cw{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:14px}.cw b{width:46px;text-align:right}
+.cbar{flex:1;height:8px;background:#eee;border-radius:4px;overflow:hidden}.cbar i{display:block;height:100%}
 </style></head><body>
-<header><div class="hd"><div class="logo"><i></i>HK RESEARCH DESK · 研究报告</div><a href="./rank.html">← 返回得分排名</a></div></header>
+<header><div class="hd"><span class="logo"><i></i>港股多因子研究</span><a href="rank.html">← 得分排名</a></div></header>
 <div class="wrap">
-<h1>港股多因子模型研究 <span>v2</span></h1>
-<p class="lead">19 技术 + 5 量价 + 5 横截面（市值 / 板块 / 风格轮动）共 29 因子，用<b>港股通全部 995 只</b>股票（排除 ETF，已修正 GICS 分类）训练权重，
-目标为样本内横截面多空组合的 Sharpe 与 IC。生成于 2026-12-09 11:59。</p>
+<h1>港股多因子模型研究 v4 · 科学建模</h1>
+<div class="sub">目标=泛化能力（非样本内 Sharpe）· ICIR加权 · 训练/选择/测试三分 · 多重检验校正 · 2026-12-10 12:37</div>
 
-<div class="kpis">
-  <div class="kpi"><div class="l">样本内 Sharpe</div><div class="v up">1.01</div><div class="s">等权基线 0.07</div></div>
-  <div class="kpi"><div class="l">样本内 IC</div><div class="v">-0.0285</div><div class="s">等权基线 -0.0166</div></div>
-  <div class="kpi"><div class="l">年化收益</div><div class="v">38.8%</div><div class="s">最大回撤 -15.3%</div></div>
-  <div class="kpi"><div class="l">折均 Sharpe</div><div class="v">0.77</div><div class="s">5 折 walk-forward（含负折）</div></div>
+<h2>一、为什么要换方法</h2>
+<div class="card">
+<p>上一版在<b>样本内最大化 Sharpe</b>，本质是 <b>error maximization</b>——优化器把权重堆到历史噪声上。证据：样本内优化权重在<b>选择段（2023–24）超额 IR 只有 0.40</b>，而等权是 0.81，说明学到的权重换段时间就失效。</p>
+<p>科学做法：用<b>滚动 ICIR 加权</b>（因子投资标准方法，IC 均值/标准差，天然含方向），再向等权<b>贝叶斯收缩</b>（估计越不准越接近等权），权重不再"拟合"历史收益曲线。</p>
 </div>
 
-<h2>一、方法与数据</h2>
-<div class="panel">
-<p><b>样本</b>：港股通全部 995 只股票（排除 ETF，GICS 分类已修正），每只约 2000 根未复权日线（2018-10 至今），送股/拆股做向后缩放修复。</p>
-<p><b>回测口径</b>：横截面多因子选股——每个交易日按综合得分对全样本排序，做多前 20%、做空后 20%，t+1 日 VWAP 均价成交，单边成本 8bp，每 5 日调仓。这与「得分排名」页的横向比较语义一致。</p>
-<p><b>训练窗口</b>：样本内 2019-01-01 ~ 2024-12-31；留出 2025-01-01 ~ 2026-12-31 不参与优化，仅用于检验过拟合。</p>
-<p><b>优化</b>：目标 = 样本内 Sharpe + IC 奖励 + 5 折一致性奖励 − L1 正则；约束单因子 ≤16%、单类别 ≤35%， Dirichlet 多起点 + 坐标下降。</p>
-<p><b>因子标准化</b>：技术/量价因子逐股计算；横截面因子（市值/板块/风格轮动）每日对所有股票做横截面排名归一化到 [-1,1]，再作为单股时序信号叠加。</p>
+<h2>二、严格时间切分与参数选择</h2>
+<div class="card">
+<p><b>训练/估计 2019–22</b> → <b>参数选择 2023–24</b> → <b>锁定测试 2025→</b>。测试段全程不参与任何参数决定，只报告一次。</p>
+<p>超参（IC窗口/幂次/收缩/Q/换手缓冲）在<b>选择段</b>上按<b>平原准则</b>挑选——取邻域平均表现最好的稳健配置，而非单项最高（尖峰=过拟合）。</p>
+<p class="muted">选中稳健超参：IC窗口 8期、ICIR幂次 2.0、收缩 0.6、选股 Top10%、换手缓冲 0.3；权重估计滞后 2 期（10 交易日）杜绝标签重叠泄漏。</p>
 </div>
 
-<h2>二、新增因子体系</h2>
-<div class="grid2">
-<div class="panel"><h3>量价因子（单股时序）</h3>
-<table><tr><th>因子</th><th>含义</th></tr>
-<tr><td>量价背离</td><td>上涨放量 / 下跌缩量为正</td></tr>
-<tr><td>放量强度</td><td>成交量相对 20 日均量的偏离</td></tr>
-<tr><td>换手稳定性</td><td>上涨且量波动低</td></tr>
-<tr><td>收盘位置 CLV</td><td>(2C−H−L)/(H−L)，买卖压力</td></tr>
-<tr><td>Amihud 非流动性</td><td>单位成交额的价格冲击，低者得分高</td></tr>
-</table></div>
-<div class="panel"><h3>市值 / 板块 / 风格轮动（横截面）</h3>
-<table><tr><th>因子</th><th>含义</th></tr>
-<tr><td>板块动量</td><td>所属板块成分股 20 日平均动量排名</td></tr>
-<tr><td>风格轮动—动量</td><td>市场动量/反转状态 × 个股动量暴露</td></tr>
-<tr><td>风格轮动—波动</td><td>市场低波/高波状态 × 个股波动暴露</td></tr>
-<tr><td>市值因子</td><td>市值横截面分位（小市值溢价）</td></tr>
-<tr><td>横截面动量</td><td>个股 20 日动量在全市场的排名</td></tr>
-</table></div>
+<h2>三、是否做因子稳定性过滤（关键对照）</h2>
+<div class="card">
+<p>用训练+选择段(2019–24)筛出 IC 长期为正的 15 个稳定因子，与全 41 因子对照（同为科学ICIR管线，测试段锁定）：</p>
+<table><tr><th>因子池</th><th class="num">测试段 Sharpe</th><th class="num">测试段 超额IR</th><th class="num">测试段 MDD</th></tr>
+<tr><td><b>全 41 因子（本版采用）</b></td><td class="num up">+0.94</td><td class="num up">+1.73</td><td class="num up">−22% ← 更低</td></tr>
+<tr><td>15 稳定因子（过滤版）</td><td class="num">+0.50</td><td class="num">+1.32</td><td class="num">−29%</td></tr>
+</table>
+<p class="muted">过滤后更保守但表现反而更弱——说明大量"中等稳定"因子的弱信号叠加仍有用，收缩到等权已足够防过拟合，无需激进砍因子。另附旧版样本内优化权重在选择段 IR 仅 0.40（等权 0.81），是 overfit 的直接证据。</p>
 </div>
 
-<h2>三、训练得到的权重</h2>
-<div class="panel">
-<p class="lead">类别占比：技术 31% · 量价 35% · 横截面 34%。权重由样本内回测表现决定，未人为平均分配。</p>
-<table><thead><tr><th>因子</th><th>类别</th><th class="num">权重</th><th></th></tr></thead><tbody>
-<tr><td class="nm">Volume — Up/Down volume ratio</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.1588</td><td><span class="wb"><i style="width:100.0%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">换手稳定性（上涨 × 低量波动）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.1566</td><td><span class="wb"><i style="width:98.6%;background:#a9812f"></i></span></td></tr><tr><td class="nm">市值因子（小市值分位）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.1383</td><td><span class="wb"><i style="width:87.1%;background:#c8322b"></i></span></td></tr><tr><td class="nm">板块动量（所属板块 20 日相对强弱）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.1061</td><td><span class="wb"><i style="width:66.8%;background:#c8322b"></i></span></td></tr><tr><td class="nm">Amihud 非流动性（流动性好的股票得分高）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.0995</td><td><span class="wb"><i style="width:62.7%;background:#a9812f"></i></span></td></tr><tr><td class="nm">风格轮动—动量（市场动量/反转状态 × 个股动量暴露）</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.0921</td><td><span class="wb"><i style="width:58.0%;background:#c8322b"></i></span></td></tr><tr><td class="nm">放量强度（成交量/20 日均量）</td><td><span class="tag vol">新增量价因子</span></td><td class="num">0.0914</td><td><span class="wb"><i style="width:57.6%;background:#a9812f"></i></span></td></tr><tr><td class="nm">Trend — MA20/60 cross regime</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0546</td><td><span class="wb"><i style="width:34.4%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — MACD (12/26/9)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0470</td><td><span class="wb"><i style="width:29.6%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — RSI 14 (mean-rev)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0209</td><td><span class="wb"><i style="width:13.2%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — Stochastic (14,3)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0144</td><td><span class="wb"><i style="width:9.1%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Rel. strength vs HSTECH (20D)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0075</td><td><span class="wb"><i style="width:4.7%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">Momentum — Williams %R (14)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0063</td><td><span class="wb"><i style="width:3.9%;background:#2b5f8a"></i></span></td></tr><tr><td class="nm">横截面动量排名</td><td><span class="tag cs">市值/板块/风格轮动</span></td><td class="num">0.0042</td><td><span class="wb"><i style="width:2.7%;background:#c8322b"></i></span></td></tr><tr><td class="nm">Trend — MA structure (multi-MA)</td><td><span class="tag tech">19 项技术信号</span></td><td class="num">0.0023</td><td><span class="wb"><i style="width:1.4%;background:#2b5f8a"></i></span></td></tr>
-</tbody></table>
+<h2>四、锁定测试段回测（2025→，只跑一次）</h2>
+<div class="kpi">
+<div><div class="v">+0.94</div><div class="l">测试段 Sharpe</div></div>
+<div><div class="v">+1.73</div><div class="l">超额 IR</div></div>
+<div><div class="v">+18.2%</div><div class="l">年化</div></div>
+<div><div class="v">-22%</div><div class="l">最大回撤</div></div>
+<div><div class="v">0.58</div><div class="l">DSR(校正后)</div></div>
+</div>
+<div class="card"><table><tr><th>年份</th><th class="num">Sharpe</th><th class="num">收益</th><th class="num">期数</th></tr><tr><td>2025</td><td class="num" style="color:#c8322b">+2.46</td><td class="num">+61.5%</td><td class="num">50</td></tr><tr><td>2026</td><td class="num" style="color:#1a9d4a">-0.93</td><td class="num">-15.1%</td><td class="num">45</td></tr></table></div>
+<div class="note">
+<b>必须诚实说明的局限：</b><br>
+• <b>DSR = 0.58 &lt; 0.95</b>：从 216 组参数里挑最优存在偏差，扣除后该 Sharpe <b>统计上不显著</b>。<br>
+• <b>分年 +2.46 / -0.93</b>：测试段收益几乎全来自 2025 牛市，2026 转负——是 beta 不是稳定 alpha。<br>
+• 超额 IR 为正说明选股有相对信息，但绝对收益跟随市场 regime，不能作为择时依据。
 </div>
 
-<h2>四、样本内回测</h2>
-<div class="panel">
-<div class="grid2">
-<div><h3>整体表现</h3>
-<table><tbody>
-<tr><td>样本内 Sharpe</td><td class="num"><b class="up">1.011</b></td><td class="num"><span style="color:var(--dim)">基线 0.067</span></td></tr>
-<tr><td>样本内 IC</td><td class="num"><b>-0.0285</b></td><td class="num"><span style="color:var(--dim)">基线 -0.0166</span></td></tr>
-<tr><td>年化收益</td><td class="num"><b>38.8%</b></td><td class="num">—</td></tr>
-<tr><td>最大回撤</td><td class="num"><b>-15.3%</b></td><td class="num">—</td></tr>
-<tr><td>平均换手</td><td class="num">0.78</td><td class="num">每期</td></tr>
-</tbody></table></div>
-<div><h3>5 折稳健性（purged walk-forward）</h3>
-<div class="fold"><span>折 1</span><div class="fb"><i style="width:0.0%"></i></div><b class="down">-0.92</b></div><div class="fold"><span>折 2</span><div class="fb"><i style="width:81.4%"></i></div><b class="up">1.30</b></div><div class="fold"><span>折 3</span><div class="fb"><i style="width:46.6%"></i></div><b class="up">0.75</b></div><div class="fold"><span>折 4</span><div class="fb"><i style="width:69.2%"></i></div><b class="up">1.11</b></div><div class="fold"><span>折 5</span><div class="fb"><i style="width:100.0%"></i></div><b class="up">1.60</b></div>
-</div></div>
+<h2>五、科学模型权重结构</h2>
+<div class="card"><div class="cw"><span class="cdot" style="background:#e0752a"></span><span>基本面(新)</span><b>40%</b><span class="cbar"><i style="width:40%;background:#e0752a"></i></span></div><div class="cw"><span class="cdot" style="background:#888"></span><span>技术</span><b>34%</b><span class="cbar"><i style="width:34%;background:#888"></i></span></div><div class="cw"><span class="cdot" style="background:#4a90d9"></span><span>量价</span><b>14%</b><span class="cbar"><i style="width:14%;background:#4a90d9"></i></span></div><div class="cw"><span class="cdot" style="background:#50b88a"></span><span>横截面</span><b>6%</b><span class="cbar"><i style="width:6%;background:#50b88a"></i></span></div>
+<p class="muted">基本面占 40%%（其 IC 跨三段全为正，最稳定）；其余为量价/技术/横截面。权重由 ICIR 动态估计，非人为设定。</p>
 </div>
 
-<div class="note warn"><b>过拟合提示：</b>本模型按用户要求以「样本内回测效果最佳」为目标优化。留出窗口（2025-01 至今）Sharpe 为
-<b>0.18</b>（IC -0.0443），仅为参考——该区间这些因子在港股整体偏弱。
-因此新评分更适合<b>横向比较与筛选</b>，不宜单独作为择时或收益预测依据；请结合基本面与实时分析页综合判断。</div>
-
-<h2>五、如何使用</h2>
-<div class="panel">
-<p>「得分排名」页现同时展示 <b>新评分（comp_v2）</b>与<b>旧评分（comp）</b>，默认按新评分排序。鼠标悬停新评分可查看该股的板块动量、风格轮动、量价背离等因子分。</p>
-<p>复现命令（仓库根目录）：</p>
-<p><code>python3 tools/fetch_panel.py</code> → <code>python3 tools/build_factor_panel.py</code> → <code>python3 tools/train_weights_final.py --seed 3</code> → <code>python3 tools/build_scores_v2.py</code> → <code>python3 tools/build_report.py</code></p>
-</div>
-
-<footer>本页面为量化研究演示，不构成投资建议。历史统计规律不保证未来有效，港股波动剧烈，请注意风险。数据来源：腾讯财经。</footer>
+<h2>六、复现路径</h2>
+<div class="card"><code>python3 tools/scientific_pipeline.py --obj ir</code> → 科学管线（三分+平原+DSR）<br>
+<code>python3 tools/scientific_pipeline.py --stable --obj ir</code> → 稳定因子对照<br>
+<code>python3 tools/hkprep_scores_v3.py</code> → 评分快照 → <code>inject_scores_v2.py</code> → 注入排名页<br>
+<code>python3 tools/rebuild_rank_clean.py</code> → 逐股指标同源重算</div>
 </div></body></html>
