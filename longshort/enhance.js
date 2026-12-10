@@ -491,17 +491,37 @@
     var rs = rules(), hits = [];
     rs.forEach(function (r) {
       if (!r.on) return;
-      var n = 0, detail = "";
-      if (r.id === "z") { n = ALL_PAIRS.filter(function (p) { return Math.abs(p.z || 0) >= +r.val; }).length; detail = "条配对 |z| ≥ " + r.val; }
-      else if (r.id === "sichg") { n = (D.flow.stocks || []).filter(function (x) { return num(x.sichg) && x.sichg > +r.val; }).length; detail = "只个股淡仓 4 周变动 > " + r.val + "%"; }
-      else if (r.id === "adf") { n = ALL_PAIRS.filter(function (p) { return num(p.adf) && p.adf <= +r.val; }).length; detail = "条配对 ADF ≤ " + r.val; }
-      else if (r.id === "alpha") { n = ALL_PAIRS.filter(function (p) { return num(p.alpha) && p.alpha >= +r.val; }).length; detail = "条配对 alpha ≥ " + r.val; }
+      var n = 0, detail = "", items = [];
+      if (r.id === "z") {
+        var mz = ALL_PAIRS.filter(function (p) { return Math.abs(p.z || 0) >= +r.val; })
+          .sort(function (a, b) { return Math.abs(b.z || 0) - Math.abs(a.z || 0); });
+        n = mz.length; detail = "条配对 |z| ≥ " + r.val;
+        items = mz.map(function (p) { return { txt: p.long_code + "/" + p.short_code + "  z " + sgn(p.z, 2), q: p.long_code }; });
+      }
+      else if (r.id === "sichg") {
+        var ms = (D.flow.stocks || []).filter(function (x) { return num(x.sichg) && x.sichg > +r.val; })
+          .sort(function (a, b) { return b.sichg - a.sichg; });
+        n = ms.length; detail = "只个股淡仓 4 周变动 > " + r.val + "%";
+        items = ms.map(function (x) { return { txt: x.code + " " + (cn(x.code) || x.name) + "  " + sgn(x.sichg, 1) + "%", fq: x.code }; });
+      }
+      else if (r.id === "adf") {
+        var ma = ALL_PAIRS.filter(function (p) { return num(p.adf) && p.adf <= +r.val; })
+          .sort(function (a, b) { return a.adf - b.adf; });
+        n = ma.length; detail = "条配对 ADF ≤ " + r.val;
+        items = ma.map(function (p) { return { txt: p.long_code + "/" + p.short_code + "  ADF " + f2(p.adf, 2), q: p.long_code }; });
+      }
+      else if (r.id === "alpha") {
+        var mp = ALL_PAIRS.filter(function (p) { return num(p.alpha) && p.alpha >= +r.val; })
+          .sort(function (a, b) { return b.alpha - a.alpha; });
+        n = mp.length; detail = "条配对 alpha ≥ " + r.val;
+        items = mp.map(function (p) { return { txt: p.long_code + "/" + p.short_code + "  α " + sgn(p.alpha, 2), q: p.long_code }; });
+      }
       else if (r.id === "loss") {
         var st = D.pos.stats || {}, bad = [];
         ["LS", "LO"].forEach(function (k) { if (num(st[k] && st[k].cum) && st[k].cum * 100 <= +r.val) bad.push(k + " " + sgn(st[k].cum * 100, 2) + "%"); });
         n = bad.length; detail = bad.join("、") || "无";
       }
-      if (n > 0) hits.push({ r: r, n: n, detail: detail });
+      if (n > 0) hits.push({ r: r, n: n, detail: detail, items: items });
     });
     return hits;
   }
@@ -517,19 +537,41 @@
     var host = $("#en-panel"); if (!host) return;
     var rs = rules(), hits = evalRules(), hitMap = {};
     hits.forEach(function (h) { hitMap[h.r.id] = h; });
-    var html = "<h2>&#128276; 预警 / 规则引擎</h2><p class='sub'>阈值与开关保存在本机。命中规则在铃铛上以红点提示。</p>";
+    var html = "<h2>&#128276; 预警 / 规则引擎</h2><p class='sub'>阈值与开关保存在本机。命中规则在铃铛上以红点提示，命中的具体标的点击可直达查询。</p>";
     rs.forEach(function (r) {
       var h = hitMap[r.id];
+      var chips = "";
+      if (h && h.items && h.items.length) {
+        var MAXC = 10;
+        chips = "<div class='en-chips'>" +
+          h.items.slice(0, MAXC).map(function (it, i) {
+            return "<span class='en-chip' data-i='" + r.id + "-" + i + "'>" + esc(it.txt) + "</span>";
+          }).join("") +
+          (h.items.length > MAXC ? "<span class='en-chip more'>+" + (h.items.length - MAXC) + " 只，去「配对筛选」/「存量多空图谱」查看全部</span>" : "") +
+          "</div>";
+      }
       html += "<div class='en-rule " + (h ? "hit" : "") + "'>" +
         "<div class='top'><span class='t'>" + esc(r.t) + "</span>" +
         "<span class='cfg' style='margin:0'>" + r.unit + " <input type='number' step='0.1' value='" + r.val + "' data-rv='" + r.id + "' style='width:70px'>" +
         "<span class='sw " + (r.on ? "on" : "") + "' data-rsw='" + r.id + "'><i></i></span></span></div>" +
         "<div class='sub'>" + esc(r.desc) + "</div>" +
         (h ? "<div class='hitline'>&#128308; 触发：" + h.detail + "</div>" : "") +
+        chips +
         "</div>";
     });
-    html += "<div class='en-note'>规则基于当前已发布 data.js 静态计算，页面打开时求值一次；不随盘中数据实时刷新。要看最新结果请点「更新」后再刷新本面板。</div>";
+    html += "<div class='en-note'>规则基于当前已发布 data.js 静态计算，页面打开时求值一次；不随盘中数据实时刷新。要看最新结果请点「更新」后再刷新本面板。点击命中的标的：个股跳转「存量多空图谱」定位、配对跳转「多空推荐」查询。</div>";
     host.innerHTML = html;
+    /* 命中标的 chips：个股 → 象限图定位；配对 → 多空推荐查询 */
+    $$("#en-panel .en-chip[data-i]").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        var id = chip.getAttribute("data-i").split("-")[0];
+        var h = hitMap[id]; if (!h) return;
+        var i = +chip.getAttribute("data-i").split("-")[1];
+        var it = h.items[i]; if (!it) return;
+        closeDrawer();
+        location.hash = it.fq ? "#fq=" + it.fq : "#q=" + it.q;
+      });
+    });
     $$("[data-rv]").forEach(function (inp) {
       inp.addEventListener("change", function () {
         var rs2 = rules(); rs2.forEach(function (r) { if (r.id === inp.getAttribute("data-rv")) r.val = inp.value; });
@@ -633,9 +675,21 @@
       var h2 = hashGet();
       if (h2.fq && window.fqPick) {
         var x = (D.flow.stocks || []).filter(function (s) { return s.code === h2.fq; })[0];
-        if (x) { goTab("flow"); setTimeout(function () { window.fqPick(x); }, 100); }
+        if (x) {
+          goTab("flow");
+          setTimeout(function () {
+            var inp = $("#fq"); if (inp) inp.value = x.code;
+            window.fqPick(x);
+          }, 100);
+        }
       }
-      if (h2.q && window.render) { goTab("q"); setTimeout(function () { window.render(h2.q); }, 80); }
+      if (h2.q && window.render) {
+        goTab("q");
+        setTimeout(function () {
+          var inp = $("#q"); if (inp) inp.value = h2.q;
+          window.render(h2.q);
+        }, 80);
+      }
     });
   }
   function patchHash() {

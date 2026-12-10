@@ -72,6 +72,12 @@ table.en tr.dim{opacity:.45}
 @keyframes slideIn{from{transform:translateX(30px);opacity:.5}to{transform:none;opacity:1}}
 .en-drawer h2{margin:0 0 4px;font-size:17px}
 .en-rule{border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin:10px 0;background:#fff}
+.en-chips{display:flex;flex-wrap:wrap;gap:4px 6px;margin:8px 0 2px}
+.en-chip{display:inline-block;font-size:11px;line-height:1.5;font-variant-numeric:tabular-nums;
+  border:1px solid var(--line);border-radius:8px;padding:2px 8px;background:#fff;cursor:pointer;
+  color:var(--ink2);transition:.12s;white-space:nowrap}
+.en-chip:hover{background:#f2f6fb;border-color:#9fb4c8;color:var(--ink)}
+.en-chip.more{cursor:default;background:#f8fafb;color:var(--ink3)}
 .en-rule.hit{border-color:rgba(200,50,43,.5);background:rgba(200,50,43,.035)}
 .en-rule .top{display:flex;align-items:center;gap:8px}
 .en-rule .top .t{font-weight:600;font-size:13px;flex:1}
