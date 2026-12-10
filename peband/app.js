@@ -811,10 +811,39 @@ function rowMarkerData(rows, dateMap) {
         symbolOffset: [(i - (n - 1) / 2) * 13, 0],
         itemStyle: flat ? { color: '#b9c2cc', borderColor: '#fff', borderWidth: 1 }
                         : { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
+        rows: g.rows,   // 该三角对应的全部明细行，tooltip 悬停时直接取用
       });
     });
   });
   return out;
+}
+
+/**
+ * 悬停明细统一入口：精确命中该日期的三角组优先；
+ * 否则在 maxLagDays 天内找最近的三角组（日频主图一天只占约 1px，而三角宽 12px 且同日多条横向错开，
+ * 鼠标落在三角上时 axis 取到的类目可能与三角日期差几天——用最近组兜底，保证每个三角悬停都有明细）。
+ */
+function annGroupNear(annByDate, date, maxLagDays) {
+  if (!date) return null;
+  if (annByDate[date]) return { d: date, rows: annByDate[date], lag: 0 };
+  const t = +new Date(date);
+  if (!isFinite(t)) return null;
+  let best = null, bestLag = Infinity;
+  for (const d in annByDate) {
+    const lag = Math.abs(+new Date(d) - t) / 86400000;
+    if (lag < bestLag) { bestLag = lag; best = d; }
+  }
+  return best && bestLag <= maxLagDays ? { d: best, rows: annByDate[best], lag: Math.round(bestLag) } : null;
+}
+
+/** 悬停明细渲染（两图统一）：显示该三角组的逐条记录 */
+function annGroupTip(g) {
+  if (!g || !g.rows || !g.rows.length) return '';
+  let s = '';
+  if (g.lag > 0) s += `<span style="color:#9aa4ae">最近预期事件 ${g.d}</span><br/>`;
+  g.rows.slice(0, 10).forEach(r => { s += revisionRowTip(r) + '<br/>'; });
+  if (g.rows.length > 10) s += `<span class="muted">… 另有 ${g.rows.length - 10} 条，详见下表</span><br/>`;
+  return s;
 }
 
 /** 悬停明细：逐条记录一行，与表格行一一对应 */
@@ -885,11 +914,9 @@ function renderConsensusChart(rev) {
       formatter: pp => {
         const i = pp[0].dataIndex;
         let s = `<b>${dates[i]}</b><br/>${revFy(rev)} ${revName(rev)}: <b>${fmt(eps[i], 2)} ${revUnit(rev)}</b>`;
-        const list = annByDate[dates[i]];
-        if (list) {
-          list.slice(0, 10).forEach(r => { s += '<br/>' + revisionRowTip(r); });
-          if (list.length > 10) s += `<br/><span class="muted">… 另有 ${list.length - 10} 条，详见下表</span>`;
-        }
+        // 与主图统一：精确命中该预测点的三角组优先，否则取 ±14 天内最近一组（保证每个三角悬停都有明细）
+        const tip = annGroupTip(annGroupNear(annByDate, dates[i], 14));
+        if (tip) s += '<br/>' + tip;
         return s;
       },
     },
@@ -911,8 +938,9 @@ function renderConsensusChart(rev) {
         areaStyle: { color: 'rgba(122,95,168,.07)' },
       },
       {
+        // 与主图三角同构：可悬停高亮，明细走同一套 annGroupNear 逻辑；三角上不显示数字
         name: '修正 / 评级行动', type: 'scatter', data: markerData, z: 5,
-        tooltip: { show: false }, silent: true,
+        emphasis: { scale: 1.4 },
       },
     ],
   }, true);
@@ -1218,10 +1246,11 @@ function renderBandChart(isIndex, b) {
     const m = mapDay(r.date);
     if (m) (annByDate[m.d] || (annByDate[m.d] = [])).push(r);
   });
-  const annPoints = rowMarkerData(annRows, raw => {
+  // 三角用独立 scatter series（与一致预期图同构）：silent=false 让三角可悬停高亮，明细统一走 annGroupNear
+  const annScatter = rowMarkerData(annRows, raw => {
     const m = mapDay(raw);
     return m ? { x: m.d, y: price[m.idx] } : null;
-  }).map(p => ({ ...p, coord: p.value, symbolSize: 12 }));
+  });
 
   S.bandChart.setOption({
     animation: false,
@@ -1235,16 +1264,12 @@ function renderBandChart(isIndex, b) {
         const i = params[0].dataIndex;
         let s = `<b>${dates[i]}</b><br/>`;
         params.forEach(p => {
-          if (p.value == null || p.seriesName === '当前') return;
+          if (p.value == null || p.seriesName === '当前' || p.seriesName === '预期调整') return;
           if (p.seriesName === '股价') s += `${p.marker}股价: <b>${fmt(p.value)} ${curLabel}</b><br/>`;
           else s += `${p.marker}${p.seriesName}: <b>${fmtM(p.value)}${unit}</b><br/>`;
         });
-        // 三角本身不显示数字，但悬停要能看到该行的机构名称、评级、动作与目标价前→后明细
-        const ann = annByDate[dates[i]];
-        if (ann) {
-          ann.slice(0, 10).forEach(r => { s += revisionRowTip(r) + '<br/>'; });
-          if (ann.length > 10) s += `<span class="muted">… 另有 ${ann.length - 10} 条，详见下表</span><br/>`;
-        }
+        // 三角本身不显示数字，但悬停（含三角附近）统一用「精确日期优先 → 最近三角组兜底」显示机构/评级/目标价明细
+        s += annGroupTip(annGroupNear(annByDate, dates[i], 14));
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {
           const atLast = i === dates.length - 1;
@@ -1313,8 +1338,11 @@ function renderBandChart(isIndex, b) {
         name: '股价', type: 'line', symbol: 'none', smooth: true, yAxisIndex: 0, data: price, z: 4,
         lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 },
         areaStyle: isIndex ? undefined : { color: 'rgba(43,95,138,.05)' },
-        // 估值带主图只保留纯红绿三角方向标识，不显示任何数字/目标价文字（markPoint 默认 label 会显示数值）
-        markPoint: annPoints.length ? { data: annPoints, silent: true, label: { show: false } } : undefined,
+      },
+      {
+        // 红▲上调 / 绿▼下调 / 灰点维持：一条事件/行动 = 一个三角，与下方表格一一对应；三角上不显示数字
+        name: '预期调整', type: 'scatter', data: annScatter, yAxisIndex: 0, z: 7,
+        emphasis: { scale: 1.4 },
       },
       {
         name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,
