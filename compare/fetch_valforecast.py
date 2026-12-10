@@ -223,6 +223,12 @@ def main():
         a = valseries[c]
         print(f'      {c}: {len(a)} 点, {a[0]["date"]} ~ {a[-1]["date"]}')
 
+    # --val-only：只重算估值序列（纯本地），跳过 forecast 抓取。
+    # stockanalysis forecast 页常被 Cloudflare 403，且预测数据变动慢；价格重跑时
+    # 只需同步 valseries，无需重抓 forecast。workflow 与限流环境用此模式。
+    if '--val-only' in sys.argv:
+        print('>>> --val-only：跳过 forecast 抓取，保留现有 forecast-data.json')
+        return
     print('>>> 抓取未来2季度预测（stockanalysis forecast）...')
     codes = sorted(fin.keys())
     forecasts = {}
@@ -237,6 +243,10 @@ def main():
             code, fc = fut.result()
             forecasts[code] = fc
             print(f'   {code:12s} {len(fc)} 季: ' + ', '.join(f"{x['label']} EPS={x['eps']}" for x in fc))
+    # 若本次全部抓取失败（403 限流），保留旧 forecast-data.json，不要空覆盖
+    if not any(forecasts.values()) and os.path.exists('forecast-data.json'):
+        print('    ！forecast 全部抓取失败，保留现有 forecast-data.json')
+        return
     fd = {'generated': datetime.datetime.now().isoformat(timespec='seconds'),
           'source': 'stockanalysis.com forecast (quarterly estimates)',
           'stocks': forecasts}
