@@ -1127,7 +1127,7 @@ function renderBandLegend(isIndex, b) {
   const hasFr = !isIndex && S.fr && S.fr.actions && S.fr.actions.some(a => a.ptOld > 0 && a.ptNow > 0 && a.ptOld !== a.ptNow);
   const hasRev = !isIndex && S.rev && S.rev.events && S.rev.events.length;
   const markTxt = (S.frMark && (hasFr || hasRev))
-    ? ` <span title="实心 ▲ = 一致预期大幅变动事件或投行目标价调整（两类已合并标注，同一天只画一个）：红▲=上调、绿▼=下调。悬停可查看机构、评级、目标价变动明细">▲ 预期 / 目标价调整</span>`
+    ? ` <span title="红▲=上调、绿▼=下调：一致预期修正或投行评级行动，与下方表格逐条对应。仅作方向标识，具体目标价/机构明细见下方「一致预期修正」区块">▲ 预期调整</span>`
     : '';
   box.innerHTML = `
     <span><i style="background:#7950b8"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
@@ -1239,11 +1239,17 @@ function renderBandChart(isIndex, b) {
           if (p.seriesName === '股价') s += `${p.marker}股价: <b>${fmt(p.value)} ${curLabel}</b><br/>`;
           else s += `${p.marker}${p.seriesName}: <b>${fmtM(p.value)}${unit}</b><br/>`;
         });
-        // 逐条明细：与表格行一一对应的实心三角（红▲上调 / 绿▼下调 / 灰点维持）
+        // 主图三角只作方向标识（红▲上调 / 绿▼下调 / 灰点维持），不显示目标价/机构等明细；
+        // 逐条目标价明细见下方「一致预期修正」区块与事件表。
         const ann = annByDate[dates[i]];
-        if (ann) {
-          ann.slice(0, 10).forEach(r => { s += revisionRowTip(r) + '<br/>'; });
-          if (ann.length > 10) s += `<span class="muted">… 另有 ${ann.length - 10} 条，详见下表</span><br/>`;
+        if (ann && ann.length) {
+          let u = 0, dn = 0, fl = 0;
+          ann.forEach(r => { if (r.dir === 'up') u++; else if (r.dir === 'down') dn++; else fl++; });
+          const parts = [];
+          if (u) parts.push(`<span style="color:#a3322b">${u} 项上调▲</span>`);
+          if (dn) parts.push(`<span style="color:#17724d">${dn} 项下调▼</span>`);
+          if (fl) parts.push(`<span style="color:#6b7580">${fl} 项维持</span>`);
+          s += parts.join(' · ') + '<br/>';
         }
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {
@@ -1313,7 +1319,8 @@ function renderBandChart(isIndex, b) {
         name: '股价', type: 'line', symbol: 'none', smooth: true, yAxisIndex: 0, data: price, z: 4,
         lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 },
         areaStyle: isIndex ? undefined : { color: 'rgba(43,95,138,.05)' },
-        markPoint: annPoints.length ? { data: annPoints, silent: true } : undefined,
+        // 估值带主图只保留纯红绿三角方向标识，不显示任何数字/目标价文字（markPoint 默认 label 会显示数值）
+        markPoint: annPoints.length ? { data: annPoints, silent: true, label: { show: false } } : undefined,
       },
       {
         name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,
