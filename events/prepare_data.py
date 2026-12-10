@@ -479,6 +479,46 @@ if os.path.exists(up_path):
         add_earn_rows(code, v.get('ev') or [])
     print(f'热门美股业绩事件: {len(up)} 只', flush=True)
 
+# 3.5b-2 美股业绩: 用 SEC EDGAR 8-K item 2.02 的真实发布时间校正
+# 东财 NOTICE_DATE 常有 +1 天偏差, 且无盘前/盘后; SEC 的 filingDate + acceptanceDateTime(UTC)
+# 提供真实公告日与精确时刻. 统一换算北京时间, 并按美东时段判断盘前/盘后/盘中。
+# 有 SEC 数据的标的: 完全用 SEC 事件替换美股业绩(真实日期+时段+北京时间), 保留 yoy/细分口径。
+sec_path = ART + '/us_earnings_sec.json'
+if os.path.exists(sec_path):
+    SEC_E = load(sec_path)
+    n_sec = 0
+    for code, rows in SEC_E.items():
+        if (NAMES.get(code) or {}).get('mkt') != 'us': continue
+        # 收集原业绩(按 年-月 报告期 -> yoy/sub 描述) 用于继承
+        old = [e for e in EV.get(code, {}).get('ev', []) if e['t'] == '业绩']
+        yoy_by_ym = {}
+        sub_by_ym = {}
+        for e in old:
+            mm = re.search(r'(\d{4}-\d{2})', e.get('desc', ''))
+            if mm:
+                yoy_by_ym.setdefault(mm.group(1), e)
+                sub_by_ym.setdefault(mm.group(1), e['st'])
+        # 移除原美股业绩, 用 SEC 重建
+        if code in EV:
+            EV[code]['ev'] = [e for e in EV[code]['ev'] if e['t'] != '业绩']
+        for r in rows:
+            d0 = r['d']
+            if not d0 or d0 < CUT5: continue
+            tm = r.get('tm')
+            extra = {'tm': tm, 'bj': r.get('bj'), 'utc': r.get('utc'),
+                     'et': r.get('et'), 'acc': r.get('acc')}
+            # 细分: 沿用脚本推断的 sub(按公告月); yoy/sub 描述从原数据按最接近报告期继承
+            sub = r.get('sub') or '业绩公告'
+            ym = (r.get('rd') or '')[:7]
+            src = yoy_by_ym.get(ym)
+            desc = f"{sub} {ym}" if ym else sub
+            if src:
+                ym2 = re.search(r'(净利同比[+-]?[\d.]+%)', src.get('desc', ''))
+                if ym2: desc += ' ' + ym2.group(1)
+            add_ev(code, d0, '业绩', sub, desc, extra)
+            n_sec += 1
+    print(f'美股业绩(SEC真实时间): {n_sec} 条, 覆盖 {len(SEC_E)} 只', flush=True)
+
 # 3.5c 港股派息 + 美股非业绩事件 (IPO/180天解禁/派息/合股拆股/特别股息)
 # 数据源: 东财 RPT_HKF10_INFO_DIVIDEND / RPT_USF10_INFO_SECURITYINFO /
 #         RPT_USF10_INFO_DIVIDEND / RPT_USF10_SH_SPLIT
@@ -833,6 +873,47 @@ if rt_curve.get('series'):
         CURVES['入通']['all'] = {'n': allin['n'], 'curve': allin['curve']}
         CURVES_BY_MKT['hk']['入通']['all'] = {'n': allin['n'], 'curve': allin['curve']}
 
+# ================= 6.5 股本变动真实比例表(不受5年限制, 供前端校正前复权跳空) ================
+# 行情源(尤其腾讯兜底对美股返回不复权day)在拆股/合股日存在机械跳空。
+# 这里汇总所有历史股本变动的真实比例(来自公司行动/F10拆股记录), 不猜测、按真实数据校正。
+SPLIT_ADJUST = {}   # code -> {date: {'f':factor, 'st':sub, 'ratio':原始比例, 'desc':描述}}
+def _add_split_adj(code, d, st, ratio, desc):
+    if not code or not d or len(d) < 8: return
+    e = {'st': st, 'desc': str(desc or ''), 'x': {'ratio': ratio} if ratio not in (None, '') else {}}
+    f = split_factor_of(e)
+    if not f or f <= 0: return
+    SPLIT_ADJUST.setdefault(code, {})[d] = {'f': round(f, 6), 'st': st,
+        'ratio': str(ratio) if ratio not in (None, '') else '', 'desc': str(desc or '')[:80]}
+
+# 美股拆股: events_extra.json(全历史, 含 AAPL 2020-08-31 1:4 等)
+for code, rows in ((globals().get('ex') or {}).get('us') or {}).items():
+    for e in rows:
+        if e.get('t') == '合股拆股':
+            _add_split_adj(code, e['d'], e.get('st', ''), (e.get('x') or {}).get('ratio'), e.get('desc'))
+# 港股/A股公司行动: equity_actions.json
+_eq = load(BASE + 'equity_actions.json') if 'BASE' in dir() else None
+if _eq:
+    for code, v in _eq.get('d', {}).items():
+        for e in v.get('e', []):
+            if len(e) < 3: continue
+            dt, cat, label = e[0], e[1], e[2]
+            ratio = e[4] if len(e) > 4 else None
+            if cat == 'split': _add_split_adj(code, dt, '拆股', ratio, label)
+            elif cat == 'consolidate': _add_split_adj(code, dt, '合股', ratio, label)
+            elif cat == '红股发行(转增)': _add_split_adj(code, dt, '送转股', ratio, label)
+# 额外送转数据 extra.json
+if 'extra_d' in dir():
+    for code, v in extra_d.get('d', {}).items():
+        for b in v.get('b', []):
+            if isinstance(b, (list, tuple)) and len(b) >= 2:
+                _add_split_adj(code, b[0], '送转股', None, b[1])
+# 已注入 EV 的合股拆股(确保近5年的也纳入)
+for code, v in EV.items():
+    for e in v['ev']:
+        if e['t'] == '合股拆股':
+            _add_split_adj(code, e['d'], e['st'], (e.get('x') or {}).get('ratio'), e.get('desc'))
+print(f'股本变动真实比例表: {len(SPLIT_ADJUST)} 只, {sum(len(v) for v in SPLIT_ADJUST.values())} 条', flush=True)
+
 # ================= 7. 生成 data.js =================
 OUT = {
     'asof': ASOF,
@@ -840,6 +921,7 @@ OUT = {
     'markets': {c: v['mkt'] for c, v in NAMES.items()},
     'usSuffix': US_SUFFIX,
     'events': EV,
+    'splitAdjust': SPLIT_ADJUST,
     'curves': CURVES,
     'curvesByMkt': CURVES_BY_MKT,
     'eventCounts': EVENT_COUNTS,
@@ -860,7 +942,7 @@ OUT['analysis'] = {
  '宣布特殊股息': '特别股息（非常规高额分红）传递现金流充裕、盈利稳健或股东回报意愿强的信号，公告日常有正面反应。需关注股息来源（经营现金流 vs 一次性资产处置）、可持续性及税务影响。',
  '派发特殊股息': '除权除息日股价按派息金额机械下调，并非真实下跌。特殊股息派发后关注填权行情。本页股价为前复权，已还原除权缺口。',
  '派息': '现金分红除权日股价按每股股息下调属正常技术调整；稳定分红反映盈利质量。常规分红看股息率与派息比率（30%—70%稳健）。送红股/转增及混合方案中的送转部分等股本拆分不产生现金流出，三地统一归入「合股拆股」大类（细分：送转股），不在此处重复统计。本页股价已前复权，除息跳空已还原。',
- '业绩': '财报公布是股价重要催化：超预期（营收/净利/指引）通常上涨，不及预期下跌。年报（12月）、中报（6月）、季报（3/9月）重要性依次递减，市场更关注同比增速、环比趋势、毛利率与未来指引。事件日为财报公告日。',
+ '业绩': '财报公布是股价重要催化：超预期（营收/净利/指引）通常上涨，不及预期下跌。年报（12月）、中报（6月）、季报（3/9月）重要性依次递减，市场更关注同比增速、环比趋势、毛利率与未来指引。美股财报逐期从 SEC EDGAR 8-K 2.02 核实真实发布日与时刻，统一换算北京时间并据此判定盘前/盘后（盘后以事件当日收盘为0、次日反应；盘前/盘中以前一日收盘为0、当日反应）；港股公告时间来自港交所披露易；无法核实的历史时段不猜测、标注未知。',
  '指定日期': '自定义日期：以任意指定日为事件点，观察前后股价（前复权）与成交量走势，可复盘重大新闻、政策或自建事件研究。',
 }
 os.makedirs('/workspace/events', exist_ok=True)

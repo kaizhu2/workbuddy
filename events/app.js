@@ -354,25 +354,23 @@
     return null;
   }
   function adjustSplitGaps(code, rows) {
-    const node = (D.events || {})[code];
-    if (!node || !rows || rows.length < 2) return;
-    const days = {};
-    (node.ev || []).forEach(e => { if (e.t === '合股拆股') days[e.d] = splitFactorOf(e); });
-    const keys = Object.keys(days);
-    if (!keys.length) return;
+    if (!rows || rows.length < 2) return;
+    // 仅用真实股本变动比例(splitAdjust, 来自公司行动/F10拆股记录, 含超5年历史)。
+    // 不按观测跳变猜测比例——无法核实的跳空保持原样, 避免错误缩放。
+    const adj = (D.splitAdjust || {})[code];
+    if (!adj) return;
     for (let j = rows.length - 1; j > 0; j--) {
       const d = rows[j][0];
-      if (!(d in days)) continue;
+      const rec = adj[d];
+      if (!rec || !(rec.f > 0)) continue;
       const p0 = +rows[j - 1][1], p1 = +rows[j][1];
       if (!(p0 > 0) || !(p1 > 0)) continue;
       const obs = p1 / p0;
-      if (obs >= 0.88 && obs <= 1.12) continue;     // 已复权或当日波动很小
-      const f = days[d];
-      let scale = null;
-      if (f) { const inv = 1 / f; if (Math.abs(obs - inv) / inv <= 0.10) scale = inv; }
-      else if (obs > 1.15 || obs < 0.87) scale = obs;
-      if (scale == null) continue;
-      for (let k = 0; k < j; k++) rows[k][1] = +(+rows[k][1] * scale).toFixed(4);
+      const inv = 1 / rec.f;                        // 不复权序列在拆股日应跌到 1/f
+      if (obs >= 0.88 && obs <= 1.12) continue;     // 行情已复权, 无需处理
+      // 仅当观测跳变与真实比例吻合(容差15%)时才校正, 避免把真实暴跌误当拆股
+      if (Math.abs(obs - inv) / inv > 0.15) continue;
+      for (let k = 0; k < j; k++) rows[k][1] = +(+rows[k][1] * inv).toFixed(4);
     }
   }
 
@@ -683,16 +681,12 @@
     return best;
   }
 
-  // 业绩发布时段: 优先用数据字段, 否则按事件日/次日股价反应幅度推断
+  // 业绩发布时段: 仅用数据里的真实时段(SEC 8-K 精确时刻 / 港交所公告时间)。
+  // 不再按股价反应猜测——无法核实的标的一律"未知", 事件日基准退化到事件当日。
   function earningsTiming(rows, ei, ev) {
     const x = ev.x || {};
     if (x.tm === '盘前' || x.tm === '盘后' || x.tm === '盘中') return x.tm;
-    if (ei < 1 || ei + 1 >= rows.length) return '未知';
-    const c = rows.map(r => +r[1]);
-    const rD = c[ei] / c[ei - 1] - 1, r1 = c[ei + 1] / c[ei] - 1;
-    if (Math.abs(r1) > Math.abs(rD) * 1.3 && Math.abs(r1) > 0.008) return '盘后';
-    if (Math.abs(rD) > 0.008) return '盘前';
-    return '盘中';
+    return '未知';
   }
   const TM_LABEL = { '盘前': '盘前 BMO', '盘后': '盘后 AMC', '盘中': '盘中', '未知': '时段未知' };
   const TM_CLS = { '盘前': 'badge-bmo', '盘后': 'badge-amc', '盘中': 'badge-intraday', '未知': 'badge-unknown' };
@@ -816,8 +810,11 @@
         note = `<span class="${cls}">${esc(st)}</span>`
           + (plan ? ` <span class="qplan" title="${esc(e.desc || '')}">${esc(plan)}</span>` : '');
       }
+      // 美股财报用 SEC 精确时刻换算的北京时间统一展示; 港股/A股公告时间本身即北京时间
+      const x = e.x || {};
+      const bjLine = isEarn && x.bj ? `<span class="qbj">${esc(x.bj)}</span>` : '';
       body += `<tr data-q="${k}"${k === idx ? ' class="on"' : ''} title="${esc(e.desc || '')}">`
-        + `<td class="num"><b>${esc(e.d)}</b>${k === idx ? '<span class="qsel">当前</span>' : ''}</td>`
+        + `<td class="num"><b>${esc(e.d)}</b>${bjLine}${k === idx ? '<span class="qsel">当前</span>' : ''}</td>`
         + `<td class="sparkcell">${spark}</td>`
         + `<td class="num">${cumTxt}</td>`
         + `<td class="qcell-note">${note}</td></tr>`;
@@ -883,11 +880,15 @@
     const ev = list[idx];
     $(posId).textContent = `第${idx + 1}/${list.length}次`;
     // 说明文字: 标注 rebase 位置与发布时段
-    let meta = `<b>${esc(curName)}</b> · ${esc(ev.d)} · `;
+    let meta = `<b>${esc(curName)}</b> · ${esc(ev.d)}`;
+    // 统一北京时间: 美股财报显示 SEC 精确时刻换算的北京时间
+    const _x = ev.x || {};
+    if (isEarn && _x.bj) meta += ` <span class="dim">· 北京 ${esc(_x.bj)}</span>`;
+    meta += ' · ';
     if (isEarn && S.tm === '盘后') {
       meta += `以<b>事件当日收盘</b>为 0（盘后发布，次日反应）`;
     } else {
-      meta += `以<b>事件前一日收盘</b>为 0（${isEarn ? TM_LABEL[S.tm] + '发布，当日反应' : '除息日反应'}）`;
+      meta += `以<b>事件前一日收盘</b>为 0（${isEarn ? (S.tm === '未知' ? '时段未核实，按事件当日反应' : TM_LABEL[S.tm] + '发布，当日反应') : '除息日反应'}）`;
     }
     meta += ` · 虚线为事件日`;
     if (isEarn) {
