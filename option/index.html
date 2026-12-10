@@ -125,6 +125,10 @@
     <h3>跨式双向建仓（straddle）· 历史类比研究</h3>
     <div class="hint" id="straddleNote">以金沙 01928（2026-12-09，call/put 各新增 12000 张）为锚，放宽条件：call/put 行权价可不同、双腿新增不必完全相等。回放港股历史，统计此类双向建仓在其他股票的发生次数与后续走势，并按行权价差分层、同日对照剔除市场效应。</div>
     <div id="straddleResearch" style="max-height:420px;overflow:auto"></div>
+
+    <h3>v7 · 样本扩容 + 期权数据 6 维度 + 校准升级</h3>
+    <div class="hint" id="v7Note">回放扩至 HKEX 归档上限（293 交易日 / 1863 事件，约 1.8 倍）。对 IV 曲面动态、大单行权价位置、Max Pain、到期结构、跨市场联动、持仓历史深度 6 大维度做 purged+bootstrap 严格检验；并用逐月 walk-forward 重训校准。</div>
+    <div id="v7Research" style="max-height:440px;overflow:auto"></div>
   </div>
   <h3 style="margin:22px 0 8px;font-size:12px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase">事件明细</h3>
   <div class="tbl scroll" id="btEvents"></div>

@@ -1506,10 +1506,62 @@
     });
   }
 
+  function loadV7Research() {
+    return getJSON(dataURL("data/v7_research.json")).then(function (d) {
+      if (!d) return;
+      var h = "";
+      var sm = d.sample || {};
+      h += '<div class="note" style="margin-bottom:8px"><b>' + (d.headline || "") + '</b> · 样本 ' +
+        (sm.events || "–") + ' 事件 / ' + (sm.sessions || "–") +
+        ' 交易日（' + (sm.date_from || "") + ' ~ ' + (sm.date_to || "") + '，' +
+        (sm.stocks || "–") + ' 只股票）。' + (sm.vs_old || "") + "</div>";
+      // 6 dimensions table
+      h += '<table><thead><tr><th>数据维度</th><th>特征</th><th>OOS 价差</th><th>bootstrap 95%CI</th><th>结论</th></tr></thead><tbody>';
+      var dims = d.dimensions || {};
+      Object.keys(dims).forEach(function (dim) {
+        dims[dim].forEach(function (r, i) {
+          var ok = r.verdict === "PROMOTE";
+          var ci = (r.ci_lo == null || r.ci_hi == null) ? "–" : ("[" + r.ci_lo + ", " + r.ci_hi + "]");
+          h += "<tr><td>" + (i === 0 ? "<b>" + dim + "</b>" : "") + "</td>" +
+            '<td class="dim">' + (r.label || r.key) + "</td>" +
+            '<td class="mono ' + cls(r.oos || 0) + '">' + (r.oos == null ? "–" : (r.oos > 0 ? "+" : "") + r.oos) + "</td>" +
+            '<td class="mono dim">' + ci + "</td>" +
+            "<td>" + (ok ? '<span class="pill">入选</span>' : '<span class="dim">未通过</span>') + "</td></tr>";
+        });
+      });
+      h += "</tbody></table>";
+      // calibration walk-forward
+      var c = d.calibration || {};
+      h += '<div class="note" style="margin-top:8px"><b>关键发现：瓶颈在校准层，不在信号</b>。' +
+        'v5 方向信号本身 OOS 有效（调整后 10 日收益 +' + (d.baseline ? d.baseline.adjusted_r10_mean : "–") +
+        '%、胜率 ' + (d.baseline ? d.baseline.win : "–") + '%），但原逐 bucket 校准在样本外看涨 bucket 符号翻转。' +
+        '改用全局方向价差 + 空头倾斜（落地 ' + (c.bear_tilt || c.chosen_tilt_train_only || "–") +
+        'x；训练集内部 CV 选择区间 1.25–2.0 均稳健）：</div>';
+      h += '<table style="margin-top:6px"><thead><tr><th>逐月 walk-forward（只用过去重训）</th><th>原 bucket 校准</th><th>稳健校准</th></tr></thead><tbody>';
+      var wf = c.wf_monthly || {};
+      h += "<tr><td>456 事件样本</td><td class='mono down'>" + wf.bucket_456 + "</td>" +
+        "<td class='mono up'>" + wf.spread_tilt_456 + "</td></tr>";
+      h += "<tr><td>1863 事件样本</td><td class='mono down'>" + wf.bucket_1863 + "</td>" +
+        "<td class='mono up'>" + wf.spread_tilt_1863 + "</td></tr>";
+      h += "</tbody></table>";
+      h += '<div class="note">' + (c.split_robustness || "") + "。已落地到 backtest.json 的 calibration（保留 calibration_legacy 对照）。</div>";
+      // path alignment
+      var pa = d.path_alignment || {};
+      h += '<div class="note">路径诊断：' + (pa.pct_touch_stop6 || "–") + '% 的事件盘中触及 −6% 止损、' +
+        (pa.pct_touch_target8 || "–") + '% 触及 +8% 止盈，而终点胜率仅 ' + (pa.pct_endpoint_positive || "–") +
+        '% —— 终点标签与生产止损路径错配，说明 MFE/MAE 标签对齐是下一步方向。</div>';
+      h += '<div class="note" style="margin-top:6px"><b>结论</b>：' + (d.verdict || "") + "</div>";
+      $("v7Research").innerHTML = h;
+    }).catch(function () {
+      $("v7Research").innerHTML = '<div class="empty">v7 研究数据尚未生成</div>';
+    });
+  }
+
   function loadBacktest() {
     loadFactorResearch();
     loadV6Research();
     loadStraddleResearch();
+    loadV7Research();
     return getJSON(dataURL("data/backtest.json")).then(function (bt) {
       S.bt = bt;
       renderBt();

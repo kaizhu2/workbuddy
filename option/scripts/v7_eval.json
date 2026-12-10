@@ -1,0 +1,534 @@
+{
+  "n_events": 1863,
+  "date_from": "2025-10-02",
+  "date_to": "2026-11-26",
+  "method": {
+    "folds": 4,
+    "purge_days": 10,
+    "bootstrap_iters": 1000,
+    "target": "sign-adjusted r10 (dir-aware)",
+    "seed": 20261210
+  },
+  "baseline": {
+    "adjusted_r10_mean": 0.975,
+    "n": 1863,
+    "win": 53.9
+  },
+  "folds": [
+    {
+      "train_to": "2026-05-06",
+      "test": [
+        "2026-05-21",
+        "2026-07-02"
+      ],
+      "n_test": 28
+    },
+    {
+      "train_to": "2026-06-26",
+      "test": [
+        "2026-07-14",
+        "2026-08-20"
+      ],
+      "n_test": 28
+    },
+    {
+      "train_to": "2026-08-17",
+      "test": [
+        "2026-09-01",
+        "2026-10-09"
+      ],
+      "n_test": 28
+    }
+  ],
+  "features": {
+    "iv_skew": {
+      "label": "D1 25d/OTM IV skew level",
+      "sign": -1,
+      "n": 1863,
+      "full_spread": {
+        "mean": -0.059,
+        "n": 465,
+        "pos": 52.5
+      },
+      "oos_spread": {
+        "mean": -0.745,
+        "n": 143,
+        "pos": 48.3
+      },
+      "oos_ci": {
+        "lo": -3.494,
+        "hi": 1.904
+      },
+      "fold_means": [
+        0.278,
+        -5.16,
+        1.782
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "d_skew5": {
+      "label": "D1 Δskew vs 5d (skew momentum)",
+      "sign": -1,
+      "n": 1863,
+      "full_spread": {
+        "mean": 3.326,
+        "n": 465,
+        "pos": 61.5
+      },
+      "oos_spread": {
+        "mean": 4.842,
+        "n": 143,
+        "pos": 67.1
+      },
+      "oos_ci": {
+        "lo": 2.379,
+        "hi": 7.18
+      },
+      "fold_means": [
+        5.512,
+        -2.945,
+        10.433
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "d_term5": {
+      "label": "D1 Δterm-slope vs 5d",
+      "sign": -1,
+      "n": 1863,
+      "full_spread": {
+        "mean": 0.948,
+        "n": 465,
+        "pos": 52.3
+      },
+      "oos_spread": {
+        "mean": 0.636,
+        "n": 143,
+        "pos": 53.1
+      },
+      "oos_ci": {
+        "lo": -1.858,
+        "hi": 3.162
+      },
+      "fold_means": [
+        3.254,
+        -0.199,
+        -1.312
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "iv_minus_rv": {
+      "label": "D1 IV−RV premium (IV crush proxy)",
+      "sign": -1,
+      "n": 1862,
+      "full_spread": {
+        "mean": 0.545,
+        "n": 465,
+        "pos": 50.3
+      },
+      "oos_spread": {
+        "mean": 2.203,
+        "n": 142,
+        "pos": 52.1
+      },
+      "oos_ci": {
+        "lo": -0.495,
+        "hi": 5.178
+      },
+      "fold_means": [
+        3.425,
+        0.164,
+        2.581
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "d_iv5": {
+      "label": "D1 ΔATM IV vs 5d",
+      "sign": -1,
+      "n": 1863,
+      "full_spread": {
+        "mean": -1.731,
+        "n": 465,
+        "pos": 46.5
+      },
+      "oos_spread": {
+        "mean": -1.3,
+        "n": 143,
+        "pos": 44.1
+      },
+      "oos_ci": {
+        "lo": -3.936,
+        "hi": 1.4
+      },
+      "fold_means": [
+        -4.789,
+        -1.367,
+        2.244
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "big_atm_share": {
+      "label": "D2 ATM share of fresh OI",
+      "sign": 1,
+      "n": 1861,
+      "full_spread": {
+        "mean": 1.34,
+        "n": 465,
+        "pos": 51.8
+      },
+      "oos_spread": {
+        "mean": 1.16,
+        "n": 143,
+        "pos": 49.7
+      },
+      "oos_ci": {
+        "lo": -1.25,
+        "hi": 3.846
+      },
+      "fold_means": [
+        0.537,
+        0.131,
+        2.61
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "big_call_otm": {
+      "label": "D2 largest call is OTM (speculation)",
+      "sign": -1,
+      "n": 1862,
+      "full_spread": {
+        "mean": 1.732,
+        "n": 465,
+        "pos": 54.0
+      },
+      "oos_spread": {
+        "mean": 0.861,
+        "n": 143,
+        "pos": 49.0
+      },
+      "oos_ci": {
+        "lo": -1.217,
+        "hi": 3.166
+      },
+      "fold_means": [
+        1.661,
+        -0.254,
+        0.956
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "big_put_otm": {
+      "label": "D2 largest put is OTM",
+      "sign": -1,
+      "n": 1862,
+      "full_spread": {
+        "mean": 1.39,
+        "n": 465,
+        "pos": 54.0
+      },
+      "oos_spread": {
+        "mean": -0.075,
+        "n": 143,
+        "pos": 49.0
+      },
+      "oos_ci": {
+        "lo": -2.519,
+        "hi": 2.145
+      },
+      "fold_means": [
+        -1.313,
+        1.152,
+        0.176
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "skew_atm": {
+      "label": "D2 ATM-region fresh skew",
+      "sign": -1,
+      "n": 1854,
+      "full_spread": {
+        "mean": -2.479,
+        "n": 463,
+        "pos": 42.1
+      },
+      "oos_spread": {
+        "mean": -5.426,
+        "n": 142,
+        "pos": 30.3
+      },
+      "oos_ci": {
+        "lo": -7.693,
+        "hi": -2.914
+      },
+      "fold_means": [
+        -5.239,
+        -2.359,
+        -8.02
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "skew_otm": {
+      "label": "D2 OTM-region fresh skew",
+      "sign": -1,
+      "n": 1851,
+      "full_spread": {
+        "mean": -0.43,
+        "n": 462,
+        "pos": 48.5
+      },
+      "oos_spread": {
+        "mean": -0.693,
+        "n": 141,
+        "pos": 46.8
+      },
+      "oos_ci": {
+        "lo": -3.017,
+        "hi": 1.549
+      },
+      "fold_means": [
+        -3.794,
+        0.894,
+        1.201
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "max_pain_dist": {
+      "label": "D3 |max-pain − spot| (pin distance)",
+      "sign": -1,
+      "n": 1860,
+      "full_spread": {
+        "mean": 0.889,
+        "n": 465,
+        "pos": 50.1
+      },
+      "oos_spread": {
+        "mean": 2.372,
+        "n": 142,
+        "pos": 54.9
+      },
+      "oos_ci": {
+        "lo": -0.026,
+        "hi": 5.297
+      },
+      "fold_means": [
+        7.237,
+        -1.495,
+        0.538
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "pinned": {
+      "label": "D3 pinned near max pain",
+      "sign": 1,
+      "n": 1860,
+      "full_spread": {
+        "mean": 1.237,
+        "n": 465,
+        "pos": 55.5
+      },
+      "oos_spread": {
+        "mean": -1.068,
+        "n": 142,
+        "pos": 48.6
+      },
+      "oos_ci": {
+        "lo": -3.381,
+        "hi": 1.325
+      },
+      "fold_means": [
+        -1.915,
+        -1.802,
+        0.355
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "near_fresh_share": {
+      "label": "D4 near-tenor share of fresh OI",
+      "sign": 1,
+      "n": 1863,
+      "full_spread": {
+        "mean": -0.489,
+        "n": 465,
+        "pos": 50.8
+      },
+      "oos_spread": {
+        "mean": -0.182,
+        "n": 143,
+        "pos": 49.7
+      },
+      "oos_ci": {
+        "lo": -2.512,
+        "hi": 2.011
+      },
+      "fold_means": [
+        -2.68,
+        0.807,
+        1.52
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "near_oi_share": {
+      "label": "D4 near-tenor share of total OI",
+      "sign": 1,
+      "n": 1863,
+      "full_spread": {
+        "mean": -0.403,
+        "n": 465,
+        "pos": 49.9
+      },
+      "oos_spread": {
+        "mean": -1.488,
+        "n": 143,
+        "pos": 46.2
+      },
+      "oos_ci": {
+        "lo": -3.992,
+        "hi": 1.081
+      },
+      "fold_means": [
+        -3.106,
+        2.494,
+        -3.071
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "adr_r1": {
+      "label": "D5 ADR same-day return",
+      "sign": 1,
+      "n": 90,
+      "full_spread": {
+        "mean": -3.801,
+        "n": 22,
+        "pos": 36.4
+      },
+      "oos_spread": null,
+      "oos_ci": null,
+      "fold_means": [
+        -8.89
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "adr_r5": {
+      "label": "D5 ADR 5-day return",
+      "sign": 1,
+      "n": 90,
+      "full_spread": {
+        "mean": 2.621,
+        "n": 22,
+        "pos": 59.1
+      },
+      "oos_spread": null,
+      "oos_ci": null,
+      "fold_means": [
+        4.743
+      ],
+      "promote": false,
+      "verdict": "reject"
+    },
+    "oi_chg5": {
+      "label": "D6 5-day OI change (accumulation)",
+      "sign": 1,
+      "n": 1826,
+      "full_spread": {
+        "mean": 2.696,
+        "n": 456,
+        "pos": 59.9
+      },
+      "oos_spread": {
+        "mean": 5.771,
+        "n": 141,
+        "pos": 61.7
+      },
+      "oos_ci": {
+        "lo": 3.438,
+        "hi": 8.057
+      },
+      "fold_means": [
+        7.635,
+        3.669,
+        5.551
+      ],
+      "promote": true,
+      "verdict": "PROMOTE"
+    },
+    "oi_chg20": {
+      "label": "D6 20-day OI change",
+      "sign": 1,
+      "n": 1666,
+      "full_spread": {
+        "mean": 0.584,
+        "n": 416,
+        "pos": 48.6
+      },
+      "oos_spread": {
+        "mean": 3.05,
+        "n": 134,
+        "pos": 65.7
+      },
+      "oos_ci": {
+        "lo": 0.713,
+        "hi": 5.363
+      },
+      "fold_means": [
+        2.905,
+        4.992,
+        1.648
+      ],
+      "promote": true,
+      "verdict": "PROMOTE"
+    },
+    "fresh_hhi": {
+      "label": "D6 fresh-OI concentration (HHI)",
+      "sign": 1,
+      "n": 1863,
+      "full_spread": {
+        "mean": -0.155,
+        "n": 465,
+        "pos": 48.8
+      },
+      "oos_spread": {
+        "mean": -1.346,
+        "n": 143,
+        "pos": 49.0
+      },
+      "oos_ci": {
+        "lo": -3.572,
+        "hi": 0.905
+      },
+      "fold_means": [
+        -4.732,
+        -2.347,
+        2.843
+      ],
+      "promote": false,
+      "verdict": "reject"
+    }
+  },
+  "promoted": [
+    "oi_chg5",
+    "oi_chg20"
+  ],
+  "path_alignment": {
+    "n": 1863,
+    "mfe10_mean": 6.589,
+    "mae10_mean": -7.379,
+    "pct_touch_stop6": 47.1,
+    "pct_touch_target8": 28.4,
+    "pct_endpoint_positive": 53.9,
+    "note": "If many events touch stop/target intraday but endpoint r10 is modest, the endpoint label mis-specifies the production path — argues for MFE/MAE-aware targets."
+  }
+}

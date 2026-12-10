@@ -1,0 +1,116 @@
+{
+  "oos_window": [
+    "2026-07-23",
+    "2026-11-26"
+  ],
+  "n_train": 1191,
+  "n_oos": 618,
+  "tilts": [
+    1.0,
+    1.25,
+    1.5,
+    1.75,
+    2.0
+  ],
+  "inner_cv_nav": {
+    "1.0": 100.0,
+    "1.25": 100.0,
+    "1.5": 100.0,
+    "1.75": 102.64,
+    "2.0": 102.64
+  },
+  "chosen_tilt_train_only": 1.75,
+  "train_spread": 1.706,
+  "frozen_oos": {
+    "nav": 126.9,
+    "trades": 253,
+    "win": 0.628,
+    "pf": 1.73,
+    "max_dd": -6.17
+  },
+  "oos_tilt_sensitivity": {
+    "1.0": {
+      "nav": 100.0,
+      "trades": 0,
+      "win": null,
+      "pf": null,
+      "max_dd": 0.0
+    },
+    "1.25": {
+      "nav": 126.9,
+      "trades": 253,
+      "win": 0.628,
+      "pf": 1.73,
+      "max_dd": -6.17
+    },
+    "1.5": {
+      "nav": 126.9,
+      "trades": 253,
+      "win": 0.628,
+      "pf": 1.73,
+      "max_dd": -6.17
+    },
+    "1.75": {
+      "nav": 126.9,
+      "trades": 253,
+      "win": 0.628,
+      "pf": 1.73,
+      "max_dd": -6.17
+    },
+    "2.0": {
+      "nav": 126.9,
+      "trades": 253,
+      "win": 0.628,
+      "pf": 1.73,
+      "max_dd": -6.17
+    }
+  },
+  "oos_nav_range": [
+    100.0,
+    126.9
+  ],
+  "broad_plateau": false,
+  "walkforward_months": {
+    "2026-07": {
+      "nav": 100.06,
+      "trades": 22,
+      "win": 0.682,
+      "pf": 1.01,
+      "max_dd": -2.15,
+      "spread_used": 1.772
+    },
+    "2026-08": {
+      "nav": 97.72,
+      "trades": 49,
+      "win": 0.531,
+      "pf": 0.77,
+      "max_dd": -6.2,
+      "spread_used": 1.566
+    },
+    "2026-09": {
+      "nav": 116.83,
+      "trades": 71,
+      "win": 0.732,
+      "pf": 4.24,
+      "max_dd": -3.29,
+      "spread_used": 1.589
+    },
+    "2026-10": {
+      "nav": 107.81,
+      "trades": 60,
+      "win": 0.667,
+      "pf": 1.89,
+      "max_dd": -4.34,
+      "spread_used": 1.728
+    },
+    "2026-11": {
+      "nav": 107.59,
+      "trades": 61,
+      "win": 0.607,
+      "pf": 1.82,
+      "max_dd": -4.9,
+      "spread_used": 1.818
+    }
+  },
+  "wf_positive_months": 4
+}

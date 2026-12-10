@@ -1,0 +1,323 @@
+{
+ "generated_at": "2026-12-10T11:15:44.823950+08:00",
+ "asof": "2026-12-09",
+ "headline": "样本扩容至293交易日(归档物理上限)+6大期权数据维度严格检验+校准层稳健升级",
+ "sample": {
+  "events": 1863,
+  "sessions": 293,
+  "date_from": "2025-10-02",
+  "date_to": "2026-11-26",
+  "stocks": 152,
+  "vs_old": "此前138交易日/1038事件 → 293交易日/1863事件(约1.8倍); HKEX归档最早只到2025-10,无法再往前"
+ },
+ "baseline": {
+  "adjusted_r10_mean": 0.975,
+  "n": 1863,
+  "win": 53.9
+ },
+ "dimensions": {
+  "D1 IV曲面动态": [
+   {
+    "key": "iv_skew",
+    "label": "D1 25d/OTM IV skew level",
+    "oos": -0.745,
+    "ci_lo": -3.494,
+    "ci_hi": 1.904,
+    "verdict": "reject",
+    "n": 1863
+   },
+   {
+    "key": "d_skew5",
+    "label": "D1 Δskew vs 5d (skew momentum)",
+    "oos": 4.842,
+    "ci_lo": 2.379,
+    "ci_hi": 7.18,
+    "verdict": "reject",
+    "n": 1863
+   },
+   {
+    "key": "d_term5",
+    "label": "D1 Δterm-slope vs 5d",
+    "oos": 0.636,
+    "ci_lo": -1.858,
+    "ci_hi": 3.162,
+    "verdict": "reject",
+    "n": 1863
+   },
+   {
+    "key": "iv_minus_rv",
+    "label": "D1 IV−RV premium (IV crush proxy)",
+    "oos": 2.203,
+    "ci_lo": -0.495,
+    "ci_hi": 5.178,
+    "verdict": "reject",
+    "n": 1862
+   },
+   {
+    "key": "d_iv5",
+    "label": "D1 ΔATM IV vs 5d",
+    "oos": -1.3,
+    "ci_lo": -3.936,
+    "ci_hi": 1.4,
+    "verdict": "reject",
+    "n": 1863
+   }
+  ],
+  "D2 大单行权价位置": [
+   {
+    "key": "big_atm_share",
+    "label": "D2 ATM share of fresh OI",
+    "oos": 1.16,
+    "ci_lo": -1.25,
+    "ci_hi": 3.846,
+    "verdict": "reject",
+    "n": 1861
+   },
+   {
+    "key": "big_call_otm",
+    "label": "D2 largest call is OTM (speculation)",
+    "oos": 0.861,
+    "ci_lo": -1.217,
+    "ci_hi": 3.166,
+    "verdict": "reject",
+    "n": 1862
+   },
+   {
+    "key": "big_put_otm",
+    "label": "D2 largest put is OTM",
+    "oos": -0.075,
+    "ci_lo": -2.519,
+    "ci_hi": 2.145,
+    "verdict": "reject",
+    "n": 1862
+   },
+   {
+    "key": "skew_atm",
+    "label": "D2 ATM-region fresh skew",
+    "oos": -5.426,
+    "ci_lo": -7.693,
+    "ci_hi": -2.914,
+    "verdict": "reject",
+    "n": 1854
+   },
+   {
+    "key": "skew_otm",
+    "label": "D2 OTM-region fresh skew",
+    "oos": -0.693,
+    "ci_lo": -3.017,
+    "ci_hi": 1.549,
+    "verdict": "reject",
+    "n": 1851
+   }
+  ],
+  "D3 Max Pain/Pinning": [
+   {
+    "key": "max_pain_dist",
+    "label": "D3 |max-pain − spot| (pin distance)",
+    "oos": 2.372,
+    "ci_lo": -0.026,
+    "ci_hi": 5.297,
+    "verdict": "reject",
+    "n": 1860
+   },
+   {
+    "key": "pinned",
+    "label": "D3 pinned near max pain",
+    "oos": -1.068,
+    "ci_lo": -3.381,
+    "ci_hi": 1.325,
+    "verdict": "reject",
+    "n": 1860
+   }
+  ],
+  "D4 到期结构迁移": [
+   {
+    "key": "near_fresh_share",
+    "label": "D4 near-tenor share of fresh OI",
+    "oos": -0.182,
+    "ci_lo": -2.512,
+    "ci_hi": 2.011,
+    "verdict": "reject",
+    "n": 1863
+   },
+   {
+    "key": "near_oi_share",
+    "label": "D4 near-tenor share of total OI",
+    "oos": -1.488,
+    "ci_lo": -3.992,
+    "ci_hi": 1.081,
+    "verdict": "reject",
+    "n": 1863
+   }
+  ],
+  "D5 跨市场联动": [
+   {
+    "key": "adr_r1",
+    "label": "D5 ADR same-day return",
+    "oos": null,
+    "ci_lo": null,
+    "ci_hi": null,
+    "verdict": "reject",
+    "n": 90
+   },
+   {
+    "key": "adr_r5",
+    "label": "D5 ADR 5-day return",
+    "oos": null,
+    "ci_lo": null,
+    "ci_hi": null,
+    "verdict": "reject",
+    "n": 90
+   }
+  ],
+  "D6 持仓历史深度": [
+   {
+    "key": "oi_chg5",
+    "label": "D6 5-day OI change (accumulation)",
+    "oos": 5.771,
+    "ci_lo": 3.438,
+    "ci_hi": 8.057,
+    "verdict": "PROMOTE",
+    "n": 1826
+   },
+   {
+    "key": "oi_chg20",
+    "label": "D6 20-day OI change",
+    "oos": 3.05,
+    "ci_lo": 0.713,
+    "ci_hi": 5.363,
+    "verdict": "PROMOTE",
+    "n": 1666
+   },
+   {
+    "key": "fresh_hhi",
+    "label": "D6 fresh-OI concentration (HHI)",
+    "oos": -1.346,
+    "ci_lo": -3.572,
+    "ci_hi": 0.905,
+    "verdict": "reject",
+    "n": 1863
+   }
+  ]
+ },
+ "promoted_features": [
+  "oi_chg5",
+  "oi_chg20"
+ ],
+ "method": {
+  "folds": 4,
+  "purge_days": 10,
+  "bootstrap_iters": 1000,
+  "target": "sign-adjusted r10 (dir-aware)",
+  "seed": 20261210
+ },
+ "strategy_oos": {
+  "window": [
+   "2026-07-23",
+   "2026-11-26"
+  ],
+  "A_v5": {
+   "nav": 84.92,
+   "trades": 207,
+   "win": 0.425,
+   "pf": 0.68,
+   "max_dd": -22.96,
+   "n_events": 618
+  },
+  "B_oichg_filter": {
+   "nav": 86.76,
+   "trades": 172,
+   "win": 0.424,
+   "pf": 0.68,
+   "max_dd": -22.56,
+   "n_events": 512
+  },
+  "C_oichg_scale": {
+   "nav": 83.61,
+   "trades": 214,
+   "win": 0.421,
+   "pf": 0.67,
+   "max_dd": -24.35,
+   "n_events": 618,
+   "note": "strong-accumulation events get +1.5 score bump for higher-conviction bucket"
+  },
+  "D_mfe_mae": {
+   "nav": 104.44,
+   "trades": 29,
+   "win": 0.655,
+   "pf": 2.7,
+   "max_dd": -0.79,
+   "n_events": 618
+  },
+  "note": "生产paper.py完整规则(止损止盈/仓位上限/成本)在purged-OOS上; 基线OOS NAV<100是因bucket校准在样本外符号翻转"
+ },
+ "calibration": {
+  "train_means": {
+   "bull": 0.009,
+   "bear": -1.698,
+   "spread": 1.706
+  },
+  "CAL0_bucket_oos": {
+   "nav": 84.92,
+   "trades": 207,
+   "win": 0.425,
+   "pf": 0.68,
+   "max_dd": -22.96
+  },
+  "CAL3_fixed_oos": {
+   "nav": 103.66,
+   "trades": 362,
+   "win": 0.53,
+   "pf": 1.06,
+   "max_dd": -9.08,
+   "nav_gain": 18.74,
+   "dd_delta": 13.88
+  },
+  "CAL4_tilt_oos": {
+   "nav": 126.9,
+   "trades": 253,
+   "win": 0.628,
+   "pf": 1.73,
+   "max_dd": -6.17,
+   "nav_gain": 41.98,
+   "dd_delta": 16.79
+  },
+  "chosen_tilt_train_only": 1.75,
+  "frozen_oos": {
+   "nav": 126.9,
+   "trades": 253,
+   "win": 0.628,
+   "pf": 1.73,
+   "max_dd": -6.17
+  },
+  "wf_monthly": {
+   "bucket_456": 94.9,
+   "spread_tilt_456": 111.0,
+   "bucket_1863": 81.4,
+   "spread_tilt_1863": 135.4
+  },
+  "split_robustness": "5/6切分点OOS NAV 122-130; split=0.5时spread太弱(0.8)保守空仓",
+  "production_insample": {
+   "old_bucket_nav": 116.79,
+   "new_robust_nav": 103.6,
+   "old_pf": 1.5,
+   "new_pf": 1.09,
+   "old_dd": -6.69,
+   "new_dd": -6.31,
+   "note": "in-sample数字下降是消除bucket过拟合的正常代价;决策依据是walk-forward OOS(两套事件集均大幅胜出)"
+  },
+  "method": "v7_global_spread_bearish_tilt",
+  "bear_tilt": 1.5
+ },
+ "path_alignment": {
+  "n": 1863,
+  "mfe10_mean": 6.589,
+  "mae10_mean": -7.379,
+  "pct_touch_stop6": 47.1,
+  "pct_touch_target8": 28.4,
+  "pct_endpoint_positive": 53.9,
+  "note": "If many events touch stop/target intraday but endpoint r10 is modest, the endpoint label mis-specifies the production path — argues for MFE/MAE-aware targets."
+ },
+ "decision": "落地: 校准层升级为全局方向价差+空头倾斜(1.5x)——两套事件集逐月walk-forward均稳健胜出。6大新因子仅持仓深度(oi_chg5/20)研究口径稳健,但不进入交易信号;其余5维未获显著增量。维持v5信号本身不变。",
+ "verdict": "v7 结论：①样本扩容到归档上限293交易日；②6大期权新维度经 purged+bootstrap 严格检验，仅持仓历史深度(oi_chg5/20)稳健但只在研究口径有效；③真正瓶颈是校准层——原逐bucket校准在样本外bullish bucket符号翻转，稳健的全局方向价差+空头倾斜校准在两套事件集逐月walk-forward均大幅胜出(456事件94.9→111.0、1863事件81.4→135.4)，已落地；④MFE/MAE显示47%事件盘中触及-6%止损，终点标签与生产路径错配。信号本身维持v5不变。"
+}

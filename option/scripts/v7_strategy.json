@@ -1,0 +1,166 @@
+{
+  "n_train": 1191,
+  "n_oos": 618,
+  "train_window": [
+    "2025-10-02",
+    "2026-07-08"
+  ],
+  "oos_window": [
+    "2026-07-23",
+    "2026-11-26"
+  ],
+  "purge_days": 10,
+  "note": "calibration fit on TRAIN only; paper.py full rules on OOS; variants share engine",
+  "baseline_market": {
+    "mean": -1.368,
+    "up_rate": 0.429
+  },
+  "calib_buckets": {
+    "bullish|<5.5": {
+      "n": 60,
+      "mean": -1.62,
+      "win": 0.4,
+      "excess": -0.25,
+      "win_excess": -0.029
+    },
+    "bullish|5.5-7": {
+      "n": 228,
+      "mean": 0.62,
+      "win": 0.504,
+      "excess": 1.99,
+      "win_excess": 0.075
+    },
+    "bullish|>=7": {
+      "n": 300,
+      "mean": -0.13,
+      "win": 0.49,
+      "excess": 1.24,
+      "win_excess": 0.061
+    },
+    "bearish|<5.5": {
+      "n": 74,
+      "mean": -1.95,
+      "win": 0.365,
+      "excess": -0.59,
+      "win_excess": -0.064
+    },
+    "bearish|5.5-7": {
+      "n": 250,
+      "mean": -1.98,
+      "win": 0.4,
+      "excess": -0.61,
+      "win_excess": -0.029
+    },
+    "bearish|>=7": {
+      "n": 279,
+      "mean": -1.37,
+      "win": 0.444,
+      "excess": -0.01,
+      "win_excess": 0.015
+    }
+  },
+  "A_v5": {
+    "nav": 84.92,
+    "trades": 207,
+    "win": 0.425,
+    "pf": 0.68,
+    "max_dd": -22.96,
+    "n_events": 618
+  },
+  "B_oichg_filter": {
+    "nav": 86.76,
+    "trades": 172,
+    "win": 0.424,
+    "pf": 0.68,
+    "max_dd": -22.56,
+    "n_events": 512
+  },
+  "C_oichg_scale": {
+    "nav": 83.61,
+    "trades": 214,
+    "win": 0.421,
+    "pf": 0.67,
+    "max_dd": -24.35,
+    "n_events": 618,
+    "note": "strong-accumulation events get +1.5 score bump for higher-conviction bucket"
+  },
+  "D_mfe_mae": {
+    "nav": 104.44,
+    "trades": 29,
+    "win": 0.655,
+    "pf": 2.7,
+    "max_dd": -0.79,
+    "n_events": 618
+  },
+  "D_buckets": {
+    "bullish|<5.5": {
+      "n": 60,
+      "mean": -1.62,
+      "win": 0.133,
+      "excess": -1.3,
+      "win_excess": -0.296
+    },
+    "bullish|5.5-7": {
+      "n": 228,
+      "mean": 0.62,
+      "win": 0.259,
+      "excess": -0.55,
+      "win_excess": -0.17
+    },
+    "bullish|>=7": {
+      "n": 300,
+      "mean": -0.13,
+      "win": 0.293,
+      "excess": -0.34,
+      "win_excess": -0.136
+    },
+    "bearish|<5.5": {
+      "n": 74,
+      "mean": -1.95,
+      "win": 0.257,
+      "excess": -0.56,
+      "win_excess": -0.172
+    },
+    "bearish|5.5-7": {
+      "n": 250,
+      "mean": -1.98,
+      "win": 0.224,
+      "excess": -0.76,
+      "win_excess": -0.205
+    },
+    "bearish|>=7": {
+      "n": 279,
+      "mean": -1.37,
+      "win": 0.258,
+      "excess": -0.55,
+      "win_excess": -0.171
+    }
+  },
+  "verdict": {
+    "B_oichg_filter": {
+      "nav_gain": 1.84,
+      "dd_delta": 0.4,
+      "beat_v5": true
+    },
+    "C_oichg_scale": {
+      "nav_gain": -1.31,
+      "dd_delta": -1.39,
+      "beat_v5": false
+    },
+    "D_mfe_mae": {
+      "nav_gain": 19.52,
+      "dd_delta": 22.17,
+      "beat_v5": true
+    }
+  },
+  "winners": [
+    "B_oichg_filter",
+    "D_mfe_mae"
+  ],
+  "decision": "PROMOTE B_oichg_filter,D_mfe_mae",
+  "path_alignment": {
+    "pct_touch_stop6": 47.1,
+    "pct_touch_target8": 28.4,
+    "pct_endpoint_win": 42.9
+  }
+}

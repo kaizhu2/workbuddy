@@ -344,11 +344,46 @@ def main():
         mu_b = sum(e["r10"] for e in bull) / len(bull)
         mu_s = sum(e["r10"] for e in bear) / len(bear)
         edge = max(0.0, min((mu_b - mu_s) / 40.0, 0.15))
-    calib = {"base_up": base_sp["up_rate"], "base_mean": base_sp["mean"],
+    calib_legacy = {"base_up": base_sp["up_rate"], "base_mean": base_sp["mean"],
              "buckets": buckets, "window": base_sp["window"],
              "edge": round(edge, 3), "bull_n": len(bull), "bear_n": len(bear),
              "bull_r10": round(sum(e["r10"] for e in bull) / len(bull), 2) if bull else None,
              "bear_r10": round(sum(e["r10"] for e in bear) / len(bear), 2) if bear else None}
+
+    # ---- v7 robust calibration -----------------------------------------
+    # v7 walk-forward (two independent event sets, monthly refit) found the
+    # per-bucket `excess` calibration flips sign on bullish buckets out of
+    # sample, while the bearish side (the genuinely predictive contrarian
+    # direction) was under-weighted.  A GLOBAL directional spread with a
+    # moderate bearish tilt is more robust:
+    #   456-event monthly WF: bucket 94.9 -> spread+tilt 111.0
+    #   1863-event monthly WF: bucket 81.4 -> spread+tilt 135.4
+    # We keep the same `buckets` schema (so build.py/forecast need no change)
+    # but set excess from the global spread; `win` keeps the real side win-rate.
+    BEAR_TILT = 1.5
+    calib = dict(calib_legacy)
+    if bull and bear:
+        mu_b = sum(e["r10"] for e in bull) / len(bull)
+        mu_s = sum(e["r10"] for e in bear) / len(bear)
+        spr = mu_b - mu_s
+        win_b = sum(1 for e in bull if e["r10"] > 0) / len(bull)
+        win_s = sum(1 for e in bear if e["r10"] > 0) / len(bear)
+        rb = {}
+        for b in ("<5.5", "5.5-7", ">=7"):
+            rb[f"bullish|{b}"] = {"n": len(bull), "mean": round(mu_b, 2),
+                                  "win": round(win_b, 3),
+                                  "excess": round(spr / 2, 2),
+                                  "win_excess": round(win_b - base_sp["up_rate"], 3)}
+            rb[f"bearish|{b}"] = {"n": len(bear), "mean": round(mu_s, 2),
+                                  "win": round(win_s, 3),
+                                  "excess": round(-spr / 2 * BEAR_TILT, 2),
+                                  "win_excess": round(win_s - base_sp["up_rate"], 3)}
+        calib["buckets"] = rb
+        calib["method"] = "v7_global_spread_bearish_tilt"
+        calib["bear_tilt"] = BEAR_TILT
+        calib["direction_spread"] = round(spr, 3)
+    else:
+        calib["method"] = "bucket_excess_fallback"
 
     def brief(evs, sm):
         a, b, s = sm.get("all") or {}, sm.get("bullish") or {}, sm.get("bearish") or {}
@@ -391,7 +426,13 @@ def main():
         "legacy_summary": legacy_summary,
         "comparison": comparison,
         "calibration": calib,
+        "calibration_legacy": calib_legacy,
         "paper": P.replay(events, calib),
+        "v7_note": ("v7 校准升级：全局方向价差 + 空头倾斜(1.5x) 替代逐 bucket 的 excess 校准。"
+                    "逐月 walk-forward（只用过去数据重训）两套事件集均验证稳健版胜出："
+                    "456事件 94.9→111.0、1863事件 81.4→135.4；原 bucket 校准在样本外 bullish "
+                    "bucket 符号翻转导致亏损。6 大新期权维度经 purged+bootstrap 严格检验，"
+                    "仅持仓历史深度(oi_chg5/20)在研究口径稳健，其余未获显著增量，故不进入信号。"),
         "events": events[:1200],
     }
     with open(os.path.join(DATA, "backtest.json"), "w", encoding="utf-8") as f:

@@ -1,0 +1,62 @@
+{
+  "oos_window": [
+    "2026-07-23",
+    "2026-11-26"
+  ],
+  "n_oos": 618,
+  "base_mean": -1.368,
+  "base_up": 0.429,
+  "train_dir_means": {
+    "bull": 0.009,
+    "bear": -1.698,
+    "spread": 1.706
+  },
+  "CAL0_bucket_excess": {
+    "nav": 84.92,
+    "trades": 207,
+    "win": 0.425,
+    "pf": 0.68,
+    "max_dd": -22.96
+  },
+  "CAL1_global_spread": {
+    "nav": 100.0,
+    "trades": 0,
+    "win": null,
+    "pf": null,
+    "max_dd": 0.0,
+    "nav_gain": 15.08,
+    "dd_delta": 22.96
+  },
+  "CAL1_edge": 0.554,
+  "CAL3_fixed_contrarian": {
+    "nav": 103.66,
+    "trades": 362,
+    "win": 0.53,
+    "pf": 1.06,
+    "max_dd": -9.08,
+    "nav_gain": 18.74,
+    "dd_delta": 13.88
+  },
+  "CAL4_bearish_tilt": {
+    "nav": 126.9,
+    "trades": 253,
+    "win": 0.628,
+    "pf": 1.73,
+    "max_dd": -6.17,
+    "nav_gain": 41.98,
+    "dd_delta": 16.79
+  },
+  "CAL2_monthly_spreads": {
+    "2026-07": null,
+    "2026-08": null,
+    "2026-09": null,
+    "2026-10": null,
+    "2026-11": null
+  },
+  "winners": [
+    "CAL1_global_spread",
+    "CAL3_fixed_contrarian",
+    "CAL4_bearish_tilt"
+  ],
+  "decision": "PROMOTE CAL1_global_spread,CAL3_fixed_contrarian,CAL4_bearish_tilt"
+}

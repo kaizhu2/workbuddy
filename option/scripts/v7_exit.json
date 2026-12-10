@@ -1,0 +1,195 @@
+{
+  "oos_window": [
+    "2026-07-23",
+    "2026-11-26"
+  ],
+  "n_oos": 618,
+  "base_mean": -1.368,
+  "base_up": 0.429,
+  "note": "same v5 signal, same TRAIN calibration; only exit policy changes. paper.py full engine (caps/cost/conviction) throughout.",
+  "production": {
+    "nav": 84.92,
+    "trades": 207,
+    "win": 0.425,
+    "pf": 0.68,
+    "max_dd": -22.96
+  },
+  "grid": {
+    "s0_t0_tr0": {
+      "nav": 75.26,
+      "trades": 191,
+      "win": 0.382,
+      "pf": 0.53,
+      "max_dd": -33.51
+    },
+    "s0_t0_tr3": {
+      "nav": 83.56,
+      "trades": 198,
+      "win": 0.409,
+      "pf": 0.63,
+      "max_dd": -24.59
+    },
+    "s0_t0_tr5": {
+      "nav": 80.81,
+      "trades": 195,
+      "win": 0.426,
+      "pf": 0.6,
+      "max_dd": -27.07
+    },
+    "s0_tx_tr0": {
+      "nav": 79.62,
+      "trades": 189,
+      "win": 0.381,
+      "pf": 0.6,
+      "max_dd": -34.28
+    },
+    "s0_tx_tr3": {
+      "nav": 82.35,
+      "trades": 197,
+      "win": 0.411,
+      "pf": 0.6,
+      "max_dd": -25.77
+    },
+    "s0_tx_tr5": {
+      "nav": 79.6,
+      "trades": 194,
+      "win": 0.428,
+      "pf": 0.57,
+      "max_dd": -28.47
+    },
+    "sx_t0_tr0": {
+      "nav": 76.17,
+      "trades": 180,
+      "win": 0.406,
+      "pf": 0.51,
+      "max_dd": -33.93
+    },
+    "sx_t0_tr3": {
+      "nav": 84.2,
+      "trades": 190,
+      "win": 0.405,
+      "pf": 0.63,
+      "max_dd": -26.22
+    },
+    "sx_t0_tr5": {
+      "nav": 81.18,
+      "trades": 184,
+      "win": 0.424,
+      "pf": 0.57,
+      "max_dd": -27.67
+    },
+    "sx_tx_tr0": {
+      "nav": 74.36,
+      "trades": 178,
+      "win": 0.399,
+      "pf": 0.46,
+      "max_dd": -34.73
+    },
+    "sx_tx_tr3": {
+      "nav": 82.08,
+      "trades": 189,
+      "win": 0.402,
+      "pf": 0.58,
+      "max_dd": -27.57
+    },
+    "sx_tx_tr5": {
+      "nav": 79.17,
+      "trades": 183,
+      "win": 0.421,
+      "pf": 0.52,
+      "max_dd": -29.04
+    }
+  },
+  "top10": [
+    {
+      "policy": "sx_t0_tr3",
+      "nav": 84.2,
+      "trades": 190,
+      "win": 0.405,
+      "pf": 0.63,
+      "max_dd": -26.22
+    },
+    {
+      "policy": "s0_t0_tr3",
+      "nav": 83.56,
+      "trades": 198,
+      "win": 0.409,
+      "pf": 0.63,
+      "max_dd": -24.59
+    },
+    {
+      "policy": "s0_tx_tr3",
+      "nav": 82.35,
+      "trades": 197,
+      "win": 0.411,
+      "pf": 0.6,
+      "max_dd": -25.77
+    },
+    {
+      "policy": "sx_tx_tr3",
+      "nav": 82.08,
+      "trades": 189,
+      "win": 0.402,
+      "pf": 0.58,
+      "max_dd": -27.57
+    },
+    {
+      "policy": "sx_t0_tr5",
+      "nav": 81.18,
+      "trades": 184,
+      "win": 0.424,
+      "pf": 0.57,
+      "max_dd": -27.67
+    },
+    {
+      "policy": "s0_t0_tr5",
+      "nav": 80.81,
+      "trades": 195,
+      "win": 0.426,
+      "pf": 0.6,
+      "max_dd": -27.07
+    },
+    {
+      "policy": "s0_tx_tr0",
+      "nav": 79.62,
+      "trades": 189,
+      "win": 0.381,
+      "pf": 0.6,
+      "max_dd": -34.28
+    },
+    {
+      "policy": "s0_tx_tr5",
+      "nav": 79.6,
+      "trades": 194,
+      "win": 0.428,
+      "pf": 0.57,
+      "max_dd": -28.47
+    },
+    {
+      "policy": "sx_tx_tr5",
+      "nav": 79.17,
+      "trades": 183,
+      "win": 0.421,
+      "pf": 0.52,
+      "max_dd": -29.04
+    },
+    {
+      "policy": "sx_t0_tr0",
+      "nav": 76.17,
+      "trades": 180,
+      "win": 0.406,
+      "pf": 0.51,
+      "max_dd": -33.93
+    }
+  ],
+  "best": {
+    "policy": "sx_t0_tr3",
+    "nav": 84.2,
+    "trades": 190,
+    "win": 0.405,
+    "pf": 0.63,
+    "max_dd": -26.22,
+    "nav_gain_vs_prod": -0.72,
+    "dd_delta_vs_prod": -3.26
+  }
+}
