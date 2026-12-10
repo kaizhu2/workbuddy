@@ -1454,13 +1454,12 @@
     return getJSON(dataURL("data/straddle_research.json")).then(function (d) {
       if (!d) return;
       var q = d.query || {}, o = d.others || {}, m = d.matched || {};
-      var rp = d.replay || {};
+      var rp = d.replay || {}, bg = d.by_gap || {};
       var h = '<div class="note" style="margin-bottom:8px"><b>锚点</b>：' +
         (q.name || "") + ' ' + (q.code || "") + '（' + (q.date || "") + '，现价 ' + (q.spot || "") + '）在 ' +
-        (q.expiry || "") + ' 到期、行权价 ' + (q.strike || "") + ' 上 call 与 put <b>各新增 ' +
-        (q.c_add || "") + ' 张</b>，完全对称（均衡度 ' + (q.balance || "") + '、全链偏斜 ' +
-        (q.chain_skew || "") + '）— 教科书级 ATM 完美跨式双向建仓，押注波动放大。</div>';
-      h += '<table><thead><tr><th>指标</th><th>对称跨式（其他股票）</th><th>同日对照超额</th></tr></thead><tbody>';
+        (q.expiry || "") + ' 到期、行权价 ' + (q.c_strike || "") + ' 上 call 与 put <b>各新增 ' +
+        (q.c_add || "") + ' 张</b>（均衡度 ' + (q.balance || "") + '）。本次放宽：<b>call/put 行权价可不同、双腿不必等量</b> — 锚点自身仍是最严格的完美对称形态。</div>';
+      h += '<table><thead><tr><th>指标（放宽口径 · 其他股票）</th><th>数值</th><th>同日对照超额</th></tr></thead><tbody>';
       function row(name, ov, mv, f, clsM) {
         return "<tr><td>" + name + "</td>" +
           '<td class="mono">' + (ov == null ? "–" : f(ov)) + "</td>" +
@@ -1475,20 +1474,29 @@
       h += "</tbody></table>";
       h += '<div class="note" style="margin-top:8px">回放 ' + (rp.sessions || "–") + ' 个交易日（' +
         (rp.date_from || "") + ' ~ ' + (rp.date_to || "") + '，共 ' + (rp.total_stock_days || "") +
-        ' 个存在配对跨式的股票-日）。判定：同一到期日同一行权价 call/put 双向新增，均衡度 ≥ ' +
+        ' 个股票-日存在配对）。判定：同一到期日、现价±15% 内 call/put 双向新增，行权价可不同、双腿均衡度 ≥ ' +
         (d.definition ? d.definition["balance>="] : "") + '、每条腿 ≥ ' +
-        (d.definition ? d.definition["leg>="] : "") + ' 张、|K/S−1| ≤ ' +
-        (d.definition ? d.definition["|K/S-1|<="] : "") + '。</div>';
+        (d.definition ? d.definition["leg>="] : "") + ' 张。</div>';
+      // 按行权价差分层 —— 核心洞察
+      h += '<div class="note" style="margin-top:8px"><b>按行权价差分层（同日对照超额）</b>：放宽后样本变大，但波动放大效应集中在同价跨式。</div>';
+      h += '<table style="margin-top:6px"><thead><tr><th>形态</th><th>样本</th><th>股票数</th><th>10日收益超额%</th><th>|10日涨跌|超额%</th></tr></thead><tbody>';
+      [["same_strike","同价跨式 (Kc=Kp)"],["near_strike","近似跨式 (价差<5%)"],["wide_strangle","宽跨式 (价差≥5%)"]].forEach(function (pair) {
+        var g = bg[pair[0]]; if (!g) return;
+        h += "<tr><td>" + pair[1] + '</td><td class="mono">' + g.n + '</td><td class="mono">' + g.codes +
+          '</td><td class="mono ' + cls(g.r10_excess || 0) + '">' + (g.r10_excess == null ? "–" : (g.r10_excess > 0 ? "+" : "") + g.r10_excess) +
+          '</td><td class="mono ' + cls(g.r10_abs_excess || 0) + '">' + (g.r10_abs_excess == null ? "–" : "+" + g.r10_abs_excess) + "</td></tr>";
+      });
+      h += "</tbody></table>";
       h += '<div class="note">' + (d.verdict || "") + "</div>";
       if (d.examples && d.examples.length) {
         h += '<div class="note" style="margin-top:6px"><b>历史同类案例（双腿规模最大）</b>：</div>';
-        h += '<table style="margin-top:6px"><thead><tr><th>日期</th><th>股票</th><th>行权价</th><th>每条腿</th><th>均衡度</th><th>10日收益%</th><th>波动放大</th></tr></thead><tbody>';
-        d.examples.slice(0, 10).forEach(function (e) {
+        h += '<table style="margin-top:6px"><thead><tr><th>日期</th><th>股票</th><th>C/P 行权价</th><th>价差</th><th>C/P 新增</th><th>均衡度</th><th>10日收益%</th></tr></thead><tbody>';
+        d.examples.slice(0, 12).forEach(function (e) {
           h += "<tr><td class='mono dim'>" + e.d + "</td><td>" + (e.name || e.code) + "</td>" +
-            '<td class="mono">' + e.strike + '</td><td class="mono">' + e.leg + '</td>' +
+            '<td class="mono">' + e.c_strike + '/' + e.p_strike + '</td><td class="mono">' + e.strike_gap +
+            '</td><td class="mono">' + e.c_doi + '/' + e.p_doi + '</td>' +
             '<td class="mono">' + e.balance + '</td>' +
-            '<td class="mono ' + cls(e.r10 || 0) + '">' + (e.r10 == null ? "–" : (e.r10 > 0 ? "+" : "") + e.r10) + '</td>' +
-            '<td class="mono">' + (e.vol_amp == null ? "–" : e.vol_amp) + "</td></tr>";
+            '<td class="mono ' + cls(e.r10 || 0) + '">' + (e.r10 == null ? "–" : (e.r10 > 0 ? "+" : "") + e.r10) + "</td></tr>";
         });
         h += "</tbody></table>";
       }
