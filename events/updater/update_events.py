@@ -4,7 +4,7 @@
 
 从仓库内 announcement/data/feed.jsonl.gz 提取三地最新公告, 增量补充:
   - 配售股票 / 发行CB / 发行公开债 (融资事件)
-  - 宣布特殊股息 (标题明确含特别股息)
+  - 宣布特别股息 (标题明确含特别股息)
 并合并进 events/data.js 的 events 字段(按 d+t+st 去重), 更新 asof。
 不重算行情/曲线, 只增补事件, 秒级完成。
 """
@@ -113,7 +113,7 @@ for r in feed:
     added[code].append({'d': dt, 't': big, 'st': sub, 'desc': t, 'x': {'src':'ann','u':r.get('u','')}})
     # 特别股息: 标题明确
     if any(k in t for k in ['特别股息','特別股息','特殊股息']):
-        added[code].append({'d': dt, 't':'宣布特殊股息', 'st':'特别股息公告', 'desc': t, 'x': {'src':'ann'}})
+        added[code].append({'d': dt, 't':'宣布特别股息', 'st':'特别股息公告', 'desc': t, 'x': {'src':'ann'}})
 
 # A股 CB 结构化补漏
 def em_get(filt, pageSize=500):

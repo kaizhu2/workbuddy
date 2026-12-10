@@ -270,8 +270,12 @@ def add_ev(code, d, t, st, desc='', extra=None, no_cut=False):
     # 送红股/资本公积转增本质是股本拆分(如10转4=1拆1.4), 不产生现金流出,
     # 与拆股/合股同口径。任何数据源若把送转股标为「派息」, 在此统一改判,
     # 覆盖 A股/港股/美股三地及未来新增数据源, 防止口径回归。
+    t = str(t or ''); st = str(st or ''); desc = str(desc or '')
     _sst = str(st or '')
     _desc = str(desc or '')
+    # —— 特别股息大类统一改名: 「特殊股息」→「特别股息」(兼容历史数据文件与更新脚本) ——
+    if t == '宣布特殊股息': t = '宣布特别股息'
+    elif t == '派发特殊股息': t = '派发特别股息'
     if t == '派息' and (
         _sst in ('送转股', '送红股/转增', '红股发行(转增)', '送股', '转增股本')
         or re.search(r'(送红股|送股|资本公积.{0,4}转增|10\s*[转送]\s*[\d.]+股|红股发行)', _desc)
@@ -281,6 +285,12 @@ def add_ev(code, d, t, st, desc='', extra=None, no_cut=False):
     # 混合方案的送转部分已由上面的改判/独立事件承载, 派息备注不再重复展示股本拆分。
     if t == '派息':
         desc = strip_bonus_from_payplan(desc)
+    # —— 特别股息细分归一: 兼容各数据源/历史注入的旧子类型名 ——
+    if t == '宣布特别股息':
+        st = {'考虑派发特别股息': '特别股息预案', '高额/特别分红预案': '特别分红预案',
+              '宣布特殊股息预案': '特别股息预案'}.get(_sst, _sst)
+    elif t == '派发特别股息':
+        st = {'高额/特别分红除权': '特别分红实施', '派发特殊股息除息': '特别股息除息'}.get(_sst, _sst)
     if code not in EV:
         EV[code] = {'n': info.get('n', code), 'mkt': info.get('mkt', ''), 'ev': []}
     e = {'d': d, 't': t, 'st': st, 'desc': desc}
@@ -393,45 +403,59 @@ for pe in rt.get('priceEvents', []):
         add_ev(code, dt, '入通', st, f"纳入港股通 · {st}",
                {'pre': pe.get('入通前30日涨幅%'), 'post': pe.get('入通后60日涨幅%')})
 
-# 3.4 派息/特殊股息: 东财A股分红(扩大样本)
-DIV_SAMPLE = [
-    '600821','601398','601939','601288','601988','600036','601318','600519','000858','600900',
-    '601857','600028','601668','601186','600030','600000','601166','601328','600016','601998',
-    '000001','600104','600887','601888','600276','600309','601012','002415','000333','000651',
-    '000725','600050','601766','601390','600585','600690','601633','002594','300750','601899',
-    '688256','002230','300059','600703','601138','000063','002027','600436','603288','601888',
-]
-def fetch_em_dividend(code, retries=2):
-    url = ('https://datacenter-web.eastmoney.com/api/data/v1/get?'
-           'reportName=RPT_SHAREBONUS_DET&columns=ALL&filter=(SECURITY_CODE%3D%22'+code+'%22)'
-           '&pageNumber=1&pageSize=50&sortColumns=EX_DIVIDEND_DATE&sortTypes=-1')
-    for _ in range(retries):
-        try:
-            req = urllib.request.Request(url, headers=UA)
-            with urllib.request.urlopen(req, timeout=12) as r:
-                d = json.loads(r.read().decode('utf-8'))
-            rows = (d.get('result') or {}).get('data') or []
-            out = []
-            for row in rows:
-                ex = (row.get('EX_DIVIDEND_DATE') or '')[:10]
-                notice = (row.get('PLAN_NOTICE_DATE') or '')[:10]
-                cash = row.get('PRETAX_BONUS_RMB')
-                plan = row.get('IMPL_PLAN_PROFILE') or ''
-                if ex >= CUT5:
-                    out.append({'ex': ex, 'notice': notice, 'cash': cash, 'plan': plan})
-            return out
-        except Exception: time.sleep(1)
-    return []
+# 3.4 派息/特别股息: 东财A股分红全市场(分页拉取近5年, 大幅扩充样本)
+def fetch_em_dividend_all(retries=2):
+    """东财分红明细全市场分页(除息日>=CUT5), 返回 {code: [rows]}"""
+    url_tpl = ('https://datacenter-web.eastmoney.com/api/data/v1/get?'
+               'reportName=RPT_SHAREBONUS_DET&columns=ALL'
+               '&filter=(EX_DIVIDEND_DATE%3E%3D%27' + CUT5 + '%27)'
+               '&pageSize=200&pageNumber={p}&sortColumns=EX_DIVIDEND_DATE&sortTypes=-1')
+    out = {}
+    p, pages = 1, 1
+    while p <= pages and p <= 300:
+        rows = None; total_pages = 0
+        for _ in range(retries):
+            try:
+                req = urllib.request.Request(url_tpl.format(p=p), headers=UA)
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    d = json.loads(r.read().decode('utf-8'))
+                res = d.get('result') or {}
+                rows = res.get('data') or []
+                total_pages = res.get('pages') or 0
+                break
+            except Exception:
+                time.sleep(1)
+        if rows is None: break
+        if not rows: break
+        for row in rows:
+            code = str(row.get('SECURITY_CODE') or '')
+            ex = (row.get('EX_DIVIDEND_DATE') or '')[:10]
+            notice = (row.get('PLAN_NOTICE_DATE') or '')[:10]
+            cash = row.get('PRETAX_BONUS_RMB')
+            plan = row.get('IMPL_PLAN_PROFILE') or ''
+            if not code or not (ex >= CUT5 or (notice and notice >= CUT5)): continue
+            out.setdefault(code, []).append({'ex': ex, 'notice': notice, 'cash': cash, 'plan': plan})
+        if total_pages: pages = min(total_pages, 300)
+        p += 1
+        time.sleep(0.15)
+    return out
 
-DIV_CACHE = ART + '/dividend_cache.json'
-if os.path.exists(DIV_CACHE):
-    div_events = load(DIV_CACHE)
+DIV_CACHE = ART + '/dividend_cache.json'          # 旧缓存(51只样本, 兼容保留)
+DIV_CACHE_ALL = ART + '/dividend_cache_all.json'  # 全市场缓存
+if os.path.exists(DIV_CACHE_ALL):
+    div_events = load(DIV_CACHE_ALL)
 else:
     div_events = {}
-    for code in DIV_SAMPLE:
-        rows = fetch_em_dividend(code)
-        if rows: div_events[code] = rows
-        time.sleep(0.1)
+    if os.path.exists(DIV_CACHE):
+        try: div_events.update(load(DIV_CACHE))
+        except Exception: pass
+    all_rows = fetch_em_dividend_all()
+    print(f'A股分红全市场拉取: {len(all_rows)} 只', flush=True)
+    for code, rows in all_rows.items():
+        merged = {(r['ex'], r['notice'] or '', r['plan'] or ''): r for r in div_events.get(code, [])}
+        for r in rows: merged[(r['ex'], r['notice'] or '', r['plan'] or '')] = r
+        div_events[code] = sorted(merged.values(), key=lambda r: r['ex'])
+    if div_events: save_json(div_events, DIV_CACHE_ALL)
 print(f'A股分红样本: {len(div_events)} 只', flush=True)
 for code, rows in div_events.items():
     for rr in rows:
@@ -440,8 +464,8 @@ for code, rows in div_events.items():
         plan = rr.get('plan') or ''
         special = ('特别' in plan) or (isinstance(cash, (int, float)) and cash >= 50)
         if special:
-            add_ev(code, notice, '宣布特殊股息', '高额/特别分红预案', f"分红预案: {plan}")
-            add_ev(code, ex, '派发特殊股息', '高额/特别分红除权', f"除权除息: {plan}")
+            add_ev(code, notice, '宣布特别股息', '特别分红预案', f"分红预案: {plan}")
+            add_ev(code, ex, '派发特别股息', '特别分红实施', f"除权除息: {plan}")
         else:
             add_ev(code, ex, '派息', '现金分红除权', f"除权除息: {plan}")
         if notice and notice != ex:
@@ -717,7 +741,7 @@ def prefetch_klines(samples):
         cf = os.path.join(CACHE, (mkt + '_' + code) + '.json')
         if not os.path.exists(cf): todo.append((code, mkt))
     if not todo: return
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=16) as ex:
         list(ex.map(lambda x: fetch_kline(x[0], x[1]), todo))
     print(f'    预热行情 {len(todo)} 只', flush=True)
 
@@ -776,19 +800,19 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False):
 
 TYPE_SUBS = {
     'IPO': ['新股上市'],
-    '入通': ['IPO新股入通','老股-市值上涨纳入','AH上市入通','美股双重上市入通','纳入港股通','剔除港股通'],
+    '入通': ['IPO新股入通','老股-市值上涨纳入','AH上市入通','美股双重上市入通','纳入港股通','剔除港股通','市值下跌剔除'],
     '老股东解禁': ['首发前股东/控股股东解禁','定增机构配售解禁','股权激励限售解禁','追加承诺股东解禁','多类限售股东解禁','其他限售股东解禁'],
     'IPO基石解禁': ['基石投资者配售解禁','IPO180天锁定期届满'],
     '配售股票': ['配售公告','配售完成','先旧后新配售','供股','增发/配股落地','增发/配股','增发注册'],
     '发行CB': ['可转债发行','可转债募集说明书','可转债发行完成','可转换债券发行'],
     '发行公开债': ['债券发行','债券发行完成','债券定价'],
     '合股拆股': ['拆股','合股','送转股'],
-    '宣布特殊股息': ['高额/特别分红预案'],
-    '派发特殊股息': ['高额/特别分红除权'],
-    '派息': ['现金分红除权','以股代息','分红预案公告'],
+    '宣布特别股息': ['特别股息预案','特别股息公告','特别分红预案'],
+    '派发特别股息': ['特别股息除息','特别分红实施'],
+    '派息': ['现金分红除息','现金分红除权','以股代息','分红预案公告'],
     '业绩': ['年报业绩','中报业绩','一季报业绩','三季报业绩','业绩公告'],
 }
-MAX_SAMPLE = 12
+MAX_SAMPLE = 30
 RECENT_POOL = 90
 MKTS = ('a', 'hk', 'us')
 def collect_samples(big, sub, mkt=None):
@@ -815,11 +839,8 @@ def collect_samples(big, sub, mkt=None):
     _recent5 = [p for p in pool if p[2] >= CUT5]
     if len(_recent5) >= MAX_SAMPLE:
         pool = _recent5
-    # 优先使用已有行情缓存的标的(港股/美股行情源不稳定), 保证曲线可算
-    _cached = [p for p in pool if os.path.exists(os.path.join(CACHE, p[1] + '_' + p[0] + '.json'))]
-    if len(_cached) >= MAX_SAMPLE:
-        pool = _cached
     # 按日期排序后在全区间均匀抽样, 避免只抽到最近几个月(样本代表性)
+    # 注: 不再按行情缓存过滤——样本先定后由 prefetch_klines 拉取行情, 拉取失败的在 compute_curve 中自然剔除
     pool.sort(key=lambda p: p[2])
     if len(pool) > MAX_SAMPLE:
         step = len(pool) / MAX_SAMPLE
@@ -945,8 +966,8 @@ OUT = {
     'eventCounts': EVENT_COUNTS,
     'markets3': list(MKTS),
     'curveX': list(range(-PRE, POST + 1)),
-    'types': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特殊股息','派发特殊股息','派息','业绩','指定日期'],
-    'typeOrder': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特殊股息','派发特殊股息','派息','业绩','指定日期'],
+    'types': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特别股息','派发特别股息','派息','业绩','指定日期'],
+    'typeOrder': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特别股息','派发特别股息','派息','业绩','指定日期'],
 }
 OUT['analysis'] = {
  'IPO': '新股上市首日波动剧烈：A股受涨跌幅限制与打新情绪驱动，常见连续涨停或高开回落（注册制前5日无涨跌停）；港股/美股首日定价更依赖基本面与市场情绪。历史显示上市后30—60日股价多回归基本面，破发与炒作并存，需关注发行价、募资用途与限售安排。本图以上市首日为基准（事件日=0），展示上市后前复权走势。',
@@ -957,8 +978,8 @@ OUT['analysis'] = {
  '发行CB': '可转换债券（A股可转债、港股/美股可换股债券）是附带转股权的债务融资，票息低、稀释渐进。发行公告日常传递再融资与项目扩张信号，市场反应取决于募资用途、转股价溢价与正股估值；转股压力在未来形成潜在供给。事件日取发行日/发行结果或募集说明书披露日（A股发行日来自东财CB发行数据，与公告交叉校验）。',
  '发行公开债': '发行公司债/企业债/中期票据等公开债务融资补充流动性、优化债务结构，本身不稀释股权。事件反应多为中性偏正面（融资落地、利率下行），但需关注发行规模、票面利率、期限与资产负债率变化；金融与地产股发债较为频繁。事件日取发行/定价/完成公告披露日，已剔除付息、兑付、跟踪评级、转股进展等噪声公告。',
  '合股拆股': '拆股（如1拆5）降低每股价格、提升流动性，合股（如5合1）提高每股价格，均不改变公司市值与基本面。A股/港股/美股三地送转股统一口径：送红股、资本公积转增、以及「10送8股转12股派39.74元」等混合方案中的送转部分，本质同为股本拆分（如10转4=1拆1.4），一律从「派息」改判并入本类，细分标签为「送转股」，与拆股/合股同口径；美股本就无独立股票送股类型，其股本拆分即拆股/合股。事件日本身对基本面无影响，但市场常解读为管理层信号。注意：行情源的前复权对部分送转/资本重组式拆合股未做还原，本页已按事件比例（含混合送转合计）逐日校正机械跳空，曲线连续可比。',
- '宣布特殊股息': '特别股息（非常规高额分红）传递现金流充裕、盈利稳健或股东回报意愿强的信号，公告日常有正面反应。需关注股息来源（经营现金流 vs 一次性资产处置）、可持续性及税务影响。',
- '派发特殊股息': '除权除息日股价按派息金额机械下调，并非真实下跌。特殊股息派发后关注填权行情。本页股价为前复权，已还原除权缺口。',
+ '宣布特别股息': '特别股息（非常规高额分红）传递现金流充裕、盈利稳健或股东回报意愿强的信号，公告日常有正面反应。需关注股息来源（经营现金流 vs 一次性资产处置）、可持续性及税务影响。',
+ '派发特别股息': '除权除息日股价按派息金额机械下调，并非真实下跌。特别股息派发后关注填权行情。本页股价为前复权，已还原除权缺口。',
  '派息': '现金分红除权日股价按每股股息下调属正常技术调整；稳定分红反映盈利质量。常规分红看股息率与派息比率（30%—70%稳健）。送红股/转增及混合方案中的送转部分等股本拆分不产生现金流出，三地统一归入「合股拆股」大类（细分：送转股），不在此处重复统计。本页股价已前复权，除息跳空已还原。',
  '业绩': '财报公布是股价重要催化：超预期（营收/净利/指引）通常上涨，不及预期下跌。年报（12月）、中报（6月）、季报（3/9月）重要性依次递减，市场更关注同比增速、环比趋势、毛利率与未来指引。美股财报逐期从 SEC EDGAR 8-K 2.02 核实真实发布日与时刻，统一换算北京时间并据此判定盘前/盘后（盘后以事件当日收盘为0、次日反应；盘前/盘中以前一日收盘为0、当日反应）；港股公告时间来自港交所披露易；无法核实的历史时段不猜测、标注未知。',
  '指定日期': '自定义日期：以任意指定日为事件点，观察前后股价（前复权）与成交量走势，可复盘重大新闻、政策或自建事件研究。',
