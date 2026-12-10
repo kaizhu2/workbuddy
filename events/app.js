@@ -806,6 +806,9 @@
         const cls = /预案/.test(st) ? 'qtag qtag-plan' : (/送|转增/.test(st) ? 'qtag qtag-split'
           : (/以股代息/.test(st) ? 'qtag qtag-scrip' : 'qtag qtag-cash'));
         let plan = String(e.desc || '').replace(/^(除权除息|分红预案)\s*[:：]\s*/, '')
+          // 兜底: 派息备注只展示现金分红, 剥离混合方案里混入的送股/转增(股数跳变统一归入合股拆股)
+          .replace(/(\d)((?:[送转]\s*[\d.]+\s*股?)+)/g, '$1')
+          .replace(/\s*[送转]\s*[\d.]+\s*股/g, '')
           .replace(/[（(]含税[^)）]*[)）]/g, '').trim();
         note = `<span class="${cls}">${esc(st)}</span>`
           + (plan ? ` <span class="qplan" title="${esc(e.desc || '')}">${esc(plan)}</span>` : '');

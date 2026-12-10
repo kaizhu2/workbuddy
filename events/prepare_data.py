@@ -244,6 +244,20 @@ with ThreadPoolExecutor(max_workers=8) as ex:
 
 # ================= 3. 事件库 =================
 EV = {}
+def strip_bonus_from_payplan(text):
+    """从派息(现金分红)方案描述里剥离送股/转增字样, 确保「派息」大类的 desc 只描述现金分红。
+    股数跳变(送转股/拆股/合股)统一归入「合股拆股」大类, 其送转部分已有独立事件承载,
+    派息事件的备注不应再出现 10转8 / 10送2 等股本拆分表述。
+    例: '10转8.00派25.20元(含税)' -> '10派25.20元(含税)'
+        '10送1.00转2.00派10.30元(含税)' -> '10派10.30元(含税)'
+        '10送2.00派7.00元(含税)' -> '10派7.00元(含税)'"""
+    s = str(text)
+    # 去掉数字后紧跟的整段送/转组合(可连续多个, 如 送1.00转2.00), 保留现金派息段
+    s = re.sub(r'(\d)((?:[送转]\s*[\d.]+\s*股?)+)', r'\1', s)
+    # 回退: 若残留独立的"送X股/转X股"片段(无前置数字), 一并去掉
+    s = re.sub(r'\s*[送转]\s*[\d.]+\s*股', '', s)
+    return s
+
 def add_ev(code, d, t, st, desc='', extra=None, no_cut=False):
     if not d or len(d) < 8: return
     if not no_cut and d < CUT5: return     # IPO 可跳过5年限制
@@ -263,6 +277,10 @@ def add_ev(code, d, t, st, desc='', extra=None, no_cut=False):
         or re.search(r'(送红股|送股|资本公积.{0,4}转增|10\s*[转送]\s*[\d.]+股|红股发行)', _desc)
     ):
         t, st = '合股拆股', '送转股'
+    # 保留在「派息」大类的现金分红事件: desc 只描述现金分红, 剥离送转字样。
+    # 混合方案的送转部分已由上面的改判/独立事件承载, 派息备注不再重复展示股本拆分。
+    if t == '派息':
+        desc = strip_bonus_from_payplan(desc)
     if code not in EV:
         EV[code] = {'n': info.get('n', code), 'mkt': info.get('mkt', ''), 'ev': []}
     e = {'d': d, 't': t, 'st': st, 'desc': desc}
