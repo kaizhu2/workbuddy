@@ -53,5 +53,17 @@ if not o or len(o.get("weeks", [])) < 3:
 else:
     print("✓ 周订单 %d 周 (至第 %d 周)" % (len(o["weeks"]), o["weeks"][-1]["w"]))
 
+e = load_js("export_data.js", "EXPORT_DATA")
+if not e or len(e.get("macro", [])) < 8:
+    print("✗ 出口宏观不足 8 个月"); ok = False
+else:
+    print("✓ 出口宏观 %d 个月, 分品牌 %d 期" % (len(e["macro"]), len(e.get("brands", {}))))
+
+md = load_js("model_data.js", "MODEL_DATA")
+if not md or len(md.get("nov", [])) < 8:
+    print("✗ 分车型不足 8 款"); ok = False
+else:
+    print("✓ 分车型 %d 款 (11月零售)" % len(md["nov"]))
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

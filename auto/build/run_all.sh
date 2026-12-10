@@ -4,17 +4,23 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-echo "=== [1/4] 主流品牌销量（中国汽车工程学会 Autolink + 比亚迪官方快报）==="
+echo "=== [1/6] 主流品牌销量（中国汽车工程学会 Autolink + 比亚迪官方快报）==="
 python3 fetch_brand.py || { echo "品牌抓取失败"; exit 1; }
 
-echo "=== [2/4] 全国乘用车零售月度（乘联分会 CPCA，无头浏览器）==="
+echo "=== [2/6] 全国乘用车零售月度（乘联分会 CPCA，无头浏览器）==="
 python3 fetch_cpca.py || { echo "月度零售抓取失败"; exit 1; }
 
-echo "=== [3/4] 乘用车周度零售/批发（CADA 车市扫描）==="
+echo "=== [3/6] 乘用车周度零售/批发（CADA 车市扫描）==="
 python3 fetch_cpca_weekly.py || { echo "周度抓取失败"; exit 1; }
 
-echo "=== [4/4] 品牌周订单（极速车情 / 新能源探索录）==="
+echo "=== [4/6] 品牌周订单（极速车情 / 新能源探索录）==="
 python3 fetch_weekly_orders.py || { echo "周订单抓取失败"; exit 1; }
+
+echo "=== [5/6] 汽车出口（乘联分会正文 + 中商情报网厂商出口榜）==="
+python3 fetch_export.py || { echo "出口抓取失败"; exit 1; }
+
+echo "=== [6/6] 分车型销量榜（懂车帝/乘联分会 + 盖世研究院）==="
+python3 fetch_models.py || { echo "分车型抓取失败"; exit 1; }
 
 echo "=== 校验生成的数据文件 ==="
 python3 verify.py

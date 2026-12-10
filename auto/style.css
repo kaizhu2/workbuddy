@@ -448,3 +448,10 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
   thead th{position:static}
   .hdmeta{display:none}
 }
+
+/* CSV 导出按钮 + 图表悬停提示 */
+.csvbtn{font-family:inherit;font-size:10px;line-height:1;padding:3px 8px;border-radius:5px;
+  border:1px solid var(--line);background:#fff;color:var(--ink3);cursor:pointer;letter-spacing:.04em}
+.csvbtn:hover{background:#f6f9ff;color:var(--ink);border-color:#d6dbe3}
+.card-hd{position:relative}
+.card-hd .csvbtn{margin-left:auto}

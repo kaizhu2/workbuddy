@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>汽车销量分析 · Auto Sales Monitor</title>
-<meta name="description" content="汽车销量分析：20 个主流品牌月度销量与同比、品牌周订单、全国乘用车零售、乘用车周度零售、全市场周度销量。数据每周日自动更新。">
+<meta name="description" content="汽车销量分析：总览、20 个主流品牌月度销量与同比、品牌周订单、全国乘用车零售、乘用车周度零售、全市场周度销量、汽车出口销量分析、分车型销量榜。数据每周日自动更新。">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -37,7 +37,7 @@
 /* 数据文件：带 fresh 参数时绕过缓存 */
 (function () {
   var q = location.search.indexOf('fresh=') >= 0 ? '?t=' + Date.now() : '';
-  var files = ['./data/brand_data.js', './data/auto_data.js', './data/auto_weekly_data.js', './data/weekly_orders_data.js', './catalog.js'];
+  var files = ['./data/brand_data.js', './data/auto_data.js', './data/auto_weekly_data.js', './data/weekly_orders_data.js', './data/export_data.js', './data/model_data.js', './catalog.js'];
   files.forEach(function (f) {
     document.write('<script src="' + f + q + '"><\/script>');
   });
