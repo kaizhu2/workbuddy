@@ -868,8 +868,8 @@ def prefetch_klines(samples):
     print(f'    预热行情 {len(todo)} 只', flush=True)
 
 def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=False,
-                  ipo_first=False, max_step=None):
-    """events_sample: [(code, mkt, dt, desc, st), ...]
+                  ipo_first=False, max_step=None, ipo_px_base=False):
+    """events_sample: [(code, mkt, dt, desc, st, px), ...]
     fix_split: 还原前复权数据残留的机械跳变(拆股/合股/送转股), 使序列连续。
     div_fix: 还原现金分红除息缺口(港美股行情源不复权现金分红)。
     drop_extreme: 仅合股拆股类使用, 剔除修复后仍极端的仙股样本。
@@ -878,11 +878,16 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
         并把事件日之前的曲线点强制置 None(与港股口径一致)。
     max_step: 通用抗操纵过滤——曲线任一段相邻单日跳变超过该阈值(百分点)即剔除该样本,
         防止个别仙股/被操纵标的(如 TWG 解禁日 +233%/-96%)污染等权平均曲线。
+    ipo_px_base: IPO类专用——以发行价(打新成本)而非上市首日收盘价为基准。
+        首日收盘常为爆炒高点(A股首日溢价中位数约80%), 以其为基准会让后续60日
+        "必然回落"而误导。改为发行价为基准后, 事件日(首日)显示首日涨幅,
+        曲线反映"打新并持有"的真实收益。无发行价的样本(港股)退回首日收盘基准。
     """
     curves = []
     for item in events_sample:
         code, mkt, dt = item[0], item[1], item[2]
         _st = item[4] if len(item) > 4 else ''
+        _px = item[5] if len(item) > 5 else None
         rows = fetch_kline(code, mkt)
         if not rows: continue
         dates = [r[0] for r in rows]
@@ -907,7 +912,15 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
         if div_fix:
             repair_div_gaps(code, mkt, dates, closes, dt,
                             is_ex=('除息' in _st or '除权' in _st))
-        base = closes[ei]
+        # —— IPO 基准价: 发行价(打新成本)优先, 否则首日收盘 ——
+        # 首日收盘常为情绪爆炒高点(A股首日溢价中位数约80%), 以它为基准会让后续
+        # "必然回落", 不能反映打新真实收益。发行价是打新者的实际成本, 更公允。
+        base = None
+        if ipo_px_base and _px and _px > 0:
+            # 发行价为原始价, qfq首日价已验证>=发行价(无复权污染), 口径可比
+            base = float(_px)
+        if base is None:
+            base = closes[ei]
         if base <= 0: continue
         cur_curve = []
         for i in range(ei - PRE, ei + POST + 1):
@@ -966,7 +979,8 @@ MAX_SAMPLE = 60     # 单细分样本上限(原30): 行情缓存已覆盖全市�
 RECENT_POOL = 90
 MKTS = ('a', 'hk', 'us')
 def collect_samples(big, sub, mkt=None):
-    """收集样本 (code, mkt, dt, extra)。mkt 指定则只取该市场。"""
+    """收集样本 (code, mkt, dt, desc, st, px)。mkt 指定则只取该市场。
+    px: 发行价(仅IPO类有值), 用于 IPO 曲线以发行价为基准。"""
     pool = []
     seen = set()
     for code, v in EV.items():
@@ -976,14 +990,17 @@ def collect_samples(big, sub, mkt=None):
                 k = (code, v['mkt'], e['d'])
                 if k in seen: continue
                 seen.add(k)
-                pool.append((code, v['mkt'], e['d'], e.get('desc', ''), e.get('st', '')))
+                _px = (e.get('x') or {}).get('px')
+                try: _px = float(_px) if _px else None
+                except: _px = None
+                pool.append((code, v['mkt'], e['d'], e.get('desc', ''), e.get('st', ''), _px))
     # 去重(键: 代码+市场+日期+desc), 保留 st 供股息修复判断是否除息日事件
     _dedup, _seen2 = [], set()
-    for c, m, d, ds, st in pool:
+    for c, m, d, ds, st, px in pool:
         _k = (c, m, d, ds or '')
         if _k in _seen2: continue
         _seen2.add(_k)
-        _dedup.append((c, m, d, ds or '', st or ''))
+        _dedup.append((c, m, d, ds or '', st or '', px))
     pool = _dedup
     # 排除观察窗口不完整的事件(发生不足100天, 后60交易日缺失)
     import datetime as _dt
@@ -1011,6 +1028,7 @@ def build_curves(big, subs, mkt=None):
     drop_ex = (big == '合股拆股')
     div_fix = big in ('派息', '派发特别股息', '宣布特别股息')
     ipo_first = (big == 'IPO')
+    ipo_px_base = (big == 'IPO')   # IPO 以发行价(打新成本)为基准, 反映打新真实收益
     # 通用抗操纵阈值: 相邻单日跳变 >60个百分点视为被操纵/数据错误样本剔除。
     # 合股拆股类经 repair_split_gaps 修复后机械跳变应已消失; 若仍残留 >60pp 跳变,
     # 说明比例不可核实的脏数据(如 港股 00136 F10标8.75合1但实际跳12.5倍), 同样剔除。
@@ -1024,7 +1042,8 @@ def build_curves(big, subs, mkt=None):
         samples = collect_samples(big, sub, mkt)
         if not samples: continue
         curve, n = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex,
-                                 div_fix=div_fix, ipo_first=ipo_first, max_step=max_step)
+                                 div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
+                                 ipo_px_base=ipo_px_base)
         if curve and n >= 3:
             res['subs'][sub] = {'n': n, 'curve': curve}
             all_samples.extend(samples)
@@ -1039,7 +1058,8 @@ def build_curves(big, subs, mkt=None):
             step = len(all_samples) / (MAX_SAMPLE * 2)
             all_samples = [all_samples[int(i * step)] for i in range(MAX_SAMPLE * 2)]
         curve, n = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex,
-                                 div_fix=div_fix, ipo_first=ipo_first, max_step=max_step)
+                                 div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
+                                 ipo_px_base=ipo_px_base)
         if curve and n >= 3: res['all'] = {'n': n, 'curve': curve}
     return res
 
@@ -1134,7 +1154,7 @@ OUT = {
     'typeOrder': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特别股息','派发特别股息','派息','业绩','指定日期'],
 }
 OUT['analysis'] = {
- 'IPO': '新股上市首日波动剧烈：A股受涨跌幅限制与打新情绪驱动，常见连续涨停或高开回落（注册制前5日无涨跌停）；港股/美股首日定价更依赖基本面与市场情绪。历史显示上市后30—60日股价多回归基本面，破发与炒作并存，需关注发行价、募资用途与限售安排。本图以上市首日为基准（事件日=0），展示上市后前复权走势。',
+ 'IPO': '新股上市首日波动剧烈：A股受涨跌幅限制与打新情绪驱动，常见连续涨停或高开回落（注册制前5日无涨跌停）；港股/美股首日定价更依赖基本面与市场情绪。本图以发行价（打新成本）为基准（有发行价数据的A股/美股），事件日（上市首日）显示首日涨幅，反映"打新并持有"的真实收益；港股无发行价数据，退以上市首日为基准。发行价基准下A股首日平均涨幅明显，随后30—60日多回归基本面，港股/美股破发与炒作并存，需关注募资用途与限售安排。',
  '入通': '纳入港股通（深港通/沪港通）后南向资金可直接买入，带来增量流动性与估值重塑。IPO新股入通前30日平均大涨（炒预期），入通后60日多回落（利好兑现）；老股市值上涨纳入相对平稳；A+H与美股双重上市受跨市场联动影响。剔除时点常见被动资金撤离压力。已剔除因公司改名、合股换码等造成的技术性反复进出。',
  '老股东解禁': '限售股解禁增加供给形成潜在抛压，实际影响取决于股东结构、解禁比例、股价与成本价差及减持意愿。首发前股东、定增机构、股权激励对象动机不同：财务投资者解禁后减持概率更高，控股股东通常更稳定。解禁≠减持，需结合大宗交易与减持公告跟踪。',
  'IPO基石解禁': 'IPO 基石/锁定期股东解禁：港股基石投资者通常有6个月禁售期，美股 IPO 后常有180天锁定期（lock-up），期满后配售股份、早期股东与员工可自由卖出。解禁前后常见获利了结与供给冲击，股价远高于发行价时抛压更明显；但港股基石多为机构长线资金，解禁后未必立即抛售，实际需求取决于股东结构与市场情绪，解禁≠立即减持。美股事件日按上市日+180天推算。',

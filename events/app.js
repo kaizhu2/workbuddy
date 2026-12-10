@@ -78,7 +78,7 @@
       { k: '事件记录', v: nEvents.toLocaleString(), s: 'IPO全历史·其余近5年', cls: 'hl' },
       { k: '事件大类', v: nTypes, s: '可切换分析', cls: '' },
       { k: '入通样本', v: (D.curves && D.curves['入通'] && D.curves['入通'].all && D.curves['入通'].all.n) || 0, s: '事件研究等权样本', cls: 'bl' },
-      { k: '统计窗口', v: '−30 / +60', s: '交易日 · 事件日=0', cls: '' },
+      { k: '统计窗口', v: '−30 / +60', s: '交易日 · 事件日=0（IPO以发行价为基准）', cls: '' },
     ];
     $('kpis').innerHTML = kpis.map(x => `<div class="kpi ${x.cls}"><div class="k">${x.k}</div><div class="v num">${x.v}</div><div class="s">${x.s}</div></div>`).join('');
     $('asof').textContent = D.asof || '—';
@@ -1122,7 +1122,10 @@
     const up = curType === '入通' && researchSub === '剔除港股通' ? DOWN : UP;
     const fmtPct = v => v == null ? '—' : `${v > 0 ? '+' : ''}${v}%`;
     const clsPct = v => v == null ? 'flat' : (v >= 0 ? 'up' : 'down');
-    $('researchMeta').innerHTML = `${mktName} · 事件 <b>${eventCnt(curType, researchMkt)}</b> 次 · 曲线样本 <b>${curve.n}</b> 只 · 事件日=0 · 前30日 <b class="${clsPct(arr[0])}">${fmtPct(arr[0])}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>`;
+    const _isIPO = curType === 'IPO';
+    const _baseLabel = _isIPO ? (arr[30] === 0 ? '首日收盘为基准(无发行价数据) · 上市首日' : '发行价为基准 · 上市首日') : '事件日=0 · 前30日';
+    const _baseVal = _isIPO ? arr[30] : arr[0];
+    $('researchMeta').innerHTML = `${mktName} · 事件 <b>${eventCnt(curType, researchMkt)}</b> 次 · 曲线样本 <b>${curve.n}</b> 只 · ${_baseLabel} <b class="${clsPct(_baseVal)}">${fmtPct(_baseVal)}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>`;
     if (researchChart) { researchChart.dispose(); researchChart = null; }
     researchChart = echarts.init($('researchChart'));
     researchChart.setOption({
