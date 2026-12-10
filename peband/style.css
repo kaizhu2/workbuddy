@@ -299,30 +299,6 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   #revConsChart{margin:4px 12px 0;width:calc(100% - 24px)}
 }
 
-/* ---- 海外投行评级与目标价（并入分析师预期修正区块） ---- */
-#frInline{border-top:1px solid var(--line);margin-top:14px}
-.fr-inline-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.fr-inline-head #frTitle{color:var(--ink)}
-.fr-inline-head .legend{font-weight:400}
-#frChart{height:150px;margin:4px 22px 0;width:calc(100% - 44px)}
-.fr-firm{font-weight:500;color:var(--ink)}
-.fr-analyst{color:var(--ink3);font-size:11px}
-.fr-act{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
-.fr-act.up{color:#a3322b;background:#fbeceb}          /* Upgrades / Reiterates / Initiates */
-.fr-act.down{color:#17724d;background:#e9f5ef}        /* Downgrades */
-.fr-act.flat{color:var(--ink3);background:#eef1f4}     /* Maintains */
-.fr-rating{font-weight:500}
-.fr-rating.buy{color:#a3322b}
-.fr-rating.sell{color:#17724d}
-.fr-rating.hold{color:var(--gold)}
-.fr-pt{font-variant-numeric:tabular-nums;color:var(--ink2)}
-.fr-pt .arrow{color:var(--ink3);margin:0 3px}
-.fr-chg.up{color:var(--long)}
-.fr-chg.down{color:var(--short)}
-@media(max-width:760px){
-  #frChart{margin:4px 12px 0;width:calc(100% - 24px)}
-}
-
 /* ---- 分析工具 / 大图 / 监控清单 ---- */
 .chart{cursor:zoom-in}
 .btn.mini{padding:5px 11px;font-size:12px;border-radius:6px}

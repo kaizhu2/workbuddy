@@ -495,7 +495,7 @@ const Features = (() => {
 
   /* ================= 大图模式 ================= */
   /** 可双击放大的图表容器（不再占用标题栏放按钮） */
-  const ZOOMABLE = ['bandChart', 'epsChart', 'revChart', 'revConsChart', 'frChart', 'themeChart'];
+  const ZOOMABLE = ['bandChart', 'epsChart', 'revChart', 'revConsChart', 'themeChart'];
 
   function bindZoom() {
     ZOOMABLE.forEach(id => {

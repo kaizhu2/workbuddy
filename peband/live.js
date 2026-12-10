@@ -1697,6 +1697,15 @@ const Live = (() => {
       const guessed = inferCur(last.eps, fund.epsFqActual, quoteCur, rates);
       if (guessed !== quoteCur) sc = guessed;
     }
+    // 边缘案例：个别港股（国寿 H 2628）的最近单季 EPS 为负，上面的单季锚失效，
+    // 营收比又因为保险公司口径差异对不上任何汇率，币种会停在错误的 HKD。
+    // 判据：TV 的 epsT 与东财 TTM 严重背离（比值越界），说明这条港股的 TV 数据本身口径异常；
+    // 此时按「中资港股财报以人民币记账」的已知规律回退到 CNY（东财港股 CURRENCY 一律写 HKD 不可信）。
+    // 正常标的比值在 0.87~1.0，外资港股（汇丰/友邦）也在 0.88 左右，均不会触发。
+    if (mkt === 'HK' && quoteCur === 'HKD' && fund && fund.epsT > 0 && sumOf('eps') > 0) {
+      const ratio = sumOf('eps') / fund.epsT;
+      if (ratio < 0.5 || ratio > 2) sc = 'CNY';
+    }
 
     /** 一致预期按报价币种报价，财报按记账币种记账，先折到记账币种 */
     const conv = v => {

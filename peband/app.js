@@ -74,7 +74,6 @@ const S = {
   epsChart: null,
   revChart: null,
   revConsChart: null,   // 一致预期 EPS 时序小图
-  frChart: null,        // 海外投行目标价均值时序小图
   bandPainted: false,   // 估值带是否已画过（决定刷新时是否重播动画）
   tableSort: { key: 'mcap', dir: -1 },  // 同业表排序：key + 方向（-1 降序 / 1 升序）
 };
@@ -235,7 +234,7 @@ function bindUI() {
   };
 
   window.addEventListener('resize', () => {
-    [S.bandChart, S.epsChart, S.revChart, S.revConsChart, S.frChart].forEach(c => c && c.resize());
+    [S.bandChart, S.epsChart, S.revChart, S.revConsChart].forEach(c => c && c.resize());
   });
 }
 
@@ -566,9 +565,9 @@ function renderSkeleton() {
     const inst = (typeof echarts !== 'undefined') && echarts.getInstanceByDom(el);
     if (inst) inst.clear();
   };
-  clearChart('bandChart'); clearChart('revConsChart'); clearChart('frChart');
+  clearChart('bandChart'); clearChart('revConsChart');
   // 图表区显示骨架微光，而不是一片空白（清空后立刻给「正在加载」的视觉反馈）
-  ['bandChart', 'epsChart', 'revChart', 'revConsChart', 'frChart'].forEach(id => {
+  ['bandChart', 'epsChart', 'revChart', 'revConsChart'].forEach(id => {
     const e = $('#' + id); if (e) e.classList.add('is-loading');
   });
   const bl = $('#bandLegend'); if (bl) bl.innerHTML = '';
@@ -581,10 +580,6 @@ function renderSkeleton() {
   const rbody = $('#revBody'); if (rbody) rbody.innerHTML = '<tr><td colspan="7" class="loading">正在加载…</td></tr>';
   const rhead = $('#revTableHead'); if (rhead) rhead.textContent = '一致预期大幅变动事件';
   const rhint = $('#revTableHeadHint'); if (rhint) rhint.textContent = '（相对变动 ≥ ±3%；点「明细」查看逐条记录）';
-
-  const frInline = $('#frInline'); if (frInline) frInline.style.display = 'none';
-  const frs = $('#frSummary'); if (frs) frs.innerHTML = '';
-  const frleg = $('#frLegend'); if (frleg) frleg.innerHTML = '';
 }
 
 function renderDetail() {
@@ -673,7 +668,6 @@ function renderDetail() {
   }
 
   renderRevision(isIndex);
-  renderForeignRatings();
   renderTable(isIndex);
   if (window.Features) { try { Features.onDetail(isIndex); } catch (e) { /* 扩展模块异常不影响主流程 */ } }
   $$('.chart.is-loading').forEach(e => e.classList.remove('is-loading'));
@@ -751,20 +745,40 @@ function renderConsensusChart(rev) {
   const series = rev.series;
   const dates = series.map(p => p.date);
   const eps = series.map(p => p.eps);
-  const evByDate = {};
-  rev.events.forEach(e => { (evByDate[e.date] || (evByDate[e.date] = [])).push(e); });
+
+  // 与估值带主图同口径：把事件日期映射到「不晚于该日期的最近一个预测点」，
+  // 修正事件与投行目标价调整按日期聚合成一个实心三角，方向以投行变动优先。
+  const mapDay = raw => {
+    const s = String(raw || '').slice(0, 10);
+    if (!s) return null;
+    for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= s) return dates[i];
+    return null;
+  };
+  const annByDate = {};
+  const putAnn = (raw, kind, item, up) => {
+    const d = mapDay(raw);
+    if (!d) return;
+    const g = annByDate[d] || (annByDate[d] = { rev: [], fr: [] });
+    g[kind].push(item);
+    if (kind === 'fr') g.frDir = up;
+    else if (g.revDir == null) g.revDir = up;
+  };
+  (rev.events || []).forEach(e => putAnn(e.date, 'rev', e, e.dir === 'up'));
+  (S.fr && S.fr.actions || []).forEach(a => {
+    if (!(a.ptOld > 0) || !(a.ptNow > 0) || a.ptOld === a.ptNow) return;
+    putAnn(a.date, 'fr', a, a.ptNow > a.ptOld);
+  });
 
   const pts = series.map((p, i) => {
-    const evs = evByDate[p.date];
-    const up = evs && evs.some(e => e.dir === 'up');
-    const dn = evs && evs.some(e => e.dir === 'down');
-    const color = up ? '#c8322b' : dn ? '#1f8a5f' : null;
+    const g = annByDate[p.date];
+    const has = g && ((g.rev && g.rev.length) || (g.fr && g.fr.length));
+    const up = g ? (g.frDir != null ? g.frDir : !!g.revDir) : false;
     return {
       value: eps[i],
-      symbol: color ? 'triangle' : 'none',
-      symbolSize: color ? 11 : 0,
+      symbol: has ? 'triangle' : 'none',
+      symbolSize: has ? 11 : 0,
       symbolRotate: up ? 0 : 180,
-      itemStyle: color ? { color, borderColor: '#fff', borderWidth: 1 } : undefined,
+      itemStyle: has ? { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 } : undefined,
     };
   });
 
@@ -778,10 +792,35 @@ function renderConsensusChart(rev) {
       formatter: pp => {
         const i = pp[0].dataIndex;
         let s = `<b>${dates[i]}</b><br/>${revFy(rev)} ${revName(rev)}: <b>${fmt(eps[i], 2)} ${revUnit(rev)}</b>`;
-        const evs = evByDate[dates[i]];
-        if (evs) evs.forEach(e => {
-          s += `<br/><span style="color:${e.dir === 'up' ? '#a3322b' : '#17724d'}">${e.dir === 'up' ? '上调' : '下调'} ${Math.abs(e.mag)}% · ${e.up} 上调 / ${e.dn} 下调 · ${e.orgs} 家机构</span>`;
-        });
+        const g = annByDate[dates[i]];
+        if (g) {
+          // 修正事件：机构 / 评级 / 调整幅度明细
+          (g.rev || []).slice(0, 8).forEach(e => {
+            const up = e.dir === 'up';
+            s += `<br/><span style="color:${up ? '#a3322b' : '#17724d'}">▲ 分析师${up ? '上调' : '下调'}${revName(rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span>`;
+            (e.details || []).slice(0, 8).forEach(dt => {
+              const dOrg = esc(dt.org || '机构');
+              const dRating = dt.rating ? ` · ${esc(dt.rating)}` : '';
+              const dDelta = (dt.delta != null) ? ` ${dt.delta > 0 ? '+' : ''}${dt.delta}%` : '';
+              s += `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">${dOrg}${dRating}${dDelta}</span>`;
+            });
+          });
+          if ((g.rev || []).length > 8) s += `<br/><span class="muted">… 另有 ${g.rev.length - 8} 项修正</span>`;
+          // 投行目标价调整：机构 / 评级 / 动作 / 前价→后价 / 分析师
+          const cc = (S.fr && S.fr.curr) || '';
+          (g.fr || []).slice(0, 8).forEach(a => {
+            const up = a.ptNow > a.ptOld;
+            const pct = a.ptOld > 0 ? ((a.ptNow / a.ptOld - 1) * 100) : null;
+            const chg = pct == null ? '' : ` ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+            const pt = `${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}`;
+            const action = a.action ? ` · ${esc(a.action)}` : '';
+            const rating = a.rating ? ` · ${esc(a.rating)}` : '';
+            const analyst = a.analyst ? `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">分析师 ${esc(a.analyst)}</span>` : '';
+            s += `<br/><span style="color:${up ? '#a3322b' : '#17724d'}">▲ 投行${up ? '上调' : '下调'}目标价 · ${esc(a.firm)}${action}${rating}<br/>`
+              + `<span style="margin-left:12px">${pt} ${esc(cc)}${chg}${analyst}</span></span>`;
+          });
+          if ((g.fr || []).length > 8) s += `<br/><span class="muted">… 另有 ${g.fr.length - 8} 家</span>`;
+        }
         return s;
       },
     },
@@ -801,7 +840,7 @@ function renderConsensusChart(rev) {
       lineStyle: { color: '#7a5fa8', width: 2 },
       areaStyle: { color: 'rgba(122,95,168,.07)' },
       markPoint: {
-        data: series.map((p, i) => evByDate[p.date] ? { coord: [dates[i], eps[i]] } : null).filter(Boolean),
+        data: series.map((p, i) => annByDate[p.date] ? { coord: [dates[i], eps[i]] } : null).filter(Boolean),
         symbol: 'circle', symbolSize: 1, label: { show: false }, silent: true,
       },
     }],
@@ -973,113 +1012,6 @@ function frRatingClass(rating) {
   if (/sell|underweight|underperform|reduce/.test(r)) return 'sell';
   if (/hold|neutral|market|equal/.test(r)) return 'hold';
   return '';
-}
-
-function renderForeignRatings() {
-  const block = $('#frInline');
-  if (!block) return;
-  const fr = S.fr;
-  const mkt = S.sym && S.sym.mkt;
-  const isUS = mkt === 'US';
-  const isHK = mkt === 'HK';
-
-  // 无数据 / 非美股非港股：隐藏目标价子区块，避免干扰（事件表本身照常显示）
-  if (!fr || (!isUS && !isHK)) {
-    block.style.display = 'none';
-    if (S.frChart) { S.frChart.dispose(); S.frChart = null; }
-    return;
-  }
-  block.style.display = '';
-
-  const who = isHK ? '港股大行评级与目标价' : '海外投行评级与目标价';
-  $('#frTitle').textContent = who + ' · ' + fr.ticker;
-  const legend = $('#frLegend');
-  if (legend) {
-    legend.innerHTML = `<span><i style="background:var(--long)"></i>上调/重申</span><span><i style="background:var(--short)"></i>下调</span>
-      <span class="muted" title="${esc(fr.source)}">来源：${esc(fr.source)} · 数据更新 ${esc(fr.updated || fr.docUpdated || '—')} · 目标价 ${esc(fr.curr)}</span>`;
-  }
-
-  // ---- KPI ----
-  const summary = $('#frSummary');
-  if (summary) {
-    const tp = fr.tp || {};
-    const rec = fr.recs && fr.recs.length ? fr.recs[fr.recs.length - 1] : null;
-    const total = rec && rec.total ? rec.total : 0;
-    const bull = rec ? (rec.strongBuy || 0) + (rec.buy || 0) : 0;
-    const bear = rec ? (rec.sell || 0) + (rec.strongSell || 0) : 0;
-    const bullPct = total ? Math.round(bull / total * 100) : null;
-    // 目标价相对现价的隐含空间
-    const px = S.q && S.q.price;
-    const implied = (px && tp.avg) ? (tp.avg / px - 1) * 100 : null;
-    const ic = implied == null ? 'var(--ink)' : implied >= 0 ? 'var(--long)' : 'var(--short)';
-    summary.innerHTML = `
-      <div class="rev-kpi"><span class="k">一致目标价 <span class="muted" style="font-size:11px">${esc(fr.curr)}</span></span><b>${fmt(tp.avg, 2)}</b></div>
-      <div class="rev-kpi"><span class="k">目标价区间</span><b style="font-size:13px">${fmt(tp.low, 0)} – ${fmt(tp.high, 0)}</b></div>
-      <div class="rev-kpi"><span class="k">隐含空间</span><b style="color:${ic}">${implied == null ? '—' : (implied >= 0 ? '+' : '') + fmt(implied, 1) + '%'}</b></div>
-      <div class="rev-kpi"><span class="k">综合评级 <span class="muted" style="font-size:11px">近12月</span></span><b>${rec ? esc(rec.consensus || '—') : '—'} <span class="muted" style="font-size:11px">${total}家</span></b></div>
-      <div class="rev-kpi"><span class="k">看多 / 看空</span><b><span style="color:var(--long)">${bull}</span> / <span style="color:var(--short)">${bear}</span>${bullPct == null ? '' : ` <span class="muted" style="font-size:11px">${bullPct}%</span>`}</b></div>`;
-  }
-
-  // ---- 一致目标价时序小图 ----
-  const chartEl = $('#frChart');
-  if (chartEl && fr.tpSeries && fr.tpSeries.length) {
-    if (!S.frChart) S.frChart = echarts.init(chartEl, null, { renderer: 'canvas' });
-    const dates = fr.tpSeries.map(p => p.date);
-    const vals = fr.tpSeries.map(p => p.v);
-    // 评级行动按日期聚合，映射到时序上标注
-    const actByDate = {};
-    (fr.actions || []).forEach(a => { if (a.date) (actByDate[a.date] || (actByDate[a.date] = [])).push(a); });
-    const pts = fr.tpSeries.map((p, i) => {
-      const acts = actByDate[p.date] || [];
-      const hasUp = acts.some(a => frActionClass(a.action) === 'up' || (a.ptNow && a.ptOld && a.ptNow > a.ptOld));
-      const hasDn = acts.some(a => frActionClass(a.action) === 'down' || (a.ptNow && a.ptOld && a.ptNow < a.ptOld));
-      const color = hasUp ? '#c8322b' : hasDn ? '#1f8a5f' : null;
-      return {
-        value: vals[i],
-        symbol: color ? 'triangle' : 'none', symbolSize: color ? 11 : 0,
-        symbolRotate: hasDn && !hasUp ? 180 : 0,
-        itemStyle: color ? { color, borderColor: '#fff', borderWidth: 1 } : undefined,
-      };
-    });
-    S.frChart.setOption({
-      animation: false,
-      grid: { left: 52, right: 18, top: 18, bottom: 26 },
-      tooltip: {
-        trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: '#cbd2d9' } },
-        backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
-        textStyle: { color: '#101418', fontSize: 12 },
-        formatter: pp => {
-          const i = pp[0].dataIndex;
-          let s = `<b>${dates[i]}</b><br/>一致目标价均值: <b>${fmt(vals[i], 2)} ${esc(fr.curr)}</b>`;
-          const acts = actByDate[dates[i]] || [];
-          acts.slice(0, 4).forEach(a => {
-            const cls = frActionClass(a.action);
-            const col = cls === 'up' ? '#a3322b' : cls === 'down' ? '#17724d' : '#6b7580';
-            const pt = (a.ptNow && a.ptOld) ? ` · ${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}` : (a.ptNow ? ` · ${fmt(a.ptNow, 0)}` : '');
-            s += `<br/><span style="color:${col}">${esc(a.firm)}: ${esc(a.action)}${pt}</span>`;
-          });
-          return s;
-        },
-      },
-      xAxis: {
-        type: 'category', data: dates, boundaryGap: false,
-        axisLine: { lineStyle: { color: '#cbd2d9' } },
-        axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true, interval: Math.max(0, Math.floor(dates.length / 6)) },
-        splitLine: { show: false },
-      },
-      yAxis: {
-        type: 'value', scale: true,
-        axisLabel: { color: '#6b7580', fontSize: 10, formatter: v => fmt(v, 0) },
-        splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
-      },
-      series: [{
-        name: '一致目标价', type: 'line', data: pts, smooth: true, z: 2,
-        lineStyle: { color: '#2b5f8a', width: 2 },
-        areaStyle: { color: 'rgba(43,95,138,.07)' },
-      }],
-    }, true);
-  }
-  // 逐条评级行动已整合进上方事件表，这里只保留一致目标价变化图 + KPI（同属 revisionBlock）
 }
 
 function tintPct(sel, p) {
