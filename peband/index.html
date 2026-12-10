@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>估值带终端 · A股 / 港股 / 美股 PE·PB·PS Band（实时）</title>
-<link rel="stylesheet" href="style.css?v=20261208k">
+<link rel="stylesheet" href="style.css?v=20261210a">
 <link rel="stylesheet" href="../common.css">
 <!-- 数据源预连接：首屏要同时打 5 个域，提前做完 DNS + TLS 能省掉每路 100~300ms -->
 <link rel="preconnect" href="https://qt.gtimg.cn" crossorigin>
@@ -112,7 +112,7 @@
           <div class="legend" id="bandLegend"></div>
         </div>
         <div class="band-switches">
-          <label class="switch" title="统一控制主图上的红/绿三角：实心=预期修正事件、空心=投行目标价调整；红=上调、绿=下调">
+          <label class="switch" title="控制主图股价线上的红/绿实心三角：一致预期修正或投行目标价调整，红=上调、绿=下调；悬停可查看机构、评级、目标价变动明细">
             <input type="checkbox" id="frMarkToggle"><span class="track"></span><span class="stxt">预期调整</span>
           </label>
           <label class="switch" title="显示历史估值均值 ±1 倍标准差区间">
@@ -155,6 +155,17 @@
       </div>
       <div class="rev-summary" id="revSummary"></div>
       <div id="revConsChart" class="chart short"></div>
+
+      <!-- 海外投行 / 港股大行一致目标价（并入本区块，仅港美股显示） -->
+      <div id="frInline" style="display:none">
+        <div class="rev-table-head fr-inline-head">
+          <span id="frTitle">海外投行评级与目标价</span>
+          <span class="legend" id="frLegend"></span>
+        </div>
+        <div class="rev-summary" id="frSummary"></div>
+        <div id="frChart" class="chart short"></div>
+      </div>
+
       <div class="rev-table-head"><span id="revTableHead">一致预期大幅变动事件</span> <span class="muted" id="revTableHeadHint">（相对变动 ≥ ±3%；点「明细」查看逐条记录）</span></div>
       <div class="tablewrap" id="revTableWrap">
         <table class="rev-table">
@@ -173,28 +184,11 @@
         把相隔不超过 10 天的记录聚成一波，当这一波把一致预期均值推动 <b>±3% 以上</b>记为一次修正事件（同一轮调整设 18 天冷却，避免重复计数）。
         「上调 / 下调」按机构本次相对其上一次预测的方向统计，首次覆盖以修正前一致预期为基准；修正广度 / 幅度统计最近 <b>120 天</b>。
         <b>港美股</b>的表格把「大幅变动事件」与外资投行的<b>逐条评级行动</b>合并展示（后者以「评级行动」标记、幅度列显示该机构本次目标价调整幅度）；
-        逐条行动同时保留在下方「海外投行评级与目标价」区块的一致目标价变化图中。
-        另在<b>估值带主图</b>股价线上以<b>红 / 绿三角</b>统一标注方向：<b>实心三角</b>=一致预期大幅变动事件（东财 + 外资合并计算），
-        <b>空心三角</b>=外资投行目标价调整（仅标有明确前后目标价且发生变化、前值→新值不等的行动）；红=上调、绿=下调。
-        两类三角均由图上方「预期调整」开关统一显示 / 关闭；不再绘制事件竖虚线，以免图面杂乱。预测存在幸存与乐观偏差，仅供研究参考。
-      </div>
-    </div>
-
-    <!-- 海外投行评级与目标价 -->
-    <div class="chart-block" id="frBlock">
-      <div class="chart-title">
-        <div>
-          <h3 id="frTitle">海外投行评级与目标价 · 美股</h3>
-          <div class="legend" id="frLegend">华尔街机构的评级行动与目标价调整</div>
-        </div>
-      </div>
-      <div class="rev-summary" id="frSummary"></div>
-      <div id="frChart" class="chart short"></div>
-      <div class="footnote" id="frFootnote">
-        本区块展示<b>一致目标价均值的历史走势</b>（全市场分析师）及当前一致目标价、目标价区间、隐含空间与评级分布；
-        逐条评级行动（机构 / 分析师 / 动作 / 评级 / 目标价前→后）已整合到上方「分析师预期修正」的事件表中统一呈现。
-        数据来自 <b>stockanalysis.com</b> 汇总的外资投行 / 港股大行评级行动，由服务端每日定时抓取生成静态数据（相对浏览器 CORS 限制，此方式更稳定）。
-        目标价为<b>原始币种 HKD / USD</b>，未做汇率折算；机构预测存在乐观偏差与滞后，仅供研究参考。
+        事件表上方的<b>一致目标价走势</b>展示全市场分析师的一致目标价均值历史及当前目标价、区间、隐含空间与评级分布，数据来自 <b>stockanalysis.com</b>
+        汇总的外资投行 / 港股大行评级行动（服务端每日定时抓取的静态数据）。目标价为<b>原始币种 HKD / USD</b>，未做汇率折算。
+        另在<b>估值带主图</b>股价线上以<b>红 / 绿实心三角</b>统一标注方向：一致预期大幅变动事件与投行目标价调整合并标注，
+        同一天两类事件只画一个三角（方向以投行目标价变动优先）；<b>红色▲=上调、绿色▼=下调</b>，悬停可查看机构、评级、目标价变动明细。
+        三角由图上方「预期调整」开关统一显示 / 关闭；不再绘制事件竖虚线，以免图面杂乱。预测存在幸存与乐观偏差，仅供研究参考。
       </div>
     </div>
   </section>
@@ -545,11 +539,14 @@
       只有「每期都能凑出 4 个季度」的公司才按纯季度轴画。</p>
       <p>一致预期是「报价币种」、财报是「报表币种」，先按当日汇率折到报表币种；
       再按双方最新的 TTM 对齐每股口径（阿里 ADR 一份等于 8 股普通股，不折算会把同比算成 +1100%）。
-      A 股的一致预期有时还停在刚披露的那一季，此时检测到共识与实际值差 &lt;15% 就跳过它，而不是把已公布的季度标成未来。</p>
+      TradingView 的下一季共识有时还停在刚披露的那一季：当它与<b>同一数据源</b>记录的最近单季实际 EPS / 营收接近时（分别 &lt;4% / &lt;10%）就后移一格，而不是把已公布的季度标成未来；
+      不再拿东财算出的单季 EPS 做跨源宽松比较（那会把工行这类季度 EPS 平稳的银行误判成「未滚动」）。</p>
 
       <h3>分析师预期修正（revision breadth / magnitude）</h3>
-      <p>在<b>个股详情</b>里新增「分析师预期修正」区块，并在上方<b>主图的股价线</b>上以<b>实心三角</b>标出一致预期发生大幅变动的事件，
-      <b>空心三角</b>标出外资投行目标价调整（<b>红色向上 = 上调，绿色向下 = 下调</b>）。两类三角由图上方「预期调整」开关统一显示 / 关闭，不再画竖直虚线。三个市场都支持，口径按数据来源分两种：</p>
+      <p>在<b>个股详情</b>里新增「分析师预期修正」区块（港美股还并入外资投行 / 港股大行的<b>一致目标价走势</b>与评级分布，不再单独成块），
+      并在上方<b>主图的股价线</b>上以<b>红 / 绿实心三角</b>统一标出预期变动：<b>红色▲ = 上调、绿色▼ = 下调</b>。
+      一致预期修正事件与投行目标价调整合并标注，同一天两类事件只画一个三角（方向以投行目标价变动优先），悬停可查看机构、评级、目标价变动明细；
+      由图上方「预期调整」开关统一显示 / 关闭，不再画竖直虚线。三个市场都支持，口径按数据来源分两种：</p>
       <p><b>A 股 — EPS 一致预期</b>：数据来自东方财富研报中心逐篇券商研报，每篇带机构名、发布日期、评级以及对未来三个财年的 EPS 预测。
       <b>港股 / 美股 — 目标价一致预期</b>：东财研报 EPS 接口不覆盖这两个市场，改用<b>东方财富机构评级行动</b>（每家机构每次给出的目标价 + 评级，带日期），
       以目标价构造一致预期；港股为港元、美股为美元，均为原始币种、未做汇率折算。指数不参与。两种口径共用同一套修正检测算法。</p>
@@ -592,10 +589,10 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="universe.js"></script>
-<script src="live.js?v=20261208k"></script>
-<script src="app.js?v=20261208k"></script>
-<script src="theme.js?v=20261208k"></script>
-<script src="features.js?v=20261208k"></script>
+<script src="live.js?v=20261210a"></script>
+<script src="app.js?v=20261210a"></script>
+<script src="theme.js?v=20261210a"></script>
+<script src="features.js?v=20261210a"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>

@@ -448,6 +448,8 @@ const Live = (() => {
   };
   const spanM = (a, b) => (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth()) + (b.getUTCDate() - a.getUTCDate()) / 30;
   const iso = d => d.toISOString().slice(0, 10);
+  /** TradingView 的日期列是 Unix 秒，转成 YYYY-MM-DD；无效值返回 null */
+  const unixDay = s => (typeof s === 'number' && isFinite(s) && s > 0) ? iso(new Date(s * 1000)) : null;
 
   /** 报告期 → 市场获知日；最新一期东财已有数据，说明已经公告，直接按今天算 */
   const effDate = (date, lagDays, notice) => {
@@ -1713,17 +1715,25 @@ const Live = (() => {
     const kRev = 1;
 
     /**
-     * TradingView 的 fq 有时还停在「刚披露的那一季」——数值与它自己的最新单季实际（total_revenue_fq）几乎一样，
+     * TradingView 的 fq 有时还停在「刚披露的那一季」——数值与它自己的最新单季实际几乎一样，
      * 直接当成下一季，会把已公布的季度标成未来，标签整体前移一格。
-     * 用同一数据源的两条记录做判定，比跨源比更可靠；拿不到时退回 A 股的经验规则。
+     *
+     * 全部改用 TradingView 同源字段判定，不再拿东财算出的 last.eps 去宽松比较：
+     * 那条跨源经验规则（|fq/last.eps−1|<15%）会把工行 601398 误判成 stale——
+     * 它真实的 fq=0.29 是「下一季预测」，却因为恰好接近东财 Q3 单季实际 0.3141（差 7.7%）
+     * 被当成「还停留在刚披露季」，于是 fq 被跳过、拿 nfq 顶上，得出 2026Q4 EPS 同比 −2.45%
+     * 这种与直觉相反的数。银行的季度 EPS 本来就平稳、单季差异常在 10% 以内，跨源阈值很难两全。
+     *
+     * 同源判据（更可靠）：
+     *   · EPS：fq 与 TV 自己记录的最近披露单季实际 epsFqActual 接近（<4%）→ 停在旧季；
+     *   · 营收：fqRev 与 TV 自己记录的 total_revenue_fq 接近（<10%）→ 停在旧季。
+     * 两条是「或」关系：任一命中即认为 fq 未滚动。工行 fq=0.29 vs epsFqActual=0.3141 差 7.7%，
+     * fqRev=2203.8亿 vs revFq=3862.5亿差 43%，都不命中 → 正确认定 fq 已是下一季。
      */
     const staleFq = (() => {
       const near = (a, b, tol) => (a != null && b != null && a > 0 && b > 0) ? Math.abs(a / b - 1) < tol : null;
-      // TradingView 的 fq 有时停在「刚披露的那一季」：数值与它自己的 total_revenue_fq 几乎一样。
-      // 营收季度间本来就平滑，所以阈值放到 10%（低于 2.5% 才会误伤正常增长的公司）；
-      // 命中后标签整体后移一格，用 nfq / 半年共识推算补出未来两期。
-      if (near(fund && fund.fqRev, fund && fund.revFq, 0.10) === true) return true;
-      if (mkt === 'A' && fund && fund.fq != null && last.eps > 0) return Math.abs(fund.fq / last.eps - 1) < 0.15;
+      if (near(fund && fund.fq, fund && fund.epsFqActual, 0.04) === true) return true;  // EPS 同源
+      if (near(fund && fund.fqRev, fund && fund.revFq, 0.10) === true) return true;      // 营收同源
       return false;
     })();
 
@@ -1878,6 +1888,10 @@ const Live = (() => {
     'total_revenue_fq',
     'float_shares_outstanding',
     'earnings_per_share_diluted_fy',   // 上一个完整财年的实际 EPS：PEG 的增速基数
+    // 以下三项用于稳健判定 TradingView 的 fq 是否已滚动到下一季（替代跨源的 A 股经验规则）：
+    'earnings_per_share_diluted_fq',   // 最近已披露单季的实际稀释 EPS（d[22]）
+    'earnings_release_date',           // 最近财报披露日 Unix 秒（d[23]）
+    'earnings_release_next_date',      // 下次财报预计披露日 Unix 秒（d[24]）
   ];
 
   async function tvScan(market, body, ms = 15000) {
@@ -1918,6 +1932,9 @@ const Live = (() => {
       fqRev: N(d[16]), nfqRev: N(d[17]), nfhRev: N(d[18]), revFq: N(d[19]),
       floatShares: N(d[20]),   // 自由流通股本（指数编制口径），主题估值用于流通市值加权
       epsFy: N(d[21]),         // 上一完整财年 EPS（实际值）
+      epsFqActual: N(d[22]),   // 最近已披露单季的实际稀释 EPS（TV 同源，用于判定 fq 是否滚动）
+      releaseDate: unixDay(d[23]),   // 最近财报披露日 YYYY-MM-DD
+      nextReleaseDate: unixDay(d[24]), // 下次财报预计披露日 YYYY-MM-DD
       ticker: t,
     };
   }

@@ -61,7 +61,7 @@ const S = {
   meta: null,
   eps: null,
   rev: null,          // 分析师预期修正（研报一致预期 EPS + 修正事件）
-  frMark: true,       // 是否在主图股价线上标注方向三角（实心=预期修正事件，空心=投行调价；统一开关）
+  frMark: true,       // 是否在主图股价线上标注方向三角（实心▲=预期修正或投行调价，两类合并、统一开关）
   fr: null,           // 海外投行评级/目标价（服务端抓取静态 JSON，仅美股）
   peers: null,
   peerLive: null,
@@ -582,7 +582,7 @@ function renderSkeleton() {
   const rhead = $('#revTableHead'); if (rhead) rhead.textContent = '一致预期大幅变动事件';
   const rhint = $('#revTableHeadHint'); if (rhint) rhint.textContent = '（相对变动 ≥ ±3%；点「明细」查看逐条记录）';
 
-  const frb = $('#frBlock'); if (frb) frb.style.display = 'none';
+  const frInline = $('#frInline'); if (frInline) frInline.style.display = 'none';
   const frs = $('#frSummary'); if (frs) frs.innerHTML = '';
   const frleg = $('#frLegend'); if (frleg) frleg.innerHTML = '';
 }
@@ -976,14 +976,14 @@ function frRatingClass(rating) {
 }
 
 function renderForeignRatings() {
-  const block = $('#frBlock');
+  const block = $('#frInline');
   if (!block) return;
   const fr = S.fr;
   const mkt = S.sym && S.sym.mkt;
   const isUS = mkt === 'US';
   const isHK = mkt === 'HK';
 
-  // 无数据 / 非美股非港股：隐藏整块，避免干扰
+  // 无数据 / 非美股非港股：隐藏目标价子区块，避免干扰（事件表本身照常显示）
   if (!fr || (!isUS && !isHK)) {
     block.style.display = 'none';
     if (S.frChart) { S.frChart.dispose(); S.frChart = null; }
@@ -998,7 +998,6 @@ function renderForeignRatings() {
     legend.innerHTML = `<span><i style="background:var(--long)"></i>上调/重申</span><span><i style="background:var(--short)"></i>下调</span>
       <span class="muted" title="${esc(fr.source)}">来源：${esc(fr.source)} · 数据更新 ${esc(fr.updated || fr.docUpdated || '—')} · 目标价 ${esc(fr.curr)}</span>`;
   }
-  // 脚注说明用静态 HTML（逐条评级行动已整合到上方事件表），币种在图例与 KPI 中标注
 
   // ---- KPI ----
   const summary = $('#frSummary');
@@ -1080,7 +1079,7 @@ function renderForeignRatings() {
       }],
     }, true);
   }
-  // 逐条评级行动已整合到「分析师预期修正」事件表，本区块只保留一致目标价变化图 + KPI
+  // 逐条评级行动已整合进上方事件表，这里只保留一致目标价变化图 + KPI（同属 revisionBlock）
 }
 
 function tintPct(sel, p) {
@@ -1126,16 +1125,15 @@ function renderBandLegend(isIndex, b) {
   const consTxt = (!isIndex && S.meta && S.meta.consensus)
     ? ` <span style="color:#a3322b" title="东财无该股财报：估值分母为当前 TradingView 一致预期的近似值，历史带只反映价格变化、不含财报台阶">共识近似</span>`
     : '';
-  const frTxt = (!isIndex && S.frMark && S.fr && S.fr.actions && S.fr.actions.some(a => a.ptOld > 0 && a.ptNow > 0 && a.ptOld !== a.ptNow))
-    ? ` <span title="空心 △ = 投行目标价调整：红=上调、绿=下调，只标有明确前后目标价变化的行动。与实心三角共存于同一天时用空心区分，避免重叠。悬停可看机构/评级/前后价/分析师">△ 投行调价</span>`
-    : '';
-  const revTxt = (!isIndex && S.frMark && S.rev && S.rev.events && S.rev.events.length)
-    ? ` <span title="实心 ▲ = 一致预期大幅变动事件：红=上调、绿=下调。与空心三角共存于同一天时用实心区分，避免重叠。悬停可看各机构调整明细">▲ 预期修正</span>`
+  const hasFr = !isIndex && S.fr && S.fr.actions && S.fr.actions.some(a => a.ptOld > 0 && a.ptNow > 0 && a.ptOld !== a.ptNow);
+  const hasRev = !isIndex && S.rev && S.rev.events && S.rev.events.length;
+  const markTxt = (S.frMark && (hasFr || hasRev))
+    ? ` <span title="实心 ▲ = 一致预期大幅变动事件或投行目标价调整（两类已合并标注，同一天只画一个）：红▲=上调、绿▼=下调。悬停可查看机构、评级、目标价变动明细">▲ 预期 / 目标价调整</span>`
     : '';
   box.innerHTML = `
     <span><i style="background:#7950b8"></i>当前 ${fmtM(b.cur)}${u} · ${spanTxt} ${pctStr(b.percentile)}</span>
     ${isIndex ? '' : '<span><i style="background:#2b5f8a"></i>股价（左轴）</span>'}
-    ${revTxt}${frTxt}
+    ${markTxt}
     <span>P90 ${fmtM(b.bands.p90)}${u}</span><span>P75 ${fmtM(b.bands.p75)}${u}</span>
     <span>P50 ${fmtM(b.bands.p50)}${u}</span><span>P25 ${fmtM(b.bands.p25)}${u}</span>
     <span>P10 ${fmtM(b.bands.p10)}${u}</span>
@@ -1207,56 +1205,46 @@ function renderBandChart(isIndex, b) {
     { yAxis: +hi.toFixed(4) },
   ];
 
-  // 两类标注（实心 ▲=一致预期修正、空心 △=投行调价）共用同一套日期映射，避免口径不一致：
-  // 统一规范化为 YYYY-MM-DD，再落到「不晚于该日期的最近一个交易日」。
+  // 两类事件（一致预期修正 + 投行目标价调整）统一为实心三角标注，共用同一套日期映射：
+  // 先把日期规范成 YYYY-MM-DD，再落到「不晚于该日期的最近一个交易日」；同一天两类事件合并成一个三角，
+  // 方向以投行目标价变动优先（更具体），否则用修正事件方向。
   const mapDay = raw => {
     const s = String(raw || '').slice(0, 10);
     if (!s) return null;
     for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= s) return { d: dates[i], idx: i };
     return null;
   };
-
-  // 分析师预期修正事件：实心三角标在股价线上（不画竖直虚线）。
-  // 与投行调价的空心三角共用同一个「预期调整」开关（S.frMark）统一显示 / 关闭。
-  const revPoints = [], revOnDate = {}, revSeen = new Set();
-  if (S.frMark && S.rev && S.rev.events && S.rev.events.length && !isIndex) {
-    S.rev.events.forEach(e => {
-      const m = mapDay(e.date);
-      if (!m) return;
-      const d = m.d;
-      (revOnDate[d] || (revOnDate[d] = [])).push(e);   // 同一天全部明细都进 tooltip
-      if (revSeen.has(d)) return;                       // 同一天只画一个三角，避免重叠
-      revSeen.add(d);
-      const up = e.dir === 'up';
-      revPoints.push({
-        coord: [d, price[m.idx]], symbol: 'triangle',
-        symbolRotate: up ? 0 : 180, symbolSize: 12,
-        itemStyle: { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
-      });
-    });
-  }
-
-  // 外资投行目标价调整：只标注「有明确前值→新值且确实发生变化」的行动（红=上调 / 绿=下调）。
-  // 用空心三角标在股价线上，与修正事件的实心三角区分；无前值 / 无目标价 / 目标价不变的行动不标，避免噪音。
-  const frPoints = [], frOnDate = {}, frSeen = new Set();
-  if (S.frMark && S.fr && S.fr.actions && S.fr.actions.length && !isIndex) {
-    S.fr.actions.forEach(a => {
-      // 必须同时有前值和新值、且两者不等，才算一次真正的「目标价调整」
+  // annByDate[d] = { idx, rev:[事件], fr:[行动], revDir, frDir, dir:最终方向 }
+  const annByDate = {};
+  const putAnn = (raw, kind, item, up) => {
+    const m = mapDay(raw);
+    if (!m) return;
+    const d = m.d;
+    const g = annByDate[d] || (annByDate[d] = { idx: m.idx, rev: [], fr: [] });
+    g[kind].push(item);
+    // 每个日期同时记录两类事件各自的涨跌，供 tooltip 用真实方向着色
+    if (kind === 'fr') g.frDir = up;
+    else if (g.revDir == null) g.revDir = up;
+  };
+  if (S.frMark && !isIndex) {
+    (S.rev && S.rev.events || []).forEach(e => putAnn(e.date, 'rev', e, e.dir === 'up'));
+    (S.fr && S.fr.actions || []).forEach(a => {
+      // 只标「有明确前值→新值且确实变化」的行动，避免噪音
       if (!(a.ptOld > 0) || !(a.ptNow > 0) || a.ptOld === a.ptNow) return;
-      const m = mapDay(a.date);
-      if (!m) return;
-      const d = m.d;
-      (frOnDate[d] || (frOnDate[d] = [])).push(a);       // 同一天全部明细都进 tooltip
-      if (frSeen.has(d)) return;                         // 同一天只画一个三角
-      frSeen.add(d);
-      const up = a.ptNow > a.ptOld;
-      frPoints.push({
-        coord: [d, price[m.idx]], symbol: 'triangle',
-        symbolRotate: up ? 0 : 180, symbolSize: 12,
-        itemStyle: { color: '#fff', borderColor: up ? '#c8322b' : '#1f8a5f', borderWidth: 1.8 },
-      });
+      putAnn(a.date, 'fr', a, a.ptNow > a.ptOld);
     });
   }
+  // 每个交易日聚合成一个实心三角：方向以投行变动优先，否则取修正事件方向
+  const annPoints = Object.keys(annByDate).map(d => {
+    const g = annByDate[d];
+    const up = g.frDir != null ? g.frDir : !!g.revDir;
+    g.dir = up;
+    return {
+      coord: [d, price[g.idx]], symbol: 'triangle',
+      symbolRotate: up ? 0 : 180, symbolSize: 12,
+      itemStyle: { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
+    };
+  });
 
   S.bandChart.setOption({
     animation: false,
@@ -1274,24 +1262,24 @@ function renderBandChart(isIndex, b) {
           if (p.seriesName === '股价') s += `${p.marker}股价: <b>${fmt(p.value)} ${curLabel}</b><br/>`;
           else s += `${p.marker}${p.seriesName}: <b>${fmtM(p.value)}${unit}</b><br/>`;
         });
-        // 一致预期修正事件（实心 ▲）：与投行调价一样展示完整明细
-        const evs = revOnDate[dates[i]];
-        if (evs) evs.slice(0, 8).forEach(e => {
-          const up = e.dir === 'up';
-          s += `<span style="color:${up ? '#a3322b' : '#17724d'}">▲ 分析师${up ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
-          (e.details || []).slice(0, 8).forEach(dt => {
-            const dOrg = esc(dt.org || '机构');
-            const dRating = dt.rating ? ` · ${esc(dt.rating)}` : '';
-            const dDelta = (dt.delta != null) ? ` ${dt.delta > 0 ? '+' : ''}${dt.delta}%` : '';
-            s += `<span style="margin-left:12px;color:#6b7580;font-size:11px">${dOrg}${dRating}${dDelta}</span><br/>`;
+        // 统一实心三角：同一天的修正事件 + 投行目标价调整明细全部展示
+        const ann = annByDate[dates[i]];
+        if (ann) {
+          // 修正事件明细（分析师的机构 / 评级 / 调整幅度）
+          (ann.rev || []).slice(0, 8).forEach(e => {
+            const up = e.dir === 'up';
+            s += `<span style="color:${up ? '#a3322b' : '#17724d'}">▲ 分析师${up ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
+            (e.details || []).slice(0, 8).forEach(dt => {
+              const dOrg = esc(dt.org || '机构');
+              const dRating = dt.rating ? ` · ${esc(dt.rating)}` : '';
+              const dDelta = (dt.delta != null) ? ` ${dt.delta > 0 ? '+' : ''}${dt.delta}%` : '';
+              s += `<span style="margin-left:12px;color:#6b7580;font-size:11px">${dOrg}${dRating}${dDelta}</span><br/>`;
+            });
           });
-        });
-        if (evs && evs.length > 8) s += `<span class="muted">… 另有 ${evs.length - 8} 项修正</span><br/>`;
-        // 外资投行目标价调整（空心 △，仅有明确前后值变化的行动）——展示完整调整细节
-        const frs = frOnDate[dates[i]];
-        if (frs) {
+          if ((ann.rev || []).length > 8) s += `<span class="muted">… 另有 ${ann.rev.length - 8} 项修正</span><br/>`;
+          // 投行目标价调整明细（机构 / 评级 / 动作 / 前价→后价 / 分析师）
           const cc = (S.fr && S.fr.curr) || '';
-          frs.slice(0, 8).forEach(a => {
+          (ann.fr || []).slice(0, 8).forEach(a => {
             const up = a.ptNow > a.ptOld;
             const pct = a.ptOld > 0 ? ((a.ptNow / a.ptOld - 1) * 100) : null;
             const chg = pct == null ? '' : ` ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
@@ -1299,10 +1287,10 @@ function renderBandChart(isIndex, b) {
             const action = a.action ? ` · ${esc(a.action)}` : '';
             const rating = a.rating ? ` · ${esc(a.rating)}` : '';
             const analyst = a.analyst ? `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">分析师 ${esc(a.analyst)}</span>` : '';
-            s += `<span style="color:${up ? '#a3322b' : '#17724d'}">△ 投行${up ? '上调' : '下调'}目标价 · ${esc(a.firm)}${action}${rating}<br/>`
+            s += `<span style="color:${up ? '#a3322b' : '#17724d'}">▲ 投行${up ? '上调' : '下调'}目标价 · ${esc(a.firm)}${action}${rating}<br/>`
               + `<span style="margin-left:12px">${pt} ${esc(cc)}${chg}${analyst}</span></span><br/>`;
           });
-          if (frs.length > 8) s += `<span class="muted">… 另有 ${frs.length - 8} 家</span><br/>`;
+          if ((ann.fr || []).length > 8) s += `<span class="muted">… 另有 ${ann.fr.length - 8} 家</span><br/>`;
         }
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {
@@ -1372,7 +1360,7 @@ function renderBandChart(isIndex, b) {
         name: '股价', type: 'line', symbol: 'none', smooth: true, yAxisIndex: 0, data: price, z: 4,
         lineStyle: { color: '#2b5f8a', width: 1.6, opacity: isIndex ? 0 : 1 },
         areaStyle: isIndex ? undefined : { color: 'rgba(43,95,138,.05)' },
-        markPoint: (revPoints.length || frPoints.length) ? { data: revPoints.concat(frPoints), silent: true } : undefined,
+        markPoint: annPoints.length ? { data: annPoints, silent: true } : undefined,
       },
       {
         name: '当前', type: 'scatter', symbolSize: 11, yAxisIndex: isIndex ? 0 : 1, data: curData, z: 6,

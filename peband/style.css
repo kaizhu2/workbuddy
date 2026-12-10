@@ -299,7 +299,11 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   #revConsChart{margin:4px 12px 0;width:calc(100% - 24px)}
 }
 
-/* ---- 海外投行评级与目标价 ---- */
+/* ---- 海外投行评级与目标价（并入分析师预期修正区块） ---- */
+#frInline{border-top:1px solid var(--line);margin-top:14px}
+.fr-inline-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.fr-inline-head #frTitle{color:var(--ink)}
+.fr-inline-head .legend{font-weight:400}
 #frChart{height:150px;margin:4px 22px 0;width:calc(100% - 44px)}
 .fr-firm{font-weight:500;color:var(--ink)}
 .fr-analyst{color:var(--ink3);font-size:11px}
