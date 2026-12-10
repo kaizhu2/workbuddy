@@ -38,7 +38,7 @@
   <section id="query">
     <div class="sh"><span class="en">01 / Southbound Data</span><h2>南向数据 · 个股与 GICS 分类</h2><div class="line"></div></div>
     <p class="sub">输入个股代码/名称（最多 <b>5</b> 个），或勾选 <b>GICS 一级 / 二级分类</b>（ETF 单列一类）。
-    用滑块控制起始与结束日期，勾选显示<b>港股通持仓比例</b>与<b>对应股价</b>曲线。</p>
+    用<b>双端滑块</b>拖动两端控制起始与结束日期，勾选显示<b>港股通持仓比例</b>与<b>对应股价</b>曲线。</p>
 
     <div class="panel pad">
       <div class="ctl">
@@ -51,14 +51,12 @@
           </div>
         </div>
 
-        <div class="ctl-row two">
-          <div class="field">
-            <label>起始日期：<b class="num" id="dStartLabel">—</b></label>
-            <input id="dStart" type="range" min="0" max="100" value="0">
-          </div>
-          <div class="field">
-            <label>结束日期：<b class="num" id="dEndLabel">—</b></label>
-            <input id="dEnd" type="range" min="0" max="100" value="100">
+        <div class="field">
+          <label>时间范围：<b class="num" id="dStartLabel">—</b> <span class="hint">至</span> <b class="num" id="dEndLabel">—</b><span class="hint">（拖动滑块两端调节起止）</span></label>
+          <div class="dual-range" id="rangeMain">
+            <div class="track-wrap"><div class="track"></div><div class="track-fill"></div></div>
+            <input id="dStart" type="range" min="0" max="100" value="0" aria-label="起始日期">
+            <input id="dEnd" type="range" min="0" max="100" value="100" aria-label="结束日期">
           </div>
         </div>
 
@@ -98,17 +96,15 @@
       <div id="selTable" class="tw"></div>
 
       <div class="sh" style="margin-top:26px"><span class="en">01b / Southbound Net Flow</span><h3>南向整体净流入 · 每日柱状 + 累计折线</h3><div class="line"></div></div>
-      <p class="sub">跟随<b>时间滑块</b>（上方查询区与本图下方两组滑块联动）的窗口：柱状=全标的口径每日净流入（亿港元，红入绿出），折线=窗口内累计净流入（<b>自窗口起点归零</b>起算，最左侧为 0 基准点）。
+      <p class="sub">跟随<b>时间滑块</b>（上方查询区与本图下方各一组双端滑块，联动同步）的窗口：柱状=全标的口径每日净流入（亿港元，红入绿出），折线=窗口内累计净流入（<b>自窗口起点归零</b>起算，最左侧为 0 基准点）。
       下方表格为窗口内 <b>GICS 一级 / 二级行业</b>的累计净流入，<b>从多到少</b>排序（可切换层级）。</p>
       <div id="flowChart" style="height:320px"></div>
-      <div class="ctl-row two" style="margin-top:6px">
-        <div class="field">
-          <label>起始日期：<b class="num" id="dStartLabel2">—</b></label>
-          <input id="dStart2" type="range" min="0" max="100" value="0">
-        </div>
-        <div class="field">
-          <label>结束日期：<b class="num" id="dEndLabel2">—</b></label>
-          <input id="dEnd2" type="range" min="0" max="100" value="100">
+      <div class="field" style="margin-top:6px">
+        <label>时间范围：<b class="num" id="dStartLabel2">—</b> <span class="hint">至</span> <b class="num" id="dEndLabel2">—</b><span class="hint">（与主图滑块联动）</span></label>
+        <div class="dual-range" id="rangeFlow">
+          <div class="track-wrap"><div class="track"></div><div class="track-fill"></div></div>
+          <input id="dStart2" type="range" min="0" max="100" value="0" aria-label="起始日期">
+          <input id="dEnd2" type="range" min="0" max="100" value="100" aria-label="结束日期">
         </div>
       </div>
       <div class="ctl-row two" style="margin-top:10px">

@@ -86,6 +86,23 @@ section{margin:34px 0 44px}
 .chip .x{cursor:pointer;color:var(--ink3);font-weight:700}
 .chip .x:hover{color:var(--up)}
 input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
+/* 双端时间滑块: 两个原生 range 重叠为一条轨道, 两端手柄各自拖动, 选中区间高亮 */
+.dual-range{position:relative;height:30px;width:100%}
+.dual-range .track-wrap{position:absolute;left:9px;right:9px;top:13px;height:4px}
+.dual-range .track{position:absolute;inset:0;background:var(--line);border-radius:3px}
+.dual-range .track-fill{position:absolute;top:0;bottom:0;background:var(--blue);border-radius:3px}
+.dual-range input[type=range]{position:absolute;left:0;top:0;width:100%;height:30px;margin:0;
+  background:transparent;-webkit-appearance:none;appearance:none;pointer-events:none;accent-color:transparent}
+.dual-range input[type=range]::-webkit-slider-runnable-track{height:4px;background:transparent;border:0}
+.dual-range input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;
+  width:18px;height:18px;margin-top:-7px;border-radius:50%;background:#fff;
+  border:2px solid var(--blue);box-shadow:0 1px 4px rgba(16,20,24,.28);cursor:grab}
+.dual-range input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;transform:scale(1.08)}
+.dual-range input[type=range]::-moz-range-track{height:4px;background:transparent;border:0}
+.dual-range input[type=range]::-moz-range-thumb{pointer-events:auto;width:14px;height:14px;
+  border-radius:50%;background:#fff;border:2px solid var(--blue);
+  box-shadow:0 1px 4px rgba(16,20,24,.28);cursor:grab}
+.dual-range input[type=range]::-moz-range-thumb:active{cursor:grabbing}
 .panel .checks{display:flex;gap:6px 14px;flex-wrap:wrap}
 .panel .checks.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px}
 /* 固定列数: auto-fill 在外层 grid 行高内在计算下会塌缩成1列, 产生大片隐形空白 */

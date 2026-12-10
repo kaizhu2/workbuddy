@@ -262,28 +262,49 @@ function selectedGroups() {
   return g.slice(0, 6);
 }
 
-/* ---------- 时间滑块 (上下两组联动) ---------- */
+/* ---------- 时间滑块 (上下两组联动, 每组一条双端滑块) ---------- */
 function initSliders() {
   const n = allDates().length - 1;
-  ["dStart", "dEnd", "dStart2", "dEnd2"].forEach(id => { $(id).max = n; $(id).oninput = syncSliders; });
+  [["dStart", "dEnd"], ["dStart2", "dEnd2"]].forEach(([s, e]) => {
+    $(s).max = n; $(e).max = n;
+    // 两端不可交叉: 拖动时把越界的一端夹回另一端
+    $(s).oninput = () => { if (+$(s).value > +$(e).value) $(s).value = $(e).value; syncSliders(s); };
+    $(e).oninput = () => { if (+$(e).value < +$(s).value) $(e).value = $(s).value; syncSliders(e); };
+  });
   $("dEnd").value = n; $("dEnd2").value = n;
   syncSliders();
 }
-function syncSliders() {
+
+// 更新一条双端滑块的选中区间高亮与手柄层级
+function paintDual(sId, eId, a, b, n) {
+  const wrap = $(sId) && $(sId).closest(".dual-range");
+  if (!wrap) return;
+  const fill = wrap.querySelector(".track-fill");
+  fill.style.left = (n ? (a / n) * 100 : 0) + "%";
+  fill.style.right = (n ? (1 - b / n) * 100 : 0) + "%";
+  // 起始端进入右半区时置于上层, 保证两端手柄始终可抓到
+  $(sId).style.zIndex = a > n / 2 ? 5 : 3;
+  $(eId).style.zIndex = 4;
+}
+
+function syncSliders(srcId) {
   const n = allDates().length - 1;
-  // 正在拖动的一组为准 (第二组在净流入图下方)
-  const src2 = document.activeElement && document.activeElement.id &&
-    /^(dStart|dEnd)2$/.test(document.activeElement.id);
-  const sId = src2 ? "dStart2" : "dStart", eId = src2 ? "dEnd2" : "dEnd";
-  let a = +$(sId).value, b = +$(eId).value;
+  // 正在拖动的一组为准 (第二组在净流入图下方); 未指定时回退到焦点/默认主图组
+  const src2 = typeof srcId === "string" ? /2$/.test(srcId)
+    : !!(document.activeElement && /^(dStart|dEnd)2$/.test(document.activeElement.id));
+  let a = +(src2 ? $("dStart2").value : $("dStart").value);
+  let b = +(src2 ? $("dEnd2").value : $("dEnd").value);
   if (a > b) { [a, b] = [b, a]; }
   a = Math.max(0, Math.min(n, a)); b = Math.max(0, Math.min(n, b));
   $("dStart").value = a; $("dEnd").value = b;
   $("dStart2").value = a; $("dEnd2").value = b;
-  $("dStartLabel").textContent = allDates()[a];
-  $("dEndLabel").textContent = allDates()[b];
-  $("dStartLabel2").textContent = allDates()[a];
-  $("dEndLabel2").textContent = allDates()[b];
+  paintDual("dStart", "dEnd", a, b, n);
+  paintDual("dStart2", "dEnd2", a, b, n);
+  const ds = allDates();
+  $("dStartLabel").textContent = ds[a];
+  $("dEndLabel").textContent = ds[b];
+  $("dStartLabel2").textContent = ds[a];
+  $("dEndLabel2").textContent = ds[b];
   renderFlow();
   renderTopFlow();
   saveState();
