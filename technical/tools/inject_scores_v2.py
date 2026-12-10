@@ -49,7 +49,7 @@ def main():
             "cat_sum": w["cat_sum"],
             "note": "新模型评分训练快照(静态)；基础行情每日更新。样本内Sharpe见上，样本外仅参考。"
         }
-        doc["note_v2"] = "综合评分(comp_v2)为唯一评分口径：29因子横截面训练快照；实时分析页同源展示。"
+        doc["note_v2"] = "综合评分(comp_v2)为唯一口径：科学ICIR模型(41因子)快照；实时分析页同源展示。"
     json.dump(doc, open(SCORES, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"injected comp_v2 into {n}/{len(doc['rows'])} rows")
     return 0
