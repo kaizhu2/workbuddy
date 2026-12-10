@@ -116,7 +116,7 @@
     }
     var drawer = document.createElement("div");
     drawer.className = "en-drawer"; drawer.id = "en-drawer";
-    drawer.innerHTML = "<div class='en-drawer mask' id='en-mask'></div><div class='panel' id='en-panel'></div>";
+    drawer.innerHTML = "<div class='en-mask' id='en-mask'></div><div class='panel' id='en-panel'></div>";
     document.body.appendChild(drawer);
     $("#en-mask").addEventListener("click", closeDrawer);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrawer(); });
