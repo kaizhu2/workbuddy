@@ -285,7 +285,11 @@
     var seg = "<div class='en-toolbar'><span class='lab'>因子族</span><span class='en-seg' id='fac-seg'>" +
       "<button data-t='ls' class='" + (FAC_TAB === "ls" ? "on" : "") + "'>配对 alpha（" + (D.lsfac.ic || []).length + "）</button>" +
       "<button data-t='lo' class='" + (FAC_TAB === "lo" ? "on" : "") + "'>Long-Only（" + (D.lofac.ic || []).length + "）</button>" +
-      "</span><span class='sub' id='fac-hint'>点击列头排序 · 点击行看画像</span></div>";
+      "</span><span class='sub' id='fac-hint'>点击列头排序 · 点击行看画像</span></div>" +
+      ((D.lsfac && D.lsfac.si_align) ?
+        "<div class='en-note' style='margin:0 0 10px'>✅ 淡仓因子（d_si / si_pct / si_chg4w / nsf4w / d2c / d_d2c）的 IC 已于 " +
+        esc((D.lsfac.si_align || {}).recomputed || "") + " 按 <b>point-in-time 对齐</b>重算（SFC 周五披露 +7 日后才可得），" +
+        "样本窗口 " + esc((D.lsfac.si_align || {}).window || "") + "；价格类因子维持原研究。详见 README「淡仓因子对齐重算」。</div>" : "");
     host.innerHTML = seg + "<div class='fac-grid'><div class='en-tblwrap'><table class='en' id='fac-tbl'></table></div><div class='fac-side' id='fac-side'></div></div>";
     $$("#fac-seg button").forEach(function (b) {
       b.addEventListener("click", function () { FAC_TAB = b.getAttribute("data-t"); renderFac(); });

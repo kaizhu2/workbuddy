@@ -136,6 +136,20 @@
     });
   }
 
+  /* 触发服务端刷新淡仓/南向参考表（SFC 淡仓 + 东财沽空 CORS 受限，
+     只能由 GitHub Actions 抓取；口径与每日 CI 完全一致）。
+     行情由浏览器直连抓取并已提交，这里只补触发 crowd/fund 的服务端刷新。 */
+  function triggerCrowdRefresh(token) {
+    return fetch("https://api.github.com/repos/" + REPO + "/actions/workflows/longshort-update.yml/dispatches", {
+      method: "POST",
+      headers: { Authorization: "token " + token, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main" })
+    }).then(function (r) {
+      if (r.status === 204 || r.ok) return true;
+      throw new Error("dispatch " + r.status);
+    });
+  }
+
   /* ------------------------------------------------------------ 主流程 */
   function run(opts) {
     opts = opts || {};
@@ -240,6 +254,14 @@
       log("步骤 6/6 提交成功 ✓  GitHub Pages 正在重新部署（约 1~2 分钟）。");
       log("本机已立即生效（localStorage），刷新页面即可看到最新数据。");
       done("已提交到 GitHub，全站更新中；本机已即时生效。", true);
+      /* 行情已由浏览器更新并提交；淡仓（SFC 周报）/沽空（东财）有 CORS 限制，
+         触发服务端 workflow 用同一套脚本刷新 crowd/fund 参考表（幂等，无变化不提交）。 */
+      try {
+        var t = getToken();
+        if (t) triggerCrowdRefresh(t)
+          .then(function () { log("已触发服务端淡仓/南向刷新（longshort-update），几分钟后自动部署。"); })
+          .catch(function () { /* 触发失败不影响主流程，每日 CI 会兜底 */ });
+      } catch (e) { /* ignore */ }
     }).catch(function (e) {
       log("提交失败：" + e.message + "（本机数据已生效，稍后可重试提交）");
       done("本机已更新；GitHub 提交失败：" + e.message, true);

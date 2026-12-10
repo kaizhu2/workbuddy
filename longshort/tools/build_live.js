@@ -60,7 +60,15 @@ const ledger = JSON.parse(fs.readFileSync(path.join(DIR, "ledger.json"), "utf8")
     const sameBuildDay = String(prev.generated || "").slice(0, 10) === bj;
     const sameLedger = prev.pos && mn.pos &&
       prev.pos.rows.length === mn.pos.rows.length && prev.pos.asof === mn.pos.asof;
-    if (sameDay && sameBuildDay && sameLedger) skip = true;
+    /* 淡仓/南向参考表刷新（crowd_date / fund_date）也要触发写盘，
+       否则同日刷新了 crowd 却因 asof 未变被幂等跳过。 */
+    const sameCrowd = prev.flow && mn.flow &&
+      prev.flow.sfc_date === mn.flow.sfc_date;
+    /* 研究面板（lsfac/lofac IC、权重）变更也要触发写盘，否则同日重算因子会被幂等跳过 */
+    const sameResearch = JSON.stringify(prev.lsfac && prev.lsfac.ic) === JSON.stringify(mn.lsfac && mn.lsfac.ic) &&
+      JSON.stringify(prev.lofac && prev.lofac.ic) === JSON.stringify(mn.lofac && mn.lofac.ic) &&
+      JSON.stringify(prev.lsfac && prev.lsfac.weights) === JSON.stringify(mn.lsfac && mn.lsfac.weights);
+    if (sameDay && sameBuildDay && sameLedger && sameCrowd && sameResearch) skip = true;
   } catch (e) { }
 
   if (skip) {

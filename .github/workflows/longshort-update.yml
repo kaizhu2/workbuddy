@@ -1,0 +1,60 @@
+name: longshort-update
+
+# longshort 数据更新：刷新淡仓/南向参考表（point-in-time 对齐）+ 重建全站数据。
+# 浏览器端「更新数据」按钮在提交行情后通过 workflow_dispatch 触发本流程，
+# 由服务端完成 CORS 受限的 SFC 淡仓 / 东财沽空抓取与口径统一的重算。
+# 每日盘前/盘后定时兜底（脚本幂等：数据无变化则不提交）。
+on:
+  schedule:
+    - cron: "35 8 * * 1-5"    # 北京 16:35（收盘后，T 日沽空可得）
+    - cron: "45 10 * * 1-5"   # 北京 18:45（备：主跑延迟时补）
+    - cron: "12 22 * * *"     # 北京 06:12（兜底：hkconnect 数据 06:47 前为前一日）
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: longshort-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install deps
+        run: pip install --quiet requests
+
+      - name: 刷新淡仓/南向参考表（复用 hkconnect 已抓取数据，point-in-time 对齐）
+        run: python3 longshort/tools/refresh_crowd.py || echo "refresh_crowd 失败，沿用现有 crowd 表"
+
+      - name: 重建 longshort 全站数据（bt 冻结 / 实盘台账不动）
+        run: node longshort/tools/build_live.js
+
+      - name: Commit and push
+        run: |
+          git config user.name "longshort-bot"
+          git config user.email "longshort-bot@users.noreply.github.com"
+          git add -A longshort/live_config.js longshort/data.js longshort/ledger.json
+          if git diff --cached --quiet; then
+            echo "无变化，跳过提交"
+          else
+            git commit -m "data(longshort): refresh crowd/southbound + rebuild (point-in-time aligned)"
+            for i in 1 2 3; do
+              git pull --rebase origin main && git push origin HEAD:main && break
+              sleep 5
+            done
+          fi
