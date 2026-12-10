@@ -1685,9 +1685,18 @@ const Live = (() => {
     };
     const sumOf = ttmSum;
 
-    // 港股「报表币种」字段不可信（腾讯、阿里、小米实际是人民币），用 TTM 营收比反推
-    const sc = (mkt === 'HK' && fund && fund.revT)
+    // 港股「报表币种」字段不可信（腾讯、阿里实际是人民币），用 TTM 营收比反推。
+    // 但银行 H 股（工行 1398 等）TradingView 常不提供 revT，营收锚失效；此时东财的
+    // CURRENCY 又会一律写成 HKD，而工行财报其实是人民币——若不纠正，TV 以 HKD 计的
+    // 预测 fq/nfq/fqRev 会直接去除以人民币实际，同比虚高到 +22%/+35%（工行 H 就踩过）。
+    // 兜底：用「东财最近单季 EPS ÷ TV 最近单季实际 epsFqActual」反推隐含汇率，
+    // 两者是同季度的实际值、口径本应一致，比值明显偏离 1 就说明币种不同。
+    let sc = (mkt === 'HK' && fund && fund.revT)
       ? inferCur(sumOf('rev'), fund.revT, quoteCur, rates) : (last.cur || quoteCur);
+    if (mkt === 'HK' && fund && fund.epsFqActual > 0 && last.eps > 0 && (!fund.revT || sc === quoteCur)) {
+      const guessed = inferCur(last.eps, fund.epsFqActual, quoteCur, rates);
+      if (guessed !== quoteCur) sc = guessed;
+    }
 
     /** 一致预期按报价币种报价，财报按记账币种记账，先折到记账币种 */
     const conv = v => {
