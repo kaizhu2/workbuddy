@@ -501,23 +501,25 @@
     const wrap = $('finWrap');
     if (!wrap) return;
     const FIN = [
-      { t: '配售股票', table: 'finPlaceTable', note: 'finNotePlace' },
-      { t: '发行CB',   table: 'finCBTable',   note: 'finNoteCB' },
-      { t: '发行公开债', table: 'finBondTable', note: 'finNoteBond' },
+      { t: '配售股票', table: 'finPlaceTable', note: 'finNotePlace', blk: 'finBlkPlace' },
+      { t: '发行CB',   table: 'finCBTable',   note: 'finNoteCB',   blk: 'finBlkCB' },
+      { t: '发行公开债', table: 'finBondTable', note: 'finNoteBond', blk: 'finBlkBond' },
     ];
     let any = false;
     FIN.forEach(f => {
       const rows = all.filter(e => e.t === f.t).slice().sort((a,b) => (a.d < b.d ? 1 : -1)); // 最新在前
-      const noteEl = $(f.note), tblEl = $(f.table);
+      const noteEl = $(f.note), tblEl = $(f.table), blkEl = $(f.blk);
       const analysis = ((D.analysis || {})[f.t] || '').split('事件日取')[0].trim();
-      if (noteEl) noteEl.textContent = analysis || '';
+      // 无事件的类别整体隐藏, 不留空白块
+      if (blkEl) blkEl.style.display = rows.length ? '' : 'none';
+      if (noteEl) noteEl.textContent = rows.length ? (analysis || '') : '';
       if (rows.length) any = true;
       if (tblEl) {
         tblEl.innerHTML = rows.length
           ? '<table><thead><tr><th>日期</th><th>细分</th><th>说明</th></tr></thead><tbody>' +
             rows.map(e => `<tr><td class="num">${e.d}</td><td>${esc(e.st)}</td><td class="dim">${esc(e.desc || '')}</td></tr>`).join('') +
             '</tbody></table>'
-          : '<div class="qnote">近5年无此类事件记录。</div>';
+          : '';
       }
     });
     wrap.style.display = any ? 'block' : 'none';
@@ -703,6 +705,96 @@
     return evs.slice().sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, QMAX);
   }
 
+  // —— 现金分红缺口修复(与后端 prepare_data 同口径) ——
+  // 港美股行情源(腾讯)只复权股本拆分、不复权现金分红: 除息日股价机械下调股息金额,
+  // 在派息走势上表现为假跳变。按事件方案解析每股股息, 对事件日±3天内
+  // 「下跌金额 ≈ 股息」的缺口把缺口前价格按 (p0-股息)/p0 缩放, 与标准前复权一致。
+  function daysDiff(a, b) {
+    return Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 86400000);
+  }
+  function parseDivAmt(desc, mkt) {
+    const s = String(desc || '');
+    if (mkt === 'a') {
+      const s2 = s.replace(/(\d)\s*(?:[送转]\s*[\d.]+\s*股?)+/g, '$1');
+      const m = s2.match(/10\s*派\s*([\d.]+)/);
+      return m ? +m[1] / 10 : 0;
+    }
+    if (mkt === 'hk') {
+      let m = s.match(/相当于港币\s*([\d.]+)/);
+      if (m) return +m[1];
+      m = s.match(/每股派(?:港币|现)\s*([\d.]+)\s*(?:元|HKD|港元)/);
+      if (m) return +m[1];
+      return 0;
+    }
+    const m = s.match(/每\s*(\d+)\s*(?:份|股)\s*(?:ADR)?\s*派\s*([\d.]+)\s*美元/);
+    return (m && +m[1] > 0) ? +m[2] / +m[1] : 0;
+  }
+  function divTotalFor(code, mkt, dt) {
+    const node = (D.events || {})[code];
+    if (!node) return 0;
+    let tot = 0;
+    (node.ev || []).forEach(e => {
+      if (e.t !== '派息' && e.t !== '派发特别股息') return;
+      if (!/除息|除权/.test(String(e.st || ''))) return;
+      if (Math.abs(daysDiff(e.d, dt)) > 3) return;
+      tot += parseDivAmt(e.desc, mkt);
+    });
+    return tot;
+  }
+  // 在本地副本上修复(dates/closes 为 buildQSeries 内部的复制数组, 不改动 KL_CACHE)
+  function repairDivGapsCloses(code, mkt, dates, closes, dt, isEx) {
+    const tot = divTotalFor(code, mkt, dt);
+    const cand = [];
+    for (let j = 1; j < dates.length; j++) {
+      if (Math.abs(daysDiff(dates[j], dt)) <= 3) cand.push(j);
+    }
+    if (tot > 0) {
+      // A股行情源已复权现金分红 / 非除息日事件(预案公告): 下跌金额≈股息才修
+      if (mkt === 'a' || !isEx) {
+        for (const j of cand) {
+          const p0 = closes[j - 1], p1 = closes[j];
+          if (!(p0 > 0) || !(p1 > 0)) continue;
+          const drop = p0 - p1;
+          if (drop > 0 && Math.abs(drop - tot) <= Math.max(0.35 * tot, 0.01 * p0)) {
+            const scale = (p0 - tot) / p0;
+            if (scale <= 0.05) continue;
+            for (let k = 0; k < j; k++) closes[k] *= scale;
+            return 1;
+          }
+        }
+        return 0;
+      }
+      // 港美股除息日: 窗口内最大跌幅日 = 除息缺口日, 无条件按股息回补(标准前复权)
+      let best = null;
+      for (const j of cand) {
+        const p0 = closes[j - 1], p1 = closes[j];
+        if (!(p0 > 0) || !(p1 > 0)) continue;
+        const drop = p0 - p1;
+        if (drop > 0.01 * p0 && (!best || drop > best[0])) best = [drop, j, p0];
+      }
+      if (best && tot < 0.75 * best[2]) {
+        const [, j, p0] = best;
+        const scale = (p0 - tot) / p0;
+        if (scale > 0.05) {
+          for (let k = 0; k < j; k++) closes[k] *= scale;
+          return 1;
+        }
+      }
+    } else {
+      // 无金额(实物分派等): 仅兜底修复事件日附近 >40% 的极端缺口
+      for (const j of cand) {
+        const p0 = closes[j - 1], p1 = closes[j];
+        if (!(p0 > 0) || !(p1 > 0)) continue;
+        if (p1 / p0 <= 0.60) {
+          const r = p1 / p0;
+          for (let k = 0; k < j; k++) closes[k] *= r;
+          return 1;
+        }
+      }
+    }
+    return 0;
+  }
+
   // allowPartial=true: 行情区间不完整时(如最新一期财报后交易日不足)按可用区间截取
   function buildQSeries(rows, ev, type, allowPartial) {
     const dates = rows.map(r => r[0]);
@@ -710,6 +802,8 @@
     const amounts = rows.map(r => +r[3] || 0);
     const ei = snapIdx(dates, ev.d);
     if (ei < 0) return null;
+    if (type === '派息') repairDivGapsCloses(curCode, curMkt, dates, closes, ev.d,
+      /除息|除权/.test(String(ev.st || '')));
     const full = (ei >= QPRE && ei + QPOST < rows.length);
     if (!full && !allowPartial) return null;
     const tm = type === '业绩' ? earningsTiming(rows, ei, ev) : null;
@@ -849,7 +943,10 @@
     const rows = KL_CACHE[curMkt + ':' + curCode] || [];
     const list = getQEvents(kind);
     let idx = isEarn ? earnQIdx : divQIdx;
+    const qBlk = isEarn ? null : $('divQBlk');
     if (!rows.length || !list.length) {
+      // 派息区块无任何数据时整体隐藏, 不留大片空白
+      if (qBlk) qBlk.style.display = 'none';
       $(metaId).innerHTML = '该标的暂无' + kind + '事件数据。';
       $(tableId).innerHTML = '';
       $(posId).textContent = '';
@@ -858,6 +955,7 @@
       $(chartId).innerHTML = '<div class="empty">暂无数据</div>';
       return;
     }
+    if (qBlk) qBlk.style.display = '';
     if (idx >= list.length) idx = 0;
     // 若当前事件缺少足够行情区间, 自动跳到最近一期可用的事件
     let S = buildQSeries(rows, list[idx], kind);

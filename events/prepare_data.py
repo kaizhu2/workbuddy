@@ -276,6 +276,22 @@ def add_ev(code, d, t, st, desc='', extra=None, no_cut=False):
     # —— 特别股息大类统一改名: 「特殊股息」→「特别股息」(兼容历史数据文件与更新脚本) ——
     if t == '宣布特殊股息': t = '宣布特别股息'
     elif t == '派发特殊股息': t = '派发特别股息'
+    # —— 纯送转型「特别股息」事件改判: 港股 F10 会把「每10股转4股」「每1股派送2股」
+    # 等纯股本拆分(无现金)标注为特别股息, 与其他送转股口径统一改判并入合股拆股;
+    # 若同日已有合股拆股事件(F10 红股发行)则跳过, 避免重复计数。
+    if t in ('宣布特别股息', '派发特别股息', '派发特殊股息') and not re.search(
+            r'派\s*[\d.]+\s*元|美元|HKD|港元|港币', _desc):
+        _mb = re.search(r'每\s*(\d+(?:,\d+)*)\s*股\s*(?:派送|转|送)\s*(\d+)\s*股', _desc)
+        if _mb:
+            _base = float(_mb.group(1).replace(',', ''))
+            _f = 1.0 + float(_mb.group(2)) / _base if _base > 0 else None
+            _has_split = any(x['t'] == '合股拆股' and x['d'] == d
+                             for x in EV.get(code, {}).get('ev', []))
+            if not _has_split and _f:
+                extra = dict(extra or {}); extra['ratio'] = _f
+                t, st = '合股拆股', '送转股'
+            elif _has_split:
+                return            # 同日已有合股拆股事件, 纯送转重复记录直接丢弃
     if t == '派息' and (
         _sst in ('送转股', '送红股/转增', '红股发行(转增)', '送股', '转增股本')
         or re.search(r'(送红股|送股|资本公积.{0,4}转增|10\s*[转送]\s*[\d.]+股|红股发行)', _desc)
@@ -720,7 +736,9 @@ def repair_split_gaps(dates, closes, days):
         f = days[d]
         if f:
             inv = 1.0 / f
-            if abs(obs - inv) / inv > 0.10: continue   # 与股本变动比例不符, 视为真实波动
+            # 容差 20%: 合股价格边界取整/除净日混入等会造成比例偏差
+            # (如 LCID 1合10 obs=8.92 vs 10.0, 偏差10.8%, 过紧会漏修复)
+            if abs(obs - inv) / inv > 0.20: continue   # 与股本变动比例不符, 视为真实波动
             scale = inv
         else:
             if not (obs > 1.15 or obs < 0.87): continue
@@ -729,6 +747,98 @@ def repair_split_gaps(dates, closes, days):
             closes[k] = closes[k] * scale
         n += 1
     return n
+
+# —— 现金分红缺口修复 ——
+# 港美股行情源(腾讯 hkfqkline/usfqkline 前复权)只复权股本拆分、不复权现金分红:
+# 除息日股价机械下调股息金额, 在派息/特别股息事件曲线上表现为假跳变。
+# A股(东财/腾讯 qfq)已正确复权现金分红, 修复逻辑对 A股自然不触发。
+def parse_div_amt(desc, mkt):
+    """从派息事件 desc 解析每股现金分红金额(该市场报价货币), 无金额返回 0。"""
+    s = str(desc or '')
+    if mkt == 'a':
+        s2 = re.sub(r'(\d)\s*(?:[送转]\s*[\d.]+\s*股?)+', r'\1', s)   # 剥离送转段, 兼容 10转4派X
+        m = re.search(r'10\s*派\s*([\d.]+)', s2)
+        return float(m.group(1)) / 10 if m else 0.0
+    if mkt == 'hk':
+        m = re.search(r'相当于港币\s*([\d.]+)', s)          # 人民币/美元折港币(计算值)
+        if m: return float(m.group(1))
+        m = re.search(r'每股派(?:港币|现)\s*([\d.]+)\s*(?:元|HKD|港元)', s)
+        if m: return float(m.group(1))
+        return 0.0
+    # 美股: 每1份ADR派X美元股息 / 每1股派X美元股息 / 每1份派X美元股息
+    m = re.search(r'每\s*(\d+)\s*(?:份|股)\s*(?:ADR)?\s*派\s*([\d.]+)\s*美元', s)
+    if m and float(m.group(1)) > 0:
+        return float(m.group(2)) / float(m.group(1))
+    return 0.0
+
+def div_total_for(code, mkt, dt):
+    """该标的在事件日±3天内全部除息类现金分红合计(处理末期+特别股息同日除净)。"""
+    import datetime as _dd
+    try: tgt = _dd.date.fromisoformat(dt)
+    except: return 0.0
+    tot = 0.0
+    for e in EV.get(code, {}).get('ev', []):
+        if e['t'] not in ('派息', '派发特别股息'): continue
+        _st = str(e.get('st') or '')
+        if '除息' not in _st and '除权' not in _st: continue
+        try: d0 = _dd.date.fromisoformat(e['d'])
+        except: continue
+        if abs((d0 - tgt).days) <= 3:
+            tot += parse_div_amt(e.get('desc'), mkt)
+    return tot
+
+def repair_div_gaps(code, mkt, dates, closes, dt, is_ex=True):
+    """消除除息日机械缺口, 与标准前复权口径一致(缺口前价格 × (p0-股息)/p0)。
+    港美股行情源(腾讯 hkfqkline/usfqkline)确认不复权现金分红(东岳 -21.3%≈股息率、
+    DOYU/HUYA 除息日缺口=股息额): 对确为除息日的事件(is_ex)在 ±3 天窗口内找
+    最大跌幅日, 无条件按已解析股息回补——源数据偶有漏记部分分红(如东岳特别股息
+    0.8缺失), 纯金额匹配会漏修; 少量误差远小于放任 -20% 假跳变污染平均曲线。
+    非除息日事件(预案/公告/实施)与A股(源已复权)仅当观测下跌 ≈ 股息才修复。
+    金额无法解析时兜底处理 >40% 极端单日缺口(实物分派/未入库股本事件, 如 01691)。"""
+    tot = div_total_for(code, mkt, dt)
+    try: tgt = time.mktime(time.strptime(dt, '%Y-%m-%d'))
+    except: return 0
+    cand = []
+    for j in range(1, len(dates)):
+        try: dj = time.mktime(time.strptime(dates[j], '%Y-%m-%d'))
+        except: continue
+        if abs(dj - tgt) <= 3 * 86400: cand.append(j)
+    if tot > 0:
+        # A股源已复权 / 非除息日事件(预案公告距除息尚有数日): 金额匹配才修
+        if mkt == 'a' or not is_ex:
+            for j in cand:
+                p0, p1 = closes[j - 1], closes[j]
+                if p0 <= 0 or p1 <= 0: continue
+                drop = p0 - p1
+                if drop > 0 and abs(drop - tot) <= max(0.35 * tot, 0.01 * p0):
+                    scale = (p0 - tot) / p0
+                    if scale <= 0.05: continue
+                    for k in range(j): closes[k] *= scale
+                    return 1
+            return 0
+        # 港美股除息日: 窗口内最大跌幅日 = 除息缺口日, 无条件按股息回补
+        best = None
+        for j in cand:
+            p0, p1 = closes[j - 1], closes[j]
+            if p0 <= 0 or p1 <= 0: continue
+            drop = p0 - p1
+            if drop > 0.01 * p0 and (best is None or drop > best[0]):
+                best = (drop, j, p0)
+        if best and tot < 0.75 * best[2]:
+            drop, j, p0 = best
+            scale = (p0 - tot) / p0
+            if scale > 0.05:
+                for k in range(j): closes[k] *= scale
+                return 1
+    else:
+        for j in cand:
+            p0, p1 = closes[j - 1], closes[j]
+            if p0 <= 0 or p1 <= 0: continue
+            if p1 / p0 <= 0.60:                    # 无金额: 仅修 >40% 极端缺口
+                r = p1 / p0
+                for k in range(j): closes[k] *= r
+                return 1
+    return 0
 
 def prefetch_klines(samples):
     """并行预热样本行情(仅缺失的), 大幅缩短曲线构建时间"""
@@ -745,15 +855,16 @@ def prefetch_klines(samples):
         list(ex.map(lambda x: fetch_kline(x[0], x[1]), todo))
     print(f'    预热行情 {len(todo)} 只', flush=True)
 
-def compute_curve(events_sample, fix_split=True, drop_extreme=False):
-    """events_sample: [(code, mkt, dt, extra), ...]
+def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=False):
+    """events_sample: [(code, mkt, dt, desc, st), ...]
     fix_split: 还原前复权数据残留的机械跳变(拆股/合股/送转股), 使序列连续。
+    div_fix: 还原现金分红除息缺口(港美股行情源不复权现金分红)。
     drop_extreme: 仅合股拆股类使用, 剔除修复后仍极端的仙股样本。
     """
     curves = []
     for item in events_sample:
         code, mkt, dt = item[0], item[1], item[2]
-        extra = item[3] if len(item) > 3 else None
+        _st = item[4] if len(item) > 4 else ''
         rows = fetch_kline(code, mkt)
         if not rows: continue
         dates = [r[0] for r in rows]
@@ -770,6 +881,9 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False):
                 if diff < bd: bd, best = diff, i
             ei = best
             if bd > 20 * 86400: continue
+        if div_fix:
+            repair_div_gaps(code, mkt, dates, closes, dt,
+                            is_ex=('除息' in _st or '除权' in _st))
         base = closes[ei]
         if base <= 0: continue
         cur_curve = []
@@ -826,9 +940,15 @@ def collect_samples(big, sub, mkt=None):
                 k = (code, v['mkt'], e['d'])
                 if k in seen: continue
                 seen.add(k)
-                pool.append((code, v['mkt'], e['d'], e.get('x')))
-    pool = list(dict.fromkeys((p[0], p[1], p[2], json.dumps(p[3], sort_keys=True) if p[3] else '') for p in pool))
-    pool = [(c, m, d, json.loads(x) if x else None) for c, m, d, x in pool]
+                pool.append((code, v['mkt'], e['d'], e.get('desc', ''), e.get('st', '')))
+    # 去重(键: 代码+市场+日期+desc), 保留 st 供股息修复判断是否除息日事件
+    _dedup, _seen2 = [], set()
+    for c, m, d, ds, st in pool:
+        _k = (c, m, d, ds or '')
+        if _k in _seen2: continue
+        _seen2.add(_k)
+        _dedup.append((c, m, d, ds or '', st or ''))
+    pool = _dedup
     # 排除观察窗口不完整的事件(发生不足100天, 后60交易日缺失)
     import datetime as _dt
     _cut = (_dt.date(2026, 12, 9) - _dt.timedelta(days=100)).isoformat()
@@ -853,6 +973,7 @@ def build_curves(big, subs, mkt=None):
     all_samples = []
     fix = True
     drop_ex = (big == '合股拆股')
+    div_fix = big in ('派息', '派发特别股息', '宣布特别股息')
     # 先并行预热该大类全部样本的行情, 再逐条计算
     _all = []
     for sub in subs:
@@ -861,7 +982,7 @@ def build_curves(big, subs, mkt=None):
     for sub in subs:
         samples = collect_samples(big, sub, mkt)
         if not samples: continue
-        curve, n = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex)
+        curve, n = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex, div_fix=div_fix)
         if curve and n >= 3:
             res['subs'][sub] = {'n': n, 'curve': curve}
             all_samples.extend(samples)
@@ -875,7 +996,7 @@ def build_curves(big, subs, mkt=None):
         if len(all_samples) > MAX_SAMPLE * 2:
             step = len(all_samples) / (MAX_SAMPLE * 2)
             all_samples = [all_samples[int(i * step)] for i in range(MAX_SAMPLE * 2)]
-        curve, n = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex)
+        curve, n = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex, div_fix=div_fix)
         if curve and n >= 3: res['all'] = {'n': n, 'curve': curve}
     return res
 
