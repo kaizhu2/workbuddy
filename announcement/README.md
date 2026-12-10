@@ -130,7 +130,7 @@ GITHUB_TOKEN=ghp_xxx bash announcement/deploy.sh
 
 GitHub Actions 工作流 `announcement-update.yml`：
 
-- 定时：每天北京时间 07:10 与 20:10 各跑一次增量
+- 定时：每小时第 16 分钟（北京时间每小时 16 分）跑一次增量
 - 手动：在 Actions 页面点 Run workflow，或从页面上的「更新港股 / 更新美股 / 更新A股」按钮触发
 - 抓完自动 commit 回 `data/` 与 `data/events.js`，GitHub Pages 直接生效
 
