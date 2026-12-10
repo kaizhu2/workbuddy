@@ -134,3 +134,12 @@ footer{border-top:1px solid var(--line);margin-top:30px;padding:22px 0 30px;colo
 #flowTable .subwrap { max-height: 300px; overflow: auto; }
 #flowTable .subwrap table { margin: 0; background: #fff; }
 #flowTable .subwrap th { position: sticky; top: 0; background: #fff; }
+
+/* ===== 个股详情抽屉 & 增强模块 ===== */
+.detail-mask{position:fixed;inset:0;background:rgba(15,25,35,.38);z-index:9000;opacity:0;pointer-events:none;transition:opacity .18s}
+.detail-mask.open{opacity:1;pointer-events:auto}
+.detail-drawer{position:fixed;top:0;right:0;width:min(720px,94vw);height:100vh;background:#fff;z-index:9001;
+  box-shadow:-8px 0 28px rgba(0,0,0,.14);transform:translateX(102%);transition:transform .22s;overflow-y:auto;padding:22px 24px}
+.detail-drawer.open{transform:translateX(0)}
+.detail-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:12px}
+.detail-drawer .ibox .v{font-size:20px}

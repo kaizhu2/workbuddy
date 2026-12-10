@@ -39,12 +39,17 @@
       <div class="igrid" id="kpi"></div>
       <div class="sh" style="margin-top:22px"><span class="en">Cumulative Return</span><h3>累计收益率</h3><div class="line"></div></div>
       <div id="cumChart" style="height:330px"></div>
+      <div class="sh" style="margin-top:22px"><span class="en">Risk Metrics</span><h3>风险指标（多空实盘）</h3><div class="line"></div></div>
+      <div class="igrid" id="riskKpi"></div>
+      <div class="sh" style="margin-top:22px"><span class="en">Brinson Attribution</span><h3>行业归因 · 各行业超额收益</h3><div class="line"></div></div>
+      <div class="tw"><table class="itab" id="brinsonTable"></table></div>
       <div class="sh" style="margin-top:22px"><span class="en">Open Positions</span><h3>当前实盘持仓（未平仓）</h3><div class="line"></div></div>
       <p class="sub">最近一次调仓建立的仓位，按<b>最新收盘价</b>盯市；浮动盈亏为未实现收益。</p>
       <div class="tw"><table class="itab" id="openTable"></table></div>
       <div class="sh" style="margin-top:22px"><span class="en">Rebalances</span><h3>每期调仓与累计收益率</h3><div class="line"></div></div>
       <div class="tw"><table class="itab" id="periodTable"></table></div>
       <div class="sh" style="margin-top:22px"><span class="en">Trade Blotter</span><h3>完整开平仓台账</h3><div class="line"></div></div>
+      <div style="margin-bottom:8px"><button class="btn" style="padding:4px 12px;font-size:12px" data-export="tradeTable" data-name="完整台账">导出台账 CSV</button></div>
       <div class="tw" style="max-height:540px;overflow:auto"><table class="itab" id="tradeTable"></table></div>
       <div class="note-box" id="noteBox"></div>
     </div>
@@ -117,6 +122,30 @@ async function doUpdate() {
   ];
   $("#kpi").innerHTML = kpi.map(k => `<div class="ibox"><div class="l">${k.l}</div><div class="v ${k.c}" style="font-size:19px">${k.v}</div></div>`).join("");
 
+  /* ---- 风险指标 ---- */
+  const dash = v => (v === null || v === undefined || isNaN(v)) ? "—" : v;
+  const risk = [
+    { l: "夏普比率(年化)", v: dash(S.sharpe) },
+    { l: "索提诺比率(年化)", v: dash(S.sortino) },
+    { l: "年化波动率", v: S.ann_vol === null || S.ann_vol === undefined ? "—" : S.ann_vol + "%" },
+    { l: "Calmar比率", v: dash(S.calmar) },
+    { l: "盈亏比", v: dash(S.pl_ratio) },
+    { l: "曲线交易日数", v: dash(S.n_days) },
+  ];
+  const rk = $("#riskKpi");
+  if (rk) rk.innerHTML = risk.map(k => `<div class="ibox"><div class="l">${k.l}</div><div class="v" style="font-size:19px">${k.v}</div></div>`).join("");
+
+  /* ---- Brinson 行业归因 ---- */
+  const bt = $("#brinsonTable");
+  if (bt) {
+    const br = L.brinson || [];
+    bt.innerHTML = !br.length
+      ? '<tr><td style="color:#8a94a0">暂无已平仓交易，累积调仓后将显示各行业超额收益。</td></tr>'
+      : '<thead><tr><th>#</th><th>一级行业</th><th>交易数</th><th>平均收益</th><th>超额(vs全池)</th></tr></thead><tbody>'
+        + br.map((r, i) => `<tr><td>${i + 1}</td><td>${r.sector}</td><td>${r.n}</td><td class="${cls(r.ret)}">${sgn(r.ret)}%</td><td class="${cls(r.excess)}">${sgn(r.excess)}%</td></tr>`).join("")
+        + '</tbody>';
+  }
+
   /* ---- 累计收益率曲线 ---- */
   const cv = L.curve;
   if (window.echarts) {
@@ -174,5 +203,6 @@ async function doUpdate() {
     历史统计不构成未来保证，请配合止损与分散。`;
 })();
 </script>
+<script src="./enhance.js?v=1"></script>
 </body>
 </html>

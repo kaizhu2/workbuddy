@@ -19,6 +19,10 @@ import json, os, glob, math, statistics, collections, time, urllib.request, date
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from price_adjust import adjust_ohlc  # 合股/拆股复权修正
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../lockup/hkconnect
 DATA = os.path.join(ROOT, "data")
 
@@ -321,7 +325,8 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=No
         bt_dates.append(dates[min(t + FWD2, nd - 1)])
         periods.append({"d": dates[t], "n": len(pool), "long": round(lr_, 2), "short": round(sr_, 2),
                         "bench": round(br_, 2), "ls": round(lr_ - sr_, 2)})
-    print(f"backtest: {len(periods)} periods")
+    bt_periods = list(periods)   # 回测期单独保存, 避免被台账 periods 覆盖(下方同名变量)
+    print(f"backtest: {len(bt_periods)} periods")
 
     # 实盘台账: 从最新日起清零建仓
     nm = {m["c"]: m["n"] for m in meta}
@@ -343,6 +348,8 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=No
                 days = d.get("qfqday") or d.get("day") or []
                 if not days: return []
                 rows = [[x[0], float(x[1]), float(x[2]), float(x[3]), float(x[4])] for x in days]
+                # rows=[date,open,close,high,low]; 补做合股复权(close在index2)
+                rows, _ = adjust_ohlc(rows, close_col=2, price_cols=(1, 2, 3, 4))
                 json.dump(rows, open(cache, "w")); return rows
             except Exception: time.sleep(1.2 * (a + 1))
         return []
@@ -373,15 +380,20 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=No
         if p: return p
         return close_map.get(c, {}).get(d) or (close.get(c) or [None] * nd)[min(date_idx.get(d, nd - 1), nd - 1)] if d in date_idx else None
 
+    meta_by_code_all = {m["c"]: m for m in meta}
     def make_positions(pool, t):
         out = []
         for x in pool[:10]:
             px = apx(x["c"], dates[t])
+            mm = meta_by_code_all.get(x["c"], {})
             if px: out.append({"c": x["c"], "n": nm.get(x["c"], ""), "dir": "多",
+                               "s": mm.get("s", ""), "i": mm.get("i", ""),
                                "od": dates[t], "opx": px, "t0": t, "pd": x["pred"]})
         for x in pool[-10:]:
             px = apx(x["c"], dates[t])
+            mm = meta_by_code_all.get(x["c"], {})
             if px: out.append({"c": x["c"], "n": nm.get(x["c"], ""), "dir": "空",
+                               "s": mm.get("s", ""), "i": mm.get("i", ""),
                                "od": dates[t], "opx": px, "t0": t, "pd": x["pred"]})
         return out
 
@@ -392,9 +404,51 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=No
             if peak > 0: mx = max(mx, (peak - v) / peak)
         return round(mx * 100, 1)
 
+    def risk_metrics(curve):
+        """基于多空净值日序列计算风险指标: 年化夏普/索提诺、最大回撤、年化波动、Calmar。"""
+        vals = [v for v in curve.get("ls", []) if v]
+        rets = [vals[i] / vals[i - 1] - 1 for i in range(1, len(vals))] if len(vals) > 1 else []
+        if len(rets) < 5:
+            return {"sharpe": None, "sortino": None, "ann_vol": None, "calmar": None, "n_days": len(rets)}
+        import statistics as _st
+        mu = _st.mean(rets)
+        sd = _st.pstdev(rets)
+        downs = [r for r in rets if r < 0]
+        dsd = _st.pstdev(downs) if len(downs) > 1 else 0
+        sharpe = round(mu / sd * (252 ** 0.5), 2) if sd > 0 else None
+        sortino = round(mu / dsd * (252 ** 0.5), 2) if dsd > 0 else None
+        ann_vol = round(sd * (252 ** 0.5) * 100, 1) if sd > 0 else None
+        m = mdd(vals) / 100
+        calmar = round((vals[-1] / vals[0] - 1) / m, 2) if m > 0 else None
+        return {"sharpe": sharpe, "sortino": sortino, "ann_vol": ann_vol,
+                "calmar": calmar, "n_days": len(rets)}
+
+    def brinson(trades, meta_by_code):
+        """按 GICS 一级行业归因: 各行业的平均交易收益 vs 全池基准, 输出超额贡献排名。"""
+        g = collections.defaultdict(list)
+        bench = []
+        for x in trades:
+            r = x.get("ret_s")
+            if r is None: continue
+            sec = meta_by_code.get(x["c"], {}).get("s", "未分类")
+            g[sec].append(r); bench.append(r)
+        if not bench: return []
+        b = sum(bench) / len(bench)
+        rows = []
+        for sec, rs in g.items():
+            rows.append({"sector": sec, "n": len(rs),
+                         "ret": round(sum(rs) / len(rs), 2),
+                         "excess": round(sum(rs) / len(rs) - b, 2)})
+        rows.sort(key=lambda x: -x["excess"])
+        return rows
+
     def finalize(trades, periods, curve, pos):
         nlong = [x for x in trades if x["dir"] == "多"]
         nshort = [x for x in trades if x["dir"] == "空"]
+        meta_by_code = {m["c"]: m for m in meta}
+        wins = [x["ret_s"] for x in trades if x.get("ret_s", 0) > 0]
+        losses = [x["ret_s"] for x in trades if x.get("ret_s", 0) <= 0]
+        pl_ratio = round(sum(wins) / len(wins) / abs(sum(losses) / len(losses)), 2) if wins and losses else None
         return {
             "start": periods[0]["od"] if periods else (pos[0]["od"] if pos else dates[sig_t]),
             "asof": dates[sig_t], "fresh": False,
@@ -409,7 +463,10 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=No
                       "long_win": round(100 * sum(1 for x in nlong if x["ret_s"] > 0) / len(nlong), 1) if nlong else None,
                       "short_win": round(100 * sum(1 for x in nshort if x["ret_s"] > 0) / len(nshort), 1) if nshort else None,
                       "period_win": round(100 * sum(1 for x in periods if x["ls"] > 0) / len(periods), 1) if periods else None,
-                      "n_open": len(pos)},
+                      "n_open": len(pos),
+                      "pl_ratio": pl_ratio,
+                      **risk_metrics(curve)},
+            "brinson": brinson(trades, meta_by_code),
         }
 
     RESET = os.environ.get("LEDGER_RESET", "0") == "1"
@@ -431,6 +488,7 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=No
                 ret = (epx / p["opx"] - 1) * 100
                 rs = ret if p["dir"] == "多" else -ret
                 trades.append({"c": p["c"], "n": p["n"], "dir": p["dir"],
+                               "s": p.get("s", ""), "i": p.get("i", ""),
                                "od": p["od"], "opx": round(p["opx"], 3),
                                "xd": dd, "xpx": round(epx, 3), "ret": round(ret, 2), "ret_s": round(rs, 2),
                                "days": next_t - p["t0"], "pd": p.get("pd")})
@@ -537,9 +595,9 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=No
                "si": "淡仓占发行股%", "sichg": "淡仓周变化"}.get(k, k) for k in BEST_SET]
     smeta_new = {"fwd": FWD2, "lam": BEST_LAM, "min_samp": MIN_SAMP, "ic_th": IC_TH,
                  "features": BEST_SET, "combo": best["combo"], "universe": len(panels),
-                 "covered": len(scored), "bt_periods": len(periods), "tune": tune_rows,
+                 "covered": len(scored), "bt_periods": len(bt_periods), "tune": tune_rows,
                  "flabel": flabel,
-                 "ls_win": round(100 * sum(1 for x in periods if x["ls"] > 0) / len(periods), 1) if periods else None,
+                 "ls_win": round(100 * sum(1 for x in bt_periods if x["ls"] > 0) / len(bt_periods), 1) if bt_periods else None,
                  "data_align": "持股T+1披露(信号用t-2)/沽空T日收盘(t-1)/淡仓周度+7日发布",
                  "short_days": len({d for dm in SHORT.get("codes", {}).values() for d in dm}),
                  "si_weeks": len(SI.get("weeks", []))}
@@ -557,19 +615,23 @@ def run(dates, meta, ratio, close, shares, sector_agg, SHORT, SI, frozen_prev=No
                "ledger": ledger, "significance": sig_rows}
     else:
         out = {"smeta": smeta_new, "spicks": picks, "savoids": avoids,
-               "scurve": scurve_new, "sbt": {"periods": periods},
+               "scurve": scurve_new, "sbt": {"periods": bt_periods},
                "ledger": ledger, "significance": sig_rows}
     return out
 
 
 def main():
+    recalc_bt = "--recalc-bt" in sys.argv  # 手动强制重算回测基线(如复权修复后)
     S, M, SEC, SHORT, SI = load()
-    # 读取已有回测结果作为冻结基线(不存在则首次完整生成)
+    # 读取已有回测结果作为冻结基线(不存在则首次完整生成); --recalc-bt 时跳过冻结
     prev = None
-    try:
-        prev = json.load(open(os.path.join(DATA, "analysis.json")))
-    except Exception:
-        prev = None
+    if not recalc_bt:
+        try:
+            prev = json.load(open(os.path.join(DATA, "analysis.json")))
+        except Exception:
+            prev = None
+    else:
+        print("[recalc-bt] 强制重算回测基线(跳过冻结)")
     ana = run(S["dates"], M["stocks"], S["ratio"], S["close"], S["shares"],
               SEC["sector"], SHORT, SI, frozen_prev=prev)
     json.dump(ana, open(os.path.join(DATA, "analysis.json"), "w"), ensure_ascii=False, separators=(",", ":"))

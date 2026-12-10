@@ -124,12 +124,19 @@
           <div class="hint" style="margin-top:6px">表格按累计净流入<b>从多到少</b>排序；<b>点击行业名称</b>展开成分股明细（中文简称 + 持仓比例 + 窗口累计净流入，按总市值降序）。</div>
         </div>
       </div>
+      <div style="margin-top:10px"><button class="btn" style="padding:4px 12px;font-size:12px" data-export="flowTable" data-name="净流入明细">导出 CSV</button></div>
       <div id="flowTable" class="tw" style="margin-top:12px"></div>
+
+      <div class="sh" style="margin-top:26px"><span class="en">01b / Sector Rotation</span><h3>行业资金轮动 · 一级行业近 20 日净流入</h3><div class="line"></div></div>
+      <p class="sub">按 GICS 一级行业汇总近 20 个交易日港股通净流入（Σ Δ持股数×收盘价），正=流入（红）、负=流出（绿）。用于观察资金在行业间的轮动方向。</p>
+      <div id="rotationWrap"></div>
 
       <div class="sh" style="margin-top:26px"><span class="en">01c / Window Top Movers</span><h3>窗口资金流向 · 净流入 / 净流出 Top 20</h3><div class="line"></div></div>
       <p class="sub">按<b>时间滑块</b>选定的窗口，统计全部个股（不含 ETF）的累计净流入（Σ Δ持股数×收盘价）：第一张表为<b>净流入最大</b>的 20 只，第二张表为<b>净流出最大</b>的 20 只。
       「变动」= 窗口内港股通持仓比例的变化（百分点）。</p>
-      <div class="tw"><div style="font-weight:600;color:#c8322b;margin-bottom:6px">▲ 净流入 Top 20</div><div id="topFlowIn"></div></div>
+      <div style="margin-top:10px"><button class="btn" style="padding:4px 12px;font-size:12px" data-export="topFlowIn" data-name="净流入Top20">导出流入 CSV</button>
+      <button class="btn" style="padding:4px 12px;font-size:12px;margin-left:8px" data-export="topFlowOut" data-name="净流出Top20">导出流出 CSV</button></div>
+      <div class="tw"><div style="font-weight:600;color:#c8322b;margin-bottom:6px">▲ 净流入 Top 20（点击代码看详情）</div><div id="topFlowIn"></div></div>
       <div class="tw" style="margin-top:12px"><div style="font-weight:600;color:#1f8a5f;margin-bottom:6px">▼ 净流出 Top 20</div><div id="topFlowOut"></div></div>
     </div>
   </section>
@@ -157,5 +164,18 @@
 </div>
 
 <script src="./app.js?v=11"></script>
+<script src="./enhance.js?v=1"></script>
+
+<!-- 个股详情抽屉 -->
+<div id="detailMask" class="detail-mask"></div>
+<div id="detailDrawer" class="detail-drawer">
+  <div class="detail-head">
+    <div><div id="detailTitle" style="font-size:17px;font-weight:700"></div><div id="detailMeta" class="sub" style="font-size:12px;color:#8a94a0;margin-top:3px"></div></div>
+    <button id="detailClose" class="btn" style="padding:4px 12px">关闭</button>
+  </div>
+  <div id="detailStats" class="igrid" style="margin:14px 0"></div>
+  <div id="detailChart" style="height:300px"></div>
+  <div id="detailEvents" class="note-box" style="margin-top:10px"></div>
+</div>
 </body>
 </html>

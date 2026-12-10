@@ -13,6 +13,9 @@
 import json, os, sys, time, datetime, re, csv, io, urllib.request, urllib.parse, glob
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from price_adjust import adjust_close  # 合股/拆股复权修正
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # .../lockup/hkconnect
 DATA = os.path.join(ROOT, "data")
 DAILY = os.path.join(DATA, "daily")
@@ -240,6 +243,8 @@ def fetch_price(code):
         if not days:
             return code, 0
         out = [[x[0], float(x[2])] for x in days]
+        # 腾讯 qfq 对部分合股未回溯调整历史价 -> 补做前复权, 避免虚假跳涨污染收益标签
+        out, _ = adjust_close(out)
         json.dump(out, open(cache, "w"))
         return code, len(out)
     except Exception as e:

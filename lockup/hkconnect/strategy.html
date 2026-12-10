@@ -42,6 +42,7 @@
     <b>数据对齐：</b>港股通持股 T 日 T+1 披露（结算 T+2）、沽空日频收盘后可得、淡仓周度约延迟一周，已统一对齐到交易日、无前视。
     模型经特征组合×岭系数调参确定后，<b>回测结果固定展示（不随每日数据重算）</b>；每日仅更新最新评分建议、实盘台账与板块评估。相关行业信息含量评估见下方板块意义评估。</p>
     <div class="panel pad">
+      <div style="margin-bottom:8px"><button class="btn" style="padding:4px 12px;font-size:12px" data-export="pickTable" data-name="策略建议">导出建议 CSV</button></div>
       <div class="tw"><table class="itab" id="pickTable"></table></div>
       <div class="note-box" id="pickNote"></div>
       <div class="tw" id="tuneWrap" style="margin-top:12px"><table class="itab" id="tuneTable"></table></div>
@@ -90,5 +91,6 @@
 </div>
 
 <script src="./app.js?v=11"></script>
+<script src="./enhance.js?v=1"></script>
 </body>
 </html>

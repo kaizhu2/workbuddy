@@ -548,7 +548,7 @@ function renderTopFlow() {
   });
   rows.sort((a, b) => b.wf - a.wf);
   const mk = list => `<table class="itab"><thead><tr><th>#</th><th>代码</th><th>名称</th><th>一级 / 二级</th><th>期末持仓比例</th><th>变动(pp)</th><th>窗口累计净流入(亿)</th></tr></thead><tbody>` +
-    list.map((x, k) => `<tr><td>${k + 1}</td><td class="num">${x.c}</td><td><b>${x.n}</b></td><td>${x.s} / ${x.i}</td><td>${x.re === null ? "—" : fmtN(x.re, 2) + "%"}</td><td class="${cls(x.d)}">${x.d === null ? "—" : (x.d > 0 ? "+" : "") + x.d}</td><td class="${cls(x.wf)}"><b>${(x.wf > 0 ? "+" : "") + fmtN(x.wf, 1)}</b></td></tr>`).join("") +
+    list.map((x, k) => `<tr><td>${k + 1}</td><td class="num"><a class="stock-detail-link" data-stock="${x.c}" title="查看个股详情" style="color:#2b5f8a;cursor:pointer;text-decoration:underline dotted">${x.c}</a></td><td><b>${x.n}</b></td><td>${x.s} / ${x.i}</td><td>${x.re === null ? "—" : fmtN(x.re, 2) + "%"}</td><td class="${cls(x.d)}">${x.d === null ? "—" : (x.d > 0 ? "+" : "") + x.d}</td><td class="${cls(x.wf)}"><b>${(x.wf > 0 ? "+" : "") + fmtN(x.wf, 1)}</b></td></tr>`).join("") +
     `</tbody></table>`;
   $("topFlowIn").innerHTML = mk(rows.slice(0, 20));
   $("topFlowOut").innerHTML = mk(rows.slice(-20).reverse());
