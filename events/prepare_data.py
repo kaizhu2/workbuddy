@@ -339,12 +339,36 @@ for f in ['a.json','hk.json','us.json']:
 
 # 3.2 公司行动: IPO(不限5年) / 合股拆股 / 派息
 eq = load(BASE + 'equity_actions.json')
+# 港股IPO发行价: 东财 F10 RPT_HKF10_INFO_SECURITYINFO (fetch_hk_ipo.py 拉取)
+# 与美股 usListing(RPT_USF10_INFO_SECURITYINFO)/A股 a_ipo.json 同口径, 用于IPO曲线发行价基准
+hk_ipo_px = {}
+_hkip_path = ART + '/hk_ipo.json'
+if os.path.exists(_hkip_path):
+    try: hk_ipo_px = load(_hkip_path)
+    except: hk_ipo_px = {}
+n_hkpx = 0
 for code, v in eq.get('d', {}).items():
     for e in v.get('e', []):
         if len(e) < 3: continue
         dt, cat, label = e[0], e[1], e[2]
         if cat == '新股上市':
-            add_ev(code, dt, 'IPO', '新股上市', str(label) if isinstance(label, str) else '新股上市', no_cut=True)
+            _px = None
+            if (NAMES.get(code) or {}).get('mkt') == 'hk':
+                _rec = hk_ipo_px.get(code) or {}
+                _px = _rec.get('px')
+                # 发行价口径校验: 东财上市日与事件日差>30天时可能是换码/再次上市, 不采用
+                if _px and _rec.get('d'):
+                    try:
+                        import datetime as _ddt
+                        _gap = abs((_ddt.date.fromisoformat(dt) - _ddt.date.fromisoformat(_rec['d'])).days)
+                        if _gap > 30: _px = None
+                    except: pass
+            if _px:
+                add_ev(code, dt, 'IPO', '新股上市',
+                       str(label) + f' · 发行价 {_px} 港元', {'px': _px}, no_cut=True)
+                n_hkpx += 1
+            else:
+                add_ev(code, dt, 'IPO', '新股上市', str(label) if isinstance(label, str) else '新股上市', no_cut=True)
         elif cat in ('split', 'consolidate'):
             ratio = e[4] if len(e) > 4 else None
             sub = '拆股' if cat == 'split' else '合股'
@@ -356,6 +380,7 @@ for code, v in eq.get('d', {}).items():
                    {'ratio': ratio} if ratio else None)
         elif cat == '以股代息':
             add_ev(code, dt, '派息', '以股代息', str(label) if isinstance(label, str) else cat)
+print(f'港股IPO事件(含发行价): {n_hkpx} 条带发行价', flush=True)
 
 extra_d = load(BASE + 'extra.json')
 for code, v in extra_d.get('d', {}).items():
@@ -1154,7 +1179,7 @@ OUT = {
     'typeOrder': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特别股息','派发特别股息','派息','业绩','指定日期'],
 }
 OUT['analysis'] = {
- 'IPO': '新股上市首日波动剧烈：A股受涨跌幅限制与打新情绪驱动，常见连续涨停或高开回落（注册制前5日无涨跌停）；港股/美股首日定价更依赖基本面与市场情绪。本图以发行价（打新成本）为基准（有发行价数据的A股/美股），事件日（上市首日）显示首日涨幅，反映"打新并持有"的真实收益；港股无发行价数据，退以上市首日为基准。发行价基准下A股首日平均涨幅明显，随后30—60日多回归基本面，港股/美股破发与炒作并存，需关注募资用途与限售安排。',
+ 'IPO': '新股上市首日波动剧烈：A股受涨跌幅限制与打新情绪驱动，常见连续涨停或高开回落（注册制前5日无涨跌停）；港股/美股首日定价更依赖基本面与市场情绪。本图以发行价（打新成本）为基准（A股/美股/港股发行价来自东财 F10 发行资料，覆盖率约90%+；个别无发行价样本退以上市首日收盘为基准），事件日（上市首日）显示首日涨幅，反映"打新并持有"的真实收益。发行价基准下A股首日平均涨幅明显，随后30—60日多回归基本面，港股/美股破发与炒作并存，需关注募资用途与限售安排。',
  '入通': '纳入港股通（深港通/沪港通）后南向资金可直接买入，带来增量流动性与估值重塑。IPO新股入通前30日平均大涨（炒预期），入通后60日多回落（利好兑现）；老股市值上涨纳入相对平稳；A+H与美股双重上市受跨市场联动影响。剔除时点常见被动资金撤离压力。已剔除因公司改名、合股换码等造成的技术性反复进出。',
  '老股东解禁': '限售股解禁增加供给形成潜在抛压，实际影响取决于股东结构、解禁比例、股价与成本价差及减持意愿。首发前股东、定增机构、股权激励对象动机不同：财务投资者解禁后减持概率更高，控股股东通常更稳定。解禁≠减持，需结合大宗交易与减持公告跟踪。',
  'IPO基石解禁': 'IPO 基石/锁定期股东解禁：港股基石投资者通常有6个月禁售期，美股 IPO 后常有180天锁定期（lock-up），期满后配售股份、早期股东与员工可自由卖出。解禁前后常见获利了结与供给冲击，股价远高于发行价时抛压更明显；但港股基石多为机构长线资金，解禁后未必立即抛售，实际需求取决于股东结构与市场情绪，解禁≠立即减持。美股事件日按上市日+180天推算。',
