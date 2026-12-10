@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>汽车销量分析 · Auto Sales Monitor</title>
+<meta name="description" content="汽车销量分析：20 个主流品牌月度销量与同比、品牌周订单、全国乘用车零售、乘用车周度零售、全市场周度销量。数据每周日自动更新。">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>汽车销量分析</span></a>
+    <nav id="nav"></nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+    <div class="updbar">
+      <button id="refreshBtn" class="btn-update" title="在线重新抓取最新数据（GitHub Actions，约 3–8 分钟）"><span class="ring"></span><span class="tx">更新</span></button>
+      <div class="upd-msg" id="updMsg"></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="view-wrap" id="view"></div>
+
+  <footer>
+    <div class="fhd">汽车销量分析 · Auto Sales Monitor</div>
+    <p>数据源：<a href="https://autolink.sae-china.org" target="_blank" rel="noopener">中国汽车工程学会 Autolink</a>（品牌厂商批发量）、比亚迪官方产销快报、<a href="https://www.cpcaauto.com" target="_blank" rel="noopener">乘联分会 CPCA</a> 月度《全国乘用车市场分析》与《车市扫描》（<a href="https://www.cada.cn" target="_blank" rel="noopener">中国汽车流通协会</a> 转载）、<a href="https://www.163.com/dy/media/T1749192887800.html" target="_blank" rel="noopener">极速车情 / 新能源探索录</a>（第三方周订单调研）。全部数据由抓取脚本 <code>auto/build/</code> 从公开来源重新抓取，逐期增量累积。</p>
+    <p>自动更新：每周日 15:30（北京时间）由 GitHub Actions 重新抓取并同步；页面右上角「更新」可立即触发同一流程。同比配色遵循香港市场习惯——<span class="up">涨为绿</span>、<span class="down">跌为红</span>（本页 up 类为绿、down 类为红）；折线/色点为品牌区分色，不代表涨跌。</p>
+    <p>本站是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的子终端，视觉与 <a href="../ETF/">ETF 资金流向看板</a> 一致。厂商批发/交付口径与终端上险零售口径不同，绝对值不可直接比较，仅供研究参考，不构成投资建议。</p>
+  </footer>
+</div>
+
+<script>
+/* 数据文件：带 fresh 参数时绕过缓存 */
+(function () {
+  var q = location.search.indexOf('fresh=') >= 0 ? '?t=' + Date.now() : '';
+  var files = ['./data/brand_data.js', './data/auto_data.js', './data/auto_weekly_data.js', './data/weekly_orders_data.js', './catalog.js'];
+  files.forEach(function (f) {
+    document.write('<script src="' + f + q + '"><\/script>');
+  });
+})();
+</script>
+<script src="./app.js"></script>
+<script src="./update.js"></script>
+</body>
+</html>

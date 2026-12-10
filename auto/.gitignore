@@ -1,0 +1,4 @@
+build/.cache_cada_weekly/
+build/auto_raw.json
+build/__pycache__/
+*.pyc

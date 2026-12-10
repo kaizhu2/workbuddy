@@ -1,0 +1,57 @@
+# -*- coding: utf-8 -*-
+"""校验 auto/data/*.js 完整性与新鲜度，防止半截数据上线。"""
+import os, re, sys, json
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "..", "data")
+ok = True
+
+
+def load_js(name, var):
+    p = os.path.join(DATA, name)
+    if not os.path.exists(p):
+        print("缺失", name); return None
+    s = open(p, encoding="utf-8").read()
+    m = re.search(r"window\." + var + r"\s*=\s*(\{.*\})\s*;", s, re.S)
+    if not m:
+        print("无法解析", name); return None
+    body = m.group(1)
+    try:
+        return json.loads(body)
+    except Exception:
+        # auto_data.js 用无引号的 JS 键名（meta:/months: 等），转成 JSON 再解析
+        try:
+            import re as _re
+            b = _re.sub(r"([{,]\s*)([A-Za-z_$][\w$]*)\s*:", r'\1"\2":', body)
+            b = b.replace("'", '"')
+            return json.loads(b)
+        except Exception as e:
+            print("JSON 解析失败", name, e); return None
+
+
+b = load_js("brand_data.js", "BRAND_DATA")
+if not b or len(b.get("brands", [])) < 15:
+    print("✗ 品牌数据不足 15 个"); ok = False
+else:
+    print("✓ 品牌 %d 个，截至 %d 月" % (len(b["brands"]), max(b["meta"]["months"])))
+
+a = load_js("auto_data.js", "AUTO_DATA")
+if not a or len(a.get("months", [])) < 8:
+    print("✗ 月度零售不足 8 个月"); ok = False
+else:
+    print("✓ 月度零售 %d 个月 (至 %d 月)" % (len(a["months"]), max(m["m"] for m in a["months"])))
+
+w = load_js("auto_weekly_data.js", "AUTO_WEEKLY")
+if not w or len(w.get("weeks", [])) < 15:
+    print("✗ 周度数据不足 15 段"); ok = False
+else:
+    print("✓ 周度 %d 段 (至 %s)" % (len(w["weeks"]), w["weeks"][-1]["e"]))
+
+o = load_js("weekly_orders_data.js", "WEEKLY_ORDERS")
+if not o or len(o.get("weeks", [])) < 3:
+    print("✗ 周订单不足 3 周"); ok = False
+else:
+    print("✓ 周订单 %d 周 (至第 %d 周)" % (len(o["weeks"]), o["weeks"][-1]["w"]))
+
+print("校验", "通过" if ok else "失败")
+sys.exit(0 if ok else 1)
