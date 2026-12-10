@@ -1,6 +1,6 @@
 /* 由 fetch_cpca.py 自动生成，请勿手改。源：乘联分会 CPCA 月度《全国乘用车市场分析》 */
 window.AUTO_DATA = {
-  meta: {year: 2026, unit: "万辆", source: "中国汽车流通协会乘用车市场信息联席分会（乘联分会 CPCA）", generated_at: "2026-12-10 15:04", last_article_id: 4132},
+  meta: {year: 2026, unit: "万辆", source: "中国汽车流通协会乘用车市场信息联席分会（乘联分会 CPCA）", generated_at: "2026-12-10 07:12", last_article_id: 4132},
   months: [
     {m: 1, total: 154.4, yoy: -13.9, mom: null, nev: 59.6, nev_yoy: -20.0, pen: 38.6, fuel: 94.8, fuel_yoy: -10.0, ytd: 154.4, ytd_yoy: -13.9, nev_ytd: null, nev_ytd_yoy: null},
     {m: 2, total: 103.4, yoy: -25.4, mom: -33.1, nev: 46.4, nev_yoy: -32.0, pen: 44.9, fuel: 57.0, fuel_yoy: -19.0, ytd: 257.8, ytd_yoy: -18.9, nev_ytd: 106.0, nev_ytd_yoy: -25.7},
