@@ -688,6 +688,68 @@ function revSrc(rev) {
     : '东方财富研报中心，逐篇研报的机构 EPS 预测';
 }
 
+/** 外资评级共识的中文名（stockanalysis.com 的 consensus 字段） */
+function frConsensusCN(c) {
+  return ({ 'Strong Buy': '强力买入', 'Buy': '买入', 'Hold': '持有', 'Sell': '卖出', 'Strong Sell': '强力卖出' })[String(c || '')] || (c || '—');
+}
+
+/** A 股修正事件里出现过的机构家数 */
+function revOrgCount(rev) {
+  const s = new Set();
+  ((rev && rev.events) || []).forEach(e => (e.details || []).forEach(d => { if (d.org) s.add(d.org); }));
+  return s.size;
+}
+
+/**
+ * 5 张小卡片：综合「东方财富评级 + 外资投行(stockanalysis.com)」两个来源重写。
+ * 港股把两源并列展示（综合 / 东财 / 外资），美股只有外资、A 股只有东财研报。
+ */
+function buildRevKpis(rev) {
+  const fr = S.fr;
+  const isTgt = revMetric(rev) === 'target';
+  const mName = revName(rev), mUnit = revUnit(rev);
+  const b = rev.breadth || { up: 0, dn: 0 };
+  const wd = rev.windowDays || 120;
+  const net = b.up - b.dn;
+  const netTxt = net === 0 ? '持平' : (net > 0 ? '净上调 ' : '净下调 ') + Math.abs(net) + ' 家';
+  const mag = rev.magnitude;
+  const magTxt = mag == null ? '—' : (mag > 0 ? '+' : '') + mag + '%';
+  const magColor = mag == null ? 'var(--ink)' : mag > 0 ? 'var(--long)' : mag < 0 ? 'var(--short)' : 'var(--ink)';
+  const K = (k, v, sub, color) => `<div class="rev-kpi"><span class="k">${k}</span><b${color ? ` style="color:${color}"` : ''}>${v}</b>${sub ? `<span class="kn">${sub}</span>` : ''}</div>`;
+  const cards = [];
+
+  // 1) 综合一致预期：两源合并后的口径
+  const srcSub = isTgt
+    ? (S.sym && S.sym.mkt === 'HK' ? `东财 + 外资合并 · ${num(rev.n)} 点` : '外资投行 · stockanalysis.com')
+    : `${revFy(rev)} · ${num(rev.nReports)} 篇研报`;
+  cards.push(K(mName + '（综合）', `${fmt(rev.epsNow, 2)} ${mUnit}`, srcSub));
+
+  // 2) / 3) 按市场拆出两源
+  if (isTgt && S.sym && S.sym.mkt === 'HK') {
+    cards.push(K('东财港股评级', `${num(rev.nReports)} 条`, '东方财富评级行动目标价'));
+    const tp = (fr && fr.tp) || {};
+    const rec = (fr && fr.recs && fr.recs.length) ? fr.recs[fr.recs.length - 1] : null;
+    const sub = `stockanalysis.com · ${num(tp.count)} 家` + (rec && rec.consensus ? ` · 共识 ${esc(frConsensusCN(rec.consensus))}` : '');
+    cards.push(K('外资一致目标价', tp.avg > 0 ? `${fmt(tp.avg, 2)} ${esc((fr && fr.curr) || mUnit)}` : '—', sub));
+  } else if (isTgt) {
+    const tp = (fr && fr.tp) || {};
+    const curr = esc((fr && fr.curr) || mUnit);
+    cards.push(K('覆盖投行', `${num(tp.count)} 家`, `目标价区间 ${tp.low > 0 ? fmt(tp.low, 0) : '—'}–${tp.high > 0 ? fmt(tp.high, 0) : '—'} ${curr}`));
+    const rec = (fr && fr.recs && fr.recs.length) ? fr.recs[fr.recs.length - 1] : null;
+    cards.push(K('评级共识', rec ? esc(frConsensusCN(rec.consensus)) : '—',
+      rec ? `强买${num(rec.strongBuy)} / 买${num(rec.buy)} / 持有${num(rec.hold)} / 卖${num(rec.sell + rec.strongSell)}` : 'stockanalysis.com'));
+  } else {
+    cards.push(K('覆盖研报', `${num(rev.nReports)} 篇`, '东方财富研报中心'));
+    const oc = revOrgCount(rev);
+    cards.push(K('参与机构', oc ? `${num(oc)} 家` : `${num((rev.events || []).length)} 次`, oc ? '本轮修正涉及机构' : '大幅变动事件（≥±3%）'));
+  }
+
+  cards.push(K(`修正广度 近${wd}天`, `<span style="color:var(--long)">${b.up} 上调</span> / <span style="color:var(--short)">${b.dn} 下调</span>`, netTxt));
+  cards.push(K(`修正幅度 近${wd}天`, magTxt, `${num((rev.events || []).length)} 次大幅变动事件`, magColor));
+
+  return cards.join('');
+}
+
 function renderRevision(isIndex) {
   const block = $('#revisionBlock');
   if (!block) return;
@@ -697,7 +759,7 @@ function renderRevision(isIndex) {
       : (S.err.rev ? '修正数据不可用：' + S.err.rev : '正在拉取分析师一致预期…'))
     : null;
 
-  $('#revisionTitle').textContent = '分析师预期修正 · ' + (rev ? revFy(rev) : '—');
+  $('#revisionTitle').textContent = '分析师预期修正';
   const consCol = $('#revConsCol');
   if (consCol) consCol.textContent = rev ? revName(rev) : '一致预期';
   const legend = $('#revisionLegend');
@@ -707,31 +769,78 @@ function renderRevision(isIndex) {
     : `<span class="muted">${esc(reason)}</span>`;
 
   const summary = $('#revSummary');
-  if (summary) {
-    if (!rev) {
-      summary.innerHTML = '';
-    } else {
-      const b = rev.breadth || { up: 0, dn: 0 };
-      const netDiff = b.up - b.dn;   // 净家数：上调家数 − 下调家数比百分比更不易被小样本误导
-      const netTxt = netDiff === 0 ? '持平' : (netDiff > 0 ? '净上调 ' : '净下调 ') + Math.abs(netDiff) + ' 家';
-      const netColor = netDiff > 0 ? 'var(--long)' : netDiff < 0 ? 'var(--short)' : 'var(--ink)';
-      const magTxt = rev.magnitude == null ? '—' : (rev.magnitude > 0 ? '+' : '') + rev.magnitude + '%';
-      const magColor = rev.magnitude == null ? 'var(--ink)' : rev.magnitude > 0 ? 'var(--long)' : rev.magnitude < 0 ? 'var(--short)' : 'var(--ink)';
-      const mName = revName(rev), mUnit = revUnit(rev);
-      const wd = rev.windowDays || 120;
-      summary.innerHTML = `
-        <div class="rev-kpi"><span class="k">${mName}</span><b>${fmt(rev.epsNow, 2)} ${mUnit}</b></div>
-        <div class="rev-kpi"><span class="k">修正广度 <span class="muted" style="font-size:11px">近${wd}天</span></span><b><span style="color:var(--long)">${b.up} 上调</span> / <span style="color:var(--short)">${b.dn} 下调</span></b></div>
-        <div class="rev-kpi"><span class="k">净修正方向</span><b style="color:${netColor}">${netTxt}</b></div>
-        <div class="rev-kpi"><span class="k">修正幅度 <span class="muted" style="font-size:11px">近${wd}天${mName}</span></span><b style="color:${magColor}">${magTxt}</b></div>
-        <div class="rev-kpi"><span class="k">大幅变动事件</span><b>${rev.events.length} 次</b></div>`;
-    }
-  }
+  if (summary) summary.innerHTML = rev ? buildRevKpis(rev) : '';
 
   renderConsensusChart(rev);
   renderRevisionTable(rev);
 }
 const REV_WINDOW_TIP = 8;
+
+/**
+ * 表格与两张图共用的逐条记录：修正事件 + 投行评级行动，按日期降序。
+ * 方向、幅度、来源都取自同一份数据，保证「图上每个三角 = 表格一行」一一对应。
+ */
+function revisionRows(rev) {
+  const isHKUS = S.sym && (S.sym.mkt === 'HK' || S.sym.mkt === 'US');
+  const evs = (rev && rev.events ? rev.events : []).map(e => Object.assign({}, e, { kind: e.kind || 'event' }));
+  const acts = isHKUS ? actionRows(S.fr) : [];
+  return evs.concat(acts).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+/**
+ * 把逐条记录映射成散点标记（一条记录 = 一个标记）。
+ * dateMap(rawDate) 需返回 { x, y }，x 为类目轴上的类目值；同一 x 的多条用横向偏移错开，避免重叠。
+ */
+function rowMarkerData(rows, dateMap) {
+  const groups = [], idxByX = {};
+  rows.forEach(r => {
+    const m = dateMap(r.date);
+    if (!m) return;
+    let g = idxByX[m.x];
+    if (g == null) { g = groups.length; idxByX[m.x] = g; groups.push({ x: m.x, y: m.y, rows: [] }); }
+    groups[g].rows.push(r);
+  });
+  const out = [];
+  groups.forEach(g => {
+    const n = g.rows.length;
+    g.rows.forEach((r, i) => {
+      const up = r.dir === 'up', flat = r.dir === 'flat';
+      out.push({
+        value: [g.x, g.y], symbol: flat ? 'circle' : 'triangle',
+        symbolSize: flat ? 8 : 11, symbolRotate: flat ? 0 : (up ? 0 : 180),
+        symbolOffset: [(i - (n - 1) / 2) * 13, 0],
+        itemStyle: flat ? { color: '#b9c2cc', borderColor: '#fff', borderWidth: 1 }
+                        : { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
+      });
+    });
+  });
+  return out;
+}
+
+/** 悬停明细：逐条记录一行，与表格行一一对应 */
+function revisionRowTip(r) {
+  if (r.kind === 'action') {
+    const a = r.raw || {};
+    const cc = (S.fr && S.fr.curr) || '';
+    const pt = `${a.ptOld > 0 ? fmt(a.ptOld, 0) : '—'}→${a.ptNow > 0 ? fmt(a.ptNow, 0) : '—'}`;
+    const pct = a.ptOld > 0 && a.ptNow > 0 ? ((a.ptNow / a.ptOld - 1) * 100) : null;
+    const chg = pct == null ? '' : ` ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    const action = a.action ? ` · ${esc(a.action)}` : '';
+    const rating = a.rating ? ` · ${esc(a.rating)}` : '';
+    const analyst = a.analyst ? `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">分析师 ${esc(a.analyst)}</span>` : '';
+    if (r.dir === 'flat') return `<span style="color:#6b7580">◆ 维持评级 · ${esc(a.firm || '')}${action}${rating}<br/><span style="margin-left:12px">目标价 ${pt} ${esc(cc)}${chg}${analyst}</span></span>`;
+    const up = r.dir === 'up';
+    return `<span style="color:${up ? '#a3322b' : '#17724d'}">${up ? '▲' : '▼'} 投行${up ? '上调' : '下调'}目标价 · ${esc(a.firm || '')}${action}${rating}<br/><span style="margin-left:12px">${pt} ${esc(cc)}${chg}${analyst}</span></span>`;
+  }
+  const up = r.dir === 'up';
+  let s = `<span style="color:${up ? '#a3322b' : '#17724d'}">${up ? '▲' : '▼'} 分析师${up ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(r.mag)}%（${r.up}↑/${r.dn}↓ · ${r.orgs}家）</span>`;
+  (r.details || []).slice(0, 8).forEach(dt => {
+    const dRating = dt.rating ? ` · ${esc(dt.rating)}` : '';
+    const dDelta = dt.delta != null ? ` ${dt.delta > 0 ? '+' : ''}${dt.delta}%` : '';
+    s += `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">${esc(dt.org || '机构')}${dRating}${dDelta}</span>`;
+  });
+  return s;
+}
 
 /** 一致预期 EPS 时序 + 修正事件点 */
 function renderConsensusChart(rev) {
@@ -746,40 +855,24 @@ function renderConsensusChart(rev) {
   const dates = series.map(p => p.date);
   const eps = series.map(p => p.eps);
 
-  // 与估值带主图同口径：把事件日期映射到「不晚于该日期的最近一个预测点」，
-  // 修正事件与投行目标价调整按日期聚合成一个实心三角，方向以投行变动优先。
+  // 事件日期 → 不晚于该日期的最近一个预测点（与主图同口径）；
+  // 三角标记与下方表格共用 revisionRows()，做到「一条事件/行动 = 一个三角」一一对应。
   const mapDay = raw => {
     const s = String(raw || '').slice(0, 10);
     if (!s) return null;
     for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= s) return dates[i];
     return null;
   };
-  const annByDate = {};
-  const putAnn = (raw, kind, item, up) => {
-    const d = mapDay(raw);
-    if (!d) return;
-    const g = annByDate[d] || (annByDate[d] = { rev: [], fr: [] });
-    g[kind].push(item);
-    if (kind === 'fr') g.frDir = up;
-    else if (g.revDir == null) g.revDir = up;
-  };
-  (rev.events || []).forEach(e => putAnn(e.date, 'rev', e, e.dir === 'up'));
-  (S.fr && S.fr.actions || []).forEach(a => {
-    if (!(a.ptOld > 0) || !(a.ptNow > 0) || a.ptOld === a.ptNow) return;
-    putAnn(a.date, 'fr', a, a.ptNow > a.ptOld);
+  const rows = revisionRows(rev);
+  const annByDate = {};      // 映射后的日期 → 逐条行（tooltip 用，且与表格同源）
+  rows.forEach(r => {
+    const d = mapDay(r.date);
+    if (d) (annByDate[d] || (annByDate[d] = [])).push(r);
   });
-
-  const pts = series.map((p, i) => {
-    const g = annByDate[p.date];
-    const has = g && ((g.rev && g.rev.length) || (g.fr && g.fr.length));
-    const up = g ? (g.frDir != null ? g.frDir : !!g.revDir) : false;
-    return {
-      value: eps[i],
-      symbol: has ? 'triangle' : 'none',
-      symbolSize: has ? 11 : 0,
-      symbolRotate: up ? 0 : 180,
-      itemStyle: has ? { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 } : undefined,
-    };
+  // 散点三角：逐条行各一个；同一预测点多条时横向错开，方向/颜色取该行自身（与表格一致）
+  const markerData = rowMarkerData(rows, raw => {
+    const d = mapDay(raw);
+    return d ? { x: d, y: eps[dates.indexOf(d)] } : null;
   });
 
   S.revConsChart.setOption({
@@ -792,34 +885,10 @@ function renderConsensusChart(rev) {
       formatter: pp => {
         const i = pp[0].dataIndex;
         let s = `<b>${dates[i]}</b><br/>${revFy(rev)} ${revName(rev)}: <b>${fmt(eps[i], 2)} ${revUnit(rev)}</b>`;
-        const g = annByDate[dates[i]];
-        if (g) {
-          // 修正事件：机构 / 评级 / 调整幅度明细
-          (g.rev || []).slice(0, 8).forEach(e => {
-            const up = e.dir === 'up';
-            s += `<br/><span style="color:${up ? '#a3322b' : '#17724d'}">▲ 分析师${up ? '上调' : '下调'}${revName(rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span>`;
-            (e.details || []).slice(0, 8).forEach(dt => {
-              const dOrg = esc(dt.org || '机构');
-              const dRating = dt.rating ? ` · ${esc(dt.rating)}` : '';
-              const dDelta = (dt.delta != null) ? ` ${dt.delta > 0 ? '+' : ''}${dt.delta}%` : '';
-              s += `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">${dOrg}${dRating}${dDelta}</span>`;
-            });
-          });
-          if ((g.rev || []).length > 8) s += `<br/><span class="muted">… 另有 ${g.rev.length - 8} 项修正</span>`;
-          // 投行目标价调整：机构 / 评级 / 动作 / 前价→后价 / 分析师
-          const cc = (S.fr && S.fr.curr) || '';
-          (g.fr || []).slice(0, 8).forEach(a => {
-            const up = a.ptNow > a.ptOld;
-            const pct = a.ptOld > 0 ? ((a.ptNow / a.ptOld - 1) * 100) : null;
-            const chg = pct == null ? '' : ` ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
-            const pt = `${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}`;
-            const action = a.action ? ` · ${esc(a.action)}` : '';
-            const rating = a.rating ? ` · ${esc(a.rating)}` : '';
-            const analyst = a.analyst ? `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">分析师 ${esc(a.analyst)}</span>` : '';
-            s += `<br/><span style="color:${up ? '#a3322b' : '#17724d'}">▲ 投行${up ? '上调' : '下调'}目标价 · ${esc(a.firm)}${action}${rating}<br/>`
-              + `<span style="margin-left:12px">${pt} ${esc(cc)}${chg}${analyst}</span></span>`;
-          });
-          if ((g.fr || []).length > 8) s += `<br/><span class="muted">… 另有 ${g.fr.length - 8} 家</span>`;
+        const list = annByDate[dates[i]];
+        if (list) {
+          list.slice(0, 10).forEach(r => { s += '<br/>' + revisionRowTip(r); });
+          if (list.length > 10) s += `<br/><span class="muted">… 另有 ${list.length - 10} 条，详见下表</span>`;
         }
         return s;
       },
@@ -835,15 +904,17 @@ function renderConsensusChart(rev) {
       axisLabel: { color: '#6b7580', fontSize: 10, formatter: v => fmt(v, 2) },
       splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
     },
-    series: [{
-      name: revName(rev), type: 'line', data: pts, symbol: 'none', smooth: true, z: 2,
-      lineStyle: { color: '#7a5fa8', width: 2 },
-      areaStyle: { color: 'rgba(122,95,168,.07)' },
-      markPoint: {
-        data: series.map((p, i) => annByDate[p.date] ? { coord: [dates[i], eps[i]] } : null).filter(Boolean),
-        symbol: 'circle', symbolSize: 1, label: { show: false }, silent: true,
+    series: [
+      {
+        name: revName(rev), type: 'line', data: eps, symbol: 'none', smooth: true, z: 2,
+        lineStyle: { color: '#7a5fa8', width: 2 },
+        areaStyle: { color: 'rgba(122,95,168,.07)' },
       },
-    }],
+      {
+        name: '修正 / 评级行动', type: 'scatter', data: markerData, z: 5,
+        tooltip: { show: false }, silent: true,
+      },
+    ],
   }, true);
 }
 
@@ -877,17 +948,13 @@ function renderRevisionTable(rev) {
   const wrap = $('#revTableWrap');
   const head = $('#revTableHead');
   const headHint = $('#revTableHeadHint');
-  const isHKUS = S.sym && (S.sym.mkt === 'HK' || S.sym.mkt === 'US');
-  const acts = isHKUS ? actionRows(S.fr) : [];
-  const hasActs = acts.length > 0;
+  // 表格与两张图共用 revisionRows()，保证图上每个三角 = 表格一行，一一对应
+  const all = revisionRows(rev);
+  const hasActs = all.some(r => r.kind === 'action');
   if (head) head.textContent = hasActs ? '预期修正与投行评级行动' : '一致预期大幅变动事件';
   if (headHint) headHint.textContent = hasActs
-    ? '（「事件」=多机构一致预期变动 ≥±3%；「评级行动」=单家投行目标价调整，按日期合并）'
+    ? '（「事件」=多机构一致预期变动 ≥±3%；「评级行动」=单家投行逐条目标价调整；图上的红▲/绿▼与下表中上调/下调行一一对应）'
     : '（相对变动 ≥ ±3%；点「明细」查看逐条记录）';
-
-  // 合并两类记录，统一按日期降序（最新在前）
-  const evRows = (rev && rev.events ? rev.events : []).map(e => ({ ...e, kind: e.kind || 'event' }));
-  const all = evRows.concat(acts).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   if (!all.length) {
     body.innerHTML = `<tr><td colspan="7" class="loading">${rev ? '近期没有达到 ±3% 的显著预期修正事件' : '—'}</td></tr>`;
@@ -1137,46 +1204,24 @@ function renderBandChart(isIndex, b) {
     { yAxis: +hi.toFixed(4) },
   ];
 
-  // 两类事件（一致预期修正 + 投行目标价调整）统一为实心三角标注，共用同一套日期映射：
-  // 先把日期规范成 YYYY-MM-DD，再落到「不晚于该日期的最近一个交易日」；同一天两类事件合并成一个三角，
-  // 方向以投行目标价变动优先（更具体），否则用修正事件方向。
+  // 三角标注与下方表格共用 revisionRows()：一条事件/行动 = 一个三角，方向取该行自身，一一对应。
+  // 先把日期规范成 YYYY-MM-DD，再落到「不晚于该日期的最近一个交易日」；同一天多条横向错开。
   const mapDay = raw => {
     const s = String(raw || '').slice(0, 10);
     if (!s) return null;
     for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= s) return { d: dates[i], idx: i };
     return null;
   };
-  // annByDate[d] = { idx, rev:[事件], fr:[行动], revDir, frDir, dir:最终方向 }
-  const annByDate = {};
-  const putAnn = (raw, kind, item, up) => {
-    const m = mapDay(raw);
-    if (!m) return;
-    const d = m.d;
-    const g = annByDate[d] || (annByDate[d] = { idx: m.idx, rev: [], fr: [] });
-    g[kind].push(item);
-    // 每个日期同时记录两类事件各自的涨跌，供 tooltip 用真实方向着色
-    if (kind === 'fr') g.frDir = up;
-    else if (g.revDir == null) g.revDir = up;
-  };
-  if (S.frMark && !isIndex) {
-    (S.rev && S.rev.events || []).forEach(e => putAnn(e.date, 'rev', e, e.dir === 'up'));
-    (S.fr && S.fr.actions || []).forEach(a => {
-      // 只标「有明确前值→新值且确实变化」的行动，避免噪音
-      if (!(a.ptOld > 0) || !(a.ptNow > 0) || a.ptOld === a.ptNow) return;
-      putAnn(a.date, 'fr', a, a.ptNow > a.ptOld);
-    });
-  }
-  // 每个交易日聚合成一个实心三角：方向以投行变动优先，否则取修正事件方向
-  const annPoints = Object.keys(annByDate).map(d => {
-    const g = annByDate[d];
-    const up = g.frDir != null ? g.frDir : !!g.revDir;
-    g.dir = up;
-    return {
-      coord: [d, price[g.idx]], symbol: 'triangle',
-      symbolRotate: up ? 0 : 180, symbolSize: 12,
-      itemStyle: { color: up ? '#c8322b' : '#1f8a5f', borderColor: '#fff', borderWidth: 1 },
-    };
+  const annRows = (S.frMark && !isIndex) ? revisionRows(S.rev) : [];
+  const annByDate = {};      // 交易日 → 逐条行（tooltip 用，与表格同源）
+  annRows.forEach(r => {
+    const m = mapDay(r.date);
+    if (m) (annByDate[m.d] || (annByDate[m.d] = [])).push(r);
   });
+  const annPoints = rowMarkerData(annRows, raw => {
+    const m = mapDay(raw);
+    return m ? { x: m.d, y: price[m.idx] } : null;
+  }).map(p => ({ ...p, coord: p.value, symbolSize: 12 }));
 
   S.bandChart.setOption({
     animation: false,
@@ -1194,35 +1239,11 @@ function renderBandChart(isIndex, b) {
           if (p.seriesName === '股价') s += `${p.marker}股价: <b>${fmt(p.value)} ${curLabel}</b><br/>`;
           else s += `${p.marker}${p.seriesName}: <b>${fmtM(p.value)}${unit}</b><br/>`;
         });
-        // 统一实心三角：同一天的修正事件 + 投行目标价调整明细全部展示
+        // 逐条明细：与表格行一一对应的实心三角（红▲上调 / 绿▼下调 / 灰点维持）
         const ann = annByDate[dates[i]];
         if (ann) {
-          // 修正事件明细（分析师的机构 / 评级 / 调整幅度）
-          (ann.rev || []).slice(0, 8).forEach(e => {
-            const up = e.dir === 'up';
-            s += `<span style="color:${up ? '#a3322b' : '#17724d'}">▲ 分析师${up ? '上调' : '下调'}${revName(S.rev)} ${Math.abs(e.mag)}%（${e.up}↑/${e.dn}↓ · ${e.orgs}家）</span><br/>`;
-            (e.details || []).slice(0, 8).forEach(dt => {
-              const dOrg = esc(dt.org || '机构');
-              const dRating = dt.rating ? ` · ${esc(dt.rating)}` : '';
-              const dDelta = (dt.delta != null) ? ` ${dt.delta > 0 ? '+' : ''}${dt.delta}%` : '';
-              s += `<span style="margin-left:12px;color:#6b7580;font-size:11px">${dOrg}${dRating}${dDelta}</span><br/>`;
-            });
-          });
-          if ((ann.rev || []).length > 8) s += `<span class="muted">… 另有 ${ann.rev.length - 8} 项修正</span><br/>`;
-          // 投行目标价调整明细（机构 / 评级 / 动作 / 前价→后价 / 分析师）
-          const cc = (S.fr && S.fr.curr) || '';
-          (ann.fr || []).slice(0, 8).forEach(a => {
-            const up = a.ptNow > a.ptOld;
-            const pct = a.ptOld > 0 ? ((a.ptNow / a.ptOld - 1) * 100) : null;
-            const chg = pct == null ? '' : ` ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
-            const pt = `${fmt(a.ptOld, 0)}→${fmt(a.ptNow, 0)}`;
-            const action = a.action ? ` · ${esc(a.action)}` : '';
-            const rating = a.rating ? ` · ${esc(a.rating)}` : '';
-            const analyst = a.analyst ? `<br/><span style="margin-left:12px;color:#6b7580;font-size:11px">分析师 ${esc(a.analyst)}</span>` : '';
-            s += `<span style="color:${up ? '#a3322b' : '#17724d'}">▲ 投行${up ? '上调' : '下调'}目标价 · ${esc(a.firm)}${action}${rating}<br/>`
-              + `<span style="margin-left:12px">${pt} ${esc(cc)}${chg}${analyst}</span></span><br/>`;
-          });
-          if ((ann.fr || []).length > 8) s += `<span class="muted">… 另有 ${ann.fr.length - 8} 家</span><br/>`;
+          ann.slice(0, 10).forEach(r => { s += revisionRowTip(r) + '<br/>'; });
+          if (ann.length > 10) s += `<span class="muted">… 另有 ${ann.length - 10} 条，详见下表</span><br/>`;
         }
         // 当前位置的估值处于均值上下几个标准差
         if (S.sigma && b.std > 0) {

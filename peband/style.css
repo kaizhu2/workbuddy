@@ -257,6 +257,7 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 .rev-kpi{display:flex;flex-direction:column;gap:2px;padding:8px 10px;background:#f7f9fb;border-radius:8px}
 .rev-kpi .k{font-size:11px;color:var(--ink3);white-space:nowrap}
 .rev-kpi b{font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.rev-kpi .kn{font-size:10px;color:var(--ink3);line-height:1.35;white-space:normal}
 .rev-table-head{padding:14px 22px 2px;font-size:13px;font-weight:600;color:var(--ink2)}
 .rev-table{width:auto;min-width:720px;max-width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 .rev-table th{text-align:left;font-weight:500;color:var(--ink3);padding:6px 14px;background:#f7f9fb;
@@ -299,8 +300,9 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   #revConsChart{margin:4px 12px 0;width:calc(100% - 24px)}
 }
 
-/* ---- 分析工具 / 大图 / 监控清单 ---- */
+/* ---- 分析工具 / 大图 ---- */
 .chart{cursor:zoom-in}
+.empty-hint{color:var(--ink3);font-size:13px;padding:14px 0}
 .btn.mini{padding:5px 11px;font-size:12px;border-radius:6px}
 .sel.mini{min-width:0;width:auto;padding:4px 8px;font-size:12px}
 .sortable{cursor:pointer;user-select:none;position:relative;white-space:nowrap}
@@ -312,6 +314,7 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 #analysisWrap{overflow:hidden;transition:max-height .2s ease}
 #analysisWrap.collapsed{display:none}
 .tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}
+.tool-wide{margin-top:10px}
 .tool-block{min-width:0}
 .tool-block h3{font-size:13px}
 .calc-box{background:#f7f9fb;border:1px solid var(--line2);border-radius:10px;padding:14px 16px;height:230px;overflow:auto}
@@ -341,24 +344,6 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
 #quadChart,#cmpChart{height:230px}
 #heatChart{height:300px}
 
-.watch-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
-.watch-bar input[type=text]{flex:1 1 240px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;font-size:13px}
-.watch-bar label{font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:5px;white-space:nowrap}
-.watch-bar input[type=number]{width:60px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit;font-size:13px;font-variant-numeric:tabular-nums}
-.watch-list{display:flex;flex-direction:column;gap:8px}
-.watch-item{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#f7f9fb;border:1px solid var(--line2);border-radius:9px;flex-wrap:wrap}
-.watch-item.hit{background:#eef7f1;border-color:#bfe0cd}
-.watch-item .wname{font-weight:600;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis}
-.watch-item .wcode{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
-.watch-item .wstat{font-size:12px;color:var(--ink2);margin-left:auto;display:flex;gap:14px;flex-wrap:wrap}
-.watch-item .wstat b{font-variant-numeric:tabular-nums}
-.watch-item .wstat .hit{color:var(--long);font-weight:600}
-.watch-item .wdel{border:0;background:transparent;color:var(--ink3);cursor:pointer;font-size:15px;padding:2px 4px;border-radius:4px}
-.watch-item .wdel:hover{background:#fbeceb;color:var(--long)}
-.watch-empty{color:var(--ink3);font-size:13px;padding:14px 0}
-.watch-pill{display:inline-block;font-size:10px;padding:1px 7px;border-radius:10px;background:#eef1f4;color:var(--ink3);margin-left:6px}
-.watch-pill.on{background:#fbeceb;color:var(--long)}
-
 /* 大图弹层 */
 .zoom-mask{position:fixed;inset:0;background:rgba(16,20,24,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:3vh 3vw}
 .zoom-panel{background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
@@ -373,8 +358,6 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   .calc-out{grid-template-columns:repeat(2,1fr)}
 }
 @media(max-width:640px){
-  .watch-bar input[type=text]{flex-basis:100%}
-  .watch-item .wstat{margin-left:0;width:100%}
   .bt-controls{gap:10px}
 }
 

@@ -46,7 +46,7 @@ const Features = (() => {
   }
   function placeholder(key, el, text) {
     dispose(key);
-    if (el) el.innerHTML = `<div class="watch-empty" style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 20px">${esc(text)}</div>`;
+    if (el) el.innerHTML = `<div class="empty-hint" style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 20px">${esc(text)}</div>`;
   }
 
   function addMonths(dateStr, m) {
@@ -331,7 +331,7 @@ const Features = (() => {
     const isIndex = F.isIndex;
     const f = S.fund || {};
     const px = S.q && S.q.price;
-    if (isIndex || !px) { box.innerHTML = '<div class="watch-empty">指数或缺少行情时不适用目标价测算</div>'; F.calcToken = null; return; }
+    if (isIndex || !px) { box.innerHTML = '<div class="empty-hint">指数或缺少行情时不适用目标价测算</div>'; F.calcToken = null; return; }
 
     // 仅换股时重建，避免拖动区间 / 切口径时重置用户已输入的合理 PE
     const token = `${(S.sym && S.sym.code) || ''}|${px}`;
@@ -552,158 +552,6 @@ const Features = (() => {
     setTimeout(() => zInst.resize(), 30);
   }
 
-  /* ================= 导出 PNG / CSV ================= */
-  function exportPNG(chartId, fname) {
-    const el = document.getElementById(chartId || 'bandChart');
-    if (!el) return;
-    const inst = echarts.getInstanceByDom(el);
-    if (!inst) { if (window.toast) toast('图表尚未渲染'); return; }
-    const url = inst.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' });
-    const a = document.createElement('a');
-    const code = (S.sym && S.sym.code) || 'chart';
-    a.href = url;
-    a.download = `${fname || 'peband'}_${code}_${new Date().toISOString().slice(0, 10)}.png`;
-    a.click();
-  }
-
-  function exportCSV() {
-    const table = document.getElementById('stockTable');
-    const body = document.getElementById('tableBody');
-    if (!table || !body) return;
-    const heads = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent.trim());
-    const lines = [heads.map(csvCell).join(',')];
-    Array.from(body.querySelectorAll('tr')).forEach(tr => {
-      const cells = Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim());
-      if (cells.length) lines.push(cells.map(csvCell).join(','));
-    });
-    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    const code = (S.sym && S.sym.code) || 'peers';
-    a.href = URL.createObjectURL(blob);
-    a.download = `同业对比_${code}_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-  function csvCell(v) {
-    const s = String(v == null ? '' : v);
-    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  }
-
-  /* ================= 监控清单 ================= */
-  const WKEY = 'pb.watch.v1';
-  function readWatch() { try { return JSON.parse(localStorage.getItem(WKEY)) || []; } catch (e) { return []; } }
-  function writeWatch(a) { try { localStorage.setItem(WKEY, JSON.stringify(a)); } catch (e) { if (window.toast) toast('本地存储已满，监控清单未能保存'); } }
-
-  function watchHit(item) {
-    const s = item.snap || {};
-    const pctHit = s.pctPe != null && s.pctPe < item.pct;
-    const upHit = s.upside != null && s.upside > item.up;
-    return pctHit || upHit;
-  }
-
-  function renderWatch() {
-    const box = $('#watchList');
-    if (!box) return;
-    const list = readWatch();
-    const badge = $('#watchBadge');
-    if (!list.length) {
-      box.innerHTML = '<div class="watch-empty">还没有监控项。输入代码、设好阈值后点「加入监控」。</div>';
-      if (badge) badge.textContent = '0 项';
-      return;
-    }
-    const hits = list.filter(watchHit).length;
-    if (badge) { badge.textContent = `${list.length} 项 · 命中 ${hits}`; badge.className = 'badge' + (hits ? ' ps' : ''); }
-    box.innerHTML = list.map((it, i) => {
-      const s = it.snap || {};
-      const hit = watchHit(it);
-      const upCol = s.upside == null ? '' : s.upside >= 0 ? C.long : C.short;
-      const pctCol = s.pctPe == null ? '' : s.pctPe < it.pct ? C.short : '';
-      const stale = s.ts ? timeAgo(s.ts) : '未评估';
-      return `<div class="watch-item ${hit ? 'hit' : ''}" data-i="${i}">
-        <div><div class="wname">${esc(s.name || it.code)} ${hit ? '<span class="watch-pill on">命中</span>' : ''}</div>
-        <div class="wcode">${esc(it.code)} · 阈值 PE分位&lt;${it.pct}% / 空间&gt;${it.up}%</div></div>
-        <div class="wstat">
-          <span>PE分位 <b style="color:${pctCol}">${s.pctPe == null ? '—' : pctStr(s.pctPe)}</b></span>
-          <span>目标空间 <b style="color:${upCol}">${s.upside == null ? '—' : (s.upside >= 0 ? '+' : '') + fmt(s.upside, 1) + '%'}</b></span>
-          <span class="muted">${esc(stale)}</span>
-        </div>
-        <button class="wdel" data-del="${i}" title="移除">✕</button>
-      </div>`;
-    }).join('');
-    $$('#watchList .wdel').forEach(b => b.onclick = e => {
-      e.stopPropagation();
-      const arr = readWatch(); arr.splice(+b.dataset.del, 1); writeWatch(arr); renderWatch();
-    });
-  }
-
-  function timeAgo(ts) {
-    const d = Date.now() - ts;
-    if (d < 60000) return '刚刚';
-    if (d < 3600000) return Math.floor(d / 60000) + ' 分钟前';
-    if (d < 86400000) return Math.floor(d / 3600000) + ' 小时前';
-    return Math.floor(d / 86400000) + ' 天前';
-  }
-
-  /** 评估一只股票：分位 + 投行目标价隐含空间（网络请求，按需） */
-  async function evalSymbol(code) {
-    const sym = Live.parse(code);
-    if (!sym) throw new Error('无法识别代码');
-    const q = await Live.quote(sym);
-    if (!q || q.price == null) throw new Error('无行情');
-    const fund = await Live.fundamentals(sym, q).catch(() => null);
-    const d = await Live.series(sym, q, fund, { years: 5, freq: 'w' });
-    const pe = Live.bandOf(d.rows, 'ntmPe', q.price, 5);
-    let upside = null;
-    try { const fr = await Live.foreignRatings(sym); if (fr && fr.tp && fr.tp.avg > 0) upside = (fr.tp.avg / q.price - 1) * 100; } catch (e) { /* 无外资数据 */ }
-    return { name: (q.name || code).trim(), price: q.price, pctPe: pe ? pe.percentile : null, upside, ts: Date.now() };
-  }
-
-  async function addWatch() {
-    const codeRaw = ($('#watchInput').value || '').trim() || (S.sym && S.sym.code) || '';
-    if (!codeRaw) { if (window.toast) toast('请输入代码'); return; }
-    const pct = clamp(+(($('#watchPct').value) || 30), 0, 100);
-    const up = +(($('#watchUp').value) || 20);
-    const arr = readWatch();
-    if (arr.some(x => x.code === codeRaw)) { if (window.toast) toast('已在监控清单中'); return; }
-    const item = { code: codeRaw, pct, up, snap: null };
-    arr.push(item); writeWatch(arr); renderWatch();
-    const btn = $('#watchAdd'); const t = btn.textContent; btn.disabled = true; btn.textContent = '评估中…';
-    try {
-      // 当前股票可直接用已加载数据，避免重复请求
-      if (S.sym && S.sym.code === codeRaw && S.bands && S.bands.pe) {
-        const fr = S.fr; const px = S.q && S.q.price;
-        const upside = (fr && fr.tp && fr.tp.avg > 0 && px) ? (fr.tp.avg / px - 1) * 100 : null;
-        item.snap = { name: (S.q && S.q.name) || codeRaw, price: px, pctPe: S.bands.pe.percentile, upside, ts: Date.now() };
-      } else {
-        item.snap = await evalSymbol(codeRaw);
-      }
-    } catch (e) {
-      if (window.toast) toast('评估失败：' + (e.message || e));
-    } finally {
-      writeWatch(readWatch().map(x => x.code === codeRaw ? item : x));
-      renderWatch();
-      btn.disabled = false; btn.textContent = t;
-      $('#watchInput').value = '';
-    }
-  }
-
-  async function refreshWatch() {
-    const arr = readWatch();
-    if (!arr.length) return;
-    const btn = $('#watchRefresh');
-    if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
-    let i = 0;
-    const worker = async () => {
-      while (i < arr.length) {
-        const it = arr[i++];
-        try { it.snap = await evalSymbol(it.code); } catch (e) { /* 保留旧快照 */ }
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
-    writeWatch(arr); renderWatch();
-    if (btn) { btn.disabled = false; btn.textContent = '刷新'; }
-  }
-
   /* ================= 钩子 ================= */
   function onDetail(isIndex) {
     F.isIndex = !!isIndex;
@@ -734,9 +582,6 @@ const Features = (() => {
   /* ================= 初始化 ================= */
   function init() {
     bindZoom();
-    // 导出
-    const ep = $('#exportPngBtn'); if (ep) ep.onclick = () => exportPNG('bandChart', '估值带');
-    const ec = $('#exportCsvBtn'); if (ec) ec.onclick = exportCSV;
     // 分析工具折叠
     const head = $('#analysisHead'), wrap = $('#analysisWrap'), arrow = $('#analysisArrow');
     if (head && wrap) head.onclick = () => {
@@ -759,23 +604,18 @@ const Features = (() => {
     const hm = $('#heatMetric'); if (hm) hm.onchange = renderHeat;
     // 复盘
     const bt = $('#btRun'); if (bt) bt.onclick = renderBacktest;
-    // 监控
-    const wa = $('#watchAdd'); if (wa) wa.onclick = addWatch;
-    const wr = $('#watchRefresh'); if (wr) wr.onclick = refreshWatch;
-    const wi = $('#watchInput'); if (wi) wi.addEventListener('keydown', e => { if (e.key === 'Enter') addWatch(); });
-    renderWatch();
     // 初始未选股票时给分析工具区友好占位，避免空框
     if (!S.sym) {
       placeholder('quad', $('#quadChart'), '输入代码后显示估值×增长象限');
       placeholder('cmp', $('#cmpChart'), '输入代码后显示多股叠加');
       placeholder('heat', $('#heatChart'), '输入代码后显示同业估值分位热力图');
       placeholder('bt', $('#btChart'), '输入代码后显示低估值买入复盘');
-      const cb = $('#calcBox'); if (cb) cb.innerHTML = '<div class="watch-empty">输入代码后显示目标价测算</div>';
+      const cb = $('#calcBox'); if (cb) cb.innerHTML = '<div class="empty-hint">输入代码后显示目标价测算</div>';
     }
     // 自适应
     window.addEventListener('resize', () => Object.keys(F.charts).forEach(k => F.charts[k] && F.charts[k].resize()));
   }
 
-  return { init, onDetail, onPeers, exportPNG, exportCSV, openZoom };
+  return { init, onDetail, onPeers, openZoom };
 })();
 window.Features = Features;
