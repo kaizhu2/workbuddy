@@ -31,6 +31,15 @@ const ledger = JSON.parse(fs.readFileSync(path.join(DIR, "ledger.json"), "utf8")
 
   const mn = LE.computeAll({ cfg: CFG, bars: data.bars, quotes: data.quotes, ledger, ldate, axis });
 
+  /* 实盘打分配置指纹：lsfac 权重 / loFactors 变化必须触发重算，
+     否则同日构建会因幂等跳过，导致页面分数仍用旧配置（与研究面板不一致）。 */
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(16);
+  }
+  mn.meta.score_cfg = hashStr(JSON.stringify([CFG.lsfac.weights, CFG.lsfac.sign, CFG.loFactors]));
+
   /* 回测证据只读：一律沿用已发布 data.js 里的 bt，绝不重算、也不随 live_config 改动而变化。
      （每天更新只覆盖信号 / 配对 / 持仓 / 净值；回测页是固定基准） */
   let prevData = null;
@@ -68,7 +77,9 @@ const ledger = JSON.parse(fs.readFileSync(path.join(DIR, "ledger.json"), "utf8")
     const sameResearch = JSON.stringify(prev.lsfac && prev.lsfac.ic) === JSON.stringify(mn.lsfac && mn.lsfac.ic) &&
       JSON.stringify(prev.lofac && prev.lofac.ic) === JSON.stringify(mn.lofac && mn.lofac.ic) &&
       JSON.stringify(prev.lsfac && prev.lsfac.weights) === JSON.stringify(mn.lsfac && mn.lsfac.weights);
-    if (sameDay && sameBuildDay && sameLedger && sameCrowd && sameResearch) skip = true;
+    const sameScoreCfg = prev.meta && prev.meta.score_cfg === mn.meta.score_cfg;
+    if (sameDay && sameBuildDay && sameLedger && sameCrowd && sameResearch && sameScoreCfg) skip = true;
+    if (process.env.LONGSHORT_FORCE_BUILD === "1") skip = false;
   } catch (e) { }
 
   if (skip) {

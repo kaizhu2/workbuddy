@@ -86,7 +86,7 @@
   function buildShell() {
     /* 导航按钮 */
     var nav = $("#nav");
-    var extra = [["lab", "因子实验室"], ["screen", "配对筛选"], ["tl", "事件时间轴"]];
+    var extra = [["lab", "因子实验室"]];
     extra.forEach(function (e) {
       var b = document.createElement("button");
       b.setAttribute("data-p", e[0]); b.setAttribute("data-en", "1"); b.textContent = e[1];
@@ -111,12 +111,10 @@
       bt.parentNode.insertBefore(dev, bt);
     }
 
-    /* 三个新页 */
+    /* 因子实验室仍为独立页；配对 Screener 已嵌入多空推荐页，事件时间轴已嵌入实盘台账页 */
     var wrap = $(".wrap");
     var pages = [
-      ["lab", "因子实验室 · IC 检验与合成权重", "对 43 个 Long-Only 因子与 26 个配对 alpha 因子做 IC / IR / t 检验，按 IC 绝对值归一、符号决定方向。点任意因子查看画像与它在合成中的权重。"],
-      ["screen", "配对 Screener · 主动挖掘", "在前端可查询的 " + ALL_PAIRS.length + " 条配对明细上做多条件筛选、排序与收藏。"],
-      ["tl", "事件时间轴 · 这一周发生了什么", "把台账开平仓 / 信号日、数据里程碑铺成一条时间轴。"]
+      ["lab", "因子实验室 · IC 检验与合成权重", "对 43 个 Long-Only 因子与 26 个配对 alpha 因子做 IC / IR / t 检验，按 IC 绝对值归一、符号决定方向。点任意因子查看画像与它在合成中的权重。"]
     ];
     pages.forEach(function (p) {
       var s = document.createElement("section");
@@ -131,7 +129,8 @@
       var bell = document.createElement("div");
       bell.className = "en-bell"; bell.id = "en-bell"; bell.title = "预警 / 规则引擎";
       bell.innerHTML = "&#128276;<span class='dot' id='en-dot' style='display:none'>0</span>";
-      asof.insertBefore(bell, asof.firstChild);
+      var actions = $(".hd-actions") || asof;
+      actions.insertBefore(bell, actions.firstChild);
       bell.addEventListener("click", openDrawer);
     }
     var drawer = document.createElement("div");
@@ -574,7 +573,7 @@
           h.items.slice(0, MAXC).map(function (it, i) {
             return "<span class='en-chip' data-i='" + r.id + "-" + i + "'>" + esc(it.txt) + "</span>";
           }).join("") +
-          (h.items.length > MAXC ? "<span class='en-chip more'>+" + (h.items.length - MAXC) + " 只，去「配对筛选」/「存量多空图谱」查看全部</span>" : "") +
+          (h.items.length > MAXC ? "<span class='en-chip more'>+" + (h.items.length - MAXC) + " 只，去多空推荐页下方「配对 Screener」/「存量多空图谱」查看全部</span>" : "") +
           "</div>";
       }
       html += "<div class='en-rule " + (h ? "hit" : "") + "'>" +

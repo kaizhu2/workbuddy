@@ -22,18 +22,25 @@ a{color:var(--blue);text-decoration:none}
 /* ---------- header */
 header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px solid var(--line);
   position:sticky;top:0;z-index:50}
-.hd{max-width:1240px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.logo{font-weight:700;font-size:16px;letter-spacing:.2px;display:flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none}
+.hd{max-width:1240px;margin:0 auto;padding:7px 20px 6px;display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"logo nav actions" "meta meta meta";
+  align-items:center;column-gap:18px;row-gap:1px}
+.logo{grid-area:logo;font-weight:700;font-size:15px;letter-spacing:.2px;display:flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none}
 .logo i{width:9px;height:9px;border-radius:2px;background:var(--long);display:inline-block;
   box-shadow:0 0 0 3px rgba(200,50,43,.13)}
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
-nav{display:flex;gap:2px;margin-left:6px}
-nav button{border:0;background:transparent;color:var(--ink2);padding:7px 13px;border-radius:7px;
+nav{grid-area:nav;display:flex;gap:2px;margin-left:6px;min-width:0;flex-wrap:wrap}
+nav button{border:0;background:transparent;color:var(--ink2);padding:6px 12px;border-radius:7px;
   font:inherit;font-size:13px;cursor:pointer;transition:.15s}
 nav button:hover{background:#eef1f4;color:var(--ink)}
 nav button.on{background:var(--ink);color:#fff;font-weight:600}
-.asof{margin-left:auto;font-size:12px;color:var(--ink3);display:flex;gap:14px;align-items:center}
-.asof b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+/* .asof 仅作为 DOM 容器（header.js 仍按 .asof 定位按钮与更新时间），布局交给网格子项 */
+.asof{display:contents}
+.hd-actions{grid-area:actions;justify-self:end;display:flex;align-items:center;gap:8px}
+.hd-actions .upd-btn{height:30px;padding:0 12px;font-size:12px}
+.hd-meta{grid-area:meta;font-size:11px;line-height:1.35;color:var(--ink3);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.hd-meta b{color:var(--ink2);font-weight:600;font-variant-numeric:tabular-nums}
 
 /* ---------- generic */
 .page{display:none;animation:fade .25s ease}
@@ -57,7 +64,7 @@ h3{font-size:14px;margin:0 0 8px}
 .tag.sh{background:rgba(31,138,95,.09);color:var(--short)}
 .pos{color:var(--long)} .neg{color:var(--short)} .mut{color:var(--ink3)}
 .grid{display:grid;gap:14px}
-.hr{height:1px;background:var(--line2);margin:16px 0}
+.hr{height:1px;background:var(--line2);margin:10px 0}
 
 /* ---------- query module */
 .qbox{padding:22px;display:grid;grid-template-columns:1fr 190px 130px;gap:12px;align-items:end}
@@ -86,12 +93,12 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
 .chips button:hover{border-color:#c3ccd4;background:#f8fafb}
 
 /* ---------- rec card */
-.rec{padding:18px 20px;position:relative;overflow:hidden}
+.rec{padding:14px 16px;position:relative;overflow:hidden}
 .rec.top{grid-column:span 3}
 @media(max-width:1000px){.rec.top{grid-column:span 1}}
 .rec::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--line)}
 .rec.g1::before{background:var(--long)} .rec.g2::before{background:var(--gold)} .rec.g3::before{background:#9aa5b1}
-.rhead{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
+.rhead{display:flex;align-items:flex-start;gap:12px;margin-bottom:8px}
 .rank{width:26px;height:26px;border-radius:7px;background:#f0f2f5;display:grid;place-items:center;
   font-weight:700;font-size:13px;color:var(--ink2);flex:none}
 .rec.g1 .rank{background:var(--ink);color:#fff}
@@ -101,17 +108,19 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
 .score{margin-left:auto;text-align:right;flex:none}
 .score b{font-size:26px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .score s{display:block;font-size:10px;color:var(--ink3);text-decoration:none;letter-spacing:.5px}
-.bars{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0 14px}
-@media(max-width:600px){.bars{grid-template-columns:repeat(3,1fr)}}
+.bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:6px 0 8px}
+@media(max-width:600px){.bars{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .bar{font-size:11px;color:var(--ink3)}
 .bar .t{display:flex;justify-content:space-between;margin-bottom:4px}
 .bar .t b{color:var(--ink);font-variant-numeric:tabular-nums}
 .bar .tr{height:4px;background:#eef1f4;border-radius:3px;overflow:hidden}
 .bar .fl{height:100%;border-radius:3px;background:var(--ink2)}
-.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:9px;margin:12px 0}
-.kv div{background:#f8fafb;border-radius:8px;padding:7px 10px}
-.kv i{display:block;font-size:10px;color:var(--ink3);font-style:normal;letter-spacing:.3px}
-.kv b{font-size:14px;font-variant-numeric:tabular-nums}
+/* 小卡片与下方 6 根 bar 同列对齐（窄卡也保持一行），间距收紧 */
+.kv{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:8px 0 6px}
+.kv div{background:#f8fafb;border-radius:7px;padding:5px 7px;min-width:0;overflow:hidden}
+.kv i{display:block;font-size:9.5px;color:var(--ink3);font-style:normal;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv b{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:600px){.kv{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .reasons{margin:0;padding:0;list-style:none;font-size:13px;color:var(--ink2)}
 .reasons li{padding:5px 0 5px 16px;position:relative;line-height:1.6}
 .reasons li::before{content:"";position:absolute;left:2px;top:12px;width:4px;height:4px;
@@ -121,7 +130,7 @@ label{display:block;font-size:12px;color:var(--ink3);font-weight:600;margin-bott
 .note{background:#f2f6fb;border:1px solid #dbe6f2;border-radius:9px;padding:10px 13px;font-size:12.5px;line-height:1.8;color:var(--ink2)}
 .ok{background:#f0f7f3;border:1px solid #cfe6da;border-radius:9px;padding:10px 13px;font-size:12.5px;
   color:#256a4c;margin-top:10px}
-.legrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.legrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 @media(max-width:640px){.legrow{grid-template-columns:1fr}}
 .leg{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fcfdfe}
 .leg .h{font-size:11px;color:var(--ink3);font-weight:600;margin-bottom:2px}
@@ -258,11 +267,15 @@ table.fq tr:hover td{background:#fafbfc}
       <button data-p="bt">回测数据</button>
     </nav>
     <div class="asof">
-      <span>数据截止 <b id="asof">—</b></span>
-      <span>可查询 <b id="nq">—</b> 只</span>
-      <span>配对池 <b id="np">—</b></span>
-      <span class="upd-stamp">最近更新 <b>—</b></span>
-      <button class="upd-btn" type="button" id="longshortUpd"><span class="t">更新</span></button>
+      <div class="hd-actions">
+        <button class="upd-btn" type="button" id="longshortUpd"><span class="t">更新</span></button>
+      </div>
+      <div class="hd-meta">
+        <span class="keep">数据截止 <b id="asof">—</b></span>
+        <span>可查询 <b id="nq">—</b> 只</span>
+        <span>配对池 <b id="np">—</b></span>
+        <span class="upd-stamp keep">最近更新 <b>—</b></span>
+      </div>
     </div>
   </div>
 </header>
@@ -304,6 +317,14 @@ table.fq tr:hover td{background:#fafbfc}
   <div class="chips" id="chips"></div>
 
   <div id="out" style="margin-top:20px"></div>
+
+  <!-- 配对 Screener（原独立页已合并至此） -->
+  <div class="merged-module">
+    <div class="hr"></div>
+    <h2>配对 Screener · 主动挖掘</h2>
+    <p class="sub">在前端可查询的配对明细上做多条件筛选、排序与收藏；与上方推荐共用同一份已发布 data.js。</p>
+    <div id="en-screen-body"></div>
+  </div>
 </section>
 
 <!-- ============ PAGE 2 板块做多 ============ -->
@@ -336,6 +357,14 @@ table.fq tr:hover td{background:#fafbfc}
      配对限定在<b>同一 GICS 一级行业内</b>，Long-Only <b>每周调仓</b>，成交价按当日 (H+L+C)/3 均价。
      收益率、Sharpe、回撤全部基于这段真实区间，样本不足时明确标注而不外推。</p>
   <div id="pos"></div>
+
+  <!-- 事件时间轴（原独立页已合并至此） -->
+  <div class="merged-module">
+    <div class="hr"></div>
+    <h2>事件时间轴 · 这一周发生了什么</h2>
+    <p class="sub">台账开平仓 / 信号日、数据里程碑铺成一条时间轴（财报与除权日历未在当前数据源中提供）。</p>
+    <div id="en-tl-body"></div>
+  </div>
 </section>
 
 <!-- ============ PAGE 4 回测 ============ -->
@@ -593,6 +622,7 @@ $("#q").addEventListener("keydown", e => {
   }
 });
 $("#go").addEventListener("click", () => {
+  sug.style.display = "none";
   const hit = search($("#q").value);
   CUR = hit[0] || null;
   if (CUR) $("#q").value = CUR;
@@ -600,11 +630,12 @@ $("#go").addEventListener("click", () => {
 });
 $("#chips").innerHTML = CHIPS.map(c => `<button data-c="${c}">${c} ${esc(D.uni[c] ? D.uni[c].n : "")}</button>`).join("");
 $("#chips").querySelectorAll("button").forEach(b => b.onclick = () => {
-  CUR = b.dataset.c; $("#q").value = CUR; render(CUR);
+  sug.style.display = "none"; CUR = b.dataset.c; $("#q").value = CUR; render(CUR);
 });
 
 /* ---------------- 渲染推荐 ---------------- */
 function render(code, raw) {
+  sug.style.display = "none";
   const out = $("#out");
   if (!code) {
     out.innerHTML = `<div class="card pad skel">没有找到「${esc(raw || "")}」对应的可查询标的。<br>
@@ -668,7 +699,6 @@ const POSOPEN = ((D.pos || {}).rows || [])
 
 function card(r, i, side, otherName) {
   const g = i === 0 ? "g1" : i === 1 ? "g2" : "g3";
-  const sh = r.shape;
   const pairKey = r.long_code + "|" + r.short_code;
   const inPos = POSOPEN.indexOf(pairKey) >= 0;
   const inTD = TDKEYS.has(pairKey);
@@ -690,9 +720,6 @@ function card(r, i, side, otherName) {
         <span>F <b>${sgn(o.scF, 2)}</b></span><span>RSI <b>${f2(o.rsi, 0)}</b></span>
         <span>成交 <b>${yi(o.adv)}</b></span></div></div>`;
   };
-
-  const zpath = sh.lp, zday = sh.lday;
-  const cid = "sp" + (side || "x") + i + Math.random().toString(36).slice(2, 7);
 
   return `<div class="card rec ${g}">
     <div class="rhead">
@@ -728,7 +755,6 @@ function card(r, i, side, otherName) {
     </div>
 
     <div class="bars">${bars}</div>
-    <div id="${cid}" class="chart" style="height:110px;margin:-4px 0 6px"></div>
 
     <div class="legrow">${legBox(longTag[0], r.long_code, "lo")}${legBox(shortTag[0], r.short_code, "sh")}</div>
 
@@ -740,8 +766,7 @@ function card(r, i, side, otherName) {
         ? `可执行：两腿均可融券，配对 alpha ${sgn(r.alpha)} 已过门槛（${r.level === "L3" ? "L3 需 1.0" : "需 0.30"}）。建议按 5% 名义市值建仓，止损 6%，最长持有 15 个交易日。`
         : `观察：配对 alpha ${r.alpha == null ? "缺失" : sgn(r.alpha)} 未达开仓门槛，仅统计层面成立，不会进「今日建仓」。`}
     </div>
-  </div>
-  <script>(function(){setTimeout(function(){miniChart("${cid}",${JSON.stringify(zpath)},${JSON.stringify(zday)},${r.z});},30)})();<\/script>`;
+  </div>`;
 }
 
 function tplCard(r, i, side) {
@@ -750,28 +775,6 @@ function tplCard(r, i, side) {
   const o = src.find(x => x.long_code === r.long_code && x.short_code === r.short_code);
   if (!o) return "";
   return card(o, i, side, "");
-}
-
-function miniChart(id, path, days, z) {
-  const dom = document.getElementById(id); if (!dom || !window.echarts) return;
-  const ch = mkChart(dom);
-  const zero = path.map(() => 1.5);
-  ch.setOption({
-    animation: false, grid: { left: 30, right: 8, top: 10, bottom: 16 },
-    xAxis: { type: "category", data: days, show: false },
-    yAxis: { type: "value", scale: true, axisLabel: { fontSize: 9, color: "#9aa5b1" },
-             splitLine: { lineStyle: { color: "#f0f2f5" } }, axisLine: { show: false }, axisTick: { show: false } },
-    tooltip: { trigger: "axis", fontSize: 11, formatter: p => `${p[0].axisValue}<br/>z = ${(+p[0].value).toFixed(2)}` },
-    series: [{
-      type: "line", data: path, showSymbol: false, smooth: .2,
-      lineStyle: { width: 1.6, color: z < 0 ? "#c8322b" : "#1f8a5f" },
-      areaStyle: { color: z < 0 ? "rgba(200,50,43,.07)" : "rgba(31,138,95,.07)" },
-      markLine: { silent: true, symbol: "none", label: { show: false },
-        lineStyle: { color: "#c3ccd4", type: "dashed", width: 1 },
-        data: [{ yAxis: 1.5 }, { yAxis: -1.5 }, { yAxis: 0 }] }
-    }]
-  });
-  window.addEventListener("resize", () => ch.resize());
 }
 
 /* ============================================================
