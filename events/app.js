@@ -349,7 +349,7 @@
         const p = r.split(':'), a = parseFloat(p[0]), b = parseFloat(p[1]);
         return (a > 0 && b > 0) ? b / a : null;
       }
-      if (typeof r === 'number' && r > 0) return st === '拆股' ? r : 1 / r;
+      if (typeof r === 'number' && r > 0) return r;   // ratio 统一为 new/old: 拆股2, 合股0.1
     }
     return null;
   }

@@ -711,7 +711,10 @@ def split_factor_of(e):
             try: return float(b) / float(a)
             except: return None
         if isinstance(r, (int, float)) and r > 0:
-            return float(r) if st == '拆股' else 1.0 / float(r)
+            # ratio 统一为"新股数/旧股数": 拆股1拆2=2; 合股10合1=0.1。
+            # 美股字符串 '10:1' -> 1/10=0.1; 港股F10数值 0.1 已是 new/old, 不可再取倒数,
+            # 否则 f=10 -> inv=0.1 与实际 ×10 跳变不符, 合股缺口永远修不掉。
+            return float(r)
     return None
 
 # 每个标的的全部股本变动日(拆股/合股/送转股) -> {date: factor}
@@ -747,6 +750,15 @@ def repair_split_gaps(dates, closes, days):
             closes[k] = closes[k] * scale
         n += 1
     return n
+
+def max_abs_step(cur_curve, lo, hi):
+    """曲线在 [lo, hi] 区间内相邻两点的最大绝对跳变(百分点)。用于通用离群样本剔除。"""
+    mx = 0.0
+    for i in range(max(1, lo), hi + 1):
+        if i < len(cur_curve) and cur_curve[i] is not None and cur_curve[i - 1] is not None:
+            d = abs(cur_curve[i] - cur_curve[i - 1])
+            if d > mx: mx = d
+    return mx
 
 # —— 现金分红缺口修复 ——
 # 港美股行情源(腾讯 hkfqkline/usfqkline 前复权)只复权股本拆分、不复权现金分红:
@@ -855,11 +867,17 @@ def prefetch_klines(samples):
         list(ex.map(lambda x: fetch_kline(x[0], x[1]), todo))
     print(f'    预热行情 {len(todo)} 只', flush=True)
 
-def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=False):
+def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=False,
+                  ipo_first=False, max_step=None):
     """events_sample: [(code, mkt, dt, desc, st), ...]
     fix_split: 还原前复权数据残留的机械跳变(拆股/合股/送转股), 使序列连续。
     div_fix: 还原现金分红除息缺口(港美股行情源不复权现金分红)。
     drop_extreme: 仅合股拆股类使用, 剔除修复后仍极端的仙股样本。
+    ipo_first: IPO类专用——真实IPO=标的上市首日, 事件日之前不该有任何交易。
+        剔除"事件日距行情首日>3个交易日"的伪IPO(增发/二次上市/换码/SPAC合并),
+        并把事件日之前的曲线点强制置 None(与港股口径一致)。
+    max_step: 通用抗操纵过滤——曲线任一段相邻单日跳变超过该阈值(百分点)即剔除该样本,
+        防止个别仙股/被操纵标的(如 TWG 解禁日 +233%/-96%)污染等权平均曲线。
     """
     curves = []
     for item in events_sample:
@@ -881,6 +899,11 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
                 if diff < bd: bd, best = diff, i
             ei = best
             if bd > 20 * 86400: continue
+        # —— IPO 真实性校验 ——
+        # 真实 IPO 就是标的上市首日, 行情首日应≈事件日(±3交易日)。若事件日之前已有
+        # 长期交易(ei 很大), 说明该"IPO"实为增发/二次上市/换码/SPAC合并/被借壳,
+        # 这类事件违反"IPO事件日之前不存在"的语义, 直接剔除。
+        if ipo_first and ei > 3: continue
         if div_fix:
             repair_div_gaps(code, mkt, dates, closes, dt,
                             is_ex=('除息' in _st or '除权' in _st))
@@ -904,6 +927,19 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
             if hv and tv:
                 if max(abs(min(hv)), abs(max(hv))) > 200 or max(abs(min(tv)), abs(max(tv))) > 300:
                     continue
+        # —— 通用抗操纵过滤 ——
+        # 逐样本检查曲线相邻单日跳变: 被操纵/流动性极差的仙股(如 TWG 富原集团解禁日
+        # 附近 +233%/-96%)会产生数十个百分点的单点跳变, 1个这样的样本即可让30只等权
+        # 平均曲线出现 -12% 的假跳变。超过阈值的样本整体剔除(合股拆股类已有专门处理,
+        # 这里对非合股拆股类生效, 阈值给得宽松以保留正常波动)。
+        if max_step is not None:
+            if max_abs_step(cur_curve, 0, len(cur_curve) - 1) > max_step:
+                continue
+        if ipo_first:
+            # IPO 事件日之前本公司尚未上市交易: 强制把事件日(idx=PRE)之前全部置 None。
+            # (真实IPO ei<=3, 通常前段本就无数据; 此处兜底防止个别源含上市前数据。)
+            for k in range(PRE):
+                cur_curve[k] = None
         curves.append(cur_curve)
     if not curves: return None, 0
     n = len(curves); avg = []
@@ -926,7 +962,7 @@ TYPE_SUBS = {
     '派息': ['现金分红除息','现金分红除权','以股代息','分红预案公告'],
     '业绩': ['年报业绩','中报业绩','一季报业绩','三季报业绩','业绩公告'],
 }
-MAX_SAMPLE = 30
+MAX_SAMPLE = 60     # 单细分样本上限(原30): 行情缓存已覆盖全市场, 扩样降低单一异常样本权重
 RECENT_POOL = 90
 MKTS = ('a', 'hk', 'us')
 def collect_samples(big, sub, mkt=None):
@@ -974,6 +1010,11 @@ def build_curves(big, subs, mkt=None):
     fix = True
     drop_ex = (big == '合股拆股')
     div_fix = big in ('派息', '派发特别股息', '宣布特别股息')
+    ipo_first = (big == 'IPO')
+    # 通用抗操纵阈值: 相邻单日跳变 >60个百分点视为被操纵/数据错误样本剔除。
+    # 合股拆股类经 repair_split_gaps 修复后机械跳变应已消失; 若仍残留 >60pp 跳变,
+    # 说明比例不可核实的脏数据(如 港股 00136 F10标8.75合1但实际跳12.5倍), 同样剔除。
+    max_step = 60.0
     # 先并行预热该大类全部样本的行情, 再逐条计算
     _all = []
     for sub in subs:
@@ -982,7 +1023,8 @@ def build_curves(big, subs, mkt=None):
     for sub in subs:
         samples = collect_samples(big, sub, mkt)
         if not samples: continue
-        curve, n = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex, div_fix=div_fix)
+        curve, n = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex,
+                                 div_fix=div_fix, ipo_first=ipo_first, max_step=max_step)
         if curve and n >= 3:
             res['subs'][sub] = {'n': n, 'curve': curve}
             all_samples.extend(samples)
@@ -996,7 +1038,8 @@ def build_curves(big, subs, mkt=None):
         if len(all_samples) > MAX_SAMPLE * 2:
             step = len(all_samples) / (MAX_SAMPLE * 2)
             all_samples = [all_samples[int(i * step)] for i in range(MAX_SAMPLE * 2)]
-        curve, n = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex, div_fix=div_fix)
+        curve, n = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex,
+                                 div_fix=div_fix, ipo_first=ipo_first, max_step=max_step)
         if curve and n >= 3: res['all'] = {'n': n, 'curve': curve}
     return res
 
