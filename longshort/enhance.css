@@ -1,0 +1,108 @@
+/* ============================================================================
+   enhance.css — 决策终端增强模块（偏离监控 / 因子实验室 / 配对筛选 /
+   事件时间轴 / 预警引擎）。配色沿用主站：红=多、绿=空。
+   ============================================================================ */
+
+/* ---------- 通用小组件 ---------- */
+.en-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.en-toolbar .lab{font-size:11.5px;color:var(--ink3);letter-spacing:.2px}
+.en-seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
+.en-seg button{border:0;background:#fff;color:var(--ink2);font:inherit;font-size:12px;padding:6px 12px;cursor:pointer;transition:.15s;border-right:1px solid var(--line)}
+.en-seg button:last-child{border-right:0}
+.en-seg button:hover{background:#f6f8fa}
+.en-seg button.on{background:var(--ink);color:#fff;font-weight:600}
+.en-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
+.en-kpi{border:1px solid var(--line);border-radius:11px;padding:11px 14px;background:#fff}
+.en-kpi .k{font-size:11px;color:var(--ink3);letter-spacing:.3px}
+.en-kpi .v{font-size:22px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums;line-height:1.35}
+.en-kpi .s{font-size:10.5px;color:var(--ink3);margin-top:1px}
+.en-note{background:#f2f6fb;border:1px solid #dbe6f2;border-radius:9px;padding:10px 13px;font-size:11.5px;line-height:1.85;color:var(--ink2);margin:12px 0}
+.en-note.warn{background:#fff8ec;border-color:#f0dcb4;color:#7a5b20}
+.en-chart{width:100%;height:320px}
+.en-chart.sm{height:250px}
+.en-sub{font-size:12px;color:var(--ink3);margin:2px 0 0}
+.en-empty{padding:34px;text-align:center;color:var(--ink3);font-size:13px;border:1px dashed var(--line);border-radius:11px}
+
+/* ---------- 表格 ---------- */
+.en-tblwrap{border:1px solid var(--line);border-radius:11px;overflow:auto;background:#fff;max-height:620px}
+table.en{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+table.en th{position:sticky;top:0;z-index:2;background:#fbfcfd;color:var(--ink3);font-size:11px;font-weight:600;
+  letter-spacing:.3px;padding:9px 11px;border-bottom:1px solid var(--line);text-align:right;cursor:pointer;user-select:none}
+table.en th:first-child,table.en td:first-child{text-align:left}
+table.en th:hover{color:var(--ink);background:#f4f7f9}
+table.en th .ar{color:var(--ink);font-size:10px;margin-left:2px}
+table.en td{padding:9px 11px;border-bottom:1px solid var(--line2);text-align:right;font-variant-numeric:tabular-nums}
+table.en tbody tr:hover td{background:#fafbfc}
+table.en tbody tr:last-child td{border-bottom:0}
+table.en .code{font-family:ui-monospace,monospace;font-weight:600}
+table.en .name{color:var(--ink2);font-size:11.5px;margin-left:5px}
+table.en .fav{cursor:pointer;color:#c9d0d6;font-size:15px;line-height:1;padding:0 3px}
+table.en .fav.on{color:var(--gold)}
+table.en tr.dim{opacity:.45}
+
+/* 标签 chip */
+.en-chip{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:5px;background:#eef1f4;color:var(--ink2);margin-left:4px}
+.en-chip.L1{background:rgba(200,50,43,.1);color:#a32620}
+.en-chip.L2,.en-chip.L3{background:rgba(43,95,138,.1);color:#2b5f8a}
+.en-chip.L1N,.en-chip.L1S{background:rgba(169,129,47,.13);color:#8a6a22}
+.en-chip.ok{background:rgba(31,138,95,.1);color:#1f8a5f}
+
+/* ---------- 因子实验室 ---------- */
+.fac-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+.fac-side{border:1px solid var(--line);border-radius:11px;background:#fff;padding:14px}
+.fac-side h3{margin:0 0 8px;font-size:14px}
+.fac-side .row{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid var(--line2)}
+.fac-side .row:last-child{border-bottom:0}
+.fac-side .row b{font-variant-numeric:tabular-nums}
+.fac-side .bar{height:5px;border-radius:3px;background:#eef1f4;margin-top:6px;overflow:hidden}
+.fac-side .bar i{display:block;height:100%;border-radius:3px}
+@media(max-width:900px){.fac-grid{grid-template-columns:1fr}}
+
+/* ---------- 预警铃铛 ---------- */
+.en-bell{position:relative;cursor:pointer;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--ink2);transition:.15s;flex:none}
+.en-bell:hover{background:#f6f8fa;border-color:#c3ccd4}
+.en-bell .dot{position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--long);
+  color:#fff;font-size:10px;line-height:17px;text-align:center;font-weight:700;border:2px solid #fff}
+.en-drawer{position:fixed;inset:0;z-index:200;display:none}
+.en-drawer.mask{background:rgba(16,20,24,.32)}
+.en-drawer .panel{position:absolute;top:0;right:0;width:min(440px,94vw);height:100%;background:#fff;box-shadow:-8px 0 30px rgba(16,20,24,.14);
+  overflow:auto;padding:20px;animation:slideIn .2s ease}
+@keyframes slideIn{from{transform:translateX(30px);opacity:.5}to{transform:none;opacity:1}}
+.en-drawer h2{margin:0 0 4px;font-size:17px}
+.en-rule{border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin:10px 0;background:#fff}
+.en-rule.hit{border-color:rgba(200,50,43,.5);background:rgba(200,50,43,.035)}
+.en-rule .top{display:flex;align-items:center;gap:8px}
+.en-rule .top .t{font-weight:600;font-size:13px;flex:1}
+.en-rule .top .sw{width:32px;height:18px;border-radius:10px;background:#c9d0d6;position:relative;cursor:pointer;transition:.15s;flex:none}
+.en-rule .top .sw i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.15s}
+.en-rule .top .sw.on{background:var(--long)}
+.en-rule .top .sw.on i{left:16px}
+.en-rule .cfg{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:11.5px;color:var(--ink2);flex-wrap:wrap}
+.en-rule .cfg input{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 8px;font:inherit;font-size:12px;width:78px}
+.en-rule .cfg select{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 6px;font:inherit;font-size:12px;background:#fff}
+.en-rule .hitline{margin-top:8px;font-size:11.5px;color:#a32620;background:rgba(200,50,43,.06);padding:6px 9px;border-radius:7px}
+.en-add{border:1px dashed var(--line);border-radius:10px;padding:11px;width:100%;background:#fff;color:var(--ink2);cursor:pointer;font:inherit;font-size:12.5px}
+.en-add:hover{background:#f8fafb;border-color:#c3ccd4}
+
+/* ---------- 事件时间轴 ---------- */
+.en-tl{position:relative;padding-left:26px;margin-top:10px}
+.en-tl:before{content:"";position:absolute;left:7px;top:4px;bottom:4px;width:2px;background:var(--line)}
+.en-day{margin:0 0 20px;position:relative}
+.en-day>.dt{font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px}
+.en-day>.dt:before{content:"";position:absolute;left:-23px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--ink);border:2px solid #fff;box-shadow:0 0 0 2px var(--line)}
+.en-ev{display:flex;gap:9px;align-items:flex-start;font-size:12px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:6px}
+.en-ev .ic{width:20px;height:20px;border-radius:6px;flex:none;text-align:center;line-height:20px;font-size:11px;font-weight:700}
+.en-ev .ic.open{background:rgba(200,50,43,.1);color:#a32620}
+.en-ev .ic.close{background:rgba(31,138,95,.1);color:#1f8a5f}
+.en-ev .ic.sig{background:rgba(43,95,138,.1);color:#2b5f8a}
+.en-ev .ic.data{background:#eef1f4;color:var(--ink2)}
+.en-ev .tx b{font-weight:600}
+.en-ev .tx .m{color:var(--ink3);font-size:11px}
+
+@media(max-width:720px){
+  .en-kpi .v{font-size:18px}
+  table.en{font-size:11.5px}
+  table.en th,table.en td{padding:7px 8px}
+  .en-drawer .panel{padding:16px}
+}
