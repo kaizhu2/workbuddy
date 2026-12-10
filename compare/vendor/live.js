@@ -1348,13 +1348,19 @@ const Live = (() => {
     const epsNow = series[series.length - 1].eps;
     const bd = dirCount(fp);
     const total = bd.up + bd.dn;
+    // 修正幅度 = 最近 REV_BREADTH_DAYS 窗口首→末的一致目标价变化（与提示语、与港股口径一致），
+    // 而不是相邻两月环比（那会把 -1.3% 这种月度噪音当成「近 120 天幅度」）。
+    const lastD = revDay(series[series.length - 1].date);
+    let base = series[0];
+    for (const p of series) { if (lastD - revDay(p.date) <= REV_BREADTH_DAYS) { base = p; break; } }
+    const magnitude = (base && base.eps > 0 && epsNow > 0) ? +((epsNow / base.eps - 1) * 100).toFixed(1) : null;
     return {
       ok: true, fy: null, n: series.length, nReports: (fp || []).length,
       updated: cache && cache.updated,
       metric: 'target', unit, source: sourceLabel,
       series, events,
       breadth: { up: bd.up, dn: bd.dn, total, net: total ? +((bd.up - bd.dn) / total).toFixed(3) : null },
-      magnitude: series.length >= 2 ? +((series[series.length - 1].eps / series[series.length - 2].eps - 1) * 100).toFixed(1) : null,
+      magnitude,
       epsNow: +epsNow.toFixed(4), windowDays: REV_BREADTH_DAYS,
       first: series[0].date, last: series[series.length - 1].date,
       sources: ['外资'],
@@ -1486,18 +1492,23 @@ const Live = (() => {
     }
 
     // 广度 / 幅度：最近 REV_BREADTH_DAYS 内，相对各自上一期预测的上下调机构数 + 一致预期变化
+    // 每家机构只取窗口内「最新」一条相对其上一期有变化的记录（从新到旧遍历），避免用旧记录误判方向
     const lastDay = revDay(arr[arr.length - 1].date);
     let up = 0, dn = 0;
     const seenOrg = {};
-    for (let i = 0; i < arr.length; i++) {
+    for (let i = arr.length - 1; i >= 0; i--) {
       const e = arr[i];
       if (lastDay - revDay(e.date) > REV_BREADTH_DAYS) continue;
       if (!e.org || seenOrg[e.org]) continue;
-      let prev = null;
-      for (let j = i - 1; j >= 0; j--) {
-        if (arr[j].org && arr[j].org === e.org && revDay(e.date) - revDay(arr[j].date) <= 400) { prev = arr[j].eps; break; }
-      }
       seenOrg[e.org] = 1;
+      // 优先用数据源自带的「上一期」值（东财 PRE_TARGET_PRICE / 外资 ptOld），
+      // 其次回退到 arr 内同机构上一条记录
+      let prev = (e.prev > 0) ? e.prev : null;
+      if (prev == null) {
+        for (let j = i - 1; j >= 0; j--) {
+          if (arr[j].org && arr[j].org === e.org && revDay(e.date) - revDay(arr[j].date) <= 400) { prev = arr[j].eps; break; }
+        }
+      }
       if (prev == null) continue;
       if (e.eps > prev * 1.004) up++; else if (e.eps < prev * 0.996) dn++;
     }
