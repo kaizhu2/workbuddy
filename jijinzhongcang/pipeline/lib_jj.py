@@ -91,9 +91,10 @@ def tx_prefix(code,hk):
     return 'sz'+code
 
 def kline_close(code,hk,start,end):
-    """quarter-end close via Tencent kline."""
+    """quarter-end close via Tencent kline (港股用 hkfqkline 前复权)."""
     p=tx_prefix(code,hk)
-    url=(f'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={p},day,{start},{end},60,qfq')
+    api='hkfqkline' if hk else 'fqkline'
+    url=(f'https://ifzq.gtimg.cn/appstock/app/{api}/get?param={p},day,{start},{end},60,qfq')
     s=http_get(url,headers={'User-Agent':UA['User-Agent']})
     if not s:return None
     try:
@@ -340,14 +341,20 @@ def fund_nav(code):
     return out
 
 def kline_map(code,hk,period='day',n=640):
-    """腾讯行情 K 线 -> {YYYY-MM-DD: 收盘价}。period=day/week。"""
+    """腾讯行情 K 线 -> {YYYY-MM-DD: 收盘价}。period=day/week。
+    A股用 fqkline（qfq 前复权）；港股必须用 hkfqkline——普通 fqkline 对 hk 代码
+    忽略 qfq 参数只返回未复权 day，会导致拆股/合股处出现假断层。"""
     p=tx_prefix(code,hk)
     key='qfq'+period
-    url=f'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={p},{period},,,{n},qfq'
+    # 港股走专用复权接口；普通接口对港股无复权
+    api='hkfqkline' if hk else 'fqkline'
+    url=f'https://ifzq.gtimg.cn/appstock/app/{api}/get?param={p},{period},,,{n},qfq'
     s=http_get(url,headers={'User-Agent':UA['User-Agent']})
     if not s:return {}
     try:
         d=json.loads(s)['data'][p]
+        # 港股优先 qfqday/qfqweek；部分港股腾讯不提供复权数据，此时回退 day
+        # （这类股票实测无拆合股断层，未复权序列连续，安全）。A股同理。
         rows=d.get(key) or d.get(period) or []
         return {r[0][:10]:float(r[2]) for r in rows if len(r)>2}
     except Exception:
