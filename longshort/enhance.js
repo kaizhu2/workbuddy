@@ -32,6 +32,26 @@
   function LSget(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function LSset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   function cn(code) { var u = D.universe[code]; return u ? u[0] : ""; }
+  /* 中文简称表（按需加载 announcement/data/universe.json 的 HK 名单） */
+  var CN_MAP = null, CN_PENDING = false;
+  function zh(code) {
+    if (CN_MAP && CN_MAP[code]) return CN_MAP[code];
+    return cn(code) || "";
+  }
+  function loadCN(cb) {
+    if (CN_MAP) { if (cb) cb(); return; }
+    if (CN_PENDING) { return; }
+    CN_PENDING = true;
+    fetch("../announcement/data/universe.json", { cache: "force-cache" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var m = {};
+        ((d && d.HK && d.HK.all) || []).forEach(function (o) { if (o.c && o.n) m[o.c] = o.n; });
+        CN_MAP = m;
+      })
+      .catch(function () { CN_MAP = {}; })
+      .then(function () { if (cb) cb(); });
+  }
   function num(v) { return (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && isFinite(+v); }
 
   /* 配对数组 → 对象（字段顺序与 live_engine.js 的 idxArr 完全一致） */
@@ -492,29 +512,31 @@
     rs.forEach(function (r) {
       if (!r.on) return;
       var n = 0, detail = "", items = [];
+      function legTxt(c, n) { return c + (n ? " " + n : ""); }
+      function ptxt(p) { return legTxt(p.long_code, zh(p.long_code)) + " / " + legTxt(p.short_code, zh(p.short_code)); }
       if (r.id === "z") {
         var mz = ALL_PAIRS.filter(function (p) { return Math.abs(p.z || 0) >= +r.val; })
           .sort(function (a, b) { return Math.abs(b.z || 0) - Math.abs(a.z || 0); });
         n = mz.length; detail = "条配对 |z| ≥ " + r.val;
-        items = mz.map(function (p) { return { txt: p.long_code + "/" + p.short_code + "  z " + sgn(p.z, 2), q: p.long_code }; });
+        items = mz.map(function (p) { return { txt: ptxt(p) + "  z " + sgn(p.z, 2), q: p.long_code }; });
       }
       else if (r.id === "sichg") {
         var ms = (D.flow.stocks || []).filter(function (x) { return num(x.sichg) && x.sichg > +r.val; })
           .sort(function (a, b) { return b.sichg - a.sichg; });
         n = ms.length; detail = "只个股淡仓 4 周变动 > " + r.val + "%";
-        items = ms.map(function (x) { return { txt: x.code + " " + (cn(x.code) || x.name) + "  " + sgn(x.sichg, 1) + "%", fq: x.code }; });
+        items = ms.map(function (x) { return { txt: x.code + " " + (zh(x.code) || x.name) + "  " + sgn(x.sichg, 1) + "%", fq: x.code }; });
       }
       else if (r.id === "adf") {
         var ma = ALL_PAIRS.filter(function (p) { return num(p.adf) && p.adf <= +r.val; })
           .sort(function (a, b) { return a.adf - b.adf; });
         n = ma.length; detail = "条配对 ADF ≤ " + r.val;
-        items = ma.map(function (p) { return { txt: p.long_code + "/" + p.short_code + "  ADF " + f2(p.adf, 2), q: p.long_code }; });
+        items = ma.map(function (p) { return { txt: ptxt(p) + "  ADF " + f2(p.adf, 2), q: p.long_code }; });
       }
       else if (r.id === "alpha") {
         var mp = ALL_PAIRS.filter(function (p) { return num(p.alpha) && p.alpha >= +r.val; })
           .sort(function (a, b) { return b.alpha - a.alpha; });
         n = mp.length; detail = "条配对 alpha ≥ " + r.val;
-        items = mp.map(function (p) { return { txt: p.long_code + "/" + p.short_code + "  α " + sgn(p.alpha, 2), q: p.long_code }; });
+        items = mp.map(function (p) { return { txt: ptxt(p) + "  α " + sgn(p.alpha, 2), q: p.long_code }; });
       }
       else if (r.id === "loss") {
         var st = D.pos.stats || {}, bad = [];
@@ -531,7 +553,12 @@
     dot.style.display = n ? "block" : "none";
     dot.textContent = n;
   }
-  function openDrawer() { $("#en-drawer").classList.add("mask"); drawRules(); }
+  function openDrawer() {
+    $("#en-drawer").classList.add("mask");
+    drawRules();
+    /* 中文名表加载完成后重绘一次，让命中 chips 显示中文简称 */
+    loadCN(function () { if ($("#en-drawer").classList.contains("mask")) drawRules(); });
+  }
   function closeDrawer() { $("#en-drawer").classList.remove("mask"); }
   function drawRules() {
     var host = $("#en-panel"); if (!host) return;
