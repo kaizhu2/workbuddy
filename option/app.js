@@ -1450,9 +1450,59 @@
     });
   }
 
+  function loadStraddleResearch() {
+    return getJSON(dataURL("data/straddle_research.json")).then(function (d) {
+      if (!d) return;
+      var q = d.query || {}, o = d.others || {}, m = d.matched || {}, b = d.baseline || {};
+      var rp = d.replay || {};
+      var h = '<div class="note" style="margin-bottom:8px"><b>锚点</b>：' +
+        (q.name || "") + ' ' + (q.code || "") + '（' + (q.date || "") + '，现价 ' + (q.spot || "") + '）在 ' +
+        (q.expiry || "") + ' 到期、现价附近 call 新增 ' + (q.c_add || "") + ' / put 新增 ' + (q.p_add || "") +
+        '，两侧均衡度 ' + (q.balance || "") + '，全链方向偏斜 ' + (q.chain_skew || "") + '（接近中性）— 典型 ATM 跨式/宽跨式双向建仓。</div>';
+      h += '<table><thead><tr><th>指标</th><th>跨式形态（其他股票）</th><th>全样本基线</th><th>同日对照超额</th></tr></thead><tbody>';
+      function row(name, ov, bv, mv, f) {
+        return "<tr><td>" + name + "</td>" +
+          '<td class="mono">' + (ov == null ? "–" : f(ov)) + "</td>" +
+          '<td class="mono dim">' + (bv == null ? "–" : f(bv)) + "</td>" +
+          '<td class="mono ' + cls(mv || 0) + '">' + (mv == null ? "–" : f(mv)) + "</td></tr>";
+      }
+      h += row("样本数（股票-日）", o.n, b.n, null, function (x) { return x; });
+      h += row("涉及股票数", o.codes, null, null, function (x) { return x; });
+      h += row("10日平均收益 %", o.r10_mean, b.r10_mean, m.r10_excess, function (x) { return (x > 0 ? "+" : "") + x; });
+      h += row("10日胜率 %", o.r10_win, null, null, function (x) { return x; });
+      h += row("10日平均绝对涨跌 %", o.r10_abs, b.r10_abs, m.r10_abs_excess, function (x) { return x; });
+      h += row("波动放大倍数", o.vol_amp_mean, b.vol_amp_mean, m.vol_amp_excess, function (x) { return x; });
+      h += "</tbody></table>";
+      h += '<div class="note" style="margin-top:8px">回放 ' + (rp.sessions || "–") + ' 个交易日（' +
+        (rp.date_from || "") + ' ~ ' + (rp.date_to || "") + '，共 ' + (rp.total_stock_days || "") +
+        ' 个股票-日）。判定：两侧新增持仓均衡度 ≥ ' + (d.definition ? d.definition["strat_balance>="] : "") +
+        '、合计新增 ≥ ' + (d.definition ? d.definition["strat_add>="] : "") +
+        '、全链方向偏斜 |值| ≤ ' + (d.definition ? d.definition["abs(skew)<="] : "") + '。</div>';
+      h += '<div class="note">' + (d.verdict || "") + "</div>";
+      if (d.sands_history && d.sands_history.n) {
+        h += '<div class="note" style="margin-top:6px"><b>金沙自身</b>：同期出现 ' + d.sands_history.n +
+          ' 次同类形态，后续多跟随其自身下行趋势（下表为其中后续波动最显著的几次）。</div>';
+      }
+      if (d.examples && d.examples.length) {
+        h += '<table style="margin-top:8px"><thead><tr><th>日期</th><th>股票</th><th>均衡度</th><th>新增持仓</th><th>10日收益%</th><th>波动放大</th></tr></thead><tbody>';
+        d.examples.slice(0, 10).forEach(function (e) {
+          h += "<tr><td class='mono dim'>" + e.d + "</td><td>" + (e.name || e.code) + "</td>" +
+            '<td class="mono">' + e.bal + '</td><td class="mono">' + e.add + '</td>' +
+            '<td class="mono ' + cls(e.r10 || 0) + '">' + (e.r10 == null ? "–" : (e.r10 > 0 ? "+" : "") + e.r10) + '</td>' +
+            '<td class="mono">' + (e.vol_amp == null ? "–" : e.vol_amp) + "</td></tr>";
+        });
+        h += "</tbody></table>";
+      }
+      $("straddleResearch").innerHTML = h;
+    }).catch(function () {
+      $("straddleResearch").innerHTML = '<div class="empty">straddle 研究数据尚未生成</div>';
+    });
+  }
+
   function loadBacktest() {
     loadFactorResearch();
     loadV6Research();
+    loadStraddleResearch();
     return getJSON(dataURL("data/backtest.json")).then(function (bt) {
       S.bt = bt;
       renderBt();
