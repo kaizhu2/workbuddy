@@ -1,0 +1,49 @@
+name: rutongfenxi-daily
+
+# 港股通入通分析页：每日门槛估算。
+# 北京时间 04:43 = UTC 20:43（GitHub Actions 排程使用 UTC）。
+# 本仓库排程实测偶有延迟/丢弃，故增加北京时间 12:43 兜底；脚本幂等，无变化不提交。
+on:
+  schedule:
+    - cron: "43 20 * * *"   # 北京 04:43（主）
+    - cron: "43 4 * * *"    # 北京 12:43（兜底）
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rutongfenxi-daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install --quiet requests
+
+      - name: 抓取实时行情并估算门槛
+        working-directory: rutongfenxi
+        run: python3 daily_update.py
+
+      - name: Commit and push
+        run: |
+          git config user.name "rutongfenxi-bot"
+          git config user.email "rutongfenxi-bot@users.noreply.github.com"
+          git add rutongfenxi/data.js
+          if git diff --cached --quiet; then
+            echo "门槛估算无变化，跳过提交"
+          else
+            git commit -m "data(rutongfenxi): 入通门槛每日估算 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi
