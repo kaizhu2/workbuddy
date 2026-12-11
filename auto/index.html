@@ -11,14 +11,16 @@
 
 <header>
   <div class="hd">
-    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>汽车销量分析</span></a>
-    <nav id="nav"></nav>
-    <div class="sp"></div>
-    <div class="hdmeta" id="hdmeta"></div>
-    <div class="updbar">
-      <button id="refreshBtn" class="btn-update" title="在线重新抓取最新数据（GitHub Actions，约 3–8 分钟）"><span class="ring"></span><span class="tx">更新</span></button>
-      <div class="upd-msg" id="updMsg"></div>
+    <div class="hd-r1">
+      <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>汽车销量分析</span></a>
+      <nav id="nav"></nav>
+      <div class="sp"></div>
+      <div class="updbar">
+        <button id="refreshBtn" class="btn-update" title="在线重新抓取最新数据（GitHub Actions，约 3–8 分钟）"><span class="ring"></span><span class="tx">更新</span></button>
+        <div class="upd-msg" id="updMsg"></div>
+      </div>
     </div>
+    <div class="hd-r2"><span class="hdmeta" id="hdmeta"></span></div>
   </div>
 </header>
 
@@ -43,6 +45,8 @@
   });
 })();
 </script>
+<script src="./vendor/echarts.min.js"></script>
+<script src="./ec.js"></script>
 <script src="./app.js"></script>
 <script src="./update.js"></script>
 </body>

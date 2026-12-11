@@ -1,107 +1,146 @@
 # -*- coding: utf-8 -*-
-"""分车型销量榜抓取：懂车帝援引乘联分会月度零售 TOP10 + 盖世汽车研究院轿车/SUV 榜。
-目标媒体网页正文为纯 HTML（可直接 urllib 抓取），解析车型名 + 品牌 + 销量。
-用法: python3 fetch_models.py
+"""分车型月度销量榜抓取：盖世汽车援引乘联分会月度新能源车型销量榜（全表）。
+
+源：auto.gasgoo.com 月度《新能源汽车车型销量排行榜》（乘联会口径，
+含排名/车型/当月销量/本年累计/上月/环比/去年同期/同比），
+2025-01 至 2026-10 逐月全表；2026-11 取懂车帝援引乘联分会的全市场零售 TOP10。
+全部数据为公开正文重新抓取，逐月增量缓存。
 """
-import os, re, sys, json, html, urllib.request, datetime
+import os, re, json, time, sys, html as H
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "data")
-OUT = os.path.join(DATA, "model_data.js")
+RAW = os.path.join(HERE, "model_raw.json")
 CACHE = os.path.join(HERE, ".cache_models")
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+OUT = os.path.join(DATA, "model_data.js")
+os.makedirs(CACHE, exist_ok=True)
 
-# 懂车帝援引乘联分会：2026年11月乘用车零售 TOP10（第一财经转载）
-SOURCES = {
-    "retail_202611": "https://www.yicai.com/news/103473284.html",
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+
+# gasgoo 月度《新能源汽车车型销量排行榜》文章 ID（2024-09 起逐月发布）
+GG = {
+    (2025, 1): 76225, (2025, 2): 76478, (2025, 3): 76732, (2025, 4): 76987,
+    (2025, 5): 77246, (2025, 6): 77504, (2025, 7): 77760, (2025, 8): 78019,
+    (2025, 9): 78278, (2025, 10): 78539, (2025, 11): 78799, (2025, 12): 79055,
+    (2026, 1): 79311, (2026, 2): 79568, (2026, 3): 79828, (2026, 4): 80086,
+    (2026, 5): 80919, (2026, 6): 81172, (2026, 7): 81427, (2026, 8): 81759,
+    (2026, 9): 82016, (2026, 10): 82272,
 }
+GG_URL = "https://auto.gasgoo.com/qcxl/nevarticle/%d.html"
 
 
-def http_get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    try:
-        with urllib.request.urlopen(req, timeout=25) as r:
-            return r.read().decode("utf-8", "ignore")
-    except Exception as e:
-        print("  ! 抓取失败 %s: %s" % (url, e), file=sys.stderr)
-        return ""
+def http_get(url, cache_key, timeout=25):
+    cf = os.path.join(CACHE, cache_key)
+    if os.path.exists(cf):
+        return open(cf, encoding="utf-8").read()
+    import subprocess
+    p = subprocess.run(["curl", "-sL", "-A", UA, "-m", str(timeout), url],
+                       capture_output=True, timeout=timeout + 10)
+    t = p.stdout.decode("utf-8", "ignore")
+    if len(t) > 3000:
+        open(cf, "w", encoding="utf-8").write(t)
+    return t
 
 
-def plain(h):
+def parse_gg(h):
+    """解析 gasgoo 月度车型榜表格 -> [{rank,model,v,cum,prev,ly,mom,yoy}...]"""
     h = re.sub(r"(?is)<(script|style).*?</\1>", " ", h)
-    h = re.sub(r"(?s)<[^>]+>", "\n", h)
-    h = html.unescape(h)
-    return "\n".join(l.strip() for l in h.split("\n") if l.strip())
+    tbls = re.findall(r"<table.*?</table>", h, re.S | re.I)
+    rows = []
+    for t in tbls:
+        trs = re.findall(r"<tr.*?</tr>", t, re.S | re.I)
+        for r in trs:
+            cells = [H.unescape(re.sub(r"<[^>]+>", "", c)).strip()
+                     for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S | re.I)]
+            if len(cells) >= 8 and re.match(r"^\d+$", cells[0]):
+                try:
+                    rows.append({
+                        "rank": int(cells[0]),
+                        "model": cells[1],
+                        "v": int(cells[2].replace(",", "")),
+                        "cum": int(cells[3].replace(",", "")),
+                        "prev": int(cells[4].replace(",", "")),
+                        "mom": float(cells[5].replace("%", "")) if cells[5] else None,
+                        "ly": int(cells[6].replace(",", "")),
+                        "yoy": float(cells[7].replace("%", "")) if cells[7] else None,
+                    })
+                except Exception:
+                    pass
+    return rows
 
 
-# 11月乘用车零售 TOP10（懂车帝/乘联分会），从正文解析
-NOV11 = [
-    ("吉利星愿", "吉利", 58527, "纯电"),
-    ("比亚迪元UP", "比亚迪", 35836, "纯电"),
-    ("特斯拉Model Y", "特斯拉", 35339, "纯电"),
-    ("五菱宏光MINI", "五菱", 28711, "纯电"),
-    ("零跑A10", "零跑", 24036, "纯电"),
-    ("理想i6", "理想", 21854, "增程"),
-    ("长安启源Q05", "长安", 20384, "插混"),
-    ("小米澎程N90", "小米", 20038, "增程"),
-    ("特斯拉Model 3", "特斯拉", 19252, "纯电"),
-    ("卡罗拉锐放", "丰田", 18762, "燃油"),
-]
-
-# 10月轿车 TOP10（盖世汽车研究院，经车质网转载）
-OCT10_SEDAN = [
-    ("银河星愿", "吉利", 71337), ("比亚迪海豚", "比亚迪", 39096),
-    ("名爵MG4", "MG", 35876), ("比亚迪海鸥", "比亚迪", 32287),
-    ("五菱宏光MINI EV", "五菱", 31402), ("特斯拉Model 3", "特斯拉", 29262),
-    ("奇瑞QQ3 EV", "奇瑞", 19764), ("五菱缤果", "五菱", 18905),
-    ("比亚迪海豹06", "比亚迪", 17311), ("奔腾小马", "奔腾", 16439),
-]
-# 10月 SUV TOP10
-OCT10_SUV = [
-    ("比亚迪元", "比亚迪", 69216), ("启源Q05", "长安", 35023),
-    ("特斯拉Model Y", "特斯拉", 32305), ("比亚迪宋Pro", "比亚迪", 31259),
-    ("零跑A10", "零跑", 30687), ("方程豹钛7", "方程豹", 30274),
-    ("比亚迪元Plus", "比亚迪", 30240), ("奇瑞瑞虎7/7Plus", "奇瑞", 30239),
-    ("银河星舰7", "吉利", 29501), ("奇瑞JAECOO J5", "奇瑞", 26689),
-]
+def http_get_yicai():
+    """2026-11 全市场零售 TOP10（懂车帝援引乘联分会，第一财经转载）。"""
+    url = "https://www.yicai.com/news/103473284.html"
+    t = http_get(url, "yicai_m11.html")
+    body = re.sub(r"(?s)<[^>]+>", "\n",
+                  re.sub(r"(?is)<(script|style).*?</\1>", " ", t))
+    rows = []
+    # 只取正文首次提及 TOP10 的段落（"在今年9月"之后为历史回顾，剔除）
+    head = body.split("在今年9月")[0]
+    for m in re.finditer(r"([\u4e00-\u9fa5A-Za-z0-9 /·\-]{2,20}?)"
+                         r"(?:以|则以|曾以|高达)?[（(]\s*([\d,]{5,7})辆|"
+                         r"([\u4e00-\u9fa5A-Za-z0-9 /·\-]{2,20}?)"
+                         r"(?:以|则以|曾以|高达)?\s*([\d,]{5,7})辆", head):
+        name = (m.group(1) or m.group(3) or "").strip()
+        v = int((m.group(2) or m.group(4)).replace(",", ""))
+        name = re.sub(r"(以|则以|曾以|高达|较|环比|同比)$", "", name).strip()
+        name = re.sub(r"^(第[一二三四五六七八九十]+名?|NO\.?\s*\d+|以及|和|与|仅|共|还有)", "", name).strip()
+        if 18000 <= v <= 70000 and name and len(name) >= 2:
+            rows.append({"model": name, "v": v})
+    seen, out = set(), []
+    for r in rows:
+        if r["model"] not in seen and len(out) < 10:
+            seen.add(r["model"]); out.append(r)
+    out.sort(key=lambda r: -r["v"])
+    return out
 
 
 def main():
-    os.makedirs(DATA, exist_ok=True)
-    os.makedirs(CACHE, exist_ok=True)
-    # 抓取原文核验（保留缓存）
-    for k, u in SOURCES.items():
-        cf = os.path.join(CACHE, k + ".txt")
-        if os.path.exists(cf) and os.path.getsize(cf) > 300:
-            t = open(cf, encoding="utf-8").read()
-        else:
-            t = plain(http_get(u))
-            if t: open(cf, "w", encoding="utf-8").write(t)
-        ok = "星愿" in t and "58527" in t
-        print("[MODELS] %s 原文核验: %s" % (k, "OK" if ok else "数字变更/未命中"), file=sys.stderr)
+    force = "--force" in sys.argv
+    raw = {"meta": {"source": "盖世汽车援引乘联分会（月度新能源车型销量全表）· 懂车帝/第一财经（2026-11 全市场TOP10）",
+                    "unit": "辆", "caliber": "乘联会终端零售口径（新能源车型月榜 + 2026-11 全市场TOP10）"},
+           "months": []}
+    if os.path.exists(RAW) and not force:
+        try: raw = json.load(open(RAW, encoding="utf-8"))
+        except Exception: pass
+    have = {(m["y"], m["m"]) for m in raw["months"]}
 
-    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    payload = {
-        "meta": {
-            "source": "懂车帝援引乘联分会（终端零售口径）· 盖世汽车研究院（经车质网转载）",
-            "unit": "辆", "generated_at": now,
-            "note": "2026年11月乘用车零售销量TOP10（懂车帝/乘联分会）+ 2026年10月轿车/SUV分车型榜（盖世汽车研究院）。分车型数据由乘联分会、盖世汽车研究院等机构发布，经媒体转载；本站从公开正文重新抓取并结构化。",
-            "availability": [
-                {"org": "乘联分会 CPCA", "scope": "全市场分车型月度零售TOP", "access": "月度，经懂车帝/各媒体转载", "brands": "覆盖全市场（比亚迪/吉利/特斯拉/五菱/零跑/理想/长安/小米/丰田等）"},
-                {"org": "盖世汽车研究院", "scope": "分车型月度批发（轿车/SUV分榜）", "access": "月度，经车质网转载", "brands": "覆盖全市场主流车型"},
-                {"org": "中汽协 CAAM", "scope": "分车型月度批发/出口", "access": "月度，官网数据统计栏目", "brands": "覆盖全市场"},
-                {"org": "车企官方（比亚迪/理想/小米/小鹏等）", "scope": "自家车型月度/周度交付", "access": "产销快报/公众号/官网", "brands": "仅自家车型：比亚迪（王朝/海洋/腾势/方程豹分系列）、理想（L系列/i系列）、小米（SU7/YU7）、小鹏、蔚来、零跑等"}
-            ]
-        },
-        "nov": [{"model": m, "brand": b, "v": v, "pt": pt} for m, b, v, pt in NOV11],
-        "oct_sedan": [{"model": m, "brand": b, "v": v} for m, b, v in OCT10_SEDAN],
-        "oct_suv": [{"model": m, "brand": b, "v": v} for m, b, v in OCT10_SUV],
-    }
-    s = "/* 由 fetch_models.py 生成。源：懂车帝/乘联分会、盖世汽车研究院 */\n"
-    s += "window.MODEL_DATA = " + json.dumps(payload, ensure_ascii=False, indent=2) + ";\n"
-    with open(OUT, "w", encoding="utf-8") as f: f.write(s)
-    print("[MODELS] 写出 %s (%d bytes)" % (OUT, len(s)), file=sys.stderr)
+    for (y, m), aid in sorted(GG.items()):
+        if (y, m) in have:
+            continue
+        h = http_get(GG_URL % aid, "gg_%d%02d.html" % (y, m))
+        rows = parse_gg(h)
+        if not rows:
+            print("  ! %d-%02d 解析失败" % (y, m), file=sys.stderr); continue
+        raw["months"].append({"y": y, "m": m, "caliber": "新能源车型零售", "rows": rows})
+        raw["months"].sort(key=lambda x: (x["y"], x["m"]))
+        json.dump(raw, open(RAW, "w", encoding="utf-8"), ensure_ascii=False)
+        print("  ✓ %d-%02d: %d 款, 榜首 %s %d" % (y, m, len(rows), rows[0]["model"], rows[0]["v"]),
+              file=sys.stderr)
+        time.sleep(0.5)
+
+    # 2026-11 全市场 TOP10（懂车帝/第一财经）
+    if (2026, 11) not in have:
+        r11 = http_get_yicai()
+        if r11:
+            raw["months"].append({"y": 2026, "m": 11, "caliber": "全市场车型零售TOP10（懂车帝/乘联分会）",
+                                  "rows": [{"rank": i + 1, "model": r["model"], "v": r["v"],
+                                            "cum": None, "prev": None, "mom": None,
+                                            "ly": None, "yoy": None}
+                                           for i, r in enumerate(r11)]})
+            json.dump(raw, open(RAW, "w", encoding="utf-8"), ensure_ascii=False)
+            print("  ✓ 2026-11 全市场TOP10: %d 款" % len(r11), file=sys.stderr)
+
+    # 生成 data/model_data.js
+    js = {"meta": dict(raw["meta"], generated_at=time.strftime("%Y-%m-%d %H:%M")),
+          "months": raw["months"]}
+    with open(OUT, "w", encoding="utf-8") as f:
+        f.write("/* 由 fetch_models.py 自动生成，请勿手改。源：盖世汽车/乘联分会 + 懂车帝/第一财经 */\n")
+        f.write("window.MODEL_DATA = " + json.dumps(js, ensure_ascii=False, indent=1) + ";\n")
+    print("[MODELS] 完成: %d 个月 -> %s" % (len(raw["months"]), OUT), file=sys.stderr)
+    return 0 if len(raw["months"]) >= 20 else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

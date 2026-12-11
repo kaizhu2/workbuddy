@@ -60,10 +60,12 @@ else:
     print("✓ 出口宏观 %d 个月, 分品牌 %d 期" % (len(e["macro"]), len(e.get("brands", {}))))
 
 md = load_js("model_data.js", "MODEL_DATA")
-if not md or len(md.get("nov", [])) < 8:
-    print("✗ 分车型不足 8 款"); ok = False
+if not md or len(md.get("months", [])) < 8:
+    print("✗ 分车型不足 8 个月"); ok = False
 else:
-    print("✓ 分车型 %d 款 (11月零售)" % len(md["nov"]))
+    ms = md["months"]
+    last = ms[-1]
+    print("✓ 分车型 %d 个月 (至 %d-%02d, 最新 %d 款)" % (len(ms), last["y"], last["m"], len(last.get("rows", []))))
 
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

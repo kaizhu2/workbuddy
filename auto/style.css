@@ -18,7 +18,11 @@ a:hover{text-decoration:underline}
 /* header */
 header{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
   position:sticky;top:0;z-index:60}
-.hd{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.hd{max-width:1240px;margin:0 auto;padding:7px 20px 6px}
+.hd-r1{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.hd-r2{display:flex;justify-content:flex-end;margin-top:1px}
+.hd-r2 .hdmeta{font-size:10.5px;color:#9aa3ad;line-height:1.4}
+.hd-r2 .hdmeta b{color:#6b7580;font-weight:600}
 .logo{font-weight:700;font-size:15px;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
 .logo i{width:9px;height:9px;border-radius:2px;background:var(--up);display:inline-block;
   box-shadow:0 0 0 3px rgba(200,50,43,.13)}
@@ -27,7 +31,7 @@ header{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:
 .hdmeta{font-size:11.5px;color:var(--ink3);text-align:right;line-height:1.5}
 /* 顶部导航（与其他终端页一致） */
 nav{display:flex;gap:2px;margin-left:4px;flex-wrap:wrap}
-nav a{color:var(--ink2);padding:7px 13px;border-radius:7px;font-size:13px;font-weight:500;white-space:nowrap}
+nav a{color:var(--ink2);padding:5px 11px;border-radius:7px;font-size:12.5px;font-weight:500;white-space:nowrap}
 nav a:hover{background:#eef1f4;text-decoration:none;color:var(--ink)}
 nav a.on{background:var(--ink);color:#fff;font-weight:600}
 .logo{color:var(--ink)} .logo:hover{text-decoration:none}
@@ -416,6 +420,8 @@ td.champ{color:#3d444e;max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .card-s{font-size:10.5px;color:var(--ink3);letter-spacing:.02em}
 .card svg{display:block;width:100%;height:auto;overflow:visible;cursor:zoom-in;touch-action:none;
   user-select:none;-webkit-user-select:none}
+.ech{width:100%;height:330px;min-height:260px}
+@media (max-width:860px){.ech{height:280px}}
 .card svg.zoomed{cursor:grab;overflow:hidden}
 .card svg.dragging{cursor:grabbing}
 .zh{font-size:10px;color:#aeb5bf;margin-top:3px;letter-spacing:.01em;user-select:none}
@@ -455,3 +461,9 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .csvbtn:hover{background:#f6f9ff;color:var(--ink);border-color:#d6dbe3}
 .card-hd{position:relative}
 .card-hd .csvbtn{margin-left:auto}
+
+.card-hd .hdr{display:flex;align-items:center;gap:8px}
+@media (max-width:860px){
+  .hd-r2{justify-content:flex-start}
+  .hd-r2 .hdmeta{display:none}
+}
