@@ -275,25 +275,6 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 .flowbar .mid{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--ink4)}
 .dr-empty{padding:26px;color:var(--ink4);font-size:12px;text-align:center}
 
-/* 回放浮层 */
-.replay{position:fixed;left:50%;bottom:46px;transform:translateX(-50%) translateY(120%);width:min(880px,94vw);
-  background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 50px rgba(16,20,24,.2);z-index:250;
-  padding:14px 18px;transition:transform .25s ease;max-height:70vh;display:flex;flex-direction:column}
-.replay.show{transform:translateX(-50%) translateY(0)}
-.rp-hd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.rp-hd h3{font-size:13px;margin:0;font-weight:700}
-.rp-hd .rp-meta{font-size:11px;color:var(--ink3);margin-left:auto}
-.rp-ctl{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.rp-ctl button{border:1px solid var(--line);background:var(--panel2);border-radius:7px;padding:4px 10px;font:inherit;font-size:11.5px;cursor:pointer;color:var(--ink2)}
-.rp-ctl button:hover{background:var(--panel3)}
-.rp-ctl input[type=range]{flex:1;min-width:180px;accent-color:var(--blue)}
-.rp-ctl .t{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;min-width:130px;text-align:center}
-.rp-tabs{display:flex;gap:3px;margin-left:auto}
-.rp-tabs button.on{background:var(--ink);color:var(--bg)}
-.rp-body{overflow:auto;min-height:0;font-size:12px}
-.rp-kpis{display:flex;gap:18px;font-size:12px;color:var(--ink2);margin-bottom:8px;flex-wrap:wrap}
-.rp-kpis b{color:var(--ink);font-variant-numeric:tabular-nums}
-
 @media(max-width:1700px){.kpi{padding:8px 10px}.kpi .v{font-size:17px}.kpi .k{font-size:10px}}
 @media(max-width:1360px){
   .cols{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
@@ -328,7 +309,6 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
       <button class="tbtn dim" id="btnAlertA" title="A股异动声音与页内弹窗提醒"><span class="dot"></span>A股提醒</button>
       <button class="tbtn dim" id="btnAlertH" title="港股异动声音与页内弹窗提醒"><span class="dot"></span>港股提醒</button>
       <button class="tbtn" id="btnFav" title="只看自选（星标）">☆ 自选</button>
-      <button class="tbtn" id="btnReplay" title="回放今日异动历史">▷ 回放</button>
     </div>
     <div class="hdmeta">实时数据 · 数据截至 <b id="asof">--</b></div>
     <button class="btn-update" id="btnRefresh" title="立即重新抓取全部实时行情">↻ 刷新</button>
@@ -496,25 +476,6 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
       <h4>近 20 日 K 线 <span class="tag2">前复权</span></h4>
       <svg class="dr-chart" id="drKline" viewBox="0 0 600 170" preserveAspectRatio="none"></svg>
     </div>
-  </div>
-</div>
-
-<!-- 异动回放浮层 -->
-<div class="replay" id="rpBox">
-  <div class="rp-hd">
-    <h3>▷ 今日异动回放</h3>
-    <span class="rp-meta" id="rpMeta">本地快照 · 每 30 秒记录</span>
-    <button class="dr-close" id="rpClose" style="margin-left:0">×</button>
-  </div>
-  <div class="rp-ctl">
-    <button id="rpPlay">▶ 播放</button>
-    <input type="range" id="rpRange" min="0" max="0" value="0">
-    <span class="t" id="rpTime">—</span>
-    <div class="rp-tabs"><button class="on" data-m="a">A股</button><button data-m="h">港股</button></div>
-  </div>
-  <div class="rp-body">
-    <div class="rp-kpis" id="rpKpis"></div>
-    <div id="rpList"></div>
   </div>
 </div>
 
@@ -1237,28 +1198,8 @@ function syncTeam(){
   }catch(e){ /* iframe 尚未就绪或跨域限制：静默等待下次同步 */ }
 }
 
-/* ---------------- 回放快照（本地，每30秒） ---------------- */
-const SNAP_KEY='hkdesk.realtime.snap.v1';
-let SNAPS=[];
-try{ const o=JSON.parse(localStorage.getItem(SNAP_KEY)||'{}');
-  if(o.date===new Date().toISOString().slice(0,10)&&Array.isArray(o.items)) SNAPS=o.items;
-}catch(e){}
-let lastSnap=0;
-function recordSnapshot(){
-  const now=Date.now(); if(now-lastSnap<30000) return; lastSnap=now;
-  const pack=ev=>ev.slice(0,30).map(f=>({n:f.st.name,c:f.st.code,m:f.st.mkt,t:f.r.t.replace(/<[^>]+>/g,''),ts:f.t.getTime(),p:f.st.price,pc:f.st.changePct,k:f.r.k}));
-  const kpi=store=>{let up=0,dn=0,an=0;for(const s of store.values()){if(s.changePct>0)up++;else if(s.changePct<0)dn++;if(s.anom.length)an++;}return {up,dn,an};};
-  SNAPS.push({ts:now,ka:kpi(STATE.A),kh:kpi(STATE.H),a:pack(STATE.evA),h:pack(STATE.evH)});
-  if(SNAPS.length>720) SNAPS=SNAPS.slice(-720);   // 6小时回放足够，避免 localStorage 无限膨胀拖慢写入
-  // 异步空闲写入：localStorage 是同步 API，数据大时会阻塞主线程；放到空闲帧执行，避免卡渲染。
-  const payload=JSON.stringify({date:new Date().toISOString().slice(0,10),items:SNAPS});
-  const doWrite=()=>{ try{ localStorage.setItem(SNAP_KEY,payload); }catch(e){} };
-  if(typeof requestIdleCallback==='function') requestIdleCallback(doWrite,{timeout:2000});
-  else setTimeout(doWrite,0);
-}
-
 /* ---------------- 个股详情抽屉 ---------------- */
-let drStock=null, rpIndex=0, rpPlaying=false, rpTimer=null, rpMkt='a';
+let drStock=null;
 function openDrawer(code,mkt){
   const st=(mkt==='a'?STATE.A:STATE.H).get(code); if(!st) return;
   drStock=st;
@@ -1425,29 +1366,6 @@ function refreshOpenMinis(){
   }
 }
 
-/* ---------------- 回放浮层 ---------------- */
-function toggleReplay(force){
-  const box=$('rpBox'); const show=force!==undefined?force:!box.classList.contains('show');
-  box.classList.toggle('show',show);
-  if(show){ rpIndex=Math.max(0,SNAPS.length-1); renderReplay(); }
-  else { rpPlaying=false; if(rpTimer) clearInterval(rpTimer); }
-}
-function renderReplay(){
-  const s=SNAPS[rpIndex]; $('rpRange').max=String(Math.max(0,SNAPS.length-1)); $('rpRange').value=String(rpIndex);
-  if(!s){ $('rpTime').textContent='—'; $('rpKpis').innerHTML='<span style="color:var(--ink4)">暂无快照，运行 30 秒后开始记录</span>'; $('rpList').innerHTML=''; return; }
-  $('rpTime').textContent=new Date(s.ts).toLocaleTimeString('zh-CN',{hour12:false});
-  $('rpMeta').textContent=`本地快照 ${SNAPS.length} 帧 · 每 30 秒记录`;
-  $('rpKpis').innerHTML=`<span>A股 涨<b>${s.ka.up}</b>/跌<b>${s.ka.dn}</b> 异动<b>${s.ka.an}</b></span>
-    <span>港股 涨<b>${s.kh.up}</b>/跌<b>${s.kh.dn}</b> 异动<b>${s.kh.an}</b></span>`;
-  const list=(rpMkt==='a'?s.a:s.h)||[];
-  $('rpList').innerHTML=list.length?list.slice(0,40).map((e,i)=>`<div class="li" style="padding:5px 8px">
-      <div class="rk ${i<3?'top':''}">${i+1}</div>
-      <div class="mid"><div class="r1">${e.n}<span class="cd num">${e.c}</span></div>
-        <div class="r2">${e.t} · <span class="num">${new Date(e.ts).toLocaleTimeString('zh-CN',{hour12:false})}</span></div></div>
-      <div class="rt"><div class="big ${cl(e.pc)}">${sg(e.pc)}%</div><div class="sm">${f2(e.p)}</div></div>
-    </div>`).join(''):'<div class="empty">该时刻无异动记录</div>';
-}
-
 /* ---------------- 主循环（仅实时） ---------------- */
 async function tick(){
   if(STATE.paused||STATE.ticking) return;   // 防重入：上一轮未结束绝不并发，避免慢网络下 tick 堆叠卡死
@@ -1459,7 +1377,7 @@ async function tick(){
   try{ await Promise.race([Promise.all([refreshMarket('a'),refreshMarket('h')]),guard]); STATE.fails=0; }
   catch(e){ STATE.fails++; }
   try{
-    renderAll(); recordSnapshot(); refreshOpenMinis();
+    renderAll(); refreshOpenMinis();
     const ms=Math.round(performance.now()-t0);
     $('stTime').textContent=`${hms(new Date())} (${ms}ms)`;
     $('asof').textContent=hms(new Date());
@@ -1603,24 +1521,11 @@ try{ const al=JSON.parse(localStorage.getItem(ALERT_KEY)||'{}');
   $('btnAlertH').classList.toggle('on',STATE.alertH); $('btnAlertH').classList.toggle('dim',!STATE.alertH);
 }catch(e){}
 
-// 回放
-$('btnReplay').addEventListener('click',()=>toggleReplay());
-$('rpClose').addEventListener('click',()=>toggleReplay(false));
-$('rpRange').addEventListener('input',e=>{ rpIndex=+e.target.value; renderReplay(); });
-$('rpPlay').addEventListener('click',()=>{
-  rpPlaying=!rpPlaying; $('rpPlay').textContent=rpPlaying?'❚❚ 暂停':'▶ 播放';
-  if(rpTimer) clearInterval(rpTimer);
-  if(rpPlaying){ if(rpIndex>=SNAPS.length-1) rpIndex=0;
-    rpTimer=setInterval(()=>{ rpIndex++; if(rpIndex>=SNAPS.length){rpIndex=SNAPS.length-1;rpPlaying=false;$('rpPlay').textContent='▶ 播放';clearInterval(rpTimer);} renderReplay(); },600);
-  }
-});
-document.querySelectorAll('.rp-tabs button').forEach(b=>b.addEventListener('click',()=>{
-  document.querySelectorAll('.rp-tabs button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
-  rpMkt=b.dataset.m; renderReplay();
-}));
-
 document.addEventListener('visibilitychange',()=>{ STATE.paused=document.hidden; });
 window.addEventListener('desk-theme-change',()=>{ cacheA.clear(); cacheH.clear(); renderAll(); if(drStock) renderDrawerHead(); });
+
+// 一次性清理：回放快照功能已移除，删除历史遗留的本地快照数据（仅执行一次）。
+try{ localStorage.removeItem('hkdesk.realtime.snap.v1'); }catch(e){}
 
 boot();
 </script>
