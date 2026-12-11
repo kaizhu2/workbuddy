@@ -527,7 +527,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 const CFG = {
   speedTh: 2.0, surgeTh: 3.0, poll: 3,
   winMs: 5*60*1000, histMs: 10.5*60*1000, hlHold: 70000,
-  pageSize: 100, maxA: 1200, maxH: 900, rotSize: 220, maxRows: 500,
+  pageSize: 100, maxA: 1200, maxH: 900, rotSize: 220, maxRows: 300,
   feedMaxPerMin: 15,   // 全局异动播报频率上限（条/分钟），防刷屏
 };
 
@@ -545,7 +545,7 @@ const STATE = {
   tabA:'all', tabH:'all',
   A:new Map(), H:new Map(),
   evA:[], evH:[], nA:0, nH:0,
-  timer:null, fails:0, lastTick:0,
+  timer:null, fails:0, lastTick:0, ticking:false,
   alertA:false, alertH:false,
 };
 const DIAG = {a:[],h:[],note:[]};
@@ -762,20 +762,22 @@ function parseTxLine(line,mkt){
 }
 async function fetchTxQuotes(stocks){
   const out=new Map();
-  const BATCH=600;
+  const BATCH=250;   // 缩小批次：单批 URL 更短，减少超时/截断概率
   const mkt=stocks[0]?stocks[0].mkt:'a';   // 调用方按市场分批，字段口径随市场确定
-  for(let i=0;i<stocks.length;i+=BATCH){
-    const part=stocks.slice(i,i+BATCH);
+  const batches=[];
+  for(let i=0;i<stocks.length;i+=BATCH) batches.push(stocks.slice(i,i+BATCH));
+  // 并行拉取所有批次：慢网络下不再串行累加超时（原串行最坏 批数×9s 会远超轮询间隔）
+  await Promise.all(batches.map(async part=>{
     const url='https://qt.gtimg.cn/q='+part.map(tcodeOf).join(',')+'&_='+Date.now();
     try{
-      const txt=await textGet(url,9000);
+      const txt=await textGet(url,6000);
       for(const line of txt.split('\n')){
         const q=parseTxLine(line,mkt); if(!q) continue;
         const key=q.code.padStart(mkt==='h'?5:6,'0');
         out.set(key,q);
       }
     }catch(e){}
-  }
+  }));
   return out;
 }
 function applyTxQuote(st,q,now){
@@ -1019,14 +1021,19 @@ function sortOf(store,cfg){
   return list;
 }
 function spark(st){
-  const win=st.hist.filter(x=>x.t>=Date.now()-CFG.winMs);
-  if(win.length<2) return {d:'',c:'#9aa5b1'};
-  const W=70,H=20,P=2; const ps=win.map(x=>x.p);
-  const mn=Math.min(...ps),mx=Math.max(...ps),rg=(mx-mn)||0.01;
-  const d=win.map((x,i)=>{ const px=P+(i/(win.length-1))*(W-P*2); const py=H-P-((x.p-mn)/rg)*(H-P*2);
-    return `${i===0?'M':'L'}${px.toFixed(1)},${py.toFixed(1)}`; }).join('');
+  const h=st.hist; const cut=Date.now()-CFG.winMs;
+  // hist 按时间升序，从尾部倒找窗口起点，避免每轮对全数组 filter + 迭代 spread
+  let s=0; for(let i=h.length-1;i>=0;i--){ if(h[i].t<cut){ s=i+1; break; } }
+  const n=h.length-s;
+  if(n<2) return {d:'',c:'#9aa5b1'};
+  const W=70,H=20,P=2; let mn=Infinity,mx=-Infinity;
+  for(let i=s;i<h.length;i++){ const p=h[i].p; if(p<mn)mn=p; if(p>mx)mx=p; }
+  const rg=(mx-mn)||0.01, step=(W-P*2)/(n-1), sc=(H-P*2)/rg;
+  let d='';
+  for(let i=s;i<h.length;i++){ const px=P+(i-s)*step, py=H-P-((h[i].p-mn)*sc);
+    d+=(i===s?'M':'L')+px.toFixed(1)+','+py.toFixed(1); }
   const dark=document.documentElement.getAttribute('data-theme')==='dark';
-  return {d,c:win[win.length-1].p>=win[0].p?(dark?'#e0534b':'#c8322b'):(dark?'#3fbc86':'#1f8a5f')};
+  return {d,c:h[h.length-1].p>=h[s].p?(dark?'#e0534b':'#c8322b'):(dark?'#3fbc86':'#1f8a5f')};
 }
 const cacheA=new Map(),cacheH=new Map();
 function renderTable(mkt){
@@ -1041,7 +1048,10 @@ function renderTable(mkt){
     tb.innerHTML=`<tr><td colspan="${isA?11:10}" style="text-align:center;padding:34px;color:var(--ink4)">${STATE.favOnly?'暂无自选标的（点 ☆ 添加）':(STATE.filter==='anom'?'当前无 5 分钟异动标的':'等待实时数据…')}</td></tr>`;
     cache.clear(); tb.dataset.sig=''; return;
   }
-  const sig=list.map(s=>s.code+':'+s.anomType+':'+s.anom.map(r=>r.k).join('')+(FAV.has(s.mkt+':'+s.code)?'*':'')).join('|')+'#'+cfg.k+cfg.d;
+  // sig 只编码「集合/顺序/自选」——同为它们变化时才全量重建。
+  // 异动类型不再进 sig：原来任一股票异动变化就重建上千行 innerHTML，是卡顿主因之一；
+  // 异动高亮由下方增量路径的 className 更新承接（下一轮 tick 会刷新）。
+  const sig=list.map(s=>s.code+(FAV.has(s.mkt+':'+s.code)?'*':'')).join('|')+'#'+cfg.k+cfg.d;
   if(tb.dataset.sig!==sig||tb.children.length!==list.length){
     tb.innerHTML=list.map((st,i)=>rowHtml(st,i,now,isA)).join('');
     tb.dataset.sig=sig; cache.clear(); list.forEach(st=>cache.set(st.code,{price:st.price})); return;
@@ -1049,6 +1059,19 @@ function renderTable(mkt){
   const trs=tb.children;
   for(let i=0;i<list.length;i++){
     const st=list[i],tr=trs[i],c=cache.get(st.code)||{}; const cel=tr.children; const pc=cl(st.changePct);
+    // 增量同步行级异动高亮（替代原「异动一变就整表重建」）
+    let rc=''; if(st.anomType==='up')rc='an-up'; else if(st.anomType==='down')rc='an-dn'; else if(st.anomType==='vol')rc='an-vl';
+    if(now<st.flashUntil&&st.flashDir) rc+=' flash-'+st.flashDir;
+    if(FAV.has(st.mkt+':'+st.code)) rc+=' fav';
+    const wantCls='tr'+(rc?' '+rc:'');
+    if(tr.className!==wantCls) tr.className=wantCls;
+    // 标签增量更新：仅异动集合变化时写入，避免每轮无谓 DOM 操作
+    const tagSig=st.anom.map(r=>r.k).join('');
+    if(c.tagSig!==tagSig){
+      const nm=cel[1].querySelector('.tagbox');
+      if(nm) nm.innerHTML=st.anom.map(r=>{const lbl=r.k==='lu'?'涨停':r.k==='ld'?'跌停':r.k==='su'?'急涨':r.k==='sd'?'急跌':'放量';return `<span class="tag ${r.k}">${lbl}</span>`;}).join('');
+      c.tagSig=tagSig;
+    }
     const cell=cel[2]; cell.classList.remove('tick-up','tick-down');
     if(c.price!==undefined&&Math.abs(st.price-c.price)>1e-9){ void cell.offsetWidth; cell.className='px num '+pc+(st.price>c.price?' tick-up':' tick-down'); }
     else cell.className='px num '+pc;
@@ -1065,7 +1088,7 @@ function renderTable(mkt){
       if(path){ path.setAttribute('d',sp.d); path.setAttribute('stroke',sp.c); }
       else box.innerHTML=`<svg class="spark" viewBox="0 0 70 16" preserveAspectRatio="none"><path d="${sp.d}" fill="none" stroke="${sp.c}" stroke-width="1.2"/></svg>`;
     }
-    cache.set(st.code,{price:st.price});
+    c.price=st.price;   // 原地更新，保留 tagSig 等缓存字段
   }
 }
 function rowHtml(st,i,now,isA){
@@ -1080,7 +1103,7 @@ function rowHtml(st,i,now,isA){
   const fav=FAV.has(st.mkt+':'+st.code);
   return `<tr class="${rc.join(' ')}" data-code="${st.code}" data-mkt="${st.mkt}" title="点击查看个股详情">
     <td class="ix">${i+1}</td>
-    <td class="l"><span class="star ${fav?'on':''}" data-star="${st.mkt}:${st.code}" title="${fav?'取消自选':'加入自选'}">${fav?'★':'☆'}</span><div class="nm" style="display:inline">${st.name}${tags}</div><div class="cd num">${st.mkt==='a'?st.code:'HK'+st.code}</div></td>
+    <td class="l"><span class="star ${fav?'on':''}" data-star="${st.mkt}:${st.code}" title="${fav?'取消自选':'加入自选'}">${fav?'★':'☆'}</span><div class="nm" style="display:inline">${st.name}<span class="tagbox">${tags}</span></div><div class="cd num">${st.mkt==='a'?st.code:'HK'+st.code}</div></td>
     <td class="px num ${pc}">${f2(st.price)}</td>
     <td class="num ${pc}" style="font-weight:700">${sg(st.changePct)}%</td>
     <td class="num ${cl(st.speed5)}">${sg(st.speed5)}%</td>
@@ -1393,19 +1416,37 @@ function renderReplay(){
 
 /* ---------------- 主循环（仅实时） ---------------- */
 async function tick(){
-  if(STATE.paused) return;
+  if(STATE.paused||STATE.ticking) return;   // 防重入：上一轮未结束绝不并发，避免慢网络下 tick 堆叠卡死
+  STATE.ticking=true;
   const t0=performance.now();
   try{ await Promise.all([refreshMarket('a'),refreshMarket('h')]); STATE.fails=0; }
   catch(e){ STATE.fails++; }
-  renderAll(); recordSnapshot(); refreshOpenMinis();
-  const ms=Math.round(performance.now()-t0);
-  $('stTime').textContent=`${hms(new Date())} (${ms}ms)`;
-  $('asof').textContent=hms(new Date());
-  STATE.lastTick=Date.now();
+  try{
+    renderAll(); recordSnapshot(); refreshOpenMinis();
+    const ms=Math.round(performance.now()-t0);
+    $('stTime').textContent=`${hms(new Date())} (${ms}ms)`;
+    $('asof').textContent=hms(new Date());
+    STATE.lastTick=Date.now();
+  }finally{ STATE.ticking=false; }
 }
+// 自调度：仅在上一轮彻底结束后再排下一轮，轮询间隔按「本轮耗时」扣减，
+// 保证任意网络状况下同时最多只有一个 tick 在跑，从根上杜绝卡死。
 function startPolling(){
-  if(STATE.timer) clearInterval(STATE.timer);
-  STATE.timer=setInterval(tick,Math.max(1,CFG.poll)*1000);
+  if(STATE.timer){ clearTimeout(STATE.timer); STATE.timer=null; }
+  const gen=(STATE.pollGen=(STATE.pollGen||0)+1);   // 代次令牌：旧轮询链自动失效，避免改阈值后双链并跑
+  const loop=async()=>{
+    if(gen!==STATE.pollGen) return;
+    if(!STATE.paused){
+      const begin=performance.now();
+      await tick();
+      if(gen!==STATE.pollGen) return;
+      const wait=Math.max(400, Math.max(1,CFG.poll)*1000-(performance.now()-begin));
+      STATE.timer=setTimeout(loop,wait);
+    }else{
+      STATE.timer=setTimeout(loop,1000);   // 暂停时低频探活，恢复后自动继续
+    }
+  };
+  STATE.timer=setTimeout(loop,300);
   $('stPoll').textContent=CFG.poll+'s';
 }
 function setLoad(p){ $('lb').style.width=Math.round(p*100)+'%'; }
