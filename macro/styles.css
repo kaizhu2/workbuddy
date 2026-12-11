@@ -291,3 +291,27 @@ ul.plain b{color:var(--ink2)}
 /* ---- GICS 行业影响表：中美共享滚动、逐行对齐 ---- */
 #stockSectors .sec-half { padding: 9px 10px; vertical-align: top; border-bottom: 1px solid var(--line); }
 #stockSectors thead th { position: sticky; top: 0; z-index: 2; background: var(--panel2); box-shadow: 0 1px 0 var(--line); }
+
+/* ---- 提醒铃铛（样式参考 longshort 页 en-bell） ---- */
+.mc-bell{position:relative;cursor:pointer;width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel);
+  display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--ink2);transition:.15s;flex:none;padding:0}
+.mc-bell:hover{background:var(--panel2);border-color:#c3ccd4}
+.mc-bell .dot{position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--up);
+  color:#fff;font-size:10px;line-height:17px;text-align:center;font-weight:700;border:2px solid var(--panel)}
+.mc-drawer{position:fixed;inset:0;z-index:200;display:none}
+.mc-drawer.mask{display:block;background:rgba(16,20,24,.32)}
+.mc-drawer .mc-mask{position:absolute;inset:0;z-index:1}
+.mc-drawer .panel{position:absolute;top:0;right:0;z-index:2;width:min(470px,94vw);height:100%;background:var(--panel);
+  box-shadow:-8px 0 30px rgba(16,20,24,.14);overflow:auto;padding:20px;animation:mcSlide .2s ease}
+@keyframes mcSlide{from{transform:translateX(30px);opacity:.5}to{transform:none;opacity:1}}
+.mc-drawer h2{margin:0 0 4px;font-size:17px}
+.mc-day{margin-top:16px}
+.mc-day .hd{font-size:11.5px;font-weight:700;letter-spacing:.4px;color:var(--ink3);border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:7px}
+.mc-day.today .hd{color:var(--up)}
+.mc-ev{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--line2);border-radius:8px;margin:5px 0;background:var(--panel)}
+.mc-ev.today{border-color:rgba(200,50,43,.42);background:rgba(200,50,43,.055)}
+.mc-ev .tm{font-family:var(--mono);font-size:11px;color:var(--ink3);white-space:nowrap;padding-top:2px;flex:none}
+.mc-ev .tt{font-size:12.5px;font-weight:600;line-height:1.5;flex:1}
+.mc-ev .tt .sub2{font-weight:400}
+.mc-ev .st{font-size:11px;color:var(--ink3);white-space:nowrap;flex:none}
+.mc-note{font-size:11.5px;color:var(--ink3);margin-top:16px;line-height:1.7}

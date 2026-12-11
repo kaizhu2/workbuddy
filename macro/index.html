@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
-<link rel="stylesheet" href="./styles.css?v=20261205h">
+<link rel="stylesheet" href="./styles.css?v=20261211a">
 <link rel="stylesheet" href="../common.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
   <link rel="stylesheet" href="../theme-dark.css">
@@ -29,10 +29,12 @@
     </nav>
     <div class="asof">
       <span class="upd-stamp">最近更新 <b id="stamp">—</b></span>
+      <button class="mc-bell" id="mcBell" title="未来一周重要日程" aria-label="未来一周重要日程">&#128276;<span class="dot" id="mcBellDot" style="display:none">0</span></button>
       <button class="btn-update" id="refresh" title="重新抓取行情与宏观快照"><span>更新</span></button>
     </div>
   </div>
 </header>
+<div class="mc-drawer" id="mcDrawer"><div class="mc-mask" id="mcMask"></div><div class="panel" id="mcPanel"></div></div>
 
 <div class="wrap">
 
@@ -385,6 +387,9 @@
     <b>富时罗素 GEIS 全球指数（3、9 月半年度检讨）与富时中国A50指数（每季）</b>、
     <b>MSCI 中国 / 新兴市场 / ACWI 指数（2、5、8、11 月季度检讨，月末收盘后生效）</b>，
     便于提前安排被动资金再平衡前后的仓位与流动性。
+    公布值优先取自本看板官方序列（FRED / <b>EIA 周度原油库存</b> / 国家统计局 / 央行），
+    缺口再尝试用<b>海外周历 ForexFactory</b>的前值补齐；未来预测值优先取快照，
+    快照缺失时用 <b>ForexFactory 海外周历</b>的当周一致预期填入「预测」列（仅覆盖当周核心事件，其余留空不臆造）。
     规则事件在浏览器端<b>以"今天"为窗口实时推算</b>：「刷新日历」只重算日历页，
     右上角「更新」按钮才会重拉快照并刷新整个看板（含实时行情）。</p>
 
@@ -732,7 +737,7 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261207c"></script>
+<script src="./app.js?v=20261211a"></script>
 <script src="../header.js"></script>
 <script>
 DeskHeader.init({ asof: "" });

@@ -31,6 +31,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "calendar.json")
 
 API = "https://finance.pae.baidu.com/sapi/v1/financecalendar"
+# 海外免费周历（ForexFactory 官方公开 XML）：含 USD / CNY 事件的预测值与前值。
+# 百度快照的 fcst 几乎全为空（线上实测 97 条中仅 1 条有值），用海外源补齐。
+FF_API = "https://nfs.faireconomy.media/ff_calendar_thisweek.xml"
 HEADERS = {
     "referer": "https://gushitong.baidu.com/",
     "accept": "application/vnd.finance-web.v1+json",
@@ -139,6 +142,46 @@ def _fnum(s):
         return float(str(s).replace("%", "").replace(",", ""))
     except Exception:
         return None
+
+
+def _ffnum(s):
+    """ForexFactory 数值：只取百分数/纯数字，K/M/B 等量级单位交给原日历口径，避免串单位。"""
+    s = (s or "").strip()
+    if not s or re.search(r"[KMB万亿]", s, re.I):
+        return None
+    return _fnum(s.replace("%", ""))
+
+
+def fetch_forexfactory():
+    """ForexFactory 公开周历 XML → [{date,time,country,title,impact,forecast,previous}]。
+    日期为美东，前端匹配时按 ±1 天容错。失败返回空列表，不影响百度快照。"""
+    import xml.etree.ElementTree as ET
+    out = []
+    try:
+        r = cr.get(FF_API, timeout=25)
+        if r.status_code != 200 or not r.content:
+            return out
+        root = ET.fromstring(r.content.decode("cp1252", errors="ignore"))
+    except Exception:
+        return out
+    for ev in root.findall("event"):
+        def g(tag):
+            n = ev.find(tag)
+            return (n.text or "").strip() if n is not None else ""
+        country = g("country")
+        if country not in ("USD", "CNY"):
+            continue
+        try:
+            mm, dd, yy = g("date").split("-")
+            date = "%04d-%02d-%02d" % (int(yy), int(mm), int(dd))
+        except Exception:
+            continue
+        out.append({
+            "date": date, "time": g("time"), "country": country,
+            "title": g("title"), "impact": g("impact"),
+            "forecast": _ffnum(g("forecast")), "previous": _ffnum(g("previous")),
+        })
+    return out
 
 
 _SRC = {"ind": {}, "cn": {}}
@@ -499,11 +542,16 @@ def main(ind=None, cn=None):
         })
 
     out.sort(key=lambda x: (x["date"], -x["star"], x["time"]))
+    ff = fetch_forexfactory()
     payload = {
         "updated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "window": {"start": start, "end": end, "days": DAYS_AHEAD + 1},
         "n": len(out),
         "events": out,
+        # 海外周历（预测 / 前值），供前端填入「预测」列与回填公布值
+        "ff": {"updated": datetime.now().strftime("%Y-%m-%d %H:%M"),
+               "n": len(ff), "events": ff,
+               "source": "ForexFactory 公开周历 XML (nfs.faireconomy.media)"},
     }
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     with open(CACHE, "w", encoding="utf-8") as fh:

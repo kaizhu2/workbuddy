@@ -2883,18 +2883,22 @@
     pts.forEach((p) => { if (p[0] <= ymd && isNum(p[1])) v = p[1]; });
     return v;
   }
+  function valAt(pts, y, m) {
+    const v = mVal(pts, y, m);
+    return isNum(v) ? v : lastLEQ(pts, y + '-' + p2c(m) + '-01');
+  }
   function yoyAt(pts, y, m) {
-    const a = mVal(pts, y, m), b = mVal(pts, y - 1, m);
+    const a = valAt(pts, y, m), b = valAt(pts, y - 1, m);
     return (isNum(a) && b) ? (a / b - 1) * 100 : null;
   }
   function momAt(pts, y, m) {
     const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
-    const a = mVal(pts, y, m), b = mVal(pts, py, pm);
+    const a = valAt(pts, y, m), b = valAt(pts, py, pm);
     return (isNum(a) && b) ? (a / b - 1) * 100 : null;
   }
   function diffAt(pts, y, m) {
     const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
-    const a = mVal(pts, y, m), b = mVal(pts, py, pm);
+    const a = valAt(pts, y, m), b = valAt(pts, py, pm);
     return (isNum(a) && b) ? a - b : null;
   }
   // 事件公布值/前值：cur=数据期值, prev=上期值
@@ -2908,6 +2912,8 @@
       if (title.indexOf('CPI同比') >= 0) return [mVal(sPts('CN_CPI_YOY', 'cn'), dmy, dm), mVal(sPts('CN_CPI_YOY', 'cn'), pmy, pm), mVal(sPts('CN_CPI_MOM', 'cn'), dmy, dm), '%'];
       if (title.indexOf('PPI同比') >= 0) return [mVal(sPts('CN_PPI_YOY', 'cn'), dmy, dm), mVal(sPts('CN_PPI_YOY', 'cn'), pmy, pm)];
       if (title.indexOf('M2同比') >= 0) { const a = mVal(sPts('CN_M2_YOY', 'cn'), dmy, dm), b = mVal(sPts('CN_M2_YOY', 'cn'), pmy, pm); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
+      if (title.indexOf('社会融资') >= 0 || title.indexOf('社融') >= 0) { const a = mVal(sPts('CN_SRF', 'cn'), dmy, dm), b = mVal(sPts('CN_SRF', 'cn'), pmy, pm); return [a, b, null, '亿元']; }
+      if (title.indexOf('新增人民币贷款') >= 0) { const a = mVal(sPts('CN_LOAN', 'cn'), dmy, dm), b = mVal(sPts('CN_LOAN', 'cn'), pmy, pm); return [a, b, null, '亿元']; }
       if (title.indexOf('工业增加值') >= 0) { const a = mVal(sPts('CN_IP_YOY', 'cn'), dmy, dm), b = mVal(sPts('CN_IP_YOY', 'cn'), pmy, pm); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
       if (title.indexOf('社会消费品') >= 0) { const a = mVal(sPts('CN_RETAIL_YOY', 'cn'), dmy, dm), b = mVal(sPts('CN_RETAIL_YOY', 'cn'), pmy, pm); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp']; }
       if (title.indexOf('GDP') >= 0) {
@@ -2934,9 +2940,81 @@
     if (title.indexOf('核心PCE') >= 0) return [rv2(yoyAt(sPts('PCEPILFE'), dmy, dm)), rv2(yoyAt(sPts('PCEPILFE'), pmy, pm)), rv2(momAt(sPts('PCEPILFE'), dmy, dm)), '%'];
     if (title.indexOf('PCE物价') >= 0) return [rv2(yoyAt(sPts('PCEPI'), dmy, dm)), rv2(yoyAt(sPts('PCEPI'), pmy, pm)), rv2(momAt(sPts('PCEPI'), dmy, dm)), '%'];
     if (title.indexOf('零售') >= 0) { const a = rv2(momAt(sPts('RSAFS'), dmy, dm)), b = rv2(momAt(sPts('RSAFS'), pmy, pm)); return [a, b, a, '%', rv2(yoyAt(sPts('RSAFS'), dmy, dm))]; }
-    if (title.indexOf('密歇根') >= 0) { const a = mVal(sPts('UMCSENT'), Y, M), b = mVal(sPts('UMCSENT'), M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp', rv2(yoyAt(sPts('UMCSENT'), Y, M))]; }
-    return [null, null, null, null];  // ISM/JOLTS/EIA/FOMC 无对应序列
-  }
+      if (title.indexOf('密歇根') >= 0) { const a = valAt(sPts('UMCSENT'), dmy, dm), b = valAt(sPts('UMCSENT'), pmy, pm); return [a, b, isNum(a) && isNum(b) ? a - b : null, 'pp', rv2(yoyAt(sPts('UMCSENT'), dmy, dm))]; }
+      if (title.indexOf('EIA商业原油库存') >= 0) {
+        const p = sPts('EIA_WSTK_CHG');
+        const c = lastLEQ(p, ymdLocal(new Date(rel.getTime() - 864e5))), f = lastLEQ(p, ymdLocal(new Date(rel.getTime() - 8 * 864e5)));
+        return [c, f, isNum(c) && isNum(f) ? rv2(c - f) : null, '万'];
+      }
+      if (title.indexOf('JOLTS') >= 0 || title.indexOf('职位空缺') >= 0) {
+        const p = sPts('JTSJOL'), cv = (v) => (isNum(v) ? rv2(v / 10) : null);  // 千人 → 万人
+        const a = cv(valAt(p, dmy, dm)), b = cv(valAt(p, pmy, pm));
+        return [a, b, isNum(a) && isNum(b) ? rv2(a - b) : null, '万'];
+      }
+      if (title.indexOf('ISM') >= 0) {
+        // 免费公开序列无 ISM 官方 PMI，用联储区域制造业景气指数作代理
+        const p = sPts(title.indexOf('服务') >= 0 ? 'GACDISA066MSFRBNY' : 'GACDFSA066MSFRBPHI');
+        const a = valAt(p, dmy, dm), b = valAt(p, pmy, pm);
+        return [a, b, isNum(a) && isNum(b) ? rv2(a - b) : null, 'pp'];
+      }
+      if (title.indexOf('FOMC利率决议') >= 0) {
+        const p = sPts('DFEDTARU'), key = ymdLocal(rel);
+        const v = lastLEQ(p, key);
+        let prev = null;
+        p.forEach((pt) => { if (pt[0] <= key && isNum(pt[1]) && (!isNum(v) || Math.abs(pt[1] - v) > .01)) prev = pt[1]; });
+        return [v, prev, isNum(v) && isNum(prev) ? rv2(v - prev) : null, 'pp'];
+      }
+      return [null, null, null, null];  // SEP / 纪要 / 财新PMI / 出口：无免费公开数值序列
+    }
+
+    /* 海外周历（ForexFactory）预测值回填：中文事件 ↔ 英文事件标题 */
+    const FF_RULES = [
+      [/核心CPI.*同比|核心CPI年率/, /Core CPI y\/y/i, false],
+      [/核心CPI.*环比|核心CPI月率/, /Core CPI m\/m/i, false],
+      [/CPI.*同比|CPI年率/, /(?<!Core )\bCPI y\/y\b/i, false, /克里夫兰|纽约联储|芝加哥联储/],
+      [/CPI.*环比|CPI月率/, /(?<!Core )\bCPI m\/m\b/i, false, /克里夫兰|纽约联储|芝加哥联储/],
+      [/联邦基金利率|利率目标/, /Federal Funds Rate/i, false],
+      [/FOMC利率决议/, /FOMC Statement/i, false],
+      [/非农就业/, /Nonfarm Payrolls/i, false],
+      [/失业率/, /Unemployment Rate/i, false],
+      [/初请失业金/, /Initial Jobless Claims/i, false],
+      [/ISM制造业/, /ISM Manufacturing PMI/i, false],
+      [/ISM服务业/, /ISM Services PMI/i, false],
+      [/JOLTS|职位空缺/, /JOLTS Job Openings/i, false],
+      [/零售销售环比/, /Retail Sales m\/m/i, false],
+      [/密歇根.*信心/, /Michigan Consumer Sentiment/i, false],
+      [/核心PCE/, /Core PCE Price Index y\/y/i, false],
+      [/PCE物价同比/, /PCE Price Index y\/y/i, false],
+      [/PPI.*同比|PPI年率/, /(?:Producer Price Index )?PPI y\/y/i, false],
+      [/中国.*官方制造业PMI/, /Official Manufacturing PMI/i, true],
+      [/中国.*CPI同比/, /(?<!Core )\bCPI y\/y\b/i, true],
+      [/中国.*M2同比/, /M2 Money Supply/i, true],
+    ];
+    function applyFF(evs, ff) {
+      const list = (ff && ff.events) || [];
+      if (!list.length) return 0;
+      let n = 0;
+      evs.forEach((e) => {
+        if (isNum(e.fcst)) return;
+        const country = e.region === '中国' ? 'CNY' : 'USD';
+        const near = list.filter((f) => f.country === country &&
+          Math.abs((Date.parse(f.date) - Date.parse(e.date)) / 864e5) <= 2);
+        if (!near.length) return;
+        for (const r of FF_RULES) {
+          if ((!!r[2]) !== (country === 'CNY')) continue;
+          if (r[3] && r[3].test(e.title || '')) continue;
+          if (!r[0].test(e.title || '')) continue;
+          const hit = near.find((f) => r[1].test(f.title || '') && isNum(f.forecast));
+          if (!hit) continue;
+          e.fcst = hit.forecast;
+          if (!isNum(e.former) && isNum(hit.previous)) e.former = hit.previous;
+          e.note = ((e.note || '') + ' · 预测来自 ForexFactory 海外周历').trim();
+          n++;
+          break;
+        }
+      });
+      return n;
+    }
 
   function ruledCal(startS, endS, withPub) {
     const out = [];
@@ -2965,8 +3043,9 @@
           if (!calValid(y, m, th)) break;
           if (new Date(y, m - 1, th).getDay() === 3) {  // 周三 EIA
             const rel = th + (usHoliday(y, m, th) ? 1 : 0);
-            add(etToBj(y, m, rel, 10, 30), '美国', 2, '美国EIA商业原油库存周变化(万桶)',
-              '周度例行 · 每周三 10:30 美东', ['库存周变化|EIA商业原油库存']);
+            const dt = etToBj(y, m, rel, 10, 30);
+            add(dt, '美国', 2, '美国EIA商业原油库存周变化(万桶)',
+              '周度例行 · 每周三 10:30 美东 · EIA 官网历史表', ['库存周变化|EIA商业原油库存'], calVals('美国EIA商业原油库存周变化(万桶)', dt));
           } else if (new Date(y, m - 1, th).getDay() === 4) {  // 周四初请
             const rel = th + (usHoliday(y, m, th) ? 1 : 0);
             add(etToBj(y, m, rel, 8, 30), '美国', 2, '美国初请失业金人数(万人)',
@@ -2991,9 +3070,11 @@
           add(pce, '美国', 3, '美国' + dm + '月PCE物价同比(%)', '预计日期 · 月末个人收支报告', ['PCE物价'], calVals('美国11月PCE物价同比(%)', pce));
           add(pce, '美国', 2, '美国' + dm + '月核心PCE物价同比(%)', '预计日期 · 美联储通胀锚', ['核心PCE'], calVals('美国11月核心PCE物价同比(%)', pce));
           const d1 = nthBday(y, m, 1, true), d3 = nthBday(y, m, 3, true);
-          add(new Date(d1.getFullYear(), d1.getMonth(), d1.getDate(), 22, 0), '美国', 2, '美国' + dm + '月ISM制造业PMI', '第 1 个工作日 10:00 美东', ['ISM']);
-          add(new Date(d3.getFullYear(), d3.getMonth(), d3.getDate(), 22, 0), '美国', 2, '美国' + dm + '月ISM服务业PMI', '第 3 个工作日 10:00 美东', ['ISM']);
-          add(new Date(d1.getFullYear(), d1.getMonth(), d1.getDate(), 22, 0), '美国', 2, '美国' + dm + '月JOLTS职位空缺(万人)', '预计日期 · 领先非农 1-2 个月', ['JOLTS|职位空缺']);
+          const tMfg = new Date(d1.getFullYear(), d1.getMonth(), d1.getDate(), 22, 0);
+          const tSvc = new Date(d3.getFullYear(), d3.getMonth(), d3.getDate(), 22, 0);
+          add(tMfg, '美国', 2, '美国' + dm + '月ISM制造业PMI', '第 1 个工作日 10:00 美东 · 联储区域景气代理', ['ISM'], calVals('美国ISM制造业PMI', tMfg));
+          add(tSvc, '美国', 2, '美国' + dm + '月ISM服务业PMI', '第 3 个工作日 10:00 美东 · 联储区域景气代理', ['ISM'], calVals('美国ISM服务业PMI', tSvc));
+          add(tMfg, '美国', 2, '美国' + dm + '月JOLTS职位空缺(万人)', '预计日期 · 领先非农 1-2 个月', ['JOLTS|职位空缺'], calVals('美国JOLTS职位空缺(万人)', tMfg));
           add(etToBj(y, m, firstWD(y, m, 5) + 7, 10, 0), '美国', 2, '美国' + m + '月密歇根大学消费者信心初值', '第 2 个周五 10:00 美东', ['密歇根'], calVals('美国12月密歇根大学消费者信心初值', new Date(y, m - 1, firstWD(y, m, 5) + 7, 22, 0)));
         })();
         if (m === 1 || m === 4 || m === 7 || m === 10) {
@@ -3013,16 +3094,19 @@
         add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 3, '中国' + m + '月官方制造业PMI', '每月最后一个工作日 9:30 · 统计局', ['制造业PMI'], calVals('中国12月官方制造业PMI', new Date(y, m - 1, 1, 9, 30)));
         add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 2, '中国' + m + '月非制造业PMI', '与制造业 PMI 同场', ['非制造业PMI'], calVals('中国12月非制造业PMI', new Date(y, m - 1, 1, 9, 30)));
         const nb = nextBday(y, m, 1, false, true);
-        add(new Date(nb.getFullYear(), nb.getMonth(), nb.getDate(), 9, 45), '中国', 2, '中国' + m + '月财新制造业PMI', '第 1 个工作日 9:45 · 财新/标普', ['财新']);
+        const dCx = new Date(nb.getFullYear(), nb.getMonth(), nb.getDate(), 9, 45);
+        add(dCx, '中国', 2, '中国' + m + '月财新制造业PMI', '第 1 个工作日 9:45 · 财新/标普', ['财新'], calVals('中国财新制造业PMI', dCx));
         const t7 = nextBday(y, m, 7, false, true);
-        add(new Date(t7.getFullYear(), t7.getMonth(), t7.getDate(), 10, 0), '中国', 2, '中国' + dm + '月出口金额同比(%)', '预计日期 · 海关总署', ['出口|进口|贸易']);
+        const dExp = new Date(t7.getFullYear(), t7.getMonth(), t7.getDate(), 10, 0);
+        add(dExp, '中国', 2, '中国' + dm + '月出口金额同比(%)', '预计日期 · 海关总署', ['出口|进口|贸易'], calVals('中国出口金额同比(%)', dExp));
         const t9 = nextBday(y, m, 9, false, true);
         add(new Date(t9.getFullYear(), t9.getMonth(), t9.getDate(), 9, 30), '中国', 3, '中国' + dm + '月CPI同比(%)', '预计日期 · 统计局', ['CPI(同比|年率)'], calVals('中国11月CPI同比(%)', new Date(y, m - 1, 1, 9, 30)));
         add(new Date(t9.getFullYear(), t9.getMonth(), t9.getDate(), 9, 30), '中国', 3, '中国' + dm + '月PPI同比(%)', '与 CPI 同场发布', ['PPI(同比|年率)'], calVals('中国11月PPI同比(%)', new Date(y, m - 1, 1, 9, 30)));
         const t11 = nextBday(y, m, 11, false, true);
-        add(new Date(t11.getFullYear(), t11.getMonth(), t11.getDate(), 10, 0), '中国', 3, '中国' + dm + '月社会融资规模增量(亿元)', '预计日期 · 央行金融统计数据，实际发布不定时', ['社会融资|社融']);
-        add(new Date(t11.getFullYear(), t11.getMonth(), t11.getDate(), 10, 0), '中国', 2, '中国' + dm + '月M2同比(%)', '与社融同场', ['M2'], calVals('中国11月M2同比(%)', new Date(y, m - 1, 1, 10, 0)));
-        add(new Date(t11.getFullYear(), t11.getMonth(), t11.getDate(), 10, 0), '中国', 2, '中国' + dm + '月新增人民币贷款(亿元)', '与社融同场', ['贷款']);
+        const dSrf = new Date(t11.getFullYear(), t11.getMonth(), t11.getDate(), 10, 0);
+        add(dSrf, '中国', 3, '中国' + dm + '月社会融资规模增量(亿元)', '预计日期 · 央行金融统计数据，实际发布不定时', ['社会融资|社融'], calVals('中国社会融资规模增量(亿元)', dSrf));
+        add(dSrf, '中国', 2, '中国' + dm + '月M2同比(%)', '与社融同场', ['M2'], calVals('中国11月M2同比(%)', dSrf));
+        add(dSrf, '中国', 2, '中国' + dm + '月新增人民币贷款(亿元)', '与社融同场', ['贷款'], calVals('中国新增人民币贷款(亿元)', dSrf));
         const t15 = nextBday(y, m, 15, false, true);
         add(new Date(t15.getFullYear(), t15.getMonth(), t15.getDate(), 10, 0), '中国', 2, '中国' + dm + '月工业增加值同比(%)', '预计日期 · 统计局经济运行数据', ['工业增加值'], calVals('中国11月工业增加值同比(%)', new Date(y, m - 1, 1, 10, 0)));
         add(new Date(t15.getFullYear(), t15.getMonth(), t15.getDate(), 10, 0), '中国', 2, '中国' + dm + '月社会消费品零售同比(%)', '与工业增加值同场', ['社会消费品|社零'], calVals('中国11月社会消费品零售同比(%)', new Date(y, m - 1, 1, 10, 0)));
@@ -3037,9 +3121,13 @@
     }
     // FOMC 决议 / SEP / 纪要（官方固定日程）
     [['2026-01-28', 0], ['2026-03-18', 1], ['2026-04-29', 0], ['2026-06-17', 1],
-     ['2026-07-29', 0], ['2026-09-16', 1], ['2026-10-28', 0], ['2026-12-09', 1]].forEach((it) => {
+     ['2026-07-29', 0], ['2026-09-16', 1], ['2026-10-28', 0], ['2026-12-09', 1],
+     // 2027 日程来自美联储官网 fomccalendars.htm（暂定，以会议确认公告为准）
+     ['2027-01-27', 0], ['2027-03-17', 1], ['2027-04-28', 0], ['2027-06-09', 1],
+     ['2027-07-28', 0], ['2027-09-15', 1], ['2027-10-27', 0]].forEach((it) => {
       const p = it[0].split('-').map(Number);
-      add(etToBj(p[0], p[1], p[2], 14, 0), '美国', 3, '美国FOMC利率决议', '官方日程 · 声明 14:00 美东（北京次日凌晨）', ['FOMC|联邦基金利率']);
+      const dtF = etToBj(p[0], p[1], p[2], 14, 0);
+      add(dtF, '美国', 3, '美国FOMC利率决议', '官方日程 · 声明 14:00 美东（北京次日凌晨）', ['FOMC|联邦基金利率'], calVals('美国FOMC利率决议', dtF));
       if (it[1]) add(etToBj(p[0], p[1], p[2], 14, 0), '美国', 2, '美国FOMC经济预测摘要(SEP)', '与决议同场（季度会议发布点阵图）', ['SEP|预测摘要']);
       let mins = new Date(p[0], p[1] - 1, p[2]); mins.setDate(mins.getDate() + 21);
       while (mins.getDay() !== 3) mins.setDate(mins.getDate() + 1);
@@ -3066,10 +3154,13 @@
     const past = ruledCal(pastS, pastE, true)
       .filter((e) => e.star >= 2)
       .sort((a, b) => b.date.localeCompare(a.date) || b.star - a.star);
+    // 海外周历（ForexFactory）预测 / 前值回填：快照 fcst 缺失时填入一致预期
+    const ffN = applyFF(evs, cal.ff) + applyFF(past, cal.ff);
     CAL.win = { start: winS, end: winE };
 
     $('#calStats').innerHTML = calStats({ events: evs, window: CAL.win, updated: cal.updated });
-    $('#calMeta').textContent = '快照 ' + (cal.updated || '—') + ' · 未来 ' + evs.length + ' 个 · 回顾 ' + past.length + ' 个（规则事件按今天实时推算）';
+    $('#calMeta').textContent = '快照 ' + (cal.updated || '—') + ' · 未来 ' + evs.length + ' 个 · 回顾 ' + past.length +
+      ' 个 · 海外预测回填 ' + ffN + ' 个（规则事件按今天实时推算）';
 
     let list = evs.filter((e) => CAL.region === 'all' || e.region === CAL.region);
     if (CAL.sort === 'star') list = list.slice().sort((a, b) => (b.star - a.star) || a.date.localeCompare(b.date));
@@ -3107,12 +3198,15 @@
       '<td class="num">' + gfCell(e.mom) + '</td>' +
       '<td class="num">' + gfCell(e.yoy) + '</td>' +
       '<td class="mut" style="font-size:11.5px">' + (isNum(e.pub) ? '' :
-        (/调整|生效|检讨|再平衡/.test(e.title || '') ? '日程事件' : '序列未覆盖')) + '</td></tr>';
+        (/调整|生效|检讨|再平衡/.test(e.title || '') ? '日程事件' :
+          (/FOMC|SEP|纪要|会议|演讲/.test(e.title || '') ? '会议事件' :
+            (isNum(e.former) ? '仅前值 · 无公布序列' : '序列未覆盖')))) + '</td></tr>';
     $('#calPastTable').innerHTML = '<thead><tr><th>时间</th><th>地区</th><th>事件</th><th>重要</th>' +
       '<th class="num">上期</th><th class="num">公布</th><th class="num">环比</th><th class="num">同比</th><th>备注</th></tr></thead><tbody>' +
       (plist.length ? plist.map(prow).join('') : '<tr><td colspan="9" class="mut" style="padding:20px">暂无</td></tr>') +
       '</tbody>';
     renderIdxTable(today);
+    renderBell();
   }
 
   /* 分指数速查：每个指数一行，调整日 / 生效日 分列 */
@@ -3157,6 +3251,75 @@
     const ths = ['生效日', '倒计时', '指数', '地区', '调整(公布)日', '周期', '实施机制']
       .map((t) => '<th style="text-align:left">' + t + '</th>').join('');
     el.innerHTML = '<thead><tr>' + ths + '</tr></thead><tbody>' + trs.join('') + '</tbody>';
+  }
+
+  /* ---------- 页头提醒铃铛：未来一周重要日程 ---------- */
+  function bellEvents() {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const s = ymdLocal(today), e = ymdLocal(new Date(today.getTime() + 6 * 864e5));
+    const out = ruledCal(s, e, false).filter((x) => x.star >= 2).map((x) => ({
+      date: x.date, time: x.time, region: x.region, title: x.title, star: x.star,
+      note: x.note || '', kind: '宏观'
+    }));
+    const y0 = today.getFullYear();
+    [y0 - 1, y0, y0 + 1].forEach((y) => {
+      for (let m = 1; m <= 12; m++) idxReviewsOfMonth(y, m).forEach((r) => {
+        [[r.adj, r.tAdj, '调整日：公布调整名单'], [r.eff, r.tEff, '生效日：调整正式实施']].forEach((it) => {
+          const ds = ymdLocal(new Date(it[0][0], it[0][1] - 1, it[0][2]));
+          if (ds < s || ds > e) return;
+          out.push({ date: ds, time: p2c(it[1][0]) + ':' + p2c(it[1][1]), region: r.region,
+            title: r.idx + ' · ' + it[2], star: r.star, note: r.cycle, kind: '指数' });
+        });
+      });
+    });
+    out.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || b.star - a.star);
+    return out;
+  }
+
+  function renderBell() {
+    const dot = $('#mcBellDot'); if (!dot) return;
+    const evs = bellEvents();
+    CAL.bell = evs;
+    dot.textContent = evs.length > 99 ? '99+' : String(evs.length);
+    dot.style.display = evs.length ? 'block' : 'none';
+  }
+
+  function drawBell() {
+    const host = $('#mcPanel'); if (!host) return;
+    const evs = CAL.bell || bellEvents();
+    const t = ymdLocal(new Date());
+    const byDay = {};
+    evs.forEach((x) => { (byDay[x.date] = byDay[x.date] || []).push(x); });
+    const days = Object.keys(byDay).sort();
+    let html = '<h2>&#128276; 未来一周重要日程</h2>' +
+      '<p class="sub">未来 7 天中国 / 美国宏观数据，以及全球主要指数调整与生效时间。今日事件高亮，共 <b>' +
+      evs.length + '</b> 个重要事件。</p>';
+    if (!days.length) html += '<div class="mc-note">未来 7 天暂无重要日程。</div>';
+    days.forEach((d) => {
+      const isToday = d === t;
+      const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][new Date(d + 'T12:00:00').getDay()];
+      html += '<div class="mc-day' + (isToday ? ' today' : '') + '"><div class="hd">' +
+        esc(d.slice(5)) + ' ' + wd + (isToday ? ' · 今日' : '') + '</div>';
+      byDay[d].forEach((x) => {
+        html += '<div class="mc-ev' + (isToday ? ' today' : '') + '">' +
+          '<span class="tm">' + esc(x.time || '') + '</span>' +
+          '<span class="tt">' + regTag(x.region) + ' ' + esc(x.title) +
+          (x.note ? '<span class="sub2">' + esc(x.note) + '</span>' : '') + '</span>' +
+          '<span class="st">' + '★'.repeat(x.star) + '</span></div>';
+      });
+      html += '</div>';
+    });
+    html += '<div class="mc-note">指数日程按各指数公司公开检讨规则推算（富时 / MSCI 公告日记「预计」，以官方公告为准）。' +
+      '点日历页可查看全部事件与分指数速查表。</div>';
+    host.innerHTML = html;
+  }
+
+  function bindBell() {
+    const bell = $('#mcBell'), drawer = $('#mcDrawer');
+    if (!bell || !drawer) return;
+    bell.addEventListener('click', () => { drawBell(); drawer.classList.add('mask'); });
+    $('#mcMask').addEventListener('click', () => drawer.classList.remove('mask'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') drawer.classList.remove('mask'); });
   }
 
   function bindCalendar() {
@@ -3509,6 +3672,7 @@
   async function boot() {
     bindNav();
     bindCalendar();
+    bindBell();
     bindData();
     if (location.hash) go(location.hash.slice(1));
     $('#refresh').addEventListener('click', () => refresh(true));

@@ -24,6 +24,7 @@ import csv
 import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -110,6 +111,9 @@ SERIES = [
     ("DCOILWTICO", "WTI 原油", "WTI Crude", "美元/桶", 2, "D", "cmd", 1),
     ("PCOPPUSDM", "铜价", "Copper", "美元/吨", 0, "M", "cmd", 1),
     ("GASREGW", "美国汽油零售价", "US Regular Gas", "美元/加仑", 3, "W", "cmd", 1),
+    # ---- 海外补充：耐用品 / 贸易差额（日历回填用） ---------------------
+    ("DGORDER", "耐用品订单", "Durable Goods Orders", "百万美元", 0, "M", "gro", 1),
+    ("BOPGSTB", "美国贸易差额", "US Trade Balance", "百万美元", 0, "M", "gro", 1),
 ]
 
 FREQ_START = {"D": 620, "W": 1100, "M": 2400, "Q": 4000}
@@ -259,6 +263,44 @@ def value_on(pts, date):
 # ---------------------------------------------------------------------------
 # fetchers
 # ---------------------------------------------------------------------------
+def eia_crude_stocks():
+    """EIA 周度商业原油库存（不含 SPR）→ 周变化序列，单位万桶。
+    来源: https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=WCESTUS1&f=W
+    用于回填「美国EIA商业原油库存周变化(万桶)」事件的实际值。"""
+    url = "https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=WCESTUS1&f=W"
+    try:
+        from bs4 import BeautifulSoup
+        r = requests.get(url, timeout=25)
+        if r.status_code != 200:
+            return []
+        soup = BeautifulSoup(r.text, "html.parser")
+    except Exception:
+        return []
+    rows = []
+    for tr in soup.find_all("tr"):
+        tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+        if len(tds) < 3 or not re.match(r"^\d{4}-[A-Za-z]{3}$", tds[0]):
+            continue
+        try:
+            mon = datetime.strptime(tds[0][-3:], "%b").month
+        except Exception:
+            continue
+        for i in range(1, len(tds) - 1, 2):
+            try:
+                m, d = (x.strip() for x in tds[i].split("/"))
+                date = "%s-%02d-%02d" % (tds[0][:4], mon, int(d))
+                val = float(tds[i + 1].replace(",", ""))
+                if val > 0:
+                    rows.append([date, val])
+            except Exception:
+                continue
+    rows.sort()
+    out = []
+    for i in range(1, len(rows)):
+        out.append([rows[i][0], round((rows[i][1] - rows[i - 1][1]) / 10, 1)])
+    return out[-60:]
+
+
 def build_macro():
     ind = {}
     with ThreadPoolExecutor(max_workers=10) as ex:
@@ -281,6 +323,18 @@ def build_macro():
                 "chg": (round(last_v - prev_v, 6) if prev_v is not None else None),
                 "date": last_d, "pts": pts,
             }
+    # EIA 周度原油库存变化（FRED 已停止免费提供 WCESTUS1，改抓 EIA 官网历史表）
+    try:
+        eia = eia_crude_stocks()
+        if eia:
+            ind["EIA_WSTK_CHG"] = {
+                "id": "EIA_WSTK_CHG", "label": "EIA原油库存周变化", "en": "EIA Crude Stocks Chg",
+                "unit": "万桶", "dec": 1, "freq": "W", "group": "cmd",
+                "last": eia[-1][1], "prev": eia[-2][1], "chg": eia[-1][1] - eia[-2][1],
+                "date": eia[-1][0], "pts": eia,
+            }
+    except Exception:
+        pass
     return ind
 
 
@@ -655,7 +709,9 @@ def main():
                    "stock": len(stock.get("us") or {}) + len(stock.get("cn") or {}),
                    "hist": len(hist), "bt": len(mk["bt"])},
         "sources": [
-            "FRED (fred.stlouisfed.org) — 美国宏观",
+            "FRED (fred.stlouisfed.org) — 美国宏观（含耐用品订单 / 贸易差额）",
+            "EIA (eia.gov) — 周度商业原油库存变化（万桶）",
+            "ForexFactory (nfs.faireconomy.media) — 海外周历预测值 / 前值",
             "腾讯行情 (qt.gtimg.cn) — 指数 / 商品 / 个股实时报价",
             ("中国货币网 CFETS — 人民币中间价" if (cny or {}).get("src", "").startswith("CFETS")
              else "Frankfurter / ECB — 人民币参考汇率（CFETS 限流时兜底）"),
