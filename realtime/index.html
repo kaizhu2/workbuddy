@@ -156,7 +156,7 @@ td.tick-down{animation:tkD .65s ease-out;border-radius:3px}
 .board-bd{overflow-y:auto;min-height:0;flex:1 1 auto;padding:4px 6px 8px}
 .board-bd::-webkit-scrollbar{width:7px}
 .board-bd::-webkit-scrollbar-thumb{background:#dfe4ea;border-radius:4px}
-.li{display:flex;align-items:center;gap:9px;padding:5px 7px;border-radius:6px;border-bottom:1px dashed var(--line2);transition:.12s}
+.li{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:5px 7px;border-radius:6px;border-bottom:1px dashed var(--line2);transition:.12s}
 .li:last-child{border-bottom:none}
 .li:hover{background:var(--panel3)}
 .li .rk{width:17px;font-size:10.5px;font-weight:700;color:var(--ink4);text-align:center;flex:0 0 auto;font-variant-numeric:tabular-nums}
@@ -171,6 +171,19 @@ td.tick-down{animation:tkD .65s ease-out;border-radius:3px}
 .li .rt{flex:0 0 auto;text-align:right;font-variant-numeric:tabular-nums}
 .li .rt .big{font-size:12.5px;font-weight:700}
 .li .rt .sm{font-size:9.5px;color:var(--ink4)}
+/* 播报条目：点名称就地展开当日分时 + 分钟成交额 */
+.li-click{cursor:pointer;border-bottom:1px dashed transparent}
+.li-click:hover{color:var(--blue);border-bottom-color:var(--blue)}
+.li.open{background:var(--panel3)}
+.li.open .li-click{color:var(--purple);border-bottom-color:var(--purple)}
+.li .mini{display:none;flex:0 0 100%;margin:6px 0 1px 26px;padding:7px 8px;border:1px solid var(--line2);border-radius:7px;background:var(--panel)}
+.li.open .mini{display:block}
+.mini-hd{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--ink4);line-height:1.5}
+.mini-hd b{color:var(--ink)}
+.mini-hd .sp{margin-left:auto;font-variant-numeric:tabular-nums}
+.mini svg{display:block;width:100%;height:62px}
+.mini svg.bar{height:40px;margin-top:2px}
+.mini .ml{font-size:10px;color:var(--ink4);padding:7px 2px}
 .empty{text-align:center;color:var(--ink4);font-size:11.5px;padding:26px 12px;line-height:1.9}
 
 /* 底栏 */
@@ -315,7 +328,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
     <div class="kpi h"><div class="k">港股 涨 / 跌</div><div class="v" id="kH">0<small>/ 0</small></div></div>
     <div class="kpi hot"><div class="k">A股异动</div><div class="v c-long" id="kAn">0</div></div>
     <div class="kpi hot"><div class="k">港股异动</div><div class="v c-long" id="kHn">0</div></div>
-    <div class="kpi cold"><div class="k">5分钟放量榜</div><div class="v" id="kVol">0<small>只 &ge;2x</small></div></div>
+    <div class="kpi cold"><div class="k">量比放大榜</div><div class="v" id="kVol">0<small>只 &ge;2</small></div></div>
     <div class="kpi a"><div class="k">A股成交额</div><div class="v" id="kAa">0<small>亿</small></div></div>
     <div class="kpi h"><div class="k">港股成交额</div><div class="v" id="kHa">0<small>亿</small></div></div>
   </div>
@@ -327,12 +340,12 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
       <input id="q" placeholder="搜索代码 / 名称" autocomplete="off">
     </div>
     <div class="cfg">5分涨速阈值 <input id="cSpeed" type="number" step="0.1" value="1.5"> %</div>
-    <div class="cfg">5分放量阈值 <input id="cSurge" type="number" step="0.5" value="2"> x</div>
+    <div class="cfg">量比阈值 <input id="cSurge" type="number" step="0.5" value="2"> ×</div>
     <div class="cfg">刷新 <input id="cPoll" type="number" step="1" value="3"> 秒</div>
     <div class="legend">
       <span><i style="background:var(--long)"></i>急涨 / 涨停</span>
       <span><i style="background:var(--short)"></i>急跌 / 跌停</span>
-      <span><i style="background:var(--purple)"></i>5分钟放量</span>
+      <span><i style="background:var(--purple)"></i>量比放大</span>
     </div>
   </div>
 
@@ -353,7 +366,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
             <th data-k="price" data-m="a">现价<span class="ar">▼</span></th>
             <th data-k="changePct" data-m="a">涨跌幅<span class="ar">▼</span></th>
             <th data-k="speed5" data-m="a">5分涨速<span class="ar">▼</span></th>
-            <th data-k="surge5" data-m="a" title="最近5分钟成交量 ÷ 前5分钟成交量">5分放量<span class="ar">▼</span></th>
+            <th data-k="surge5" data-m="a" title="腾讯量比：当前每分钟均量 ÷ 过去5日每分钟均量">量比<span class="ar">▼</span></th>
             <th data-k="volRatio" data-m="a">量比<span class="ar">▼</span></th>
             <th data-k="vol" data-m="a">成交量<span class="ar">▼</span></th>
             <th data-k="amount" data-m="a">成交额<span class="ar">▼</span></th>
@@ -369,7 +382,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
           <div class="tabs" data-m="a">
             <button data-t="all" class="on">全部</button>
             <button data-t="price">急涨跌</button>
-            <button data-t="vol">5分放量榜</button>
+            <button data-t="vol">量比榜</button>
           </div>
         </div>
         <div class="board-bd" id="bdA"><div class="empty">等待信号…</div></div>
@@ -391,7 +404,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
             <th data-k="price" data-m="h">现价<span class="ar">▼</span></th>
             <th data-k="changePct" data-m="h">涨跌幅<span class="ar">▼</span></th>
             <th data-k="speed5" data-m="h">5分涨速<span class="ar">▼</span></th>
-            <th data-k="surge5" data-m="h" title="最近5分钟成交量 ÷ 前5分钟成交量">5分放量<span class="ar">▼</span></th>
+            <th data-k="surge5" data-m="h" title="腾讯量比：当前每分钟均量 ÷ 过去5日每分钟均量">量比<span class="ar">▼</span></th>
             <th data-k="volRatio" data-m="h">量比<span class="ar">▼</span></th>
             <th data-k="vol" data-m="h">成交量<span class="ar">▼</span></th>
             <th data-k="amount" data-m="h">成交额<span class="ar">▼</span></th>
@@ -406,7 +419,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
           <div class="tabs" data-m="h">
             <button data-t="all" class="on">全部</button>
             <button data-t="price">急涨跌</button>
-            <button data-t="vol">5分放量榜</button>
+            <button data-t="vol">量比榜</button>
           </div>
         </div>
         <div class="board-bd" id="bdH"><div class="empty">等待信号…</div></div>
@@ -421,7 +434,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
     <div>刷新 <b id="stPoll">3s</b></div>
     <div>更新 <b id="stTime">—</b></div>
     <button class="dg-btn" id="btnDg">数据源自检</button>
-    <div style="margin-left:auto">历史窗口 <b>10 分钟</b>（5分涨速 / 5分放量对比前5分钟）· 异动按 A股 / 港股分别播报</div>
+    <div style="margin-left:auto">放量取<b>交易所量比口径</b>（可与行情软件核对）· 5分涨速对比前5分钟 · 点播报中的股票名称看当日分时 · 异动按 A股 / 港股分别播报</div>
   </div>
 </div>
 </div>
@@ -495,6 +508,7 @@ const CFG = {
   speedTh: 1.5, surgeTh: 2.0, poll: 3,
   winMs: 5*60*1000, histMs: 10.5*60*1000, hlHold: 70000,
   pageSize: 100, maxA: 1200, maxH: 900, rotSize: 220, maxRows: 500,
+  feedMaxPerMin: 15,   // 全局异动播报频率上限（条/分钟），防刷屏
 };
 const STATE = {
   paused:false, filter:'all', favOnly:false,
@@ -506,6 +520,7 @@ const STATE = {
   alertA:false, alertH:false,
 };
 const DIAG = {a:[],h:[],note:[]};
+const MINI_HTML=new Map(), MINI_CACHE=new Map();  // 播报条目内嵌分时图缓存（key=mkt:code）
 
 /* 降级标的池：东财成分列表不可用时的最小可观测集合（仅核心标的，非全量） */
 const FALLBACK_A='600519,601318,600036,601899,600030,600276,601012,600887,600900,601398,601288,601857,600028,601088,601668,600050,601166,601211,600000,601229,600016,601939,600104,601766,600406,601390,600309,601888,601225,600438,601138,600703,603259,600570,600745,688981,688111,688256,688012,688036,688008,688187,300750,300059,300124,300760,300274,300308,300015,300014,300122,300142,300207,300450,300496,300661,300681,300782,300896,301269,300394,300003'.split(',');
@@ -575,7 +590,7 @@ function mkStock(code,name,mkt){
   return { code,name,mkt, price:0,prevClose:0,open:0,high:0,low:0, change:0,changePct:0,
     vol:0,amount:0,turnover:0,pe:0,volRatio:0,amplitude:0, limitUp:0,limitDown:0,
     mainNet:0,mainNetEst:true,
-    speed5:0,surge5:0,volSurge:1,surgeEst:false, hist:[], anom:[],anomType:'',
+    speed5:0,surge5:0,surgeCalc:0,volSurge:1,surgeEst:false, hist:[], anom:[],anomType:'',
     flashUntil:0,flashDir:'', seen:false, txTs:'' };
 }
 
@@ -655,7 +670,7 @@ function parseTxLine(line){
   const n=i=>{const v=parseFloat(f[i]); return isNaN(v)?0:v;};
   return { code, name:f[1]||'', price:n(3), prevClose:n(4), open:n(5),
     change:n(31), changePct:n(32), high:n(33), low:n(34), vol:n(36), amount:n(37),
-    turnover:n(38), pe:n(39), outer:n(7), inner:n(8), volRatio:n(50), amplitude:n(43), ts:f[30]||'' };
+    turnover:n(38), pe:n(39), outer:n(7), inner:n(8), volRatio:(/^\d{5}$/.test(code)?n(50):n(49)), amplitude:n(43), ts:f[30]||'' };
 }
 async function fetchTxQuotes(stocks){
   const out=new Map();
@@ -764,11 +779,29 @@ async function refreshMarket(mkt){
 }
 
 /* ---------------- 异动检测 ---------------- */
+/* ---------------- 异动检测 ----------------
+   放量口径（修复说明）：
+   · 主信号用腾讯量比：当前每分钟均量 ÷ 过去5日每分钟均量（交易所口径），
+     天然归一化市值/基数/时段差异，且能在行情软件核对 —— 解决"提示放量但人工看不出"。
+   · 自算5分加速降级为辅助：两窗口各需覆盖≥3分钟、≥6采样点、基期量达当日正常均量下限，
+     杜绝冷门股低基数、短样本脉冲造成的虚高误报。
+   · 午休与开盘前10分钟不触发放量，避免时段错配与集合竞价脉冲刷屏。 */
+function marketMinute(now){ const d=new Date(now); return d.getHours()*60+d.getMinutes(); }
+function volSessionOK(now,mkt){
+  const m=marketMinute(now);
+  const o=mkt==='h'?[570,720,780,960]:[570,690,780,900]; // 港股9:30-12:00/13:00-16:00；A股9:30-11:30/13:00-15:00
+  if(m<o[0]||m>o[3]) return false;
+  if(m>=o[1]&&m<o[2]) return false;   // 午休
+  if(m<o[0]+10) return false;          // 开盘前10分钟静默
+  return true;
+}
 function detect(st){
   const now=Date.now(); const t5=now-CFG.winMs, t10=now-CFG.histMs;
   const win=st.hist.filter(x=>x.t>=t5);
   const prev=st.hist.filter(x=>x.t>=t10&&x.t<t5);
   const reasons=[]; let type='';
+
+  // ---- 价格异动：5分涨速 ----
   st.speed5=0;
   if(win.length>=2){
     const a=win[0],b=win[win.length-1]; const span=b.t-a.t;
@@ -780,23 +813,39 @@ function detect(st){
       else if(pct<=-CFG.speedTh){ reasons.push({k:'sd',cls:'down',t:`5分急跌 <b>${pct.toFixed(2)}%</b>`}); type='down'; }
     }
   }
-  st.surge5=0; st.volSurge=1; st.surgeEst=false;
-  const rate=pts=>{ if(pts.length<2) return 0;
-    const dv=pts[pts.length-1].v-pts[0].v; const mins=(pts[pts.length-1].t-pts[0].t)/60000;
-    if(mins<=0||dv<0) return 0; return dv/mins; };
-  if(win.length>=2&&prev.length>=2){
-    const rc=rate(win),rp=rate(prev);
-    if(rp>=1&&rc>=0){ st.surge5=rc/rp; st.volSurge=st.surge5; }
+
+  // ---- 放量：腾讯量比为主，5分加速为辅 ----
+  st.surge5=st.volRatio>0?st.volRatio:0;   // 展示值 = 交易所量比（可与行情软件核对）
+  st.surgeCalc=0;
+  const MIN_SPAN=3, MIN_PTS=6;
+  const rate=pts=>{
+    if(pts.length<2) return 0;
+    const span=(pts[pts.length-1].t-pts[0].t)/60000;
+    if(span<MIN_SPAN) return 0;
+    const dv=pts[pts.length-1].v-pts[0].v;
+    if(dv<0) return 0;                    // 累计量回退(换日/接口重置)视为无效
+    return dv/span;
+  };
+  if(win.length>=MIN_PTS&&prev.length>=MIN_PTS){
+    const rc=rate(win), rp=rate(prev);
+    if(rc>0&&rp>0){
+      // 基期绝对量门槛：前5分钟每分钟量 ≥ 当日正常均量的 1/3
+      const tradedMin=Math.max(30,marketMinute(now)-570);
+      const floor=(st.vol/tradedMin)/3;
+      if(rp>=floor) st.surgeCalc=rc/rp;
+    }
   }
-  if(st.surge5<=0){
-    const t1=now-60000; const cur=st.hist.filter(x=>x.t>=t1); const old=st.hist.filter(x=>x.t<t1);
-    const rc=rate(cur),rp=rate(old);
-    if(rp>=1&&rc>=0&&old.length>=2){ st.surge5=rc/rp; st.volSurge=st.surge5; st.surgeEst=true; }
-  }
-  if(st.surge5>=CFG.surgeTh){
-    reasons.push({k:'vl',cls:'vol',t:`5分放量 <b>${st.surge5.toFixed(2)}×</b>${st.surgeEst?'<span style="opacity:.65;font-size:.9em"> (估)</span>':''}`});
+  const volHit = st.surge5>=CFG.surgeTh
+              || (st.surgeCalc>=CFG.surgeTh && st.surge5>=Math.max(1.2,CFG.surgeTh*0.6));
+  if(volSessionOK(now,st.mkt)&&volHit){
+    const desc=st.surge5>=CFG.surgeTh
+      ?`量比 <b>${st.surge5.toFixed(2)}×</b>`
+      :`5分加速 <b>${st.surgeCalc.toFixed(2)}×</b> · 量比 ${st.surge5.toFixed(2)}`;
+    reasons.push({k:'vl',cls:'vol',t:`放量 ${desc}`});
     if(!type) type='vol';
   }
+
+  // ---- 涨停/跌停 ----
   if(st.mkt==='a'&&st.prevClose>0){
     if(st.limitUp>0&&st.price>=st.limitUp-0.005) reasons.push({k:'lu',cls:'up',t:'<b>涨停</b>'});
     else if(st.limitDown>0&&st.price<=st.limitDown+0.005) reasons.push({k:'ld',cls:'down',t:'<b>跌停</b>'});
@@ -805,16 +854,25 @@ function detect(st){
   if(reasons.length){ st.flashUntil=now+CFG.hlHold; st.flashDir=type==='down'?'down':(type==='up'?'up':''); pushEvents(st,reasons); }
 }
 const pushed=new Map();
+const COOLDOWN={vl:300000,su:180000,sd:180000,lu:300000,ld:300000}; // 放量/涨跌停5分钟，急涨跌3分钟
+const PRIORITY={lu:3,ld:3,su:2,sd:2,vl:1};
 function pushEvents(st,reasons){
   const now=Date.now();
-  for(const r of reasons){
+  const recent=[...STATE.evA,...STATE.evH].filter(x=>now-x.t.getTime()<60000).length;
+  let budget=Math.max(0,(CFG.feedMaxPerMin||15)-recent);
+  if(budget<=0) return;
+  // 同一股票同一轮只播最高优先级一条：涨停/跌停 > 急涨/急跌 > 放量
+  const sorted=[...reasons].sort((a,b)=>(PRIORITY[b.k]||0)-(PRIORITY[a.k]||0));
+  for(const r of sorted){
     const key=st.mkt+st.code+'|'+r.k;
-    if(now-(pushed.get(key)||0)<120000) continue;
-    pushed.set(key,now);
+    const cd=COOLDOWN[r.k]||180000;
+    if(now-(pushed.get(key)||0)<cd) continue;
+    pushed.set(key,now); budget--;
     const item={st,r,t:new Date()};
     if(st.mkt==='a'){ STATE.nA++; STATE.evA.unshift(item); if(STATE.evA.length>80) STATE.evA.pop(); }
     else { STATE.nH++; STATE.evH.unshift(item); if(STATE.evH.length>80) STATE.evH.pop(); }
     alertOnEvent(st,r);
+    break;
   }
 }
 function finish(st){
@@ -921,19 +979,23 @@ function renderBoard(mkt){
   const store=isA?STATE.A:STATE.H; const flag=isA?'<span class="flag a">A</span>':'<span class="flag h">HK</span>';
   if(tab==='vol'){
     const list=[...store.values()].filter(s=>s.surge5>=1.2).sort((a,b)=>b.surge5-a.surge5).slice(0,18);
-    if(!list.length){ box.innerHTML='<div class="empty">暂无放量信号<br><span style="font-size:10.5px">阈值 ≥1.2x 显示</span></div>'; return; }
-    box.innerHTML=list.map((st,i)=>`
-      <div class="li">
+    if(!list.length){ box.innerHTML='<div class="empty">暂无放量信号<br><span style="font-size:10.5px">量比 ≥1.2 显示</span></div>'; return; }
+    box.innerHTML=list.map((st,i)=>{
+      const mk=st.mkt+':'+st.code, mo=MINI_HTML.has(mk);
+      return `
+      <div class="li${mo?' open':''}">
         <div class="rk ${i<3?'top':''}">${i+1}</div>
         <div class="mid">
-          <div class="r1">${st.name}${flag}<span class="cd num">${st.mkt==='a'?st.code:'HK'+st.code}</span></div>
+          <div class="r1"><span class="li-click" data-code="${st.code}" data-mkt="${st.mkt}" title="点击展开当日分时与成交额">${st.name}</span>${flag}<span class="cd num">${st.mkt==='a'?st.code:'HK'+st.code}</span></div>
           <div class="r2">现价 <b class="num ${cl(st.changePct)}">${f2(st.price)}</b> · ${sg(st.changePct)}% · 量比 ${f2(st.volRatio)}</div>
         </div>
         <div class="rt">
           <div class="big" style="color:${st.surge5>=5?'#8b2fb8':st.surge5>=3?'var(--purple)':'var(--gold)'}">${sgTxt(st.surge5)}</div>
-          <div class="sm">5分放量</div>
+          <div class="sm">量比</div>
         </div>
-      </div>`).join('');
+        <div class="mini">${mo?MINI_HTML.get(mk):'<div class="ml">点击股票名称展开当日分时图</div>'}</div>
+      </div>`;
+    }).join('');
     return;
   }
   const feed=isA?STATE.evA:STATE.evH;
@@ -942,15 +1004,17 @@ function renderBoard(mkt){
   box.innerHTML=list.slice(0,20).map((f,i)=>{
     const st=f.st;
     const val=f.r.k==='vl'
-      ? `<div class="big" style="color:var(--purple)">${sgTxt(st.surge5)}</div><div class="sm">放量</div>`
+      ? `<div class="big" style="color:var(--purple)">${sgTxt(st.surge5)}</div><div class="sm">量比</div>`
       : `<div class="big ${cl(st.changePct)}">${sg(st.changePct)}%</div><div class="sm">${f2(st.price)}</div>`;
-    return `<div class="li">
+    const mk=st.mkt+':'+st.code, mo=MINI_HTML.has(mk);
+    return `<div class="li${mo?' open':''}">
       <div class="rk ${i<3?'top':''}">${i+1}</div>
       <div class="mid">
-        <div class="r1">${st.name}${flag}<span class="cd num">${st.mkt==='a'?st.code:'HK'+st.code}</span></div>
+        <div class="r1"><span class="li-click" data-code="${st.code}" data-mkt="${st.mkt}" title="点击展开当日分时与成交额">${st.name}</span>${flag}<span class="cd num">${st.mkt==='a'?st.code:'HK'+st.code}</span></div>
         <div class="r2">${f.r.t} · <span class="num">${hms(f.t)}</span></div>
       </div>
       <div class="rt">${val}</div>
+      <div class="mini">${mo?MINI_HTML.get(mk):'<div class="ml">点击股票名称展开当日分时图</div>'}</div>
     </div>`;
   }).join('');
 }
@@ -1036,7 +1100,7 @@ function renderDrawerHead(){
   $('drChg').className='c num '+cl(drStock.changePct);
   const g=[['今开',f2(drStock.open)],['最高',f2(drStock.high)],['最低',f2(drStock.low)],['昨收',f2(drStock.prevClose)],
     ['成交量',fVol(drStock.vol)],['成交额',fAmt(drStock.amount)],['换手',f2(drStock.turnover)+'%'],['量比',f2(drStock.volRatio)],
-    ['5分涨速',sg(drStock.speed5)+'%'],['5分放量',sgTxt(drStock.surge5)],['振幅',f2(drStock.amplitude)+'%'],['PE',f2(drStock.pe)]];
+    ['5分涨速',sg(drStock.speed5)+'%'],['5分加速',sgTxt(drStock.surgeCalc)],['量比',f2(drStock.volRatio)],['振幅',f2(drStock.amplitude)+'%'],['PE',f2(drStock.pe)]];
   $('drGrid').innerHTML=g.map(x=>`<div class="cell"><div class="l">${x[0]}</div><div class="v num">${x[1]}</div></div>`).join('');
   const net=drStock.mainNet||0, est=drStock.mainNetEst;
   $('drFlowSrc').textContent=est?'内外盘估算口径':'东方财富资金流口径';
@@ -1106,6 +1170,66 @@ function drawKline(arr,base){
   svg.innerHTML=s;
 }
 
+/* ---------------- 播报区内嵌分时图（点名称展开） ---------------- */
+async function loadMiniChart(code,mkt,key,done){
+  let arr=MINI_CACHE.get(key);
+  if(!arr){
+    const tc=tcodeOf({code,mkt});
+    try{
+      const j=await jget('https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+tc+'&_='+Date.now(),8000);
+      const node=(((j.data||{})[tc]||{}).data||{});
+      // 每条: "0930 价 累计量 累计额" —— 累计额差分得每分钟成交额
+      arr=(node.data||[]).map(x=>{const q=x.split(' ');return {t:q[0]||'',p:+q[1],cv:+q[2],ca:+q[3]};}).filter(x=>x.p>0);
+      if(!arr.length) throw new Error('empty');
+      MINI_CACHE.set(key,arr);
+    }catch(e){ done('<div class="ml">分时数据暂不可用</div>'); return; }
+  }
+  const st=(mkt==='a'?STATE.A:STATE.H).get(code);
+  const base=(st&&st.prevClose>0)?st.prevClose:(arr[0].p||1);
+  drawMiniChart(arr,base,done);
+}
+function drawMiniChart(arr,base,done){
+  const W=600,H1=60,H2=40,P=4;
+  const dev=Math.max(...arr.map(x=>Math.abs(x.p-base)),base*0.006);
+  const hi=base+dev,lo=base-dev;
+  const y=v=>P+(hi-v)/(hi-lo)*(H1-2*P);
+  const line=arr.map((x,i)=>(i?'L':'M')+(P+i/(arr.length-1)*(W-2*P)).toFixed(1)+','+y(x.p).toFixed(1)).join('');
+  const yb=y(base).toFixed(1);
+  const mins=arr.map((x,i)=>i?Math.max(0,x.ca-(arr[i-1].ca||0)):x.ca);
+  const mx=Math.max(...mins,1), bw=(W-2*P)/arr.length;
+  const last=arr[arr.length-1].p;
+  const dark=document.documentElement.getAttribute('data-theme')==='dark';
+  const col=last>=base?(dark?'#e0534b':'#c8322b'):(dark?'#3fbc86':'#1f8a5f');
+  let bars='';
+  arr.forEach((x,i)=>{const h=Math.max(0.6,mins[i]/mx*(H2-2*P));
+    const up=x.p>=(i?arr[i-1].p:base);
+    bars+=`<rect x="${(P+i*bw).toFixed(1)}" y="${(H2-P-h).toFixed(1)}" width="${Math.max(0.8,bw*0.65).toFixed(1)}" height="${h.toFixed(1)}" fill="${col}" opacity="${up?0.9:0.5}"/>`;});
+  const chg=base>0?(last-base)/base*100:0;
+  done(`<div class="mini-hd"><b>${arr[0].t}</b> — <b>${arr[arr.length-1].t}</b><span class="sp">${arr.length} 分钟</span></div>
+    <svg viewBox="0 0 ${W} ${H1}" preserveAspectRatio="none"><line x1="${P}" y1="${yb}" x2="${W-P}" y2="${yb}" stroke="var(--line)" stroke-dasharray="3 3"/><path d="${line}" fill="none" stroke="${col}" stroke-width="1.3"/></svg>
+    <div class="mini-hd"><span>股价 · 昨收 ${f2(base)}</span><span class="sp num" style="color:${col}">${sg(chg)}%</span></div>
+    <svg class="bar" viewBox="0 0 ${W} ${H2}" preserveAspectRatio="none">${bars}</svg>
+    <div class="mini-hd"><span>分钟成交额</span><span class="sp">峰值 ${fAmt(mx)}</span></div>`);
+}
+
+// 展开的分时图随行情刷新（每30秒，避免每次tick都请求）
+let lastMiniRefresh=0;
+function refreshOpenMinis(){
+  if(!MINI_HTML.size) return;
+  const now=Date.now(); if(now-lastMiniRefresh<30000) return; lastMiniRefresh=now;
+  for(const key of [...MINI_HTML.keys()]){
+    const [code,mkt]=key.split(':');
+    MINI_CACHE.delete(key);
+    loadMiniChart(code,mkt,key,html=>{
+      MINI_HTML.set(key,html);
+      document.querySelectorAll('.li.open .mini').forEach(box=>{
+        const c=box.parentElement.querySelector('.li-click');
+        if(c&&c.dataset.mkt+':'+c.dataset.code===key) box.innerHTML=html;
+      });
+    });
+  }
+}
+
 /* ---------------- 回放浮层 ---------------- */
 function toggleReplay(force){
   const box=$('rpBox'); const show=force!==undefined?force:!box.classList.contains('show');
@@ -1135,7 +1259,7 @@ async function tick(){
   const t0=performance.now();
   try{ await Promise.all([refreshMarket('a'),refreshMarket('h')]); STATE.fails=0; }
   catch(e){ STATE.fails++; }
-  renderAll(); recordSnapshot();
+  renderAll(); recordSnapshot(); refreshOpenMinis();
   const ms=Math.round(performance.now()-t0);
   $('stTime').textContent=`${hms(new Date())} (${ms}ms)`;
   $('asof').textContent=hms(new Date());
@@ -1205,6 +1329,27 @@ $('cSurge').addEventListener('change',e=>{ const v=parseFloat(e.target.value); i
 $('cPoll').addEventListener('change',e=>{ const v=parseInt(e.target.value,10); if(v>=1&&v<=60){ CFG.poll=v; startPolling(); } else e.target.value=CFG.poll; });
 $('btnRefresh').addEventListener('click',()=>{ $('btnRefresh').textContent='抓取中…'; tick().then(()=>{ $('btnRefresh').textContent='↻ 刷新'; }); syncTeam(); });
 $('btnDg').addEventListener('click',()=>{ renderDiag(); $('dgBox').classList.toggle('show'); });
+
+// 异动播报：点股票名称就地展开当日分时 + 分钟成交额（缓存，避免每轮重建丢失）
+['bdA','bdH'].forEach(id=>$(id).addEventListener('click',e=>{
+  const nm=e.target.closest('.li-click'); if(!nm) return;
+  const li=nm.closest('.li'); const box=li.querySelector('.mini');
+  const key=nm.dataset.mkt+':'+nm.dataset.code;
+  if(li.classList.contains('open')){ li.classList.remove('open'); MINI_HTML.delete(key); }
+  else{
+    li.classList.add('open');
+    if(MINI_HTML.has(key)){ box.innerHTML=MINI_HTML.get(key); }
+    else{
+      box.innerHTML='<div class="ml">分时数据加载中…</div>';
+      loadMiniChart(nm.dataset.code,nm.dataset.mkt,key,html=>{
+        MINI_HTML.set(key,html);
+        const ob=document.querySelector('#'+id+' .li.open .mini');
+        const oc=ob&&ob.parentElement.querySelector('.li-click');
+        if(ob&&oc&&oc.dataset.code===nm.dataset.code) ob.innerHTML=html;
+      });
+    }
+  }
+}));
 
 // 星标 / 详情：事件委托
 document.querySelectorAll('#tbA,#tbH').forEach(tb=>{
