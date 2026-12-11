@@ -9,6 +9,12 @@
     if(n==null || isNaN(n)) return '—';
     return Number(n).toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d});
   }
+  /* 数值转换（供 ECharts data 用）：fx 带千分位，+fx(1670,0) 会因 "1,670" 变 NaN，
+     导致 ≥1000 的点断线。这里用 toFixed 后转 Number，永不产生千分位。 */
+  function fxNum(n, d){
+    if(n==null || isNaN(n)) return null;
+    return Number(Number(n).toFixed(d));
+  }
 
   /* ---------- 各类别的取数适配器 ----------
      新增类别时，在这里加一个函数：返回 { columns, rows, summary, count, range } */
@@ -699,7 +705,7 @@
       });
       var cols1 = [
         {key:'rank', label:'名次', align:'left', rowh:true},
-        {key:'model', label:'车型', align:'left'},
+        {key:'model', label:'车型', align:'left', type:'text'},
         {key:'v', label:latest.y+'-'+latest.m+' 零售', unit:'辆', digits:0},
         {key:'cal', label:'口径', align:'left', type:'text'}
       ];
@@ -714,7 +720,7 @@
       }) : [];
       var cols2 = [
         {key:'rank', label:'名次', align:'left', rowh:true},
-        {key:'model', label:'车型', align:'left'},
+        {key:'model', label:'车型', align:'left', type:'text'},
         {key:'v', label:nev ? (nev.y+'-'+nev.m+' 零售') : '零售', unit:'辆', digits:0},
         {key:'cum', label:'本年累计', unit:'辆', digits:0},
         {key:'mom', label:'环比', unit:'%', type:'pct', digits:1},
@@ -736,6 +742,80 @@
         ],
         count: rows1.length,
         range: '2025-01 → ' + latest.y + '-' + (latest.m<10?'0':'') + latest.m,
+        updated: D.meta.generated_at,
+        summary: summary
+      };
+    },
+
+    /* -------- 工信部备案新车：月度批次车型 -------- */
+    miitFiling: function(){
+      var D = window.MIIT_DATA;
+      if(!D || !D.batches || !D.batches.length) return null;
+      var bs = D.batches.slice().sort(function(a,b){ return a.batch - b.batch; });
+      var last = bs[bs.length-1];
+
+      /* 视图1：最新批次车型明细 */
+      var rows1 = last.models.map(function(m){
+        return {brand:m.brand, model:m.model, code:m.code, type:m.type,
+                range:m.range, battery:m.battery, power:m.power};
+      });
+      var cols1 = [
+        {key:'brand', label:'生产企业', align:'left', type:'text'},
+        {key:'model', label:'通用名称', align:'left', type:'text'},
+        {key:'code', label:'车辆型号', align:'left', type:'text'},
+        {key:'type', label:'车型类别', align:'left', type:'text'},
+        {key:'range', label:'续驶里程', unit:'km', digits:0},
+        {key:'battery', label:'电池能量', unit:'kWh', digits:1},
+        {key:'power', label:'动力', align:'left', type:'text'}
+      ];
+
+      /* 视图2：各批次车型数（纯电/插混） */
+      var rows2 = bs.map(function(b){
+        var ev = b.models.filter(function(m){ return m.power==='纯电'; }).length;
+        var ph = b.models.filter(function(m){ return m.power==='插混'; }).length;
+        var rng = b.models.map(function(m){ return m.range; }).filter(function(v){ return v!=null && v>=100; });
+        var avg = rng.length ? rng.reduce(function(a,c){return a+c;},0)/rng.length : null;
+        return {b:'第'+b.batch+'批', date:b.date, n:b.models.length, ev:ev, ph:ph,
+                avg:avg, top:(b.models[0]||{}).model};
+      }).reverse();
+      var cols2 = [
+        {key:'b', label:'批次', align:'left', rowh:true},
+        {key:'date', label:'发布日期', align:'left', type:'date'},
+        {key:'n', label:'备案车型', unit:'款', digits:0},
+        {key:'ev', label:'纯电', unit:'款', digits:0},
+        {key:'ph', label:'插混', unit:'款', digits:0},
+        {key:'avg', label:'平均续驶', unit:'km', digits:0},
+        {key:'top', label:'首个车型', align:'left', type:'text'}
+      ];
+
+      /* 视图3：品牌累计备案数（TOP） */
+      var brandCount = {};
+      bs.forEach(function(b){ b.models.forEach(function(m){
+        var nm = (m.brand||'').replace(/有限公司|股份|有限责任|集团|汽车|工业|科技|新能源/g,'').slice(0,12) || m.brand;
+        brandCount[nm] = (brandCount[nm]||0)+1;
+      }); });
+      var rows3 = Object.keys(brandCount).map(function(n){ return {brand:n, n:brandCount[n]}; })
+        .sort(function(a,b){ return b.n - a.n; }).slice(0,30);
+      var cols3 = [
+        {key:'brand', label:'企业（归一）', align:'left', type:'text'},
+        {key:'n', label:'累计备案车型', unit:'款', digits:0}
+      ];
+
+      var total = bs.reduce(function(a,b){ return a+b.models.length; },0);
+      var summary =
+          '<b>第'+last.batch+'批</b>（'+last.date+'）备案 <b>'+last.models.length+'</b> 款乘用车'
+        + '<span class="sep">|</span>覆盖 <b>'+bs.length+'</b> 批（'+bs[0].date+' → '+last.date+'）'
+        + '<span class="sep">|</span>累计 <b>'+total+'</b> 款次'
+        + '<span class="sep">|</span>口径 <b>减免购置税新能源车型目录（工信部）</b>';
+
+      return {
+        views: [
+          {label:'第'+last.batch+'批车型明细（'+rows1.length+'款）', columns:cols1, rows:rows1},
+          {label:'各批次车型数（'+bs.length+'批）', columns:cols2, rows:rows2},
+          {label:'企业累计备案 TOP30', columns:cols3, rows:rows3}
+        ],
+        count: rows1.length,
+        range: bs[0].date+' → '+last.date,
         updated: D.meta.generated_at,
         summary: summary
       };
@@ -2078,10 +2158,10 @@
           series: [
             {name:'燃油车（含普混）', type:'bar', stack:'t', barWidth:'55%',
               itemStyle:{color:'#ccd4de'}, emphasis:{focus:'series'},
-              data:S.ms.map(function(d){ return d.fuel == null ? null : +fx(d.fuel, 1); })},
+              data:S.ms.map(function(d){ return d.fuel == null ? null : fxNum(d.fuel, 1); })},
             {name:'新能源', type:'bar', stack:'t', barWidth:'55%',
               itemStyle:{color:'#3f6f8f'}, emphasis:{focus:'series'},
-              data:S.ms.map(function(d){ return d.nev == null ? null : +fx(d.nev, 1); })},
+              data:S.ms.map(function(d){ return d.nev == null ? null : fxNum(d.nev, 1); })},
             {name:'渗透率（右轴）', type:'line', yAxisIndex:1, symbol:'circle', symbolSize:5,
               lineStyle:{width:2, color:'#1f2a37'}, itemStyle:{color:'#1f2a37'},
               data:S.ms.map(function(d){ return d.pen; })}
@@ -2098,7 +2178,7 @@
           return {name:name, type:'line', symbol:'circle', symbolSize:5,
             lineStyle:{width:2, color:color}, itemStyle:{color:color},
             connectNulls:true, emphasis:{focus:'series'},
-            data:S.ms.map(function(d){ return d[key] == null ? null : +fx(d[key], 1); })};
+            data:S.ms.map(function(d){ return d[key] == null ? null : fxNum(d[key], 1); })};
         };
         return {
           animationDuration: 700,
@@ -2143,11 +2223,11 @@
             {name:S.year + ' 年累计', type:'line', symbol:'circle', symbolSize:5,
               lineStyle:{width:2.2, color:'#1f2a37'}, itemStyle:{color:'#1f2a37'},
               emphasis:{focus:'series'},
-              data:S.ms.map(function(d){ return d.ytd == null ? null : +fx(d.ytd, 0); })},
+              data:S.ms.map(function(d){ return d.ytd == null ? null : fxNum(d.ytd, 0); })},
             {name:'上年同期', type:'line', symbol:'none',
               lineStyle:{width:1.6, color:'#9aa3ae', type:'dashed'}, itemStyle:{color:'#9aa3ae'},
               emphasis:{focus:'series'},
-              data:S.ytdPrev.map(function(v){ return v == null ? null : +fx(v, 0); })}
+              data:S.ytdPrev.map(function(v){ return v == null ? null : fxNum(v, 0); })}
           ]
         };
       }, [['月份', S.year + '累计(万辆)', '上年同期(万辆)', '累计同比%']].concat(
@@ -2220,11 +2300,11 @@
             series: [
               {name:barName, type:'bar', barWidth:'62%', itemStyle:{color:barColor, borderRadius:[2,2,0,0]},
                 emphasis:{focus:'series'},
-                data:ws.map(function(w){ return w[vKey] == null ? null : +fx(w[vKey], 2); })},
+                data:ws.map(function(w){ return w[vKey] == null ? null : fxNum(w[vKey], 2); })},
               {name:lineName, type:'line', yAxisIndex:1, symbol:'circle', symbolSize:4,
                 lineStyle:{width:2, color:'#1f2a37'}, itemStyle:{color:'#1f2a37'},
                 connectNulls:true,
-                data:ws.map(function(w){ return w[lKey] == null ? null : +fx(w[lKey], 1); })}
+                data:ws.map(function(w){ return w[lKey] == null ? null : fxNum(w[lKey], 1); })}
             ]
           };
         }, [csvHead].concat(ws.map(function(w){
@@ -2261,10 +2341,10 @@
             series: [
               {name:na, type:'line', symbol:'none', lineStyle:{width:2, color:ca}, itemStyle:{color:ca},
                 connectNulls:true, emphasis:{focus:'series'},
-                data:W.map(function(w){ return w[aKey] == null ? null : +fx(w[aKey], 2); })},
+                data:W.map(function(w){ return w[aKey] == null ? null : fxNum(w[aKey], 2); })},
               {name:nb, type:'line', symbol:'none', lineStyle:{width:1.6, color:cb, type:dashB ? 'dashed' : 'solid'},
                 itemStyle:{color:cb}, connectNulls:true, emphasis:{focus:'series'},
-                data:W.map(function(w){ return w[bKey] == null ? null : +fx(w[bKey], 2); })}
+                data:W.map(function(w){ return w[bKey] == null ? null : fxNum(w[bKey], 2); })}
             ]
           };
         }, [csvHead].concat(W.map(function(w){
@@ -2348,10 +2428,10 @@
           series: [
             {name:'周日均销量（批发·含出口）', type:'bar', barWidth:'62%',
               itemStyle:{color:MC.bar, borderRadius:[2,2,0,0]}, emphasis:{focus:'series'},
-              data:ws.map(function(w){ return w.ws_perday == null ? null : +fx(w.ws_perday, 2); })},
+              data:ws.map(function(w){ return w.ws_perday == null ? null : fxNum(w.ws_perday, 2); })},
             {name:'同比', type:'line', yAxisIndex:1, symbol:'circle', symbolSize:4,
               lineStyle:{width:2, color:'#1f2a37'}, itemStyle:{color:'#1f2a37'}, connectNulls:true,
-              data:ws.map(function(w){ return w.ws_yoy == null ? null : +fx(w.ws_yoy, 1); })}
+              data:ws.map(function(w){ return w.ws_yoy == null ? null : fxNum(w.ws_yoy, 1); })}
           ]
         };
       }, [['周段', '天数', '周日均批发(万辆/日)', '同比%']].concat(
@@ -2376,10 +2456,10 @@
           series: [
             {name:'国内零售', type:'line', symbol:'none', lineStyle:{width:2, color:MC.bar},
               itemStyle:{color:MC.bar}, connectNulls:true, emphasis:{focus:'series'},
-              data:ws.map(function(w){ return w.perday == null ? null : +fx(w.perday, 2); })},
+              data:ws.map(function(w){ return w.perday == null ? null : fxNum(w.perday, 2); })},
             {name:'含出口批发', type:'line', symbol:'none', lineStyle:{width:2, color:'#a8763e'},
               itemStyle:{color:'#a8763e'}, connectNulls:true, emphasis:{focus:'series'},
-              data:ws.map(function(w){ return w.ws_perday == null ? null : +fx(w.ws_perday, 2); })}
+              data:ws.map(function(w){ return w.ws_perday == null ? null : fxNum(w.ws_perday, 2); })}
           ]
         };
       }, [['周段', '周日均零售', '周日均批发']].concat(
@@ -2404,11 +2484,11 @@
           series: [
             {name:'今年累计', type:'line', symbol:'none', lineStyle:{width:2.2, color:'#1f2a37'},
               itemStyle:{color:'#1f2a37'}, connectNulls:true, emphasis:{focus:'series'},
-              data:W2.map(function(w){ return w._cumW == null ? null : +fx(w._cumW, 1); })},
+              data:W2.map(function(w){ return w._cumW == null ? null : fxNum(w._cumW, 1); })},
             {name:'上年同期累计', type:'line', symbol:'none',
               lineStyle:{width:1.6, color:'#9aa3ae', type:'dashed'}, itemStyle:{color:'#9aa3ae'},
               connectNulls:true, emphasis:{focus:'series'},
-              data:W2.map(function(w){ return w._cumL == null ? null : +fx(w._cumL, 1); })}
+              data:W2.map(function(w){ return w._cumL == null ? null : fxNum(w._cumL, 1); })}
           ]
         };
       }, [['截至', '今年累计(万辆)', '上年累计(万辆)']].concat(
@@ -2453,7 +2533,7 @@
       var brandSeries = topBrands.map(function(n, i){
         return {
           name: n, color: BCOLORS[i % BCOLORS.length],
-          data: mTags.map(function(t){ var v = (E.brands[t] || {})[n]; return v == null ? null : +fx(v, 2); })
+          data: mTags.map(function(t){ var v = (E.brands[t] || {})[n]; return v == null ? null : fxNum(v, 2); })
         };
       });
       var lastMP = E.brands[mTags[mTags.length - 1]] || {};
@@ -2465,7 +2545,7 @@
           return {name:name, type:'line', symbol:'circle', symbolSize:5,
             lineStyle:{width:2, color:color, type:dashed ? 'dashed' : 'solid'},
             itemStyle:{color:color}, connectNulls:true, emphasis:{focus:'series'},
-            data:macro.map(function(d){ return d[key] == null ? null : +fx(d[key], 1); })};
+            data:macro.map(function(d){ return d[key] == null ? null : fxNum(d[key], 1); })};
         }
         return {
           animationDuration: 700,
@@ -2614,7 +2694,91 @@
         + ecCard('md-trend', '头部车型月度零售走势', months.length + ' 个月 · 万辆', note1, lg1, 360)
         + ecCard('md-top', '最新月车型零售 TOP10', latest.y + '-' + (latest.m < 10 ? '0' : '') + latest.m + ' · 辆', note2)
         + '</div>';
+    },
+    /* -------- 工信部备案新车：批次趋势 + 最新批次结构 -------- */
+    'miit': function(){
+      var D = window.MIIT_DATA;
+      if(!D || !D.batches || !D.batches.length) return '';
+      var bs = D.batches.slice().sort(function(a,b){ return a.batch-b.batch; });
+      var last = bs[bs.length-1];
+      var labels = bs.map(function(b){ return b.batch + '批'; });
+      var note1 = '每批《减免车辆购置税的新能源汽车车型目录》中乘用车备案数（纯电 + 插混），'
+                + '按批次时间顺序。备案为上市前置环节，是新车投放的领先指标，但备案 ≠ 实际上市/交付。悬停显示各批次数。';
+      var note2 = '最新批次（第 ' + last.batch + ' 批）乘用车备案车型的动力结构与平均续驶里程分布。'
+                + '纯电车型为主体，插混/增程为补充；续驶里程以 CLTC 为主。悬停查看车型明细。';
+
+      EC.reg('miit-trend', function(){
+        function mk(name,color,key){
+          return {name:name, type:'bar', stack:'tot', barWidth:'60%',
+            itemStyle:{color:color}, emphasis:{focus:'series'},
+            data:bs.map(function(b){
+              var n = b.models.filter(function(m){ return key==='all' || m.power===key; }).length;
+              return n;
+            })};
+        }
+        return {
+          animationDuration: 700,
+          grid: {left:44, right:20, top:30, bottom:30},
+          legend: EC.legend(['纯电','插混']),
+          tooltip: EC.tipAxis(function(ps){
+            var i = ps[0].dataIndex, b = bs[i];
+            var h = '<b>第'+b.batch+'批</b>（'+b.date+'）';
+            ps.forEach(function(p){ if(p.value!=null) h += '<br>'+p.marker+p.seriesName+' <b>'+p.value+'</b> 款'; });
+            var tot = b.models.length;
+            h += '<br>合计 <b>'+tot+'</b> 款';
+            return h;
+          }),
+          xAxis: EC.ax({type:'category', data:labels, axisLabel:{color:'#9aa3ad',fontSize:8.5,interval:0,rotate:45}}),
+          yAxis: EC.ax({type:'value', name:'款', nameTextStyle:{color:'#9aa3ad',fontSize:9}}),
+          series: [mk('纯电','#12874a','纯电'), mk('插混','#2d6cdf','插混')]
+        };
+      }, [['批次','日期','纯电','插混','合计']].concat(
+           bs.map(function(b){
+             var ev=b.models.filter(function(m){return m.power==='纯电';}).length;
+             var ph=b.models.filter(function(m){return m.power==='插混';}).length;
+             return ['第'+b.batch+'批', b.date, ev, ph, b.models.length];
+           })), 'miit-batches.csv');
+
+      EC.reg('miit-range', function(){
+        var bins = [
+          {label:'<400km', min:0, max:400, color:'#c8362b'},
+          {label:'400-600km', min:400, max:600, color:'#b4861b'},
+          {label:'600-800km', min:600, max:800, color:'#2d6cdf'},
+          {label:'≥800km', min:800, max:9999, color:'#12874a'}
+        ];
+        var counts = bins.map(function(bn){
+          return last.models.filter(function(m){
+            return m.range!=null && m.range>=bn.min && m.range<bn.max;
+          }).length;
+        });
+        return {
+          animationDuration: 600,
+          grid: {left:44, right:20, top:20, bottom:26},
+          tooltip: EC.tipAxis(function(ps){
+            var p=ps[0];
+            return '<b>'+p.name+'</b><br>备案车型 <b>'+p.value+'</b> 款（第'+last.batch+'批）';
+          }),
+          xAxis: EC.ax({type:'category', data:bins.map(function(b){return b.label;})}),
+          yAxis: EC.ax({type:'value', name:'款', nameTextStyle:{color:'#9aa3ad',fontSize:9}}),
+          series: [{type:'bar', barWidth:'50%',
+            data:bins.map(function(b,i){ return {value:counts[i], itemStyle:{color:b.color}}; }),
+            label:{show:true, position:'top', fontSize:10, color:'#6b7580'}}]
+        };
+      }, [['续驶里程区间','车型数']].concat(
+           [['<400km',400],['400-600km',600],['600-800km',800],['≥800km',9999]].map(function(bn,i){
+             var bins2=[{min:0,max:400},{min:400,max:600},{min:600,max:800},{min:800,max:9999}];
+             return [bn[0], last.models.filter(function(m){ return m.range!=null && m.range>=bins2[i].min && m.range<bins2[i].max; }).length];
+           })), 'miit-range.csv');
+
+      var lg1 = '<span><i class="sq" style="background:#12874a"></i>纯电</span>'
+              + '<span><i class="sq" style="background:#2d6cdf"></i>插混</span>';
+
+      return '<div class="charts">'
+        + ecCard('miit-trend', '备案车型批次趋势', bs.length + ' 批 · ' + bs[0].date + ' → ' + last.date, note1, lg1, 320)
+        + ecCard('miit-range', '最新批次续驶里程分布', '第'+last.batch+'批 · 款', note2)
+        + '</div>';
     }
+
   };
 
   /* ---------- 单元格渲染 ---------- */

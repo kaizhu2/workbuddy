@@ -67,5 +67,13 @@ else:
     last = ms[-1]
     print("✓ 分车型 %d 个月 (至 %d-%02d, 最新 %d 款)" % (len(ms), last["y"], last["m"], len(last.get("rows", []))))
 
+md = load_js("miit_data.js", "MIIT_DATA")
+if not md or len(md.get("batches", [])) < 10:
+    print("✗ 工信部备案批次不足 10"); ok = False
+else:
+    bs = md["batches"]
+    tot = sum(len(b.get("models", [])) for b in bs)
+    print("✓ 工信部备案 %d 批, 累计 %d 款 (至第 %d 批)" % (len(bs), tot, bs[-1]["batch"]))
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

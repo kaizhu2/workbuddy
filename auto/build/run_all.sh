@@ -19,8 +19,11 @@ python3 fetch_weekly_orders.py || { echo "周订单抓取失败"; exit 1; }
 echo "=== [5/6] 汽车出口（乘联分会正文 + 中商情报网厂商出口榜）==="
 python3 fetch_export.py || { echo "出口抓取失败"; exit 1; }
 
-echo "=== [6/6] 分车型销量榜（懂车帝/乘联分会 + 盖世研究院）==="
+echo "=== [6/7] 分车型销量榜（懂车帝/乘联分会 + 盖世研究院）==="
 python3 fetch_models.py || { echo "分车型抓取失败"; exit 1; }
+
+echo "=== [7/7] 工信部减免购置税新能源车型备案目录 ==="
+python3 fetch_miit.py || { echo "工信部备案抓取失败"; exit 1; }
 
 echo "=== 校验生成的数据文件 ==="
 python3 verify.py

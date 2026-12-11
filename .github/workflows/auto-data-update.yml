@@ -18,7 +18,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,7 +29,9 @@ jobs:
           python-version: "3.11"
 
       - name: Install deps
-        run: pip install --quiet requests
+        run: |
+          pip install --quiet requests
+          sudo apt-get update -qq && sudo apt-get install -y -qq catdoc
 
       # 乘联分会月度页对脚本返回 403，用无头 Chromium --dump-dom 取渲染后 DOM；
       # ubuntu-latest 自带 google-chrome/chromium，脚本会自动探测。
