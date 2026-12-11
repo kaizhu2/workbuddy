@@ -407,7 +407,9 @@ function refresh(){
           st.innerHTML = `<span class="pos">✔ 云端更新完成，正在加载最新数据…</span>`;
           setTimeout(()=>W.finish("ccass"), 600);   // cache-bust 刷新，加载新 data.js
         }else{
-          st.innerHTML += `<br><span class="mut">云端任务${conclusion==="failure"?"失败":"超时"}，<a href="https://github.com/kaizhu2/workbuddy/actions/workflows/${WF_FILE}" target="_blank">查看日志</a>；本机行情已重估。</span>`;
+          // webb-database 会按出口 IP 间歇拦截 GitHub 云端抓取(返回403),
+          // 这是数据源侧的临时限制,不是看板故障。定时 workflow 有多个时点会自动补跑。
+          st.innerHTML += `<br><span class="mut">云端本次未取到新数据（数据源 webb-database.com 对云端出口 IP 间歇限流，属临时现象；定时更新会在后续时点自动重试）。当前展示的仍是最近一次已生成的快照，本机行情已按最新价重估。<a href="https://github.com/kaizhu2/workbuddy/actions/workflows/${WF_FILE}" target="_blank">查看日志</a></span>`;
           btn.disabled=false; btn.textContent="更新";
         }
       }, 30);

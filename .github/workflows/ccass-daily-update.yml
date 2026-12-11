@@ -6,7 +6,12 @@ name: ccass-daily-update
 # - 依赖随仓库提交的轻量文件（CCASS/_pipeline/），不需要本地历史大 CSV。
 on:
   schedule:
-    - cron: "33 22 * * 1-5"   # 北京 06:33（交易日早晨），错开 daily-data-update 06:07 / lockup 06:17
+    # GitHub scheduler 在 UTC 22:xx(北京早晨)是高峰,常被延迟数小时甚至丢弃。
+    # 改用 3 个分散时点兜底:任一跑成功即可(脚本幂等,无增量会跳过提交)。
+    # 注意 cron 用 UTC;工作日 1-5 直接对应北京工作日(白天时段不跨日)。
+    - cron: "33 22 * * 1-5"   # 北京 06:33 盘前(保留原时点)
+    - cron: "43 2 * * 1-5"    # 北京 10:43 盘中补漏
+    - cron: "53 8 * * 1-5"    # 北京 16:53 收盘后主时点(抓当日变动最可靠)
   workflow_dispatch: {}
 
 permissions:

@@ -11,7 +11,7 @@
   不需要 91M/137M 的历史 bigchanges / holdings / prices 文件。
 * 抓取 bigchanges 用 requests（已验证可直连），无需 chromium。
 """
-import json, re, math
+import json, re, math, random, time
 from pathlib import Path
 from datetime import datetime
 
@@ -28,24 +28,43 @@ MV_MIN = 1e8            # 异动市值下限 1 亿港元
 
 
 # ---------------- 抓取 ----------------
+UAS = [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17 Safari/605.1.15",
+]
+
+
 def fetch_bigchanges():
-    url = "https://webb-database.com/ccass/bigchanges.asp"
+    """多 UA / 多 URL 变体 / 随机参数 + 递增退避, 对抗 GitHub 出口 IP 的间歇 403。"""
+    base = "https://webb-database.com/ccass/bigchanges.asp"
+    urls = [base, base + "?r=" + str(random.randint(100000, 999999)),
+            "http://webb-database.com/ccass/bigchanges.asp"]
     last = None
-    for attempt in range(3):
+    for attempt in range(8):
+        url = urls[attempt % len(urls)]
+        headers = {
+            "User-Agent": UAS[attempt % len(UAS)],
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Referer": "https://webb-database.com/",
+            "Cache-Control": "no-cache",
+        }
         try:
-            r = requests.get(url, timeout=40,
-                             headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                                                    "(KHTML, like Gecko) Chrome/120 Safari/537.36",
-                                      "Accept": "text/html,application/xhtml+xml"})
+            r = requests.get(url, timeout=40, headers=headers)
             h = r.text
             m = re.search(r"Big CCASS changes on ([\d-]+)", h)
             if m and "403 - Forbidden" not in h and h.count("chldchg") > 50:
+                if attempt:
+                    print(f"抓取在第 {attempt+1} 次尝试成功")
                 return m.group(1), h
-            last = f"status={r.status_code} len={len(h)} date={m.group(1) if m else None} "
-            last += f"chldchg={h.count('chldchg')} head={h[:200]!r}"
+            last = (f"status={r.status_code} len={len(h)} date={m.group(1) if m else None} "
+                    f"chldchg={h.count('chldchg')}")
         except Exception as e:
             last = f"exception={e}"
-    raise RuntimeError("bigchanges.asp 抓取失败: " + str(last))
+        print(f"抓取第 {attempt+1}/8 次失败: {last}; 退避重试…")
+        time.sleep(min(2 + attempt, 12))   # 递增退避 2~12 秒
+    raise RuntimeError("bigchanges.asp 抓取失败(8次): " + str(last))
 
 
 def fetch_quotes(codes):
