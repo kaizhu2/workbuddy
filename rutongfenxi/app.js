@@ -20,14 +20,23 @@
 
   const UP='#c8322b', DOWN='#1f8a5f', BLUE='#2b5f8a', PURPLE='#5b4a8a', GOLD='#a9812f';
   const fmt=(v,d=1)=> (v==null||isNaN(v))?'—':Number(v).toFixed(d);
+  let chartEntryInst=null, chartExitInst=null, resizeBound=false;
+  function bindResize(){
+    if(resizeBound) return;
+    resizeBound=true;
+    window.addEventListener('resize',()=>{ if(chartEntryInst)chartEntryInst.resize(); if(chartExitInst)chartExitInst.resize(); });
+  }
 
   /* ---------- KPI ---------- */
   function renderKPI(){
     $('asof').textContent = D.asof;
+    $('estAsOf').textContent = D.threshold.est_asof || D.asof;
     const t=D.threshold, k=D.kpi;
+    const nowTip = t.entry_now ? ` · 现价口径 ${t.entry_now}亿` : '';
+    const nowTipExit = t.exit_now ? ` · 现价口径 ${t.exit_now}亿` : '';
     const cards=[
-      {k:'纳入门槛（规则 / 实算）',v:`${t.entry_rule} / ${t.entry_dyn}亿`,s:'港元 · 12月均市值',c:''},
-      {k:'剔除门槛（规则 / 实算）',v:`${t.exit_rule} / ${t.exit_dyn}亿`,s:'港元 · 缓冲机制',c:''},
+      {k:'纳入门槛（规则 / 实算）',v:`${t.entry_rule} / ${t.entry_dyn}亿`,s:'港元 · 12月均市值'+nowTip,c:''},
+      {k:'剔除门槛（规则 / 实算）',v:`${t.exit_rule} / ${t.exit_dyn}亿`,s:'港元 · 缓冲机制'+nowTipExit,c:''},
       {k:'市值达标候选',v:k.n_entry,s:'12月均市值≥'+D.threshold.entry_dyn+'亿',c:'hl'},
       {k:'市值接近候选',v:k.n_near,s:D.threshold.entry_rule+'-'+D.threshold.entry_dyn+'亿 · 需观察',c:''},
       {k:'IPO入通前 / 后',v:`${k.ipo_pre>0?'+':''}${k.ipo_pre}% / ${k.ipo_post}%`,s:`前30日 / 后60日 · ${k.ipo_n}只`,c:'gn'},
@@ -39,7 +48,9 @@
 
   /* ---------- 散点图: 纳入候选 ---------- */
   function chartEntry(){
-    const el=$('chartEntry'); const chart=echarts.init(el);
+    const el=$('chartEntry');
+    if(chartEntryInst) chartEntryInst.dispose();
+    chartEntryInst=echarts.init(el); const chart=chartEntryInst;
     const cats={'达标':'达标(≥'+D.threshold.entry_dyn+'亿)','接近':'接近('+D.threshold.entry_rule+'-'+D.threshold.entry_dyn+'亿)','W股':'W股限制','市值不足':'市值不足'};
     const color={'达标':UP,'接近':'#e8833a','W股':PURPLE,'市值不足':'#9aa2aa'};
     const groups={};
@@ -76,12 +87,14 @@
     chart.on('click',p=>{
       if(p.data&&p.data.length>=4&&/^\d{5}$/.test(String(p.data[3]))) gotoStock(p.data[3]);
     });
-    window.addEventListener('resize',()=>chart.resize());
+    bindResize();
   }
 
   /* ---------- 剔除候选图 ---------- */
   function chartExit(){
-    const el=$('chartExit'); const chart=echarts.init(el);
+    const el=$('chartExit');
+    if(chartExitInst) chartExitInst.dispose();
+    chartExitInst=echarts.init(el); const chart=chartExitInst;
     const hi=D.exit.filter(r=>r.risk.indexOf('高')>=0), mid=D.exit.filter(r=>r.risk.indexOf('中')>=0);
     chart.setOption({
       tooltip:{trigger:'item',formatter:p=>`<b>${p.data[2]} (${p.data[3]})</b><br>12月均市值: ${fmt(p.data[0])}亿<br>${p.data[1]}`},
@@ -109,7 +122,7 @@
     chart.on('click',p=>{
       if(p.data&&p.data.length>=4&&/^\d{5}$/.test(String(p.data[3]))) gotoStock(p.data[3]);
     });
-    window.addEventListener('resize',()=>chart.resize());
+    bindResize();
   }
 
   /* ---------- 通用表格：筛选 / 排序 / 导出 / 行点击 ----------
@@ -529,6 +542,115 @@
       $('tblExit').style.display=tab==='exit'?'block':'none';
     };
   });
+
+  /* ---------- 在线更新：抓取实时行情重算门槛 ----------
+     与每日 GitHub Actions 使用同一份 live_universe.json 校准系数。
+     qt.gtimg.cn 返回的是 JS 赋值(v_hkXXXXX="...")，用 script 标签加载即可跨域读取。
+  ---------- */
+  let updating=false;
+  function bjStamp(){
+    const d=new Date(Date.now()+8*3600*1000).toISOString();
+    return {date:d.slice(0,10), hm:d.slice(11,16)};
+  }
+  function loadScript(src,ms){
+    return new Promise((resolve,reject)=>{
+      const s=document.createElement('script');
+      let settled=false;
+      const timer=setTimeout(()=>{ if(!settled){settled=true; s.remove(); reject(new Error('timeout'));} },ms||9000);
+      s.onload=()=>{ if(!settled){settled=true; clearTimeout(timer); resolve();} };
+      s.onerror=()=>{ if(!settled){settled=true; clearTimeout(timer); s.remove(); reject(new Error('network'));} };
+      s.src=src; document.head.appendChild(s);
+    });
+  }
+  function quoteCap(code){
+    const raw=window['v_hk'+code];
+    if(!raw) return 0;
+    const f=String(raw).split('~');
+    if(f.length<=44) return 0;
+    const v=parseFloat(f[44]);
+    return isFinite(v)&&v>0?v:0;
+  }
+  function crossCap(pairs,target){
+    pairs.sort((a,b)=>b[1]-a[1]);
+    let total=0;
+    for(let i=0;i<pairs.length;i++) total+=pairs[i][1];
+    let cum=0;
+    for(let i=0;i<pairs.length;i++){
+      cum+=pairs[i][1];
+      if(cum>=target*total) return pairs[i][1];
+    }
+    return null;
+  }
+  function refreshView(){ renderKPI(); chartEntry(); chartExit(); }
+  async function reloadFromServer(){
+    await new Promise((resolve,reject)=>{
+      const s=document.createElement('script');
+      s.src='./data.js?t='+Date.now();
+      s.onload=()=>resolve();
+      s.onerror=()=>reject(new Error('data reload failed'));
+      document.head.appendChild(s);
+    });
+    const nd=window.RT_DATA;
+    if(nd) Object.keys(nd).forEach(k=>{D[k]=nd[k];});
+    refreshView();
+  }
+  async function doUpdate(){
+    if(updating) return;
+    updating=true;
+    const btn=$('updBtn'), msg=$('updMsg');
+    btn.disabled=true; btn.textContent='更新中…';
+    msg.className='upd-msg loading'; msg.textContent='正在获取最新行情…';
+    try{
+      let uni=null;
+      try{
+        const res=await fetch('./live_universe.json?t='+Date.now(),{cache:'no-store'});
+        if(!res.ok) throw new Error('http '+res.status);
+        uni=await res.json();
+        if(!uni||!uni.codes||!uni.codes.length) throw new Error('empty universe');
+      }catch(e){
+        await reloadFromServer();
+        msg.className='upd-msg ok';
+        msg.textContent='已拉取服务器最新数据 '+bjStamp().hm;
+        return;
+      }
+      const codes=uni.codes;
+      const nowPairs=[], avgPairs=[];
+      let got=0;
+      for(let i=0;i<codes.length;i+=100){
+        const batch=codes.slice(i,i+100);
+        // 腾讯批量查询必须带尾部逗号，否则返回 v_pv_none_match
+        const q='q='+batch.map(r=>'hk'+r[0]+',').join('');
+        try{ await loadScript('https://qt.gtimg.cn/'+q+'&_='+Date.now()+'_'+i,9000); }
+        catch(e){ /* 该批失败则沿用基准市值 */ }
+        for(let j=0;j<batch.length;j++){
+          const row=batch[j];
+          const live=quoteCap(row[0]);
+          const cap=live||row[2];
+          if(live) got++;
+          nowPairs.push([row[0],cap]);
+          avgPairs.push([row[0],cap*row[1]]);
+        }
+        if(i%500===0) msg.textContent=`正在获取最新行情 ${Math.min(i+100,codes.length)}/${codes.length}…`;
+      }
+      const t=D.threshold;
+      t.entry_dyn=Math.round(crossCap(avgPairs,0.94)*100)/100;
+      t.exit_dyn =Math.round(crossCap(avgPairs,0.96)*100)/100;
+      t.entry_now=Math.round(crossCap(nowPairs,0.94)*100)/100;
+      t.exit_now =Math.round(crossCap(nowPairs,0.96)*100)/100;
+      t.est_asof=bjStamp().date;
+      t.n_quote=got; t.n_universe=codes.length; t.live=true;
+      refreshView();
+      msg.className='upd-msg ok';
+      msg.textContent=`在线更新 ${got}/${codes.length} 只 · ${bjStamp().hm} · 门槛 ${t.entry_dyn}/${t.exit_dyn}亿`;
+    }catch(e){
+      console.error('在线更新失败',e);
+      msg.className='upd-msg err'; msg.textContent='在线更新失败，保留当前估算';
+    }finally{
+      updating=false; btn.disabled=false; btn.textContent='⟳ 更新数据';
+    }
+  }
+  const updBtn=$('updBtn');
+  if(updBtn) updBtn.onclick=doUpdate;
 
   /* ---------- nav: 仅保留"总览"(返回本页顶部)，无需滚动高亮 ---------- */
   const navHome=document.querySelector('#nav a');
