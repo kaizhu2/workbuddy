@@ -612,7 +612,7 @@
         rows: rows, count: rows.length,
         range: B.meta.year + '-01 ~ ' + B.meta.year + '-' + ('0' + lastM).slice(-2),
         updated: B.meta.generated_at,
-        summary: summary + narrative,
+        summary: summary,
         columns: cols
       };
     },
@@ -680,12 +680,27 @@
       var view3 = {label: '最新月品牌榜（' + (expTag ? (+expTag.slice(1)) + '月' : '—') + '）',
         columns: [{key:'brand', label:'品牌', align:'left', rowh:true}, {key:'v', label:'新能源出口', unit:'万辆', digits:2}],
         rows: brandRows};
+      var vwE = function(v){ return v==null?'—':'<span class="'+(v>=0?'up':'down')+'">'+mPct(v)+'</span>'; };
+      var viewpoint = mktView('出口销量 · 市场观点', '乘用车出口（含整车与 CKD）· 涨绿跌红', [
+        {tag:'出口大盘', cls:'', html:
+          '<b>'+last.m+' 月乘用车出口 '+fx(last.exp,1)+' 万辆</b>（同比 '+vwE(last.exp_yoy)+'，环比 '+vwE(last.exp_mom)+'）。'
+          + '出口规模处于历史高位，是厂商销量与盈利韧性的关键来源；但高基数下增速边际放缓，需关注海外建厂与贸易壁垒的影响。'},
+        {tag:'新能源驱动', cls:'good', html:
+          '新能源出口 <b>'+fx(last.nev,1)+' 万辆</b>（同比 '+vwE(last.nev_yoy)+'），占出口比重 <b>'+fx(last.nev_share,1)+'%</b>；'
+          + '燃油出口 '+fx(last.fuel,1)+' 万辆。新能源已成出口增长主引擎，自主品牌出口 '+fx(last.self_brand,1)+' 万辆占绝对主导。'},
+        {tag:'品牌竞争', cls:'hot', html:
+          (brandRows.length
+            ? '最新月新能源出口榜首 <b>'+brandRows[0].brand+'</b>（'+fx(brandRows[0].v,2)+' 万辆）'
+              + (brandRows[1]?'，'+brandRows[1].brand+' '+fx(brandRows[1].v,2)+' 万辆紧随其后；':'；')
+              + '中国品牌在海外新能源市场份额抬升，头部集中度高。'
+            : '本期分品牌出口明细未披露，详见数据表。')}
+      ]);
       return {
         views: [view1, view2, view3],
         rows: rows, count: rows.length,
         range: '2026-01 ~ '+('0'+last.m).slice(-2),
         updated: E.meta.generated_at,
-        summary: summary,
+        summary: summary, viewpoint: viewpoint,
         columns: cols,
         brandRows: brandRows, expTag: expTag, macro: macro
       };
@@ -808,6 +823,19 @@
         + '<span class="sep">|</span>累计 <b>'+total+'</b> 款次'
         + '<span class="sep">|</span>口径 <b>减免购置税新能源车型目录（工信部）</b>';
 
+      var evTot = 0, phTot = 0;
+      bs.forEach(function(b){ b.models.forEach(function(m){ if(m.power==='纯电') evTot++; else if(m.power==='插混') phTot++; }); });
+      var viewpoint = mktView('工信部备案 · 市场观点', '购置税减免目录 · 新车投放领先指标', [
+        {tag:'备案节奏', cls:'', html:
+          '累计 <b>'+bs.length+' 批、'+total+' 款次</b>乘用车备案（'+bs[0].date+' → '+last.date+'）。'
+          + '最新第 '+last.batch+' 批（'+last.date+'）备案 '+last.models.length+' 款。备案是量产上市的前置环节，节奏加快通常预示新车投放密集期。'},
+        {tag:'动力结构', cls:'good', html:
+          '累计纯电备案 <b>'+evTot+'</b> 款、插混/增程 <b>'+phTot+'</b> 款，纯电为主体、插混为补充。'
+          + '两条技术路线并行扩充，反映车企对增程/插混细分市场的持续加码。'},
+        {tag:'领先但非落地', cls:'hot', html:
+          '车型备案可作为未来数月新车供给的领先信号，但备案 ≠ 实际上市/交付；续驶里程以 CLTC 为主。'
+          + '各批次具体发布日期见下方批次时间轴与数据表。'}
+      ]);
       return {
         views: [
           {label:'第'+last.batch+'批车型明细（'+rows1.length+'款）', columns:cols1, rows:rows1},
@@ -817,7 +845,7 @@
         count: rows1.length,
         range: bs[0].date+' → '+last.date,
         updated: D.meta.generated_at,
-        summary: summary
+        summary: summary, viewpoint: viewpoint
       };
     },
 
@@ -832,10 +860,35 @@
       if(c) views.push({label:'③ 全市场销量 · 周度（厂商批发含出口）', columns:c.columns, rows:c.rows});
       var summary = [a && a.summary, b && b.summary, c && c.summary].filter(Boolean)
         .join('<span class="sep">|</span>');
+
+      /* 市场观点：月度 / 周度分开解读 */
+      var D = window.AUTO_DATA, AW = window.AUTO_WEEKLY;
+      var vp = [];
+      if(D && D.months && D.months.length){
+        var lm = D.months[D.months.length-1];
+        var view = function(v){ return '<span class="'+(v>=0?'up':'down')+'">'+mPct(v)+'</span>'; };
+        vp.push({tag:'月度 · 终端零售', cls:'', html:
+          '<b>'+lm.m+' 月乘用车零售 '+fx(lm.total,1)+' 万辆</b>，同比 '+view(lm.yoy)+'，环比 '+view(lm.mom)+'。'
+          + 'YTD 累计 '+fx(lm.ytd,1)+' 万辆（'+view(lm.ytd_yoy)+'）。'
+          + '结构上，新能源 '+fx(lm.nev,1)+' 万辆（'+view(lm.nev_yoy)+'）、渗透率升至 <b>'+fx(lm.pen,1)+'%</b>；'
+          + '燃油车 '+fx(lm.fuel,1)+' 万辆、同比 '+view(lm.fuel_yoy)+'。'
+          + '<em>结论：新能源渗透率续创新高，零售总量同比仍降，主要拖累来自燃油车；新能源同比降幅显著小于燃油车，是结构性亮点。</em>'});
+      }
+      if(AW && AW.weeks && AW.weeks.length){
+        var lw = AW.weeks[AW.weeks.length-1];
+        var view2 = function(v){ return '<span class="'+(v>=0?'up':'down')+'">'+mPct(v)+'</span>'; };
+        vp.push({tag:'周度 · 高频拐点', cls:'good', html:
+          '最新周（'+lw.s.slice(5)+'~'+lw.e.slice(5)+'，'+lw.days+' 天）周日均零售 <b>'+fx(lw.perday,2)+' 万辆/日</b>（同比 '+view2(lw.yoy)+'），'
+          + '当日均 '+fx(lw.nev,1)+' 万辆、渗透率 '+fx(lw.pen,1)+'%；厂商批发日均 '+fx(lw.ws_perday,2)+' 万辆（'+view2(lw.ws_yoy)+'）。'
+          + '<em>结论：周度零售同比仍承压但边际波动收窄；批发同比接近持平、明显好于零售，出口与渠道补库对批发形成支撑，需关注批零差持续性。</em>'});
+      }
+      var viewpoint = mktView('乘联分会数据 · 市场观点', '月度看结构 · 周度看拐点（涨绿跌红）', vp);
+
       return {
         views: views, rows: primary.rows, columns: primary.columns,
         count: views.reduce(function(n,v){return n+v.rows.length;},0),
-        range: primary.range, updated: primary.updated, summary: summary
+        range: primary.range, updated: primary.updated, summary: summary,
+        viewpoint: viewpoint
       };
     },
 
@@ -909,6 +962,18 @@
         + '<span class="sep">|</span>整车出口 <b>'+fx(last.exp,1)+'</b> 万辆（'+mPct(last.exp_yoy)+'）'
         + (last.ytd_sale!=null ? '<span class="sep">|</span>YTD 销量 <b>'+fx(last.ytd_sale,1)+'</b> 万辆（'+mPct(last.ytd_sale_yoy)+'）' : '');
 
+      var vw = function(v){ return '<span class="'+(v>=0?'up':'down')+'">'+mPct(v)+'</span>'; };
+      var viewpoint = mktView('中汽协数据 · 市场观点', '厂商批发口径（含出口）· 涨绿跌红', [
+        {tag:'总量与景气', cls:'', html:
+          '<b>'+ym(last)+' 汽车产量 '+fx(last.prod,1)+' 万辆、销量 '+fx(last.sale,1)+' 万辆</b>，同比 '+vw(last.prod_yoy)+' / '+vw(last.sale_yoy)+'，'
+          + '销量环比 '+vw(last.mom_sale)+'。产量与销量同比仍处负区间，景气修复偏温和；读数为厂商发货口径，含出口与渠道库存。'},
+        {tag:'结构性亮点', cls:'good', html:
+          '新能源销量 <b>'+fx(last.nev_sale,1)+' 万辆</b>（同比 '+vw(last.nev_sale_yoy)+'），占新车销量 <b>'+fx(last.nev_share,1)+'%</b>；'
+          + '逆势保持正增长，是总量下行中的核心支撑。乘用车同比 '+vw(last.pv_sale_yoy)+'、商用车 '+vw(last.cv_sale_yoy)+'，乘用车承压更明显。'},
+        {tag:'出口与需求', cls:'hot', html:
+          '整车出口 <b>'+fx(last.exp,1)+' 万辆</b>（同比 '+vw(last.exp_yoy)+'），其中新能源出口 '+fx(last.nev_exp,1)+' 万辆；'
+          + '以销量减出口近似的国内销量约 '+fx(last.domestic,1)+' 万辆。出口高增对冲内需疲弱，是观察总量韧性的关键变量。'}
+      ]);
       return {
         views:[
           {label:'① 月度产销 / 出口 / 新能源（'+ms.length+'月）', columns:cols1, rows:rows1},
@@ -916,7 +981,7 @@
           {label:'③ YTD 累计（官方口径）', columns:cols3, rows:rows3}
         ],
         rows:rows1, count:rows1.length, range:ym(ms[0])+' → '+ym(last),
-        updated:D.meta.generated_at, summary:summary
+        updated:D.meta.generated_at, summary:summary, viewpoint:viewpoint
       };
     },
 
@@ -960,13 +1025,27 @@
         + (last.reg_nev!=null ? '<span class="sep">|</span>期间新注册新能源 <b>'+fx(last.reg_nev,1)+'</b> 万辆' : '')
         + '<span class="sep">|</span>覆盖 <b>'+rs.length+'</b> 期（'+rs[rs.length-1].label+' → '+last.label+'）';
 
+      var prev = rs.length>1 ? rs[1] : null;
+      var viewpoint = mktView('保有量数据 · 市场观点', '时点存量 vs 期间流量 · 官方季度口径', [
+        {tag:'存量大盘', cls:'', html:
+          '截至 <b>'+last.label+'</b>，全国机动车保有量 <b>'+fx(last.motor,2)+' 亿辆</b>、汽车 '+fx(last.car,2)+' 亿辆，'
+          + '机动车驾驶人 '+fx(last.driver,2)+' 亿人。汽车保有量稳步扩张，构成庞大的售后与置换基盘，增速已从高速转入平稳。'},
+        {tag:'电动化进程', cls:'good', html:
+          '新能源汽车保有量 <b>'+fx(last.nev,0)+' 万辆</b>，占汽车总量 <b>'+fx(last.nev_share,2)+'%</b>，'
+          + (prev&&prev.nev_share!=null?'较上期 '+fx(prev.nev_share,2)+'% 继续提升；':'')
+          + '纯电动 '+fx(last.bev,0)+' 万辆。存量渗透率仍显著低于新车销量渗透率，电动化在存量端仍有较长替代空间。'},
+        {tag:'新增流量', cls:'hot', html:
+          (last.reg_nev!=null
+            ? '期间新注册机动车 '+fx(last.reg_motor,0)+' 万辆、汽车 '+fx(last.reg_car,0)+' 万辆，其中新能源 '+fx(last.reg_nev,1)+' 万辆（占比 '+fx(last.reg_nev_share,2)+'%）。新增流量是存量结构变化的前瞻指标。'
+            : '本期官方未披露新注册登记明细（见数据表空白），可参照最近一期有披露的口径观察新增流量趋势。')}
+      ]);
       return {
         views:[
           {label:'① 保有量与驾驶人（时点存量）', columns:cols1, rows:rows1},
           {label:'② 新注册登记（期间流量）', columns:cols2, rows:rows2}
         ],
         rows:rows1, count:rows1.length, range:rs[rs.length-1].label+' → '+last.label,
-        updated:D.meta.generated_at, summary:summary
+        updated:D.meta.generated_at, summary:summary, viewpoint:viewpoint
       };
     },
 
@@ -979,12 +1058,36 @@
       if(m && m.views){
         m.views.forEach(function(v,i){ views.push({label:'② '+(i+1)+'. '+v.label, columns:v.columns, rows:v.rows}); });
       }
+      var vpO = [];
+      if(w){
+        var W = window.WEEKLY_ORDERS, lw = (W&&W.weeks&&W.weeks.length)?W.weeks[W.weeks.length-1]:null;
+        if(lw){
+          var tot = lw.items.reduce(function(a,b){return a+b.v;},0);
+          var lead = lw.items.slice().sort(function(a,b){return b.v-a.v;}).slice(0,3)
+            .map(function(it){ return it.n+' '+fx(it.v/10000,2)+' 万辆'; }).join('、');
+          vpO.push({tag:'周订单 · 先行热度', cls:'hot', html:
+            '第 '+lw.w+' 周（'+lw.s.slice(5)+'~'+lw.e.slice(5)+'）15 品牌新增订单合计 <b>'+fx(tot/10000,2)+' 万辆</b>，'
+            + '领先品牌：'+lead+'。订单为大定/小定的第三方调研，是需求的先行热度指标，受新车上市与权益活动脉冲影响，不能等同交付。'});
+        }
+      }
+      if(m){
+        var MD = window.MODEL_DATA;
+        if(MD&&MD.months&&MD.months.length){
+          var ml = MD.months.slice().sort(function(a,b){return (a.y-b.y)||(a.m-b.m);}).pop();
+          var t3 = ml.rows.slice(0,3).map(function(r){ return r.model+'（'+fx(r.v,0)+' 辆）'; }).join('、');
+          vpO.push({tag:'车型榜 · 头部集中', cls:'good', html:
+            ml.y+'-'+ml.m+' 乘用车车型零售 TOP10，头部为 '+t3+'。'
+            + '爆款车型对单一品牌销量弹性大，需跟踪改款上新与竞品分流；榜单为 TOP10 截断，只反映头部。'});
+        }
+      }
+      var viewpoint = vpO.length ? mktView('其他数据 · 市场观点', '第三方订单（周）+ 车型零售榜（月）', vpO) : null;
       return {
         views: views, rows:primary.rows, columns:primary.columns,
         count: views.reduce(function(n,v){return n+v.rows.length;},0),
         range: (w?w.range:'') + (m?' · '+m.range:''),
         updated: primary.updated,
-        summary: (w&&w.summary?w.summary:'') + '<span class="sep">|</span>' + (m&&m.summary?m.summary:'')
+        summary: (w&&w.summary?w.summary:'') + '<span class="sep">|</span>' + (m&&m.summary?m.summary:''),
+        viewpoint: viewpoint
       };
     },
 
@@ -2098,6 +2201,14 @@
       + '</div>';
   }
 
+  /* 市场观点块：页面开头的数据解读摘要 */
+  function mktView(title, sub, items){
+    return '<div class="mktview"><div class="mv-hd">'+title+' <span>'+sub+'</span></div>'
+      + '<div class="mv-grid">' + items.map(function(it){
+          return '<div class="mv-block"><span class="mv-tag '+(it.cls||'')+'">'+it.tag+'</span><p>'+it.html+'</p></div>';
+        }).join('') + '</div></div>';
+  }
+
   /* 折线通用 option（多系列、可选右轴、虚线系列） */
   function ecLines(id, opt){ EC.reg(id, opt.make, opt.csv, opt.fname); }
 
@@ -2940,17 +3051,43 @@
       var lg1 = '<span><i class="sq" style="background:#12874a"></i>纯电</span>'
               + '<span><i class="sq" style="background:#2d6cdf"></i>插混</span>';
 
+      /* 批次时间轴：标出每一批的具体发布日期 */
+      var tl = '<div class="batchtl"><div class="bt-hd">各批次发布日期时间轴 <span>共 '+bs.length+' 批 · 每批具体更新/发布日期</span></div>'
+        + '<div class="bt-list">' + bs.slice().reverse().map(function(b){
+            var ev = b.models.filter(function(m){return m.power==='纯电';}).length;
+            var ph = b.models.filter(function(m){return m.power==='插混';}).length;
+            return '<div class="bt-row"><span class="bt-no">第'+b.batch+'批</span>'
+              + '<span class="bt-date">'+b.date+'</span>'
+              + '<span class="bt-n">'+b.models.length+' 款（纯电 '+ev+' / 插混 '+ph+'）</span></div>';
+          }).join('') + '</div></div>';
+
       return '<div class="charts">'
-        + ecCard('miit-trend', '备案车型批次趋势', bs.length + ' 批 · ' + bs[0].date + ' → ' + last.date, note1, lg1, 320)
+        + ecCard('miit-trend', '备案车型批次趋势', bs.length + ' 批 · ' + bs[0].date + ' → ' + last.date, note1, lg1, 340)
         + ecCard('miit-range', '最新批次续驶里程分布', '第'+last.batch+'批 · 款', note2)
-        + '</div>';
+        + '</div>' + tl;
     },
 
     /* -------- 乘联会数据：三页图表合并 -------- */
     'cpca': function(){
-      return (CHARTS['auto-retail'] ? CHARTS['auto-retail']() : '')
-           + (CHARTS['auto-weekly'] ? CHARTS['auto-weekly']() : '')
-           + (CHARTS['auto-weekly-sales'] ? CHARTS['auto-weekly-sales']() : '');
+      function cards(fn, wideLast){
+        var h = String(fn ? fn() : '').replace(/^\s*<div class="charts">/,'').replace(/<\/div>\s*$/,'');
+        if(wideLast){
+          var i = h.lastIndexOf('<div class="card">');
+          if(i >= 0) h = h.slice(0,i) + '<div class="card card-wide">' + h.slice(i + '<div class="card">'.length);
+        }
+        return h;
+      }
+      var gMonth = cards(CHARTS['auto-retail'], true);
+      var gWeek  = cards(CHARTS['auto-weekly'], false);
+      var gSale  = cards(CHARTS['auto-weekly-sales'], true);
+      return '<div class="charts">'
+           + '<div class="cs-hd">① 月度 · 全国乘用车零售（终端上险口径）<span>CPCA《全国乘用车市场分析》</span></div>'
+           + gMonth
+           + '<div class="cs-hd">② 周度 · 全国乘用车零售（周日均）<span>CPCA《车市扫描》· 累计快照还原</span></div>'
+           + gWeek
+           + '<div class="cs-hd">③ 周度 · 全市场销量（厂商批发含出口）<span>与国内零售并排观察出口与渠道</span></div>'
+           + gSale
+           + '</div>';
     },
 
     /* -------- 其他数据：分车型 + 品牌周订单图表合并 -------- */
@@ -3039,6 +3176,33 @@
         return [d.y+'-'+('0'+d.m).slice(-2),fx(d.exp,1),fx(d.nev_exp,1),d.exp_yoy==null?'':fx(d.exp_yoy,1)];
       })), 'caam-exp.csv');
 
+      /* 第 4 图：国内销量 vs 出口（堆叠=总销量）+ 出口占比 */
+      EC.reg('caam-mix', function(){
+        return {
+          animationDuration:600,
+          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          tooltip:EC.tipAxis(function(ps){
+            var i=ps[0].dataIndex,d=ms[i],share=(d.sale&&d.exp)?d.exp/d.sale*100:null;
+            return '<b>'+d.y+'-'+('0'+d.m).slice(-2)+'</b>'
+              +'<br>汽车总销量 <b>'+fx(d.sale,1)+'</b> 万辆'
+              +'<br>国内销量≈ <b>'+fx(d.domestic,1)+'</b> 万辆'
+              +'<br>整车出口 <b>'+fx(d.exp,1)+'</b> 万辆'
+              +(share!=null?'<br>出口占总销量 <b>'+fx(share,1)+'%</b>':'');
+          }),
+          legend:EC.legend(['国内销量≈','整车出口','出口占比'],0),
+          xAxis:EC.ax({type:'category',data:ms.map(label),boundaryGap:false}),
+          yAxis:[EC.ax({type:'value',name:'万辆'}),EC.ax({type:'value',name:'占比%',min:0,max:60,splitLine:{show:false},axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}})],
+          series:[
+            {name:'国内销量≈',type:'bar',stack:'s',barWidth:'55%',data:ms.map(function(d){return fxNum(d.domestic,1);}),itemStyle:{color:'#3f6f8f'}},
+            {name:'整车出口',type:'bar',stack:'s',barWidth:'55%',data:ms.map(function(d){return fxNum(d.exp,1);}),itemStyle:{color:'#c9902b'}},
+            {name:'出口占比',type:'line',yAxisIndex:1,smooth:true,symbol:'circle',symbolSize:4,
+              data:ms.map(function(d){return (d.sale&&d.exp)?fxNum(d.exp/d.sale*100,1):null;}),lineStyle:{width:2,color:'#12874a'}}
+          ]
+        };
+      }, [['月份','国内销量≈(万辆)','整车出口(万辆)','出口占比%']].concat(ms.map(function(d){
+        return [d.y+'-'+('0'+d.m).slice(-2),fx(d.domestic,1),fx(d.exp,1),(d.sale&&d.exp)?fx(d.exp/d.sale*100,1):''];
+      })), 'caam-mix.csv');
+
       return '<div class="charts">'
         + ecCard('caam-prod-sale','汽车产量 / 销量与同比','近 '+ms.length+' 月 · 厂商批发口径（含出口）',
             '产量为厂商生产口径，销量为厂商批发口径（含出口与渠道库存），不等于终端上险零售。同比涨绿跌红。悬停查看当月环比。')
@@ -3046,6 +3210,8 @@
             '新能源含纯电、插混（含增程）与燃料电池。渗透率 = 新能源销量 ÷ 汽车总销量。')
         + ecCard('caam-exp','汽车出口与新能源出口','近 '+ms.length+' 月 · 整车出口口径',
             '出口为整车出口（不含 CKD 散件），与乘联分会「乘用车出口（含整车与 CKD）」口径不同。国内销量≈销量−出口，未剔除渠道库存。')
+        + ecCard('caam-mix','国内销量与出口结构','近 '+ms.length+' 月 · 堆叠=总销量',
+            '堆叠柱=汽车总销量（国内销量≈ + 整车出口），绿线为出口占比（右轴）。国内销量≈销量−出口，未剔除渠道库存变动，仅作趋势参考。')
         + '</div>';
     },
 
@@ -3204,7 +3370,7 @@
           }),
           xAxis:EC.ax({type:'value',axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}}),
           yAxis:EC.ax({type:'category',data:names,splitLine:{show:false},axisLabel:{color:'#3d4750',fontSize:10.5}}),
-          series:[{type:'bar',barWidth:'55%',data:brands.map(function(b){return {value:fxNum(b.yoy,1),itemStyle:{color:b.yoy>=0?MC.up:MC.down,borderRadius:b.yoy>=0?[0,4,4,0]:[4,0,0,4]}};})}],
+          series:[{type:'bar',barWidth:'55%',data:brands.map(function(b){return {value:fxNum(b.yoy,1),itemStyle:{color:b.yoy>=0?MC.up:MC.down,borderRadius:b.yoy>=0?[0,4,4,0]:[4,0,0,4]}};}).reverse()}],
           markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:'#c4ccd6',type:'dashed'},data:[{xAxis:0}]}
         };
       }, [['品牌',lastM+'月同比%','环比%','当月批发(万辆)']].concat(brands.map(function(b){
@@ -3274,10 +3440,44 @@
           + '<div class="nc-ft">来源：厂商官宣 / 工信部备案 / 公开报道，人工维护；上市时间可能调整，请以厂商最新公告为准。</div></div>';
       }
 
+      /* ===== 乘联分会三条同比线：总量 / 新能源 / 燃油车 ===== */
+      var AS = autoSeries();
+      if(AS && AS.ms && AS.ms.length){
+        var sms = AS.ms;
+        function mkLine(name,color,key){
+          return {name:name,type:'line',symbol:'circle',symbolSize:5,connectNulls:true,
+            lineStyle:{width:2,color:color},itemStyle:{color:color},
+            data:sms.map(function(d){ return d[key]==null?null:fxNum(d[key],1); })};
+        }
+        EC.reg('ov-yoy3', function(){
+          return {
+            animationDuration:600,
+            grid:{left:14,right:16,top:34,bottom:24,containLabel:true},
+            legend:EC.legend(['总量','新能源','燃油车'],0),
+            tooltip:EC.tipAxis(function(ps){
+              var d = sms[ps[0].dataIndex], h = '<b>'+d.m+' 月零售同比</b>';
+              ps.forEach(function(p){ if(p.value!=null) h += '<br>'+p.marker+p.seriesName+' <span style="color:'+(p.value>=0?MC.up:MC.down)+'">'+mPct(p.value)+'</span>'; });
+              return h;
+            }),
+            xAxis:EC.ax({type:'category',data:sms.map(function(d){return d.m+'月';}),boundaryGap:false}),
+            yAxis:EC.ax({type:'value',axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}}),
+            series:[mkLine('总量','#1f2a37','yoy'),mkLine('新能源','#3f6f8f','nev_yoy'),mkLine('燃油车','#b06a3b','fuel_yoy'),
+              {name:'零轴',type:'line',data:[],markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:'#c4ccd6',type:'dashed'},data:[{yAxis:0}]}}]
+          };
+        }, [['月份','总量同比%','新能源同比%','燃油车同比%']].concat(sms.map(function(d){
+          return [d.m+'月',d.yoy==null?'':fx(d.yoy,1),d.nev_yoy==null?'':fx(d.nev_yoy,1),d.fuel_yoy==null?'':fx(d.fuel_yoy,1)];
+        })), 'overview-yoy3.csv');
+      }
+      var yoy3Card = (AS && AS.ms && AS.ms.length)
+        ? ecCard('ov-yoy3','三条同比线：总量 / 新能源 / 燃油车','乘联分会当月零售量同比 · 涨绿跌红',
+            '三条线均为乘联分会当月零售量同比。新能源同比降幅显著小于燃油车，零售总量下滑主要由燃油车贡献；与「乘联会数据」页同源。','',340)
+        : '';
+
       return '<div class="charts">'
         + ecCard('ov-week','过去一周 · 零售与订单趋势','近 8 周 · 周日均零售 vs 第三方周订单',noteWeek,'',340)
         + ecCard('ov-brand-yoy','过去一月 · 品牌批发同比',lastM+' 月 vs 上年同月 · 涨绿跌红','厂商官方口径（含出口），按单月同比排序；悬停看环比与当月销量。', '',360)
         + ecCard('ov-month','过去一月 · 大盘走势','近 6 月 · 乘联会零售 / 中汽协产销','乘联会零售为终端上险口径，中汽协产销为厂商批发口径；两者不可直接相加，看方向与背离。','',340)
+        + yoy3Card
         + '</div>'
         + narrative + calHtml;
     }
@@ -3370,6 +3570,7 @@
       +   '<div class="chips">' + chips + '</div>'
       + '</div></div>'
       + '<div class="stat">' + data.summary + '</div>'
+      + (data.viewpoint ? '<div class="mktview-wrap">' + data.viewpoint + '</div>' : '')
       + charts
       + '<div class="toolbar"><div class="n">共 <b>' + data.count + '</b> 行 · 月份自上而下</div>'
       +   '<div>表头固定，区域可滚动</div></div>'
