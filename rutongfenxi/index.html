@@ -8,8 +8,6 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
 <script src="../lockup/vendor/echarts.min.js"></script>
-  <link rel="stylesheet" href="../theme-dark.css">
-  <script src="../theme.js"></script>
 </head>
 <body>
 <header>
@@ -20,6 +18,9 @@
     </nav>
     <div class="asof">
       <span class="upd-stamp">数据截止 <b id="asof">—</b></span>
+      <span class="upd-stamp est">门槛估算 <b id="estAsOf">—</b></span>
+      <button class="upd-btn" id="updBtn" title="在线抓取最新港股行情，重新估算入通门槛">⟳ 更新数据</button>
+      <span class="upd-msg" id="updMsg"></span>
     </div>
   </div>
 </header>
@@ -91,7 +92,7 @@
   <!-- 市值测算 -->
   <section id="screen">
     <div class="sh"><span class="en">02 / Market Cap Screening</span><h2>市值门槛测算：潜在纳入与剔除</h2><div class="line"></div></div>
-    <p class="sub">12个月平均市值按 <b>2024 新规</b>（每日市值均值，剔除停牌日）测算。规则下限为纳入 50 亿 / 调出 40 亿港元。以港交所官方上市证券名单（2026-12-08，主板普通股 + 房托基金共 2465 只、总市值 41.1 万亿港元，不含 -T 外股 / ETF / GEM / 权证及人民币柜台重复）按累计市值覆盖率边界实算（过去 12 个月日均市值口径）：纳入线约 <b class="up">92 亿</b>、剔除线约 <b class="up">60 亿</b>港元。若以当前时点市值计约为 78 亿 / 47 亿——市场自 9 月高点回落，门槛仍将随 12 个月均值窗口滚动下移。</p>
+    <p class="sub">12个月平均市值按 <b>2024 新规</b>（每日市值均值，剔除停牌日）测算。规则下限为纳入 50 亿 / 调出 40 亿港元。以港交所官方上市证券名单（2026-12-08，主板普通股 + 房托基金共 2465 只、总市值 41.1 万亿港元，不含 -T 外股 / ETF / GEM / 权证及人民币柜台重复）按累计市值覆盖率边界实算（过去 12 个月日均市值口径）：纳入线约 <b class="up">92 亿</b>、剔除线约 <b class="up">60 亿</b>港元。若以当前时点市值计约为 78 亿 / 47 亿——市场自 9 月高点回落，门槛仍将随 12 个月均值窗口滚动下移。点击右上角<b>「更新数据」</b>可在线抓取最新行情实时重算门槛；页面亦于每日<b>凌晨 4:43</b> 自动估算并推送更新。</p>
     <div class="grid2">
       <div class="panel pad">
         <div class="ptitle">未入通候选 · 12月均市值 vs 成交额</div>
