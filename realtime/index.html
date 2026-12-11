@@ -482,6 +482,23 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
  *  数据源：东方财富 push2（clist 列表 / ulist 批量快照），浏览器直连
  *  国家队卡片：同源 iframe 读取 ETF 看板 #iSTLive 的现成数值，不在本页重算
  * ===================================================================== */
+/* ===== 版本自检 / 自动破缓存 =====
+   GitHub Pages 对 HTML 强制 max-age=600（10分钟），普通刷新拿不到新代码。
+   页面启动后用 no-store 拉取轻量版本文件对比，落后则自动跳转到带时间戳的新URL，
+   强制加载最新 HTML——用户无需手动清缓存即可拿到修复。 */
+const BUILD_ID=20261214;   // 每次部署递增
+async function checkUpdate(){
+  try{
+    const r=await fetch('ver.json?_t='+Date.now(),{cache:'no-store'});
+    if(!r.ok) return;
+    const j=await r.json();
+    if(j.build>BUILD_ID){
+      const u=location.pathname.replace(/\/index\.html$/,'/')+'?_v='+j.build+'&_t='+Date.now();
+      location.replace(u);   // 新URL无缓存 + 时间戳，强制拉最新HTML
+    }
+  }catch(e){}
+}
+
 const CFG = {
   speedTh: 2.0, surgeTh: 3.0, poll: 5,
   // 港股量比天然偏低（交易330分钟、换手低，实测多在0.6~1.6），沿用A股3×几乎不可达；
@@ -1013,7 +1030,7 @@ function renderTable(mkt){
       c.tagSig=tagSig;
     }
     const cell=cel[2];
-    const pxTxt=f2(st.price), pxCls='px num '+pc;
+    const pxTxt=st.price>0?f2(st.price):'--', pxCls='px num '+pc;
     if(cell.textContent!==pxTxt) cell.textContent=pxTxt;
     if(cell.className!==pxCls) cell.className=pxCls;
     // 闪烁动画只对「异动股票」播放：普通价格跳动仅变色，不创建动画对象。
@@ -1065,7 +1082,7 @@ function rowHtml(st,i,now,isA){
   return `<tr class="${rc.join(' ')}" data-code="${st.code}" data-mkt="${st.mkt}" title="点击查看个股详情">
     <td class="ix">${i+1}</td>
     <td class="l"><span class="star ${fav?'on':''}" data-star="${st.mkt}:${st.code}" title="${fav?'取消自选':'加入自选'}">${fav?'★':'☆'}</span><div class="nm" style="display:inline">${st.name}<span class="tagbox">${tags}</span></div><div class="cd num">${st.mkt==='a'?st.code:'HK'+st.code}</div></td>
-    <td class="px num ${pc}">${f2(st.price)}</td>
+    <td class="px num ${pc}">${st.price>0?f2(st.price):'--'}</td>
     <td class="num ${pc}" style="font-weight:700">${sg(st.changePct)}%</td>
     <td class="num ${cl(st.speed5)}">${sg(st.speed5)}%</td>
     <td class="${sgCls(st.surge5)}">${sgTxt(st.surge5)}</td>
@@ -1333,14 +1350,27 @@ async function tick(){
   // 硬超时熔断：无论 fetch 因浏览器 bug/挂起 socket 多久不返回，8 秒后强制放行本轮，
   // 保证 ticking 锁一定被释放、自调度链一定继续，页面永不因单次请求永久冻结。
   const guard=new Promise(res=>setTimeout(res,8000));
-  try{ await Promise.race([Promise.all([refreshMarket('a'),refreshMarket('h')]),guard]); STATE.fails=0; }
-  catch(e){ STATE.fails++; }
+  let hitA=0,hitH=0;
+  try{
+    const hits=await Promise.race([
+      Promise.all([refreshMarket('a'),refreshMarket('h')]),
+      guard.then(()=>[-1,-1]),
+    ]);
+    if(hits[0]>=0){ hitA=hits[0]; hitH=hits[1]; STATE.fails=0; }
+    else STATE.fails++;
+  }catch(e){ STATE.fails++; }
   try{
     renderAll(); refreshOpenMinis();
     const ms=Math.round(performance.now()-t0);
     $('stTime').textContent=`${hms(new Date())} (${ms}ms)`;
     $('asof').textContent=hms(new Date());
     STATE.lastTick=Date.now();
+    // 行情源全失败时明确提示，避免价格显示0.00让人误以为"没加载股票"
+    if(hitA===0&&hitH===0 && !STATE.paused){
+      $('stSrc').innerHTML='<b style="color:var(--long)">行情源连接失败 · 请检查网络后点刷新 ↻</b>';
+    }else if(!$('stSrc').textContent.includes('行情源连接失败')){
+      $('stSrc').innerHTML=`腾讯快照 · A股实时 / 港股约延迟15分钟 · v${BUILD_ID}`;
+    }
   }finally{ STATE.ticking=false; }
 }
 // 自调度：仅在上一轮彻底结束后再排下一轮，轮询间隔按「本轮耗时」扣减，
@@ -1367,6 +1397,7 @@ function setLoad(p){ $('lb').style.width=Math.round(p*100)+'%'; }
 
 /* ---------------- 初始化 ---------------- */
 async function boot(){
+  checkUpdate();   // 异步自检，不阻塞首屏
   setLoad(.06); renderAll();
   // 并行加载两市成分（港股用当日缓存，避免重复慢抓）
   const [a,h]=await Promise.all([
@@ -1380,7 +1411,7 @@ async function boot(){
   await Promise.all([refreshMarket('a'),refreshMarket('h')]).catch(()=>{});
   setLoad(1); setTimeout(()=>{ $('lb').style.opacity='0'; },600);
 
-  $('stSrc').innerHTML='腾讯快照 · A股实时 / 港股约延迟15分钟';
+  $('stSrc').innerHTML=`腾讯快照 · A股实时 / 港股约延迟15分钟 · v${BUILD_ID}`;
   if(!STATE.A.size) DIAG.note.push('<b class="bad">A股数据源无返回，请检查网络后点刷新</b>');
   if(!STATE.H.size) DIAG.note.push('<b class="bad">港股数据源无返回，请检查网络后点刷新</b>');
 
