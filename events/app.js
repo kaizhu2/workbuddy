@@ -120,13 +120,15 @@
     if (!q) return null;
     // 名称精确匹配优先（避免与数字代码混淆）
     for (const [c, n] of Object.entries(NAMES)) if (String(n).toUpperCase() === q) return c;
-    if (/^\d{6}$/.test(q)) return q;                       // A股6位
-    if (/^\d{5}$/.test(q)) return q;                       // 港股5位
-    if (/^\d{1,4}$/.test(q)) return q.padStart(5, '0');    // 港股短码补5位
+    // 容错: 去掉前导 '-' / '+' / '.' 等符号（如用户输入 -9961 查携程港股）
+    const qc = q.replace(/^[-+.]+/, '');
+    if (/^\d{6}$/.test(qc)) return qc;                     // A股6位
+    if (/^\d{5}$/.test(qc)) return qc;                     // 港股5位
+    if (/^\d{1,4}$/.test(qc)) return qc.padStart(5, '0');  // 港股短码补5位
     // 美股: 允许字母/点/横杠, 支持 BRK.B / BRK-B / GOOGL / SPCX
-    if (/^[A-Z][A-Z0-9.\-]{0,14}$/.test(q)) {
+    if (/^[A-Z][A-Z0-9.\-]{0,14}$/.test(qc)) {
       // 标准化: BRK-B -> BRK.B（腾讯用点号）
-      return q.replace(/-/g, '.');
+      return qc.replace(/-/g, '.');
     }
     return null;
   }

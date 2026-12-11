@@ -51,6 +51,29 @@ try:
     print(f'补充热门美股 {n_add} 只', flush=True)
 except Exception as e:
     print('热门美股补充失败:', e, flush=True)
+
+# 补充中概股港股二次/双重上市代码 (如 09961 携程集团-S)。
+# 这些标的美股ADR已在池且业绩数据经 SEC/F10 校验, 但港股代码从未进入任何索引,
+# 导致前端输入 9961 查不到、业绩事件为空。按"中概股与美股一致"口径,
+# 将港股代码纳入索引, 并在业绩构建阶段用其ADR业绩补齐(见 3.5h)。
+CN_CONCEPT = {
+    # 港股代码: (美股ADR, 中文名)
+    '09988': ('BABA', '阿里巴巴－Ｗ'), '09961': ('TCOM', '携程集团-S'),
+    '09888': ('BIDU', '百度集团-SW'),   '09626': ('BILI', '哔哩哔哩－Ｗ'),
+    '09618': ('JD',   '京东集团-SW'),   '09999': ('NTES', '网易'),
+    '02015': ('LI',   '理想汽车－Ｗ'),   '09868': ('XPEV', '小鹏集团－Ｗ'),
+    '09866': ('NIO',  '蔚来-SW'),       '09898': ('WB',   '微博-SW'),
+    '09901': ('EDU',  '新东方-S'),      '02423': ('BEKE', '贝壳－Ｗ'),
+    '09987': ('YUMC', '百胜中国'),      '02057': ('ZTO',  '中通快递－Ｗ'),
+    '01179': ('HTHT', '华住集团-S'),    '09991': ('BZUN', '宝尊电商-W'),
+    '09698': ('GDS',  '万国数据-SW'),
+}
+cn_added = 0
+for hk, (adr, nm) in CN_CONCEPT.items():
+    if hk not in NAMES:
+        NAMES[hk] = {'n': nm, 'mkt': 'hk'}
+        cn_added += 1
+print(f'补充中概股港股 {cn_added} 只', flush=True)
 print(f'股票索引: {len(NAMES)} 只', flush=True)
 
 # ================= 2. 行情抓取(前复权) =================
@@ -689,6 +712,53 @@ for code, v in EV.items():
         if key not in best or e['d'] < best[key]['d']:
             best[key] = e
     v['ev'] = other + list(best.values()) + no_rd
+
+# 3.5h 中概股港股业绩: 与其美股ADR保持一致。
+# 携程(09961/TCOM)、京东(09618/JD)、蔚来(09866/NIO)、新东方(09901/EDU)等
+# 双重/二次上市标的, 港股代码此前从未进入任何数据源, 业绩事件为空。
+# 同一公司的财报在两地对同一报告期披露, 真实公告日一致; 故直接用ADR业绩
+# (SEC校验过的日期+时段, 或东财F10)补齐港股, 保证"中概股数据与美股一致"。
+# 池内ADR: 从 EV 取(经SEC校验); 池外ADR(WB/HTHT/BZUN/GDS): 从 F10 抓取文件取。
+_cn_f10 = {}
+_cnf_path = ART + '/cn_concept_earn.json'
+if os.path.exists(_cnf_path):
+    try: _cn_f10 = load(_cnf_path)
+    except Exception: _cn_f10 = {}
+cn_earn_filled = 0
+for hk, (adr, nm) in CN_CONCEPT.items():
+    # 1) 收集ADR业绩事件(标准化为 {d,t,st,desc,x?})
+    adr_earn = []
+    if adr in EV:
+        adr_earn = [dict(e) for e in EV[adr]['ev'] if e['t'] == '业绩']
+    elif adr in _cn_f10:
+        for r in _cn_f10[adr]:
+            d0 = r.get('d'); rd = r.get('rd') or ''; sub = r.get('sub') or '业绩公告'
+            desc = f"{sub} {rd[:7]}" if rd else sub
+            if r.get('yoy') is not None:
+                desc += f" 净利同比{'+' if r['yoy'] >= 0 else ''}{r['yoy']:.1f}%"
+            adr_earn.append({'d': d0, 't': '业绩', 'st': sub, 'desc': desc})
+    if not adr_earn:
+        continue
+    # 按 (年-月) 报告期去重(取最早公告日), 与全局业绩口径一致
+    _best = {}
+    for e in adr_earn:
+        mm = re.search(r'(\d{4}-\d{2})', e.get('desc', ''))
+        key = mm.group(1) if mm else e['d']
+        if key not in _best or e['d'] < _best[key]['d']:
+            _best[key] = e
+    adr_earn = list(_best.values())
+    # 2) 港股已有业绩: 若已足够(>=ADR数-2), 保留本地披露易数据(时段更准)
+    cur = EV.get(hk, {}).get('ev', [])
+    hk_earn = [e for e in cur if e['t'] == '业绩']
+    if len(hk_earn) >= len(adr_earn) - 2:
+        continue
+    # 3) 用ADR业绩覆盖港股业绩(其余事件保留), 保证一致
+    other = [e for e in cur if e['t'] != '业绩']
+    info = NAMES.get(hk, {'n': nm, 'mkt': 'hk'})
+    EV[hk] = {'n': info.get('n', nm), 'mkt': 'hk',
+              'ev': sorted(other + adr_earn, key=lambda x: x['d'])}
+    cn_earn_filled += len(adr_earn)
+print(f'中概股港股业绩补齐: {cn_earn_filled} 条', flush=True)
 
 # 去重
 for code, v in EV.items():
