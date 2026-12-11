@@ -493,7 +493,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
    GitHub Pages 对 HTML 强制 max-age=600（10分钟），普通刷新拿不到新代码。
    页面启动后用 no-store 拉取轻量版本文件对比，落后则自动跳转到带时间戳的新URL，
    强制加载最新 HTML——用户无需手动清缓存即可拿到修复。 */
-const BUILD_ID=20261217;   // 每次部署递增
+const BUILD_ID=20261218;   // 每次部署递增
 async function checkUpdate(){
   try{
     const r=await fetch('ver.json?_t='+Date.now(),{cache:'no-store'});
@@ -1405,27 +1405,23 @@ async function tick(){
   // 硬超时熔断：无论 fetch 因浏览器 bug/挂起 socket 多久不返回，8 秒后强制放行本轮，
   // 保证 ticking 锁一定被释放、自调度链一定继续，页面永不因单次请求永久冻结。
   const guard=new Promise(res=>setTimeout(res,8000));
-  let hitA=0,hitH=0;
-  try{
-    const hits=await Promise.race([
-      Promise.all([refreshMarket('a'),refreshMarket('h')]),
-      guard.then(()=>[-1,-1]),
-    ]);
-    if(hits[0]>=0){ hitA=hits[0]; hitH=hits[1]; STATE.fails=0; }
-    else STATE.fails++;
-  }catch(e){ STATE.fails++; }
+  // 两市独立拉取：任一市场失败/超时只影响自己，不再用 Promise.all 连坐。
+  // 收盘后 A股/港股接口若返回空或报错，不应拖累另一路，更不能误报"全失败"。
+  const one=(mkt)=>Promise.race([
+    refreshMarket(mkt).then(h=>({ok:true,hit:h})).catch(()=>({ok:false,hit:0})),
+    guard.then(()=>({ok:false,hit:0,timeout:true})),
+  ]);
+  const [ra,rh]=await Promise.all([one('a'),one('h')]);
+  STATE.lastHitA=ra.hit; STATE.lastHitH=rh.hit;
+  // 只有两路都确认失败才记一次失败；任一路成功即视为行情正常
+  if(!ra.ok&&!rh.ok) STATE.fails++; else STATE.fails=0;
   try{
     renderAll(); refreshOpenMinis();
     const ms=Math.round(performance.now()-t0);
     $('stTime').textContent=`${hms(new Date())} (${ms}ms)`;
     $('asof').textContent=hms(new Date());
     STATE.lastTick=Date.now();
-    // 行情源全失败时明确提示，避免价格显示0.00让人误以为"没加载股票"
-    if(hitA===0&&hitH===0 && !STATE.paused){
-      $('stSrc').innerHTML='<b style="color:var(--long)">行情源连接失败 · 请检查网络后点刷新 ↻</b>';
-    }else if(!$('stSrc').textContent.includes('行情源连接失败')){
-      $('stSrc').innerHTML=`腾讯快照 · A股实时 / 港股约延迟15分钟 · v${BUILD_ID}`;
-    }
+    updateSrcBadge();
   }finally{ STATE.ticking=false; }
 }
 // 自调度：仅在上一轮彻底结束后再排下一轮，轮询间隔按「本轮耗时」扣减，
@@ -1449,6 +1445,22 @@ function startPolling(){
   $('stPoll').textContent=CFG.poll+'s';
 }
 function setLoad(p){ $('lb').style.width=Math.round(p*100)+'%'; }
+/* 状态栏文案：两路行情都失败才报错；任一路恢复即无条件刷新（可自愈）。
+   收盘时段按"已收盘"显示，不再把正常的收盘静止误标为"实时"。 */
+function srcText(){
+  const aFail=!(STATE.lastHitA>0) && STATE.A.size>0;
+  const hFail=!(STATE.lastHitH>0) && STATE.H.size>0;
+  if(aFail&&hFail && !STATE.paused)
+    return '<b style="color:var(--long)">行情源连接失败 · 请检查网络后点刷新 ↻</b>';
+  const m=marketMinute(Date.now());
+  const inA=(m>=570&&m<=690)||(m>=780&&m<=900);
+  const inH=(m>=570&&m<=720)||(m>=780&&m<=960);
+  const aLbl=STATE.A.size?(inA?'A股实时':'A股已收盘'):'A股无数据';
+  const hLbl=STATE.H.size?(inH?'港股实时':'港股已收盘'):'港股无数据';
+  return `腾讯快照 · ${aLbl} / ${hLbl} · v${BUILD_ID}`;
+}
+function updateSrcBadge(){ const el=$('stSrc'); if(el) el.innerHTML=srcText(); }
+
 
 /* ---------------- 初始化 ---------------- */
 async function boot(){
@@ -1463,10 +1475,13 @@ async function boot(){
   if(h.size>20) STATE.H=h;
   setLoad(.75); renderAll();
   // 首帧实时行情并行拉取
-  await Promise.all([refreshMarket('a'),refreshMarket('h')]).catch(()=>{});
+  const [ha,hh]=await Promise.all([
+    refreshMarket('a').catch(()=>0), refreshMarket('h').catch(()=>0),
+  ]);
+  STATE.lastHitA=ha; STATE.lastHitH=hh;
   setLoad(1); setTimeout(()=>{ $('lb').style.opacity='0'; },600);
 
-  $('stSrc').innerHTML=`腾讯快照 · A股实时 / 港股约延迟15分钟 · v${BUILD_ID}`;
+  updateSrcBadge();
   if(!STATE.A.size) DIAG.note.push('<b class="bad">A股数据源无返回，请检查网络后点刷新</b>');
   if(!STATE.H.size) DIAG.note.push('<b class="bad">港股数据源无返回，请检查网络后点刷新</b>');
 
