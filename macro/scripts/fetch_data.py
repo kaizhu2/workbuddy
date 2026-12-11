@@ -114,6 +114,13 @@ SERIES = [
     # ---- 海外补充：耐用品 / 贸易差额（日历回填用） ---------------------
     ("DGORDER", "耐用品订单", "Durable Goods Orders", "百万美元", 0, "M", "gro", 1),
     ("BOPGSTB", "美国贸易差额", "US Trade Balance", "百万美元", 0, "M", "gro", 1),
+    # ---- 海外补充：美债短端 + 实际利率曲线 + 现金债指数（免费 FRED） ----
+    ("DGS1MO", "美债 1M", "UST 1M", "%", 2, "D", "liq", 1),
+    ("DGS6MO", "美债 6M", "UST 6M", "%", 2, "D", "liq", 1),
+    ("DFII5", "5Y 实际利率 (TIPS)", "5Y Real Yield", "%", 2, "D", "inf", 1),
+    ("DFII30", "30Y 实际利率 (TIPS)", "30Y Real Yield", "%", 2, "D", "inf", 1),
+    ("T5YIFRM", "5Y5Y 远期通胀（月）", "5Y5Y Forward (Monthly)", "%", 2, "M", "inf", 1),
+    ("BAMLCC0A0CMTRIV", "IG 公司债指数", "US IG Corp Index", "指数", 2, "D", "liq", 1),
 ]
 
 FREQ_START = {"D": 620, "W": 1100, "M": 2400, "Q": 4000}
@@ -709,7 +716,7 @@ def main():
                    "stock": len(stock.get("us") or {}) + len(stock.get("cn") or {}),
                    "hist": len(hist), "bt": len(mk["bt"])},
         "sources": [
-            "FRED (fred.stlouisfed.org) — 美国宏观（含耐用品订单 / 贸易差额）",
+            "FRED (fred.stlouisfed.org) — 美国宏观（含耐用品订单 / 贸易差额 / 美债短端 1M·6M / 5Y·30Y 实际利率 / IG 公司债指数）",
             "EIA (eia.gov) — 周度商业原油库存变化（万桶）",
             "ForexFactory (nfs.faireconomy.media) — 海外周历预测值 / 前值",
             "腾讯行情 (qt.gtimg.cn) — 指数 / 商品 / 个股实时报价",

@@ -309,8 +309,10 @@
   function ctx() {
     const c = {};
     c.ust10 = last('DGS10'); c.ust2 = last('DGS2'); c.ust30 = last('DGS30');
+    c.ust1m = last('DGS1MO'); c.ust6m = last('DGS6MO');
     c.d10 = D('ust10_chg20'); c.d2 = D('ust2_chg20'); c.d30 = D('ust30_chg20');
-    c.real10 = last('DFII10'); c.dReal = D('real10_chg20');
+    c.real10 = last('DFII10'); c.real5 = last('DFII5'); c.real30 = last('DFII30');
+    c.dReal = D('real10_chg20');
     c.curve = D('curve_10_2'); c.curve3m = D('curve_10_3m');
     c.be10 = last('T10YIE'); c.dBe10 = D('be10_chg20');
     c.be5 = last('T5YIE'); c.fwd = last('T5YIFR');
@@ -2195,12 +2197,15 @@
     /* ---- 美国图 ---- */
     chart($('#usNomChart'), {
       series: [
-        { pts: BPts('us', 'DGS10'), color: '#c8322b' },
+        { pts: sPts('DGS10'), color: '#c8322b' },
         { pts: BPts('us', 'DFII10'), color: '#2b5f8a' },
-        { pts: BPts('us', 'T10YIE'), color: '#a9812f', dash: true }
+        { pts: sPts('DFII5'), color: '#7a5fb8' },
+        { pts: sPts('DFII30'), color: '#2e8b78' },
+        { pts: sPts('T10YIE'), color: '#a9812f', dash: true }
       ], h: 180, yDec: 2
     });
-    $('#usNomMeta').textContent = '10Y ' + nf(c.ust10, 2) + '% · 实际 ' + nf(c.real10, 2) + '%';
+    $('#usNomMeta').textContent = '10Y ' + nf(c.ust10, 2) + '% · 实际 5Y/10Y/30Y ' +
+      nf(c.real5, 2) + '/' + nf(c.real10, 2) + '/' + nf(c.real30, 2) + '%';
     chart($('#usTpChart'), {
       series: [
         { pts: BPts('us', 'US_TP10'), color: '#c8322b' },
@@ -3091,8 +3096,8 @@
         });
         // ---- 中国 ----
         const lb = lastBday(y, m);
-        add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 3, '中国' + m + '月官方制造业PMI', '每月最后一个工作日 9:30 · 统计局', ['制造业PMI'], calVals('中国12月官方制造业PMI', new Date(y, m - 1, 1, 9, 30)));
-        add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 2, '中国' + m + '月非制造业PMI', '与制造业 PMI 同场', ['非制造业PMI'], calVals('中国12月非制造业PMI', new Date(y, m - 1, 1, 9, 30)));
+        add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 3, '中国' + m + '月官方制造业PMI', '每月最后一个工作日 9:30 · 统计局', ['制造业PMI'], calVals('中国' + m + '月官方制造业PMI', new Date(y, m - 1, 1, 9, 30)));
+        add(new Date(lb.getFullYear(), lb.getMonth(), lb.getDate(), 9, 30), '中国', 2, '中国' + m + '月非制造业PMI', '与制造业 PMI 同场', ['非制造业PMI'], calVals('中国' + m + '月非制造业PMI', new Date(y, m - 1, 1, 9, 30)));
         const nb = nextBday(y, m, 1, false, true);
         const dCx = new Date(nb.getFullYear(), nb.getMonth(), nb.getDate(), 9, 45);
         add(dCx, '中国', 2, '中国' + m + '月财新制造业PMI', '第 1 个工作日 9:45 · 财新/标普', ['财新'], calVals('中国财新制造业PMI', dCx));
@@ -3100,31 +3105,32 @@
         const dExp = new Date(t7.getFullYear(), t7.getMonth(), t7.getDate(), 10, 0);
         add(dExp, '中国', 2, '中国' + dm + '月出口金额同比(%)', '预计日期 · 海关总署', ['出口|进口|贸易'], calVals('中国出口金额同比(%)', dExp));
         const t9 = nextBday(y, m, 9, false, true);
-        add(new Date(t9.getFullYear(), t9.getMonth(), t9.getDate(), 9, 30), '中国', 3, '中国' + dm + '月CPI同比(%)', '预计日期 · 统计局', ['CPI(同比|年率)'], calVals('中国11月CPI同比(%)', new Date(y, m - 1, 1, 9, 30)));
-        add(new Date(t9.getFullYear(), t9.getMonth(), t9.getDate(), 9, 30), '中国', 3, '中国' + dm + '月PPI同比(%)', '与 CPI 同场发布', ['PPI(同比|年率)'], calVals('中国11月PPI同比(%)', new Date(y, m - 1, 1, 9, 30)));
+        add(new Date(t9.getFullYear(), t9.getMonth(), t9.getDate(), 9, 30), '中国', 3, '中国' + dm + '月CPI同比(%)', '预计日期 · 统计局', ['CPI(同比|年率)'], calVals('中国' + dm + '月CPI同比(%)', new Date(y, m - 1, 1, 9, 30)));
+        add(new Date(t9.getFullYear(), t9.getMonth(), t9.getDate(), 9, 30), '中国', 3, '中国' + dm + '月PPI同比(%)', '与 CPI 同场发布', ['PPI(同比|年率)'], calVals('中国' + dm + '月PPI同比(%)', new Date(y, m - 1, 1, 9, 30)));
         const t11 = nextBday(y, m, 11, false, true);
         const dSrf = new Date(t11.getFullYear(), t11.getMonth(), t11.getDate(), 10, 0);
         add(dSrf, '中国', 3, '中国' + dm + '月社会融资规模增量(亿元)', '预计日期 · 央行金融统计数据，实际发布不定时', ['社会融资|社融'], calVals('中国社会融资规模增量(亿元)', dSrf));
-        add(dSrf, '中国', 2, '中国' + dm + '月M2同比(%)', '与社融同场', ['M2'], calVals('中国11月M2同比(%)', dSrf));
+        add(dSrf, '中国', 2, '中国' + dm + '月M2同比(%)', '与社融同场', ['M2'], calVals('中国' + dm + '月M2同比(%)', dSrf));
         add(dSrf, '中国', 2, '中国' + dm + '月新增人民币贷款(亿元)', '与社融同场', ['贷款'], calVals('中国新增人民币贷款(亿元)', dSrf));
         const t15 = nextBday(y, m, 15, false, true);
-        add(new Date(t15.getFullYear(), t15.getMonth(), t15.getDate(), 10, 0), '中国', 2, '中国' + dm + '月工业增加值同比(%)', '预计日期 · 统计局经济运行数据', ['工业增加值'], calVals('中国11月工业增加值同比(%)', new Date(y, m - 1, 1, 10, 0)));
-        add(new Date(t15.getFullYear(), t15.getMonth(), t15.getDate(), 10, 0), '中国', 2, '中国' + dm + '月社会消费品零售同比(%)', '与工业增加值同场', ['社会消费品|社零'], calVals('中国11月社会消费品零售同比(%)', new Date(y, m - 1, 1, 10, 0)));
+        add(new Date(t15.getFullYear(), t15.getMonth(), t15.getDate(), 10, 0), '中国', 2, '中国' + dm + '月工业增加值同比(%)', '预计日期 · 统计局经济运行数据', ['工业增加值'], calVals('中国' + dm + '月工业增加值同比(%)', new Date(y, m - 1, 1, 10, 0)));
+        add(new Date(t15.getFullYear(), t15.getMonth(), t15.getDate(), 10, 0), '中国', 2, '中国' + dm + '月社会消费品零售同比(%)', '与工业增加值同场', ['社会消费品|社零'], calVals('中国' + dm + '月社会消费品零售同比(%)', new Date(y, m - 1, 1, 10, 0)));
         const lp = nextBday(y, m, 20, false, true);
-        add(new Date(lp.getFullYear(), lp.getMonth(), lp.getDate(), 9, 30), '中国', 3, '中国' + m + '月LPR报价(1Y/5Y)(%)', '每月 20 日（节假日顺延）9:30', ['LPR'], calVals('中国12月LPR报价(1Y/5Y)(%)', new Date(lp.getFullYear(), lp.getMonth(), 1, 9, 30)));
+        add(new Date(lp.getFullYear(), lp.getMonth(), lp.getDate(), 9, 30), '中国', 3, '中国' + m + '月LPR报价(1Y/5Y)(%)', '每月 20 日（节假日顺延）9:30', ['LPR'], calVals('中国' + m + '月LPR报价(1Y/5Y)(%)', new Date(lp.getFullYear(), lp.getMonth(), 1, 9, 30)));
         if (m === 1 || m === 4 || m === 7 || m === 10) {
           const q = { 1: '四季度', 4: '一季度', 7: '二季度', 10: '三季度' }[m];
+          const gy = m === 1 ? y - 1 : y;  // 1 月发布上年四季度数据
           const tg = nextBday(y, m, 17, false, true);
-          add(new Date(tg.getFullYear(), tg.getMonth(), tg.getDate(), 10, 0), '中国', 3, '中国' + (m === 1 ? y - 1 : y) + '年' + q + 'GDP同比(%)', '预计日期 · 统计局季度发布', ['GDP'], calVals('中国2025年四季度GDP同比(%)', new Date(y, m - 1, 1, 10, 0)));
+          add(new Date(tg.getFullYear(), tg.getMonth(), tg.getDate(), 10, 0), '中国', 3, '中国' + gy + '年' + q + 'GDP同比(%)', '预计日期 · 统计局季度发布', ['GDP'], calVals('中国' + gy + '年' + q + 'GDP同比(%)', new Date(y, m - 1, 1, 10, 0)));
         }
       }
     }
     // FOMC 决议 / SEP / 纪要（官方固定日程）
     [['2026-01-28', 0], ['2026-03-18', 1], ['2026-04-29', 0], ['2026-06-17', 1],
      ['2026-07-29', 0], ['2026-09-16', 1], ['2026-10-28', 0], ['2026-12-09', 1],
-     // 2027 日程来自美联储官网 fomccalendars.htm（暂定，以会议确认公告为准）
+     // 2027 日程来自美联储官网 fomccalendars.htm（8 次，SEP 在 3/6/9/11 月；以官方公告为准）
      ['2027-01-27', 0], ['2027-03-17', 1], ['2027-04-28', 0], ['2027-06-09', 1],
-     ['2027-07-28', 0], ['2027-09-15', 1], ['2027-10-27', 0]].forEach((it) => {
+     ['2027-07-28', 0], ['2027-09-15', 1], ['2027-10-27', 0], ['2027-11-17', 1]].forEach((it) => {
       const p = it[0].split('-').map(Number);
       const dtF = etToBj(p[0], p[1], p[2], 14, 0);
       add(dtF, '美国', 3, '美国FOMC利率决议', '官方日程 · 声明 14:00 美东（北京次日凌晨）', ['FOMC|联邦基金利率'], calVals('美国FOMC利率决议', dtF));
