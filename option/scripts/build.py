@@ -30,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 import ivfactors as F
+import oi_snapshot as OI
 
 CALIB = {"base_up": 0.5, "base_mean": 0.0, "buckets": {}, "window": None}
 
@@ -834,6 +835,61 @@ def apply_prev_doi(rows, prev):
         r["doi"] = 0
 
 
+def apply_doi_archive(rows, arc, market, code, asof):
+    """Derive ΔOI for a chain from the date-keyed OI snapshot archive.
+
+    This is the systematic replacement for the fragile single-generation
+    ``apply_prev_doi``.  The archive keeps the full OI level map for every
+    recorded session, so:
+
+    * a genuine new session is diffed against the **previous recorded day**
+      (not a single mutable "baseline");
+    * a stale "AS OF" rollover that re-serves identical OI levels produces no
+      new snapshot and simply reuses the last published ΔOI — it can never
+      zero out or poison future days;
+    * every session is appended to the archive, so any past day's change is
+      reproducible with :func:`oi_snapshot.daily_changes`.
+
+    ``rows`` may be either dict rows (with exp/strike/cp/oi keys) or the
+    compact list rows emitted by the chain packer.  Returns the ΔOI dict.
+    """
+    def _iter(r):
+        if isinstance(r, dict):
+            return r["exp"], r["strike"], r["cp"], r.get("oi", 0)
+        # compact row: [expIdx, strike, cpIdx, ... , oi, doi, ...]
+        return None, None, None, None
+
+    today = {}
+    dict_rows = bool(rows) and isinstance(rows[0], dict)
+    for r in rows:
+        if dict_rows:
+            if not r.get("oi"):
+                continue
+            ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
+            today[ck] = int(r["oi"])
+        # compact rows are handled at the call site before packing
+
+    prev_oi, pdate = OI.prev_levels(arc, market, code, asof)
+    if not prev_oi:
+        doi = {}                                   # baseline session
+    else:
+        changed = sum(1 for k, v in today.items() if prev_oi.get(k, 0) != v)
+        if changed >= 3:
+            doi = OI.derive_doi(today, prev_oi)    # genuine new session
+        else:
+            # Same OI levels re-served under a new AS OF date: reuse the ΔOI
+            # that was derived on pdate (never diff identical levels).
+            same = OI.levels_on(arc, market, code, pdate)[0]
+            older, _ = OI.prev_levels(arc, market, code, pdate)
+            doi = OI.derive_doi(same, older)
+    # write ΔOI back onto dict rows
+    if dict_rows:
+        for r in rows:
+            ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
+            r["doi"] = int(doi.get(ck, 0)) if r.get("oi") else 0
+    return doi
+
+
 def hist_volumes(vh, market, code, asof, n=20):
     """Daily total option volume of one name, strictly before `asof`."""
     key = "hk" if market == "HK" else "us"
@@ -1331,9 +1387,12 @@ def chain_pack(uid, market, code, name, kind, spot, chg, mult, rows, asof, extra
 # ------------------------------------------------------------------ build
 def build(hk_only=False, max_us=None):
     os.makedirs(CHAINS, exist_ok=True)
-    # Load the previous session's OI *before* clearing the chain files: US
-    # open interest is only published as a level, so ΔOI comes from diffing
-    # against this snapshot.  The persisted file is rewritten at the end.
+    # Load OI history *before* clearing the chain files.  The date-keyed
+    # archive is now the authoritative source for US ΔOI (a genuine new
+    # session is diffed against the previous recorded day); oihist.json is
+    # still written at the end for backward compatibility with the browser
+    # live-update path.
+    oi_arc = OI.load_archive()
     prev_oi_hist = load_oihist().get("us", {})
     for f in os.listdir(CHAINS):
         if f.endswith(".json"):
@@ -1460,13 +1519,12 @@ def build(hk_only=False, max_us=None):
                 return None
             asof = us_data_date(lt) or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
             today = datetime.strptime(asof, "%Y-%m-%d").date()
-            # Derive per-contract ΔOI from the previous session's OI snapshot.
-            # apply_prev_doi is level-based (not date-based): it reuses the
-            # published ΔOI when the feed re-serves the same OI levels, and
-            # only diffs when the book genuinely moved.  This prevents a stale
-            # "AS OF" rollover from zeroing and persisting an all-zero baseline.
-            prev = prev_oi_hist.get(sym, {})
-            apply_prev_doi(rows, prev)
+            # Derive per-contract ΔOI from the date-keyed OI archive.  A genuine
+            # new session is diffed against the previous *recorded* day; a stale
+            # "AS OF" rollover (identical OI levels) reuses the last real ΔOI and
+            # never poisons the baseline.  Every session is archived for later
+            # per-day replay.
+            apply_doi_archive(rows, oi_arc, "US", sym, asof)
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
@@ -1508,8 +1566,7 @@ def build(hk_only=False, max_us=None):
             asof = us_data_date(lt) or us_date or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
             today = datetime.strptime(asof, "%Y-%m-%d").date()
             spot = us_index_value(lt) or max((r["strike"] for r in rows if r["oi"] > 0), default=0) or 0
-            prev_ndx = prev_oi_hist.get("NDX", {})
-            apply_prev_doi(rows, prev_ndx)
+            apply_doi_archive(rows, oi_arc, "US", "NDX", asof)
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
@@ -1697,6 +1754,23 @@ def build(hk_only=False, max_us=None):
     save_volhist(vh)
     # Persist this session's OI as the baseline for the next build's US ΔOI.
     save_oihist(prev_oi_hist, chains, us_date or hk_date)
+
+    # Append every chain's OI level map to the date-keyed archive.  Idempotent:
+    # re-recording the same date replaces it.  Then materialise the small
+    # browser-facing oi_daily.json used by the radar "每日 ΔOI 变化" panel.
+    for _ch in chains.values():
+        _exps = _ch["expiries"]
+        _oi = {}
+        for _r in _ch["rows"]:
+            _oi[_exps[_r[0]] + "|" + str(_r[1]) + "|" + ("C" if _r[2] == 0 else "P")] = _r[5]
+        OI.record_snapshot(oi_arc, "HK" if _ch["market"] == "HK" else "US",
+                           _ch["code"], _ch["asof"], _oi)
+    if not oi_arc.get("source"):
+        oi_arc["source"] = ("Nasdaq option-chain API (US, OI levels diffed between sessions) / "
+                            "HKEX daily derivatives reports (HK, change in OI authoritative)")
+    OI.save_archive(oi_arc)
+    OI.write_daily(oi_arc)
+    log("oi archive:", len(oi_arc["dates"]), "dates,", len(oi_arc["symbols"]), "symbols")
 
     # Append today's v5 OI-skew per code for the persistence feature. The
     # top-level "_asof" guards against double-appending on repeated same-day

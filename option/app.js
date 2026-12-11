@@ -7,7 +7,7 @@
     filter: { m: "all", d: "all", s: "score", g: "all" },
     cur: null, chainCur: null, chainPick: null, ladderMode: "vol", chainGroups: [],
     bust: null, checking: false, lastCheck: null,
-    paper: null, paperAt: null
+    paper: null, paperAt: null, oiDaily: null
   };
   var GROUP_LABEL = { cn: "中国资产", ndx: "纳斯达克100", spx: "美股大市值", idx: "指数" };
   var UI_KEY = "option.ui.v1";
@@ -157,12 +157,16 @@
       getJSON(dataURL("data/anomalies.json")),
       fetch(dataURL("data/paper.json"), { cache: "no-store" }).then(function (r) {
         return r.ok ? r.json() : null;
+      }).catch(function () { return null; }),
+      fetch(dataURL("data/oi_daily.json"), { cache: "no-store" }).then(function (r) {
+        return r.ok ? r.json() : null;
       }).catch(function () { return null; })
     ]).then(function (res) {
       S.meta = res[0];
       S.uni = res[1].items || [];
       S.anom = res[2].items || [];
       S.paper = res[3];
+      S.oiDaily = res[4];
       S.lastCheck = new Date();
       return res;
     });
@@ -622,6 +626,39 @@
     return '<div class="card"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="n">' + (n || "") + "</div></div>";
   }
 
+  /* Date-keyed OI archive: per-day Call/Put ΔOI for this symbol.  The archive
+     keeps one full OI level map per session, so each day's change is diffed
+     against the previous recorded day — reproducible and auditable. */
+  function oiHistoryHtml(a) {
+    var key = a.market + "_" + a.code;
+    var d = S.oiDaily && S.oiDaily.by_symbol && S.oiDaily.by_symbol[key];
+    if (!d) return "";
+    var dates = Object.keys(d).sort();
+    if (!dates.length) return "";
+    var maxAbs = 1;
+    dates.forEach(function (dt) {
+      var x = d[dt];
+      maxAbs = Math.max(maxAbs, Math.abs(x.c_net || 0), Math.abs(x.p_net || 0));
+    });
+    function bar(v) {
+      var w = Math.round(Math.abs(v) / maxAbs * 100) / 2;   // half-cell width per side
+      var c = v > 0 ? "up" : v < 0 ? "down" : "dim";
+      return '<span class="mono ' + c + '">' + dOI(v) + "</span>";
+    }
+    var rows = dates.map(function (dt) {
+      var x = d[dt];
+      if (x.baseline) {
+        return "<tr><td class=\"mono\">" + dt + '</td><td colspan="2" class="dim">档案起始日（无前一日 OI，作为基线）</td></tr>';
+      }
+      return "<tr><td class=\"mono\">" + dt + "</td><td>" + bar(x.c_net || 0) + "</td><td>" + bar(x.p_net || 0) + "</td></tr>";
+    }).join("");
+    return '<div class="sect"><div class="sh"><h3>每日 ΔOI 变化（持仓档案回放）</h3>' +
+      '<span>Call / Put 当日未平仓净变动 · 相对档案中上一交易日 · 数据源 Nasdaq OI 水平逐日快照</span></div>' +
+      '<table class="ctbl oi-tbl"><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup>' +
+      "<thead><tr><th>交易日</th><th>Call ΔOI</th><th>Put ΔOI</th></tr></thead><tbody>" + rows +
+      "</tbody></table></div>";
+  }
+
   function openDetail(id) {
     S.cur = id;
     var a = S.anom.filter(function (x) { return x.id === id; })[0];
@@ -709,6 +746,7 @@
         '<div class="box"><h3>价格与预测区间</h3><div id="pxChart" style="height:270px"></div>' +
           '<div class="hint">实线为近 3 个月收盘价，金色阴影为未来 10 个交易日的预期波动区间，虚线为预期中枢。</div></div>' +
       "</div>" +
+      oiHistoryHtml(a) +
       '<h3 style="margin:18px 0 8px;font-size:12.5px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase">触发异动的期权合约</h3>' +
       contractTable(a) +
       '<div class="sect"><div class="sh"><h3>期权链</h3>' +
@@ -1955,6 +1993,7 @@
       $("aboutLive").innerHTML =
         kv("港股期权链", "港交所每日衍生品报告（dqe / hsio / hhio / htio / mhio 的 zip），浏览器直接下载并解压，覆盖全部期权类别与四个指数期权") +
         kv("美股期权链", "Nasdaq 公开期权链接口，逐张合约的最新价、买卖价、成交量、未平仓量；IV 由中间价用 Black-Scholes 反解") +
+        kv("美股 ΔOI 持仓档案", "Nasdaq 只发布未平仓量水平、不发布日变动。服务端逐交易日保存全链 OI 快照（data/oi_history.json.gz），ΔOI = 当日水平 − 档案中上一交易日水平；快照按日期存档，可回放任意交易日。详情面板“每日 ΔOI 变化”来自该档案") +
         kv("行情", "腾讯财经实时报价（港股与美股现价、涨跌幅），允许跨域，浏览器直连") +
         kv("跨域通道", "港交所与 Nasdaq 均不允许浏览器跨域。默认由服务端每小时直连抓取并发布；浏览器实时抓取为可选增强，需自备代理") +
         '<div class="note">数据更新以服务端为准：GitHub Actions 每小时直连港交所与 Nasdaq 抓取最新报告，用与页面相同的规则重建并发布 data/*.json。' +
