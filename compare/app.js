@@ -832,7 +832,14 @@ function drawVal() {
   info.forEach(({ rec, rows, source }, i) => {
     const color = colorOf(i);
     rows.forEach(x => allDates.add(x.date));
-    const data = rows.map(r => [r.date, (metric === 'pb' ? r.pb : r[metric])]);
+    // 倍数类指标过滤：PE/PS/PB ≤ 0（亏损或负净资产，倍数无意义）或极端值（>1000 倍，
+    // 分母 EPS 趋近 0 时放大成天文数字，会把 Y 轴拉爆、压扁其他股票）一律置空不画点。
+    const data = rows.map(r => {
+      const v = (metric === 'pb' ? r.pb : r[metric]);
+      if (v == null || !isFinite(v)) return [r.date, null];
+      if (v <= 0 || v > 1000) return [r.date, null];
+      return [r.date, v];
+    });
     const freqTag = freq === 'w' ? '周' : '日';
     const tag = source === 'static' ? ' (季)' : source === 'daily' ? ' · ' + freqTag : ' · ' + freqTag;
     series.push({
