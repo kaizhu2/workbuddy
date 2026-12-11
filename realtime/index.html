@@ -1053,29 +1053,40 @@ function renderTable(mkt){
       c.tagSig=tagSig;
     }
     const cell=cel[2];
-    cell.className='px num '+pc;   // 价格涨跌色每次都刷新
-    if(c.price!==undefined&&Math.abs(st.price-c.price)>1e-9){
-      // 价格跳动闪烁：用 WAAPI 而非 CSS class + offsetWidth 强制回流。
-      // 旧写法 void cell.offsetWidth 每行都迫使浏览器同步重算全表布局（layout thrashing），
-      // 实测 400 行价格全变时单轮增量渲染 402ms（去掉后 0.5ms，差 773 倍），是卡顿主因。
-      if(cell._flash) cell._flash.cancel();
+    const pxTxt=f2(st.price), pxCls='px num '+pc;
+    if(cell.textContent!==pxTxt) cell.textContent=pxTxt;
+    if(cell.className!==pxCls) cell.className=pxCls;
+    // 闪烁动画只对「异动股票」播放：普通价格跳动仅变色，不创建动画对象。
+    // 全市场每轮数百个并发 WAAPI 动画会持续占用合成器线程，是低端机卡顿源；
+    // 真正需要醒目提示的是急涨/急跌/放量/涨跌停，动画数从 300 降到个位数。
+    if(st.anom.length&&c.price!==undefined&&Math.abs(st.price-c.price)>1e-9){
       const up=st.price>c.price;
-      cell._flash=cell.animate(
+      const flash=cell.animate(
         [{background:up?'rgba(200,50,43,.24)':'rgba(31,138,95,.22)',color:'#fff'},
          {background:'transparent',color:'inherit'}],
         {duration:650,easing:'ease-out'});
+      flash.onfinish=()=>{};   // 动画自行结束即回收，无需持有引用
     }
-    cell.textContent=f2(st.price);
-    cel[3].className='num '+pc; cel[3].style.fontWeight='700'; cel[3].textContent=sg(st.changePct)+'%';
-    cel[4].className='num '+cl(st.speed5); cel[4].textContent=sg(st.speed5)+'%';
-    cel[5].className=sgCls(st.surge5); cel[5].textContent=sgTxt(st.surge5);
-    cel[6].className='num '+(st.volRatio>=2?'c-long':''); cel[6].textContent=f2(st.volRatio);
-    cel[7].textContent=fVol(st.vol);
-    cel[8].innerHTML=`<div>${fAmt(st.amount)}</div><div class="cd num ${cl(st.mainNet)}" style="font-size:10px">主力 ${st.mainNet?sg(st.mainNet/1e8)+'亿':'--'}</div>`;
-    if(isA){ cel[9].textContent=f2(st.turnover)+'%'; }
+    const pct=sg(st.changePct)+'%';
+    if(cel[3].textContent!==pct){ cel[3].className='num '+pc; cel[3].textContent=pct; }
+    const spd=sg(st.speed5)+'%';
+    if(cel[4].textContent!==spd){ cel[4].className='num '+cl(st.speed5); cel[4].textContent=spd; }
+    const sg5=sgTxt(st.surge5), sg5c=sgCls(st.surge5);
+    if(cel[5].textContent!==sg5){ cel[5].className=sg5c; cel[5].textContent=sg5; }
+    const vr=f2(st.volRatio), vrc='num '+(st.volRatio>=2?'c-long':'');
+    if(cel[6].textContent!==vr){ cel[6].className=vrc; cel[6].textContent=vr; }
+    const vol=fVol(st.vol);
+    if(cel[7].textContent!==vol) cel[7].textContent=vol;
+    // 金额/主力：更新既有文本节点，避免 innerHTML 每轮销毁重建 DOM 子树
+    const amtCell=cel[8], amtDiv=amtCell.firstElementChild, netDiv=amtCell.lastElementChild;
+    const amtTxt=fAmt(st.amount);
+    if(amtDiv&&amtDiv.textContent!==amtTxt) amtDiv.textContent=amtTxt;
+    const netTxt='主力 '+(st.mainNet?sg(st.mainNet/1e8)+'亿':'--'), netCls='c-net cd num '+cl(st.mainNet);
+    if(netDiv){ if(netDiv.textContent!==netTxt) netDiv.textContent=netTxt; if(netDiv.className!==netCls) netDiv.className=netCls; }
+    if(isA){ const to=f2(st.turnover)+'%'; if(cel[9].textContent!==to) cel[9].textContent=to; }
     const sp=spark(st); const box=cel[isA?10:9];
     if(sp.d){ const path=box.querySelector('path');
-      if(path){ path.setAttribute('d',sp.d); path.setAttribute('stroke',sp.c); }
+      if(path){ if(path.getAttribute('d')!==sp.d) path.setAttribute('d',sp.d); const sc=sp.c; if(path.getAttribute('stroke')!==sc) path.setAttribute('stroke',sc); }
       else box.innerHTML=`<svg class="spark" viewBox="0 0 70 16" preserveAspectRatio="none"><path d="${sp.d}" fill="none" stroke="${sp.c}" stroke-width="1.2"/></svg>`;
     }
     c.price=st.price;   // 原地更新，保留 tagSig 等缓存字段
@@ -1100,9 +1111,9 @@ function rowHtml(st,i,now,isA){
     <td class="${sgCls(st.surge5)}">${sgTxt(st.surge5)}</td>
     <td class="num ${st.volRatio>=2?'c-long':''}">${f2(st.volRatio)}</td>
     <td class="num">${fVol(st.vol)}</td>
-    <td class="num"><div>${fAmt(st.amount)}</div><div class="cd num ${cl(st.mainNet)}" style="font-size:10px">主力 ${st.mainNet?sg(st.mainNet/1e8)+'亿':'--'}</div></td>
+    <td class="num"><div class="c-amt">${fAmt(st.amount)}</div><div class="c-net cd num ${cl(st.mainNet)}" style="font-size:10px">主力 ${st.mainNet?sg(st.mainNet/1e8)+'亿':'--'}</div></td>
     ${isA?`<td class="num">${f2(st.turnover)}%</td>`:''}
-    <td style="padding:3px 10px">${svg}</td>
+    <td class="c-spark" style="padding:3px 10px">${svg}</td>
   </tr>`;
 }
 
