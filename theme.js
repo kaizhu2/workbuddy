@@ -23,8 +23,15 @@
   var saved = stored();
   apply(saved === 'dark' || saved === 'light' ? saved : (systemDark() ? 'dark' : 'light'));
 
+  // 仅在站点首页显示开关；子页面仍应用主题但不显示按钮。
+  // 以 <body data-theme-control="1"> 显式标记为准（与部署路径无关）。
+  function isHomePage() {
+    return !!(document.body && document.body.getAttribute('data-theme-control') === '1');
+  }
+
   // 按钮注入（DOM 就绪后）
   function inject() {
+    if (!isHomePage()) return;
     if (document.getElementById('themeToggle')) return;
     var header = document.querySelector('header .hd') || document.querySelector('header') || document.body;
     var btn = document.createElement('button');
