@@ -261,14 +261,14 @@ tr.est td:first-child{background:#fffdf5}
     </div>
     <div id="pxChart" class="chart"></div>
     <div id="pxTableWrap"></div>
-    <div class="note">价格采用前复权口径，已还原历史拆股/合股/分红造成的价格跳变（含 NVDA 多次拆股、BRK 多类别股票）；展示层另做异常倍率检测兜底，确保曲线连续。归一化模式下各股票在所选区间起点统一为 100，便于把 BRK.A（高单价）与其他股票同图比较。静态兜底为腾讯 / 新浪财经 10 年前复权日线，实时数据补充后自动替换。</div>
+    <div class="note">价格采用前复权口径，已还原历史拆股/合股/分红造成的价格跳变（含 NVDA 多次拆股、BRK 多类别股票）；展示层另做异常倍率检测兜底，确保曲线连续。<b>归一化模式下，拖动下方时间滑块，曲线会以当前可视区间最左端为 100% 实时重新基准</b>，下方表格的区间起价 / 最新价 / 区间涨跌 / 最低 / 最高 / 交易日也随之实时更新。静态兜底为腾讯 / 新浪财经 10 年前复权日线，实时数据补充后自动替换。</div>
   </div>
 
   <!-- 财务数据对比 -->
   <div class="card pad">
     <div class="sec-head">
       <div><h2><span class="sec-num">3</span>财务数据对比</h2>
-        <p class="sub">过去 20 个季度真实值 + 未来 2 个季度预测值（虚线/菱形）；支持 40+ 指标切换，预测来自 stockanalysis.com 分析师一致预期</p></div>
+        <p class="sub">过去 20 个季度真实值 + 未来 2 个季度预测值（虚线/菱形）；支持 40+ 指标切换。静态财务覆盖 <b>标普500 / 恒生指数 / 恒生科技 / 沪深300 全部成分股</b>（含特斯拉等热门个股），按需加载；预测来自 stockanalysis.com 分析师一致预期</p></div>
       <div class="controls" style="margin:0" id="finCtl">
         <span class="ctl-label">指标</span>
         <div id="finMetricPills" style="display:flex;gap:5px;flex-wrap:wrap;max-width:1000px"></div>

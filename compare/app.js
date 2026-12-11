@@ -131,6 +131,51 @@ let FIN_DATA = null;    // 静态财务数据（stockanalysis.com 抓取，40+ �
 let PRICE_DATA = null;  // 静态前复权股价（腾讯/新浪抓取，10 年日线，用于股价图兜底）
 let VALSERIES_DATA = null;  // 日频 NTM 估值序列（季度估值锚点+每日股价插值，10年日频）
 let FORECAST_DATA = null;   // 未来2季度 EPS/营收预测（stockanalysis forecast）
+let INDEX_FIN = null;       // 四大指数全量财务（SPX500/HSI/HSTECH/SHSZ300），懒加载合并
+const INDEX_FILES = ['fin-idx-spx500.json', 'fin-idx-hsi.json', 'fin-idx-hstech.json', 'fin-idx-shsz300.json'];
+const _idxLoadPromises = {};  // 文件名 -> Promise，避免重复请求
+const _idxStocks = {};        // 已合并的指数股票 key(idxKey) -> stock
+
+/* 把前端 finKey（"US:AAPL"/"HK:0700"/"A:600519"）转成指数分片的 key（"usAAPL"/"hk00700"/"sh600519"）。
+ * 注意 A 股需按 6 开头=沪(sh)、否则深(sz)；港股 5 位补零。 */
+function idxKey(code) {
+  const k = finKey(code);          // 统一成 US:XXX / HK:XXXX / A:XXXXXX
+  const m = k.match(/^(US|HK|A):(.+)$/);
+  if (!m) return null;
+  const [, mkt, sym] = m;
+  if (mkt === 'US') return 'us' + sym.replace(/\./g, '');
+  if (mkt === 'HK') return 'hk' + sym.padStart(5, '0');
+  // A 股：6 开头为沪市 sh，其余深市 sz
+  const pfx = /^6/.test(sym) ? 'sh' : 'sz';
+  return pfx + sym;
+}
+
+/* 懒加载单个指数分片，成功则并入 _idxStocks */
+function loadIndexShard(file) {
+  if (_idxLoadPromises[file]) return _idxLoadPromises[file];
+  _idxLoadPromises[file] = fetch(file, { cache: 'force-cache' })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => {
+      if (j && j.stocks) {
+        for (const k in j.stocks) {
+          if (!_idxStocks[k]) _idxStocks[k] = j.stocks[k];
+        }
+      }
+      return j;
+    })
+    .catch(() => null);
+  return _idxLoadPromises[file];
+}
+
+/* 按股票代码找到其所在分片并加载（找不到返回 null，交由实时面板兜底） */
+async function ensureIndexFin(code) {
+  const key = idxKey(code);
+  if (!key) return null;
+  if (_idxStocks[key]) return _idxStocks[key];
+  // 依次尝试各分片（并行加载一次即可覆盖），命中即返回
+  await Promise.all(INDEX_FILES.map(loadIndexShard));
+  return _idxStocks[key] || null;
+}
 
 /* 特殊代码映射：用户代码 -> fin-data.json / price-data.json 的 key */
 const CODE_ALIAS = {
@@ -472,6 +517,11 @@ function buildStaticRec(code) {
   dataCache[code] = rec;
   const k = finKey(code);
   if (FIN_DATA && FIN_DATA.stocks) rec.finStatic = FIN_DATA.stocks[k] || null;
+  // 核心静态财务缺失时，先查已缓存的指数分片（未加载则留待 enrichLiveRec 异步补）
+  if (!rec.finStatic) {
+    const ik = idxKey(code);
+    if (ik && _idxStocks[ik]) rec.finStatic = _idxStocks[ik];
+  }
   if (PRICE_DATA && PRICE_DATA.stocks) {
     const arr = PRICE_DATA.stocks[k] || [];
     rec.hist = normalizeSplits(arr.map(r => ({ date: r[0], close: r[1] })));
@@ -487,6 +537,15 @@ async function enrichLiveRec(rec) {
   if (rec._liveDone) return rec;
   rec._liveDone = true;
   const code = rec.code;
+
+  // 静态财务兜底：核心 fin-data 与缓存分片都没有时，异步加载指数分片补全
+  if (!rec.finStatic) {
+    try {
+      const s = await ensureIndexFin(code);
+      if (s) rec.finStatic = s;
+    } catch (e) {}
+  }
+
   let sym = null, q = null, fund = null;
   try {
     sym = Live.parse(toLiveCode(code));
@@ -830,60 +889,127 @@ function drawValTable(info) {
   $('valTableWrap').innerHTML = html;
 }
 
-/* ============ 图2：股价对比（前复权，可归一化） ============ */
+/* ============ 图2：股价对比（前复权，可归一化） ============
+ * 归一化与区间统计均跟随 dataZoom 可视窗口：
+ *  - 起点归一化：以当前可视窗口最左端（每只股票在该窗口内的第一个点）为 100% 基准，
+ *    拖动时间滑块时实时重算，曲线最左端始终对齐 100；
+ *  - 下方表格的区间起价 / 最新价 / 区间涨跌 / 最低 / 最高 / 交易日全部按可视窗口实时计算。 */
+let _pxState = null;   // { items:[{rec, rows, color}], dates:[...] } 供 datazoom 回调重算
 function drawPx() {
   const recs = (window._recs || []).filter(r => r.hist && r.hist.length);
-  if (!recs.length) { clearChartDom('pxChart', '所选股票暂无股价数据'); $('pxTableWrap').innerHTML=''; return; }
+  if (!recs.length) { clearChartDom('pxChart', '所选股票暂无股价数据'); $('pxTableWrap').innerHTML=''; _pxState=null; return; }
   const c = chart('pxChart');
   const years = state.rangeYears;
+
+  // 记录旧缩放窗口，重绘时尽量保留（仅当股票集合一致时）
+  let prevZoom = null;
+  try {
+    const o = c.getOption();
+    if (o && o.dataZoom && o.dataZoom[0] && _pxState &&
+        _pxState.signature === recs.map(r => r.code).join('|')) {
+      prevZoom = { start: o.dataZoom[0].start, end: o.dataZoom[0].end };
+    }
+  } catch (e) {}
+
   const opt = baseOpt();
   opt.legend.data = [];
-  opt.xAxis.data = [];
   opt.yAxis.name = state.normPrice ? '归一化 (起点=100)' : '股价 (原币)';
   opt.yAxis.nameTextStyle = { fontSize: 10, color: '#888' };
   opt.yAxis.scale = true;
 
-  let allDates = new Set();
-  const series = [];
-  const summary = [];
-
+  const allDates = new Set();
+  const items = [];   // 每只股票：{rec, rows(完整区间), color}
   recs.forEach((r, i) => {
-    let rows = trimByYears(r.hist, years).filter(x => x.close > 0);
+    const rows = trimByYears(r.hist, years).filter(x => x.close > 0);
     if (rows.length < 2) return;
-    const base = rows[0].close;
-    const color = colorOf(i);
-    const data = rows.map(x => [x.date, state.normPrice ? +(x.close/base*100).toFixed(2) : +x.close.toFixed(2)]);
-    series.push({
-      name: r.name, type: 'line', data, showSymbol: false, smooth: 0.15,
-      lineStyle: { width: 2, color }, itemStyle: { color }, connectNulls: true,
-      emphasis: { focus: 'series' },
-    });
-    opt.legend.data.push(r.name);
+    items.push({ rec: r, rows, color: colorOf(i) });
     rows.forEach(x => allDates.add(x.date));
-    // 区间收益统计
-    const first = rows[0], last = rows[rows.length-1];
-    summary.push({ rec: r, first: first.close, last: last.close,
-      ret: first.close > 0 ? (last.close/first.close - 1) : null,
-      min: Math.min(...rows.map(x=>x.close)), max: Math.max(...rows.map(x=>x.close)), n: rows.length });
   });
-  opt.xAxis.data = Array.from(allDates).sort();
+  const dates = Array.from(allDates).sort();
+  opt.xAxis.data = dates;
+
+  const buildSeries = (startPct, endPct) => {
+    const n = dates.length;
+    const i0 = Math.max(0, Math.round((startPct / 100) * (n - 1)));
+    const i1 = Math.min(n - 1, Math.round((endPct / 100) * (n - 1)));
+    const dStart = dates[i0], dEnd = dates[i1];
+    const series = [], summary = [];
+    items.forEach(({ rec, rows, color }) => {
+      // 可视窗口内的点
+      const vis = rows.filter(x => x.date >= dStart && x.date <= dEnd);
+      const base = state.normPrice && vis.length ? vis[0].close : null;
+      const data = rows.map(x => [x.date, state.normPrice
+        ? (base ? +(x.close / base * 100).toFixed(2) : null)
+        : +x.close.toFixed(2)]);
+      series.push({
+        name: rec.name, type: 'line', data, showSymbol: false, smooth: 0.15,
+        lineStyle: { width: 2, color }, itemStyle: { color }, connectNulls: true,
+        emphasis: { focus: 'series' },
+      });
+      if (vis.length) {
+        const first = vis[0], last = vis[vis.length - 1];
+        summary.push({ rec, first: first.close, last: last.close,
+          ret: first.close > 0 ? (last.close / first.close - 1) : null,
+          min: Math.min(...vis.map(x => x.close)), max: Math.max(...vis.map(x => x.close)), n: vis.length });
+      } else {
+        summary.push({ rec, first: null, last: null, ret: null, min: null, max: null, n: 0 });
+      }
+    });
+    return { series, summary };
+  };
+
+  const { series, summary } = buildSeries(prevZoom ? prevZoom.start : 0, prevZoom ? prevZoom.end : 100);
   opt.series = series;
-  opt.tooltip.valueFormatter = v => v == null ? '—' : Number(v).toFixed(state.normPrice?1:2);
-  opt.dataZoom = [{ type: 'inside', start: 0, end: 100 }, { type: 'slider', height: 16, bottom: 6,
-    textStyle: { fontSize: 9 }, borderColor: '#ddd' }];
+  opt.legend.data = items.map(it => it.rec.name);
+  opt.tooltip.valueFormatter = v => v == null ? '—' : Number(v).toFixed(state.normPrice ? 1 : 2);
+  opt.dataZoom = [
+    { type: 'inside', start: prevZoom ? prevZoom.start : 0, end: prevZoom ? prevZoom.end : 100 },
+    { type: 'slider', height: 16, bottom: 6, start: prevZoom ? prevZoom.start : 0, end: prevZoom ? prevZoom.end : 100,
+      textStyle: { fontSize: 9 }, borderColor: '#ddd' },
+  ];
   opt.grid.bottom = 62;
   c.setOption(opt, true);
 
-  // 表格
+  // 保存状态并渲染表格
+  _pxState = { items, dates, signature: recs.map(r => r.code).join('|') };
+  renderPxTable(summary);
+
+  // 监听缩放：重算归一化 + 表格（rAF 合并高频事件）
+  if (c.__pxZoomHandler) { try { c.off('datazoom', c.__pxZoomHandler); } catch (e) {} }
+  let pending = false;
+  const handler = () => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      if (!_pxState) return;
+      let start = 0, end = 100;
+      try {
+        const o = c.getOption();
+        const dz = (o.dataZoom || []).find(z => z.type === 'slider') || (o.dataZoom || [])[0];
+        if (dz) { start = dz.start; end = dz.end; }
+      } catch (e) { return; }
+      const { series: s2, summary: sum2 } = buildSeries(start, end);
+      // 只更新 data，不动 dataZoom，避免打断拖动
+      c.setOption({ series: s2.map(x => ({ data: x.data })) });
+      renderPxTable(sum2);
+    });
+  };
+  c.__pxZoomHandler = handler;
+  c.on('datazoom', handler);
+}
+
+function renderPxTable(summary) {
   let html = `<div class="tbl-wrap"><table><thead><tr>
     <th>股票</th><th>区间起价</th><th>最新价</th><th>区间涨跌</th><th>最低</th><th>最高</th><th>交易日</th></tr></thead><tbody>`;
   summary.forEach(s => {
     const cls = s.ret == null ? '' : s.ret >= 0 ? 'up' : 'down';
     const sign = s.ret == null ? '' : (s.ret >= 0 ? '+' : '');
+    const fmt = v => v == null ? '—' : v.toFixed(2);
     html += `<tr><td>${esc(s.rec.name)} <span class="muted">${esc(s.rec.code)}</span></td>`+
-      `<td>${s.first.toFixed(2)}</td><td>${s.last.toFixed(2)}</td>`+
+      `<td>${fmt(s.first)}</td><td>${fmt(s.last)}</td>`+
       `<td class="${cls}">${sign}${s.ret!=null?(s.ret*100).toFixed(1)+'%':'—'}</td>`+
-      `<td>${s.min.toFixed(2)}</td><td>${s.max.toFixed(2)}</td><td class="muted">${s.n}</td></tr>`;
+      `<td>${fmt(s.min)}</td><td>${fmt(s.max)}</td><td class="muted">${s.n}</td></tr>`;
   });
   html += '</tbody></table></div>';
   $('pxTableWrap').innerHTML = html;
@@ -1057,6 +1183,42 @@ function drawFinTable(labels, stockSeries, meta, firstFwdLabel) {
 }
 
 /* ============ 初始化 ============ */
+/* 把分片内部代码（sh600519/hk00700/usAAPL）转成前端统一格式（600519 CH / 700 HK / AAPL US） */
+function idxCodeToUi(code) {
+  const m = String(code).match(/^(sh|sz|hk|us)([A-Za-z0-9.]+)$/);
+  if (!m) return code;
+  const [, pfx, sym] = m;
+  if (pfx === 'us') return sym + ' US';
+  if (pfx === 'hk') return String(parseInt(sym, 10)) + ' HK';
+  return sym + ' CH';
+}
+
+/* 注入四大指数分类：异步加载各分片的成分股清单，生成可选分类。
+ * 与用户自定义分类并存；同一 id 不重复注入。 */
+const IDX_CAT_META = {
+  'fin-idx-spx500.json': { id: 'idx-spx500', name: '标普500' },
+  'fin-idx-hsi.json': { id: 'idx-hsi', name: '恒生指数' },
+  'fin-idx-hstech.json': { id: 'idx-hstech', name: '恒生科技' },
+  'fin-idx-shsz300.json': { id: 'idx-shsz300', name: '沪深300' },
+};
+async function injectIndexCats() {
+  const added = [];
+  for (const file of INDEX_FILES) {
+    const meta = IDX_CAT_META[file];
+    if (!meta || state.cats.some(c => c.id === meta.id)) continue;
+    const j = await loadIndexShard(file);
+    if (!j || !j.constituents || !j.constituents.length) continue;
+    const stocks = j.constituents.map(c => ({ code: idxCodeToUi(c.code), name: c.name || idxCodeToUi(c.code) }));
+    state.cats.push({ id: meta.id, name: meta.name, stocks, _index: true });
+    added.push(meta.id);
+  }
+  if (added.length) {
+    saveState();
+    renderCats();
+    renderPick();
+  }
+}
+
 async function init() {
   loadState();
   // 首次加载：清空已选并全选当前分类（保证与标签逻辑一致）
@@ -1067,6 +1229,9 @@ async function init() {
   renderControls();
   clearCharts();
   setRunIdle('已就绪。点击「查询数据」开始加载所选股票的实时数据（估值 / 股价 / 财务）。');
+
+  // 后台注入四大指数分类（不阻塞首屏）
+  injectIndexCats();
 
   // 事件绑定
   $('btnSelAll').onclick = () => {

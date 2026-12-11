@@ -46,6 +46,14 @@ NTM PE / PS / PB 多股票走势。**频率策略：1年 / 3年用日度数据�
 - 下方表格逐季显示具体数字，`*` 标注预测值，`—` 表示该公司无此指标披露（按要求留空）。
 - 指标按组显示在标签栏，时间范围联动截取季度数。
 
+### 4. 四大指数全量财务覆盖（新增）
+除首屏 41 只核心股外，财务数据已扩展到 **标普500（504）/ 恒生指数（95）/ 恒生科技（30）/ 沪深300（300）全部成分股**（去重后约 900 只）。数据经 `westock` 权威金融数据源抓取三大表 20 期，按指数分片存储（`fin-idx-*.json`），**前端按需懒加载**——选中某只指数成分股时才加载其所在分片，不影响首屏速度。
+
+- **三市场字段统一映射**：A股 / 港股 / 美股字段体系不同（如 A股 `OperatingRevenue`、港股 `OperatingIncome`、美股 `Sales`），分别映射到前端统一的 40+ 指标口径。
+- **单季口径对齐**：财务图按季度柱展示，A股/美股用 `_Q` 单季字段，港股无单季后缀则由累计值相邻相减还原单季。
+- **金额单位统一**：美股原始单位为「百万美元」，统一 ×1e6 换算为美元全值，与 A股/港股「元」级一致，跨市场对比不错位。
+- **在线兜底**：静态分片未覆盖的股票（用户自定义新增）仍回退到实时 panel（东方财富 / TradingView 财报接口）读取，保证不白屏。
+
 ## 数据来源
 
 | 数据 | 来源 | 方式 |
@@ -54,9 +62,10 @@ NTM PE / PS / PB 多股票走势。**频率策略：1年 / 3年用日度数据�
 | 10年日频估值序列（PE/PS/PB） | stockanalysis 季度估值锚点 × 前复权股价插值 | 静态 `valseries-data.json`（`fetch_valforecast.py` 生成），支持真实日/周频率 |
 | 未来2季度 EPS/营收/同比预测 | stockanalysis.com forecast | 静态 `forecast-data.json`（31/36 只覆盖） |
 | 前复权股价 | 腾讯、新浪财经 | 静态 `price-data.json`（10年日线兜底）+ 浏览器实时补充 |
-| 40+ 财务指标 × 20 季度 | stockanalysis.com | 预生成静态 `fin-data.json`（`fetch_fin.py` 抓取，支持美股/港股/A股） |
+| 40+ 财务指标 × 20 季度（核心41只） | stockanalysis.com | 预生成静态 `fin-data.json`（`fetch_fin.py` 抓取，支持美股/港股/A股） |
+| 四大指数全量财务（~900只） | westock（权威金融数据源） | 分片 `fin-idx-spx500/hsi/hstech/shsz300.json`（`fetch_index_fin.py` 抓取） |
 
-静态数据覆盖 39 只股票（财务 + 10 年前复权股价，含 BRK.B / BRK.A / GOOG 多类别股票）；用户新增但不在库中的股票回退到实时数据源。点击查询后静态库即时出图，实时接口失败也不会白屏——这是解决「股价图不显示 / 等待时间长」的关键。估值图优先用实时日频数据（1/3年日度、5/10年周度），不可达时用 stockanalysis 季度估值兜底。分位计算已修复为「当前值取最新点、历史不含当日、序列按日期升序」。
+静态数据覆盖 41 只核心股（财务 + 10 年前复权股价，含 BRK.B / BRK.A / GOOG 多类别股票），另有四大指数约 900 只成分股的完整财务分片；用户新增但不在库中的股票回退到实时数据源。点击查询后静态库即时出图，实时接口失败也不会白屏——这是解决「股价图不显示 / 等待时间长」的关键。估值图优先用实时日频数据（1/3年日度、5/10年周度），不可达时用 stockanalysis 季度估值兜底。分位计算已修复为「当前值取最新点、历史不含当日、序列按日期升序」。
 
 ## 文件结构
 
@@ -64,14 +73,21 @@ NTM PE / PS / PB 多股票走势。**频率策略：1年 / 3年用日度数据�
 stock-compare/
 ├── index.html          # 页面结构 + 样式
 ├── app.js              # 应用逻辑：标签全选、两阶段查询、三张图、状态
-├── fin-data.json       # 预生成财务数据库（stockanalysis.com）
+├── fin-data.json       # 预生成财务数据库（stockanalysis.com，41只核心股）
+├── fin-idx-spx500.json # 标普500全量财务分片（westock，按需加载）
+├── fin-idx-hsi.json    # 恒生指数全量财务分片
+├── fin-idx-hstech.json # 恒生科技全量财务分片
+├── fin-idx-shsz300.json# 沪深300全量财务分片
 ├── price-data.json     # 预生成前复权股价（39只×10年日线，腾讯/新浪）
 ├── valseries-data.json # 预生成10年日频估值序列（支持日/周频率切换）
 ├── forecast-data.json  # 预生成未来2季度预测（stockanalysis forecast）
 ├── vendor/
 │   ├── echarts.min.js
 │   └── live.js         # 数据层（复用 peband）
-├── fetch_fin.py        # 财务数据抓取脚本（构建时用）
+├── fetch_fin.py        # 核心股财务抓取脚本（构建时用）
+├── fetch_index_fin.py  # 四大指数全量财务抓取脚本（westock，构建时用）
+├── audit_index_fin.py  # 指数财务数据审计脚本（构建时用）
+├── patch_fin_eastmoney.py # 东财补抓脚本（stockanalysis 缺口的A股/港股）
 ├── fetch_prices.py     # 股价数据抓取脚本（构建时用）
 ├── fetch_valforecast.py# 日频估值+预测生成脚本（构建时用）
 └── README.md

@@ -148,17 +148,29 @@ def scrape_stock(name, code):
         dks = extract_num_array(html, 'datekey')
         arrs = extract_num_array(html, key)
         if not dks or not arrs: return None
-        # 找到与该 key 数组长度相同的 datekey
+        # 取第一个长度>=4的数字数组（优先真实数据；跳过表头/年度小数组）
+        arr = None
+        for a in arrs:
+            if isinstance(a, list) and len(a) >= 4 and any(isinstance(x, (int, float)) for x in a):
+                arr = a; break
+        if arr is None: return None
+        # 找到与该 key 数组长度相同、或相差 1 的 datekey。
+        # stockanalysis 部分标的（如 QCOM）数据数组比 datekey 少一个（最老一期缺失），
+        # 旧逻辑要求严格相等会整段丢弃该字段——这里放宽到 ±1 并按头部对齐
+        # （最新季度必须对齐，最老一期缺失可接受）。
         dk = None
         for d in dks:
-            if len(d) == len(arrs[0]):
-                dk = d; break
-        if not dk: return None
-        # 取第一个长度匹配的数组（优先真实数据）
-        arr = arrs[0]
+            if not (isinstance(d, list) and d): continue
+            if len(d) == len(arr): dk = d; break
+        if dk is None:
+            for d in dks:
+                if not (isinstance(d, list) and d): continue
+                if len(d) == len(arr) + 1: dk = d[:len(arr)]; break  # 头部对齐，舍弃最老一期
+                if len(d) == len(arr) - 1: dk = d + [None]; break
+        if dk is None: return None
         m = {}
         for i, dt in enumerate(dk):
-            if dt in axis_idx and i < len(arr):
+            if dt in axis_idx and i < len(arr) and arr[i] is not None:
                 m[axis_idx[dt]] = arr[i]
         return m
 
@@ -228,27 +240,47 @@ STOCKS = [
     ('理想', ('HK', '2015')), ('小鹏ADR', ('US', 'XPEV')), ('赛力斯', ('A', '601127')),
     ('台积电', ('US', 'TSM')), ('华虹半导体', ('HK', '1347')), ('中芯国际', ('HK', '0981')),
     ('格芯', ('US', 'GFS')),
-    ('紫金矿业', ('HK', '2899')), ('招金矿业', ('HK', '1818')),
+    ('紫金矿业', ('HK', '2899')), ('招金矿业', ('HK', '1818')), ('紫金黄金', ('HK', '2259')),
     ('网易', ('HK', '9999')), ('心动公司', ('HK', '2400')), ('完美世界', ('A', '002624')),
     ('贵州茅台', ('A', '600519')),
+    # —— 以下为用户常查看、此前缺失或非默认的标的 ——
+    ('特斯拉', ('US', 'TSLA')), ('谷歌C', ('US', 'GOOG')),
+    ('伯克希尔B', ('US', 'BRK.B')), ('伯克希尔A', ('US', 'BRK.A')),
 ]
 
 def main():
-    out = {'generated': '2026-12-08', 'source': 'stockanalysis.com', 'stocks': {}}
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    fn = sys.argv[1] if len(sys.argv) > 1 else 'fin-data.json'
+    # 合并模式：读取已有静态数据，只有新抓取"更好"时才覆盖，避免
+    # stockanalysis 临时 404/限流把原本完整的字段洗成空。
+    prev = {}
+    try:
+        with open(fn) as f:
+            prev = json.load(f).get('stocks', {})
+    except Exception:
+        pass
+    out = {'generated': '2026-12-09', 'source': 'stockanalysis.com', 'stocks': dict(prev)}
+    with ThreadPoolExecutor(max_workers=2) as ex:
         futures = {ex.submit(scrape_stock, n, c): (n, c) for n, c in STOCKS}
         for fut in as_completed(futures):
             n, c = futures[fut]
             try:
                 r = fut.result()
                 key = f'{c[0]}:{c[1]}'
-                out['stocks'][key] = r
                 nfields = len(r.get('fields', []))
                 nperiods = len(r.get('periods', []))
-                print(f'{n:14s} {key:12s} periods={nperiods} fields={nfields} {r.get("error","")}')
+                old = prev.get(key, {})
+                oldfields = len(old.get('fields', []))
+                oldperiods = len(old.get('periods', []))
+                # 新数据可用（有期数），且字段数不少于旧数据 -> 覆盖；
+                # 否则保留旧数据（哪怕旧的是空壳，也等下次抓取成功再替换）。
+                if nperiods > 0 and (nfields >= oldfields or oldperiods == 0):
+                    out['stocks'][key] = r
+                    act = 'update' if old else 'add'
+                else:
+                    act = 'keep-old'
+                print(f'{n:14s} {key:12s} periods={nperiods} fields={nfields} [{act}] {r.get("error","")}')
             except Exception as e:
                 print(f'{n} ERROR: {e}', file=sys.stderr)
-    fn = sys.argv[1] if len(sys.argv) > 1 else 'fin-data.json'
     with open(fn, 'w') as f:
         json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
     import os
