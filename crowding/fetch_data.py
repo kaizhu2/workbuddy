@@ -9,20 +9,25 @@ REPO = os.environ.get("REPO") or os.path.dirname(os.path.dirname(os.path.abspath
 START = "2023-12-31"
 
 # ---- load existing universe (GICS classification) ----
-src = open(f"{REPO}/stock/data.js").read()
+# stock/ 站点已下线并迁移到 longshort/（见提交 6e309a70）；原 stock/data.js 路径失效，
+# 之前一直读旧路径导致脚本启动即崩溃、CI 却因 continue-on-error 显示成功。
+# longshort/data.js 同为 window.MN_DATA 结构，含 universe 与 px，字段口径一致。
+src = open(f"{REPO}/longshort/data.js").read()
 src = src.replace("window.MN_DATA=", "", 1).rstrip().rstrip(";")
 D = json.loads(src)
 universe = D["universe"]            # 558 stocks: code -> [name, GICS industry, GICS sector]
-all_codes = list(D["px"].keys())    # 2447 HK stocks
+all_codes = list(D["px"].keys())    # 与 longshort/data.js 的 px 保持一致
 
 print(f"universe={len(universe)} all_codes={len(all_codes)}", flush=True)
 
 # ---- fetch daily bars concurrently ----
 URL = "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get"
+# 结束日期用当天，保证每次运行都能抓到截至最新交易日的数据（原来写死 2026-12-31 会在跨年后截断）
+END = datetime.now().strftime("%Y-%m-%d")
 
 def fetch(code, retries=3):
     sym = "hk" + code
-    param = f"{sym},day,{START},2026-12-31,800,qfq"
+    param = f"{sym},day,{START},{END},800,qfq"
     for attempt in range(retries):
         try:
             r = requests.get(URL, params={"param": param}, timeout=25)

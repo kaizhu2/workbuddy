@@ -692,7 +692,7 @@ if(!window.CROWD_DATA || !CD){ document.body.innerHTML="<h2 style='padding:40px'
 // —— 回测/建议层：始终绑定港股 12 年权威数据（保留完整研究框架）——
 const HK_D = window.CROWD_DATA;                  // 已由上方脚本合并 derived
 const HK_IND = HK_D.ind;
-const HK_N = HK_D.dates.length;
+let HK_N = HK_D.dates.length;
 function hkRatio(ind){ const a=HK_D.mkt.a[HK_N-1]; return a>0 ? (HK_IND[ind].a[HK_N-1]||0)/a : 0; }
 
 // —— UI 偏好（市场/口径/±1σ 开关）：统一持久化 ——
@@ -1998,82 +1998,96 @@ function renderBacktest(){
 // =====================================================================
 async function incrementalUpdate(){
   const btn=document.getElementById("btn-update");
-  if(ACTIVE_MARKET!=="hk"){ toast("实时更新仅支持港股；美股/A股请使用构建脚本刷新",100); return; }
-  btn.disabled=true; btn.textContent="更新中…";
-  const codes=Object.keys(HK_D.stockNames);
-  const batchSize=80;
-  const chunks=[];
-  for(let i=0;i<codes.length;i+=batchSize) chunks.push(codes.slice(i,i+batchSize));
+  if(ACTIVE_MARKET!=="hk"){ toast("增量补齐仅支持港股；其它市场请用服务端定时更新",100); return; }
+  btn.disabled=true; btn.textContent="抓取中…";
+  try{
+    const codes=Object.keys(HK_D.stockNames);
+    const asof=HK_D.asof;
+    const now=new Date();
+    const pad=n=>String(n).padStart(2,"0");
+    const todayStr=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
+    // 起点取 asof 前 3 天，避免时区/边界遗漏；后续用 dt>asof 过滤
+    const d0=new Date(asof+"T00:00:00"); d0.setDate(d0.getDate()-3);
+    const startStr=d0.getFullYear()+"-"+pad(d0.getMonth()+1)+"-"+pad(d0.getDate());
+    const url="https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get";
 
-  let done=0, newDate=null;
-  const todayA={}, todayV={};
-  for(const chunk of chunks){
-    try{
-      const url="https://qt.gtimg.cn/q="+chunk.map(c=>"hk"+c).join(",");
-      const r=await fetch(url,{credentials:"omit"});
-      const buf=await r.arrayBuffer();
-      let txt=new TextDecoder("gbk").decode(buf);
-      const re=/v_hk(\d{5})="([^"]*)"/g;
-      let m;
-      while((m=re.exec(txt))){
-        const code=m[1], f=m[2].split("~");
-        if(f.length<38) continue;
-        const time=f[30]||"";
-        const dm=time.match(/(\d{4})\/(\d{2})\/(\d{2})/);
-        if(!dm) continue;
-        const dt=`${dm[1]}-${dm[2]}-${dm[3]}`;
-        if(!newDate||dt>newDate) newDate=dt;
-        const vol=parseFloat(f[6])||0, amt=parseFloat(f[37])||0;
-        todayA[code]=amt; todayV[code]=vol;
+    // 并发抓取每只股票的历史日线，提取 > asof 的交易日 [成交量(股), 成交额(万港元)]
+    // 单位与服务端 fetch_data.py (row[5]/row[8]) 及原实时接口 (f[6]/f[37]) 完全一致
+    const byDate={};   // dt -> { code:[vol,amt] }
+    let done=0, idx=0;
+    async function worker(){
+      while(idx<codes.length){
+        const code=codes[idx++];
+        try{
+          const r=await fetch(url+"?param=hk"+code+",day,"+startStr+","+todayStr+",800,qfq",{credentials:"omit"});
+          const j=await r.json();
+          const dd=(j.data&&j.data["hk"+code])||{};
+          const rows=dd.qfqday||dd.day||[];
+          for(const row of rows){
+            const dt=row[0];
+            if(!dt || dt<=asof) continue;
+            const vol=parseFloat(row[5])||0;
+            const amt=(row[8]&&parseFloat(row[8]))||0;
+            (byDate[dt]||(byDate[dt]={}))[code]=[vol,amt];
+          }
+        }catch(e){ /* 单只失败跳过，与服务端口径一致 */ }
+        done++;
+        if(done%50===0) btn.textContent="抓取 "+done+"/"+codes.length;
       }
-    }catch(e){}
-    done++;
-    toast(`正在拉取实时成交数据 ${done}/${chunks.length}`, Math.round(done/chunks.length*90));
-  }
+    }
+    const workers=[]; for(let i=0;i<12;i++) workers.push(worker());
+    await Promise.all(workers);
 
-  if(!newDate){
+    const newDates=Object.keys(byDate).filter(d=>d>asof).sort();
+    if(!newDates.length){
+      btn.disabled=false; btn.textContent="更新";
+      toast("数据已是最新（截至 "+asof+"）",100); return;
+    }
+
+    // 逐日聚合：全市场 sumA/sumV + 行业 indA/indV，然后追加到主序列
+    let appended=0;
+    for(const dt of newDates){
+      const rows=byDate[dt];
+      let sumA=0,sumV=0; const indA={},indV={};
+      for(const code in rows){
+        const v=rows[code][0], a=rows[code][1];
+        sumA+=a; sumV+=v;
+        const u=HK_D.universe[code];
+        if(u){ const ind=u[1]; indA[ind]=(indA[ind]||0)+a; indV[ind]=(indV[ind]||0)+v; }
+      }
+      HK_D.dates.push(dt);
+      HK_D.mkt.a.push(sumA); HK_D.mkt.v.push(sumV);
+      Object.keys(HK_IND).forEach(ind=>{ HK_IND[ind].a.push(indA[ind]||0); HK_IND[ind].v.push(indV[ind]||0); });
+      // 同步展示层快照（CD.markets.hk 与 HK_D 为同源构建快照）
+      if(D===CD.markets.hk){
+        D.dates.push(dt);
+        D.mkt.a.push(sumA); D.mkt.v.push(sumV);
+        Object.keys(D.ind).forEach(ind=>{
+          const src=HK_IND[ind];
+          D.ind[ind].a.push(src?src.a[src.a.length-1]:0);
+          D.ind[ind].v.push(src?src.v[src.v.length-1]:0);
+        });
+      }
+      appended++;
+    }
+    HK_D.asof=newDates[newDates.length-1];
+    if(D===CD.markets.hk) D.asof=HK_D.asof;
+    HK_N=HK_D.dates.length;
+    N=DATES.length;
+    BT_RESULT=null;
+    recomputeIndStats();
+
     btn.disabled=false; btn.textContent="更新";
-    toast("未获取到有效行情数据",100); return;
-  }
-  const isNew = newDate > HK_D.asof;
-  if(!isNew && newDate < HK_D.asof){
+    const hour=now.getHours();
+    const intraday=hour>=9&&hour<16;
+    toast("已补齐 "+appended+" 个交易日（"+newDates[0]+" → "+HK_D.asof+"）"+(intraday?" · 今日为盘中数据":""),100);
+    renderOverview(); renderIndPicks(); renderIndCharts(); renderThemeCharts();
+    renderRecommendation(); renderBacktest();
+  }catch(e){
     btn.disabled=false; btn.textContent="更新";
-    toast("实时行情日期早于本地数据（"+newDate+" < "+HK_D.asof+"）",100); return;
+    toast("补齐失败："+((e&&e.message)||e),100);
   }
-
-  let sumA=0,sumV=0;
-  const indA={}, indV={};
-  for(const code in todayA){
-    sumA+=todayA[code]; sumV+=todayV[code];
-    if(HK_D.universe[code]){ const ind=HK_D.universe[code][1]; indA[ind]=(indA[ind]||0)+todayA[code]; indV[ind]=(indV[ind]||0)+todayV[code]; }
-  }
-  const pos = isNew ? HK_D.dates.length : HK_D.dates.length-1;
-  if(isNew) HK_D.dates.push(newDate);
-  HK_D.mkt.a[pos]=sumA; HK_D.mkt.v[pos]=sumV;
-  Object.keys(HK_IND).forEach(ind=>{ HK_IND[ind].a[pos]=indA[ind]||0; HK_IND[ind].v[pos]=indV[ind]||0; });
-  HK_D.asof=newDate;
-  // 同步到展示层（CD.markets.hk 为构建时快照，需与 CI 数据保持一致）
-  if(D===CD.markets.hk){
-    if(isNew) D.dates.push(newDate);
-    D.mkt.a[pos]=sumA; D.mkt.v[pos]=sumV; D.asof=newDate;
-    D.dates.forEach((dt,i)=>{ const k=HK_D.dates.indexOf(dt); if(k>=0){ IND_NAMES.forEach(ind=>{ D.ind[ind].a[i]=HK_IND[ind].a[k]; D.ind[ind].v[i]=HK_IND[ind].v[k]; }); } });
-    if(isNew) IND_NAMES.forEach(ind=>{ D.ind[ind].a[D.dates.length-1]=indA[ind]||0; D.ind[ind].v[D.dates.length-1]=indV[ind]||0; });
-  }
-  { var _st=document.querySelector("header .upd-stamp b"); if(_st) _st.textContent = new Date().toISOString().slice(0,16).replace("T"," "); }
-
-  N=DATES.length;
-  BT_RESULT=null;
-  recomputeIndStats();
-
-  btn.disabled=false; btn.textContent="更新";
-  const hour=new Date().getHours();
-  const intraday = hour>=9 && hour<16;
-  toast((isNew?"已新增 ":"已刷新 ")+newDate+(intraday?"（盘中数据，收盘后请再次更新）":"（收盘数据）"),100);
-
-  renderOverview(); renderIndPicks(); renderIndCharts(); renderThemeCharts();
-  renderRecommendation(); renderBacktest();
 }
-
 // =====================================================================
 // MARKET SWITCHING (secondary tabs on overview / industry / theme)
 // =====================================================================
