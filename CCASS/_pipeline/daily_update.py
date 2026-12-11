@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent          # CCASS/_pipeline
 ROOT = HERE.parent                              # CCASS
 DATA_JS = ROOT / "data.js"
 BIG_MV_MIN = 1e9        # 单笔大额转移市值门槛 10 亿港元
-MCAP_MIN = 1e10         # 公司总市值门槛 100 亿港元
+MCAP_MIN = 1e10         # 港股市值门槛 100 亿港元（港股流通股本×港股价格, 非总市值）
 MV_MIN = 1e8            # 异动市值下限 1 亿港元
 
 
@@ -154,8 +154,8 @@ def main():
     ev["mktcap"] = ev.code.map(lambda c: quotes.get(c, {}).get("mcap_yi", np.nan) * 1e8 if c in quotes else np.nan)
     ev["float_mcap"] = ev.code.map(lambda c: quotes.get(c, {}).get("fmcap_yi", np.nan) * 1e8 if c in quotes else np.nan)
     ev["price"] = ev.code.map(lambda c: quotes.get(c, {}).get("price", np.nan))
-    ev = ev[ev.mktcap >= MCAP_MIN]   # 仅保留总市值 >= 100 亿港元
-    print("市值>=100亿后:", len(ev), "行", ev.code.nunique(), "只")
+    ev = ev[ev.float_mcap >= MCAP_MIN]   # 仅保留港股市值 >= 100 亿港元（非总市值）
+    print("港股市值>=100亿后:", len(ev), "行", ev.code.nunique(), "只")
 
     def sname(pid, fallback):
         nm = p2n.get(pid if pid is not None else -1, "")

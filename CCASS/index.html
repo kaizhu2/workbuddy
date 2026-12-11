@@ -110,7 +110,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 <section class="card pad">
   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
     <h2 style="margin:0">① 最新异动看板</h2>
-    <span class="mut" style="font-size:12px">市值 ≥100亿港元 · 净变动≥0.3% <b>或</b> 单笔转移≥10亿港元（按港股流通市值計）</span>
+    <span class="mut" style="font-size:12px">港股市值 ≥100亿港元（按港股流通市值計，非总市值） · 净变动≥0.3% <b>或</b> 单笔转移≥10亿港元</span>
     <span class="mut" style="font-size:12px" id="sort-note"></span>
     <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
       <label style="font-size:12px;color:var(--ink3)">排序：
@@ -220,7 +220,7 @@ function renderDash(){
   let html = `<colgroup><col style="width:12%"><col style="width:13%"><col style="width:10%"><col style="width:14%"><col style="width:19%"><col style="width:32%"></colgroup>`
     + `<tr><th>代码 / 名称</th><th>异动市值 · 占比</th><th>当日净变动</th><th>多空分数 / 建议</th><th>标注</th><th>主要转移构成</th></tr>`;
   rows.forEach(d=>{
-    const pct = d.mktcap? (d.mv_changed/d.mktcap*100) : 0;
+    const pct = d.float_mcap? (d.mv_changed/d.float_mcap*100) : 0;  // 占比按港股市值
     const det = (d.detail||[]).map(r=>{
       if(r.src==="净额") return `<div style="border-top:1px dashed var(--line);margin-top:3px;padding-top:3px"><b>${r.kind}</b> <b class="mono ${r.rel>=0?'pos':'neg'}">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</b></div>`;
       return `<div>${(r.src==="具名")?'<span class="tag2 ok" title="具名参与者历史风格">★</span> ':''}${r.kind} <span class="mono">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</span> <b class="mono ${r.bp>=0?'pos':'neg'}" style="font-size:11px">${r.bp>=0?'+':''}${r.bp.toFixed(0)}bp</b></div>`;
@@ -275,7 +275,7 @@ function buildDashFromEvents(asof, ev, quotes){
     const isTop = g.some(x=>x.pid!=null && PART_TOP.has(String(x.pid)));  // TOP20参与者参与仅打标签
     const netChg = g.reduce((s,x)=>s+x.chg,0);
     const q = quotes[c]||{};
-    if(!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN) continue;  // 仅保留>=100亿
+    if(!isFinite(q.price)||!isFinite(q.fmcap)||q.fmcap<MCAP_MIN) continue;  // 仅保留港股市值>=100亿(非总市值)
     // 转移市值 = |变动比例| × 港股流通股本 × 股价 = |变动比例| × 港股流通市值(港元)
     // 纳入: 净变动|比例|>=0.3% OR 单笔大额转移市值>=10亿港元
     const cap = isFinite(q.fmcap)&&q.fmcap>0 ? q.fmcap : q.mcap;
@@ -381,7 +381,7 @@ function repriceLocal(st){
         d.mktcap = q.mcap; d.float_mcap = newCap;
       }
     });
-    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=1e8);
+    DASH = DASH.filter(d=>!d.float_mcap||d.float_mcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=1e8);  // 港股市值筛选
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 本机行情已按最新价重估（腾讯财经）。</span>`;
   }).catch(()=>{});
