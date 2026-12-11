@@ -21,7 +21,16 @@ header{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:
 .logo:hover{text-decoration:none}
 .logo i{width:9px;height:9px;border-radius:2px;background:var(--up);display:inline-block;box-shadow:0 0 0 3px rgba(200,50,43,.13)}
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
-.asof{margin-left:auto;font-size:11.5px;color:var(--ink3)}
+.asof{margin-left:auto;font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.upd-stamp b{color:var(--ink2);font-weight:600}
+.upd-stamp.est{border-left:1px solid var(--line);padding-left:10px}
+.upd-btn{height:28px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink2);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;padding:0 10px;white-space:nowrap;transition:background .15s,border-color .15s}
+.upd-btn:hover:not(:disabled){background:#eef1f4;border-color:#cfd6dd;color:var(--ink)}
+.upd-btn:disabled{cursor:wait;opacity:.6}
+.upd-msg{font-size:11px;color:var(--ink3);min-width:0}
+.upd-msg.loading{color:#a9812f}
+.upd-msg.ok{color:var(--down,#1f8a5f)}
+.upd-msg.err{color:var(--up)}
 nav{display:flex;gap:2px;margin-left:4px;flex-wrap:wrap}
 nav a{color:var(--ink2);padding:7px 13px;border-radius:7px;font-size:13px;font-weight:500;white-space:nowrap}
 nav a:hover{background:#eef1f4;text-decoration:none;color:var(--ink)}
