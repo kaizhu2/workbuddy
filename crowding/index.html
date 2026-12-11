@@ -749,6 +749,19 @@ function pctRankSeries(arr){
 }
 function ratiosWith(series, m){ return series.map((a,i)=> m[i]>0 ? a/m[i] : 0); }
 function ratios(series){ return ratiosWith(series, mkt()); }
+// 单股历史分位：用 market-api.js 的单股占比序列，取与展示层对齐的最近 N 个交易日，
+// 按全局平滑窗口平滑后计算最新分位，口径与行业/主题分位一致（近 N 日、平滑后）。
+// 无历史序列（如部分成分股）时返回 null，调用方显示 "—"。
+function stockPct(code){
+  if(!code) return null;
+  const MS=(window.CROWD_MARKET_STOCK&&window.CROWD_MARKET_STOCK.stocks&&window.CROWD_MARKET_STOCK.stocks[ACTIVE_MARKET])||null;
+  if(!MS||!MS.ratio||!MS.ratio[code]) return null;
+  const scale=MS.scale||10000;
+  const raw=MS.ratio[code].slice(-N).map(v=>v/scale);
+  if(!raw.length) return null;
+  const sm=smooth(raw, smoothN);
+  return pctRank(sm, sm[sm.length-1]);
+}
 function mean(a){ return a.reduce((s,x)=>s+x,0)/a.length; }
 // 求序列均值与总体标准差（用于 ±1σ 历史区间带）
 function meanStd(a){
@@ -973,11 +986,14 @@ function renderOverview(){
     }).sort((a,b)=>b.cap-a.cap);
     if(!stocks.length) return '<div class="empty">暂无成分股数据</div>';
     const tot=stocks.reduce((s,x)=>s+x.cap,0);
-    return `<table><thead><tr><th>代码</th><th>名称</th><th class="num">市值(亿)</th><th class="num">日成交额(亿)</th></tr></thead><tbody>
+    const pctCell=c=>{ const p=stockPct(c);
+      return p==null?'<span class="muted">—</span>':`<span class="tag ${p>=80?'hot':p<=20?'cold':''}">${p.toFixed(0)}%</span>`; };
+    return `<table><thead><tr><th>代码</th><th>名称</th><th class="num">市值(亿)</th><th class="num">日成交额(亿)</th><th class="num">历史分位</th></tr></thead><tbody>
       ${stocks.map(s=>`<tr><td><code>${s.code}</code></td><td>${s.name}</td>
-        <td class="num">${s.cap.toFixed(1)}</td><td class="num">${s.amt.toFixed(2)}</td></tr>`).join("")}
+        <td class="num">${s.cap.toFixed(1)}</td><td class="num">${s.amt.toFixed(2)}</td>
+        <td class="num">${pctCell(s.code)}</td></tr>`).join("")}
       <tr><td colspan="2"><b>合计 ${stocks.length} 只</b></td><td class="num"><b>${tot.toFixed(0)}</b></td>
-        <td class="num"><b>${stocks.reduce((s,x)=>s+x.amt,0).toFixed(1)}</b></td></tr>
+        <td class="num"><b>${stocks.reduce((s,x)=>s+x.amt,0).toFixed(1)}</b></td><td class="num muted small">—</td></tr>
       </tbody></table>`;
   }
   function listHtml(arr,prefix){
@@ -1040,11 +1056,12 @@ function renderOverview(){
         const ms=D.mcapStock&&D.mcapStock[c]||[0,0];
         return {code:c,name:UNIV[c][0],cap:ms[0],amt:ms[1]};
       }).sort((a,b)=>b.cap-a.cap);
-      const detail=stocks.map(s=>`<tr>
+      const detail=stocks.map(s=>{ const p=stockPct(s.code); return `<tr>
         <td><code>${s.code}</code></td><td>${s.name}</td>
         <td class="num">${s.cap.toFixed(1)}</td>
         <td class="num">${s.amt.toFixed(2)}</td>
-        <td class="num">${s.cap>0?(s.amt/s.cap*100).toFixed(2)+"%":"—"}</td></tr>`).join("");
+        <td class="num">${s.cap>0?(s.amt/s.cap*100).toFixed(2)+"%":"—"}</td>
+        <td class="num">${p==null?'<span class="muted">—</span>':`<span class="tag ${p>=80?'hot':p<=20?'cold':''}">${p.toFixed(0)}%</span>`}</td></tr>`; }).join("");
       return `<tr class="mcap-row" data-r="${ri}"><td><span class="caret">▶</span><b>${r.ind}</b></td>
         <td class="muted">${r.sec}</td>
         <td class="num">${r.cap.toFixed(0)}</td>
@@ -1052,7 +1069,7 @@ function renderOverview(){
         <td class="num">${r.turn.toFixed(2)}%</td><td class="num">${r.n}</td></tr>
         <tr class="detail-row" data-d="${ri}" style="display:none"><td colspan="6"><div class="detail-inner">
           <table><thead><tr><th>代码</th><th>名称</th><th class="num">市值(亿)</th>
-            <th class="num">日成交额(亿)</th><th class="num">成交/市值</th></tr></thead>
+            <th class="num">日成交额(亿)</th><th class="num">成交/市值</th><th class="num">历史分位</th></tr></thead>
             <tbody>${detail}</tbody></table>
         </div></td></tr>`;
     }).join("");
@@ -1143,11 +1160,15 @@ function indStocksDetail(level,name){
   if(!stocks.length) return '<div class="empty">暂无成分股数据</div>';
   const unit=MARKET_META[ACTIVE_MARKET]?MARKET_META[ACTIVE_MARKET].cur:"亿";
   const tot=stocks.reduce((s,x)=>s+x.cap,0), totAmt=stocks.reduce((s,x)=>s+x.amt,0);
-  return `<table><thead><tr><th>代码</th><th>名称</th><th class="num">市值(${unit})</th><th class="num">日成交额(${unit})</th></tr></thead><tbody>
+  // 每只股票的历史分位：与行业分位同口径（近 N 日、按 smoothN 平滑）
+  const pctCell=c=>{ const p=stockPct(c);
+    return p==null?'<span class="muted">—</span>':`<span class="tag ${p>=80?'hot':p<=20?'cold':''}">${p.toFixed(0)}%</span>`; };
+  return `<table><thead><tr><th>代码</th><th>名称</th><th class="num">市值(${unit})</th><th class="num">日成交额(${unit})</th><th class="num">历史分位</th></tr></thead><tbody>
     ${stocks.map(s=>`<tr><td><code>${s.code}</code></td><td>${s.name}</td>
-      <td class="num">${s.cap.toFixed(1)}</td><td class="num">${s.amt.toFixed(2)}</td></tr>`).join("")}
+      <td class="num">${s.cap.toFixed(1)}</td><td class="num">${s.amt.toFixed(2)}</td>
+      <td class="num">${pctCell(s.code)}</td></tr>`).join("")}
     <tr><td colspan="2"><b>合计 ${stocks.length} 只</b></td><td class="num"><b>${tot.toFixed(0)}</b></td>
-      <td class="num"><b>${totAmt.toFixed(1)}</b></td></tr></tbody></table>`;
+      <td class="num"><b>${totAmt.toFixed(1)}</b></td><td class="num muted small">—</td></tr></tbody></table>`;
 }
 // 绑定"点击行业名展开成分股"
 function bindIndExpand(box){
@@ -1188,13 +1209,15 @@ function renderIndPicks(){
     // 一级行业：一级行业名可展开其下全部成分股；勾选=选中该一级行业（下方显示其聚合拥挤度）
     const secs={};
     IND_NAMES.forEach(ind=>{ const sec=IND[ind].s||"其他"; (secs[sec]=secs[sec]||[]).push(ind); });
+    const ss=sectorStats(); // 一级行业聚合分位（平滑后），与图表/明细表同口径
     let si=0;
     Object.keys(secs).sort().forEach(sec=>{
       const inds=secs[sec], key="i1-"+(si++);
+      const sp=ss[sec]?ss[sec].p:null;
       h+=`<div class="pick-group">
         <label class="pick-row"><input type="checkbox" class="sec-cb" data-sec="${sec}" ${selSec.has(sec)?"checked":""}>
           <span class="nm ind-name" data-exp="${key}" title="点击展开该一级行业全部成分股">${sec}<span class="caret">▶</span></span>
-          <span class="v">${inds.length} 个二级</span></label>
+          <span class="v" title="含 ${inds.length} 个二级行业">${sp==null?"—":sp.toFixed(0)+"%"}</span></label>
         <div class="ind-stocks" data-detail-for="${key}">${indStocksDetail(1,sec)}</div>
       </div>`;
     });
