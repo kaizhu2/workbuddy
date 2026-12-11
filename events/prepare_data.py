@@ -909,10 +909,14 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
         曲线反映"打新并持有"的真实收益。无发行价的样本(港股)退回首日收盘基准。
     """
     curves = []
+    sample_rows = []   # 与实际参与平均的样本一一对应: [code, mkt, dt, st, desc, base, s0,s5,s10,s20,s30,s45,s60]
+    # 关键时点在曲线中的索引(PRE=30为事件日), 供前端表格与迷你走势图使用
+    _SAMP = (30, 35, 40, 50, 60, 75, 90)   # 事件日,+5,+10,+20,+30,+45,+60
     for item in events_sample:
         code, mkt, dt = item[0], item[1], item[2]
         _st = item[4] if len(item) > 4 else ''
         _px = item[5] if len(item) > 5 else None
+        _desc = item[3] if len(item) > 3 else ''
         rows = fetch_kline(code, mkt)
         if not rows: continue
         dates = [r[0] for r in rows]
@@ -979,12 +983,16 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
             for k in range(PRE):
                 cur_curve[k] = None
         curves.append(cur_curve)
-    if not curves: return None, 0
+        # 记录该样本明细(仅当通过上面全部过滤, 保证与曲线严格一一对应)
+        sample_rows.append([code, mkt, dt, _st, _desc,
+                            round(base, 4),
+                            *[cur_curve[k] if 0 <= k < len(cur_curve) else None for k in _SAMP]])
+    if not curves: return None, 0, []
     n = len(curves); avg = []
     for i in range(PRE + POST + 1):
         vals = [c[i] for c in curves if c[i] is not None]
         avg.append(round(sum(vals) / len(vals), 2) if vals else None)
-    return avg, n
+    return avg, n, sample_rows
 
 TYPE_SUBS = {
     'IPO': ['新股上市'],
@@ -1066,11 +1074,11 @@ def build_curves(big, subs, mkt=None):
     for sub in subs:
         samples = collect_samples(big, sub, mkt)
         if not samples: continue
-        curve, n = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex,
-                                 div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
-                                 ipo_px_base=ipo_px_base)
+        curve, n, srows = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex,
+                                        div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
+                                        ipo_px_base=ipo_px_base)
         if curve and n >= 3:
-            res['subs'][sub] = {'n': n, 'curve': curve}
+            res['subs'][sub] = {'n': n, 'curve': curve, 'samples': srows}
             all_samples.extend(samples)
     if all_samples:
         _seen = set(); _uniq = []
@@ -1082,10 +1090,10 @@ def build_curves(big, subs, mkt=None):
         if len(all_samples) > MAX_SAMPLE * 2:
             step = len(all_samples) / (MAX_SAMPLE * 2)
             all_samples = [all_samples[int(i * step)] for i in range(MAX_SAMPLE * 2)]
-        curve, n = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex,
-                                 div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
-                                 ipo_px_base=ipo_px_base)
-        if curve and n >= 3: res['all'] = {'n': n, 'curve': curve}
+        curve, n, srows = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex,
+                                        div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
+                                        ipo_px_base=ipo_px_base)
+        if curve and n >= 3: res['all'] = {'n': n, 'curve': curve, 'samples': srows}
     return res
 
 # 各类事件在每个市场的时间总数(用于标签显示), 以及全市场

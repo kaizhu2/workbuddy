@@ -1072,6 +1072,7 @@
       b.onclick = () => {
         researchMkt = b.dataset.mkt;
         researchSub = '全部';
+        researchSamplesOpen = false;
         renderResearch();
       };
     });
@@ -1085,6 +1086,7 @@
       b.onclick = () => {
         curType = b.dataset.type;
         researchSub = '全部';
+        researchSamplesOpen = false;
         $('researchTabs').querySelectorAll('.ctab').forEach(x => x.classList.remove('on'));
         b.classList.add('on');
         // 同步左侧标签
@@ -1104,7 +1106,7 @@
     $('subTabs').innerHTML = allSubs.map(s =>
       `<button class="ctab ${s === researchSub ? 'on' : ''}" data-sub="${s}">${s}</button>`).join('');
     $('subTabs').querySelectorAll('.ctab').forEach(b => {
-      b.onclick = () => { researchSub = b.dataset.sub; renderResearch(); };
+      b.onclick = () => { researchSub = b.dataset.sub; researchSamplesOpen = false; renderResearch(); };
     });
 
     const curve = researchSub === '全部' ? (grp && grp.all) : (grp && grp.subs && grp.subs[researchSub]);
@@ -1116,6 +1118,7 @@
       $('researchMeta').textContent = `${mktName} · 该细分暂无足够样本（需≥3只）。`;
       if (researchChart) { researchChart.dispose(); researchChart = null; }
       $('researchChart').innerHTML = `<div class="empty">${mktName}暂无足够样本，试试切换市场或其他细分类型。</div>`;
+      $('researchSamples').style.display = 'none';
       return;
     }
     const arr = curve.curve;
@@ -1125,7 +1128,12 @@
     const _isIPO = curType === 'IPO';
     const _baseLabel = _isIPO ? (arr[30] === 0 ? '首日收盘为基准(无发行价数据) · 上市首日' : '发行价为基准 · 上市首日') : '事件日=0 · 前30日';
     const _baseVal = _isIPO ? arr[30] : arr[0];
-    $('researchMeta').innerHTML = `${mktName} · 事件 <b>${eventCnt(curType, researchMkt)}</b> 次 · 曲线样本 <b>${curve.n}</b> 只 · ${_baseLabel} <b class="${clsPct(_baseVal)}">${fmtPct(_baseVal)}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>`;
+    const _hasSamples = Array.isArray(curve.samples) && curve.samples.length > 0;
+    $('researchMeta').innerHTML = `${mktName} · 事件 <b>${eventCnt(curType, researchMkt)}</b> 次 · 曲线样本 <b>${curve.n}</b> 只 · ${_baseLabel} <b class="${clsPct(_baseVal)}">${fmtPct(_baseVal)}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>` +
+      (_hasSamples ? ` · <button class="rs-toggle" id="rsToggle">${researchSamplesOpen ? '收起样本' : '查看 ' + curve.samples.length + ' 个样本明细'} ${researchSamplesOpen ? '▴' : '▾'}</button>` : '');
+    if (_hasSamples) {
+      $('rsToggle').onclick = () => { researchSamplesOpen = !researchSamplesOpen; renderResearch(); };
+    }
     if (researchChart) { researchChart.dispose(); researchChart = null; }
     researchChart = echarts.init($('researchChart'));
     researchChart.setOption({
@@ -1142,9 +1150,80 @@
       }]
     });
     if (researchChart) researchChart.resize();
+    renderResearchSamples(curve, _isIPO);
   }
   let researchSub = '全部';
   let researchMkt = 'all';   // 研究区市场筛选: all/a/hk/us
+  let researchSamplesOpen = false;   // 样本明细展开状态
+  // 迷你走势 SVG (7个关键点: 事件日,+5,+10,+20,+30,+45,+60)
+  function sparkline(vals, color) {
+    if (!vals || !vals.length) return '';
+    const w = 76, h = 22, pad = 2;
+    const vv = vals.map(v => v == null ? 0 : v);
+    const mn = Math.min(0, ...vv), mx = Math.max(0, ...vv);
+    const span = (mx - mn) || 1;
+    const pts = vv.map((v, i) => {
+      const x = pad + i * (w - 2 * pad) / Math.max(1, vv.length - 1);
+      const y = h - pad - (v - mn) / span * (h - 2 * pad);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const y0 = h - pad - (0 - mn) / span * (h - 2 * pad);
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="vertical-align:middle">
+      <line x1="${pad}" y1="${y0.toFixed(1)}" x2="${w - pad}" y2="${y0.toFixed(1)}" stroke="#c9ced4" stroke-width="0.7" stroke-dasharray="2 2"/>
+      <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>`;
+  }
+  // 渲染当前曲线对应的样本明细表
+  function renderResearchSamples(curve, isIPO) {
+    const box = $('researchSamples');
+    if (!researchSamplesOpen || !curve || !curve.samples || !curve.samples.length) {
+      box.style.display = 'none'; box.innerHTML = ''; return;
+    }
+    const rows = curve.samples;
+    const pct = v => v == null ? '—' : `${v > 0 ? '+' : ''}${v}%`;
+    const cls = v => v == null ? 'flat' : (v >= 0 ? 'up' : 'down');
+    const baseTxt = isIPO ? '基准=发行价' : '基准=前收';
+    // 明细行: [code, mkt, dt, st, desc, base, s0,s5,s10,s20,s30,s45,s60]
+    const body = rows.map((r, i) => {
+      const code = r[0], m = r[1], dt = r[2], st = r[3] || '', desc = r[4] || '', base = r[5];
+      const sp = r.slice(6);   // 7点走势
+      const s0 = sp[0], s20 = sp[3], s60 = sp[6];
+      const nm = NAMES[code] || code;
+      const color = (s60 != null && s60 >= 0) ? UP : DOWN;
+      return `<tr data-code="${esc(code)}" title="点击查看 ${esc(nm)} 详情">
+        <td class="rs-idx">${i + 1}</td>
+        <td class="rs-code">${esc(code)}</td>
+        <td class="rs-name">${esc(nm)}</td>
+        <td class="rs-mkt">${MKT_LABEL[m] || m}</td>
+        <td class="rs-date">${esc(dt)}</td>
+        <td class="rs-st">${esc(st)}</td>
+        <td class="rs-spark">${sparkline(sp, color)}</td>
+        <td class="rs-v ${cls(s0)}">${pct(s0)}</td>
+        <td class="rs-v ${cls(s20)}">${pct(s20)}</td>
+        <td class="rs-v ${cls(s60)}">${pct(s60)}</td>
+      </tr>`;
+    }).join('');
+    box.innerHTML = `<div class="rs-head">
+        <span><b>${rows.length}</b> 个样本 · 等权平均构成上图曲线 · ${esc(baseTxt)} · 走势：事件日→+60日</span>
+        <button class="rs-close" id="rsClose" title="收起">收起 ✕</button>
+      </div>
+      <div class="rs-scroll"><table class="rs-table">
+        <thead><tr><th>#</th><th>代码</th><th>名称</th><th>市场</th><th>事件日</th><th>类型</th><th>走势</th><th>事件日</th><th>+20日</th><th>+60日</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>`;
+    box.style.display = '';
+    $('rsClose').onclick = () => { researchSamplesOpen = false; box.style.display = 'none'; renderResearch(); };
+    box.querySelectorAll('tr[data-code]').forEach(tr => {
+      tr.style.cursor = 'pointer';
+      tr.onclick = () => {
+        const c = tr.dataset.code;
+        $('skInput').value = c;
+        const top = $('skInput').getBoundingClientRect().top + window.scrollY - 70;
+        window.scrollTo({ top, behavior: 'smooth' });
+        doLookup();
+      };
+    });
+  }
 
   // ---------- 事件绑定 ----------
   $('skInput').addEventListener('input', e => suggest(e.target.value));

@@ -222,6 +222,26 @@ td.nm{font-weight:600;color:var(--ink)}
 .tab-hint{font-size:11px;font-weight:400;color:var(--ink3);margin-left:8px}
 .subdiv-wrap{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line2)}
 .curve-meta{font-size:11.5px;color:var(--ink3);margin:6px 0 2px}
+.rs-toggle{border:1px solid var(--blue);background:#f4f8fc;color:var(--blue);border-radius:6px;padding:2px 9px;font:inherit;font-size:11px;cursor:pointer;margin-left:4px;transition:.15s}
+.rs-toggle:hover{background:var(--blue);color:#fff}
+.research-samples{margin-top:12px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
+.rs-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#f7f9fb;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
+.rs-head b{color:var(--ink)}
+.rs-close{border:none;background:transparent;color:var(--ink3);font:inherit;font-size:11px;cursor:pointer}
+.rs-close:hover{color:var(--blue)}
+.rs-scroll{max-height:340px;overflow:auto}
+.rs-table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
+.rs-table th{position:sticky;top:0;background:#eef3f7;color:var(--ink2);font-weight:600;padding:6px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);z-index:1}
+.rs-table th:nth-child(-n+6){text-align:left}
+.rs-table th:nth-child(7){text-align:center}
+.rs-table td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--line2);white-space:nowrap}
+.rs-table td:nth-child(-n+6){text-align:left}
+.rs-table td.rs-spark{text-align:center}
+.rs-table tbody tr:hover{background:#f4f9fe}
+.rs-table .rs-idx{color:var(--ink3);width:26px}
+.rs-table .rs-code{font-weight:600;color:var(--ink)}
+.rs-table .rs-name{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.rs-table .rs-mkt,.rs-table .rs-date,.rs-table .rs-st{color:var(--ink3)}
 .chart-box{height:340px}
 .curve-chart{height:360px}
 .research-analysis{margin-top:16px;padding:14px 16px;background:linear-gradient(90deg,#f4f8fc,#fff);border:1px solid #dfe9f2;border-left:3px solid var(--blue);border-radius:9px;font-size:12.8px;color:var(--ink2);line-height:1.75}
