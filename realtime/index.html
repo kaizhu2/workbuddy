@@ -76,7 +76,7 @@ nav button.on .muted{opacity:.65}
 .toast.dn .tic{background:var(--short)}.toast.vol .tic{background:var(--team)}
 .toast .tbd{flex:1 1 auto;min-width:0}
 .toast .t1{font-size:12px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.toast .t1 .tm{margin-left:auto;font-size:9.5px;color:var(--ink4);font-weight:400}
+.toast .t1 .tm{margin-left:auto;flex-shrink:0;font-size:10.5px;color:var(--ink3);font-weight:600;font-variant-numeric:tabular-nums}
 .toast .t2{font-size:10.5px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast .t3{font-size:10px;color:var(--ink4);margin-top:2px;font-variant-numeric:tabular-nums}
 .toast .tx{cursor:pointer;flex:0 0 auto;color:var(--ink4);font-size:14px;line-height:1;padding:2px}
@@ -493,7 +493,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
    GitHub Pages 对 HTML 强制 max-age=600（10分钟），普通刷新拿不到新代码。
    页面启动后用 no-store 拉取轻量版本文件对比，落后则自动跳转到带时间戳的新URL，
    强制加载最新 HTML——用户无需手动清缓存即可拿到修复。 */
-const BUILD_ID=20261216;   // 每次部署递增
+const BUILD_ID=20261217;   // 每次部署递增
 async function checkUpdate(){
   try{
     const r=await fetch('ver.json?_t='+Date.now(),{cache:'no-store'});
@@ -644,7 +644,8 @@ function mkStock(code,name,mkt){
     vol:0,amount:0,turnover:0,pe:0,volRatio:0,amplitude:0, limitUp:0,limitDown:0,
     mainNet:0,mainNetEst:true,
     speed5:0,surge5:0,surgeCalc:0,volSurge:1,surgeEst:false, hist:[], anom:[],anomType:'',
-    flashUntil:0,flashDir:'', seen:false, txTs:'', snapTs:'', dataAge:0 };
+    flashUntil:0,flashDir:'', seen:false, txTs:'', snapTs:'', dataAge:0,
+    primed:false, prevAnom:'' };
 }
 
 /* ---------------- HTTP ---------------- */
@@ -943,7 +944,17 @@ function detect(st){
     else if(st.limitDown>0&&st.price<=st.limitDown+0.005) reasons.push({k:'ld',cls:'down',t:'<b>跌停</b>'});
   }
   st.anom=reasons; st.anomType=type;
-  if(reasons.length){ st.flashUntil=now+CFG.hlHold; st.flashDir=type==='down'?'down':(type==='up'?'up':''); pushEvents(st,reasons); }
+  if(reasons.length){ st.flashUntil=now+CFG.hlHold; st.flashDir=type==='down'?'down':(type==='up'?'up':''); }
+  // 播报防误报：首帧只建立基线不播报（港股快照延迟15分钟，首帧会把"15分钟前的旧放量"
+  // 当成新异动集中爆出）；之后只播报"本轮新出现、上一轮没有"的异动，持续旧异动不重复播。
+  const curKeys=reasons.map(r=>r.k).sort().join(',');
+  if(!st.primed){ st.primed=true; st.prevAnom=curKeys; }
+  else{
+    const prevSet=new Set((st.prevAnom||'').split(',').filter(Boolean));
+    const fresh=reasons.filter(r=>!prevSet.has(r.k));
+    st.prevAnom=curKeys;
+    if(fresh.length) pushEvents(st,fresh);
+  }
 }
 const pushed=new Map();
 const COOLDOWN={vl:300000,su:180000,sd:180000,lu:300000,ld:300000}; // 放量/涨跌停5分钟，急涨跌3分钟
