@@ -327,7 +327,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
     <div class="kpi h"><div class="k">港股 涨 / 跌</div><div class="v" id="kH">0<small>/ 0</small></div></div>
     <div class="kpi hot"><div class="k">A股异动</div><div class="v c-long" id="kAn">0</div></div>
     <div class="kpi hot"><div class="k">港股异动</div><div class="v c-long" id="kHn">0</div></div>
-    <div class="kpi cold"><div class="k">量比放大榜</div><div class="v" id="kVol">0<small>只 &ge;3</small></div></div>
+    <div class="kpi cold"><div class="k">量比放大榜</div><div class="v" id="kVol">0<small>只放量</small></div></div>
     <div class="kpi a"><div class="k">A股成交额</div><div class="v" id="kAa">0<small>亿</small></div></div>
     <div class="kpi h"><div class="k">港股成交额</div><div class="v" id="kHa">0<small>亿</small></div></div>
   </div>
@@ -339,7 +339,8 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
       <input id="q" placeholder="搜索代码 / 名称" autocomplete="off">
     </div>
     <div class="cfg">5分涨速阈值 <input id="cSpeed" type="number" step="0.1" value="2"> %</div>
-    <div class="cfg">量比阈值 <input id="cSurge" type="number" step="0.5" value="3"> ×</div>
+    <div class="cfg">A股量比 <input id="cSurge" type="number" step="0.1" value="3"> ×</div>
+    <div class="cfg">港股量比 <input id="cSurgeH" type="number" step="0.1" value="1.6" title="港股量比天然偏低，独立阈值"> ×</div>
     <div class="cfg">刷新 <input id="cPoll" type="number" step="1" value="5"> 秒</div>
     <button class="tbtn" id="btnRows" title="默认显示前80只以保证流畅，点击展开全部200只">显示前80 · 展开全部</button>
     <div class="legend">
@@ -486,7 +487,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
    GitHub Pages 对 HTML 强制 max-age=600（10分钟），普通刷新拿不到新代码。
    页面启动后用 no-store 拉取轻量版本文件对比，落后则自动跳转到带时间戳的新URL，
    强制加载最新 HTML——用户无需手动清缓存即可拿到修复。 */
-const BUILD_ID=20261214;   // 每次部署递增
+const BUILD_ID=20261215;   // 每次部署递增
 async function checkUpdate(){
   try{
     const r=await fetch('ver.json?_t='+Date.now(),{cache:'no-store'});
@@ -514,9 +515,10 @@ const CFG_KEY='hkdesk.realtime.cfg.v1';
 try{ const c=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');
   if(c.speedTh>0&&c.speedTh<30) CFG.speedTh=c.speedTh;
   if(c.surgeTh>0.2&&c.surgeTh<30) CFG.surgeTh=c.surgeTh;
+  if(c.surgeThH>0.2&&c.surgeThH<30) CFG.surgeThH=c.surgeThH;
   if(c.poll>=1&&c.poll<=60) CFG.poll=c.poll;
 }catch(e){}
-function saveCfg(){ try{ localStorage.setItem(CFG_KEY,JSON.stringify({speedTh:CFG.speedTh,surgeTh:CFG.surgeTh,poll:CFG.poll})); }catch(e){} }
+function saveCfg(){ try{ localStorage.setItem(CFG_KEY,JSON.stringify({speedTh:CFG.speedTh,surgeTh:CFG.surgeTh,surgeThH:CFG.surgeThH,poll:CFG.poll})); }catch(e){} }
 const STATE = {
   paused:false, filter:'all', favOnly:false, showAll:false,
   sortA:{k:'changePct',d:-1}, sortH:{k:'changePct',d:-1},
@@ -622,7 +624,7 @@ const fAmt = v => { if(!v||isNaN(v)||v<=0) return '--';
   return v>=1e8 ? (v/1e8).toFixed(2)+'亿' : v>=1e4 ? (v/1e4).toFixed(0)+'万' : Math.round(v); };
 const fVol = v => { if(!v||isNaN(v)||v<=0) return '--';
   return v>=1e8 ? (v/1e8).toFixed(2)+'亿' : v>=1e4 ? (v/1e4).toFixed(2)+'万' : Math.round(v); };
-function sgCls(x){ if(x>=5) return 'sg s4'; if(x>=3) return 'sg s3'; if(x>=CFG.surgeTh) return 'sg s2'; return 'sg s1'; }
+function sgCls(x,mkt){ const th=mkt==='h'?CFG.surgeThH:CFG.surgeTh; if(x>=5) return 'sg s4'; if(x>=th*1.6) return 'sg s3'; if(x>=th) return 'sg s2'; return 'sg s1'; }
 function sgTxt(x){ if(!x||isNaN(x)||x<=0) return '--'; return x.toFixed(2)+'x'; }
 
 function mkStock(code,name,mkt){
@@ -1048,7 +1050,7 @@ function renderTable(mkt){
     if(cel[3].textContent!==pct){ cel[3].className='num '+pc; cel[3].textContent=pct; }
     const spd=sg(st.speed5)+'%';
     if(cel[4].textContent!==spd){ cel[4].className='num '+cl(st.speed5); cel[4].textContent=spd; }
-    const sg5=sgTxt(st.surge5), sg5c=sgCls(st.surge5);
+    const sg5=sgTxt(st.surge5), sg5c=sgCls(st.surge5,st.mkt);
     if(cel[5].textContent!==sg5){ cel[5].className=sg5c; cel[5].textContent=sg5; }
     const vr=f2(st.volRatio), vrc='num '+(st.volRatio>=2?'c-long':'');
     if(cel[6].textContent!==vr){ cel[6].className=vrc; cel[6].textContent=vr; }
@@ -1085,7 +1087,7 @@ function rowHtml(st,i,now,isA){
     <td class="px num ${pc}">${st.price>0?f2(st.price):'--'}</td>
     <td class="num ${pc}" style="font-weight:700">${sg(st.changePct)}%</td>
     <td class="num ${cl(st.speed5)}">${sg(st.speed5)}%</td>
-    <td class="${sgCls(st.surge5)}">${sgTxt(st.surge5)}</td>
+    <td class="${sgCls(st.surge5,st.mkt)}">${sgTxt(st.surge5)}</td>
     <td class="num ${st.volRatio>=2?'c-long':''}">${f2(st.volRatio)}</td>
     <td class="num">${fVol(st.vol)}</td>
     <td class="num"><div class="c-amt">${fAmt(st.amount)}</div><div class="c-net cd num ${cl(st.mainNet)}" style="font-size:10px">主力 ${st.mainNet?sg(st.mainNet/1e8)+'亿':'--'}</div></td>
@@ -1099,8 +1101,9 @@ function renderBoard(mkt){
   const isA=mkt==='a'; const box=isA?$('bdA'):$('bdH'); const tab=isA?STATE.tabA:STATE.tabH;
   const store=isA?STATE.A:STATE.H; const flag=isA?'<span class="flag a">A</span>':'<span class="flag h">HK</span>';
   if(tab==='vol'){
-    const list=[...store.values()].filter(s=>s.surge5>=1.2).sort((a,b)=>b.surge5-a.surge5).slice(0,18);
-    if(!list.length){ box.innerHTML='<div class="empty">暂无放量信号<br><span style="font-size:10.5px">量比 ≥1.2 显示</span></div>'; return; }
+    const volTh=isA?CFG.surgeTh:CFG.surgeThH;
+    const list=[...store.values()].filter(s=>s.surge5>=volTh).sort((a,b)=>b.surge5-a.surge5).slice(0,18);
+    if(!list.length){ box.innerHTML=`<div class="empty">暂无放量信号<br><span style="font-size:10.5px">量比 ≥${volTh} 显示</span></div>`; return; }
     box.innerHTML=list.map((st,i)=>{
       const mk=st.mkt+':'+st.code, mo=MINI_HTML.has(mk);
       return `
@@ -1445,7 +1448,7 @@ document.querySelectorAll('thead th[data-k]').forEach(th=>{
 document.querySelector('thead th[data-k="changePct"][data-m="a"]').classList.add('sorted');
 document.querySelector('thead th[data-k="changePct"][data-m="h"]').classList.add('sorted');
 // 回填记忆的阈值到输入框
-$('cSpeed').value=CFG.speedTh; $('cSurge').value=CFG.surgeTh; $('cPoll').value=CFG.poll;
+$('cSpeed').value=CFG.speedTh; $('cSurge').value=CFG.surgeTh; $('cSurgeH').value=CFG.surgeThH; $('cPoll').value=CFG.poll;
 $('q').addEventListener('input',()=>renderAll());
 $('btnRows').addEventListener('click',()=>{
   STATE.showAll=!STATE.showAll;
@@ -1454,6 +1457,7 @@ $('btnRows').addEventListener('click',()=>{
 });
 $('cSpeed').addEventListener('change',e=>{ const v=parseFloat(e.target.value); if(v>0&&v<30){ CFG.speedTh=v; saveCfg(); renderAll(); } else e.target.value=CFG.speedTh; });
 $('cSurge').addEventListener('change',e=>{ const v=parseFloat(e.target.value); if(v>0.2&&v<30){ CFG.surgeTh=v; saveCfg(); renderAll(); } else e.target.value=CFG.surgeTh; });
+$('cSurgeH').addEventListener('change',e=>{ const v=parseFloat(e.target.value); if(v>0.2&&v<30){ CFG.surgeThH=v; saveCfg(); renderAll(); } else e.target.value=CFG.surgeThH; });
 $('cPoll').addEventListener('change',e=>{ const v=parseInt(e.target.value,10); if(v>=1&&v<=60){ CFG.poll=v; saveCfg(); startPolling(); } else e.target.value=CFG.poll; });
 $('btnRefresh').addEventListener('click',()=>{ $('btnRefresh').textContent='抓取中…'; tick().then(()=>{ $('btnRefresh').textContent='↻ 刷新'; }); });
 $('btnDg').addEventListener('click',()=>{ renderDiag(); $('dgBox').classList.toggle('show'); });
