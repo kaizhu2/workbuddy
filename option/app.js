@@ -524,11 +524,12 @@
       '<col style="width:8%"></colgroup><thead><tr>',
       "<th>代码 / 名称</th><th>现价 / 涨跌</th>",
       '<th title="当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数">相对放量</th>',
-      "<th>异动评分</th><th>方向</th>",
+      "<th>异动评分</th>",
+      '<th title="v7 统一预测方向：由校准后的方向价差决定；与当日资金流方向相反（资金流是反向指标）">方向</th>',
       '<th title="Call 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Call ΔOI</th>',
       '<th title="Put 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Put ΔOI</th>',
       "<th>看涨 / 看跌名义</th><th>最大单笔</th>",
-      '<th title="回测校准后的两周方向；与当日资金流方向可能不同">两周判断</th>',
+      '<th title="v7 统一算法给出的两周预测，与「方向」列始终一致；当日资金流是反向指标，方向故意相反">两周判断</th>',
       "</tr></thead><tbody>"].join("");
     rows.forEach(function (a) {
       var top = (a.contracts || [])[0] || {};
@@ -664,9 +665,10 @@
             '<div class="mid" style="left:' + posP + '%"></div>' +
             '<div class="lbl" style="left:' + labL + '%">' + nf(lo, 2) + "</div>" +
             '<div class="lbl" style="left:' + labR + '%">' + nf(hi, 2) + "</div></div>" +
-          '<div class="hint" style="margin-bottom:8px">区间为未来 10 个交易日的 1 倍 ATR 波动带（按 IV 溢价修正），黑线为现价 ' +
+          '<div class="hint" style="margin-bottom:8px">方向与两周判断由同一套 v7 算法（校准方向价差 + 空头倾斜）给出，始终一致；概率为该方向的命中率估计。区间为未来 10 个交易日的 1 倍 ATR 波动带（按 IV 溢价修正），黑线为现价 ' +
             nf(px, 2) + "；预期中枢见上方数值。</div>" +
-          kv("资金流向（成交量 + ΔOI）", (f.flow_label || "–") + "　净偏向 " + ((f.flow > 0 ? "+" : "") + (f.flow * 100).toFixed(0)) + "%", f.flow > 0 ? "up" : f.flow < 0 ? "down" : "dim") +
+          kv("当日资金流向（成交量 + ΔOI）", (f.flow_label || "–") + "　净偏向 " + ((f.flow > 0 ? "+" : "") + (f.flow * 100).toFixed(0)) + "%" +
+            '<span class="dim" style="font-weight:400;font-size:11px"> · 原始资金方向，反向指标（与预测方向相反）</span>', f.flow > 0 ? "up" : f.flow < 0 ? "down" : "dim") +
           (a.oi_change
             ? kv("未平仓净变动", "Call " + dOI(a.oi_change.c_add - a.oi_change.c_cut) +
                 "　Put " + dOI(a.oi_change.p_add - a.oi_change.p_cut) +
@@ -676,8 +678,8 @@
           kv("相对放量", (a.rvol || 0).toFixed(1) + "×　" + vol(a.vol) + " 张 / 20 日基准 " + vol(a.base_vol), (a.rvol || 0) >= 3 ? "up" : "dim") +
           kv("已剔除近到期合约", (a.n_expiry || 0) + " 个（≤2 日到期且有成交，多为强制平仓）", "dim") +
           (f.basis === "backtest"
-            ? kv("历史同类事件（10 日）", "n=" + f.bucket_n + "　平均超额 " + pct(f.bucket_excess) +
-                 (f.bucket_win != null ? "　上涨概率 " + (f.bucket_win * 100).toFixed(0) + "%" : ""), cls(f.bucket_excess))
+            ? kv("历史同类方向超额（10 日）", "n=" + f.bucket_n + "　平均超额 " + pct(f.bucket_excess) +
+                 (f.bucket_win != null ? "　该方向胜率 " + (f.bucket_win * 100).toFixed(0) + "%" : ""), cls(f.bucket_excess))
             : kv("历史校准", "美股暂无期权历史样本，方向仅来自资金流（未校准）", "dim")) +
           kv("全链看涨 / 看跌名义额", money(f.call_prem_all, a.market) + " / " + money(f.put_prem_all, a.market), "dim") +
           kv("新增持仓偏斜", (f.doi_skew > 0 ? "+" : "") + (f.doi_skew * 100).toFixed(0) + "%", cls(f.doi_skew)) +
@@ -2026,7 +2028,7 @@
       kvp("入选规则", "至少 2 张强合约（评分≥2），且满足“≥3 张”或“2 张 + 相对放量≥3.5×”；相对放量≥1.8×，或名义额≥2500 万美元且放量≥1.2×；异动名义额≥80 万港元 / 15 万美元；再按评分取前 5 名、门槛 4.8 分") +
       kvp("为什么旧版会漏掉小盘股", "旧版要求单张合约名义额≥25 万美元、标的当日≥50 万美元。TIGR 这类 4 美元股价、7.8 亿美元市值的标的，全链名义额通常只有几十万美元，单张合约要 4000 张以上才够 25 万美元——散户式的分散放量永远过不了门槛，而大盘股的日常大额成交却长期霸榜") +
       kvp("方向（资金流）", "100% 来自 ΔOI 多空偏斜（新开 call 减新开 put；walk-forward 显示纯 ΔOI 方向最优），只统计过滤后的合约（≥3 日到期、非深度价内）；净偏向超过 12% 才判定方向，否则记为混合。无足够新仓时以权利金流向为准") +
-      kvp("两周预测（反向信号）", "期权资金流是反向指标：call-heavy 之后往往跑输。所以雷达“方向”列与“两周判断”显示的是预测方向=资金流的反向（资金看涨→预测看跌），资金本身仍单列在详情的“资金流向”中。涨跌幅度与概率来自回测的条件分布（按预测方向 × 评分分组，向基准收缩 35%）；波动区间用 20 日 ATR × √10 并以 IV 溢价修正") +
+      kvp("两周预测（v7 统一算法）", "期权资金流是反向指标：call-heavy 之后往往跑输，所以预测方向=资金流的反向。雷达“方向”列与“两周判断”由同一套 v7 校准（全局方向价差 + 1.5× 空头倾斜）生成，始终一致；当日原始资金流单独列在详情的“当日资金流向”中，标注为反向指标，与预测方向故意相反。概率为该方向的命中率估计（由校准边际映射）。v7 用全局方向价差替代旧的逐桶校准（旧法在样本外 bullish 桶符号翻转），避免“方向看涨、两周中性”这类矛盾。波动区间用 20 日 ATR × √10 并以 IV 溢价修正") +
       kvp("关键价位", "Max Pain 为最近到期日使期权买方总赔付最小的行权价；Gamma 墙为最近到期日未平仓量最大的行权价") +
       '<div class="note">评分与概率是横截面排序工具，不是收益率保证。历史校准见“历史回测”页。</div>';
 

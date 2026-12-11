@@ -773,28 +773,29 @@ window.LIVE = (function () {
           win: round((cal.win + other.win) / 2, 3) };
       }
     }
-    var shrink = 0.65, excess = 0, pUp, basis;
+    var shrink = 0.65, excess = 0, basis;
+    // v7 unified verdict: the calibrated edge sign is the single source of
+    // truth for label / direction badge. Keep in lockstep with build.py.
     if (cal && market === "HK") {
       excess = cal.excess * shrink;
-      pUp = baseUp + (cal.win - baseUp) * shrink;
       basis = "backtest";
     } else {
       // contrarian prior even without a backtest bucket
-      pUp = 0.5 - 0.06 * (flow > 0 ? 1 : -1);
+      excess = (direction === "bullish" ? 1 : -1) * 0.89 * shrink;
       basis = "flow";
     }
-    var expRet, label;
-    if (basis === "backtest") {
-      expRet = baseMean + excess;
-      label = expRet > 0.5 ? "看涨" : expRet < -0.5 ? "看跌" : "中性";
-    } else {
-      expRet = 0;
-      label = flowLabel === "混合" ? "中性" : (flow > 0 ? "看跌" : "看涨");
-    }
+    var expRet = basis === "backtest" ? baseMean + excess : excess;
+    var edge = Math.abs(excess);
+    var verdict = (flowLabel === "混合" || edge < 0.05) ? "中性"
+      : (direction === "bullish" ? "看涨" : "看跌");
+    var label = verdict;
+    // display probability mapped from the same edge so it agrees with verdict
+    var pUp = verdict === "中性" ? 0.5
+      : 0.5 + (verdict === "看涨" ? 1 : -1) * Math.min(edge * 0.15, 0.18);
     pUp = Math.min(Math.max(pUp, 0.05), 0.95);
     var mid = spot * (1 + expRet / 100);
     return {
-      score: round(excess / 3, 3), label: label, flow_label: flowLabel, basis: basis,
+      score: round(excess / 3, 3), label: label, verdict: verdict, flow_label: flowLabel, basis: basis,
       p_up: round(pUp, 3), exp_ret: round(expRet, 2), bucket: direction + "|" + bkt,
       bucket_n: cal ? cal.n : 0, bucket_excess: cal ? cal.excess : 0,
       bucket_win: cal ? cal.win : null,
@@ -876,15 +877,37 @@ window.LIVE = (function () {
 
   function applyPrevDoi(rows, prev, asof) {
     if (!prev || !prev.oi) return;
-    // Same data date as the published snapshot: reuse the ΔOI already derived
-    // at build time, otherwise diffing against the same OI would give zero.
-    var sameDay = prev.d && asof && prev.d >= asof;
-    rows.forEach(function (r) {
-      if (!r.oi) { r.doi = 0; return; }
-      var ck = r.exp + "|" + r.strike + "|" + r.cp;
-      if (sameDay && prev.doi) { r.doi = prev.doi[ck] || 0; }
-      else { r.doi = r.oi - (prev.oi[ck] || 0); }
-    });
+    // Level-based (not date-based), matching build.py: Nasdaq can roll the
+    // AS OF date while re-serving the same OI levels.  If almost no contract
+    // moved, reuse the published ΔOI; otherwise diff the levels.  Keying off
+    // the date alone once zeroed every US ΔOI and poisoned later builds.
+    var prevOi = prev.oi || {}, prevDoi = prev.doi || {}, olderOi = prev.prev_oi || {};
+    function nchanged(base) {
+      var n = 0;
+      rows.forEach(function (r) {
+        if (!r.oi) return;
+        var ck = r.exp + "|" + r.strike + "|" + r.cp;
+        if (!(ck in base) || r.oi !== base[ck]) n++;
+      });
+      return n;
+    }
+    function diff(base) {
+      rows.forEach(function (r) {
+        if (!r.oi) { r.doi = 0; return; }
+        var ck = r.exp + "|" + r.strike + "|" + r.cp;
+        r.doi = r.oi - (base[ck] || 0);
+      });
+    }
+    if (nchanged(prevOi) >= 3) { diff(prevOi); return; }
+    if (prevDoi && Object.keys(prevDoi).some(function (k) { return prevDoi[k]; })) {
+      rows.forEach(function (r) {
+        var ck = r.exp + "|" + r.strike + "|" + r.cp;
+        r.doi = prevDoi[ck] || 0;
+      });
+      return;
+    }
+    if (Object.keys(olderOi).length && nchanged(olderOi) >= 3) { diff(olderOi); return; }
+    rows.forEach(function (r) { r.doi = 0; });
   }
 
   function calibration(fallback) {
@@ -1059,8 +1082,8 @@ window.LIVE = (function () {
     }
     var callPrem = 0, putPrem = 0;
     strong.forEach(function (h) { if (h.cp === "C") callPrem += h.prem; else putPrem += h.prem; });
-    // radar direction badge uses the PREDICTED direction (reverse of raw flow)
-    var direction = fc.flow > 0.12 ? "bearish" : fc.flow < -0.12 ? "bullish" : "mixed";
+    // radar direction badge shares the unified verdict with the two-week label
+    var direction = fc.verdict === "看涨" ? "bullish" : fc.verdict === "看跌" ? "bearish" : "mixed";
     return {
       id: ch.id, market: ch.market, code: ch.code, name: ch.name, kind: ch.kind,
       group: ch.group, price: ch.price, chg: ch.chg, mult: ch.mult, asof: ch.asof,

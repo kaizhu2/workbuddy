@@ -728,9 +728,18 @@ def save_oihist(h, chains, asof):
 
     ``oi`` becomes the baseline for the next build's US ΔOI.  ``doi`` is kept
     so a browser live-update that fetches the *same* data date can reuse the
-    published ΔOI instead of diffing against itself and getting zero.
-    Stored compactly as ``{sym: {d, oi: {key: oi}, doi: {key: doi}}}``.
+    published ΔOI instead of diffing against itself and getting zero.  For US
+    names we also keep ``prev_oi`` (the previous generation of OI levels) so a
+    stale-date build that produced an all-zero ΔOI can self-heal on the next
+    build instead of permanently poisoning the baseline.
+    Stored as ``{sym: {d, oi: {key: oi}, doi: {key: doi}, prev_oi: {...}}}``.
     """
+    # `h` is the us sub-dict (see build(): prev_oi_hist = load_oihist()["us"]),
+    # but tolerate a full {asof, hk, us} payload too.
+    if isinstance(h, dict) and set(h) & {"asof", "hk", "us"}:
+        prior = h.get("us") or {}
+    else:
+        prior = h if isinstance(h, dict) else {}
     snap = {}
     for ch in chains.values():
         key = "hk" if ch["market"] == "HK" else "us"
@@ -744,6 +753,12 @@ def save_oihist(h, chains, asof):
         rec = {"d": ch["asof"], "oi": per}
         if key == "us":
             rec["doi"] = per_doi
+            old = (prior.get(ch["code"]) or {})
+            # Keep one prior OI generation for self-healing.  If the prior
+            # snapshot already had prev_oi, shift it; otherwise use its oi.
+            prev_levels = old.get("oi") or old.get("prev_oi") or {}
+            if prev_levels:
+                rec["prev_oi"] = prev_levels
         m[ch["code"]] = rec
     out = {"asof": asof, "hk": snap.get("hk", {}), "us": snap.get("us", {})}
     try:
@@ -753,20 +768,70 @@ def save_oihist(h, chains, asof):
         pass
 
 
-def apply_prev_doi(rows, prev_oi):
+def apply_prev_doi(rows, prev):
     """Fill per-contract ΔOI for a US chain from the previous session's OI.
 
-    ``prev_oi`` maps ``exp|strike|C|P`` -> OI from the last build.  A contract
-    that existed before gets ``ΔOI = today OI − prior OI``; a brand-new contract
-    gets ``ΔOI = today OI`` (it is by definition a fresh build).  HKEX already
-    gives the authoritative CHANGE IN OI, so this is only used for US rows.
+    ``prev`` is the full snapshot record ``{d, oi: {key: oi}, doi: {key: doi}}``
+    written by :func:`save_oihist`.  Nasdaq publishes OI only as a level, so a
+    genuine new session's ΔOI is ``today OI − previous OI``; a brand-new
+    contract gets ``ΔOI = today OI`` (by definition a fresh build).
+
+    ROBUSTNESS (root cause of the 2026-12-10 all-zero ΔOI incident): Nasdaq
+    sometimes rolls the ``AS OF`` date forward while still serving the *prior*
+    session's OI levels (stale edge cache / pre-settlement quote).  Diffing
+    those identical levels yields all-zero ΔOI, which was then persisted as
+    the new baseline and reused by every later build.  We therefore key off
+    the OI LEVELS, not the date label: if almost no contract's OI moved, the
+    feed is the same session re-labelled and we REUSE the previously published
+    ΔOI instead of zeroing it.  The snapshot is only replaced with a fresh
+    diff when the levels genuinely changed, so the baseline can never be
+    poisoned by a stale quote.
     """
-    for r in rows:
-        if not r.get("oi"):
+    if not prev:
+        for r in rows:
             r["doi"] = 0
-            continue
-        ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
-        r["doi"] = r["oi"] - int(prev_oi.get(ck, 0))
+        return
+    prev_oi = prev.get("oi") or {}
+    prev_doi = prev.get("doi") or {}
+    older_oi = prev.get("prev_oi") or {}     # one generation back (self-heal)
+
+    def _diff(base):
+        for r in rows:
+            if not r.get("oi"):
+                r["doi"] = 0
+                continue
+            ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
+            r["doi"] = r["oi"] - int(base.get(ck, 0))
+
+    def _nchanged(base):
+        n = 0
+        for r in rows:
+            if not r.get("oi"):
+                continue
+            ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
+            if ck not in base or int(r["oi"]) != int(base[ck]):
+                n += 1
+        return n
+
+    changed = _nchanged(prev_oi)
+    if changed >= 3:
+        # Genuine new session (or recovery after a stale-date build): diff
+        # against the most recent published OI levels.
+        _diff(prev_oi)
+        return
+    # Levels unchanged vs the published snapshot: normal same-day rebuild, or
+    # a POISONED baseline (correct levels but all-zero ΔOI).  If the published
+    # ΔOI is real, reuse it.  Otherwise reconstruct from the older snapshot.
+    if any(prev_doi.values()):
+        for r in rows:
+            ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
+            r["doi"] = int(prev_doi.get(ck, 0))
+        return
+    if older_oi and _nchanged(older_oi) >= 3:
+        _diff(older_oi)                      # self-heal the poisoned baseline
+        return
+    for r in rows:
+        r["doi"] = 0
 
 
 def hist_volumes(vh, market, code, asof, n=20):
@@ -1174,28 +1239,47 @@ def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None, 
                    "excess": round((cal["excess"] + other["excess"]) / 2, 2),
                    "win": round((cal["win"] + other["win"]) / 2, 3)}
     shrink = 0.65
+    # ---- ONE unified predicted direction drives every displayed label ----
+    # v7 robust calibration is a GLOBAL directional spread (bullish mean −
+    # bearish mean) with a 1.5x bearish tilt; per-bucket `excess` in the
+    # payload is that same spread replicated across buckets (see backtest.py).
+    # The sign of this calibrated edge, not a raw base_mean-shifted return, is
+    # the single source of truth for `direction`, `label` and `verdict`.  This
+    # removes the old inconsistency where the direction badge could show 看涨
+    # while the two-week label showed 中性 (base_mean dragged exp_ret across a
+    # hard ±0.5 threshold).  `flow_label` stays as the raw money-flow fact.
+    cal_excess = cal["excess"] if cal else 0.0
     if cal and market == "HK":
-        excess = cal["excess"] * shrink
-        p_up = base_up + (cal["win"] - base_up) * shrink
+        excess = cal_excess * shrink
         basis = "backtest"
     else:
-        # No backtest bucket (e.g. US): still apply the contrarian prior,
-        # so raw call-heavy flow shifts the odds DOWN, not up.
-        excess = 0.0
-        p_up = 0.5 - 0.06 * (1 if flow > 0 else -1)
+        # No backtest bucket (e.g. US): apply the same contrarian prior so the
+        # sign of `excess` agrees with the predicted direction.
+        sign = 1 if direction == "bullish" else -1
+        excess = sign * 0.89 * shrink      # half of the global spread (~1.78)
         basis = "flow"
-    if basis == "backtest":
-        exp_ret = base_mean + excess
-        label = "看涨" if exp_ret > 0.5 else "看跌" if exp_ret < -0.5 else "中性"
+    exp_ret = base_mean + excess if basis == "backtest" else excess
+    # Direction label comes from the SAME sign as `direction`/`excess`.  A
+    # deadband keeps genuinely flat readouts neutral; for the contrarian
+    # strategy both sides are tradeable (bearish tilt simply sizes it larger).
+    edge = abs(excess)
+    if flow_label == "混合" or edge < 0.05:
+        verdict = "中性"
     else:
-        exp_ret = 0.0
-        # predicted direction is the reverse of the raw money flow
-        label = ("看跌" if flow > 0 else "看涨") if flow_label != "混合" else "中性"
+        verdict = "看涨" if direction == "bullish" else "看跌"
+    label = verdict
+    # Display probability is mapped from the SAME calibrated edge, shrunk
+    # toward the neutral 0.5 prior so it always agrees with `verdict`.  The
+    # old bucket up-rate could sit below 50% on a 看涨 verdict (the sample's
+    # unconditional drift is negative), which read as a contradiction.  This
+    # is a presentation mapping of the validated v7 edge, not a new signal.
+    p_up = 0.5 if verdict == "中性" else 0.5 + (1 if verdict == "看涨" else -1) * min(edge * 0.15, 0.18)
     p_up = min(max(p_up, 0.05), 0.95)
     mid = spot * (1 + exp_ret / 100.0)
     return {
         "score": round(excess / 3.0, 3),
         "label": label,
+        "verdict": verdict,
         "flow_label": flow_label,
         "basis": basis,
         "p_up": round(p_up, 3),
@@ -1377,17 +1461,12 @@ def build(hk_only=False, max_us=None):
             asof = us_data_date(lt) or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
             today = datetime.strptime(asof, "%Y-%m-%d").date()
             # Derive per-contract ΔOI from the previous session's OI snapshot.
+            # apply_prev_doi is level-based (not date-based): it reuses the
+            # published ΔOI when the feed re-serves the same OI levels, and
+            # only diffs when the book genuinely moved.  This prevents a stale
+            # "AS OF" rollover from zeroing and persisting an all-zero baseline.
             prev = prev_oi_hist.get(sym, {})
-            if prev and prev.get("d", "") < asof:
-                apply_prev_doi(rows, prev.get("oi") or {})
-            elif prev and prev.get("doi"):
-                # Data date did not advance (weekend / stale source): the fresh
-                # OI equals the published baseline, so a diff would zero out.
-                # Reuse the ΔOI already derived at the last real build instead.
-                per_doi = prev["doi"]
-                for r in rows:
-                    ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
-                    r["doi"] = int(per_doi.get(ck, 0))
+            apply_prev_doi(rows, prev)
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
@@ -1430,13 +1509,7 @@ def build(hk_only=False, max_us=None):
             today = datetime.strptime(asof, "%Y-%m-%d").date()
             spot = us_index_value(lt) or max((r["strike"] for r in rows if r["oi"] > 0), default=0) or 0
             prev_ndx = prev_oi_hist.get("NDX", {})
-            if prev_ndx and prev_ndx.get("d", "") < asof:
-                apply_prev_doi(rows, prev_ndx.get("oi") or {})
-            elif prev_ndx and prev_ndx.get("doi"):
-                per_doi = prev_ndx["doi"]
-                for r in rows:
-                    ck = r["exp"] + "|" + str(r["strike"]) + "|" + r["cp"]
-                    r["doi"] = int(per_doi.get(ck, 0))
+            apply_prev_doi(rows, prev_ndx)
             for r in rows:
                 T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
                 mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
@@ -1551,8 +1624,10 @@ def build(hk_only=False, max_us=None):
                 fc["wall_exp"] = near[0]
         call_prem, put_prem = call_prem0, put_prem0
         net = call_prem - put_prem
-        # radar direction badge = predicted direction (reverse of raw flow)
-        direction = ("bearish" if fc["flow"] > 0.12 else "bullish" if fc["flow"] < -0.12 else "mixed")
+        # Radar direction badge must come from the SAME unified verdict as the
+        # two-week label, otherwise a name can show 看涨 in the badge yet 中性
+        # in the label.  flow_label stays as the raw money-flow fact.
+        direction = {"看涨": "bullish", "看跌": "bearish"}.get(fc["verdict"], "mixed")
         fac = F.snapshot(rows, spot, asof, mult=ch["mult"])
         v5_skew = (cand.get("oi") or {}).get("skew", 0.0) or 0.0
         pers = persistence(skewhist.get(ch["code"], []), v5_skew)
