@@ -61,7 +61,13 @@ tr:hover td{background:#f8fafb}
 .tag2{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;background:#f0f2f5;color:var(--ink2);margin:1px 2px 1px 0;font-weight:600}
 .tag2.warn{background:#fdecea;color:#b03a2e;border:1px dashed #e6a89f}
 .tag2.ok{background:#e8f5ee;color:#1f8a5f}
+.tag2.blue{background:#e8f0fb;color:#2b5f8a;border:1px solid #bcd3ea}
 .tag2.top{background:#fdf6e7;color:#a9812f;border:1px solid #e3c98a;font-weight:700}
+.tag2.hot{background:#fdecea;color:#b03a2e;border:1px solid #e6a89f;font-weight:700}
+.mv-hot{background:#fff1f0;color:#c0392b;font-weight:800;border-radius:4px;padding:0 3px}
+.dash-more{display:flex;justify-content:center;margin:10px 0}
+.dash-more button{cursor:pointer;background:#f4f7fa;border:1px solid var(--line);color:var(--ink2);border-radius:8px;padding:6px 18px;font-size:12.5px;font-weight:600}
+.dash-more button:hover{background:#e9eff5}
 .scorebar{position:relative;width:86px;height:8px;background:#eceff2;border-radius:4px;display:inline-block;vertical-align:middle}
 .scorebar i{position:absolute;top:0;height:100%;border-radius:4px}
 .sc-l{left:50%;background:var(--long)} .sc-s{right:50%;background:var(--short)}
@@ -110,7 +116,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 <section class="card pad">
   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
     <h2 style="margin:0">① 最新异动看板</h2>
-    <span class="mut" style="font-size:12px">港股市值 ≥100亿港元（按港股流通市值計，非总市值） · 净变动≥0.3% <b>或</b> 单笔转移≥10亿港元</span>
+    <span class="mut" style="font-size:12px">总市值 ≥100亿港元 · 净变动≥0.3% <b>或</b> 单笔转移≥10亿港元（异动市值按港股流通市值計）</span>
     <span class="mut" style="font-size:12px" id="sort-note"></span>
     <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
       <label style="font-size:12px;color:var(--ink3)">排序：
@@ -123,6 +129,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   </div>
   <div class="status" id="refresh-status"></div>
   <div class="tblwrap dashwrap"><table id="dash-table"></table></div>
+  <div class="dash-more"><button id="dash-more-btn" onclick="toggleDashMore()">展开其余异动股</button></div>
 </section>
 
 <section class="card pad">
@@ -212,28 +219,49 @@ function scoreCell(s){
   const cls = s>=0?"sc-l":"sc-s";
   return `<span class="scorebar"><i class="${cls}" style="width:${w}%"></i></span> <b class="mono ${s>=0?'pos':'neg'}" style="font-size:12px">${s>=0?'+':''}${s.toFixed(0)}</b> ${scoreBadge(s)}`;
 }
+let dashExpanded = false;
+function toggleDashMore(){
+  dashExpanded = !dashExpanded;
+  renderDash();
+}
 function renderDash(){
   const mode = document.getElementById("sel-sort").value;
   document.getElementById("sort-note").textContent = mode==="mv"
     ? "按异动涉及市值降序" : "按多空分数降序";
   const rows = [...DASH].sort((a,b)=> mode==="mv" ? (b.mv_changed||0)-(a.mv_changed||0) : b.score-a.score);
-  let html = `<colgroup><col style="width:12%"><col style="width:13%"><col style="width:10%"><col style="width:14%"><col style="width:19%"><col style="width:32%"></colgroup>`
+  const tagged = rows.filter(d=>(d.tags||[]).length>0);      // 有标注: 默认显示
+  const untagged = rows.filter(d=>(d.tags||[]).length===0);  // 无标注: 折叠
+  const shown = dashExpanded ? rows : tagged;
+  const head = `<colgroup><col style="width:12%"><col style="width:13%"><col style="width:10%"><col style="width:14%"><col style="width:19%"><col style="width:32%"></colgroup>`
     + `<tr><th>代码 / 名称</th><th>异动市值 · 占比</th><th>当日净变动</th><th>多空分数 / 建议</th><th>标注</th><th>主要转移构成</th></tr>`;
-  rows.forEach(d=>{
+  let html = head;
+  shown.forEach(d=>{
     const pct = d.float_mcap? (d.mv_changed/d.float_mcap*100) : 0;  // 占比按港股市值
+    const hot = (d.mv_changed||0) >= 1e9;  // 异动市值>=10亿高亮
+    const mvTxt = d.mv_changed?((d.mv_changed/1e8).toFixed(2)+"亿"):"—";
+    const mvCell = hot ? `<span class="mv-hot" title="异动市值超10亿">${mvTxt}</span>` : mvTxt;
     const det = (d.detail||[]).map(r=>{
       if(r.src==="净额") return `<div style="border-top:1px dashed var(--line);margin-top:3px;padding-top:3px"><b>${r.kind}</b> <b class="mono ${r.rel>=0?'pos':'neg'}">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</b></div>`;
       return `<div>${(r.src==="具名")?'<span class="tag2 ok" title="具名参与者历史风格">★</span> ':''}${r.kind} <span class="mono">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</span> <b class="mono ${r.bp>=0?'pos':'neg'}" style="font-size:11px">${r.bp>=0?'+':''}${r.bp.toFixed(0)}bp</b></div>`;
     }).join("");
     html += `<tr><td><b class="mono">${d.code}</b> <span class="dname" title="${d.name||""}">${(d.name||"").slice(0,12)}</span></td>
-      <td class="mono">${d.mv_changed?((d.mv_changed/1e8).toFixed(2)+"亿"):"—"}${pct?` · ${(pct).toFixed(2)}%`:""}</td>
+      <td class="mono">${mvCell}${pct?` · ${(pct).toFixed(2)}%`:""}</td>
       <td class="mono ${d.chg_net>=0?'pos':'neg'}">${(d.chg_net!=null)?((d.chg_net*100).toFixed(2)+"%"):"—"}</td>
       <td>${scoreCell(d.score)}</td>
-      <td>${(d.tags||[]).map(t=>`<span class="tag2 ${t.includes('TOP20')?'top':(t.includes('大额转移')?'blue':(t.includes('净转入')?'warn':''))}">${t}</span>`).join("")||"—"}</td>
+      <td>${(d.tags||[]).map(t=>`<span class="tag2 ${t.includes('异动超10亿')?'hot':(t.includes('TOP20')?'top':(t.includes('大额转移')?'blue':(t.includes('净转入')?'warn':'')))}">${t}</span>`).join("")||"—"}</td>
       <td style="text-align:left;font-size:12px">${det}</td></tr>`;
   });
   document.getElementById("dash-table").innerHTML = html;
   document.getElementById("asof").textContent = D.asof;
+  // 展开/收起按钮
+  const btn = document.getElementById("dash-more-btn");
+  if(untagged.length){
+    btn.style.display = "";
+    btn.textContent = dashExpanded ? `收起其余 ${untagged.length} 只无标注异动股`
+                                   : `展开其余 ${untagged.length} 只无标注异动股`;
+  }else{
+    btn.style.display = "none";
+  }
 }
 
 /* ================= 刷新: 代理抓 webb-database.com + 腾讯行情 ================= */
@@ -275,7 +303,7 @@ function buildDashFromEvents(asof, ev, quotes){
     const isTop = g.some(x=>x.pid!=null && PART_TOP.has(String(x.pid)));  // TOP20参与者参与仅打标签
     const netChg = g.reduce((s,x)=>s+x.chg,0);
     const q = quotes[c]||{};
-    if(!isFinite(q.price)||!isFinite(q.fmcap)||q.fmcap<MCAP_MIN) continue;  // 仅保留港股市值>=100亿(非总市值)
+    if(!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN) continue;  // 仅保留总市值>=100亿
     // 转移市值 = |变动比例| × 港股流通股本 × 股价 = |变动比例| × 港股流通市值(港元)
     // 纳入: 净变动|比例|>=0.3% OR 单笔大额转移市值>=10亿港元
     const cap = isFinite(q.fmcap)&&q.fmcap>0 ? q.fmcap : q.mcap;
@@ -338,9 +366,10 @@ function buildDashFromEvents(asof, ev, quotes){
     const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*cap;
     const mv = Math.min(mv_raw, cap);
     if(!(isFinite(mv) && mv>=1e8)) continue;   // 异动市值<1亿剔除
+    if(mv>=1e9) tags.push("异动超10亿");
     if(mv_raw>cap) tags.push("口径存疑");
     detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
-    dash.push({code:c, name:(g[0].name||c).slice(0,20), day:asof, chg_net:netChg,
+    dash.push({code:c, name:(q.cname||g[0].name||c).slice(0,20), day:asof, chg_net:netChg,
                mv_changed:mv, big_mv:bigMv, mktcap:q.mcap, float_mcap:cap, score, sug, tags, detail:detail.slice(0,4), top20:isTop});
   }
   dash.sort((a,b)=>b.mv_changed-a.mv_changed);
@@ -358,9 +387,10 @@ async function fetchQuotes(codes){
         const f = m[2].split("~");
         const price = parseFloat(f[3]);
         const mcap = parseFloat(f[45]);          // 总市值 — 公司规模筛选
-        let fmcap = parseFloat(f[44]);           // 港股流通市值 — CCASS变动比例分母口径
+        let fmcap = parseFloat(f[44]);           // 港股流通市值 — 异动市值计算口径
         if(!isFinite(fmcap)||fmcap<=0) fmcap = mcap;
-        if(isFinite(price)&&price>0) quotes[m[1]] = {price, mcap: isFinite(mcap)?mcap*1e8:NaN, fmcap:(isFinite(fmcap)?fmcap*1e8:NaN)};
+        const cname = (f[1]||"").trim();          // 中文简称
+        if(isFinite(price)&&price>0) quotes[m[1]] = {price, mcap: isFinite(mcap)?mcap*1e8:NaN, fmcap:(isFinite(fmcap)?fmcap*1e8:NaN), cname};
       }
     }catch(e){}
   }
@@ -374,6 +404,7 @@ function repriceLocal(st){
     DASH.forEach(d=>{
       const q = qs[d.code];
       if(q && isFinite(q.mcap) && d.mktcap){
+        if(q.cname) d.name = q.cname;   // 中文简称
         const newCap = (isFinite(q.fmcap)&&q.fmcap>0) ? q.fmcap : q.mcap;
         const oldCap = (d.float_mcap&&d.float_mcap>0) ? d.float_mcap : d.mktcap;
         const ratio = newCap/oldCap;
@@ -381,7 +412,7 @@ function repriceLocal(st){
         d.mktcap = q.mcap; d.float_mcap = newCap;
       }
     });
-    DASH = DASH.filter(d=>!d.float_mcap||d.float_mcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=1e8);  // 港股市值筛选
+    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=1e8);  // 总市值筛选
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 本机行情已按最新价重估（腾讯财经）。</span>`;
   }).catch(()=>{});

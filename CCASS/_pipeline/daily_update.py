@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent          # CCASS/_pipeline
 ROOT = HERE.parent                              # CCASS
 DATA_JS = ROOT / "data.js"
 BIG_MV_MIN = 1e9        # 单笔大额转移市值门槛 10 亿港元
-MCAP_MIN = 1e10         # 港股市值门槛 100 亿港元（港股流通股本×港股价格, 非总市值）
+MCAP_MIN = 1e10         # 公司总市值门槛 100 亿港元（异动市值的计算口径仍为港股市值 f44）
 MV_MIN = 1e8            # 异动市值下限 1 亿港元
 
 
@@ -81,7 +81,8 @@ def fetch_quotes(codes):
                 fmcap = float(f[44]) if len(f) > 44 and f[44] else np.nan
                 if not (np.isfinite(fmcap) and fmcap > 0):
                     fmcap = mcap
-                quotes[mm.group(1).zfill(5)] = dict(price=price, mcap_yi=mcap, fmcap_yi=fmcap)
+                cname = f[1].strip() if len(f) > 1 and f[1].strip() else ""   # 中文简称
+                quotes[mm.group(1).zfill(5)] = dict(price=price, mcap_yi=mcap, fmcap_yi=fmcap, cname=cname)
         except Exception as e:
             print("行情批次失败:", e)
     return quotes
@@ -154,8 +155,10 @@ def main():
     ev["mktcap"] = ev.code.map(lambda c: quotes.get(c, {}).get("mcap_yi", np.nan) * 1e8 if c in quotes else np.nan)
     ev["float_mcap"] = ev.code.map(lambda c: quotes.get(c, {}).get("fmcap_yi", np.nan) * 1e8 if c in quotes else np.nan)
     ev["price"] = ev.code.map(lambda c: quotes.get(c, {}).get("price", np.nan))
-    ev = ev[ev.float_mcap >= MCAP_MIN]   # 仅保留港股市值 >= 100 亿港元（非总市值）
-    print("港股市值>=100亿后:", len(ev), "行", ev.code.nunique(), "只")
+    # 中文简称覆盖 webb 英文全称（行情缺失时保留原英文名）
+    ev["name"] = ev.apply(lambda r: quotes.get(r.code, {}).get("cname") or r["name"], axis=1)
+    ev = ev[ev.mktcap >= MCAP_MIN]   # 仅保留总市值 >= 100 亿港元
+    print("总市值>=100亿后:", len(ev), "行", ev.code.nunique(), "只")
 
     def sname(pid, fallback):
         nm = p2n.get(pid if pid is not None else -1, "")
@@ -254,6 +257,8 @@ def main():
         detail.sort(key=lambda x: -abs(x["rel"]))
         detail.insert(0, dict(kind="净额(全部转入−转出相抵)", rel=float(net_in_rel), bp=0.0, src="净额"))
         tags = []
+        if mv_chg >= 1e9:
+            tags.append("异动超10亿")
         if is_top:
             tags.append("TOP20参与者")
         if big_mv >= BIG_MV_MIN:
