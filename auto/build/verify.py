@@ -33,13 +33,15 @@ b = load_js("brand_data.js", "BRAND_DATA")
 if not b or len(b.get("brands", [])) < 15:
     print("✗ 品牌数据不足 15 个"); ok = False
 else:
-    print("✓ 品牌 %d 个，截至 %d 月" % (len(b["brands"]), max(b["meta"]["months"])))
+    print("✓ 品牌 %d 个，%s → %s（%d 个月）" % (len(b["brands"]), b["meta"]["months"][0],
+          b["meta"]["months"][-1], len(b["meta"]["months"])))
 
 a = load_js("auto_data.js", "AUTO_DATA")
 if not a or len(a.get("months", [])) < 8:
     print("✗ 月度零售不足 8 个月"); ok = False
 else:
-    print("✓ 月度零售 %d 个月 (至 %d 月)" % (len(a["months"]), max(m["m"] for m in a["months"])))
+    ms = sorted(a["months"], key=lambda d: (d.get("y", 0), d["m"]))
+    print("✓ 月度零售 %d 个月 (%d-%02d → %d-%02d)" % (len(ms), ms[0]["y"], ms[0]["m"], ms[-1]["y"], ms[-1]["m"]))
 
 w = load_js("auto_weekly_data.js", "AUTO_WEEKLY")
 if not w or len(w.get("weeks", [])) < 15:
@@ -57,7 +59,9 @@ e = load_js("export_data.js", "EXPORT_DATA")
 if not e or len(e.get("macro", [])) < 8:
     print("✗ 出口宏观不足 8 个月"); ok = False
 else:
-    print("✓ 出口宏观 %d 个月, 分品牌 %d 期" % (len(e["macro"]), len(e.get("brands", {}))))
+    em = sorted(e["macro"], key=lambda d: (d.get("y", 0), d["m"]))
+    print("✓ 出口宏观 %d 个月 (%d-%02d → %d-%02d), 分品牌 %d 期" % (
+        len(em), em[0].get("y", 0), em[0]["m"], em[-1].get("y", 0), em[-1]["m"], len(e.get("brands", {}))))
 
 md = load_js("model_data.js", "MODEL_DATA")
 if not md or len(md.get("months", [])) < 8:
@@ -86,7 +90,8 @@ hd = load_js("holdings_data.js", "HOLDINGS_DATA")
 if not hd or len(hd.get("rows", [])) < 4:
     print("✗ 保有量数据不足 4 期"); ok = False
 else:
-    print("✓ 保有量 %d 期 (至 %s)" % (len(hd["rows"]), hd["rows"][0]["date"]))
+    est = len([r for r in hd["rows"] if r.get("est")])
+    print("✓ 保有量 %d 期 (至 %s，其中插值 %d 期)" % (len(hd["rows"]), hd["rows"][0]["date"], est))
 
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

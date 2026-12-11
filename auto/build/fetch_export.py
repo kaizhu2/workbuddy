@@ -34,25 +34,42 @@ ASKCI = {
 CACHE = os.path.join(HERE, ".cache_cpca_text")  # 已抓取文章的纯文本缓存
 
 
+HDRS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9",
+    "Referer": "https://www.cpcaauto.com/",
+}
+
+
 def dump(url):
+    """先普通 HTTP（快），失败再用无头浏览器。"""
+    try:
+        import requests
+        r = requests.get(url, headers=HDRS, timeout=30)
+        r.encoding = "utf-8"
+        if r.status_code == 200 and len(r.text) > 5000:
+            return r.text
+    except Exception:
+        pass
     prof = tempfile.mkdtemp(prefix="exp-chrome-")
     args = ["timeout", "50", CHROME, "--headless=new", "--disable-gpu", "--no-sandbox",
             "--disable-dev-shm-usage", "--user-data-dir=" + prof,
-            "--virtual-time-budget=4000", "--dump-dom", url]
+            "--virtual-time-budget=8000", "--dump-dom", url]
     try:
-        p = subprocess.run(args, capture_output=True, timeout=65)
-        return p.stdout.decode("utf-8", "ignore")
+        pr = subprocess.run(args, capture_output=True, timeout=65)
+        return pr.stdout.decode("utf-8", "ignore")
     except subprocess.TimeoutExpired:
-        print("  ! chromium 超时: %s" % url[-40:], file=sys.stderr)
         return ""
     finally:
         shutil.rmtree(prof, ignore_errors=True)
 
 
-def get_article_text(mo, aid):
-    """抓取并缓存 CPCA 文章纯文本；命中缓存直接返回，避免重复无头浏览器开销。"""
+def get_article_text(y, mo, aid):
+    """抓取并缓存 CPCA 文章纯文本；命中缓存直接返回。"""
     os.makedirs(CACHE, exist_ok=True)
-    cf = os.path.join(CACHE, "%02d.txt" % mo)
+    cf = os.path.join(CACHE, "%d-%02d.txt" % (y, mo))
     if os.path.exists(cf) and os.path.getsize(cf) > 500:
         return open(cf, encoding="utf-8").read()
     for attempt in range(3):
@@ -60,19 +77,9 @@ def get_article_text(mo, aid):
         if "乘用车出口" in t or "全国乘用车市场零售" in t:
             with open(cf, "w", encoding="utf-8") as f: f.write(t)
             return t
-        print("  ! %d 月第 %d 次抓取失败，重试" % (mo, attempt + 1), file=sys.stderr)
+        print("  ! %d-%02d 第 %d 次抓取失败，重试" % (y, mo, attempt + 1), file=sys.stderr)
         time.sleep(2)
     return ""
-
-
-def http_get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://www.askci.com/"})
-    try:
-        with urllib.request.urlopen(req, timeout=25) as r:
-            return r.read().decode("utf-8", "ignore")
-    except Exception as e:
-        print("  ! 抓取失败 %s: %s" % (url[-40:], e), file=sys.stderr)
-        return ""
 
 
 def plain(h):
@@ -89,18 +96,25 @@ def signed(word, val): return to_num(val) if word in ("增长", "提升", "上�
 def parse_macro(t, mo):
     """从 CPCA 月度分析正文解析出口大盘数字。"""
     d = {"m": mo}
-    m = re.search(r"(\d{1,2})月乘用车出口（含整车与CKD）([\d.]+)万辆，同比(下降|增长|下滑)([\d.]+)%，环比(下降|增长)([\d.]+)%", t)
+    m = re.search(r"(\d{1,2})月乘用车出口（含整车与CKD）([\d.]+)万辆，同比(下降|增长|下滑|降|增)([\d.]+)%"
+                  r"(?:，环比(下降|增长|降|增)([\d.]+)%)?", t)
     if m:
-        d["exp"] = to_num(m.group(2)); d["exp_yoy"] = signed(m.group(3), m.group(4)); d["exp_mom"] = signed(m.group(5), m.group(6))
+        d["exp"] = to_num(m.group(2)); d["exp_yoy"] = signed(m.group(3), m.group(4))
+        if m.group(5): d["exp_mom"] = signed(m.group(5), m.group(6))
     m = re.search(r"新能源车占出口总量的([\d.]+)%", t)
     if m: d["nev_share"] = to_num(m.group(1))
-    m = re.search(r"(\d{1,2})月新能源乘用车厂商出口([\d.]+)万辆，同比(下降|增长|下滑)([\d.]+)%，环比(下降|增长)([\d.]+)%", t)
+    m = re.search(r"(\d{1,2})月新能源(?:乘用车厂商|乘用车|车)出口([\d.]+)万辆，同比"
+                  r"(下降|增长|下滑|降|增)([\d.]+)%(?:，环比(下降|增长|降|增)([\d.]+)%)?", t)
     if m:
-        d["nev"] = to_num(m.group(2)); d["nev_yoy"] = signed(m.group(3), m.group(4)); d["nev_mom"] = signed(m.group(5), m.group(6))
+        d["nev"] = to_num(m.group(2)); d["nev_yoy"] = signed(m.group(3), m.group(4))
+        if m.group(5): d["nev_mom"] = signed(m.group(5), m.group(6))
     m = re.search(r"(\d{1,2})月常规燃油乘用车出口([\d.]+)万辆，同比(下降|增长|下滑)([\d.]+)%，环比(下降|增长)([\d.]+)%", t)
     if m:
         d["fuel"] = to_num(m.group(2)); d["fuel_yoy"] = signed(m.group(3), m.group(4)); d["fuel_mom"] = signed(m.group(5), m.group(6))
-    m = re.search(r"(\d{1,2})月自主品牌出口达到([\d.]+)万辆，同比(下降|增长|下滑)([\d.]+)%", t)
+    # 燃油出口 = 总出口 − 新能源出口（官方多数月份不单列）
+    if d.get("fuel") is None and d.get("exp") is not None and d.get("nev") is not None:
+        d["fuel"] = round(d["exp"] - d["nev"], 1)
+    m = re.search(r"(\d{1,2})月自主品牌出口(?:达到)?([\d.]+)万辆，同比(下降|增长|下滑|降|增)([\d.]+)%", t)
     if m:
         d["self_brand"] = to_num(m.group(2)); d["self_yoy"] = signed(m.group(3), m.group(4))
     m = re.search(r"合资与豪华品牌出口([\d.]+)万辆，同比(下降|增长|下滑)([\d.]+)%", t)
@@ -189,20 +203,22 @@ def main():
     arts = []
     if os.path.exists(IDCACHE):
         arts = json.load(open(IDCACHE, encoding="utf-8")).get("arts", [])
-    have = {d["m"] for d in raw.get("macro", [])}
-    for mo, aid in sorted(arts):
-        if mo in have and not force:
+    raw["macro"] = [d for d in raw.get("macro", []) if d.get("y")]   # 丢弃旧版无年份
+    have = {(d["y"], d["m"]) for d in raw["macro"]}
+    for y, mo, aid in sorted(arts):
+        if (y, mo) in have and not force:
             continue
-        t = get_article_text(mo, aid)
+        t = get_article_text(y, mo, aid)
         if "乘用车出口" not in t:
-            print("  ! %d 月正文无出口数据，跳过" % mo, file=sys.stderr); continue
+            print("  ! %d-%02d 正文无出口数据，跳过" % (y, mo), file=sys.stderr); continue
         d = parse_macro(t, mo)
-        raw["macro"] = [x for x in raw["macro"] if x["m"] != mo]
-        raw["macro"].append(d); raw["macro"].sort(key=lambda x: x["m"])
+        d["y"] = y
+        raw["macro"] = [x for x in raw["macro"] if not (x.get("y") == y and x["m"] == mo)]
+        raw["macro"].append(d); raw["macro"].sort(key=lambda x: (x["y"], x["m"]))
         with open(RAW, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
-        print("  %2d月 乘用车出口 %.1f (%+.1f%%) 新能源 %.1f 燃油 %.1f 自主 %.1f 合资 %.1f" %
-              (mo, d.get("exp", 0), d.get("exp_yoy", 0), d.get("nev", 0), d.get("fuel", 0), d.get("self_brand", 0), d.get("jv_brand", 0)), file=sys.stderr)
-        time.sleep(1)
+        print("  %d-%02d 乘用车出口 %.1f (%+.1f%%) 新能源 %.1f 燃油 %.1f 自主 %.1f 合资 %.1f" %
+              (y, mo, d.get("exp", 0), d.get("exp_yoy", 0), d.get("nev", 0), d.get("fuel", 0), d.get("self_brand", 0), d.get("jv_brand", 0)), file=sys.stderr)
+        time.sleep(0.3)
 
     # ---- 2) askci 分品牌出口（月度 + 累计） ----
     acache = os.path.join(HERE, ".cache_askci")

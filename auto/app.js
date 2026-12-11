@@ -97,7 +97,7 @@
         var prevBox = i > 0 ? D.months[i-1].ggr / 100 : (prevM[12] ? prevM[12] / 100 : null);
         var dim = daysIn(Y + '-' + (d.m < 10 ? '0' : '') + d.m);
         return {
-          m:       d.m + '月',
+          m:       mlab(d),
           mi:      d.m,
           ggr:     g,
           mom:     prevBox ? (g / prevBox - 1) * 100 : null,
@@ -157,12 +157,11 @@
       var D = window.AUTO_DATA;
       if(!D || !D.months || !D.months.length) return null;
 
-      var Y  = D.meta.year;
       var ms = D.months;
 
       var rows = ms.map(function(d){
         return {
-          m:        Y + '-' + ('0' + d.m).slice(-2),
+          m:        mfull(d),
           total:    d.total,
           yoy:      d.yoy,
           mom:      d.mom,
@@ -180,7 +179,7 @@
       var peak = ms.reduce(function(a,b){ return b.total > a.total ? b : a; });
 
       var summary =
-          '区间 <b>' + Y + '-01 ~ ' + Y + '-' + ('0' + last.m).slice(-2) + '</b>'
+          '区间 <b>' + mfull(ms[0]) + ' ~ ' + mfull(last) + '</b>'
         + '<span class="sep">|</span>YTD 累计 <b>' + fx(last.ytd,1) + '</b> 万辆'
         + '<span class="sep">|</span>累计同比 <b class="' + (last.ytd_yoy>=0?'up':'down') + '">'
           + mPct(last.ytd_yoy) + '</b>'
@@ -208,7 +207,7 @@
       return {
         rows: rows,
         count: rows.length,
-        range: Y + '-01 ~ ' + Y + '-' + ('0' + last.m).slice(-2),
+        range: mfull(ms[0]) + ' ~ ' + mfull(last),
         updated: D.meta.generated_at,
         summary: summary,
         columns: cols
@@ -349,11 +348,10 @@
       var D = window.BRAND_DATA;
       if(!D || !D.brands || !D.brands.length) return null;
 
-      var Y = D.meta.year;
-      var months = D.meta.months;              // [1..10]
+      var months = D.meta.months;              // ['2024-01' ...]
       var brands = D.brands;                   // 已按最新累计降序
       var nm = months.length;
-      var lastM = months[nm - 1];
+      var lastM = mlab(months[nm - 1]);
       var lead = brands[0];
 
       /* 四个指标视图：行=月份，列=品牌（表头第一行） */
@@ -373,14 +371,14 @@
         cols.push({key:'all', label:'合计', type: mt.type, digits: mt.digits});
 
         var rows = months.map(function(m, k){
-          var r = {mon: m + '月', rowh: true};
+          var r = {mon: mlab(m), rowh: true};
           var sum = 0, base = 0, valid = 0;
           brands.forEach(function(b){
             var v = b[mt.key] ? b[mt.key][k] : null;
             r[b.id] = v;
             if(v != null){ valid++; if(mt.type === 'pct'){ /* 同比合计下面单独算 */ } else { sum += v; } }
-            if(mt.key === 'yoy' && b.monthly2025 && b.monthly2025[k] != null) base += b.monthly2025[k];
-            if(mt.key === 'ytdyoy' && b.ytd2025 && b.ytd2025[k] != null) base += b.ytd2025[k];
+            if(mt.key === 'yoy'   && b.base_monthly && b.base_monthly[k] != null) base += b.base_monthly[k];
+            if(mt.key === 'ytdyoy' && b.base_ytd     && b.base_ytd[k]     != null) base += b.base_ytd[k];
           });
           if(mt.type === 'pct'){
             /* 合计同比 = 合计本期 / 合计上期 - 1 */
@@ -401,13 +399,13 @@
       var views = METRICS.map(buildView);
 
       var grand = brands.reduce(function(a,b){ return a + b.total; }, 0);
-      var grand25 = brands.reduce(function(a,b){ return a + (b.total2025||0); }, 0);
+      var grand25 = brands.reduce(function(a,b){ return a + (b.total_base||0); }, 0);
       var gyy = grand25 ? Math.round((grand/grand25 - 1)*1000)/10 : null;
       var fastest = brands.slice().filter(function(b){ return b.ytdyoy[nm-1] != null; })
                          .sort(function(a,b){ return b.ytdyoy[nm-1] - a.ytdyoy[nm-1]; })[0];
 
       var summary =
-          '覆盖 <b>' + brands.length + '</b> 个品牌 · 1–' + lastM + ' 月'
+          '覆盖 <b>' + brands.length + '</b> 个品牌 · ' + mlab(months[0]) + ' ~ ' + lastM
         + '<span class="sep">|</span>累计榜首 <b>' + lead.name + '</b> ' + fx(lead.total/10000,2) + ' 万辆'
         + '<span class="sep">|</span>YTD 合计 <b>' + fx(grand/10000,2) + '</b> 万辆'
         + (gyy!=null ? ' <span class="'+(gyy>=0?'up':'down')+'">'+mPct(gyy)+'</span>' : '')
@@ -417,7 +415,7 @@
       return {
         rows: views[0].rows,          /* 默认视图，供行数统计 */
         count: months.length,
-        range: Y + '-01 ~ ' + Y + '-' + ('0' + lastM).slice(-2),
+        range: months[0] + ' ~ ' + months[nm - 1],
         updated: D.meta.generated_at,
         summary: summary,
         columns: views[0].columns,
@@ -504,7 +502,7 @@
     overview: function(){
       var B = window.BRAND_DATA, W = window.WEEKLY_ORDERS, E = window.EXPORT_DATA;
       if(!B || !B.brands || !B.brands.length) return null;
-      var months = B.meta.months, nm = months.length, lastM = months[nm-1];
+      var months = B.meta.months, nm = months.length, lastM = mlab(months[nm-1]);
       var brands = B.brands;
 
       /* 周订单：最新周与上周 */
@@ -545,7 +543,7 @@
       /* 列：品牌 | 月度批发量 | 单月同比 | 单月环比 | YTD同比 | 周订单(最新周) | 周环比 | 新能源出口(万辆) */
       var cols = [
         {key:'brand', label:'品牌', align:'left', rowh:true},
-        {key:'msale', label:lastM+'月批发', unit:'万辆', digits:2},
+        {key:'msale', label:lastM+' 批发', unit:'万辆', digits:2},
         {key:'myoy', label:'单月同比', unit:'%', type:'pct', digits:1},
         {key:'mmom', label:'单月环比', unit:'%', type:'pct', digits:1},
         {key:'yyoy', label:'YTD同比', unit:'%', type:'pct', digits:1},
@@ -592,8 +590,8 @@
         + '<b>第三方周订单</b>（周度，大定/小定，非交付销量）。'
         + '批发 = 国内批发 + 出口；出口单列于末列（分品牌新能源出口），国内部分可由批发−出口近似观察，'
         + '但两者口径不同、不可直接相减得精确国内量。同比/环比按各自口径计算，涨为绿、跌为红。</p>'
-        + '<p><span class="tagline good">近期表现较好</span>按 '+lastM+' 月单月同比，'
-        + good + ' 居前，' + (top[0]? top[0].brand+' 截至 '+lastM+' 月累计 '+fx((brands.filter(function(b){return b.name===top[0].brand;})[0]||{}).total/10000||0,1)+' 万辆。':'')
+        + '<p><span class="tagline good">近期表现较好</span>按 '+lastM+' 单月同比，'
+        + good + ' 居前，' + (top[0]? top[0].brand+' 截至 '+lastM+' 累计 '+fx((brands.filter(function(b){return b.name===top[0].brand;})[0]||{}).total/10000||0,1)+' 万辆。':'')
         + '环比改善最明显：' + (momTxt||'无') + '。</p>'
         + '<p><span class="tagline bad">近期表现较差</span>' + bad + ' 单月同比降幅最大，'
         + '反映存量燃油/合资基盘与新能源转型节奏差异。读数为相对强弱，非绝对优劣。</p>'
@@ -602,7 +600,7 @@
         + '</div>';
 
       var summary =
-          '品牌 <b>' + rows.length + '</b> · 截至 <b>' + lastM + ' 月</b>'
+          '品牌 <b>' + rows.length + '</b> · 截至 <b>' + lastM + '</b>'
         + '<span class="sep">|</span>批发榜首 <b>' + (rows[0]?rows[0].brand:'—') + '</b>'
         + (rows[0]? ' '+fx(rows[0].msale,2)+' 万辆' : '')
         + '<span class="sep">|</span>口径 <b>批发/零售/订单三口径并列</b>'
@@ -610,7 +608,7 @@
 
       return {
         rows: rows, count: rows.length,
-        range: B.meta.year + '-01 ~ ' + B.meta.year + '-' + ('0' + lastM).slice(-2),
+        range: months[0] + ' ~ ' + months[nm-1],
         updated: B.meta.generated_at,
         summary: summary,
         columns: cols
@@ -621,7 +619,7 @@
     exportAnalysis: function(){
       var E = window.EXPORT_DATA;
       if(!E || !E.macro || !E.macro.length) return null;
-      var macro = E.macro.slice().sort(function(a,b){return a.m-b.m;});
+      var macro = E.macro.slice().sort(function(a,b){return (a.y-b.y)||(a.m-b.m);});
       var last = macro[macro.length-1];
 
       var cols = [
@@ -637,7 +635,7 @@
         {key:'jv_brand', label:'合资豪华出口', unit:'万辆', digits:1}
       ];
       var rows = macro.map(function(d){
-        return {m:d.m+'月', rowh:true, exp:d.exp, exp_yoy:d.exp_yoy, exp_mom:d.exp_mom,
+        return {m:mlab(d), rowh:true, exp:d.exp, exp_yoy:d.exp_yoy, exp_mom:d.exp_mom,
           nev:d.nev, nev_yoy:d.nev_yoy, fuel:d.fuel, nev_share:d.nev_share,
           self_brand:d.self_brand, jv_brand:d.jv_brand};
       }).reverse();
@@ -668,8 +666,8 @@
       });
 
       var summary =
-          '覆盖 <b>1–'+last.m+' 月</b>'
-        + '<span class="sep">|</span>'+last.m+'月乘用车出口 <b>'+fx(last.exp,1)+'</b> 万辆'
+          '覆盖 <b>'+mlab(macro[0])+' ~ '+mlab(last)+'</b>'
+        + '<span class="sep">|</span>'+mfull(last)+' 乘用车出口 <b>'+fx(last.exp,1)+'</b> 万辆'
         + (last.exp_yoy!=null?' <span class="'+(last.exp_yoy>=0?'up':'down')+'">'+mPct(last.exp_yoy)+'</span>':'')
         + '<span class="sep">|</span>新能源出口 <b>'+fx(last.nev,1)+'</b> 万辆（占比 '+(last.nev_share!=null?fx(last.nev_share,1)+'%':'—')+'）'
         + '<span class="sep">|</span>自主品牌 <b>'+fx(last.self_brand,1)+'</b> 万辆'
@@ -698,7 +696,7 @@
       return {
         views: [view1, view2, view3],
         rows: rows, count: rows.length,
-        range: '2026-01 ~ '+('0'+last.m).slice(-2),
+        range: (macro[0].y? macro[0].y+'-'+('0'+macro[0].m).slice(-2) : '')+' ~ '+(last.y? last.y+'-'+('0'+last.m).slice(-2) : ''),
         updated: E.meta.generated_at,
         summary: summary, viewpoint: viewpoint,
         columns: cols,
@@ -706,7 +704,7 @@
       };
     },
 
-    /* -------- 分车型销量榜（2025-01 → 最新月，乘联分会口径） -------- */
+    /* -------- 分车型销量榜（2024-01 → 最新月，乘联分会口径） -------- */
     modelSales: function(){
       var D = window.MODEL_DATA;
       if(!D || !D.months || !D.months.length) return null;
@@ -747,7 +745,7 @@
       var summary =
           '<b>' + latest.y + ' 年 ' + latest.m + ' 月</b>乘用车零售车型 TOP10'
         + '<span class="sep">|</span>榜首 <b>' + top.model + '</b> ' + fx(top.v,0) + ' 辆'
-        + '<span class="sep">|</span>覆盖 <b>' + months.length + '</b> 个月（2025-01 → ' + latest.y + '-' + (latest.m<10?'0':'') + latest.m + '）'
+        + '<span class="sep">|</span>覆盖 <b>' + months.length + '</b> 个月（' + mfull(months[0]) + ' → ' + mfull(latest) + '）'
         + '<span class="sep">|</span>口径 <b>乘联分会零售（盖世汽车 / 懂车帝转载）</b>';
 
       return {
@@ -756,7 +754,7 @@
           {label: nev ? (nev.y + '-' + nev.m + ' 新能源月榜') : '新能源月榜', columns: cols2, rows: rows2}
         ],
         count: rows1.length,
-        range: '2025-01 → ' + latest.y + '-' + (latest.m<10?'0':'') + latest.m,
+        range: mfull(months[0]) + ' → ' + mfull(latest),
         updated: D.meta.generated_at,
         summary: summary
       };
@@ -992,8 +990,10 @@
       var rs = D.rows.slice().sort(function(a,b){return a.date<b.date?1:-1;});
       var last = rs[0];
 
+      var nEst2 = rs.filter(function(d){ return d.est; }).length;
+      var lab = function(d){ return d.est ? d.label + ' *' : d.label; };
       var rows1 = rs.map(function(d){
-        return {label:d.label, motor:d.motor, car:d.car, driver:d.driver, car_driver:d.car_driver,
+        return {label:lab(d), motor:d.motor, car:d.car, driver:d.driver, car_driver:d.car_driver,
                 nev:d.nev, nev_share:d.nev_share, bev:d.bev};
       });
       var cols1 = [
@@ -1007,7 +1007,7 @@
         {key:'bev', label:'纯电保有量', unit:'万辆', digits:1}
       ];
       var rows2 = rs.map(function(d){
-        return {label:d.label, reg_motor:d.reg_motor, reg_car:d.reg_car,
+        return {label:lab(d), reg_motor:d.reg_motor, reg_car:d.reg_car,
                 reg_nev:d.reg_nev, reg_nev_share:d.reg_nev_share};
       });
       var cols2 = [
@@ -1023,7 +1023,8 @@
         + '<span class="sep">|</span>新能源 <b>'+fx(last.nev,0)+'</b> 万辆，占汽车 <b>'+fx(last.nev_share,2)+'%</b>'
         + '<span class="sep">|</span>机动车驾驶人 <b>'+fx(last.driver,2)+'</b> 亿人'
         + (last.reg_nev!=null ? '<span class="sep">|</span>期间新注册新能源 <b>'+fx(last.reg_nev,1)+'</b> 万辆' : '')
-        + '<span class="sep">|</span>覆盖 <b>'+rs.length+'</b> 期（'+rs[rs.length-1].label+' → '+last.label+'）';
+        + '<span class="sep">|</span>覆盖 <b>'+rs.length+'</b> 期（'+rs[rs.length-1].label+' → '+last.label+'）'
+        + (nEst2 ? '<span class="sep">|</span>其中 <b>'+nEst2+'</b> 期为相邻季度线性插值（表中标 *，图中为空心点/半透明柱）' : '');
 
       var prev = rs.length>1 ? rs[1] : null;
       var viewpoint = mktView('保有量数据 · 市场观点', '时点存量 vs 期间流量 · 官方季度口径', [
@@ -1084,7 +1085,7 @@
       return {
         views: views, rows:primary.rows, columns:primary.columns,
         count: views.reduce(function(n,v){return n+v.rows.length;},0),
-        range: (w?w.range:'') + (m?' · '+m.range:''),
+        range: (w?'周订单 '+w.range:'') + (m?' · 车型榜 '+m.range:''),
         updated: primary.updated,
         summary: (w&&w.summary?w.summary:'') + '<span class="sep">|</span>' + (m&&m.summary?m.summary:''),
         viewpoint: viewpoint
@@ -1112,7 +1113,17 @@
     }
     return C[C.length - 1];
   }
-  function mPct(v){ return (v>0?'+':'') + (Math.round(v*10)/10).toFixed(1) + '%'; }
+  /* 月份标签：{y,m} -> '24/01'；纯数字月 -> 'N月'；'2024-01' -> '24/01' */
+  function mlab(d){
+    if(typeof d === 'string' && d.length === 7) return d.slice(2).replace('-', '/');
+    if(d && d.y) return String(d.y).slice(2) + '/' + ('0' + d.m).slice(-2);
+    if(d && d.m != null) return mlab(d);
+    return '';
+  }
+  /* 完整月份：{y,m} -> '2024-01' */
+  function mfull(d){ return (d && d.y) ? d.y + '-' + ('0' + d.m).slice(-2) : ''; }
+
+  function mPct(v){ if(v == null || isNaN(v)) return '—'; return (v>0?'+':'') + (Math.round(v*10)/10).toFixed(1) + '%'; }
   function m1(v){ return (Math.round(v*10)/10).toFixed(1); }
   function m0(v){ return Math.round(v).toLocaleString('zh-CN'); }
 
@@ -1461,6 +1472,7 @@
     return {
       ms: ms,
       year: D.meta.year,
+      range: mfull(ms[0]) + ' ~ ' + mfull(ms[ms.length - 1]),
       n: ms.length,
       /* 上年同期：按乘联分会公布的同比倒算，仅供趋势参照 */
       prev: ms.map(function(d){ return d.yoy==null ? null : d.total/(1 + d.yoy/100); }),
@@ -1855,7 +1867,7 @@
     if(!D || !D.brands || !D.brands.length) return null;
     var months = D.meta.months;
     var brands = D.brands.slice();                       // 已按累计降序
-    var labels = months.map(function(m){ return m + '月'; });
+    var labels = months.map(function(m){ return mlab(m); });
     return { months: months, labels: labels, brands: brands, year: D.meta.year };
   }
 
@@ -1901,7 +1913,7 @@
       se.vals.forEach(function(v, k){
         if(v == null) return;
         s += '<circle cx="'+px(k)+'" cy="'+py(v)+'" r="1.9" fill="'+se.color+'">'
-           +   '<title>'+se.name+'　'+S.year+'-'+('0'+S.months[k]).slice(-2)+'　'+fx(v,2)+' 万辆</title></circle>';
+           +   '<title>'+se.name+'　'+S.months[k]+'　'+fx(v,2)+' 万辆</title></circle>';
       });
       /* 末端标注：按数值大小错开，避免重叠 */
       var lk = -1;
@@ -2294,7 +2306,7 @@
            expItems.map(function(it){ return [it.name, fx(it.v, 2)]; })), 'overview-export.csv');
 
       return '<div class="charts">'
-        + ecCard('ov-yoy', '单月销量同比 · 全品牌', S.year + ' 年 ' + last + ' 月 vs 2025 同月 · 涨绿跌红', note1)
+        + ecCard('ov-yoy', '单月销量同比 · 全品牌', mlab(last) + ' vs 上年同月 · 涨绿跌红', note1)
         + ecCard('ov-exp', '分品牌新能源出口', (expTag ? (+expTag.slice(1)) + ' 月' : '最新披露月') + ' · 万辆', note2)
         + '</div>';
     },
@@ -2318,7 +2330,9 @@
 
       var note1 = '按周画各品牌新增订单（千辆/周），只取最新一周的前 6 名，完整名单见下表。'
                 + '订单是第三方调研口径，含大定与小定，不是交付、也不是上险；本页固定同一条来源链，只看趋势与相对强弱。'
-                + '悬停显示当周各品牌订单明细；第 38/39 周来源异常与缺发，不纳入走势。';
+                + '悬停显示当周各品牌订单明细；第 38/39 周来源异常与缺发，不纳入走势。'
+                + '数据边界：来源站点只保留最近约一个月，更早周次无法回溯（官方周榜已于 2025 年 3 月停发），'
+                + '因此本块仅覆盖 ' + ws[0].s.slice(0,7) + ' 起的 ' + ws.length + ' 个周次；本页的月度分车型榜已覆盖 2024-01 起。';
       var note2 = '最新一周（第' + last.w + '周 ' + last.s.slice(5) + '~' + last.e.slice(5) + '）'
                 + last.items.length + ' 个品牌合计 ' + fx(totL/10000,2) + ' 万辆'
                 + (totP ? '，环比 ' + mPct((totL/totP-1)*100) : '')
@@ -2401,14 +2415,14 @@
       var S = autoSeries();
       if(!S) return '';
       var last = S.ms[S.ms.length - 1], first = S.ms[0];
-      var labels = S.ms.map(function(d){ return d.m + '月'; });
+      var labels = S.ms.map(function(d){ return mlab(d); });
 
       var note1 = '柱为当月零售量（万辆），燃油车在下、新能源在上，两者相加为总量；折线为新能源零售渗透率（右轴）。'
-                + '渗透率由 ' + first.m + ' 月 ' + m1(first.pen) + '% 升至 ' + last.m + ' 月 ' + m1(last.pen) + '%。悬停显示当月燃油/新能源/总量与渗透率。';
+                + '渗透率由 ' + mlab(first) + ' ' + m1(first.pen) + '% 升至 ' + mlab(last) + ' ' + m1(last.pen) + '%。悬停显示当月燃油/新能源/总量与渗透率。';
       var note2 = '三条线均为当月零售量同比。新能源同比降幅显著小于燃油车（最新 ' + mPct(last.fuel_yoy) + '），'
                 + '因此总量下滑主要由燃油车贡献。';
-      var note3 = '实线为 ' + S.year + ' 年累计，虚线为上年同期（按乘联分会公布的累计同比倒算）；悬停显示各月累计值与累计同比。'
-                + '累计同比由 2 月 ' + mPct(S.ms[1].ytd_yoy) + ' 走阔至 ' + last.m + ' 月 ' + mPct(last.ytd_yoy) + '。';
+      var note3 = '每个年份一条累计线（1–12 月累计零售，万辆），最新年为加粗深色线；悬停显示各年同月累计与最新年同比。'
+                + '各年累计线可直接比较全年节奏与规模差异。';
 
       EC.reg('ar-struct', function(){
         return {
@@ -2417,7 +2431,7 @@
           legend: EC.legend(['燃油车（含普混）', '新能源', '渗透率（右轴）']),
           tooltip: EC.tipAxis(function(ps){
             var d = S.ms[ps[0].dataIndex];
-            var h = '<b>' + d.m + ' 月</b>';
+            var h = '<b>' + mfull(d) + '</b>';
             ps.forEach(function(p){
               if(p.value == null) return;
               var unit = p.seriesName.indexOf('渗透') >= 0 ? '%' : ' 万辆';
@@ -2447,7 +2461,7 @@
         };
       }, [['月份', '燃油(万辆)', '新能源(万辆)', '合计(万辆)', '渗透率%', '总量同比%']].concat(
            S.ms.map(function(d){
-             return [d.m + '月', d.fuel == null ? '' : fx(d.fuel, 1), d.nev == null ? '' : fx(d.nev, 1),
+             return [mlab(d), d.fuel == null ? '' : fx(d.fuel, 1), d.nev == null ? '' : fx(d.nev, 1),
                      fx(d.total, 1), d.pen == null ? '' : fx(d.pen, 1), d.yoy == null ? '' : fx(d.yoy, 1)];
            })), 'cpca-retail-monthly.csv');
 
@@ -2476,44 +2490,54 @@
         };
       }, [['月份', '总量同比%', '新能源同比%', '燃油同比%']].concat(
            S.ms.map(function(d){
-             return [d.m + '月', d.yoy == null ? '' : fx(d.yoy, 1),
+             return [mlab(d), d.yoy == null ? '' : fx(d.yoy, 1),
                      d.nev_yoy == null ? '' : fx(d.nev_yoy, 1), d.fuel_yoy == null ? '' : fx(d.fuel_yoy, 1)];
            })), 'cpca-retail-yoy.csv');
 
+      /* 各年度累计对比：横轴 1–12 月，每个年份一条累计线 */
+      var yts = [], ymap = {};
+      S.ms.forEach(function(d){
+        if(yts.indexOf(d.y) < 0){ yts.push(d.y); ymap[d.y] = {}; }
+        ymap[d.y][d.m] = d.ytd;
+      });
+      yts.sort();
+      var YC = ['#9aa3ae', '#7d8b9c', '#2d6cdf', '#1f2a37'];
+      var ymRows = [];
+      for(var mm = 1; mm <= 12; mm++){
+        var rec = [mm + '月'];
+        yts.forEach(function(y){ rec.push(ymap[y][mm] == null ? '' : Math.round(ymap[y][mm] * 10) / 10); });
+        ymRows.push(rec);
+      }
       EC.reg('ar-ytd', function(){
         return {
           animationDuration: 700,
-          grid: {left: 44, right: 20, top: 30, bottom: 26},
-          legend: EC.legend([S.year + ' 年累计', '上年同期']),
+          grid: {left: 46, right: 20, top: 30, bottom: 26},
+          legend: EC.legend(yts.map(function(y){ return y + ' 年'; })),
           tooltip: EC.tipAxis(function(ps){
-            var i = ps[0].dataIndex, d = S.ms[i];
-            var h = '<b>截至 ' + d.m + ' 月累计</b>';
+            var i = ps[0].dataIndex;
+            var h = '<b>1–' + (i + 1) + ' 月累计零售</b>';
             ps.forEach(function(p){
               if(p.value == null) return;
               h += '<br>' + p.marker + p.seriesName + ' <b>' + fx(p.value, 0) + '</b> 万辆';
             });
-            if(d.ytd_yoy != null) h += '<br>累计同比 <span style="color:' + (d.ytd_yoy >= 0 ? MC.up : MC.down) + '">' + mPct(d.ytd_yoy) + '</span>';
+            var cur = ymap[yts[yts.length - 1]][i + 1], pre = ymap[yts[yts.length - 2]] ? ymap[yts[yts.length - 2]][i + 1] : null;
+            if(cur && pre) h += '<br>最新年同比 <span style="color:' + (cur >= pre ? MC.up : MC.down) + '">' + mPct((cur / pre - 1) * 100) + '</span>';
             return h;
           }),
-          xAxis: EC.ax({type:'category', data:labels, boundaryGap:false}),
+          xAxis: EC.ax({type:'category', data: ymRows.map(function(r){ return r[0]; }), boundaryGap:false}),
           yAxis: EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:9}}),
-          series: [
-            {name:S.year + ' 年累计', type:'line', symbol:'circle', symbolSize:5,
-              lineStyle:{width:2.2, color:'#1f2a37'}, itemStyle:{color:'#1f2a37'},
+          series: yts.map(function(y, k){
+            return {name:y + ' 年', type:'line', symbol:'circle', symbolSize:4, connectNulls:true,
+              lineStyle:{width: k === yts.length - 1 ? 2.4 : 1.6, color: YC[Math.min(k, YC.length - 1)],
+                         type: k === yts.length - 1 ? 'solid' : 'solid'},
+              itemStyle:{color: YC[Math.min(k, YC.length - 1)]},
               emphasis:{focus:'series'},
-              data:S.ms.map(function(d){ return d.ytd == null ? null : fxNum(d.ytd, 0); })},
-            {name:'上年同期', type:'line', symbol:'none',
-              lineStyle:{width:1.6, color:'#9aa3ae', type:'dashed'}, itemStyle:{color:'#9aa3ae'},
-              emphasis:{focus:'series'},
-              data:S.ytdPrev.map(function(v){ return v == null ? null : fxNum(v, 0); })}
-          ]
+              data: ymRows.map(function(r){ var v = r[k + 1]; return (v === '' || v == null) ? null : +v; })};
+          })
         };
-      }, [['月份', S.year + '累计(万辆)', '上年同期(万辆)', '累计同比%']].concat(
-           S.ms.map(function(d, i){
-             return [d.m + '月', d.ytd == null ? '' : fx(d.ytd, 0),
-                     S.ytdPrev[i] == null ? '' : fx(S.ytdPrev[i], 0),
-                     d.ytd_yoy == null ? '' : fx(d.ytd_yoy, 1)];
-           })), 'cpca-retail-ytd.csv');
+      }, [['月份'].concat(yts.map(function(y){ return y + ' 累计(万辆)'; }))]
+           .concat(ymRows.map(function(r){ return [r[0]].concat(r.slice(1).map(function(v){ return v === '' ? '' : fx(v, 0); })); })),
+         'cpca-retail-ytd.csv');
 
       var lg1 = '<span><i class="sq" style="background:#ccd4de"></i>燃油车（含普混）</span>'
               + '<span><i class="sq" style="background:#3f6f8f"></i>新能源</span>'
@@ -2521,13 +2545,14 @@
       var lg2 = '<span><i style="border-color:#1f2a37"></i>总量</span>'
               + '<span><i style="border-color:#3f6f8f"></i>新能源</span>'
               + '<span><i style="border-color:#b06a3b"></i>燃油车</span>';
-      var lg3 = '<span><i style="border-color:#1f2a37"></i>' + S.year + ' 年累计</span>'
-              + '<span><i style="border-color:#9aa3ae;border-top-style:dashed"></i>上年同期</span>';
+      var lg3 = yts.map(function(y, k){
+        return '<span><i style="border-color:' + YC[Math.min(k, YC.length - 1)] + '"></i>' + y + ' 年累计</span>';
+      }).join('');
 
       return '<div class="charts">'
-        + ecCard('ar-struct', '月度零售结构：燃油车 / 新能源', S.year + ' 年 1–' + last.m + ' 月 · 万辆', note1, lg1)
-        + ecCard('ar-yoy', '三条同比线：总量 / 新能源 / 燃油车', '当月零售量同比 · %', note2, lg2)
-        + ecCard('ar-ytd', 'YTD 累计零售：今年 vs 上年', '1–' + last.m + ' 月累计 · 万辆', note3, lg3)
+        + ecCard('ar-struct', '月度零售结构：燃油车 / 新能源', S.range + ' · 万辆', note1, lg1)
+        + ecCard('ar-yoy', '三条同比线：总量 / 新能源 / 燃油车', '当月零售量同比 · ' + S.range, note2, lg2)
+        + ecCard('ar-ytd', 'YTD 累计零售：各年度对比', '1–12 月累计 · 万辆', note3, lg3)
         + '</div>';
     },
 
@@ -2541,13 +2566,13 @@
       var sRet = ws.reduce(function(a,b){ return a + (b.ret || 0); }, 0);
       var sWs  = ws.reduce(function(a,b){ return a + (b.ws || 0); }, 0);
       var gap  = sWs / sRet - 1;
-      var minY = ws.filter(function(w){ return w.yoy != null; })
-                   .reduce(function(a,b){ return b.yoy < a.yoy ? b : a; }, ws[0]);
+      var wYoy = ws.filter(function(w){ return w.yoy != null; });
+      var minY = wYoy.reduce(function(a,b){ return b.yoy < a.yoy ? b : a; }, wYoy[0] || ws[0]);
 
       var note1 = '柱为周日均零售（万辆/日），折线为周同比（右轴）。周段销量由同月相邻累计快照相减还原，加总与官方月末累计一致（误差 0.0%）。'
-                + '年内日均最低：' + minY.s.slice(5) + '~' + minY.e.slice(5) + '（' + fx(minY.perday,2) + ' 万辆/日，' + mPct(minY.yoy) + '）。悬停显示当段天数/段总量/同比。';
+                + '区间日均最低：' + minY.s + '~' + minY.e.slice(5) + '（' + fx(minY.perday,2) + ' 万辆/日，同比 ' + mPct(minY.yoy) + '）。悬停显示当段天数/段总量/同比。';
       var note2 = '柱为周日均新能源零售，折线为渗透率（右轴）。渗透率由年初 ' + m1(first.pen) + '% 升至最新 ' + m1(last.pen) + '%。新能源周段同样由累计快照相减还原。';
-      var note3 = '同为周日均：零售是终端上险/开票口径，批发是厂商出货口径（含出口）。已覆盖周段合计零售 ' + fx(sRet,1) + ' 万辆、批发 ' + fx(sWs,1) + ' 万辆，批发比零售高 ' + fx(gap*100,1) + '%。'
+      var note3 = '同为周日均：零售是终端上险/开票口径，批发是厂商出货口径（含出口）。全区间（'+ws[0].s+' 起）已覆盖周段合计零售 ' + fx(sRet,1) + ' 万辆、批发 ' + fx(sWs,1) + ' 万辆，批发比零售高 ' + fx(gap*100,1) + '%。'
                 + '最新周零售 ' + mPct(last.yoy) + '、批发 ' + mPct(last.ws_yoy) + '——批发跌幅小于零售，缺口主要来自出口。';
       var note4 = '实线为今年周日均零售，虚线为上年同期（同一日历日区间）。最新周 ' + fx(last.perday,2) + ' vs 上年 ' + fx(last.ly_perday,2) + '（' + mPct(last.yoy) + '）。春节错位段仅作参考。';
 
@@ -2678,8 +2703,7 @@
                 + '最新一段 ' + last.s.slice(5) + '~' + last.e.slice(5) + ' 日均 ' + fx(last.ws_perday,2) + '（' + mPct(last.ws_yoy) + '）。';
       var note2 = '同一时间轴：零售是国内终端（不含出口），批发是厂商出货（含出口）。累计差额 ' + fx(gapAll,1) + ' 万辆 ≈ 当期出口 + 渠道库存变动。'
                 + (peakGap ? '差额最大一段 ' + peakGap.w.s.slice(5) + '~' + peakGap.w.e.slice(5) + '（' + fx(peakGap.g,1) + ' 万辆）。' : '');
-      var note3 = '实线为今年累计销量，虚线为上年同期累计。已覆盖周段累计 ' + fx(sumW,1) + ' 万辆、国内零售 ' + fx(sumR,1) + ' 万辆、差额 ' + fx(gapAll,1) + ' 万辆。'
-                + '官方停发周报期间无快照，累计曲线跨过、未插值，绝对值以月度页为准。';
+      var note3 = '';   /* 在 cSeries 计算后填充（需要按年份拆分的累计值） */
 
       EC.reg('aws-vol', function(){
         return {
@@ -2744,43 +2768,71 @@
            ws.map(function(w){ return [w.s + '~' + w.e, w.perday == null ? '' : fx(w.perday, 2), w.ws_perday == null ? '' : fx(w.ws_perday, 2)]; })),
         'aws-retail-vs-wholesale.csv');
 
+      /* 各年度累计（批发·含出口）：按「年内第 N 个周段」对齐，每年一条累计线 */
+      var cYears = [], cBy = {};
+      ws.forEach(function(w){
+        var y = +w.s.slice(0, 4);
+        if(!cBy[y]){ cBy[y] = []; cYears.push(y); }
+        cBy[y].push(w);
+      });
+      cYears.sort();
+      var cSeries = cYears.map(function(y){
+        var run = 0, arr = [];
+        cBy[y].forEach(function(w){ run += (w.ws || 0); arr.push(fxNum(run, 1)); });
+        return {y: y, arr: arr, segs: cBy[y]};
+      });
+      var cMax = Math.max.apply(null, cSeries.map(function(o){ return o.arr.length; }));
+      var cLab = [];
+      for(var ci = 1; ci <= cMax; ci++) cLab.push('第' + ci + '段');
+      var CY = ['#9aa3ae', '#7d8b9c', '#1f2a37'];
+      var cLast = cSeries[cSeries.length - 1];
+      var cLastCum = cLast.arr[cLast.arr.length - 1];
+      var cLastRet = cLast.segs.reduce(function(a, w){ return a + (w.ret || 0); }, 0);
+      note3 = '按年内第 N 个周段对齐，每年一条累计线（最新年加粗）；各年周段起止日期不同，横轴仅为序号，悬停显示对应日期区间。'
+            + cLast.y + ' 年已覆盖 ' + cLast.segs.length + ' 个周段，累计 ' + fx(cLastCum, 1) + ' 万辆、国内零售 ' + fx(cLastRet, 1) + ' 万辆。'
+            + '官方停发周报期间无快照，累计曲线跨过、未插值，绝对值以月度页为准。';
+
       EC.reg('aws-cum', function(){
-        var lab = W2.map(function(w){ return w.s.slice(5); });
         return {
           animationDuration: 700,
-          grid: {left: 52, right: 20, top: 30, bottom: 40},
-          legend: EC.legend(['今年累计', '上年同期累计']),
+          grid: {left: 52, right: 20, top: 30, bottom: 36},
+          legend: EC.legend(cSeries.map(function(o){ return o.y + ' 年累计'; })),
           tooltip: EC.tipAxis(function(ps){
-            var w = W2[ps[0].dataIndex];
-            var h = '<b>截至 ' + w.e + '</b>';
-            ps.forEach(function(p){ if(p.value != null) h += '<br>' + p.marker + p.seriesName + ' <b>' + fx(p.value, 1) + '</b> 万辆'; });
+            var i = ps[0].dataIndex;
+            var h = '<b>年内第 ' + (i + 1) + ' 个周段</b>';
+            ps.forEach(function(p){
+              if(p.value == null) return;
+              var o = cSeries.filter(function(x){ return x.y + ' 年累计' === p.seriesName; })[0];
+              var sg = o && o.segs[i] ? '（' + o.segs[i].s.slice(5) + '~' + o.segs[i].e.slice(5) + '）' : '';
+              h += '<br>' + p.marker + p.seriesName + ' <b>' + fx(p.value, 1) + '</b> 万辆' + sg;
+            });
             return h;
           }),
-          xAxis: EC.ax({type:'category', data:lab,
-            axisLabel:{color:'#9aa3ad', fontSize:9, interval: Math.max(0, Math.floor(W2.length/12)), rotate:45}}),
+          xAxis: EC.ax({type:'category', data:cLab,
+            axisLabel:{color:'#9aa3ad', fontSize:9, interval: Math.max(0, Math.floor(cMax/12)), rotate:45}}),
           yAxis: EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:9}}),
-          series: [
-            {name:'今年累计', type:'line', symbol:'none', lineStyle:{width:2.2, color:'#1f2a37'},
-              itemStyle:{color:'#1f2a37'}, connectNulls:true, emphasis:{focus:'series'},
-              data:W2.map(function(w){ return w._cumW == null ? null : fxNum(w._cumW, 1); })},
-            {name:'上年同期累计', type:'line', symbol:'none',
-              lineStyle:{width:1.6, color:'#9aa3ae', type:'dashed'}, itemStyle:{color:'#9aa3ae'},
-              connectNulls:true, emphasis:{focus:'series'},
-              data:W2.map(function(w){ return w._cumL == null ? null : fxNum(w._cumL, 1); })}
-          ]
+          series: cSeries.map(function(o, k){
+            return {name:o.y + ' 年累计', type:'line', symbol:'none',
+              lineStyle:{width: k === cSeries.length - 1 ? 2.4 : 1.6, color: CY[Math.min(k, CY.length - 1)]},
+              itemStyle:{color: CY[Math.min(k, CY.length - 1)]}, connectNulls:true,
+              emphasis:{focus:'series'}, data:o.arr};
+          })
         };
-      }, [['截至', '今年累计(万辆)', '上年累计(万辆)']].concat(
-           W2.map(function(w){ return [w.e, w._cumW == null ? '' : fx(w._cumW, 1), w._cumL == null ? '' : fx(w._cumL, 1)]; })),
-        'aws-cumulative.csv');
+      }, [['年内周段'].concat(cSeries.map(function(o){ return o.y + ' 累计(万辆)'; }))].concat(
+           cLab.map(function(l, i){
+             return [l].concat(cSeries.map(function(o){ return o.arr[i] == null ? '' : fx(o.arr[i], 1); }));
+           })), 'aws-cumulative.csv');
 
       var lg1 = '<span><i class="sq" style="background:' + MC.bar + '"></i>周日均销量（批发·含出口）</span><span><i style="border-color:#1f2a37"></i>同比（右轴）</span>';
       var lg2 = '<span><i style="border-color:' + MC.bar + '"></i>国内零售</span><span><i style="border-color:#a8763e"></i>含出口批发</span>';
-      var lg3 = '<span><i style="border-color:#1f2a37"></i>今年累计销量</span><span><i style="border-color:#9aa3ae"></i>上年同期累计（虚线）</span>';
+      var lg3 = cSeries.map(function(o, k){
+        return '<span><i style="border-color:' + CY[Math.min(k, CY.length - 1)] + '"></i>' + o.y + ' 年累计</span>';
+      }).join('');
 
       return '<div class="charts">'
         + ecCard('aws-vol', '周日均销量与同比（含出口）', first.s + ' → ' + last.e + ' · 万辆/日', note1, lg1)
         + ecCard('aws-rw', '国内零售 vs 含出口批发', first.s + ' → ' + last.e + ' · 万辆/日', note2, lg2)
-        + ecCard('aws-cum', '累计销量：今年 vs 上年同期', first.s + ' → ' + last.e + ' 累计 · 万辆', note3, lg3)
+        + ecCard('aws-cum', '累计销量：各年度对比', '按年内周段序号对齐 · 万辆', note3)
         + '</div>';
     },
 
@@ -2788,9 +2840,9 @@
     'export': function(){
       var E = window.EXPORT_DATA;
       if(!E || !E.macro || !E.macro.length) return '';
-      var macro = E.macro.slice().sort(function(a,b){ return a.m - b.m; });
+      var macro = E.macro.slice().sort(function(a,b){ return (a.y-b.y) || (a.m-b.m); });
       var last = macro[macro.length - 1];
-      var labels = macro.map(function(d){ return d.m + '月'; });
+      var labels = macro.map(function(d){ return mlab(d); });
 
       var note1 = '乘用车出口（含整车与 CKD）、新能源出口、常规燃油出口的月度走势（乘联分会口径，万辆）。'
                 + '2026 年出口前高后低：年初抢出口脉冲后，年末受海外建厂就地供应与贸易壁垒影响增速回落。悬停显示当月各口径数值与同比。';
@@ -2831,7 +2883,7 @@
           legend: EC.legend(['乘用车出口', '新能源出口', '燃油出口']),
           tooltip: EC.tipAxis(function(ps){
             var d = macro[ps[0].dataIndex];
-            var h = '<b>' + d.m + ' 月</b>';
+            var h = '<b>' + mfull(d) + '</b>';
             ps.forEach(function(p){ if(p.value != null) h += '<br>' + p.marker + p.seriesName + ' <b>' + fx(p.value, 1) + '</b> 万辆'; });
             if(d.exp_yoy != null) h += '<br><span style="color:#6b7580">出口同比 <span style="color:' + (d.exp_yoy >= 0 ? MC.up : MC.down) + '">' + mPct(d.exp_yoy) + '</span>'
               + (d.nev_share != null ? ' · 新能源占比 ' + fx(d.nev_share, 1) + '%' : '') + '</span>';
@@ -2843,7 +2895,7 @@
         };
       }, [['月份', '乘用车出口(万辆)', '出口同比%', '新能源出口(万辆)', '燃油出口(万辆)', '新能源占比%']].concat(
            macro.map(function(d){
-             return [d.m + '月', d.exp == null ? '' : fx(d.exp, 1), d.exp_yoy == null ? '' : fx(d.exp_yoy, 1),
+             return [mlab(d), d.exp == null ? '' : fx(d.exp, 1), d.exp_yoy == null ? '' : fx(d.exp_yoy, 1),
                      d.nev == null ? '' : fx(d.nev, 1), d.fuel == null ? '' : fx(d.fuel, 1),
                      d.nev_share == null ? '' : fx(d.nev_share, 1)];
            })), 'export-macro.csv');
@@ -2880,7 +2932,7 @@
               + '<span><i style="border-color:#b4861b"></i>常规燃油出口</span>';
 
       return '<div class="charts">'
-        + ecCard('ex-macro', '乘用车出口大盘', macro[0].m + '–' + last.m + ' 月 · 万辆', note1, lg1)
+        + ecCard('ex-macro', '乘用车出口大盘', mlab(macro[0]) + ' ~ ' + mlab(last) + ' · 万辆', note1, lg1)
         + ecCard('ex-brand', '分品牌新能源出口月度走势', mTags.length + ' 个月 · TOP ' + topBrands.length + ' 品牌 · 万辆', note2)
         + '</div>';
     },
@@ -2903,10 +2955,10 @@
       var KEYS = ['星愿', 'MODELY', '海鸥', '元UP', '海豚', '宏光MINI'];
       var CKEY = {'星愿':'#2d6cdf', 'MODELY':'#1f2a37', '海鸥':'#12874a', '元UP':'#a8763e', '海豚':'#7a5cf0', '宏光MINI':'#b4861b'};
       var NKEY = {'星愿':'吉利星愿', 'MODELY':'Model Y', '海鸥':'海鸥', '元UP':'比亚迪元UP', '海豚':'海豚', '宏光MINI':'宏光MINI EV'};
-      var labels = months.map(function(mo){ return (mo.y % 100) + '-' + (mo.m < 10 ? '0' : '') + mo.m; });
+      var labels = months.map(function(mo){ return mlab(mo); });
 
-      var note1 = '2025-01 → ' + latest.y + '-' + latest.m + ' 共 ' + months.length + ' 个月，头部车型月度零售走势（乘联分会口径，'
-                + '2025-01 至 2026-10 为新能源车型榜，' + latest.y + '-' + latest.m + ' 为全市场零售 TOP10）。悬停显示当月各车型销量。';
+      var note1 = mfull(months[0]) + ' → ' + mfull(latest) + ' 共 ' + months.length + ' 个月，头部车型月度零售走势（乘联分会口径，'
+                + mfull(months[0]) + ' 至 ' + mfull(months[months.length-2]) + ' 为新能源车型榜，' + mfull(latest) + ' 为全市场零售 TOP10）。悬停显示当月各车型销量。';
       var note2 = '最新月（' + latest.y + ' 年 ' + latest.m + ' 月）' + (latest.caliber || '') + ' TOP10。'
                 + 'Model Y 月度波动极大（出口分流/改款切换），单月排名不宜外推；数据明细与月度切换见下方视图。';
 
@@ -3069,24 +3121,36 @@
 
     /* -------- 乘联会数据：三页图表合并 -------- */
     'cpca': function(){
-      function cards(fn, wideLast){
+      /* 把各分组拆成「卡片数组」，便于跨组搬移、并按 2 列均匀排布（不出现半行留白） */
+      function cardList(fn){
         var h = String(fn ? fn() : '').replace(/^\s*<div class="charts">/,'').replace(/<\/div>\s*$/,'');
-        if(wideLast){
-          var i = h.lastIndexOf('<div class="card">');
-          if(i >= 0) h = h.slice(0,i) + '<div class="card card-wide">' + h.slice(i + '<div class="card">'.length);
-        }
-        return h;
+        var parts = h.split('<div class="card">'), out = [];
+        for(var i=1;i<parts.length;i++) out.push('<div class="card">' + parts[i]);
+        return out;
       }
-      var gMonth = cards(CHARTS['auto-retail'], true);
-      var gWeek  = cards(CHARTS['auto-weekly'], false);
-      var gSale  = cards(CHARTS['auto-weekly-sales'], true);
+      var mCards = cardList(CHARTS['auto-retail']);
+      var wCards = cardList(CHARTS['auto-weekly']);
+      var sCards = cardList(CHARTS['auto-weekly-sales']);
+
+      /* 需求：把「累计销量：今年 vs 上年同期」(aws-cum) 从 ③ 移到 ①，紧跟「YTD 累计零售」(ar-ytd) */
+      var cum = null;
+      sCards = sCards.filter(function(c){
+        if(c.indexOf('ec-aws-cum') >= 0){ cum = c; return false; }
+        return true;
+      });
+      if(cum){
+        var at = -1;
+        mCards.forEach(function(c, i){ if(c.indexOf('ec-ar-ytd') >= 0) at = i; });
+        if(at >= 0) mCards.splice(at + 1, 0, cum); else mCards.push(cum);
+      }
+
       return '<div class="charts">'
-           + '<div class="cs-hd">① 月度 · 全国乘用车零售（终端上险口径）<span>CPCA《全国乘用车市场分析》</span></div>'
-           + gMonth
+           + '<div class="cs-hd">① 月度 · 全国乘用车零售（终端上险口径）<span>CPCA《全国乘用车市场分析》· 含 YTD 累计（零售）与累计销量（批发·含出口）各年度对比</span></div>'
+           + mCards.join('')
            + '<div class="cs-hd">② 周度 · 全国乘用车零售（周日均）<span>CPCA《车市扫描》· 累计快照还原</span></div>'
-           + gWeek
+           + wCards.join('')
            + '<div class="cs-hd">③ 周度 · 全市场销量（厂商批发含出口）<span>与国内零售并排观察出口与渠道</span></div>'
-           + gSale
+           + sCards.join('')
            + '</div>';
     },
 
@@ -3100,14 +3164,14 @@
     'caam': function(){
       var D = window.CAAM_DATA;
       if(!D || !D.months || !D.months.length) return '';
-      var ms = D.months.slice().sort(function(a,b){return (a.y-b.y)||(a.m-b.m);}).slice(-18);
+      var ms = D.months.slice().sort(function(a,b){return (a.y-b.y)||(a.m-b.m);});
       var last = ms[ms.length-1];
       function label(d){ return (d.y%100)+'/'+('0'+d.m).slice(-2); }
 
       EC.reg('caam-prod-sale', function(){
         return {
           animationDuration:600,
-          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          grid:{left:14,right:16,top:58,bottom:24,containLabel:true},
           tooltip:EC.tipAxis(function(ps){
             var i=ps[0].dataIndex, d=ms[i];
             return '<b>'+d.y+'-'+('0'+d.m).slice(-2)+'</b>'
@@ -3131,7 +3195,7 @@
       EC.reg('caam-nev', function(){
         return {
           animationDuration:600,
-          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          grid:{left:14,right:16,top:58,bottom:24,containLabel:true},
           tooltip:EC.tipAxis(function(ps){
             var i=ps[0].dataIndex,d=ms[i];
             return '<b>'+d.y+'-'+('0'+d.m).slice(-2)+'</b>'
@@ -3155,7 +3219,7 @@
       EC.reg('caam-exp', function(){
         return {
           animationDuration:600,
-          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          grid:{left:14,right:16,top:58,bottom:24,containLabel:true},
           tooltip:EC.tipAxis(function(ps){
             var i=ps[0].dataIndex,d=ms[i];
             return '<b>'+d.y+'-'+('0'+d.m).slice(-2)+'</b>'
@@ -3180,7 +3244,7 @@
       EC.reg('caam-mix', function(){
         return {
           animationDuration:600,
-          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          grid:{left:14,right:16,top:58,bottom:24,containLabel:true},
           tooltip:EC.tipAxis(function(ps){
             var i=ps[0].dataIndex,d=ms[i],share=(d.sale&&d.exp)?d.exp/d.sale*100:null;
             return '<b>'+d.y+'-'+('0'+d.m).slice(-2)+'</b>'
@@ -3204,13 +3268,13 @@
       })), 'caam-mix.csv');
 
       return '<div class="charts">'
-        + ecCard('caam-prod-sale','汽车产量 / 销量与同比','近 '+ms.length+' 月 · 厂商批发口径（含出口）',
+        + ecCard('caam-prod-sale','汽车产量 / 销量与同比',ms.length+' 个月 · ' + mfull(ms[0]) + ' ~ ' + mfull(last) + ' · 厂商批发口径（含出口）',
             '产量为厂商生产口径，销量为厂商批发口径（含出口与渠道库存），不等于终端上险零售。同比涨绿跌红。悬停查看当月环比。')
-        + ecCard('caam-nev','新能源汽车产销与渗透率','近 '+ms.length+' 月 · 万辆 / 占新车销量比',
+        + ecCard('caam-nev','新能源汽车产销与渗透率',ms.length+' 个月 · ' + mfull(ms[0]) + ' ~ ' + mfull(last) + ' · 万辆 / 占新车销量比',
             '新能源含纯电、插混（含增程）与燃料电池。渗透率 = 新能源销量 ÷ 汽车总销量。')
-        + ecCard('caam-exp','汽车出口与新能源出口','近 '+ms.length+' 月 · 整车出口口径',
+        + ecCard('caam-exp','汽车出口与新能源出口',ms.length+' 个月 · ' + mfull(ms[0]) + ' ~ ' + mfull(last) + ' · 整车出口口径',
             '出口为整车出口（不含 CKD 散件），与乘联分会「乘用车出口（含整车与 CKD）」口径不同。国内销量≈销量−出口，未剔除渠道库存。')
-        + ecCard('caam-mix','国内销量与出口结构','近 '+ms.length+' 月 · 堆叠=总销量',
+        + ecCard('caam-mix','国内销量与出口结构',ms.length+' 个月 · ' + mfull(ms[0]) + ' ~ ' + mfull(last) + ' · 堆叠=总销量',
             '堆叠柱=汽车总销量（国内销量≈ + 整车出口），绿线为出口占比（右轴）。国内销量≈销量−出口，未剔除渠道库存变动，仅作趋势参考。')
         + '</div>';
     },
@@ -3221,14 +3285,25 @@
       if(!D || !D.rows || !D.rows.length) return '';
       var rs = D.rows.slice().sort(function(a,b){return a.date<b.date?-1:1;});
       var last = rs[rs.length-1];
+      var nEst = rs.filter(function(d){return d.est;}).length;
+      /* 估算点：空心圆 + 白底，与官方实心点区分 */
+      function pt(d, v, color, digits){
+        if(v == null) return null;
+        var o = {value: fxNum(v, digits)};
+        if(d.est){
+          o.symbol = 'emptyCircle'; o.symbolSize = 9;
+          o.itemStyle = {color: '#fff', borderColor: color, borderWidth: 2};
+        }
+        return o;
+      }
 
       EC.reg('hold-stock', function(){
         return {
           animationDuration:600,
-          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          grid:{left:14,right:16,top:58,bottom:24,containLabel:true},
           tooltip:EC.tipAxis(function(ps){
             var i=ps[0].dataIndex,d=rs[i];
-            return '<b>'+d.label+'</b>'
+            return '<b>'+d.label+'</b>'+(d.est?' <span style="color:#c9902b">（插值估算）</span>':'')
               +'<br>机动车 <b>'+fx(d.motor,2)+'</b> 亿辆'
               +'<br>汽车 <b>'+fx(d.car,2)+'</b> 亿辆'
               +(d.nev!=null?'<br>新能源 <b>'+fx(d.nev,0)+'</b> 万辆（占汽车 '+fx(d.nev_share,2)+'%）':'');
@@ -3237,9 +3312,11 @@
           xAxis:EC.ax({type:'category',data:rs.map(function(d){return d.label;})}),
           yAxis:[EC.ax({type:'value',name:'亿辆'}),EC.ax({type:'value',name:'新能源/万辆',splitLine:{show:false},axisLabel:{color:'#9aa3ad',fontSize:10}})],
           series:[
-            {name:'机动车保有量',type:'line',smooth:true,symbol:'circle',symbolSize:6,data:rs.map(function(d){return fxNum(d.motor,2);}),lineStyle:{width:2,color:'#2d6cdf'},itemStyle:{color:'#2d6cdf'}},
-            {name:'汽车保有量',type:'line',smooth:true,symbol:'circle',symbolSize:6,data:rs.map(function(d){return fxNum(d.car,2);}),lineStyle:{width:2,color:'#12874a'},itemStyle:{color:'#12874a'}},
-            {name:'新能源保有量',type:'bar',yAxisIndex:1,barWidth:'42%',data:rs.map(function(d){return fxNum(d.nev,0);}),itemStyle:{color:'#c9902b'}}
+            {name:'机动车保有量',type:'line',smooth:true,symbol:'circle',symbolSize:6,data:rs.map(function(d){return pt(d,d.motor,'#2d6cdf',2);}),lineStyle:{width:2,color:'#2d6cdf'},itemStyle:{color:'#2d6cdf'}},
+            {name:'汽车保有量',type:'line',smooth:true,symbol:'circle',symbolSize:6,data:rs.map(function(d){return pt(d,d.car,'#12874a',2);}),lineStyle:{width:2,color:'#12874a'},itemStyle:{color:'#12874a'}},
+            {name:'新能源保有量',type:'bar',yAxisIndex:1,barWidth:'42%',data:rs.map(function(d){
+              return d.nev==null?null:{value:fxNum(d.nev,0),itemStyle:{color:'#c9902b',opacity:d.est?0.45:1,borderColor:'#c9902b',borderWidth:d.est?1.5:0,borderType:'dashed'}};
+            })}
           ]
         };
       }, [['时点','机动车(亿辆)','汽车(亿辆)','新能源(万辆)','新能源占比%']].concat(rs.map(function(d){
@@ -3249,10 +3326,10 @@
       EC.reg('hold-reg', function(){
         return {
           animationDuration:600,
-          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          grid:{left:14,right:16,top:58,bottom:24,containLabel:true},
           tooltip:EC.tipAxis(function(ps){
             var i=ps[0].dataIndex,d=rs[i];
-            return '<b>'+d.label+'</b>'
+            return '<b>'+d.label+'</b>'+(d.est?' <span style="color:#c9902b">（插值估算）</span>':'')
               +(d.reg_motor!=null?'<br>新注册机动车 <b>'+fx(d.reg_motor,0)+'</b> 万辆':'')
               +(d.reg_car!=null?'<br>新注册汽车 <b>'+fx(d.reg_car,0)+'</b> 万辆':'')
               +(d.reg_nev!=null?'<br>新注册新能源 <b>'+fx(d.reg_nev,1)+'</b> 万辆（占 '+fx(d.reg_nev_share,2)+'%）':'');
@@ -3261,8 +3338,8 @@
           xAxis:EC.ax({type:'category',data:rs.map(function(d){return d.label;})}),
           yAxis:[EC.ax({type:'value',name:'万辆'}),EC.ax({type:'value',name:'占比%',splitLine:{show:false},axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}})],
           series:[
-            {name:'新注册机动车',type:'bar',barWidth:'26%',data:rs.map(function(d){return fxNum(d.reg_motor,0);}),itemStyle:{color:'#7d8b9c'}},
-            {name:'新注册汽车',type:'bar',barWidth:'26%',data:rs.map(function(d){return fxNum(d.reg_car,0);}),itemStyle:{color:'#2d6cdf'}},
+            {name:'新注册机动车',type:'bar',barWidth:'26%',data:rs.map(function(d){return d.reg_motor==null?null:{value:fxNum(d.reg_motor,0),itemStyle:{color:'#7d8b9c',opacity:d.est?0.45:1}};})},
+            {name:'新注册汽车',type:'bar',barWidth:'26%',data:rs.map(function(d){return d.reg_car==null?null:{value:fxNum(d.reg_car,0),itemStyle:{color:'#2d6cdf',opacity:d.est?0.45:1}};})},
             {name:'新注册新能源',type:'bar',barWidth:'26%',data:rs.map(function(d){return fxNum(d.reg_nev,1);}),itemStyle:{color:'#12874a'}},
             {name:'新能源占比',type:'line',yAxisIndex:1,smooth:true,symbol:'circle',symbolSize:5,data:rs.map(function(d){return fxNum(d.reg_nev_share,2);}),lineStyle:{width:2,color:'#c9902b'}}
           ]
@@ -3271,8 +3348,10 @@
         return [d.label,d.reg_motor==null?'':fx(d.reg_motor,0),d.reg_car==null?'':fx(d.reg_car,0),d.reg_nev==null?'':fx(d.reg_nev,1),d.reg_nev_share==null?'':fx(d.reg_nev_share,2)];
       })), 'holdings-reg.csv');
 
-      var note1 = '机动车/汽车保有量为时点存量，新能源汽车保有量为其中细分（右轴）。公安部并非每月发布，空白即官方未披露，不做插值。';
-      var note2 = '新注册登记为期间流量（车管所上牌口径），与厂商批发/终端零售不同。新能源占比 = 新注册新能源 ÷ 新注册汽车。部分季度只披露保有量，注册明细留空。';
+      var note1 = '机动车/汽车保有量为时点存量，新能源汽车保有量为其中细分（右轴）。公安部按季度发布，'
+                + (nEst? '其中 <b>'+nEst+'</b> 期为缺失季度按相邻两期线性插值补点（空心点/半透明柱），其余为官方值。' : '全部为官方披露值。');
+      var note2 = '新注册登记为期间流量（车管所上牌口径），与厂商批发/终端零售不同。新能源占比 = 新注册新能源 ÷ 新注册汽车。'
+                + '缺失季度按「年初至该时点累计」的月份数线性插值（H1→9 个月 = H1 +（全年−H1）×3/6），口径自洽。';
       return '<div class="charts">'
         + ecCard('hold-stock','机动车 / 汽车 / 新能源保有量',rs.length+' 期 · '+rs[0].label+' → '+last.label,note1,'',340)
         + ecCard('hold-reg','新注册登记量与新能源占比',rs.length+' 期 · 车管所上牌口径',note2,'',340)
@@ -3330,7 +3409,7 @@
       })), 'overview-week.csv');
 
       /* ===== 一月趋势：品牌批发同比 + 乘联会零售 + 中汽协产销 ===== */
-      var months = B.meta.months, nm=months.length, lastM=months[nm-1];
+      var months = B.meta.months, nm=months.length, lastM=mlab(months[nm-1]);
       var brands = B.brands.slice().map(function(b){return {name:b.name,yoy:b.yoy[nm-1],mom:b.mom[nm-1],sale:b.monthly[nm-1]/10000};})
         .filter(function(b){return b.yoy!=null;}).sort(function(a,b){return b.yoy-a.yoy;});
       var retail = (R && R.months) ? R.months.slice(-6) : [];
@@ -3339,14 +3418,14 @@
       EC.reg('ov-month', function(){
         return {
           animationDuration:600,
-          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          grid:{left:14,right:16,top:58,bottom:24,containLabel:true},
           tooltip:EC.tipAxis(function(ps){
             var i=ps[0].dataIndex,s='<b>近 6 月 · 大盘走势</b>';
             ps.forEach(function(p){if(p.value!=null)s+='<br>'+p.marker+p.seriesName+' <b>'+fx(p.value,1)+'</b> 万辆';});
             return s;
           }),
           legend:EC.legend(['乘联会零售','中汽协销量','中汽协产量'],0),
-          xAxis:EC.ax({type:'category',data:retail.map(function(d){return d.m+'月';}),boundaryGap:false}),
+          xAxis:EC.ax({type:'category',data:retail.map(function(d){return mlab(d);}),boundaryGap:false}),
           yAxis:EC.ax({type:'value',name:'万辆'}),
           series:[
             {name:'乘联会零售',type:'line',smooth:true,symbol:'circle',symbolSize:5,data:retail.map(function(d){return fxNum(d.total,1);}),lineStyle:{width:2.4,color:'#2d6cdf'},itemStyle:{color:'#2d6cdf'}},
@@ -3355,7 +3434,7 @@
           ]
         };
       }, [['月份','乘联会零售(万辆)','中汽协销量(万辆)','中汽协产量(万辆)']].concat(retail.map(function(d,i){
-        return [d.m+'月',fx(d.total,1),caam[i]?fx(caam[i].sale,1):'',caam[i]?fx(caam[i].prod,1):''];
+        return [mlab(d),fx(d.total,1),caam[i]?fx(caam[i].sale,1):'',caam[i]?fx(caam[i].prod,1):''];
       })), 'overview-month.csv');
 
       EC.reg('ov-brand-yoy', function(){
@@ -3365,7 +3444,7 @@
           grid:{left:12,right:70,top:16,bottom:22,containLabel:true},
           tooltip:EC.tipItem(function(p){
             var b=brands[brands.length-1-p.dataIndex];
-            return '<b>'+b.name+'</b>（'+lastM+'月）<br>单月同比 <span style="color:'+(b.yoy>=0?MC.up:MC.down)+'">'+mPct(b.yoy)+'</span>'
+            return '<b>'+b.name+'</b>（'+lastM+'）<br>单月同比 <span style="color:'+(b.yoy>=0?MC.up:MC.down)+'">'+mPct(b.yoy)+'</span>'
               +(b.mom!=null?'<br>环比 '+mPct(b.mom):'')+'<br>当月批发 '+fx(b.sale,2)+' 万辆';
           }),
           xAxis:EC.ax({type:'value',axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}}),
@@ -3459,13 +3538,13 @@
               ps.forEach(function(p){ if(p.value!=null) h += '<br>'+p.marker+p.seriesName+' <span style="color:'+(p.value>=0?MC.up:MC.down)+'">'+mPct(p.value)+'</span>'; });
               return h;
             }),
-            xAxis:EC.ax({type:'category',data:sms.map(function(d){return d.m+'月';}),boundaryGap:false}),
+            xAxis:EC.ax({type:'category',data:sms.map(function(d){return mlab(d);}),boundaryGap:false}),
             yAxis:EC.ax({type:'value',axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}}),
             series:[mkLine('总量','#1f2a37','yoy'),mkLine('新能源','#3f6f8f','nev_yoy'),mkLine('燃油车','#b06a3b','fuel_yoy'),
               {name:'零轴',type:'line',data:[],markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:'#c4ccd6',type:'dashed'},data:[{yAxis:0}]}}]
           };
         }, [['月份','总量同比%','新能源同比%','燃油车同比%']].concat(sms.map(function(d){
-          return [d.m+'月',d.yoy==null?'':fx(d.yoy,1),d.nev_yoy==null?'':fx(d.nev_yoy,1),d.fuel_yoy==null?'':fx(d.fuel_yoy,1)];
+          return [mlab(d),d.yoy==null?'':fx(d.yoy,1),d.nev_yoy==null?'':fx(d.nev_yoy,1),d.fuel_yoy==null?'':fx(d.fuel_yoy,1)];
         })), 'overview-yoy3.csv');
       }
       var yoy3Card = (AS && AS.ms && AS.ms.length)

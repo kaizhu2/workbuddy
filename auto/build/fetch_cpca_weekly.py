@@ -57,8 +57,9 @@ LIST_URL = "https://www.cada.cn/Trends/list_91_%d.html"
 ART_URL = "https://www.cada.cn/Trends/info_91_%s.html"
 
 SCHEMA = 3                    # raw 数据结构版本
-TARGET_START = "2025-01-01"   # 回捞起点（2025 用于真实同期对比）
-MAX_PAGES = 20
+TARGET_START = "2023-01-01"   # 回捞起点（2023 仅用于 2024 的真实同期对比）
+FIRST_YEAR = 2024             # 输出起点（2024-01 起）
+MAX_PAGES = 34
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120 Safari/537.36")
@@ -242,7 +243,7 @@ def volume_over(curve, s, e):
     return vol, cov
 
 
-def build(articles, ly_cums):
+def build(articles, ly_cums, year):
     """
     articles: 本年各期解析结果
     ly_cums:  {(月): {日: {...}}}  上年同期快照，用于真实同期
@@ -263,8 +264,8 @@ def build(articles, ly_cums):
             seg = dict(s)
             days = seg["days"]
             r = {
-                "s": "%04d-%02d-%02d" % (YEAR, m, seg["s"]),
-                "e": "%04d-%02d-%02d" % (YEAR, m, seg["e"]),
+                "s": "%04d-%02d-%02d" % (year, m, seg["s"]),
+                "e": "%04d-%02d-%02d" % (year, m, seg["e"]),
                 "days": days,
                 "ret": round(seg["ret"], 1),
                 "perday": round(seg["ret"] / days, 2),
@@ -424,50 +425,55 @@ def main():
     for a in arts:
         by_year.setdefault(int(a["end"][:4]), []).append(a)
 
-    YEAR = max(y for y in by_year if len(by_year[y]) >= 6)
-    ly_year = YEAR - 1
+    def cums_for(y):
+        """上年同期的累计快照（按月份归并，供同期积分）"""
+        out = {}
+        for a in by_year.get(y, []):
+            m = int(a["end"][5:7])
+            for key, v in a["cums"].items():
+                mm, dd = [int(x) for x in key.split("-")]
+                if mm not in (m, m - 1):      # 跨月快照（如上月末）归到对应月
+                    continue
+                rec = out.setdefault(mm, {}).setdefault(dd, {})
+                for f, val in v.items():
+                    rec.setdefault(f, val)
+        return out
 
-    # 上年同期的累计快照（按月份归并，供同期积分）
-    ly_cums = {}
-    for a in by_year.get(ly_year, []):
-        y, m = int(a["end"][:4]), int(a["end"][5:7])
-        for key, v in a["cums"].items():
-            mm, dd = [int(x) for x in key.split("-")]
-            if mm not in (m, m - 1):      # 跨月快照（如上月末）归到对应月
-                continue
-            rec = ly_cums.setdefault(mm, {}).setdefault(dd, {})
-            for f, val in v.items():
-                rec.setdefault(f, val)
-
-    rows = build(by_year[YEAR], ly_cums)
+    YEARS = sorted(y for y in by_year if y >= FIRST_YEAR and len(by_year[y]) >= 6)
+    rows = []
+    for Y in YEARS:
+        rows.extend(build(by_year[Y], cums_for(Y - 1), Y))
+    YEAR = max(YEARS)
 
     # ---- 校验：本月周段加总 vs 官方月内累计
-    mon_off = {}
-    for a in by_year[YEAR]:
-        for key, v in a["cums"].items():
-            m, d = [int(x) for x in key.split("-")]
-            if v.get("ret") is not None and d >= mon_off.get(m, (0, 0))[0]:
-                mon_off[m] = (d, v["ret"], v.get("ret_yoy"))
-    print("③ 月度校验（周段加总 vs 官方累计）：")
-    for m in sorted(mon_off):
-        d, off, off_yoy = mon_off[m]
-        sel = [x for x in rows if int(x["s"][5:7]) == m]
-        got = sum(x["ret"] for x in sel)
-        diff = got / off - 1 if off else 0
-        cmp_ = [x for x in sel if x.get("ly_ret")]
-        got_c = sum(x["ret"] for x in cmp_)
-        ly = sum(x["ly_ret"] for x in cmp_)
-        dyoy = (got_c / ly - 1) * 100 if ly else None
-        print("   %02d月 至%d日 官方%.1f 本表%.1f (%+.1f%%)  官方同比%s 同期实采同比%s" % (
-            m, d, off, got, diff * 100,
-            ("%+.0f%%" % off_yoy) if off_yoy is not None else "—",
-            ("%+.0f%%" % dyoy) if dyoy is not None else "—"))
+    for YV in YEARS:
+        mon_off = {}
+        for a in by_year[YV]:
+            for key, v in a["cums"].items():
+                m, d = [int(x) for x in key.split("-")]
+                if v.get("ret") is not None and d >= mon_off.get(m, (0, 0))[0]:
+                    mon_off[m] = (d, v["ret"], v.get("ret_yoy"))
+        print("③ %d 年月度校验（周段加总 vs 官方累计）：" % YV)
+        for m in sorted(mon_off):
+            d, off, off_yoy = mon_off[m]
+            sel = [x for x in rows if int(x["s"][:4]) == YV and int(x["s"][5:7]) == m]
+            got = sum(x["ret"] for x in sel)
+            diff = got / off - 1 if off else 0
+            cmp_ = [x for x in sel if x.get("ly_ret")]
+            got_c = sum(x["ret"] for x in cmp_)
+            ly = sum(x["ly_ret"] for x in cmp_)
+            dyoy = (got_c / ly - 1) * 100 if ly else None
+            print("   %02d月 至%d日 官方%.1f 本表%.1f (%+.1f%%)  官方同比%s 同期实采同比%s" % (
+                m, d, off, got, diff * 100,
+                ("%+.0f%%" % off_yoy) if off_yoy is not None else "—",
+                ("%+.0f%%" % dyoy) if dyoy is not None else "—"))
 
     payload = {
         "meta": {
             "source": "乘联分会 CPCA《车市扫描》（中国汽车流通协会 cada.cn 转载）",
             "generated_at": date.today().isoformat(),
             "year": YEAR,
+            "start": "%d-01" % min(YEARS),
             "unit": "万辆",
             "method": "相邻快照相减得周段销量；图上用周日均；同比对上年同日历日区间积分",
         },

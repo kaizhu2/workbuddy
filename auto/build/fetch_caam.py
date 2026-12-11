@@ -18,6 +18,18 @@ RAW = os.path.join(HERE, "caam_raw.json")
 # 列表页由 JS 动态加载，脚本无法枚举，故维护此映射；每月新文章发布后在此追加一行即可。
 # 列表页：https://wap.miit.gov.cn/gxsj/tjfx/zbgy/qc/index.html
 ARTICLES = {
+    "2024-12": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2025/art_a8895b6aa6d449e2861d027b0d85a2dd.html",
+    "2024-11": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_5d4ca80c31af456f8b8bf4a3fdd57d11.html",
+    "2024-10": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_9d5df3147532458c935366a1ccd68f51.html",
+    "2024-09": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_be025f4f66ef42d78af0d4622e07eebb.html",
+    "2024-08": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_c88c8739d75a43bea2f6941348941c31.html",
+    "2024-07": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_baffba0816da4bd6a928563a5b6c5558.html",
+    "2024-06": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_3dff2eb026d14e36b9ec6065840d3fdc.html",
+    "2024-05": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_569892b2e91c4deaa8e865025922b276.html",
+    "2024-04": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_c4e8e240e8ac44e1989c9d1e1d58ac8d.html",
+    "2024-03": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_44af73fb960c4b0087ba49c16b0dfcb3.html",
+    "2024-02": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_36f25d953fde42f495cdcf8d5a59a74c.html",
+    "2024-01": "https://www.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2024/art_043ad8e74de347609453198be6afe7fe.html",
     "2026-11": "https://wap.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2026/art_cd92b17515fc4b64a96e7e830a92c299.html",
     "2026-10": "https://wap.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2026/art_dcf1d4bac0964f13b6eb4a3aa062fc65.html",
     "2026-09": "https://wap.miit.gov.cn/gxsj/tjfx/zbgy/qc/art/2026/art_8a878aeeb8a34a5b88975c5bbe94f7bf.html",
@@ -89,7 +101,7 @@ YOY_SPLIT = r"产量同比(下降|增长)([\d.]+)%，销量同比(下降|增长)
 
 def find_prod_sale(t, prefix):
     """返回 (prod, sale, prod_yoy, sale_yoy)，匹配 X月，prefix产销分别完成A万辆和B万辆，同比..."""
-    head = MSTART + prefix + r"产销分别完成\s*" + NUM + r"\s*万辆和\s*" + NUM + r"\s*万辆[，,]?\s*"
+    head = MSTART + r"(?:我国)?" + prefix + r"产销分别完成\s*" + NUM + r"\s*万辆和\s*" + NUM + r"\s*万辆[，,]?\s*"
     m = re.search(head + YOY_TOGETHER, t)
     if m:
         w1 = m.group(3) or "增长"; w2 = m.group(5) or w1
@@ -108,7 +120,7 @@ def yoy_sign(w, v):
 def parse_article(t, y, mo):
     d = {"y": y, "m": mo}
     # 取本月度段：从「X月，汽车产销」起，到「1-X月」累计段之前
-    mm = re.search(MSTART + r"汽车产销分别完成", t)
+    mm = re.search(MSTART + r"(?:我国)?" + r"汽车产销分别完成", t)
     if not mm: return None
     seg = t[mm.start():]
     cum = re.search(r"1[-–—]\s*\d{1,2}\s*月[，,]", seg)
@@ -131,7 +143,7 @@ def parse_article(t, y, mo):
     ps = find_prod_sale(seg, "商用车") or find_prod_sale(t, "商用车")
     if ps: d["cv_prod"], d["cv_sale"], _, d["cv_sale_yoy"] = ps
 
-    exp = re.search(MSTART + r"汽车整车出口\s*" + NUM + r"\s*万辆[，,]?\s*同比(下降|增长)([\d.]+)(%|倍)[^。]{0,8}[。.]?\s*(?:其中[，,]?)?\s*新能源汽车出口\s*" + NUM + r"\s*万辆[，,]?\s*同比(下降|增长)([\d.]+)(%|倍)", t)
+    exp = re.search(MSTART + r"(?:我国)?" + r"汽车整车出口\s*" + NUM + r"\s*万辆[，,]?\s*同比(下降|增长)([\d.]+)(%|倍)[^。]{0,8}[。.]?\s*(?:其中[，,]?)?\s*新能源汽车出口\s*" + NUM + r"\s*万辆[，,]?\s*同比(下降|增长)([\d.]+)(%|倍)", t)
     if exp:
         d["exp"] = num(exp.group(1))
         v = num(exp.group(3)); d["exp_yoy"] = v if exp.group(4) == "%" else (v * 10 if v is not None else None)
@@ -142,6 +154,9 @@ def parse_article(t, y, mo):
     if d.get("sale") is not None and d.get("exp") is not None:
         d["domestic"] = round(d["sale"] - d["exp"], 1)
     ym = re.search(r"1[-–—]\s*(\d{1,2})\s*月[，,]?\s*汽车产销分别完成\s*" + NUM + r"\s*万辆和\s*" + NUM + r"\s*万辆[，,]?\s*" + YOY_TOGETHER, t)
+    if mo == 1:
+        d["ytd_prod"], d["ytd_sale"] = d.get("prod"), d.get("sale")
+        d["ytd_prod_yoy"], d["ytd_sale_yoy"] = d.get("prod_yoy"), d.get("sale_yoy")
     if ym and int(ym.group(1)) == mo:
         d["ytd_prod"], d["ytd_sale"] = num(ym.group(2)), num(ym.group(3))
         w1 = ym.group(4) or "增长"; w2 = ym.group(6) or w1

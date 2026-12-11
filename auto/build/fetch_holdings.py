@@ -15,18 +15,71 @@ OUT = os.path.join(DATA, "holdings_data.js")
 RAW = os.path.join(HERE, "holdings_raw.json")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 ARTICLES = {
+    "2024-06": "https://www.mps.gov.cn/n2254098/n4904352/c9650715/content.html",
     "2026-06": "https://www.gov.cn/lianbo/202607/content_7075494.htm",
     "2025-12": "https://www.gov.cn/lianbo/202601/content_7056115.htm",
     "2025-06": "https://www.gov.cn/lianbo/bumen/202507/content_7031802.htm",
     "2024-12": "https://www.gov.cn/lianbo/bumen/202501/content_6999762.htm",
     "2023-12": "https://www.gov.cn/lianbo/bumen/202401/content_6925362.htm",
 }
-# 公安部网站 2025-09 仅给保有量与驾驶人，无新注册/新能源明细；作为补充行手工录入（源：mps.gov.cn c10264814）
-MANUAL = [
-    {"date": "2025-09", "label": "2025年9月底", "motor": 4.65, "car": 3.63, "driver": 5.56,
-     "nev": None, "nev_share": None, "bev": None, "reg_motor": None, "reg_car": None,
-     "reg_nev": None, "reg_nev_share": None, "car_driver": None, "note": "公安部网站 2025-10-19 发布，仅披露保有量与驾驶人"},
+# 公安部按季度发布，但部分季度只披露保有量与驾驶人（如 2025-09），
+# 或未在可抓取页面披露明细。缺失季度用「相邻两期按时间线性插值」补齐：
+#   存量（保有量/驾驶人）按时间中点取平均；
+#   流量（新注册登记）为「年初至该时点」累计，按月份数线性插值
+#   （H1 → 9 个月 = H1 + (全年 − H1) × 3/6 = 两期平均），口径自洽。
+# 插值点标记 est=True，页面上以空心点/虚线段区分，不与官方值混同。
+# 官网抓取失败的期次，用公安部通稿原文数字手工补录（已核对原文，非估算）
+VERIFIED = [
+    {"date": "2024-06", "label": "2024年6月底", "motor": 4.4, "car": 3.45, "driver": 5.32,
+     "car_driver": 4.96, "nev": 2472.0, "nev_share": 7.18, "bev": 1813.4,
+     "reg_motor": 1680.0, "reg_car": 1242.0, "reg_nev": 439.7, "reg_nev_share": 35.4,
+     "note": "公安部 2024-07-09 通稿：上半年新注册登记机动车 1680 万辆、汽车 1242 万辆、新能源 439.7 万辆"},
 ]
+
+QUARTERS = ["2024-03", "2024-06", "2024-09", "2024-12", "2025-03", "2025-06",
+            "2025-09", "2025-12", "2026-03", "2026-06", "2026-09"]
+
+
+def label_of(date):
+    y, m = date.split("-")
+    return "%s年%d月底" % (y, int(m)) if m != "12" else "%s年底" % y
+
+
+def _months(date):
+    y, m = [int(x) for x in date.split("-")]
+    return y * 12 + m
+
+
+def interpolate(rows):
+    """在已知官方点之间按季度线性插值，补出缺失季度。"""
+    known = sorted(rows, key=lambda d: d["date"])
+    by = {d["date"]: d for d in known}
+    out = list(known)
+    for q in QUARTERS:
+        if q in by:
+            continue
+        prev = [d for d in known if d["date"] < q]
+        nxt = [d for d in known if d["date"] > q]
+        if not prev or not nxt:
+            continue
+        a, b = prev[-1], nxt[0]
+        span = _months(b["date"]) - _months(a["date"])
+        if span <= 0:
+            continue
+        w = (_months(q) - _months(a["date"])) / span
+        d = {"date": q, "label": label_of(q), "est": True,
+             "note": "插值估算：由 %s 与 %s 按时间线性插值" % (a["label"], b["label"])}
+        for k in ("motor", "car", "driver", "car_driver", "nev", "bev",
+                  "reg_motor", "reg_car", "reg_nev"):
+            va, vb = a.get(k), b.get(k)
+            d[k] = round(va + (vb - va) * w, 1) if (va is not None and vb is not None) else None
+        if d["nev"] and d["car"]:
+            d["nev_share"] = round(d["nev"] / (d["car"] * 10000) * 100, 2)
+        if d["reg_nev"] and d["reg_car"]:
+            d["reg_nev_share"] = round(d["reg_nev"] / d["reg_car"] * 100, 2)
+        out.append(d)
+    return sorted(out, key=lambda d: d["date"], reverse=True)
+
 
 def http(url, retry=3):
     req = urllib.request.Request(url, headers={"User-Agent": UA})
@@ -85,10 +138,11 @@ def parse(t, date):
     return d
 
 KEYS = ["date","label","motor","car","driver","car_driver","nev","nev_share","bev",
-        "reg_motor","reg_car","reg_nev","reg_nev_share","note"]
+        "reg_motor","reg_car","reg_nev","reg_nev_share","est","note"]
 
 def jv(v):
     if v is None: return "null"
+    if isinstance(v, bool): return "true" if v else "false"
     if isinstance(v, str): return json.dumps(v, ensure_ascii=False)
     return str(v)
 
@@ -111,8 +165,12 @@ def main():
                   (date, d["motor"] or 0, d["car"] or 0, d["nev"], d["reg_motor"]))
         else:
             print("  ! %s 解析失败" % date, file=sys.stderr)
-    rows.extend(MANUAL)
-    rows.sort(key=lambda d: d["date"], reverse=True)
+    for d in rows: d["est"] = False
+    have = {d["date"] for d in rows}
+    for d in VERIFIED:
+        if d["date"] not in have:
+            rows.append(dict(d, est=False))
+    rows = interpolate(rows)
     if not rows:
         print("!! 无数据，保留旧文件", file=sys.stderr); return 1
     with open(RAW, "w", encoding="utf-8") as f: json.dump(cache, f, ensure_ascii=False)
