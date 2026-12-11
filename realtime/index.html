@@ -81,10 +81,14 @@ nav button.on .muted{opacity:.65}
 .toast .t3{font-size:10px;color:var(--ink4);margin-top:2px;font-variant-numeric:tabular-nums}
 .toast .tx{cursor:pointer;flex:0 0 auto;color:var(--ink4);font-size:14px;line-height:1;padding:2px}
 .toast .tx:hover{color:var(--ink)}
-.toast-progress{position:absolute;left:0;bottom:0;height:2px;background:var(--long);width:100%;transform-origin:left;animation:tickdown 10s linear forwards}
 .toast{position:relative;overflow:hidden}
-.toast.dn .toast-progress{background:var(--short)}.toast.vol .toast-progress{background:var(--team)}
-@keyframes tickdown{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+/* 一键清空：order 最大，在 column-reverse 容器中固定于播报堆叠最上方 */
+.toast-clear{display:none;order:9999;pointer-events:auto;align-self:flex-end;margin-bottom:2px;
+  background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 10px;
+  font:inherit;font-size:11px;font-weight:600;color:var(--ink3);cursor:pointer;
+  box-shadow:0 2px 8px rgba(0,0,0,.1);white-space:nowrap;transition:.15s}
+.toast-wrap.has-toasts .toast-clear{display:block}
+.toast-clear:hover{color:var(--long);border-color:var(--long)}
 
 /* ============ 主体 ============ */
 .app{height:100vh;display:flex;flex-direction:column}
@@ -319,10 +323,10 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 <div class="wrap">
   <!-- KPI -->
   <div class="kpis">
-    <a class="kpi team" href="../ETF/" target="_blank" rel="noopener" title="国家队载体今日盘中净流入 · 点击查看 ETF 看板">
+    <div class="kpi team" title="国家队常用宽基载体（19只ETF）今日盘中净流入估算 · 每60秒自动更新">
       <div class="k">国家队净流入<span class="badge">ETF</span></div>
-      <div class="v"><span class="team-val flat" style="font-size:13px">查看 ETF 看板 &rsaquo;</span></div>
-    </a>
+      <div class="v"><span class="team-val flat" id="teamVal">--</span><span class="team-unit">亿 · <b id="teamTs">--</b></span></div>
+    </div>
     <div class="kpi a"><div class="k">A股 涨 / 跌</div><div class="v" id="kA">0<small>/ 0</small></div></div>
     <div class="kpi h"><div class="k">港股 涨 / 跌</div><div class="v" id="kH">0<small>/ 0</small></div></div>
     <div class="kpi hot"><div class="k">A股异动</div><div class="v c-long" id="kAn">0</div></div>
@@ -440,7 +444,9 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 </div>
 </div>
 
-<div class="toast-wrap" id="toastWrap"></div>
+<div class="toast-wrap" id="toastWrap">
+  <button class="toast-clear" id="toastClear" title="清空全部异动播报">清空播报 ×</button>
+</div>
 
 <div class="dg" id="dgBox">
   <h3>数据源抓取自检</h3>
@@ -487,7 +493,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
    GitHub Pages 对 HTML 强制 max-age=600（10分钟），普通刷新拿不到新代码。
    页面启动后用 no-store 拉取轻量版本文件对比，落后则自动跳转到带时间戳的新URL，
    强制加载最新 HTML——用户无需手动清缓存即可拿到修复。 */
-const BUILD_ID=20261215;   // 每次部署递增
+const BUILD_ID=20261216;   // 每次部署递增
 async function checkUpdate(){
   try{
     const r=await fetch('ver.json?_t='+Date.now(),{cache:'no-store'});
@@ -595,18 +601,24 @@ function showToast(st,r){
       <div class="t2">${dir} · ${detail}</div>
       <div class="t3">现价 <b class="${cl(st.changePct)}">${f2(st.price)} (${sg(st.changePct)}%)</b> · 量比 ${f2(st.volRatio)}</div>
     </div>
-    <div class="tx" title="关闭">×</div>
-    <div class="toast-progress"></div>`;
+    <div class="tx" title="关闭这条">×</div>`;
   el.addEventListener('click',e=>{
     if(e.target.closest('.tx')){ closeToast(el); return; }
-    openDrawer(st.code,st.mkt); closeToast(el);
+    openDrawer(st.code,st.mkt);   // 点播报看详情，播报本身保留（不自动消失）
   });
+  // 新播报插到 DOM 最前 → column-reverse 下显示在最下方，旧的从下往上堆叠
   wrap.insertBefore(el,wrap.firstChild);
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('show')));
-  while(wrap.children.length>4) closeToast(wrap.lastElementChild);
-  setTimeout(()=>closeToast(el),10200);
+  // 叠满 MAX 条：移除最早的一条（DOM 中最后一个 toast = 视觉最上方）
+  let toasts=wrap.querySelectorAll('.toast');
+  while(toasts.length>6){ toasts[toasts.length-1].remove(); toasts=wrap.querySelectorAll('.toast'); }
+  wrap.classList.add('has-toasts');
 }
-function closeToast(el){ if(!el||el.classList.contains('out')) return; el.classList.add('out'); setTimeout(()=>{ if(el.parentNode) el.parentNode.removeChild(el); },340); }
+function closeToast(el){ if(!el||el.classList.contains('out')) return; el.classList.add('out');
+  setTimeout(()=>{ if(el.parentNode) el.parentNode.removeChild(el); updateToastClear(); },340); }
+function updateToastClear(){ const w=$('toastWrap'); if(w) w.classList.toggle('has-toasts',!!w.querySelector('.toast')); }
+function clearAllToasts(){ const w=$('toastWrap'); if(!w) return;
+  w.querySelectorAll('.toast').forEach(el=>el.remove()); updateToastClear(); }
 function alertOnEvent(st,r){
   const enabled=st.mkt==='a'?STATE.alertA:STATE.alertH;
   if(!enabled) return;
@@ -972,7 +984,11 @@ function sortOf(store,cfg){
   if(q) list=list.filter(x=>x.name.toLowerCase().includes(q)||x.code.includes(q));
   if(STATE.filter==='anom') list=list.filter(x=>x.anom.length>0);
   const {k,d}=cfg;
+  // 星标（自选）持续置顶：无论按哪列排序、升序降序，FAV 始终排在前面，组内再按选定规则排。
+  // FAV 由 localStorage 记忆（FAV_KEY），刷新后保持。
+  const fa=x=>FAV.has(x.mkt+':'+x.code)?1:0;
   list.sort((a,b)=>{
+    const f=fa(b)-fa(a); if(f) return f;   // 星标优先
     if(k==='name') return a.name.localeCompare(b.name,'zh')*d;
     const av=+a[k]||0,bv=+b[k]||0; return (av-bv)*d;
   });
@@ -1172,9 +1188,34 @@ function renderAll(){ renderKpi(); renderTable('a'); renderTable('h'); renderBoa
 
 /* ---------------- 国家队卡片：直接读 ETF 看板现成数据 ---------------- */
 let teamGot=false;
-/* 国家队数据已改为点击卡片跳转 ETF 看板查看：不再用隐藏 iframe 双开整个看板，
-   避免在后台重复运行另一套行情轮询与 echarts 渲染拖慢本页。 */
-function syncTeam(){}
+/* 国家队载体实时净流入：直接拉腾讯行情自己算，不再用隐藏 iframe 加载整个 ETF 看板。
+   口径与 ETF 看板一致：净流入 = 成交额(亿) × (2×现价−最高−最低) ÷ (最高−最低)，
+   方向矛盾(涨跌与收盘位置相反)时打折 0.4。19 只宽基 ETF 求和。轻量、无 echarts、无双开。 */
+const ST_CODES='sh510050,sh510210,sh510300,sh510310,sh510330,sh510500,sh510590,sh512100,sh512500,sh563360,sh563800,sh588000,sh588080,sh588090,sh589000,sz159845,sz159915,sz159919,sz159922'.split(',');
+async function syncTeam(){
+  try{
+    const txt=await textGet('https://qt.gtimg.cn/q='+ST_CODES.join(',')+'&_='+Date.now(),7000);
+    let sum=0, cnt=0, ts='';
+    for(const line of txt.split('\n')){
+      const p=line.indexOf('"'); if(p<0) continue;
+      const f=line.slice(p+1,line.lastIndexOf('"')).split('~'); if(f.length<40) continue;
+      const px=parseFloat(f[3]),high=parseFloat(f[33]),low=parseFloat(f[34]);
+      const amtYi=parseFloat(f[37])/10000, pct=parseFloat(f[32]);
+      if(isNaN(px)||isNaN(amtYi)) continue;
+      let flow = high>low ? amtYi*((px-low)-(high-px))/(high-low)
+                          : ((isNaN(parseFloat(f[4]))||px>=parseFloat(f[4]))?1:-1)*amtYi;
+      if(!isNaN(pct)&&Math.abs(pct)>0.001&&flow!==0&&(pct>0?1:-1)!==(flow>0?1:-1)) flow*=0.4;
+      sum+=flow; cnt++;
+      if(!ts&&f[30]&&String(f[30]).length>=8){const d=String(f[30]);ts=d.slice(8,10)+':'+d.slice(10,12);}
+    }
+    if(!cnt) return;
+    const tv=$('teamVal'); if(!tv) return;
+    tv.textContent=(sum>0?'+':'')+sum.toFixed(1);
+    tv.className='team-val '+(sum>0.05?'up':(sum<-0.05?'down':'flat'));
+    $('teamTs').textContent=ts||hms(new Date());
+    teamGot=true;
+  }catch(e){}
+}
 
 
 /* ---------------- 个股详情抽屉 ---------------- */
@@ -1419,6 +1460,7 @@ async function boot(){
   if(!STATE.H.size) DIAG.note.push('<b class="bad">港股数据源无返回，请检查网络后点刷新</b>');
 
   renderAll(); startPolling(); renderDiag();
+  syncTeam(); setInterval(syncTeam,60000);   // 国家队净流入：轻量拉取，60秒更新
 
 }
 
@@ -1459,7 +1501,7 @@ $('cSpeed').addEventListener('change',e=>{ const v=parseFloat(e.target.value); i
 $('cSurge').addEventListener('change',e=>{ const v=parseFloat(e.target.value); if(v>0.2&&v<30){ CFG.surgeTh=v; saveCfg(); renderAll(); } else e.target.value=CFG.surgeTh; });
 $('cSurgeH').addEventListener('change',e=>{ const v=parseFloat(e.target.value); if(v>0.2&&v<30){ CFG.surgeThH=v; saveCfg(); renderAll(); } else e.target.value=CFG.surgeThH; });
 $('cPoll').addEventListener('change',e=>{ const v=parseInt(e.target.value,10); if(v>=1&&v<=60){ CFG.poll=v; saveCfg(); startPolling(); } else e.target.value=CFG.poll; });
-$('btnRefresh').addEventListener('click',()=>{ $('btnRefresh').textContent='抓取中…'; tick().then(()=>{ $('btnRefresh').textContent='↻ 刷新'; }); });
+$('btnRefresh').addEventListener('click',()=>{ $('btnRefresh').textContent='抓取中…'; tick().then(()=>{ $('btnRefresh').textContent='↻ 刷新'; }); syncTeam(); });
 $('btnDg').addEventListener('click',()=>{ renderDiag(); $('dgBox').classList.toggle('show'); });
 
 // 异动播报：点股票名称就地展开当日分时 + 分钟成交额（缓存，避免每轮重建丢失）
@@ -1528,6 +1570,7 @@ try{
     .forEach(k=>localStorage.removeItem(k));
 }catch(e){}
 
+$('toastClear').addEventListener('click',clearAllToasts);
 boot();
 </script>
 </body>
