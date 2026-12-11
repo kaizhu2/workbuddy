@@ -1,0 +1,161 @@
+/*!
+ * theme-dark.css — 全站夜间模式（由 theme.js 的全局开关控制）
+ * 引入方式：所有页面在 </head> 前 <link rel="stylesheet" href="【相对路径】theme-dark.css">
+ * 原理：theme.js 在 <html> 上设置 data-theme="dark"，本文件据此覆盖 CSS 变量与硬编码浅色。
+ * 对未引入 common.css 的页面：本文件在 :root 兜底定义同名变量，确保覆盖生效。
+ */
+
+/* 兜底变量：让未引入 common.css 的页面也具备标准变量名 */
+:root{
+  --bg:#f6f7f9; --panel:#fff; --panel2:#fbfcfd; --panel3:#f2f5f8;
+  --ink:#101418; --ink2:#3d4750; --ink3:#6b7580;
+  --line:#e3e6ea; --line2:#eef1f4;
+  --shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.05);
+}
+
+/* ===================== 夜间模式变量覆盖 ===================== */
+:root[data-theme="dark"]{
+  --bg:#0f1419; --panel:#181f26; --panel2:#1d252e; --panel3:#222c36;
+  --ink:#e6edf3; --ink2:#b8c4d0; --ink3:#8b98a6;
+  --line:#2b3541; --line2:#232c36;
+  --long:#e0534b; --short:#3fbc86; --gold:#d4ac5a; --blue:#6fa8d6;
+  --purple:#9b88cf; --teal:#4fb5b1;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+
+/* 基础背景/文字：覆盖 body 及常见硬编码浅色 */
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] html{
+  background:var(--bg) !important;
+  color:var(--ink);
+}
+:root[data-theme="dark"] header{
+  background:linear-gradient(180deg,#1d252e 0%,#181f26 100%) !important;
+  border-bottom-color:var(--line) !important;
+}
+:root[data-theme="dark"] header .logo{color:var(--ink)}
+
+/* 通用面板/卡片/容器：覆盖常见白底 */
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .box,
+:root[data-theme="dark"] .section,
+:root[data-theme="dark"] .table-wrap,
+:root[data-theme="dark"] .chart,
+:root[data-theme="dark"] .chart-box{
+  background:var(--panel) !important;
+  border-color:var(--line) !important;
+  color:var(--ink);
+}
+
+/* 表格 */
+:root[data-theme="dark"] table{
+  background:var(--panel) !important;
+  color:var(--ink);
+  border-color:var(--line) !important;
+}
+:root[data-theme="dark"] th,
+:root[data-theme="dark"] td{
+  border-color:var(--line) !important;
+  color:var(--ink2);
+}
+:root[data-theme="dark"] thead th,
+:root[data-theme="dark"] tr:nth-child(even){background:var(--panel2) !important}
+:root[data-theme="dark"] tbody tr:hover{background:var(--panel3) !important}
+
+/* 输入/按钮/下拉/筛选片 */
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] select{
+  background:var(--panel2) !important;
+  color:var(--ink) !important;
+  border-color:var(--line) !important;
+}
+:root[data-theme="dark"] button{
+  color:var(--ink);
+}
+:root[data-theme="dark"] .btn,
+:root[data-theme="dark"] .chip,
+:root[data-theme="dark"] .tab,
+:root[data-theme="dark"] .filter,
+:root[data-theme="dark"] .pill{
+  background:var(--panel2) !important;
+  border-color:var(--line) !important;
+  color:var(--ink2) !important;
+}
+
+/* ECharts 容器常见白底 */
+:root[data-theme="dark"] [class*="echart"],
+:root[data-theme="dark"] .ec{background:transparent !important}
+
+/* 弱文本/分隔线硬编码兜底 */
+:root[data-theme="dark"] .mut,
+:root[data-theme="dark"] .muted{color:var(--ink3) !important}
+
+/* ===== 未引 common.css 的页面（ETF/rutongfenxi/events/hkconnect/announcement）
+   本地 CSS 有大量硬编码浅色，这里按颜色值/类名兜底覆盖 ===== */
+:root[data-theme="dark"] header{
+  background:var(--panel) !important;
+}
+:root[data-theme="dark"] .callout,
+:root[data-theme="dark"] .notice,
+:root[data-theme="dark"] .tip,
+:root[data-theme="dark"] [class*="hint-box"],
+:root[data-theme="dark"] [class*="callout"]{
+  background:var(--panel2) !important;
+  color:var(--ink2) !important;
+  border-color:var(--gold) !important;
+}
+:root[data-theme="dark"] .sk-field,
+:root[data-theme="dark"] .sk-field:focus-within,
+:root[data-theme="dark"] .tbl-tools input,
+:root[data-theme="dark"] .tbl-tools input:focus,
+:root[data-theme="dark"] input[type="text"],
+:root[data-theme="dark"] input[type="search"]{
+  background:var(--panel2) !important;
+  color:var(--ink) !important;
+  border-color:var(--line) !important;
+}
+:root[data-theme="dark"] .sk-suggest{
+  background:var(--panel) !important;
+  border-color:var(--line) !important;
+}
+:root[data-theme="dark"] .sk-suggest .opt:hover,
+:root[data-theme="dark"] .evfilter label.on,
+:root[data-theme="dark"] tr.clickable:hover td,
+:root[data-theme="dark"] tbody tr:hover td{
+  background:var(--panel3) !important;
+}
+:root[data-theme="dark"] .chip,
+:root[data-theme="dark"] .ctab,
+:root[data-theme="dark"] .tbl-tools .tbtn,
+:root[data-theme="dark"] .btn-reset,
+:root[data-theme="dark"] .btn,
+:root[data-theme="dark"] button[class*="btn"]{
+  background:var(--panel2) !important;
+  color:var(--ink2) !important;
+  border:1px solid var(--line) !important;
+}
+:root[data-theme="dark"] .chip.on,
+:root[data-theme="dark"] .ctab.on,
+:root[data-theme="dark"] .tbl-tools .tbtn.on,
+:root[data-theme="dark"] nav a.on{
+  background:var(--blue) !important;
+  color:#fff !important;
+  border-color:var(--blue) !important;
+}
+:root[data-theme="dark"] th{background:var(--panel3) !important;color:var(--ink2)}
+:root[data-theme="dark"] .t-red{background:#4a2220;color:#ff9b95}
+:root[data-theme="dark"] .t-org{background:#4a3820;color:#ffc27a}
+:root[data-theme="dark"] .t-grn{background:#1e4032;color:#7fe0ae}
+:root[data-theme="dark"] .t-blu{background:#20384d;color:#8fc2ee}
+:root[data-theme="dark"] .t-pur{background:#352d4d;color:#c0b0ef}
+:root[data-theme="dark"] .t-gry{background:#2b3541;color:#aeb9c5}
+:root[data-theme="dark"] .fc-chip{background:var(--panel3);color:var(--ink2)}
+:root[data-theme="dark"] .fc-chip.near{background:#4a3820;color:#ffc27a}
+
+/* 全局开关按钮自身（不随主题反色） */
+:root[data-theme="dark"] #themeToggle{
+  background:var(--panel2) !important; color:var(--ink) !important; border-color:var(--line) !important;
+}

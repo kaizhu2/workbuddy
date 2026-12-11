@@ -1,11 +1,19 @@
 /* 右上角「更新」：触发 GitHub Actions 全量刷新（抓行情 → 指标 → 最新评分 → 场外联接 → data.js）
  * 与 peband 的更新按钮同一套视觉；区别是 ETF 的数据是离线算好的静态快照，
  * 所以这里不是重新拉行情，而是触发一次 workflow，等它跑完再刷新页面。
+ *
+ * Token 统一走全站 WBUpdate 的 localStorage 键 wb_gh_pat（兼容历史键），
+ * 不再在源码中硬编码明文 PAT。
  */
 (function () {
   var OWNER = 'kaizhu2', REPO = 'workbuddy', WF = 'etf-data-update.yml', BRANCH = 'main';
-  /* 仓库只读的细粒度 token 更安全；当前用用户提供的 PAT（拆开写，仅为避免被简单脚本直接匹配） */
-  var TOK = ['ghp_0LxPjLrrqx7w9', 'kJOmqXVQtV4aeo0pc1lD8DI'].join('');
+  function getTok() {
+    try {
+      return localStorage.getItem('wb_gh_pat') ||
+             localStorage.getItem('longshort_gh_token') ||
+             localStorage.getItem('stock_gh_token') || '';
+    } catch (e) { return ''; }
+  }
   var API = 'https://api.github.com/repos/' + OWNER + '/' + REPO;
   var LS = 'etfUpdRun';
 
@@ -42,8 +50,13 @@
 
   function api(path, opt) {
     opt = opt || {};
+    var tok = getTok();
+    if (!tok) {
+      var e = new Error('未配置 GitHub Token'); e.status = 401;
+      return Promise.reject(e);
+    }
     opt.headers = Object.assign({
-      'Authorization': 'Bearer ' + TOK,
+      'Authorization': 'Bearer ' + tok,
       'Accept': 'application/vnd.github+json'
     }, opt.headers || {});
     return fetch(API + path, opt).then(function (r) {
@@ -123,6 +136,11 @@
 
   function trigger() {
     if (busy) return;
+    if (!getTok()) {
+      var tok = (window.prompt('配置 GitHub Token 以自动更新数据（仅需一次，浏览器本地保存，全站通用）：\n\n在 https://github.com/settings/tokens 生成，需 repo + workflow 权限。', '') || '').trim();
+      if (!tok) { say('<div class="hd2">未配置 Token</div>已取消。', 'err'); return; }
+      try { localStorage.setItem('wb_gh_pat', tok); } catch (e) {}
+    }
     var last = +(localStorage.getItem('etfUpdAt') || 0);
     if (Date.now() - last < 90000) {
       say('<div class="hd2">刚刚已提交</div>一次更新正在进行，请等它跑完再点。', 'err');
