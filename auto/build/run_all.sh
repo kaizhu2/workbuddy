@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 汽车销量分析 · 一键重新抓取全部数据源
-# 由 GitHub Actions（每周日 15:30 北京时间 / workflow_dispatch）调用。
+# 由 GitHub Actions（每天 04:44 北京时间 / workflow_dispatch）调用。
 set -uo pipefail
 cd "$(dirname "$0")"
 
@@ -22,8 +22,14 @@ python3 fetch_export.py || { echo "出口抓取失败"; exit 1; }
 echo "=== [6/7] 分车型销量榜（懂车帝/乘联分会 + 盖世研究院）==="
 python3 fetch_models.py || { echo "分车型抓取失败"; exit 1; }
 
-echo "=== [7/7] 工信部减免购置税新能源车型备案目录 ==="
+echo "=== [7/9] 工信部减免购置税新能源车型备案目录 ==="
 python3 fetch_miit.py || { echo "工信部备案抓取失败"; exit 1; }
+
+echo "=== [8/9] 中汽协 CAAM 月度产销（工信部转载） ==="
+python3 fetch_caam.py || { echo "中汽协数据抓取失败"; exit 1; }
+
+echo "=== [9/9] 公安部机动车保有量 / 新注册登记 ==="
+python3 fetch_holdings.py || { echo "保有量数据抓取失败"; exit 1; }
 
 echo "=== 校验生成的数据文件 ==="
 python3 verify.py

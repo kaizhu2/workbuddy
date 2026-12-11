@@ -100,7 +100,7 @@
     api('/actions/runs/' + runId).then(function (r) {
       if (r.status === 'completed') return finish(r.conclusion === 'success', r, t0);
       say('<div class="hd2">正在更新</div>' + (r.status === 'queued' ? '排队中' : '抓取与计算中') +
-        ' · 已 ' + elapsed(t0) + '<br><span style="color:#8b949e">重新抓取品牌销量/乘联分会月度/周度/订单，通常 3–8 分钟</span>');
+        ' · 已 ' + elapsed(t0) + '<br><span style="color:#8b949e">重新抓取全部汽车数据（品牌/乘联会/中汽协/保有量/出口/车型/备案），通常 3–8 分钟</span>');
       timer = setTimeout(function () { poll(runId, t0); }, 10000);
     }).catch(function (e) {
       say('<div class="hd2">状态查询失败</div>' + e.message + '（可稍后在 Actions 页查看）', 'err');
@@ -111,7 +111,7 @@
   function findRun(t0) {
     return api('/actions/runs?per_page=20').then(function (j) {
       var runs = (j.workflow_runs || []).filter(function (r) {
-        return r.path && r.path.indexOf('etf-data-update.yml') >= 0 && r.head_branch === BRANCH;
+        return r.path && r.path.indexOf(WF) >= 0 && r.head_branch === BRANCH;
       });
       for (var i = 0; i < runs.length; i++) {
         var c = Date.parse(runs[i].created_at || runs[i].run_started_at || 0);

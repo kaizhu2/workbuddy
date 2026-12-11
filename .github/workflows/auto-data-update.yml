@@ -1,11 +1,11 @@
 name: auto-data-update
 
-# 汽车销量分析数据刷新：重新抓取品牌销量 / 乘联分会月度 / 周度 / 周订单，
-# 生成 auto/data/*.js。北京时间每周日 15:30 = UTC 07:30 周日。
+# 汽车销量分析数据刷新：重新抓取品牌销量 / 乘联分会 / 中汽协 / 保有量 / 出口 / 车型 / 备案，
+# 生成 auto/data/*.js。北京时间每天 04:44 = UTC 前一天 20:44。
 # 页面右上角「更新」按钮走同一条 workflow（workflow_dispatch）。
 on:
   schedule:
-    - cron: "30 7 * * 0"   # UTC 周日 07:30 = 北京时间周日 15:30
+    - cron: "44 20 * * *"   # UTC 20:44 = 北京时间次日 04:44
   workflow_dispatch: {}
 
 permissions:

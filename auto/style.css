@@ -467,3 +467,42 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
   .hd-r2{justify-content:flex-start}
   .hd-r2 .hdmeta{display:none}
 }
+
+/* ===== 总览 · 投资者视角文字总结 ===== */
+.ov-narr{margin-top:16px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+.ov-narr .iv-block{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px 12px}
+.ov-narr .iv-tag{display:inline-block;font-size:11px;font-weight:650;letter-spacing:.04em;
+  padding:3px 9px;border-radius:5px;background:#eef3fb;color:#2d6cdf;margin-bottom:8px}
+.ov-narr .iv-tag.hot{background:#fff1ee;color:#c8362b}
+.ov-narr .iv-tag.good{background:#eaf6ef;color:#12874a}
+.ov-narr p{margin:0;font-size:12.5px;line-height:1.75;color:#4a525c}
+.ov-narr p b{color:#151a21;font-weight:650}
+.ov-narr p b.up,.stat b.up{color:#12874a}
+.ov-narr p b.down,.stat b.down{color:#c8362b}
+
+/* ===== 总览 · 新车型发布时间表 ===== */
+.newcal{margin-top:18px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.newcal .nc-hd{padding:11px 16px;background:linear-gradient(90deg,#f5f8fd,#fff);
+  border-bottom:1px solid var(--line);font-size:13.5px;font-weight:650;color:#151a21}
+.newcal .nc-hd span{font-size:11px;font-weight:400;color:var(--ink3);margin-left:10px}
+.newcal .nc-list{max-height:520px;overflow:auto}
+.newcal .nc-row{display:grid;grid-template-columns:96px 76px minmax(180px,1.4fr) 62px minmax(220px,2fr);
+  gap:10px;align-items:center;padding:9px 16px;border-bottom:1px solid #f0f2f5;font-size:12px;line-height:1.5}
+.newcal .nc-row:last-child{border-bottom:none}
+.newcal .nc-row:hover{background:#fafbfd}
+.newcal .nc-date{font-variant-numeric:tabular-nums;color:#6b7580;font-size:11.5px}
+.newcal .nc-brand{font-weight:650;color:#2d6cdf}
+.newcal .nc-model b{color:#151a21}
+.newcal .nc-kind{color:#9aa3ad;font-size:11px;margin-left:4px}
+.newcal .nc-stage{display:inline-block;text-align:center;font-size:10.5px;padding:2px 7px;border-radius:10px;
+  background:#eef3fb;color:#2d6cdf}
+.newcal .nc-row.nc-launch .nc-stage{background:#eaf6ef;color:#12874a}
+.newcal .nc-row.nc-deliver .nc-stage{background:#fff6e8;color:#a8711a}
+.newcal .nc-note{color:#7c8590;font-size:11.5px}
+.newcal .nc-ft{padding:9px 16px;background:#fafbfc;border-top:1px solid var(--line);
+  font-size:11px;color:#9aa3ad}
+@media (max-width:860px){
+  .ov-narr{grid-template-columns:1fr}
+  .newcal .nc-row{grid-template-columns:78px 64px 1fr;gap:6px}
+  .newcal .nc-stage,.newcal .nc-note{grid-column:1/-1}
+}

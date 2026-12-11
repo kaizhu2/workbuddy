@@ -819,7 +819,174 @@
         updated: D.meta.generated_at,
         summary: summary
       };
-    }
+    },
+
+    /* -------- 乘联会数据：合并月度零售 / 周度零售 / 周度批发 -------- */
+    cpcaCombined: function(){
+      var a = ADAPTERS.autoRetail(), b = ADAPTERS.autoWeekly(), c = ADAPTERS.autoWeeklySales();
+      if(!a && !b && !c) return null;
+      var primary = a || b || c;
+      var views = [];
+      if(a) views.push({label:'① 全国乘用车零售 · 月度（乘联分会）', columns:a.columns, rows:a.rows});
+      if(b) views.push({label:'② 全国乘用车零售 · 周度（周日均）', columns:b.columns, rows:b.rows});
+      if(c) views.push({label:'③ 全市场销量 · 周度（厂商批发含出口）', columns:c.columns, rows:c.rows});
+      var summary = [a && a.summary, b && b.summary, c && c.summary].filter(Boolean)
+        .join('<span class="sep">|</span>');
+      return {
+        views: views, rows: primary.rows, columns: primary.columns,
+        count: views.reduce(function(n,v){return n+v.rows.length;},0),
+        range: primary.range, updated: primary.updated, summary: summary
+      };
+    },
+
+    /* -------- 中汽协 CAAM：月度产销 / 出口 / 新能源 -------- */
+    caamMonthly: function(){
+      var D = window.CAAM_DATA;
+      if(!D || !D.months || !D.months.length) return null;
+      var ms = D.months.slice().sort(function(x,y){return (x.y-y.y)||(x.m-y.m);});
+      var last = ms[ms.length-1];
+      function ym(d){ return d.y+'-'+('0'+d.m).slice(-2); }
+
+      /* 视图1：月度明细 */
+      var rows1 = ms.slice().reverse().map(function(d){
+        return {
+          m: ym(d), prod:d.prod, sale:d.sale, prod_yoy:d.prod_yoy, sale_yoy:d.sale_yoy,
+          mom_sale:d.mom_sale, nev_prod:d.nev_prod, nev_sale:d.nev_sale,
+          nev_sale_yoy:d.nev_sale_yoy, nev_share:d.nev_share,
+          exp:d.exp, exp_yoy:d.exp_yoy, nev_exp:d.nev_exp, domestic:d.domestic
+        };
+      });
+      var cols1 = [
+        {key:'m',        label:'月份',        align:'left', rowh:true},
+        {key:'prod',     label:'汽车产量',    unit:'万辆', digits:1},
+        {key:'sale',     label:'汽车销量',    unit:'万辆', digits:1},
+        {key:'prod_yoy', label:'产量同比',    unit:'%', type:'pct', digits:1},
+        {key:'sale_yoy', label:'销量同比',    unit:'%', type:'pct', digits:1},
+        {key:'mom_sale', label:'销量环比',    unit:'%', type:'pct', digits:1},
+        {key:'nev_prod', label:'新能源产量',  unit:'万辆', digits:1},
+        {key:'nev_sale', label:'新能源销量',  unit:'万辆', digits:1},
+        {key:'nev_sale_yoy', label:'新能源同比', unit:'%', type:'pct', digits:1},
+        {key:'nev_share',label:'新能源占比',  unit:'%', digits:1},
+        {key:'exp',      label:'整车出口',    unit:'万辆', digits:1},
+        {key:'exp_yoy',  label:'出口同比',    unit:'%', type:'pct', digits:1},
+        {key:'nev_exp',  label:'新能源出口',  unit:'万辆', digits:1},
+        {key:'domestic', label:'国内销量≈',   unit:'万辆', digits:1}
+      ];
+
+      /* 视图2：乘用车 / 商用车产销 */
+      var rows2 = ms.slice().reverse().map(function(d){
+        return {m:ym(d), pv_prod:d.pv_prod, pv_sale:d.pv_sale, pv_sale_yoy:d.pv_sale_yoy,
+                cv_prod:d.cv_prod, cv_sale:d.cv_sale, cv_sale_yoy:d.cv_sale_yoy};
+      });
+      var cols2 = [
+        {key:'m', label:'月份', align:'left', rowh:true},
+        {key:'pv_prod', label:'乘用车产量', unit:'万辆', digits:1},
+        {key:'pv_sale', label:'乘用车销量', unit:'万辆', digits:1},
+        {key:'pv_sale_yoy', label:'乘用车同比', unit:'%', type:'pct', digits:1},
+        {key:'cv_prod', label:'商用车产量', unit:'万辆', digits:1},
+        {key:'cv_sale', label:'商用车销量', unit:'万辆', digits:1},
+        {key:'cv_sale_yoy', label:'商用车同比', unit:'%', type:'pct', digits:1}
+      ];
+
+      /* 视图3：YTD 累计（官方口径） */
+      var rows3 = ms.filter(function(d){return d.ytd_sale!=null;}).slice().reverse().map(function(d){
+        return {m:ym(d), ytd_prod:d.ytd_prod, ytd_sale:d.ytd_sale,
+                ytd_prod_yoy:d.ytd_prod_yoy, ytd_sale_yoy:d.ytd_sale_yoy};
+      });
+      var cols3 = [
+        {key:'m', label:'截至月份', align:'left', rowh:true},
+        {key:'ytd_prod', label:'累计产量', unit:'万辆', digits:1},
+        {key:'ytd_sale', label:'累计销量', unit:'万辆', digits:1},
+        {key:'ytd_prod_yoy', label:'累计产量同比', unit:'%', type:'pct', digits:1},
+        {key:'ytd_sale_yoy', label:'累计销量同比', unit:'%', type:'pct', digits:1}
+      ];
+
+      var summary =
+          '覆盖 <b>'+ms.length+'</b> 个月（'+ym(ms[0])+' → '+ym(last)+'）'
+        + '<span class="sep">|</span>'+ym(last)+' 汽车产量 <b>'+fx(last.prod,1)+'</b> 万辆（'+mPct(last.prod_yoy)+'）'
+        + '<span class="sep">|</span>销量 <b>'+fx(last.sale,1)+'</b> 万辆（'+mPct(last.sale_yoy)+'）'
+        + '<span class="sep">|</span>新能源销量 <b>'+fx(last.nev_sale,1)+'</b> 万辆，占比 <b>'+fx(last.nev_share,1)+'%</b>'
+        + '<span class="sep">|</span>整车出口 <b>'+fx(last.exp,1)+'</b> 万辆（'+mPct(last.exp_yoy)+'）'
+        + (last.ytd_sale!=null ? '<span class="sep">|</span>YTD 销量 <b>'+fx(last.ytd_sale,1)+'</b> 万辆（'+mPct(last.ytd_sale_yoy)+'）' : '');
+
+      return {
+        views:[
+          {label:'① 月度产销 / 出口 / 新能源（'+ms.length+'月）', columns:cols1, rows:rows1},
+          {label:'② 乘用车 / 商用车产销', columns:cols2, rows:rows2},
+          {label:'③ YTD 累计（官方口径）', columns:cols3, rows:rows3}
+        ],
+        rows:rows1, count:rows1.length, range:ym(ms[0])+' → '+ym(last),
+        updated:D.meta.generated_at, summary:summary
+      };
+    },
+
+    /* -------- 公安部保有量 / 新注册登记 -------- */
+    holdingsStats: function(){
+      var D = window.HOLDINGS_DATA;
+      if(!D || !D.rows || !D.rows.length) return null;
+      var rs = D.rows.slice().sort(function(a,b){return a.date<b.date?1:-1;});
+      var last = rs[0];
+
+      var rows1 = rs.map(function(d){
+        return {label:d.label, motor:d.motor, car:d.car, driver:d.driver, car_driver:d.car_driver,
+                nev:d.nev, nev_share:d.nev_share, bev:d.bev};
+      });
+      var cols1 = [
+        {key:'label', label:'时点', align:'left', rowh:true},
+        {key:'motor', label:'机动车保有量', unit:'亿辆', digits:2},
+        {key:'car', label:'汽车保有量', unit:'亿辆', digits:2},
+        {key:'driver', label:'机动车驾驶人', unit:'亿人', digits:2},
+        {key:'car_driver', label:'汽车驾驶人', unit:'亿人', digits:2},
+        {key:'nev', label:'新能源保有量', unit:'万辆', digits:1},
+        {key:'nev_share', label:'新能源占汽车', unit:'%', digits:2},
+        {key:'bev', label:'纯电保有量', unit:'万辆', digits:1}
+      ];
+      var rows2 = rs.map(function(d){
+        return {label:d.label, reg_motor:d.reg_motor, reg_car:d.reg_car,
+                reg_nev:d.reg_nev, reg_nev_share:d.reg_nev_share};
+      });
+      var cols2 = [
+        {key:'label', label:'期间', align:'left', rowh:true},
+        {key:'reg_motor', label:'新注册机动车', unit:'万辆', digits:1},
+        {key:'reg_car', label:'新注册汽车', unit:'万辆', digits:1},
+        {key:'reg_nev', label:'新注册新能源', unit:'万辆', digits:1},
+        {key:'reg_nev_share', label:'新能源占新注册汽车', unit:'%', digits:2}
+      ];
+
+      var summary =
+          '最新 <b>'+last.label+'</b>：机动车 <b>'+fx(last.motor,2)+'</b> 亿辆，汽车 <b>'+fx(last.car,2)+'</b> 亿辆'
+        + '<span class="sep">|</span>新能源 <b>'+fx(last.nev,0)+'</b> 万辆，占汽车 <b>'+fx(last.nev_share,2)+'%</b>'
+        + '<span class="sep">|</span>机动车驾驶人 <b>'+fx(last.driver,2)+'</b> 亿人'
+        + (last.reg_nev!=null ? '<span class="sep">|</span>期间新注册新能源 <b>'+fx(last.reg_nev,1)+'</b> 万辆' : '')
+        + '<span class="sep">|</span>覆盖 <b>'+rs.length+'</b> 期（'+rs[rs.length-1].label+' → '+last.label+'）';
+
+      return {
+        views:[
+          {label:'① 保有量与驾驶人（时点存量）', columns:cols1, rows:rows1},
+          {label:'② 新注册登记（期间流量）', columns:cols2, rows:rows2}
+        ],
+        rows:rows1, count:rows1.length, range:rs[rs.length-1].label+' → '+last.label,
+        updated:D.meta.generated_at, summary:summary
+      };
+    },
+
+    /* -------- 其他数据：分车型销量榜 + 品牌周订单 -------- */
+    otherCombined: function(){
+      var w = ADAPTERS.weeklyOrders(), m = ADAPTERS.modelSales();
+      if(!w && !m) return null;
+      var primary = w || m, views = [];
+      if(w) views.push({label:'① 品牌周订单（第三方调研，非交付）', columns:w.columns, rows:w.rows});
+      if(m && m.views){
+        m.views.forEach(function(v,i){ views.push({label:'② '+(i+1)+'. '+v.label, columns:v.columns, rows:v.rows}); });
+      }
+      return {
+        views: views, rows:primary.rows, columns:primary.columns,
+        count: views.reduce(function(n,v){return n+v.rows.length;},0),
+        range: (w?w.range:'') + (m?' · '+m.range:''),
+        updated: primary.updated,
+        summary: (w&&w.summary?w.summary:'') + '<span class="sep">|</span>' + (m&&m.summary?m.summary:'')
+      };
+    },
 
   };
 
@@ -2777,6 +2944,342 @@
         + ecCard('miit-trend', '备案车型批次趋势', bs.length + ' 批 · ' + bs[0].date + ' → ' + last.date, note1, lg1, 320)
         + ecCard('miit-range', '最新批次续驶里程分布', '第'+last.batch+'批 · 款', note2)
         + '</div>';
+    },
+
+    /* -------- 乘联会数据：三页图表合并 -------- */
+    'cpca': function(){
+      return (CHARTS['auto-retail'] ? CHARTS['auto-retail']() : '')
+           + (CHARTS['auto-weekly'] ? CHARTS['auto-weekly']() : '')
+           + (CHARTS['auto-weekly-sales'] ? CHARTS['auto-weekly-sales']() : '');
+    },
+
+    /* -------- 其他数据：分车型 + 品牌周订单图表合并 -------- */
+    'other': function(){
+      return (CHARTS['weekly-orders'] ? CHARTS['weekly-orders']() : '')
+           + (CHARTS['models'] ? CHARTS['models']() : '');
+    },
+
+    /* -------- 中汽协 CAAM：产销 / 新能源 / 出口 -------- */
+    'caam': function(){
+      var D = window.CAAM_DATA;
+      if(!D || !D.months || !D.months.length) return '';
+      var ms = D.months.slice().sort(function(a,b){return (a.y-b.y)||(a.m-b.m);}).slice(-18);
+      var last = ms[ms.length-1];
+      function label(d){ return (d.y%100)+'/'+('0'+d.m).slice(-2); }
+
+      EC.reg('caam-prod-sale', function(){
+        return {
+          animationDuration:600,
+          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          tooltip:EC.tipAxis(function(ps){
+            var i=ps[0].dataIndex, d=ms[i];
+            return '<b>'+d.y+'-'+('0'+d.m).slice(-2)+'</b>'
+              +'<br>产量 <b>'+fx(d.prod,1)+'</b> 万辆（'+mPct(d.prod_yoy)+'）'
+              +'<br>销量 <b>'+fx(d.sale,1)+'</b> 万辆（'+mPct(d.sale_yoy)+'）'
+              +(d.mom_sale!=null?'<br>销量环比 '+mPct(d.mom_sale):'');
+          }),
+          legend:EC.legend(['产量','销量','销量同比'],0),
+          xAxis:EC.ax({type:'category',data:ms.map(label),boundaryGap:false}),
+          yAxis:[EC.ax({type:'value',name:'万辆'}),EC.ax({type:'value',name:'同比%',splitLine:{show:false},axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}})],
+          series:[
+            {name:'产量',type:'line',smooth:true,symbol:'circle',symbolSize:4,data:ms.map(function(d){return fxNum(d.prod,1);}),lineStyle:{width:2,color:'#2d6cdf'},itemStyle:{color:'#2d6cdf'}},
+            {name:'销量',type:'line',smooth:true,symbol:'circle',symbolSize:4,data:ms.map(function(d){return fxNum(d.sale,1);}),lineStyle:{width:2,color:'#12874a'},itemStyle:{color:'#12874a'}},
+            {name:'销量同比',type:'bar',yAxisIndex:1,barWidth:'40%',data:ms.map(function(d){return {value:fxNum(d.sale_yoy,1),itemStyle:{color:d.sale_yoy>=0?'rgba(18,135,74,.35)':'rgba(200,54,43,.35)'}};})}
+          ]
+        };
+      }, [['月份','产量(万辆)','销量(万辆)','销量同比%']].concat(ms.map(function(d){
+        return [d.y+'-'+('0'+d.m).slice(-2),fx(d.prod,1),fx(d.sale,1),d.sale_yoy==null?'':fx(d.sale_yoy,1)];
+      })), 'caam-prod-sale.csv');
+
+      EC.reg('caam-nev', function(){
+        return {
+          animationDuration:600,
+          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          tooltip:EC.tipAxis(function(ps){
+            var i=ps[0].dataIndex,d=ms[i];
+            return '<b>'+d.y+'-'+('0'+d.m).slice(-2)+'</b>'
+              +'<br>新能源产量 <b>'+fx(d.nev_prod,1)+'</b> 万辆'
+              +'<br>新能源销量 <b>'+fx(d.nev_sale,1)+'</b> 万辆（'+mPct(d.nev_sale_yoy)+'）'
+              +'<br>占新车销量 <b>'+fx(d.nev_share,1)+'%</b>';
+          }),
+          legend:EC.legend(['新能源产量','新能源销量','渗透率'],0),
+          xAxis:EC.ax({type:'category',data:ms.map(label),boundaryGap:false}),
+          yAxis:[EC.ax({type:'value',name:'万辆'}),EC.ax({type:'value',name:'%',min:0,max:80,splitLine:{show:false},axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}})],
+          series:[
+            {name:'新能源产量',type:'bar',barWidth:'38%',data:ms.map(function(d){return fxNum(d.nev_prod,1);}),itemStyle:{color:'#7d8b9c'}},
+            {name:'新能源销量',type:'bar',barWidth:'38%',data:ms.map(function(d){return fxNum(d.nev_sale,1);}),itemStyle:{color:'#2d6cdf'}},
+            {name:'渗透率',type:'line',yAxisIndex:1,smooth:true,symbol:'none',data:ms.map(function(d){return fxNum(d.nev_share,1);}),lineStyle:{width:2,color:'#12874a'}}
+          ]
+        };
+      }, [['月份','新能源产量(万辆)','新能源销量(万辆)','渗透率%']].concat(ms.map(function(d){
+        return [d.y+'-'+('0'+d.m).slice(-2),fx(d.nev_prod,1),fx(d.nev_sale,1),fx(d.nev_share,1)];
+      })), 'caam-nev.csv');
+
+      EC.reg('caam-exp', function(){
+        return {
+          animationDuration:600,
+          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          tooltip:EC.tipAxis(function(ps){
+            var i=ps[0].dataIndex,d=ms[i];
+            return '<b>'+d.y+'-'+('0'+d.m).slice(-2)+'</b>'
+              +'<br>整车出口 <b>'+fx(d.exp,1)+'</b> 万辆（'+mPct(d.exp_yoy)+'）'
+              +'<br>新能源出口 <b>'+fx(d.nev_exp,1)+'</b> 万辆'
+              +'<br>国内销量≈ <b>'+fx(d.domestic,1)+'</b> 万辆';
+          }),
+          legend:EC.legend(['整车出口','新能源出口','出口同比'],0),
+          xAxis:EC.ax({type:'category',data:ms.map(label),boundaryGap:false}),
+          yAxis:[EC.ax({type:'value',name:'万辆'}),EC.ax({type:'value',name:'同比%',splitLine:{show:false},axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}})],
+          series:[
+            {name:'整车出口',type:'bar',barWidth:'38%',data:ms.map(function(d){return fxNum(d.exp,1);}),itemStyle:{color:'#c9902b'}},
+            {name:'新能源出口',type:'bar',barWidth:'38%',data:ms.map(function(d){return fxNum(d.nev_exp,1);}),itemStyle:{color:'#2d6cdf'}},
+            {name:'出口同比',type:'line',yAxisIndex:1,smooth:true,symbol:'circle',symbolSize:4,data:ms.map(function(d){return fxNum(d.exp_yoy,1);}),lineStyle:{width:2,color:'#12874a'}}
+          ]
+        };
+      }, [['月份','整车出口(万辆)','新能源出口(万辆)','出口同比%']].concat(ms.map(function(d){
+        return [d.y+'-'+('0'+d.m).slice(-2),fx(d.exp,1),fx(d.nev_exp,1),d.exp_yoy==null?'':fx(d.exp_yoy,1)];
+      })), 'caam-exp.csv');
+
+      return '<div class="charts">'
+        + ecCard('caam-prod-sale','汽车产量 / 销量与同比','近 '+ms.length+' 月 · 厂商批发口径（含出口）',
+            '产量为厂商生产口径，销量为厂商批发口径（含出口与渠道库存），不等于终端上险零售。同比涨绿跌红。悬停查看当月环比。')
+        + ecCard('caam-nev','新能源汽车产销与渗透率','近 '+ms.length+' 月 · 万辆 / 占新车销量比',
+            '新能源含纯电、插混（含增程）与燃料电池。渗透率 = 新能源销量 ÷ 汽车总销量。')
+        + ecCard('caam-exp','汽车出口与新能源出口','近 '+ms.length+' 月 · 整车出口口径',
+            '出口为整车出口（不含 CKD 散件），与乘联分会「乘用车出口（含整车与 CKD）」口径不同。国内销量≈销量−出口，未剔除渠道库存。')
+        + '</div>';
+    },
+
+    /* -------- 公安部保有量 -------- */
+    'holdings': function(){
+      var D = window.HOLDINGS_DATA;
+      if(!D || !D.rows || !D.rows.length) return '';
+      var rs = D.rows.slice().sort(function(a,b){return a.date<b.date?-1:1;});
+      var last = rs[rs.length-1];
+
+      EC.reg('hold-stock', function(){
+        return {
+          animationDuration:600,
+          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          tooltip:EC.tipAxis(function(ps){
+            var i=ps[0].dataIndex,d=rs[i];
+            return '<b>'+d.label+'</b>'
+              +'<br>机动车 <b>'+fx(d.motor,2)+'</b> 亿辆'
+              +'<br>汽车 <b>'+fx(d.car,2)+'</b> 亿辆'
+              +(d.nev!=null?'<br>新能源 <b>'+fx(d.nev,0)+'</b> 万辆（占汽车 '+fx(d.nev_share,2)+'%）':'');
+          }),
+          legend:EC.legend(['机动车保有量','汽车保有量','新能源保有量'],0),
+          xAxis:EC.ax({type:'category',data:rs.map(function(d){return d.label;})}),
+          yAxis:[EC.ax({type:'value',name:'亿辆'}),EC.ax({type:'value',name:'新能源/万辆',splitLine:{show:false},axisLabel:{color:'#9aa3ad',fontSize:10}})],
+          series:[
+            {name:'机动车保有量',type:'line',smooth:true,symbol:'circle',symbolSize:6,data:rs.map(function(d){return fxNum(d.motor,2);}),lineStyle:{width:2,color:'#2d6cdf'},itemStyle:{color:'#2d6cdf'}},
+            {name:'汽车保有量',type:'line',smooth:true,symbol:'circle',symbolSize:6,data:rs.map(function(d){return fxNum(d.car,2);}),lineStyle:{width:2,color:'#12874a'},itemStyle:{color:'#12874a'}},
+            {name:'新能源保有量',type:'bar',yAxisIndex:1,barWidth:'42%',data:rs.map(function(d){return fxNum(d.nev,0);}),itemStyle:{color:'#c9902b'}}
+          ]
+        };
+      }, [['时点','机动车(亿辆)','汽车(亿辆)','新能源(万辆)','新能源占比%']].concat(rs.map(function(d){
+        return [d.label,fx(d.motor,2),fx(d.car,2),d.nev==null?'':fx(d.nev,0),d.nev_share==null?'':fx(d.nev_share,2)];
+      })), 'holdings-stock.csv');
+
+      EC.reg('hold-reg', function(){
+        return {
+          animationDuration:600,
+          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          tooltip:EC.tipAxis(function(ps){
+            var i=ps[0].dataIndex,d=rs[i];
+            return '<b>'+d.label+'</b>'
+              +(d.reg_motor!=null?'<br>新注册机动车 <b>'+fx(d.reg_motor,0)+'</b> 万辆':'')
+              +(d.reg_car!=null?'<br>新注册汽车 <b>'+fx(d.reg_car,0)+'</b> 万辆':'')
+              +(d.reg_nev!=null?'<br>新注册新能源 <b>'+fx(d.reg_nev,1)+'</b> 万辆（占 '+fx(d.reg_nev_share,2)+'%）':'');
+          }),
+          legend:EC.legend(['新注册机动车','新注册汽车','新注册新能源','新能源占比'],0),
+          xAxis:EC.ax({type:'category',data:rs.map(function(d){return d.label;})}),
+          yAxis:[EC.ax({type:'value',name:'万辆'}),EC.ax({type:'value',name:'占比%',splitLine:{show:false},axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}})],
+          series:[
+            {name:'新注册机动车',type:'bar',barWidth:'26%',data:rs.map(function(d){return fxNum(d.reg_motor,0);}),itemStyle:{color:'#7d8b9c'}},
+            {name:'新注册汽车',type:'bar',barWidth:'26%',data:rs.map(function(d){return fxNum(d.reg_car,0);}),itemStyle:{color:'#2d6cdf'}},
+            {name:'新注册新能源',type:'bar',barWidth:'26%',data:rs.map(function(d){return fxNum(d.reg_nev,1);}),itemStyle:{color:'#12874a'}},
+            {name:'新能源占比',type:'line',yAxisIndex:1,smooth:true,symbol:'circle',symbolSize:5,data:rs.map(function(d){return fxNum(d.reg_nev_share,2);}),lineStyle:{width:2,color:'#c9902b'}}
+          ]
+        };
+      }, [['期间','新注册机动车(万辆)','新注册汽车(万辆)','新注册新能源(万辆)','新能源占比%']].concat(rs.map(function(d){
+        return [d.label,d.reg_motor==null?'':fx(d.reg_motor,0),d.reg_car==null?'':fx(d.reg_car,0),d.reg_nev==null?'':fx(d.reg_nev,1),d.reg_nev_share==null?'':fx(d.reg_nev_share,2)];
+      })), 'holdings-reg.csv');
+
+      var note1 = '机动车/汽车保有量为时点存量，新能源汽车保有量为其中细分（右轴）。公安部并非每月发布，空白即官方未披露，不做插值。';
+      var note2 = '新注册登记为期间流量（车管所上牌口径），与厂商批发/终端零售不同。新能源占比 = 新注册新能源 ÷ 新注册汽车。部分季度只披露保有量，注册明细留空。';
+      return '<div class="charts">'
+        + ecCard('hold-stock','机动车 / 汽车 / 新能源保有量',rs.length+' 期 · '+rs[0].label+' → '+last.label,note1,'',340)
+        + ecCard('hold-reg','新注册登记量与新能源占比',rs.length+' 期 · 车管所上牌口径',note2,'',340)
+        + '</div>';
+    },
+
+    /* -------- 总览（投资者视角）：一周趋势 / 一月趋势 / 关注清单 / 新车日历 -------- */
+    'overview': function(){
+      var B = window.BRAND_DATA, W = window.WEEKLY_ORDERS, A = window.AUTO_WEEKLY,
+          R = window.AUTO_DATA, C = window.CAAM_DATA, M = window.MODEL_DATA,
+          N = window.NEW_MODELS_DATA;
+      if(!B || !B.brands) return '';
+
+      /* ===== 一周趋势：乘联分会周日均零售 + 第三方周订单合计 ===== */
+      var aw = (A && A.weeks) ? A.weeks.slice(-8) : [];
+      var ow = (W && W.weeks) ? W.weeks.slice(-8) : [];
+      var wLabels = [], wRet = [], wRetYoy = [], wOrd = [], wOrdMom = [];
+      aw.forEach(function(x){
+        wLabels.push(x.s.slice(5).replace('-','/'));
+        wRet.push(fxNum(x.perday,2)); wRetYoy.push(fxNum(x.yoy,1));
+      });
+      var ordMap = {};
+      ow.forEach(function(x){ ordMap[x.w] = x.items.reduce(function(a,b){return a+b.v;},0)/10000; });
+      /* 对齐：按最近 8 周序号（订单周号） */
+      var lastW = ow.length ? ow[ow.length-1].w : 0;
+      for(var i=0;i<8;i++){
+        var wk = lastW - 7 + i;
+        wOrd.push(ordMap[wk]!=null?fxNum(ordMap[wk],2):null);
+        if(i>0 && wOrd[i]!=null && wOrd[i-1]!=null) wOrdMom.push(fxNum((wOrd[i]/wOrd[i-1]-1)*100,1));
+        else wOrdMom.push(null);
+      }
+      var noteWeek = '左轴：乘联分会全国乘用车周日均零售（万辆/日，官方累计快照还原）；右轴：第三方周新增订单合计（万辆，大定+小定，非交付）。'
+                   + '两套口径不可直接相加，只看趋势与拐点。订单受新车上市/权益活动脉冲影响，单周暴涨不宜线性外推。';
+
+      EC.reg('ov-week', function(){
+        return {
+          animationDuration:600,
+          grid:{left:14,right:18,top:38,bottom:24,containLabel:true},
+          tooltip:EC.tipAxis(function(ps){
+            var i=ps[0].dataIndex,s='<b>近 8 周 · 第'+(lastW-7+i)+'周前后</b>';
+            ps.forEach(function(p){ if(p.value!=null) s+='<br>'+p.marker+p.seriesName+' <b>'+fx(p.value,2)+'</b>'+(p.seriesName.indexOf('同比')>=0||p.seriesName.indexOf('环比')>=0?'%':''); });
+            return s;
+          }),
+          legend:EC.legend(['周日均零售','零售同比','周订单合计'],0),
+          xAxis:EC.ax({type:'category',data:wLabels.length?wLabels:ow.map(function(x){return 'W'+x.w;}),boundaryGap:false}),
+          yAxis:[EC.ax({type:'value',name:'万辆/日'}),EC.ax({type:'value',name:'订单(万辆)/同比%',splitLine:{show:false},axisLabel:{color:'#9aa3ad',fontSize:10}})],
+          series:[
+            {name:'周日均零售',type:'line',smooth:true,symbol:'circle',symbolSize:5,data:wRet,lineStyle:{width:2.4,color:'#2d6cdf'},itemStyle:{color:'#2d6cdf'},areaStyle:{color:'rgba(45,108,223,.08)'}},
+            {name:'零售同比',type:'bar',yAxisIndex:1,barWidth:'32%',data:wRetYoy,itemStyle:{color:function(p){return p.value>=0?'rgba(18,135,74,.4)':'rgba(200,54,43,.4)';}}},
+            {name:'周订单合计',type:'line',yAxisIndex:1,smooth:true,symbol:'circle',symbolSize:5,data:wOrd,lineStyle:{width:2,color:'#c9902b',type:'dashed'},itemStyle:{color:'#c9902b'}}
+          ]
+        };
+      }, [['周','周日均零售(万辆)','零售同比%','周订单合计(万辆)']].concat(wLabels.map(function(l,i){
+        return [l,wRet[i]==null?'':fx(wRet[i],2),wRetYoy[i]==null?'':fx(wRetYoy[i],1),wOrd[i]==null?'':fx(wOrd[i],2)];
+      })), 'overview-week.csv');
+
+      /* ===== 一月趋势：品牌批发同比 + 乘联会零售 + 中汽协产销 ===== */
+      var months = B.meta.months, nm=months.length, lastM=months[nm-1];
+      var brands = B.brands.slice().map(function(b){return {name:b.name,yoy:b.yoy[nm-1],mom:b.mom[nm-1],sale:b.monthly[nm-1]/10000};})
+        .filter(function(b){return b.yoy!=null;}).sort(function(a,b){return b.yoy-a.yoy;});
+      var retail = (R && R.months) ? R.months.slice(-6) : [];
+      var caam = (C && C.months) ? C.months.slice().sort(function(a,b){return (a.y-b.y)||(a.m-b.m);}).slice(-6) : [];
+
+      EC.reg('ov-month', function(){
+        return {
+          animationDuration:600,
+          grid:{left:14,right:16,top:38,bottom:24,containLabel:true},
+          tooltip:EC.tipAxis(function(ps){
+            var i=ps[0].dataIndex,s='<b>近 6 月 · 大盘走势</b>';
+            ps.forEach(function(p){if(p.value!=null)s+='<br>'+p.marker+p.seriesName+' <b>'+fx(p.value,1)+'</b> 万辆';});
+            return s;
+          }),
+          legend:EC.legend(['乘联会零售','中汽协销量','中汽协产量'],0),
+          xAxis:EC.ax({type:'category',data:retail.map(function(d){return d.m+'月';}),boundaryGap:false}),
+          yAxis:EC.ax({type:'value',name:'万辆'}),
+          series:[
+            {name:'乘联会零售',type:'line',smooth:true,symbol:'circle',symbolSize:5,data:retail.map(function(d){return fxNum(d.total,1);}),lineStyle:{width:2.4,color:'#2d6cdf'},itemStyle:{color:'#2d6cdf'}},
+            {name:'中汽协销量',type:'line',smooth:true,symbol:'circle',symbolSize:5,data:caam.map(function(d){return fxNum(d.sale,1);}),lineStyle:{width:2,color:'#12874a'},itemStyle:{color:'#12874a'}},
+            {name:'中汽协产量',type:'line',smooth:true,symbol:'circle',symbolSize:5,data:caam.map(function(d){return fxNum(d.prod,1);}),lineStyle:{width:2,color:'#7d8b9c',type:'dashed'},itemStyle:{color:'#7d8b9c'}}
+          ]
+        };
+      }, [['月份','乘联会零售(万辆)','中汽协销量(万辆)','中汽协产量(万辆)']].concat(retail.map(function(d,i){
+        return [d.m+'月',fx(d.total,1),caam[i]?fx(caam[i].sale,1):'',caam[i]?fx(caam[i].prod,1):''];
+      })), 'overview-month.csv');
+
+      EC.reg('ov-brand-yoy', function(){
+        var names=brands.map(function(b){return b.name;}).reverse();
+        return {
+          animationDuration:600,
+          grid:{left:12,right:70,top:16,bottom:22,containLabel:true},
+          tooltip:EC.tipItem(function(p){
+            var b=brands[brands.length-1-p.dataIndex];
+            return '<b>'+b.name+'</b>（'+lastM+'月）<br>单月同比 <span style="color:'+(b.yoy>=0?MC.up:MC.down)+'">'+mPct(b.yoy)+'</span>'
+              +(b.mom!=null?'<br>环比 '+mPct(b.mom):'')+'<br>当月批发 '+fx(b.sale,2)+' 万辆';
+          }),
+          xAxis:EC.ax({type:'value',axisLabel:{formatter:'{value}%',color:'#9aa3ad',fontSize:10}}),
+          yAxis:EC.ax({type:'category',data:names,splitLine:{show:false},axisLabel:{color:'#3d4750',fontSize:10.5}}),
+          series:[{type:'bar',barWidth:'55%',data:brands.map(function(b){return {value:fxNum(b.yoy,1),itemStyle:{color:b.yoy>=0?MC.up:MC.down,borderRadius:b.yoy>=0?[0,4,4,0]:[4,0,0,4]}};})}],
+          markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:'#c4ccd6',type:'dashed'},data:[{xAxis:0}]}
+        };
+      }, [['品牌',lastM+'月同比%','环比%','当月批发(万辆)']].concat(brands.map(function(b){
+        return [b.name,fx(b.yoy,1),b.mom==null?'':fx(b.mom,1),fx(b.sale,2)];
+      })), 'overview-brand-yoy.csv');
+
+      /* ===== 文字总结（投资者视角） ===== */
+      function pct(n){ return (n>0?'+':'')+(Math.round(n*10)/10).toFixed(1)+'%'; }
+      var lastRetail = retail.length?retail[retail.length-1]:null;
+      var lastCaam = caam.length?caam[caam.length-1]:null;
+      var lastAw = (A&&A.weeks&&A.weeks.length)?A.weeks[A.weeks.length-1]:null;
+      var lastOrd = ow.length?ow[ow.length-1]:null;
+      var prevOrd = ow.length>1?ow[ow.length-2]:null;
+      var ordTot = lastOrd?lastOrd.items.reduce(function(a,b){return a+b.v;},0):null;
+      var ordMom = (ordTot&&prevOrd)?(ordTot/(prevOrd.items.reduce(function(a,b){return a+b.v;},0))-1)*100:null;
+      var nevShare = lastCaam&&lastCaam.nev_share?lastCaam.nev_share:null;
+
+      var topBrands = brands.slice(0,3).map(function(b){return '<b>'+b.name+'</b> '+pct(b.yoy);}).join('、');
+      var bottomBrands = brands.slice(-3).reverse().map(function(b){return '<b>'+b.name+'</b> '+pct(b.yoy);}).join('、');
+      var topModels = (M&&M.months&&M.months.length)?(function(){
+        var mm=M.months.slice().sort(function(a,b){return (a.y-b.y)||(a.m-b.m);}).pop();
+        return mm.rows.slice(0,3).map(function(r){return r.model+'（'+fx(r.v,0)+'辆）';}).join('、');
+      })():'—';
+      var wLead = lastOrd?lastOrd.items.slice().sort(function(a,b){return b.v-a.v;}).slice(0,3).map(function(it){return it.n+' '+fx(it.v/10000,2)+'万辆';}).join('、'):'—';
+
+      var narrative =
+        '<div class="ov-narr investor">'
+        + '<div class="iv-block"><span class="iv-tag hot">一周趋势 · 周度拐点</span>'
+        + '<p>最新周（'+(lastAw?(lastAw.s+'~'+lastAw.e):'—')+'）乘联分会周日均零售 <b>'+fx(lastAw?lastAw.perday:0,2)+'</b> 万辆/日'
+        + (lastAw&&lastAw.yoy!=null?'，同比 <b class="'+(lastAw.yoy>=0?'up':'down')+'">'+pct(lastAw.yoy)+'</b>':'')
+        + '；第三方周订单合计 <b>'+fx(ordTot?ordTot/10000:0,2)+'</b> 万辆'
+        + (ordMom!=null?'，环比 <b class="'+(ordMom>=0?'up':'down')+'">'+pct(ordMom)+'</b>':'')
+        + '。订单端领先品牌：'+wLead+'。订单是先行指标（大定/小定），可观察需求热度与新车脉冲，但不能等同交付。</p></div>'
+        + '<div class="iv-block"><span class="iv-tag">一月趋势 · 大盘与结构</span>'
+        + '<p>'+(lastM)+' 月乘联分会零售 <b>'+fx(lastRetail?lastRetail.total:0,1)+'</b> 万辆'
+        + (lastRetail&&lastRetail.yoy!=null?'（同比 '+pct(lastRetail.yoy)+'）':'')
+        + '；中汽协汽车销量 <b>'+fx(lastCaam?lastCaam.sale:0,1)+'</b> 万辆'
+        + (lastCaam&&lastCaam.sale_yoy!=null?'（同比 '+pct(lastCaam.sale_yoy)+'）':'')
+        + (nevShare!=null?'，新能源占新车销量 <b>'+fx(nevShare,1)+'%</b>':'')
+        + '。零售（上险）与批发（含出口）口径不同，差额主要来自出口与渠道库存；两者同向变化时可确认需求趋势，背离时需警惕渠道压库或出口拉动。</p></div>'
+        + '<div class="iv-block"><span class="iv-tag good">重点关注 · 品牌</span>'
+        + '<p>单月同比领先：'+topBrands+'；同比降幅最大：'+bottomBrands+'。'
+        + '品牌分化背后是新能源转型节奏与出口贡献：关注同比领先且周订单同步走强的品牌，其增长可持续性更高；同比下滑但出口高增的品牌，国内需求可能被低估。</p></div>'
+        + '<div class="iv-block"><span class="iv-tag">重点关注 · 车型</span>'
+        + '<p>最新月零售榜头部车型：'+topModels+'。爆款车型对单一品牌销量弹性大，需跟踪改款/上新与竞品分流；'
+        + '特斯拉 Model Y 等车型单月波动常含出口切换因素，不宜单月外推。</p></div>'
+        + '</div>';
+
+      /* ===== 新车型发布时间表 ===== */
+      var calHtml = '';
+      if(N && N.items && N.items.length){
+        var items = N.items.slice().sort(function(a,b){
+          function k(s){ var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if(m) return +m[1]*10000+ +m[2]*100+ +m[3];
+            var q=/^(\d{4})-Q(\d)$/.exec(s); if(q) return +q[1]*10000+ +q[2]*100+50;
+            var mm=/^(\d{4})-(\d{2})$/.exec(s); if(mm) return +mm[1]*10000+ +mm[2]*100+20; return 0; }
+          return k(a.date)-k(b.date);
+        });
+        calHtml = '<div class="newcal"><div class="nc-hd">未来新车型发布 / 上市时间表 <span>主流品牌 · 具体时间</span></div>'
+          + '<div class="nc-list">' + items.map(function(it){
+              var cls = it.stage==='上市'?'nc-launch':(it.stage==='交付'?'nc-deliver':'');
+              return '<div class="nc-row '+cls+'"><div class="nc-date">'+it.date+'</div>'
+                + '<div class="nc-brand">'+it.brand+'</div>'
+                + '<div class="nc-model"><b>'+it.model+'</b> <span class="nc-kind">'+it.kind+'</span></div>'
+                + '<div class="nc-stage">'+it.stage+'</div>'
+                + '<div class="nc-note">'+(it.price&&it.price!=='—'?it.price+' · ':'')+it.note+'</div></div>';
+            }).join('') + '</div>'
+          + '<div class="nc-ft">来源：厂商官宣 / 工信部备案 / 公开报道，人工维护；上市时间可能调整，请以厂商最新公告为准。</div></div>';
+      }
+
+      return '<div class="charts">'
+        + ecCard('ov-week','过去一周 · 零售与订单趋势','近 8 周 · 周日均零售 vs 第三方周订单',noteWeek,'',340)
+        + ecCard('ov-brand-yoy','过去一月 · 品牌批发同比',lastM+' 月 vs 上年同月 · 涨绿跌红','厂商官方口径（含出口），按单月同比排序；悬停看环比与当月销量。', '',360)
+        + ecCard('ov-month','过去一月 · 大盘走势','近 6 月 · 乘联会零售 / 中汽协产销','乘联会零售为终端上险口径，中汽协产销为厂商批发口径；两者不可直接相加，看方向与背离。','',340)
+        + '</div>'
+        + narrative + calHtml;
     }
 
   };
@@ -2874,7 +3377,7 @@
       + '<details><summary>口径与数据边界</summary>'
       +   '<p><b>口径：</b>' + item.note + '</p>'
       +   '<p><b>边界：</b>' + item.limit + '</p>'
-      +   '<p><b>更新：</b>每周日 15:30（北京时间）由 GitHub Actions 自动重新抓取并同步；也可点右上角「更新」立即触发。最后生成于 ' + data.updated + '。</p>'
+      +   '<p><b>更新：</b>每天 04:44（北京时间）由 GitHub Actions 自动重新抓取并同步；也可点右上角「更新」立即触发。最后生成于 ' + data.updated + '。</p>'
       + '</details>';
 
     var mtabs = view.querySelectorAll('.mtab');
@@ -3134,13 +3637,10 @@
   }
 
   /* ---------- 页头数据时刻 + 下次更新预计时间 ---------- */
-  function nextSunday1530(now){
+  function nextDaily0444(now){
     var d = new Date(now.getTime());
-    var day = d.getDay(); // 0=Sun
-    var delta = (7 - day) % 7; // 距下一个周日的天数（今天周日且已过则 +7）
-    d.setDate(d.getDate() + delta);
-    d.setHours(15, 30, 0, 0);
-    if(d.getTime() <= now.getTime()) d.setDate(d.getDate() + 7);
+    d.setHours(4, 44, 0, 0);
+    if(d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
     function p(n){ return (n<10?'0':'')+n; }
     return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
   }
@@ -3149,8 +3649,8 @@
     var el = document.getElementById('hdmeta');
     if(!el) return;
     var latest = updated || '—';
-    var next = nextSunday1530(new Date());
-    el.innerHTML = '最新数据 <b>' + latest + '</b> · 预计下次更新 <b>' + next + '</b>（北京时间，每周日 15:30）';
+    var next = nextDaily0444(new Date());
+    el.innerHTML = '最新数据 <b>' + latest + '</b> · 预计下次更新 <b>' + next + '</b>（北京时间，每天 04:44）';
   }
 
   function findItem(id){

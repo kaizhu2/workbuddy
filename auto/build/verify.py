@@ -75,5 +75,18 @@ else:
     tot = sum(len(b.get("models", [])) for b in bs)
     print("✓ 工信部备案 %d 批, 累计 %d 款 (至第 %d 批)" % (len(bs), tot, bs[-1]["batch"]))
 
+cd = load_js("caam_data.js", "CAAM_DATA")
+if not cd or len(cd.get("months", [])) < 12:
+    print("✗ 中汽协数据不足 12 个月"); ok = False
+else:
+    ms = cd["months"]
+    print("✓ 中汽协 %d 个月 (至 %d-%02d)" % (len(ms), ms[-1]["y"], ms[-1]["m"]))
+
+hd = load_js("holdings_data.js", "HOLDINGS_DATA")
+if not hd or len(hd.get("rows", [])) < 4:
+    print("✗ 保有量数据不足 4 期"); ok = False
+else:
+    print("✓ 保有量 %d 期 (至 %s)" % (len(hd["rows"]), hd["rows"][0]["date"]))
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)
