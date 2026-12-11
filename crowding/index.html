@@ -1244,9 +1244,11 @@ function renderIndCharts(){
     tableData=allSecNames().filter(s=>ss[s]).map(s=>({name:s,stat:ss[s],level:1,inds:ss[s].inds,n:UNIV?Object.keys(UNIV).filter(c=>(UNIV[c][2]||"其他")===s).length:ss[s].n}));
     tableData.sort((a,b)=>b.stat.p-a.stat.p);
   } else {
-    chartData=[...selInd].filter(i=>IND_STATS[i]).map(ind=>({name:ind,series:smooth(IND_R[ind],smoothN),
-      pcts:pctRankSeries(IND_R[ind]),p:IND_STATS[ind].p,cur:IND_STATS[ind].cur,
-      avg:IND_STATS[ind].avg,d20:IND_STATS[ind].d20,n:IND_STATS[ind].n,sec:IND_STATS[ind].sec}));
+    chartData=[...selInd].filter(i=>IND_STATS[i]).map(ind=>{
+      const s=smooth(IND_R[ind],smoothN);   // 占比与分位同口径：均基于平滑后序列计算
+      return {name:ind,series:s,pcts:pctRankSeries(s),p:IND_STATS[ind].p,cur:IND_STATS[ind].cur,
+        avg:IND_STATS[ind].avg,d20:IND_STATS[ind].d20,n:IND_STATS[ind].n,sec:IND_STATS[ind].sec};
+    });
     tableData=[...IND_NAMES].sort((a,b)=>IND_STATS[b].p-IND_STATS[a].p).map(ind=>({name:ind,stat:IND_STATS_RAW[ind],level:2}));
   }
   chartData.sort((a,b)=>b.p-a.p);
