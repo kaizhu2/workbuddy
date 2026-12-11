@@ -29,7 +29,7 @@ a:hover{text-decoration:underline}
 .c-long{color:var(--long)}.c-short{color:var(--short)}.c-ink{color:var(--ink)}
 
 /* ============ header ============ */
-header{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50;flex:0 0 auto}
+header{background:rgba(255,255,255,.97);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50;flex:0 0 auto}
 .hd{padding:11px 18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .logo{font-weight:700;font-size:15px;letter-spacing:.2px;display:flex;align-items:center;gap:9px;color:var(--ink)}
 .logo:hover{text-decoration:none}
@@ -147,6 +147,7 @@ thead th .ar{opacity:0;margin-left:2px;font-size:8px}
 thead th.sorted{color:var(--ink);background:var(--panel3)}
 thead th.sorted .ar{opacity:1;color:var(--long)}
 tbody td{padding:3px 10px;font-size:12px;text-align:right;border-bottom:1px solid var(--line2)}
+tbody tr{content-visibility:auto;contain-intrinsic-size:auto 24px}
 tbody td.l{text-align:left}
 tbody tr:hover td{background:var(--panel2)}
 tbody tr:last-child td{border-bottom:none}
@@ -318,9 +319,9 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 <div class="wrap">
   <!-- KPI -->
   <div class="kpis">
-    <a class="kpi team" href="../ETF/" title="国家队载体今日盘中净流入 · 来自 ETF 看板，点击核对">
+    <a class="kpi team" href="../ETF/" target="_blank" rel="noopener" title="国家队载体今日盘中净流入 · 点击查看 ETF 看板">
       <div class="k">国家队净流入<span class="badge">ETF</span></div>
-      <div class="v"><span class="team-val flat" id="teamVal">--</span><span class="team-unit">亿 · <b id="teamTs">--</b></span></div>
+      <div class="v"><span class="team-val flat" style="font-size:13px">查看 ETF 看板 &rsaquo;</span></div>
     </a>
     <div class="kpi a"><div class="k">A股 涨 / 跌</div><div class="v" id="kA">0<small>/ 0</small></div></div>
     <div class="kpi h"><div class="k">港股 涨 / 跌</div><div class="v" id="kH">0<small>/ 0</small></div></div>
@@ -340,6 +341,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
     <div class="cfg">5分涨速阈值 <input id="cSpeed" type="number" step="0.1" value="2"> %</div>
     <div class="cfg">量比阈值 <input id="cSurge" type="number" step="0.5" value="3"> ×</div>
     <div class="cfg">刷新 <input id="cPoll" type="number" step="1" value="5"> 秒</div>
+    <button class="tbtn" id="btnRows" title="默认显示前80只以保证流畅，点击展开全部200只">显示前80 · 展开全部</button>
     <div class="legend">
       <span><i style="background:var(--long)"></i>急涨 / 涨停</span>
       <span><i style="background:var(--short)"></i>急跌 / 跌停</span>
@@ -437,11 +439,6 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 </div>
 </div>
 
-<!-- 同源 iframe：仅用于直接读取 ETF 看板已算好的国家队净流入值，不在本页重算。
-     用离屏定位而非 display:none，保证 ETF 页 echarts 有尺寸、脚本不中断。 -->
-<iframe id="etfFrame" src="../ETF/" title="ETF 数据源"
-  style="position:absolute;left:-10000px;top:0;width:1280px;height:900px;opacity:0;pointer-events:none;border:0" tabindex="-1" aria-hidden="true"></iframe>
-
 <div class="toast-wrap" id="toastWrap"></div>
 
 <div class="dg" id="dgBox">
@@ -491,7 +488,7 @@ const CFG = {
   // 港股放量改用独立阈值，主信号直接取腾讯真实量比(延迟快照)，不再依赖自算加速。
   surgeThH: 1.6,
   winMs: 5*60*1000, histMs: 10.5*60*1000, hlHold: 70000,
-  pageSize: 100, maxA: 1200, maxH: 900, rotSize: 220, maxRows: 300,
+  pageSize: 100, maxA: 1200, maxH: 900, rotSize: 220, maxRows: 80,
   feedMaxPerMin: 15,   // 全局异动播报频率上限（条/分钟），防刷屏
 };
 
@@ -504,7 +501,7 @@ try{ const c=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');
 }catch(e){}
 function saveCfg(){ try{ localStorage.setItem(CFG_KEY,JSON.stringify({speedTh:CFG.speedTh,surgeTh:CFG.surgeTh,poll:CFG.poll})); }catch(e){} }
 const STATE = {
-  paused:false, filter:'all', favOnly:false,
+  paused:false, filter:'all', favOnly:false, showAll:false,
   sortA:{k:'changePct',d:-1}, sortH:{k:'changePct',d:-1},
   tabA:'all', tabH:'all',
   A:new Map(), H:new Map(),
@@ -787,61 +784,23 @@ function applyTxQuote(st,q,now){
 }
 
 /* ---------------- 列表加载（并行 + 缓存） ---------------- */
+/* ---------------- 清单：固定内置 A200 / H200 ----------------
+   清单策略变更（根治卡顿）：
+   · 不再走东财 clist 抓取。本地实测 GitHub Pages 直连东财全部 CORS 失败，
+     启动阶段白发 40+ 请求、阻塞 20+ 秒；偶发抓成功又膨胀到 A582/H341，
+     把表格撑到 600 行 / 12000 DOM 节点，是卡顿根因。
+   · 内置清单即「A股总市值前200 / 港股部分市值前200（已去ETF）」，
+     规模恒定、零网络等待。腾讯实时报价首帧按代码回填中文名。
+   · 旧的 localStorage 大清单缓存不再读取，并在启动时一次性清除。 */
 async function loadA(){
-  DIAG.a=[];
-  let list=readUniverseCache('a');
-  if(!list){
-    const tasks=[['b:BK0500',300,'沪深300'],['m:0+t:80',450,'创业板'],['m:1+t:23',320,'科创50']];
-    const got=[];
-    await Promise.all(tasks.map(async ([fs,cap,lbl],idx)=>{
-      try{ const rows=await fetchList(fs,cap); got[idx]=rows;
-        DIAG.a.push(`${lbl} ${rows.length} / 有效 ${new Set(rows.map(d=>String(d.f12))).size}`);
-      }catch(e){ got[idx]=[]; DIAG.a.push(`${lbl} ✗ ${e.message||e.name}`); }
-    }));
-    const set=new Map();
-    const ok=got.filter(r=>r&&r.length).length;
-    got.forEach(rows=>(rows||[]).forEach(d=>{ const v=normEM(d,'a'); if(v.code&&v.name&&!set.has(v.code)) set.set(v.code,v); }));
-    // 部分/全部板块失败：用历史全量缓存补齐缺口，保持全量可观测，不触发核心池降级
-    if(ok<tasks.length){
-      const seed=readStaleUniverse('a')||[];
-      seed.forEach(v=>{ if(!set.has(v.code)) set.set(v.code,v); });
-      if(ok===0&&seed.length>50) DIAG.note.push('<b>⚠ 东财列表暂不可用，沿用历史缓存成分（可能含已调出标的）</b>');
-    }
-    list=[...set.values()];
-    if(list.length<50){ list=fallbackUniverse('a'); DIAG.note.push(`<b>⚠ A股实时列表不可用，已启用内置清单 ${list.length} 只（总市值前200，离线兜底）</b>`); }
-    else writeUniverseCache('a',list);
-  }
+  const list=builtinUniverse('a');
+  DIAG.a=[`内置清单 ${list.length} 只（总市值前200，离线固定）`];
   const m=new Map(); for(const v of list){ const st=toStock(v); m.set(st.code,st); }
   return m;
 }
 async function loadH(){
-  DIAG.h=[];
-  let list=readUniverseCache('h');
-  if(!list){
-    const tries=[['港股通(沪)','b:DLMK0144'],['港股通(深)','b:DLMK0145']];
-    const results=await Promise.all(tries.map(async ([lbl,fs])=>{
-      try{ const r=await fetchList(fs,CFG.maxH); DIAG.h.push(`${lbl} ${r.length}`); return r; }
-      catch(e){ DIAG.h.push(`${lbl} ✗ ${e.message||e.name}`); return []; }
-    }));
-    const set=new Map();
-    results.flat().forEach(d=>{ const v=normEM(d,'h'); if(v.code&&v.name) set.set(v.code,v); });
-    list=[...set.values()];
-    if(list.length<200){ // 多源回退：港股主板+创业板
-      try{ const r=await fetchList('m:128+t:3,m:128+t:4',CFG.maxH);
-        r.forEach(d=>{const v=normEM(d,'h'); if(v.code&&v.name) set.set(v.code,v);});
-        list=[...set.values()]; DIAG.h.push(`主板兜底 ${r.length}`);
-      }catch(e){}
-    }
-    // 历史缓存补齐缺口：优先于核心标的降级池，避免一次性网络抖动导致"自动降级"
-    if(list.length<CFG.maxH*0.6){
-      const seed=readStaleUniverse('h')||[];
-      seed.forEach(v=>{ if(!set.has(v.code)) set.set(v.code,v); });
-      list=[...set.values()];
-      if(list.length>=50) DIAG.note.push('<b>⚠ 东财列表暂不可用，已用历史缓存成分补齐（可能含已调出标的）</b>');
-    }
-    if(list.length<50){ list=fallbackUniverse('h'); DIAG.note.push(`<b>⚠ 港股通实时列表不可用，已启用内置清单 ${list.length} 只（港股部分市值前200，已去ETF，离线兜底）</b>`); }
-    else writeUniverseCache('h',list);
-  }
+  const list=builtinUniverse('h');
+  DIAG.h=[`内置清单 ${list.length} 只（港股部分市值前200，已去ETF，离线固定）`];
   const m=new Map(); for(const v of list){ const st=toStock(v); m.set(st.code,st); }
   return m;
 }
@@ -1021,9 +980,10 @@ function renderTable(mkt){
   const tb=isA?$('tbA'):$('tbH'); const cache=isA?cacheA:cacheH; const cfg=isA?STATE.sortA:STATE.sortH;
   let list0=sortOf(store,cfg); const total=store.size;
   if(STATE.favOnly) list0=list0.filter(s=>FAV.has(s.mkt+':'+s.code));
-  const list=list0.length>CFG.maxRows?list0.slice(0,CFG.maxRows):list0; const now=Date.now();
+  const cap=STATE.showAll?list0.length:CFG.maxRows;
+  const list=list0.length>cap?list0.slice(0,cap):list0; const now=Date.now();
   (isA?$('cntA'):$('cntH')).textContent=total;
-  (isA?$('metaA'):$('metaH')).textContent=isA?'沪深300 · 创业板 · 科创50':('港股通标的'+(list0.length>CFG.maxRows?` · 显示前${CFG.maxRows}`:''));
+  (isA?$('metaA'):$('metaH')).textContent=(isA?'沪深300 · 创业板 · 科创50':'港股通标的')+(list0.length>cap?` · 显示前${cap}/${list0.length}`:'');
   if(!list.length){
     tb.innerHTML=`<tr><td colspan="${isA?11:10}" style="text-align:center;padding:34px;color:var(--ink4)">${STATE.favOnly?'暂无自选标的（点 ☆ 添加）':(STATE.filter==='anom'?'当前无 5 分钟异动标的':'等待实时数据…')}</td></tr>`;
     cache.clear(); tb.dataset.sig=''; return;
@@ -1192,22 +1152,10 @@ function renderAll(){ renderKpi(); renderTable('a'); renderTable('h'); renderBoa
 
 /* ---------------- 国家队卡片：直接读 ETF 看板现成数据 ---------------- */
 let teamGot=false;
-function syncTeam(){
-  try{
-    const doc=$('etfFrame').contentDocument;
-    if(!doc) return;
-    const el=doc.querySelector('#iSTLive .v');
-    if(!el) return;
-    const txt=(el.textContent||'').trim();
-    if(!txt||txt==='—'||txt==='-') return;
-    const tv=$('teamVal');
-    tv.textContent=txt;
-    const c=el.className||'';
-    tv.className='team-val '+(c.indexOf('up')>=0?'up':c.indexOf('down')>=0?'down':'flat');
-    $('teamTs').textContent=hms(new Date());
-    teamGot=true;
-  }catch(e){ /* iframe 尚未就绪或跨域限制：静默等待下次同步 */ }
-}
+/* 国家队数据已改为点击卡片跳转 ETF 看板查看：不再用隐藏 iframe 双开整个看板，
+   避免在后台重复运行另一套行情轮询与 echarts 渲染拖慢本页。 */
+function syncTeam(){}
+
 
 /* ---------------- 个股详情抽屉 ---------------- */
 let drStock=null;
@@ -1438,9 +1386,6 @@ async function boot(){
 
   renderAll(); startPolling(); renderDiag();
 
-  // 国家队卡片：iframe 加载完成后多次读取（ETF 页行情为异步抓取），并每 15 秒持续同步
-  $('etfFrame').addEventListener('load',()=>{ [0,1500,4000,8000].forEach(ms=>setTimeout(syncTeam,ms)); });
-  syncTeam(); setInterval(syncTeam,15000);
 }
 
 /* ---------------- 交互 ---------------- */
@@ -1471,10 +1416,15 @@ document.querySelector('thead th[data-k="changePct"][data-m="h"]').classList.add
 // 回填记忆的阈值到输入框
 $('cSpeed').value=CFG.speedTh; $('cSurge').value=CFG.surgeTh; $('cPoll').value=CFG.poll;
 $('q').addEventListener('input',()=>renderAll());
+$('btnRows').addEventListener('click',()=>{
+  STATE.showAll=!STATE.showAll;
+  $('btnRows').textContent=STATE.showAll?'显示全部200 · 收起':'显示前80 · 展开全部';
+  cacheA.clear(); cacheH.clear(); renderAll();
+});
 $('cSpeed').addEventListener('change',e=>{ const v=parseFloat(e.target.value); if(v>0&&v<30){ CFG.speedTh=v; saveCfg(); renderAll(); } else e.target.value=CFG.speedTh; });
 $('cSurge').addEventListener('change',e=>{ const v=parseFloat(e.target.value); if(v>0.2&&v<30){ CFG.surgeTh=v; saveCfg(); renderAll(); } else e.target.value=CFG.surgeTh; });
 $('cPoll').addEventListener('change',e=>{ const v=parseInt(e.target.value,10); if(v>=1&&v<=60){ CFG.poll=v; saveCfg(); startPolling(); } else e.target.value=CFG.poll; });
-$('btnRefresh').addEventListener('click',()=>{ $('btnRefresh').textContent='抓取中…'; tick().then(()=>{ $('btnRefresh').textContent='↻ 刷新'; }); syncTeam(); });
+$('btnRefresh').addEventListener('click',()=>{ $('btnRefresh').textContent='抓取中…'; tick().then(()=>{ $('btnRefresh').textContent='↻ 刷新'; }); });
 $('btnDg').addEventListener('click',()=>{ renderDiag(); $('dgBox').classList.toggle('show'); });
 
 // 异动播报：点股票名称就地展开当日分时 + 分钟成交额（缓存，避免每轮重建丢失）
@@ -1535,8 +1485,13 @@ try{ const al=JSON.parse(localStorage.getItem(ALERT_KEY)||'{}');
 document.addEventListener('visibilitychange',()=>{ STATE.paused=document.hidden; });
 window.addEventListener('desk-theme-change',()=>{ cacheA.clear(); cacheH.clear(); renderAll(); if(drStock) renderDrawerHead(); });
 
-// 一次性清理：回放快照功能已移除，删除历史遗留的本地快照数据（仅执行一次）。
-try{ localStorage.removeItem('hkdesk.realtime.snap.v1'); }catch(e){}
+// 一次性清理：清除历史遗留的大清单缓存与回放快照，根治旧缓存撑爆表格导致的卡顿。
+// 清单已固定为内置 A200/H200，不再需要也不再读取这些缓存。自选/提醒/阈值设置保留。
+try{
+  localStorage.removeItem('hkdesk.realtime.snap.v1');
+  ['hkdesk.realtime.universe.v1','hkdesk.realtime.universe.v2','hkdesk.realtime.universe.v3']
+    .forEach(k=>localStorage.removeItem(k));
+}catch(e){}
 
 boot();
 </script>
