@@ -92,7 +92,7 @@
           cell = (v == null ? '—' : (typeof v === 'number' ? fx(v, c.digits) : esc(v))) + (c.unit && typeof v === 'number' ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
         }
         var dv = (typeof v === 'number') ? ' data-v="' + v + '"' : '';
-        return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + '"' + dv + '>' + cell + '</td>';
+        return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + (c.wrap ? ' wrap' : '') + '"' + dv + '>' + cell + '</td>';
       }).join('') + '</tr>';
     });
     h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
@@ -1248,12 +1248,16 @@
       }
     }).join('');
     var hero = '';
-    if (tab.hero) {
+    var isBD = tab.id === 'bd';
+    if (isBD) {
+      // BD 授权页：不显示数据真实性横幅/eyebrow/标题说明，只在顶部展示紧凑指标卡片
+      hero = '<div class="bd-top">' + (tab.hero && tab.hero.kpis ? kpiHTML(tab.hero.kpis).replace('class="kpis"', 'class="kpis kpis-sm"') : '') + '</div>';
+    } else if (tab.hero) {
       hero = '<div class="hero"><div class="eyebrow">' + esc(tab.hero.eyebrow || D.meta.en) + '</div>'
         + '<h1>' + tab.hero.title + '</h1><p class="lead">' + (tab.hero.lead || '') + '</p>'
         + (tab.hero.kpis ? kpiHTML(tab.hero.kpis) : '') + '</div>';
     }
-    $('#view').innerHTML = truthHTML() + hero + '<div class="view-body">' + blocks + '</div>';
+    $('#view').innerHTML = (isBD ? '' : truthHTML()) + hero + '<div class="view-body">' + blocks + '</div>';
     if (window.EC) { window.EC.disposeAll && window.EC.disposeAll(); }
     initCharts();
     // 网络图在 DOM 布局稳定后初始化（捕获当次 regs 快照，避免快速切页串扰）
