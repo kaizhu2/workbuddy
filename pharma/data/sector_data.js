@@ -1,7 +1,6 @@
-/* 医药板块研究 · V5 真实数据文件
- * 核心33家统一基准；财务/估值=富途futu CLI(已授权抓取)；页面合并；适应症/靶点图谱。
- * V5新增P0/P1买方模块：一致预期+rNPV可交互计算器、催化剂矩阵、财务质量与风险。
- * 事实型字段来自公开/免费源并标注日期；研判型字段已标注；consensus/现金流由用户自行输入。
+/* 医药板块研究 · V7 数据文件
+ * 核心33家统一基准；V7：中国BD补全核心公司+AI三小龙、美国BD点击展开、总览核心/子板块观点、催化剂与时间线正序去历史。
+ * 财务/估值=富途futu CLI(已授权抓取)；事实型字段来自公开/免费源并标注日期；研判型字段已标注。
  * 生成日期：2026-12-12
  */
 window.SECTOR_DATA = {
@@ -60,31 +59,29 @@ window.SECTOR_DATA = {
    "label": "板块总览",
    "hero": {
     "eyebrow": "PHARMA · SECTOR OVERVIEW",
-    "title": "医药：<em>核心33家统一基准</em>",
-    "lead": "全站以<b>核心33家医药公司</b>为统一研究基准，覆盖全市场113家作为清单。财务数据接口已切换至<b>富途futu CLI</b>。以研发管线 × 出海BD × 政策集采为框架，全部数字来自可核验免费公开源。",
+    "title": "医药板块 <em>核心观点与子板块研判</em>",
+    "lead": "基于核心33家财务/估值、2019-2026获批数据、近一年股价走势与全站BD/管线数据，给出板块与子板块的研究研判；<b>事实数据与研判观点分离</b>，研判仅供研究参考。",
     "kpis": [
      {
-      "label": "研究基准",
-      "num": 30,
-      "unit": "家",
-      "sub": "核心33家贯穿全站"
-     },
-     {
-      "label": "全市场覆盖",
-      "num": 113,
-      "unit": "家",
-      "sub": "总市值≥100亿"
-     },
-     {
-      "label": "2025 License-out",
+      "label": "创新药出海BD",
       "raw": ">1300 <span class=\"u\">亿美元</span>",
-      "sub": "超150笔，占全球49%"
+      "sub": "2025年License-out，占全球49%"
      },
      {
       "label": "2025创新药获批",
       "num": 76,
       "unit": "个",
-      "sub": "国家药监局创新高"
+      "sub": "NMPA 1类创新药创新高"
+     },
+     {
+      "label": "CXO近一年",
+      "raw": "<span class=\"up\">+53.1%</span>",
+      "sub": "中位涨跌，富途futu CLI"
+     },
+     {
+      "label": "疫苗近一年",
+      "raw": "<span class=\"down\">-33.2%</span>",
+      "sub": "中位涨跌，板块分化"
      }
     ]
    },
@@ -188,30 +185,64 @@ window.SECTOR_DATA = {
      "note": "来源见每条新闻；影响研判为基于公开信息的分析，非投资建议。"
     },
     {
-     "type": "prose",
-     "title": "数据基准与口径",
-     "html": "<p><b>统一基准</b>：本站所有页面以<b>核心33家医药公司</b>为研究基准（财务/行情/估值/催化/管线映射均来自同一数据集）。全市场113家作为覆盖清单，见「公司与全市场」。</p><p><b>数据源</b>：核心33家财务与估值取自<b>富途futu CLI</b>（financials/valuation，已授权抓取2026-12-11）；港股行情实时、A股行情为富途延时数据；个别权限受限项用腾讯行情缓存（2026-12-11）补齐并标注。全市场清单沿用免费源。</p>"
-    },
-    {
      "type": "viewpoint",
-     "tag": "核心观点",
-     "sub": "管线 × 出海 × 政策",
+     "tag": "板块核心观点",
+     "sub": "基本面 × 出海 × 审批 × 估值",
      "items": [
       {
-       "tag": "出海",
-       "html": "2025年中国创新药对外授权总额<b>超1300亿美元、超150笔</b>，占全球49%首超美国（中国政府网）。"
+       "tag": "基本面",
+       "html": "核心33家2026营收同比中位 <b>10.4%</b>，毛利率中位 <b>30.8%</b>；创新药与CXO仍是盈利与现金流主线，中药/商业稳健。"
+      },
+      {
+       "tag": "出海BD",
+       "html": "2025年中国License-out总额<b>超1300亿美元、超150笔</b>；2026H1达<b>997亿美元</b>（医药魔方）。「中国BD」页已覆盖恒瑞/石药/信达/康方/荣昌/翰森/百济/诺诚健华及AI制药三小龙。"
       },
       {
        "tag": "审批",
-       "html": "2025年批准1类创新药<b>76个</b>；2026年59个创新药+51个器械获批（NMPA）。"
+       "html": "2025年NMPA批准1类创新药<b>76个</b>创新高，2026年截至9月<b>59个</b>；中美获批数量见「监管审批」。"
       },
       {
-       "tag": "管线",
-       "html": "依沃西头对头K药OS 30.8 vs 22.6月（FIC），芦康沙妥珠TROP2 ADC、SSGJ-707 PD-1/VEGF双抗差异化定位。"
+       "tag": "估值/行情",
+       "html": "近一年子板块分化：<span class=\"up\">CXO 53.1%</span>领涨，<span class=\"down\">疫苗 -33.2%</span>、<span class=\"down\">创新药/化药 -12.9%</span>承压；行情来自富途futu CLI。"
       },
       {
        "tag": "风险",
-       "html": "美国COINS Act拟限制对华生医投资；<b>同靶点拥挤+临床失败</b>仍是管线估值主要证伪点。"
+       "html": "美国COINS Act拟限制对华生医投资；<b>同靶点拥挤+临床失败</b>仍是管线估值主要证伪点。研判观点，非公司披露。"
+      }
+     ]
+    },
+    {
+     "type": "viewpoint",
+     "tag": "子板块观点",
+     "sub": "结合行业数据 × 近一年股价走势（研判）",
+     "items": [
+      {
+       "tag": "创新药（<span class=\"down\">近一年 -3.1%</span>）",
+       "html": "出海BD与差异化管线是核心驱动：依沃西(PD-1/VEGF)头对头K药OS阳性、芦康沙妥珠TROP2 ADC、SSGJ-707双抗大额授权；但同质化PD-1承压。研判观点。<br><span class=\"vp-meta\">营收YoY中位 <b>26.8%</b> · PE中位 <b>23.5×</b> · 样本：百济/信达/科伦博泰/康方等</span>"
+      },
+      {
+       "tag": "创新药/化药（<span class=\"down\">近一年 -12.9%</span>）",
+       "html": "恒瑞、石药、中国生物制药靠大额License-out兑现首付款增厚利润；仿制药与大品种集采/医保谈判价格承压，结构分化。研判观点。<br><span class=\"vp-meta\">营收YoY中位 <b>20.6%</b> · PE中位 <b>36.4×</b> · 样本：恒瑞/石药/中国生物制药</span>"
+      },
+      {
+       "tag": "CXO（<span class=\"up\">近一年 53.1%</span>）",
+       "html": "近一年显著领涨，受益全球研发外包回暖与AI制药订单；药明康德/药明生物为龙头，需跟踪地缘政策(COINS/BIOSECURE)扰动。研判观点。<br><span class=\"vp-meta\">营收YoY中位 <b>20.9%</b> · PE中位 <b>37.6×</b> · 样本：药明康德/药明生物/康龙化成</span>"
+      },
+      {
+       "tag": "器械（<span class=\"down\">近一年 -7.0%</span>）",
+       "html": "高值耗材与影像设备集采预期压制估值，迈瑞/联影近一年回调；国产替代与出海是长期主线，需等待招标与需求拐点。研判观点。<br><span class=\"vp-meta\">营收YoY中位 <b>13.5%</b> · PE中位 <b>42.2×</b> · 样本：迈瑞/联影</span>"
+      },
+      {
+       "tag": "疫苗（<span class=\"down\">近一年 -33.2%</span>）",
+       "html": "近一年领跌，HPV等品种需求疲弱、渠道去库存；智飞生物承压明显，等待新品与需求修复。研判观点。<br><span class=\"vp-meta\">营收YoY中位 <b>-7.4%</b> · PE中位 <b>—×</b> · 样本：智飞生物</span>"
+      },
+      {
+       "tag": "中药（<span class=\"up\">近一年 8.9%</span>）",
+       "html": "近一年小幅上涨，品牌OTC与独家品种具防御属性；云南白药、片仔癀、华润三九现金流稳健，估值波动小于创新药。研判观点。<br><span class=\"vp-meta\">营收YoY中位 <b>-10.9%</b> · PE中位 <b>19.8×</b> · 样本：云南白药/片仔癀/华润三九</span>"
+      },
+      {
+       "tag": "AI制药（近一年 —）",
+       "html": "晶泰/英矽/剂泰三小龙齐聚港交所，平台合作+产品授权双轮变现；晶泰DoveTree近60亿美元、英矽礼来27.5亿美元验证商业模式，但盈利可持续性待考。研判观点。<br><span class=\"vp-meta\">营收YoY中位 <b>-34.5%</b> · PE中位 <b>—×</b> · 样本：晶泰/英矽/剂泰（2025年报口径）</span>"
       }
      ]
     },
@@ -9182,12 +9213,12 @@ window.SECTOR_DATA = {
     "kpis": [
      {
       "label": "代表交易",
-      "num": 13,
+      "num": 22,
       "unit": "笔"
      },
      {
       "label": "里程碑节点",
-      "num": 40,
+      "num": 63,
       "unit": "个"
      }
     ]
@@ -9197,41 +9228,59 @@ window.SECTOR_DATA = {
      "type": "chart",
      "id": "bdupfront",
      "title": "代表性交易首付款",
-     "subtitle": "亿美元，公司公告口径；类目旋转+缩放确保完整显示",
+     "subtitle": "亿美元，公司公告口径；含AI制药与新增核验交易；类目旋转+缩放确保完整显示",
      "height": 380,
      "x": [
+      "恒瑞医药",
+      "翰森制药",
       "石药集团",
       "恒瑞医药",
-      "三生制药/三生国健",
-      "康方生物",
-      "恒瑞医药",
-      "科伦博泰",
-      "百利天恒/SystImmune",
       "信达生物",
+      "英矽智能",
       "信达生物",
-      "信达生物",
-      "恒瑞医药",
+      "石药集团",
+      "荣昌生物",
+      "英矽智能",
       "舶望制药",
-      "石药集团"
+      "诺诚健华",
+      "翰森制药",
+      "剂泰科技",
+      "晶泰控股",
+      "恒瑞医药",
+      "三生制药/三生国健",
+      "信达生物",
+      "百利天恒/SystImmune",
+      "科伦博泰",
+      "康方生物",
+      "百济神州"
      ],
      "series": [
       {
        "name": "首付款",
        "type": "bar",
        "data": [
-        12.0,
-        6.0,
-        12.5,
-        5.0,
         3.0,
-        1.75,
-        8.0,
-        0,
-        0,
+        1.2,
+        0.3,
+        6.0,
         6.5,
-        5.0,
+        1.15,
+        0,
+        12.0,
+        6.5,
+        0.32,
         3.45,
-        0.3
+        1.0,
+        0.8,
+        0.14,
+        0.51,
+        5.0,
+        12.5,
+        0,
+        8.0,
+        1.75,
+        5.0,
+        6.5
        ],
        "color": "#2b5f8a",
        "barWidth": "46%"
@@ -9248,56 +9297,92 @@ window.SECTOR_DATA = {
        "首付款(亿美元)"
       ],
       [
+       "恒瑞医药",
+       3.0
+      ],
+      [
+       "翰森制药",
+       1.2
+      ],
+      [
        "石药集团",
-       12.0
+       0.3
       ],
       [
        "恒瑞医药",
        6.0
       ],
       [
-       "三生制药/三生国健",
-       12.5
-      ],
-      [
-       "康方生物",
-       5.0
-      ],
-      [
-       "恒瑞医药",
-       3.0
-      ],
-      [
-       "科伦博泰",
-       1.75
-      ],
-      [
-       "百利天恒/SystImmune",
-       8.0
-      ],
-      [
-       "信达生物",
-       null
-      ],
-      [
-       "信达生物",
-       null
-      ],
-      [
        "信达生物",
        6.5
       ],
       [
-       "恒瑞医药",
-       5.0
+       "英矽智能",
+       1.15
+      ],
+      [
+       "信达生物",
+       null
+      ],
+      [
+       "石药集团",
+       12.0
+      ],
+      [
+       "荣昌生物",
+       6.5
+      ],
+      [
+       "英矽智能",
+       0.32
       ],
       [
        "舶望制药",
        3.45
       ],
       [
-       "石药集团",
-       0.3
+       "诺诚健华",
+       1.0
+      ],
+      [
+       "翰森制药",
+       0.8
+      ],
+      [
+       "剂泰科技",
+       0.14
+      ],
+      [
+       "晶泰控股",
+       0.51
+      ],
+      [
+       "恒瑞医药",
+       5.0
+      ],
+      [
+       "三生制药/三生国健",
+       12.5
+      ],
+      [
+       "信达生物",
+       null
+      ],
+      [
+       "百利天恒/SystImmune",
+       8.0
+      ],
+      [
+       "科伦博泰",
+       1.75
+      ],
+      [
+       "康方生物",
+       5.0
+      ],
+      [
+       "百济神州",
+       6.5
       ]
      ],
      "note": "来源：公司公告/权威媒体；未披露按0展示，详见表格。"
@@ -9307,6 +9392,267 @@ window.SECTOR_DATA = {
      "title": "BD交易里程碑节点拆解",
      "subtitle": "首付款→研发里程碑→销售里程碑→销售提成",
      "deals": [
+      {
+       "id": "hr-novo",
+       "date": "2026-09-29",
+       "co": "恒瑞医药",
+       "partner": "诺和诺德",
+       "asset": "HRS-1596(GLP-1/GIP口服双激动剂)",
+       "modality": "口服多肽/减重",
+       "upfront": 3.0,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 26.0,
+       "royalty": "分梯度",
+       "region": "大中华区外全球",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 3.0,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "开发/注册/商业化里程碑",
+         "trigger": "各阶段",
+         "amount": null,
+         "status": "潜在上限合计26亿美元",
+         "conf": 50
+        }
+       ],
+       "src": "恒瑞公告/36氪/百度百科 2026-09",
+       "conf": 100
+      },
+      {
+       "id": "hansoh-avere",
+       "date": "2026-07-14",
+       "co": "翰森制药",
+       "partner": "Avere Therapeutics",
+       "asset": "HS-20118(口服环肽IL-23受体拮抗剂)全球独家许可",
+       "modality": "自免/口服环肽",
+       "upfront": 1.2,
+       "rd_milestone": 21.8,
+       "sales_milestone": null,
+       "total": 23.0,
+       "royalty": "分级提成+股权",
+       "region": "全球（NewCo模式，翰森参与Avere定向发行）",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 1.2,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "研发里程碑",
+         "trigger": "各阶段",
+         "amount": 21.8,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        },
+        {
+         "node": "股权投资",
+         "trigger": "参与Avere定向发行",
+         "amount": null,
+         "status": "已参与",
+         "conf": 80
+        }
+       ],
+       "src": "翰森制药公告/长江商报/百家号 2026-07",
+       "conf": 100,
+       "note": "NewCo模式出海：翰森不仅卖出管线、还参与Avere定向发行，从\"卖青苗\"转向\"共同成长\"。"
+      },
+      {
+       "id": "sy-novartis",
+       "date": "2026-07",
+       "co": "石药集团",
+       "partner": "阿斯利康",
+       "asset": "siRNA药物发现平台(肾脏疾病靶点)",
+       "modality": "siRNA",
+       "upfront": 0.3,
+       "rd_milestone": 17.4,
+       "sales_milestone": null,
+       "total": 17.7,
+       "royalty": "—",
+       "region": "石药保留其中一个项目中国权益",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 0.3,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "里程碑",
+         "trigger": "临床前候选开发",
+         "amount": 17.4,
+         "status": "最高17.4亿美元",
+         "conf": 50
+        }
+       ],
+       "src": "爱企查/石药公告 2026-07",
+       "conf": 85
+      },
+      {
+       "id": "hr-bms",
+       "date": "2026-05-12",
+       "co": "恒瑞医药",
+       "partner": "百时美施贵宝(BMS)",
+       "asset": "13款早期项目(4肿瘤血液+4免疫+5共研)",
+       "modality": "多领域早期管线",
+       "upfront": 6.0,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 152.0,
+       "royalty": "分梯度",
+       "region": "BMS获大中华区外全球独家；恒瑞获BMS项目中国权益",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "交割",
+         "amount": 6.0,
+         "status": "2026Q3交割",
+         "conf": 100
+        },
+        {
+         "node": "第一笔周年付款",
+         "trigger": "1周年",
+         "amount": 1.75,
+         "status": "待支付",
+         "conf": 90
+        },
+        {
+         "node": "第二笔周年付款",
+         "trigger": "2028年有条件",
+         "amount": 1.75,
+         "status": "待支付",
+         "conf": 80
+        },
+        {
+         "node": "开发/注册/商业化里程碑",
+         "trigger": "13项目各阶段",
+         "amount": null,
+         "status": "潜在上限合计约152亿",
+         "conf": 50
+        }
+       ],
+       "src": "恒瑞公告/新华网 2026-05-12",
+       "conf": 100
+      },
+      {
+       "id": "pfizer-xinda",
+       "date": "2026-05",
+       "co": "信达生物",
+       "partner": "辉瑞",
+       "asset": "12项肿瘤药物研发",
+       "modality": "多项目Co-Co",
+       "upfront": 6.5,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 105.0,
+       "royalty": "美欧共商业化分享利润",
+       "region": "4项产品全球共同研发、美欧共同商业化",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 6.5,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "里程碑",
+         "trigger": "研发节点",
+         "amount": null,
+         "status": "总额最高105亿美元",
+         "conf": 50
+        },
+        {
+         "node": "共同商业化",
+         "trigger": "美欧上市",
+         "amount": null,
+         "status": "分享利润",
+         "conf": 80
+        }
+       ],
+       "src": "观察者网 2026-12",
+       "conf": 100
+      },
+      {
+       "id": "ins-lilly",
+       "date": "2026-03-29",
+       "co": "英矽智能",
+       "partner": "礼来(Lilly)",
+       "asset": "临床前口服GLP-1管线(具同类最佳潜力)",
+       "modality": "AI制药/代谢减重",
+       "upfront": 1.15,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 27.5,
+       "royalty": "分级提成",
+       "region": "全球权益授权+联合研发",
+       "milestones": [
+        {
+         "node": "协议签署/首付款",
+         "trigger": "签约",
+         "amount": 1.15,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/销售里程碑",
+         "trigger": "各阶段",
+         "amount": 26.35,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "英矽智能公告/知乎/百家号 2026-03-31",
+       "conf": 100,
+       "note": "礼来先付1.15亿美元首付款获临床前口服GLP-1管线，总价值最高27.5亿美元；此前2023年AI软件合作、2025年底研发战略合作(>1亿美元)。"
+      },
+      {
+       "id": "xinda-lilly",
+       "date": "2026-02",
+       "co": "信达生物",
+       "partner": "礼来",
+       "asset": "肿瘤/免疫早期全球联合研发(全新分子)",
+       "modality": "早期平台合作",
+       "upfront": null,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 88.5,
+       "royalty": "—",
+       "region": "信达主导发现至中国II期POC；礼来获大中华区外全球权益",
+       "milestones": [
+        {
+         "node": "早期合作首付",
+         "trigger": "签约",
+         "amount": null,
+         "status": "未披露具体首付",
+         "conf": 80
+        },
+        {
+         "node": "里程碑付款",
+         "trigger": "研发节点",
+         "amount": null,
+         "status": "最高85亿美元",
+         "conf": 50
+        },
+        {
+         "node": "中国II期POC",
+         "trigger": "概念验证完成",
+         "amount": null,
+         "status": "信达主导",
+         "conf": 80
+        }
+       ],
+       "src": "新华社/经济观察报 2026-02/05",
+       "conf": 90
+      },
       {
        "id": "sd-az",
        "date": "2026-01-30",
@@ -9361,50 +9707,287 @@ window.SECTOR_DATA = {
        "conf": 100
       },
       {
-       "id": "hr-bms",
-       "date": "2026-05-12",
-       "co": "恒瑞医药",
-       "partner": "百时美施贵宝(BMS)",
-       "asset": "13款早期项目(4肿瘤血液+4免疫+5共研)",
-       "modality": "多领域早期管线",
-       "upfront": 6.0,
+       "id": "rc-abbvie",
+       "date": "2026-01-12",
+       "co": "荣昌生物",
+       "partner": "艾伯维(AbbVie)",
+       "asset": "RC148(PD-1/VEGF双特异性抗体)",
+       "modality": "双抗/肿瘤",
+       "upfront": 6.5,
        "rd_milestone": null,
        "sales_milestone": null,
-       "total": 152.0,
-       "royalty": "分梯度",
-       "region": "BMS获大中华区外全球独家；恒瑞获BMS项目中国权益",
+       "total": 56.0,
+       "royalty": "分级提成",
+       "region": "大中华区以外全球开发/生产/商业化独家权利",
        "milestones": [
         {
-         "node": "首付款",
-         "trigger": "交割",
-         "amount": 6.0,
-         "status": "2026Q3交割",
+         "node": "协议签署",
+         "trigger": "JPM 2026首日签约",
+         "amount": null,
+         "status": "已公告(2026-01-12)",
          "conf": 100
         },
         {
-         "node": "第一笔周年付款",
-         "trigger": "1周年",
-         "amount": 1.75,
-         "status": "待支付",
-         "conf": 90
-        },
-        {
-         "node": "第二笔周年付款",
-         "trigger": "2028年有条件",
-         "amount": 1.75,
-         "status": "待支付",
-         "conf": 80
-        },
-        {
-         "node": "开发/注册/商业化里程碑",
-         "trigger": "13项目各阶段",
+         "node": "协议生效",
+         "trigger": "生效条件满足",
          "amount": null,
-         "status": "潜在上限合计约152亿",
+         "status": "已生效(2026-03-10)",
+         "conf": 100
+        },
+        {
+         "node": "首付款到账",
+         "trigger": "生效",
+         "amount": 6.5,
+         "status": "已到账(2026-04-15,约44.31亿元人民币)",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/销售里程碑",
+         "trigger": "各阶段",
+         "amount": 49.5,
+         "status": "待达成(潜在上限)",
          "conf": 50
         }
        ],
-       "src": "恒瑞公告/新华网 2026-05-12",
+       "src": "荣昌生物公告/东方财富/phirda 2026-01~04",
+       "conf": 100,
+       "note": "荣昌生物迄今最大BD：首付6.5亿美元、总额最高56亿美元。技术授权收入44.62亿元推动2026H1扭亏。"
+      },
+      {
+       "id": "ins-servier",
+       "date": "2026-01-05",
+       "co": "英矽智能",
+       "partner": "施维雅(Servier)",
+       "asset": "Pharma.AI平台多靶点候选药物发现与开发",
+       "modality": "AI制药/平台合作",
+       "upfront": 0.32,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 8.88,
+       "royalty": "共同承担研发成本",
+       "region": "全球（英矽主导发现、施维雅主导后续开发）",
+       "milestones": [
+        {
+         "node": "首付款+近期研发里程碑",
+         "trigger": "签约/近期节点",
+         "amount": 0.32,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "后续研发/商业化里程碑",
+         "trigger": "各阶段",
+         "amount": 8.56,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "英矽智能公告/百家号 2026-01-05",
+       "conf": 100,
+       "note": "多年期研发合作总额8.88亿美元；英矽有资格获最高3200万美元首付及近期里程碑，并选择共同承担研发成本。"
+      },
+      {
+       "id": "bw-novartis",
+       "date": "2026",
+       "co": "舶望制药",
+       "partner": "诺华",
+       "asset": "小核酸(siRNA)药物(两轮合作)",
+       "modality": "siRNA",
+       "upfront": 3.45,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": null,
+       "royalty": "—",
+       "region": "全球",
+       "milestones": [
+        {
+         "node": "两轮首付款合计",
+         "trigger": "签约",
+         "amount": 3.45,
+         "status": "已公告",
+         "conf": 100
+        }
+       ],
+       "src": "观察者网 2026-12",
        "conf": 100
+      },
+      {
+       "id": "innoc-zenas",
+       "date": "2025-10-08",
+       "co": "诺诚健华",
+       "partner": "Zenas BioPharma",
+       "asset": "奥布替尼(orelabrutinib,BTK抑制剂)自免领域海外权益",
+       "modality": "BTK/自免",
+       "upfront": 1.0,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 20.0,
+       "royalty": "最高十几%分级提成",
+       "region": "大中华区以外全球（含700万股Zenas普通股）",
+       "milestones": [
+        {
+         "node": "首付款+近期里程碑",
+         "trigger": "签约",
+         "amount": 1.0,
+         "status": "已公告(1亿美元+700万股)",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/商业化里程碑",
+         "trigger": "各阶段",
+         "amount": 19.0,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "诺诚健华公告/东方财富/百家号 2025-10-08",
+       "conf": 100,
+       "note": "奥布替尼二次出海：获1亿美元首付+近期里程碑、700万股Zenas普通股，总额或超20亿美元；此前2021年曾授权Biogen(首付1.25亿美元)。"
+      },
+      {
+       "id": "hansoh-roche",
+       "date": "2025-10",
+       "co": "翰森制药",
+       "partner": "罗氏(Roche)",
+       "asset": "HS-20110(CDH17 ADC)全球独占许可(不含中国内地及港澳台)",
+       "modality": "ADC/肿瘤",
+       "upfront": 0.8,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 15.3,
+       "royalty": "分级提成",
+       "region": "大中华区以外全球",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 0.8,
+         "status": "已公告(8000万美元)",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/销售里程碑",
+         "trigger": "各阶段",
+         "amount": 14.5,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "翰森制药公告/百度百科/新浪财经 2025-10",
+       "conf": 100,
+       "note": "2025年10月罗氏以8000万美元首付款签下CDH17 ADC HS-20110，里程碑最高14.5亿美元；2026-10双方再达成ADC战略合作(潜在超155亿美元)。"
+      },
+      {
+       "id": "metis-yinan",
+       "date": "2025-09",
+       "co": "剂泰科技",
+       "partner": "浙江引安医药",
+       "asset": "MTS-004(AI赋能PBA假性延髓情绪失控制剂)",
+       "modality": "AI制剂/纳米递送",
+       "upfront": 0.14,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 2.75,
+       "royalty": "—",
+       "region": "中国（独家授权）",
+       "milestones": [
+        {
+         "node": "首付款(分期)",
+         "trigger": "签约",
+         "amount": 0.14,
+         "status": "已到账(1亿元人民币,分期)",
+         "conf": 100
+        },
+        {
+         "node": "适应症里程碑",
+         "trigger": "获批/销售",
+         "amount": 2.6,
+         "status": "待达成(18.45亿元人民币)",
+         "conf": 60
+        },
+        {
+         "node": "适应症拓展里程碑",
+         "trigger": "拓展适应症",
+         "amount": 0.14,
+         "status": "待达成(1亿元人民币)",
+         "conf": 50
+        }
+       ],
+       "src": "剂泰科技招股书/证券时报/21世纪经济报道 2025-09",
+       "conf": 100,
+       "note": "MTS-004为中国首个完成III期的AI赋能制剂创新药。首付1亿元人民币(约0.14亿美元)、PBA适应症总里程碑18.45亿元人民币、拓展里程碑最高1亿元人民币；此处按⚠️人民币口径折算展示，原始金额以人民币计。"
+      },
+      {
+       "id": "xt-dovetree",
+       "date": "2025-08-05",
+       "co": "晶泰控股",
+       "partner": "DoveTree Medicines",
+       "asset": "AI+机器人药物发现平台多项目管线合作",
+       "modality": "AI制药/平台合作",
+       "upfront": 0.51,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 59.9,
+       "royalty": "按项目分成",
+       "region": "全球（多项目管线合作）",
+       "milestones": [
+        {
+         "node": "协议签署/首付款",
+         "trigger": "签约",
+         "amount": 0.51,
+         "status": "已到账(首付款约4亿港元)",
+         "conf": 100
+        },
+        {
+         "node": "第二笔付款",
+         "trigger": "项目进展",
+         "amount": null,
+         "status": "已到账(2026-05-29)",
+         "conf": 100
+        },
+        {
+         "node": "后续管线里程碑",
+         "trigger": "研发/商业化节点",
+         "amount": 59.4,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "晶泰控股公告/上证报/中华网 2025-08、2026-05",
+       "conf": 100,
+       "note": "总订单约470亿港元(59.9亿美元)，首付约5100万美元(4亿港元)，创AI+机器人新药研发订单纪录；2026-05收到第二笔付款。"
+      },
+      {
+       "id": "hr-gsk",
+       "date": "2025-07",
+       "co": "恒瑞医药",
+       "partner": "GSK",
+       "asset": "HRS-9821(PDE3/4抑制剂)+11早期项目",
+       "modality": "呼吸/早期管线",
+       "upfront": 5.0,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 125.0,
+       "royalty": "分梯度",
+       "region": "大中华区外全球",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 5.0,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "里程碑",
+         "trigger": "开发/注册/销售",
+         "amount": null,
+         "status": "潜在总额125亿美元",
+         "conf": 50
+        }
+       ],
+       "src": "经济观察报 2026-02",
+       "conf": 90
       },
       {
        "id": "ssgj-pfizer",
@@ -9451,6 +10034,123 @@ window.SECTOR_DATA = {
        ],
        "src": "三生公告/环球网/观察者网 2025-05",
        "conf": 100
+      },
+      {
+       "id": "xinda-takeda",
+       "date": "2025",
+       "co": "信达生物",
+       "partner": "武田制药",
+       "asset": "战略合作(Co-Co模式)",
+       "modality": "平台/多项目",
+       "upfront": null,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 114.0,
+       "royalty": "40/60成本利润分担",
+       "region": "全球；按40/60分担成本与利润",
+       "milestones": [
+        {
+         "node": "合作首付",
+         "trigger": "签约",
+         "amount": null,
+         "status": "未披露",
+         "conf": 80
+        },
+        {
+         "node": "里程碑",
+         "trigger": "研发节点",
+         "amount": null,
+         "status": "总额114亿美元",
+         "conf": 50
+        },
+        {
+         "node": "全球商业化",
+         "trigger": "Co-Co",
+         "amount": null,
+         "status": "共担成本共享利润",
+         "conf": 80
+        }
+       ],
+       "src": "经济观察报 2026-02",
+       "conf": 85
+      },
+      {
+       "id": "bl-bms",
+       "date": "2023-12-11",
+       "co": "百利天恒/SystImmune",
+       "partner": "百时美施贵宝(BMS)",
+       "asset": "BL-B01D1(EGFR×HER3双抗ADC)",
+       "modality": "双抗ADC(FIC)",
+       "upfront": 8.0,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 84.0,
+       "royalty": "分级",
+       "region": "全球(美国共同商业化)",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 8.0,
+         "status": "已到账",
+         "conf": 100
+        },
+        {
+         "node": "开发里程碑",
+         "trigger": "临床/获批",
+         "amount": null,
+         "status": "待达成",
+         "conf": 80
+        },
+        {
+         "node": "销售里程碑",
+         "trigger": "销售门槛",
+         "amount": null,
+         "status": "总额上限84亿美元",
+         "conf": 50
+        }
+       ],
+       "src": "百利天恒公告/BMS 2023-12",
+       "conf": 100
+      },
+      {
+       "id": "kl-msd",
+       "date": "2022-2025",
+       "co": "科伦博泰",
+       "partner": "默沙东",
+       "asset": "sac-TMT(SKB264,TROP2 ADC)等多项ADC",
+       "modality": "ADC",
+       "upfront": 1.75,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 100.0,
+       "royalty": "最高双位数",
+       "region": "大中华区外全球",
+       "milestones": [
+        {
+         "node": "首付款(历史多笔)",
+         "trigger": "多次交易",
+         "amount": 1.75,
+         "status": "累计超亿美元",
+         "conf": 80
+        },
+        {
+         "node": "SKB264 TNBC/NSCLC获批",
+         "trigger": "监管获批",
+         "amount": null,
+         "status": "已获批TNBC",
+         "conf": 100
+        },
+        {
+         "node": "III期读出",
+         "trigger": "乳腺癌/肺癌",
+         "amount": null,
+         "status": "2029-2031",
+         "conf": 50
+        }
+       ],
+       "src": "科伦博泰公告/默沙东公开资料",
+       "conf": 85
       },
       {
        "id": "ak-summit",
@@ -9506,327 +10206,44 @@ window.SECTOR_DATA = {
        "conf": 100
       },
       {
-       "id": "hr-novo",
-       "date": "2026-09-29",
-       "co": "恒瑞医药",
-       "partner": "诺和诺德",
-       "asset": "HRS-1596(GLP-1/GIP口服双激动剂)",
-       "modality": "口服多肽/减重",
-       "upfront": 3.0,
-       "rd_milestone": null,
-       "sales_milestone": null,
-       "total": 26.0,
-       "royalty": "分梯度",
-       "region": "大中华区外全球",
-       "milestones": [
-        {
-         "node": "首付款",
-         "trigger": "签约",
-         "amount": 3.0,
-         "status": "已公告",
-         "conf": 100
-        },
-        {
-         "node": "开发/注册/商业化里程碑",
-         "trigger": "各阶段",
-         "amount": null,
-         "status": "潜在上限合计26亿美元",
-         "conf": 50
-        }
-       ],
-       "src": "恒瑞公告/36氪/百度百科 2026-09",
-       "conf": 100
-      },
-      {
-       "id": "kl-msd",
-       "date": "2022-2025",
-       "co": "科伦博泰",
-       "partner": "默沙东",
-       "asset": "sac-TMT(SKB264,TROP2 ADC)等多项ADC",
-       "modality": "ADC",
-       "upfront": 1.75,
-       "rd_milestone": null,
-       "sales_milestone": null,
-       "total": 100.0,
-       "royalty": "最高双位数",
-       "region": "大中华区外全球",
-       "milestones": [
-        {
-         "node": "首付款(历史多笔)",
-         "trigger": "多次交易",
-         "amount": 1.75,
-         "status": "累计超亿美元",
-         "conf": 80
-        },
-        {
-         "node": "SKB264 TNBC/NSCLC获批",
-         "trigger": "监管获批",
-         "amount": null,
-         "status": "已获批TNBC",
-         "conf": 100
-        },
-        {
-         "node": "III期读出",
-         "trigger": "乳腺癌/肺癌",
-         "amount": null,
-         "status": "2029-2031",
-         "conf": 50
-        }
-       ],
-       "src": "科伦博泰公告/默沙东公开资料",
-       "conf": 85
-      },
-      {
-       "id": "bl-bms",
-       "date": "2023-12-11",
-       "co": "百利天恒/SystImmune",
-       "partner": "百时美施贵宝(BMS)",
-       "asset": "BL-B01D1(EGFR×HER3双抗ADC)",
-       "modality": "双抗ADC(FIC)",
-       "upfront": 8.0,
-       "rd_milestone": null,
-       "sales_milestone": null,
-       "total": 84.0,
-       "royalty": "分级",
-       "region": "全球(美国共同商业化)",
-       "milestones": [
-        {
-         "node": "首付款",
-         "trigger": "签约",
-         "amount": 8.0,
-         "status": "已到账",
-         "conf": 100
-        },
-        {
-         "node": "开发里程碑",
-         "trigger": "临床/获批",
-         "amount": null,
-         "status": "待达成",
-         "conf": 80
-        },
-        {
-         "node": "销售里程碑",
-         "trigger": "销售门槛",
-         "amount": null,
-         "status": "总额上限84亿美元",
-         "conf": 50
-        }
-       ],
-       "src": "百利天恒公告/BMS 2023-12",
-       "conf": 100
-      },
-      {
-       "id": "xinda-lilly",
-       "date": "2026-02",
-       "co": "信达生物",
-       "partner": "礼来",
-       "asset": "肿瘤/免疫早期全球联合研发(全新分子)",
-       "modality": "早期平台合作",
-       "upfront": null,
-       "rd_milestone": null,
-       "sales_milestone": null,
-       "total": 88.5,
-       "royalty": "—",
-       "region": "信达主导发现至中国II期POC；礼来获大中华区外全球权益",
-       "milestones": [
-        {
-         "node": "早期合作首付",
-         "trigger": "签约",
-         "amount": null,
-         "status": "未披露具体首付",
-         "conf": 80
-        },
-        {
-         "node": "里程碑付款",
-         "trigger": "研发节点",
-         "amount": null,
-         "status": "最高85亿美元",
-         "conf": 50
-        },
-        {
-         "node": "中国II期POC",
-         "trigger": "概念验证完成",
-         "amount": null,
-         "status": "信达主导",
-         "conf": 80
-        }
-       ],
-       "src": "新华社/经济观察报 2026-02/05",
-       "conf": 90
-      },
-      {
-       "id": "xinda-takeda",
-       "date": "2025",
-       "co": "信达生物",
-       "partner": "武田制药",
-       "asset": "战略合作(Co-Co模式)",
-       "modality": "平台/多项目",
-       "upfront": null,
-       "rd_milestone": null,
-       "sales_milestone": null,
-       "total": 114.0,
-       "royalty": "40/60成本利润分担",
-       "region": "全球；按40/60分担成本与利润",
-       "milestones": [
-        {
-         "node": "合作首付",
-         "trigger": "签约",
-         "amount": null,
-         "status": "未披露",
-         "conf": 80
-        },
-        {
-         "node": "里程碑",
-         "trigger": "研发节点",
-         "amount": null,
-         "status": "总额114亿美元",
-         "conf": 50
-        },
-        {
-         "node": "全球商业化",
-         "trigger": "Co-Co",
-         "amount": null,
-         "status": "共担成本共享利润",
-         "conf": 80
-        }
-       ],
-       "src": "经济观察报 2026-02",
-       "conf": 85
-      },
-      {
-       "id": "pfizer-xinda",
-       "date": "2026-05",
-       "co": "信达生物",
-       "partner": "辉瑞",
-       "asset": "12项肿瘤药物研发",
-       "modality": "多项目Co-Co",
+       "id": "bgb-novartis",
+       "date": "2021-01",
+       "co": "百济神州",
+       "partner": "诺华(Novartis)",
+       "asset": "替雷利珠单抗(PD-1)海外开发/商业化",
+       "modality": "PD-1单抗",
        "upfront": 6.5,
        "rd_milestone": null,
        "sales_milestone": null,
-       "total": 105.0,
-       "royalty": "美欧共商业化分享利润",
-       "region": "4项产品全球共同研发、美欧共同商业化",
+       "total": 22.0,
+       "royalty": "分级提成",
+       "region": "大中华区以外全球",
        "milestones": [
         {
          "node": "首付款",
          "trigger": "签约",
          "amount": 6.5,
-         "status": "已公告",
+         "status": "已到账",
          "conf": 100
         },
         {
-         "node": "里程碑",
-         "trigger": "研发节点",
-         "amount": null,
-         "status": "总额最高105亿美元",
-         "conf": 50
-        },
-        {
-         "node": "共同商业化",
-         "trigger": "美欧上市",
-         "amount": null,
-         "status": "分享利润",
-         "conf": 80
+         "node": "研发/注册/销售里程碑",
+         "trigger": "各阶段",
+         "amount": 15.5,
+         "status": "部分达成/待达成",
+         "conf": 60
         }
        ],
-       "src": "观察者网 2026-12",
-       "conf": 100
-      },
-      {
-       "id": "hr-gsk",
-       "date": "2025-07",
-       "co": "恒瑞医药",
-       "partner": "GSK",
-       "asset": "HRS-9821(PDE3/4抑制剂)+11早期项目",
-       "modality": "呼吸/早期管线",
-       "upfront": 5.0,
-       "rd_milestone": null,
-       "sales_milestone": null,
-       "total": 125.0,
-       "royalty": "分梯度",
-       "region": "大中华区外全球",
-       "milestones": [
-        {
-         "node": "首付款",
-         "trigger": "签约",
-         "amount": 5.0,
-         "status": "已公告",
-         "conf": 100
-        },
-        {
-         "node": "里程碑",
-         "trigger": "开发/注册/销售",
-         "amount": null,
-         "status": "潜在总额125亿美元",
-         "conf": 50
-        }
-       ],
-       "src": "经济观察报 2026-02",
-       "conf": 90
-      },
-      {
-       "id": "bw-novartis",
-       "date": "2026",
-       "co": "舶望制药",
-       "partner": "诺华",
-       "asset": "小核酸(siRNA)药物(两轮合作)",
-       "modality": "siRNA",
-       "upfront": 3.45,
-       "rd_milestone": null,
-       "sales_milestone": null,
-       "total": null,
-       "royalty": "—",
-       "region": "全球",
-       "milestones": [
-        {
-         "node": "两轮首付款合计",
-         "trigger": "签约",
-         "amount": 3.45,
-         "status": "已公告",
-         "conf": 100
-        }
-       ],
-       "src": "观察者网 2026-12",
-       "conf": 100
-      },
-      {
-       "id": "sy-novartis",
-       "date": "2026-07",
-       "co": "石药集团",
-       "partner": "阿斯利康",
-       "asset": "siRNA药物发现平台(肾脏疾病靶点)",
-       "modality": "siRNA",
-       "upfront": 0.3,
-       "rd_milestone": 17.4,
-       "sales_milestone": null,
-       "total": 17.7,
-       "royalty": "—",
-       "region": "石药保留其中一个项目中国权益",
-       "milestones": [
-        {
-         "node": "首付款",
-         "trigger": "签约",
-         "amount": 0.3,
-         "status": "已公告",
-         "conf": 100
-        },
-        {
-         "node": "里程碑",
-         "trigger": "临床前候选开发",
-         "amount": 17.4,
-         "status": "最高17.4亿美元",
-         "conf": 50
-        }
-       ],
-       "src": "爱企查/石药公告 2026-07",
-       "conf": 85
+       "src": "百济神州公告/百度百科 2021-01",
+       "conf": 100,
+       "note": "中国PD-1早期出海标志性交易，首付6.5亿美元；百济凭自主海外销售+授权交易位列2026出海十强之首。"
       }
      ],
      "note": "来源：公司公告/新华社。里程碑金额为潜在上限，需按进度兑现。"
     },
     {
      "type": "table",
-     "title": "代表性出海交易（已核验）",
+     "title": "代表性出海交易（已核验，含全部核心公司）",
      "subtitle": "首付款为公告口径；总额为潜在上限",
      "columns": [
       {
@@ -9913,6 +10330,46 @@ window.SECTOR_DATA = {
        "conf": 100
       },
       {
+       "id": "hansoh-avere",
+       "date": "2026-07-14",
+       "co": "翰森制药",
+       "partner": "Avere Therapeutics",
+       "asset": "HS-20118(口服环肽IL-23受体拮抗剂)全球独家许可",
+       "modality": "自免/口服环肽",
+       "upfront": 1.2,
+       "rd_milestone": 21.8,
+       "sales_milestone": null,
+       "total": 23.0,
+       "royalty": "分级提成+股权",
+       "region": "全球（NewCo模式，翰森参与Avere定向发行）",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 1.2,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "研发里程碑",
+         "trigger": "各阶段",
+         "amount": 21.8,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        },
+        {
+         "node": "股权投资",
+         "trigger": "参与Avere定向发行",
+         "amount": null,
+         "status": "已参与",
+         "conf": 80
+        }
+       ],
+       "src": "翰森制药公告/长江商报/百家号 2026-07",
+       "conf": 100,
+       "note": "NewCo模式出海：翰森不仅卖出管线、还参与Avere定向发行，从\"卖青苗\"转向\"共同成长\"。"
+      },
+      {
        "id": "sy-novartis",
        "date": "2026-07",
        "co": "石药集团",
@@ -10030,6 +10487,39 @@ window.SECTOR_DATA = {
        "conf": 100
       },
       {
+       "id": "ins-lilly",
+       "date": "2026-03-29",
+       "co": "英矽智能",
+       "partner": "礼来(Lilly)",
+       "asset": "临床前口服GLP-1管线(具同类最佳潜力)",
+       "modality": "AI制药/代谢减重",
+       "upfront": 1.15,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 27.5,
+       "royalty": "分级提成",
+       "region": "全球权益授权+联合研发",
+       "milestones": [
+        {
+         "node": "协议签署/首付款",
+         "trigger": "签约",
+         "amount": 1.15,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/销售里程碑",
+         "trigger": "各阶段",
+         "amount": 26.35,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "英矽智能公告/知乎/百家号 2026-03-31",
+       "conf": 100,
+       "note": "礼来先付1.15亿美元首付款获临床前口服GLP-1管线，总价值最高27.5亿美元；此前2023年AI软件合作、2025年底研发战略合作(>1亿美元)。"
+      },
+      {
        "id": "xinda-lilly",
        "date": "2026-02",
        "co": "信达生物",
@@ -10122,6 +10612,86 @@ window.SECTOR_DATA = {
        "conf": 100
       },
       {
+       "id": "rc-abbvie",
+       "date": "2026-01-12",
+       "co": "荣昌生物",
+       "partner": "艾伯维(AbbVie)",
+       "asset": "RC148(PD-1/VEGF双特异性抗体)",
+       "modality": "双抗/肿瘤",
+       "upfront": 6.5,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 56.0,
+       "royalty": "分级提成",
+       "region": "大中华区以外全球开发/生产/商业化独家权利",
+       "milestones": [
+        {
+         "node": "协议签署",
+         "trigger": "JPM 2026首日签约",
+         "amount": null,
+         "status": "已公告(2026-01-12)",
+         "conf": 100
+        },
+        {
+         "node": "协议生效",
+         "trigger": "生效条件满足",
+         "amount": null,
+         "status": "已生效(2026-03-10)",
+         "conf": 100
+        },
+        {
+         "node": "首付款到账",
+         "trigger": "生效",
+         "amount": 6.5,
+         "status": "已到账(2026-04-15,约44.31亿元人民币)",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/销售里程碑",
+         "trigger": "各阶段",
+         "amount": 49.5,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "荣昌生物公告/东方财富/phirda 2026-01~04",
+       "conf": 100,
+       "note": "荣昌生物迄今最大BD：首付6.5亿美元、总额最高56亿美元。技术授权收入44.62亿元推动2026H1扭亏。"
+      },
+      {
+       "id": "ins-servier",
+       "date": "2026-01-05",
+       "co": "英矽智能",
+       "partner": "施维雅(Servier)",
+       "asset": "Pharma.AI平台多靶点候选药物发现与开发",
+       "modality": "AI制药/平台合作",
+       "upfront": 0.32,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 8.88,
+       "royalty": "共同承担研发成本",
+       "region": "全球（英矽主导发现、施维雅主导后续开发）",
+       "milestones": [
+        {
+         "node": "首付款+近期研发里程碑",
+         "trigger": "签约/近期节点",
+         "amount": 0.32,
+         "status": "已公告",
+         "conf": 100
+        },
+        {
+         "node": "后续研发/商业化里程碑",
+         "trigger": "各阶段",
+         "amount": 8.56,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "英矽智能公告/百家号 2026-01-05",
+       "conf": 100,
+       "note": "多年期研发合作总额8.88亿美元；英矽有资格获最高3200万美元首付及近期里程碑，并选择共同承担研发成本。"
+      },
+      {
        "id": "bw-novartis",
        "date": "2026",
        "co": "舶望制药",
@@ -10145,6 +10715,152 @@ window.SECTOR_DATA = {
        ],
        "src": "观察者网 2026-12",
        "conf": 100
+      },
+      {
+       "id": "innoc-zenas",
+       "date": "2025-10-08",
+       "co": "诺诚健华",
+       "partner": "Zenas BioPharma",
+       "asset": "奥布替尼(orelabrutinib,BTK抑制剂)自免领域海外权益",
+       "modality": "BTK/自免",
+       "upfront": 1.0,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 20.0,
+       "royalty": "最高十几%分级提成",
+       "region": "大中华区以外全球（含700万股Zenas普通股）",
+       "milestones": [
+        {
+         "node": "首付款+近期里程碑",
+         "trigger": "签约",
+         "amount": 1.0,
+         "status": "已公告(1亿美元+700万股)",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/商业化里程碑",
+         "trigger": "各阶段",
+         "amount": 19.0,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "诺诚健华公告/东方财富/百家号 2025-10-08",
+       "conf": 100,
+       "note": "奥布替尼二次出海：获1亿美元首付+近期里程碑、700万股Zenas普通股，总额或超20亿美元；此前2021年曾授权Biogen(首付1.25亿美元)。"
+      },
+      {
+       "id": "hansoh-roche",
+       "date": "2025-10",
+       "co": "翰森制药",
+       "partner": "罗氏(Roche)",
+       "asset": "HS-20110(CDH17 ADC)全球独占许可(不含中国内地及港澳台)",
+       "modality": "ADC/肿瘤",
+       "upfront": 0.8,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 15.3,
+       "royalty": "分级提成",
+       "region": "大中华区以外全球",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 0.8,
+         "status": "已公告(8000万美元)",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/销售里程碑",
+         "trigger": "各阶段",
+         "amount": 14.5,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "翰森制药公告/百度百科/新浪财经 2025-10",
+       "conf": 100,
+       "note": "2025年10月罗氏以8000万美元首付款签下CDH17 ADC HS-20110，里程碑最高14.5亿美元；2026-10双方再达成ADC战略合作(潜在超155亿美元)。"
+      },
+      {
+       "id": "metis-yinan",
+       "date": "2025-09",
+       "co": "剂泰科技",
+       "partner": "浙江引安医药",
+       "asset": "MTS-004(AI赋能PBA假性延髓情绪失控制剂)",
+       "modality": "AI制剂/纳米递送",
+       "upfront": 0.14,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 2.75,
+       "royalty": "—",
+       "region": "中国（独家授权）",
+       "milestones": [
+        {
+         "node": "首付款(分期)",
+         "trigger": "签约",
+         "amount": 0.14,
+         "status": "已到账(1亿元人民币,分期)",
+         "conf": 100
+        },
+        {
+         "node": "适应症里程碑",
+         "trigger": "获批/销售",
+         "amount": 2.6,
+         "status": "待达成(18.45亿元人民币)",
+         "conf": 60
+        },
+        {
+         "node": "适应症拓展里程碑",
+         "trigger": "拓展适应症",
+         "amount": 0.14,
+         "status": "待达成(1亿元人民币)",
+         "conf": 50
+        }
+       ],
+       "src": "剂泰科技招股书/证券时报/21世纪经济报道 2025-09",
+       "conf": 100,
+       "note": "MTS-004为中国首个完成III期的AI赋能制剂创新药。首付1亿元人民币(约0.14亿美元)、PBA适应症总里程碑18.45亿元人民币、拓展里程碑最高1亿元人民币；此处按⚠️人民币口径折算展示，原始金额以人民币计。"
+      },
+      {
+       "id": "xt-dovetree",
+       "date": "2025-08-05",
+       "co": "晶泰控股",
+       "partner": "DoveTree Medicines",
+       "asset": "AI+机器人药物发现平台多项目管线合作",
+       "modality": "AI制药/平台合作",
+       "upfront": 0.51,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 59.9,
+       "royalty": "按项目分成",
+       "region": "全球（多项目管线合作）",
+       "milestones": [
+        {
+         "node": "协议签署/首付款",
+         "trigger": "签约",
+         "amount": 0.51,
+         "status": "已到账(首付款约4亿港元)",
+         "conf": 100
+        },
+        {
+         "node": "第二笔付款",
+         "trigger": "项目进展",
+         "amount": null,
+         "status": "已到账(2026-05-29)",
+         "conf": 100
+        },
+        {
+         "node": "后续管线里程碑",
+         "trigger": "研发/商业化节点",
+         "amount": 59.4,
+         "status": "待达成(潜在上限)",
+         "conf": 50
+        }
+       ],
+       "src": "晶泰控股公告/上证报/中华网 2025-08、2026-05",
+       "conf": 100,
+       "note": "总订单约470亿港元(59.9亿美元)，首付约5100万美元(4亿港元)，创AI+机器人新药研发订单纪录；2026-05收到第二笔付款。"
       },
       {
        "id": "hr-gsk",
@@ -10393,6 +11109,39 @@ window.SECTOR_DATA = {
        ],
        "src": "康方公告/WCLC 2026/百度百科",
        "conf": 100
+      },
+      {
+       "id": "bgb-novartis",
+       "date": "2021-01",
+       "co": "百济神州",
+       "partner": "诺华(Novartis)",
+       "asset": "替雷利珠单抗(PD-1)海外开发/商业化",
+       "modality": "PD-1单抗",
+       "upfront": 6.5,
+       "rd_milestone": null,
+       "sales_milestone": null,
+       "total": 22.0,
+       "royalty": "分级提成",
+       "region": "大中华区以外全球",
+       "milestones": [
+        {
+         "node": "首付款",
+         "trigger": "签约",
+         "amount": 6.5,
+         "status": "已到账",
+         "conf": 100
+        },
+        {
+         "node": "研发/注册/销售里程碑",
+         "trigger": "各阶段",
+         "amount": 15.5,
+         "status": "部分达成/待达成",
+         "conf": 60
+        }
+       ],
+       "src": "百济神州公告/百度百科 2021-01",
+       "conf": 100,
+       "note": "中国PD-1早期出海标志性交易，首付6.5亿美元；百济凭自主海外销售+授权交易位列2026出海十强之首。"
       }
      ],
      "note": "来源：公司公告/权威媒体。未披露字段显示—。"
@@ -10609,311 +11358,298 @@ window.SECTOR_DATA = {
      "note": "来源：药出海/IQVIA/公司公告；金额为公告口径，可能含CVR。"
     },
     {
-     "type": "table",
-     "title": "美股医药BD/NewCo/并购全览（倒叙）",
-     "subtitle": "按公告日期倒序；含并购、BD授权、NewCo",
-     "columns": [
+     "type": "dealExplorer",
+     "id": "usDeals",
+     "title": "美股医药BD/NewCo/并购全览（点击公司名展开细节）",
+     "subtitle": "按公告日期倒序；点击收购方/授权方展开每笔交易的资产、领域、金额口径与来源",
+     "deals": [
       {
-       "key": "date",
-       "label": "公告日期",
-       "align": "left"
-      },
-      {
-       "key": "type",
-       "label": "类型",
-       "align": "left"
-      },
-      {
-       "key": "acq",
-       "label": "收购/授权方",
-       "align": "left"
-      },
-      {
-       "key": "target",
-       "label": "被收购/合作方",
-       "align": "left"
-      },
-      {
-       "key": "amount",
-       "label": "金额",
-       "unit": "亿$",
-       "digits": 1
-      },
-      {
-       "key": "asset",
-       "label": "核心资产",
-       "align": "left"
-      },
-      {
-       "key": "focus",
-       "label": "领域",
-       "align": "left"
-      }
-     ],
-     "rows": [
-      {
+       "id": "us0",
+       "co": "辉瑞 Pfizer",
+       "partner": "复星医药(GLP-1许可)",
        "date": "2026-02-24",
-       "acq": "辉瑞 Pfizer",
-       "target": "复星医药(GLP-1许可)",
+       "type": "BD授权",
        "amount": 19.35,
        "asset": "口服GLP-1R激动剂YP05002(首付1.5亿+里程碑)",
        "focus": "代谢/减重",
-       "type": "BD授权",
-       "conf": 100,
-       "src": "复星医药公告"
+       "src": "复星医药公告",
+       "conf": 100
       },
       {
+       "id": "us1",
+       "co": "BioMarin",
+       "partner": "Amicus Therapeutics",
        "date": "2025-12-19",
-       "acq": "BioMarin",
-       "target": "Amicus Therapeutics",
+       "type": "并购",
        "amount": 48.0,
        "asset": "Galafold(法布里病)、Pombiliti+Opfolda(庞贝病)",
        "focus": "罕见病",
-       "type": "并购",
-       "conf": 100,
-       "src": "药出海并购盘点"
+       "src": "药出海并购盘点",
+       "conf": 100
       },
       {
+       "id": "us2",
+       "co": "默克 Merck",
+       "partner": "Cidara Therapeutics",
        "date": "2025-11-19",
-       "acq": "默克 Merck",
-       "target": "Cidara Therapeutics",
+       "type": "并购",
        "amount": 92.0,
        "asset": "CD388(流感抗病毒,晚期)",
        "focus": "抗感染",
-       "conf": 100,
        "src": "科学网2025并购盘点",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us3",
+       "co": "强生 J&J",
+       "partner": "Halda Therapeutics",
        "date": "2025-11-17",
-       "acq": "强生 J&J",
-       "target": "Halda Therapeutics",
+       "type": "并购",
        "amount": 30.5,
        "asset": "HLD-0915(RIPTAC,mCRPC)",
        "focus": "肿瘤/前列腺癌",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us4",
+       "co": "辉瑞 Pfizer",
+       "partner": "Metsera",
        "date": "2025-11-07",
-       "acq": "辉瑞 Pfizer",
-       "target": "Metsera",
+       "type": "并购",
        "amount": 100.0,
        "asset": "早期GLP-1/amylin(肥胖)",
        "focus": "减重",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us5",
+       "co": "赛默飞 Thermo Fisher",
+       "partner": "Clario Holdings",
        "date": "2025-10-29",
-       "acq": "赛默飞 Thermo Fisher",
-       "target": "Clario Holdings",
+       "type": "并购",
        "amount": 94.0,
        "asset": "临床试验终点数据分析服务",
        "focus": "CRO/数字化",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us6",
+       "co": "诺华 Novartis",
+       "partner": "Avidity Biosciences",
        "date": "2025-10-26",
-       "acq": "诺华 Novartis",
-       "target": "Avidity Biosciences",
+       "type": "并购",
        "amount": 120.0,
        "asset": "RNA疗法(罕见神经肌肉病)",
        "focus": "罕见病/RNA",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us7",
+       "co": "诺和诺德 Novo Nordisk",
+       "partner": "Akero Therapeutics",
        "date": "2025-10-09",
-       "acq": "诺和诺德 Novo Nordisk",
-       "target": "Akero Therapeutics",
+       "type": "并购",
        "amount": 52.0,
        "asset": "efruxifermin(FGF21,MASH)",
        "focus": "代谢/MASH",
-       "type": "并购",
-       "conf": 100,
-       "src": "药出海并购盘点"
+       "src": "药出海并购盘点",
+       "conf": 100
       },
       {
+       "id": "us8",
+       "co": "BMS",
+       "partner": "Orbital Therapeutics",
        "date": "2025-10",
-       "acq": "BMS",
-       "target": "Orbital Therapeutics",
+       "type": "并购",
        "amount": 15.0,
        "asset": "OTX-201(体内CD19 CAR-T)",
        "focus": "细胞疗法",
-       "type": "并购",
-       "conf": 100,
-       "src": "药出海/公司公告"
+       "src": "药出海/公司公告",
+       "conf": 100
       },
       {
+       "id": "us9",
+       "co": "Genmab",
+       "partner": "Merus",
        "date": "2025-09-29",
-       "acq": "Genmab",
-       "target": "Merus",
+       "type": "并购",
        "amount": 80.0,
        "asset": "petosemtamab(EGFR×LGR5双抗,头颈癌)",
        "focus": "肿瘤/双抗",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us10",
+       "co": "辉瑞 Pfizer",
+       "partner": "Metsera(竞标胜出)",
        "date": "2025-09-22",
-       "acq": "辉瑞 Pfizer",
-       "target": "Metsera(竞标胜出)",
+       "type": "并购",
        "amount": 100.0,
        "asset": "MET-097i(每月一次GLP-1,IIb期)",
        "focus": "代谢/减重",
-       "type": "并购",
-       "conf": 100,
-       "src": "药出海并购盘点"
+       "src": "药出海并购盘点",
+       "conf": 100
       },
       {
+       "id": "us11",
+       "co": "罗氏 Roche",
+       "partner": "89bio",
        "date": "2025-09-18",
-       "acq": "罗氏 Roche",
-       "target": "89bio",
+       "type": "并购",
        "amount": 35.0,
        "asset": "pegozafermin(MASH)",
        "focus": "代谢肝病",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us12",
+       "co": "赛诺菲 Sanofi",
+       "partner": "Blueprint Medicines",
        "date": "2025-07-18",
-       "acq": "赛诺菲 Sanofi",
-       "target": "Blueprint Medicines",
+       "type": "并购",
        "amount": 95.0,
        "asset": "Ayvakit(avapritinib,GIST)",
        "focus": "罕见病/肿瘤",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us13",
+       "co": "默克 Merck & Co.",
+       "partner": "Verona Pharma",
        "date": "2025-07-09",
-       "acq": "默克 Merck & Co.",
-       "target": "Verona Pharma",
+       "type": "并购",
        "amount": 100.0,
        "asset": "Ohtuvayre(ensifentrine,COPD)",
        "focus": "呼吸",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us14",
+       "co": "GSK",
+       "partner": "Efimosfermin Alfa",
        "date": "2025-07-07",
-       "acq": "GSK",
-       "target": "Efimosfermin Alfa",
+       "type": "并购",
        "amount": 20.0,
        "asset": "FGF21(MASH)",
        "focus": "代谢肝病",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us15",
+       "co": "艾伯维 AbbVie",
+       "partner": "Capstan Therapeutics",
        "date": "2025-06-30",
-       "acq": "艾伯维 AbbVie",
-       "target": "Capstan Therapeutics",
+       "type": "并购",
        "amount": 21.0,
        "asset": "tLNP平台/CPTX2309(CD19 CAR-T)",
        "focus": "自免/CAR-T",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us16",
+       "co": "礼来 Lilly",
+       "partner": "Verve Therapeutics",
        "date": "2025-06-17",
-       "acq": "礼来 Lilly",
-       "target": "Verve Therapeutics",
+       "type": "并购",
        "amount": 13.0,
        "asset": "VERVE-102(PCSK9基因编辑)",
        "focus": "心血管/基因编辑",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us17",
+       "co": "默克 KGaA",
+       "partner": "SpringWorks Therapeutics",
        "date": "2025-04-28",
-       "acq": "默克 KGaA",
-       "target": "SpringWorks Therapeutics",
+       "type": "并购",
        "amount": 39.0,
        "asset": "Ogsiveo(nirogacestat,罕见癌)",
        "focus": "罕见肿瘤",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us18",
+       "co": "阿斯利康 AZ",
+       "partner": "EsoBiotec",
        "date": "2025-03-17",
-       "acq": "阿斯利康 AZ",
-       "target": "EsoBiotec",
+       "type": "并购",
        "amount": 10.0,
        "asset": "体内CAR-T技术",
        "focus": "细胞疗法",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us19",
+       "co": "Jazz Pharmaceuticals",
+       "partner": "Chimerix",
        "date": "2025-03-05",
-       "acq": "Jazz Pharmaceuticals",
-       "target": "Chimerix",
+       "type": "并购",
        "amount": 9.35,
        "asset": "dordaviprone(罕见脑瘤)",
        "focus": "肿瘤",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us20",
+       "co": "诺华 Novartis",
+       "partner": "Anthos Therapeutics",
        "date": "2025-02-11",
-       "acq": "诺华 Novartis",
-       "target": "Anthos Therapeutics",
+       "type": "并购",
        "amount": 31.0,
        "asset": "心血管抗凝(中风预防)",
        "focus": "心血管",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us21",
+       "co": "强生 J&J",
+       "partner": "Intra-Cellular Therapies",
        "date": "2025-01-13",
-       "acq": "强生 J&J",
-       "target": "Intra-Cellular Therapies",
+       "type": "并购",
        "amount": 146.0,
        "asset": "Caplyta(lumateperone,精神分裂症)",
        "focus": "神经/精神",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us22",
+       "co": "罗氏 Roche",
+       "partner": "Poseida Therapeutics",
        "date": "2025-01-08",
-       "acq": "罗氏 Roche",
-       "target": "Poseida Therapeutics",
+       "type": "并购",
        "amount": 15.0,
        "asset": "CAR-T(血液肿瘤)",
        "focus": "细胞疗法",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       },
       {
+       "id": "us23",
+       "co": "Novo Holdings",
+       "partner": "Catalent",
        "date": "2024-12",
-       "acq": "Novo Holdings",
-       "target": "Catalent",
+       "type": "并购",
        "amount": 165.0,
        "asset": "CDMO生产设施",
        "focus": "CXO/产能",
-       "conf": 100,
        "src": "科学网2025-12",
-       "type": "并购"
+       "conf": 100
       }
      ],
      "note": "来源：药出海《2025并购盘点》、IQVIA、公司公告。金额为公告口径，BD为潜在总额（含里程碑）。"
@@ -13086,18 +13822,18 @@ window.SECTOR_DATA = {
    "label": "催化剂矩阵",
    "hero": {
     "eyebrow": "CATALYST CALENDAR · BUY-SIDE",
-    "title": "催化剂 <em>预期矩阵</em>",
-    "lead": "买方最关心的不是\"发生过什么\"，而是<b>未来什么会改变预期</b>。本页汇总真实临床读出（含 NCT，登记主要完成日跨度至 2032 年）、BD 待达成里程碑与行业会议，可按类型/方向/核心公司筛选。日期越远不确定性越高，方向为研判标注。",
+    "title": "催化剂 <em>未来日程矩阵（正序）</em>",
+    "lead": "全部33家核心公司：ClinicalTrials.gov真实临床读出 + 待达成BD里程碑 + 行业会议。仅展示当前之后的未来事件，按日期正序，已发生内容已移除。",
     "kpis": [
      {
       "label": "催化剂事件",
-      "num": 67,
+      "num": 118,
       "unit": "条",
       "sub": "读出+里程碑+会议"
      },
      {
       "label": "核心33相关",
-      "num": 64,
+      "num": 98,
       "unit": "条",
       "sub": "重点公司"
      },
@@ -13118,255 +13854,959 @@ window.SECTOR_DATA = {
     {
      "type": "prose",
      "title": "催化剂交易框架",
-     "html": "<p><b>预期差驱动</b>：催化剂本身没有方向，<b>相对市场预期的偏离</b>才有。同一 III 期读出，\"符合预期\"往往平淡，\"超预期/提前\"才是正向催化。</p><p><b>概率折现</b>：临床读出前，管线价值按 PoS 折现；读出阳性→ PoS 上修→ rNPV 抬升；阴性→ 直接证伪。故\"高关注度+低预期\"的读出赔率最优。</p><p><b>陪伴节点</b>：BD 里程碑到账、医保准入、学术会议（ASCO/ESMO/WCLC）是次级催化，常放大主读出后的波动。</p>"
+     "html": "<p><b>预期差驱动</b>：催化剂方向取决于<b>相对市场预期的偏离</b>，\"超预期/提前\"才是正向催化，\"符合预期\"往往平淡。</p><p><b>概率折现</b>：读出前管线价值按PoS折现；阳性→PoS上修→rNPV抬升，阴性→直接证伪。高关注度+低预期的读出赔率最优。</p><p><b>口径</b>：本表仅列出<b>当前(2026-12-12)之后</b>的未来事件并按日期正序；已发生事件已剔除。临床读出来自ClinicalTrials.gov真实登记（主要完成日），BD里程碑与会议为公开日程/研判并标注置信度。</p>"
     },
     {
      "type": "catalystMatrix",
      "id": "catMatrix",
-     "title": "催化剂日历（可筛选）",
-     "subtitle": "按类型 / 方向 / 核心公司筛选；日期来自 ClinicalTrials.gov 与公告",
+     "title": "催化剂日历（正序 · 自当前起 · 可筛选）",
+     "subtitle": "按日期正序；覆盖全部33家核心公司，含CT.gov真实读出、待达成BD里程碑与行业会议",
      "events": [
       {
-       "date": "2032-12-31",
-       "co": "中国生物制药(正大天晴)",
-       "asset": "安罗替尼",
-       "type": "临床读出",
-       "detail": "Nasopharyngeal Carcinoma · NCT07540390",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2032-11",
-       "co": "豪森药业(翰森)",
-       "asset": "阿美替尼",
-       "type": "临床读出",
-       "detail": "Non-small Cell Lung Cancer · NCT07183189",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2032-05",
-       "co": "康诺亚",
-       "asset": "CM310",
-       "type": "临床读出",
-       "detail": "Moderate to Severe Asthma · NCT05761028",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2032-04-29",
-       "co": "康诺亚",
-       "asset": "CM310",
-       "type": "临床读出",
-       "detail": "Chronic Obstructive Pulmonary Disease · NCT06547",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2031-11-17",
-       "co": "科伦博泰",
-       "asset": "芦康沙妥珠单抗",
-       "type": "临床读出",
-       "detail": "Bladder Cancer · NCT07829783",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2031-04",
+       "date": "2026-12-30",
        "co": "荣昌生物",
-       "asset": "RC148",
+       "asset": "维迪西妥单抗",
        "type": "临床读出",
-       "detail": "Previously Untreated Locally Advanced (IIIB/IIIC",
+       "detail": "Efficacy and Safety of Tislelizuma · NCT05837806",
        "direction": "watch",
        "conf": 85,
        "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
       },
       {
-       "date": "2030-12",
+       "date": "2026-12-30",
+       "co": "荣昌生物",
+       "asset": "维迪西妥单抗",
+       "type": "临床读出",
+       "detail": "Efficacy and Safety of Disitamab V · NCT07093866",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2026-12-30",
+       "co": "荣昌生物",
+       "asset": "维迪西妥单抗",
+       "type": "临床读出",
+       "detail": "DV Combined With Toripalimab for R · NCT06354231",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2026-12-30",
+       "co": "荣昌生物",
+       "asset": "泰它西普",
+       "type": "临床读出",
+       "detail": "TELITACICEPT IN INFLAMMATORY MYOPA · NCT07355257",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2026-12-30",
+       "co": "中国生物制药",
+       "asset": "派安普利单抗",
+       "type": "临床读出",
+       "detail": "Penpulimab Combined With Chemother · NCT06081673",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2026-12-30",
+       "co": "中国生物制药",
+       "asset": "派安普利单抗",
+       "type": "临床读出",
+       "detail": "A Phase II Randomized Trial of Neo · NCT07086326",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2026-12-31",
        "co": "百济神州",
-       "asset": "替雷利珠单抗",
+       "asset": "泽布替尼",
        "type": "临床读出",
-       "detail": "Advanced or Metastatic Non-small Cell Lung Cance",
+       "detail": "B-cell Malignancies · NCT04170283",
        "direction": "watch",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2030-04-30",
-       "co": "荣昌生物",
-       "asset": "RC148",
-       "type": "临床读出",
-       "detail": "Advanced Gastric or Gastroesophageal Junction Ad",
-       "direction": "watch",
-       "conf": 85,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2030-03-30",
-       "co": "科伦博泰",
-       "asset": "芦康沙妥珠单抗",
-       "type": "临床读出",
-       "detail": "Adjuvant Drug Therapy · NCT07628504",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2029-12",
-       "co": "亚盛医药",
-       "asset": "奥雷巴替尼",
-       "type": "临床读出",
-       "detail": "Acute Lymphoblastic Leukemia (ALL) Philadelphia ",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2029-09",
-       "co": "迪哲医药",
-       "asset": "舒沃替尼",
-       "type": "临床读出",
-       "detail": "Non-Small Cell Lung Cancer · NCT07182682",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2029-06",
-       "co": "恒瑞医药",
-       "asset": "阿得贝利单抗",
-       "type": "临床读出",
-       "detail": "Extensive Stage Lung Small Cell Carcinoma · NCT0",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2029-03",
+       "date": "2026-12-31",
        "co": "艾力斯",
        "asset": "伏美替尼",
        "type": "临床读出",
-       "detail": "NSCLC Patients With Brain Metastasis · NCT069706",
+       "detail": "Advanced or Metastatic Non-small Cell Lung Cance",
        "direction": "watch",
        "conf": 90,
-       "core": true,
+       "core": false,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2029-01-12",
-       "co": "科伦博泰",
-       "asset": "芦康沙妥珠单抗",
+       "date": "2026-12-31",
+       "co": "荣昌生物",
+       "asset": "维迪西妥单抗",
        "type": "临床读出",
-       "detail": "Non-small Cell Lung Cancer · NCT06422143",
+       "detail": "Perioperative Treatment of Hepatoi · NCT06992362",
        "direction": "watch",
-       "conf": 100,
+       "conf": 85,
        "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
       },
       {
-       "date": "2028-12-31",
-       "co": "豪森药业(翰森)",
-       "asset": "阿美替尼",
+       "date": "2026-12-31",
+       "co": "荣昌生物",
+       "asset": "泰它西普",
        "type": "临床读出",
-       "detail": "Brain Metastases · NCT05768490",
+       "detail": "A Study of Telitacicept in Patient · NCT07249632",
        "direction": "watch",
-       "conf": 90,
+       "conf": 85,
        "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
       },
       {
-       "date": "2028-10",
-       "co": "百济神州",
-       "asset": "替雷利珠单抗",
+       "date": "2026-12-31",
+       "co": "信达生物",
+       "asset": "IBI-363",
        "type": "临床读出",
-       "detail": "Head and Neck Squamous Cell Carcinomas · NCT0558",
+       "detail": "A Study to Evaluate the Efficacy a · NCT06797297",
        "direction": "watch",
-       "conf": 100,
+       "conf": 85,
        "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
       },
       {
-       "date": "2028-09-30",
-       "co": "百济神州",
-       "asset": "泽布替尼",
+       "date": "2026-12-31",
+       "co": "信达生物",
+       "asset": "IBI-363",
        "type": "临床读出",
-       "detail": "Chronic Lymphocytic Leukemia · NCT07321652",
+       "detail": "IBI363 as Neoadjuvant Therapy in R · NCT07402070",
        "direction": "watch",
-       "conf": 100,
+       "conf": 85,
        "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
       },
       {
-       "date": "2028-09-30",
+       "date": "2026-12-31",
+       "co": "中国生物制药",
+       "asset": "安罗替尼",
+       "type": "临床读出",
+       "detail": "A Phase II Study of Benmelstobart  · NCT07510594",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-01-01",
        "co": "迪哲医药",
        "asset": "戈利昔替尼",
        "type": "临床读出",
-       "detail": "Peripheral T Cell Lymphoma · NCT07414758",
+       "detail": "Lymphohistiocytosis · NCT07369739",
+       "direction": "watch",
+       "conf": 90,
+       "core": false,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2027-01-01",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
+       "type": "临床读出",
+       "detail": "Sac-TMT Combined With Bevacizumab  · NCT07623577",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-01-06",
+       "co": "荣昌生物",
+       "asset": "泰它西普",
+       "type": "临床读出",
+       "detail": "Efficacy and Safety of Telitacicep · NCT06375005",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-01-13",
+       "co": "行业",
+       "asset": "JPM医疗健康大会",
+       "type": "行业会议",
+       "detail": "BD与并购密集窗口",
+       "direction": "watch",
+       "conf": 80,
+       "core": false,
+       "src": "JPM公开日程"
+      },
+      {
+       "date": "2027-01-13",
+       "co": "行业",
+       "asset": "JPM 医疗健康大会 2027",
+       "type": "行业会议",
+       "detail": "BD与并购密集窗口",
+       "direction": "watch",
+       "conf": 80,
+       "core": false,
+       "src": "JPM公开日程"
+      },
+      {
+       "date": "2027-01-30",
+       "co": "百济神州",
+       "asset": "替雷利珠单抗",
+       "type": "临床读出",
+       "detail": "Lung Cancer (NSCLC) · NCT06598527",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2027-01-31",
+       "co": "中国生物制药",
+       "asset": "安罗替尼",
+       "type": "临床读出",
+       "detail": "Benmelstobart in Combination With  · NCT07489300",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-03-01",
+       "co": "荣昌生物",
+       "asset": "泰它西普",
+       "type": "临床读出",
+       "detail": "A Study of Telitacicept for the Tr · NCT06456580",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-03-01",
+       "co": "诺诚健华",
+       "asset": "奥布替尼",
+       "type": "临床读出",
+       "detail": "Orelabrutinib in the Treatment of  · NCT07453368",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-03-01",
+       "co": "行业",
+       "asset": "ACR 风湿病年会 2027",
+       "type": "行业会议",
+       "detail": "自免管线数据读出",
+       "direction": "watch",
+       "conf": 50,
+       "core": false,
+       "src": "惯例日程"
+      },
+      {
+       "date": "2027-03-31",
+       "co": "亚盛医药",
+       "asset": "奥雷巴替尼",
+       "type": "临床读出",
+       "detail": "GIST · NCT06640361",
+       "direction": "watch",
+       "conf": 90,
+       "core": false,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2027-04-01",
+       "co": "行业",
+       "asset": "AACR 2027 癌症研究年会",
+       "type": "行业会议",
+       "detail": "早期肿瘤/ADC新靶点首发",
+       "direction": "watch",
+       "conf": 50,
+       "core": false,
+       "src": "惯例日程"
+      },
+      {
+       "date": "2027-04-08",
+       "co": "诺诚健华",
+       "asset": "奥布替尼",
+       "type": "临床读出",
+       "detail": "High-Dose Dexamethasone Combined W · NCT07559331",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-04-15",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
+       "type": "临床读出",
+       "detail": "Sacituzumab Tirumotecan Plus Anlot · NCT07139470",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "百济神州",
+       "asset": "索托克拉",
+       "type": "临床读出",
+       "detail": "A Phase 2 Trial Of The Combination · NCT07674810",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "药明康德",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 订单/产能与新客户拓展；地缘政策(COINS/BIOSECURE)扰动跟踪（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "迈瑞医疗",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 设备招标复苏与高值耗材集采续标；国产替代/出海进度（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "药明生物",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 订单/产能与新客户拓展；地缘政策(COINS/BIOSECURE)扰动跟踪（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "百利天恒",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 关键临床进展与对外授权(BD)窗口（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "云南白药",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 品牌OTC提价与渠道库存；独家品种放量（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "联影医疗",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 设备招标复苏与高值耗材集采续标；国产替代/出海进度（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "石药集团",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 关键临床进展与对外授权(BD)窗口（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "康龙化成",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 订单/产能与新客户拓展；地缘政策(COINS/BIOSECURE)扰动跟踪（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "科伦药业",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 关键临床进展与对外授权(BD)窗口（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "复星医药",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 关键临床进展与对外授权(BD)窗口（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "凯莱英",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 订单/产能与新客户拓展；地缘政策(COINS/BIOSECURE)扰动跟踪（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "上海医药",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 主业经营与结构优化；政策扰动跟踪（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "华东医药",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 关键临床进展与对外授权(BD)窗口（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "智飞生物",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 新品获批与渠道去库存；需求修复节奏（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "三生制药",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 关键临床进展与对外授权(BD)窗口（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "片仔癀",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 品牌OTC提价与渠道库存；独家品种放量（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "华润三九",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 品牌OTC提价与渠道库存；独家品种放量（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "爱尔眼科",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 主业经营与结构优化；政策扰动跟踪（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "新和成",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 主业经营与结构优化；政策扰动跟踪（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "海思科",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 关键临床进展与对外授权(BD)窗口（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "泰格医药",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 订单/产能与新客户拓展；地缘政策(COINS/BIOSECURE)扰动跟踪（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "晶泰控股",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 平台合作新签约与首付款到账；管线孵化进展（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "英矽智能",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 平台合作新签约与首付款到账；管线孵化进展（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-04-30",
+       "co": "剂泰科技",
+       "asset": "2026年报/2027中报业绩窗口",
+       "type": "业绩/经营",
+       "detail": "2026年报及2027中报披露 + 平台合作新签约与首付款到账；管线孵化进展（研判）",
+       "direction": "watch",
+       "conf": 70,
+       "core": true,
+       "src": "交易所定期报告披露窗口（惯例）+ 研判"
+      },
+      {
+       "date": "2027-05-01",
+       "co": "恒瑞医药",
+       "asset": "卡瑞利珠单抗",
+       "type": "临床读出",
+       "detail": "Advanced Hepatocellular Carcinoma · NCT05738616",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2027-05-01",
+       "co": "康方生物",
+       "asset": "依沃西单抗",
+       "type": "临床读出",
+       "detail": "Non-Small Cell Lung Cancer · NCT06928389",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2027-05-01",
+       "co": "行业",
+       "asset": "ASCO 2027",
+       "type": "行业会议",
+       "detail": "III期临床数据核心发布窗口",
+       "direction": "watch",
+       "conf": 70,
+       "core": false,
+       "src": "ASCO公开日程"
+      },
+      {
+       "date": "2027-05-01",
+       "co": "中国生物制药",
+       "asset": "派安普利单抗",
+       "type": "临床读出",
+       "detail": "Anlotinib Combined With Benmelstob · NCT06429397",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-05-01",
+       "co": "行业",
+       "asset": "ASCO 2027 临床肿瘤学会年会",
+       "type": "行业会议",
+       "detail": "III期临床数据核心发布窗口",
+       "direction": "watch",
+       "conf": 50,
+       "core": false,
+       "src": "ASCO公开日程"
+      },
+      {
+       "date": "2027-05-12",
+       "co": "荣昌生物",
+       "asset": "RC148",
+       "type": "临床读出",
+       "detail": "Colorectal (Colon or Rectal) Cancer · NCT0746214",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2027-05-14",
+       "co": "康方生物",
+       "asset": "依沃西单抗",
+       "type": "临床读出",
+       "detail": "Pancreatic Cancer · NCT06953999",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2027-05-29",
+       "co": "荣昌生物",
+       "asset": "泰它西普",
+       "type": "临床读出",
+       "detail": "Telitacicept for PGNMID: A Single- · NCT07111338",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-05-31",
+       "co": "百济神州",
+       "asset": "索托克拉",
+       "type": "临床读出",
+       "detail": "Study of SA+X in the Treatment of  · NCT07548710",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-06-01",
+       "co": "荣昌生物",
+       "asset": "泰它西普",
+       "type": "临床读出",
+       "detail": "The Efficacy and Safety of Biologi · NCT07340463",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-06-01",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
+       "type": "临床读出",
+       "detail": "Sac-TMT Plus Bevacizumab as Second · NCT07244926",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-06-11",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
+       "type": "临床读出",
+       "detail": "A Study to Evaluate Investigationa · NCT05319730",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-06-20",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
+       "type": "临床读出",
+       "detail": "Sacituzumab Tirumotecan Plus Third · NCT07343479",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-06-21",
+       "co": "诺诚健华",
+       "asset": "奥布替尼",
+       "type": "临床读出",
+       "detail": "Combination of Orelabrutinib and O · NCT06513234",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-06-30",
+       "co": "亚盛医药",
+       "asset": "奥雷巴替尼",
+       "type": "临床读出",
+       "detail": "Chronic Myeloid Leukemia · NCT06423911",
+       "direction": "watch",
+       "conf": 90,
+       "core": false,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2027-06-30",
+       "co": "诺诚健华",
+       "asset": "奥布替尼",
+       "type": "临床读出",
+       "detail": "Orelabrutinib Combined With Standa · NCT07680933",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-06-30",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
+       "type": "临床读出",
+       "detail": "Sacituzumab Tirumotecan in Combina · NCT07179783",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-07-01",
+       "co": "中国生物制药",
+       "asset": "派安普利单抗",
+       "type": "临床读出",
+       "detail": "JDB153 Combined With Penpulimab fo · NCT07075419",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-08-01",
+       "co": "恒瑞医药",
+       "asset": "阿得贝利单抗",
+       "type": "临床读出",
+       "detail": "Limited Stage Small Cell Lung Cancer · NCT054961",
        "direction": "watch",
        "conf": 90,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2028-08-31",
+       "date": "2027-08-01",
+       "co": "百济神州",
+       "asset": "索托克拉",
+       "type": "临床读出",
+       "detail": "Efficacy and Safety of Zanubrutini · NCT04271956",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-08-01",
+       "co": "百济神州",
+       "asset": "索托克拉",
+       "type": "临床读出",
+       "detail": "Sonrotoclax and BCMA Bispecific An · NCT07687004",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-08-31",
+       "co": "百济神州",
+       "asset": "索托克拉",
+       "type": "临床读出",
+       "detail": "Pirtobrutinib+Sonrotoclax（PS) Regi · NCT07744750",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-08-31",
+       "co": "中国生物制药",
+       "asset": "安罗替尼",
+       "type": "临床读出",
+       "detail": "A Study of Trifluridine/Tipiracil  · NCT07142421",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-09-01",
+       "co": "行业",
+       "asset": "ESMO/WCLC 2027",
+       "type": "行业会议",
+       "detail": "肿瘤后期数据密集发布",
+       "direction": "watch",
+       "conf": 70,
+       "core": false,
+       "src": "公开日程"
+      },
+      {
+       "date": "2027-09-01",
+       "co": "行业",
+       "asset": "WCLC/ESMO 2027",
+       "type": "行业会议",
+       "detail": "肺癌/肿瘤后期数据密集发布",
+       "direction": "watch",
+       "conf": 50,
+       "core": false,
+       "src": "公开日程"
+      },
+      {
+       "date": "2027-09-30",
+       "co": "百济神州",
+       "asset": "索托克拉",
+       "type": "临床读出",
+       "detail": "Pola-R-CHP Plus Sonrotoclax in Unt · NCT07638787",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-09-30",
+       "co": "中国生物制药",
+       "asset": "安罗替尼",
+       "type": "临床读出",
+       "detail": "A Study of Benmelstobart, Anlotini · NCT07538271",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-10-01",
        "co": "百济神州",
        "asset": "泽布替尼",
        "type": "临床读出",
-       "detail": "Mantle Cell Lymphoma · NCT06742996",
+       "detail": "Primary Membranous Nephropathy · NCT05707377",
        "direction": "watch",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2028-05-31",
-       "co": "康方生物",
-       "asset": "依沃西单抗",
+       "date": "2027-11-30",
+       "co": "迪哲医药",
+       "asset": "戈利昔替尼",
        "type": "临床读出",
-       "detail": "Metastatic Colorectal Cancer (CRC) · NCT07228832",
+       "detail": "Peripheral T-cell Lymphoma · NCT07234162",
        "direction": "watch",
-       "conf": 100,
-       "core": true,
+       "conf": 90,
+       "core": false,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2028-04-15",
+       "date": "2027-11-30",
+       "co": "翰森制药",
+       "asset": "HS-20093",
+       "type": "临床读出",
+       "detail": "A Study of HS-20093 vs Active Surv · NCT06526624",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-11-30",
+       "co": "中国生物制药",
+       "asset": "安罗替尼",
+       "type": "临床读出",
+       "detail": "Neoadjuvant SBRT and Tislelizumab  · NCT07231575",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-12-01",
        "co": "信达生物",
        "asset": "信迪利单抗",
        "type": "临床读出",
-       "detail": "MSI-H · NCT05890742",
+       "detail": "Locally Advanced Gastric Carcinoma · NCT05593458",
        "direction": "watch",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2028-04",
-       "co": "康方生物",
-       "asset": "依沃西单抗",
+       "date": "2027-12-01",
+       "co": "中国生物制药",
+       "asset": "派安普利单抗",
        "type": "临床读出",
-       "detail": "Non-Small Cell Lung Cancer · NCT06767514",
+       "detail": "Clinical Study Evaluating the Safe · NCT06821503",
        "direction": "watch",
-       "conf": 100,
+       "conf": 85,
        "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2027-12-30",
+       "co": "信达生物",
+       "asset": "IBI-363",
+       "type": "临床读出",
+       "detail": "A Prospective, Single-Arm, Explora · NCT07289048",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
       },
       {
        "date": "2027-12-31",
@@ -13376,7 +14816,7 @@ window.SECTOR_DATA = {
        "detail": "Ph+ ALL · NCT06051409",
        "direction": "watch",
        "conf": 90,
-       "core": true,
+       "core": false,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
@@ -13402,466 +14842,323 @@ window.SECTOR_DATA = {
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2027-12",
+       "date": "2027-12-31",
        "co": "信达生物",
-       "asset": "信迪利单抗",
+       "asset": "IBI-363",
        "type": "临床读出",
-       "detail": "Locally Advanced Gastric Carcinoma · NCT05593458",
+       "detail": "Phase Ib/II Study to Evaluate the  · NCT07342725",
        "direction": "watch",
-       "conf": 100,
+       "conf": 85,
        "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
       },
       {
-       "date": "2027-11-30",
-       "co": "迪哲医药",
-       "asset": "戈利昔替尼",
+       "date": "2028-03-30",
+       "co": "翰森制药",
+       "asset": "HS-20093",
        "type": "临床读出",
-       "detail": "Peripheral T-cell Lymphoma · NCT07234162",
+       "detail": "A Phase II Study of HS-20093 Injec · NCT07824882",
        "direction": "watch",
-       "conf": 90,
+       "conf": 85,
        "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
       },
       {
-       "date": "2027-10",
-       "co": "百济神州",
-       "asset": "泽布替尼",
-       "type": "临床读出",
-       "detail": "Primary Membranous Nephropathy · NCT05707377",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2027-09",
-       "co": "行业",
-       "asset": "ESMO/WCLC 2027",
-       "type": "行业会议",
-       "detail": "肿瘤后期数据密集发布",
-       "direction": "watch",
-       "conf": 70,
-       "core": false,
-       "src": "公开日程"
-      },
-      {
-       "date": "2027-08-01",
-       "co": "恒瑞医药",
-       "asset": "阿得贝利单抗",
-       "type": "临床读出",
-       "detail": "Limited Stage Small Cell Lung Cancer · NCT054961",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2027-06-30",
-       "co": "亚盛医药",
-       "asset": "奥雷巴替尼",
-       "type": "临床读出",
-       "detail": "Chronic Myeloid Leukemia · NCT06423911",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2027-05-14",
+       "date": "2028-04-01",
        "co": "康方生物",
        "asset": "依沃西单抗",
        "type": "临床读出",
-       "detail": "Pancreatic Cancer · NCT06953999",
+       "detail": "Non-Small Cell Lung Cancer · NCT06767514",
        "direction": "watch",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2027-05-12",
+       "date": "2028-04-15",
+       "co": "信达生物",
+       "asset": "信迪利单抗",
+       "type": "临床读出",
+       "detail": "MSI-H · NCT05890742",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2028-05-31",
+       "co": "康方生物",
+       "asset": "依沃西单抗",
+       "type": "临床读出",
+       "detail": "Metastatic Colorectal Cancer (CRC) · NCT07228832",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2028-06-06",
+       "co": "信达生物",
+       "asset": "IBI-363",
+       "type": "临床读出",
+       "detail": "IBI363 (PD-1/IL-2α-bias) in Combin · NCT07408635",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2028-08-30",
+       "co": "翰森制药",
+       "asset": "HS-20093",
+       "type": "临床读出",
+       "detail": "A Pan-RAS Inhibitor in Combination · NCT07736612",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2028-08-31",
+       "co": "百济神州",
+       "asset": "泽布替尼",
+       "type": "临床读出",
+       "detail": "Mantle Cell Lymphoma · NCT06742996",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2028-09-30",
+       "co": "百济神州",
+       "asset": "泽布替尼",
+       "type": "临床读出",
+       "detail": "Chronic Lymphocytic Leukemia · NCT07321652",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2028-09-30",
+       "co": "迪哲医药",
+       "asset": "戈利昔替尼",
+       "type": "临床读出",
+       "detail": "Peripheral T Cell Lymphoma · NCT07414758",
+       "direction": "watch",
+       "conf": 90,
+       "core": false,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2028-10-01",
+       "co": "百济神州",
+       "asset": "替雷利珠单抗",
+       "type": "临床读出",
+       "detail": "Head and Neck Squamous Cell Carcinomas · NCT0558",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2028-12-01",
+       "co": "翰森制药",
+       "asset": "HS-20093",
+       "type": "临床读出",
+       "detail": "A Study of SHR3680, HS-20093 and S · NCT07230106",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2028-12-31",
+       "co": "翰森制药",
+       "asset": "阿美替尼",
+       "type": "临床读出",
+       "detail": "Brain Metastases · NCT05768490",
+       "direction": "watch",
+       "conf": 90,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2028-12-31",
+       "co": "翰森制药",
+       "asset": "HS-20093",
+       "type": "临床读出",
+       "detail": "A Phase III Study of HS-20093 Inje · NCT07464327",
+       "direction": "watch",
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2029-01-12",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
+       "type": "临床读出",
+       "detail": "Non-small Cell Lung Cancer · NCT06422143",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2029-03-01",
+       "co": "艾力斯",
+       "asset": "伏美替尼",
+       "type": "临床读出",
+       "detail": "NSCLC Patients With Brain Metastasis · NCT069706",
+       "direction": "watch",
+       "conf": 90,
+       "core": false,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2029-06-01",
+       "co": "恒瑞医药",
+       "asset": "阿得贝利单抗",
+       "type": "临床读出",
+       "detail": "Extensive Stage Lung Small Cell Carcinoma · NCT0",
+       "direction": "watch",
+       "conf": 90,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2029-09-01",
+       "co": "迪哲医药",
+       "asset": "舒沃替尼",
+       "type": "临床读出",
+       "detail": "Non-Small Cell Lung Cancer · NCT07182682",
+       "direction": "watch",
+       "conf": 90,
+       "core": false,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2029-12-01",
+       "co": "亚盛医药",
+       "asset": "奥雷巴替尼",
+       "type": "临床读出",
+       "detail": "Acute Lymphoblastic Leukemia (ALL) Philadelphia ",
+       "direction": "watch",
+       "conf": 90,
+       "core": false,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2030-03-30",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
+       "type": "临床读出",
+       "detail": "Adjuvant Drug Therapy · NCT07628504",
+       "direction": "watch",
+       "conf": 100,
+       "core": true,
+       "src": "ClinicalTrials.gov/公司公告"
+      },
+      {
+       "date": "2030-04-30",
        "co": "荣昌生物",
        "asset": "RC148",
        "type": "临床读出",
-       "detail": "Colorectal (Colon or Rectal) Cancer · NCT0746214",
+       "detail": "Advanced Gastric or Gastroesophageal Junction Ad",
        "direction": "watch",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2027-05-01",
-       "co": "恒瑞医药",
-       "asset": "卡瑞利珠单抗",
-       "type": "临床读出",
-       "detail": "Advanced Hepatocellular Carcinoma · NCT05738616",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2027-05",
-       "co": "康方生物",
-       "asset": "依沃西单抗",
-       "type": "临床读出",
-       "detail": "Non-Small Cell Lung Cancer · NCT06928389",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2027-05",
-       "co": "行业",
-       "asset": "ASCO 2027",
-       "type": "行业会议",
-       "detail": "III期临床数据核心发布窗口",
-       "direction": "watch",
-       "conf": 70,
-       "core": false,
-       "src": "ASCO公开日程"
-      },
-      {
-       "date": "2027-03-31",
-       "co": "亚盛医药",
-       "asset": "奥雷巴替尼",
-       "type": "临床读出",
-       "detail": "GIST · NCT06640361",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2027-01-30",
+       "date": "2030-12-01",
        "co": "百济神州",
        "asset": "替雷利珠单抗",
        "type": "临床读出",
-       "detail": "Lung Cancer (NSCLC) · NCT06598527",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2027-01-13",
-       "co": "行业",
-       "asset": "JPM医疗健康大会",
-       "type": "行业会议",
-       "detail": "BD与并购密集窗口",
-       "direction": "watch",
-       "conf": 80,
-       "core": false,
-       "src": "JPM公开日程"
-      },
-      {
-       "date": "2027-01-01",
-       "co": "迪哲医药",
-       "asset": "戈利昔替尼",
-       "type": "临床读出",
-       "detail": "Lymphohistiocytosis · NCT07369739",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-H1",
-       "co": "石药集团",
-       "asset": "长效多肽平台(SYH2082 GLP-1/GIPR双",
-       "type": "BD里程碑",
-       "detail": "SYH2082进入I期临床 · 金额未披露",
-       "direction": "positive",
-       "conf": 90,
-       "core": true,
-       "src": "石药公告/每日经济新闻/求实药社 2026-01-30"
-      },
-      {
-       "date": "2026-H1",
-       "co": "石药集团",
-       "asset": "长效多肽平台(SYH2082 GLP-1/GIPR双",
-       "type": "BD里程碑",
-       "detail": "研发里程碑(8项目) · 35.0亿美元",
-       "direction": "positive",
-       "conf": 80,
-       "core": true,
-       "src": "石药公告/每日经济新闻/求实药社 2026-01-30"
-      },
-      {
-       "date": "2026-H1",
-       "co": "石药集团",
-       "asset": "长效多肽平台(SYH2082 GLP-1/GIPR双",
-       "type": "BD里程碑",
-       "detail": "销售里程碑 · 138.0亿美元",
-       "direction": "positive",
-       "conf": 50,
-       "core": true,
-       "src": "石药公告/每日经济新闻/求实药社 2026-01-30"
-      },
-      {
-       "date": "2026-12-31",
-       "co": "百济神州",
-       "asset": "泽布替尼",
-       "type": "临床读出",
-       "detail": "B-cell Malignancies · NCT04170283",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-12-31",
-       "co": "艾力斯",
-       "asset": "伏美替尼",
-       "type": "临床读出",
        "detail": "Advanced or Metastatic Non-small Cell Lung Cance",
        "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-12",
-       "co": "恒瑞医药",
-       "asset": "HRS-9531",
-       "type": "临床读出",
-       "detail": "Bstructive Sleep Apnea (OSA) and Obesity · NCT06",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-12",
-       "co": "恒瑞医药",
-       "asset": "HRS-9531",
-       "type": "临床读出",
-       "detail": "Subjects With Moderate-to-severe OSA and Obesity",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-12",
-       "co": "艾力斯",
-       "asset": "伏美替尼",
-       "type": "临床读出",
-       "detail": "Non-small Cell Lung Carcinoma · NCT04853342",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-11-30",
-       "co": "康方生物",
-       "asset": "依沃西单抗",
-       "type": "临床读出",
-       "detail": "HARMONi-3 肺鳞癌PFS 10.4 vs 6.4月",
-       "direction": "positive",
        "conf": 100,
        "core": true,
-       "src": "Summit公告"
+       "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2026-10-15",
-       "co": "恒瑞医药",
-       "asset": "阿得贝利单抗",
+       "date": "2030-12-31",
+       "co": "翰森制药",
+       "asset": "HS-20093",
        "type": "临床读出",
-       "detail": "Neoadjuvant Therapy · NCT06913777",
+       "detail": "A Study of HS-20093 in Patients Wi · NCT07621601",
        "direction": "watch",
-       "conf": 90,
+       "conf": 85,
+       "core": true,
+       "src": "ClinicalTrials.gov API v2（2026-12-12检索）"
+      },
+      {
+       "date": "2031-04-01",
+       "co": "荣昌生物",
+       "asset": "RC148",
+       "type": "临床读出",
+       "detail": "Previously Untreated Locally Advanced (IIIB/IIIC",
+       "direction": "watch",
+       "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2026-10-06",
-       "co": "艾力斯",
-       "asset": "伏美替尼",
+       "date": "2031-11-17",
+       "co": "科伦博泰生物",
+       "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
-       "detail": "Metastatic Non-Small Cell Lung Cancer · NCT05607",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-10",
-       "co": "恒瑞医药",
-       "asset": "阿得贝利单抗",
-       "type": "临床读出",
-       "detail": "Advanced Hepatocellular Carcinoma · NCT06618664",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-09-15",
-       "co": "康方生物",
-       "asset": "依沃西单抗",
-       "type": "临床读出",
-       "detail": "HARMONi-2 OS 30.8 vs 22.6月(WCLC)",
-       "direction": "positive",
-       "conf": 100,
-       "core": true,
-       "src": "WCLC 2026"
-      },
-      {
-       "date": "2026-09",
-       "co": "中国生物制药(正大天晴)",
-       "asset": "安罗替尼",
-       "type": "临床读出",
-       "detail": "Small Cell Lung Cancer Limited Stage · NCT064698",
+       "detail": "Bladder Cancer · NCT07829783",
        "direction": "watch",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2026-08-30",
+       "date": "2032-04-29",
        "co": "康诺亚",
        "asset": "CM310",
        "type": "临床读出",
-       "detail": "Atopic Dermatitis · NCT06495229",
+       "detail": "Chronic Obstructive Pulmonary Disease · NCT06547",
        "direction": "watch",
        "conf": 90,
-       "core": true,
+       "core": false,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2026-07-18",
-       "co": "恒瑞医药",
-       "asset": "HRS-9531",
+       "date": "2032-05-01",
+       "co": "康诺亚",
+       "asset": "CM310",
        "type": "临床读出",
-       "detail": "Type 2 Diabetes · NCT06649344",
+       "detail": "Moderate to Severe Asthma · NCT05761028",
        "direction": "watch",
        "conf": 90,
-       "core": true,
+       "core": false,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2026-07-01",
-       "co": "恒瑞医药",
-       "asset": "卡瑞利珠单抗",
-       "type": "临床读出",
-       "detail": "Hepatocellular Carcinoma · NCT05198609",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-06-30",
-       "co": "恒瑞医药",
-       "asset": "卡瑞利珠单抗",
-       "type": "临床读出",
-       "detail": "Unresectable Hepatocellular Carcinoma · NCT06485",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-06-27",
-       "co": "迪哲医药",
-       "asset": "戈利昔替尼",
-       "type": "临床读出",
-       "detail": "Lymphohistiocytosis, Hemophagocytic · NCT0733934",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-06-01",
-       "co": "信达生物",
-       "asset": "信迪利单抗",
-       "type": "临床读出",
-       "detail": "Gastric Neoplasm · NCT06977061",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-05",
-       "co": "豪森药业(翰森)",
+       "date": "2032-11-01",
+       "co": "翰森制药",
        "asset": "阿美替尼",
        "type": "临床读出",
-       "detail": "Non-small Cell Lung Carcinoma · NCT04762459",
+       "detail": "Non-small Cell Lung Cancer · NCT07183189",
        "direction": "watch",
        "conf": 90,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
       },
       {
-       "date": "2026-03-01",
-       "co": "恒瑞医药",
-       "asset": "卡瑞利珠单抗",
+       "date": "2032-12-31",
+       "co": "中国生物制药",
+       "asset": "安罗替尼",
        "type": "临床读出",
-       "detail": "Non-Small-Cell Lung Cancer · NCT04768075",
+       "detail": "Nasopharyngeal Carcinoma · NCT07540390",
        "direction": "watch",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-02-01",
-       "co": "三生制药/三生国健",
-       "asset": "SSGJ-707",
-       "type": "临床读出",
-       "detail": "Advanced Non-Small Cell Lung Cancer · NCT0698027",
-       "direction": "watch",
-       "conf": 100,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-01-21",
-       "co": "恒瑞医药",
-       "asset": "HRS-9531",
-       "type": "临床读出",
-       "detail": "Diabetes Mellitus, Type 2 · NCT06650007",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2026-01-16",
-       "co": "迪哲医药",
-       "asset": "舒沃替尼",
-       "type": "临床读出",
-       "detail": "Non-small Cell Lung Cancer · NCT05668988",
-       "direction": "watch",
-       "conf": 90,
-       "core": true,
-       "src": "ClinicalTrials.gov/公司公告"
-      },
-      {
-       "date": "2025-H1",
-       "co": "三生制药/三生国健",
-       "asset": "SSGJ-707(PD-1/VEGF双抗)",
-       "type": "BD里程碑",
-       "detail": "开发/监管/销售里程碑 · 48.0亿美元",
-       "direction": "positive",
-       "conf": 80,
-       "core": true,
-       "src": "三生公告/环球网/观察者网 2025-05"
-      },
-      {
-       "date": "2023-H2",
-       "co": "百利天恒/SystImmune",
-       "asset": "BL-B01D1(EGFR×HER3双抗ADC)",
-       "type": "BD里程碑",
-       "detail": "开发里程碑 · 金额未披露",
-       "direction": "positive",
-       "conf": 80,
-       "core": true,
-       "src": "百利天恒公告/BMS 2023-12"
       }
      ],
      "note": "日期为登记主要完成日或公告日，可能调整；方向标签为研究研判（positive=已确认正向/watch=待观察）。非投资建议。"
@@ -13873,12 +15170,12 @@ window.SECTOR_DATA = {
    "label": "关键时间表",
    "hero": {
     "eyebrow": "POLICY · EVENTS · CONFERENCES",
-    "title": "政策 · 集采 · 事件 <em>统一时间线（倒叙）</em>",
-    "lead": "政策集采、审批、BD、临床读出与行业重要学术会议整合为一张统一时间线，按日期倒叙；事实事件标注来源，未来日程标注置信度。",
+    "title": "政策 · 集采 · 事件 <em>未来时间线（正序）</em>",
+    "lead": "政策、集采、审批、BD与行业会议的未来日程，按日期正序、从当前(2026-12-12)往后展示；已发生事件已移除，未来日程标注置信度。",
     "kpis": [
      {
-      "label": "统一事件",
-      "num": 24,
+      "label": "未来事件",
+      "num": 10,
       "unit": "条"
      },
      {
@@ -13892,80 +15189,17 @@ window.SECTOR_DATA = {
     {
      "type": "timelineTable",
      "id": "unifiedTL",
-     "title": "统一事件时间线（政策/集采/BD/临床/学术会议，倒叙）",
-     "subtitle": "类型筛选 + 搜索 + 点击表头排序 + CSV导出",
+     "title": "统一事件时间线（政策/集采/BD/临床/会议，正序·自当前起）",
+     "subtitle": "仅展示当前(2026-12-12)之后的未来事件，按日期正序；已发生内容已剔除",
      "events": [
       {
-       "date": "2027-10",
-       "type": "学术会议",
-       "title": "CSCO 2027 中国临床肿瘤学会",
-       "desc": "国产创新药数据发布",
-       "impact": "关注",
-       "conf": 50,
-       "src": "惯例日程"
-      },
-      {
-       "date": "2027-09",
-       "type": "学术会议",
-       "title": "WCLC 2027 世界肺癌大会",
-       "desc": "肺癌双抗/ADC OS与PFS读出",
-       "impact": "关键",
-       "conf": 50,
-       "src": "惯例日程"
-      },
-      {
-       "date": "2027-09",
-       "type": "学术会议",
-       "title": "ESMO 2027 欧洲肿瘤内科学会",
-       "desc": "肿瘤后期数据密集发布",
-       "impact": "关键",
-       "conf": 50,
-       "src": "惯例日程"
-      },
-      {
-       "date": "2027-08",
-       "type": "学术会议",
-       "title": "ESC 2027 欧洲心脏病学会",
-       "desc": "心血管/outcome试验读出",
-       "impact": "关注",
-       "conf": 50,
-       "src": "惯例日程"
-      },
-      {
-       "date": "2027-06",
-       "type": "学术会议",
-       "title": "EASL 2027 肝病年会",
-       "desc": "MASH/肝病管线数据",
-       "impact": "关注",
-       "conf": 50,
-       "src": "惯例日程"
-      },
-      {
-       "date": "2027-05",
-       "type": "学术会议",
-       "title": "ASCO 2027 临床肿瘤学会年会",
-       "desc": "III期临床数据核心发布窗口",
-       "impact": "关键",
-       "conf": 50,
-       "src": "惯例日程"
-      },
-      {
-       "date": "2027-04",
-       "type": "学术会议",
-       "title": "AACR 2027 癌症研究年会",
-       "desc": "早期肿瘤/ADC新靶点首发",
-       "impact": "偏多",
-       "conf": 50,
-       "src": "惯例日程"
-      },
-      {
-       "date": "2027-03",
-       "type": "学术会议",
-       "title": "ACR 风湿病年会 2027",
-       "desc": "自免管线数据读出",
-       "impact": "关键",
-       "conf": 50,
-       "src": "惯例日程"
+       "date": "2027-01-01",
+       "type": "政策/集采",
+       "title": "2026版医保目录正式执行",
+       "desc": "新增药品准入放量起点",
+       "impact": "待观察",
+       "conf": 100,
+       "src": "国家医保局"
       },
       {
        "date": "2027-01-13",
@@ -13977,139 +15211,76 @@ window.SECTOR_DATA = {
        "src": "JPM公开日程"
       },
       {
-       "date": "2027-01-01",
-       "type": "政策/集采",
-       "title": "2026版医保目录正式执行",
-       "desc": "新增药品准入放量起点",
-       "impact": "待观察",
-       "conf": 100,
-       "src": "国家医保局"
-      },
-      {
-       "date": "2026-12-11",
-       "type": "地缘政策",
-       "title": "PhRMA反对美对华生医投资限制",
-       "desc": "默沙东CEO同期访华",
-       "impact": "边际缓和",
-       "conf": 100,
-       "src": "观察者网"
-      },
-      {
-       "date": "2026-12",
+       "date": "2027-03-01",
        "type": "学术会议",
-       "title": "ASH 2026 美国血液学会年会",
-       "desc": "血液瘤/细胞疗法重磅数据窗口",
+       "title": "ACR 风湿病年会 2027",
+       "desc": "自免管线数据读出",
        "impact": "关键",
-       "conf": 80,
-       "src": "ASH公开日程"
+       "conf": 50,
+       "src": "惯例日程"
       },
       {
-       "date": "2026-11-30",
-       "type": "临床读出",
-       "title": "HARMONi-3肺鳞癌PFS读出",
-       "desc": "依沃西联合化疗10.4 vs K药6.4月",
-       "impact": "管线重估",
-       "conf": 100,
-       "src": "Summit/行业报道"
+       "date": "2027-04-01",
+       "type": "学术会议",
+       "title": "AACR 2027 癌症研究年会",
+       "desc": "早期肿瘤/ADC新靶点首发",
+       "impact": "偏多",
+       "conf": 50,
+       "src": "惯例日程"
       },
       {
-       "date": "2026-11-14",
-       "type": "政策/集采",
-       "title": "2026版医保目录公布",
-       "desc": "2027-01-01执行，药品总数3331",
-       "impact": "利好创新药",
-       "conf": 100,
-       "src": "国家医保局"
-      },
-      {
-       "date": "2026-10-22",
-       "type": "地缘政策",
-       "title": "美国COINS Act拟限制对华生医投资",
-       "desc": "意见期结束，PhRMA反对",
-       "impact": "出海不确定",
-       "conf": 100,
-       "src": "美国财政部/观察者网"
-      },
-      {
-       "date": "2026-09-15",
-       "type": "临床读出",
-       "title": "WCLC 2026依沃西OS数据",
-       "desc": "HARMONi-2 mOS 30.8 vs K药22.6月",
-       "impact": "管线重估",
-       "conf": 100,
-       "src": "WCLC"
-      },
-      {
-       "date": "2026-09-05",
-       "type": "政策/集采",
-       "title": "2026年医保谈判竞价启动",
-       "desc": "基本医保+商保双目录",
+       "date": "2027-05-01",
+       "type": "学术会议",
+       "title": "ASCO 2027 临床肿瘤学会年会",
+       "desc": "III期临床数据核心发布窗口",
        "impact": "关键",
-       "conf": 100,
-       "src": "国家医保局"
+       "conf": 50,
+       "src": "惯例日程"
       },
       {
-       "date": "2026-05-29",
-       "type": "BD交易",
-       "title": "石药收到12亿美元首付款",
-       "desc": "AZ合作首付款到账",
-       "impact": "现金兑现",
-       "conf": 100,
-       "src": "公司公告/证券时报"
+       "date": "2027-06-01",
+       "type": "学术会议",
+       "title": "EASL 2027 肝病年会",
+       "desc": "MASH/肝病管线数据",
+       "impact": "关注",
+       "conf": 50,
+       "src": "惯例日程"
       },
       {
-       "date": "2026-05-12",
-       "type": "BD交易",
-       "title": "恒瑞与BMS达成152亿美元合作",
-       "desc": "13款早期项目，首付6亿美元",
-       "impact": "利好",
-       "conf": 100,
-       "src": "恒瑞公告"
+       "date": "2027-08-01",
+       "type": "学术会议",
+       "title": "ESC 2027 欧洲心脏病学会",
+       "desc": "心血管/outcome试验读出",
+       "impact": "关注",
+       "conf": 50,
+       "src": "惯例日程"
       },
       {
-       "date": "2026-01-30",
-       "type": "BD交易",
-       "title": "石药与阿斯利康185亿美元合作",
-       "desc": "首付12亿美元",
-       "impact": "利好",
-       "conf": 100,
-       "src": "公司公告"
+       "date": "2027-09-01",
+       "type": "学术会议",
+       "title": "WCLC 2027 世界肺癌大会",
+       "desc": "肺癌双抗/ADC OS与PFS读出",
+       "impact": "关键",
+       "conf": 50,
+       "src": "惯例日程"
       },
       {
-       "date": "2026-01-01",
-       "type": "政策/集采",
-       "title": "2025版医保目录执行",
-       "desc": "谈判平均降价超60%",
-       "impact": "以价换量",
-       "conf": 90,
-       "src": "中国政府网"
+       "date": "2027-09-01",
+       "type": "学术会议",
+       "title": "ESMO 2027 欧洲肿瘤内科学会",
+       "desc": "肿瘤后期数据密集发布",
+       "impact": "关键",
+       "conf": 50,
+       "src": "惯例日程"
       },
       {
-       "date": "2025-12-07",
-       "type": "政策/集采",
-       "title": "2025版医保目录+首版商保目录",
-       "desc": "新增114种，含50种1类创新药",
-       "impact": "利好创新药",
-       "conf": 100,
-       "src": "中国政府网"
-      },
-      {
-       "date": "2025-10-27",
-       "type": "政策/集采",
-       "title": "第十一批集采开标",
-       "desc": "稳临床/保质量/防围标/反内卷",
-       "impact": "中性",
-       "conf": 100,
-       "src": "国家医保局"
-      },
-      {
-       "date": "2025-07-15",
-       "type": "政策/集采",
-       "title": "第十一批集采品种清单亮相",
-       "desc": "初定55种，前10批覆盖435种",
-       "impact": "偏利空仿制",
-       "conf": 100,
-       "src": "中国政府网"
+       "date": "2027-10-01",
+       "type": "学术会议",
+       "title": "CSCO 2027 中国临床肿瘤学会",
+       "desc": "国产创新药数据发布",
+       "impact": "关注",
+       "conf": 50,
+       "src": "惯例日程"
       }
      ],
      "typeOpts": [
@@ -14127,12 +15298,12 @@ window.SECTOR_DATA = {
      "sub": "从压制到中性偏暖",
      "items": [
       {
-       "tag": "集采",
-       "html": "第十一批集采强调\"稳临床、保质量、防围标、反内卷\"，价格压力趋温和，仿制药仍承压。"
+       "tag": "医保",
+       "html": "2026版医保目录<b>2027-01-01执行</b>，新增药品准入放量起点；商保双目录扩容创新药支付。"
       },
       {
-       "tag": "医保",
-       "html": "2025版新增114种（50种1类创新药）；2026版2027-01-01执行，创新药准入节奏稳定。"
+       "tag": "集采",
+       "html": "第十一批强调\"稳临床、保质量、防围标、反内卷\"，价格压力趋温和，仿制药仍承压。"
       },
       {
        "tag": "会议",
