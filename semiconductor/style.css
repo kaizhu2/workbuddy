@@ -834,3 +834,13 @@ footer b{color:var(--ink2)}
 .hc-row:last-of-type{border-bottom:none}
 .hc-row b{font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
 .hc-formula{font-size:10.5px;color:var(--ink3);line-height:1.6;margin-top:4px;padding-top:10px;border-top:1px dashed var(--line)}
+
+/* ===== v8 月度数据 / 双层标签图 ===== */
+.dualtab .dt-tabs-row{display:flex;align-items:center;gap:10px;margin:10px 0 2px}
+.dualtab .dt-lb{flex:0 0 34px;font-size:11px;font-weight:700;color:var(--ink3)}
+.dualtab .dt-row,.dualtab .dt-col{flex:1}
+.dualtab .yt-tabs{gap:6px;flex-wrap:wrap}
+.dualtab .yt-tab{padding:5px 13px;font-size:11.5px}
+.dualtab .dt-row .yt-tab.on{background:var(--blue);border-color:var(--blue)}
+.dt-table-wrap{margin-top:12px;max-height:420px;overflow:auto}
+.dt-note{margin-top:10px}

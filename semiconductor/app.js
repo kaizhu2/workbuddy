@@ -175,6 +175,58 @@
     return h;
   }
 
+  /* 双层标签图：行标签(CY年) × 列标签(收入/EPS)，切换图表 + 数据表 */
+  function dualtabHTML(b) {
+    var id = 'ec-' + b.id;
+    var rows = b.rowTabs || [], cols = b.colTabs || [];
+    var firstKey = rows[0].key + '|' + cols[0].key;
+    var h = '<div class="card chartcard dualtab"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="dt-tabs-row"><span class="dt-lb">年度</span><div class="yt-tabs dt-row">' + rows.map(function (t, i) {
+        return '<button class="yt-tab' + (i === 0 ? ' on' : '') + '" type="button" data-row="' + esc(t.key) + '">' + esc(t.label) + '</button>'; }).join('') + '</div></div>'
+      + '<div class="dt-tabs-row"><span class="dt-lb">指标</span><div class="yt-tabs dt-col">' + cols.map(function (t, i) {
+        return '<button class="yt-tab' + (i === 0 ? ' on' : '') + '" type="button" data-col="' + esc(t.key) + '">' + esc(t.label) + '</button>'; }).join('') + '</div></div>'
+      + '<div class="ec" id="' + id + '" style="height:' + (b.height || 380) + 'px"></div>'
+      + '<div class="t-scroll dt-table-wrap"></div>'
+      + '<div class="tc-note dt-note">' + ((b.views[firstKey] || {}).note || b.note || '') + '</div></div>';
+    chartRegs.push({ id: b.id, cfg: b, el: id, dual: true, first: firstKey });
+    return h;
+  }
+
+  function bindDualTab(card, reg, chart) {
+    var rowTabs = card.querySelectorAll('.dt-row .yt-tab'), colTabs = card.querySelectorAll('.dt-col .yt-tab');
+    var tbl = card.querySelector('.dt-table-wrap'), note = card.querySelector('.dt-note');
+    var cur = reg.first.split('|');
+    function render() {
+      var key = cur[0] + '|' + cur[1], v = (reg.cfg.views || {})[key];
+      if (!v) return;
+      chart.setOption(makeOption(v), true);
+      if (note) note.innerHTML = v.note || reg.cfg.note || '';
+      if (tbl) {
+        if (v.table && v.table.columns && v.table.rows) {
+          tbl.innerHTML = '<table class="dtable">' + theadHTML(v.table.columns, false) + tbodyHTML(v.table.columns, v.table.rows) + '</table>';
+          tbl.style.display = '';
+        } else { tbl.innerHTML = ''; tbl.style.display = 'none'; }
+      }
+      reg.cur = v;
+    }
+    Array.prototype.forEach.call(rowTabs, function (t) {
+      t.onclick = function () {
+        Array.prototype.forEach.call(rowTabs, function (x) { x.classList.toggle('on', x === t); });
+        cur[0] = t.getAttribute('data-row'); render();
+      };
+    });
+    Array.prototype.forEach.call(colTabs, function (t) {
+      t.onclick = function () {
+        Array.prototype.forEach.call(colTabs, function (x) { x.classList.toggle('on', x === t); });
+        cur[1] = t.getAttribute('data-col'); render();
+      };
+    });
+    reg.cur = (reg.cfg.views || {})[reg.first];
+    render();
+  }
+
   function bindMultiChart(card, reg, chart) {
     var tabs = card.querySelectorAll('.yt-tab'), note = card.querySelector('.mc-note');
     Array.prototype.forEach.call(tabs, function (t) {
@@ -223,11 +275,14 @@
       var el = document.getElementById(r.el); if (!el) return;
       try {
         var c = echarts.init(el, null, { renderer: 'canvas' });
-        var cfg0 = r.multi ? (r.cfg.charts || {})[r.first] : r.cfg;
+        var cfg0 = r.dual ? (r.cfg.views || {})[r.first] : (r.multi ? (r.cfg.charts || {})[r.first] : r.cfg);
         c.setOption(makeOption(cfg0));
         myCharts.push(c);
         var card = el.closest('.card');
-        if (r.multi) {
+        if (r.dual) {
+          bindDualTab(card, r, c);
+          if (card) { var btnD = card.querySelector('.csvbtn'); if (btnD) btnD.onclick = function (e) { e.stopPropagation(); var v = r.cur || {}; C.downloadCSV((r.cfg.csvName || r.id) + '.csv', v.csv || [['series', 'value']]); }; }
+        } else if (r.multi) {
           bindMultiChart(card, r, c);
         } else if (card) {
           var btn = card.querySelector('.csvbtn'); if (btn) btn.onclick = function (e) { e.stopPropagation(); C.downloadCSV((r.cfg.csvName || r.id) + '.csv', r.cfg.csv || [['series', 'value']]); };
@@ -491,6 +546,7 @@
         case 'yeartable': return yeartableHTML(b);
         case 'chart': return chartHTML(b);
         case 'multichart': return multichartHTML(b);
+        case 'dualtab': return dualtabHTML(b);
         case 'thesis': return thesisHTML(b);
         case 'prose': return proseHTML(b);
         case 'sourcebar': return sourcebarHTML(b);
