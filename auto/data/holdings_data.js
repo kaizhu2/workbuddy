@@ -1,6 +1,6 @@
 /* 由 fetch_holdings.py 自动生成，请勿手改。源：公安部统计（中国政府网 / 公安部网站转载） */
 window.HOLDINGS_DATA = {
-  meta: {source: "公安部交通管理局 · 全国机动车保有量统计", generated_at: "2026-12-12 10:13"},
+  meta: {source: "公安部交通管理局 · 全国机动车保有量统计", generated_at: "2026-12-12 10:47"},
   rows: [
     {date: "2026-06", label: "2026年6月底", motor: 4.76, car: 3.71, driver: 5.67, car_driver: 5.33, nev: 4897.0, nev_share: 13.19, bev: 3367.5, reg_motor: 1581.0, reg_car: 1051.0, reg_nev: 519.5, reg_nev_share: 49.42, est: false, note: ""},
     {date: "2026-03", label: "2026年3月底", motor: 4.7, car: 3.7, driver: 5.6, car_driver: 5.3, nev: 4647.0, nev_share: 12.56, bev: 3194.8, reg_motor: 2558.0, reg_car: 1835.0, reg_nev: 906.2, reg_nev_share: 49.38, est: true, note: "插值估算：由 2025年底 与 2026年6月底 按时间线性插值"},

@@ -3,7 +3,7 @@ window.EXPORT_DATA = {
   "meta": {
     "source": "乘联分会 CPCA《全国乘用车市场分析》· 中商情报网 askci 厂商出口排行榜",
     "unit": "万辆",
-    "generated_at": "2026-12-12 10:13",
+    "generated_at": "2026-12-12 10:47",
     "note": "乘用车出口=整车+CKD，含新能源与燃油；出口为厂商批发口径。分品牌为新能源汽车出口厂商口径。",
     "brand_note": ""
   },
