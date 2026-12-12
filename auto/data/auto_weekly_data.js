@@ -2,7 +2,7 @@
 window.AUTO_WEEKLY = {
  "meta": {
   "source": "乘联分会 CPCA《车市扫描》（中国汽车流通协会 cada.cn 转载）",
-  "generated_at": "2026-12-11",
+  "generated_at": "2026-12-12",
   "year": 2026,
   "start": "2024-01",
   "unit": "万辆",

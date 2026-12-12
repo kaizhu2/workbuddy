@@ -1,6 +1,6 @@
 /* 由 fetch_caam.py 自动生成，请勿手改。源：工信部装备工业一司《汽车工业经济运行情况》，数据来自中国汽车工业协会 CAAM */
 window.CAAM_DATA = {
-  meta: {unit: "万辆", source: "中国汽车工业协会 CAAM（工信部装备工业一司转载）", generated_at: "2026-12-11 13:38"},
+  meta: {unit: "万辆", source: "中国汽车工业协会 CAAM（工信部装备工业一司转载）", generated_at: "2026-12-12 04:23"},
   months: [
     {y: 2024, m: 1, prod: 241, sale: 243.9, prod_yoy: 51.2, sale_yoy: 47.9, mom_prod: null, mom_sale: null, nev_prod: 78.7, nev_sale: 72.9, nev_prod_yoy: 85.3, nev_sale_yoy: 78.8, nev_share: 29.9, pv_prod: 208.3, pv_sale: 211.5, pv_sale_yoy: 44, cv_prod: 32.7, cv_sale: 32.4, cv_sale_yoy: 79.6, exp: 44.3, exp_yoy: 47.4, nev_exp: 10.1, nev_exp_yoy: 21.7, domestic: 199.6, ytd_prod: 241, ytd_sale: 243.9, ytd_prod_yoy: 51.2, ytd_sale_yoy: 47.9},
     {y: 2024, m: 2, prod: 150.6, sale: 158.4, prod_yoy: -25.9, sale_yoy: -19.9, mom_prod: -37.5, mom_sale: -35.1, nev_prod: 46.4, nev_sale: 47.7, nev_prod_yoy: -16, nev_sale_yoy: -9.2, nev_share: 30.1, pv_prod: 127.3, pv_sale: 133.3, pv_sale_yoy: -19.4, cv_prod: 23.3, cv_sale: 25.1, cv_sale_yoy: -22.5, exp: 37.7, exp_yoy: 14.7, nev_exp: 8.2, nev_exp_yoy: 5.9, domestic: 120.7, ytd_prod: null, ytd_sale: null, ytd_prod_yoy: null, ytd_sale_yoy: null},
