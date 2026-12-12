@@ -311,6 +311,116 @@
     });
   }
 
+  /* ========== V8: 个股透视 tear sheet ========== */
+  function stockExplorerHTML(b) {
+    var stocks = b.stocks || [];
+    var groups = {};
+    stocks.forEach(function (s) { groups[s.sub] = groups[s.sub] || []; groups[s.sub].push(s); });
+    var optGroups = Object.keys(groups).map(function (sub) {
+      return '<optgroup label="' + esc(sub) + '">' + groups[sub].map(function (s) {
+        return '<option value="' + esc(s.name) + '">' + esc(s.name) + ' · ' + esc(s.code) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    var h = '<div class="card se-card" data-id="' + esc(b.id || '') + '"><div class="tc-h"><div>'
+      + '<div class="tc-title">' + esc(b.title || '个股透视') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="se-ctrl"><label>选择公司 <select class="se-sel">' + optGroups + '</select></label>'
+      + '<span class="se-hint">← 切换公司查看完整一页纸</span></div>'
+      + '<div class="se-body"></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  function sePanelHTML(s) {
+    var c = s.consensus || {};
+    var h = '';
+    // 顶部身份条
+    h += '<div class="se-hero"><div class="se-name">' + esc(s.name) + '<span class="se-code">' + esc(s.code) + '</span></div>'
+      + '<div class="se-tags"><span class="pill t-blue">' + esc(s.sub) + '</span><span class="pill">' + esc(s.market) + '</span>'
+      + (s.price != null ? '<span class="pill">价 ' + esc(s.price) + '</span>' : '') + '</div>'
+      + '<div class="se-quick">';
+    [['总市值', s.mcap != null ? fx(s.mcap, 0) + '亿' : '—'],
+     ['PE(TTM)', s.pe != null ? fx(s.pe, 1) + '×' : '—'],
+     ['EV(净现金调整)', s.ev != null ? fx(s.ev, 0) + '亿' : '—'],
+     ['净现金/市值', s.netcash_pct != null ? pct(s.netcash_pct) : '—']].forEach(function (kv) {
+      h += '<div class="se-q"><span>' + kv[0] + '</span><b>' + kv[1] + '</b></div>';
+    });
+    h += '</div></div>';
+    // 两列网格
+    h += '<div class="se-grid">';
+    // ① 一致预期与预期差
+    h += '<div class="se-box"><div class="se-bt">① 券商一致预期与前瞻PE <span class="se-src">' + esc(c.source || '—') + '</span></div>';
+    if (c.valid && c.eps && c.eps.length) {
+      h += '<table class="se-mini"><thead><tr><th>财年</th><th>EPS一致预期</th><th>对应PE</th></tr></thead><tbody>';
+      var n = Math.min(c.eps.length, 4);
+      for (var i = 0; i < n; i++) {
+        var y = c.years[i], e = c.eps[i];
+        var fpe = (c.forward_pe || []).filter(function (x) { return x.year === y; })[0];
+        h += '<tr><td>' + esc(y) + '</td><td>' + fx(e, s.market === 'HK' ? 1 : 3) + ' <span class="u">' + (s.market === 'HK' ? '分' : '元') + '</span></td>'
+          + '<td>' + (fpe ? fx(fpe.pe, 1) + '×' : '—') + '</td></tr>';
+      }
+      h += '</tbody></table>';
+      if (c.org_n) h += '<div class="se-note">覆盖券商 <b>' + esc(c.org_n) + '</b> 家' + (c.latest ? ' · 最新 ' + esc(c.latest) : '') + '</div>';
+      if (c.target_med) h += '<div class="se-note">目标价中位 <b>' + esc(c.target_med) + '</b>' + (c.target_lo && c.target_hi ? '（' + esc(c.target_lo) + '–' + esc(c.target_hi) + '）' : '') + '</div>';
+      else if (c.target_hi) h += '<div class="se-note">目标价上限 <b>' + esc(c.target_hi) + '</b></div>';
+      if (c.ratings) {
+        var rt = Object.keys(c.ratings).map(function (k) { return esc(k) + ' ' + c.ratings[k]; }).join(' · ');
+        h += '<div class="se-note">评级分布：' + rt + '</div>';
+      }
+    } else {
+      h += '<div class="se-empty">该股当前无券商一致预期覆盖（或数据缺失）。</div>';
+    }
+    h += '</div>';
+    // ② 现金 / EV / runway
+    h += '<div class="se-box"><div class="se-bt">② 现金 · EV · 融资风险</div>'
+      + '<div class="se-kv"><span>总市值</span><b>' + (s.mcap != null ? fx(s.mcap, 0) + '亿' : '—') + '</b></div>'
+      + '<div class="se-kv"><span>现金及等价物</span><b>' + (s.cash_yi != null ? fx(s.cash_yi, 1) + '亿' : '—') + '</b></div>'
+      + '<div class="se-kv"><span>有息负债</span><b>' + (s.debt_yi != null ? fx(s.debt_yi, 1) + '亿' : '—') + '</b></div>'
+      + '<div class="se-kv"><span>净现金</span><b class="' + ((s.netcash_yi || 0) > 0 ? 'up' : '') + '">' + (s.netcash_yi != null ? fx(s.netcash_yi, 1) + '亿' : '—') + '</b></div>'
+      + '<div class="se-kv"><span>企业价值 EV</span><b>' + (s.ev != null ? fx(s.ev, 0) + '亿' : '—') + '</b></div>'
+      + '<div class="se-kv"><span>经营现金流</span><b>' + (s.cfo_yi != null ? fx(s.cfo_yi, 1) + '亿' : '—') + '</b></div>'
+      + (s.runway ? '<div class="se-kv"><span>现金 runway</span><b class="down">' + fx(s.runway, 1) + ' 年</b></div>' : '')
+      + (s.runway_note ? '<div class="se-note">' + esc(s.runway_note) + '</div>' : '')
+      + (s.fin_src ? '<div class="se-src">' + esc(s.fin_src) + '</div>' : '')
+      + '</div>';
+    // ③ 管线 rNPV
+    h += '<div class="se-box"><div class="se-bt">③ 重点管线 <span class="se-note-inline">' + esc(s.n_assets) + ' 个深度资产</span></div>';
+    if (s.pipeline && s.pipeline.length) {
+      h += '<ul class="se-pipe">';
+      s.pipeline.forEach(function (a) {
+        h += '<li><b>' + esc(a.drug) + '</b> <span class="pill t-gray">' + esc(a.phase || a.stage || '') + '</span>'
+          + (a.target ? '<div class="se-pipe-m">' + esc(a.target) + '</div>' : '')
+          + (a.verdict ? '<div class="se-pipe-v">' + esc(a.verdict) + '</div>' : '')
+          + (a.bd ? '<div class="se-pipe-bd">' + esc(a.bd) + '</div>' : '') + '</li>';
+      });
+      h += '</ul>';
+    } else {
+      h += '<div class="se-empty">暂无深度管线资产条目。</div>';
+    }
+    h += '</div>';
+    // ④ 多空论点
+    h += '<div class="se-box se-bb"><div class="se-bt">④ 多空论点 <span class="se-judgement">研判观点</span></div>'
+      + '<div class="se-bull"><span class="se-lbl up">多头逻辑</span><p>' + esc(s.bull) + '</p></div>'
+      + '<div class="se-bear"><span class="se-lbl down">空头/风险</span><p>' + esc(s.bear) + '</p></div>'
+      + '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  function bindStockExplorer() {
+    document.querySelectorAll('.se-card').forEach(function (card) {
+      var sel = card.querySelector('.se-sel'), body = card.querySelector('.se-body');
+      if (!sel || !body) return;
+      var stocks = window.SECTOR_DATA.tabs.filter(function (t) { return t.id === 'stockview'; })[0].blocks[0].stocks;
+      function load() {
+        var s = stocks.filter(function (x) { return x.name === sel.value; })[0];
+        if (s) body.innerHTML = sePanelHTML(s);
+      }
+      sel.addEventListener('change', load);
+      load();  // 默认显示第一家
+    });
+  }
+
   function newscardHTML(b) {
     var items = b.items || [];
     var h = '<div class="card news-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
@@ -772,7 +882,7 @@
     });
     h += '</tbody></table></div>'
       + '<div class="cc-legend">Surprise% =（实际 − 你的预测）/ 你的预测。<span class="up">红=超预期</span>、<span class="down">绿=不及预期</span>。'
-      + '切换财年读取对应预期基准（外推，非券商一致预期），可改写为你的预测；实际值为真实财报锚点。</div>'
+      + '净利预期基准=<b>券商真实一致预期</b>（按股本换算），营收基准为增速外推；可改写为你的预测。"实际"列为最新财报年化锚点，仅供参考。</div>'
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
     return h;
   }
@@ -903,8 +1013,11 @@
       + '<span class="st-count cm-count"></span></div>'
       + '<div class="t-scroll"><table class="dtable cm-table"><thead><tr>'
       + '<th class="tl">日期</th><th class="tl">公司/主体</th><th class="tl">事件/资产</th>'
-      + '<th class="tl">类型</th><th class="tl">详情</th><th class="tl">方向</th><th>置信度</th><th class="tl">来源</th></tr></thead><tbody>';
+      + '<th class="tl">类型</th><th class="tl">详情</th><th class="tl">方向</th><th>日期确定度</th>'
+      + '<th title="成功概率 × 历史同类事件冲击 = 期望涨跌幅（研判值）">期望涨跌</th><th class="tl">来源</th></tr></thead><tbody>';
     evs.forEach(function(e){
+      var em = e.expMove != null ? ('<b class="' + (e.expMove >= 0 ? 'up' : 'down') + '">' + (e.expMove > 0 ? '+' : '') + fx(e.expMove, 1) + '%</b>') : '—';
+      var emTitle = e.prob != null ? ('概率 ' + fx(e.prob * 100, 0) + '% × 冲击 ' + (e.impactBase || 0) + '%') : '';
       h += '<tr data-type="'+esc(e.type)+'" data-dir="'+esc(e.direction)+'" data-core="'+(e.core?1:0)+'">'
         + '<td class="tl">'+esc(e.date)+'</td>'
         + '<td class="tl"><b>'+esc(e.co)+'</b>'+(e.core?' <span class="cm-core-tag">核心</span>':'')+'</td>'
@@ -913,6 +1026,7 @@
         + '<td class="tl">'+esc(e.detail||'—')+'</td>'
         + '<td class="tl"><span class="pill '+(e.direction==='positive'?'t-up':(e.direction==='watch'?'t-gray':'t-down'))+'">'+(e.direction==='positive'?'正向':(e.direction==='watch'?'待观察':e.direction))+'</span></td>'
         + '<td>'+(e.conf!=null?fx(e.conf,0)+'%':'—')+'</td>'
+        + '<td title="'+esc(emTitle)+'">'+em+'</td>'
         + '<td class="tl cm-src">'+esc(e.src||'—')+'</td></tr>';
     });
     h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
@@ -1001,6 +1115,7 @@
         case 'rnpvCalc': return rnpvCalcHTML(b);
         case 'catalystMatrix': return catalystMatrixHTML(b);
         case 'dealExplorer': return dealExplorerHTML(b);
+        case 'stockExplorer': return stockExplorerHTML(b);
         case 'dualChart': return dualChartHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
@@ -1056,6 +1171,7 @@
     bindRnpvCalc();
     bindCatalystMatrix();
     bindDealExplorer();
+    bindStockExplorer();
     bindSort();
     // 图表在布局稳定后再 resize 一次，避免 tab 切换时首帧宽度计算错误导致显示不全
     requestAnimationFrame(function () {
