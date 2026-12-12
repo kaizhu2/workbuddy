@@ -356,9 +356,8 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
 .expbtn b{display:block;font-size:13px;color:#27435f}
 .expbtn span{display:block;font-size:10.5px;color:var(--ink3);margin-top:3px;line-height:1.5}
 
-/* 汽车页遵循香港市场涨绿跌红习惯，与参考数据台及图表 MC 配色一致；
-   ETF 视觉框架（布局/卡片/导航/更新条）保持不变 */
-:root{--up:#12874a;--down:#c8362b;}
+/* 半导体板块遵循 A 股涨红跌绿习惯（与规格书一致：涨 #c8322b / 跌 #1f8a5f） */
+:root{--up:#c8322b;--down:#1f8a5f;}
 .logo i{background:#c8322b;box-shadow:0 0 0 3px rgba(200,50,43,.13)}
 
 /* ============================================================
@@ -617,3 +616,79 @@ footer{padding:26px 20px 50px;color:#6b7580;font-size:11.5px;line-height:1.8}
 footer .fhd{font-size:12.5px;font-weight:700;color:var(--ink2);margin-bottom:10px}
 footer p{margin:6px 0}
 footer b{color:var(--ink2)}
+
+/* ============================================================
+ * 半导体研究专属组件 · 数据来源条 / 产业链图谱 / 周期仪表 / 热力表 / 时间轴 / 证伪清单
+ * ============================================================ */
+/* 数据来源条 */
+.sourcebar .sb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:4px}
+.sb-item{background:#fbfcfd;border:1px solid var(--line2);border-radius:9px;padding:10px 12px}
+.sb-l{font-size:12px;font-weight:700;color:var(--ink)}
+.sb-src{font-size:11px;color:var(--ink2);margin-top:4px;line-height:1.5;min-height:30px}
+.sb-meta{display:flex;align-items:center;gap:8px;margin-top:7px;flex-wrap:wrap}
+.sb-date{font-size:10px;color:#9aa3ad}
+.lv{display:inline-block;font-size:9.5px;font-weight:700;padding:1px 7px;border-radius:5px;white-space:nowrap}
+.lv-free{background:#e7f4ee;color:#1a7a53}
+.lv-proxy{background:#fbf3e2;color:#96701f}
+.lv-pay{background:#fbeaea;color:#b52d27}
+.lv-judge{background:#efeaf7;color:#5b4a8a}
+
+/* 产业链图谱 */
+.cm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:4px}
+.cm-seg{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.cm-hd{display:flex;align-items:center;gap:8px;padding:10px 13px;font-size:13px;font-weight:700;color:var(--ink);border-left:3px solid;background:#fbfcfd}
+.cm-hd i{width:8px;height:8px;border-radius:2px;flex:none}
+.cm-body{padding:5px 13px 11px}
+.cm-sub{padding:9px 0;border-bottom:1px dashed var(--line2)}
+.cm-sub:last-child{border-bottom:0}
+.cm-subname{font-size:12px;font-weight:600;color:#2b5f8a;margin-bottom:4px}
+.cm-lead{font-size:11px;color:var(--ink2);line-height:1.6}
+.cm-lead span{display:inline-block;font-size:9.5px;font-weight:700;color:#fff;background:#9aa3ad;border-radius:4px;padding:0 5px;margin-right:6px}
+.cm-rate{font-size:10.5px;font-weight:600;color:#a9812f;margin-top:5px}
+.cm-note{font-size:10.5px;color:var(--ink3);line-height:1.6;margin-top:4px}
+
+/* 周期仪表盘 */
+.cg-score{font-size:12px;color:var(--ink3);white-space:nowrap}
+.cg-score b{font-size:26px;letter-spacing:-1px;margin-left:4px}
+.cg-score small{font-size:11px;color:#9aa3ad}
+.cg-track{padding:10px 4px 4px;margin:6px 0 14px}
+.cg-line{position:relative;height:5px;background:linear-gradient(90deg,#e7f4ee,#fbf3e2,#fbeaea);border-radius:3px;margin:0 6%}
+.cg-line i{position:absolute;left:0;top:-3px;height:11px;border-radius:3px;opacity:.85}
+.cg-nodes{display:flex;justify-content:space-between;margin-top:-2px}
+.cg-node{display:flex;flex-direction:column;align-items:center;gap:3px;flex:1;font-size:10.5px;color:var(--ink3)}
+.cg-node i{width:11px;height:11px;border-radius:50%;background:#cfd6dd;border:2px solid #fff;box-shadow:0 0 0 1px #cfd6dd}
+.cg-node.on{color:var(--ink);font-weight:700}
+.cg-node.on i{background:var(--up);box-shadow:0 0 0 2px rgba(200,50,43,.25)}
+.cg-sigs{border-top:1px dashed var(--line);padding-top:10px}
+.cg-sigs-hd{font-size:11px;font-weight:700;color:var(--ink2);margin-bottom:7px}
+.cg-sig{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line2);font-size:11.5px}
+.cg-sig:last-child{border-bottom:0}
+.cg-sn{color:var(--ink2)}
+.cg-sv{font-weight:700;font-variant-numeric:tabular-nums}
+.cg-sv.up{color:#c8322b}.cg-sv.down{color:#1f8a5f}
+.cg-ss{font-size:10px;color:#9aa3ad;text-align:right}
+@media(max-width:640px){.cg-sig{grid-template-columns:1fr 1fr}.cg-ss{display:none}}
+
+/* 热力表单元格（红涨绿跌） */
+.heatcell{display:inline-block;min-width:58px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;padding:2px 7px;border-radius:5px}
+.heat-up{background:rgba(200,50,43,.12);color:#c8322b}
+.heat-down{background:rgba(31,138,95,.12);color:#1f8a5f}
+.heat-flat{background:#f0f2f5;color:var(--ink2)}
+.heat-na{color:#c9ced6;background:none}
+
+/* 事件时间轴 */
+.tl-list{position:relative;padding-left:4px}
+.tl-item{display:grid;grid-template-columns:78px 1fr;gap:12px;position:relative;padding:9px 0 9px 16px;border-left:2px solid var(--line)}
+.tl-item:before{content:"";position:absolute;left:-5px;top:14px;width:8px;height:8px;border-radius:50%;background:#9aa3ad;border:2px solid #fff;box-shadow:0 0 0 1px #cfd6dd}
+.tl-date{font-size:11px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;padding-top:1px}
+.tl-t{font-size:12.5px;font-weight:650;color:var(--ink);line-height:1.5;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tl-m{font-size:11.5px;color:var(--ink2);line-height:1.6;margin-top:3px}
+.tl-m b{color:var(--ink3);font-weight:600}
+.tl-src{font-size:10px;color:#9aa3ad;margin-top:2px}
+@media(max-width:560px){.tl-item{grid-template-columns:1fr;gap:3px}.tl-date{padding-top:0}}
+
+/* 证伪清单 */
+.fs-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:5px;white-space:nowrap}
+.fs-ok{background:#e7f4ee;color:#1a7a53}
+.fs-warn{background:#fbf3e2;color:#96701f}
+.fs-src{font-size:10.5px;color:#9aa3ad;white-space:normal}
