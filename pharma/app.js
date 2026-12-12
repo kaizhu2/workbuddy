@@ -865,14 +865,31 @@
     netRegs.push({ id: b.id, cfg: b, el: 'net-' + b.id });
     return '<div class="card chartcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '关系网络') + '</div>'
       + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
-      + '<div class="ec" id="net-' + b.id + '" style="height:' + (b.height || 420) + 'px"></div>'
+      + '<div class="ec" id="net-' + b.id + '" style="height:' + (b.height || 540) + 'px"></div>'
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  // 递归查找某个 tab 下第一个 table 块（兼容 V9 起表格嵌在 regionTabs.groups 内）
+  function findTableBlock(blocks) {
+    for (var i = 0; i < (blocks || []).length; i++) {
+      var b = blocks[i];
+      if (!b) continue;
+      if (b.type === 'table' && b.rows) return b;
+      if (b.type === 'regionTabs' && b.groups) {
+        var keys = Object.keys(b.groups);
+        for (var k = 0; k < keys.length; k++) {
+          var found = findTableBlock(b.groups[keys[k]]);
+          if (found) return found;
+        }
+      }
+    }
+    return null;
   }
 
   function bdRows() {
     var tab = D.tabs.filter(function (t) { return t.id === 'bd'; })[0];
     if (!tab) return [];
-    var tb = tab.blocks.filter(function (x) { return x.type === 'table'; })[0];
+    var tb = findTableBlock(tab.blocks);
     return tb ? (tb.rows || []) : [];
   }
 
@@ -1250,18 +1267,52 @@
             if (old) { try { old.dispose(); } catch (_) {} }
             el.removeAttribute('_echarts_instance_');
             var rows = bdRows(), nodes = [], links = [], seen = {};
+            var coreNames = {};
+            (function () {
+              var ct = D.tabs.filter(function (t) { return t.id === 'companies'; })[0];
+              if (ct) ct.blocks.forEach(function (b) {
+                if (b.type === 'table' && b.rows) b.rows.forEach(function (r) { if (r.name) coreNames[r.name] = 1; });
+              });
+            })();
             rows.forEach(function (row) {
               [row.co, row.partner].forEach(function (n) {
                 if (!n) return;
-                if (!seen[n]) { seen[n] = 'n' + nodes.length; nodes.push({ id: seen[n], name: n }); }
+                if (!seen[n]) {
+                  seen[n] = 'n' + nodes.length;
+                  var isCore = !!coreNames[n];
+                  nodes.push({ id: seen[n], name: n, value: row.upfront || 0,
+                    symbolSize: isCore ? 26 : 16,
+                    itemStyle: { color: isCore ? '#b5342c' : '#5b8db8' },
+                    label: { show: true, fontSize: isCore ? 12 : 10.5, fontWeight: isCore ? 700 : 400,
+                             color: isCore ? '#8f2b24' : '#4a5866' } });
+                } else if (coreNames[n]) {
+                  var nd = nodes[seen[n].slice(1)];
+                  if (nd) { nd.symbolSize = 26; nd.itemStyle.color = '#b5342c'; }
+                }
               });
               // 用规范化的 id 引用节点，避免 name 含 / () 等字符时 echarts 内部映射异常
               links.push({ source: seen[row.co], target: seen[row.partner], value: row.upfront || 0 });
             });
             var c = echarts.init(el);
-            c.setOption({ series: [{ type: 'graph', layout: 'circular',
-              data: nodes, links: links, label: { show: true, formatter: '{b}' },
-              lineStyle: { color: '#8aa9c4', width: 1.4, curveness: 0.12 } }] });
+            c.setOption({
+              tooltip: { formatter: function (p) {
+                if (p.dataType === 'edge') {
+                  var a = (nodes.filter(function (n) { return n.id === p.data.source; })[0] || {}).name || p.data.source;
+                  var b2 = (nodes.filter(function (n) { return n.id === p.data.target; })[0] || {}).name || p.data.target;
+                  return a + ' → ' + b2 + '<br/>首付：' + (p.data.value ? p.data.value + ' 亿美元' : '未披露');
+                }
+                return p.data.name;
+              } },
+              series: [{
+                type: 'graph', layout: 'force', roam: true, draggable: true,
+                force: { repulsion: 400, edgeLength: [110, 200], gravity: 0.08, friction: 0.15, layoutAnimation: true },
+                data: nodes, links: links,
+                label: { show: true, position: 'right', formatter: '{b}' },
+                labelLayout: { hideOverlap: true },
+                lineStyle: { color: '#9fb8cd', width: 1.2, curveness: 0.12, opacity: 0.75 },
+                emphasis: { focus: 'adjacency', lineStyle: { width: 2.2, opacity: 1 } }
+              }]
+            });
             netCharts.push(c);
           } catch (e) { console.error('network ' + r.id, e); }
         });
