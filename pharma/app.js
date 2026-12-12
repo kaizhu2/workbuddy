@@ -61,7 +61,9 @@
   function viewpointHTML(b) {
     return '<div class="card viewpoint"><div class="vp-h"><span class="vp-tag">' + esc(b.tag || '市场观点') + '</span><span class="vp-sub">' + esc(b.sub || '') + '</span></div>'
       + '<div class="vp-body">' + (b.items || []).map(function (it) {
-        return '<div class="vp-row"><span class="vp-k">' + esc(it.tag) + '</span><span class="vp-v">' + (it.html || esc(it.text || '')) + '</span></div>';
+        // tag 允许内嵌 <span> 标签（如涨跌色标），来自内部可信数据
+        var tagHTML = it.tagHTML != null ? it.tagHTML : it.tag;
+        return '<div class="vp-row"><span class="vp-k">' + tagHTML + '</span><span class="vp-v">' + (it.html || esc(it.text || '')) + '</span></div>';
       }).join('') + '</div></div>';
   }
 
@@ -243,7 +245,7 @@
             + '<div class="ms-nstatus ' + (statusHot ? 'hot' : '') + '">' + esc(m.status || '待达成') + '</div>'
             + '</div></div>';
         }).join('') + '</div>'
-        + '<div class="ms-src">来源：' + esc(d.src || '') + '</div></div></details>';
+        + '<div class="ms-src">来源：' + esc(d.src || '') + '</div></details>';
     });
     h += '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
     return h;
@@ -346,6 +348,10 @@
       h += '<div class="se-q"><span>' + kv[0] + '</span><b>' + kv[1] + '</b></div>';
     });
     h += '</div></div>';
+    // 投资核心逻辑（开头）
+    if (s.thesis) {
+      h += '<div class="se-thesis"><div class="se-thesis-lbl">投资核心逻辑 <span class="se-judgement">研判</span></div><p>' + esc(s.thesis) + '</p></div>';
+    }
     // 两列网格
     h += '<div class="se-grid">';
     // ① 一致预期与预期差
@@ -404,6 +410,36 @@
       + '<div class="se-bear"><span class="se-lbl down">空头/风险</span><p>' + esc(s.bear) + '</p></div>'
       + '</div>';
     h += '</div>';
+    // ⑤ 核心资产深度拆解（全宽）
+    h += '<div class="se-full">';
+    h += '<div class="se-box se-deep"><div class="se-bt">⑤ 核心资产深度拆解 <span class="se-judgement">含研判</span></div>';
+    if (s.deep_assets && s.deep_assets.length) {
+      s.deep_assets.forEach(function (a, ai) {
+        h += '<div class="se-asset"><div class="se-asset-name">' + esc(a.name) + '</div>'
+          + '<div class="se-asset-row"><span class="se-dl">市场空间 TAM/SAM</span><span class="se-dr">' + esc(a.tam) + '</span></div>'
+          + '<div class="se-asset-row"><span class="se-dl">核心临床数据</span><span class="se-dr">' + esc(a.data) + '</span></div>'
+          + '<div class="se-asset-row"><span class="se-dl">差异化壁垒</span><span class="se-dr">' + esc(a.moat) + '</span></div>'
+          + '</div>';
+      });
+    } else {
+      h += '<div class="se-empty">暂无核心资产深度拆解数据。</div>';
+    }
+    h += '</div>';
+    // ⑥ 未来12-18月核心催化剂（全宽）
+    h += '<div class="se-box se-cat"><div class="se-bt">⑥ 未来 12–18 个月核心催化剂 <span class="se-note-inline">按时间正序</span></div>';
+    if (s.deep_catalysts && s.deep_catalysts.length) {
+      h += '<div class="se-cat-list">';
+      s.deep_catalysts.forEach(function (c) {
+        var tone = /读出|数据/.test(c.type) ? 't-blue' : (/监管|获批|BTD|IND|NDA/.test(c.type) ? 't-gold' : (/BD|交易|商业|业绩/.test(c.type) ? 't-up' : 't-gray'));
+        h += '<div class="se-cat-item"><span class="se-cat-date">' + esc(c.date) + '</span>'
+          + '<span class="pill ' + tone + '">' + esc(c.type) + '</span>'
+          + '<span class="se-cat-text">' + esc(c.text) + '</span></div>';
+      });
+      h += '</div>';
+    } else {
+      h += '<div class="se-empty">暂无明确催化剂日程。</div>';
+    }
+    h += '</div></div>';
     return h;
   }
 
@@ -418,6 +454,76 @@
       }
       sel.addEventListener('change', load);
       load();  // 默认显示第一家
+    });
+  }
+
+  /* ========== V9: 地区标签切换（BD授权：中国/美国） ========== */
+  function regionTabsHTML(b) {
+    var regions = b.regions || [], groups = b.groups || {}, def = b.default || (regions[0] && regions[0].key);
+    function renderBlocks(list) {
+      return (list || []).map(function (sub) {
+        switch (sub.type) {
+          case 'chart': return chartHTML(sub);
+          case 'milestone': return milestoneHTML(sub);
+          case 'table': return tableHTML(sub);
+          case 'network': return networkHTML(sub);
+          case 'dealExplorer': return dealExplorerHTML(sub);
+          case 'viewpoint': return viewpointHTML(sub);
+          case 'prose': return proseHTML(sub);
+          default: return '';
+        }
+      }).join('');
+    }
+    var h = '<div class="card regionTabs" data-id="' + esc(b.id || '') + '">'
+      + '<div class="rt-bar">' + regions.map(function (r, i) {
+        return '<button type="button" class="rt-btn' + (r.key === def ? ' on' : '') + '" data-rk="' + esc(r.key) + '" onclick="window.__rtSwitch(this,' + i + ')">' + esc(r.label) + '</button>';
+      }).join('') + '</div>';
+    regions.forEach(function (r, ri) {
+      h += '<div class="rt-panel' + (r.key === def ? ' on' : '') + '" data-rk="' + esc(r.key) + '">'
+        + renderBlocks(groups[r.key]) + '</div>';
+    });
+    h += '</div>';
+    return h;
+  }
+  // 全局切换函数（内联 onclick 调用，避免重复绑定问题）
+  window.__rtSwitch = function (btn, idx) {
+    var wrap = btn.closest('.regionTabs'); if (!wrap) return;
+    var btns = wrap.querySelectorAll('.rt-btn'), panels = wrap.querySelectorAll('.rt-panel');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', i === idx);
+    for (var j = 0; j < panels.length; j++) panels[j].classList.toggle('on', j === idx);
+    setTimeout(function () {
+      if (window.EC && EC.resizeAll) EC.resizeAll();
+      if (window.echarts) {
+        var act = wrap.querySelector('.rt-panel.on');
+        if (act) act.querySelectorAll('.ec').forEach(function (el) {
+          var ins = echarts.getInstanceByDom(el); if (ins) ins.resize();
+        });
+      }
+    }, 120);
+  };
+
+  function bindRegionTabs() {
+    document.querySelectorAll('.regionTabs').forEach(function (wrap) {
+      var btns = Array.prototype.slice.call(wrap.querySelectorAll('.rt-btn'));
+      btns.forEach(function (btn, idx) {
+        btn.addEventListener('click', function () {
+          var liveWrap = document.querySelector('.regionTabs[data-id="' + (wrap.getAttribute('data-id') || '') + '"]') || wrap;
+          var liveBtns = liveWrap.querySelectorAll('.rt-btn');
+          var livePanels = liveWrap.querySelectorAll('.rt-panel');
+          liveBtns.forEach(function (x, xi) { x.classList.toggle('on', xi === idx); });
+          livePanels.forEach(function (p, pi) { p.classList.toggle('on', pi === idx); });
+          // 切到含图表的面板后触发 resize
+          setTimeout(function () {
+            if (window.EC) window.EC.resizeAll && window.EC.resizeAll();
+            if (window.echarts) {
+              var active = liveWrap.querySelector('.rt-panel:not([style*="none"])');
+              if (active) active.querySelectorAll('.ec').forEach(function (el) {
+                var ins = echarts.getInstanceByDom(el); if (ins) ins.resize();
+              });
+            }
+          }, 120);
+        });
+      });
     });
   }
 
@@ -665,8 +771,8 @@
         var g=b.graph||{}, c=echarts.init(el);
         c.setOption({
           animationDuration:600,
-          tooltip:{formatter:function(p){return p.dataType==='edge'?(p.data.source+' ↔ '+p.data.target):(p.data.name+'<br/>'+(p.data.category===0?'适应症':'靶点'));}},
-          legend:[{data:['适应症','靶点'],top:0,textStyle:{color:'#6b7580',fontSize:11}}],
+          tooltip:{formatter:function(p){var cs=(g.categories||[{name:'适应症'},{name:'靶点'}]); return p.dataType==='edge'?(p.data.source+' ↔ '+p.data.target):(p.data.name+'<br/>'+((cs[p.data.category]||{}).name||'节点'));}},
+          legend:[{data:(g.categories||[{name:'适应症'},{name:'靶点'}]).map(function(c){return c.name;}),top:0,textStyle:{color:'#6b7580',fontSize:11}}],
           series:[{
             type:'graph',layout:'force',roam:true,draggable:true,
             force:{repulsion:260,edgeLength:[60,140],gravity:0.1},
@@ -1116,6 +1222,7 @@
         case 'catalystMatrix': return catalystMatrixHTML(b);
         case 'dealExplorer': return dealExplorerHTML(b);
         case 'stockExplorer': return stockExplorerHTML(b);
+        case 'regionTabs': return regionTabsHTML(b);
         case 'dualChart': return dualChartHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
@@ -1172,6 +1279,7 @@
     bindCatalystMatrix();
     bindDealExplorer();
     bindStockExplorer();
+    bindRegionTabs();
     bindSort();
     // 图表在布局稳定后再 resize 一次，避免 tab 切换时首帧宽度计算错误导致显示不全
     requestAnimationFrame(function () {
