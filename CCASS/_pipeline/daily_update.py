@@ -35,36 +35,59 @@ UAS = [
 ]
 
 
-def fetch_bigchanges():
-    """多 UA / 多 URL 变体 / 随机参数 + 递增退避, 对抗 GitHub 出口 IP 的间歇 403。"""
+def fetch_bigchanges(attempts=14):
+    """多 UA / 多 URL 变体 / 随机参数 + 递增退避, 对抗 GitHub 出口 IP 的间歇 403。
+
+    数据源 webb-database.com 会对 GitHub Actions 的共享云出口 IP 间歇限流(403)。
+    这里把重试窗口拉长到约 2~3 分钟(带抖动的递增退避), 并在全部失败时返回
+    ``(None, None)`` 由调用方优雅跳过 —— 绝不因数据源临时限流而让定时 workflow
+    抛出红色失败。webb 站点本身在 https/http、带/不带随机参数下内容一致, 轮换
+    这些变体可绕过部分基于单一 URL 的缓存/拦截。
+    """
     base = "https://webb-database.com/ccass/bigchanges.asp"
-    urls = [base, base + "?r=" + str(random.randint(100000, 999999)),
-            "http://webb-database.com/ccass/bigchanges.asp"]
+
+    def make_url(i):
+        r = random.randint(100000, 999999)
+        if i % 3 == 0:
+            return base + "?r=" + str(r)
+        if i % 3 == 1:
+            return base
+        return "http://webb-database.com/ccass/bigchanges.asp?r=" + str(r)
+
+    referers = [
+        "https://webb-database.com/",
+        "https://webb-database.com/ccass/bigchanges.asp",
+        "https://www.google.com/",
+    ]
     last = None
-    for attempt in range(8):
-        url = urls[attempt % len(urls)]
+    for attempt in range(attempts):
+        url = make_url(attempt)
         headers = {
             "User-Agent": UAS[attempt % len(UAS)],
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9",
-            "Referer": "https://webb-database.com/",
+            "Referer": referers[attempt % len(referers)],
             "Cache-Control": "no-cache",
         }
         try:
             r = requests.get(url, timeout=40, headers=headers)
             h = r.text
             m = re.search(r"Big CCASS changes on ([\d-]+)", h)
-            if m and "403 - Forbidden" not in h and h.count("chldchg") > 50:
+            # 成功判据: 有日期、有足够数据行、且不是 403 拦截页
+            if m and h.count("chldchg") > 50 and "Forbidden" not in h[:3000]:
                 if attempt:
                     print(f"抓取在第 {attempt+1} 次尝试成功")
                 return m.group(1), h
             last = (f"status={r.status_code} len={len(h)} date={m.group(1) if m else None} "
                     f"chldchg={h.count('chldchg')}")
         except Exception as e:
-            last = f"exception={e}"
-        print(f"抓取第 {attempt+1}/8 次失败: {last}; 退避重试…")
-        time.sleep(min(2 + attempt, 12))   # 递增退避 2~12 秒
-    raise RuntimeError("bigchanges.asp 抓取失败(8次): " + str(last))
+            last = f"exception={type(e).__name__}: {e}"
+        if attempt < attempts - 1:
+            delay = min(3 + attempt * 2, 20) + random.uniform(0, 2)
+            print(f"抓取第 {attempt+1}/{attempts} 次失败: {last}; {delay:.1f}s 后退避重试…")
+            time.sleep(delay)
+    print("抓取全部失败(疑似数据源对云端出口 IP 限流): " + str(last))
+    return None, None
 
 
 def fetch_quotes(codes):
@@ -121,6 +144,12 @@ def clean(o):
 # ---------------- 主流程 ----------------
 def main():
     asof, h = fetch_bigchanges()
+    if not asof or not h:
+        # 数据源临时限流/不可达：优雅跳过，保留上一份 data.js 快照。
+        # 不要让定时 workflow 报红——这是外部数据源的临时现象，不是看板故障；
+        # 后续时点( workflow 配了多个 cron )会自动重试。
+        print("SKIP: 数据源 webb-database.com 本轮不可达，未改动 data.js；后续时点自动重试。")
+        return
     ev = parse_events(h)
     if len(ev) == 0:
         raise RuntimeError("解析到 0 条事件，疑似页面结构变化，中止以保护 data.js")
@@ -287,9 +316,16 @@ def main():
     if not m:
         raise RuntimeError("data.js 格式异常，无法解析 window.CCASS_DATA")
     data = json.loads(m.group(1))
+    # 幂等：若 asof 与看板内容都与上次一致(多个定时时点/重复触发常见), 不刷新
+    # generated、不写文件，让 workflow 的「无增量，跳过提交」真正生效，避免空提交。
+    new_dash = clean(dash)
+    if (data.get("asof") == asof and data.get("dash") == new_dash
+            and data.get("live_rows") == len(ev) and data.get("live_stocks") == len(dash)):
+        print(f"SKIP: asof={asof} 与看板内容无变化，未改动 data.js（幂等）")
+        return
     data["asof"] = asof
     data["generated"] = datetime.now().isoformat()
-    data["dash"] = clean(dash)
+    data["dash"] = new_dash
     data["live_rows"] = len(ev)
     data["live_stocks"] = len(dash)
     out = "window.CCASS_DATA=" + json.dumps(clean(data), ensure_ascii=False, allow_nan=False)
