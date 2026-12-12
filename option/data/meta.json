@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-12T09:44:29+08:00",
+ "generated_at": "2026-12-12T18:12:20+08:00",
  "sources": {
   "hk": "HKEX daily derivatives reports (stock & index options), official contract-size table",
   "us": "Nasdaq option chain API (China / HK ADRs >= USD 500m, Nasdaq-100 members, largest US caps, NDX index options)",
@@ -7,7 +7,7 @@
  },
  "update": {
   "policy": "每小时探测港交所日报与 Nasdaq 期权数据；数据源 as-of 日期推进到新的交易日，或未平仓量指纹发生变化时，立即重建并发布最新异动数据（不运行回测）。",
-  "checked_at": "2026-12-12T09:44:21+08:00",
+  "checked_at": "2026-12-12T18:12:11+08:00",
   "us_session": "2026-12-11",
   "us_data_date": "2026-12-11",
   "us_fresh": true,
@@ -19,11 +19,11 @@
  "counts": {
   "hk_classes": 166,
   "hk_index": 4,
-  "us_adr": 41,
+  "us_adr": 40,
   "us_ndx": 99,
-  "us_extra": 308,
+  "us_extra": 302,
   "us_index": 1,
-  "chains": 619,
+  "chains": 612,
   "anomalies": 10,
   "anomalies_cn": 5,
   "anomalies_ndx": 5
