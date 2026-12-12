@@ -249,6 +249,68 @@
     return h;
   }
 
+  /* V7 组件：BD/并购交易浏览器 —— 点击公司名展开每笔交易细节（复用里程碑卡片样式） */
+  function dealExplorerHTML(b) {
+    var deals = b.deals || [];
+    var h = '<div class="card ms-card dealExplorer" data-id="' + esc(b.id||'') + '"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="st-ctrl"><input class="st-search" type="search" placeholder="搜索公司/标的/领域…" />'
+      + '<select class="st-filter"><option value="">全部类型</option><option value="并购">并购</option><option value="BD授权">BD授权</option><option value="NewCo">NewCo</option></select>'
+      + '<span class="st-count"></span><span class="expand-hint">▸ 点击公司名展开每笔交易细节</span></div>'
+      + '<div class="cg-list de-list">';
+    deals.forEach(function (d) {
+      var amt = d.amount != null ? ('$' + fx(d.amount, 1) + '亿') : '金额未披露';
+      h += '<details class="ms-deal de-item" data-type="' + esc(d.type||'') + '" data-search="' + esc((d.co+' '+d.partner+' '+d.asset+' '+d.focus).toLowerCase()) + '">'
+        + '<summary class="ms-sum"><span class="cg-arrow">▸</span><span class="ms-co">' + esc(d.co) + '</span>'
+        + '<span class="ms-partner">→ ' + esc(d.partner) + '</span>'
+        + '<span class="ms-amt">' + esc(d.type||'') + ' · ' + amt + '</span></summary>'
+        + '<div class="ms-meta">' + esc(d.date) + ' ｜ ' + esc(d.asset) + '</div>'
+        + '<div class="de-grid">'
+        + '<div class="cg-field"><span class="cg-k">公告日期</span><span class="cg-v">' + esc(d.date) + '</span></div>'
+        + '<div class="cg-field"><span class="cg-k">交易类型</span><span class="cg-v">' + esc(d.type||'') + '</span></div>'
+        + '<div class="cg-field"><span class="cg-k">收购/授权方</span><span class="cg-v">' + esc(d.co) + '</span></div>'
+        + '<div class="cg-field"><span class="cg-k">被收购/合作方</span><span class="cg-v">' + esc(d.partner) + '</span></div>'
+        + '<div class="cg-field"><span class="cg-k">交易金额</span><span class="cg-v">' + amt + '</span></div>'
+        + '<div class="cg-field"><span class="cg-k">核心资产</span><span class="cg-v">' + esc(d.asset) + '</span></div>'
+        + '<div class="cg-field"><span class="cg-k">领域</span><span class="cg-v">' + esc(d.focus||'') + '</span></div>'
+        + '<div class="cg-field"><span class="cg-k">置信度</span><span class="cg-v">' + (d.conf!=null ? fx(d.conf,0)+'%' : '—') + '</span></div>'
+        + '</div>'
+        + '<div class="ms-src">来源：' + esc(d.src||'') + '</div></details>';
+    });
+    h += '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+  function bindDealExplorer() {
+    document.querySelectorAll('.dealExplorer').forEach(function (card) {
+      var sel = card.querySelector('.st-filter'), input = card.querySelector('.st-search'), cnt = card.querySelector('.st-count');
+      var items = Array.prototype.slice.call(card.querySelectorAll('.de-item'));
+      function apply() {
+        var t = sel ? sel.value : '', q = (input ? input.value : '').trim().toLowerCase(), n = 0;
+        items.forEach(function (it) {
+          var ok = (!t || it.dataset.type === t) && (!q || (it.dataset.search||'').indexOf(q) >= 0);
+          it.style.display = ok ? '' : 'none'; if (ok) n++;
+        });
+        if (cnt) cnt.textContent = n + ' 笔交易';
+      }
+      if (sel) sel.addEventListener('change', apply);
+      if (input) input.addEventListener('input', apply);
+      var btn = card.querySelector('.csvbtn');
+      if (btn && window.EC && EC.downloadCSV) btn.onclick = function (e) {
+        e.stopPropagation();
+        var data = [['公告日期','类型','收购/授权方','被收购/合作方','金额(亿美元)','核心资产','领域','置信度','来源']];
+        items.forEach(function (it) { if (it.style.display === 'none') return;
+          var f = it.querySelectorAll('.cg-v');
+          data.push([f[0]?f[0].innerText:'', f[1]?f[1].innerText:'', f[2]?f[2].innerText:'', f[3]?f[3].innerText:'',
+                     f[4]?f[4].innerText:'', f[5]?f[5].innerText:'', f[6]?f[6].innerText:'', f[7]?f[7].innerText:'',
+                     it.querySelector('.ms-src')?it.querySelector('.ms-src').innerText.replace(/^来源：/,''):'']);
+        });
+        EC.downloadCSV('us_bd_deals.csv', data);
+      };
+      apply();
+    });
+  }
+
   function newscardHTML(b) {
     var items = b.items || [];
     var h = '<div class="card news-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
@@ -312,7 +374,8 @@
 
   /* V3 组件：统一时间线表格（倒叙，合并政策/集采/审批/BD/临床/学术会议） */
   function timelineTableHTML(b) {
-    var evs = (b.events || []).slice().sort(function (a, z) { return String(z.date).localeCompare(String(a.date)); });
+    // V7：正序（自当前往未来），已发生事件在数据层已剔除
+    var evs = (b.events || []).slice().sort(function (a, z) { return String(a.date).localeCompare(String(z.date)); });
     var h = '<div class="card tablecard v2table" data-id="' + esc(b.id || '') + '"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '统一事件时间线') + '</div>'
       + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
       + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
@@ -324,15 +387,7 @@
       + '<th class="tl sortable" data-i="0">日期</th><th class="tl sortable" data-i="1">类型</th>'
       + '<th class="tl sortable" data-i="2">事件</th><th class="tl">要点</th>'
       + '<th class="tl">影响</th><th class="tl">来源</th></tr></thead><tbody>';
-    // 过去/未来分界：以数据更新日期为基准（YYYY-MM-DD），倒序中第一次出现未来事件时插入虚线分隔
-    var today = (D.meta.updated || '').match(/\d{4}-\d{2}-\d{2}/);
-    today = today ? today[0] : '2026-12-12';
-    var futureInserted = false;
     evs.forEach(function (e) {
-      if (!futureInserted && String(e.date).localeCompare(today) > 0) {
-        futureInserted = true;
-        h += '<tr class="tl-divider"><td colspan="6"><span>▼ 以下为未来日程 / 待发生事件（截至 '+esc(today)+'）</span></td></tr>';
-      }
       var conf = e.conf >= 100 ? '确定' : (e.conf >= 80 ? '公开日程' : '惯例推测');
       var cc = e.conf >= 100 ? 'c100' : (e.conf >= 80 ? 'c80' : 'c50');
       var imp = e.impact || '—';
@@ -945,6 +1000,7 @@
         case 'consensusCalc': return consensusCalcHTML(b);
         case 'rnpvCalc': return rnpvCalcHTML(b);
         case 'catalystMatrix': return catalystMatrixHTML(b);
+        case 'dealExplorer': return dealExplorerHTML(b);
         case 'dualChart': return dualChartHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
@@ -999,6 +1055,7 @@
     bindConsensusCalc();
     bindRnpvCalc();
     bindCatalystMatrix();
+    bindDealExplorer();
     bindSort();
     // 图表在布局稳定后再 resize 一次，避免 tab 切换时首帧宽度计算错误导致显示不全
     requestAnimationFrame(function () {
