@@ -805,3 +805,32 @@ footer b{color:var(--ink2)}
 .th-kv-r>span:first-child{flex:0 0 54px;color:var(--ink3);font-weight:600}
 .th-kv-r>span:last-child{color:var(--ink2)}
 .th-card-s{font-size:10px;color:var(--ink3);margin-top:7px;padding-top:6px;border-top:1px dashed var(--line2)}
+
+/* ===== v7 量化交易层：低基数标记 / 相关矩阵 / 对冲计算器 / 特殊条形 ===== */
+.lb-mark{display:inline-block;font-size:9px;font-weight:600;color:#96701f;background:#fbf3e2;border-radius:3px;padding:0 4px;margin-left:5px;vertical-align:middle;cursor:help}
+.fbar.band{background:linear-gradient(90deg,#b9d2e6,#2b5f8a)}
+.fbar.beta{background:linear-gradient(90deg,#bfe3d2,#1f8a5f)}
+.fbar.prob{background:linear-gradient(90deg,#f0c9c6,#c8322b)}
+
+/* 相关系数矩阵 */
+.corrmatrix .cmx-scroll{overflow-x:auto;padding:4px 2px}
+.cmx-table{border-collapse:separate;border-spacing:3px;width:100%;min-width:440px;margin:0 auto;font-variant-numeric:tabular-nums}
+.cmx-table th{font-size:11px;color:var(--ink2);font-weight:700;padding:5px 6px;text-align:center;white-space:nowrap}
+.cmx-table th:first-child{text-align:right;color:var(--ink3)}
+.cmx-table td{text-align:center;font-size:12px;font-weight:600;padding:11px 6px;border-radius:6px;min-width:52px;transition:transform .12s}
+.cmx-table td:hover{transform:scale(1.06);outline:2px solid rgba(43,95,138,.35)}
+.cmx-legend{display:flex;align-items:center;gap:6px;justify-content:center;margin-top:12px;font-size:10.5px;color:var(--ink3)}
+.cmx-lg{display:inline-block;width:16px;height:10px;border-radius:2px;margin-left:8px}
+
+/* 对冲比率计算器 */
+.hedgecalc .hc-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:4px}
+@media(max-width:720px){.hedgecalc .hc-grid{grid-template-columns:1fr}}
+.hc-inputs{display:flex;flex-direction:column;gap:11px}
+.hc-inputs label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;color:var(--ink2)}
+.hc-inputs input{padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-variant-numeric:tabular-nums;background:#fff;color:var(--ink);outline:none}
+.hc-inputs input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,95,138,.12)}
+.hc-output{background:linear-gradient(145deg,#f7f9fb,#eef2f6);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;justify-content:center}
+.hc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:12px;color:var(--ink2)}
+.hc-row:last-of-type{border-bottom:none}
+.hc-row b{font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
+.hc-formula{font-size:10.5px;color:var(--ink3);line-height:1.6;margin-top:4px;padding-top:10px;border-top:1px dashed var(--line)}

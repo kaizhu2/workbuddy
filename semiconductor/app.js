@@ -94,6 +94,10 @@
         } else {
           cell = (v == null ? '—' : (typeof v === 'number' ? fx(v, c.digits) : esc(v))) + (c.unit && typeof v === 'number' ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
         }
+        // 低基数标记：营收/增速类异常值提示
+        if (r.lowbase && /revg|增速|YoY|超预期|m1|m3|m6|ytd|w52/.test(c.key || '')) {
+          cell += '<span class="lb-mark" title="低基数效应：基数极低导致增速畸高，非可持续">低基数</span>';
+        }
         var dv = (typeof v === 'number') ? ' data-v="' + v + '"' : '';
         return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + '"' + dv + '>' + cell + '</td>';
       }).join('') + '</tr>';
@@ -412,6 +416,68 @@
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
 
+  /* ---------- 相关系数矩阵（C 类代理，蓝色深浅=相关强度） ---------- */
+  function corrmatrixHTML(b) {
+    var labels = b.labels || [], M = b.matrix || [];
+    var h = '<div class="card corrmatrix"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '相关系数矩阵') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="cmx-scroll"><table class="cmx-table"><thead><tr><th></th>'
+      + labels.map(function (l) { return '<th>' + esc(l) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    M.forEach(function (row, i) {
+      h += '<tr><th>' + esc(labels[i]) + '</th>';
+      row.forEach(function (v, j) {
+        var alpha = (Math.abs(v) * 0.72 + 0.08).toFixed(3);
+        var bg = i === j ? 'rgba(43,95,138,.30)' : 'rgba(43,95,138,' + alpha + ')';
+        var fg = Math.abs(v) > 0.62 ? '#fff' : '#2b3a48';
+        h += '<td style="background:' + bg + ';color:' + fg + '" title="' + esc(labels[i]) + ' ↔ ' + esc(labels[j]) + ' = ' + v + '">' + v.toFixed(2) + '</td>';
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>'
+      + '<div class="cmx-legend"><span class="cmx-lg" style="background:rgba(43,95,138,.10)"></span>弱相关'
+      + '<span class="cmx-lg" style="background:rgba(43,95,138,.45)"></span>中相关'
+      + '<span class="cmx-lg" style="background:rgba(43,95,138,.72)"></span>强相关</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  /* ---------- 对冲比率计算器（Beta 中性） ---------- */
+  function hedgecalcHTML(b) {
+    return '<div class="card hedgecalc"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '对冲比率计算器') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="hc-grid">'
+      + '<div class="hc-inputs">'
+      + '<label>多头组合市值（$M）<input type="number" id="hcLong" value="100" min="1" step="1"></label>'
+      + '<label>多头组合 Beta<input type="number" id="hcBetaL" value="1.40" min="0" max="4" step="0.01"></label>'
+      + '<label>对冲工具 Beta（SOX put / 空头）<input type="number" id="hcBetaH" value="1.00" min="0" max="4" step="0.01"></label>'
+      + '<label>目标净 Beta<input type="number" id="hcTarget" value="0.50" min="-2" max="4" step="0.01"></label>'
+      + '</div>'
+      + '<div class="hc-output">'
+      + '<div class="hc-row"><span>所需空头市值</span><b id="hcShort">$0.0M</b></div>'
+      + '<div class="hc-row"><span>对冲比率（空/多）</span><b id="hcRatio">0%</b></div>'
+      + '<div class="hc-row"><span>调整后组合净 Beta</span><b id="hcNet">0.00</b></div>'
+      + '<div class="hc-row hc-formula">公式：空头市值 = 多头市值 ×(多头Beta − 目标Beta) ÷ 对冲工具Beta</div>'
+      + '</div></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  function bindHedgeCalc() {
+    var card = document.querySelector('.hedgecalc'); if (!card) return;
+    function calc() {
+      var L = +$('#hcLong').value || 0, bL = +$('#hcBetaL').value || 0;
+      var bH = +$('#hcBetaH').value || 0, t = +$('#hcTarget').value || 0;
+      var short = bH > 0 ? L * (bL - t) / bH : 0;
+      short = Math.max(0, short);
+      var ratio = L > 0 ? short / L * 100 : 0;
+      var net = L > 0 ? (L * bL - short * bH) / L : 0;
+      $('#hcShort').textContent = '$' + short.toFixed(1) + 'M';
+      $('#hcRatio').textContent = ratio.toFixed(0) + '%';
+      $('#hcNet').textContent = net.toFixed(2);
+    }
+    card.querySelectorAll('input').forEach(function (el) { el.addEventListener('input', calc); });
+    calc();
+  }
+
   /* ---------- 视图渲染 ---------- */
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
@@ -436,6 +502,8 @@
         case 'flowchain': return flowchainHTML(b);
         case 'scorecard': return scorecardHTML(b);
         case 'ladder': return ladderHTML(b);
+        case 'corrmatrix': return corrmatrixHTML(b);
+        case 'hedgecalc': return hedgecalcHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           if (x.type === 'chart') return chartHTML(x);
           if (x.type === 'multichart') return multichartHTML(x);
@@ -463,6 +531,7 @@
       if (card.querySelector('.yt-tabs')) bindYearTable(card);
     });
     bindSort();
+    bindHedgeCalc();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -486,22 +555,33 @@
   }
 
   /* ---------- 导航事件 ---------- */
-  function go(id) {
+  function currentId() {
+    var h = (location.hash || '').replace(/^#/, '');
+    return D.tabs.some(function (t) { return t.id === h; }) ? h : null;
+  }
+  function go(id, updateHash) {
     var tab = D.tabs.find(function (t) { return t.id === id; }) || D.tabs[0];
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === tab.id); });
     renderView(tab);
+    if (updateHash && location.hash !== '#' + tab.id) {
+      history.pushState(null, '', '#' + tab.id);
+    }
   }
   function renderNavEvents() {
     document.querySelectorAll('#nav a').forEach(function (a) {
-      a.addEventListener('click', function (e) { e.preventDefault(); go(a.dataset.tab); });
+      a.addEventListener('click', function (e) { e.preventDefault(); go(a.dataset.tab, true); });
     });
     var btn = $('#refreshBtn');
     if (btn) btn.addEventListener('click', function () { location.search = 'fresh=1'; });
+    // 浏览器前进/后退
+    window.addEventListener('popstate', function () { go(currentId() || D.tabs[0].id, false); });
+    // 直接改 hash（含外部 #storage 深链）
+    window.addEventListener('hashchange', function () { go(currentId() || D.tabs[0].id, false); });
   }
 
   /* ---------- 启动 ---------- */
   renderNav();
   renderNavEvents();
-  go(D.tabs[0].id);
+  go(currentId() || D.tabs[0].id, false);
   window.addEventListener('resize', function () { if (window.EC) window.EC.resizeAll(); });
 })();
