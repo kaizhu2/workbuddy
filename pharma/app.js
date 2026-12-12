@@ -126,15 +126,28 @@
     });
     var yAxes = cfg.yAxes || [{ type: 'value', name: cfg.yName || '', axisLabel: { formatter: cfg.yFmt || null } }];
     yAxes = yAxes.map(function (y) { return Object.assign({ type: 'value', splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 10, formatter: y.formatter || cfg.yFmt || null }, axisLine: { show: false }, axisTick: { show: false }, name: y.name || '' }, y); });
-    return {
+    var labels = cfg.x || [];
+    var maxLen = labels.reduce(function (m, s) { return Math.max(m, String(s).length); }, 0);
+    var rotate = cfg.xRotate != null ? cfg.xRotate : (labels.length > 9 || maxLen > 6 ? (maxLen > 8 ? 42 : 30) : 0);
+    var bottom = cfg.gridBottom != null ? cfg.gridBottom : (rotate ? Math.min(120, 42 + maxLen * 3.2) : 44);
+    var opt = {
       animationDuration: 600,
-      grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || 52, top: cfg.gridTop || 34, bottom: 44 },
+      grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || 52, top: cfg.gridTop || 34, bottom: bottom, containLabel: true },
       tooltip: C.tipAxis(cfg.tipFmt),
       legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) },
-      xAxis: Object.assign({ type: 'category', boundaryGap: cfg.boundaryGap != null ? cfg.boundaryGap : false, data: cfg.x }, { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#6b7580', fontSize: 10 }, splitLine: { show: false } }),
+      xAxis: Object.assign({ type: 'category', boundaryGap: cfg.boundaryGap != null ? cfg.boundaryGap : (cfg.rotatedBar ? true : false), data: cfg.x }, { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#6b7580', fontSize: 10, interval: 0, rotate: rotate, hideOverlap: false }, splitLine: { show: false } }),
       yAxis: yAxes,
       series: series
     };
+    // 类目过多时加入横向缩放，保证所有柱形可见、不截断
+    if (labels.length > 12 && cfg.dataZoom !== false) {
+      opt.dataZoom = [{ type: 'inside', xAxisIndex: 0, start: 0, end: 100 },
+        { type: 'slider', xAxisIndex: 0, start: 0, end: 100, height: 16, bottom: 4,
+          borderColor: '#e3e6ea', fillerColor: 'rgba(43,95,138,.12)', handleStyle: { color: '#2b5f8a' },
+          textStyle: { color: '#6b7580', fontSize: 9 } }];
+      opt.grid.bottom = Math.max(bottom, 74);
+    }
+    return opt;
   }
 
   function initCharts() {
@@ -248,12 +261,91 @@
     return h;
   }
 
+  /* V3 组件：可展开公司催化/风险表 —— 点击公司名展开完整列表 */
+  function expandtableHTML(b) {
+    var cols = b.columns || [], rows = b.rows || [];
+    var h = '<div class="card tablecard v2table expandtable" data-id="' + esc(b.id || '') + '"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '数据表') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="st-ctrl"><input class="st-search" type="search" placeholder="搜索公司/代码/子板块…" />'
+      + (b.filterKey ? '<select class="st-filter">' + (b.filterOpts || []).map(function (o) { return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join('') + '</select>' : '')
+      + '<span class="st-count"></span><span class="expand-hint">▸ 点击公司名展开催化与风险</span></div>'
+      + '<div class="t-scroll"><table class="dtable"><thead><tr>' + cols.map(function (c, i) {
+        return '<th class="' + (c.align === 'left' ? 'tl' : 'tr') + ' sortable" data-key="' + esc(c.key || '') + '" data-i="' + i + '">' + esc(c.label) + (c.unit ? '<span class="th-u">' + esc(c.unit) + '</span>' : '') + '</th>';
+      }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r, ri) {
+      h += '<tr class="exp-row" data-filter="' + esc(r[b.filterKey] || '') + '" data-search="' + esc((b.searchKeys || []).map(function (k) { return r[k] || ''; }).join('|').toLowerCase()) + '">'
+        + cols.map(function (c) {
+          if (c.key === b.nameKey) {
+            return '<td class="tl"><span class="exp-name" data-ri="' + ri + '">▸ ' + esc(r[c.key]) + '</span></td>';
+          }
+          return cellHTML(c, r);
+        }).join('') + '</tr>';
+      // 详情行
+      var d = r[b.detailKey] || {};
+      var ups = d.catalysts || [], downs = d.risks || [];
+      h += '<tr class="exp-detail" data-detail="' + ri + '" style="display:none"><td colspan="' + cols.length + '"><div class="exp-grid">'
+        + '<div class="exp-col exp-up"><div class="exp-col-h">上行催化</div><ul>' + ups.map(function (x) { return '<li>' + (x.html || esc(x)) + '</li>'; }).join('') + '</ul></div>'
+        + '<div class="exp-col exp-down"><div class="exp-col-h">下行风险 / 证伪条件</div><ul>' + downs.map(function (x) { return '<li>' + (x.html || esc(x)) + '</li>'; }).join('') + '</ul></div>'
+        + '</div>' + (d.note ? '<div class="tc-note">' + d.note + '</div>' : '') + '</td></tr>';
+    });
+    h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  function bindExpandTable() {
+    document.querySelectorAll('.expandtable').forEach(function (card) {
+      card.querySelectorAll('.exp-name').forEach(function (nm) {
+        nm.addEventListener('click', function () {
+          var ri = nm.getAttribute('data-ri');
+          var det = card.querySelector('.exp-detail[data-detail="' + ri + '"]');
+          if (!det) return;
+          var open = det.style.display !== 'none';
+          det.style.display = open ? 'none' : 'table-row';
+          nm.textContent = (open ? '▸ ' : '▾ ') + nm.textContent.replace(/^[▸▾]\s*/, '');
+        });
+      });
+    });
+  }
+
+  /* V3 组件：统一时间线表格（倒叙，合并政策/集采/审批/BD/临床/学术会议） */
+  function timelineTableHTML(b) {
+    var evs = (b.events || []).slice().sort(function (a, z) { return String(z.date).localeCompare(String(a.date)); });
+    var h = '<div class="card tablecard v2table" data-id="' + esc(b.id || '') + '"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '统一事件时间线') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="st-ctrl"><input class="st-search" type="search" placeholder="搜索事件/来源…" />'
+      + '<select class="st-filter"><option value="">全部类型</option>'
+      + (b.typeOpts || []).map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('')
+      + '</select><span class="st-count"></span></div>'
+      + '<div class="t-scroll"><table class="dtable"><thead><tr>'
+      + '<th class="tl sortable" data-i="0">日期</th><th class="tl sortable" data-i="1">类型</th>'
+      + '<th class="tl sortable" data-i="2">事件</th><th class="tl">要点</th>'
+      + '<th class="tl">影响</th><th class="tl">来源</th></tr></thead><tbody>';
+    evs.forEach(function (e) {
+      var conf = e.conf >= 100 ? '确定' : (e.conf >= 80 ? '公开日程' : '惯例推测');
+      var cc = e.conf >= 100 ? 'c100' : (e.conf >= 80 ? 'c80' : 'c50');
+      var imp = e.impact || '—';
+      var icls = /利好|偏多|阳性|兑现|重估|加速/.test(imp) ? 'up' : (/利空|承压|不确定|风险|落空/.test(imp) ? 'down' : '');
+      h += '<tr data-filter="' + esc(e.type || '') + '" data-search="' + esc((e.title + ' ' + e.src + ' ' + (e.desc || '')).toLowerCase()) + '">'
+        + '<td class="tl">' + esc(e.date) + '</td>'
+        + '<td class="tl"><span class="pill ' + (e.type === '学术会议' ? 't-purple' : (e.type === '临床' ? 't-blue' : '')) + '">' + esc(e.type || '事件') + '</span></td>'
+        + '<td class="tl"><b>' + esc(e.title) + '</b></td>'
+        + '<td class="tl">' + esc(e.desc || '') + '</td>'
+        + '<td class="tl"><span class="' + icls + '">' + esc(imp) + '</span> <span class="tl-conf ' + cc + '">' + conf + '</span></td>'
+        + '<td class="tl">' + esc(e.src || '') + '</td>'
+        + '</tr>';
+    });
+    h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
   function bindSearchTable() {
     document.querySelectorAll('.v2table').forEach(function (card) {
       var input = card.querySelector('.st-search'), sel = card.querySelector('.st-filter'),
           cnt = card.querySelector('.st-count'), tbody = card.querySelector('tbody');
       if (!tbody) return;
-      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr')).filter(function (r) { return !r.classList.contains('exp-detail'); });
       function apply() {
         var q = (input ? input.value : '').trim().toLowerCase();
         var f = sel ? sel.value : '';
@@ -262,8 +354,15 @@
           var okF = !f || r.dataset.filter === f;
           var okQ = !q || (r.dataset.search || '').indexOf(q) >= 0 || r.innerText.toLowerCase().indexOf(q) >= 0;
           var show = okF && okQ; r.style.display = show ? '' : 'none'; if (show) n++;
+          // 展开表：筛选时收起并隐藏对应的详情行
+          var nm = r.querySelector('.exp-name');
+          if (nm) {
+            var det = tbody.querySelector('tr.exp-detail[data-detail="' + nm.getAttribute('data-ri') + '"]');
+            if (det) { det.style.display = 'none'; nm.textContent = nm.textContent.replace(/^▾/, '▸'); }
+          }
         });
-        if (cnt) cnt.textContent = '显示 ' + n + ' / ' + rows.length + ' 家';
+        var unit = card.classList.contains('expandtable') ? ' 家' : ' 行';
+        if (cnt) cnt.textContent = '显示 ' + n + ' / ' + rows.length + unit;
       }
       if (input) input.addEventListener('input', apply);
       if (sel) sel.addEventListener('change', apply);
@@ -412,6 +511,8 @@
         case 'network': return networkHTML(b);
         case 'comparator': return comparatorHTML(b);
         case 'searchtable': return searchtableHTML(b);
+        case 'expandtable': return expandtableHTML(b);
+        case 'timelineTable': return timelineTableHTML(b);
         case 'cardgrid': return cardgridHTML(b);
         case 'milestone': return milestoneHTML(b);
         case 'newscard': return newscardHTML(b);
@@ -433,7 +534,16 @@
     initNetworks();
     bindComparator();
     bindSearchTable();
+    bindExpandTable();
     bindSort();
+    // 图表在布局稳定后再 resize 一次，避免 tab 切换时首帧宽度计算错误导致显示不全
+    requestAnimationFrame(function () {
+      setTimeout(function () {
+        if (window.EC) window.EC.resizeAll && window.EC.resizeAll();
+        myCharts.forEach(function (c) { try { c.resize(); } catch (_) {} });
+        netCharts.forEach(function (c) { try { c.resize(); } catch (_) {} });
+      }, 60);
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -443,15 +553,28 @@
       th.addEventListener('click', function () {
         var table = th.closest('table'), tbody = table.querySelector('tbody'), key = th.dataset.key, idx = +th.dataset.i;
         var dir = th.dataset.dir === 'asc' ? -1 : 1; th.dataset.dir = dir === 1 ? 'asc' : 'desc';
-        var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+        // 仅对数据行排序，并把可展开详情行跟随其公司行一起移动
+        var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr')).filter(function (r) { return !r.classList.contains('exp-detail'); });
+        var isExpand = table.classList.contains('expandtable');
+        var detailMap = {};
+        if (isExpand) {
+          tbody.querySelectorAll('tr.exp-detail').forEach(function (d) { detailMap[d.getAttribute('data-detail')] = d; });
+        }
         rows.sort(function (a, b) {
-          var av = a.children[idx].dataset.v != null ? a.children[idx].dataset.v : a.children[idx].innerText.replace(/[+,%]/g, '');
-          var bv = b.children[idx].dataset.v != null ? b.children[idx].dataset.v : b.children[idx].innerText.replace(/[+,%]/g, '');
+          var ca = a.children[idx], cb = b.children[idx];
+          var av = ca && ca.dataset.v != null ? ca.dataset.v : (ca ? ca.innerText.replace(/[+,%]/g, '') : '');
+          var bv = cb && cb.dataset.v != null ? cb.dataset.v : (cb ? cb.innerText.replace(/[+,%]/g, '') : '');
           var an = parseFloat(av), bn = parseFloat(bv);
           if (!isNaN(an) && !isNaN(bn)) return (an - bn) * dir;
           return String(av).localeCompare(String(bv), 'zh-CN') * dir;
         });
-        rows.forEach(function (r) { tbody.appendChild(r); });
+        rows.forEach(function (r) {
+          tbody.appendChild(r);
+          if (isExpand) {
+            var nm = r.querySelector('.exp-name');
+            if (nm && detailMap[nm.getAttribute('data-ri')]) tbody.appendChild(detailMap[nm.getAttribute('data-ri')]);
+          }
+        });
       });
     });
   }
