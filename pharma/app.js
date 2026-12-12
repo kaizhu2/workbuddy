@@ -636,6 +636,184 @@
     });
   }
 
+  /* ---------- P0/P1 买方模块 ---------- */
+  // ① 一致预期与预期差计算器：实际值为真实财报锚点；用户输入 consensus 后实时算 surprise
+  function consensusCalcHTML(b) {
+    var rows = b.rows || [];
+    var h = '<div class="card tablecard v2table consensusCalc" data-id="' + esc(b.id||'') + '"><div class="tc-h"><div>'
+      + '<div class="tc-title">' + esc(b.title||'一致预期计算器') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<span class="cc-summary"></span>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="t-scroll"><table class="dtable cc-table"><thead><tr>'
+      + '<th class="tl">公司</th><th class="tl">子板块</th><th class="tl">财报期</th>'
+      + '<th>实际营收(亿)</th><th>营收YoY%</th><th>预期营收(亿)</th><th>营收Surprise%</th>'
+      + '<th>实际净利(亿)</th><th>预期净利(亿)</th><th>净利Surprise%</th></tr></thead><tbody>';
+    rows.forEach(function (r, i) {
+      h += '<tr data-i="' + i + '">'
+        + '<td class="tl"><b>' + esc(r.name) + '</b></td>'
+        + '<td class="tl">' + esc(r.sub||'—') + '</td>'
+        + '<td class="tl cc-period">' + esc(r.period||'—') + '</td>'
+        + '<td>' + fx(r.rev, 1) + '</td>'
+        + '<td><span class="' + cls(r.yoy) + '">' + pct(r.yoy, 1) + '</span></td>'
+        + '<td class="cc-input"><input type="number" step="0.1" class="cc-revc" placeholder="输入" data-i="' + i + '" /></td>'
+        + '<td class="cc-surprise">—</td>'
+        + '<td>' + fx(r.np, 1) + '</td>'
+        + '<td class="cc-input"><input type="number" step="0.1" class="cc-npc" placeholder="输入" data-i="' + i + '" /></td>'
+        + '<td class="cc-surprise">—</td></tr>';
+    });
+    h += '</tbody></table></div>'
+      + '<div class="cc-legend">Surprise% =（实际 − 一致预期）/ 一致预期。'
+      + '<span class="up">红=超预期</span>、<span class="down">绿=不及预期</span>；'
+      + '实际值为真实财报锚点，预期列由你输入（未接入付费 consensus 源）。</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+  function bindConsensusCalc() {
+    document.querySelectorAll('.consensusCalc').forEach(function (card) {
+      var rows = D.tabs.filter(function(t){return t.id==='expectation';})[0]
+        .blocks.filter(function(b){return b.type==='consensusCalc';})[0].rows;
+      function calc() {
+        var beat = 0, miss = 0, n = 0;
+        card.querySelectorAll('tbody tr').forEach(function (tr) {
+          var i = +tr.dataset.i, r = rows[i];
+          [['cc-revc', 'rev'], ['cc-npc', 'np']].forEach(function (pair, ci) {
+            var inp = tr.querySelector('.' + pair[0]);
+            var cell = tr.querySelectorAll('.cc-surprise')[ci];
+            var con = parseFloat(inp.value);
+            var act = r[pair[1]];
+            if (!isNaN(con) && con !== 0 && act != null) {
+              var s = (act - con) / Math.abs(con) * 100;
+              cell.innerHTML = '<span class="' + cls(s) + '">' + pct(s, 1) + '</span>';
+              if (ci === 0) { n++; if (s > 0) beat++; else if (s < 0) miss++; }
+            } else { cell.textContent = '—'; }
+          });
+        });
+        var sm = card.querySelector('.cc-summary');
+        if (sm) sm.innerHTML = n ? ('已填 <b>' + n + '</b> 家 · 营收超预期 <span class="up">' + beat + '</span> / 不及 <span class="down">' + miss + '</span>') : '';
+      }
+      card.querySelectorAll('.cc-revc,.cc-npc').forEach(function (inp) { inp.addEventListener('input', calc); });
+      var btn = card.querySelector('.csvbtn');
+      if (btn) btn.onclick = function (e) {
+        e.stopPropagation();
+        var data = [['公司','子板块','财报期','实际营收(亿)','营收YoY%','预期营收(亿)','营收Surprise%','实际净利(亿)','预期净利(亿)','净利Surprise%']];
+        card.querySelectorAll('tbody tr').forEach(function (tr) {
+          var cs = Array.prototype.slice.call(tr.children).map(function (td) {
+            var inp = td.querySelector('input'); return inp ? inp.value : td.innerText.trim();
+          });
+          data.push(cs);
+        });
+        if (window.EC && EC.downloadCSV) EC.downloadCSV('consensus_surprise.csv', data);
+      };
+    });
+  }
+
+  // ② rNPV 情景器：可调峰值销售/PoS/折现率，实时算风险调整净现值与相对市值
+  function rnpvCalcHTML(b) {
+    var assets = b.assets || [];
+    var h = '<div class="card rnpvCalc" data-id="' + esc(b.id||'') + '"><div class="tc-h"><div>'
+      + '<div class="tc-title">' + esc(b.title||'rNPV 情景器') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="rnpv-ctrl"><label>选择资产 <select class="rn-asset">'
+      + assets.map(function (a, i) { return '<option value="' + i + '">' + esc(a.co + ' · ' + a.drug) + '</option>'; }).join('')
+      + '</select></label>'
+      + '<label>峰值销售(亿元) <input type="number" class="rn-peak" min="0" step="10" /></label>'
+      + '<label>成功概率PoS(%) <input type="number" class="rn-pos" min="0" max="100" step="5" /></label>'
+      + '<label>折现率(%) <input type="number" class="rn-disc" min="0" max="30" step="1" value="10" /></label>'
+      + '<label>上市年 <input type="number" class="rn-year" min="2025" max="2040" step="1" /></label></div>'
+      + '<div class="rnpv-meta"></div>'
+      + '<div class="rnpv-out"></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+  function bindRnpvCalc() {
+    document.querySelectorAll('.rnpvCalc').forEach(function (card) {
+      var assets = D.tabs.filter(function(t){return t.id==='expectation';})[0]
+        .blocks.filter(function(b){return b.type==='rnpvCalc';})[0].assets;
+      var sel = card.querySelector('.rn-asset'), peak = card.querySelector('.rn-peak'),
+          pos = card.querySelector('.rn-pos'), disc = card.querySelector('.rn-disc'), year = card.querySelector('.rn-year');
+      function load() {
+        var a = assets[+sel.value]; if (!a) return;
+        peak.value = a.peak; pos.value = a.pos; year.value = a.launch;
+        card.querySelector('.rnpv-meta').innerHTML = '<b>' + esc(a.co + ' · ' + a.drug) + '</b> · ' + esc(a.target)
+          + ' · ' + esc(a.indication) + ' · 阶段 <span class="pill">' + esc(a.phase) + '</span>'
+          + (a.bic ? '<div class="rnpv-bic">' + esc(a.bic) + '</div>' : '');
+        draw();
+      }
+      function draw() {
+        var a = assets[+sel.value];
+        var P = parseFloat(peak.value) || 0, p = (parseFloat(pos.value) || 0) / 100,
+            r = (parseFloat(disc.value) || 10) / 100, ly = parseInt(year.value) || 2028;
+        // 简化模型：上市后 5 年爬坡(20/50/80/100/100%峰值)，峰值利润率 25%，按 PoS 与折现折回当前(基准年2026)
+        var base = 2026, peakMargin = 0.25, ramp = [0.2, 0.5, 0.8, 1, 1];
+        var npv = 0, detail = [];
+        ramp.forEach(function (f, k) {
+          var yr = ly + k, sales = P * f, cf = sales * peakMargin * p, df = Math.pow(1 + r, yr - base);
+          var pv = cf / df; npv += pv; detail.push(yr + '年 ' + fx(sales, 0) + '亿×' + fx(peakMargin*100,0) + '%×PoS=' + fx(cf,1) + '亿 → 现值' + fx(pv,1) + '亿');
+        });
+        var ratio = (a && a.mcap) ? (npv / a.mcap * 100) : null;
+        card.querySelector('.rnpv-out').innerHTML =
+          '<div class="rnpv-big"><div class="rnpv-lbl">风险调整净现值 rNPV（基准2026）</div>'
+          + '<div class="rnpv-val">' + fx(npv, 1) + ' <span class="u">亿元</span></div>'
+          + (ratio != null ? '<div class="rnpv-ratio">相当于当前市值 <b>' + fx(ratio, 1) + '%</b>（' + esc(a.co) + ' 市值 ' + fx(a.mcap, 0) + '亿）</div>' : '')
+          + '</div>'
+          + '<div class="rnpv-detail"><b>逐年现金流拆解</b>（峰值利润率假设 25%）<ul>'
+          + detail.map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul></div>';
+      }
+      [sel, peak, pos, disc, year].forEach(function (el) { if (el) el.addEventListener('input', function(){ if (el === sel) load(); else draw(); }); });
+      if (assets.length) load();
+    });
+  }
+
+  // ③ 催化剂矩阵：可筛选（类型/方向/核心公司）
+  function catalystMatrixHTML(b) {
+    var evs = b.events || [];
+    var types = [], dirs = [];
+    evs.forEach(function(e){ if(types.indexOf(e.type)<0) types.push(e.type); if(dirs.indexOf(e.direction)<0) dirs.push(e.direction); });
+    var h = '<div class="card tablecard v2table catMatrix" data-id="' + esc(b.id||'') + '"><div class="tc-h"><div>'
+      + '<div class="tc-title">' + esc(b.title||'催化剂日历') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="st-ctrl"><label>类型 <select class="cm-type"><option value="">全部类型</option>'
+      + types.map(function(t){return '<option value="'+esc(t)+'">'+esc(t)+'</option>';}).join('') + '</select></label>'
+      + '<label>方向 <select class="cm-dir"><option value="">全部方向</option>'
+      + dirs.map(function(d){return '<option value="'+esc(d)+'">'+esc(d==='positive'?'正向已确认':(d==='watch'?'待观察':d))+'</option>';}).join('') + '</select></label>'
+      + '<label class="cm-core"><input type="checkbox" class="cm-core-chk" /> 仅核心30</label>'
+      + '<span class="st-count cm-count"></span></div>'
+      + '<div class="t-scroll"><table class="dtable cm-table"><thead><tr>'
+      + '<th class="tl">日期</th><th class="tl">公司/主体</th><th class="tl">事件/资产</th>'
+      + '<th class="tl">类型</th><th class="tl">详情</th><th class="tl">方向</th><th>置信度</th><th class="tl">来源</th></tr></thead><tbody>';
+    evs.forEach(function(e){
+      h += '<tr data-type="'+esc(e.type)+'" data-dir="'+esc(e.direction)+'" data-core="'+(e.core?1:0)+'">'
+        + '<td class="tl">'+esc(e.date)+'</td>'
+        + '<td class="tl"><b>'+esc(e.co)+'</b>'+(e.core?' <span class="cm-core-tag">核心</span>':'')+'</td>'
+        + '<td class="tl">'+esc(e.asset)+'</td>'
+        + '<td class="tl"><span class="pill '+(e.type==='临床读出'?'t-blue':(e.type==='BD里程碑'?'t-gold':'t-gray'))+'">'+esc(e.type)+'</span></td>'
+        + '<td class="tl">'+esc(e.detail||'—')+'</td>'
+        + '<td class="tl"><span class="pill '+(e.direction==='positive'?'t-up':(e.direction==='watch'?'t-gray':'t-down'))+'">'+(e.direction==='positive'?'正向':(e.direction==='watch'?'待观察':e.direction))+'</span></td>'
+        + '<td>'+(e.conf!=null?fx(e.conf,0)+'%':'—')+'</td>'
+        + '<td class="tl cm-src">'+esc(e.src||'—')+'</td></tr>';
+    });
+    h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+  function bindCatalystMatrix() {
+    document.querySelectorAll('.catMatrix').forEach(function (card) {
+      var selT = card.querySelector('.cm-type'), selD = card.querySelector('.cm-dir'),
+          core = card.querySelector('.cm-core-chk'), cnt = card.querySelector('.cm-count');
+      var trs = Array.prototype.slice.call(card.querySelectorAll('tbody tr'));
+      function apply() {
+        var t = selT?selT.value:'', d = selD?selD.value:'', c = core?core.checked:false, n = 0;
+        trs.forEach(function (tr) {
+          var ok = (!t || tr.dataset.type === t) && (!d || tr.dataset.dir === d) && (!c || tr.dataset.core === '1');
+          tr.style.display = ok ? '' : 'none'; if (ok) n++;
+        });
+        if (cnt) cnt.textContent = n + ' 条事件';
+      }
+      [selT, selD, core].forEach(function (el) { if (el) el.addEventListener('change', apply); });
+      apply();
+    });
+  }
+
   function comparatorHTML(b) {
     var rows = D.tabs.filter(function (t) { return t.id === 'companies'; })[0].blocks[0].rows;
     var opts = rows.map(function (r) { return '<option value="' + esc(r.name) + '">' + esc(r.name) + '</option>'; }).join('');
@@ -696,6 +874,9 @@
         case 'regtable': return regtableHTML(b);
         case 'expandlist': return expandlistHTML(b);
         case 'graphChart': return graphChartHTML(b);
+        case 'consensusCalc': return consensusCalcHTML(b);
+        case 'rnpvCalc': return rnpvCalcHTML(b);
+        case 'catalystMatrix': return catalystMatrixHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
         }).join('') + '</div>';
@@ -718,6 +899,9 @@
     bindExpandTable();
     bindExpandList();
     bindPipeExplorer();
+    bindConsensusCalc();
+    bindRnpvCalc();
+    bindCatalystMatrix();
     bindSort();
     // 图表在布局稳定后再 resize 一次，避免 tab 切换时首帧宽度计算错误导致显示不全
     requestAnimationFrame(function () {
