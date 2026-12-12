@@ -154,10 +154,123 @@
   /* ---------- 文本块 ---------- */
   function proseHTML(b) { return '<div class="card prose"><div class="tc-title">' + esc(b.title || '') + '</div>' + (b.html || '') + '</div>'; }
 
+  /* ---------- 医药专属：事件时间轴 / 合作方网络 / 比较器 ---------- */
+  function truthHTML() {
+    if (!D.meta.truthNote) return '';
+    return '<div class="truth-banner"><span class="tb-dot"></span><b>数据真实性</b>' + esc(D.meta.truthNote) + '</div>';
+  }
+
+  function timelineHTML(b) {
+    var evs = b.events || [];
+    return '<div class="card timeline-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '事件时间轴') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="timeline">' + evs.map(function (e) {
+        var conf = e.conf >= 100 ? '确定' : (e.conf >= 80 ? '公开日程' : '惯例推测');
+        var cc = e.conf >= 100 ? 'c100' : (e.conf >= 80 ? 'c80' : 'c50');
+        var imp = e.impact || '';
+        var tone = /利好|催化|偏多|兑现|重估|落地|关键|获批/.test(imp) ? 'hot' : (/承压|风险|利空|空/.test(imp) ? 'cool' : '');
+        return '<div class="tl-item"><div class="tl-date">' + esc(e.date) + '</div>'
+          + '<div class="tl-node"></div><div class="tl-body"><div class="tl-title">' + esc(e.title)
+          + ' <span class="tl-conf ' + cc + '">' + conf + ' ' + e.conf + '%</span></div>'
+          + '<div class="tl-desc">' + esc(e.desc || '') + '</div>'
+          + '<div class="tl-meta"><span class="pill ' + tone + '">' + esc(imp) + '</span><span>来源：' + esc(e.src || '—') + '</span></div>'
+          + '</div></div>';
+      }).join('') + '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  var netRegs = [], netCharts = [];
+  function networkHTML(b) {
+    netRegs.push({ id: b.id, cfg: b, el: 'net-' + b.id });
+    return '<div class="card chartcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '关系网络') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="ec" id="net-' + b.id + '" style="height:' + (b.height || 420) + 'px"></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  function bdRows() {
+    var tab = D.tabs.filter(function (t) { return t.id === 'bd'; })[0];
+    if (!tab) return [];
+    var tb = tab.blocks.filter(function (x) { return x.type === 'table'; })[0];
+    return tb ? (tb.rows || []) : [];
+  }
+
+  function initNetworks() {
+    if (!window.echarts) return;
+    netRegs.forEach(function (r) {
+      var el = document.getElementById(r.el); if (!el) return;
+      try {
+        var rows = bdRows(), nodes = [], links = [], seen = {};
+        rows.forEach(function (row) {
+          [row.co, row.partner].forEach(function (n) {
+            if (!n) return;
+            if (!seen[n]) { seen[n] = Object.keys(seen).length; nodes.push({ name: n, category: 0, value: 8, symbolSize: 18 }); }
+          });
+          links.push({ source: row.co, target: row.partner, value: row.upfront || 0,
+            label: { show: true, formatter: (row.upfront || 0) + '亿$', fontSize: 10 } });
+        });
+        nodes.forEach(function (n) {
+          rows.forEach(function (row) { if (row.co === n.name) n.value = Math.max(n.value, 12 + (row.upfront || 0) * 2); });
+          n.symbolSize = n.value;
+        });
+        var c = echarts.init(el);
+        c.setOption({
+          animationDuration: 600,
+          tooltip: { formatter: function (p) { return p.dataType === 'edge' ? (p.data.source + ' → ' + p.data.target + '<br/>首付款 ' + p.data.value + ' 亿美元') : p.name; } },
+          legend: [{ data: ['授权方/合作方'], top: 0, textStyle: { color: '#6b7580', fontSize: 10 } }],
+          series: [{
+            type: 'graph', layout: 'force', roam: true, draggable: true,
+            force: { repulsion: 420, edgeLength: [110, 190] },
+            data: nodes.map(function (n) { return Object.assign({}, n, { name: n.name }); }),
+            links: links, categories: [{ name: '授权方/合作方' }],
+            label: { show: true, position: 'right', formatter: '{b}', fontSize: 11, color: '#101418' },
+            lineStyle: { color: 'source', curveness: 0.12, width: 2 },
+            emphasis: { focus: 'adjacency', lineStyle: { width: 4 } }
+          }]
+        });
+        netCharts.push(c);
+      } catch (e) { console.error('network ' + r.id, e); }
+    });
+  }
+
+  function comparatorHTML(b) {
+    var rows = D.tabs.filter(function (t) { return t.id === 'companies'; })[0].blocks[0].rows;
+    var opts = rows.map(function (r) { return '<option value="' + esc(r.name) + '">' + esc(r.name) + '</option>'; }).join('');
+    var metrics = [
+      ['code', '代码'], ['sub', '子板块'], ['rev', '营收(亿)'], ['yoy', '营收YoY(%)'],
+      ['gm', '毛利率(%)'], ['nm', '净利率(%)'], ['np', '归母净利(亿)'], ['chg', '近一年涨跌(%)'],
+      ['pe', 'PE(×)'], ['pb', 'PB(×)'], ['mcap', '总市值(亿)'], ['ccy', '币种']
+    ];
+    return '<div class="card cmp-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '比较器') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="cmp-ctrl"><label>公司 A <select id="cmpA">' + opts + '</select></label><label>公司 B <select id="cmpB">' + opts.replace('<option value="', '<option value="') + '</select></label></div>'
+      + '<div id="cmpOut" class="cmp-out"></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  function bindComparator() {
+    var a = document.getElementById('cmpA'), b = document.getElementById('cmpB'), out = document.getElementById('cmpOut');
+    if (!a || !b || !out) return;
+    var rows = D.tabs.filter(function (t) { return t.id === 'companies'; })[0].blocks[0].rows;
+    var metrics = [['code','代码'],['sub','子板块'],['rev','营收(亿)'],['yoy','营收YoY(%)'],['gm','毛利率(%)'],['nm','净利率(%)'],['np','归母净利(亿)'],['chg','近一年涨跌(%)'],['pe','PE(×)'],['pb','PB(×)'],['mcap','总市值(亿)'],['ccy','币种']];
+    function draw() {
+      var ra = rows.filter(function (r) { return r.name === a.value; })[0] || rows[0];
+      var rb = rows.filter(function (r) { return r.name === b.value; })[0] || rows[1];
+      out.innerHTML = '<table class="dtable cmp-table"><thead><tr><th class="tl">指标</th><th class="tr">' + esc(ra.name) + '</th><th class="tr">' + esc(rb.name) + '</th></tr></thead><tbody>'
+        + metrics.map(function (m) {
+          var va = ra[m[0]], vb = rb[m[0]];
+          var fa = (typeof va === 'number' ? fx(va, 1) : (va == null ? '—' : esc(va)));
+          var fb = (typeof vb === 'number' ? fx(vb, 1) : (vb == null ? '—' : esc(vb)));
+          return '<tr><td class="tl">' + m[1] + '</td><td class="tr">' + fa + '</td><td class="tr">' + fb + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+    a.onchange = draw; b.onchange = draw; draw();
+  }
+
   /* ---------- 视图渲染 ---------- */
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
-    chartRegs = [];
+    netCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); netCharts = [];
+    chartRegs = []; netRegs = [];
     var blocks = (tab.blocks || []).map(function (b) {
       switch (b.type) {
         case 'kpi': return kpiHTML(b.items);
@@ -165,6 +278,9 @@
         case 'table': return tableHTML(b);
         case 'chart': return chartHTML(b);
         case 'prose': return proseHTML(b);
+        case 'timeline': return timelineHTML(b);
+        case 'network': return networkHTML(b);
+        case 'comparator': return comparatorHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
         }).join('') + '</div>';
@@ -177,9 +293,11 @@
         + '<h1>' + tab.hero.title + '</h1><p class="lead">' + (tab.hero.lead || '') + '</p>'
         + (tab.hero.kpis ? kpiHTML(tab.hero.kpis) : '') + '</div>';
     }
-    $('#view').innerHTML = hero + '<div class="view-body">' + blocks + '</div>';
+    $('#view').innerHTML = truthHTML() + hero + '<div class="view-body">' + blocks + '</div>';
     if (window.EC) { window.EC.disposeAll && window.EC.disposeAll(); }
     initCharts();
+    initNetworks();
+    bindComparator();
     bindSort();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -220,6 +338,7 @@
   /* ---------- 启动 ---------- */
   renderNav();
   renderNavEvents();
-  go(D.tabs[0].id);
+  go((location.hash || '').replace('#', '') || D.tabs[0].id);
+  window.addEventListener('hashchange', function () { go((location.hash || '').replace('#', '') || D.tabs[0].id); });
   window.addEventListener('resize', function () { if (window.EC) window.EC.resizeAll(); });
 })();
