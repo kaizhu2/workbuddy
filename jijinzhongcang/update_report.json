@@ -1,8 +1,15 @@
 {
  "tool": "jijin",
- "generated_at": "2026-12-06 19:16",
+ "generated_at": "2026-12-12 04:22",
  "nowQ": "2026Q4",
- "updated": [],
+ "updated": [
+  {
+   "code": "009051",
+   "name": "易方达中证红利ETF联接发起式A",
+   "period": "2026-09-30",
+   "qlabel": "2026Q3"
+  }
+ ],
  "window": [
   "2023Q4",
   "2024Q1",
