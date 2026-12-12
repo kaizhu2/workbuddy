@@ -162,7 +162,7 @@
 
   /* ---------- 数据来源条 ---------- */
   function sourcebarHTML(b) {
-    var lvMap = { free:['免费真实','lv-free'], proxy:['代理口径','lv-proxy'], pay:['付费未接入','lv-pay'], judge:['研究判断','lv-judge'] };
+    var lvMap = { free:['公开源','lv-free'], proxy:['辅助口径','lv-proxy'], pay:['付费未接入','lv-pay'], judge:['研究判断','lv-judge'] };
     var items = (b.items || []).map(function (it) {
       var lv = lvMap[it.level] || lvMap.free;
       return '<div class="sb-item"><div class="sb-l">' + esc(it.label) + '</div>'
@@ -171,7 +171,7 @@
     }).join('');
     return '<div class="card sourcebar"><div class="tc-title">数据来源与口径</div>'
       + '<div class="sb-grid">' + items + '</div>'
-      + '<div class="tc-note">标注说明：<span class="lv lv-free">免费真实</span> 直接采自免费公开源；<span class="lv lv-proxy">代理口径</span> 用可获得的免费指标替代付费数据；<span class="lv lv-pay">付费未接入</span> 需授权数据，本站未接入且不虚构；<span class="lv lv-judge">研究判断</span> 为逻辑推演，非事实数据。</div></div>';
+      + '<div class="tc-note">标注说明：<span class="lv lv-free">公开源</span> 直接采自公开可核查数据；<span class="lv lv-proxy">辅助口径</span> 为公开可得的相关指标，非精确预测值；<span class="lv lv-judge">研究判断</span> 为逻辑推演或机构预测，非事实数据。</div></div>';
   }
 
   /* ---------- 产业链图谱 ---------- */
