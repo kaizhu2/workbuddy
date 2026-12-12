@@ -4,10 +4,13 @@
 源: 东方财富港股F10 RPT_HKF10_INFO_EQUITY (CHANGE_DATE / CHANGE_REASON / TOTAL_SHARES)
 合股/拆股由「资本重组」+ 相邻股本比例还原(N合1 / 1拆N)。
 """
-import json,sys,time,requests,collections,math
+import json,sys,time,requests,collections,math,os
 from concurrent.futures import ThreadPoolExecutor
-codes=[x["code"] for x in json.load(open("tools/cache/ggt_list.json"))]
-names={x["code"]:x.get("name") for x in json.load(open("tools/cache/ggt_list.json"))}
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # lockup/
+CACHE = os.path.join(ROOT, "tools", "cache")
+_ggt_path = os.path.join(CACHE, "ggt_list.json")
+codes=[x["code"] for x in json.load(open(_ggt_path, encoding="utf-8"))]
+names={x["code"]:x.get("name") for x in json.load(open(_ggt_path, encoding="utf-8"))}
 H={"User-Agent":"Mozilla/5.0 Chrome/126","Referer":"https://emweb.securities.eastmoney.com/"}
 def one(code):
     for att in range(3):
@@ -91,7 +94,7 @@ from collections import Counter
 c=Counter(e[1] for v in out.values() for e in v["e"])
 print("stocks",len(out),"events",event_count)
 print("types",dict(c))
-p="data/stock/equity_actions.json"
-json.dump({"asof":time.strftime("%Y-%m-%d"),"n":len(out),"ev":event_count,"d":out},open(p,"w"),ensure_ascii=False,separators=(",",":"))
+p=os.path.join(ROOT, "data", "stock", "equity_actions.json")
+json.dump({"asof":time.strftime("%Y-%m-%d"),"n":len(out),"ev":event_count,"d":out},open(p,"w",encoding="utf-8"),ensure_ascii=False,separators=(",",":"))
 import os
 print("wrote",p,round(os.path.getsize(p)/1024),"KB")

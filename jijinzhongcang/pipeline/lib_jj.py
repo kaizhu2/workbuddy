@@ -35,7 +35,9 @@ def fetch_pingzhongdata(code):
                headers={'User-Agent':UA['User-Agent']})
     if not s:return None
     aa=_json_after(s,'var Data_assetAllocation = ')
-    nw=_json_after(s,'var Data_netWorthTrend = ')
+    # Data_netWorthTrend 是数组, 必须用 _arr_after (找 '[') 解析;
+    # 用 _json_after(找 '{') 只会拿到第一个元素(dict), 迭代出 str key 导致下游 .get() 崩溃。
+    nw=_arr_after(s,'var Data_netWorthTrend = ')
     nm=re.search(r'var fS_name = "([^"]+)"',s)
     return {'name':nm.group(1) if nm else '','asset':aa,'nw':nw}
 

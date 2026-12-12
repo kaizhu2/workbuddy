@@ -57,7 +57,10 @@ jobs:
             echo "no changes"
           else
             git commit -m "chore(lockup): 个股数据更新 $(date -u +%F) (A/HK/US+债券+公司行动)"
+            # update_stock_data.py 会改写 *.json.bak 备份, 这些不在 git add 列表里,
+            # 会变成未暂存改动导致 "cannot rebase: You have unstaged changes"。先 stash 再 rebase。
             git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
+            git stash push -u -m lockup-rebase || true
+            git rebase origin/main || { git rebase --abort; git stash pop || true; exit 1; }
             git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
           fi

@@ -1,11 +1,11 @@
 name: full-project-update
 
 # 每天北京时间 03:24（UTC 19:24 前一日）统一更新整个项目的全部数据：
-#   stock / macro / crowding / option / lockup 解禁日历 / lockup 个股数据(A·HK·US+债券+公司行动)
+#   longshort 多空配对 / macro / crowding / option / lockup 解禁日历 / lockup 个股数据(A·HK·US+债券+公司行动)
 #   / 解禁策略回测(含 strategy-data.json) / technical 评分台账 / hkconnect / peband 外资评级
 #   / 13F 持仓 / 基金季报重仓 / announcement 公告增量。
-# 单个生成器失败不影响其他；最后统一 rebase + 重试推送。
-# 也可用 token 在 Actions 页面手动触发（workflow_dispatch）。
+# 单个生成器失败不影响其他；汇总步骤会把任何失败显式标记为本轮失败（不再假绿）；
+# 最后统一 rebase + 重试推送。也可用 token 在 Actions 页面手动触发（workflow_dispatch）。
 on:
   schedule:
     - cron: "24 19 * * *"   # 北京 03:24，错开整点避免 GitHub 调度高峰丢弃
@@ -56,86 +56,105 @@ jobs:
             us-pros-
             annfeed-
 
-      # ---------- 各生成器独立执行，单个失败不影响其他 ----------
-      - name: stock · 多空配对数据
+      # ---------- 各生成器独立执行，单个失败不影响其他（用 id 记录 outcome） ----------
+      - name: longshort · 多空配对数据
+        id: g_longshort
         continue-on-error: true
-        run: node stock/tools/build_live.js
+        run: node longshort/tools/build_live.js
 
       - name: macro · 宏观快照
+        id: g_macro
         continue-on-error: true
         run: python macro/scripts/fetch_data.py --out macro/data.json
 
       - name: crowding · 板块拥挤度
+        id: g_crowding
         continue-on-error: true
         run: python crowding/fetch_data.py
 
       - name: option · 期权异动雷达
+        id: g_option
         continue-on-error: true
         run: python option/scripts/update.py || true
 
       - name: lockup · 解禁日历 (总览)
+        id: g_lockup_cal
         continue-on-error: true
         run: python lockup/tools/fetch_lockup.py --outdir lockup/data
 
       - name: lockup · 个股解禁数据 (A/HK/US + 债券 + 公司行动)
+        id: g_lockup_stock
         continue-on-error: true
         working-directory: lockup/tools
         run: python update_stock_data.py
 
       - name: "lockup · 解禁策略回测 (phase 1: events + klines)"
+        id: g_bt1
         continue-on-error: true
         working-directory: lockup/tools
         run: python backtest.py
 
       - name: "lockup · 解禁策略回测 (phase 2: strategy-data.json)"
+        id: g_bt2
         continue-on-error: true
         working-directory: lockup/tools
         run: python compute_strategy.py --outdir ../../lockup/data
 
       - name: technical · 股票池 (HKEX)
+        id: g_pool
         continue-on-error: true
         run: python3 technical/tools/pool_hkex.py || true
 
       - name: technical · 评分
+        id: g_scores
         continue-on-error: true
         run: node technical/tools/build_scores.js
 
       - name: technical · v2 模型评分快照
+        id: g_v2
         continue-on-error: true
         run: python3 technical/tools/inject_scores_v2.py
 
       - name: technical · 实盘台账
+        id: g_ledger
         continue-on-error: true
         run: node technical/tools/build_ledger.js
 
       - name: hkconnect · 港股通/沽空/淡仓抓取
+        id: g_hkc_fetch
         continue-on-error: true
         working-directory: lockup/hkconnect
         run: python3 tools/fetch_data.py all
 
       - name: hkconnect · 重建序列/板块
+        id: g_hkc_build
         continue-on-error: true
         working-directory: lockup/hkconnect
         run: python3 tools/build_data.py
 
       - name: hkconnect · 策略/回测/台账
+        id: g_hkc_analysis
         continue-on-error: true
         working-directory: lockup/hkconnect
         run: python3 tools/analysis.py
 
       - name: peband · 外资行评级/目标价
+        id: g_peband
         continue-on-error: true
         run: python3 peband/tools/fetch_foreign_ratings.py
 
       - name: 13F · 机构持仓更新
+        id: g_13f
         continue-on-error: true
         run: python 13F/pipeline/update_13f.py
 
       - name: jijin · 基金季报重仓更新
+        id: g_jijin
         continue-on-error: true
         run: python jijinzhongcang/pipeline/update_jijin.py
 
       - name: announcement · 公告 universe + US/A 增量
+        id: g_ann_core
         continue-on-error: true
         working-directory: announcement
         run: |
@@ -144,6 +163,7 @@ jobs:
           python build_data.py update --market A --days 10
 
       - name: announcement · 港股全市场逐日 + DI
+        id: g_ann_hk
         continue-on-error: true
         working-directory: announcement
         run: |
@@ -153,6 +173,7 @@ jobs:
           python build_data.py merge-shard --file data/hk_di.jsonl
 
       - name: announcement · 摘要 + 归类 + 打包
+        id: g_ann_pack
         continue-on-error: true
         working-directory: announcement
         run: |
@@ -160,7 +181,8 @@ jobs:
           python reclassify.py
           python build_data.py pack
 
-      - name: Commit and push
+      - name: 提交并推送
+        id: g_commit
         run: |
           git config user.name "full-update-bot"
           git config user.email "full-update-bot@users.noreply.github.com"
@@ -169,8 +191,51 @@ jobs:
             echo "无增量，跳过提交"
           else
             git commit -m "data: full project update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
-            # 其他 workflow 可能同时提交，先 rebase 再推，失败重试一次
+            # 与其他 workflow 可能并发提交，先把未提交的改动 stash 掉再 rebase，避免
+            # "cannot rebase: You have unstaged changes" 导致整轮丢失
             git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
+            git stash push -u -m fullupdate-rebase || true
+            git rebase origin/main || { git rebase --abort; git stash pop || true; exit 1; }
             git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
           fi
+
+      # continue-on-error 会让失败的步骤仍显示绿色；这里显式汇总，任何生成器失败都让本轮标记为失败
+      - name: 汇总生成器结果
+        if: always()
+        env:
+          G_LONG_SHORT: ${{ steps.g_longshort.outcome }}
+          G_MACRO: ${{ steps.g_macro.outcome }}
+          G_CROWDING: ${{ steps.g_crowding.outcome }}
+          G_OPTION: ${{ steps.g_option.outcome }}
+          G_LOCKUP_CAL: ${{ steps.g_lockup_cal.outcome }}
+          G_LOCKUP_STOCK: ${{ steps.g_lockup_stock.outcome }}
+          G_BT1: ${{ steps.g_bt1.outcome }}
+          G_BT2: ${{ steps.g_bt2.outcome }}
+          G_POOL: ${{ steps.g_pool.outcome }}
+          G_SCORES: ${{ steps.g_scores.outcome }}
+          G_V2: ${{ steps.g_v2.outcome }}
+          G_LEDGER: ${{ steps.g_ledger.outcome }}
+          G_HKC_FETCH: ${{ steps.g_hkc_fetch.outcome }}
+          G_HKC_BUILD: ${{ steps.g_hkc_build.outcome }}
+          G_HKC_ANALYSIS: ${{ steps.g_hkc_analysis.outcome }}
+          G_PEBAND: ${{ steps.g_peband.outcome }}
+          G_13F: ${{ steps.g_13f.outcome }}
+          G_JIJIN: ${{ steps.g_jijin.outcome }}
+          G_ANN_CORE: ${{ steps.g_ann_core.outcome }}
+          G_ANN_HK: ${{ steps.g_ann_hk.outcome }}
+          G_ANN_PACK: ${{ steps.g_ann_pack.outcome }}
+          G_COMMIT: ${{ steps.g_commit.outcome }}
+        run: |
+          FAILED=""
+          for k in G_LONG_SHORT G_MACRO G_CROWDING G_OPTION G_LOCKUP_CAL G_LOCKUP_STOCK \
+                   G_BT1 G_BT2 G_POOL G_SCORES G_V2 G_LEDGER G_HKC_FETCH G_HKC_BUILD \
+                   G_HKC_ANALYSIS G_PEBAND G_13F G_JIJIN G_ANN_CORE G_ANN_HK G_ANN_PACK G_COMMIT; do
+            v="${!k}"
+            echo "$k=$v"
+            if [ "$v" = "failure" ] || [ "$v" = "cancelled" ]; then FAILED="$FAILED $k"; fi
+          done
+          if [ -n "$FAILED" ]; then
+            echo "::error::以下生成器失败:$FAILED"
+            exit 1
+          fi
+          echo "全部生成器成功"

@@ -57,6 +57,10 @@ def main():
             boxes=JJ.fetch_jjcc(code,year)
             box=next((b for b in boxes if b['end']==end),None) or (boxes[0] if boxes else None)
             nw=pzd[code].get('nw') or []
+            # 兼容上游偶发返回非数组/含字符串项: 统一成 dict 列表, 避免 pt.get() 崩溃
+            if isinstance(nw, dict): nw=[nw]
+            if not isinstance(nw, list): nw=[]
+            nw=[pt for pt in nw if isinstance(pt, dict)]
             return code,end,box,nw
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
             futs=[ex.submit(fetch_fund,c,info) for c,info in newq.items()]
