@@ -66,14 +66,13 @@
   }
 
   /* ---------- 数据表 ---------- */
-  function tableHTML(b) {
-    var cols = b.columns || [], rows = b.rows || [];
-    var sortable = b.sortable !== false;
-    var h = '<div class="card tablecard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '数据表') + '</div>' + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
-      + (b.csv !== false ? '<button class="csvbtn btn-mini" type="button">导出 CSV</button>' : '') + '</div>'
-      + '<div class="t-scroll"><table class="dtable"><thead><tr>' + cols.map(function (c, i) {
-        return '<th class="' + (c.align === 'left' ? 'tl' : 'tr') + (sortable && c.key ? ' sortable' : '') + '" data-key="' + esc(c.key || '') + '" data-i="' + i + '">' + esc(c.label) + (c.unit ? '<span class="th-u">' + esc(c.unit) + '</span>' : '') + '</th>';
-      }).join('') + '</tr></thead><tbody>';
+  function theadHTML(cols, sortable) {
+    return '<thead><tr>' + cols.map(function (c, i) {
+      return '<th class="' + (c.align === 'left' ? 'tl' : 'tr') + (sortable && c.key ? ' sortable' : '') + '" data-key="' + esc(c.key || '') + '" data-i="' + i + '">' + esc(c.label) + (c.unit ? '<span class="th-u">' + esc(c.unit) + '</span>' : '') + '</th>';
+    }).join('') + '</tr></thead>';
+  }
+  function tbodyHTML(cols, rows) {
+    var h = '<tbody>';
     rows.forEach(function (r) {
       h += '<tr>' + cols.map(function (c) {
         var v = r[c.key], cell = '';
@@ -99,8 +98,47 @@
         return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + '"' + dv + '>' + cell + '</td>';
       }).join('') + '</tr>';
     });
-    h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
-    return h;
+    return h + '</tbody>';
+  }
+
+  function tableHTML(b) {
+    var cols = b.columns || [], rows = b.rows || [];
+    var sortable = b.sortable !== false;
+    return '<div class="card tablecard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '数据表') + '</div>' + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + (b.csv !== false ? '<button class="csvbtn btn-mini" type="button">导出 CSV</button>' : '') + '</div>'
+      + '<div class="t-scroll"><table class="dtable">' + theadHTML(cols, sortable) + tbodyHTML(cols, rows) + '</table></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* 年度切换表：先选 calendar year，再展示该年度估值/收入/增速 */
+  function yeartableHTML(b) {
+    var years = b.years || [];
+    if (!years.length) return '';
+    var h = '<div class="card tablecard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="yt-tabs">' + years.map(function (y, i) {
+        return '<button class="yt-tab' + (i === 0 ? ' on' : '') + '" type="button" data-y="' + esc(y.key) + '">' + esc(y.label) + '</button>';
+      }).join('') + '</div>';
+    years.forEach(function (y, i) {
+      var cols = y.columns || [], rows = y.rows || [];
+      h += '<div class="yt-pane' + (i === 0 ? ' on' : '') + '" data-y="' + esc(y.key) + '">'
+        + '<div class="t-scroll"><table class="dtable">' + theadHTML(cols, true) + tbodyHTML(cols, rows) + '</table></div>'
+        + (y.note ? '<div class="tc-note">' + y.note + '</div>' : '') + '</div>';
+    });
+    if (b.note) h += '<div class="tc-note yt-note">' + b.note + '</div>';
+    return h + '</div>';
+  }
+
+  function bindYearTable(card) {
+    var tabs = card.querySelectorAll('.yt-tab'), panes = card.querySelectorAll('.yt-pane');
+    Array.prototype.forEach.call(tabs, function (t) {
+      t.onclick = function () {
+        var y = t.getAttribute('data-y');
+        Array.prototype.forEach.call(tabs, function (x) { x.classList.toggle('on', x === t); });
+        Array.prototype.forEach.call(panes, function (p) { p.classList.toggle('on', p.getAttribute('data-y') === y); });
+      };
+    });
   }
 
   /* ---------- 图表 ---------- */
@@ -114,6 +152,38 @@
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
     chartRegs.push({ id: b.id, cfg: b, el: id });
     return h;
+  }
+
+  /* 多指标切换图：点击标签在 NTM PE / PS / PB 之间切换 */
+  function multichartHTML(b) {
+    var id = 'ec-' + b.id;
+    var tabs = b.tabs || [];
+    var first = tabs.length ? tabs[0].key : null;
+    var h = '<div class="card chartcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="yt-tabs">' + tabs.map(function (t, i) {
+        return '<button class="yt-tab' + (i === 0 ? ' on' : '') + '" type="button" data-k="' + esc(t.key) + '">' + esc(t.label) + '</button>';
+      }).join('') + '</div>'
+      + '<div class="ec" id="' + id + '" style="height:' + (b.height || 340) + 'px"></div>'
+      + '<div class="tc-note mc-note">' + ((b.charts[first] || {}).note || b.note || '') + '</div></div>';
+    chartRegs.push({ id: b.id, cfg: b, el: id, multi: true, first: first });
+    return h;
+  }
+
+  function bindMultiChart(card, reg, chart) {
+    var tabs = card.querySelectorAll('.yt-tab'), note = card.querySelector('.mc-note');
+    Array.prototype.forEach.call(tabs, function (t) {
+      t.onclick = function () {
+        var k = t.getAttribute('data-k'), cfg = (reg.cfg.charts || {})[k];
+        if (!cfg) return;
+        Array.prototype.forEach.call(tabs, function (x) { x.classList.toggle('on', x === t); });
+        chart.setOption(makeOption(cfg), true);
+        if (note) note.innerHTML = cfg.note || reg.cfg.note || '';
+        reg.cur = cfg;
+      };
+    });
+    reg.cur = (reg.cfg.charts || {})[reg.first];
   }
 
   function makeOption(cfg) {
@@ -149,10 +219,15 @@
       var el = document.getElementById(r.el); if (!el) return;
       try {
         var c = echarts.init(el, null, { renderer: 'canvas' });
-        c.setOption(makeOption(r.cfg));
+        var cfg0 = r.multi ? (r.cfg.charts || {})[r.first] : r.cfg;
+        c.setOption(makeOption(cfg0));
         myCharts.push(c);
         var card = el.closest('.card');
-        if (card) { var btn = card.querySelector('.csvbtn'); if (btn) btn.onclick = function (e) { e.stopPropagation(); C.downloadCSV((r.cfg.csvName || r.id) + '.csv', r.cfg.csv || [['series', 'value']]); }; }
+        if (r.multi) {
+          bindMultiChart(card, r, c);
+        } else if (card) {
+          var btn = card.querySelector('.csvbtn'); if (btn) btn.onclick = function (e) { e.stopPropagation(); C.downloadCSV((r.cfg.csvName || r.id) + '.csv', r.cfg.csv || [['series', 'value']]); };
+        }
       } catch (e) { console.error('chart ' + r.id, e); }
     });
   }
@@ -312,6 +387,31 @@
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
 
+  /* ---------- 板块核心观点（总览置顶） ---------- */
+  function thesisHTML(b) {
+    var pts = (b.points || []).map(function (p, i) {
+      return '<div class="th-pt"><div class="th-pt-n">' + (i + 1) + '</div><div><div class="th-pt-k">' + esc(p.k) + '</div>'
+        + '<div class="th-pt-v">' + (p.v || '') + '</div>' + (p.src ? '<div class="th-pt-s">' + esc(p.src) + '</div>' : '') + '</div></div>';
+    }).join('');
+    var cards = (b.pillars || []).map(function (p) {
+      var rows = [['行业数据', p.industry], ['估值水位', p.valuation], ['股价走势', p.price]];
+      return '<div class="th-card"><div class="th-card-h"><span class="th-card-n">' + esc(p.name) + '</span>'
+        + '<span class="th-stance ' + esc(p.tone || '') + '">' + esc(p.stance || '') + '</span></div>'
+        + '<div class="th-view">' + (p.view || '') + '</div>'
+        + '<div class="th-kv">' + rows.map(function (r) {
+          return '<div class="th-kv-r"><span>' + esc(r[0]) + '</span><span>' + (r[1] || '—') + '</span></div>';
+        }).join('') + '</div>'
+        + (p.src ? '<div class="th-card-s">' + esc(p.src) + '</div>' : '') + '</div>';
+    }).join('');
+    return '<div class="card thesis"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '板块核心观点') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + (b.stance ? '<span class="th-badge ' + esc(b.stanceTone || '') + '">' + esc(b.stance) + '</span>' : '') + '</div>'
+      + '<div class="th-sum">' + (b.summary || '') + '</div>'
+      + '<div class="th-grid">' + pts + '</div>'
+      + '<div class="th-sub">四大支柱 · 分板块观点</div><div class="th-pillars">' + cards + '</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
   /* ---------- 视图渲染 ---------- */
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
@@ -322,7 +422,10 @@
         case 'viewpoint': return viewpointHTML(b);
         case 'table': return tableHTML(b);
         case 'heattable': return tableHTML(b);
+        case 'yeartable': return yeartableHTML(b);
         case 'chart': return chartHTML(b);
+        case 'multichart': return multichartHTML(b);
+        case 'thesis': return thesisHTML(b);
         case 'prose': return proseHTML(b);
         case 'sourcebar': return sourcebarHTML(b);
         case 'chainmap': return chainmapHTML(b);
@@ -335,6 +438,8 @@
         case 'ladder': return ladderHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           if (x.type === 'chart') return chartHTML(x);
+          if (x.type === 'multichart') return multichartHTML(x);
+          if (x.type === 'yeartable') return yeartableHTML(x);
           if (x.type === 'table' || x.type === 'heattable') return tableHTML(x);
           if (x.type === 'prose') return proseHTML(x);
           if (x.type === 'sourcebar') return sourcebarHTML(x);
@@ -354,6 +459,9 @@
     $('#view').innerHTML = hero + '<div class="view-body">' + blocks + '</div>';
     if (window.EC) { window.EC.disposeAll && window.EC.disposeAll(); }
     initCharts();
+    document.querySelectorAll('.tablecard').forEach(function (card) {
+      if (card.querySelector('.yt-tabs')) bindYearTable(card);
+    });
     bindSort();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
