@@ -756,3 +756,8 @@ footer b{color:var(--ink2)}
 .ld-flag.warn{background:#fbf3e2;color:#96701f}.ld-flag.hot{background:rgba(200,50,43,.12);color:#c8322b}
 .ld-desc{font-size:11px;color:var(--ink2);line-height:1.6;margin-top:4px}
 .ld-ex{font-size:10.5px;color:#9aa3ad;line-height:1.5;margin-top:4px}
+
+/* 市场标签色：美股/ A股 / 港股 */
+.pill.us{background:#eef1f4;color:#4a5b6c}
+.pill.a{background:rgba(200,50,43,.11);color:#c8322b}
+.pill.hk{background:#fbf3e2;color:#96701f}
