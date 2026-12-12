@@ -653,3 +653,57 @@ footer b{color:var(--ink2)}
 .tl-title{font-size:12.5px;font-weight:700;color:var(--ink)}
 .tl-desc{font-size:11.5px;color:var(--ink2);margin-top:3px;line-height:1.55}
 .tl-meta{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:10.5px;color:var(--ink3);flex-wrap:wrap}
+
+/* ===== V2 组件：可筛选表 / 卡片网格 / BD里程碑 / 新闻 ===== */
+.st-ctrl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 12px}
+.st-search{flex:1;min-width:180px;padding:7px 11px;border:1px solid var(--line);border-radius:7px;font-size:12px;background:#fff;color:var(--ink)}
+.st-search:focus{outline:none;border-color:var(--teal)}
+.st-filter{padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font-size:12px;min-width:160px}
+.st-count{font-size:11px;color:var(--ink3);white-space:nowrap}
+.v2table .t-scroll{max-height:none}
+.cg-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;padding:4px 0}
+.cg-item{border:1px solid var(--line2);border-radius:9px;background:#fff;overflow:hidden}
+.cg-item[open]{border-color:var(--teal);box-shadow:0 4px 16px rgba(31,58,80,.06)}
+.cg-sum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 13px;cursor:pointer;list-style:none;font-size:12.5px}
+.cg-sum::-webkit-details-marker{display:none}
+.cg-name{font-weight:700;color:var(--ink);font-size:13px}
+.cg-sub{color:var(--ink2);flex:1;font-size:11px}
+.cg-tone{background:#eef4f8;color:#2b5f8a;font-size:10px;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.cg-arrow{color:var(--ink3);font-size:11px;transition:transform .15s}
+.cg-item[open] .cg-arrow{transform:rotate(180deg)}
+.cg-body{padding:2px 13px 12px;border-top:1px solid var(--line2)}
+.cg-field{display:grid;grid-template-columns:104px 1fr;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line2);font-size:11.5px;line-height:1.6}
+.cg-field:last-child{border-bottom:none}
+.cg-k{color:var(--teal);font-weight:700;white-space:nowrap}
+.cg-v{color:var(--ink2)}
+.ms-list{display:flex;flex-direction:column;gap:12px;padding:4px 0}
+.ms-deal{border:1px solid var(--line2);border-radius:10px;background:#fff;overflow:hidden}
+.ms-deal[open]{border-color:var(--teal)}
+.ms-sum{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;cursor:pointer;list-style:none}
+.ms-sum::-webkit-details-marker{display:none}
+.ms-co{font-weight:700;color:var(--ink);font-size:13.5px}
+.ms-partner{color:var(--ink2);font-size:12px}
+.ms-amt{margin-left:auto;background:#eef4f8;color:#2b5f8a;font-size:11px;font-weight:700;padding:3px 10px;border-radius:10px;white-space:nowrap}
+.ms-meta{padding:0 14px 10px;font-size:11px;color:var(--ink3);border-bottom:1px solid var(--line2);line-height:1.6}
+.ms-nodes{padding:8px 14px 4px}
+.ms-node{display:grid;grid-template-columns:24px 1fr;gap:10px;padding:7px 0;position:relative}
+.ms-dot{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;z-index:1}
+.ms-dot.c100{background:#2f9e6b}.ms-dot.c80{background:#2b6fa8}.ms-dot.c50{background:#c79a3a}
+.ms-node:not(:last-child):before{content:"";position:absolute;left:10px;top:29px;bottom:-7px;width:2px;background:var(--line2)}
+.ms-nbody{min-width:0}
+.ms-ntitle{font-size:12.5px;font-weight:700;color:var(--ink)}
+.ms-doll{color:#c8322b;font-size:12px}
+.ms-ntrigger{font-size:11px;color:var(--ink3);margin-top:2px}
+.ms-nstatus{font-size:11px;color:var(--ink2);margin-top:3px;display:inline-block;padding:1px 8px;border-radius:9px;background:#f0f2f5}
+.ms-nstatus.hot{background:#e3f2ea;color:#1f8a5f;font-weight:600}
+.ms-src{padding:4px 14px 12px;font-size:10.5px;color:var(--ink3)}
+.news-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;padding:4px 0}
+.news-item{border:1px solid var(--line2);border-radius:10px;padding:13px 14px;background:#fff}
+.news-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.news-tag{background:#eef4f8;color:#2b5f8a;font-size:10px;font-weight:700;padding:2px 9px;border-radius:10px}
+.news-date{font-size:10.5px;color:var(--ink3);font-family:ui-monospace,monospace}
+.news-title{font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.45}
+.news-sum{font-size:11.5px;color:var(--ink2);line-height:1.65;margin-top:6px}
+.news-impact{font-size:11px;color:var(--teal);margin-top:8px;line-height:1.5}
+.news-src{color:var(--ink3)}
+@media(max-width:720px){.cg-list,.news-list{grid-template-columns:1fr}.ms-amt{margin-left:0}.cg-field{grid-template-columns:1fr;gap:2px}}
