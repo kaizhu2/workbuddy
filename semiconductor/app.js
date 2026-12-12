@@ -245,6 +245,73 @@
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
 
+  /* ---------- 来源分级说明卡（A/B/C + 标记体系，来自美股硬件框架） ---------- */
+  function gradeboxHTML(b) {
+    var gmap = { A:['gb-a','一手'], B:['gb-b','二手'], C:['gb-c','推演/线索'] };
+    var grades = (b.grades || []).map(function (g) {
+      var m = gmap[g.level] || gmap.C;
+      return '<div class="gb-item ' + m[0] + '"><div class="gb-hd"><span class="gb-lv">' + esc(g.level) + '</span><b>' + esc(g.name) + '</b><span class="gb-tag">' + m[1] + '</span></div>'
+        + '<div class="gb-desc">' + esc(g.desc) + '</div><div class="gb-ex">例：' + esc(g.ex || '') + '</div></div>';
+    }).join('');
+    var marks = (b.marks || []).map(function (m) {
+      return '<div class="gb-mark"><span class="mk mk-' + (m.k || 'p') + '">' + esc(m.t) + '</span><span>' + esc(m.d) + '</span></div>';
+    }).join('');
+    return '<div class="card gradebox"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '来源可靠度分级与标记体系') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="gb-grid">' + grades + '</div>'
+      + (marks ? '<div class="gb-marks"><div class="gb-marks-hd">标记体系（每个关键数字都要带标记）</div><div class="gb-mark-grid">' + marks + '</div></div>' : '')
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 传导链（终局分层：从 token 需求到利润池） ---------- */
+  function flowchainHTML(b) {
+    var nodes = (b.nodes || []).map(function (n, i) {
+      var role = n.role === 'kpi' ? '<span class="fc-role kpi">KPI变量</span>' : (n.role === 'acc' ? '<span class="fc-role acc">配件</span>' : '');
+      return '<div class="fc-node"><div class="fc-nhead"><span class="fc-idx">' + (i + 1) + '</span><b>' + esc(n.name) + '</b>' + role + '</div>'
+        + '<div class="fc-body">' + esc(n.desc) + '</div>'
+        + (n.data ? '<div class="fc-data">' + esc(n.data) + '</div>' : '')
+        + (n.src ? '<div class="fc-src">' + esc(n.src) + '</div>' : '') + '</div>'
+        + (i < (b.nodes || []).length - 1 ? '<div class="fc-arrow">→</div>' : '');
+    }).join('');
+    return '<div class="card flowchain"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '传导链') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="fc-track">' + nodes + '</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 周期削弱度评分卡（分项评分 + 证据/反证/观察） ---------- */
+  function scorecardHTML(b) {
+    var max = b.max || 4;
+    var rows = (b.items || []).map(function (it) {
+      var dots = '';
+      var seg = 8; // 每格 = max/8，可表达 0.5 步进
+      for (var i = 1; i <= seg; i++) { var on = it.score >= (i / seg) * max - 0.001; dots += '<i class="' + (on ? 'on' : '') + '"></i>'; }
+      return '<div class="sc-row"><div class="sc-l"><div class="sc-name">' + esc(it.name) + '</div>'
+        + '<div class="sc-dots">' + dots + '</div><div class="sc-score">' + it.score + '/' + max + '</div></div>'
+        + '<div class="sc-ev"><div><span class="sc-k ok">证据</span>' + esc(it.evidence || '') + '</div>'
+        + '<div><span class="sc-k no">反证</span>' + esc(it.counter || '') + '</div>'
+        + '<div><span class="sc-k ob">观察</span>' + esc(it.observe || '') + '</div></div></div>';
+    }).join('');
+    return '<div class="card scorecard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '评分卡') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + (b.total != null ? '<div class="cg-score">合计 <b>' + b.total + '</b><small>/' + ((b.items || []).length * max) + '</small></div>' : '') + '</div>'
+      + '<div class="sc-list">' + rows + '</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 订单质量阶梯（5 级） ---------- */
+  function ladderHTML(b) {
+    var lv = (b.levels || []).map(function (l, i) {
+      return '<div class="ld-step"><div class="ld-num">' + (i + 1) + '</div>'
+        + '<div class="ld-main"><div class="ld-name">' + esc(l.name) + '<span class="ld-flag ' + (l.tone || '') + '">' + esc(l.flag || '') + '</span></div>'
+        + '<div class="ld-desc">' + esc(l.desc) + '</div><div class="ld-ex">' + esc(l.ex || '') + '</div></div></div>';
+    }).join('');
+    return '<div class="card ladder"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '订单质量阶梯') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="ld-list">' + lv + '</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
   /* ---------- 视图渲染 ---------- */
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
@@ -262,10 +329,17 @@
         case 'cyclegauge': return cyclegaugeHTML(b);
         case 'timeline': return timelineHTML(b);
         case 'falsify': return falsifyHTML(b);
+        case 'gradebox': return gradeboxHTML(b);
+        case 'flowchain': return flowchainHTML(b);
+        case 'scorecard': return scorecardHTML(b);
+        case 'ladder': return ladderHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           if (x.type === 'chart') return chartHTML(x);
           if (x.type === 'table' || x.type === 'heattable') return tableHTML(x);
           if (x.type === 'prose') return proseHTML(x);
+          if (x.type === 'sourcebar') return sourcebarHTML(x);
+          if (x.type === 'flowchain') return flowchainHTML(x);
+          if (x.type === 'scorecard') return scorecardHTML(x);
           return viewpointHTML(x);
         }).join('') + '</div>';
         default: return '';
