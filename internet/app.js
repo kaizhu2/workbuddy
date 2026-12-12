@@ -1,8 +1,8 @@
 /* ============================================================
- * 板块研究终端 · 通用渲染引擎 (Sector Research Engine)
- * 数据驱动：读取 window.SECTOR_DATA，渲染 tab / hero / kpi / 视图 / 图表 / 表格 / 观点
- * 三个板块站点（互联网 / 半导体 / 医药）共用同一份引擎，各自注入 data/sector_data.js
- * 视觉语言与 HK Research Desk · 汽车销量分析保持一致
+ * 板块研究终端 · 渲染引擎 (Sector Research Engine)
+ * 数据驱动：读取 window.SECTOR_DATA，渲染 tab / hero / KPI / 视图 / 图表 / 表格 / 观点
+ * 在本版中扩展：数据新鲜度、配对比较器、对手盘雷达、事件时间轴、证伪清单
+ * 视觉语言：浅色主题、红涨绿跌（中国习惯）、来源与数据日期逐项标注
  * ============================================================ */
 (function () {
   'use strict';
@@ -14,8 +14,11 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fx(n, d) { if (n == null || isNaN(n)) return '—'; return Number(n).toFixed(d == null ? 1 : d); }
   function pct(n, d) { if (n == null || isNaN(n)) return '—'; return (n > 0 ? '+' : '') + Number(n).toFixed(d == null ? 1 : d) + '%'; }
-  function colOf(v) { return v > 0 ? 'up' : (v < 0 ? 'down' : ''); }
   function cls(v) { return v > 0 ? 'up' : (v < 0 ? 'down' : 'flat'); }
+  function val(v, digits, suffix) {
+    if (v == null || isNaN(v)) return '—';
+    return fx(v, digits == null ? 1 : digits) + (suffix || '');
+  }
 
   /* ---------- 顶栏导航 ---------- */
   function renderNav() {
@@ -24,7 +27,8 @@
       return '<a href="#' + t.id + '" data-tab="' + t.id + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(t.label) + '</a>';
     }).join('');
     $('.logo span').textContent = D.meta.name;
-    if ($('#hdmeta')) $('#hdmeta').innerHTML = '<b>' + esc(D.meta.en) + '</b> · 数据截至 ' + esc(D.meta.asof) + ' · 更新 ' + esc(D.meta.updated);
+    if ($('#hdmeta')) $('#hdmeta').innerHTML = '<b>' + esc(D.meta.en) + '</b> · ' + esc(D.meta.asof) + ' · 更新 ' + esc(D.meta.updated);
+    if ($('#updMsg')) $('#updMsg').textContent = '数据截至 ' + (D.meta.asof || '').split(' · ')[0];
     document.title = D.meta.name + ' · ' + D.meta.en;
     var desc = $('meta[name=description]'); if (desc) desc.content = D.meta.desc || '';
     renderFooter();
@@ -35,15 +39,15 @@
     var m = D.meta;
     $('.fhd', f).textContent = m.name + ' · ' + m.en;
     var html = '';
-    html += '<p>' + (m.footerIntro || (m.name + '板块研究子终端，聚焦' + m.name + '产业链的公司基本面、景气周期、估值与资金结构。')) + '</p>';
+    html += '<p>' + (m.footerIntro || (m.name + '板块研究子终端。')) + '</p>';
     if (m.sources && m.sources.length) {
       html += '<p><b>数据来源：</b>' + m.sources.map(function (s) {
         return s.url ? '<a href="' + s.url + '" target="_blank" rel="noopener">' + esc(s.name) + '</a>' + (s.note ? '（' + esc(s.note) + '）' : '') : esc(s.name);
       }).join('、') + '。</p>';
     }
-    html += '<p><b>更新机制：</b>' + esc(m.updateNote || '数据由公开来源整理，示例区间用于研究框架演示；生产环境建议接入实时数据源与增量更新脚本。') + '</p>';
-    html += '<p><b>配色口径：</b><span class="up">涨为红</span>、<span class="down">跌为绿</span>（A 股习惯）；折线/色点为区分色，不代表涨跌。' + (m.colorNote || '') + '</p>';
-    html += '<p>本站是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的子终端，视觉与 <a href="../auto/">汽车销量分析</a> 一致。' + esc(m.disclaimer || '数据仅供研究参考，不构成投资建议。') + '</p>';
+    html += '<p><b>免费源替代：</b>' + esc(m.updateNote || '') + '</p>';
+    html += '<p><b>配色口径：</b><span class="up">涨为红</span>、<span class="down">跌为绿</span>（中国习惯）；' + esc(m.colorNote || '') + '</p>';
+    html += '<p>本站是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的子终端。' + esc(m.disclaimer || '数据仅供研究参考，不构成投资建议。') + '</p>';
     f.innerHTML = '<div class="fhd">' + esc(m.name) + ' · ' + esc(m.en) + '</div>' + html;
   }
 
@@ -55,6 +59,18 @@
       else if (k.num != null) v = '<span class="num">' + fx(k.num, k.digits) + '</span>' + (k.unit ? '<span class="u">' + esc(k.unit) + '</span>' : '');
       return '<div class="kpi"><div class="k-l">' + esc(k.label) + '</div><div class="k-v">' + (k.raw || v) + '</div>' + (k.sub ? '<div class="k-s">' + esc(k.sub) + '</div>' : '') + '</div>';
     }).join('') + '</div>';
+  }
+
+  /* ---------- 数据新鲜度 ---------- */
+  function freshHTML(b) {
+    var label = { ok: '新鲜', warn: '临近过期', bad: '已过期' };
+    return '<div class="card freshcard"><div class="tc-h"><div><div class="tc-title">数据新鲜度与更新频率</div>'
+      + '<div class="tc-sub">绿=新鲜 · 黄=临近过期 · 红=已过期；按频率层分级</div></div></div>'
+      + '<div class="fresh-items">' + (b.items || []).map(function (it) {
+        return '<div class="fresh-item"><span class="fd ' + (it.status || 'ok') + '"></span>'
+          + '<div><b>' + esc(it.label) + '</b><span>' + esc(it.freq) + ' · ' + esc(it.date) + '</span></div>'
+          + '<em>' + (label[it.status] || '新鲜') + '</em></div>';
+      }).join('') + '</div></div>';
   }
 
   /* ---------- 市场观点 ---------- */
@@ -98,8 +114,7 @@
   }
 
   /* ---------- 图表 ---------- */
-  var chartRegs = [];
-  var myCharts = [];
+  var chartRegs = [], myCharts = [], pairRegs = [];
   function chartHTML(b) {
     var id = 'ec-' + b.id;
     var h = '<div class="card chartcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>' + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
@@ -154,17 +169,103 @@
   /* ---------- 文本块 ---------- */
   function proseHTML(b) { return '<div class="card prose"><div class="tc-title">' + esc(b.title || '') + '</div>' + (b.html || '') + '</div>'; }
 
+  /* ---------- 对手盘雷达 ---------- */
+  function radarHTML(b) {
+    return '<div class="card radar-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '对手盘雷达') + '</div>'
+      + '<div class="tc-sub">' + esc(b.sub || '') + '</div></div></div>'
+      + '<div class="radar-grid">' + (b.rows || []).map(function (r) {
+        var tone = /共振偏多/.test(r.sig) ? 'hot' : (/共振偏空/.test(r.sig) ? 'cool' : (/分歧/.test(r.sig) ? 'warn' : ''));
+        var sb = r.sb20, sh = r.short;
+        return '<div class="radar-item"><div class="ri-h"><b>' + esc(r.name) + '</b><span class="pill ' + tone + '">' + esc(r.sig) + '</span></div>'
+          + '<div class="ri-row"><span>南向 20 日</span><div class="ri-track"><i style="width:' + Math.min(100, Math.abs(sb || 0) * 3) + '%;background:' + (sb >= 0 ? '#c8322b' : '#1f8a5f') + '"></i></div><em class="' + cls(sb) + '">' + pct(sb, 2) + '</em></div>'
+          + '<div class="ri-row"><span>沽空比率</span><div class="ri-track"><i style="width:' + Math.min(100, (sh || 0) * 2.5) + '%;background:' + (sh >= 25 ? '#1f8a5f' : '#9aa8b4') + '"></i></div><em>' + val(sh, 1, '%') + '</em></div></div>';
+      }).join('') + '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 配对比较器 ---------- */
+  function pairHTML(b) {
+    pairRegs.push(b);
+    var opts = (b.companies || []).map(function (c, i) {
+      return '<option value="' + esc(c.id) + '"' + (i === 0 ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    }).join('');
+    var opts2 = (b.companies || []).map(function (c, i) {
+      return '<option value="' + esc(c.id) + '"' + (i === 1 ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    }).join('');
+    return '<div class="card paircard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '配对比较器') + '</div>'
+      + '<div class="tc-sub">' + esc(b.sub || '') + '</div></div></div>'
+      + '<div class="pair-sel"><label>标的 A <select class="pairA">' + opts + '</select></label>'
+      + '<span class="pair-vs">VS</span><label>标的 B <select class="pairB">' + opts2 + '</select></label></div>'
+      + '<div class="pair-out"></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+  function bindPairs() {
+    var cards = document.querySelectorAll('.paircard');
+    cards.forEach(function (card, idx) {
+      var b = pairRegs[idx]; if (!b) return;
+      var sa = card.querySelector('.pairA'), sb = card.querySelector('.pairB'), out = card.querySelector('.pair-out');
+      function draw() {
+        var a = (b.companies || []).filter(function (c) { return c.id === sa.value; })[0];
+        var z = (b.companies || []).filter(function (c) { return c.id === sb.value; })[0];
+        if (!a || !z) return;
+        var metrics = [
+          { k:'pe', n:'PE(TTM) ×', d:2 }, { k:'pb', n:'PB ×', d:2 },
+          { k:'revyoy', n:'营收 YoY %', d:1, p:true }, { k:'npm', n:'净利率 %', d:1 },
+          { k:'pos', n:'52周位置 %', d:1 }, { k:'ret', n:'近一年 %', d:1, p:true },
+          { k:'sb20', n:'南向 20 日 %', d:2, p:true }, { k:'short', n:'沽空比率 %', d:1 }
+        ];
+        var rows = metrics.map(function (m) {
+          var av = a[m.k], zv = z[m.k], dv = (av != null && zv != null) ? av - zv : null;
+          var fmt = function (v) { return v == null ? '—' : (m.p ? pct(v, m.d) : fx(v, m.d)); };
+          return '<tr><td class="tl">' + esc(m.n) + '</td><td>' + fmt(av) + '</td><td>' + fmt(zv) + '</td>'
+            + '<td class="' + cls(dv) + '">' + (dv == null ? '—' : (dv > 0 ? '+' : '') + fx(dv, m.d)) + '</td></tr>';
+        }).join('');
+        out.innerHTML = '<div class="t-scroll"><table class="dtable pair-table"><thead><tr><th class="tl">指标</th><th>' + esc(a.name) + '</th><th>' + esc(z.name) + '</th><th>差值 A−B</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+          + '<p class="pair-note">差值仅为机械对照，不构成相对价值或买卖结论；PE/PB/价格位置行不越界比较不同会计准则口径。</p>';
+      }
+      sa.onchange = draw; sb.onchange = draw; draw();
+    });
+  }
+
+  /* ---------- 事件时间轴 ---------- */
+  function timelineHTML(b) {
+    var imap = { positive:'偏多', negative:'偏空', neutral:'中性' };
+    var cmap = { positive:'hot', negative:'cool', neutral:'' };
+    return '<div class="card timeline-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '事件时间轴') + '</div>'
+      + '<div class="tc-sub">' + esc(b.sub || '') + '</div></div></div>'
+      + '<div class="tl-list">' + (b.items || []).map(function (it) {
+        return '<div class="tl-item"><div class="tl-date">' + esc(it.date) + '</div><div class="tl-body">'
+          + '<div class="tl-title">' + esc(it.title) + '</div><div class="tl-meta"><span class="pill ' + (cmap[it.impact] || '') + '">' + (imap[it.impact] || '中性') + '</span> '
+          + esc(it.ticker) + ' · 置信度 ' + esc(it.confidence) + '% · ' + esc(it.source) + '</div></div></div>';
+      }).join('') + '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 证伪清单 ---------- */
+  function falsifyHTML(b) {
+    return '<div class="card falsify-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '证伪清单') + '</div>'
+      + '<div class="tc-sub">' + esc(b.sub || '') + '</div></div></div>'
+      + '<div class="fs-grid">' + (b.companies || []).map(function (c) {
+        return '<div class="fs-co"><div class="fs-h"><b>' + esc(c.name) + '</b><span>' + esc(c.ticker) + '</span></div>'
+          + '<div class="fs-cols"><div class="fs-thesis"><h5>多头论点</h5><ul>' + (c.thesis || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>'
+          + '<div class="fs-falsify"><h5>证伪条件</h5><ul>' + (c.falsify || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>'
+          + '<div class="fs-data">数据依据：' + esc(c.data || '') + '</div></div>';
+      }).join('') + '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
   /* ---------- 视图渲染 ---------- */
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
-    chartRegs = [];
+    chartRegs = []; pairRegs = [];
     var blocks = (tab.blocks || []).map(function (b) {
       switch (b.type) {
         case 'kpi': return kpiHTML(b.items);
+        case 'fresh': return freshHTML(b);
         case 'viewpoint': return viewpointHTML(b);
         case 'table': return tableHTML(b);
         case 'chart': return chartHTML(b);
         case 'prose': return proseHTML(b);
+        case 'radar': return radarHTML(b);
+        case 'pair': return pairHTML(b);
+        case 'timeline': return timelineHTML(b);
+        case 'falsify': return falsifyHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
         }).join('') + '</div>';
@@ -181,6 +282,7 @@
     if (window.EC) { window.EC.disposeAll && window.EC.disposeAll(); }
     initCharts();
     bindSort();
+    bindPairs();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
