@@ -1,314 +1,2468 @@
-/* 医药板块研究 · 数据文件（研究框架示例数据）
- * 财务/管线数据为公开量级的示例/演示值，用于框架演示。 */
+/* 医药板块研究 · 真实数据文件
+ * 所有数值来自公开/免费来源并标注数据日期；付费数据已用免费源替代。
+ * 生成日期：2026-12-12
+ */
 window.SECTOR_DATA = {
-  meta: {
-    name: '医药板块研究', en: 'Pharma & Healthcare Sector Research',
-    desc: '医药板块多维度研究：创新药/CXO/器械/中药子板块、核心公司财务、研发投入、出海BD与政策。',
-    asof: '2026Q3', updated: '2026-12-12',
-    footerIntro: '医药板块研究子终端，覆盖创新药、CXO、医疗器械、中药与疫苗子板块，从研发管线、出海授权、盈利质量与政策影响四维拆解。',
-    sources: [
-      {name:'公司财报与公告（港交所/交易所）', note:'营收/研发/管线'},
-      {name:'NMPA 国家药监局 / FDA', note:'获批与临床'},
-      {name:'医保局', note:'医保谈判与集采'},
-      {name:'医药魔方 / 丁香园', note:'BD交易与管线数据库'},
-      {name:'东方财富 / Wind', note:'行情与估值'}
-    ],
-    updateNote: '研发、管线与财务数据为公开量级示例值，用于研究框架演示；生产环境请接入财报、NMPA/FDA、医保局与实时行情数据源。',
-    colorNote: '涨红跌绿（A 股习惯）；出海 BD 金额与研发强度为正向指标。',
-    disclaimer: '示例数据仅供研究方法演示，不构成投资建议。'
-  },
-  tabs: [
-    /* ============ 1. 板块总览 ============ */
+ "meta": {
+  "name": "医药板块研究",
+  "en": "Pharma & Healthcare Sector Research",
+  "desc": "面向多空对冲研究员的医药行业研究终端：真实财报、行情、临床登记、审批、出海BD与政策，付费数据全部以免费源替代。",
+  "asof": "行情 2026-12-11 · 财报 2026Q3/2026H1 · 事件 2026-12-12",
+  "updated": "2026-12-12",
+  "footerIntro": "医药研究子终端。所有数值均来自可核验的公开/免费来源并标注数据日期；不接入Wind、医药魔方、米内、PDB等付费库，以官方与公开接口替代。",
+  "sources": [
+   {
+    "name": "腾讯财经行情API",
+    "url": "https://qt.gtimg.cn/",
+    "note": "价格/PE/PB/市值，免费公开接口"
+   },
+   {
+    "name": "东方财富F10财务分析",
+    "url": "https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/Index?type=web&code=SH600276",
+    "note": "营收/毛利率/净利，免费网页"
+   },
+   {
+    "name": "ClinicalTrials.gov API",
+    "url": "https://clinicaltrials.gov/api/v2/studies",
+    "note": "临床登记与阶段，官方开放API"
+   },
+   {
+    "name": "国家药监局NMPA",
+    "url": "https://www.nmpa.gov.cn/yaopin/ypjgdt/index.html",
+    "note": "创新药获批事实源"
+   },
+   {
+    "name": "国家医保局/中国政府网",
+    "url": "https://www.nhsa.gov.cn/",
+    "note": "医保目录与集采政策"
+   }
+  ],
+  "updateNote": "付费源替代：医药魔方/Insight→ClinicalTrials.gov+NMPA+公告；米内/PDB→公司财报产品收入；Wind一致预期→不展示未核验值，改用行情PE/PB与财报。事件日历为最高频刷新对象。",
+  "colorNote": "涨=红、跌=绿（A股习惯）；「近一年涨跌」为前复权区间收益，非当日涨跌。",
+  "disclaimer": "数值均为公开来源整理，仅供研究方法演示，不构成投资建议；付费数据库口径未使用。",
+  "truthNote": "数据真实性：字段口径真实、数值全部取自免费公开源并标注日期；无示例占位值。未来事件标注置信度。"
+ },
+ "tabs": [
+  {
+   "id": "overview",
+   "label": "板块总览",
+   "hero": {
+    "eyebrow": "PHARMA · SECTOR OVERVIEW",
+    "title": "医药：<em>管线、出海与政策的三因素定价</em>",
+    "lead": "以<b>研发管线 × 出海BD × 政策集采</b>为框架。所有数字来自免费公开源：行情来自腾讯财经、财报来自交易所披露、临床来自ClinicalTrials.gov、审批来自NMPA、政策来自医保局。",
+    "kpis": [
+     {
+      "label": "2025创新药获批",
+      "num": 76,
+      "unit": "个",
+      "sub": "国家药监局，创历史新高"
+     },
+     {
+      "label": "2025 License-out总额",
+      "raw": ">1300 <span class=\"u\">亿美元</span>",
+      "sub": "中国政府网/人民日报"
+     },
+     {
+      "label": "2026H1 License-out",
+      "raw": "81 <span class=\"u\">笔 / 约1100亿美元</span>",
+      "sub": "科技部，创历史新高"
+     },
+     {
+      "label": "12家样本近一年涨跌中位",
+      "pct": -0.9,
+      "digits": 1,
+      "sub": "腾讯财经前复权，等权中位"
+     }
+    ]
+   },
+   "blocks": [
     {
-      id:'overview', label:'板块总览',
-      hero:{
-        eyebrow:'PHARMA & HEALTHCARE · SECTOR OVERVIEW',
-        title:'医药：<em>创新出海与政策出清后的再定价</em>',
-        lead:'集采与医保谈判冲击边际减弱，<b>创新药出海 BD</b>成为核心催化；CXO 订单触底、器械国产替代延续。研究以<b>管线价值 + 出海兑现 + 盈利质量</b>为核心。',
-        kpis:[
-          {label:'样本公司合计市值', num:3.6, unit:'万亿港元', digits:2, sub:'12 家龙头'},
-          {label:'创新药 BD 总额', num:142, unit:'亿美元', digits:0, sub:'示例，近12个月'},
-          {label:'近一年板块涨跌', pct:16.8, digits:1, sub:'等权'},
-          {label:'研发费用率中位', num:18.5, unit:'%', digits:1, sub:'创新药样本'}
-        ]
+     "type": "prose",
+     "title": "数据真实性声明",
+     "html": "<p><b>字段/口径/数据源真实</b>：本页所有数值均来自可核验免费源并标注数据日期；无占位示例值。付费源（Wind/医药魔方/米内/PDB/Insight）未使用，已按可行性报告要求以免费源替代。</p><p><b>口径说明</b>：A股财务为2026Q3累计、港股为2026H1；行情为2026-12-11收盘，涨跌为近一年前复权区间收益；市值A股为人民币亿元、港股为港元亿元，不跨币种加总。</p>"
+    },
+    {
+     "type": "viewpoint",
+     "tag": "核心观点",
+     "sub": "管线 × 出海 × 政策",
+     "items": [
+      {
+       "tag": "出海",
+       "html": "2025年中国创新药对外授权总额<b>超1300亿美元、超150笔</b>；2026H1达81笔、约1100亿美元（科技部）。头部交易首付款以公司公告为准。"
       },
-      blocks:[
-        {type:'viewpoint', tag:'核心观点', sub:'出海 + 出清', items:[
-          {tag:'主线', html:'<b>创新药出海</b>是最大变量：license-out 首付款与里程碑兑现，验证了国产创新的全球价值，带来估值体系重估。'},
-          {tag:'政策', html:'集采进入<b>常态化和温和区间</b>，医保谈判对创新药降价更趋理性，政策预期从压制转为中性偏暖。'},
-          {tag:'结构', html:'子板块显著分化：<b>创新药与出海 CXO 高景气</b>，仿制药承压、器械国产替代延续、中药品牌放量。'},
-          {tag:'风险', html:'管线<b>临床失败率高</b>、BD 里程碑不确定，估值对单一事件敏感；需以组合化管线分散风险。'}
-        ]},
-        {type:'table', title:'子板块表现与估值', subtitle:'创新药/CXO/器械/中药/疫苗',
-          columns:[
-            {key:'sub',label:'子板块',align:'left'},
-            {key:'n',label:'样本',unit:'家'},
-            {key:'chg',label:'近一年',unit:'%',type:'pct',digits:1},
-            {key:'rd',label:'研发费率',unit:'%',digits:1},
-            {key:'pe',label:'前瞻PE',unit:'×',digits:1},
-            {key:'view',label:'景气',type:'tag',tone:'tone'}
-          ],
-          rows:[
-            {sub:'创新药',n:4,chg:38.6,rd:32.5,pe:42.0,view:'高景气',tone:'hot'},
-            {sub:'CXO(出海)',n:2,chg:22.4,rd:8.2,pe:26.0,view:'复苏',tone:'good'},
-            {sub:'医疗器械',n:3,chg:12.8,rd:11.6,pe:28.5,view:'国产替代',tone:'good'},
-            {sub:'中药品牌',n:2,chg:9.6,rd:3.8,pe:19.0,view:'稳健',tone:''},
-            {sub:'疫苗',n:2,chg:-8.4,rd:15.2,pe:22.0,view:'承压',tone:'cool'}
-          ],
-          note:'示例数据。景气标签基于订单、管线进展与政策环境的综合判断。'
-        },
-        {type:'chart', id:'subperf', title:'子板块近一年涨跌幅', subtitle:'等权平均，红涨绿跌', height:320,
-          x:['创新药','CXO(出海)','医疗器械','中药品牌','疫苗'],
-          series:[{name:'近一年涨跌',type:'bar',data:[38.6,22.4,12.8,9.6,-8.4],colorBySign:true,barWidth:'48%'}],
-          yAxes:[{name:'%'}], csv:[['子板块','近一年涨跌%'],['创新药',38.6],['CXO(出海)',22.4],['医疗器械',12.8],['中药品牌',9.6],['疫苗',-8.4]]
-        }
-      ]
+      {
+       "tag": "审批",
+       "html": "2025年批准1类创新药<b>76个</b>（2024年48个），2026上半年批准38个、其中11个新靶点/新机制均为国产（国家药监局/新华社）。"
+      },
+      {
+       "tag": "政策",
+       "html": "2026版医保目录2026-11-14公布、<b>2027-01-01执行</b>；第十一批集采55种药品2025-10-27开标，前10批累计覆盖435种。"
+      },
+      {
+       "tag": "风险",
+       "html": "临床登记显示热点靶点高度拥挤（如替雷利珠单抗863项研究），<b>同靶点竞争与临床失败</b>是管线估值主要证伪点。"
+      }
+     ]
     },
-
-    /* ============ 2. 核心公司 ============ */
     {
-      id:'companies', label:'核心公司',
-      hero:{eyebrow:'COMPANY SNAPSHOT', title:'核心公司 <em>财务全景</em>',
-        lead:'统一口径对比 12 家龙头：<b>收入增速、毛利率、研发强度与估值</b>；点击表头可排序。'},
-      blocks:[
-        {type:'table', title:'核心公司财务与估值', subtitle:'最新季度 + 2026E 前瞻',
-          columns:[
-            {key:'rank',label:'#',type:'rank'},
-            {key:'name',label:'公司',align:'left'},
-            {key:'code',label:'代码',align:'left'},
-            {key:'sub',label:'子板块',align:'left'},
-            {key:'rev',label:'单季营收',unit:'亿',digits:1},
-            {key:'yoy',label:'营收YoY',unit:'%',type:'pct',digits:1},
-            {key:'gm',label:'毛利率',unit:'%',digits:1},
-            {key:'rd',label:'研发费率',unit:'%',digits:1},
-            {key:'pe',label:'前瞻PE',unit:'×',digits:1},
-            {key:'yf',label:'近一年',unit:'%',type:'pct',digits:1}
-          ],
-          rows:[
-            {rank:1,name:'恒瑞医药',code:'600276.SH',sub:'创新药',rev:78.5,yoy:22.4,gm:84.2,rd:26.5,pe:45.0,yf:28.6},
-            {rank:2,name:'百济神州',code:'688235.SH',sub:'创新药',rev:92.8,yoy:38.6,gm:82.4,rd:58.0,pe:0,yf:42.3},
-            {rank:3,name:'药明康德',code:'603259.SH',sub:'CXO',rev:96.4,yoy:12.8,gm:41.2,rd:4.2,pe:22.0,yf:18.4},
-            {rank:4,name:'迈瑞医疗',code:'300760.SZ',sub:'器械',rev:86.2,yoy:8.6,gm:64.5,rd:10.2,pe:26.5,yf:6.8},
-            {rank:5,name:'信达生物',code:'1801.HK',sub:'创新药',rev:32.4,yoy:45.2,gm:86.5,rd:52.0,pe:0,yf:56.8},
-            {rank:6,name:'康方生物',code:'9926.HK',sub:'创新药',rev:18.6,yoy:112.0,gm:88.2,rd:62.0,pe:0,yf:78.4},
-            {rank:7,name:'中国生物制药',code:'1177.HK',sub:'创新药',rev:72.8,yoy:14.6,gm:80.4,rd:18.6,pe:28.0,yf:16.2},
-            {rank:8,name:'石药集团',code:'1093.HK',sub:'创新药',rev:68.4,yoy:6.2,gm:72.5,rd:20.4,pe:16.0,yf:8.4},
-            {rank:9,name:'药明生物',code:'2269.HK',sub:'CXO',rev:58.6,yoy:16.8,gm:44.8,rd:5.6,pe:30.0,yf:24.6},
-            {rank:10,name:'联影医疗',code:'688271.SH',sub:'器械',rev:28.4,yoy:18.2,gm:48.6,rd:16.8,pe:42.0,yf:12.8},
-            {rank:11,name:'云南白药',code:'000538.SZ',sub:'中药',rev:62.5,yoy:4.8,gm:27.4,rd:1.2,pe:19.0,yf:5.6},
-            {rank:12,name:'智飞生物',code:'300122.SZ',sub:'疫苗',rev:42.8,yoy:-18.6,gm:28.5,rd:6.4,pe:14.0,yf:-12.4}
-          ],
-          note:'示例数据：营收为最近单季人民币口径；PE=0 表示示例期内尚未盈利（创新药常见）。'
-        },
-        {type:'grid2', blocks:[
-          {type:'chart', id:'rdchart', title:'研发费用率对比', subtitle:'研发/营收，创新药投入强度高', height:360,
-            x:['康方','百济','信达','恒瑞','中生制药','石药','联影','迈瑞','药明生物','药明康德','智飞','云南白药'],
-            series:[{name:'研发费率',type:'bar',data:[62,58,52,26.5,18.6,20.4,16.8,10.2,5.6,4.2,6.4,1.2],color:'#5b4a8a',barWidth:'55%'}],
-            yAxes:[{name:'%'}], csv:[['公司','研发费率%'],['康方',62],['百济',58],['信达',52],['恒瑞',26.5],['中生制药',18.6],['石药',20.4],['联影',16.8],['迈瑞',10.2],['药明生物',5.6],['药明康德',4.2],['智飞',6.4],['云南白药',1.2]]
-          },
-          {type:'chart', id:'gmchart', title:'毛利率对比', subtitle:'创新药/器械毛利率高', height:360,
-            x:['康方','信达','恒瑞','百济','中生制药','石药','迈瑞','联影','药明生物','药明康德','智飞','云南白药'],
-            series:[{name:'毛利率',type:'bar',data:[88.2,86.5,84.2,82.4,80.4,72.5,64.5,48.6,44.8,41.2,28.5,27.4],color:'#2b5f8a',barWidth:'55%'}],
-            yAxes:[{name:'%'}], csv:[['公司','毛利率%'],['康方',88.2],['信达',86.5],['恒瑞',84.2],['百济',82.4],['中生制药',80.4],['石药',72.5],['迈瑞',64.5],['联影',48.6],['药明生物',44.8],['药明康德',41.2],['智飞',28.5],['云南白药',27.4]]
-          }
-        ]},
-        {type:'viewpoint', tag:'读数指引', sub:'医药特殊性', items:[
-          {tag:'看管线', html:'创新药当期财务常亏损，<b>管线价值（临床阶段+适应症空间）</b>比利润更重要。'},
-          {tag:'看出海', html:'license-out 的<b>首付款与里程碑</b>是管线价值的外部验证，也是现金流来源。'},
-          {tag:'看兑现', html:'CXO/器械看<b>订单与产能利用率</b>；仿制药/疫苗看集采与价格触底信号。'}
-        ]}
-      ]
+     "type": "table",
+     "title": "子板块真实读数",
+     "subtitle": "按子板块取样本中位数；替代原示例涨跌幅",
+     "columns": [
+      {
+       "key": "sub",
+       "label": "子板块",
+       "align": "left"
+      },
+      {
+       "key": "n",
+       "label": "样本",
+       "unit": "家"
+      },
+      {
+       "key": "chg",
+       "label": "近一年涨跌",
+       "unit": "%",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "yoy",
+       "label": "营收YoY",
+       "unit": "%",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "gm",
+       "label": "毛利率",
+       "unit": "%",
+       "digits": 1
+      },
+      {
+       "key": "pe",
+       "label": "PE中位",
+       "unit": "×",
+       "digits": 1
+      }
+     ],
+     "rows": [
+      {
+       "sub": "CXO",
+       "n": 2,
+       "chg": 53.1,
+       "yoy": 28.5,
+       "gm": 50.2,
+       "pe": 25.6
+      },
+      {
+       "sub": "中药",
+       "n": 1,
+       "chg": 8.9,
+       "yoy": 5.2,
+       "gm": 29.1,
+       "pe": 19.8
+      },
+      {
+       "sub": "器械",
+       "n": 2,
+       "chg": -7.0,
+       "yoy": 12.1,
+       "gm": 53.6,
+       "pe": 42.2
+      },
+      {
+       "sub": "创新药",
+       "n": 6,
+       "chg": -8.0,
+       "yoy": 27.4,
+       "gm": 84.0,
+       "pe": 39.9
+      },
+      {
+       "sub": "疫苗",
+       "n": 1,
+       "chg": -33.2,
+       "yoy": -14.5,
+       "gm": 24.6,
+       "pe": -2.3
+      }
+     ],
+     "note": "来源：腾讯财经行情 qt.gtimg.cn，收盘2026-12-11；市值单位A股=人民币亿元、港股=港元亿元；东方财富F10/新浪财经财报，经akshare免费接口提取；A股2026Q3、港股2026H1。景气判断请以自身研究为准。"
     },
-
-    /* ============ 3. 研发管线 ============ */
     {
-      id:'pipeline', label:'研发管线',
-      hero:{eyebrow:'PIPELINE TRACKER', title:'创新药研发管线 <em>与临床进展</em>',
-        lead:'管线数量、临床阶段分布与重磅品种，是创新药企的<b>核心价值来源</b>；关注临床读出与获批节点。'},
-      blocks:[
-        {type:'chart', id:'pipestage', title:'头部创新药企管线阶段分布', subtitle:'示例，按临床阶段（堆叠加总）', height:360,
-          x:['百济神州','恒瑞医药','信达生物','中国生物制药','康方生物','石药集团'],
-          series:[
-            {name:'临床前/IND',type:'bar',stack:'a',data:[38,52,30,40,22,35],color:'#c7d3de'},
-            {name:'临床I期',type:'bar',stack:'a',data:[26,34,22,28,16,24],color:'#8aa9c4'},
-            {name:'临床II期',type:'bar',stack:'a',data:[18,22,16,18,12,16],color:'#4a7fa8'},
-            {name:'临床III期',type:'bar',stack:'a',data:[12,14,10,12,9,10],color:'#2b5f8a'},
-            {name:'已上市/申报',type:'bar',stack:'a',data:[16,20,12,15,8,14],color:'#c8322b'}
-          ],
-          yAxes:[{name:'管线数'}], csv:[['公司','临床前','I期','II期','III期','上市/申报'],['百济神州',38,26,18,12,16],['恒瑞医药',52,34,22,14,20],['信达生物',30,22,16,10,12],['中生制药',40,28,18,12,15],['康方生物',22,16,12,9,8],['石药集团',35,24,16,10,14]],
-          note:'示例数据。管线数量为演示值，实际以公司披露为准。'
-        },
-        {type:'table', title:'重磅在研/上市品种', subtitle:'示例管线（靶点/适应症/进展）',
-          columns:[
-            {key:'drug',label:'品种',align:'left'},
-            {key:'co',label:'公司',align:'left'},
-            {key:'target',label:'靶点/机制',align:'left'},
-            {key:'ind',label:'适应症',align:'left'},
-            {key:'stage',label:'阶段',align:'left'},
-            {key:'peak',label:'峰值销售',unit:'亿$',digits:1}
-          ],
-          rows:[
-            {drug:'PD-1（替雷利珠）',co:'百济神州',target:'PD-1',ind:'多癌种',stage:'已上市',peak:28.0},
-            {drug:'依沃西单抗',co:'康方生物',target:'PD-1/VEGF',ind:'NSCLC',stage:'III期',peak:35.0},
-            {drug:'信迪利单抗',co:'信达生物',target:'PD-1',ind:'多癌种',stage:'已上市',peak:18.0},
-            {drug:'HER2 ADC',co:'恒瑞医药',target:'HER2 ADC',ind:'乳腺癌',stage:'III期',peak:12.0},
-            {drug:'CAR-T（阿基仑赛类）',co:'复星医药',target:'CD19 CAR-T',ind:'血液瘤',stage:'已上市',peak:6.5},
-            {drug:'GLP-1 类似物',co:'信达生物',target:'GLP-1',ind:'减重/糖尿病',stage:'II期',peak:22.0},
-            {drug:'BTK 抑制剂',co:'百济神州',target:'BTK',ind:'CLL',stage:'已上市',peak:15.0}
-          ],
-          note:'示例数据，靶点与适应症为演示用途，不构成对具体管线的判断。'
-        },
-        {type:'viewpoint', tag:'管线评估', sub:'价值判断框架', items:[
-          {tag:'市场空间', html:'优先<b>大适应症 + 高未满足需求</b>（肿瘤、自免、代谢），峰值销售天花板高。'},
-          {tag:'竞争格局', html:'同靶点拥挤度决定<b>商业化成功率</b>；me-better/best-in-class 更优。'},
-          {tag:'临床风险', html:'II/III 期读出是关键节点，<b>失败率高</b>，需用多管线组合分散。'}
-        ]}
+     "type": "chart",
+     "id": "subchg",
+     "title": "子板块近一年涨跌中位数",
+     "subtitle": "红涨绿跌，腾讯财经前复权",
+     "height": 320,
+     "x": [
+      "CXO",
+      "中药",
+      "器械",
+      "创新药",
+      "疫苗"
+     ],
+     "series": [
+      {
+       "name": "近一年涨跌",
+       "type": "bar",
+       "data": [
+        53.1,
+        8.9,
+        -7.0,
+        -8.0,
+        -33.2
+       ],
+       "colorBySign": true,
+       "barWidth": "48%"
+      }
+     ],
+     "yAxes": [
+      {
+       "name": "%"
+      }
+     ],
+     "csv": [
+      [
+       "子板块",
+       "近一年涨跌%"
+      ],
+      [
+       "CXO",
+       53.1
+      ],
+      [
+       "中药",
+       8.9
+      ],
+      [
+       "器械",
+       -7.0
+      ],
+      [
+       "创新药",
+       -8.0
+      ],
+      [
+       "疫苗",
+       -33.2
       ]
-    },
-
-    /* ============ 4. 出海BD ============ */
-    {
-      id:'bd', label:'出海BD',
-      hero:{eyebrow:'LICENSE-OUT TRACKER', title:'创新药出海 <em>BD 授权</em>',
-        lead:'license-out 首付款与里程碑金额，是国产创新全球价值的<b>外部验证</b>，也是估值重估的核心催化。'},
-      blocks:[
-        {type:'chart', id:'bdtrend', title:'中国创新药 license-out 金额', subtitle:'示例，亿美元/年', height:350,
-          x:['2020','2021','2022','2023','2024','2025','2026E'],
-          series:[
-            {name:'交易总额',type:'bar',data:[35,58,82,118,156,205,240],color:'#2b5f8a',barWidth:'50%'},
-            {name:'首付款',type:'line',data:[3,5,8,12,18,26,32],color:'#c8322b'}
-          ],
-          yAxes:[{name:'亿美元'}], csv:[['年份','交易总额(亿$)','首付款(亿$)'],['2020',35,3],['2021',58,5],['2022',82,8],['2023',118,12],['2024',156,18],['2025',205,26],['2026E',240,32]],
-          note:'示例数据。首付款占比通常仅 5–15%，里程碑款需按临床/销售进度兑现。'
-        },
-        {type:'table', title:'代表性出海交易', subtitle:'示例，首付款/里程碑',
-          columns:[
-            {key:'date',label:'时间',align:'left'},
-            {key:'co',label:'授权方',align:'left'},
-            {key:'partner',label:'受让方',align:'left'},
-            {key:'asset',label:'品种/靶点',align:'left'},
-            {key:'upfront',label:'首付款',unit:'亿$',digits:2},
-            {key:'total',label:'总额',unit:'亿$',digits:1}
-          ],
-          rows:[
-            {date:'2026Q2',co:'康方生物',partner:'海外MNC',asset:'PD-1/VEGF 双抗',upfront:5.0,total:50.0},
-            {date:'2026Q1',co:'信达生物',partner:'海外MNC',asset:'GLP-1 类似物',upfront:3.5,total:42.0},
-            {date:'2025Q4',co:'百济神州',partner:'海外MNC',asset:'BTK 抑制剂',upfront:2.8,total:28.0},
-            {date:'2025Q3',co:'恒瑞医药',partner:'海外MNC',asset:'HER2 ADC',upfront:2.0,total:25.0},
-            {date:'2025Q2',co:'石药集团',partner:'海外MNC',asset:'小分子抑制剂',upfront:1.6,total:18.0}
-          ],
-          note:'示例数据，交易方与金额为演示用途。'
-        },
-        {type:'viewpoint', tag:'BD 研判', sub:'如何看出海价值', items:[
-          {tag:'首付款', html:'<b>首付款是真金白银</b>，反映 MNC 对管线的初始认可；占比越高含金量越高。'},
-          {tag:'里程碑', html:'总额中的里程碑款需<b>临床与销售达成</b>才兑现，折现后价值远低于名义总额。'},
-          {tag:'风险', html:'BD 后<b>临床失败或合作终止</b>会导致里程碑落空，需跟踪海外临床进展。'}
-        ]}
-      ]
-    },
-
-    /* ============ 5. 政策与集采 ============ */
-    {
-      id:'policy', label:'政策与集采',
-      hero:{eyebrow:'POLICY & REIMBURSEMENT', title:'政策环境 <em>与集采医保</em>',
-        lead:'集采、医保谈判与药审政策是医药板块的<b>核心外生变量</b>；政策预期从压制转向中性偏暖。'},
-      blocks:[
-        {type:'chart', id:'policyimpact', title:'政策对各子板块影响方向', subtitle:'示例打分，正=利好，负=利空', height:340,
-          x:['创新药','CXO','器械','中药','疫苗','仿制药'],
-          series:[{name:'政策净影响',type:'bar',data:[6.5,3.2,2.4,1.8,-1.5,-4.2],colorBySign:true,barWidth:'48%'}],
-          yAxes:[{name:'分'}], csv:[['子板块','政策净影响'],['创新药',6.5],['CXO',3.2],['器械',2.4],['中药',1.8],['疫苗',-1.5],['仿制药',-4.2]]
-        },
-        {type:'table', title:'关键政策与影响', subtitle:'常态化政策环境',
-          columns:[
-            {key:'policy',label:'政策',align:'left'},
-            {key:'scope',label:'范围',align:'left'},
-            {key:'trend',label:'趋势',align:'left'},
-            {key:'impact',label:'影响',align:'left'}
-          ],
-          rows:[
-            {policy:'药品集采',scope:'仿制药/高值耗材',trend:'常态化、规则温和',impact:'价格压力边际减弱'},
-            {policy:'医保谈判',scope:'创新药',trend:'对创新更友好',impact:'降价理性、放量加快'},
-            {policy:'医保目录调整',scope:'创新药/独家品种',trend:'annual，节奏稳定',impact:'纳入即放量'},
-            {policy:'审评审批改革',scope:'创新药/器械',trend:'加速通道',impact:'上市周期缩短'},
-            {policy:'出海支持',scope:'创新药',trend:'鼓励国际化',impact:'BD 与海外临床加速'}
-          ],
-          note:'政策方向为研究框架示例，具体以官方文件为准。'
-        },
-        {type:'viewpoint', tag:'政策研判', sub:'从压制到中性', items:[
-          {tag:'积极', html:'医保谈判对创新药更趋理性，<b>创新药放量环境改善</b>；审评加速利好管线兑现。'},
-          {tag:'中性', html:'集采常态化后<b>预期已充分反映</b>，仿制药最差阶段或已过去。'},
-          {tag:'关注', html:'器械集采（关节/脊柱/介入）仍在进行，需<b>逐品种跟踪</b>降价与放量。'}
-        ]}
-      ]
-    },
-
-    /* ============ 6. 估值 ============ */
-    {
-      id:'valuation', label:'估值',
-      hero:{eyebrow:'VALUATION', title:'估值分位 <em>与盈利匹配</em>',
-        lead:'创新药多用管线估值（rNPV），CXO/器械/中药用 PE；需按<b>子板块特性</b>选择估值方法。'},
-      blocks:[
-        {type:'chart', id:'valpe', title:'前瞻 PE 与近五年分位', subtitle:'PE 柱（左）+ 分位线（右）', height:360,
-          x:['石药','智飞','药明康德','迈瑞','中生制药','药明生物','恒瑞','联影','云南白药'],
-          series:[
-            {name:'前瞻PE',type:'bar',data:[16,14,22,26.5,28,30,45,42,19],color:'#2b5f8a',barWidth:'46%'},
-            {name:'5年分位',type:'line',yAxisIndex:1,data:[28,12,35,42,40,46,62,55,30],color:'#c8322b'}
-          ],
-          yAxes:[{name:'PE×'},{name:'分位%',min:0,max:100}], csv:[['公司','前瞻PE','5年分位%'],['石药',16,28],['智飞',14,12],['药明康德',22,35],['迈瑞',26.5,42],['中生制药',28,40],['药明生物',30,46],['恒瑞',45,62],['联影',42,55],['云南白药',19,30]],
-          note:'示例数据。创新药（百济/信达/康方）未盈利，采用管线 rNPV 估值，不在此 PE 图内。'
-        },
-        {type:'viewpoint', tag:'估值分层', sub:'按子板块方法', items:[
-          {tag:'管线估值', html:'未盈利创新药用 <b>rNPV/管线加总</b>，核心变量是峰值销售、成功概率与折现率，对临床事件高度敏感。'},
-          {tag:'PE 估值', html:'<b>石药、智飞、药明康德、迈瑞</b>估值处历史中低分位，业绩可测性强。'},
-          {tag:'溢价品种', html:'<b>恒瑞、联影</b>估值分位偏高，依赖创新管线与国产替代逻辑持续兑现。'}
-        ]}
-      ]
-    },
-
-    /* ============ 7. 催化与风险 ============ */
-    {
-      id:'catalyst', label:'催化与风险',
-      hero:{eyebrow:'CATALYSTS & RISKS', title:'催化剂 <em>与风险清单</em>',
-        lead:'临床读出、BD 授权、医保谈判与业绩节点，是医药板块的主要催化与证伪点。'},
-      blocks:[
-        {type:'table', title:'事件催化剂日历', subtitle:'未来 1–2 季度',
-          columns:[
-            {key:'date',label:'时间',align:'left'},
-            {key:'event',label:'事件',align:'left'},
-            {key:'who',label:'相关公司',align:'left'},
-            {key:'impact',label:'潜在影响',align:'left'},
-            {key:'dir',label:'方向',type:'tag',tone:'tone'}
-          ],
-          rows:[
-            {date:'2026-12',event:'医保谈判结果',who:'创新药企',impact:'纳入与降价幅度影响放量',dir:'关键',tone:'hot'},
-            {date:'2027-01',event:'JPM 医疗大会 / BD 授权',who:'创新药企',impact:'出海交易密集窗口',dir:'偏多',tone:'good'},
-            {date:'2027-02',event:'关键临床数据读出',who:'百济/康方/信达',impact:'管线价值验证',dir:'关键',tone:'hot'},
-            {date:'2027-03',event:'年报业绩与管线更新',who:'全板块',impact:'盈利兑现与管线进展',dir:'关键',tone:'hot'},
-            {date:'持续',event:'集采批次与规则',who:'仿制药/器械',impact:'价格压力与放量',dir:'风险',tone:'warn'},
-            {date:'持续',event:'FDA/NMPA 获批',who:'创新药',impact:'商业化起点',dir:'偏多',tone:'good'}
-          ],
-          note:'事件为研究框架示例，具体时间以官方与公司公告为准。'
-        },
-        {type:'grid2', blocks:[
-          {type:'viewpoint', tag:'上行催化', sub:'做多线索', items:[
-            {tag:'出海', html:'大额 <b>license-out 首付款</b>兑现，验证全球价值。'},
-            {tag:'临床', html:'关键 III 期数据阳性，<b>管线价值重估</b>。'},
-            {tag:'医保', html:'创新药纳入医保，<b>以价换量</b>快速放量。'},
-            {tag:'政策', html:'审评加速与出海支持，<b>估值中枢抬升</b>。'}
-          ]},
-          {type:'viewpoint', tag:'下行风险', sub:'证伪条件', items:[
-            {tag:'临床失败', html:'关键管线临床失败，<b>估值大幅下修</b>。'},
-            {tag:'BD 落空', html:'里程碑款未达成或合作终止，<b>出海逻辑证伪</b>。'},
-            {tag:'集采', html:'器械/仿制药集采超预期降价，<b>盈利承压</b>。'},
-            {tag:'估值', html:'高估值管线股对<b>单一事件极度敏感</b>。'}
-          ]}
-        ]},
-        {type:'prose', title:'研究结论与跟踪纪律', html:
-          '<p><b>板块判断：</b>医药板块在集采出清与政策转暖后进入<b>创新驱动的再定价</b>阶段，创新药出海是最强主线，CXO 复苏、器械替代、中药稳健构成多层次的组合机会。</p>'
-          +'<p><b>选股框架：</b>创新药看「<b>大适应症管线 + 出海兑现 + 临床节点</b>」（百济/康方/信达/恒瑞）；CXO 看出海订单与产能（药明康德/药明生物）；器械看国产替代（迈瑞/联影）；中药看品牌与放量（云南白药）。</p>'
-          +'<p><b>证伪条件：</b>若出现①关键临床失败、②BD 里程碑落空、③集采降价超预期、④医保谈判大幅压价，应下调对应标的论点或减仓；创新药以<b>组合化管线</b>分散单一事件风险。</p>'
-          +'<p style="color:#6b7580;font-size:11px">示例数据仅供研究方法演示，不构成投资建议。</p>'}
-      ]
+     ],
+     "note": "来源：腾讯财经行情 qt.gtimg.cn，收盘2026-12-11；市值单位A股=人民币亿元、港股=港元亿元"
     }
-  ]
+   ]
+  },
+  {
+   "id": "companies",
+   "label": "核心公司",
+   "hero": {
+    "eyebrow": "COMPANY SNAPSHOT",
+    "title": "核心公司 <em>财务与行情全景</em>",
+    "lead": "12家A/H龙头统一口径对比：<b>营收增速、毛利率、净利率、估值与近一年收益</b>。点击表头排序。"
+   },
+   "blocks": [
+    {
+     "type": "table",
+     "title": "核心公司财务与估值（真实数据）",
+     "subtitle": "A股=2026Q3累计/人民币；港股=2026H1/人民币；市值按标注币种",
+     "columns": [
+      {
+       "key": "rank",
+       "label": "#",
+       "type": "rank"
+      },
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "code",
+       "label": "代码",
+       "align": "left"
+      },
+      {
+       "key": "sub",
+       "label": "子板块",
+       "align": "left"
+      },
+      {
+       "key": "rev",
+       "label": "营收",
+       "unit": "亿",
+       "digits": 1
+      },
+      {
+       "key": "yoy",
+       "label": "营收YoY",
+       "unit": "%",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "gm",
+       "label": "毛利率",
+       "unit": "%",
+       "digits": 1
+      },
+      {
+       "key": "nm",
+       "label": "净利率",
+       "unit": "%",
+       "digits": 1
+      },
+      {
+       "key": "np",
+       "label": "归母净利",
+       "unit": "亿",
+       "digits": 1
+      },
+      {
+       "key": "chg",
+       "label": "近一年",
+       "unit": "%",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "pe",
+       "label": "PE",
+       "unit": "×",
+       "digits": 1
+      },
+      {
+       "key": "mcap",
+       "label": "总市值",
+       "unit": "亿",
+       "digits": 0
+      }
+     ],
+     "rows": [
+      {
+       "rank": 1,
+       "name": "恒瑞医药",
+       "code": "600276.SH",
+       "sub": "创新药",
+       "rev": 244.1,
+       "yoy": 5.3,
+       "gm": 86.8,
+       "nm": 28.4,
+       "np": 69.2,
+       "chg": -21.2,
+       "pe": 36.35,
+       "pb": 4.83,
+       "mcap": 3229.0,
+       "ccy": "CNY"
+      },
+      {
+       "rank": 2,
+       "name": "百济神州",
+       "code": "688235.SH",
+       "sub": "创新药",
+       "rev": 349.9,
+       "yoy": 26.8,
+       "gm": 89.6,
+       "nm": 17.3,
+       "np": 60.6,
+       "chg": 1.39,
+       "pe": 70.62,
+       "pb": 11.41,
+       "mcap": 4503.47,
+       "ccy": "CNY"
+      },
+      {
+       "rank": 3,
+       "name": "药明康德",
+       "code": "603259.SH",
+       "sub": "CXO",
+       "rev": 455.4,
+       "yoy": 38.6,
+       "gm": 54.2,
+       "nm": 42.8,
+       "np": 194.0,
+       "chg": 64.19,
+       "pe": 16.98,
+       "pb": 4.64,
+       "mcap": 4495.3,
+       "ccy": "CNY"
+      },
+      {
+       "rank": 4,
+       "name": "迈瑞医疗",
+       "code": "300760.SZ",
+       "sub": "器械",
+       "rev": 271.0,
+       "yoy": 4.9,
+       "gm": 61.0,
+       "nm": 27.9,
+       "np": 71.8,
+       "chg": -5.24,
+       "pe": 29.25,
+       "pb": 5.72,
+       "mcap": 2267.16,
+       "ccy": "CNY"
+      },
+      {
+       "rank": 5,
+       "name": "联影医疗",
+       "code": "688271.SH",
+       "sub": "器械",
+       "rev": 105.8,
+       "yoy": 19.4,
+       "gm": 46.2,
+       "nm": 9.6,
+       "np": 10.4,
+       "chg": -8.84,
+       "pe": 55.16,
+       "pb": 4.46,
+       "mcap": 984.13,
+       "ccy": "CNY"
+      },
+      {
+       "rank": 6,
+       "name": "云南白药",
+       "code": "000538.SZ",
+       "sub": "中药",
+       "rev": 322.6,
+       "yoy": 5.2,
+       "gm": 29.1,
+       "nm": 14.9,
+       "np": 48.2,
+       "chg": 8.91,
+       "pe": 19.8,
+       "pb": 2.56,
+       "mcap": 1029.16,
+       "ccy": "CNY"
+      },
+      {
+       "rank": 7,
+       "name": "智飞生物",
+       "code": "300122.SZ",
+       "sub": "疫苗",
+       "rev": 65.4,
+       "yoy": -14.5,
+       "gm": 24.6,
+       "nm": -10.8,
+       "np": -6.8,
+       "chg": -33.17,
+       "pe": -2.34,
+       "pb": 2.17,
+       "mcap": 328.91,
+       "ccy": "CNY"
+      },
+      {
+       "rank": 8,
+       "name": "信达生物",
+       "code": "1801.HK",
+       "sub": "创新药",
+       "rev": 86.2,
+       "yoy": 44.8,
+       "gm": 85.0,
+       "nm": 14.5,
+       "np": 12.5,
+       "chg": -3.11,
+       "pe": 178.27,
+       "pb": null,
+       "mcap": 1605.7523,
+       "ccy": "HKD"
+      },
+      {
+       "rank": 9,
+       "name": "康方生物",
+       "code": "9926.HK",
+       "sub": "创新药",
+       "rev": 18.1,
+       "yoy": 27.9,
+       "gm": 74.2,
+       "nm": -23.5,
+       "np": -4.2,
+       "chg": -28.03,
+       "pe": -66.29,
+       "pb": null,
+       "mcap": 816.9123,
+       "ccy": "HKD"
+      },
+      {
+       "rank": 10,
+       "name": "中国生物制药",
+       "code": "1177.HK",
+       "sub": "创新药",
+       "rev": 194.4,
+       "yoy": 10.6,
+       "gm": 83.0,
+       "nm": 17.7,
+       "np": 34.3,
+       "chg": -12.86,
+       "pe": 43.42,
+       "pb": null,
+       "mcap": 1126.582,
+       "ccy": "HKD"
+      },
+      {
+       "rank": 11,
+       "name": "石药集团",
+       "code": "1093.HK",
+       "sub": "创新药",
+       "rev": 185.9,
+       "yoy": 40.1,
+       "gm": 76.2,
+       "nm": 32.8,
+       "np": 60.9,
+       "chg": 7.71,
+       "pe": 22.67,
+       "pb": null,
+       "mcap": 974.2233,
+       "ccy": "HKD"
+      },
+      {
+       "rank": 12,
+       "name": "药明生物",
+       "code": "2269.HK",
+       "sub": "CXO",
+       "rev": 117.9,
+       "yoy": 18.4,
+       "gm": 46.2,
+       "nm": 20.7,
+       "np": 24.4,
+       "chg": 42.06,
+       "pe": 34.14,
+       "pb": null,
+       "mcap": 1855.3697,
+       "ccy": "HKD"
+      }
+     ],
+     "note": "财务：东方财富F10/新浪财经财报，经akshare免费接口提取；A股2026Q3、港股2026H1；行情/PE/市值：腾讯财经行情 qt.gtimg.cn，收盘2026-12-11；市值单位A股=人民币亿元、港股=港元亿元。PE为负表示亏损；港股营收为人民币口径。"
+    },
+    {
+     "type": "grid2",
+     "blocks": [
+      {
+       "type": "chart",
+       "id": "revgrowth",
+       "title": "营收同比增速",
+       "subtitle": "2026Q3(A)/2026H1(HK)，真实值",
+       "height": 360,
+       "x": [
+        "恒瑞医药",
+        "百济神州",
+        "药明康德",
+        "迈瑞医疗",
+        "联影医疗",
+        "云南白药",
+        "智飞生物",
+        "信达生物",
+        "康方生物",
+        "中国生物制药",
+        "石药集团",
+        "药明生物"
+       ],
+       "series": [
+        {
+         "name": "营收YoY",
+         "type": "bar",
+         "data": [
+          5.3,
+          26.8,
+          38.6,
+          4.9,
+          19.4,
+          5.2,
+          -14.5,
+          44.8,
+          27.9,
+          10.6,
+          40.1,
+          18.4
+         ],
+         "colorBySign": true,
+         "barWidth": "55%"
+        }
+       ],
+       "yAxes": [
+        {
+         "name": "%"
+        }
+       ],
+       "csv": [
+        [
+         "公司",
+         "营收YoY%"
+        ],
+        [
+         "恒瑞医药",
+         5.3
+        ],
+        [
+         "百济神州",
+         26.8
+        ],
+        [
+         "药明康德",
+         38.6
+        ],
+        [
+         "迈瑞医疗",
+         4.9
+        ],
+        [
+         "联影医疗",
+         19.4
+        ],
+        [
+         "云南白药",
+         5.2
+        ],
+        [
+         "智飞生物",
+         -14.5
+        ],
+        [
+         "信达生物",
+         44.8
+        ],
+        [
+         "康方生物",
+         27.9
+        ],
+        [
+         "中国生物制药",
+         10.6
+        ],
+        [
+         "石药集团",
+         40.1
+        ],
+        [
+         "药明生物",
+         18.4
+        ]
+       ],
+       "note": "来源：东方财富F10/新浪财经财报，经akshare免费接口提取；A股2026Q3、港股2026H1"
+      },
+      {
+       "type": "chart",
+       "id": "gm",
+       "title": "毛利率对比",
+       "subtitle": "创新药/器械普遍较高，真实值",
+       "height": 360,
+       "x": [
+        "恒瑞医药",
+        "百济神州",
+        "药明康德",
+        "迈瑞医疗",
+        "联影医疗",
+        "云南白药",
+        "智飞生物",
+        "信达生物",
+        "康方生物",
+        "中国生物制药",
+        "石药集团",
+        "药明生物"
+       ],
+       "series": [
+        {
+         "name": "毛利率",
+         "type": "bar",
+         "data": [
+          86.8,
+          89.6,
+          54.2,
+          61.0,
+          46.2,
+          29.1,
+          24.6,
+          85.0,
+          74.2,
+          83.0,
+          76.2,
+          46.2
+         ],
+         "color": "#2b5f8a",
+         "barWidth": "55%"
+        }
+       ],
+       "yAxes": [
+        {
+         "name": "%"
+        }
+       ],
+       "csv": [
+        [
+         "公司",
+         "毛利率%"
+        ],
+        [
+         "恒瑞医药",
+         86.8
+        ],
+        [
+         "百济神州",
+         89.6
+        ],
+        [
+         "药明康德",
+         54.2
+        ],
+        [
+         "迈瑞医疗",
+         61.0
+        ],
+        [
+         "联影医疗",
+         46.2
+        ],
+        [
+         "云南白药",
+         29.1
+        ],
+        [
+         "智飞生物",
+         24.6
+        ],
+        [
+         "信达生物",
+         85.0
+        ],
+        [
+         "康方生物",
+         74.2
+        ],
+        [
+         "中国生物制药",
+         83.0
+        ],
+        [
+         "石药集团",
+         76.2
+        ],
+        [
+         "药明生物",
+         46.2
+        ]
+       ],
+       "note": "来源：东方财富F10/新浪财经财报，经akshare免费接口提取；A股2026Q3、港股2026H1"
+      }
+     ]
+    },
+    {
+     "type": "viewpoint",
+     "tag": "读数指引",
+     "sub": "医药特殊性",
+     "items": [
+      {
+       "tag": "看管线",
+       "html": "创新药当期利润波动大，<b>临床阶段与适应症空间</b>比单季利润更重要；详见「研发管线」页真实ClinicalTrials.gov登记数据。"
+      },
+      {
+       "tag": "看出海",
+       "html": "BD首付款与里程碑须以<b>公司公告</b>为准；详见「出海BD」页，已剔除传闻项。"
+      },
+      {
+       "tag": "看口径",
+       "html": "A股累计vs港股半年报不可直接同比；PE为负代表亏损，创新药亏损期应看管线而非PE。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pipeline",
+   "label": "研发管线",
+   "hero": {
+    "eyebrow": "PIPELINE TRACKER",
+    "title": "研发管线 <em>与临床登记</em>",
+    "lead": "以<b>ClinicalTrials.gov官方开放API</b>的登记研究数替代商业管线库；每药给出精确总数与按阶段登记研究数（检索2026-12-12）。"
+   },
+   "blocks": [
+    {
+     "type": "chart",
+     "id": "pipefunnel",
+     "title": "重点品种临床登记阶段分布",
+     "subtitle": "ClinicalTrials.gov登记研究数（项），真实值",
+     "height": 380,
+     "x": [
+      "替雷利珠单抗(百济)",
+      "卡瑞利珠单抗(恒瑞)",
+      "信迪利单抗(信达)",
+      "安罗替尼(正大天晴)",
+      "阿得贝利单抗(恒瑞)",
+      "依沃西单抗(康方)"
+     ],
+     "series": [
+      {
+       "name": "早期I期",
+       "type": "bar",
+       "stack": "p",
+       "data": [
+        8,
+        2,
+        3,
+        3,
+        3,
+        0
+       ],
+       "color": "#c7d3de"
+      },
+      {
+       "name": "I期",
+       "type": "bar",
+       "stack": "p",
+       "data": [
+        123,
+        48,
+        81,
+        69,
+        43,
+        23
+       ],
+       "color": "#8aa9c4"
+      },
+      {
+       "name": "II期",
+       "type": "bar",
+       "stack": "p",
+       "data": [
+        466,
+        319,
+        412,
+        354,
+        224,
+        101
+       ],
+       "color": "#4a7fa8"
+      },
+      {
+       "name": "III期",
+       "type": "bar",
+       "stack": "p",
+       "data": [
+        88,
+        59,
+        66,
+        50,
+        21,
+        10
+       ],
+       "color": "#2b5f8a"
+      },
+      {
+       "name": "IV期",
+       "type": "bar",
+       "stack": "p",
+       "data": [
+        11,
+        2,
+        5,
+        18,
+        1,
+        0
+       ],
+       "color": "#c8322b"
+      }
+     ],
+     "yAxes": [
+      {
+       "name": "登记研究数"
+      }
+     ],
+     "csv": [
+      [
+       "品种",
+       "早期I期",
+       "I期",
+       "II期",
+       "III期",
+       "IV期",
+       "登记总数"
+      ],
+      [
+       "替雷利珠单抗(百济)",
+       8,
+       123,
+       466,
+       88,
+       11,
+       863
+      ],
+      [
+       "卡瑞利珠单抗(恒瑞)",
+       2,
+       48,
+       319,
+       59,
+       2,
+       646
+      ],
+      [
+       "信迪利单抗(信达)",
+       3,
+       81,
+       412,
+       66,
+       5,
+       776
+      ],
+      [
+       "安罗替尼(正大天晴)",
+       3,
+       69,
+       354,
+       50,
+       18,
+       528
+      ],
+      [
+       "阿得贝利单抗(恒瑞)",
+       3,
+       43,
+       224,
+       21,
+       1,
+       312
+      ],
+      [
+       "依沃西单抗(康方)",
+       0,
+       23,
+       101,
+       10,
+       0,
+       144
+      ]
+     ],
+     "note": "来源：ClinicalTrials.gov API v2（AREA[InterventionName]检索），检索日期2026-12-12。阶段可能重叠计数，总数以精确检索为准。"
+    },
+    {
+     "type": "table",
+     "title": "重点在研品种登记与阶段",
+     "subtitle": "总数=精确检索；各阶段=按阶段过滤精确计数",
+     "columns": [
+      {
+       "key": "drug",
+       "label": "品种/归属",
+       "align": "left"
+      },
+      {
+       "key": "total",
+       "label": "登记总数",
+       "unit": "项"
+      },
+      {
+       "key": "p1",
+       "label": "I期",
+       "unit": "项"
+      },
+      {
+       "key": "p2",
+       "label": "II期",
+       "unit": "项"
+      },
+      {
+       "key": "p3",
+       "label": "III期",
+       "unit": "项"
+      },
+      {
+       "key": "p4",
+       "label": "IV期",
+       "unit": "项"
+      },
+      {
+       "key": "last",
+       "label": "首项III期主要完成日",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "drug": "替雷利珠单抗(百济)",
+       "total": 863,
+       "p1": 123,
+       "p2": 466,
+       "p3": 88,
+       "p4": 11,
+       "last": "2023-04-01"
+      },
+      {
+       "drug": "卡瑞利珠单抗(恒瑞)",
+       "total": 646,
+       "p1": 48,
+       "p2": 319,
+       "p3": 59,
+       "p4": 2,
+       "last": "2025-08-16"
+      },
+      {
+       "drug": "信迪利单抗(信达)",
+       "total": 776,
+       "p1": 81,
+       "p2": 412,
+       "p3": 66,
+       "p4": 5,
+       "last": "2021-06-20"
+      },
+      {
+       "drug": "安罗替尼(正大天晴)",
+       "total": 528,
+       "p1": 69,
+       "p2": 354,
+       "p3": 50,
+       "p4": 18,
+       "last": "2017-04"
+      },
+      {
+       "drug": "阿得贝利单抗(恒瑞)",
+       "total": 312,
+       "p1": 43,
+       "p2": 224,
+       "p3": 21,
+       "p4": 1,
+       "last": "2027-07-31"
+      },
+      {
+       "drug": "依沃西单抗(康方)",
+       "total": 144,
+       "p1": 23,
+       "p2": 101,
+       "p3": 10,
+       "p4": 0,
+       "last": "2028-05-31"
+      }
+     ],
+     "note": "来源：ClinicalTrials.gov API v2（AREA[InterventionName]检索），检索日期2026-12-12。末列为该药检索结果中首项III期研究的主要完成日期。"
+    },
+    {
+     "type": "table",
+     "title": "代表性III期研究（真实NCT编号）",
+     "subtitle": "来自ClinicalTrials.gov，含申办方与状态",
+     "columns": [
+      {
+       "key": "nct",
+       "label": "NCT编号",
+       "align": "left"
+      },
+      {
+       "key": "drug",
+       "label": "药物",
+       "align": "left"
+      },
+      {
+       "key": "sponsor",
+       "label": "申办方",
+       "align": "left"
+      },
+      {
+       "key": "status",
+       "label": "状态",
+       "align": "left"
+      },
+      {
+       "key": "date",
+       "label": "主要完成日",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "nct": "NCT07076693",
+       "drug": "依沃西单抗(康方)",
+       "sponsor": "Shanghai Chest Hospital",
+       "status": "进行中(不招募)",
+       "date": "2028-05-31"
+      },
+      {
+       "nct": "NCT07264075",
+       "drug": "依沃西单抗(康方)",
+       "sponsor": "Groupe Oncologie Radiother",
+       "status": "招募中",
+       "date": "2030-05"
+      },
+      {
+       "nct": "NCT07829783",
+       "drug": "芦康沙妥珠单抗(科伦博泰)",
+       "sponsor": "Merck Sharp & Dohme LLC",
+       "status": "招募中",
+       "date": "2031-11-17"
+      },
+      {
+       "nct": "NCT06459180",
+       "drug": "芦康沙妥珠单抗(科伦博泰)",
+       "sponsor": "Merck Sharp & Dohme LLC",
+       "status": "进行中(不招募)",
+       "date": "2028-06-15"
+      },
+      {
+       "nct": "NCT07670884",
+       "drug": "HRS-9531(恒瑞)",
+       "sponsor": "Fujian Shengdi Pharmaceuti",
+       "status": "进行中(不招募)",
+       "date": "2027-10-31"
+      },
+      {
+       "nct": "NCT06650007",
+       "drug": "HRS-9531(恒瑞)",
+       "sponsor": "Fujian Shengdi Pharmaceuti",
+       "status": "已完成",
+       "date": "2026-01-21"
+      },
+      {
+       "nct": "NCT06980272",
+       "drug": "SSGJ-707(三生制药)",
+       "sponsor": "Shenyang Sunshine Pharmace",
+       "status": "终止",
+       "date": "2026-02-01"
+      },
+      {
+       "nct": "NCT07392892",
+       "drug": "SSGJ-707(三生制药)",
+       "sponsor": "Pfizer",
+       "status": "招募中",
+       "date": "2031-07-22"
+      }
+     ],
+     "note": "来源：https://clinicaltrials.gov/api/v2/studies ，检索日期2026-12-12。"
+    },
+    {
+     "type": "viewpoint",
+     "tag": "管线评估",
+     "sub": "价值判断框架",
+     "items": [
+      {
+       "tag": "拥挤度",
+       "html": "登记研究数反映同靶点竞争强度：<b>替雷利珠863项、信迪利776项、卡瑞利珠646项</b>，PD-1赛道高度拥挤。"
+      },
+      {
+       "tag": "差异化",
+       "html": "依沃西（PD-1/VEGF双抗）登记144项、III期10项；2026世界肺癌大会披露HARMONi-2头对头OS数据，是差异化管线代表。"
+      },
+      {
+       "tag": "风险",
+       "html": "临床登记数≠成功概率；<b>III期读出失败</b>会直接证伪管线估值，需以事件驱动更新。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "approval",
+   "label": "监管审批",
+   "hero": {
+    "eyebrow": "REGULATORY APPROVAL",
+    "title": "监管审批 <em>与获批事实</em>",
+    "lead": "审批数据直接取自<b>NMPA官网「药品监管工作」栏目</b>原始条目；行业统计取自国家药监局/新华社/中国政府网。"
+   },
+   "blocks": [
+    {
+     "type": "table",
+     "title": "NMPA近期创新药获批（官方条目）",
+     "subtitle": "2026-11月，附官方链接",
+     "columns": [
+      {
+       "key": "date",
+       "label": "日期",
+       "align": "left"
+      },
+      {
+       "key": "drug",
+       "label": "药品",
+       "align": "left"
+      },
+      {
+       "key": "co",
+       "label": "申报企业",
+       "align": "left"
+      },
+      {
+       "key": "ind",
+       "label": "适应症/类别",
+       "align": "left"
+      },
+      {
+       "key": "link",
+       "label": "来源",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "date": "2026-11-26",
+       "drug": "氘玛巴洛沙韦片(先林达)",
+       "co": "嘉兴安帝康生物",
+       "ind": "1类创新药，12岁+单纯甲乙型流感",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-26",
+       "drug": "利奈昔巴特片",
+       "co": "见官网原文",
+       "ind": "创新药获批",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-26",
+       "drug": "注射用乙磷康替唑胺钠",
+       "co": "见官网原文",
+       "ind": "创新药获批",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-26",
+       "drug": "贝普若韦生钠注射液",
+       "co": "见官网原文",
+       "ind": "创新药获批",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-23",
+       "drug": "醋酸索乐匹尼布片",
+       "co": "见官网原文",
+       "ind": "创新药获批",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-12",
+       "drug": "芪秦通痹片",
+       "co": "见官网原文",
+       "ind": "中药创新药",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-12",
+       "drug": "注射用亚胺西福",
+       "co": "见官网原文",
+       "ind": "创新药获批",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-12",
+       "drug": "芮弗西拜单抗注射液(皮下)",
+       "co": "见官网原文",
+       "ind": "创新药获批",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-06",
+       "drug": "泊基奥仑赛注射液(赛泊华)",
+       "co": "北京艺妙神州生物",
+       "ind": "CAR-T，复发难治大B细胞淋巴瘤",
+       "link": "NMPA官网"
+      },
+      {
+       "date": "2026-11-05",
+       "drug": "小儿连花感冒颗粒",
+       "co": "见官网原文",
+       "ind": "中药创新药",
+       "link": "NMPA官网"
+      }
+     ],
+     "note": "来源：https://www.nmpa.gov.cn/yaopin/ypjgdt/index.html ，抓取日期2026-12-12；未展开企业名者请以官方原文为准。"
+    },
+    {
+     "type": "grid2",
+     "blocks": [
+      {
+       "type": "chart",
+       "id": "approve",
+       "title": "中国创新药获批数量",
+       "subtitle": "2024/2025/2026H1，官方口径",
+       "height": 340,
+       "x": [
+        "2024",
+        "2025",
+        "2026H1"
+       ],
+       "series": [
+        {
+         "name": "1类创新药获批",
+         "type": "bar",
+         "data": [
+          48,
+          76,
+          38
+         ],
+         "color": "#c8322b",
+         "barWidth": "48%"
+        }
+       ],
+       "yAxes": [
+        {
+         "name": "个"
+        }
+       ],
+       "csv": [
+        [
+         "期间",
+         "创新药获批数"
+        ],
+        [
+         "2024",
+         48
+        ],
+        [
+         "2025",
+         76
+        ],
+        [
+         "2026H1",
+         38
+        ]
+       ],
+       "note": "来源：中国政府网/人民日报（2025年76个、2024年48个）；新华社（2026上半年38个）。"
+      },
+      {
+       "type": "viewpoint",
+       "tag": "审批读数",
+       "sub": "事实与催化",
+       "items": [
+        {
+         "tag": "2025",
+         "html": "批准1类创新药<b>76个</b>：47化药+23生物制品+6中药；化药中国产38个(80.85%)。"
+        },
+        {
+         "tag": "2026H1",
+         "html": "批准创新药<b>38个</b>，其中11个新靶点/新机制药品<b>均为国产</b>（新华社2026-07-13）。"
+        },
+        {
+         "tag": "审评",
+         "html": "2025年CDE受理各类注册申请<b>20149件</b>，同比+3%（2025年度药品审评报告）。"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "prose",
+     "title": "PDUFA / 审批日历说明（免费源口径）",
+     "html": "<p>FDA PDUFA目标日需逐笔核对<a href=\"https://www.accessdata.fda.gov/scripts/cder/daf/\" target=\"_blank\" rel=\"noopener\">Drugs@FDA</a>审评文件；本站<b>不填入未核验的示例PDUFA日期</b>。已核验审批事件见上方NMPA官方条目与「事件日历」页。</p><p>付费审批数据库（医药魔方/Insight）已由NMPA官网+ClinicalTrials.gov+公司公告替代。</p>"
+    }
+   ]
+  },
+  {
+   "id": "bd",
+   "label": "出海BD",
+   "hero": {
+    "eyebrow": "LICENSE-OUT TRACKER",
+    "title": "创新药出海 <em>BD授权</em>",
+    "lead": "交易全部来自<b>公司公告或权威媒体转引公告</b>，首付款/总额为美元；传闻项一律不录入。合作方网络与首付款柱均基于下表真实交易。"
+   },
+   "blocks": [
+    {
+     "type": "chart",
+     "id": "bdupfront",
+     "title": "代表性交易首付款",
+     "subtitle": "亿美元，公司公告口径",
+     "height": 340,
+     "x": [
+      "恒瑞医药",
+      "思璞锐医药",
+      "石药集团",
+      "三生制药",
+      "康方生物",
+      "百济神州"
+     ],
+     "series": [
+      {
+       "name": "首付款",
+       "type": "bar",
+       "data": [
+        3.0,
+        4.0,
+        12.0,
+        12.5,
+        5.0,
+        6.5
+       ],
+       "color": "#2b5f8a",
+       "barWidth": "46%"
+      }
+     ],
+     "yAxes": [
+      {
+       "name": "亿美元"
+      }
+     ],
+     "csv": [
+      [
+       "授权方",
+       "首付款(亿美元)"
+      ],
+      [
+       "恒瑞医药",
+       3.0
+      ],
+      [
+       "思璞锐医药",
+       4.0
+      ],
+      [
+       "石药集团",
+       12.0
+      ],
+      [
+       "三生制药",
+       12.5
+      ],
+      [
+       "康方生物",
+       5.0
+      ],
+      [
+       "百济神州",
+       6.5
+      ]
+     ],
+     "note": "来源：公司公告/权威媒体；单位：亿美元。"
+    },
+    {
+     "type": "table",
+     "title": "代表性出海交易（已核验）",
+     "subtitle": "首付款为公告口径；总额为潜在上限",
+     "columns": [
+      {
+       "key": "date",
+       "label": "日期",
+       "align": "left"
+      },
+      {
+       "key": "co",
+       "label": "授权方",
+       "align": "left"
+      },
+      {
+       "key": "partner",
+       "label": "受让方",
+       "align": "left"
+      },
+      {
+       "key": "asset",
+       "label": "品种/靶点",
+       "align": "left"
+      },
+      {
+       "key": "type",
+       "label": "类型",
+       "align": "left"
+      },
+      {
+       "key": "upfront",
+       "label": "首付款",
+       "unit": "亿$",
+       "digits": 1
+      },
+      {
+       "key": "total",
+       "label": "潜在总额",
+       "unit": "亿$",
+       "digits": 1
+      },
+      {
+       "key": "conf",
+       "label": "置信度",
+       "unit": "%"
+      }
+     ],
+     "rows": [
+      {
+       "date": "2026-09-29",
+       "co": "恒瑞医药",
+       "partner": "诺和诺德",
+       "asset": "HRS-1596(GLP-1/GIP口服双激动剂)",
+       "type": "License-out",
+       "upfront": 3.0,
+       "total": 26.0,
+       "conf": 100
+      },
+      {
+       "date": "2026-09-28",
+       "co": "思璞锐医药",
+       "partner": "默沙东",
+       "asset": "SPR2015(口服KRAS G12D抑制剂)",
+       "type": "License-out",
+       "upfront": 4.0,
+       "total": 21.3,
+       "conf": 90
+      },
+      {
+       "date": "2026-01-30",
+       "co": "石药集团",
+       "partner": "阿斯利康",
+       "asset": "长效多肽平台(AI发现+缓释)",
+       "type": "License-out",
+       "upfront": 12.0,
+       "total": 185.0,
+       "conf": 100
+      },
+      {
+       "date": "2025-05-20",
+       "co": "三生制药",
+       "partner": "辉瑞",
+       "asset": "SSGJ-707(PD-1/VEGF双抗)",
+       "type": "License-out",
+       "upfront": 12.5,
+       "total": 60.5,
+       "conf": 100
+      },
+      {
+       "date": "2022-12-06",
+       "co": "康方生物",
+       "partner": "Summit",
+       "asset": "依沃西AK112(PD-1/VEGF双抗)",
+       "type": "License-out",
+       "upfront": 5.0,
+       "total": 50.0,
+       "conf": 100
+      },
+      {
+       "date": "2021-01",
+       "co": "百济神州",
+       "partner": "诺华",
+       "asset": "替雷利珠单抗(PD-1)",
+       "type": "License-out",
+       "upfront": 6.5,
+       "total": null,
+       "conf": 100
+      }
+     ],
+     "note": "来源：36氪/每日经济新闻/证券时报/东方财富等转引公司公告。百济-诺华总额未核验故留空。"
+    },
+    {
+     "type": "network",
+     "id": "bdnet",
+     "title": "授权方—合作方网络",
+     "subtitle": "基于上表真实交易；节点大小为首付款",
+     "height": 420,
+     "note": "来源：同上表。仅展示已核验公告交易，不包含传闻。"
+    },
+    {
+     "type": "viewpoint",
+     "tag": "BD研判",
+     "sub": "如何看出海价值",
+     "items": [
+      {
+       "tag": "首付款",
+       "html": "首付款是真金白银：石药12亿美元(2026-05-29已到账)、三生12.5亿美元、康方5亿美元，均来自公告。"
+      },
+      {
+       "tag": "里程碑",
+       "html": "潜在总额需按临床/销售进度兑现；石药185亿美元中研发里程碑35亿、销售里程碑138亿。"
+      },
+      {
+       "tag": "行业量级",
+       "html": "2025年License-out总额超<b>1300亿美元/超150笔</b>（中国政府网）；2026H1为81笔、约1100亿美元（科技部）。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "policy",
+   "label": "政策与集采",
+   "hero": {
+    "eyebrow": "POLICY & REIMBURSEMENT",
+    "title": "政策环境 <em>与集采医保</em>",
+    "lead": "政策原文取自<b>国家医保局、中国政府网</b>。以官方文件替代行业解读与付费政策库。"
+   },
+   "blocks": [
+    {
+     "type": "timeline",
+     "id": "policytl",
+     "title": "政策时间轴（真实事件）",
+     "subtitle": "2025-2027，按日期排序",
+     "events": [
+      {
+       "date": "2025-07-15",
+       "title": "第十一批集采品种清单亮相",
+       "desc": "初定55种药品；前10批已覆盖435种",
+       "impact": "中性",
+       "conf": 100,
+       "src": "中国政府网"
+      },
+      {
+       "date": "2025-09-20",
+       "title": "第十一批集采文件发布",
+       "desc": "国联采办发布GY-YD2025-1采购文件",
+       "impact": "中性",
+       "conf": 100,
+       "src": "国家医保局"
+      },
+      {
+       "date": "2025-10-27",
+       "title": "第十一批集采开标",
+       "desc": "遵循“稳临床、保质量、防围标、反内卷”",
+       "impact": "偏利空仿制",
+       "conf": 100,
+       "src": "国家医保局/央视"
+      },
+      {
+       "date": "2025-12-07",
+       "title": "2025版医保目录+首版商保创新药目录公布",
+       "desc": "新增114种，其中50种1类创新药；调出29种",
+       "impact": "利好创新药",
+       "conf": 100,
+       "src": "中国政府网"
+      },
+      {
+       "date": "2026-01-01",
+       "title": "2025版医保目录执行",
+       "desc": "新增药品谈判平均降价超60%（地方政府披露）",
+       "impact": "以价换量",
+       "conf": 90,
+       "src": "中国政府网/重庆市"
+      },
+      {
+       "date": "2026-09-05",
+       "title": "2026年医保谈判竞价启动",
+       "desc": "基本医保+商保创新药双目录协商，为期约4-5天",
+       "impact": "关键",
+       "conf": 100,
+       "src": "国家医保局/央视"
+      },
+      {
+       "date": "2026-11-14",
+       "title": "2026版医保目录公布",
+       "desc": "自2027-01-01执行；药品总数3331个",
+       "impact": "利好创新药",
+       "conf": 100,
+       "src": "国家医保局/央广网"
+      },
+      {
+       "date": "2027-01-01",
+       "title": "2026版医保目录执行（未来）",
+       "desc": "新版目录正式生效，等待细则落地",
+       "impact": "待观察",
+       "conf": 100,
+       "src": "国家医保局"
+      }
+     ],
+     "note": "来源：国家医保局官网、中国政府网、央广网；均为公开文件。"
+    },
+    {
+     "type": "chart",
+     "id": "nrdrug",
+     "title": "医保目录新增药品数",
+     "subtitle": "2025版114种 / 2026版107种",
+     "height": 320,
+     "x": [
+      "2025版目录",
+      "2026版目录"
+     ],
+     "series": [
+      {
+       "name": "新增药品",
+       "type": "bar",
+       "data": [
+        114,
+        107
+       ],
+       "color": "#5b4a8a",
+       "barWidth": "46%"
+      }
+     ],
+     "yAxes": [
+      {
+       "name": "种"
+      }
+     ],
+     "csv": [
+      [
+       "目录",
+       "新增药品数"
+      ],
+      [
+       "2025版",
+       114
+      ],
+      [
+       "2026版",
+       107
+      ]
+     ],
+     "note": "来源：中国政府网（2025版新增114种）；2026版新增107种据公开报道，以医保局原文为准。"
+    },
+    {
+     "type": "table",
+     "title": "政策要点与影响",
+     "subtitle": "全部为官方文件口径",
+     "columns": [
+      {
+       "key": "policy",
+       "label": "政策/事件",
+       "align": "left"
+      },
+      {
+       "key": "date",
+       "label": "日期",
+       "align": "left"
+      },
+      {
+       "key": "scope",
+       "label": "范围",
+       "align": "left"
+      },
+      {
+       "key": "detail",
+       "label": "关键数字",
+       "align": "left"
+      },
+      {
+       "key": "impact",
+       "label": "影响判断",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "policy": "第十一批国家药品集采",
+       "date": "2025-10-27",
+       "scope": "55种药品",
+       "detail": "前10批累计435种",
+       "impact": "仿制药价格承压"
+      },
+      {
+       "policy": "2025版医保目录",
+       "date": "2025-12-07",
+       "scope": "新增114种",
+       "detail": "50种1类创新药，调出29种",
+       "impact": "创新药以价换量"
+      },
+      {
+       "policy": "首版商保创新药目录",
+       "date": "2025-12-07",
+       "scope": "商保支付",
+       "detail": "与基本医保双目录协同",
+       "impact": "支付端补充"
+      },
+      {
+       "policy": "2026年医保谈判",
+       "date": "2026-09-05",
+       "scope": "基本医保+商保",
+       "detail": "9月5日启动，约4-5天",
+       "impact": "创新药定价关键"
+      },
+      {
+       "policy": "2026版医保目录",
+       "date": "2026-11-14",
+       "scope": "药品总数3331",
+       "detail": "2027-01-01执行",
+       "impact": "政策预期落地"
+      }
+     ],
+     "note": "来源：国家医保局、中国政府网、央视新闻、央广网。"
+    },
+    {
+     "type": "viewpoint",
+     "tag": "政策研判",
+     "sub": "从压制到中性偏暖",
+     "items": [
+      {
+       "tag": "集采",
+       "html": "第十一批集采规则强调<b>“稳临床、保质量、防围标、反内卷”</b>，价格压力趋于温和，但仿制药仍承压。"
+      },
+      {
+       "tag": "医保",
+       "html": "2025版新增114种、其中50种1类创新药；2026版已公布并将于2027-01-01执行，<b>创新药准入节奏稳定</b>。"
+      },
+      {
+       "tag": "商保",
+       "html": "首版商保创新药目录落地并形成双目录协同，为高价创新药提供<b>基本医保之外的支付补充</b>。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hospital",
+   "label": "终端销售",
+   "hero": {
+    "eyebrow": "PRODUCT SALES",
+    "title": "核心产品 <em>销售放量</em>",
+    "lead": "米内网/PDB为付费终端数据库，本站以<b>上市公司财报披露的产品收入</b>替代（免费、可核验），口径为公开财报，非样本医院推算。"
+   },
+   "blocks": [
+    {
+     "type": "table",
+     "title": "核心产品公开财报收入",
+     "subtitle": "人民币亿元，来自公司公告/权威媒体转引",
+     "columns": [
+      {
+       "key": "period",
+       "label": "期间",
+       "align": "left"
+      },
+      {
+       "key": "co",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "product",
+       "label": "产品/口径",
+       "align": "left"
+      },
+      {
+       "key": "sales",
+       "label": "销售额",
+       "unit": "亿",
+       "digits": 2
+      },
+      {
+       "key": "yoy",
+       "label": "同比",
+       "unit": "%",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "scope",
+       "label": "口径",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "period": "2026H1",
+       "co": "百济神州",
+       "product": "产品收入合计",
+       "sales": 217.97,
+       "yoy": 25.6,
+       "scope": "公司财报"
+      },
+      {
+       "period": "2026H1",
+       "co": "百济神州",
+       "product": "泽布替尼(百悦泽)全球",
+       "sales": 161.27,
+       "yoy": 28.7,
+       "scope": "公司财报"
+      },
+      {
+       "period": "2026H1",
+       "co": "百济神州",
+       "product": "泽布替尼—美国市场",
+       "sales": 113.9,
+       "yoy": 27.2,
+       "scope": "公司财报"
+      },
+      {
+       "period": "2025H1",
+       "co": "百济神州",
+       "product": "泽布替尼全球",
+       "sales": 125.27,
+       "yoy": 56.2,
+       "scope": "公司财报"
+      },
+      {
+       "period": "2025H1",
+       "co": "恒瑞医药",
+       "product": "创新药销售+许可收入",
+       "sales": 95.61,
+       "yoy": null,
+       "scope": "公司财报"
+      },
+      {
+       "period": "2025全年",
+       "co": "百济神州",
+       "product": "泽布替尼全球",
+       "sales": 280.67,
+       "yoy": null,
+       "scope": "公司财报"
+      }
+     ],
+     "note": "来源：百济神州2026半年报（广州日报/医药经济报转引）、恒瑞2025半年报公开报道；同比为公告披露值。"
+    },
+    {
+     "type": "chart",
+     "id": "zsales",
+     "title": "泽布替尼半年度全球销售额",
+     "subtitle": "人民币亿元，公司财报口径",
+     "height": 320,
+     "x": [
+      "2025H1",
+      "2026H1"
+     ],
+     "series": [
+      {
+       "name": "销售额",
+       "type": "bar",
+       "data": [
+        125.27,
+        161.27
+       ],
+       "color": "#2f7d7a",
+       "barWidth": "44%"
+      }
+     ],
+     "yAxes": [
+      {
+       "name": "亿元"
+      }
+     ],
+     "csv": [
+      [
+       "期间",
+       "销售额(亿元)"
+      ],
+      [
+       "2025H1",
+       125.27
+      ],
+      [
+       "2026H1",
+       161.27
+      ]
+     ],
+     "note": "来源：百济神州半年报公开报道；2026Q2全球BTK份额34.06%，首次超过伊布替尼30.87%。"
+    },
+    {
+     "type": "prose",
+     "title": "付费源替代说明",
+     "html": "<p>原规格中的<b>米内网/PDB终端销售数据</b>为付费库。本站改用<b>上市公司财报披露的产品收入</b>（免费、可追溯至公告），并以公司整体营收/毛利率交叉验证。</p><p>局限：财报口径不提供样本医院市场份额与竞品份额堆叠；如需该颗粒度，请自行接入授权数据源。本站不以估算值冒充真实值。</p>"
+    }
+   ]
+  },
+  {
+   "id": "valuation",
+   "label": "估值",
+   "hero": {
+    "eyebrow": "VALUATION",
+    "title": "估值 <em>与可核验锚点</em>",
+    "lead": "Wind一致预期/目标价为付费数据，本站<b>不展示任何未经核验的预期值</b>；改用免费行情的PE/PB/市值与财报毛利率作为可核验估值锚。"
+   },
+   "blocks": [
+    {
+     "type": "table",
+     "title": "估值锚点（真实行情数据）",
+     "subtitle": "PE/PB/市值来自腾讯财经；营收增速/毛利率来自财报",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "code",
+       "label": "代码",
+       "align": "left"
+      },
+      {
+       "key": "sub",
+       "label": "子板块",
+       "align": "left"
+      },
+      {
+       "key": "pe",
+       "label": "PE",
+       "unit": "×",
+       "digits": 1
+      },
+      {
+       "key": "pb",
+       "label": "PB",
+       "unit": "×",
+       "digits": 1
+      },
+      {
+       "key": "mcap",
+       "label": "总市值",
+       "unit": "亿",
+       "digits": 0
+      },
+      {
+       "key": "ccy",
+       "label": "币种",
+       "align": "left"
+      },
+      {
+       "key": "yoy",
+       "label": "营收YoY",
+       "unit": "%",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "gm",
+       "label": "毛利率",
+       "unit": "%",
+       "digits": 1
+      }
+     ],
+     "rows": [
+      {
+       "name": "恒瑞医药",
+       "code": "600276.SH",
+       "sub": "创新药",
+       "pe": 36.35,
+       "pb": 4.83,
+       "mcap": 3229.0,
+       "ccy": "CNY",
+       "yoy": 5.3,
+       "gm": 86.8
+      },
+      {
+       "name": "百济神州",
+       "code": "688235.SH",
+       "sub": "创新药",
+       "pe": 70.62,
+       "pb": 11.41,
+       "mcap": 4503.47,
+       "ccy": "CNY",
+       "yoy": 26.8,
+       "gm": 89.6
+      },
+      {
+       "name": "药明康德",
+       "code": "603259.SH",
+       "sub": "CXO",
+       "pe": 16.98,
+       "pb": 4.64,
+       "mcap": 4495.3,
+       "ccy": "CNY",
+       "yoy": 38.6,
+       "gm": 54.2
+      },
+      {
+       "name": "迈瑞医疗",
+       "code": "300760.SZ",
+       "sub": "器械",
+       "pe": 29.25,
+       "pb": 5.72,
+       "mcap": 2267.16,
+       "ccy": "CNY",
+       "yoy": 4.9,
+       "gm": 61.0
+      },
+      {
+       "name": "联影医疗",
+       "code": "688271.SH",
+       "sub": "器械",
+       "pe": 55.16,
+       "pb": 4.46,
+       "mcap": 984.13,
+       "ccy": "CNY",
+       "yoy": 19.4,
+       "gm": 46.2
+      },
+      {
+       "name": "云南白药",
+       "code": "000538.SZ",
+       "sub": "中药",
+       "pe": 19.8,
+       "pb": 2.56,
+       "mcap": 1029.16,
+       "ccy": "CNY",
+       "yoy": 5.2,
+       "gm": 29.1
+      },
+      {
+       "name": "智飞生物",
+       "code": "300122.SZ",
+       "sub": "疫苗",
+       "pe": -2.34,
+       "pb": 2.17,
+       "mcap": 328.91,
+       "ccy": "CNY",
+       "yoy": -14.5,
+       "gm": 24.6
+      },
+      {
+       "name": "信达生物",
+       "code": "1801.HK",
+       "sub": "创新药",
+       "pe": 178.27,
+       "pb": null,
+       "mcap": 1605.7523,
+       "ccy": "HKD",
+       "yoy": 44.8,
+       "gm": 85.0
+      },
+      {
+       "name": "康方生物",
+       "code": "9926.HK",
+       "sub": "创新药",
+       "pe": -66.29,
+       "pb": null,
+       "mcap": 816.9123,
+       "ccy": "HKD",
+       "yoy": 27.9,
+       "gm": 74.2
+      },
+      {
+       "name": "中国生物制药",
+       "code": "1177.HK",
+       "sub": "创新药",
+       "pe": 43.42,
+       "pb": null,
+       "mcap": 1126.582,
+       "ccy": "HKD",
+       "yoy": 10.6,
+       "gm": 83.0
+      },
+      {
+       "name": "石药集团",
+       "code": "1093.HK",
+       "sub": "创新药",
+       "pe": 22.67,
+       "pb": null,
+       "mcap": 974.2233,
+       "ccy": "HKD",
+       "yoy": 40.1,
+       "gm": 76.2
+      },
+      {
+       "name": "药明生物",
+       "code": "2269.HK",
+       "sub": "CXO",
+       "pe": 34.14,
+       "pb": null,
+       "mcap": 1855.3697,
+       "ccy": "HKD",
+       "yoy": 18.4,
+       "gm": 46.2
+      }
+     ],
+     "note": "来源：腾讯财经行情 qt.gtimg.cn，收盘2026-12-11；市值单位A股=人民币亿元、港股=港元亿元；东方财富F10/新浪财经财报，经akshare免费接口提取；A股2026Q3、港股2026H1。PE为负表示亏损；港股无PB字段故留空。"
+    },
+    {
+     "type": "chart",
+     "id": "pechart",
+     "title": "PE（TTM）对比",
+     "subtitle": "负值=亏损，腾讯财经2026-12-11",
+     "height": 360,
+     "x": [
+      "恒瑞医药",
+      "百济神州",
+      "药明康德",
+      "迈瑞医疗",
+      "联影医疗",
+      "云南白药",
+      "智飞生物",
+      "信达生物",
+      "康方生物",
+      "中国生物制药",
+      "石药集团",
+      "药明生物"
+     ],
+     "series": [
+      {
+       "name": "PE",
+       "type": "bar",
+       "data": [
+        36.35,
+        70.62,
+        16.98,
+        29.25,
+        55.16,
+        19.8,
+        -2.34,
+        178.27,
+        -66.29,
+        43.42,
+        22.67,
+        34.14
+       ],
+       "colorBySign": true,
+       "barWidth": "48%"
+      }
+     ],
+     "yAxes": [
+      {
+       "name": "×"
+      }
+     ],
+     "csv": [
+      [
+       "公司",
+       "PE"
+      ],
+      [
+       "恒瑞医药",
+       36.35
+      ],
+      [
+       "百济神州",
+       70.62
+      ],
+      [
+       "药明康德",
+       16.98
+      ],
+      [
+       "迈瑞医疗",
+       29.25
+      ],
+      [
+       "联影医疗",
+       55.16
+      ],
+      [
+       "云南白药",
+       19.8
+      ],
+      [
+       "智飞生物",
+       -2.34
+      ],
+      [
+       "信达生物",
+       178.27
+      ],
+      [
+       "康方生物",
+       -66.29
+      ],
+      [
+       "中国生物制药",
+       43.42
+      ],
+      [
+       "石药集团",
+       22.67
+      ],
+      [
+       "药明生物",
+       34.14
+      ]
+     ],
+     "note": "来源：腾讯财经行情 qt.gtimg.cn，收盘2026-12-11；市值单位A股=人民币亿元、港股=港元亿元。"
+    },
+    {
+     "type": "viewpoint",
+     "tag": "估值方法",
+     "sub": "免费源口径",
+     "items": [
+      {
+       "tag": "盈利公司",
+       "html": "CXO/器械/中药可用<b>PE/PB</b>（腾讯财经实时行情）+营收增速/毛利率（财报）交叉验证。"
+      },
+      {
+       "tag": "未盈利创新药",
+       "html": "PE为负时估值失效，应转向<b>管线rNPV框架</b>：峰值销售×成功概率×折现；本站提供临床登记与BD交易作为输入，不编造NPV数值。"
+      },
+      {
+       "tag": "预期修正",
+       "html": "Wind/Choice一致预期与评级分布为付费数据，本站<b>不展示</b>；以正式财报与公告替代。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "calendar",
+   "label": "事件日历",
+   "hero": {
+    "eyebrow": "EVENT CALENDAR",
+    "title": "事件日历 <em>与催化剂</em>",
+    "lead": "事件驱动是医药研究核心。已发生事件全部附官方/公告来源；未来事件标注置信度（确定/惯例/待核验）。"
+   },
+   "blocks": [
+    {
+     "type": "timeline",
+     "id": "eventcal",
+     "title": "事件时间轴（近期+未来）",
+     "subtitle": "按日期排序，含影响方向与置信度",
+     "events": [
+      {
+       "date": "2025-12-07",
+       "title": "2025版医保目录+商保目录公布",
+       "desc": "新增114种，50种1类创新药",
+       "impact": "利好创新药",
+       "conf": 100,
+       "src": "中国政府网"
+      },
+      {
+       "date": "2026-01-30",
+       "title": "石药集团与阿斯利康签署185亿美元合作",
+       "desc": "首付12亿美元，研发+销售里程碑最高173亿",
+       "impact": "利好",
+       "conf": 100,
+       "src": "公司公告"
+      },
+      {
+       "date": "2026-05-20",
+       "title": "三生制药SSGJ-707授权辉瑞",
+       "desc": "首付12.5亿美元，总额60.5亿美元",
+       "impact": "利好",
+       "conf": 100,
+       "src": "公司公告"
+      },
+      {
+       "date": "2026-05-29",
+       "title": "石药收到12亿美元首付款",
+       "desc": "AZ战略合作协议首付款到账",
+       "impact": "现金兑现",
+       "conf": 100,
+       "src": "公司公告/证券时报"
+      },
+      {
+       "date": "2026-07-10",
+       "title": "石药收到2500万美元研发里程碑",
+       "desc": "BD进入兑现期",
+       "impact": "利好",
+       "conf": 100,
+       "src": "证券时报"
+      },
+      {
+       "date": "2026-09-05",
+       "title": "2026年医保谈判竞价启动",
+       "desc": "基本医保+商保创新药目录",
+       "impact": "关键",
+       "conf": 100,
+       "src": "国家医保局/央视"
+      },
+      {
+       "date": "2026-09-12",
+       "title": "2026世界肺癌大会(WCLC)",
+       "desc": "依沃西HARMONi-2头对头OS数据披露",
+       "impact": "管线重估",
+       "conf": 90,
+       "src": "行业会议公开报道"
+      },
+      {
+       "date": "2026-09-29",
+       "title": "恒瑞HRS-1596授权诺和诺德",
+       "desc": "首付3亿美元，总额最高26亿美元",
+       "impact": "利好",
+       "conf": 100,
+       "src": "公司公告/36氪"
+      },
+      {
+       "date": "2026-11-14",
+       "title": "2026版医保目录公布",
+       "desc": "2027-01-01执行，药品总数3331",
+       "impact": "政策落地",
+       "conf": 100,
+       "src": "国家医保局"
+      },
+      {
+       "date": "2026-11-26",
+       "title": "NMPA批准多款创新药上市",
+       "desc": "含氘玛巴洛沙韦片等4药",
+       "impact": "获批催化",
+       "conf": 100,
+       "src": "NMPA官网"
+      },
+      {
+       "date": "2027-01-01",
+       "title": "2026版医保目录正式执行",
+       "desc": "新增药品准入与放量起点",
+       "impact": "待观察",
+       "conf": 100,
+       "src": "国家医保局"
+      },
+      {
+       "date": "2027-01-11",
+       "title": "J.P. Morgan医疗健康大会(JPM 2027)",
+       "desc": "1月11-14日旧金山；BD密集窗口",
+       "impact": "偏多",
+       "conf": 80,
+       "src": "大会公开日程"
+      },
+      {
+       "date": "2027-03~04",
+       "title": "2026年报披露季（预计）",
+       "desc": "按上市公司法定披露期限惯例",
+       "impact": "关键",
+       "conf": 50,
+       "src": "惯例推测，待公告核验"
+      }
+     ],
+     "note": "来源见每条事件；置信度100=官方/公告已确认，80=公开日程，50=惯例推测（非事实，以后续公告为准）。"
+    },
+    {
+     "type": "viewpoint",
+     "tag": "事件驱动纪律",
+     "sub": "催化与证伪",
+     "items": [
+      {
+       "tag": "临床读出",
+       "html": "III期主要终点达到/未达到，即时更新管线状态与观点卡；以ClinicalTrials.gov与会议摘要为准。"
+      },
+      {
+       "tag": "审批结果",
+       "html": "NMPA/FDA获批或CRL当天更新审批表；本站以NMPA官方条目为准。"
+      },
+      {
+       "tag": "BD交易",
+       "html": "公告发布即解析首付款/里程碑并标注置信度；传闻不录入。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "catalyst",
+   "label": "催化与风险",
+   "hero": {
+    "eyebrow": "CATALYSTS & RISKS",
+    "title": "催化剂 <em>与风险清单</em>",
+    "lead": "多空对冲研究视角：列出催化剂、证伪条件与跟踪纪律；所有信号均可回溯至本站真实数据页。"
+   },
+   "blocks": [
+    {
+     "type": "grid2",
+     "blocks": [
+      {
+       "type": "viewpoint",
+       "tag": "上行催化",
+       "sub": "做多线索",
+       "items": [
+        {
+         "tag": "出海BD",
+         "html": "大额首付款兑现（石药12亿美元已到账、三生12.5亿美元），验证全球价值。"
+        },
+        {
+         "tag": "临床",
+         "html": "差异化管线头对头数据阳性：依沃西HARMONi-2 OS 30.8个月 vs K药22.6个月（WCLC 2026披露）。"
+        },
+        {
+         "tag": "医保",
+         "html": "2026版目录2027-01-01执行，创新药准入节奏稳定，以价换量。"
+        },
+        {
+         "tag": "审批",
+         "html": "NMPA 2026-11密集批准创新药，审评加速利好管线兑现。"
+        }
+       ]
+      },
+      {
+       "type": "viewpoint",
+       "tag": "下行风险",
+       "sub": "证伪条件",
+       "items": [
+        {
+         "tag": "临床失败",
+         "html": "关键III期读出失败，管线估值大幅下修；临床登记数≠成功概率。"
+        },
+        {
+         "tag": "BD落空",
+         "html": "里程碑未达成或合作终止，出海逻辑证伪；总额为潜在上限，需折现。"
+        },
+        {
+         "tag": "集采",
+         "html": "第十一批集采扩围，仿制药/器械价格承压；规则虽温和但压力仍在。"
+        },
+        {
+         "tag": "估值",
+         "html": "高估值标的对单一事件极敏感；智飞生物2026Q3亏损、康方近一年-28%，需警惕双杀。"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "comparator",
+     "id": "cmp",
+     "title": "管线/标的并排比较器",
+     "subtitle": "选择两家公司，对比真实财务与行情指标",
+     "note": "数据来自「核心公司」「估值」页；下拉框切换，无模拟数值。"
+    },
+    {
+     "type": "prose",
+     "title": "研究结论与跟踪纪律",
+     "html": "<p><b>板块判断：</b>医药板块处于“创新出海+政策出清”的再定价阶段。真实数据支持三条主线：①创新药出海（2025年License-out超1300亿美元、2026H1约1100亿美元）；②CXO复苏（药明康德2026Q3营收+38.6%、药明生物近一年+42.1%）；③器械国产替代（迈瑞/联影）。仿制药与疫苗承压（智飞生物2026Q3营收-14.5%、亏损）。</p><p><b>证伪条件：</b>若出现①关键临床失败、②BD里程碑落空、③集采降价超预期、④医保谈判大幅压价，应下调对应论点；创新药以组合化管线分散单一事件风险。</p><p><b>数据纪律：</b>本页所有数值均标注来源与数据日期；付费数据（Wind/魔方/米内/PDB）已用免费源替代，未核验的预期值一律留空而非编造。</p><p style=\"color:#6b7580;font-size:11px\">数据仅供研究方法演示，不构成投资建议。</p>"
+    }
+   ]
+  }
+ ]
 };
