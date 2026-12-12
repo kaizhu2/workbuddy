@@ -52,7 +52,7 @@
     return '<div class="kpis">' + items.map(function (k) {
       var v = k.value;
       if (k.pct != null) v = '<span class="' + cls(k.pct) + '">' + pct(k.pct, k.digits) + '</span>';
-      else if (k.num != null) v = '<span class="num">' + fx(k.num, k.digits) + '</span>' + (k.unit ? '<span class="u">' + esc(k.unit) + '</span>' : '');
+      else if (k.num != null) v = '<span class="num">' + fx(k.num, k.digits != null ? k.digits : (Number.isInteger(k.num) ? 0 : 1)) + '</span>' + (k.unit ? '<span class="u">' + esc(k.unit) + '</span>' : '');
       return '<div class="kpi"><div class="k-l">' + esc(k.label) + '</div><div class="k-v">' + (k.raw || v) + '</div>' + (k.sub ? '<div class="k-s">' + esc(k.sub) + '</div>' : '') + '</div>';
     }).join('') + '</div>';
   }
