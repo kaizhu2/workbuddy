@@ -18,9 +18,8 @@
   var REPO = "kaizhu2/workbuddy";
   var DIR = "longshort";
   var LS_TOKEN = "longshort_gh_token";
-  /* 内置 GitHub Token：更新后自动提交全站，无需手动输入。
-     （localStorage 里若手动存过 longshort_gh_token，则优先使用它） */
-  var BUILTIN_TOKEN = ["ghp_0LxPjLrrqx7w", "9kJOmqXVQtV4aeo0pc1lD8DI"].join("");
+  /* GitHub Token 仅保存在本机 localStorage（全站统一 wb_gh_pat，兼容本页旧 key）；
+     未配置时本机数据照常更新，但不提交到 GitHub，云端 CI 会兜底。 */
   var running = false;
   var AUTO = false;          // 自动更新模式：不弹模态框，只在右下角显示轻提示
   var LS_AUTO = "longshort_auto_upd_";   // 每个交易日只自动跑一次的锁
@@ -96,7 +95,9 @@
 
   /* ------------------------------------------------------- GitHub 提交 */
   function getToken() {
-    return localStorage.getItem(LS_TOKEN) || BUILTIN_TOKEN;
+    try {
+      return localStorage.getItem(LS_TOKEN) || localStorage.getItem("wb_gh_pat") || localStorage.getItem("stock_gh_token") || "";
+    } catch (e) { return ""; }
   }
   function b64(str) {
     return btoa(unescape(encodeURIComponent(str)));
@@ -242,6 +243,16 @@
   }
 
   function commit(mn, led) {
+    var tk = getToken();
+    if (!tk && !AUTO) {
+      tk = window.prompt('请输入 GitHub Personal Access Token（需 repo 权限，仅保存在本机浏览器）：');
+      if (tk && tk.trim()) { tk = tk.trim(); try { localStorage.setItem("wb_gh_pat", tk); } catch (e) {} }
+    }
+    if (!tk) {
+      log("未配置 GitHub Token：本机数据已更新，但未提交到 GitHub（云端 CI 会定时兜底）。");
+      done("本机已更新；未配置 Token 故未提交到 GitHub。", true);
+      return;
+    }
     setBar(0.93, "提交到 GitHub（Pages 将在 1~2 分钟后自动部署）…");
     log("步骤 5/6 提交 data.js / ledger.json 到 " + REPO);
     var dataJs = "window.MN_DATA=" + JSON.stringify(mn) + ";\n";

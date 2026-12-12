@@ -4,8 +4,12 @@
  */
 (function () {
   var OWNER = 'kaizhu2', REPO = 'workbuddy', WF = 'auto-data-update.yml', BRANCH = 'main';
-  /* 仓库只读的细粒度 token 更安全；当前用用户提供的 PAT（拆开写，仅为避免被简单脚本直接匹配） */
-  var TOK = ['ghp_0LxPjLrrqx7w9', 'kJOmqXVQtV4aeo0pc1lD8DI'].join('');
+  /* GitHub Token 仅保存在本机 localStorage；未配置时不提交，云端 Actions 会定时兜底 */
+  var PAT_KEY = 'wb_gh_pat';
+  function getPat() {
+    try { return localStorage.getItem(PAT_KEY) || localStorage.getItem('longshort_gh_token') || localStorage.getItem('stock_gh_token') || ''; }
+    catch (e) { return ''; }
+  }
   var API = 'https://api.github.com/repos/' + OWNER + '/' + REPO;
   var LS = 'autoUpdRun';
 
@@ -41,9 +45,11 @@
   }
 
   function api(path, opt) {
+    var tk = getPat();
+    if (!tk) { var e = new Error('未配置 GitHub Token'); e.status = 401; return Promise.reject(e); }
     opt = opt || {};
     opt.headers = Object.assign({
-      'Authorization': 'Bearer ' + TOK,
+      'Authorization': 'Bearer ' + getPat(),
       'Accept': 'application/vnd.github+json'
     }, opt.headers || {});
     return fetch(API + path, opt).then(function (r) {
@@ -123,6 +129,11 @@
 
   function trigger() {
     if (busy) return;
+    if (!getPat()) {
+      var v = window.prompt('请输入 GitHub Personal Access Token（需 Actions: write 权限，仅保存在本机浏览器）：');
+      if (v && v.trim()) { try { localStorage.setItem(PAT_KEY, v.trim()); } catch (e) {} }
+      else { say('<div class="hd2">需要 Token</div>请配置 GitHub Token 后再更新。', 'err'); setTimeout(hide, 6000); return; }
+    }
     var last = +(localStorage.getItem('autoUpdAt') || 0);
     if (Date.now() - last < 90000) {
       say('<div class="hd2">刚刚已提交</div>一次更新正在进行，请等它跑完再点。', 'err');
@@ -161,6 +172,7 @@
       setBusy(false);
       localStorage.removeItem('autoUpdAt');
       if (e.status === 401 || e.status === 403) {
+        try { localStorage.removeItem(PAT_KEY); } catch (e2) {}
         say('<div class="hd2">无权限</div>token 失效或没有 workflow 权限（需要 Actions: write）。', 'err');
       } else if (e.status === 404) {
         say('<div class="hd2">找不到工作流</div>确认 ' + WF + ' 已合并到 ' + BRANCH + ' 分支。', 'err');
