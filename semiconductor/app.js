@@ -71,25 +71,29 @@
       return '<th class="' + (c.align === 'left' ? 'tl' : 'tr') + (sortable && c.key ? ' sortable' : '') + '" data-key="' + esc(c.key || '') + '" data-i="' + i + '">' + esc(c.label) + (c.unit ? '<span class="th-u">' + esc(c.unit) + '</span>' : '') + '</th>';
     }).join('') + '</tr></thead>';
   }
-  function tbodyHTML(cols, rows) {
+  function tbodyHTML(cols, rows, b) {
     var h = '<tbody>';
+    var rtypes = (b && b.rowTypes) || {}, rkey = (b && b.rowKey) || 'co';
     rows.forEach(function (r) {
-      h += '<tr>' + cols.map(function (c) {
+      var rt = rtypes[String(r[rkey] == null ? '' : r[rkey])] || '';
+      h += '<tr' + (rt ? ' class="tr-' + rt + '"' : '') + '>' + cols.map(function (c) {
         var v = r[c.key], cell = '';
-        if (c.type === 'bar') {
+        // 行级格式覆盖：rowTypes 标记为 pct 的行（如「合计同比增速%」）按百分比渲染
+        var ct = (rt === 'pct' && typeof v === 'number' && !c.type) ? 'pct' : c.type;
+        if (ct === 'bar') {
           var w = Math.max(0, Math.min(100, Math.abs(v) / (c.max || 100) * 100));
           cell = '<span class="barwrap"><i class="fbar ' + (c.color || '') + '" style="width:' + w + '%"></i><em>' + fx(v, c.digits) + (c.unit ? esc(c.unit) : '') + '</em></span>';
-        } else if (c.type === 'pct') {
+        } else if (ct === 'pct') {
           cell = '<span class="' + cls(v) + '">' + pct(v, c.digits) + '</span>';
-        } else if (c.type === 'heat') {
+        } else if (ct === 'heat') {
           if (v == null || isNaN(v)) cell = '<span class="heatcell heat-na">—</span>';
           else {
             var hc = v > 0 ? 'heat-up' : (v < 0 ? 'heat-down' : 'heat-flat');
             cell = '<span class="heatcell ' + hc + '">' + (v > 0 ? '+' : '') + fx(v, c.digits) + '%</span>';
           }
-        } else if (c.type === 'tag') {
+        } else if (ct === 'tag') {
           cell = '<span class="pill ' + (r[c.tone] || '') + '">' + esc(v) + '</span>';
-        } else if (c.type === 'rank') {
+        } else if (ct === 'rank') {
           cell = '<span class="rank">' + esc(v) + '</span>';
         } else {
           cell = (v == null ? '—' : (typeof v === 'number' ? fx(v, c.digits) : esc(v))) + (c.unit && typeof v === 'number' ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
@@ -110,7 +114,7 @@
     var sortable = b.sortable !== false;
     return '<div class="card tablecard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '数据表') + '</div>' + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
       + (b.csv !== false ? '<button class="csvbtn btn-mini" type="button">导出 CSV</button>' : '') + '</div>'
-      + '<div class="t-scroll"><table class="dtable">' + theadHTML(cols, sortable) + tbodyHTML(cols, rows) + '</table></div>'
+      + '<div class="t-scroll"><table class="dtable">' + theadHTML(cols, sortable) + tbodyHTML(cols, rows, b) + '</table></div>'
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
 
@@ -127,7 +131,7 @@
     years.forEach(function (y, i) {
       var cols = y.columns || [], rows = y.rows || [];
       h += '<div class="yt-pane' + (i === 0 ? ' on' : '') + '" data-y="' + esc(y.key) + '">'
-        + '<div class="t-scroll"><table class="dtable">' + theadHTML(cols, true) + tbodyHTML(cols, rows) + '</table></div>'
+        + '<div class="t-scroll"><table class="dtable">' + theadHTML(cols, true) + tbodyHTML(cols, rows, y) + '</table></div>'
         + (y.note ? '<div class="tc-note">' + y.note + '</div>' : '') + '</div>';
     });
     if (b.note) h += '<div class="tc-note yt-note">' + b.note + '</div>';
@@ -205,7 +209,7 @@
       if (note) note.innerHTML = v.note || reg.cfg.note || '';
       if (tbl) {
         if (v.table && v.table.columns && v.table.rows) {
-          tbl.innerHTML = '<table class="dtable">' + theadHTML(v.table.columns, false) + tbodyHTML(v.table.columns, v.table.rows) + '</table>';
+          tbl.innerHTML = '<table class="dtable">' + theadHTML(v.table.columns, false) + tbodyHTML(v.table.columns, v.table.rows, v.table) + '</table>';
           tbl.style.display = '';
         } else { tbl.innerHTML = ''; tbl.style.display = 'none'; }
       }
@@ -257,12 +261,14 @@
       return o;
     });
     var yAxes = cfg.yAxes || [{ type: 'value', name: cfg.yName || '', axisLabel: { formatter: cfg.yFmt || null } }];
-    yAxes = yAxes.map(function (y) { return Object.assign({ type: 'value', splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 10, formatter: y.formatter || cfg.yFmt || null }, axisLine: { show: false }, axisTick: { show: false }, name: y.name || '' }, y); });
+    // 右轴单位已写在对应系列名里（如「同比增速%」「预测PE×」），再画轴名会与图例在右上角重叠，故右轴不显示轴名
+    yAxes = yAxes.map(function (y, i) { return Object.assign({ type: 'value', splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 10, formatter: y.formatter || cfg.yFmt || null }, axisLine: { show: false }, axisTick: { show: false }, name: i > 0 ? '' : (y.name || ''), nameTextStyle: { color: '#9aa3ad', fontSize: 10, padding: [0, 0, 4, 0] } }, y, i > 0 ? { name: '' } : {}); });
+    var legendRight = 0;
     return {
       animationDuration: 600,
       grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || 52, top: cfg.gridTop || 34, bottom: 44 },
       tooltip: C.tipAxis(cfg.tipFmt),
-      legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) },
+      legend: { top: 0, right: legendRight, itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) },
       xAxis: Object.assign({ type: 'category', boundaryGap: cfg.boundaryGap != null ? cfg.boundaryGap : false, data: cfg.x }, { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#6b7580', fontSize: 10 }, splitLine: { show: false } }),
       yAxis: yAxes,
       series: series

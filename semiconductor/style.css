@@ -594,6 +594,12 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .dtable td{padding:7px 9px;border-bottom:1px solid var(--line2);white-space:nowrap}
 .dtable tbody tr:hover{background:#fafbfc}
 .dtable tbody tr:last-child td{border-bottom:none}
+/* 行级强调：合计行 / 合计同比行 */
+.dtable tbody tr.tr-em td{font-weight:700;background:#f7f9fb;border-top:1px solid #e2e8ee;color:var(--ink)}
+.dtable tbody tr.tr-em:hover td{background:#f2f6fa}
+.dtable tbody tr.tr-pct td{font-weight:700;background:#fdf7f6;color:var(--ink)}
+.dtable tbody tr.tr-pct:hover td{background:#fbefed}
+.dtable tbody tr.tr-pct td.tl{font-weight:600;color:var(--ink2)}
 .cell-u{color:#9aa3ad;font-size:10px;margin-left:2px}
 .tc-note{font-size:11px;color:var(--ink3);line-height:1.6;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
 .tc-note b{color:var(--ink2)}

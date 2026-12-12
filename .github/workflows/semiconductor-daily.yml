@@ -1,11 +1,15 @@
 name: semiconductor-daily
 
-# 半导体现货价日度抓取：TrendForce(DRAM/NAND spot) + DRAMeXchange
-# 每交易日北京时间 18:30 (UTC 10:30) 抓取，追加到 data/daily_prices.json
+# 半导体研究终端 · 每日全量数据更新
+# 每天北京时间 03:36（UTC 19:36）抓取全部数据并推送：
+#   1) TrendForce / DRAMeXchange 现货价（DRAM / NAND / eMMC / SSD 等全品类）→ data/daily_prices.json
+#   2) 50 家核心公司行情快照（A 股 / 港股 / 美股）→ 回写 data/sector_data.js
+# 说明：GitHub Actions 的 cron 使用 UTC。03:36 北京时间 = 19:36 UTC（前一日）。
+#       美股此时为美东盘中（夏令时 15:36 ET / 冬令时 14:36 ET），故美股取盘中最新成交价；
+#       若还需美股官方收盘价，可再加一条 cron: "10 21 * * *"（北京 05:10，美东收盘后）。
 on:
   schedule:
-    - cron: "30 10 * * 1-5"   # UTC 10:30 = 北京 18:30，工作日
-    - cron: "30 6 * * 1-5"    # UTC 06:30 = 北京 14:30 补漏
+    - cron: "36 19 * * *"    # UTC 19:36 = 北京 03:36
   workflow_dispatch: {}
 
 permissions:
@@ -18,7 +22,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,17 +35,18 @@ jobs:
       - name: Install deps
         run: pip install requests beautifulsoup4
 
-      - name: Fetch spot prices
-        run: python3 semiconductor/scripts/fetch_daily_prices.py
+      - name: Run all scrapers
+        run: python3 semiconductor/scripts/run_all.py
 
       - name: Commit & push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add semiconductor/data/daily_prices.json
+          git add semiconductor/data/daily_prices.json semiconductor/data/sector_data.js
           if git diff --cached --quiet; then
-            echo "No price change, skip commit."
+            echo "No data change, skip commit."
           else
-            git commit -m "chore(semi): daily spot price snapshot $(date -u +%F)"
+            git diff --cached --stat
+            git commit -m "chore(semi): daily data refresh $(TZ=Asia/Shanghai date +%F) (spot prices + quotes)"
             git push
           fi
