@@ -154,6 +154,136 @@
   /* ---------- 文本块 ---------- */
   function proseHTML(b) { return '<div class="card prose"><div class="tc-title">' + esc(b.title || '') + '</div>' + (b.html || '') + '</div>'; }
 
+  /* ---------- V2 组件：可筛选表 / 卡片网格 / BD里程碑 / 新闻 ---------- */
+  function cellHTML(c, r) {
+    var v = r[c.key], cell = '';
+    if (c.type === 'bar') {
+      var w = Math.max(0, Math.min(100, Math.abs(v) / (c.max || 100) * 100));
+      cell = '<span class="barwrap"><i class="fbar ' + (c.color || '') + '" style="width:' + w + '%"></i><em>' + fx(v, c.digits) + (c.unit ? esc(c.unit) : '') + '</em></span>';
+    } else if (c.type === 'pct') {
+      cell = v == null ? '—' : '<span class="' + cls(v) + '">' + pct(v, c.digits) + '</span>';
+    } else if (c.type === 'tag') {
+      cell = '<span class="pill ' + (r[c.tone] || '') + '">' + esc(v) + '</span>';
+    } else if (c.type === 'rank') {
+      cell = '<span class="rank">' + esc(v) + '</span>';
+    } else {
+      cell = (v == null ? '—' : (typeof v === 'number' ? fx(v, c.digits) : esc(v))) + (c.unit && typeof v === 'number' ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
+    }
+    var dv = (typeof v === 'number') ? ' data-v="' + v + '"' : '';
+    return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + '"' + dv + '>' + cell + '</td>';
+  }
+
+  function searchtableHTML(b) {
+    var cols = b.columns || [], rows = b.rows || [];
+    var filt = (b.filterOpts || []).map(function (o) {
+      return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>';
+    }).join('');
+    var h = '<div class="card tablecard v2table" data-id="' + esc(b.id || '') + '"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '数据表') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="st-ctrl"><input class="st-search" type="search" placeholder="搜索公司/代码/子板块…" />'
+      + (b.filterKey ? '<select class="st-filter">' + filt + '</select>' : '')
+      + '<span class="st-count"></span></div>'
+      + '<div class="t-scroll"><table class="dtable"><thead><tr>' + cols.map(function (c, i) {
+        return '<th class="' + (c.align === 'left' ? 'tl' : 'tr') + ' sortable" data-key="' + esc(c.key || '') + '" data-i="' + i + '">' + esc(c.label) + (c.unit ? '<span class="th-u">' + esc(c.unit) + '</span>' : '') + '</th>';
+      }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r) {
+      h += '<tr data-filter="' + esc(r[b.filterKey] || '') + '" data-search="' + esc((b.searchKeys || []).map(function (k) { return r[k] || ''; }).join('|').toLowerCase()) + '">'
+        + cols.map(function (c) { return cellHTML(c, r); }).join('') + '</tr>';
+    });
+    h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  function cardgridHTML(b) {
+    var cards = b.cards || [];
+    var h = '<div class="card cg-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div><div class="cg-list">';
+    cards.forEach(function (c) {
+      h += '<details class="cg-item"><summary class="cg-sum"><span class="cg-name">' + esc(c.title) + '</span>'
+        + '<span class="cg-sub">' + esc(c.subtitle || '') + '</span><span class="cg-tone">' + esc(c.tone || '') + '</span><span class="cg-arrow">▾</span></summary>'
+        + '<div class="cg-body">' + (c.fields || []).map(function (f) {
+          return '<div class="cg-field"><span class="cg-k">' + esc(f.k) + '</span><span class="cg-v">' + esc(f.v) + '</span></div>';
+        }).join('') + '</div></details>';
+    });
+    h += '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  function milestoneHTML(b) {
+    var deals = b.deals || [];
+    var h = '<div class="card ms-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div><div class="ms-list">';
+    deals.forEach(function (d) {
+      h += '<details class="ms-deal"><summary class="ms-sum"><span class="ms-co">' + esc(d.co) + '</span>'
+        + '<span class="ms-partner">→ ' + esc(d.partner) + '</span>'
+        + '<span class="ms-amt">首付 ' + (d.upfront != null ? '$' + d.upfront + '亿' : '未披露') + ' · 总额 ' + (d.total != null ? '$' + d.total + '亿' : '—') + '</span><span class="cg-arrow">▾</span></summary>'
+        + '<div class="ms-meta">' + esc(d.date) + ' ｜ ' + esc(d.asset) + ' ｜ ' + esc(d.modality) + ' ｜ 权益：' + esc(d.region || '—') + ' ｜ 提成：' + esc(d.royalty || '—') + '</div>'
+        + '<div class="ms-nodes">' + (d.milestones || []).map(function (m, i) {
+          var cc = m.conf >= 100 ? 'c100' : (m.conf >= 80 ? 'c80' : 'c50');
+          var statusHot = /已到账|已启动|阳性|已获批|已公告/.test(m.status || '');
+          return '<div class="ms-node"><div class="ms-dot ' + cc + '">' + (i + 1) + '</div><div class="ms-nbody">'
+            + '<div class="ms-ntitle">' + esc(m.node) + (m.amount != null ? ' <b class="ms-doll">$' + fx(m.amount, 1) + '亿</b>' : '') + '</div>'
+            + '<div class="ms-ntrigger">触发：' + esc(m.trigger || '—') + '</div>'
+            + '<div class="ms-nstatus ' + (statusHot ? 'hot' : '') + '">' + esc(m.status || '待达成') + '</div>'
+            + '</div></div>';
+        }).join('') + '</div>'
+        + '<div class="ms-src">来源：' + esc(d.src || '') + '</div></div></details>';
+    });
+    h += '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  function newscardHTML(b) {
+    var items = b.items || [];
+    var h = '<div class="card news-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div><div class="news-list">';
+    items.slice().sort(function (a, z) { return String(z.date).localeCompare(String(a.date)); }).forEach(function (n) {
+      h += '<div class="news-item"><div class="news-top"><span class="news-tag">' + esc(n.tag) + '</span><span class="news-date">' + esc(n.date) + '</span></div>'
+        + '<div class="news-title">' + esc(n.title) + '</div>'
+        + '<div class="news-sum">' + esc(n.summary) + '</div>'
+        + '<div class="news-impact">影响：' + esc(n.impact) + ' <span class="news-src">｜来源：' + esc(n.src) + '</span></div></div>';
+    });
+    h += '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  function bindSearchTable() {
+    document.querySelectorAll('.v2table').forEach(function (card) {
+      var input = card.querySelector('.st-search'), sel = card.querySelector('.st-filter'),
+          cnt = card.querySelector('.st-count'), tbody = card.querySelector('tbody');
+      if (!tbody) return;
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+      function apply() {
+        var q = (input ? input.value : '').trim().toLowerCase();
+        var f = sel ? sel.value : '';
+        var n = 0;
+        rows.forEach(function (r) {
+          var okF = !f || r.dataset.filter === f;
+          var okQ = !q || (r.dataset.search || '').indexOf(q) >= 0 || r.innerText.toLowerCase().indexOf(q) >= 0;
+          var show = okF && okQ; r.style.display = show ? '' : 'none'; if (show) n++;
+        });
+        if (cnt) cnt.textContent = '显示 ' + n + ' / ' + rows.length + ' 家';
+      }
+      if (input) input.addEventListener('input', apply);
+      if (sel) sel.addEventListener('change', apply);
+      var btn = card.querySelector('.csvbtn');
+      if (btn && window.EC && EC.downloadCSV) {
+        btn.onclick = function (e) {
+          e.stopPropagation();
+          var cols = Array.prototype.slice.call(card.querySelectorAll('thead th')).map(function (t) { return t.textContent.replace(/\s+/g, ' ').trim(); });
+          var data = [cols];
+          rows.forEach(function (r) {
+            if (r.style.display === 'none') return;
+            data.push(Array.prototype.slice.call(r.children).map(function (c) { return c.innerText.trim(); }));
+          });
+          EC.downloadCSV((card.dataset.id || 'table') + '.csv', data);
+        };
+      }
+      apply();
+    });
+  }
+
   /* ---------- 医药专属：事件时间轴 / 合作方网络 / 比较器 ---------- */
   function truthHTML() {
     if (!D.meta.truthNote) return '';
@@ -281,6 +411,10 @@
         case 'timeline': return timelineHTML(b);
         case 'network': return networkHTML(b);
         case 'comparator': return comparatorHTML(b);
+        case 'searchtable': return searchtableHTML(b);
+        case 'cardgrid': return cardgridHTML(b);
+        case 'milestone': return milestoneHTML(b);
+        case 'newscard': return newscardHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
         }).join('') + '</div>';
@@ -298,6 +432,7 @@
     initCharts();
     initNetworks();
     bindComparator();
+    bindSearchTable();
     bindSort();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
