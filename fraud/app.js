@@ -399,8 +399,9 @@ function modelScore(m,market){
 }
 
 /* ---------- 同业 ---------- */
-let PEERS=null;
+let PEERS=null, SECTORMAP=null;
 async function loadPeers(){ if(PEERS)return PEERS; PEERS=await(await fetch("peers.json")).json(); return PEERS; }
+async function loadSectorMap(){ if(SECTORMAP)return SECTORMAP; try{SECTORMAP=await(await fetch("stock_sector.json")).json();}catch(e){SECTORMAP={};} return SECTORMAP; }
 function pickPeers(market,code,industry,mcap){
   const list=(PEERS[market]||[]).filter(x=>x.code!==code&&(!industry||x.industry===industry));
   if(!list.length)return[];

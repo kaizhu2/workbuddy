@@ -82,6 +82,7 @@ async function analyze(raw) {
   setStatus(`正在抓取 ${p.code} 的年报与定期报告…`);
   try {
     if (!PEERS) await loadPeers();
+    if (!SECTORMAP) await loadSectorMap();
     const both = await loadBoth(p.market, p.code);
     const secCode = p.market==="US"?p.code+".O":p.market==="HK"?p.code+".HK":null;
     const prof = await getProfile(p.market, p.code, secCode);
@@ -104,6 +105,113 @@ async function analyze(raw) {
     console.error(e);
     setStatus("抓取失败："+(e.message||e)+"。可能是代码不存在、接口限流或网络问题，稍后重试。", true);
   } finally { $("#go").disabled = false; }
+}
+
+/* ============ 排雷摘要 / 可信度 / 数据健康度 / 拐点预警 ============ */
+// P0-2：分市场信号可信度（来自 walk-forward 回测；造假路径分在三市场最稳）
+const MARKET_CRED = {
+  A:  { m:"较强", mtxt:"M-score 在 A 股样本上区分度较好，年度序列与越线年份可重点看", auc:"0.79" },
+  HK: { m:"偏弱", mtxt:"港股 M-score 区分度偏弱，报表整体较干净、越线样本少，应以造假路径分与趋势拐点为主", auc:"0.86" },
+  US: { m:"很弱", mtxt:"美股 M-score 几乎无区分度，季度口径错位、字段覆盖有限，请勿据此下结论；以造假路径分与 F-score 为主", auc:"0.84" }
+};
+function credibilityBar(p) {
+  const c = MARKET_CRED[p.market] || MARKET_CRED.A;
+  return `<div class="cred-bar">
+    <span class="cred-lb">信号可信度</span>
+    <span class="cred-tag">M-score <b>${c.m}</b></span>
+    <span class="cred-tag best">造假路径分 <b>三市场最稳</b></span>
+    <span class="cred-auc">回测 AUC ${c.auc}（模型，非 M-score）</span>
+  </div>
+  <p class="cred-note">${c.mtxt}。M-score 是概率代理信号，<b>不是造假认定</b>。</p>`;
+}
+
+// P0-3：数据健康度
+function dataHealth(p, prof, t, series, quarter, semi) {
+  const items=[];
+  const nQ=quarter.length, nA=series.length;
+  const qFull = nQ>=8?"充足":nQ>=4?"一般":"偏少";
+  const qCls  = nQ>=8?"ok":nQ>=4?"warn":"risk";
+  items.push(`财报期：年报 ${nA} 期 · ${semi?"半年报":"季报"} ${nQ} 期（<b class="${qCls}">${qFull}</b>）`);
+  items.push(`最新口径：年报 <b>${t.label}</b> · ${semi?"中报":"最新季"} <b>${quarter.length?quarter[quarter.length-1].label:"—"}</b>`);
+  const op = t.raw && t.raw.opinion;
+  if (op) items.push(`审计意见：<b class="${t.nonstd===1?"risk":"ok"}">${esc(op)}</b>${t.nonstd===1?"（非标，红旗已计入）":""}`);
+  else items.push(`审计意见：<span class="mut">接口未提供（治理项无法覆盖）</span>`);
+  const missing=[];
+  if(t.ar_days==null)missing.push("应收"); if(t.inv_days==null)missing.push("存货");
+  if(t.gm==null)missing.push("毛利率"); if(t.cfo_ta==null)missing.push("现金流");
+  if(missing.length)items.push(`关键字段缺口：<b class="warn">${missing.join("、")}</b>（对应指标已按中性处理）`);
+  else items.push(`关键字段：<b class="ok">完整</b>`);
+  return `<div class="health-box">
+    <div class="hb-ttl">数据健康度 <span>信号建立在什么数据上</span></div>
+    <ul>${items.map(x=>`<li>${x}</li>`).join("")}</ul>
+  </div>`;
+}
+
+// P1-2：异常拐点预警（M 单期跳升、M 与 F 背离、连续越线、同业反向）
+function buildAlerts(t, series, quarter, fs, medM, peers) {
+  const A=[];
+  const lastM=t.m.total;
+  // 年度单期跳升
+  if(series.length>=2){
+    const prev=series[series.length-2].m.total;
+    if(lastM!=null&&prev!=null){
+      const d=lastM-prev;
+      if(d>0.5)A.push(["risk",`年度 M-score 单期跳升 <b>+${d.toFixed(2)}</b>（${series[series.length-2].year}→${t.year}），越过 −1.78 的突然恶化值得回看当年收入确认与应收。`]);
+    }
+  }
+  // 最近一期季度/半年报跳升
+  if(quarter.length>=2){
+    const lq=quarter[quarter.length-1].m.total, pq=quarter[quarter.length-2].m.total;
+    if(lq!=null&&pq!=null&&lq-pq>0.6)A.push(["warn",`最近一期 M-score 较上期跳升 <b>+${(lq-pq).toFixed(2)}</b>（${quarter[quarter.length-1].label}），短期拐点向上。`]);
+  }
+  // M 与 F 背离
+  if(lastM!=null&&lastM>-1.78&&t.f.total>=7)
+    A.push(["warn",`<b>M 越线但 F-score ${t.f.total}/9</b>：概率信号与基本面信号背离。基本面强劲时 M 偏高常由高增长（SGI）推动，先看增长是否真实而非直接判异常。`]);
+  if(lastM!=null&&lastM<=-1.78&&t.f.total<=3)
+    A.push(["warn",`<b>M 未越线但 F-score 仅 ${t.f.total}/9</b>：基本面在走弱，M-score 尚未反映，属于"变差但未越线"的早期状态。`]);
+  // 连续越线
+  let streak=0; for(let i=series.length-1;i>=0;i--){ if(series[i].m.total>-1.78)streak++; else break; }
+  if(streak>=2)A.push([streak>=3?"risk":"warn",`连续 <b>${streak} 年</b> M-score 越过阈值，不是单期波动。`]);
+  // 越线期数过半
+  const cross=series.filter(s=>s.m.total>-1.78).length;
+  if(cross>=Math.ceil(series.length/2)&&streak<2)
+    A.push(["warn",`${series.length} 期中 <b>${cross} 期</b>越线，多数年份处于阈值上方。`]);
+  // 造假路径高
+  if(fs.score>=30)A.push(["risk",`造假路径综合分 <b>${fs.score}/100</b>，多类红旗同时触发，建议逐项核对。`]);
+  return A.slice(0,4);
+}
+
+// P1-3 + P0-1：排雷摘要卡（把已算好的 pct 同业分位、造假路径、关键发现放一屏）
+function digestCard(p, prof, t, fs, composite, level, levelCls, fnd, alerts, pct, peers, segUrl) {
+  const top3=fnd.slice(0,3).map(x=>`<li class="${x[0]}">${x[1]}</li>`).join("");
+  const alertHtml=alerts.length
+    ? `<div class="dg-alerts"><div class="dg-sub">异常拐点预警</div>${alerts.map(x=>`<div class="dg-alert ${x[0]}">${x[1]}</div>`).join("")}</div>` : "";
+  const pctTxt=pct==null?"—":`M 高于 <b>${pct}%</b> 同业`;
+  return `<div class="digest">
+    <div class="dg-top">
+      <div class="dg-mm">
+        <div class="dg-eyebrow">排雷摘要 · 一屏结论</div>
+        <div class="dg-name">${esc(prof.name)} <span class="mkt ${p.market}">${MKNAME[p.market]}</span></div>
+        <div class="dg-verdict ${levelCls}">报表风险 ${level}<span>综合风险分 ${composite}</span></div>
+      </div>
+      <div class="dg-fp">
+        <div class="dg-fp-n">造假路径分 <span>三市场回测最稳的信号</span></div>
+        <div class="dg-fp-v">${fs.score}<small>/100</small></div>
+        <div class="dg-fp-b"><i style="width:${fs.score}%"></i></div>
+        <div class="dg-fp-d">A ${fs.a} · B ${fs.b} · 治理 ${fs.g}</div>
+      </div>
+      <div class="dg-pct">
+        <div class="dg-fp-n">同业分位 <span>${peers.length} 家同业</span></div>
+        <div class="dg-fp-v">${pct==null?"—":pct+"<small>%</small>"}</div>
+        <div class="dg-fp-b"><i style="width:${pct||0}%"></i></div>
+        <div class="dg-fp-d">${pctTxt}（越高越可疑）</div>
+      </div>
+    </div>
+    ${alertHtml}
+    <div class="dg-find"><div class="dg-sub">关键发现 · 前 3 条</div><ul class="findings">${top3}</ul></div>
+    ${segUrl?`<div class="dg-seg">行业定位：<b>${esc(segUrl.zh)}</b> · M-score 行业内 ${segUrl.rk}/${segUrl.n} <a href="${segUrl.href}" title="跳转行业榜对应行业">查看行业榜 →</a></div>`:""}
+    <div class="dg-jump" id="dgJump"></div>
+  </div>`;
 }
 
 /* ---------- 结论 ---------- */
@@ -138,6 +246,15 @@ function render(p, prof, both, peers) {
   );
   const peerMnow = peerNow.map(x=>x.m.total).filter(v=>isFinite(v));
   const pct = peerMnow.length?Math.round(peerMnow.filter(v=>v>t.m.total).length/peerMnow.length*100):null;
+
+  /* ---- 关键发现 / 拐点预警（摘要卡需要，提前算） ---- */
+  const fnd = buildFindings(t, series, peers, medM, medF, years, fs);
+  const alerts = buildAlerts(t, series, quarter, fs, medM, peers);
+  const smKey = p.market+":"+p.code;
+  const seg = (typeof SECTORMAP!=="undefined" && SECTORMAP && SECTORMAP[smKey])
+    ? { zh:SECTORMAP[smKey].zh, en:SECTORMAP[smKey].en, rk:SECTORMAP[smKey].rk, n:SECTORMAP[smKey].n,
+        href:"sector.html#sec-"+String(SECTORMAP[smKey].en||"").replace(/\s/g,"") }
+    : null;
 
   $("#asofY").textContent = t.label;
   let html = `
@@ -175,9 +292,15 @@ function render(p, prof, both, peers) {
       <div class="s">F-score ${t.f.total}/9 · 现金转化 ${t.cfo_ni==null?"—":t.cfo_ni.toFixed(2)}</div></div>
   </div>`;
 
-  /* ---- 关键发现 ---- */
-  const fnd = buildFindings(t, series, peers, medM, medF, years, fs);
-  html += `<section>
+  // P0-1 排雷摘要卡（一屏结论）
+  html += digestCard(p, prof, t, fs, composite, level, levelCls, fnd, alerts, pct, peers, seg);
+  // P0-2 分市场可信度 + P0-3 数据健康度
+  html += `<div class="ctx-row">
+    <div class="ctx-card">${credibilityBar(p)}</div>
+    <div class="ctx-card">${dataHealth(p, prof, t, series, quarter, semi)}</div>
+  </div>`;
+
+  html += `<section id="sec-findings">
     <div class="sh"><span class="en">Findings</span><h2>关键发现</h2><div class="line"></div></div>
     <p class="sub">每条都对应一个可复核的报表事实或趋势判断，按风险优先级排序。</p>
     <ul class="findings">${fnd.map(x=>`<li class="${x[0]}">${x[1]}</li>`).join("")}</ul>
@@ -187,7 +310,7 @@ function render(p, prof, both, peers) {
   html += fraudPanel(fs, t, p);
 
   /* ---- M-score 趋势（年度） ---- */
-  html += `<section>
+  html += `<section id="sec-mannual">
     <div class="sh"><span class="en">M-score · Annual</span><h2>Beneish M-score · 最近 ${series.length} 个财年</h2><div class="line"></div></div>
     <p class="sub">数值越大越可疑，高于 <b>−1.78</b> 视为存在盈余操纵迹象。实线为 ${esc(prof.name)}，灰线为同行业可比公司，虚线为同业中位数。<b>看斜率，不要只看最新一年</b>。</p>
     <div class="panel pad">
@@ -208,7 +331,7 @@ function render(p, prof, both, peers) {
   const qLabels = quarter.map(s=>s.label);
   const peerQ = peers.map(x=>x.quarter);
   const medMQ = seriesMedian(peerQ, qLabels, "m");
-  html += `<section>
+  html += `<section id="sec-mquarter">
     <div class="sh"><span class="en">M-score · ${semi?"Semi-annual":"Quarterly"}</span><h2>Beneish M-score · 最近 ${quarter.length} ${semi?"期半年报":"个季报"}</h2><div class="line"></div></div>
     <p class="sub">${semi?"半年报":"季报"}口径：流量项用<b>年初至今累计</b>、同比对齐去年同一${semi?"半年度":"季报"}类型，TATA 按当期累计/总资产。<b>年度与${semi?"半年报":"季报"} M-score 不可直接比绝对值</b>，${semi?"半年报":"季报"}看的是拐点与方向。阈值 −1.78 仅作参考线。</p>
     <div class="panel pad">
@@ -224,7 +347,7 @@ function render(p, prof, both, peers) {
   </section>`;
 
   /* ---- F-score 趋势（年度） ---- */
-  html += `<section>
+  html += `<section id="sec-fscore">
     <div class="sh"><span class="en">F-score Trend</span><h2>Piotroski F-score · 最近 ${series.length} 个财年</h2><div class="line"></div></div>
     <p class="sub">9 项二元检验的合计，衡量基本面在变好还是变差。8–9 分强劲，0–3 分走弱。<b>它识别“变差”，不识别“造假”</b>。</p>
     <div class="panel pad">
@@ -242,7 +365,7 @@ function render(p, prof, both, peers) {
 
   /* ---- 同业对比 ---- */
   const all = [{code:p.code,name:prof.name,annual:series,self:true,mcap:prof.mcap}].concat(peers);
-  html += `<section>
+  html += `<section id="sec-peers">
     <div class="sh"><span class="en">Peers</span><h2>同业对比</h2><div class="line"></div></div>
     <p class="sub">按行业相同、市值最接近选取 5 家。变化列为首期到最新的差值，用来区分“行业一起变差”和“只有它在变差”。</p>
     <div class="panel pad">
@@ -272,7 +395,7 @@ function render(p, prof, both, peers) {
   /* ---- 模型拆解 ---- */
   if (ms) {
     const cfg=MODEL[p.market];
-    html += `<section>
+    html += `<section id="sec-model">
       <div class="sh"><span class="en">Model</span><h2>模型是怎么判的</h2><div class="line"></div></div>
       <p class="sub">逻辑回归，${MKNAME[p.market]}样本 ${cfg.n_train} 个公司-年度观测，时间外推测试 AUC ${cfg.auc_test}，共 ${cfg.features.length} 个特征（含两张表的现金转化、应收增速差、存贷结构等）。正贡献推高风险，负贡献拉低风险。</p>
       <div class="panel pad">
@@ -294,6 +417,32 @@ function render(p, prof, both, peers) {
   drawTrend("mChart", years, series, peers, medM, "m", -1.78, "annual");
   drawTrend("mqChart", qLabels, quarter, peers, medMQ, "m", -1.78, "quarter");
   drawTrend("fChart", years, series, peers, medF, "f", 7, "annual");
+  setupJumpNav(!!ms, semi);
+}
+
+/* ---- 锚点导航 + 详情折叠 ---- */
+function setupJumpNav(hasModel, semi){
+  const box=document.getElementById("dgJump"); if(!box)return;
+  const items=[["sec-findings","关键发现"],["sec-fraud","造假路径"],["sec-mannual","M 年度"],
+    ["sec-mquarter",semi?"M 半年报":"M 季报"],["sec-fscore","F-score"],["sec-peers","同业对比"],["sec-model","模型拆解"]]
+    .filter(x=>hasModel||x[0]!=="sec-model");
+  box.innerHTML=`<div class="jump-bar">${items.map((x,i)=>`<a href="#${x[0]}" data-j="${x[0]}" class="${i===0?"on":""}">${x[1]}</a>`).join("")}<button class="fold-all" id="foldAll">折叠详情</button></div>`;
+  box.querySelectorAll("a[data-j]").forEach(a=>a.addEventListener("click",()=>{
+    box.querySelectorAll("a[data-j]").forEach(x=>x.classList.remove("on")); a.classList.add("on");
+  }));
+  const fa=document.getElementById("foldAll");
+  fa.addEventListener("click",()=>{
+    const secs=document.querySelectorAll("#result section[id^=sec-]");
+    const fold=fa.textContent==="折叠详情";
+    secs.forEach(s=>s.classList.toggle("folded",fold));
+    fa.textContent=fold?"展开详情":"折叠详情";
+    if(!fold)setTimeout(()=>Object.keys(charts).forEach(k=>charts[k]&&charts[k].resize()),60);
+  });
+  // 每个 section 标题可点击折叠
+  document.querySelectorAll("#result section[id^=sec-] .sh").forEach(sh=>{
+    sh.style.cursor="pointer"; sh.title="点击折叠/展开";
+    sh.addEventListener("click",()=>sh.parentElement.classList.toggle("folded"));
+  });
 }
 
 function firstLastDelta(arr){const v=arr.filter(x=>x!=null&&isFinite(x));return v.length>=2?v[v.length-1]-v[0]:null;}
@@ -312,7 +461,7 @@ function fraudPanel(fs, t, p) {
   if (p.market!=="A") avail.push("虚构客户集中度、董监高离职、交易所问询函、股权激励踩线等治理事件无免费接口，需人工查证");
   else avail.push("受限资金、表外负债（担保/明股实债）、客户成立时间与注册地址、董监高变动、问询函等需读附注或公告人工核查");
   const bar = (v,max,color)=>`<div class="fp-bar"><i style="width:${Math.round(v/max*100)}%;background:${color}"></i></div>`;
-  return `<section>
+  return `<section id="sec-fraud">
     <div class="sh"><span class="en">Fraud Path</span><h2>造假路径与治理红旗</h2><div class="line"></div></div>
     <p class="sub">把报表异常按<b>虚增利润（路径 A）</b>、<b>虚增资产（路径 B）</b>、<b>治理红旗</b>三类归集，只计入公开接口可复核的信号；触发越多，越应回到附注与产业链验证。综合分 ${fs.score}/100。</p>
     <div class="panel pad">

@@ -215,6 +215,13 @@ async function init() {
   try {
     DATA = await loadData();
     render();
+    // 从筛查页跳转来：数据异步渲染后主动定位到目标行业
+    if (location.hash) {
+      const el = document.getElementById(location.hash.slice(1));
+      if (el) {
+        setTimeout(() => { el.scrollIntoView({ behavior: 'auto', block: 'start' }); el.classList.add('flash'); }, 80);
+      }
+    }
   } catch (e) {
     $('#secList').innerHTML = `<div class="load-err">
       数据加载失败：${esc(e.message)}。<br>请点击重试或强制刷新（Ctrl/Cmd + F5）清除缓存。

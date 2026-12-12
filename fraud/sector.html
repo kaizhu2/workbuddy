@@ -33,6 +33,8 @@
 
 .sec-card{margin:14px 0 18px;background:var(--panel);border:1px solid var(--line);border-radius:14px;
   box-shadow:var(--shadow);overflow:hidden;scroll-margin-top:118px}
+.sec-card.flash{animation:secFlash 1.8s ease-out}
+@keyframes secFlash{0%,40%{border-color:var(--gold);box-shadow:0 0 0 3px rgba(169,129,47,.18)}100%{border-color:var(--line);box-shadow:var(--shadow)}}
 .sec-head{display:flex;align-items:center;justify-content:space-between;padding:14px 20px 12px;
   background:#fbfcfd;border-bottom:1px solid var(--line2);gap:12px;flex-wrap:wrap}
 .sec-head h2{margin:2px 0 0;font-size:17px;color:var(--ink);letter-spacing:-.2px}
@@ -134,7 +136,7 @@
   </footer>
 </div>
 
-<script src="sector.js?v=8"></script>
+<script src="sector.js?v=9"></script>
 <script src="../header.js"></script>
 <script src="../nav-edit.js"></script>
 <script>
