@@ -942,3 +942,16 @@ footer b{color:var(--ink2)}
 .rt-panel>.card{border:none!important;box-shadow:none!important;border-radius:0!important;margin:0!important}
 .rt-panel{display:none}
 .rt-panel.on{display:block}
+
+/* ===== V10: BD 页顶部紧凑指标卡片 ===== */
+.bd-top{padding:20px 0 4px}
+.kpis.kpis-sm{grid-template-columns:repeat(3,1fr);gap:10px;margin:0}
+.kpis.kpis-sm .kpi{padding:10px 14px;border-radius:10px}
+.kpis.kpis-sm .k-l{font-size:10.5px}
+.kpis.kpis-sm .k-v{font-size:19px}
+.kpis.kpis-sm .k-s{font-size:9.5px}
+@media(max-width:860px){.kpis.kpis-sm{grid-template-columns:1fr}}
+.bd-top .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 14px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.bd-top .kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--up)}
+/* V10: 长文本列自动换行，避免表格横向溢出 */
+.dtable td.wrap{white-space:normal;word-break:break-word;min-width:200px;max-width:340px;line-height:1.5}
