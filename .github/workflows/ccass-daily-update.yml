@@ -51,7 +51,16 @@ jobs:
             echo "无增量，跳过提交"
           else
             git commit -m "data(ccass): 异动看板每日更新 $(date -u +%F)"
-            git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
-            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+            # 本仓库多个 workflow 会并发推送 main；用有限次数重试吸收竞态，
+            # 避免偶发的 non-fast-forward / rebase 冲突让本次更新报红。
+            pushed=0
+            for i in 1 2 3 4; do
+              git fetch origin main
+              git rebase origin/main || { git rebase --abort; sleep $((10*i)); continue; }
+              if git push; then pushed=1; break; fi
+              echo "push 第 $i 次失败，退避重试…"; sleep $((10*i))
+            done
+            if [ "$pushed" != "1" ]; then
+              echo "::error::4 次 push 均失败，本次更新未落地"; exit 1
+            fi
           fi
