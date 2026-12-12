@@ -322,7 +322,15 @@
       + '<th class="tl sortable" data-i="0">日期</th><th class="tl sortable" data-i="1">类型</th>'
       + '<th class="tl sortable" data-i="2">事件</th><th class="tl">要点</th>'
       + '<th class="tl">影响</th><th class="tl">来源</th></tr></thead><tbody>';
+    // 过去/未来分界：以数据更新日期为基准（YYYY-MM-DD），倒序中第一次出现未来事件时插入虚线分隔
+    var today = (D.meta.updated || '').match(/\d{4}-\d{2}-\d{2}/);
+    today = today ? today[0] : '2026-12-12';
+    var futureInserted = false;
     evs.forEach(function (e) {
+      if (!futureInserted && String(e.date).localeCompare(today) > 0) {
+        futureInserted = true;
+        h += '<tr class="tl-divider"><td colspan="6"><span>▼ 以下为未来日程 / 待发生事件（截至 '+esc(today)+'）</span></td></tr>';
+      }
       var conf = e.conf >= 100 ? '确定' : (e.conf >= 80 ? '公开日程' : '惯例推测');
       var cc = e.conf >= 100 ? 'c100' : (e.conf >= 80 ? 'c80' : 'c50');
       var imp = e.impact || '—';
@@ -338,6 +346,173 @@
     });
     h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
     return h;
+  }
+
+  /* V4 组件：管线浏览器 —— 按公司/管线筛选，点击公司展开其管线 */
+  function pipeexplorerHTML(b) {
+    var cos = b.companies || [];
+    var h = '<div class="card tablecard v2table pipeexp" data-id="' + esc(b.id||'') + '"><div class="tc-h"><div>'
+      + '<div class="tc-title">' + esc(b.title||'研发管线浏览器') + '</div>'
+      + (b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="st-ctrl"><select class="pe-co"><option value="">全部公司('+cos.length+')</option>'
+      + cos.map(function(c){return '<option value="'+esc(c.co)+'">'+esc(c.co)+' ('+c.n+')</option>';}).join('')
+      + '</select><input class="st-search" type="search" placeholder="搜索药物/靶点/适应症…" />'
+      + '<span class="st-count"></span><span class="expand-hint">▸ 点击公司名展开其管线</span></div>'
+      + '<div class="pe-list">';
+    cos.forEach(function(c, ci){
+      var assets = c.assets || [];
+      h += '<details class="pe-co-block" data-co="'+esc(c.co)+'" data-search="'+esc((c.co+' '+assets.map(function(a){return [a.drug,a.target,a.indication].join(' ');}).join(' ')).toLowerCase())+'">'
+        + '<summary class="pe-sum"><span class="pe-co-name">'+esc(c.co)+'</span>'
+        + '<span class="pe-n">'+assets.length+' 项管线</span>'
+        + '<span class="pe-targets">'+esc(assets.slice(0,3).map(function(a){return a.target;}).filter(Boolean).join(' · '))+'</span>'
+        + '<span class="cg-arrow">▾</span></summary><div class="pe-body"><table class="dtable pe-table"><thead><tr>'
+        + '<th class="tl">药物/靶点</th><th class="tl">适应症</th><th class="tl">阶段</th><th class="tl">NCT</th>'
+        + '<th class="tl">关键读出</th><th class="tl">BD / 研判</th><th class="tl">来源</th></tr></thead><tbody>';
+      assets.forEach(function(a){
+        h += '<tr><td class="tl"><b>'+esc(a.drug)+'</b>'+(a.target?'<div class="pe-sub">'+esc(a.target)+'</div>':'')+'</td>'
+          + '<td class="tl">'+esc(a.indication||'—')+'</td>'
+          + '<td class="tl"><span class="pill '+(/III|P3|上市/.test(a.stage||'')?'t-blue':'')+'">'+esc(a.stage||'—')+'</span></td>'
+          + '<td class="tl">'+(a.nct?'<a href="https://clinicaltrials.gov/study/'+esc(a.nct)+'" target="_blank" rel="noopener">'+esc(a.nct)+'</a>':'—')+'</td>'
+          + '<td class="tl">'+esc(a.readout||'—')+'</td>'
+          + '<td class="tl">'+esc(a.bd||'—')+(a.verdict?'<div class="pe-sub">'+esc(a.verdict)+'</div>':'')+'</td>'
+          + '<td class="tl">'+esc(a.src||'—')+'</td></tr>';
+      });
+      h += '</tbody></table></div></details>';
+    });
+    h += '</div>' + (b.note?'<div class="tc-note">'+b.note+'</div>':'') + '</div>';
+    return h;
+  }
+  function bindPipeExplorer() {
+    document.querySelectorAll('.pipeexp').forEach(function(card){
+      var sel=card.querySelector('.pe-co'), input=card.querySelector('.st-search'), cnt=card.querySelector('.st-count');
+      var blocks=Array.prototype.slice.call(card.querySelectorAll('.pe-co-block'));
+      function apply(){
+        var co=sel?sel.value:'', q=(input?input.value:'').trim().toLowerCase(), n=0, shown=0;
+        blocks.forEach(function(bl){
+          var okCo=!co||bl.dataset.co===co, okQ=!q||(bl.dataset.search||'').indexOf(q)>=0;
+          var show=okCo&&okQ; bl.style.display=show?'':'none';
+          if(show){shown++; n+=bl.querySelectorAll('tbody tr').length;
+            if(q){ bl.open=true; }
+          }
+        });
+        if(cnt) cnt.textContent=shown+' 家公司 / '+n+' 项管线';
+      }
+      if(sel) sel.addEventListener('change',apply);
+      if(input) input.addEventListener('input',apply);
+      var btn=card.querySelector('.csvbtn');
+      if(btn&&window.EC&&EC.downloadCSV) btn.onclick=function(e){
+        e.stopPropagation();
+        var data=[['公司','药物','靶点','适应症','阶段','NCT','关键读出','BD/研判','来源']];
+        blocks.forEach(function(bl){ if(bl.style.display==='none')return; var co=bl.dataset.co;
+          bl.querySelectorAll('tbody tr').forEach(function(tr){
+            var c=tr.children; data.push([co,c[0].innerText.trim(),c[0].querySelector('.pe-sub')?c[0].querySelector('.pe-sub').innerText:'',c[1].innerText,c[2].innerText,c[3].innerText,c[4].innerText,c[5].innerText,c[6].innerText]);
+          });
+        });
+        EC.downloadCSV('pipeline.csv',data);
+      };
+      apply();
+    });
+  }
+
+  /* V4 组件：监管审批表（FDA/NMPA，倒叙，核心30高亮，批准/拒绝分色） */
+  function regtableHTML(b) {
+    var evs=(b.events||[]).slice().sort(function(a,z){return String(z.date).localeCompare(String(a.date));});
+    var h='<div class="card tablecard v2table" data-id="'+esc(b.id||'')+'"><div class="tc-h"><div>'
+      +'<div class="tc-title">'+esc(b.title||'监管审批时间线')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div>'
+      +'<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      +'<div class="st-ctrl"><input class="st-search" type="search" placeholder="搜索产品/公司/适应症…" />'
+      +'<select class="st-filter"><option value="">全部市场</option><option value="FDA">FDA</option><option value="NMPA">NMPA</option></select>'
+      +'<span class="st-count"></span></div>'
+      +'<div class="t-scroll"><table class="dtable"><thead><tr>'
+      +'<th class="tl sortable" data-i="0">日期</th><th class="tl">市场</th><th class="tl">决定</th>'
+      +'<th class="tl">产品</th><th class="tl">公司</th><th class="tl">适应症</th><th class="tl">来源</th></tr></thead><tbody>';
+    evs.forEach(function(e){
+      var rej=/拒绝|CRL/.test(e.decision||'');
+      var dcls=rej?'down':(/批准/.test(e.decision||'')?'up':'');
+      h+='<tr data-filter="'+esc(e.market)+'" data-search="'+esc((e.product+' '+e.co+' '+e.indication).toLowerCase())+'">'
+        +'<td class="tl">'+esc(e.date)+'</td>'
+        +'<td class="tl"><span class="pill '+(e.market==='FDA'?'t-blue':'t-purple')+'">'+esc(e.market)+'</span></td>'
+        +'<td class="tl"><span class="'+dcls+'">'+esc(e.decision)+'</span></td>'
+        +'<td class="tl"><b>'+esc(e.product)+'</b>'+(e.core?' <span class="core-tag">核心30</span>':'')+'</td>'
+        +'<td class="tl">'+esc(e.co)+'</td><td class="tl">'+esc(e.indication||'—')+'</td>'
+        +'<td class="tl">'+esc(e.src||'—')+'</td></tr>';
+    });
+    h+='</tbody></table></div>'+(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+    return h;
+  }
+
+  /* V4 组件：紧凑表 + 点击展开详情（适应症/靶点，无横向滚动） */
+  function expandlistHTML(b) {
+    var cols=b.columns||[], rows=b.rows||[];
+    var h='<div class="card tablecard v2table expandlist" data-id="'+esc(b.id||'')+'"><div class="tc-h"><div>'
+      +'<div class="tc-title">'+esc(b.title||'')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div>'
+      +'<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      +'<div class="st-ctrl"><input class="st-search" type="search" placeholder="搜索…" />'
+      +(b.filterKey?'<select class="st-filter"><option value="">全部领域</option>'
+        +(b.filterOpts||[]).map(function(o){return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>';}).join('')+'</select>':'')
+      +'<span class="st-count"></span><span class="expand-hint">▸ 点击名称展开完整内容</span></div>'
+      +'<div class="el-list">';
+    rows.forEach(function(r,ri){
+      var detailFields=b.detailFields||[];
+      h+='<div class="el-item" data-filter="'+esc(r[b.filterKey]||'')+'" data-search="'+esc(JSON.stringify(r).toLowerCase())+'">'
+        +'<div class="el-sum"><span class="el-name" data-ri="'+ri+'">▸ '+esc(r[b.nameKey||'name'])+'</span>'
+        +'<span class="el-meta">'+detailFields.slice(0,2).map(function(f){return esc(f.label)+'：<b>'+esc(r[f.key]||'—')+'</b>';}).join('　')+'</span>'
+        +'<span class="cg-arrow">▾</span></div>'
+        +'<div class="el-detail" style="display:none">'
+        +detailFields.map(function(f){return '<div class="el-field"><div class="el-k">'+esc(f.label)+'</div><div class="el-v">'+esc(r[f.key]||'—')+'</div></div>';}).join('')
+        +(r.src?'<div class="el-field"><div class="el-k">来源</div><div class="el-v">'+esc(r.src)+'</div></div>':'')
+        +'</div></div>';
+    });
+    h+='</div>'+(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+    return h;
+  }
+  function bindExpandList(){
+    document.querySelectorAll('.expandlist').forEach(function(card){
+      card.querySelectorAll('.el-name').forEach(function(nm){
+        nm.addEventListener('click',function(){
+          var item=nm.closest('.el-item'), det=item.querySelector('.el-detail');
+          var open=det.style.display!=='none'; det.style.display=open?'none':'block';
+          nm.textContent=(open?'▸ ':'▾ ')+nm.textContent.replace(/^[▸▾]\s*/,'');
+        });
+      });
+    });
+  }
+
+  /* V4 组件：适应症-靶点互动图谱 */
+  var graphRegs=[];
+  function graphChartHTML(b){
+    graphRegs.push(b);
+    return '<div class="card chartcard"><div class="tc-h"><div><div class="tc-title">'+esc(b.title||'对应图谱')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div></div>'
+      +'<div class="ec" id="graph-'+esc(b.id)+'" style="height:'+(b.height||520)+'px"></div>'
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+  function initGraphs(){
+    if(!window.echarts)return;
+    graphRegs.forEach(function(b){
+      var el=document.getElementById('graph-'+b.id); if(!el)return;
+      try{
+        var g=b.graph||{}, c=echarts.init(el);
+        c.setOption({
+          animationDuration:600,
+          tooltip:{formatter:function(p){return p.dataType==='edge'?(p.data.source+' ↔ '+p.data.target):(p.data.name+'<br/>'+(p.data.category===0?'适应症':'靶点'));}},
+          legend:[{data:['适应症','靶点'],top:0,textStyle:{color:'#6b7580',fontSize:11}}],
+          series:[{
+            type:'graph',layout:'force',roam:true,draggable:true,
+            force:{repulsion:260,edgeLength:[60,140],gravity:0.1},
+            data:(g.nodes||[]).map(function(n){return Object.assign({},n,{symbolSize:n.value||7});}),
+            links:g.links||[],categories:g.categories||[{name:'适应症'},{name:'靶点'}],
+            label:{show:true,position:'right',formatter:'{b}',fontSize:10,color:'#101418'},
+            lineStyle:{color:'source',curveness:0.1,opacity:0.5},
+            emphasis:{focus:'adjacency',lineStyle:{width:3,opacity:1},label:{fontSize:12,fontWeight:'bold'}}
+          }]
+        });
+        graphRegs._charts=graphRegs._charts||[]; graphRegs._charts.push(c);
+      }catch(e){console.error('graph '+b.id,e);}
+    });
   }
 
   function bindSearchTable() {
@@ -499,7 +674,8 @@
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
     netCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); netCharts = [];
-    chartRegs = []; netRegs = [];
+    (graphRegs._charts||[]).forEach(function (c) { try { c.dispose(); } catch (_) {} });
+    chartRegs = []; netRegs = []; graphRegs = []; graphRegs._charts = [];
     var blocks = (tab.blocks || []).map(function (b) {
       switch (b.type) {
         case 'kpi': return kpiHTML(b.items);
@@ -516,6 +692,10 @@
         case 'cardgrid': return cardgridHTML(b);
         case 'milestone': return milestoneHTML(b);
         case 'newscard': return newscardHTML(b);
+        case 'pipeexplorer': return pipeexplorerHTML(b);
+        case 'regtable': return regtableHTML(b);
+        case 'expandlist': return expandlistHTML(b);
+        case 'graphChart': return graphChartHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
         }).join('') + '</div>';
@@ -532,9 +712,12 @@
     if (window.EC) { window.EC.disposeAll && window.EC.disposeAll(); }
     initCharts();
     initNetworks();
+    initGraphs();
     bindComparator();
     bindSearchTable();
     bindExpandTable();
+    bindExpandList();
+    bindPipeExplorer();
     bindSort();
     // 图表在布局稳定后再 resize 一次，避免 tab 切换时首帧宽度计算错误导致显示不全
     requestAnimationFrame(function () {
@@ -542,6 +725,7 @@
         if (window.EC) window.EC.resizeAll && window.EC.resizeAll();
         myCharts.forEach(function (c) { try { c.resize(); } catch (_) {} });
         netCharts.forEach(function (c) { try { c.resize(); } catch (_) {} });
+        (graphRegs._charts||[]).forEach(function (c) { try { c.resize(); } catch (_) {} });
       }, 60);
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
