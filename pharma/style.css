@@ -769,3 +769,52 @@ footer b{color:var(--ink2)}
 .tl-divider td:before{content:'';position:absolute;left:0;right:0;top:15px;border-top:1px dashed #c8a24b}
 .tl-divider td span{position:relative;background:#fff;padding:0 12px;font-size:10.5px;color:#9a7a2a;letter-spacing:.3px}
 @media(max-width:820px){.el-meta{white-space:normal}.el-name{min-width:90px}.pe-co-name{min-width:80px}}
+
+/* ===== P0/P1 买方研究模块 ===== */
+/* pill 扩展色 */
+.pill.t-gold{background:#fbf3e2;color:#96701f}
+.pill.t-gray{background:#eef1f4;color:#5b6672}
+.pill.t-up{background:#fbe9e8;color:#c8322b}
+.pill.t-down{background:#e6f3ed;color:#1f8a5f}
+
+/* ① 一致预期计算器 */
+.cc-summary{font-size:11px;color:var(--ink3);margin-right:12px}
+.cc-summary b{color:var(--ink2)}
+.consensusCalc .cc-input{padding:3px 5px}
+.cc-input input{width:72px;font:inherit;font-size:11px;padding:3px 6px;text-align:right;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink);font-variant-numeric:tabular-nums}
+.cc-input input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px rgba(43,95,138,.12)}
+.cc-input input::placeholder{color:#b9c0c8}
+.cc-surprise{font-weight:700;font-variant-numeric:tabular-nums}
+.cc-period{font-size:10.5px;color:var(--ink3)}
+.cc-legend{font-size:11px;color:var(--ink3);line-height:1.6;margin-top:10px;padding:9px 12px;background:#f7f9fa;border-radius:7px}
+.cc-legend b{color:var(--ink2)}
+.consensusCalc .t-scroll{max-height:560px;overflow-y:auto}
+
+/* ② rNPV 情景器 */
+.rnpv-ctrl{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;padding:14px 16px;background:#f7f9fa;border:1px solid var(--line2);border-radius:9px;margin-bottom:14px}
+.rnpv-ctrl label{font-size:10.5px;color:var(--ink3);font-weight:600;display:flex;flex-direction:column;gap:4px}
+.rnpv-ctrl select,.rnpv-ctrl input{font:inherit;font-size:12px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-variant-numeric:tabular-nums}
+.rnpv-ctrl select{min-width:190px}
+.rnpv-ctrl input{width:92px}
+.rnpv-meta{font-size:12px;color:var(--ink2);line-height:1.6;margin:0 2px 12px;padding-bottom:10px;border-bottom:1px solid var(--line2)}
+.rnpv-meta b{color:var(--ink);font-size:13px}
+.rnpv-bic{font-size:11px;color:var(--ink3);margin-top:5px;line-height:1.6}
+.rnpv-out{display:grid;grid-template-columns:minmax(220px,320px) 1fr;gap:16px}
+.rnpv-big{background:linear-gradient(135deg,#1c2530,#2b3a49);color:#fff;border-radius:11px;padding:18px 20px}
+.rnpv-lbl{font-size:11px;color:#aebccb;font-weight:600}
+.rnpv-val{font-size:32px;font-weight:800;letter-spacing:-1px;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+.rnpv-val .u{font-size:14px;font-weight:600;color:#c7d2dd}
+.rnpv-ratio{font-size:11.5px;color:#cfdae4;line-height:1.5}
+.rnpv-ratio b{color:#ffd9a8}
+.rnpv-detail{background:#fafbfc;border:1px solid var(--line2);border-radius:11px;padding:14px 16px;font-size:11.5px;color:var(--ink2)}
+.rnpv-detail b{color:var(--ink);font-size:12px}
+.rnpv-detail ul{margin:8px 0 0;padding-left:18px;line-height:1.9}
+.rnpv-detail li{font-variant-numeric:tabular-nums}
+@media(max-width:760px){.rnpv-out{grid-template-columns:1fr}}
+
+/* ③ 催化剂矩阵 */
+.cm-core{margin-left:auto;font-size:11px;color:var(--ink2);display:flex;align-items:center;gap:5px;cursor:pointer}
+.cm-core-chk{accent-color:var(--blue)}
+.cm-core-tag{display:inline-block;font-size:9px;padding:1px 5px;border-radius:6px;background:#fbe9e7;color:#c8322b;font-weight:700;vertical-align:middle}
+.catMatrix .t-scroll{max-height:620px;overflow-y:auto}
+.cm-src{font-size:10px;color:var(--ink3);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
