@@ -818,3 +818,28 @@ footer b{color:var(--ink2)}
 .cm-core-tag{display:inline-block;font-size:9px;padding:1px 5px;border-radius:6px;background:#fbe9e7;color:#c8322b;font-weight:700;vertical-align:middle}
 .catMatrix .t-scroll{max-height:620px;overflow-y:auto}
 .cm-src{font-size:10px;color:var(--ink3);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ===== V6 改造：整合估值/预期、NTM、财年计算器、折叠清单 ===== */
+/* 估值切换图标签 */
+.dualChart .dc-tabs{display:flex;gap:6px;margin-left:auto}
+.dc-tab{font:inherit;font-size:11.5px;font-weight:600;padding:5px 12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink3);cursor:pointer;transition:.15s}
+.dc-tab:hover{background:#eef1f4;color:var(--ink)}
+.dc-tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* 财年选择器 */
+.cc-ctrl{display:flex;gap:10px;align-items:center;margin-right:12px}
+.cc-ctrl label{font-size:11px;color:var(--ink3);font-weight:600;display:flex;align-items:center;gap:5px}
+.cc-ctrl select{font:inherit;font-size:11.5px;font-weight:600;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+.cc-reset{border:1px solid var(--line);background:#fafbfc}
+
+/* 可折叠清单（全市场公司） */
+.foldable.folded .t-scroll{max-height:640px;overflow-y:hidden;position:relative}
+.foldable.folded .t-scroll:after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,#fff);pointer-events:none}
+.fold-toggle{display:block;margin:10px auto 2px;border:1px solid var(--line);background:#f7f9fa;color:var(--blue);font-weight:600}
+
+/* 催化剂矩阵：去掉横向滚动条，紧凑自适应 */
+.catMatrix .t-scroll{overflow-x:visible!important}
+.cm-table{table-layout:fixed;width:100%}
+.cm-table th,.cm-table td{white-space:normal!important;word-break:break-word;font-size:10.5px;padding:6px 7px;vertical-align:top}
+.cm-table .cm-src{max-width:none;white-space:normal!important}
+.cm-table .pill{font-size:9.5px;padding:1px 6px}
