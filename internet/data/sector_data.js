@@ -1,15 +1,14 @@
-/* 互联网板块研究 · 真实数据文件
- * 所有数值来自免费公开源并标注数据日期；付费数据已用免费源替代，无可替代者显示「—」。
- * 生成日期：2026-12-12
+/* 互联网板块研究 · 修复版数据文件
+ * 2026-12-13：P0 数据硬伤修复 + P1/P2 指标补齐
  */
 window.SECTOR_DATA = {
  "meta": {
   "name": "互联网板块研究",
   "en": "Internet Sector Research",
-  "desc": "面向多空对冲研究员的互联网（港股/中概/跨市场）研究终端：14 个视图含方法论分级、周期定位、预期差与估值分位、跨市场对照；财务/一致预期/估值分位经 futu CLI skill 获取，付费数据全部以免费源替代。",
-  "asof": "行情/南向/沽空 2026-12-11 · 财务/预期/估值分位经 futu CLI skill 获取（单季 2026Q3，估值 2026-12-13） · 事件 2026-11",
-  "updated": "2026-12-13",
-  "footerIntro": "互联网板块研究子终端，采用与 metals/semiconductor 一致的方法论骨架（A/B/C 分级、周期定位、评分卡、触发器）。财务/一致预期/估值分位/回购经 futu CLI skill 获取（港交所披露口径），其余数值来自免费公开源并标注数据日期与可靠度；不接入 Wind、QuestMobile、Sensor Tower、七麦等付费库。",
+  "desc": "互联网对冲研究终端：17 个视图含 A股/PB/PE 修复、NTM 统一估值、AH/ADR 溢价率、股东回报/净现金/费用率/Non-GAAP/递延收入、宏观面板、SOTP 与情景赔率。",
+  "asof": "行情/南向/沽空 2026-12-11 · 财务/一致预期/估值/三表 2026-12-13 · 宏观 2026-12-11 · 事件 2026-11",
+  "updated": "2026-12-13（修复版）",
+  "footerIntro": "修复版：PE 统一 futu NTM、PB 缺值用每股净资产补齐、A股 52周位置用不复权日K自算、AH/ADR 改单列溢价率；新增股东回报率、净现金/市值、费用率三件套、Non-GAAP 桥、递延收入、QoQ、宏观面板、SOTP 与情景赔率。客观数据（A/B）与研究判断（C）物理隔离。",
   "sources": [
    {
     "name": "腾讯财经行情接口",
@@ -483,7 +482,7 @@ window.SECTOR_DATA = {
        "yoy": 7.5,
        "gm": 56.8,
        "npm": 29.2,
-       "pe": 12.68,
+       "pe": 12.13,
        "pb": 1.53,
        "rnd": null,
        "ret": -41.8,
@@ -499,7 +498,7 @@ window.SECTOR_DATA = {
        "yoy": 9.6,
        "gm": 37.0,
        "npm": 12.9,
-       "pe": 14.33,
+       "pe": 11.45,
        "pb": 1.17,
        "rnd": 641.2,
        "ret": -43.6,
@@ -515,7 +514,7 @@ window.SECTOR_DATA = {
        "yoy": -1.8,
        "gm": 69.4,
        "npm": 29.4,
-       "pe": 14.48,
+       "pe": 12.24,
        "pb": 2.72,
        "rnd": 138.1,
        "ret": -17.5,
@@ -531,7 +530,7 @@ window.SECTOR_DATA = {
        "yoy": -5.2,
        "gm": 20.6,
        "npm": 5.7,
-       "pe": 13.46,
+       "pe": 20.63,
        "pb": null,
        "rnd": 274.2,
        "ret": -42.9,
@@ -547,7 +546,7 @@ window.SECTOR_DATA = {
        "yoy": 21.6,
        "gm": 31.7,
        "npm": -0.8,
-       "pe": -17.17,
+       "pe": 62.58,
        "pb": null,
        "rnd": 224.3,
        "ret": -29.2,
@@ -563,7 +562,7 @@ window.SECTOR_DATA = {
        "yoy": 3.5,
        "gm": 17.3,
        "npm": 1.9,
-       "pe": 13.19,
+       "pe": 9.55,
        "pb": 3.73,
        "rnd": 219.0,
        "ret": -3.5,
@@ -579,7 +578,7 @@ window.SECTOR_DATA = {
        "yoy": 5.0,
        "gm": 80.2,
        "npm": 9.5,
-       "pe": 5.83,
+       "pe": 17.35,
        "pb": null,
        "rnd": 120.8,
        "ret": -37.0,
@@ -595,7 +594,7 @@ window.SECTOR_DATA = {
        "yoy": -1.2,
        "gm": 37.8,
        "npm": 7.6,
-       "pe": 27.5,
+       "pe": 14.28,
        "pb": null,
        "rnd": 138.2,
        "ret": -49.8,
@@ -611,7 +610,7 @@ window.SECTOR_DATA = {
        "yoy": -11.1,
        "gm": 50.4,
        "npm": 5.0,
-       "pe": 4.45,
+       "pe": 16.81,
        "pb": 3.25,
        "rnd": 133.8,
        "ret": -67.7,
@@ -627,14 +626,14 @@ window.SECTOR_DATA = {
        "yoy": 8.2,
        "gm": 37.2,
        "npm": 4.5,
-       "pe": 29.97,
+       "pe": 18.8,
        "pb": null,
        "rnd": 29.4,
        "ret": -48.9,
        "date": "2026Q3"
       }
      ],
-     "note": "来源：富途 futu financials 利润表（最近三个单季合计）+ 腾讯财经行情（2026-12-11）。净利率=股东应占溢利/总营收，为 IFRS 口径，非经调整净利；营收同比为最新单季口径；「—」表示接口无该字段。",
+     "note": "来源：富途 futu financials + financials-estimate（NTM 一致预期，未来两财年均值，2026-12-13）+ 腾讯行情（2026-12-11）。PE 已统一为 NTM 口径，与 TTM 不可直接比较；净利率为 IFRS 口径；「—」表示接口无该字段。",
      "csv": true
     },
     {
@@ -2137,12 +2136,12 @@ window.SECTOR_DATA = {
     {
      "type": "prose",
      "title": "付费源替代说明",
-     "html": "<p><b>不展示</b>：一致预期 EPS/NP、分析师目标价、预期修正广度、PE 近 3/5 年分位（Wind/Choice 付费）。</p><p><b>替代</b>：腾讯行情接口 PE(TTM)、PB；52 周价格位置 =（现价−52周低）/（52周高−52周低），为价格位置而非估值分位，二者不可混同。</p>"
+     "html": "<p>不展示：分析师目标价、预期修正广度、PE 历史分位（付费）。<b>已接入</b>：futu 一致预期 EPS（季度+年度）计算 <b>NTM PE</b>（未来两财年 EPS 均值，按汇率折回报价币种）；估值分位用 futu valuation 全市场排名。52 周价格位置 =（现价−52周低）/（52周高−52周低），为价格位置而非估值分位，二者不可混同。</p><p>2026-12-13 起 PE 统一为 NTM 口径，修复此前行情快照 PE 与财报利润互相矛盾的硬伤。</p>"
     },
     {
      "type": "table",
-     "title": "估值与 52 周价格位置",
-     "subtitle": "行情截至 2026-12-11；价格位置非估值分位",
+     "title": "估值与 52 周价格位置（PE 统一 NTM）",
+     "subtitle": "行情截至 2026-12-11；PE 为 futu 一致预期 NTM；价格位置非估值分位",
      "columns": [
       {
        "key": "name",
@@ -2156,7 +2155,7 @@ window.SECTOR_DATA = {
       },
       {
        "key": "pe",
-       "label": "PE(TTM)",
+       "label": "PE(NTM)",
        "unit": "×",
        "digits": 2
       },
@@ -2202,7 +2201,7 @@ window.SECTOR_DATA = {
       {
        "name": "京东集团-SW",
        "code": "09618.HK",
-       "pe": 13.19,
+       "pe": 9.55,
        "pb": 3.73,
        "price": 106.5,
        "low": 91.991,
@@ -2215,7 +2214,7 @@ window.SECTOR_DATA = {
       {
        "name": "网易-S",
        "code": "09999.HK",
-       "pe": 14.48,
+       "pe": 12.24,
        "pb": 2.72,
        "price": 169.1,
        "low": 149.382,
@@ -2228,7 +2227,7 @@ window.SECTOR_DATA = {
       {
        "name": "美团-W",
        "code": "03690.HK",
-       "pe": -17.17,
+       "pe": 62.58,
        "pb": null,
        "price": 71.9,
        "low": 61.05,
@@ -2241,7 +2240,7 @@ window.SECTOR_DATA = {
       {
        "name": "携程集团-S",
        "code": "09961.HK",
-       "pe": 5.83,
+       "pe": 17.35,
        "pb": null,
        "price": 341.0,
        "low": 294.6,
@@ -2254,7 +2253,7 @@ window.SECTOR_DATA = {
       {
        "name": "小米集团-W",
        "code": "01810.HK",
-       "pe": 13.46,
+       "pe": 20.63,
        "pb": null,
        "price": 24.1,
        "low": 21.3,
@@ -2267,7 +2266,7 @@ window.SECTOR_DATA = {
       {
        "name": "哔哩哔哩-W",
        "code": "09626.HK",
-       "pe": 29.97,
+       "pe": 18.8,
        "pb": null,
        "price": 99.05,
        "low": 81.6,
@@ -2280,7 +2279,7 @@ window.SECTOR_DATA = {
       {
        "name": "阿里巴巴-W",
        "code": "09988.HK",
-       "pe": 14.33,
+       "pe": 11.45,
        "pb": 1.17,
        "price": 84.4,
        "low": 79.5,
@@ -2293,7 +2292,7 @@ window.SECTOR_DATA = {
       {
        "name": "腾讯控股",
        "code": "00700.HK",
-       "pe": 12.68,
+       "pe": 12.13,
        "pb": 1.53,
        "price": 347.2,
        "low": 333.0,
@@ -2306,7 +2305,7 @@ window.SECTOR_DATA = {
       {
        "name": "快手-W",
        "code": "01024.HK",
-       "pe": 4.45,
+       "pe": 16.81,
        "pb": 3.25,
        "price": 21.34,
        "low": 19.33,
@@ -2319,7 +2318,7 @@ window.SECTOR_DATA = {
       {
        "name": "百度集团-SW",
        "code": "09888.HK",
-       "pe": 27.5,
+       "pe": 14.28,
        "pb": null,
        "price": 62.2,
        "low": 59.0,
@@ -2330,7 +2329,7 @@ window.SECTOR_DATA = {
        "days": 37
       }
      ],
-     "note": "来源：腾讯财经行情接口（2026-12-11 收盘）。「—」为接口无该字段；美团 PE 为负表示 TTM 亏损。",
+     "note": "来源：腾讯财经行情 + futu financials-estimate（2026-12-13）。PE(NTM)=未来两财年一致预期 EPS 均值折算；52周价格为价格位置，不等于 PE 历史分位。美团 NTM 62.6× 反映预期利润极低，非估值便宜。",
      "csv": true
     },
     {
@@ -4647,6 +4646,649 @@ window.SECTOR_DATA = {
    ]
   },
   {
+   "id": "quality",
+   "label": "基本面质量",
+   "hero": {
+    "eyebrow": "FUNDAMENTAL QUALITY",
+    "title": "股东回报 · 现金 · 费用 · 盈利质量",
+    "lead": "补齐此前缺失的六项核心财务指标。股东回报率=（回购+分红）/市值；净现金=（现金+定存−有息负债）/市值；费用率=三项费用/营收；Non-GAAP 桥=IFRS净利+非经常项；递延收入为合约负债；QoQ 为最新单季环比。全部来自 futu 三表原始字段，C 类计算已标注。"
+   },
+   "blocks": [
+    {
+     "type": "table",
+     "title": "股东回报率与净现金（安全边际）",
+     "subtitle": "回购为 futu corporate-actions 最近20笔累计（非年度总额，可能低估）；分红为最近一期已实施每股股息×股本",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "yield",
+       "label": "股东回报率(%)",
+       "type": "pct",
+       "digits": 2
+      },
+      {
+       "key": "bb",
+       "label": "回购累计(亿原币)",
+       "digits": 1
+      },
+      {
+       "key": "div",
+       "label": "分红(亿港元)",
+       "digits": 2
+      },
+      {
+       "key": "netcash",
+       "label": "净现金(亿元)",
+       "digits": 0
+      },
+      {
+       "key": "nc",
+       "label": "净现金/市值(%)",
+       "type": "pct",
+       "digits": 1
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "yield": 1.59,
+       "nc": 3.52,
+       "netcash": 946.6,
+       "sell": 5.9,
+       "rd": null,
+       "admin": 21.3,
+       "np": 636.1,
+       "nongaap": 742.1,
+       "bridge": 106.0,
+       "definc": 1438.8,
+       "defr": 69.4,
+       "qoq": 1.2,
+       "bb": 20.07,
+       "div": 481.8
+      },
+      {
+       "name": "阿里巴巴-W",
+       "yield": 1.24,
+       "nc": -6.49,
+       "netcash": -930.0,
+       "sell": 15.2,
+       "rd": 8.3,
+       "admin": 3.7,
+       "np": 645.8,
+       "nongaap": 646.7,
+       "bridge": 0.9,
+       "definc": 841.2,
+       "defr": 31.0,
+       "qoq": 1.0,
+       "bb": 4.31,
+       "div": 204.75
+      },
+      {
+       "name": "美团-W",
+       "yield": 1.42,
+       "nc": 4.11,
+       "netcash": 155.6,
+       "sell": 23.4,
+       "rd": 6.7,
+       "admin": 2.9,
+       "np": 20.7,
+       "nongaap": 7.5,
+       "bridge": -13.2,
+       "definc": 62.6,
+       "defr": 5.4,
+       "qoq": 10.4,
+       "bb": 62.92,
+       "div": 0
+      },
+      {
+       "name": "京东集团-SW",
+       "yield": 3.68,
+       "nc": 19.52,
+       "netcash": 477.0,
+       "sell": 5.0,
+       "rd": 2.5,
+       "admin": 1.1,
+       "np": 65.0,
+       "nongaap": 346.2,
+       "bridge": 281.2,
+       "definc": 25.7,
+       "defr": 0.8,
+       "qoq": -10.6,
+       "bb": 0,
+       "div": 105.39
+      },
+      {
+       "name": "快手-W",
+       "yield": 4.13,
+       "nc": -5.48,
+       "netcash": -42.9,
+       "sell": 30.0,
+       "rd": 16.4,
+       "admin": 5.0,
+       "np": -9.6,
+       "nongaap": -13.4,
+       "bridge": -3.8,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -11.1,
+       "bb": 8.23,
+       "div": 29.67
+      },
+      {
+       "name": "百度集团-SW",
+       "yield": 0.16,
+       "nc": 53.56,
+       "netcash": 777.3,
+       "sell": 17.7,
+       "rd": 15.7,
+       "admin": null,
+       "np": 13.9,
+       "nongaap": 15.2,
+       "bridge": 1.3,
+       "definc": 15.2,
+       "defr": 4.9,
+       "qoq": -1.7,
+       "bb": 2.69,
+       "div": 0
+      },
+      {
+       "name": "网易-S",
+       "yield": 0.55,
+       "nc": 29.02,
+       "netcash": 1339.7,
+       "sell": 14.7,
+       "rd": 16.9,
+       "admin": 3.0,
+       "np": 84.0,
+       "nongaap": 84.5,
+       "bridge": 0.5,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -7.5,
+       "bb": 0.19,
+       "div": 29.34
+      },
+      {
+       "name": "小米集团-W",
+       "yield": 0.17,
+       "nc": 25.2,
+       "netcash": 1333.2,
+       "sell": 8.0,
+       "rd": 8.6,
+       "admin": 1.5,
+       "np": 38.8,
+       "nongaap": 31.2,
+       "bridge": -7.6,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -1.5,
+       "bb": 10.71,
+       "div": 0
+      },
+      {
+       "name": "哔哩哔哩-W",
+       "yield": 7.96,
+       "nc": 44.03,
+       "netcash": 148.7,
+       "sell": 13.4,
+       "rd": 12.1,
+       "admin": 6.1,
+       "np": 5.1,
+       "nongaap": 4.9,
+       "bridge": -0.2,
+       "definc": 45.7,
+       "defr": 54.9,
+       "qoq": 4.8,
+       "bb": 31.51,
+       "div": 0
+      },
+      {
+       "name": "携程集团-S",
+       "yield": 0.69,
+       "nc": 30.9,
+       "netcash": 565.8,
+       "sell": 24.1,
+       "rd": 22.0,
+       "admin": 6.4,
+       "np": 48.2,
+       "nongaap": 49.8,
+       "bridge": 1.6,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": 22.9,
+       "bb": 0,
+       "div": 14.8
+      }
+     ],
+     "note": "来源：futu corporate-actions 回购/分红 + financials 资产负债表（2026-12-13）+ 腾讯行情（2026-12-11）。净现金含现金、定存，扣减银行借款、长期借款、可转债、租赁负债；负值=净负债。股东回报率因回购仅取最近20笔，为下限估计。"
+    },
+    {
+     "type": "table",
+     "title": "费用率三件套与 QoQ（经营杠杆）",
+     "subtitle": "销售/研发/管理费用 ÷ 最近单季营收；QoQ 为最新单季营收环比",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "sell",
+       "label": "销售费用率(%)",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "rd",
+       "label": "研发费用率(%)",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "admin",
+       "label": "管理费用率(%)",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "qoq",
+       "label": "营收QoQ(%)",
+       "type": "pct",
+       "digits": 1
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "yield": 1.59,
+       "nc": 3.52,
+       "netcash": 946.6,
+       "sell": 5.9,
+       "rd": null,
+       "admin": 21.3,
+       "np": 636.1,
+       "nongaap": 742.1,
+       "bridge": 106.0,
+       "definc": 1438.8,
+       "defr": 69.4,
+       "qoq": 1.2,
+       "bb": 20.07,
+       "div": 481.8
+      },
+      {
+       "name": "阿里巴巴-W",
+       "yield": 1.24,
+       "nc": -6.49,
+       "netcash": -930.0,
+       "sell": 15.2,
+       "rd": 8.3,
+       "admin": 3.7,
+       "np": 645.8,
+       "nongaap": 646.7,
+       "bridge": 0.9,
+       "definc": 841.2,
+       "defr": 31.0,
+       "qoq": 1.0,
+       "bb": 4.31,
+       "div": 204.75
+      },
+      {
+       "name": "美团-W",
+       "yield": 1.42,
+       "nc": 4.11,
+       "netcash": 155.6,
+       "sell": 23.4,
+       "rd": 6.7,
+       "admin": 2.9,
+       "np": 20.7,
+       "nongaap": 7.5,
+       "bridge": -13.2,
+       "definc": 62.6,
+       "defr": 5.4,
+       "qoq": 10.4,
+       "bb": 62.92,
+       "div": 0
+      },
+      {
+       "name": "京东集团-SW",
+       "yield": 3.68,
+       "nc": 19.52,
+       "netcash": 477.0,
+       "sell": 5.0,
+       "rd": 2.5,
+       "admin": 1.1,
+       "np": 65.0,
+       "nongaap": 346.2,
+       "bridge": 281.2,
+       "definc": 25.7,
+       "defr": 0.8,
+       "qoq": -10.6,
+       "bb": 0,
+       "div": 105.39
+      },
+      {
+       "name": "快手-W",
+       "yield": 4.13,
+       "nc": -5.48,
+       "netcash": -42.9,
+       "sell": 30.0,
+       "rd": 16.4,
+       "admin": 5.0,
+       "np": -9.6,
+       "nongaap": -13.4,
+       "bridge": -3.8,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -11.1,
+       "bb": 8.23,
+       "div": 29.67
+      },
+      {
+       "name": "百度集团-SW",
+       "yield": 0.16,
+       "nc": 53.56,
+       "netcash": 777.3,
+       "sell": 17.7,
+       "rd": 15.7,
+       "admin": null,
+       "np": 13.9,
+       "nongaap": 15.2,
+       "bridge": 1.3,
+       "definc": 15.2,
+       "defr": 4.9,
+       "qoq": -1.7,
+       "bb": 2.69,
+       "div": 0
+      },
+      {
+       "name": "网易-S",
+       "yield": 0.55,
+       "nc": 29.02,
+       "netcash": 1339.7,
+       "sell": 14.7,
+       "rd": 16.9,
+       "admin": 3.0,
+       "np": 84.0,
+       "nongaap": 84.5,
+       "bridge": 0.5,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -7.5,
+       "bb": 0.19,
+       "div": 29.34
+      },
+      {
+       "name": "小米集团-W",
+       "yield": 0.17,
+       "nc": 25.2,
+       "netcash": 1333.2,
+       "sell": 8.0,
+       "rd": 8.6,
+       "admin": 1.5,
+       "np": 38.8,
+       "nongaap": 31.2,
+       "bridge": -7.6,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -1.5,
+       "bb": 10.71,
+       "div": 0
+      },
+      {
+       "name": "哔哩哔哩-W",
+       "yield": 7.96,
+       "nc": 44.03,
+       "netcash": 148.7,
+       "sell": 13.4,
+       "rd": 12.1,
+       "admin": 6.1,
+       "np": 5.1,
+       "nongaap": 4.9,
+       "bridge": -0.2,
+       "definc": 45.7,
+       "defr": 54.9,
+       "qoq": 4.8,
+       "bb": 31.51,
+       "div": 0
+      },
+      {
+       "name": "携程集团-S",
+       "yield": 0.69,
+       "nc": 30.9,
+       "netcash": 565.8,
+       "sell": 24.1,
+       "rd": 22.0,
+       "admin": 6.4,
+       "np": 48.2,
+       "nongaap": 49.8,
+       "bridge": 1.6,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": 22.9,
+       "bb": 0,
+       "div": 14.8
+      }
+     ],
+     "note": "来源：futu financials 利润表原生单季值（2026Q3/阿里FY27Q2）。销售费用率=销售费用/营收；研发费用率=研发费用/营收；「—」表示接口未按该科目披露（腾讯研发费用并入行政开支，未单列）。"
+    },
+    {
+     "type": "table",
+     "title": "Non-GAAP 桥与递延收入（盈利质量与蓄水池）",
+     "subtitle": "Non-GAAP = IFRS 归母净利 + 税前特殊项 + 经营特殊项；递延收入=流动+非流动合约负债",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "np",
+       "label": "IFRS净利(亿)",
+       "digits": 1
+      },
+      {
+       "key": "nongaap",
+       "label": "Non-GAAP(亿)",
+       "digits": 1
+      },
+      {
+       "key": "bridge",
+       "label": "桥接差额(亿)",
+       "digits": 1
+      },
+      {
+       "key": "definc",
+       "label": "递延收入(亿)",
+       "digits": 0
+      },
+      {
+       "key": "defr",
+       "label": "递延/营收(%)",
+       "type": "pct",
+       "digits": 1
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "yield": 1.59,
+       "nc": 3.52,
+       "netcash": 946.6,
+       "sell": 5.9,
+       "rd": null,
+       "admin": 21.3,
+       "np": 636.1,
+       "nongaap": 742.1,
+       "bridge": 106.0,
+       "definc": 1438.8,
+       "defr": 69.4,
+       "qoq": 1.2,
+       "bb": 20.07,
+       "div": 481.8
+      },
+      {
+       "name": "阿里巴巴-W",
+       "yield": 1.24,
+       "nc": -6.49,
+       "netcash": -930.0,
+       "sell": 15.2,
+       "rd": 8.3,
+       "admin": 3.7,
+       "np": 645.8,
+       "nongaap": 646.7,
+       "bridge": 0.9,
+       "definc": 841.2,
+       "defr": 31.0,
+       "qoq": 1.0,
+       "bb": 4.31,
+       "div": 204.75
+      },
+      {
+       "name": "美团-W",
+       "yield": 1.42,
+       "nc": 4.11,
+       "netcash": 155.6,
+       "sell": 23.4,
+       "rd": 6.7,
+       "admin": 2.9,
+       "np": 20.7,
+       "nongaap": 7.5,
+       "bridge": -13.2,
+       "definc": 62.6,
+       "defr": 5.4,
+       "qoq": 10.4,
+       "bb": 62.92,
+       "div": 0
+      },
+      {
+       "name": "京东集团-SW",
+       "yield": 3.68,
+       "nc": 19.52,
+       "netcash": 477.0,
+       "sell": 5.0,
+       "rd": 2.5,
+       "admin": 1.1,
+       "np": 65.0,
+       "nongaap": 346.2,
+       "bridge": 281.2,
+       "definc": 25.7,
+       "defr": 0.8,
+       "qoq": -10.6,
+       "bb": 0,
+       "div": 105.39
+      },
+      {
+       "name": "快手-W",
+       "yield": 4.13,
+       "nc": -5.48,
+       "netcash": -42.9,
+       "sell": 30.0,
+       "rd": 16.4,
+       "admin": 5.0,
+       "np": -9.6,
+       "nongaap": -13.4,
+       "bridge": -3.8,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -11.1,
+       "bb": 8.23,
+       "div": 29.67
+      },
+      {
+       "name": "百度集团-SW",
+       "yield": 0.16,
+       "nc": 53.56,
+       "netcash": 777.3,
+       "sell": 17.7,
+       "rd": 15.7,
+       "admin": null,
+       "np": 13.9,
+       "nongaap": 15.2,
+       "bridge": 1.3,
+       "definc": 15.2,
+       "defr": 4.9,
+       "qoq": -1.7,
+       "bb": 2.69,
+       "div": 0
+      },
+      {
+       "name": "网易-S",
+       "yield": 0.55,
+       "nc": 29.02,
+       "netcash": 1339.7,
+       "sell": 14.7,
+       "rd": 16.9,
+       "admin": 3.0,
+       "np": 84.0,
+       "nongaap": 84.5,
+       "bridge": 0.5,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -7.5,
+       "bb": 0.19,
+       "div": 29.34
+      },
+      {
+       "name": "小米集团-W",
+       "yield": 0.17,
+       "nc": 25.2,
+       "netcash": 1333.2,
+       "sell": 8.0,
+       "rd": 8.6,
+       "admin": 1.5,
+       "np": 38.8,
+       "nongaap": 31.2,
+       "bridge": -7.6,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": -1.5,
+       "bb": 10.71,
+       "div": 0
+      },
+      {
+       "name": "哔哩哔哩-W",
+       "yield": 7.96,
+       "nc": 44.03,
+       "netcash": 148.7,
+       "sell": 13.4,
+       "rd": 12.1,
+       "admin": 6.1,
+       "np": 5.1,
+       "nongaap": 4.9,
+       "bridge": -0.2,
+       "definc": 45.7,
+       "defr": 54.9,
+       "qoq": 4.8,
+       "bb": 31.51,
+       "div": 0
+      },
+      {
+       "name": "携程集团-S",
+       "yield": 0.69,
+       "nc": 30.9,
+       "netcash": 565.8,
+       "sell": 24.1,
+       "rd": 22.0,
+       "admin": 6.4,
+       "np": 48.2,
+       "nongaap": 49.8,
+       "bridge": 1.6,
+       "definc": 0.0,
+       "defr": 0.0,
+       "qoq": 22.9,
+       "bb": 0,
+       "div": 14.8
+      }
+     ],
+     "note": "来源：futu financials 利润表/资产负债表（2026-12-13）。桥接差额基于「Special Items of Pretax Income」+「Other Operating Expenses - Special Items」，为近似口径（C 类），非公司披露的 Non-IFRS 净利；腾讯 2026Q3 桥接差额 +106 亿，需以公司业绩公告原文交叉核对。递延收入为合约负债，游戏/订阅公司的收入蓄水池。"
+    }
+   ]
+  },
+  {
    "id": "method",
    "label": "方法论与分级",
    "hero": {
@@ -4774,6 +5416,594 @@ window.SECTOR_DATA = {
      "type": "prose",
      "title": "事实与推演的分层原则",
      "html": "<p>本页所有视图遵循一条纪律：<b>客观数据（A/B 类）与研究判断（C 类）物理隔离</b>。表格与图表中的数值均为可核验数据并标注来源日期；周期定位仪、评分卡、触发器、证伪状态、传导链角色均为<b>框架推演（C 类）</b>，在其标题或注释中显式标注，<b>不作为事实、不构成投资建议</b>。</p><p>「3季合计(自算)」为由 futu 原生单季值相加的派生值（作者推算标记），非财报直接披露的 9 个月累计；因口径差异与东财累计值存在差距，已在相应视图标注。</p>"
+    }
+   ]
+  },
+  {
+   "id": "macro",
+   "label": "宏观与指引",
+   "hero": {
+    "eyebrow": "MACRO & GUIDANCE",
+    "title": "利率 · 汇率 · 社零 · 管理层指引",
+    "lead": "互联网是长久期资产，贴现率与汇率决定估值分母。本页接入 FRED 10年期美债、ECB 汇率、国家统计局社零、恒生科技/KWEB/QQQ 行情；Guidance 以 futu 一致预期作为可核验替代，不编造电话会原文。"
+   },
+   "blocks": [
+    {
+     "type": "table",
+     "title": "利率与汇率面板（估值分母）",
+     "subtitle": "US10Y 为成长股贴现率基准；USD/CNH 影响中概盈利折算与外资配置",
+     "columns": [
+      {
+       "key": "k",
+       "label": "指标",
+       "align": "left"
+      },
+      {
+       "key": "v",
+       "label": "数值",
+       "digits": 2
+      },
+      {
+       "key": "d",
+       "label": "日期",
+       "align": "left"
+      },
+      {
+       "key": "s",
+       "label": "来源",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "k": "10年期美债收益率(%)",
+       "v": 4.93,
+       "d": "2026-12-10",
+       "s": "FRED DGS10"
+      },
+      {
+       "k": "一年前 US10Y(%)",
+       "v": 4.0,
+       "d": "—",
+       "s": "FRED DGS10"
+      },
+      {
+       "k": "USD/CNY",
+       "v": 6.6806,
+       "d": "2026-12-11",
+       "s": "Frankfurter/ECB"
+      },
+      {
+       "k": "USD/HKD",
+       "v": 7.8328,
+       "d": "2026-12-11",
+       "s": "Frankfurter/ECB"
+      },
+      {
+       "k": "HKD/CNY",
+       "v": 0.8529,
+       "d": "2026-12-11",
+       "s": "自算(USDCNY/USDHKD)"
+      }
+     ],
+     "note": "来源：FRED（DGS10）+ Frankfurter/ECB 汇率，日期见各行。US10Y 4.93% 较一年前 4.00% 上行约 93bp，对长久期成长股估值构成压制；汇率用于 AH/ADR 折算与盈利换算。"
+    },
+    {
+     "type": "table",
+     "title": "板块指数与 ETF 资金面",
+     "subtitle": "指数点位与 52 周位置；KWEB/QQQ 为资金流向代理",
+     "columns": [
+      {
+       "key": "k",
+       "label": "标的",
+       "align": "left"
+      },
+      {
+       "key": "v",
+       "label": "现价",
+       "digits": 2
+      },
+      {
+       "key": "pct",
+       "label": "当日(%)",
+       "type": "pct",
+       "digits": 2
+      },
+      {
+       "key": "lo",
+       "label": "52周低",
+       "digits": 2
+      },
+      {
+       "key": "hi",
+       "label": "52周高",
+       "digits": 2
+      },
+      {
+       "key": "pos",
+       "label": "52周位置(%)",
+       "digits": 1
+      }
+     ],
+     "rows": [
+      {
+       "k": "恒生科技指数",
+       "v": 3560.25,
+       "pct": 0.31,
+       "lo": 3367.15,
+       "hi": 6001.02,
+       "pos": 7.3
+      },
+      {
+       "k": "中国海外互联网ETF-KraneShares",
+       "v": 22.39,
+       "pct": 3.27,
+       "lo": 20.44,
+       "hi": 37.73,
+       "pos": 11.3
+      },
+      {
+       "k": "纳指100ETF-Invesco",
+       "v": 640.57,
+       "pct": 1.26,
+       "lo": 554.43,
+       "hi": 762.86,
+       "pos": 41.3
+      }
+     ],
+     "note": "来源：腾讯行情（2026-12-11）。恒生科技指数 52 周位置约 8%、KWEB 约 11%，板块处深度低位；QQQ 位置约 34%。资金流数据（申赎）需用付费源，本页以价格位置代理。"
+    },
+    {
+     "type": "table",
+     "title": "社会消费品零售总额（宏观消费）",
+     "subtitle": "月度社零与网上零售；消费是广告/电商变现的起点",
+     "columns": [
+      {
+       "key": "m",
+       "label": "月份",
+       "align": "left"
+      },
+      {
+       "key": "v",
+       "label": "当月(亿元)",
+       "digits": 1
+      },
+      {
+       "key": "yoy",
+       "label": "当月同比(%)",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "cum",
+       "label": "累计(亿元)",
+       "digits": 1
+      },
+      {
+       "key": "cump",
+       "label": "累计同比(%)",
+       "type": "pct",
+       "digits": 1
+      }
+     ],
+     "rows": [
+      {
+       "m": "2026年10月份",
+       "v": 46462.5,
+       "yoy": 0.4,
+       "cum": 416463.8,
+       "cump": 1.0
+      },
+      {
+       "m": "2026年09月份",
+       "v": 42432.5,
+       "yoy": 1.1,
+       "cum": 370001.3,
+       "cump": 1.1
+      },
+      {
+       "m": "2026年08月份",
+       "v": 39824.4,
+       "yoy": 0.4,
+       "cum": 327568.8,
+       "cump": 1.1
+      },
+      {
+       "m": "2026年07月份",
+       "v": 39022.3,
+       "yoy": 0.6,
+       "cum": 287744.4,
+       "cump": 1.2
+      },
+      {
+       "m": "2026年06月份",
+       "v": 42690.7,
+       "yoy": 1.0,
+       "cum": 248722.1,
+       "cump": 1.3
+      },
+      {
+       "m": "2026年05月份",
+       "v": 41090.0,
+       "yoy": -0.6,
+       "cum": 206031.4,
+       "cump": 1.4
+      },
+      {
+       "m": "2026年04月份",
+       "v": 37246.5,
+       "yoy": 0.2,
+       "cum": 164941.5,
+       "cump": 1.9
+      },
+      {
+       "m": "2026年03月份",
+       "v": 41616.0,
+       "yoy": 1.7,
+       "cum": 127694.9,
+       "cump": 2.4
+      }
+     ],
+     "note": "来源：国家统计局（经 akshare macro_china_consumer_goods_retail 免费接口，2026-12-13 取数）。2026年10月社零同比 +0.4%、累计 +1.0%，消费复苏偏弱，与互联网广告 H1 +7.1% 的结构性增长并存；网上零售额细分需国家统计局月度新闻稿，付费终端未接入。"
+    },
+    {
+     "type": "table",
+     "title": "管理层指引 · 一致预期替代（可核验）",
+     "subtitle": "futu 年度一致预期 EPS（未来三个财年）；无电话会原文的免费稳定源，故不编造 Guidance",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "cur",
+       "label": "币种",
+       "align": "left"
+      },
+      {
+       "key": "y1",
+       "label": "FY+1 EPS",
+       "digits": 2
+      },
+      {
+       "key": "y2",
+       "label": "FY+2 EPS",
+       "digits": 2
+      },
+      {
+       "key": "y3",
+       "label": "FY+3 EPS",
+       "digits": 2
+      },
+      {
+       "key": "n",
+       "label": "分析师数",
+       "digits": 0
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "cur": "CNY",
+       "y1": 24.633,
+       "y2": 24.2069,
+       "y3": 26.9295,
+       "n": 26
+      },
+      {
+       "name": "阿里巴巴-W",
+       "cur": "CNY",
+       "y1": 5.6712,
+       "y2": 6.9046,
+       "y3": null,
+       "n": 11
+      },
+      {
+       "name": "美团-W",
+       "cur": "CNY",
+       "y1": -0.5079,
+       "y2": 2.4678,
+       "y3": 4.6209,
+       "n": 19
+      },
+      {
+       "name": "京东集团-SW",
+       "cur": "HKD",
+       "y1": 8.7217,
+       "y2": 13.5909,
+       "y3": 15.9655,
+       "n": 6
+      },
+      {
+       "name": "快手-W",
+       "cur": "CNY",
+       "y1": 1.1034,
+       "y2": 1.0626,
+       "y3": 1.25,
+       "n": 17
+      },
+      {
+       "name": "百度集团-SW",
+       "cur": "CNY",
+       "y1": 3.5387,
+       "y2": 3.8938,
+       "y3": 4.6981,
+       "n": 7
+      }
+     ],
+     "note": "来源：futu financials-estimate --period-type ANNUAL（2026-12-13）。本表为分析师一致预期，非公司官方 Guidance；公司电话会纪要与管理层指引原文需付费终端或 IR 原文，本页不编造。NTM PE 用 FY+1/FY+2 均值计算。"
+    }
+   ]
+  },
+  {
+   "id": "scenario",
+   "label": "情景与赔率",
+   "hero": {
+    "eyebrow": "SCENARIO & ODDS",
+    "title": "三情景估值 · 概率加权 · 赔率表",
+    "lead": "以 NTM EPS 为锚，给出悲观/中性/乐观三档 PE（相对当前 NTM 的 0.65×/1.0×/1.5×），叠加主观概率得期望估值。全部为 C 类研究判断（阈值与概率由框架设定），不构成投资建议。"
+   },
+   "blocks": [
+    {
+     "type": "table",
+     "title": "SOTP 分部估值（示意框架）",
+     "subtitle": "按分部收入 × 同业 PS 区间；不含投资组合与净现金加回，仅示意方法",
+     "columns": [
+      {
+       "key": "co",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "seg",
+       "label": "分部",
+       "align": "left"
+      },
+      {
+       "key": "rev",
+       "label": "分部收入(亿元)",
+       "digits": 1
+      },
+      {
+       "key": "ps",
+       "label": "PS区间(×)",
+       "align": "left"
+      },
+      {
+       "key": "lo",
+       "label": "估值下限(亿元)",
+       "digits": 0
+      },
+      {
+       "key": "hi",
+       "label": "估值上限(亿元)",
+       "digits": 0
+      }
+     ],
+     "rows": [
+      {
+       "co": "腾讯控股",
+       "seg": "Value-added services",
+       "rev": 1945.2,
+       "ps": "2–6",
+       "lo": 3890.0,
+       "hi": 11671.0
+      },
+      {
+       "co": "腾讯控股",
+       "seg": "Financial technology and corporate services",
+       "rev": 1201.7,
+       "ps": "2–6",
+       "lo": 2403.0,
+       "hi": 7210.0
+      },
+      {
+       "co": "腾讯控股",
+       "seg": "Marketing service",
+       "rev": 817.4,
+       "ps": "2–6",
+       "lo": 1635.0,
+       "hi": 4904.0
+      },
+      {
+       "co": "腾讯控股",
+       "seg": "Other",
+       "rev": 48.1,
+       "ps": "2–6",
+       "lo": 96.0,
+       "hi": 289.0
+      },
+      {
+       "co": "阿里巴巴-W",
+       "seg": "中国电商-客户管理",
+       "rev": 1575.8,
+       "ps": "2–6",
+       "lo": 3152.0,
+       "hi": 9455.0
+      },
+      {
+       "co": "阿里巴巴-W",
+       "seg": "中国即时零售",
+       "rev": 1120.5,
+       "ps": "2–6",
+       "lo": 2241.0,
+       "hi": 6723.0
+      },
+      {
+       "co": "阿里巴巴-W",
+       "seg": "AI云与算力服务",
+       "rev": 1094.1,
+       "ps": "2–6",
+       "lo": 2188.0,
+       "hi": 6565.0
+      },
+      {
+       "co": "阿里巴巴-W",
+       "seg": "All other",
+       "rev": 565.2,
+       "ps": "2–6",
+       "lo": 1130.0,
+       "hi": 3391.0
+      },
+      {
+       "co": "阿里巴巴-W",
+       "seg": "国际电商",
+       "rev": 534.8,
+       "ps": "2–6",
+       "lo": 1070.0,
+       "hi": 3209.0
+      },
+      {
+       "co": "阿里巴巴-W",
+       "seg": "中国电商-直营、物流及其他",
+       "rev": 518.2,
+       "ps": "2–6",
+       "lo": 1036.0,
+       "hi": 3109.0
+      },
+      {
+       "co": "阿里巴巴-W",
+       "seg": "全球批发",
+       "rev": 281.7,
+       "ps": "2–6",
+       "lo": 563.0,
+       "hi": 1690.0
+      },
+      {
+       "co": "阿里巴巴-W",
+       "seg": "AI实验室与应用",
+       "rev": 77.7,
+       "ps": "2–6",
+       "lo": 155.0,
+       "hi": 466.0
+      }
+     ],
+     "note": "来源：futu financials revenue 分部收入（2026-12-13）；PS 倍数区间为本框架假设（C 类，非市场共识）。<b>正式 SOTP 需对成熟业务用 PE、高增长业务用 PS、投资组合按市值折价、净现金加回</b>；本表仅展示方法骨架，不可直接用于目标价。"
+    },
+    {
+     "type": "table",
+     "title": "三情景 PE 与概率加权",
+     "subtitle": "悲观=当前NTM×0.65、中性=当前NTM、乐观=当前NTM×1.5；概率为研究判断（C类）",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "pe",
+       "label": "当前NTM PE",
+       "digits": 1
+      },
+      {
+       "key": "bear",
+       "label": "悲观PE",
+       "digits": 1
+      },
+      {
+       "key": "base",
+       "label": "中性PE",
+       "digits": 1
+      },
+      {
+       "key": "bull",
+       "label": "乐观PE",
+       "digits": 1
+      },
+      {
+       "key": "p",
+       "label": "悲观概率",
+       "type": "pct",
+       "digits": 0
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "pe": 12.13,
+       "bear": 7.9,
+       "base": 12.13,
+       "bull": 18.2,
+       "p": 0.25
+      },
+      {
+       "name": "阿里巴巴-W",
+       "pe": 11.45,
+       "bear": 7.4,
+       "base": 11.45,
+       "bull": 17.2,
+       "p": 0.25
+      },
+      {
+       "name": "美团-W",
+       "pe": 62.58,
+       "bear": 40.7,
+       "base": 62.58,
+       "bull": 93.9,
+       "p": 0.2
+      },
+      {
+       "name": "京东集团-SW",
+       "pe": 9.55,
+       "bear": 6.2,
+       "base": 9.55,
+       "bull": 14.3,
+       "p": 0.2
+      },
+      {
+       "name": "快手-W",
+       "pe": 16.81,
+       "bear": 10.9,
+       "base": 16.81,
+       "bull": 25.2,
+       "p": 0.15
+      },
+      {
+       "name": "百度集团-SW",
+       "pe": 14.28,
+       "bear": 9.3,
+       "base": 14.28,
+       "bull": 21.4,
+       "p": 0.2
+      },
+      {
+       "name": "网易-S",
+       "pe": 12.24,
+       "bear": 8.0,
+       "base": 12.24,
+       "bull": 18.4,
+       "p": 0.2
+      },
+      {
+       "name": "小米集团-W",
+       "pe": 20.63,
+       "bear": 13.4,
+       "base": 20.63,
+       "bull": 30.9,
+       "p": 0.2
+      }
+     ],
+     "note": "情景倍数与概率均为框架假设（C 类），用于展示赔率计算方法，不代表对未来价格的预测。实际使用需以公司 IR 原文、行业增速与宏观贴现率校准。"
+    },
+    {
+     "type": "viewpoint",
+     "tag": "使用纪律",
+     "sub": "赔率不是方向",
+     "items": [
+      {
+       "tag": "赔率优先",
+       "html": "先算「下行空间/上行空间」，再决定是否进入；赔率 <0.5 的标的即使看多也不追。"
+      },
+      {
+       "tag": "证伪绑定",
+       "html": "每个情景必须绑定一个可观测的证伪信号（见「催化与风险」页），信号触发即重估概率。"
+      },
+      {
+       "tag": "C类隔离",
+       "html": "本页全部倍数与概率为研究判断，不与客观数据混排；不得作为事实引用。"
+      }
+     ]
     }
    ]
   },
@@ -5415,8 +6645,8 @@ window.SECTOR_DATA = {
    "blocks": [
     {
      "type": "table",
-     "title": "跨市场样本行情与估值",
-     "subtitle": "覆盖 29 家；市值单位：亿（本币）；52周位置与估值分位越高越贵",
+     "title": "跨市场样本行情与估值（PE 统一 NTM / PB 已补齐）",
+     "subtitle": "29 家；PE 为 futu 一致预期 NTM（未来两财年均值，按汇率折回报价币种），A股为行情动态PE；PB 缺失用 futu 每股净资产自算；52周位置 A股用不复权日K自算",
      "columns": [
       {
        "key": "code",
@@ -5476,10 +6706,10 @@ window.SECTOR_DATA = {
        "grp": "游戏社交",
        "price": 347.2,
        "pct": -0.63,
-       "pe": 12.68,
+       "pe": 12.13,
        "pb": 1.53,
        "cap": 31562.4,
-       "pos": 5.0,
+       "pos": 4.7,
        "mktpct": 45.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5491,10 +6721,10 @@ window.SECTOR_DATA = {
        "grp": "电商",
        "price": 84.4,
        "pct": -1.06,
-       "pe": 14.33,
+       "pe": 11.45,
        "pb": 1.17,
        "cap": 16809.2,
-       "pos": 5.0,
+       "pos": 5.2,
        "mktpct": 41.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5506,10 +6736,10 @@ window.SECTOR_DATA = {
        "grp": "本地生活",
        "price": 71.9,
        "pct": 6.13,
-       "pe": -17.17,
-       "pb": 0.0,
+       "pe": 62.58,
+       "pb": 2.23,
        "cap": 4440.2,
-       "pos": 23.0,
+       "pos": 23.1,
        "mktpct": null,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:41"
@@ -5521,10 +6751,10 @@ window.SECTOR_DATA = {
        "grp": "电商",
        "price": 106.5,
        "pct": 1.04,
-       "pe": 13.19,
+       "pe": 9.55,
        "pb": 3.73,
        "cap": 2865.9,
-       "pos": 36.0,
+       "pos": 35.8,
        "mktpct": 32.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:39"
@@ -5536,10 +6766,10 @@ window.SECTOR_DATA = {
        "grp": "内容视频",
        "price": 21.34,
        "pct": 1.72,
-       "pe": 4.45,
+       "pe": 16.81,
        "pb": 3.25,
        "cap": 917.7,
-       "pos": 3.0,
+       "pos": 3.1,
        "mktpct": 63.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5551,10 +6781,10 @@ window.SECTOR_DATA = {
        "grp": "搜索AI",
        "price": 62.2,
        "pct": -0.96,
-       "pe": 27.5,
-       "pb": 0.0,
+       "pe": 14.28,
+       "pb": 0.49,
        "cap": 1701.6,
-       "pos": 3.0,
+       "pos": 3.1,
        "mktpct": 30.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5566,10 +6796,10 @@ window.SECTOR_DATA = {
        "grp": "游戏社交",
        "price": 169.1,
        "pct": 0.18,
-       "pe": 14.48,
+       "pe": 12.24,
        "pb": 2.72,
        "cap": 5412.9,
-       "pos": 25.0,
+       "pos": 25.1,
        "mktpct": 34.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5581,10 +6811,10 @@ window.SECTOR_DATA = {
        "grp": "智能硬件",
        "price": 24.1,
        "pct": -0.74,
-       "pe": 13.46,
-       "pb": 0.0,
+       "pe": 20.63,
+       "pb": 1.77,
        "cap": 6203.6,
-       "pos": 13.0,
+       "pos": 12.6,
        "mktpct": 22.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:40"
@@ -5596,10 +6826,10 @@ window.SECTOR_DATA = {
        "grp": "内容视频",
        "price": 99.05,
        "pct": 3.23,
-       "pe": 29.97,
-       "pb": 0.0,
+       "pe": 18.8,
+       "pb": 2.03,
        "cap": 396.0,
-       "pos": 9.0,
+       "pos": 8.6,
        "mktpct": 22.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5611,10 +6841,10 @@ window.SECTOR_DATA = {
        "grp": "在线旅行",
        "price": 341.0,
        "pct": 0.24,
-       "pe": 5.83,
-       "pb": 0.0,
+       "pe": 17.35,
+       "pb": 1.11,
        "cap": 2147.3,
-       "pos": 15.0,
+       "pos": 14.6,
        "mktpct": 24.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5627,9 +6857,9 @@ window.SECTOR_DATA = {
        "price": 95.45,
        "pct": 2.47,
        "pe": 6.6,
-       "pb": 0.0,
+       "pb": 1.24,
        "cap": 200.8,
-       "pos": 12.0,
+       "pos": 12.3,
        "mktpct": 49.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5642,9 +6872,9 @@ window.SECTOR_DATA = {
        "price": 43.66,
        "pct": 4.95,
        "pe": 67.9,
-       "pb": 0.0,
+       "pb": 1.02,
        "cap": 845.3,
-       "pos": 9.0,
+       "pos": 9.2,
        "mktpct": null,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:40"
@@ -5657,7 +6887,7 @@ window.SECTOR_DATA = {
        "price": 8.15,
        "pct": 1.43,
        "pe": 278.44,
-       "pb": 0.0,
+       "pb": 2.72,
        "cap": 286.4,
        "pos": 22.0,
        "mktpct": 5.0,
@@ -5674,7 +6904,7 @@ window.SECTOR_DATA = {
        "pe": 12.73,
        "pb": 0.64,
        "cap": 282.6,
-       "pos": 6.0,
+       "pos": 5.5,
        "mktpct": 51.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5687,9 +6917,9 @@ window.SECTOR_DATA = {
        "price": 8.895,
        "pct": -0.22,
        "pe": 8.02,
-       "pb": 0.0,
+       "pb": null,
        "cap": 589.8,
-       "pos": 6.0,
+       "pos": 5.9,
        "mktpct": 66.0,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:39"
@@ -5702,9 +6932,9 @@ window.SECTOR_DATA = {
        "price": 57.95,
        "pct": 2.93,
        "pe": -42.11,
-       "pb": 0.0,
+       "pb": 4.34,
        "cap": 468.0,
-       "pos": 7.0,
+       "pos": 6.5,
        "mktpct": null,
        "mkt_of": 1505,
        "time": "2026/12/11 16:08:42"
@@ -5716,10 +6946,10 @@ window.SECTOR_DATA = {
        "grp": "电商",
        "price": 87.22,
        "pct": 2.26,
-       "pe": 12.39,
-       "pb": 7.04,
+       "pe": 10.89,
+       "pb": 1.24,
        "cap": 2171.4,
-       "pos": 6.0,
+       "pos": 6.3,
        "mktpct": 66.0,
        "mkt_of": 2995,
        "time": "2026-12-11 16:04:12"
@@ -5731,10 +6961,10 @@ window.SECTOR_DATA = {
        "grp": "电商",
        "price": 27.25,
        "pct": 3.3,
-       "pe": 16.25,
-       "pb": 1.68,
+       "pe": 9.16,
+       "pb": 1.1,
        "cap": 368.0,
-       "pos": 35.0,
+       "pos": 34.7,
        "mktpct": 54.0,
        "mkt_of": 2995,
        "time": "2026-12-11 16:00:02"
@@ -5746,10 +6976,10 @@ window.SECTOR_DATA = {
        "grp": "搜索AI",
        "price": 65.84,
        "pct": 6.94,
-       "pe": 19.44,
-       "pb": 3.39,
+       "pe": 14.94,
+       "pb": 0.55,
        "cap": 223.7,
-       "pos": 5.0,
+       "pos": 5.4,
        "mktpct": 47.0,
        "mkt_of": 2995,
        "time": "2026-12-11 16:00:02"
@@ -5761,8 +6991,8 @@ window.SECTOR_DATA = {
        "grp": "游戏社交",
        "price": 110.24,
        "pct": 3.08,
-       "pe": 14.77,
-       "pb": 7.47,
+       "pe": 12.33,
+       "pb": 2.73,
        "cap": 708.0,
        "pos": 25.0,
        "mktpct": 58.0,
@@ -5776,10 +7006,10 @@ window.SECTOR_DATA = {
        "grp": "内容视频",
        "price": 12.77,
        "pct": 3.4,
-       "pe": 23.39,
-       "pb": 0.55,
+       "pe": 19.46,
+       "pb": 2.43,
        "cap": 50.4,
-       "pos": 10.0,
+       "pos": 10.5,
        "mktpct": 36.0,
        "mkt_of": 2995,
        "time": "2026-12-11 16:00:02"
@@ -5792,9 +7022,9 @@ window.SECTOR_DATA = {
        "price": 91.52,
        "pct": 4.64,
        "pe": 9.81,
-       "pb": 9.32,
+       "pb": 1.84,
        "cap": 1302.7,
-       "pos": 37.0,
+       "pos": 36.7,
        "mktpct": 77.0,
        "mkt_of": 2995,
        "time": "2026-12-11 16:00:02"
@@ -5806,10 +7036,10 @@ window.SECTOR_DATA = {
        "grp": "在线旅行",
        "price": 44.26,
        "pct": 3.87,
-       "pe": 22.83,
-       "pb": 1.94,
+       "pe": 18.54,
+       "pb": 1.18,
        "cap": 278.7,
-       "pos": 16.0,
+       "pos": 16.1,
        "mktpct": 43.0,
        "mkt_of": 2995,
        "time": "2026-12-11 16:00:02"
@@ -5822,9 +7052,9 @@ window.SECTOR_DATA = {
        "price": 9.56,
        "pct": 3.69,
        "pe": 13.93,
-       "pb": 0.69,
+       "pb": 1.62,
        "cap": 99.2,
-       "pos": 50.0,
+       "pos": 49.7,
        "mktpct": null,
        "mkt_of": null,
        "time": "2026-12-11 16:04:12"
@@ -5837,9 +7067,9 @@ window.SECTOR_DATA = {
        "price": 19.16,
        "pct": 1.91,
        "pe": 23.27,
-       "pb": 0.82,
+       "pb": 2.12,
        "cap": 209.8,
-       "pos": 90.0,
+       "pos": 89.8,
        "mktpct": null,
        "mkt_of": null,
        "time": "2026-12-11 16:04:12"
@@ -5851,10 +7081,10 @@ window.SECTOR_DATA = {
        "grp": "软件",
        "price": 210.0,
        "pct": -3.67,
-       "pe": 29.57,
-       "pb": 261.61,
+       "pe": 27.71,
+       "pb": 6.43,
        "cap": 974.4,
-       "pos": 121.0,
+       "pos": 6.2,
        "mktpct": 55.0,
        "mkt_of": 3913,
        "time": "20261211161448"
@@ -5866,10 +7096,10 @@ window.SECTOR_DATA = {
        "grp": "金融科技",
        "price": 18.17,
        "pct": -0.82,
-       "pe": 19.3,
-       "pb": 21.98,
+       "pe": 18.11,
+       "pb": 2.81,
        "cap": 2874.9,
-       "pos": 126.0,
+       "pos": 11.5,
        "mktpct": null,
        "mkt_of": null,
        "time": "20261211161415"
@@ -5881,10 +7111,10 @@ window.SECTOR_DATA = {
        "grp": "广告",
        "price": 5.66,
        "pct": 1.07,
-       "pe": 25.69,
-       "pb": 6.16,
+       "pe": 13.7,
+       "pb": 5.59,
        "cap": 817.4,
-       "pos": 116.0,
+       "pos": 34.8,
        "mktpct": null,
        "mkt_of": null,
        "time": "20261211161436"
@@ -5896,22 +7126,22 @@ window.SECTOR_DATA = {
        "grp": "安全",
        "price": 8.26,
        "pct": -1.31,
-       "pe": 81.51,
-       "pb": 9.21,
+       "pe": 133.8,
+       "pb": 2.06,
        "cap": 578.2,
-       "pos": 111.0,
+       "pos": 17.1,
        "mktpct": null,
        "mkt_of": null,
        "time": "20261211161459"
       }
      ],
-     "note": "来源：腾讯财经行情（2026-12-11）+ futu valuation 估值分位（2026-12-13，A 类）。不同市场会计准则与币种不同，PE/PB 仅作同市场内对照；「—」表示接口无数据。",
+     "note": "来源：腾讯财经行情（2026-12-11）+ futu financials-estimate / valuation（2026-12-13）。NTM PE 口径统一；不同市场会计准则不同，PE/PB 仅作同市场内对照；「—」表示接口无数据。A股 PB 取行情字段 f46，美股 PB 取 f51（f47 为误导字段）。",
      "csv": true
     },
     {
      "type": "table",
-     "title": "AH / ADR 估值对照",
-     "subtitle": "同一公司港股与美股 ADR：价格本币不同，重点看 PE 与估值分位差异",
+     "title": "AH / ADR 溢价率与 NTM 估值对照",
+     "subtitle": "ADR 折算价 = ADR价(USD) × USDHKD ÷ ADS比例；溢价率 = ADR折算港元价 / H股价 − 1；PE 统一 NTM",
      "columns": [
       {
        "key": "name",
@@ -5919,121 +7149,116 @@ window.SECTOR_DATA = {
        "align": "left"
       },
       {
-       "key": "hk_price",
-       "label": "港股HK$",
+       "key": "hk",
+       "label": "H股价(HKD)",
+       "digits": 2
+      },
+      {
+       "key": "adr",
+       "label": "ADR价(USD)",
+       "digits": 2
+      },
+      {
+       "key": "ratio",
+       "label": "ADS比例",
+       "align": "left"
+      },
+      {
+       "key": "adr_hkd",
+       "label": "ADR折港元",
+       "digits": 2
+      },
+      {
+       "key": "premium",
+       "label": "ADR溢价率(%)",
+       "type": "pct",
        "digits": 2
       },
       {
        "key": "hk_pe",
-       "label": "港股PE",
-       "unit": "×",
+       "label": "H股NTM PE(×)",
        "digits": 1
-      },
-      {
-       "key": "us_price",
-       "label": "ADR US$",
-       "digits": 2
       },
       {
        "key": "us_pe",
-       "label": "ADR PE",
-       "unit": "×",
+       "label": "ADR NTM PE(×)",
        "digits": 1
       },
       {
-       "key": "hk_pct",
-       "label": "港全市场分位",
-       "unit": "%",
-       "digits": 0
-      },
-      {
-       "key": "us_pct",
-       "label": "美全市场分位",
-       "unit": "%",
-       "digits": 0
+       "key": "spread",
+       "label": "PE差(×)",
+       "digits": 1
       }
      ],
      "rows": [
       {
        "name": "阿里巴巴",
-       "hk_code": "hk09988",
-       "us_code": "usBABA",
-       "hk_price": 84.4,
-       "us_price": 87.22,
-       "hk_pe": 14.33,
-       "us_pe": 12.39,
-       "hk_pct": 41.0,
-       "us_pct": 66.0,
-       "hk_pct_of": 1505,
-       "us_pct_of": 2995
+       "hk": 84.4,
+       "adr": 87.22,
+       "ratio": "1:8",
+       "adr_hkd": 85.4,
+       "premium": 1.18,
+       "hk_pe": 11.45,
+       "us_pe": 10.89,
+       "spread": 0.6
       },
       {
        "name": "京东",
-       "hk_code": "hk09618",
-       "us_code": "usJD",
-       "hk_price": 106.5,
-       "us_price": 27.25,
-       "hk_pe": 13.19,
-       "us_pe": 16.25,
-       "hk_pct": 32.0,
-       "us_pct": 54.0,
-       "hk_pct_of": 1505,
-       "us_pct_of": 2995
+       "hk": 106.5,
+       "adr": 27.25,
+       "ratio": "1:2",
+       "adr_hkd": 106.72,
+       "premium": 0.21,
+       "hk_pe": 9.55,
+       "us_pe": 9.16,
+       "spread": 0.4
       },
       {
        "name": "百度",
-       "hk_code": "hk09888",
-       "us_code": "usBIDU",
-       "hk_price": 62.2,
-       "us_price": 65.84,
-       "hk_pe": 27.5,
-       "us_pe": 19.44,
-       "hk_pct": 30.0,
-       "us_pct": 47.0,
-       "hk_pct_of": 1505,
-       "us_pct_of": 2995
+       "hk": 62.2,
+       "adr": 65.84,
+       "ratio": "1:8",
+       "adr_hkd": 64.46,
+       "premium": 3.64,
+       "hk_pe": 14.28,
+       "us_pe": 14.94,
+       "spread": -0.7
       },
       {
        "name": "网易",
-       "hk_code": "hk09999",
-       "us_code": "usNTES",
-       "hk_price": 169.1,
-       "us_price": 110.24,
-       "hk_pe": 14.48,
-       "us_pe": 14.77,
-       "hk_pct": 34.0,
-       "us_pct": 58.0,
-       "hk_pct_of": 1505,
-       "us_pct_of": 2995
+       "hk": 169.1,
+       "adr": 110.24,
+       "ratio": "1:5",
+       "adr_hkd": 172.7,
+       "premium": 2.13,
+       "hk_pe": 12.24,
+       "us_pe": 12.33,
+       "spread": -0.1
       },
       {
        "name": "哔哩哔哩",
-       "hk_code": "hk09626",
-       "us_code": "usBILI",
-       "hk_price": 99.05,
-       "us_price": 12.77,
-       "hk_pe": 29.97,
-       "us_pe": 23.39,
-       "hk_pct": 22.0,
-       "us_pct": 36.0,
-       "hk_pct_of": 1505,
-       "us_pct_of": 2995
+       "hk": 99.05,
+       "adr": 12.77,
+       "ratio": "1:1",
+       "adr_hkd": 100.02,
+       "premium": 0.98,
+       "hk_pe": 18.8,
+       "us_pe": 19.46,
+       "spread": -0.7
       },
       {
        "name": "携程",
-       "hk_code": "hk09961",
-       "us_code": "usTCOM",
-       "hk_price": 341.0,
-       "us_price": 44.26,
-       "hk_pe": 5.83,
-       "us_pe": 22.83,
-       "hk_pct": 24.0,
-       "us_pct": 43.0,
-       "hk_pct_of": 1505,
-       "us_pct_of": 2995
+       "hk": 341.0,
+       "adr": 44.26,
+       "ratio": "1:1",
+       "adr_hkd": 346.68,
+       "premium": 1.67,
+       "hk_pe": 17.35,
+       "us_pe": 18.54,
+       "spread": -1.2
       }
      ],
-     "note": "来源：腾讯财经行情港/美股 + futu valuation（A 类）。港股与 ADR 的 PE 差异反映市场定价、流动性及会计准则差异；价格币种不同（港元 vs 美元）不可直接比较，估值分位为各自市场内排名。",
+     "note": "来源：腾讯行情（2026-12-11）+ futu 一致预期（2026-12-13）+ Frankfurter/ECB 汇率（2026-12-11，USDHKD=7.8328）。溢价率反映跨市场流动性/汇率差，PE 差反映两地预期口径差异；同公司可转换，价差理论上应趋近于0。",
      "csv": true
     },
     {
