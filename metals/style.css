@@ -1001,3 +1001,36 @@ footer b{color:var(--ink2)}
 .sd-pxc{position:relative}
 .sd-pxbar{position:absolute;left:6px;top:50%;transform:translateY(-50%);height:13px;background:linear-gradient(90deg,rgba(43,95,138,.14),rgba(43,95,138,.30));border-radius:2px;z-index:0}
 .sd-pxc b{position:relative;z-index:1}
+
+/* ===== 全站表格：取消横向滚动，自动换行适配容器宽度 ===== */
+.t-scroll,.sd-tscroll,.dt-table-wrap,.sa-matrix-wrap,.gc-mine-wrap,.cmx-scroll,
+.yt-pane .t-scroll,.sc-list,.batchtl{overflow-x:hidden!important}
+/* 表格铺满容器、取消最小宽度、允许单元格换行 */
+.dtable,.gc-table,.sa-matrix,.cmx-table,.itab,.batchtl table{min-width:0!important;width:100%!important;table-layout:auto}
+.dtable th,.dtable td,
+.gc-table th,.gc-table td,
+.sa-matrix th,.sa-matrix td,
+.itab th,.itab td{white-space:normal!important;word-break:break-word;overflow-wrap:anywhere}
+/* 数值列保持不换行（短数字） */
+.dtable td.tr,.dtable th.tr,.sa-matrix td,.gc-table td.tr{white-space:nowrap!important}
+/* 供需平衡表单元格收紧，消除数像素溢出 */
+.sd-tscroll .dtable td{padding:5px 6px;font-size:11.4px}
+.sd-tscroll .dtable th{padding:6px 6px}
+/* 较窄视口下进一步压缩字号/内边距，保证不触发横向滚动 */
+@media(max-width:1100px){
+  .dtable,.gc-table,.sa-matrix{font-size:10.8px}
+  .dtable th,.dtable td,.gc-table th,.gc-table td,.sa-matrix th,.sa-matrix td{padding:5px 6px}
+}
+@media(max-width:720px){
+  .dtable,.gc-table,.sa-matrix,.cmx-table{font-size:10px}
+  .dtable th,.dtable td,.gc-table th,.gc-table td,.sa-matrix th,.sa-matrix td{padding:4px 5px}
+  .sd-pxbar{display:none}
+}
+/* 供需平衡表固定布局，列宽精确铺满容器，杜绝任何溢出 */
+.sd-tscroll table.dtable{table-layout:fixed!important;width:100%!important}
+.sd-tscroll table.dtable th:first-child,.sd-tscroll table.dtable td:first-child{width:16%}
+.sd-tscroll table.dtable th:nth-child(2),.sd-tscroll table.dtable td:nth-child(2){width:13%}
+.sd-tscroll table.dtable th:nth-child(3),.sd-tscroll table.dtable td:nth-child(3){width:13%}
+.sd-tscroll table.dtable th:nth-child(4),.sd-tscroll table.dtable td:nth-child(4){width:15%}
+.sd-tscroll table.dtable th:nth-child(5),.sd-tscroll table.dtable td:nth-child(5){width:14%}
+.sd-tscroll table.dtable th:nth-child(6),.sd-tscroll table.dtable td:nth-child(6){width:29%}

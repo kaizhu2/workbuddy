@@ -33,6 +33,11 @@ try:
 except Exception as _e:
     print('WARN sdbalance import failed:', _e)
     sd = None
+try:
+    import framework_extra as fx
+except Exception as _e:
+    print('WARN framework_extra import failed:', _e)
+    fx = None
 D = os.path.normpath(os.path.join(HERE, '..', 'data'))
 MARKET = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))
 try:
@@ -989,6 +994,9 @@ fr_blocks.append({'type':'prose','title':'研究框架总纲 · 三层定价逻�
            '<p><b>第三层 · 需求（结构升级）：</b>电网/AI/新能源车/储能/机器人/军工替代传统地产链，需求结构从「量的扩张」转向「质的升级」。</p>'
            '<p><b>第四层 · 价格与库存：</b>期货价格 + 现货升贴水 + 显性库存 + 仓单构成短期价格结构。低库存放大价格弹性。</p>'
            '<p><b>第五层 · 权益映射：</b>资源股 = 价格 × 产量 × (1−成本) 的盈利弹性；加工股 = 加工费/价差 + 副产品。估值需区分周期位置，避免「顶部低 PE 陷阱」。</p>'})
+# ===== 五部分完整研究框架（宏观定价 / 供需库存 / 公司资源 / 周期估值 / 赛道差异）=====
+if fx:
+    fr_blocks.extend(fx.build_all()['framework'])
 fr_blocks.append({'type':'prose','title':'第六维度 · 波动率研究框架',
     'html':'<p>波动率是连接「价格趋势」与「风险预算」的桥梁，本终端将<b>波动率作为与供需、库存并列的独立研究维度</b>。所有波动率均由主力连续日线在本地计算，可复算、可追溯。</p>'
            '<p><b>1 · 已实现波动率(RV)：</b>RV = 对数收益标准差 × √252 年化。采用 20/60/120 日三窗口：RV20 捕捉短期扰动，RV60 反映中期中枢，RV120 刻画长期波动水平。三者构成「波动率锥」，可观察波动的收敛与放大。</p>'
