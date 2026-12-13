@@ -642,9 +642,58 @@
     window.addEventListener('hashchange', function () { go(currentId() || D.tabs[0].id, false); });
   }
 
+  /* ---------- 日度数据：实时读取抓取结果 ---------- */
+  function applyLiveDaily(j) {
+    var tab = D.tabs.filter(function (t) { return t.id === 'daily'; })[0];
+    if (!tab || !j || !j.series) return;
+    var dates = j.dates || [], last = dates[dates.length - 1];
+    if (!last) return;
+    var snap = (tab.blocks || []).filter(function (b) { return b.id === 'dailySnap'; })[0];
+    var mc = (tab.blocks || []).filter(function (b) { return b.id === 'dailyPriceChart'; })[0];
+    var rows = [];
+    Object.keys(j.series).forEach(function (k) {
+      var sd = j.series[k];
+      if (!sd || !sd.name || sd.name.length > 60 || !sd.points || !sd.points.length) return;
+      var pt = sd.points.filter(function (p) { return p.d === last; })[0] || sd.points[sd.points.length - 1];
+      if (pt.a == null) return;
+      rows.push({ name: sd.name, avg: pt.a, chg: pt.c, src: (sd.src || []).join('+') });
+    });
+    rows.sort(function (a, b) { return Math.abs(b.chg || 0) - Math.abs(a.chg || 0); });
+    if (snap && rows.length) {
+      snap.rows = rows;
+      snap.subtitle = '自动抓取快照 · ' + last + '｜按当日涨跌绝对值排序｜' + rows.length + ' 个品类';
+    }
+    if (mc && mc.tabs) {
+      mc.tabs.forEach(function (tb) {
+        var sd = j.series[tb.key]; if (!sd || !sd.points) return;
+        var byDate = {};
+        sd.points.forEach(function (p) { byDate[p.d] = p; });
+        mc.charts[tb.key] = {
+          x: dates,
+          series: [
+            { name: '均价', type: 'line', data: dates.map(function (d) { return byDate[d] ? byDate[d].a : null; }), color: '#2b5f8a', symbolSize: 4, smooth: false, connectNulls: true },
+            { name: '当日涨跌%', type: 'line', data: dates.map(function (d) { return byDate[d] ? byDate[d].c : null; }), color: '#c8322b', symbolSize: 4, yAxisIndex: 1, smooth: false, connectNulls: true }
+          ],
+          yAxes: [{ name: '$' }, { name: '%' }],
+          note: '实时读取 data/daily_prices.json｜抓取时间 ' + ((j.meta || {}).lastFetch || '—') + '｜历史逐日累积（付费墙无法回补早期数据）'
+        };
+      });
+      mc.subtitle = '实时抓取快照 · ' + dates[0] + ' 至 ' + last + '｜柱/线：均价($) 与当日涨跌%';
+    }
+    var sb = (tab.blocks || []).filter(function (b) { return b.type === 'sourcebar'; })[0];
+    if (sb) sb.title = '数据来源与口径（快照 ' + last + '，自动刷新）';
+    if (currentId() === 'daily') renderView(tab);
+  }
+
   /* ---------- 启动 ---------- */
   renderNav();
   renderNavEvents();
   go(currentId() || D.tabs[0].id, false);
   window.addEventListener('resize', function () { if (window.EC) window.EC.resizeAll(); });
+  // 日度页数据由 scripts/fetch_daily_prices.py 每日写入，前端直接读 JSON，保证页面与抓取结果一致
+  if (window.fetch) {
+    fetch('data/daily_prices.json?nc=' + Date.now()).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j) applyLiveDaily(j); })
+      .catch(function () { /* file:// 或网络失败时保留 sector_data.js 内嵌快照 */ });
+  }
 })();
