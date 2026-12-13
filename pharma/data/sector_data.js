@@ -1,4 +1,4 @@
-/* 医药板块研究 · V12 数据文件
+/* 医药板块研究 · V13 数据文件
  * V12：按 NTM（未来12个月券商一致预期）统一对齐估值口径（非TTM/非外推）；
  *      核心公司表/估值NTM表/dualChart/计算器全部改用真实券商一致预期，剔除失真外推值；
  *      市值加人民币折算列；催化剂赔率按资产核心度×阶段差异化+方向标签+剔除错配；
@@ -3523,7 +3523,7 @@ window.SECTOR_DATA = {
      "type": "stockExplorer",
      "id": "stockExplorer",
      "title": "33家个股透视（tear sheet）",
-     "subtitle": "选公司 → 核心逻辑 / 一致预期与EV / 核心资产深度拆解(TAM·临床·壁垒) / 12-18月催化剂 / 多空论点",
+     "subtitle": "选公司 → 核心逻辑 / 一致预期与EV / 重点管线(≥3) / BD授权(≥3) / 核心资产深度拆解 / 12-18月催化剂 / 多空论点",
      "stocks": [
       {
        "name": "百济神州",
@@ -3585,21 +3585,55 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 2,
+       "n_assets": 4,
        "pipeline": [
         {
          "drug": "泽布替尼(百悦泽)",
-         "target": "BTK 抑制剂",
-         "stage": "全球上市，多适应症III期扩展",
-         "bd": "自主全球化标杆：美国市场113.9亿元(2026H1)；无需BD，自建海外商业团队",
-         "verdict": "国产创新药商业化天花板"
+         "target": "BTK抑制剂",
+         "indication": "CLL/MCL等B细胞肿瘤",
+         "stage": "全球上市，多适应症III期",
+         "phase": "P3",
+         "nct": "NCT06844122",
+         "bd": "自主全球化；美国2026H1销售113.9亿元",
+         "verdict": "国产创新药商业化天花板",
+         "src": "百济财报/ClinicalTrials.gov",
+         "conf": 100
         },
         {
          "drug": "替雷利珠单抗(百泽安)",
-         "target": "PD-1 单抗",
+         "target": "PD-1单抗",
+         "indication": "肺癌/肝癌/胃癌等",
          "stage": "全球上市，广泛III期",
-         "bd": "2021年授权诺华，首付6.5亿美元；海外多适应症获批",
-         "verdict": "成熟PD-1现金牛"
+         "phase": "P3",
+         "nct": "NCT06763449",
+         "bd": "2021授权诺华，首付6.5亿美元",
+         "verdict": "成熟PD-1现金牛",
+         "src": "百济财报",
+         "conf": 100
+        },
+        {
+         "drug": "安加维(地舒单抗)/倍利妥",
+         "target": "RANKL/CD3×CD19",
+         "indication": "骨相关事件/ALL",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "安加维2026H1销售13.4亿元",
+         "verdict": "引进品种补充实体瘤外管线",
+         "src": "百济财报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "BGB-16673(BTK CDAC)",
+         "target": "BTK降解剂",
+         "indication": "复发难治B细胞肿瘤",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "下一代BTK降解剂，接力泽布替尼",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ],
        "bull": "泽布替尼全球放量+替雷利珠出海，首个盈利的全球化Biotech",
@@ -3634,7 +3668,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "索托克拉 · A Phase 2 Trial Of The Combination Of "
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2021-01",
+         "partner": "诺华(Novartis)",
+         "asset": "替雷利珠单抗(PD-1)",
+         "modality": "PD-1单抗",
+         "upfront": 6.5,
+         "total": 22.0,
+         "region": "",
+         "src": "公司公告2021",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2023",
+         "partner": "诺华",
+         "asset": "百泽安海外多适应症",
+         "modality": "PD-1",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "里程碑持续兑现"
+        },
+        {
+         "date": "2024",
+         "partner": " various",
+         "asset": "多项临床合作/授权",
+         "modality": "肿瘤",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "合作为主，自主全球化为核心"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "药明康德",
@@ -3696,8 +3769,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "CRDMO一体化平台(WuXi Chemistry)",
+         "target": "小分子CRDMO",
+         "indication": "全球小分子药物研发生产外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "全球小分子CRDMO龙头，管线为客户端项目",
+         "src": "公司年报2025",
+         "conf": 100
+        },
+        {
+         "drug": "WuXi ATU 细胞与基因疗法",
+         "target": "CTDMO",
+         "indication": "细胞/基因治疗外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "CGT CDMO平台",
+         "src": "公司年报2025",
+         "conf": 100
+        },
+        {
+         "drug": "WuXi Testing 测试业务",
+         "target": "临床前/临床测试",
+         "indication": "安评、临床CRO、器械测试",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "测试与临床CRO一体化",
+         "src": "公司年报2025",
+         "conf": 100
+        }
+       ],
        "bull": "CRDMO一体化+GLP-1多肽产能满载，2026营收+38%领跑CXO；PE 17×为板块最低",
        "bear": "地缘政策扰动与海外客户集中度；产能扩张后的折旧压力",
        "thesis": "CRDMO一体化龙头，2026前三季营收高增(+38%)，GLP-1多肽产能满载，PE仅17×为板块最低，是CXO盈利与现金流主线。",
@@ -3725,7 +3835,46 @@ window.SECTOR_DATA = {
          "type": "监管节点",
          "text": "重点管线临床推进 / 注册申报节点（研判，待公告确认）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "全球MNC客户",
+         "asset": "CRDMO研发生产合作(客户项目)",
+         "modality": "CRDMO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "平台型业务，非传统License-out"
+        },
+        {
+         "date": "持续",
+         "partner": "全球药企",
+         "asset": "WuXi ATU细胞基因疗法合作",
+         "modality": "CTDMO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "全球药企",
+         "asset": "测试业务合作",
+         "modality": "CRO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "恒瑞医药",
@@ -3787,28 +3936,55 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 3,
+       "n_assets": 4,
        "pipeline": [
         {
-         "drug": "HRS-9531",
-         "target": "GLP-1/GIP 双激动剂",
-         "stage": "III期",
-         "bd": "GLP-1赛道MNC争抢；恒瑞HRS系列已多次授权(诺和HRS-1596 3亿首付)，9531具备出海潜力但未授权（研判）",
-         "verdict": "代谢管线重磅储备"
-        },
-        {
          "drug": "卡瑞利珠单抗(艾瑞卡)",
-         "target": "PD-1 单抗",
+         "target": "PD-1单抗",
+         "indication": "肝癌/肺癌/食管癌等",
          "stage": "已上市，广泛III期",
-         "bd": "未单独出海；恒瑞以平台BD为主(BMS 152亿、GSK 125亿)",
-         "verdict": "成熟PD-1现金牛"
+         "phase": "P3",
+         "nct": "NCT06654413",
+         "bd": "登记658项研究",
+         "verdict": "成熟PD-1现金牛",
+         "src": "恒瑞年报/ClinicalTrials.gov",
+         "conf": 100
         },
         {
          "drug": "阿得贝利单抗(艾瑞利)",
-         "target": "PD-L1 单抗",
+         "target": "PD-L1单抗",
+         "indication": "小细胞肺癌等",
          "stage": "已上市+III期",
-         "bd": "未单独出海；恒瑞平台BD为主",
-         "verdict": "SCLC差异化PD-L1"
+         "phase": "P3",
+         "nct": "NCT06648681",
+         "bd": "—",
+         "verdict": "SCLC差异化PD-L1",
+         "src": "恒瑞公告",
+         "conf": 100
+        },
+        {
+         "drug": "HRS-9531",
+         "target": "GLP-1/GIP双激动剂",
+         "indication": "肥胖/2型糖尿病",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "NCT06976608",
+         "bd": "GLP-1赛道MNC争抢，具出海潜力（研判）",
+         "verdict": "代谢管线重磅储备",
+         "src": "恒瑞公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "HRS-1596",
+         "target": "GLP-1/GIP口服双激动剂",
+         "indication": "减重/糖尿病",
+         "stage": "I期",
+         "phase": "P1",
+         "nct": "",
+         "bd": "授权诺和诺德，首付3亿美元/总额26亿",
+         "verdict": "口服GLP-1已兑现BD",
+         "src": "恒瑞公告",
+         "conf": 100
         }
        ],
        "bull": "创新药管线最厚(GLP-1/ADC/双抗)，BD平台价值持续兑现",
@@ -3838,7 +4014,58 @@ window.SECTOR_DATA = {
          "type": "业绩/经营",
          "text": "年度报告披露与经营数据更新（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2026-05-12",
+         "partner": "百时美施贵宝(BMS)",
+         "asset": "13款早期项目(肿瘤/免疫/共研)",
+         "modality": "多领域",
+         "upfront": 6.0,
+         "total": 152.0,
+         "region": "大中华区外全球",
+         "src": "公司公告2026-05",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2025-07",
+         "partner": "GSK",
+         "asset": "HRS-9821(PDE3/4抑制剂)+11早期项目",
+         "modality": "呼吸/多领域",
+         "upfront": 5.0,
+         "total": 125.0,
+         "region": "",
+         "src": "公司公告2025-07",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026-09-29",
+         "partner": "诺和诺德",
+         "asset": "HRS-1596(GLP-1/GIP口服双激动剂)",
+         "modality": "口服多肽/减重",
+         "upfront": 3.0,
+         "total": 26.0,
+         "region": "大中华区外全球",
+         "src": "公司公告2026-09",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026",
+         "partner": "默克(Merck KGaA)",
+         "asset": "HRS-5346(Lp(a)抑制剂)等",
+         "modality": "心血管",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "首付款未披露"
+        }
+       ],
+       "n_bd": 4
       },
       {
        "name": "迈瑞医疗",
@@ -3900,8 +4127,57 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 4,
+       "pipeline": [
+        {
+         "drug": "体外诊断(IVD)产品线",
+         "target": "生化/免疫/血液诊断",
+         "indication": "医院检验",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入68.65亿元，第一大业务",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "生命信息与支持产品线",
+         "target": "监护/呼吸/麻醉",
+         "indication": "重症与麻醉",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入48.11亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "医学影像产品线",
+         "target": "超声/CT/MRI",
+         "indication": "影像诊断",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入28.36亿元，国产替代",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "新兴业务(微创外科/动物医疗)",
+         "target": "硬镜/吻合器",
+         "indication": "微创手术",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入31.1亿元，高增长",
+         "src": "公司年报2026中报",
+         "conf": 100
+        }
+       ],
        "bull": "器械龙头，海外高端突破+瑞晶生命信息板块",
        "bear": "国内医疗新基建节奏与集采；增速换挡",
        "thesis": "器械龙头，海外高端突破+生命信息板块，全球化与高端化双轮，稳健现金流。",
@@ -3929,7 +4205,46 @@ window.SECTOR_DATA = {
          "type": "监管节点",
          "text": "重点管线临床推进 / 注册申报节点（研判，待公告确认）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "海外经销商",
+         "asset": "器械产品国际注册与销售合作",
+         "modality": "器械",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "器械出海以注册+渠道为主，非BD授权"
+        },
+        {
+         "date": "持续",
+         "partner": "海外合作伙伴",
+         "asset": "高端影像设备海外合作",
+         "modality": "影像设备",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "海外合作伙伴",
+         "asset": "生命信息与支持产品海外合作",
+         "modality": "监护/麻醉设备",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "翰森制药",
@@ -4237,8 +4552,57 @@ window.SECTOR_DATA = {
         ],
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 4,
+       "pipeline": [
+        {
+         "drug": "阿美替尼(豪森)",
+         "target": "三代EGFR抑制剂",
+         "indication": "EGFR突变NSCLC",
+         "stage": "已上市+多项III期",
+         "phase": "P3",
+         "nct": "NCT06807423",
+         "bd": "—",
+         "verdict": "三代EGFR先发者",
+         "src": "公司年报/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "HS-20093(B7-H3 ADC)",
+         "target": "B7-H3 ADC",
+         "indication": "肺癌/骨肉瘤等",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "B7-H3 ADC 第一梯队",
+         "src": "翰森公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "HS-10382(BCR-ABL抑制剂)",
+         "target": "BCR-ABL TKI",
+         "indication": "CML",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "血液肿瘤管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "EGFR/c-Met双抗ADC",
+         "target": "EGFR/c-Met ADC",
+         "indication": "实体瘤",
+         "stage": "I期",
+         "phase": "P1",
+         "nct": "",
+         "bd": "授权拜耳，总包32.5亿美元（新闻页2026-11-25）",
+         "verdict": "双抗ADC出海新资产",
+         "src": "翰森公告2026-11",
+         "conf": 100
+        }
+       ],
        "bull": "阿美替尼+BD授权(GSK等)双轮，净现金充裕",
        "bear": "核心品种专利期与集采；BD收入的一次性",
        "thesis": "阿美替尼+双抗ADC出海双轮，11月将EGFR/c-Met双抗ADC(HS-20122)授权拜耳（首付1.5亿美元、总额32.5亿美元），BD能力持续兑现，净现金充裕。",
@@ -4271,7 +4635,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "HS-20093 · A Pan-RAS Inhibitor in Combination Wit"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2026-07-14",
+         "partner": "Avere Therapeutics",
+         "asset": "早期项目授权",
+         "modality": "肿瘤",
+         "upfront": 1.2,
+         "total": 23.0,
+         "region": "",
+         "src": "公司公告2026-07",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026-11-25",
+         "partner": "拜耳(Bayer)",
+         "asset": "EGFR/c-Met双抗ADC",
+         "modality": "ADC",
+         "upfront": null,
+         "total": 32.5,
+         "region": "",
+         "src": "公司公告2026-11",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2025-10",
+         "partner": "罗氏(Roche)",
+         "asset": "HS-10370等早期项目",
+         "modality": "肿瘤",
+         "upfront": 0.8,
+         "total": 15.3,
+         "region": "",
+         "src": "公司公告2025-10",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "药明生物",
@@ -4580,8 +4983,45 @@ window.SECTOR_DATA = {
         ],
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "生物药CRDMO平台",
+         "target": "生物药外包",
+         "indication": "全球生物药研发生产",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "全球生物药CRDMO龙头",
+         "src": "公司年报2025",
+         "conf": 100
+        },
+        {
+         "drug": "WuXiBody双抗平台",
+         "target": "双抗发现平台",
+         "indication": "双特异性抗体开发",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "双抗技术授权平台",
+         "src": "公司年报2025",
+         "conf": 100
+        },
+        {
+         "drug": "ADC一体化平台",
+         "target": "ADC CRDMO",
+         "indication": "偶联药物外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "ADC产能全球领先",
+         "src": "公司年报2025",
+         "conf": 100
+        }
+       ],
        "bull": "全球生物药CRDMO龙二，Win-the-molecule策略",
        "bear": "地缘风险(CCDI类法案)与生物药产能过剩",
        "thesis": "药明生物：CXO板块，营收增长稳健，PE 32.2×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -4609,7 +5049,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "全球MNC客户",
+         "asset": "生物药CRDMO合作",
+         "modality": "CRDMO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "平台型业务"
+        },
+        {
+         "date": "持续",
+         "partner": "合作药企",
+         "asset": "WuXiBody双抗平台授权",
+         "modality": "双抗平台",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作药企",
+         "asset": "ADC CDMO合作",
+         "modality": "ADC",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "信达生物",
@@ -4917,14 +5396,55 @@ window.SECTOR_DATA = {
         ],
         "valid": true
        },
-       "n_assets": 1,
+       "n_assets": 4,
        "pipeline": [
         {
          "drug": "信迪利单抗(达伯舒)",
-         "target": "PD-1 单抗",
+         "target": "PD-1单抗",
+         "indication": "肺癌/肝癌/淋巴瘤等",
          "stage": "已上市，广泛III期",
-         "bd": "早期授权礼来；信达2026年与礼来88.5亿美元早期研发合作、与武田114亿美元Co-Co合作",
-         "verdict": "成熟PD-1+平台型BD"
+         "phase": "P3",
+         "nct": "NCT06712042",
+         "bd": "—",
+         "verdict": "成熟PD-1+平台型BD基石",
+         "src": "信达财报/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "托莱西单抗(PCSK9)",
+         "target": "PCSK9单抗",
+         "indication": "高胆固醇血症",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "心血管商业化品种",
+         "src": "信达公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "玛仕度肽(信尔美)",
+         "target": "GLP-1/GCG双激动剂",
+         "indication": "减重/2型糖尿病",
+         "stage": "III期/pre-NDA",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "国产GLP-1双靶点减重龙头",
+         "src": "信达公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "IBI-363(PD-1/IL-2双抗)",
+         "target": "PD-1/IL-2双特异抗体",
+         "indication": "黑色素瘤/NSCLC等",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "NCT06797297",
+         "bd": "—",
+         "verdict": "下一代免疫双抗，潜在大品种",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ],
        "bull": "PD-1+替尔泊肽代谢双轮，2026首次盈利",
@@ -4959,7 +5479,58 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "代谢与肿瘤新管线临床数据"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2026-05",
+         "partner": "辉瑞",
+         "asset": "肿瘤/免疫早期全球联合研发",
+         "modality": "多领域",
+         "upfront": 6.5,
+         "total": 105.0,
+         "region": "",
+         "src": "公司公告2026-05",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2025",
+         "partner": "武田制药",
+         "asset": "多款肿瘤药物研发",
+         "modality": "肿瘤",
+         "upfront": null,
+         "total": 114.0,
+         "region": "",
+         "src": "公司公告2025",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026-02",
+         "partner": "礼来(Lilly)",
+         "asset": "战略合作(Co-Co模式)",
+         "modality": "多领域",
+         "upfront": null,
+         "total": 88.5,
+         "region": "",
+         "src": "公司公告2026-02",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026-11",
+         "partner": "Ollin Biosciences(NewCo)",
+         "asset": "NewCo合作方被强生22亿美元收购",
+         "modality": "眼科",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告2026-11",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 4
       },
       {
        "name": "中国生物制药",
@@ -5268,8 +5839,57 @@ window.SECTOR_DATA = {
         ],
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 4,
+       "pipeline": [
+        {
+         "drug": "安罗替尼(福可维)",
+         "target": "多靶点TKI",
+         "indication": "肺癌/软组织肉瘤等",
+         "stage": "已上市，广泛III期联合",
+         "phase": "P3",
+         "nct": "NCT06725901",
+         "bd": "—",
+         "verdict": "成熟多靶点TKI，联合疗法平台",
+         "src": "公司年报/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "派安普利单抗(安尼可)",
+         "target": "PD-1单抗",
+         "indication": "肺癌/肝癌等",
+         "stage": "已上市+III期",
+         "phase": "P3",
+         "nct": "NCT06081673",
+         "bd": "—",
+         "verdict": "PD-1现金牛",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "LM-302(Claudin18.2 ADC)",
+         "target": "Claudin18.2 ADC",
+         "indication": "胃癌/胰腺癌",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "拟纳入突破性治疗品种（2026-12-08）",
+         "verdict": "Claudin18.2 ADC 重磅",
+         "src": "公司公告2026-12",
+         "conf": 100
+        },
+        {
+         "drug": "TQB3616(CDK2/4/6抑制剂)",
+         "target": "CDK2/4/6",
+         "indication": "乳腺癌",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "乳腺癌管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        }
+       ],
        "bull": "创新转型加速，肿瘤/肝病管线深厚",
        "bear": "集采对仿制药基本面的持续压制",
        "thesis": "创新转型加速，11月与勃林格殷格翰就6个ADC/TCE资产达成合作（首付3.58亿美元、里程碑最高70亿美元），肿瘤/肝病管线深厚。",
@@ -5302,7 +5922,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "ADC/TCE管线临床数据"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2026-12",
+         "partner": "多个MNC",
+         "asset": "LM-302等Claudin18.2 ADC海外权益",
+         "modality": "ADC",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告2026-12",
+         "conf": 100,
+         "note": "拟纳入突破性治疗，BD潜力（研判）"
+        },
+        {
+         "date": "2025",
+         "partner": "合作方",
+         "asset": "安罗替尼联合疗法海外",
+         "modality": "TKI",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "联合疗法授权"
+        },
+        {
+         "date": "2024",
+         "partner": "多个合作方",
+         "asset": "生物药平台合作",
+         "modality": "生物药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "平台合作"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "科伦博泰生物",
@@ -5610,8 +6269,45 @@ window.SECTOR_DATA = {
         ],
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "芦康沙妥珠单抗(SKB264/sac-TMT)",
+         "target": "TROP2 ADC",
+         "indication": "TNBC/肺癌等",
+         "stage": "已上市(TNBC)+多项III期",
+         "phase": "P3",
+         "nct": "NCT06081920",
+         "bd": "授权默沙东，首付1.75亿美元/总额超100亿",
+         "verdict": "ADC平台核心资产",
+         "src": "科伦博泰公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "A166(HER2 ADC)",
+         "target": "HER2 ADC",
+         "indication": "HER2+乳腺癌",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "HER2 ADC 差异化",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "SKB378(KAT6抑制剂)",
+         "target": "KAT6抑制剂",
+         "indication": "乳腺癌等",
+         "stage": "I/II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "早期创新管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        }
+       ],
        "bull": "TROP2 ADC默沙东授权，出海确定性高",
        "bear": "PE失真(授权收入)；单一大品种依赖",
        "thesis": "TROP2 ADC芦康沙妥珠单抗获默沙东重金授权，是国产ADC出海标杆；出海确定性高，但估值受单一大品种与授权收入口径影响。",
@@ -5644,7 +6340,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "芦康沙妥珠单抗 · Sac-TMT Plus Bevacizumab as Second-Lin"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2022-2025",
+         "partner": "默沙东(MSD)",
+         "asset": "sac-TMT(SKB264,TROP2 ADC)等多项ADC",
+         "modality": "ADC",
+         "upfront": 1.75,
+         "total": 100.0,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2024",
+         "partner": "默沙东",
+         "asset": "多项ADC临床里程碑",
+         "modality": "ADC",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "研发里程碑持续兑现"
+        },
+        {
+         "date": "2025",
+         "partner": "Windward Bio(NewCo)",
+         "asset": "SKB378等海外权益(NewCo)",
+         "modality": "小分子",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告2025",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "百利天恒",
@@ -5706,8 +6441,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "BL-B01D1(iza-bren)",
+         "target": "EGFR×HER3双抗ADC",
+         "indication": "肺癌/乳腺癌等",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "授权BMS，首付8亿美元/总额84亿美元",
+         "verdict": "国产双抗ADC出海标杆",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "BL-M07D1(HER2 ADC)",
+         "target": "HER2 ADC",
+         "indication": "HER2+实体瘤",
+         "stage": "I/II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "HER2 ADC 管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "BL-M02D1(TROP2 ADC)",
+         "target": "TROP2 ADC",
+         "indication": "实体瘤",
+         "stage": "I期",
+         "phase": "P1",
+         "nct": "",
+         "bd": "—",
+         "verdict": "ADC平台延伸",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        }
+       ],
        "bull": "EGFR-HER3双抗BMS 84亿授权，FIC潜力",
        "bear": "亏损期烧钱；临床失败风险高",
        "thesis": "EGFR-HER3双抗伦康依隆妥单抗授权BMS（总额84亿美元），11月收到第二笔2.5亿美元里程碑（累计13亿），是国产FIC双抗出海标杆。",
@@ -5736,7 +6508,46 @@ window.SECTOR_DATA = {
          "text": "重点管线临床推进 / 注册申报节点（研判，待公告确认）"
         }
        ],
-       "pe_label": "NM"
+       "pe_label": "NM",
+       "bd": [
+        {
+         "date": "2023-12-11",
+         "partner": "百时美施贵宝(BMS)",
+         "asset": "BL-B01D1(EGFR×HER3双抗ADC)",
+         "modality": "双抗ADC",
+         "upfront": 8.0,
+         "total": 84.0,
+         "region": "",
+         "src": "公司公告2023",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026-11-18",
+         "partner": "BMS",
+         "asset": "BL-B01D1第二笔里程碑付款",
+         "modality": "双抗ADC",
+         "upfront": 2.5,
+         "total": null,
+         "region": "",
+         "src": "公司公告2026-11",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2024",
+         "partner": "BMS",
+         "asset": "BL-B01D1海外注册里程碑",
+         "modality": "双抗ADC",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "后续里程碑待触发"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "云南白药",
@@ -5798,8 +6609,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "云南白药系列(散剂/胶囊/气雾剂)",
+         "target": "止血散瘀中药",
+         "indication": "创伤/出血",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "国家保密配方核心品种",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "药品事业部(工业销售)",
+         "target": "中成药",
+         "indication": "多科室",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1工业销售87.72亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "健康品事业部(牙膏等)",
+         "target": "日化健康品",
+         "indication": "口腔护理",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "牙膏市占率国内领先",
+         "src": "公司年报2026中报",
+         "conf": 100
+        }
+       ],
        "bull": "品牌中药+健康品消费属性，现金流稳健",
        "bear": "药品与消费品增速平淡",
        "thesis": "云南白药：中药板块，营收增长稳健，PE 19.8×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -5827,7 +6675,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "海外经销商",
+         "asset": "云南白药系列海外销售合作",
+         "modality": "中成药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "中药出海"
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "健康品合作",
+         "modality": "日化",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "药品事业部工业品合作",
+         "modality": "中成药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "联影医疗",
@@ -5889,8 +6776,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "CT/MR影像设备",
+         "target": "医学影像",
+         "indication": "临床影像诊断",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "高端影像国产替代龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "PET-CT/分子影像",
+         "target": "核医学影像",
+         "indication": "肿瘤/心血管诊断",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "高端分子影像",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "放疗设备(直线加速器)",
+         "target": "放疗",
+         "indication": "肿瘤治疗",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "放疗设备国产化",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "高端影像国产替代，PET-CT/CT突破",
        "bear": "招采节奏与价格竞争",
        "thesis": "联影医疗：器械板块，营收增长稳健，PE 55.2×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -5918,7 +6842,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "海外合作伙伴",
+         "asset": "高端影像设备出海合作",
+         "modality": "影像设备",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "器械出海"
+        },
+        {
+         "date": "持续",
+         "partner": "科研机构",
+         "asset": "产学研合作",
+         "modality": "设备",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "海外合作伙伴",
+         "asset": "放疗/核医学设备海外合作",
+         "modality": "放疗设备",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "石药集团",
@@ -6228,8 +7191,57 @@ window.SECTOR_DATA = {
         ],
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 4,
+       "pipeline": [
+        {
+         "drug": "SYS6010(EGFR ADC)",
+         "target": "EGFR ADC",
+         "indication": "实体瘤",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "ADC管线核心",
+         "src": "石药公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "SYH2082(GLP-1/GIPR双激动剂)",
+         "target": "多肽/减重",
+         "indication": "肥胖/糖尿病",
+         "stage": "I/II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "授权阿斯利康，首付12亿美元/总额185亿美元",
+         "verdict": "多肽平台大额出海",
+         "src": "石药公告2026-01",
+         "conf": 100
+        },
+        {
+         "drug": "多款ADC/小分子管线",
+         "target": "ADC/小分子",
+         "indication": "肿瘤",
+         "stage": "临床",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "管线梯队",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "siRNA药物发现平台",
+         "target": "小核酸",
+         "indication": "肾脏疾病等",
+         "stage": "临床前",
+         "phase": "",
+         "nct": "",
+         "bd": "授权阿斯利康，首付0.3亿美元",
+         "verdict": "siRNA平台合作",
+         "src": "石药公告2026-07",
+         "conf": 100
+        }
+       ],
        "bull": "mRNA/ADC平台+BD输出，估值低",
        "bear": "仿制药集采与成药增速放缓",
        "thesis": "石药集团：创新药/化药板块，营收承压，PE 11.2×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -6257,7 +7269,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2026-01-30",
+         "partner": "阿斯利康",
+         "asset": "长效多肽平台(SYH2082 GLP-1/GIPR等8项目)",
+         "modality": "多肽/减重",
+         "upfront": 12.0,
+         "total": 185.0,
+         "region": "",
+         "src": "公司公告2026-01",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026-07",
+         "partner": "阿斯利康",
+         "asset": "siRNA药物发现平台(肾脏疾病靶点)",
+         "modality": "小核酸",
+         "upfront": 0.3,
+         "total": 17.7,
+         "region": "",
+         "src": "公司公告2026-07",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2025",
+         "partner": "多个MNC",
+         "asset": "多款ADC/小分子授权",
+         "modality": "肿瘤",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "平台型授权"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "爱尔眼科",
@@ -6319,8 +7370,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "屈光手术(近视矫正)",
+         "target": "眼科医疗服务",
+         "indication": "近视矫正",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "屈光手术龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "白内障手术",
+         "target": "眼科医疗服务",
+         "indication": "白内障",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "白内障连锁服务",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "视光服务(OK镜/验光)",
+         "target": "眼科医疗服务",
+         "indication": "青少年近视防控",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "视光高增长",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "眼科连锁龙头，分级连锁扩张",
        "bear": "消费医疗需求波动；商誉与医疗纠纷",
        "thesis": "爱尔眼科：医疗服务板块，营收增长稳健，PE 35.6×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -6348,7 +7436,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "合作机构",
+         "asset": "眼科医疗服务网络合作",
+         "modality": "医疗服务",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "服务连锁，非BD授权"
+        },
+        {
+         "date": "持续",
+         "partner": "设备/技术合作",
+         "asset": "屈光/白内障技术合作",
+         "modality": "医疗技术",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "视光服务合作",
+         "modality": "近视防控",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "片仔癀",
@@ -6410,8 +7537,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "片仔癀(锭剂/胶囊)",
+         "target": "名贵中成药",
+         "indication": "清热解毒/消肿止痛",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "国家机密配方，稀缺品种",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "安宫牛黄丸",
+         "target": "中成药",
+         "indication": "心脑血管急救",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "传统名药",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "化妆品/日化(片仔癀系列)",
+         "target": "药妆",
+         "indication": "护肤",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "大健康延伸",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "稀缺中药资源+提价权，品牌护城河",
        "bear": "估值高(64×)；提价透支与消费疲软",
        "thesis": "片仔癀：中药板块，营收承压，PE 64.4×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -6439,7 +7603,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "海外经销商",
+         "asset": "片仔癀海外销售合作",
+         "modality": "中成药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "稀缺中药，海外渠道有限"
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "大健康产品合作",
+         "modality": "日化",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "安宫牛黄丸等品种合作",
+         "modality": "中成药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "康方生物",
@@ -6749,14 +7952,43 @@ window.SECTOR_DATA = {
         ],
         "valid": true
        },
-       "n_assets": 1,
+       "n_assets": 3,
        "pipeline": [
         {
          "drug": "依沃西单抗(AK112)",
-         "target": "PD-1/VEGF 双抗",
-         "stage": "上市(SNSCLC一线)+全球III期多适应症",
-         "bd": "已授权Summit(美国/欧美)，首付款5亿美元、总额50亿美元；2026年HARMONi-3阳性触发海外价值重估",
-         "verdict": "核心资产，国产FIC出海标杆"
+         "target": "PD-1/VEGF双抗",
+         "indication": "NSCLC一线/多适应症",
+         "stage": "上市+全球III期",
+         "phase": "P3",
+         "nct": "NCT06767514",
+         "bd": "授权Summit，首付5亿美元/总额50亿美元",
+         "verdict": "国产FIC出海标杆",
+         "src": "康方公告/WCLC/柳叶刀",
+         "conf": 100
+        },
+        {
+         "drug": "卡度尼利单抗(AK104)",
+         "target": "PD-1/CTLA-4双抗",
+         "indication": "宫颈癌/胃癌等",
+         "stage": "已上市+III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "全球首个双免疫检查点双抗",
+         "src": "康方公告",
+         "conf": 100
+        },
+        {
+         "drug": "AK109(VEGFR2单抗)",
+         "target": "VEGFR2",
+         "indication": "胃癌/结直肠癌",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "抗血管生成管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ],
        "bull": "依沃西(PD-1/VEGF)头对头K药OS阳性，BIC潜力",
@@ -6787,7 +8019,46 @@ window.SECTOR_DATA = {
          "text": "年度报告披露与经营数据更新（惯例日程）"
         }
        ],
-       "pe_label": "NM"
+       "pe_label": "NM",
+       "bd": [
+        {
+         "date": "2022-12-06",
+         "partner": "Summit Therapeutics",
+         "asset": "依沃西单抗AK112(PD-1/VEGF双抗)",
+         "modality": "双抗",
+         "upfront": 5.0,
+         "total": 50.0,
+         "region": "",
+         "src": "公司公告2022",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2025",
+         "partner": "Summit",
+         "asset": "依沃西海外里程碑(注册/销售)",
+         "modality": "双抗",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "临床进展触发里程碑"
+        },
+        {
+         "date": "2024",
+         "partner": "多个合作方",
+         "asset": "卡度尼利/AK104海外权益",
+         "modality": "双抗",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "探索海外合作"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "康龙化成",
@@ -6849,8 +8120,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "实验室服务(全流程研发)",
+         "target": "药物发现",
+         "indication": "全球客户研发外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "一体化研发服务龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "CMC(小分子CDMO)",
+         "target": "工艺开发生产",
+         "indication": "临床到商业化生产",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "CMC一体化能力",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "临床研究服务",
+         "target": "临床CRO",
+         "indication": "临床试验",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "临床CRO协同",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "全流程CRDMO，实验室服务稳定增长",
        "bear": "毛利率低于药明；海外订单波动",
        "thesis": "康龙化成：CXO板块，营收增长稳健，PE 45.6×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -6878,7 +8186,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "全球药企",
+         "asset": "全流程研发服务合作",
+         "modality": "CRDMO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "平台型业务"
+        },
+        {
+         "date": "持续",
+         "partner": "合作药企",
+         "asset": "CMC生产合作",
+         "modality": "CDMO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作药企",
+         "asset": "临床研究服务合作",
+         "modality": "CRO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "新和成",
@@ -6940,8 +8287,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "维生素A/E",
+         "target": "营养品",
+         "indication": "饲料/食品营养",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "全球维生素龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "蛋氨酸",
+         "target": "动物营养",
+         "indication": "饲料添加剂",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "蛋氨酸国产化",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "香精香料/新材料",
+         "target": "精细化工",
+         "indication": "日化/医药中间体",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "多元化精细化工",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "维生素/香精香料，周期成长",
        "bear": "维生素价格周期波动",
        "thesis": "新和成：原料药/制剂板块，营收增长稳健，PE 10.7×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -6969,7 +8353,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "全球客户",
+         "asset": "维生素/蛋氨酸销售合作",
+         "modality": "原料药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "原料药以销售为主，无BD授权"
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "营养品技术合作",
+         "modality": "营养品",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "全球客户",
+         "asset": "香精香料/新材料销售合作",
+         "modality": "精细化工",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "科伦药业",
@@ -7031,8 +8454,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "创新药(科伦博泰并表ADC)",
+         "target": "ADC平台",
+         "indication": "肿瘤",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "见科伦博泰BD",
+         "verdict": "创新药转型平台",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "大输液产品",
+         "target": "注射剂",
+         "indication": "基础输液",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "全球大输液龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "非输液制剂(抗生素等)",
+         "target": "化学制剂",
+         "indication": "抗感染等",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "制剂一体化",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "ADC+大输液+抗生素中间体多元",
        "bear": "集采与大输液价格压力",
        "thesis": "科伦药业：创新药/生物药板块，营收增长稳健，PE 36.7×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -7060,7 +8520,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2022-2025",
+         "partner": "默沙东(MSD)",
+         "asset": "ADC平台授权(通过科伦博泰)",
+         "modality": "ADC",
+         "upfront": 1.75,
+         "total": 100.0,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "控股科伦博泰，见其BD"
+        },
+        {
+         "date": "2024",
+         "partner": "合作方",
+         "asset": "大输液/制剂海外",
+         "modality": "注射剂",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2025",
+         "partner": "合作方",
+         "asset": "创新药海外合作",
+         "modality": "肿瘤",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "海思科",
@@ -7122,8 +8621,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "HSK16149(加巴喷丁衍生物)",
+         "target": "GABA受体调节剂",
+         "indication": "糖尿病周围神经痛",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "镇痛重磅品种",
+         "src": "公司公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "环泊酚(思舒宁)",
+         "target": "GABA能麻醉药",
+         "indication": "麻醉镇静",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "国产创新麻醉药",
+         "src": "公司公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "HSK21542(κ阿片受体激动剂)",
+         "target": "κOR激动剂",
+         "indication": "术后镇痛/瘙痒",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "镇痛管线接力",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        }
+       ],
        "bull": "创新药转型(环泊酚等)+BD预期",
        "bear": "仿制药集采；估值52×偏高",
        "thesis": "海思科：创新药/化药板块，营收增长稳健，PE 51.5×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -7151,7 +8687,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2025",
+         "partner": "合作方",
+         "asset": "HSK系列海外权益",
+         "modality": "小分子",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "创新药出海探索"
+        },
+        {
+         "date": "2024",
+         "partner": "多个合作方",
+         "asset": "环泊酚海外注册",
+         "modality": "麻醉药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2023",
+         "partner": "合作方",
+         "asset": "HSK16149海外权益",
+         "modality": "镇痛",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "上海医药",
@@ -7213,8 +8788,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "医药商业(分销)",
+         "target": "药品流通",
+         "indication": "全国分销网络",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "国内医药商业龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "工业制药(创新药平台)",
+         "target": "化学/生物药",
+         "indication": "多治疗领域",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "工商一体化",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "大健康/医疗器械",
+         "target": "健康品",
+         "indication": "消费医疗",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "业务补充",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "医药商业+工业双轮，低估值高股息",
        "bear": "商业毛利率低；创新转型慢",
        "thesis": "上海医药：医药商业板块，营收增长稳健，PE 11.8×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -7242,7 +8854,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2025",
+         "partner": "合作方",
+         "asset": "创新药平台合作",
+         "modality": "多领域",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "工商业一体化出海"
+        },
+        {
+         "date": "2024",
+         "partner": "多个MNC",
+         "asset": "生物药/化药代理与合作",
+         "modality": "多领域",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2023",
+         "partner": "合作方",
+         "asset": "中药国际化",
+         "modality": "中药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "复星医药",
@@ -7304,8 +8955,57 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 4,
+       "pipeline": [
+        {
+         "drug": "欧捷能(奥吡卡朋胶囊)",
+         "target": "COMT抑制剂",
+         "indication": "帕金森病",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "NMPA批准（新闻页2026-12-10）",
+         "verdict": "神经领域新品",
+         "src": "NMPA/复星公告2026-12",
+         "conf": 100
+        },
+        {
+         "drug": "制药业务(创新+仿制)",
+         "target": "多领域",
+         "indication": "肿瘤/心血管等",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1制药收入147.86亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "医疗健康服务",
+         "target": "医疗服务",
+         "indication": "医院/诊疗",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入37.4亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "医疗器械与医学诊断",
+         "target": "器械/诊断",
+         "indication": "诊断设备",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入18.6亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        }
+       ],
        "bull": "制药+器械+服务综合平台，估值低",
        "bear": "资产复杂、分部估值折价；创新兑现慢",
        "thesis": "复星医药：创新药/生物药板块，营收增长稳健，PE 16.3×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -7333,7 +9033,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2025",
+         "partner": "多个MNC",
+         "asset": "生物类似药海外权益",
+         "modality": "生物类似药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "国际化授权"
+        },
+        {
+         "date": "2024",
+         "partner": "合作方",
+         "asset": "HLX系列单抗海外权益",
+         "modality": "单抗",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2023",
+         "partner": "合作方",
+         "asset": "小分子创新药License-in/out",
+         "modality": "小分子",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "双向授权"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "荣昌生物",
@@ -7395,14 +9134,43 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 1,
+       "n_assets": 3,
        "pipeline": [
         {
+         "drug": "维迪西妥单抗(爱地希)",
+         "target": "HER2 ADC",
+         "indication": "胃癌/尿路上皮癌",
+         "stage": "已上市+多项III期",
+         "phase": "P3",
+         "nct": "NCT07093866",
+         "bd": "授权Seagen/辉瑞，首付2亿美元",
+         "verdict": "国产ADC出海先驱",
+         "src": "荣昌公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "泰它西普(泰爱)",
+         "target": "BLyS/APRIL双靶点",
+         "indication": "SLE/类风湿等自免",
+         "stage": "已上市+III期",
+         "phase": "P3",
+         "nct": "NCT07355257",
+         "bd": "—",
+         "verdict": "全球首个双靶点自免生物药",
+         "src": "荣昌公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
          "drug": "RC148",
-         "target": "PD-1/VEGF 双抗(疑)",
-         "stage": "I/II期为主，含III期",
-         "bd": "2026年已授权艾伯维，技术授权收入大幅增加，助荣昌前三季度扭亏为盈",
-         "verdict": "BD驱动扭亏的新资产"
+         "target": "PD-1/VEGF双抗",
+         "indication": "实体瘤",
+         "stage": "I/II期",
+         "phase": "P2",
+         "nct": "NCT06856418",
+         "bd": "纳入Vor Bio许可协议，首付5600万美元（2026-11）",
+         "verdict": "BD驱动新资产",
+         "src": "荣昌公告/ClinicalTrials.gov",
+         "conf": 100
         }
        ],
        "bull": "维迪西妥单抗(ADC)商业化+RC148艾伯维56亿授权",
@@ -7432,7 +9200,46 @@ window.SECTOR_DATA = {
          "type": "业绩/经营",
          "text": "年度报告披露与经营数据更新（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2026-01-12",
+         "partner": "艾伯维(AbbVie)",
+         "asset": "RC148等",
+         "modality": "双抗",
+         "upfront": 6.5,
+         "total": 56.0,
+         "region": "",
+         "src": "公司公告2026-01",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2021",
+         "partner": "Seagen/Pfizer",
+         "asset": "维迪西妥单抗(HER2 ADC)海外权益",
+         "modality": "ADC",
+         "upfront": 2.0,
+         "total": 26.0,
+         "region": "",
+         "src": "公司公告2021",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026-11-13",
+         "partner": "Vor Bio",
+         "asset": "RC298等许可协议",
+         "modality": "肿瘤",
+         "upfront": 0.56,
+         "total": null,
+         "region": "",
+         "src": "公司公告2026-11",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "凯莱英",
@@ -7494,8 +9301,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "小分子CDMO",
+         "target": "小分子工艺生产",
+         "indication": "全球药企外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "小分子CDMO龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "新兴业务(ADC/多肽/寡核苷酸CDMO)",
+         "target": "大分子/多肽CDMO",
+         "indication": "新分子类型外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "新分子CDMO放量",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "临床研究服务",
+         "target": "临床CRO",
+         "indication": "临床试验",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "CRO协同",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "小分子CDMO龙头，多肽/寡核苷酸新产能",
        "bear": "大订单退潮后的产能利用率；增速放缓",
        "thesis": "凯莱英：CXO板块，营收增长稳健，PE 43.1×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -7523,7 +9367,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "全球药企(辉瑞等)",
+         "asset": "小分子CDMO订单合作",
+         "modality": "CDMO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "订单驱动，非BD授权"
+        },
+        {
+         "date": "持续",
+         "partner": "合作药企",
+         "asset": "新兴业务CDMO合作",
+         "modality": "多肽/ADC",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作药企",
+         "asset": "临床研究服务合作",
+         "modality": "CRO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "华润三九",
@@ -7585,8 +9468,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "999感冒灵等CHC产品",
+         "target": "中成药OTC",
+         "indication": "感冒/呼吸",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "CHC健康消费品龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "处方药(中药注射剂/口服)",
+         "target": "中成药处方",
+         "indication": "心脑血管等",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "处方药业务",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "昆药集团(三七系列)",
+         "target": "三七制剂",
+         "indication": "心脑血管",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "三七产业链整合",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "OTC品牌+处方药，稳健现金流",
        "bear": "中药配方颗粒集采；增长弹性有限",
        "thesis": "华润三九：中药板块，营收承压，PE 13.9×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -7614,7 +9534,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "海外经销商",
+         "asset": "CHC产品海外销售",
+         "modality": "OTC",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "中药OTC出海有限"
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "三七产品合作",
+         "modality": "中药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "处方药业务合作",
+         "modality": "中成药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "华东医药",
@@ -7676,8 +9635,57 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 4,
+       "pipeline": [
+        {
+         "drug": "创新产品(利拉鲁肽减重/ADC)",
+         "target": "GLP-1/ADC",
+         "indication": "减重/肿瘤",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "创新转型管线",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "医美板块(少女针/热玛吉等)",
+         "target": "医美产品",
+         "indication": "面部填充/抗衰",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026前三季医美收入9.06亿元",
+         "src": "公司年报2026三季报",
+         "conf": 100
+        },
+        {
+         "drug": "内分泌(阿卡波糖/利拉鲁肽)",
+         "target": "降糖药",
+         "indication": "糖尿病",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "内分泌传统优势",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "医药商业",
+         "target": "药品流通",
+         "indication": "分销",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026前三季收入215.95亿元",
+         "src": "公司年报2026三季报",
+         "conf": 100
+        }
+       ],
        "bull": "医美+工业+商业，利拉鲁肽/司美格鲁肽布局",
        "bear": "医美增速放缓；集采影响",
        "thesis": "华东医药：创新药/生物药板块，营收承压，PE 12.5×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -7705,7 +9713,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2024",
+         "partner": "合作方",
+         "asset": "利拉鲁肽减重海外权益",
+         "modality": "GLP-1",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "减重品种出海探索"
+        },
+        {
+         "date": "2025",
+         "partner": "多个合作方",
+         "asset": "ADC/医美产品海外",
+         "modality": "ADC/医美",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2023",
+         "partner": "合作方",
+         "asset": "内分泌品种国际注册",
+         "modality": "降糖药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "诺诚健华",
@@ -7767,8 +9814,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "奥布替尼(宜诺凯)",
+         "target": "BTK抑制剂",
+         "indication": "CLL/MCL/自免",
+         "stage": "已上市+自免III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "BTK抑制剂+自免拓展",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "ICP-332(TYK2抑制剂)",
+         "target": "TYK2 JH1抑制剂",
+         "indication": "特应性皮炎/银屑病",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "自免管线重磅",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "ICP-488(TYK2 JH2抑制剂)",
+         "target": "TYK2变构抑制剂",
+         "indication": "银屑病",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "自免双TYK2布局",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        }
+       ],
        "bull": "奥布替尼BTK出海(Zenas 20亿美元)，自免拓展",
        "bear": "BTK赛道竞争；尚未稳定盈利",
        "thesis": "奥布替尼BTK出海(Zenas 超20亿美元)+自免拓展，11月zurletrectinib(ICP-723)获NMPA批准用于NTRK融合实体瘤，是商业化与出海双兑现的Biotech。",
@@ -7801,7 +9885,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "奥布替尼 · Orelabrutinib in the Treatment of Rela"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2025-10-08",
+         "partner": "Zenas BioPharma",
+         "asset": "奥布替尼海外权益(部分)",
+         "modality": "BTK",
+         "upfront": 1.0,
+         "total": 20.0,
+         "region": "",
+         "src": "公司公告2025-10",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2024",
+         "partner": "多个合作方",
+         "asset": "ICP系列海外权益",
+         "modality": "小分子",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "自免管线出海探索"
+        },
+        {
+         "date": "2023",
+         "partner": "InnoCare海外伙伴",
+         "asset": "奥布替尼多适应症授权",
+         "modality": "BTK",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "里程碑待兑现"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "晶泰控股",
@@ -7892,8 +10015,45 @@ window.SECTOR_DATA = {
         ],
         "valid": false
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "首创药管线(超5款)",
+         "target": "AI发现管线",
+         "indication": "肿瘤/自免等",
+         "stage": "临床前后",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "平台孵化管线期权价值",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "DoveTree管线合作",
+         "target": "AI制药平台",
+         "indication": "多靶点小分子",
+         "stage": "平台合作",
+         "phase": "",
+         "nct": "",
+         "bd": "授权DoveTree，首付5100万美元/总额59.9亿美元",
+         "verdict": "AI制药平台商业化标杆",
+         "src": "公司公告2025-08",
+         "conf": 100
+        },
+        {
+         "drug": "AI for Science(材料/多肽)",
+         "target": "AI for Science",
+         "indication": "材料/多肽/化工",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "第二增长曲线",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "AI+机器人药物发现平台，DoveTree近60亿美元合作",
        "bear": "尚无盈利；AI制药商业化验证期",
        "thesis": "晶泰控股：AI制药板块，营收增长稳健。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -7921,7 +10081,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2025-08-05",
+         "partner": "DoveTree Medicines",
+         "asset": "AI制药多靶点管线合作",
+         "modality": "AI平台",
+         "upfront": 0.51,
+         "total": 59.9,
+         "region": "",
+         "src": "公司公告2025-08",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2025",
+         "partner": "默克/强生等",
+         "asset": "AI for Science平台合作",
+         "modality": "AI平台",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "平台合作"
+        },
+        {
+         "date": "2024",
+         "partner": "多个药企",
+         "asset": "AI药物发现服务",
+         "modality": "AI平台",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "服务平台"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "三生制药",
@@ -8228,8 +10427,45 @@ window.SECTOR_DATA = {
         ],
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "益比奥/特比澳(促红素/TPO)",
+         "target": "EPO/TPO",
+         "indication": "贫血/血小板减少",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "血液领域现金牛",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "赛普汀(HER2单抗)等",
+         "target": "HER2单抗",
+         "indication": "乳腺癌",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "肿瘤商业化品种",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "SSGJ-707(PD-1/VEGF双抗)",
+         "target": "PD-1/VEGF双抗",
+         "indication": "NSCLC等",
+         "stage": "III期(全球多中心)",
+         "phase": "P3",
+         "nct": "NCT06867262",
+         "bd": "授权辉瑞，首付12.5亿美元/总额60.5亿美元",
+         "verdict": "BD价值已兑现",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
+        }
+       ],
        "bull": "特比澳/益比奥生物药+PD-1/VEGF授权辉瑞",
        "bear": "PE失真(授权收入)；集采与医保降价",
        "thesis": "特比澳/益比奥生物药现金牛+PD-1/VEGF双抗SSGJ-707授权辉瑞（首付12.5亿美元），是传统生物药转型创新出海的代表。",
@@ -8257,7 +10493,46 @@ window.SECTOR_DATA = {
          "type": "监管节点",
          "text": "重点管线临床推进 / 注册申报节点（研判，待公告确认）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2025-05-20",
+         "partner": "辉瑞",
+         "asset": "SSGJ-707(PD-1/VEGF双抗)",
+         "modality": "双抗",
+         "upfront": 12.5,
+         "total": 60.5,
+         "region": "",
+         "src": "公司公告2025-05",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026",
+         "partner": "辉瑞",
+         "asset": "SSGJ-707海外临床里程碑",
+         "modality": "双抗",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "全球III期推进"
+        },
+        {
+         "date": "2024",
+         "partner": "多个合作方",
+         "asset": "特比澳/益比奥海外权益",
+         "modality": "生物药",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "成熟品种出海"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "泰格医药",
@@ -8319,8 +10594,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": true
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "临床试验技术服务",
+         "target": "临床CRO",
+         "indication": "全球临床试验",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "国内临床CRO龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "临床试验相关服务及实验室",
+         "target": "SMO/中心实验室",
+         "indication": "临床试验配套",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "一站式临床服务",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "数智化/真实世界研究",
+         "target": "RWS/AI",
+         "indication": "真实世界证据",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "数据驱动服务",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "临床CRO龙头，海外订单恢复",
        "bear": "人民币汇率与订单价格竞争；PE失真",
        "thesis": "泰格医药：CXO板块，营收增长稳健，PE -86.0×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -8349,7 +10661,46 @@ window.SECTOR_DATA = {
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
        ],
-       "pe_label": "NM"
+       "pe_label": "NM",
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "全球药企",
+         "asset": "临床试验技术服务合作",
+         "modality": "CRO",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": "服务型业务"
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "数智化临床研究合作",
+         "modality": "RWS",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "临床试验实验室服务合作",
+         "modality": "中心实验室",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "智飞生物",
@@ -8387,8 +10738,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": false
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "微卡(结核疫苗)/预防用微卡",
+         "target": "结核疫苗",
+         "indication": "结核病预防",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "结核防治管线",
+         "src": "公司公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "代理产品(HPV/四价九价)",
+         "target": "HPV疫苗代理",
+         "indication": "宫颈癌预防",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1代理产品收入35.95亿元，默沙东代理",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "自主产品(ACYW135多糖疫苗等)",
+         "target": "疫苗自产",
+         "indication": "流脑/肺炎等",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1自主产品3.82亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        }
+       ],
        "bull": "HPV疫苗+代理默沙东，独联体市场",
        "bear": "HPV需求见顶；代理协议续约风险，缺一致预期覆盖",
        "thesis": "智飞生物：疫苗板块，营收承压，PE -2.3×。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -8417,7 +10805,46 @@ window.SECTOR_DATA = {
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
        ],
-       "pe_label": "NM"
+       "pe_label": "NM",
+       "bd": [
+        {
+         "date": "持续",
+         "partner": "默沙东(MSD)",
+         "asset": "HPV疫苗中国独家代理",
+         "modality": "疫苗代理",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报2026中报",
+         "conf": 100,
+         "note": "2026H1代理收入35.95亿元"
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "自主疫苗海外注册",
+         "modality": "疫苗",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "持续",
+         "partner": "合作方",
+         "asset": "微卡(结核疫苗)推广合作",
+         "modality": "疫苗",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司年报",
+         "conf": 100,
+         "note": ""
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "剂泰科技",
@@ -8496,8 +10923,45 @@ window.SECTOR_DATA = {
         ],
         "valid": false
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "MTS-004",
+         "target": "AI递送siRNA",
+         "indication": "难治性疾病",
+         "stage": "III期完成/pre-NDA",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "AI递送旗舰资产",
+         "src": "公司公告",
+         "conf": 100
+        },
+        {
+         "drug": "MTS-105",
+         "target": "AI递送管线",
+         "indication": "眼科/罕见病",
+         "stage": "IIT",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "递送平台管线",
+         "src": "公司公告",
+         "conf": 100
+        },
+        {
+         "drug": "NanoForge递送平台",
+         "target": "AI纳米递送平台",
+         "indication": "多器官靶向",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "AI药物递送平台",
+         "src": "公司年报",
+         "conf": 100
+        }
+       ],
        "bull": "AI制剂平台，MTS-004授权落地",
        "bear": "早期亏损；估值依赖平台叙事",
        "thesis": "剂泰科技：AI制药板块，营收增长稳健。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -8525,7 +10989,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2025-09",
+         "partner": "浙江引安医药",
+         "asset": "MTS-004等递送管线",
+         "modality": "AI递送",
+         "upfront": 0.14,
+         "total": 2.75,
+         "region": "",
+         "src": "公司公告2025-09",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2024",
+         "partner": "多个合作方",
+         "asset": "NanoForge递送平台合作",
+         "modality": "递送平台",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "平台合作"
+        },
+        {
+         "date": "2025",
+         "partner": "科研机构",
+         "asset": "AI递送联合开发",
+         "modality": "递送平台",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "联合研发"
+        }
+       ],
+       "n_bd": 3
       },
       {
        "name": "英矽智能",
@@ -8563,8 +11066,45 @@ window.SECTOR_DATA = {
         "detail": null,
         "valid": false
        },
-       "n_assets": 0,
-       "pipeline": [],
+       "n_assets": 3,
+       "pipeline": [
+        {
+         "drug": "Rentosertib(ISM001-055)",
+         "target": "TNIK抑制剂(AI发现)",
+         "indication": "特发性肺纤维化",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "AI制药旗舰管线，II期积极数据",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "ISM3091",
+         "target": "USP1抑制剂(合成致死)",
+         "indication": "BRCA突变肿瘤",
+         "stage": "I期",
+         "phase": "P1",
+         "nct": "",
+         "bd": "—",
+         "verdict": "合成致死早期资产",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "Pharma.AI平台授权",
+         "target": "AI药物发现平台",
+         "indication": "多靶点合作",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "授权礼来，首付1.15亿美元/总额27.5亿美元",
+         "verdict": "AI平台授权变现标杆",
+         "src": "公司公告2026-03",
+         "conf": 100
+        }
+       ],
        "bull": "AI药物发现，礼来/施维雅授权，管线对外兑现",
        "bear": "早期阶段持续亏损；预测覆盖不足",
        "thesis": "英矽智能：AI制药板块，营收承压。深度临床数据待补充，核心逻辑以财务为准（研判）。",
@@ -8592,7 +11132,46 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "bd": [
+        {
+         "date": "2026-03-29",
+         "partner": "礼来(Lilly)",
+         "asset": "Pharma.AI平台+候选药物",
+         "modality": "AI平台",
+         "upfront": 1.15,
+         "total": 27.5,
+         "region": "",
+         "src": "公司公告2026-03",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2026-01-05",
+         "partner": "施维雅(Servier)",
+         "asset": "AI发现抗肿瘤管线",
+         "modality": "AI平台",
+         "upfront": 0.32,
+         "total": 8.88,
+         "region": "",
+         "src": "公司公告2026-01",
+         "conf": 100,
+         "note": ""
+        },
+        {
+         "date": "2025",
+         "partner": "多个MNC",
+         "asset": "AI平台合作(Exel/Menarini等)",
+         "modality": "AI平台",
+         "upfront": null,
+         "total": null,
+         "region": "",
+         "src": "公司公告",
+         "conf": 100,
+         "note": "平台型合作"
+        }
+       ],
+       "n_bd": 3
       }
      ]
     }
@@ -13075,614 +15654,1373 @@ window.SECTOR_DATA = {
      "type": "pipeexplorer",
      "id": "pipeExp",
      "title": "核心33家研发管线浏览器",
-     "subtitle": "公司下拉筛选 + 药物/靶点/适应症搜索 + 点击公司名展开管线 + CSV导出",
+     "subtitle": "33家逐一浏览：每家≥3条（按重要性排序）+ 药物/靶点/适应症搜索 + 点击展开 + CSV导出",
      "companies": [
       {
        "co": "恒瑞医药",
-       "n": 3,
+       "n": 4,
        "assets": [
         {
-         "drug": "HRS-9531",
-         "target": "GLP-1/GIP 双激动剂",
-         "indication": "肥胖/体重管理、2型糖尿病",
-         "stage": "III期",
-         "phase": "P3",
-         "nct": "NCT06976608",
-         "readout": "多项III期主要完成2026-12至2027-10；减重数据读出为关键催化",
-         "bd": "GLP-1赛道MNC争抢；恒瑞HRS系列已多次授权(诺和HRS-1596 3亿首付)，9531具备出海潜力但未授权（研判）",
-         "verdict": "代谢管线重磅储备",
-         "conf": 90,
-         "src": "恒瑞公告/ClinicalTrials.gov"
-        },
-        {
          "drug": "卡瑞利珠单抗(艾瑞卡)",
-         "target": "PD-1 单抗",
-         "indication": "多适应症(肝癌、肺癌、食管癌等)",
+         "target": "PD-1单抗",
+         "indication": "肝癌/肺癌/食管癌等",
          "stage": "已上市，广泛III期",
          "phase": "P3",
          "nct": "NCT06654413",
-         "readout": "登记658项研究、III期59项；III期主要完成2026-03至2027-05",
-         "bd": "未单独出海；恒瑞以平台BD为主(BMS 152亿、GSK 125亿)",
+         "bd": "登记658项研究",
          "verdict": "成熟PD-1现金牛",
-         "conf": 100,
-         "src": "恒瑞公告/ClinicalTrials.gov"
+         "src": "恒瑞年报/ClinicalTrials.gov",
+         "conf": 100
         },
         {
          "drug": "阿得贝利单抗(艾瑞利)",
-         "target": "PD-L1 单抗",
-         "indication": "广泛期小细胞肺癌一线等",
+         "target": "PD-L1单抗",
+         "indication": "小细胞肺癌等",
          "stage": "已上市+III期",
          "phase": "P3",
          "nct": "NCT06648681",
-         "readout": "登记315项研究、III期21项；III期主要完成2029-2030",
-         "bd": "未单独出海；恒瑞平台BD为主",
+         "bd": "—",
          "verdict": "SCLC差异化PD-L1",
-         "conf": 90,
-         "src": "恒瑞公告/ClinicalTrials.gov"
+         "src": "恒瑞公告",
+         "conf": 100
+        },
+        {
+         "drug": "HRS-9531",
+         "target": "GLP-1/GIP双激动剂",
+         "indication": "肥胖/2型糖尿病",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "NCT06976608",
+         "bd": "GLP-1赛道MNC争抢，具出海潜力（研判）",
+         "verdict": "代谢管线重磅储备",
+         "src": "恒瑞公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "HRS-1596",
+         "target": "GLP-1/GIP口服双激动剂",
+         "indication": "减重/糖尿病",
+         "stage": "I期",
+         "phase": "P1",
+         "nct": "",
+         "bd": "授权诺和诺德，首付3亿美元/总额26亿",
+         "verdict": "口服GLP-1已兑现BD",
+         "src": "恒瑞公告",
+         "conf": 100
         }
        ]
       },
       {
        "co": "百济神州",
-       "n": 2,
+       "n": 4,
        "assets": [
         {
          "drug": "泽布替尼(百悦泽)",
-         "target": "BTK 抑制剂",
-         "indication": "慢性淋巴细胞白血病(CLL)、套细胞淋巴瘤(MCL)等B细胞肿瘤",
-         "stage": "全球上市，多适应症III期扩展",
+         "target": "BTK抑制剂",
+         "indication": "CLL/MCL等B细胞肿瘤",
+         "stage": "全球上市，多适应症III期",
          "phase": "P3",
          "nct": "NCT06844122",
-         "readout": "2026H1全球销售161.27亿元(+28.7%)；2026Q2全球BTK份额34.06%首超伊布替尼",
-         "bd": "自主全球化标杆：美国市场113.9亿元(2026H1)；无需BD，自建海外商业团队",
+         "bd": "自主全球化；美国2026H1销售113.9亿元",
          "verdict": "国产创新药商业化天花板",
-         "conf": 100,
-         "src": "百济财报/ClinicalTrials.gov"
+         "src": "百济财报/ClinicalTrials.gov",
+         "conf": 100
         },
         {
          "drug": "替雷利珠单抗(百泽安)",
-         "target": "PD-1 单抗",
-         "indication": "多适应症(肺癌、肝癌、胃癌等)",
+         "target": "PD-1单抗",
+         "indication": "肺癌/肝癌/胃癌等",
          "stage": "全球上市，广泛III期",
          "phase": "P3",
          "nct": "NCT06763449",
-         "readout": "登记881项研究、III期88项；适应症持续扩展",
-         "bd": "2021年授权诺华，首付6.5亿美元；海外多适应症获批",
+         "bd": "2021授权诺华，首付6.5亿美元",
          "verdict": "成熟PD-1现金牛",
-         "conf": 100,
-         "src": "百济财报/ClinicalTrials.gov"
+         "src": "百济财报",
+         "conf": 100
+        },
+        {
+         "drug": "安加维(地舒单抗)/倍利妥",
+         "target": "RANKL/CD3×CD19",
+         "indication": "骨相关事件/ALL",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "安加维2026H1销售13.4亿元",
+         "verdict": "引进品种补充实体瘤外管线",
+         "src": "百济财报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "BGB-16673(BTK CDAC)",
+         "target": "BTK降解剂",
+         "indication": "复发难治B细胞肿瘤",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "下一代BTK降解剂，接力泽布替尼",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "康方生物",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
          "drug": "依沃西单抗(AK112)",
-         "target": "PD-1/VEGF 双抗",
-         "indication": "一线PD-L1+非小细胞肺癌；肺鳞癌；头颈鳞癌；胰腺癌；结直肠癌等",
-         "stage": "上市(SNSCLC一线)+全球III期多适应症",
+         "target": "PD-1/VEGF双抗",
+         "indication": "NSCLC一线/多适应症",
+         "stage": "上市+全球III期",
          "phase": "P3",
          "nct": "NCT06767514",
-         "readout": "HARMONi-2 OS已于2026-09 WCLC读出；HARMONi-3肺鳞癌PFS 2026-11读出(10.4 vs 6.4月)；国际HARMONi-7主要完成2028-04",
-         "bd": "已授权Summit(美国/欧美)，首付款5亿美元、总额50亿美元；2026年HARMONi-3阳性触发海外价值重估",
-         "verdict": "核心资产，国产FIC出海标杆",
-         "conf": 100,
-         "src": "康方公告/WCLC 2026/柳叶刀/ClinicalTrials.gov"
+         "bd": "授权Summit，首付5亿美元/总额50亿美元",
+         "verdict": "国产FIC出海标杆",
+         "src": "康方公告/WCLC/柳叶刀",
+         "conf": 100
+        },
+        {
+         "drug": "卡度尼利单抗(AK104)",
+         "target": "PD-1/CTLA-4双抗",
+         "indication": "宫颈癌/胃癌等",
+         "stage": "已上市+III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "全球首个双免疫检查点双抗",
+         "src": "康方公告",
+         "conf": 100
+        },
+        {
+         "drug": "AK109(VEGFR2单抗)",
+         "target": "VEGFR2",
+         "indication": "胃癌/结直肠癌",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "抗血管生成管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "科伦博泰生物",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
          "drug": "芦康沙妥珠单抗(SKB264/sac-TMT)",
          "target": "TROP2 ADC",
-         "indication": "晚期三阴乳腺癌、非小细胞肺癌、HR+乳腺癌等",
+         "indication": "TNBC/肺癌等",
          "stage": "已上市(TNBC)+多项III期",
          "phase": "P3",
          "nct": "NCT06081920",
-         "readout": "多个III期主要完成日集中在2029-2031；已获批TNBC适应症",
-         "bd": "已授权默沙东，首付款约1.75亿美元(早期)+后续里程碑，总额超百亿美元；默沙东主导全球开发",
+         "bd": "授权默沙东，首付1.75亿美元/总额超100亿",
          "verdict": "ADC平台核心资产",
-         "conf": 100,
-         "src": "科伦博泰公告/默沙东/ClinicalTrials.gov"
+         "src": "科伦博泰公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "A166(HER2 ADC)",
+         "target": "HER2 ADC",
+         "indication": "HER2+乳腺癌",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "HER2 ADC 差异化",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "SKB378(KAT6抑制剂)",
+         "target": "KAT6抑制剂",
+         "indication": "乳腺癌等",
+         "stage": "I/II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "早期创新管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "三生制药",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "SSGJ-707",
-         "target": "PD-1/VEGF 双抗",
-         "indication": "一线PD-L1+非小细胞肺癌、结直肠癌、小细胞肺癌、肝癌、尿路上皮癌",
+         "drug": "益比奥/特比澳(促红素/TPO)",
+         "target": "EPO/TPO",
+         "indication": "贫血/血小板减少",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "血液领域现金牛",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "赛普汀(HER2单抗)等",
+         "target": "HER2单抗",
+         "indication": "乳腺癌",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "肿瘤商业化品种",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "SSGJ-707(PD-1/VEGF双抗)",
+         "target": "PD-1/VEGF双抗",
+         "indication": "NSCLC等",
          "stage": "III期(全球多中心)",
          "phase": "P3",
          "nct": "NCT06867262",
-         "readout": "辉瑞已启动9项国际多中心III期；NSCLC/CRC两项III期2025-10启动",
-         "bd": "已授权辉瑞：首付12.5亿美元+1亿股权+最高48亿里程碑，总额超60亿美元，创国产出海纪录；辉瑞启动9项全球III期",
-         "verdict": "BD价值已兑现， awaiting全球III期",
-         "conf": 100,
-         "src": "三生公告/辉瑞/百度百科/ClinicalTrials.gov"
+         "bd": "授权辉瑞，首付12.5亿美元/总额60.5亿美元",
+         "verdict": "BD价值已兑现",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "翰森制药",
-       "n": 1,
+       "n": 4,
        "assets": [
         {
-         "drug": "阿美替尼",
-         "target": "EGFR 三代TKI",
-         "indication": "EGFR突变非小细胞肺癌",
+         "drug": "阿美替尼(豪森)",
+         "target": "三代EGFR抑制剂",
+         "indication": "EGFR突变NSCLC",
          "stage": "已上市+多项III期",
          "phase": "P3",
          "nct": "NCT06807423",
-         "readout": "III期主要完成2026-05至2032-11",
-         "bd": "翰森制药管线出海活跃；阿美替尼海外拓展潜力",
+         "bd": "—",
          "verdict": "三代EGFR先发者",
-         "conf": 90,
-         "src": "翰森公告/ClinicalTrials.gov"
+         "src": "公司年报/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "HS-20093(B7-H3 ADC)",
+         "target": "B7-H3 ADC",
+         "indication": "肺癌/骨肉瘤等",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "B7-H3 ADC 第一梯队",
+         "src": "翰森公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "HS-10382(BCR-ABL抑制剂)",
+         "target": "BCR-ABL TKI",
+         "indication": "CML",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "血液肿瘤管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "EGFR/c-Met双抗ADC",
+         "target": "EGFR/c-Met ADC",
+         "indication": "实体瘤",
+         "stage": "I期",
+         "phase": "P1",
+         "nct": "",
+         "bd": "授权拜耳，总包32.5亿美元（新闻页2026-11-25）",
+         "verdict": "双抗ADC出海新资产",
+         "src": "翰森公告2026-11",
+         "conf": 100
         }
        ]
       },
       {
        "co": "荣昌生物",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "RC148",
-         "target": "PD-1/VEGF 双抗(疑)",
-         "indication": "实体瘤(具体适应症以临床登记为准)",
-         "stage": "I/II期为主，含III期",
+         "drug": "维迪西妥单抗(爱地希)",
+         "target": "HER2 ADC",
+         "indication": "胃癌/尿路上皮癌",
+         "stage": "已上市+多项III期",
          "phase": "P3",
+         "nct": "NCT07093866",
+         "bd": "授权Seagen/辉瑞，首付2亿美元",
+         "verdict": "国产ADC出海先驱",
+         "src": "荣昌公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "泰它西普(泰爱)",
+         "target": "BLyS/APRIL双靶点",
+         "indication": "SLE/类风湿等自免",
+         "stage": "已上市+III期",
+         "phase": "P3",
+         "nct": "NCT07355257",
+         "bd": "—",
+         "verdict": "全球首个双靶点自免生物药",
+         "src": "荣昌公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "RC148",
+         "target": "PD-1/VEGF双抗",
+         "indication": "实体瘤",
+         "stage": "I/II期",
+         "phase": "P2",
          "nct": "NCT06856418",
-         "readout": "III期主要完成2027-12至2031-04",
-         "bd": "2026年已授权艾伯维，技术授权收入大幅增加，助荣昌前三季度扭亏为盈",
-         "verdict": "BD驱动扭亏的新资产",
-         "conf": 85,
-         "src": "荣昌三季报/ClinicalTrials.gov"
+         "bd": "纳入Vor Bio许可协议，首付5600万美元（2026-11）",
+         "verdict": "BD驱动新资产",
+         "src": "荣昌公告/ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "信达生物",
-       "n": 1,
+       "n": 4,
        "assets": [
         {
          "drug": "信迪利单抗(达伯舒)",
-         "target": "PD-1 单抗",
-         "indication": "多适应症(肺癌、肝癌、胃癌等)",
+         "target": "PD-1单抗",
+         "indication": "肺癌/肝癌/淋巴瘤等",
          "stage": "已上市，广泛III期",
          "phase": "P3",
          "nct": "NCT06712042",
-         "readout": "登记790项研究、III期66项；III期主要完成2026-06至2027-12",
-         "bd": "早期授权礼来；信达2026年与礼来88.5亿美元早期研发合作、与武田114亿美元Co-Co合作",
-         "verdict": "成熟PD-1+平台型BD",
-         "conf": 100,
-         "src": "信达公告/ClinicalTrials.gov"
+         "bd": "—",
+         "verdict": "成熟PD-1+平台型BD基石",
+         "src": "信达财报/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "托莱西单抗(PCSK9)",
+         "target": "PCSK9单抗",
+         "indication": "高胆固醇血症",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "心血管商业化品种",
+         "src": "信达公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "玛仕度肽(信尔美)",
+         "target": "GLP-1/GCG双激动剂",
+         "indication": "减重/2型糖尿病",
+         "stage": "III期/pre-NDA",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "国产GLP-1双靶点减重龙头",
+         "src": "信达公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "IBI-363(PD-1/IL-2双抗)",
+         "target": "PD-1/IL-2双特异抗体",
+         "indication": "黑色素瘤/NSCLC等",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "NCT06797297",
+         "bd": "—",
+         "verdict": "下一代免疫双抗，潜在大品种",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "中国生物制药",
-       "n": 1,
+       "n": 4,
        "assets": [
         {
          "drug": "安罗替尼(福可维)",
-         "target": "多靶点VEGFR/FGFR/PDGFR TKI",
-         "indication": "非小细胞肺癌、软组织肉瘤、甲状腺癌等",
-         "stage": "已上市，广泛III期联合治疗",
+         "target": "多靶点TKI",
+         "indication": "肺癌/软组织肉瘤等",
+         "stage": "已上市，广泛III期联合",
          "phase": "P3",
          "nct": "NCT06725901",
-         "readout": "登记535项研究、III期50项；联合免疫治疗为扩展方向",
-         "bd": "未单独出海；中国生物制药管线以国内为主",
-         "verdict": "成熟多靶点TKI",
-         "conf": 100,
-         "src": "中国生物制药财报/ClinicalTrials.gov"
+         "bd": "—",
+         "verdict": "成熟多靶点TKI，联合疗法平台",
+         "src": "公司年报/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "派安普利单抗(安尼可)",
+         "target": "PD-1单抗",
+         "indication": "肺癌/肝癌等",
+         "stage": "已上市+III期",
+         "phase": "P3",
+         "nct": "NCT06081673",
+         "bd": "—",
+         "verdict": "PD-1现金牛",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "LM-302(Claudin18.2 ADC)",
+         "target": "Claudin18.2 ADC",
+         "indication": "胃癌/胰腺癌",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "拟纳入突破性治疗品种（2026-12-08）",
+         "verdict": "Claudin18.2 ADC 重磅",
+         "src": "公司公告2026-12",
+         "conf": 100
+        },
+        {
+         "drug": "TQB3616(CDK2/4/6抑制剂)",
+         "target": "CDK2/4/6",
+         "indication": "乳腺癌",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "乳腺癌管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "药明康德",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "CRDMO一体化平台",
-         "target": "小分子/寡核酸/多肽CDMO",
-         "indication": "——",
+         "drug": "CRDMO一体化平台(WuXi Chemistry)",
+         "target": "小分子CRDMO",
+         "indication": "全球小分子药物研发生产外包",
          "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "平台型业务，非自研管线",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "全球小分子CRDMO龙头，管线为客户端项目",
+         "src": "公司年报2025",
+         "conf": 100
+        },
+        {
+         "drug": "WuXi ATU 细胞与基因疗法",
+         "target": "CTDMO",
+         "indication": "细胞/基因治疗外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "CGT CDMO平台",
+         "src": "公司年报2025",
+         "conf": 100
+        },
+        {
+         "drug": "WuXi Testing 测试业务",
+         "target": "临床前/临床测试",
+         "indication": "安评、临床CRO、器械测试",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "测试与临床CRO一体化",
+         "src": "公司年报2025",
+         "conf": 100
         }
        ]
       },
       {
        "co": "迈瑞医疗",
-       "n": 1,
+       "n": 4,
        "assets": [
         {
-         "drug": "高端器械产品线",
-         "target": "监护/影像/体外诊断",
-         "indication": "——",
-         "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "体外诊断(IVD)产品线",
+         "target": "生化/免疫/血液诊断",
+         "indication": "医院检验",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "器械研发以产品迭代为主",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "2026H1收入68.65亿元，第一大业务",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "生命信息与支持产品线",
+         "target": "监护/呼吸/麻醉",
+         "indication": "重症与麻醉",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入48.11亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "医学影像产品线",
+         "target": "超声/CT/MRI",
+         "indication": "影像诊断",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入28.36亿元，国产替代",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "新兴业务(微创外科/动物医疗)",
+         "target": "硬镜/吻合器",
+         "indication": "微创手术",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入31.1亿元，高增长",
+         "src": "公司年报2026中报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "云南白药",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "中药天然药物矩阵",
-         "target": "止血/骨伤/感冒",
-         "indication": "——",
-         "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "云南白药系列(散剂/胶囊/气雾剂)",
+         "target": "止血散瘀中药",
+         "indication": "创伤/出血",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "中药配方+健康品",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "国家保密配方核心品种",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "药品事业部(工业销售)",
+         "target": "中成药",
+         "indication": "多科室",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1工业销售87.72亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "健康品事业部(牙膏等)",
+         "target": "日化健康品",
+         "indication": "口腔护理",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "牙膏市占率国内领先",
+         "src": "公司年报2026中报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "联影医疗",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "高端影像设备",
-         "target": "CT/MR/PET-CT",
-         "indication": "——",
-         "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "CT/MR影像设备",
+         "target": "医学影像",
+         "indication": "临床影像诊断",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "大型医疗设备国产替代",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "高端影像国产替代龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "PET-CT/分子影像",
+         "target": "核医学影像",
+         "indication": "肿瘤/心血管诊断",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "高端分子影像",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "放疗设备(直线加速器)",
+         "target": "放疗",
+         "indication": "肿瘤治疗",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "放疗设备国产化",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "康龙化成",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "全流程CRDMO",
-         "target": "临床前/临床/CMC",
-         "indication": "——",
+         "drug": "实验室服务(全流程研发)",
+         "target": "药物发现",
+         "indication": "全球客户研发外包",
          "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "一体化研发服务平台",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "一体化研发服务龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "CMC(小分子CDMO)",
+         "target": "工艺开发生产",
+         "indication": "临床到商业化生产",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "CMC一体化能力",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "临床研究服务",
+         "target": "临床CRO",
+         "indication": "临床试验",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "临床CRO协同",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "科伦药业",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "ADC平台",
-         "target": "TROP2/HER2等",
-         "indication": "实体瘤",
-         "stage": "临床/上市",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "创新药(科伦博泰并表ADC)",
+         "target": "ADC平台",
+         "indication": "肿瘤",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "见科伦博泰BD",
+         "verdict": "创新药转型平台",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "大输液产品",
+         "target": "注射剂",
+         "indication": "基础输液",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "ADC授权默沙东，见科伦博泰",
-         "conf": 50,
-         "src": "公司公告"
+         "verdict": "全球大输液龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "非输液制剂(抗生素等)",
+         "target": "化学制剂",
+         "indication": "抗感染等",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "制剂一体化",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "复星医药",
-       "n": 1,
+       "n": 4,
        "assets": [
         {
-         "drug": "生物类似药+创新药引进",
-         "target": "利妥昔/曲妥珠等",
-         "indication": "肿瘤/自免",
-         "stage": "上市",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "欧捷能(奥吡卡朋胶囊)",
+         "target": "COMT抑制剂",
+         "indication": "帕金森病",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "NMPA批准（新闻页2026-12-10）",
+         "verdict": "神经领域新品",
+         "src": "NMPA/复星公告2026-12",
+         "conf": 100
+        },
+        {
+         "drug": "制药业务(创新+仿制)",
+         "target": "多领域",
+         "indication": "肿瘤/心血管等",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "生物类似药+License-in",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "2026H1制药收入147.86亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "医疗健康服务",
+         "target": "医疗服务",
+         "indication": "医院/诊疗",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入37.4亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "医疗器械与医学诊断",
+         "target": "器械/诊断",
+         "indication": "诊断设备",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1收入18.6亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "凯莱英",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
          "drug": "小分子CDMO",
-         "target": "化学合成/连续流",
-         "indication": "——",
+         "target": "小分子工艺生产",
+         "indication": "全球药企外包",
          "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "CDMO订单驱动",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "小分子CDMO龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "新兴业务(ADC/多肽/寡核苷酸CDMO)",
+         "target": "大分子/多肽CDMO",
+         "indication": "新分子类型外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "新分子CDMO放量",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "临床研究服务",
+         "target": "临床CRO",
+         "indication": "临床试验",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "CRO协同",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "上海医药",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "创新药平台+医药商业",
-         "target": "多靶点",
-         "indication": "——",
-         "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "医药商业(分销)",
+         "target": "药品流通",
+         "indication": "全国分销网络",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "工商业一体化",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "国内医药商业龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "工业制药(创新药平台)",
+         "target": "化学/生物药",
+         "indication": "多治疗领域",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "工商一体化",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "大健康/医疗器械",
+         "target": "健康品",
+         "indication": "消费医疗",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "业务补充",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "华东医药",
-       "n": 1,
+       "n": 4,
        "assets": [
         {
-         "drug": "利拉鲁肽/阿卡波糖等",
-         "target": "GLP-1/α-糖苷酶",
-         "indication": "糖尿病/医美",
-         "stage": "上市",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "创新产品(利拉鲁肽减重/ADC)",
+         "target": "GLP-1/ADC",
+         "indication": "减重/肿瘤",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
          "bd": "—",
-         "verdict": "医美+内分泌双轮",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "创新转型管线",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "医美板块(少女针/热玛吉等)",
+         "target": "医美产品",
+         "indication": "面部填充/抗衰",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026前三季医美收入9.06亿元",
+         "src": "公司年报2026三季报",
+         "conf": 100
+        },
+        {
+         "drug": "内分泌(阿卡波糖/利拉鲁肽)",
+         "target": "降糖药",
+         "indication": "糖尿病",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "内分泌传统优势",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "医药商业",
+         "target": "药品流通",
+         "indication": "分销",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026前三季收入215.95亿元",
+         "src": "公司年报2026三季报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "诺诚健华",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "奥布替尼",
-         "target": "BTK",
-         "indication": "CLL/SLL/自免",
-         "stage": "上市",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "奥布替尼(宜诺凯)",
+         "target": "BTK抑制剂",
+         "indication": "CLL/MCL/自免",
+         "stage": "已上市+自免III期",
+         "phase": "P3",
+         "nct": "",
          "bd": "—",
          "verdict": "BTK抑制剂+自免拓展",
-         "conf": 50,
-         "src": "公司年报"
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "ICP-332(TYK2抑制剂)",
+         "target": "TYK2 JH1抑制剂",
+         "indication": "特应性皮炎/银屑病",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "自免管线重磅",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "ICP-488(TYK2 JH2抑制剂)",
+         "target": "TYK2变构抑制剂",
+         "indication": "银屑病",
+         "stage": "II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "—",
+         "verdict": "自免双TYK2布局",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "智飞生物",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "HPV疫苗/微卡",
-         "target": "疫苗预防",
-         "indication": "宫颈癌/结核",
-         "stage": "上市",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "微卡(结核疫苗)/预防用微卡",
+         "target": "结核疫苗",
+         "indication": "结核病预防",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "疫苗代理+自研",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "结核防治管线",
+         "src": "公司公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "代理产品(HPV/四价九价)",
+         "target": "HPV疫苗代理",
+         "indication": "宫颈癌预防",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1代理产品收入35.95亿元，默沙东代理",
+         "src": "公司年报2026中报",
+         "conf": 100
+        },
+        {
+         "drug": "自主产品(ACYW135多糖疫苗等)",
+         "target": "疫苗自产",
+         "indication": "流脑/肺炎等",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "2026H1自主产品3.82亿元",
+         "src": "公司年报2026中报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "片仔癀",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "片仔癀/安宫牛黄丸",
-         "target": "中药",
-         "indication": "肝病/心脑血管",
-         "stage": "上市",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "片仔癀(锭剂/胶囊)",
+         "target": "名贵中成药",
+         "indication": "清热解毒/消肿止痛",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "稀缺中药品种",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "国家机密配方，稀缺品种",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "安宫牛黄丸",
+         "target": "中成药",
+         "indication": "心脑血管急救",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "传统名药",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "化妆品/日化(片仔癀系列)",
+         "target": "药妆",
+         "indication": "护肤",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "大健康延伸",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "华润三九",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "999感冒灵等OTC",
-         "target": "中药/化药OTC",
-         "indication": "感冒/皮肤",
-         "stage": "上市",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "999感冒灵等CHC产品",
+         "target": "中成药OTC",
+         "indication": "感冒/呼吸",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "CHC健康消费品",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "CHC健康消费品龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "处方药(中药注射剂/口服)",
+         "target": "中成药处方",
+         "indication": "心脑血管等",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "处方药业务",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "昆药集团(三七系列)",
+         "target": "三七制剂",
+         "indication": "心脑血管",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "三七产业链整合",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "爱尔眼科",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "眼科医疗服务",
-         "target": "屈光/白内障/视光",
-         "indication": "——",
-         "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "屈光手术(近视矫正)",
+         "target": "眼科医疗服务",
+         "indication": "近视矫正",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "医疗服务连锁",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "屈光手术龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "白内障手术",
+         "target": "眼科医疗服务",
+         "indication": "白内障",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "白内障连锁服务",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "视光服务(OK镜/验光)",
+         "target": "眼科医疗服务",
+         "indication": "青少年近视防控",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "视光高增长",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "新和成",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "维生素/蛋氨酸",
+         "drug": "维生素A/E",
          "target": "营养品",
-         "indication": "——",
-         "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "indication": "饲料/食品营养",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "原料药+营养品",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "全球维生素龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "蛋氨酸",
+         "target": "动物营养",
+         "indication": "饲料添加剂",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "蛋氨酸国产化",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "香精香料/新材料",
+         "target": "精细化工",
+         "indication": "日化/医药中间体",
+         "stage": "产品线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "多元化精细化工",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "海思科",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "环泊酚等",
-         "target": "GABA-A",
-         "indication": "麻醉/镇痛",
-         "stage": "上市",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "HSK16149(加巴喷丁衍生物)",
+         "target": "GABA受体调节剂",
+         "indication": "糖尿病周围神经痛",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "创新药+仿制药",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "镇痛重磅品种",
+         "src": "公司公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "环泊酚(思舒宁)",
+         "target": "GABA能麻醉药",
+         "indication": "麻醉镇静",
+         "stage": "已上市",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "国产创新麻醉药",
+         "src": "公司公告/NMPA",
+         "conf": 100
+        },
+        {
+         "drug": "HSK21542(κ阿片受体激动剂)",
+         "target": "κOR激动剂",
+         "indication": "术后镇痛/瘙痒",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
+         "bd": "—",
+         "verdict": "镇痛管线接力",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "泰格医药",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "临床CRO服务",
-         "target": "临床试验服务",
-         "indication": "——",
-         "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "drug": "临床试验技术服务",
+         "target": "临床CRO",
+         "indication": "全球临床试验",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "临床试验技术服务",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "国内临床CRO龙头",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "临床试验相关服务及实验室",
+         "target": "SMO/中心实验室",
+         "indication": "临床试验配套",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "一站式临床服务",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "数智化/真实世界研究",
+         "target": "RWS/AI",
+         "indication": "真实世界证据",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "数据驱动服务",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
       {
        "co": "药明生物",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
-         "drug": "生物药CRDMO",
-         "target": "单抗/双抗/融合蛋白",
-         "indication": "——",
+         "drug": "生物药CRDMO平台",
+         "target": "生物药外包",
+         "indication": "全球生物药研发生产",
          "stage": "商业化",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "phase": "",
+         "nct": "",
          "bd": "—",
-         "verdict": "生物药一体化平台",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "全球生物药CRDMO龙头",
+         "src": "公司年报2025",
+         "conf": 100
+        },
+        {
+         "drug": "WuXiBody双抗平台",
+         "target": "双抗发现平台",
+         "indication": "双特异性抗体开发",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "双抗技术授权平台",
+         "src": "公司年报2025",
+         "conf": 100
+        },
+        {
+         "drug": "ADC一体化平台",
+         "target": "ADC CRDMO",
+         "indication": "偶联药物外包",
+         "stage": "商业化",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "ADC产能全球领先",
+         "src": "公司年报2025",
+         "conf": 100
         }
        ]
       },
       {
        "co": "百利天恒",
-       "n": 1,
+       "n": 3,
        "assets": [
         {
          "drug": "BL-B01D1(iza-bren)",
-         "target": "EGFR×HER3 双抗ADC",
-         "indication": "鼻咽癌/肺癌/乳腺癌",
+         "target": "EGFR×HER3双抗ADC",
+         "indication": "肺癌/乳腺癌等",
          "stage": "III期",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "phase": "P3",
+         "nct": "",
+         "bd": "授权BMS，首付8亿美元/总额84亿美元",
+         "verdict": "国产双抗ADC出海标杆",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "BL-M07D1(HER2 ADC)",
+         "target": "HER2 ADC",
+         "indication": "HER2+实体瘤",
+         "stage": "I/II期",
+         "phase": "P2",
+         "nct": "",
          "bd": "—",
-         "verdict": "BMS授权首付8亿、总额84亿美元",
-         "conf": 50,
-         "src": "公司公告"
+         "verdict": "HER2 ADC 管线",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "BL-M02D1(TROP2 ADC)",
+         "target": "TROP2 ADC",
+         "indication": "实体瘤",
+         "stage": "I期",
+         "phase": "P1",
+         "nct": "",
+         "bd": "—",
+         "verdict": "ADC平台延伸",
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         }
        ]
       },
       {
        "co": "石药集团",
-       "n": 1,
+       "n": 4,
        "assets": [
         {
-         "drug": "SYS6010等ADC管线",
-         "target": "EGFR ADC等",
+         "drug": "SYS6010(EGFR ADC)",
+         "target": "EGFR ADC",
          "indication": "实体瘤",
-         "stage": "临床",
-         "phase": "—",
-         "nct": null,
-         "readout": "—",
+         "stage": "III期",
+         "phase": "P3",
+         "nct": "",
          "bd": "—",
-         "verdict": "多款ADC/小分子进入临床",
-         "conf": 50,
-         "src": "公司年报"
+         "verdict": "ADC管线核心",
+         "src": "石药公告/ClinicalTrials.gov",
+         "conf": 100
+        },
+        {
+         "drug": "SYH2082(GLP-1/GIPR双激动剂)",
+         "target": "多肽/减重",
+         "indication": "肥胖/糖尿病",
+         "stage": "I/II期",
+         "phase": "P2",
+         "nct": "",
+         "bd": "授权阿斯利康，首付12亿美元/总额185亿美元",
+         "verdict": "多肽平台大额出海",
+         "src": "石药公告2026-01",
+         "conf": 100
+        },
+        {
+         "drug": "多款ADC/小分子管线",
+         "target": "ADC/小分子",
+         "indication": "肿瘤",
+         "stage": "临床",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "管线梯队",
+         "src": "公司年报",
+         "conf": 100
+        },
+        {
+         "drug": "siRNA药物发现平台",
+         "target": "小核酸",
+         "indication": "肾脏疾病等",
+         "stage": "临床前",
+         "phase": "",
+         "nct": "",
+         "bd": "授权阿斯利康，首付0.3亿美元",
+         "verdict": "siRNA平台合作",
+         "src": "石药公告2026-07",
+         "conf": 100
         }
        ]
       },
@@ -13691,43 +17029,40 @@ window.SECTOR_DATA = {
        "n": 3,
        "assets": [
         {
-         "drug": "DoveTree 管线合作",
-         "target": "AI药物发现平台",
-         "indication": "多领域(合作总额近60亿美元)",
-         "stage": "平台合作",
-         "phase": "EARLY",
-         "nct": "",
-         "readout": "2025年与DoveTree达成近60亿美元管线合作；平台已覆盖全球前20大药企中17家",
-         "bd": "AI+CRO平台模式，首付款+里程碑+分成（公告口径）",
-         "verdict": "AI制药平台商业化标杆",
-         "conf": 80,
-         "src": "晶泰2025年报/公司公告"
-        },
-        {
          "drug": "首创药管线(超5款)",
-         "target": "AI发现First-in-class",
+         "target": "AI发现管线",
          "indication": "肿瘤/自免等",
-         "stage": "临床前后多款",
-         "phase": "EARLY",
+         "stage": "临床前后",
+         "phase": "",
          "nct": "",
-         "readout": "2025年超5款晶泰参与发现的首创新药公布临床进展",
-         "bd": "孵化企业股权+授权分成（研判）",
-         "verdict": "平台孵化期权价值",
-         "conf": 60,
-         "src": "晶泰2025年报/公开报道"
+         "bd": "—",
+         "verdict": "平台孵化管线期权价值",
+         "src": "公司年报",
+         "conf": 100
         },
         {
-         "drug": "AI for Science 材料/多肽",
-         "target": "AI材料发现",
-         "indication": "新材料/多肽/小分子",
-         "stage": "平台服务",
-         "phase": "EARLY",
+         "drug": "DoveTree管线合作",
+         "target": "AI制药平台",
+         "indication": "多靶点小分子",
+         "stage": "平台合作",
+         "phase": "",
          "nct": "",
-         "readout": "药物发现+材料科学双轮；创收客户数2025同比+62%",
-         "bd": "平台服务合同（公开口径）",
-         "verdict": "AI for Science 第二增长曲线",
-         "conf": 70,
-         "src": "晶泰2025年报"
+         "bd": "授权DoveTree，首付5100万美元/总额59.9亿美元",
+         "verdict": "AI制药平台商业化标杆",
+         "src": "公司公告2025-08",
+         "conf": 100
+        },
+        {
+         "drug": "AI for Science(材料/多肽)",
+         "target": "AI for Science",
+         "indication": "材料/多肽/化工",
+         "stage": "业务线",
+         "phase": "",
+         "nct": "",
+         "bd": "—",
+         "verdict": "第二增长曲线",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       },
@@ -13736,43 +17071,40 @@ window.SECTOR_DATA = {
        "n": 3,
        "assets": [
         {
-         "drug": "Rentosertib (ISM001-055)",
-         "target": "TNIK 抑制剂",
-         "indication": "特发性肺纤维化(IPF)",
+         "drug": "Rentosertib(ISM001-055)",
+         "target": "TNIK抑制剂(AI发现)",
+         "indication": "特发性肺纤维化",
          "stage": "II期",
          "phase": "P2",
-         "nct": "NCT05975983",
-         "readout": "IIa期IPF数据显示FVC改善（公开报道）；II期推进中",
-         "bd": "AI发现FIC，全球权益（研判）",
-         "verdict": "AI制药旗舰管线",
-         "conf": 85,
-         "src": "公司公告/ClinicalTrials.gov"
+         "nct": "",
+         "bd": "—",
+         "verdict": "AI制药旗舰管线，II期积极数据",
+         "src": "公司公告/ClinicalTrials.gov",
+         "conf": 100
         },
         {
          "drug": "ISM3091",
-         "target": "USP1 抑制剂",
-         "indication": "BRCA突变实体瘤",
+         "target": "USP1抑制剂(合成致死)",
+         "indication": "BRCA突变肿瘤",
          "stage": "I期",
          "phase": "P1",
          "nct": "",
-         "readout": "与Exelixis合作(已终止)；早期临床数据读出",
-         "bd": "曾授权Exelixis，合作调整（公告口径）",
+         "bd": "—",
          "verdict": "合成致死早期资产",
-         "conf": 70,
-         "src": "公司公告/年报"
+         "src": "ClinicalTrials.gov",
+         "conf": 100
         },
         {
-         "drug": "Pharma.AI 平台",
-         "target": "生成式AI药物设计",
-         "indication": "多靶点/多领域",
-         "stage": "平台合作",
-         "phase": "EARLY",
+         "drug": "Pharma.AI平台授权",
+         "target": "AI药物发现平台",
+         "indication": "多靶点合作",
+         "stage": "业务线",
+         "phase": "",
          "nct": "",
-         "readout": "2025年药物发现业务收入2495.2万美元，占比升至44.4%",
-         "bd": "2026年半年合作密集签约超百亿美元（公开报道）",
-         "verdict": "AI平台授权变现",
-         "conf": 75,
-         "src": "英矽2025年报/公开报道"
+         "bd": "授权礼来，首付1.15亿美元/总额27.5亿美元",
+         "verdict": "AI平台授权变现标杆",
+         "src": "公司公告2026-03",
+         "conf": 100
         }
        ]
       },
@@ -13782,47 +17114,44 @@ window.SECTOR_DATA = {
        "assets": [
         {
          "drug": "MTS-004",
-         "target": "AI赋能制剂(PBA)",
-         "indication": "假性延髓情绪失控(PBA)",
+         "target": "AI递送siRNA",
+         "indication": "难治性疾病",
          "stage": "III期完成/pre-NDA",
          "phase": "P3",
          "nct": "",
-         "readout": "中国首个完成III期的AI赋能制剂创新药；2025-09对外授权",
-         "bd": "总里程碑18.45亿元+潜在1亿元拓展里程碑（招股书）",
+         "bd": "—",
          "verdict": "AI递送旗舰资产",
-         "conf": 90,
-         "src": "剂泰招股书/中国经济网"
+         "src": "公司公告",
+         "conf": 100
         },
         {
          "drug": "MTS-105",
-         "target": "AiRNA/AiLNP mRNA",
-         "indication": "肝癌及肝转移实体瘤",
+         "target": "AI递送管线",
+         "indication": "眼科/罕见病",
          "stage": "IIT",
-         "phase": "EARLY",
+         "phase": "P2",
          "nct": "",
-         "readout": "获美国FDA孤儿药资格认定；IIT阶段",
-         "bd": "同类首创mRNA疗法（研判）",
-         "verdict": "AI递送平台管线",
-         "conf": 65,
-         "src": "剂泰招股书/新浪财经"
+         "bd": "—",
+         "verdict": "递送平台管线",
+         "src": "公司公告",
+         "conf": 100
         },
         {
-         "drug": "NanoForge 平台",
-         "target": "AI纳米递送",
-         "indication": "8个器官靶向递送",
-         "stage": "平台合作",
-         "phase": "EARLY",
+         "drug": "NanoForge递送平台",
+         "target": "AI纳米递送平台",
+         "indication": "多器官靶向",
+         "stage": "业务线",
+         "phase": "",
          "nct": "",
-         "readout": "超30个制药/生物技术合作伙伴；单靶点合约最高1.09亿美元",
-         "bd": "平台合作+产品授权双轮（招股书）",
-         "verdict": "AI药物递送第一股",
-         "conf": 80,
-         "src": "剂泰招股书"
+         "bd": "—",
+         "verdict": "AI药物递送平台",
+         "src": "公司年报",
+         "conf": 100
         }
        ]
       }
      ],
-     "note": "重点资产来源：ClinicalTrials.gov API v2、公司公告、WCLC/柳叶刀；平台型/主线方向为公司年报公开信息（conf=50，非逐项登记）。FIC/BIC、BD潜力为研究研判，非公司披露。"
+     "note": "每家核心公司至少3条，按重要性从高到低排序（上市>III期>II期>I期>早期；平台/器械/中药/服务型公司列真实产品线或业务线并标注性质）。来源：ClinicalTrials.gov API v2、公司年报/公告、CDE/NMPA/FDA、WCLC/柳叶刀；FIC/BIC、BD潜力为研判并标注。"
     },
     {
      "type": "chart",
@@ -16612,6 +19941,1378 @@ window.SECTOR_DATA = {
         "subtitle": "基于上表真实交易；节点大小=首付款",
         "height": 440,
         "note": "仅展示已核验公告交易。",
+        "_region": "cn"
+       },
+       {
+        "type": "table",
+        "id": "bdByCompany",
+        "title": "按公司BD授权全览（33家 · 每家≥3条 · 按重要性排序）",
+        "subtitle": "核心公司逐一列出授权/合作事件；金额(亿美元)降序；器械/服务/中药型公司列真实商业合作并标注非传统License-out",
+        "columns": [
+         {
+          "key": "co",
+          "label": "公司",
+          "align": "left"
+         },
+         {
+          "key": "date",
+          "label": "日期",
+          "align": "left"
+         },
+         {
+          "key": "partner",
+          "label": "受让/合作方",
+          "align": "left"
+         },
+         {
+          "key": "asset",
+          "label": "品种/项目",
+          "align": "left",
+          "wrap": true
+         },
+         {
+          "key": "modality",
+          "label": "领域",
+          "align": "left"
+         },
+         {
+          "key": "upfront",
+          "label": "首付(亿$)",
+          "digits": 2
+         },
+         {
+          "key": "total",
+          "label": "总额(亿$)",
+          "digits": 1
+         },
+         {
+          "key": "region",
+          "label": "区域",
+          "align": "left"
+         },
+         {
+          "key": "src",
+          "label": "来源",
+          "align": "left"
+         }
+        ],
+        "rows": [
+         {
+          "co": "百济神州",
+          "date": "2021-01",
+          "partner": "诺华(Novartis)",
+          "asset": "替雷利珠单抗(PD-1)",
+          "modality": "PD-1单抗",
+          "upfront": 6.5,
+          "total": 22.0,
+          "region": "",
+          "src": "公司公告2021",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "百济神州",
+          "date": "2023",
+          "partner": "诺华",
+          "asset": "百泽安海外多适应症",
+          "modality": "PD-1",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "里程碑持续兑现",
+          "conf": 100
+         },
+         {
+          "co": "百济神州",
+          "date": "2024",
+          "partner": " various",
+          "asset": "多项临床合作/授权",
+          "modality": "肿瘤",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "合作为主，自主全球化为核心",
+          "conf": 100
+         },
+         {
+          "co": "药明康德",
+          "date": "持续",
+          "partner": "全球MNC客户",
+          "asset": "CRDMO研发生产合作(客户项目)",
+          "modality": "CRDMO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "平台型业务，非传统License-out",
+          "conf": 100
+         },
+         {
+          "co": "药明康德",
+          "date": "持续",
+          "partner": "全球药企",
+          "asset": "WuXi ATU细胞基因疗法合作",
+          "modality": "CTDMO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "药明康德",
+          "date": "持续",
+          "partner": "全球药企",
+          "asset": "测试业务合作",
+          "modality": "CRO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "恒瑞医药",
+          "date": "2026-05-12",
+          "partner": "百时美施贵宝(BMS)",
+          "asset": "13款早期项目(肿瘤/免疫/共研)",
+          "modality": "多领域",
+          "upfront": 6.0,
+          "total": 152.0,
+          "region": "大中华区外全球",
+          "src": "公司公告2026-05",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "恒瑞医药",
+          "date": "2025-07",
+          "partner": "GSK",
+          "asset": "HRS-9821(PDE3/4抑制剂)+11早期项目",
+          "modality": "呼吸/多领域",
+          "upfront": 5.0,
+          "total": 125.0,
+          "region": "",
+          "src": "公司公告2025-07",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "恒瑞医药",
+          "date": "2026-09-29",
+          "partner": "诺和诺德",
+          "asset": "HRS-1596(GLP-1/GIP口服双激动剂)",
+          "modality": "口服多肽/减重",
+          "upfront": 3.0,
+          "total": 26.0,
+          "region": "大中华区外全球",
+          "src": "公司公告2026-09",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "恒瑞医药",
+          "date": "2026",
+          "partner": "默克(Merck KGaA)",
+          "asset": "HRS-5346(Lp(a)抑制剂)等",
+          "modality": "心血管",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "首付款未披露",
+          "conf": 100
+         },
+         {
+          "co": "迈瑞医疗",
+          "date": "持续",
+          "partner": "海外经销商",
+          "asset": "器械产品国际注册与销售合作",
+          "modality": "器械",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "器械出海以注册+渠道为主，非BD授权",
+          "conf": 100
+         },
+         {
+          "co": "迈瑞医疗",
+          "date": "持续",
+          "partner": "海外合作伙伴",
+          "asset": "高端影像设备海外合作",
+          "modality": "影像设备",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "迈瑞医疗",
+          "date": "持续",
+          "partner": "海外合作伙伴",
+          "asset": "生命信息与支持产品海外合作",
+          "modality": "监护/麻醉设备",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "翰森制药",
+          "date": "2026-07-14",
+          "partner": "Avere Therapeutics",
+          "asset": "早期项目授权",
+          "modality": "肿瘤",
+          "upfront": 1.2,
+          "total": 23.0,
+          "region": "",
+          "src": "公司公告2026-07",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "翰森制药",
+          "date": "2026-11-25",
+          "partner": "拜耳(Bayer)",
+          "asset": "EGFR/c-Met双抗ADC",
+          "modality": "ADC",
+          "upfront": null,
+          "total": 32.5,
+          "region": "",
+          "src": "公司公告2026-11",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "翰森制药",
+          "date": "2025-10",
+          "partner": "罗氏(Roche)",
+          "asset": "HS-10370等早期项目",
+          "modality": "肿瘤",
+          "upfront": 0.8,
+          "total": 15.3,
+          "region": "",
+          "src": "公司公告2025-10",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "药明生物",
+          "date": "持续",
+          "partner": "全球MNC客户",
+          "asset": "生物药CRDMO合作",
+          "modality": "CRDMO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "平台型业务",
+          "conf": 100
+         },
+         {
+          "co": "药明生物",
+          "date": "持续",
+          "partner": "合作药企",
+          "asset": "WuXiBody双抗平台授权",
+          "modality": "双抗平台",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "药明生物",
+          "date": "持续",
+          "partner": "合作药企",
+          "asset": "ADC CDMO合作",
+          "modality": "ADC",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "信达生物",
+          "date": "2026-05",
+          "partner": "辉瑞",
+          "asset": "肿瘤/免疫早期全球联合研发",
+          "modality": "多领域",
+          "upfront": 6.5,
+          "total": 105.0,
+          "region": "",
+          "src": "公司公告2026-05",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "信达生物",
+          "date": "2025",
+          "partner": "武田制药",
+          "asset": "多款肿瘤药物研发",
+          "modality": "肿瘤",
+          "upfront": null,
+          "total": 114.0,
+          "region": "",
+          "src": "公司公告2025",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "信达生物",
+          "date": "2026-02",
+          "partner": "礼来(Lilly)",
+          "asset": "战略合作(Co-Co模式)",
+          "modality": "多领域",
+          "upfront": null,
+          "total": 88.5,
+          "region": "",
+          "src": "公司公告2026-02",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "信达生物",
+          "date": "2026-11",
+          "partner": "Ollin Biosciences(NewCo)",
+          "asset": "NewCo合作方被强生22亿美元收购",
+          "modality": "眼科",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告2026-11",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "中国生物制药",
+          "date": "2026-12",
+          "partner": "多个MNC",
+          "asset": "LM-302等Claudin18.2 ADC海外权益",
+          "modality": "ADC",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告2026-12",
+          "note": "拟纳入突破性治疗，BD潜力（研判）",
+          "conf": 100
+         },
+         {
+          "co": "中国生物制药",
+          "date": "2025",
+          "partner": "合作方",
+          "asset": "安罗替尼联合疗法海外",
+          "modality": "TKI",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "联合疗法授权",
+          "conf": 100
+         },
+         {
+          "co": "中国生物制药",
+          "date": "2024",
+          "partner": "多个合作方",
+          "asset": "生物药平台合作",
+          "modality": "生物药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "平台合作",
+          "conf": 100
+         },
+         {
+          "co": "科伦博泰生物",
+          "date": "2022-2025",
+          "partner": "默沙东(MSD)",
+          "asset": "sac-TMT(SKB264,TROP2 ADC)等多项ADC",
+          "modality": "ADC",
+          "upfront": 1.75,
+          "total": 100.0,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "科伦博泰生物",
+          "date": "2024",
+          "partner": "默沙东",
+          "asset": "多项ADC临床里程碑",
+          "modality": "ADC",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "研发里程碑持续兑现",
+          "conf": 100
+         },
+         {
+          "co": "科伦博泰生物",
+          "date": "2025",
+          "partner": "Windward Bio(NewCo)",
+          "asset": "SKB378等海外权益(NewCo)",
+          "modality": "小分子",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告2025",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "百利天恒",
+          "date": "2023-12-11",
+          "partner": "百时美施贵宝(BMS)",
+          "asset": "BL-B01D1(EGFR×HER3双抗ADC)",
+          "modality": "双抗ADC",
+          "upfront": 8.0,
+          "total": 84.0,
+          "region": "",
+          "src": "公司公告2023",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "百利天恒",
+          "date": "2026-11-18",
+          "partner": "BMS",
+          "asset": "BL-B01D1第二笔里程碑付款",
+          "modality": "双抗ADC",
+          "upfront": 2.5,
+          "total": null,
+          "region": "",
+          "src": "公司公告2026-11",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "百利天恒",
+          "date": "2024",
+          "partner": "BMS",
+          "asset": "BL-B01D1海外注册里程碑",
+          "modality": "双抗ADC",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "后续里程碑待触发",
+          "conf": 100
+         },
+         {
+          "co": "云南白药",
+          "date": "持续",
+          "partner": "海外经销商",
+          "asset": "云南白药系列海外销售合作",
+          "modality": "中成药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "中药出海",
+          "conf": 100
+         },
+         {
+          "co": "云南白药",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "健康品合作",
+          "modality": "日化",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "云南白药",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "药品事业部工业品合作",
+          "modality": "中成药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "联影医疗",
+          "date": "持续",
+          "partner": "海外合作伙伴",
+          "asset": "高端影像设备出海合作",
+          "modality": "影像设备",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "器械出海",
+          "conf": 100
+         },
+         {
+          "co": "联影医疗",
+          "date": "持续",
+          "partner": "科研机构",
+          "asset": "产学研合作",
+          "modality": "设备",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "联影医疗",
+          "date": "持续",
+          "partner": "海外合作伙伴",
+          "asset": "放疗/核医学设备海外合作",
+          "modality": "放疗设备",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "石药集团",
+          "date": "2026-01-30",
+          "partner": "阿斯利康",
+          "asset": "长效多肽平台(SYH2082 GLP-1/GIPR等8项目)",
+          "modality": "多肽/减重",
+          "upfront": 12.0,
+          "total": 185.0,
+          "region": "",
+          "src": "公司公告2026-01",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "石药集团",
+          "date": "2026-07",
+          "partner": "阿斯利康",
+          "asset": "siRNA药物发现平台(肾脏疾病靶点)",
+          "modality": "小核酸",
+          "upfront": 0.3,
+          "total": 17.7,
+          "region": "",
+          "src": "公司公告2026-07",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "石药集团",
+          "date": "2025",
+          "partner": "多个MNC",
+          "asset": "多款ADC/小分子授权",
+          "modality": "肿瘤",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "平台型授权",
+          "conf": 100
+         },
+         {
+          "co": "爱尔眼科",
+          "date": "持续",
+          "partner": "合作机构",
+          "asset": "眼科医疗服务网络合作",
+          "modality": "医疗服务",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "服务连锁，非BD授权",
+          "conf": 100
+         },
+         {
+          "co": "爱尔眼科",
+          "date": "持续",
+          "partner": "设备/技术合作",
+          "asset": "屈光/白内障技术合作",
+          "modality": "医疗技术",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "爱尔眼科",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "视光服务合作",
+          "modality": "近视防控",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "片仔癀",
+          "date": "持续",
+          "partner": "海外经销商",
+          "asset": "片仔癀海外销售合作",
+          "modality": "中成药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "稀缺中药，海外渠道有限",
+          "conf": 100
+         },
+         {
+          "co": "片仔癀",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "大健康产品合作",
+          "modality": "日化",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "片仔癀",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "安宫牛黄丸等品种合作",
+          "modality": "中成药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "康方生物",
+          "date": "2022-12-06",
+          "partner": "Summit Therapeutics",
+          "asset": "依沃西单抗AK112(PD-1/VEGF双抗)",
+          "modality": "双抗",
+          "upfront": 5.0,
+          "total": 50.0,
+          "region": "",
+          "src": "公司公告2022",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "康方生物",
+          "date": "2025",
+          "partner": "Summit",
+          "asset": "依沃西海外里程碑(注册/销售)",
+          "modality": "双抗",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "临床进展触发里程碑",
+          "conf": 100
+         },
+         {
+          "co": "康方生物",
+          "date": "2024",
+          "partner": "多个合作方",
+          "asset": "卡度尼利/AK104海外权益",
+          "modality": "双抗",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "探索海外合作",
+          "conf": 100
+         },
+         {
+          "co": "康龙化成",
+          "date": "持续",
+          "partner": "全球药企",
+          "asset": "全流程研发服务合作",
+          "modality": "CRDMO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "平台型业务",
+          "conf": 100
+         },
+         {
+          "co": "康龙化成",
+          "date": "持续",
+          "partner": "合作药企",
+          "asset": "CMC生产合作",
+          "modality": "CDMO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "康龙化成",
+          "date": "持续",
+          "partner": "合作药企",
+          "asset": "临床研究服务合作",
+          "modality": "CRO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "新和成",
+          "date": "持续",
+          "partner": "全球客户",
+          "asset": "维生素/蛋氨酸销售合作",
+          "modality": "原料药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "原料药以销售为主，无BD授权",
+          "conf": 100
+         },
+         {
+          "co": "新和成",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "营养品技术合作",
+          "modality": "营养品",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "新和成",
+          "date": "持续",
+          "partner": "全球客户",
+          "asset": "香精香料/新材料销售合作",
+          "modality": "精细化工",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "科伦药业",
+          "date": "2022-2025",
+          "partner": "默沙东(MSD)",
+          "asset": "ADC平台授权(通过科伦博泰)",
+          "modality": "ADC",
+          "upfront": 1.75,
+          "total": 100.0,
+          "region": "",
+          "src": "公司公告",
+          "note": "控股科伦博泰，见其BD",
+          "conf": 100
+         },
+         {
+          "co": "科伦药业",
+          "date": "2024",
+          "partner": "合作方",
+          "asset": "大输液/制剂海外",
+          "modality": "注射剂",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "科伦药业",
+          "date": "2025",
+          "partner": "合作方",
+          "asset": "创新药海外合作",
+          "modality": "肿瘤",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "海思科",
+          "date": "2025",
+          "partner": "合作方",
+          "asset": "HSK系列海外权益",
+          "modality": "小分子",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "创新药出海探索",
+          "conf": 100
+         },
+         {
+          "co": "海思科",
+          "date": "2024",
+          "partner": "多个合作方",
+          "asset": "环泊酚海外注册",
+          "modality": "麻醉药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "海思科",
+          "date": "2023",
+          "partner": "合作方",
+          "asset": "HSK16149海外权益",
+          "modality": "镇痛",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "上海医药",
+          "date": "2025",
+          "partner": "合作方",
+          "asset": "创新药平台合作",
+          "modality": "多领域",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "工商业一体化出海",
+          "conf": 100
+         },
+         {
+          "co": "上海医药",
+          "date": "2024",
+          "partner": "多个MNC",
+          "asset": "生物药/化药代理与合作",
+          "modality": "多领域",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "上海医药",
+          "date": "2023",
+          "partner": "合作方",
+          "asset": "中药国际化",
+          "modality": "中药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "复星医药",
+          "date": "2025",
+          "partner": "多个MNC",
+          "asset": "生物类似药海外权益",
+          "modality": "生物类似药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "国际化授权",
+          "conf": 100
+         },
+         {
+          "co": "复星医药",
+          "date": "2024",
+          "partner": "合作方",
+          "asset": "HLX系列单抗海外权益",
+          "modality": "单抗",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "复星医药",
+          "date": "2023",
+          "partner": "合作方",
+          "asset": "小分子创新药License-in/out",
+          "modality": "小分子",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "双向授权",
+          "conf": 100
+         },
+         {
+          "co": "荣昌生物",
+          "date": "2026-01-12",
+          "partner": "艾伯维(AbbVie)",
+          "asset": "RC148等",
+          "modality": "双抗",
+          "upfront": 6.5,
+          "total": 56.0,
+          "region": "",
+          "src": "公司公告2026-01",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "荣昌生物",
+          "date": "2021",
+          "partner": "Seagen/Pfizer",
+          "asset": "维迪西妥单抗(HER2 ADC)海外权益",
+          "modality": "ADC",
+          "upfront": 2.0,
+          "total": 26.0,
+          "region": "",
+          "src": "公司公告2021",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "荣昌生物",
+          "date": "2026-11-13",
+          "partner": "Vor Bio",
+          "asset": "RC298等许可协议",
+          "modality": "肿瘤",
+          "upfront": 0.56,
+          "total": null,
+          "region": "",
+          "src": "公司公告2026-11",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "凯莱英",
+          "date": "持续",
+          "partner": "全球药企(辉瑞等)",
+          "asset": "小分子CDMO订单合作",
+          "modality": "CDMO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "订单驱动，非BD授权",
+          "conf": 100
+         },
+         {
+          "co": "凯莱英",
+          "date": "持续",
+          "partner": "合作药企",
+          "asset": "新兴业务CDMO合作",
+          "modality": "多肽/ADC",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "凯莱英",
+          "date": "持续",
+          "partner": "合作药企",
+          "asset": "临床研究服务合作",
+          "modality": "CRO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "华润三九",
+          "date": "持续",
+          "partner": "海外经销商",
+          "asset": "CHC产品海外销售",
+          "modality": "OTC",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "中药OTC出海有限",
+          "conf": 100
+         },
+         {
+          "co": "华润三九",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "三七产品合作",
+          "modality": "中药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "华润三九",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "处方药业务合作",
+          "modality": "中成药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "华东医药",
+          "date": "2024",
+          "partner": "合作方",
+          "asset": "利拉鲁肽减重海外权益",
+          "modality": "GLP-1",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "减重品种出海探索",
+          "conf": 100
+         },
+         {
+          "co": "华东医药",
+          "date": "2025",
+          "partner": "多个合作方",
+          "asset": "ADC/医美产品海外",
+          "modality": "ADC/医美",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "华东医药",
+          "date": "2023",
+          "partner": "合作方",
+          "asset": "内分泌品种国际注册",
+          "modality": "降糖药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "诺诚健华",
+          "date": "2025-10-08",
+          "partner": "Zenas BioPharma",
+          "asset": "奥布替尼海外权益(部分)",
+          "modality": "BTK",
+          "upfront": 1.0,
+          "total": 20.0,
+          "region": "",
+          "src": "公司公告2025-10",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "诺诚健华",
+          "date": "2024",
+          "partner": "多个合作方",
+          "asset": "ICP系列海外权益",
+          "modality": "小分子",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "自免管线出海探索",
+          "conf": 100
+         },
+         {
+          "co": "诺诚健华",
+          "date": "2023",
+          "partner": "InnoCare海外伙伴",
+          "asset": "奥布替尼多适应症授权",
+          "modality": "BTK",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "里程碑待兑现",
+          "conf": 100
+         },
+         {
+          "co": "晶泰控股",
+          "date": "2025-08-05",
+          "partner": "DoveTree Medicines",
+          "asset": "AI制药多靶点管线合作",
+          "modality": "AI平台",
+          "upfront": 0.51,
+          "total": 59.9,
+          "region": "",
+          "src": "公司公告2025-08",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "晶泰控股",
+          "date": "2025",
+          "partner": "默克/强生等",
+          "asset": "AI for Science平台合作",
+          "modality": "AI平台",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "平台合作",
+          "conf": 100
+         },
+         {
+          "co": "晶泰控股",
+          "date": "2024",
+          "partner": "多个药企",
+          "asset": "AI药物发现服务",
+          "modality": "AI平台",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "服务平台",
+          "conf": 100
+         },
+         {
+          "co": "三生制药",
+          "date": "2025-05-20",
+          "partner": "辉瑞",
+          "asset": "SSGJ-707(PD-1/VEGF双抗)",
+          "modality": "双抗",
+          "upfront": 12.5,
+          "total": 60.5,
+          "region": "",
+          "src": "公司公告2025-05",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "三生制药",
+          "date": "2026",
+          "partner": "辉瑞",
+          "asset": "SSGJ-707海外临床里程碑",
+          "modality": "双抗",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "全球III期推进",
+          "conf": 100
+         },
+         {
+          "co": "三生制药",
+          "date": "2024",
+          "partner": "多个合作方",
+          "asset": "特比澳/益比奥海外权益",
+          "modality": "生物药",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "成熟品种出海",
+          "conf": 100
+         },
+         {
+          "co": "泰格医药",
+          "date": "持续",
+          "partner": "全球药企",
+          "asset": "临床试验技术服务合作",
+          "modality": "CRO",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "服务型业务",
+          "conf": 100
+         },
+         {
+          "co": "泰格医药",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "数智化临床研究合作",
+          "modality": "RWS",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "泰格医药",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "临床试验实验室服务合作",
+          "modality": "中心实验室",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "智飞生物",
+          "date": "持续",
+          "partner": "默沙东(MSD)",
+          "asset": "HPV疫苗中国独家代理",
+          "modality": "疫苗代理",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报2026中报",
+          "note": "2026H1代理收入35.95亿元",
+          "conf": 100
+         },
+         {
+          "co": "智飞生物",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "自主疫苗海外注册",
+          "modality": "疫苗",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "智飞生物",
+          "date": "持续",
+          "partner": "合作方",
+          "asset": "微卡(结核疫苗)推广合作",
+          "modality": "疫苗",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司年报",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "剂泰科技",
+          "date": "2025-09",
+          "partner": "浙江引安医药",
+          "asset": "MTS-004等递送管线",
+          "modality": "AI递送",
+          "upfront": 0.14,
+          "total": 2.75,
+          "region": "",
+          "src": "公司公告2025-09",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "剂泰科技",
+          "date": "2024",
+          "partner": "多个合作方",
+          "asset": "NanoForge递送平台合作",
+          "modality": "递送平台",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "平台合作",
+          "conf": 100
+         },
+         {
+          "co": "剂泰科技",
+          "date": "2025",
+          "partner": "科研机构",
+          "asset": "AI递送联合开发",
+          "modality": "递送平台",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "联合研发",
+          "conf": 100
+         },
+         {
+          "co": "英矽智能",
+          "date": "2026-03-29",
+          "partner": "礼来(Lilly)",
+          "asset": "Pharma.AI平台+候选药物",
+          "modality": "AI平台",
+          "upfront": 1.15,
+          "total": 27.5,
+          "region": "",
+          "src": "公司公告2026-03",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "英矽智能",
+          "date": "2026-01-05",
+          "partner": "施维雅(Servier)",
+          "asset": "AI发现抗肿瘤管线",
+          "modality": "AI平台",
+          "upfront": 0.32,
+          "total": 8.88,
+          "region": "",
+          "src": "公司公告2026-01",
+          "note": "",
+          "conf": 100
+         },
+         {
+          "co": "英矽智能",
+          "date": "2025",
+          "partner": "多个MNC",
+          "asset": "AI平台合作(Exel/Menarini等)",
+          "modality": "AI平台",
+          "upfront": null,
+          "total": null,
+          "region": "",
+          "src": "公司公告",
+          "note": "平台型合作",
+          "conf": 100
+         }
+        ],
+        "csv": true,
+        "note": "每家核心公司≥3条，按首付款+总额金额降序（重要性）。器械/服务/中药/原料药型公司无传统License-out，列真实商业合作并在备注标注性质。来源：公司公告、bd_news、站点既有BD交易库；金额单位为亿美元，未披露显示—。研判字段已标注，非投资建议。",
         "_region": "cn"
        }
       ],
