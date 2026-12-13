@@ -106,6 +106,82 @@
     return h;
   }
 
+  /* V14: 按公司折叠的BD全览表 —— 点击公司名展开明细 */
+  function bdCompanyTableHTML(b) {
+    var cols = b.columns || [], rows = b.rows || [];
+    var byCo = {}, order = [];
+    rows.forEach(function (r) {
+      var co = r.co || '其他';
+      if (!byCo[co]) { byCo[co] = []; order.push(co); }
+      byCo[co].push(r);
+    });
+    function cell(c, r) {
+      var v = r[c.key];
+      if (c.key === 'co') return '';
+      if (c.key === 'src' && v) return srcLink(v, r.url);
+      return (v == null ? '—' : (typeof v === 'number' ? fx(v, c.digits) : esc(v)));
+    }
+    var showCols = cols.filter(function (c) { return c.key !== 'co'; });
+    var h = '<div class="card tablecard bdco-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '按公司BD授权全览') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + (b.csv !== false ? '<button class="csvbtn btn-mini" type="button">导出 CSV</button>' : '') + '</div>'
+      + '<div class="st-ctrl"><input class="st-search" type="search" placeholder="搜索公司/合作方/品种…" />'
+      + '<span class="st-count"></span><span class="expand-hint">▸ 点击公司名展开明细</span></div>'
+      + '<div class="bdco-list">';
+    order.forEach(function (co) {
+      var rs = byCo[co];
+      var maxUp = Math.max.apply(null, rs.map(function (r) { return r.upfront || 0; }));
+      var sumTot = rs.reduce(function (a, r) { return a + (r.total || 0); }, 0);
+      h += '<details class="bdco-block" data-co="' + esc(co) + '" data-search="' + esc((co + ' ' + rs.map(function (r) { return (r.partner || '') + ' ' + (r.asset || ''); }).join(' ')).toLowerCase()) + '">'
+        + '<summary class="bdco-sum"><span class="cg-arrow">▸</span><span class="bdco-co">' + esc(co) + '</span>'
+        + '<span class="bdco-stat">' + rs.length + ' 笔</span>'
+        + (maxUp > 0 ? '<span class="bdco-stat">最大首付 $' + fx(maxUp, 2) + '亿</span>' : '')
+        + (sumTot > 0 ? '<span class="bdco-stat">总额 $' + fx(sumTot, 1) + '亿</span>' : '')
+        + '</summary><div class="bdco-body"><table class="dtable bdco-table"><thead><tr>'
+        + showCols.map(function (c) { return '<th class="tl">' + esc(c.label) + '</th>'; }).join('')
+        + '</tr></thead><tbody>';
+      rs.forEach(function (r) {
+        h += '<tr>' + showCols.map(function (c) {
+          return '<td class="tl' + (c.wrap ? ' wrap' : '') + '">' + cell(c, r) + '</td>';
+        }).join('') + '</tr>';
+      });
+      h += '</tbody></table></div></details>';
+    });
+    h += '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+  function bindBDCompanyTable() {
+    document.querySelectorAll('.bdco-card').forEach(function (card) {
+      var input = card.querySelector('.st-search'), cnt = card.querySelector('.st-count');
+      var blocks = Array.prototype.slice.call(card.querySelectorAll('.bdco-block'));
+      var hiddenRows = 0;
+      function apply() {
+        var q = (input ? input.value : '').trim().toLowerCase(), n = 0;
+        blocks.forEach(function (bl) {
+          var ok = !q || (bl.dataset.search || '').indexOf(q) >= 0;
+          bl.style.display = ok ? '' : 'none';
+          if (ok) { n++; if (q) bl.open = true; }
+        });
+        if (cnt) cnt.textContent = n + ' 家公司';
+      }
+      if (input) input.addEventListener('input', apply);
+      var btn = card.querySelector('.csvbtn');
+      if (btn && window.EC && EC.downloadCSV) btn.onclick = function (e) {
+        e.stopPropagation();
+        var data = [['公司'].concat((card.querySelector('.bdco-table thead') ? Array.prototype.slice.call(card.querySelectorAll('.bdco-table thead th')).map(function (th) { return th.innerText; }) : []))];
+        blocks.forEach(function (bl) {
+          if (bl.style.display === 'none') return;
+          var co = bl.dataset.co;
+          bl.querySelectorAll('tbody tr').forEach(function (tr) {
+            data.push([co].concat(Array.prototype.slice.call(tr.children).map(function (td) { return td.innerText.trim(); })));
+          });
+        });
+        EC.downloadCSV('bd_by_company.csv', data);
+      };
+      apply();
+    });
+  }
+
   /* ---------- 图表 ---------- */
   var chartRegs = [];
   var myCharts = [];
@@ -236,26 +312,51 @@
     return h;
   }
 
+  function msDealInner(d) {
+    // 单笔交易细节 + 里程碑节点进度
+    return '<div class="ms-meta">' + esc(d.date) + ' ｜ ' + esc(d.asset) + ' ｜ ' + esc(d.modality) + ' ｜ 权益：' + esc(d.region || '—') + ' ｜ 提成：' + esc(d.royalty || '—') + '</div>'
+      + (d.note ? '<div class="ms-note">' + esc(d.note) + '</div>' : '')
+      + '<div class="ms-nodes">' + (d.milestones || []).map(function (m, i) {
+        var cc = m.conf >= 100 ? 'c100' : (m.conf >= 80 ? 'c80' : 'c50');
+        var statusHot = /已到账|已启动|阳性|已获批|已公告/.test(m.status || '');
+        return '<div class="ms-node"><div class="ms-dot ' + cc + '">' + (i + 1) + '</div><div class="ms-nbody">'
+          + '<div class="ms-ntitle">' + esc(m.node) + (m.amount != null ? ' <b class="ms-doll">$' + fx(m.amount, 1) + '亿</b>' : '') + '</div>'
+          + '<div class="ms-ntrigger">触发：' + esc(m.trigger || '—') + '</div>'
+          + '<div class="ms-nstatus ' + (statusHot ? 'hot' : '') + '">' + esc(m.status || '待达成') + '</div>'
+          + '</div></div>';
+      }).join('') + '</div>'
+      + '<div class="ms-src">来源：' + esc(d.src || '') + '</div>';
+  }
   function milestoneHTML(b) {
-    var deals = b.deals || [];
     var h = '<div class="card ms-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
       + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div><div class="ms-list">';
-    deals.forEach(function (d) {
-      h += '<details class="ms-deal"><summary class="ms-sum"><span class="ms-co">' + esc(d.co) + '</span>'
-        + '<span class="ms-partner">→ ' + esc(d.partner) + '</span>'
-        + '<span class="ms-amt">首付 ' + (d.upfront != null ? '$' + d.upfront + '亿' : '未披露') + ' · 总额 ' + (d.total != null ? '$' + d.total + '亿' : '—') + '</span><span class="cg-arrow">▾</span></summary>'
-        + '<div class="ms-meta">' + esc(d.date) + ' ｜ ' + esc(d.asset) + ' ｜ ' + esc(d.modality) + ' ｜ 权益：' + esc(d.region || '—') + ' ｜ 提成：' + esc(d.royalty || '—') + '</div>'
-        + '<div class="ms-nodes">' + (d.milestones || []).map(function (m, i) {
-          var cc = m.conf >= 100 ? 'c100' : (m.conf >= 80 ? 'c80' : 'c50');
-          var statusHot = /已到账|已启动|阳性|已获批|已公告/.test(m.status || '');
-          return '<div class="ms-node"><div class="ms-dot ' + cc + '">' + (i + 1) + '</div><div class="ms-nbody">'
-            + '<div class="ms-ntitle">' + esc(m.node) + (m.amount != null ? ' <b class="ms-doll">$' + fx(m.amount, 1) + '亿</b>' : '') + '</div>'
-            + '<div class="ms-ntrigger">触发：' + esc(m.trigger || '—') + '</div>'
-            + '<div class="ms-nstatus ' + (statusHot ? 'hot' : '') + '">' + esc(m.status || '待达成') + '</div>'
-            + '</div></div>';
-        }).join('') + '</div>'
-        + '<div class="ms-src">来源：' + esc(d.src || '') + '</div></details>';
-    });
+    if (b.groups && b.groups.length) {
+      // V14: 按公司分组 → 每家公司点开列出最近≥3笔BD(时间倒序)
+      b.groups.forEach(function (g) {
+        var deals = g.deals || [];
+        h += '<details class="ms-co-block"><summary class="ms-co-sum">'
+          + '<span class="cg-arrow">▸</span><span class="ms-co">' + esc(g.co) + '</span>'
+          + '<span class="ms-co-n">' + (g.n || deals.length) + ' 笔BD</span>'
+          + '</summary><div class="ms-co-body">';
+        deals.forEach(function (d) {
+          h += '<details class="ms-deal ms-deal-sub"><summary class="ms-sum">'
+            + '<span class="ms-date">' + esc(d.date || '—') + '</span>'
+            + '<span class="ms-partner">→ ' + esc(d.partner) + '</span>'
+            + '<span class="ms-amt">首付 ' + (d.upfront != null ? '$' + d.upfront + '亿' : '未披露') + ' · 总额 ' + (d.total != null ? '$' + d.total + '亿' : '—') + '</span>'
+            + '<span class="cg-arrow">▾</span></summary>'
+            + msDealInner(d) + '</details>';
+        });
+        h += '</div></details>';
+      });
+    } else {
+      // 兼容旧结构：deals 平铺
+      (b.deals || []).forEach(function (d) {
+        h += '<details class="ms-deal"><summary class="ms-sum"><span class="ms-co">' + esc(d.co) + '</span>'
+          + '<span class="ms-partner">→ ' + esc(d.partner) + '</span>'
+          + '<span class="ms-amt">首付 ' + (d.upfront != null ? '$' + d.upfront + '亿' : '未披露') + ' · 总额 ' + (d.total != null ? '$' + d.total + '亿' : '—') + '</span><span class="cg-arrow">▾</span></summary>'
+          + msDealInner(d) + '</details>';
+      });
+    }
     h += '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
     return h;
   }
@@ -493,7 +594,7 @@
         switch (sub.type) {
           case 'chart': return chartHTML(sub);
           case 'milestone': return milestoneHTML(sub);
-          case 'table': return tableHTML(sub);
+          case 'table': return sub.foldByCompany ? bdCompanyTableHTML(sub) : tableHTML(sub);
           case 'network': return networkHTML(sub);
           case 'dealExplorer': return dealExplorerHTML(sub);
           case 'viewpoint': return viewpointHTML(sub);
@@ -650,6 +751,18 @@
   }
 
   /* V4 组件：管线浏览器 —— 按公司/管线筛选，点击公司展开其管线 */
+  function readoutHTML(txt) {
+    if (!txt || txt === '—') return '—';
+    var seg = String(txt).split('｜').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!seg.length) return '—';
+    var h = '<div class="pe-readout">';
+    seg.forEach(function (x) {
+      var isSale = /^销售[：:]/.test(x), isRead = /^(预计读出|读出)[：:]/.test(x);
+      var cl = isSale ? 'ro-sale' : (isRead ? 'ro-read' : 'ro-na');
+      h += '<span class="' + cl + '">' + esc(x) + '</span>';
+    });
+    return h + '</div>';
+  }
   function pipeexplorerHTML(b) {
     var cos = b.companies || [];
     var h = '<div class="card tablecard v2table pipeexp" data-id="' + esc(b.id||'') + '"><div class="tc-h"><div>'
@@ -675,7 +788,7 @@
           + '<td class="tl">'+esc(a.indication||'—')+'</td>'
           + '<td class="tl"><span class="pill '+(/III|P3|上市/.test(a.stage||'')?'t-blue':'')+'">'+esc(a.stage||'—')+'</span></td>'
           + '<td class="tl">'+(a.nct?'<a href="https://clinicaltrials.gov/study/'+esc(a.nct)+'" target="_blank" rel="noopener">'+esc(a.nct)+'</a>':'—')+'</td>'
-          + '<td class="tl">'+esc(a.readout||'—')+'</td>'
+          + '<td class="tl">'+readoutHTML(a.readout)+'</td>'
           + '<td class="tl">'+esc(a.bd||'—')+(a.verdict?'<div class="pe-sub">'+esc(a.verdict)+'</div>':'')+'</td>'
           + '<td class="tl">'+esc(a.src||'—')+'</td></tr>';
       });
@@ -1246,7 +1359,7 @@
       switch (b.type) {
         case 'kpi': return kpiHTML(b.items);
         case 'viewpoint': return viewpointHTML(b);
-        case 'table': return tableHTML(b);
+        case 'table': return b.foldByCompany ? bdCompanyTableHTML(b) : tableHTML(b);
         case 'chart': return chartHTML(b);
         case 'prose': return proseHTML(b);
         case 'timeline': return timelineHTML(b);
@@ -1360,6 +1473,7 @@
     bindExpandTable();
     bindExpandList();
     bindPipeExplorer();
+    bindBDCompanyTable();
     bindConsensusCalc();
     bindRnpvCalc();
     bindCatalystMatrix();
