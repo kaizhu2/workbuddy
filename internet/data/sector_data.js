@@ -4545,13 +4545,104 @@ window.SECTOR_DATA = {
       },
       {
        "tag": "不诱导单边",
-       "html": "所有信号均为机械规则与公开事实，不含目标价与买卖建议；付费一致预期未接入，不展示未核验的「预期差」。"
+       "html": "所有信号均为机械规则与公开事实，不含目标价与买卖建议；一致预期/估值分位已通过 futu 免费接口接入并标注推算口径，惊喜值仅作研究线索。"
       },
       {
        "tag": "可追溯",
        "html": "每个事件与数值都带来源和数据日期；未来事件仅提示时间窗口，不伪造具体日期。"
       }
      ]
+    },
+    {
+     "type": "trigger",
+     "title": "交易触发器与仓位纪律",
+     "subtitle": "当前值→阈值→状态→动作；阈值为研究纪律（C 类），非买卖建议",
+     "items": [
+      {
+       "sig": "南向持股20日变动",
+       "now": "+3.95%（中位）",
+       "threshold": "转负且连续5日净减持",
+       "status": "未触发",
+       "action": "降低仓位上限、重检对手盘",
+       "src": "CCASS · A"
+      },
+      {
+       "sig": "板块PE(TTM)中位",
+       "now": "13.5×",
+       "threshold": "升破历史高位分位(>80%)",
+       "status": "观察",
+       "action": "估值端由进攻转中性",
+       "src": "腾讯行情+估值分位 · A"
+      },
+      {
+       "sig": "腾讯EPS惊喜值",
+       "now": "+10.5%（2026Q3）",
+       "threshold": "连续两季转负",
+       "status": "未触发",
+       "action": "重检盈利动能评分",
+       "src": "futu estimate · A/C推算"
+      },
+      {
+       "sig": "沽空比率（个股）",
+       "now": "18.8%（B站示例）",
+       "threshold": ">35% 且南向同步减持",
+       "status": "关注",
+       "action": "对手盘雷达升级为偏空",
+       "src": "港交所沽空 · A"
+      },
+      {
+       "sig": "RV20历史分位",
+       "now": "95% 分位",
+       "threshold": ">90% 且价格破位",
+       "status": "观察",
+       "action": "风险预算下调",
+       "src": "本地K线计算 · C"
+      }
+     ],
+     "note": "当前值为真实公开数据（A 类）；阈值、状态与动作为研究纪律设定（C 类），触发即触发复核流程，不构成买卖动作。"
+    },
+    {
+     "type": "ladder",
+     "title": "证据质量阶梯（从线索到可交易事实）",
+     "subtitle": "越往下证据强度越高；仓位纪律随证据等级递进",
+     "levels": [
+      {
+       "name": "单一媒体转述",
+       "flag": "线索",
+       "tone": "warn",
+       "desc": "仅一个二手来源、未取得原文，如用户 MAU/DAU 转述值。",
+       "ex": "纪律：不进入主线结论，仓位不计入该信号。"
+      },
+      {
+       "name": "公司公告 / 官方发布",
+       "flag": "事实",
+       "tone": "",
+       "desc": "业绩公告、官网 IR、版号批复，可追溯到发布日期。",
+       "ex": "纪律：登记为事实底稿，可作为单一论据。"
+      },
+      {
+       "name": "交易所 / 官方接口",
+       "flag": "可核验",
+       "tone": "",
+       "desc": "港交所 CCASS、每日沽空、futu 财务与回购原始字段。",
+       "ex": "纪律：可复核的历史序列，进入评分卡与触发器。"
+      },
+      {
+       "name": "多源交叉一致",
+       "flag": "确认",
+       "tone": "hot",
+       "desc": "两个以上独立来源口径对齐、相互印证。",
+       "ex": "纪律：可作为主线论据，允许提升证据权重。"
+      },
+      {
+       "name": "已兑现现金流/回购",
+       "flag": "最高",
+       "tone": "hot",
+       "desc": "分红到账、回购注销、净利兑现等已发生事实。",
+       "ex": "纪律：最高权重；但强证据≠看多，利空强证据同样降仓。"
+      }
+     ],
+     "note": "阶梯为本页方法纪律（C 类）；「证据强度」与「看多看空」是两条独立轴线，强证据既可能利多也可能利空。"
     }
    ]
   },
@@ -5033,6 +5124,244 @@ window.SECTOR_DATA = {
       }
      ],
      "note": "来源：富途 futu financials-estimate / valuation（2026-12-13，A 类）。惊喜值为作者推算（C 类）；分位=1−排名/总数，越高越贵。阿里 FY 口径按 4 月财年；分析师数少（如 2 位）时惊喜值代表性有限。",
+     "csv": true
+    },
+    {
+     "type": "table",
+     "title": "机构与基金持股结构（futu 股东穿透）",
+     "subtitle": "持股占比%；取占比最高的前 3 类；数据日期 2026-12-13",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "date",
+       "label": "日期",
+       "align": "left"
+      },
+      {
+       "key": "top1",
+       "label": "第一大类",
+       "align": "left"
+      },
+      {
+       "key": "top2",
+       "label": "第二大类",
+       "align": "left"
+      },
+      {
+       "key": "top3",
+       "label": "第三大类",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "date": "2026-12-13",
+       "top1": "Other 45.51%",
+       "top2": "VC/PE Fund 23.2%",
+       "top3": "Mutual Fund 21.56%",
+       "inst_cnt": 5
+      },
+      {
+       "name": "阿里巴巴-W",
+       "date": "2026-12-13",
+       "top1": "Other 56.37%",
+       "top2": "Mutual Fund 32.11%",
+       "top3": "Public Company 4.72%",
+       "inst_cnt": 7
+      },
+      {
+       "name": "美团-W",
+       "date": "2026-12-13",
+       "top1": "Other 57.26%",
+       "top2": "Mutual Fund 29.9%",
+       "top3": "Individual/Insider 11.06%",
+       "inst_cnt": 4
+      },
+      {
+       "name": "京东集团-SW",
+       "date": "2026-12-13",
+       "top1": "Other 47.22%",
+       "top2": "Mutual Fund 33.52%",
+       "top3": "Individual/Insider 12.33%",
+       "inst_cnt": 7
+      },
+      {
+       "name": "快手-W",
+       "date": "2026-12-13",
+       "top1": "Other 43.06%",
+       "top2": "Mutual Fund 25.69%",
+       "top3": "Individual/Insider 19.31%",
+       "inst_cnt": 5
+      },
+      {
+       "name": "百度集团-SW",
+       "date": "2026-12-13",
+       "top1": "Mutual Fund 37.81%",
+       "top2": "Other 34.83%",
+       "top3": "Individual/Insider 20.55%",
+       "inst_cnt": 7
+      },
+      {
+       "name": "网易-S",
+       "date": "2026-12-13",
+       "top1": "Individual/Insider 45.31%",
+       "top2": "Mutual Fund 31.59%",
+       "top3": "Other 20.63%",
+       "inst_cnt": 4
+      },
+      {
+       "name": "小米集团-W",
+       "date": "2026-12-13",
+       "top1": "Other 45.37%",
+       "top2": "Individual/Insider 32.58%",
+       "top3": "Mutual Fund 19.52%",
+       "inst_cnt": 5
+      },
+      {
+       "name": "哔哩哔哩-W",
+       "date": "2026-12-13",
+       "top1": "Mutual Fund 38.18%",
+       "top2": "Individual/Insider 20.31%",
+       "top3": "Public Company 15.96%",
+       "inst_cnt": 7
+      },
+      {
+       "name": "携程集团-S",
+       "date": "2026-12-13",
+       "top1": "Mutual Fund 48.15%",
+       "top2": "Other 43.86%",
+       "top3": "Hedge Fund 1.7%",
+       "inst_cnt": 8
+      }
+     ],
+     "note": "来源：富途 futu shareholders 股东穿透（A 类，2026-12-13）。「VC/PE、共同基金、个人/内部人」为 futu 分类口径；「其他」占比高表示穿透未完全归类，非单一股东。",
+     "csv": true
+    },
+    {
+     "type": "table",
+     "title": "官方回购交叉验证（futu corporate-actions）",
+     "subtitle": "累计占比=回购股数/总股本；近12笔合计金额供交叉验证",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "cum_pct",
+       "label": "累计占比",
+       "unit": "%",
+       "digits": 2
+      },
+      {
+       "key": "sum12",
+       "label": "近12笔合计",
+       "digits": 2
+      },
+      {
+       "key": "cur",
+       "label": "币种",
+       "align": "left"
+      },
+      {
+       "key": "lots",
+       "label": "披露笔数",
+       "digits": 0
+      },
+      {
+       "key": "latest",
+       "label": "最新一笔",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "cum_pct": 0.55,
+       "sum12": 10.01,
+       "cur": "HKD",
+       "latest": "2026-10-15",
+       "lots": 10
+      },
+      {
+       "name": "阿里巴巴-W",
+       "cum_pct": 0.16,
+       "sum12": 3.45,
+       "cur": "USD",
+       "latest": "2026-07-09",
+       "lots": 10
+      },
+      {
+       "name": "美团-W",
+       "cum_pct": 0.05,
+       "sum12": 23.82,
+       "cur": "HKD",
+       "latest": "2026-06-30",
+       "lots": 10
+      },
+      {
+       "name": "京东集团-SW",
+       "cum_pct": null,
+       "sum12": null,
+       "cur": "HKD",
+       "latest": "—",
+       "lots": 0
+      },
+      {
+       "name": "快手-W",
+       "cum_pct": 1.65,
+       "sum12": 4.4,
+       "cur": "HKD",
+       "latest": "2026-12-11",
+       "lots": 10
+      },
+      {
+       "name": "百度集团-SW",
+       "cum_pct": 0.63,
+       "sum12": 1.18,
+       "cur": "HKD",
+       "latest": "2026-12-11",
+       "lots": 10
+      },
+      {
+       "name": "网易-S",
+       "cum_pct": 0.03,
+       "sum12": 0.1,
+       "cur": "USD",
+       "latest": "2026-12-10",
+       "lots": 10
+      },
+      {
+       "name": "小米集团-W",
+       "cum_pct": 0.68,
+       "sum12": 5.15,
+       "cur": "HKD",
+       "latest": "2026-12-11",
+       "lots": 10
+      },
+      {
+       "name": "哔哩哔哩-W",
+       "cum_pct": null,
+       "sum12": 31.52,
+       "cur": "HKD",
+       "latest": "2026-11-04",
+       "lots": 10
+      },
+      {
+       "name": "携程集团-S",
+       "cum_pct": null,
+       "sum12": null,
+       "cur": "HKD",
+       "latest": "—",
+       "lots": 0
+      }
+     ],
+     "note": "来源：富途 futu corporate-actions --type buybacks（A 类，港交所回购披露）。「累计占比」为官方口径；「近12笔合计」仅为最近 12 条记录金额之和，非年度总额，勿与 K 线解析的年内累计金额直接相加。",
      "csv": true
     },
     {
