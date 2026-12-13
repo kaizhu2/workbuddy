@@ -34,6 +34,10 @@ def tx_symbol(mkt, code):
         return 'hk' + code.zfill(5)
     if mkt == 'US':
         return 'us' + code
+    if mkt == 'KR':
+        return 'kr' + code          # 韩股：三星005930 / SK海力士000660（腾讯qt支持）
+    if mkt == 'TW':
+        return 'tw:' + code         # 台股用 TWSE 官方接口单独抓取（见 fetch_tw）
     return None
 
 
@@ -52,10 +56,12 @@ def get(url, tries=3):
 
 
 def fetch(symbols):
-    """symbols: ['usNVDA', 'sh688256', ...] → {symbol: (price, chg_pct)}"""
+    """symbols: ['usNVDA', 'sh688256', 'kr005930', ...] → {symbol: (price, chg_pct)}"""
     out = {}
-    for i in range(0, len(symbols), 40):
-        chunk = symbols[i:i + 40]
+    tw = [s for s in symbols if s.startswith('tw:')]
+    qt = [s for s in symbols if not s.startswith('tw:')]
+    for i in range(0, len(qt), 40):
+        chunk = qt[i:i + 40]
         txt = get(QUOTE + ','.join(chunk))
         if not txt:
             continue
@@ -74,6 +80,35 @@ def fetch(symbols):
             if px > 0:
                 out[m.group(1)] = (px, chg)
         time.sleep(0.3)
+    if tw:
+        out.update(fetch_tw(tw))
+    return out
+
+
+def fetch_tw(symbols):
+    """台股：TWSE 官方 STOCK_DAY_ALL 批量接口 → {tw:code: (收盤價, 漲跌%)}"""
+    out = {}
+    txt = get('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL')
+    if not txt:
+        return out
+    try:
+        rows = json.loads(txt)
+    except Exception:
+        return out
+    want = {s.split(':', 1)[1] for s in symbols}
+    for r in rows:
+        code = str(r.get('Code', ''))
+        if code not in want:
+            continue
+        try:
+            close = float(r['ClosingPrice'])
+            chg_amt = float(r['Change'])
+            prev = close - chg_amt
+            chg = chg_amt / prev * 100 if prev else 0
+        except Exception:
+            continue
+        if close > 0:
+            out['tw:' + code] = (close, round(chg, 2))
     return out
 
 
