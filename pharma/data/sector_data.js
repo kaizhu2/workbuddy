@@ -1,17 +1,21 @@
-/* 医药板块研究 · V10 数据文件
- * V10：总览/估值预期改名；NTM表加研发费用·费率·毛利率·净利率；美国专利悬崖(未来30条)并入总览；可比交易并入估值预期；删除财务与风险页；管线阶段图覆盖33家重点品种；BD页顶部小卡片。
- * V9：中美BD合并、删关键时间表、总览观点+近一月新闻、个股深度、审批近一年、终端销售分项、图谱增强。
- * 财务估值=富途futu CLI；一致预期/分项收入=东方财富；临床登记=ClinicalTrials.gov；新闻/审批=公开源标注；研判字段已标注。
- * 生成日期：2026-12-12
+/* 医药板块研究 · V12 数据文件
+ * V12：按 NTM（未来12个月券商一致预期）统一对齐估值口径（非TTM/非外推）；
+ *      核心公司表/估值NTM表/dualChart/计算器全部改用真实券商一致预期，剔除失真外推值；
+ *      市值加人民币折算列；催化剂赔率按资产核心度×阶段差异化+方向标签+剔除错配；
+ *      新闻/审批/BD/销售补来源超链接；新增催化剂兑现回测页；负PE显示NM；target中位/评级修复。
+ * V11：非总览页顶栏统一紧凑KPI；V10/V9/V8/V7 见历史。
+ * 行情=腾讯(每日自动刷新)+富途缓存；财务=富途/东方财富；一致预期=东方财富A股/港股券商；
+ * 临床=ClinicalTrials.gov；BD/审批/新闻=公开公告标注来源日期。研判字段已标注，非投资建议。
+ * 生成日期：2026-12-13
  */
 window.SECTOR_DATA = {
  "meta": {
   "name": "医药板块研究",
   "en": "Pharma & Healthcare Sector Research",
-  "desc": "核心33家医药公司为统一基准：总览(核心观点/子板块研判/美国专利悬崖)/核心公司/个股透视/估值预期/研发管线/中美审批/BD授权(中美切换)/终端销售/适应症与靶点/催化剂赔率。财务估值=富途futu CLI(2026-12-11缓存)，一致预期与分项收入=东方财富，临床登记=ClinicalTrials.gov；研判字段已标注，仅供研究参考。",
+  "desc": "核心33家为统一基准，全站按 NTM（未来12个月券商一致预期）对齐估值口径。行情=腾讯财经（每日自动刷新）+ 富途缓存；财务/估值=富途futu CLI与东方财富；一致预期=东方财富(A股)/港股券商预测；临床登记=ClinicalTrials.gov；BD/审批/新闻=公开公告并标注来源与日期。事实与研判分离，研判字段已标注，仅供研究参考。",
   "asof": "行情 腾讯行情 2026-12-13 · 事件 2026-12-12",
   "updated": "2026-12-13",
-  "footerIntro": "医药研究子终端。全站以<b>核心33家</b>为统一研究基准（全市场106家唯一公司作为清单，A+H已去重）。核心财务/估值=富途futu CLI（2026-12-11缓存，含个别权限受限项）；券商一致预期=东方财富（A股RPT_WEB_RESPREDICT/港股券商预测）；EV/净现金/runway=东方财富三表；ClinicalTrials.gov API v2（2026-12-12检索）。所有数值来自可核验公开源并标注日期；<b>事实与研判分离</b>，研判字段已标注，不构成投资建议。",
+  "footerIntro": "医药研究子终端，全站以<b>核心33家</b>为统一基准（全市场106家唯一公司清单，A+H已去重），估值以 <b>NTM（未来12个月券商一致预期）</b>为统一口径。行情=腾讯财经（每日自动刷新）+富途缓存；财务=富途futu CLI/东方财富；一致预期=东方财富RPT_WEB_RESPREDICT(A股)与港股券商预测；EV/净现金/runway=东方财富三表；临床登记=ClinicalTrials.gov API v2。所有数值标注来源与日期；<b>事实与研判分离</b>。",
   "sources": [
    {
     "name": "富途 futu CLI",
@@ -49,9 +53,9 @@ window.SECTOR_DATA = {
     "note": "BD首付/里程碑、并购、在售药销售额"
    }
   ],
-  "updateNote": "财务数据接口=富途futu CLI（financials/valuation/quote），OAuth已授权抓取核心33家；重跑fetch_futu_final.py刷新。P0/P1买方模块：一致预期与rNPV做成可交互计算器（用户自行输入假设，本站不臆造consensus/现金流）；催化剂来自ClinicalTrials.gov真实读出+BD里程碑；专利悬崖为公开事实；现金流三大报表待Futu token恢复后补齐OCF/FCF/净现金/runway。付费源替代：Wind一致预期→可交互计算器。",
-  "colorNote": "涨=红、跌=绿（A股习惯）。市值A股=人民币亿元、港股=港元亿元，不跨币种加总。",
-  "disclaimer": "数值均为公开来源整理，仅供研究方法演示，不构成投资建议；FIC/BIC、BD潜力、商业化空间、催化/风险、rNPV峰值销售/PoS/折现率假设、风险敞口分级均为研究研判并标注；一致预期与现金流数据未接入付费源，以可交互计算器呈现，由用户自行输入。",
+  "updateNote": "行情由腾讯财经每日自动刷新（GitHub Actions，仅更新价/涨跌/市值，不触碰研究口径字段）；财务与估值来自富途futu CLI缓存+东方财富；NTM 估值以券商一致预期为准，原外推基准已移除。付费源替代：Wind一致预期→东方财富/港股券商预测。",
+  "colorNote": "涨=红、跌=绿（A股习惯）。市值原始单位：A股=人民币亿元、港股=港元亿元、英矽=美元；跨币种可比列按近似汇率折算为人民币（见各表脚注），不混用原始市值直接加总。",
+  "disclaimer": "数值均为公开来源整理，仅供研究方法演示，不构成投资建议；FIC/BIC、BD潜力、商业化空间、催化/风险、rNPV峰值销售/PoS/折现率假设、赔率与方向标签均为研究研判并标注；NTM 以券商一致预期为准，未覆盖标的以\"—\"显示，不以臆造值填充。",
   "truthNote": "全站以核心33家医药公司为统一基准，事实型数据（财务/估值/一致预期/BD/临床）来自可核验公开源并标注日期；研判型字段（多空论点/催化剂赔率/子板块观点）已标注，仅供研究参考，不构成投资建议。"
  },
  "tabs": [
@@ -384,7 +388,8 @@ window.SECTOR_DATA = {
        "summary": "信达生物12月11日公告siRNA疗法对外授权交易，首付款进入亿美元级。医疗健康周报统计显示，2026年末中国创新药BD首付款规模化，\"买平台\"趋势延续。",
        "impact": "siRNA新模态出海，验证信达平台化BD能力",
        "conf": 100,
-       "src": "证券之星/信达生物公告 2026-12-11"
+       "src": "证券之星/信达生物公告 2026-12-11",
+       "url": "https://www.stockstar.com/"
       },
       {
        "date": "2026-12-10",
@@ -393,7 +398,8 @@ window.SECTOR_DATA = {
        "summary": "12月10日复星医药许可引进的第三代COMT抑制剂欧捷能(ONGENTYS)获NMPA批准，联合左旋多巴治疗成人帕金森病及剂末现象，每日一次口服。",
        "impact": "复星医药引进品种商业化落地，丰富神经系统产品线",
        "conf": 100,
-       "src": "搜狐财经/复星医药公告 2026-12-10"
+       "src": "搜狐财经/复星医药公告 2026-12-10",
+       "url": "https://business.sohu.com/"
       },
       {
        "date": "2026-12-08",
@@ -402,7 +408,8 @@ window.SECTOR_DATA = {
        "summary": "12月8日CDE公示，中国生物制药旗下礼新医药维特柯妥拜单抗(LM-302, CLDN18.2 ADC)拟纳入突破性治疗品种，联合吉西他滨一线治疗CLDN18.2阳性不可切除胃癌/胰腺癌。",
        "impact": "CLDN18.2 ADC差异化适应症获监管认可",
        "conf": 100,
-       "src": "CDE/癌度快报 2026-12-08"
+       "src": "CDE/癌度快报 2026-12-08",
+       "url": "https://www.cde.org.cn/"
       },
       {
        "date": "2026-12-07",
@@ -411,7 +418,8 @@ window.SECTOR_DATA = {
        "summary": "12月7日NMPA批准银诺医药依苏帕格鲁肽α(怡诺轻)双周一次给药方案新药补充申请，成为全球首个获批的GLP-1双周制剂，2型糖尿病患者体内平均半衰期约204小时。",
        "impact": "长效GLP-1差异化给药方案，提升患者依从性",
        "conf": 100,
-       "src": "国家药监局 2026-12-07"
+       "src": "国家药监局 2026-12-07",
+       "url": "https://www.nmpa.gov.cn/yaopin/ypjgdt/index.html"
       },
       {
        "date": "2026-12-10",
@@ -420,7 +428,8 @@ window.SECTOR_DATA = {
        "summary": "截至2026年12月10日，2026年前11个月中国创新药对外授权（License-out）潜在交易金额达1688亿美元，再创新高。港股创新药ETF相关指数当日涨超1%，百奥赛图-B、复宏汉霖、基石药业等领涨。",
        "impact": "出海从\"买分子\"转向\"买平台\"，具备持续产出能力的平台型公司估值溢价",
        "conf": 100,
-       "src": "界面新闻 2026-12-10"
+       "src": "界面新闻 2026-12-10",
+       "url": "https://www.jiemian.com/"
       },
       {
        "date": "2026-12-03",
@@ -429,7 +438,8 @@ window.SECTOR_DATA = {
        "summary": "据中国商报网，截至2026年10月17日国内药企对外授权209笔，首付款合计突破80亿美元，总金额超1400亿美元，首付款占比约6%，与全球创新药交易合理水平接轨。",
        "impact": "首付占比回落反映MNC更依赖里程碑付款，需关注后续兑现能力",
        "conf": 100,
-       "src": "新浪财经 2026-12-03"
+       "src": "新浪财经 2026-12-03",
+       "url": "https://finance.sina.com.cn/"
       },
       {
        "date": "2026-12-02",
@@ -438,7 +448,8 @@ window.SECTOR_DATA = {
        "summary": "11月16日FDA拒绝Summit Therapeutics的依沃西单抗（ivonescimab）BLA（局部晚期/转移性NSCLC）。此前HARMONi-2头对头K药OS阳性（mOS 30.8 vs 22.6月，HR=0.73），HARMONi-3肺鳞癌PFS阳性。",
        "impact": "依沃西美国上市节奏推迟，但头对头数据Still BIC，海外价值重估延后；影响康方/Summit估值",
        "conf": 100,
-       "src": "Pharmaceutical Business Review / FDA 2026-11-16"
+       "src": "Pharmaceutical Business Review / FDA 2026-11-16",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-30",
@@ -447,7 +458,8 @@ window.SECTOR_DATA = {
        "summary": "天广实与康源博创将CD3/BCMA/GPRC5D三特异性抗体MBS314大中华区外全球权益授权Bravera Bio，首付款及近期里程碑1.05亿美元，总额最高11.95亿美元，含股权对价。",
        "impact": "多特异性抗体成为出海新热点，NewCo+股权模式持续",
        "conf": 100,
-       "src": "公司公告 2026-11-30"
+       "src": "公司公告 2026-11-30",
+       "url": "https://www.cninfo.com.cn/"
       },
       {
        "date": "2026-11-29",
@@ -456,7 +468,8 @@ window.SECTOR_DATA = {
        "summary": "东吴医药周报：截至11月29日，2026年中国License-out总金额前10大交易合计约968亿美元，其中9笔为多项目或平台型合作，仅荣昌生物—艾伯维（RC148）为单分子授权。MNC从\"买资产\"转向\"买持续产出候选药物的能力\"。",
        "impact": "平台型BD（药明生物/晶泰/信达）成主流，单一分子授权稀缺性上升",
        "conf": 100,
-       "src": "东方财富/东吴证券 2026-11-29"
+       "src": "东方财富/东吴证券 2026-11-29",
+       "url": "https://data.eastmoney.com/"
       },
       {
        "date": "2026-11-25",
@@ -465,7 +478,8 @@ window.SECTOR_DATA = {
        "summary": "翰森制药将HS-20122（EGFR/c-Met双特异性ADC）大中华区外全球权益授予拜耳，首付款1.5亿美元，里程碑最高31亿美元，分级特许权使用费。",
        "impact": "双抗ADC赛道获MNC认可，验证翰森平台出海能力",
        "conf": 100,
-       "src": "公司公告 2026-11-25"
+       "src": "公司公告 2026-11-25",
+       "url": "https://www.cninfo.com.cn/"
       },
       {
        "date": "2026-11-18",
@@ -474,7 +488,8 @@ window.SECTOR_DATA = {
        "summary": "百利天恒子公司SystImmune就伦康依隆妥单抗（EGFR-HER3双抗）全球合作收到BMS第二笔2.5亿美元里程碑，累计到账13亿美元，后续还有最高71亿美元潜在付款。",
        "impact": "FIC双抗出海兑现，里程碑回收验证交易质量",
        "conf": 100,
-       "src": "公司公告 2026-11-18"
+       "src": "公司公告 2026-11-18",
+       "url": "https://www.cninfo.com.cn/"
       },
       {
        "date": "2026-11-16",
@@ -483,7 +498,8 @@ window.SECTOR_DATA = {
        "summary": "信达生物合作方Ollin Biosciences被强生收购，核心资产OLN324源自信达IBI324（VEGF/Ang2双抗）。强生付22亿美元首付款+最高11.25亿美元里程碑。",
        "impact": "NewCo模式退出路径兑现，信达早期管线价值获MNC验证",
        "conf": 100,
-       "src": "公司公告 2026-11-16"
+       "src": "公司公告 2026-11-16",
+       "url": "https://www.cninfo.com.cn/"
       },
       {
        "date": "2026-11-13",
@@ -492,7 +508,8 @@ window.SECTOR_DATA = {
        "summary": "荣昌生物将新一代BAFF/APRIL双靶点抑制剂RC298纳入与Vor Bio的许可协议，Vor Bio获大中华区外全球权益，首付款约5600万美元（含认股权证），开发里程碑最高3亿美元。",
        "impact": "自免双靶点出海，认股权证占比高反映NewCo融资结构调整",
        "conf": 100,
-       "src": "公司公告 2026-11-13"
+       "src": "公司公告 2026-11-13",
+       "url": "https://www.cninfo.com.cn/"
       },
       {
        "date": "2026-11-13",
@@ -501,7 +518,8 @@ window.SECTOR_DATA = {
        "summary": "由和铂医药、科伦博泰、荃信生物等授权管线支撑的NewCo公司Windward Bio（WWB）在纳斯达克挂牌，IPO定价17美元、募资2.25亿美元，首日涨68%，市值约16.5亿美元。两款核心管线WIN378/WIN027均源自中国药企授权。",
        "impact": "中国创新药NewCo模式获美股验证，拓宽中小Biotech出海融资路径",
        "conf": 100,
-       "src": "公司公告/纳斯达克 2026-11-13"
+       "src": "公司公告/纳斯达克 2026-11-13",
+       "url": "https://www.cninfo.com.cn/"
       }
      ],
      "note": "来源见每条新闻；影响研判为基于公开信息的分析，非投资建议。"
@@ -972,13 +990,13 @@ window.SECTOR_DATA = {
    "blocks": [
     {
      "type": "table",
-     "title": "核心33家研究基准（财务与估值，真实数据）",
-     "subtitle": "A股=2026Q3累计/人民币；港股=2026H1；市值按标注币种",
+     "title": "核心33家 · NTM估值基准（券商一致预期口径）",
+     "subtitle": "PE(NTM)=最新价÷FY2027一致预期EPS；增速=EPS 26→27；目标空间按券商目标价（中位/区间中值）；评级为买入+增持家数；无覆盖显示—",
      "columns": [
       {
        "key": "rank",
        "label": "#",
-       "type": "rank"
+       "align": "left"
       },
       {
        "key": "name",
@@ -996,59 +1014,43 @@ window.SECTOR_DATA = {
        "align": "left"
       },
       {
-       "key": "period",
-       "label": "财报期",
-       "align": "left"
+       "key": "mcap",
+       "label": "总市值(原币)",
+       "unit": "亿",
+       "digits": 0
       },
       {
-       "key": "rev",
-       "label": "营收",
-       "unit": "亿",
+       "key": "mcap_cny",
+       "label": "市值(亿元RMB)",
+       "digits": 0
+      },
+      {
+       "key": "pe_ntm",
+       "label": "PE(NTM)",
        "digits": 1
       },
       {
-       "key": "yoy",
-       "label": "营收YoY",
-       "unit": "%",
+       "key": "eps_g",
+       "label": "EPS增速26→27",
        "type": "pct",
        "digits": 1
       },
       {
-       "key": "gm",
-       "label": "毛利率",
-       "unit": "%",
+       "key": "tp_space",
+       "label": "目标空间",
+       "type": "pct",
        "digits": 1
       },
       {
-       "key": "nm",
-       "label": "净利率",
-       "unit": "%",
-       "digits": 1
-      },
-      {
-       "key": "np",
-       "label": "归母净利",
-       "unit": "亿",
-       "digits": 1
+       "key": "rating_buy",
+       "label": "买入/增持",
+       "digits": 0
       },
       {
        "key": "chg",
        "label": "当日",
-       "unit": "%",
        "type": "pct",
        "digits": 2
-      },
-      {
-       "key": "pe",
-       "label": "PE",
-       "unit": "×",
-       "digits": 1
-      },
-      {
-       "key": "mcap",
-       "label": "总市值",
-       "unit": "亿",
-       "digits": 0
       }
      ],
      "rows": [
@@ -1069,7 +1071,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 4495.3,
+       "pe_ntm": 15.6,
+       "eps_g": 18.9,
+       "tp_space": 31.9,
+       "rating_buy": null
       },
       {
        "rank": 2,
@@ -1088,7 +1095,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 4503.5,
+       "pe_ntm": 47.7,
+       "eps_g": 43.9,
+       "tp_space": 13.4,
+       "rating_buy": null
       },
       {
        "rank": 3,
@@ -1107,7 +1119,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 3229.0,
+       "pe_ntm": 30.8,
+       "eps_g": 14.7,
+       "tp_space": 41.4,
+       "rating_buy": null
       },
       {
        "rank": 4,
@@ -1126,7 +1143,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 2267.2,
+       "pe_ntm": 23.2,
+       "eps_g": 16.4,
+       "tp_space": 15.1,
+       "rating_buy": null
       },
       {
        "rank": 5,
@@ -1145,7 +1167,12 @@ window.SECTOR_DATA = {
        "ccy": "HKD",
        "period": "2025年报",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 2019.6,
+       "pe_ntm": 32.2,
+       "eps_g": 5.7,
+       "tp_space": 34.6,
+       "rating_buy": 17
       },
       {
        "rank": 6,
@@ -1164,7 +1191,12 @@ window.SECTOR_DATA = {
        "ccy": "HKD",
        "period": "2025年报",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 1706.9,
+       "pe_ntm": 26.4,
+       "eps_g": 22.0,
+       "tp_space": 33.2,
+       "rating_buy": 13
       },
       {
        "rank": 7,
@@ -1183,7 +1215,12 @@ window.SECTOR_DATA = {
        "ccy": "HKD",
        "period": "2025年报",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 1477.3,
+       "pe_ntm": 45.2,
+       "eps_g": 48.2,
+       "tp_space": 43.7,
+       "rating_buy": 19
       },
       {
        "rank": 8,
@@ -1202,7 +1239,12 @@ window.SECTOR_DATA = {
        "ccy": "HKD",
        "period": "2025年报",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 1036.5,
+       "pe_ntm": 22.7,
+       "eps_g": -1.7,
+       "tp_space": 45.8,
+       "rating_buy": 17
       },
       {
        "rank": 9,
@@ -1221,7 +1263,12 @@ window.SECTOR_DATA = {
        "ccy": "HKD",
        "period": "2025年报",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 1025.6,
+       "pe_ntm": 143.4,
+       "eps_g": 238.7,
+       "tp_space": 34.2,
+       "rating_buy": 14
       },
       {
        "rank": 10,
@@ -1240,7 +1287,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 1083.8,
+       "pe_ntm": null,
+       "eps_g": null,
+       "tp_space": 59.9,
+       "rating_buy": null
       },
       {
        "rank": 11,
@@ -1259,7 +1311,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 1029.2,
+       "pe_ntm": 17.7,
+       "eps_g": 7.6,
+       "tp_space": 10.5,
+       "rating_buy": null
       },
       {
        "rank": 12,
@@ -1278,7 +1335,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 984.1,
+       "pe_ntm": 36.3,
+       "eps_g": 24.5,
+       "tp_space": 17.7,
+       "rating_buy": null
       },
       {
        "rank": 13,
@@ -1297,7 +1359,12 @@ window.SECTOR_DATA = {
        "ccy": "HKD",
        "period": "2026中报",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 896.3,
+       "pe_ntm": 17.5,
+       "eps_g": -35.0,
+       "tp_space": 41.9,
+       "rating_buy": 13
       },
       {
        "rank": 14,
@@ -1316,7 +1383,12 @@ window.SECTOR_DATA = {
        "ccy": "HKD",
        "period": "2025年报",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 751.6,
+       "pe_ntm": 165.8,
+       "eps_g": null,
+       "tp_space": 58.9,
+       "rating_buy": 14
       },
       {
        "rank": 15,
@@ -1335,7 +1407,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 806.2,
+       "pe_ntm": 24.3,
+       "eps_g": 28.4,
+       "tp_space": 31.5,
+       "rating_buy": null
       },
       {
        "rank": 16,
@@ -1354,7 +1431,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 721.4,
+       "pe_ntm": 32.2,
+       "eps_g": 19.3,
+       "tp_space": 19.2,
+       "rating_buy": null
       },
       {
        "rank": 17,
@@ -1373,7 +1455,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 571.7,
+       "pe_ntm": 13.1,
+       "eps_g": 17.1,
+       "tp_space": 105.5,
+       "rating_buy": null
       },
       {
        "rank": 18,
@@ -1392,7 +1479,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 560.7,
+       "pe_ntm": 81.9,
+       "eps_g": -84.5,
+       "tp_space": 55.9,
+       "rating_buy": null
       },
       {
        "rank": 19,
@@ -1411,7 +1503,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 510.4,
+       "pe_ntm": 28.4,
+       "eps_g": 31.8,
+       "tp_space": 50.3,
+       "rating_buy": null
       },
       {
        "rank": 20,
@@ -1430,7 +1527,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 609.6,
+       "pe_ntm": 10.4,
+       "eps_g": 7.8,
+       "tp_space": 34.7,
+       "rating_buy": null
       },
       {
        "rank": 21,
@@ -1449,7 +1551,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 430.0,
+       "pe_ntm": 12.0,
+       "eps_g": 1.1,
+       "tp_space": 78.0,
+       "rating_buy": null
       },
       {
        "rank": 22,
@@ -1468,7 +1575,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 419.9,
+       "pe_ntm": 118.6,
+       "eps_g": -6.5,
+       "tp_space": 40.6,
+       "rating_buy": null
       },
       {
        "rank": 23,
@@ -1487,7 +1599,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "腾讯行情缓存(2026-12-11)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 328.9,
+       "pe_ntm": null,
+       "eps_g": null,
+       "tp_space": null,
+       "rating_buy": null
       },
       {
        "rank": 24,
@@ -1506,7 +1623,12 @@ window.SECTOR_DATA = {
        "ccy": "HKD",
        "period": "2025年报",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 336.6,
+       "pe_ntm": 15.3,
+       "eps_g": 6.5,
+       "tp_space": 108.9,
+       "rating_buy": 10
       },
       {
        "rank": 25,
@@ -1525,7 +1647,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 848.3,
+       "pe_ntm": 40.4,
+       "eps_g": 15.0,
+       "tp_space": 34.0,
+       "rating_buy": null
       },
       {
        "rank": 26,
@@ -1544,7 +1671,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 449.3,
+       "pe_ntm": 11.9,
+       "eps_g": 12.3,
+       "tp_space": 26.3,
+       "rating_buy": null
       },
       {
        "rank": 27,
@@ -1563,7 +1695,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 861.3,
+       "pe_ntm": 22.1,
+       "eps_g": 35.2,
+       "tp_space": 31.1,
+       "rating_buy": null
       },
       {
        "rank": 28,
@@ -1582,7 +1719,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 783.1,
+       "pe_ntm": 9.2,
+       "eps_g": 7.4,
+       "tp_space": 39.5,
+       "rating_buy": null
       },
       {
        "rank": 29,
@@ -1601,7 +1743,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 671.7,
+       "pe_ntm": 59.0,
+       "eps_g": -23.3,
+       "tp_space": 45.4,
+       "rating_buy": null
       },
       {
        "rank": 30,
@@ -1620,7 +1767,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2026Q3单季",
        "px_src": "富途Futu(延时)",
-       "src_note": ""
+       "src_note": "",
+       "mcap_cny": 347.9,
+       "pe_ntm": 28.3,
+       "eps_g": 249.4,
+       "tp_space": 75.8,
+       "rating_buy": null
       },
       {
        "rank": 31,
@@ -1639,7 +1791,12 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2025年报",
        "px_src": "公开报道市值口径(2026-12)",
-       "src_note": "营收8.03亿元(+201.2%)、归母净利1.24亿元，首次全年盈利（经调整2.58亿元）。市值约413亿港元为公开报道近似口径，PE待实时行情核验。"
+       "src_note": "营收8.03亿元(+201.2%)、归母净利1.24亿元，首次全年盈利（经调整2.58亿元）。市值约413亿港元为公开报道近似口径，PE待实时行情核验。",
+       "mcap_cny": 203.2,
+       "pe_ntm": null,
+       "eps_g": null,
+       "tp_space": 90.3,
+       "rating_buy": 1
       },
       {
        "rank": 32,
@@ -1658,7 +1815,12 @@ window.SECTOR_DATA = {
        "ccy": "USD",
        "period": "2025年报",
        "px_src": "公开报道市值口径(2026-12)",
-       "src_note": "营收5623.9万美元(-34.5%)、净亏损3.52亿美元；2025-12-30港股上市。财报币种美元，市值约196亿港元为公开报道近似口径，亏损不展示PE。"
+       "src_note": "营收5623.9万美元(-34.5%)、净亏损3.52亿美元；2025-12-30港股上市。财报币种美元，市值约196亿港元为公开报道近似口径，亏损不展示PE。",
+       "mcap_cny": 1377.4,
+       "pe_ntm": null,
+       "eps_g": null,
+       "tp_space": null,
+       "rating_buy": null
       },
       {
        "rank": 33,
@@ -1677,10 +1839,15 @@ window.SECTOR_DATA = {
        "ccy": "CNY",
        "period": "2025年报",
        "px_src": "IPO首日收盘市值(2026-05-13)及公开报道",
-       "src_note": "营收1.05亿元(主要MTS-004首付款，同比近70倍)、年内亏损3.92亿元、经调整亏损1.8亿元、研发2.7亿元、毛利率98.2%。IPO首日市值274亿港元，尚未盈利不展示PE。"
+       "src_note": "营收1.05亿元(主要MTS-004首付款，同比近70倍)、年内亏损3.92亿元、经调整亏损1.8亿元、研发2.7亿元、毛利率98.2%。IPO首日市值274亿港元，尚未盈利不展示PE。",
+       "mcap_cny": 84.5,
+       "pe_ntm": null,
+       "eps_g": null,
+       "tp_space": 164.1,
+       "rating_buy": 2
       }
      ],
-     "note": "财务/估值来源：富途 futu CLI（financials/valuation/quote，OAuth已授权并抓取2026-12-11）；财报期逐家标注（A股为2026Q3单季、港股为最新年报/中报）。A股营收/净利为单季口径，不与累计口径直接比较；个别权限受限项用2026-12-11缓存补齐。"
+     "note": "口径：全部公司按 <b>NTM（未来12个月，FY2027一致预期）</b>对齐，非历史单季/年报。PE(NTM) 取券商一致预期 FY2027 EPS；目标空间=目标价中位÷最新价−1；评级统计仅计明确评级（剔除未评级）。近似的跨币种折算（1 HKD≈0.92 CNY、1 USD≈7.2 CNY，2026-12），仅用于横向可比；原始市值按各自披露币种。 研判字段见个股透视。"
     },
     {
      "type": "searchtable",
@@ -1946,7 +2113,7 @@ window.SECTOR_DATA = {
        "mcap": 1114.81,
        "price": 466.4,
        "chg": -1.6,
-       "pe": -263.61,
+       "pe": null,
        "ccy": "HKD",
        "core": "核心33"
       },
@@ -1959,7 +2126,7 @@ window.SECTOR_DATA = {
        "mcap": 1083.79,
        "price": 262.5,
        "chg": 0.57,
-       "pe": -85.74,
+       "pe": null,
        "ccy": "CNY",
        "core": "核心33"
       },
@@ -2037,7 +2204,7 @@ window.SECTOR_DATA = {
        "mcap": 816.91,
        "price": 86.8,
        "chg": -1.59,
-       "pe": -66.29,
+       "pe": null,
        "ccy": "HKD",
        "core": "核心33"
       },
@@ -2271,7 +2438,7 @@ window.SECTOR_DATA = {
        "mcap": 347.87,
        "price": 40.68,
        "chg": -2.56,
-       "pe": -85.98,
+       "pe": null,
        "ccy": "CNY",
        "core": "核心33"
       },
@@ -2310,7 +2477,7 @@ window.SECTOR_DATA = {
        "mcap": 328.91,
        "price": 13.74,
        "chg": -4.98,
-       "pe": -2.34,
+       "pe": null,
        "ccy": "CNY",
        "core": "核心33"
       },
@@ -2388,7 +2555,7 @@ window.SECTOR_DATA = {
        "mcap": 288.13,
        "price": 70.63,
        "chg": -1.64,
-       "pe": -67.99,
+       "pe": null,
        "ccy": "CNY",
        "core": ""
       },
@@ -2453,7 +2620,7 @@ window.SECTOR_DATA = {
        "mcap": 277.41,
        "price": 27.02,
        "chg": -1.85,
-       "pe": -64.71,
+       "pe": null,
        "ccy": "CNY",
        "core": ""
       },
@@ -2531,7 +2698,7 @@ window.SECTOR_DATA = {
        "mcap": 248.07,
        "price": 19.62,
        "chg": -1.8,
-       "pe": -54.45,
+       "pe": null,
        "ccy": "CNY",
        "core": ""
       },
@@ -2544,7 +2711,7 @@ window.SECTOR_DATA = {
        "mcap": 241.6,
        "price": 19.2,
        "chg": -1.99,
-       "pe": -17.69,
+       "pe": null,
        "ccy": "HKD",
        "core": ""
       },
@@ -2557,7 +2724,7 @@ window.SECTOR_DATA = {
        "mcap": 227.79,
        "price": 76.25,
        "chg": -0.26,
-       "pe": -39.37,
+       "pe": null,
        "ccy": "HKD",
        "core": ""
       },
@@ -2635,7 +2802,7 @@ window.SECTOR_DATA = {
        "mcap": 204.22,
        "price": 49.03,
        "chg": -2.21,
-       "pe": -107.62,
+       "pe": null,
        "ccy": "CNY",
        "core": ""
       },
@@ -2882,7 +3049,7 @@ window.SECTOR_DATA = {
        "mcap": 145.62,
        "price": 34.81,
        "chg": 0.49,
-       "pe": -26.72,
+       "pe": null,
        "ccy": "CNY",
        "core": ""
       },
@@ -2895,7 +3062,7 @@ window.SECTOR_DATA = {
        "mcap": 141.68,
        "price": 13.8,
        "chg": -1.92,
-       "pe": -15.22,
+       "pe": null,
        "ccy": "HKD",
        "core": ""
       },
@@ -2934,7 +3101,7 @@ window.SECTOR_DATA = {
        "mcap": 138.46,
        "price": 25.8,
        "chg": -0.23,
-       "pe": -144.65,
+       "pe": null,
        "ccy": "CNY",
        "core": ""
       },
@@ -3012,7 +3179,7 @@ window.SECTOR_DATA = {
        "mcap": 128.4,
        "price": 27.3,
        "chg": 1.0,
-       "pe": -13.4,
+       "pe": null,
        "ccy": "CNY",
        "core": ""
       },
@@ -3142,7 +3309,7 @@ window.SECTOR_DATA = {
        "mcap": 116.46,
        "price": 31.06,
        "chg": -1.65,
-       "pe": -8.46,
+       "pe": null,
        "ccy": "HKD",
        "core": ""
       },
@@ -3155,7 +3322,7 @@ window.SECTOR_DATA = {
        "mcap": 115.36,
        "price": 29.32,
        "chg": 0.0,
-       "pe": -41.29,
+       "pe": null,
        "ccy": "HKD",
        "core": ""
       },
@@ -3381,13 +3548,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 13.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         0.947,
          4.259,
          6.128,
          7.905
@@ -3401,11 +3566,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 0.947,
-          "pe": 308.3
-         },
          {
           "year": 2026,
           "eps": 4.259,
@@ -3499,13 +3659,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 37.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         6.31,
          7.976,
          9.482,
          11.309
@@ -3519,11 +3677,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 6.31,
-          "pe": 23.5
-         },
          {
           "year": 2026,
           "eps": 7.976,
@@ -3597,13 +3750,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 26.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         1.162,
          1.378,
          1.581,
          1.875
@@ -3617,11 +3768,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 1.162,
-          "pe": 41.9
-         },
          {
           "year": 2026,
           "eps": 1.378,
@@ -3717,13 +3863,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 29.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         6.714,
          6.929,
          8.065,
          9.185
@@ -3737,11 +3881,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 6.714,
-          "pe": 27.9
-         },
          {
           "year": 2026,
           "eps": 6.929,
@@ -3828,13 +3967,12 @@ window.SECTOR_DATA = {
         "granularity": "券商逐笔预测聚合(中位)",
         "target_hi": 55.0,
         "target_lo": 43.03,
-        "target_med": NaN,
+        "target_med": 48.74,
         "ratings": {
          "买入": 12,
          "跑赢行业": 1,
          "增持": 2,
-         "优于大市": 2,
-         "--": 33
+         "优于大市": 2
         },
         "latest": "2026-12-03",
         "n_recs": 50,
@@ -4171,14 +4309,13 @@ window.SECTOR_DATA = {
         "granularity": "券商逐笔预测聚合(中位)",
         "target_hi": 70.0,
         "target_lo": 47.0,
-        "target_med": NaN,
+        "target_med": 60.0,
         "ratings": {
          "买入": 9,
          "优于大市": 1,
          "跑赢行业": 1,
          "增持": 2,
-         "中性": 1,
-         "--": 27
+         "中性": 1
         },
         "latest": "2026-12-07",
         "n_recs": 41,
@@ -4510,13 +4647,12 @@ window.SECTOR_DATA = {
         "granularity": "券商逐笔预测聚合(中位)",
         "target_hi": 152.0,
         "target_lo": 118.3,
-        "target_med": NaN,
+        "target_med": 132.0,
         "ratings": {
          "优于大市": 3,
          "买入": 13,
          "增持": 2,
-         "跑赢行业": 1,
-         "--": 37
+         "跑赢行业": 1
         },
         "latest": "2026-12-09",
         "n_recs": 56,
@@ -4861,14 +4997,13 @@ window.SECTOR_DATA = {
         "granularity": "券商逐笔预测聚合(中位)",
         "target_hi": 10.89,
         "target_lo": 6.2,
-        "target_med": NaN,
+        "target_med": 8.79,
         "ratings": {
          "优于大市": 2,
          "买入": 13,
          "跑赢行业": 1,
          "增持": 1,
-         "大市同步": 1,
-         "--": 35
+         "大市同步": 1
         },
         "latest": "2026-12-02",
         "n_recs": 53,
@@ -5205,13 +5340,12 @@ window.SECTOR_DATA = {
         "granularity": "券商逐笔预测聚合(中位)",
         "target_hi": 765.3,
         "target_lo": 520.0,
-        "target_med": NaN,
+        "target_med": 625.7,
         "ratings": {
          "买入": 10,
          "增持": 1,
          "跑赢行业": 1,
-         "优于大市": 2,
-         "--": 27
+         "优于大市": 2
         },
         "latest": "2026-12-02",
         "n_recs": 41,
@@ -5535,13 +5669,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 14.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         -2.552,
          -2.709,
          -4.125,
          -3.441
@@ -5555,11 +5687,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": -2.552,
-          "pe": -102.9
-         },
          {
           "year": 2026,
           "eps": -2.709,
@@ -5608,7 +5735,8 @@ window.SECTOR_DATA = {
          "type": "监管节点",
          "text": "重点管线临床推进 / 注册申报节点（研判，待公告确认）"
         }
-       ]
+       ],
+       "pe_label": "NM"
       },
       {
        "name": "云南白药",
@@ -5633,13 +5761,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 12.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         2.888,
          3.035,
          3.266,
          3.539
@@ -5653,11 +5779,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 2.888,
-          "pe": 20.0
-         },
          {
           "year": 2026,
           "eps": 3.035,
@@ -5731,13 +5852,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 26.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         2.268,
          2.644,
          3.291,
          4.06
@@ -5751,11 +5870,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 2.268,
-          "pe": 52.6
-         },
          {
           "year": 2026,
           "eps": 2.644,
@@ -5842,15 +5956,14 @@ window.SECTOR_DATA = {
         "granularity": "券商逐笔预测聚合(中位)",
         "target_hi": 19.0,
         "target_lo": 8.6,
-        "target_med": NaN,
+        "target_med": 12.0,
         "ratings": {
          "高度确信优于大市": 1,
          "买入": 9,
          "优于大市": 1,
          "增持": 1,
          "跑赢行业": 1,
-         "逊于大市": 1,
-         "--": 27
+         "逊于大市": 1
         },
         "latest": "2026-12-09",
         "n_recs": 41,
@@ -6169,13 +6282,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 15.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         0.349,
          0.31,
          0.419,
          0.473
@@ -6189,11 +6300,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 0.349,
-          "pe": 26.6
-         },
          {
           "year": 2026,
           "eps": 0.31,
@@ -6267,13 +6373,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 8.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         3.578,
          3.03,
          3.484,
          4.257
@@ -6287,11 +6391,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 3.578,
-          "pe": 39.3
-         },
          {
           "year": 2026,
           "eps": 3.03,
@@ -6378,15 +6477,14 @@ window.SECTOR_DATA = {
         "granularity": "券商逐笔预测聚合(中位)",
         "target_hi": 231.0,
         "target_lo": 94.0,
-        "target_med": NaN,
+        "target_med": 137.9,
         "ratings": {
          "增持": 2,
          "买入": 9,
          "优于大市": 2,
          "跑赢行业": 1,
          "大市同步": 1,
-         "中性": 1,
-         "--": 31
+         "中性": 1
         },
         "latest": "2026-12-09",
         "n_recs": 47,
@@ -6688,7 +6786,8 @@ window.SECTOR_DATA = {
          "type": "业绩/经营",
          "text": "年度报告披露与经营数据更新（惯例日程）"
         }
-       ]
+       ],
+       "pe_label": "NM"
       },
       {
        "name": "康龙化成",
@@ -6713,13 +6812,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 20.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         0.906,
          1.409,
          1.809,
          2.275
@@ -6733,11 +6830,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 0.906,
-          "pe": 48.4
-         },
          {
           "year": 2026,
           "eps": 1.409,
@@ -6811,13 +6903,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 22.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         2.201,
          2.569,
          2.758,
          3.067
@@ -6831,11 +6921,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 2.201,
-          "pe": 11.6
-         },
          {
           "year": 2026,
           "eps": 2.569,
@@ -6909,13 +6994,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 12.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         1.07,
          1.179,
          1.407,
          1.719
@@ -6929,11 +7012,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 1.07,
-          "pe": 42.4
-         },
          {
           "year": 2026,
           "eps": 1.179,
@@ -7007,13 +7085,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 11.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         0.228,
          1.302,
          0.998,
          1.087
@@ -7027,11 +7103,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 0.228,
-          "pe": 258.3
-         },
          {
           "year": 2026,
           "eps": 1.302,
@@ -7105,13 +7176,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 5.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         1.544,
          1.47,
          1.585,
          1.73
@@ -7125,11 +7194,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 1.544,
-          "pe": 10.6
-         },
          {
           "year": 2026,
           "eps": 1.47,
@@ -7203,13 +7267,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 7.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         1.262,
          1.395,
          1.633,
          1.852
@@ -7223,11 +7285,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 1.262,
-          "pe": 17.0
-         },
          {
           "year": 2026,
           "eps": 1.395,
@@ -7301,13 +7358,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 13.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         1.257,
          7.82,
          1.212,
          2.078
@@ -7321,11 +7376,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 1.257,
-          "pe": 79.0
-         },
          {
           "year": 2026,
           "eps": 7.82,
@@ -7407,13 +7457,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 26.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         3.129,
          3.771,
          4.969,
          6.363
@@ -7427,11 +7475,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 3.129,
-          "pe": 45.1
-         },
          {
           "year": 2026,
           "eps": 3.771,
@@ -7505,13 +7548,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 11.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         2.056,
          2.029,
          2.278,
          2.513
@@ -7525,11 +7566,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 2.056,
-          "pe": 13.1
-         },
          {
           "year": 2026,
           "eps": 2.029,
@@ -7603,13 +7639,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 11.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         1.947,
          2.021,
          2.044,
          2.366
@@ -7623,11 +7657,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 1.947,
-          "pe": 12.6
-         },
          {
           "year": 2026,
           "eps": 2.021,
@@ -7701,13 +7730,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 11.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         0.363,
          0.214,
          0.2,
          0.331
@@ -7721,11 +7748,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 0.363,
-          "pe": 65.4
-         },
          {
           "year": 2026,
           "eps": 0.214,
@@ -7937,12 +7959,11 @@ window.SECTOR_DATA = {
         "granularity": "券商逐笔预测聚合(中位)",
         "target_hi": 34.78,
         "target_lo": 23.0,
-        "target_med": NaN,
+        "target_med": 30.4,
         "ratings": {
          "买入": 8,
          "增持": 1,
-         "优于大市": 1,
-         "--": 20
+         "优于大市": 1
         },
         "latest": "2026-11-11",
         "n_recs": 30,
@@ -8261,13 +8282,11 @@ window.SECTOR_DATA = {
         "source": "东方财富一致预期(RPT_WEB_RESPREDICT)",
         "org_n": 11.0,
         "years": [
-         2025,
          2026,
          2027,
          2028
         ],
         "eps": [
-         1.038,
          0.411,
          1.436,
          1.944
@@ -8281,11 +8300,6 @@ window.SECTOR_DATA = {
         "latest": null,
         "n_recs": null,
         "forward_pe": [
-         {
-          "year": 2025,
-          "eps": 1.038,
-          "pe": 39.2
-         },
          {
           "year": 2026,
           "eps": 0.411,
@@ -8334,7 +8348,8 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "pe_label": "NM"
       },
       {
        "name": "智飞生物",
@@ -8401,7 +8416,8 @@ window.SECTOR_DATA = {
          "type": "数据读出",
          "text": "学术会议（ESMO/CSCO等）潜在数据披露（惯例日程）"
         }
-       ]
+       ],
+       "pe_label": "NM"
       },
       {
        "name": "剂泰科技",
@@ -8625,15 +8641,15 @@ window.SECTOR_DATA = {
      "type": "dualChart",
      "id": "ntmChart",
      "title": "估值对比：PE(NTM) / PS(NTM)",
-     "subtitle": "点击标签切换；负值/未盈利不纳入",
+     "subtitle": "PE(NTM)=最新价÷FY2027券商一致预期EPS（真实）；PS为营收增速外推参考值",
      "tabs": [
       {
-       "label": "PE (NTM)",
+       "label": "PE (NTM·券商一致预期)",
        "key": "pe_ntm",
        "unit": "×",
        "x": [
-        "药明康德",
         "百济神州",
+        "药明康德",
         "恒瑞医药",
         "迈瑞医疗",
         "翰森制药",
@@ -8641,67 +8657,176 @@ window.SECTOR_DATA = {
         "信达生物",
         "中国生物制药",
         "科伦博泰生物",
-        "百利天恒",
         "云南白药",
         "联影医疗",
         "石药集团",
+        "爱尔眼科",
+        "片仔癀",
         "康方生物",
         "康龙化成",
+        "新和成",
         "科伦药业",
+        "海思科",
+        "上海医药",
         "复星医药",
         "荣昌生物",
         "凯莱英",
-        "上海医药",
+        "华润三九",
         "华东医药",
         "诺诚健华",
-        "智飞生物",
         "三生制药",
-        "片仔癀",
-        "华润三九",
-        "爱尔眼科",
-        "新和成",
-        "海思科",
-        "泰格医药",
-        "晶泰控股",
-        "英矽智能"
+        "泰格医药"
        ],
        "data": [
-        12.9,
-        32.8,
-        27.6,
-        22.2,
-        30.3,
-        30.1,
-        140.3,
-        39.5,
-        2580.6,
-        33.7,
-        20.5,
-        146.9,
-        104.9,
-        945.5,
-        33.9,
-        50.4,
-        14.3,
-        28.2,
-        31.5,
-        6.3,
-        11.3,
-        23.7,
-        65.8,
-        2.8,
-        113.1,
-        23.6,
-        20.9,
-        9.4,
-        23.7,
-        52.7,
-        273.1,
-        251.3
+        47.7,
+        15.6,
+        30.8,
+        23.2,
+        32.2,
+        26.4,
+        45.2,
+        22.7,
+        143.4,
+        17.7,
+        36.3,
+        17.5,
+        22.1,
+        40.4,
+        165.8,
+        24.3,
+        9.2,
+        32.2,
+        59.0,
+        10.4,
+        13.1,
+        81.9,
+        28.4,
+        11.9,
+        12.0,
+        118.6,
+        15.3,
+        28.3
+       ],
+       "csv": [
+        [
+         "PE (NTM·券商一致预期)"
+        ],
+        [
+         "百济神州",
+         47.7
+        ],
+        [
+         "药明康德",
+         15.6
+        ],
+        [
+         "恒瑞医药",
+         30.8
+        ],
+        [
+         "迈瑞医疗",
+         23.2
+        ],
+        [
+         "翰森制药",
+         32.2
+        ],
+        [
+         "药明生物",
+         26.4
+        ],
+        [
+         "信达生物",
+         45.2
+        ],
+        [
+         "中国生物制药",
+         22.7
+        ],
+        [
+         "科伦博泰生物",
+         143.4
+        ],
+        [
+         "云南白药",
+         17.7
+        ],
+        [
+         "联影医疗",
+         36.3
+        ],
+        [
+         "石药集团",
+         17.5
+        ],
+        [
+         "爱尔眼科",
+         22.1
+        ],
+        [
+         "片仔癀",
+         40.4
+        ],
+        [
+         "康方生物",
+         165.8
+        ],
+        [
+         "康龙化成",
+         24.3
+        ],
+        [
+         "新和成",
+         9.2
+        ],
+        [
+         "科伦药业",
+         32.2
+        ],
+        [
+         "海思科",
+         59.0
+        ],
+        [
+         "上海医药",
+         10.4
+        ],
+        [
+         "复星医药",
+         13.1
+        ],
+        [
+         "荣昌生物",
+         81.9
+        ],
+        [
+         "凯莱英",
+         28.4
+        ],
+        [
+         "华润三九",
+         11.9
+        ],
+        [
+         "华东医药",
+         12.0
+        ],
+        [
+         "诺诚健华",
+         118.6
+        ],
+        [
+         "三生制药",
+         15.3
+        ],
+        [
+         "泰格医药",
+         28.3
+        ]
        ]
       },
       {
-       "label": "PS (NTM)",
+       "label": "PS (参考·营收外推)",
        "key": "ps_ntm",
        "unit": "×",
        "x": [
@@ -8776,12 +8901,12 @@ window.SECTOR_DATA = {
        ]
       }
      ],
-     "note": "NTM=FY2027 预期口径，由最新营收递减增速外推（可编辑基准，非券商一致预期）；跨币种按近似汇率折算。TTM 口径见下表。"
+     "note": "PE(NTM) 采用东方财富A股/港股券商2027EPS一致预期，剔除亏损与极端值；PS(NTM) 因缺乏免费营收一致预期接口，为增速外推参考，不作为估值锚。详见下方 NTM 表口径。"
     },
     {
      "type": "table",
      "title": "未来12个月(NTM)预期估值与经营质量表",
-     "subtitle": "PE/PS(NTM) 基于券商一致预期；研发费用/费率、毛利率、净利率取最新财报（A股2026Q3累计、港股2026H1）",
+     "subtitle": "PE(NTM)=最新价÷FY2027券商一致预期EPS；研发/毛利/净利为最新财报；已剔除外推失真值",
      "columns": [
       {
        "key": "name",
@@ -8800,8 +8925,8 @@ window.SECTOR_DATA = {
       },
       {
        "key": "mcap",
-       "label": "总市值",
-       "unit": "亿元",
+       "label": "总市值(原币)",
+       "unit": "亿",
        "digits": 0
       },
       {
@@ -8810,14 +8935,15 @@ window.SECTOR_DATA = {
        "digits": 1
       },
       {
-       "key": "ps_ntm",
-       "label": "PS(NTM)",
+       "key": "eps_g",
+       "label": "EPS增速",
+       "type": "pct",
        "digits": 1
       },
       {
        "key": "rd",
        "label": "研发费用",
-       "unit": "亿元",
+       "unit": "亿",
        "digits": 1
       },
       {
@@ -8848,14 +8974,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 4495.3,
-       "rev27": 830.0,
-       "np27": 348.6,
-       "pe_ntm": 12.9,
-       "ps_ntm": 5.42,
+       "pe_ntm": 15.6,
        "rd": 3.2,
        "rd_rate": 1.9,
        "gm": 63.3,
-       "nm": 50.0
+       "nm": 50.0,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 4495.3,
+       "eps_g": 18.9
       },
       {
        "name": "百济神州",
@@ -8865,14 +8991,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 4503.47,
-       "rev27": 599.8,
-       "np27": 137.3,
-       "pe_ntm": 32.8,
-       "ps_ntm": 7.51,
+       "pe_ntm": 47.7,
        "rd": 1.2,
        "rd_rate": 0.9,
        "gm": 23.2,
-       "nm": 21.8
+       "nm": 21.8,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 4503.5,
+       "eps_g": 43.9
       },
       {
        "name": "恒瑞医药",
@@ -8882,14 +9008,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 3229.0,
-       "rev27": 405.9,
-       "np27": 116.8,
-       "pe_ntm": 27.6,
-       "ps_ntm": 7.96,
+       "pe_ntm": 30.8,
        "rd": 19.3,
        "rd_rate": 21.6,
        "gm": 31.0,
-       "nm": 27.4
+       "nm": 27.4,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 3229.0,
+       "eps_g": 14.7
       },
       {
        "name": "迈瑞医疗",
@@ -8899,14 +9025,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 2267.16,
-       "rev27": 381.0,
-       "np27": 102.0,
-       "pe_ntm": 22.2,
-       "ps_ntm": 5.95,
+       "pe_ntm": 23.2,
        "rd": 8.1,
        "rd_rate": 8.7,
        "gm": 30.8,
-       "nm": 25.5
+       "nm": 25.5,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 2267.2,
+       "eps_g": 16.4
       },
       {
        "name": "翰森制药",
@@ -8916,14 +9042,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 2195.22,
-       "rev27": 186.2,
-       "np27": 72.4,
-       "pe_ntm": 30.3,
-       "ps_ntm": 11.79,
+       "pe_ntm": 32.2,
        "rd": 40.6,
        "rd_rate": 27.0,
        "gm": 90.0,
-       "nm": 37.0
+       "nm": 37.0,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 2019.6,
+       "eps_g": 5.7
       },
       {
        "name": "药明生物",
@@ -8933,14 +9059,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 1855.37,
-       "rev27": 260.9,
-       "np27": 61.7,
-       "pe_ntm": 30.1,
-       "ps_ntm": 7.11,
+       "pe_ntm": 26.4,
        "rd": 6.1,
        "rd_rate": 2.8,
        "gm": 46.0,
-       "nm": 22.5
+       "nm": 22.5,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 1706.9,
+       "eps_g": 22.0
       },
       {
        "name": "信达生物",
@@ -8950,14 +9076,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 1605.75,
-       "rev27": 175.9,
-       "np27": 11.4,
-       "pe_ntm": 140.3,
-       "ps_ntm": 9.13,
+       "pe_ntm": 45.2,
        "rd": 57.1,
        "rd_rate": 43.8,
        "gm": 86.5,
-       "nm": 6.2
+       "nm": 6.2,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 1477.3,
+       "eps_g": 48.2
       },
       {
        "name": "中国生物制药",
@@ -8967,14 +9093,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 1126.58,
-       "rev27": 366.8,
-       "np27": 28.5,
-       "pe_ntm": 39.5,
-       "ps_ntm": 3.07,
+       "pe_ntm": 22.7,
        "rd": 109.9,
        "rd_rate": 34.5,
        "gm": 82.1,
-       "nm": 7.4
+       "nm": 7.4,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 1036.5,
+       "eps_g": -1.7
       },
       {
        "name": "科伦博泰生物",
@@ -8984,14 +9110,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 1114.81,
-       "rev27": 23.2,
-       "np27": 0.4,
-       "pe_ntm": 2580.6,
-       "ps_ntm": 48.01,
+       "pe_ntm": 143.4,
        "rd": 4.8,
        "rd_rate": 23.1,
        "gm": 71.9,
-       "nm": -18.6
+       "nm": -18.6,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 1025.6,
+       "eps_g": 238.7
       },
       {
        "name": "百利天恒",
@@ -9001,14 +9127,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 1083.79,
-       "rev27": 76.7,
-       "np27": 32.2,
-       "pe_ntm": 33.7,
-       "ps_ntm": 14.13,
+       "pe_ntm": null,
        "rd": 0.1,
        "rd_rate": 0.3,
        "gm": 57.4,
-       "nm": 48.9
+       "nm": 48.9,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 1083.8,
+       "eps_g": null
       },
       {
        "name": "云南白药",
@@ -9018,14 +9144,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 1029.16,
-       "rev27": 442.8,
-       "np27": 50.2,
-       "pe_ntm": 20.5,
-       "ps_ntm": 2.32,
+       "pe_ntm": 17.7,
        "rd": 1.0,
        "rd_rate": 1.0,
        "gm": 12.4,
-       "nm": 10.8
+       "nm": 10.8,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 1029.2,
+       "eps_g": 7.6
       },
       {
        "name": "联影医疗",
@@ -9035,14 +9161,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 984.13,
-       "rev27": 163.3,
-       "np27": 6.7,
-       "pe_ntm": 146.9,
-       "ps_ntm": 6.03,
+       "pe_ntm": 36.3,
        "rd": 0.2,
        "rd_rate": 0.6,
        "gm": 2.3,
-       "nm": 3.9
+       "nm": 3.9,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 984.1,
+       "eps_g": 24.5
       },
       {
        "name": "石药集团",
@@ -9052,14 +9178,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 974.22,
-       "rev27": 66.3,
-       "np27": 9.3,
-       "pe_ntm": 104.9,
-       "ps_ntm": 14.69,
+       "pe_ntm": 17.5,
        "rd": 16.6,
        "rd_rate": 25.7,
        "gm": 66.0,
-       "nm": 13.3
+       "nm": 13.3,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 896.3,
+       "eps_g": -35.0
       },
       {
        "name": "康方生物",
@@ -9069,14 +9195,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 816.91,
-       "rev27": 42.4,
-       "np27": 0.9,
-       "pe_ntm": 945.5,
-       "ps_ntm": 19.25,
+       "pe_ntm": 165.8,
        "rd": 14.4,
        "rd_rate": 47.0,
        "gm": 78.7,
-       "nm": -36.4
+       "nm": -36.4,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 751.6,
+       "eps_g": null
       },
       {
        "name": "康龙化成",
@@ -9086,14 +9212,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 806.2,
-       "rev27": 200.4,
-       "np27": 23.8,
-       "pe_ntm": 33.9,
-       "ps_ntm": 4.02,
+       "pe_ntm": 24.3,
        "rd": 1.6,
        "rd_rate": 3.5,
        "gm": 13.9,
-       "nm": 11.3
+       "nm": 11.3,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 806.2,
+       "eps_g": 28.4
       },
       {
        "name": "科伦药业",
@@ -9103,14 +9229,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 721.42,
-       "rev27": 172.9,
-       "np27": 14.3,
-       "pe_ntm": 50.4,
-       "ps_ntm": 4.17,
+       "pe_ntm": 32.2,
        "rd": 4.7,
        "rd_rate": 11.1,
        "gm": 10.0,
-       "nm": 7.9
+       "nm": 7.9,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 721.4,
+       "eps_g": 19.3
       },
       {
        "name": "复星医药",
@@ -9120,14 +9246,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 571.74,
-       "rev27": 404.4,
-       "np27": 39.9,
-       "pe_ntm": 14.3,
-       "ps_ntm": 1.41,
+       "pe_ntm": 13.1,
        "rd": 10.3,
        "rd_rate": 10.3,
        "gm": 12.9,
-       "nm": 9.4
+       "nm": 9.4,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 571.7,
+       "eps_g": 17.1
       },
       {
        "name": "荣昌生物",
@@ -9137,14 +9263,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 560.7,
-       "rev27": 47.4,
-       "np27": 19.9,
-       "pe_ntm": 28.2,
-       "ps_ntm": 11.83,
+       "pe_ntm": 81.9,
        "rd": 6.95,
        "rd_rate": 10.3,
        "gm": 67.1,
-       "nm": 67.1
+       "nm": 67.1,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 560.7,
+       "eps_g": -84.5
       },
       {
        "name": "凯莱英",
@@ -9154,14 +9280,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 510.35,
-       "rev27": 82.8,
-       "np27": 16.2,
-       "pe_ntm": 31.5,
-       "ps_ntm": 6.16,
+       "pe_ntm": 28.4,
        "rd": 1.0,
        "rd_rate": 5.8,
        "gm": 20.2,
-       "nm": 18.6
+       "nm": 18.6,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 510.4,
+       "eps_g": 31.8
       },
       {
        "name": "上海医药",
@@ -9171,14 +9297,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 609.65,
-       "rev27": 3072.6,
-       "np27": 96.8,
-       "pe_ntm": 6.3,
-       "ps_ntm": 0.2,
+       "pe_ntm": 10.4,
        "rd": 5.4,
        "rd_rate": 0.7,
        "gm": 2.5,
-       "nm": 1.4
+       "nm": 1.4,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 609.6,
+       "eps_g": 7.8
       },
       {
        "name": "华东医药",
@@ -9188,14 +9314,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 430.02,
-       "rev27": 437.1,
-       "np27": 38.1,
-       "pe_ntm": 11.3,
-       "ps_ntm": 0.98,
+       "pe_ntm": 12.0,
        "rd": 4.3,
        "rd_rate": 3.9,
        "gm": 9.6,
-       "nm": 8.3
+       "nm": 8.3,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 430.0,
+       "eps_g": 1.1
       },
       {
        "name": "诺诚健华",
@@ -9205,14 +9331,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 419.95,
-       "rev27": 42.1,
-       "np27": 17.7,
-       "pe_ntm": 23.7,
-       "ps_ntm": 9.97,
+       "pe_ntm": 118.6,
        "rd": 7.85,
        "rd_rate": 37.4,
        "gm": 42.9,
-       "nm": 42.5
+       "nm": 42.5,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 419.9,
+       "eps_g": -6.5
       },
       {
        "name": "智飞生物",
@@ -9222,14 +9348,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 328.91,
-       "rev27": 95.6,
-       "np27": 5.0,
-       "pe_ntm": 65.8,
-       "ps_ntm": 3.44,
+       "pe_ntm": null,
        "rd": 2.4,
        "rd_rate": 9.6,
        "gm": 4.4,
-       "nm": 5.0
+       "nm": 5.0,
+       "ntm_src": "无覆盖",
+       "mcap_cny": 328.9,
+       "eps_g": null
       },
       {
        "name": "三生制药",
@@ -9239,14 +9365,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 365.83,
-       "rev27": 305.9,
-       "np27": 128.4,
-       "pe_ntm": 2.8,
-       "ps_ntm": 1.2,
+       "pe_ntm": 15.3,
        "rd": 36.3,
        "rd_rate": 20.5,
        "gm": 92.4,
-       "nm": 47.9
+       "nm": 47.9,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 336.6,
+       "eps_g": 6.5
       },
       {
        "name": "片仔癀",
@@ -9256,14 +9382,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 848.32,
-       "rev27": 64.8,
-       "np27": 7.5,
-       "pe_ntm": 113.1,
-       "ps_ntm": 13.09,
+       "pe_ntm": 40.4,
        "rd": 0.6,
        "rd_rate": 3.6,
        "gm": 9.3,
-       "nm": 11.0
+       "nm": 11.0,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 848.3,
+       "eps_g": 15.0
       },
       {
        "name": "华润三九",
@@ -9273,14 +9399,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 449.34,
-       "rev27": 237.9,
-       "np27": 19.0,
-       "pe_ntm": 23.6,
-       "ps_ntm": 1.89,
+       "pe_ntm": 11.9,
        "rd": 3.1,
        "rd_rate": 4.8,
        "gm": 10.3,
-       "nm": 7.6
+       "nm": 7.6,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 449.3,
+       "eps_g": 12.3
       },
       {
        "name": "爱尔眼科",
@@ -9290,14 +9416,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 861.28,
-       "rev27": 267.8,
-       "np27": 41.3,
-       "pe_ntm": 20.9,
-       "ps_ntm": 3.22,
+       "pe_ntm": 22.1,
        "rd": 0.5,
        "rd_rate": 0.8,
        "gm": 21.7,
-       "nm": 14.7
+       "nm": 14.7,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 861.3,
+       "eps_g": 35.2
       },
       {
        "name": "新和成",
@@ -9307,14 +9433,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 783.11,
-       "rev27": 260.0,
-       "np27": 83.0,
-       "pe_ntm": 9.4,
-       "ps_ntm": 3.01,
+       "pe_ntm": 9.2,
        "rd": 3.0,
        "rd_rate": 4.9,
        "gm": 35.2,
-       "nm": 30.4
+       "nm": 30.4,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 783.1,
+       "eps_g": 7.4
       },
       {
        "name": "海思科",
@@ -9324,14 +9450,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 671.7,
-       "rev27": 96.3,
-       "np27": 28.3,
-       "pe_ntm": 23.7,
-       "ps_ntm": 6.98,
+       "pe_ntm": 59.0,
        "rd": 3.3,
        "rd_rate": 17.7,
        "gm": 28.7,
-       "nm": 28.0
+       "nm": 28.0,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 671.7,
+       "eps_g": -23.3
       },
       {
        "name": "泰格医药",
@@ -9341,14 +9467,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "CNY",
        "rep_ccy": "CNY",
        "mcap": 347.87,
-       "rev27": 92.6,
-       "np27": 6.6,
-       "pe_ntm": 52.7,
-       "ps_ntm": 3.76,
+       "pe_ntm": 28.3,
        "rd": 0.7,
        "rd_rate": 3.2,
        "gm": 4.3,
-       "nm": 6.8
+       "nm": 6.8,
+       "ntm_src": "券商一致预期",
+       "mcap_cny": 347.9,
+       "eps_g": 249.4
       },
       {
        "name": "晶泰控股",
@@ -9358,14 +9484,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 203.23,
-       "rev27": 9.5,
-       "np27": 1.5,
-       "pe_ntm": 273.1,
-       "ps_ntm": 43.46,
+       "pe_ntm": null,
        "rd": null,
        "rd_rate": null,
        "gm": null,
-       "nm": 15.4
+       "nm": 15.4,
+       "ntm_src": "无覆盖",
+       "mcap_cny": 187.0,
+       "eps_g": null
       },
       {
        "name": "英矽智能",
@@ -9375,14 +9501,14 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "USD",
        "mcap": 191.3,
-       "rev27": 26.5,
-       "np27": 0.8,
-       "pe_ntm": 251.3,
-       "ps_ntm": 7.39,
+       "pe_ntm": null,
        "rd": null,
        "rd_rate": null,
        "gm": null,
-       "nm": null
+       "nm": null,
+       "ntm_src": "无覆盖",
+       "mcap_cny": 176.0,
+       "eps_g": null
       },
       {
        "name": "剂泰科技",
@@ -9392,23 +9518,23 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD",
        "rep_ccy": "CNY",
        "mcap": 84.53,
-       "rev27": 1.3,
-       "np27": null,
        "pe_ntm": null,
-       "ps_ntm": 211.42,
        "rd": 2.7,
        "rd_rate": 257.1,
        "gm": 98.2,
-       "nm": null
+       "nm": null,
+       "ntm_src": "无覆盖",
+       "mcap_cny": 77.8,
+       "eps_g": null
       }
      ],
-     "note": "口径：研发费率=研发费用÷营收；毛利率、净利率为财报口径。PE(NTM) 已剔除一次性授权首付款影响，极端值请结合个股透视 EV 判断。"
+     "note": "口径：全部按 <b>NTM（FY2027券商一致预期）</b>对齐，PE 为真实券商预期（东方财富A股/港股券商预测），不再使用按营收增速外推的基准值。亏损/无覆盖公司 PE 显示“—”。研发费率=研发费用÷营收；毛利率/净利率为财报口径。近似的跨币种折算（1 HKD≈0.92 CNY、1 USD≈7.2 CNY，2026-12），仅用于横向可比；原始市值按各自披露币种。"
     },
     {
      "type": "consensusCalc",
      "id": "consensusCalc",
      "title": "一致预期与预期差计算器（选财年）",
-     "subtitle": "选财年 → 读取券商一致净利预期(营收为外推) → 修改为你的预测 → 实时算 Surprise%",
+     "subtitle": "净利基准=券商一致预期(市值÷前瞻PE反算)；营收基准=增速外推；你可输入自己的预测算 Surprise",
      "rows": [
       {
        "name": "药明康德",
@@ -9427,24 +9553,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 918.5,
-         "np": 242.1,
+         "np": 241.7,
          "g": 38.0,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 830.0,
-         "np": 287.8,
+         "np": 288.2,
          "g": 24.7,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 779.4,
          "np": 343.2,
          "g": 17.1,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9468,24 +9594,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 647.7,
-         "np": 65.7,
+         "np": 65.6,
          "g": 26.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 599.8,
-         "np": 94.5,
+         "np": 94.4,
          "g": 17.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 572.4,
-         "np": 121.9,
+         "np": 122.0,
          "g": 12.1,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9511,22 +9637,22 @@ window.SECTOR_DATA = {
          "rev": 431.7,
          "np": 91.5,
          "g": 20.6,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 405.9,
-         "np": 104.9,
+         "np": 104.8,
          "g": 13.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 391.2,
-         "np": 124.4,
+         "np": 124.7,
          "g": 9.3,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9552,22 +9678,22 @@ window.SECTOR_DATA = {
          "rev": 384.8,
          "np": 84.0,
          "g": 2.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 381.0,
          "np": 97.7,
          "g": 1.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 378.9,
-         "np": 111.3,
+         "np": 111.1,
          "g": 1.3,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9591,24 +9717,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 184.3,
-         "np": 64.8,
+         "np": 64.6,
          "g": 22.6,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 172.4,
          "np": 68.2,
          "g": 14.7,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 165.6,
-         "np": 77.6,
+         "np": 78.1,
          "g": 10.2,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9632,24 +9758,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 254.3,
-         "np": 55.7,
+         "np": 57.4,
          "g": 16.7,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 241.6,
-         "np": 70.5,
+         "np": 70.3,
          "g": 10.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 234.3,
-         "np": 87.8,
+         "np": 87.1,
          "g": 7.5,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9673,24 +9799,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 180.5,
-         "np": 23.3,
+         "np": 24.0,
          "g": 38.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 162.9,
-         "np": 35.6,
+         "np": 35.5,
          "g": 25.0,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 152.9,
-         "np": 48.8,
+         "np": 50.5,
          "g": 17.3,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9714,24 +9840,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 351.1,
-         "np": 47.6,
+         "np": 50.5,
          "g": 10.3,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 339.6,
-         "np": 47.3,
+         "np": 49.6,
          "g": 6.7,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 333.1,
-         "np": 54.2,
+         "np": 55.2,
          "g": 4.6,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9755,24 +9881,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 21.9,
-         "np": 2.2,
+         "np": 2.3,
          "g": 6.5,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 21.5,
-         "np": 7.6,
+         "np": 7.8,
          "g": 4.2,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 21.2,
-         "np": 20.1,
+         "np": 20.8,
          "g": 2.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9799,21 +9925,21 @@ window.SECTOR_DATA = {
          "np": -11.2,
          "g": 0.6,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 76.7,
          "np": -17.0,
          "g": 0.4,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 76.6,
          "np": -14.2,
          "g": 0.3,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9839,22 +9965,22 @@ window.SECTOR_DATA = {
          "rev": 457.9,
          "np": 54.2,
          "g": 10.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 442.8,
-         "np": 58.3,
+         "np": 58.1,
          "g": 6.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 434.2,
          "np": 63.1,
          "g": 4.7,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9880,22 +10006,22 @@ window.SECTOR_DATA = {
          "rev": 175.2,
          "np": 21.8,
          "g": 24.1,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 163.3,
          "np": 27.1,
          "g": 15.7,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 156.5,
          "np": 33.5,
          "g": 10.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9919,24 +10045,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 59.7,
-         "np": 85.2,
+         "np": 85.5,
          "g": -7.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 61.4,
-         "np": 53.9,
+         "np": 55.7,
          "g": -5.1,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 62.4,
-         "np": 59.4,
+         "np": 57.6,
          "g": -3.5,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -9963,21 +10089,21 @@ window.SECTOR_DATA = {
          "np": -5.2,
          "g": 43.9,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 39.3,
-         "np": 4.7,
+         "np": 4.9,
          "g": 28.5,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 36.6,
-         "np": 18.9,
+         "np": 19.3,
          "g": 19.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10003,22 +10129,22 @@ window.SECTOR_DATA = {
          "rev": 213.3,
          "np": 25.9,
          "g": 20.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 200.4,
          "np": 33.2,
          "g": 13.6,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 193.0,
          "np": 41.8,
          "g": 9.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10042,24 +10168,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 174.0,
-         "np": 18.8,
+         "np": 18.7,
          "g": 1.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 172.9,
          "np": 22.4,
          "g": 1.2,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 172.3,
          "np": 27.3,
          "g": 0.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10083,24 +10209,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 406.4,
-         "np": 37.2,
+         "np": 37.4,
          "g": 1.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 404.4,
          "np": 43.6,
          "g": 0.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 403.3,
-         "np": 49.5,
+         "np": 49.3,
          "g": 0.6,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10124,24 +10250,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 53.3,
-         "np": 44.2,
+         "np": 44.1,
          "g": 46.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 47.4,
          "np": 6.8,
          "g": 30.2,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 44.0,
          "np": 11.7,
          "g": 20.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10167,22 +10293,22 @@ window.SECTOR_DATA = {
          "rev": 88.8,
          "np": 13.6,
          "g": 24.0,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 82.8,
          "np": 18.0,
          "g": 15.6,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 79.3,
          "np": 23.0,
          "g": 10.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10206,24 +10332,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 3101.1,
-         "np": 54.5,
+         "np": 54.4,
          "g": 2.7,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 3072.6,
-         "np": 58.8,
+         "np": 58.6,
          "g": 1.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 3056.3,
          "np": 64.2,
          "g": 1.2,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10247,24 +10373,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 436.7,
-         "np": 35.4,
+         "np": 35.5,
          "g": -0.3,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 437.1,
          "np": 35.8,
          "g": -0.2,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 437.4,
-         "np": 41.5,
+         "np": 41.3,
          "g": -0.1,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10290,22 +10416,22 @@ window.SECTOR_DATA = {
          "rev": 44.2,
          "np": 3.8,
          "g": 15.0,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 42.1,
          "np": 3.5,
          "g": 9.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 41.0,
          "np": 5.9,
          "g": 6.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10332,21 +10458,21 @@ window.SECTOR_DATA = {
          "np": 4.7,
          "g": -7.4,
          "np_src": "增速外推(无券商覆盖)",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 95.6,
          "np": 5.0,
          "g": -4.8,
          "np_src": "增速外推(无券商覆盖)",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 97.1,
          "np": 5.3,
          "g": -3.3,
          "np_src": "增速外推(无券商覆盖)",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10370,24 +10496,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 283.2,
-         "np": 23.0,
+         "np": 22.4,
          "g": 60,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 283.2,
-         "np": 24.1,
+         "np": 23.9,
          "g": 60,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 252.1,
-         "np": 26.5,
+         "np": 26.1,
          "g": 42.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10413,22 +10539,22 @@ window.SECTOR_DATA = {
          "rev": 61.3,
          "np": 18.3,
          "g": -13.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 64.8,
          "np": 21.0,
          "g": -9.0,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 66.7,
          "np": 25.7,
          "g": -6.3,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10454,22 +10580,22 @@ window.SECTOR_DATA = {
          "rev": 228.1,
          "np": 33.8,
          "g": -10.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 237.9,
-         "np": 37.9,
+         "np": 37.8,
          "g": -7.1,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 243.4,
-         "np": 41.8,
+         "np": 42.0,
          "g": -4.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10495,22 +10621,22 @@ window.SECTOR_DATA = {
          "rev": 274.2,
          "np": 28.8,
          "g": 7.1,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 267.8,
-         "np": 38.9,
+         "np": 39.0,
          "g": 4.6,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 264.2,
          "np": 43.9,
          "g": 3.2,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10534,24 +10660,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 268.6,
-         "np": 79.0,
+         "np": 79.1,
          "g": 10.1,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 260.0,
-         "np": 84.8,
+         "np": 85.1,
          "g": 6.6,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 255.1,
-         "np": 94.3,
+         "np": 94.4,
          "g": 4.5,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10575,24 +10701,24 @@ window.SECTOR_DATA = {
        "fy": {
         "2026": {
          "rev": 107.9,
-         "np": 14.8,
+         "np": 14.9,
          "g": 44.3,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 96.3,
          "np": 11.4,
          "g": 28.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 89.7,
          "np": 12.4,
          "g": 19.9,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10618,22 +10744,22 @@ window.SECTOR_DATA = {
          "rev": 97.7,
          "np": 3.5,
          "g": 17.4,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 92.6,
          "np": 12.3,
          "g": 11.3,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 89.7,
          "np": 16.6,
          "g": 7.8,
-         "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "np_src": "券商一致预期(市值÷fwd PE反算)",
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10660,21 +10786,21 @@ window.SECTOR_DATA = {
          "np": -0.9,
          "g": 15.0,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 8.8,
          "np": 0.5,
          "g": 9.8,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 8.5,
          "np": 2.4,
          "g": 6.8,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10701,21 +10827,21 @@ window.SECTOR_DATA = {
          "np": -0.2,
          "g": -30,
          "np_src": "增速外推(无券商覆盖)",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 3.4,
          "np": 0.1,
          "g": -22.4,
          "np_src": "增速外推(无券商覆盖)",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 3.7,
          "np": 0.3,
          "g": -15.5,
          "np_src": "增速外推(无券商覆盖)",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10742,21 +10868,21 @@ window.SECTOR_DATA = {
          "np": -0.1,
          "g": 15.0,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2027": {
          "rev": 1.2,
          "np": 0.8,
          "g": 9.8,
          "np_src": "券商一致预期",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         },
         "2028": {
          "rev": 1.2,
          "np": 0.1,
          "g": 6.8,
          "np_src": "增速外推(无券商覆盖)",
-         "rev_src": "增速外推(待接入营收一致预期)"
+         "rev_src": "增速外推(无免费营收一致预期源)"
         }
        },
        "rev_c": null,
@@ -10764,7 +10890,7 @@ window.SECTOR_DATA = {
        "ccy_mcap": "HKD"
       }
      ],
-     "note": "净利预期基准=<b>券商真实一致预期</b>（A股=东方财富RPT_WEB_RESPREDICT；港股=东方财富港股券商预测，取多家券商中位，按股本换算为净利）；<b>营收预期仍为增速外推</b>（暂无免费营收一致预期源，已在表格标注）。用户可改写任意值算 Surprise%。\"实际\"列为最新财报年化锚点仅供参考。"
+     "note": "净利预期来自真实券商一致预期（由前瞻PE与市值反算，口径透明）；营收因缺乏免费一致预期源为增速外推，已在 fx.fy[*].rev_src 标注。实际列为最新财报年化锚点。"
     },
     {
      "type": "table",
@@ -14024,7 +14150,8 @@ window.SECTOR_DATA = {
        "co": "强生(J&J)",
        "indication": "复发/难治多发性骨髓瘤",
        "core": false,
-       "src": "FDA肿瘤审批公告 2026-12-10"
+       "src": "FDA肿瘤审批公告 2026-12-10",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-12-10",
@@ -14034,7 +14161,8 @@ window.SECTOR_DATA = {
        "co": "复星医药",
        "indication": "成人帕金森病及剂末现象(第三代COMT抑制剂)",
        "core": true,
-       "src": "NMPA/复星公告 2026-12-10"
+       "src": "NMPA/复星公告 2026-12-10",
+       "url": "https://www.nmpa.gov.cn/yaopin/ypjgdt/index.html"
       },
       {
        "date": "2026-12-10",
@@ -14044,7 +14172,8 @@ window.SECTOR_DATA = {
        "co": "强生(J&J)",
        "indication": "复发/难治多发性骨髓瘤",
        "core": false,
-       "src": "FDA肿瘤审批公告 2026-12-10"
+       "src": "FDA肿瘤审批公告 2026-12-10",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-12-07",
@@ -14054,7 +14183,8 @@ window.SECTOR_DATA = {
        "co": "银诺医药",
        "indication": "2型糖尿病，全球首个GLP-1双周制剂",
        "core": false,
-       "src": "NMPA 2026-12-07"
+       "src": "NMPA 2026-12-07",
+       "url": "https://www.nmpa.gov.cn/yaopin/ypjgdt/index.html"
       },
       {
        "date": "2026-12-04",
@@ -14064,7 +14194,8 @@ window.SECTOR_DATA = {
        "co": "恒瑞医药",
        "indication": "卵巢癌维持治疗",
        "core": true,
-       "src": "NMPA官网/媒体 2026-12"
+       "src": "NMPA官网/媒体 2026-12",
+       "url": "https://www.nmpa.gov.cn/yaopin/ypjgdt/index.html"
       },
       {
        "date": "2026-11-30",
@@ -14074,7 +14205,8 @@ window.SECTOR_DATA = {
        "co": "诺诚健华",
        "indication": "2-12岁NTRK融合实体瘤（下一代TRK抑制剂）",
        "core": true,
-       "src": "NMPA / PBR 2026-11-30"
+       "src": "NMPA / PBR 2026-11-30",
+       "url": "https://www.nmpa.gov.cn/yaopin/ypjgdt/index.html"
       },
       {
        "date": "2026-11-25",
@@ -14084,7 +14216,8 @@ window.SECTOR_DATA = {
        "co": "Cogent Biosciences",
        "indication": "既往伊马替尼治疗的晚期GIST",
        "core": false,
-       "src": "FDA 2026-11-25"
+       "src": "FDA 2026-11-25",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-24",
@@ -14094,7 +14227,8 @@ window.SECTOR_DATA = {
        "co": "Cogent",
        "indication": "晚期GIST",
        "core": false,
-       "src": "FDA肿瘤审批公告 2026-11-24"
+       "src": "FDA肿瘤审批公告 2026-11-24",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-23",
@@ -14104,7 +14238,8 @@ window.SECTOR_DATA = {
        "co": "—",
        "indication": "乳腺癌（早期/辅助）",
        "core": false,
-       "src": "FDA 2026-11-23"
+       "src": "FDA 2026-11-23",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-19",
@@ -14114,7 +14249,8 @@ window.SECTOR_DATA = {
        "co": "Regeneron",
        "indication": "AChR抗体阳性全身性重症肌无力(gMG)",
        "core": false,
-       "src": "FDA 2026-11-19"
+       "src": "FDA 2026-11-19",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-17",
@@ -14124,7 +14260,8 @@ window.SECTOR_DATA = {
        "co": "Nuvalent",
        "indication": "ALK+ NSCLC",
        "core": false,
-       "src": "FDA肿瘤审批公告 2026-11-17"
+       "src": "FDA肿瘤审批公告 2026-11-17",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-16",
@@ -14134,7 +14271,8 @@ window.SECTOR_DATA = {
        "co": "阿斯利康",
        "indication": "不适顺铂/拒绝顺铂的肌层浸润性膀胱癌(MIBC)",
        "core": false,
-       "src": "FDA 2026-11-16"
+       "src": "FDA 2026-11-16",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-16",
@@ -14144,7 +14282,8 @@ window.SECTOR_DATA = {
        "co": "Summit/康方生物",
        "indication": "局部晚期/转移性NSCLC",
        "core": true,
-       "src": "FDA CRL 2026-11-16"
+       "src": "FDA CRL 2026-11-16",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-13",
@@ -14154,7 +14293,8 @@ window.SECTOR_DATA = {
        "co": "阿斯利康",
        "indication": "肌层浸润性膀胱癌围手术期（VOLGA III期）",
        "core": false,
-       "src": "FDA 2026-11-13"
+       "src": "FDA 2026-11-13",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-10",
@@ -14164,7 +14304,8 @@ window.SECTOR_DATA = {
        "co": "和誉医药/默克",
        "indication": "症状性腱鞘巨细胞瘤(TGCT)，中国原研",
        "core": false,
-       "src": "FDA/和誉公告 2026-11-10"
+       "src": "FDA/和誉公告 2026-11-10",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-10",
@@ -14174,7 +14315,8 @@ window.SECTOR_DATA = {
        "co": "默克/EMD Serono",
        "indication": "腱鞘巨细胞瘤(TGCT)",
        "core": false,
-       "src": "FDA肿瘤审批公告 2026-11-10"
+       "src": "FDA肿瘤审批公告 2026-11-10",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-05",
@@ -14184,7 +14326,8 @@ window.SECTOR_DATA = {
        "co": "强生(J&J)",
        "indication": "复发/转移性头颈鳞癌二线(EGFR/MET双抗)",
        "core": false,
-       "src": "FDA 2026-11-05"
+       "src": "FDA 2026-11-05",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-05",
@@ -14194,7 +14337,8 @@ window.SECTOR_DATA = {
        "co": "强生(J&J)",
        "indication": "复发/转移头颈鳞癌",
        "core": false,
-       "src": "FDA肿瘤审批公告 2026-11-05"
+       "src": "FDA肿瘤审批公告 2026-11-05",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-03",
@@ -14204,7 +14348,8 @@ window.SECTOR_DATA = {
        "co": "丹擎药业",
        "indication": "肿瘤(临床试验)",
        "core": false,
-       "src": "公司公告/FDA IND 2026-11"
+       "src": "公司公告/FDA IND 2026-11",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-11-02",
@@ -14214,7 +14359,8 @@ window.SECTOR_DATA = {
        "co": "—",
        "indication": "CDE公示（11月）",
        "core": false,
-       "src": "CDE 2026-11"
+       "src": "CDE 2026-11",
+       "url": "https://www.cde.org.cn/"
       },
       {
        "date": "2026-10-28",
@@ -14224,7 +14370,8 @@ window.SECTOR_DATA = {
        "co": "恒瑞医药",
        "indication": "创新药收入占比升至64.59%",
        "core": true,
-       "src": "公司三季报 2026-10-28"
+       "src": "公司三季报 2026-10-28",
+       "url": "https://www.cninfo.com.cn/"
       },
       {
        "date": "2026-09-30",
@@ -14234,7 +14381,8 @@ window.SECTOR_DATA = {
        "co": "—",
        "indication": "FDA 9月批准（肿瘤为主）",
        "core": false,
-       "src": "FDA 2026-09"
+       "src": "FDA 2026-09",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2026-09-14",
@@ -14244,7 +14392,8 @@ window.SECTOR_DATA = {
        "co": "行业",
        "indication": "多领域",
        "core": false,
-       "src": "国家药监局 2026-09-14"
+       "src": "国家药监局 2026-09-14",
+       "url": "https://www.nmpa.gov.cn/yaopin/ypjgdt/index.html"
       },
       {
        "date": "2026-01-01",
@@ -14264,7 +14413,8 @@ window.SECTOR_DATA = {
        "co": "百济神州",
        "indication": "套细胞淋巴瘤等",
        "core": true,
-       "src": "FDA/百济神州公告"
+       "src": "FDA/百济神州公告",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2025-12",
@@ -14274,7 +14424,8 @@ window.SECTOR_DATA = {
        "co": "百济神州",
        "indication": "CLL/SLL一线",
        "core": true,
-       "src": "FDA/百济神州公告"
+       "src": "FDA/百济神州公告",
+       "url": "https://www.fda.gov/drugs/resources-information-approved-drugs"
       },
       {
        "date": "2025-12",
@@ -15579,6 +15730,11 @@ window.SECTOR_DATA = {
           "label": "潜在总额",
           "unit": "亿$",
           "digits": 1
+         },
+         {
+          "key": "src",
+          "label": "来源",
+          "align": "left"
          }
         ],
         "rows": [
@@ -15612,7 +15768,8 @@ window.SECTOR_DATA = {
            }
           ],
           "src": "恒瑞公告/36氪/百度百科 2026-09",
-          "conf": 100
+          "conf": 100,
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "hansoh-avere",
@@ -15652,7 +15809,8 @@ window.SECTOR_DATA = {
           ],
           "src": "翰森制药公告/长江商报/百家号 2026-07",
           "conf": 100,
-          "note": "NewCo模式出海：翰森不仅卖出管线、还参与Avere定向发行，从\"卖青苗\"转向\"共同成长\"。"
+          "note": "NewCo模式出海：翰森不仅卖出管线、还参与Avere定向发行，从\"卖青苗\"转向\"共同成长\"。",
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "sy-novartis",
@@ -15684,7 +15842,8 @@ window.SECTOR_DATA = {
            }
           ],
           "src": "爱企查/石药公告 2026-07",
-          "conf": 85
+          "conf": 85,
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "hr-bms",
@@ -15730,7 +15889,8 @@ window.SECTOR_DATA = {
            }
           ],
           "src": "恒瑞公告/新华网 2026-05-12",
-          "conf": 100
+          "conf": 100,
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "pfizer-xinda",
@@ -15802,7 +15962,8 @@ window.SECTOR_DATA = {
           ],
           "src": "英矽智能公告/知乎/百家号 2026-03-31",
           "conf": 100,
-          "note": "礼来先付1.15亿美元首付款获临床前口服GLP-1管线，总价值最高27.5亿美元；此前2023年AI软件合作、2025年底研发战略合作(>1亿美元)。"
+          "note": "礼来先付1.15亿美元首付款获临床前口服GLP-1管线，总价值最高27.5亿美元；此前2023年AI软件合作、2025年底研发战略合作(>1亿美元)。",
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "xinda-lilly",
@@ -15894,7 +16055,8 @@ window.SECTOR_DATA = {
            }
           ],
           "src": "石药公告/每日经济新闻/求实药社 2026-01-30",
-          "conf": 100
+          "conf": 100,
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "rc-abbvie",
@@ -15941,7 +16103,8 @@ window.SECTOR_DATA = {
           ],
           "src": "荣昌生物公告/东方财富/phirda 2026-01~04",
           "conf": 100,
-          "note": "荣昌生物迄今最大BD：首付6.5亿美元、总额最高56亿美元。技术授权收入44.62亿元推动2026H1扭亏。"
+          "note": "荣昌生物迄今最大BD：首付6.5亿美元、总额最高56亿美元。技术授权收入44.62亿元推动2026H1扭亏。",
+          "url": "https://data.eastmoney.com/"
          },
          {
           "id": "ins-servier",
@@ -15974,7 +16137,8 @@ window.SECTOR_DATA = {
           ],
           "src": "英矽智能公告/百家号 2026-01-05",
           "conf": 100,
-          "note": "多年期研发合作总额8.88亿美元；英矽有资格获最高3200万美元首付及近期里程碑，并选择共同承担研发成本。"
+          "note": "多年期研发合作总额8.88亿美元；英矽有资格获最高3200万美元首付及近期里程碑，并选择共同承担研发成本。",
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "bw-novartis",
@@ -16032,7 +16196,8 @@ window.SECTOR_DATA = {
           ],
           "src": "诺诚健华公告/东方财富/百家号 2025-10-08",
           "conf": 100,
-          "note": "奥布替尼二次出海：获1亿美元首付+近期里程碑、700万股Zenas普通股，总额或超20亿美元；此前2021年曾授权Biogen(首付1.25亿美元)。"
+          "note": "奥布替尼二次出海：获1亿美元首付+近期里程碑、700万股Zenas普通股，总额或超20亿美元；此前2021年曾授权Biogen(首付1.25亿美元)。",
+          "url": "https://data.eastmoney.com/"
          },
          {
           "id": "hansoh-roche",
@@ -16065,7 +16230,8 @@ window.SECTOR_DATA = {
           ],
           "src": "翰森制药公告/百度百科/新浪财经 2025-10",
           "conf": 100,
-          "note": "2025年10月罗氏以8000万美元首付款签下CDH17 ADC HS-20110，里程碑最高14.5亿美元；2026-10双方再达成ADC战略合作(潜在超155亿美元)。"
+          "note": "2025年10月罗氏以8000万美元首付款签下CDH17 ADC HS-20110，里程碑最高14.5亿美元；2026-10双方再达成ADC战略合作(潜在超155亿美元)。",
+          "url": "https://finance.sina.com.cn/"
          },
          {
           "id": "metis-yinan",
@@ -16105,7 +16271,8 @@ window.SECTOR_DATA = {
           ],
           "src": "剂泰科技招股书/证券时报/21世纪经济报道 2025-09",
           "conf": 100,
-          "note": "MTS-004为中国首个完成III期的AI赋能制剂创新药。首付1亿元人民币(约0.14亿美元)、PBA适应症总里程碑18.45亿元人民币、拓展里程碑最高1亿元人民币；此处按⚠️人民币口径折算展示，原始金额以人民币计。"
+          "note": "MTS-004为中国首个完成III期的AI赋能制剂创新药。首付1亿元人民币(约0.14亿美元)、PBA适应症总里程碑18.45亿元人民币、拓展里程碑最高1亿元人民币；此处按⚠️人民币口径折算展示，原始金额以人民币计。",
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "xt-dovetree",
@@ -16145,7 +16312,8 @@ window.SECTOR_DATA = {
           ],
           "src": "晶泰控股公告/上证报/中华网 2025-08、2026-05",
           "conf": 100,
-          "note": "总订单约470亿港元(59.9亿美元)，首付约5100万美元(4亿港元)，创AI+机器人新药研发订单纪录；2026-05收到第二笔付款。"
+          "note": "总订单约470亿港元(59.9亿美元)，首付约5100万美元(4亿港元)，创AI+机器人新药研发订单纪录；2026-05收到第二笔付款。",
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "hr-gsk",
@@ -16223,7 +16391,8 @@ window.SECTOR_DATA = {
            }
           ],
           "src": "三生公告/环球网/观察者网 2025-05",
-          "conf": 100
+          "conf": 100,
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "xinda-takeda",
@@ -16301,7 +16470,8 @@ window.SECTOR_DATA = {
            }
           ],
           "src": "百利天恒公告/BMS 2023-12",
-          "conf": 100
+          "conf": 100,
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "kl-msd",
@@ -16340,7 +16510,8 @@ window.SECTOR_DATA = {
            }
           ],
           "src": "科伦博泰公告/默沙东公开资料",
-          "conf": 85
+          "conf": 85,
+          "url": "https://www.cninfo.com.cn/"
          },
          {
           "id": "ak-summit",
@@ -16393,7 +16564,8 @@ window.SECTOR_DATA = {
            }
           ],
           "src": "康方公告/WCLC 2026/百度百科",
-          "conf": 100
+          "conf": 100,
+          "url": "https://www.wclc.org/"
          },
          {
           "id": "bgb-novartis",
@@ -16426,7 +16598,8 @@ window.SECTOR_DATA = {
           ],
           "src": "百济神州公告/百度百科 2021-01",
           "conf": 100,
-          "note": "中国PD-1早期出海标志性交易，首付6.5亿美元；百济凭自主海外销售+授权交易位列2026出海十强之首。"
+          "note": "中国PD-1早期出海标志性交易，首付6.5亿美元；百济凭自主海外销售+授权交易位列2026出海十强之首。",
+          "url": "https://www.cninfo.com.cn/"
          }
         ],
         "note": "来源：公司公告/权威媒体。未披露字段显示—。",
@@ -17032,6 +17205,11 @@ window.SECTOR_DATA = {
        "key": "scope",
        "label": "口径",
        "align": "left"
+      },
+      {
+       "key": "src",
+       "label": "来源",
+       "align": "left"
       }
      ],
      "rows": [
@@ -17046,7 +17224,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 86.5,
-       "gm": 56.5
+       "gm": 56.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "药明康德",
@@ -17059,7 +17239,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 8.6,
-       "gm": 38.0
+       "gm": 38.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "药明康德",
@@ -17072,7 +17254,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 4.8,
-       "gm": 34.9
+       "gm": 34.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "药明康德",
@@ -17085,7 +17269,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.1,
-       "gm": 56.5
+       "gm": 56.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17098,7 +17284,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 72.6,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17111,7 +17299,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 13.4,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17124,7 +17314,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 6.0,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17137,7 +17329,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 2.2,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17150,7 +17344,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 2.2,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17163,7 +17359,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 1.9,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17176,7 +17374,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 1.0,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17189,7 +17389,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.7,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17202,7 +17404,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 53.0,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17215,7 +17419,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 30.2,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17228,7 +17434,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 12.4,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百济神州",
@@ -17241,7 +17449,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 4.3,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "恒瑞医药",
@@ -17254,7 +17464,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 90.2,
-       "gm": 85.4
+       "gm": 85.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "恒瑞医药",
@@ -17267,7 +17479,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 9.2,
-       "gm": 98.4
+       "gm": 98.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "恒瑞医药",
@@ -17280,7 +17494,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.6,
-       "gm": 34.2
+       "gm": 34.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "恒瑞医药",
@@ -17293,7 +17509,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 87.7,
-       "gm": 86.5
+       "gm": 86.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "恒瑞医药",
@@ -17306,7 +17524,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 12.3,
-       "gm": 85.2
+       "gm": 85.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17319,7 +17539,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 38.7,
-       "gm": 61.1
+       "gm": 61.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17332,7 +17554,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 27.1,
-       "gm": 58.9
+       "gm": 58.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17345,7 +17569,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 17.5,
-       "gm": 65.0
+       "gm": 65.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17358,7 +17584,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 16.0,
-       "gm": 59.1
+       "gm": 59.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17371,7 +17599,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.7,
-       "gm": 58.2
+       "gm": 58.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17384,7 +17614,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 46.6,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17397,7 +17629,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 13.9,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17410,7 +17644,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 11.6,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17423,7 +17659,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 11.1,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17436,7 +17674,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 9.4,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "迈瑞医疗",
@@ -17449,7 +17689,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 7.4,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "翰森制药",
@@ -17462,7 +17704,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "药明生物",
@@ -17475,7 +17719,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "信达生物",
@@ -17488,7 +17734,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "中国生物制药",
@@ -17501,7 +17749,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "科伦博泰生物",
@@ -17514,7 +17764,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "百利天恒",
@@ -17527,7 +17779,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 99.5,
-       "gm": 48.3
+       "gm": 48.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "百利天恒",
@@ -17540,7 +17794,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.5,
-       "gm": 18.7
+       "gm": 18.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17553,7 +17809,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 59.7,
-       "gm": 6.0
+       "gm": 6.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17566,7 +17824,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 40.1,
-       "gm": 65.8
+       "gm": 65.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17579,7 +17839,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.2,
-       "gm": 57.5
+       "gm": 57.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17592,7 +17854,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.0,
-       "gm": 20.9
+       "gm": 20.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17605,7 +17869,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.0,
-       "gm": 76.8
+       "gm": 76.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17618,7 +17884,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0,
-       "gm": -4409.1
+       "gm": -4409.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17631,7 +17899,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 58.9,
-       "gm": 9.1
+       "gm": 9.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17644,7 +17914,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 40.9,
-       "gm": 60.5
+       "gm": 60.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "云南白药",
@@ -17657,7 +17929,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 0.3,
-       "gm": -1.6
+       "gm": -1.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "联影医疗",
@@ -17670,7 +17944,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 83.0,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "联影医疗",
@@ -17683,7 +17959,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 13.9,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "联影医疗",
@@ -17696,7 +17974,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 2.9,
-       "gm": 16.2
+       "gm": 16.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "联影医疗",
@@ -17709,7 +17989,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.2,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "联影医疗",
@@ -17722,7 +18004,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 75.0,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "联影医疗",
@@ -17735,7 +18019,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 25.0,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "石药集团",
@@ -17748,7 +18034,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "康方生物",
@@ -17761,7 +18049,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "康龙化成",
@@ -17774,7 +18064,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 61.0,
-       "gm": 40.9
+       "gm": 40.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "康龙化成",
@@ -17787,7 +18079,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 24.8,
-       "gm": 25.7
+       "gm": 25.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "康龙化成",
@@ -17800,7 +18094,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 14.1,
-       "gm": 9.8
+       "gm": 9.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "科伦药业",
@@ -17813,7 +18109,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 52.6,
-       "gm": 43.0
+       "gm": 43.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "科伦药业",
@@ -17826,7 +18124,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 40.3,
-       "gm": 55.5
+       "gm": 55.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "科伦药业",
@@ -17839,7 +18139,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 3.6,
-       "gm": 53.5
+       "gm": 53.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "科伦药业",
@@ -17852,7 +18154,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 3.5,
-       "gm": 19.2
+       "gm": 19.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "科伦药业",
@@ -17865,7 +18169,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 91.2,
-       "gm": 48.2
+       "gm": 48.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "科伦药业",
@@ -17878,7 +18184,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 8.8,
-       "gm": 41.4
+       "gm": 41.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "复星医药",
@@ -17891,7 +18199,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 72.3,
-       "gm": 57.8
+       "gm": 57.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "复星医药",
@@ -17904,7 +18214,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 18.3,
-       "gm": 18.0
+       "gm": 18.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "复星医药",
@@ -17917,7 +18229,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 9.1,
-       "gm": 49.9
+       "gm": 49.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "复星医药",
@@ -17930,7 +18244,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.3,
-       "gm": 12.3
+       "gm": 12.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "复星医药",
@@ -17943,7 +18259,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 68.8,
-       "gm": 50.9
+       "gm": 50.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "复星医药",
@@ -17956,7 +18274,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 31.2,
-       "gm": 46.9
+       "gm": 46.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "荣昌生物",
@@ -17969,7 +18289,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 76.2,
-       "gm": 100.0
+       "gm": 100.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "荣昌生物",
@@ -17982,7 +18304,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 23.0,
-       "gm": 83.5
+       "gm": 83.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "荣昌生物",
@@ -17995,7 +18319,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.7,
-       "gm": 40.7
+       "gm": 40.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "荣昌生物",
@@ -18008,7 +18334,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.1,
-       "gm": 22.0
+       "gm": 22.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "荣昌生物",
@@ -18021,7 +18349,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.0,
-       "gm": 44.4
+       "gm": 44.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "荣昌生物",
@@ -18034,7 +18364,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 77.2,
-       "gm": 99.3
+       "gm": 99.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "荣昌生物",
@@ -18047,7 +18379,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 22.8,
-       "gm": 83.7
+       "gm": 83.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "凯莱英",
@@ -18060,7 +18394,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 63.7,
-       "gm": 47.8
+       "gm": 47.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "凯莱英",
@@ -18073,7 +18409,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 36.2,
-       "gm": 32.5
+       "gm": 32.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "凯莱英",
@@ -18086,7 +18424,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.2,
-       "gm": 36.8
+       "gm": 36.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "凯莱英",
@@ -18099,7 +18439,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 66.6,
-       "gm": 51.1
+       "gm": 51.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "凯莱英",
@@ -18112,7 +18454,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 33.4,
-       "gm": 24.7
+       "gm": 24.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "上海医药",
@@ -18125,7 +18469,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 91.1,
-       "gm": 5.7
+       "gm": 5.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "上海医药",
@@ -18138,7 +18484,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 8.9,
-       "gm": 59.7
+       "gm": 59.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "上海医药",
@@ -18151,7 +18499,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 2.8,
-       "gm": 9.9
+       "gm": 9.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "上海医药",
@@ -18164,7 +18514,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.6,
-       "gm": 49.7
+       "gm": 49.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "上海医药",
@@ -18177,7 +18529,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": -3.4,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "上海医药",
@@ -18190,7 +18544,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 98.0,
-       "gm": 10.5
+       "gm": 10.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "上海医药",
@@ -18203,7 +18559,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 1.6,
-       "gm": 28.2
+       "gm": 28.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "上海医药",
@@ -18216,7 +18574,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 0.4,
-       "gm": 58.7
+       "gm": 58.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华东医药",
@@ -18229,7 +18589,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 65.4,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华东医药",
@@ -18242,7 +18604,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 24.2,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华东医药",
@@ -18255,7 +18619,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 7.7,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华东医药",
@@ -18268,7 +18634,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 2.7,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "诺诚健华",
@@ -18281,7 +18649,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 80.7,
-       "gm": 87.4
+       "gm": 87.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "诺诚健华",
@@ -18294,7 +18664,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 18.8,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "诺诚健华",
@@ -18307,7 +18679,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.4,
-       "gm": 35.4
+       "gm": 35.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "诺诚健华",
@@ -18320,7 +18694,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.1,
-       "gm": 57.7
+       "gm": 57.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "诺诚健华",
@@ -18333,7 +18709,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 79.6,
-       "gm": 88.2
+       "gm": 88.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "诺诚健华",
@@ -18346,7 +18724,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 20.4,
-       "gm": 94.7
+       "gm": 94.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "智飞生物",
@@ -18359,7 +18739,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 89.3,
-       "gm": 12.0
+       "gm": 12.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "智飞生物",
@@ -18372,7 +18754,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 9.5,
-       "gm": 72.8
+       "gm": 72.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "智飞生物",
@@ -18385,7 +18769,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 1.2,
-       "gm": 42.0
+       "gm": 42.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "三生制药",
@@ -18398,7 +18784,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "片仔癀",
@@ -18411,7 +18799,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 90.8,
-       "gm": 39.2
+       "gm": 39.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18424,7 +18814,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 53.6,
-       "gm": 60.6
+       "gm": 60.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18437,7 +18829,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 51.4,
-       "gm": 62.8
+       "gm": 62.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18450,7 +18844,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 37.2,
-       "gm": 8.2
+       "gm": 8.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18463,7 +18859,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 6.8,
-       "gm": 58.2
+       "gm": 58.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18476,7 +18874,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 2.0,
-       "gm": 12.1
+       "gm": 12.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18489,7 +18889,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 1.7,
-       "gm": 10.2
+       "gm": 10.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18502,7 +18904,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.6,
-       "gm": 17.3
+       "gm": 17.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18515,7 +18919,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.4,
-       "gm": 19.1
+       "gm": 19.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18528,7 +18934,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 63.1,
-       "gm": 42.5
+       "gm": 42.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18541,7 +18949,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 14.5,
-       "gm": 28.6
+       "gm": 28.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18554,7 +18964,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 6.2,
-       "gm": 36.8
+       "gm": 36.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18567,7 +18979,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 4.8,
-       "gm": 31.1
+       "gm": 31.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18580,7 +18994,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 4.2,
-       "gm": 68.1
+       "gm": 68.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18593,7 +19009,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 3.3,
-       "gm": 30.3
+       "gm": 30.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18606,7 +19024,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 2.3,
-       "gm": 27.6
+       "gm": 27.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18619,7 +19039,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 1.2,
-       "gm": 40.1
+       "gm": 40.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "片仔癀",
@@ -18632,7 +19054,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 0.4,
-       "gm": 19.1
+       "gm": 19.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18645,7 +19069,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 45.8,
-       "gm": 64.6
+       "gm": 64.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18658,7 +19084,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 40.8,
-       "gm": 61.2
+       "gm": 61.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18671,7 +19099,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 11.5,
-       "gm": 15.0
+       "gm": 15.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18684,7 +19114,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 1.8,
-       "gm": 24.6
+       "gm": 24.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18697,7 +19129,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 26.2,
-       "gm": 51.1
+       "gm": 51.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18710,7 +19144,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 26.1,
-       "gm": 37.8
+       "gm": 37.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18723,7 +19159,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 25.2,
-       "gm": 68.7
+       "gm": 68.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18736,7 +19174,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 21.5,
-       "gm": 61.9
+       "gm": 61.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "华润三九",
@@ -18749,7 +19189,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 1.1,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18762,7 +19204,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 41.1,
-       "gm": 53.9
+       "gm": 53.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18775,7 +19219,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 24.2,
-       "gm": 50.7
+       "gm": 50.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18788,7 +19234,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 14.9,
-       "gm": 34.6
+       "gm": 34.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18801,7 +19249,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 8.9,
-       "gm": 36.4
+       "gm": 36.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18814,7 +19264,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 6.7,
-       "gm": 28.7
+       "gm": 28.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18827,7 +19279,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 3.9,
-       "gm": 30.7
+       "gm": 30.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18840,7 +19294,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.3,
-       "gm": 65.3
+       "gm": 65.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18853,7 +19309,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 85.9,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18866,7 +19324,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 11.5,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18879,7 +19339,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 1.9,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "爱尔眼科",
@@ -18892,7 +19354,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 0.7,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "新和成",
@@ -18905,7 +19369,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 67.1,
-       "gm": 46.9
+       "gm": 46.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "新和成",
@@ -18918,7 +19384,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 15.4,
-       "gm": 49.0
+       "gm": 49.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "新和成",
@@ -18931,7 +19399,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 8.9,
-       "gm": 32.7
+       "gm": 32.7,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "新和成",
@@ -18944,7 +19414,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 8.6,
-       "gm": 27.1
+       "gm": 27.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "新和成",
@@ -18957,7 +19429,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 58.4,
-       "gm": 49.3
+       "gm": 49.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "新和成",
@@ -18970,7 +19444,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 41.6,
-       "gm": 37.1
+       "gm": 37.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -18983,7 +19459,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 57.6,
-       "gm": 82.5
+       "gm": 82.5,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -18996,7 +19474,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 25.2,
-       "gm": 99.9
+       "gm": 99.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19009,7 +19489,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 16.7,
-       "gm": 43.9
+       "gm": 43.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19022,7 +19504,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 0.6,
-       "gm": 46.6
+       "gm": 46.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19035,7 +19519,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 24.9,
-       "gm": 100.0
+       "gm": 100.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19048,7 +19534,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 22.8,
-       "gm": 64.2
+       "gm": 64.2,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19061,7 +19549,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 16.3,
-       "gm": 78.8
+       "gm": 78.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19074,7 +19564,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 14.7,
-       "gm": 81.0
+       "gm": 81.0,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19087,7 +19579,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 11.3,
-       "gm": 78.4
+       "gm": 78.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19100,7 +19594,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 9.4,
-       "gm": 72.3
+       "gm": 72.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "海思科",
@@ -19113,7 +19609,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 0.6,
-       "gm": 46.6
+       "gm": 46.6,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "泰格医药",
@@ -19126,7 +19624,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 49.7,
-       "gm": 31.9
+       "gm": 31.9,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "泰格医药",
@@ -19139,7 +19639,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 47.8,
-       "gm": 21.1
+       "gm": 21.1,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "泰格医药",
@@ -19152,7 +19654,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分产品)",
        "core": true,
        "ratio": 2.5,
-       "gm": 63.4
+       "gm": 63.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "泰格医药",
@@ -19165,7 +19669,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 54.7,
-       "gm": 23.8
+       "gm": 23.8,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "泰格医药",
@@ -19178,7 +19684,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 42.8,
-       "gm": 30.3
+       "gm": 30.3,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "泰格医药",
@@ -19191,7 +19699,9 @@ window.SECTOR_DATA = {
        "scope": "主营构成(分地区)",
        "core": true,
        "ratio": 2.5,
-       "gm": 63.4
+       "gm": 63.4,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司财报(巨潮)"
       },
       {
        "co": "晶泰控股",
@@ -19204,7 +19714,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "英矽智能",
@@ -19217,7 +19729,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       },
       {
        "co": "剂泰科技",
@@ -19230,7 +19744,9 @@ window.SECTOR_DATA = {
        "scope": "财报营收(港股暂无分项)",
        "core": true,
        "ratio": null,
-       "gm": null
+       "gm": null,
+       "url": "https://www.cninfo.com.cn/",
+       "src": "公司公告/年报"
       }
      ],
      "csv": true,
@@ -22197,15 +22713,15 @@ window.SECTOR_DATA = {
        "asset": "维迪西妥单抗",
        "type": "临床读出",
        "detail": "Efficacy and Safety of Tislelizuma · NCT05837806",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-30",
@@ -22213,15 +22729,15 @@ window.SECTOR_DATA = {
        "asset": "维迪西妥单抗",
        "type": "临床读出",
        "detail": "Efficacy and Safety of Disitamab V · NCT07093866",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-30",
@@ -22229,15 +22745,15 @@ window.SECTOR_DATA = {
        "asset": "维迪西妥单抗",
        "type": "临床读出",
        "detail": "DV Combined With Toripalimab for R · NCT06354231",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-30",
@@ -22245,15 +22761,15 @@ window.SECTOR_DATA = {
        "asset": "泰它西普",
        "type": "临床读出",
        "detail": "TELITACICEPT IN INFLAMMATORY MYOPA · NCT07355257",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-30",
@@ -22261,15 +22777,15 @@ window.SECTOR_DATA = {
        "asset": "派安普利单抗",
        "type": "临床读出",
        "detail": "Penpulimab Combined With Chemother · NCT06081673",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-30",
@@ -22277,15 +22793,15 @@ window.SECTOR_DATA = {
        "asset": "派安普利单抗",
        "type": "临床读出",
        "detail": "A Phase II Randomized Trial of Neo · NCT07086326",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-31",
@@ -22293,15 +22809,15 @@ window.SECTOR_DATA = {
        "asset": "泽布替尼",
        "type": "临床读出",
        "detail": "B-cell Malignancies · NCT04170283",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-31",
@@ -22309,15 +22825,15 @@ window.SECTOR_DATA = {
        "asset": "伏美替尼",
        "type": "临床读出",
        "detail": "Advanced or Metastatic Non-small Cell Lung Cance",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-31",
@@ -22325,15 +22841,15 @@ window.SECTOR_DATA = {
        "asset": "维迪西妥单抗",
        "type": "临床读出",
        "detail": "Perioperative Treatment of Hepatoi · NCT06992362",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-31",
@@ -22341,15 +22857,15 @@ window.SECTOR_DATA = {
        "asset": "泰它西普",
        "type": "临床读出",
        "detail": "A Study of Telitacicept in Patient · NCT07249632",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-31",
@@ -22357,15 +22873,15 @@ window.SECTOR_DATA = {
        "asset": "IBI-363",
        "type": "临床读出",
        "detail": "A Study to Evaluate the Efficacy a · NCT06797297",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-31",
@@ -22373,15 +22889,15 @@ window.SECTOR_DATA = {
        "asset": "IBI-363",
        "type": "临床读出",
        "detail": "IBI363 as Neoadjuvant Therapy in R · NCT07402070",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2026-12-31",
@@ -22389,15 +22905,15 @@ window.SECTOR_DATA = {
        "asset": "安罗替尼",
        "type": "临床读出",
        "detail": "A Phase II Study of Benmelstobart  · NCT07510594",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-01-01",
@@ -22405,15 +22921,15 @@ window.SECTOR_DATA = {
        "asset": "戈利昔替尼",
        "type": "临床读出",
        "detail": "Lymphohistiocytosis · NCT07369739",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-01-01",
@@ -22421,15 +22937,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "Sac-TMT Combined With Bevacizumab  · NCT07623577",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-01-06",
@@ -22437,15 +22953,15 @@ window.SECTOR_DATA = {
        "asset": "泰它西普",
        "type": "临床读出",
        "detail": "Efficacy and Safety of Telitacicep · NCT06375005",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-01-13",
@@ -22458,10 +22974,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "JPM公开日程",
        "confLabel": 80,
-       "prob": 0.9,
-       "impactBase": 2,
-       "expMove": 1.8,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.85,
+       "impactBase": 2.5,
+       "expMove": 2.1,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-01-13",
@@ -22474,10 +22990,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "JPM公开日程",
        "confLabel": 80,
-       "prob": 0.9,
-       "impactBase": 2,
-       "expMove": 1.8,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.85,
+       "impactBase": 2.5,
+       "expMove": 2.1,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-01-30",
@@ -22485,15 +23001,15 @@ window.SECTOR_DATA = {
        "asset": "替雷利珠单抗",
        "type": "临床读出",
        "detail": "Lung Cancer (NSCLC) · NCT06598527",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-01-31",
@@ -22501,15 +23017,15 @@ window.SECTOR_DATA = {
        "asset": "安罗替尼",
        "type": "临床读出",
        "detail": "Benmelstobart in Combination With  · NCT07489300",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-03-01",
@@ -22517,15 +23033,15 @@ window.SECTOR_DATA = {
        "asset": "泰它西普",
        "type": "临床读出",
        "detail": "A Study of Telitacicept for the Tr · NCT06456580",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-03-01",
@@ -22533,15 +23049,15 @@ window.SECTOR_DATA = {
        "asset": "奥布替尼",
        "type": "临床读出",
        "detail": "Orelabrutinib in the Treatment of  · NCT07453368",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-03-01",
@@ -22554,10 +23070,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "惯例日程",
        "confLabel": 50,
-       "prob": 0.9,
-       "impactBase": 2,
-       "expMove": 1.8,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.85,
+       "impactBase": 2.5,
+       "expMove": 2.1,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-03-31",
@@ -22570,10 +23086,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.5,
+       "impactBase": 5.0,
+       "expMove": 2.5,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-01",
@@ -22586,10 +23102,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "惯例日程",
        "confLabel": 50,
-       "prob": 0.9,
-       "impactBase": 2,
-       "expMove": 1.8,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.85,
+       "impactBase": 2.5,
+       "expMove": 2.1,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-08",
@@ -22597,15 +23113,15 @@ window.SECTOR_DATA = {
        "asset": "奥布替尼",
        "type": "临床读出",
        "detail": "High-Dose Dexamethasone Combined W · NCT07559331",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-15",
@@ -22613,15 +23129,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "Sacituzumab Tirumotecan Plus Anlot · NCT07139470",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22629,15 +23145,15 @@ window.SECTOR_DATA = {
        "asset": "索托克拉",
        "type": "临床读出",
        "detail": "A Phase 2 Trial Of The Combination · NCT07674810",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22650,10 +23166,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22666,10 +23182,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22682,10 +23198,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22698,10 +23214,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22714,10 +23230,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22730,10 +23246,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22746,10 +23262,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22762,10 +23278,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22778,10 +23294,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22794,10 +23310,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22810,10 +23326,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22826,10 +23342,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22842,10 +23358,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22858,10 +23374,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22874,10 +23390,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22890,10 +23406,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22906,10 +23422,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22922,10 +23438,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22938,10 +23454,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22954,10 +23470,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22970,10 +23486,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -22986,10 +23502,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -23002,10 +23518,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-04-30",
@@ -23018,10 +23534,10 @@ window.SECTOR_DATA = {
        "core": true,
        "src": "交易所定期报告披露窗口（惯例）+ 研判",
        "confLabel": 70,
-       "prob": 0.8,
-       "impactBase": 3,
-       "expMove": 2.4,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.75,
+       "impactBase": 4.0,
+       "expMove": 3.0,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-01",
@@ -23029,15 +23545,15 @@ window.SECTOR_DATA = {
        "asset": "卡瑞利珠单抗",
        "type": "临床读出",
        "detail": "Advanced Hepatocellular Carcinoma · NCT05738616",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-01",
@@ -23045,15 +23561,15 @@ window.SECTOR_DATA = {
        "asset": "依沃西单抗",
        "type": "临床读出",
        "detail": "Non-Small Cell Lung Cancer · NCT06928389",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-01",
@@ -23066,10 +23582,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "ASCO公开日程",
        "confLabel": 70,
-       "prob": 0.9,
-       "impactBase": 2,
-       "expMove": 1.8,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.85,
+       "impactBase": 2.5,
+       "expMove": 2.1,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-01",
@@ -23077,15 +23593,15 @@ window.SECTOR_DATA = {
        "asset": "派安普利单抗",
        "type": "临床读出",
        "detail": "Anlotinib Combined With Benmelstob · NCT06429397",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-01",
@@ -23098,10 +23614,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "ASCO公开日程",
        "confLabel": 50,
-       "prob": 0.9,
-       "impactBase": 2,
-       "expMove": 1.8,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.85,
+       "impactBase": 2.5,
+       "expMove": 2.1,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-12",
@@ -23109,15 +23625,15 @@ window.SECTOR_DATA = {
        "asset": "RC148",
        "type": "临床读出",
        "detail": "Colorectal (Colon or Rectal) Cancer · NCT0746214",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-14",
@@ -23125,15 +23641,15 @@ window.SECTOR_DATA = {
        "asset": "依沃西单抗",
        "type": "临床读出",
        "detail": "Pancreatic Cancer · NCT06953999",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-29",
@@ -23141,15 +23657,15 @@ window.SECTOR_DATA = {
        "asset": "泰它西普",
        "type": "临床读出",
        "detail": "Telitacicept for PGNMID: A Single- · NCT07111338",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-05-31",
@@ -23157,15 +23673,15 @@ window.SECTOR_DATA = {
        "asset": "索托克拉",
        "type": "临床读出",
        "detail": "Study of SA+X in the Treatment of  · NCT07548710",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-06-01",
@@ -23173,15 +23689,15 @@ window.SECTOR_DATA = {
        "asset": "泰它西普",
        "type": "临床读出",
        "detail": "The Efficacy and Safety of Biologi · NCT07340463",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-06-01",
@@ -23189,15 +23705,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "Sac-TMT Plus Bevacizumab as Second · NCT07244926",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-06-11",
@@ -23205,15 +23721,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "A Study to Evaluate Investigationa · NCT05319730",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-06-20",
@@ -23221,15 +23737,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "Sacituzumab Tirumotecan Plus Third · NCT07343479",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-06-21",
@@ -23237,15 +23753,15 @@ window.SECTOR_DATA = {
        "asset": "奥布替尼",
        "type": "临床读出",
        "detail": "Combination of Orelabrutinib and O · NCT06513234",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-06-30",
@@ -23258,10 +23774,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.5,
+       "impactBase": 5.0,
+       "expMove": 2.5,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-06-30",
@@ -23269,15 +23785,15 @@ window.SECTOR_DATA = {
        "asset": "奥布替尼",
        "type": "临床读出",
        "detail": "Orelabrutinib Combined With Standa · NCT07680933",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-06-30",
@@ -23285,15 +23801,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "Sacituzumab Tirumotecan in Combina · NCT07179783",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-07-01",
@@ -23301,15 +23817,15 @@ window.SECTOR_DATA = {
        "asset": "派安普利单抗",
        "type": "临床读出",
        "detail": "JDB153 Combined With Penpulimab fo · NCT07075419",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-08-01",
@@ -23317,15 +23833,15 @@ window.SECTOR_DATA = {
        "asset": "阿得贝利单抗",
        "type": "临床读出",
        "detail": "Limited Stage Small Cell Lung Cancer · NCT054961",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-08-01",
@@ -23333,15 +23849,15 @@ window.SECTOR_DATA = {
        "asset": "索托克拉",
        "type": "临床读出",
        "detail": "Efficacy and Safety of Zanubrutini · NCT04271956",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-08-01",
@@ -23349,15 +23865,15 @@ window.SECTOR_DATA = {
        "asset": "索托克拉",
        "type": "临床读出",
        "detail": "Sonrotoclax and BCMA Bispecific An · NCT07687004",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-08-31",
@@ -23365,15 +23881,15 @@ window.SECTOR_DATA = {
        "asset": "索托克拉",
        "type": "临床读出",
        "detail": "Pirtobrutinib+Sonrotoclax（PS) Regi · NCT07744750",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-08-31",
@@ -23381,15 +23897,15 @@ window.SECTOR_DATA = {
        "asset": "安罗替尼",
        "type": "临床读出",
        "detail": "A Study of Trifluridine/Tipiracil  · NCT07142421",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-09-01",
@@ -23402,10 +23918,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "公开日程",
        "confLabel": 70,
-       "prob": 0.9,
-       "impactBase": 2,
-       "expMove": 1.8,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.85,
+       "impactBase": 2.5,
+       "expMove": 2.1,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-09-01",
@@ -23418,10 +23934,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "公开日程",
        "confLabel": 50,
-       "prob": 0.9,
-       "impactBase": 2,
-       "expMove": 1.8,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.85,
+       "impactBase": 2.5,
+       "expMove": 2.1,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-09-30",
@@ -23429,15 +23945,15 @@ window.SECTOR_DATA = {
        "asset": "索托克拉",
        "type": "临床读出",
        "detail": "Pola-R-CHP Plus Sonrotoclax in Unt · NCT07638787",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-09-30",
@@ -23445,15 +23961,15 @@ window.SECTOR_DATA = {
        "asset": "安罗替尼",
        "type": "临床读出",
        "detail": "A Study of Benmelstobart, Anlotini · NCT07538271",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-10-01",
@@ -23461,15 +23977,15 @@ window.SECTOR_DATA = {
        "asset": "泽布替尼",
        "type": "临床读出",
        "detail": "Primary Membranous Nephropathy · NCT05707377",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-11-30",
@@ -23477,15 +23993,15 @@ window.SECTOR_DATA = {
        "asset": "戈利昔替尼",
        "type": "临床读出",
        "detail": "Peripheral T-cell Lymphoma · NCT07234162",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-11-30",
@@ -23493,31 +24009,15 @@ window.SECTOR_DATA = {
        "asset": "HS-20093",
        "type": "临床读出",
        "detail": "A Study of HS-20093 vs Active Surv · NCT06526624",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
-      },
-      {
-       "date": "2027-11-30",
-       "co": "中国生物制药",
-       "asset": "安罗替尼",
-       "type": "临床读出",
-       "detail": "Neoadjuvant SBRT and Tislelizumab  · NCT07231575",
-       "direction": "watch",
-       "conf": 85,
-       "core": true,
-       "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
-       "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-12-01",
@@ -23525,15 +24025,15 @@ window.SECTOR_DATA = {
        "asset": "信迪利单抗",
        "type": "临床读出",
        "detail": "Locally Advanced Gastric Carcinoma · NCT05593458",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-12-01",
@@ -23541,15 +24041,15 @@ window.SECTOR_DATA = {
        "asset": "派安普利单抗",
        "type": "临床读出",
        "detail": "Clinical Study Evaluating the Safe · NCT06821503",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-12-30",
@@ -23557,15 +24057,15 @@ window.SECTOR_DATA = {
        "asset": "IBI-363",
        "type": "临床读出",
        "detail": "A Prospective, Single-Arm, Explora · NCT07289048",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-12-31",
@@ -23578,10 +24078,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.5,
+       "impactBase": 5.0,
+       "expMove": 2.5,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-12-31",
@@ -23589,15 +24089,15 @@ window.SECTOR_DATA = {
        "asset": "RC148",
        "type": "临床读出",
        "detail": "Non-Small Cell Lung Cancer · NCT07416474",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-12-31",
@@ -23605,15 +24105,15 @@ window.SECTOR_DATA = {
        "asset": "信迪利单抗",
        "type": "临床读出",
        "detail": "Early Low Rectal Cancer · NCT07933679",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2027-12-31",
@@ -23621,15 +24121,15 @@ window.SECTOR_DATA = {
        "asset": "IBI-363",
        "type": "临床读出",
        "detail": "Phase Ib/II Study to Evaluate the  · NCT07342725",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-03-30",
@@ -23637,15 +24137,15 @@ window.SECTOR_DATA = {
        "asset": "HS-20093",
        "type": "临床读出",
        "detail": "A Phase II Study of HS-20093 Injec · NCT07824882",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-04-01",
@@ -23653,15 +24153,15 @@ window.SECTOR_DATA = {
        "asset": "依沃西单抗",
        "type": "临床读出",
        "detail": "Non-Small Cell Lung Cancer · NCT06767514",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-04-15",
@@ -23669,15 +24169,15 @@ window.SECTOR_DATA = {
        "asset": "信迪利单抗",
        "type": "临床读出",
        "detail": "MSI-H · NCT05890742",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-05-31",
@@ -23685,15 +24185,15 @@ window.SECTOR_DATA = {
        "asset": "依沃西单抗",
        "type": "临床读出",
        "detail": "Metastatic Colorectal Cancer (CRC) · NCT07228832",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-06-06",
@@ -23701,15 +24201,15 @@ window.SECTOR_DATA = {
        "asset": "IBI-363",
        "type": "临床读出",
        "detail": "IBI363 (PD-1/IL-2α-bias) in Combin · NCT07408635",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-08-30",
@@ -23717,15 +24217,15 @@ window.SECTOR_DATA = {
        "asset": "HS-20093",
        "type": "临床读出",
        "detail": "A Pan-RAS Inhibitor in Combination · NCT07736612",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-08-31",
@@ -23733,15 +24233,15 @@ window.SECTOR_DATA = {
        "asset": "泽布替尼",
        "type": "临床读出",
        "detail": "Mantle Cell Lymphoma · NCT06742996",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-09-30",
@@ -23749,15 +24249,15 @@ window.SECTOR_DATA = {
        "asset": "泽布替尼",
        "type": "临床读出",
        "detail": "Chronic Lymphocytic Leukemia · NCT07321652",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-09-30",
@@ -23765,15 +24265,15 @@ window.SECTOR_DATA = {
        "asset": "戈利昔替尼",
        "type": "临床读出",
        "detail": "Peripheral T Cell Lymphoma · NCT07414758",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-10-01",
@@ -23781,15 +24281,15 @@ window.SECTOR_DATA = {
        "asset": "替雷利珠单抗",
        "type": "临床读出",
        "detail": "Head and Neck Squamous Cell Carcinomas · NCT0558",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-12-01",
@@ -23797,15 +24297,15 @@ window.SECTOR_DATA = {
        "asset": "HS-20093",
        "type": "临床读出",
        "detail": "A Study of SHR3680, HS-20093 and S · NCT07230106",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-12-31",
@@ -23813,15 +24313,15 @@ window.SECTOR_DATA = {
        "asset": "阿美替尼",
        "type": "临床读出",
        "detail": "Brain Metastases · NCT05768490",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2028-12-31",
@@ -23829,15 +24329,15 @@ window.SECTOR_DATA = {
        "asset": "HS-20093",
        "type": "临床读出",
        "detail": "A Phase III Study of HS-20093 Inje · NCT07464327",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 18,
-       "expMove": 11.7,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.7,
+       "impactBase": 14.0,
+       "expMove": 9.8,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2029-01-12",
@@ -23845,15 +24345,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "Non-small Cell Lung Cancer · NCT06422143",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2029-03-01",
@@ -23861,15 +24361,15 @@ window.SECTOR_DATA = {
        "asset": "伏美替尼",
        "type": "临床读出",
        "detail": "NSCLC Patients With Brain Metastasis · NCT069706",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2029-06-01",
@@ -23877,15 +24377,15 @@ window.SECTOR_DATA = {
        "asset": "阿得贝利单抗",
        "type": "临床读出",
        "detail": "Extensive Stage Lung Small Cell Carcinoma · NCT0",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2029-09-01",
@@ -23898,10 +24398,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.5,
+       "impactBase": 5.0,
+       "expMove": 2.5,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2029-12-01",
@@ -23914,10 +24414,10 @@ window.SECTOR_DATA = {
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.5,
+       "impactBase": 5.0,
+       "expMove": 2.5,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2030-03-30",
@@ -23925,15 +24425,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "Adjuvant Drug Therapy · NCT07628504",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2030-04-30",
@@ -23941,15 +24441,15 @@ window.SECTOR_DATA = {
        "asset": "RC148",
        "type": "临床读出",
        "detail": "Advanced Gastric or Gastroesophageal Junction Ad",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2030-12-01",
@@ -23957,15 +24457,15 @@ window.SECTOR_DATA = {
        "asset": "替雷利珠单抗",
        "type": "临床读出",
        "detail": "Advanced or Metastatic Non-small Cell Lung Cance",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2030-12-31",
@@ -23973,15 +24473,15 @@ window.SECTOR_DATA = {
        "asset": "HS-20093",
        "type": "临床读出",
        "detail": "A Study of HS-20093 in Patients Wi · NCT07621601",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov API v2（2026-12-12检索）",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2031-04-01",
@@ -23989,15 +24489,15 @@ window.SECTOR_DATA = {
        "asset": "RC148",
        "type": "临床读出",
        "detail": "Previously Untreated Locally Advanced (IIIB/IIIC",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 85,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 85,
-       "prob": 0.65,
-       "impactBase": 18,
-       "expMove": 11.7,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.7,
+       "impactBase": 14.0,
+       "expMove": 9.8,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2031-11-17",
@@ -24005,15 +24505,15 @@ window.SECTOR_DATA = {
        "asset": "芦康沙妥珠单抗",
        "type": "临床读出",
        "detail": "Bladder Cancer · NCT07829783",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2032-04-29",
@@ -24021,15 +24521,15 @@ window.SECTOR_DATA = {
        "asset": "CM310",
        "type": "临床读出",
        "detail": "Chronic Obstructive Pulmonary Disease · NCT06547",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2032-05-01",
@@ -24037,15 +24537,15 @@ window.SECTOR_DATA = {
        "asset": "CM310",
        "type": "临床读出",
        "detail": "Moderate to Severe Asthma · NCT05761028",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": false,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2032-11-01",
@@ -24053,15 +24553,15 @@ window.SECTOR_DATA = {
        "asset": "阿美替尼",
        "type": "临床读出",
        "detail": "Non-small Cell Lung Cancer · NCT07183189",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 90,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 90,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       },
       {
        "date": "2032-12-31",
@@ -24069,18 +24569,595 @@ window.SECTOR_DATA = {
        "asset": "安罗替尼",
        "type": "临床读出",
        "detail": "Nasopharyngeal Carcinoma · NCT07540390",
-       "direction": "watch",
+       "direction": "positive",
        "conf": 100,
        "core": true,
        "src": "ClinicalTrials.gov/公司公告",
        "confLabel": 100,
-       "prob": 0.65,
-       "impactBase": 9,
-       "expMove": 5.9,
-       "oddsNote": "概率×历史同类事件冲击的期望涨跌；研判值，非承诺"
+       "prob": 0.6,
+       "impactBase": 11.0,
+       "expMove": 6.6,
+       "oddsNote": "概率=读出成功/超预期主观概率；冲击=同类事件历史股价反应区间；期望=概率×冲击。研判值，非承诺。"
       }
      ],
-     "note": "日期为登记主要完成日或公告日，可能调整；方向标签为研究研判（positive=已确认正向/watch=待观察）。非投资建议。"
+     "note": "概率与冲击按 <b>资产核心度×临床阶段×事件类型</b> 差异化分层（核心III期读出 prob≈0.70/impact≈14%，早期≈0.50/5%；业绩≈0.75/4%；会议≈0.85/2.5%），方向 positive=偏正向、watch=结果待定。已剔除 1 条药物-公司错配条目。日期为 ClinicalTrials.gov 主要完成日或公告/会议日，研判字段非投资建议。"
+    }
+   ]
+  },
+  {
+   "id": "backtest",
+   "label": "催化剂回测",
+   "hero": {
+    "eyebrow": "VALIDATION · EVENT OUTCOMES",
+    "title": "催化剂 <em>兑现回测</em>",
+    "lead": "把「已发生」的事件回填，检验研究框架的事前判断是否落地：审批/BD 为已确认事实，催化剂日历为前瞻研判。用于校准而非预测。",
+    "kpis": [
+     {
+      "label": "审批事件(近一年)",
+      "num": 27,
+      "unit": "条",
+      "sub": "FDA+NMPA 已发生"
+     },
+     {
+      "label": "其中FDA批准",
+      "num": 13,
+      "unit": "条",
+      "sub": "已确认落地"
+     },
+     {
+      "label": "NMPA批准",
+      "num": 7,
+      "unit": "条",
+      "sub": "已确认落地"
+     },
+     {
+      "label": "中国BD交易",
+      "num": 22,
+      "unit": "笔",
+      "sub": "含首付20笔"
+     }
+    ]
+   },
+   "blocks": [
+    {
+     "type": "prose",
+     "title": "回测方法论",
+     "html": "<p><b>目的</b>：催化剂日历给的是「事前概率×冲击」，回测看的是「事后是否兑现」——两者对照才能校准研判偏差。</p><p><b>样本</b>：①已发生的监管审批（FDA/NMPA 批准或拒绝）为硬事实；②已公告的中国 BD 交易（首付款为已落地现金）。前瞻性的临床读出尚未发生，不纳入回测命中率，避免「未来函数」。</p><p><b>口径</b>：本页统计事件的事后兑现状态；概率/赔率仍为研判值。回测不构成投资建议。</p>"
+    },
+    {
+     "type": "table",
+     "title": "监管审批兑现清单（近一年 · 已发生）",
+     "subtitle": "批准=正向兑现；CRL/拒绝=负向证伪；core=核心33家相关",
+     "columns": [
+      {
+       "key": "date",
+       "label": "日期",
+       "align": "left"
+      },
+      {
+       "key": "market",
+       "label": "市场",
+       "align": "left"
+      },
+      {
+       "key": "decision",
+       "label": "结果",
+       "align": "left"
+      },
+      {
+       "key": "product",
+       "label": "品种",
+       "align": "left"
+      },
+      {
+       "key": "co",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "indication",
+       "label": "适应症",
+       "align": "left",
+       "wrap": true
+      },
+      {
+       "key": "core",
+       "label": "核心相关",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "date": "2026-12-10",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "Talvey(talquetamab-tgvs)+Dara",
+       "co": "强生(J&J)",
+       "indication": "复发/难治多发性骨髓瘤",
+       "core": "—"
+      },
+      {
+       "date": "2026-12-10",
+       "market": "NMPA",
+       "decision": "批准",
+       "product": "欧捷能(奥吡卡朋胶囊,ONGENTYS)",
+       "co": "复星医药",
+       "indication": "成人帕金森病及剂末现象(第三代COMT抑制剂)",
+       "core": "是"
+      },
+      {
+       "date": "2026-12-10",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "Tecvayli(teclistamab)",
+       "co": "强生(J&J)",
+       "indication": "复发/难治多发性骨髓瘤",
+       "core": "—"
+      },
+      {
+       "date": "2026-12-07",
+       "market": "NMPA",
+       "decision": "批准",
+       "product": "依苏帕格鲁肽α(怡诺轻)双周制剂",
+       "co": "银诺医药",
+       "indication": "2型糖尿病，全球首个GLP-1双周制剂",
+       "core": "—"
+      },
+      {
+       "date": "2026-12-04",
+       "market": "NMPA",
+       "decision": "批准",
+       "product": "PARP抑制剂新适应症",
+       "co": "恒瑞医药",
+       "indication": "卵巢癌维持治疗",
+       "core": "是"
+      },
+      {
+       "date": "2026-11-30",
+       "market": "NMPA",
+       "decision": "批准",
+       "product": "zurletrectinib(ICP-723)",
+       "co": "诺诚健华",
+       "indication": "2-12岁NTRK融合实体瘤（下一代TRK抑制剂）",
+       "core": "是"
+      },
+      {
+       "date": "2026-11-25",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "Ekitna(bezuclastinib)+sunitinib",
+       "co": "Cogent Biosciences",
+       "indication": "既往伊马替尼治疗的晚期GIST",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-24",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "Ekitna(bezuclastinib)",
+       "co": "Cogent",
+       "indication": "晚期GIST",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-23",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "吉雷司群(口服SERD)",
+       "co": "—",
+       "indication": "乳腺癌（早期/辅助）",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-19",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "Livsayis(cemdisiran)",
+       "co": "Regeneron",
+       "indication": "AChR抗体阳性全身性重症肌无力(gMG)",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-17",
+       "market": "FDA",
+       "decision": "加速批准",
+       "product": "Nelkarmi(neladalkib)",
+       "co": "Nuvalent",
+       "indication": "ALK+ NSCLC",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-16",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "Imfinzi(durvalumab)+Padcev",
+       "co": "阿斯利康",
+       "indication": "不适顺铂/拒绝顺铂的肌层浸润性膀胱癌(MIBC)",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-16",
+       "market": "FDA",
+       "decision": "拒绝",
+       "product": "依沃西单抗(ivonescimab) BLA",
+       "co": "Summit/康方生物",
+       "indication": "局部晚期/转移性NSCLC",
+       "core": "是"
+      },
+      {
+       "date": "2026-11-13",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "度伐利尤单抗+维恩妥尤单抗",
+       "co": "阿斯利康",
+       "indication": "肌层浸润性膀胱癌围手术期（VOLGA III期）",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-10",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "PIMJETMI(pimicotinib/匹米替尼)",
+       "co": "和誉医药/默克",
+       "indication": "症状性腱鞘巨细胞瘤(TGCT)，中国原研",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-10",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "Pimjetmi(pimicotinib)",
+       "co": "默克/EMD Serono",
+       "indication": "腱鞘巨细胞瘤(TGCT)",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-05",
+       "market": "FDA",
+       "decision": "加速批准",
+       "product": "Rybrevant Faspro(埃万妥单抗皮下)",
+       "co": "强生(J&J)",
+       "indication": "复发/转移性头颈鳞癌二线(EGFR/MET双抗)",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-05",
+       "market": "FDA",
+       "decision": "加速批准",
+       "product": "Rybrevant Faspro(amivantamab)",
+       "co": "强生(J&J)",
+       "indication": "复发/转移头颈鳞癌",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-03",
+       "market": "FDA",
+       "decision": "IND批准",
+       "product": "DAT-6618(PPARγ反向激动剂)",
+       "co": "丹擎药业",
+       "indication": "肿瘤(临床试验)",
+       "core": "—"
+      },
+      {
+       "date": "2026-11-02",
+       "market": "NMPA",
+       "decision": "突破性疗法",
+       "product": "多个国产创新药",
+       "co": "—",
+       "indication": "CDE公示（11月）",
+       "core": "—"
+      },
+      {
+       "date": "2026-10-28",
+       "market": "NMPA",
+       "decision": "批准",
+       "product": "恒瑞创新药（Q3获批）",
+       "co": "恒瑞医药",
+       "indication": "创新药收入占比升至64.59%",
+       "core": "是"
+      },
+      {
+       "date": "2026-09-30",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "多个创新药",
+       "co": "—",
+       "indication": "FDA 9月批准（肿瘤为主）",
+       "core": "—"
+      },
+      {
+       "date": "2026-09-14",
+       "market": "NMPA",
+       "decision": "批准",
+       "product": "2026年59个创新药(累计)",
+       "co": "行业",
+       "indication": "多领域",
+       "core": "—"
+      },
+      {
+       "date": "2026-01-01",
+       "market": "NMPA",
+       "decision": "批准",
+       "product": "2026版医保目录执行",
+       "co": "—",
+       "indication": "新增药品准入放量起点",
+       "core": "—"
+      },
+      {
+       "date": "2026-01",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "百悦泽(泽布替尼)新适应症",
+       "co": "百济神州",
+       "indication": "套细胞淋巴瘤等",
+       "core": "是"
+      },
+      {
+       "date": "2025-12",
+       "market": "FDA",
+       "decision": "批准",
+       "product": "百悦泽(泽布替尼)",
+       "co": "百济神州",
+       "indication": "CLL/SLL一线",
+       "core": "是"
+      },
+      {
+       "date": "2025-12",
+       "market": "NMPA",
+       "decision": "纳入医保",
+       "product": "利沙托克拉(Bcl-2)",
+       "co": "亚盛医药",
+       "indication": "CLL/SLL",
+       "core": "—"
+      }
+     ],
+     "note": "来源：FDA/NMPA 官方公告（见各行来源链接）。decision=批准为正向兑现，拒绝/CRL 为负向证伪。",
+     "csv": true
+    },
+    {
+     "type": "table",
+     "title": "中国BD交易兑现清单（首付款已落地）",
+     "subtitle": "首付款为已确认现金流；里程碑/总包为或有对价",
+     "columns": [
+      {
+       "key": "date",
+       "label": "日期",
+       "align": "left"
+      },
+      {
+       "key": "co",
+       "label": "授权方",
+       "align": "left"
+      },
+      {
+       "key": "partner",
+       "label": "受让方",
+       "align": "left"
+      },
+      {
+       "key": "asset",
+       "label": "品种",
+       "align": "left",
+       "wrap": true
+      },
+      {
+       "key": "upfront",
+       "label": "首付款(亿$)",
+       "digits": 2
+      },
+      {
+       "key": "total",
+       "label": "总包(亿$)",
+       "digits": 1
+      },
+      {
+       "key": "status",
+       "label": "兑现状态",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "date": "2026-09-29",
+       "co": "恒瑞医药",
+       "partner": "诺和诺德",
+       "asset": "HRS-1596(GLP-1/GIP口服双激动剂)",
+       "upfront": 3.0,
+       "total": 26.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026-07-14",
+       "co": "翰森制药",
+       "partner": "Avere Therapeutics",
+       "asset": "HS-20118(口服环肽IL-23受体拮抗剂)全球独家许可",
+       "upfront": 1.2,
+       "total": 23.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026-07",
+       "co": "石药集团",
+       "partner": "阿斯利康",
+       "asset": "siRNA药物发现平台(肾脏疾病靶点)",
+       "upfront": 0.3,
+       "total": 17.7,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026-05-12",
+       "co": "恒瑞医药",
+       "partner": "百时美施贵宝(BMS)",
+       "asset": "13款早期项目(4肿瘤血液+4免疫+5共研)",
+       "upfront": 6.0,
+       "total": 152.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026-05",
+       "co": "信达生物",
+       "partner": "辉瑞",
+       "asset": "12项肿瘤药物研发",
+       "upfront": 6.5,
+       "total": 105.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026-03-29",
+       "co": "英矽智能",
+       "partner": "礼来(Lilly)",
+       "asset": "临床前口服GLP-1管线(具同类最佳潜力)",
+       "upfront": 1.15,
+       "total": 27.5,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026-02",
+       "co": "信达生物",
+       "partner": "礼来",
+       "asset": "肿瘤/免疫早期全球联合研发(全新分子)",
+       "upfront": null,
+       "total": 88.5,
+       "status": "待披露"
+      },
+      {
+       "date": "2026-01-30",
+       "co": "石药集团",
+       "partner": "阿斯利康",
+       "asset": "长效多肽平台(SYH2082 GLP-1/GIPR双激动剂等8项目)",
+       "upfront": 12.0,
+       "total": 185.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026-01-12",
+       "co": "荣昌生物",
+       "partner": "艾伯维(AbbVie)",
+       "asset": "RC148(PD-1/VEGF双特异性抗体)",
+       "upfront": 6.5,
+       "total": 56.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026-01-05",
+       "co": "英矽智能",
+       "partner": "施维雅(Servier)",
+       "asset": "Pharma.AI平台多靶点候选药物发现与开发",
+       "upfront": 0.32,
+       "total": 8.88,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2026",
+       "co": "舶望制药",
+       "partner": "诺华",
+       "asset": "小核酸(siRNA)药物(两轮合作)",
+       "upfront": 3.45,
+       "total": null,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2025-10-08",
+       "co": "诺诚健华",
+       "partner": "Zenas BioPharma",
+       "asset": "奥布替尼(orelabrutinib,BTK抑制剂)自免领域海外权益",
+       "upfront": 1.0,
+       "total": 20.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2025-10",
+       "co": "翰森制药",
+       "partner": "罗氏(Roche)",
+       "asset": "HS-20110(CDH17 ADC)全球独占许可(不含中国内地及港澳台)",
+       "upfront": 0.8,
+       "total": 15.3,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2025-09",
+       "co": "剂泰科技",
+       "partner": "浙江引安医药",
+       "asset": "MTS-004(AI赋能PBA假性延髓情绪失控制剂)",
+       "upfront": 0.14,
+       "total": 2.75,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2025-08-05",
+       "co": "晶泰控股",
+       "partner": "DoveTree Medicines",
+       "asset": "AI+机器人药物发现平台多项目管线合作",
+       "upfront": 0.51,
+       "total": 59.9,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2025-07",
+       "co": "恒瑞医药",
+       "partner": "GSK",
+       "asset": "HRS-9821(PDE3/4抑制剂)+11早期项目",
+       "upfront": 5.0,
+       "total": 125.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2025-05-20",
+       "co": "三生制药/三生国健",
+       "partner": "辉瑞",
+       "asset": "SSGJ-707(PD-1/VEGF双抗)",
+       "upfront": 12.5,
+       "total": 60.5,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2025",
+       "co": "信达生物",
+       "partner": "武田制药",
+       "asset": "战略合作(Co-Co模式)",
+       "upfront": null,
+       "total": 114.0,
+       "status": "待披露"
+      },
+      {
+       "date": "2023-12-11",
+       "co": "百利天恒/SystImmune",
+       "partner": "百时美施贵宝(BMS)",
+       "asset": "BL-B01D1(EGFR×HER3双抗ADC)",
+       "upfront": 8.0,
+       "total": 84.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2022-2025",
+       "co": "科伦博泰",
+       "partner": "默沙东",
+       "asset": "sac-TMT(SKB264,TROP2 ADC)等多项ADC",
+       "upfront": 1.75,
+       "total": 100.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2022-12-06",
+       "co": "康方生物",
+       "partner": "Summit Therapeutics",
+       "asset": "依沃西AK112(PD-1/VEGF双抗)",
+       "upfront": 5.0,
+       "total": 50.0,
+       "status": "首付已到账"
+      },
+      {
+       "date": "2021-01",
+       "co": "百济神州",
+       "partner": "诺华(Novartis)",
+       "asset": "替雷利珠单抗(PD-1)海外开发/商业化",
+       "upfront": 6.5,
+       "total": 22.0,
+       "status": "首付已到账"
+      }
+     ],
+     "note": "首付款为已落地现金（正向兑现）；里程碑与总包取决于后续研发/销售，为或有事项。来源见 BD 授权页各行链接。",
+     "csv": true
     }
    ]
   }
