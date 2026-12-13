@@ -850,3 +850,70 @@ footer b{color:var(--ink2)}
 .dualtab .dt-row .yt-tab.on{background:var(--blue);border-color:var(--blue)}
 .dt-table-wrap{margin-top:12px;max-height:420px;overflow:auto}
 .dt-note{margin-top:10px}
+
+/* ===== 板块深度观点 outlook ===== */
+.outlook .ol-core{background:linear-gradient(135deg,#fbfaf5,#f6f1e6);border:1px solid #e8dfc8;border-left:4px solid var(--gold);
+  border-radius:9px;padding:15px 18px;font-size:13px;line-height:1.85;color:var(--ink2);margin:6px 0 4px}
+.outlook .ol-core b{color:var(--ink)}
+.ol-sec-t{font-size:12px;font-weight:700;color:var(--blue);margin:20px 0 10px;padding-left:10px;border-left:3px solid var(--blue)}
+.ol-fwd td{font-size:11.5px}
+.ol-fwd th{font-size:10.5px}
+.ol-chain{display:flex;flex-direction:column;gap:0}
+.ol-node{position:relative;padding:0 0 4px 18px;border-left:2px solid var(--line);margin-left:8px}
+.ol-node:last-child{border-left-color:transparent}
+.ol-node:before{content:'';position:absolute;left:-5px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px rgba(43,95,138,.12)}
+.ol-node-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
+.ol-from{font-weight:700;color:var(--ink)}
+.ol-arrow{color:var(--gold);font-weight:700}
+.ol-to{font-weight:700;color:var(--blue)}
+.ol-desc{font-size:11.5px;color:var(--ink2);line-height:1.6;margin-top:3px}
+.ol-tfs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:820px){.ol-tfs{grid-template-columns:1fr}}
+.ol-tf{background:#f8fafc;border:1px solid var(--line);border-radius:9px;padding:12px 14px}
+.ol-tf-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.ol-tf-p{font-size:12.5px;font-weight:700;color:var(--ink)}
+.ol-tf .th-stance{font-size:10px;padding:2px 8px;border-radius:20px}
+.ol-tf-v{font-size:11.8px;color:var(--ink2);line-height:1.7}
+.ol-tf-t{font-size:10.5px;color:var(--ink3);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);line-height:1.6}
+
+/* ===== 原始HTML块 / 黄金公司卡片 ===== */
+.rawcard .gc-intro{font-size:12.5px;color:var(--ink2);line-height:1.8;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:4px 0 16px}
+.rawcard .gc-intro b{color:var(--ink)}
+.goldcompany{display:flex;flex-direction:column;gap:10px}
+.gc-card{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;transition:box-shadow .18s}
+.gc-card.open{box-shadow:var(--shadow);border-color:#cfd8e2}
+.gc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;cursor:pointer;background:linear-gradient(135deg,#fbfaf6,#f6f8fa)}
+.gc-head:hover{background:#f2f5f8}
+.gc-head-l{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gc-name{font-size:14px;font-weight:700;color:var(--ink)}
+.gc-code{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.gc-tag{font-size:10px;color:var(--gold);background:#f6f1e6;border:1px solid #e8dfc8;padding:2px 8px;border-radius:20px}
+.gc-head-r{display:flex;align-items:center;gap:12px}
+.gc-mkt{font-size:10.5px;font-weight:700;color:var(--blue);background:#eaf1f7;padding:2px 9px;border-radius:5px}
+.gc-toggle{font-size:11px;color:var(--ink3);white-space:nowrap;transition:color .18s}
+.gc-card.open .gc-toggle{color:var(--blue);font-weight:700}
+.gc-card.open .gc-toggle:after{content:' 收起 ▴'}
+.gc-body{display:none;padding:4px 16px 18px;border-top:1px solid var(--line)}
+.gc-card.open .gc-body{display:block;animation:gcFade .22s ease}
+@keyframes gcFade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.gc-hls{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0}
+@media(max-width:820px){.gc-hls{grid-template-columns:repeat(2,1fr)}}
+.gc-hl{background:linear-gradient(145deg,#f7f9fb,#eef2f6);border:1px solid var(--line);border-radius:8px;padding:9px 8px;text-align:center}
+.gc-hl-v{font-size:13px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;line-height:1.3}
+.gc-hl-k{font-size:10px;color:var(--ink3);margin-top:4px}
+.gc-summary{font-size:12.3px;color:var(--ink2);line-height:1.8;background:#fbfbf9;border:1px solid var(--line2);border-radius:8px;padding:11px 14px;margin-bottom:14px}
+.gc-sec-t{font-size:11.5px;font-weight:700;color:var(--ink);margin:14px 0 8px;padding-left:9px;border-left:3px solid var(--gold)}
+.gc-mine-wrap{overflow-x:auto}
+.gc-table{border-collapse:collapse;width:100%;font-size:11px;min-width:680px}
+.gc-table th{background:#f2f5f8;color:var(--ink2);font-size:10px;font-weight:700;padding:8px 9px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+.gc-table th.tl{text-align:left}
+.gc-table td{padding:8px 9px;border-bottom:1px solid var(--line2);color:var(--ink2);line-height:1.5;vertical-align:top}
+.gc-table td.tl{text-align:left}
+.gc-table tr:hover td{background:#fafbfc}
+.gc-econ{display:flex;flex-direction:column;gap:0}
+.gc-ec-r{display:grid;grid-template-columns:180px 1fr 200px;gap:10px;padding:9px 4px;border-bottom:1px dashed var(--line);font-size:11.5px;align-items:center}
+@media(max-width:720px){.gc-ec-r{grid-template-columns:1fr;gap:3px}}
+.gc-ec-k{color:var(--ink2);font-weight:600}
+.gc-ec-v{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.gc-ec-s{color:var(--ink3);font-size:10px}
+.gc-src{font-size:10.5px;color:var(--ink3);margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}

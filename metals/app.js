@@ -540,6 +540,42 @@
     calc();
   }
 
+  /* ---------- 板块深度观点 (前瞻框架) ---------- */
+  function outlookHTML(b) {
+    var fwd = (b.fwd || []).map(function (f) {
+      return '<tr><td class="tl"><b>' + esc(f.name) + '</b></td><td class="tl">' + esc(f.logic) + '</td>'
+        + '<td>' + esc(f.lead) + '</td><td>' + esc(f.freq) + '</td><td class="tl">' + esc(f.src) + '</td></tr>';
+    }).join('');
+    var chain = (b.chain || []).map(function (c, i) {
+      var arrow = i < (b.chain.length - 1) ? '<span class="ol-arrow">→</span>' : '';
+      return '<div class="ol-node"><div class="ol-node-h"><span class="ol-from">' + esc(c.from) + '</span>' + arrow
+        + '<span class="ol-to">' + esc(c.to) + '</span></div><div class="ol-desc">' + esc(c.desc) + '</div></div>';
+    }).join('');
+    var tf = (b.tf || []).map(function (t) {
+      return '<div class="ol-tf"><div class="ol-tf-h"><span class="ol-tf-p">' + esc(t.period) + '</span>'
+        + '<span class="th-stance ' + esc(t.tone || '') + '">' + esc(({ 'p-buy':'偏多','p-hold':'中性','p-sell':'偏空','p-watch':'观察' })[t.tone] || '') + '</span></div>'
+        + '<div class="ol-tf-v">' + (t.view || '') + '</div>'
+        + (t.trigger ? '<div class="ol-tf-t">触发/证伪：' + esc(t.trigger) + '</div>' : '') + '</div>';
+    }).join('');
+    return '<div class="card outlook"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '板块深度观点') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="ol-core">' + (b.core || '') + '</div>'
+      + '<div class="ol-sec-t">① 前瞻指标体系 · 谁领先价格、如何传导</div>'
+      + '<div class="t-scroll"><table class="dtable ol-fwd"><thead><tr><th class="tl">前瞻指标</th><th class="tl">传导逻辑</th><th>领先性</th><th>频率</th><th class="tl">来源</th></tr></thead><tbody>' + fwd + '</tbody></table></div>'
+      + '<div class="ol-sec-t">② 传导路径 · 从驱动到价格到利润</div>'
+      + '<div class="ol-chain">' + chain + '</div>'
+      + '<div class="ol-sec-t">③ 多时间维度观点 · 短 / 中 / 长</div>'
+      + '<div class="ol-tfs">' + tf + '</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 原始HTML块 (黄金公司展开卡片等) ---------- */
+  function rawHTML(b) {
+    return '<div class="card rawcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + (b.html || '') + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
   /* ---------- 视图渲染 ---------- */
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
@@ -555,6 +591,8 @@
         case 'multichart': return multichartHTML(b);
         case 'dualtab': return dualtabHTML(b);
         case 'thesis': return thesisHTML(b);
+        case 'outlook': return outlookHTML(b);
+        case 'raw': return rawHTML(b);
         case 'prose': return proseHTML(b);
         case 'sourcebar': return sourcebarHTML(b);
         case 'chainmap': return chainmapHTML(b);

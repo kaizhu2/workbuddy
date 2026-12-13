@@ -4,9 +4,15 @@
 输入: data/market.json (真实行情快照+日K), data/futures_hist.json (期货主力连续日线)
 输出: data/sector_data.js
 """
-import json, os, datetime
+import json, os, datetime, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+try:
+    import enrich
+except Exception as _e:
+    print('WARN enrich import failed:', _e)
+    enrich = None
 D = os.path.normpath(os.path.join(HERE, '..', 'data'))
 MARKET = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))
 try:
@@ -17,10 +23,160 @@ except Exception:
 Q = MARKET['quotes']
 FUT = MARKET['futures']
 KL = MARKET['klines']
+try:
+    NTM = json.load(open(os.path.join(D, 'ntm.json'), encoding='utf-8'))
+except Exception:
+    NTM = {'a': {}, 'us': {}, 'hk': {}}
 ASOF = '2026-12-12'
 
 def num(v, d=2):
     return round(v, d) if isinstance(v, (int, float)) else v
+
+def ntm_pe(tx):
+    """返回该标的 NTM PE (真实一致预期口径)；无数据返回 None"""
+    if tx in NTM.get('a', {}):
+        return NTM['a'][tx].get('ntm_pe')
+    if tx in NTM.get('us', {}):
+        return NTM['us'][tx].get('ntm_pe')
+    if tx in NTM.get('hk', {}):
+        return NTM['hk'][tx].get('ntm_pe')
+    return None
+
+# ============ 波动率研究工具 (基于真实日线计算) ============
+import math as _math
+
+def _log_returns(closes):
+    r = []
+    for i in range(1, len(closes)):
+        if closes[i-1] > 0 and closes[i] > 0:
+            r.append(_math.log(closes[i] / closes[i-1]))
+        else:
+            r.append(0.0)
+    return r
+
+def _annual_vol(rets):
+    """年化历史波动率 = 标准差 × sqrt(252)"""
+    if len(rets) < 2:
+        return None
+    m = sum(rets) / len(rets)
+    var = sum((x - m) ** 2 for x in rets) / (len(rets) - 1)
+    return _math.sqrt(var * 252) * 100  # 百分比
+
+def vol_stats(sym, windows=(20, 60, 120)):
+    """从主力连续日线计算多窗口已实现波动率(RV)与百分位"""
+    s = FH.get('series', {}).get(sym)
+    if not s or not s.get('bars') or len(s['bars']) < 30:
+        return None
+    closes = [b['c'] for b in s['bars']]
+    rets = _log_returns(closes)
+    out = {'bars': len(closes), 'last': s['bars'][-1]['d'], 'rv': {}}
+    # 各窗口年化波动率 + 历史分位
+    for w in windows:
+        cur = _annual_vol(rets[-w:]) if len(rets) >= w else None
+        # 滚动序列算分位
+        series = []
+        for i in range(w, len(rets) + 1):
+            v = _annual_vol(rets[i-w:i])
+            if v is not None: series.append(v)
+        pct = None
+        if cur is not None and series:
+            pct = round(sum(1 for x in series if x <= cur) / len(series) * 100, 1)
+        out['rv']['rv%d' % w] = {'val': round(cur, 1) if cur else None,
+                                 'pct': pct, 'min': round(min(series),1) if series else None,
+                                 'max': round(max(series),1) if series else None,
+                                 'median': round(sorted(series)[len(series)//2],1) if series else None}
+    # Parkinson 高低波动率(20日) - 用日内高低价,效率更高
+    highs = [b['h'] for b in s['bars']][-21:]
+    lows = [b['l'] for b in s['bars']][-21:]
+    if len(highs) == len(lows) and len(highs) > 2:
+        ssum = sum((_math.log(h / l)) ** 2 for h, l in zip(highs, lows) if l > 0)
+        park = _math.sqrt(ssum / (4 * _math.log(2) * len(highs)) * 252) * 100
+        out['parkinson20'] = round(park, 1)
+    # 近20日涨跌幅
+    if len(closes) > 20:
+        out['ret20'] = round((closes[-1]/closes[-21]-1)*100, 1)
+    if len(closes) > 60:
+        out['ret60'] = round((closes[-1]/closes[-61]-1)*100, 1)
+    return out
+
+def overview_vol_table():
+    """总览: 四大品种已实现波动率横向对比(真实计算)"""
+    mapping = {'AU0':'黄金','CU0':'铜','AL0':'铝','LC0':'碳酸锂'}
+    rows = []
+    for sym, name in mapping.items():
+        vs = vol_stats(sym)
+        if not vs: continue
+        rv20 = vs['rv'].get('rv20', {})
+        rv60 = vs['rv'].get('rv60', {})
+        rows.append({'name':name,
+                     'rv20':'%.1f%%'%rv20['val'] if rv20.get('val') else '—',
+                     'p20':'%s%%'%rv20['pct'] if rv20.get('pct') is not None else '—',
+                     'rv60':'%.1f%%'%rv60['val'] if rv60.get('val') else '—',
+                     'park':'%.1f%%'%vs['parkinson20'] if vs.get('parkinson20') else '—',
+                     'ret20':'%+.1f%%'%vs['ret20'] if vs.get('ret20') is not None else '—'})
+    return {'type':'table','title':'四大商品波动率横向对比 · 已实现波动率(RV)',
+            'subtitle':'基于主力连续日线本地计算｜RV20/RV60 年化｜分位为该品种自身历史位置｜截至 %s'%ASOF,
+            'columns':[{'key':'name','label':'品种','align':'left'},{'key':'rv20','label':'RV20'},
+                       {'key':'p20','label':'RV20分位'},{'key':'rv60','label':'RV60'},
+                       {'key':'park','label':'Parkinson20'},{'key':'ret20','label':'近20日收益'}],
+            'rows':rows,
+            'note':'RV=对数收益标准差×√252年化；分位=当前RV20在自身历史滚动序列的百分位。碳酸锂波动率显著高于金/铜/铝，反映其供需再平衡期的高不确定性。波动率研究框架见「研究框架」页（C类观察）。'}
+
+def volatility_table(mid, name, vs):
+    """波动率统计表(真实计算): RV20/60/120 + 分位 + Parkinson + 区间收益"""
+    rows = []
+    for w, label in [(20,'RV20 短期'),(60,'RV60 中期'),(120,'RV120 长期')]:
+        d = vs.get('rv', {}).get('rv%d' % w, {})
+        if d.get('val') is None: continue
+        pct = d.get('pct')
+        lvl = '低位' if (pct is not None and pct < 30) else ('高位' if (pct is not None and pct > 70) else '中位')
+        rows.append({'k':label,'v':'%.1f%%'%d['val'],
+                     'pct':'%s%% 分位'%pct if pct is not None else '—',
+                     'range':'%.1f–%.1f%% (中位%.1f)'%(d['min'],d['max'],d['median']) if d.get('min') is not None else '—',
+                     'lvl':lvl})
+    if vs.get('parkinson20'):
+        rows.append({'k':'Parkinson高低波(20日)','v':'%.1f%%'%vs['parkinson20'],'pct':'日内高低价估计','range':'效率高于收盘价估计','lvl':'辅助'})
+    if vs.get('ret20') is not None:
+        rows.append({'k':'近20日收益','v':'%+.1f%%'%vs['ret20'],'pct':'—','range':'—','lvl':'价格'})
+    if vs.get('ret60') is not None:
+        rows.append({'k':'近60日收益','v':'%+.1f%%'%vs['ret60'],'pct':'—','range':'—','lvl':'价格'})
+    return {'type':'table','title':name+' · 已实现波动率(RV)与位置','subtitle':'基于主力连续日线本地计算｜数据截至 %s｜共%d根日K'%(vs.get('last','—'),vs.get('bars',0)),
+            'columns':[{'key':'k','label':'指标','align':'left'},{'key':'v','label':'数值'},
+                       {'key':'pct','label':'历史分位/口径'},{'key':'range','label':'区间(最小–最大/中位)','align':'left'},{'key':'lvl','label':'位置'}],
+            'rows':rows,
+            'note':'RV=对数收益率标准差×√252年化；分位=当前RV在该窗口历史滚动序列中的百分位(<30低波/>70高波)。Parkinson用日内高低价估计，对跳空更鲁棒。波动率放大常对应趋势加速或风险释放，需结合价格方向判断（C类观察）。'}
+
+def vol_cone_chart(id, sym, name, days=180):
+    """波动率锥图: RV20/RV60/RV120 三条滚动年化波动率曲线"""
+    s = FH.get('series', {}).get(sym)
+    if not s or not s.get('bars'):
+        return None
+    closes = [b['c'] for b in s['bars']]
+    dates = [b['d'][5:] for b in s['bars']]
+    rets = _log_returns(closes)
+    wins = [20, 60, 120]
+    series = []
+    colors = ['#c8322b', '#b5651d', '#2b5f8a']
+    x = None
+    for w, color in zip(wins, colors):
+        vals = [None] * (len(closes))
+        for i in range(w, len(rets) + 1):
+            v = _annual_vol(rets[i-w:i])
+            vals[i] = round(v, 1) if v else None
+        # 对齐: rets[i-1]对应closes[i], 所以vals索引即closes索引
+        trimmed = vals[-days:]
+        dtrim = dates[-days:]
+        if x is None: x = dtrim
+        series.append({'name':'RV%d'%w,'type':'line','data':trimmed,'color':color,'symbol':'none','width':1.8})
+    csv = [['date']+[s['name'] for s in series]] + [[x[i]]+[s['data'][i] for s in series] for i in range(len(x))]
+    return {'type':'chart','id':id,'title':name+' · 已实现波动率锥',
+            'subtitle':'近 %d 个交易日｜年化历史波动率(RV)%%｜窗口 20/60/120日' % len(x),
+            'x':x,'series':series,'yName':'年化波动率%','height':260,
+            'yAxes':[{'type':'value','scale':True,'name':'%','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
+                      'axisLabel':{'formatter':'{value}%','color':'#6b7580','fontSize':10}}],
+            'gridLeft':54,
+            'note':'数据源：新浪财经期货主力连续日线，本地计算。RV=对数收益标准差×√252年化；RV20对短期扰动敏感、RV120反映中期波动中枢。波动率锥用于判断当前波动相对自身历史的高低，换月跳空可能造成跳变（C类观察）。',
+            'csv':csv,'csvName':id+'.csv'}
 
 # ============ 工具: 生成图表配置 ============
 def hist_chart(id, sym, name, unit, days=120, ma=None, note=''):
@@ -150,7 +306,7 @@ def quote_table(rows, title, subtitle=''):
         mcap = d.get('floatcap')
         out.append({'co': name, 'mkt': mkt, 'code': code,
                     'px': d.get('px'), 'chg': d.get('chg'),
-                    'pe': d.get('pe'), 'pb': d.get('mcap') if mkt == 'A' else None,
+                    'pe': ntm_pe(tx), 'pb': d.get('mcap') if mkt == 'A' else None,
                     'mcap': num(mcap, 0) if mcap else None})
     return {'type': 'table', 'title': title, 'subtitle': subtitle,
             'columns': [
@@ -159,12 +315,12 @@ def quote_table(rows, title, subtitle=''):
                 {'key': 'code', 'label': '代码', 'align': 'left'},
                 {'key': 'px', 'label': '现价', 'digits': 2},
                 {'key': 'chg', 'label': '涨跌', 'type': 'pct', 'digits': 2},
-                {'key': 'pe', 'label': 'PE(TTM)', 'digits': 1, 'unit': '×'},
+                {'key': 'pe', 'label': 'PE(NTM)', 'digits': 1, 'unit': '×'},
                 {'key': 'pb', 'label': 'PB', 'digits': 2, 'unit': '×'},
                 {'key': 'mcap', 'label': '市值(本币)', 'digits': 0, 'unit': '亿'},
             ],
             'rows': out,
-            'note': '行情来源：腾讯证券 qt.gtimg.cn（%s 收盘快照）。市值单位：A股=人民币亿元、港股=港元亿元、美股=美元亿美元，不跨币种加总。PE/PB 为行情终端口径，周期股底部高PE/顶部低PE需结合盈利位置解读。' % ASOF}
+            'note': '行情来源：腾讯证券 qt.gtimg.cn（%s 收盘快照）；PE(NTM) 为分析师一致预期未来12个月预测市盈率——A股取同花顺F10 2027E一致预期EPS对应值，美股取stockanalysis.com Forward PE，港股A+H按A股一致预期EPS换算。无可靠一致预期则留空（不以TTM充当NTM）。市值单位：A股=人民币亿元、港股=港元亿元、美股=美元亿美元，不跨币种加总。周期股NTM PE低不等于便宜，需结合盈利位置与产量增长。' % ASOF}
 
 # ============ 品种定义 ============
 METALS = {
@@ -296,28 +452,28 @@ overview_blocks.append({'type': 'thesis', 'title': '板块核心观点 · 事实
         {'k': '1 · 供给刚性定价', 'v': '铜 2026 长单 TC 归零、现货 TC 深度负值，CSPT 减产≥10%；钨/稀土受配额与出口管制双约束。供给端约束是本轮商品<b>价格中枢上移</b>的核心，而非单纯需求扩张。', 'src': 'SMM / CSPT / 商务部 · A/B'},
         {'k': '2 · 金融属性分歧', 'v': 'COMEX 黄金 3754 美元/盎司，但 2026 年实际利率升至 2.9%，金价自高点显著回撤——定价重回传统实际利率框架，央行购金（YTD 675 吨）提供长期底部支撑。', 'src': '新浪外盘 / 世界黄金协会 / 中财网 · A/B'},
         {'k': '3 · 库存低位集中', 'v': 'LME 铜库存 34.4 万吨、SMM 国内铜社库 5.4 万吨（环比 -15.1%）；电解铝社库 44.5 万吨临近季节性拐点。低库存放大价格对边际扰动的弹性。', 'src': '新浪财经研报 / SMM · B'},
-        {'k': '4 · 估值与盈利错位', 'v': '紫金矿业 PE 9.2×、洛阳钼业 8.9× 处于盈利高位低估值；北方稀土 PE 28×、MP Materials 亏损——资源属性公司看 EV/储量与正常化盈利，加工属性看 PE 需警惕周期顶部陷阱。', 'src': '腾讯证券行情 · A'},
-        {'k': '5 · 结构分化', 'v': '金/铜/铝龙头股价年内分化，港股锂矿 PE 约为 A 股一半（天齐 H 5.0× vs A 7.4×）。跨市场折价提供相对价值线索，但需考虑流动性与税率差异。', 'src': '东方财富 / 腾讯证券 · B'},
+        {'k': '4 · 估值与盈利错位', 'v': '按 NTM（一致预期）口径：紫金矿业 %.1f×、洛阳钼业 %.1f× 处于盈利高位低估值；北方稀土 %.1f×、MP Materials 无可靠预期——资源属性公司看 EV/储量与正常化盈利，加工属性看 PE 需警惕周期顶部陷阱。' % (ntm_pe('sh601899'), ntm_pe('sh603993'), ntm_pe('sh600111')), 'src': '同花顺F10/stockanalysis 一致预期 · B'},
+        {'k': '5 · 结构分化', 'v': '金/铜/铝龙头股价年内分化，港股锂矿 NTM PE 显著低于 A 股（天齐 H %.1f× vs A %.1f×）。跨市场折价提供相对价值线索，但需考虑流动性与税率差异。' % (ntm_pe('hk09696'), ntm_pe('sz002466')), 'src': '同花顺F10 / 腾讯证券 · B'},
     ],
     'pillars': [
         {'name':'黄金','stance':'超配','tone':'p-buy','view':'<b>趋势与波动并存。</b>央行购金+储备多元化是长期底，实际利率回升是短期顶。盈利弹性看产量增长与成本控制。',
          'industry':'COMEX 3754 美元/盎司；央行 YTD 购金 675 吨（+6%）',
-         'valuation':'紫金 9.2× / 山东黄金 28.2× / Newmont 12.6×',
+         'valuation':'NTM：紫金 %.1f× / 山东黄金 %.1f× / Newmont %.1f×' % (ntm_pe('sh601899'), ntm_pe('sh600547'), ntm_pe('usNEM')),
          'price':'沪金主力 793.94 元/克；2026 年自高点回撤后震荡',
          'src':'新浪 / WGC / 腾讯证券 · A/B'},
         {'name':'铜','stance':'超配','tone':'p-buy','view':'<b>矿端定价权最强。</b>零加工费+冶炼减产+低库存，价格对矿扰动敏感。优先资源自给率高、产量增长确定的龙头。',
          'industry':'LME 11969 美元/吨；现货 TC -199.72；长单 TC 0',
-         'valuation':'洛钼 8.9× / FCX 21.5× / SCCO —',
+         'valuation':'NTM：洛钼 %.1f× / FCX %.1f× / SCCO %.1f×' % (ntm_pe('sh603993'), ntm_pe('usFCX'), ntm_pe('usSCCO')),
          'price':'沪铜 94220 元/吨；12-12 回调 -2.5%',
          'src':'SMM / CSPT / 新浪 · A/B'},
         {'name':'铝','stance':'标配','tone':'p-hold','view':'<b>产能天花板下的现金流资产。</b>供给刚性+氧化铝过剩压成本，强现实弱预期。关注库存拐点与海外复产。',
          'industry':'电解铝社库 44.5 万吨；氧化铝 2665 元/吨',
-         'valuation':'中国铝业 PE — / 中国宏桥 — / Alcoa 6.2×',
+         'valuation':'NTM：中国铝业 %.1f× / 中国宏桥 — / Alcoa %.1f×' % (ntm_pe('sh601600'), ntm_pe('usAA')),
          'price':'沪铝 19900 元/吨；长江 A00 20,180',
          'src':'SMM / 商务部价格网 · B'},
         {'name':'锂','stance':'战术','tone':'p-watch','view':'<b>出清中的高波动品种。</b>价格从 >20 万回落至 8.6 万，成本曲线重构。储能需求是边际变量，H 股折价显著。',
          'industry':'碳酸锂 85940 元/吨；电氢 77750 元/吨',
-         'valuation':'天齐H 5.0× vs A 7.4×；赣锋H 5.3× vs A 10.5×',
+         'valuation':'NTM：天齐H %.1f× vs A %.1f×；赣锋H %.1f× vs A %.1f×' % (ntm_pe('hk09696'), ntm_pe('sz002466'), ntm_pe('hk01772'), ntm_pe('sz002460')),
          'price':'碳酸锂主力 85940 元/吨（12-11）',
          'src':'SMM / 东方财富 · B'},
         {'name':'钨','stance':'战术','tone':'p-watch','view':'<b>战略稀缺小金属。</b>配额+出口管制锁死供给，光伏钨丝/AI 微钻打开需求。Q1 极端高位后进入僵持。',
@@ -327,15 +483,16 @@ overview_blocks.append({'type': 'thesis', 'title': '板块核心观点 · 事实
          'src':'中钨在线 / 商务部 · B'},
         {'name':'稀土','stance':'标配','tone':'p-hold','view':'<b>从周期到战略的定价重构。</b>配额+管制+追溯把利润留在上游，机器人/新能源打开需求。氧化镨钕 73 万/吨。',
          'industry':'氧化镨钕 73.37 万元/吨；磁体出口 +20.7%',
-         'valuation':'北方稀土 28.0× / MP Materials 亏损',
+         'valuation':'NTM：北方稀土 %.1f× / MP Materials 无可靠预期' % ntm_pe('sh600111'),
          'price':'氧化镝 156.61、氧化铽 663.23 万元/吨',
          'src':'包头稀交所 / 海关 / 中金 · B'},
     ],
-    'note': '研判为基于公开数据的研究判断（C 类），非公司披露、非投资建议。所有 PE/PB 为行情终端口径，周期股需结合盈利位置解读。'
+    'note': '研判为基于公开数据的研究判断（C 类），非公司披露、非投资建议。所有 PE 为 NTM（分析师一致预期未来12个月）口径，PB 为行情终端口径；周期股需结合盈利位置解读。'
 })
 overview_blocks.append(spot_snapshot_table('六品种高频价格快照'))
 _nc = normalized_chart('ov_norm')
 if _nc: overview_blocks.append(_nc)
+overview_blocks.append(overview_vol_table())
 overview_blocks.append(equity_breadth_chart('ov_breadth'))
 # 周期定位仪
 overview_blocks.append({'type': 'cyclegauge', 'asof': ASOF, 'score': 68, 'color': '#c8322b',
@@ -380,7 +537,7 @@ overview_blocks.append({'type': 'scorecard', 'title': '周期持续性评分卡'
         {'name':'价格结构','score':3,'evidence':'铜/金价格中枢上移，矿端紧张传导','counter':'金/锂自高点显著回撤','observe':'TC、升贴水、月差结构'},
         {'name':'需求验证','score':2.5,'evidence':'电网/AI/储能/机器人多点需求','counter':'12月排产谨慎、地产链偏弱','observe':'新能源车/储能/电网招标'},
         {'name':'政策/金融','score':3,'evidence':'出口管制强化定价权；央行购金托底','counter':'实际利率升至2.9%压制金','observe':'美联储路径、出口管制执行'},
-        {'name':'股市情绪','score':1,'evidence':'有色龙头估值不高（紫金9×/洛钼9×）','counter':'板块12月普跌、资金分歧','observe':'AH溢价、ETF资金流'},
+        {'name':'股市情绪','score':1,'evidence':'有色龙头NTM估值不高（紫金%.1f×/洛钼%.1f×）' % (ntm_pe('sh601899'),ntm_pe('sh603993')),'counter':'板块12月普跌、资金分歧','observe':'AH溢价、ETF资金流'},
     ],
     'note': '评分是研究设定（C 类），基于上述公开证据/反证。合计 17/24 = 供给驱动景气仍强，但需求与股市情绪偏弱，属于「商品强、股票弱」的错位窗口。'})
 # 传导链
@@ -393,7 +550,7 @@ overview_blocks.append({'type': 'flowchain', 'title': '有色金属传导链 · 
         {'name':'冶炼/加工','desc':'TC决定冶炼利润，副产品对冲','data':'现货TC -199.72 倒贴加工','src':'SMM · B'},
         {'name':'需求结构','desc':'电网/AI/新能源/机器人/军工','data':'磁体出口 +20.7%；储能高增','src':'海关 / 中金 · B'},
         {'name':'利润池再分配','desc':'资源端 > 冶炼端；政策壁垒 > 充分竞争','data':'矿端利润占比提升','src':'研究判断 · C'},
-        {'name':'权益映射','desc':'资源自给率 × 产量增长 × 估值','data':'紫金 9.2× / 洛钼 8.9×','src':'腾讯证券 · A'},
+        {'name':'权益映射','desc':'资源自给率 × 产量增长 × 估值','data':'NTM：紫金 %.1f× / 洛钼 %.1f×' % (ntm_pe('sh601899'),ntm_pe('sh603993')),'src':'同花顺F10一致预期 · B'},
     ],
     'note': '框架推演（C 类）；引用的 TC/价格/出口数据为公开源（A/B）。环节价值量与利润池为研究判断。'})
 # 催化剂时间轴
@@ -466,12 +623,22 @@ SYM_MAP = {'gold':'AU0','copper':'CU0','aluminum':'AL0','lithium':'LC0'}
 
 for mid, m in METALS.items():
     blocks = []
+    # ===== 板块开头: 结合数据的深度观点 + 前瞻指标 + 传导路径 + 多时间维度 =====
+    if enrich:
+        blocks.append(enrich.outlook_block(mid, m['name'], m['en']))
     # 高频走势图
     if mid in SYM_MAP:
         ch = hist_chart(mid+'_price', SYM_MAP[mid], m['name']+'主力', '元/吨（沪金=元/克）', 120,
                         ma=[(20,'#c8322b'),(60,'#7a6fa8')], note=HF_NOTES.get(mid,''))
         if ch:
             blocks.append(ch)
+        # ===== 波动率研究: 波动率锥图 + 多窗口RV统计 =====
+        vc = vol_cone_chart(mid+'_vol', SYM_MAP[mid], m['name'])
+        if vc:
+            blocks.append(vc)
+        vs = vol_stats(SYM_MAP[mid])
+        if vs:
+            blocks.append(volatility_table(mid, m['name'], vs))
     else:
         # 钨/稀土无期货连续，用股票走势代替
         pool = POOLS[mid]
@@ -585,7 +752,10 @@ for mid, m in METALS.items():
     blocks.append(mt)
     # 核心公司表
     blocks.append(quote_table(POOLS[mid], m['name']+' · 核心公司行情与估值（A/HK/US）',
-                              '腾讯证券 %s 收盘快照｜市值按本币口径' % ASOF))
+                              '腾讯证券 %s 收盘快照｜PE(NTM) 一致预期口径' % ASOF))
+    # 黄金公司矿产资源深度拆解(可点击展开)
+    if mid == 'gold' and enrich:
+        blocks.append(enrich.gold_company_block())
     tabs.append({'id':mid,'label':m['name'],'hero':{
         'eyebrow':m['en']+' · HIGH/MID FREQUENCY',
         'title':m['name']+' <em>高频与中频分析</em>',
@@ -601,7 +771,7 @@ for name, mkt, code, tx in sum([POOLS[k] for k in POOLS], []):
     if not d: continue
     all_rows.append({'co':name,'metal':next(k for k,v in POOLS.items() if (name,mkt,code,tx) in v),
                      'mkt':mkt,'code':code,'px':d.get('px'),'chg':d.get('chg'),
-                     'pe':d.get('pe'),'pb':d.get('mcap') if mkt=='A' else None,
+                     'pe':ntm_pe(tx),'pb':d.get('mcap') if mkt=='A' else None,
                      'mcap':num(d.get('floatcap'),0) if d.get('floatcap') else None})
 all_rows.sort(key=lambda r: (r['mkt'], -(r['mcap'] or 0)))
 eq_blocks.append({'type':'table','title':'全样本核心公司行情与估值',
@@ -613,36 +783,47 @@ eq_blocks.append({'type':'table','title':'全样本核心公司行情与估值',
         {'key':'code','label':'代码','align':'left'},
         {'key':'px','label':'现价','digits':2},
         {'key':'chg','label':'涨跌','type':'pct','digits':2},
-        {'key':'pe','label':'PE(TTM)','digits':1,'unit':'×'},
+        {'key':'pe','label':'PE(NTM)','digits':1,'unit':'×'},
         {'key':'pb','label':'PB(A股)','digits':2,'unit':'×'},
         {'key':'mcap','label':'市值(本币)','digits':0,'unit':'亿'},
     ],'rows':all_rows,
-    'note':'市值单位：A股=人民币亿元、港股=港元亿元、美股=美元亿美元，不跨币种加总。港股/美股 PB 终端口径不同，此处仅列 A 股 PB。周期股 PE 需结合盈利位置：资源股顶部低 PE、底部高 PE 属常态，应改用 EV/储量、正常化 PE 或 PB-ROE。'})
-# AH 折价表
-eq_blocks.append({'type':'table','title':'A/H 两地上市公司估值对照',
-    'subtitle':'同一家公司 H 股相对 A 股的估值折价（2026-12-11）',
+    'note':'PE(NTM) 为分析师一致预期未来12个月预测市盈率（A股同花顺F10 2027E / 美股 stockanalysis Forward PE / 港股 A+H 换算），无可靠预期则留空。市值单位：A股=人民币亿元、港股=港元亿元、美股=美元亿美元，不跨币种加总。港股/美股 PB 口径不同，此处仅列 A 股 PB。周期股 NTM PE 需结合盈利位置：资源股顶部低 PE、底部高 PE 属常态，应改用 EV/储量、正常化 PE 或 PB-ROE。'})
+# AH 折价表 (基于 NTM PE 动态计算)
+AH_PAIRS = [
+    ('天齐锂业','002466.SZ','sz002466','09696.HK','hk09696'),
+    ('赣锋锂业','002460.SZ','sz002460','01772.HK','hk01772'),
+    ('紫金矿业','601899.SH','sh601899','02899.HK','hk02899'),
+    ('洛阳钼业','603993.SH','sh603993','03993.HK','hk03993'),
+    ('山东黄金','600547.SH','sh600547','01787.HK','hk01787'),
+    ('中国铝业','601600.SH','sh601600','02600.HK','hk02600'),
+    ('金力永磁','300748.SZ','sz300748','06680.HK','hk06680'),
+    ('江西铜业','600362.SH','sh600362','00358.HK','hk00358'),
+]
+ah_rows = []
+for co, acode, atx, hcode, htx in AH_PAIRS:
+    ape = ntm_pe(atx)
+    hpe = ntm_pe(htx)
+    disc = round((ape - hpe) / ape * 100, 1) if (ape and hpe and ape > 0) else None
+    note = ('H 股相对 A 股折价 %.1f%%（NTM 口径）' % disc) if disc is not None else 'NTM 数据不完整'
+    if disc is not None and disc < 0: note = 'H 股溢价 %.1f%%，国际资金定价' % abs(disc)
+    ah_rows.append({'co':co,'a':acode,'ape':ape,'hpe':hpe,'disc':disc,'note':note})
+eq_blocks.append({'type':'table','title':'A/H 两地上市公司估值对照（NTM）',
+    'subtitle':'同一家公司 H 股相对 A 股的估值折价｜PE(NTM) 一致预期口径（2026-12-13）',
     'columns':[
         {'key':'co','label':'公司','align':'left'},
         {'key':'a','label':'A股代码','align':'left'},
-        {'key':'ape','label':'A股PE','digits':1,'unit':'×'},
-        {'key':'hpe','label':'H股PE','digits':1,'unit':'×'},
+        {'key':'ape','label':'A股PE(NTM)','digits':1,'unit':'×'},
+        {'key':'hpe','label':'H股PE(NTM)','digits':1,'unit':'×'},
         {'key':'disc','label':'H股折价','digits':1,'unit':'%'},
         {'key':'note','label':'解读','align':'left'},
     ],
-    'rows':[
-        {'co':'天齐锂业','a':'002466.SZ','ape':7.44,'hpe':5.01,'disc':32.7,'note':'H 股 PE/PB 均约为 A 股一半'},
-        {'co':'赣锋锂业','a':'002460.SZ','ape':10.52,'hpe':5.29,'disc':49.7,'note':'H 股折价显著，流动性/税率差异需考虑'},
-        {'co':'紫金矿业','a':'601899.SH','ape':9.22,'hpe':11.55,'disc':-25.3,'note':'H 股反而溢价，反映国际资金认可度'},
-        {'co':'洛阳钼业','a':'603993.SH','ape':8.86,'hpe':10.09,'disc':-13.9,'note':'H 股溢价，资源属性获全球定价'},
-        {'co':'山东黄金','a':'600547.SH','ape':28.24,'hpe':14.63,'disc':48.2,'note':'H 股折价大，注意盈利口径差异'},
-        {'co':'中国铝业','a':'601600.SH','ape':None,'hpe':7.12,'disc':None,'note':'A 股 PE 终端口径缺失'},
-    ],
-    'note':'折价 = (A股PE - H股PE) / A股PE；负值代表 H 股溢价。来源：东方财富/腾讯证券（B/A）。跨市场估值差异受流动性、投资者结构、汇率与税率影响，非无风险套利。'})
+    'rows':ah_rows,
+    'note':'PE(NTM) 均为分析师一致预期未来12个月口径：A股取同花顺F10 2027E EPS，港股 A+H 按同一公司 A股一致预期EPS×0.92(港元兑人民币)换算。折价 = (A股PE − H股PE)/A股PE；负值代表 H 股溢价。跨市场估值差异受流动性、投资者结构、汇率与税率影响，非无风险套利。'})
 eq_blocks.append({'type':'prose','title':'跨市场配置方法论',
-    'html':'<p><b>1 · 统一口径：</b>A股人民币、港股港元、美股美元，市值不跨币种加总。PE/PB 用终端口径，但周期股需切换到 <b>EV/储量、正常化 PE、PB-ROE</b>。</p>'
+    'html':'<p><b>1 · 统一口径：</b>A股人民币、港股港元、美股美元，市值不跨币种加总。PE 统一采用 <b>NTM（分析师一致预期未来12个月）</b>口径，PB 用终端口径；周期股仍需切换到 <b>EV/储量、正常化 PE、PB-ROE</b>。</p>'
            '<p><b>2 · 资源 vs 加工：</b>资源端（矿山）利润 = 价格 × 产量 − 成本，弹性来自价格与产量；加工端（冶炼/磁材）利润 = 加工费/价差 + 副产品，TC 与价差是核心。前者看储量与资本开支周期，后者看开工率与成本曲线。</p>'
            '<p><b>3 · AH 折价：</b>同一资产 H 股折价提供相对价值线索，但需扣除流动性折价、股息税率（H 股 20% 红利税）、汇率与指数纳入差异。折价收敛通常需要南下资金/指数纳入等催化。</p>'
-           '<p><b>4 · 情绪与拥挤：</b>板块 12 月普跌、资金分歧，PE 处于盈利高位低位。用证伪清单而非单点数据决策：TC、库存、实际利率、出口管制执行是四个关键观察变量。</p>'})
+           '<p><b>4 · 情绪与拥挤：</b>板块 12 月普跌、资金分歧，NTM PE 多少钱取决于一致预期是否兑现。用证伪清单而非单点数据决策：TC、库存、实际利率、出口管制执行是四个关键观察变量。</p>'})
 tabs.append({'id':'equities','label':'跨市场标的','hero':{
     'eyebrow':'A-SHARE × HONG KONG × US',
     'title':'跨市场标的 <em>映射与估值</em>',
@@ -650,7 +831,7 @@ tabs.append({'id':'equities','label':'跨市场标的','hero':{
     'kpis':[
         {'label':'覆盖标的','raw':'%d <span class="u">家</span>'%len(all_rows),'sub':'A股/港股/美股'},
         {'label':'紫金矿业市值','raw':'%.0f <span class="u">亿元</span>'%(q('sh601899').get('floatcap',0)),'sub':'A股 · 人民币'},
-        {'label':'天齐H股折价','raw':'32.7<span class="u">%</span>','sub':'相对A股PE'},
+        {'label':'天齐H股折价(NTM)','raw':'%.1f<span class="u">%%</span>' % ((ntm_pe('sz002466')-ntm_pe('hk09696'))/ntm_pe('sz002466')*100),'sub':'相对A股NTM PE'},
         {'label':'板块状态','raw':'商品强 · 股票弱','sub':'估值与盈利错位'},
     ]},'blocks':eq_blocks})
 
@@ -663,6 +844,16 @@ fr_blocks.append({'type':'prose','title':'研究框架总纲 · 三层定价逻�
            '<p><b>第三层 · 需求（结构升级）：</b>电网/AI/新能源车/储能/机器人/军工替代传统地产链，需求结构从「量的扩张」转向「质的升级」。</p>'
            '<p><b>第四层 · 价格与库存：</b>期货价格 + 现货升贴水 + 显性库存 + 仓单构成短期价格结构。低库存放大价格弹性。</p>'
            '<p><b>第五层 · 权益映射：</b>资源股 = 价格 × 产量 × (1−成本) 的盈利弹性；加工股 = 加工费/价差 + 副产品。估值需区分周期位置，避免「顶部低 PE 陷阱」。</p>'})
+fr_blocks.append({'type':'prose','title':'第六维度 · 波动率研究框架',
+    'html':'<p>波动率是连接「价格趋势」与「风险预算」的桥梁，本终端将<b>波动率作为与供需、库存并列的独立研究维度</b>。所有波动率均由主力连续日线在本地计算，可复算、可追溯。</p>'
+           '<p><b>1 · 已实现波动率(RV)：</b>RV = 对数收益标准差 × √252 年化。采用 20/60/120 日三窗口：RV20 捕捉短期扰动，RV60 反映中期中枢，RV120 刻画长期波动水平。三者构成「波动率锥」，可观察波动的收敛与放大。</p>'
+           '<p><b>2 · 历史分位：</b>将当前 RV 置于该品种自身过去数年的滚动 RV 分布中，&lt;30% 为低波、&gt;70% 为高波。<b>低波→高波</b>的切换往往领先或伴随趋势加速与风险释放，是仓位与对冲调整的关键信号。</p>'
+           '<p><b>3 · Parkinson 估计：</b>用日内高低价 sqrt(Σ(ln(H/L)²)/(4ln2·N)) 估计波动率，比收盘价估计效率更高、对跳空更鲁棒，作为 RV 的交叉验证。</p>'
+           '<p><b>4 · 品种差异：</b>波动率本身是品种属性——锂/稀土因供需再平衡与政策扰动波动率显著高于金/铜/铝。跨品种比较需先做波动率归一化，避免用绝对值误导仓位。隐含波动率(IV)与 RV 的差(波动率风险溢价)在有期权数据品种上可进一步跟踪（本终端暂以 RV 为主）。</p>'
+           '<p><b>5 · 应用：</b>波动率用于①仓位管理(高波降杠杆)、②期权定价与套保成本判断、③趋势确认(价涨波升更健康)、④止损宽度设定。研判与阈值为研究设定（C 类），不构成投资建议。</p>'})
+_vc_ov = vol_cone_chart('fr_vol_cone', 'CU0', '铜')
+if _vc_ov:
+    fr_blocks.append(_vc_ov)
 fr_blocks.append({'type':'table','title':'高频 vs 中频指标体系',
     'subtitle':'数据频率决定用法：高频看拐点，中频看趋势',
     'columns':[
@@ -712,16 +903,20 @@ fr_blocks.append({'type':'sourcebar','title':'完整数据来源与口径',
         {'label':'中钨在线','src':'中钨在线','note':'钨产业链价格','url':'https://news.chinatungsten.com/'},
         {'label':'商务部价格网','src':'商务部','note':'氧化铝/钨价格与供需','url':'https://price.mofcom.gov.cn/'},
         {'label':'腾讯/东财','src':'东方财富/腾讯证券','note':'估值与市值口径'},
+        {'label':'NTM一致预期(A股)','src':'同花顺F10 worth.html','note':'2026/27/28E分析师一致预期EPS，NTM取2027E'},
+        {'label':'NTM一致预期(美股)','src':'stockanalysis.com','note':'Forward PE 未来12个月预测市盈率'},
+        {'label':'波动率数据','src':'本地计算(基于新浪期货日线)','note':'RV20/60/120 + Parkinson，脚本可复算'},
+        {'label':'黄金公司资源','src':'公司年报/官网/行业协会','note':'资源量/储量/产量/AISC，估算值标注C类'},
     ]})
 tabs.append({'id':'framework','label':'研究框架','hero':{
     'eyebrow':'RESEARCH FRAMEWORK · METHODOLOGY',
     'title':'研究框架 <em>与方法论</em>',
-    'lead':'把商品价格拆解为可跟踪的驱动因子，区分高频与中频数据，用证据与反证交叉验证，最后映射到公司盈利与估值。',
+    'lead':'把商品价格拆解为可跟踪的驱动因子，区分高频与中频数据，引入波动率维度，用证据与反证交叉验证，最后映射到公司盈利与估值。',
     'kpis':[
         {'label':'传导层级','raw':'5 <span class="u">层</span>','sub':'宏观→供给→价格→利润→权益'},
         {'label':'数据频率','raw':'2 <span class="u">档</span>','sub':'高频(日/周) + 中频(月/季)'},
+        {'label':'波动率窗口','raw':'3 <span class="u">档</span>','sub':'RV20/60/120 + Parkinson'},
         {'label':'可靠度分级','raw':'A/B/C <span class="u">3级</span>','sub':'一手/二手/推演'},
-        {'label':'证伪变量','raw':'6 <span class="u">个</span>','sub':'TC/利率/库存/管制等'},
     ]},'blocks':fr_blocks})
 
 # ============ 组装 SECTOR_DATA ============
@@ -729,7 +924,7 @@ data = {
     'meta': {
         'name':'有色金属板块研究',
         'en':'Metals & Mining Sector Research',
-        'desc':'A股/港股/美股有色金属研究终端：金/铜/铝/锂/钨/稀土六大品种，高频价格/库存/TC + 中频供需平衡/成本/财务，事实与研判分离，标注来源与可靠度。',
+        'desc':'A股/港股/美股有色金属研究终端：金/铜/铝/锂/钨/稀土六大品种，高频价格/库存/TC + 中频供需平衡/成本 + 波动率研究，前瞻指标传导与多时间维度研判，NTM一致预期估值，事实与研判分离，标注来源与可靠度。',
         'asof':ASOF,
         'updated':'2026-12-13',
         'footerIntro':'有色金属板块研究子终端，覆盖金/铜/铝/锂/钨/稀土六大品种与 A股/港股/美股核心标的。以高频（日/周）价格、库存、加工费与中频（月/季）供需平衡、成本曲线、财务估值为框架，所有关键数字标注来源、日期、口径与可靠度（A 一手 / B 二手 / C 推演）。',
