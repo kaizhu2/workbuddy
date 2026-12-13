@@ -850,3 +850,34 @@ footer b{color:var(--ink2)}
 .dualtab .dt-row .yt-tab.on{background:var(--blue);border-color:var(--blue)}
 .dt-table-wrap{margin-top:12px;max-height:420px;overflow:auto}
 .dt-note{margin-top:10px}
+
+/* ---------- 单位模型（可改假设传导链） ---------- */
+.unitmodel .um-reset{margin-left:auto}
+.um-grid{display:grid;grid-template-columns:300px 1fr;gap:20px;margin-top:6px}
+@media(max-width:860px){.um-grid{grid-template-columns:1fr}}
+.um-h{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--ink3);text-transform:uppercase;margin-bottom:12px;padding-bottom:7px;border-bottom:1px solid var(--line2)}
+.um-inputs{display:flex;flex-direction:column;gap:13px}
+.um-in{display:flex;flex-direction:column;gap:3px}
+.um-in-l{font-size:11.5px;font-weight:600;color:var(--ink2)}
+.um-in-v{display:flex;align-items:baseline;gap:4px}
+.um-in-v b{font-size:16px;color:var(--blue);font-variant-numeric:tabular-nums}
+.um-in-v i{font-size:10px;color:var(--ink3);font-style:normal}
+.um-in input[type=range]{width:100%;accent-color:var(--blue);height:4px;margin:3px 0 0;cursor:pointer}
+.um-in-n{font-size:9.5px;color:var(--ink3);line-height:1.4}
+.um-right{min-width:0}
+.um-chain{display:flex;flex-wrap:wrap;align-items:stretch;gap:2px}
+.um-node{flex:1 1 92px;min-width:88px;background:linear-gradient(160deg,#f7f9fb,#eef2f6);border:1px solid var(--line);border-radius:9px;padding:10px 8px;text-align:center;display:flex;flex-direction:column;gap:5px}
+.um-node-n{width:17px;height:17px;border-radius:50%;background:var(--blue);color:#fff;font-size:10px;font-weight:700;line-height:17px;margin:0 auto}
+.um-node-l{font-size:9.5px;color:var(--ink2);line-height:1.3;min-height:25px}
+.um-node-v{font-size:15px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.um-arrow{align-self:center;color:var(--ink3);font-size:20px;font-weight:300;padding:0 1px}
+.um-split{margin-top:13px;background:#fbfcfd;border:1px dashed var(--line);border-radius:8px;padding:9px 12px;font-size:10.5px;color:var(--ink2);line-height:1.9;display:flex;flex-wrap:wrap;gap:4px 14px}
+.um-split-l{font-weight:700;color:var(--ink3)}
+.um-split span{white-space:nowrap}
+.um-check{margin-top:20px}
+.um-check .t-scroll{margin-top:2px}
+.um-check .dtable td:nth-child(2),.um-check .dtable td:nth-child(3){font-variant-numeric:tabular-nums;font-weight:600}
+.um-src{font-size:9.5px;color:var(--ink3);line-height:1.4}
+.um-ok{color:var(--down);font-weight:700}
+.um-mid{color:var(--gold);font-weight:700}
+.um-off{color:var(--up);font-weight:700}

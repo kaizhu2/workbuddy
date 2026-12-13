@@ -540,6 +540,95 @@
     calc();
   }
 
+  /* ---------- 单位模型：可改假设的传导链计算器 ---------- */
+  function unitmodelHTML(b) {
+    var ins = (b.assumptions || []).map(function (a) {
+      return '<label class="um-in"><span class="um-in-l">' + esc(a.label) + '</span>'
+        + '<span class="um-in-v"><b id="umv-' + esc(a.key) + '">' + a.val + '</b><i>' + esc(a.unit) + '</i></span>'
+        + '<input type="range" data-k="' + esc(a.key) + '" min="' + a.min + '" max="' + a.max + '" step="' + a.step + '" value="' + a.val + '">'
+        + (a.note ? '<span class="um-in-n">' + esc(a.note) + '</span>' : '') + '</label>';
+    }).join('');
+    var chainIds = ['chip','srv','gpu','hbm','cowos','nvda','tsmc','mu'];
+    var labels = ['AI 加速芯片采购','AI 服务器台数','GPU 出货量','HBM 需求','CoWoS 月产能','NVDA 数据中心','TSMC 代工+封装','美光 HBM 营收'];
+    var chain = chainIds.map(function (k, i) {
+      return '<div class="um-node"><div class="um-node-n">' + (i + 1) + '</div>'
+        + '<div class="um-node-l">' + labels[i] + '</div>'
+        + '<div class="um-node-v" id="umn-' + k + '">—</div></div>'
+        + (i < chainIds.length - 1 ? '<div class="um-arrow">›</div>' : '');
+    }).join('');
+    var checks = (b.anchors || []).map(function (a) {
+      return '<tr><td class="tl">' + esc(a.metric) + '</td>'
+        + '<td id="uma-' + esc(a.modelKey) + '">—</td>'
+        + '<td>' + a.actual + '</td><td>' + esc(a.unit) + '</td>'
+        + '<td id="umd-' + esc(a.modelKey) + '">—</td>'
+        + '<td class="tl um-src">' + esc(a.src) + '</td></tr>';
+    }).join('');
+    return '<div class="card unitmodel"><div class="tc-h"><div><div class="tc-title">' + esc(b.title) + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="um-reset btn-mini" type="button">复位默认</button></div>'
+      + '<div class="um-grid"><div class="um-inputs"><div class="um-h">可调假设（拖动）</div>' + ins + '</div>'
+      + '<div class="um-right"><div class="um-h">传导链 · 实时重算</div><div class="um-chain">' + chain + '</div>'
+      + '<div class="um-split" id="umSplit"></div></div></div>'
+      + '<div class="um-check"><div class="um-h">勾稽对照 · 模型值 vs 真实锚点</div>'
+      + '<div class="t-scroll"><table class="dtable"><thead><tr><th class="tl">指标</th><th>模型值</th><th>真实锚点</th><th>单位</th><th>偏差</th><th class="tl">来源</th></tr></thead><tbody>' + checks + '</tbody></table></div></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  function bindUnitModel() {
+    var card = document.querySelector('.unitmodel'); if (!card) return;
+    var reg = null;
+    D.tabs.forEach(function (t) { (t.blocks || []).forEach(function (b) { if (b.type === 'unitmodel') reg = b; }); });
+    if (!reg) return;
+    var A = {};
+    (reg.assumptions || []).forEach(function (a) { A[a.key] = a; });
+    function v(k) { return +(card.querySelector('input[data-k="' + k + '"]') || {}).value || A[k].val; }
+    function calc() {
+      var capex = v('capex'), chipShare = v('chipShare') / 100, nvShare = v('nvShare') / 100;
+      var asp = v('asp'), hbmGB = v('hbmGB'), hbmPx = v('hbmPx'), cowosPer = v('cowosPer'), cowosPx = v('cowosPx');
+      // 传导：CAPEX → 芯片采购($B) → 服务器台数(万) → GPU(万颗) → HBM(GB->$B) / CoWoS(万片/月)
+      var chipB = capex * chipShare;                       // AI 加速芯片采购 $B
+      var srvWan = chipB * 1e9 / (asp * 1e3 * 8 * 1e4);    // 服务器台数(万台)，假设单台8卡
+      var gpuWan = srvWan * 8;                              // GPU 万颗
+      var hbmGBtot = gpuWan * 1e4 * hbmGB;                  // HBM 总 GB
+      var hbmB = hbmGBtot * hbmPx / 1e9;                    // HBM 采购额 $B
+      var cowosWan = gpuWan / cowosPer;                     // CoWoS 晶圆(万片/年)
+      var cowosMo = cowosWan / 12;                          // 万片/月
+      var nvda = chipB * nvShare * 0.82;                    // NVDA 数据中心 ≈ 加速器×份额×DC占比
+      var tsmc = chipB * 0.28 + cowosWan * 1e4 * cowosPx * 1e3 / 1e9;  // 代工(28%) + 封装
+      var muHbm = hbmB * ((reg.hbmSplit || []).filter(function (x) { return x[0].indexOf('美光') >= 0; })[0] || [0,20])[1] / 100;
+      var out = { chip:chipB, srv:srvWan, gpu:gpuWan, hbm:hbmB, cowos:cowosMo, nvda:nvda, tsmc:tsmc, mu:muHbm };
+      var fmt = { chip:'$'+chipB.toFixed(0)+'B', srv:srvWan.toFixed(1)+'万台', gpu:gpuWan.toFixed(0)+'万颗',
+                  hbm:'$'+hbmB.toFixed(0)+'B', cowos:cowosMo.toFixed(2)+'万片/月', nvda:'$'+nvda.toFixed(0)+'B',
+                  tsmc:'$'+tsmc.toFixed(0)+'B', mu:'$'+muHbm.toFixed(1)+'B' };
+      Object.keys(fmt).forEach(function (k) { var el = document.getElementById('umn-' + k); if (el) el.textContent = fmt[k]; });
+      (reg.assumptions || []).forEach(function (a) { var el = document.getElementById('umv-' + a.key); if (el) el.textContent = v(a.key); });
+      // 勾稽偏差
+      (reg.anchors || []).forEach(function (a) {
+        var m = out[a.modelKey];
+        var me = document.getElementById('uma-' + a.modelKey), de = document.getElementById('umd-' + a.modelKey);
+        if (me) me.textContent = (m == null ? '—' : m.toFixed(m < 20 ? 2 : 0));
+        if (de && m != null && a.actual) {
+          var d = (m / a.actual - 1) * 100;
+          de.textContent = (d >= 0 ? '+' : '') + d.toFixed(0) + '%';
+          de.className = Math.abs(d) <= 15 ? 'um-ok' : (Math.abs(d) <= 40 ? 'um-mid' : 'um-off');
+        }
+      });
+      // HBM 三强分配
+      var sp = (reg.hbmSplit || []).map(function (x) {
+        return '<span>' + esc(x[0]) + ' ' + x[1] + '% → $' + (hbmB * x[1] / 100).toFixed(1) + 'B</span>';
+      }).join('');
+      var se = document.getElementById('umSplit');
+      if (se) se.innerHTML = '<span class="um-split-l">HBM $' + hbmB.toFixed(0) + 'B 分配：</span>' + sp;
+    }
+    card.querySelectorAll('input').forEach(function (el) { el.addEventListener('input', calc); });
+    var rb = card.querySelector('.um-reset');
+    if (rb) rb.onclick = function () {
+      card.querySelectorAll('input').forEach(function (el) { el.value = A[el.getAttribute('data-k')].val; });
+      calc();
+    };
+    calc();
+  }
+
   /* ---------- 视图渲染 ---------- */
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
@@ -567,6 +656,7 @@
         case 'ladder': return ladderHTML(b);
         case 'corrmatrix': return corrmatrixHTML(b);
         case 'hedgecalc': return hedgecalcHTML(b);
+        case 'unitmodel': return unitmodelHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           if (x.type === 'chart') return chartHTML(x);
           if (x.type === 'multichart') return multichartHTML(x);
@@ -595,6 +685,7 @@
     });
     bindSort();
     bindHedgeCalc();
+    bindUnitModel();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
