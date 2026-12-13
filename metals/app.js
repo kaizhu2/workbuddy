@@ -569,11 +569,111 @@
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
 
-  /* ---------- 原始HTML块 (黄金公司展开卡片等) ---------- */
+  /* ---------- 原始HTML块 (公司展开卡片等) ---------- */
   function rawHTML(b) {
     return '<div class="card rawcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
       + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
       + (b.html || '') + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 盈利敏感性分析 (可交互) ---------- */
+  function sensitivityHTML(b) {
+    var years = ['2026','2027','2028'];
+    var yrTabs = years.map(function (y, i) {
+      return '<button type="button" class="sa-yr' + (i === 0 ? ' active' : '') + '" data-yr="' + y + '">' + y + '</button>';
+    }).join('');
+    var cos = b.companies || [];
+    var coTabs = cos.map(function (c, i) {
+      return '<button type="button" class="sa-co' + (i === 0 ? ' active' : '') + '" data-i="' + i + '">' + esc(c.name) + '</button>';
+    }).join('');
+    return '<div class="card sensitivity" data-id="' + esc(b.id || '') + '">'
+      + '<div class="tc-h"><div><div class="tc-title">' + esc(b.title || '盈利敏感性分析') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="sa-top">'
+        + '<div class="sa-ctrl"><span class="sa-ctrl-t">日历年</span><div class="sa-yrs">' + yrTabs + '</div></div>'
+        + '<div class="sa-ctrl sa-ctrl-co"><span class="sa-ctrl-t">公司</span><div class="sa-cos">' + coTabs + '</div></div>'
+      + '</div>'
+      + '<div class="sa-body">'
+        + '<div class="sa-inputs">'
+          + '<label>产能一致预期（' + esc(b.capUnit) + '）<input type="number" class="sa-cap" step="0.1" min="0"></label>'
+          + '<label>预计金属价格（' + esc(b.pxUnit) + '）<input type="number" class="sa-px" step="0.01" min="0" value="' + b.px + '"></label>'
+          + '<label>单位成本（' + esc(b.costUnit) + '）<input type="number" class="sa-cost" step="0.01" min="0"></label>'
+          + '<div class="sa-note-inline">现价基准 <b>' + esc(b.priceKey) + ' ' + num2(b.px) + ' ' + esc(b.pxUnit) + '</b>（可在上方修改价格做情景）</div>'
+        + '</div>'
+        + '<div class="sa-outputs">'
+          + '<div class="sa-out"><span>营业收入</span><b class="sa-rev">—</b><i>亿元</i></div>'
+          + '<div class="sa-out"><span>毛利（估）</span><b class="sa-gp">—</b><i>亿元</i></div>'
+          + '<div class="sa-out"><span>毛利率（估）</span><b class="sa-gm">—</b><i>%</i></div>'
+        + '</div>'
+      + '</div>'
+      + '<div class="sa-sec-t">敏感性矩阵 · 毛利（亿元）｜行=价格情景，列=产能情景</div>'
+      + '<div class="sa-matrix-wrap"><table class="sa-matrix"><thead><tr><th class="tl">价格＼产能</th><th>-10%</th><th>基准</th><th>+10%</th></tr></thead><tbody class="sa-mtbody"></tbody></table></div>'
+      + '<div class="sa-formula">口径：收入 = 产能 × 价格 × ' + b.factor + '；毛利 = 产能 × (价格 − 成本) × ' + b.factor + '；价格情景 ±10%/±20%，产能情景 ±10%。</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  function num2(v) { return (Math.round(v * 100) / 100).toLocaleString('en-US'); }
+
+  function bindSensitivity() {
+    document.querySelectorAll('.sensitivity').forEach(function (card) {
+      var yr = '2026', idx = 0;
+      var capEl = card.querySelector('.sa-cap'), pxEl = card.querySelector('.sa-px'), costEl = card.querySelector('.sa-cost');
+      var revEl = card.querySelector('.sa-rev'), gpEl = card.querySelector('.sa-gp'), gmEl = card.querySelector('.sa-gm');
+      var tbody = card.querySelector('.sa-mtbody');
+      // 数据从全局 SECTOR_DATA 按 id 取
+      var data = null;
+      (window.SECTOR_DATA.tabs || []).forEach(function (t) {
+        (t.blocks || []).forEach(function (bl) { if (bl.id === card.dataset.id) data = bl; });
+      });
+      if (!data) return;
+      var F = data.factor;
+      function cur() { return data.companies[idx]; }
+      function setDefaults() {
+        var c = cur();
+        capEl.value = (c.cap && c.cap[yr] != null) ? c.cap[yr] : '';
+        costEl.value = c.cost;
+      }
+      function calc() {
+        var cap = +capEl.value || 0, px = +pxEl.value || 0, cost = +costEl.value || 0;
+        var rev = cap * px * F, gp = cap * (px - cost) * F, gm = rev > 0 ? gp / rev * 100 : 0;
+        revEl.textContent = num2(rev); gpEl.textContent = num2(gp); gmEl.textContent = gm.toFixed(1);
+        gpEl.style.color = gp >= 0 ? 'var(--up)' : 'var(--down)';
+        // 矩阵: 价格 -20/-10/基准/+10/+20, 产能 -10/基准/+10
+        var pxSc = [-0.2,-0.1,0,0.1,0.2], capSc = [-0.1,0,0.1];
+        var html = '';
+        pxSc.forEach(function (ps, ri) {
+          var p2 = px * (1 + ps);
+          var label = (ps > 0 ? '+' : '') + Math.round(ps * 100) + '%' + (ps === 0 ? ' (基准)' : '');
+          var row = '<tr><td class="tl sa-mrow">' + label + '<span class="sa-mpx">' + num2(p2) + '</span></td>';
+          capSc.forEach(function (cs) {
+            var c2 = cap * (1 + cs);
+            var g = c2 * (p2 - cost) * F;
+            var cls = g >= 0 ? 'sa-pos' : 'sa-neg';
+            var inten = Math.min(1, Math.abs(g) / (Math.max(1, Math.abs(cap * (px - cost) * F) * 1.5)));
+            var bg = g >= 0 ? 'rgba(200,50,43,' + (0.08 + inten * 0.42).toFixed(2) + ')'
+                            : 'rgba(46,139,87,' + (0.08 + inten * 0.42).toFixed(2) + ')';
+            row += '<td class="' + cls + '" style="background:' + bg + '">' + num2(g) + '</td>';
+          });
+          row += '</tr>';
+          html += row;
+        });
+        tbody.innerHTML = html;
+      }
+      card.querySelectorAll('.sa-yr').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          card.querySelectorAll('.sa-yr').forEach(function (x) { x.classList.remove('active'); });
+          btn.classList.add('active'); yr = btn.dataset.yr; setDefaults(); calc();
+        });
+      });
+      card.querySelectorAll('.sa-co').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          card.querySelectorAll('.sa-co').forEach(function (x) { x.classList.remove('active'); });
+          btn.classList.add('active'); idx = +btn.dataset.i; setDefaults(); calc();
+        });
+      });
+      [capEl, pxEl, costEl].forEach(function (el) { el.addEventListener('input', calc); });
+      setDefaults(); calc();
+    });
   }
 
   /* ---------- 视图渲染 ---------- */
@@ -593,6 +693,7 @@
         case 'thesis': return thesisHTML(b);
         case 'outlook': return outlookHTML(b);
         case 'raw': return rawHTML(b);
+        case 'sensitivity': return sensitivityHTML(b);
         case 'prose': return proseHTML(b);
         case 'sourcebar': return sourcebarHTML(b);
         case 'chainmap': return chainmapHTML(b);
@@ -633,6 +734,7 @@
     });
     bindSort();
     bindHedgeCalc();
+    bindSensitivity();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
