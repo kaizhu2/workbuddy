@@ -331,20 +331,24 @@
     var h = '<div class="card ms-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
       + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div><div class="ms-list">';
     if (b.groups && b.groups.length) {
-      // V14: 按公司分组 → 每家公司点开列出最近≥3笔BD(时间倒序)
+      // V15: 按公司分组 → 点公司名即直接展开该公司全部BD细节(时间倒序)，合作方旁突出药品名/靶点
       b.groups.forEach(function (g) {
         var deals = g.deals || [];
         h += '<details class="ms-co-block"><summary class="ms-co-sum">'
           + '<span class="cg-arrow">▸</span><span class="ms-co">' + esc(g.co) + '</span>'
-          + '<span class="ms-co-n">' + (g.n || deals.length) + ' 笔BD</span>'
+          + '<span class="ms-co-n">' + (g.n || deals.length) + ' 笔BD · 点击展开全部</span>'
           + '</summary><div class="ms-co-body">';
         deals.forEach(function (d) {
-          h += '<details class="ms-deal ms-deal-sub"><summary class="ms-sum">'
+          var drug = d.asset || '—';
+          var target = d.modality || '';
+          h += '<div class="ms-deal-open">'
+            + '<div class="ms-deal-head">'
             + '<span class="ms-date">' + esc(d.date || '—') + '</span>'
             + '<span class="ms-partner">→ ' + esc(d.partner) + '</span>'
+            + '<span class="ms-drug"><b>' + esc(drug) + '</b>' + (target ? '<i>' + esc(target) + '</i>' : '') + '</span>'
             + '<span class="ms-amt">首付 ' + (d.upfront != null ? '$' + d.upfront + '亿' : '未披露') + ' · 总额 ' + (d.total != null ? '$' + d.total + '亿' : '—') + '</span>'
-            + '<span class="cg-arrow">▾</span></summary>'
-            + msDealInner(d) + '</details>';
+            + '</div>'
+            + msDealInner(d) + '</div>';
         });
         h += '</div></details>';
       });
@@ -451,13 +455,28 @@
       + '<div class="se-tags"><span class="pill t-blue">' + esc(s.sub) + '</span><span class="pill">' + esc(s.market) + '</span>'
       + (s.price != null ? '<span class="pill">价 ' + esc(s.price) + '</span>' : '') + '</div>'
       + '<div class="se-quick">';
+    function pctBadge(p) { return p == null ? '—' : pct(p); }
     [['总市值', s.mcap != null ? fx(s.mcap, 0) + '亿' : '—'],
-     ['PE(TTM)', s.pe_label ? s.pe_label : (s.pe != null ? fx(s.pe, 1) + '×' : '—')],
+     ['净现金', s.netcash_yi != null ? fx(s.netcash_yi, 1) + '亿' : '—', (s.netcash_yi || 0) > 0 ? 'up' : ((s.netcash_yi || 0) < 0 ? 'down' : '')],
      ['EV(净现金调整)', s.ev != null ? fx(s.ev, 0) + '亿' : '—'],
-     ['净现金/市值', s.netcash_pct != null ? pct(s.netcash_pct) : '—']].forEach(function (kv) {
-      h += '<div class="se-q"><span>' + kv[0] + '</span><b>' + kv[1] + '</b></div>';
+     ['净现金/市值', s.netcash_pct != null ? pct(s.netcash_pct) : '—'],
+     ['PE(NTM)', s.pe_ntm != null ? fx(s.pe_ntm, 1) + '×' : '—'],
+     ['PE历史分位', pctBadge(s.pe_pct)],
+     ['PS(NTM)', s.ps_ntm != null ? fx(s.ps_ntm, 1) + '×' : '—'],
+     ['PS历史分位', pctBadge(s.ps_pct)]].forEach(function (kv) {
+      h += '<div class="se-q"><span>' + kv[0] + '</span><b' + (kv[2] ? ' class="' + kv[2] + '"' : '') + '>' + kv[1] + '</b></div>';
     });
     h += '</div></div>';
+    // 近两年股价走势 + 成交量柱状图（前复权，处理合股拆股）
+    if (s.px_series && s.px_series.length) {
+      var chgCls = (s.chg_2y || 0) > 0 ? 'up' : ((s.chg_2y || 0) < 0 ? 'down' : '');
+      h += '<div class="se-px"><div class="se-px-h"><div class="se-bt">近两年股价表现 <span class="se-note-inline">'
+        + esc(s.px_date_start || '') + ' 至 ' + esc(s.px_date_end || '')
+        + ' · 前复权' + (s.px_adj === 'qfq' ? '(已处理合股拆股/分红)' : '') + '</span></div>'
+        + '<div class="se-px-chg ' + chgCls + '">' + (s.chg_2y != null ? (s.chg_2y > 0 ? '+' : '') + fx(s.chg_2y, 1) + '%' : '—') + '</div></div>'
+        + '<div class="se-px-ec" id="sepx-' + esc(s.code) + '"></div>'
+        + '<div class="se-src">股价/成交量：' + esc(s.px_src || '腾讯行情') + ' · 柱状为成交量(' + esc(s.vol_unit || '手') + ')</div></div>';
+    }
     // 投资核心逻辑（开头）
     if (s.thesis) {
       h += '<div class="se-thesis"><div class="se-thesis-lbl">投资核心逻辑 <span class="se-judgement">研判</span></div><p>' + esc(s.thesis) + '</p></div>';
@@ -572,6 +591,54 @@
     return h;
   }
 
+  var seCharts = [];
+  function initSeChart(body, s) {
+    if (!window.echarts || !s || !s.px_series || !s.px_series.length) return;
+    var el = body.querySelector('.se-px-ec');
+    if (!el) return;
+    var ins = echarts.getInstanceByDom(el);
+    if (ins) { try { ins.dispose(); } catch (_) {} }
+    var dates = s.px_series.map(function (x) { return x[0]; });
+    var px = s.px_series.map(function (x) { return x[1]; });
+    var vol = (s.vol_series || []).map(function (x) { return x[1]; });
+    var up = (s.chg_2y || 0) >= 0;
+    var lineC = up ? '#c8322b' : '#1f8a5f';  // 中国习惯：涨红跌绿
+    var option = {
+      animationDuration: 500,
+      grid: { left: 8, right: 8, top: 26, bottom: 20, containLabel: true },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'cross' },
+        textStyle: { fontSize: 11 },
+        formatter: function (ps) {
+          if (!ps || !ps.length) return '';
+          var d = ps[0].axisValue; var out = '<b>' + d + '</b>';
+          ps.forEach(function (p) {
+            if (p.seriesName === '股价(前复权)') out += '<br/>股价：' + fx(p.value, 2);
+            else out += '<br/>成交量：' + (p.value >= 10000 ? fx(p.value / 10000, 1) + '万' : fx(p.value, 0)) + (s.vol_unit || '');
+          });
+          return out;
+        } },
+      legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 8, textStyle: { color: '#6b7580', fontSize: 10 },
+        data: ['股价(前复权)', '成交量'] },
+      xAxis: { type: 'category', data: dates, boundaryGap: true,
+        axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: '#8b95a0', fontSize: 9, interval: Math.max(0, Math.floor(dates.length / 6)) } },
+      yAxis: [
+        { type: 'value', scale: true, position: 'left', splitLine: { lineStyle: { color: '#f0f2f5' } },
+          axisLabel: { color: '#8b95a0', fontSize: 9, formatter: function (v) { return fx(v, v >= 100 ? 0 : 1); } }, axisLine: { show: false }, axisTick: { show: false } },
+        { type: 'value', position: 'right', splitLine: { show: false },
+          axisLabel: { color: '#aab2bb', fontSize: 9, formatter: function (v) { return v >= 10000 ? (v / 10000) + '万' : v; } }, axisLine: { show: false }, axisTick: { show: false } }
+      ],
+      series: [
+        { name: '成交量', type: 'bar', yAxisIndex: 1, data: vol, barMaxWidth: 6,
+          itemStyle: { color: 'rgba(120,150,180,.28)' } },
+        { name: '股价(前复权)', type: 'line', yAxisIndex: 0, data: px, smooth: true, symbol: 'none',
+          lineStyle: { width: 2, color: lineC },
+          areaStyle: { color: up ? 'rgba(200,50,43,.08)' : 'rgba(31,138,95,.08)' } }
+      ]
+    };
+    try { var c = echarts.init(el, null, { renderer: 'canvas' }); c.setOption(option); seCharts.push(c); } catch (_) {}
+  }
+
   function bindStockExplorer() {
     document.querySelectorAll('.se-card').forEach(function (card) {
       var sel = card.querySelector('.se-sel'), body = card.querySelector('.se-body');
@@ -579,7 +646,7 @@
       var stocks = window.SECTOR_DATA.tabs.filter(function (t) { return t.id === 'stockview'; })[0].blocks[0].stocks;
       function load() {
         var s = stocks.filter(function (x) { return x.name === sel.value; })[0];
-        if (s) body.innerHTML = sePanelHTML(s);
+        if (s) { body.innerHTML = sePanelHTML(s); initSeChart(body, s); }
       }
       sel.addEventListener('change', load);
       load();  // 默认显示第一家
@@ -1403,6 +1470,8 @@
     }
     $('#view').innerHTML = (isOverview ? truthHTML() : '') + hero + '<div class="view-body">' + blocks + '</div>';
     if (window.EC) { window.EC.disposeAll && window.EC.disposeAll(); }
+    // 销毁个股透视股价图实例(引用已被替换的DOM)
+    if (typeof seCharts !== 'undefined') { seCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); seCharts = []; }
     initCharts();
     // 网络图在 DOM 布局稳定后初始化（捕获当次 regs 快照，避免快速切页串扰）
     (function (regs) {
