@@ -170,7 +170,13 @@
   }
 
   /* ---------- 文本块 ---------- */
-  function proseHTML(b) { return '<div class="card prose"><div class="tc-title">' + esc(b.title || '') + '</div>' + (b.html || '') + '</div>'; }
+  function proseHTML(b) {
+    if (b.divider) {
+      return '<div class="sec-div"><span class="sec-n">' + esc(b.title || '') + '</span>'
+        + (b.sub ? '<span class="sec-d">' + esc(b.sub) + '</span>' : '') + '</div>';
+    }
+    return '<div class="card prose"><div class="tc-title">' + esc(b.title || '') + '</div>' + (b.html || '') + '</div>';
+  }
 
   /* ==================== 方法论组件（迁移自参考板块框架） ==================== */
   /* 来源分级条 A/B/C */
