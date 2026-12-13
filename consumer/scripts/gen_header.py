@@ -4,9 +4,15 @@ import json, statistics as st
 
 q=json.load(open('consumer_build/quotes.json'))
 fc=json.load(open('consumer_build/forecast.json'))
-FIN=json.load(open('consumer_build/financials.json'))
+FIN=json.load(open('consumer_build/financials_v2.json'))
 M=json.load(open('consumer_build/macro.json'))
 E=json.load(open('consumer_build/extra.json'))
+try: EMW=json.load(open('consumer_build/emweb.json'))
+except: EMW={}
+try: HKFIN=json.load(open('consumer_build/hk_fin.json'))
+except: HKFIN={}
+try: RD=json.load(open('consumer_build/retail_detail.json'))
+except: RD={'tables':{},'links':{}}
 from universe import UNIVERSE, ALL
 
 ASOF='2026-12-12'
@@ -56,8 +62,12 @@ def sourcebar(extra=None):
       {'label':'生猪价格指数','src':'搜猪网 index_hog_spot_price','level':'proxy','date':'2026-12-07'},
       {'label':'社会消费品零售','src':'akshare macro_china_consumer_goods_retail','level':'free','date':'2026-10'},
       {'label':'商品现货指数','src':'akshare macro_china_commodity_price_index','level':'proxy','date':'2026-12-12'},
-      {'label':'财务估值','src':'一致预期 EPS × 股本推导，营收按行业净利率测算','level':'judge','date':'2026-12-12'},
-      {'label':'景气/研判','src':'研究框架推演（C 类）','level':'judge','date':'2026-12-12'},
+      {'label':'A股营收/净利/ROE','src':'东财F10 PageAjax 分析师一致预期(真实预测)','level':'free','date':'CY2026/27/28'},
+      {'label':'A股股息率','src':'东财分红明细 FY2025已宣告派息/现价','level':'free','date':'FY2025'},
+      {'label':'港股财务/股息','src':'东财港股财务指标 LTM营收/净利率/股息率TTM','level':'proxy','date':'LTM'},
+      {'label':'评级/目标价','src':'东财F10评级分布 + ET券商目标价','level':'proxy','date':'近六月'},
+      {'label':'真实股本/估值','src':'东财 RPT_VALUEANALYSIS_DET','level':'free','date':'2026-12-11'},
+      {'label':'景气/研判','src':'研究框架推演（C 类）','level':'judge','date':'2026-12-13'},
     ]
     if extra: items=items+extra
     return {'type':'sourcebar','title':'数据来源与口径','items':items}
@@ -77,7 +87,7 @@ def gradebox():
       'note':'事实（A/B）与推演（C）分层展示；所有 CY2026/27/28 财务为分析师一致预期（B）及基于其的模型测算（C），不得当作已实现数据。不构成投资建议。'}
 
 def yeartable(title,subtitle,rows,extra_cols=False):
-    """生成 CY2026/27/28 三标签财务表。rows=FIN 记录列表。"""
+    """生成 CY2026/27/28 三标签财务表。rows=FIN(v2) 记录列表。真实营收/股息率接入。"""
     years=[]
     for yr,label in [('2026','CY2026E'),('2027','CY2027E'),('2028','CY2028E')]:
         columns=[
@@ -88,27 +98,35 @@ def yeartable(title,subtitle,rows,extra_cols=False):
           {'key':'price','label':'现价','digits':2},
           {'key':'chg','label':'涨跌','type':'heat','digits':2},
           {'key':'mcap','label':'市值(亿)','digits':0},
-          {'key':'eps','label':yr+'E EPS','digits':2},
-          {'key':'rev','label':yr+'E 营收','unit':'亿','digits':1},
-          {'key':'ni','label':yr+'E 净利','unit':'亿','digits':1},
+          {'key':'eps','label':'EPS','digits':2},
+          {'key':'rev','label':'营收(亿)','digits':1},
+          {'key':'rev_growth','label':'营收YOY%','digits':1},
+          {'key':'ni','label':'净利(亿)','digits':1},
+          {'key':'ni_growth','label':'净利YOY%','digits':1},
           {'key':'pe','label':'PE','unit':'×','digits':1},
           {'key':'ps','label':'PS','unit':'×','digits':2},
           {'key':'pb','label':'PB','unit':'×','digits':2},
+          {'key':'roe','label':'ROE%','digits':1},
+          {'key':'div_yield','label':'股息%','digits':2},
           {'key':'n','label':'机构','digits':0},
         ]
         trows=[]
-        sr=sorted(rows,key=lambda r:(r['years'][yr]['mcap'] if False else r['mcap'] or 0),reverse=True)
+        sr=sorted(rows,key=lambda r:(r['mcap'] or 0),reverse=True)
         for i,r in enumerate(sr):
             y=r['years'][yr]
             trows.append({
               'rank':i+1,'name':r['name'],'mkt':('港股' if r['market']=='HK' else 'A股'),
               'mkt_tone':('hk' if r['market']=='HK' else 'a'),'code':r['code'][2:],
               'price':r['price'],'chg':r['chg'],'mcap':r['mcap'],
-              'eps':y['eps'],'rev':y['rev'],'ni':y['ni'],'pe':y['pe'],'ps':y['ps'],'pb':y['pb'],'n':y['n'],
+              'eps':y['eps'],'rev':y['rev'],'rev_growth':y.get('rev_growth'),
+              'ni':y['ni'],'ni_growth':y.get('ni_growth'),
+              'pe':y['pe'],'ps':y['ps'],'pb':y['pb'],'roe':y.get('roe'),
+              'div_yield':y.get('div_yield'),'n':y['n'],
             })
-        note=('口径：A股 EPS/净利为同花顺+东方财富一致预期；港股为券商预测中位数（EPS 由分换算为港元）。'
-              '营收=净利÷行业净利率（C 类测算，仅供框架演示）；PS/PB 为对应测算/端口径。'
-              '市值单位：A股=人民币亿元、港股=港元亿元，不跨币种加总。红涨绿跌。')
+        note=('口径：A股营收/净利/ROE来自东方财富F10分析师一致预期（真实预测，非倒推）；'
+              '港股净利/EPS来自ET券商预测中位数，营收为LTM实际值(标注于悬停)；'
+              '股息率A股为FY2025已宣告派息/现价、港股为TTM。PE=现价/EPS，PB为最新。'
+              '市值A股人民币亿/港股港元亿不跨币种加总。红涨绿跌。')
         years.append({'key':yr,'label':label,'columns':columns,'rows':trows,'note':note})
     return {'type':'yeartable','title':title,'subtitle':subtitle,'years':years,
-            'note':'切换上方 CY 标签查看不同预测年度；无一致预期覆盖的个股对应字段留空（—）。预测不构成投资建议。'}
+            'note':'切换上方 CY 标签查看不同预测年度；无一致预期覆盖的个股字段留空（—）。预测不构成投资建议。'}

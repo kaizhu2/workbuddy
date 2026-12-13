@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """生成 8 个子行业 tab。每个 tab 含专属观点/高频数据/一致预期表/图表/触发器。"""
 from gen_header import *
+from gen_enhance import build_revision_block, build_corr_block, build_rating_block, build_dcf_block, build_hf_panel_block
 
 # 每个子行业的专属框架内容
 PILLAR={
@@ -183,7 +184,12 @@ def build_pillar_tab(sec):
     tr=[{'sig':s,'now':n,'threshold':t,'status':st,'src':src} for s,n,t,st,src in P['triggers']]
     blocks.append({'type':'falsify','title':f'{sec} · 证伪清单','subtitle':'当前值 → 阈值 → 状态（非预测，是预案）','items':tr,
       'note':'当前值/阈值来自公开源（A/B/C），触发后动作为研究设定（C 类），非投资建议。'})
-    blocks.append(sourcebar()+{} if False else sourcebar())
+    # P1/P2 增强模块
+    blocks.append(build_hf_panel_block(sec))
+    blocks.append(build_revision_block(sec))
+    blocks.append(build_rating_block(sec))
+    blocks.append(build_dcf_block(sec))
+    blocks.append(sourcebar())
     return {'id':SECTOR_ID[sec],'label':sec,'hero':{
       'eyebrow':f'{SECTOR_EN[sec].upper()} · SUB-SECTOR','title':f'{sec} <em>子行业研究</em>',
       'lead':f'{P["one"]} 事实与研判分离，所有财务为 CY2026/27/28 一致预期。',

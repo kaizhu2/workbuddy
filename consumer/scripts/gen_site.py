@@ -4,6 +4,8 @@ import json
 from gen_header import *
 from gen_pillars import build_pillar_tab
 from gen_companies import build_companies_tab
+from gen_enhance import (build_revision_block, build_corr_block, build_rating_block, build_dcf_block, build_hf_panel_block)
+from gen_retail import build_retail_tab
 
 META={
  'name':'消费板块研究','en':'Consumer Sector Research',
@@ -116,6 +118,9 @@ def build_overview():
       ],'height':320,'boundaryGap':True,
       'csv':[['子行业','CY26E PE','CY27E PE']]+[[s,stats[s]['pe26'],stats[s]['pe27']] for s in SECTOR_ORDER],'csvName':'sector_pe.csv',
       'note':'来源：110 家标的分析师一致预期聚合取中位。CY2027E PE 普遍低于 CY2026E，反映盈利修复预期；周期为 C 类测算。'})
+
+    # 子行业逻辑相关矩阵
+    blocks.append(build_corr_block())
 
     # 传导链
     blocks.append({'type':'flowchain','title':'消费传导链 · 从宏观到利润池',
@@ -239,7 +244,7 @@ def build_highfreq():
     },'blocks':blocks}
 
 def main():
-    tabs=[build_overview(),build_highfreq()]
+    tabs=[build_overview(),build_highfreq(),build_retail_tab()]
     for sec in SECTOR_ORDER:
         tabs.append(build_pillar_tab(sec))
     tabs.append(build_companies_tab())
