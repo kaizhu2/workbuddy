@@ -135,6 +135,11 @@ def main():
                 if 'ev' in o and 'netcash_yi' in o and o.get('netcash_yi') is not None and q.get('mcap') is not None:
                     o['ev'] = round(q['mcap'] - o['netcash_yi'], 2)
                     cnt['ev'] += 1
+                # V12: 核心表市值RMB折算列随 mcap 同步（近似汇率，跨币种可比）
+                FX_TO_CNY = {'CNY': 1.0, 'HKD': 0.92, 'USD': 7.2}
+                if 'mcap_cny' in o and q.get('mcap') is not None:
+                    ccy = o.get('ccy') or o.get('ccy_mcap') or 'CNY'
+                    o['mcap_cny'] = round(q['mcap'] * FX_TO_CNY.get(ccy, 1.0), 1)
             for v in o.values():
                 refresh(v)
         elif isinstance(o, list):
