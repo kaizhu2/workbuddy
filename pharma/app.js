@@ -16,6 +16,11 @@
   function pct(n, d) { if (n == null || isNaN(n)) return '—'; return (n > 0 ? '+' : '') + Number(n).toFixed(d == null ? 1 : d) + '%'; }
   function colOf(v) { return v > 0 ? 'up' : (v < 0 ? 'down' : ''); }
   function cls(v) { return v > 0 ? 'up' : (v < 0 ? 'down' : 'flat'); }
+  // 来源文本：有 url 则渲染为可点击链接（可回溯原始公告/官方源）
+  function srcLink(src, url) {
+    var t = esc(src || '—');
+    return url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener" title="打开来源">' + t + ' ↗</a>' : t;
+  }
 
   /* ---------- 顶栏导航 ---------- */
   function renderNav() {
@@ -88,6 +93,8 @@
           cell = '<span class="pill ' + (r[c.tone] || '') + '">' + esc(v) + '</span>';
         } else if (c.type === 'rank') {
           cell = '<span class="rank">' + esc(v) + '</span>';
+        } else if (c.key === 'src' && r.url) {
+          cell = srcLink(v, r.url);
         } else {
           cell = (v == null ? '—' : (typeof v === 'number' ? fx(v, c.digits) : esc(v))) + (c.unit && typeof v === 'number' ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
         }
@@ -181,6 +188,8 @@
       cell = '<span class="pill ' + (r[c.tone] || '') + '">' + esc(v) + '</span>';
     } else if (c.type === 'rank') {
       cell = '<span class="rank">' + esc(v) + '</span>';
+    } else if (c.key === 'src' && r.url) {
+      cell = srcLink(v, r.url);
     } else {
       cell = (v == null ? '—' : (typeof v === 'number' ? fx(v, c.digits) : esc(v))) + (c.unit && typeof v === 'number' ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
     }
@@ -342,7 +351,7 @@
       + (s.price != null ? '<span class="pill">价 ' + esc(s.price) + '</span>' : '') + '</div>'
       + '<div class="se-quick">';
     [['总市值', s.mcap != null ? fx(s.mcap, 0) + '亿' : '—'],
-     ['PE(TTM)', s.pe != null ? fx(s.pe, 1) + '×' : '—'],
+     ['PE(TTM)', s.pe_label ? s.pe_label : (s.pe != null ? fx(s.pe, 1) + '×' : '—')],
      ['EV(净现金调整)', s.ev != null ? fx(s.ev, 0) + '亿' : '—'],
      ['净现金/市值', s.netcash_pct != null ? pct(s.netcash_pct) : '—']].forEach(function (kv) {
       h += '<div class="se-q"><span>' + kv[0] + '</span><b>' + kv[1] + '</b></div>';
@@ -535,7 +544,7 @@
       h += '<div class="news-item"><div class="news-top"><span class="news-tag">' + esc(n.tag) + '</span><span class="news-date">' + esc(n.date) + '</span></div>'
         + '<div class="news-title">' + esc(n.title) + '</div>'
         + '<div class="news-sum">' + esc(n.summary) + '</div>'
-        + '<div class="news-impact">影响：' + esc(n.impact) + ' <span class="news-src">｜来源：' + esc(n.src) + '</span></div></div>';
+        + '<div class="news-impact">影响：' + esc(n.impact) + ' <span class="news-src">｜来源：' + srcLink(n.src, n.url) + '</span></div></div>';
     });
     h += '</div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
     return h;
@@ -710,7 +719,7 @@
         +'<td class="tl"><span class="'+dcls+'">'+esc(e.decision)+'</span></td>'
         +'<td class="tl"><b>'+esc(e.product)+'</b>'+(e.core?' <span class="core-tag">核心30</span>':'')+'</td>'
         +'<td class="tl">'+esc(e.co)+'</td><td class="tl">'+esc(e.indication||'—')+'</td>'
-        +'<td class="tl">'+esc(e.src||'—')+'</td></tr>';
+        +'<td class="tl">'+srcLink(e.src, e.url)+'</td></tr>';
     });
     h+='</tbody></table></div>'+(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
     return h;
