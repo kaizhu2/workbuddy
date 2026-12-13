@@ -945,7 +945,7 @@ footer b{color:var(--ink2)}
 
 /* ===== V10: BD 页顶部紧凑指标卡片 ===== */
 .bd-top{padding:20px 0 4px}
-.kpis.kpis-sm{grid-template-columns:repeat(3,1fr);gap:10px;margin:0}
+.kpis.kpis-sm{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0}
 .kpis.kpis-sm .kpi{padding:10px 14px;border-radius:10px}
 .kpis.kpis-sm .k-l{font-size:10.5px}
 .kpis.kpis-sm .k-v{font-size:19px}
