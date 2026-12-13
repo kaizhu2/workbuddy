@@ -949,7 +949,7 @@ window.SECTOR_DATA = {
     "kpis": [
      {
       "label": "核心基准",
-      "num": 30,
+      "num": 33,
       "unit": "家"
      },
      {
@@ -959,12 +959,12 @@ window.SECTOR_DATA = {
      },
      {
       "label": "A股",
-      "num": 80,
+      "num": 79,
       "unit": "家"
      },
      {
       "label": "港股",
-      "num": 33,
+      "num": 27,
       "unit": "家"
      }
     ]
@@ -13994,17 +13994,17 @@ window.SECTOR_DATA = {
     "kpis": [
      {
       "label": "审批事件",
-      "num": 16,
+      "num": 27,
       "unit": "条"
      },
      {
       "label": "FDA",
-      "num": 11,
+      "num": 18,
       "unit": "条"
      },
      {
       "label": "核心33相关",
-      "num": 5,
+      "num": 7,
       "unit": "条"
      }
     ]
