@@ -961,3 +961,37 @@ footer b{color:var(--ink2)}
 .bd-top .kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--up)}
 /* V10: 长文本列自动换行，避免表格横向溢出 */
 .dtable td.wrap{white-space:normal;word-break:break-word;min-width:200px;max-width:340px;line-height:1.5}
+
+/* ============ V14: 管线关键读出 + BD按公司折叠 + 里程碑按公司分组 ============ */
+/* 关键读出：销售/读出用不同色点，便于买方快速扫读 */
+.pe-table .pe-readout{font-size:10px;line-height:1.5}
+.pe-table .pe-readout .ro-sale{display:block;color:#1f8a5f}
+.pe-table .pe-readout .ro-read{display:block;color:#2b6fa8;margin-top:1px}
+.pe-table .pe-readout .ro-na{color:var(--ink3)}
+/* 里程碑按公司分组：外层公司details */
+.ms-co-block{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.ms-co-block[open]{border-color:var(--teal)}
+.ms-co-sum{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 14px;cursor:pointer;list-style:none;background:linear-gradient(90deg,rgba(47,158,107,.06),transparent)}
+.ms-co-sum::-webkit-details-marker{display:none}
+.ms-co-sum .cg-arrow{color:var(--teal);font-size:11px;transition:transform .15s}
+.ms-co-block[open] > .ms-co-sum .cg-arrow{transform:rotate(90deg)}
+.ms-co-n{margin-left:auto;font-size:11px;font-weight:700;color:#2b5f8a;background:#eef4f8;padding:2px 10px;border-radius:10px}
+.ms-co-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.ms-deal-sub{background:#fff}
+.ms-deal-sub .ms-sum{padding:9px 12px;background:#fafbfc}
+.ms-date{font-size:11px;font-weight:700;color:var(--ink2);white-space:nowrap;min-width:74px}
+.ms-note{font-size:11px;color:var(--ink2);padding:8px 14px 0;line-height:1.55}
+/* BD按公司折叠全览 */
+.bdco-list{display:flex;flex-direction:column;gap:8px;padding:10px 14px 14px}
+.bdco-block{border:1px solid var(--line2);border-radius:9px;background:var(--panel);overflow:hidden}
+.bdco-block[open]{border-color:var(--teal)}
+.bdco-sum{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;cursor:pointer;list-style:none}
+.bdco-sum::-webkit-details-marker{display:none}
+.bdco-sum .cg-arrow{color:var(--teal);font-size:11px;transition:transform .15s}
+.bdco-block[open] > .bdco-sum .cg-arrow{transform:rotate(90deg)}
+.bdco-co{font-weight:700;color:var(--ink);font-size:12.5px}
+.bdco-stat{font-size:10.5px;color:#2b5f8a;background:#eef4f8;padding:2px 8px;border-radius:9px}
+.bdco-body{overflow-x:auto;border-top:1px solid var(--line2)}
+.bdco-table{width:100%;font-size:10.5px}
+.bdco-table th,.bdco-table td{padding:6px 8px;white-space:nowrap}
+.bdco-table td.wrap{white-space:normal;min-width:180px;max-width:300px}
