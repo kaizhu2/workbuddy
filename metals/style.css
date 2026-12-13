@@ -958,3 +958,7 @@ footer b{color:var(--ink2)}
 .pe-anchor b{font-weight:700}
 .pesens .sa-matrix td{font-size:12px;font-weight:700}
 .pesens .sa-out b.pe-out{font-size:24px}
+
+/* ===== v4 公司×价格PE表 ===== */
+.sa-copx .copx-name{color:var(--blue)!important;font-weight:600}
+.sa-copx .copx-name:hover{text-decoration:underline}

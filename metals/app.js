@@ -713,6 +713,9 @@
       + '<div class="sa-sec-t">5×5 预期PE矩阵｜行=金属价格情景，列=产能情景（红=PE高/绿=PE低，NP≤0显示亏损）</div>'
       + '<div class="sa-matrix-wrap"><table class="sa-matrix"><thead><tr><th class="tl">价格＼产能</th><th>-20%</th><th>-10%</th><th>基准</th><th>+10%</th><th>+20%</th></tr></thead><tbody class="sa-mtbody"></tbody></table></div>'
       + '<div class="sa-formula">口径(经营杠杆法)：NP_base=一致预期EPS×总股本；w=该金属盈利权重；GP0=基准产能×(现价−完全成本)×系数；GP情景=情景产能×(情景价−完全成本)×系数；NP=NP_base×[1+w×(GP情景/GP0−1)]；预期PE=市值/NP。高成本公司GP0小、价格弹性大。系数 ' + b.factor + '。</div>'
+      + '<div class="sa-sec-t">核心公司 × 核心金属价格 → 预期PE｜切换上方日历年可看不同年度（各公司用各自完全成本）</div>'
+      + '<div class="sa-matrix-wrap"><table class="sa-matrix sa-copx"><thead><tr><th class="tl">公司＼' + esc(b.metal) + '价格</th><th>-20%</th><th>-10%</th><th>现价</th><th>+10%</th><th>+20%</th></tr></thead><tbody class="sa-copx-body"></tbody></table></div>'
+      + '<div class="sa-formula">口径：每一格 = 该公司在该金属价格情景下的预期PE；产能取所选年份一致预期，完全成本取该公司自身值，NP_base取该年一致预期净利。点击公司名可联动上方5×5矩阵。红=PE高(盈利弱)、绿=PE低(盈利强)。</div>'
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
 
@@ -795,10 +798,58 @@
         });
         tbody.innerHTML = html;
       }
+      // 核心公司 × 核心金属价格 → 预期PE (各公司用各自完全成本/权重/该年NP)
+      function calcCompanyPrice() {
+        var target = card.querySelector('.sa-copx-body');
+        if (!target) return;
+        var sc = [-0.2,-0.1,0,0.1,0.2];
+        var html = '';
+        (data.companies || []).forEach(function (c, ci) {
+          var nb = (c.npBase && c.npBase[yr] != null) ? c.npBase[yr] : null;
+          var mc = c.mcap || null;
+          var capBase = (c.cap && c.cap[yr] != null) ? c.cap[yr] : null;
+          var w = c.weight != null ? c.weight : 0.5;
+          var costBase = c.cost;
+          var gp0 = capBase ? capBase * (P0 - costBase) * F : null;
+          if (gp0 != null && gp0 <= 0) gp0 = capBase * 0.01 * F;
+          // 基准PE(现价)用于着色参照
+          var basePE = (nb && mc && nb > 0) ? mc / nb : null;
+          var row = '<tr><td class="tl sa-mrow copx-name" data-i="' + ci + '" title="点击联动上方矩阵">' + esc(c.name) + '</td>';
+          sc.forEach(function (ps) {
+            var p2 = P0 * (1 + ps);
+            var pe = null;
+            if (nb && mc && nb > 0 && gp0 && capBase) {
+              var gp = capBase * (p2 - costBase) * F;
+              var np = nb * (1 + w * (gp / gp0 - 1));
+              if (np > 0) pe = mc / np;
+            }
+            var bg = '#f5f6f7';
+            if (pe != null && basePE != null) {
+              var ratio = pe / basePE;
+              var inten = Math.min(1, Math.abs(ratio - 1) / 0.6);
+              bg = ratio > 1 ? 'rgba(200,50,43,' + (0.06 + inten*0.34).toFixed(2) + ')'
+                             : 'rgba(46,139,87,' + (0.06 + inten*0.34).toFixed(2) + ')';
+            } else if (pe == null) { bg = 'rgba(165,32,25,.10)'; }
+            var txt = (pe != null) ? pe.toFixed(1) : '<span style="color:#a52019;font-weight:700">亏损</span>';
+            row += '<td style="background:' + bg + '">' + txt + '</td>';
+          });
+          row += '</tr>'; html += row;
+        });
+        target.innerHTML = html;
+        // 点击公司名联动上方公司标签与5x5
+        target.querySelectorAll('.copx-name').forEach(function (nm) {
+          nm.style.cursor = 'pointer'; nm.style.color = 'var(--blue)';
+          nm.addEventListener('click', function () {
+            var i = +nm.dataset.i;
+            var btn = card.querySelectorAll('.sa-co')[i];
+            if (btn) btn.click();
+          });
+        });
+      }
       card.querySelectorAll('.sa-yr').forEach(function (btn) {
         btn.addEventListener('click', function () {
           card.querySelectorAll('.sa-yr').forEach(function (x) { x.classList.remove('active'); });
-          btn.classList.add('active'); yr = btn.dataset.yr; setDefaults(); calc();
+          btn.classList.add('active'); yr = btn.dataset.yr; setDefaults(); calc(); calcCompanyPrice();
         });
       });
       card.querySelectorAll('.sa-co').forEach(function (btn) {
@@ -808,7 +859,7 @@
         });
       });
       [capEl, pxEl, costEl].forEach(function (el) { el.addEventListener('input', calc); });
-      setDefaults(); calc();
+      setDefaults(); calc(); calcCompanyPrice();
     });
   }
 
