@@ -399,7 +399,7 @@
       + (s.fin_src ? '<div class="se-src">' + esc(s.fin_src) + '</div>' : '')
       + '</div>';
     // ③ 管线 rNPV
-    h += '<div class="se-box"><div class="se-bt">③ 重点管线 <span class="se-note-inline">' + esc(s.n_assets) + ' 个深度资产</span></div>';
+    h += '<div class="se-box"><div class="se-bt">③ 重点管线 <span class="se-note-inline">' + ((s.pipeline || []).length) + ' 条 · 按重要性排序</span></div>';
     if (s.pipeline && s.pipeline.length) {
       h += '<ul class="se-pipe">';
       s.pipeline.forEach(function (a) {
@@ -434,8 +434,27 @@
       h += '<div class="se-empty">暂无核心资产深度拆解数据。</div>';
     }
     h += '</div>';
-    // ⑥ 未来12-18月核心催化剂（全宽）
-    h += '<div class="se-box se-cat"><div class="se-bt">⑥ 未来 12–18 个月核心催化剂 <span class="se-note-inline">按时间正序</span></div>';
+    // ⑥ BD授权 / 商业合作（全宽，每家≥3条，按重要性排序）
+    h += '<div class="se-box se-bd"><div class="se-bt">⑥ BD授权 / 商业合作 <span class="se-note-inline">' + (s.n_bd || (s.bd || []).length) + ' 条 · 按重要性排序</span></div>';
+    if (s.bd && s.bd.length) {
+      h += '<table class="se-mini se-bd-table"><thead><tr><th>日期</th><th>合作方</th><th>品种/项目</th><th>首付(亿$)</th><th>总额(亿$)</th><th>来源</th></tr></thead><tbody>';
+      s.bd.forEach(function (b) {
+        var amt = (b.upfront != null ? fx(b.upfront, 2) : '—');
+        var ttl = (b.total != null ? fx(b.total, 1) : '—');
+        h += '<tr><td>' + esc(b.date || '—') + '</td>'
+          + '<td>' + esc(b.partner || '—') + '</td>'
+          + '<td>' + esc(b.asset || '—') + (b.note ? '<div class="se-pipe-m">' + esc(b.note) + '</div>' : '') + '</td>'
+          + '<td>' + amt + '</td><td>' + ttl + '</td>'
+          + '<td>' + esc(b.src || '—') + '</td></tr>';
+      });
+      h += '</tbody></table>';
+      h += '<div class="se-note">器械/服务/中药/原料药型公司无传统 License-out，列真实商业合作并标注性质；金额单位亿美元，未披露显示—。</div>';
+    } else {
+      h += '<div class="se-empty">暂无可核验的BD授权/商业合作条目。</div>';
+    }
+    h += '</div>';
+    // ⑦ 未来12-18月核心催化剂（全宽）
+    h += '<div class="se-box se-cat"><div class="se-bt">⑦ 未来 12–18 个月核心催化剂 <span class="se-note-inline">按时间正序</span></div>';
     if (s.deep_catalysts && s.deep_catalysts.length) {
       h += '<div class="se-cat-list">';
       s.deep_catalysts.forEach(function (c) {
