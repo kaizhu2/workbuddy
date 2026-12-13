@@ -1248,16 +1248,19 @@
       }
     }).join('');
     var hero = '';
-    var isBD = tab.id === 'bd';
-    if (isBD) {
-      // BD 授权页：不显示数据真实性横幅/eyebrow/标题说明，只在顶部展示紧凑指标卡片
-      hero = '<div class="bd-top">' + (tab.hero && tab.hero.kpis ? kpiHTML(tab.hero.kpis).replace('class="kpis"', 'class="kpis kpis-sm"') : '') + '</div>';
+    var isOverview = tab.id === 'overview';
+    if (!isOverview) {
+      // 除总览页外：统一采用 BD 授权页的紧凑指标卡片风格，
+      // 不显示数据真实性横幅 / eyebrow / 大标题 / lead 说明等引导性文字
+      hero = (tab.hero && tab.hero.kpis)
+        ? '<div class="bd-top">' + kpiHTML(tab.hero.kpis).replace('class="kpis"', 'class="kpis kpis-sm"') + '</div>'
+        : '';
     } else if (tab.hero) {
       hero = '<div class="hero"><div class="eyebrow">' + esc(tab.hero.eyebrow || D.meta.en) + '</div>'
         + '<h1>' + tab.hero.title + '</h1><p class="lead">' + (tab.hero.lead || '') + '</p>'
         + (tab.hero.kpis ? kpiHTML(tab.hero.kpis) : '') + '</div>';
     }
-    $('#view').innerHTML = (isBD ? '' : truthHTML()) + hero + '<div class="view-body">' + blocks + '</div>';
+    $('#view').innerHTML = (isOverview ? truthHTML() : '') + hero + '<div class="view-body">' + blocks + '</div>';
     if (window.EC) { window.EC.disposeAll && window.EC.disposeAll(); }
     initCharts();
     // 网络图在 DOM 布局稳定后初始化（捕获当次 regs 快照，避免快速切页串扰）
