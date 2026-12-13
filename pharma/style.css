@@ -884,6 +884,12 @@ footer b{color:var(--ink2)}
 .se-mini .u{color:var(--ink3);font-size:9.5px}
 .se-note{font-size:10.5px;color:var(--ink2);margin-top:8px;line-height:1.55}
 .se-note b{color:var(--ink)}
+/* V13 个股透视 BD授权表 */
+.se-bd-table th{font-size:9.5px;white-space:nowrap}
+.se-bd-table td{font-size:11px;vertical-align:top}
+.se-bd-table td:first-child{white-space:nowrap;color:var(--ink3);font-variant-numeric:tabular-nums}
+.se-bd-table td:nth-child(4),.se-bd-table td:nth-child(5){text-align:right;font-weight:600;color:var(--up,#c8322b)}
+.se-bd-table .se-pipe-m{font-size:10px;color:var(--ink3);margin-top:2px;line-height:1.4}
 .se-empty{font-size:11.5px;color:var(--ink3);padding:12px 0}
 .se-kv{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;font-size:11.5px;border-bottom:1px dashed var(--line2)}
 .se-kv span{color:var(--ink3)}
