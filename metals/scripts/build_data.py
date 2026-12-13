@@ -23,6 +23,11 @@ try:
 except Exception as _e:
     print('WARN companies_v4 import failed:', _e)
     cv4 = None
+try:
+    import leaders_detail as ld
+except Exception as _e:
+    print('WARN leaders_detail import failed:', _e)
+    ld = None
 D = os.path.normpath(os.path.join(HERE, '..', 'data'))
 MARKET = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))
 try:
@@ -187,6 +192,88 @@ def vol_cone_chart(id, sym, name, days=180):
             'gridLeft':54,
             'note':'数据源：新浪财经期货主力连续日线，本地计算。RV=对数收益标准差×√252年化；RV20对短期扰动敏感、RV120反映中期波动中枢。波动率锥用于判断当前波动相对自身历史的高低，换月跳空可能造成跳变（C类观察）。',
             'csv':csv,'csvName':id+'.csv'}
+
+def _vol_cone_cfg_from_bars(bars, label, days=180):
+    """从任意日线 bars 生成波动率锥子配置(供 multichart 使用)，返回 dict 或 None"""
+    if not bars or len(bars) < 130:
+        return None
+    closes = [b['c'] for b in bars]
+    dates = [b['d'][5:] for b in bars]
+    rets = _log_returns(closes)
+    wins = [20, 60, 120]
+    colors = ['#c8322b', '#b5651d', '#2b5f8a']
+    series = []; x = None
+    for w, color in zip(wins, colors):
+        vals = [None] * len(closes)
+        for i in range(w, len(rets) + 1):
+            v = _annual_vol(rets[i-w:i])
+            vals[i] = round(v, 1) if v else None
+        trimmed = vals[-days:]; dtrim = dates[-days:]
+        if x is None: x = dtrim
+        series.append({'name':'RV%d'%w,'type':'line','data':trimmed,'color':color,'symbol':'none','width':1.8})
+    return {'x':x,'series':series,'yName':'年化波动率%','height':280,
+            'yAxes':[{'type':'value','scale':True,'name':'%','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
+                      'axisLabel':{'formatter':'{value}%','color':'#6b7580','fontSize':10}}],
+            'gridLeft':54,
+            'note':label+' · RV=对数收益标准差×√252年化；RV20短期/RV60中期/RV120长期，位于近%dd窗口。波动率锥判断当前波动相对自身历史高低（C类观察）。'%len(x),
+            'csv':[['date']+[s['name'] for s in series]] + [[x[i]]+[s['data'][i] for s in series] for i in range(len(x))]}
+
+def all_metals_vol_cone_multichart():
+    """研究框架页：六大金属价格波动率锥，点击标签切换（黄金/铜/铝/锂用期货连续，钨/稀土用代表龙头股价代理）"""
+    sources = [
+        ('gold','黄金','AU0','沪金主力连续'),
+        ('copper','铜','CU0','沪铜主力连续'),
+        ('aluminum','铝','AL0','沪铝主力连续'),
+        ('lithium','锂','LC0','碳酸锂主力连续'),
+        ('tungsten','钨',None,'翔鹭钨业(002842)股价代理'),
+        ('rareearth','稀土',None,'北方稀土(600111)股价代理'),
+    ]
+    tabs = []; charts = {}
+    KL_PROXY = {'tungsten':'sz002842','rareearth':'sh600111'}
+    for key, name, sym, desc in sources:
+        if sym:
+            s = FH.get('series',{}).get(sym); bars = s.get('bars') if s else None
+        else:
+            bars = KL.get(KL_PROXY.get(key))
+        cfg = _vol_cone_cfg_from_bars(bars, name)
+        if not cfg: continue
+        cfg['note'] = (name+' · 数据源：'+(('新浪财经期货主力连续(%s)'%sym) if sym else ('代表龙头股价(前复权,%s)'%KL_PROXY.get(key)))
+                       +'，本地计算。RV=对数收益标准差×√252年化；RV20/60/120 三窗口。'+('换月跳空可能造成跳变；' if sym else '钨/稀土无标准化期货，以龙头股价作波动率代理(C类)；')
+                       +'点击标签切换品种。')
+        tabs.append({'key':key,'label':name}); charts[key] = cfg
+    if not tabs: return None
+    return {'type':'multichart','id':'fr_all_vol_cone','title':'六大金属 · 已实现波动率锥（点击标签切换）',
+            'subtitle':'黄金/铜/铝/锂=期货主力连续；钨/稀土=代表龙头股价代理｜本地计算 RV20/60/120',
+            'tabs':tabs,'charts':charts,'height':280,
+            'note':'点击上方标签在六大金属间切换。波动率锥用于判断当前波动相对自身历史高低；钨/稀土无标准化期货合约，以行业龙头股价作高频波动代理（C类），不构成投资建议。'}
+
+def stock_trend_multichart(mid, metal_name, sym_list, note_extra=''):
+    """各金属页：点击标签切换显示该板块全部龙头股票走势（前复权日K）"""
+    tabs = []; charts = {}
+    for disp_name, sym in sym_list:
+        bars = KL.get(sym)
+        if not bars or len(bars) < 30: continue
+        bars = bars[-120:]
+        x = [b['d'][5:] for b in bars]
+        closes = [b['c'] for b in bars]
+        # 加 MA20 / MA60 均线
+        series = [{'name':disp_name+'收盘','type':'line','data':closes,'color':'#c8322b','symbol':'none','width':2,'area':0.05}]
+        for win, color in [(20,'#b5651d'),(60,'#2b5f8a')]:
+            if len(closes) >= win:
+                ma = [None]*(win-1) + [round(sum(closes[i-win+1:i+1])/win,2) for i in range(win-1,len(closes))]
+                series.append({'name':'MA%d'%win,'type':'line','data':ma,'color':color,'symbol':'none','width':1.1})
+        csv = [['date',disp_name+'_close']] + [[bars[i]['d'],closes[i]] for i in range(len(bars))]
+        cfg = {'x':x,'series':series,'yName':'元','height':300,
+               'yAxes':[{'type':'value','scale':True,'name':'元','nameTextStyle':{'color':'#9aa3ad','fontSize':10}}],
+               'gridLeft':52,
+               'note':disp_name+'（'+sym+'）· 近%d交易日｜腾讯证券前复权日K，叠加 MA20/MA60。'%len(bars)+note_extra,
+               'csv':csv}
+        tabs.append({'key':sym,'label':disp_name}); charts[sym] = cfg
+    if not tabs: return None
+    return {'type':'multichart','id':mid+'_leaders_trend','title':metal_name+' · 行业龙头股价走势（点击标签切换）',
+            'subtitle':'本板块 %d 家龙头｜近120交易日前复权日K｜红涨绿跌'%len(tabs),
+            'tabs':tabs,'charts':charts,'height':320,
+            'note':'点击标签在全部龙头间切换；每图标注 MA20/MA60。数据为腾讯证券前复权日K（A股/港股），美股龙头因腾讯历史数据不足暂以估值表列示。'+note_extra}
 
 # ============ 工具: 生成图表配置 ============
 def hist_chart(id, sym, name, unit, days=120, ma=None, note=''):
@@ -631,6 +718,23 @@ HF_NOTES = {
 
 SYM_MAP = {'gold':'AU0','copper':'CU0','aluminum':'AL0','lithium':'LC0'}
 
+# 各板块全部龙头股票（用于「行业龙头股价走势」标签切换图；均有腾讯前复权日K）
+LEADER_STOCKS = {
+ 'gold':[('紫金矿业','sh601899'),('山东黄金','sh600547'),('中金黄金','sh600489'),('赤峰黄金','sh600988'),
+         ('山金国际','sz000975'),('湖南黄金','sz002155'),('招金矿业','hk01818'),('中国黄金国际','hk02099'),
+         ('紫金黄金国际','hk02259'),('万国黄金','hk03939'),('灵宝黄金','hk03330'),('紫金矿业(H)','hk02899'),('山东黄金(H)','hk01787')],
+ 'copper':[('洛阳钼业','sh603993'),('紫金矿业','sh601899'),('江西铜业','sh600362'),('西部矿业','sh601168'),
+           ('铜陵有色','sz000630'),('金诚信','sh603979'),('洛阳钼业(H)','hk03993'),('江西铜业(H)','hk00358'),('中国有色矿业','hk01258')],
+ 'aluminum':[('中国铝业','sh601600'),('中国宏桥','hk01378'),('云铝股份','sz000807'),('天山铝业','sz002532'),
+             ('神火股份','sz000933'),('南山铝业','sh600219'),('中国铝业(H)','hk02600')],
+ 'lithium':[('赣锋锂业','sz002460'),('天齐锂业','sz002466'),('盐湖股份','sz000792'),('中矿资源','sz002738'),
+            ('永兴材料','sz002756'),('藏格矿业','sz000408'),('赣锋锂业(H)','hk01772'),('天齐锂业(H)','hk09696')],
+ 'tungsten':[('厦门钨业','sh600549'),('中钨高新','sz000657'),('章源钨业','sz002378'),('翔鹭钨业','sz002842'),
+             ('洛阳钼业','sh603993'),('湖南黄金','sz002155'),('五矿资源','hk01208'),('广晟有色','sh600259')],
+ 'rareearth':[('北方稀土','sh600111'),('中国稀土','sz000831'),('金力永磁','sz300748'),('中科三环','sz000970'),
+              ('宁波韵升','sh600366'),('横店东磁','sz002056'),('盛和资源','sh600392'),('金力永磁(H)','hk06680')],
+}
+
 for mid, m in METALS.items():
     blocks = []
     # ===== 板块开头: 结合数据的深度观点 + 前瞻指标 + 传导路径 + 多时间维度 =====
@@ -650,13 +754,20 @@ for mid, m in METALS.items():
         if vs:
             blocks.append(volatility_table(mid, m['name'], vs))
     else:
-        # 钨/稀土无期货连续，用股票走势代替
+        # 钨/稀土无期货连续：保留原代表标的单票走势作为高频情绪点评（下附全部龙头切换图）
         pool = POOLS[mid]
         ksym = next((p[3] for p in pool if p[3] in KL), None)
         if ksym:
             nm = next(p[0] for p in pool if p[3]==ksym)
-            blocks.append(kline_chart(mid+'_proxy', ksym, nm+'（'+m['name']+'代表标的）',
-                                      '注：钨/稀土无标准化期货连续合约，以代表性 A 股股价走势作为板块高频情绪代理（C 类）。'))
+            note = '注：钨/稀土无标准化期货连续合约，以代表性 A 股股价走势作为板块高频情绪代理（C 类）。'
+            if mid == 'tungsten':
+                note = '注：钨无标准化期货连续合约；翔鹭钨业为本板块代表标的。下方「行业龙头股价走势」可点击标签切换全部龙头（C 类）。'
+            blocks.append(kline_chart(mid+'_proxy', ksym, nm+'（'+m['name']+'代表标的）', note))
+    # ===== 全部龙头股价走势：点击标签切换（各金属页均有） =====
+    st = stock_trend_multichart(mid, m['name'], LEADER_STOCKS.get(mid, []),
+                                ('钨/稀土无标准化期货连续，以龙头股价走势刻画板块高频情绪（C类）。' if mid in ('tungsten','rareearth') else ''))
+    if st:
+        blocks.append(st)
     # 高频快照表
     blocks.append(spot_snapshot_table(m['name']+' · 相关品种高频快照'))
     # 观点
@@ -763,17 +874,22 @@ for mid, m in METALS.items():
     # 核心公司表
     blocks.append(quote_table(POOLS[mid], m['name']+' · 核心公司行情与估值（A/HK/US）',
                               '腾讯证券 %s 收盘快照｜PE(NTM) 一致预期口径' % ASOF))
-    # 公司核心KPI卡片(可点击展开): 黄金15家 / 其他金属8家(多金属跨页)
+    # 公司核心KPI卡片(可点击展开):
+    #  黄金用已有的15家矿山级拆解(参考口径); 铜/铝/锂/钨/稀土用新的矿山级深度KPI(探明储量/年开采量/持股/完全成本)
     if mid == 'gold' and cext:
         blocks.append(cext.company_cards_block(cext.EXTRA_GOLD_COMPANIES))
+    elif ld:
+        blocks.append(ld.build_detail_kpi(mid, m['name']))
     elif cv4:
         blocks.append(cv4.build_multi_kpi(mid, m['name']))
     elif cext:
         blocks.append(cext.metal_company_block(mid, m['name']))
     elif mid == 'gold' and enrich:
         blocks.append(enrich.gold_company_block())
-    # 每种金属末尾: 核心公司×金属价格 预期PE敏感性(5x5, 年份切换)
-    if cv4:
+    # 每种金属末尾: 覆盖全部龙头的 5×5 + 公司×金属价格 预期PE敏感性(年份切换)
+    if ld:
+        blocks.append(ld.build_sensitivity(mid))
+    elif cv4:
         blocks.append(cv4.build_sensitivity(mid))
     elif cext:
         blocks.append(cext.sensitivity_block(mid))
@@ -871,10 +987,15 @@ fr_blocks.append({'type':'prose','title':'第六维度 · 波动率研究框架'
            '<p><b>2 · 历史分位：</b>将当前 RV 置于该品种自身过去数年的滚动 RV 分布中，&lt;30% 为低波、&gt;70% 为高波。<b>低波→高波</b>的切换往往领先或伴随趋势加速与风险释放，是仓位与对冲调整的关键信号。</p>'
            '<p><b>3 · Parkinson 估计：</b>用日内高低价 sqrt(Σ(ln(H/L)²)/(4ln2·N)) 估计波动率，比收盘价估计效率更高、对跳空更鲁棒，作为 RV 的交叉验证。</p>'
            '<p><b>4 · 品种差异：</b>波动率本身是品种属性——锂/稀土因供需再平衡与政策扰动波动率显著高于金/铜/铝。跨品种比较需先做波动率归一化，避免用绝对值误导仓位。隐含波动率(IV)与 RV 的差(波动率风险溢价)在有期权数据品种上可进一步跟踪（本终端暂以 RV 为主）。</p>'
-           '<p><b>5 · 应用：</b>波动率用于①仓位管理(高波降杠杆)、②期权定价与套保成本判断、③趋势确认(价涨波升更健康)、④止损宽度设定。研判与阈值为研究设定（C 类），不构成投资建议。</p>'})
-_vc_ov = vol_cone_chart('fr_vol_cone', 'CU0', '铜')
-if _vc_ov:
-    fr_blocks.append(_vc_ov)
+           '<p><b>5 · 应用：</b>波动率用于①仓位管理(高波降杠杆)、②期权定价与套保成本判断、③趋势确认(价涨波升更健康)、④止损宽度设定。研判与阈值为研究设定（C 类），不构成投资建议。</p>'
+           '<p><b>6 · 六大金属波动率锥：</b>下方图表点击标签可在黄金/铜/铝/锂/钨/稀土间切换，逐品种观察 RV20/60/120 的收敛与放大。黄金/铜/铝/锂基于期货主力连续日线；钨/稀土无标准化期货，以行业龙头股价作高频波动代理（C 类）。</p>'})
+_vc_all = all_metals_vol_cone_multichart()
+if _vc_all:
+    fr_blocks.append(_vc_all)
+elif False:
+    _vc_ov = vol_cone_chart('fr_vol_cone', 'CU0', '铜')
+    if _vc_ov:
+        fr_blocks.append(_vc_ov)
 fr_blocks.append({'type':'table','title':'高频 vs 中频指标体系',
     'subtitle':'数据频率决定用法：高频看拐点，中频看趋势',
     'columns':[
