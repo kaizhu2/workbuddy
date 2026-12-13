@@ -203,10 +203,15 @@
       + '<th class="tr">需求(' + esc(b.unitS) + ')</th><th class="tr">供需差(' + esc(b.unitS) + ')</th>'
       + '<th class="tr">平衡率</th><th class="tr">年均均价(' + esc(b.unitP) + ')</th></tr></thead>';
 
-    var tables = '<div class="sd-tabs"><button class="yt-tab on" type="button" data-k="q">季度明细 · 52 季</button>'
+    var tables = '<div class="sd-tables"><button class="sd-tables-toggle" type="button" aria-expanded="false">'
+      + '<span class="sdtt-ico">▸</span><span class="sdtt-tx">展开季度明细 / 年度汇总表</span>'
+      + '<span class="sdtt-meta">52 季 · 13 年</span></button>'
+      + '<div class="sd-tables-body">'
+      + '<div class="sd-tabs"><button class="yt-tab on" type="button" data-k="q">季度明细 · 52 季</button>'
       + '<button class="yt-tab" type="button" data-k="a">年度汇总 · 13 年</button></div>'
       + '<div class="sd-pane on" data-k="q"><div class="sd-tscroll"><table class="dtable">' + thead + '<tbody>' + qrows + '</tbody></table></div></div>'
-      + '<div class="sd-pane" data-k="a"><div class="sd-tscroll"><table class="dtable">' + athead + '<tbody>' + arows + '</tbody></table></div></div>';
+      + '<div class="sd-pane" data-k="a"><div class="sd-tscroll"><table class="dtable">' + athead + '<tbody>' + arows + '</tbody></table></div></div>'
+      + '</div></div>';
 
     return '<div class="card sdbalance"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
       + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
@@ -217,6 +222,18 @@
 
   function bindSDBalance() {
     document.querySelectorAll('.sdbalance').forEach(function (card) {
+      // 季/年明细表：默认收起，点击展开/收起
+      var tgl = card.querySelector('.sd-tables-toggle'), tbody = card.querySelector('.sd-tables-body');
+      if (tgl && tbody) {
+        tgl.addEventListener('click', function () {
+          var open = tbody.classList.toggle('open');
+          card.querySelector('.sd-tables').classList.toggle('open', open);
+          tgl.setAttribute('aria-expanded', open ? 'true' : 'false');
+          var tx = tgl.querySelector('.sdtt-tx');
+          if (tx) tx.textContent = open ? '收起季度明细 / 年度汇总表' : '展开季度明细 / 年度汇总表';
+          if (open && window.EC) window.EC.resizeAll && window.EC.resizeAll();
+        });
+      }
       var tabs = card.querySelectorAll('.sd-tabs .yt-tab'), panes = card.querySelectorAll('.sd-pane');
       Array.prototype.forEach.call(tabs, function (t) {
         t.onclick = function () {
@@ -237,6 +254,295 @@
         Array.prototype.forEach.call(tabs, function (x) { x.classList.toggle('on', x === t); });
         Array.prototype.forEach.call(panes, function (p) { p.classList.toggle('on', p.getAttribute('data-y') === y); });
       };
+    });
+  }
+
+  /* ---------- 库存：三大交易所 + 中美社会库存 月度图 ---------- */
+  function inventoryHTML(b) {
+    var id = 'ec-' + b.id;
+    var groups = b.groups || {};
+    var gkeys = [['exchange', '交易所库存'], ['social', '社会库存'], ['all', '全部叠加']];
+    var tabs = gkeys.filter(function (g) { return (groups[g[0]] || []).length; }).map(function (g, i) {
+      return '<button class="yt-tab' + (i === 0 ? ' on' : '') + '" type="button" data-g="' + g[0] + '">' + g[1] + '</button>';
+    }).join('');
+    var snap = (b.snapshot || []).map(function (s) {
+      return '<div class="inv-snap"><span class="inv-s-dot" style="background:' + (s.color || '#2b5f8a') + '"></span>'
+        + '<div class="inv-s-body"><div class="inv-s-k">' + esc(s.k) + '</div>'
+        + '<div class="inv-s-v">' + esc(s.v) + '<span class="inv-s-u">' + esc(s.u || '') + '</span></div>'
+        + (s.note ? '<div class="inv-s-n">' + esc(s.note) + '</div>' : '') + '</div></div>';
+    }).join('');
+    var h = '<div class="card inventorycard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '库存') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="inv-snaprow">' + snap + '</div>'
+      + '<div class="yt-tabs inv-tabs">' + tabs + '</div>'
+      + '<div class="ec" id="' + id + '" style="height:320px"></div>'
+      + '<div class="inv-narr">'
+      + '<div class="inv-nc"><div class="inv-nh"><i style="background:#2b5f8a"></i>当下库存状况</div><div class="inv-nb">' + (b.current || '') + '</div></div>'
+      + '<div class="inv-nc"><div class="inv-nh"><i style="background:#c8322b"></i>未来趋势判断</div><div class="inv-nb">' + (b.trend || '') + '</div></div>'
+      + '</div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    chartRegs.push({ id: b.id, cfg: b, el: id, inventory: true });
+    return h;
+  }
+
+  function invOption(b, groupKey) {
+    var keys = (b.groups || {})[groupKey] || [];
+    var dec = b.dec != null ? b.dec : 0;
+    var unit = b.unit || '';
+    var series = keys.map(function (k) {
+      var s = b.series[k];
+      return { name: s.name, type: 'line', data: s.data, smooth: true, symbol: 'none',
+        lineStyle: { width: 2, color: s.color }, itemStyle: { color: s.color },
+        areaStyle: keys.length <= 2 ? { opacity: 0.06, color: s.color } : undefined };
+    });
+    // 若某条线全为 0（该品种无此库存），从图例剔除但保留数据
+    series = series.filter(function (s) { return s.data.some(function (v) { return v; }); });
+    return {
+      animationDuration: 500,
+      grid: { left: 8, right: 14, top: 30, bottom: 24, containLabel: true },
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: '#c4ccd6', type: 'dashed' } },
+        backgroundColor: 'rgba(255,255,255,.98)', borderColor: '#e3e6ea', borderWidth: 1,
+        padding: [10, 12], textStyle: { color: '#101418', fontSize: 11.5 },
+        extraCssText: 'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',
+        formatter: function (ps) {
+          if (!ps || !ps.length) return '';
+          var out = '<b>' + ps[0].axisValue + '</b>';
+          ps.forEach(function (p) {
+            if (p.value == null) return;
+            out += '<br/>' + p.marker + p.seriesName + '：' + Number(p.value).toLocaleString('en-US', { maximumFractionDigits: dec }) + ' ' + unit;
+          });
+          return out;
+        }
+      },
+      legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 2, itemGap: 12, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: series.map(function (s) { return s.name; }) },
+      xAxis: { type: 'category', boundaryGap: false, data: b.months, axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: '#6b7580', fontSize: 9.5, interval: Math.max(0, Math.floor(b.months.length / 8)),
+          formatter: function (v) { return v.slice(2).replace('-', '/'); } } },
+      yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: '#f0f2f5' } },
+        axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: '#6b7580', fontSize: 9.5, formatter: function (v) { return v >= 10000 ? (v / 10000) + '万' : v; } } },
+      series: series
+    };
+  }
+
+  function bindInventory(card, reg, chart) {
+    var tabs = card.querySelectorAll('.inv-tabs .yt-tab');
+    var cur = tabs.length ? tabs[0].getAttribute('data-g') : 'exchange';
+    Array.prototype.forEach.call(tabs, function (t) {
+      t.onclick = function () {
+        Array.prototype.forEach.call(tabs, function (x) { x.classList.toggle('on', x === t); });
+        cur = t.getAttribute('data-g');
+        chart.setOption(invOption(reg.cfg, cur), true);
+      };
+    });
+    reg.curGroup = cur;
+  }
+
+  /* ---------- 个股透视：二级标签(金属→公司) 一页纸 ---------- */
+  function stockExplorerHTML(b) {
+    var groups = b.groups || [];
+    // 一级：金属标签
+    var metalTabs = groups.map(function (g, i) {
+      return '<button class="se-mtab' + (i === 0 ? ' on' : '') + '" type="button" data-m="' + esc(g.metal) + '">'
+        + esc(g.label) + '<span class="se-mtab-n">' + g.stocks.length + '</span></button>';
+    }).join('');
+    var h = '<div class="card se-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '个股透视') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="se-mtabs">' + metalTabs + '</div>'
+      + '<div class="se-ctabs-wrap"><div class="se-ctabs"></div></div>'
+      + '<div class="se-body"></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  function sePctBadge(p) {
+    if (p == null) return '<span class="se-pctb se-pctb-na">—</span>';
+    var hi = p >= 70, lo = p <= 30;
+    var c = hi ? 'se-pctb-hi' : (lo ? 'se-pctb-lo' : 'se-pctb-mid');
+    return '<span class="se-pctb ' + c + '">' + fx(p, 0) + '%</span>';
+  }
+
+  function sePanelHTML(s) {
+    var h = '';
+    // 身份条
+    var chgCls = (s.chg_2y || 0) > 0 ? 'up' : ((s.chg_2y || 0) < 0 ? 'down' : '');
+    h += '<div class="se-hero"><div class="se-name">' + esc(s.name) + '<span class="se-code">' + esc(s.code) + '</span></div>'
+      + '<div class="se-tags"><span class="pill t-blue">' + esc(s.sub) + '</span><span class="pill">' + esc(s.market) + '</span>'
+      + (s.price != null ? '<span class="pill">价 ' + esc(s.price) + '</span>' : '') + '</div>'
+      + '<div class="se-quick">';
+    [['总市值', s.mcap != null ? fx(s.mcap, 0) + '亿' + (s.ccy || '元') : '—'],
+     ['PE(NTM)', s.pe_ntm != null ? fx(s.pe_ntm, 1) + '×' : '—'],
+     ['PE历史分位', sePctBadge(s.pe_pct)],
+     ['PB', s.pb != null ? fx(s.pb, 2) + '×' : '—'],
+     ['PB历史分位', sePctBadge(s.pb_pct)],
+     ['2年涨跌', s.chg_2y != null ? (s.chg_2y > 0 ? '+' : '') + fx(s.chg_2y, 1) + '%' : '—', chgCls]
+    ].forEach(function (kv) {
+      h += '<div class="se-q"><span>' + kv[0] + '</span><b' + (kv[2] ? ' class="' + kv[2] + '"' : '') + '>' + kv[1] + '</b></div>';
+    });
+    h += '</div></div>';
+
+    // 股价 + 成交额图
+    if (s.px_series && s.px_series.length) {
+      h += '<div class="se-px"><div class="se-px-h"><div class="se-bt">近两年股价 + 成交额 <span class="se-note-inline">'
+        + esc(s.px_date_start || '') + ' 至 ' + esc(s.px_date_end || '') + ' · 前复权</span></div>'
+        + '<div class="se-px-chg ' + chgCls + '">' + (s.chg_2y != null ? (s.chg_2y > 0 ? '+' : '') + fx(s.chg_2y, 1) + '%' : '—') + '</div></div>'
+        + '<div class="se-px-ec" id="sepx-' + esc(s.code) + '"></div>'
+        + '<div class="se-src">股价：腾讯/新浪前复权 · 柱状为成交额（亿元，由成交量×价格估算）</div></div>';
+    } else {
+      h += '<div class="se-px"><div class="se-empty">该标的暂无足够历史行情（美股历史数据源受限）。</div></div>';
+    }
+
+    // 投资核心逻辑
+    if (s.thesis) {
+      h += '<div class="se-thesis"><div class="se-thesis-lbl">投资核心逻辑 <span class="se-judgement">研判</span></div><p>' + esc(s.thesis) + '</p></div>';
+    }
+
+    // 两列网格
+    h += '<div class="se-grid">';
+    // ① 核心KPI
+    h += '<div class="se-box"><div class="se-bt">① 核心KPI（资源 / 产量 / 成本）</div><div class="se-kpi-grid">';
+    (s.kpis || []).forEach(function (k) {
+      h += '<div class="se-kpi"><span>' + esc(k.k) + '</span><b>' + esc(k.v) + '</b></div>';
+    });
+    h += '</div></div>';
+    // ② 运营指标：TC/RC / 利用率 / CapEx
+    h += '<div class="se-box"><div class="se-bt">② 运营指标 · 加工费 · 利用率 · CapEx</div>';
+    var ops = s.ops || {};
+    if (ops.tc && ops.tc.label) {
+      h += '<div class="se-ops-row"><span>矿端加工费(' + esc(ops.tc.label) + ')</span><b>' + esc(ops.tc.latest) + ' <em>' + esc(ops.tc.unit) + '</em></b></div>';
+    }
+    if (ops.util) {
+      h += '<div class="se-ops-row"><span>产能利用率</span><b>' + esc(ops.util.latest) + '% <em>' + esc(ops.util.trend) + '</em></b></div>';
+    }
+    if (ops.capex && ops.capex.length) {
+      var mx = Math.max.apply(null, ops.capex.map(function (x) { return x.v; })) || 1;
+      h += '<div class="se-capex"><div class="se-capex-h">2025–2028 CapEx（亿元）</div><div class="se-capex-bars">';
+      ops.capex.forEach(function (x, i) {
+        h += '<div class="se-cx' + (i ? ' e' : '') + '"><div class="se-cx-col" style="height:' + Math.max(8, x.v / mx * 100) + '%"></div>'
+          + '<span class="se-cx-v">' + fx(x.v, 0) + '</span><span class="se-cx-y">' + esc(x.y) + '</span></div>';
+      });
+      h += '</div></div>';
+    }
+    h += '</div>';
+    // ③ 多空论点
+    h += '<div class="se-box se-bb"><div class="se-bt">③ 多空论点 <span class="se-judgement">研判观点</span></div>'
+      + '<div class="se-bull"><span class="se-lbl up">多头逻辑</span><p>' + esc(s.bull) + '</p></div>'
+      + '<div class="se-bear"><span class="se-lbl down">空头/风险</span><p>' + esc(s.bear) + '</p></div>'
+      + '</div>';
+    // ④ 其他关键信息（矿山/经济性）
+    h += '<div class="se-box"><div class="se-bt">④ 其他关键信息 <span class="se-note-inline">' + (s.n_mines || 0) + ' 座核心矿山</span></div>';
+    if (s.mines && s.mines.length) {
+      h += '<table class="se-mini"><thead><tr><th>矿山</th><th>资源/储量</th><th>年产量</th><th>持股</th></tr></thead><tbody>';
+      s.mines.slice(0, 6).forEach(function (m) {
+        // m: [矿山, 地理位置, 类型, 资源/储量, 品位, 目标年产量, 持股比例, 备注]
+        h += '<tr><td>' + esc(m[0]) + '</td><td>' + esc(m[3] || '—') + '</td><td>' + esc(m[5] || '—') + '</td><td>' + esc(m[6] || '—') + '</td></tr>';
+      });
+      h += '</tbody></table>';
+    } else {
+      h += '<div class="se-empty">暂无矿山级明细（金融/权益金类标的或数据受限）。</div>';
+    }
+    h += '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  var seCharts = [];
+  function initSeChart(body, s) {
+    if (!window.echarts || !s || !s.px_series || !s.px_series.length) return;
+    var el = body.querySelector('.se-px-ec');
+    if (!el) return;
+    var ins = echarts.getInstanceByDom(el);
+    if (ins) { try { ins.dispose(); } catch (_) {} }
+    var dates = s.px_series.map(function (x) { return x[0]; });
+    var px = s.px_series.map(function (x) { return x[1]; });
+    var to = (s.turnover_series || []).map(function (x) { return x[1]; });
+    var up = (s.chg_2y || 0) >= 0;
+    var lineC = up ? '#c8322b' : '#1f8a5f';
+    // 成交额右轴上限取 P97，避免个别异常放量日把正常柱压成一条线
+    var toValid = to.filter(function (v) { return v != null && v > 0; }).slice().sort(function (a, b) { return a - b; });
+    var toCap = toValid.length ? Math.ceil(toValid[Math.floor(toValid.length * 0.97)] * 1.25 * 10) / 10 : null;
+    var option = {
+      animationDuration: 500,
+      grid: { left: 8, right: 8, top: 26, bottom: 20, containLabel: true },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, textStyle: { fontSize: 11 },
+        formatter: function (ps) {
+          if (!ps || !ps.length) return '';
+          var out = '<b>' + ps[0].axisValue + '</b>';
+          ps.forEach(function (p) {
+            if (p.seriesName === '股价(前复权)') out += '<br/>股价：' + fx(p.value, 2);
+            else if (p.value != null) out += '<br/>成交额：' + fx(p.value, 2) + ' 亿元';
+          });
+          return out;
+        } },
+      legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 8, textStyle: { color: '#6b7580', fontSize: 10 }, data: ['股价(前复权)', '成交额'] },
+      xAxis: { type: 'category', data: dates, boundaryGap: true, axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: '#8b95a0', fontSize: 9, interval: Math.max(0, Math.floor(dates.length / 6)) } },
+      yAxis: [
+        { type: 'value', scale: true, position: 'left', splitLine: { lineStyle: { color: '#f0f2f5' } },
+          axisLabel: { color: '#8b95a0', fontSize: 9, formatter: function (v) { return fx(v, v >= 100 ? 0 : 1); } }, axisLine: { show: false }, axisTick: { show: false } },
+        { type: 'value', position: 'right', splitLine: { show: false }, max: toCap || null,
+          axisLabel: { color: '#aab2bb', fontSize: 9, formatter: function (v) { return fx(v, 1) + '亿'; } }, axisLine: { show: false }, axisTick: { show: false } }
+      ],
+      series: [
+        { name: '成交额', type: 'bar', yAxisIndex: 1, data: to, barMaxWidth: 6, itemStyle: { color: 'rgba(120,150,180,.30)' } },
+        { name: '股价(前复权)', type: 'line', yAxisIndex: 0, data: px, smooth: true, symbol: 'none',
+          lineStyle: { width: 2, color: lineC }, areaStyle: { color: up ? 'rgba(200,50,43,.08)' : 'rgba(31,138,95,.08)' } }
+      ]
+    };
+    try { var c = echarts.init(el, null, { renderer: 'canvas' }); c.setOption(option); seCharts.push(c); } catch (_) {}
+  }
+
+  function bindStockExplorer() {
+    document.querySelectorAll('.se-card').forEach(function (card) {
+      var mtabs = card.querySelectorAll('.se-mtab');
+      var ctabs = card.querySelector('.se-ctabs');
+      var body = card.querySelector('.se-body');
+      var groups = (window.SECTOR_DATA.tabs.filter(function (t) { return t.id === 'stockview'; })[0] || { blocks: [] }).blocks[0].groups;
+      var curMetal = groups[0] ? groups[0].metal : null;
+      var curCo = null;
+
+      function curGroup() { return groups.filter(function (g) { return g.metal === curMetal; })[0]; }
+
+      function renderCTabs() {
+        var g = curGroup(); if (!g) return;
+        ctabs.innerHTML = g.stocks.map(function (s, i) {
+          return '<button class="se-ctab' + (s.name === curCo ? ' on' : '') + '" type="button" data-co="' + esc(s.name) + '">'
+            + esc(s.name) + '</button>';
+        }).join('');
+        Array.prototype.forEach.call(ctabs.querySelectorAll('.se-ctab'), function (t) {
+          t.onclick = function () {
+            curCo = t.getAttribute('data-co');
+            Array.prototype.forEach.call(ctabs.querySelectorAll('.se-ctab'), function (x) { x.classList.toggle('on', x === t); });
+            renderPanel();
+          };
+        });
+      }
+
+      function renderPanel() {
+        var g = curGroup(); if (!g) return;
+        var s = g.stocks.filter(function (x) { return x.name === curCo; })[0] || g.stocks[0];
+        curCo = s.name;
+        body.innerHTML = sePanelHTML(s);
+        initSeChart(body, s);
+        if (window.EC) window.EC.resizeAll && window.EC.resizeAll();
+      }
+
+      Array.prototype.forEach.call(mtabs, function (t) {
+        t.onclick = function () {
+          curMetal = t.getAttribute('data-m');
+          Array.prototype.forEach.call(mtabs, function (x) { x.classList.toggle('on', x === t); });
+          var g = curGroup();
+          curCo = g && g.stocks.length ? g.stocks[0].name : null;
+          renderCTabs(); renderPanel();
+        };
+      });
+
+      // 初始
+      var g0 = curGroup();
+      curCo = g0 && g0.stocks.length ? g0.stocks[0].name : null;
+      renderCTabs(); renderPanel();
     });
   }
 
@@ -373,11 +679,14 @@
       var el = document.getElementById(r.el); if (!el) return;
       try {
         var c = echarts.init(el, null, { renderer: 'canvas' });
-        var cfg0 = r.dual ? (r.cfg.views || {})[r.first] : (r.multi ? (r.cfg.charts || {})[r.first] : r.cfg);
-        c.setOption(makeOption(cfg0));
+        var cfg0 = r.inventory ? invOption(r.cfg, 'exchange') : (r.dual ? (r.cfg.views || {})[r.first] : (r.multi ? (r.cfg.charts || {})[r.first] : r.cfg));
+        c.setOption(r.inventory ? cfg0 : makeOption(cfg0));
         myCharts.push(c);
         var card = el.closest('.card');
-        if (r.dual) {
+        if (r.inventory) {
+          bindInventory(card, r, c);
+          if (card) { var btnI = card.querySelector('.csvbtn'); if (btnI) btnI.onclick = function (e) { e.stopPropagation(); var keys = (r.cfg.groups || {}).all || []; var rows = [['月份'].concat(keys.map(function (k) { return r.cfg.series[k].name; }))]; r.cfg.months.forEach(function (m, i) { rows.push([m].concat(keys.map(function (k) { return r.cfg.series[k].data[i]; }))); }); C.downloadCSV((r.cfg.id || 'inventory') + '.csv', rows); }; }
+        } else if (r.dual) {
           bindDualTab(card, r, c);
           if (card) { var btnD = card.querySelector('.csvbtn'); if (btnD) btnD.onclick = function (e) { e.stopPropagation(); var v = r.cur || {}; C.downloadCSV((r.cfg.csvName || r.id) + '.csv', v.csv || [['series', 'value']]); }; }
         } else if (r.multi) {
@@ -957,6 +1266,7 @@
   /* ---------- 视图渲染 ---------- */
   function renderView(tab) {
     myCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); myCharts = [];
+    seCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); seCharts = [];
     chartRegs = [];
     var blocks = (tab.blocks || []).map(function (b) {
       switch (b.type) {
@@ -974,6 +1284,8 @@
         case 'sensitivity': return sensitivityHTML(b);
         case 'pe_sensitivity': return peSensHTML(b);
         case 'sdbalance': return sdbalanceHTML(b);
+        case 'inventory': return inventoryHTML(b);
+        case 'stockExplorer': return stockExplorerHTML(b);
         case 'prose': return proseHTML(b);
         case 'sourcebar': return sourcebarHTML(b);
         case 'chainmap': return chainmapHTML(b);
@@ -1017,6 +1329,7 @@
     bindSensitivity();
     bindPESensitivity();
     bindSDBalance();
+    bindStockExplorer();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 

@@ -34,6 +34,16 @@ except Exception as _e:
     print('WARN sdbalance import failed:', _e)
     sd = None
 try:
+    import inventory as inv
+except Exception as _e:
+    print('WARN inventory import failed:', _e)
+    inv = None
+try:
+    import stockview_data as svd
+except Exception as _e:
+    print('WARN stockview_data import failed:', _e)
+    svd = None
+try:
     import framework_extra as fx
 except Exception as _e:
     print('WARN framework_extra import failed:', _e)
@@ -750,6 +760,12 @@ for mid, m in METALS.items():
     # ===== 板块开头: 十年历史+三年预测的季度供需平衡表 + 季度均价折线 + 周期定位 =====
     if sd:
         blocks.append(sd.build(mid))
+    # ===== 三大交易所(LME/SHFE/COMEX) + 中美社会库存 月度历史图 + 当下/趋势分析 =====
+    if inv:
+        _invb = inv.build(mid)
+        _invb['title'] = m['name'] + ' · 三大交易所 + 中美社会库存（月度）'
+        _invb['subtitle'] = 'LME / SHFE / COMEX 交易所库存 + 中国 / 美国社会库存 · 2019-01 至 2026-12 · 末值锚定最新公开快照（C 类拟合）'
+        blocks.append(_invb)
     # ===== 深度观点 + 前瞻指标 + 传导路径 + 多时间维度 =====
     if enrich:
         blocks.append(enrich.outlook_block(mid, m['name'], m['en']))
@@ -1066,6 +1082,21 @@ fr_blocks.append({'type':'sourcebar','title':'完整数据来源与口径',
         {'label':'波动率数据','src':'本地计算(基于新浪期货日线)','note':'RV20/60/120 + Parkinson，脚本可复算'},
         {'label':'黄金公司资源','src':'公司年报/官网/行业协会','note':'资源量/储量/产量/AISC，估算值标注C类'},
     ]})
+# ---- 个股透视页（二级标签：先选金属，再选公司，一页纸） ----
+if svd:
+    _sv_block = svd.build_all()
+    _nco = sum(len(g['stocks']) for g in _sv_block['groups'])
+    tabs.append({'id':'stockview','label':'个股透视','hero':{
+        'eyebrow':'SINGLE-STOCK TEAR SHEET · ONE-PAGER',
+        'title':'个股透视 <em>一页纸</em>',
+        'lead':'先选金属、再选公司，展开对应一页纸：股价+成交额、PE/PB(NTM)及历史分位、资源/产量/成本核心KPI、TC/RC 与产能利用率与 2025–2028 资本开支、多空论点与矿山明细。',
+        'kpis':[
+            {'label':'覆盖个股','raw':'%d <span class="u">家</span>'%_nco,'sub':'A股/港股/美股龙头'},
+            {'label':'品种','raw':'6 <span class="u">个</span>','sub':'金/铜/铝/锂/钨/稀土'},
+            {'label':'历史窗口','raw':'2 <span class="u">年</span>','sub':'前复权日K + 成交额'},
+            {'label':'估值口径','raw':'NTM','sub':'一致预期PE + 历史分位'},
+        ]},'blocks':[_sv_block]})
+
 tabs.append({'id':'framework','label':'研究框架','hero':{
     'eyebrow':'RESEARCH FRAMEWORK · METHODOLOGY',
     'title':'研究框架 <em>与方法论</em>',

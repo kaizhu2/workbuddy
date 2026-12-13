@@ -422,11 +422,25 @@ def company_cards_block(extra_gold=None):
         base = []
     allc = base + list(extra_gold or [])
     cards = []
+    # 运营指标模块（TC/RC · 产能利用率 · CapEx）
+    try:
+        import ops_extra, re as _re
+        _ops = ops_extra
+    except Exception:
+        _ops = None
+    def _gold_out(c):
+        try:
+            s = str(c['headline'].get('output', ''))
+            m = _re.search(r'([\d.]+)', s)
+            return float(m.group(1)) if m else 1.0
+        except Exception:
+            return 1.0
     for c in allc:
         hl = ''.join('<div class="gc-hl"><div class="gc-hl-v">%s</div><div class="gc-hl-k">%s</div></div>' % (v,k) for k,v in c['headline'].items())
         mines = ''.join('<tr><td class="tl">%s</td><td class="tl">%s</td><td class="tl">%s</td><td class="tl">%s</td><td class="tl">%s</td><td class="tl">%s</td><td class="tl">%s</td></tr>' % (
             m['name'],m['loc'],m['type'],m['res'],m['grade'],m['output'],m['note']) for m in c['mines'])
         econ = ''.join('<div class="gc-ec-r"><span class="gc-ec-k">%s</span><span class="gc-ec-v">%s</span><span class="gc-ec-s">%s</span></div>' % (e['k'],e['v'],e['src']) for e in c['economics'])
+        ops_html = _ops.ops_section_html('gold', _gold_out(c)) if _ops else ''
         cards.append((
           '<div class="gc-card" data-co="%s">'
           '<div class="gc-head" onclick="this.parentElement.classList.toggle(\'open\')">'
@@ -437,9 +451,10 @@ def company_cards_block(extra_gold=None):
             '<div class="gc-sec-t">核心矿山 · 地理位置 · 储量 · 产量 · 成本</div>'
             '<div class="gc-mine-wrap"><table class="gc-table"><thead><tr><th class="tl">矿山</th><th class="tl">地理位置</th><th class="tl">类型</th><th class="tl">资源/储量</th><th class="tl">品位</th><th class="tl">年产量</th><th class="tl">备注</th></tr></thead><tbody>%s</tbody></table></div>'
             '<div class="gc-sec-t">单吨/单盎司经济性与成本拆分</div><div class="gc-econ">%s</div>'
+            '%s'
             '<div class="gc-src">数据来源：%s</div>'
           '</div></div>'
-        ) % (c['name'],c['name'],c['code'],c['tag'],c['mkt'],hl,c['summary'],mines,econ,c['src']))
+        ) % (c['name'],c['name'],c['code'],c['tag'],c['mkt'],hl,c['summary'],mines,econ,ops_html,c['src']))
     html = ('<p class="gc-intro">黄金公司的资源禀赋决定长期产量增长与成本曲线。点击公司卡片展开矿山级细节：'
       '<b>地理位置、资源量/储量、品位、年产量、AISC/克金成本与单盎司毛利估算</b>。'
       '共 <b>%d 家</b> A股/港股/美股龙头（含紫金黄金国际、万国黄金、灵宝黄金）。'

@@ -600,6 +600,13 @@ def build_detail_kpi(mid, metal_name):
         summary = d.get('summary', c.get('note', '') + '。' + metal_name + '完全成本约' + str(c['cost']) + ' ' + METAL_META[mid]['costUnit'] + '。')
         src = ('矿山储量/产量/持股：公司年报/官网、行业研究（%s）；完全成本与单吨经济性：行业估算(C类)。标"估/C"为研究估算，非公司精确披露。' % ASOF)
         mkt = 'A/HK' if c['tx'][:2] in ('sh', 'sz') else ('HK' if c['tx'][:2] == 'hk' else 'US')
+        # 运营指标：TC/RC · 产能利用率 · 2025-2028 CapEx（按公司2026产量推算）
+        ops_html = ''
+        try:
+            import ops_extra
+            ops_html = ops_extra.ops_section_html(mid, c.get('cap', {}).get('2026'))
+        except Exception:
+            ops_html = ''
         card = (
           '<div class="gc-card" data-co="%s">'
           '<div class="gc-head" onclick="this.parentElement.classList.toggle(\'open\')">'
@@ -610,9 +617,10 @@ def build_detail_kpi(mid, metal_name):
             '<div class="gc-summary">%s</div>'
             '%s%s'
             '<div class="gc-sec-t">单吨经济性与成本拆分</div><div class="gc-econ">%s</div>'
+            '%s'
             '<div class="gc-src">%s</div>'
           '</div></div>'
-        ) % (nm, nm, _esc(d.get('code', c['tx'])), tags, mkt, hlhtml, summary, mine_html, multi_html, econ_html, src)
+        ) % (nm, nm, _esc(d.get('code', c['tx'])), tags, mkt, hlhtml, summary, mine_html, multi_html, econ_html, ops_html, src)
         cards.append(card)
     intro = ('<p class="gc-intro">%s板块<b>%d家龙头公司</b>矿山级核心KPI深度拆解。点击展开查看各矿山'
              '<b>地理位置、探明资源/储量、品位、目标年开采量、持股比例与完全成本</b>，并参考黄金口径给出单吨经济性。'
