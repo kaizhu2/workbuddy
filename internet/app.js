@@ -98,6 +98,9 @@
           cell = '<span class="barwrap"><i class="fbar ' + (c.color || '') + '" style="width:' + w + '%"></i><em>' + fx(v, c.digits) + (c.unit ? esc(c.unit) : '') + '</em></span>';
         } else if (c.type === 'pct') {
           cell = '<span class="' + cls(v) + '">' + pct(v, c.digits) + '</span>';
+        } else if (c.type === 'heat') {
+          if (v == null || isNaN(v)) cell = '<span class="heatcell heat-na">—</span>';
+          else { var hc = v > 0 ? 'heat-up' : (v < 0 ? 'heat-down' : 'heat-flat'); cell = '<span class="heatcell ' + hc + '">' + (v > 0 ? '+' : '') + fx(v, c.digits) + '%</span>'; }
         } else if (c.type === 'tag') {
           cell = '<span class="pill ' + (r[c.tone] || '') + '">' + esc(v) + '</span>';
         } else if (c.type === 'rank') {
@@ -168,6 +171,131 @@
 
   /* ---------- 文本块 ---------- */
   function proseHTML(b) { return '<div class="card prose"><div class="tc-title">' + esc(b.title || '') + '</div>' + (b.html || '') + '</div>'; }
+
+  /* ==================== 方法论组件（迁移自参考板块框架） ==================== */
+  /* 来源分级条 A/B/C */
+  function sourcebarHTML(b) {
+    var lvMap={free:['免费真实','lv-free'],proxy:['代理口径','lv-proxy'],pay:['付费未接入','lv-pay'],judge:['研究判断','lv-judge'],official:['一手/官方','lv-free']};
+    var items=(b.items||[]).map(function(it){
+      var lv=lvMap[it.level]||lvMap.free;
+      return '<div class="sb-item"><div class="sb-l">'+esc(it.label)+'</div><div class="sb-src">'+esc(it.src)+'</div>'
+        +'<div class="sb-meta"><span class="lv '+lv[1]+'">'+lv[0]+'</span><span class="sb-date">'+esc(it.date||'')+'</span></div></div>';
+    }).join('');
+    return '<div class="card sourcebar"><div class="tc-h"><div><div class="tc-title">'+esc(b.title||'数据来源与口径分级')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div></div>'
+      +'<div class="sb-grid">'+items+'</div>'
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+  /* A/B/C 可靠度分级与标记体系 */
+  function gradeboxHTML(b){
+    var gmap={A:['gb-a','一手'],B:['gb-b','二手'],C:['gb-c','推演/线索']};
+    var grades=(b.grades||[]).map(function(g){
+      var m=gmap[g.level]||gmap.C;
+      return '<div class="gb-item '+m[0]+'"><div class="gb-hd"><span class="gb-lv">'+esc(g.level)+'</span><b>'+esc(g.name)+'</b><span class="gb-tag">'+m[1]+'</span></div>'
+        +'<div class="gb-desc">'+esc(g.desc)+'</div><div class="gb-ex">例：'+esc(g.ex||'')+'</div></div>';
+    }).join('');
+    var marks=(b.marks||[]).map(function(m){
+      return '<div class="gb-mark"><span class="mk mk-'+(m.k||'p')+'">'+esc(m.t)+'</span><span>'+esc(m.d)+'</span></div>';
+    }).join('');
+    return '<div class="card gradebox"><div class="tc-h"><div><div class="tc-title">'+esc(b.title||'来源可靠度分级与标记体系')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div></div>'
+      +'<div class="gb-grid">'+grades+'</div>'
+      +(marks?'<div class="gb-marks"><div class="gb-marks-hd">标记体系（每个关键数字都要带标记）</div><div class="gb-mark-grid">'+marks+'</div></div>':'')
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+  /* 周期定位仪 */
+  function cyclegaugeHTML(b){
+    var labels=b.labels||[],n=labels.length||4;
+    var pos=Math.max(0,Math.min(n-1,b.position||0));
+    var dots=labels.map(function(l,i){var on=i===pos?' on':'';return '<div class="cg-node'+on+'"><i></i><span>'+esc(l)+'</span></div>';}).join('');
+    var sigs=(b.signals||[]).map(function(sg){
+      var d=sg.dir==='up'?'up':(sg.dir==='down'?'down':'flat');
+      var ar=sg.dir==='up'?'▲':(sg.dir==='down'?'▼':'—');
+      return '<div class="cg-sig"><span class="cg-sn">'+esc(sg.name)+'</span>'
+        +'<span class="cg-sv '+d+'">'+ar+' '+esc(sg.value)+'</span><span class="cg-ss">'+esc(sg.src)+'</span></div>';
+    }).join('');
+    return '<div class="card cyclegauge"><div class="tc-h"><div><div class="tc-title">景气周期定位仪</div>'
+      +'<div class="tc-sub">领先指标综合判断 · 截至 '+esc(b.asof||'')+'</div></div>'
+      +'<div class="cg-score">周期温度 <b style="color:'+(b.color||'#c8322b')+'">'+(b.score||0)+'</b><small>/100</small></div></div>'
+      +'<div class="cg-track"><div class="cg-line"><i style="width:'+Math.round((pos+0.5)/n*100)+'%;background:'+(b.color||'#c8322b')+'"></i></div>'
+      +'<div class="cg-nodes">'+dots+'</div></div>'
+      +'<div class="cg-sigs"><div class="cg-sigs-hd">领先/同步指标（真实数据）</div>'+sigs+'</div>'
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+  /* 传导链 */
+  function flowchainHTML(b){
+    var nodes=(b.nodes||[]).map(function(nd,i){
+      var role=nd.role==='kpi'?'<span class="fc-role kpi">KPI变量</span>':(nd.role==='acc'?'<span class="fc-role acc">结果项</span>':'');
+      return '<div class="fc-node"><div class="fc-nhead"><span class="fc-idx">'+(i+1)+'</span><b>'+esc(nd.name)+'</b>'+role+'</div>'
+        +'<div class="fc-body">'+esc(nd.desc)+'</div>'
+        +(nd.data?'<div class="fc-data">'+esc(nd.data)+'</div>':'')
+        +(nd.src?'<div class="fc-src">'+esc(nd.src)+'</div>':'')+'</div>'
+        +(i<(b.nodes||[]).length-1?'<div class="fc-arrow">→</div>':'');
+    }).join('');
+    return '<div class="card flowchain"><div class="tc-h"><div><div class="tc-title">'+esc(b.title||'传导链')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div></div>'
+      +'<div class="fc-track">'+nodes+'</div>'
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+  /* 评分卡 */
+  function scorecardHTML(b){
+    var max=b.max||4;
+    var rows=(b.items||[]).map(function(it){
+      var dots='',seg=8;
+      for(var i=1;i<=seg;i++){var on=it.score>=(i/seg)*max-0.001;dots+='<i class="'+(on?'on':'')+'"></i>';}
+      return '<div class="sc-row"><div class="sc-l"><div class="sc-name">'+esc(it.name)+'</div>'
+        +'<div class="sc-dots">'+dots+'</div><div class="sc-score">'+it.score+'/'+max+'</div></div>'
+        +'<div class="sc-ev"><div><span class="sc-k ok">证据</span>'+esc(it.evidence||'')+'</div>'
+        +'<div><span class="sc-k no">反证</span>'+esc(it.counter||'')+'</div>'
+        +'<div><span class="sc-k ob">观察</span>'+esc(it.observe||'')+'</div></div></div>';
+    }).join('');
+    return '<div class="card scorecard"><div class="tc-h"><div><div class="tc-title">'+esc(b.title||'评分卡')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div>'
+      +(b.total!=null?'<div class="cg-score">合计 <b>'+b.total+'</b><small>/'+((b.items||[]).length*max)+'</small></div>':'')+'</div>'
+      +'<div class="sc-list">'+rows+'</div>'
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+  /* 阶梯（纪律阶梯） */
+  function ladderHTML(b){
+    var lv=(b.levels||[]).map(function(l,i){
+      return '<div class="ld-step"><div class="ld-num">'+(i+1)+'</div>'
+        +'<div class="ld-main"><div class="ld-name">'+esc(l.name)+'<span class="ld-flag '+(l.tone|| '')+'">'+esc(l.flag||'')+'</span></div>'
+        +'<div class="ld-desc">'+esc(l.desc)+'</div><div class="ld-ex">'+esc(l.ex||'')+'</div></div></div>';
+    }).join('');
+    return '<div class="card ladder"><div class="tc-h"><div><div class="tc-title">'+esc(b.title||'纪律阶梯')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div></div>'
+      +'<div class="ld-list">'+lv+'</div>'
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+  /* 产业链图谱 */
+  function chainmapHTML(b){
+    var segs=(b.segments||[]).map(function(sg){
+      var subs=(sg.subs||[]).map(function(u){
+        return '<div class="cm-sub"><div class="cm-subname">'+esc(u.name)+'</div>'
+          +'<div class="cm-lead"><span>海外</span>'+esc(u.global)+'</div><div class="cm-lead"><span>中国</span>'+esc(u.cn)+'</div>'
+          +'<div class="cm-rate">'+esc(u.rate)+'</div>'+(u.note?'<div class="cm-note">'+esc(u.note)+'</div>':'')+'</div>';
+      }).join('');
+      return '<div class="cm-seg"><div class="cm-hd" style="border-color:'+(sg.color||'#2b5f8a')+'"><i style="background:'+(sg.color||'#2b5f8a')+'"></i>'+esc(sg.name)+'</div>'
+        +'<div class="cm-body">'+subs+'</div></div>';
+    }).join('');
+    return '<div class="card chainmap"><div class="tc-h"><div><div class="tc-title">'+esc(b.title||'产业链图谱')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div></div>'
+      +'<div class="cm-grid">'+segs+'</div>'
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+  /* 交易触发器（当前值→阈值→状态→动作） */
+  function triggerHTML(b){
+    var rows=(b.items||[]).map(function(it){
+      var st=it.status||'观察',stCls=/触发/.test(st)?'fs-warn':(/接近/.test(st)?'fs-warn':'fs-ok');
+      return '<tr><td class="tl">'+esc(it.sig)+'</td><td>'+esc(it.now)+'</td><td>'+esc(it.threshold)+'</td>'
+        +'<td><span class="fs-badge '+stCls+'">'+esc(st)+'</span></td><td class="tl">'+esc(it.action||'')+'</td><td class="tl fs-src">'+esc(it.src||'')+'</td></tr>';
+    }).join('');
+    return '<div class="card tablecard"><div class="tc-h"><div><div class="tc-title">'+esc(b.title||'交易触发器与仓位纪律')+'</div>'
+      +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div></div>'
+      +'<div class="t-scroll"><table class="dtable"><thead><tr><th class="tl">触发信号</th><th>当前值</th><th>阈值</th><th>状态</th><th class="tl">动作/纪律</th><th class="tl">来源</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+      +(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
+  }
+
 
   /* ---------- 对手盘雷达 ---------- */
   function radarHTML(b) {
@@ -266,8 +394,23 @@
         case 'pair': return pairHTML(b);
         case 'timeline': return timelineHTML(b);
         case 'falsify': return falsifyHTML(b);
+        case 'sourcebar': return sourcebarHTML(b);
+        case 'gradebox': return gradeboxHTML(b);
+        case 'cyclegauge': return cyclegaugeHTML(b);
+        case 'flowchain': return flowchainHTML(b);
+        case 'scorecard': return scorecardHTML(b);
+        case 'ladder': return ladderHTML(b);
+        case 'chainmap': return chainmapHTML(b);
+        case 'trigger': return triggerHTML(b);
+        case 'heattable': return tableHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
-          return x.type === 'chart' ? chartHTML(x) : (x.type === 'table' ? tableHTML(x) : viewpointHTML(x));
+          if (x.type === 'chart') return chartHTML(x);
+          if (x.type === 'table' || x.type === 'heattable') return tableHTML(x);
+          if (x.type === 'prose') return proseHTML(x);
+          if (x.type === 'sourcebar') return sourcebarHTML(x);
+          if (x.type === 'flowchain') return flowchainHTML(x);
+          if (x.type === 'scorecard') return scorecardHTML(x);
+          return viewpointHTML(x);
         }).join('') + '</div>';
         default: return '';
       }

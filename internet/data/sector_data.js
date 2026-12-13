@@ -6,10 +6,10 @@ window.SECTOR_DATA = {
  "meta": {
   "name": "互联网板块研究",
   "en": "Internet Sector Research",
-  "desc": "面向多空对冲研究员的互联网（港股/中概）研究终端：财务数据经 futu CLI skill 获取，行情/回购/南向/沽空为公开源，付费数据全部以免费源替代。",
-  "asof": "行情/南向/沽空 2026-12-11 · 财务经 futu CLI skill 获取（单季 2026Q3） · 事件 2026-12-12",
-  "updated": "2026-12-12",
-  "footerIntro": "互联网板块研究子终端。财务数据经 futu CLI skill 获取（港交所披露口径），其余数值来自可核验的免费公开源并标注数据日期；不接入 Wind、QuestMobile、Sensor Tower、七麦等付费库。",
+  "desc": "面向多空对冲研究员的互联网（港股/中概/跨市场）研究终端：14 个视图含方法论分级、周期定位、预期差与估值分位、跨市场对照；财务/一致预期/估值分位经 futu CLI skill 获取，付费数据全部以免费源替代。",
+  "asof": "行情/南向/沽空 2026-12-11 · 财务/预期/估值分位经 futu CLI skill 获取（单季 2026Q3，估值 2026-12-13） · 事件 2026-11",
+  "updated": "2026-12-13",
+  "footerIntro": "互联网板块研究子终端，采用与 metals/semiconductor 一致的方法论骨架（A/B/C 分级、周期定位、评分卡、触发器）。财务/一致预期/估值分位/回购经 futu CLI skill 获取（港交所披露口径），其余数值来自免费公开源并标注数据日期与可靠度；不接入 Wind、QuestMobile、Sensor Tower、七麦等付费库。",
   "sources": [
    {
     "name": "腾讯财经行情接口",
@@ -22,9 +22,9 @@ window.SECTOR_DATA = {
     "note": "前复权收盘与港交所回购披露"
    },
    {
-    "name": "富途 futu financials CLI",
+    "name": "富途 futu CLI（财务/预期/估值/回购/效能）",
     "url": "https://github.com/FutunnOpen/futu-cli",
-    "note": "利润表/分部收入/关键指标，经 futu CLI skill 获取"
+    "note": "financials 三表+分部、financials-estimate 一致预期、valuation 估值分位、corporate-actions 回购、company 效能，经 futu CLI skill 获取"
    },
    {
     "name": "东方财富沪深港通持股",
@@ -52,10 +52,10 @@ window.SECTOR_DATA = {
     "note": "网民规模与普及率"
    }
   ],
-  "updateNote": "财务数据全部经 futu CLI skill 获取（利润表/分部收入/关键指标）。付费源替代：Wind一致预期/估值分位→行情PE/PB+52周价格位置；QuestMobile→公司财报披露 MAU/DAU；Sensor Tower/点点→伽马数据+公司游戏收入；SFC淡仓→港交所每日沽空。App 实时排名与电商 GMV 无免费权威源，不展示。",
-  "colorNote": "涨=红、跌=绿（中国习惯）；「近一年涨跌」为前复权区间收益，非当日涨跌。",
+  "updateNote": "财务、一致预期、估值分位、回购、人均效能全部经 futu CLI skill 获取。付费源替代：Wind 一致预期/估值分位→futu financials-estimate/valuation（真实免费接口）；QuestMobile→公司财报 MAU/DAU + 公开转述（标 B 类）；Sensor Tower/点点→伽马数据+公司游戏收入；SFC 淡仓→港交所每日沽空。App 实时排名与电商 GMV 无免费权威源，不展示。",
+  "colorNote": "涨=红、跌=绿（中国习惯）；「近一年涨跌」为前复权区间收益，非当日涨跌；估值/波动率分位越高越贵/波动越大，非涨跌方向。",
   "disclaimer": "数值均为公开来源整理，仅供研究方法演示，不构成投资建议；付费数据库口径未使用。",
-  "truthNote": "数据真实性：财务全部经 futu CLI skill 获取，其余取自免费公开源，字段/口径/数据源真实并标注日期；无示例占位值。"
+  "truthNote": "数据真实性：财务/一致预期/估值分位/回购/效能经 futu CLI skill 获取（A 类），行情/波动率/南向/沽空为免费公开源；用户与行业二手数据降级标 B 类，周期/评分/阈值为 C 类研究判断并显式标注；无示例占位值。"
  },
  "tabs": [
   {
@@ -429,7 +429,7 @@ window.SECTOR_DATA = {
       },
       {
        "key": "rev",
-       "label": "营收",
+       "label": "3季合计(自算)",
        "unit": "亿",
        "digits": 0
       },
@@ -1539,7 +1539,7 @@ window.SECTOR_DATA = {
    "hero": {
     "eyebrow": "USERS & TRAFFIC",
     "title": "用户基本盘 <em>公司披露口径</em>",
-    "lead": "QuestMobile 为付费源，本页<b>不接入</b>；改用公司财报/业绩公告披露的 MAU/DAU 与时长，均为免费可核验事实。未披露的公司显示「—」。"
+    "lead": "QuestMobile 为付费源，本页<b>不接入</b>；改用公司财报/业绩公告披露的 MAU/DAU 与时长。用户指标原始出处为公司公告（A 类），但本页数值经公开媒体转述、未取得一手原文，故<b>降级标记为 B 类</b>，不进入主线财务结论；未披露的公司显示「—」。"
    },
    "blocks": [
     {
@@ -1592,7 +1592,7 @@ window.SECTOR_DATA = {
        "val": 14.49,
        "unit": "亿",
        "yoy": 2,
-       "src": "2026Q3 业绩公告"
+       "src": "2026Q3 公告·B（转述）"
       },
       {
        "name": "腾讯控股",
@@ -1600,7 +1600,7 @@ window.SECTOR_DATA = {
        "val": 5.33,
        "unit": "亿",
        "yoy": 3,
-       "src": "2026Q3 业绩公告"
+       "src": "2026Q3 公告·B（转述）"
       },
       {
        "name": "快手-W",
@@ -1608,7 +1608,7 @@ window.SECTOR_DATA = {
        "val": 4.17,
        "unit": "亿",
        "yoy": null,
-       "src": "2026Q3 业绩公告"
+       "src": "2026Q3 公告·B（转述）"
       },
       {
        "name": "快手-W",
@@ -1616,7 +1616,7 @@ window.SECTOR_DATA = {
        "val": 8.19,
        "unit": "亿",
        "yoy": null,
-       "src": "2026Q3 业绩公告"
+       "src": "2026Q3 公告·B（转述）"
       },
       {
        "name": "哔哩哔哩-W",
@@ -1624,7 +1624,7 @@ window.SECTOR_DATA = {
        "val": 1.24,
        "unit": "亿",
        "yoy": null,
-       "src": "2026Q3 业绩公告"
+       "src": "2026Q3 公告·B（转述）"
       },
       {
        "name": "哔哩哔哩-W",
@@ -1632,7 +1632,7 @@ window.SECTOR_DATA = {
        "val": 3.94,
        "unit": "亿",
        "yoy": null,
-       "src": "2026Q3 业绩公告"
+       "src": "2026Q3 公告·B（转述）"
       },
       {
        "name": "哔哩哔哩-W",
@@ -1640,10 +1640,10 @@ window.SECTOR_DATA = {
        "val": 121,
        "unit": "分钟",
        "yoy": null,
-       "src": "2026Q3 业绩公告"
+       "src": "2026Q3 公告·B（转述）"
       }
      ],
-     "note": "来源：腾讯 2026Q3 业绩公告（2026-11-18）、快手 2026Q3 业绩公告（2026-11-19）、哔哩哔哩 2026Q3 业绩公告（2026-11-24）。快手 DAU/MAU 均创历史新高；B 站时长首次突破两小时。",
+     "note": "来源：腾讯/快手/哔哩哔哩 2026Q3 业绩公告，数值经公开媒体转述（B 类，未取得一手原文链接，待核实）。快手 DAU/MAU 均创历史新高；B 站时长首次突破两小时。",
      "csv": true
     },
     {
@@ -1700,7 +1700,7 @@ window.SECTOR_DATA = {
        3.94
       ]
      ],
-     "note": "来源：各公司 2026Q3 业绩公告。口径不同（合并账户/应用平均/月均），仅作规模参照。"
+     "note": "来源：各公司 2026Q3 业绩公告经媒体转述（B 类）。口径不同（合并账户/应用平均/月均），仅作规模参照，不进入财务主线。"
     },
     {
      "type": "viewpoint",
@@ -1810,7 +1810,7 @@ window.SECTOR_DATA = {
        "unit": "亿元",
        "yoy": 12.17,
        "date": "2026H1",
-       "src": "伽马数据/新华网"
+       "src": "伽马数据/新华网 · B"
       },
       {
        "item": "国内游戏市场实际销售收入",
@@ -1818,7 +1818,7 @@ window.SECTOR_DATA = {
        "unit": "亿元",
        "yoy": 5.11,
        "date": "2026Q3",
-       "src": "伽马数据"
+       "src": "伽马数据 · B"
       },
       {
        "item": "中国游戏用户规模",
@@ -2016,7 +2016,7 @@ window.SECTOR_DATA = {
        "unit": "亿元",
        "yoy": 7.1,
        "date": "2026H1",
-       "src": "QuestMobile（经艾媒网转述）"
+       "src": "QuestMobile（经艾媒网转述）· B"
       },
       {
        "item": "腾讯营销服务收入",
@@ -4418,21 +4418,21 @@ window.SECTOR_DATA = {
      "sub": "已发生事件为事实；标注「待公告」的条目置信度低",
      "items": [
       {
-       "date": "2026-09-29",
-       "title": "腾讯 2026Q3 财报（富途）：单季营收 2073.4 亿元（+7.5%），近三季 6085.8 亿元",
+       "date": "2026-11-18",
+       "title": "腾讯 2026Q3 财报（公告日）：单季营收 2073.4 亿元（+7.5%，富途口径），近三季 6085.8 亿元",
        "ticker": "0700.HK",
        "impact": "neutral",
        "confidence": 100,
-       "source": "富途 futu financials",
-       "url": ""
+       "source": "腾讯业绩公告 2026-11-18 + 富途 futu financials",
+       "url": "https://www.tencent.com/zh-cn/investors.html"
       },
       {
-       "date": "2026-09-29",
-       "title": "快手 2026Q3 财报（富途）：单季营收 315.9 亿元，股东应占溢利 -9.6 亿元",
+       "date": "2026-11-19",
+       "title": "快手 2026Q3 财报（公告日）：单季营收 315.9 亿元，股东应占溢利 -9.6 亿元（富途口径）",
        "ticker": "1024.HK",
        "impact": "negative",
        "confidence": 100,
-       "source": "富途 futu financials",
+       "source": "快手业绩公告 2026-11-19 + 富途 futu financials",
        "url": ""
       },
       {
@@ -4550,6 +4550,1449 @@ window.SECTOR_DATA = {
       {
        "tag": "可追溯",
        "html": "每个事件与数值都带来源和数据日期；未来事件仅提示时间窗口，不伪造具体日期。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "method",
+   "label": "方法论与分级",
+   "hero": {
+    "eyebrow": "METHODOLOGY & DATA GRADE",
+    "title": "研究纪律 <em>与数据可靠度分级</em>",
+    "lead": "采用与 metals / semiconductor 板块一致的方法论骨架：<b>A/B/C 数据分级</b>、<b>事实与推演分层</b>、<b>逐数标记</b>。事实为 A/B 类可作为底稿；评分、阈值、预测为 C 类研究判断，<b>不进入主线结论</b>。"
+   },
+   "blocks": [
+    {
+     "type": "gradebox",
+     "title": "数据可靠度分级（A/B/C）",
+     "subtitle": "每个关键数字都带分级；与港股研究终端其它板块统一",
+     "grades": [
+      {
+       "level": "A",
+       "name": "一手 / 官方",
+       "desc": "港交所披露原文、公司财报与公告、futu CLI 原始财务字段、官方统计。可直接引用为事实底稿。",
+       "ex": "futu financials 利润表/分部收入、港交所每日沽空、CCASS 持股、腾讯行情接口"
+      },
+      {
+       "level": "B",
+       "name": "二手机构 / 媒体转述",
+       "desc": "研究机构数据经媒体或第三方转述；可引用但须标来源与「二手」，关键结论尽量找一手交叉。",
+       "ex": "伽马数据游戏收入（新华网转述）、QuestMobile 广告规模（艾媒网转述）、公司业绩公告 MAU/DAU 经媒体转述"
+      },
+      {
+       "level": "C",
+       "name": "框架推演 / 线索",
+       "desc": "框架自建评分、阈值、周期定位、概率、单源口述。只作机制示意与观察清单，不作事实、不进主线。",
+       "ex": "周期温度评分、评分卡分值、交易触发器阈值、证伪状态、产业链传导角色"
+      }
+     ],
+     "marks": [
+      {
+       "t": "作者推算",
+       "k": "p",
+       "d": "由已引数据做的算术推导，推导式写在旁边，非来源原话（如\"3季合计(自算)\"）。"
+      },
+      {
+       "t": "待核实",
+       "k": "w",
+       "d": "来源存在但未取得一手原文，或口径存疑，不进主线结论（如用户 MAU/DAU 转述值）。"
+      },
+      {
+       "t": "单一来源",
+       "k": "a",
+       "d": "仅一个来源支持，未找到第二独立来源，先标注再引用。"
+      },
+      {
+       "t": "作者观点",
+       "k": "w",
+       "d": "材料作者的评级/目标价/概率，仅登记不采纳。"
+      },
+      {
+       "t": "非来自材料",
+       "k": "o",
+       "d": "框架判断或常识性描述，用于机制说明（如传导链角色标注）。"
+      }
+     ],
+     "note": "分级体系迁移自本终端 metals / semiconductor 板块统一框架。本站对每个视图的数据来源条给出可靠度；对评分卡、阈值与周期定位显式标注「研究判断 / C 类」。"
+    },
+    {
+     "type": "sourcebar",
+     "title": "本页主要数据来源与可靠度",
+     "subtitle": "逐项标注来源、级别与数据日期",
+     "items": [
+      {
+       "label": "财务三表/分部/一致预期/估值分位",
+       "src": "富途 futu CLI skill",
+       "level": "official",
+       "date": "财务 2026Q3；估值 2026-12-13"
+      },
+      {
+       "label": "行情 / PE / PB / 市值 / 52周",
+       "src": "腾讯财经行情接口",
+       "level": "free",
+       "date": "2026-12-11"
+      },
+      {
+       "label": "已实现波动率 RV20/RV60",
+       "src": "腾讯日K线本地计算",
+       "level": "free",
+       "date": "2026-12-11"
+      },
+      {
+       "label": "南向持股",
+       "src": "东方财富沪深港通（源于港交所 CCASS）",
+       "level": "free",
+       "date": "2026-12-11"
+      },
+      {
+       "label": "每日沽空",
+       "src": "东方财富（源于港交所沽空披露）",
+       "level": "free",
+       "date": "2026-12-11"
+      },
+      {
+       "label": "官方回购",
+       "src": "富途 corporate-actions（港交所披露）",
+       "level": "official",
+       "date": "最新 2026-10"
+      },
+      {
+       "label": "用户 MAU/DAU",
+       "src": "公司公告经媒体转述",
+       "level": "proxy",
+       "date": "2026Q3"
+      },
+      {
+       "label": "行业游戏/广告规模",
+       "src": "伽马数据/QuestMobile 经媒体转述",
+       "level": "proxy",
+       "date": "2026H1"
+      },
+      {
+       "label": "周期温度/评分卡/触发器",
+       "src": "本页框架设定",
+       "level": "judge",
+       "date": "2026-12"
+      }
+     ],
+     "note": "标注说明：<span class=\"lv lv-free\">免费真实</span>/<span class=\"lv lv-proxy\">代理口径</span>/<span class=\"lv lv-judge\">研究判断</span>；「一手/官方」按免费真实同级处理。付费未接入项（Wind 一致预期原始库、QuestMobile 原始库、七麦/Sensor Tower）不展示未核验数值。"
+    },
+    {
+     "type": "prose",
+     "title": "事实与推演的分层原则",
+     "html": "<p>本页所有视图遵循一条纪律：<b>客观数据（A/B 类）与研究判断（C 类）物理隔离</b>。表格与图表中的数值均为可核验数据并标注来源日期；周期定位仪、评分卡、触发器、证伪状态、传导链角色均为<b>框架推演（C 类）</b>，在其标题或注释中显式标注，<b>不作为事实、不构成投资建议</b>。</p><p>「3季合计(自算)」为由 futu 原生单季值相加的派生值（作者推算标记），非财报直接披露的 9 个月累计；因口径差异与东财累计值存在差距，已在相应视图标注。</p>"
+    }
+   ]
+  },
+  {
+   "id": "cycle",
+   "label": "周期定位",
+   "hero": {
+    "eyebrow": "CYCLE POSITIONING",
+    "title": "景气周期 <em>定位与持续性评分</em>",
+    "lead": "用可核验的领先/同步指标做<b>周期温度定位</b>，用<b>评分卡</b>评估景气持续性。温度位置与分值均为<b>研究判断（C 类）</b>；信号数值为真实数据并标注来源。"
+   },
+   "blocks": [
+    {
+     "type": "cyclegauge",
+     "position": 2,
+     "score": 56,
+     "asof": "2026-12-13",
+     "labels": [
+      "底部",
+      "复苏",
+      "上行中后段",
+      "顶部"
+     ],
+     "color": "#c8322b",
+     "signals": [
+      {
+       "name": "头部收入增速",
+       "value": "+7.5%（腾讯Q3单季）",
+       "dir": "up",
+       "src": "futu financials · A"
+      },
+      {
+       "name": "行业广告增速",
+       "value": "+7.1%（2026H1）",
+       "dir": "up",
+       "src": "QuestMobile 转述 · B"
+      },
+      {
+       "name": "游戏市场增速",
+       "value": "+12.2%（2026H1）",
+       "dir": "up",
+       "src": "伽马数据转述 · B"
+      },
+      {
+       "name": "板块近一年收益",
+       "value": "-42.3%（中位）",
+       "dir": "down",
+       "src": "腾讯行情 · A"
+      },
+      {
+       "name": "南向20日持股",
+       "value": "+3.95%（中位）",
+       "dir": "up",
+       "src": "CCASS · A"
+      }
+     ],
+     "note": "周期位置「上行中后段」与温度 56/100 为<b>研究判断（C 类）</b>：盈利与广告/游戏增速仍向上，但板块近一年收益为负、估值处历史偏低分位，呈现「基本面改善、估值未修复」的错位。信号数值为真实数据（A/B 类）。判断日期 2026-12-13。"
+    },
+    {
+     "type": "scorecard",
+     "title": "景气持续性评分卡",
+     "subtitle": "6 维各 0/0.5/1 分、满分 6｜框架作者量化（C 类，示意，不作排序）",
+     "max": 1,
+     "items": [
+      {
+       "name": "盈利动能",
+       "score": 1,
+       "evidence": "头部公司最新单季收入正增长，腾讯 +7.5%、阿里分部稳健",
+       "counter": "快手/美团利润波动，增长质量分化",
+       "observe": "下一季收入与净利同比"
+      },
+      {
+       "name": "广告景气",
+       "score": 1,
+       "evidence": "行业 2026H1 +7.1%，腾讯营销服务、B站广告增速跑赢",
+       "counter": "宏观消费疲弱可能压制 Q4 投放",
+       "observe": "季度广告收入增速"
+      },
+      {
+       "name": "游戏供给",
+       "score": 1,
+       "evidence": "版号常态化发放（11月 212 款），行业 H1 +12.2%",
+       "counter": "头部依赖长线产品，新游不确定性",
+       "observe": "版号数量与头部新游流水"
+      },
+      {
+       "name": "资金面",
+       "score": 1,
+       "evidence": "南向持股 20 日中位 +4.0%，持续净增持",
+       "counter": "沽空比率个别公司偏高",
+       "observe": "南向持股与沽空比率"
+      },
+      {
+       "name": "估值修复",
+       "score": 0.5,
+       "evidence": "PE(TTM) 中位 13.5×、全市场估值分位偏低",
+       "counter": "估值低位反映增长预期下修，非必然修复",
+       "observe": "PE 分位与一致预期修正"
+      },
+      {
+       "name": "资本开支/AI",
+       "score": 0.5,
+       "evidence": "AI 投入打开云与企业服务长期期权",
+       "counter": "futu 无 CapEx 明细，无法量化自由现金流压力",
+       "observe": "公司公告 CapEx 与云收入增速"
+      }
+     ],
+     "total": 5,
+     "note": "分值为框架作者量化（C 类），非事实、非预测，不做买卖排序。关键不确定处：AI 资本开支缺少免费量化字段，仅能定性；一致预期修正广度未接入原始库。"
+    },
+    {
+     "type": "flowchain",
+     "title": "传导链：宏观消费 → 平台流量 → 广告/电商/游戏变现 → 利润与股东回报",
+     "subtitle": "环节角色为框架判断（C 类）；数据锚点为真实公开数据（A/B 类）",
+     "nodes": [
+      {
+       "name": "宏观消费与广告预算",
+       "role": "",
+       "desc": "消费需求与广告主预算是互联网变现的起点；消费复苏先反映为广告与电商 GMV 预期。",
+       "data": "互联网广告 2026H1 约 3853 亿元（+7.1%）",
+       "src": "QuestMobile 转述 · B"
+      },
+      {
+       "name": "平台流量（MAU/DAU/时长）",
+       "role": "kpi",
+       "desc": "用户规模见顶后，时长与变现效率比拉新更关键；快手/B站时长创新高但利润分化。",
+       "data": "微信 MAU 14.49 亿、快手 DAU 4.17 亿",
+       "src": "公司公告转述 · B"
+      },
+      {
+       "name": "变现（广告/电商/游戏）",
+       "role": "kpi",
+       "desc": "广告增速、游戏版号与电商竞争决定收入弹性；即时零售补贴战会先抬升销售费用。",
+       "data": "游戏 H1 +12.2%、腾讯金融科技及企服 H1 1201.7 亿",
+       "src": "伽马数据/富途 · B/A"
+      },
+      {
+       "name": "利润与利润率",
+       "role": "",
+       "desc": "降本增效后利润分化：腾讯稳健、美团扭亏、快手转亏；费用率比绝对增速更解释利润。",
+       "data": "腾讯近三季归母净利 1777.2 亿元",
+       "src": "富途 financials · A"
+      },
+      {
+       "name": "股东回报（回购+分红）",
+       "role": "acc",
+       "desc": "回购与分红是估值底部的重要支撑；官方回购累计占比可用 futu corporate-actions 核验。",
+       "data": "腾讯回购累计占比 0.55%（官方，2026-10）",
+       "src": "futu corporate-actions · A"
+      }
+     ],
+     "note": "环节角色与机制链条为框架判断（C 类，非事实）；每个节点下方数据锚点为真实公开数据并标来源与可靠度。「KPI变量」=决定下游变现效率的关键观测项。"
+    }
+   ]
+  },
+  {
+   "id": "consensus",
+   "label": "预期与估值分位",
+   "hero": {
+    "eyebrow": "CONSENSUS & VALUATION PERCENTILE",
+    "title": "预期差 <em>与估值分位</em>",
+    "lead": "补齐此前最大数据缺口：通过 futu CLI 免费获取<b>分析师一致预期 EPS</b>（实际 vs 预期惊喜值）与<b>真实估值分位</b>（全市场/所在板块排名），替代付费 Wind 一致预期。分析师数少或接口无数据的公司标注「—」，不编造。"
+   },
+   "blocks": [
+    {
+     "type": "sourcebar",
+     "title": "付费源替代说明",
+     "subtitle": "Wind 一致预期/估值分位 → futu 免费接口",
+     "items": [
+      {
+       "label": "一致预期 EPS",
+       "src": "futu financials-estimate（分析师一致预期均值）",
+       "level": "official",
+       "date": "2026-12-13"
+      },
+      {
+       "label": "实际 vs 预期惊喜",
+       "src": "由上项实际值/一致预期均值计算（作者推算）",
+       "level": "judge",
+       "date": "2026-12-13"
+      },
+      {
+       "label": "估值分位",
+       "src": "futu valuation（全市场/板块 PE 排名）",
+       "level": "official",
+       "date": "2026-12-13"
+      },
+      {
+       "label": "Wind/Choice 原始库",
+       "src": "付费，未接入",
+       "level": "pay",
+       "date": "—"
+      }
+     ],
+     "note": "「惊喜值」为作者按 (实际/一致预期−1) 计算的派生指标（C 类推算），非 futu 原始字段；分析师数 < 3 的样本惊喜值波动大，仅作观察。估值分位为 futu 原始排名衍生（百分位越高=估值越贵）。"
+    },
+    {
+     "type": "table",
+     "title": "最新一期 EPS 惊喜值与估值分位",
+     "subtitle": "惊喜值=(实际−一致预期)/一致预期；分位越高越贵；分析师数<3 的样本仅作观察",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "period",
+       "label": "报告期",
+       "align": "left"
+      },
+      {
+       "key": "analysts",
+       "label": "分析师数",
+       "digits": 0
+      },
+      {
+       "key": "actual",
+       "label": "实际EPS",
+       "digits": 2
+      },
+      {
+       "key": "consensus",
+       "label": "一致预期",
+       "digits": 2
+      },
+      {
+       "key": "surprise",
+       "label": "惊喜值",
+       "unit": "%",
+       "type": "heat",
+       "digits": 1
+      },
+      {
+       "key": "mktpct",
+       "label": "全市场分位",
+       "unit": "%",
+       "digits": 0
+      },
+      {
+       "key": "plate",
+       "label": "所在板块",
+       "align": "left"
+      },
+      {
+       "key": "platepct",
+       "label": "板块分位",
+       "unit": "%",
+       "digits": 0
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "ticker": "00700",
+       "analysts": 7,
+       "period": "2026/Q3",
+       "actual": 6.947,
+       "consensus": 6.2873,
+       "surprise": 10.5,
+       "mktpct": 44.7,
+       "plate": "数码解决方案服务",
+       "platepct": 70.0
+      },
+      {
+       "name": "阿里巴巴-W",
+       "ticker": "09988",
+       "analysts": 2,
+       "period": "2027/Q2",
+       "actual": 3.24,
+       "consensus": 1.1831,
+       "surprise": 173.9,
+       "mktpct": 40.6,
+       "plate": "线上零售商",
+       "platepct": 42.0
+      },
+      {
+       "name": "快手-W",
+       "ticker": "01024",
+       "analysts": 1,
+       "period": "2026/Q3",
+       "actual": -0.22,
+       "consensus": -0.0449,
+       "surprise": 390.0,
+       "mktpct": 62.9,
+       "plate": "互动媒体及服务",
+       "platepct": 79.0
+      },
+      {
+       "name": "百度集团-SW",
+       "ticker": "09888",
+       "analysts": 1,
+       "period": "2026/Q2",
+       "actual": 0.72,
+       "consensus": 1.15,
+       "surprise": -37.4,
+       "mktpct": 30.0,
+       "plate": "互动媒体及服务",
+       "platepct": 43.0
+      },
+      {
+       "name": "网易-S",
+       "ticker": "09999",
+       "analysts": 2,
+       "period": "2026/Q3",
+       "actual": 2.61,
+       "consensus": 3.164,
+       "surprise": -17.5,
+       "mktpct": 34.4,
+       "plate": "游戏软件",
+       "platepct": 29.0
+      },
+      {
+       "name": "小米集团-W",
+       "ticker": "01810",
+       "analysts": 6,
+       "period": "2026/Q3",
+       "actual": 0.15,
+       "consensus": 0.1495,
+       "surprise": 0.3,
+       "mktpct": 22.3,
+       "plate": "消费性电讯设备及零件",
+       "platepct": 23.0
+      },
+      {
+       "name": "哔哩哔哩-W",
+       "ticker": "09626",
+       "analysts": 2,
+       "period": "2026/Q3",
+       "actual": 1.14,
+       "consensus": 1.0796,
+       "surprise": 5.6,
+       "mktpct": 22.5,
+       "plate": "互动媒体及服务",
+       "platepct": 21.0
+      },
+      {
+       "name": "携程集团-S",
+       "ticker": "09961",
+       "analysts": 2,
+       "period": "2026/Q3",
+       "actual": 7.54,
+       "consensus": 7.1351,
+       "surprise": 5.7,
+       "mktpct": null,
+       "plate": null,
+       "platepct": null
+      }
+     ],
+     "note": "来源：富途 futu financials-estimate / valuation（2026-12-13，A 类）。惊喜值为作者推算（C 类）；分位=1−排名/总数，越高越贵。阿里 FY 口径按 4 月财年；分析师数少（如 2 位）时惊喜值代表性有限。",
+     "csv": true
+    },
+    {
+     "type": "falsify",
+     "title": "预期差观察清单",
+     "subtitle": "一致预期修正方向是研究线索（C 类），非买卖信号",
+     "companies": [
+      {
+       "name": "腾讯控股",
+       "ticker": "0700.HK",
+       "thesis": [
+        "2026Q3 EPS 实际 6.947 vs 一致预期 6.287，惊喜 +10.5%",
+        "7 位分析师覆盖，样本代表性较好",
+        "未来 2026Q4 一致预期 EPS 5.18"
+       ],
+       "falsify": [
+        "后续季度惊喜值转负且连续两季低于一致预期",
+        "分析师数下降或一致预期被下调",
+        "全市场估值分位升至历史高位"
+       ],
+       "data": "futu financials-estimate：2026Q3 实际/预期=6.947/6.2873，7 位分析师；valuation 全市场分位 44.7%"
+      },
+      {
+       "name": "阿里巴巴-W",
+       "ticker": "9988.HK",
+       "thesis": [
+        "FY 口径惊喜值波动大（+173.9%/−68.8%）",
+        "仅 2 位分析师覆盖，代表性有限",
+        "全市场估值分位 40.6%"
+       ],
+       "falsify": [
+        "分析师数长期偏低导致一致预期失真",
+        "惊喜值口径受财年错位影响",
+        "需以公司公告原文交叉核对"
+       ],
+       "data": "futu financials-estimate：仅 2 位分析师；valuation 全市场分位 40.6%（A 类，但样本小）"
+      }
+     ],
+     "note": "一致预期原始库为付费数据，本站以 futu 免费接口替代；惊喜值为推算（C 类），仅作研究线索，不构成买卖建议。"
+    }
+   ]
+  },
+  {
+   "id": "crossmarket",
+   "label": "跨市场与波动率",
+   "hero": {
+    "eyebrow": "CROSS-MARKET & VOLATILITY",
+    "title": "跨市场对照 <em>与风险温度</em>",
+    "lead": "把样本从 10 家扩到 <b>29 家</b>（港股/美股 ADR/A 股），做 AH/ADR 估值对照；用免费日K线<b>本地计算</b>已实现波动率 RV20/RV60 与历史分位，并用 futu 披露的<b>人均效能</b>观察组织效率。"
+   },
+   "blocks": [
+    {
+     "type": "table",
+     "title": "跨市场样本行情与估值",
+     "subtitle": "覆盖 29 家；市值单位：亿（本币）；52周位置与估值分位越高越贵",
+     "columns": [
+      {
+       "key": "code",
+       "label": "代码",
+       "align": "left"
+      },
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "market",
+       "label": "市场",
+       "align": "left"
+      },
+      {
+       "key": "grp",
+       "label": "分组",
+       "align": "left"
+      },
+      {
+       "key": "price",
+       "label": "现价",
+       "digits": 2
+      },
+      {
+       "key": "pe",
+       "label": "PE",
+       "unit": "×",
+       "digits": 1
+      },
+      {
+       "key": "pb",
+       "label": "PB",
+       "unit": "×",
+       "digits": 2
+      },
+      {
+       "key": "pos",
+       "label": "52周位置",
+       "unit": "%",
+       "digits": 0
+      },
+      {
+       "key": "mktpct",
+       "label": "全市场分位",
+       "unit": "%",
+       "digits": 0
+      }
+     ],
+     "rows": [
+      {
+       "code": "HK.00700",
+       "name": "腾讯控股",
+       "market": "HK",
+       "grp": "游戏社交",
+       "price": 347.2,
+       "pct": -0.63,
+       "pe": 12.68,
+       "pb": 1.53,
+       "cap": 31562.4,
+       "pos": 5.0,
+       "mktpct": 45.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.09988",
+       "name": "阿里巴巴-W",
+       "market": "HK",
+       "grp": "电商",
+       "price": 84.4,
+       "pct": -1.06,
+       "pe": 14.33,
+       "pb": 1.17,
+       "cap": 16809.2,
+       "pos": 5.0,
+       "mktpct": 41.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.03690",
+       "name": "美团-W",
+       "market": "HK",
+       "grp": "本地生活",
+       "price": 71.9,
+       "pct": 6.13,
+       "pe": -17.17,
+       "pb": 0.0,
+       "cap": 4440.2,
+       "pos": 23.0,
+       "mktpct": null,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:41"
+      },
+      {
+       "code": "HK.09618",
+       "name": "京东集团-SW",
+       "market": "HK",
+       "grp": "电商",
+       "price": 106.5,
+       "pct": 1.04,
+       "pe": 13.19,
+       "pb": 3.73,
+       "cap": 2865.9,
+       "pos": 36.0,
+       "mktpct": 32.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:39"
+      },
+      {
+       "code": "HK.01024",
+       "name": "快手-W",
+       "market": "HK",
+       "grp": "内容视频",
+       "price": 21.34,
+       "pct": 1.72,
+       "pe": 4.45,
+       "pb": 3.25,
+       "cap": 917.7,
+       "pos": 3.0,
+       "mktpct": 63.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.09888",
+       "name": "百度集团-SW",
+       "market": "HK",
+       "grp": "搜索AI",
+       "price": 62.2,
+       "pct": -0.96,
+       "pe": 27.5,
+       "pb": 0.0,
+       "cap": 1701.6,
+       "pos": 3.0,
+       "mktpct": 30.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.09999",
+       "name": "网易-S",
+       "market": "HK",
+       "grp": "游戏社交",
+       "price": 169.1,
+       "pct": 0.18,
+       "pe": 14.48,
+       "pb": 2.72,
+       "cap": 5412.9,
+       "pos": 25.0,
+       "mktpct": 34.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.01810",
+       "name": "小米集团-W",
+       "market": "HK",
+       "grp": "智能硬件",
+       "price": 24.1,
+       "pct": -0.74,
+       "pe": 13.46,
+       "pb": 0.0,
+       "cap": 6203.6,
+       "pos": 13.0,
+       "mktpct": 22.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:40"
+      },
+      {
+       "code": "HK.09626",
+       "name": "哔哩哔哩-W",
+       "market": "HK",
+       "grp": "内容视频",
+       "price": 99.05,
+       "pct": 3.23,
+       "pe": 29.97,
+       "pb": 0.0,
+       "cap": 396.0,
+       "pos": 9.0,
+       "mktpct": 22.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.09961",
+       "name": "携程集团-S",
+       "market": "HK",
+       "grp": "在线旅行",
+       "price": 341.0,
+       "pct": 0.24,
+       "pe": 5.83,
+       "pb": 0.0,
+       "cap": 2147.3,
+       "pos": 15.0,
+       "mktpct": 24.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.09899",
+       "name": "网易云音乐",
+       "market": "HK",
+       "grp": "内容视频",
+       "price": 95.45,
+       "pct": 2.47,
+       "pe": 6.6,
+       "pb": 0.0,
+       "cap": 200.8,
+       "pos": 12.0,
+       "mktpct": 49.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.02015",
+       "name": "理想汽车-W",
+       "market": "HK",
+       "grp": "智能汽车",
+       "price": 43.66,
+       "pct": 4.95,
+       "pe": 67.9,
+       "pb": 0.0,
+       "cap": 845.3,
+       "pos": 9.0,
+       "mktpct": null,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:40"
+      },
+      {
+       "code": "HK.00268",
+       "name": "金蝶国际",
+       "market": "HK",
+       "grp": "SaaS",
+       "price": 8.15,
+       "pct": 1.43,
+       "pe": 278.44,
+       "pb": 0.0,
+       "cap": 286.4,
+       "pos": 22.0,
+       "mktpct": 5.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:36"
+      },
+      {
+       "code": "HK.03888",
+       "name": "金山软件",
+       "market": "HK",
+       "grp": "软件",
+       "price": 20.56,
+       "pct": 0.39,
+       "pe": 12.73,
+       "pb": 0.64,
+       "cap": 282.6,
+       "pos": 6.0,
+       "mktpct": 51.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "HK.02618",
+       "name": "京东物流",
+       "market": "HK",
+       "grp": "电商",
+       "price": 8.895,
+       "pct": -0.22,
+       "pe": 8.02,
+       "pb": 0.0,
+       "cap": 589.8,
+       "pos": 6.0,
+       "mktpct": 66.0,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:39"
+      },
+      {
+       "code": "HK.09903",
+       "name": "网龙",
+       "market": "HK",
+       "grp": "游戏社交",
+       "price": 57.95,
+       "pct": 2.93,
+       "pe": -42.11,
+       "pb": 0.0,
+       "cap": 468.0,
+       "pos": 7.0,
+       "mktpct": null,
+       "mkt_of": 1505,
+       "time": "2026/12/11 16:08:42"
+      },
+      {
+       "code": "US.BABA",
+       "name": "阿里巴巴",
+       "market": "US",
+       "grp": "电商",
+       "price": 87.22,
+       "pct": 2.26,
+       "pe": 12.39,
+       "pb": 7.04,
+       "cap": 2171.4,
+       "pos": 6.0,
+       "mktpct": 66.0,
+       "mkt_of": 2995,
+       "time": "2026-12-11 16:04:12"
+      },
+      {
+       "code": "US.JD",
+       "name": "京东",
+       "market": "US",
+       "grp": "电商",
+       "price": 27.25,
+       "pct": 3.3,
+       "pe": 16.25,
+       "pb": 1.68,
+       "cap": 368.0,
+       "pos": 35.0,
+       "mktpct": 54.0,
+       "mkt_of": 2995,
+       "time": "2026-12-11 16:00:02"
+      },
+      {
+       "code": "US.BIDU",
+       "name": "百度",
+       "market": "US",
+       "grp": "搜索AI",
+       "price": 65.84,
+       "pct": 6.94,
+       "pe": 19.44,
+       "pb": 3.39,
+       "cap": 223.7,
+       "pos": 5.0,
+       "mktpct": 47.0,
+       "mkt_of": 2995,
+       "time": "2026-12-11 16:00:02"
+      },
+      {
+       "code": "US.NTES",
+       "name": "网易",
+       "market": "US",
+       "grp": "游戏社交",
+       "price": 110.24,
+       "pct": 3.08,
+       "pe": 14.77,
+       "pb": 7.47,
+       "cap": 708.0,
+       "pos": 25.0,
+       "mktpct": 58.0,
+       "mkt_of": 2995,
+       "time": "2026-12-11 16:00:02"
+      },
+      {
+       "code": "US.BILI",
+       "name": "哔哩哔哩",
+       "market": "US",
+       "grp": "内容视频",
+       "price": 12.77,
+       "pct": 3.4,
+       "pe": 23.39,
+       "pb": 0.55,
+       "cap": 50.4,
+       "pos": 10.0,
+       "mktpct": 36.0,
+       "mkt_of": 2995,
+       "time": "2026-12-11 16:00:02"
+      },
+      {
+       "code": "US.PDD",
+       "name": "拼多多",
+       "market": "US",
+       "grp": "电商",
+       "price": 91.52,
+       "pct": 4.64,
+       "pe": 9.81,
+       "pb": 9.32,
+       "cap": 1302.7,
+       "pos": 37.0,
+       "mktpct": 77.0,
+       "mkt_of": 2995,
+       "time": "2026-12-11 16:00:02"
+      },
+      {
+       "code": "US.TCOM",
+       "name": "携程",
+       "market": "US",
+       "grp": "在线旅行",
+       "price": 44.26,
+       "pct": 3.87,
+       "pe": 22.83,
+       "pb": 1.94,
+       "cap": 278.7,
+       "pos": 16.0,
+       "mktpct": 43.0,
+       "mkt_of": 2995,
+       "time": "2026-12-11 16:00:02"
+      },
+      {
+       "code": "US.YMM",
+       "name": "满帮",
+       "market": "US",
+       "grp": "物流",
+       "price": 9.56,
+       "pct": 3.69,
+       "pe": 13.93,
+       "pb": 0.69,
+       "cap": 99.2,
+       "pos": 50.0,
+       "mktpct": null,
+       "mkt_of": null,
+       "time": "2026-12-11 16:04:12"
+      },
+      {
+       "code": "US.BEKE",
+       "name": "贝壳",
+       "market": "US",
+       "grp": "房产",
+       "price": 19.16,
+       "pct": 1.91,
+       "pe": 23.27,
+       "pb": 0.82,
+       "cap": 209.8,
+       "pos": 90.0,
+       "mktpct": null,
+       "mkt_of": null,
+       "time": "2026-12-11 16:04:12"
+      },
+      {
+       "code": "SH.688111",
+       "name": "金山办公",
+       "market": "CN",
+       "grp": "软件",
+       "price": 210.0,
+       "pct": -3.67,
+       "pe": 29.57,
+       "pb": 261.61,
+       "cap": 974.4,
+       "pos": 121.0,
+       "mktpct": 55.0,
+       "mkt_of": 3913,
+       "time": "20261211161448"
+      },
+      {
+       "code": "SZ.300059",
+       "name": "东方财富",
+       "market": "CN",
+       "grp": "金融科技",
+       "price": 18.17,
+       "pct": -0.82,
+       "pe": 19.3,
+       "pb": 21.98,
+       "cap": 2874.9,
+       "pos": 126.0,
+       "mktpct": null,
+       "mkt_of": null,
+       "time": "20261211161415"
+      },
+      {
+       "code": "SZ.002027",
+       "name": "分众传媒",
+       "market": "CN",
+       "grp": "广告",
+       "price": 5.66,
+       "pct": 1.07,
+       "pe": 25.69,
+       "pb": 6.16,
+       "cap": 817.4,
+       "pos": 116.0,
+       "mktpct": null,
+       "mkt_of": null,
+       "time": "20261211161436"
+      },
+      {
+       "code": "SH.601360",
+       "name": "三六零",
+       "market": "CN",
+       "grp": "安全",
+       "price": 8.26,
+       "pct": -1.31,
+       "pe": 81.51,
+       "pb": 9.21,
+       "cap": 578.2,
+       "pos": 111.0,
+       "mktpct": null,
+       "mkt_of": null,
+       "time": "20261211161459"
+      }
+     ],
+     "note": "来源：腾讯财经行情（2026-12-11）+ futu valuation 估值分位（2026-12-13，A 类）。不同市场会计准则与币种不同，PE/PB 仅作同市场内对照；「—」表示接口无数据。",
+     "csv": true
+    },
+    {
+     "type": "table",
+     "title": "AH / ADR 估值对照",
+     "subtitle": "同一公司港股与美股 ADR：价格本币不同，重点看 PE 与估值分位差异",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "hk_price",
+       "label": "港股HK$",
+       "digits": 2
+      },
+      {
+       "key": "hk_pe",
+       "label": "港股PE",
+       "unit": "×",
+       "digits": 1
+      },
+      {
+       "key": "us_price",
+       "label": "ADR US$",
+       "digits": 2
+      },
+      {
+       "key": "us_pe",
+       "label": "ADR PE",
+       "unit": "×",
+       "digits": 1
+      },
+      {
+       "key": "hk_pct",
+       "label": "港全市场分位",
+       "unit": "%",
+       "digits": 0
+      },
+      {
+       "key": "us_pct",
+       "label": "美全市场分位",
+       "unit": "%",
+       "digits": 0
+      }
+     ],
+     "rows": [
+      {
+       "name": "阿里巴巴",
+       "hk_code": "hk09988",
+       "us_code": "usBABA",
+       "hk_price": 84.4,
+       "us_price": 87.22,
+       "hk_pe": 14.33,
+       "us_pe": 12.39,
+       "hk_pct": 41.0,
+       "us_pct": 66.0,
+       "hk_pct_of": 1505,
+       "us_pct_of": 2995
+      },
+      {
+       "name": "京东",
+       "hk_code": "hk09618",
+       "us_code": "usJD",
+       "hk_price": 106.5,
+       "us_price": 27.25,
+       "hk_pe": 13.19,
+       "us_pe": 16.25,
+       "hk_pct": 32.0,
+       "us_pct": 54.0,
+       "hk_pct_of": 1505,
+       "us_pct_of": 2995
+      },
+      {
+       "name": "百度",
+       "hk_code": "hk09888",
+       "us_code": "usBIDU",
+       "hk_price": 62.2,
+       "us_price": 65.84,
+       "hk_pe": 27.5,
+       "us_pe": 19.44,
+       "hk_pct": 30.0,
+       "us_pct": 47.0,
+       "hk_pct_of": 1505,
+       "us_pct_of": 2995
+      },
+      {
+       "name": "网易",
+       "hk_code": "hk09999",
+       "us_code": "usNTES",
+       "hk_price": 169.1,
+       "us_price": 110.24,
+       "hk_pe": 14.48,
+       "us_pe": 14.77,
+       "hk_pct": 34.0,
+       "us_pct": 58.0,
+       "hk_pct_of": 1505,
+       "us_pct_of": 2995
+      },
+      {
+       "name": "哔哩哔哩",
+       "hk_code": "hk09626",
+       "us_code": "usBILI",
+       "hk_price": 99.05,
+       "us_price": 12.77,
+       "hk_pe": 29.97,
+       "us_pe": 23.39,
+       "hk_pct": 22.0,
+       "us_pct": 36.0,
+       "hk_pct_of": 1505,
+       "us_pct_of": 2995
+      },
+      {
+       "name": "携程",
+       "hk_code": "hk09961",
+       "us_code": "usTCOM",
+       "hk_price": 341.0,
+       "us_price": 44.26,
+       "hk_pe": 5.83,
+       "us_pe": 22.83,
+       "hk_pct": 24.0,
+       "us_pct": 43.0,
+       "hk_pct_of": 1505,
+       "us_pct_of": 2995
+      }
+     ],
+     "note": "来源：腾讯财经行情港/美股 + futu valuation（A 类）。港股与 ADR 的 PE 差异反映市场定价、流动性及会计准则差异；价格币种不同（港元 vs 美元）不可直接比较，估值分位为各自市场内排名。",
+     "csv": true
+    },
+    {
+     "type": "table",
+     "title": "已实现波动率横向对比（本地计算）",
+     "subtitle": "RV20/RV60 为年化已实现波动率；分位=RV20 在近 2 年滚动分布中的位置",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "rv20",
+       "label": "RV20",
+       "unit": "%",
+       "digits": 1
+      },
+      {
+       "key": "rv60",
+       "label": "RV60",
+       "unit": "%",
+       "digits": 1
+      },
+      {
+       "key": "park",
+       "label": "Parkinson20",
+       "unit": "%",
+       "digits": 1
+      },
+      {
+       "key": "pct",
+       "label": "RV20历史分位",
+       "unit": "%",
+       "digits": 0
+      },
+      {
+       "key": "date",
+       "label": "数据日期",
+       "align": "left"
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "rv20": 36.6,
+       "rv60": 35.5,
+       "park": 30.3,
+       "pct": 71.0,
+       "vmin": 15.3,
+       "vmax": 58.2,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "阿里巴巴-W",
+       "rv20": 43.0,
+       "rv60": 44.9,
+       "park": 36.4,
+       "pct": 51.0,
+       "vmin": 21.6,
+       "vmax": 86.8,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "美团-W",
+       "rv20": 52.2,
+       "rv60": 44.9,
+       "park": 47.7,
+       "pct": 75.0,
+       "vmin": 18.8,
+       "vmax": 105.9,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "京东集团-SW",
+       "rv20": 42.4,
+       "rv60": 35.6,
+       "park": 31.4,
+       "pct": 61.0,
+       "vmin": 14.2,
+       "vmax": 106.4,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "快手-W",
+       "rv20": 55.9,
+       "rv60": 47.1,
+       "park": 50.4,
+       "pct": 64.0,
+       "vmin": 26.6,
+       "vmax": 93.5,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "百度集团-SW",
+       "rv20": 41.3,
+       "rv60": 35.4,
+       "park": 39.5,
+       "pct": 45.0,
+       "vmin": 20.3,
+       "vmax": 80.3,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "网易-S",
+       "rv20": 75.2,
+       "rv60": 54.4,
+       "park": 35.3,
+       "pct": 95.0,
+       "vmin": 16.8,
+       "vmax": 87.5,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "小米集团-W",
+       "rv20": 38.2,
+       "rv60": 49.1,
+       "park": 44.1,
+       "pct": 49.0,
+       "vmin": 21.8,
+       "vmax": 108.7,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "哔哩哔哩-W",
+       "rv20": 60.2,
+       "rv60": 47.3,
+       "park": 53.0,
+       "pct": 80.0,
+       "vmin": 23.7,
+       "vmax": 143.0,
+       "date": "2026-12-11"
+      },
+      {
+       "name": "携程集团-S",
+       "rv20": 41.2,
+       "rv60": 37.5,
+       "park": 34.0,
+       "pct": 69.0,
+       "vmin": 12.7,
+       "vmax": 87.1,
+       "date": "2026-12-11"
+      }
+     ],
+     "note": "来源：腾讯港股前复权日K线，本地计算已实现波动率（作者推算，A 类数据+C 类计算）：RV=日收益标准差×√252；Parkinson=ln(高/低) 估计量×√252；分位为 RV20 在滚动历史序列中的位置。波动率高=风险大，非涨跌方向。",
+     "csv": true
+    },
+    {
+     "type": "table",
+     "title": "组织效能：人均创收与人均利润",
+     "subtitle": "来自 futu company efficiency 年度披露；人均单位：万元",
+     "columns": [
+      {
+       "key": "name",
+       "label": "公司",
+       "align": "left"
+      },
+      {
+       "key": "year",
+       "label": "年度",
+       "align": "left"
+      },
+      {
+       "key": "emp",
+       "label": "员工数",
+       "digits": 0
+      },
+      {
+       "key": "empyoy",
+       "label": "员工同比",
+       "unit": "%",
+       "type": "pct",
+       "digits": 1
+      },
+      {
+       "key": "revper",
+       "label": "人均创收",
+       "unit": "万",
+       "digits": 1
+      },
+      {
+       "key": "npper",
+       "label": "人均利润",
+       "unit": "万",
+       "digits": 1
+      }
+     ],
+     "rows": [
+      {
+       "name": "腾讯控股",
+       "year": "2025/FY",
+       "emp": 115849,
+       "empyoy": 4.8,
+       "revper": 648.9,
+       "npper": 198.4
+      },
+      {
+       "name": "阿里巴巴-W",
+       "year": "2026/FY",
+       "emp": 131462,
+       "empyoy": 5.7,
+       "revper": 778.7,
+       "npper": 77.7
+      },
+      {
+       "name": "美团-W",
+       "year": "2025/FY",
+       "emp": 111298,
+       "empyoy": 1.9,
+       "revper": 327.8,
+       "npper": -21.0
+      },
+      {
+       "name": "京东集团-SW",
+       "year": "2025/FY",
+       "emp": 642940,
+       "empyoy": 38.1,
+       "revper": 203.6,
+       "npper": 3.6
+      },
+      {
+       "name": "快手-W",
+       "year": "2025/FY",
+       "emp": 24202,
+       "empyoy": -2.1,
+       "revper": 589.9,
+       "npper": 77.0
+      },
+      {
+       "name": "百度集团-SW",
+       "year": "2025/FY",
+       "emp": 33500,
+       "empyoy": -6.7,
+       "revper": 385.3,
+       "npper": 16.3
+      },
+      {
+       "name": "网易-S",
+       "year": "2025/FY",
+       "emp": 25382,
+       "empyoy": -2.5,
+       "revper": 443.7,
+       "npper": 137.1
+      },
+      {
+       "name": "小米集团-W",
+       "year": "2025/FY",
+       "emp": 56531,
+       "empyoy": 29.4,
+       "revper": 808.9,
+       "npper": 73.5
+      },
+      {
+       "name": "哔哩哔哩-W",
+       "year": "2025/FY",
+       "emp": 8423,
+       "empyoy": 4.1,
+       "revper": 360.3,
+       "npper": 14.1
+      },
+      {
+       "name": "携程集团-S",
+       "year": "2025/FY",
+       "emp": 43574,
+       "empyoy": 6.1,
+       "revper": 143.2,
+       "npper": 76.6
+      }
+     ],
+     "note": "来源：富途 futu company --view efficiency（A 类，年度数据，最新 FY2025）。人均效能反映组织效率，跨业务结构（平台/硬件/内容）差异大，仅作同类型公司对照。",
+     "csv": true
+    },
+    {
+     "type": "viewpoint",
+     "tag": "跨市场与风险结论",
+     "sub": "只陈述已核验事实",
+     "items": [
+      {
+       "tag": "样本扩容",
+       "html": "覆盖 29 家（港股 16 / ADR 9 / A股 4），管理层与业务结构差异大，估值对照须在同市场内进行。"
+      },
+      {
+       "tag": "波动率",
+       "html": "RV20 历史分位最高：网易-S（95% 分位）；分位高=当前波动高于自身历史多数时间，提示风险温度偏高，非涨跌方向。"
+      },
+      {
+       "tag": "组织效率",
+       "html": "人均创收最高：小米集团-W（809 万元）；人均效能受业务模式影响，不构成效率优劣的绝对结论。"
       }
      ]
     }
