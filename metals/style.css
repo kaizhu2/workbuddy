@@ -919,7 +919,7 @@ footer b{color:var(--ink2)}
 .gc-src{font-size:10.5px;color:var(--ink3);margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 
 /* ===== 盈利敏感性分析 sensitivity ===== */
-.sensitivity .sa-top{display:flex;flex-wrap:wrap;gap:16px 26px;padding:14px 0 4px;border-bottom:1px solid var(--line2);margin-bottom:16px}
+.sensitivity .sa-top,.pesens .sa-top{display:flex;flex-wrap:wrap;gap:16px 26px;padding:14px 0 4px;border-bottom:1px solid var(--line2);margin-bottom:16px}
 .sa-ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .sa-ctrl-t{font-size:11px;font-weight:700;color:var(--ink3);white-space:nowrap}
 .sa-yrs,.sa-cos{display:flex;gap:6px;flex-wrap:wrap}
@@ -951,3 +951,10 @@ footer b{color:var(--ink2)}
 .sa-matrix td.sa-pos{color:#a52019}
 .sa-matrix td.sa-neg{color:#146c47}
 .sa-formula{font-size:10.5px;color:var(--ink3);margin-top:12px;padding:10px 12px;background:#f8fafc;border-radius:7px;line-height:1.7}
+
+/* ===== v4 多金属标签 + 预期PE敏感性 ===== */
+.gc-head-l .gc-tag{white-space:nowrap}
+.gc-tag[style], .gc-head-l .gc-tag:last-child{background:#eef3f8;border-color:#cdd9e5;color:#2b5f8a}
+.pe-anchor b{font-weight:700}
+.pesens .sa-matrix td{font-size:12px;font-weight:700}
+.pesens .sa-out b.pe-out{font-size:24px}

@@ -18,6 +18,11 @@ try:
 except Exception as _e:
     print('WARN companies_ext import failed:', _e)
     cext = None
+try:
+    import companies_v4 as cv4
+except Exception as _e:
+    print('WARN companies_v4 import failed:', _e)
+    cv4 = None
 D = os.path.normpath(os.path.join(HERE, '..', 'data'))
 MARKET = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))
 try:
@@ -758,16 +763,20 @@ for mid, m in METALS.items():
     # 核心公司表
     blocks.append(quote_table(POOLS[mid], m['name']+' · 核心公司行情与估值（A/HK/US）',
                               '腾讯证券 %s 收盘快照｜PE(NTM) 一致预期口径' % ASOF))
-    # 公司核心KPI卡片(可点击展开): 黄金15家 / 其他金属重点公司
-    if cext:
-        if mid == 'gold':
-            blocks.append(cext.company_cards_block(cext.EXTRA_GOLD_COMPANIES))
-        else:
-            blocks.append(cext.metal_company_block(mid, m['name']))
-        # 盈利敏感性分析(可交互)
-        blocks.append(cext.sensitivity_block(mid))
+    # 公司核心KPI卡片(可点击展开): 黄金15家 / 其他金属8家(多金属跨页)
+    if mid == 'gold' and cext:
+        blocks.append(cext.company_cards_block(cext.EXTRA_GOLD_COMPANIES))
+    elif cv4:
+        blocks.append(cv4.build_multi_kpi(mid, m['name']))
+    elif cext:
+        blocks.append(cext.metal_company_block(mid, m['name']))
     elif mid == 'gold' and enrich:
         blocks.append(enrich.gold_company_block())
+    # 每种金属末尾: 核心公司×金属价格 预期PE敏感性(5x5, 年份切换)
+    if cv4:
+        blocks.append(cv4.build_sensitivity(mid))
+    elif cext:
+        blocks.append(cext.sensitivity_block(mid))
     tabs.append({'id':mid,'label':m['name'],'hero':{
         'eyebrow':m['en']+' · HIGH/MID FREQUENCY',
         'title':m['name']+' <em>高频与中频分析</em>',
