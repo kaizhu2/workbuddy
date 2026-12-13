@@ -139,6 +139,96 @@
     return h + '</div>';
   }
 
+  /* ---------- 十年供需平衡表 + 季度均价折线 + 周期位置 ---------- */
+  function sdbalanceHTML(b) {
+    var decS = b.decS != null ? b.decS : 0, decP = b.decP != null ? b.decP : 0;
+    var fmtS = function (v) { return Number(v).toLocaleString('en-US', { minimumFractionDigits: decS, maximumFractionDigits: decS }); };
+    var fmtP = function (v) { return Number(v).toLocaleString('en-US', { minimumFractionDigits: decP, maximumFractionDigits: decP }); };
+    var signCls = function (v) { return v > 0 ? 'sd-sur' : (v < 0 ? 'sd-def' : ''); };
+    var signStr = function (v, f) { return (v > 0 ? '+' : '') + f(v); };
+
+    // 三段叙述：当前供需格局 / 错配原因 / 周期位置
+    var narr = '<div class="sd-narr3">'
+      + '<div class="sd-nc"><div class="sd-nh"><i style="background:#2b5f8a"></i>当前供需格局</div><div class="sd-nb">' + (b.landscape || '') + '</div></div>'
+      + '<div class="sd-nc"><div class="sd-nh"><i style="background:#c8322b"></i>错配的原因</div><div class="sd-nb">' + (b.mismatch || '') + '</div></div>'
+      + '<div class="sd-nc"><div class="sd-nh"><i style="background:#a9812f"></i>当前在周期中的位置</div><div class="sd-nb">' + (b.cyclePos || '') + '</div></div>'
+      + '</div>';
+
+    // 周期位置轨道（5 档）
+    var stages = b.cycleStages || [], cur = b.cycle || 0;
+    var nodes = stages.map(function (s, i) {
+      var cls = i < cur ? 'past' : (i === cur ? 'on' : '');
+      return '<div class="sdc-node ' + cls + '"><i>' + (i < cur ? '✓' : (i + 1)) + '</i><span>' + esc(s) + '</span></div>';
+    }).join('');
+    var cycleBar = '<div class="sd-cycle"><div class="sd-cycle-hd">供需周期定位 <b>' + esc(b.cycleLabel || '') + '</b>'
+      + '<span class="sd-cycle-pos">当前：' + esc(stages[cur] || '') + '</span></div>'
+      + '<div class="sdc-track">' + nodes + '</div></div>';
+
+    // 季度均价折线（含供需差柱，阴影区=预测）
+    var cid = 'ec-' + b.chart.id;
+    chartRegs.push({ id: b.chart.id, cfg: b.chart, el: cid });
+    var chart = '<div class="sd-linewrap"><div class="sd-lt">季度均价折线 · 供需差（2016Q1–2028Q4，阴影区为 2026E–2028E 预测）</div>'
+      + '<div class="ec" id="' + cid + '" style="height:300px"></div></div>';
+
+    // 季均价相对位置（用于表内微型条形）
+    var pxs = (b.quarters || []).map(function (r) { return r.px; });
+    var pmin = Math.min.apply(null, pxs), pmax = Math.max.apply(null, pxs), prng = (pmax - pmin) || 1;
+
+    // 季度明细表
+    var qrows = (b.quarters || []).map(function (r) {
+      var wpct = ((r.px - pmin) / prng * 100).toFixed(0);
+      var e = r.e ? ' sd-e' : '';
+      return '<tr class="' + e.trim() + '"><td class="tl">' + esc(r.label) + (r.e ? '<span class="sd-etag">E</span>' : '') + '</td>'
+        + '<td class="tr">' + fmtS(r.s) + '</td>'
+        + '<td class="tr">' + fmtS(r.d) + '</td>'
+        + '<td class="tr ' + signCls(r.bal) + '">' + signStr(r.bal, fmtS) + '</td>'
+        + '<td class="tr ' + signCls(r.rate) + '">' + signStr(r.rate, function (x) { return x.toFixed(1); }) + '%</td>'
+        + '<td class="tr sd-pxc"><span class="sd-pxbar" style="width:' + wpct + '%"></span><b>' + fmtP(r.px) + '</b></td></tr>';
+    }).join('');
+
+    // 年度汇总表
+    var arows = (b.annual || []).map(function (r) {
+      return '<tr class="' + (r.e ? 'sd-e' : '') + '"><td class="tl">' + r.y + (r.e ? '<span class="sd-etag">E</span>' : '') + '</td>'
+        + '<td class="tr">' + fmtS(r.s) + '</td>'
+        + '<td class="tr">' + fmtS(r.d) + '</td>'
+        + '<td class="tr ' + signCls(r.bal) + '">' + signStr(r.bal, fmtS) + '</td>'
+        + '<td class="tr ' + signCls(r.rate) + '">' + signStr(r.rate, function (x) { return x.toFixed(1); }) + '%</td>'
+        + '<td class="tr"><b>' + fmtP(r.px) + '</b></td></tr>';
+    }).join('');
+
+    var thead = '<thead><tr><th class="tl">季度</th><th class="tr">供给(' + esc(b.unitS) + ')</th>'
+      + '<th class="tr">需求(' + esc(b.unitS) + ')</th><th class="tr">供需差(' + esc(b.unitS) + ')</th>'
+      + '<th class="tr">平衡率</th><th class="tr">季均价(' + esc(b.unitP) + ')</th></tr></thead>';
+    var athead = '<thead><tr><th class="tl">年度</th><th class="tr">供给(' + esc(b.unitS) + ')</th>'
+      + '<th class="tr">需求(' + esc(b.unitS) + ')</th><th class="tr">供需差(' + esc(b.unitS) + ')</th>'
+      + '<th class="tr">平衡率</th><th class="tr">年均均价(' + esc(b.unitP) + ')</th></tr></thead>';
+
+    var tables = '<div class="sd-tabs"><button class="yt-tab on" type="button" data-k="q">季度明细 · 52 季</button>'
+      + '<button class="yt-tab" type="button" data-k="a">年度汇总 · 13 年</button></div>'
+      + '<div class="sd-pane on" data-k="q"><div class="sd-tscroll"><table class="dtable">' + thead + '<tbody>' + qrows + '</tbody></table></div></div>'
+      + '<div class="sd-pane" data-k="a"><div class="sd-tscroll"><table class="dtable">' + athead + '<tbody>' + arows + '</tbody></table></div></div>';
+
+    return '<div class="card sdbalance"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + narr + cycleBar + chart + tables
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  function bindSDBalance() {
+    document.querySelectorAll('.sdbalance').forEach(function (card) {
+      var tabs = card.querySelectorAll('.sd-tabs .yt-tab'), panes = card.querySelectorAll('.sd-pane');
+      Array.prototype.forEach.call(tabs, function (t) {
+        t.onclick = function () {
+          var k = t.getAttribute('data-k');
+          Array.prototype.forEach.call(tabs, function (x) { x.classList.toggle('on', x === t); });
+          Array.prototype.forEach.call(panes, function (p) { p.classList.toggle('on', p.getAttribute('data-k') === k); });
+          if (window.EC) window.EC.resizeAll && window.EC.resizeAll();
+        };
+      });
+    });
+  }
+
   function bindYearTable(card) {
     var tabs = card.querySelectorAll('.yt-tab'), panes = card.querySelectorAll('.yt-pane');
     Array.prototype.forEach.call(tabs, function (t) {
@@ -253,6 +343,7 @@
       var o = { name: s.name, type: s.type || 'line', data: s.data, smooth: s.smooth != null ? s.smooth : true,
         symbol: 'circle', symbolSize: s.symbolSize || 5, lineStyle: { width: s.width || 2 }, itemStyle: { color: s.color } };
       if (s.area) { o.areaStyle = { opacity: s.area }; }
+      if (s.markArea) o.markArea = s.markArea;
       if (s.yAxisIndex) o.yAxisIndex = s.yAxisIndex;
       if (s.barWidth) o.barWidth = s.barWidth;
       if (s.stack) o.stack = s.stack;
@@ -882,6 +973,7 @@
         case 'raw': return rawHTML(b);
         case 'sensitivity': return sensitivityHTML(b);
         case 'pe_sensitivity': return peSensHTML(b);
+        case 'sdbalance': return sdbalanceHTML(b);
         case 'prose': return proseHTML(b);
         case 'sourcebar': return sourcebarHTML(b);
         case 'chainmap': return chainmapHTML(b);
@@ -924,6 +1016,7 @@
     bindHedgeCalc();
     bindSensitivity();
     bindPESensitivity();
+    bindSDBalance();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 

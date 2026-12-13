@@ -962,3 +962,42 @@ footer b{color:var(--ink2)}
 /* ===== v4 公司×价格PE表 ===== */
 .sa-copx .copx-name{color:var(--blue)!important;font-weight:600}
 .sa-copx .copx-name:hover{text-decoration:underline}
+
+/* ===== 十年供需平衡表 + 季度均价折线 + 周期定位 ===== */
+.sdbalance{padding:16px 18px 14px}
+.sd-narr3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:2px 0 14px}
+@media(max-width:900px){.sd-narr3{grid-template-columns:1fr}}
+.sd-nc{background:#fbfcfd;border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+.sd-nh{font-size:11.5px;font-weight:700;color:var(--ink2);display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.sd-nh i{width:7px;height:7px;border-radius:2px;display:inline-block;flex:none}
+.sd-nb{font-size:11.6px;line-height:1.7;color:var(--ink2)}
+.sd-cycle{background:linear-gradient(180deg,#fbfcfd,#fff);border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:14px}
+.sd-cycle-hd{font-size:11.5px;font-weight:700;color:var(--ink2);display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:11px}
+.sd-cycle-hd b{color:var(--blue);font-size:12px}
+.sd-cycle-pos{margin-left:auto;font-size:10.5px;font-weight:600;color:#fff;background:var(--up);padding:2px 9px;border-radius:20px}
+.sdc-track{display:flex;align-items:flex-start;position:relative}
+.sdc-track:before{content:'';position:absolute;left:8%;right:8%;top:11px;height:3px;background:linear-gradient(90deg,#1f8a5f,#7aa96b,#d8b45a,#d98a4a,#c8322b);border-radius:2px;opacity:.45}
+.sdc-node{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;z-index:1}
+.sdc-node i{width:23px;height:23px;border-radius:50%;background:#fff;border:2px solid #cfd6dd;color:#9aa3ad;font-size:10.5px;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center}
+.sdc-node span{font-size:10.5px;color:var(--ink3);white-space:nowrap}
+.sdc-node.past i{background:#eef3f8;border-color:#9fb8cd;color:#2b5f8a}
+.sdc-node.past span{color:var(--ink2)}
+.sdc-node.on i{background:var(--up);border-color:var(--up);color:#fff;box-shadow:0 0 0 4px rgba(200,50,43,.14);width:27px;height:27px;font-size:11px}
+.sdc-node.on span{color:var(--up);font-weight:700;font-size:11px}
+.sd-linewrap{border:1px solid var(--line);border-radius:10px;padding:10px 8px 4px;margin-bottom:12px;background:#fff}
+.sd-lt{font-size:11px;color:var(--ink3);font-weight:600;padding:0 8px 2px}
+.sd-tabs{display:flex;gap:8px;margin:2px 0 10px;border-bottom:1px solid var(--line)}
+.sd-tabs .yt-tab{padding:6px 14px}
+.sd-pane{display:none}
+.sd-pane.on{display:block}
+.sd-tscroll{max-height:430px;overflow:auto;border:1px solid var(--line2);border-radius:8px}
+.sd-tscroll .dtable th{position:sticky;top:0;z-index:2}
+.sd-tscroll .dtable td{padding:5px 9px;font-size:11.8px}
+.sd-tscroll tr.sd-e td{background:#fdfaf3}
+.sd-tscroll tr.sd-e:hover td{background:#faf3e2}
+.sd-etag{display:inline-block;font-size:8.5px;font-weight:700;color:#a9812f;background:#f5ecd8;border-radius:3px;padding:0 3px;margin-left:5px;vertical-align:1px}
+.sd-def{color:#c8322b!important}
+.sd-sur{color:#1f8a5f!important}
+.sd-pxc{position:relative}
+.sd-pxbar{position:absolute;left:6px;top:50%;transform:translateY(-50%);height:13px;background:linear-gradient(90deg,rgba(43,95,138,.14),rgba(43,95,138,.30));border-radius:2px;z-index:0}
+.sd-pxc b{position:relative;z-index:1}

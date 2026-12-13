@@ -28,6 +28,11 @@ try:
 except Exception as _e:
     print('WARN leaders_detail import failed:', _e)
     ld = None
+try:
+    import sdbalance as sd
+except Exception as _e:
+    print('WARN sdbalance import failed:', _e)
+    sd = None
 D = os.path.normpath(os.path.join(HERE, '..', 'data'))
 MARKET = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))
 try:
@@ -737,7 +742,10 @@ LEADER_STOCKS = {
 
 for mid, m in METALS.items():
     blocks = []
-    # ===== 板块开头: 结合数据的深度观点 + 前瞻指标 + 传导路径 + 多时间维度 =====
+    # ===== 板块开头: 十年历史+三年预测的季度供需平衡表 + 季度均价折线 + 周期定位 =====
+    if sd:
+        blocks.append(sd.build(mid))
+    # ===== 深度观点 + 前瞻指标 + 传导路径 + 多时间维度 =====
     if enrich:
         blocks.append(enrich.outlook_block(mid, m['name'], m['en']))
     # 高频走势图
