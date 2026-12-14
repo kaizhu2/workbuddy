@@ -144,7 +144,8 @@ def fetch_sina():
                 out[code] = {'name':SINA_FUT[code],'px':last,'chg':round(chg,2),'hi':hi,'lo':lo,'date':date}
             else:
                 # 内盘: 名称,时间,开,高,低,昨结,买,卖,最新,结算,昨收,...,日期
-                last, prev = float(f[8]), float(f[10]); hi, lo = float(f[2]), float(f[3])
+                # f[2]=开 f[3]=高 f[4]=低；最高/最低须取 f[3]/f[4]，勿用开盘价充当最高价
+                last, prev = float(f[8]), float(f[10]); hi, lo = float(f[3]), float(f[4])
                 chg = (last/prev-1)*100 if prev else 0
                 date = f[17] if len(f)>17 else ''
                 out[code] = {'name':SINA_FUT[code],'px':last,'chg':round(chg,2),'hi':hi,'lo':lo,'date':date}

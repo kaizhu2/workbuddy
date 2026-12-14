@@ -433,10 +433,16 @@
       h += '</div></div>';
     }
     h += '</div>';
-    // ③ 多空论点
-    h += '<div class="se-box se-bb"><div class="se-bt">③ 多空论点 <span class="se-judgement">研判观点</span></div>'
-      + '<div class="se-bull"><span class="se-lbl up">多头逻辑</span><p>' + esc(s.bull) + '</p></div>'
-      + '<div class="se-bear"><span class="se-lbl down">空头/风险</span><p>' + esc(s.bear) + '</p></div>'
+    // ③ 多空论点（支持多条论点：bulls[]/bears[]，兼容旧 bull/bear 字符串）
+    function ptsHTML(arr, fallback) {
+      var list = (arr && arr.length) ? arr : (fallback ? [fallback] : []);
+      if (!list.length) return '<p>—</p>';
+      return '<ol class="se-pts">' + list.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol>';
+    }
+    h += '<div class="se-box se-bb"><div class="se-bt">③ 多空论点 <span class="se-judgement">研判观点</span>'
+      + '<span class="se-note-inline">' + (s.bulls || []).length + ' 多 / ' + (s.bears || []).length + ' 空</span></div>'
+      + '<div class="se-bull"><span class="se-lbl up">多头逻辑</span>' + ptsHTML(s.bulls, s.bull) + '</div>'
+      + '<div class="se-bear"><span class="se-lbl down">空头/风险</span>' + ptsHTML(s.bears, s.bear) + '</div>'
       + '</div>';
     // ④ 其他关键信息（矿山/经济性）
     h += '<div class="se-box"><div class="se-bt">④ 其他关键信息 <span class="se-note-inline">' + (s.n_mines || 0) + ' 座核心矿山</span></div>';
@@ -558,8 +564,12 @@
   var myCharts = [];
   function chartHTML(b) {
     var id = 'ec-' + b.id;
+    var maSw = b.maGroups ? '<div class="ma-switch"><label><input type="checkbox" class="ma-grp" data-grp="metal" checked> 金属均线 MA20/60</label>'
+      + '<label><input type="checkbox" class="ma-grp" data-grp="stock" checked> 股价均线 MA20/60</label>'
+      + '<span class="ma-switch-hint">也可点击图例单独开关</span></div>' : '';
     var h = '<div class="card chartcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>' + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
       + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + maSw
       + '<div class="ec" id="' + id + '" style="height:' + (b.height || 340) + 'px"></div>'
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
     chartRegs.push({ id: b.id, cfg: b, el: id });
@@ -655,9 +665,10 @@
     var series = (cfg.series || []).map(function (s) {
       var o = { name: s.name, type: s.type || 'line', data: s.data, smooth: s.smooth != null ? s.smooth : true,
         symbol: 'circle', symbolSize: s.symbolSize || 5, lineStyle: { width: s.width || 2 }, itemStyle: { color: s.color } };
+      if (s.grp) o._grp = s.grp;               // 均线分组标记（metal/stock）
+      if (s.yAxisIndex != null) o.yAxisIndex = s.yAxisIndex;
       if (s.area) { o.areaStyle = { opacity: s.area }; }
       if (s.markArea) o.markArea = s.markArea;
-      if (s.yAxisIndex) o.yAxisIndex = s.yAxisIndex;
       if (s.barWidth) o.barWidth = s.barWidth;
       if (s.stack) o.stack = s.stack;
       if (s.type === 'bar' && s.colorBySign) {
@@ -700,6 +711,19 @@
           bindMultiChart(card, r, c);
         } else if (card) {
           var btn = card.querySelector('.csvbtn'); if (btn) btn.onclick = function (e) { e.stopPropagation(); C.downloadCSV((r.cfg.csvName || r.id) + '.csv', r.cfg.csv || [['series', 'value']]); };
+          // 均线分组开关：金属均线 / 股价均线 分别显示切换
+          if (r.cfg.maGroups) {
+            var grpNames = { metal: [], stock: [] };
+            (r.cfg.series || []).forEach(function (s) { if (s.grp && s.name) grpNames[s.grp].push(s.name); });
+            Array.prototype.forEach.call(card.querySelectorAll('.ma-grp'), function (cb) {
+              cb.onchange = function () {
+                var g = cb.getAttribute('data-grp');
+                (grpNames[g] || []).forEach(function (nm) {
+                  c.dispatchAction({ type: cb.checked ? 'legendSelect' : 'legendUnSelect', name: nm });
+                });
+              };
+            });
+          }
         }
       } catch (e) { console.error('chart ' + r.id, e); }
     });
@@ -886,6 +910,44 @@
   }
 
   /* ---------- 相关系数矩阵（C 类代理，蓝色深浅=相关强度） ---------- */
+  /* 风险/情景热力矩阵：mode=score(-2~2 受益红/承压绿) 或 risk(1~5 低绿/中黄/高红) */
+  function riskheatHTML(b) {
+    var rows = b.rowLabels || [], cols = b.colLabels || [], M = b.matrix || [];
+    var mode = b.mode || 'risk';
+    function cellStyle(v) {
+      if (mode === 'score') {
+        if (v > 0) { var a = Math.min(1, v / 2); return 'background:rgba(200,50,43,' + (0.12 + a*0.6) + ');color:' + (a>0.5?'#fff':'#8c2b25'); }
+        if (v < 0) { var b2 = Math.min(1, -v / 2); return 'background:rgba(31,138,95,' + (0.12 + b2*0.6) + ');color:' + (b2>0.5?'#fff':'#1c6b49'); }
+        return 'background:#f2f4f7;color:#6b7580';
+      }
+      // risk 1-5：绿→黄→红
+      var t = Math.max(0, Math.min(1, (v - 1) / 4));
+      var r = Math.round(31 + t*(200-31)), g = Math.round(138 + t*(50-138)), bl = Math.round(95 + t*(43-95));
+      return 'background:rgba(' + r + ',' + g + ',' + bl + ',' + (0.18 + t*0.55) + ');color:' + (t>0.55?'#fff':'#2b3a48');
+    }
+    var h = '<div class="card corrmatrix"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="cmx-scroll"><table class="cmx-table"><thead><tr><th></th>'
+      + cols.map(function (l) { return '<th>' + esc(l) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    M.forEach(function (row, i) {
+      h += '<tr><th>' + esc(rows[i] || '') + '</th>';
+      row.forEach(function (v, j) {
+        h += '<td style="' + cellStyle(v) + '" title="' + esc((rows[i]||'') + ' × ' + (cols[j]||'') + ' = ' + v) + '">' + v + '</td>';
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<div class="cmx-legend">' + (mode === 'score'
+      ? '<span class="cmx-lg" style="background:rgba(31,138,95,.6)"></span>承压'
+        + '<span class="cmx-lg" style="background:#eef0f3"></span>中性'
+        + '<span class="cmx-lg" style="background:rgba(200,50,43,.6)"></span>受益'
+      : '<span class="cmx-lg" style="background:rgba(31,138,95,.5)"></span>低风险'
+        + '<span class="cmx-lg" style="background:rgba(200,170,60,.5)"></span>中'
+        + '<span class="cmx-lg" style="background:rgba(200,50,43,.6)"></span>高风险') + '</div>';
+    h += (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+
   function corrmatrixHTML(b) {
     var labels = b.labels || [], M = b.matrix || [];
     var h = '<div class="card corrmatrix"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '相关系数矩阵') + '</div>'
@@ -1304,6 +1366,7 @@
         case 'scorecard': return scorecardHTML(b);
         case 'ladder': return ladderHTML(b);
         case 'corrmatrix': return corrmatrixHTML(b);
+        case 'riskheat': return riskheatHTML(b);
         case 'hedgecalc': return hedgecalcHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           if (x.type === 'chart') return chartHTML(x);

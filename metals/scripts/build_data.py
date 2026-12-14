@@ -48,6 +48,16 @@ try:
 except Exception as _e:
     print('WARN framework_extra import failed:', _e)
     fx = None
+try:
+    import signals_extra as sx
+except Exception as _e:
+    print('WARN signals_extra import failed:', _e)
+    sx = None
+try:
+    import p2_extra as p2
+except Exception as _e:
+    print('WARN p2_extra import failed:', _e)
+    p2 = None
 D = os.path.normpath(os.path.join(HERE, '..', 'data'))
 MARKET = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))
 try:
@@ -215,14 +225,20 @@ def vol_cone_chart(id, sym, name, days=180):
         dtrim = dates[-days:]
         if x is None: x = dtrim
         series.append({'name':'RV%d'%w,'type':'line','data':trimmed,'color':color,'symbol':'none','width':1.8})
-    csv = [['date']+[s['name'] for s in series]] + [[x[i]]+[s['data'][i] for s in series] for i in range(len(x))]
-    return {'type':'chart','id':id,'title':name+' · 已实现波动率锥',
-            'subtitle':'近 %d 个交易日｜年化历史波动率(RV)%%｜窗口 20/60/120日' % len(x),
-            'x':x,'series':series,'yName':'年化波动率%','height':260,
-            'yAxes':[{'type':'value','scale':True,'name':'%','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
-                      'axisLabel':{'formatter':'{value}%','color':'#6b7580','fontSize':10}}],
-            'gridLeft':54,
-            'note':'数据源：新浪财经期货主力连续日线，本地计算。RV=对数收益标准差×√252年化；RV20对短期扰动敏感、RV120反映中期波动中枢。波动率锥用于判断当前波动相对自身历史的高低，换月跳空可能造成跳变（C类观察）。',
+    # 叠加对应金属价格曲线（右轴），便于对比「价格波动 vs 已实现波动率」
+    price_line = [round(b['c'], 2) for b in s['bars']][-days:]
+    series.append({'name':name+'价格','type':'line','data':price_line,'color':'#7a6fa8',
+                   'symbol':'none','width':1.4,'yAxisIndex':1,'smooth':False})
+    csv = [['date']+[ss['name'] for ss in series]] + [[x[i]]+[ss['data'][i] for ss in series] for i in range(len(x))]
+    return {'type':'chart','id':id,'title':name+' · 已实现波动率锥 + 价格',
+            'subtitle':'近 %d 个交易日｜左轴年化RV%% (20/60/120日)｜右轴%s价格' % (len(x), name),
+            'x':x,'series':series,'yName':'年化波动率%','height':280,
+            'yAxes':[{'type':'value','scale':True,'name':'波动率%','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
+                      'axisLabel':{'formatter':'{value}%','color':'#6b7580','fontSize':10}},
+                     {'type':'value','scale':True,'name':'价格','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
+                      'axisLabel':{'color':'#7a6fa8','fontSize':10},'splitLine':{'show':False}}],
+            'gridLeft':54,'gridRight':58,
+            'note':'数据源：新浪财经期货主力连续日线，本地计算。左轴=对数收益标准差×√252年化的已实现波动率 RV20/60/120，右轴=对应金属价格。可观察「价格趋势 vs 波动率」的背离：价格上行而 RV 回落通常意味趋势平稳，价格急跌伴随 RV 跳升则为风险释放。换月跳空可能造成跳变（C类观察）。',
             'csv':csv,'csvName':id+'.csv'}
 
 def _vol_cone_cfg_from_bars(bars, label, days=180):
@@ -243,11 +259,17 @@ def _vol_cone_cfg_from_bars(bars, label, days=180):
         trimmed = vals[-days:]; dtrim = dates[-days:]
         if x is None: x = dtrim
         series.append({'name':'RV%d'%w,'type':'line','data':trimmed,'color':color,'symbol':'none','width':1.8})
+    # 叠加价格曲线（右轴）
+    price_line = [round(b['c'], 2) for b in bars][-days:]
+    series.append({'name':label+'价格','type':'line','data':price_line,'color':'#7a6fa8',
+                   'symbol':'none','width':1.4,'yAxisIndex':1,'smooth':False})
     return {'x':x,'series':series,'yName':'年化波动率%','height':280,
-            'yAxes':[{'type':'value','scale':True,'name':'%','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
-                      'axisLabel':{'formatter':'{value}%','color':'#6b7580','fontSize':10}}],
-            'gridLeft':54,
-            'note':label+' · RV=对数收益标准差×√252年化；RV20短期/RV60中期/RV120长期，位于近%dd窗口。波动率锥判断当前波动相对自身历史高低（C类观察）。'%len(x),
+            'yAxes':[{'type':'value','scale':True,'name':'波动率%','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
+                      'axisLabel':{'formatter':'{value}%','color':'#6b7580','fontSize':10}},
+                     {'type':'value','scale':True,'name':'价格','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
+                      'axisLabel':{'color':'#7a6fa8','fontSize':10},'splitLine':{'show':False}}],
+            'gridLeft':54,'gridRight':58,
+            'note':label+' · 左轴 RV=对数收益标准差×√252年化(RV20/60/120)，右轴=价格。波动率锥判断当前波动相对自身历史高低，叠加价格观察趋势与波动的背离（C类观察）。近%dd窗口。'%len(x),
             'csv':[['date']+[s['name'] for s in series]] + [[x[i]]+[s['data'][i] for s in series] for i in range(len(x))]}
 
 def all_metals_vol_cone_multichart():
@@ -308,16 +330,60 @@ def stock_trend_multichart(mid, metal_name, sym_list, note_extra=''):
             'note':'点击标签在全部龙头间切换；每图标注 MA20/MA60。数据为腾讯证券前复权日K（A股/港股），美股龙头因腾讯历史数据不足暂以估值表列示。'+note_extra}
 
 # ============ 工具: 生成图表配置 ============
-def hist_chart(id, sym, name, unit, days=120, ma=None, note=''):
+def _leaders_index(mid, dates):
+    """板块龙头等权股价指数（对齐期货日期，区间首日=100）。
+    每只股票在其首个有效交易日归一化，缺失日沿用前值；对所有有效个股取等权均值。
+    用等权而非市值加权，规避 A/H/美股跨币种市值不可加总的问题。
+    返回 (index_values, n_stocks)。
+    """
+    leaders = LEADER_STOCKS.get(mid, [])
+    if not leaders:
+        return None, 0
+    aligned = []  # 每只股票在 dates 上的收盘价序列（含 None）
+    for disp, tx in leaders:
+        bars = KL.get(tx)
+        if not bars or len(bars) < 30:
+            continue
+        mp = {b['d']: b['c'] for b in bars}
+        skeys = sorted(mp.keys())
+        seq, last = [], None
+        for d in dates:
+            v = mp.get(d)
+            if v is None:
+                # 二分找 <= d 的最近交易日
+                lo, hi = 0, len(skeys) - 1
+                while lo <= hi:
+                    m = (lo + hi) // 2
+                    if skeys[m] <= d:
+                        last = mp[skeys[m]]; lo = m + 1
+                    else:
+                        hi = m - 1
+                v = last
+            seq.append(v)
+        aligned.append(seq)
+    if not aligned:
+        return None, 0
+    bases = [next((v for v in seq if v), None) for seq in aligned]
+    out = []
+    for i in range(len(dates)):
+        norms = [seq[i] / b * 100 for seq, b in zip(aligned, bases) if seq[i] and b]
+        out.append(round(sum(norms) / len(norms), 2) if norms else (out[-1] if out else 100))
+    return out, len(aligned)
+
+
+def hist_chart(id, sym, name, unit, days=120, ma=None, note='', mid=None):
     """从期货主力连续历史生成价格+均线走势图"""
     s = FH.get('series', {}).get(sym)
     if not s or not s.get('bars'):
         return None
     bars = s['bars'][-days:]
     x = [b['d'][5:] for b in bars]
+    full_dates = [b['d'] for b in bars]
     closes = [b['c'] for b in bars]
+    # 金属价格（左轴）
     series = [{'name': name, 'type': 'line', 'data': closes, 'color': '#2b5f8a',
-               'symbol': 'none', 'width': 2, 'area': 0.06}]
+               'symbol': 'none', 'width': 2, 'area': 0.06, 'yAxisIndex': 0}]
+    # 金属价格均线（左轴）——名称带「金属」以与股价均线区分，各自可开关
     if ma:
         for win, color in ma:
             vals = []
@@ -326,14 +392,38 @@ def hist_chart(id, sym, name, unit, days=120, ma=None, note=''):
                     vals.append(None)
                 else:
                     vals.append(round(sum(closes[i-win+1:i+1]) / win, 2))
-            series.append({'name': 'MA%d' % win, 'type': 'line', 'data': vals,
-                           'color': color, 'symbol': 'none', 'width': 1.3})
-    csv = [['date', name]] + [[b['d'], b['c']] for b in bars]
-    return {'type':'chart','id': id, 'title': name + ' · 主力连续日线', 'subtitle': '近 %d 个交易日｜%s' % (len(bars), unit),
-            'x': x, 'series': series, 'yName': unit, 'height': 300,
-            'yAxes': [{'type':'value','scale':True,'name':unit,'nameTextStyle':{'color':'#9aa3ad','fontSize':10}}],
-            'gridLeft': 62,
-            'note': note or '数据源：新浪财经期货主力连续；换月存在跳空，用于趋势观察，不构成可交易连续合约。',
+            series.append({'name': '金属MA%d' % win, 'type': 'line', 'data': vals,
+                           'color': color, 'symbol': 'none', 'width': 1.3, 'yAxisIndex': 0, 'grp': 'metal'})
+    # 板块龙头等权股价指数（右轴，首日=100）
+    lidx, nst = _leaders_index(mid, full_dates) if mid else (None, 0)
+    if lidx:
+        series.append({'name': '龙头股价指数(%d家)' % nst, 'type': 'line', 'data': lidx,
+                       'color': '#c8322b', 'symbol': 'none', 'width': 1.8, 'yAxisIndex': 1})
+        for win, color in [(20, '#d98c3f'), (60, '#1f8a5f')]:
+            vals = []
+            for i in range(len(lidx)):
+                if i + 1 < win:
+                    vals.append(None)
+                else:
+                    vals.append(round(sum(lidx[i-win+1:i+1]) / win, 2))
+            series.append({'name': '股价MA%d' % win, 'type': 'line', 'data': vals,
+                           'color': color, 'symbol': 'none', 'width': 1.2, 'yAxisIndex': 1, 'grp': 'stock'})
+    csv = [['date', name] + ([s['name'] for s in series[1:]] if len(series) > 1 else [])] + \
+          [[bars[i]['d'], closes[i]] + [s['data'][i] for s in series[1:]] for i in range(len(bars))]
+    yaxes = [{'type':'value','scale':True,'name':unit,'nameTextStyle':{'color':'#9aa3ad','fontSize':10},
+              'axisLabel':{'color':'#2b5f8a','fontSize':10}}]
+    if lidx:
+        yaxes.append({'type':'value','scale':True,'name':'股价指数','nameTextStyle':{'color':'#9aa3ad','fontSize':10},
+                      'axisLabel':{'color':'#c8322b','fontSize':10},'splitLine':{'show':False}})
+    return {'type':'chart','id': id,
+            'title': name + ' · 主力连续日线 vs 龙头股价',
+            'subtitle': '近 %d 个交易日｜左轴%s｜右轴龙头等权股价指数(首日=100)' % (len(bars), unit),
+            'x': x, 'series': series, 'yName': unit, 'height': 340,
+            'yAxes': yaxes, 'gridLeft': 62, 'gridRight': 66,
+            'maGroups': True if lidx else False,
+            'note': (note or '数据源：新浪财经期货主力连续；换月存在跳空，用于趋势观察，不构成可交易连续合约。')
+                    + ('　叠加板块 %d 家龙头等权股价指数（腾讯前复权日K，按日期对齐、区间首日=100），'
+                       '以及金属价格与股价各自的 MA20/MA60；点击图例或用下方开关可分别显示/隐藏「金属均线」与「股价均线」。' % nst if lidx else ''),
             'csv': csv, 'csvName': id + '.csv'}
 
 def kline_chart(id, sym, name, note=''):
@@ -691,7 +781,7 @@ overview_blocks.append({'type': 'timeline', 'title': '近期催化与事件轴',
         {'date':'2026-12-07','title':'中国央行连续 25 个月增持黄金','dir':'利多','tone':'p-buy','who':'黄金','impact':'11月末黄金储备7894万盎司（≈2455吨），长期配置逻辑未变','src':'央行/外汇局 · A'},
         {'date':'2026-12-03','title':'全球央行 Q3 购金 321 吨，同比 +42%','dir':'利多','tone':'p-buy','who':'黄金','impact':'储备多元化与风险管理驱动，YTD 675 吨','src':'世界黄金协会 · A'},
         {'date':'2026-11-26','title':'氧化镨钕较管制启动时涨 62%','dir':'利多','tone':'p-buy','who':'稀土','impact':'配额与追溯把利润留在上游，磁体出口量价齐升','src':'路透社 · B'},
-        {'date':'2026-10-14','title':'ICSG 预测 2027 精炼铜过剩 36.8 万吨','dir':'利空','tone':'p-sell','who':'铜','impact':'中期供给增量预期，需与矿端短缺动态对冲','src':'ICSG / 钛媒体 · B'},
+        {'date':'2026-10-14','title':'ICSG 共识：2027 精炼铜过剩 36.8 万吨（本模型仍判短缺，存分歧）','dir':'利空','tone':'p-sell','who':'铜','impact':'机构共识 vs 自建模型的分歧点；过剩兑现则为中期证伪','src':'ICSG / 钛媒体 · B'},
     ],
     'note': '事件来自公开信息，影响为研究判断（C 类）。'})
 # 证伪清单
@@ -720,6 +810,11 @@ overview_blocks.append({'type': 'gradebox', 'title': '数据可靠度分级与�
         {'k':'u','t':'待核实','d':'单一二手源，尚未交叉验证'},
     ],
     'note': '事实（A/B）与推演（C）分层展示；预测与判断不得当作已实现数据使用。'})
+# P1 增量模块：策略回测 / 资金流持仓 / 跨品种相对价值（真实数据计算 + 需接入源透明标注）
+if sx:
+    _sig = sx.build_all()
+    overview_blocks.extend(_sig)
+    print('  signals_extra: +%d blocks' % len(_sig))
 # 来源条
 overview_blocks.append({'type': 'sourcebar', 'title': '数据来源与口径',
     'items': [
@@ -784,7 +879,7 @@ for mid, m in METALS.items():
     # 高频走势图
     if mid in SYM_MAP:
         ch = hist_chart(mid+'_price', SYM_MAP[mid], m['name']+'主力', '元/吨（沪金=元/克）', 120,
-                        ma=[(20,'#c8322b'),(60,'#7a6fa8')], note=HF_NOTES.get(mid,''))
+                        ma=[(20,'#5b8fc7'),(60,'#8fa9c4')], note=HF_NOTES.get(mid,''), mid=mid)
         if ch:
             blocks.append(ch)
         # ===== 波动率研究: 波动率锥图 + 多窗口RV统计 =====
@@ -854,7 +949,7 @@ for mid, m in METALS.items():
                 {'k':'SMM 国内社库','v':'5.4 万吨','p':'环比 -15.1%','src':'新浪研报 · B'},
                 {'k':'港口铜精矿库存','v':'70.3 万吨','p':'-4.7% WoW（12-04）','src':'新浪研报 · B'},
                 {'k':'2026H1 全球精炼铜产量','v':'1440.1 万吨','p':'+2.4% YoY，表观过剩 13.1 万吨','src':'ICSG/百科 · B'},
-                {'k':'2027E 精炼铜平衡','v':'过剩 36.8 万吨','p':'ICSG 预测（C 类）','src':'ICSG/钛媒体 · B/E'},
+                {'k':'2027E 精炼铜平衡（ICSG共识）','v':'过剩 36.8 万吨','p':'机构共识；本表自建模型仍判小幅短缺，存分歧','src':'ICSG/钛媒体 · B/E'},
                 {'k':'11 月铜材进口','v':'50.3 万吨','p':'环比 +11%','src':'海关/媒体 · B'},
             ]},
         'aluminum': {'title':'铝 · 中频供需与成本（周/月/年）',
@@ -1002,9 +1097,9 @@ eq_blocks.append({'type':'prose','title':'跨市场配置方法论',
            '<p><b>2 · 资源 vs 加工：</b>资源端（矿山）利润 = 价格 × 产量 − 成本，弹性来自价格与产量；加工端（冶炼/磁材）利润 = 加工费/价差 + 副产品，TC 与价差是核心。前者看储量与资本开支周期，后者看开工率与成本曲线。</p>'
            '<p><b>3 · AH 折价：</b>同一资产 H 股折价提供相对价值线索，但需扣除流动性折价、股息税率（H 股 20% 红利税）、汇率与指数纳入差异。折价收敛通常需要南下资金/指数纳入等催化。</p>'
            '<p><b>4 · 情绪与拥挤：</b>板块 12 月普跌、资金分歧，NTM PE 多少钱取决于一致预期是否兑现。用证伪清单而非单点数据决策：TC、库存、实际利率、出口管制执行是四个关键观察变量。</p>'})
-tabs.append({'id':'equities','label':'跨市场标的','hero':{
+tabs.append({'id':'equities','label':'核心标的','hero':{
     'eyebrow':'A-SHARE × HONG KONG × US',
-    'title':'跨市场标的 <em>映射与估值</em>',
+    'title':'核心标的 <em>映射与估值</em>',
     'lead':'以全样本核心公司为统一基准，覆盖 A股/港股/美股的资源、冶炼、加工与材料环节，用统一口径对照价格、估值与市值。',
     'kpis':[
         {'label':'覆盖标的','raw':'%d <span class="u">家</span>'%len(all_rows),'sub':'A股/港股/美股'},
@@ -1075,6 +1170,11 @@ fr_blocks.append({'type':'corrmatrix','title':'品种间逻辑相关矩阵（研
 fr_blocks.append({'type':'hedgecalc','title':'Beta 中性对冲比率计算器',
     'subtitle':'示意工具：按多空 Beta 估算对冲比率（默认参数仅供演示）',
     'note':'公式：空头市值 = 多头市值 ×(多头Beta − 目标Beta) ÷ 对冲工具Beta。有色板块 Beta 因品种而异（黄金低、锂/稀土高），请输入实际 Beta；本工具不构成对冲建议。'})
+# P2 增量模块：成本曲线 / 机构分歧 / 情景敏感性 / 资源国风险热力图
+if p2:
+    _p2 = p2.build_all()
+    fr_blocks.extend(_p2)
+    print('  p2_extra: +%d blocks' % len(_p2))
 fr_blocks.append({'type':'sourcebar','title':'完整数据来源与口径',
     'items':[
         {'label':'行情快照','src':'腾讯证券 qt.gtimg.cn','note':'A股/港股/美股实时快照, %s'%ASOF,'url':'https://gu.qq.com/'},

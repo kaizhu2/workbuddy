@@ -166,9 +166,16 @@ def build_stock(mid, c):
         if not econ and gc.get('economics'):
             econ = [[e['k'], e['v'], e['src']] for e in gc['economics']]
 
-    # 多空逻辑（研究研判，C 类）
+    # 多空逻辑（研究研判，C 类）——结合个股 KPI / 估值 / 成长 / 成本 / 运营指标，生成多条论点
     thesis = summary
     bull, bear = _bull_bear(mid, nm, c, d)
+    info = {
+        'pe_ntm': pe_ntm, 'pe_ttm': pe_ttm, 'pb': pb, 'pe_pct': pe_pct, 'pb_pct': pb_pct,
+        'growth': g, 'mcap': mcap, 'price': price,
+        'kpis': kpis, 'ops': ops, 'n_mines': len(mines), 'n_econ': len(econ),
+        'ttm_flag': bool(_ntm_meta(tx).get('fallback_ttm')),
+    }
+    bulls, bears = _bull_bear_points(mid, nm, info)
 
     return {
         'name': nm, 'code': d.get('code', tx), 'market': _mkt_label(tx),
@@ -190,6 +197,7 @@ def build_stock(mid, c):
         'px_date_start': sv.get('px_start'), 'px_date_end': sv.get('px_end'),
         'kpis': kpis, 'ops': ops,
         'summary': summary, 'thesis': thesis, 'bull': bull, 'bear': bear,
+        'bulls': bulls, 'bears': bears,
         'mines': mines, 'econ': econ,
         'n_mines': len(mines), 'cap_unit': META[mid]['capUnit'],
         'limited': bool(sv.get('limited')),
@@ -243,13 +251,81 @@ def _bull_bear(mid, nm, c, d):
     }
     bear_map = {
         'gold': '实际利率与美元反弹压制金价；高价抑制金饰消费；AISC 上行侵蚀利润。',
-        'copper': '2027 过剩预期、地产需求疲弱；海外高库存与需求不振压制价格；冶炼减产不及预期。',
+        'copper': 'ICSG 2027过剩共识兑现（本模型仍判短缺）、地产需求疲弱；海外高库存与需求不振压制价格；冶炼减产不及预期。',
         'aluminum': '旺季不旺、社库转累；氧化铝与电价波动；海外复产节奏超预期。',
         'lithium': '高库存 + 复产供给压制弹性；需求增速换挡；价格二次探底风险。',
         'tungsten': '高价抑制成交、「有价无市」；替代技术（钨丝减量）；出口政策变化。',
         'rareearth': '配额增速超预期、废料回收供给；机器人量产不及预期；海外供给放量。',
     }
     return bull_map.get(mid, ''), bear_map.get(mid, '')
+
+
+def _bull_bear_points(mid, nm, info):
+    """结合个股 KPI/估值/成长/成本/运营，生成多条多空论点（C 类研判）。
+    每条论点均引用该公司的具体数字，避免纯品种模板的空洞表述。"""
+    metal = META[mid]['name']
+    fmt = lambda v, d=1, s='': ('—' if v is None else (('%.'+str(d)+'f') % v) + s)
+    kp = {}
+    for kv in (info.get('kpis') or []):
+        if isinstance(kv, dict) and kv.get('k'):
+            kp[kv['k']] = kv.get('v')
+    def kpi(name):
+        for k, v in kp.items():
+            if name in str(k):
+                return str(v)
+        return None
+
+    pe = fmt(info.get('pe_ntm'), 1, '×')
+    pb = fmt(info.get('pb'), 2, '×')
+    pepct = fmt(info.get('pe_pct'), 0, '%')
+    pbpct = fmt(info.get('pb_pct'), 0, '%')
+    growth = fmt(info.get('growth'), 1, '%')
+    outp = kpi('产量') or kpi('产能')
+    cost = kpi('成本')
+    res = kpi('资源') or kpi('储量')
+
+    # 品种级核心驱动（多头第 1 条）
+    driver = {
+        'gold': '金价中枢上移 + 央行购金结构性买盘，矿产金量价齐升',
+        'copper': '矿端短缺（TC 深度负值）+ 电气化/AI 需求，铜价中枢上移',
+        'aluminum': '4,500 万吨产能天花板锁定供给刚性，吨铝利润高位',
+        'lithium': '供给出清 + 储能高增，价格自成本线修复',
+        'tungsten': '配额 + 出口管制锁死供给，光伏钨丝/AI 微钻/军工需求升级',
+        'rareearth': '配额 + 出口管制 + 机器人需求，定价权重构',
+    }.get(mid, metal + '景气上行')
+
+    bulls = [driver + '，' + nm + '直接受益。']
+    if outp:
+        bulls.append('产量/成长：' + nm + '目标产量 ' + outp + (('，EPS 增速预期 ' + growth) if info.get('growth') is not None else '') + '，量增放大价格弹性。')
+    if cost:
+        bulls.append('成本与资源：完全成本 ' + cost + (('，资源/储量 ' + res) if res else '') + '，成本曲线左侧、资源自给率高者在周期底部更具安全边际。')
+    if info.get('pe_ntm') is not None:
+        v = '估值：PE(NTM) ' + pe
+        if info.get('pe_pct') is not None:
+            v += '、处历史 ' + pepct + ' 分位'
+        if info.get('pb') is not None:
+            v += '，PB ' + pb + (('（' + pbpct + ' 分位）') if info.get('pb_pct') is not None else '')
+        if info.get('ttm_flag'):
+            v += '（注：该公司无一致预期覆盖，PE 以 TTM 替代）'
+        bulls.append(v + '；周期股需结合盈利位置判断，低 PE 未必等于便宜。')
+    if info.get('n_mines'):
+        bulls.append('资产质量：披露 ' + str(info['n_mines']) + ' 个矿山/项目' + (('、' + str(info['n_econ']) + ' 项经济性指标') if info.get('n_econ') else '') + '，具体见下方资源与成本深度拆解。')
+
+    bears = [dict(
+        gold='实际利率与美元反弹压制金价；高价抑制金饰消费；AISC 上行侵蚀利润。',
+        copper='ICSG 2027 过剩共识兑现（本模型仍判短缺）、地产需求疲弱；海外高库存压制价格；冶炼减产不及预期。',
+        aluminum='旺季不旺、社库转累；氧化铝与电价波动侵蚀吨铝利润；海外复产超预期。',
+        lithium='高库存 + 复产供给压制弹性；需求增速换挡；价格二次探底风险。',
+        tungsten='高价抑制成交、「有价无市」；替代技术（钨丝减量）；出口政策变化。',
+        rareearth='配额增速超预期、废料回收供给；机器人量产不及预期；海外供给放量。',
+    ).get(mid, metal + '景气回落风险。')]
+    if info.get('pe_pct') is not None and info['pe_pct'] >= 70:
+        bears.append('估值风险：PE 处历史 ' + pepct + ' 高分位，若景气回落存在「戴维斯双杀」风险。')
+    if growth and info.get('growth') is not None and info['growth'] < 0:
+        bears.append('盈利风险：一致预期 EPS 增速为 ' + growth + '，盈利下修将同时压低 EPS 与估值。')
+    bears.append('公司特定风险：项目投产/达产不及预期、成本上行、汇率与税率变化、资源国政治与出口管制，均可能削弱' + nm + '的盈利兑现。')
+    bears.append('数据口径：PE/PB 历史分位为近 2 年价格与一致预期反推的 C 类估算，非真实历史估值区间，仅供相对比较。')
+    return bulls, bears
 
 
 def build_all():
