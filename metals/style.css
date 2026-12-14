@@ -1157,3 +1157,7 @@ footer b{color:var(--ink2)}
 .se-mini th{text-align:left;font-size:9.5px;color:var(--ink3);font-weight:600;padding:4px 5px;border-bottom:1px solid var(--line);white-space:nowrap}
 .se-mini td{padding:5px 5px;border-bottom:1px solid var(--line2);color:var(--ink2);vertical-align:top}
 .se-empty{font-size:11.5px;color:var(--ink3);padding:12px 0}
+
+/* NTM/TTM 标记 */
+.se-ttm{font-size:9px;font-weight:800;color:#a9812f;background:#fbf3e2;border-radius:4px;padding:0 3px;margin-left:2px;vertical-align:super;line-height:1}
+.se-ttm-note{font-size:10.5px;color:var(--ink3);margin-top:8px;line-height:1.5}

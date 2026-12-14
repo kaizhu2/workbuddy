@@ -54,6 +54,14 @@ def _ntm_pe(tx):
     return None
 
 
+def _ntm_meta(tx):
+    for grp in ('a', 'us', 'hk'):
+        rec = NTM.get(grp, {}).get(tx)
+        if rec:
+            return rec
+    return {}
+
+
 def _eps_growth(tx):
     """一致预期 EPS 年增速（2026→2027），失败返回默认 0.10。"""
     for grp in ('a', 'us', 'hk'):
@@ -171,6 +179,8 @@ def build_stock(mid, c):
         'mcap': _fmt_mcap(mcap),
         'pe_ttm': round(pe_ttm, 1) if isinstance(pe_ttm, (int, float)) else None,
         'pe_ntm': round(pe_ntm, 1) if isinstance(pe_ntm, (int, float)) else None,
+        'pe_ntm_flag': 'TTM' if _ntm_meta(tx).get('fallback_ttm') else None,
+        'pe_ntm_src': _ntm_meta(tx).get('source'),
         'pe_pct': pe_pct, 'pb': round(pb, 2) if isinstance(pb, (int, float)) else None, 'pb_pct': pb_pct,
         'eps_growth': round(g * 100, 1),
         'px_series': [[dates[i], close[i]] for i in range(len(dates))] if dates else [],
@@ -257,7 +267,8 @@ def build_all():
         'subtitle': '先选金属、再选公司 · 股价成交额 · PE/PB(NTM) 及历史分位 · 核心KPI · 其他关键信息',
         'groups': groups,
         'note': 'PE/PB 历史分位为「以近2年价格与一致预期增速反推的分位」（C 类估算）；行情为腾讯/新浪前复权口径；'
-                '核心KPI与运营指标见各公司展开，数据仅供研究参考，不构成投资建议。',
+                'NTM 一致预期：A股取同花顺/东财F10 2027E，港股纯H股与美股取 stockanalysis Forward PE；'
+                '标记 T 者为无一致预期覆盖、以 PE(TTM) 替代。核心KPI与运营指标见各公司展开，数据仅供研究参考，不构成投资建议。',
     }
 
 

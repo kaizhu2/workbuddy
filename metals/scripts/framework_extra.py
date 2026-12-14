@@ -234,6 +234,21 @@ def company_bench_table():
         {'key':'cost','label':'完全成本','align':'left'},
         {'key':'growth','label':'成长看点','align':'left'},
     ]
+    # 黄金公司 KPI 在 enrich/companies_ext 的 headline 里，DETAIL_DB 无对应条目
+    gold_hl = {}
+    try:
+        import enrich
+        for _c in getattr(enrich, 'GOLD_COMPANIES', []):
+            gold_hl[_c['name']] = _c.get('headline') or {}
+    except Exception:
+        pass
+    try:
+        import companies_ext
+        for _c in getattr(companies_ext, 'EXTRA_GOLD_COMPANIES', []):
+            gold_hl.setdefault(_c['name'], _c.get('headline') or {})
+    except Exception:
+        pass
+
     rows=[]
     seen=set()
     for nm, mt in picks:
@@ -242,6 +257,8 @@ def company_bench_table():
         seen.add(key)
         d = ld.DETAIL_DB.get(nm) or {}
         hls = d.get('hls') or []
+        if mt == '黄金' and nm in gold_hl:
+            hls = [(v, k) for k, v in gold_hl[nm].items()]  # [(value, type), ...]
         def find(t):
             return next((v for v,t2 in hls if t2==t), '—')
         rows.append({'co':nm,'metal':mt,'res':find('resource'),

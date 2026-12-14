@@ -235,7 +235,7 @@ GOLD_COMPANIES = [
     'name':'中金黄金', 'code':'600489.SH', 'mkt':'A',
     'tag':'央企黄金平台 · 资源注入',
     'headline':{
-      'resource':'约1,000 吨(集团)','reserve':'—','output':'约20+ 吨(2025E)','cost':'约34.9 元/克(估)','growth':'集团资产注入预期',
+      'resource':'917 吨(2025末)','reserve':'约351 吨(2024年报)','output':'约20+ 吨(2025E)','cost':'约34.9 元/克(估)','growth':'集团资产注入预期',
     },
     'summary':'中国黄金集团旗下上市平台，黄金资源主要来自集团注入与自有矿山。2025年上半年矿产金约9.13吨。按项目成本/产量粗估克金成本约34.9元/克（口径含多产品综合成本，仅供参考）。央企背景带来资源注入与整合预期。',
     'mines':[
@@ -320,7 +320,7 @@ GOLD_COMPANIES = [
     'name':'Agnico Eagle (阿格尼科鹰)', 'code':'AEM.N', 'mkt':'US',
     'tag':'加拿大高品位 · 产量领先',
     'headline':{
-      'resource':'约2,000+ 吨','reserve':'—','output':'约3.4Moz(2025)','cost':'AISC 约1,300美元/盎司','growth':'2025全年产量领先Barrick',
+      'resource':'2,000+ 吨(47.1Moz)','reserve':'1,723 吨(55.4Moz,2025末)','output':'约3.4Moz(2025)','cost':'AISC 约1,300美元/盎司','growth':'2025全年产量领先Barrick',
     },
     'summary':'加拿大高品位金矿商，2025年全年黄金产量领先Barrick，2026Q3应付黄金产量约81.4万盎司。资产集中在加拿大Québec、安大略及芬兰、墨西哥等高司法辖区，矿石品位较高、AISC具竞争力。',
     'mines':[

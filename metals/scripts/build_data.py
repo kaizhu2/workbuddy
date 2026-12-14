@@ -127,11 +127,17 @@ def vol_stats(sym, windows=(20, 60, 120)):
         ssum = sum((_math.log(h / l)) ** 2 for h, l in zip(highs, lows) if l > 0)
         park = _math.sqrt(ssum / (4 * _math.log(2) * len(highs)) * 252) * 100
         out['parkinson20'] = round(park, 1)
-    # 近20日涨跌幅
-    if len(closes) > 20:
-        out['ret20'] = round((closes[-1]/closes[-21]-1)*100, 1)
-    if len(closes) > 60:
-        out['ret60'] = round((closes[-1]/closes[-61]-1)*100, 1)
+    # 近20/60日涨跌幅 + 该窗口收益的历史分位与区间
+    for w, key in [(20, 'ret20'), (60, 'ret60')]:
+        if len(closes) > w:
+            out[key] = round((closes[-1] / closes[-1 - w] - 1) * 100, 1)
+            ser = [round((closes[i] / closes[i - w] - 1) * 100, 2) for i in range(w, len(closes)) if closes[i - w]]
+            if ser:
+                cur = ser[-1]
+                out[key + '_stat'] = {
+                    'pct': round(sum(1 for x in ser if x <= cur) / len(ser) * 100, 1),
+                    'min': round(min(ser), 1), 'max': round(max(ser), 1),
+                    'median': round(sorted(ser)[len(ser) // 2], 1)}
     return out
 
 def overview_vol_table():
@@ -171,10 +177,16 @@ def volatility_table(mid, name, vs):
                      'lvl':lvl})
     if vs.get('parkinson20'):
         rows.append({'k':'Parkinson高低波(20日)','v':'%.1f%%'%vs['parkinson20'],'pct':'日内高低价估计','range':'效率高于收盘价估计','lvl':'辅助'})
-    if vs.get('ret20') is not None:
-        rows.append({'k':'近20日收益','v':'%+.1f%%'%vs['ret20'],'pct':'—','range':'—','lvl':'价格'})
-    if vs.get('ret60') is not None:
-        rows.append({'k':'近60日收益','v':'%+.1f%%'%vs['ret60'],'pct':'—','range':'—','lvl':'价格'})
+    for w, key, label in [(20, 'ret20', '近20日收益'), (60, 'ret60', '近60日收益')]:
+        if vs.get(key) is None:
+            continue
+        st = vs.get(key + '_stat') or {}
+        pct = st.get('pct')
+        lvl = '低位' if (pct is not None and pct < 30) else ('高位' if (pct is not None and pct > 70) else '中位')
+        rows.append({'k': label, 'v': '%+.1f%%' % vs[key],
+                     'pct': '%s%% 分位' % pct if pct is not None else '—',
+                     'range': '%+.1f–%+.1f%% (中位%+.1f)' % (st['min'], st['max'], st['median']) if st.get('min') is not None else '—',
+                     'lvl': lvl})
     return {'type':'table','title':name+' · 已实现波动率(RV)与位置','subtitle':'基于主力连续日线本地计算｜数据截至 %s｜共%d根日K'%(vs.get('last','—'),vs.get('bars',0)),
             'columns':[{'key':'k','label':'指标','align':'left'},{'key':'v','label':'数值'},
                        {'key':'pct','label':'历史分位/口径'},{'key':'range','label':'区间(最小–最大/中位)','align':'left'},{'key':'lvl','label':'位置'}],
@@ -423,7 +435,7 @@ def quote_table(rows, title, subtitle=''):
         mcap = d.get('floatcap')
         out.append({'co': name, 'mkt': mkt, 'code': code,
                     'px': d.get('px'), 'chg': d.get('chg'),
-                    'pe': ntm_pe(tx), 'pb': d.get('mcap') if mkt == 'A' else None,
+                    'pe': ntm_pe(tx), 'pb': d.get('pb') if d.get('pb') is not None else (d.get('mcap') if mkt == 'A' else None),
                     'mcap': num(mcap, 0) if mcap else None})
     return {'type': 'table', 'title': title, 'subtitle': subtitle,
             'columns': [
@@ -937,7 +949,7 @@ for name, mkt, code, tx in sum([POOLS[k] for k in POOLS], []):
     if not d: continue
     all_rows.append({'co':name,'metal':next(k for k,v in POOLS.items() if (name,mkt,code,tx) in v),
                      'mkt':mkt,'code':code,'px':d.get('px'),'chg':d.get('chg'),
-                     'pe':ntm_pe(tx),'pb':d.get('mcap') if mkt=='A' else None,
+                     'pe':ntm_pe(tx),'pb':d.get('pb') if d.get('pb') is not None else (d.get('mcap') if mkt=='A' else None),
                      'mcap':num(d.get('floatcap'),0) if d.get('floatcap') else None})
 all_rows.sort(key=lambda r: (r['mkt'], -(r['mcap'] or 0)))
 eq_blocks.append({'type':'table','title':'全样本核心公司行情与估值',
@@ -950,10 +962,10 @@ eq_blocks.append({'type':'table','title':'全样本核心公司行情与估值',
         {'key':'px','label':'现价','digits':2},
         {'key':'chg','label':'涨跌','type':'pct','digits':2},
         {'key':'pe','label':'PE(NTM)','digits':1,'unit':'×'},
-        {'key':'pb','label':'PB(A股)','digits':2,'unit':'×'},
+        {'key':'pb','label':'PB(MRQ)','digits':2,'unit':'×'},
         {'key':'mcap','label':'市值(本币)','digits':0,'unit':'亿'},
     ],'rows':all_rows,
-    'note':'PE(NTM) 为分析师一致预期未来12个月预测市盈率（A股同花顺F10 2027E / 美股 stockanalysis Forward PE / 港股 A+H 换算），无可靠预期则留空。市值单位：A股=人民币亿元、港股=港元亿元、美股=美元亿美元，不跨币种加总。港股/美股 PB 口径不同，此处仅列 A 股 PB。周期股 NTM PE 需结合盈利位置：资源股顶部低 PE、底部高 PE 属常态，应改用 EV/储量、正常化 PE 或 PB-ROE。'})
+    'note':'PE(NTM) 为分析师一致预期未来12个月预测市盈率（A股同花顺F10 2027E / 美股 stockanalysis Forward PE / 港股 A+H 换算），无可靠预期则留空。市值单位：A股=人民币亿元、港股=港元亿元、美股=美元亿美元，不跨币种加总。PB 为最新报告期市净率(MRQ)，各市场统一口径。周期股 NTM PE 需结合盈利位置：资源股顶部低 PE、底部高 PE 属常态，应改用 EV/储量、正常化 PE 或 PB-ROE。'})
 # AH 折价表 (基于 NTM PE 动态计算)
 AH_PAIRS = [
     ('天齐锂业','002466.SZ','sz002466','09696.HK','hk09696'),

@@ -373,7 +373,7 @@
       + (s.price != null ? '<span class="pill">价 ' + esc(s.price) + '</span>' : '') + '</div>'
       + '<div class="se-quick">';
     [['总市值', s.mcap != null ? fx(s.mcap, 0) + '亿' + (s.ccy || '元') : '—'],
-     ['PE(NTM)', s.pe_ntm != null ? fx(s.pe_ntm, 1) + '×' : '—'],
+     ['PE(NTM)', s.pe_ntm != null ? fx(s.pe_ntm, 1) + '×' + (s.pe_ntm_flag === 'TTM' ? '<sup class="se-ttm">T</sup>' : '') : '—'],
      ['PE历史分位', sePctBadge(s.pe_pct)],
      ['PB', s.pb != null ? fx(s.pb, 2) + '×' : '—'],
      ['PB历史分位', sePctBadge(s.pb_pct)],
@@ -381,7 +381,14 @@
     ].forEach(function (kv) {
       h += '<div class="se-q"><span>' + kv[0] + '</span><b' + (kv[2] ? ' class="' + kv[2] + '"' : '') + '>' + kv[1] + '</b></div>';
     });
-    h += '</div></div>';
+    h += '</div>';
+    if (s.pe_ntm_flag === 'TTM') {
+      h += '<div class="se-ttm-note"><sup class="se-ttm">T</sup> 该标的暂无分析师一致预期覆盖，PE 以 TTM 口径替代（非 NTM 预测）。</div>';
+    }
+    if (!s.px_series || !s.px_series.length) {
+      h += '<div class="se-ttm-note">该标的为美股 OTC 报价，缺少连续历史行情，故 PE/PB 历史分位与区间涨跌不可用；估值与财务指标仍为最新值。</div>';
+    }
+    h += '</div>';
 
     // 股价 + 成交额图
     if (s.px_series && s.px_series.length) {
