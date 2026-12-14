@@ -45,6 +45,7 @@ SPECS = {
     "rutongfenxi":    ("rutongfenxi/data.js",               None),
     "events":         ("events/data.js",                    "events-update.yml"),
     "auto":           ("auto/data/auto_data.js",            "auto-data-update.yml"),
+    "semiconductor":  ("semiconductor/data/sector_data.js",  "semiconductor-daily.yml"),
 }
 
 
