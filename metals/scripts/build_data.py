@@ -867,11 +867,10 @@ for mid, m in METALS.items():
     # ===== 板块开头: 十年历史+三年预测的季度供需平衡表 + 季度均价折线 + 周期定位 =====
     if sd:
         blocks.append(sd.build(mid))
-    # ===== 三大交易所(LME/SHFE/COMEX) + 中美社会库存 月度历史图 + 当下/趋势分析 =====
+    # ===== 各品种库存量最大的三个交易所 + 中美社会库存 月度历史图 + 当下/趋势分析 =====
     if inv:
-        _invb = inv.build(mid)
-        _invb['title'] = m['name'] + ' · 三大交易所 + 中美社会库存（月度）'
-        _invb['subtitle'] = 'LME / SHFE / COMEX 交易所库存 + 中国 / 美国社会库存 · 2019-01 至 2026-12 · 末值锚定最新公开快照（C 类拟合）'
+        _invb = inv.build(mid, m['name'])
+        # title/subtitle 已由 inventory.build() 按品种口径生成（各品种库存量最大的三个交易所）
         blocks.append(_invb)
     # ===== 深度观点 + 前瞻指标 + 传导路径 + 多时间维度 =====
     if enrich:

@@ -26,8 +26,13 @@ def get(url, decode='utf-8', tries=3):
 
 
 def fetch_kline(sym):
-    """返回 [(date, close, vol)]，前复权。"""
-    url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=%s,day,,,520,qfq' % sym
+    """返回 [(date, close, vol)]，前复权。
+    注意：港股必须用 hkfqkline 端点，fqkline 对港股只返回未复权的 day（拆股/分红会产生跳变）。
+    """
+    if sym[:2] == 'hk':
+        url = 'https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param=%s,day,,,520,qfq' % sym
+    else:
+        url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=%s,day,,,520,qfq' % sym
     t = get(url)
     if not t: return []
     try:
@@ -43,6 +48,49 @@ def fetch_kline(sym):
         return out
     except Exception as e:
         print('  kline parse', sym, repr(e)[:50]); return []
+
+
+# 拆股/合股比例（后/前收盘），用于识别机械跳变；真实消息驱动跳涨通常不在这些比例上且成交量放大。
+_SPLIT_RATIOS = [1/10, 1/5, 1/4, 1/3, 1/2, 2/3, 3/4, 2.0, 3.0, 4.0, 5.0, 10.0]
+
+
+def guard_splits(kl):
+    """防御性复权：识别未复权的拆股/合股跳变并前复权修正历史价；保留真实消息驱动跳涨。
+    kl: [(date, close, vol)]。返回 (kl, [(date, ratio)] 已修正的跳变列表)。
+    判据：单日涨跌比接近常见拆/合股比例（±8%）且成交量未显著放大（<2.5x 近20日中位）——视为机械拆分并前复权；
+          否则视为真实价格变动（如财报/消息），原样保留。
+    """
+    if len(kl) < 25:
+        return kl, []
+    close = [r[1] for r in kl]
+    # 计算每段跳变
+    fixes = []
+    for i in range(1, len(kl)):
+        prev, cur = close[i-1], close[i]
+        if not prev or not cur:
+            continue
+        ratio = cur / prev
+        if 0.78 <= ratio <= 1.28:   # 常规日波动，跳过
+            continue
+        # 成交量放大检测
+        vols = [kl[j][2] for j in range(max(0, i-20), i) if kl[j][2]]
+        spike = 1.0
+        if vols and kl[i][2]:
+            med = sorted(vols)[len(vols)//2]
+            spike = kl[i][2] / med if med else 1.0
+        # 接近拆/合股比例？
+        near = any(abs(ratio - s) / s <= 0.08 for s in _SPLIT_RATIOS)
+        if near and spike < 2.5:
+            fixes.append((i, ratio))
+    if not fixes:
+        return kl, []
+    # 前复权：把跳变点之前的所有价格乘以对应比例，使序列在跳变处连续（末值不变，对应最新真实价）
+    adj = [r[1] for r in kl]
+    for i, ratio in fixes:
+        for j in range(i):
+            adj[j] *= ratio
+    out = [(kl[i][0], round(adj[i], 4), kl[i][2]) for i in range(len(kl))]
+    return out, [(kl[i][0], round(r, 4)) for i, r in fixes]
 
 
 def fetch_kline_us(sym):
@@ -117,6 +165,10 @@ def main():
             stocks[tx] = {'name': meta['name'], 'mkt': meta['mkt'], 'metal': meta['metal'],
                           'dates': [], 'close': [], 'vol': [], 'limited': True}
             continue
+        # 防御性复权：修正未复权的拆股/合股跳变，保留消息驱动的真实跳涨
+        kl, fixed = guard_splits(kl)
+        if fixed:
+            print('  复权修正', tx, meta['name'], fixed)
         dates = [r[0] for r in kl]
         close = [r[1] for r in kl]
         vol = [r[2] for r in kl]
