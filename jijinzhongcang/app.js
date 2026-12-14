@@ -313,12 +313,12 @@
   var topAddOpen = {}, topTrimOpen = {};
   function renderTop30(id, rows, openMap) {
     var el = $(id); if (!el) return;
-    var h = '<thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>持仓市值(亿元)</th><th>变动(亿元)</th><th>基金数</th></tr></thead><tbody>';
+    var h = '<thead><tr><th>#</th><th>股票</th><th>代码</th><th>行业</th><th>持仓市值(亿元)</th><th>交易变动(亿元)</th><th>基金数</th></tr></thead><tbody>';
     rows.forEach(function (r, i) {
       h += '<tr><td class="num">' + (i + 1) + '</td>' +
         '<td class="nm" style="text-align:left"><span class="foldbtn" data-top="' + (openMap === topAddOpen ? 'add_' : 'trim_') + r.code + '">' + (openMap[r.code] ? '▾ ' : '▸ ') + '</span><b>' + esc(r.name) + '</b>' + (r.hk ? ' <span class="mkt HK">港股</span>' : '') + '</td>' +
         '<td class="tk">' + r.code + '</td><td>' + esc(r.gics) + '</td>' +
-        '<td>' + fmt(yi(r.v), 2) + '</td><td class="' + cls(r.dv) + '">' + sgn(yi(r.dv), 2) + '</td><td>' + r.n + '</td></tr>';
+        '<td>' + fmt(yi(r.v), 2) + '</td><td class="' + cls(r.tradeDv) + '">' + sgn(yi(r.tradeDv), 2) + '</td><td>' + r.n + '</td></tr>';
       if (openMap[r.code]) {
         h += '<tr class="frow"><td colspan="7" style="padding:10px 14px;background:#fbfcfd">' +
           '<p class="ptitle" style="margin:2px 0 8px">各基金对 <b>' + esc(r.name) + '</b> 的操作 · ' + L + '（按Δ万股绝对值排序，默认前 20 只）</p>' +
@@ -336,8 +336,13 @@
   function renderTopTables() {
     if (!$('addTable')) return;
     var sr = stockRows(L);
-    var adds = sr.filter(function (r) { return r.dv > 0; }).sort(function (a, b) { return b.dv - a.dv; }).slice(0, 30);
-    var trims = sr.filter(function (r) { return r.dv < 0; }).sort(function (a, b) { return a.dv - b.dv; }).slice(0, 30);
+    // 交易性市值变动 = Δ股数(万股) × 季末股价(元) → 万元；缺价时用 v/s 反推隐含季末价
+    sr.forEach(function (r) {
+      var px = r.price || (r.s ? r.v / r.s : 0);
+      r.tradeDv = r.ds * px;
+    });
+    var adds = sr.filter(function (r) { return r.tradeDv > 0; }).sort(function (a, b) { return b.tradeDv - a.tradeDv; }).slice(0, 30);
+    var trims = sr.filter(function (r) { return r.tradeDv < 0; }).sort(function (a, b) { return a.tradeDv - b.tradeDv; }).slice(0, 30);
     renderTop30('addTable', adds, topAddOpen);
     renderTop30('trimTable', trims, topTrimOpen);
   }
