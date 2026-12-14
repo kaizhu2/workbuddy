@@ -17,6 +17,7 @@ function cls(x){return x>0?'up':(x<0?'down':'flat');}
 function color(x){return x>0?UP:(x<0?DOWN:INK3);}
 function qidx(q){return Q.indexOf(q);}
 function tickObj(t){return TICK[t]||{name:t,sector:'其他',cn:0};}
+function isETF(t){return !!tickObj(t).etf;}
 function isCN(t){var o=tickObj(t);return !!(o.cn||o.cnType);}
 function cnTag(t){var o=tickObj(t);
   if(o.cnType==='A')return '<span class="tag2 warn">A股</span>';
@@ -331,13 +332,14 @@ function renderOverview(){
       });
     });
   }
-  fillTable('addTable',STOCKS.slice().sort(function(a,b){return b.chgSV-a.chgSV;}).slice(0,30));
-  fillTable('trimTable',STOCKS.slice().sort(function(a,b){return a.chgSV-b.chgSV;}).slice(0,30));
+  var exETF=STOCKS.filter(function(a){return !isETF(a.t);});
+  fillTable('addTable',exETF.slice().sort(function(a,b){return b.chgSV-a.chgSV;}).slice(0,30));
+  fillTable('trimTable',exETF.slice().sort(function(a,b){return a.chgSV-b.chgSV;}).slice(0,30));
   // narrative
   var adds=SECTORS.filter(function(o){return o.chg>0;}).sort(function(a,b){return b.chg-a.chg;});
   var trims=SECTORS.filter(function(o){return o.chg<0;}).sort(function(a,b){return a.chg-b.chg;});
-  var topAdd=STOCKS.slice().sort(function(a,b){return b.chgSV-a.chgSV;}).slice(0,5);
-  var topTrim=STOCKS.slice().sort(function(a,b){return a.chgSV-b.chgSV;}).slice(0,5);
+  var topAdd=exETF.slice().sort(function(a,b){return b.chgSV-a.chgSV;}).slice(0,5);
+  var topTrim=exETF.slice().sort(function(a,b){return a.chgSV-b.chgSV;}).slice(0,5);
   var txt='<p>本季度（<b>'+LQ+'</b>）全部 '+FUNDS.length+' 家基金合计持仓 <b>'+fmt(D.meta.totalValue/100000000,0)+' 亿美元</b>，'+
     '上季度为 '+fmt(D.meta.prevTotalValue/100000000,0)+' 亿美元，整体'+(D.meta.totalValue>=D.meta.prevTotalValue?'<b class="up">增加</b>':'<b class="down">减少</b>')+' '+
     fmt(Math.abs(D.meta.totalValue-D.meta.prevTotalValue)/100000000,0)+' 亿美元。</p>';
@@ -443,7 +445,7 @@ function skillDetail(id,an){
         '<td class="'+cls(x.ds)+'">'+fmt(x.ds/10000,1)+'</td></tr>';}).join('')+'</tbody></table></div>';
 }
 function renderAnalytics(){
-  var A=D.analytics||{},f20=A.funds20||[],b20=A.buys20||[];
+  var A=D.analytics||{},f20=A.funds20||[],b20=A.buys20||[],s20=A.sells20||[];
   var ftb=document.querySelector('#skillTable tbody');
   if(ftb){
     var A_BY_ID={};(A.funds20||[]).forEach(function(x){A_BY_ID[x.id]=x;});
@@ -464,20 +466,22 @@ function renderAnalytics(){
       });
     });
   }
-  var btb=document.querySelector('#buyRatioTable tbody');
-  if(btb){
-    btb.innerHTML=b20.map(function(x){
+  function fillRatio(tbody,rows){
+    if(!tbody)return;
+    tbody.innerHTML=rows.filter(function(x){return !isETF(x.t);}).map(function(x){
       var o=tickObj(x.t);
       var shAdd=x.addShares;
       if(shAdd==null){var px=(D.priceQ&&D.priceQ[x.t])||[];var p1=px[px.length-1];shAdd=(p1>0&&x.buy!=null)?x.buy/p1:null;}
       return '<tr><td class="num">'+x.rank+'</td>'+
         '<td class="nm" title="'+esc(o.name||x.t)+'">'+esc(o.name||x.t)+cnTag(x.t)+'</td>'+
-        '<td class="tk">'+esc(x.t)+'</td><td>'+fmt(shAdd==null?null:shAdd/10000,1)+'</td>'+
+        '<td class="tk">'+esc(x.t)+'</td><td>'+fmt(shAdd==null?null:Math.abs(shAdd)/10000,1)+'</td>'+
         '<td>'+fmt(x.ratio,2)+'%</td>'+
         '<td class="'+cls(x.perfQ)+'">'+signed(x.perfQ,1)+'%</td>'+
         '<td class="'+cls(x.perfSince)+'">'+signed(x.perfSince,1)+'%</td></tr>';
     }).join('')||'<tr><td colspan="7" class="empty">暂无数据</td></tr>';
   }
+  fillRatio(document.querySelector('#buyRatioTable tbody'),b20);
+  fillRatio(document.querySelector('#sellRatioTable tbody'),s20);
   var asof=document.getElementById('skillAsOf');
   if(asof)asof.textContent=A.priceDate?('行情截至 '+A.priceDate):'';
   document.querySelectorAll('.q-latest').forEach(function(el){el.textContent=A.lastQ||LQ;});

@@ -134,7 +134,9 @@ funds.sort(key=lambda x:-x['ret'])
 funds20=funds[:20]
 for i,x in enumerate(funds20,1):x['rank']=i
 
-# ---------- 2) high-ratio accumulation stocks ----------
+# ---------- 2) high-ratio accumulation / reduction stocks (ETFs excluded) ----------
+ETF={t for t,o in sdata.get('tickers',{}).items() if o.get('etf')}
+print('etf tickers excluded',len(ETF))
 dshsum={};nfunds={}
 for cik,f in raw.items():
     quarters=f.get('quarters',{})
@@ -143,35 +145,49 @@ for cik,f in raw.items():
     if not cr:continue
     cs,ps=agg2(cr),agg2(pr or [])
     for t,(val,sh) in cs.items():
-        if t not in VALID:continue
+        if t not in VALID or t in ETF:continue
         dsh=sh-ps.get(t,[0,0])[1]
-        if dsh<=0:continue
+        if not dsh:continue
+        # 两季价格一致性：13F 申报隐含价(v/s)若与季末收盘价偏离过大，说明该季股数映射异常，剔除
+        ok=True
+        for i,vv,ss in ((LAST,val,sh),(LAST-1,ps.get(t,[0,0])[0],ps.get(t,[0,0])[1])):
+            pq=p(i,t)
+            if not pq or ss<=0:continue
+            imp=(vv or 0)/ss
+            if imp>0 and not (0.85<=imp/pq<=1.15):ok=False;break
+        if not ok:continue
         px=p(LAST,t)
         if not px:continue
         dshsum[t]=dshsum.get(t,0)+dsh
         nfunds[t]=nfunds.get(t,0)+1
 
-buys=[]
-for t,dsh in dshsum.items():
-    pv=PRICE.get(t,{})
-    px0,px1,cur,mcap=p(LAST-1,t),p(LAST,t),pv.get('px'),pv.get('mcap')
-    if not px0 or not px1 or not cur or not mcap:continue
-    shares_out=mcap/cur                     # 当前总股本（股）
-    if shares_out<=0:continue
-    buys.append({'t':t,'addShares':dsh,'buy':dsh*px1,'mcap':shares_out*px1,
-                 'ratio':dsh/shares_out*100,
-                 'perfQ':(px1/px0-1)*100,'perfSince':(cur/px1-1)*100,
-                 'n':nfunds.get(t,0)})
-buys.sort(key=lambda x:-x['ratio'])
-buys20=buys[:20]
-for i,x in enumerate(buys20,1):x['rank']=i
+def ratio_rows(sign):
+    rows=[]
+    for t,dsh in dshsum.items():
+        if sign*dsh<=0:continue
+        pv=PRICE.get(t,{})
+        px0,px1,cur,mcap=p(LAST-1,t),p(LAST,t),pv.get('px'),pv.get('mcap')
+        if not px0 or not px1 or not cur or not mcap:continue
+        shares_out=mcap/cur                     # 当前总股本（股）
+        if shares_out<=0:continue
+        rows.append({'t':t,'addShares':dsh,'buy':dsh*px1,'mcap':shares_out*px1,
+                     'ratio':sign*dsh/shares_out*100,   # 正数：占比幅度
+                     'perfQ':(px1/px0-1)*100,'perfSince':(cur/px1-1)*100,
+                     'n':nfunds.get(t,0)})
+    rows.sort(key=lambda x:-x['ratio'])
+    rows=rows[:20]
+    for i,x in enumerate(rows,1):x['rank']=i
+    return rows
+buys20=ratio_rows(1)
+sells20=ratio_rows(-1)
 
 pdates=[v['pxDate'] for v in PRICE.values() if v.get('pxDate')]
 out={'generated_at':meta['generated_at'],'priceDate':max(pdates) if pdates else '',
-     'lastQ':QLAB[LAST],'funds20':funds20,'buys20':buys20,
+     'lastQ':QLAB[LAST],'funds20':funds20,'buys20':buys20,'sells20':sells20,
      'halfLife':HALF_LIFE,'holdW':HOLD_W,'tradeW':TRADE_W,
      'nEligible':len(funds)}
 json.dump(out,open(OUT,'w'),ensure_ascii=False,indent=1)
-print('eligible funds',len(funds),'funds20',len(funds20),'buys20',len(buys20),'priceDate',out['priceDate'])
+print('eligible funds',len(funds),'funds20',len(funds20),'buys20',len(buys20),'sells20',len(sells20),'priceDate',out['priceDate'])
 print('top funds',[(x['name'],round(x['ret']*100,2),round(x['holdRet']*100,1),round(x['tradeRet']*100,1)) for x in funds20[:8]])
 print('top buys',[(x['t'],round(x['addShares']/10000,1),round(x['ratio'],3),round(x['perfQ'],1)) for x in buys20[:8]])
+print('top sells',[(x['t'],round(x['addShares']/10000,1),round(x['ratio'],3),round(x['perfQ'],1)) for x in sells20[:8]])

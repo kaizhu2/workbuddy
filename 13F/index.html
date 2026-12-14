@@ -124,23 +124,34 @@
     <div class="grid2" style="margin-top:16px">
       <div class="panel pad">
         <p class="ptitle">加仓最多个股 TOP 30</p>
-        <p class="psub">按全部基金合计<b>持股数变动 × 季末股价</b>折算的市值增加额排序（剔除价格涨跌影响）；<b>点击个股</b>展开持股数变动最大的前 20 只基金</p>
+        <p class="psub">按全部基金合计<b>持股数变动 × 季末股价</b>折算的市值增加额排序（剔除价格涨跌影响，<b>已剔除 ETF</b>）；<b>点击个股</b>展开持股数变动最大的前 20 只基金</p>
         <div class="tw"><table class="tbl topstock" id="addTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>持仓市值(亿$)</th><th>股数变动市值(亿$)</th><th>基金</th></tr></thead><tbody></tbody></table></div>
       </div>
       <div class="panel pad">
         <p class="ptitle">减仓最多个股 TOP 30</p>
-        <p class="psub">按全部基金合计<b>持股数变动 × 季末股价</b>折算的市值减少额排序（剔除价格涨跌影响）；<b>点击个股</b>展开持股数变动最大的前 20 只基金</p>
+        <p class="psub">按全部基金合计<b>持股数变动 × 季末股价</b>折算的市值减少额排序（剔除价格涨跌影响，<b>已剔除 ETF</b>）；<b>点击个股</b>展开持股数变动最大的前 20 只基金</p>
         <div class="tw"><table class="tbl topstock" id="trimTable"><thead><tr><th>#</th><th>股票</th><th>代码</th><th>持仓市值(亿$)</th><th>股数变动市值(亿$)</th><th>基金</th></tr></thead><tbody></tbody></table></div>
       </div>
     </div>
 
-    <div class="panel pad" style="margin-top:16px" id="buyRatioPanel">
-      <p class="ptitle">加仓股数占总股本比例 TOP 20</p>
-      <p class="psub">按最近一季（<span class="q-latest"></span>）全部基金净增持股数 ÷ 该股总股本排序；同时列出该股上季度与季末至今的真实涨跌</p>
-      <div class="tw"><table class="tbl an-table" id="buyRatioTable"><thead><tr>
-        <th>#</th><th>股票</th><th>代码</th><th>加仓股数(万股)</th><th>占总股本比</th><th>上季度涨跌</th><th>季末至今</th>
-      </tr></thead><tbody></tbody></table></div>
-      <p class="mut-note">总股本由 Nasdaq 当前市值 ÷ 最新行情价折算；占比 = 最近一季全部基金净增持股数 ÷ 总股本 × 100%。"上季度"为最近一季季初至季末，"季末至今"为最近一季季末至最新行情日。</p>
+    <div class="grid2" style="margin-top:16px" id="buyRatioPanel">
+      <div class="panel pad">
+        <p class="ptitle">加仓股数占总股本比例 TOP 20</p>
+        <p class="psub">按最近一季（<span class="q-latest"></span>）全部基金净增持股数 ÷ 该股总股本排序（<b>已剔除 ETF</b>）；同时列出该股上季度与季末至今的真实涨跌</p>
+        <div class="tw"><table class="tbl an-table" id="buyRatioTable"><thead><tr>
+          <th>#</th><th>股票</th><th>代码</th><th>加仓股数(万股)</th><th>占总股本比</th><th>上季度涨跌</th><th>季末至今</th>
+        </tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">减仓股数占总股本比例 TOP 20</p>
+        <p class="psub">按最近一季（<span class="q-latest"></span>）全部基金净减持股数 ÷ 该股总股本排序（<b>已剔除 ETF</b>）；同时列出该股上季度与季末至今的真实涨跌</p>
+        <div class="tw"><table class="tbl an-table" id="sellRatioTable"><thead><tr>
+          <th>#</th><th>股票</th><th>代码</th><th>减仓股数(万股)</th><th>占总股本比</th><th>上季度涨跌</th><th>季末至今</th>
+        </tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <p class="mut-note" style="margin:0">占股本比口径：总股本由 Nasdaq 当前市值 ÷ 最新行情价折算；占比 = 最近一季全部基金净增/净减持股数 ÷ 总股本 × 100%，加/减仓榜均已剔除 ETF。"上季度"为最近一季季初至季末，"季末至今"为最近一季季末至最新行情日。</p>
     </div>
   </section>
 
@@ -151,7 +162,7 @@
         <p><b>数据来源：</b>全部持仓数据来自 <a href="https://www.sec.gov/divisions/investment/13f.shtml" target="_blank">SEC EDGAR 13F-HR</a> 官方申报文件，覆盖最近 12 个报告季度。基金清单来自用户提供清单 + WhaleWisdom 头部基金（因站点无法直接抓取，采用 SEC 实际申报实体匹配）。</p>
         <p><b>口径：</b>同一基金同一 CUSIP 的多条投票权记录已合并；市值单位为美元，<code>亿$</code> = 1 亿美元。持仓比例 = 个股市值 ÷ 该基金持仓总市值。行业分类为 GICS 一级，由 Nasdaq / S&P Global 映射得到。</p>
         <p><b>中国相关标注：</b>识别 A股、港股及美股中概股（ADR / 中资背景）；13F 主要覆盖美股上市证券，A股与港股直接持仓较少，标注以 SEC 申报的发行人与 CUSIP 为准。</p>
-        <p><b>价格：</b>个股检索图中的股价为季度末收盘价（Nasdaq 历史行情），与 13F 报告期对齐；最新行情价与总市值取自 Nasdaq 实时快照。"调仓最准基金"与"加仓股数占总股本比例"的收益均为历史回测口径，含价格影响，不代表基金实际盈亏。<b>免责：</b>13F 有 45 天申报滞后、仅披露多头、不含现金与空头，不构成投资建议。</p>
+        <p><b>价格：</b>个股检索图中的股价为季度末收盘价（Nasdaq 历史行情），与 13F 报告期对齐；最新行情价与总市值取自 Nasdaq 实时快照。"调仓最准基金"与"加/减仓股数占总股本比例"的收益均为历史回测口径；个股加/减仓榜与占股本比榜均剔除 ETF，含价格影响，不代表基金实际盈亏。<b>免责：</b>13F 有 45 天申报滞后、仅披露多头、不含现金与空头，不构成投资建议。</p>
       </div>
       <div>
         <h4>关于</h4>

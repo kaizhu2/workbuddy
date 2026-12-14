@@ -162,11 +162,25 @@ for i,q in enumerate(QUARTS):
         if t not in stockQ:stockQ[t]=[[0,0] for _ in QUARTS]
         stockQ[t][i]=[round(v[0],0),round(v[1],0)]
 
+# ETF 标记：Nasdaq ETF screener 全量名录 + 强品牌关键词兜底（覆盖 SPY 等非 Nasdaq 挂牌 ETF）
+# 供前端个股榜与 analytics 的加/减仓占比榜统一剔除 ETF。
+ETFS=set()
+try:
+    ETFS=set(json.load(open(BASE+'/etf_tickers.json')).keys())
+except Exception as _e:
+    print('etf list skipped:',_e)
+ETF_KW=re.compile(r'\b(ETF|ETN|SPDR|ISHARES|VANGUARD|VNGRD|INVESCO|PROSHARES|DIREXION|VANECK|WISDOMTREE|POWERSHARES|INDEX ETF|INDEX FUND|EXCHANGE TRADED)\b',re.I)
+def is_etf(t,name,sector):
+    if t in ETFS:return 1
+    if sector=='其他' and ETF_KW.search(name or ''):return 1
+    return 0
+
 TICK={}
 for c,info in tickers.items():
     t=info['t']
     if t not in TICK:
-        TICK[t]={'name':info['name'],'sector':info['sector'],'country':info['country'],'cn':info['cn'],'cnType':info['cnType']}
+        TICK[t]={'name':info['name'],'sector':info['sector'],'country':info['country'],'cn':info['cn'],'cnType':info['cnType'],
+                 'etf':is_etf(t,info['name'],info['sector'])}
 
 PRICE_FILE=BASE+'/prices.json'
 prices={}
