@@ -25,7 +25,7 @@ from statistics import mean, stdev
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WB = os.path.dirname(ROOT)
-HK = os.path.join(WB, "lockup", "hkconnect", "data")
+HK = os.path.join(WB, "hkconnect", "data")
 CFG_PATH = os.path.join(ROOT, "live_config.js")
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 KLINE = "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param=hk{code},day,,,400,qfq"

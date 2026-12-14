@@ -38,7 +38,7 @@ SPECS = {
     "ccass":          ("CCASS/data.js",                     "ccass-daily-update.yml"),
     "announcement":   ("announcement/data/events.js",       "announcement-update.yml"),
     "lockup":         ("lockup/data/lockup-data.json",      "lockup-data-update.yml"),
-    "hkconnect":      ("lockup/hkconnect/data/meta.json",   "hkconnect-update.yml"),
+    "hkconnect":      ("hkconnect/data/meta.json",          "hkconnect-update.yml"),
     "jijinzhongcang": ("jijinzhongcang/data.js",            "update-jijin.yml"),
     "fraud":          ("fraud/model.json",                  None),
     "compare":        ("compare/fin-data.json",             None),

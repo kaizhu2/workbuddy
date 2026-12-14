@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """刷新 longshort 的淡仓/南向参考表（crowd / crowd_date / fund / fund_date）。
 
-数据源（复用 lockup/hkconnect 每日已抓取的基建，不重复造轮子）：
-  - lockup/hkconnect/data/short/si.json       SFC 周度淡仓（周五披露，7 天后才可得）
-  - lockup/hkconnect/data/series.json         港股通持股比例 + 持股股数（日频，T+1 披露）
-  - lockup/hkconnect/data/daily/YYYY-MM-DD.json  港股通持股明细（日频）
+数据源（复用 hkconnect 每日已抓取的基建，不重复造轮子）：
+  - hkconnect/data/short/si.json       SFC 周度淡仓（周五披露，7 天后才可得）
+  - hkconnect/data/series.json         港股通持股比例 + 持股股数（日频，T+1 披露）
+  - hkconnect/data/daily/YYYY-MM-DD.json  港股通持股明细（日频）
   - 腾讯 K 线 hkfqkline                        成交量 / 成交额（用于回补天数、净做空流量）
 
 时点对齐（关键，避免未来函数）：
@@ -25,7 +25,7 @@ import json, os, sys, time, datetime, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # .../longshort
 WB = os.path.dirname(ROOT)                                                   # .../workbuddy
-HK = os.path.join(WB, "lockup", "hkconnect", "data")
+HK = os.path.join(WB, "hkconnect", "data")
 CFG_PATH = os.path.join(ROOT, "live_config.js")
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 KLINE = "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param=hk{code},day,,,120,qfq"

@@ -115,7 +115,7 @@ Token 内置在 `live_update.js`（`BUILTIN_TOKEN`），因此**任何访客都�
 
 | 环节 | 机制 | 频率 |
 |---|---|---|
-| 数据底座 | 复用 `lockup/hkconnect` 每日抓取（南向持股日频 T+1、SFC 淡仓周报、东财逐日沽空） | 每日 |
+| 数据底座 | 复用 `hkconnect` 每日抓取（南向持股日频 T+1、SFC 淡仓周报、东财逐日沽空） | 每日 |
 | 刷新脚本 | `longshort/tools/refresh_crowd.py`：按 point-in-time 对齐（淡仓周五+7 日可得）从上述数据算出 278 只的 `[si, d2c, nsf, sichg, sb]`，腾讯 K 线补成交量/额 | 每次 CI / 按钮触发 |
 | 定时 CI | `longshort-update.yml`（北京 16:35 / 18:45 / 06:12），跑 refresh_crowd → build_live → 提交 | 每交易日 |
 | 页面「更新」按钮 | 浏览器提交行情 data.js/ledger.json 后，自动调用 GitHub API 触发 `longshort-update` workflow（淡仓/沽空有 CORS 限制只能服务端抓），几分钟后 Pages 自动部署 | 每次点击 |

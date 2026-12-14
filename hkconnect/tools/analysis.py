@@ -23,7 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from price_adjust import adjust_ohlc  # 合股/拆股复权修正
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../lockup/hkconnect
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../hkconnect
 DATA = os.path.join(ROOT, "data")
 
 FEATS = ["r0", "vlog", "r1", "r5", "r30", "r90", "p5", "p20", "p60"]

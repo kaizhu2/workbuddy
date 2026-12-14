@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from price_adjust import adjust_close  # 合股/拆股复权修正
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # .../lockup/hkconnect
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # .../hkconnect
 DATA = os.path.join(ROOT, "data")
 DAILY = os.path.join(DATA, "daily")
 HKEX = os.path.join(DATA, "hkex")

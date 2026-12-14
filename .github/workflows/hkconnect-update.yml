@@ -35,22 +35,22 @@ jobs:
         run: pip install --quiet "numpy<2"
 
       - name: Fetch data (港股通/港交所全量含ETF/沽空/淡仓/价格, 增量)
-        working-directory: lockup/hkconnect
+        working-directory: hkconnect
         run: python3 tools/fetch_data.py all
 
       - name: Build series/sector
-        working-directory: lockup/hkconnect
+        working-directory: hkconnect
         run: python3 tools/build_data.py
 
       - name: Analyze (策略/回测/台账增量)
-        working-directory: lockup/hkconnect
+        working-directory: hkconnect
         run: python3 tools/analysis.py
 
       - name: Commit and push
         run: |
           git config user.name "hkconnect-bot"
           git config user.email "hkconnect-bot@users.noreply.github.com"
-          git add lockup/hkconnect/data lockup/hkconnect/tools
+          git add hkconnect/data hkconnect/tools
           if git diff --cached --quiet; then
             echo "无增量，跳过提交"
           else
