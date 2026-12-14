@@ -259,7 +259,10 @@
       if (s.barWidth) o.barWidth = s.barWidth;
       if (s.stack) o.stack = s.stack;
       if (s.type === 'bar' && s.colorBySign) {
-        o.itemStyle = { color: function (p) { return p.value >= 0 ? '#c8322b' : '#1f8a5f'; } };
+        var a = s.signAlpha != null ? s.signAlpha : 1;
+        var pos = a >= 1 ? '#c8322b' : 'rgba(200,50,43,' + a + ')';
+        var neg = a >= 1 ? '#1f8a5f' : 'rgba(31,138,95,' + a + ')';
+        o.itemStyle = { color: function (p) { return (p.value != null && p.value >= 0) ? pos : neg; } };
       }
       return o;
     });
