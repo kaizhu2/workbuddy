@@ -14,6 +14,14 @@ import json, os, re, sys, datetime
 import requests
 from bs4 import BeautifulSoup
 
+# GitHub Actions runner 使用 UTC，而业务口径与源站均为北京时间(UTC+8)。
+# 统一用北京时间记日期/抓取时间，避免凌晨定时任务把日期记成前一天。
+CN_TZ = datetime.timezone(datetime.timedelta(hours=8))
+def cn_today():
+    return datetime.datetime.now(CN_TZ).date().isoformat()
+def cn_stamp():
+    return datetime.datetime.now(CN_TZ).strftime('%Y-%m-%d %H:%M')
+
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'}
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.normpath(os.path.join(HERE, '..', 'data', 'daily_prices.json'))
@@ -91,9 +99,9 @@ def fetch():
 def main():
     print('抓取现货价快照...')
     snap = fetch()
-    today = datetime.date.today().isoformat()
+    today = cn_today()
     hist = {'meta': {'sources': SOURCES, 'note': 'TrendForce/DRAMeXchange 同集团现货价；历史由脚本逐日累积，付费墙无法回补。',
-                     'lastFetch': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')},
+                     'lastFetch': cn_stamp()},
             'dates': [], 'series': {}}
     if os.path.exists(DATA):
         try:
@@ -115,7 +123,7 @@ def main():
             s['points'] = pts[-400:]
     if today not in hist['dates']:
         hist['dates'].append(today)
-    hist['meta']['lastFetch'] = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+    hist['meta']['lastFetch'] = cn_stamp()
     hist['meta']['updated'] = snap['updated']
     os.makedirs(os.path.dirname(DATA), exist_ok=True)
     json.dump(hist, open(DATA, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

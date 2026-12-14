@@ -9,8 +9,11 @@ name: semiconductor-daily
 #       北京 05:10 再补跑一次（美东收盘后），用于把美股盘中价覆盖为官方收盘价。
 on:
   schedule:
-    - cron: "36 19 * * *"    # UTC 19:36 = 北京 03:36（主任务）
+    - cron: "30 04 * * *"    # UTC 04:30 = 北京 12:30（主任务：TrendForce 现货价约 11:00 更新后当天抓取）
+    - cron: "36 19 * * *"    # UTC 19:36 = 北京 03:36（美股盘中行情补抓）
     - cron: "10 21 * * *"    # UTC 21:10 = 北京 05:10（美东收盘后，取官方收盘价补一次）
+  # GitHub Actions 定时调度在高峰期可能延迟/跳过；保留多次触发提高命中率。
+  # 页面会显示 data/daily_prices.json 的实际抓取时间(lastFetch)，过期可手动 workflow_dispatch 补跑。
   workflow_dispatch: {}
 
 permissions:
