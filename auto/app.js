@@ -2661,7 +2661,8 @@
 
   function redraw(gid){
     var c = EQINST[gid];
-    if(c){ try{ c.setOption(eqOption(gid), {notMerge:true}); }catch(e){} }
+    /* 销量图不是 EQGROUPS 成员，eqOption('sales') 会抛错被静默吞掉，需单独走 salesOption */
+    if(c){ try{ c.setOption(gid==='sales' ? salesOption() : eqOption(gid), {notMerge:true}); }catch(e){} }
     var note = document.getElementById('eqnote-'+gid);
     if(note) note.innerHTML = eqNote(gid);
   }
