@@ -128,6 +128,258 @@
     return h;
   }
 
+/* ==================== 互联网行业重构 · 新组件扩展 ====================
+ * 依赖：本文件内函数需在 app.js 的 renderView switch 与 initCharts 中注册。
+ * 组件：industryIntro / shareTrend / capweighted / yeartable / multiCompare
+ */
+
+  /* ---------- 通用 option 构造 ---------- */
+  function _cwOpt(cfg) {
+    // 市值加权走势 + 成交额双轴
+    var series = [];
+    (cfg.series || []).forEach(function (s) {
+      series.push({
+        name: s.name, type: s.type || 'line', data: s.data, yAxisIndex: s.axis || 0,
+        smooth: true, symbol: 'none', lineStyle: { width: s.type === 'bar' ? 0 : 2, opacity: s.opacity || 1 },
+        itemStyle: { color: s.color }, areaStyle: s.area ? { color: s.color, opacity: 0.06 } : null,
+        barMaxWidth: 8
+      });
+    });
+    return {
+      animationDuration: 500,
+      grid: { left: 8, right: 12, top: 34, bottom: 22, containLabel: true },
+      tooltip: {
+        trigger: 'axis', backgroundColor: 'rgba(255,255,255,.98)', borderColor: '#e3e6ea', borderWidth: 1,
+        textStyle: { color: '#101418', fontSize: 11.5 }, extraCssText: 'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',
+        axisPointer: { type: 'line', lineStyle: { color: '#c4ccd6', type: 'dashed' } }
+      },
+      legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10 }, data: series.map(function (s) { return s.name; }) },
+      xAxis: { type: 'category', boundaryGap: false, data: cfg.months || [], axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: '#6b7580', fontSize: 9.5, interval: Math.max(0, Math.floor((cfg.months || []).length / 8)), formatter: function (v) { return v.slice(2); } } },
+      yAxis: [
+        { type: 'value', scale: true, name: cfg.y1name || '指数', nameTextStyle: { color: '#9aa3ad', fontSize: 9 }, splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 9.5 } },
+        { type: 'value', name: cfg.y2name || '成交额', nameTextStyle: { color: '#9aa3ad', fontSize: 9 }, splitLine: { show: false }, axisLabel: { color: '#6b7580', fontSize: 9.5 } }
+      ],
+      series: series
+    };
+  }
+
+  /* ---------- 行业介绍 + 市场份额卡 ---------- */
+  function industryIntroHTML(b) {
+    var d = b.data || {};
+    var shares = (d.shares || {}).items || [];
+    var max = shares.length ? shares[0].rev : 1;
+    var rows = shares.map(function (s, i) {
+      var w = Math.round(s.rev / max * 100);
+      var detail = (s.detail || []).map(function (x) { return esc(x.name) + ' ' + x.val; }).join('、');
+      return '<div class="ii-row"><div class="ii-rk">' + (i + 1) + '</div>'
+        + '<div class="ii-nm"><b>' + esc(s.name) + '</b><span class="ii-mkt">' + esc(s.mkt || '') + '</span></div>'
+        + '<div class="ii-bar"><i style="width:' + w + '%"></i></div>'
+        + '<div class="ii-rev">' + fx(s.rev, 0) + '<small>亿</small></div>'
+        + '<div class="ii-sh">' + fx(s.share, 1) + '%</div>'
+        + '<div class="ii-det">' + detail + '</div></div>';
+    }).join('');
+    var kpis = (d.kpis || []).map(function (k) {
+      return '<div class="kpi"><div class="k-l">' + esc(k.label) + '</div><div class="k-v"><span class="num">' + esc(k.value) + '</span>' + (k.unit ? '<span class="u">' + esc(k.unit) + '</span>' : '') + '</div>' + (k.sub ? '<div class="k-s">' + esc(k.sub) + '</div>' : '') + '</div>';
+    }).join('');
+    return '<div class="card ii-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '行业格局与市场份额') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + (kpis ? '<div class="kpis">' + kpis + '</div>' : '')
+      + '<div class="ii-desc">' + (b.descHtml || '') + '</div>'
+      + '<div class="ii-hd"><span>排名 / 公司</span><span>业务收入</span><span>份额</span></div>'
+      + '<div class="ii-list">' + rows + '</div>'
+      + (d.shares && d.shares.note ? '<div class="tc-note">' + esc(d.shares.note) + '</div>' : '')
+      + '</div>';
+  }
+
+  /* ---------- 市值加权走势 + 成交额（标签切换成分股） ---------- */
+  function capweightedHTML(b) {
+    var tabs = b.tabs || [], first = tabs.length ? tabs[0].key : null;
+    var h = '<div class="card chartcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="yt-tabs">' + tabs.map(function (t, i) {
+        return '<button class="yt-tab' + (i === 0 ? ' on' : '') + '" type="button" data-k="' + esc(t.key) + '">' + esc(t.label) + '</button>';
+      }).join('') + '</div>'
+      + '<div class="ec" id="ec-' + esc(b.id) + '" style="height:' + (b.height || 380) + 'px"></div>'
+      + '<div class="tc-note cw-note">' + ((b.views || {})[first] || {}).note + '</div></div>';
+    chartRegs.push({ id: b.id, cfg: b, el: 'ec-' + b.id, _cw: true, _view: first });
+    return h;
+  }
+
+  /* ---------- 年度三选一表格（2026/2027/2028） ---------- */
+  function yeartableHTML(b) {
+    var years = b.years || [];
+    if (!years.length) return '';
+    var h = '<div class="card tablecard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="yt-tabs">' + years.map(function (y, i) {
+        return '<button class="yt-tab' + (i === 0 ? ' on' : '') + '" type="button" data-y="' + esc(y.key) + '">' + esc(y.label) + '</button>';
+      }).join('') + '</div>';
+    years.forEach(function (y, i) {
+      h += '<div class="yt-pane' + (i === 0 ? ' on' : '') + '" data-y="' + esc(y.key) + '"><div class="t-scroll"><table class="dtable">'
+        + theadHTML(y.columns, true) + tbodyHTML(y.columns, y.rows, y) + '</table></div>'
+        + (y.note ? '<div class="tc-note">' + y.note + '</div>' : '') + '</div>';
+    });
+    return h + '</div>';
+  }
+
+  /* ---------- 多公司勾选 × 指标标签 对比图 ---------- */
+  function multiCompareHTML(b) {
+    var tabs = b.tabs || [];
+    var def = (b.selected || []).slice();
+    var h = '<div class="card chartcard mc-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="mc-co">' + (b.companies || []).map(function (c) {
+        var on = def.indexOf(c.key) >= 0;
+        return '<label class="mc-chip' + (on ? ' on' : '') + '"><input type="checkbox" value="' + esc(c.key) + '"' + (on ? ' checked' : '') + '><span>' + esc(c.name) + '</span></label>';
+      }).join('') + '</div>'
+      + '<div class="yt-tabs mc-metric">' + tabs.map(function (t, i) {
+        return '<button class="yt-tab' + (i === 0 ? ' on' : '') + '" type="button" data-k="' + esc(t.key) + '">' + esc(t.label) + '</button>';
+      }).join('') + '</div>'
+      + '<div class="ec" id="ec-' + esc(b.id) + '" style="height:' + (b.height || 440) + 'px"></div>'
+      + '<div class="tc-note">' + (b.note || '') + '</div></div>';
+    chartRegs.push({ id: b.id, cfg: b, el: 'ec-' + b.id, _mc: true, _metric: tabs.length ? tabs[0].key : null, _selected: def });
+    return h;
+  }
+
+  /* ---------- 事件绑定：市值加权标签切换 ---------- */
+  function bindCapWeighted(card, reg, chart) {
+    var tabs = card.querySelectorAll('.yt-tab');
+    var note = card.querySelector('.cw-note');
+    Array.prototype.forEach.call(tabs, function (t) {
+      t.onclick = function () {
+        Array.prototype.forEach.call(tabs, function (x) { x.classList.toggle('on', x === t); });
+        var key = t.getAttribute('data-k'); reg._view = key;
+        var v = (reg.cfg.views || {})[key] || {};
+        chart.setOption(_cwOpt(v), true);
+        if (note) note.innerHTML = v.note || '';
+      };
+    });
+  }
+
+  /* ---------- 事件绑定：年度表格标签 ---------- */
+  function bindYeartable(card) {
+    var tabs = card.querySelectorAll('.yt-tab'), panes = card.querySelectorAll('.yt-pane');
+    Array.prototype.forEach.call(tabs, function (t) {
+      t.onclick = function () {
+        Array.prototype.forEach.call(tabs, function (x) { x.classList.toggle('on', x === t); });
+        var key = t.getAttribute('data-y');
+        Array.prototype.forEach.call(panes, function (p) { p.classList.toggle('on', p.getAttribute('data-y') === key); });
+      };
+    });
+  }
+
+  /* ---------- 事件绑定：多公司勾选 + 指标切换 ---------- */
+  function bindMultiCompare(card, reg, chart) {
+    var tabs = card.querySelectorAll('.mc-metric .yt-tab');
+    var boxes = card.querySelectorAll('.mc-co input[type=checkbox]');
+    function refresh() {
+      var sel = [];
+      Array.prototype.forEach.call(boxes, function (bx) { if (bx.checked) sel.push(bx.value); });
+      reg._selected = sel;
+      var series = [], months = reg.cfg.months || [];
+      var palette = ['#c8322b','#2b5f8a','#1f8a5f','#a9812f','#5b4a8a','#b5651d','#0f7b8a','#8a2b5f'];
+      sel.forEach(function (k, idx) {
+        var co = (reg.cfg.companies || []).find(function (c) { return c.key === k; });
+        var data = ((reg.cfg.data || {})[k] || {})[reg._metric];
+        if (!data) return;
+        series.push({ name: (co ? co.name : k), type: 'line', data: data, color: palette[idx % palette.length], symbol: 'none', smooth: true });
+      });
+      var opt = {
+        animationDuration: 400,
+        grid: { left: 8, right: 14, top: 30, bottom: 30, containLabel: true },
+        tooltip: { trigger: 'axis', backgroundColor: 'rgba(255,255,255,.98)', borderColor: '#e3e6ea', borderWidth: 1,
+          textStyle: { color: '#101418', fontSize: 11.5 }, extraCssText: 'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',
+          axisPointer: { type: 'line', lineStyle: { color: '#c4ccd6', type: 'dashed' } } },
+        legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 2, textStyle: { color: '#6b7580', fontSize: 10 }, data: series.map(function (s) { return s.name; }) },
+        xAxis: { type: 'category', boundaryGap: false, data: months, axisLine: { show: false }, axisTick: { show: false },
+          axisLabel: { color: '#6b7580', fontSize: 9, interval: Math.max(0, Math.floor(months.length / 10)) } },
+        yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 9.5 } },
+        series: series.map(function (s) {
+          return { name: s.name, type: 'line', data: s.data, symbol: 'none', smooth: true,
+            lineStyle: { width: 2, color: s.color }, itemStyle: { color: s.color }, connectNulls: false };
+        }),
+        markLine: {}
+      };
+      // 预测区阴影（2026Q4 起）
+      var splitIdx = months.indexOf(reg.cfg.estStart);
+      if (splitIdx > 0) {
+        opt.series[0] = opt.series[0] || {};
+        opt.xAxis.axisLabel = opt.xAxis.axisLabel || {};
+        opt.graphic = [{ type: 'text', right: 12, top: 22, style: { text: '阴影区=一致预期', fill: '#9aa3ad', fontSize: 9 } }];
+      }
+      chart.setOption(opt, true);
+    }
+    Array.prototype.forEach.call(tabs, function (t) {
+      t.onclick = function () {
+        Array.prototype.forEach.call(tabs, function (x) { x.classList.toggle('on', x === t); });
+        reg._metric = t.getAttribute('data-k'); refresh();
+      };
+    });
+    Array.prototype.forEach.call(boxes, function (bx) { bx.onchange = function () {
+      var parent = bx.closest('.mc-chip'); if (parent) parent.classList.toggle('on', bx.checked); refresh();
+    }; });
+    refresh();
+  }
+
+  /* ---------- 份额趋势：12季度业务收入柱状+同比线 + 份额变化表 ---------- */
+  function shareTrendHTML(b) {
+    chartRegs.push({ id: b.chartId, cfg: b.chart, el: 'ec-' + b.chartId });
+    var cols = b.table && b.table.columns || [];
+    var rows = b.table && b.table.rows || [];
+    var h = '<div class="card chartcard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="ec" id="ec-' + esc(b.chartId) + '" style="height:' + (b.height || 360) + 'px"></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    if (rows.length) {
+      h += '<div class="card tablecard"><div class="tc-h"><div><div class="tc-title">' + esc(b.table.title || '近期市场份额变化') + '</div>'
+        + (b.table.subtitle ? '<div class="tc-sub">' + esc(b.table.subtitle) + '</div>' : '') + '</div></div>'
+        + '<div class="t-scroll"><table class="dtable">' + theadHTML(cols, true) + tbodyHTML(cols, rows, b.table) + '</table></div>'
+        + (b.table.note ? '<div class="tc-note">' + b.table.note + '</div>' : '') + '</div>';
+    }
+    return h;
+  }
+
+  /* ---------- 总览观点：数据驱动的板块/子行业观点卡 ---------- */
+  function sectorViewHTML(b) {
+    var vs = b.views || [];
+    var cards = vs.map(function (v, i) {
+      var tone = v.tone || 'neutral';
+      var bullets = (v.points || []).map(function (p) {
+        return '<li><b>' + esc(p.k) + '</b>' + (p.v || '') + '</li>';
+      }).join('');
+      return '<div class="sv-card ' + esc(tone) + '"><div class="sv-hd"><span class="sv-name">' + esc(v.name) + '</span>'
+        + '<span class="sv-stance ' + esc(tone) + '">' + esc(v.stance || '') + '</span></div>'
+        + '<div class="sv-sum">' + (v.summary || '') + '</div>'
+        + '<ul class="sv-pts">' + bullets + '</ul>'
+        + (v.data ? '<div class="sv-data">' + esc(v.data) + '</div>' : '') + '</div>';
+    }).join('');
+    return '<div class="sv-wrap">' + cards + '</div>';
+  }
+
+
+  /* 表头/表体辅助（供 yeartable/shareTrend 复用) */
+  function theadHTML(cols, sortable) {
+    return '<thead><tr>' + (cols || []).map(function (c, i) {
+      return '<th class="' + (c.align === 'left' ? 'tl' : 'tr') + ((sortable !== false && c.key) ? ' sortable' : '') + '" data-key="' + esc(c.key || '') + '" data-i="' + i + '">' + esc(c.label) + (c.unit ? '<span class="th-u">' + esc(c.unit) + '</span>' : '') + '</th>';
+    }).join('') + '</tr></thead>';
+  }
+  function tbodyHTML(cols, rows, cfg) {
+    var h = '<tbody>';
+    (rows || []).forEach(function (r) {
+      h += '<tr>' + (cols || []).map(function (c) {
+        var v = r[c.key], cell = '';
+        if (v == null) cell = '—';
+        else if (typeof v === 'number') cell = fx(v, c.digits == null ? 1 : c.digits) + (c.unit ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
+        else cell = esc(v);
+        if (c.type === 'pct' && v != null) cell = '<span class="' + cls(v) + '">' + pct(v, c.digits) + '</span>';
+        return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + '"' + (typeof v === 'number' ? ' data-v="' + v + '"' : '') + '>' + cell + '</td>';
+      }).join('') + '</tr>';
+    });
+    return h + '</tbody>';
+  }
+
   function makeOption(cfg) {
     var C = window.EC;
     var series = (cfg.series || []).map(function (s) {
@@ -161,7 +413,16 @@
       var el = document.getElementById(r.el); if (!el) return;
       try {
         var c = echarts.init(el, null, { renderer: 'canvas' });
-        c.setOption(makeOption(r.cfg));
+        if (r._cw) {
+          var v = (r.cfg.views || {})[r._view] || {};
+          c.setOption(_cwOpt(v), true);
+          var cardCW = el.closest('.card'); if (cardCW) bindCapWeighted(cardCW, r, c);
+        } else if (r._mc) {
+          c.setOption({ xAxis: { type: 'category', data: r.cfg.months || [] }, yAxis: { type: 'value' }, series: [] });
+          var cardMC = el.closest('.card'); if (cardMC) bindMultiCompare(cardMC, r, c);
+        } else {
+          c.setOption(makeOption(r.cfg));
+        }
         myCharts.push(c);
         var card = el.closest('.card');
         if (card) { var btn = card.querySelector('.csvbtn'); if (btn) btn.onclick = function (e) { e.stopPropagation(); C.downloadCSV((r.cfg.csvName || r.id) + '.csv', r.cfg.csv || [['series', 'value']]); }; }
@@ -409,6 +670,12 @@
         case 'chainmap': return chainmapHTML(b);
         case 'trigger': return triggerHTML(b);
         case 'heattable': return tableHTML(b);
+        case 'industryIntro': return industryIntroHTML(b);
+        case 'shareTrend': return shareTrendHTML(b);
+        case 'capweighted': return capweightedHTML(b);
+        case 'yeartable': return yeartableHTML(b);
+        case 'multiCompare': return multiCompareHTML(b);
+        case 'sectorView': return sectorViewHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           if (x.type === 'chart') return chartHTML(x);
           if (x.type === 'table' || x.type === 'heattable') return tableHTML(x);
@@ -432,6 +699,9 @@
     initCharts();
     bindSort();
     bindPairs();
+    document.querySelectorAll('.yt-pane').forEach(function (pane) {
+      var card = pane.closest('.tablecard'); if (card && !card.dataset.ybound) { bindYeartable(card); card.dataset.ybound = '1'; }
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 

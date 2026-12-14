@@ -815,3 +815,52 @@ footer b{color:var(--ink2)}
   border-radius:2px;margin-right:9px;vertical-align:-1px}
 .sec-d{font-size:11.5px;color:var(--ink3);line-height:1.5}
 @media(max-width:640px){.sec-div{gap:3px;flex-direction:column;align-items:flex-start}}
+
+/* ============ 互联网行业重构 · 新组件 ============ */
+/* 行业介绍 + 份额 */
+.ii-card .kpis{margin:0 0 4px}
+.ii-desc{font-size:12.5px;line-height:1.75;color:var(--ink2);padding:10px 2px 14px;border-bottom:1px solid var(--line2);margin-bottom:6px}
+.ii-hd{display:grid;grid-template-columns:30px 1fr 110px 90px 60px;gap:8px;font-size:10.5px;color:var(--ink3);padding:8px 4px 6px;font-weight:600}
+.ii-hd span:nth-child(3),.ii-hd span:nth-child(4),.ii-hd span:nth-child(5){text-align:right}
+.ii-row{display:grid;grid-template-columns:30px 1fr 110px 90px 60px;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line2);font-size:12px}
+.ii-row:hover{background:#fafbfc}
+.ii-rk{color:var(--ink3);font-weight:700;font-size:11px}
+.ii-nm{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ii-nm b{font-weight:600}
+.ii-mkt{font-size:9px;color:var(--ink3);background:#eef1f4;padding:1px 5px;border-radius:3px}
+.ii-bar{height:7px;background:#eef1f4;border-radius:4px;overflow:hidden}
+.ii-bar i{display:block;height:100%;background:linear-gradient(90deg,#2b5f8a,#4a86b8);border-radius:4px}
+.ii-rev,.ii-sh{text-align:right;font-variant-numeric:tabular-nums}
+.ii-rev small{color:var(--ink3);font-size:9px;margin-left:2px}
+.ii-sh{font-weight:700;color:var(--ink)}
+.ii-det{grid-column:2/-1;font-size:10px;color:var(--ink3);line-height:1.5;margin-top:-2px}
+/* 市值加权标签 */
+.cw-note{min-height:18px}
+/* 年度表格标签与面板 */
+.yt-pane{display:none}.yt-pane.on{display:block}
+/* 多公司勾选对比 */
+.mc-co{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}
+.mc-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 9px;border:1px solid var(--line);border-radius:14px;cursor:pointer;color:var(--ink2);background:#fff;transition:.15s}
+.mc-chip input{display:none}
+.mc-chip:hover{border-color:#b9c6d4}
+.mc-chip.on{background:#eef3f8;border-color:var(--blue);color:var(--blue);font-weight:600}
+.mc-chip.on::before{content:'✓';font-size:10px}
+.mc-metric{margin-top:2px}
+/* 总览观点卡 */
+.sv-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
+.sv-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;box-shadow:var(--shadow)}
+.sv-card.pos{border-left:3px solid var(--up)}
+.sv-card.neg{border-left:3px solid var(--down)}
+.sv-card.neutral{border-left:3px solid var(--gold)}
+.sv-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.sv-name{font-size:14px;font-weight:700}
+.sv-stance{font-size:10px;font-weight:700;padding:2px 9px;border-radius:10px;white-space:nowrap}
+.sv-stance.pos{background:rgba(200,50,43,.1);color:var(--up)}
+.sv-stance.neg{background:rgba(31,138,95,.1);color:var(--down)}
+.sv-stance.neutral{background:#fbf3e2;color:#96701f}
+.sv-sum{font-size:12px;line-height:1.65;color:var(--ink2);margin-bottom:10px}
+.sv-pts{margin:0;padding-left:16px}
+.sv-pts li{font-size:11.5px;line-height:1.7;color:var(--ink2);margin-bottom:4px}
+.sv-pts li b{color:var(--ink);margin-right:6px}
+.sv-data{font-size:10px;color:var(--ink3);margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+@media(max-width:640px){.ii-hd,.ii-row{grid-template-columns:24px 1fr 70px 54px}.ii-hd span:nth-child(3),.ii-rev{display:none}.ii-sh{font-size:11px}}
