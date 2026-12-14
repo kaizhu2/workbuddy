@@ -3,6 +3,7 @@
  * 数据驱动：读取 window.SECTOR_DATA，渲染 tab / hero / kpi / 视图 / 图表 / 表格 / 观点
  * 三个板块站点（互联网 / 半导体 / 医药）共用同一份引擎，各自注入 data/sector_data.js
  * 视觉语言与 HK Research Desk · 汽车销量分析保持一致
+ * V16: 财年切换表(yearTabsTable)/审批事件前后走势(eventCharts)/多论点bulls-bears/子板块观点宽首列
  * ============================================================ */
 (function () {
   'use strict';
@@ -64,7 +65,9 @@
 
   /* ---------- 市场观点 ---------- */
   function viewpointHTML(b) {
-    return '<div class="card viewpoint"><div class="vp-h"><span class="vp-tag">' + esc(b.tag || '市场观点') + '</span><span class="vp-sub">' + esc(b.sub || '') + '</span></div>'
+    // wideKey: 子板块观点等长标签需要更宽的第一列
+    var vpStyle = b.keyW ? ' style="--vpkey:' + b.keyW + 'px"' : '';
+    return '<div class="card viewpoint' + (b.wideKey ? ' vp-wide' : '') + '"' + vpStyle + '><div class="vp-h"><span class="vp-tag">' + esc(b.tag || '市场观点') + '</span><span class="vp-sub">' + esc(b.sub || '') + '</span></div>'
       + '<div class="vp-body">' + (b.items || []).map(function (it) {
         // tag 允许内嵌 <span> 标签（如涨跌色标），来自内部可信数据
         var tagHTML = it.tagHTML != null ? it.tagHTML : it.tag;
@@ -104,6 +107,68 @@
     });
     h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
     return h;
+  }
+
+  /* V16: 财年标签切换表 —— 2026/2027/2028 逐年财务预测；PE 旁新增 PS */
+  var ytbRegs = [];
+  function yearTabsTableHTML(b) {
+    var years = b.years || [], def = b.default || (years[0] && years[0].key);
+    var cols = (b.tables && b.tables[def] && b.tables[def].columns) || [];
+    var idx = ytbRegs.length;
+    ytbRegs.push(b);
+    var h = '<div class="card tablecard v2table yearTabsTable" data-id="' + esc(b.id || '') + '" data-yti="' + idx + '">'
+      + '<div class="tc-h"><div><div class="tc-title">' + esc(b.title || '数据表') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
+      + '<div class="yt-bar">' + years.map(function (y) {
+        return '<button type="button" class="yt-btn' + (y.key === def ? ' on' : '') + '" data-yk="' + esc(y.key) + '">' + esc(y.label) + '</button>';
+      }).join('') + '<span class="yt-hint">点击切换财年预测</span></div>'
+      + '<div class="t-scroll"><table class="dtable yt-table"><thead><tr>' + cols.map(function (c, i) {
+        return '<th class="' + (c.align === 'left' ? 'tl' : 'tr') + (c.key ? ' sortable' : '') + '" data-key="' + esc(c.key || '') + '" data-i="' + i + '">' + esc(c.label) + (c.unit ? '<span class="th-u">' + esc(c.unit) + '</span>' : '') + '</th>';
+      }).join('') + '</tr></thead><tbody class="yt-body"></tbody></table></div>'
+      + '<div class="yt-note"></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+    return h;
+  }
+  function ytbRowsHTML(cols, rows) {
+    return (rows || []).map(function (r) {
+      return '<tr>' + cols.map(function (c) { return cellHTML(c, r); }).join('') + '</tr>';
+    }).join('');
+  }
+  function loadYtbYear(card, key) {
+    var b = ytbRegs[+card.getAttribute('data-yti')]; if (!b) return;
+    var t = b.tables[key] || {};
+    var body = card.querySelector('.yt-body'), note = card.querySelector('.yt-note');
+    if (body) { body.innerHTML = ytbRowsHTML(t.columns, t.rows); body.setAttribute('data-year', key); }
+    if (note) note.innerHTML = t.note || '';
+    card.querySelectorAll('.yt-btn').forEach(function (btn) { btn.classList.toggle('on', btn.getAttribute('data-yk') === key); });
+    card.setAttribute('data-curyear', key);
+  }
+  function bindYearTabsTables() {
+    document.querySelectorAll('.yearTabsTable').forEach(function (card) {
+      var b = ytbRegs[+card.getAttribute('data-yti')]; if (!b) return;
+      var def = b.default || (b.years[0] && b.years[0].key);
+      loadYtbYear(card, def);
+      card.querySelectorAll('.yt-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () { loadYtbYear(card, btn.getAttribute('data-yk')); });
+      });
+      var csv = card.querySelector('.csvbtn');
+      if (csv) csv.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var yr = card.getAttribute('data-curyear') || def;
+        var t = b.tables[yr] || {}, cols = t.columns || [];
+        var data = [cols.map(function (c) { return c.label + (c.unit ? '(' + c.unit + ')' : ''); })];
+        (t.rows || []).forEach(function (r) {
+          data.push(cols.map(function (c) { var v = r[c.key]; return v == null ? '' : v; }));
+        });
+        var csvStr = data.map(function (row) {
+          return row.map(function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; }).join(',');
+        }).join('\n');
+        var blob = new Blob(['\ufeff' + csvStr], { type: 'text/csv;charset=utf-8;' });
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = (b.id || 'table') + '_FY' + yr + '.csv'; a.click();
+      });
+    });
   }
 
   /* V14: 按公司折叠的BD全览表 —— 点击公司名展开明细 */
@@ -533,10 +598,18 @@
       h += '<div class="se-empty">暂无深度管线资产条目。</div>';
     }
     h += '</div>';
-    // ④ 多空论点
-    h += '<div class="se-box se-bb"><div class="se-bt">④ 多空论点 <span class="se-judgement">研判观点</span></div>'
-      + '<div class="se-bull"><span class="se-lbl up">多头逻辑</span><p>' + esc(s.bull) + '</p></div>'
-      + '<div class="se-bear"><span class="se-lbl down">空头/风险</span><p>' + esc(s.bear) + '</p></div>'
+    // ④ 多空论点（支持多条论点：bulls[]/bears[]，兼容旧 bull/bear 字符串）
+    function ptsHTML(arr, fallback) {
+      var list = (arr && arr.length) ? arr : (fallback ? [fallback] : []);
+      if (!list.length) return '<p>—</p>';
+      return '<ol class="se-pts">' + list.map(function (p) {
+        return '<li>' + esc(p) + '</li>';
+      }).join('') + '</ol>';
+    }
+    h += '<div class="se-box se-bb"><div class="se-bt">④ 多空论点 <span class="se-judgement">研判观点</span>'
+      + '<span class="se-note-inline">' + (s.bulls||[]).length + ' 多 / ' + (s.bears||[]).length + ' 空</span></div>'
+      + '<div class="se-bull"><span class="se-lbl up">多头逻辑</span>' + ptsHTML(s.bulls, s.bull) + '</div>'
+      + '<div class="se-bear"><span class="se-lbl down">空头/风险</span>' + ptsHTML(s.bears, s.bear) + '</div>'
       + '</div>';
     h += '</div>';
     // ⑤ 核心资产深度拆解（全宽）
@@ -896,32 +969,110 @@
     });
   }
 
-  /* V4 组件：监管审批表（FDA/NMPA，倒叙，核心30高亮，批准/拒绝分色） */
+  /* V4 组件：监管审批表（FDA/NMPA，倒叙，核心30高亮，批准/拒绝分色）
+     V16：每条事件可展开「事件前后一周公司股价走势」——按市场判断公告盘中/盘前/盘后，锚定首个可反应交易日 T0 */
+  var eventChartRegs = [];
   function regtableHTML(b) {
     var evs=(b.events||[]).slice().sort(function(a,z){return String(z.date).localeCompare(String(a.date));});
-    var h='<div class="card tablecard v2table" data-id="'+esc(b.id||'')+'"><div class="tc-h"><div>'
+    var h='<div class="card tablecard v2table regtable" data-id="'+esc(b.id||'')+'"><div class="tc-h"><div>'
       +'<div class="tc-title">'+esc(b.title||'监管审批时间线')+'</div>'
       +(b.subtitle?'<div class="tc-sub">'+esc(b.subtitle)+'</div>':'')+'</div>'
       +'<button class="csvbtn btn-mini" type="button">导出 CSV</button></div>'
       +'<div class="st-ctrl"><input class="st-search" type="search" placeholder="搜索产品/公司/适应症…" />'
       +'<select class="st-filter"><option value="">全部市场</option><option value="FDA">FDA</option><option value="NMPA">NMPA</option></select>'
-      +'<span class="st-count"></span></div>'
+      +'<span class="st-count"></span><span class="ev-hint">▸ 点「走势」看事件前后一周公司股价</span></div>'
       +'<div class="t-scroll"><table class="dtable"><thead><tr>'
       +'<th class="tl sortable" data-i="0">日期</th><th class="tl">市场</th><th class="tl">决定</th>'
-      +'<th class="tl">产品</th><th class="tl">公司</th><th class="tl">适应症</th><th class="tl">来源</th></tr></thead><tbody>';
-    evs.forEach(function(e){
+      +'<th class="tl">产品</th><th class="tl">公司</th><th class="tl">适应症</th><th class="tl">来源</th><th class="tl">走势</th></tr></thead><tbody>';
+    evs.forEach(function(e,ei){
       var rej=/拒绝|CRL/.test(e.decision||'');
       var dcls=rej?'down':(/批准/.test(e.decision||'')?'up':'');
-      h+='<tr data-filter="'+esc(e.market)+'" data-search="'+esc((e.product+' '+e.co+' '+e.indication).toLowerCase())+'">'
+      var hasPx=!!(e.evpx && e.evpx.cos && e.evpx.cos.length);
+      var rk = eventChartRegs.push(e) - 1;
+      h+='<tr class="ev-row" data-rk="'+rk+'" data-filter="'+esc(e.market)+'" data-search="'+esc((e.product+' '+e.co+' '+e.indication).toLowerCase())+'">'
         +'<td class="tl">'+esc(e.date)+'</td>'
         +'<td class="tl"><span class="pill '+(e.market==='FDA'?'t-blue':'t-purple')+'">'+esc(e.market)+'</span></td>'
         +'<td class="tl"><span class="'+dcls+'">'+esc(e.decision)+'</span></td>'
         +'<td class="tl"><b>'+esc(e.product)+'</b>'+(e.core?' <span class="core-tag">核心30</span>':'')+'</td>'
         +'<td class="tl">'+esc(e.co)+'</td><td class="tl">'+esc(e.indication||'—')+'</td>'
-        +'<td class="tl">'+srcLink(e.src, e.url)+'</td></tr>';
+        +'<td class="tl">'+srcLink(e.src, e.url)+'</td>'
+        +'<td class="tl">'+(hasPx?'<button type="button" class="ev-toggle btn-mini">▸ 走势</button>':'<span class="ev-na">—</span>')+'</td>'
+        +'</tr>';
+      if (hasPx) {
+        h+='<tr class="ev-detail-row" data-rk="'+rk+'" style="display:none"><td colspan="8"><div class="ev-detail">'+eventDetailHTML(e)+'</div></td></tr>';
+      }
     });
     h+='</tbody></table></div>'+(b.note?'<div class="tc-note">'+b.note+'</div>':'')+'</div>';
     return h;
+  }
+  function retBadge(v, label) {
+    if (v == null) return '<span class="ev-ret"><em>'+label+'</em><b>—</b></span>';
+    var c = v>0?'up':(v<0?'down':'');
+    return '<span class="ev-ret"><em>'+label+'</em><b class="'+c+'">'+(v>0?'+':'')+fx(v,1)+'%</b></span>';
+  }
+  function eventDetailHTML(e) {
+    var p=e.evpx||{}, cos=p.cos||[];
+    var sessName = p.sessLabel||p.sess||'—';
+    var sessCls = p.sess==='pre'?'evs-pre':(p.sess==='intra'?'evs-intra':(p.sess==='post'||p.sess==='weekend'?'evs-post':''));
+    var h='<div class="ev-meta">'
+      + '<div class="ev-meta-l"><span class="ev-ann-lbl">公告时点</span><b>'+esc(p.announce||e.date)+'</b>'
+      + '<span class="ev-sess '+sessCls+'">'+esc(sessName)+'</span>'
+      + '<span class="ev-t0">首个可反应交易日 T0 = <b>'+esc(cos[0]?cos[0].t0:'—')+'</b></span></div>'
+      + '<div class="ev-note">'+esc(p.note||'')+'</div></div>';
+    h+='<div class="ev-charts">';
+    cos.forEach(function(co){
+      var series=co.series||[];
+      h+='<div class="ev-card"><div class="ev-card-h"><div class="ev-co">'+esc(co.name)+' <span class="ev-mkt">'+esc(co.mkt)+'</span></div>'
+        + '<div class="ev-rets">'+retBadge(co.pre5,'前5日')+retBadge(co.d0,'T0')+retBadge(co.d1,'T+1')+retBadge(co.d5,'T+5')+'</div></div>'
+        + '<div class="ev-ec" data-series=\''+JSON.stringify(series).replace(/'/g,"&#39;")+'\' data-t0="'+esc(co.t0)+'"></div>' 
+        + '<div class="ev-src">前复权日K（腾讯，处理拆股/除权）· T-6 至 T+6 交易日 · 竖线为 T0</div></div>';
+    });
+    h+='</div>';
+    return h;
+  }
+
+  function bindEventCharts() {
+    document.querySelectorAll('.regtable').forEach(function(card){
+      // 显式初始化所有明细行为关闭（避免内联 style 被规范化后判空）
+      card.querySelectorAll('.ev-detail-row').forEach(function(d){ d.style.display='none'; d.setAttribute('data-open','0'); });
+      card.querySelectorAll('.ev-toggle').forEach(function(btn){
+        btn.addEventListener('click',function(){
+          var row=btn.closest('.ev-row'), rk=row&&row.getAttribute('data-rk');
+          var det=card.querySelector('.ev-detail-row[data-rk="'+rk+'"]');
+          if(!det) return;
+          var open=det.getAttribute('data-open')==='1';
+          det.style.display=open?'none':'table-row';
+          det.setAttribute('data-open',open?'0':'1');
+          btn.textContent=open?'▸ 走势':'▾ 收起';
+          if(!open){
+            setTimeout(function(){
+              det.querySelectorAll('.ev-ec').forEach(function(el){
+                if(el.getAttribute('data-inited')==='1') { var ins=echarts.getInstanceByDom(el); if(ins) ins.resize(); return; }
+                var series;
+                try{ series=JSON.parse(el.getAttribute('data-series')); }catch(_){ return; }
+                if(!series||!series.length||!window.echarts) return;
+                var dates=series.map(function(x){return x[0];});
+                var vals=series.map(function(x){return x[1];});
+                var t0=el.getAttribute('data-t0');
+                var c=echarts.init(el,null,{renderer:'canvas'});
+                c.setOption({
+                  animation:false,
+                  grid:{left:44,right:12,top:14,bottom:22},
+                  tooltip:{trigger:'axis',formatter:function(ps){var p=ps[0];return p.axisValue+'<br/>收盘 '+p.value;}},
+                  xAxis:{type:'category',data:dates,axisLabel:{fontSize:9,interval:Math.ceil(dates.length/6)},axisTick:{show:false}},
+                  yAxis:{type:'value',scale:true,axisLabel:{fontSize:9},splitLine:{lineStyle:{color:'#eef1f4'}}},
+                  series:[{type:'line',data:vals,smooth:false,symbol:'circle',symbolSize:4,
+                    lineStyle:{color:'#2b5f8a',width:2},itemStyle:{color:'#2b5f8a'},
+                    markLine:{silent:true,symbol:'none',label:{formatter:'T0',fontSize:10,color:'#b52d27',position:'insideEndTop'},
+                      lineStyle:{color:'#c8322b',type:'dashed',width:1.5},data:[{xAxis:t0}]}}]
+                });
+                el.setAttribute('data-inited','1');
+              });
+            },60);
+          }
+        });
+      });
+    });
   }
 
   /* V4 组件：紧凑表 + 点击展开详情（适应症/靶点，无横向滚动） */
@@ -1001,7 +1152,9 @@
       var input = card.querySelector('.st-search'), sel = card.querySelector('.st-filter'),
           cnt = card.querySelector('.st-count'), tbody = card.querySelector('tbody');
       if (!tbody) return;
-      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr')).filter(function (r) { return !r.classList.contains('exp-detail'); });
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr')).filter(function (r) {
+        return !r.classList.contains('exp-detail') && !r.classList.contains('ev-detail-row');
+      });
       function apply() {
         var q = (input ? input.value : '').trim().toLowerCase();
         var f = sel ? sel.value : '';
@@ -1421,12 +1574,13 @@
     netCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); netCharts = [];
     dualCharts.forEach(function (c) { try { c.dispose(); } catch (_) {} }); dualCharts = [];
     (graphRegs._charts||[]).forEach(function (c) { try { c.dispose(); } catch (_) {} });
-    chartRegs = []; netRegs = []; graphRegs = []; graphRegs._charts = []; dualChartRegs = [];
+    chartRegs = []; netRegs = []; graphRegs = []; graphRegs._charts = []; dualChartRegs = []; ytbRegs = []; eventChartRegs = [];
     var blocks = (tab.blocks || []).map(function (b) {
       switch (b.type) {
         case 'kpi': return kpiHTML(b.items);
         case 'viewpoint': return viewpointHTML(b);
         case 'table': return b.foldByCompany ? bdCompanyTableHTML(b) : tableHTML(b);
+        case 'yearTabsTable': return yearTabsTableHTML(b);
         case 'chart': return chartHTML(b);
         case 'prose': return proseHTML(b);
         case 'timeline': return timelineHTML(b);
@@ -1536,6 +1690,8 @@
       }, 500);
     })(netRegs.slice());
     initGraphs();
+    bindYearTabsTables();
+    bindEventCharts();
     bindDualCharts();
     bindComparator();
     bindSearchTable();
