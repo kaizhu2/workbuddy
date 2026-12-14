@@ -252,6 +252,8 @@
     var series = (cfg.series || []).map(function (s) {
       var o = { name: s.name, type: s.type || 'line', data: s.data, smooth: s.smooth != null ? s.smooth : true,
         symbol: 'circle', symbolSize: s.symbolSize || 5, lineStyle: { width: s.width || 2 }, itemStyle: { color: s.color } };
+      if (s.dash) { o.lineStyle.type = 'dashed'; }
+      if (s.connectNulls != null) { o.connectNulls = s.connectNulls; }
       if (s.area) { o.areaStyle = { opacity: s.area }; }
       if (s.yAxisIndex) o.yAxisIndex = s.yAxisIndex;
       if (s.barWidth) o.barWidth = s.barWidth;
@@ -267,10 +269,10 @@
     var legendRight = 0;
     return {
       animationDuration: 600,
-      grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || 52, top: cfg.gridTop || 34, bottom: 44 },
+      grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || 52, top: cfg.gridTop || 34, bottom: cfg.gridBottom || 44 },
       tooltip: C.tipAxis(cfg.tipFmt),
       legend: { top: 0, right: legendRight, itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) },
-      xAxis: Object.assign({ type: 'category', boundaryGap: cfg.boundaryGap != null ? cfg.boundaryGap : false, data: cfg.x }, { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#6b7580', fontSize: 10 }, splitLine: { show: false } }),
+      xAxis: Object.assign({ type: 'category', boundaryGap: cfg.boundaryGap != null ? cfg.boundaryGap : false, data: cfg.x }, { axisLine: { show: false }, axisTick: { show: false }, axisLabel: Object.assign({ color: '#6b7580', fontSize: 10 }, cfg.xLabel || {}), splitLine: { show: false } }),
       yAxis: yAxes,
       series: series
     };
