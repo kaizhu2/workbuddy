@@ -47,6 +47,47 @@
       });
     });
   }
+  /* 重算加减仓相对表：Δ股数 ÷ 总股本（剔除股价涨跌，币种无关）
+     总股本由当前总市值 cap ÷ 现价 now 反推，单位万股；新进/清仓/持平不计 */
+  function recomputeAccumByShares() {
+    function nextQuarter(q) {
+      var m = /^(\d{4})Q(\d)$/.exec(q);
+      return m[2] === '4' ? (+m[1] + 1) + 'Q1' : m[1] + 'Q' + (+m[2] + 1);
+    }
+    var NOWQ = nextQuarter(L), add = {}, trim = {};
+    D.funds.forEach(function (f) {
+      var cur = {}, prev = {};
+      ((f.quarters[L] && f.quarters[L].h) || []).forEach(function (x) { cur[x.code] = x; });
+      ((f.quarters[P] && f.quarters[P].h) || []).forEach(function (x) { prev[x.code] = x; });
+      Object.keys(cur).forEach(function (code) {
+        var o = prev[code]; if (!o) return;
+        var d = cur[code].s - o.s; if (!d) return;
+        var bag = d > 0 ? add : trim;
+        var a = bag[code] || (bag[code] = { ds: 0, v: 0, n: 0 });
+        a.ds += Math.abs(d);
+        a.v += Math.abs(cur[code].v - o.v);
+        a.n++;
+      });
+    });
+    function build(bag) {
+      var out = [];
+      Object.keys(bag).forEach(function (code) {
+        var sm = D.stocks[code]; if (!sm) return;
+        var cap = sm.cap || 0, now = sm.now || 0;
+        if (cap <= 0 || now <= 0) return;
+        var totalShares = cap * 10000 / now; // 总股本·万股
+        var a = bag[code];
+        var pL = sm.p && sm.p[L], pP = sm.p && sm.p[P], pN = (sm.p && sm.p[NOWQ]) || now;
+        out.push({ code: code, name: sm.name, hk: !!sm.hk, gics: sm.gics || '其他',
+          ds: a.ds, v: a.v / 10000, n: a.n, ratio: a.ds / totalShares * 100,
+          qret: pL && pP ? (pL / pP - 1) * 100 : null,
+          tret: pL && pN ? (pN / pL - 1) * 100 : null });
+      });
+      out.sort(function (a, b) { return b.ratio - a.ratio; });
+      return out.slice(0, 20);
+    }
+    D.meta.accum = { add: build(add), trim: build(trim), note: (D.meta.accum && D.meta.accum.note) || {} };
+  }
   function qv(code, q) { var s = AGG.stocks[code]; return s && s.q[q] ? s.q[q] : { v: 0, s: 0, n: 0, rows: [] }; }
   function gshare(g, q) { var t = AGG.totals[q] || 1; var v = (AGG.gics[g] && AGG.gics[g].q[q] && AGG.gics[g].q[q].v) || 0; return v / t * 100; }
   function stockRows(q) {
@@ -183,7 +224,7 @@
     function list(xs, key, unit) { return xs.map(function (x) { return '<b>' + esc(x[key]) + '</b> ' + pctColor(yi(x.dv), 1) + unit; }).join('、'); }
     function perfList(xs) {
       return xs.slice(0, 5).map(function (x) {
-        return '<b>' + esc(x.name) + '</b>（占市值 ' + fmt(x.ratio, 2) + '%；上季 ' +
+        return '<b>' + esc(x.name) + '</b>（占总股本 ' + fmt(x.ratio, 2) + '%；上季 ' +
           (x.qret === null ? '—' : pctColor(x.qret, 1)) + '，至今 ' + (x.tret === null ? '—' : pctColor(x.tret, 1)) + '）';
       }).join('、');
     }
@@ -194,7 +235,7 @@
       '<ul><li>行业层面，加仓最多的是 ' + list(up, 'g', ' 亿') + '；减仓最多的是 ' + list(dn, 'g', ' 亿') + '。</li>' +
       '<li>个股层面，增持居前为 ' + list(sup, 'name', ' 亿') + '；减持居前为 ' + list(sdn, 'name', ' 亿') + '。</li>' +
       '<li>港股重仓合计 <b>' + fmt(yi(hkV), 0) + ' 亿元</b>，占全部重仓 ' + fmt(tv ? hkV / tv * 100 : 0, 1) + '%。</li>' +
-      (ac.add.length ? '<li><b>加仓相对市值比例</b>最高：' + perfList(ac.add) + '。<b>减仓相对市值比例</b>最高：' + perfList(ac.trim) + '。可见上季度集中加仓的医药、港股多在上季上涨，但「至今」多数回吐；而减仓居前的光模块、半导体多在上季下跌，减仓事后看较为正确。</li>' : '') +
+      (ac.add.length ? '<li><b>增持占总股本比例</b>最高：' + perfList(ac.add) + '。<b>减持占总股本比例</b>最高：' + perfList(ac.trim) + '。该口径按基金合计增减股数占公司总股本计算，剔除股价涨跌影响，更纯粹反映交易行为。</li>' : '') +
       '</ul>';
   }
 
@@ -359,16 +400,13 @@
         return '<tr><td class="num">' + (i + 1) + '</td>' +
           '<td class="nm" style="text-align:left"><b>' + esc(r.name) + '</b>' + (r.hk ? ' <span class="mkt HK">港股</span>' : '') + '</td>' +
           '<td class="tk">' + r.code + '</td><td>' + esc(r.gics) + '</td>' +
-          '<td>' + fmt(r.v, 2) + '</td><td>' + fmt(r.ratio, 2) + '</td>' +
+          '<td>' + fmt(r.ds, 0) + '</td><td>' + fmt(r.ratio, 2) + '</td>' +
           '<td class="' + cls(r.qret) + '">' + (r.qret === null ? '—' : sgn(r.qret, 1)) + '</td>' +
           '<td class="' + cls(r.tret) + '">' + (r.tret === null ? '—' : sgn(r.tret, 1)) + '</td></tr>';
       }).join('');
     }
     fill('accAddTable', ac.add || []);
     fill('accTrimTable', ac.trim || []);
-    // 减仓列改为红色/绿色按 A 股习惯（减仓金额本身用中性，表现的涨跌用红涨绿跌）
-    var th = document.querySelector('#accTrimTable thead th:nth-child(5)');
-    if (th) th.textContent = '减仓(亿元)';
   }
 
   /* 基金调仓命中榜 TOP20 */
@@ -832,6 +870,7 @@
 
   /* ---------- 启动 ---------- */
   compute();
+  recomputeAccumByShares();
   seedSkillStars();
   var pick = null;
   try { pick = localStorage.getItem('hkdesk.jj.lookup'); if (pick) localStorage.removeItem('hkdesk.jj.lookup'); } catch (e) {}
