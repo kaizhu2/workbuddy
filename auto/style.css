@@ -555,6 +555,8 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 
 /* ===== 核心标的：公司多选 + 指标切换 + 大图 ===== */
 .eq-wrap{display:grid;gap:16px;margin-top:14px}
+/* grid 子项默认 min-width:auto，内部 1500px 宽的销量表会把整页撑破，需显式归零 */
+.eq-wrap>*{min-width:0}
 .eq-picker{border:1px solid var(--line);border-radius:12px;background:#fff;padding:13px 15px}
 .eq-picker .eq-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:9px}
 .eq-picker .eq-hd b{font-size:12.5px;color:#1b2129}
@@ -582,3 +584,24 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .eq-sortable{cursor:pointer;user-select:none}
 .eq-sortable:hover{color:#2d6cdf}
 .eq-sortable .arw{font-size:9px;color:#9aa3ad;margin-left:3px}
+
+/* ===== 核心标的：年度销量 + ASP 图表与表格 ===== */
+.eq-sales-card .eq-chart{height:360px}
+.eq-sales-tbl{max-height:520px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:9px}
+.eq-sales-tbl table{border-collapse:separate;border-spacing:0;width:100%;min-width:1500px;font-size:11px}
+.eq-sales-tbl th,.eq-sales-tbl td{padding:7px 9px;border-bottom:1px solid var(--line2);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.eq-sales-tbl th{position:sticky;top:0;z-index:2;background:#f5f7fa;color:#5a6370;font-weight:650}
+.eq-sales-tbl th:nth-child(1),.eq-sales-tbl th:nth-child(2),
+.eq-sales-tbl td:nth-child(1),.eq-sales-tbl td:nth-child(2){position:sticky;top:0;z-index:3;background:#fff;text-align:left}
+.eq-sales-tbl th:nth-child(2),.eq-sales-tbl td:nth-child(2){z-index:2}
+.eq-sales-tbl td.rowh{left:0}
+.eq-sales-tbl td:nth-child(2){left:104px}
+.eq-sales-tbl th:nth-child(1){left:0}
+.eq-sales-tbl th:nth-child(2){left:104px}
+.eq-sales-tbl tr:hover td{background:#f8fbff}
+.eq-sales-tbl .eq-src{max-width:260px;overflow:hidden;text-overflow:ellipsis;text-align:left;color:#7c8590;cursor:help}
+.eq-mkt{display:inline-block;font-size:9px;line-height:1;padding:2px 4px;border-radius:4px;background:#eef2f7;color:#7c8590;margin-left:3px}
+
+/* 公司池市场标签：A股 / 港股 / 汽车分部 */
+.eq-mkt-tag{display:inline-block;font-size:9px;line-height:1;padding:2px 4px;border-radius:4px;background:#eef2f7;color:#7c8590;margin-left:4px;vertical-align:1px}
+.eq-co.on .eq-mkt-tag{background:rgba(45,108,223,.12);color:#2d6cdf}

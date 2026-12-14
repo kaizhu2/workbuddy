@@ -15,6 +15,21 @@
     if(n==null || isNaN(n)) return null;
     return Number(Number(n).toFixed(d));
   }
+  /* 市场标签：A=沪深A股，HK=港交所，SEG=上市公司分部（非独立上市主体） */
+  function mktLabel(m){
+    if(m==='A') return 'A股';
+    if(m==='HK') return '港股';
+    if(m==='SEG') return '汽车分部';
+    return m || '—';
+  }
+  /* 代码后缀 → 交易所简称，用于明确 A 股具体在沪/深 */
+  function exchLabel(code){
+    if(!code) return '';
+    if(/\.SH$/i.test(code)) return '上交所';
+    if(/\.SZ$/i.test(code)) return '深交所';
+    if(/^\d{5}$/.test(code)) return '港交所';
+    return '';
+  }
 
   /* ---------- 各类别的取数适配器 ----------
      新增类别时，在这里加一个函数：返回 { columns, rows, summary, count, range } */
@@ -606,11 +621,27 @@
         + '<span class="sep">|</span>口径 <b>批发/零售/订单三口径并列</b>'
         + (lastW? '<span class="sep">|</span>周次 <b>第'+lastW.w+'周</b>' : '');
 
+      var viewpoint = mktView('总览 · 统计范围与口径差异', '先看口径，再看趋势（以下数据不可相加）', [
+        {tag:'乘联分会 · 零售', cls:'good', html:
+          '<b>范围</b>：全国乘用车终端零售（上险口径），含新能源与燃油，<b>不含商用车与进口车</b>。'
+          + '<b>用途</b>：观察真实终端需求与渗透率。月度数据每月 8–10 日发布；周度数据由月初至今累计快照相减还原为周日均，官方不公布单周总量。'},
+        {tag:'中汽协 · 产销', cls:'', html:
+          '<b>范围</b>：全行业汽车（乘用车 + 商用车）厂商生产与销售，销量<b>含出口与渠道库存</b>。'
+          + '<b>用途</b>：观察厂家发货与行业总量。「国内销量」=销量−出口，未剔除渠道库存变动，不能等同终端零售。'},
+        {tag:'品牌月度批发', cls:'hot', html:
+          '<b>范围</b>：主流整车厂官方产销快报 / Autolink 厂商批发量，<b>含出口</b>，覆盖本站 20 个品牌。'
+          + '<b>用途</b>：看品牌相对强弱与份额变化。批发 = 国内批发 + 出口，与乘联分会零售口径不同，差额主要来自出口与渠道库存。'},
+        {tag:'第三方周订单', cls:'bad', html:
+          '<b>范围</b>：第三方机构调研的周新增订单（大定 + 小定），非交付、非上险；受新车上市与权益活动脉冲影响。'
+          + '<b>用途</b>：只看需求热度与拐点。订单存在退订与交付周期，单周 spikes 不宜线性外推；2025 年 3 月后官方已无品牌周榜，现存周频均为第三方调研。'}
+      ]);
+
       return {
         rows: rows, count: rows.length,
         range: months[0] + ' ~ ' + months[nm-1],
         updated: B.meta.generated_at,
         summary: summary,
+        viewpoint: viewpoint,
         columns: cols
       };
     },
@@ -986,8 +1017,7 @@
     /* -------- 核心标的：整车上市公司估值大表 -------- */
     equities: function(){
       var D = window.EQUITIES_DATA;
-      if(!D || !D.companies || !D.companies.length) return null;
-      var V = D.valuation || {}, Q = D.quarters || {};
+      if(!D || !D.companies || !D.companies.length) return null;      var V = D.valuation || {}, Q = D.quarters || {};
       var years = ['2026','2027','2028'].filter(function(y){ return V[y] && V[y].length; });
       if(!years.length) return null;
 
@@ -1015,19 +1045,9 @@
         var psArr = rows.map(function(r){ return r.ps; });
         var prevY = yi>0 ? years[yi-1] : null;
         var rows2 = rows.map(function(r){
-          var revg = r.rev_g;
-          if(revg==null){
-            if(prevY){
-              var a = V[prevY].filter(function(x){ return x.code===r.code; })[0];
-              if(a && a.rev && r.rev) revg = (r.rev/a.rev-1)*100;
-            }
-            if(revg==null){
-              var c25 = revOf(r.code, 2025), c24 = revOf(r.code, 2024);
-              if(c25 && c24) revg = (c25/c24-1)*100;
-            }
-          }
+          var revg = r.rev_g;   /* 由抓取脚本统一按 TTM 同比（港股回退年度口径）算好 */
           return {
-            co:r.co, code:r.code, mkt:r.mkt, grp:r.grp, px:r.px,
+            co:r.co, code:r.code, mkt:mktLabel(r.mkt), exch:exchLabel(r.code)||'—', grp:r.grp, px:r.px,
             rev:r.rev, rev_g:revg==null?null:Math.round(revg*10)/10,
             np:r.np, eps:r.eps, eps_n:r.eps_n, eps_g:r.eps_g,
             pe:r.pe, pe_pct:pctRank(peArr, r.pe),
@@ -1039,10 +1059,11 @@
           {key:'co', label:'公司', align:'left', rowh:true},
           {key:'code', label:'代码', align:'left', type:'text'},
           {key:'mkt', label:'市场', align:'left', type:'text'},
+          {key:'exch', label:'交易所', align:'left', type:'text'},
           {key:'grp', label:'分类', align:'left', type:'text'},
           {key:'px', label:'现价', unit:'本币', digits:2},
           {key:'mcap', label:'市值', unit:'亿元', digits:0},
-          {key:'rev', label:'收入', unit:'亿元', digits:1},
+          {key:'rev', label:'收入(TTM)', unit:'亿元', digits:1},
           {key:'rev_g', label:'收入增速', unit:'%', type:'pct', digits:1},
           {key:'np', label:'净利润', unit:'亿元', digits:1},
           {key:'eps', label:'EPS', unit:'元', digits:2},
@@ -2364,25 +2385,27 @@
     (D.valuation['2026']||[]).forEach(function(r){ byMcap[r.code] = r.mcap || 0; });
     cos.sort(function(a,b){ return (byMcap[b.code]||0)-(byMcap[a.code]||0); });
 
-    /* 初始化状态：默认选市值前 6 */
+    /* 初始化状态：默认选市值前 6（小米分部无市值，默认不勾选） */
+    var defaultSel = {};
+    cos.slice(0,6).forEach(function(c){ defaultSel[c.code] = true; });
     EQSTATE = {}; EQINST = {};
     EQGROUPS.forEach(function(g){
       var sel = {};
-      cos.slice(0,6).forEach(function(c){ sel[c.code] = true; });
+      Object.keys(defaultSel).forEach(function(k){ sel[k] = true; });
       EQSTATE[g.id] = {metric:g.def, sel:sel};
     });
 
     var html = '<div class="eq-wrap">';
     /* 顶部统一公司池说明 + 全选/清空（作用于全部三图） */
     html += '<div class="eq-picker"><div class="eq-hd">'
-         +  '<b>公司池（A股/港股整车 · 共 '+cos.length+' 家）</b>'
+         +  '<b>公司池（A股/港股整车 + 汽车分部 · 共 '+cos.length+' 家）</b>'
          +  '<span class="eq-hint">勾选后三张图同步显示 · 默认市值前 6</span></div>'
          +  '<div class="eq-acts"><button type="button" class="eq-mini" data-eqall="1">全选</button>'
          +  '<button type="button" class="eq-mini" data-eqall="0">清空</button>'
          +  '<button type="button" class="eq-mini" data-eqall="top">市值前6</button></div>'
          +  '<div class="eq-cos">' + cos.map(function(c,i){
-              return '<label class="eq-co on" data-code="'+c.code+'"><span class="eq-dot" style="background:'+EQCOLOR[i%EQCOLOR.length]+'"></span>'
-                   + c.name+' <span style="opacity:.6;font-size:9px">'+(c.mkt==='A'?'A':'HK')+'</span></label>';
+              return '<label class="eq-co'+(defaultSel[c.code]?' on':'')+'" data-code="'+c.code+'"><span class="eq-dot" style="background:'+EQCOLOR[i%EQCOLOR.length]+'"></span>'
+                   + c.name+' <span class="eq-mkt-tag">'+mktLabel(c.market)+'</span></label>';
             }).join('') + '</div></div>';
 
     EQGROUPS.forEach(function(g){
@@ -2397,6 +2420,31 @@
         + '<div class="eq-note" id="eqnote-'+g.id+'"></div>'
         + '</div>';
     });
+    /* 第四张：年度销量 + ASP（图表 + 文字表格） */
+    var S = window.SALES_DATA;
+    if(S && S.rows && S.rows.length){
+      var yrs = S.meta.years;
+      html += '<div class="eq-card eq-sales-card" data-eqg="sales">'
+        + '<div class="card-hd"><div class="card-t">年度销量与平均售价 · 10 年历史 + 2 年展望</div>'
+        + '<div class="hdr"><span class="card-s">万辆 · 万元 · 空白=未取得可核验公开值</span>'
+        + '<button type="button" class="csvbtn" data-eqcsv="sales">CSV</button></div></div>'
+        + '<div class="eq-chart" id="ec-eq-sales"></div>'
+        + '<div class="eq-note" id="eqnote-sales"></div>'
+        + '<div class="eq-sales-tbl"><table><thead><tr>'
+        + '<th>公司</th><th>对应品牌</th>'
+        + yrs.map(function(y){ return '<th>'+y+'</th>'; }).join('')
+        + '<th>ASP 2024</th><th>ASP 2025</th><th>口径与来源（悬停）</th></tr></thead><tbody>'
+        + S.rows.map(function(r){
+            var tip = (r.source||'') + '｜' + (r.note||'');
+            return '<tr data-scode="'+r.code+'"><td class="rowh">'+r.co+' <span class="eq-mkt">'+(r.mkt==='HK'?'港股':(r.mkt==='A'?'A股':'分部'))+'</span></td>'
+              + '<td class="rowh">'+r.brand+'</td>'
+              + r.sales.map(function(v){ return '<td>'+(v==null?'<span class="nil">—</span>':fx(v, v<10?2:1))+'</td>'; }).join('')
+              + '<td>'+(r.asp24==null?'<span class="nil">—</span>':fx(r.asp24,2))+'</td>'
+              + '<td>'+(r.asp25==null?'<span class="nil">—</span>':fx(r.asp25,2))+'</td>'
+              + '<td class="eq-src" title="'+tip.replace(/"/g,'&quot;')+'">'+r.source+'</td></tr>';
+          }).join('')
+        + '</tbody></table></div></div>';
+    }
     html += '</div>';
     return html;
   }
@@ -2454,6 +2502,64 @@
     };
   }
 
+  function salesRows(){
+    var S = window.SALES_DATA;
+    if(!S || !S.rows) return [];
+    var sel = (EQSTATE.abs && EQSTATE.abs.sel) || {};
+    var seen = {}, out = [];
+    S.rows.forEach(function(r){
+      var codes = [r.code].concat(r.aliases || []);
+      var on = codes.some(function(c){ return sel[c]; });
+      if(!on || seen[r.brand]) return;
+      seen[r.brand] = 1; out.push(r);
+    });
+    return out;
+  }
+
+  function salesOption(){
+    var S = window.SALES_DATA;
+    if(!S || !S.rows) return {};
+    var years = S.meta.years, rows = salesRows();
+    var D = window.EQUITIES_DATA;
+    var series = rows.map(function(r){
+      var ci = D ? D.companies.map(function(c){return c.code;}).indexOf(r.code) : 0;
+      var color = EQCOLOR[(ci<0?0:ci)%EQCOLOR.length];
+      return {
+        name:r.brand, type:'line', symbol:'circle', symbolSize:4, connectNulls:false,
+        lineStyle:{width:2, color:color}, itemStyle:{color:color}, emphasis:{focus:'series'},
+        data:r.sales.map(function(v){ return v==null?null:Math.round(v*100)/100; })
+      };
+    });
+    var fIdx = years.indexOf('2026E');
+    var markArea = fIdx>0 ? {silent:true, itemStyle:{color:'rgba(180,190,205,.10)'},
+      data:[[{xAxis:years[fIdx]},{xAxis:years[years.length-1]}]]} : null;
+    if(series.length && markArea) series[0].markArea = markArea;
+    return {
+      animationDuration:500,
+      grid:{left:56,right:20,top:34,bottom:46},
+      legend:EC.legend(rows.map(function(r){return r.brand;})),
+      tooltip:EC.tipAxis(function(ps){
+        if(!ps.length) return '';
+        var h='<b>'+ps[0].axisValue+'</b>'+(String(ps[0].axisValue).indexOf('E')>=0?' <span style="color:#b4861b">（目标/预测）</span>':'');
+        ps.forEach(function(p){ if(p.value!=null) h+='<br>'+p.marker+p.seriesName+' <b>'+fx(p.value,1)+'</b> 万辆'; });
+        return h;
+      }),
+      xAxis:EC.ax({type:'category',data:years,boundaryGap:false,
+        axisLabel:{color:'#9aa3ad',fontSize:9,interval:0,rotate:0}}),
+      yAxis:EC.ax({type:'value',name:'万辆',nameTextStyle:{color:'#9aa3ad',fontSize:9}}),
+      series:series
+    };
+  }
+
+  function salesCsv(){
+    var S = window.SALES_DATA;
+    var head = [['公司','品牌'].concat(S.meta.years,['ASP2024(万元)','ASP2025(万元)','来源'])];
+    return head.concat(S.rows.map(function(r){
+      return [r.co,r.brand].concat(r.sales.map(function(v){return v==null?'':v;}),
+        [r.asp24==null?'':r.asp24, r.asp25==null?'':r.asp25, r.source||'']);
+    }));
+  }
+
   function eqCsv(gid){
     var D = window.EQUITIES_DATA, g = EQGROUPS.filter(function(x){return x.id===gid;})[0];
     var st = EQSTATE[gid];
@@ -2491,11 +2597,24 @@
         if(note) note.innerHTML = eqNote(g.id);
       }catch(e){ console.error('eq chart '+g.id, e); }
     });
+    /* 销量图 */
+    var se = document.getElementById('ec-eq-sales');
+    if(se && window.SALES_DATA){
+      try{
+        var sc = echarts.init(se, null, {renderer:'canvas'});
+        sc.setOption(salesOption());
+        EQINST.sales = sc;
+        if(window.EC) EC.track(sc);
+        var sn = document.getElementById('eqnote-sales');
+        if(sn) sn.innerHTML = eqNote('sales');
+      }catch(e){ console.error('eq chart sales', e); }
+    }
     /* CSV */
     document.querySelectorAll('[data-eqcsv]').forEach(function(btn){
       btn.onclick = function(){
         var gid = btn.getAttribute('data-eqcsv');
-        EC.downloadCSV('equities-'+gid+'-'+EQSTATE[gid].metric+'.csv', eqCsv(gid));
+        if(gid==='sales') EC.downloadCSV('equities-sales-asp.csv', salesCsv());
+        else EC.downloadCSV('equities-'+gid+'-'+EQSTATE[gid].metric+'.csv', eqCsv(gid));
       };
     });
     /* 指标 tab */
@@ -2514,6 +2633,7 @@
         label.classList.toggle('on', on);
         EQGROUPS.forEach(function(g){ EQSTATE[g.id].sel[code] = on; });
         EQGROUPS.forEach(function(g){ redraw(g.id); });
+        redraw('sales');
       };
     });
     /* 全选/清空/前6 */
@@ -2532,6 +2652,7 @@
           label.classList.toggle('on', on);
         });
         EQGROUPS.forEach(function(g){ EQSTATE[g.id].sel = set; redraw(g.id); });
+        redraw('sales');
       };
     });
   }
@@ -2546,6 +2667,12 @@
   }
 
   function eqNote(gid){
+    if(gid==='sales'){
+      var nS = salesRows().length;
+      return '当前显示 <b>'+nS+'</b> 家已勾选公司（A/H 按品牌去重）· 历史 2016–2025 为公司披露销量，'
+        + '灰色区 2026E–2027E 为公开销量目标/预测（如已披露）。'
+        + '表格列出全部上市公司，空白=未取得可核验公开值；ASP 优先采用财报汽车业务收入÷销量口径，悬停「口径与来源」列查看细节。';
+    }
     var st = EQSTATE[gid];
     var n = Object.keys(st.sel).filter(function(k){return st.sel[k];}).length;
     var g = EQGROUPS.filter(function(x){return x.id===gid;})[0];

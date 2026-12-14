@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
-"""核心标的：A股/港股整车上市公司估值 + 季度财务对比数据。
+"""核心标的：A股/港股整车上市公司估值 + 季度财务对比数据（系统性修复版）。
 
 数据源：
   - A股财务报表：东方财富 F10 数据中心 RPT_F10_FINANCE_MAINFINADATA / GINCOME / GCASHFLOW
   - A股机构一致预期：同花顺 F10 worth.html（2026/2027/2028 EPS 均值/机构数）
-  - 港股财务报表：东方财富港股 F10（无公开 API，用无头 Chromium DOM 抽取）
-  - 行情/市值/PE(TTM)/PB：腾讯证券 qt.gtimg.cn
-所有季度数据归一到「日历年」口径（Q1=1–3 月 … Q4=10–12 月），财报为累计数时差分还原单季。
-输出：data/equities_data.js，逐期增量缓存到 build/equity_cache/。
+  - 港股财务报表：东方财富港股 F10（无头 Chromium DOM 抽取，财务单位为人民币）
+  - 行情/市值/PE(TTM)/PB：腾讯证券；港币兑人民币：Frankfurter API
+所有财务值归一到「日历年」口径（Q1=1–3 月 … Q4=10–12 月），累计数差分还原单季。
+关键修复：同比不再信任来源的 yoy 字段（单位混乱），统一由单季/同期绝对值重算；
+港股补齐研发费用、经营利润、所得税与资本开支；港股行情按汇率折算人民币。
+输出：data/equities_data.js，逐期增量缓存到 build/.cache_equity/。
 """
 import os, re, json, time, sys, subprocess, html as H
 from concurrent.futures import ThreadPoolExecutor
@@ -21,11 +23,10 @@ os.makedirs(DATA, exist_ok=True)
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 YEARS = [2026, 2027, 2028]
-HIST_START = 2021          # 过去 5 年
-FC_YEAR = 2027             # 未来一年
+HIST_START = 2021
+FC_YEAR = 2027
+VER = "v2"
 
-# ---------------- 公司清单（A股/港股整车；剔除壳/ST/无主业整车） ----------------
-# (名称, 代码, 市场, 分组)  分组：乘用车/商用车/新能源
 A_SHARES = [
     ("比亚迪",   "002594.SZ", "A", "乘用车"),
     ("长城汽车", "601633.SH", "A", "乘用车"),
@@ -35,13 +36,7 @@ A_SHARES = [
     ("赛力斯",   "601127.SH", "A", "新能源"),
     ("北汽蓝谷", "600733.SH", "A", "新能源"),
     ("江淮汽车", "600418.SH", "A", "乘用车"),
-    ("宇通客车", "600066.SH", "A", "商用车"),
-    ("金龙汽车", "600686.SH", "A", "商用车"),
-    ("福田汽车", "600166.SH", "A", "商用车"),
-    ("一汽解放", "000800.SZ", "A", "商用车"),
-    ("中国重汽", "000951.SZ", "A", "商用车"),
     ("江铃汽车", "000550.SZ", "A", "商用车"),
-    ("汉马科技", "600375.SH", "A", "商用车"),
     ("东风股份", "600006.SH", "A", "商用车"),
 ]
 HK_SHARES = [
@@ -53,12 +48,11 @@ HK_SHARES = [
     ("零跑汽车",   "09863", "HK", "新能源"),
     ("长城汽车",   "02333", "HK", "乘用车"),
     ("广汽集团",   "02238", "HK", "乘用车"),
-    ("东风集团",   "00489", "HK", "乘用车"),
     ("北京汽车",   "01958", "HK", "乘用车"),
-    ("中国重汽",   "03808", "HK", "商用车"),
     ("华晨中国",   "01114", "HK", "乘用车"),
 ]
 COMPANIES = [dict(name=n, code=c, market=m, group=g) for n, c, m, g in A_SHARES + HK_SHARES]
+COMPANIES.append(dict(name="小米汽车（汽车分部）", code="XIAOMI-AUTO", market="SEG", group="新能源"))
 
 
 # ---------------- 工具 ----------------
@@ -83,11 +77,15 @@ def num(v):
     if isinstance(v, (int, float)):
         return float(v)
     s = str(v).replace(",", "").replace("%", "").strip()
+    neg = s.startswith("-")
+    if neg:
+        s = s[1:]
     mult = 1
     if s.endswith("亿"): mult = 1e8; s = s[:-1]
     elif s.endswith("万"): mult = 1e4; s = s[:-1]
     try:
-        return float(s) * mult
+        x = float(s) * mult
+        return -x if neg else x
     except Exception:
         return None
 
@@ -114,19 +112,20 @@ def em_api(rn, code, cols="ALL", size=60):
 KEY_MAIN = {
     "TOTALOPERATEREVE": "revenue", "MLR": "gross", "PARENTNETPROFIT": "netprofit",
     "EPSJB": "eps", "XSMLL": "gm", "XSJLL": "nm", "TAXRATE": "tax",
-    "TOTALOPERATEREVETZ": "rev_yoy", "PARENTNETPROFITTZ": "np_yoy",
 }
-KEY_INCOME = {"RESEARCH_EXPENSE": "rd", "OPERATE_PROFIT": "op", "OPERATE_PROFIT_YOY": "op_yoy"}
+KEY_INCOME = {
+    "RESEARCH_EXPENSE": "rd", "ME_RESEARCH_EXPENSE": "rd",
+    "OPERATE_PROFIT": "op", "INCOME_TAX": "tax_exp", "TOTAL_PROFIT": "pretax",
+}
 KEY_CASH = {"CONSTRUCT_LONG_ASSET": "capex"}
 
 
 def fetch_a_fin(code):
-    """返回按报告期累积的 dict：date -> {field: value}（单位统一为亿元）"""
-    key = "a_fin_" + code.replace(".", "_") + ".json"
+    key = "a_fin_%s_%s.json" % (VER, code.replace(".", "_"))
     def build():
-        main = em_api("RPT_F10_FINANCE_MAINFINADATA", code, size=30)
-        inc = em_api("RPT_F10_FINANCE_GINCOME", code, size=40)
-        cash = em_api("RPT_F10_FINANCE_GCASHFLOW", code, size=40)
+        main = em_api("RPT_F10_FINANCE_MAINFINADATA", code, size=40)
+        inc = em_api("RPT_F10_FINANCE_GINCOME", code, size=50)
+        cash = em_api("RPT_F10_FINANCE_GCASHFLOW", code, size=50)
         by = {}
         for src, keys in ((main, KEY_MAIN), (inc, KEY_INCOME), (cash, KEY_CASH)):
             for r in src:
@@ -139,10 +138,8 @@ def fetch_a_fin(code):
                     v = num(r.get(k))
                     if v is None:
                         continue
-                    if f in ("revenue", "gross", "netprofit", "rd", "op", "capex"):
+                    if f in ("revenue", "gross", "netprofit", "rd", "op", "capex", "tax_exp", "pretax"):
                         v = v / 1e8
-                    if f in ("rev_yoy", "np_yoy", "op_yoy"):
-                        v = v * 100 if abs(v) < 3 else v
                     rec[f] = round(v, 4)
         return json.dumps(by, ensure_ascii=False)
     return json.loads(cached(key, build))
@@ -157,14 +154,12 @@ def fetch_consensus(code6):
                            "https://basic.10jqka.com.cn/%s/worth.html" % code6],
                            capture_output=True).stdout.decode("gb18030", "ignore"))
         out = {}
-        # 预测年报每股收益：年度 / 机构数 / 最小 / 均值 / 最大
         m = re.search(r"汇总--预测年报每股收益.*?<tbody>(.*?)</tbody>", h, re.S)
         if m:
             for y, n, lo, avg, hi in re.findall(
                 r"<th>(20\d\d)</th>\s*<td[^>]*>(\d+)</td>\s*<td[^>]*>([\d.-]+)</td>\s*"
                 r"<td[^>]*>([\d.-]+)</td>\s*<td[^>]*>([\d.-]+)</td>", m.group(1)):
                 out[y] = {"n": int(n), "eps": num(avg), "eps_lo": num(lo), "eps_hi": num(hi)}
-        # 预测净利润：另一张表，列可能含净利润均值
         m2 = re.search(r"汇总--预测年报净利润.*?<tbody>(.*?)</tbody>", h, re.S)
         if m2:
             for y, n, lo, avg, hi in re.findall(
@@ -176,37 +171,50 @@ def fetch_consensus(code6):
     return json.loads(cached(key, build))
 
 
-# ---------------- 行情：腾讯证券（A股/港股） ----------------
-def fetch_quotes():
+# ---------------- 行情 + 汇率 ----------------
+def fetch_fx_hkd_cny():
+    def build():
+        return curl("https://api.frankfurter.app/latest?from=HKD&to=CNY", 15)
+    try:
+        d = json.loads(cached("fx_hkd_cny.json", build))
+        return float(d["rates"]["CNY"])
+    except Exception:
+        return 0.91
+
+
+def fetch_quotes(fx):
     def tk(c):
         if c["market"] == "A":
-            prefix = "sh" if c["code"].startswith("6") else "sz"
-            return prefix + c["code"].split(".")[0]
+            return ("sh" if c["code"].startswith("6") else "sz") + c["code"].split(".")[0]
         return "hk" + c["code"]
-    q = ",".join(tk(c) for c in COMPANIES)
-    def build():
-        return curl("https://qt.gtimg.cn/q=" + q, 30)
-    txt = cached("quotes.txt", build)
+    q = ",".join(tk(c) for c in COMPANIES if c["market"] in ("A", "HK"))
+    txt = cached("quotes.txt", lambda: curl("https://qt.gtimg.cn/q=" + q, 30))
     out = {}
     for c in COMPANIES:
+        if c["market"] not in ("A", "HK"):
+            continue
         k = tk(c)
         m = re.search(r'v_%s="([^"]*)"' % re.escape(k), txt)
         if not m:
             continue
         f = m.group(1).split("~")
         try:
+            px = num(f[3]); chg = num(f[32]); pe = num(f[39])
             if c["market"] == "A":
-                px, chg, pe, pb, mcap = num(f[3]), num(f[32]), num(f[39]), num(f[46]), num(f[45])
+                pb = num(f[46]); mcap = num(f[45]); px_cny = px; mcap_cny = mcap
             else:
-                px, chg = num(f[3]), num(f[32])
-                pe, pb, mcap = num(f[39]), num(f[46]), num(f[45])
+                pb = num(f[58]); mcap = num(f[45])
+                px_cny = px * fx if px else None
+                mcap_cny = mcap * fx if mcap else None
+            out[c["code"]] = {"px": px, "px_cny": px_cny, "chg": chg, "pe": pe,
+                              "pb": pb, "mcap": mcap_cny,
+                              "mcap_hkd": mcap if c["market"] == "HK" else None}
         except Exception:
             continue
-        out[c["code"]] = {"px": px, "chg": chg, "pe": pe, "pb": pb, "mcap": mcap}
     return out
 
 
-# ---------------- 港股：东方财富 F10 DOM（无头浏览器） ----------------
+# ---------------- 港股：东方财富 F10 DOM ----------------
 def _browser():
     for b in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable"):
         import shutil
@@ -215,7 +223,6 @@ def _browser():
 
 
 def _dom(code):
-    """用无头 Chromium 抓取港股 F10 财务分析 DOM，失败重试一次。"""
     url = ("https://emweb.securities.eastmoney.com/PC_HKF10/pages/home/index.html"
            "?code=%s&type=web&color=w#/NewFinancialAnalysis" % code)
     for attempt in range(2):
@@ -224,190 +231,282 @@ def _dom(code):
                                 "--virtual-time-budget=9000", "--dump-dom", url],
                                capture_output=True, timeout=60)
             h = p.stdout.decode("utf-8", "ignore")
-            if "截止日期" in h:
+            if "截止日期" in h and "利润表" in h:
                 return h
         except Exception as e:
             print("  ! %s DOM 第%d次失败 %s" % (code, attempt+1, e), file=sys.stderr)
     return ""
 
 
+def _flat(html_text):
+    h = re.sub(r"(?is)<(script|style).*?</\1>", " ", html_text)
+    return H.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)))
+
+
+def _dates_after(txt, anchor, count=8):
+    i = txt.find(anchor)
+    if i < 0:
+        return []
+    ds = re.findall(r"\b(\d\d)-(\d\d)-(\d\d)\b", txt[i:i+400])
+    return ["20%s-%s-%s" % d for d in ds[:count]]
+
+
+def _row_vals(txt, start_pat, end_pat, n):
+    m = re.search(start_pat + r"(.*?)" + end_pat, txt)
+    if not m:
+        return []
+    out = []
+    for v in re.findall(r"-?[\d,.]+(?:亿|万)?|--", m.group(1)):
+        if v == "--":
+            out.append(None)
+        else:
+            x = num(v)
+            out.append(x / 1e8 if x is not None and ("亿" in v or "万" in v) else x)
+    return out[:n]
+
+
 def fetch_hk_fin(code):
-    key = "hk_fin_" + code + ".json"
+    key = "hk_fin_%s_%s.json" % (VER, code)
     def build():
         h = cached("hk_dom_" + code + ".html", lambda: _dom(code))
-        # 去掉 script/style，压平文本
-        h = re.sub(r"(?is)<(script|style).*?</\1>", " ", h)
-        txt = re.sub(r"<[^>]+>", " ", h)
-        txt = H.unescape(re.sub(r"\s+", " ", txt))
-        i = txt.find("截止日期")
-        if i < 0:
+        if not h:
             return "{}"
-        seg = txt[i:i + 9000]
-        # 截止日期列：26-09-30 / 26-06-30 …
-        dates = re.findall(r"\b(\d\d)-(\d\d)-(\d\d)\b", seg[:200])
-        cols = ["20%s-%s-%s" % d for d in dates]
+        t = _flat(h)
+        if "截止日期" not in t:
+            return "{}"
+        cols = _dates_after(t, "截止日期", 8)
         if not cols:
             return "{}"
+        n = len(cols)
         out = {}
-        # 关键字 -> 单列值序列（保留原始字符串，含「亿/万」）
-        patterns = {
-            "revenue": (r"营业总收入\(元\) (.*?) 营业总收入同比增长", 1),
-            "gross": (r"毛利润\(元\) (.*?) 毛利润同比增长", 1),
-            "netprofit": (r"归母净利润\(元\) (.*?) 归母净利润同比增长", 1),
-            "gm": (r"毛利率\(%\) (.*?) 净利率\(%\)", 1),
-            "nm": (r"毛利率\(%\) .*? 净利率\(%\) (.*?) 年化投资回报率", 1),
-            "tax": (r"所得税/利润总额\(%\) (.*?) 经营现金流", 1),
-        }
-        def vals(pat):
-            m = re.search(pat, seg)
-            if not m:
-                return []
-            return re.findall(r"-?[\d,.]+(?:亿|万)?", m.group(1))
-        for f, (pat, _) in patterns.items():
-            vs = vals(pat)
-            for j, c in enumerate(cols):
-                if j >= len(vs):
-                    break
-                v = vs[j]
-                x = num(v)   # num() 已处理亿/万后缀
-                if x is None:
-                    continue
-                if f in ("revenue", "gross", "netprofit"):
-                    x = x / 1e8   # 统一为亿元
-                out.setdefault(c, {})[f] = round(x, 4)
+        def put(field, vals):
+            for j, v in enumerate(vals[:n]):
+                if v is not None:
+                    out.setdefault(cols[j], {})[field] = round(v, 4)
+        put("revenue", _row_vals(t, r"营业总收入\(元\) ", r"营业总收入同比增长", n))
+        put("gross",   _row_vals(t, r"毛利润\(元\) ", r"毛利润同比增长", n))
+        put("netprofit", _row_vals(t, r"归母净利润\(元\) ", r"归母净利润同比增长", n))
+        put("gm", _row_vals(t, r"毛利率\(%\) ", r"净利率\(%\)", n))
+        put("nm", _row_vals(t, r"净利率\(%\) ", r"年化投资回报率", n))
+        put("tax", _row_vals(t, r"所得税/利润总额\(%\) ", r"经营现金流/营业收入", n))
+        put("rd", _row_vals(t, r"利润表 显示空行.*?研发费用 ", r"以股份为基础的付款", n))
+        put("op", _row_vals(t, r"利润表 显示空行.*?经营溢利 ", r"财务收入净额", n))
+        put("pretax", _row_vals(t, r"利润表 显示空行.*?税前利润 ", r"所得税费用", n))
+        put("tax_exp", _row_vals(t, r"利润表 显示空行.*?所得税费用 ", r"持续经营业务税后利润", n))
+        # 部分港股（如东风集团）主要指标表为空，改从利润表直接取绝对值
+        if not any("revenue" in v for v in out.values()):
+            inc_cols = _dates_after(t, "利润表 显示空行", 8)
+            if inc_cols:
+                ni = len(inc_cols)
+                out = {}
+                def puti(field, vals):
+                    for j, v in enumerate(vals[:ni]):
+                        if v is not None:
+                            out.setdefault(inc_cols[j], {})[field] = round(v, 4)
+                puti("revenue", _row_vals(t, r"利润表 显示空行.*?营运收入合计 ", r"销售成本", ni))
+                puti("gross", _row_vals(t, r"利润表 显示空行.*?毛利 ", r"其他收益", ni))
+                puti("netprofit", _row_vals(t, r"利润表 显示空行.*?除税后溢利:母公司擁有人 ", r"每股指标", ni))
+                puti("rd", _row_vals(t, r"利润表 显示空行.*?研发费用 ", r"以股份为基础的付款", ni))
+                puti("op", _row_vals(t, r"利润表 显示空行.*?经营溢利 ", r"财务收入净额", ni))
+                puti("pretax", _row_vals(t, r"利润表 显示空行.*?税前利润 ", r"所得税费用", ni))
+                puti("tax_exp", _row_vals(t, r"利润表 显示空行.*?所得税费用 ", r"持续经营业务税后利润", ni))
+        cf_cols = _dates_after(t, "现金流量表 显示空行", 8)
+        if cf_cols:
+            a = _row_vals(t, r"现金流量表 显示空行.*?购入物业、厂房及设备 ", r"购建无形资产及其他资产", len(cf_cols))
+            b = _row_vals(t, r"现金流量表 显示空行.*?购建无形资产及其他资产 ", r"出售╱部分出售合营公司", len(cf_cols))
+            for j, d in enumerate(cf_cols):
+                x, y = (a[j] if j < len(a) else None), (b[j] if j < len(b) else None)
+                if x is not None or y is not None:
+                    out.setdefault(d, {})["capex"] = round(abs(x or 0) + abs(y or 0), 4)
         return json.dumps(out, ensure_ascii=False)
     return json.loads(cached(key, build))
 
 
 # ---------------- 差分转单季 + 对齐日历年 ----------------
+ABS_KEYS = ("revenue", "gross", "netprofit", "rd", "op", "capex", "tax_exp", "pretax")
+
+
 def to_quarters(cum, years):
-    """累积报告期 -> 单季 dict。按相邻报告期差分，避免缺季报导致的错位。"""
-    dates = sorted(d for d in cum if len(d)==10 and d[5:7] in ("03","06","09","12"))
+    dates = sorted(d for d in cum if len(d) == 10 and d[5:7] in ("03", "06", "09", "12"))
     qy = {}
-    prev_date = None
     for date in dates:
         y, m = int(date[:4]), int(date[5:7])
-        if y < years[0]-1: 
-            prev_date = date
-            continue
-        q = (m-1)//3+1
-        key = "%dQ%d" % (y,q)
-        cur = dict(cum[date])
-        pcum = cum.get(prev_date) if prev_date else None
-        same_year_prev = pcum and pcum is not None and int(prev_date[:4])==y
-        # 首期若是 Q2/Q3/Q4（缺同年更早报告期），累计值不可比作单季，置空
-        if prev_date is None and q != 1:
-            for f in ("revenue","gross","netprofit","rd","op","capex"):
-                cur[f] = None
-        for f in ("revenue","gross","netprofit","rd","op","capex"):
-            if f not in cur: continue
-            # 仅当上一报告期与本期同年（或本期为Q1且上期为上年Q4）才差分
-            # Q1 累计即单季，不差分；Q2/Q3/Q4 减同年上一报告期累计
-            if pcum and f in pcum and same_year_prev:
-                cur[f] = round(cur[f]-pcum[f],4)
+        q = (m - 1) // 3 + 1
+        key = "%dQ%d" % (y, q)
+        cur = {k: v for k, v in cum[date].items() if k != "name"}
+        prev = None
+        if q > 1:
+            pm = 3 * (q - 1)
+            pd = "%d-%02d-%02d" % (y, pm, 31 if pm in (3, 12) else 30)
+            if pd in cum:
+                prev = cum[pd]
+            if prev is None:
+                for f in ABS_KEYS:
+                    cur[f] = None
+        if prev:
+            for f in ABS_KEYS:
+                if f in cur and f in prev:
+                    cur[f] = round(cur[f] - prev[f], 4)
+                elif f in cur:
+                    cur[f] = None
         qy[key] = cur
-        prev_date = date
-    # 单季同比
+    for key, r in qy.items():
+        if r.get("revenue"):
+            if r.get("gross") is not None:
+                r["gm"] = round(r["gross"] / r["revenue"] * 100, 2)
+            if r.get("netprofit") is not None:
+                r["nm"] = round(r["netprofit"] / r["revenue"] * 100, 2)
+        if r.get("pretax") and r.get("tax_exp") is not None:
+            r["tax"] = round(r["tax_exp"] / r["pretax"] * 100, 2)
+        r.setdefault("gm", None); r.setdefault("nm", None); r.setdefault("tax", None)
     for key, cur in qy.items():
         y, q = int(key[:4]), int(key[-1])
-        ly = qy.get("%dQ%d" % (y-1,q))
-        for f, base in (("rev_yoy","revenue"),("np_yoy","netprofit"),("op_yoy","op")):
-            if base in cur and ly and ly.get(base) not in (None,0) and cur[base] is not None:
-                cur[f] = round((cur[base]/ly[base]-1)*100,2)
+        ly = qy.get("%dQ%d" % (y - 1, q))
+        for f, out in (("revenue", "rev_yoy"), ("netprofit", "np_yoy"), ("op", "op_yoy"),
+                       ("gross", "gp_yoy"), ("rd", "rd_yoy")):
+            if cur.get(f) is not None and ly and ly.get(f) not in (None, 0):
+                cur[out] = round((cur[f] / ly[f] - 1) * 100, 2)
             else:
-                cur[f] = None
+                cur[out] = None
     return qy
 
 
-# ---------------- 2026Q4 补齐 + 2027 预测季度 ----------------
+# ---------------- 预测季度 ----------------
 def fill_forecast(qrows, cons, c):
-    """用最近可得季度的季节结构 + 一致预期增速，补齐 2026Q4 与 2027Q1–Q4。
-    标记 f=1（预测）。保守：缺历史的公司只填趋势线，不臆造绝对值。"""
-    if not qrows: return qrows
     idx = {r["q"]: r for r in qrows}
-    # 2026Q4：用 2026 前三季均值（若无 2026Q3 用最后一季）
-    base = [idx.get("2026Q%d"%i) for i in (1,2,3)]
-    base = [b for b in base if b]
-    if not base:
-        base = [r for r in qrows if r.get("rev") is not None][-2:]
-    ref = base[-1] if base else None
-    # 预测增速：优先 2027 一致预期 EPS 相对 2026，否则 8%
-    g = 0.08
-    cn = cons.get(c["code"], {})
-    e26, e27 = cn.get("2026",{}).get("eps"), cn.get("2027",{}).get("eps")
-    if e26 and e27 and e26>0: g = max(-0.3, min(0.6, e27/e26-1))
-    def fill(q, growth):
-        r = idx[q]
-        if ref is None: return
-        for f in ("rev","gp","capex","op","np","rd"):
-            v = ref.get(f)
-            if v is not None: r[f] = round(v*(1+growth),2)
-        for f in ("gm","nm","tax"):
-            if ref.get(f) is not None: r[f] = ref[f]
-        if ref.get("rev") and r.get("rev"): r["rev_g"] = round(growth*100,2)
-        if ref.get("np") and r.get("np"): r["np_g"] = round(growth*100,2)
+    e26 = (cons.get(c["code"], {}).get("2026") or {}).get("eps")
+    e27 = (cons.get(c["code"], {}).get("2027") or {}).get("eps")
+    growth = None
+    if e26 and e27 and e26 > 0:
+        growth = max(-0.40, min(0.60, e27 / e26 - 1))
+    # 收入类按最近一个实际季度的同比外推；净利润按一致预期 EPS 增速，两者不可混用
+    rev_g = None
+    for q in sorted(idx):
+        r0 = idx[q]
+        if r0.get("f") or not q.endswith("Q3"):
+            continue
+        prev = idx.get("%dQ3" % (r0["y"] - 1))
+        if prev and prev.get("rev") and r0.get("rev"):
+            rev_g = max(-0.30, min(0.50, r0["rev"] / prev["rev"] - 1))
+    def fill(q, srcq, g, est):
+        r, src = idx.get(q), idx.get(srcq)
+        if not r or not src:
+            return
+        mult = 1 + (g or 0)
+        rmult = 1 + (rev_g or 0)
+        for f in ("rev", "gp", "capex", "op", "rd"):
+            v = src.get(f)
+            r[f] = round(v * rmult, 2) if v is not None else None
+        v = src.get("np")
+        r["np"] = round(v * mult, 2) if v is not None else None
+        for f in ("gm", "nm", "tax"):
+            r[f] = src.get(f)
+        r["rev_g"] = round((rev_g or 0) * 100, 2) if src.get("rev") is not None else None
+        r["np_g"] = round(g * 100, 2) if g is not None and src.get("np") is not None else None
         r["f"] = 1
-    fill("2026Q4", 0)           # Q4 用最近季度水平延续
-    for i in range(1,5):
-        fill("2027Q%d"%i, g)     # 2027 按预期增速整体平移
+        r["est"] = 1 if est else 0
+    fill("2026Q4", "2025Q4", 0, True)
+    for i in range(1, 5):
+        fill("2027Q%d" % i, "2026Q%d" % i, growth, growth is None)
     return qrows
 
 
-# ---------------- 组装年度估值表 ----------------
-def build_valuation(companies, quotes, cons, a_fin, hk_fin):
-    """每家公司每年一行。有一致预期用预期 EPS；否则用 TTM/最新 EPS 作代理并标注 est。"""
+# ---------------- 小米汽车分部（只取汽车业务） ----------------
+XIAOMI_AUTO = {
+    # 来源：小米集团季度业绩公告「智能电动汽车及AI等创新业务」分部
+    "2024Q2": dict(rev=64.0, np=None), "2024Q3": dict(rev=97.0, np=None),
+    "2024Q4": dict(rev=167.0, np=-7.0), "2025Q1": dict(rev=186.0, np=-5.0),
+    "2025Q2": dict(rev=213.0, np=None), "2025Q3": dict(rev=290.0, np=7.0),
+    "2025Q4": dict(rev=372.0, np=11.0), "2026Q1": dict(rev=199.0, np=-31.0),
+    "2026Q2": dict(rev=249.0, np=-26.0), "2026Q3": dict(rev=239.0, np=-34.0),
+}
+
+
+def xiaomi_quarters():
+    rows = []
+    for y in range(HIST_START, FC_YEAR + 1):
+        for q in range(1, 5):
+            key = "%dQ%d" % (y, q)
+            d = XIAOMI_AUTO.get(key, {})
+            rows.append({"q": key, "y": y, "f": 1 if y >= 2027 else 0,
+                         "rev": d.get("rev"), "gp": None, "capex": None, "op": None,
+                         "np": d.get("np"), "gm": None, "rd": None, "nm": None, "tax": None,
+                         "rev_g": None, "gp_g": None, "rd_g": None, "np_g": None})
+    for i, r in enumerate(rows):
+        if i >= 4 and rows[i-4].get("rev") and r.get("rev") is not None:
+            r["rev_g"] = round((r["rev"] / rows[i-4]["rev"] - 1) * 100, 2)
+    return fill_forecast(rows, {}, dict(code="XIAOMI-AUTO", market="SEG"))
+
+
+# ---------------- 年度估值表 ----------------
+def build_valuation(companies, quotes, cons, a_fin, hk_fin, quarters):
     out = {str(y): [] for y in YEARS}
     for c in companies:
         code = c["code"]
         q = quotes.get(code, {})
-        px, mcap, pe_ttm = q.get("px"), q.get("mcap"), q.get("pe")
+        px, px_cny = q.get("px"), q.get("px_cny")
+        mcap, pe_ttm, pb = q.get("mcap"), q.get("pe"), q.get("pb")
         cn = cons.get(code, {})
-        fin = a_fin.get(code) if c["market"] == "A" else hk_fin.get(code, {})
-        # 最新年度 EPS 基准
-        eps_base = None
-        if c["market"] == "A":
-            for d in sorted(fin, reverse=True):
-                if d.endswith("12-31") and fin[d].get("eps") is not None:
-                    eps_base = fin[d]["eps"]; break
-        if eps_base is None and pe_ttm and px and pe_ttm > 0:
-            eps_base = px / pe_ttm
-        shares = (mcap * 1e8 / px) if (mcap and px) else None
-        # 最新净利率
-        nm = None
-        for d in sorted(fin, reverse=True):
-            if fin[d].get("nm") is not None:
-                nm = fin[d]["nm"] / 100; break
+        rows = quarters.get(code, [])
+        rev4 = [r["rev"] for r in rows if not r.get("f") and r.get("rev") is not None][-4:]
+        np4 = [r["np"] for r in rows if not r.get("f") and r.get("np") is not None][-4:]
+        ttm_rev = sum(rev4) if rev4 else None
+        ttm_np = sum(np4) if np4 else None
+        # 半年报公司（港股常见）：用「本期 H1 + 上一完整年度 − 上年同期 H1」还原 TTM
+        if (ttm_rev is None or ttm_np is None) and c["market"] == "HK":
+            hk = hk_fin.get(code, {})
+            ds = sorted(hk)
+            h1s = [d for d in ds if d.endswith("-06-30")]
+            if h1s:
+                cur = h1s[-1]; y = int(cur[:4])
+                fy = "%d-12-31" % (y - 1); ph1 = "%d-06-30" % (y - 1)
+                if ttm_rev is None and all(d in hk and "revenue" in hk[d] for d in (cur, fy, ph1)):
+                    ttm_rev = hk[cur]["revenue"] + hk[fy]["revenue"] - hk[ph1]["revenue"]
+                if ttm_np is None and all(d in hk and "netprofit" in hk[d] for d in (cur, fy, ph1)):
+                    ttm_np = hk[cur]["netprofit"] + hk[fy]["netprofit"] - hk[ph1]["netprofit"]
+        ttm_eps = (ttm_np * 1e8 / (mcap * 1e8 / px_cny)) if (ttm_np is not None and mcap and px_cny) else None
+        eps_base = ttm_eps
+        # 收入增速：优先 TTM 同比（需 8 个实际季度），港股不足 8 期时用 2025 vs 2024 年度口径
+        rev_g = None
+        nonf_rev = [r["rev"] for r in rows if not r.get("f") and r.get("rev") is not None]
+        if len(nonf_rev) >= 8:
+            cur4, pre4 = sum(nonf_rev[-4:]), sum(nonf_rev[-8:-4])
+            if pre4:
+                rev_g = round((cur4 / pre4 - 1) * 100, 2)
+        if rev_g is None and c["market"] == "HK":
+            hk = hk_fin.get(code, {})
+            r24 = hk.get("2024-12-31", {}).get("revenue")
+            r25 = hk.get("2025-12-31", {}).get("revenue")
+            if r24 and r25:
+                rev_g = round((r25 / r24 - 1) * 100, 2)
         for y in YEARS:
             e = cn.get(str(y), {})
-            eps = e.get("eps")
+            eps, np_y = e.get("eps"), e.get("np")
             est = False
             if eps is None:
-                # 无一致预期：用 TTM EPS（2026）/按 8% 假设年增外推（2027/2028）
-                if eps_base and eps_base > 0:
-                    eps = eps_base
-                    if y == 2027: eps = eps * 1.08
-                    elif y == 2028: eps = eps * 1.08 * 1.08
-                    est = True
-                elif pe_ttm and px and pe_ttm > 0:
-                    eps = px / pe_ttm; est = True
-            if eps is None:
-                # 连行情都没有：仍出行，字段留空
-                out[str(y)].append({
-                    "co": c["name"], "code": code, "mkt": c["market"], "grp": c["group"],
-                    "px": px, "mcap": mcap, "est": True, "eps_n": 0,
-                })
-                continue
-            pe = round(px / eps, 2) if (px and eps > 0) else (pe_ttm if est else None)
-            np_y = (eps * shares / 1e8) if (shares and eps) else e.get("np")
-            eps_g = round((eps / eps_base - 1) * 100, 2) if (eps_base and eps_base > 0) else None
-            rev_y = (np_y / nm) if (np_y and nm and nm > 0) else None
-            ps = round(mcap / rev_y, 2) if (mcap and rev_y and rev_y > 0) else None
+                eps = eps_base
+                est = True
+                if eps is not None and y > 2026:
+                    eps = eps * (1.08 ** (y - 2026))
+            base_eps = (cn.get(str(y - 1), {}).get("eps") or eps_base)
+            eps_g = round((eps / base_eps - 1) * 100, 2) if (eps and base_eps and base_eps > 0) else None
+            pe = round(px_cny / eps, 2) if (px_cny and eps and eps > 0) else None
+            if np_y is None and ttm_np is not None:
+                np_y = ttm_np          # 无一致预期时用 TTM 净利润兜底（小米分部等）
+            if np_y is None and eps is not None and mcap and px_cny:
+                np_y = eps * (mcap * 1e8 / px_cny) / 1e8
+            ps = round(mcap / ttm_rev, 2) if (mcap and ttm_rev and ttm_rev > 0) else None
             out[str(y)].append({
                 "co": c["name"], "code": code, "mkt": c["market"], "grp": c["group"],
-                "px": px, "eps": round(eps, 3), "eps_n": e.get("n", 0), "eps_g": eps_g,
-                "np": round(np_y, 2) if np_y else e.get("np"), "pe": pe, "ps": ps,
-                "mcap": mcap, "pe_ttm": pe_ttm, "pb": q.get("pb"), "chg": q.get("chg"),
-                "rev": round(rev_y, 1) if rev_y else None, "est": est,
+                "px": px, "px_cny": round(px_cny, 3) if px_cny else None,
+                "mcap": round(mcap, 1) if mcap else None,
+                "rev": round(ttm_rev, 1) if ttm_rev else None,
+                "rev_g": rev_g,
+                "np": round(np_y, 2) if np_y is not None else None,
+                "eps": round(eps, 3) if eps is not None else None,
+                "eps_n": e.get("n", 0), "eps_g": eps_g,
+                "pe": pe, "pe_ttm": pe_ttm,
+                "ps": ps, "pb": pb, "chg": q.get("chg"), "est": est,
             })
     for y in out:
         out[y].sort(key=lambda r: -(r.get("mcap") or 0))
@@ -416,7 +515,6 @@ def build_valuation(companies, quotes, cons, a_fin, hk_fin):
 
 # ---------------- 主流程 ----------------
 def main():
-    force = "--force" in sys.argv
     print("[EQ] 抓取 A 股财务三表 ...", file=sys.stderr)
     a_fin = {}
     for c in COMPANIES:
@@ -432,8 +530,9 @@ def main():
             hk_fin[code] = dat
             print("  %s: %d 期" % (code, len(dat)), file=sys.stderr)
 
-    print("[EQ] 抓取一致预期与行情 ...", file=sys.stderr)
-    cons, quotes = {}, fetch_quotes()
+    print("[EQ] 抓取一致预期、行情与汇率 ...", file=sys.stderr)
+    fx = fetch_fx_hkd_cny()
+    cons, quotes = {}, fetch_quotes(fx)
     for c in COMPANIES:
         if c["market"] == "A":
             cons[c["code"]] = fetch_consensus(c["code"].split(".")[0])
@@ -443,34 +542,38 @@ def main():
     quarters = {}
     for c in COMPANIES:
         code = c["code"]
+        if c["market"] == "SEG":
+            quarters[code] = xiaomi_quarters()
+            continue
         cum = a_fin.get(code) if c["market"] == "A" else hk_fin.get(code)
         if not cum:
             continue
         q = to_quarters(cum, [HIST_START, FC_YEAR])
-        # 只保留 2021Q1 → 2027Q4，且补齐缺失季度的 None
         rows = []
         for y in range(HIST_START, FC_YEAR + 1):
             for qq in range(1, 5):
                 key = "%dQ%d" % (y, qq)
                 rec = q.get(key, {})
                 rows.append({
-                    "q": key, "y": y, "f": 0 if y <= 2026 else 1,
+                    "q": key, "y": y, "f": 1 if y >= 2027 else 0,
                     "rev": rec.get("revenue"), "gp": rec.get("gross"),
                     "capex": rec.get("capex"), "op": rec.get("op"),
                     "np": rec.get("netprofit"), "gm": rec.get("gm"),
                     "rd": rec.get("rd"), "nm": rec.get("nm"), "tax": rec.get("tax"),
-                    "rev_g": rec.get("rev_yoy"), "gp_g": None, "rd_g": None, "np_g": rec.get("np_yoy"),
+                    "rev_g": rec.get("rev_yoy"), "gp_g": rec.get("gp_yoy"),
+                    "rd_g": rec.get("rd_yoy"), "np_g": rec.get("np_yoy"),
                 })
         quarters[code] = fill_forecast(rows, cons, c)
 
-    val = build_valuation(COMPANIES, quotes, cons, a_fin, hk_fin)
+    val = build_valuation(COMPANIES, quotes, cons, a_fin, hk_fin, quarters)
     data = {
         "meta": {
-            "source": "东方财富 F10（A股三表/港股财务）· 同花顺 F10（一致预期）· 腾讯证券（行情）",
-            "unit": "亿元 / 倍 / %",
+            "source": "东方财富 F10（A股三表/港股财务）· 同花顺 F10（一致预期）· 腾讯证券（行情）· Frankfurter（HKD/CNY）",
+            "unit": "亿元 / 倍 / % · 港股市值与现价已折算人民币",
             "generated_at": time.strftime("%Y-%m-%d %H:%M"),
             "hist_start": HIST_START, "forecast_year": FC_YEAR,
-            "note": "财务数据为上市公司公开报告，季度值由累计数差分还原并重算同比；预测期数据为机构一致预期按季节分布摊分，仅供研究参考。",
+            "fx_hkd_cny": fx,
+            "note": "单季值由累计数差分还原；所有同比由单季绝对值重算，不使用来源 yoy 字段。港股财务单位为人民币，研发/经营利润/所得税从港股 F10 利润表补充。小米仅取智能电动汽车等创新业务分部，不含手机与 IoT。预测季度按上年同期季节结构与一致预期增速摊分，2026Q4 起为预测（est=1 表示无一致预期、沿用基准）。",
         },
         "companies": COMPANIES,
         "valuation": val,
@@ -481,8 +584,8 @@ def main():
         "/* 由 fetch_equities.py 自动生成，请勿手改。源：东方财富 F10 / 同花顺 / 腾讯证券 */\n"
         "window.EQUITIES_DATA = " + s + ";\n")
     print("[EQ] 写出 %s (%d bytes)" % (OUT, len(s)), file=sys.stderr)
-    print("[EQ] 公司 %d，估值表 %s，季度序列 %d" % (
-        len(COMPANIES), "/".join("%s:%d" % (y, len(v)) for y, v in val.items()), len(quarters)), file=sys.stderr)
+    print("[EQ] 公司 %d，估值 %s，季度序列 %d，HKD/CNY %.4f" % (
+        len(COMPANIES), "/".join("%s:%d" % (y, len(v)) for y, v in val.items()), len(quarters), fx), file=sys.stderr)
 
 
 if __name__ == "__main__":

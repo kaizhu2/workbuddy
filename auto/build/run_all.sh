@@ -4,35 +4,38 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-echo "=== [1/10] 主流品牌销量（中国汽车工程学会 Autolink + 比亚迪官方快报）==="
+echo "=== [1/11] 主流品牌销量（中国汽车工程学会 Autolink + 比亚迪官方快报）==="
 python3 fetch_brand.py || { echo "品牌抓取失败"; exit 1; }
 
-echo "=== [2/10] 全国乘用车零售月度（乘联分会 CPCA，无头浏览器）==="
+echo "=== [2/11] 全国乘用车零售月度（乘联分会 CPCA，无头浏览器）==="
 python3 fetch_cpca.py || { echo "月度零售抓取失败"; exit 1; }
 
-echo "=== [3/10] 乘用车周度零售/批发（CADA 车市扫描）==="
+echo "=== [3/11] 乘用车周度零售/批发（CADA 车市扫描）==="
 python3 fetch_cpca_weekly.py || { echo "周度抓取失败"; exit 1; }
 
-echo "=== [4/10] 品牌周订单（极速车情 / 新能源探索录）==="
+echo "=== [4/11] 品牌周订单（极速车情 / 新能源探索录）==="
 python3 fetch_weekly_orders.py || { echo "周订单抓取失败"; exit 1; }
 
-echo "=== [5/10] 汽车出口（乘联分会正文 + 中商情报网厂商出口榜）==="
+echo "=== [5/11] 汽车出口（乘联分会正文 + 中商情报网厂商出口榜）==="
 python3 fetch_export.py || { echo "出口抓取失败"; exit 1; }
 
-echo "=== [6/10] 分车型销量榜（懂车帝/乘联分会 + 盖世研究院）==="
+echo "=== [6/11] 分车型销量榜（懂车帝/乘联分会 + 盖世研究院）==="
 python3 fetch_models.py || { echo "分车型抓取失败"; exit 1; }
 
-echo "=== [7/10] 工信部减免购置税新能源车型备案目录 ==="
+echo "=== [7/11] 工信部减免购置税新能源车型备案目录 ==="
 python3 fetch_miit.py || { echo "工信部备案抓取失败"; exit 1; }
 
-echo "=== [8/10] 中汽协 CAAM 月度产销（工信部转载） ==="
+echo "=== [8/11] 中汽协 CAAM 月度产销（工信部转载） ==="
 python3 fetch_caam.py || { echo "中汽协数据抓取失败"; exit 1; }
 
-echo "=== [9/10] 公安部机动车保有量 / 新注册登记 ==="
+echo "=== [9/11] 公安部机动车保有量 / 新注册登记 ==="
 python3 fetch_holdings.py || { echo "保有量数据抓取失败"; exit 1; }
 
-echo "=== [10/10] 核心标的（东财F10 / 同花顺 / 腾讯证券） ==="
+echo "=== [10/11] 核心标的（东财F10 / 同花顺 / 腾讯证券） ==="
 python3 fetch_equities.py || { echo "核心标的抓取失败"; exit 1; }
+
+echo "=== [11/11] 核心标的销量与 ASP（公司年报/产销快报整理） ==="
+python3 fetch_sales.py || { echo "销量整理失败"; exit 1; }
 
 echo "=== 校验生成的数据文件 ==="
 python3 verify.py

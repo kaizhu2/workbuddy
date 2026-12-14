@@ -103,6 +103,19 @@ else:
     print("✓ 核心标的 %d 家，估值 %d 行（%s），季度序列 %d 家" % (
         len(ed["companies"]), nv, "/".join(yrs), nq))
     if nq < 15: print("  ! 季度覆盖不足 15 家"); ok = False
+    if len(ed["companies"]) < 21: print("  ! 核心标的不足 21 家（已剔除商用车，应含小米汽车分部）"); ok = False
+    if not any(c.get("code") == "XIAOMI-AUTO" for c in ed["companies"]):
+        print("  ! 缺少小米汽车分部"); ok = False
+
+sd = load_js("sales_data.js", "SALES_DATA")
+if not sd or len(sd.get("rows", [])) < 20:
+    print("✗ 销量与 ASP 数据不足 20 行"); ok = False
+else:
+    filled = sum(1 for r in sd["rows"] if any(v is not None for v in r.get("sales", [])))
+    yrs = sd.get("meta", {}).get("years", [])
+    print("✓ 销量与 ASP %d 行（有销量 %d 行），覆盖 %s → %s" % (
+        len(sd["rows"]), filled, yrs[0] if yrs else "?", yrs[-1] if yrs else "?"))
+    if filled < 14: print("  ! 有销量公司不足 15 家"); ok = False
 
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)
