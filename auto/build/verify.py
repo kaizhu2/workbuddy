@@ -93,5 +93,16 @@ else:
     est = len([r for r in hd["rows"] if r.get("est")])
     print("✓ 保有量 %d 期 (至 %s，其中插值 %d 期)" % (len(hd["rows"]), hd["rows"][0]["date"], est))
 
+ed = load_js("equities_data.js", "EQUITIES_DATA")
+if not ed or len(ed.get("companies", [])) < 20:
+    print("✗ 核心标的数据不足 20 家"); ok = False
+else:
+    nv = sum(len(v) for v in ed.get("valuation", {}).values())
+    nq = len(ed.get("quarters", {}))
+    yrs = sorted(ed.get("valuation", {}).keys())
+    print("✓ 核心标的 %d 家，估值 %d 行（%s），季度序列 %d 家" % (
+        len(ed["companies"]), nv, "/".join(yrs), nq))
+    if nq < 15: print("  ! 季度覆盖不足 15 家"); ok = False
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

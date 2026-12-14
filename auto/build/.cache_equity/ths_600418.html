@@ -1,0 +1,3267 @@
+<!DOCTYPE HTML>
+<html>
+<head id="head">
+		    <title>江淮汽车(600418) 盈利预测_F10_同花顺金融服务网</title>
+	<meta http-equiv="X-UA-Compatible" content="IE=EmulateIE7;IE=9"/>
+	<meta http-equiv="Content-Type" content="text/html; charset=gbk"/>
+	<meta name="keywords" content="江淮汽车最新动态,江淮汽车公司概况,江淮汽车财务分析,江淮汽车股东研究,江淮汽车股本结构,江淮汽车公司大事,江淮汽车分红融资"/>
+	<meta name="description" content="暂无"/>
+	<!-- 券商url参数添加，落地只落broker-pcf10.html -->
+	
+	<script type="text/javascript" src="//s.thsi.cn/js/chameleon/chameleon.1.13.min.1797235.js"></script> <script type="text/javascript" src="//s.thsi.cn/js/chameleon/chameleon.min.1797235.js"></script> <script>
+    function getUrlParams(key, url) {
+        var href = url ? url : window.location.href;
+        if (href.indexOf("?") < 0 && href.indexOf("#") < 0) {
+            return false;
+        }
+        var hrefStr = href.replace(/#/g, "&");
+        hrefStr = hrefStr.replace(/\?/g, "&");
+        var paramsObj= {};
+        hrefStr.split("&").forEach(function(i) {
+            if (i.indexOf("=") > -1) {
+                paramsObj[i.split("=")[0]] = i.split("=")[1];
+            }
+        });
+        if (key) {
+            return paramsObj[key] || false;
+        } else {
+            return paramsObj;
+        }
+    }
+
+    function addParam(url, obj) {
+        var str = "",res;
+        for (var key in obj) {
+            str += (key + "=" + obj[key]);
+        }
+        if (url.indexOf("?") > -1) {
+            res = url.split('?').join('?' + str + '&');
+        } else if (url.indexOf("#") > -1) {
+            res = url.replace(/#/g, "?" + str + "#");
+        } else {
+            res = url + "?" + str;
+        }
+        return res;
+    }
+
+    var historyUrl = document.referrer;
+    if (historyUrl) {
+        var broker = getUrlParams('broker', historyUrl);
+        if (broker && window.history) {
+            var url = window.location.href;
+            url = addParam(url, broker ? {broker: broker} : {});
+            window.history.pushState('', '', url);
+        }
+    }
+</script>
+	<!-- f10工具箱，工具函数修改，落地只落utils.html -->
+	
+	<script type="text/javascript" src="//s.thsi.cn/js/chameleon/chameleon.min.1797235.js"></script> <script type="text/javascript" charset="utf-8" src="//s.thsi.cn/cb?cd/website-thsc-f10-utils/1.4.8/f10-polyfill.js" crossorigin></script>
+<script type="text/javascript" charset="utf-8" src="//s.thsi.cn/cd/kernel-thslc-component-materials-container/F10/static/css-vars-ponyfill.js" ></script>
+<script type="text/javascript" charset="utf-8" src="//s.thsi.cn/cb?cd/website-thsc-f10-utils/1.6.0/thsc-f10-utils.js" crossorigin></script>
+<script>
+    function isIEInClient(){
+        return !!(window.external && 'getUserPath' in window.external && 'createObject' in window.external);
+    }
+
+    function isInTongYiClient(){
+      return !!(window.external && 'createObject' in window.external);
+    }
+
+    function isInYuanHangClient(){
+        return !!(window.HevoCef && 'IsHevoCef' in window.HevoCef);
+    }
+    
+    function isInIEEnv(){
+        var ua = window.navigator.userAgent.toLowerCase();
+        return ua.indexOf('msie') > -1 || ua.indexOf('trident/') > -1;
+    }
+
+    function isChromeOlderThan50(){
+        var userAgent = navigator.userAgent.toLowerCase();
+        var match = userAgent.match(/chrome\/(\d+)./);
+        if (match && parseInt(match[1]) <= 49) {
+           return true;
+        }
+        return false;
+    }
+
+</script>
+<style>
+.kamis-loading {
+	min-height: 600px;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	color: #437EB7;
+	background-color: rgba(255,255,255,0.8);
+	gap: 4px;
+	font-size: 14px;
+}
+.dark .kamis-loading, .black .kamis-loading {
+	background-color: #171D25;
+	color: #FEB302;
+}
+.kamis-loading svg {
+	width: 20px;
+	height: 20px;
+}
+.arco-icon-spin {
+  animation: spin 1s linear infinite;
+}
+.kamis-nodata {
+  min-height: 300px;
+  background-color: #fff;
+  border: 1px solid #fff;
+  border-radius: 4px;
+  color: #333;
+  padding: 10px 14px;
+}
+.dark .kamis-nodata, .black .kamis-nodata {
+  color: #999;
+  background-color: #0b1016;
+  border-color:#1e2b38;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+</style>
+		<script type="text/javascript" src="//s.thsi.cn/js/chameleon/chameleon.min.1797235.js"></script> <script src="//s.thsi.cn/js/m/common/bridge.js" type="text/javascript"  crossorigin></script>
+	<script type="text/javascript"  crossorigin  src="//s.thsi.cn/js/jquery-1.8.3.min.js"></script>
+	<script charset="utf-8" src="//s.thsi.cn/cb?webprivate/lib/axios.min.js;hxapp/m/base/js/vue.2.7.16.min.js" crossorigin="anonymous"></script>
+	<!-- kamis 渲染器 -->
+	<script charset="utf-8" src="//s.thsi.cn/hxapp/m/pkgs/amis-2c/sdk/v1-3/2c-sdk-register.1.3.6.js"></script>
+	<!-- 新版埋点cdn -->
+	<script crossorigin src="//s.thsi.cn/cb?cd/weblog/0.0.1-alpha.27/weblog.js"></script>
+		<script>
+		var xhrProto = XMLHttpRequest.prototype;
+		var origOpen = xhrProto.open;
+		xhrProto.open = function (method, url) {
+			if (location.host.indexOf('0033.cn') > -1 && arguments[1] !== undefined && arguments[1].indexOf('10jqka.com.cn') > -1) {
+				arguments[1] = arguments[1].replace('10jqka.com.cn', '0033.cn');
+			}
+			return origOpen.apply(this, arguments);
+		};
+	</script>
+	<script>
+		var originCreateElement =  document.createElement;
+		document.createElement = function(tagName){
+			const element = originCreateElement.apply(document,arguments);
+			if(tagName.toLowerCase() === 'script'){
+				element.setAttribute('charset','utf-8');
+			}
+			return element;
+		}
+	</script>
+	<script id="monitor-script" api_key="ths_f10" src="//s.thsi.cn/cb?cd/website-thsc-f10-utils/1.6.40/monitor.js" crossorigin></script>
+	<script type="text/javascript"  crossorigin src="//s.thsi.cn/cb?js/common/cefapi/1.5.5/cefApi.min.js;js/basic/stock/newPcJs/common.js"></script>
+	<script>
+		try{
+			feMonitor.setConfig(
+				{
+				slientDev:false,//开发环境(localhost)是否发送报错请求，默认不发送为true
+				sampleRate:0.1, //采样率,可设置0-1之间，越小采集的频率越低
+				isCollectPerformance:true, //是否采集性能
+				title:'pc-F10'
+				}
+			);
+		}catch(e){
+
+		}
+	</script>
+	<style>
+        .wencaibs{color:#008BFF!important;cursor:pointer;}
+        .wd-tb .ptxt { word-break: break-word;}
+        .comment-chart-head{color: #89a;}
+        .comment-chart-head span{float: right;}
+        .comment-chart-head span i{vertical-align: middle; display: inline-block; width: 20px; height: 20px;margin: 0 2px 0 6px; border-radius: 20px; overflow: hidden;}
+        .comment-chart-head .imp-news{background: #da2e1f;}
+        .comment-chart-head .yidong-news{background: #e3bf1a;}
+
+        #ckg_table1 tr td{text-align:center}
+        #ckg_table2 tr td{text-align:center}
+        #ckg_table3 tr td{text-align:center}
+        #ckg_table4 tr td{text-align:center}
+        #ckg_table5 tr td{text-align:center}
+		li{list-style-type:none;
+			list-style-position:outside;}
+		#jpjl-input:focus { outline: none; }
+		.black.inClient .clientJump {
+			cursor: pointer;
+			color: #0199fa;
+			text-decoration: underline;
+		}
+		.white.inClient .clientJump {
+			color: #07519a;
+			text-decoration: underline;
+			cursor: pointer;
+		}
+		.managelist .name a {    color: #0199fa;
+			margin: 0 3px 2px;
+			text-decoration: underline;
+			border-bottom: none !important;
+		}
+	</style>
+	<!--统计页面加载时间-->
+	<script type="text/javascript">
+		var loadTimer= new Date().getTime();
+	</script>
+    <style>
+        #search_cyter{
+            display: block !important;
+        }
+		#profile .tickLabels .tickLabel{
+			padding-right:12px;
+			box-sizing:border-box;
+		}
+	  .a_cursor {
+		pointer: cursor;
+	}
+    </style>
+</head>
+<script type="text/javascript">
+
+//cookie设置
+function setReviewJumpState(state) {
+	document.cookie = 'reviewJump='
+					+ state
+					+ ';path=/;domain='
+					+ window.location.host;
+}
+//取得对应名字cookie
+function getCookie(name) {
+	var cookieValue = "";
+	var search = name + "=";
+	if (document.cookie.length > 0) {
+	    offset = document.cookie.indexOf(search);
+	    if (offset != -1)    {
+	        offset += search.length;
+	        end = document.cookie.indexOf(";", offset);
+	        if (end == -1) end = document.cookie.length;
+	        cookieValue = unescape(document.cookie.substring(offset, end))
+	    }
+	}
+	return cookieValue;
+}
+//栏目提前跳转
+var reviewJumpState = getCookie('reviewJump');
+if (!!reviewJumpState && reviewJumpState != 'nojump') {
+	setReviewJumpState('nojump');
+	window.location.href = unescape(reviewJumpState);
+} else {
+	setReviewJumpState('nojump');
+}
+//动态添加link-同步-会阻塞
+function addCssByLink(url){
+    document.write('<link rel="stylesheet" type="text/css"');
+    document.write(' href="' + url + '">');
+}
+function isMac() {
+        return /macintosh|mac os x/i.test(navigator.userAgent);
+};
+ var hash = window.location.hash.substring(1);
+hashArray = hash.split('=');
+if (hashArray[0] == 'stockpage') {
+    var STOCK_SKIN = 'white';
+} else {
+    var STOCK_SKIN = getCookie('skin_color');
+}
+//肤色与客户端同步
+function syncClientSkin(){
+	try {//取得客户端肤色
+		if (isMac()) {
+			return 'white';
+		}
+		return 'black';
+	} catch(e) {}
+}
+if (!STOCK_SKIN) {
+	STOCK_SKIN = syncClientSkin();
+}
+document.documentElement.setAttribute("class",STOCK_SKIN);
+if (STOCK_SKIN == 'white') {
+	// addCssByLink('/f10/css/company-compare.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/company-compare-202006082100.css');
+ 
+    addCssByLink('//s.thsi.cn/cb?css/basic/stock/white/20200604153837/style_v4-2.css;css/basic/stock/white/20200604153837/chart_v2.min.20180110.css;css/basic/stock/white/20200604153837/dupont.css;css/basic/stock/white/20200604153837/black_v2-4.20190711.css;css/basic/stock/white/custom.min.css;css/basic/stock/white/20200604153837/operations.css;css/basic/stock/white/20200604153837/writecsskzd.min.css');
+	addCssByLink('//s.thsi.cn/cb?css/basic/stock/20200604153837/survey-w.css;css/basic/stock/20200604153837/wxgcl_mod.css;css/basic/stock/provider-w_v2.css;css/basic/stock/20200604153837/searchbar-w_v2.css;css/basic/stock/20200604153837/wccept.css;css/basic/stock/wtgfx.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/fschool/20200604153837/f_school_w.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/white/wsplpager.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/wchartsdom.css');
+	addCssByLink('//s.thsi.cn/cb?css/basic/stock/white/20200604153837/industrydata.css;css/basic/stock/white/20200604153837/main_v1-2.css;css/basic/stock/white/20200604153837/xgcl.css;css/basic/stock/white/20200604153837/courier.css;css/basic/stock/white/20200604153837/recommend.css;css/basic/stock/white/20200604153837/housedata.css;css/basic/stock/white/202005071600/20200604153837/longhu.css;css/basic/stock/white/20200604153837/operate_white.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/white/remind_white.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/index_v1.css');
+	addCssByLink('//s.thsi.cn/js/home/v5/thirdpart/scrollbar/jquery.mCustomScrollbar.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/20200604153837/instition_white_v2.css');
+	if (!!window.ActiveXObject&&!window.XMLHttpRequest) {
+		addCssByLink('//s.thsi.cn/css/basic/stock/white/20200604153837/expression.css');
+	}
+					addCssByLink("//s.thsi.cn/css/basic/common/white/title.css")
+} else {
+	// addCssByLink('/f10/css/company-compare.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/company-compare-202006082100.css');
+ 	addCssByLink('//s.thsi.cn/cb?css/basic/stock/black/20200604153837/style_v3-5.min.20200426.css;css/basic/stock/black/20200604153837/chart_v2.min.20190410.css;css/basic/stock/black/20200604153837/black_v2-4.20190711.css;css/basic/stock/black/custom.min.css;css/basic/stock/black/20200604153837/operations.css;css/basic/stock/black/20200604153837/csskzd.min.20150608.css;/css/basic/stock/20200604153837/survey.20150929.css;/css/basic/stock/provider_v2.css;/css/basic/stock/20200604153837/searchbar_v2.css;/css/basic/stock/20200604153837/ccept.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/fschool/20200604153837/f_school.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/black/splpager.20170504.css');
+	addCssByLink('//s.thsi.cn/cb?css/basic/stock/chartsdom.css;css/basic/stock/20200604153837/xgcl_mod.css;/css/basic/stock/tgfx.css');
+	addCssByLink('//s.thsi.cn/cb?css/basic/stock/black/20200604153837/industrydata.css;css/basic/stock/black/20200604153837/main_v1-2.css;css/basic/stock/black/20200604153837/xgcl.css;css/basic/stock/black/20200604153837/courier.css;css/basic/stock/black/20200604153837/funcRecommend.css;css/basic/stock/black/20200604153837/dupont.css;css/basic/stock/black/202005071600/20200604153837/longhu.css;css/basic/stock/black/20200604153837/operate.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/black/remind_black.css');
+	addCssByLink('//s.thsi.cn/js/home/v5/thirdpart/scrollbar/jquery.mCustomScrollbar.css');
+
+	addCssByLink('//s.thsi.cn/css/basic/stock/index_v1.css');
+	addCssByLink('//s.thsi.cn/css/basic/stock/20200604153837/instition_black_v2.css');
+	if (!!window.ActiveXObject&&!window.XMLHttpRequest) {
+		addCssByLink('//s.thsi.cn/css/basic/stock/black/20200604153837/expression.min.20140801.css');
+	}
+					addCssByLink("//s.thsi.cn/css/basic/common/black/title.css")
+}
+/*calendar*/
+function  minDate(){
+ 	var data = $('#inte_json').text();
+	var datajson =new Object();
+	if (data) {
+		data = eval('('+data+')');
+	}
+	for (var x in data) {
+		datajson = data[x];
+	}
+	var minDate = datajson.year+'-'+datajson.month+'-'+datajson.day;
+	return minDate;
+ }
+ Date.prototype.Format = function(fmt)
+{ //author: meizz
+  var o = {
+    "M+" : this.getMonth()+1,                 //月份
+    "d+" : this.getDate(),                    //日
+    "h+" : this.getHours(),                   //小时
+    "m+" : this.getMinutes(),                 //分
+    "s+" : this.getSeconds(),                 //秒
+    "q+" : Math.floor((this.getMonth()+3)/3), //季度
+    "S"  : this.getMilliseconds()             //毫
+  };
+  if(/(y+)/.test(fmt))
+    fmt=fmt.replace(RegExp.$1, (this.getFullYear()+"").substr(4 - RegExp.$1.length));
+  for(var k in o)
+    if(new RegExp("("+ k +")").test(fmt))
+  fmt = fmt.replace(RegExp.$1, (RegExp.$1.length==1) ? (o[k]) : (("00"+ o[k]).substr((""+ o[k]).length)));
+  return fmt;
+}
+ function  displayDate(){
+ 	var data = $('#inte_json').text();
+ 	var date =new Array();
+	var datajson =new Object();
+	var i=0;
+	if (data) {
+		data = eval('('+data+')');
+	}
+	for (var x in data) {
+		datajson[x] = data[x];
+		dates = datajson[x].year+'-'+datajson[x].month+'-'+datajson[x].day;
+		if (x==0|| date[i-1] != dates) {
+			date[i] = dates;
+			i++;
+		}
+	}
+	var count =date.length;
+	var date2 = new Date();
+	var month =date2.getMonth()+1;
+	var day =date2.getDate();
+	if ((date2.getMonth()+1)>9) {
+	} else {
+	 	var month ="0"+month;
+	}
+	if (date2.getDate()>9) {
+	} else {
+	 	var day ="0"+day;
+	}
+	year = date2.getFullYear();
+	date2 = year+'-'+month+'-'+day;
+	var result = "['";
+	for (i=0;i<count;i++) {
+		if (date2 == date[i]) {
+			dateArr = date2.split('-');
+			newdate = new Date(new Date(dateArr[0], dateArr[1]-1,  dateArr[2])-24*60*60*1000);
+			date2 = newdate.Format("yyyy-MM-dd");
+		} else {
+			result +=date2+"',";
+			dateArr = date2.split('-');
+			newdate = new Date(new Date(dateArr[0], dateArr[1]-1,  dateArr[2])-24*60*60*1000);
+			date2 = newdate.Format("yyyy-MM-dd");
+			i--;
+		}
+	}
+	result = result.substr(0,result.length-1)+']';
+	return result;
+ }
+    function showDatePicker1(color) {
+        WdatePicker({
+            selfCssUrl:'//s.thsi.cn/css/basic/stock/'+STOCK_SKIN+'/mydatepicker.css',
+            eCont:'WdateDiv1',
+            vel:'elDate1',
+            minDate:minDate(),
+            maxDate:'%y-%M-%d',
+            onpicked:function(dp){
+                $('#elDate1').text(dp.cal.getNewDateStr());
+                var invalider = $(".J_calendar").find("iframe").contents().find(".WinvalidDay");
+            },
+            Mchanged:function(dp){
+                var invalider = $(".J_calendar").find("iframe").contents().find(".WinvalidDay");
+            }
+        });
+    }
+    function showDatePicker2(color) {
+
+        WdatePicker({
+            selfCssUrl:'//s.thsi.cn/css/basic/stock/'+STOCK_SKIN+'/mydatepicker.css',
+            eCont:'WdateDiv2',
+            vel:'elDate2',
+            maxDate:'%y-%M-%d',
+            onpicked:function(dp){
+                $('#elDate2').text(dp.cal.getNewDateStr());
+                var invalider = $(".J_calendar").find("iframe").contents().find(".WinvalidDay");
+            },
+            Mchanged:function(dp){
+                var invalider = $(".J_calendar").find("iframe").contents().find(".WinvalidDay");
+            }
+        });
+    }
+  function isIE() {
+	// 判断IE浏览器及其版本
+	if(document.documentMode) {
+		return document.documentMode;
+	}
+	var userAgent = navigator.userAgent.toLowerCase();
+	if (userAgent.indexOf('edge') > -1) {
+		return 'edge';
+	}
+	return false;
+  }
+	 // 初始化财务
+	 var initFinance = window.localStorage.getItem('initFinance');
+	 if (!initFinance) {
+		 window.localStorage.setItem('initFinance', 'init');
+		 window.localStorage.setItem('memoryPage', 'old');
+	  }
+	  // 跳转地址
+    function jumpToUrl(url, name, anchor, conceptName) {
+	  if (!url || !name) {
+			return;
+		}
+		// 新老地址切换
+		var oldPage = {
+			'financen': true
+		}
+		var pageLocation = window.localStorage.getItem('memoryPage');
+      //在IE环境中
+      if (isInIEEnv() || (pageLocation && pageLocation == 'old' && oldPage[name])) {
+        location.href = url;
+	    return;
+     }
+     var code = $('#stockCode').val();
+	 var codeName = $('#stockName').val();
+	 var marketid = $('#marketId').val();
+	 var pageAnchor = anchor ? '&anchor=' + anchor : '';
+	 var host = window.location.host;
+	 var targetUrl = '//' + host + '/astockpc/astockmain/index.html#/' + name + '?code=' + code + '&marketid=' + marketid + '&code_name=' + codeName + pageAnchor;
+	 if (conceptName) {
+		 targetUrl += "&cname=" + conceptName;
+	 }
+     location.href = targetUrl;
+    }
+	// 跳转新地址
+	function jumpToNew() {
+       var code = $('#stockCode').val();
+	   var codeName = $('#stockName').val();
+	   var marketid = $('#marketId').val();
+	   var url = window.location.href;
+	   var module = url.match(/\/(\w+).html?/);
+	   var moduleName = '';
+	   var host = window.location.host;
+	   if (module && module[1]) {
+		   moduleName = module[1];
+		   if (module[1] == 'finance') {
+			   moduleName = 'financen';
+		   }
+	   }
+	   window.TA.log('F10hs_cwfx.tyxbb.click');
+	   window.localStorage.setItem('memoryPage', 'new');
+	   setTimeout(function (){
+		  location.href = '//' + host + '/astockpc/astockmain/index.html#/' + moduleName + '?code=' + code + '&marketid=' + marketid + '&code_name=' + codeName;
+	   }, 10)
+	}
+</script>
+    <script type="text/javascript" charset="utf-8" src="//s.thsi.cn/js/basic/stockph_v2/qdc_ad-fd3034.js"></script>
+	<link href="//s.thsi.cn/css/basic/stockph/qdc_ad-6e8683.css" rel="stylesheet" type="text/css">
+ 
+<body>
+<div class="votepopbox votesuccess" style="display: none">
+		<div class="vpopicon"></div>
+		<p class="vpoptxt fz18">谢谢您的宝贵意见</p>
+		<p class="vpoptxt">您的支持是我们最大的动力</p>
+	</div>
+	<div class="votepopbox voteinfo" style="display: none">
+		<div class="vpopicon"></div>
+		<p class="vpoptxt fz18">谢谢您的支持</p>
+		<p class="vpoptxt"></p>
+	</div>
+    <div class="wrapper">
+<!-- F10 Header Start -->
+		<div class="header">
+		    <div class="hd">
+		        <div class="logo fl" id="logo_self"><a title="同花顺F10">同花顺F10</a></div>
+
+															<div onclick="sendTalog('f10_click_quot')" style="width:260px; margin-left:60px; font-size:14px;cursor:pointer;margin-right:10px;display:none;text-align:center" class="fl tip " id="quotedata">
+							<div  class="fl">最新价： <span style="width:40px" class="upcolor" id="zxj">--</span></div>
+							<div  class="fr">涨跌幅： <span style="width:40px;" class="upcolor" id="zdf">--</span></div>
+						</div>
+											        <span class="fr skin-change"><a href="###">换肤</a></span>
+		        <div class="search fr" id="search_cyter">
+		            <div id="updownchange" type="once" class="codeChange fl" style="display: none;">
+		                <a href="javascript:void(0)" class="per">上一个股</a>
+		                <a href="javascript:void(0)" class="next">下一个股</a>
+		            </div>
+		            <div class="fl searchbar">
+			            <div class="text fl">
+			                <input type="text" id="jpjl-input" value="输入股票名称或代码" /><!--文本框获得焦点给.searchbar添加hover类-->
+			             </div>
+		                <input type="button" value="搜索" class="btn" id="submit"/>
+		            </div>
+		        </div>
+		    </div>
+		    <div class="bd clear">
+		        <div class="code fl">
+					<div><h1 style="margin:3px 0px 0px 0px">
+												江淮汽车</h1></div>
+					<div>
+						<a href="###" tid="wdm" posid="r1c1" class="iwen" onclick="TA.log({'id':'F10_review','nj':1});jumpToUrl('./interactive.html', 'interactive', '');return false;">i问董秘</a>
+						<style>
+							.qiyehao {
+								display:none;
+								float:left;
+								cursor:pointer;
+								margin: 4px 0 0 17px;
+								width:50px;
+								text-align:center;
+								font-size:12px;
+								padding: 2px  0 4px 0;
+								line-height:12px;
+							    border-radius:6px;
+								color: white;
+                                background-color:#437eb7;
+							}
+							.black  .qiyehao {
+								background-color: #b60006;
+							}
+						</style>
+						<div class="qiyehao">企业号</div>
+						<h1 style="margin:3px 0px 0px 0px">
+						600418						</h1>
+						<script>
+							 $(document).ready(function(){
+								//获取市场代码
+                                var market = $('#marketId').val();
+								//获取股票代码
+								var code = $('#stockCode').val();
+								//判断是否是B股
+								var isBStock = function () {
+									var flag = market == '18' || market == '34' || market == '105';
+									return flag;
+								}
+								
+								//在B股和Ie浏览器中不展示企业号入口
+								if(isBStock() || isInIEEnv()){
+									return ;
+								}
+								isThsClient(function(){
+                                   //隐藏董秘问答入口
+								   $('.iwen').hide();
+                                   //展示企业号入口
+								   $('.qiyehao').show();
+								   $(document).on ('click','.qiyehao',function(){
+                                      var url = 'https://board.10jqka.com.cn/fe/board/qyh.html#/qyh/homepage?thscode=' + code  + '&marketid=' + market + '&from=f10';
+									    window.API.use({
+										  method: "Util.openURL2",
+										  data:{
+											url: url,
+											mode: 1,
+											useCef: true,
+										  }
+									    })
+								    })
+								})
+							 })
+						</script>
+					</div>
+		        </div>
+		        <div class="nav">
+		            <ul>
+		                <li><a href="./"              target="_self" tid="zxdt" posid="r1c3" >最新动态</a></li>
+		                <li><a href="javascript:void(0)" onclick="jumpToUrl('./company.html', 'company', '');return false;"   target="_self" tid="gszl" posid="r1c4" > 公司资料</a></li>
+		                <li><a href="./holder.html"   target="_self" tid="gdyj" posid="r1c5" >股东研究</a></li>
+						<li><a href="javascript:void(0)" onclick="jumpToUrl('./operate.html', 'operate', '');return false;" target="_self" tid="jyfx" posid="r1c6" > 经营分析</a></li>
+		                <li><a href="./equity.html"   target="_self" tid="gbjg" posid="r1c7" >股本结构</a></li>
+		                <li><a href="./capital.html"  target="_self" tid="zbyz" posid="r1c8" > 资本运作</a></li>
+		                <li><a href="./worth.html"    target="_self" tid="ylyc" posid="r1c9"  class="cur" >盈利预测</a></li>
+		                <li><a href="./news.html"     target="_self" tid="xwgg" posid="r2c3" >新闻公告</a></li>
+						<li><a  href="javascript:void(0)"  onclick="jumpToUrl('./concept.html', 'concept', '');return false;"target="_self" tid="gntc" posid="r2c4" >概念题材</a></li>
+		                <li><a  href="javascript:void(0)"  onclick="jumpToUrl('./position.html', 'position', '');return false;"target="_self" tid="zlcc" posid="r2c5" >主力持仓</a></li>
+		                <li><a href="javascript:void(0)"  onclick="jumpToUrl('./finance.html', 'financen', '');return false;" target="_self" tid="cwgk" posid="r2c6" > 财务分析</a></li>
+						<li><a href="javascript:void(0)"  onclick="jumpToUrl('./bonus.html', 'bonus', '');return false;" target="_self" tid="fhrz" posid="r2c7" >分红融资</a></li>
+						<li><a href="./event.html"    target="_self" tid="gsds" posid="r2c8" >公司大事</a></li>
+		                <li><a href="./field.html"    target="_self" tid="hydb" posid="r2c9" >行业对比</a></li>
+		            </ul>
+		        </div>
+		        <div class="subnav">
+					<ul>
+					   						<li>
+														<a style="position:relative;height:25px;" class="skipto" type="" nav="forecast"  name="worth.html#forecast" href="###">业绩预测							</a>
+													</li>
+												<li>
+														<a style="position:relative;height:25px;" class="skipto" type="" nav="forecastdetail"  name="worth.html#forecastdetail" href="###">业绩预测详表							</a>
+													</li>
+												<li>
+														<a style="position:relative;height:25px;" class="skipto" type="" nav="stockreport"  name="worth.html#stockreport" href="###">研报评级							</a>
+													</li>
+								            </ul>
+		        </div>
+		    </div>
+		</div>
+<!-- F10 Header End -->
+<!-- F10 Content Start -->
+		<style>
+		.iwc_searchbar{display: none;}
+	</style>
+		<div class="iwc_searchbar clearfix" style="">
+    <div class="tips-box" style="display: none;">
+        <div class="t-hd"></div>
+        <div class="t-bd">
+            <div class="info">
+                <p>F10 功能找不到？在搜索框里直接输入您想要的功能！比如输入“龙虎榜”，赶快试一下哦！</p>
+                <div class="btn">
+                    <a href="###" class="a-left close">跳过</a>
+                    <a href="###" class="a-right next">下一步</a>
+                </div>
+            </div>
+            <div class="info" style="display: none;">
+                <p>选股选不好？可以直接输入你想要的问句啦，比如输入“近一周涨幅超过30%的股票”赶紧行动吧！</p>
+                <div class="btn">
+                    <a href="###" class="a-left prev">上一步</a>
+                    <a href="###" class="a-right close">完成</a>
+                </div>
+            </div>
+        </div>
+        <div class="t-ft"></div>
+   	 </div>
+     <div class="searchfx">
+        <input id="search_input" x-webkit-speech="" x-webkit-grammar="builtin:search" lang="zh_CN" class="fillbox" autocomplete="off" type="text" value="输入问句，你想知道的都在这里">
+        <input class="action_btn" id="search_submit" type="button" value="搜索">
+        <span  class="tips-icon"></span>
+     </div>
+	</div>
+	<div class="content page_event_content" >	
+
+<!-- 业绩预测 -->
+<div class="m_box z100" id="forecast" stat="worth_forecast">
+	<div class="hd">
+		<h2>业绩预测</h2>
+	</div>
+	<div class="bd">
+			<p class="tip clearfix">
+		截至2026-12-14，6个月以内共有 <strong>14</strong> 家机构对江淮汽车的2026年度业绩作出预测；<br />
+		预测2026年每股收益 <strong>0.16</strong> 元，较去年同比增长 <strong>120.51%</strong>，
+		预测2026年净利润 <strong>3.50</strong> 亿元，较去年同比增长 <strong>120.53%</strong>
+		</p>
+			<div class="pt10">
+			<div class="cwzb_wrap">
+				<div class="chart_nav clearfix">
+					<ul class="nav_tab">
+						<li class="current"><a href="javascript:void(0)">&nbsp;&nbsp;&nbsp;&nbsp;业绩预测&nbsp;&nbsp;&nbsp;&nbsp;</a></li>
+					</ul>
+					<div class="legend_nav yjyc_legend_nav">
+						<a class="icons_col_blue icons_sprite" href="javascript:void(0)">净利润</a>
+						<a class="icons_col_yellow icons_sprite" href="javascript:void(0)">预测净利润</a>
+						<a class="icons_line_blue icons_sprite" href="javascript:void(0)">每股收益</a>
+						<a class="icons_line_yellow icons_sprite" href="javascript:void(0)">预测每股收益</a>
+					</div>
+				</div>
+				<div id="yjycData" class="none">[["2019","0.06","1.06","SJ"],["2020","0.08","1.43","SJ"],["2021","0.10","2.00","SJ"],["2022","-0.72","-15.82","SJ"],["2023","0.07","1.52","SJ"],["2024","-0.82","-17.84","SJ"],["2025","-0.78","-17.03","SJ"],["2026","0.16","3.50","YC"],["2027","1.56","35.27","YC"]]</div>
+				<div id="yjycChart" style="width:100%;height:220px;"></div>
+			</div>
+		</div>
+		<div class='clearfix'>
+	    		<div class="fl yjyc">
+			<table class="m_table m_hl">
+				<caption class="hltip m_cap">
+								<span class="fr tip">单位：元</span>汇总--预测年报每股收益
+								</caption>
+					<colgroup span="2" class="tc"></colgroup>
+					<colgroup span="4" class="tr"></colgroup>
+				<thead>
+					<tr>
+						<th>年度</th>
+						<th>预测机构数</th>
+						<th>最小值</th>
+						<th>均值</th>
+						<th>最大值</th>
+						<th>行业平均数</th>
+					</tr>
+				</thead>
+				<tbody>
+									<tr>
+						<th>2026</th>
+						<td class="tc">14</td>
+						<td>-0.58</td>
+						<td>0.16</td>
+						<td>0.49</td>
+						<td>1.32</td>
+					</tr>
+									<tr>
+						<th>2027</th>
+						<td class="tc">14</td>
+						<td>0.14</td>
+						<td>1.56</td>
+						<td>2.32</td>
+						<td>1.80</td>
+					</tr>
+									<tr>
+						<th>2028</th>
+						<td class="tc">13</td>
+						<td>2.26</td>
+						<td>2.91</td>
+						<td>4.01</td>
+						<td>2.25</td>
+					</tr>
+								</tbody>
+			</table>
+		</div>
+				<div class="fr yjyc">
+			<table class="m_table m_hl">
+				<caption class="hltip m_cap">
+								<span class="fr tip">单位：亿元</span>汇总--预测年报净利润
+								</caption>
+					<colgroup span="2" class="tc"></colgroup>
+					<colgroup span="4" class="tr"></colgroup>
+				<thead>
+					<tr>
+						<th>年度</th>
+						<th>预测机构数</th>
+						<th>最小值</th>
+						<th>均值</th>
+						<th>最大值</th>
+						<th>行业平均数</th>
+					</tr>
+				</thead>
+				<tbody>
+									<tr>
+						<th>2026</th>
+						<td class="tc">14</td>
+						<td>-13.15</td>
+						<td>3.50</td>
+						<td>10.97</td>
+						<td>34.74</td>
+					</tr>
+									<tr>
+						<th>2027</th>
+						<td class="tc">14</td>
+						<td>3.13</td>
+						<td>35.27</td>
+						<td>52.37</td>
+						<td>47.20</td>
+					</tr>
+									<tr>
+						<th>2028</th>
+						<td class="tc">13</td>
+						<td>50.85</td>
+						<td>65.58</td>
+						<td>90.39</td>
+						<td>58.87</td>
+					</tr>
+								</tbody>
+			</table>
+		</div>
+			</div>
+			<p class="clearfix">预测数据根据各机构发布的研究报告摘录所得，与本终端立场无关。</p>
+	</div>
+	<div class="ft"></div>
+</div>
+
+<!-- 业绩预测详表 -->
+<div class="m_box z100" id="forecastdetail" stat="worth_forecastdetail">
+	<div class="hd">
+		<h2>业绩预测详表</h2>
+	</div>
+	<div class="bd">
+	<div class='ybhctl hover_ta' taname="f10_stock_mktl_ybhc">
+			<p class="tip clearfix"> </p>
+		</div>
+		<table class="m_table m_hl posi_table">
+			<caption class="m_cap adjust"><span class="high">调高</span><span class="low">调低</span></caption>
+				<colgroup span="2" class="tc" />
+				<colgroup span="6" class="tr hl" />
+				<colgroup span="1" class="tc" />
+			<thead>
+				<tr>
+					<th rowspan="2">机构名称</th>
+					<th rowspan="2">研究员</th>
+					<th colspan="3">预测年报每股收益（元）</th>
+					<th colspan="3">预测年报净利润（元）</th>
+					<th rowspan="2">报告日期</th>
+				</tr>
+				<tr>
+					<th>2026预测</th>
+					<th>2027预测</th>
+					<th>2028预测</th>
+					<th>2026预测</th>
+					<th>2027预测</th>
+					<th>2028预测</th>
+				</tr>
+			</thead>
+			<tbody>
+							<tr>
+					<th class="tl">华安证券</th>
+					<td class="tl">张志邦</td>
+					<td><s class=""></s>0.09</td>
+					<td><s class=""></s>2.00</td>
+					<td><s class=""></s>3.39</td>
+					<td><s class=""></s>2.09亿</td>
+					<td><s class=""></s>45.14亿</td>
+					<td><s class=""></s>76.35亿</td>
+					<td>2026-11-04</td>
+				</tr>
+							<tr>
+					<th class="tl">湘财证券</th>
+					<td class="tl">卢宇峰</td>
+					<td><s class=""></s>-0.58</td>
+					<td><s class=""></s>0.14</td>
+					<td><s class=""></s>2.34</td>
+					<td><s class=""></s>-13.15亿</td>
+					<td><s class=""></s>3.13亿</td>
+					<td><s class=""></s>52.73亿</td>
+					<td>2026-11-03</td>
+				</tr>
+							<tr>
+					<th class="tl">国海证券</th>
+					<td class="tl">戴畅</td>
+					<td><s class="down"></s>0.30</td>
+					<td><s class="down"></s>1.51</td>
+					<td><s class="down"></s>2.26</td>
+					<td><s class="down"></s>6.71亿</td>
+					<td><s class="down"></s>34.10亿</td>
+					<td><s class="down"></s>50.85亿</td>
+					<td>2026-08-25</td>
+				</tr>
+							<tr>
+					<th class="tl">东吴证券</th>
+					<td class="tl">黄细里</td>
+					<td><s class="down"></s>0.31</td>
+					<td><s class="down"></s>1.61</td>
+					<td><s class=""></s>2.82</td>
+					<td><s class="down"></s>7.07亿</td>
+					<td><s class="down"></s>36.24亿</td>
+					<td><s class="down"></s>63.50亿</td>
+					<td>2026-08-24</td>
+				</tr>
+							<tr>
+					<th class="tl">中国银河</th>
+					<td class="tl">石金漫</td>
+					<td><s class="down"></s>0.03</td>
+					<td><s class="down"></s>1.52</td>
+					<td><s class="down"></s>3.32</td>
+					<td><s class="down"></s>6300.00万</td>
+					<td><s class="down"></s>34.35亿</td>
+					<td><s class="down"></s>74.78亿</td>
+					<td>2026-08-22</td>
+				</tr>
+							<tr>
+					<th class="tl">光大证券</th>
+					<td class="tl">倪昱婧</td>
+					<td><s class="down"></s>0.06</td>
+					<td><s class="up"></s>1.35</td>
+					<td><s class="up"></s>2.97</td>
+					<td><s class="down"></s>1.43亿</td>
+					<td><s class="up"></s>30.34亿</td>
+					<td><s class="up"></s>66.93亿</td>
+					<td>2026-08-21</td>
+				</tr>
+						</tbody>
+		</table>
+		<table class="m_table m_hl ggintro ggintro_1 organData">
+			<caption class="m_cap adjust"><span class="table_cap">详细指标预测</span></caption>
+			<thead>
+				<tr>
+					<th>预测指标</th>
+											<th>2023（实际值）</th>											<th>2024（实际值）</th>											<th>2025（实际值）</th>											<th>预测2026（平均）</th>											<th>预测2027（平均）</th>											<th>预测2028（平均）</th>									</tr>
+			</thead>
+			<tbody>
+												<tr>
+					<th class="tl">营业收入(元)</th>
+					<td>
+													449.40亿											</td>
+					<td>
+													421.16亿						</td>
+					<td>
+													464.76亿						</td>
+															<td>
+						<div class="pr" style="z-index:199">
+							<span>									581.67亿								  </span>
+														<a class="m_more fr" targ="box_1" href="javascript:void(0)"></a>
+							<div class="tipbox box_1" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									596.98亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									490.85亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									615.36亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									621.00亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									632.69亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									533.14亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:198">
+							<span>									904.20亿								  </span>
+														<a class="m_more fr" targ="box_2" href="javascript:void(0)"></a>
+							<div class="tipbox box_2" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									985.80亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									845.83亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									839.15亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									867.75亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									1076.97亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									809.69亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:197">
+							<span>									1165.52亿								  </span>
+														<a class="m_more fr" targ="box_3" href="javascript:void(0)"></a>
+							<div class="tipbox box_3" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									1319.49亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									1041.88亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									1022.11亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									1045.00亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									1474.22亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									1090.42亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+								<tr>
+					<th class="tl">营业收入增长率</th>
+					<td>
+													23.07%											</td>
+					<td>
+													-6.25%						</td>
+					<td>
+													10.35%						</td>
+															<td>
+						<div class="pr" style="z-index:196">
+							<span>									25.15%								  </span>
+														<a class="m_more fr" targ="box_4" href="javascript:void(0)"></a>
+							<div class="tipbox box_4" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									28.45%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									5.61%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									32.40%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									33.62%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									36.13%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									14.71%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:195">
+							<span>									55.94%								  </span>
+														<a class="m_more fr" targ="box_5" href="javascript:void(0)"></a>
+							<div class="tipbox box_5" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									65.13%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									72.32%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									36.37%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									39.73%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									70.22%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									51.87%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:194">
+							<span>									28.47%								  </span>
+														<a class="m_more fr" targ="box_6" href="javascript:void(0)"></a>
+							<div class="tipbox box_6" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									33.85%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									23.18%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									21.80%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									20.43%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									36.89%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									34.67%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+								<tr>
+					<th class="tl">利润总额(元)</th>
+					<td>
+													4625.35万											</td>
+					<td>
+													-18.74亿						</td>
+					<td>
+													-16.88亿						</td>
+															<td>
+						<div class="pr" style="z-index:193">
+							<span>									6866.67万								  </span>
+														<a class="m_more fr" targ="box_7" href="javascript:void(0)"></a>
+							<div class="tipbox box_7" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									2.28亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									-13.60亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									6.69亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									8.66亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									6900.00万								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									-6000.00万								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:192">
+							<span>									33.50亿								  </span>
+														<a class="m_more fr" targ="box_8" href="javascript:void(0)"></a>
+							<div class="tipbox box_8" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									49.24亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									3.47亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									34.62亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									44.41亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									38.36亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									30.88亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:191">
+							<span>									70.75亿								  </span>
+														<a class="m_more fr" targ="box_9" href="javascript:void(0)"></a>
+							<div class="tipbox box_9" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									87.91亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									57.01亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									51.88亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									77.82亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									80.47亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									69.40亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+								<tr>
+					<th class="tl">净利润(元)</th>
+					<td>
+													1.52亿											</td>
+					<td>
+													-17.84亿						</td>
+					<td>
+													-17.03亿						</td>
+															<td>
+						<div class="pr" style="z-index:190">
+							<span>									3.50亿								  </span>
+														<a class="m_more fr" targ="box_10" href="javascript:void(0)"></a>
+							<div class="tipbox box_10" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									2.09亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									-13.15亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									6.71亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									7.07亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									6300.00万								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									1.43亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:189">
+							<span>									35.27亿								  </span>
+														<a class="m_more fr" targ="box_11" href="javascript:void(0)"></a>
+							<div class="tipbox box_11" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									45.14亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									3.13亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									34.10亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									36.24亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									34.35亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									30.34亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:188">
+							<span>									65.58亿								  </span>
+														<a class="m_more fr" targ="box_12" href="javascript:void(0)"></a>
+							<div class="tipbox box_12" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									76.35亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									52.73亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									50.85亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									63.50亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									74.78亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									66.93亿								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+								<tr>
+					<th class="tl">净利润增长率</th>
+					<td>
+													109.57%											</td>
+					<td>
+													-1277.59%						</td>
+					<td>
+													4.57%						</td>
+															<td>
+						<div class="pr" style="z-index:187">
+							<span>									-104.68%								  </span>
+														<a class="m_more fr" targ="box_13" href="javascript:void(0)"></a>
+							<div class="tipbox box_13" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									-112.28%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									-22.76%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									-139.41%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									-141.52%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									-103.70%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									-108.40%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:186">
+							<span>									1688.49%								  </span>
+														<a class="m_more fr" targ="box_14" href="javascript:void(0)"></a>
+							<div class="tipbox box_14" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									2059.81%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									-123.80%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									408.20%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									412.69%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									5352.38%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									2021.68%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:185">
+							<span>									336.07%								  </span>
+														<a class="m_more fr" targ="box_15" href="javascript:void(0)"></a>
+							<div class="tipbox box_15" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									69.14%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									1584.66%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									49.12%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									75.22%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									117.70%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									120.60%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+								<tr>
+					<th class="tl">每股现金流(元)</th>
+					<td>
+													1.56											</td>
+					<td>
+						1.24</td>
+					<td>
+						1.55</td>
+															<td>
+						<div class="pr" style="z-index:184">
+							<span>1.43</span>
+														<a class="m_more fr" targ="box_16" href="javascript:void(0)"></a>
+							<div class="tipbox box_16" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												3.74</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												-0.76</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												1.94</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												0.79</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:183">
+							<span>7.79</span>
+														<a class="m_more fr" targ="box_17" href="javascript:void(0)"></a>
+							<div class="tipbox box_17" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												10.54</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												5.56</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												8.63</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												6.42</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:182">
+							<span>8.05</span>
+														<a class="m_more fr" targ="box_18" href="javascript:void(0)"></a>
+							<div class="tipbox box_18" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												10.72</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												5.03</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												8.66</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												7.80</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+								<tr>
+					<th class="tl">每股净资产(元)</th>
+					<td>
+													6.06											</td>
+					<td>
+						5.20</td>
+					<td>
+						4.44</td>
+															<td>
+						<div class="pr" style="z-index:181">
+							<span>5.08</span>
+														<a class="m_more fr" targ="box_19" href="javascript:void(0)"></a>
+							<div class="tipbox box_19" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												6.18</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												3.75</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+												5.82</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+												4.76</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												5.65</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												4.35</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:180">
+							<span>6.40</span>
+														<a class="m_more fr" targ="box_20" href="javascript:void(0)"></a>
+							<div class="tipbox box_20" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												8.28</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												3.88</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+												6.97</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+												6.42</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												7.15</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												5.70</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:179">
+							<span>8.77</span>
+														<a class="m_more fr" targ="box_21" href="javascript:void(0)"></a>
+							<div class="tipbox box_21" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												11.75</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												6.22</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+												7.75</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+												9.33</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												8.88</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												8.67</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+								<tr>
+					<th class="tl">净资产收益率</th>
+					<td>
+													1.13%											</td>
+					<td>
+													-14.51%						</td>
+					<td>
+													-16.18%						</td>
+															<td>
+						<div class="pr" style="z-index:178">
+							<span>									0.19%								  </span>
+														<a class="m_more fr" targ="box_22" href="javascript:void(0)"></a>
+							<div class="tipbox box_22" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									1.50%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									-14.10%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									5.00%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									6.80%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									0.50%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									1.46%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:177">
+							<span>									20.03%								  </span>
+														<a class="m_more fr" targ="box_23" href="javascript:void(0)"></a>
+							<div class="tipbox box_23" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									24.20%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									3.20%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									22.00%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									25.85%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									21.30%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									23.61%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:176">
+							<span>									32.59%								  </span>
+														<a class="m_more fr" targ="box_24" href="javascript:void(0)"></a>
+							<div class="tipbox box_24" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+																									28.80%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+																									34.90%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+																									29.00%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+																									31.17%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+																									37.40%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+																									34.25%								  				</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+								<tr>
+					<th class="tl">市盈率(动态)</th>
+					<td>
+													261.14											</td>
+					<td>
+						-22.29</td>
+					<td>
+						-23.44</td>
+															<td>
+						<div class="pr" style="z-index:175">
+							<span>200.91</span>
+														<a class="m_more fr" targ="box_25" href="javascript:void(0)"></a>
+							<div class="tipbox box_25" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												203.11</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												-31.52</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+												60.93</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+												58.97</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												609.33</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												304.67</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:174">
+							<span>31.46</span>
+														<a class="m_more fr" targ="box_26" href="javascript:void(0)"></a>
+							<div class="tipbox box_26" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												9.14</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												130.57</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+												12.11</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+												11.35</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												12.03</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												13.54</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+															<td>
+						<div class="pr" style="z-index:173">
+							<span>6.57</span>
+														<a class="m_more fr" targ="box_27" href="javascript:void(0)"></a>
+							<div class="tipbox box_27" style="display:none;">
+								<div class="tipbox_hd">
+									<h4>预测机构一览</h4>
+								</div>
+								<div class="tipbox_bd p0_5">
+									<table class="m_table" style="width:350px">
+										<thead>
+										<tr>
+											<th class="tc">研究机构</th>
+											<th class="tc">研究员</th>
+											<th class="tc">预测值</th>
+											<th class="tc">评级</th>
+										</tr>
+										</thead>
+										<tbody>
+										    											<tr>
+												<td>华安证券</td>
+												<td>张志邦</td>
+												<td class="tr">
+												5.39</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>湘财证券</td>
+												<td>卢宇峰</td>
+												<td class="tr">
+												7.81</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>国海证券</td>
+												<td>戴畅</td>
+												<td class="tr">
+												8.09</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>东吴证券</td>
+												<td>黄细里</td>
+												<td class="tr">
+												6.48</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>中国银河</td>
+												<td>石金漫</td>
+												<td class="tr">
+												5.51</td>
+												<td class="tr">-</td>
+											</tr>
+																						<tr>
+												<td>光大证券</td>
+												<td>倪昱婧</td>
+												<td class="tr">
+												6.15</td>
+												<td class="tr">-</td>
+											</tr>
+																					</tbody>
+									</table>
+								</div>
+								<div class="arrow"></div>
+							</div>
+													</div>
+					</td>
+									</tr>
+							</tbody>
+		</table>
+        <p class="clearfix">预测数据根据各机构发布的研究报告摘录所得，与本终端立场无关。</p>
+	</div>
+	<div class="ft"></div>
+</div>
+
+<!-- 研报评级 -->
+<div class="m_box" id="stockreport" stat="worth_stockreport">
+	<div class="hd">
+		<h2>研报评级</h2>
+		<a class="rankpart popper" href="javascript:void(0)" targ="box_rhpj">投资评级是如何划分的</a><!-- 点击时.rp_tipbox显示-->
+	</div>
+	<div class="bd m_dlbox">
+		<div class="field_date1 profit-forecast-time">
+			<div class="m_select">
+				<div class="text" id="profit-forecast-timeselect"><s></s><span id="profit-forecast-time-cur">6个月内</span></div>
+				<ul style="display: none" class="list" id="profit-forecast-timeselect-list">
+					<li><a tag="1" class="tableTab" href="javascript:void(0);" onclick="TA.log({'id':'F10new_ylycpjsj','nj':1})">1个月内</a></li>
+					<li><a tag="2" class="tableTab" href="javascript:void(0);" onclick="TA.log({'id':'F10new_ylycpjsj','nj':1})">2个月内</a></li>
+					<li><a tag="3" class="tableTab" href="javascript:void(0);" onclick="TA.log({'id':'F10new_ylycpjsj','nj':1})">3个月内</a></li>
+					<li><a tag="6" class="tableTab" href="javascript:void(0);" onclick="TA.log({'id':'F10new_ylycpjsj','nj':1})">6个月内</a></li>
+				</ul>
+			</div>
+			时间范围
+		</div>
+		
+		<a href="./news.html#report" title="更多" class="profit-forecast-more-fr" onclick="TA.log({'id':'F10new_ylycgdyb','nj':1})">更多&gt;&gt;</a>
+		<div class="profit-forecast-tab m_tab">
+			<ul class="fl" id="profit-forecast-tab-ul">
+				<li class="cur" id="profit-forecast-tab-li-0"><a href="javascript:void(0);" id="profit-forecast-tab-0" class="operateTab" onclick="TA.log({'id':'F10new_ylycpjfl','nj':1})">买入(<span id="profit-forecast-tab-count-0">9</span>)</a></li>
+				<li class="" id="profit-forecast-tab-li-1"><a href="javascript:void(0);" id="profit-forecast-tab-1" class="operateTab" onclick="TA.log({'id':'F10new_ylycpjfl','nj':1})">增持(<span id="profit-forecast-tab-count-1">2</span>)</a></li>
+				<li class="" id="profit-forecast-tab-li-2"><a href="javascript:void(0);" id="profit-forecast-tab-2" class="operateTab" onclick="TA.log({'id':'F10new_ylycpjfl','nj':1})">中性(<span id="profit-forecast-tab-count-2">0</span>)</a></li>
+				<li class="" id="profit-forecast-tab-li-3"><a href="javascript:void(0);" id="profit-forecast-tab-3" class="operateTab" onclick="TA.log({'id':'F10new_ylycpjfl','nj':1})">减持(<span id="profit-forecast-tab-count-3">0</span>)</a></li>
+				<li class="" id="profit-forecast-tab-li-4"><a href="javascript:void(0);" id="profit-forecast-tab-4" class="operateTab" onclick="TA.log({'id':'F10new_ylycpjfl','nj':1})">卖出(<span id="profit-forecast-tab-count-4">0</span>)</a></li>
+			</ul>
+		</div>
+								<div class="profit-forecast-box" id="profit-forecast-box-0" style="display:block">
+																	<dl class="hover">
+				<dt>
+					<span class="subtitle">买&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;入</span>
+					<span class="title">华安证券：收入环比改善，费用投入影响盈利兑现</span>
+					<span class="date">2026-11-04</span>
+				</dt>
+				<dd>摘要：随着MPV交付量产爬坡及明年初SUV车型上市，公司盈利能力有望持续改善，我们预计公司26-28年归母净利润2.1/45.1/76.4亿元，27年对应PE 9倍，考虑到公司国产超豪华车的稀缺性以及拥有较高的壁垒和盈利能力，公司估值应高于行业平均水平，维持“买入”评级。					<a class="profit-forecast-more check_all" title="查看个股研报全文" href="javascript:void(0)">查看全文&gt;&gt;</a>
+					<div class="the_all hidden">
+						<span class="close"><a href="javascript:void(0);">×</a></span>
+						<div class="cont_wraper">
+							<h1 class="cont_title">收入环比改善，费用投入影响盈利兑现</h1>
+							<h2 class="sub_cont_title">发布时间：2026-11-04 来源：华安证券</h2>
+							<div class="sub_cont">
+								　　主要观点：<br>　　收入与毛利环比改善，亏损环比扩大<br>　　26Q3营收122.67亿元，同环比+6.3%/+14.6%；归母净利润-3.92亿元，去年同期/Q2分别亏损6.61/1.43亿元，同比减亏2.70亿元、环比增亏2.49亿元；扣非归母净利润-4.75亿元，较Q2增亏2.11亿元。亏损环比扩大主因销售费用率大幅提升，预计主因MPV上市渠道建设与上市营销费用集中确认。前三季度营收344.46亿元，同比+11.4%；归母净利润-11.41亿元，同比减亏2.93亿元，扣非归母净利润-14.66亿元。<br>　　毛利率环比改善，销售费用率环比大幅提升<br>　　公司Q3毛利率13.93%，同比基本持平、环比+3.01pct，Q1/Q2分别为11.36%/10.92%。主因MPV车型上市后开启交付，拉高毛利率。公司26Q3销售/管理/研发/财务费用率分别7.76%/4.00%/4.36%/1.07%，同比分别+0.08/-1.78/-0.11/+0.17pct，环比分别+3.28/+0.09/+0.44/+0.70pct。<br>　　尊界MPV贡献主要增量，集团单车收入与毛利提升<br>　　26Q3总销量8.28万辆，同环比-9.1%/-6.1%。收入在销量下降背景下实现增长，主要依靠结构与单车收入提升。26Q3尊界合计4796辆，同环比+36.2%/+137.7%；其中V800/V680分别3167/428辆，MPV合计占尊界销量75.0%，成为季度主要增量。S800销量1201辆，同环比-65.9%/-40.5%。26Q3单车收入14.82万元，同环比+17.0%/+22.0%；单车毛利2.06万元，同环比+16.9%/+55.7%；单车归母亏损约4732元，去年同期/Q2分别亏损7260/1622元。<br>　　投资建议<br>　　随着MPV交付量产爬坡及明年初SUV车型上市，公司盈利能力有望持续改善，我们预计公司26-28年归母净利润2.1/45.1/76.4亿元，27年对应PE9倍，考虑到公司国产超豪华车的稀缺性以及拥有较高的壁垒和盈利能力，公司估值应高于行业平均水平，维持“买入”评级。<br>　　风险提示<br>　　传统业务经营改善不及预期；尊界新车型销量低于预期；行业竞争加剧；汽车行业景气度下滑。							</div>								
+						</div>
+					</div>
+				</dd>
+			</dl>
+															<dl class="hover">
+				<dt>
+					<span class="subtitle">买&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;入</span>
+					<span class="title">华创证券：2026年中报点评：2Q26减亏，尊界MPV上市有望增强下半年表现</span>
+					<span class="date">2026-09-07</span>
+				</dt>
+				<dd>摘要：投资建议：根据公司近期财务及销量表现，我们预计公司2026-28E总营收563、800、921亿元（前值692/854/-亿元），同比+21%、+42%、+15%，其中自主业务388亿、395亿、403亿元，尊界业务174亿、404亿、517亿元。预计公司2026-28E归母净利0.4、39.3、69.1亿元（前值20.6/54.1/-亿元）。按分部估值，以27年为估值基准，参考可比公司估值，同时考虑尊界业务盈利成长性高给予一定估值溢价，给予自主业务和尊界业务2027年0.4x PS和15x PE，合并公司目标市值711亿元，对应目标价31.54元，空间53%。长期看，预估公司自主业务营收410亿元、尊界业务净利87亿元，分别给予0.4x PS、20x PE，对应市值1904亿元，空间3.1倍，维持“强推”评级。					<a class="profit-forecast-more check_all" title="查看个股研报全文" href="javascript:void(0)">查看全文&gt;&gt;</a>
+					<div class="the_all hidden">
+						<span class="close"><a href="javascript:void(0);">×</a></span>
+						<div class="cont_wraper">
+							<h1 class="cont_title">2026年中报点评：2Q26减亏，尊界MPV上市有望增强下半年表现</h1>
+							<h2 class="sub_cont_title">发布时间：2026-09-07 来源：华创证券</h2>
+							<div class="sub_cont">
+								　　事项：<br>　　公司发布2026年半年报，1H26实现归母净利-7.5亿元，同比减亏2400万元，扣非归母净利-9.9亿元，1H25扣非归母净利为-9.2亿元。<br>　　评论：<br>　　26Q2同环比大幅减亏。2Q26归母净利约-1.4亿元，同比+4.1亿元，环比+4.6亿元；扣非归母净利约-2.6亿元，同比+3.6亿元，环比+4.6亿元。销量8.8万辆，同比-3.0%，环比+4.6%，同比下滑主因市场竞争加剧。投资收益0.7亿元，同比+1.6亿元，环比+2.7亿元，或因大众安徽长投账面价值已归零，不再对公司业绩形成拖累。财务费用0.4亿元，同比+0.8亿元，环比-0.6亿元，同比走高主因汇兑损失增加。<br>　　尊界二季度交付回落，规模效应待释放。尊界S800二季度销量0.2万辆，环比1Q26的0.37万辆回落，受新车型上市影响。估算2Q26尊界ASP65万元、营收13亿元；毛利率13%、毛利1.7亿元，单车毛利8.5万元；营业利润-3.3亿元，单车营业利润-16.3万元。ASP、毛利率稳定，整体盈利受规模效应下滑拖累，后续新车上量、规模效应释放后盈利有望改善。<br>　　与此同时，6月25日尊界S800典藏大观正式上市，定价138.8万元，对标迈巴赫S级。8月5日两款MPV正式上市：<br>　　V800定价76.6万至101.6万元，轴距3430mm，对标丰田埃尔法，凭借更大尺寸叠加华为智能化有望成为超豪MPV销冠。<br>　　V680售价64.8万元，对标腾势D9与极氪009。<br>　　两款MPV24小时大定突破3500台，其中多数由V800贡献，自此尊界由单一车型走向轿车加MPV的多产品矩阵，催化持续丰富，有望驱动交付重回上量、带动毛利与营业利润改善。<br>　　今年以来公司股价承压，但竞争格局以及未来空间没有变化，只待新车带动公司经营7万辆走出低谷。江淮股价年初至今大幅下行，原因有三：<br>　　豪华车市场继续收缩+S800进入平销期，尊界品牌8月以前销量较去年回落、承压。<br>　　1-2季度没有新车上市，既无法拉动基本面，也无法带来股价催化。<br>　　江淮的投资者活跃资金较多，在2季度科技行情也带来吸筹影响。<br>　　往后看，豪华车较2023年顶峰萎缩已几成定局（部分需求下沉至问界M9等国产高端车市场），但是竞争格局变化不大，短期有且只有尊界有能力重塑这个市场，为陈旧的外资豪华车提供新时代中国智能电动车的供给承接，但需要时间。今年8月公司上市MPV双车，明年公司有望上市市场需求更大的SUV产品，逐步将豪华车市场的新格局稳定下来，尊界品牌的S800系列、V800/V680、SUV等多款车型总销量有望达到7万辆+，总利润贡献有望达到70亿元+。<br>　　投资建议：根据公司近期财务及销量表现，我们预计公司2026-28E总营收563、800、921亿元（前值692/854/-亿元），同比+21%、+42%、+15%，其中自主业务388亿、395亿、403亿元，尊界业务174亿、404亿、517亿元。预计公司2026-28E归母净利0.4、39.3、69.1亿元（前值20.6/54.1/-亿元）。按分部估值，以27年为估值基准，参考可比公司估值，同时考虑尊界业务盈利成长性高给予一定估值溢价，给予自主业务和尊界业务2027年0.4xPS和15xPE，合并公司目标市值711亿元，对应目标价31.54元，空间53%。长期看，预估公司自主业务营收410亿元、尊界业务净利87亿元，分别给予0.4xPS、20xPE，对应市值1904亿元，空间3.1倍，维持“强推”评级。<br>　　风险提示：新车型推进不及预期、华为合作进度不及预期、华为江淮分成不及预期、尊界品牌销量不及预期、豪华车市场消费不及预期等。							</div>								
+						</div>
+					</div>
+				</dd>
+			</dl>
+															<dl class="hover">
+				<dt>
+					<span class="subtitle">买&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;入</span>
+					<span class="title">华安证券：Q2亏损显著收窄，毛利率同比改善</span>
+					<span class="date">2026-08-31</span>
+				</dt>
+				<dd>摘要：随着MPV交付量产爬坡及明年初SUV车型上市，公司盈利能力有望持续改善，我们预计公司26-28年归母净利润2.1/45.1/76.4亿元（26-28年前值13.1/76.7/100亿元），27年对应PE 10.5倍，考虑到公司国产超豪华车的稀缺性以及拥有较高的壁垒和盈利能力，公司估值应高于行业平均水平，维持“买入”评级。					<a class="profit-forecast-more check_all" title="查看个股研报全文" href="javascript:void(0)">查看全文&gt;&gt;</a>
+					<div class="the_all hidden">
+						<span class="close"><a href="javascript:void(0);">×</a></span>
+						<div class="cont_wraper">
+							<h1 class="cont_title">Q2亏损显著收窄，毛利率同比改善</h1>
+							<h2 class="sub_cont_title">发布时间：2026-08-31 来源：华安证券</h2>
+							<div class="sub_cont">
+								　　主要观点：<br>　　收入保持增长，Q2亏损显著收窄<br>　　26H1公司实现营收221.3亿元，同比+14.3%；归母净利润-7.49亿元，上年同期为-7.73亿元；扣非归母净利润-9.91亿元，上年同期为-9.16亿元。<br>　　其中Q2营收107.0亿元，同比+11.7%、环比-6.7%；归母净利润-1.43亿元，上年同期为-5.50亿元、Q1为-6.06亿元；扣非归母净利润-2.64亿元，上年同期为-6.29亿元。Q2归母及扣非亏损同比分别收窄4.07/3.64亿元。<br>　　26H1公司毛利率11.1%，同比+2.2pct；26Q2毛利率10.9%，同比+3.0pct、环比-0.4pct。产品结构升级推动毛利率改善，但尊界品牌建设及销售服务投入增加，26H1销售费用同比+69%至12.23亿元，仍压制利润释放。<br>　　商用车和MPV相对占优，尊界对价利结构的改善开始体现<br>　　26H1公司销售整车及底盘17.24万辆，同比-9.6%；其中乘用车4.91万辆，同比-25.6%，商用车12.33万辆，同比-1.1%。MPV、新能源乘用车销量分别同比+13.1%/+24.4%；N2类轻卡稳居行业第二、皮卡位居行业第四。26Q2公司总销量8.81万辆，同比-3.0%、环比+4.6%；其中乘用车2.76万辆，同比-16.4%、环比+28.5%，商用车6.05万辆，同比+4.6%。<br>　　按集团营收与总销量粗算，26H1单车收入12.87万元，同比+26.4%；单车毛利1.43万元，同比+57.0%；单车归母净利润-0.43万元，上年同期为-0.41万元。26Q2单车收入12.14万元，同比+15.2%、环比-10.9%；单车毛利1.33万元，同比+59.1%、环比-14.3%；单车归母净利润-0.16万元，上年同期为-0.60万元、26Q1为-0.72万元。<br>　　聚焦关键领域攻坚突破，以“自主+共创”筑牢技术底座<br>　　公司2026年上半年研发投入17.91亿元，占营业收入比重约8.10%，持续保持高强度投入水平，尊界S800典藏大观、尊界V800和V680等新产品陆续上市。同时，公司持续在核心领域构筑差异化竞争优势，打造高效研发体系，在整车集成、智能网联、电动化、低碳制造层面聚力技术攻关，在全域域控架构、线控智能底盘等领域突破关键瓶颈。国际业务方面，公司坚持全球化、全价值链、高质量国际化发展战略，已构建覆盖市场开拓、销售、售后、品牌、合规、本地化运营的全球化业务体系，形成商乘并举、油电并重的出口产品矩阵。<br>　　投资建议<br>　　随着MPV交付量产爬坡及明年初SUV车型上市，公司盈利能力有望持续改善，我们预计公司26-28年归母净利润2.1/45.1/76.4亿元（26-28年前值13.1/76.7/100亿元），27年对应PE10.5倍，考虑到公司国产超豪华车的稀缺性以及拥有较高的壁垒和盈利能力，公司估值应高于行业平均水平，维持“买入”评级。<br>　　风险提示<br>　　传统业务经营改善不及预期；尊界新车型销量低于预期；行业竞争加剧；汽车行业景气度下滑。							</div>								
+						</div>
+					</div>
+				</dd>
+			</dl>
+															<dl class="hover">
+				<dt>
+					<span class="subtitle">买&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;入</span>
+					<span class="title">方正证券：公司点评报告：26Q2显著减亏，尊界产品矩阵扩容打开中长期空间</span>
+					<span class="date">2026-08-30</span>
+				</dt>
+				<dd>摘要：盈利展望与投资建议：我们预计公司2026-2028年归母净利润分别为2.5/40.2/56.5亿元。考虑到公司与华为合作的尊界产品步入产品密集上市周期，有望大幅改善公司盈利能力，维持"强烈推荐"评级。					<a class="profit-forecast-more check_all" title="查看个股研报全文" href="javascript:void(0)">查看全文&gt;&gt;</a>
+					<div class="the_all hidden">
+						<span class="close"><a href="javascript:void(0);">×</a></span>
+						<div class="cont_wraper">
+							<h1 class="cont_title">公司点评报告：26Q2显著减亏，尊界产品矩阵扩容打开中长期空间</h1>
+							<h2 class="sub_cont_title">发布时间：2026-08-30 来源：方正证券</h2>
+							<div class="sub_cont">
+								　　26H1收入恢复增长，Q2减亏幅度明显扩大。公司26H1实现营收221.80亿元，同比+14.3%；实现归母净利润-7.49亿元，较上年同期-7.73亿元小幅减亏；实现扣非净利润-9.91亿元，较上年同期-9.16亿元有所承压。26Q2单季度实现营收107.03亿元，同比+11.7%、环比-6.8%；归母净利润-1.43亿元，同比减亏4.07亿元，环比减亏4.63亿元；扣非归母净利润-2.64亿元，同比减亏3.65亿元，环比减亏4.63亿元。<br>　　毛利率修复、销售费用率下降及联营企业投资损失压力缓解，共同推动Q2减亏。26H1公司综合毛利率为11.1%，同比+2.2pct；26Q2单季度毛利率为10.9%，同比+3.0pct、环比-0.4pct，环比回落主要受尊界销量下滑及原材料价格上涨等因素影响。26Q2公司销售/管理/研发/财务费用率分别为4.49/3.91/3.91/0.37%，环比分别变动-2.0/+0.2/+0.7/-0.5pct。随着尊界初期推广阶段结束，公司销售费用率明显回落，费用投放逐步趋于常态化；财务费用则主要受到汇率变动引致的汇兑损失影响。与此同时，公司对大众安徽长期股权投资的账面价值已由期初2.38亿元减记至0，大众安徽后续新增亏损原则上不再继续通过权益法计入公司当期损益，相关拖累有望边际减弱。<br>　　尊界产品矩阵逐步完善，新能源商用车产品持续扩容。26H1公司销售整车及底盘17.24万辆，其中乘用车4.91万辆、商用车12.33万辆。乘用车端，尊界S800典藏大观已于6月25日上市，尊界V800、V680同步开启预售并于8月5日上市，尊界产品矩阵由单一轿车进一步拓展至超豪华MPV市场；瑞风RF8悦享系列则进一步补充主流MPV产品带。商用车端，公司推出江淮新能源ES9、坤鹏ET9纯电及换电轻卡等新品，持续完善新能源轻卡产品矩阵。随着尊界新品和新能源商用车陆续上市并进入交付爬坡阶段，公司销量有望逐步改善。<br>　　盈利展望与投资建议：我们预计公司2026-2028年归母净利润分别为2.5/40.2/56.5亿元。考虑到公司与华为合作的尊界产品步入产品密集上市周期，有望大幅改善公司盈利能力，维持"强烈推荐"评级。<br>　　风险提示：整车销量不及预期、原材料价格大幅上涨、海外地缘政治及关税政策风险、新车型上市进度不达预期。							</div>								
+						</div>
+					</div>
+				</dd>
+			</dl>
+															<dl class="hover">
+				<dt>
+					<span class="subtitle">买&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;入</span>
+					<span class="title">申万宏源：尊界势能见起色，结构切换亏损收窄</span>
+					<span class="date">2026-08-30</span>
+				</dt>
+				<dd>摘要：盈利与估值。考虑到新产品供给仍在持续推进，但国内中高端市场的竞争加剧，以及整体需求的释放并不舒畅。我们小幅下调26/27年公司收入从700/1014亿到572/861亿元、新增2028年收入预测1134亿。同时我们看到豪华品牌的短期盈利爆发力，上调26盈利预测由-0.1亿到盈利7.6亿；但谨慎下调27年盈利由50亿至31亿；新增2028年盈利预测为55亿。我们选取对标公司法拉利/比亚迪/赛力斯分别代表超豪华品牌/新能源/华为赛道的代表，他们27年平均PE为23倍，江淮目前仍有较大折价，因此维持“买入”评级。					<a class="profit-forecast-more check_all" title="查看个股研报全文" href="javascript:void(0)">查看全文&gt;&gt;</a>
+					<div class="the_all hidden">
+						<span class="close"><a href="javascript:void(0);">×</a></span>
+						<div class="cont_wraper">
+							<h1 class="cont_title">尊界势能见起色，结构切换亏损收窄</h1>
+							<h2 class="sub_cont_title">发布时间：2026-08-30 来源：申万宏源</h2>
+							<div class="sub_cont">
+								　　投资要点：公司发布2026年半年报，26H1实现营业收入221.8亿元，同比+14.31%；归母净利润-7.49亿元，同比+3.09%。单季度看，26Q2实现营业收入107亿元，同比+11.73%；归母净利润-1.43亿元，同比减亏4.07亿元、环比减亏4.63亿元。业绩符合预期。<br>　　结构优化与ASP提升利好总体营收，业绩持续减亏。①26H1商用车收入113.5亿元贡献过半，但乘用车收入66.6亿元，同比+36.9%占比升至30%。②26Q2销量约8.8万辆，单车均价12.1万元，同比+15.2%，毛利率10.92%，同比+3pct，高价值车型交付占比提升利好营收和盈利。③26Q2大幅减亏，归母净利润-1.43亿元，同环比减亏4.07/4.63亿元，大众安徽投资亏损影响出清，整体利润修复更多来自投资拖累减弱。<br>　　乘用车业务受益于产品结构持续优化，MPV有望开启新周期。26H1公司乘用车营收66.55亿元，同比+36.93%，主要得益于尊界品牌放量带来的产品结构优化及ASP提升。①销量端，26H1乘用车销售4.91万辆，其中新能源乘用车销量同比+24.35%。②产品端，公司与华为深度合作并持续推高端豪华品牌，尊界S800累计交付超1.9万辆，下半年尊界V800、V680等MPV有望贡献显著销量与利润。尊界品牌为与华为合作的五界之中的高端系列，定位高端市场，考虑尊界S800放量带动公司营收规模和结构整体向上，业绩持续减亏已验证公司盈利能力。2026年6月尊界MPV产品尊界V800、V680开启预售并于8月5日正式上市，有望成为公司下半年新的业绩增长点，作为公司未来的利润核心，成长性较高。<br>　　商用车基本盘稳固，绿色转型显著。26H1公司商用车业务实现营收113.50亿元，同比+6.65%，毛利率由7.31%提升至11.03%，N2类轻卡稳居行业第二，皮卡位居行业第四。新能源方面公司推出坤鹏纯电轻卡及ET981度换电版等新品，持续丰富产品矩阵。<br>　　海外业务具备更高利润弹性。从收入结构看，26H1海外收入达106.2亿元高于国内99.5亿元；从盈利能力看，海外业务贡献的毛利润远高于国内。公司产品已远销全球130多个国家和地区，累计出口近200万辆。<br>　　盈利与估值。考虑到新产品供给仍在持续推进，但国内中高端市场的竞争加剧，以及整体需求的释放并不舒畅。我们小幅下调26/27年公司收入从700/1014亿到572/861亿元、新增2028年收入预测1134亿。同时我们看到豪华品牌的短期盈利爆发力，上调26盈利预测由-0.1亿到盈利7.6亿；但谨慎下调27年盈利由50亿至31亿；新增2028年盈利预测为55亿。我们选取对标公司法拉利/比亚迪/赛力斯分别代表超豪华品牌/新能源/华为赛道的代表，他们27年平均PE为23倍，江淮目前仍有较大折价，因此维持“买入”评级。<br>　　风险提示：新能源渗透率不及预期、产品销量不及预期、盈利能力改善不及预期。公司7月31日公布股价异常波动公告，提示投资者关注相关风险							</div>								
+						</div>
+					</div>
+				</dd>
+			</dl>
+																																																		</div>
+								<div class="profit-forecast-box" id="profit-forecast-box-1" style="display:none">
+																	<dl class="hover">
+				<dt>
+					<span class="subtitle">增&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;持</span>
+					<span class="title">兴业证券：2026Q2业绩环比显著减亏，MPV新品正式上市</span>
+					<span class="date">2026-08-20</span>
+				</dt>
+				<dd>摘要：尊界新品周期持续，给予“增持”评级。公司携手华为打造尊界品牌布局豪华智能车市场，MPV上市有望贡献新增量。我们预计2026-2028年公司归母净利润分别为10.97亿元/52.37亿元/87.63亿元，维持“增持”评级。					<a class="profit-forecast-more check_all" title="查看个股研报全文" href="javascript:void(0)">查看全文&gt;&gt;</a>
+					<div class="the_all hidden">
+						<span class="close"><a href="javascript:void(0);">×</a></span>
+						<div class="cont_wraper">
+							<h1 class="cont_title">2026Q2业绩环比显著减亏，MPV新品正式上市</h1>
+							<h2 class="sub_cont_title">发布时间：2026-08-20 来源：兴业证券</h2>
+							<div class="sub_cont">
+								　　公司发布2026年中报：2026H1公司营收221.8亿元，同比+14.3%；归母净利润-7.5亿元，同比实现减亏。2025Q2营收107.0亿元，同环比分别+11.7%/-6.7%；归母净利润-1.4亿元，同环比均实现显著减亏。<br>　　2026Q2业绩环比减亏，投资收益实现转正。2026Q2公司毛利率10.9%，同环比分别+3.0pct/-0.4pct，尊界S800的销售带动公司毛利率同比实现大幅增长。2026Q2公司期间费用率12.7%，同环比分别-0.6pct/-1.6pct，其中销售/管理/研发/财务费用率分别为4.5%/3.9%/3.9%/0.4%，同比分别+0.3pct/-2.0pct/+0.2pct/+0.8pct，环比分别-2.0pct/+0.2pct/+0.7pct/-0.5pct。2026Q2公司投资收益0.68亿元，公司投资收益实现转正，截至本报告期，公司对安徽大众的长期股权投资账面价值已全部计提，后续安徽大众将不再对公司业绩产生负面影响。<br>　　2026年1-7月公司整体销量略有下滑。2026年1-7月公司各类汽车及底盘实现销量20.1万辆，同比-6.87%，其中SUV3.4万辆，同比-27.71%，MPV1.0万辆，同比+12.23%，轿车1.6万辆，同比-22.41%，货车8.7万辆，同比-2.37%，皮卡3.9万辆，同比+6.98%，客车非完整车辆1546辆，同比-19.85%，多功能商用车0.9万辆，同比+14.83%，客车0.5万辆，同比+8.32%。<br>　　尊界MPV上市，产品矩阵进一步丰富。2026年8月5日尊界V680/V800正式上市，新车搭载全彩智能交互流光尾灯、大尺寸车内空间、尊享豪华内饰以及面向L3自动驾驶的增强架构，V680售价64.8万元，V800售价76.6-101.6万元，新车预售23天订单破万，公司产品矩阵进一步丰富，新车的上市有望为尊界贡献新增量。<br>　　尊界新品周期持续，给予“增持”评级。公司携手华为打造尊界品牌布局豪华智能车市场，MPV上市有望贡献新增量。我们预计2026-2028年公司归母净利润分别为10.97亿元/52.37亿元/87.63亿元，维持“增持”评级。<br>　　风险提示：下游需求不及预期，行业竞争超预期，原材料价格大幅上涨							</div>								
+						</div>
+					</div>
+				</dd>
+			</dl>
+															<dl class="hover">
+				<dt>
+					<span class="subtitle">增&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;持</span>
+					<span class="title">兴业证券：新品周期释放在即，拟入股引望深化合作</span>
+					<span class="date">2026-07-03</span>
+				</dt>
+				<dd>摘要：投资建议：竞争格局好，盈利能力优，尊界放量有望带动公司加速扭亏。我们预计公司2026/2027/2028年营业总收入分别为613.2/1106.1/1312.9亿元，同比分别+31.7%/+80.4%/+18.7%，归母净利润分别为11.0/52.5/87.8亿元，受MPV新品的上市影响，公司在2026年有望实现扭亏，在2027/2028年实现利润的快速释放。考虑到尊界所在市场竞争格局好，销量放量可期，我们维持公司“增持”评级。					<a class="profit-forecast-more check_all" title="查看个股研报全文" href="javascript:void(0)">查看全文&gt;&gt;</a>
+					<div class="the_all hidden">
+						<span class="close"><a href="javascript:void(0);">×</a></span>
+						<div class="cont_wraper">
+							<h1 class="cont_title">新品周期释放在即，拟入股引望深化合作</h1>
+							<h2 class="sub_cont_title">发布时间：2026-07-03 来源：兴业证券</h2>
+							<div class="sub_cont">
+								　　S800高配版有望带动尊界轿车系列量价齐升。尊界S800上市后快速抢占奔驰S级、宝马7系、奥迪A8等竞品份额，目前在豪华轿车市场龙头地位稳固，在70万元以上轿车市场份额在20%以上波动，交付高峰期份额接近40%。S800GrandDesign于6月底发布，定价138.8万元级别，对标迈巴赫S级，相较于竞品，尊界S800GrandDesign在车身尺寸以及电机性能方面较为领先，同时新车还拥有华为乾崑辅助驾驶系统、鸿蒙智能座舱等配置，在硬件及软件方面均具有优势。尊界S800GrandDesign在6月上市后有望进一步打开尊界在豪华车市场的销量，同时带动尊界轿车系列产品均价提升。<br>　　尊界MPV开启预售，打开豪华MPV市场空间。2026年6月，尊界MPV开启预售，其中尊界V800预售价80-120万元，尊界V680定价65-90万元。60万元以上MPV市场供给较少，主要包含丰田埃尔法、雷克萨斯LM、沃尔沃EM90。尊界MPV定位七座MPV，其中尊界V800长宽高轴距为5495*2006*1850*3430mm，尊界V680长宽高轴距为5320*2006*1850*3290mm，新车采用双拼色车身以及丰富的镀铬装饰，拥有全新一代全向立体融合感知系统。相较于竞品，尊界V800车长接近5.5米，而竞品车长在5.0-5.2米，尊界V800尺寸显著大于丰田埃尔法、雷克萨斯LM和沃尔沃EM90。除智能化属性外，尊界V800在传统参数方面也优于竞品，尊界V800的上市将进一步丰富尊界品牌产品矩阵并带动尊界实现放量。<br>　　豪华SUV市场空间较大，尊界产品矩阵进一步丰富。考虑到问界M9Ultimate定价为64.98-65.98万元,尊界SUV或定价70万元以上。2025年豪华轿车市场空间为7.4万辆，豪华MPV市场空间为1.9万辆，而豪华SUV市场空间为10.8万辆，SUV产品销量天花板更高。豪华SUV市场供给丰富且市场空间较大，尊界SUV有望凭借自身智能豪华的差异化竞争优势实现放量，并带动尊界品牌销量实现高增。<br>　　公司拟入股引望，进一步绑定华为。2026年4月30日，公司发布关于筹划对外投资的提示性公告，其中提到公司启动与引望及其股东协商加入对引望的投资，共同支持引望成为世界一流的汽车智能驾驶系统及部件产业领导者，并成为服务汽车产业的开放平台。引望收入高速增长，2024H1已实现扭亏为盈，公司入股引望有望增厚投资收益，另外引望作为智能汽车领域核心的技术输出平台，其技术壁垒与行业影响力将随智能汽车行业智能化渗透率的持续提升而不断强化，进而推动公司估值进入持续优化通道。<br>　　投资建议：竞争格局好，盈利能力优，尊界放量有望带动公司加速扭亏。我们预计公司2026/2027/2028年营业总收入分别为613.2/1106.1/1312.9亿元，同比分别+31.7%/+80.4%/+18.7%，归母净利润分别为11.0/52.5/87.8亿元，受MPV新品的上市影响，公司在2026年有望实现扭亏，在2027/2028年实现利润的快速释放。考虑到尊界所在市场竞争格局好，销量放量可期，我们维持公司“增持”评级。<br>　　风险提示：宏观经济增速不及预期，豪华车市场竞争加剧，原材料价格大幅涨价。							</div>								
+						</div>
+					</div>
+				</dd>
+			</dl>
+														</div>
+								<div class="profit-forecast-box" id="profit-forecast-box-2" style="display:none">
+								<dl class="hover profit-forecast-box-none">
+					最近<span>6个月内</span>，未有<span></span>评级的研究报告，
+					<a href="./news.html#report" class="profit-forecast-more-1" onclick="TA.log({'id':'F10new_ylycgdyb','nj':1})">更多研究报告详情点击&gt;&gt;</a>
+			</dl>
+					</div>
+								<div class="profit-forecast-box" id="profit-forecast-box-3" style="display:none">
+								<dl class="hover profit-forecast-box-none">
+					最近<span>6个月内</span>，未有<span>减持</span>评级的研究报告，
+					<a href="./news.html#report" class="profit-forecast-more-1" onclick="TA.log({'id':'F10new_ylycgdyb','nj':1})">更多研究报告详情点击&gt;&gt;</a>
+			</dl>
+					</div>
+								<div class="profit-forecast-box" id="profit-forecast-box-4" style="display:none">
+								<dl class="hover profit-forecast-box-none">
+					最近<span>6个月内</span>，未有<span>卖出</span>评级的研究报告，
+					<a href="./news.html#report" class="profit-forecast-more-1" onclick="TA.log({'id':'F10new_ylycgdyb','nj':1})">更多研究报告详情点击&gt;&gt;</a>
+			</dl>
+					</div>
+						<p class="clearfix">评级根据各机构发布的研究报告摘录所得，不代表本终端的立场。</p>
+	</div>
+	<div class="ft"></div>
+	<div style="z-index:201" class="rp_tipbox box_rhpj" style="display:none">
+		<table class="m_table">
+			<thead>
+				<tr>
+					<th width="25%">评级</th>
+					<th>说明</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<th>公司评级</th>
+					<td>报告发布日后的12个月内，公司的涨跌幅度相对同期沪深300指数的涨跌幅为基准</td>
+				</tr>
+				<tr>
+					<th>买 入/推 荐</th>
+					<td>相对大盘涨幅大于10%</td>
+				</tr>
+				<tr>
+					<th>增 持/谨慎推荐</th>
+					<td>相对大盘涨幅在5%～10%之间</td>
+				</tr>
+				<tr>
+					<th>中 性/持 有</th>
+					<td>相对大盘涨幅在-5%～5%之间</td>
+				</tr>
+				<tr>
+					<th>减 持/卖 出</th>
+					<td>相对大盘涨幅小于-5%</td>
+				</tr>
+			</tbody>
+		</table>
+		<div>注：以上为一般划分准则，具体评级请参考对应研究报告。</div>
+		<s class="arrow"></s>
+	</div>
+</div>
+
+</div>
+		<!-- F10 Content End -->
+<!-- F10 Footer Start -->
+		<div class="footer">
+		<div class="links">
+		    <a href="http://stockpage.10jqka.com.cn" target="_blank" onclick="clickTalogStat('jptostock');">同花顺个股</a> |
+		    <a href="http://moni.10jqka.com.cn/" target="_blank">模拟炒股</a> |
+		    <a href="https://xtz.10jqka.com.cn/pc/home?from=pcf10" target="_blank">股民学校</a> |
+		    <a href="http://mobile.10jqka.com.cn/?req=pcf10" target="_blank">手机炒股</a>|
+		    <a target="_blank" href="https://news.10jqka.com.cn/homepage/intro/contact-us">联系我们</a>
+		</div>
+		<p>免责声明:本信息由同花顺金融研究中心提供，仅供参考，同花顺金融研究中心力求但不保证数据的完全准确，如有错漏请以中国证监会指定上市公司信息披露媒体为准，同花顺金融研究中心不对因该资料全部或部分内容而引致的盈亏承担任何责任。用户个人对服务的使用承担风险。同花顺对此不作任何类型的担保。同花顺不担保服务一定能满足用户的要求，也不担保服务不会受中断，对服务的及时性，安全性，出错发生都不作担保。同花顺对在同花顺上得到的任何信息服务或交易进程不作担保。同花顺提供的包括同花顺理财的所有文章，数据，不构成任何的投资建议，用户查看或依据这些内容所进行的任何行为造成的风险和结果都自行负责，与同花顺无关。 </p>
+		</div>
+<!-- F10 Footer End -->
+    </div>
+    <div class="r-go-top" id="r-go-top"></div>
+</body>
+<input id="stockCode" type="hidden" value="600418">
+<input id="F001" type="hidden" value="A">
+<input id="F002" type="hidden" value="上海证券交易所">
+<input id="F004" type="hidden" value="1">
+<input id="stockName" type="hidden" value="江淮汽车">
+<input id="marketId" type="hidden" value="17">
+<input id="cateName"  type="hidden" value="盈利预测">
+<input id="catecode"  type="hidden" value="worth">
+<input id="fcatecode"  type="hidden" value="worth">
+<input id="sid" type="hidden" value="F10new_jzfx">
+<input id="fid" type="hidden" value="F10,F10master,F10main,F10new">
+<input id="qid" type="hidden" value="14585137">
+<div style="display:none" id="wordraddom">
+</div>
+<!-- title 容器 -->
+	<div class="titleBox" id="altlayer" style="display:none; width: 260px;">
+		<div class="tipbox_bd p0_5"><span style="line-height:24px;" class="tip f14">
+		<span id="altlayer_content"></span>
+		</div>
+	</div>
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/cb?js/common/cefapi/1.5.5/cefApi.min.js;js/basic/stock/newPcJs/common.js"></script>
+<script>
+try {
+    external.createObject('Util');
+    //document.getElementById("updownchange").style.display = "block";
+} catch (e) {}
+</script>
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/cb?js/jquery-1.8.3.min.js;js/basic/common/inheritance.js;js/basic/stock/popWin.js;js/basic/common/Model_v2.js;js/basic/stock/20200604153837/index.js;js/basic/stock/20200604153837/po_v2.js;js/basic/stock/scrollBind.js"></script>
+<script type="text/javascript" crossorigin charset="utf-8" src="//s.thsi.cn/js/basic/stockph_v2/stock/common_v3-2-475b46.js"></script>
+<!--[if IE ]><script type="text/javascript"  crossorigin src="//s.thsi.cn/js/excanvas.min.js"></script><![endif]-->
+<!--[if IE 6]>
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/js/basic/DD_belatedPNG_0.0.8a-min.js"></script>
+<script type="text/javascript">DD_belatedPNG.fix('.company_logo,.btn-gnjx-left, .btn-gnjx-right, .concept_hot_icons,.iwc_searchbar,.iwc_searchbar .tips-icon,#autocomplete_search_input dd .icona,#autocomplete_search_input dd .iconb');</script>
+<![endif]-->
+<script type="text/javascript" crossorigin src="//s.thsi.cn/js/basic/jquery.pos-fixed.js"></script>
+<script type="text/javascript" crossorigin src="//s.thsi.cn/cb?js/ta.min.js;js/pa.min.js;js/basic/stock/StatLoad.js;js/basic/stock/20200605135220/xgcl_mod.js"></script>
+<script type="text/javascript" crossorigin src="//s.thsi.cn/js/basic/stock/tongji.min.js"></script>
+<!-- 统计 -->
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/cb?js/home/ths_core.min.js;js/home/ths_quote.min.js;js/home/tongji.min.js" charset="utf-8"></script>
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/js/basic/stock/commonLog_v3.js" charset="utf-8"></script>
+<!--F10运营位脚本-->
+<script type="text/javascript" crossorigin charset="utf-8" src="//s.thsi.cn/js/basic/stockph_v2/stock/append-960857.js"></script>
+<script type="text/javascript" crossorigin charset="utf-8" src="//s.thsi.cn/js/basic/stockph_v2/stock/f10widget_v3-5ec039.js"></script>
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/cb?/js/navigation/jquery.bgiframe.min.js;/js/navigation/jquery.ui.position.min.js"></script>
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/cb?js/basic/stock/json2.js"></script>
+<script type="text/javascript" charset="utf-8" src="//s.thsi.cn/js/basic/stockph_v2/stock/search_v3-5b6c1f.js"></script>
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/cb?js/basic/stock/jquery.flot.min.js;js/basic/stock/jquery.flot.tooltip.min.js;js/basic/stock/20200604153837/worth.20151209.js"></script>
+<script>
+//---------------自定义title弹窗 start----------
+var tempalt='';//临时存储title
+document.body.onmousemove = function(event) {
+	if(altlayer.style.display==''){
+		$("#altlayer").css({
+			left: event.pageX,
+			top: event.pageY+10
+		});
+	}
+};
+document.body.onmouseover = function(event) {
+	if (event.srcElement.className !== 'titleIcon') {
+		return false;
+	}
+	if(event.srcElement.title && (event.srcElement.title!='' || (event.srcElement.title=='' && tempalt!=''))){
+		$("#altlayer").css({
+			left: event.pageX,
+			top: event.pageY+20,
+			display: ''
+		});
+		$("#altlayer_content").html(event.srcElement.title)
+		tempalt = event.srcElement.title;
+		event.srcElement.title='';
+	}
+};
+document.body.onmouseout = function(event) {
+	if (tempalt != '') {
+		event.srcElement.title = tempalt;	
+	}
+	tempalt = '';
+	$("#altlayer").hide();
+};
+//---------------自定义title弹窗 end----------
+//F10客户端结点设置
+function setClientCacheData() {
+    try { //判断是否在客户端，存入结点
+        external.createObject('Util');
+        window.API.use({
+            method: 'Util.getHxVer',
+            success: function(data) {
+                var hexinVer = getVersionStr(data);
+                var pathname = window.location.pathname
+                pathname = pathname.replace(/\/\d{2,3}\//, '/%4/');
+                pathname = pathname.replace(/\/[\d|A]\d{5}\//, '/%6/');
+                //dalert(hexinVer);//上线注意，测试版版本86080  正式版 86090 请注意
+                if (hexinVer >= 86080) {
+                    window.API.use({
+                        method: 'Info.cacheInfoData',
+                        data: ['f10_client_node', 'http://basic.10jqka.com.cn' + pathname],
+                        success: function() {
+                        }
+                    })
+                } else {
+                    window.API.use({
+                        method: 'Info.cacheInfoData',
+                        data: ['', 'http://basic.10jqka.com.cn/' + pathname],
+                        success: function() {
+                        }
+                    })
+                }
+            }
+        })
+        document.getElementById("updownchange").style.display = "block";
+    } catch (e) {
+        //远航版隐藏header
+        $("#quotedata").empty()
+        $("#updownchange").empty()
+    }
+	try {
+		callNativeHandler('getMacVer', {}, function(data){
+			if (data.plaform == 'mac' && data.version>='1.3.0' ) {
+				var pathname = window.location.pathname
+                pathname = pathname.replace(/\/\d{2,3}\//, '/%4/');
+                pathname = pathname.replace(/\/[\d|A]\d{5}\//, '/%6/');
+				callNativeHandler('cache_info_Data', {
+					'f10_client_node': 'http://basic.10jqka.com.cn' + pathname
+				}, function(data){
+				});
+			}
+		});
+	} catch (e) {
+    }
+}
+setClientCacheData();
+</script>
+<script type="text/javascript"  crossorigin src="//s.thsi.cn/js/basic/stock/20200604153837/stockpage_v3.20190506.js"></script>
+<script type="text/javascript" charset="utf-8" crossorigin id="ths-parser-script" app_key="f10_astockpc_config" src="//s.thsi.cn/cd/website-thsc-f10-utils/1.4.39/parser.js"></script>
+<script type="text/javascript">
+var sid = 'F10new_jzfx';
+var fid = 'F10,F10master,F10main,F10new';
+var stockcode = '600418';
+if (window.location.href.indexOf('interactive')<0
+		&&window.location.href.indexOf('dupont')<0) {
+    $(".subnav .skipto").each(function(){
+    	sonnav = $(this).attr('nav');
+    	if ($("#"+sonnav).length>0 || $("[idchange='"+sonnav+"']").length>0) {
+    	} else {
+    		$(this).hide();
+    	}
+    })
+}
+if (stockcode.substr(0,2) == '43' || stockcode.substr(0,2) == '83') {
+	var third_sid = sid+'_thirdboard';
+	var third_fid = fid+'_thirdboard';
+    PA.setStartTime(loadTimer);
+	PA.init({'id':third_sid, 'fid':third_fid, 'stockcode':stockcode});
+}
+$(document).ready(function(){
+var hash = window.location.hash.substring(1);
+var hashArray = hash.split('-');
+if(hashArray[0]  == 'position'){
+	$("#sortNav li").eq(hashArray[1]).find("a").click();
+}
+});
+try {
+    external.createObject('Util');
+    window.API.use({
+        method: 'Passport.get',
+        data: ['m_qs'],
+        success: function(data) {
+            var qsid = data
+            if (qsid == '114') {
+                $("#f10_top_ad").hide();
+                $("#r-go-top").hide();
+            }
+        }
+    })
+} catch (e) {}
+if (!isIE6()) {
+    $(".m_box").statload();
+}
+try {
+    external.createObject('Util');
+    window.API.use({
+        method: 'Passport.get',
+        data: 'm_qs',
+        success: function(data) {
+            var qsid = data
+            if (qsid < 800) {
+                fid += ',f10new_qs';
+            } else {
+                fid += ',f10new_fqs';
+            }
+            PA.setStartTime(loadTimer);
+            setTimeout(function(){
+                PA.init({
+                    'id': sid,
+                    'fid': fid,
+                    'stockcode': stockcode,
+                    'qsid': qsid
+                });
+            },100)
+        }
+    })
+} catch (e) {
+    PA.setStartTime(loadTimer);
+    PA.init({
+        'id': sid,
+        'fid': fid,
+        'stockcode': stockcode
+    });
+}
+try {
+    external.createObject('Util');
+    var externalSessionId = window.API.createSessionId('external');
+    window.API.use({
+        method: 'external.registerEvent',
+        data: 'onshow',
+        sessionId: externalSessionId,
+        persistent: true,
+        callbackName: 'onshow',
+        success: function(data) {
+            if (!data) {
+                 PA.setStartTime(loadTimer);
+                 PA.init({
+                    'id': sid,
+                    'fid': fid,
+                    'stockcode': stockcode,
+                    'hide': 1,
+                    'nj': 1,
+                    _sid: "__ths_onshow"
+                });
+            }
+        }
+    })
+} catch (e) {}
+</script>
+<div style="display:none"><script type="text/javascript">
+// 在客户端内，html做个区分，解决端内的一些特性
+if ((window.external && 'createObject' in window.external) || (window.HevoCef && "IsHevoCef" in window.HevoCef)) {
+	$('html').addClass("inClient");
+}
+(function(){
+var _bdhmProtocol = (("https:" == document.location.protocol) ? " https://" : " http://");
+document.write(unescape("%3Cscript src='" + _bdhmProtocol + "hm.baidu.com/h.js%3F78c58f01938e4d85eaf619eae71b4ed1' type='text/javascript'%3E%3C/script%3E"));
+});
+</script>
+
+<script type="text/javascript" charset="utf-8" crossorigin src="//s.thsi.cn/js/basic/stockph_v2/stock/f10hq_v4-5-576b58.js"></script>
+<script type="text/javascript" charset="utf-8" crossorigin src="//s.thsi.cn/js/basic/stockph_v2/stock/onlyBAuthorize-4a6ce9.js"></script>
+</div>
+<!--F10头部广告-->
+
+<!--<div id="f10_top_ad" class="f10_ad_top none"><script type="text/javascript">CNZZ_SLOT_RENDER('297563');</script></div>-->
+</html>
+	

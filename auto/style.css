@@ -552,3 +552,33 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
   .batchtl .bt-list{grid-template-columns:1fr}
 }
 .charts .card.card-wide{grid-column:1/-1}
+
+/* ===== 核心标的：公司多选 + 指标切换 + 大图 ===== */
+.eq-wrap{display:grid;gap:16px;margin-top:14px}
+.eq-picker{border:1px solid var(--line);border-radius:12px;background:#fff;padding:13px 15px}
+.eq-picker .eq-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:9px}
+.eq-picker .eq-hd b{font-size:12.5px;color:#1b2129}
+.eq-picker .eq-hd .eq-hint{font-size:10.5px;color:var(--ink3)}
+.eq-cos{display:flex;flex-wrap:wrap;gap:6px}
+.eq-co{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 9px;border-radius:7px;
+  border:1px solid var(--line);background:#fff;color:#5d6570;cursor:pointer;user-select:none;transition:.12s}
+.eq-co:hover{border-color:#9fb4d8;background:#f6f9ff}
+.eq-co.on{border-color:#2d6cdf;background:#eef4ff;color:#1f4fa8;font-weight:600}
+.eq-co input{display:none}
+.eq-co .eq-dot{width:8px;height:8px;border-radius:50%;background:var(--line);flex:none}
+.eq-co.on .eq-dot{background:#2d6cdf}
+.eq-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:2px 0 8px}
+.eq-tab{border:1px solid var(--line);background:#fff;color:#5d6570;border-radius:7px;
+  font-size:11px;padding:5px 11px;cursor:pointer;transition:.12s}
+.eq-tab:hover{background:#f6f9ff}
+.eq-tab.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+.eq-card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:13px 15px 10px}
+.eq-card .card-hd{margin-bottom:4px}
+.eq-chart{width:100%;height:400px}
+.eq-acts{display:flex;gap:8px;align-items:center}
+.eq-mini{font-size:10.5px;padding:4px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#5d6570;cursor:pointer}
+.eq-mini:hover{background:#f6f9ff;border-color:#9fb4d8}
+.eq-note{font-size:11px;color:#7c8590;margin-top:6px;line-height:1.6}
+.eq-sortable{cursor:pointer;user-select:none}
+.eq-sortable:hover{color:#2d6cdf}
+.eq-sortable .arw{font-size:9px;color:#9aa3ad;margin-left:3px}

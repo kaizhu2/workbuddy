@@ -68,6 +68,7 @@ window.EC = (function () {
     charts.forEach(function (c) { try { c.dispose(); } catch (_) {} });
     charts = []; pending = [];
   }
+  function track(c) { if (c && charts.indexOf(c) < 0) charts.push(c); }
   function resizeAll() { charts.forEach(function (c) { try { c.resize(); } catch (_) {} }); }
 
   function downloadCSV(name, rows) {
@@ -87,7 +88,7 @@ window.EC = (function () {
 
   window.addEventListener('resize', resizeAll);
   return {
-    reg: reg, initAll: initAll, disposeAll: disposeAll, resizeAll: resizeAll,
+    reg: reg, initAll: initAll, disposeAll: disposeAll, resizeAll: resizeAll, track: track,
     tipAxis: tipAxis, tipItem: tipItem, ax: ax, legend: legend, downloadCSV: downloadCSV,
     INK: INK, INK2: INK2, INK3: INK3, LINE: LINE, GRID: GRID
   };

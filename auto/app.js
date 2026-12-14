@@ -983,6 +983,98 @@
       };
     },
 
+    /* -------- 核心标的：整车上市公司估值大表 -------- */
+    equities: function(){
+      var D = window.EQUITIES_DATA;
+      if(!D || !D.companies || !D.companies.length) return null;
+      var V = D.valuation || {}, Q = D.quarters || {};
+      var years = ['2026','2027','2028'].filter(function(y){ return V[y] && V[y].length; });
+      if(!years.length) return null;
+
+      /* 以季度序列推算某年营收合计（复用绝对值序列） */
+      function revOf(code, y){
+        var rows = Q[code]; if(!rows) return null;
+        var sum = 0, has = false;
+        for(var i=0;i<rows.length;i++){
+          if(rows[i].y===y && rows[i].rev!=null){ sum += rows[i].rev; has = true; }
+        }
+        return has ? sum : null;
+      }
+      /* 同业横向分位：本公司指标在同组中的百分位（0–100，越高越贵） */
+      function pctRank(arr, v){
+        if(v==null || !isFinite(v)) return null;
+        var a = arr.filter(function(x){ return x!=null && isFinite(x); });
+        if(a.length<2) return null;
+        var below = a.filter(function(x){ return x < v; }).length;
+        return Math.round(below/(a.length-1)*100);
+      }
+
+      var views = years.map(function(y, yi){
+        var rows = V[y].slice();
+        var peArr = rows.map(function(r){ return r.pe; });
+        var psArr = rows.map(function(r){ return r.ps; });
+        var prevY = yi>0 ? years[yi-1] : null;
+        var rows2 = rows.map(function(r){
+          var revg = r.rev_g;
+          if(revg==null){
+            if(prevY){
+              var a = V[prevY].filter(function(x){ return x.code===r.code; })[0];
+              if(a && a.rev && r.rev) revg = (r.rev/a.rev-1)*100;
+            }
+            if(revg==null){
+              var c25 = revOf(r.code, 2025), c24 = revOf(r.code, 2024);
+              if(c25 && c24) revg = (c25/c24-1)*100;
+            }
+          }
+          return {
+            co:r.co, code:r.code, mkt:r.mkt, grp:r.grp, px:r.px,
+            rev:r.rev, rev_g:revg==null?null:Math.round(revg*10)/10,
+            np:r.np, eps:r.eps, eps_n:r.eps_n, eps_g:r.eps_g,
+            pe:r.pe, pe_pct:pctRank(peArr, r.pe),
+            ps:r.ps, ps_pct:pctRank(psArr, r.ps),
+            pb:r.pb, mcap:r.mcap
+          };
+        });
+        var cols = [
+          {key:'co', label:'公司', align:'left', rowh:true},
+          {key:'code', label:'代码', align:'left', type:'text'},
+          {key:'mkt', label:'市场', align:'left', type:'text'},
+          {key:'grp', label:'分类', align:'left', type:'text'},
+          {key:'px', label:'现价', unit:'本币', digits:2},
+          {key:'mcap', label:'市值', unit:'亿元', digits:0},
+          {key:'rev', label:'收入', unit:'亿元', digits:1},
+          {key:'rev_g', label:'收入增速', unit:'%', type:'pct', digits:1},
+          {key:'np', label:'净利润', unit:'亿元', digits:1},
+          {key:'eps', label:'EPS', unit:'元', digits:2},
+          {key:'eps_g', label:'EPS增速', unit:'%', type:'pct', digits:1},
+          {key:'pe', label:'PE', unit:'×', digits:1},
+          {key:'pe_pct', label:'PE分位', unit:'同业%', digits:0},
+          {key:'ps', label:'PS', unit:'×', digits:2},
+          {key:'ps_pct', label:'PS分位', unit:'同业%', digits:0},
+          {key:'pb', label:'PB', unit:'×', digits:2},
+          {key:'eps_n', label:'预期机构', unit:'家', digits:0}
+        ];
+        return {label:'CY '+y+'（'+rows2.length+' 家）', columns:cols, rows:rows2};
+      });
+
+      var nCo = D.companies.length;
+      var summary = '覆盖 <b>'+nCo+'</b> 家 A股/港股整车上市公司 · 估值年度 '
+        + '<b>'+years[0]+'</b> / <b>'+years[1]||'—'+'</b>'
+        + '<span class="sep">|</span>PE/PS 分位为同年度同业横向百分位（越高越贵）'
+        + '<span class="sep">|</span>表头可点击排序，切页后保持';
+
+      return {
+        views: views,
+        rows: views[0].rows,
+        columns: views[0].columns,
+        count: views[0].rows.length,
+        range: years[0]+' / '+years[1]+' / '+years[2],
+        updated: D.meta.generated_at,
+        summary: summary,
+        sortable: true
+      };
+    },
+
     /* -------- 公安部保有量 / 新注册登记 -------- */
     holdingsStats: function(){
       var D = window.HOLDINGS_DATA;
@@ -2224,7 +2316,250 @@
   /* 折线通用 option（多系列、可选右轴、虚线系列） */
   function ecLines(id, opt){ EC.reg(id, opt.make, opt.csv, opt.fname); }
 
+  /* ================= 核心标的：三大多选对比图 ================= */
+  var EQCOLOR = ['#2d6cdf','#d0473f','#12874a','#b4861b','#7a5cf0','#0f9b9b','#c2579a','#5b6470','#3f6f8f','#8a6d3b'];
+  /* 三组指标：key / 标签 / 单位 / 取值（从季度行取，支持派生） */
+  var EQGROUPS = [
+    {id:'abs', title:'绝对值对比', sub:'季度 · 亿元 · 日历年对齐',
+     metrics:[
+       {k:'rev',   lab:'收入'}, {k:'gp', lab:'毛利（毛利润）'}, {k:'capex', lab:'CAPEX'},
+       {k:'op',    lab:'运营利润'}, {k:'np', lab:'净利润'}
+     ], def:'rev'},
+    {id:'rate', title:'利润率对比', sub:'季度 · % · 日历年对齐',
+     metrics:[
+       {k:'gm', lab:'毛利率'}, {k:'rd_rate', lab:'研发费用率'}, {k:'nm', lab:'净利率'},
+       {k:'tax', lab:'有效税率'}
+     ], def:'gm'},
+    {id:'growth', title:'同比增速对比', sub:'季度 · % · 日历年对齐',
+     metrics:[
+       {k:'rev_g', lab:'收入增速'}, {k:'gp_g', lab:'毛利润增速'},
+       {k:'rd_g', lab:'研发费用增速'}, {k:'np_g', lab:'净利润增速'}
+     ], def:'rev_g'}
+  ];
+  var EQSTATE = {};   /* id -> {metric, sel:{code:true}} */
+  var EQINST = {};    /* id -> echarts instance */
+
+  function eqVal(row, k){
+    if(!row) return null;
+    if(k === 'rd_rate') return (row.rd!=null && row.rev) ? Math.round(row.rd/row.rev*10000)/100 : null;
+    var v = row[k];
+    return (v==null || isNaN(v)) ? null : v;
+  }
+  /* 从绝对值序列补算增速（源数据缺 gp_g/rd_g 时） */
+  function eqGrowthOf(rows, key){
+    return rows.map(function(r,i){
+      var base = i>=4 ? rows[i-4] : null;
+      var cur = r[key], prev = base ? base[key] : null;
+      if(cur!=null && prev!=null && prev!==0) return Math.round((cur/prev-1)*10000)/100;
+      return null;
+    });
+  }
+
+  function equitiesCharts(){
+    var D = window.EQUITIES_DATA;
+    if(!D || !D.quarters) return '';
+    var cos = D.companies.filter(function(c){ return D.quarters[c.code]; });
+    if(!cos.length) return '';
+    var byMcap = {};
+    (D.valuation['2026']||[]).forEach(function(r){ byMcap[r.code] = r.mcap || 0; });
+    cos.sort(function(a,b){ return (byMcap[b.code]||0)-(byMcap[a.code]||0); });
+
+    /* 初始化状态：默认选市值前 6 */
+    EQSTATE = {}; EQINST = {};
+    EQGROUPS.forEach(function(g){
+      var sel = {};
+      cos.slice(0,6).forEach(function(c){ sel[c.code] = true; });
+      EQSTATE[g.id] = {metric:g.def, sel:sel};
+    });
+
+    var html = '<div class="eq-wrap">';
+    /* 顶部统一公司池说明 + 全选/清空（作用于全部三图） */
+    html += '<div class="eq-picker"><div class="eq-hd">'
+         +  '<b>公司池（A股/港股整车 · 共 '+cos.length+' 家）</b>'
+         +  '<span class="eq-hint">勾选后三张图同步显示 · 默认市值前 6</span></div>'
+         +  '<div class="eq-acts"><button type="button" class="eq-mini" data-eqall="1">全选</button>'
+         +  '<button type="button" class="eq-mini" data-eqall="0">清空</button>'
+         +  '<button type="button" class="eq-mini" data-eqall="top">市值前6</button></div>'
+         +  '<div class="eq-cos">' + cos.map(function(c,i){
+              return '<label class="eq-co on" data-code="'+c.code+'"><span class="eq-dot" style="background:'+EQCOLOR[i%EQCOLOR.length]+'"></span>'
+                   + c.name+' <span style="opacity:.6;font-size:9px">'+(c.mkt==='A'?'A':'HK')+'</span></label>';
+            }).join('') + '</div></div>';
+
+    EQGROUPS.forEach(function(g){
+      html += '<div class="eq-card" data-eqg="'+g.id+'">'
+        + '<div class="card-hd"><div class="card-t">'+g.title+'</div>'
+        + '<div class="hdr"><span class="card-s">'+g.sub+'</span>'
+        + '<button type="button" class="csvbtn" data-eqcsv="'+g.id+'">CSV</button></div></div>'
+        + '<div class="eq-tabs">' + g.metrics.map(function(m){
+            return '<button type="button" class="eq-tab'+(m.k===g.def?' on':'')+'" data-eqm="'+m.k+'">'+m.lab+'</button>';
+          }).join('') + '</div>'
+        + '<div class="eq-chart" id="ec-eq-'+g.id+'"></div>'
+        + '<div class="eq-note" id="eqnote-'+g.id+'"></div>'
+        + '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function eqOption(gid){
+    var D = window.EQUITIES_DATA, g = EQGROUPS.filter(function(x){return x.id===gid;})[0];
+    var st = EQSTATE[gid], met = g.metrics.filter(function(m){return m.k===st.metric;})[0];
+    var cos = D.companies.filter(function(c){ return D.quarters[c.code] && st.sel[c.code]; });
+    var sample = D.quarters[cos.length?cos[0].code:''] || [];
+    var labels = sample.map(function(r){ return r.q.slice(2); }); /* 21Q1..27Q4 */
+    var needGrowth = (gid==='growth');
+    var series = cos.map(function(c, ci){
+      var rows = D.quarters[c.code];
+      var vals;
+      if(needGrowth && ['gp_g','rd_g'].indexOf(st.metric)>=0){
+        var srcKey = st.metric==='gp_g' ? 'gp' : 'rd';
+        vals = eqGrowthOf(rows, srcKey);
+      } else {
+        vals = rows.map(function(r){ return eqVal(r, st.metric); });
+      }
+      return {
+        name:c.name, type:'line', symbol:'circle', symbolSize:3, connectNulls:true,
+        lineStyle:{width:2, color:EQCOLOR[D.companies.indexOf(c)%EQCOLOR.length]},
+        itemStyle:{color:EQCOLOR[D.companies.indexOf(c)%EQCOLOR.length]},
+        emphasis:{focus:'series'},
+        data:vals.map(function(v){ return v==null?null:Math.round(v*100)/100; })
+      };
+    });
+    /* 预测段起点（2027Q1） */
+    var fIdx = labels.indexOf('27Q1');
+    var markArea = fIdx>0 ? {silent:true, itemStyle:{color:'rgba(180,190,205,.10)'},
+      data:[[{xAxis:labels[fIdx]},{xAxis:labels[labels.length-1]}]]} : null;
+    if(series.length && markArea) series[0].markArea = markArea;
+    var unit = gid==='abs' ? '亿元' : '%';
+    return {
+      animationDuration:500,
+      grid:{left:56,right:20,top:34,bottom:46},
+      legend:EC.legend(cos.map(function(c){return c.name;})),
+      tooltip:EC.tipAxis(function(ps){
+        if(!ps.length) return '';
+        var h = '<b>'+ps[0].axisValue+'</b>'
+          + (fIdx>=0 && ps[0].dataIndex>=fIdx ? ' <span style="color:#b4861b">（预测）</span>' : '')
+          + ' · '+met.lab;
+        ps.forEach(function(p){
+          if(p.value==null) return;
+          h += '<br>'+p.marker+p.seriesName+' <b>'+fx(p.value,2)+'</b>'+unit;
+        });
+        return h;
+      }),
+      xAxis:EC.ax({type:'category',data:labels,boundaryGap:false,
+        axisLabel:{color:'#9aa3ad',fontSize:9,
+          interval:function(i){ return i%2===0 || i===labels.length-1; },rotate:0}}),
+      yAxis:EC.ax({type:'value',name:unit,nameTextStyle:{color:'#9aa3ad',fontSize:9}}),
+      series:series
+    };
+  }
+
+  function eqCsv(gid){
+    var D = window.EQUITIES_DATA, g = EQGROUPS.filter(function(x){return x.id===gid;})[0];
+    var st = EQSTATE[gid];
+    var met = g.metrics.filter(function(m){return m.k===st.metric;})[0];
+    var cos = D.companies.filter(function(c){ return D.quarters[c.code] && st.sel[c.code]; });
+    var sample = D.quarters[cos.length?cos[0].code:''] || [];
+    var rows = [[met.lab+'（'+ (gid==='abs'?'亿元':'%') +'）'].concat(cos.map(function(c){return c.name;}))];
+    sample.forEach(function(r,i){
+      var line = [r.q];
+      cos.forEach(function(c){
+        var rows2 = D.quarters[c.code], v;
+        if(gid==='growth' && ['gp_g','rd_g'].indexOf(st.metric)>=0){
+          v = eqGrowthOf(rows2, st.metric==='gp_g'?'gp':'rd')[i];
+        } else v = eqVal(rows2[i], st.metric);
+        line.push(v==null?'':Math.round(v*100)/100);
+      });
+      rows.push(line);
+    });
+    return rows;
+  }
+
+  function initEquityCharts(){
+    var D = window.EQUITIES_DATA;
+    if(!D || !EQSTATE.abs) return;   /* 未渲染 equities 页 */
+    /* 初始化三张图 */
+    EQGROUPS.forEach(function(g){
+      var el = document.getElementById('ec-eq-'+g.id);
+      if(!el) return;
+      try{
+        var c = echarts.init(el, null, {renderer:'canvas'});
+        c.setOption(eqOption(g.id));
+        EQINST[g.id] = c;
+        if(window.EC) EC.track(c);
+        var note = document.getElementById('eqnote-'+g.id);
+        if(note) note.innerHTML = eqNote(g.id);
+      }catch(e){ console.error('eq chart '+g.id, e); }
+    });
+    /* CSV */
+    document.querySelectorAll('[data-eqcsv]').forEach(function(btn){
+      btn.onclick = function(){
+        var gid = btn.getAttribute('data-eqcsv');
+        EC.downloadCSV('equities-'+gid+'-'+EQSTATE[gid].metric+'.csv', eqCsv(gid));
+      };
+    });
+    /* 指标 tab */
+    document.querySelectorAll('[data-eqm]').forEach(function(btn){
+      btn.onclick = function(){
+        var card = btn.closest('.eq-card'), gid = card.getAttribute('data-eqg');
+        card.querySelectorAll('[data-eqm]').forEach(function(b){ b.classList.toggle('on', b===btn); });
+        EQSTATE[gid].metric = btn.getAttribute('data-eqm');
+        redraw(gid);
+      };
+    });
+    /* 公司勾选（作用于全部三图） */
+    document.querySelectorAll('.eq-co').forEach(function(label){
+      label.onclick = function(){
+        var code = label.getAttribute('data-code'), on = !label.classList.contains('on');
+        label.classList.toggle('on', on);
+        EQGROUPS.forEach(function(g){ EQSTATE[g.id].sel[code] = on; });
+        EQGROUPS.forEach(function(g){ redraw(g.id); });
+      };
+    });
+    /* 全选/清空/前6 */
+    document.querySelectorAll('[data-eqall]').forEach(function(btn){
+      btn.onclick = function(){
+        var mode = btn.getAttribute('data-eqall');
+        var byMcap = {};
+        (D.valuation['2026']||[]).forEach(function(r){ byMcap[r.code]=r.mcap||0; });
+        var cos = D.companies.filter(function(c){ return D.quarters[c.code]; });
+        var top = cos.slice().sort(function(a,b){return (byMcap[b.code]||0)-(byMcap[a.code]||0);}).slice(0,6);
+        var set = {};
+        if(mode==='1') cos.forEach(function(c){set[c.code]=true;});
+        else if(mode==='top') top.forEach(function(c){set[c.code]=true;});
+        document.querySelectorAll('.eq-co').forEach(function(label){
+          var on = !!set[label.getAttribute('data-code')];
+          label.classList.toggle('on', on);
+        });
+        EQGROUPS.forEach(function(g){ EQSTATE[g.id].sel = set; redraw(g.id); });
+      };
+    });
+  }
+
+  window.initEquityCharts = initEquityCharts;
+
+  function redraw(gid){
+    var c = EQINST[gid];
+    if(c){ try{ c.setOption(eqOption(gid), {notMerge:true}); }catch(e){} }
+    var note = document.getElementById('eqnote-'+gid);
+    if(note) note.innerHTML = eqNote(gid);
+  }
+
+  function eqNote(gid){
+    var st = EQSTATE[gid];
+    var n = Object.keys(st.sel).filter(function(k){return st.sel[k];}).length;
+    var g = EQGROUPS.filter(function(x){return x.id===gid;})[0];
+    var met = g.metrics.filter(function(m){return m.k===st.metric;})[0];
+    return '当前 <b>'+met.lab+'</b> · 已选 <b>'+n+'</b> 家 · 横轴对齐日历年 Q1–Q4，灰底区为 2027 预测期。'
+      + (gid==='abs' ? '单季值由累计数差分还原（Q1=1–3 月，Q4=10–12 月）。'
+         : gid==='rate' ? '研发费用率＝单季研发费用÷单季营收；有效税率＝所得税÷利润总额。'
+         : '同比增速＝本期单季 ÷ 上年同期单季 − 1，预测期为一致预期摊分后的推算值。');
+  }
+
   var CHARTS = {
+    /* -------- 核心标的：三大多选对比图（自建实例，手动管理） -------- */
+    'equities': function(){ return equitiesCharts(); },
+
 
     /* -------- 总览：单月同比 ±条形 + 分品牌出口 -------- */
     'overview': function(){
@@ -3610,11 +3945,13 @@
       + '<span class="chip">更新 <b>' + data.updated + '</b></span>';
 
     function buildTable(cols, rows){
-      var th = cols.map(function(c){
+      var sortOn = !!data.sortable;
+      var th = cols.map(function(c, ci){
         var u = c.unit ? '<span class="u">' + c.unit + '</span>' : '';
         var lab = c.labelHtml != null ? c.labelHtml : c.label;
         var cls = ((c.align==='left') || c.rowh) ? ' class="rowh"' : '';
-        return '<th' + cls + '>' + lab + u + '</th>';
+        if(sortOn) cls = ' class="eq-sortable' + (((c.align==='left')||c.rowh)?' rowh':'') + '" data-si="'+ci+'"';
+        return '<th' + cls + '>' + lab + '<span class="arw"></span>' + u + '</th>';
       }).join('');
       var tb = rows.map(function(r){
         var cls = r.weekend ? ' class="weekend"' : '';
@@ -3671,9 +4008,40 @@
       });
     }
 
+    /* 核心标的大表：点击表头排序（数值/文本），同列再次点击反向 */
+    if(data.sortable){
+      view.querySelectorAll('.eq-sortable').forEach(function(th){
+        var si = +th.getAttribute('data-si');
+        th.addEventListener('click', function(){
+          var tbl = th.closest('table'), tbody = tbl.querySelector('tbody');
+          if(!tbody) return;
+          var asc = th.getAttribute('data-dir') !== 'asc';
+          view.querySelectorAll('.eq-sortable').forEach(function(x){ x.removeAttribute('data-dir'); x.querySelector('.arw').textContent=''; });
+          th.setAttribute('data-dir', asc?'asc':'desc');
+          th.querySelector('.arw').textContent = asc?'▲':'▼';
+          var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+          function val(tr){
+            var td = tr.querySelectorAll('td')[si];
+            if(!td) return '';
+            var t = td.textContent.replace(/[+%×亿元家本币同业]/g,'').replace(/,/g,'').replace(/^—$/,'').trim();
+            var n = parseFloat(t);
+            return isNaN(n) ? t.toLowerCase() : n;
+          }
+          rows.sort(function(a,b){
+            var x=val(a), y=val(b);
+            if(x==='' ) return 1; if(y==='') return -1;
+            if(typeof x==='number' && typeof y==='number') return asc?x-y:y-x;
+            return asc ? String(x).localeCompare(String(y),'zh') : String(y).localeCompare(String(x),'zh');
+          });
+          rows.forEach(function(r){ tbody.appendChild(r); });
+        });
+      });
+    }
+
     updateHeaderMeta(data.updated);
     initChartZoom();
     if(window.EC) EC.initAll();
+    if(item.id === 'equities' && window.initEquityCharts) initEquityCharts();
     window.scrollTo(0,0);
   }
 

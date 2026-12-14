@@ -33,3 +33,6 @@ ETF/build/feeder_raw/
 technical/panel/flow_raw*.json
 technical/panel/fundamental_raw.json
 technical/shot_*.png
+
+# 核心标的：港股 F10 原始 DOM 较大且每次抓取都变，只入库解析后的 JSON
+auto/build/.cache_equity/hk_dom_*.html
