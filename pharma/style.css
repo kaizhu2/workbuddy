@@ -1018,3 +1018,59 @@ footer b{color:var(--ink2)}
 .ms-drug b{font-size:12px;color:#166b43;font-weight:800}
 .ms-drug i{font-style:normal;font-size:10px;color:#397c5c;background:#fff;border-radius:5px;padding:1px 6px;border:1px solid #d5ecdf}
 .ms-deal-open .ms-meta{margin-top:8px}
+
+/* ==================== V16 新增组件 ==================== */
+/* 1) 子板块观点加宽第一列 */
+.viewpoint.vp-wide .vp-row{grid-template-columns:var(--vpkey,178px) 1fr}
+@media(max-width:640px){.viewpoint.vp-wide .vp-row{grid-template-columns:1fr}}
+
+/* 2) 个股透视多空论点列表 */
+.se-pts{margin:4px 0 0;padding-left:18px;list-style:decimal}
+.se-pts li{font-size:11.5px;line-height:1.6;color:var(--ink2);margin:4px 0;padding-left:2px}
+.se-pts li::marker{color:var(--ink3);font-weight:700}
+.se-bull .se-pts li::marker{color:var(--up)}
+.se-bear .se-pts li::marker{color:var(--down)}
+.se-bull .se-pts li,.se-bear .se-pts li{border-left:2px solid var(--line2);padding-left:8px}
+
+/* 3) 财年标签切换表 */
+.yt-bar{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.yt-btn{font:inherit;font-size:11.5px;font-weight:700;color:var(--ink3);background:#f4f6f8;border:1px solid var(--line);
+  border-radius:7px;padding:5px 14px;cursor:pointer;transition:.15s}
+.yt-btn:hover{background:#eaf0f5;color:var(--blue)}
+.yt-btn.on{background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 2px 6px rgba(43,95,138,.22)}
+.yt-hint{font-size:10.5px;color:var(--ink3);margin-left:6px}
+.yt-note{font-size:11px;color:var(--ink3);line-height:1.6;margin-top:9px}
+.yt-note:empty{display:none}
+.yt-table td[data-v]{font-variant-numeric:tabular-nums}
+
+/* 4) 监管审批事件前后走势 */
+.ev-hint{font-size:10.5px;color:var(--ink3);margin-left:8px}
+.ev-toggle{font-size:10.5px;padding:3px 9px}
+.ev-na{color:#b9c0c8}
+.ev-row{border-left:2px solid transparent}
+.ev-row:hover{background:#fafbfc}
+.ev-detail-row>td{padding:0!important;background:#fbfcfd;border-bottom:1px solid var(--line)}
+.ev-detail{padding:14px 16px 16px}
+.ev-meta{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+.ev-meta-l{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px}
+.ev-ann-lbl{font-size:10.5px;color:var(--ink3)}
+.ev-meta-l b{font-size:12.5px;color:var(--ink)}
+.ev-sess{font-size:10px;font-weight:700;padding:2px 8px;border-radius:8px;background:#eef1f4;color:var(--ink2)}
+.ev-sess.evs-pre{background:#eaf0f7;color:var(--blue)}
+.ev-sess.evs-intra{background:#fbf3e2;color:var(--gold)}
+.ev-sess.evs-post{background:#fbeaea;color:var(--up)}
+.ev-t0{font-size:11px;color:var(--ink3)}
+.ev-t0 b{color:var(--up);font-size:11.5px}
+.ev-note{font-size:11px;color:var(--ink3);line-height:1.55}
+.ev-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px}
+@media(max-width:640px){.ev-charts{grid-template-columns:1fr}}
+.ev-card{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 12px 8px}
+.ev-card-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.ev-co{font-size:12px;font-weight:700;color:var(--ink)}
+.ev-mkt{font-size:9.5px;font-weight:600;color:var(--ink3);background:#eef1f4;border-radius:6px;padding:1px 6px;margin-left:3px}
+.ev-rets{display:flex;gap:8px;flex-wrap:wrap}
+.ev-ret{display:inline-flex;align-items:center;gap:3px;font-size:10.5px}
+.ev-ret em{font-style:normal;color:var(--ink3)}
+.ev-ret b{font-weight:700;font-variant-numeric:tabular-nums}
+.ev-ec{width:100%;height:150px}
+.ev-src{font-size:9.5px;color:#9aa3ad;line-height:1.4;margin-top:2px}
