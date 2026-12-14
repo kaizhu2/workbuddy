@@ -49,8 +49,13 @@ function restoreState() {
   try { st = JSON.parse(localStorage.getItem(SKEY) || "null"); } catch (e) { }
   if (!st) return false;
   picked = (st.picked || []).filter(c => metaFor(c)).slice(0, 5);
-  (st.secs || []).forEach(s => { if (s !== "其他") sectorsSel.add(s); });
-  (st.inds || []).forEach(v => { const k = normIndKey(v); if (k && k !== "其他" && !k.startsWith("其他|")) industriesSel.add(k); });
+  // 恢复后必须重绘个股标签, 否则 picked 有值但 chips 为空 → 看不到、无法清空、且分类模式被个股模式抢占
+  renderChips();
+  // 个股与分类互斥: 旧状态若两者都有, 以个股为准, 不恢复分类勾选
+  if (!picked.length) {
+    (st.secs || []).forEach(s => { if (s !== "其他") sectorsSel.add(s); });
+    (st.inds || []).forEach(v => { const k = normIndKey(v); if (k && k !== "其他" && !k.startsWith("其他|")) industriesSel.add(k); });
+  }
   // 同步勾选框 UI
   document.querySelectorAll("#sectorChecks input").forEach(cb => { if (sectorsSel.has(cb.dataset.sec)) cb.checked = true; });
   document.querySelectorAll("#industryChecks input").forEach(cb => { if (industriesSel.has(cb.dataset.key)) cb.checked = true; });
@@ -177,6 +182,9 @@ function initStockInput() {
 function addPick(c) {
   if (picked.includes(c)) return;
   if (picked.length >= 5) { toast("最多同时选择 5 个代码"); return; }
+  // 个股与分类两种模式互斥: 添加个股时清空已勾选的行业
+  sectorsSel.clear(); industriesSel.clear();
+  document.querySelectorAll("#sectorChecks input, #industryChecks input").forEach(x => x.checked = false);
   picked.push(c);
   renderChips(); renderChart(); saveState();
 }
@@ -219,6 +227,8 @@ function initCategoryChecks() {
 
   $("sectorChecks").querySelectorAll("input").forEach(cb => cb.onchange = () => {
     const s = cb.dataset.sec;
+    // 勾选分类即切到分类模式: 清掉个股, 避免个股模式抢占导致行业数据不显示
+    if (cb.checked && picked.length) { picked = []; renderChips(); }
     if (s === "ETF") { cb.checked ? sectorsSel.add("ETF") : sectorsSel.delete("ETF"); }
     else {
       if (cb.checked) {
@@ -233,6 +243,8 @@ function initCategoryChecks() {
   });
   $("industryChecks").querySelectorAll("input").forEach(cb => cb.onchange = () => {
     const k = cb.dataset.key;
+    // 勾选分类即切到分类模式: 清掉个股, 避免个股模式抢占导致行业数据不显示
+    if (cb.checked && picked.length) { picked = []; renderChips(); }
     cb.checked ? industriesSel.add(k) : industriesSel.delete(k);
     renderChart(); saveState();
   });
