@@ -490,6 +490,8 @@ def build_valuation(companies, quotes, cons, a_fin, hk_fin, quarters):
                     eps = eps * (1.08 ** (y - 2026))
             base_eps = (cn.get(str(y - 1), {}).get("eps") or eps_base)
             eps_g = round((eps / base_eps - 1) * 100, 2) if (eps and base_eps and base_eps > 0) else None
+            if est:
+                eps_g = None   # EPS 由 TTM 外推而非一致预期时，增速无意义，留空而不是显示 0.0%
             pe = round(px_cny / eps, 2) if (px_cny and eps and eps > 0) else None
             if np_y is None and ttm_np is not None:
                 np_y = ttm_np          # 无一致预期时用 TTM 净利润兜底（小米分部等）
