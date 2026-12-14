@@ -45,7 +45,15 @@ FUNDS.forEach(function(f){
 });
 Object.keys(AGG).forEach(function(t){var a=AGG[t];
   a.chgV=a.cur.v-a.prev.v; a.chgPct=a.prev.v>0?a.chgV/a.prev.v*100:(a.cur.v>0?100:0);
-  a.chgN=a.cur.n-a.prev.n; a.weight=D.meta.totalValue?a.cur.v/D.meta.totalValue*100:0;});
+  a.chgN=a.cur.n-a.prev.n; a.weight=D.meta.totalValue?a.cur.v/D.meta.totalValue*100:0;
+  // 股数变动 × 季末股价 = 纯调仓带来的市值变动（剔除价格涨跌影响）
+  a.chgS=a.cur.s-a.prev.s;
+  var px=(D.priceQ&&D.priceQ[t])||[]; var p1=px.length?px[px.length-1]:null;
+  var implied=a.cur.s>0?a.cur.v/a.cur.s:null; // 13F 申报隐含季末价
+  // 价格一致性校验：与 Nasdaq 季末收盘价偏离超 15% 时以申报口径为准，避免错配价格放大市值
+  if(implied>0){if(!(p1>0)||implied/p1<0.85||implied/p1>1.15)p1=implied;}
+  else p1=implied;
+  a.chgSV=(p1>0&&isFinite(p1))?a.chgS*p1:0;});
 var STOCKS=Object.keys(AGG).map(function(t){return AGG[t];});
 
 /* fund aggregate metrics */
@@ -299,7 +307,7 @@ function renderOverview(){
     list=list.slice(0,20);
     if(!list.length)return '<div class="empty" style="padding:10px">无基金持仓明细</div>';
     return '<div class="topdetail-box"><div class="tdtitle">持股变动绝对值最大的前 20 只基金 · '+esc(t)+'</div>'+
-      '<table class="tbl tdtable"><thead><tr><th>基金</th><th>日期</th><th>操作</th><th>市值(亿$)</th><th>变动(亿$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
+      '<table class="tbl tdtable"><thead><tr><th>基金</th><th>日期</th><th>操作</th><th>市值(亿$)</th><th>市值变动(亿$)</th><th>持股变动(万股)</th></tr></thead><tbody>'+
       list.map(function(x){
         return '<tr><td class="nm" title="'+esc(x.name)+'">'+esc(x.name)+'</td><td class="num">'+esc(x.date)+'</td>'+
           '<td class="'+cls(x.chgS)+'">'+x.act+'</td>'+
@@ -312,7 +320,7 @@ function renderOverview(){
       return '<tr class="toprow" data-t="'+esc(a.t)+'"><td class="num">'+(i+1)+'</td>'+
         '<td class="nm" title="'+esc(a.name)+'">'+esc(a.name)+cnTag(a.t)+'</td><td class="tk">'+esc(a.t)+'</td>'+
         '<td>'+fmt(a.cur.v/100000000,2)+'</td>'+
-        '<td class="'+cls(a.chgV)+'">'+signed(a.chgV/100000000,2)+'</td><td>'+a.cur.n+' <span class="chev">▶</span></td></tr>'+
+        '<td class="'+cls(a.chgSV)+'">'+signed(a.chgSV/100000000,2)+'</td><td>'+a.cur.n+' <span class="chev">▶</span></td></tr>'+
         '<tr class="topdetail" style="display:none"><td colspan="6"></td></tr>';}).join('');
     tb.querySelectorAll('tr.toprow').forEach(function(tr){
       tr.addEventListener('click',function(){
@@ -323,30 +331,30 @@ function renderOverview(){
       });
     });
   }
-  fillTable('addTable',STOCKS.slice().sort(function(a,b){return b.chgV-a.chgV;}).slice(0,30));
-  fillTable('trimTable',STOCKS.slice().sort(function(a,b){return a.chgV-b.chgV;}).slice(0,30));
+  fillTable('addTable',STOCKS.slice().sort(function(a,b){return b.chgSV-a.chgSV;}).slice(0,30));
+  fillTable('trimTable',STOCKS.slice().sort(function(a,b){return a.chgSV-b.chgSV;}).slice(0,30));
   // narrative
   var adds=SECTORS.filter(function(o){return o.chg>0;}).sort(function(a,b){return b.chg-a.chg;});
   var trims=SECTORS.filter(function(o){return o.chg<0;}).sort(function(a,b){return a.chg-b.chg;});
-  var topAdd=STOCKS.slice().sort(function(a,b){return b.chgV-a.chgV;}).slice(0,5);
-  var topTrim=STOCKS.slice().sort(function(a,b){return a.chgV-b.chgV;}).slice(0,5);
+  var topAdd=STOCKS.slice().sort(function(a,b){return b.chgSV-a.chgSV;}).slice(0,5);
+  var topTrim=STOCKS.slice().sort(function(a,b){return a.chgSV-b.chgSV;}).slice(0,5);
   var txt='<p>本季度（<b>'+LQ+'</b>）全部 '+FUNDS.length+' 家基金合计持仓 <b>'+fmt(D.meta.totalValue/100000000,0)+' 亿美元</b>，'+
     '上季度为 '+fmt(D.meta.prevTotalValue/100000000,0)+' 亿美元，整体'+(D.meta.totalValue>=D.meta.prevTotalValue?'<b class="up">增加</b>':'<b class="down">减少</b>')+' '+
     fmt(Math.abs(D.meta.totalValue-D.meta.prevTotalValue)/100000000,0)+' 亿美元。</p>';
   txt+='<p>行业层面，加仓最明显的是 <b>'+adds.slice(0,3).map(function(o){return o.s+'（+'+fmt(o.chg/100000000,1)+'亿$）';}).join('、')+
     '</b>；减仓主要集中在 <b>'+trims.slice(0,3).map(function(o){return o.s+'（'+fmt(o.chg/100000000,1)+'亿$）';}).join('、')+'</b>。</p>';
-  txt+='<p>个股层面，主流基金净加仓 <b>'+topAdd.map(function(a){return (a.name||a.t)+'（+'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+
-    '</b>，净减仓 <b>'+topTrim.map(function(a){return (a.name||a.t)+'（'+fmt(a.chgV/100000000,1)+'亿$）';}).join('、')+'</b>。</p>';
+  txt+='<p>个股层面，按持股数变动 × 季末股价折算，主流基金净加仓 <b>'+topAdd.map(function(a){return (a.name||a.t)+'（+'+fmt(a.chgSV/100000000,2)+'亿$）';}).join('、')+
+    '</b>，净减仓 <b>'+topTrim.map(function(a){return (a.name||a.t)+'（'+fmt(a.chgSV/100000000,2)+'亿$）';}).join('、')+'</b>。</p>';
   var B=(D.analytics&&D.analytics.buys20)||[];
   if(B.length){
     var avgQ=B.reduce(function(s,x){return s+x.perfQ;},0)/B.length;
     var avgS=B.reduce(function(s,x){return s+x.perfSince;},0)/B.length;
-    txt+='<p>按占上市公司总市值比例看，最近一季基金加建仓最集中的是 <b>'+B.slice(0,5).map(function(x){
+    txt+='<p>按占上市公司总股本比例看，最近一季基金加仓最集中的是 <b>'+B.slice(0,5).map(function(x){
       return (tickObj(x.t).name||x.t)+'（'+fmt(x.ratio,2)+'%）';}).join('、')+
       '</b>；这 20 只股票上一季平均'+(avgQ>=0?'上涨':'下跌')+' <b class="'+cls(avgQ)+'">'+fmt(Math.abs(avgQ),1)+'%</b>，'+
       '季末至今平均'+(avgS>=0?'上涨':'下跌')+' <b class="'+cls(avgS)+'">'+fmt(Math.abs(avgS),1)+'%</b>。</p>';
   }
-  txt+='<p class="mut">提示：13F 仅披露美股多头持仓且有 45 天申报滞后，"加仓/减仓"包含价格涨跌与仓位调整的合计效果，不等同于主动交易意图。</p>';
+  txt+='<p class="mut">提示：13F 仅披露美股多头持仓且有 45 天申报滞后；行业口径的总市值变动含价格影响，个股加/减仓榜为持股数变动 × 季末股价，已剔除价格涨跌本身的影响，不等同于主动交易意图。</p>';
   var ot=document.getElementById('overviewText');if(ot)ot.innerHTML=txt;
   renderSectorTrend();
   renderAnalytics();
@@ -460,9 +468,11 @@ function renderAnalytics(){
   if(btb){
     btb.innerHTML=b20.map(function(x){
       var o=tickObj(x.t);
+      var shAdd=x.addShares;
+      if(shAdd==null){var px=(D.priceQ&&D.priceQ[x.t])||[];var p1=px[px.length-1];shAdd=(p1>0&&x.buy!=null)?x.buy/p1:null;}
       return '<tr><td class="num">'+x.rank+'</td>'+
         '<td class="nm" title="'+esc(o.name||x.t)+'">'+esc(o.name||x.t)+cnTag(x.t)+'</td>'+
-        '<td class="tk">'+esc(x.t)+'</td><td>'+fmt(x.buy/100000000,2)+'</td>'+
+        '<td class="tk">'+esc(x.t)+'</td><td>'+fmt(shAdd==null?null:shAdd/10000,1)+'</td>'+
         '<td>'+fmt(x.ratio,2)+'%</td>'+
         '<td class="'+cls(x.perfQ)+'">'+signed(x.perfQ,1)+'%</td>'+
         '<td class="'+cls(x.perfSince)+'">'+signed(x.perfSince,1)+'%</td></tr>';

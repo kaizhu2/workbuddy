@@ -1,5 +1,5 @@
 """Compute the two analytics blocks embedded into data.js:
-1) buys20  - last quarter fund accumulation / market-cap ratio, with price performance
+1) buys20  - last quarter net share additions / shares outstanding, with price performance
 2) funds20 - fund timing skill: composite of (A) next-quarter performance of
              quarter-end holdings and (B) return attributable to rebalancing.
 """
@@ -135,7 +135,7 @@ funds20=funds[:20]
 for i,x in enumerate(funds20,1):x['rank']=i
 
 # ---------- 2) high-ratio accumulation stocks ----------
-buyval={};nfunds={}
+dshsum={};nfunds={}
 for cik,f in raw.items():
     quarters=f.get('quarters',{})
     cr=rowsat(quarters,LAST)
@@ -148,17 +148,18 @@ for cik,f in raw.items():
         if dsh<=0:continue
         px=p(LAST,t)
         if not px:continue
-        buyval[t]=buyval.get(t,0)+dsh*px
+        dshsum[t]=dshsum.get(t,0)+dsh
         nfunds[t]=nfunds.get(t,0)+1
 
 buys=[]
-for t,v in buyval.items():
+for t,dsh in dshsum.items():
     pv=PRICE.get(t,{})
     px0,px1,cur,mcap=p(LAST-1,t),p(LAST,t),pv.get('px'),pv.get('mcap')
     if not px0 or not px1 or not cur or not mcap:continue
-    mcap_q=mcap*px1/cur
-    if mcap_q<=0:continue
-    buys.append({'t':t,'buy':v,'mcap':mcap_q,'ratio':v/mcap_q*100,
+    shares_out=mcap/cur                     # 当前总股本（股）
+    if shares_out<=0:continue
+    buys.append({'t':t,'addShares':dsh,'buy':dsh*px1,'mcap':shares_out*px1,
+                 'ratio':dsh/shares_out*100,
                  'perfQ':(px1/px0-1)*100,'perfSince':(cur/px1-1)*100,
                  'n':nfunds.get(t,0)})
 buys.sort(key=lambda x:-x['ratio'])
@@ -173,4 +174,4 @@ out={'generated_at':meta['generated_at'],'priceDate':max(pdates) if pdates else 
 json.dump(out,open(OUT,'w'),ensure_ascii=False,indent=1)
 print('eligible funds',len(funds),'funds20',len(funds20),'buys20',len(buys20),'priceDate',out['priceDate'])
 print('top funds',[(x['name'],round(x['ret']*100,2),round(x['holdRet']*100,1),round(x['tradeRet']*100,1)) for x in funds20[:8]])
-print('top buys',[(x['t'],round(x['ratio'],3),round(x['perfQ'],1),round(x['perfSince'],1)) for x in buys20[:8]])
+print('top buys',[(x['t'],round(x['addShares']/10000,1),round(x['ratio'],3),round(x['perfQ'],1)) for x in buys20[:8]])
