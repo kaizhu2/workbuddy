@@ -1,9 +1,11 @@
 name: etf-data-update
 
 # ETF 看板每日数据刷新（只更新数据，不重跑因子回测）
-# 北京时间 03:24 = UTC 19:24。页面右上角「更新」按钮也走同一条 workflow（workflow_dispatch）。
-# 注意：03:24 时美股当夜尚未收盘（冬令时收盘为北京 05:00），美股拿到的是上一交易日完整日线；
-#       A股/港股 同样为前一交易日。若想让三个市场都取到最近完整收盘，把 cron 改成 "40 22 * * *"（北京 06:40）。
+# cron "24 19" = UTC 19:24 = 北京时间 03:24。
+# 实测（2026-12-10 ~ 12-14 连续 5 次）：GitHub 对本仓库的 schedule 有 ~13 小时排队延迟，
+# 实际触发落在 UTC 08:00~10:10（北京 16:00~18:00），此时 A股/港股 当日已收盘，数据反而更完整。
+# 延迟是仓库侧 21 个定时任务排队导致的，改 cron 无法消除，只能接受。
+# 页面右上角「更新」按钮走 workflow_dispatch，与定时任务共用 concurrency 组，不会并发。
 on:
   schedule:
     - cron: "24 19 * * *"
@@ -40,16 +42,34 @@ jobs:
       - name: Verify
         run: python3 ETF/build/verify.py
 
+      # ETF/data.js 是单行 ~250KB 的生成文件，任何并发提交都会让 rebase 产生
+      # CONFLICT (content) 并整任务失败。因此这里不做 rebase：
+      # 直接把 HEAD 挪到最新 origin/main，再用本次重新生成的文件覆盖（生成物永远以本次为准），
+      # 外层加 5 次重试兜住 push 期间的竞态。
       - name: Commit and push
         run: |
+          set -uo pipefail
           git config user.name "etf-data-bot"
           git config user.email "etf-data-bot@users.noreply.github.com"
-          git add ETF/data.js
-          if git diff --cached --quiet; then
-            echo "无增量，跳过提交"
-            exit 0
-          fi
-          git commit -m "data(ETF): daily update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
-          git fetch origin main
-          git rebase origin/main || { git rebase --abort; exit 1; }
-          git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+
+          for attempt in 1 2 3 4 5; do
+            echo "--- 第 $attempt 次尝试 ---"
+            git fetch --quiet origin main
+            # 保留工作区（本次生成的 data.js），丢弃本地临时提交，基底换成最新远端
+            git reset --quiet --soft origin/main
+            git add ETF/data.js
+            if git diff --cached --quiet; then
+              echo "无增量（与 origin/main 一致），跳过提交"
+              exit 0
+            fi
+            git commit --quiet -m "data(ETF): daily update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            if git push --quiet origin HEAD:main; then
+              echo "推送成功（第 $attempt 次尝试）"
+              exit 0
+            fi
+            echo "推送失败，$((attempt * 10)) 秒后重试"
+            sleep $((attempt * 10))
+          done
+
+          echo "::error::推送重试 5 次仍失败"
+          exit 1
