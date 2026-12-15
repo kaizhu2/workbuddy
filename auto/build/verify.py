@@ -117,5 +117,14 @@ else:
         len(sd["rows"]), filled, yrs[0] if yrs else "?", yrs[-1] if yrs else "?"))
     if filled < 14: print("  ! 有销量公司不足 15 家"); ok = False
 
+bd = load_js("cpca_brand_data.js", "CPCA_BRAND_DATA")
+if not bd or len(bd.get("brands", [])) < 20:
+    print("✗ 分品牌月度数据不足 20 个品牌"); ok = False
+else:
+    ms = bd["meta"]["months"]
+    print("✓ 分品牌月度 %d 品牌，%s → %s（%d 个月）" % (
+        len(bd["brands"]), ms[0], ms[-1], len(ms)))
+    if len(ms) < 20: print("  ! 分品牌月度不足 20 个月"); ok = False
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

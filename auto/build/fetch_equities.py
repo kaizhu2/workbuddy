@@ -54,6 +54,13 @@ HK_SHARES = [
 COMPANIES = [dict(name=n, code=c, market=m, group=g) for n, c, m, g in A_SHARES + HK_SHARES]
 COMPANIES.append(dict(name="小米汽车（汽车分部）", code="XIAOMI-AUTO", market="SEG", group="新能源"))
 
+CURATED_PATH = os.path.join(HERE, "hk_quarter_curated.json")
+try:
+    CURATED = json.load(open(CURATED_PATH, encoding="utf-8"))
+except Exception:
+    CURATED = {}
+
+
 
 # ---------------- 工具 ----------------
 def curl(url, timeout=25):
@@ -371,6 +378,79 @@ def to_quarters(cum, years):
     return qy
 
 
+# ---------------- 港股季度补充（公告口径） ----------------
+def merge_curated(qrows, code, cum=None):
+    """用 hk_quarter_curated.json 补齐港股季度（半年度用 hy=1 标记）。
+
+    规则：先清空该公司原有季度绝对值（港股 F10 只有半年报，差分会把半年值错位到单季），
+    再按公告补入；Q2/Q4 缺失时用「半年报/年报 − 已披露季度」还原，毛利率由毛利÷收入重算。
+    """
+    cur = CURATED.get(code) or {}
+    if not cur:
+        return qrows
+    cum = cum or {}
+    idx = {r["q"]: r for r in qrows}
+    FIELDS = ("rev", "gp", "np", "op", "rd", "capex")
+    for r in qrows:
+        for f in FIELDS + ("gm", "nm", "tax"):
+            r[f] = None
+        r.pop("hy", None)
+
+    # 1) 公告口径直接写入
+    for k, v in cur.items():
+        if k.startswith("_"):
+            continue
+        if "H" in k:                       # 半年度：YH1 -> Q2，YH2 -> Q4，标记 hy=1
+            y, h = k.split("H")
+            qk = "%sQ%d" % (y, 2 if h == "1" else 4)
+            r = idx.get(qk)
+            if not r:
+                continue
+            r["hy"] = 1
+        else:
+            r = idx.get(k)
+            if not r:
+                continue
+        for f in FIELDS:
+            if v.get(f) is not None:
+                r[f] = round(v[f], 2)
+        if v.get("gm") is not None and r.get("gp") is None and r.get("rev"):
+            r["gp"] = round(r["rev"] * v["gm"] / 100, 2)
+
+    # 2) 用半年报/年报差额还原 Q2 / Q4（仅对按季度披露的公司，hy 行不动）
+    for y in sorted({r["y"] for r in qrows}):
+        h1 = cum.get("%d-06-30" % y) or {}
+        fy = cum.get("%d-12-31" % y) or {}
+        q1, q2, q3, q4 = (idx.get("%dQ%d" % (y, i)) for i in (1, 2, 3, 4))
+        if q2 and not q2.get("hy") and h1.get("revenue") and q1 and q1.get("rev"):
+            if q2.get("rev") is None:
+                q2["rev"] = round(h1["revenue"] - q1["rev"], 2)
+            if q2.get("gp") is None and h1.get("gross") is not None and q1.get("gp") is not None:
+                q2["gp"] = round(h1["gross"] - q1["gp"], 2)
+            if q2.get("np") is None and h1.get("netprofit") is not None and q1.get("np") is not None:
+                q2["np"] = round(h1["netprofit"] - q1["np"], 2)
+        if q4 and not q4.get("hy") and fy.get("revenue") and h1.get("revenue") and q1 and q1.get("rev") and q3 and q3.get("rev"):
+            if q4.get("rev") is None:
+                q4["rev"] = round(fy["revenue"] - h1["revenue"] - q3["rev"], 2)
+            if q4.get("gp") is None and fy.get("gross") is not None and h1.get("gross") is not None and q3.get("gp") is not None:
+                q4["gp"] = round(fy["gross"] - h1["gross"] - q3["gp"], 2)
+            if q4.get("np") is None and fy.get("netprofit") is not None and h1.get("netprofit") is not None and q3.get("np") is not None:
+                q4["np"] = round(fy["netprofit"] - h1["netprofit"] - q3["np"], 2)
+
+    # 3) 毛利率 / 净利率与同比
+    for r in qrows:
+        if r.get("rev") and r.get("gp") is not None:
+            r["gm"] = round(r["gp"] / r["rev"] * 100, 2)
+        if r.get("rev") and r.get("np") is not None:
+            r["nm"] = round(r["np"] / r["rev"] * 100, 2)
+        y, q = r["y"], int(r["q"][-1])
+        ly = idx.get("%dQ%d" % (y - 1, q))
+        for f, out in (("rev", "rev_g"), ("gp", "gp_g"), ("np", "np_g"), ("rd", "rd_g")):
+            if r.get(f) is not None and ly and ly.get(f) not in (None, 0):
+                r[out] = round((r[f] / ly[f] - 1) * 100, 2)
+    return qrows
+
+
 # ---------------- 预测季度 ----------------
 def fill_forecast(qrows, cons, c):
     idx = {r["q"]: r for r in qrows}
@@ -403,6 +483,8 @@ def fill_forecast(qrows, cons, c):
             r[f] = src.get(f)
         r["rev_g"] = round((rev_g or 0) * 100, 2) if src.get("rev") is not None else None
         r["np_g"] = round(g * 100, 2) if g is not None and src.get("np") is not None else None
+        if src.get("hy"):
+            r["hy"] = 1
         r["f"] = 1
         r["est"] = 1 if est else 0
     fill("2026Q4", "2025Q4", 0, True)
@@ -448,8 +530,12 @@ def build_valuation(companies, quotes, cons, a_fin, hk_fin, quarters):
         mcap, pe_ttm, pb = q.get("mcap"), q.get("pe"), q.get("pb")
         cn = cons.get(code, {})
         rows = quarters.get(code, [])
-        rev4 = [r["rev"] for r in rows if not r.get("f") and r.get("rev") is not None][-4:]
-        np4 = [r["np"] for r in rows if not r.get("f") and r.get("np") is not None][-4:]
+        act = [r for r in rows if not r.get("f")]
+        # 半年报口径公司（hy=1）：TTM = 最近两个半年，而不是最近四个"季度"
+        half = bool(act) and any(r.get("hy") for r in act[-2:])
+        n_q = 2 if half else 4
+        rev4 = [r["rev"] for r in act if r.get("rev") is not None][-n_q:]
+        np4 = [r["np"] for r in act if r.get("np") is not None][-n_q:]
         ttm_rev = sum(rev4) if rev4 else None
         ttm_np = sum(np4) if np4 else None
         # 半年报公司（港股常见）：用「本期 H1 + 上一完整年度 − 上年同期 H1」还原 TTM
@@ -564,7 +650,9 @@ def main():
                     "rd": rec.get("rd"), "nm": rec.get("nm"), "tax": rec.get("tax"),
                     "rev_g": rec.get("rev_yoy"), "gp_g": rec.get("gp_yoy"),
                     "rd_g": rec.get("rd_yoy"), "np_g": rec.get("np_yoy"),
+                    "hy": rec.get("hy") or None,
                 })
+        rows = merge_curated(rows, code, cum)
         quarters[code] = fill_forecast(rows, cons, c)
 
     val = build_valuation(COMPANIES, quotes, cons, a_fin, hk_fin, quarters)

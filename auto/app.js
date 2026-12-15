@@ -438,6 +438,91 @@
       };
     },
 
+    /* -------- 乘联分会 · 分品牌月度销量（厂商批售口径） -------- */
+    cpcaBrand: function(){
+      var D = window.CPCA_BRAND_DATA;
+      if(!D || !D.brands || !D.brands.length) return null;
+      var months = D.meta.months, brands = D.brands, nm = months.length;
+      var last = months[nm-1], li = nm - 1;
+      var tot = D.meta.total || [];
+
+      function rowOf(b, k){ return (D.series[b] && D.series[b][k]) || {}; }
+      function val(b, k){ var r = rowOf(b,k); return r.v == null ? null : r.v; }
+
+      /* 视图一：最新月排行（按当月销量降序） */
+      var ranked = brands.slice().sort(function(a,b){ return (rowOf(b,li).v||0) - (rowOf(a,li).v||0); });
+      var tv = tot[li] || 0;
+      var rows1 = ranked.map(function(b, i){
+        var r = rowOf(b, li);
+        return {rank:i+1, brand:b, v:r.v, mom:r.mom, yoy:r.yoy, ytd:r.ytd,
+                share:(r.v!=null && tv) ? Math.round(r.v/tv*1000)/10 : null};
+      });
+      var cols1 = [
+        {key:'rank', label:'排名', digits:0},
+        {key:'brand', label:'品牌（乘联会厂商口径）', type:'text', align:'left'},
+        {key:'v', label:'当月销量', unit:'辆', digits:0},
+        {key:'mom', label:'环比', unit:'%', type:'pct', digits:1},
+        {key:'yoy', label:'同比', unit:'%', type:'pct', digits:1},
+        {key:'ytd', label:'年内累计', unit:'辆', digits:0},
+        {key:'share', label:'当月份额', unit:'%', digits:1}
+      ];
+
+      /* 视图二：年度累计对比 */
+      function sumYear(b, y, upto){
+        var s = 0, hit = false;
+        months.forEach(function(m, k){
+          if(+m.slice(0,4) !== y) return;
+          if(upto && +m.slice(5,7) > upto) return;
+          var v = val(b, k);
+          if(v != null){ s += v; hit = true; }
+        });
+        return hit ? s : null;
+      }
+      var curY = +last.slice(0,4), curM = +last.slice(5,7);
+      var rows2 = brands.map(function(b){
+        var a24 = sumYear(b,2024,0), a25 = sumYear(b,2025,0);
+        var c26 = sumYear(b,curY,0), c25s = sumYear(b,curY-1,curM);
+        return {brand:b, y24:a24, y25:a25, y26:c26,
+                yoy:(c26!=null && c25s) ? Math.round((c26/c25s-1)*1000)/10 : null};
+      }).sort(function(a,b){ return (b.y26||0)-(a.y26||0); });
+      var cols2 = [
+        {key:'brand', label:'品牌', type:'text', align:'left'},
+        {key:'y24', label:'2024 全年', unit:'辆', digits:0},
+        {key:'y25', label:'2025 全年', unit:'辆', digits:0},
+        {key:'y26', label:curY+' 年内累计', unit:'辆', digits:0},
+        {key:'yoy', label:curY+' 同期同比', unit:'%', type:'pct', digits:1}
+      ];
+
+      var views = [
+        {key:'rank', label:'最新月排行（'+last+'）', columns:cols1, rows:rows1},
+        {key:'year', label:'年度累计对比', columns:cols2, rows:rows2}
+      ];
+
+      var lead = rows1[0] || {};
+      var cur = tot[li] || 0, prev = tot[li-12] || 0;
+      var gyy = prev ? (cur/prev-1)*100 : null;
+      var fast = rows2.slice().filter(function(r){ return r.yoy != null; })
+                      .sort(function(a,b){ return b.yoy - a.yoy; })[0];
+      var summary =
+          '覆盖 <b>' + brands.length + '</b> 个厂商品牌 · ' + months[0] + ' ~ ' + last
+        + '<span class="sep">|</span>' + last + ' 乘用车厂商批售大盘 <b>' + fx(cur/10000,2) + '</b> 万辆'
+        + (gyy!=null ? ' <span class="'+(gyy>=0?'up':'down')+'">'+mPct(gyy)+'</span>' : '')
+        + '<span class="sep">|</span>当月榜首 <b>' + lead.brand + '</b> ' + fx((lead.v||0)/10000,2) + ' 万辆'
+        + (lead.share!=null ? '（份额 '+fx(lead.share,1)+'%）' : '')
+        + (fast ? '<span class="sep">|</span>年内累计同比最快 <b>' + fast.brand + '</b> '
+            + '<span class="'+(fast.yoy>=0?'up':'down')+'">'+mPct(fast.yoy)+'</span>' : '');
+
+      return {
+        rows: rows1,
+        count: rows1.length,
+        range: months[0] + ' ~ ' + last,
+        updated: D.meta.updated,
+        summary: summary,
+        columns: cols1,
+        views: views
+      };
+    },
+
     /* -------- 品牌周订单（第三方订单调研，非交付/非上险） -------- */
     weeklyOrders: function(){
       var S = orderSeries();
@@ -2317,9 +2402,9 @@
   /* ---------- 图表（ECharts 动态渲染，ETF 看板同款视觉；悬停显示当前时点详情，右上 CSV 导出） ---------- */
   function ecCard(id, title, sub, note, legend, height){
     return '<div class="card">'
-      + '<div class="card-hd"><div class="card-t">' + title + '</div>'
-      +   '<div class="hdr"><span class="card-s">' + sub + '</span>'
-      +   '<button type="button" class="csvbtn" data-ec="' + id + '">CSV</button></div></div>'
+      + '<div class="card-hd"><div class="card-tt"><div class="card-t">' + title + '</div>'
+      +   '<div class="card-s">' + sub + '</div></div>'
+      +   '<div class="hdr"><button type="button" class="csvbtn" data-ec="' + id + '">导出 CSV</button></div></div>'
       + '<div class="ech" id="ec-' + id + '"' + (height ? ' style="height:' + height + 'px"' : '') + '></div>'
       + (legend ? '<div class="lg">' + legend + '</div>' : '')
       + '<div class="fx">' + note + '</div>'
@@ -2360,11 +2445,15 @@
   var EQSTATE = {};   /* id -> {metric, sel:{code:true}} */
   var EQINST = {};    /* id -> echarts instance */
 
+  var ABSKEYS = ['rev','gp','op','np','rd','capex'];
   function eqVal(row, k){
     if(!row) return null;
     if(k === 'rd_rate') return (row.rd!=null && row.rev) ? Math.round(row.rd/row.rev*10000)/100 : null;
     var v = row[k];
-    return (v==null || isNaN(v)) ? null : v;
+    if(v==null || isNaN(v)) return null;
+    /* 半年报公司（hy=1）：行内为半年度累计，绝对值折半为「季均」以便与季报公司同轴比较 */
+    if(row.hy && ABSKEYS.indexOf(k) >= 0) return v / 2;
+    return v;
   }
   /* 从绝对值序列补算增速（源数据缺 gp_g/rd_g 时） */
   function eqGrowthOf(rows, key){
@@ -2410,9 +2499,9 @@
 
     EQGROUPS.forEach(function(g){
       html += '<div class="eq-card" data-eqg="'+g.id+'">'
-        + '<div class="card-hd"><div class="card-t">'+g.title+'</div>'
-        + '<div class="hdr"><span class="card-s">'+g.sub+'</span>'
-        + '<button type="button" class="csvbtn" data-eqcsv="'+g.id+'">CSV</button></div></div>'
+        + '<div class="card-hd"><div class="card-tt"><div class="card-t">'+g.title+'</div>'
+        + '<div class="card-s">'+g.sub+'</div></div>'
+        + '<div class="hdr"><button type="button" class="csvbtn" data-eqcsv="'+g.id+'">导出 CSV</button></div></div>'
         + '<div class="eq-tabs">' + g.metrics.map(function(m){
             return '<button type="button" class="eq-tab'+(m.k===g.def?' on':'')+'" data-eqm="'+m.k+'">'+m.lab+'</button>';
           }).join('') + '</div>'
@@ -2425,9 +2514,9 @@
     if(S && S.rows && S.rows.length){
       var yrs = S.meta.years;
       html += '<div class="eq-card eq-sales-card" data-eqg="sales">'
-        + '<div class="card-hd"><div class="card-t">年度销量与平均售价 · 10 年历史 + 2 年展望</div>'
-        + '<div class="hdr"><span class="card-s">万辆 · 万元 · 空白=未取得可核验公开值</span>'
-        + '<button type="button" class="csvbtn" data-eqcsv="sales">CSV</button></div></div>'
+        + '<div class="card-hd"><div class="card-tt"><div class="card-t">年度销量与平均售价 · 10 年历史 + 2 年展望</div>'
+        + '<div class="card-s">万辆 · 万元 · 空白=未取得可核验公开值</div></div>'
+        + '<div class="hdr"><button type="button" class="csvbtn" data-eqcsv="sales">导出 CSV</button></div></div>'
         + '<div class="eq-chart" id="ec-eq-sales"></div>'
         + '<div class="eq-note" id="eqnote-sales"></div>'
         + '<div class="eq-sales-tbl"><table><thead><tr>'
@@ -2679,14 +2768,219 @@
     var g = EQGROUPS.filter(function(x){return x.id===gid;})[0];
     var met = g.metrics.filter(function(m){return m.k===st.metric;})[0];
     return '当前 <b>'+met.lab+'</b> · 已选 <b>'+n+'</b> 家 · 横轴对齐日历年 Q1–Q4，灰底区为 2027 预测期。'
-      + (gid==='abs' ? '单季值由累计数差分还原（Q1=1–3 月，Q4=10–12 月）。'
+      + (gid==='abs' ? '单季值由累计数差分还原（Q1=1–3 月，Q4=10–12 月）；华晨中国仅披露半年报，图上为半年度数值折半的「季均」口径，只落在 Q2/Q4。'
          : gid==='rate' ? '研发费用率＝单季研发费用÷单季营收；有效税率＝所得税÷利润总额。'
          : '同比增速＝本期单季 ÷ 上年同期单季 − 1，预测期为一致预期摊分后的推算值。');
   }
 
+  /* ================= 分品牌月度（乘联会厂商批售）================= */
+  var BRSTATE = {brand:null}, BRINST = {};
+  var BRCOLOR = ['#b9c3cd','#7d95ad','#2b5f8a','#c8322b'];
+
+  function bmHead(title, sub, key){
+    return '<div class="card-hd"><div class="card-tt"><div class="card-t">' + title + '</div>'
+      + '<div class="card-s">' + sub + '</div></div>'
+      + '<div class="hdr"><button type="button" class="csvbtn" data-bmcsv="' + key + '">导出 CSV</button></div></div>';
+  }
+
+  function bmOptionVol(){
+    var D = window.CPCA_BRAND_DATA, b = BRSTATE.brand;
+    var months = D.meta.months, arr = D.series[b] || [];
+    var xs = months.map(function(m){ return mlab(m); });
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: {left: 12, right: 58, top: 40, bottom: 26, containLabel: true},
+      legend: EC.legend(['当月销量（万辆）', '同比（右轴）']),
+      tooltip: EC.tipAxis(function(ps){
+        var i = ps[0].dataIndex, r = arr[i] || {};
+        return '<b>' + b + '</b>　' + months[i]
+          + '<br>当月销量 ' + fx((r.v||0)/10000, 2) + ' 万辆'
+          + (r.mom != null ? '<br>环比 ' + mPct(r.mom) : '')
+          + (r.yoy != null ? '<br>同比 <span style="color:' + (r.yoy>=0?MC.up:MC.down) + '">' + mPct(r.yoy) + '</span>' : '')
+          + (r.rank != null ? '<br>厂商排名 第 ' + r.rank + ' 位' : '');
+      }),
+      xAxis: EC.ax({type:'category', data: xs, axisLabel:{color:'#6b7580', fontSize:10, interval:1}}),
+      yAxis: [
+        EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:10, padding:[0,0,2,0]},
+               axisLabel:{color:'#6b7580', fontSize:10, formatter:function(v){ return fx(v,0); }}}),
+        EC.ax({type:'value', name:'同比 %', nameTextStyle:{color:'#9aa3ad', fontSize:10, padding:[0,0,2,0]},
+               splitLine:{show:false},
+               axisLabel:{color:'#8b95a0', fontSize:10, formatter:'{value}%'}})
+      ],
+      series: [
+        {name:'当月销量（万辆）', type:'bar', barMaxWidth:16, yAxisIndex:0,
+         itemStyle:{color:'#2b5f8a', borderRadius:[3,3,0,0], opacity:.92},
+         data: arr.map(function(r){ return r.v == null ? null : fxNum(r.v/10000, 2); })},
+        {name:'同比（右轴）', type:'line', yAxisIndex:1, symbol:'circle', symbolSize:4,
+         connectNulls:true, lineStyle:{width:1.6, color:'#a9812f'}, itemStyle:{color:'#a9812f'},
+         data: arr.map(function(r){ return r.yoy == null ? null : fxNum(r.yoy, 1); }),
+         markLine:{silent:true, symbol:'none', label:{show:false},
+           lineStyle:{color:'#c4ccd6', type:'dashed', width:1}, data:[{yAxis:0}]}}
+      ]
+    };
+  }
+
+  function bmOptionYtd(){
+    var D = window.CPCA_BRAND_DATA, b = BRSTATE.brand;
+    var months = D.meta.months, arr = D.series[b] || [];
+    var years = [];
+    months.forEach(function(m){ var y = +m.slice(0,4); if(years.indexOf(y) < 0) years.push(y); });
+    var xs = []; for(var i = 1; i <= 12; i++) xs.push(i + '月');
+    var series = years.map(function(y, yi){
+      var cum = 0, data = [];
+      for(var m = 1; m <= 12; m++){
+        var idx = months.indexOf(y + '-' + ('0' + m).slice(-2));
+        var r = idx < 0 ? null : arr[idx];
+        if(!r || r.v == null){ data.push(null); continue; }
+        cum += r.v; data.push(fxNum(cum/10000, 2));
+      }
+      var c = BRCOLOR[Math.min(yi + Math.max(0, 4 - years.length), BRCOLOR.length-1)] || '#2b5f8a';
+      var last = yi === years.length - 1;
+      return {name: y + ' 年累计', type:'line', data: data, symbol:'circle', symbolSize: last ? 4 : 3,
+        connectNulls:false, lineStyle:{width: last ? 2 : 1.5, color:c}, itemStyle:{color:c},
+        areaStyle: last ? {color:'rgba(200,50,43,.07)'} : null};
+    });
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: {left: 12, right: 20, top: 40, bottom: 26, containLabel: true},
+      legend: EC.legend(series.map(function(s){ return s.name; })),
+      tooltip: EC.tipAxis(function(ps){
+        var m = ps[0].axisValue;
+        return '<b>' + b + '</b>　' + m + '<br>' + ps.map(function(p){
+          return p.marker + p.seriesName + ' ' + (p.value == null ? '—' : fx(p.value, 2) + ' 万辆');
+        }).join('<br>');
+      }),
+      xAxis: EC.ax({type:'category', data: xs, boundaryGap:false}),
+      yAxis: EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+        axisLabel:{color:'#6b7580', fontSize:10, formatter:function(v){ return fx(v,0); }}}),
+      series: series
+    };
+  }
+
+  function bmOptionRank(){
+    var D = window.CPCA_BRAND_DATA, b = BRSTATE.brand;
+    var months = D.meta.months, arr = D.series[b] || [], tot = D.meta.total || [];
+    var xs = months.map(function(m){ return mlab(m); });
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: {left: 12, right: 52, top: 40, bottom: 26, containLabel: true},
+      legend: EC.legend(['当月份额（左轴）', '厂商排名（右轴 · 越靠上越前）']),
+      tooltip: EC.tipAxis(function(ps){
+        var i = ps[0].dataIndex, r = arr[i] || {};
+        return '<b>' + b + '</b>　' + months[i]
+          + '<br>当月份额 ' + (r.v != null && tot[i] ? fx(r.v/tot[i]*100, 2) + '%' : '—')
+          + (r.rank != null ? '<br>厂商排名 第 ' + r.rank + ' 位' : '')
+          + '<br>当月销量 ' + fx((r.v||0)/10000, 2) + ' 万辆';
+      }),
+      xAxis: EC.ax({type:'category', data: xs, axisLabel:{color:'#6b7580', fontSize:10, interval:1}}),
+      yAxis: [
+        EC.ax({type:'value', name:'份额 %', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+               axisLabel:{color:'#6b7580', fontSize:10, formatter:'{value}%'}}),
+        EC.ax({type:'value', inverse:true, min:1, splitLine:{show:false},
+               axisLabel:{color:'#8b95a0', fontSize:10}})
+      ],
+      series: [
+        {name:'当月份额（左轴）', type:'line', symbol:'circle', symbolSize:3, connectNulls:true,
+         lineStyle:{width:1.8, color:'#2b5f8a'}, itemStyle:{color:'#2b5f8a'},
+         areaStyle:{color:'rgba(43,95,138,.07)'},
+         data: arr.map(function(r, i){
+           return (r.v != null && tot[i]) ? fxNum(r.v/tot[i]*100, 2) : null;
+         })},
+        {name:'厂商排名（右轴 · 越靠上越前）', type:'line', yAxisIndex:1, symbol:'circle', symbolSize:3,
+         connectNulls:true, lineStyle:{width:1.4, color:'#a9812f', type:'dashed'}, itemStyle:{color:'#a9812f'},
+         data: arr.map(function(r){ return r.rank == null ? null : r.rank; })}
+      ]
+    };
+  }
+
+  function bmCsvVol(){
+    var D = window.CPCA_BRAND_DATA, b = BRSTATE.brand, arr = D.series[b] || [];
+    var rows = [['品牌','月份','当月销量(辆)','环比%','同比%','年内累计(辆)','排名','当月份额%']];
+    D.meta.months.forEach(function(m, i){
+      var r = arr[i] || {}, t = (D.meta.total||[])[i];
+      rows.push([b, m, r.v==null?'':r.v, r.mom==null?'':r.mom, r.yoy==null?'':r.yoy,
+                 r.ytd==null?'':r.ytd, r.rank==null?'':r.rank,
+                 (r.v!=null && t) ? (Math.round(r.v/t*1000)/10) : '']);
+    });
+    return rows;
+  }
+
+  function bmCsvYtd(){
+    var D = window.CPCA_BRAND_DATA, b = BRSTATE.brand, arr = D.series[b] || [];
+    var rows = [['品牌','月份','当年累计(辆)']];
+    var cum = {}, out = [];
+    D.meta.months.forEach(function(m, i){
+      var y = m.slice(0,4), r = arr[i];
+      if(!r || r.v == null) return;
+      cum[y] = (cum[y]||0) + r.v;
+      out.push([b, m, cum[y]]);
+    });
+    return rows.concat(out);
+  }
+
+  function bmCharts(){
+    var D = window.CPCA_BRAND_DATA;
+    if(!D || !D.brands || !D.brands.length) return '';
+    BRSTATE.brand = D.brands[0];
+    var chips = D.brands.map(function(b, i){
+      return '<label class="eq-co' + (i===0?' on':'') + '" data-bm="' + b + '">' + b + '</label>';
+    }).join('');
+    return '<div class="eq-wrap">'
+      + '<div class="eq-picker"><div class="eq-hd"><b>选择品牌（点击切换 · 共 ' + D.brands.length + ' 个）</b>'
+      +   '<span class="eq-hint">乘联会厂商批售口径 · 含出口 · 单位：辆</span></div>'
+      +   '<div class="eq-cos">' + chips + '</div></div>'
+      + '<div class="eq-card" data-bmg="vol">' + bmHead('月度销量与同比', '当月销量（万辆）+ 同比（右轴）', 'vol')
+      +   '<div class="eq-chart" id="ec-bm-vol"></div>'
+      +   '<div class="eq-note">柱为当月厂商批售销量，折线为单月同比（右轴）；悬停看环比、同比与厂商排名。</div></div>'
+      + '<div class="eq-card" data-bmg="ytd">' + bmHead('年度累计走势（YTD）', '各年 1–12 月累计销量 · 万辆', 'ytd')
+      +   '<div class="eq-chart" id="ec-bm-ytd"></div>'
+      +   '<div class="eq-note">同一年内逐月累加，可直接比较年内节奏与全年落点；当年曲线在最新披露月结束。</div></div>'
+      + '<div class="eq-card" data-bmg="rank">' + bmHead('当月份额与厂商排名', '份额（左轴）+ 排名（右轴，逆序）', 'rank')
+      +   '<div class="eq-chart" id="ec-bm-rank"></div>'
+      +   '<div class="eq-note">份额 = 当月销量 ÷ 当月全部在榜厂商合计；排名为乘联会厂商榜名次，右轴越靠上名次越前。</div></div>'
+      + '</div>';
+  }
+
+  function initBrandCharts(){
+    var D = window.CPCA_BRAND_DATA;
+    if(!D || !BRSTATE.brand || !window.echarts) return;
+    var specs = [['vol', bmOptionVol], ['ytd', bmOptionYtd], ['rank', bmOptionRank]];
+    BRINST = {};
+    specs.forEach(function(sp){
+      var el = document.getElementById('ec-bm-' + sp[0]);
+      if(!el) return;
+      try{
+        var c = echarts.init(el, null, {renderer:'canvas'});
+        c.setOption(sp[1]());
+        BRINST[sp[0]] = c;
+        if(window.EC) EC.track(c);
+      }catch(e){ console.error('bm chart ' + sp[0], e); }
+    });
+    document.querySelectorAll('[data-bm]').forEach(function(el){
+      el.onclick = function(){
+        BRSTATE.brand = el.getAttribute('data-bm');
+        document.querySelectorAll('[data-bm]').forEach(function(x){ x.classList.toggle('on', x === el); });
+        specs.forEach(function(sp){
+          var c = BRINST[sp[0]];
+          if(c){ try{ c.setOption(sp[1](), {notMerge:true}); }catch(e){} }
+        });
+      };
+    });
+    document.querySelectorAll('[data-bmcsv]').forEach(function(btn){
+      btn.onclick = function(){
+        var k = btn.getAttribute('data-bmcsv');
+        if(k === 'ytd') EC.downloadCSV('cpca-brand-' + BRSTATE.brand + '-ytd.csv', bmCsvYtd());
+        else EC.downloadCSV('cpca-brand-' + BRSTATE.brand + '-monthly.csv', bmCsvVol());
+      };
+    });
+  }
+
+  window.initBrandCharts = initBrandCharts;
+
   var CHARTS = {
     /* -------- 核心标的：三大多选对比图（自建实例，手动管理） -------- */
     'equities': function(){ return equitiesCharts(); },
+    'brandmonth': function(){ return bmCharts(); },
 
 
     /* -------- 总览：单月同比 ±条形 + 分品牌出口 -------- */
@@ -4170,6 +4464,7 @@
     initChartZoom();
     if(window.EC) EC.initAll();
     if(item.id === 'equities' && window.initEquityCharts) initEquityCharts();
+    if(item.id === 'brandmonth' && window.initBrandCharts) initBrandCharts();
     window.scrollTo(0,0);
   }
 
