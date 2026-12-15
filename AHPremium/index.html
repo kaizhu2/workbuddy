@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AH差价 · AH Premium Research</title>
+<meta name="description" content="AH股溢价研究终端：GICS一级板块 + 个股二级筛选，展示近三年A股/H股/价差Premium/恒生AH溢价指数走势，含时间滑块、显示开关、市值加权板块走势与套利策略回测。数据仅供研究参考，不构成投资建议。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./vendor/nouislider.min.css">
+<link rel="stylesheet" href="./app.css">
+</head>
+<body>
+<header>
+  <div class="hd">
+    <div class="hd-r1">
+      <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>AH差价</span></a>
+      <nav id="nav">
+        <a href="#view-dashboard" data-tab="dashboard" class="on">价差看板</a>
+        <a href="#view-strategy" data-tab="strategy">交易策略</a>
+      </nav>
+      <div class="sp"></div>
+      <div class="updbar">
+        <div class="fx-live" id="fxLive"></div>
+      </div>
+    </div>
+    <div class="hd-r2"><span class="hdmeta" id="hdmeta"></span></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- ============ 看板视图 ============ -->
+  <div class="view-wrap" id="view-dashboard">
+    <div class="hero">
+      <div class="hero-l">
+        <div class="hero-t">AH 股溢价研究终端</div>
+        <div class="hero-s">A-Share / H-Share Premium Monitor · 近三年价差走势与板块结构</div>
+      </div>
+      <div class="hero-r" id="heroKpi"></div>
+    </div>
+
+    <!-- GICS 一级板块 -->
+    <div class="sec-head">
+      <div class="sec-t">GICS 一级板块 <span class="sec-sub">点击板块查看市值加权平均走势</span></div>
+      <div class="sec-hint" id="sectorHint"></div>
+    </div>
+    <div class="gics-tabs" id="gicsTabs"></div>
+
+    <!-- 板块加权走势 -->
+    <div class="panel sector-panel" id="sectorPanel">
+      <div class="panel-hd">
+        <div>
+          <div class="panel-t" id="sectorPanelTitle">板块市值加权走势</div>
+          <div class="panel-s" id="sectorPanelSub">按港股市值加权 · A股股价(元) 与 平均Premium(%)</div>
+        </div>
+        <div class="panel-tools">
+          <label class="mini-sw"><input type="checkbox" id="secPremSw" checked><span>价差</span></label>
+          <label class="mini-sw"><input type="checkbox" id="secPriceSw" checked><span>股价</span></label>
+        </div>
+      </div>
+      <div id="sectorChart" class="chart" style="height:300px"></div>
+    </div>
+
+    <!-- 个股二级标签 -->
+    <div class="sec-head">
+      <div class="sec-t">个股筛选 <span class="sec-sub">选择个股查看两地股价与价差</span></div>
+      <div class="sec-hint" id="stockCount"></div>
+    </div>
+    <div class="stock-chips" id="stockChips"></div>
+
+    <!-- 控制栏 -->
+    <div class="panel ctrl-panel" id="ctrlPanel">
+      <div class="ctrl-row">
+        <div class="ctrl-title" id="stockTitle">—</div>
+        <div class="ctrl-tags" id="stockTags"></div>
+      </div>
+      <div class="ctrl-row ctrl-switches">
+        <label class="sw"><input type="checkbox" id="swA" checked><span class="sw-box"></span>A股(CNY)</label>
+        <label class="sw"><input type="checkbox" id="swH" checked><span class="sw-box"></span>H股(折算CNY)</label>
+        <label class="sw"><input type="checkbox" id="swPrem" checked><span class="sw-box"></span>价差 Premium</label>
+        <label class="sw"><input type="checkbox" id="swHsahp"><span class="sw-box"></span>HSAHP 指数</label>
+      </div>
+      <div class="ctrl-row ctrl-range">
+        <div class="range-label">时间区间</div>
+        <div class="range-wrap">
+          <span class="range-val" id="rangeStart">—</span>
+          <div class="slider-track">
+            <div class="slider" id="slider"></div>
+          </div>
+          <span class="range-val" id="rangeEnd">—</span>
+        </div>
+        <button class="btn-reset" id="resetRange">重置</button>
+      </div>
+    </div>
+
+    <!-- 个股 KPI -->
+    <div class="kpis" id="stockKpis"></div>
+
+    <!-- 主走势图 -->
+    <div class="panel chart-panel">
+      <div class="panel-hd">
+        <div>
+          <div class="panel-t" id="mainChartTitle">股价与价差走势</div>
+          <div class="panel-s">左轴：股价(元) · 右轴：Premium(%) / HSAHP · 阴影区为所选时间区间</div>
+        </div>
+      </div>
+      <div id="mainChart" class="chart" style="height:420px"></div>
+      <div class="chart-note" id="chartNote"></div>
+    </div>
+  </div>
+
+  <!-- ============ 策略视图 ============ -->
+  <div class="view-wrap" id="view-strategy" style="display:none">
+    <div id="strategyContent"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var q = location.search.indexOf('fresh=') >= 0 ? '?t=' + Date.now() : '';
+  document.write('<script src="./data/ah_data.js' + q + '"><\/script>');
+})();
+</script>
+<script src="./vendor/echarts.min.js"></script>
+<script src="./vendor/nouislider.min.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
