@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>做空数据分析 · Short Interest Desk</title>
+<meta name="description" content="港股/美股做空数据研究终端：淡仓(Short Interest)、每日沽空占成交比、期权与港股通数据，因子打分与多空回测。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>做空数据分析</span></a>
+    <nav id="nav">
+      <a href="#p1" class="on">做空数据</a>
+      <a href="#p2">模型与回测</a>
+      <a href="../index.html">返回总览</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="pagetabs" id="pagetabs">
+    <button class="on" data-page="p1">01 / 做空数据</button>
+    <button data-page="p2">02 / 模型与回测</button>
+  </div>
+
+  <!-- ==================== PAGE 1 ==================== -->
+  <section class="page on" id="p1">
+    <div class="hero">
+      <div class="eyebrow">Short Selling Data · Page 01</div>
+      <h1>做空数据 <em>全景</em></h1>
+      <p class="lead">聚焦两部分数据：<b>每日沽空股数占总成交比</b>（日频、当日可得）与 <b>Short Interest 淡仓</b>（周/双周频、官方披露有延时，已按时点对齐）。
+      港股覆盖全部可沽空标的，美股为 <b>标普500 ∪ 纳斯达克100</b> 去重后股票，均已剔除 ETF。</p>
+    </div>
+
+    <div class="mktswitch" id="mktSwitch1">
+      <button class="on" data-mkt="hk">港股</button>
+      <button data-mkt="us">美股</button>
+      <span class="asof" id="asof1"></span>
+    </div>
+
+    <div class="kpis" id="kpis1"></div>
+
+    <div class="sh"><span class="en">01 / Daily Short Ratio</span><h2>每日沽空占比 · 今日异动 TOP10</h2><div class="line"></div></div>
+    <p class="sub">当日「沽空股数 / 总成交股数」相对前一交易日变动最大的 10 只。<span class="up">红色为上升</span>、<span class="down">绿色为下降</span>；点击代码可在下方查看个股走势。</p>
+    <div class="twocol">
+      <div class="tcard"><div class="th"><b>上升最多</b><span class="badge up">TOP 10</span></div><div id="t_daily_up"></div></div>
+      <div class="tcard"><div class="th"><b>下降最多</b><span class="badge dn">TOP 10</span></div><div id="t_daily_dn"></div></div>
+    </div>
+
+    <div class="sh"><span class="en">02 / Short Interest</span><h2>淡仓比例 · 最近一期变动 TOP10</h2><div class="line"></div></div>
+    <p class="sub">淡仓占已发行股本比例（SI%）的周度变化。<b>注意数据对齐</b>：港股 SFC 每周五披露、约延后 1 周可得；美股 Nasdaq 每月两次结算、延后约 2 周，表中日期均为<b>结算/披露日</b>而非建仓日。</p>
+    <div class="twocol">
+      <div class="tcard"><div class="th"><b>SI% 上升最多</b><span class="badge up">TOP 10</span></div><div id="t_si_up"></div></div>
+      <div class="tcard"><div class="th"><b>SI% 下降最多</b><span class="badge dn">TOP 10</span></div><div id="t_si_dn"></div></div>
+    </div>
+
+    <div class="sh"><span class="en">03 / Short Value Delta</span><h2>淡仓变化对应市值 · TOP10</h2><div class="line"></div></div>
+    <p class="sub">最近一期淡仓股数变化 × 对应股价，估算的<b>淡仓市值增减</b>（百万本币）。市值列给出发行市值作参照，便于识别淡仓变化相对公司体量的 significance。</p>
+    <div class="twocol">
+      <div class="tcard"><div class="th"><b>淡仓市值增加最多</b><span class="badge up">TOP 10</span></div><div id="t_mv_up"></div></div>
+      <div class="tcard"><div class="th"><b>淡仓市值减少最多</b><span class="badge dn">TOP 10</span></div><div id="t_mv_dn"></div></div>
+    </div>
+
+    <div class="sh"><span class="en">04 / Single Name</span><h2>个股透视 · 股价 / 沽空占比 / 成交额</h2><div class="line"></div></div>
+    <p class="sub">输入股票代码，展示过去两年<b>股价走势</b>、<b>每日沽空占成交比</b>折线与<b>每日成交额</b>；下方滑块可调整起止时间范围。</p>
+    <div class="panel pad">
+      <div class="ctl">
+        <div class="field grow">
+          <label>股票代码（点击上方表格代码可自动填入）</label>
+          <input id="stockInput" type="text" placeholder="港股如 00700，美股如 AAPL" autocomplete="off" list="codeList">
+          <datalist id="codeList"></datalist>
+        </div>
+        <button class="btn" id="drawBtn">绘制图表</button>
+        <div class="chips" id="quickChips"></div>
+      </div>
+      <div id="chartArea" style="display:none">
+        <div class="charts">
+          <div class="chartbox"><div class="ct" id="ctPrice">股价走势</div><div class="echart tall" id="ecPrice"></div></div>
+          <div class="chartbox"><div class="ct">每日沽空股数占总成交数比例（%）与成交额</div><div class="echart" id="ecShort"></div></div>
+        </div>
+        <div class="rangewrap">
+          <label>时间范围：<b id="rStart">—</b> 至 <b id="rEnd">—</b>（拖动两端滑块调节）</label>
+          <div class="dual-range" id="rangeP1">
+            <div class="track-wrap"><div class="track"></div><div class="track-fill" id="fillP1"></div></div>
+            <input id="rsP1" type="range" min="0" max="100" value="0" aria-label="起始日期">
+            <input id="reP1" type="range" min="0" max="100" value="100" aria-label="结束日期">
+          </div>
+          <div class="rangelbl"><span>起点</span><span>终点</span></div>
+        </div>
+      </div>
+      <div class="empty" id="chartEmpty">输入代码后显示个股图表</div>
+    </div>
+  </section>
+
+  <!-- ==================== PAGE 2 ==================== -->
+  <section class="page" id="p2">
+    <div class="hero">
+      <div class="eyebrow">Model & Backtest · Page 02</div>
+      <h1>多因子模型 <em>与回测</em></h1>
+      <p class="lead">融合<b>两类做空数据</b>、<b>历史期权</b>（港美股）与<b>历史港股通</b>（仅港股），加入空头回补天数（Days to Cover）等因子，
+      采用<b>点时间对齐的秩 IC 加权</b>打分，进行滚动样本外回测。当前最看好 / 最看空各 10 只见下方。</p>
+    </div>
+
+    <div class="mktswitch" id="mktSwitch2">
+      <button class="on" data-mkt="hk">港股</button>
+      <button data-mkt="us">美股</button>
+      <span class="asof" id="asof2"></span>
+    </div>
+
+    <div class="kpis" id="kpis2"></div>
+
+    <div class="sh"><span class="en">01 / Backtest</span><h2>滚动样本外回测结果</h2><div class="line"></div></div>
+    <p class="sub">周频调仓，多空各取截面 10%，市场中性半仓复合。训练期确定 IC 权重方向与大小，样本外完全滚动（扩展窗口 IC），无前视偏差。</p>
+    <div class="panel pad">
+      <div class="modelgrid">
+        <div>
+          <div class="chartbox"><div class="ct">净值曲线（市场中性多空，起点=1）</div><div class="echart" id="ecBT"></div></div>
+        </div>
+        <div>
+          <div class="scorerow" style="grid-template-columns:1fr 1fr">
+            <div>
+              <div class="th" style="font-size:12px;font-weight:700;margin-bottom:6px">训练期</div>
+              <div id="btTrain"></div>
+            </div>
+            <div>
+              <div class="th" style="font-size:12px;font-weight:700;margin-bottom:6px">样本外</div>
+              <div id="btTest"></div>
+            </div>
+          </div>
+          <div id="icTable" style="margin-top:14px"></div>
+        </div>
+      </div>
+      <div class="note" id="btNote"></div>
+    </div>
+
+    <div class="sh"><span class="en">02 / Top & Bottom</span><h2>当前最看好 / 最看空 各 10 只</h2><div class="line"></div></div>
+    <div class="twocol">
+      <div class="tcard"><div class="th"><b>最看好 TOP10</b><span class="badge up">LONG</span></div><div id="t_top"></div></div>
+      <div class="tcard"><div class="th"><b>最看空 TOP10</b><span class="badge dn">SHORT</span></div><div id="t_bot"></div></div>
+    </div>
+
+    <div class="sh"><span class="en">03 / Score Detail</span><h2>个股评分透视</h2><div class="line"></div></div>
+    <p class="sub">输入代码查看过去两年股价与 4 项核心数据，以及每个因子的标准化打分与综合分数。综合分数 = 各因子 Z 分数 × 滚动 IC_IR 权重。</p>
+    <div class="panel pad">
+      <div class="ctl">
+        <div class="field grow">
+          <label>股票代码</label>
+          <input id="stockInput2" type="text" placeholder="港股如 00700，美股如 AAPL" autocomplete="off" list="codeList2">
+          <datalist id="codeList2"></datalist>
+        </div>
+        <button class="btn" id="drawBtn2">绘制图表与评分</button>
+      </div>
+      <div id="chartArea2" style="display:none">
+        <div class="charts">
+          <div class="chartbox"><div class="ct">股价走势（近两年）</div><div class="echart" id="ecP2Price"></div></div>
+          <div class="chartbox"><div class="ct" id="ctP2Data">四项数据情况</div><div class="echart" id="ecP2Data"></div></div>
+        </div>
+        <div class="rangewrap">
+          <label>时间范围：<b id="rStart2">—</b> 至 <b id="rEnd2">—</b></label>
+          <div class="dual-range" id="rangeP2">
+            <div class="track-wrap"><div class="track"></div><div class="track-fill" id="fillP2"></div></div>
+            <input id="rsP2" type="range" min="0" max="100" value="0" aria-label="起始日期">
+            <input id="reP2" type="range" min="0" max="100" value="100" aria-label="结束日期">
+          </div>
+        </div>
+        <div id="scoreDetail" style="margin-top:16px"></div>
+      </div>
+      <div class="empty" id="chartEmpty2">输入代码后显示个股图表与评分</div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="fhd">做空数据分析 · Short Interest Desk</div>
+    <p><b>数据来源：</b>港股每日沽空与淡仓（HKEX / SFC，经东财整理）、港股通持股（港交所披露易）、港美股期权（HKEX 每日衍生品报告 / Nasdaq 期权链），美股每日沽空（FINRA 每日 Short Volume）、Short Interest（Nasdaq，仅 Nasdaq 上市）、行情（Nasdaq / 腾讯）。</p>
+    <p><b>数据对齐：</b>淡仓数据为周/双周频且官方披露存在延时，模型已按「可得日」对齐，避免使用尚未公开的信息；每日沽空占比为当日收盘后可得。</p>
+    <p><b>免责声明：</b>本页面为量化研究演示，所有回测结果为历史模拟，不构成任何投资建议。</p>
+    <p><a href="../index.html">← 返回 HK Research Desk 总览</a> · <a href="../longshort/">股票多空</a> · <a href="../option/">期权分析</a> · <a href="../hkconnect/">港股通持股</a></p>
+  </footer>
+</div>
+
+<script src="./vendor/echarts.min.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
