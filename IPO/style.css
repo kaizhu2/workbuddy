@@ -35,32 +35,44 @@ table.grid th{position:sticky;top:0;z-index:2;background:#f8f9fb;color:var(--ink
   font-weight:700;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);line-height:1.35;
   word-break:break-word;white-space:normal}
 table.grid td{padding:7px 6px;border-bottom:1px solid var(--line2);vertical-align:middle;
-  word-break:break-word;line-height:1.5}
+  overflow-wrap:anywhere;word-break:break-word;line-height:1.5}
 table.grid tbody tr:hover{background:#fbfcfd}
 table.grid td.r,table.grid th.r{text-align:right;font-variant-numeric:tabular-nums}
 table.grid td.c,table.grid th.c{text-align:center}
-/* 列宽分配: 代码/名称/行业/日期/价格/认购/市值/折线/保荐人/解禁 */
-table.grid th:nth-child(1),table.grid td:nth-child(1){width:7%}
-table.grid th:nth-child(2),table.grid td:nth-child(2){width:11%}
-table.grid th:nth-child(3),table.grid td:nth-child(3){width:8%}
-table.grid th:nth-child(4),table.grid td:nth-child(4){width:8%}
-table.grid th:nth-child(5),table.grid td:nth-child(5){width:5.5%}
-table.grid th:nth-child(6),table.grid td:nth-child(6){width:6.5%}
-table.grid th:nth-child(7),table.grid td:nth-child(7){width:6%}
-table.grid th:nth-child(8),table.grid td:nth-child(8){width:7%}
-table.grid th:nth-child(9),table.grid td:nth-child(9){width:7%}
-table.grid th:nth-child(10),table.grid td:nth-child(10){width:8%}
-table.grid th:nth-child(11),table.grid td:nth-child(11){width:16%}
-table.grid th:nth-child(12),table.grid td:nth-child(12){width:10%}
-table.grid th:nth-child(13),table.grid td:nth-child(13){width:10%}
+/* ===== 列宽分配：仅作用于 IPO 明细表 #tbl，避免污染分析页表格 =====
+   共 15 列，合计 100%：代码/名称/行业/日期/发行价/募资/认购/上市市值/当前市值/首日/至今/折线/保荐人/IPO解禁/老股东解禁 */
+#tbl th:nth-child(1),#tbl td:nth-child(1){width:4.5%}
+#tbl th:nth-child(2),#tbl td:nth-child(2){width:11%}
+#tbl th:nth-child(3),#tbl td:nth-child(3){width:5.5%}
+#tbl th:nth-child(4),#tbl td:nth-child(4){width:5.5%}
+#tbl th:nth-child(5),#tbl td:nth-child(5){width:4%}
+#tbl th:nth-child(6),#tbl td:nth-child(6){width:4.5%}
+#tbl th:nth-child(7),#tbl td:nth-child(7){width:4.5%}
+#tbl th:nth-child(8),#tbl td:nth-child(8){width:5%}
+#tbl th:nth-child(9),#tbl td:nth-child(9){width:5%}
+#tbl th:nth-child(10),#tbl td:nth-child(10){width:5%}
+#tbl th:nth-child(11),#tbl td:nth-child(11){width:5%}
+#tbl th:nth-child(12),#tbl td:nth-child(12){width:5%}
+#tbl th:nth-child(13),#tbl td:nth-child(13){width:17.5%}
+#tbl th:nth-child(14),#tbl td:nth-child(14){width:9%}
+#tbl th:nth-child(15),#tbl td:nth-child(15){width:9%}
+/* 解禁日期单元格允许换行, est 标记另起一行避免挤压重叠 */
+#tbl td.lock-cell{font-size:10px;word-break:break-all;line-height:1.35}
+#tbl td.lock-cell .muted{font-size:9px}
+/* 可排序表头 */
+#tbl th.sortable{cursor:pointer;user-select:none}
+#tbl th.sortable:hover{background:#eef4fa;color:var(--blue)}
+#tbl th .si{font-size:9px;margin-left:2px;color:var(--blue)}
 .tbl-wrap{overflow-x:hidden;overflow-y:auto;max-height:720px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow)}
 .stock-link{font-weight:700;color:var(--blue);cursor:pointer;border-bottom:1px dotted #9bb6cc}
 .stock-link:hover{text-decoration:none;color:#17466b}
 .code{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:5px;background:#f1f3f6;color:var(--ink3);margin-right:3px}
-.tag.sp{background:#eef4fa;color:#2b5f8a;max-width:none;white-space:normal;line-height:1.5;vertical-align:top;
-  display:inline-block;margin:0 3px 3px 0;word-break:break-word}
-.spark{width:96px;height:26px;display:block}
+.tag.sp{background:#eef4fa;color:#2b5f8a;max-width:100%;white-space:normal;line-height:1.4;vertical-align:top;
+  display:inline-block;margin:0 3px 3px 0;word-break:break-word;overflow-wrap:anywhere}
+/* 明细表内保荐人逐行显示, 避免长英文名挤压重叠 */
+#tbl td:nth-child(13) .tag.sp{display:block;width:max-content;max-width:100%;margin:0 0 2px 0;padding:0 4px;word-break:break-all}
+.spark{width:100%;max-width:96px;height:26px;display:block}
 .up-bg{background:rgba(200,50,43,.10)!important;color:var(--up);font-weight:600}
 .down-bg{background:rgba(31,138,95,.10)!important;color:var(--down);font-weight:600}
 .detail-row td{background:#fafbfc;white-space:normal;padding:0}
@@ -114,8 +126,12 @@ input[type=range]{width:100%;margin:14px 0 2px;accent-color:var(--blue)}
 .ima-hd.best{background:rgba(200,50,43,.09);color:var(--up)}
 .ima-hd.worst{background:rgba(31,138,95,.09);color:var(--down)}
 .ima-table{table-layout:fixed}
-.ima-table th:nth-child(1){width:34px}
+.ima-table th:nth-child(1){width:26px}
+.ima-table th:nth-child(2){width:38%}
+.ima-table th:nth-child(3){width:12%}
 .ima-table td:first-child,.ima-table td:nth-child(2){text-align:left}
+.ima-table td:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}
+.ima-table td:nth-child(2):hover{white-space:normal;overflow:visible;word-break:break-word}
 .ima-row{cursor:pointer}
 .ima-row:hover td{background:#eef4fa}
 .ima-row.sel td{background:#e3eef8}
@@ -124,4 +140,16 @@ input[type=range]{width:100%;margin:14px 0 2px;accent-color:var(--blue)}
 .ima-detail-hd b{color:var(--blue)}
 .ima-close{cursor:pointer;font-size:12px;color:var(--ink3);border:1px solid var(--line);border-radius:6px;padding:3px 9px}
 .ima-close:hover{color:var(--up);border-color:var(--up)}
+/* 庄股特征评分 */
+.method-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 12px}
+@media(max-width:900px){.method-grid{grid-template-columns:repeat(2,1fr)}}
+.method-card{background:#f8f9fb;border:1px solid var(--line2);border-radius:8px;padding:9px 11px;font-size:10.5px;line-height:1.65;color:var(--ink3)}
+.method-card .mt{font-weight:700;color:var(--ink2);font-size:11.5px;margin-bottom:3px}
+.method-card b{color:var(--blue)}
+.suspect-table td:first-child,.suspect-table th:first-child{text-align:left}
+.sc-box{min-width:64px}
+.sc-num{font-variant-numeric:tabular-nums;font-weight:800;font-size:13px}
+.sc-bar{height:5px;border-radius:3px;background:#edf0f3;overflow:hidden;margin-top:3px}
+.sc-bar i{display:block;height:100%;border-radius:3px}
+.hit-tag{display:inline-block;font-size:9.5px;line-height:1.4;padding:1px 5px;border-radius:4px;background:#f5f7f9;border:1px solid var(--line2);margin:0 3px 3px 0;white-space:nowrap;color:var(--ink2)}
 footer{border-top:1px solid var(--line);background:#fff;margin-top:44px;padding:22px 0;color:var(--ink3);font-size:11.5px}

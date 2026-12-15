@@ -151,15 +151,56 @@ function intermediary(){
         <div><div class="ima-hd worst">▼ 建议回避 / 表现最弱 TOP 20</div>${tbl(worst)}</div>
       </div></div>`;
   };
-  const suspects=rows.filter(r=>r.subscription>=500&&r.mcapListCnyYi&&r.mcapListCnyYi<30&&r.ret1>=50&&r.retNow<-20)
-    .sort((a,b)=>(b.subscription||0)-(a.subscription||0)).slice(0,10);
+  const suspects=rankSuspects(rows);
   $('#intermediary').innerHTML=rank('underwriters','承销团成员')+rank('lawyers','律师团')+rank('sponsors','保荐人')+
-    `<div id="imaDetail" class="ima-detail"></div>`+
-    `<div class="info-card"><h4>高「庄股特征」样本（统计特征，不代表定性）</h4>
-     ${suspects.length?`<table class="grid analysis-table"><thead><tr><th>公司</th><th>认购倍数</th><th>首日</th><th>至今</th><th>保荐人</th></tr></thead><tbody>`+
-     suspects.map(r=>`<tr><td>${esc(r.name)} ${esc(r.code)}</td><td class="r">${N(r.subscription,1)}×</td><td class="r ${CC(r.ret1)}">${F(r.ret1)}</td><td class="r ${CC(r.retNow)}">${F(r.retNow)}</td><td>${esc((r.sponsors||[])[0]||'—')}</td></tr>`).join('')+'</tbody></table>':'<p class="psub">当前市场与样本区间内无同时满足四个条件的标的。</p>'}
-     <div class="note">特征定义：认购倍数 ≥ 500× · 上市市值 &lt; 30 亿人民币等值 · 首日涨幅 ≥ 50% · 至今较发行价 &lt; -20%。</div></div>`;
+    `<div id="imaDetail" class="ima-detail"></div>`+suspects;
   document.querySelectorAll('.ima-row').forEach(tr=>tr.onclick=()=>showIma(tr.dataset.field,tr.dataset.name,tr));
+}
+/* 庄股特征评分：四个维度各 0–25 分，合计 0–100；分数越高越符合"资金驱动+后续回落"特征（统计描述，非定性） */
+function rankSuspects(rows){
+  const scSub=s=>s===null||s===undefined||s<=0?0:Math.min(25,25*Math.log10(1+s)/Math.log10(3001));
+  const scCap=c=>c===null||c===undefined||c<=0?0:(c<=5?25:c<=10?22:c<=20?18:c<=30?14:c<=50?10:c<=100?6:c<=200?3:0);
+  const scD1=v=>v===null||v===undefined||isNaN(v)?0:(v>=200?25:v>=100?22:v>=50?18:v>=30?12:v>=15?7:v>=5?3:0);
+  const ddOf=r=>(r.ret1===null||r.retNow===null||isNaN(r.ret1)||isNaN(r.retNow))?null:(1+r.retNow/100)/(1+r.ret1/100)-1;
+  const scDd=d=>d===null?0:(d<=-0.6?25:d<=-0.4?20:d<=-0.25?14:d<=-0.1?8:0);
+  const cand=rows.filter(r=>r.ret1!==null&&r.ret1!==undefined&&!isNaN(r.ret1)&&r.retNow!==null&&r.retNow!==undefined&&!isNaN(r.retNow))
+    .map(r=>{
+      const dd=ddOf(r);
+      const parts={a:scSub(r.subscription),b:scCap(r.mcapListCnyYi),c:scD1(r.ret1),d:scDd(dd)};
+      const score=Math.round(parts.a+parts.b+parts.c+parts.d);
+      const hit=[];
+      if((r.subscription||0)>=500)hit.push('超高认购');
+      if(r.mcapListCnyYi&&r.mcapListCnyYi<=30)hit.push('小市值');
+      if(r.ret1>=50)hit.push('首日大涨');
+      if(dd!==null&&dd<=-0.25)hit.push('深度回落');
+      return {r,parts,score,dd,hit};
+    })
+    .sort((a,b)=>b.score-a.score||(b.r.subscription||0)-(a.r.subscription||0))
+    .slice(0,10);
+  const bars=cand.map((x,i)=>{
+    const col=x.score>=70?'var(--up)':x.score>=45?'#a9812f':'var(--ink3)';
+    return `<tr><td class="r">${i+1}</td><td title="${esc(x.r.name)}">${esc(x.r.name)} <span class="code">${esc(x.r.code)}</span></td>
+      <td class="r">${x.r.subscription?N(x.r.subscription,1)+'×':'—'}</td>
+      <td class="r">${x.r.mcapListCnyYi?N(x.r.mcapListCnyYi,1):'—'}</td>
+      <td class="r ${CC(x.r.ret1)}">${F(x.r.ret1)}</td><td class="r ${CC(x.r.retNow)}">${F(x.r.retNow)}</td>
+      <td class="r ${x.dd!==null&&x.dd<=-0.25?'down-bg':''}">${x.dd===null?'—':F(x.dd*100)}</td>
+      <td class="r"><div class="sc-box"><span class="sc-num" style="color:${col}">${x.score}</span><div class="sc-bar"><i style="width:${x.score}%;background:${col}"></i></div></div></td>
+      <td>${x.hit.length?x.hit.map(h=>`<span class="hit-tag">${h}</span>`).join(''):'<span class="muted">—</span>'}</td></tr>`;
+  }).join('');
+  const method=`<div class="method-grid">
+    <div class="method-card"><div class="mt">① 认购热度 · 最高 25 分</div>认购倍数越大分越高，3000× 为满分，按对数刻度。A股/美股无公开认购倍数，该项记 0 分。</div>
+    <div class="method-card"><div class="mt">② 小市值 · 最高 25 分</div>上市市值（折人民币）：≤5亿=25 / ≤10亿=22 / ≤20亿=18 / ≤30亿=14 / ≤50亿=10 / ≤100亿=6 / ≤200亿=3。</div>
+    <div class="method-card"><div class="mt">③ 首日大涨 · 最高 25 分</div>首日涨幅：≥200%=25 / ≥100%=22 / ≥50%=18 / ≥30%=12 / ≥15%=7 / ≥5%=3。</div>
+    <div class="method-card"><div class="mt">④ 后续回落 · 最高 25 分</div>自首日收盘至今回撤 =（1+至今）÷（1+首日）−1：≤−60%=25 / ≤−40%=20 / ≤−25%=14 / ≤−10%=8。</div>
+  </div>`;
+  return `<div class="info-card" style="margin-top:14px"><h4>高「庄股特征」样本 TOP 10 · 四维评分（统计特征，不代表定性）</h4>
+    ${method}
+    ${cand.length?`<div class="tbl-wrap" style="max-height:none"><table class="grid analysis-table suspect-table"><thead><tr>
+      <th style="width:28px">#</th><th>公司 / 代码</th><th class="r">认购倍数</th><th class="r">上市市值<br>亿RMB</th>
+      <th class="r">首日</th><th class="r">至今</th><th class="r">首日回撤</th><th class="r">特征分</th><th>命中特征</th></tr></thead>
+      <tbody>${bars}</tbody></table></div>`:'<p class="psub">当前市场与区间内无有效行情样本。</p>'}
+    <div class="note">总分 = 四维得分之和（0–100），越高越符合「短期资金驱动、首日大涨后深度回落」的统计特征。<b>这是量化描述，不代表股价被操纵，也不构成负面定性。</b>破发/涨幅均为相对发行价、前复权口径。</div>
+  </div>`;
 }
 function showIma(field,name,tr){
   const box=$('#imaDetail');
