@@ -10,9 +10,10 @@ name: weekly-backtests
 # 由它们各自完成重算→提交推送（带并发组与 rebase 重试），避免并发改写冲突。
 #
 # 覆盖：lockup 解禁策略回测 / AHPremium 交易可行性回测 / hkconnect 策略回测 /
-#   technical 评分多空回测 / ETF 因子·分层回测 / macro 外汇·商品·多资产回测。
-# 不含 CCASS：其 backtest10y.json 是一次性静态研究资源，仓库内无生成脚本，
-#   每日更新只读不重算（无回测可调度）。
+#   technical 评分多空回测 / ETF 因子·分层回测 / macro 外汇·商品·多资产回测 /
+#   crowding 12年行业回测 / option 期权异动信号回测 / semiconductor 动量回测。
+# 不含 fraud / CCASS：两者的回测 JSON 均无生成脚本——fraud/bt.json 页面未加载,
+#   CCASS/backtest10y.json 依赖 91M/137M 本地历史 CSV(CI 不可得), 无法真实重算。
 on:
   schedule:
     - cron: "15 20 * * 6"   # 北京周日 04:15(UTC 周六 20:15), 在每日主更新后错峰
@@ -59,7 +60,10 @@ jobs:
             backtest-hkconnect.yml \
             backtest-technical.yml \
             backtest-etf.yml \
-            backtest-macro.yml; do
+            backtest-macro.yml \
+            backtest-crowding.yml \
+            backtest-option.yml \
+            backtest-semiconductor.yml; do
             dispatch "$wf" || FAILED="$FAILED $wf"
           done
 

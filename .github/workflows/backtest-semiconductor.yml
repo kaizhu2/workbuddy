@@ -1,0 +1,61 @@
+name: backtest-semiconductor
+
+# 半导体美股 · 动量策略回测 (semiconductor/data/bt_result.json)
+# 三步链: fetch_prices.py (新浪美股前复权日K) -> adjust_splits.py -> run_backtest.py。
+# 页面 trading tab 的回测结论已于 2026-12-15 降级为研究演示; 本任务仅按周刷新
+# 该研究型回测产物 bt_result.json, 不改页面已撤回的结论口径。
+# 每周日由 weekly-backtests 编排器触发。
+on:
+  workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-semiconductor
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Recompute semiconductor backtest (3-step chain)
+        working-directory: semiconductor/backtest
+        run: |
+          python3 fetch_prices.py
+          python3 adjust_splits.py
+          python3 run_backtest.py
+
+      - name: Verify backtest result
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open('semiconductor/data/bt_result.json', encoding='utf-8'))
+          print('semiconductor bt keys:', list(d)[:8])
+          assert d.get('LO') or d.get('LS'), 'semiconductor backtest empty - abort'
+          PY
+
+      - name: Commit and push
+        run: |
+          set -uo pipefail
+          git config user.name "semi-bt-bot"
+          git config user.email "semi-bt-bot@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet origin main
+            git reset --quiet --soft origin/main
+            git add semiconductor/data/bt_result.json
+            if git diff --cached --quiet; then echo "无增量"; exit 0; fi
+            git commit --quiet -m "backtest(semiconductor): weekly momentum $(TZ=Asia/Shanghai date +'%F')"
+            if git push --quiet origin HEAD:main; then echo "推送成功"; exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"; exit 1

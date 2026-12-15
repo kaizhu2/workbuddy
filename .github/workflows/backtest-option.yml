@@ -1,0 +1,60 @@
+name: backtest-option
+
+# 期权异动信号回测 (option/data/backtest.json): HKEX 归档期权日报 + 腾讯港股前复权日K。
+# 每日 options-radar-data 明确 NOT refresh backtests; 本任务每周重算。
+# 每周日由 weekly-backtests 编排器触发。
+on:
+  workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-option
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install --quiet requests pandas numpy openpyxl
+
+      - name: Recompute option backtest
+        working-directory: option/scripts
+        run: python backtest.py
+
+      - name: Verify backtest payload
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open('option/data/backtest.json', encoding='utf-8'))
+          ev = d.get('events') or []
+          print('option backtest events:', len(ev))
+          assert ev, 'option backtest events empty - abort'
+          PY
+
+      - name: Commit and push
+        run: |
+          set -uo pipefail
+          git config user.name "option-bt-bot"
+          git config user.email "option-bt-bot@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet origin main
+            git reset --quiet --soft origin/main
+            git add option/data/backtest.json option/data/volhist.json
+            if git diff --cached --quiet; then echo "无增量"; exit 0; fi
+            git commit --quiet -m "backtest(option): weekly signal $(TZ=Asia/Shanghai date +'%F')"
+            if git push --quiet origin HEAD:main; then echo "推送成功"; exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"; exit 1

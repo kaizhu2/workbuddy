@@ -1,0 +1,63 @@
+name: backtest-crowding
+
+# 市场拥挤度 · 12年行业回测 (derived.js 的 backtest/backtestDates + history.js/api-data.js)
+# 冻结基线由 rebuild_all.py 全链重建; 每日 crowding-update 只刷新展示字段。
+# 每周日由 weekly-backtests 编排器触发。
+on:
+  workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-crowding
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install --quiet requests numpy pandas
+
+      # rebuild_all.py 内部对 build_derived.py 设 CROWDING_REFRESH_BACKTEST=1,
+      # 每步独立容错; 失败步骤会记录但脚本以非零退出。
+      - name: Full rebuild (incl. 12y backtest)
+        run: python crowding/rebuild_all.py
+
+      - name: Verify backtest fields present
+        run: |
+          python3 - <<'PY'
+          import json
+          def load(p, key):
+              s = open(p, encoding='utf-8').read().replace(key + '=', '', 1).rstrip().rstrip(';')
+              return json.loads(s)
+          d = load('crowding/derived.js', 'window.CROWD_DERIVED')
+          assert d.get('backtest'), 'crowding derived backtest empty - abort'
+          print('crowding backtest fields:', len(d['backtest']))
+          PY
+
+      - name: Commit and push
+        run: |
+          set -uo pipefail
+          git config user.name "crowding-bt-bot"
+          git config user.email "crowding-bt-bot@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet origin main
+            git reset --quiet --soft origin/main
+            git add crowding/data.js crowding/derived.js crowding/history.js crowding/api-data.js crowding/market-data.js crowding/market-api.js
+            if git diff --cached --quiet; then echo "无增量"; exit 0; fi
+            git commit --quiet -m "backtest(crowding): weekly 12y rebuild $(TZ=Asia/Shanghai date +'%F')"
+            if git push --quiet origin HEAD:main; then echo "推送成功"; exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"; exit 1
