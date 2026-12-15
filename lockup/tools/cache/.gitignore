@@ -1,4 +1,7 @@
 kline*.json
+# 港股K线例外: CI runner 上腾讯K线不可达, 需随仓库携带本地预生成的港股缓存
+# (A股/美股各有可用兜底源, 无需入库; 港股缓存命中后不再刷新, 仅新股用东财增量)
+!kline2_hk_*.json
 *.pdf
 hkbt_*
 sparks.json

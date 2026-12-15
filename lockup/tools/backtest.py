@@ -122,6 +122,29 @@ def _sina_kline(sym, start, end):
     return [x for x in out if x["d"] >= start and x["d"] <= end]
 
 
+def _em_hk_kline(sym, start, end):
+    """东方财富港股前复权日K (secid=116.xxxxx)。
+    CI runner 出口 IP 上腾讯 K线整体不可达, 东财是港股主源; 腾讯仅作本地/备用。"""
+    code = sym[2:] if sym.startswith("hk") else sym          # hk00700 -> 00700
+    r = requests.get("https://push2his.eastmoney.com/api/qt/stock/kline/get",
+                     params={"secid": f"116.{code}",
+                             "fields1": "f1,f2,f3,f4,f5,f6",
+                             "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
+                             "klt": "101", "fqt": "1",
+                             "beg": start.replace("-", ""), "end": end.replace("-", "")},
+                     headers={**UA_EM, "Referer": "https://quote.eastmoney.com/"}, timeout=20)
+    j = r.json()
+    ks = ((j.get("data") or {}).get("klines")) or []
+    out = []
+    for row in ks:
+        p = row.split(",")
+        try:
+            out.append({"d": p[0], "c": float(p[2]), "v": float(p[5])})
+        except Exception:
+            pass
+    return out
+
+
 def _kline_span(sym, start, end):
     """腾讯: 跨度>1100自然日时分两段抓取合并(800根上限)"""
     d0, d1 = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
@@ -139,11 +162,18 @@ def _kline_span(sym, start, end):
 
 
 def kline_market(sym, mkt, start, end):
-    """按市场缓存的日K线, 空结果不缓存。A股: 新浪(主)+腾讯(备); 港美: 腾讯"""
+    """按市场缓存的日K线, 空结果不缓存。
+    A股: 新浪(主)+腾讯(备); 港股: 已缓存长期有效+东财(主)+腾讯(备); 美股: 腾讯+stockanalysis兜底。
+    港股已缓存的历史日K一旦抓取成功即长期复用: 回测只需解禁日前后的历史价格, 无需最近1日;
+    这样即便 CI runner 网络临时不可用也不会让港股样本归零(网络恢复时东财会刷新缓存)。"""
     key = f"kline2_{mkt}_{sym}.json"
     c_any = load(key) or {}                              # 不带TTL, 供抓取失败时兜底
     yest = (dt.date.fromisoformat(end) - dt.timedelta(days=1)).isoformat()
-    hit = c_any.get("full") if (c_any.get("end") or "") >= yest else None   # 1天容差: 特征计算不依赖当日
+    if mkt == "hk":
+        # 港股: 缓存有数据就直接复用(历史K线不会变), 不再因end落后而重抓
+        hit = c_any.get("full") or None
+    else:
+        hit = c_any.get("full") if (c_any.get("end") or "") >= yest else None   # 1天容差: 特征计算不依赖当日
     if hit:
         return hit
     global TENCENT_DOWN
@@ -157,6 +187,17 @@ def kline_market(sym, mkt, start, end):
             try:
                 rows = _kline_span(sym, start, end)
                 rows = [{**r, "v": r["v"] * 100} for r in rows]   # 腾讯A股量=手 → 股
+            except Exception:
+                rows = []
+    elif mkt == "hk":
+        # 东财(主, CI可用) → 腾讯(备, 本地可用)
+        try:
+            rows = _em_hk_kline(sym, start, end)
+        except Exception:
+            rows = []
+        if not rows and not TENCENT_DOWN:
+            try:
+                rows = _kline_span(sym, start, end)
             except Exception:
                 rows = []
     elif not TENCENT_DOWN:
