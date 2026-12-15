@@ -4,22 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IPO 全景看板 · IPO Research Desk</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=2">
 <script src="./vendor/echarts.min.js"></script>
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
 </head>
 <body>
 <header>
   <div class="hd">
-    <a class="logo" href="https://kaizhu2.github.io/workbuddy/"><i></i>港股研究终端 <span>/ IPO Desk</span></a>
-    <nav>
-      <a href="https://kaizhu2.github.io/workbuddy/">首页</a>
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>IPO 研究</span></a>
+    <nav id="nav">
       <a href="./index.html" class="on">IPO看板</a>
       <a href="./analysis.html">IPO数据分析</a>
-      <a href="https://kaizhu2.github.io/workbuddy/lockup/">解禁日历</a>
-      <a href="https://kaizhu2.github.io/workbuddy/events/">事件研究</a>
     </nav>
     <div class="sp"></div>
     <div class="hdmeta">数据截至 <b id="asof">2026-12-15</b><br>近 5 年 · 仅首次公开发行</div>
+    <button class="btn" id="btnUpdate" title="触发 GitHub 云端抓取最新 IPO 数据">更新</button>
   </div>
 </header>
 
@@ -87,8 +87,10 @@ function kpis(rows){
   $('#kpis').innerHTML=[
     ['样本数量',n,'家已上市 IPO'],['首日中位涨幅',PCT(med(f)),'发行价基准'],
     ['首日破发比例',FMT(br,1)+'%','首日收盘 < 发行价'],['至今中位涨幅',PCT(med(now)),'前复权口径'],
-  ].map((x,i)=>`<div class="kpi"><div class="k">${x[0]}</div><div class="v ${i===1&&med(f)>0?'up':i===1&&med(f)<0?'down':''}">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('')
+  ]  .map((x,i)=>`<div class="kpi"><div class="k">${x[0]}</div><div class="v ${i===1&&med(f)>0?'up':i===1&&med(f)<0?'down':''}">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('')
    + `<div class="kpi"><div class="k">累计募资规模</div><div class="v">${FMT(raise,0)}</div><div class="s">亿本币 · 估算值含标记</div></div>`;
+  // 确保五个指标在一行内并排为卡片
+  $('#kpis').classList.add('kpi-row');
 }
 function render(){
   const q=$('#q').value.trim().toLowerCase(), sec=$('#sector').value, yr=$('#year').value;
@@ -105,7 +107,7 @@ function render(){
       <td class="r">${r.subscription?FMT(r.subscription,1)+'×':'—'}</td>
       <td class="r">${FMT(r.mcapListYi,1)}</td><td class="r">${FMT(r.mcapNowYi,1)}</td>
       <td class="c">${sparkline(SER[key]&&SER[key].pre)}</td>
-      <td>${(r.sponsors||[]).slice(0,2).map(s=>`<span class="tag sp" title="${esc(s)}">${esc(s)}</span>`).join('')||'—'}${r.sponsors&&r.sponsors.length>2?`<span class="muted"> +${r.sponsors.length-2}</span>`:''}</td>
+      <td>${(r.sponsors||[]).map(s=>`<span class="tag sp" title="${esc(s)}">${esc(s)}</span>`).join('')||'—'}</td>
       <td class="code">${r.lockupCorner||'—'}${r.lockupEst?' <span class="muted">est</span>':''}</td>
       <td class="code">${r.lockupHolder||'—'}${r.lockupEst?' <span class="muted">est</span>':''}</td>
     </tr><tr class="detail-row" id="d-${r.code}" style="display:none"><td colspan="13"></td></tr>`;
@@ -175,8 +177,41 @@ async function init(){
     document.querySelectorAll('#mktTabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
     CUR=b.dataset.m;$('#sector').value='';render();};
   ['#q','#sector','#year'].forEach(s=>$(s).addEventListener('input',render));
+  bindUpdate();
   render();
 }
+
+/* ===== 云端更新: 触发 GitHub Actions workflow ===== */
+const WF_URL='https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/ipo-update.yml';
+function ghToken(){try{return sessionStorage.getItem('ipo_gh_token')||''}catch(e){return ''}}
+async function doUpdate(){
+  const btn=$('#btnUpdate'); if(!btn)return;
+  btn.disabled=true;btn.textContent='更新中…';
+  let tok=ghToken();
+  try{
+    if(!tok){
+      tok=(window.prompt('请输入 GitHub Personal Access Token（仅需一次，仅保存在当前浏览器会话，用于触发云端更新任务）：\n\n可在 https://github.com/settings/tokens 生成，需 Repo/Actions 权限。','')||'').trim();
+      if(!tok){btn.disabled=false;btn.textContent='更新';alert('未输入 Token，已取消更新。');return;}
+      try{sessionStorage.setItem('ipo_gh_token',tok)}catch(e){}
+    }
+    const H={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'};
+    const resp=await fetch(WF_URL+'/dispatches',{method:'POST',headers:H,body:JSON.stringify({ref:'main'})});
+    if(!resp.ok&&resp.status!==204)throw new Error('触发失败 HTTP '+resp.status+'（请检查 Token 权限）');
+    btn.textContent='已提交';
+    const t0=Date.now();
+    while(Date.now()-t0<8*60*1000){
+      await new Promise(r=>setTimeout(r,15000));
+      const runs=await (await fetch(WF_URL+'/runs?per_page=1',{headers:H})).json();
+      const run=runs.workflow_runs&&runs.workflow_runs[0];
+      if(run&&run.status==='completed'){
+        alert(run.conclusion==='success'?'IPO 数据更新完成，页面将刷新。':'更新任务结束('+run.conclusion+')，页面将刷新。');
+        break;
+      }
+    }
+    location.reload(true);
+  }catch(e){alert('更新失败：'+e.message);btn.disabled=false;btn.textContent='更新';}
+}
+function bindUpdate(){const b=$('#btnUpdate');if(b)b.onclick=doUpdate;}
 init();
 </script>
 </body>
