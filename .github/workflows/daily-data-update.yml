@@ -67,11 +67,11 @@ jobs:
         continue-on-error: true
         run: node longshort/tools/build_live.js
 
-      - name: macro · 宏观快照
+      - name: macro · 宏观快照（回测沿用每周基线）
         if: steps.guard.outputs.skip != 'true'
         id: macro
         continue-on-error: true
-        run: python macro/scripts/fetch_data.py --out macro/data.json
+        run: python macro/scripts/fetch_data.py --out macro/data.json --reuse-bt
 
       - name: crowding · 板块拥挤度
         if: steps.guard.outputs.skip != 'true'

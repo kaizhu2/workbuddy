@@ -979,6 +979,8 @@ def build_oil_fundamentals(ind, cni):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "data.json"))
+    ap.add_argument("--reuse-bt", action="store_true",
+                    help="每日更新时复用上一版回测(bt/pf), 回测仅在每周任务重算")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -1083,9 +1085,13 @@ def main():
     mk = {"fx": [], "cmd": [], "bt": {}, "pf": {}}
     try:
         import fetch_markets
-        mk = fetch_markets.build()
+        mk = fetch_markets.build(with_bt=not args.reuse_bt)
     except Exception as e:
         print("[warn] markets block failed: %s" % str(e)[:120], file=sys.stderr)
+    # 每日模式: 回测(bt/pf)沿用上一版快照, 不做重算 (回测统一由每周任务更新)
+    if args.reuse_bt:
+        mk["bt"] = prev.get("bt") or {}
+        mk["pf"] = prev.get("pf") or {}
     # 空结果回落上一版：汇率/商品是 #fx 页的全部内容，缺失会导致整页空白
     if not (mk.get("fx") or mk.get("cmd")):
         _pfx, _pcmd = prev.get("fx") or [], prev.get("cmd") or []

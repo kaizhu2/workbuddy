@@ -164,7 +164,8 @@ def carry_series(dates, rate_pts, us_pts, invert_note=""):
 
 
 # --------------------------------------------------------------------------
-def build():
+def build(with_bt=True):
+    """with_bt=False 时跳过回测(bt/pf)计算, 只刷新实时行情/走势; 回测改由每周任务重算。"""
     t0 = time.time()
     cache = load(CACHE, {})
     today = datetime.now().strftime("%Y-%m-%d")
@@ -287,7 +288,7 @@ def build():
             item["pos52"] = round((live - item["lo52"]) / (item["hi52"] - item["lo52"] or 1) * 100, 0)
         fx.append(item)
 
-        if len(h) > 400:
+        if with_bt and len(h) > 400:
             carry = None
             if rate and rates.get(rate) and us_rate:
                 carry = carry_series([d for d, _ in h], rates[rate], us_rate)
@@ -339,7 +340,7 @@ def build():
             item["pos52"] = round((live - item["lo52"]) / (item["hi52"] - item["lo52"] or 1) * 100, 0)
         cmd.append(item)
 
-        if len(h) > 400:
+        if with_bt and len(h) > 400:
             st, pnl = B.run(px, "combo", cost_bp=cost)
             if st:
                 per = {}
@@ -426,21 +427,22 @@ def build():
 
     RATE_OF = {r[2]: r[7] for r in FX}
     pf = {}
-    for key, panel, kind, cost, label in (
-        ("fx_carry", {k: v for k, v in fx_hist.items() if len(v) > 600}, "carry", 2.0, "外汇套息 · 多高息空低息"),
-        ("fx_trend", {k: v for k, v in fx_hist.items() if len(v) > 600}, "tsmom", 2.0, "外汇趋势 · 12M 动量"),
-        ("cmd_trend", {k: v for k, v in cmd_hist.items() if len(v) > 600}, "tsmom", 6.0, "商品趋势 · 12M 动量"),
-        ("all_trend", {k: v for k, v in list(fx_hist.items()) + list(cmd_hist.items()) if len(v) > 600},
-         "tsmom", 4.0, "多资产趋势 · %d 个市场" % (len(fx_hist) + len(cmd_hist))),
-    ):
-        r = portfolio(panel, kind, cost, label)
-        if r:
-            pf[key] = r
+    if with_bt:
+        for key, panel, kind, cost, label in (
+            ("fx_carry", {k: v for k, v in fx_hist.items() if len(v) > 600}, "carry", 2.0, "外汇套息 · 多高息空低息"),
+            ("fx_trend", {k: v for k, v in fx_hist.items() if len(v) > 600}, "tsmom", 2.0, "外汇趋势 · 12M 动量"),
+            ("cmd_trend", {k: v for k, v in cmd_hist.items() if len(v) > 600}, "tsmom", 6.0, "商品趋势 · 12M 动量"),
+            ("all_trend", {k: v for k, v in list(fx_hist.items()) + list(cmd_hist.items()) if len(v) > 600},
+             "tsmom", 4.0, "多资产趋势 · %d 个市场" % (len(fx_hist) + len(cmd_hist))),
+        ):
+            r = portfolio(panel, kind, cost, label)
+            if r:
+                pf[key] = r
 
-    # 策略轮动组合（walk-forward 选策略）
-    r = portfolio({k: v for k, v in fx_hist.items() if len(v) > 600}, "rotate", 2.0, "外汇策略轮动 · 月度换策略")
-    if r:
-        pf["fx_rotate"] = r
+        # 策略轮动组合（walk-forward 选策略）
+        r = portfolio({k: v for k, v in fx_hist.items() if len(v) > 600}, "rotate", 2.0, "外汇策略轮动 · 月度换策略")
+        if r:
+            pf["fx_rotate"] = r
 
     print("markets: %d fx, %d cmd, %d backtests, %d portfolios in %.0fs"
           % (len(fx), len(cmd), len(bt), len(pf), time.time() - t0), flush=True)

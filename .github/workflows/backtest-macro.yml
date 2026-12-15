@@ -1,0 +1,60 @@
+name: backtest-macro
+
+# 全球宏观看板 · 外汇/商品/多资产 系统性回测 (macro/data.json 的 bt/pf 字段)
+# 只在每周日由 weekly-backtests 编排器触发重算; 每日快照用 --reuse-bt 沿用本基线
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-macro
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.FULL_UPDATE_TOKEN || github.token }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        run: pip install --quiet requests pandas numpy akshare
+
+      - name: Recompute macro backtests (full build, no --reuse-bt)
+        working-directory: macro/scripts
+        run: python fetch_data.py --out ../data.json
+
+      - name: Verify bt/pf present
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open('macro/data.json', encoding='utf-8'))
+          bt, pf = d.get('bt') or {}, d.get('pf') or {}
+          print('macro backtests:', len(bt), 'portfolios:', len(pf))
+          assert bt and pf, 'macro backtests empty - abort'
+          PY
+
+      - name: Commit and push
+        run: |
+          set -uo pipefail
+          git config user.name "macro-bt-bot"
+          git config user.email "macro-bt-bot@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet origin main
+            git reset --quiet --soft origin/main
+            git add macro/data.json
+            if git diff --cached --quiet; then echo "无增量"; exit 0; fi
+            git commit --quiet -m "backtest(macro): weekly fx/cmd/cross-asset $(TZ=Asia/Shanghai date +'%F')"
+            if git push --quiet origin HEAD:main; then echo "推送成功"; exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"; exit 1
