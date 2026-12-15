@@ -1,0 +1,68 @@
+name: backtest-ahpremium
+
+# AH差价看板回测 (每周日北京时间凌晨由 weekly-backtests 编排器触发)。
+# 完整重算: 数据+策略回测(backtest_data.js) + 交易可行性回测(feasible_backtest)。
+# 每日的 ahpremium-update.yml 带 --skip-backtest 只更新行情, 不跑回测。
+on:
+  workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-ahpremium
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: 'pip'
+          cache-dependency-path: AHPremium/pipeline/requirements.txt
+
+      - name: Install deps
+        run: |
+          python -m pip install --quiet --upgrade pip
+          pip install --quiet akshare pandas numpy requests
+
+      - name: Rebuild data + strategy backtest
+        run: python AHPremium/pipeline/update_all.py
+
+      - name: Rebuild feasibility backtest
+        run: python AHPremium/pipeline/update_feasible.py
+
+      - name: Verify
+        run: |
+          python3 - <<'PY'
+          import json, os
+          for f in ['ah_data.js', 'backtest_data.js', 'feasible_backtest.js', 'feasible_backtest.json']:
+              p = 'AHPremium/data/' + f
+              assert os.path.getsize(p) > 1000, f"{f} 过小"
+          print("AH回测文件校验通过")
+          PY
+
+      - name: Commit and push
+        run: |
+          set -uo pipefail
+          git config user.name "ahpremium-bot"
+          git config user.email "ahpremium-bot@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet origin main
+            git reset --quiet --soft origin/main
+            git add AHPremium/data/ah_data.js AHPremium/data/backtest_data.js \
+                    AHPremium/data/feasible_backtest.js AHPremium/data/feasible_backtest.json \
+                    AHPremium/data/update_status.json AHPremium/data/update_status.js
+            if git diff --cached --quiet; then echo "无增量"; exit 0; fi
+            git commit --quiet -m "backtest(AHPremium): weekly $(TZ=Asia/Shanghai date +'%Y-%m-%d')"
+            if git push --quiet origin HEAD:main; then echo "推送成功"; exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"; exit 1

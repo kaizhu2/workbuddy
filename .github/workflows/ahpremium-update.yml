@@ -35,11 +35,10 @@ jobs:
           python -m pip install --quiet --upgrade pip
           pip install --quiet akshare pandas numpy requests
 
-      - name: Fetch & rebuild data
-        run: python AHPremium/pipeline/update_all.py
-
-      - name: Rebuild feasibility backtest
-        run: python AHPremium/pipeline/update_feasible.py
+      # 每日只刷新行情/汇率/premium 数据, 跳过回测(--skip-backtest)。
+      # 回测(backtest_data.js + feasible_backtest)由每周日任务 weekly-backtests 统一重算。
+      - name: Fetch & rebuild data (skip backtest)
+        run: python AHPremium/pipeline/update_all.py --skip-backtest
 
       # 数据完整性校验：防止某个接口当天挂掉把半截数据推上线
       - name: Verify

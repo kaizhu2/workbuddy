@@ -1,0 +1,61 @@
+name: backtest-etf
+
+# ETF 因子回测 (每周日北京时间凌晨由 weekly-backtests 编排器触发)。
+# 每日 etf-data-update.yml 的 final_score.py 带 --daily 跳过 IC/分层回测;
+# 本任务重跑完整因子检验 + 分层回测(不带 --daily), 更新 score_meta.json 的检验结果。
+on:
+  workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-etf
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install --quiet requests pandas numpy
+
+      # fetch → analyze → 完整评分(不带 --daily, 重跑 IC/分层回测)
+      - name: Full factor backtest chain
+        working-directory: ETF/build
+        run: |
+          export ETF_HOME="$PWD"
+          export ETF_OUT="$PWD/../data.js"
+          python3 fetch.py
+          python3 analyze.py
+          python3 final_score.py
+          python3 feeder.py
+          python3 mkdata.py
+
+      - name: Verify
+        run: python3 ETF/build/verify.py
+
+      - name: Commit and push
+        run: |
+          set -uo pipefail
+          git config user.name "etf-data-bot"
+          git config user.email "etf-data-bot@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet origin main
+            git reset --quiet --soft origin/main
+            git add ETF/data.js ETF/build/score_meta.json
+            if git diff --cached --quiet; then echo "无增量"; exit 0; fi
+            git commit --quiet -m "backtest(ETF): weekly factor $(TZ=Asia/Shanghai date +'%F')"
+            if git push --quiet origin HEAD:main; then echo "推送成功"; exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"; exit 1

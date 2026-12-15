@@ -398,17 +398,28 @@ def main():
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
         f.write(';')
     log(f'ah_data.js 写入 {len(data["stocks"])} 只')
-    bt, strategies, sd, run, metrics = build_backtest(data)
-    with open(os.path.join(OUT, 'backtest_data.js'), 'w', encoding='utf-8') as f:
-        f.write('window.BT_DATA=')
-        json.dump(bt, f, ensure_ascii=False, separators=(',', ':'))
-        f.write(';')
-    log('backtest_data.js 写入')
-    # 统计摘要 (供 app.js 的 BT_STATS 参考 - 写入 status 供人工核对)
-    stats = {}
-    for name, fn in strategies:
-        m = metrics(run(fn)['rets'])
-        stats[name] = {k: round(float(v), 2) for k, v in m.items()}
+    # --skip-backtest: 每日数据更新时跳过回测重算(回测由每周独立任务运行),
+    # 沿用上次 backtest_data.js / stats。每周回测任务不带此参数, 完整重算。
+    skip_bt = '--skip-backtest' in sys.argv
+    if skip_bt:
+        log('--skip-backtest: 跳过回测, 沿用上次 backtest_data.js / stats')
+        try:
+            prev_status = json.load(open(os.path.join(OUT, 'update_status.json')))
+            stats = prev_status.get('stats', {})
+        except Exception:
+            stats = {}
+    else:
+        bt, strategies, sd, run, metrics = build_backtest(data)
+        with open(os.path.join(OUT, 'backtest_data.js'), 'w', encoding='utf-8') as f:
+            f.write('window.BT_DATA=')
+            json.dump(bt, f, ensure_ascii=False, separators=(',', ':'))
+            f.write(';')
+        log('backtest_data.js 写入')
+        # 统计摘要 (供 app.js 的 BT_STATS 参考 - 写入 status 供人工核对)
+        stats = {}
+        for name, fn in strategies:
+            m = metrics(run(fn)['rets'])
+            stats[name] = {k: round(float(v), 2) for k, v in m.items()}
     gics_count = {}
     for s in data['stocks']:
         gics_count[s['gics']] = gics_count.get(s['gics'], 0) + 1

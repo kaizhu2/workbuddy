@@ -1,0 +1,69 @@
+name: weekly-backtests
+
+# 全项目回测统一编排器：每周日北京时间凌晨触发所有回测任务。
+#
+# 背景：数据更新是每日的（行情/公告/解禁日历等），但历史回测（Sharpe/IC、
+# 交易可行性、策略净值曲线、5年解禁事件研究）无需每天重算。各项目的数据更新
+# workflow 已改为「每日跳过回测、沿用上次结果」，回测统一集中到本编排器每周跑。
+#
+# 采用编排调度（GitHub API workflow_dispatch）触发各项目独立回测 workflow，
+# 由它们各自完成重算→提交推送（带并发组与 rebase 重试），避免并发改写冲突。
+#
+# 覆盖：lockup 解禁策略回测 / AHPremium 交易可行性回测 / hkconnect 策略回测 /
+#   technical 评分多空回测 / ETF 因子·分层回测。
+# 不含 CCASS：其 backtest10y.json 是一次性静态研究资源，仓库内无生成脚本，
+#   每日更新只读不重算（无回测可调度）。
+on:
+  schedule:
+    - cron: "15 20 * * 6"   # 北京周日 04:15(UTC 周六 20:15), 在每日主更新后错峰
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-backtests
+  cancel-in-progress: false
+
+jobs:
+  orchestrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 触发全部回测 workflow
+        env:
+          GH_TOKEN: ${{ secrets.FULL_UPDATE_TOKEN || github.token }}
+          GH_REPO: kaizhu2/workbuddy
+        run: |
+          set -u
+          log() { echo "$*"; }
+          dispatch() {
+            local wf="$1"
+            local code
+            code=$(curl -sS -o /tmp/disp.out -w "%{http_code}" \
+              -X POST \
+              -H "Authorization: token $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              "https://api.github.com/repos/$GH_REPO/actions/workflows/$wf/dispatches" \
+              -d '{"ref":"main"}') || { log "::error::$wf 触发请求异常"; return 1; }
+            if [ "$code" = "204" ]; then log "✓ $wf"; return 0; fi
+            log "::error::$wf 触发失败 HTTP $code: $(head -c 200 /tmp/disp.out)"
+            return 1
+          }
+
+          FAILED=""
+          for wf in \
+            update-lockup-strategy.yml \
+            backtest-ahpremium.yml \
+            backtest-hkconnect.yml \
+            backtest-technical.yml \
+            backtest-etf.yml; do
+            dispatch "$wf" || FAILED="$FAILED $wf"
+          done
+
+          if [ -n "$FAILED" ]; then
+            log "::error::以下回测触发失败:$FAILED"
+            exit 1
+          fi
+          log "全部回测 workflow 已成功触发（每周日）"

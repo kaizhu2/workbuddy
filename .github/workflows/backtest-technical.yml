@@ -1,0 +1,60 @@
+name: backtest-technical
+
+# technical 评分策略回测 (每周日北京时间凌晨由 weekly-backtests 编排器触发)。
+# 每日 daily-scores-update.yml 带 SKIP_BACKTEST=1 只更新行情、沿用回测字段;
+# 本任务不带该开关, build_scores.js 完整重算 Sharpe/IC 多空回测。
+on:
+  workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-technical
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install deps
+        run: pip install --quiet requests openpyxl
+
+      - name: Ensure stock pool
+        continue-on-error: true
+        run: |
+          if [ ! -f technical/tools/pool_hkconnect.json ]; then
+            python3 technical/tools/pool_hkex.py
+          fi
+
+      # 不设 SKIP_BACKTEST → 完整回测
+      - name: Build scores.json with full backtest
+        env:
+          HK_MODE: "1"
+        run: node technical/tools/build_scores.js
+
+      - name: Inject v2 model scores
+        run: python3 technical/tools/inject_scores_v2.py
+
+      - name: Commit and push
+        run: |
+          git config user.name "weekly-scores-bot"
+          git config user.email "weekly-scores-bot@users.noreply.github.com"
+          git add technical/scores.json technical/tools/pool.json || true
+          if git diff --cached --quiet; then echo "无增量，跳过提交"; exit 0; fi
+          git commit -m "backtest(technical): weekly full $(TZ=Asia/Shanghai date +'%F')"
+          git fetch origin main
+          git rebase origin/main || { git rebase --abort; exit 1; }
+          git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }

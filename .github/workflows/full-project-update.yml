@@ -10,8 +10,8 @@ name: full-project-update
 #   lockup 个股数据(A·HK·US+债券+公司行动) /
 #   technical 评分台账 / hkconnect / peband / 13F / 基金季报 / 公告 / CCASS /
 #   events / 融通分析 / 最后刷新首页更新时间汇总。
-# 解禁策略回测(strategy-data.json)不在此每日编排内：它由 update-lockup-strategy.yml
-# 自带的每周定时(周日 UTC 23:07 / 北京周一 07:07)单独运行, 避免每日重跑5年回测。
+# 所有回测都不在此每日编排内：由 weekly-backtests.yml 编排器统一在每周日
+# 北京时间凌晨触发(lockup/AHPremium/hkconnect/technical/ETF), 避免每日重跑回测。
 on:
   schedule:
     - cron: "24 19 * * *"   # 北京 03:24，错开整点避免 GitHub 调度高峰丢弃

@@ -1,8 +1,8 @@
 name: update-lockup-strategy
 
+# 仅由 weekly-backtests 编排器在每周日北京时间凌晨统一触发(workflow_dispatch)。
+# 原自带的周日 schedule 已移除, 避免与编排器重复触发。
 on:
-  schedule:
-    - cron: "7 23 * * 0"   # 每周日 UTC 23:07 (周一07:07 北京) 重跑5年回测
   workflow_dispatch: {}
 
 permissions:
