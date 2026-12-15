@@ -222,6 +222,46 @@ def fred_series(sid: str, freq: str):
     return []
 
 
+def fred_window(sid, days, keep=None):
+    """FRED 日频序列，自定义回溯天数（不套用 FREQ_KEEP 的短窗口）。
+    用于相关性 / 商品长周期对齐，CI 无第三方依赖也能抓取。"""
+    start = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    for attempt in range(3):
+        txt = None
+        try:
+            r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=25)
+            if r.status_code == 200:
+                txt = r.text
+        except Exception:
+            txt = None
+        if not txt:
+            try:
+                txt = _fred_curl(sid, start)
+            except Exception:
+                txt = None
+        if not txt:
+            if attempt == 2:
+                return []
+            time.sleep(1.5)
+            continue
+        rows = list(csv.DictReader(io.StringIO(txt)))
+        out = []
+        for row in rows:
+            raw = (row.get(sid) or "").strip()
+            if raw in ("", "."):
+                continue
+            try:
+                out.append([row["observation_date"], float(raw)])
+            except ValueError:
+                continue
+        if out:
+            return out[-keep:] if keep else out
+        if attempt == 2:
+            return []
+        time.sleep(1.5)
+    return []
+
+
 def chg_info(pts):
     """last / prev / 1-period change"""
     if not pts:
@@ -574,9 +614,11 @@ def build_derived(ind):
 
 
 # ---------------------------------------------------------------------------
-# 大类资产相关性：对齐日频 → 周度收益率 → Pearson 相关矩阵（金/油/债/股/美元/人民币）
+# 大类资产相关性：对齐日频 → 周度收益率 → Pearson 相关矩阵
+# 8 资产按类别分组：商品(黄金/原油) · 债券(美债/中债) · 股票(美股/A股) · 汇率(美元/人民币)
 # 数据全部来自本脚本已抓取的免费源；债券用 10Y 收益率取负号转为"价格方向"，
 # 使矩阵方向符合直觉（债券价格与股票同涨同跌时为正）。
+# 黄金 / A 股依赖 akshare，落盘到独立缓存 .cache/corr_src.json，CI（无 akshare）也能重算。
 def _pearson(a, b):
     n = len(a)
     if n < 8:
@@ -589,32 +631,101 @@ def _pearson(a, b):
 
 
 _CORR_ASSETS = [
+    # key, 中文名, 英文名, 颜色, (序列ID, 来源)  —— 按资产类别分组，同类相邻
     ("gold", "黄金", "Gold", "#a9812f", ("GC", "ak")),
     ("oil", "原油", "WTI Oil", "#2b5f8a", ("CL", "ak")),
     ("bond", "美债", "US 10Y", "#1f8a5f", ("DGS10", "fred")),
+    ("cnbond", "中债", "CN 10Y", "#2e8b78", ("CN_CGB10", "cn")),
     ("spx", "美股", "S&P 500", "#c8322b", ("SP500", "fred")),
+    ("ashare", "A股", "CSI 300", "#d98324", ("SH000300", "idx")),
     ("dxy", "美元", "USD Index", "#6b5b95", ("DTWEXBGS", "fred")),
     ("cny", "人民币", "CNY", "#b5651d", ("DEXCHUS", "fred")),
 ]
 
+# 收益率序列（取负号转为"债券价格方向"）；中债 10Y 与美债 10Y 同处理
+_CORR_YIELD = {"DGS10", "CN_CGB10"}
+_CORR_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "corr_src.json")
+
+
+def _corr_cache_load():
+    try:
+        with open(_CORR_CACHE, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return {}
+
+
+def _corr_cache_put(cache):
+    try:
+        with open(_CORR_CACHE, "w", encoding="utf-8") as fh:
+            json.dump(cache, fh)
+    except Exception:
+        pass
+
 
 def build_corr():
-    try:
-        cache_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "cmd.json")
-        with open(cache_path, encoding="utf-8") as fh:
-            ccache = json.load(fh)
-    except Exception:
-        ccache = {}
+    """构建 8 资产相关矩阵。黄金/A股命中 .cache/corr_src.json 时无需 akshare；
+    仅当缓存缺失/过期时才尝试联网，失败则退回复用缓存里的旧序列。"""
+    ccache = _corr_cache_load()
+    today = datetime.now().strftime("%Y-%m-%d")
 
     raw = {}
     for key, _name, _en, _col, (sid, src) in _CORR_ASSETS:
         pts = []
-        if src == "ak":
-            hit = ccache.get("%s|ak" % sid) or {}
+        if src in ("ak", "idx"):
+            hit = ccache.get(sid) or {}
             pts = [[d, float(v)] for d, v in (hit.get("pts") or []) if _isnum(v)]
+            if hit.get("date") != today or len(pts) < 300:
+                fresh = []
+                try:
+                    import akshare as ak
+                    if src == "ak":
+                        df = ak.futures_foreign_hist(symbol=sid)
+                    else:
+                        df = ak.stock_zh_index_daily(symbol="sh000300")
+                    fresh = [[str(r["date"])[:10], float(r["close"])]
+                             for _, r in df.iterrows() if _isnum(r.get("close"))]
+                    fresh.sort()
+                except Exception:
+                    fresh = []
+                if len(fresh) >= len(pts):
+                    pts = fresh
+                    ccache[sid] = {"date": today, "pts": fresh}
+                    _corr_cache_put(ccache)
+                elif not pts:
+                    # 仍无数据：退回复用 cmd.json 中 akshare 商品缓存（如有）
+                    try:
+                        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "cmd.json"),
+                                  encoding="utf-8") as fh:
+                            mcache = json.load(fh)
+                        hit2 = mcache.get("%s|ak" % sid) or {}
+                        pts = [[d, float(v)] for d, v in (hit2.get("pts") or []) if _isnum(v)]
+                    except Exception:
+                        pass
+        elif src == "cn":
+            # 中债 10Y：fetch_cn 已落盘到 cn.json（本土数据源，CI 可用）
+            hit = ccache.get(sid) or {}
+            pts = [[d, float(v)] for d, v in (hit.get("pts") or []) if _isnum(v)]
+            if hit.get("date") != today or len(pts) < 300:
+                cnpts = []
+                try:
+                    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "cn.json"),
+                              encoding="utf-8") as fh:
+                        cnobj = json.load(fh)
+                    cnpts = [[d, float(v)] for d, v in
+                             (((cnobj.get("ind") or {}).get(sid) or {}).get("pts") or []) if _isnum(v)]
+                except Exception:
+                    pass
+                if len(cnpts) >= len(pts):
+                    pts = cnpts
+                    ccache[sid] = {"date": today, "pts": cnpts}
+                    _corr_cache_put(ccache)
         else:
             pts = fred_series(sid, "D")
-        if sid == "DGS10":  # 收益率 → 价格方向（取负）
+            if pts:
+                ccache[sid] = {"date": today, "pts": pts}
+                _corr_cache_put(ccache)
+        if sid in _CORR_YIELD:  # 收益率 → 价格方向（取负）
             pts = [[d, -v] for d, v in pts if _isnum(v)]
         raw[key] = pts
 
@@ -659,7 +770,12 @@ def build_corr():
     half = len(rdates) // 2
     recent = {}
     shifts = {}
-    for pair in [("gold", "spx"), ("gold", "dxy"), ("gold", "oil"), ("bond", "spx"), ("oil", "dxy"), ("cny", "spx")]:
+    _PAIRS = [
+        ("gold", "spx"), ("gold", "dxy"), ("gold", "oil"),
+        ("bond", "spx"), ("oil", "dxy"), ("cny", "spx"),
+        ("cnbond", "ashare"), ("ashare", "spx"), ("cnbond", "bond"), ("cny", "ashare"),
+    ]
+    for pair in _PAIRS:
         i, j = keys.index(pair[0]), keys.index(pair[1])
         r_all = window_corr(i, j, rets)
         r_recent = _pearson(rets[keys[i]][half:], rets[keys[j]][half:])
@@ -681,6 +797,61 @@ def build_corr():
         "start": rdates[0],
         "end": rdates[-1],
         "updated": datetime.now().strftime("%Y-%m-%d"),
+    }
+
+
+def build_oil5y():
+    """近 5 年 WTI / Brent / 金油比：按交易日对齐后转周频，三条曲线共用同一时间轴。
+    WTI、黄金复用相关性缓存里的 akshare 日线；Brent 用 FRED 日线（CI 可用）。
+    任一条序列缺失则返回 ok=False，由 main 回落到上一版快照。"""
+    cache = _corr_cache_load()
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    def _series_from_cache(sid):
+        hit = cache.get(sid) or {}
+        return {d: float(v) for d, v in (hit.get("pts") or []) if _isnum(v)}
+
+    wti = _series_from_cache("CL")
+    gold = _series_from_cache("GC")
+    # Brent：优先用已缓存的 FRED 日线，缺失时联网取近 5 年
+    brent = {}
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "cmd.json"),
+                  encoding="utf-8") as fh:
+            mcache = json.load(fh)
+        hit = mcache.get("DCOILBRENTEU|fred") or {}
+        brent = {d: float(v) for d, v in (hit.get("pts") or []) if _isnum(v)}
+    except Exception:
+        pass
+    if len(brent) < 600:
+        for d, v in fred_window("DCOILBRENTEU", 365 * 6):
+            brent[d] = float(v)
+
+    cutoff = (datetime.now() - timedelta(days=365 * 5 + 10)).strftime("%Y-%m-%d")
+    common = (set(wti) & set(brent) & set(gold))
+    dates = sorted(d for d in common if d >= cutoff)
+    if len(dates) < 120:
+        return {"ok": False, "reason": "5年对齐交易日不足(%d)" % len(dates)}
+
+    # 每 5 个交易日取一个点（约周频），保证末尾也纳入
+    idx = list(range(0, len(dates), 5))
+    if idx[-1] != len(dates) - 1:
+        idx.append(len(dates) - 1)
+    wd = [dates[i] for i in idx]
+    wti_s = [[d, round(wti[d], 2)] for d in wd]
+    brent_s = [[d, round(brent[d], 2)] for d in wd]
+    gold_s = [[d, round(gold[d], 2)] for d in wd]
+    ratio_s = [[d, round(gold[d] / wti[d], 2)] for d in wd if wti[d] > 0]
+    return {
+        "ok": True,
+        "n": len(wd),
+        "start": wd[0],
+        "end": wd[-1],
+        "wti": wti_s,
+        "brent": brent_s,
+        "gold": gold_s,
+        "goldoil": ratio_s,
+        "updated": today,
     }
 
 
@@ -717,7 +888,7 @@ def main():
         hist.setdefault(_k, _v)
     derived = build_derived(ind)
 
-    # ---- 大类资产相关性（金/油/债/股/美元/人民币，对齐周收益率） ----
+    # ---- 大类资产相关性（8 资产：金/油/美债/中债/美股/A股/美元/人民币，对齐周收益率） ----
     corr = {"ok": False}
     try:
         corr = build_corr()
@@ -727,6 +898,17 @@ def main():
     if not corr.get("ok") and (prev.get("corr") or {}).get("ok"):
         corr = prev["corr"]
         print("[warn] corr empty -> fallback to previous snapshot", file=sys.stderr)
+
+    # ---- 原油近 5 年对齐序列（WTI / Brent / 金油比） ----
+    oil5y = {"ok": False}
+    try:
+        oil5y = build_oil5y()
+        print("[ok] oil5y: %d weeks, %s ~ %s" % (oil5y.get("n", 0), oil5y.get("start", ""), oil5y.get("end", "")), file=sys.stderr)
+    except Exception as e:
+        print("[warn] oil5y block failed: %s" % str(e)[:150], file=sys.stderr)
+    if not oil5y.get("ok") and (prev.get("oil5y") or {}).get("ok"):
+        oil5y = prev["oil5y"]
+        print("[warn] oil5y empty -> fallback to previous snapshot", file=sys.stderr)
 
     # ---- China macro (AKShare) ----
     cn = {"ind": {}, "derived": {}}
@@ -839,6 +1021,7 @@ def main():
         "bt": mk["bt"],
         "pf": mk["pf"],
         "corr": corr,
+        "oil5y": oil5y,
         "counts": {"series": len(ind) + len(cn.get("ind") or {}),
                    "quotes": len(quotes) + len(mk["fx"]) + len(mk["cmd"]),
                    "cal": len(calendar.get("events") or []),
@@ -855,7 +1038,8 @@ def main():
             "Frankfurter / ECB — 交叉汇率（合成美元指数）",
             "国家统计局 / 中国人民银行 / 中债 — 中国宏观（AKShare）",
             "ECB 参考汇率 / 外盘期货日线（AKShare）— 汇率与大宗走势与回测",
-            "大类资产相关性 — FRED 日频(美债/标普/美元/人民币) + AKShare 日频(金/油)，对齐周收益率自算 Pearson",
+            "大类资产相关性 — FRED 日频(美债/标普/美元/人民币) + AKShare 日频(金/油/A股) + 中债 10Y，8 资产对齐周收益率自算 Pearson",
+            "原油近 5 年对齐序列 — AKShare 日频(WTI/黄金) + FRED 日频(Brent)，按交易日对齐转周频",
             "FRED ACM (THREEFY) / TreasuryDirect TA_WS — 期限溢价与国债拍卖",
             "财政部 TIC — 外资持仓美债（月度）",
             "Shiller (shillerdata.com ie_data) — 标普 CAPE 与盈利收益率（月度）",
