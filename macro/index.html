@@ -603,6 +603,31 @@
     </div>
   </div>
 
+  <div class="sec-hd">
+    <h2>供需平衡 · 近5年基本面图表</h2>
+    <span class="hint">美国产量（非OPEC/页岩代表）+ 产量同比增量；EIA 商业库存 + SPR 水位；中美景气与汽油终端价。OPEC+ 剩余产能无免费源，如实标注为观察口径</span>
+  </div>
+  <div class="grid g2">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">供给端 · 美国原油产量与增量</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="oilSupplyMeta"></span></div>
+      <div id="oilSupplyChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>美国产量 千桶/日（左）</span><span><i style="background:#a9812f"></i>同比增量 %（右）</span></div>
+      <div class="note" style="margin-top:8px" id="oilSupplyNote"></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">库存平衡表 · 商业库存与 SPR</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="oilBalanceMeta"></span></div>
+      <div id="oilBalanceChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>商业库存 百万桶</span><span><i style="background:#6b5b95"></i>SPR 战略储备 百万桶</span></div>
+      <div class="note" style="margin-top:8px" id="oilBalanceNote"></div>
+    </div>
+  </div>
+  <div class="panel pad" style="margin-top:12px">
+    <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">需求端 · 中美景气与汽油终端价</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="oilDemandMeta"></span></div>
+    <div id="oilDemandChart" style="margin-top:10px"></div>
+    <div class="legend"><span><i style="background:#1f8a5f"></i>美国 WEI（左）</span><span><i style="background:#c8322b"></i>汽油零售价 美元/加仑（右）</span></div>
+    <div class="note" style="margin-top:8px" id="oilDemandNote"></div>
+  </div>
+
   <div class="sec-hd"><h2>价格结构与需求代理</h2><span class="hint">近端动量 + 需求景气，判断油价对通胀与久期的方向</span></div>
   <div class="grid g4" id="oilCards"></div>
 
@@ -629,10 +654,11 @@
     <h3>方法与数据缺口（如实说明）</h3>
     <ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">
       <li><b>价格</b>：WTI / Brent / 金油比为近 5 年按交易日对齐的周频序列（WTI / 黄金取 AKShare 外盘主力连续日线，Brent 取 FRED 现货日线）；实时报价来自腾讯行情。</li>
-      <li><b>库存</b>：EIA 商业原油库存周变化（万桶）为官方周度数据；4 周均值平滑单周噪声，累库/去库方向比绝对值更重要。</li>
+      <li><b>库存</b>：EIA 商业原油库存周变化（万桶）为官方周度数据；4 周均值平滑单周噪声，累库/去库方向比绝对值更重要。抓取失败时自动回落到固定缓存重算，保证图不空白。</li>
+      <li><b>近5年基本面三图</b>：供给端用 EIA 周度美国原油产量（非 OPEC / 页岩代表）+ 同比增量；库存平衡表用 EIA 商业库存（WCESTUS1）与 SPR（WCSSTUS1）水位；需求端用美国 WEI、汽油零售价（FRED）与中国制造业 PMI（国家统计局）。均为近 5 年周/月度真实序列，CI 无第三方依赖也可重建。</li>
       <li><b>需求代理</b>：中国制造业 PMI 与美国 WEI 作为全球原油需求的高频代理；美国汽油零售价（GASREGW）作终端需求交叉验证。</li>
       <li><b>框架读数</b>：商品属性（OPEC+ 剩余产能 / 美页岩钻机 / 巴西·圭亚那·加拿大增量 / 能源替代）与三大价差均给出可验证的观察口径；其中 <b>跨区价差 Brent−WTI</b> 有实时读数，<b>月差（Back/Contango）、裂解价差 3-2-1、Brent−Dubai</b> 需付费或注册数据源，免费源不可得，故以方向逻辑与代理呈现，不编造数值。</li>
-      <li><b>数据缺口</b>：OPEC+ 减产执行率、CFTC 原油非商业净多头、EIA/IEA/OPEC 月报平衡表、OECD 商业库存与美国 SPR、全球浮仓与炼厂开工率——免费源不可得或未接入，未用编造数据填充；给出观察口径而非伪精确数字。</li>
+      <li><b>数据缺口</b>：OPEC+ 减产执行率与剩余产能、CFTC 原油非商业净多头、EIA/IEA/OPEC 月报平衡表预测、OECD 商业库存、全球浮仓与炼厂开工率——免费源不可得或未接入，未用编造数据填充；本页已用 <b>EIA 官方 SPR（WCSSTUS1）</b> 补齐战略储备水位，其余给观察口径而非伪精确数字。</li>
       <li><b>历史统计</b>：动量与相关性为样本统计，不构成未来收益承诺。</li>
     </ul>
   </div>
@@ -826,7 +852,7 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261215b"></script>
+<script src="./app.js?v=20261215c"></script>
 <script src="../header.js"></script>
 <script>
 DeskHeader.init({ asof: "" });

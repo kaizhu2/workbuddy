@@ -1763,6 +1763,80 @@
     });
     document.getElementById('oilInvMeta').textContent = '最新 ' + (isNum(invLast) ? nf(invLast, 0) + ' 万桶' : '—') + ' · ' + esc(inv.date || '');
 
+    /* ---- 供需平衡 · 近5年基本面三图 ---- */
+    const of = (S.data && S.data.oilFund) || {};
+    if (of.ok && of.supply && of.balance && of.demand) {
+      // 供给：美国原油产量（左，千桶/日）+ 同比增量（右，%）
+      const prod = of.supply.prod || [];
+      const yoy = prod.map((p, i) => [p[0], i >= 52 && prod[i - 52][1] > 0
+        ? Math.round((p[1] / prod[i - 52][1] - 1) * 1000) / 10 : null]).filter((p) => p[1] !== null);
+      chart(document.getElementById('oilSupplyChart'), {
+        series: [
+          { pts: prod, color: '#2b5f8a' },
+          { pts: yoy, color: '#a9812f', axis: 'r', dash: true }
+        ], h: 190, yDec: 0, yDec2: 1
+      });
+      const pLast = prod.length ? prod[prod.length - 1] : null;
+      const yLast = yoy.length ? yoy[yoy.length - 1][1] : null;
+      const p0 = prod.length ? prod[0][1] : null;
+      const pChg = (isNum(pLast && pLast[1]) && isNum(p0) && p0 > 0) ? (pLast[1] / p0 - 1) * 100 : null;
+      document.getElementById('oilSupplyMeta').textContent = (of.start || '') + ' ~ ' + (of.end || '');
+      document.getElementById('oilSupplyNote').innerHTML =
+        '<b>美国产量</b>：最新 <b>' + (pLast ? nf(pLast[1], 0) : '—') + ' 千桶/日</b>（' + esc(pLast ? pLast[0] : '') +
+        '），近5年 ' + (isNum(pChg) ? (pChg > 0 ? '+' : '') + pChg.toFixed(1) + '%' : '—') +
+        '，同比 ' + (isNum(yLast) ? (yLast > 0 ? '+' : '') + yLast.toFixed(1) + '%' : '—') +
+        '——美国页岩是非 OPEC 增量的核心边际供给。' +
+        '<br><b>观察口径</b>：OPEC+ 减产执行率与剩余产能无免费实时源，未用编造值；产量同比 + 库存方向共同反推供需缺口。';
+
+      // 库存平衡表：商业库存 + SPR（千桶 → 百万桶），同轴
+      const toM = (arr) => (arr || []).map((p) => [p[0], Math.round(p[1] / 100) / 10]);
+
+      const comm = toM(of.balance.commercial), spr = toM(of.balance.spr);
+      chart(document.getElementById('oilBalanceChart'), {
+        series: [
+          { pts: comm, color: '#2b5f8a' },
+          { pts: spr, color: '#6b5b95' }
+        ], h: 190, yDec: 0
+      });
+      const cLast = comm.length ? comm[comm.length - 1] : null;
+      const sLast = spr.length ? spr[spr.length - 1] : null;
+      const s0 = spr.length ? spr[0][1] : null;
+      const sChg = (isNum(sLast && sLast[1]) && isNum(s0)) ? sLast[1] - s0 : null;
+      document.getElementById('oilBalanceMeta').textContent = (of.start || '') + ' ~ ' + (of.end || '');
+      document.getElementById('oilBalanceNote').innerHTML =
+        '<b>商业库存</b>：' + (cLast ? nf(cLast[1], 0) : '—') + ' 百万桶（' + esc(cLast ? cLast[0] : '') + '）' +
+        ' · <b>SPR</b>：' + (sLast ? nf(sLast[1], 0) : '—') + ' 百万桶，近5年' +
+        (isNum(sChg) ? (sChg < 0 ? '释放 ' + nf(Math.abs(sChg), 0) + ' 百万桶' : '回补 ' + nf(sChg, 0) + ' 百万桶') : '—') +
+        '——SPR 缓冲垫变化影响美国应对供给冲击的能力。';
+
+      // 需求端：美国 WEI（左）+ 汽油零售价（右）+ 中国 PMI 作文字注
+      const wei = of.demand.wei || [], gasp = of.demand.gas || [], cnpmi = of.demand.cnpmi || [];
+      chart(document.getElementById('oilDemandChart'), {
+        series: [
+          { pts: wei, color: '#1f8a5f' },
+          { pts: gasp, color: '#c8322b', axis: 'r', dash: true }
+        ], h: 190, yDec: 1, yDec2: 2, hline: 0, hlabel: 'WEI趋势'
+      });
+      const wLast = wei.length ? wei[wei.length - 1] : null;
+      const gLast = gasp.length ? gasp[gasp.length - 1] : null;
+      const mLast = cnpmi.length ? cnpmi[cnpmi.length - 1] : null;
+      document.getElementById('oilDemandMeta').textContent = (of.start || '') + ' ~ ' + (of.end || '');
+      document.getElementById('oilDemandNote').innerHTML =
+        '<b>美国 WEI</b> ' + (wLast ? nf(wLast[1], 2) : '—') + '（' + (isNum(wLast && wLast[1]) && wLast[1] > 0 ? '高于趋势' : '低于趋势') +
+        '）· <b>汽油零售</b> ' + (gLast ? nf(gLast[1], 3) : '—') + ' 美元/加仑（' + esc(gLast ? gLast[0] : '') +
+        '）· <b>中国制造业 PMI</b> ' + (mLast ? nf(mLast[1], 1) : '—') + '（' + esc(mLast ? mLast[0] : '') +
+        '）——' + ((mLast && mLast[1] >= 50) || (isNum(wLast && wLast[1]) && wLast[1] > 0) ? '中美景气对需求形成支撑。' : '中美景气偏弱，需求缺乏弹性。');
+    } else {
+      ['oilSupplyChart', 'oilBalanceChart', 'oilDemandChart'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '<div class="mut" style="padding:20px;font-size:12px">近5年基本面数据未就绪</div>';
+      });
+      ['oilSupplyMeta', 'oilBalanceMeta', 'oilDemandMeta'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = '';
+      });
+    }
+
     const oilCards = [
       ['WTI 20日', pctS(wti20, 1), wti20, '近端动量，正=上涨'],
       ['WTI 60日', pctS(wti.r60, 1), wti.r60, '中期趋势'],

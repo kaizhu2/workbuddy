@@ -310,14 +310,14 @@ def value_on(pts, date):
 # ---------------------------------------------------------------------------
 # fetchers
 # ---------------------------------------------------------------------------
-def eia_crude_stocks():
-    """EIA 周度商业原油库存（不含 SPR）→ 周变化序列，单位万桶。
-    来源: https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=WCESTUS1&f=W
-    用于回填「美国EIA商业原油库存周变化(万桶)」事件的实际值。"""
-    url = "https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=WCESTUS1&f=W"
+def eia_level_series(sid, timeout=25):
+    """EIA 周度历史水平序列（通用解析器）→ [[date, value], ...] 全量。
+    来源: https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=<sid>&f=W
+    WCESTUS1 商业原油库存 / WCSSTUS1 SPR / WCRFPUS2 美国原油产量 等。"""
+    url = "https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=%s&f=W" % sid
     try:
         from bs4 import BeautifulSoup
-        r = requests.get(url, timeout=25)
+        r = requests.get(url, timeout=timeout)
         if r.status_code != 200:
             return []
         soup = BeautifulSoup(r.text, "html.parser")
@@ -342,10 +342,31 @@ def eia_crude_stocks():
             except Exception:
                 continue
     rows.sort()
+    return rows
+
+
+def _oil_eia_cache():
+    """读取/更新原油基本面 EIA 固定缓存（committed，CI 无网时兜底）。"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "oil_eia.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return path, json.load(fh)
+    except Exception:
+        return path, {}
+
+
+def eia_crude_stocks(weeks=260):
+    """EIA 周度商业原油库存（不含 SPR）→ 周变化序列，单位万桶。
+    联网抓 WCESTUS1 水平值转一阶差分；失败则回落到 committed 缓存的水平值重算，
+    保证 CI 偶发 eia.gov 不可达时该序列不消失（库存图不再空白）。"""
+    levels = eia_level_series("WCESTUS1")
+    if len(levels) < 20:
+        _p, cache = _oil_eia_cache()
+        levels = [[d, float(v)] for d, v in ((cache.get("commercial") or {}).get("pts") or []) if _isnum(v)]
     out = []
-    for i in range(1, len(rows)):
-        out.append([rows[i][0], round((rows[i][1] - rows[i - 1][1]) / 10, 1)])
-    return out[-60:]
+    for i in range(1, len(levels)):
+        out.append([levels[i][0], round((levels[i][1] - levels[i - 1][1]) / 10, 1)])
+    return out[-weeks:]
 
 
 def build_macro():
@@ -862,6 +883,98 @@ def _isnum(v):
         return False
 
 
+def build_oil_fundamentals(ind, cni):
+    """原油基本面三图（供给 / 库存平衡表 / 需求端）的近 5 年序列数据。
+    设计原则：数据全部来自 committed 缓存 + FRED（CI 无法用 akshare 也能重建）：
+      - 供给：美国原油产量 WCRFPUS2（非 OPEC / 页岩增量的可观测代表）—— EIA 缓存；
+        OPEC+ 政策 / 剩余产能无稳定免费源，前端如实标注为观察口径。
+      - 库存平衡表：EIA 商业原油库存水平 WCESTUS1 + SPR WCSSTUS1 —— EIA 缓存；
+        周变化用水平值一阶差分重算。
+      - 需求端：美国 WEI + 美国汽油零售价 GASREGW（FRED）+ 中国制造业 PMI（cn 缓存）。
+    任一核心序列不足则返回 ok=False，由 main 回落到上一版快照。"""
+    today = datetime.now().strftime("%Y-%m-%d")
+    cutoff = (datetime.now() - timedelta(days=365 * 5 + 10)).strftime("%Y-%m-%d")
+    _p, eia = _oil_eia_cache()
+
+    def levels(key):
+        pts = ((eia.get(key) or {}).get("pts") or [])
+        return [[d, float(v)] for d, v in pts if _isnum(v) and d >= cutoff]
+
+    # ---- 供给：美国原油产量（千桶/日）----
+    prod = levels("usProd")
+    # 联网刷新（成功则更新为最新，失败沿用 committed 缓存）
+    try:
+        fresh = [r for r in eia_level_series("WCRFPUS2", timeout=20) if r[0] >= cutoff]
+        if len(fresh) > len(prod):
+            prod = fresh
+    except Exception:
+        pass
+
+    # ---- 库存平衡表：商业库存 + SPR（百万桶）----
+    commercial = levels("commercial")
+    spr = levels("spr")
+    try:
+        fresh_c = [r for r in eia_level_series("WCESTUS1", timeout=20) if r[0] >= cutoff]
+        if len(fresh_c) > len(commercial):
+            commercial = fresh_c
+    except Exception:
+        pass
+    try:
+        fresh_s = [r for r in eia_level_series("WCSSTUS1", timeout=20) if r[0] >= cutoff]
+        if len(fresh_s) > len(spr):
+            spr = fresh_s
+    except Exception:
+        pass
+    # 商业库存周变化（万桶）= 水平值(千桶)差分 / 10
+    wstk = []
+    for i in range(1, len(commercial)):
+        wstk.append([commercial[i][0], round((commercial[i][1] - commercial[i - 1][1]) / 10, 1)])
+
+    # ---- 需求端：WEI / 汽油零售价（FRED，CI 可用）+ 中国 PMI ----
+    wei = [[d, round(v, 3)] for d, v in fred_window("WEI", 365 * 5 + 10) if d >= cutoff]
+    gas = [[d, round(v, 3)] for d, v in fred_window("GASREGW", 365 * 5 + 10) if d >= cutoff]
+    cnpmi = []
+    try:
+        for d, v in (((cni.get("CN_PMI_MFG") or {}).get("pts") or [])):
+            if d >= cutoff and _isnum(v):
+                cnpmi.append([d, round(float(v), 1)])
+    except Exception:
+        pass
+    # PMI 为空时回落到 committed cn.json（CI 中 AKShare 失败也能拿到 PMI）
+    if len(cnpmi) < 40:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "cn.json"),
+                      encoding="utf-8") as _fh:
+                _cn = json.load(_fh)
+            for d, v in ((((_cn.get("ind") or {}).get("CN_PMI_MFG") or {}).get("pts") or [])):
+                if d >= cutoff and _isnum(v):
+                    cnpmi.append([d, round(float(v), 1)])
+        except Exception:
+            pass
+
+    ok = (len(prod) >= 100 and len(commercial) >= 100 and len(spr) >= 100
+          and len(wei) >= 100 and len(cnpmi) >= 40)
+    if not ok:
+        return {"ok": False, "reason": "基本面序列不足(p=%d,c=%d,s=%d,w=%d,pmi=%d)"
+                % (len(prod), len(commercial), len(spr), len(wei), len(cnpmi))}
+
+    def span(key):
+        p = {"prod": prod, "commercial": commercial, "spr": spr, "wei": wei,
+             "gas": gas, "wstk": wstk, "cnpmi": cnpmi}[key]
+        return p[0][0], p[-1][0]
+
+    start, end = span("commercial")
+    return {
+        "ok": True,
+        "start": start,
+        "end": end,
+        "updated": today,
+        "supply": {"prod": prod},                       # 美国原油产量（非OPEC代表）千桶/日
+        "balance": {"commercial": commercial, "spr": spr, "wstk": wstk},  # 百万桶 / 万桶
+        "demand": {"wei": wei, "gas": gas, "cnpmi": cnpmi},  # WEI 指数 / 美元每加仑 / PMI
+    }
+
+
 # ---------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser()
@@ -881,6 +994,24 @@ def main():
             prev = json.load(fh) or {}
     except Exception:
         prev = {}
+    # EIA 库存周变化：build_macro 联网失败时该序列会缺失，导致库存图空白。
+    # 先从 committed 缓存的水平值重算，仍失败则沿用上一版快照，保证序列不消失。
+    if not (ind.get("EIA_WSTK_CHG") or {}).get("pts"):
+        _p, _ecache = _oil_eia_cache()
+        _lv = [[d, float(v)] for d, v in ((_ecache.get("commercial") or {}).get("pts") or []) if _isnum(v)]
+        if len(_lv) > 20:
+            _chg = [[_lv[i][0], round((_lv[i][1] - _lv[i - 1][1]) / 10, 1)] for i in range(1, len(_lv))]
+            if _chg:
+                ind["EIA_WSTK_CHG"] = {
+                    "id": "EIA_WSTK_CHG", "label": "EIA原油库存周变化", "en": "EIA Crude Stocks Chg",
+                    "unit": "万桶", "dec": 1, "freq": "W", "group": "cmd",
+                    "last": _chg[-1][1], "prev": _chg[-2][1], "chg": _chg[-1][1] - _chg[-2][1],
+                    "date": _chg[-1][0], "pts": _chg,
+                }
+        _peia = (prev.get("ind") or {}).get("EIA_WSTK_CHG")
+        if not (ind.get("EIA_WSTK_CHG") or {}).get("pts") and (_peia or {}).get("pts"):
+            ind["EIA_WSTK_CHG"] = _peia
+            print("[warn] EIA_WSTK_CHG empty -> fallback to previous snapshot", file=sys.stderr)
     # 日线序列：抓取失败时沿用上一次快照，避免动量类规则整体失效
     prev_hist = prev.get("hist") or {}
     hist = build_hist()
@@ -929,6 +1060,24 @@ def main():
         if (_prev.get("ind") or {}):
             cn = _prev
             print("[warn] china block empty: falling back to previous cn data", file=sys.stderr)
+
+    # ---- 原油基本面三图（供给 / 库存平衡表 / 需求端，近 5 年） ----
+    oilFund = {"ok": False}
+    try:
+        oilFund = build_oil_fundamentals(ind, cn.get("ind") or {})
+        if oilFund.get("ok"):
+            print("[ok] oilFund: %s ~ %s (p=%d,c=%d,s=%d,w=%d,pmi=%d)" % (
+                oilFund.get("start", ""), oilFund.get("end", ""),
+                len(oilFund["supply"]["prod"]), len(oilFund["balance"]["commercial"]),
+                len(oilFund["balance"]["spr"]), len(oilFund["demand"]["wei"]),
+                len(oilFund["demand"]["cnpmi"])), file=sys.stderr)
+        else:
+            print("[warn] oilFund: %s" % oilFund.get("reason", ""), file=sys.stderr)
+    except Exception as e:
+        print("[warn] oilFund block failed: %s" % str(e)[:150], file=sys.stderr)
+    if not oilFund.get("ok") and (prev.get("oilFund") or {}).get("ok"):
+        oilFund = prev["oilFund"]
+        print("[warn] oilFund empty -> fallback to previous snapshot", file=sys.stderr)
 
     # ---- FX & commodity universe + backtests ----
     mk = {"fx": [], "cmd": [], "bt": {}, "pf": {}}
@@ -1022,6 +1171,7 @@ def main():
         "pf": mk["pf"],
         "corr": corr,
         "oil5y": oil5y,
+        "oilFund": oilFund,
         "counts": {"series": len(ind) + len(cn.get("ind") or {}),
                    "quotes": len(quotes) + len(mk["fx"]) + len(mk["cmd"]),
                    "cal": len(calendar.get("events") or []),
@@ -1040,6 +1190,7 @@ def main():
             "ECB 参考汇率 / 外盘期货日线（AKShare）— 汇率与大宗走势与回测",
             "大类资产相关性 — FRED 日频(美债/标普/美元/人民币) + AKShare 日频(金/油/A股) + 中债 10Y，8 资产对齐周收益率自算 Pearson",
             "原油近 5 年对齐序列 — AKShare 日频(WTI/黄金) + FRED 日频(Brent)，按交易日对齐转周频",
+            "原油基本面三图 — EIA 周度(美原油产量/商业库存/SPR) + FRED(WEI/汽油价) + 国家统计局(中国PMI)，近5年",
             "FRED ACM (THREEFY) / TreasuryDirect TA_WS — 期限溢价与国债拍卖",
             "财政部 TIC — 外资持仓美债（月度）",
             "Shiller (shillerdata.com ie_data) — 标普 CAPE 与盈利收益率（月度）",
