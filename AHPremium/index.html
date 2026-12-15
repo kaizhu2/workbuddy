@@ -124,6 +124,7 @@
   var q = location.search.indexOf('fresh=') >= 0 ? '?t=' + Date.now() : '';
   document.write('<script src="./data/ah_data.js' + q + '"><\/script>');
   document.write('<script src="./data/backtest_data.js' + q + '"><\/script>');
+  document.write('<script src="./data/feasible_backtest.js' + q + '"><\/script>');
   document.write('<script src="./data/update_status.js' + q + '"><\/script>');
 })();
 </script>

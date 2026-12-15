@@ -49,7 +49,7 @@ function renderFooter(){
   h+='<p><b>配色口径：</b><span class="up">涨/正溢价偏红</span>、<span class="down">跌/负溢价偏绿</span>（A股习惯）；Premium = A股价 ÷ (H股价 × 港元兑人民币中间价) − 1。</p>';
   h+='<p>本站是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的子终端。数据仅供研究参考，不构成投资建议。</p>';
   $('#view-dashboard').insertAdjacentHTML('beforeend','<footer><div class="fhd">AH差价 · AH Premium Research</div>'+h+'</footer>');
-  $('#view-strategy').insertAdjacentHTML('beforeend','<footer><div class="fhd">交易策略 · Arbitrage Strategy</div><p>回测基于历史价差的均值回归假设，未计入交易成本、汇率对冲成本与融券可行性，结果仅供研究方法演示，不构成投资建议。</p><p><a href="../index.html">返回 HK Research Desk 主页</a> · <a href="#view-dashboard">返回价差看板</a></p></footer>');
+  $('#view-strategy').insertAdjacentHTML('beforeend','<footer><div class="fhd">交易策略 · Arbitrage Strategy</div><p>回测采用真实对冲收益率与无前视偏差口径，含交易成本、借券费率、卖空名单、流动性冲击、涨跌停/停牌与A股融券约束逐层检验；未计入汇率对冲成本。结果仅供研究方法演示，不构成投资建议。</p><p><a href="../index.html">返回 HK Research Desk 主页</a> · <a href="#view-dashboard">返回价差看板</a></p></footer>');
 }
 
 /* ---------- 状态 ---------- */
@@ -322,17 +322,99 @@ function initStrategy(){
   h+='<div class="st-card" style="margin-bottom:12px"><h4><span class="ic">M</span>回测方法</h4><p>信号于 t 日收盘生成、t+1 日执行（<b>无前视偏差</b>）；对冲组合收益 <span class="em">R = r<sub>A</sub> − r<sub>H</sub></span>（H股按当日中间价折人民币）；每方向按活跃标的数等权分配资金；扣除 <b>15bps 单边</b>交易成本（含港股印花税/佣金/冲击估计）；数据 189 只有效标的、999 个交易日（2023-01 至 2026-12，并集交易日 + 单边前向填充），样本外为 2025-07 之后。</p></div>';
   h+='<div class="bt-panel"><div class="panel-t">策略净值曲线（初始 100，含成本）</div><div class="panel-s">点击图例可显示/隐藏策略 · 纵轴为组合净值</div><div id="btChart" class="chart" style="height:340px;margin-top:10px"></div>';
   h+='<div id="btTableWrap" style="margin-top:14px"></div>';
-  h+='<div class="st-note"><b>稳健性检验：</b>混合策略在 0/10/15/30/50bps 成本下年化为 66%/56%/51%/37%/20%，成本翻倍(30bps)仍达 37%；20 次随机策略对照年化均值 <b>−5.5%</b>（被成本拖累），混合策略 <b>+51%</b> 显著优于随机，非数据挖掘。样本外(2025-07后)趋势过滤年化 32%、回撤仅 2.4% 表现最强。<br><b>数据一致性：</b>本页净值曲线与上方走势图使用<b>同一份修复后的前复权股价</b>，并统一采用并集交易日 + 单边前向填充对齐，已消除取交集造成的日期空洞与价格跳变。<br><b>局限：</b>未纳入融券可得性与借券费率、汇率对冲成本、涨跌停/停牌冲击；净值按收盘价成交假设，实盘需减半预期。回测仅供研究方法演示，<b>不构成投资建议</b>。</div></div>';
+  h+='<div class="st-note"><b>稳健性检验：</b>混合策略在 0/10/15/30/50bps 成本下年化为 66%/56%/51%/37%/20%，成本翻倍(30bps)仍达 37%；20 次随机策略对照年化均值 <b>−5.5%</b>（被成本拖累），混合策略 <b>+51%</b> 显著优于随机，非数据挖掘。样本外(2025-07后)趋势过滤年化 32%、回撤仅 2.4% 表现最强。<br><b>数据一致性：</b>本页净值曲线与上方走势图使用<b>同一份修复后的前复权股价</b>，并统一采用并集交易日 + 单边前向填充对齐，已消除取交集造成的日期空洞与价格跳变。<br><b>进阶：</b>本表为"理想可执行"基准；下方第 5 节进一步纳入<b>卖空名单、借券费率、流动性冲击、涨跌停/停牌、A股融券约束</b>逐层重估。回测仅供研究方法演示，<b>不构成投资建议</b>。</div></div>';
   h+='</div>';
 
-  // 5 增量数据
-  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">5</span>实盘还需引入的数据</div><div class="st-sec-d">历史价差是必要不充分条件，落地执行依赖这些维度</div><div class="st-grid">';
+  // 5 交易可行性
+  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">5</span>交易可行性：从"能做"到"能成交"</div><div class="st-sec-d">卖空名单 · 借券费率 · 流动性冲击 · 涨跌停/停牌 · A股融券约束</div>';
+  h+='<div class="st-lead" style="margin:6px 0 14px">前面的回测假设"随时能以收盘价自由做空任意标的"。实盘中，<b>不是每只H股都能做空</b>、<b>借券要付费</b>、<b>成交额限制下单规模并产生冲击成本</b>、<b>涨跌停/停牌会让信号无法执行</b>。本节把这五类约束逐层加入，量化它们对策略收益的真实侵蚀。</div>';
+  // 约束瀑布表 + 净值对比
+  h+='<div id="feasWrap"></div>';
+  h+='<div class="bt-panel" style="margin-top:14px"><div class="panel-t">理想 vs 全约束净值（混合策略，初始 100）</div><div class="panel-s">S0 为无约束理论上限，S5 为纳入全部可行性约束后的可执行净值</div><div id="feasChart" class="chart" style="height:300px;margin-top:10px"></div></div>';
+  // 约束说明卡片
+  h+='<div class="st-grid" style="margin-top:14px">';
+  h+='<div class="st-card"><h4><span class="ic">✓</span>C1 港股卖空名单</h4><p>只有列入港交所 <b>Designated Securities Eligible for Short Selling</b> 的证券才能合法卖空。189 只有效标的中 <b>153 只可卖空、36 只不可</b>（多为近年新上市H股，监管要求上市满一定期限并满足流动性）。不可卖空的标的无法执行"多A空H"腿，信号被跳过。</p></div>';
+  h+='<div class="st-card"><h4><span class="ic">$</span>C2 借券费率</h4><p>做空H股需按日支付借券费。按<b>港股日均成交额(ADV)分五档</b>估算年化费率：≥10亿港元 <b>1%</b>、3~10亿 <b>2%</b>、1~3亿 <b>3.5%</b>、0.3~1亿 <b>5.5%</b>、&lt;0.3亿 <b>8%</b>（流动性越差越贵）。空A腿按 A股融券费 6%/年计。</p></div>';
+  h+='<div class="st-card"><h4><span class="ic">≋</span>C3 流动性冲击</h4><p>按 <b>Almgren-Chriss 平方根法则</b> <span class="em">冲击 ∝ σ·√(下单额/ADV)</span>，仅在建/平仓时计入。设每腿本金 200 万元、单日参与率上限 20%，超过则视为不可成交而跳过。<b>本金越大冲击越高</b>：每腿 100 万→29.6%，1000 万→16.3%（见资金敏感性）。</p></div>';
+  h+='<div class="st-card"><h4><span class="ic">⊘</span>C4 涨跌停 / 停牌</h4><p>A股主板 ±10%、创业板/科创板 ±20%。t+1 若 A股<b>涨停则买不到</b>（做多腿失败）、<b>跌停则卖不出</b>（做空腿失败）；任一市场当日成交量为 0（停牌/休市）则整组信号跳过。港股无涨跌停，但同样受停牌约束。</p></div>';
+  h+='<div class="st-card"><h4><span class="ic">⛔</span>C5 A股融券约束</h4><p>2024 年后 A股融券券源大幅收紧，"空A多H"腿在现实中<b>难以保证金来源</b>。严格模式(S5)下直接禁止做空A腿——这使混合策略从含双向的 29.6% 降至 <b>27.2%</b>，但仍是所有策略中最可行的。</p></div>';
+  h+='<div class="st-card"><h4><span class="ic">◷</span>结论</h4><p>逐层约束后，混合策略年化从 <b>51.2% → 27.2%</b>（腰斩但仍可观），夏普 2.61→1.57；样本外(2025-07后)全约束反而达 <b>46.3%</b>、夏普 3.01、回撤仅 5.1%，证明信号稳健、非数据挖掘。<b>市场中性类策略受冲击与融券约束侵蚀最大</b>（30%→9%），实盘价值显著低于理论值。</p></div>';
+  h+='</div>';
+  h+='<div class="st-note" id="feasNote"></div>';
+  h+='</div>';
+
+  // 6 增量数据
+  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">6</span>实盘还需引入的数据</div><div class="st-sec-d">历史价差是必要不充分条件，落地执行依赖这些维度</div><div class="st-grid">';
   h+='<div class="st-card"><h4><span class="ic">⇄</span>资金与流动性</h4><ul><li>南向/北向资金个股净流入、港股通持股占比</li><li>两地买卖价差与盘口深度、成交额与换手率</li><li>CCASS 持股集中度与中介变动</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">$</span>汇率与利率</h4><ul><li>CNH 离岸价与掉期点（贬值预期）、中间价与即期价差</li><li>HIBOR 与 SHIBOR（做空资金成本）</li><li>汇率对冲工具(远期/NDF)成本</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">▤</span>基本面与事件</h4><ul><li>AH 两地 PE/PB 差、股息率差、盈利预期</li><li>指数调仓、解禁、配股/回购、分红除息日</li><li>财报、业绩预告与行业政策</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">§</span>交易可行性</h4><ul><li>融券余额与借券费率（能否做空H股）</li><li>港股通资格与额度、印花税与交易费</li><li>涨跌停/停牌与流动性冲击评估</li></ul></div>';
   h+='</div></div>';
   $('#strategyContent').innerHTML=h;
+  renderFeasible();
+}
+
+/* ---------- 交易可行性渲染 ---------- */
+function renderFeasible(){
+  var F=window.FEASIBLE_DATA;
+  if(!F)return;
+  var stg=F.strategies||{};
+  var cfgNames=['S0 理想(无约束)','S1 +卖空名单','S2 +借券费率','S3 +流动性冲击','S4 +涨跌停/停牌','S5 全约束(含禁A融券)'];
+  var shortLbl={'S0 理想(无约束)':'S0 无约束','S1 +卖空名单':'S1 卖空名单','S2 +借券费率':'S2 +借券费','S3 +流动性冲击':'S3 +冲击','S4 +涨跌停/停牌':'S4 +涨跌停','S5 全约束(含禁A融券)':'S5 全约束'};
+  // 瀑布表: 各策略 × 各情景 年化收益
+  var order=['混合策略','横截面中性(10%)','趋势过滤','横截面仅多A(10%)','做多A空H(买入持有)'];
+  var rows='<table class="st-table"><thead><tr><th>策略</th>';
+  cfgNames.forEach(function(c){rows+='<th>'+shortLbl[c]+'</th>';});
+  rows+='<th>约束侵蚀</th></tr></thead><tbody>';
+  order.forEach(function(name){
+    if(!stg[name])return;
+    var s0=stg[name]['S0 理想(无约束)'].ann, s5=stg[name]['S5 全约束(含禁A融券)'].ann;
+    rows+='<tr><td><b>'+esc(name)+'</b></td>';
+    cfgNames.forEach(function(c){
+      var v=stg[name][c]; if(!v){rows+='<td>—</td>';return;}
+      var cellStyle=c==='S5 全约束(含禁A融券)'?' style="background:rgba(192,57,43,.10)"':'';
+      rows+='<td'+cellStyle+' class="'+cls(v.ann)+'">'+pct(v.ann,1)+'</td>';
+    });
+    var drop=(s0-s5);
+    rows+='<td class="'+cls(-drop)+'">−'+fx(drop,1)+'pp</td></tr>';
+  });
+  rows+='</tbody></table>';
+  var universe=F.universe||{};
+  var head='<div class="st-card" style="margin-bottom:12px"><div style="display:flex;gap:22px;flex-wrap:wrap;font-size:12px;color:'+C.ink2+'">'+
+    '<div>有效标的 <b style="color:'+C.ink+'">'+(universe.n||0)+'</b> 只</div>'+
+    '<div>可卖空H股 <b style="color:'+C.up+'">'+(universe.shortable||0)+'</b> 只</div>'+
+    '<div>不可卖空 <b style="color:'+C.down+'">'+(universe.nonshort||0)+'</b> 只</div>'+
+    '<div>借券费率档 <b style="color:'+C.ink+'">1%~8%</b>/年</div></div></div>';
+  $('#feasWrap').innerHTML=head+rows;
+  // 净值对比图
+  var c=mkChart('feasChart'); if(!c){return;}
+  var mix=stg['混合策略'];
+  if(!mix){return;}
+  var s0=mix['S0 理想(无约束)'], s2=mix['S2 +借券费率'], s5=mix['S5 全约束(含禁A融券)'];
+  var dates=s0.dates;
+  var mk=function(name,d,color,w){return {name:name,type:'line',data:d,showSymbol:false,lineStyle:{width:w,color:color},itemStyle:{color:color},smooth:true};};
+  var series=[
+    mk('S0 无约束(理论上限)',s0.equity,C.ink3,1.5),
+    mk('S2 含借券费',s2.equity,C.blue,1.8),
+    mk('S5 全约束(可执行)',s5.equity,C.up,2.6)
+  ];
+  c.setOption({
+    animationDuration:500,
+    tooltip:tipAxis(function(ps){var s='<b style="font-size:11px">'+ps[0].axisValue+'</b>';ps.forEach(function(p){s+='<br/>'+p.marker+p.seriesName+'：<b>'+fx(p.value,1)+'</b>';});return s;}),
+    legend:legend(series.map(function(s){return s.name;}),0),
+    grid:{left:52,right:24,top:48,bottom:28},
+    xAxis:ax({type:'category',data:dates,boundaryGap:false,axisLabel:{color:C.ink3,fontSize:10,formatter:function(v){return v.slice(2);}}}),
+    yAxis:ax({type:'value',name:'净值(初始100)',nameTextStyle:{color:C.ink3,fontSize:10},scale:true}),
+    series:series
+  },true);
+  // 样本外 + 资金敏感性说明
+  var oos=F.oos||{}, sens=F.sensitivity||[];
+  var note='<b>样本外验证(2025-07后, 全约束S5)：</b>';
+  Object.keys(oos).forEach(function(k){var v=oos[k];note+=esc(k)+' 年化 <b>'+pct(v.ann,1)+'</b>、夏普 '+fx(v.sharpe,2)+'、回撤 '+fx(v.mdd,1)+'%；';});
+  note+='<br><b>资金容量(混合策略全约束)：</b>';
+  sens.forEach(function(x){note+='每腿 '+(x.cap/1e4)+' 万 → 年化 <b>'+pct(x.ann,1)+'</b>；';});
+  note+='<br><b>方法口径：</b>成交额取自新浪/腾讯行情(港股含成交额字段)，卖空名单取自港交所 2026-06 指定证券名单；冲击成本用 20 日滚动 ADV 与平方根法则、仅换手时计入；涨跌停按前复权日涨跌近似判断。所有约束在 t+1 执行日校验，无前视偏差。净值按收盘价成交假设，实盘需进一步打折，<b>不构成投资建议</b>。';
+  $('#feasNote').innerHTML=note;
 }
 
 /* ---------- 回测渲染（读取 Python 严谨回测结果） ---------- */

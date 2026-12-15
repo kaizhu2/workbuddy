@@ -38,6 +38,9 @@ jobs:
       - name: Fetch & rebuild data
         run: python AHPremium/pipeline/update_all.py
 
+      - name: Rebuild feasibility backtest
+        run: python AHPremium/pipeline/update_feasible.py
+
       # 数据完整性校验：防止某个接口当天挂掉把半截数据推上线
       - name: Verify
         run: |
@@ -46,7 +49,7 @@ jobs:
           d = json.load(open('AHPremium/data/update_status.json'))
           assert d['stocks'] >= 190, f"股票数异常: {d['stocks']}"
           assert d.get('fx') and d['fx'] > 0, "汇率缺失"
-          for f in ['ah_data.js', 'backtest_data.js', 'update_status.js']:
+          for f in ['ah_data.js', 'backtest_data.js', 'feasible_backtest.js', 'update_status.js']:
               p = 'AHPremium/data/' + f
               import os
               assert os.path.getsize(p) > 1000, f"{f} 过小"
@@ -64,6 +67,7 @@ jobs:
             git fetch --quiet origin main
             git reset --quiet --soft origin/main
             git add AHPremium/data/ah_data.js AHPremium/data/backtest_data.js \
+                    AHPremium/data/feasible_backtest.js AHPremium/data/feasible_backtest.json \
                     AHPremium/data/update_status.json AHPremium/data/update_status.js
             if git diff --cached --quiet; then
               echo "无增量，跳过提交"
