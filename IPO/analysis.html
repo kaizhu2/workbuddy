@@ -4,18 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IPO 数据分析 · IPO Research Desk</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=2">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
 </head>
 <body>
 <header><div class="hd">
-  <a class="logo" href="https://kaizhu2.github.io/workbuddy/"><i></i>港股研究终端 <span>/ IPO Desk</span></a>
-  <nav>
-    <a href="https://kaizhu2.github.io/workbuddy/">首页</a>
+  <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>IPO 研究</span></a>
+  <nav id="nav">
     <a href="./index.html">IPO看板</a>
     <a href="./analysis.html" class="on">IPO数据分析</a>
-    <a href="https://kaizhu2.github.io/workbuddy/lockup/">解禁日历</a>
   </nav><div class="sp"></div>
   <div class="hdmeta">数据截至 <b>2026-12-15</b><br>统计口径：发行价基准 · 前复权</div>
+  <button class="btn" id="btnUpdate" title="触发 GitHub 云端抓取最新 IPO 数据">更新</button>
 </div></header>
 
 <div class="wrap">
@@ -128,23 +129,58 @@ function render(){
   aggTable(rows,'sponsor','#t2','保荐人');
   aggTable(rows,'sector','#t3','行业');
 }
+let IMA={}; // 缓存中介 -> 项目列表, 供展开使用
 function intermediary(){
   const rows=ALL.filter(r=>r.market===MKT&&r.retNow!==null);
-  const rank=(field,label)=>{
+  const rank=(field,label,short)=>{
     const map={};rows.forEach(r=>(r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(r)}));
-    const arr=Object.entries(map).filter(([k,v])=>v.length>=3).map(([k,v])=>({n:k,c:v.length,r:avg(v.map(x=>x.retNow)),d:avg(v.map(x=>x.ret1))}));
-    const best=[...arr].sort((a,b)=>(b.r||0)-(a.r||0)).slice(0,6), worst=[...arr].sort((a,b)=>(a.r||0)-(b.r||0)).slice(0,6);
-    return `<div class="info-card" style="margin-bottom:12px"><h4>${label} · 至今平均表现最佳 / 最弱（样本≥3）</h4>
-      <div class="name-list"><b>表现较好：</b>${best.map(x=>`<span>${esc(x.n)} <b class="${CC(x.r)}">${F(x.r)}</b> <small>(${x.c})</small></span>`).join('')}</div>
-      <div class="name-list"><b>建议回避：</b>${worst.map(x=>`<span>${esc(x.n)} <b class="${CC(x.r)}">${F(x.r)}</b> <small>(${x.c})</small></span>`).join('')}</div></div>`;
+    IMA[field]=map;
+    const arr=Object.entries(map).filter(([k,v])=>v.length>=3).map(([k,v])=>({
+      n:k,c:v.length,r:avg(v.map(x=>x.retNow)),d:avg(v.map(x=>x.ret1)),
+      w:avg(v.map(x=>x.ret5)),m:avg(v.map(x=>x.ret21))}));
+    const best=[...arr].sort((a,b)=>(b.r??-999)-(a.r??-999)).slice(0,20);
+    const worst=[...arr].sort((a,b)=>(a.r??999)-(b.r??999)).slice(0,20);
+    const tbl=(list)=>list.length?`<table class="grid analysis-table ima-table"><thead><tr>
+      <th style="width:34px">#</th><th>${label}名称</th><th class="r">项目数</th><th class="r">首日</th><th class="r">首周</th><th class="r">首月</th><th class="r">至今</th></tr></thead><tbody>`+
+      list.map((x,i)=>`<tr class="ima-row" data-field="${field}" data-name="${esc(x.n)}" title="点击查看该名字参与的全部项目">
+        <td class="r">${i+1}</td><td>${esc(x.n)}</td><td class="r">${x.c}</td>
+        ${[x.d,x.w,x.m,x.r].map(v=>`<td class="r ${CC(v)}">${F(v)}</td>`).join('')}</tr>`).join('')+'</tbody></table>':'<p class="psub">当前样本区间内无满足条件的名字（需至少 3 个项目）。</p>';
+    return `<div class="info-card" style="margin-bottom:14px"><h4>${label} · 名字效应（截至至今平均表现，样本≥3，点击行展开项目）</h4>
+      <div class="ima-cols">
+        <div><div class="ima-hd best">▲ 表现最佳 TOP 20</div>${tbl(best)}</div>
+        <div><div class="ima-hd worst">▼ 建议回避 / 表现最弱 TOP 20</div>${tbl(worst)}</div>
+      </div></div>`;
   };
   const suspects=rows.filter(r=>r.subscription>=500&&r.mcapListCnyYi&&r.mcapListCnyYi<30&&r.ret1>=50&&r.retNow<-20)
     .sort((a,b)=>(b.subscription||0)-(a.subscription||0)).slice(0,10);
-  $('#intermediary').innerHTML=rank('sponsors','保荐人')+rank('underwriters','承销团成员')+rank('lawyers','律师团')+
+  $('#intermediary').innerHTML=rank('underwriters','承销团成员')+rank('lawyers','律师团')+rank('sponsors','保荐人')+
+    `<div id="imaDetail" class="ima-detail"></div>`+
     `<div class="info-card"><h4>高「庄股特征」样本（统计特征，不代表定性）</h4>
      ${suspects.length?`<table class="grid analysis-table"><thead><tr><th>公司</th><th>认购倍数</th><th>首日</th><th>至今</th><th>保荐人</th></tr></thead><tbody>`+
      suspects.map(r=>`<tr><td>${esc(r.name)} ${esc(r.code)}</td><td class="r">${N(r.subscription,1)}×</td><td class="r ${CC(r.ret1)}">${F(r.ret1)}</td><td class="r ${CC(r.retNow)}">${F(r.retNow)}</td><td>${esc((r.sponsors||[])[0]||'—')}</td></tr>`).join('')+'</tbody></table>':'<p class="psub">当前市场与样本区间内无同时满足四个条件的标的。</p>'}
      <div class="note">特征定义：认购倍数 ≥ 500× · 上市市值 &lt; 30 亿人民币等值 · 首日涨幅 ≥ 50% · 至今较发行价 &lt; -20%。</div></div>`;
+  document.querySelectorAll('.ima-row').forEach(tr=>tr.onclick=()=>showIma(tr.dataset.field,tr.dataset.name,tr));
+}
+function showIma(field,name,tr){
+  const box=$('#imaDetail');
+  document.querySelectorAll('.ima-row').forEach(x=>x.classList.remove('sel'));
+  if(box.dataset.name===name&&box.dataset.field===field&&box.style.display!=='none'){
+    box.style.display='none';return;
+  }
+  tr.classList.add('sel');
+  const list=IMA[field][name]||[];
+  const sorted=[...list].sort((a,b)=>b.listDate.localeCompare(a.listDate));
+  box.dataset.name=name;box.dataset.field=field;box.style.display='block';
+  box.innerHTML=`<div class="ima-detail-hd"><b>${esc(name)}</b> 参与的全部项目（${sorted.length} 家）<span class="ima-close" id="imaClose">收起 ✕</span></div>
+    <div class="tbl-wrap" style="max-height:340px"><table class="grid analysis-table"><thead><tr>
+      <th>代码</th><th>公司名称</th><th>上市日期</th><th>行业</th><th class="r">发行价</th>
+      <th class="r">首日</th><th class="r">首周</th><th class="r">至今</th><th class="r">认购倍数</th></tr></thead><tbody>`+
+    sorted.map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.listDate)}</td><td>${esc(r.sector||'—')}</td>
+      <td class="r">${N(r.issuePrice)}</td><td class="r ${CC(r.ret1)}">${F(r.ret1)}</td><td class="r ${CC(r.ret5)}">${F(r.ret5)}</td>
+      <td class="r ${CC(r.retNow)}">${F(r.retNow)}</td><td class="r">${r.subscription?N(r.subscription,1)+'×':'—'}</td></tr>`).join('')+
+    '</tbody></table></div>';
+  $('#imaClose').onclick=()=>{box.style.display='none';tr.classList.remove('sel')};
+  box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 function advise(){
   const q=$('#stockInput').value.trim().toLowerCase();
@@ -191,7 +227,37 @@ async function init(){
     document.querySelectorAll('#mktTabs button').forEach(x=>x.classList.remove('on'));btn.classList.add('on');
     MKT=btn.dataset.m;render();intermediary();};
   $('#advBtn').onclick=advise;$('#stockInput').onkeydown=e=>{if(e.key==='Enter')advise()};
+  const ub=$('#btnUpdate');if(ub)ub.onclick=doUpdate;
   advise();
+}
+/* ===== 云端更新 ===== */
+const WF_URL='https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/ipo-update.yml';
+function ghToken(){try{return sessionStorage.getItem('ipo_gh_token')||''}catch(e){return ''}}
+async function doUpdate(){
+  const btn=$('#btnUpdate');btn.disabled=true;btn.textContent='更新中…';
+  let tok=ghToken();
+  try{
+    if(!tok){
+      tok=(window.prompt('请输入 GitHub Personal Access Token（仅需一次，仅保存在当前浏览器会话，用于触发云端更新任务）：\n\n可在 https://github.com/settings/tokens 生成，需 Repo/Actions 权限。','')||'').trim();
+      if(!tok){btn.disabled=false;btn.textContent='更新';alert('未输入 Token，已取消更新。');return;}
+      try{sessionStorage.setItem('ipo_gh_token',tok)}catch(e){}
+    }
+    const H={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'};
+    const resp=await fetch(WF_URL+'/dispatches',{method:'POST',headers:H,body:JSON.stringify({ref:'main'})});
+    if(!resp.ok&&resp.status!==204)throw new Error('触发失败 HTTP '+resp.status+'（请检查 Token 权限）');
+    btn.textContent='已提交';
+    const t0=Date.now();
+    while(Date.now()-t0<8*60*1000){
+      await new Promise(r=>setTimeout(r,15000));
+      const runs=await (await fetch(WF_URL+'/runs?per_page=1',{headers:H})).json();
+      const run=runs.workflow_runs&&runs.workflow_runs[0];
+      if(run&&run.status==='completed'){
+        alert(run.conclusion==='success'?'IPO 数据更新完成，页面将刷新。':'更新任务结束('+run.conclusion+')，页面将刷新。');
+        break;
+      }
+    }
+    location.reload(true);
+  }catch(e){alert('更新失败：'+e.message);btn.disabled=false;btn.textContent='更新';}
 }
 init();
 </script>
