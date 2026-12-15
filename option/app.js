@@ -578,18 +578,19 @@
   }
 
   /* 与前一日 OI 边际变动：始终基于全部监测标的，分别列出中国资产与
-     美股的 Call OI 净增 / 净减最多的各 5 只；Put 变化量紧邻 Call，均用数据条。
+     美股的 Call OI 净增 / 净减最多的各 10 只；Put 变化量紧邻 Call，均用数据条。
       deliberately 不受上方分组 / 市场筛选标签影响，四栏恒定全部展示。 */
   function renderOiFlow() {
     var box = $("oiFlow");
     if (!box) return;
+    var TOPN = 10;
     var cn = S.uni.filter(function (x) { return x.kind === "stock" && x.group === "cn" && isNum(x.c_doi); });
     var us = S.uni.filter(function (x) { return x.kind === "stock" && x.market === "US" && x.group !== "cn" && isNum(x.c_doi); });
     var sections = [
-      { t: "中国资产 · Call OI 净增最多", g: "cn", rows: cn.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, 5) },
-      { t: "中国资产 · Call OI 净减最多", g: "cn", rows: cn.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, 5) },
-      { t: "美股 · Call OI 净增最多", g: "us", rows: us.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, 5) },
-      { t: "美股 · Call OI 净减最多", g: "us", rows: us.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, 5) }
+      { t: "中国资产 · Call OI 净增最多", g: "cn", rows: cn.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, TOPN) },
+      { t: "中国资产 · Call OI 净减最多", g: "cn", rows: cn.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, TOPN) },
+      { t: "美股 · Call OI 净增最多", g: "us", rows: us.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, TOPN) },
+      { t: "美股 · Call OI 净减最多", g: "us", rows: us.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, TOPN) }
     ];
     // 数据条按市场分组各自归一：美股 OI 量级远大于港股，若共用一个 maxAbs
     // 会让中国资产的数据条几乎不可见。cn / us 两组分别取自己的最大绝对值。
@@ -599,7 +600,7 @@
         groupMax[sec.g] = Math.max(groupMax[sec.g], Math.abs(x.c_doi), Math.abs(x.p_doi));
       });
     });
-    var h = '<div class="box oiflow"><div class="boxhd"><h3>与前一日 OI 边际变动 · Call 净增 / 净减 TOP5</h3>' +
+    var h = '<div class="box oiflow"><div class="boxhd"><h3>与前一日 OI 边际变动 · Call 净增 / 净减 TOP10</h3>' +
       '<span class="hint">基于全部监测标的排序，不受上方筛选标签影响。相对前一交易日的未平仓净变动；正数为加仓（红向右）、负数为减仓（绿向左）。数据条按中国资产 / 美股各自量级归一，两组可独立比较。</span></div>' +
       '<div class="oi-grid">';
     sections.forEach(function (sec) {
