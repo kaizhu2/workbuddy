@@ -148,10 +148,26 @@ def build_hk():
     official = load_cache("hk_official.json") or {}
     ts = dict(load_cache("hk_ts2.json") or {})
     ts.update({k: v for k, v in (load_cache("hk_total_shares.json") or {}).items()})
-    # 只保留 2020 年后上市(仍可能有锁定期/近年解禁)的标的
-    cand = [s for s in ggt if listing.get(s["code"]) and listing[s["code"]] >= "2020-01-01"]
+    # 合并港股通 + 近2年新上市港股(剔除ETF/SPAC), 覆盖非港股通次新股
+    try:
+        import new_listings
+        new = new_listings.discover_hk(days=730)
+        for x in new:
+            c = str(x["code"]).zfill(5)
+            if c not in listing:
+                listing[c] = x["listDate"]
+    except Exception as e:
+        print("HK: 新股发现失败:", repr(e)[:100])
+        new = []
+    by = {}
+    for s in ggt:
+        by[str(s["code"]).zfill(5)] = s.get("name") or s["code"]
+    for x in new:
+        by.setdefault(str(x["code"]).zfill(5), x.get("name") or x["code"])
+    cand = [{"code": c, "name": n} for c, n in by.items()
+            if listing.get(c) and listing[c] >= "2020-01-01"]
     need = [s["code"] for s in cand if s["code"] not in ts]
-    print(f"HK: ggt={len(ggt)} cand={len(cand)} needShares={len(need)}")
+    print(f"HK: ggt={len(ggt)} +newIPO={len(new)} cand={len(cand)} needShares={len(need)}")
     if need:
         ts.update(fetch_hk_total_shares(need))
         with open(os.path.join(CACHE, "hk_total_shares.json"), "w", encoding="utf-8") as f:

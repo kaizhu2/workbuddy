@@ -325,21 +325,72 @@ def get_us_quotes(tickers):
     return c
 
 def get_us_lockups(quotes, days, back=31):
-    manual = load_cache("us_manual.json", 3650) or {}
+    """美股日历事件: 以近2年新上市明细库(us.json, SEC招股书核定)为主,
+    叠加 us_manual.json 中的特殊解禁安排(阶梯式/提前触发), 按 (code,date) 去重。
+    """
     today = dt.date.today()
+    lo = today - dt.timedelta(days=back)
+    hi = today + dt.timedelta(days=days)
     evs = []
+    seen = set()
+
+    # 1) 明细库: 近2年新上市美股的全部解禁批次 (字段见 build_stock_detail 事件结构)
+    detail_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "data", "stock", "us.json")
+    try:
+        with open(detail_path, encoding="utf-8") as f:
+            detail = json.load(f)
+    except Exception:
+        detail = {}
+    for code, v in detail.items():
+        nm = v.get("n") or code
+        for e in (v.get("e") or []):
+            d = e[0] if isinstance(e, (list, tuple)) else None
+            if not d:
+                continue
+            try:
+                ed = dt.date.fromisoformat(d)
+            except Exception:
+                continue
+            if not (lo <= ed <= hi):
+                continue
+            key = (code, d)
+            if key in seen:
+                continue
+            seen.add(key)
+            sh = e[3] if len(e) > 3 else None
+            ratio = e[4] if len(e) > 4 else None
+            mcap = e[5] if len(e) > 5 else None
+            px = e[6] if len(e) > 6 else None
+            note = e[9] if len(e) > 9 else None
+            evs.append({
+                "code": code, "name": nm, "date": d, "cat": (e[1] if len(e) > 1 else "IPO锁定期届满"),
+                "catKey": (e[2] if len(e) > 2 else "ipo_holder"), "market": "us",
+                "price": px or quotes.get(code, {}).get("price"),
+                "sharesWan": sh, "mcapWan": mcap, "ratioTotal": ratio,
+                "est": False, "note": note, "source": "SEC 424B4 招股书",
+            })
+
+    # 2) 手工特殊安排覆盖/补充 (优先级更高)
+    manual = load_cache("us_manual.json", 3650) or {}
     for t, m in manual.items():
         for e in m.get("events", []):
             ed = dt.date.fromisoformat(e["date"])
-            if today - dt.timedelta(days=back) <= ed <= today + dt.timedelta(days=days):
+            if lo <= ed <= hi:
                 q = quotes.get(t, {})
-                evs.append({
-                    "code": t, "name": m.get("name", t), "date": e["date"], "cat": e["cat"], "catKey": e.get("catKey", "other"),
-                    "market": "us", "price": q.get("price"), "sharesWan": e.get("sharesWan"),
+                rec = {
+                    "code": t, "name": m.get("name", t), "date": e["date"], "cat": e["cat"],
+                    "catKey": e.get("catKey", "other"), "market": "us", "price": q.get("price"),
+                    "sharesWan": e.get("sharesWan"),
                     "mcapWan": (round(e["sharesWan"] * q["price"], 1) if e.get("sharesWan") and q.get("price") else e.get("mcapUsdWan")),
-                    "ratioTotal": e.get("ratioTotal"),
-                    "est": e.get("est", True), "note": e.get("note"), "source": e.get("source"),
-                })
+                    "ratioTotal": e.get("ratioTotal"), "est": e.get("est", True),
+                    "note": e.get("note"), "source": e.get("source"),
+                }
+                key = (t, e["date"])
+                if key in seen:
+                    evs = [x for x in evs if not (x["code"] == t and x["date"] == e["date"])]
+                seen.add(key)
+                evs.append(rec)
     return evs
 
 
@@ -479,29 +530,40 @@ def main():
     ap.add_argument("--outdir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
     args = ap.parse_args()
 
+    import new_listings
     cyb = get_cyb_cons()
     kc = get_kc50_cons()
-    a_codes = [x["code"] for x in cyb + kc]
-    print(f"[cons] 创业板指 {len(cyb)} + 科创50 {len(kc)} = {len(a_codes)} 只")
+    # A股: 指数成分股 + 近2年全部新上市股票(剔除ETF/增发)
+    new_a = new_listings.discover_a(days=730)
+    a_codes = sorted({x["code"] for x in cyb + kc} | {x["code"] for x in new_a})
+    print(f"[A股] 创业板指 {len(cyb)} + 科创50 {len(kc)} + 新股 {len(new_a)} = {len(a_codes)} 只")
 
     a = get_a_lift(a_codes, args.window, args.back)
     print(f"[A股] 解禁事件 {len(a)} 条")
 
     ggt = get_ggt_list()
-    print(f"[港股通] {len(ggt)} 只")
-    listing = get_hk_listing_dates([s["code"] for s in ggt])
-    quotes = get_hk_quotes([s["code"] for s in ggt])
-    official = hk_official.fetch_official_lockups(ggt, listing)
+    # 港股: 港股通 + 近2年新上市(剔除ETF/SPAC), 覆盖非港股通次新股
+    new_hk = new_listings.discover_hk(days=730)
+    hk_by = {s["code"]: s for s in ggt}
+    for x in new_hk:
+        hk_by.setdefault(x["code"], {"code": x["code"], "name": x.get("name") or x["code"]})
+    hk_universe = list(hk_by.values())
+    print(f"[港股] 港股通 {len(ggt)} + 新股 {len(new_hk)} = {len(hk_universe)} 只")
+    listing = get_hk_listing_dates([s["code"] for s in hk_universe])
+    for x in new_hk:
+        if x["code"] not in listing:
+            listing[x["code"]] = x["listDate"]
+    quotes = get_hk_quotes([s["code"] for s in hk_universe])
+    official = hk_official.fetch_official_lockups(hk_universe, listing)
     n_off = sum(1 for v in official.values() if v.get("events"))
     print(f"[港股官方] {n_off} 只已解析披露易禁售承诺")
-    hk = get_hk_lockups(ggt, listing, quotes, args.window, official, args.back)
+    hk = get_hk_lockups(hk_universe, listing, quotes, args.window, official, args.back)
     print(f"[港股] 解禁事件 {len(hk)} 条")
 
-    ndx = get_ndx100()
     us_manual = load_cache("us_manual.json", 3650) or {}
     usq = get_us_quotes(list(us_manual.keys()))
     us = get_us_lockups(usq, args.window, args.back)
-    print(f"[美股] 纳指100 {len(ndx)} 只, 解禁事件 {len(us)} 条")
+    print(f"[美股] 近2年新上市明细库解禁事件 {len(us)} 条")
 
     hk_ts = get_hk_total_shares([r["code"] for r in hk])
     print(f"[总股本] 东财股本结构命中 {len(hk_ts)}/{len(set(r['code'] for r in hk))} 只")
@@ -521,11 +583,11 @@ def main():
             "windowDays": args.window,
             "pastDays": args.back,
             "coverage": {
-                "a": f"创业板指({len(cyb)}) + 科创50({len(kc)}) 成分股",
-                "hk": f"港股通全部 {len(ggt)} 只标的",
-                "us": f"纳斯达克100 {len(ndx)} 只成分股",
+                "a": f"创业板指({len(cyb)}) + 科创50({len(kc)}) 成分股 + 近2年新上市 {len(new_a)} 只",
+                "hk": f"港股通全部 {len(ggt)} 只 + 近2年新上市 {len(new_hk)} 只",
+                "us": f"近2年新上市美股(SEC 424B4招股书核定, 剔除ETF/SPAC/增发)",
             },
-            "sources": "A股:东方财富限售解禁明细(精确); 港股:上市日+6/12个月规则推算(基石解禁/控股股东·PE解禁), 部分经招股书人工校准; 美股:公开IPO锁定期信息人工校准",
+            "sources": "A股:东方财富限售解禁明细(精确); 港股:披露易配发结果公告禁售承诺(精确)+上市日规则推算; 美股:SEC EDGAR 424B4最终招股书原文核定(剔除ETF/SPAC/增发)",
         },
         "a": a, "hk": hk, "us": us,
     }

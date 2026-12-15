@@ -569,7 +569,19 @@ def main():
     # 扫描窗口前移12个月: 窗口起点前上市的IPO, 其+6/+12个月解禁日可能落在回测窗内 (扩样)
     ipos = build_hk_ipos((dt.date.fromisoformat(start) - dt.timedelta(days=370)).isoformat(),
                          (today - dt.timedelta(days=80)).isoformat())
-    print(f"[港股] {len(ipos)}只IPO(扫描窗口较回测窗前移1年)", flush=True)
+    # 合并统一新股发现(近2年, 已剔除ETF/SPAC), 覆盖非港股通/缓存缺失的新股
+    try:
+        import new_listings
+        nl_hk = new_listings.discover_hk(days=730, verbose=False)
+        have = {str(x["code"]).zfill(5) for x in ipos}
+        for x in nl_hk:
+            c = str(x["code"]).zfill(5)
+            if c not in have:
+                ipos.append({"code": c, "listDate": x["listDate"]})
+                have.add(c)
+    except Exception as e:
+        print(f"[港股] 新股合并跳过: {repr(e)[:100]}", flush=True)
+    print(f"[港股] {len(ipos)}只IPO(扫描窗口较回测窗前移1年+近2年新股)", flush=True)
     official = hk_official_events(ipos, today)
     n_off = sum(1 for v in official.values() if v)
     hk_evs = build_hk_events(ipos, official, today)
@@ -577,6 +589,14 @@ def main():
 
     # ---- 美股 ----
     us_evs = build_us_events(start, today)
+    # 剔除 SPAC / ETF / 老股增发 (统一口径)
+    try:
+        import new_listings
+        us_evs = [e for e in us_evs
+                  if not new_listings._is_spac(e.get("name") or "")
+                  and not new_listings._is_etf_us(e.get("name") or "")]
+    except Exception:
+        pass
     print(f"[美股] {len(us_evs)}条事件", flush=True)
 
     # ---- 拉取K线 ----

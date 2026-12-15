@@ -97,16 +97,25 @@ def retry_ggt(times=3):
 
 
 def refresh_hk_official():
-    """增量解析近期港股IPO官方禁售承诺 (新上市股票自动覆盖)"""
+    """增量解析近期港股IPO官方禁售承诺 (港股通 + 近2年新上市, 剔除ETF/SPAC)"""
     import hk_official, importlib
     importlib.reload(hk_official)
-    import fetch_lockup
+    import fetch_lockup, new_listings
     ggt = retry_ggt()
-    listing = fetch_lockup.get_hk_listing_dates([s["code"] for s in ggt])
-    # 只对最近 15 个月内上市、且尚未有官方解析的股票做增量解析
+    # 合并港股通名单 + 近2年新上市(含非港股通), 统一口径
+    new_hk = new_listings.discover_hk(days=730)
+    by = {s["code"]: s for s in ggt}
+    for x in new_hk:
+        by.setdefault(x["code"], {"code": x["code"], "name": x.get("name") or x["code"]})
+    stock_list = list(by.values())
+    listing = fetch_lockup.get_hk_listing_dates([s["code"] for s in stock_list])
+    for x in new_hk:
+        if x["code"] not in listing:
+            listing[x["code"]] = x["listDate"]
+    # 只对最近 24 个月内上市、且尚未有官方解析的股票做增量解析
     official = hk_official.load("hk_official.json", 3650) or {}
-    cutoff = (dt.date.today() - dt.timedelta(days=450)).isoformat()
-    todo = [s for s in ggt if listing.get(s["code"], "") >= cutoff and s["code"] not in official]
+    cutoff = (dt.date.today() - dt.timedelta(days=730)).isoformat()
+    todo = [s for s in stock_list if listing.get(s["code"], "") >= cutoff and s["code"] not in official]
     print(f"[HK官方] 待增量解析新IPO: {len(todo)} 只 {[s['code'] for s in todo][:12]}")
     if todo:
         hk_official.fetch_official_lockups(todo, listing)
@@ -183,9 +192,14 @@ def refresh_us():
             e.append([d, t, k, sh, r, mcap, p, len(holders), holders, note, 1])
         us[code] = {"n": name, "ld": ld, "ts": None, "e": e}
 
-    # 2) SEC EDGAR 自动发现新上市美股 (lock-up 期限按招股书核定)
+    # 2) SEC EDGAR 自动发现近2年新上市美股 (lock-up 期限按招股书核定)
+    #    统一口径: days=730, 不设市值门槛; us_ipo 已剔除 SPAC/增发, 这里再叠加 ETF 名称过滤
     try:
-        cands = us_ipo.discover_ipo_universe(days=400, min_mcap_usd=8e8)
+        import new_listings
+        cands = us_ipo.discover_ipo_universe(days=730, min_mcap_usd=0)
+        cands = [c for c in cands
+                 if not new_listings._is_spac(c.get("sec_name") or c.get("name") or "")
+                 and not new_listings._is_etf_us(c.get("sec_name") or c.get("name") or "")]
     except Exception as e:
         print("!! SEC IPO 发现失败:", repr(e)[:200])
         cands = []

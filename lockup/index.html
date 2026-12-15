@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>解禁日历 · Lockup Calendar</title>
 <meta name="description" content="A股（创业板指+科创50）、港股通、美股近年IPO的限售解禁日历：IPO基石解禁 / PE股东解禁 / 配售解禁分类，未来2个月按时间排序，一周内解禁高亮。">
-<link rel="stylesheet" href="./style.css?v=20261209a">
+<link rel="stylesheet" href="./style.css?v=20261215a">
 <link rel="stylesheet" href="../common.css">
 <script src="../ETF/vendor/echarts.min.js"></script>
   <link rel="stylesheet" href="../theme-dark.css">
@@ -67,7 +67,7 @@
 
   <section id="calendar">
     <div class="sh"><span class="en">02 / Calendar</span><h2>未来 2 个月解禁日历</h2><div class="line"></div></div>
-    <p class="sub">按解禁日期从近到远排序，点击表头可按<b>解禁市值</b>重排；<b>走势列</b>为近 30 个交易日收盘走势，金色虚线＝解禁日。覆盖：<b>创业板指 + 科创50 成分股（A股）</b>、<b>港股通全部标的</b>、<b>近年新上市美股（SEC 招股书核定）</b>。</p>
+    <p class="sub">按解禁日期从近到远排序，点击表头可按<b>解禁市值</b>重排；<b>走势列</b>为近 30 个交易日收盘走势，金色虚线＝解禁日。覆盖：<b>创业板指 + 科创50 成分股及近 2 年新上市 A 股</b>、<b>港股通全部标的及近 2 年新上市港股</b>、<b>近 2 年新上市美股（SEC 招股书核定）</b>；已剔除 ETF / SPAC / 增发。</p>
     <div class="panel pad">
       <div class="filters">
         <div class="chips" id="mktChips">
@@ -154,7 +154,7 @@
     <div class="sh"><span class="en">04 / Methodology</span><h2>三类解禁的口径与数据源</h2><div class="line"></div></div>
     <div class="grid2">
       <div class="panel pad">
-        <p class="ptitle">A股 · 创业板指 + 科创50 成分股</p>
+        <p class="ptitle">A股 · 创业板指 + 科创50 成分股 + 近 2 年新上市（剔除 ETF / 增发）</p>
         <div class="prose" style="margin-top:6px">
           <p><b>数据源：</b>东方财富「限售解禁」明细表（精确到批次、股数、比例、市值），每天收盘后可增量更新。</p>
           <p><b>类型划分：</b>
@@ -166,26 +166,26 @@
         </div>
       </div>
       <div class="panel pad">
-        <p class="ptitle">港股 · 港股通全部标的（709 只）</p>
+        <p class="ptitle">港股 · 港股通全部标的 + 近 2 年新上市（剔除 ETF / SPAC）</p>
         <div class="prose" style="margin-top:6px">
           <p><b>官方一手数据（优先）：</b>对上市约 16 个月内的次新股，解析<b>港交所披露易「配发结果公告」的禁售承諾章节</b>——逐股东披露股份总数、占总股本比例、禁售到期日（控股股东、Pre-IPO/PE 投资者、现有股东、基石投资者分表），解禁股数与日期均为<b>官方精确值</b>。</p>
           <p><b>规则口径（兜底）：</b>无法解析公告时按港交所上市规则推算——① <b>IPO基石投资者解禁</b>＝上市日 + 6 个月；② <b>控股股东解禁</b>＝上市日 + 6 + 6 = 12 个月；③ <b>PE/Pre-IPO 股东</b>＝按 12 个月兜底推算，标注 <b>est/估算</b>。</p>
           <p><b>口径说明：</b>控股股东按禁售表最大持股行计（个人/壳公司/顶层实体存在包含关系，不重复累加）；同一到期日的多类股东合并为一笔；比例为假设超额配股权未行使的披露值。</p>
-          <p><b>覆盖范围：</b>深交所「港股通标的证券名单」全量 709 只；上市信息来自港交所 F10。</p>
+          <p><b>覆盖范围：</b>深交所「港股通标的证券名单」全量，另叠加近 2 年全部新上市港股（含非港股通次新股，剔除 ETF / SPAC）；上市信息来自港交所 F10 与披露易配发结果公告。</p>
         </div>
       </div>
       <div class="panel pad">
         <p class="ptitle">美股 · 近年 IPO 锁定期</p>
         <div class="prose" style="margin-top:6px">
           <p><b>招股书核定：</b>美股 IPO 锁定期（Lock-up）以 <b>SEC EDGAR 官方披露的最终招股书（424B4）原文</b>为准——自动发现近期新上市公司，解析其 lock-up 条款（期限、锁定股数、发行价），到期日＝<b>招股书日 + 条款载明天数</b>（多数为 180 天，内部人 365 天，亦有 90/150/270 天等特殊档期）。大型 IPO 常采用<b>阶梯式解禁</b>（财报触发 + 固定日滚动 + 180 天兜底）。</p>
-          <p><b>自动发现：</b>经 SEC 季度完整索引扫描全部 424B4 招股书，并甄别出真首次公开发行（排除老股增发与 SPAC 壳公司），覆盖近 400 天全部新上市美股。</p>
+          <p><b>自动发现：</b>经 SEC 季度完整索引扫描全部 424B4 招股书，并甄别出真首次公开发行（排除老股增发、SPAC 壳公司与 ETF），覆盖近 <b>2 年</b>全部新上市美股。</p>
           <p><b>兜底口径：</b>招股书未载明明确 lock-up 期限时，才回退按 SEC 标准 180 天 / 12 个月规则推算，并在备注中标注「推算」、提示以公告为准。</p>
         </div>
       </div>
       <div class="panel pad">
         <p class="ptitle">个股代码查询 · 解禁与债券时间表</p>
         <div class="prose" style="margin-top:6px">
-          <p><b>覆盖：</b>A股全市场 <b id="mA"></b> 只（2022–2029 共 <b id="mAE"></b> 批）、港股通 <b id="mHK"></b> 只近年上市标的、美股近年 IPO <b id="mUS"></b> 只。输入代码或名称即可生成该股历史＋未来全部批次。</p>
+          <p><b>覆盖：</b>A股全市场 <b id="mA"></b> 只（2022–2029 共 <b id="mAE"></b> 批）、港股 <b id="mHK"></b> 只近年上市标的（港股通 + 近 2 年新股）、美股近 2 年 IPO <b id="mUS"></b> 只（剔除 ETF / SPAC / 增发）。输入代码或名称即可生成该股历史＋未来全部批次。</p>
           <p><b>可转债 / 债券：</b>另收录 A 股全市场 <b id="mCB"></b> 只可转债（<b id="mCBS"></b> 只正股），按正股代码关联；含发行日、到期日、发行规模、初始／最新转股价、转股期与存续状态，并在走势图上以蓝／紫点线标出<b>CB 发行／到期</b>时点。仅有转债、无解禁的个股也可直接查询。</p>
           <p><b>合股 / 拆股与公司行动：</b>港股另收录 <b id="mEQ"></b> 只标的的股本变动，含<b>合股／拆股</b>（按「资本重组」与股本比例还原为 N合1／1拆N，图上橙色竖线标注）及配售、供股、公开招股、代价发行、增发、可换股票据、红股／转增、以股代息等<b>会带来锁定期或后续供给的公司事件</b>。合拆股本身不新增限售股，但重设股价基准、常与供配股打包。</p>
           <p><b>股东名称：</b>港股逐户名单来自港交所披露易《配发结果公告》「禁售承諾」章节；A股为交易所口径的<b>股东类别与户数</b>（逐户名单见公司《限售股上市流通公告》）；美股为公开披露的内部人 / Pre-IPO 股东。</p>
@@ -241,7 +241,7 @@ fetch("./data/stock/equity_actions.json").then(r=>r.json()).then(d=>{
   const e=document.getElementById("mEQ");if(e&&d.n)e.textContent=d.n.toLocaleString("zh-CN");
 }).catch(()=>{});
 </script>
-<script src="./stock.js?v=20261208a"></script>
+<script src="./stock.js?v=20261215a"></script>
 <script src="../nav-edit.js" defer></script>
 <script src="../header.js"></script>
 <script>

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>解禁交易策略 · 5年回测研究</title>
 <meta name="description" content="解禁交易策略研究：A股/港股/美股近5年解禁事件回测，按解禁类型、规模、市值、换手率分组，优化事前规避/事后抄底/事前做空策略，对未来一周解禁个股给出判断。">
-<link rel="stylesheet" href="./style.css?v=20261209a">
+<link rel="stylesheet" href="./style.css?v=20261215a">
 <script src="./vendor/echarts.min.js"></script>
 <script>window.echarts||document.write('<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
@@ -97,7 +97,7 @@
     <div class="sh"><span class="en">05 / Methodology</span><h2>方法论与数据源</h2><div class="line"></div></div>
     <div class="panel pad">
       <div class="prose" style="margin-top:6px">
-        <p><b>样本：</b>A股为全市场限售解禁事件（东财解禁明细，含解禁股数/占比/流通股本）；港股为近5年全部 IPO（披露易配发结果公告逐票解析禁售承诺，基石/控股股东·PE 精确股数）+ 规则推算兜底；美股为 stockanalysis IPO 列表（剔除 SPAC）上市+180 天锁定期。</p>
+        <p><b>样本：</b>A股为全市场限售解禁事件（东财解禁明细，含解禁股数/占比/流通股本，叠加近 2 年新上市股票、剔除 ETF / 增发）；港股为近5年全部 IPO + 近 2 年新上市（披露易配发结果公告逐票解析禁售承诺，基石/控股股东·PE 精确股数）+ 规则推算兜底，剔除 ETF / SPAC；美股为近 2 年新上市 IPO（stockanalysis 列表 + SEC 424B4 招股书核定，剔除 SPAC / ETF / 增发）上市+180 天锁定期。</p>
         <p><b>收益口径：</b>全部为相对<b>同池等权基准</b>的超额收益（基准由该市场全部样本股各自自首个交易日归一后等权平均，可消除大小盘风格差异；早前版本用沪深300/恒指/QQQ，因样本以中小盘、次新股为主，会系统性高估负超额）；个股价格用新浪A股不复权 / 腾讯港股前复权 / stockanalysis 美股日K；<b>基准价 = 解禁日前一交易日收盘</b>，故"解禁后20日"= T-1 收盘 → T+20 交易日，<b>包含解禁当日涨跌</b>；"解禁当日"= T-1 收盘 → T0 收盘。</p>
         <p><b>策略优化：</b>网格搜索入场日（T-5~T+10）× 持有期（5~40日）× 分段过滤（类型×规模占比×前期涨跌幅），t>1.8 且样本≥30 才入选。<b>局限：</b>未计交易成本与冲击成本（大额解禁实际抛压更高）、A股做空受限、历史规律不代表未来。</p>
         <p><b>更新频率：</b>回测数据每周自动重跑；未来一周个股判断随每日解禁数据更新。</p>
@@ -108,6 +108,6 @@
   <p class="foot">研究用途，不构成投资建议 · 数据源：东方财富 / 港交所披露易 / 腾讯行情 / StockAnalysis</p>
 </div>
 
-<script src="./strategy.js?v=20261209a"></script>
+<script src="./strategy.js?v=20261215a"></script>
 </body>
 </html>

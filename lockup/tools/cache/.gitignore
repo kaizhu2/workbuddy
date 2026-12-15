@@ -2,3 +2,6 @@ kline*.json
 *.pdf
 hkbt_*
 sparks.json
+
+# 统一新股发现缓存(mtime TTL, 不入git, 每次运行重算)
+new_listings_*.json
