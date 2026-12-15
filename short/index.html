@@ -17,9 +17,9 @@
     <nav id="nav">
       <a href="#p1" class="on">做空数据</a>
       <a href="#p2">模型与回测</a>
-      <a href="../index.html">返回总览</a>
     </nav>
     <div class="sp"></div>
+    <button class="upd-btn" id="updateBtn" title="触发后台更新数据"><span class="dot"></span>更新数据</button>
     <div class="hdmeta" id="hdmeta"></div>
   </div>
 </header>
@@ -47,21 +47,21 @@
 
     <div class="kpis" id="kpis1"></div>
 
-    <div class="sh"><span class="en">01 / Daily Short Ratio</span><h2>每日沽空占比 · 今日异动 TOP10</h2><div class="line"></div></div>
+    <div class="sh"><span class="en">01 / Daily Short Ratio</span><h2>每日沽空占比 · 今日异动 TOP10</h2><span class="shdate" id="date_daily"></span><div class="line"></div></div>
     <p class="sub">当日「沽空股数 / 总成交股数」相对前一交易日变动最大的 10 只。<span class="up">红色为上升</span>、<span class="down">绿色为下降</span>；点击代码可在下方查看个股走势。</p>
     <div class="twocol">
       <div class="tcard"><div class="th"><b>上升最多</b><span class="badge up">TOP 10</span></div><div id="t_daily_up"></div></div>
       <div class="tcard"><div class="th"><b>下降最多</b><span class="badge dn">TOP 10</span></div><div id="t_daily_dn"></div></div>
     </div>
 
-    <div class="sh"><span class="en">02 / Short Interest</span><h2>淡仓比例 · 最近一期变动 TOP10</h2><div class="line"></div></div>
+    <div class="sh"><span class="en">02 / Short Interest</span><h2>淡仓比例 · 最近一期变动 TOP10</h2><span class="shdate" id="date_si"></span><div class="line"></div></div>
     <p class="sub">淡仓占已发行股本比例（SI%）的周度变化。<b>注意数据对齐</b>：港股 SFC 每周五披露、约延后 1 周可得；美股 Nasdaq 每月两次结算、延后约 2 周，表中日期均为<b>结算/披露日</b>而非建仓日。</p>
     <div class="twocol">
       <div class="tcard"><div class="th"><b>SI% 上升最多</b><span class="badge up">TOP 10</span></div><div id="t_si_up"></div></div>
       <div class="tcard"><div class="th"><b>SI% 下降最多</b><span class="badge dn">TOP 10</span></div><div id="t_si_dn"></div></div>
     </div>
 
-    <div class="sh"><span class="en">03 / Short Value Delta</span><h2>淡仓变化对应市值 · TOP10</h2><div class="line"></div></div>
+    <div class="sh"><span class="en">03 / Short Value Delta</span><h2>淡仓变化对应市值 · TOP10</h2><span class="shdate" id="date_mv"></span><div class="line"></div></div>
     <p class="sub">最近一期淡仓股数变化 × 对应股价，估算的<b>淡仓市值增减</b>（百万本币）。市值列给出发行市值作参照，便于识别淡仓变化相对公司体量的 significance。</p>
     <div class="twocol">
       <div class="tcard"><div class="th"><b>淡仓市值增加最多</b><span class="badge up">TOP 10</span></div><div id="t_mv_up"></div></div>
@@ -140,6 +140,21 @@
       <div class="note" id="btNote"></div>
     </div>
 
+    <div class="sh"><span class="en">01b / Options Signal</span><h2>期权因子历史训练与回测</h2><div class="line"></div></div>
+    <p class="sub">用历史每日期权链（<b>行权价 / 到期日 / 名义金额 / IV / Term Structure / 每日成交</b>）计算的因子，经时间顺序样本外验证（train/test）。下方为 7 个因子的样本外 IC 与多空分组收益，以及基于历史信号的滚动回测。</p>
+    <div class="panel pad">
+      <div class="modelgrid">
+        <div>
+          <div class="chartbox"><div class="ct">期权信号净值曲线（历史信号，起点=1）</div><div class="echart" id="ecOptBT"></div></div>
+          <div id="optStat" style="margin-top:8px"></div>
+        </div>
+        <div>
+          <div id="optFactorTable"></div>
+        </div>
+      </div>
+      <div class="note" id="optNote"></div>
+    </div>
+
     <div class="sh"><span class="en">02 / Top & Bottom</span><h2>当前最看好 / 最看空 各 10 只</h2><div class="line"></div></div>
     <div class="twocol">
       <div class="tcard"><div class="th"><b>最看好 TOP10</b><span class="badge up">LONG</span></div><div id="t_top"></div></div>
@@ -179,7 +194,8 @@
   <footer>
     <div class="fhd">做空数据分析 · Short Interest Desk</div>
     <p><b>数据来源：</b>港股每日沽空与淡仓（HKEX / SFC，经东财整理）、港股通持股（港交所披露易）、港美股期权（HKEX 每日衍生品报告 / Nasdaq 期权链），美股每日沽空（FINRA 每日 Short Volume）、Short Interest（Nasdaq，仅 Nasdaq 上市）、行情（Nasdaq / 腾讯）。</p>
-    <p><b>数据对齐：</b>淡仓数据为周/双周频且官方披露存在延时，模型已按「可得日」对齐，避免使用尚未公开的信息；每日沽空占比为当日收盘后可得。</p>
+    <p><b>数据对齐：</b>淡仓数据为周/双周频且官方披露存在延时，模型已按「可得日」对齐，避免使用尚未公开的信息；每日沽空占比为当日收盘后可得。期权综合信号由历史期权链因子构建、经样本外 IC 验证，仅用于当前截面选股（避免前视），其历史回测单独展示。</p>
+    <p><b>数据更新：</b>页面右上角「更新数据」按钮通过 GitHub Actions 手动触发；后台另设每日凌晨定时任务自动刷新当日榜单与图表。数据更新仅提交 short/ 目录，不影响其他看板。</p>
     <p><b>免责声明：</b>本页面为量化研究演示，所有回测结果为历史模拟，不构成任何投资建议。</p>
     <p><a href="../index.html">← 返回 HK Research Desk 总览</a> · <a href="../longshort/">股票多空</a> · <a href="../option/">期权分析</a> · <a href="../hkconnect/">港股通持股</a></p>
   </footer>
