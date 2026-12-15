@@ -162,3 +162,13 @@ input[type=range]{width:100%;margin:14px 0 2px;accent-color:var(--blue)}
 .sc-bar i{display:block;height:100%;border-radius:3px}
 .hit-tag{display:inline-block;font-size:9.5px;line-height:1.4;padding:1px 5px;border-radius:4px;background:#f5f7f9;border:1px solid var(--line2);margin:0 3px 3px 0;white-space:nowrap;color:var(--ink2)}
 footer{border-top:1px solid var(--line);background:#fff;margin-top:44px;padding:22px 0;color:var(--ink3);font-size:11.5px}
+
+/* 招股书中介信息 */
+.media-box{margin-top:12px;border:1px solid var(--line2);border-radius:8px;background:#fbfcfe;padding:10px 12px}
+.media-hd{font-size:11px;color:var(--ink3);margin-bottom:6px;display:flex;justify-content:space-between;gap:10px}
+.media-hd span{font-size:10px;color:var(--ink3)}
+.media-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px}
+@media(max-width:700px){.media-grid{grid-template-columns:1fr}}
+.media-grid div{display:flex;gap:8px;font-size:12px;line-height:1.6}
+.media-grid span{flex:0 0 84px;color:var(--ink3)}
+.media-grid b{font-weight:500;color:var(--ink);word-break:break-word}
