@@ -1651,6 +1651,216 @@
       '</div>';
   }
 
+  /* ---------- 原油：供需 / 库存 / 计价 / 通胀传导 ---------- */
+  function renderOil() {
+    const c = ctx();
+    const cmd = (S.data && S.data.cmd) || [];
+    const find = (en) => cmd.find((x) => x.en === en) || {};
+    const wti = find('WTI Crude'), brt = find('Brent'), gas = find('Nat Gas'), gl = find('Gold');
+    const bw = (isNum(wti.price) && isNum(brt.price)) ? brt.price - wti.price : null;
+    const wti20 = (wti.pts && wti.pts.length > 11) ? (() => { const p = wti.pts; return (p[p.length - 1][1] / p[p.length - 12][1] - 1) * 100; })() : null;
+
+    // EIA 库存（万桶）
+    const inv = IND('EIA_WSTK_CHG') || {};
+    const iv = (inv.pts || []).slice(-26);
+    const invLast = isNum(inv.last) ? inv.last : null;
+    const inv4 = iv.length >= 4 ? iv.slice(-4).reduce((a, b) => a + b[1], 0) / 4 : null;
+    const draw = (inv4 || 0) < 0; // 去库=供给偏紧
+
+    const demandOk = (c.cnPmi || 50) >= 50 && (c.wei || 0) > 0;
+    const demandWeak = (c.cnPmi || 50) < 50 || (c.wei || 0) < -0.5;
+    const oilUp = (wti.r60 || 0) > 5, oilDn = (wti.r60 || 0) < -5;
+    const goldOil = c.goldOil;
+    const oilHigh = isNum(goldOil) && goldOil < 20;
+
+    const verdicts = [
+      ['供给 · 库存', 'Supply & Stocks', [
+        '<b>EIA 库存</b>：商业原油库存周变化 <b>' + (isNum(invLast) ? (invLast > 0 ? '+' : '') + nf(invLast, 0) + ' 万桶' : '—') +
+        '</b>（' + esc(inv.date || '最近一期') + '），4 周均值 ' + (isNum(inv4) ? (inv4 > 0 ? '+' : '') + nf(inv4, 0) + ' 万桶' : '—') + '——' +
+        (draw ? '连续去库，现货供需偏紧，对油价构成支撑。' : '持续累库，供给宽松或需求走弱，压制油价。'),
+        '<b>价差结构</b>：Brent−WTI <b>' + (bw === null ? '—' : nf(bw, 2) + ' 美元') + '</b>——' +
+        (bw !== null && bw > 6 ? '价差走阔指向海运/地缘溢价与非美需求相对强。' : '价差收窄，区域供需趋于平衡。'),
+        '<b>供给弹性</b>：OPEC+ 减产执行率、美页岩钻机数无免费实时源，用库存与价差作为供需缺口的 observable 代理。',
+        '<b>传导</b>：' + (draw ? '去库 → 现货升水与近端走强 → 通胀预期抬头的风险上升。' : '累库 → 现货宽松 → 通胀压力缓和。')
+      ], draw ? '结论：<b>库存去化、供给偏紧</b>——油价下方有支撑，关注通胀预期上行对长久期债券的压制；单周库存噪声大，以 4 周方向为准。'
+        : '结论：<b>库存累积、供给宽松</b>——油价上行需需求配合，累库延续则能源敞口保持低配。'],
+      ['需求 · 景气', 'Demand', [
+        '<b>中国</b>：制造业 PMI <b>' + nf(c.cnPmi, 1) + '</b>（' + (c.cnPmi >= 50 ? '荣枯线上' : '荣枯线下') + '）——中国是全球原油需求增量的主要来源。',
+        '<b>美国</b>：WEI <b>' + nf(c.wei, 2) + '</b>——' + ((c.wei || 0) > 0 ? '高于趋势，需求有韧性。' : '低于趋势，需求边际走弱。'),
+        '<b>价格动量</b>：WTI 60 日 <b>' + pctS(wti.r60, 1) + '</b>、20 日 ' + pctS(wti20, 1) + '——' +
+        (oilUp ? '中期趋势向上，需求预期或风险溢价主导。' : oilDn ? '中期趋势向下，需求担忧主导。' : '区间震荡，缺乏方向。'),
+        '<b>传导</b>：' + (demandOk ? '中美共振扩张 → 需求端对油价形成支撑。' : demandWeak ? '中美景气偏弱 → 需求缺乏弹性，油价易被供给扰动放大波动。' : '中美景气分化 → 需求信号中性。')
+      ], demandOk ? '结论：<b>需求端扩张支撑</b>——油价回调可视为配置窗口，能源股相对受益；PMI 跌破 50 且 WEI 转负则下调需求判断。'
+        : demandWeak ? '结论：<b>需求端疲弱</b>——反弹逢高减能源敞口，油价的通缩信号利好债券久期。'
+        : '结论：<b>需求中性</b>——油价由供给与地缘主导，不做需求侧的趋势假设。'],
+      ['计价 · 美元', 'USD Denomination', [
+        '<b>美元指数</b>：<b>' + nf(c.dxy, 2) + '</b>（20 日 ' + pctS(c.dxy20, 1) + '）——原油以美元计价，' +
+        ((c.dxy20 || 0) > 0 ? '强美元对油价构成折价。' : '弱美元减轻计价压力、抬升以美元计价的大宗。'),
+        '<b>实际利率</b>：10Y <b>' + nf(c.real10, 2) + '%</b>（20 日 ' + bpS(c.dReal) + '）——实际利率上行同时抬升持有商品的机会成本。',
+        '<b>金油比</b>：<b>' + nf(goldOil, 1) + '</b>——' + (oilHigh ? '金油比偏低，风险偏好强、工业需求定价占优。' : '金油比偏高，避险情绪浓、工业需求偏弱。'),
+        '<b>传导</b>：' + (((c.dxy20 || 0) > 0 && (c.dReal || 0) > 0) ? '强美元 + 实际利率上行双重压制油价与大宗。' : '计价与实际利率环境对大宗中性或偏友好。')
+      ], ((c.dxy20 || 0) > 1 && (c.dReal || 0) > 0) ? '结论：<b>计价逆风</b>——强美元与高实际利率压制油价，能源敞口对冲汇率风险。'
+        : ((c.dxy20 || 0) < -1) ? '结论：<b>计价顺风</b>——弱美元抬升美元计价大宗，能源与商品可适度超配。'
+        : '结论：<b>计价中性</b>——油价回归自身供需，美元方向是次级变量。'],
+      ['通胀传导', 'Inflation Pass-through', [
+        '<b>通胀预期</b>：10Y 盈亏平衡 <b>' + nf(c.be10, 2) + '%</b>（20 日 ' + bpS(c.dBe10) + '）——油价通过通胀预期影响名义利率与久期定价。',
+        '<b>汽油零售</b>：<b>' + nf(last('GASREGW'), 3) + ' 美元/加仑</b>——终端油价向 CPI 能源分项传导的直接渠道。',
+        '<b>天然气</b>：Henry Hub <b>' + nf(gas.price, 2) + '</b> 美元——能源价格谱系分化，油气比反映相对供需。',
+        '<b>传导链</b>：' + (oilUp ? '油价上行 → 通胀预期抬头 → 名义利率上行、长久期债券承压、能源与通胀保值资产受益。'
+          : oilDn ? '油价下行 → 通胀压力缓解 → 利好债券久期、能源股承压。' : '油价区间震荡 → 对通胀路径影响中性。')
+      ], oilUp ? '结论：<b>通胀端偏鹰</b>——油价趋势上行时减长久期、加能源与短久期；通胀预期突破前高是确认信号。'
+        : oilDn ? '结论：<b>通胀端偏鸽</b>——油价走弱为债券久期打开空间，能源股相对承压。'
+        : '结论：<b>通胀影响中性</b>——油价区间内对利率与久期方向不构成主要驱动。']
+    ];
+    document.getElementById('oilVerdict').innerHTML = verdicts.map((v) => bondVerdictCard(v[0] + ' · 传导结论', v[1], v[2], v[3])).join('');
+
+    const gauge = (v, left, right, invert) => {
+      const x = isNum(v) ? clamp(50 + v * (invert ? -1 : 1) * 8, 3, 97) : 50;
+      return '<div class="gauge"><div class="track"><div class="needle" style="left:' + x + '%"></div></div>' +
+        '<div class="scale"><span>' + left + '</span><span>' + right + '</span></div></div>';
+    };
+    document.getElementById('oilState').innerHTML = [
+      '<div class="panel state k3"><div class="lbl">WTI 价格动量</div>' +
+      '<div class="val ' + cls(wti.r60) + '">' + nf(wti.price, 2) + '<small>' + pctS(wti.r60) + ' / 60日</small></div>' +
+      '<div class="desc">' + (oilUp ? '中期趋势向上' : oilDn ? '中期趋势向下' : '区间震荡') + ' · 20 日 ' + pctS(wti20, 1) + '</div>' +
+      gauge(wti.r60, '弱势', '强势', false) + '</div>',
+      '<div class="panel state k2"><div class="lbl">EIA 库存 4 周</div>' +
+      '<div class="val ' + (draw ? 'up' : 'down') + '">' + (isNum(inv4) ? (inv4 > 0 ? '+' : '') + nf(inv4, 0) : '—') + '<small>万桶 / 周</small></div>' +
+      '<div class="desc">' + (draw ? '连续去库，供给偏紧' : '持续累库，供给宽松') + ' · 单周 ' + (isNum(invLast) ? nf(invLast, 0) : '—') + '</div>' +
+      gauge(inv4, '累库', '去库', true) + '</div>',
+      '<div class="panel state k1"><div class="lbl">Brent − WTI 价差</div>' +
+      '<div class="val">' + (bw === null ? '—' : nf(bw, 2)) + '<small>美元 / 桶</small></div>' +
+      '<div class="desc">' + (bw !== null && bw > 6 ? '海运/地缘溢价走阔' : '区域价差收窄') + ' · 金油比 ' + nf(goldOil, 1) + '</div>' +
+      gauge(bw, '收窄', '走阔', false) + '</div>',
+      '<div class="panel state k4"><div class="lbl">通胀传导（10Y BEI）</div>' +
+      '<div class="val">' + nf(c.be10, 2) + '%<small>' + bpS(c.dBe10) + ' / 20日</small></div>' +
+      '<div class="desc">' + ((c.dBe10 || 0) > 5 ? '通胀预期上行，压制久期' : '通胀预期平稳或回落') + '</div>' +
+      gauge(c.dBe10, '回落', '上行', false) + '</div>'
+    ].join('');
+
+    const normGoldOil = (x, base) => { const p = (x && x.pts) || []; if (p.length < 2) return []; return p.map((q) => [q[0], Math.round(q[1] / base * 1000) / 10]); };
+    chart(document.getElementById('oilPriceChart'), {
+      series: [
+        { pts: (wti.pts || []).slice(-60), color: '#2b5f8a' },
+        { pts: (brt.pts || []).slice(-60), color: '#c8322b' },
+        { pts: normGoldOil(gl, 40).slice(-60), color: '#a9812f', axis: 'r' }
+      ], h: 200, yDec: 0, yDec2: 0
+    });
+    document.getElementById('oilPriceMeta').textContent = 'WTI ' + nf(wti.price, 2) + ' · Brent ' + nf(brt.price, 2) + ' · 金油比 ' + nf(goldOil, 1);
+    const ma4 = iv.map((p, i) => [p[0], i >= 3 ? iv.slice(i - 3, i + 1).reduce((a, b) => a + b[1], 0) / 4 : p[1]]);
+    chart(document.getElementById('oilInvChart'), {
+      series: [
+        { pts: iv, color: '#2b5f8a' },
+        { pts: ma4, color: '#a9812f', dash: true }
+      ], h: 200, yDec: 0, hline: 0, hlabel: '前后平衡'
+    });
+    document.getElementById('oilInvMeta').textContent = '最新 ' + (isNum(invLast) ? nf(invLast, 0) + ' 万桶' : '—') + ' · ' + esc(inv.date || '');
+
+    const oilCards = [
+      ['WTI 20日', pctS(wti20, 1), wti20, '近端动量，正=上涨'],
+      ['WTI 60日', pctS(wti.r60, 1), wti.r60, '中期趋势'],
+      ['WTI 250日', pctS(wti.r250, 1), wti.r250, '年度趋势'],
+      ['52周分位', isNum(wti.pos52) ? wti.pos52.toFixed(0) + '%' : '—', null, '区间 ' + nf(wti.lo52, 0) + '–' + nf(wti.hi52, 0)]
+    ];
+    document.getElementById('oilCards').innerHTML = oilCards.map((x) =>
+      '<div class="panel state"><div class="lbl">' + x[0] + '</div><div class="val ' + cls(x[2]) + '">' + x[1] + '</div>' +
+      '<div class="desc">' + x[3] + '</div></div>').join('');
+
+    const energy = cmd.filter((x) => ['WTI Crude', 'Brent', 'Nat Gas'].indexOf(x.en) >= 0);
+    document.getElementById('oilGrid').innerHTML = energy.map((x) => fxCard(x, 'cmd')).join('') || '<div class="panel pad mut">能源数据未就绪</div>';
+
+    const sig = [
+      ['能源股 / 原油多头',
+        oilUp || draw ? '超配' : oilDn ? '低配' : '中性',
+        'WTI 60 日 ' + pctS(wti.r60, 1) + '、库存 4 周 ' + (isNum(inv4) ? (inv4 > 0 ? '+' : '') + nf(inv4, 0) + ' 万桶' : '—'),
+        draw && oilUp ? '去库 + 趋势向上，供需共振' : demandWeak ? '需求走弱，反弹即减仓' : '库存转累或 WTI 20 日动量转负'],
+      ['债券久期（通胀渠道）',
+        oilUp ? '减久期' : oilDn ? '加久期' : '中性',
+        '10Y 盈亏平衡 ' + nf(c.be10, 2) + '%（20 日 ' + bpS(c.dBe10) + '）',
+        oilUp ? '油价上行抬升通胀预期，压制长久期' : '油价走弱打开久期空间',
+        '油价重回上涨且 BEI 突破前高'],
+      ['通胀保值 / 黄金',
+        oilUp && (c.dBe10 || 0) > 5 ? '增配' : '基础仓位',
+        '金油比 ' + nf(goldOil, 1) + '、BEI 20 日 ' + bpS(c.dBe10),
+        '油价与通胀预期同升时，通胀保值资产受益',
+        '实际利率反弹 40bp 或油价趋势转负']
+    ];
+    document.getElementById('oilSignals').innerHTML = sig.map((s) =>
+      '<div class="panel pad"><div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:13px">' + esc(s[0]) + '</b>' +
+      '<span class="tag ' + (s[1] === '超配' || s[1] === '加久期' || s[1] === '增配' ? 'up' : '') + '" style="margin-left:auto">' + esc(s[1]) + '</span></div>' +
+      '<div class="note" style="margin-top:8px">' + esc(s[2]) + '<br><span class="mut">触发：</span>' + esc(s[3]) + '<br><span class="mut">失效：</span>' + esc(s[4] || '—') + '</div></div>').join('');
+  }
+
+  /* ---------- 大类资产相关性：矩阵 + 解读 + 配置 ---------- */
+  function renderCorr() {
+    const corr = (S.data && S.data.corr) || {};
+    const mEl = document.getElementById('corrMatrix');
+    if (!corr.ok || !corr.matrix) {
+      if (mEl) mEl.innerHTML = '<div class="mut" style="padding:18px;font-size:12px">相关性数据未就绪</div>';
+      return;
+    }
+    const labels = corr.labels || [], M = corr.matrix;
+    const n = labels.length;
+    document.getElementById('corrMeta').textContent = corr.n_weeks + ' 周 · ' + (corr.start || '') + ' ~ ' + (corr.end || '');
+    document.getElementById('corrWindow').textContent = (corr.n_weeks || 0) + ' 周窗口';
+
+    const cell = 46, pad = 84, size = pad + cell * n + 8;
+    let h = '<svg viewBox="0 0 ' + size + ' ' + size + '" style="width:100%;max-width:' + size + 'px;height:auto;font-family:var(--mono)">';
+    for (let j = 0; j < n; j++) {
+      h += '<text x="' + (pad + j * cell + cell / 2) + '" y="' + (pad - 8) + '" text-anchor="middle" font-size="11" fill="var(--ink2)">' + esc(labels[j]) + '</text>';
+    }
+    for (let i = 0; i < n; i++) {
+      h += '<text x="' + (pad - 8) + '" y="' + (pad + i * cell + cell / 2 + 4) + '" text-anchor="end" font-size="11" fill="var(--ink2)">' + esc(labels[i]) + '</text>';
+      for (let j = 0; j < n; j++) {
+        const v = M[i][j], val = isNum(v) ? v : 0, a = Math.min(1, Math.abs(val) * 1.15);
+        const fill = i === j ? '#eceff2' : (val >= 0 ? 'rgba(200,50,43,' + (0.12 + a * 0.72) + ')' : 'rgba(31,138,95,' + (0.12 + a * 0.72) + ')');
+        const x = pad + j * cell, y = pad + i * cell;
+        h += '<rect x="' + x + '" y="' + y + '" width="' + (cell - 3) + '" height="' + (cell - 3) + '" rx="4" fill="' + fill + '"/>';
+        h += '<text x="' + (x + (cell - 3) / 2) + '" y="' + (y + (cell - 3) / 2 + 4) + '" text-anchor="middle" font-size="10.5" fill="' + (a > 0.55 ? '#fff' : 'var(--ink)') + '">' + (isNum(v) ? v.toFixed(2) : '—') + '</text>';
+      }
+    }
+    h += '</svg>';
+    mEl.innerHTML = h;
+
+    const R = corr.recent || {}, SH = corr.shifts || {};
+    const kv = (pair, name) => {
+      const r = R[pair], s = SH[pair];
+      if (!isNum(r)) return '<li>' + esc(name) + '：数据不足</li>';
+      const tag = r > 0.3 ? '正相关' : r < -0.3 ? '负相关' : '弱相关';
+      const shift = isNum(s) ? '，较前半段' + (s > 0 ? '走强 ' + (s * 100).toFixed(0) + 'pp' : '走弱 ' + Math.abs(s * 100).toFixed(0) + 'pp') : '';
+      const desc = pair === 'gold_dxy' ? (r < -0.2 ? '弱美元利好黄金的逻辑仍成立。' : '黄金与美元脱钩，定价转向避险/央行购金。')
+        : pair === 'gold_spx' ? (r > 0.3 ? '黄金与股票同涨，流动性/去美元化叙事主导。' : '黄金发挥避险对冲作用。')
+        : pair === 'bond_spx' ? (r < 0 ? '股债负相关，债券可对冲股票回撤。' : '股债同向，久期的分散价值下降。')
+        : pair === 'oil_dxy' ? (r < -0.2 ? '强美元压制油价，计价效应显著。' : '油价与美元同向，供给/地缘主导。')
+        : pair === 'cny_spx' ? (r < 0 ? '人民币贬值对应股票偏弱，外资敏感。' : '汇率与股市同向。')
+        : '油价与黄金联动反映通胀/避险预期。';
+      return '<li><b>' + esc(name) + '</b> 近半段 ' + r.toFixed(2) + '（' + tag + shift + '）——' + desc + '</li>';
+    };
+    let vh = '<ul style="margin:0;padding-left:18px;font-size:12.5px;line-height:1.95;color:var(--ink2)">';
+    vh += kv('gold_spx', '黄金 × 美股') + kv('gold_dxy', '黄金 × 美元') + kv('bond_spx', '美债 × 美股') +
+      kv('oil_dxy', '原油 × 美元') + kv('cny_spx', '人民币 × 美股') + '</ul>';
+    document.getElementById('corrVerdict').innerHTML = vh;
+
+    const goldDxy = R.gold_dxy, bondSpx = R.bond_spx;
+    const hedgeScarce = isNum(bondSpx) && bondSpx > 0;
+    const goldHedge = isNum(goldDxy) && goldDxy < -0.2;
+    const alloc = [
+      ['股票', hedgeScarce ? '中性偏谨慎' : '中性',
+        '股债' + (hedgeScarce ? '同向，久期对冲失效，降低组合净风险敞口' : '负相关，可用债券平衡权益波动'), '相关性矩阵 + 当前中美景气'],
+      ['债券 / 久期', hedgeScarce ? '精选短中端' : '标配久期',
+        hedgeScarce ? '与股票同向时分散价值下降，优先 carry 而非资本利得' : '维持久期作为股票回撤对冲', 'bond_spx = ' + (isNum(bondSpx) ? bondSpx.toFixed(2) : '—')],
+      ['黄金', '战略配置',
+        goldHedge ? '与美元负相关，作为去美元化与实际利率对冲保留基础仓位' : '与美元相关性减弱，定位为尾部风险对冲', 'gold_dxy = ' + (isNum(goldDxy) ? goldDxy.toFixed(2) : '—')],
+      ['原油 / 能源', '战术灵活',
+        '与美元负相关时受计价压制；供给事件驱动为主，仓位随库存方向调整', 'oil_dxy = ' + (isNum(R.oil_dxy) ? R.oil_dxy.toFixed(2) : '—')],
+      ['人民币资产', '对冲汇率',
+        'USDCNY 与 A 股负相关时，外资敏感板块需对冲汇率敞口', 'cny_spx = ' + (isNum(R.cny_spx) ? R.cny_spx.toFixed(2) : '—')]
+    ];
+    document.getElementById('corrAlloc').innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>资产</th><th>建议</th><th>依据（未来 3 个月）</th><th>相关性读数</th></tr></thead><tbody>' +
+      alloc.map((a) => '<tr><td><b>' + esc(a[0]) + '</b></td><td>' + esc(a[1]) + '</td><td>' + esc(a[2]) + '</td><td class="mut">' + esc(a[3]) + '</td></tr>').join('') +
+      '</tbody></table></div><div class="src" style="margin-top:8px">相关系数为近 ' + (corr.n_weeks || 0) + ' 周样本统计，同一资产对在不同宏观状态下可能翻转方向；建议为概率倾向，非确定性预测，不构成投资建议。</div>';
+  }
+
   function renderFX() {
     const c = ctx();
     const fx = (S.data && S.data.fx) || [];
@@ -1990,6 +2200,8 @@
     try { renderInflation(); } catch (e) { console.error('inflation', e); }
     try { renderLiquidity(); } catch (e) { console.error('liquidity', e); }
     try { renderFX(); } catch (e) { console.error('fx', e); }
+    try { renderOil(); } catch (e) { console.error('oil', e); }
+    try { renderCorr(); } catch (e) { console.error('corr', e); }
     try { renderTransmission(); } catch (e) { console.error('tx', e); }
     try { renderCalendar(); } catch (e) { console.error('cal', e); }
     try { renderBond(); } catch (e) { console.error('bond', e); }

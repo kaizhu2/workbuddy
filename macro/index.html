@@ -24,6 +24,7 @@
       <button data-p="fx">汇率 · 大宗</button>
       <button data-p="tx">传导 · 交易</button>
       <button data-p="bond">债券</button>
+      <button data-p="oil">原油</button>
       <button data-p="stock">股票</button>
       <button data-p="data">数据</button>
       <button data-p="cal">日历</button>
@@ -84,6 +85,28 @@
     <span class="right" id="kpiRight"></span>
   </div>
   <div class="grid g6" id="kpiGrid"></div>
+
+  <div class="sec-hd">
+    <h2>大类资产相关性</h2>
+    <span class="hint">金价 / 油价 / 美债 / 股票 / 美元 / 人民币 · 对齐周收益率自算 Pearson</span>
+    <span class="right" id="corrMeta"></span>
+  </div>
+  <div class="grid g2">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">相关性矩阵</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="corrWindow"></span></div>
+      <div id="corrMatrix" style="margin-top:10px"></div>
+      <div class="src" style="margin-top:8px">红 = 正相关（同向）· 绿 = 负相关（反向）；数值为近 3 年对齐周收益率的 Pearson 系数。美债用 10Y 收益率取负代表"价格方向"。</div>
+    </div>
+    <div class="panel pad">
+      <h3>相关结构 · 解读与配置</h3>
+      <div class="src" style="margin-top:4px">左侧矩阵为全窗口结构；下列解读取近半段，用于捕捉相关性的最新切换</div>
+      <div id="corrVerdict" style="margin-top:8px"></div>
+    </div>
+  </div>
+  <div class="panel pad" style="margin-top:14px">
+    <h3>未来 3 个月配置建议</h3>
+    <div id="corrAlloc" style="margin-top:8px"></div>
+  </div>
 
   <div class="sec-hd">
     <h2>今日交易建议 · 中国</h2>
@@ -550,6 +573,57 @@
   </div>
 </section>
 
+<!-- ==================== 原油 ==================== -->
+<section class="page" id="p-oil">
+  <h1>原油 · 供需 · 库存 · 通胀传导</h1>
+  <p class="sub">围绕<b>供给（OPEC+ / 美页岩）、需求（中美景气）、库存（EIA 商业原油）、美元计价、期限结构</b>五条主线，
+    把油价拆成可验证的读数与传导链；价格用外盘期货主力连续日线，库存用 EIA 官方周度数据，
+    需求端用中美 PMI / WEI 代理，所有结论<b>读数驱动、随数据自动更新</b>。</p>
+
+  <div class="sec-hd"><h2>传导逻辑与结论</h2><span class="hint">供给 / 需求 / 库存 / 计价四条主线，与规则引擎同源</span></div>
+  <div class="grid g2" id="oilVerdict"></div>
+
+  <div class="sec-hd"><h2>油市状态卡</h2><span class="hint">价格动量 / 库存水位 / 通胀传导 / 计价环境</span></div>
+  <div class="grid g4" id="oilState"></div>
+
+  <div class="sec-hd">
+    <h2>价格与库存</h2>
+    <span class="hint">金油比 = 避险强弱；Brent−WTI = 海运与地缘溢价；EIA 库存为周度官方值</span>
+  </div>
+  <div class="grid g2">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">WTI / Brent / 金油比</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="oilPriceMeta"></span></div>
+      <div id="oilPriceChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>WTI（左）</span><span><i style="background:#c8322b"></i>Brent（左）</span><span><i style="background:#a9812f"></i>金油比（右）</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">EIA 商业原油库存周变化</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="oilInvMeta"></span></div>
+      <div id="oilInvChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#2b5f8a"></i>周变化（万桶）</span><span><i style="background:#a9812f"></i>4 周均值</span></div>
+    </div>
+  </div>
+
+  <div class="sec-hd"><h2>价格结构与需求代理</h2><span class="hint">近端动量 + 需求景气，判断油价对通胀与久期的方向</span></div>
+  <div class="grid g4" id="oilCards"></div>
+
+  <div class="sec-hd"><h2>能源品种纵览</h2><span class="hint">CTA 信号三因子投票，方向来自动量 / 均线 / 通道 / 均值回复</span></div>
+  <div class="grid g4" id="oilGrid"></div>
+
+  <div class="sec-hd"><h2>原油投资建议</h2><span class="hint">方向 + 触发条件 + 失效条件，随读数自动重算</span></div>
+  <div class="grid g3" id="oilSignals"></div>
+
+  <div class="panel pad" style="margin-top:14px">
+    <h3>方法与数据缺口（如实说明）</h3>
+    <ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">
+      <li><b>价格</b>：WTI / Brent / 天然气 / 汽油为外盘期货或 FRED 现货日频，取最近一年；实时报价来自腾讯行情。</li>
+      <li><b>库存</b>：EIA 商业原油库存周变化（万桶）为官方周度数据；4 周均值平滑单周噪声，累库/去库方向比绝对值更重要。</li>
+      <li><b>需求代理</b>：中国制造业 PMI 与美国 WEI 作为全球原油需求的高频代理；OPEC+ 产量决议与 EIA 需求预测无免费实时源，未纳入。</li>
+      <li><b>数据缺口</b>：OPEC+ 减产执行率、CFTC 原油净多头持仓、裂解价差（3-2-1）、全球浮仓、炼厂开工率——免费源不可得或未接入，未用编造数据填充。</li>
+      <li><b>历史统计</b>：动量与相关性为样本统计，不构成未来收益承诺。</li>
+    </ul>
+  </div>
+</section>
+
 <!-- ==================== 股票 ==================== -->
 <section class="page" id="p-stock">
   <h1>股票 · 中美市场环境与配置</h1>
@@ -738,7 +812,7 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261211b"></script>
+<script src="./app.js?v=20261215a"></script>
 <script src="../header.js"></script>
 <script>
 DeskHeader.init({ asof: "" });

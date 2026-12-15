@@ -574,6 +574,124 @@ def build_derived(ind):
 
 
 # ---------------------------------------------------------------------------
+# 大类资产相关性：对齐日频 → 周度收益率 → Pearson 相关矩阵（金/油/债/股/美元/人民币）
+# 数据全部来自本脚本已抓取的免费源；债券用 10Y 收益率取负号转为"价格方向"，
+# 使矩阵方向符合直觉（债券价格与股票同涨同跌时为正）。
+def _pearson(a, b):
+    n = len(a)
+    if n < 8:
+        return None
+    ma = sum(a) / n; mb = sum(b) / n
+    va = sum((x - ma) ** 2 for x in a); vb = sum((x - mb) ** 2 for x in b)
+    if va <= 0 or vb <= 0:
+        return None
+    return sum((a[i] - ma) * (b[i] - mb) for i in range(n)) / (va * vb) ** 0.5
+
+
+_CORR_ASSETS = [
+    ("gold", "黄金", "Gold", "#a9812f", ("GC", "ak")),
+    ("oil", "原油", "WTI Oil", "#2b5f8a", ("CL", "ak")),
+    ("bond", "美债", "US 10Y", "#1f8a5f", ("DGS10", "fred")),
+    ("spx", "美股", "S&P 500", "#c8322b", ("SP500", "fred")),
+    ("dxy", "美元", "USD Index", "#6b5b95", ("DTWEXBGS", "fred")),
+    ("cny", "人民币", "CNY", "#b5651d", ("DEXCHUS", "fred")),
+]
+
+
+def build_corr():
+    try:
+        cache_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "cmd.json")
+        with open(cache_path, encoding="utf-8") as fh:
+            ccache = json.load(fh)
+    except Exception:
+        ccache = {}
+
+    raw = {}
+    for key, _name, _en, _col, (sid, src) in _CORR_ASSETS:
+        pts = []
+        if src == "ak":
+            hit = ccache.get("%s|ak" % sid) or {}
+            pts = [[d, float(v)] for d, v in (hit.get("pts") or []) if _isnum(v)]
+        else:
+            pts = fred_series(sid, "D")
+        if sid == "DGS10":  # 收益率 → 价格方向（取负）
+            pts = [[d, -v] for d, v in pts if _isnum(v)]
+        raw[key] = pts
+
+    # 以最近约 3 年为窗；按日期对齐（取所有资产都有的交易日交集）
+    cutoff = (datetime.now() - timedelta(days=365 * 3)).strftime("%Y-%m-%d")
+    maps = {}
+    for key, pts in raw.items():
+        maps[key] = {d: v for d, v in pts if d >= cutoff}
+    common = set(maps[_CORR_ASSETS[0][0]])
+    for key in maps:
+        common &= set(maps[key])
+    dates = sorted(common)
+    if len(dates) < 60:
+        return {"ok": False, "reason": "对齐交易日不足"}
+
+    # 日频 → 周频（每 5 个交易日取最后一个收盘），再算周收益率
+    idx = list(range(0, len(dates), 5))
+    if idx[-1] != len(dates) - 1:
+        idx.append(len(dates) - 1)
+    wdates = [dates[i] for i in idx]
+    levels = {}
+    for key in maps:
+        levels[key] = [maps[key][d] for d in wdates]
+    rets = {}
+    for key in maps:
+        p = levels[key]
+        rets[key] = [(p[i] / p[i - 1] - 1) * 100 if p[i - 1] else 0.0 for i in range(1, len(p))]
+    rdates = wdates[1:]
+
+    n = len(_CORR_ASSETS)
+    keys = [a[0] for a in _CORR_ASSETS]
+    matrix = [[None] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i, n):
+            r = _pearson(rets[keys[i]], rets[keys[j]])
+            matrix[i][j] = matrix[j][i] = (round(r, 3) if r is not None else None)
+
+    # 滚动 26 周相关：最近一段 vs 前一段，用于判断相关性是否在切换
+    def window_corr(i, j, arr):
+        return _pearson(arr[keys[i]], arr[keys[j]])
+
+    half = len(rdates) // 2
+    recent = {}
+    shifts = {}
+    for pair in [("gold", "spx"), ("gold", "dxy"), ("gold", "oil"), ("bond", "spx"), ("oil", "dxy"), ("cny", "spx")]:
+        i, j = keys.index(pair[0]), keys.index(pair[1])
+        r_all = window_corr(i, j, rets)
+        r_recent = _pearson(rets[keys[i]][half:], rets[keys[j]][half:])
+        r_early = _pearson(rets[keys[i]][:half], rets[keys[j]][:half])
+        recent[pair[0] + "_" + pair[1]] = round(r_recent, 3) if r_recent is not None else None
+        if r_recent is not None and r_early is not None:
+            shifts[pair[0] + "_" + pair[1]] = round(r_recent - r_early, 3)
+
+    return {
+        "ok": True,
+        "labels": [a[1] for a in _CORR_ASSETS],
+        "en": [a[2] for a in _CORR_ASSETS],
+        "colors": [a[3] for a in _CORR_ASSETS],
+        "keys": keys,
+        "matrix": matrix,
+        "recent": recent,
+        "shifts": shifts,
+        "n_weeks": len(rdates),
+        "start": rdates[0],
+        "end": rdates[-1],
+        "updated": datetime.now().strftime("%Y-%m-%d"),
+    }
+
+
+def _isnum(v):
+    try:
+        float(v); return True
+    except (TypeError, ValueError):
+        return False
+
+
+# ---------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "data.json"))
@@ -598,6 +716,17 @@ def main():
     for _k, _v in prev_hist.items():
         hist.setdefault(_k, _v)
     derived = build_derived(ind)
+
+    # ---- 大类资产相关性（金/油/债/股/美元/人民币，对齐周收益率） ----
+    corr = {"ok": False}
+    try:
+        corr = build_corr()
+        print("[ok] corr: %d weeks, %s ~ %s" % (corr.get("n_weeks", 0), corr.get("start", ""), corr.get("end", "")), file=sys.stderr)
+    except Exception as e:
+        print("[warn] corr block failed: %s" % str(e)[:150], file=sys.stderr)
+    if not corr.get("ok") and (prev.get("corr") or {}).get("ok"):
+        corr = prev["corr"]
+        print("[warn] corr empty -> fallback to previous snapshot", file=sys.stderr)
 
     # ---- China macro (AKShare) ----
     cn = {"ind": {}, "derived": {}}
@@ -709,6 +838,7 @@ def main():
         "cmd": mk["cmd"],
         "bt": mk["bt"],
         "pf": mk["pf"],
+        "corr": corr,
         "counts": {"series": len(ind) + len(cn.get("ind") or {}),
                    "quotes": len(quotes) + len(mk["fx"]) + len(mk["cmd"]),
                    "cal": len(calendar.get("events") or []),
@@ -725,6 +855,7 @@ def main():
             "Frankfurter / ECB — 交叉汇率（合成美元指数）",
             "国家统计局 / 中国人民银行 / 中债 — 中国宏观（AKShare）",
             "ECB 参考汇率 / 外盘期货日线（AKShare）— 汇率与大宗走势与回测",
+            "大类资产相关性 — FRED 日频(美债/标普/美元/人民币) + AKShare 日频(金/油)，对齐周收益率自算 Pearson",
             "FRED ACM (THREEFY) / TreasuryDirect TA_WS — 期限溢价与国债拍卖",
             "财政部 TIC — 外资持仓美债（月度）",
             "Shiller (shillerdata.com ie_data) — 标普 CAPE 与盈利收益率（月度）",
