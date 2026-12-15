@@ -270,7 +270,7 @@ function initStrategy(){
   // 1 诊断
   h+='<div class="st-sec"><div class="st-sec-h"><span class="n">1</span>为什么简单策略会亏损：诊断</div><div class="st-sec-d">先理解价差的市场结构，再谈策略</div>';
   h+='<div class="st-grid">';
-  h+='<div class="st-card"><h4><span class="ic">σ</span>价差是强趋势的</h4><p>全样本等权 Premium 从 2023 年的约 <b>153%</b> 一路收敛到 2026 年的约 <b>83%</b>，60 日自高达 <b>0.875</b>。这不是快速震荡回归的序列，而是带结构性趋势的慢过程。</p><ul><li>用 120 日滚动 Z-Score 判断"极值"，在下降趋势中会<b>反复误判为低估</b>而逆势做多</li><li>价差中枢本身在移动，"回归到历史均值"的假设失效</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">σ</span>价差是强趋势的</h4><p>全样本等权 Premium 从 2023 年的约 <b>130%</b> 一路收敛到 2026 年的约 <b>80%</b>，60 日自高达 <b>0.877</b>。这不是快速震荡回归的序列，而是带结构性趋势的慢过程。</p><ul><li>用 120 日滚动 Z-Score 判断"极值"，在下降趋势中会<b>反复误判为低估</b>而逆势做多</li><li>价差中枢本身在移动，"回归到历史均值"的假设失效</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">↕</span>H股波动更高</h4><p>实测 H股日均波动率 <b>3.19%</b>，A股 <b>2.60%</b>，H/A 波动比约 <b>1.22</b>；港股无涨跌停，个股单日 ±30% 并不罕见。</p><ul><li>单边"做多A空H"常因 H股暴跌而意外盈利，易被误当作策略有效</li><li>这是<b>波动率不对称</b>，不是稳定的价差收敛 alpha</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">!</span>原回测的陷阱</h4><p>早期版本用 <b>Premium 变化量</b>直接代理对冲收益、且未计成本、仅在有信号日统计，得到误导性的负收益。严谨回测须用<b>真实双边收益率</b> <span class="em">R = r<sub>A</sub> − r<sub>H</sub></span>，每日计收益（空仓=0），并扣除交易成本。</p></div>';
   h+='</div></div>';
@@ -279,7 +279,7 @@ function initStrategy(){
   h+='<div class="st-sec"><div class="st-sec-h"><span class="n">2</span>改进策略：市场中性 + 双重确认</div><div class="st-sec-d">不再赌单一方向，而是在横截面上做相对价值</div>';
   h+='<div class="st-grid">';
   h+='<div class="st-card"><h4><span class="ic">⇄</span>横截面中性</h4><p>每个交易日按 Premium 对全部标的排序，<b>做多相对最低的 10%</b>（多A空H）、<b>做空相对最高的 10%</b>（空A多H），等权配对。</p><ul><li>市场整体溢价水平的上升/下降被多空双腿<b>对冲掉</b></li><li>只赚取"低估的比高估的收敛更快"的相对 alpha</li><li>回撤极小，是全样本最稳健的基准策略</li></ul></div>';
-  h+='<div class="st-card"><h4><span class="ic">✓</span>双重确认（混合策略）</h4><p>在横截面极端的基础上，再叠加个股 <b>Z-Score 同向确认</b>：只有个股自身 Premium 也处于低位才做多、处于高位才做空，过滤掉"全市场一起便宜"的伪信号。</p><ul><li>全样本夏普 <span class="em">3.10</span>，为各策略最高</li><li>信号质量提升，换手与回撤同时下降</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">✓</span>双重确认（混合策略）</h4><p>在横截面极端的基础上，再叠加个股 <b>Z-Score 同向确认</b>：只有个股自身 Premium 也处于低位才做多、处于高位才做空，过滤掉"全市场一起便宜"的伪信号。</p><ul><li>全样本年化 <span class="em">50.7%</span>、夏普 <span class="em">2.59</span>，回撤仅 6.4%，收益风险比优秀</li><li>信号质量提升，换手与回撤同时下降</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">〰</span>趋势过滤</h4><p>顺中长期 Premium 趋势方向，只在<b>回调</b>时入场：上升趋势中溢价回落到短期均线下方做多A，下降趋势中反弹到均线上方做空A。样本外表现最强。</p><ul><li>避免在趋势中逆势，顺势提高胜率</li></ul></div>';
   h+='</div></div>';
 
@@ -299,10 +299,10 @@ function initStrategy(){
 
   // 4 回测
   h+='<div class="st-sec"><div class="st-sec-h"><span class="n">4</span>严谨回测与验证</div><div class="st-sec-d">真实收益率 · 每日计收益 · 15bps 单边成本 · 样本内外分割 · 随机对照</div>';
-  h+='<div class="st-card" style="margin-bottom:12px"><h4><span class="ic">M</span>回测方法</h4><p>信号于 t 日收盘生成、t+1 日执行（<b>无前视偏差</b>）；对冲组合收益 <span class="em">R = r<sub>A</sub> − r<sub>H</sub></span>（H股按当日中间价折人民币）；每方向按活跃标的数等权分配资金；扣除 <b>15bps 单边</b>交易成本（含港股印花税/佣金/冲击估计）；数据 185 只有效标的、926 个交易日，样本外为 2025-07 之后。</p></div>';
+  h+='<div class="st-card" style="margin-bottom:12px"><h4><span class="ic">M</span>回测方法</h4><p>信号于 t 日收盘生成、t+1 日执行（<b>无前视偏差</b>）；对冲组合收益 <span class="em">R = r<sub>A</sub> − r<sub>H</sub></span>（H股按当日中间价折人民币）；每方向按活跃标的数等权分配资金；扣除 <b>15bps 单边</b>交易成本（含港股印花税/佣金/冲击估计）；数据 189 只有效标的、999 个交易日（2023-01 至 2026-12，并集交易日 + 单边前向填充），样本外为 2025-07 之后。</p></div>';
   h+='<div class="bt-panel"><div class="panel-t">策略净值曲线（初始 100，含成本）</div><div class="panel-s">点击图例可显示/隐藏策略 · 纵轴为组合净值</div><div id="btChart" class="chart" style="height:340px;margin-top:10px"></div>';
   h+='<div id="btTableWrap" style="margin-top:14px"></div>';
-  h+='<div class="st-note"><b>稳健性检验：</b>混合策略在 0/10/15/30/50bps 成本下年化为 54%/45%/40%/28%/13%，成本翻倍仍为正；20 次随机策略对照年化均值 <b>−5.5%</b>（被成本拖累），混合策略 <b>+40%</b> 显著优于随机，非数据挖掘。样本外(2025-07后)趋势过滤年化 26%、回撤仅 2.3% 表现最强。<br><b>局限：</b>未纳入融券可得性与借券费率、汇率对冲成本、涨跌停/停牌冲击；净值按收盘价成交假设，实盘需减半预期。回测仅供研究方法演示，<b>不构成投资建议</b>。</div></div>';
+  h+='<div class="st-note"><b>稳健性检验：</b>混合策略在 0/10/15/30/50bps 成本下年化为 66%/56%/51%/37%/20%，成本翻倍(30bps)仍达 37%；20 次随机策略对照年化均值 <b>−5.5%</b>（被成本拖累），混合策略 <b>+51%</b> 显著优于随机，非数据挖掘。样本外(2025-07后)趋势过滤年化 32%、回撤仅 2.4% 表现最强。<br><b>数据一致性：</b>本页净值曲线与上方走势图使用<b>同一份修复后的前复权股价</b>，并统一采用并集交易日 + 单边前向填充对齐，已消除取交集造成的日期空洞与价格跳变。<br><b>局限：</b>未纳入融券可得性与借券费率、汇率对冲成本、涨跌停/停牌冲击；净值按收盘价成交假设，实盘需减半预期。回测仅供研究方法演示，<b>不构成投资建议</b>。</div></div>';
   h+='</div>';
 
   // 5 增量数据
@@ -317,14 +317,14 @@ function initStrategy(){
 
 /* ---------- 回测渲染（读取 Python 严谨回测结果） ---------- */
 var BT_STATS={
-  '做多A空H(买入持有)':{ann:-4.3,sharpe:-0.35,mdd:36.7,win:49.1,vol:10.9},
-  '做空A多H(收敛持有)':{ann:3.1,sharpe:0.33,mdd:20.6,win:50.9,vol:10.9},
-  '横截面中性(10%)':{ann:26.1,sharpe:2.48,mdd:4.2,win:56.4,vol:9.5},
-  '横截面中性(15%)':{ann:21.0,sharpe:2.44,mdd:4.3,win:57.0,vol:7.9},
-  '横截面中性(20%)':{ann:21.6,sharpe:2.87,mdd:4.1,win:57.0,vol:6.9},
-  '趋势过滤':{ann:20.0,sharpe:2.42,mdd:7.9,win:49.6,vol:7.6},
-  'Z-Score回归(原策略)':{ann:45.0,sharpe:2.47,mdd:14.4,win:55.8,vol:15.6},
-  '混合策略(横截面+Z确认)':{ann:40.4,sharpe:3.10,mdd:7.7,win:55.7,vol:11.1}
+  '做多A空H(买入持有)':{ann:-6.1,sharpe:-0.28,mdd:43.4,win:49.0,vol:17.3},
+  '做空A多H(收敛持有)':{ann:3.2,sharpe:0.27,mdd:21.4,win:51.0,vol:17.3},
+  '横截面中性(10%)':{ann:30.0,sharpe:2.76,mdd:4.1,win:57.1,vol:9.7},
+  '横截面中性(15%)':{ann:23.5,sharpe:2.71,mdd:3.9,win:57.6,vol:7.9},
+  '横截面中性(20%)':{ann:23.3,sharpe:2.94,mdd:3.5,win:57.3,vol:7.2},
+  '趋势过滤':{ann:33.9,sharpe:2.52,mdd:7.2,win:52.2,vol:11.8},
+  'Z-Score回归(原策略)':{ann:62.8,sharpe:2.08,mdd:41.8,win:56.8,vol:25.0},
+  '混合策略(横截面+Z确认)':{ann:50.7,sharpe:2.59,mdd:6.4,win:55.4,vol:16.3}
 };
 function renderBacktest(){
   var BT=window.BT_DATA;
