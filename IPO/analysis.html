@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IPO 数据分析 · IPO Research Desk</title>
-<link rel="stylesheet" href="./style.css?v=2">
+<link rel="stylesheet" href="./style.css?v=3">
 <link rel="stylesheet" href="../theme-dark.css">
 <script src="../theme.js"></script>
 </head>
@@ -55,20 +55,20 @@
       <div class="ptitle">IPO 表现 <span class="muted" id="sampleInfo"></span></div>
       <div class="tbl-wrap" style="max-height:none;margin-top:8px"><table class="grid analysis-table" id="t1"></table></div>
     </div>
-    <div class="grid2" style="margin-top:16px">
+    <div style="margin-top:16px;display:flex;flex-direction:column;gap:16px">
       <div class="panel pad"><div class="ptitle">投行表现 · 保荐人</div>
         <div class="cap-split">
           <div class="cap-col"><div class="cap-hd hi" id="spLabHi">Market Cap &gt; 100 亿</div>
-            <div class="tbl-wrap" style="max-height:420px;margin-top:6px"><table class="grid analysis-table" id="t2hi"></table></div></div>
+            <div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="grid analysis-table" id="t2hi"></table></div></div>
           <div class="cap-col"><div class="cap-hd lo" id="spLabLo">Market Cap ≤ 100 亿</div>
-            <div class="tbl-wrap" style="max-height:420px;margin-top:6px"><table class="grid analysis-table" id="t2lo"></table></div></div>
+            <div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="grid analysis-table" id="t2lo"></table></div></div>
         </div></div>
       <div class="panel pad"><div class="ptitle">行业表现 · GICS 一级</div>
         <div class="cap-split">
           <div class="cap-col"><div class="cap-hd hi" id="indLabHi">Market Cap &gt; 100 亿</div>
-            <div class="tbl-wrap" style="max-height:420px;margin-top:6px"><table class="grid analysis-table" id="t3hi"></table></div></div>
+            <div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="grid analysis-table" id="t3hi"></table></div></div>
           <div class="cap-col"><div class="cap-hd lo" id="indLabLo">Market Cap ≤ 100 亿</div>
-            <div class="tbl-wrap" style="max-height:420px;margin-top:6px"><table class="grid analysis-table" id="t3lo"></table></div></div>
+            <div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="grid analysis-table" id="t3lo"></table></div></div>
         </div></div>
     </div>
   </section>
@@ -245,7 +245,7 @@ function advise(){
   const r=ALL.find(x=>x.code===q||x.name.toLowerCase()===q||x.name.toLowerCase().includes(q));
   const t=s||r;
   if(!t){$('#advice').innerHTML=`<div class="ptitle">未找到「${esc(q)}」</div><p class="psub">当前收录 ${SUB.length} 只认购/新上市标的及 ${ALL.length} 只历史 IPO，请尝试代码或简称。</p>`;return;}
-  const sp=t.sponsors||[];
+  const sp=(t.sponsors&&t.sponsors.length?t.sponsors:(r&&r.sponsors))||[];
   const spRows=ALL.filter(x=>sp.some(n=>(x.sponsors||[]).some(s=>s.includes(n)||n.includes(s))));
   const secRows=ALL.filter(x=>x.sector===t.sector||(t.sector&&x.sector&&(x.sector.includes(t.sector.slice(0,2))||t.sector.includes(x.sector))));
   const spR1=avg(spRows.map(x=>x.ret1)),spRn=avg(spRows.map(x=>x.retNow));
@@ -267,6 +267,15 @@ function advise(){
       <div><b class="${CC(spR1)}">${F(spR1)}</b><span>保荐人首日均值(${spRows.length})</span></div>
       <div><b class="${CC(indR1)}">${F(indR1)}</b><span>行业首日均值(${secRows.length})</span></div>
       <div><b>${cap?N(cap,0)+'亿':'—'}</b><span>上市市值(折RMB)</span></div></div>
+    ${(()=>{
+      const uws=t.underwriters||(r&&r.underwriters)||[], laws=t.lawyers||(r&&r.lawyers)||[], auds=t.auditor||(r&&r.auditor)||[];
+      const rows=[['保荐人',sp],['承销商 / 包销商',uws],['律师',laws],['会计师',auds]].filter(([,v])=>v&&v.length);
+      if(!rows.length) return '';
+      const src=t.source||(t.prospectusDate?'招股书':'');
+      const fl=v=>v.slice(0,6).map(esc).join('、')+(v.length>6?` 等 ${v.length} 家`:'');
+      return `<div class="media-box"><div class="media-hd">招股书中介信息 <span>${esc(t.market||'')}${src?' · '+esc(src):''}</span></div>
+        <div class="media-grid">${rows.map(([k,v])=>`<div><span>${k}</span><b>${fl(v)}</b></div>`).join('')}</div></div>`;
+    })()}
     <ul class="reason">
       <li><b>认购热度：</b>${hot?`${N(hot,1)} 倍，${hot>=500?'属极高热度，短线波动风险同步放大':hot>=100?'热度较高':''}`:'暂无公开认购倍数，按中性 50 分处理'}（${Math.round(subScore)} 分）。</li>
       <li><b>保荐人：</b>历史 ${spRows.length} 单首日均值 ${F(spR1)}、至今 ${F(spRn)}，${spR1!==null&&spR1>20?'其项目首日溢价显著':spR1!==null&&spR1<0?'其项目平均破发，需折价安全边际':'表现中性'}（${Math.round(spScore)} 分）。</li>
@@ -283,6 +292,7 @@ async function init(){
     document.querySelectorAll('#mktTabs button').forEach(x=>x.classList.remove('on'));btn.classList.add('on');
     MKT=btn.dataset.m;render();intermediary();};
   $('#advBtn').onclick=advise;$('#stockInput').onkeydown=e=>{if(e.key==='Enter')advise()};
+  const _q=new URLSearchParams(location.search).get('q');if(_q)$('#stockInput').value=_q;
   const ub=$('#btnUpdate');if(ub)ub.onclick=doUpdate;
   advise();
 }
