@@ -21,6 +21,11 @@
       <div class="sp"></div>
       <div class="updbar">
         <div class="fx-live" id="fxLive"></div>
+        <div class="upd-stamp" id="updStamp"></div>
+        <button class="btn-update" id="btnUpdate" type="button" title="通过 GitHub Actions 更新数据">
+          <span class="ring"></span><span class="lbl">更新数据</span>
+        </button>
+        <div class="upd-msg" id="updMsg"></div>
       </div>
     </div>
     <div class="hd-r2"><span class="hdmeta" id="hdmeta"></span></div>
@@ -119,6 +124,7 @@
   var q = location.search.indexOf('fresh=') >= 0 ? '?t=' + Date.now() : '';
   document.write('<script src="./data/ah_data.js' + q + '"><\/script>');
   document.write('<script src="./data/backtest_data.js' + q + '"><\/script>');
+  document.write('<script src="./data/update_status.js' + q + '"><\/script>');
 })();
 </script>
 <script src="./vendor/echarts.min.js"></script>

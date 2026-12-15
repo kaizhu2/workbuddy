@@ -21,7 +21,26 @@ function renderHeader(){
   $('#fxLive').innerHTML='人民币中间价（港元）: <b>1 HKD = '+fx(m.fx,4)+' CNY</b> · '+esc(m.fxDate);
   document.title=m.name+' · '+m.en;
   var d=$('meta[name=description]'); if(d) d.content='AH股溢价研究：'+m.count+'只标的的A股/H股/价差/HSAHP走势与套利策略。';
+  // 更新时间戳 + 更新按钮
+  var stamp=$('#updStamp'); if(stamp) stamp.innerHTML='数据更新 <b>'+esc(m.updated)+'</b>';
+  var btn=$('#btnUpdate'); if(btn) btn.addEventListener('click',onUpdateClick);
   renderFooter();
+}
+/* 更新按钮: 静态站点无法在浏览器直接触发需认证的 workflow,
+   展示最近更新时间/自动更新机制, 并提供前往 GitHub Actions 手动触发的入口. */
+var WF_URL='https://github.com/kaizhu2/workbuddy/actions/workflows/update.yml';
+var WF_BADGE='https://github.com/kaizhu2/workbuddy/actions/workflows/update.yml/badge.svg';
+function onUpdateClick(){
+  var btn=$('#btnUpdate'), msg=$('#updMsg');
+  if(!btn||!msg) return;
+  var m=D.meta;
+  if(msg.classList.contains('on')){ msg.classList.remove('on'); return; }
+  var html='<div class="hd2">数据更新机制</div>';
+  html+='最近更新：<b>'+esc(m.updated)+'</b> · 数据截至 '+esc(m.asof)+'<br>';
+  html+='系统已配置 GitHub Actions，<b>每天凌晨 03:30（北京时间）自动</b>抓取行情、汇率与 H股GICS 分类并重算推送。<br>';
+  html+='如需立即更新，可前往 Actions 手动触发 workflow（约 10–20 分钟）：<br>';
+  html+='<a href="'+WF_URL+'" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;text-decoration:underline">前往 GitHub Actions 手动更新 →</a>';
+  msg.innerHTML=html; msg.classList.remove('err'); msg.classList.add('on');
 }
 function renderFooter(){
   var m=D.meta, h='';
@@ -150,7 +169,8 @@ function selectStock(hk){
   S.stock=s;
   $$('.chip').forEach(function(el){el.classList.toggle('on',el.getAttribute('data-hk')===hk);});
   $('#stockTitle').innerHTML=esc(s.name)+' <small>'+s.hk+' · '+s.a+'</small>';
-  $('#stockTags').innerHTML='<span class="tag2 bl">'+esc(s.gics)+'</span><span class="tag2 gd">申万:'+esc(s.sw)+'</span><span class="tag2">H股'+esc(s.name)+'</span>';
+  var gicsRaw=s.gicsRaw?s.gicsRaw.split('-').slice(0,2).join(' · '):'';
+  $('#stockTags').innerHTML='<span class="tag2 bl">GICS · '+esc(s.gics)+'</span>'+(gicsRaw?'<span class="tag2 gd">'+esc(gicsRaw)+'</span>':'')+'<span class="tag2">H股'+esc(s.hkName||s.name)+'</span>';
   // 起止说明
   var startNote = s.start;
   $('#chartNote').innerHTML='<b>数据起点：</b>'+startNote+'（两地共同上市日起算；若较晚上市则用其上市发行价对齐）；<b>汇率：</b>每日人民币中间价 '+(D.meta.fxDate)+' 1HKD='+fx(D.meta.fx,4)+'CNY。股价经前复权处理拆股/合股。';
@@ -348,10 +368,12 @@ function renderBacktest(){
     yAxis:ax({type:'value',name:'净值(初始100)',nameTextStyle:{color:C.ink3,fontSize:10},scale:true}),
     series:series
   },true);
-  // 统计表
+  // 统计表 (优先用 workflow 自动更新生成的真实回测统计)
+  var stats=BT_STATS;
+  if(window.AH_STATUS && window.AH_STATUS.stats){ stats=window.AH_STATUS.stats; }
   var rows='<table class="st-table"><thead><tr><th>策略</th><th>年化收益</th><th>夏普比率</th><th>最大回撤</th><th>日胜率</th><th>年化波动</th></tr></thead><tbody>';
-  Object.keys(BT_STATS).forEach(function(name){
-    var st=BT_STATS[name];
+  Object.keys(stats).forEach(function(name){
+    var st=stats[name];
     rows+='<tr><td><b>'+esc(name)+'</b></td><td class="'+cls(st.ann)+'">'+pct(st.ann,1)+'</td><td>'+fx(st.sharpe,2)+'</td><td>'+fx(st.mdd,1)+'%</td><td>'+fx(st.win,1)+'%</td><td>'+fx(st.vol,1)+'%</td></tr>';
   });
   rows+='</tbody></table>';

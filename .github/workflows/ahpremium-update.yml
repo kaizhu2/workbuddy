@@ -1,0 +1,80 @@
+name: AH Premium 数据更新
+
+# AH差价看板数据刷新：抓取行情/H股GICS/汇率/HSAHP → 重算 premium 与回测 → 提交推送。
+# cron "30 19" = UTC 19:30 = 北京时间次日 03:30。
+# 页面右上角「更新数据」按钮走 workflow_dispatch，与定时任务共用 concurrency 组，避免并发冲突。
+on:
+  schedule:
+    - cron: "30 19 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ahpremium-data-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: 'pip'
+
+      - name: Install deps
+        run: |
+          python -m pip install --quiet --upgrade pip
+          pip install --quiet akshare pandas numpy requests
+
+      - name: Fetch & rebuild data
+        run: python AHPremium/pipeline/update_all.py
+
+      # 数据完整性校验：防止某个接口当天挂掉把半截数据推上线
+      - name: Verify
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open('AHPremium/data/update_status.json'))
+          assert d['stocks'] >= 190, f"股票数异常: {d['stocks']}"
+          assert d.get('fx') and d['fx'] > 0, "汇率缺失"
+          for f in ['ah_data.js', 'backtest_data.js', 'update_status.js']:
+              p = 'AHPremium/data/' + f
+              import os
+              assert os.path.getsize(p) > 1000, f"{f} 过小"
+          print("校验通过:", d['stocks'], "只, 截至", d['asof'], "更新", d['updated'])
+          PY
+
+      # 生成物以本次为准，不做 rebase；5 次重试兜住 push 竞态
+      - name: Commit and push
+        run: |
+          set -uo pipefail
+          git config user.name "ahpremium-data-bot"
+          git config user.email "ahpremium-data-bot@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            echo "--- 第 $attempt 次尝试 ---"
+            git fetch --quiet origin main
+            git reset --quiet --soft origin/main
+            git add AHPremium/data/ah_data.js AHPremium/data/backtest_data.js \
+                    AHPremium/data/update_status.json AHPremium/data/update_status.js
+            if git diff --cached --quiet; then
+              echo "无增量，跳过提交"
+              exit 0
+            fi
+            git commit --quiet -m "data(AHPremium): daily update $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            if git push --quiet origin HEAD:main; then
+              echo "推送成功"
+              exit 0
+            fi
+            echo "推送失败，$((attempt * 10)) 秒后重试"
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"
+          exit 1
