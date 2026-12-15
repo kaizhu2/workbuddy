@@ -7,9 +7,11 @@ name: full-project-update
 # workflow 同时改写同一批数据文件造成 rebase 内容冲突（曾导致本 workflow 提交失败）。
 #
 # 覆盖范围：longshort / macro / crowding / option / ETF / lockup 解禁日历 /
-#   lockup 个股数据(A·HK·US+债券+公司行动) / 解禁策略回测(strategy-data.json) /
+#   lockup 个股数据(A·HK·US+债券+公司行动) /
 #   technical 评分台账 / hkconnect / peband / 13F / 基金季报 / 公告 / CCASS /
 #   events / 融通分析 / 最后刷新首页更新时间汇总。
+# 解禁策略回测(strategy-data.json)不在此每日编排内：它由 update-lockup-strategy.yml
+# 自带的每周定时(周日 UTC 23:07 / 北京周一 07:07)单独运行, 避免每日重跑5年回测。
 on:
   schedule:
     - cron: "24 19 * * *"   # 北京 03:24，错开整点避免 GitHub 调度高峰丢弃
@@ -67,7 +69,6 @@ jobs:
             daily-data-update.yml \
             daily-scores-update.yml \
             lockup-data-update.yml \
-            update-lockup-strategy.yml \
             hkconnect-update.yml \
             options-radar-data.yml \
             peband-foreign-ratings.yml \
@@ -90,4 +91,4 @@ jobs:
             log "::error::以下 workflow 触发失败:$FAILED"
             exit 1
           fi
-          log "全部数据更新 workflow 已成功触发（含回测 update-lockup-strategy）"
+          log "全部数据更新 workflow 已成功触发（不含回测, 回测由每周独立任务运行）"
