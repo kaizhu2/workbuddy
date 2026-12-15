@@ -62,30 +62,31 @@ def _tencent_kline(sym, start, end, count=800):
     if sym.startswith("us") and "." not in sym:
         cands = [sym + ".OQ", sym + ".N"]
     out = []
+    # 两个腾讯K线域名互为备份: 大批量抓取时其中一个可能限流, 轮换提高港股命中率
+    hosts = ["https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get",
+             "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"]
     for s in cands:
-        for attempt in range(2):
-            try:
-                r = requests.get("https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get",
-                                 params={"param": f"{s},day,{start},{end},{count},qfq"},
-                                 headers=KLINE_UA, timeout=20)
-                data = r.text
-                if data.lstrip().startswith("<"):       # 反爬挑战页
-                    raise ValueError("antibot")
-                j = r.json()
-                d = j.get("data", {}).get(s, {})
-                arr = d.get("qfqday") or d.get("day") or []
-                for row in arr:  # [date, open, close, high, low, volume(手/股)]
-                    try:
-                        out.append({"d": row[0], "c": float(row[2]), "v": float(row[5])})
-                    except Exception:
-                        pass
-                if out:
-                    return out
-            except Exception as e:
-                if "antibot" in str(e):
-                    globals()["TENCENT_DOWN"] = True
-                    return []
-                time.sleep(1.2 * (attempt + 1))
+        for host in hosts:
+            for attempt in range(2):
+                try:
+                    r = requests.get(host,
+                                     params={"param": f"{s},day,{start},{end},{count},qfq"},
+                                     headers=KLINE_UA, timeout=20)
+                    data = r.text
+                    if data.lstrip().startswith("<"):       # 反爬挑战页 → 换域名
+                        break
+                    j = r.json()
+                    d = j.get("data", {}).get(s, {})
+                    arr = d.get("qfqday") or d.get("day") or []
+                    for row in arr:  # [date, open, close, high, low, volume(手/股)]
+                        try:
+                            out.append({"d": row[0], "c": float(row[2]), "v": float(row[5])})
+                        except Exception:
+                            pass
+                    if out:
+                        return out
+                except Exception:
+                    time.sleep(1.2 * (attempt + 1))
     return out
 
 
