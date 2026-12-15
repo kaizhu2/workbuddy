@@ -210,6 +210,88 @@ def withdraw_trade_conclusions():
 
 
 # =====================================================================
+# C1 注入 CFM 历史价格区块（周度，独立口径）
+# =====================================================================
+def inject_cfm_history_block():
+    """在 daily 页插入 CFM 历史价格走势区块。
+    静态注入 cfm_history.json 的真实数据（保证初始渲染即有内容、file:// 也能看），
+    前端 fetch 会再刷新到最新。该区块为独立周度序列，与日度数据口径不同，明确标注不混算。"""
+    daily = TABS.get("daily")
+    if not daily:
+        return
+    # 幂等：已存在则先移除再重建（保证数据最新）
+    daily["blocks"] = [b for b in daily["blocks"] if b.get("id") != "cfmHistoryChart"]
+    idx, _ = find_block("daily", btype="multichart")
+    if idx is None:
+        idx = len(daily["blocks"])
+
+    pick = ["DDR5 16Gb Major", "DDR4 16Gb 3200", "DDR5 UDIMM 16GB 5600",
+            "eMMC 64GB 5.1", "eMMC 128GB 5.1", "SSD(PCIe 4.0) 1TB",
+            "SSD(PCIe 3.0) 512GB", "UFS 2.2 128GB(现货)", "LPDDR5X 64Gb"]
+    cfm_path = f"{BASE}/data/cfm_history.json"
+    tabs, charts = [], {}
+    win, fetched = "", ""
+    if os.path.exists(cfm_path):
+        cfm = json.load(open(cfm_path, encoding="utf-8"))
+        win = cfm.get("meta", {}).get("window", "")
+        fetched = cfm.get("meta", {}).get("fetchedAt", "")
+        by_name = {}
+        for p in cfm.get("products", []):
+            by_name.setdefault(p["name"], p)
+        chosen = [by_name[n] for n in pick if n in by_name]
+        if not chosen:
+            chosen = list(by_name.values())[:9]
+        for p in chosen:
+            pid = p["id"]
+            tabs.append({"key": pid, "label": p["name"]})
+            dates = [x["d"] for x in p["points"]]
+            charts[pid] = {
+                "x": dates,
+                "series": [
+                    {"name": "本周价($)", "type": "line", "data": [x.get("a") for x in p["points"]],
+                     "color": "#2b5f8a", "symbolSize": 4, "smooth": False, "connectNulls": True, "width": 2.4},
+                    {"name": "周高点($)", "type": "line", "data": [x.get("h") for x in p["points"]],
+                     "color": "#c8322b", "symbolSize": 3, "smooth": False, "connectNulls": True, "dash": True},
+                    {"name": "周低点($)", "type": "line", "data": [x.get("l") for x in p["points"]],
+                     "color": "#1f8a5f", "symbolSize": 3, "smooth": False, "connectNulls": True, "dash": True}
+                ],
+                "yAxes": [{"name": "$"}],
+                "note": f"数据源：CFM 闪存市场 · 周度现货价（USD）｜{win}｜抓取 {fetched}。口径与日度现货价不同，为独立历史序列。"
+            }
+
+    note = ("数据源：CFM 闪存市场｜周度现货价（周低/周高/本周价，USD），页面公开最近半年。"
+            "口径与 DRAMeXchange/TrendForce 日度现货价不同，为独立历史序列，不可混算。更早历史需付费。")
+    block = {
+        "type": "multichart",
+        "id": "cfmHistoryChart",
+        "title": "CFM 历史价格走势 · 周度（独立口径）",
+        "subtitle": f"CFM 公开周度现货价 · {win} · {len(tabs)} 个代表品类｜周低/周高/本周价（USD），与日度数据不混算",
+        "tabs": tabs,
+        "charts": charts,
+        "first": tabs[0]["key"] if tabs else "",
+        "height": 360,
+        "note": note,
+    }
+    daily["blocks"].insert(idx + 1, block)
+
+    # 更新数据说明 prose：补充 CFM 历史来源
+    for b in daily["blocks"]:
+        if b.get("type") == "prose" and "日频现货价" in str(b.get("html", "")):
+            extra = ("<p><b>历史曲线补充：</b>因 TrendForce 付费墙无法回补多年日度历史，本页新增 <b>CFM 闪存市场</b>"
+                     "公开周度现货价（周低/周高/本周价，USD，约半年），作为独立历史序列展示。"
+                     "CFM 为周度均价、口径与日度现货价不同，<b>两者不混算</b>，分图呈现。"
+                     "CFM 数据由抓取脚本周度刷新，页面公开最近半年，更早历史需 CFM 付费会员。</p>")
+            if "CFM 闪存市场" not in b.get("html", ""):
+                b["html"] = b.get("html", "") + extra
+        if b.get("type") == "sourcebar":
+            items = b.get("items", [])
+            if not any("CFM" in str(x.get("name", "")) for x in items):
+                items.append({"name": "CFM 闪存市场（周度历史）", "level": "A",
+                              "note": "公开周度现货价（周低/周高/本周价，USD），独立口径不混算，约半年"})
+    log("C1", f"daily 页新增 CFM 周度历史价格区块（{len(tabs)} 品类 × 静态+动态数据）")
+
+
+# =====================================================================
 # 输出
 # =====================================================================
 def finalize():
@@ -218,6 +300,7 @@ def finalize():
     log("B1", "新增可复算模型页：三份盈利估值桥 + 存储/算力两模型")
     log("B2", "新增非AI周期页：手机/PC/汽车/工业 + 成熟制程")
     log("B3", "新版总览：本周变化/最强反证/催化日历 前置")
+    inject_cfm_history_block()
 
     # 更新 meta
     D["meta"]["asof"] = "2026-12-15"

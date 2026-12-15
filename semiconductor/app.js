@@ -781,6 +781,46 @@
     if (currentId() === 'daily') renderView(tab);
   }
 
+  /* ---------- CFM 周度历史（独立口径）动态填充 ---------- */
+  function applyCfmHistory(j) {
+    var tab = D.tabs.filter(function (t) { return t.id === 'daily'; })[0];
+    if (!tab || !j || !j.products) return;
+    var mc = (tab.blocks || []).filter(function (b) { return b.id === 'cfmHistoryChart'; })[0];
+    if (!mc) return;
+    // 选代表性产品：DRAM / NAND / eMMC / SSD 各取若干，避免 31 个 tab 过长
+    var pick = ['DDR5 16Gb Major', 'DDR4 16Gb 3200', 'DDR5 UDIMM 16GB 5600',
+                'eMMC 64GB 5.1', 'eMMC 128GB 5.1', 'SSD(PCIe 4.0) 1TB',
+                'SSD(PCIe 3.0) 512GB', 'UFS 2.2 128GB(现货)', 'LPDDR5X 64Gb'];
+    var prods = j.products.slice();
+    var chosen = pick.map(function (n) {
+      return prods.filter(function (p) { return p.name === n; })[0];
+    }).filter(Boolean);
+    if (!chosen.length) chosen = prods.slice(0, 9);
+    mc.tabs = chosen.map(function (p) { return { key: p.id, label: p.name }; });
+    mc.first = chosen[0].id;
+    mc.charts = {};
+    chosen.forEach(function (p) {
+      var dates = p.points.map(function (x) { return x.d; });
+      var avg = p.points.map(function (x) { return x.a; });
+      var low = p.points.map(function (x) { return x.l; });
+      var high = p.points.map(function (x) { return x.h; });
+      mc.charts[p.id] = {
+        x: dates,
+        series: [
+          { name: '本周价($)', type: 'line', data: avg, color: '#2b5f8a', symbolSize: 4, smooth: false, connectNulls: true, width: 2.4 },
+          { name: '周高点($)', type: 'line', data: high, color: '#c8322b', symbolSize: 3, smooth: false, connectNulls: true, dash: true },
+          { name: '周低点($)', type: 'line', data: low, color: '#1f8a5f', symbolSize: 3, smooth: false, connectNulls: true, dash: true }
+        ],
+        yAxes: [{ name: '$' }],
+        note: '数据源：CFM 闪存市场 · 周度现货价（USD）｜' + ((j.meta || {}).window || '') +
+              '｜抓取 ' + ((j.meta || {}).fetchedAt || '') + '。口径与日度现货价不同，为独立历史序列。'
+      };
+    });
+    mc.subtitle = 'CFM 公开周度现货价 · ' + ((j.meta || {}).window || '') +
+                  ' · ' + chosen.length + ' 个代表品类｜周低/周高/本周价（USD），与日度数据不混算';
+    if (currentId() === 'daily') renderView(tab);
+  }
+
   /* ---------- 启动 ---------- */
   renderNav();
   renderNavEvents();
@@ -791,5 +831,9 @@
     fetch('data/daily_prices.json?nc=' + Date.now()).then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j) applyLiveDaily(j); })
       .catch(function () { /* file:// 或网络失败时保留 sector_data.js 内嵌快照 */ });
+    // CFM 周度历史（独立口径）
+    fetch('data/cfm_history.json?nc=' + Date.now()).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j) applyCfmHistory(j); })
+      .catch(function () { /* 无 CFM 数据时保留占位 */ });
   }
 })();
