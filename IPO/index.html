@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IPO 全景看板 · IPO Research Desk</title>
-<link rel="stylesheet" href="./style.css?v=2">
+<link rel="stylesheet" href="./style.css?v=3">
 <script src="./vendor/echarts.min.js"></script>
 <link rel="stylesheet" href="../theme-dark.css">
 <script src="../theme.js"></script>
@@ -137,7 +137,7 @@ function render(){
     </tr><tr class="detail-row" id="d-${r.code}" style="display:none"><td colspan="15"></td></tr>`;
   }).join('');
   const sn={code:'股票代码',name:'公司名称',sector:'行业',listDate:'上市日期',issuePrice:'发行价',raiseYi:'募资规模',subscription:'认购倍数',mcapListYi:'上市时市值',mcapNowYi:'当前市值',ret1:'上市首日表现',retNow:'上市至今表现',lockupCorner:'IPO解禁',lockupHolder:'老股东解禁'};
-  $('#note').innerHTML=`当前显示 <b>${rows.length}</b> 家 · 默认按上市日期从新到旧，点击表头排序（当前：${sn[SORT.k]} ${SORT.d<0?'↓降序':'↑升序'}）· * 募资规模为按发行股数比例估算 · est = 按规则推算的解禁日。点击蓝色公司名展开详情。`;
+  $('#note').innerHTML=`当前显示 <b>${rows.length}</b> 家 · 默认按上市日期从新到旧，点击表头排序（当前：${sn[SORT.k]} ${SORT.d<0?'↓降序':'↑升序'}）· * 募资规模为按发行股数比例估算 · est = 按规则推算的解禁日。点击蓝色公司名展开详情。${CUR==='US'?' · 美股招股书不披露超额认购倍数，该列以 — 表示；保荐人取自 SEC 424B4 招股书。':''}`;
   document.querySelectorAll('.stock-link').forEach(el=>el.onclick=()=>expand(el.dataset.k,el));
   document.querySelectorAll('#tbl th[data-sort]').forEach(th=>{
     let si=th.querySelector('.si');
