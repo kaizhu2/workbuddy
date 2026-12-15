@@ -2803,8 +2803,7 @@
       yAxis: [
         EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:10, padding:[0,0,2,0]},
                axisLabel:{color:'#6b7580', fontSize:10, formatter:function(v){ return fx(v,0); }}}),
-        EC.ax({type:'value', name:'同比 %', nameTextStyle:{color:'#9aa3ad', fontSize:10, padding:[0,0,2,0]},
-               splitLine:{show:false},
+        EC.ax({type:'value', splitLine:{show:false},
                axisLabel:{color:'#8b95a0', fontSize:10, formatter:'{value}%'}})
       ],
       series: [
