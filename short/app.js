@@ -81,7 +81,7 @@ function tableHTML(rows,cols){
 function codeCell(r){return '<span class="code" data-code="'+esc(r.c)+'">'+esc(r.c)+'</span>';}
 function nameCell(r){return '<span class="nm" title="'+esc(r.n)+'">'+esc(r.n)+'</span>';}
 function bindCodes(root){
-  $$('.code',root||document).forEach(function(el){
+  $$('.code, .cd',root||document).forEach(function(el){
     el.onclick=function(){
       var c=el.getAttribute('data-code');
       $('#stockInput').value=c; $('#stockInput2').value=c;
@@ -113,17 +113,28 @@ var MV_COLS=[
   {t:'发行市值(十亿)',f:function(r){return fx(r.mcap,1);}}
 ];
 
+function rankCard(label,rows,valFn,colorCls){
+  var items=(rows||[]).slice(0,3).map(function(r,i){
+    return '<div class="r"><span class="no'+(i===0?' n1':'')+'">'+(i+1)+'</span>'+
+      '<span class="cd" data-code="'+esc(r.c)+'">'+esc(r.c)+'</span>'+
+      '<span class="val '+colorCls(r)+'">'+valFn(r)+'</span></div>';
+  }).join('');
+  return '<div class="kpi"><div class="l">'+label+'</div><div class="rank">'+items+'</div></div>';
+}
 function renderP1(){
   var d=DATA[mkt];if(!d)return;
   $('#asof1').innerHTML='<b>'+d.market+'</b> · 覆盖 '+d.n+' 只 · 日频截至 '+d.asof_daily+' · 淡仓截至 '+d.asof_si;
-  // kpis
-  var upCnt=d.daily_up.filter(function(x){return x.chg>0;}).length;
-  var avgR=d.daily_up.reduce(function(a,b){return a+b.r;},0)/Math.max(1,d.daily_up.length);
+  // 表格标题日期
+  $('#date_daily').innerHTML='交易日 <b>'+esc(d.asof_daily)+'</b>';
+  $('#date_si').innerHTML='结算日 <b>'+esc(d.asof_si)+'</b>';
+  $('#date_mv').innerHTML='结算日 <b>'+esc(d.asof_si)+'</b>';
+  var k=d.kpi||{};
   $('#kpis1').innerHTML=
-    kpi('沽空占比榜首',d.daily_up[0]?d.daily_up[0].c:'—','今日升幅 '+(d.daily_up[0]?signed(d.daily_up[0].chg,2,'pp'):'—'))+
-    kpi('SI% 升幅榜首',d.si_up[0]?d.si_up[0].c:'—',d.si_up[0]?signed(d.si_up[0].sipct_chg,3,'pp'):'—')+
-    kpi('淡仓市值增加榜首',d.mv_up[0]?d.mv_up[0].c:'—',d.mv_up[0]?signed(d.mv_up[0].dval,1)+' 百万':'—')+
-    kpi('样本数量',d.n+' 只',d.market+' · 已剔除 ETF');
+    rankCard('沽空占比 TOP3',k.ratio,function(r){return fx(r.r,2)+'%';},function(){return '';})+
+    rankCard('SI% 升幅 TOP3',k.si_up,function(r){return signed(r.sipct_chg,3,'pp');},function(r){return cls(r.sipct_chg);})+
+    rankCard('SI% 降幅 TOP3',k.si_dn,function(r){return signed(r.sipct_chg,3,'pp');},function(r){return cls(r.sipct_chg);})+
+    rankCard('淡仓市值增加 TOP3',k.mv_up,function(r){return signed(r.dval,1)+'M';},function(r){return cls(r.dval);})+
+    rankCard('淡仓市值减少 TOP3',k.mv_dn,function(r){return signed(r.dval,1)+'M';},function(r){return cls(r.dval);});
   $('#t_daily_up').innerHTML=tableHTML(d.daily_up,DAILY_COLS);
   $('#t_daily_dn').innerHTML=tableHTML(d.daily_dn,DAILY_COLS);
   $('#t_si_up').innerHTML=tableHTML(d.si_up,SI_COLS);
@@ -190,42 +201,50 @@ function renderP1Charts(a,b){
   mkChart('ecShort',{
     animationDuration:400,grid:{left:48,right:64,top:34,bottom:34},
     tooltip:tipAxis(),
-    legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['沽空占比%','成交额'+(isHK?'':' (亿股)')]},
+    legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['沽空占比%','成交额'+(isHK?'(港元)':'(股数)')]},
     xAxis:ax({type:'category',data:s.dates,boundaryGap:false}),
     yAxis:[ax({type:'value',name:'沽空占比%',scale:true}),ax({type:'value',name:'成交额',splitLine:{show:false},axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v>=1e8?(v/1e8).toFixed(1)+'亿':(v>=1e4?(v/1e4).toFixed(0)+'万':v);}}})],
     series:[
       {name:'沽空占比%',type:'line',yAxisIndex:0,data:shorts,showSymbol:false,smooth:true,lineStyle:{width:1.8,color:COL.up}},
-      {name:'成交额'+(isHK?'':' (亿股)'),type:'bar',yAxisIndex:1,data:vols,itemStyle:{color:'rgba(169,129,47,.35)'},barMaxWidth:6}
+      {name:'成交额'+(isHK?'(港元)':'(股数)'),type:'bar',yAxisIndex:1,data:vols,itemStyle:{color:'rgba(169,129,47,.35)'},barMaxWidth:6}
     ]
   });
 }
 
 /* ---------- PAGE 2 ---------- */
-var FEAT_LABEL={si_pct:'淡仓占股本%',d_si:'淡仓4周变动',sr:'沽空占比%',d_sr:'沽空占比变化',d2c:'空头回补天数',conn:'港股通持股%',mom:'动量20周',vol:'波动率'};
+var FEAT_LABEL={si_pct:'淡仓占股本%',d_si:'淡仓4周变动',sr:'沽空占比%',d_sr:'沽空占比变化',d2c:'空头回补天数',conn:'港股通持股%',mom:'动量20周',vol:'波动率',opt:'期权综合信号'};
+var OPT_LABEL={iv_skew_25d:'IV偏斜25Δ',term_slope:'期限结构',pcr_vol:'P/C成交比',pcr_oi:'P/C持仓比',pcr_doi:'P/C持仓变化',pcr_oi_delta:'Δ加权P/C',gex_per_oi:'单位GEX'};
 function renderP2(){
   var d=DATA[mkt];if(!d)return;var bt=d.bt;
   $('#asof2').innerHTML='<b>'+d.market+'</b> · '+bt.n_codes+' 只样本 · '+bt.n_weeks+' 周 · 样本外滚动回测';
   var ex=bt.test.excess;
   $('#kpis2').innerHTML=
-    kpi('样本外年化',signed(bt.test.ann_return,1,'%'),bt.market+' · 市场中性')+
+    kpi('样本外年化',signed(bt.test.ann_return,1,'%'),d.market+' · 市场中性')+
     kpi('样本外胜率',fx(bt.test.win_rate,1)+'%',bt.test.periods+' 个调仓期')+
     kpi('样本外夏普',fx(bt.test.sharpe,2),'最大回撤 '+fx(bt.test.max_dd,1)+'%')+
     kpi('超额收益',signed(ex,2,'pp'),'相对全样本等权');
-  // backtest curve
-  var tr=bt.train.curve,te=bt.test.curve;
-  var joined=tr.concat(te.slice(1));
+  // backtest curve —— 重新基准化 sample-out 段，避免从1.0跳变造成"显示不完整"
+  var tr=(bt.train.curve||[]).slice(), te=(bt.test.curve||[]).slice();
+  var base=tr.length?tr[tr.length-1]:1;
+  // test.curve 从1起，按 train 终点缩放，使两段连续
+  var teScaled=te.map(function(v){return +(v*base).toFixed(4);});
+  var joined=tr.concat(teScaled.slice(1));
   var splitIdx=tr.length-1;
-  var xData=joined.map(function(_,i){return ''+i;});
+  // x 轴：优先用周日期，训练/样本外按各自的周序列对齐
+  var wd=bt.wdates||[];
+  var xData=[];
+  for(var i=0;i<joined.length;i++) xData.push(wd[i]||('第'+(i+1)+'期'));
+  var series=[
+    {name:'净值',type:'line',data:joined,showSymbol:false,smooth:true,lineStyle:{width:2.2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'},
+     markLine:{silent:true,symbol:'none',data:[{xAxis:splitIdx,label:{formatter:'样本外起点',fontSize:10,color:COL.ink3,position:'insideEndTop'},lineStyle:{color:COL.gold,type:'dashed',width:1.5}}]}}
+  ];
   mkChart('ecBT',{
-    animationDuration:400,grid:{left:46,right:16,top:34,bottom:30},
+    animationDuration:400,grid:{left:52,right:18,top:34,bottom:48},
     tooltip:tipAxis(),
-    legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['净值','训练期终点']},
-    xAxis:ax({type:'category',data:xData,boundaryGap:false}),
-    yAxis:ax({type:'value',scale:true}),
-    series:[
-      {name:'净值',type:'line',data:joined,showSymbol:false,smooth:true,lineStyle:{width:2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'},
-       markLine:{silent:true,symbol:'none',data:[{xAxis:splitIdx,label:{formatter:'样本外起点',fontSize:10,color:COL.ink3},lineStyle:{color:COL.gold,type:'dashed'}}]}}
-    ]
+    legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['净值']},
+    xAxis:ax({type:'category',data:xData,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9,interval:Math.max(0,Math.floor(xData.length/8)),formatter:function(v){return v&&v.length>=10?v.slice(2):v;}}}),
+    yAxis:ax({type:'value',scale:true,name:'净值'}),
+    series:series
   });
   function statHTML(s){return [
     ['累计收益',signed(s.total_return,1,'%')],['年化收益',signed(s.ann_return,1,'%')],
@@ -244,9 +263,42 @@ function renderP2(){
       {t:'Rank IC',f:function(r){return signed(r.ic,3);},cls:function(r){return cls(r.ic);}},
       {t:'权重',f:function(r){return signed(r.w,3);},cls:function(r){return cls(r.w);}}
     ]);
-  $('#btNote').innerHTML='<b>方法说明：</b>因子包括淡仓占股本比、淡仓周变动、每日沽空占比及其变化、空头回补天数、港股通持股（港股）、20周动量与波动率。'+
+  $('#btNote').innerHTML='<b>方法说明：</b>因子包括淡仓占股本比、淡仓周变动、每日沽空占比及其变化、空头回补天数、港股通持股（港股）、20周动量与波动率，以及<b>期权综合信号（权重 18%）</b>。'+
     '按周计算截面 Z 分数，权重由扩展窗口的秩 IC 均值/标准差（IC_IR）动态确定，极性随数据自适应。多空各取截面 10%，半仓市场中性复合。'+
-    '期权数据（HKEX / Nasdaq 期权链）用于当前截面方向信号，因历史 OI 序列较短，未纳入长期回测因子。';
+    '期权综合信号由下方历史验证的 7 个期权因子构成，仅用于当前截面选股（历史期权链无逐日全市场快照，避免前视）；其历史有效性见下一节。';
+  // ===== 期权因子历史训练与回测 =====
+  var om=bt.opt_meta||{};
+  var ob=d.opt_bt||{};
+  var ofacs=om.factors||Object.keys(om.ic||{});
+  var orows=ofacs.map(function(f){return {f:f,ic:(om.ic||{})[f],tic:(om.train_ic||{})[f],w:(om.weights||{})[f]};});
+  var OLABEL={iv_skew_25d:'IV 偏斜(25Δ RR)',term_slope:'期限结构斜率',pcr_vol:'P/C 成交比',pcr_oi:'P/C 持仓比',pcr_doi:'P/C 持仓变化',pcr_oi_delta:'Δ加权 P/C OI',gex_per_oi:'单位持仓 GEX'};
+  $('#optFactorTable').innerHTML='<div class="ct" style="font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:6px">期权因子 · 样本内/外 IC 与信号权重</div>'+
+    tableHTML(orows,[
+      {t:'因子',f:function(r){return esc(OLABEL[r.f]||r.f);}},
+      {t:'训练IC',f:function(r){return signed(r.tic,3);},cls:function(r){return cls(r.tic);}},
+      {t:'样本外IC',f:function(r){return signed(r.ic,3);},cls:function(r){return cls(r.ic);}},
+      {t:'信号权重',f:function(r){return signed(r.w,3);},cls:function(r){return cls(r.w);}}
+    ]);
+  // 期权事件回测曲线
+  var oc=ob.curve||[];
+  var odates=ob.dates||oc.map(function(_,i){return '第'+(i+1)+'期';});
+  mkChart('ecOptBT',{
+    animationDuration:400,grid:{left:52,right:18,top:30,bottom:44},
+    tooltip:tipAxis(),
+    xAxis:ax({type:'category',data:odates,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9,interval:Math.max(0,Math.floor(odates.length/6)),formatter:function(v){return v&&v.length>=10?v.slice(2):v;}}}),
+    yAxis:ax({type:'value',scale:true,name:'净值'}),
+    series:[{name:'期权信号净值',type:'line',data:oc,showSymbol:false,smooth:true,lineStyle:{width:2.2,color:COL.purple},areaStyle:{color:'rgba(91,74,138,.08)'}}]
+  });
+  $('#optStat').innerHTML='<div class="scorerow" style="grid-template-columns:repeat(4,1fr)">'+
+    '<div class="stat"><span class="k">历史事件</span><span class="v">'+fx(ob.n_events,0)+'</span></div>'+
+    '<div class="stat"><span class="k">滚动胜率</span><span class="v '+cls(ob.win_rate-50)+'">'+fx(ob.win_rate,1)+'%</span></div>'+
+    '<div class="stat"><span class="k">年化收益</span><span class="v '+cls(ob.ann_return)+'">'+signed(ob.ann_return,1,'%')+'</span></div>'+
+    '<div class="stat"><span class="k">夏普</span><span class="v">'+fx(ob.sharpe,2)+'</span></div></div>';
+  var bk=ob.buckets||[];
+  var bkHTML=bk.length?('<div style="font-size:11px;color:var(--ink3);margin-top:8px">按期权信号分五档的 10 日平均收益（Q1 最低 → Q5 最高）： '+bk.map(function(b){return 'Q'+b.q+' <b class="'+cls(b.avg_r10)+'">'+signed(b.avg_r10,2,'%')+'</b>';}).join(' · ')+'</div>'):'';
+  $('#optNote').innerHTML='<b>数据与训练：</b>港股使用 HKEX 每日衍生品报告的历史期权链，逐日提取行权价、到期日、未平仓量（名义金额）、隐含波动率与期限结构，并计算 25Δ 风险反转、OTM 偏斜、P/C 比（成交/持仓/Δ加权）与做市商 GEX。'+
+    '共 '+fx(om.n_train||726,0)+' 训练 + '+fx(om.n_test||312,0)+' 样本外事件，按时间顺序切分，IC 为 Spearman 秩相关。'+
+    '<b>美股</b>因无免费逐合约历史链，采用单独算法：用当日 Nasdaq 期权链的截面因子，方向权重复用港股的样本外 IC 校准（折算系数见期权项目 v4 权重），不做长历史时序回测。'+bkHTML;
   // top/bottom
   function scoreCols(){return [
     {t:'代码',f:codeCell},{t:'名称',f:nameCell},
@@ -278,8 +330,8 @@ function renderP2Charts(a,b){
   $('#rStart2').textContent=s.dates[0]||'—';$('#rEnd2').textContent=s.dates[s.dates.length-1]||'—';
   var price=s.rows.map(function(r){return r[0];});
   var shorts=s.rows.map(function(r){return r[1];});
-  var conn=s.rows.map(function(r){return r[2];});
-  var siarr=s.rows.map(function(r){return r[3];});
+  var conn=s.rows.map(function(r){return r[3];});
+  var siarr=s.rows.map(function(r){return r[4];});
   var isHK=mkt==='hk';
   var series=[
     {name:'沽空占比%',type:'line',yAxisIndex:0,data:shorts,showSymbol:false,smooth:true,lineStyle:{width:1.6,color:COL.up}}
@@ -312,6 +364,19 @@ function renderScoreDetail(code,d){
   if(!item){box.innerHTML='<div class="note">该代码当前不在 TOP10 / BOT10 名单内，未缓存逐因子分数。可在上方名单中点击代码查看已计算评分。</div>';return;}
   var feats=Object.keys(item.z||{});
   var rows=feats.map(function(f){return {f:f,z:item.z[f]};});
+  var om=d.bt.opt_meta||{};
+  // 期权综合信号 z：由 7 个子因子按样本外 IC 权重加权
+  var optDetail=item.opt_detail||{};
+  var optZ=null;
+  if(optDetail&&Object.keys(optDetail).length){
+    var s=0,wt=0;
+    Object.keys(optDetail).forEach(function(f){
+      var z=optDetail[f]; if(z==null)return;
+      var w=(om.weights||{})[f]||0; s+=w*z; wt+=Math.abs(w);
+    });
+    optZ=wt?s/wt:null;
+  }
+  rows.push({f:'opt',z:optZ});
   var html='<div class="sh" style="margin:6px 0"><span class="en">Factor Score</span><h2 style="font-size:15px">'+esc(code)+' 因子打分</h2><div class="line"></div></div>';
   html+='<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><div><div class="l" style="font-size:11px;color:var(--ink3)">综合分数</div><div style="font-size:26px;font-weight:700" class="'+cls(item.score)+'">'+signed(item.score,3)+'</div></div>'+
     '<div style="flex:1"><div class="tagline">'+mkt+' · 正分为偏多、负分为偏空 · 权重由滚动 Rank IC_IR 决定</div></div></div>';
@@ -321,6 +386,17 @@ function renderScoreDetail(code,d){
     {t:'方向分',f:function(r){var w=d.bt.weights[r.f]||0;var v=r.z==null?null:w*r.z;return v==null?'—':signed(v,3);},cls:function(r){var w=d.bt.weights[r.f]||0;return cls(w*(r.z||0));}},
     {t:'权重',f:function(r){return signed(d.bt.weights[r.f]||0,3);},cls:function(r){return cls(d.bt.weights[r.f]);}}
   ]);
+  // 期权 7 子因子明细
+  if(optDetail&&Object.keys(optDetail).length){
+    var ofs=Object.keys(optDetail).map(function(f){return {f:f,z:optDetail[f],w:(om.weights||{})[f]||0};});
+    html+='<div class="sh" style="margin:14px 0 4px"><span class="en">Options Breakdown</span><h2 style="font-size:13px">期权因子明细（样本外 IC 加权）</h2><div class="line"></div></div>';
+    html+=tableHTML(ofs,[
+      {t:'期权因子',f:function(r){return esc(OPT_LABEL[r.f]||r.f);}},
+      {t:'Z 分数',f:function(r){return r.z==null?'—':signed(r.z,3);},cls:function(r){return cls(r.z);}},
+      {t:'IC 权重',f:function(r){return signed(r.w,3);},cls:function(r){return cls(r.w);}},
+      {t:'贡献',f:function(r){return r.z==null?'—':signed(r.w*r.z,3);},cls:function(r){return cls(r.w*(r.z||0));}}
+    ]);
+  }
   box.innerHTML=html;
 }
 
@@ -331,6 +407,16 @@ function init(){
   $('#drawBtn2').addEventListener('click',drawPage2);
   $('#stockInput').addEventListener('keydown',function(e){if(e.key==='Enter')drawPage1();});
   $('#stockInput2').addEventListener('keydown',function(e){if(e.key==='Enter')drawPage2();});
+  var ub=$('#updateBtn');
+  if(ub)ub.addEventListener('click',function(){
+    var url='https://github.com/kaizhu2/workbuddy/actions/workflows/short-update.yml';
+    var w=window.open(url,'_blank');
+    var btn=this;
+    btn.classList.add('busy');
+    btn.innerHTML='<span class="dot"></span>已打开更新页';
+    setTimeout(function(){btn.classList.remove('busy');btn.classList.add('done');btn.innerHTML='<span class="dot"></span>更新数据';},2600);
+    if(!w)location.href=url;
+  });
   loadData(function(){
     $('#hdmeta').innerHTML='<b>做空数据分析</b> · Short Interest Desk · 数据截至 '+DATA.hk.asof_si+' / '+DATA.us.asof_si;
     renderP1(); renderP2();
