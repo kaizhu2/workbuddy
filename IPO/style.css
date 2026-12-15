@@ -35,31 +35,31 @@ table.grid th{position:sticky;top:0;z-index:2;background:#f8f9fb;color:var(--ink
   font-weight:700;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);line-height:1.35;
   word-break:break-word;white-space:normal}
 table.grid td{padding:7px 6px;border-bottom:1px solid var(--line2);vertical-align:middle;
-  word-break:break-word;line-height:1.5}
+  overflow-wrap:anywhere;word-break:break-word;line-height:1.5}
 table.grid tbody tr:hover{background:#fbfcfd}
 table.grid td.r,table.grid th.r{text-align:right;font-variant-numeric:tabular-nums}
 table.grid td.c,table.grid th.c{text-align:center}
-/* 列宽分配: 代码/名称/行业/日期/价格/认购/市值/折线/保荐人/解禁 */
-table.grid th:nth-child(1),table.grid td:nth-child(1){width:7%}
-table.grid th:nth-child(2),table.grid td:nth-child(2){width:11%}
-table.grid th:nth-child(3),table.grid td:nth-child(3){width:8%}
-table.grid th:nth-child(4),table.grid td:nth-child(4){width:8%}
-table.grid th:nth-child(5),table.grid td:nth-child(5){width:5.5%}
-table.grid th:nth-child(6),table.grid td:nth-child(6){width:6.5%}
-table.grid th:nth-child(7),table.grid td:nth-child(7){width:6%}
-table.grid th:nth-child(8),table.grid td:nth-child(8){width:7%}
-table.grid th:nth-child(9),table.grid td:nth-child(9){width:7%}
-table.grid th:nth-child(10),table.grid td:nth-child(10){width:8%}
+/* 列宽分配(合计100%): 代码/名称/行业/日期/价格/募资/认购/上市市值/当前市值/折线/保荐人/解禁/解禁 */
+table.grid th:nth-child(1),table.grid td:nth-child(1){width:6%}
+table.grid th:nth-child(2),table.grid td:nth-child(2){width:10%}
+table.grid th:nth-child(3),table.grid td:nth-child(3){width:7%}
+table.grid th:nth-child(4),table.grid td:nth-child(4){width:7%}
+table.grid th:nth-child(5),table.grid td:nth-child(5){width:5%}
+table.grid th:nth-child(6),table.grid td:nth-child(6){width:6%}
+table.grid th:nth-child(7),table.grid td:nth-child(7){width:5.5%}
+table.grid th:nth-child(8),table.grid td:nth-child(8){width:6.5%}
+table.grid th:nth-child(9),table.grid td:nth-child(9){width:6.5%}
+table.grid th:nth-child(10),table.grid td:nth-child(10){width:7%}
 table.grid th:nth-child(11),table.grid td:nth-child(11){width:16%}
-table.grid th:nth-child(12),table.grid td:nth-child(12){width:10%}
-table.grid th:nth-child(13),table.grid td:nth-child(13){width:10%}
+table.grid th:nth-child(12),table.grid td:nth-child(12){width:8.75%}
+table.grid th:nth-child(13),table.grid td:nth-child(13){width:8.75%}
 .tbl-wrap{overflow-x:hidden;overflow-y:auto;max-height:720px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow)}
 .stock-link{font-weight:700;color:var(--blue);cursor:pointer;border-bottom:1px dotted #9bb6cc}
 .stock-link:hover{text-decoration:none;color:#17466b}
 .code{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:5px;background:#f1f3f6;color:var(--ink3);margin-right:3px}
-.tag.sp{background:#eef4fa;color:#2b5f8a;max-width:none;white-space:normal;line-height:1.5;vertical-align:top;
-  display:inline-block;margin:0 3px 3px 0;word-break:break-word}
+.tag.sp{background:#eef4fa;color:#2b5f8a;max-width:100%;white-space:normal;line-height:1.5;vertical-align:top;
+  display:inline-block;margin:0 3px 3px 0;word-break:break-word;overflow-wrap:anywhere}
 .spark{width:96px;height:26px;display:block}
 .up-bg{background:rgba(200,50,43,.10)!important;color:var(--up);font-weight:600}
 .down-bg{background:rgba(31,138,95,.10)!important;color:var(--down);font-weight:600}
