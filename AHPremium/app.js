@@ -348,7 +348,6 @@ function initStrategy(){
   h+='<div class="st-card"><h4><span class="ic">⇄</span>资金与流动性</h4><ul><li>南向/北向资金个股净流入、港股通持股占比</li><li>两地买卖价差与盘口深度、成交额与换手率</li><li>CCASS 持股集中度与中介变动</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">$</span>汇率与利率</h4><ul><li>CNH 离岸价与掉期点（贬值预期）、中间价与即期价差</li><li>HIBOR 与 SHIBOR（做空资金成本）</li><li>汇率对冲工具(远期/NDF)成本</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">▤</span>基本面与事件</h4><ul><li>AH 两地 PE/PB 差、股息率差、盈利预期</li><li>指数调仓、解禁、配股/回购、分红除息日</li><li>财报、业绩预告与行业政策</li></ul></div>';
-  h+='<div class="st-card"><h4><span class="ic">§</span>交易可行性</h4><ul><li>融券余额与借券费率（能否做空H股）</li><li>港股通资格与额度、印花税与交易费</li><li>涨跌停/停牌与流动性冲击评估</li></ul></div>';
   h+='</div></div>';
   $('#strategyContent').innerHTML=h;
   renderFeasible();
