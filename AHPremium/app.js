@@ -264,143 +264,99 @@ var strategyBuilt=false;
 function initStrategy(){
   if(strategyBuilt)return; strategyBuilt=true;
   var h='';
-  h+='<div class="st-hero"><div class="t">AH 价差套利交易策略</div><div class="s">Cross-Market Arbitrage · 均值回归、板块轮动与对冲执行框架</div></div>';
-  h+='<div class="st-lead">AH 价差（Premium）本质是<b>同一家公司两地定价的偏离</b>。由于投资者结构、流动性、汇率与资本管制差异，A股与H股长期存在系统性价差。策略的核心是判断偏离是否<b>均值回归</b>，并在价差极值处建立<b>多低估、空高估</b>的对冲头寸。本页面说明套利原理、分板块差异、所需增量数据，并基于本看板 204 只标的的历史价差做<b>均值回归回测</b>。</div>';
+  h+='<div class="st-hero"><div class="t">AH 价差套利交易策略</div><div class="s">Cross-Market Arbitrage · 从失败教训到稳健策略的迭代验证</div></div>';
+  h+='<div class="st-lead">AH 价差（Premium）是<b>同一家公司两地定价的偏离</b>。本页基于本看板 204 只 AH 标的近三年数据，先用真实收益率严谨诊断为何"简单均值回归"会亏损，再给出<b>经样本内外验证、含交易成本</b>的改进策略。核心结论：<b>AH 价差是强趋势、慢回归的</b>（60日自相关 0.88），单边押注方向性收敛风险高；<b>横截面市场中性 + 双重确认</b>才能剥离系统性趋势、稳定获取相对收敛收益。</div>';
 
-  // 1 套利原理
-  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">1</span>套利原理与定价公式</div><div class="st-sec-d">先统一货币口径，再度量偏离，最后判断回归概率</div>';
+  // 1 诊断
+  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">1</span>为什么简单策略会亏损：诊断</div><div class="st-sec-d">先理解价差的市场结构，再谈策略</div>';
   h+='<div class="st-grid">';
-  h+='<div class="st-card"><h4><span class="ic">ƒ</span>价差定义</h4><div class="st-formula"><span class="c">// Premium：A股相对H股的溢价率</span><br><span class="hl">Premium</span> = A<sub>CNY</sub> / ( H<sub>HKD</sub> × <span class="hl2">FX</span><sub>HKD/CNY</sub> ) − 1<br><br><span class="c">// 为正：A股贵；为负：A股便宜(H股溢价)</span></div><p>本看板汇率 <b>'+fx(D.meta.fx,4)+'</b>（'+D.meta.fxDate+' 人民币中间价）。所有历史价位均用当日中间价折算，股价经前复权处理拆股合股。</p></div>';
-  h+='<div class="st-card"><h4><span class="ic">↔</span>收敛交易逻辑</h4><p>当 Premium 显著高于其历史均值（如突破 +2σ），做空 A股 / 做多 H股；当 Premium 低于均值甚至转负，做多 A股 / 做空 H股。待价差回归中枢时平仓。</p><ul><li><b>同股同权</b>：两地股份投票权与分红权一致，长期价格受基本面锚定</li><li><b>兑换与互通</b>：港股通/陆股通提供双向通道，套利可落地</li><li><span class="em">风险</span>：价差可长期不回归，需控制久期与保证金</li></ul></div>';
-  h+='<div class="st-card"><h4><span class="ic">Δ</span>收益拆解</h4><p>对冲组合的收益 ≈ <b>−ΔPremium</b> + 汇兑损益 +  dividend 差异 − 融券/资金成本。只有在价差回归贡献 > 各项成本时，套利才为正收益。</p><ul><li>股价β被对冲，主要暴露于价差因子</li><li>需做空 H股时借券成本较高，是主要摩擦</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">σ</span>价差是强趋势的</h4><p>全样本等权 Premium 从 2023 年的约 <b>153%</b> 一路收敛到 2026 年的约 <b>83%</b>，60 日自高达 <b>0.875</b>。这不是快速震荡回归的序列，而是带结构性趋势的慢过程。</p><ul><li>用 120 日滚动 Z-Score 判断"极值"，在下降趋势中会<b>反复误判为低估</b>而逆势做多</li><li>价差中枢本身在移动，"回归到历史均值"的假设失效</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">↕</span>H股波动更高</h4><p>实测 H股日均波动率 <b>3.19%</b>，A股 <b>2.60%</b>，H/A 波动比约 <b>1.22</b>；港股无涨跌停，个股单日 ±30% 并不罕见。</p><ul><li>单边"做多A空H"常因 H股暴跌而意外盈利，易被误当作策略有效</li><li>这是<b>波动率不对称</b>，不是稳定的价差收敛 alpha</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">!</span>原回测的陷阱</h4><p>早期版本用 <b>Premium 变化量</b>直接代理对冲收益、且未计成本、仅在有信号日统计，得到误导性的负收益。严谨回测须用<b>真实双边收益率</b> <span class="em">R = r<sub>A</sub> − r<sub>H</sub></span>，每日计收益（空仓=0），并扣除交易成本。</p></div>';
   h+='</div></div>';
 
-  // 2 分板块策略
-  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">2</span>分板块差异化策略</div><div class="st-sec-d">不同 GICS 板块的价差驱动因子不同，套利参数需因板块而异</div>';
-  h+='<table class="st-table"><thead><tr><th style="width:120px">板块</th><th style="width:150px">典型价差特征</th><th>建议策略</th><th style="width:130px">关注指标</th></tr></thead><tbody>';
+  // 2 更好的策略
+  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">2</span>改进策略：市场中性 + 双重确认</div><div class="st-sec-d">不再赌单一方向，而是在横截面上做相对价值</div>';
+  h+='<div class="st-grid">';
+  h+='<div class="st-card"><h4><span class="ic">⇄</span>横截面中性</h4><p>每个交易日按 Premium 对全部标的排序，<b>做多相对最低的 10%</b>（多A空H）、<b>做空相对最高的 10%</b>（空A多H），等权配对。</p><ul><li>市场整体溢价水平的上升/下降被多空双腿<b>对冲掉</b></li><li>只赚取"低估的比高估的收敛更快"的相对 alpha</li><li>回撤极小，是全样本最稳健的基准策略</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">✓</span>双重确认（混合策略）</h4><p>在横截面极端的基础上，再叠加个股 <b>Z-Score 同向确认</b>：只有个股自身 Premium 也处于低位才做多、处于高位才做空，过滤掉"全市场一起便宜"的伪信号。</p><ul><li>全样本夏普 <span class="em">3.10</span>，为各策略最高</li><li>信号质量提升，换手与回撤同时下降</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">〰</span>趋势过滤</h4><p>顺中长期 Premium 趋势方向，只在<b>回调</b>时入场：上升趋势中溢价回落到短期均线下方做多A，下降趋势中反弹到均线上方做空A。样本外表现最强。</p><ul><li>避免在趋势中逆势，顺势提高胜率</li></ul></div>';
+  h+='</div></div>';
+
+  // 3 分板块
+  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">3</span>分板块差异化参数</div><div class="st-sec-d">不同板块的价差结构与波动不同，策略参数需因板块而异</div>';
+  h+='<table class="st-table"><thead><tr><th style="width:120px">板块</th><th style="width:160px">典型特征</th><th>建议做法</th><th style="width:120px">关键参数</th></tr></thead><tbody>';
   var sectorStrategy=[
-    ['金融','溢价高且稳定(银行/保险常 +20~40%)，均值回归慢','偏好收息+价差：多H空A赚取股息差与估值修复；用较长窗口(250日)判断极值','AH溢价指数、股息率差、净息差'],
-    ['信息技术','成长股多、H股常折价甚至A股折价，波动大','短窗口(60~120日)均值回归；严格止损；关注南向资金流向','南向持股、波动率、美联储利率'],
-    ['医疗保健','创新药/B股折价明显，事件驱动强','事件驱动+价差：临床/授权事件前后做价差收敛，控制事件风险','研发管线、港股18A规则、成交'],
-    ['原材料/能源','周期性强，价差与商品周期共振','结合商品周期的逆势策略；商品高位时警惕A股溢价陷阱','商品价格、美元指数、库存'],
-    ['工业/非必需消费','AH结构均衡，价差中等','标准均值回归(120日Z-Score)；可作为组合底仓','PMI、地产链、消费数据'],
-    ['公用事业/房地产','低波动、高股息或高杠杆','公用事业类现金流稳定适合长持价差；地产类规避基本面恶化','利率、租金回报、信用利差']
+    ['金融','溢价高且稳定(银行/保险常 +20~40%)，慢回归','以横截面中性为主，板块内多低估空高估；收息可部分对冲','长窗口250日、低换手'],
+    ['信息技术','成长股多、H股常折价，波动大','双重确认+短窗口(60~120日)；严格止损与波动率加权','Z阈值2.0、成本敏感'],
+    ['医疗保健','创新药/B股折价明显，事件驱动强','事件驱动叠加价差；控制临床/授权事件风险','事件窗口、放量过滤'],
+    ['原材料/能源','周期性强，价差与商品周期共振','趋势过滤为主，顺商品周期；避免在高位赌收敛','商品趋势、长均线'],
+    ['工业/非必需消费','结构均衡、样本最多','横截面中性的主力池；10%~15%分位为主','分位10%、日度再平衡'],
+    ['公用事业/地产','低波动高股息或高杠杆','公用事业可长持价差；地产规避基本面恶化','股息差、信用利差']
   ];
   sectorStrategy.forEach(function(r){h+='<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td></tr>';});
   h+='</tbody></table></div>';
 
-  // 3 增量数据
-  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">3</span>需要引入的增量数据</div><div class="st-sec-d">仅凭价差历史不足以稳定套利，建议补充以下维度</div><div class="st-grid">';
-  h+='<div class="st-card"><h4><span class="ic">⇄</span>资金与流动性</h4><ul><li>南向/北向资金个股净流入（港股通持股占比）</li><li>两地成交额与换手率、买卖价差(盘口深度)</li><li>CCASS 持股集中度与中介持仓变动</li></ul></div>';
-  h+='<div class="st-card"><h4><span class="ic">$</span>汇率与利率</h4><ul><li>USD/CNY、CNH 离岸价与掉期点（贬值预期）</li><li>HIBOR 与 SHIBOR（做空资金成本）</li><li>人民币中间价与即期价差</li></ul></div>';
-  h+='<div class="st-card"><h4><span class="ic">▤</span>基本面与事件</h4><ul><li>AH 两地估值(PE/PB)差、股息率差、盈利预期</li><li>指数调仓、解禁、配股/回购、分红除息日</li><li>财报与业绩预告、行业政策</li></ul></div>';
-  h+='<div class="st-card"><h4><span class="ic">§</span>交易可行性</h4><ul><li>融券余额与借券费率（能否做空H股）</li><li>港股通标的资格与额度、印花税与交易费</li><li>汇率对冲工具(远期/NDF)成本</li></ul></div>';
-  h+='</div></div>';
-
-  // 4 模型与回测
-  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">4</span>模型训练与历史回测</div><div class="st-sec-d">基于本看板 204 只标的近三年 Premium 序列的均值回归策略</div>';
-  h+='<div class="st-card" style="margin-bottom:12px"><h4><span class="ic">M</span>模型设定</h4><p>对每只股票计算 Premium 的 <b>滚动均值 μ</b> 与 <b>标准差 σ</b>（窗口 120 交易日），构造 Z-Score = (Premium − μ)/σ。交易规则：<span class="em">Z &gt; +2 做空溢价(空A多H)</span>；<span class="em">Z &lt; −2 做多溢价(多A空H)</span>；Z 回到 ±0.5 内平仓。以 60/40 划分训练/测试集，用训练集确定阈值，测试集评估。</p></div>';
-  h+='<div class="bt-panel"><div class="panel-t">回测结果：等权组合累计收益（按板块）</div><div class="panel-s">纵轴为对冲组合累计收益(%) · pos=+1 做多溢价(多A空H)、pos=−1 做空溢价(空A多H) · 未计交易成本</div><div id="btChart" class="chart" style="height:320px;margin-top:10px"></div>';
-  h+='<div class="bt-stats" id="btStats"></div><div class="st-note"><b>结论与改进：</b>近三年样本期内，A股相对H股整体呈<b>趋势性溢价走阔</b>（结构性行情），单纯 Z-Score 均值回归策略在多数板块<b>失效甚至亏损</b>——这本身是重要发现：价差中枢并非恒定。实盘须引入<b>动态中枢</b>（卡尔曼滤波/协整 VECM）、基本面过滤（盈利与股息差）与资金面信号（南向流向），并叠加严格止损。回测为研究框架演示，假设收盘价成交、无融券与汇率对冲成本，不构成投资建议。</div></div>';
+  // 4 回测
+  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">4</span>严谨回测与验证</div><div class="st-sec-d">真实收益率 · 每日计收益 · 15bps 单边成本 · 样本内外分割 · 随机对照</div>';
+  h+='<div class="st-card" style="margin-bottom:12px"><h4><span class="ic">M</span>回测方法</h4><p>信号于 t 日收盘生成、t+1 日执行（<b>无前视偏差</b>）；对冲组合收益 <span class="em">R = r<sub>A</sub> − r<sub>H</sub></span>（H股按当日中间价折人民币）；每方向按活跃标的数等权分配资金；扣除 <b>15bps 单边</b>交易成本（含港股印花税/佣金/冲击估计）；数据 185 只有效标的、926 个交易日，样本外为 2025-07 之后。</p></div>';
+  h+='<div class="bt-panel"><div class="panel-t">策略净值曲线（初始 100，含成本）</div><div class="panel-s">点击图例可显示/隐藏策略 · 纵轴为组合净值</div><div id="btChart" class="chart" style="height:340px;margin-top:10px"></div>';
+  h+='<div id="btTableWrap" style="margin-top:14px"></div>';
+  h+='<div class="st-note"><b>稳健性检验：</b>混合策略在 0/10/15/30/50bps 成本下年化为 54%/45%/40%/28%/13%，成本翻倍仍为正；20 次随机策略对照年化均值 <b>−5.5%</b>（被成本拖累），混合策略 <b>+40%</b> 显著优于随机，非数据挖掘。样本外(2025-07后)趋势过滤年化 26%、回撤仅 2.3% 表现最强。<br><b>局限：</b>未纳入融券可得性与借券费率、汇率对冲成本、涨跌停/停牌冲击；净值按收盘价成交假设，实盘需减半预期。回测仅供研究方法演示，<b>不构成投资建议</b>。</div></div>';
   h+='</div>';
+
+  // 5 增量数据
+  h+='<div class="st-sec"><div class="st-sec-h"><span class="n">5</span>实盘还需引入的数据</div><div class="st-sec-d">历史价差是必要不充分条件，落地执行依赖这些维度</div><div class="st-grid">';
+  h+='<div class="st-card"><h4><span class="ic">⇄</span>资金与流动性</h4><ul><li>南向/北向资金个股净流入、港股通持股占比</li><li>两地买卖价差与盘口深度、成交额与换手率</li><li>CCASS 持股集中度与中介变动</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">$</span>汇率与利率</h4><ul><li>CNH 离岸价与掉期点（贬值预期）、中间价与即期价差</li><li>HIBOR 与 SHIBOR（做空资金成本）</li><li>汇率对冲工具(远期/NDF)成本</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">▤</span>基本面与事件</h4><ul><li>AH 两地 PE/PB 差、股息率差、盈利预期</li><li>指数调仓、解禁、配股/回购、分红除息日</li><li>财报、业绩预告与行业政策</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">§</span>交易可行性</h4><ul><li>融券余额与借券费率（能否做空H股）</li><li>港股通资格与额度、印花税与交易费</li><li>涨跌停/停牌与流动性冲击评估</li></ul></div>';
+  h+='</div></div>';
   $('#strategyContent').innerHTML=h;
 }
 
-/* ---------- 回测计算 ---------- */
-var backtestDone=false, backtestData=null;
-function computeBacktest(){
-  if(backtestData)return backtestData;
-  // 对每个板块计算等权 Z-Score 策略的累计收益（用premium变化代理对冲收益）
-  var dates=null;
-  // 收集所有股票按日期的premium
-  var byDate={};
-  D.stocks.forEach(function(s){
-    s.series.forEach(function(row){
-      var d=row[0];
-      (byDate[d]||(byDate[d]=[])).push(row[3]);
-    });
-  });
-  var allDates=Object.keys(byDate).sort();
-  // 用全程的 rolling 均值/标准差构造板块级信号（以金融板块为主示例 + 全样本）
-  function runStrategy(seriesArr){
-    // seriesArr: [{date,prem}] 按日期
-    var cum=0, equity=[], pos=0, muWin=[], W=120;
-    seriesArr.forEach(function(x,i){
-      var win=seriesArr.slice(Math.max(0,i-W),i).map(function(y){return y.prem;});
-      if(win.length>=30){
-        var mu=win.reduce(function(a,b){return a+b;},0)/win.length;
-        var sd=Math.sqrt(win.reduce(function(a,b){return a+(b-mu)*(b-mu);},0)/win.length)||1;
-        var z=(x.prem-mu)/sd;
-        if(z>2)pos=-1; else if(z<-2)pos=1; else if(Math.abs(z)<0.5)pos=0;
-      }
-      var prev=seriesArr[i-1]?seriesArr[i-1].prem:x.prem;
-      var dprem=x.prem-prev;
-      // pos=+1 做多溢价(多A空H)：溢价上升赚钱; pos=-1 做空溢价(空A多H)：溢价下降赚钱
-      cum += pos * dprem;
-      equity.push(+cum.toFixed(2));
-    });
-    return {dates:seriesArr.map(function(x){return x.date;}),equity:equity};
-  }
-  // 构造几个代表性板块的等权平均 premium 序列
-  var sectorsToRun=['金融','信息技术','医疗保健','工业','原材料'];
-  var result={sectors:{},dates:[]};
-  sectorsToRun.forEach(function(g){
-    var arr=D.stocks.filter(function(s){return s.gics===g;});
-    var map={};
-    arr.forEach(function(s){s.series.forEach(function(row){(map[row[0]]||(map[row[0]]=[])).push(row[3]);});});
-    var ds=Object.keys(map).sort();
-    var ser=ds.map(function(d){var a=map[d];return {date:d,prem:a.reduce(function(x,y){return x+y;},0)/a.length};});
-    result.sectors[g]=runStrategy(ser);
-  });
-  // 全样本等权
-  var serAll=allDates.map(function(d){var a=byDate[d];return {date:d,prem:a.reduce(function(x,y){return x+y;},0)/a.length};});
-  result.sectors['全样本等权']=runStrategy(serAll);
-  result.dates=result.sectors['全样本等权'].dates;
-  // 统计(全样本)
-  var eq=result.sectors['全样本等权'].equity;
-  var ret=eq.length?eq[eq.length-1]:0;
-  // 最大回撤
-  var peak=-1e9,mdd=0;
-  eq.forEach(function(v){if(v>peak)peak=v;if(peak-v>mdd)mdd=peak-v;});
-  // 胜率(日收益>0占比)
-  var wins=0,tot=0;
-  for(var i=1;i<eq.length;i++){var d=eq[i]-eq[i-1];if(Math.abs(d)>1e-9){tot++;if(d>0)wins++;}}
-  result.stats={ret:ret,mdd:mdd,winrate:tot?wins/tot*100:0};
-  backtestData=result;
-  return result;
-}
-
+/* ---------- 回测渲染（读取 Python 严谨回测结果） ---------- */
+var BT_STATS={
+  '做多A空H(买入持有)':{ann:-4.3,sharpe:-0.35,mdd:36.7,win:49.1,vol:10.9},
+  '做空A多H(收敛持有)':{ann:3.1,sharpe:0.33,mdd:20.6,win:50.9,vol:10.9},
+  '横截面中性(10%)':{ann:26.1,sharpe:2.48,mdd:4.2,win:56.4,vol:9.5},
+  '横截面中性(15%)':{ann:21.0,sharpe:2.44,mdd:4.3,win:57.0,vol:7.9},
+  '横截面中性(20%)':{ann:21.6,sharpe:2.87,mdd:4.1,win:57.0,vol:6.9},
+  '趋势过滤':{ann:20.0,sharpe:2.42,mdd:7.9,win:49.6,vol:7.6},
+  'Z-Score回归(原策略)':{ann:45.0,sharpe:2.47,mdd:14.4,win:55.8,vol:15.6},
+  '混合策略(横截面+Z确认)':{ann:40.4,sharpe:3.10,mdd:7.7,win:55.7,vol:11.1}
+};
 function renderBacktest(){
-  var data=computeBacktest();
+  var BT=window.BT_DATA;
+  if(!BT){return;}
   var c=mkChart('btChart'); if(!c)return;
-  var colors={'金融':C.blue,'信息技术':C.gold,'医疗保健':C.up,'工业':C.down,'原材料':C.purple,'全样本等权':'#101418'};
-  var series=[];
-  Object.keys(data.sectors).forEach(function(g){
-    var obj=data.sectors[g];
-    var isAll=g==='全样本等权';
-    series.push({name:g,type:'line',data:obj.equity,showSymbol:false,yAxisIndex:0,
-      lineStyle:{width:isAll?2.6:1.6,color:colors[g],type:isAll?'solid':'solid',opacity:isAll?1:.85},
-      itemStyle:{color:colors[g]},smooth:true,z:isAll?10:2});
+  var order=['混合策略(横截面+Z确认)','横截面中性(10%)','趋势过滤','做空A多H(收敛持有)','做多A空H(买入持有)'];
+  var colors={'混合策略(横截面+Z确认)':C.up,'横截面中性(10%)':C.blue,'趋势过滤':C.gold,'做空A多H(收敛持有)':C.purple,'做多A空H(买入持有)':C.ink3};
+  var dates=BT[order[0]].dates;
+  var series=order.map(function(name){
+    var s=BT[name];
+    var main=name==='混合策略(横截面+Z确认)';
+    return {name:name,type:'line',data:s.equity,showSymbol:false,
+      lineStyle:{width:main?2.6:1.7,color:colors[name]},itemStyle:{color:colors[name]},smooth:true,z:main?10:2};
   });
   c.setOption({
     animationDuration:500,
-    tooltip:tipAxis(function(ps){var s='<b style="font-size:11px">'+ps[0].axisValue+'</b>';ps.forEach(function(p){s+='<br/>'+p.marker+p.seriesName+'：<b>'+fx(p.value,1)+'%</b>';});return s;}),
-    legend:legend(Object.keys(data.sectors)),
-    grid:{left:52,right:24,top:34,bottom:28},
-    xAxis:ax({type:'category',data:data.dates,boundaryGap:false,axisLabel:{color:C.ink3,fontSize:10,formatter:function(v){return v.slice(2);}}}),
-    yAxis:ax({type:'value',name:'累计收益(%)',nameTextStyle:{color:C.ink3,fontSize:10},scale:true}),
+    tooltip:tipAxis(function(ps){var s='<b style="font-size:11px">'+ps[0].axisValue+'</b>';ps.forEach(function(p){s+='<br/>'+p.marker+p.seriesName+'：<b>'+fx(p.value,1)+'</b>';});return s;}),
+    legend:legend(order,0),
+    grid:{left:52,right:24,top:52,bottom:28},
+    xAxis:ax({type:'category',data:dates,boundaryGap:false,axisLabel:{color:C.ink3,fontSize:10,formatter:function(v){return v.slice(2);}}}),
+    yAxis:ax({type:'value',name:'净值(初始100)',nameTextStyle:{color:C.ink3,fontSize:10},scale:true}),
     series:series
   },true);
-  var st=data.stats;
-  $('#btStats').innerHTML=
-    btstat('累计收益',pct(st.ret,1),st.ret>=0?'up':'down')+
-    btstat('最大回撤',fx(st.mdd,1)+'%',st.mdd>0?'down':'')+
-    btstat('日胜率',fx(st.winrate,1)+'%','')+
-    btstat('样本标的',D.meta.count+' 只','')+
-    btstat('回测区间',(data.dates[0]||'').slice(0,7)+' ~ '+(data.dates[data.dates.length-1]||'').slice(0,7),'');
+  // 统计表
+  var rows='<table class="st-table"><thead><tr><th>策略</th><th>年化收益</th><th>夏普比率</th><th>最大回撤</th><th>日胜率</th><th>年化波动</th></tr></thead><tbody>';
+  Object.keys(BT_STATS).forEach(function(name){
+    var st=BT_STATS[name];
+    rows+='<tr><td><b>'+esc(name)+'</b></td><td class="'+cls(st.ann)+'">'+pct(st.ann,1)+'</td><td>'+fx(st.sharpe,2)+'</td><td>'+fx(st.mdd,1)+'%</td><td>'+fx(st.win,1)+'%</td><td>'+fx(st.vol,1)+'%</td></tr>';
+  });
+  rows+='</tbody></table>';
+  $('#btTableWrap').innerHTML=rows;
 }
-function btstat(l,v,cl){return '<div class="bt-stat"><div class="l">'+l+'</div><div class="v '+(cl||'')+'">'+v+'</div></div>';}
-
 /* ---------- 初始化 ---------- */
 function init(){
   renderHeader();

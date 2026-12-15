@@ -118,6 +118,7 @@
 (function(){
   var q = location.search.indexOf('fresh=') >= 0 ? '?t=' + Date.now() : '';
   document.write('<script src="./data/ah_data.js' + q + '"><\/script>');
+  document.write('<script src="./data/backtest_data.js' + q + '"><\/script>');
 })();
 </script>
 <script src="./vendor/echarts.min.js"></script>
