@@ -1,5 +1,23 @@
 @import url('./base.css');
 
+/* ===== header — 与全站其他终端页(hkconnect/lockup/events)一致 ===== */
+.hd{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+nav{display:flex;gap:2px;margin-left:4px;flex-wrap:wrap}
+nav a{padding:7px 13px;border-radius:7px;font-size:13px;font-weight:500;white-space:nowrap;color:var(--ink2)}
+nav a.on{background:var(--ink);color:#fff;font-weight:600}
+.btn{font-size:12px;font-weight:600;color:#fff;background:var(--blue);border:0;padding:7px 16px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#24506f}
+.btn:disabled{opacity:.55;cursor:default}
+
+/* KPI: 五个指标同一行卡片 */
+.kpis,.kpis.kpi-row{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:12px;margin:22px 0 0}
+@media(max-width:900px){.kpis,.kpis.kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+.kpi .k{font-size:11px;color:var(--ink3);font-weight:600;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .v{font-size:24px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums;margin-top:3px}
+.kpi .v.up{color:var(--up)} .kpi .v.down{color:var(--down)}
+.kpi .s{font-size:11px;color:var(--ink3);margin-top:2px}
+
 /* IPO terminal additions */
 .mkt-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px}
 .mkt-tabs button{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:9px;
@@ -12,19 +30,36 @@
 .toolbar input:focus,.toolbar select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,95,138,.1)}
 .toolbar input{min-width:220px}
 .toolbar .hint{font-size:11.5px;color:var(--ink3);margin-left:auto}
-table.grid{width:100%;border-collapse:collapse;font-size:12px}
-table.grid th{position:sticky;top:0;z-index:2;background:#f8f9fb;color:var(--ink2);font-size:10.5px;
-  font-weight:700;text-align:left;padding:10px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
-table.grid td{padding:9px;border-bottom:1px solid var(--line2);vertical-align:middle;white-space:nowrap}
+table.grid{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px}
+table.grid th{position:sticky;top:0;z-index:2;background:#f8f9fb;color:var(--ink2);font-size:10px;
+  font-weight:700;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);line-height:1.35;
+  word-break:break-word;white-space:normal}
+table.grid td{padding:7px 6px;border-bottom:1px solid var(--line2);vertical-align:middle;
+  word-break:break-word;line-height:1.5}
 table.grid tbody tr:hover{background:#fbfcfd}
 table.grid td.r,table.grid th.r{text-align:right;font-variant-numeric:tabular-nums}
 table.grid td.c,table.grid th.c{text-align:center}
-.tbl-wrap{overflow:auto;max-height:720px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow)}
+/* 列宽分配: 代码/名称/行业/日期/价格/认购/市值/折线/保荐人/解禁 */
+table.grid th:nth-child(1),table.grid td:nth-child(1){width:7%}
+table.grid th:nth-child(2),table.grid td:nth-child(2){width:11%}
+table.grid th:nth-child(3),table.grid td:nth-child(3){width:8%}
+table.grid th:nth-child(4),table.grid td:nth-child(4){width:8%}
+table.grid th:nth-child(5),table.grid td:nth-child(5){width:5.5%}
+table.grid th:nth-child(6),table.grid td:nth-child(6){width:6.5%}
+table.grid th:nth-child(7),table.grid td:nth-child(7){width:6%}
+table.grid th:nth-child(8),table.grid td:nth-child(8){width:7%}
+table.grid th:nth-child(9),table.grid td:nth-child(9){width:7%}
+table.grid th:nth-child(10),table.grid td:nth-child(10){width:8%}
+table.grid th:nth-child(11),table.grid td:nth-child(11){width:16%}
+table.grid th:nth-child(12),table.grid td:nth-child(12){width:10%}
+table.grid th:nth-child(13),table.grid td:nth-child(13){width:10%}
+.tbl-wrap{overflow-x:hidden;overflow-y:auto;max-height:720px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow)}
 .stock-link{font-weight:700;color:var(--blue);cursor:pointer;border-bottom:1px dotted #9bb6cc}
 .stock-link:hover{text-decoration:none;color:#17466b}
 .code{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:5px;background:#f1f3f6;color:var(--ink3);margin-right:3px}
-.tag.sp{background:#eef4fa;color:#2b5f8a;max-width:120px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.tag.sp{background:#eef4fa;color:#2b5f8a;max-width:none;white-space:normal;line-height:1.5;vertical-align:top;
+  display:inline-block;margin:0 3px 3px 0;word-break:break-word}
 .spark{width:96px;height:26px;display:block}
 .up-bg{background:rgba(200,50,43,.10)!important;color:var(--up);font-weight:600}
 .down-bg{background:rgba(31,138,95,.10)!important;color:var(--down);font-weight:600}
@@ -72,4 +107,21 @@ input[type=range]{width:100%;margin:14px 0 2px;accent-color:var(--blue)}
 .mini-kpi b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
 .mini-kpi span{font-size:10px;color:var(--ink3)}
 .analysis-note{font-size:11px;color:var(--ink3);line-height:1.8;margin-top:10px}
+/* 中介名字效应 双列排名 + 展开明细 */
+.ima-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:1000px){.ima-cols{grid-template-columns:1fr}}
+.ima-hd{font-size:11px;font-weight:700;padding:5px 9px;border-radius:6px;margin-bottom:5px}
+.ima-hd.best{background:rgba(200,50,43,.09);color:var(--up)}
+.ima-hd.worst{background:rgba(31,138,95,.09);color:var(--down)}
+.ima-table{table-layout:fixed}
+.ima-table th:nth-child(1){width:34px}
+.ima-table td:first-child,.ima-table td:nth-child(2){text-align:left}
+.ima-row{cursor:pointer}
+.ima-row:hover td{background:#eef4fa}
+.ima-row.sel td{background:#e3eef8}
+.ima-detail{display:none;border:1px solid var(--blue);border-radius:10px;background:#fff;padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.ima-detail-hd{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:10px;color:var(--ink2)}
+.ima-detail-hd b{color:var(--blue)}
+.ima-close{cursor:pointer;font-size:12px;color:var(--ink3);border:1px solid var(--line);border-radius:6px;padding:3px 9px}
+.ima-close:hover{color:var(--up);border-color:var(--up)}
 footer{border-top:1px solid var(--line);background:#fff;margin-top:44px;padding:22px 0;color:var(--ink3);font-size:11.5px}
