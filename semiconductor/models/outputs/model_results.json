@@ -1,0 +1,518 @@
+{
+  "asof": "2026-12-15",
+  "disclaimer": "研究框架样板，假设可调，非投资建议。目标价为模型推导，非一致预期。",
+  "storage_model": {
+    "model": "存储周期模型",
+    "ticker": "MU",
+    "assumptions": {
+      "base_rev": 1332.0,
+      "bit_growth": 14.0,
+      "asp_change": 6.0,
+      "hbm_share": 4.0,
+      "nand_drag": -3.0,
+      "gm_2027": 74.0,
+      "opex_ratio": 14.0,
+      "tax_rate": 15.0,
+      "shares": 11.3,
+      "fair_pe": 9.0
+    },
+    "effective_growth_2027": 19.8,
+    "chain": [
+      {
+        "year": "2026E",
+        "revenue": 1332.0,
+        "gross_profit": 985.7,
+        "op_profit": 799.2,
+        "net_income": 679.3,
+        "eps": 60.12
+      },
+      {
+        "year": "2027E",
+        "revenue": 1596.3,
+        "gross_profit": 1181.2,
+        "op_profit": 957.8,
+        "net_income": 814.1,
+        "eps": 72.04
+      },
+      {
+        "year": "2028E",
+        "revenue": 1770.5,
+        "gross_profit": 1310.1,
+        "op_profit": 1062.3,
+        "net_income": 902.9,
+        "eps": 79.91
+      }
+    ],
+    "scenarios": [
+      {
+        "name": "熊市",
+        "rev": 1450.9,
+        "eps": 65.48,
+        "pe": 6.5,
+        "target": 424.3,
+        "upside": -42.6
+      },
+      {
+        "name": "基准",
+        "rev": 1596.3,
+        "eps": 72.04,
+        "pe": 9.0,
+        "target": 648.4,
+        "upside": -12.3
+      },
+      {
+        "name": "牛市",
+        "rev": 1728.4,
+        "eps": 78.01,
+        "pe": 11.7,
+        "target": 912.7,
+        "upside": 23.4
+      }
+    ],
+    "cagr_rev_26_28": 15.3,
+    "anchor_check": {
+      "model_2026_rev": 1332.0,
+      "anchor_2026_rev": 1332.0,
+      "model_2026_ni": 679.3,
+      "anchor_2026_ni": 842.1,
+      "base_year_matches": true
+    }
+  },
+  "compute_model": {
+    "model": "算力传导模型",
+    "assumptions": {
+      "csp_capex_2026": 957.0,
+      "capex_growth": 35.0,
+      "ai_chip_share": 42.0,
+      "nvda_share": 80.0,
+      "tsm_foundry_share": 74.0,
+      "hbm_intensity": 32.0,
+      "mu_hbm_share": 22.0
+    },
+    "chain": [
+      {
+        "step": "CSP资本开支",
+        "v2026": 957.0,
+        "v2027": 1292.0,
+        "unit": "十亿美元"
+      },
+      {
+        "step": "AI加速芯片采购",
+        "v2026": 401.9,
+        "v2027": 542.6,
+        "unit": "十亿美元"
+      },
+      {
+        "step": "GPU/ASIC价值",
+        "v2026": 301.5,
+        "v2027": 407.0,
+        "unit": "十亿美元"
+      },
+      {
+        "step": "英伟达GPU隐含营收",
+        "v2026": 241.2,
+        "v2027": 325.6,
+        "unit": "十亿美元"
+      },
+      {
+        "step": "先进制程代工价值",
+        "v2026": 88.4,
+        "v2027": 119.4,
+        "unit": "十亿美元"
+      },
+      {
+        "step": "台积电先进制程隐含营收",
+        "v2026": 65.4,
+        "v2027": 88.3,
+        "unit": "十亿美元"
+      },
+      {
+        "step": "HBM需求",
+        "v2026": 96.5,
+        "v2027": 130.2,
+        "unit": "十亿美元"
+      },
+      {
+        "step": "美光HBM隐含营收",
+        "v2026": 21.2,
+        "v2027": 28.7,
+        "unit": "十亿美元"
+      }
+    ],
+    "checks": [
+      {
+        "metric": "英伟达数据中心隐含营收",
+        "model": 325.6,
+        "anchor": 318.4,
+        "unit": "十亿美元",
+        "note": "锚点=站点CY26E营收×数据中心占比88%",
+        "deviation": 2.3
+      },
+      {
+        "metric": "台积电先进制程隐含营收",
+        "model": 88.3,
+        "anchor": 90.0,
+        "unit": "十亿美元",
+        "note": "锚点=站点CY26E营收×HPC占比58%",
+        "deviation": -1.9
+      }
+    ],
+    "note": "传导系数为可调假设；模型值应与真实锚点同数量级，偏差过大说明假设需修正。"
+  },
+  "bridges": {
+    "MU": {
+      "ticker": "MU",
+      "name": "美光科技",
+      "assumptions": {
+        "rev_growth_27": 26.0,
+        "rev_growth_28": 12.0,
+        "gm_26": 80.7,
+        "gm_27": 74.0,
+        "gm_28": 68.0,
+        "opex_ratio": 14.0,
+        "tax_rate": 15.0,
+        "shares": 11.3,
+        "fair_pe": 9.0
+      },
+      "segment": {
+        "DRAM(含HBM)": 72,
+        "NAND": 24,
+        "其他": 4
+      },
+      "price": 739.65,
+      "earnings_bridge": [
+        {
+          "year": "2026E",
+          "revenue": 1332.0,
+          "rev_growth": null,
+          "gm": 80.7,
+          "gross_profit": 1074.9,
+          "op_profit": 888.4,
+          "op_margin": 66.7,
+          "net_income": 755.2,
+          "eps": 66.83
+        },
+        {
+          "year": "2027E",
+          "revenue": 1678.3,
+          "rev_growth": 26.0,
+          "gm": 74.0,
+          "gross_profit": 1242.0,
+          "op_profit": 1007.0,
+          "op_margin": 60.0,
+          "net_income": 855.9,
+          "eps": 75.75
+        },
+        {
+          "year": "2028E",
+          "revenue": 1879.7,
+          "rev_growth": 12.0,
+          "gm": 68.0,
+          "gross_profit": 1278.2,
+          "op_profit": 1015.0,
+          "op_margin": 54.0,
+          "net_income": 862.8,
+          "eps": 76.35
+        }
+      ],
+      "eps_bridge": {
+        "start_eps_2026": 66.83,
+        "scale_effect": 27.48,
+        "margin_effect": -17.96,
+        "end_eps_2028": 76.35
+      },
+      "eps_bridge_reconcile": 76.35,
+      "valuation_bridge": [
+        {
+          "item": "2028E EPS",
+          "value": 76.35,
+          "unit": "美元"
+        },
+        {
+          "item": "合理PE(倍)",
+          "value": 9.0,
+          "unit": "×"
+        },
+        {
+          "item": "推导目标价",
+          "value": 687.1,
+          "unit": "美元"
+        },
+        {
+          "item": "现价(2026-12-15)",
+          "value": 739.65,
+          "unit": "美元"
+        },
+        {
+          "item": "隐含空间",
+          "value": -7.1,
+          "unit": "%"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "熊市",
+          "rev_2028": 1595.5,
+          "eps_2028": 70.18,
+          "pe": 6.8,
+          "target": 473.7,
+          "upside": -36.0
+        },
+        {
+          "name": "基准",
+          "rev_2028": 1879.7,
+          "eps_2028": 82.69,
+          "pe": 9.0,
+          "target": 744.2,
+          "upside": 0.6
+        },
+        {
+          "name": "牛市",
+          "rev_2028": 2153.3,
+          "eps_2028": 94.72,
+          "pe": 11.5,
+          "target": 1091.2,
+          "upside": 47.5
+        }
+      ],
+      "anchor_note": "营收/净利为CY2026E站点测算；股本=市值/现价反推(ADR口径)"
+    },
+    "NVDA": {
+      "ticker": "NVDA",
+      "name": "英伟达",
+      "assumptions": {
+        "rev_growth_27": 28.0,
+        "rev_growth_28": 18.0,
+        "gm_26": 73.0,
+        "gm_27": 71.0,
+        "gm_28": 70.0,
+        "opex_ratio": 12.0,
+        "tax_rate": 16.0,
+        "shares": 242.8,
+        "fair_pe": 18.0
+      },
+      "segment": {
+        "数据中心": 88,
+        "游戏": 6,
+        "专业可视化": 4,
+        "汽车": 2
+      },
+      "price": 123.62,
+      "earnings_bridge": [
+        {
+          "year": "2026E",
+          "revenue": 3618.0,
+          "rev_growth": null,
+          "gm": 73.0,
+          "gross_profit": 2641.1,
+          "op_profit": 2207.0,
+          "op_margin": 61.0,
+          "net_income": 1853.9,
+          "eps": 7.64
+        },
+        {
+          "year": "2027E",
+          "revenue": 4631.0,
+          "rev_growth": 28.0,
+          "gm": 71.0,
+          "gross_profit": 3288.0,
+          "op_profit": 2732.3,
+          "op_margin": 59.0,
+          "net_income": 2295.1,
+          "eps": 9.45
+        },
+        {
+          "year": "2028E",
+          "revenue": 5464.6,
+          "rev_growth": 18.0,
+          "gm": 70.0,
+          "gross_profit": 3825.2,
+          "op_profit": 3169.5,
+          "op_margin": 58.0,
+          "net_income": 2662.4,
+          "eps": 10.97
+        }
+      ],
+      "eps_bridge": {
+        "start_eps_2026": 7.64,
+        "scale_effect": 3.9,
+        "margin_effect": -0.57,
+        "end_eps_2028": 10.97
+      },
+      "eps_bridge_reconcile": 10.97,
+      "valuation_bridge": [
+        {
+          "item": "2028E EPS",
+          "value": 10.97,
+          "unit": "美元"
+        },
+        {
+          "item": "合理PE(倍)",
+          "value": 18.0,
+          "unit": "×"
+        },
+        {
+          "item": "推导目标价",
+          "value": 197.5,
+          "unit": "美元"
+        },
+        {
+          "item": "现价(2026-12-15)",
+          "value": 123.62,
+          "unit": "美元"
+        },
+        {
+          "item": "隐含空间",
+          "value": 59.7,
+          "unit": "%"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "熊市",
+          "rev_2028": 4495.7,
+          "eps_2028": 9.58,
+          "pe": 13.5,
+          "target": 129.3,
+          "upside": 4.6
+        },
+        {
+          "name": "基准",
+          "rev_2028": 5464.6,
+          "eps_2028": 11.65,
+          "pe": 18.0,
+          "target": 209.6,
+          "upside": 69.6
+        },
+        {
+          "name": "牛市",
+          "rev_2028": 6414.6,
+          "eps_2028": 13.67,
+          "pe": 23.0,
+          "target": 315.0,
+          "upside": 154.8
+        }
+      ],
+      "anchor_note": "营收/净利为CY2026E站点测算；股本=市值/现价反推"
+    },
+    "TSM": {
+      "ticker": "TSM",
+      "name": "台积电",
+      "assumptions": {
+        "rev_growth_27": 22.0,
+        "rev_growth_28": 16.0,
+        "gm_26": 59.0,
+        "gm_27": 59.5,
+        "gm_28": 60.0,
+        "opex_ratio": 10.0,
+        "tax_rate": 17.0,
+        "shares": 51.9,
+        "fair_pe": 20.0
+      },
+      "segment": {
+        "HPC高性能计算": 58,
+        "智能手机": 25,
+        "IoT": 8,
+        "汽车": 5,
+        "其他": 4
+      },
+      "price": 323.2,
+      "earnings_bridge": [
+        {
+          "year": "2026E",
+          "revenue": 1552.0,
+          "rev_growth": null,
+          "gm": 59.0,
+          "gross_profit": 915.7,
+          "op_profit": 760.5,
+          "op_margin": 49.0,
+          "net_income": 631.2,
+          "eps": 12.16
+        },
+        {
+          "year": "2027E",
+          "revenue": 1893.4,
+          "rev_growth": 22.0,
+          "gm": 59.5,
+          "gross_profit": 1126.6,
+          "op_profit": 937.3,
+          "op_margin": 49.5,
+          "net_income": 777.9,
+          "eps": 14.99
+        },
+        {
+          "year": "2028E",
+          "revenue": 2196.4,
+          "rev_growth": 16.0,
+          "gm": 60.0,
+          "gross_profit": 1317.8,
+          "op_profit": 1098.2,
+          "op_margin": 50.0,
+          "net_income": 911.5,
+          "eps": 17.56
+        }
+      ],
+      "eps_bridge": {
+        "start_eps_2026": 12.16,
+        "scale_effect": 5.05,
+        "margin_effect": 0.35,
+        "end_eps_2028": 17.56
+      },
+      "eps_bridge_reconcile": 17.56,
+      "valuation_bridge": [
+        {
+          "item": "2028E EPS",
+          "value": 17.56,
+          "unit": "美元"
+        },
+        {
+          "item": "合理PE(倍)",
+          "value": 20.0,
+          "unit": "×"
+        },
+        {
+          "item": "推导目标价",
+          "value": 351.2,
+          "unit": "美元"
+        },
+        {
+          "item": "现价(2026-12-15)",
+          "value": 323.2,
+          "unit": "美元"
+        },
+        {
+          "item": "隐含空间",
+          "value": 8.7,
+          "unit": "%"
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "熊市",
+          "rev_2028": 1860.5,
+          "eps_2028": 16.07,
+          "pe": 15.0,
+          "target": 241.0,
+          "upside": -25.4
+        },
+        {
+          "name": "基准",
+          "rev_2028": 2196.4,
+          "eps_2028": 18.97,
+          "pe": 20.0,
+          "target": 379.4,
+          "upside": 17.4
+        },
+        {
+          "name": "牛市",
+          "rev_2028": 2522.0,
+          "eps_2028": 21.78,
+          "pe": 25.6,
+          "target": 557.6,
+          "upside": 72.5
+        }
+      ],
+      "anchor_note": "ADR口径；营收/净利为CY2026E站点测算；股本=市值/现价反推"
+    }
+  }
+}
