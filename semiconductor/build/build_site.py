@@ -225,9 +225,7 @@ def inject_cfm_history_block():
     if idx is None:
         idx = len(daily["blocks"])
 
-    pick = ["DDR5 16Gb Major", "DDR4 16Gb 3200", "DDR5 UDIMM 16GB 5600",
-            "eMMC 64GB 5.1", "eMMC 128GB 5.1", "SSD(PCIe 4.0) 1TB",
-            "SSD(PCIe 3.0) 512GB", "UFS 2.2 128GB(现货)", "LPDDR5X 64Gb"]
+    # 尽量纳入 CFM 全部去重品类（按名称去重，保留每个品类数据最全的一条）
     cfm_path = f"{BASE}/data/cfm_history.json"
     tabs, charts = [], {}
     win, fetched = "", ""
@@ -237,10 +235,19 @@ def inject_cfm_history_block():
         fetched = cfm.get("meta", {}).get("fetchedAt", "")
         by_name = {}
         for p in cfm.get("products", []):
-            by_name.setdefault(p["name"], p)
-        chosen = [by_name[n] for n in pick if n in by_name]
-        if not chosen:
-            chosen = list(by_name.values())[:9]
+            old = by_name.get(p["name"])
+            if old is None or len(p.get("points", [])) > len(old.get("points", [])):
+                by_name[p["name"]] = p
+        # 按品类聚拢排序：DDR5 / DDR4 / LPDDR / UDIMM/SODIMM / SSD / eMMC / UFS / eMCP / uMCP
+        def _cat(name):
+            n = name.upper()
+            for key, order in [("LPDDR", 0), ("DDR5", 1), ("DDR4", 2), ("DDR", 3),
+                               ("SODIMM", 4), ("UDIMM", 4), ("SSD", 5),
+                               ("EMMC", 6), ("UFS", 7), ("EMCP", 8), ("UMCP", 9)]:
+                if key in n:
+                    return order
+            return 99
+        chosen = sorted(by_name.values(), key=lambda p: (_cat(p["name"]), p["name"]))
         for p in chosen:
             pid = p["id"]
             tabs.append({"key": pid, "label": p["name"]})
@@ -283,12 +290,48 @@ def inject_cfm_history_block():
                      "CFM 数据由抓取脚本周度刷新，页面公开最近半年，更早历史需 CFM 付费会员。</p>")
             if "CFM 闪存市场" not in b.get("html", ""):
                 b["html"] = b.get("html", "") + extra
+    # 重建格式正确的 sourcebar（渲染器期望 label/src/date/level，旧数据用 name/level(A/B)/note 导致空白）
+    rebuilt = False
+    for b in daily["blocks"]:
         if b.get("type") == "sourcebar":
-            items = b.get("items", [])
-            if not any("CFM" in str(x.get("name", "")) for x in items):
-                items.append({"name": "CFM 闪存市场（周度历史）", "level": "A",
-                              "note": "公开周度现货价（周低/周高/本周价，USD），独立口径不混算，约半年"})
-    log("C1", f"daily 页新增 CFM 周度历史价格区块（{len(tabs)} 品类 × 静态+动态数据）")
+            b["items"] = [
+                {"label": "TrendForce 现货价 (DRAM/Flash)", "src": "trendforce.cn / 官方现货成交均价",
+                 "date": "日更/周更", "level": "free", "grade": "A"},
+                {"label": "DRAMeXchange 现货价", "src": "dramexchange.com / 同集团英文站，交叉验证",
+                 "date": "日更", "level": "free", "grade": "A"},
+                {"label": "日度抓取脚本", "src": "GitHub Actions / fetch_daily_prices.py 逐日累积",
+                 "date": "每交易日", "level": "proxy", "grade": "B"},
+                {"label": "CFM 闪存市场（周度历史）", "src": "chinaflashmarket.com 公开周度现货价（周低/高/本周价，USD）",
+                 "date": f"周更·{win or '约半年'}", "level": "free", "grade": "A"},
+            ]
+            rebuilt = True
+    if not rebuilt:
+        daily["blocks"].append({
+            "type": "sourcebar",
+            "items": [
+                {"label": "TrendForce 现货价 (DRAM/Flash)", "src": "trendforce.cn / 官方现货成交均价",
+                 "date": "日更/周更", "level": "free", "grade": "A"},
+                {"label": "CFM 闪存市场（周度历史）", "src": "chinaflashmarket.com 公开周度现货价",
+                 "date": "周更", "level": "free", "grade": "A"},
+            ],
+        })
+    log("C1", f"daily 页新增 CFM 周度历史价格区块（{len(tabs)} 品类 × 静态+动态数据），重建数据来源条格式")
+
+
+# =====================================================================
+# C2 将「现货价快照 · 全品类涨跌排行」表格移到 daily 页最后
+# =====================================================================
+def move_snapshot_table_to_end():
+    daily = TABS.get("daily")
+    if not daily:
+        return
+    blocks = daily.get("blocks", [])
+    snap = [b for b in blocks if b.get("id") == "dailySnap"]
+    if not snap:
+        return
+    # 从原位置移除后追加到末尾（sourcebar 之后再无内容，即页面最后）
+    daily["blocks"] = [b for b in blocks if b.get("id") != "dailySnap"] + snap
+    log("C2", "daily 页「现货价快照·全品类涨跌排行」表格移至页面最后")
 
 
 # =====================================================================
@@ -301,6 +344,7 @@ def finalize():
     log("B2", "新增非AI周期页：手机/PC/汽车/工业 + 成熟制程")
     log("B3", "新版总览：本周变化/最强反证/催化日历 前置")
     inject_cfm_history_block()
+    move_snapshot_table_to_end()
 
     # 更新 meta
     D["meta"]["asof"] = "2026-12-15"

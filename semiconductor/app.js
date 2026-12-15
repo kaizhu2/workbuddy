@@ -787,15 +787,22 @@
     if (!tab || !j || !j.products) return;
     var mc = (tab.blocks || []).filter(function (b) { return b.id === 'cfmHistoryChart'; })[0];
     if (!mc) return;
-    // 选代表性产品：DRAM / NAND / eMMC / SSD 各取若干，避免 31 个 tab 过长
-    var pick = ['DDR5 16Gb Major', 'DDR4 16Gb 3200', 'DDR5 UDIMM 16GB 5600',
-                'eMMC 64GB 5.1', 'eMMC 128GB 5.1', 'SSD(PCIe 4.0) 1TB',
-                'SSD(PCIe 3.0) 512GB', 'UFS 2.2 128GB(现货)', 'LPDDR5X 64Gb'];
-    var prods = j.products.slice();
-    var chosen = pick.map(function (n) {
-      return prods.filter(function (p) { return p.name === n; })[0];
-    }).filter(Boolean);
-    if (!chosen.length) chosen = prods.slice(0, 9);
+    // 尽量纳入 CFM 全部去重品类（按名称去重，保留点数最多的那条），与构建脚本同口径
+    var byName = {};
+    (j.products || []).forEach(function (p) {
+      var old = byName[p.name];
+      if (!old || (p.points || []).length > (old.points || []).length) byName[p.name] = p;
+    });
+    function cat(name) {
+      var n = name.toUpperCase();
+      var order = [['LPDDR', 0], ['DDR5', 1], ['DDR4', 2], ['DDR', 3], ['SODIMM', 4],
+                   ['UDIMM', 4], ['SSD', 5], ['EMMC', 6], ['UFS', 7], ['EMCP', 8], ['UMCP', 9]];
+      for (var i = 0; i < order.length; i++) if (n.indexOf(order[i][0]) >= 0) return order[i][1];
+      return 99;
+    }
+    var chosen = Object.keys(byName).map(function (k) { return byName[k]; })
+      .sort(function (a, b) { return cat(a.name) - cat(b.name) || a.name.localeCompare(b.name); });
+    if (!chosen.length) return;
     mc.tabs = chosen.map(function (p) { return { key: p.id, label: p.name }; });
     mc.first = chosen[0].id;
     mc.charts = {};
