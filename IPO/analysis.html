@@ -56,10 +56,20 @@
       <div class="tbl-wrap" style="max-height:none;margin-top:8px"><table class="grid analysis-table" id="t1"></table></div>
     </div>
     <div class="grid2" style="margin-top:16px">
-      <div class="panel pad"><div class="ptitle">投行表现 · 保荐人 <span class="muted" id="spLab"></span></div>
-        <div class="tbl-wrap" style="max-height:420px;margin-top:8px"><table class="grid analysis-table" id="t2"></table></div></div>
-      <div class="panel pad"><div class="ptitle">行业表现 · GICS 一级 <span class="muted" id="indLab"></span></div>
-        <div class="tbl-wrap" style="max-height:420px;margin-top:8px"><table class="grid analysis-table" id="t3"></table></div></div>
+      <div class="panel pad"><div class="ptitle">投行表现 · 保荐人</div>
+        <div class="cap-split">
+          <div class="cap-col"><div class="cap-hd hi" id="spLabHi">Market Cap &gt; 100 亿</div>
+            <div class="tbl-wrap" style="max-height:420px;margin-top:6px"><table class="grid analysis-table" id="t2hi"></table></div></div>
+          <div class="cap-col"><div class="cap-hd lo" id="spLabLo">Market Cap ≤ 100 亿</div>
+            <div class="tbl-wrap" style="max-height:420px;margin-top:6px"><table class="grid analysis-table" id="t2lo"></table></div></div>
+        </div></div>
+      <div class="panel pad"><div class="ptitle">行业表现 · GICS 一级</div>
+        <div class="cap-split">
+          <div class="cap-col"><div class="cap-hd hi" id="indLabHi">Market Cap &gt; 100 亿</div>
+            <div class="tbl-wrap" style="max-height:420px;margin-top:6px"><table class="grid analysis-table" id="t3hi"></table></div></div>
+          <div class="cap-col"><div class="cap-hd lo" id="indLabLo">Market Cap ≤ 100 亿</div>
+            <div class="tbl-wrap" style="max-height:420px;margin-top:6px"><table class="grid analysis-table" id="t3lo"></table></div></div>
+        </div></div>
     </div>
   </section>
 
@@ -123,11 +133,16 @@ function render(){
   const lastDay=new Date(cy,cm,0).getDate();
   $('#dateLab').textContent=`${cy}-${String(cm).padStart(2,'0')}-${String(lastDay).padStart(2,'0')} 以来`;
   $('#mcapLab').textContent=`0 – ${mcap} 亿人民币等值`;
-  $('#spLab').textContent=`Market Cap > ${mcap} 亿`;
-  $('#indLab').textContent=`Market Cap > ${mcap} 亿`;
+  $('#spLabHi').textContent=`Market Cap > ${mcap} 亿`;
+  $('#spLabLo').textContent=`Market Cap ≤ ${mcap} 亿`;
+  $('#indLabHi').textContent=`Market Cap > ${mcap} 亿`;
+  $('#indLabLo').textContent=`Market Cap ≤ ${mcap} 亿`;
   const rows=groupTable(mcap);
-  aggTable(rows,'sponsor','#t2','保荐人');
-  aggTable(rows,'sector','#t3','行业');
+  const hi=rows.filter(r=>r.mcapListCnyYi>mcap), lo=rows.filter(r=>r.mcapListCnyYi<=mcap);
+  aggTable(hi,'sponsor','#t2hi','保荐人');
+  aggTable(lo,'sponsor','#t2lo','保荐人');
+  aggTable(hi,'sector','#t3hi','行业');
+  aggTable(lo,'sector','#t3lo','行业');
 }
 let IMA={}; // 缓存中介 -> 项目列表, 供展开使用
 function intermediary(){

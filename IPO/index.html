@@ -213,9 +213,9 @@ async function init(){
   $('#sector').innerHTML='<option value="">全部 GICS 一级行业</option>'+secs.map(s=>`<option>${esc(s)}</option>`).join('');
   const yrs=[...new Set(ALL.map(r=>r.listDate.slice(0,4)))].sort().reverse();
   $('#year').innerHTML='<option value="">全部上市年份</option>'+yrs.map(y=>`<option>${y}</option>`).join('');
-  $('#mktTabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  $('#mktTabs').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
     document.querySelectorAll('#mktTabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
-    CUR=b.dataset.m;$('#sector').value='';render();};
+    CUR=b.dataset.m;$('#sector').value='';await ensureSeries(CUR);render();};
   ['#q','#sector','#year'].forEach(s=>$(s).addEventListener('input',render));
   bindSort();bindUpdate();
   render();

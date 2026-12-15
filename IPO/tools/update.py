@@ -21,6 +21,7 @@ TODAY = dt.date.today()
 
 H = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', 'Referer': 'https://gu.qq.com/'}
 EH = {'User-Agent': H['User-Agent'], 'Referer': 'https://quote.eastmoney.com/'}
+EMH = {'User-Agent': H['User-Agent'], 'Referer': 'https://data.eastmoney.com/xg/xg/dxsyl.html'}
 AH = {'User-Agent': H['User-Agent']}
 
 
@@ -299,6 +300,41 @@ def main():
         for f, i in zip(as_completed(futs), hkidx):
             records[i] = f.result()
     print('lawyers refreshed', file=sys.stderr, flush=True)
+
+    # 4b) 刷新A股认购倍数/保荐人/承销商/行业 (东方财富打新收益率)
+    try:
+        eu = 'https://datacenter-web.eastmoney.com/api/data/v1/get'
+        basep = {'reportName': 'RPTA_APP_IPOAPPLY', 'columns': 'ALL',
+                 'sortColumns': 'LISTING_DATE,SECURITY_CODE', 'sortTypes': '-1,-1',
+                 'source': 'WEB', 'client': 'WEB',
+                 'filter': '(LISTING_DATE>=\'2021-12-01\')(TRADE_MARKET_CODE!="069001017")'}
+        j = requests.get(eu, params={**basep, 'pageNumber': 1, 'pageSize': 500}, headers=EMH, timeout=30).json()
+        pages = j['result']['pages']
+        emap = {}
+        for pg in range(1, pages + 1):
+            jj = requests.get(eu, params={**basep, 'pageNumber': pg, 'pageSize': 500}, headers=EMH, timeout=30).json()
+            for row in jj['result']['data']:
+                emap[row['SECURITY_CODE']] = row
+        def split_org(v):
+            return [x.strip() for x in re.split(r'[,，、;；]', str(v)) if x.strip()] if v else []
+        acnt = 0
+        for r in records:
+            if r['market'] != 'A' or r['code'] not in emap:
+                continue
+            e = emap[r['code']]; acnt += 1
+            try:
+                v = float(e.get('ONLINE_ES_MULTIPLE'))
+                if v > 0: r['subscription'] = round(v, 2)
+            except Exception:
+                pass
+            if split_org(e.get('RECOMMEND_ORG')): r['sponsors'] = split_org(e['RECOMMEND_ORG'])
+            if split_org(e.get('UNDERWRITER_ORG')): r['underwriters'] = split_org(e['UNDERWRITER_ORG'])
+            if e.get('INDUSTRY_NAME'): r['csrcIndustry'] = e['INDUSTRY_NAME']
+            if e.get('MAIN_BUSINESS'): r['mainBusiness'] = e['MAIN_BUSINESS']
+            r['subSource'] = '东方财富打新收益率(网上超额认购倍数)'
+        print('A-share subscription/intermediaries refreshed', acnt, file=sys.stderr, flush=True)
+    except Exception as ex:
+        print('A-share EM refresh failed:', str(ex)[:120], file=sys.stderr, flush=True)
 
     # 5) 派生字段 + 解禁兜底
     for r in records:

@@ -103,6 +103,15 @@ table.grid td.c,table.grid th.c{text-align:center}
 input[type=range]{width:100%;margin:14px 0 2px;accent-color:var(--blue)}
 .analysis-table td,.analysis-table th{padding:8px 9px;font-size:11.5px}
 .analysis-table th{background:#eef4f7;color:#24506f}
+/* 市值分组并排双表 */
+.cap-split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+@media(max-width:1150px){.cap-split{grid-template-columns:1fr}}
+.cap-col{min-width:0}
+.cap-hd{font-size:10.5px;font-weight:700;padding:5px 9px;border-radius:6px;text-align:center}
+.cap-hd.hi{background:rgba(43,95,138,.10);color:#24506f}
+.cap-hd.lo{background:rgba(169,129,47,.12);color:#8a6416}
+.cap-split .analysis-table td,.cap-split .analysis-table th{padding:6px 5px;font-size:10.5px}
+.cap-split .analysis-table td:first-child{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rowhead{font-weight:700;background:#fafbfc}
 .subhead td{background:#fff6e5!important;color:#8a6416;font-weight:700;font-size:11px}
 .advice-grid{display:grid;grid-template-columns:340px 1fr;gap:18px}
