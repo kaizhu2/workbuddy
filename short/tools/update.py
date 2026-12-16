@@ -96,12 +96,33 @@ def finra_day(date_compact):
         return out
     except: return {}
 
+MIN_TURN = 1e7  # 日均成交额下限（本币1000万），先过滤流动性再取榜单
+
+def avg_turn(d, c, market):
+    """近20个有效交易日日均成交额；港股 chart 第2列为成交额(港元)，美股为股数需乘价。"""
+    arr = d.get('chart', {}).get(c, [])
+    vals = []
+    for row in arr[-40:]:
+        v = row[2] if len(row) > 2 else None
+        if v is None: continue
+        if market != 'hk':
+            p = row[0] if len(row) > 0 else None
+            if p is None: continue
+            v = p * v
+        vals.append(v)
+        if len(vals) >= 20: break
+    return sum(vals) / len(vals) if vals else None
+
+def liquid_codes(d, codes, market):
+    """返回日均成交额达标的候选代码集合（先过滤流动性）。"""
+    return [c for c in codes if (avg_turn(d, c, market) or 0) >= MIN_TURN]
+
 def update_hk():
     path = os.path.join(DATA, 'hk.json')
     d = json.load(open(path))
     today = latest_weekday().strftime('%Y-%m-%d')
     # 候选代码：图表里已有的（避免全市场 1000+ 请求超时）
-    codes = list(d['chart'].keys())
+    codes = liquid_codes(d, list(d['chart'].keys()), 'hk')  # 先剔除流动性不足者
     snap = hk_short_snapshot(codes, today)
     if snap:
         d['asof_daily'] = today
@@ -189,8 +210,9 @@ def update_us():
     if snap:
         d['asof_daily'] = iso
         names = d['names']; dl = []
+        liquid = set(liquid_codes(d, list(d['chart'].keys()), 'us'))  # 先剔除流动性不足者
         for c, r in snap.items():
-            if c not in d['chart']: continue
+            if c not in d['chart'] or c not in liquid: continue
             arr = d['chart'][c]; prev = None
             for row in reversed(arr):
                 if row[1] is not None: prev = row[1]; break
