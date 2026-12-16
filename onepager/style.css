@@ -113,6 +113,27 @@ section{margin-top:30px;scroll-margin-top:70px}
 .chart-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--ink2);margin-bottom:6px}
 .chart-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
 .chartfoot,.sankeyfoot{font-size:11px;color:var(--ink3);margin-top:8px;line-height:1.6;border-top:1px solid var(--line2);padding-top:8px}
+.pc-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.chart-toggles{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.csw{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--ink2);
+  background:#f5f7f9;border:1px solid var(--line2);border-radius:20px;padding:4px 11px;cursor:pointer;user-select:none}
+.csw:hover{background:#eef2f6}
+.csw input{display:none}
+.csw span{position:relative;width:26px;height:14px;border-radius:8px;background:#c8cfd6;transition:background .16s;flex:none}
+.csw span:after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;transition:transform .16s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.csw input:checked + span{background:var(--blue)}
+.csw input:checked + span:after{transform:translateX(12px)}
+.csw:has(input:checked){background:rgba(43,95,138,.08);border-color:#c5d6e6;color:var(--blue)}
+/* 估值带明细表（对齐 peband 表格效果） */
+.band-table-wrap{margin:6px 0 4px;overflow-x:auto}
+.band-table{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+.band-table th,.band-table td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line2);white-space:nowrap}
+.band-table th{font-size:10px;color:var(--ink3);font-weight:600;background:#fafbfc}
+.band-table th:first-child,.band-table td:first-child{text-align:left}
+.band-table td.lbl{text-align:left;font-weight:600;color:var(--ink2)}
+.band-table tr.cur td{background:rgba(91,74,138,.06);font-weight:700}
+.band-table .mu{color:var(--purple)}.band-table .up{color:var(--up)}.band-table .down{color:var(--down)}
+.band-note{font-size:11px;color:var(--ink3);margin-top:6px;line-height:1.6}
 
 /* tabs */
 .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
@@ -157,6 +178,28 @@ section{margin-top:30px;scroll-margin-top:70px}
 .peer-tab td{padding:5px 6px;border-bottom:1px solid var(--line2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .peer-tab td:first-child{text-align:left}
 .peer-tab tr.self td{background:rgba(200,50,43,.05);font-weight:700}
+
+/* 三大财务报表 */
+.stmt-bar{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.stmt-bar .tabs{margin-bottom:0}
+#stmtTypeTabs button{font-size:11.5px;padding:5px 13px}
+.stmt-meta{font-size:11.5px;color:var(--ink2);margin:8px 0 6px;padding:7px 11px;background:#fafbfc;border:1px solid var(--line2);border-radius:8px;line-height:1.6}
+.stmt-meta b{color:var(--ink)}
+.stmt-wrap{overflow-x:auto;max-height:640px;overflow-y:auto}
+.stmt-tab{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.stmt-tab th,.stmt-tab td{padding:6px 10px;border-bottom:1px solid var(--line2);white-space:nowrap;text-align:right}
+.stmt-tab thead th{position:sticky;top:0;background:#f2f4f7;color:var(--ink2);font-size:10.5px;font-weight:700;z-index:2;border-bottom:1px solid var(--line)}
+.stmt-tab thead th:first-child{text-align:left}
+.stmt-tab td:first-child{text-align:left;color:var(--ink2)}
+.stmt-tab tbody tr:hover td{background:#fafbfc}
+.stmt-tab tr.grp td{background:#eef2f6;font-weight:700;color:var(--ink);font-size:11px;letter-spacing:.2px}
+.stmt-tab tr.grp:hover td{background:#e8edf2}
+.stmt-tab tr.key td:first-child{font-weight:700;color:var(--ink)}
+.stmt-tab tr.key td{font-weight:700}
+.stmt-tab td.neg{color:var(--down)}
+.stmt-tab td.muted{color:var(--ink3)}
+.stmt-empty{padding:40px;text-align:center;color:var(--ink3);font-size:12.5px}
+.stmt-ratio td{font-size:11px;color:var(--ink3)}
 
 /* footer */
 footer{margin-top:40px;border-top:1px solid var(--line);padding:24px 0 40px}

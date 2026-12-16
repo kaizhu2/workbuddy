@@ -23,6 +23,7 @@
       <a href="#pricechart">价量估值</a>
       <a href="#revenue">财报流向</a>
       <a href="#extra">基本面</a>
+      <a href="#statements">财务报表</a>
     </nav>
     <div class="sp"></div>
     <div class="hdmeta" id="hdmeta"></div>
@@ -76,17 +77,25 @@
     <!-- 价量 + 估值带 -->
     <section id="pricechart">
       <div class="sh"><span class="en">02 / Price &amp; Valuation</span><h2>近 5 年股价 + 成交额 + PE(NTM) 估值带</h2><div class="line"></div></div>
-      <p class="sub">上：前复权股价（← 轴）叠加成交额柱（→ 轴）；下：NTM 市盈率走势与均值 ±1σ 区间。价格已按拆股 / 合股 / 分红做前复权处理，跨市场可比口径见页脚。</p>
+      <p class="sub">上：前复权股价（← 轴）叠加成交额柱与 5 / 10 / 20 日均线；下：NTM 市盈率走势与估值带明细。价格已按拆股 / 合股 / 分红做前复权处理，跨市场可比口径见页脚。</p>
       <div class="panel pad">
-        <div class="chart-legend" id="pcLegend"></div>
+        <div class="pc-toolbar">
+          <div class="chart-legend" id="pcLegend"></div>
+          <div class="chart-toggles" id="pcToggles">
+            <label class="csw"><input type="checkbox" id="tgPe" checked><span></span>PE (NTM)</label>
+            <label class="csw"><input type="checkbox" id="tgBand" checked><span></span>PE ±1σ 区域</label>
+            <label class="csw"><input type="checkbox" id="tgMa" checked><span></span>均线 MA5/10/20</label>
+          </div>
+        </div>
         <div id="pcChart" class="chart-xl"></div>
+        <div class="band-table-wrap" id="bandTableWrap"></div>
         <div class="chartfoot" id="pcFoot"></div>
       </div>
     </section>
 
     <!-- 财报收入流向 -->
     <section id="revenue">
-      <div class="sh"><span class="en">03 / Revenue Flow</span><h2>财报收入流向 · Sankey</h2><div class="line"></div></div>
+      <div class="sh"><span class="en">03 / Revenue Flow</span><h2>财报收入流向</h2><div class="line"></div></div>
       <p class="sub">按最近一期季报（港股多为中报）与年报标签切换，展示「收入来源 → 总收入 → 毛利 → 营业利润 → 净利润」的损益流向。数值取自上市公司公开财报，口径与单位见每张图下方。</p>
       <div class="panel pad">
         <div class="tabs" id="revTabs"></div>
@@ -101,6 +110,20 @@
       <div class="extrag" id="extraGrid"></div>
     </section>
 
+    <!-- 三大财务报表 -->
+    <section id="statements">
+      <div class="sh"><span class="en">05 / Financial Statements</span><h2>三大财务报表</h2><div class="line"></div></div>
+      <p class="sub">统一科目口径展示利润表、资产负债表、现金流量表。先按<b>最近季报 / 年报</b>切换报告期，再按报表类型切换；金额单位统一为<b>亿元</b>（原币），比率 / 每股项按各自口径标注。</p>
+      <div class="panel pad">
+        <div class="stmt-bar">
+          <div class="tabs" id="stmtPeriodTabs"></div>
+          <div class="tabs" id="stmtTypeTabs"></div>
+        </div>
+        <div class="stmt-meta" id="stmtMeta"></div>
+        <div class="stmt-wrap"><div id="stmtTable"></div></div>
+      </div>
+    </section>
+
   </main>
 
   <footer>
@@ -108,8 +131,8 @@
       <div>
         <h4>口径与数据来源</h4>
         <p><b>行情 / 市值 / 今日涨跌：</b>腾讯财经实时快照；<b>估值分位：</b>NTM 前瞻口径（A股取一致预期、港美股取前瞻 EPS / 营收 / 净资产），历史分位为近 5 年前复权价格与一致预期反推的估算值（C 类口径），仅供相对比较。</p>
-        <p><b>股价与成交额：</b>A股 / 港股用腾讯前复权日线（已处理拆合股与分红），美股优先东方财富后复权、降级用新浪日线 + 拆合股侦测；成交额 = 成交量 × 前复权价估算。PE 估值带 = 近 5 年 NTM PE 均值 ±1 标准差。</p>
-        <p><b>财报流向：</b>东方财富 F10 三大报表（A股通用报表 / 港股 PC 报表 / 美股 SEC 报表），收入分项可能与总收入存在四舍五入误差；无分部披露时以「营业收入」单节点呈现。</p>
+        <p><b>股价与成交额：</b>A股 / 港股用腾讯前复权日线（已处理拆合股与分红），美股优先东方财富后复权、降级用新浪日线 + 拆合股侦测；成交额 = 成交量 × 前复权价估算。均线 MA5/10/20 基于同一前复权收盘价计算。PE 估值带为近 5 年 NTM PE 的分位（P10/P25/P50/P75/P90）与均值 ±1 标准差，可分别开关。</p>
+        <p><b>财报流向与三大报表：</b>东方财富 F10 三大报表（A股通用报表 / 港股 PC 报表 / 美股 SEC 报表），统一映射到标准科目名称；收入分项可能与总收入存在四舍五入误差；无分部披露时以「营业收入」单节点呈现。亏损公司按技能规范以红色标注经营亏损 / 净亏损节点。</p>
         <p><b>免责：</b>数据来自公开免费接口，可能有延迟或缺失，仅供研究参考，不构成投资建议。</p>
       </div>
       <div>
