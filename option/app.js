@@ -214,8 +214,9 @@
     var meta = $("hdMeta");
     if (meta) meta.innerHTML =
       '<span>港股期权 <b>' + (m.hk_trade_date || "–") + '</b></span>' +
-      '<span>美股期权 <b>' + (m.us_trade_date || "–") + '</b></span>' +
-      '<span>异动 <b>' + nf(c.anomalies || 0) + '</b></span>';
+      '<span>美股期权 <b>' + (m.us_trade_date || "–") + '</b></span>';
+    var anomEl = $("hdAnom");
+    if (anomEl) anomEl.textContent = "异动 " + nf(c.anomalies || 0) + " · ";
     var fm = $("footMeta");
     if (fm) fm.textContent = "港股期权 " + (m.hk_trade_date || "–") + " · 美股期权 " +
       (m.us_trade_date || "–") + " · 中国资产 " + nf(cnN) + " 个 / 纳指100 " + nf(c.us_ndx || 0) + " 个";

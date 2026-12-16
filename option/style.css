@@ -30,12 +30,25 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--down);margin-right:5px;
   box-shadow:0 0 0 3px rgba(31,138,95,.14);vertical-align:1px}
 
-/* tabs */
-nav.tabs{display:flex;gap:2px;padding:10px 20px 0;max-width:1320px;margin:0 auto;flex-wrap:wrap}
-nav.tabs button{border:0;background:transparent;color:var(--ink2);padding:7px 13px;border-radius:7px;
-  font:inherit;font-size:13px;cursor:pointer;transition:.15s}
-nav.tabs button:hover{background:#eef1f4;color:var(--ink)}
-nav.tabs button.on{background:var(--ink);color:#fff;font-weight:600}
+/* tabs —— 顶部标签的排版由全站 common.css 的 header nav 统一提供，
+   这里不再单独定义（旧的 nav.tabs 整行居中规则会把导航挤到第二行）。 */
+header .tabs{display:flex;gap:2px;margin-left:6px;flex-wrap:wrap;align-items:center}
+
+/* 顶部右侧：两行右对齐的元信息 + 蓝色更新按钮（与 ETF / CCASS 等页面一致） */
+header .asof{position:relative;margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+header .asof .stamp2{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.45;min-width:0}
+header .asof #hdMeta{display:flex;gap:8px;font-size:11.5px;color:var(--dim);white-space:nowrap}
+header .asof #hdMeta span{display:inline-flex;gap:4px}
+header .asof #hdMeta span + span::before{content:"·";margin-right:6px;color:var(--dim2);font-weight:400}
+header .asof .upd-stamp{font-size:11.5px;color:var(--dim);white-space:nowrap}
+header .asof .upd-stamp b{font-variant-numeric:tabular-nums}
+/* 中等宽度：收紧间距并收起交易日元信息（页脚仍有完整日期），保证导航仍是一行 */
+@media(max-width:1120px){
+  header .hd{gap:12px}
+  header .tabs button,header nav button{padding:7px 10px}
+  header .asof{gap:8px}
+  header .asof #hdMeta{display:none}
+}
 
 /* cards */
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0 14px}
@@ -312,3 +325,11 @@ td.num.hot .mb i{background:rgba(169,129,47,.75)}
 .radar-tbl tbody tr{cursor:pointer}
 .radar-tbl tbody tr:hover{background:#f5f7fa}
 .radar-tbl tbody tr.on{background:#fdf6e6;box-shadow:inset 2px 0 0 #c9a35c}
+
+/* 手机宽度：common.css 会隐藏 header 内的 span，导致「更新」按钮只剩蓝块，
+   这里把按钮文字与进度环显式恢复。 */
+@media(max-width:600px){
+  header .asof .btn-upd span.t{display:inline}
+  header .asof .btn-upd .ring{display:none}
+  header .asof .btn-upd.busy .ring{display:inline-block}
+}
