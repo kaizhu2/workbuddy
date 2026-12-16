@@ -1,0 +1,56 @@
+name: calendar-data-update
+
+# 财经日历数据更新：每天凌晨按当天日期重算五/六类事件数据
+# - 宏观 / 指数调整 / 港股通：规则引擎按当天日期滚动推算
+# - 解禁：workbuddy/lockup-data.json 在线拉取
+# - 业绩：tmt-stock-radar 业绩日历在线拉取
+# - IPO：脚本内人工维护列表（源站无结构化“已招股定上市日”接口）
+# 前端「更新」按钮通过 workflow_dispatch 手动触发；每天凌晨定时兜底。
+on:
+  schedule:
+    # 北京时间 03:40（UTC 前一日 19:40），错峰避开其它终端更新任务
+    - cron: "40 19 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: calendar-data-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.CALENDAR_TOKEN || github.token }}
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 重算宏观 / 指数规则（当天日期）
+        working-directory: calendar/tools
+        run: node gen_macro_idx.js
+
+      - name: 拉取数据源并整合日历数据
+        working-directory: calendar/tools
+        run: python3 gen_data.py
+
+      - name: 提交并推送
+        run: |
+          git config user.name "calendar-bot"
+          git config user.email "calendar-bot@users.noreply.github.com"
+          git add calendar/data/calendar_data.json
+          if git diff --cached --quiet; then
+            echo "无增量，跳过提交"
+          else
+            git commit -m "data(calendar): 财经日历数据更新 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi
