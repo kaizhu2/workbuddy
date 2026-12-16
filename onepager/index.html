@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公司一页纸 · Company One-Pager · 个股透视</title>
+<meta name="description" content="输入 A股 / 港股 / 美股 ticker，线上抓取行情、NTM 估值分位、复权股价成交额与财报收入流向，一页看清个股基本面。">
+<link rel="stylesheet" href="./style.css">
+<script src="./vendor/echarts.min.js"></script>
+<script src="./vendor/d3.min.js"></script>
+<script src="./vendor/d3-sankey.min.js"></script>
+  <link rel="stylesheet" href="../theme-dark.css">
+  <script src="../theme.js"></script>
+  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>公司一页纸</span></a>
+    <nav id="nav">
+      <a href="#overview" class="on">个股透视</a>
+      <a href="#pricechart">价量估值</a>
+      <a href="#revenue">财报流向</a>
+      <a href="#extra">基本面</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">COMPANY ONE-PAGER · 个股透视</div>
+    <h1>输入代码，展开一家公司的<em>一页纸</em></h1>
+    <p class="lead">支持 <b>A股 / 港股 / 美股</b>。全部数据线上抓取：行情与市值、NTM 估值与历史分位、复权股价 + 成交额 + PE 估值带、按季报 / 年报切换的财报收入流向桑基图，以及基本面要点。</p>
+
+    <div class="searchbox">
+      <div class="srow">
+        <span class="sicon">⌕</span>
+        <input id="ticker" type="text" spellcheck="false" autocomplete="off"
+               placeholder="输入 ticker，如 600519 / 00700 / AAPL / 腾讯 / 茅台 / 苹果"
+               value="600519">
+        <button id="go" class="btn-go">展开透视 →</button>
+      </div>
+      <div class="quick" id="quick">
+        <span>试试：</span>
+        <button data-q="600519">贵州茅台 600519</button>
+        <button data-q="00700">腾讯控股 00700</button>
+        <button data-q="AAPL">苹果 AAPL</button>
+        <button data-q="NVDA">英伟达 NVDA</button>
+        <button data-q="09988">阿里巴巴 09988</button>
+        <button data-q="000858">五粮液 000858</button>
+        <button data-q="TSLA">特斯拉 TSLA</button>
+      </div>
+      <div class="hint" id="hint">代码格式：A股 6 位数字（可带 .SH/.SZ）· 港股 4–5 位数字（可带 .HK）· 美股字母代码 · 也支持常见中文简称</div>
+    </div>
+  </div>
+
+  <div id="status" class="status" style="display:none"></div>
+
+  <main id="report" style="display:none">
+
+    <!-- 公司抬头 -->
+    <div class="cohead" id="cohead"></div>
+
+    <!-- 两行小卡片 -->
+    <section id="overview">
+      <div class="sh"><span class="en">01 / Snapshot</span><h2>行情快照 · 估值一览</h2><div class="line"></div></div>
+      <p class="sub" id="snapSub">第一行：当前股价、总市值、今日涨跌、流通股比例、员工数、总部位置；第二行：NTM 市盈率 / 市净率 / 市销率及其近 5 年历史分位。</p>
+      <div class="kpi6" id="kpiRow1"></div>
+      <div class="kpi6" id="kpiRow2"></div>
+    </section>
+
+    <!-- 价量 + 估值带 -->
+    <section id="pricechart">
+      <div class="sh"><span class="en">02 / Price &amp; Valuation</span><h2>近 5 年股价 + 成交额 + PE(NTM) 估值带</h2><div class="line"></div></div>
+      <p class="sub">上：前复权股价（← 轴）叠加成交额柱（→ 轴）；下：NTM 市盈率走势与均值 ±1σ 区间。价格已按拆股 / 合股 / 分红做前复权处理，跨市场可比口径见页脚。</p>
+      <div class="panel pad">
+        <div class="chart-legend" id="pcLegend"></div>
+        <div id="pcChart" class="chart-xl"></div>
+        <div class="chartfoot" id="pcFoot"></div>
+      </div>
+    </section>
+
+    <!-- 财报收入流向 -->
+    <section id="revenue">
+      <div class="sh"><span class="en">03 / Revenue Flow</span><h2>财报收入流向 · Sankey</h2><div class="line"></div></div>
+      <p class="sub">按最近一期季报（港股多为中报）与年报标签切换，展示「收入来源 → 总收入 → 毛利 → 营业利润 → 净利润」的损益流向。数值取自上市公司公开财报，口径与单位见每张图下方。</p>
+      <div class="panel pad">
+        <div class="tabs" id="revTabs"></div>
+        <div class="sankey-wrap"><div id="sankey"></div></div>
+        <div class="sankeyfoot" id="sankeyFoot"></div>
+      </div>
+    </section>
+
+    <!-- 其他基本面 -->
+    <section id="extra">
+      <div class="sh"><span class="en">04 / Fundamentals</span><h2>基本面补充</h2><div class="line"></div></div>
+      <div class="extrag" id="extraGrid"></div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>口径与数据来源</h4>
+        <p><b>行情 / 市值 / 今日涨跌：</b>腾讯财经实时快照；<b>估值分位：</b>NTM 前瞻口径（A股取一致预期、港美股取前瞻 EPS / 营收 / 净资产），历史分位为近 5 年前复权价格与一致预期反推的估算值（C 类口径），仅供相对比较。</p>
+        <p><b>股价与成交额：</b>A股 / 港股用腾讯前复权日线（已处理拆合股与分红），美股优先东方财富后复权、降级用新浪日线 + 拆合股侦测；成交额 = 成交量 × 前复权价估算。PE 估值带 = 近 5 年 NTM PE 均值 ±1 标准差。</p>
+        <p><b>财报流向：</b>东方财富 F10 三大报表（A股通用报表 / 港股 PC 报表 / 美股 SEC 报表），收入分项可能与总收入存在四舍五入误差；无分部披露时以「营业收入」单节点呈现。</p>
+        <p><b>免责：</b>数据来自公开免费接口，可能有延迟或缺失，仅供研究参考，不构成投资建议。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>本页是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的子终端。相关工具：<a href="../peband/">估值带</a> · <a href="../compare/">同行业对比</a> · <a href="../fraud/">财报质量筛查</a> · <a href="../metals/">个股透视</a>。</p>
+        <p style="margin-top:18px;color:#9aa4ae">页面生成 <span id="genAt" class="num"></span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script src="./live.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
