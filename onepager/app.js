@@ -1164,6 +1164,10 @@ async function load(raw) {
     renderCards();
     renderChart();
     renderExtra();
+    if (!S.kline || !S.kline.length) {
+      $('#pcChart').innerHTML = '<div class="chart-empty">暂无可用的价量数据（上游行情接口暂不可达，请稍后重试）</div>';
+      $('#pcFoot').innerHTML = '价量数据源暂不可达；快照、财报与三大报表数据不受影响。';
+    }
 
     status(null);
     $('#genAt').textContent = new Date().toLocaleString('zh-CN', { hour12: false });
