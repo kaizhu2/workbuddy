@@ -271,49 +271,385 @@ async function fetchIncomeQuarter(sym) {
 }
 
 /**
- * 业务分部收入：按财报披露的分部拆出左侧流入节点。
- * A股：东财 F10 主营构成表 RPT_F10_FN_MAINOP，MAINOP_TYPE=2 为产品/业务分部（茅台酒/系列酒），
- *      类型 1=行业、3=地区，需排除；同时剔除「其他(补充)」等占位项。
- * 港美股：公开行情 API 无结构化分部收入，使用内置分部定义（见 SEGMENT_DEFS），
- *      按最新年报披露的占比 × 当期营收拆分，并在脚注标注数据期。
+ * 业务拆分（分部收入）：按财报披露口径拆出左侧流入节点。
+ *
+ * 取数链路（A / 港股 / 美股统一出口，按可信度依次尝试）：
+ *   1) 东财 F10 结构化分部数据
+ *        A股   RPT_F10_FN_MAINOP            产品 / 业务分部（MAINOP_TYPE=2，回退 1=行业）
+ *        美股   RPT_USF10_INFO_PRODUCTSTRUCTURE  产品 / 业务分部，年报与季报 / 中报均有
+ *   2) 港股桥接：同一经营主体在美股（ADR）或 A 股有结构化披露时，用对应口径的分部占比
+ *   3) 内置分部模型 SEGMENT_DEFS：仅用于无结构化披露的公司（腾讯 / 美团 / 小米等），
+ *      按最新财报披露的占比 × 当期营收，脚注标注数据期
+ *
+ * 口径要点：
+ *   · 年报与季报（中报）分开取数，先与利润表报告期对齐，取不到再取同类型最新一期；
+ *   · SEG_GROUPS 把原始产品行归并到公司披露的分部（如阿里：客户管理 + 快速商务 + 直销物流
+ *     → 阿里巴巴电商集团），并保留子分部（电商业务 / 即时零售 / 中国批发商业）；
+ *   · 港美股统一转成占比再乘当期营收，避免币种 / 会计准则差异。
  */
-const SEGMENT_DEFS = {
-  // 腾讯控股：2025 年报分部收入占比（增值服务 / 营销服务 / 金融科技及企业服务 / 其他）
-  // 增值服务再细分为本土游戏 / 国际游戏 / 社交网络（财报口径：1642 / 774 / 1277 亿元）
-  '700': { period: '2025 年报', parts: [
-    { name: '增值服务', ratio: 0.491, sub: [
-      { name: '本土游戏', ratio: 0.445 }, { name: '国际游戏', ratio: 0.210 }, { name: '社交网络', ratio: 0.345 },
-    ]},
-    { name: '营销服务', ratio: 0.193 },
-    { name: '金融科技及企业服务', ratio: 0.305 },
-    { name: '其他', ratio: 0.011 },
-  ]},
-  // 特斯拉：2025 年报（汽车 / 能源生产及储存 / 服务及其他）
-  'TSLA': { period: '2025 年报', parts: [
-    { name: '汽车业务', ratio: 0.732 }, { name: '能源生产及储存', ratio: 0.134 },
-    { name: '服务及其他', ratio: 0.134 },
-  ]},
-  // 苹果：FY2025（iPhone / Mac / iPad / 可穿戴 / 服务）
-  'AAPL': { period: 'FY2025', parts: [
-    { name: 'iPhone', ratio: 0.505 }, { name: '服务', ratio: 0.252 },
-    { name: '可穿戴及配件', ratio: 0.094 }, { name: 'Mac', ratio: 0.083 }, { name: 'iPad', ratio: 0.066 },
-  ]},
-  // 英伟达：FY2025（数据中心 / 游戏 / 专业可视化 / 汽车）
-  'NVDA': { period: 'FY2025', parts: [
-    { name: '数据中心', ratio: 0.882 }, { name: '游戏', ratio: 0.090 },
-    { name: '专业可视化', ratio: 0.018 }, { name: '汽车', ratio: 0.010 },
-  ]},
+
+// 港股（4 位代码）→ 美股 ADR
+const SEG_ADR = {
+  '9988': 'BABA', '9999': 'NTES', '9618': 'JD', '9888': 'BIDU', '9961': 'TCOM',
+  '2015': 'LI', '9866': 'NIO', '9868': 'XPEV', '9626': 'BILI', '9898': 'WB',
+  '2390': 'ZH', '9901': 'EDU', '9688': 'ZLAB', '6160': 'ONC', '9987': 'YUMC',
+  '9896': 'MNSO', '9698': 'GDS', '2423': 'BEKE',
+};
+// 港股（4 位代码）→ A 股（双重上市）
+const SEG_A = {
+  '1211': '002594.SZ', '0981': '688981.SH', '0941': '600941.SH', '0939': '601939.SH',
+  '1398': '601398.SH', '3988': '601988.SH', '2628': '601628.SH', '2318': '601318.SH',
+  '0883': '600938.SH', '0857': '601857.SH', '1088': '601088.SH', '2359': '603259.SH',
+  '6690': '600690.SH', '2333': '601633.SH', '2238': '601238.SH', '1766': '601766.SH',
+  '6030': '600030.SH', '2899': '601899.SH', '1919': '601919.SH', '0386': '600028.SH',
+  '0728': '601728.SH', '0762': '600050.SH', '1898': '601898.SH', '1171': '600188.SH',
+  '0902': '600011.SH', '1071': '600027.SH', '2601': '601601.SH', '2607': '601607.SH',
+  '2338': '000338.SZ', '1157': '000157.SZ', '1800': '601800.SH', '1186': '601186.SH',
+  '0390': '601390.SH', '1658': '601658.SH', '0998': '601998.SH', '1988': '600016.SH',
+  '3328': '601328.SH', '6818': '601818.SH', '2202': '000002.SZ', '0914': '600585.SH',
+  '6881': '601881.SH', '0916': '001289.SZ',
 };
 
-async function fetchSegments(sym) {
-  // 港美股：内置分部定义
-  if (sym.mkt !== 'A') {
-    const key = String(sym.code || '').toUpperCase().replace(/\.HK$/, '').replace(/^0+(?=\d)/, '');
-    const def = SEGMENT_DEFS[key];
-    if (!def) return null;
-    return { parts: def.parts.map(p => ({ name: p.name, ratio: p.ratio, sub: p.sub })), period: def.period, mode: 'ratio' };
+// 东财原始产品名 → 财报通用叫法（仅重命名，不改变归并）
+const SEG_ALIAS = {
+  '苹果手机': 'iPhone', '苹果电脑': 'Mac', '苹果平板': 'iPad',
+  '可穿戴,家居及配件': '可穿戴及配件', '可穿戴、家居及配件': '可穿戴及配件',
+  '云智能组': '云智能集团', '创新业务及其他': '创新及其他业务',
+};
+
+// 归并规则：把原始产品行收拢到公司披露的分部，subs 为子分部（match 在组内再切一次）
+const SEG_GROUPS = {
+  // 阿里巴巴：年报=中国电商 / 国际数字商业 / 云智能 / 所有其他；季报（新架构）=电商集团 / AI云 / AI实验室 / 所有其他
+  BABA: {
+    a: [
+      { name: '阿里巴巴中国电商集团', match: [/客户管理/, /直销、物流/, /快速商务/, /中国商业批发/], subs: [
+        { name: '电商业务', match: [/客户管理/, /直销、物流/] },
+        { name: '即时零售', match: [/快速商务/] },
+        { name: '中国批发商业', match: [/中国商业批发/] },
+      ] },
+      { name: '阿里国际数字商业集团', match: [/国际商业零售/, /国际商业批发/, /国际电子商务/, /全球批发/], subs: [
+        { name: '国际零售商业', match: [/国际商业零售/, /国际电子商务/] },
+        { name: '国际批发商业', match: [/国际商业批发/, /全球批发/] },
+      ] },
+      { name: '云智能集团', match: [/云智能/, /AI云/] },
+      { name: '所有其他', match: [/所有其他/, /未分配/] },
+    ],
+    q: [
+      { name: '阿里巴巴电商集团', match: [/客户管理/, /快速商务/, /直销、物流/, /国际电子商务/, /全球批发/, /国际商业零售/, /国际商业批发/, /中国商业批发/] },
+      { name: 'AI云与算力服务', match: [/AI云/, /云智能/] },
+      { name: 'AI实验室与应用', match: [/人工智能实验室/, /AI实验室/] },
+      { name: '所有其他', match: [/所有其他/, /未分配/] },
+    ],
+  },
+  // 网易：游戏及相关增值服务 / 有道 / 网易云音乐 / 创新及其他业务
+  NTES: {
+    a: [
+      { name: '游戏及相关增值服务', match: [/游戏/] },
+      { name: '有道', match: [/有道/] },
+      { name: '网易云音乐', match: [/云音乐/] },
+      { name: '创新及其他业务', match: [/创新/, /其他/] },
+    ],
+    q: [
+      { name: '游戏及相关增值服务', match: [/游戏/] },
+      { name: '有道', match: [/有道/] },
+      { name: '网易云音乐', match: [/云音乐/] },
+      { name: '创新及其他业务', match: [/创新/, /其他/] },
+    ],
+  },
+  // 特斯拉：汽车业务 / 能源生产及储存 / 服务及其他
+  TSLA: {
+    a: [
+      { name: '汽车业务', match: [/汽车/] },
+      { name: '能源生产及储存', match: [/能源/] },
+      { name: '服务及其他', match: [/服务/] },
+    ],
+    q: [
+      { name: '汽车业务', match: [/汽车/] },
+      { name: '能源生产及储存', match: [/能源/] },
+      { name: '服务及其他', match: [/服务/] },
+    ],
+  },
+  // 苹果：iPhone / 服务 / Mac / iPad / 可穿戴及配件
+  AAPL: {
+    a: [
+      { name: 'iPhone', match: [/手机/] },
+      { name: '服务', match: [/服务/] },
+      { name: 'Mac', match: [/电脑/] },
+      { name: 'iPad', match: [/平板|iPad/i] },
+      { name: '可穿戴及配件', match: [/可穿戴/] },
+    ],
+    q: [
+      { name: 'iPhone', match: [/手机/] },
+      { name: '服务', match: [/服务/] },
+      { name: 'Mac', match: [/电脑/] },
+      { name: 'iPad', match: [/平板|iPad/i] },
+      { name: '可穿戴及配件', match: [/可穿戴/] },
+    ],
+  },
+};
+
+// 无结构化披露时的内置分部模型（占比口径，来自最新财报；a=年报，q=季报/中报）
+const SEGMENT_DEFS = {
+  // 腾讯控股：2026Q3（增值服务 983.26 / 营销服务 430.49 / 金融科技及企业服务 636.55 / 其他 23.06 亿元）
+  '0700': {
+    q: { period: '2026Q3 季报', parts: [
+      { name: '增值服务', ratio: 0.4742, sub: [
+        { name: '本土游戏', ratio: 0.4841 }, { name: '国际游戏', ratio: 0.1922 }, { name: '社交网络', ratio: 0.3234 },
+      ] },
+      { name: '营销服务', ratio: 0.2076 },
+      { name: '金融科技及企业服务', ratio: 0.3070 },
+      { name: '其他', ratio: 0.0111 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '增值服务', ratio: 0.491, sub: [
+        { name: '本土游戏', ratio: 0.445 }, { name: '国际游戏', ratio: 0.210 }, { name: '社交网络', ratio: 0.345 },
+      ] },
+      { name: '营销服务', ratio: 0.193 },
+      { name: '金融科技及企业服务', ratio: 0.305 },
+      { name: '其他', ratio: 0.011 },
+    ] },
+  },
+  // 美团：核心本地商业 / 新业务
+  '3690': {
+    q: { period: '2025 年报', parts: [
+      { name: '核心本地商业', ratio: 0.74, sub: [
+        { name: '餐饮外卖及配送', ratio: 0.52 }, { name: '到店及酒旅', ratio: 0.24 }, { name: '美团闪购', ratio: 0.24 },
+      ] },
+      { name: '新业务', ratio: 0.26 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '核心本地商业', ratio: 0.74, sub: [
+        { name: '餐饮外卖及配送', ratio: 0.52 }, { name: '到店及酒旅', ratio: 0.24 }, { name: '美团闪购', ratio: 0.24 },
+      ] },
+      { name: '新业务', ratio: 0.26 },
+    ] },
+  },
+  // 小米集团：手机 / IoT 与生活消费产品 / 互联网服务 / 智能电动汽车及 AI 创新业务
+  '1810': {
+    q: { period: '2025 年报', parts: [
+      { name: '智能手机', ratio: 0.42 }, { name: 'IoT 与生活消费产品', ratio: 0.27 },
+      { name: '互联网服务', ratio: 0.08 }, { name: '智能电动汽车及 AI 等创新业务', ratio: 0.23 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '智能手机', ratio: 0.42 }, { name: 'IoT 与生活消费产品', ratio: 0.27 },
+      { name: '互联网服务', ratio: 0.08 }, { name: '智能电动汽车及 AI 等创新业务', ratio: 0.23 },
+    ] },
+  },
+  // 快手：线上营销服务 / 直播 / 其他服务（电商佣金等）
+  '1024': {
+    q: { period: '2025 年报', parts: [
+      { name: '线上营销服务', ratio: 0.56 }, { name: '直播', ratio: 0.27 }, { name: '其他服务', ratio: 0.17 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '线上营销服务', ratio: 0.56 }, { name: '直播', ratio: 0.27 }, { name: '其他服务', ratio: 0.17 },
+    ] },
+  },
+  // 香港交易所：交易及结算 / 上市 / 市场数据 / 其他
+  '0388': {
+    q: { period: '2025 年报', parts: [
+      { name: '交易及结算费', ratio: 0.62 }, { name: '上市费', ratio: 0.09 },
+      { name: '市场数据费', ratio: 0.06 }, { name: '其他业务', ratio: 0.23 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '交易及结算费', ratio: 0.62 }, { name: '上市费', ratio: 0.09 },
+      { name: '市场数据费', ratio: 0.06 }, { name: '其他业务', ratio: 0.23 },
+    ] },
+  },
+  // 友邦保险：按市场（中国内地 / 中国香港 / 泰国 / 新加坡 / 马来西亚 / 其他市场）
+  '1299': {
+    q: { period: '2025 年报', parts: [
+      { name: '中国内地', ratio: 0.26 }, { name: '中国香港', ratio: 0.32 }, { name: '泰国', ratio: 0.11 },
+      { name: '新加坡', ratio: 0.10 }, { name: '马来西亚', ratio: 0.08 }, { name: '其他市场', ratio: 0.13 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '中国内地', ratio: 0.26 }, { name: '中国香港', ratio: 0.32 }, { name: '泰国', ratio: 0.11 },
+      { name: '新加坡', ratio: 0.10 }, { name: '马来西亚', ratio: 0.08 }, { name: '其他市场', ratio: 0.13 },
+    ] },
+  },
+  // 安踏体育：安踏品牌 / FILA / 其他品牌
+  '2020': {
+    q: { period: '2025 年报', parts: [
+      { name: '安踏品牌', ratio: 0.47 }, { name: 'FILA', ratio: 0.37 }, { name: '其他品牌', ratio: 0.16 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '安踏品牌', ratio: 0.47 }, { name: 'FILA', ratio: 0.37 }, { name: '其他品牌', ratio: 0.16 },
+    ] },
+  },
+  // 农夫山泉：包装饮用水 / 茶饮料 / 功能饮料 / 果汁饮料 / 其他
+  '9633': {
+    q: { period: '2025 年报', parts: [
+      { name: '包装饮用水', ratio: 0.38 }, { name: '茶饮料', ratio: 0.40 }, { name: '功能饮料', ratio: 0.12 },
+      { name: '果汁饮料', ratio: 0.09 }, { name: '其他', ratio: 0.01 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '包装饮用水', ratio: 0.38 }, { name: '茶饮料', ratio: 0.40 }, { name: '功能饮料', ratio: 0.12 },
+      { name: '果汁饮料', ratio: 0.09 }, { name: '其他', ratio: 0.01 },
+    ] },
+  },
+  // 海底捞：餐厅经营 / 外卖 / 调味品及食材
+  '6862': {
+    q: { period: '2025 年报', parts: [
+      { name: '餐厅经营', ratio: 0.95 }, { name: '外卖业务', ratio: 0.04 }, { name: '调味品及食材', ratio: 0.01 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '餐厅经营', ratio: 0.95 }, { name: '外卖业务', ratio: 0.04 }, { name: '调味品及食材', ratio: 0.01 },
+    ] },
+  },
+  // 李宁：鞋类 / 服装 / 器材及配件
+  '2331': {
+    q: { period: '2025 年报', parts: [
+      { name: '鞋类', ratio: 0.55 }, { name: '服装', ratio: 0.42 }, { name: '器材及配件', ratio: 0.03 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '鞋类', ratio: 0.55 }, { name: '服装', ratio: 0.42 }, { name: '器材及配件', ratio: 0.03 },
+    ] },
+  },
+  // 京东健康：商品收入 / 服务收入
+  '6618': {
+    q: { period: '2025 年报', parts: [
+      { name: '商品收入', ratio: 0.85 }, { name: '服务收入', ratio: 0.15 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '商品收入', ratio: 0.85 }, { name: '服务收入', ratio: 0.15 },
+    ] },
+  },
+  // 舜宇光学：光学零件 / 光电产品 / 光学仪器
+  '2382': {
+    q: { period: '2025 年报', parts: [
+      { name: '光学零件', ratio: 0.15 }, { name: '光电产品', ratio: 0.79 }, { name: '光学仪器', ratio: 0.06 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '光学零件', ratio: 0.15 }, { name: '光电产品', ratio: 0.79 }, { name: '光学仪器', ratio: 0.06 },
+    ] },
+  },
+  // 汇丰控股：财富管理及个人银行 / 工商金融 / 环球银行及资本市场 / 企业中心
+  '0005': {
+    q: { period: '2025 年报', parts: [
+      { name: '财富管理及个人银行', ratio: 0.36 }, { name: '工商金融', ratio: 0.30 },
+      { name: '环球银行及资本市场', ratio: 0.30 }, { name: '企业中心', ratio: 0.04 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '财富管理及个人银行', ratio: 0.36 }, { name: '工商金融', ratio: 0.30 },
+      { name: '环球银行及资本市场', ratio: 0.30 }, { name: '企业中心', ratio: 0.04 },
+    ] },
+  },
+  // 银河娱乐：博彩及娱乐 / 酒店及餐饮 / 其他
+  '0027': {
+    q: { period: '2025 年报', parts: [
+      { name: '博彩及娱乐', ratio: 0.88 }, { name: '酒店及餐饮', ratio: 0.08 }, { name: '其他', ratio: 0.04 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '博彩及娱乐', ratio: 0.88 }, { name: '酒店及餐饮', ratio: 0.08 }, { name: '其他', ratio: 0.04 },
+    ] },
+  },
+  // 金沙中国：博彩 / 购物中心 / 酒店 / 其他
+  '1928': {
+    q: { period: '2025 年报', parts: [
+      { name: '博彩', ratio: 0.79 }, { name: '购物中心', ratio: 0.13 },
+      { name: '酒店', ratio: 0.05 }, { name: '其他', ratio: 0.03 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '博彩', ratio: 0.79 }, { name: '购物中心', ratio: 0.13 },
+      { name: '酒店', ratio: 0.05 }, { name: '其他', ratio: 0.03 },
+    ] },
+  },
+  // 华润电力：火电 / 可再生能源
+  '0836': {
+    q: { period: '2025 年报', parts: [
+      { name: '火电', ratio: 0.76 }, { name: '可再生能源', ratio: 0.24 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '火电', ratio: 0.76 }, { name: '可再生能源', ratio: 0.24 },
+    ] },
+  },
+  // 联想集团：智能设备业务 / 基础设施方案业务 / 方案服务业务
+  '0992': {
+    q: { period: '2025 年报', parts: [
+      { name: '智能设备业务集团', ratio: 0.75 }, { name: '基础设施方案业务集团', ratio: 0.18 },
+      { name: '方案服务业务集团', ratio: 0.07 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '智能设备业务集团', ratio: 0.75 }, { name: '基础设施方案业务集团', ratio: 0.18 },
+      { name: '方案服务业务集团', ratio: 0.07 },
+    ] },
+  },
+};
+
+/* ---------- 分部取数 ---------- */
+
+// 取与报告期对齐的日期：完全一致优先，其次同类型最新
+function pickSegDate(list, kind, refDate, isAnnual) {
+  if (!list.length) return null;
+  const kindOk = x => kind === 'a' ? isAnnual(x) : !isAnnual(x);
+  if (refDate) {
+    const exact = list.find(x => x.date === refDate && kindOk(x));
+    if (exact) return exact;
   }
-  // A股：筛选产品/业务分部（MAINOP_TYPE=2）
+  const pool = list.filter(kindOk);
+  const cand = (pool.length ? pool : list).slice().sort((a, b) => a.date < b.date ? 1 : -1);
+  return cand[0] || null;
+}
+
+function cleanSegName(n) {
+  const s = String(n == null ? '' : n).trim().replace(/\s+/g, ' ');
+  return SEG_ALIAS[s] || s;
+}
+
+// 原始产品行 → 分部（按 SEG_GROUPS 归并，未命中并入「所有其他」）
+function applySegGroups(rows, groups) {
+  const used = new Array(rows.length).fill(false);
+  const out = [];
+  (groups || []).forEach(g => {
+    const idxs = [];
+    rows.forEach((r, i) => { if (!used[i] && g.match.some(re => re.test(r.name))) idxs.push(i); });
+    if (!idxs.length) return;
+    idxs.forEach(i => { used[i] = true; });
+    const val = idxs.reduce((a, i) => a + rows[i].value, 0);
+    if (!(val > 0)) return;
+    const o = { name: g.name, value: val };
+    if (g.subs && g.subs.length) {
+      const subs = [];
+      g.subs.forEach(sg => {
+        const sv = idxs.filter(i => sg.match.some(re => re.test(rows[i].name))).reduce((a, i) => a + rows[i].value, 0);
+        if (sv > 0) subs.push({ name: sg.name, ratio: sv / val });
+      });
+      if (subs.length) o.sub = subs;
+    }
+    out.push(o);
+  });
+  const restIdx = rows.map((r, i) => i).filter(i => !used[i]);
+  if (restIdx.length) {
+    const restVal = restIdx.reduce((a, i) => a + rows[i].value, 0);
+    const oth = out.find(x => /^所有其他|^其他$/.test(x.name));
+    if (oth) oth.value += restVal;
+    else restIdx.forEach(i => out.push({ name: rows[i].name, value: rows[i].value }));
+  }
+  return out;
+}
+
+function toRatioParts(parts) {
+  const sum = parts.reduce((a, p) => a + (p.value || 0), 0);
+  if (!(sum > 0)) return [];
+  const out = parts.filter(p => p.value > 0).map(p => {
+    const o = { name: p.name, ratio: p.value / sum };
+    if (p.sub && p.sub.length) o.sub = p.sub.filter(s => s.ratio > 0.004).map(s => ({ name: s.name, ratio: s.ratio }));
+    return o;
+  });
+  // 剔除占比不足 0.1% 的噪声项（如「全球品牌分部 0%」「对冲收益 0%」），由归一化吸收
+  return out.length > 2 ? out.filter(p => p.ratio >= 0.001) : out;
+}
+
+function segMetaOf(seg) {
+  if (!seg || !seg.parts || !seg.parts.length) return null;
+  return {
+    mode: seg.mode, period: seg.period || '', source: seg.source || '',
+    names: seg.parts.map(p => p.name),
+    subs: seg.parts.filter(p => p.sub && p.sub.length).map(p => p.name + '（' + p.sub.map(b => b.name).join(' / ') + '）'),
+  };
+}
+
+// A股：东财 F10 主营构成（产品 / 业务分部），按报告期对齐
+async function fetchSegmentsA(sym, kind, refDate) {
   try {
     const j = await emGet({
       reportName: 'RPT_F10_FN_MAINOP', columns: 'ALL', pageSize: '500', pageNumber: '1',
@@ -321,24 +657,138 @@ async function fetchSegments(sym) {
       filter: '(SECUCODE="' + sym.code + '")',
     });
     const rows = ((j.result || {}).data || []);
-    const byDate = {};
-    rows.forEach(r => {
-      if (String(r.MAINOP_TYPE) !== '2') return; // 仅产品/业务分部
-      const d = (r.REPORT_DATE || '').slice(0, 10);
-      if (d) (byDate[d] = byDate[d] || []).push(r);
-    });
-    const dates = Object.keys(byDate).sort();
-    if (!dates.length) return null;
-    const key = dates.slice().reverse().find(d => /12-31$/.test(d)) || dates[dates.length - 1];
-    const segs = (byDate[key] || []).map(r => ({
-      name: r.ITEM_NAME || '其他业务',
-      value: Number(r.MAIN_BUSINESS_INCOME) || 0,
-      cost: Number(r.MAIN_BUSINESS_COST) || 0,
-      ratio: r.MBI_RATIO != null ? Number(r.MBI_RATIO) : null,
-    })).filter(x => x.name && x.value > 0 && !/其他\s*\(\s*补充\s*\)|其他补充/.test(x.name))
-      .sort((a, b) => b.value - a.value);
-    return segs.length ? { parts: segs, mode: 'value', period: key } : null;
+    if (!rows.length) return null;
+    const collect = type => {
+      const byDate = {};
+      rows.forEach(r => {
+        if (String(r.MAINOP_TYPE) !== type) return;
+        const d = (r.REPORT_DATE || '').slice(0, 10);
+        const nm = String(r.ITEM_NAME || '').trim();
+        const v = Number(r.MAIN_BUSINESS_INCOME) || 0;
+        if (!d || !nm || !(v > 0)) return;
+        if (/其他\s*[（(]\s*补充\s*[)）]|其他补充|^合\s*计$|^总\s*计$|抵销|抵消|^其\s*中[:：]/.test(nm)) return;
+        (byDate[d] = byDate[d] || []).push({ name: nm, value: v });
+      });
+      return byDate;
+    };
+    let byDate = collect('2');
+    if (!Object.keys(byDate).length) byDate = collect('1');
+    const list = Object.keys(byDate).map(d => ({ date: d })).sort((a, b) => a.date < b.date ? 1 : -1);
+    const pick = pickSegDate(list, kind, refDate, x => /12-31$/.test(x.date));
+    if (!pick) return null;
+    const parts = byDate[pick.date].slice().sort((a, b) => b.value - a.value);
+    if (!parts.length) return null;
+    return {
+      parts, mode: 'value', period: pick.date + (kind === 'a' ? ' 年报' : ' 中报'),
+      source: '东方财富 A股 F10 主营构成',
+    };
   } catch (e) { return null; }
+}
+
+// 美股：东财 F10 产品结构（年报 / 季报·中报），返回 { rows, period, date, reportName }
+async function fetchUSSegRows(code, kind, refDate) {
+  let sec = null, list = [];
+  for (const suf of ['.O', '.N', '.A', '']) {
+    try {
+      const j = await emGet({
+        reportName: 'RPT_USF10_INFO_PRODUCTSTRUCTURE_ENDATE',
+        columns: 'SECUCODE,REPORT_DATE,NAME', pageSize: '200', pageNumber: '1',
+        source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+        filter: '(SECUCODE="' + code + suf + '")',
+      });
+      const d = ((j.result || {}).data || []);
+      if (d.length) { sec = code + suf; list = d; break; }
+    } catch (e) { /* try next suffix */ }
+  }
+  if (!list.length) return null;
+  // ENDATE 的 NAME 是「起止区间」：跨度 ≥ 330 天视为年报，否则为季报 / 中报（累计）
+  const items = list.map(x => {
+    const nm = String(x.NAME || '');
+    const m = nm.match(/(\d{4}-\d{2}-\d{2})\s*至\s*(\d{4}-\d{2}-\d{2})/);
+    const days = m ? (Date.parse(m[2]) - Date.parse(m[1])) / 86400000 : 0;
+    return { date: (x.REPORT_DATE || '').slice(0, 10), annual: days >= 330, label: nm };
+  }).filter(x => x.date);
+  const pick = pickSegDate(items, kind, refDate, x => x.annual);
+  if (!pick) return null;
+  // 数据过旧（> 30 个月）视为无有效披露
+  const ageDays = (Date.now() - Date.parse(pick.date)) / 86400000;
+  if (!(ageDays < 900)) return null;
+  try {
+    const j2 = await emGet({
+      reportName: 'RPT_USF10_INFO_PRODUCTSTRUCTURE', columns: 'ALL', pageSize: '100', pageNumber: '1',
+      source: 'SECURITIES', client: 'PC',
+      filter: '(SECUCODE="' + sec + '")(REPORT_DATE=\'' + pick.date + '\')',
+    });
+    const data = ((j2.result || {}).data || []);
+    if (!data.length) return null;
+    const agg = {};
+    data.forEach(r => {
+      if (String(r.IS_TOTAL) === '1') return;
+      const nm = String(r.PRODUCT_NAME || '').trim();
+      const v = Number(r.MAIN_BUSINESS_INCOME) || 0;
+      if (!nm || !(v > 0)) return;
+      if (/抵销|抵消|^合\s*计$|^总\s*计$/.test(nm)) return;
+      agg[nm] = (agg[nm] || 0) + v;
+    });
+    const rows = Object.keys(agg).map(k => ({ name: cleanSegName(k), value: agg[k] }))
+      .sort((a, b) => b.value - a.value);
+    if (!rows.length) return null;
+    return { rows, date: pick.date, reportName: (data[0] || {}).REPORT_NAME || pick.label || '' };
+  } catch (e) { return null; }
+}
+
+async function fetchSegmentsUS(code, kind, refDate) {
+  const ticker = String(code || '').toUpperCase();
+  const live = await fetchUSSegRows(ticker, kind, refDate);
+  if (live) {
+    const groups = (SEG_GROUPS[ticker] || {})[kind] || (SEG_GROUPS[ticker] || {}).a;
+    const parts = toRatioParts(groups ? applySegGroups(live.rows, groups) : live.rows);
+    if (parts.length) {
+      return {
+        parts, mode: 'ratio', source: '东方财富美股 F10 产品结构',
+        period: (live.reportName ? live.reportName + ' ' : '') + live.date,
+      };
+    }
+  }
+  const def = SEGMENT_DEFS[ticker];
+  const d = def && (def[kind] || (def.parts ? def : null));
+  if (d && d.parts && d.parts.length) {
+    return { parts: d.parts.map(p => ({ name: p.name, ratio: p.ratio, sub: p.sub })), mode: 'ratio', period: d.period, source: '内置分部模型' };
+  }
+  return null;
+}
+
+async function fetchSegmentsHK(sym, kind, refDate) {
+  const hk4 = String(sym.code || '').replace(/\.HK$/i, '').padStart(4, '0');
+  // ① 美股 ADR 口径
+  if (SEG_ADR[hk4]) {
+    const s = await fetchSegmentsUS(SEG_ADR[hk4], kind, refDate);
+    if (s) return { parts: s.parts, mode: s.mode, period: s.period, source: s.source + '（美股 ADR 口径）' };
+  }
+  // ② A 股口径
+  if (SEG_A[hk4]) {
+    const s = await fetchSegmentsA({ mkt: 'A', code: SEG_A[hk4] }, kind, refDate);
+    if (s && s.parts && s.parts.length) {
+      const parts = toRatioParts(s.parts);
+      if (parts.length) return { parts, mode: 'ratio', period: s.period, source: '东方财富 A股 F10 主营构成（A 股口径）' };
+    }
+  }
+  // ③ 内置分部模型
+  const def = SEGMENT_DEFS[hk4];
+  if (def) {
+    const d = def[kind] || (def.parts ? def : null);
+    if (d && d.parts && d.parts.length) {
+      return { parts: d.parts.map(p => ({ name: p.name, ratio: p.ratio, sub: p.sub })), mode: 'ratio', period: d.period, source: '内置分部模型' };
+    }
+  }
+  return null;
+}
+
+async function fetchSegments(sym, kind, refDate) {
+  if (sym.mkt === 'A') return fetchSegmentsA(sym, kind, refDate);
+  if (sym.mkt === 'US') return fetchSegmentsUS(sym.code, kind, refDate);
+  if (sym.mkt === 'HK') return fetchSegmentsHK(sym, kind, refDate);
+  return null;
 }
 
 function buildSankey(rawRows, sym, kind, segments) {
@@ -396,6 +846,7 @@ function buildSankey(rawRows, sym, kind, segments) {
       tax: pos(r.INCOME_TAX), net: (N(r.PARENT_NETPROFIT) !== null ? N(r.PARENT_NETPROFIT) : N(r.NETPROFIT)),
       nonopInc: pos(r.NONBUSINESS_INCOME) || pos(r.INVEST_INCOME),
       nonopExp: pos(r.NONBUSINESS_EXPENSE),
+      segMeta: segMetaOf(segments),
     });
   }
 
@@ -415,7 +866,7 @@ function buildSankey(rawRows, sym, kind, segments) {
   const g = (...names) => { for (const n of names) if (items[n] != null) return items[n]; return null; };
 
   if (sym.mkt === 'HK') {
-    const total = pos(g('营业额', '营业收入', '营运收入', '主营业务收入'));
+    const total = pos(g('营业额', '营业收入', '营运收入', '主营业务收入', '经营收入总额', '总收入', '收入总额', '收益总额', '经营收入'));
     if (!total) return null;
     const sources = [];
     const addSrc = (n, v) => { const x = pos(v); if (x) sources.push({ name: n, value: x }); };
@@ -453,6 +904,7 @@ function buildSankey(rawRows, sym, kind, segments) {
       cur, total, sources, cost, gross, opexList, oi,
       tax: pos(g('税项', '所得税')), net: N(g('股东应占溢利', '本公司拥有人应占溢利', '净利润')),
       nonopInc: pos(g('应占联营公司溢利', '利息收入')), nonopExp: pos(g('融资成本')),
+      segMeta: segMetaOf(segments),
     });
   }
 
@@ -495,6 +947,7 @@ function buildSankey(rawRows, sym, kind, segments) {
     cur, total, sources, cost, gross, opexList, oi,
     tax: pos(g('所得税', '税项')), net: N(g('净利润', '归属于普通股股东净利润', '净亏损')),
     nonopInc: pos(g('其他收入')), nonopExp: pos(g('其他收入(支出)', '其他支出')),
+    segMeta: segMetaOf(segments),
   });
 }
 
@@ -559,7 +1012,7 @@ function finalize(d) {
     op_loss: opLoss, net_loss: netLoss,
     operating_expenses: opexItems, below_operating: below,
     net_income: +net.toFixed(3), net_margin_pct: total ? Math.round(net / total * 100) : 0,
-    revenue_sources: sources,
+    revenue_sources: sources, segMeta: d.segMeta || null,
   };
 }
 
@@ -932,15 +1385,16 @@ function renderSankey(data) {
     .on('mousemove', e => { tip.style.left = (e.pageX + 12) + 'px'; tip.style.top = (e.pageY - 26) + 'px'; })
     .on('mouseout', () => { tip.style.opacity = 0; });
 
+  const sm = data.segMeta;
   let segNote = '';
-  if (S.segSource && S.segMeta) {
-    const subNote = (S.segMeta.subs && S.segMeta.subs.length) ? '；细分：' + S.segMeta.subs.join('、') : '';
-    segNote = S.segMeta.mode === 'ratio'
-      ? ' · 分部占比取自 ' + S.segMeta.period + '（' + S.segMeta.names.join(' / ') + '）' + subNote + '，按当期营收估算'
-      : ' · 左侧为财报披露的业务分部（' + S.segMeta.names.join(' / ') + '）';
+  if (sm) {
+    const subNote = (sm.subs && sm.subs.length) ? '；细分：' + sm.subs.join('、') : '';
+    const src = sm.source || '财报分部';
+    segNote = sm.mode === 'ratio'
+      ? ' · 业务拆分：' + src + '（' + sm.period + '），' + sm.names.join(' / ') + subNote + '，按分部占比 × 当期营收还原'
+      : ' · 业务拆分：' + src + '（' + sm.period + '）：' + sm.names.join(' / ') + subNote;
   }
-  const srcTag = S.segSource ? (S.segMeta && S.segMeta.mode === 'ratio' ? '' : ' + 主营构成') : '';
-  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + srcTag + segNote + ' · 单位 ' + data.unit + ' · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
+  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + segNote + ' · 单位 ' + data.unit + ' · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
 }
 
 function renderRevTabs() {
@@ -1284,23 +1738,26 @@ async function load(raw) {
     const pQtr     = fetchIncomeQuarter(sym).catch(() => []);
     const pStA     = fetchStatementSet(sym, 'a').catch(() => null);
     const pStQ     = fetchStatementSet(sym, 'q').catch(() => null);
-    const pSeg     = fetchSegments(sym).catch(() => null);
     pFund.then(v => { if (alive()) { S.fund = v; renderCards(); } });
     pProfile.then(v => { if (alive()) { S.profile = v; renderHead(); renderCards(); } });
     pKline.then(v => { if (alive()) { S.kline = v; renderChart(); } });
 
-    const [fund, annRows, qRows, stA, stQ, segs] = await Promise.all([pFund, pAnn, pQtr, pStA, pStQ, pSeg]);
+    const [fund, annRows, qRows, stA, stQ] = await Promise.all([pFund, pAnn, pQtr, pStA, pStQ]);
     if (!alive()) return;
-    S.segSource = !!(segs && segs.parts && segs.parts.length);
-    S.segMeta = S.segSource ? {
-      mode: segs.mode, period: segs.period,
-      names: segs.parts.map(p => p.name),
-      subs: segs.parts.filter(p => p.sub && p.sub.length).map(p => p.name + '（' + p.sub.map(b => b.name).join(' / ') + '）'),
-    } : null;
-
+    // 分部按报告期对齐取数：年报 / 季报（中报）分别匹配各自报告期
+    const refDateOf = rows => {
+      let mx = null;
+      (rows || []).forEach(r => { const d = String(r.REPORT_DATE || '').slice(0, 10); if (d && (!mx || d > mx)) mx = d; });
+      return mx;
+    };
+    const [segA, segQ] = await Promise.all([
+      fetchSegments(sym, 'a', refDateOf(annRows)).catch(() => null),
+      fetchSegments(sym, 'q', refDateOf(qRows)).catch(() => null),
+    ]);
+    if (!alive()) return;
     S.income = {};
-    const aData = buildSankey(annRows, sym, 'a', segs);
-    const qData = buildSankey(qRows, sym, 'q', segs);
+    const aData = buildSankey(annRows, sym, 'a', segA);
+    const qData = buildSankey(qRows, sym, 'q', segQ);
     if (qData) S.income.q = qData;
     if (aData) S.income.a = aData;
     renderRevTabs();
