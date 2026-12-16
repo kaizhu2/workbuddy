@@ -504,12 +504,13 @@ print(f'港股IPO事件(含发行价): {n_hkpx} 条带发行价', flush=True)
 
 # 3.2b 全量港股 IPO 补齐: 标的池扩到 announcement universe 后, 池外新上市标的
 # (如 06880 MOMENTA-W, 2026-07-08 上市) 在 equity_actions.json 里没有"新股上市"记录,
-# 用东财 F10 上市日/发行价补齐(仅补近5年, 避免把上世纪老股IPO灌进事件流)。
+# 用东财 F10 上市日/发行价补齐。IPO 与 A股同口径覆盖上市以来全历史(no_cut),
+# 便于个股详情展示上市日; 曲线样本仍只取最近30个有效样本, 不受老股影响。
 n_hk_ipo_add = 0
 for code, rec in hk_ipo_px.items():
     if (NAMES.get(code) or {}).get('mkt') != 'hk': continue
     d0 = (rec or {}).get('d')
-    if not d0 or d0 < CUT5: continue
+    if not d0: continue
     if any(x['t'] == 'IPO' for x in EV.get(code, {}).get('ev', [])): continue
     px = (rec or {}).get('px')
     desc = '港股新股上市' + (f' · 发行价 {px} 港元' if px else '')
