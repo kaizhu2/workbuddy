@@ -1445,9 +1445,9 @@ function cardHTML(c) {
 }
 
 /* ---------- 股价走势 + 估值带图 ---------- */
-// 显示开关：默认全开，并在 localStorage 记住用户上次的勾选状态
-const PCT_KEY = 'wb.onepager.pct';
-const PCT_DEF = { pe: true, pb: true, ps: true, band: true, ma: true };
+// 显示开关：默认只开 PE 与估值 ±1σ 带，并在 localStorage 记住用户上次的勾选状态
+const PCT_KEY = 'wb.onepager.pct.v2';
+const PCT_DEF = { pe: true, pb: false, ps: false, band: true, ma: false };
 const PCT = (function () {
   const o = Object.assign({}, PCT_DEF);
   try {
@@ -1464,7 +1464,7 @@ function savePct() {
 
 // 三类估值：字段 / 颜色 / 图例名
 const VALS = [
-  { key: 'pe', field: 'ntmPe', color: '#b03060', label: 'PE (NTM)', short: 'PE' },
+  { key: 'pe', field: 'ntmPe', color: '#2563eb', label: 'PE (NTM)', short: 'PE' },
   { key: 'pb', field: 'pb',    color: '#d07a1e', label: 'PB',        short: 'PB' },
   { key: 'ps', field: 'ntmPs', color: '#159a8f', label: 'PS (NTM)',  short: 'PS' },
 ];
@@ -1561,8 +1561,20 @@ function renderChart() {
   const yIdx = {};
   onVals.forEach((d, i) => {
     yIdx[d.key] = i + 1;
-    yAxis.push({ type: 'value', gridIndex: 0, scale: true, position: 'right', offset: i * 46,
-      axisLabel: { color: d.color, fontSize: 10, formatter: '{value}×' }, splitLine: { show: false } });
+    // 轴范围同时覆盖 ±1σ 带，否则均值 / +1σ 线会被裁到轴外看不见
+    const arr = (vals[d.key].arr || []).filter(v => v != null && isFinite(v));
+    const st = vals[d.key].stats;
+    let lo = arr.length ? Math.min.apply(null, arr) : null;
+    let hi = arr.length ? Math.max.apply(null, arr) : null;
+    if (PCT.band && st) { lo = lo == null ? st.lo : Math.min(lo, st.lo); hi = hi == null ? st.hi : Math.max(hi, st.hi); }
+    const ax = { type: 'value', gridIndex: 0, scale: true, position: 'right', offset: i * 46,
+      axisLabel: { color: d.color, fontSize: 10, formatter: '{value}×' }, splitLine: { show: false } };
+    if (lo != null && hi != null && hi > lo) {
+      const pad = (hi - lo) * 0.04;
+      ax.min = +(lo - pad).toFixed(2);
+      ax.max = +(hi + pad).toFixed(2);
+    }
+    yAxis.push(ax);
   });
   const amtAxis = yAxis.length;
   yAxis.push({ type: 'value', gridIndex: 1, scale: true, axisLabel: { color: GOLD, fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } });
@@ -1585,7 +1597,7 @@ function renderChart() {
     } : undefined;
     const markLine = (PCT.band && st) ? {
       silent: true, symbol: 'none',
-      label: { fontSize: 9, color: d.color, formatter: p => p.name + ' ' + fmt(p.value, 1) + '×' },
+      label: { position: 'insideStartTop', fontSize: 9, color: d.color, backgroundColor: 'rgba(255,255,255,.78)', padding: [0, 2], formatter: p => p.name + ' ' + fmt(p.value, 1) + '×' },
       data: [
         { yAxis: +st.hi.toFixed(2), name: d.short + ' +1σ', lineStyle: { color: d.color, type: 'dashed', opacity: .5, width: 1 } },
         { yAxis: +st.mean.toFixed(2), name: d.short + ' μ',   lineStyle: { color: d.color, type: 'dashed', opacity: .8, width: 1 } },
