@@ -237,6 +237,24 @@ async function fetchChartKline(sym, q) {
 }
 
 /* ---------- 财报：利润表 ---------- */
+// 财报计价货币：按东财 CURRENCY 字段判定（中概股如 PDD / BABA / NTES 以人民币记账，
+// 不能按上市市场推断成美元）。港股 / A 股接口无该字段，回退到市场货币。
+function reportCurOf(rows, sym) {
+  const map = {
+    '人民币': 'CNY', '人民幣': 'CNY', 'CNY': 'CNY', 'RMB': 'CNY',
+    '美元': 'USD', 'USD': 'USD',
+    '港元': 'HKD', '港币': 'HKD', 'HKD': 'HKD',
+  };
+  for (const r of (rows || [])) {
+    const raw = String((r && (r.CURRENCY || r.CURRENCY_ABBR)) || '').trim();
+    const c = map[raw];
+    if (c) return c;
+  }
+  return (sym && sym.cur) || 'CNY';
+}
+
+// 美股单季报 DATE_TYPE_CODE（东财：003=Q1 / 008=Q2 / 006=Q3 / 007=Q4，均为「单季报」）
+const US_SINGLE_Q_CODES = ['006', '008', '003', '007'];
 async function fetchIncomeAnnual(sym) {
   const params = sym.mkt === 'A'
     ? { reportName: 'RPT_F10_FINANCE_GINCOME', columns: 'ALL', pageSize: '80', pageNumber: '1', source: 'F10', client: 'PC', filter: '(SECUCODE="' + sym.code + '")(REPORT_TYPE="年报")' }
@@ -254,19 +272,37 @@ async function fetchIncomeAnnual(sym) {
   return ((j.result || {}).data || []);
 }
 async function fetchIncomeQuarter(sym) {
+  if (sym.mkt === 'US') {
+    // 按「单季报」取最新一季，不再用 DATE_TYPE_CODE=004（那是前三季累计）。
+    for (const suf of ['.O', '.N', '.A', '']) {
+      const sc = sym.code + suf;
+      const jobs = US_SINGLE_Q_CODES.map(dt => emGet({
+        reportName: 'RPT_USF10_FN_INCOME', columns: 'ALL', pageSize: '1200', pageNumber: '1',
+        source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+        filter: '(SECUCODE="' + sc + '")(DATE_TYPE_CODE="' + dt + '")',
+      }).catch(() => ({})));
+      const js = await Promise.all(jobs);
+      let rows = [];
+      js.forEach(j => { rows = rows.concat(((j.result || {}).data || [])); });
+      rows = rows.filter(r => r.REPORT_TYPE === '单季报');
+      if (rows.length) return rows;
+    }
+    // 兜底：若东财调整了 code 体系，直接拉全表按 REPORT_TYPE 筛单季
+    for (const suf of ['.O', '.N', '.A', '']) {
+      const j = await emGet({
+        reportName: 'RPT_USF10_FN_INCOME', columns: 'ALL', pageSize: '6000', pageNumber: '1',
+        source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+        filter: '(SECUCODE="' + sym.code + suf + '")',
+      }).catch(() => ({}));
+      const rows = ((j.result || {}).data || []).filter(r => r.REPORT_TYPE === '单季报');
+      if (rows.length) return rows;
+    }
+    return [];
+  }
   const params = sym.mkt === 'A'
     ? { reportName: 'RPT_F10_FINANCE_GINCOME', columns: 'ALL', pageSize: '120', pageNumber: '1', source: 'F10', client: 'PC', filter: '(SECUCODE="' + sym.code + '")(REPORT_TYPE="中报")' }
-    : sym.mkt === 'HK'
-      ? { reportName: 'RPT_HKF10_FN_INCOME_PC', columns: 'ALL', pageSize: '600', pageNumber: '1', source: 'F10', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter: '(SECUCODE="' + String(sym.hk5 || sym.code.replace('.HK','')).padStart(5,'0') + '.HK")(DATE_TYPE_CODE="002")' }
-      : { reportName: 'RPT_USF10_FN_INCOME', columns: 'ALL', pageSize: '1200', pageNumber: '1', source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter: '(SECUCODE="' + sym.code + '.O")(DATE_TYPE_CODE="004")' };
-  let j = await emGet(params);
-  if (sym.mkt === 'US' && !(((j.result || {}).data || []).length)) {
-    for (const suf of ['.N', '.A', '']) {
-      params.filter = '(SECUCODE="' + sym.code + suf + '")(DATE_TYPE_CODE="004")';
-      j = await emGet(params);
-      if (((j.result || {}).data || []).length) break;
-    }
-  }
+    : { reportName: 'RPT_HKF10_FN_INCOME_PC', columns: 'ALL', pageSize: '600', pageNumber: '1', source: 'F10', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter: '(SECUCODE="' + String(sym.hk5 || sym.code.replace('.HK','')).padStart(5,'0') + '.HK")(DATE_TYPE_CODE="002")' };
+  const j = await emGet(params);
   return ((j.result || {}).data || []);
 }
 
@@ -795,7 +831,7 @@ function buildSankey(rawRows, sym, kind, segments) {
   if (!rawRows || !rawRows.length) return null;
   const money = v => { const x = Number(v); return isFinite(x) ? x : null; };
   const pos = v => { const x = money(v); return (x !== null && x > 0) ? x : null; };
-  const cur = sym.cur;
+  const cur = reportCurOf(rawRows, sym);
 
   if (sym.mkt === 'A') {
     // 宽表：按报告期聚合，取最新一期
@@ -943,7 +979,7 @@ function buildSankey(rawRows, sym, kind, segments) {
   addEx('利息支出', g('利息支出'));
   return finalize({
     company: S.profile && S.profile.name || sym.code,
-    period: dates[dates.length - 1] + (kind === 'q' ? '（单季/累计）' : '（财年）'),
+    period: dates[dates.length - 1] + (kind === 'q' ? ((rawRows || []).some(r => r.REPORT_TYPE === '单季报' && (r.REPORT_DATE || '').slice(0, 10) === dates[dates.length - 1]) ? '（单季）' : '（累计）') : '（财年）'),
     cur, total, sources, cost, gross, opexList, oi,
     tax: pos(g('所得税', '税项')), net: N(g('净利润', '归属于普通股股东净利润', '净亏损')),
     nonopInc: pos(g('其他收入')), nonopExp: pos(g('其他收入(支出)', '其他支出')),
@@ -1394,7 +1430,7 @@ function renderSankey(data) {
       ? ' · 业务拆分：' + src + '（' + sm.period + '），' + sm.names.join(' / ') + subNote + '，按分部占比 × 当期营收还原'
       : ' · 业务拆分：' + src + '（' + sm.period + '）：' + sm.names.join(' / ') + subNote;
   }
-  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + segNote + ' · 单位 ' + data.unit + ' · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
+  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + segNote + ' · 单位 ' + data.unit + '（财报原币） · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
 }
 
 function renderRevTabs() {
@@ -1490,7 +1526,7 @@ const STMT_TPL = {
   inc: {
     title: '利润表', unitNote: '金额单位：亿元（原币）',
     items: [
-      { k: 'rev',     name: '营业收入',        a: ['OPERATE_INCOME','TOTAL_OPERATE_INCOME'], hk: ['营业额','营运收入','营业收入','主营收入'], us: ['营业收入','主营收入','Revenue','总收入'] },
+      { k: 'rev',     name: '营业收入',        a: ['OPERATE_INCOME','TOTAL_OPERATE_INCOME'], hk: ['营业额','营运收入','营业收入','主营收入','经营收入总额','收入总额','总收入','经营收入'], us: ['营业收入','主营收入','Revenue','总收入'] },
       { k: 'cogs',    name: '营业成本',        a: ['OPERATE_COST'], hk: ['销售成本','营业成本','主营成本'], us: ['营业成本','主营成本','销售成本'] },
       { k: 'gross',   name: '毛利',            a: null, hk: ['毛利'], us: ['毛利'] },
       { k: 'taxadd',  name: '税金及附加',      a: ['OPERATE_TAX_ADD'], hk: [], us: [] },
@@ -1559,7 +1595,9 @@ async function fetchStatementSet(sym, kind) {
       js.forEach(j => { rows = rows.concat(((j.result || {}).data || [])); });
     } else {
       const dts = sym.mkt === 'HK' ? (kind === 'a' ? ['001'] : ['002','003'])
-        : (kind === 'a' ? ['001'] : ['003','004','002']);
+        : kind === 'a' ? ['001']
+        : type === 'bal' ? ['004','002']   // 资产负债表是时点数据，取季末余额（单季 code 无资产负债表）
+        : US_SINGLE_Q_CODES;               // 利润表 / 现金流：取单季，不用累计季报
       // 并行拉取所有 (后缀 × 期型)，再选第一个有数据的后缀
       const jobs = [];
       for (const suf of usSufs) for (const dt of dts) {
@@ -1630,7 +1668,7 @@ function normalizeStatement(rows, sym, type) {
     vals.parent = vals.net;
   }
   if (vals.op === null && vals.rev !== null && vals.cogs !== null) vals.op = vals.rev - vals.cogs;
-  return { date, vals, unit: sym.cur };
+  return { date, vals, unit: reportCurOf(rows, sym) };
 }
 
 function renderStatements() {
@@ -1669,8 +1707,11 @@ function renderStatements() {
   });
   html += '</tbody></table>';
   wrap.innerHTML = html;
-  meta.innerHTML = '<b>' + perLabel + '</b> · 报告期 ' + ESC(d.date) + ' · ' + tpl.title + ' · ' + tpl.unitNote +
-    ' · <b>' + MKTNAME[S.sym.mkt] + '</b> · 统一科目口径（各市场原始科目见第三列）';
+  const yiUnit = { CNY: '亿元', HKD: '亿港元', USD: '亿美元' }[d.unit] || '亿元';
+  const curName = { CNY: '人民币', HKD: '港元', USD: '美元' }[d.unit] || d.unit;
+  const unitNote = (tpl.unitNote || '').replace(/亿元/g, yiUnit);
+  meta.innerHTML = '<b>' + perLabel + '</b> · 报告期 ' + ESC(d.date) + ' · ' + tpl.title + ' · ' + unitNote +
+    ' · 财报币种 <b>' + ESC(curName) + '</b> · <b>' + MKTNAME[S.sym.mkt] + '</b> · 统一科目口径（各市场原始科目见第三列）';
 }
 
 function renderStmtTabs() {
