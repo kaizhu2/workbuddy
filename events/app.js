@@ -1198,8 +1198,8 @@
     const fmtPct = v => v == null ? '—' : `${v > 0 ? '+' : ''}${v}%`;
     const clsPct = v => v == null ? 'flat' : (v >= 0 ? 'up' : 'down');
     const _isIPO = curType === 'IPO';
-    const _baseLabel = _isIPO ? (arr[30] === 0 ? '首日收盘为基准(无发行价数据) · 上市首日' : '发行价为基准 · 上市首日') : '事件日=0 · 前30日';
-    const _baseVal = _isIPO ? arr[30] : arr[0];
+    const _baseLabel = _isIPO ? (arr[30] === 0 ? '首日收盘为基准(无发行价数据) · 上市首日' : '发行价为基准 · 上市首日') : '事件日(反应首日)';
+    const _baseVal = arr[30];
     const _hasSamples = Array.isArray(curve.samples) && curve.samples.length > 0;
     $('researchMeta').innerHTML = `${mktName} · ${researchMcap === 'all' ? '' : `市值分档 <b>${MCAP_LABEL[researchMcap]}</b> · `}事件 <b>${eventCnt(curType, researchMkt)}</b> 次 · 曲线样本 <b>${curve.n}</b> 只 · ${_baseLabel} <b class="${clsPct(_baseVal)}">${fmtPct(_baseVal)}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>` +
       (_hasSamples ? ` · <button class="rs-toggle" id="rsToggle">${researchSamplesOpen ? '收起样本' : '查看 ' + curve.samples.length + ' 个样本明细'} ${researchSamplesOpen ? '▴' : '▾'}</button>` : '');
@@ -1298,13 +1298,18 @@
     const rows = curve.samples;
     const pct = v => v == null ? '—' : `${v > 0 ? '+' : ''}${v}%`;
     const cls = v => v == null ? 'flat' : (v >= 0 ? 'up' : 'down');
-    const baseTxt = isIPO ? '基准=发行价' : '基准=前收';
-    // 明细行: [code, mkt, dt, st, desc, base, s0,s5,s10,s20,s30,s45,s60]
+    const baseTxt = isIPO
+      ? '基准=发行价（无发行价时为首日收盘）'
+      : '基准按发布时段：盘前/盘中/非交易日=事件前收盘，盘后/未知=事件日收盘';
+    // 明细行: [code, mkt, dt, st, desc, base, s0,s5,s10,s20,s30,s45,s60, mc, 至今, 时段]
+    // 事件日=事件反应首日(盘前/盘中=公告当日; 盘后/非交易日/未知=下一交易日), 其值即事件日股价表现
     const body = rows.map((r, i) => {
       const code = r[0], m = r[1], dt = r[2], st = r[3] || '', desc = r[4] || '', base = r[5];
       const sp = r.slice(6, 13);   // 7点走势(事件日,+5,+10,+20,+30,+45,+60)
       const mc = (r.length > 13 && r[13] != null) ? r[13] : null;   // 总市值(亿, 本币)
-      const s0 = sp[0], s20 = sp[3], s60 = sp[6];
+      const since = (r.length > 14 && r[14] != null) ? r[14] : null; // 至今(相对基准)
+      const tm = (r.length > 15 && r[15]) ? r[15] : '—';             // 发生时段
+      const s0 = sp[0], s5 = sp[1], s20 = sp[3], s60 = sp[6];
       const nm = NAMES[code] || code;
       const color = (s60 != null && s60 >= 0) ? UP : DOWN;
       return `<tr data-code="${esc(code)}" title="点击查看 ${esc(nm)} 详情">
@@ -1314,19 +1319,24 @@
         <td class="rs-mkt">${MKT_LABEL[m] || m}</td>
         <td class="rs-date">${esc(dt)}</td>
         <td class="rs-st">${esc(st)}</td>
+        <td class="rs-tm">${esc(tm)}</td>
         <td class="rs-spark">${sparkline(sp, color)}</td>
         <td class="rs-v ${cls(s0)}">${pct(s0)}</td>
+        <td class="rs-v ${cls(s5)}">${pct(s5)}</td>
         <td class="rs-v ${cls(s20)}">${pct(s20)}</td>
-        <td class="rs-v ${cls(s60)}">${pct(s60)}</td>
+        <td class="rs-v ${cls(since)}">${pct(since)}</td>
         <td class="rs-mc">${mc == null ? '—' : fmt(mc, 0) + '亿'}</td>
       </tr>`;
     }).join('');
+    const tmCnt = {};
+    rows.forEach(r => { const t = (r.length > 15 && r[15]) || '未知'; tmCnt[t] = (tmCnt[t] || 0) + 1; });
+    const tmTxt = Object.keys(tmCnt).map(k => `${k} ${tmCnt[k]}`).join(' · ');
     box.innerHTML = `<div class="rs-head">
-        <span><b>${rows.length}</b> 个样本 · 等权平均构成上图曲线 · ${esc(baseTxt)} · 走势：事件日→+60日</span>
+        <span><b>${rows.length}</b> 个样本 · 等权平均构成上图曲线 · ${esc(baseTxt)} · 时段：${esc(tmTxt)} · 走势：事件日→+60日</span>
         <button class="rs-close" id="rsClose" title="收起">收起 ✕</button>
       </div>
       <div class="rs-scroll"><table class="rs-table">
-        <thead><tr><th>#</th><th>代码</th><th>名称</th><th>市场</th><th>事件日</th><th>类型</th><th>走势</th><th>事件日</th><th>+20日</th><th>+60日</th><th>市值</th></tr></thead>
+        <thead><tr><th>#</th><th>代码</th><th>名称</th><th>市场</th><th>事件日</th><th>类型</th><th>时段</th><th>走势</th><th title="事件反应首日：盘前/盘中=公告当日；盘后/非交易日/未知=下一交易日">事件日</th><th>+5日</th><th>+20日</th><th title="相对基准至今的累计涨跌幅（行情最新收盘）">至今</th><th>市值</th></tr></thead>
         <tbody>${body}</tbody>
       </table></div>`;
     box.style.display = '';

@@ -232,6 +232,7 @@ td.nm{font-weight:600;color:var(--ink)}
 .mcap-note{font-size:11px;color:var(--ink3)}
 .mcap-cfg-foot{margin-top:6px;font-size:11px;color:var(--ink3);line-height:1.6}
 .rs-table .rs-mc{color:var(--ink3);text-align:right}
+.rs-table .rs-tm{color:var(--ink3);font-size:11px;white-space:nowrap}
 .rs-toggle{border:1px solid var(--blue);background:#f4f8fc;color:var(--blue);border-radius:6px;padding:2px 9px;font:inherit;font-size:11px;cursor:pointer;margin-left:4px;transition:.15s}
 .rs-toggle:hover{background:var(--blue);color:#fff}
 .research-samples{margin-top:12px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}

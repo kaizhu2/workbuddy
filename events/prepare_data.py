@@ -1113,26 +1113,42 @@ def prefetch_klines(samples):
 
 def compute_one(item, fix_split=True, drop_extreme=False, div_fix=False,
                 ipo_first=False, max_step=None, ipo_px_base=False):
-    """单个样本的曲线计算与全部过滤。返回 (cur_curve, base, mc) 或 None(剔除)。"""
+    """单个样本的曲线计算与全部过滤。返回 (cur_curve, base, mc, since, tcls) 或 None(剔除)。
+    tcls 为事件发生时段口径, 决定基准日与事件日(反应首日):
+      盘前/盘中 —— 当日开盘前/盘中发布: 基准=前一交易日收盘, 事件日=当日(当日涨跌即反应)
+      盘后     —— 当日收盘后发布:     基准=事件当日收盘,   事件日=次一交易日(反应首日)
+      非交易日 —— 周末/节假日公告:     基准=事件前最后交易日收盘, 事件日=下一交易日
+      未知     —— 无法核实时段:       按盘后口径保守处理(事件日收盘为基准, 次一交易日反应)
+      上市首日 —— IPO: 基准=发行价(缺失时首日收盘), 事件日=上市首日
+    曲线横轴 0 点统一为事件反应首日, 其数值即事件日股价表现。"""
     code, mkt, dt = item[0], item[1], item[2]
     _st = item[4] if len(item) > 4 else ''
     _px = item[5] if len(item) > 5 else None
+    _tm = item[6] if len(item) > 6 else None
     rows = fetch_kline(code, mkt)
     if not rows: return None
     dates = [r[0] for r in rows]
     closes = [r[1] for r in rows]
     if fix_split and SPLIT_DATES.get((code, mkt)):
         repair_split_gaps(dates, closes, SPLIT_DATES[(code, mkt)])
+    # 事件日早于行情起点(新股上市前的财务数据/公告等伪事件): 无可用基准价, 直接剔除
+    if dt < dates[0]: return None
     if dt in dates:
         ei = dates.index(dt)
+        is_td = True
     else:
-        tgt = time.mktime(time.strptime(dt, '%Y-%m-%d'))
-        best, bd = 0, 1e18
+        # 非交易日(周末/节假日): 事件发生在休市期间, 顺延到下一交易日作为反应首日
+        ei = -1
         for i, dd in enumerate(dates):
-            diff = abs(time.mktime(time.strptime(dd, '%Y-%m-%d')) - tgt)
-            if diff < bd: bd, best = diff, i
-        ei = best
-        if bd > 20 * 86400: return None
+            if dd > dt: ei = i; break
+        if ei < 0: return None
+        try:
+            gap = (time.mktime(time.strptime(dates[ei], '%Y-%m-%d')) -
+                   time.mktime(time.strptime(dt, '%Y-%m-%d'))) / 86400.0
+        except Exception:
+            return None
+        if gap > 20: return None
+        is_td = False
     # —— IPO 真实性校验 ——
     # 真实 IPO 就是标的上市首日, 行情首日应≈事件日(±3交易日)。若事件日之前已有
     # 长期交易(ei 很大), 说明该"IPO"实为增发/二次上市/换码/SPAC合并/被借壳,
@@ -1141,15 +1157,27 @@ def compute_one(item, fix_split=True, drop_extreme=False, div_fix=False,
     if div_fix:
         repair_div_gaps(code, mkt, dates, closes, dt,
                         is_ex=('除息' in _st or '除权' in _st))
-    # —— IPO 基准价: 发行价(打新成本)优先, 否则首日收盘 ——
-    base = None
-    if ipo_px_base and _px and _px > 0:
-        base = float(_px)
-    if base is None:
-        base = closes[ei]
-    if base <= 0: return None
+    # —— 时段口径 -> 基准日 / 反应首日 ri ——
+    if ipo_first:
+        tcls = '上市首日'
+        ri = ei
+        base = float(_px) if (ipo_px_base and _px and _px > 0) else closes[ei]
+    else:
+        if not is_td: tcls = '非交易日'
+        elif _tm in ('盘前', '盘中', '盘后'): tcls = _tm
+        else: tcls = '未知'
+        if tcls in ('盘前', '盘中', '非交易日'):
+            ri = ei
+            base = closes[ri - 1] if ri >= 1 else None
+            if base is None:   # 行情首日即事件日(无前收可用): 退化按事件日收盘
+                base = closes[ri]; tcls = '未知'
+        else:                  # 盘后 / 未知: 事件日收盘为基准, 次一交易日反应
+            ri = ei + 1
+            if ri >= len(rows): return None
+            base = closes[ri - 1]
+    if not base or base <= 0: return None
     cur_curve = []
-    for i in range(ei - PRE, ei + POST + 1):
+    for i in range(ri - PRE, ri + POST + 1):
         if 0 <= i < len(rows): cur_curve.append(round((closes[i] / base - 1) * 100, 2))
         else: cur_curve.append(None)
     valid = sum(1 for x in cur_curve[PRE:] if x is not None)
@@ -1179,7 +1207,14 @@ def compute_one(item, fix_split=True, drop_extreme=False, div_fix=False,
         if _ts:
             try: _mc = round(_ts * closes[-1] / 10000.0, 2)
             except: _mc = None
-    return cur_curve, base, _mc
+    # 至今: 相对基准的累计涨跌幅(行情最新收盘)
+    _since = None
+    try:
+        if closes and closes[-1] and closes[-1] > 0:
+            _since = round((closes[-1] / base - 1) * 100, 2)
+    except Exception:
+        _since = None
+    return cur_curve, base, _mc, _since, tcls
 
 
 def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=False,
@@ -1199,7 +1234,7 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
         曲线反映"打新并持有"的真实收益。无发行价的样本(港股)退回首日收盘基准。
     """
     curves = []
-    sample_rows = []   # 与实际参与平均的样本一一对应: [code, mkt, dt, st, desc, base, s0..s60, mc]
+    sample_rows = []   # 与实际参与平均的样本一一对应: [code, mkt, dt, st, desc, base, s0..s60, mc, 至今, 时段]
     sample_curves = [] # 与 sample_rows 一一对应: [市值(亿,本币), 完整曲线(91点)]
     # 关键时点在曲线中的索引(PRE=30为事件日), 供前端表格与迷你走势图使用
     _SAMP = (30, 35, 40, 50, 60, 75, 90)   # 事件日,+5,+10,+20,+30,+45,+60
@@ -1210,7 +1245,7 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
             r = compute_one(item, fix_split=fix_split, drop_extreme=drop_extreme, div_fix=div_fix,
                             ipo_first=ipo_first, max_step=max_step, ipo_px_base=ipo_px_base)
             if r is None: continue
-            cur_curve, base, _mc = r
+            cur_curve, base, _mc, _since, _tcls = r
             code, mkt, dt = item[0], item[1], item[2]
             _st = item[4] if len(item) > 4 else ''
             _desc = item[3] if len(item) > 3 else ''
@@ -1220,7 +1255,7 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
             sample_rows.append([code, mkt, dt, _st, _desc,
                                 round(base, 4),
                                 *[cur_curve[k] if 0 <= k < len(cur_curve) else None for k in _SAMP],
-                                _mc])
+                                _mc, _since, _tcls])
             # 逐样本完整曲线(供前端按自定义市值门槛重算分档曲线): [市值, 91点]
             sample_curves.append([_mc, cur_curve])
             # 「最近 N 个有效样本」: 达到上限即停止(样本按事件日倒序传入)
@@ -1270,14 +1305,16 @@ def collect_samples(big, sub, mkt=None):
                 _px = (e.get('x') or {}).get('px')
                 try: _px = float(_px) if _px else None
                 except: _px = None
-                pool.append((code, v['mkt'], e['d'], e.get('desc', ''), e.get('st', ''), _px))
+                _tm = (e.get('x') or {}).get('tm')
+                if _tm not in ('盘前', '盘中', '盘后'): _tm = None
+                pool.append((code, v['mkt'], e['d'], e.get('desc', ''), e.get('st', ''), _px, _tm))
     # 去重(键: 代码+市场+日期+desc), 保留 st 供股息修复判断是否除息日事件
     _dedup, _seen2 = [], set()
-    for c, m, d, ds, st, px in pool:
+    for c, m, d, ds, st, px, tm in pool:
         _k = (c, m, d, ds or '')
         if _k in _seen2: continue
         _seen2.add(_k)
-        _dedup.append((c, m, d, ds or '', st or '', px))
+        _dedup.append((c, m, d, ds or '', st or '', px, tm))
     pool = _dedup
     # 排除观察窗口不完整的事件(发生不足100天, 后60交易日缺失);
     # 若因此不足3个样本(极稀疏细分, 如"市值下跌剔除"仅3个事件), 保留原样本(compute_curve
