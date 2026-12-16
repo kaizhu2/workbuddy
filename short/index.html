@@ -18,10 +18,10 @@
       <a href="#p1" class="on">做空数据</a>
       <a href="#p2">模型与回测</a>
     </nav>
+    <div class="hdmeta" id="hdmeta"></div>
     <div class="sp"></div>
     <button class="upd-btn" id="updateHalfBtn" title="抓取港交所上午半日沽空数据"><span class="dot"></span>更新半日数据</button>
     <button class="upd-btn" id="updateBtn" title="触发后台更新数据"><span class="dot"></span>更新数据</button>
-    <div class="hdmeta" id="hdmeta"></div>
   </div>
 </header>
 
@@ -57,7 +57,7 @@
     </div>
 
     <div class="sh"><span class="en">01 / Full-Day Short Ratio</span><h2>全日沽空异动</h2><span class="shdate" id="date_daily"></span><div class="line"></div></div>
-    <p class="sub">当日「沽空股数 / 总成交股数」相对前一交易日变动最大的 10 只（<b>已剔除近 20 日日均成交额低于 1000 万港币的股票</b>）。<span class="up">红色为上升</span>、<span class="down">绿色为下降</span>；点击代码可在下方查看个股走势。</p>
+    <p class="sub">当日「沽空股数 / 总成交股数」相对前一交易日变动最大的 10 只（<b>已剔除近 20 日日均成交额低于 1000 万本币的股票</b>）。<span class="up">红色为上升</span>、<span class="down">绿色为下降</span>；点击代码可在下方查看个股走势。</p>
     <div class="twocol">
       <div class="tcard"><div class="th"><b>上升最多</b><span class="badge up">TOP 10</span></div><div id="t_daily_up"></div></div>
       <div class="tcard"><div class="th"><b>下降最多</b><span class="badge dn">TOP 10</span></div><div id="t_daily_dn"></div></div>
@@ -78,7 +78,7 @@
     </div>
 
     <div class="sh"><span class="en">04 / Single Name</span><h2>个股透视</h2><div class="line"></div></div>
-    <p class="sub">输入股票代码，展示<b>股价走势</b>、<b>每日沽空占成交比</b>折线与<b>每日成交额</b>。默认范围对齐沽空占比的可得区间（当前约近一年），随每日数据积累自动向前延长；下方滑块可手动调整起止时间。</p>
+    <p class="sub">输入股票代码，展示<b>股价走势（已按合股/拆股前复权）</b>、<b>每日沽空占成交比</b>及<b>5 日均线</b>、<b>每日成交额</b>。默认范围对齐沽空占比的可得区间（当前约近一年），随每日数据积累自动向前延长；下方滑块可手动调整起止时间。</p>
     <div class="panel pad">
       <div class="ctl">
         <div class="field grow">
@@ -92,7 +92,7 @@
       <div id="chartArea" style="display:none">
         <div class="charts">
           <div class="chartbox"><div class="ct" id="ctPrice">股价走势</div><div class="echart tall" id="ecPrice"></div></div>
-          <div class="chartbox"><div class="ct">每日沽空股数占总成交数比例（%）与成交额</div><div class="echart" id="ecShort"></div></div>
+          <div class="chartbox"><div class="ct">每日沽空股数占总成交数比例（%）· 5 日均线与成交额</div><div class="echart" id="ecShort"></div></div>
         </div>
         <div class="rangewrap">
           <label>时间范围：<b id="rStart">—</b> 至 <b id="rEnd">—</b>（拖动两端滑块调节）</label>
@@ -126,7 +126,7 @@
     <div class="kpis" id="kpis2"></div>
 
     <div class="sh"><span class="en">01 / Backtest</span><h2>滚动样本外回测结果</h2><div class="line"></div></div>
-    <p class="sub">周频调仓，多空各取截面 10%，市场中性半仓复合。训练期确定 IC 权重方向与大小，样本外完全滚动（扩展窗口 IC），无前视偏差。</p>
+    <p class="sub">周频调仓，多空各取截面 10%，市场中性半仓复合。训练期确定 IC 权重方向与大小，样本外完全滚动（扩展窗口 IC），无前视偏差。港股回测已按点时间剔除近 20 日日均成交额低于 1000 万港币的股票。</p>
     <div class="panel pad">
       <div class="modelgrid">
         <div>
