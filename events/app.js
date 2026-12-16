@@ -39,13 +39,15 @@
   // 事件标签配色
   const EV_COLOR = {
     'IPO':'#c8322b', '入通':'#1f5fa8', '老股东解禁':'#b56500', 'IPO基石解禁':'#8a5fc0',
-    '大股东增减持':'#c0392b', '配售股票':'#b0455a', '发行CB':'#7a5aa8', '发行公开债':'#3f6f9c',
+    '大股东增持':'#c0392b', '大股东减持':'#2e8b57', '宣布回购计划':'#d4771a',
+    '配售股票':'#b0455a', '发行CB':'#7a5aa8', '发行公开债':'#3f6f9c',
     '合股拆股':'#5b4a8a', '宣布特别股息':'#a9812f', '派发特别股息':'#a9812f',
     '派息':'#1a7a46', '业绩':'#2b6e7a'
   };
   const EV_CLASS = {
     'IPO':'t-red','入通':'t-blu','老股东解禁':'t-org','IPO基石解禁':'t-pur',
-    '大股东增减持':'t-red','配售股票':'t-red','发行CB':'t-pur','发行公开债':'t-blu',
+    '大股东增持':'t-red','大股东减持':'t-grn','宣布回购计划':'t-org',
+    '配售股票':'t-red','发行CB':'t-pur','发行公开债':'t-blu',
     '合股拆股':'t-pur','宣布特别股息':'t-org','派发特别股息':'t-org',
     '派息':'t-grn','业绩':'t-blu'
   };
@@ -1342,9 +1344,18 @@
   $('divQPrev').onclick = () => quarterNav('派息', -1);
   $('divQNext').onclick = () => quarterNav('派息', 1);
 
-  $('evSelect').onchange = e => { curIdx = +e.target.value; renderEventDetail(); const rows = KL_CACHE[curMkt + ':' + curCode] || []; drawStock(curCode, curName, rows, curEvents); };
-  $('evPrev').onclick = () => { if (!curEvents.length) return; curIdx = (curIdx - 1 + curEvents.length) % curEvents.length; $('evSelect').value = curIdx; $('evSelect').onchange(); };
-  $('evNext').onclick = () => { if (!curEvents.length) return; curIdx = (curIdx + 1) % curEvents.length; $('evSelect').value = curIdx; $('evSelect').onchange(); };
+  // 切换当前事件: 下拉选择与左右箭头共用, 保证箭头点击即时更新详情与图表
+  function switchEvent(idx) {
+    if (!curEvents.length) return;
+    curIdx = ((idx % curEvents.length) + curEvents.length) % curEvents.length;
+    $('evSelect').value = curIdx;
+    renderEventDetail();
+    const rows = KL_CACHE[curMkt + ':' + curCode] || [];
+    drawStock(curCode, curName, rows, curEvents);
+  }
+  $('evSelect').onchange = e => switchEvent(+e.target.value);
+  $('evPrev').onclick = () => switchEvent(curIdx - 1);
+  $('evNext').onclick = () => switchEvent(curIdx + 1);
 
   window.addEventListener('resize', () => {
     if (stockChart) stockChart.resize();
