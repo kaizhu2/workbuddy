@@ -92,24 +92,34 @@ function loadData(cb){
 }
 
 /* ---------- nav / page tabs ---------- */
+function showPage(p){
+  if(p!=='p1'&&p!=='p2')return;
+  $$('#pagetabs button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-page')===p);});
+  $$('.page').forEach(function(x){x.classList.toggle('on',x.id===p);});
+  $$('#nav a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+p);});
+  setTimeout(resizeAll,30);
+}
 function initNav(){
   $$('#pagetabs button').forEach(function(b){
     b.addEventListener('click',function(){
-      $$('#pagetabs button').forEach(function(x){x.classList.remove('on');});
-      b.classList.add('on');
       var p=b.getAttribute('data-page');
-      $$('.page').forEach(function(x){x.classList.toggle('on',x.id===p);});
-      $$('#nav a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+p);});
-      setTimeout(resizeAll,30);
+      showPage(p);
+      if(location.hash!=='#'+p) history.replaceState(null,'','#'+p);
     });
   });
   $$('#nav a[href^="#"]').forEach(function(a){
     a.addEventListener('click',function(){
       var p=a.getAttribute('href').slice(1);
-      $$('#pagetabs button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-page')===p);});
-      $$('.page').forEach(function(x){x.classList.toggle('on',x.id===p);});
-      $$('#nav a').forEach(function(x){x.classList.toggle('on',x===a);});
+      showPage(p);
+      if(location.hash!=='#'+p) history.replaceState(null,'','#'+p);
     });
+  });
+  // 支持直接访问 #p1 / #p2 定位到对应页
+  var h0=(location.hash||'').replace('#','');
+  if(h0==='p1'||h0==='p2') showPage(h0);
+  window.addEventListener('hashchange',function(){
+    var h=(location.hash||'').replace('#','');
+    if(h==='p1'||h==='p2') showPage(h);
   });
   ['#mktSwitch1','#mktSwitch2'].forEach(function(sel){
     $$(sel+' button').forEach(function(b){
@@ -382,7 +392,7 @@ function renderP2(){
     animationDuration:400,grid:{left:52,right:24,top:34,bottom:48},
     tooltip:tipAxis(),
     legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['净值']},
-    xAxis:ax({type:'category',data:xData,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9,interval:Math.max(0,Math.floor(xData.length/8)),formatter:function(v){return v&&v.length>=10?v.slice(2):v;}}}),
+    xAxis:ax({type:'category',data:xData,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9,interval:Math.max(0,Math.floor(xData.length/8)),showMinLabel:true,showMaxLabel:true,formatter:function(v){return v&&v.length>=10?v.slice(2):v;}}}),
     yAxis:ax({type:'value',scale:true,name:'净值'}),
     series:series
   });
@@ -425,7 +435,7 @@ function renderP2(){
   mkChart('ecOptBT',{
     animationDuration:400,grid:{left:52,right:18,top:30,bottom:44},
     tooltip:tipAxis(),
-    xAxis:ax({type:'category',data:odates,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9,interval:Math.max(0,Math.floor(odates.length/6)),formatter:function(v){return v&&v.length>=10?v.slice(2):v;}}}),
+    xAxis:ax({type:'category',data:odates,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9,interval:Math.max(0,Math.floor(odates.length/6)),showMinLabel:true,showMaxLabel:true,formatter:function(v){return v&&v.length>=10?v.slice(2):v;}}}),
     yAxis:ax({type:'value',scale:true,name:'净值'}),
     series:[{name:'期权信号净值',type:'line',data:oc,showSymbol:false,smooth:true,lineStyle:{width:2.2,color:COL.purple},areaStyle:{color:'rgba(91,74,138,.08)'}}]
   });
