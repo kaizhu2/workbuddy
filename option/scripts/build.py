@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+import history as HIST
 import ivfactors as F
 import oi_snapshot as OI
 
@@ -1827,6 +1828,36 @@ def build(hk_only=False, max_us=None):
         for k in ("iv_skew_25d", "term_slope", "pcr_vol", "pcr_oi",
                   "pcr_oi_delta", "gex", "gex_per_oi"):
             x[k] = fac.get(k)
+    # ---- price history for the OI leaderboard names.  The OI detail panel draws
+    #      the same price chart as the radar detail, but only anomaly chains
+    #      carry `hist`; fetch it for the ~40 TOP10 names and rewrite their files.
+    try:
+        need = []
+        for _g in ("cn", "us"):
+            for _k in ("add", "cut"):
+                for _r in HIST.oi_top(universe)[_g][_k]:
+                    if _r["id"] not in need:
+                        need.append(_r["id"])
+
+        def _fill(uid):
+            ch = chains.get(uid)
+            if not ch or ch.get("hist"):
+                return False
+            h = (hk_history("hk" + ch["code"]) if ch["market"] == "HK"
+                 else us_history(ch["code"]))
+            if not h:
+                return False
+            ch["hist"] = [{"d": b["d"], "c": round(b["c"], 3)} for b in h[-70:]]
+            with open(os.path.join(CHAINS, uid + ".json"), "w", encoding="utf-8") as f:
+                json.dump(ch, f, ensure_ascii=False, separators=(",", ":"))
+            return True
+
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            got = sum(1 for v in ex.map(_fill, need) if v)
+        log("oi leaderboard hist attached:", got, "/", len(need))
+    except Exception as e:                                    # noqa: BLE001
+        log("oi leaderboard hist failed:", repr(e))
+
     universe.sort(key=lambda x: (x.get("group") or "", x["market"], -(x.get("vol") or 0)))
     with open(os.path.join(DATA, "universe.json"), "w", encoding="utf-8") as f:
         json.dump({"asof_hk": hk_date, "asof_us": us_date, "items": universe},
@@ -1834,6 +1865,17 @@ def build(hk_only=False, max_us=None):
     with open(os.path.join(DATA, "anomalies.json"), "w", encoding="utf-8") as f:
         json.dump({"asof_hk": hk_date, "asof_us": us_date, "items": anomalies},
                   f, ensure_ascii=False, separators=(",", ":"))
+
+    # ---- archive this session's radar + OI leaderboard for the history page.
+    #      One file per HK trade date, idempotent; failures never break a build.
+    try:
+        hrec = HIST.record({"asof_hk": hk_date, "asof_us": us_date, "items": anomalies},
+                           {"items": universe})
+        if hrec:
+            log("history archived:", hrec["date"], "anomalies", hrec["n_anom"],
+                "oi_top", hrec["n_oi"], "days", hrec["dates"])
+    except Exception as e:                                    # noqa: BLE001
+        log("history archive failed:", repr(e))
 
     meta.update({
         "update": {"policy": ("每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日；"

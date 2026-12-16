@@ -7,7 +7,7 @@
     filter: { m: "all", d: "all", s: "score", g: "all" },
     cur: null, chainCur: null, chainPick: null, ladderMode: "vol", chainGroups: [],
     bust: null, checking: false, lastCheck: null,
-    paper: null, paperAt: null, oiDaily: null
+    paper: null, paperAt: null, oiDaily: null, oiOpen: null, hist: null, histDate: null, histDay: null, histCur: null, histOiCur: null
   };
   var GROUP_LABEL = { cn: "中国资产", ndx: "纳斯达克100", spx: "美股大市值", idx: "指数" };
   var UI_KEY = "option.ui.v1";
@@ -31,7 +31,7 @@
     if (f.d === "all" || f.d === "bullish" || f.d === "bearish") S.filter.d = f.d;
     if (f.s === "score" || f.s === "prem" || f.s === "vol" || f.s === "chg") S.filter.s = f.s;
     if (u.ladder === "oi" || u.ladder === "vol") S.ladderMode = u.ladder;
-    if (u.tab === "radar" || u.tab === "chain" || u.tab === "bt" || u.tab === "about") S.tab = u.tab;
+    if (u.tab === "radar" || u.tab === "chain" || u.tab === "hist" || u.tab === "bt" || u.tab === "about") S.tab = u.tab;
   }
 
   /* ------------------------------------------------------------ helpers */
@@ -150,7 +150,7 @@
   function dataURL(p) { return S.bust ? p + "?_=" + S.bust : p; }
 
   function loadAll(bust) {
-    if (bust) { S.bust = Date.now(); S.chains = {}; }
+    if (bust) { S.bust = Date.now(); S.chains = {}; S.hist = null; S.histDay = null; }
     return Promise.all([
       getJSON(dataURL("data/meta.json")),
       getJSON(dataURL("data/universe.json")),
@@ -181,6 +181,7 @@
       bindTabs();
       bindRadarCtrl();
       bindChain();
+      bindHist();
       bindUpdate();
       loadBacktest();
       syncRadarChips();                    // restore remembered filter selections
@@ -276,6 +277,7 @@
           renderMeta(); renderRadar(); renderAbout();
           S.bt = null; loadBacktest();
           if (S.chainCur) openChain(S.chainCur);
+          if (S.tab === "hist") openHist(S.histDate);
           return loadPaper(true).catch(function () { return null; });
         });
       })
@@ -323,6 +325,7 @@
       S.live = false;
       renderMeta(); renderRadar(); renderAbout();
       if (S.chainCur) openChain(S.chainCur);
+      if (S.tab === "hist") openHist(S.histDate);
       S.bt = null; loadBacktest();
       var m = S.meta || {};
       msg("已更新至最新数据（港股 " + (m.hk_trade_date || "–") +
@@ -386,6 +389,7 @@
     renderRadar();
     renderAbout();
     if (S.chainCur) openChain(S.chainCur);
+    if (S.tab === "hist") openHist(S.histDate);
   }
 
   function bindTabs() {
@@ -398,10 +402,11 @@
     Array.prototype.forEach.call($("tabs").children, function (b) {
       b.classList.toggle("on", b.dataset.tab === name);
     });
-    ["radar", "chain", "bt", "about"].forEach(function (t) {
+    ["radar", "chain", "hist", "bt", "about"].forEach(function (t) {
       $("tab-" + t).hidden = t !== name;
     });
     if (location.hash !== "tab-" + name) location.hash = "tab-" + name;
+    if (name === "hist") openHist(S.histDate);
     if (name === "bt") setTimeout(function () { renderBtCharts(); renderPaperChart(); }, 40);
     saveUI();
   }
@@ -470,6 +475,59 @@
     return out;
   }
 
+  /* 异动表格的表头（列宽 + 两行式说明），雷达与历史页共用。 */
+  function radarTableHead() {
+    return ['<table class="radar-tbl"><colgroup>',
+      '<col style="width:16%"><col style="width:8%"><col style="width:10%">',
+      '<col style="width:8%"><col style="width:6%"><col style="width:12%">',
+      '<col style="width:12%"><col style="width:12%"><col style="width:8%">',
+      '<col style="width:8%"></colgroup><thead><tr>',
+      "<th>代码 / 名称</th><th>现价 / 涨跌</th>",
+      '<th title="当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数">相对放量</th>',
+      "<th>异动评分</th>",
+      '<th title="v7 统一预测方向：由校准后的方向价差决定；与当日资金流方向相反（资金流是反向指标）">方向</th>',
+      '<th title="Call 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Call ΔOI</th>',
+      '<th title="Put 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Put ΔOI</th>',
+      "<th>看涨 / 看跌名义</th><th>最大单笔</th>",
+      '<th title="v7 统一算法给出的两周预测，与「方向」列始终一致；当日资金流是反向指标，方向故意相反">两周判断</th>',
+      "</tr></thead><tbody>"].join("");
+  }
+
+  /* 单行异动表格 HTML：异动雷达与历史数据页共用同一套列与样式。 */
+  function anomRowHtml(a, maxDoi, maxScore) {
+    var top = (a.contracts || [])[0] || {};
+    var big = (a.contracts || []).slice().sort(function (x, y) { return y.prem - x.prem; })[0] || top;
+    var oi = a.oi_change || {};
+    var cNet = (oi.c_add || 0) - (oi.c_cut || 0);
+    var pNet = (oi.p_add || 0) - (oi.p_cut || 0);
+    var f = a.forecast || {};
+    var prob = f.p_up;
+    if (f.label === "看跌" && isNum(prob)) prob = 1 - prob;
+    var rv = a.rvol || 0;
+    var brief = shortName(a.name);
+    return '<tr data-id="' + a.id + '">' +
+      '<td class="radname"><span class="code">' + a.code + '</span><span class="nm" title="' + a.name + '">' + brief + "</span>" +
+        mktBadge(a.market, a.kind, a.group) +
+        (a.live === false ? ' <span class="badge snap" title="实时通道不可达，沿用上次构建的数据">快照</span>' : "") + "</td>" +
+      '<td class="mono"><span class="rline">' + nf(a.price, a.price < 10 ? 3 : 2) +
+        ' <b class="' + cls(a.chg) + '">' + pct(a.chg) + "</b></span></td>" +
+      '<td class="mono num' + (rv >= 3 ? " hot" : "") + '"><b class="' + (rv >= 3 ? "gold" : "") + '">' + rv.toFixed(1) + '×</b>' +
+        '<span class="mb"><i style="width:' + Math.min(100, rv / 6 * 100) + '%"></i></span>' +
+        '<span class="cp">' + vol(a.vol) + ' 张 / ' + vol(a.base_vol) + "</span></td>" +
+      '<td><span class="score">' + (a.score || 0).toFixed(2) + '</span><div class="bar" style="margin-top:3px"><i style="width:' +
+      Math.min(100, (a.score || 0) / maxScore * 100) + '%"></i></div></td>' +
+      "<td>" + dirBadge(a.direction) + "</td>" +
+      doiBarCell(cNet, maxDoi) +
+      doiBarCell(pNet, maxDoi) +
+      '<td class="mono"><span class="rline up">' + money(f.call_prem_all || a.call_prem, a.market) + "</span>" +
+        '<span class="rline down">' + money(f.put_prem_all || a.put_prem, a.market) + "</span></td>" +
+      '<td class="mono">' + money(big.prem, a.market) + "</td>" +
+      '<td class="mono ' + (f.label === "看涨" ? "up" : f.label === "看跌" ? "down" : "dim") + '" title="' +
+      (f.label === "中性" ? "上涨概率 " + ((f.p_up || 0) * 100).toFixed(0) + "%" : "方向命中概率") + '">' +
+      (f.label || "–") + (isNum(prob) && (f.label === "看涨" || f.label === "看跌") ? " " + (prob * 100).toFixed(0) + "%" : "") + "</td>" +
+      "</tr>";
+  }
+
   function renderRadar() {
     var rows = filtered();
     var pool = S.anom.filter(inGroup);
@@ -521,53 +579,8 @@
     });
     /* 紧凑两行式表头 + 固定列宽：整张表自适应容器宽度，不出现横向滚动条。
        Call / Put 一日净变动 ΔOI 各占一列，用双向数据条（红加仓/绿减仓）。 */
-    var h = ['<table class="radar-tbl"><colgroup>',
-      '<col style="width:16%"><col style="width:8%"><col style="width:10%">',
-      '<col style="width:8%"><col style="width:6%"><col style="width:12%">',
-      '<col style="width:12%"><col style="width:12%"><col style="width:8%">',
-      '<col style="width:8%"></colgroup><thead><tr>',
-      "<th>代码 / 名称</th><th>现价 / 涨跌</th>",
-      '<th title="当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数">相对放量</th>',
-      "<th>异动评分</th>",
-      '<th title="v7 统一预测方向：由校准后的方向价差决定；与当日资金流方向相反（资金流是反向指标）">方向</th>',
-      '<th title="Call 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Call ΔOI</th>',
-      '<th title="Put 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Put ΔOI</th>',
-      "<th>看涨 / 看跌名义</th><th>最大单笔</th>",
-      '<th title="v7 统一算法给出的两周预测，与「方向」列始终一致；当日资金流是反向指标，方向故意相反">两周判断</th>',
-      "</tr></thead><tbody>"].join("");
-    rows.forEach(function (a) {
-      var top = (a.contracts || [])[0] || {};
-      var big = (a.contracts || []).slice().sort(function (x, y) { return y.prem - x.prem; })[0] || top;
-      var oi = a.oi_change || {};
-      var cNet = (oi.c_add || 0) - (oi.c_cut || 0);
-      var pNet = (oi.p_add || 0) - (oi.p_cut || 0);
-      var f = a.forecast || {};
-      var prob = f.p_up;
-      if (f.label === "看跌" && isNum(prob)) prob = 1 - prob;
-      var rv = a.rvol || 0;
-      var brief = shortName(a.name);
-      h += '<tr data-id="' + a.id + '">' +
-        '<td class="radname"><span class="code">' + a.code + '</span><span class="nm" title="' + a.name + '">' + brief + "</span>" +
-          mktBadge(a.market, a.kind, a.group) +
-          (a.live === false ? ' <span class="badge snap" title="实时通道不可达，沿用上次构建的数据">快照</span>' : "") + "</td>" +
-        '<td class="mono"><span class="rline">' + nf(a.price, a.price < 10 ? 3 : 2) +
-          ' <b class="' + cls(a.chg) + '">' + pct(a.chg) + "</b></span></td>" +
-        '<td class="mono num' + (rv >= 3 ? " hot" : "") + '"><b class="' + (rv >= 3 ? "gold" : "") + '">' + rv.toFixed(1) + '×</b>' +
-          '<span class="mb"><i style="width:' + Math.min(100, rv / 6 * 100) + '%"></i></span>' +
-          '<span class="cp">' + vol(a.vol) + ' 张 / ' + vol(a.base_vol) + "</span></td>" +
-        '<td><span class="score">' + (a.score || 0).toFixed(2) + '</span><div class="bar" style="margin-top:3px"><i style="width:' +
-        Math.min(100, (a.score || 0) / maxScore * 100) + '%"></i></div></td>' +
-        "<td>" + dirBadge(a.direction) + "</td>" +
-        doiBarCell(cNet, maxDoi) +
-        doiBarCell(pNet, maxDoi) +
-        '<td class="mono"><span class="rline up">' + money(f.call_prem_all || a.call_prem, a.market) + "</span>" +
-          '<span class="rline down">' + money(f.put_prem_all || a.put_prem, a.market) + "</span></td>" +
-        '<td class="mono">' + money(big.prem, a.market) + "</td>" +
-        '<td class="mono ' + (f.label === "看涨" ? "up" : f.label === "看跌" ? "down" : "dim") + '" title="' +
-        (f.label === "中性" ? "上涨概率 " + ((f.p_up || 0) * 100).toFixed(0) + "%" : "方向命中概率") + '">' +
-        (f.label || "–") + (isNum(prob) && (f.label === "看涨" || f.label === "看跌") ? " " + (prob * 100).toFixed(0) + "%" : "") + "</td>" +
-        "</tr>";
-    });
+    var h = radarTableHead();
+    rows.forEach(function (a) { h += anomRowHtml(a, maxDoi, maxScore); });
     $("radarTbl").innerHTML = h + "</tbody></table>";
     Array.prototype.forEach.call($("radarTbl").querySelectorAll("tbody tr"), function (tr) {
       tr.onclick = function () { openDetail(tr.dataset.id); };
@@ -579,7 +592,8 @@
 
   /* 与前一日 OI 边际变动：始终基于全部监测标的，分别列出中国资产与
      美股的 Call OI 净增 / 净减最多的各 10 只；Put 变化量紧邻 Call，均用数据条。
-      deliberately 不受上方分组 / 市场筛选标签影响，四栏恒定全部展示。 */
+      deliberately 不受上方分组 / 市场筛选标签影响，四栏恒定全部展示。
+     每一行可点击，在榜单下方展开该标的的期权链详情（价格走势 / 每日 ΔOI / 期权链）。 */
   function renderOiFlow() {
     var box = $("oiFlow");
     if (!box) return;
@@ -592,17 +606,33 @@
       { t: "美股 · Call OI 净增最多", g: "us", rows: us.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, TOPN) },
       { t: "美股 · Call OI 净减最多", g: "us", rows: us.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, TOPN) }
     ];
-    // 数据条按市场分组各自归一：美股 OI 量级远大于港股，若共用一个 maxAbs
-    // 会让中国资产的数据条几乎不可见。cn / us 两组分别取自己的最大绝对值。
+    var h = '<div class="box oiflow"><div class="boxhd"><h3>与前一日 OI 边际变动 · Call 净增 / 净减 TOP10</h3>' +
+      '<span class="hint">基于全部监测标的排序，不受上方筛选标签影响。相对前一交易日的未平仓净变动；正数为加仓（红向右）、负数为减仓（绿向左）。数据条按中国资产 / 美股各自量级归一，两组可独立比较。点击任一标的展开期权链详情。</span></div>' +
+      oiGridHtml(sections) +
+      '<div class="oi-detail" hidden></div></div>';
+    box.innerHTML = h;
+    var det = box.querySelector(".oi-detail");
+    Array.prototype.forEach.call(box.querySelectorAll("tr[data-uni]"), function (tr) {
+      if (tr.dataset.uni === S.oiOpen) tr.classList.add("on");
+      tr.onclick = function () {
+        if (S.oiOpen === tr.dataset.uni && !det.hidden) { closeOiDetail(); return; }
+        openOiDetail(tr.dataset.uni);
+      };
+    });
+    if (S.oiOpen) openOiDetail(S.oiOpen, true);
+  }
+
+  /* 四栏 OI 榜单表格：雷达页与历史数据页共用。sections = [{t, g, rows}]。
+     数据条按市场分组各自归一：美股 OI 量级远大于港股，若共用一个 maxAbs
+     会让中国资产的数据条几乎不可见，因此 cn / us 各自取本组最大绝对值。 */
+  function oiGridHtml(sections) {
     var groupMax = { cn: 0, us: 0 };
     sections.forEach(function (sec) {
       sec.rows.forEach(function (x) {
-        groupMax[sec.g] = Math.max(groupMax[sec.g], Math.abs(x.c_doi), Math.abs(x.p_doi));
+        groupMax[sec.g] = Math.max(groupMax[sec.g], Math.abs(x.c_doi || 0), Math.abs(x.p_doi || 0));
       });
     });
-    var h = '<div class="box oiflow"><div class="boxhd"><h3>与前一日 OI 边际变动 · Call 净增 / 净减 TOP10</h3>' +
-      '<span class="hint">基于全部监测标的排序，不受上方筛选标签影响。相对前一交易日的未平仓净变动；正数为加仓（红向右）、负数为减仓（绿向左）。数据条按中国资产 / 美股各自量级归一，两组可独立比较。</span></div>' +
-      '<div class="oi-grid">';
+    var h = '<div class="oi-grid">';
     sections.forEach(function (sec) {
       h += '<div class="oi-col"><div class="oi-hd">' + sec.t + "</div>";
       if (!sec.rows.length) {
@@ -613,14 +643,100 @@
         '<thead><tr><th>代码 / 名称</th><th>Call ΔOI</th><th>Put ΔOI</th></tr></thead><tbody>';
       var maxAbs = groupMax[sec.g];
       sec.rows.forEach(function (x) {
-        h += '<tr><td class="name"><span class="code">' + x.code + '</span><span class="nm" title="' + x.name + '">' +
-          shortName(x.name) + "</span></td>" +
+        h += '<tr data-uni="' + x.id + '" title="点击展开详情"><td class="name"><span class="code">' + x.code +
+          '</span><span class="nm" title="' + x.name + '">' + shortName(x.name) + "</span></td>" +
           doiBarCell(x.c_doi, maxAbs) + doiBarCell(x.p_doi, maxAbs) + "</tr>";
       });
       h += "</tbody></table></div>";
     });
-    h += "</div></div>";
-    box.innerHTML = h;
+    return h + "</div>";
+  }
+
+  function closeOiDetail() {
+    S.oiOpen = null;
+    var box = $("oiFlow");
+    if (!box) return;
+    var det = box.querySelector(".oi-detail");
+    if (det) { det.hidden = true; det.innerHTML = ""; }
+    Array.prototype.forEach.call(box.querySelectorAll("tr[data-uni].on"), function (tr) {
+      tr.classList.remove("on");
+    });
+  }
+
+  /* 用 universe 记录合成一个与异动详情同构的对象：OI 榜单覆盖全部监测标的，
+     多数当日并未触发异动，因此不伪造评分与预测，只呈现持仓 / 结构与期权链。 */
+  function detailFromUni(x, asof) {
+    var m = S.meta || {};
+    var cd = Math.abs(x.c_doi || 0);
+    return {
+      id: x.id, market: x.market, code: x.code, name: x.name, kind: x.kind, group: x.group,
+      price: x.price, chg: x.chg,
+      asof: asof || (x.market === "HK" ? (m.hk_trade_date || "") : (m.us_trade_date || "")),
+      vol: x.vol, oi: x.oi, iv_atm: x.iv_atm, c_doi: x.c_doi, p_doi: x.p_doi,
+      contracts: [],
+      factors: {
+        iv_skew_25d: x.iv_skew_25d, term_slope: x.term_slope, pcr_vol: x.pcr_vol,
+        pcr_oi: x.pcr_oi, pcr_oi_delta: x.pcr_oi_delta,
+        pcr_doi: cd ? Math.abs(x.p_doi || 0) / cd : null, gex: x.gex
+      }
+    };
+  }
+
+  function openOiDetail(id, keep) {
+    var box = $("oiFlow");
+    if (!box) return;
+    var det = box.querySelector(".oi-detail");
+    if (!det) return;
+    var x = S.uni.filter(function (u) { return u.id === id; })[0];
+    if (!x) { closeOiDetail(); return; }
+    S.oiOpen = id;
+    var a = detailFromUni(x), f = a.factors || {};
+    Array.prototype.forEach.call(box.querySelectorAll("tr[data-uni]"), function (tr) {
+      tr.classList.toggle("on", tr.dataset.uni === id);
+    });
+    det.hidden = false;
+    det.innerHTML = '<div class="detail oi-detail-card">' +
+      '<div class="dhead">' +
+      '<h2>' + a.code + " " + a.name + "</h2>" + mktBadge(a.market, a.kind, a.group) +
+      '<span class="px mono">' + nf(a.price, a.price < 10 ? 3 : 2) + "</span>" +
+      '<span class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</span>" +
+      '<span class="pill">期权数据 ' + (a.asof || "–") + "</span>" +
+      '<span class="pill">Call ΔOI ' + dOI(a.c_doi) + "</span>" +
+      '<span class="pill">Put ΔOI ' + dOI(a.p_doi) + "</span>" +
+      '<span style="margin-left:auto"><button class="act ghost" data-oic>收起</button></span>' +
+      "</div>" +
+      '<div class="grid2">' +
+        '<div class="box"><h3>持仓与期权结构</h3>' +
+          kv("Call / Put 一日 ΔOI", dOI(a.c_doi) + " / " + dOI(a.p_doi) + " 张", cls((a.c_doi || 0) + (a.p_doi || 0))) +
+          kv("今日成交量 / 存续持仓", vol(a.vol) + " 张 / " + vol(a.oi) + " 张", "dim") +
+          kv("ATM 隐含波动", isNum(a.iv_atm) ? (a.iv_atm * 100).toFixed(1) + "%" : "–", "dim") +
+          kv("25Δ 偏斜 / 期限斜率",
+            (f.iv_skew_25d == null ? "–" : pct(f.iv_skew_25d * 100, 1)) +
+            " / " + (f.term_slope == null ? "–" : (f.term_slope * 100).toFixed(2) + " pt/30d"), "dim") +
+          kv("Put/Call 比（成交 / ΔOI）",
+            (f.pcr_vol == null ? "–" : f.pcr_vol.toFixed(2)) +
+            " / " + (f.pcr_doi == null ? "–" : f.pcr_doi.toFixed(2)), "dim") +
+          kv("做市商 Gamma 敞口（推算）",
+            f.gex == null ? "–" : money(f.gex, a.market), f.gex == null ? "dim" : cls(-f.gex)) +
+          kv("当日是否触发异动",
+            S.anom.some(function (y) { return y.id === id; }) ? "是（见异动雷达）" : "否，仅展示期权链", "dim") +
+        "</div>" +
+        '<div class="box"><h3>价格走势</h3><div class="js-oipx" style="height:270px"></div>' +
+          '<div class="hint">近 3 个月收盘价（该标的当日未给出异动预测，故不绘制预测区间）。</div></div>' +
+      "</div>" +
+      oiHistoryHtml(a) +
+      '<div class="sect"><div class="sh"><h3>期权链</h3>' +
+        '<span>与“期权链查询”页一致：① 当日变动 ΔOI · ② 当日成交量 · ③ 存续未平仓 · ④ 名义额 Top 10 · ⑤ 完整期权链</span></div>' +
+        '<div class="js-chain"></div></div>' +
+      "</div>";
+    var cb = det.querySelector("[data-oic]");
+    if (cb) cb.onclick = function () { closeOiDetail(); };
+    loadPriceChart(a, null, det.querySelector(".js-oipx"));
+    loadDetailChain(a, det);
+    if (!keep) {
+      var top = det.getBoundingClientRect().top + window.pageYOffset - 90;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }
   }
 
   function card(k, v, n) {
@@ -660,13 +776,11 @@
       "</tbody></table></div>";
   }
 
-  function openDetail(id) {
-    S.cur = id;
-    var a = S.anom.filter(function (x) { return x.id === id; })[0];
-    if (!a) return;
+  /* 未来两周走势判断：结论 + 预期区间条 + 口径说明。雷达详情与历史详情共用。 */
+  function fcBlock(a) {
     var f = a.forecast || {};
-    var out = $("radarDetail");
-    var lo = f.exp_low, hi = f.exp_high, px = a.price;
+    var px = a.price;
+    var lo = f.exp_low, hi = f.exp_high;
     if (!isNum(lo)) lo = px * 0.95;
     if (!isNum(hi)) hi = px * 1.05;
     var d0 = Math.min(lo, px), d1 = Math.max(hi, px);
@@ -675,6 +789,70 @@
     function ppos(v) { return (v - lo0) / (hi0 - lo0) * 100; }
     var posL = ppos(lo), posR = ppos(hi), posP = ppos(px);
     var labL = Math.max(4, Math.min(96, posL)), labR = Math.max(4, Math.min(96, posR));
+    return '<div class="verdict"><span class="big ' + (f.label === "看涨" ? "up" : f.label === "看跌" ? "down" : "dim") + '">' +
+      (f.label || "–") + '</span><span class="dim">' +
+      (f.label === "看跌" ? "下跌概率" : "上涨概率") + ' <b class="mono">' +
+      (((f.label === "看跌" ? 1 - (f.p_up || 0) : (f.p_up || 0)) * 100).toFixed(0)) + "%</b>" +
+      "　预期中枢 <b class=\"mono\">" + nf(f.exp_mid, 2) + "</b>" +
+      (f.exp_ret != null ? "（" + pct(f.exp_ret) + "）" : "") + "</span></div>" +
+      '<div class="range"><div class="fill" style="left:' + posL + "%;width:" + Math.max(1.5, posR - posL) + '%"></div>' +
+      '<div class="mid" style="left:' + posP + '%"></div>' +
+      '<div class="lbl" style="left:' + labL + '%">' + nf(lo, 2) + "</div>" +
+      '<div class="lbl" style="left:' + labR + '%">' + nf(hi, 2) + "</div></div>" +
+      '<div class="hint" style="margin-bottom:8px">方向与两周判断由同一套 v7 算法（校准方向价差 + 空头倾斜）给出，始终一致；概率为该方向的命中率估计。区间为未来 10 个交易日的 1 倍 ATR 波动带（按 IV 溢价修正），黑线为现价 ' +
+      nf(px, 2) + "；预期中枢见上方数值。</div>";
+  }
+
+  /* 异动详情里的关键指标行（资金流 / 持仓 / 波动 / 结构因子），
+     雷达详情与历史详情共用。 */
+  function detailKv(a) {
+    var f = a.forecast || {};
+    return kv("当日资金流向（成交量 + ΔOI）", (f.flow_label || "–") + "　净偏向 " + ((f.flow > 0 ? "+" : "") + (f.flow * 100).toFixed(0)) + "%" +
+          '<span class="dim" style="font-weight:400;font-size:11px"> · 原始资金方向，反向指标（与预测方向相反）</span>', f.flow > 0 ? "up" : f.flow < 0 ? "down" : "dim") +
+        (a.oi_change
+          ? kv("未平仓净变动", "Call " + dOI(a.oi_change.c_add - a.oi_change.c_cut) +
+              "　Put " + dOI(a.oi_change.p_add - a.oi_change.p_cut) +
+              " 张（加仓 " + vol(a.oi_change.fresh) + " / 减仓 " + vol(a.oi_change.cut) + "）",
+              (a.oi_change.net > 0 ? "up" : a.oi_change.net < 0 ? "down" : "dim"))
+          : "") +
+        kv("相对放量", (a.rvol || 0).toFixed(1) + "×　" + vol(a.vol) + " 张 / 20 日基准 " + vol(a.base_vol), (a.rvol || 0) >= 3 ? "up" : "dim") +
+        kv("已剔除近到期合约", (a.n_expiry || 0) + " 个（≤2 日到期且有成交，多为强制平仓）", "dim") +
+        (f.basis === "backtest"
+          ? kv("历史同类方向超额（10 日）", "n=" + f.bucket_n + "　平均超额 " + pct(f.bucket_excess) +
+               (f.bucket_win != null ? "　该方向胜率 " + (f.bucket_win * 100).toFixed(0) + "%" : ""), cls(f.bucket_excess))
+          : kv("历史校准", "美股暂无期权历史样本，方向仅来自资金流（未校准）", "dim")) +
+        kv("全链看涨 / 看跌名义额", money(f.call_prem_all, a.market) + " / " + money(f.put_prem_all, a.market), "dim") +
+        kv("新增持仓偏斜", (f.doi_skew > 0 ? "+" : "") + (f.doi_skew * 100).toFixed(0) + "%", cls(f.doi_skew)) +
+        kv("5 日 / 20 日动量",
+           '<span class="' + cls(f.mom5) + '">' + pct(f.mom5 * 100) + '</span> / <span class="' + cls(f.mom20) + '">' + pct(f.mom20 * 100) + "</span>", "") +
+        kv("ATM 隐含波动 / 20 日已实现", (f.iv_atm * 100).toFixed(1) + "% / " + (f.rv20 * 100).toFixed(1) + "%",
+           f.iv_prem > 0.15 ? "up" : "dim") +
+        kv("Max Pain（最近到期）", nf(f.max_pain, 1), "gold") +
+        kv("最大未平仓价位（Gamma 墙）", f.wall_strike ? nf(f.wall_strike, 1) + " · " + vol(f.wall_oi) + " 张 · " + dstr(f.wall_exp) : "–", "gold") +
+        (a.skew_persist3 != null
+          ? kv("方向持续性（近3日同向）", (a.skew_persist3 * 100).toFixed(0) + "%" +
+              (a.skew_persist3 >= 0.67 ? " · 已确认，可交易" : " · 未确认，模拟盘跳过"),
+              a.skew_persist3 >= 0.67 ? "up" : "dim")
+          : "") +
+        (a.factors
+          ? kv("25Δ 偏斜 / 期限斜率",
+              (a.factors.iv_skew_25d == null ? "–" : pct(a.factors.iv_skew_25d * 100, 1)) +
+              " / " + (a.factors.term_slope == null ? "–" : (a.factors.term_slope * 100).toFixed(2) + " pt/30d"), "dim") +
+            kv("Put/Call 比（成交 / ΔOI）",
+              (a.factors.pcr_vol == null ? "–" : a.factors.pcr_vol.toFixed(2)) +
+              " / " + (a.factors.pcr_doi == null ? "–" : a.factors.pcr_doi.toFixed(2)), "dim") +
+            kv("做市商 Gamma 敞口（推算）",
+              a.factors.gex == null ? "–" : money(a.factors.gex, a.market),
+              a.factors.gex == null ? "dim" : cls(-a.factors.gex))
+          : "");
+  }
+
+  function openDetail(id) {
+    S.cur = id;
+    var a = S.anom.filter(function (x) { return x.id === id; })[0];
+    if (!a) return;
+    var f = a.forecast || {};
+    var out = $("radarDetail");
 
     out.innerHTML = '<div class="detail">' +
       '<div class="dhead">' +
@@ -693,56 +871,8 @@
       "</div>" +
       '<div class="grid2">' +
         '<div class="box"><h3>未来两周走势判断</h3>' +
-          '<div class="verdict"><span class="big ' + (f.label === "看涨" ? "up" : f.label === "看跌" ? "down" : "dim") + '">' +
-            (f.label || "–") + '</span><span class="dim">' +
-            (f.label === "看跌" ? "下跌概率" : "上涨概率") + ' <b class="mono">' +
-            (((f.label === "看跌" ? 1 - (f.p_up || 0) : (f.p_up || 0)) * 100).toFixed(0)) + "%</b>" +
-            "　预期中枢 <b class=\"mono\">" + nf(f.exp_mid, 2) + "</b>" +
-            (f.exp_ret != null ? "（" + pct(f.exp_ret) + "）" : "") + "</span></div>" +
-          '<div class="range"><div class="fill" style="left:' + posL + "%;width:" + Math.max(1.5, posR - posL) + '%"></div>' +
-            '<div class="mid" style="left:' + posP + '%"></div>' +
-            '<div class="lbl" style="left:' + labL + '%">' + nf(lo, 2) + "</div>" +
-            '<div class="lbl" style="left:' + labR + '%">' + nf(hi, 2) + "</div></div>" +
-          '<div class="hint" style="margin-bottom:8px">方向与两周判断由同一套 v7 算法（校准方向价差 + 空头倾斜）给出，始终一致；概率为该方向的命中率估计。区间为未来 10 个交易日的 1 倍 ATR 波动带（按 IV 溢价修正），黑线为现价 ' +
-            nf(px, 2) + "；预期中枢见上方数值。</div>" +
-          kv("当日资金流向（成交量 + ΔOI）", (f.flow_label || "–") + "　净偏向 " + ((f.flow > 0 ? "+" : "") + (f.flow * 100).toFixed(0)) + "%" +
-            '<span class="dim" style="font-weight:400;font-size:11px"> · 原始资金方向，反向指标（与预测方向相反）</span>', f.flow > 0 ? "up" : f.flow < 0 ? "down" : "dim") +
-          (a.oi_change
-            ? kv("未平仓净变动", "Call " + dOI(a.oi_change.c_add - a.oi_change.c_cut) +
-                "　Put " + dOI(a.oi_change.p_add - a.oi_change.p_cut) +
-                " 张（加仓 " + vol(a.oi_change.fresh) + " / 减仓 " + vol(a.oi_change.cut) + "）",
-                (a.oi_change.net > 0 ? "up" : a.oi_change.net < 0 ? "down" : "dim"))
-            : "") +
-          kv("相对放量", (a.rvol || 0).toFixed(1) + "×　" + vol(a.vol) + " 张 / 20 日基准 " + vol(a.base_vol), (a.rvol || 0) >= 3 ? "up" : "dim") +
-          kv("已剔除近到期合约", (a.n_expiry || 0) + " 个（≤2 日到期且有成交，多为强制平仓）", "dim") +
-          (f.basis === "backtest"
-            ? kv("历史同类方向超额（10 日）", "n=" + f.bucket_n + "　平均超额 " + pct(f.bucket_excess) +
-                 (f.bucket_win != null ? "　该方向胜率 " + (f.bucket_win * 100).toFixed(0) + "%" : ""), cls(f.bucket_excess))
-            : kv("历史校准", "美股暂无期权历史样本，方向仅来自资金流（未校准）", "dim")) +
-          kv("全链看涨 / 看跌名义额", money(f.call_prem_all, a.market) + " / " + money(f.put_prem_all, a.market), "dim") +
-          kv("新增持仓偏斜", (f.doi_skew > 0 ? "+" : "") + (f.doi_skew * 100).toFixed(0) + "%", cls(f.doi_skew)) +
-          kv("5 日 / 20 日动量",
-             '<span class="' + cls(f.mom5) + '">' + pct(f.mom5 * 100) + '</span> / <span class="' + cls(f.mom20) + '">' + pct(f.mom20 * 100) + "</span>", "") +
-          kv("ATM 隐含波动 / 20 日已实现", (f.iv_atm * 100).toFixed(1) + "% / " + (f.rv20 * 100).toFixed(1) + "%",
-             f.iv_prem > 0.15 ? "up" : "dim") +
-          kv("Max Pain（最近到期）", nf(f.max_pain, 1), "gold") +
-          kv("最大未平仓价位（Gamma 墙）", f.wall_strike ? nf(f.wall_strike, 1) + " · " + vol(f.wall_oi) + " 张 · " + dstr(f.wall_exp) : "–", "gold") +
-          (a.skew_persist3 != null
-            ? kv("方向持续性（近3日同向）", (a.skew_persist3 * 100).toFixed(0) + "%" +
-                (a.skew_persist3 >= 0.67 ? " · 已确认，可交易" : " · 未确认，模拟盘跳过"),
-                a.skew_persist3 >= 0.67 ? "up" : "dim")
-            : "") +
-          (a.factors
-            ? kv("25Δ 偏斜 / 期限斜率",
-                (a.factors.iv_skew_25d == null ? "–" : pct(a.factors.iv_skew_25d * 100, 1)) +
-                " / " + (a.factors.term_slope == null ? "–" : (a.factors.term_slope * 100).toFixed(2) + " pt/30d"), "dim") +
-              kv("Put/Call 比（成交 / ΔOI）",
-                (a.factors.pcr_vol == null ? "–" : a.factors.pcr_vol.toFixed(2)) +
-                " / " + (a.factors.pcr_doi == null ? "–" : a.factors.pcr_doi.toFixed(2)), "dim") +
-              kv("做市商 Gamma 敞口（推算）",
-                a.factors.gex == null ? "–" : money(a.factors.gex, a.market),
-                a.factors.gex == null ? "dim" : cls(-a.factors.gex))
-            : "") +
+          fcBlock(a) +
+          detailKv(a) +
         "</div>" +
         '<div class="box"><h3>价格与预测区间</h3><div id="pxChart" style="height:270px"></div>' +
           '<div class="hint">实线为近 3 个月收盘价，金色阴影为未来 10 个交易日的预期波动区间，虚线为预期中枢。</div></div>' +
@@ -794,9 +924,13 @@
     return h + "</tbody></table></div>";
   }
 
-  function loadPriceChart(a, f) {
-    var dom = $("pxChart");
+  /* 价格走势图。f 为空对象时绘制「预测区间」；传 null 表示只画收盘价
+     （用于 OI 榜单里没有预测数据的标的）。dom 可指定渲染容器。 */
+  function loadPriceChart(a, f, dom) {
+    dom = dom || $("pxChart");
     if (!dom) return;
+    var hasFc = f !== null && f !== undefined;
+    f = f || {};
     getChain(a.id).then(function (ch) {
       if (!dom.isConnected) return;
       var hist = (ch.hist || []).slice(-66);
@@ -808,7 +942,7 @@
       var closes = hist.map(function (x) { return x.c; });
       var anchor = closes[closes.length - 1];
       var fwd = [], d = new Date(dates[dates.length - 1] + "T00:00:00");
-      while (fwd.length < 10) {
+      while (hasFc && fwd.length < 10) {
         d.setDate(d.getDate() + 1);
         if (d.getDay() !== 0 && d.getDay() !== 6) fwd.push(fmtDate(d));
       }
@@ -831,8 +965,9 @@
       }
       var closeData = closes.concat(fwd.map(function () { return null; }));
 
-      var vmin = Math.min.apply(null, closes.concat([lo, hi, mid]));
-      var vmax = Math.max.apply(null, closes.concat([lo, hi, mid]));
+      var rng = hasFc ? closes.concat([lo, hi, mid]) : closes;
+      var vmin = Math.min.apply(null, rng);
+      var vmax = Math.max.apply(null, rng);
       var vpad = (vmax - vmin) * 0.08 || Math.max(anchor * 0.01, 0.01);
       var dec = (vmax - vmin) < 5 ? 2 : (vmax - vmin) < 40 ? 1 : 0;
 
@@ -870,45 +1005,51 @@
           axisLabel: { color: "#98a2ad", fontSize: 9, formatter: function (v) { return Number(v).toFixed(dec); } },
           splitLine: { lineStyle: { color: "#eef1f4" } }
         },
-        series: [
-          {
-            name: "区间下沿", type: "line", data: lowData, stack: "band",
-            symbol: "none", lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 },
-            silent: true, tooltip: { show: false }, z: 1
-          },
-          {
-            name: "预测区间", type: "line", data: bandData, stack: "band",
-            symbol: "none", lineStyle: { opacity: 0 },
-            areaStyle: { color: "rgba(169,129,47,.16)" },
-            silent: true, tooltip: { show: false }, z: 1
-          },
-          {
+        series: (function () {
+          var s = [];
+          if (hasFc) {
+            s.push({
+              name: "区间下沿", type: "line", data: lowData, stack: "band",
+              symbol: "none", lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 },
+              silent: true, tooltip: { show: false }, z: 1
+            }, {
+              name: "预测区间", type: "line", data: bandData, stack: "band",
+              symbol: "none", lineStyle: { opacity: 0 },
+              areaStyle: { color: "rgba(169,129,47,.16)" },
+              silent: true, tooltip: { show: false }, z: 1
+            });
+          }
+          s.push({
             name: "收盘价", type: "line", data: closeData, symbol: "none", z: 3,
             lineStyle: { color: "#2b5f8a", width: 1.8 },
-            markArea: {
+            markArea: hasFc ? {
               silent: true, itemStyle: { color: "rgba(43,95,138,.035)" },
               data: [[{ xAxis: dates[dates.length - 1] }, { xAxis: x[x.length - 1] }]]
-            },
-            markLine: {
+            } : undefined,
+            markLine: hasFc ? {
               silent: true, symbol: "none",
               lineStyle: { color: "#c9d2dc", type: "dashed", width: 1 },
               label: { show: false },
               data: [{ xAxis: dates[dates.length - 1] }]
-            }
-          },
-          {
-            name: "预期中枢", type: "line", data: midData, symbol: "none", z: 2,
-            lineStyle: { color: "#a9812f", width: 1.4, type: "dashed" }
+            } : undefined
+          });
+          if (hasFc) {
+            s.push({
+              name: "预期中枢", type: "line", data: midData, symbol: "none", z: 2,
+              lineStyle: { color: "#a9812f", width: 1.4, type: "dashed" }
+            });
           }
-        ]
+          return s;
+        })()
       });
     }).catch(function () {
       if (dom.isConnected) dom.innerHTML = '<div class="empty" style="padding:60px 0">行情数据缺失</div>';
     });
   }
 
-  function loadDetailChain(a) {
-    var box = $("radarDetail").querySelector(".js-chain");
+  function loadDetailChain(a, root) {
+    root = root || $("radarDetail");
+    var box = root.querySelector(".js-chain");
     if (!box) return;
     box.innerHTML = '<div class="hint" style="padding:14px 0">期权链加载中…</div>';
     getChain(a.id).then(function (ch) {
@@ -1459,6 +1600,232 @@
         box.innerHTML = '<div class="empty">该标的的期权链数据缺失（可能当日无成交或未纳入本次构建）</div>';
       }
     });
+  }
+
+  /* ------------------------------------------------------------ history */
+  function bindHist() {
+    $("histPrev").onclick = function () {
+      var d = (S.hist || {}).dates || [], i = d.indexOf(S.histDate);
+      if (i >= 0 && i < d.length - 1) openHist(d[i + 1]);
+    };
+    $("histNext").onclick = function () {
+      var d = (S.hist || {}).dates || [], i = d.indexOf(S.histDate);
+      if (i > 0) openHist(d[i - 1]);
+    };
+  }
+
+  function ensureHist() {
+    if (S.hist) return Promise.resolve(S.hist);
+    return getJSON(dataURL("data/history/index.json")).then(function (idx) {
+      S.hist = idx;
+      return idx;
+    });
+  }
+
+  function openHist(date) {
+    return ensureHist().then(function (idx) {
+      var dates = idx.dates || [];
+      if (!dates.length) {
+        $("histBody").innerHTML = '<div class="empty">暂无历史数据存档</div>';
+        return;
+      }
+      if (date && dates.indexOf(date) >= 0) S.histDate = date;
+      if (!S.histDate || dates.indexOf(S.histDate) < 0) S.histDate = dates[0];
+      paintHistDates();
+      if (S.histDay && S.histDay.date === S.histDate) { renderHist(); return; }
+      $("histBody").innerHTML = '<div class="empty">加载 ' + S.histDate + ' 数据…</div>';
+      return getJSON(dataURL("data/history/days/" + S.histDate + ".json")).then(function (rec) {
+        if (rec.date !== S.histDate) return;
+        S.histDay = rec;
+        S.histCur = null;
+        S.histOiCur = null;
+        renderHist();
+      });
+    }).catch(function () {
+      $("histBody").innerHTML = '<div class="empty">历史数据尚未生成（缺少 data/history/index.json）</div>';
+    });
+  }
+
+  function paintHistDates() {
+    var idx = S.hist || {}, dates = idx.dates || [], days = idx.days || {};
+    $("histDates").innerHTML = dates.map(function (d) {
+      var x = days[d] || {};
+      return '<button class="chip' + (d === S.histDate ? " on" : "") + '" data-d="' + d + '">' +
+        '<b class="mono">' + d + "</b><small>异动 " + (x.n_anom == null ? "–" : x.n_anom) +
+        (x.n_oi ? " · OI " + x.n_oi : "") + "</small></button>";
+    }).join("");
+    Array.prototype.forEach.call($("histDates").children, function (b) {
+      b.onclick = function () { if (b.dataset.d !== S.histDate) openHist(b.dataset.d); };
+    });
+    var i = dates.indexOf(S.histDate);
+    $("histPrev").disabled = i < 0 || i >= dates.length - 1;
+    $("histNext").disabled = i <= 0;
+  }
+
+  function renderHist() {
+    var rec = S.histDay, items = rec.anomalies || [], top = rec.oi_top || { cn: {}, us: {} };
+    var bull = items.filter(function (a) { return a.direction === "bullish"; }).length;
+    var bear = items.filter(function (a) { return a.direction === "bearish"; }).length;
+    var totPrem = items.reduce(function (s2, a) { return s2 + (a.tot_prem || 0); }, 0);
+    var nCn = items.filter(function (a) { return a.group === "cn"; }).length;
+    var nNdx = items.filter(function (a) { return a.group === "ndx"; }).length;
+    var nOi = ["cn", "us"].reduce(function (s2, g) {
+      return s2 + ((top[g] || {}).add || []).length + ((top[g] || {}).cut || []).length;
+    }, 0);
+    $("histBody").innerHTML =
+      '<div class="cards">' +
+        card("交易日", rec.date, "港股 " + (rec.asof_hk || "–") + " · 美股 " + (rec.asof_us || "–")) +
+        card("异动标的", nf(items.length), "中国资产 " + nCn + " · 纳指100 " + nNdx) +
+        card("看涨 / 看跌", '<span class="up">' + bull + '</span> / <span class="down">' + bear + "</span>", "按看涨看跌名义额净差") +
+        card("异动合约名义额", money(totPrem, "HK"), "中国资产 + 美股按 7.8 折算") +
+        card("OI 榜单", nOi ? "4 × 10" : "–", nOi ? "Call 净增 / 净减 TOP10" : "该日尚未启用 OI 榜单") +
+      "</div>" +
+      '<div class="tbl scroll" id="histTbl" style="margin-top:12px"></div>' +
+      '<div id="histOi" style="margin-top:14px"></div>' +
+      '<div id="histDetail"></div>';
+
+    var tbl = $("histTbl");
+    if (!items.length) {
+      tbl.innerHTML = '<div class="empty">该交易日没有异动标的</div>';
+    } else {
+      var maxDoi = 0;
+      items.forEach(function (a) {
+        var oi = a.oi_change || {};
+        maxDoi = Math.max(maxDoi, Math.abs((oi.c_add || 0) - (oi.c_cut || 0)),
+          Math.abs((oi.p_add || 0) - (oi.p_cut || 0)));
+      });
+      var h = radarTableHead();
+      items.forEach(function (a) { h += anomRowHtml(a, maxDoi, 10); });
+      tbl.innerHTML = h + "</tbody></table>";
+      Array.prototype.forEach.call(tbl.querySelectorAll("tbody tr"), function (tr) {
+        tr.onclick = function () { openHistDetail(tr.dataset.id); };
+      });
+    }
+
+    var sections = [
+      { t: "中国资产 · Call OI 净增最多", g: "cn", rows: (top.cn || {}).add || [] },
+      { t: "中国资产 · Call OI 净减最多", g: "cn", rows: (top.cn || {}).cut || [] },
+      { t: "美股 · Call OI 净增最多", g: "us", rows: (top.us || {}).add || [] },
+      { t: "美股 · Call OI 净减最多", g: "us", rows: (top.us || {}).cut || [] }
+    ];
+    $("histOi").innerHTML = '<div class="box oiflow"><div class="boxhd"><h3>' + rec.date +
+      ' · 与前一日 OI 边际变动 · Call 净增 / 净减 TOP10</h3>' +
+      '<span class="hint">' + (nOi
+        ? "当日存档的完整榜单（四栏各 10 只，基于全部监测标的）。点击任一标的查看该日持仓与结构摘要。"
+        : "该交易日尚未启用 OI 榜单（当时 universe 没有 Call / Put ΔOI 字段）。") + "</span></div>" +
+      (nOi ? oiGridHtml(sections) : '<div class="oi-empty">该交易日尚未启用 OI 榜单（当时 universe 没有 Call/Put ΔOI 字段）</div>') +
+      '<div class="oi-detail" id="histOiDetail" hidden></div></div>';
+    Array.prototype.forEach.call($("histOi").querySelectorAll("tr[data-uni]"), function (tr) {
+      tr.onclick = function () {
+        if (S.histOiCur === tr.dataset.uni && !$("histOiDetail").hidden) {
+          S.histOiCur = null;
+          $("histOiDetail").hidden = true;
+          $("histOiDetail").innerHTML = "";
+          tr.classList.remove("on");
+          return;
+        }
+        openHistOiDetail(tr.dataset.uni);
+      };
+    });
+  }
+
+  /* 历史异动详情：完全基于当日存档记录，不加载当前期权链（避免把今天的
+     合约快照当成历史）。想看最新期权链可点右上角按钮跳转。 */
+  function openHistDetail(id) {
+    S.histCur = id;
+    var rec = S.histDay || {};
+    var a = (rec.anomalies || []).filter(function (x) { return x.id === id; })[0];
+    if (!a) return;
+    var f = a.forecast || {};
+    Array.prototype.forEach.call($("histTbl").querySelectorAll("tbody tr"), function (tr) {
+      tr.classList.toggle("on", tr.dataset.id === id);
+    });
+    var out = $("histDetail");
+    out.innerHTML = '<div class="detail">' +
+      '<div class="dhead">' +
+      '<h2>' + a.code + " " + a.name + "</h2>" + mktBadge(a.market, a.kind, a.group) +
+      '<span class="px mono">' + nf(a.price, a.price < 10 ? 3 : 2) + "</span>" +
+      '<span class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</span>" +
+      '<span class="pill">期权数据 ' + (a.asof || rec.date) + "</span>" +
+      '<span class="pill">相对放量 ' + (a.rvol || 0).toFixed(1) + "×</span>" +
+      '<span class="pill">评分 ' + (a.score || 0).toFixed(2) + "</span>" +
+      (a.oi_change
+        ? '<span class="pill">ΔOI 加仓 ' + vol(a.oi_change.c_add || 0) + " / 减仓 " + vol(a.oi_change.cut || 0) + "</span>"
+        : "") +
+      '<span class="pill">异动合约 ' + (a.n_strong || 0) + " / 命中 " + (a.n_hits || 0) + "</span>" +
+      '<span style="margin-left:auto"><button class="act ghost" id="histToChain">查看当前期权链 ↗</button></span>' +
+      "</div>" +
+      '<div class="box" style="margin-top:14px"><h3>未来两周走势判断（' + rec.date + " 存档）</h3>" +
+        fcBlock(a) + detailKv(a) +
+      "</div>" +
+      '<h3 style="margin:18px 0 8px;font-size:12.5px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase">触发异动的期权合约（当日存档）</h3>' +
+      contractTable(a) +
+      '<div class="note" style="margin-top:10px">以上为该交易日的存档快照，逐合约期权链不提供历史回放；价格走势与当前期权链请点击右上角按钮查看。</div>' +
+      "</div>";
+    $("histToChain").onclick = function () { switchTab("chain"); openChain(a.id); };
+    var top = out.getBoundingClientRect().top + window.pageYOffset - 90;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
+
+  function findOiRow(rec, id) {
+    var top = (rec || {}).oi_top || {};
+    var hit = null;
+    ["cn", "us"].forEach(function (g) {
+      ["add", "cut"].forEach(function (k) {
+        ((top[g] || {})[k] || []).forEach(function (r) { if (r.id === id) hit = r; });
+      });
+    });
+    return hit;
+  }
+
+  function openHistOiDetail(id) {
+    var rec = S.histDay || {}, box = $("histOiDetail");
+    var x = findOiRow(rec, id);
+    if (!box || !x) return;
+    S.histOiCur = id;
+    Array.prototype.forEach.call($("histOi").querySelectorAll("tr[data-uni]"), function (tr) {
+      tr.classList.toggle("on", tr.dataset.uni === id);
+    });
+    var a = detailFromUni(x, x.market === "HK" ? rec.asof_hk : rec.asof_us);
+    var f = a.factors || {};
+    box.hidden = false;
+    box.innerHTML = '<div class="detail oi-detail-card">' +
+      '<div class="dhead">' +
+      '<h2>' + a.code + " " + a.name + "</h2>" + mktBadge(a.market, a.kind, a.group) +
+      '<span class="px mono">' + nf(a.price, a.price < 10 ? 3 : 2) + "</span>" +
+      '<span class="mono ' + cls(a.chg) + '">' + pct(a.chg) + "</span>" +
+      '<span class="pill">期权数据 ' + (a.asof || rec.date) + "</span>" +
+      '<span class="pill">Call ΔOI ' + dOI(a.c_doi) + "</span>" +
+      '<span class="pill">Put ΔOI ' + dOI(a.p_doi) + "</span>" +
+      '<span style="margin-left:auto"><button class="act ghost" id="histOiToChain">查看当前期权链 ↗</button>' +
+        '<button class="act ghost" id="histOiClose" style="margin-left:6px">收起</button></span>' +
+      "</div>" +
+      '<div class="box" style="margin-top:14px"><h3>当日持仓与结构（' + rec.date + " 存档）</h3>" +
+        kv("Call / Put 一日 ΔOI", dOI(a.c_doi) + " / " + dOI(a.p_doi) + " 张", cls((a.c_doi || 0) + (a.p_doi || 0))) +
+        kv("今日成交量 / 存续持仓", vol(a.vol) + " 张 / " + vol(a.oi) + " 张", "dim") +
+        kv("ATM 隐含波动", isNum(a.iv_atm) ? (a.iv_atm * 100).toFixed(1) + "%" : "–", "dim") +
+        kv("25Δ 偏斜 / 期限斜率",
+          (f.iv_skew_25d == null ? "–" : pct(f.iv_skew_25d * 100, 1)) +
+          " / " + (f.term_slope == null ? "–" : (f.term_slope * 100).toFixed(2) + " pt/30d"), "dim") +
+        kv("Put/Call 比（成交 / ΔOI）",
+          (f.pcr_vol == null ? "–" : f.pcr_vol.toFixed(2)) +
+          " / " + (f.pcr_doi == null ? "–" : f.pcr_doi.toFixed(2)), "dim") +
+        kv("做市商 Gamma 敞口（推算）", f.gex == null ? "–" : money(f.gex, a.market),
+          f.gex == null ? "dim" : cls(-f.gex)) +
+        kv("当日异动雷达", (rec.anomalies || []).some(function (y) { return y.id === id; })
+          ? "在榜单内（点击上方异动表可看完整详情）" : "未触发异动", "dim") +
+      "</div>" +
+      '<div class="note" style="margin-top:10px">该日仅存档榜单排名与持仓 / 结构摘要，逐合约期权链不提供历史回放；如需查看当前期权链请点击右上角按钮。</div>' +
+      "</div>";
+    $("histOiToChain").onclick = function () { switchTab("chain"); openChain(a.id); };
+    $("histOiClose").onclick = function () {
+      S.histOiCur = null;
+      box.hidden = true;
+      box.innerHTML = "";
+      Array.prototype.forEach.call($("histOi").querySelectorAll("tr[data-uni].on"), function (tr) {
+        tr.classList.remove("on");
+      });
+    };
   }
 
   /* ----------------------------------------------------------- backtest */

@@ -28,8 +28,9 @@ reached that market falls back to the published snapshot and is labelled **快�
 
 | Tab | Content |
 | --- | --- |
-| **异动雷达** | The strongest 3–5 names per group in a compact, width-fitting table (no horizontal scroll): short US names, relative option volume, score, direction, **per-day call / put OI net change (ΔOI)** with diverging bars, call/put notional, largest single contract, two-week call. Below it, the **与前一日 OI 边际变动** leaderboard lists the top-5 and bottom-5 names by call OI net change for China assets and US stocks (put change shown adjacently, also as bars). Group / market / direction filters drive both tables and are remembered in `localStorage`, as is the active tab and the volume/OI ladder toggle. An *更新数据* button re-fetches live. |
+| **异动雷达** | The strongest 3–5 names per group in a compact, width-fitting table (no horizontal scroll): short US names, relative option volume, score, direction, **per-day call / put OI net change (ΔOI)** with diverging bars, call/put notional, largest single contract, two-week call. Below it, the **与前一日 OI 边际变动** leaderboard lists the top-10 and bottom-10 names by call OI net change for China assets and US stocks (put change shown adjacently, also as bars). Group / market / direction filters drive both tables and are remembered in `localStorage`, as is the active tab and the volume/OI ladder toggle. An *更新数据* button re-fetches live. Clicking a radar row expands the full detail (forecast, price chart, daily ΔOI archive, option chain); **clicking any row of the OI leaderboard expands the same chain detail for that name** (built from `universe.json`, so it works even when the name is not a radar anomaly — the price chart uses the `hist` attached to the leaderboard chains). |
 | **期权链查询** | Type any covered code or index — `00700`, `9988.HK`, `BABA`, `NVDA`, `HSI`, `NDX`. Six stacked views: ① **daily OI change by expiry (ΔOI vs the previous trading day)**, ② volume by expiry, ③ open interest by expiry, ④ top-10 call / top-10 put contracts by notional, ⑤ the full strike ladder for the expiry you click, ⑥ **IV surface heat-map (IV by expiry × moneyness)**. A factor strip above the views shows 25-delta skew, term-structure slope, put-call ratio and the dealer-gamma proxy. |
+| **历史数据** | Date picker (chips + 前一日 / 后一日) over the daily archive in `data/history/`: for the selected session it shows the same radar table and the same four-column OI leaderboard as the live page, with per-row detail panels rendered from the archived record (no look-ahead into today's chains — a button jumps to the current option chain). Archived from 2026-12-02 onward. |
 | **历史回测** | Event study of every flagged name: average price path from t-5 to t+10, hit rates by direction and score bucket, the three-year unconditional baseline, an old-vs-new comparison of the detector on the same sessions, the **多空模拟盘** (paper book) — NAV curve, current positions and closed trades — an **out-of-sample factor study** of IV skew / term structure / put-call ratio / dealer gamma, and a **v6 signal-enhancement experiment** table (purged walk-forward + bootstrap + production-rule strategy comparison). |
 | **数据与规则** | Universe, update timing, detection thresholds and data sources. |
 
@@ -285,6 +286,7 @@ python option/scripts/build.py --max-us 5 # quick smoke test with 5 US names
 python option/scripts/backtest.py         # event study / calibration — manual only, NOT in the auto pipeline
 python option/scripts/research.py         # factor + incremental OOS study (writes data/research_factors.json)
 python option/scripts/update.py --force   # probe + build + stamp meta.update
+python option/scripts/history_backfill.py # backfill data/history/days from git history of anomalies.json
 python -m http.server -d option 8099      # then open http://localhost:8099
 ```
 
@@ -292,6 +294,12 @@ Output is plain JSON under `option/data/`: `meta.json`, `universe.json`,
 `anomalies.json`, `backtest.json`, `volhist.json`, `research_factors.json`,
 `state.json` and one `chains/<ID>.json` per underlying (lazy-loaded by the
 page). Each chain carries a `factors` object and an `iv_surface` grid.
+
+`data/history/days/<YYYY-MM-DD>.json` is the per-session archive consumed by the
+历史数据 tab: the full radar records plus the four OI TOP10 lists, with
+`data/history/index.json` listing the available dates and counts. Every build
+rewrites the current session's file (idempotent); `scripts/history_backfill.py`
+fills older sessions from the git history of `anomalies.json` / `universe.json`.
 
 `volhist.json` holds the daily total option volume per name used for relative-volume
 baselines. It is seeded from the HKEX archive by `backtest.py` and appended on every

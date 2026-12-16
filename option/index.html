@@ -18,6 +18,7 @@
     <nav class="tabs" id="tabs">
       <button data-tab="radar" class="on">异动雷达</button>
       <button data-tab="chain">期权链查询</button>
+      <button data-tab="hist">历史数据</button>
       <button data-tab="bt">历史回测</button>
       <button data-tab="about">数据与规则</button>
     </nav>
@@ -76,6 +77,17 @@
     <span class="hint">港股期权与恒指 / 国指 / 恒生科技，美股中概、纳指100 与 NDX；支持 5 位代码、.HK、美股代码与中文名</span>
   </div>
   <div id="chainOut"><div class="empty">输入代码查看期权链：先按到期日看当日成交量与存续持仓，再看名义额最大的合约，最后是完整期权链。<br>例：<b>00700</b> 腾讯 · <b>09988</b> 阿里 · <b>BABA</b> · <b>NVDA</b> · <b>HSI</b> 恒指 · <b>NDX</b> 纳指100</div></div>
+</section>
+
+<!-- ============================ history ============================ -->
+<section id="tab-hist" hidden>
+  <div class="ctrl" id="histCtrl">
+    <button class="act ghost" id="histPrev" title="上一个交易日">‹ 前一日</button>
+    <button class="act ghost" id="histNext" title="下一个交易日">后一日 ›</button>
+    <div class="histdates" id="histDates"></div>
+  </div>
+  <div class="hint" id="histNote" style="margin:0 0 12px">选择交易日查看当日的异动雷达与「与前一日 OI 边际变动」TOP10 榜单。数据自 2026-12-02 起每日存档，最新交易日与「异动雷达」页一致。</div>
+  <div id="histBody"><div class="empty">加载历史数据…</div></div>
 </section>
 
 <!-- ============================ backtest ============================ -->
