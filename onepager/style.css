@@ -113,7 +113,9 @@ section{margin-top:30px;scroll-margin-top:70px}
 .chart-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--ink2);margin-bottom:6px}
 .chart-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
 .chartfoot,.sankeyfoot{font-size:11px;color:var(--ink3);margin-top:8px;line-height:1.6;border-top:1px solid var(--line2);padding-top:8px}
-.pc-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pc-toolbar{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.pc-toolbar .chart-toggles{order:-1}
+.pc-toolbar .chart-legend{margin-bottom:0}
 .chart-toggles{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 .csw{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--ink2);
   background:#f5f7f9;border:1px solid var(--line2);border-radius:20px;padding:4px 11px;cursor:pointer;user-select:none}
@@ -141,8 +143,8 @@ section{margin-top:30px;scroll-margin-top:70px}
   border-radius:8px;padding:6px 15px;cursor:pointer}
 .tabs button:hover{background:#e8edf2}
 .tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.sankey-wrap{width:100%;overflow-x:auto;min-height:560px}
-#sankey{min-width:820px;min-height:560px}
+.sankey-wrap{width:100%;overflow-x:auto;min-height:700px}
+#sankey{min-width:820px;min-height:700px}
 .sk-node rect{cursor:default;stroke:#fff;stroke-width:1.5px}
 .sk-node .nm{font-size:11.5px;font-weight:700;fill:var(--ink)}
 .sk-node .vl{font-size:14px;font-weight:800;fill:var(--ink)}

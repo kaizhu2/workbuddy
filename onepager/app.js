@@ -227,8 +227,12 @@ async function fetchChartKline(sym, q) {
   const volMap = new Map(volRows.map(r => [r.date, r]));
   return adj.map(r => {
     const v = volMap.get(r.date) || {};
-    const amount = (v.amount > 0) ? v.amount / 1e8 : ((v.vol || 0) * r.close / 1e8);
-    return { date: r.date, close: r.close, vol: v.vol || null, amount }; // 亿美元
+    // 优先用同一条历史序列自带的量/额（东财或新浪），腾讯日K仅作补充，避免其接口波动导致成交额大面积为 0
+    const vol = (N(r.vol) > 0) ? r.vol : v.vol;
+    const amount = (N(r.amount) > 0) ? r.amount / 1e8
+      : (v.amount > 0) ? v.amount / 1e8
+      : ((vol || 0) * r.close / 1e8);
+    return { date: r.date, close: r.close, vol: vol || null, amount }; // 亿美元
   });
 }
 
@@ -266,7 +270,33 @@ async function fetchIncomeQuarter(sym) {
   return ((j.result || {}).data || []);
 }
 
-function buildSankey(rawRows, sym, kind) {
+/** 分部 / 主营业务构成：A股用东财 F10 主营构成表；港美股该表不存在，退化为利润表收入科目（见 buildSankey）。 */
+async function fetchSegments(sym) {
+  if (sym.mkt !== 'A') return null;
+  try {
+    const j = await emGet({
+      reportName: 'RPT_F10_FN_MAINOP', columns: 'ALL', pageSize: '200', pageNumber: '1',
+      source: 'F10', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+      filter: '(SECUCODE="' + sym.code + '")',
+    });
+    const rows = ((j.result || {}).data || []);
+    const byDate = {};
+    rows.forEach(r => { const d = (r.REPORT_DATE || '').slice(0, 10); if (d) (byDate[d] = byDate[d] || []).push(r); });
+    const dates = Object.keys(byDate).sort();
+    if (!dates.length) return null;
+    // 年报优先，否则最新一期
+    const key = dates.slice().reverse().find(d => /12-31$/.test(d)) || dates[dates.length - 1];
+    const segs = (byDate[key] || []).map(r => ({
+      name: r.ITEM_NAME || '其他业务',
+      value: Number(r.MAIN_BUSINESS_INCOME) || 0,
+      cost: Number(r.MAIN_BUSINESS_COST) || 0,
+      ratio: r.MBI_RATIO != null ? Number(r.MBI_RATIO) : null,
+    })).filter(x => x.name && x.value > 0);
+    return segs.length ? segs : null;
+  } catch (e) { return null; }
+}
+
+function buildSankey(rawRows, sym, kind, segments) {
   if (!rawRows || !rawRows.length) return null;
   const money = v => { const x = Number(v); return isFinite(x) ? x : null; };
   const pos = v => { const x = money(v); return (x !== null && x > 0) ? x : null; };
@@ -286,10 +316,16 @@ function buildSankey(rawRows, sym, kind) {
     if (!total) return null;
     const sources = [];
     const addSrc = (n, v) => { const x = pos(v); if (x) sources.push({ name: n, value: x }); };
-    addSrc('主营业务收入', r.OPERATE_INCOME);
-    addSrc('利息收入', r.INTEREST_INCOME);
-    addSrc('手续费及佣金收入', r.FEE_COMMISSION_INCOME);
-    addSrc('其他业务收入', r.OTHER_BUSINESS_INCOME);
+    if (segments && segments.length) {
+      // 真实分部收入：茅台酒 / 系列酒等，按年报口径
+      segments.forEach(sg => addSrc(sg.name, sg.value));
+    }
+    if (!sources.length) {
+      addSrc('主营业务收入', r.OPERATE_INCOME);
+      addSrc('利息收入', r.INTEREST_INCOME);
+      addSrc('手续费及佣金收入', r.FEE_COMMISSION_INCOME);
+      addSrc('其他业务收入', r.OTHER_BUSINESS_INCOME);
+    }
     if (!sources.length) sources.push({ name: '营业收入', value: total });
     const cost = (pos(r.OPERATE_COST) || 0) + (pos(r.INTEREST_EXPENSE) || 0) + (pos(r.FEE_COMMISSION_EXPENSE) || 0);
     const gross = Math.max(0, total - cost);
@@ -301,6 +337,8 @@ function buildSankey(rawRows, sym, kind) {
     addEx('管理费用', r.MANAGE_EXPENSE);
     addEx('研发费用', r.RESEARCH_EXPENSE);
     addEx('财务费用', r.FINANCE_EXPENSE);
+    addEx('资产减值损失', r.ASSET_IMPAIRMENT_LOSS);
+    addEx('信用减值损失', r.CREDIT_IMPAIRMENT_LOSS);
     return finalize({
       company: S.profile && S.profile.name || sym.code, period: (r.REPORT_DATE_NAME || dates[dates.length - 1]) + (kind === 'q' ? '（累计）' : ''),
       cur, total, sources, cost, gross, opexList, oi,
@@ -333,6 +371,7 @@ function buildSankey(rawRows, sym, kind) {
     addSrc('营业额', g('营业额', '主营业务收入'));
     addSrc('其他营业收入', g('其他营业收入'));
     addSrc('利息收入', g('利息收入'));
+    addSrc('其他收入', g('其他收入'));
     if (!sources.length) sources.push({ name: '营业收入', value: total });
     const gpReported = pos(g('毛利'));
     const gross = gpReported !== null && gpReported <= total ? gpReported : total;
@@ -343,6 +382,8 @@ function buildSankey(rawRows, sym, kind) {
     addEx('销售及分销费用', g('销售及分销费用'));
     addEx('行政开支', g('行政开支', '管理费用'));
     addEx('研发费用', g('研发费用', '研究及开发费用'));
+    addEx('营运支出', g('营运支出'));
+    addEx('融资成本', g('融资成本'));
     return finalize({
       company: S.profile && S.profile.name || sym.code,
       period: dates[dates.length - 1] + (kind === 'q' ? '（中期）' : '（年报）'),
@@ -358,7 +399,8 @@ function buildSankey(rawRows, sym, kind) {
   const sources = [];
   const addSrc = (n, v) => { const x = pos(v); if (x) sources.push({ name: n, value: x }); };
   addSrc('主营收入', g('主营收入', '营业收入'));
-  addSrc('其他收入', g('其他营业收入'));
+  addSrc('其他收入', g('其他营业收入', '其他收入'));
+  addSrc('利息收入', g('利息收入'));
   if (!sources.length) sources.push({ name: '营业收入', value: total });
   const gpReported = pos(g('毛利'));
   const gross = gpReported !== null && gpReported <= total ? gpReported : total - (pos(g('主营成本', '营业成本')) || 0);
@@ -370,6 +412,8 @@ function buildSankey(rawRows, sym, kind) {
   addEx('营销费用', g('营销费用'));
   addEx('一般及行政费用', g('管理费用', '行政开支'));
   addEx('营业费用', g('营业费用'));
+  addEx('重组费用', g('重组费用'));
+  addEx('利息支出', g('利息支出'));
   return finalize({
     company: S.profile && S.profile.name || sym.code,
     period: dates[dates.length - 1] + (kind === 'q' ? '（单季/累计）' : '（财年）'),
@@ -697,10 +741,12 @@ function buildSankeyGraph(data) {
   const gp = add('毛利', 'profit');
   links.push({ source: rev, target: cogs, value: data.cost_of_revenue });
   links.push({ source: rev, target: gp, value: data.gross_profit });
-  const op = add('营业费用合计', 'cost');
+  // 毛利直接分流到各费用科目（不再聚合为单一「营业费用合计」节点），让流向更细分
   const opexTotal = data.operating_expenses.reduce((a, b) => a + b.value, 0);
-  links.push({ source: gp, target: op, value: opexTotal });
-  data.operating_expenses.forEach(e => { const n = add(e.name, 'expense'); links.push({ source: op, target: n, value: e.value }); });
+  data.operating_expenses.forEach(e => {
+    const n = add(e.name, 'expense');
+    links.push({ source: gp, target: n, value: e.value });
+  });
 
   // 经营结果：毛利分流到「营业利润 / 经营亏损」节点；亏损节点按技能规范用红色标注，展示真实亏损额
   const opLoss = !!data.op_loss;
@@ -736,7 +782,7 @@ function renderSankey(data) {
   if (!data) { host.innerHTML = '<div style="padding:40px;text-align:center;color:var(--ink3)">该市场 / 期间暂无可用财报数据</div>'; return; }
   const g = buildSankeyGraph(data);
   const width = Math.max(host.clientWidth || 900, 900);
-  const height = 560;
+  const height = 700;
   const colors = {
     source: ['#2b5f8a', '#a9812f', '#5b4a8a', '#2f7d7a', '#c8322b', '#7a8b99', '#b5651d'],
     revenue: '#43A047', profit: '#66BB6A', cost: '#EF5350', expense: '#EF5350',
@@ -751,7 +797,7 @@ function renderSankey(data) {
   };
   const svg = d3.select('#sankey').append('svg').attr('width', width).attr('height', height)
     .attr('viewBox', '0 0 ' + width + ' ' + height);
-  const sankey = d3.sankey().nodeId(d => d.index).nodeWidth(20).nodePadding(20)
+  const sankey = d3.sankey().nodeId(d => d.index).nodeWidth(18).nodePadding(26)
     .nodeAlign(d3.sankeyJustify).extent([[92, 34], [width - 118, height - 34]]);
   const graph = sankey({ nodes: g.nodes.map((d, i) => ({ ...d, index: i })), links: g.links.map(d => ({ ...d })) });
   const tip = document.getElementById('skTip') || (() => { const t = document.createElement('div'); t.id = 'skTip'; t.className = 'sk-tip'; document.body.appendChild(t); return t; })();
@@ -770,18 +816,25 @@ function renderSankey(data) {
     const grp = d3.select(this), a = g.ann[d.name] || {};
     const left = d.x0 < width / 2, lx = left ? -9 : sankey.nodeWidth() + 9, anchor = left ? 'end' : 'start';
     const h = Math.max(1, d.y1 - d.y0);
-    grp.append('text').attr('class', 'nm').attr('x', lx).attr('y', h / 2 - (a.value ? 9 : 0))
-      .attr('text-anchor', anchor).attr('dominant-baseline', 'middle').text(d.name);
-    if (a.value) grp.append('text').attr('class', 'vl').attr('x', lx).attr('y', h / 2 + 9)
-      .attr('text-anchor', anchor).attr('dominant-baseline', 'middle').text(a.value + (a.unit || ''));
-    if (a.margin) grp.append('text').attr('class', 'mg').attr('x', lx).attr('y', h / 2 + 23)
-      .attr('text-anchor', anchor).attr('dominant-baseline', 'middle').text(a.margin);
+    if (h < 34) {
+      // 小节点：名称+数值压成一行，避免三行文字互相遮挡
+      grp.append('text').attr('class', 'nm').attr('x', lx).attr('y', h / 2)
+        .attr('text-anchor', anchor).attr('dominant-baseline', 'middle')
+        .text(d.name + (a.value ? ' ' + a.value : ''));
+    } else {
+      grp.append('text').attr('class', 'nm').attr('x', lx).attr('y', h / 2 - (a.value ? 9 : 0))
+        .attr('text-anchor', anchor).attr('dominant-baseline', 'middle').text(d.name);
+      if (a.value) grp.append('text').attr('class', 'vl').attr('x', lx).attr('y', h / 2 + 9)
+        .attr('text-anchor', anchor).attr('dominant-baseline', 'middle').text(a.value + (a.unit || ''));
+      if (a.margin) grp.append('text').attr('class', 'mg').attr('x', lx).attr('y', h / 2 + 23)
+        .attr('text-anchor', anchor).attr('dominant-baseline', 'middle').text(a.margin);
+    }
   });
   node.on('mouseover', function (e, d) { const a = g.ann[d.name] || {}; tip.innerHTML = '<b>' + ESC(d.name) + '</b>' + (a.value ? '<br>' + a.value + ' ' + (a.unit || '') : '') + (a.margin ? '<br>' + a.margin : ''); tip.style.opacity = 1; })
     .on('mousemove', e => { tip.style.left = (e.pageX + 12) + 'px'; tip.style.top = (e.pageY - 26) + 'px'; })
     .on('mouseout', () => { tip.style.opacity = 0; });
 
-  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表 · 单位 ' + data.unit + ' · 收入分项经归一化以对齐总收入，四舍五入存在误差 · 无分部披露时以单节点呈现。';
+  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + (S.segSource ? ' + 主营构成' : '') + ' · 单位 ' + data.unit + ' · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
 }
 
 function renderRevTabs() {
@@ -1125,16 +1178,18 @@ async function load(raw) {
     const pQtr     = fetchIncomeQuarter(sym).catch(() => []);
     const pStA     = fetchStatementSet(sym, 'a').catch(() => null);
     const pStQ     = fetchStatementSet(sym, 'q').catch(() => null);
+    const pSeg     = fetchSegments(sym).catch(() => null);
     pFund.then(v => { if (alive()) { S.fund = v; renderCards(); } });
     pProfile.then(v => { if (alive()) { S.profile = v; renderHead(); renderCards(); } });
     pKline.then(v => { if (alive()) { S.kline = v; renderChart(); } });
 
-    const [fund, annRows, qRows, stA, stQ] = await Promise.all([pFund, pAnn, pQtr, pStA, pStQ]);
+    const [fund, annRows, qRows, stA, stQ, segs] = await Promise.all([pFund, pAnn, pQtr, pStA, pStQ, pSeg]);
     if (!alive()) return;
+    S.segSource = !!(segs && segs.length);
 
     S.income = {};
-    const aData = buildSankey(annRows, sym, 'a');
-    const qData = buildSankey(qRows, sym, 'q');
+    const aData = buildSankey(annRows, sym, 'a', segs);
+    const qData = buildSankey(qRows, sym, 'q', segs);
     if (qData) S.income.q = qData;
     if (aData) S.income.a = aData;
     renderRevTabs();
@@ -1157,6 +1212,12 @@ async function load(raw) {
     S.peers = peers;
     if (series && series.rows && series.rows.length) {
       const rows = series.rows;
+      // 美股东财利润表普遍不披露每股净资产，导致 PB 全缺。用 TradingView 的 bvps 兜底反推：
+      // 历史 PB = 当日收盘价 ÷ 当前每股净资产（近似口径；当前点严格准确），至少让卡片与图上有值。
+      if (sym.mkt === 'US' && fund && N(fund.bvps) > 0) {
+        const bvps = N(fund.bvps);
+        rows.forEach(r => { if (N(r.pb) === null && N(r.close) > 0) r.pb = r.close / bvps; });
+      }
       S.bands.ntmPe = Live.bandOf(rows, 'ntmPe', q.price, 5);
       S.bands.pb    = Live.bandOf(rows, 'pb',    q.price, 5);
       S.bands.ntmPs = Live.bandOf(rows, 'ntmPs', q.price, 5);

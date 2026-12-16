@@ -314,12 +314,13 @@ const Live = (() => {
       let arr = null;
       // 东财对密集请求会临时限流：最多 4 次退避重试后放弃该页
       for (let attempt = 0; attempt < 2 && !arr; attempt++) {
-        const u = `${EM_KLINE}?secid=${secid}&klt=${klt}&fqt=2&fields1=f1,f2,f3&fields2=f51,f53&lmt=${take}&end=${end}`;
-        try {
-          const j = await getJSON(u, {}, 9000);
-          const kl = (j && j.data && j.data.klines) || [];
-          const rows = kl.map(x => { const p = String(x).split(','); return { date: p[0], close: parseFloat(p[1]) }; })
-            .filter(x => x.date && isFinite(x.close) && x.close > 0);
+          const u = `${EM_KLINE}?secid=${secid}&klt=${klt}&fqt=2&fields1=f1,f2,f3&fields2=f51,f53,f56,f57&lmt=${take}&end=${end}`;
+          try {
+            const j = await getJSON(u, {}, 9000);
+            const kl = (j && j.data && j.data.klines) || [];
+            // f51 日期 / f53 收 / f56 成交量 / f57 成交额，供成交额兜底使用
+            const rows = kl.map(x => { const p = String(x).split(','); return { date: p[0], close: parseFloat(p[1]), vol: parseFloat(p[2]) || null, amount: parseFloat(p[3]) || null }; })
+              .filter(x => x.date && isFinite(x.close) && x.close > 0);
           if (rows.length) arr = rows;
         } catch (e) { /* 限流/超时，下面的退避后重试 */ }
         if (!arr) await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
@@ -337,7 +338,8 @@ const Live = (() => {
     const anchor = uniq[uniq.length - 1].close;
     const px = (q && q.price > 0) ? q.price : anchor;
     const k = px / anchor;
-    return uniq.map(r => ({ date: r.date, close: +(r.close * k).toFixed(4) }));
+    // 成交额是实际发生金额，不随复权因子缩放；成交量同理
+    return uniq.map(r => ({ date: r.date, close: +(r.close * k).toFixed(4), vol: r.vol || null, amount: r.amount || null }));
   }
 
   /**
@@ -394,7 +396,7 @@ const Live = (() => {
       if (spike >= 2.5) continue;
       for (let j = 0; j < i; j++) adj[j] *= ratio;
     }
-    return rows.map((r, i) => ({ date: r.date, close: +adj[i].toFixed(4) }));
+    return rows.map((r, i) => ({ date: r.date, close: +adj[i].toFixed(4), vol: r.vol || null }));
   }
 
   /**
@@ -408,7 +410,7 @@ const Live = (() => {
     const period = freq === 'w' ? 'week' : 'day';
     const count = Math.ceil(((years || 5) + 0.6) * (freq === 'w' ? 52 : 250));
     const k = klKey(sym, q);
-    const key = `pb.k5.${k}.${period}.${years || 5}`;   // k5：美股改用东财权威后复权价
+    const key = `pb.k7.${k}.${period}.${years || 5}`;   // k6：保留成交量，供成交额兜底
     const hit = readLS(key, TTL.hist);
     if (hit && hit.length) return hit;
     const stale = readLSStale(key);   // 网络失败时的降级备份（可能已过期）
