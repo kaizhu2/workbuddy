@@ -19,6 +19,7 @@
       <a href="#p2">模型与回测</a>
     </nav>
     <div class="sp"></div>
+    <button class="upd-btn" id="updateHalfBtn" title="抓取港交所上午半日沽空数据"><span class="dot"></span>更新半日数据</button>
     <button class="upd-btn" id="updateBtn" title="触发后台更新数据"><span class="dot"></span>更新数据</button>
     <div class="hdmeta" id="hdmeta"></div>
   </div>
@@ -47,7 +48,15 @@
 
     <div class="kpis" id="kpis1"></div>
 
-    <div class="sh"><span class="en">01 / Daily Short Ratio</span><h2>每日沽空占比 · 今日异动 TOP10</h2><span class="shdate" id="date_daily"></span><div class="line"></div></div>
+    <div class="sh" id="halfdaySec"><span class="en">Morning Session · Half Day</span><h2>半日沽空异动</h2><span class="shdate" id="date_half"></span><div class="line"></div></div>
+    <div class="hdsummary" id="hdSummary"></div>
+    <p class="sub">今日<b>上午收市</b>个股沽空金额占上午成交额比例，相对前一日及 20 日均日频沽空占比的<b>综合变动</b>（两者均值）最大的 10 只。<span class="up">红色为上升</span>、<span class="down">绿色为下降</span>；点击代码可在下方查看个股走势。数据来自港交所上午卖空成交，需点右上角「更新半日数据」抓取。</p>
+    <div class="twocol">
+      <div class="tcard"><div class="th"><b>沽空比例增加最多</b><span class="badge up">TOP 10</span></div><div id="t_half_up"></div></div>
+      <div class="tcard"><div class="th"><b>沽空比例下降最多</b><span class="badge dn">TOP 10</span></div><div id="t_half_dn"></div></div>
+    </div>
+
+    <div class="sh"><span class="en">01 / Daily Short Ratio</span><h2>每日沽空占比</h2><span class="shdate" id="date_daily"></span><div class="line"></div></div>
     <p class="sub">当日「沽空股数 / 总成交股数」相对前一交易日变动最大的 10 只。<span class="up">红色为上升</span>、<span class="down">绿色为下降</span>；点击代码可在下方查看个股走势。</p>
     <div class="twocol">
       <div class="tcard"><div class="th"><b>上升最多</b><span class="badge up">TOP 10</span></div><div id="t_daily_up"></div></div>
