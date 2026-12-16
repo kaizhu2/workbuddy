@@ -39,15 +39,15 @@
   // 事件标签配色
   const EV_COLOR = {
     'IPO':'#c8322b', '入通':'#1f5fa8', '老股东解禁':'#b56500', 'IPO基石解禁':'#8a5fc0',
-    '配售股票':'#b0455a', '发行CB':'#7a5aa8', '发行公开债':'#3f6f9c',
+    '大股东增减持':'#c0392b', '配售股票':'#b0455a', '发行CB':'#7a5aa8', '发行公开债':'#3f6f9c',
     '合股拆股':'#5b4a8a', '宣布特别股息':'#a9812f', '派发特别股息':'#a9812f',
-    '派息':'#1a7a46', '业绩':'#2b6e7a', '指定日期':'#5b6470'
+    '派息':'#1a7a46', '业绩':'#2b6e7a'
   };
   const EV_CLASS = {
     'IPO':'t-red','入通':'t-blu','老股东解禁':'t-org','IPO基石解禁':'t-pur',
-    '配售股票':'t-red','发行CB':'t-pur','发行公开债':'t-blu',
+    '大股东增减持':'t-red','配售股票':'t-red','发行CB':'t-pur','发行公开债':'t-blu',
     '合股拆股':'t-pur','宣布特别股息':'t-org','派发特别股息':'t-org',
-    '派息':'t-grn','业绩':'t-blu','指定日期':'t-gry'
+    '派息':'t-grn','业绩':'t-blu'
   };
 
   // ---------- 状态 ----------
@@ -55,7 +55,6 @@
   let curCode = null, curName = null, curMkt = null;
   let curEvents = [];       // 当前标的当前事件类型下的事件
   let curIdx = 0;           // 当前事件索引
-  let lastCustomDate = '2025-01-01';   // 「指定日期」最近一次有效日期
   let stockChart = null, researchChart = null;
   let earnQChart = null, divQChart = null;
   let KL_CACHE = {};        // 行情缓存
@@ -106,7 +105,6 @@
         curType = b.dataset.type;
         $('evTypeTabs').querySelectorAll('.etype').forEach(x => x.classList.remove('on'));
         b.classList.add('on');
-        $('dateInputRow').style.display = curType === '指定日期' ? 'flex' : 'none';
         if (curCode) updateEventSwitch();
         renderResearch();
       };
@@ -427,19 +425,6 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
   function getEventsForType() {
-    if (curType === '指定日期') {
-      const raw = $('customDate').value;
-      const d = parseFlexibleDate(raw);
-      const hint = $('dateHint');
-      if (d) {
-        lastCustomDate = d;
-        if (raw !== d) $('customDate').value = d;              // 回写为标准格式, 便于图表统一显示
-        if (hint) hint.textContent = `已识别为 ${d} · 以该日期为事件点（0 点）观察前后走势`;
-      } else if (hint) {
-        hint.textContent = `日期格式无法识别（当前沿用 ${lastCustomDate}），请用 2025-01-01 / 2025/1/1 / 20250101 / 2025年1月1日 等形式`;
-      }
-      return [{ d: d || lastCustomDate, t: '指定日期', st: '自定义事件点', desc: '用户指定的观察日期' }];
-    }
     const node = (D.events || {})[curCode];
     let evs = node ? (node.ev || []).filter(e => e.t === curType) : [];
     return evs.slice().sort((a, b) => (a.d < b.d ? -1 : 1));
@@ -555,15 +540,9 @@
     const realCloses = rows.map(r => +r[1]);
     const realAmounts = rows.map(r => +r[3] || 0);    // 成交额
     // 右侧未来时间轴(空数据), 使整体图表右端留出空白
-    // 若「指定日期」落在未来, 则扩展未来区间直到覆盖该日期, 保证该日期能显示在图上
     const lastReal = realDates[realDates.length - 1];
     // 未来区间宽度: 按数据长度取约 4%, 下限 24 / 上限 60 个工作日, 保证长短历史都能看到右侧留白
-    let futureN = Math.max(24, Math.min(60, Math.round(realDates.length * 0.04)));
-    const selEvent = events[curIdx];
-    if (curType === '指定日期' && selEvent && selEvent.d > lastReal) {
-      const gapDays = Math.ceil((new Date(selEvent.d + 'T00:00:00') - new Date(lastReal + 'T00:00:00')) / 86400000);
-      futureN = Math.max(futureN, Math.ceil(gapDays * 5 / 7) + 8);   // 含周末余量
-    }
+    const futureN = Math.max(24, Math.min(60, Math.round(realDates.length * 0.04)));
     const futureDates = buildFutureWeekdays(lastReal, futureN);
     const dates = realDates.concat(futureDates);
     const closes = realCloses.concat(futureDates.map(() => null));
@@ -588,7 +567,7 @@
       const isSel = (sd === selDate);
       const color = EV_COLOR[e.t] || '#888';
       const labelTxt = isSel
-        ? (e.t === '指定日期' ? `◆ 指定日期\n${e.d}` : `◆ 事件发生日\n${e.t} · ${e.d}`)
+        ? `◆ 事件发生日\n${e.t} · ${e.d}`
         : `${e.t}`;
       return {
         xAxis: sd,
@@ -618,11 +597,9 @@
       if (zEnd - zStart < 15) { zStart = Math.max(0, zStart - 7); zEnd = Math.min(100, zEnd + 7); }
     }
 
-    const selDisp = (curType === '指定日期' && sel) ? sel.d : null;
     const meta = `<div class="stock-meta"><span><b>${esc(name)}</b> (${esc(code)} · ${MKT_NAME[curMkt]})</span>` +
       `<span>数据区间 <b>${realDates[0]}</b> ~ <b>${realDates[realDates.length - 1]}</b></span>` +
       `<span>共 <b>${rows.length}</b> 个交易日</span><span>${esc(curType)}事件 <b>${events.length}</b> 个</span>` +
-      (selDisp ? `<span>观察日期 <b style="color:${EV_COLOR['指定日期']}">${esc(selDisp)}</b></span>` : '') +
       (sel && !selDate ? `<span style="color:#b56500">事件日 ${esc(sel.d)} 不在行情区间内（可获取数据自 ${realDates[0]} 起）</span>` : '') +
       `<span class="dim">前复权 · 已还原拆股/合股/送转 · 右侧为未来时间轴</span></div>`;
     out.innerHTML = meta + '<div id="stockChart" class="stock-chart"></div>';
@@ -1093,7 +1070,6 @@
         b.classList.add('on');
         // 同步左侧标签
         $('evTypeTabs').querySelectorAll('.etype').forEach(x => x.classList.toggle('on', x.dataset.type === curType));
-        $('dateInputRow').style.display = curType === '指定日期' ? 'flex' : 'none';
         if (curCode) updateEventSwitch();
         renderResearch();
       };
@@ -1369,9 +1345,6 @@
   $('evSelect').onchange = e => { curIdx = +e.target.value; renderEventDetail(); const rows = KL_CACHE[curMkt + ':' + curCode] || []; drawStock(curCode, curName, rows, curEvents); };
   $('evPrev').onclick = () => { if (!curEvents.length) return; curIdx = (curIdx - 1 + curEvents.length) % curEvents.length; $('evSelect').value = curIdx; $('evSelect').onchange(); };
   $('evNext').onclick = () => { if (!curEvents.length) return; curIdx = (curIdx + 1) % curEvents.length; $('evSelect').value = curIdx; $('evSelect').onchange(); };
-  $('customDateBtn').onclick = () => { if (curCode) { const rows = KL_CACHE[curMkt + ':' + curCode] || []; if (rows.length) { curEvents = getEventsForType(); curIdx = 0; renderEventDetail(); drawStock(curCode, curName, rows, curEvents); } } };
-  $('customDate').addEventListener('change', () => $('customDateBtn').click());
-  $('customDate').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('customDateBtn').click(); } });
 
   window.addEventListener('resize', () => {
     if (stockChart) stockChart.resize();
