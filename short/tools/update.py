@@ -4,7 +4,7 @@
 更新 short/data/hk.json 与 us.json 的当日榜单、KPI、日期与个股图表末尾数据点。
 抓取失败时保留旧值，保证站点不中断。
 """
-import json, os, re, sys, time, urllib.request, datetime, statistics
+import json, os, re, sys, time, csv, io, urllib.request, datetime, statistics
 from concurrent.futures import ThreadPoolExecutor
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # short/
@@ -58,6 +58,30 @@ def hk_short_snapshot(codes, date_str):
             if d: res[c] = d.get(c, next(iter(d.values()), {}))
     return res
 
+def sfc_latest():
+    """读取 SFC 最新一期须予申报淡仓 CSV，返回 (结算日, {code:{sh,hkd}})"""
+    url = ('https://www.sfc.hk/en/Regulatory-functions/Market/Short-position-reporting/'
+           'Aggregated-reportable-short-positions-of-specified-shares/Latest-CSV')
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60)
+        final = r.geturl(); txt = r.read().decode('utf-8-sig', 'ignore')
+        m = re.search(r'(20\d{6})\.csv', final)
+        if not m: return None, {}
+        ds = m.group(1); dt = f'{ds[:4]}-{ds[4:6]}-{ds[6:]}'
+        if '<html' in txt.lower(): return None, {}
+        out = {}
+        for row in csv.DictReader(io.StringIO(txt)):
+            c = (row.get('Stock Code') or '').strip()
+            if not c.isdigit(): continue
+            try:
+                sh = float((row.get('Aggregated Reportable Short Positions (Shares)') or '0').replace(',', '') or 0)
+                hkd = float((row.get('Aggregated Reportable Short Positions (HK$)') or '0').replace(',', '') or 0)
+            except: continue
+            out[c.zfill(5)] = {'sh': sh, 'hkd': hkd}
+        return dt, out if out else (None, {})
+    except Exception:
+        return None, {}
+
 def finra_day(date_compact):
     url = f"https://cdn.finra.org/equity/regsho/daily/CNMSshvol{date_compact}.txt"
     try:
@@ -103,13 +127,56 @@ def update_hk():
             arr = d['chart'].get(c)
             if not arr or v['r'] is None: continue
             if d['chart_dates'] and d['chart_dates'][-1] == today:
-                arr[-1][1] = round(v['r'], 2); arr[-1][2] = v.get('amt')
+                arr[-1][1] = round(v['r'], 2); arr[-1][2] = v.get('to') or v.get('amt')
             elif d['chart_dates']:
                 d['chart_dates'].append(today)
                 for cc, a in d['chart'].items():
                     a.append([None, round(snap[cc]['r'], 2) if cc in snap and snap[cc].get('r') is not None else None,
-                              snap[cc].get('amt') if cc in snap else None, a[-1][3] if a else None, a[-1][4] if a else None])
+                              (snap[cc].get('to') or snap[cc].get('amt')) if cc in snap else None,
+                              a[-1][3] if a else None, a[-1][4] if a else None])
                 break
+    # ---------- SFC 周度淡仓：有新一期则整体重算榜单/边际市值/图表 SI ----------
+    si_date, si_rows = sfc_latest()
+    if si_date and si_rows and si_date > d.get('asof_si', ''):
+        d['asof_si'] = si_date
+        shares = d.get('shares', {})
+        pxlast = d.get('pxlast', {})
+        names = d.get('names', {})
+        prev_all = d.get('si_prev', {}) or d.get('si_last', {})
+        sl = []; mv = []
+        for c, v in si_rows.items():
+            if c not in d.get('chart', {}): continue
+            prev = prev_all.get(c, {})
+            sh = shares.get(c) or 0
+            sipct = round(v['sh'] / sh * 100, 2) if sh else None
+            prevsipct = round(prev.get('sh', 0) / sh * 100, 2) if sh and prev.get('sh') else None
+            delta = v['sh'] - prev.get('sh', 0)
+            rec = {'c': c, 'n': names.get(c, c), 'd': si_date,
+                   'si': round(v['sh']), 'sihkd': round(v['hkd'] / 1e6, 1),
+                   'chg': round(delta / prev['sh'] * 100, 2) if prev.get('sh') else 0,
+                   'sipct': sipct, 'sipct_chg': round(sipct - prevsipct, 3) if sipct is not None and prevsipct is not None else None,
+                   'mcap': round((d.get('mcap', {}).get(c) or 0) / 1e9, 1)}
+            sl.append(rec)
+            mv.append({**rec, 'prevsi': round(prev.get('sh', 0)), 'delta': round(delta),
+                       'dval': round(delta * (pxlast.get(c) or 0) / 1e6, 2)})
+        d['si_up'] = sorted([x for x in sl if x['sipct_chg'] is not None], key=lambda x: x['sipct_chg'], reverse=True)[:10]
+        d['si_dn'] = sorted([x for x in sl if x['sipct_chg'] is not None], key=lambda x: x['sipct_chg'])[:10]
+        d['mv_up'] = sorted(mv, key=lambda x: x['dval'], reverse=True)[:10]
+        d['mv_dn'] = sorted(mv, key=lambda x: x['dval'])[:10]
+        k = d.setdefault('kpi', {})
+        k['si_up'] = d['si_up'][:5]; k['si_dn'] = d['si_dn'][:5]
+        k['mv_up'] = d['mv_up'][:5]; k['mv_dn'] = d['mv_dn'][:5]
+        for c, v in si_rows.items():
+            arr = d['chart'].get(c)
+            if not arr: continue
+            sh = shares.get(c) or 0
+            if not sh: continue
+            siv = round(v['sh'] / sh * 100, 3)
+            for i, dt in enumerate(d['chart_dates']):
+                if dt >= si_date: arr[i][4] = siv
+        d['si_prev'] = d.get('si_last', {})
+        d['si_last'] = si_rows
+        print('SFC updated, asof', si_date, 'codes', len(si_rows))
     json.dump(d, open(path, 'w'), ensure_ascii=False, separators=(',', ':'))
     print('HK updated, daily codes', len(snap), 'asof', d['asof_daily'])
 
