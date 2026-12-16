@@ -108,15 +108,15 @@ var SI_COLS=[
 var MV_COLS=[
   {t:'代码',f:codeCell},{t:'名称',f:nameCell},
   {t:'结算日',f:function(r){return esc(r.d);}},
-  {t:'淡仓股数变化(万股)',f:function(r){return r.delta!=null?fx(r.delta/1e4,0):'—';},cls:function(r){return cls(r.delta);}},
-  {t:'淡仓市值变化(百万)',f:function(r){return signed(r.dval,1);},cls:function(r){return cls(r.dval);}},
+  {t:'较上期股数变化(万股)',f:function(r){return r.delta!=null?fx(r.delta/1e4,0):'—';},cls:function(r){return cls(r.delta);}},
+  {t:'较上期市值变化(百万)',f:function(r){return signed(r.dval,1);},cls:function(r){return cls(r.dval);}},
   {t:'发行市值(十亿)',f:function(r){return fx(r.mcap,1);}}
 ];
 
 function rankCard(label,rows,valFn,colorCls){
   var items=(rows||[]).slice(0,3).map(function(r,i){
     return '<div class="r"><span class="no'+(i===0?' n1':'')+'">'+(i+1)+'</span>'+
-      '<span class="cd" data-code="'+esc(r.c)+'">'+esc(r.c)+'</span>'+
+      '<span class="cd" data-code="'+esc(r.c)+'" title="'+esc(r.c)+'">'+esc(r.n||r.c)+'</span>'+
       '<span class="val '+colorCls(r)+'">'+valFn(r)+'</span></div>';
   }).join('');
   return '<div class="kpi"><div class="l">'+label+'</div><div class="rank">'+items+'</div></div>';
