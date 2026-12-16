@@ -20,13 +20,13 @@
     <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>公司一页纸</span></a>
     <nav id="nav">
       <a href="#overview" class="on">个股透视</a>
-      <a href="#pricechart">股价走势</a>
-      <a href="#revenue">财报流向</a>
-      <a href="#extra">基本面</a>
-      <a href="#statements">财务报表</a>
     </nav>
     <div class="sp"></div>
     <div class="hdmeta" id="hdmeta"></div>
+    <div class="asof">
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="upd-btn" id="updBtn" type="button" title="即时刷新实时数据；如已配置 GitHub Token 同时触发云端更新"><i class="ring" style="display:none"></i><span class="t">更新</span></button>
+    </div>
   </div>
 </header>
 
@@ -74,9 +74,20 @@
       <div class="kpi6" id="kpiRow2"></div>
     </section>
 
+    <!-- 财报收入流向 -->
+    <section id="revenue">
+      <div class="sh"><span class="en">02 / Revenue Flow</span><h2>财报收入流向</h2><div class="line"></div></div>
+      <p class="sub">按最近一期季报（港股多为中报）与年报标签切换，展示「收入来源 → 总收入 → 毛利 → 营业利润 → 净利润」的损益流向。数值取自上市公司公开财报，口径与单位见每张图下方。</p>
+      <div class="panel pad">
+        <div class="tabs" id="revTabs"></div>
+        <div class="sankey-wrap"><div id="sankey"></div></div>
+        <div class="sankeyfoot" id="sankeyFoot"></div>
+      </div>
+    </section>
+
     <!-- 价量 + 估值带 -->
     <section id="pricechart">
-      <div class="sh"><span class="en">02 / Price Trend</span><h2>股价走势</h2><div class="line"></div></div>
+      <div class="sh"><span class="en">03 / Price Trend</span><h2>股价走势</h2><div class="line"></div></div>
       <p class="sub">前复权股价（左轴）叠加 5 / 10 / 20 日均线与成交额柱，并可按需要叠加 PE (NTM) / PB / PS (NTM) 走势及其均值 ±1σ 估值带（斜纹区域）。价格已按拆股 / 合股 / 分红做前复权处理，跨市场可比口径见页脚。</p>
       <div class="panel pad">
         <div class="pc-toolbar">
@@ -91,17 +102,6 @@
         </div>
         <div id="pcChart" class="chart-xl"></div>
         <div class="chartfoot" id="pcFoot"></div>
-      </div>
-    </section>
-
-    <!-- 财报收入流向 -->
-    <section id="revenue">
-      <div class="sh"><span class="en">03 / Revenue Flow</span><h2>财报收入流向</h2><div class="line"></div></div>
-      <p class="sub">按最近一期季报（港股多为中报）与年报标签切换，展示「收入来源 → 总收入 → 毛利 → 营业利润 → 净利润」的损益流向。数值取自上市公司公开财报，口径与单位见每张图下方。</p>
-      <div class="panel pad">
-        <div class="tabs" id="revTabs"></div>
-        <div class="sankey-wrap"><div id="sankey"></div></div>
-        <div class="sankeyfoot" id="sankeyFoot"></div>
       </div>
     </section>
 
@@ -146,6 +146,8 @@
   </footer>
 </div>
 
+<script src="../common-update.js"></script>
+<script src="../header.js"></script>
 <script src="./live.js"></script>
 <script src="./app.js"></script>
 </body>

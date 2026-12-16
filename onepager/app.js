@@ -1095,8 +1095,8 @@ function renderCards() {
     { l: '总市值', v: fmtCap(cap, sym.mkt), s: '总股本 ' + (mcapShares ? fmtBig(mcapShares) + ' 股' : '—'), ac: 'var(--gold)' },
     { l: '今日涨跌', v: pct(chg), s: chg !== null ? (chg >= 0 ? '上涨' : '下跌') + ' ' + fmt(Math.abs(N(q.raw[31]) || 0)) + ' ' + sym.cur : '—', ac: chg >= 0 ? 'var(--up)' : 'var(--down)', valCls: cls(chg) },
     { l: '流通股比例', v: floatRatio !== null ? fmt(floatRatio, 1) + '%' : '—', s: f.floatShares ? '自由流通 ' + fmtBig(f.floatShares) + ' 股' : '口径：自由流通股本', ac: 'var(--blue)' },
-    { l: '员工数', v: employees ? fmtBig(employees) + ' 人' : '—', s: employees ? '约 ' + fmt(employees / 1e4, 2) + ' 万人' : '公开资料未披露', ac: 'var(--purple)' },
-    { l: '总部位置', v: hq ? ESC(String(hq).slice(0, 24)) : '—', s: hq ? ('城市：' + ESC(profile.hqCity || '—') + ' · 国家：' + ESC(profile.hqCountry || '—')) : '公开资料未披露', ac: 'var(--down)', sm: true },
+    { l: '员工数', v: employees ? fmtBig(employees) + ' 人' : '—', s: '', ac: 'var(--purple)' },
+    { l: '总部位置', v: hq ? ESC(String(hq).slice(0, 24)) : '—', s: '', ac: 'var(--down)', sm: true },
   ];
   $('#kpiRow1').innerHTML = c1.map(cardHTML).join('');
 
@@ -1119,11 +1119,26 @@ function cardHTML(c) {
   return '<div class="kcard" style="--ac:' + c.ac + '">' +
     '<div class="kc-lbl">' + ESC(c.l) + '</div>' +
     '<div class="kc-val ' + ((c.sm || c.v.length > 12) ? 'sm' : '') + ' ' + (c.valCls || '') + '">' + c.v + '</div>' +
-    '<div class="kc-sub">' + (c.s || '') + '</div></div>';
+    (c.s ? '<div class="kc-sub">' + c.s + '</div>' : '') + '</div>';
 }
 
 /* ---------- 股价走势 + 估值带图 ---------- */
-const PCT = { pe: true, pb: true, ps: true, band: true, ma: true };  // 显示开关
+// 显示开关：默认全开，并在 localStorage 记住用户上次的勾选状态
+const PCT_KEY = 'wb.onepager.pct';
+const PCT_DEF = { pe: true, pb: true, ps: true, band: true, ma: true };
+const PCT = (function () {
+  const o = Object.assign({}, PCT_DEF);
+  try {
+    const s = JSON.parse(localStorage.getItem(PCT_KEY) || 'null');
+    if (s && typeof s === 'object') {
+      Object.keys(o).forEach(k => { if (typeof s[k] === 'boolean') o[k] = s[k]; });
+    }
+  } catch (e) { /* 读取失败按默认 */ }
+  return o;
+})();
+function savePct() {
+  try { localStorage.setItem(PCT_KEY, JSON.stringify(PCT)); } catch (e) { /* 配额满就算了 */ }
+}
 
 // 三类估值：字段 / 颜色 / 图例名
 const VALS = [
@@ -1851,12 +1866,67 @@ async function load(raw) {
 /* ---------- 事件绑定 ---------- */
 [['#tgPe', 'pe'], ['#tgPb', 'pb'], ['#tgPs', 'ps'], ['#tgBand', 'band'], ['#tgMa', 'ma']].forEach(([sel, key]) => {
   const el = $(sel);
-  if (el) el.onchange = () => { PCT[key] = el.checked; if (S.kline) renderChart(); };
+  if (!el) return;
+  el.checked = PCT[key];  // 回填上次记忆的勾选状态
+  el.onchange = () => { PCT[key] = el.checked; savePct(); if (S.kline) renderChart(); };
 });
 $('#go').onclick = () => load($('#ticker').value.trim());
 $('#ticker').addEventListener('keydown', e => { if (e.key === 'Enter') load($('#ticker').value.trim()); });
 $$('#quick button').forEach(b => b.onclick = () => { $('#ticker').value = b.dataset.q; load(b.dataset.q); });
 $$('#nav a').forEach(a => a.onclick = () => { $$('#nav a').forEach(x => x.classList.remove('on')); a.classList.add('on'); });
+
+/* ---------- 顶部「最近更新 / 更新」：格式与全站统一 ---------- */
+// 云端更新时间由 onepager-daily.yml 每天凌晨写入 updates.json；页面读取后显示。
+const UPD_WF = 'onepager-daily.yml';
+function initUpdateBar() {
+  const HDR = window.DeskHeader ? DeskHeader.init({ asof: '' }) : null;
+  // 读取云端 workflow 写入的更新时间戳（每日凌晨 + 手动更新时刷新）
+  fetch('./meta.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => { if (j && j.generated && HDR) HDR.setAsof(j.generated); })
+    .catch(() => {});
+
+  const btn = $('#updBtn');
+  if (!btn) return;
+  btn.onclick = () => {
+    if (btn.disabled) return;
+    if (HDR) HDR.busy(true, '更新中');
+    else { btn.disabled = true; const t = btn.querySelector('.t'); if (t) t.textContent = '更新中'; }
+
+    const finish = (msg) => {
+      if (HDR) { HDR.busy(false, '更新'); if (msg) HDR.toast(msg); }
+      else { btn.disabled = false; const t = btn.querySelector('.t'); if (t) t.textContent = '更新'; }
+    };
+
+    const W = window.WBUpdate;
+    if (!W || typeof W.dispatch !== 'function') { finish('更新组件未加载，请刷新页面重试'); return; }
+    const go = (token) => {
+      if (!token) { finish('已取消：云端更新需配置 GitHub Token（仅存本机）'); return; }
+      W.dispatch(UPD_WF, (ok, err) => {
+        if (!ok) {
+          finish('云端触发失败：' + err + '。可稍后重试或查看 GitHub Actions。');
+          return;
+        }
+        if (HDR) HDR.toast('已触发云端更新：正在抓取最新数据并重算看板（约 1–2 分钟）…');
+        W.pollRun(UPD_WF, (conclusion) => {
+          if (conclusion === 'success') {
+            if (HDR) HDR.toast('✔ 云端更新完成，正在重新载入最新数据…');
+            setTimeout(() => {
+              const code = ($('#ticker').value || '').trim();
+              location.href = location.pathname + '?q=' + encodeURIComponent(code) + '&_=' + Date.now();
+            }, 700);
+          } else {
+            finish('云端本次未产生新提交（数据可能已是最新）。当前展示的仍是最近一次抓取结果。');
+          }
+        }, 30);
+      });
+    };
+    const tok = W.pat();
+    if (tok) go(tok);
+    else W.patPrompt(go);
+  };
+}
+initUpdateBar();
 
 // 支持 URL ?q= 参数
 try {

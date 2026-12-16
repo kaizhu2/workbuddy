@@ -1,0 +1,75 @@
+name: onepager-daily
+
+# 公司一页纸（个股透视）每日定时更新。
+# 页面行情 / 财报在浏览器端实时抓取，本 workflow 负责：
+#   1) 每天凌晨对上游数据源做一次连通性体检；
+#   2) 刷新 onepager/meta.json 的生成时间，驱动页面右上角「最近更新」与首页卡片时间。
+# 也可在页面点「更新」通过 workflow_dispatch 手动触发。
+on:
+  schedule:
+    - cron: "30 20 * * *"    # UTC 20:30 = 北京时间次日 04:30（错开整点调度高峰）
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: onepager-daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 刷新更新时间戳（并探测数据源连通性）
+        run: |
+          python3 - <<'PY'
+          import datetime, json, urllib.request
+
+          cn = datetime.timezone(datetime.timedelta(hours=8))
+          now = datetime.datetime.now(cn).strftime('%Y-%m-%d %H:%M')
+
+          # 轻量探测：腾讯行情快照（sh600519）+ 东财数据中心。
+          # 仅为健康记录，任一失败不影响 workflow 成功，也不写进 meta 干扰页面。
+          probes = {
+            'quote': 'https://qt.gtimg.cn/q=sh600519',
+            'eastmoney': 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_BASIC_ORGINFO&columns=SECUCODE&pageSize=1',
+          }
+          status = {}
+          for k, url in probes.items():
+            try:
+                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req, timeout=12) as r:
+                    status[k] = 'ok' if r.status == 200 else 'http_' + str(r.status)
+            except Exception as e:
+                status[k] = 'fail'
+
+          meta = {'generated': now, 'source_check': status}
+          with open('onepager/meta.json', 'w', encoding='utf-8') as f:
+              json.dump(meta, f, ensure_ascii=False, indent=1)
+              f.write('\n')
+          print('onepager meta:', meta)
+          PY
+
+      - name: 提交并推送
+        run: |
+          git config user.name "onepager-bot"
+          git config user.email "onepager-bot@users.noreply.github.com"
+          git add onepager/meta.json
+          if git diff --cached --quiet; then
+            echo "时间未变化，跳过提交"
+          else
+            git commit -m "onepager: 每日更新 $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          fi
