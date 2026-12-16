@@ -20,7 +20,7 @@
     <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>公司一页纸</span></a>
     <nav id="nav">
       <a href="#overview" class="on">个股透视</a>
-      <a href="#pricechart">价量估值</a>
+      <a href="#pricechart">股价走势</a>
       <a href="#revenue">财报流向</a>
       <a href="#extra">基本面</a>
       <a href="#statements">财务报表</a>
@@ -35,7 +35,7 @@
   <div class="hero">
     <div class="eyebrow">COMPANY ONE-PAGER · 个股透视</div>
     <h1>输入代码，展开一家公司的<em>一页纸</em></h1>
-    <p class="lead">支持 <b>A股 / 港股 / 美股</b>。全部数据线上抓取：行情与市值、NTM 估值与历史分位、复权股价 + 成交额 + PE 估值带、按季报 / 年报切换的财报收入流向桑基图，以及基本面要点。</p>
+    <p class="lead">支持 <b>A股 / 港股 / 美股</b>。全部数据线上抓取：行情与市值、NTM 估值与历史分位、复权股价 + 成交额 + PE / PB / PS 估值带、按季报 / 年报切换的财报收入流向桑基图，以及基本面要点。数据边抓边展示，无需等待全部接口返回。</p>
 
     <div class="searchbox">
       <div class="srow">
@@ -76,19 +76,20 @@
 
     <!-- 价量 + 估值带 -->
     <section id="pricechart">
-      <div class="sh"><span class="en">02 / Price &amp; Valuation</span><h2>近 5 年股价 + 成交额 + PE(NTM) 估值带</h2><div class="line"></div></div>
-      <p class="sub">上：前复权股价（← 轴）叠加成交额柱与 5 / 10 / 20 日均线；下：NTM 市盈率走势与估值带明细。价格已按拆股 / 合股 / 分红做前复权处理，跨市场可比口径见页脚。</p>
+      <div class="sh"><span class="en">02 / Price Trend</span><h2>股价走势</h2><div class="line"></div></div>
+      <p class="sub">前复权股价（左轴）叠加 5 / 10 / 20 日均线与成交额柱，并可按需要叠加 PE (NTM) / PB / PS (NTM) 走势及其均值 ±1σ 估值带（斜纹区域）。价格已按拆股 / 合股 / 分红做前复权处理，跨市场可比口径见页脚。</p>
       <div class="panel pad">
         <div class="pc-toolbar">
           <div class="chart-legend" id="pcLegend"></div>
           <div class="chart-toggles" id="pcToggles">
             <label class="csw"><input type="checkbox" id="tgPe" checked><span></span>PE (NTM)</label>
-            <label class="csw"><input type="checkbox" id="tgBand" checked><span></span>PE ±1σ 区域</label>
-            <label class="csw"><input type="checkbox" id="tgMa" checked><span></span>均线 MA5/10/20</label>
+            <label class="csw"><input type="checkbox" id="tgPb" checked><span></span>PB</label>
+            <label class="csw"><input type="checkbox" id="tgPs" checked><span></span>PS (NTM)</label>
+            <label class="csw"><input type="checkbox" id="tgBand" checked><span></span>估值 ±1σ</label>
+            <label class="csw"><input type="checkbox" id="tgMa" checked><span></span>均线</label>
           </div>
         </div>
         <div id="pcChart" class="chart-xl"></div>
-        <div class="band-table-wrap" id="bandTableWrap"></div>
         <div class="chartfoot" id="pcFoot"></div>
       </div>
     </section>
@@ -131,7 +132,7 @@
       <div>
         <h4>口径与数据来源</h4>
         <p><b>行情 / 市值 / 今日涨跌：</b>腾讯财经实时快照；<b>估值分位：</b>NTM 前瞻口径（A股取一致预期、港美股取前瞻 EPS / 营收 / 净资产），历史分位为近 5 年前复权价格与一致预期反推的估算值（C 类口径），仅供相对比较。</p>
-        <p><b>股价与成交额：</b>A股 / 港股用腾讯前复权日线（已处理拆合股与分红），美股优先东方财富后复权、降级用新浪日线 + 拆合股侦测；成交额 = 成交量 × 前复权价估算。均线 MA5/10/20 基于同一前复权收盘价计算。PE 估值带为近 5 年 NTM PE 的分位（P10/P25/P50/P75/P90）与均值 ±1 标准差，可分别开关。</p>
+        <p><b>股价与成交额：</b>A股 / 港股用腾讯前复权日线（已处理拆合股与分红），美股优先东方财富后复权、降级用新浪日线 + 拆合股侦测；成交额 = 成交量 × 前复权价估算。均线 MA5/10/20 基于同一前复权收盘价计算，三种颜色分别对应 MA5 / MA10 / MA20（见图例）。PE / PB / PS 估值带为近 5 年对应 NTM 估值的均值 ±1 标准差，以对应颜色的稀疏斜虚线铺满区域，由「估值 ±1σ」开关统一控制，三条估值线可分别开关。</p>
         <p><b>财报流向与三大报表：</b>东方财富 F10 三大报表（A股通用报表 / 港股 PC 报表 / 美股 SEC 报表），统一映射到标准科目名称；收入分项可能与总收入存在四舍五入误差；无分部披露时以「营业收入」单节点呈现。亏损公司按技能规范以红色标注经营亏损 / 净亏损节点。</p>
         <p><b>免责：</b>数据来自公开免费接口，可能有延迟或缺失，仅供研究参考，不构成投资建议。</p>
       </div>

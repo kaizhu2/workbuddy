@@ -507,9 +507,27 @@ function cardHTML(c) {
     '<div class="kc-sub">' + (c.s || '') + '</div></div>';
 }
 
-/* ---------- 价量 + 估值带图 ---------- */
-const PCT = { pe: true, band: true, ma: true };   // 三个显示开关
+/* ---------- 股价走势 + 估值带图 ---------- */
+const PCT = { pe: true, pb: true, ps: true, band: true, ma: true };  // 显示开关
 
+// 三类估值：字段 / 颜色 / 图例名
+const VALS = [
+  { key: 'pe', field: 'ntmPe', color: '#b03060', label: 'PE (NTM)', short: 'PE' },
+  { key: 'pb', field: 'pb',    color: '#d07a1e', label: 'PB',        short: 'PB' },
+  { key: 'ps', field: 'ntmPs', color: '#159a8f', label: 'PS (NTM)',  short: 'PS' },
+];
+const MA_DEF = [
+  { n: 5,  label: 'MA5',  color: '#a9812f' },
+  { n: 10, label: 'MA10', color: '#2b5f8a' },
+  { n: 20, label: 'MA20', color: '#5b4a8a' },
+];
+const UP = '#c8322b', GOLD = '#a9812f', INK3 = '#6b7580', LINE = '#e3e6ea';
+
+function rgba(hex, a) {
+  const h = String(hex).replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
 function calcMA(arr, n) {
   const out = new Array(arr.length).fill(null);
   let sum = 0;
@@ -527,111 +545,114 @@ function quantile(sorted, p) {
   const idx = (sorted.length - 1) * p, lo = Math.floor(idx), hi = Math.ceil(idx);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
 }
+// 单条估值序列的 μ±σ：先剔除极端尾部，避免个别异常值拉伸区间
+function bandStats(rawVals) {
+  let v = rawVals.filter(x => N(x) !== null && x > 0 && x < 2000);
+  if (v.length < 30) return null;
+  if (v.length > 60) {
+    const s0 = v.slice().sort((a, b) => a - b);
+    const lo = s0[Math.floor(s0.length * .01)], hi = s0[Math.floor(s0.length * .99)];
+    v = v.filter(x => x >= lo && x <= hi);
+  }
+  const mean = v.reduce((a, b) => a + b, 0) / v.length;
+  const sd = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length);
+  return { mean, sd, lo: Math.max(0, mean - sd), hi: mean + sd, n: v.length };
+}
 
 function renderChart() {
-  const { series, kline, sym } = S;
-  if (!series || !series.rows || !kline || !kline.length) {
-    $('#pcChart').innerHTML = '<div style="padding:40px;text-align:center;color:var(--ink3)">暂无可用的价量数据</div>';
-    $('#bandTableWrap').innerHTML = '';
+  const { sym, kline, series } = S;
+  if (!kline || !kline.length) {
+    $('#pcChart').innerHTML = '<div class="chart-empty">正在抓取价量数据…</div>';
     return;
   }
-  const rows = series.rows;
-  const peMap = new Map(rows.map(r => [r.date, r]));
+  if (S.pcChart) { try { S.pcChart.dispose(); } catch (e) {} S.pcChart = null; }
+
   const dates = kline.map(r => r.date);
   const price = kline.map(r => r.close);
   const amountUnit = sym.mkt === 'A' ? '亿元' : sym.mkt === 'HK' ? '亿港元' : '亿美元';
-  const amounts = kline.map(r => {
-    if (sym.mkt === 'US') return +(r.amount || 0).toFixed(3);
-    return +((r.amount || 0) / 1e4).toFixed(2);
+  const amounts = kline.map(r => sym.mkt === 'US' ? +(r.amount || 0).toFixed(3) : +((r.amount || 0) / 1e4).toFixed(2));
+
+  const rows = (series && series.rows) || [];
+  const rowMap = new Map(rows.map(r => [r.date, r]));
+  const vals = {};
+  VALS.forEach(d => {
+    const arr = kline.map(r => {
+      const s = rowMap.get(r.date);
+      const v = s ? s[d.field] : null;
+      return (v != null && isFinite(v)) ? +v.toFixed(2) : null;
+    });
+    vals[d.key] = { arr, stats: rows.length ? bandStats(rows.map(r => r[d.field])) : null };
   });
-  const pe = kline.map(r => { const s = peMap.get(r.date); return s && s.ntmPe != null ? +s.ntmPe.toFixed(2) : null; });
+  const mas = {};
+  MA_DEF.forEach(m => { mas[m.n] = PCT.ma ? calcMA(price, m.n) : null; });
 
-  // 均线（基于同一前复权收盘价）
-  const ma5 = calcMA(price, 5), ma10 = calcMA(price, 10), ma20 = calcMA(price, 20);
+  // 图例：一种颜色一项，三条均线分别标注，避免难以区分
+  const bits = ['<span><i style="background:' + UP + '"></i>前复权股价</span>'];
+  if (PCT.ma) MA_DEF.forEach(m => bits.push('<span><i style="background:' + m.color + '"></i>' + m.label + '</span>'));
+  VALS.forEach(d => { if (PCT[d.key]) bits.push('<span><i style="background:' + d.color + '"></i>' + d.label + '</span>'); });
+  if (PCT.band) VALS.forEach(d => {
+    if (PCT[d.key] && vals[d.key].stats) bits.push('<span><i class="lg-hatch" style="background-color:' + rgba(d.color, .28) + '"></i>' + d.short + ' ±1σ 带</span>');
+  });
+  bits.push('<span><i style="background:' + GOLD + '"></i>成交额（' + amountUnit + '）</span>');
+  bits.push('<span style="color:var(--ink3)">' + dates[0] + ' — ' + dates[dates.length - 1] + ' · ' + kline.length + ' 个交易日</span>');
+  $('#pcLegend').innerHTML = bits.join('');
 
-  // 估值带统计：近5年 NTM PE 有效序列，剔除极端尾部（对齐 peband 表口径）
-  let peVals = rows.map(r => r.ntmPe).filter(v => N(v) !== null && v > 0 && v < 200);
-  if (peVals.length > 60) {
-    const s0 = peVals.slice().sort((a, b) => a - b);
-    const lo = s0[Math.floor(s0.length * 0.01)], hi = s0[Math.floor(s0.length * 0.99)];
-    peVals = peVals.filter(v => v >= lo && v <= hi);
-  }
-  const sorted = peVals.slice().sort((a, b) => a - b);
-  const P90 = quantile(sorted, .90), P75 = quantile(sorted, .75), P50 = quantile(sorted, .50),
-        P25 = quantile(sorted, .25), P10 = quantile(sorted, .10);
-  let peMean = null, peSd = null;
-  if (peVals.length > 30) {
-    peMean = peVals.reduce((a, b) => a + b, 0) / peVals.length;
-    peSd = Math.sqrt(peVals.reduce((a, b) => a + (b - peMean) ** 2, 0) / peVals.length);
-  }
-  const curPe = N(S.q && S.q.price) && S.bands.ntmPe ? S.bands.ntmPe.cur : (pe.length ? pe[pe.length - 1] : null);
-  const z = (peMean !== null && peSd > 0 && curPe != null) ? (curPe - peMean) / peSd : null;
-  const sigmaLo = peMean !== null ? Math.max(0, peMean - peSd) : null;
-  const sigmaHi = peMean !== null ? peMean + peSd : null;
-  // 估值带明细表（peband 效果）
-  const bandRows = [
-    ['P90（高位）', P90, 'up'], ['P75', P75, ''], ['中位数 P50', P50, 'mu'],
-    ['P25', P25, ''], ['P10（低位）', P10, 'down'],
-    ['均值 μ', peMean, 'mu'], ['+1σ', sigmaHi, 'mu'], ['−1σ', sigmaLo, 'mu'],
-  ];
-  const pctOf = v => (v == null || curPe == null || !sorted.length) ? '—'
-    : Math.round(sorted.filter(x => x <= curPe).length / sorted.length * 100) + '%';
-  $('#bandTableWrap').innerHTML =
-    '<table class="band-table"><thead><tr><th>估值分位 / 统计</th><th>NTM PE</th><th>是否当前所处</th><th>说明</th></tr></thead><tbody>' +
-    bandRows.map(([label, v, cl]) => '<tr><td class="lbl ' + cl + '">' + ESC(label) + '</td><td class="' + cl + '">' + (v != null ? fmt(v, 2) + '×' : '—') +
-      '</td><td>' + (curPe != null && v != null ? (Math.abs(curPe - v) < 0.01 ? '<b class="mu">● 当前</b>' : '—') : '—') +
-      '</td><td class="muted" style="text-align:left;color:var(--ink3)">' +
-      ({ 'P90（高位）': '近5年 90% 分位，估值高位', 'P75': '近5年 75% 分位', '中位数 P50': '近5年中位数', 'P25': '近5年 25% 分位', 'P10（低位）': '近5年 10% 分位，估值低位', '均值 μ': '近5年算术均值', '+1σ': '均值 + 1 标准差', '−1σ': '均值 − 1 标准差' }[label] || '') + '</td></tr>').join('') +
-    '<tr class="cur"><td class="lbl">当前 NTM PE</td><td>' + (curPe != null ? fmt(curPe, 2) + '×' : '—') + '</td><td>' + pctOf(curPe) + ' 分位</td><td style="text-align:left;color:var(--ink3)">' +
-      (z != null ? '相对均值 ' + (z >= 0 ? '+' : '') + fmt(z, 2) + 'σ' : '—') + '</td></tr>' +
-    '</tbody></table>' +
-    '<div class="band-note">分位与 σ 用近 5 年日频 NTM PE 序列计算（' + peVals.length + ' 个有效观测，剔除极端尾部）；当前分位 = 序列中 ≤ 当前值的比例。均线 MA5/10/20 基于同一前复权收盘价，可分别开关。</div>';
-
-  const legendBits = ['<span><i style="background:#c8322b"></i>前复权股价</span>'];
-  if (PCT.ma) legendBits.push('<span><i style="background:#a9812f"></i>MA5 / MA10 / MA20</span>');
-  legendBits.push('<span><i style="background:#a9812f"></i>成交额（' + amountUnit + '）</span>');
-  if (PCT.pe) legendBits.push('<span><i style="background:#5b4a8a"></i>NTM PE</span>');
-  if (PCT.band) legendBits.push('<span><i style="background:#5b4a8a;opacity:.35"></i>PE ±1σ / 分位带</span>');
-  legendBits.push('<span style="color:var(--ink3)">' + dates[0] + ' — ' + dates[dates.length - 1] + ' · ' + kline.length + ' 个交易日</span>');
-  $('#pcLegend').innerHTML = legendBits.join('');
-
-  // 复权连续性：价与 PE 同源（PE = 复权价 / NTM EPS），不做二次换算，避免跳变
+  // 复权连续性：价与估值同源，不做二次换算
   let maxStep = 0, stepAt = '';
   for (let i = 1; i < price.length; i++) {
     if (price[i - 1] > 0) { const r = Math.abs(price[i] / price[i - 1] - 1); if (r > maxStep) { maxStep = r; stepAt = dates[i]; } }
   }
-  const chart = echarts.init($('#pcChart'), null, { renderer: 'canvas' });
-  const UP = '#c8322b', GOLD = '#a9812f', PURPLE = '#5b4a8a', INK3 = '#6b7580', LINE = '#e3e6ea';
-  const maLine = (name, data, color, w, op) => ({ name, type: 'line', xAxisIndex: 0, yAxisIndex: 0, data,
-    showSymbol: false, symbol: 'none', lineStyle: { color, width: w, opacity: op }, z: 3, silent: true });
-  const seriesArr = [
-    { name: '前复权股价', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: price, showSymbol: false, lineStyle: { color: UP, width: 1.8 }, z: 6 },
-  ];
-  if (PCT.ma) {
-    seriesArr.push(maLine('MA5', ma5, '#a9812f', 1.0, .95));
-    seriesArr.push(maLine('MA10', ma10, '#2b5f8a', 1.0, .9));
-    seriesArr.push(maLine('MA20', ma20, '#5b4a8a', 1.0, .9));
-  }
-  if (PCT.pe) {
-    const mark = (PCT.band && peMean !== null) ? { silent: true, symbol: 'none', label: { fontSize: 10, color: PURPLE, formatter: p => p.name + ' ' + fmt(p.value, 1) + '×' },
-      data: [
-        { yAxis: +sigmaHi.toFixed(2), name: 'μ+1σ', lineStyle: { color: PURPLE, type: 'dashed', opacity: .5, width: 1 } },
-        { yAxis: +peMean.toFixed(2), name: 'μ', lineStyle: { color: PURPLE, type: 'dashed', opacity: .8, width: 1 } },
-        { yAxis: +sigmaLo.toFixed(2), name: 'μ−1σ', lineStyle: { color: PURPLE, type: 'dashed', opacity: .5, width: 1 } },
-      ] } : undefined;
-    seriesArr.push({ name: 'NTM PE', type: 'line', xAxisIndex: 0, yAxisIndex: 1, data: pe, showSymbol: false, connectNulls: true,
-      lineStyle: { color: PURPLE, width: 1.3, opacity: .85 }, z: 4, markLine: mark });
-  }
-  seriesArr.push({ name: '成交额', type: 'bar', xAxisIndex: 1, yAxisIndex: 2, data: amounts, barMaxWidth: 3,
-    itemStyle: { color: p => { const i = p.dataIndex; return (i > 0 && price[i] >= price[i - 1]) ? 'rgba(200,50,43,.55)' : 'rgba(31,138,95,.55)'; } } });
-  if (PCT.pe) seriesArr.push({ name: 'NTM PE', type: 'line', xAxisIndex: 2, yAxisIndex: 3, data: pe, showSymbol: false, connectNulls: true, lineStyle: { color: PURPLE, width: 1.5 } });
 
+  const chart = echarts.init($('#pcChart'), null, { renderer: 'canvas' });
+  const onVals = VALS.filter(d => PCT[d.key]);
+  const yAxis = [{ type: 'value', gridIndex: 0, scale: true, position: 'left', axisLabel: { color: INK3, fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } }];
+  const yIdx = {};
+  onVals.forEach((d, i) => {
+    yIdx[d.key] = i + 1;
+    yAxis.push({ type: 'value', gridIndex: 0, scale: true, position: 'right', offset: i * 46,
+      axisLabel: { color: d.color, fontSize: 10, formatter: '{value}×' }, splitLine: { show: false } });
+  });
+  const amtAxis = yAxis.length;
+  yAxis.push({ type: 'value', gridIndex: 1, scale: true, axisLabel: { color: GOLD, fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } });
+
+  const seriesArr = [{ name: '前复权股价', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: price,
+    showSymbol: false, lineStyle: { color: UP, width: 1.8 }, z: 8 }];
+  if (PCT.ma) MA_DEF.forEach(m => seriesArr.push({ name: m.label, type: 'line', xAxisIndex: 0, yAxisIndex: 0,
+    data: mas[m.n], showSymbol: false, symbol: 'none', lineStyle: { color: m.color, width: 1, opacity: .95 }, z: 3, silent: true }));
+
+  onVals.forEach(d => {
+    const st = vals[d.key].stats;
+    // ±1σ 区域：与估值线同色的稀疏斜虚线铺满，由「估值 ±1σ」统一控制
+    const markArea = (PCT.band && st) ? {
+      silent: true,
+      itemStyle: { color: rgba(d.color, .025), decal: { symbol: 'rect', symbolSize: 1,
+        color: rgba(d.color, .34), backgroundColor: 'transparent',
+        dashArrayX: [1, 0], dashArrayY: [2, 14], rotation: Math.PI / 4 } },
+      data: [[{ yAxis: +st.lo.toFixed(2) }, { yAxis: +st.hi.toFixed(2) }]],
+      label: { show: false },
+    } : undefined;
+    const markLine = (PCT.band && st) ? {
+      silent: true, symbol: 'none',
+      label: { fontSize: 9, color: d.color, formatter: p => p.name + ' ' + fmt(p.value, 1) + '×' },
+      data: [
+        { yAxis: +st.hi.toFixed(2), name: d.short + ' +1σ', lineStyle: { color: d.color, type: 'dashed', opacity: .5, width: 1 } },
+        { yAxis: +st.mean.toFixed(2), name: d.short + ' μ',   lineStyle: { color: d.color, type: 'dashed', opacity: .8, width: 1 } },
+        { yAxis: +st.lo.toFixed(2), name: d.short + ' −1σ', lineStyle: { color: d.color, type: 'dashed', opacity: .5, width: 1 } },
+      ],
+    } : undefined;
+    seriesArr.push({ name: d.label, type: 'line', xAxisIndex: 0, yAxisIndex: yIdx[d.key], data: vals[d.key].arr,
+      showSymbol: false, connectNulls: true, lineStyle: { color: d.color, width: 1.4, opacity: .92 }, z: 5,
+      markArea, markLine });
+  });
+  seriesArr.push({ name: '成交额', type: 'bar', xAxisIndex: 1, yAxisIndex: amtAxis, data: amounts, barMaxWidth: 3,
+    itemStyle: { color: p => { const i = p.dataIndex; return (i > 0 && price[i] >= price[i - 1]) ? 'rgba(200,50,43,.55)' : 'rgba(31,138,95,.55)'; } } });
+
+  const rightPad = 58 + Math.max(0, onVals.length - 1) * 46;
   const opt = {
     animation: false,
     grid: [
-      { left: 58, right: 62, top: 24, height: '48%' },
-      { left: 58, right: 62, top: '62%', height: '18%' },
-      { left: 58, right: 62, top: '84%', height: '12%' },
+      { left: 58, right: rightPad, top: 24, height: '60%' },
+      { left: 58, right: rightPad, top: '78%', height: '14%' },
     ],
     axisPointer: { link: [{ xAxisIndex: 'all' }], label: { backgroundColor: '#3d4750' } },
     tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, textStyle: { fontSize: 11.5 }, confine: true,
@@ -639,38 +660,31 @@ function renderChart() {
         if (!p || !p.length) return '';
         const i = p[0].dataIndex;
         let s = '<b>' + dates[i] + '</b><br>股价 <b>' + fmt(price[i]) + ' ' + sym.cur + '</b><br>成交额 <b>' + fmt(amounts[i], 2) + ' ' + amountUnit + '</b>';
-        if (PCT.ma) s += '<br>MA5 <b>' + (ma5[i] != null ? fmt(ma5[i]) : '—') + '</b> · MA10 <b>' + (ma10[i] != null ? fmt(ma10[i]) : '—') + '</b> · MA20 <b>' + (ma20[i] != null ? fmt(ma20[i]) : '—') + '</b>';
-        if (pe[i] != null) s += '<br>NTM PE <b>' + fmt(pe[i], 2) + '×</b>';
+        if (PCT.ma) s += '<br>' + MA_DEF.map(m => m.label + ' <b>' + (mas[m.n][i] != null ? fmt(mas[m.n][i]) : '—') + '</b>').join(' · ');
+        onVals.forEach(d => { const v = vals[d.key].arr[i]; if (v != null) s += '<br>' + d.label + ' <b>' + fmt(v, 2) + '×</b>'; });
         return s;
       } },
     xAxis: [
       { type: 'category', data: dates, gridIndex: 0, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { lineStyle: { color: LINE } } },
-      { type: 'category', data: dates, gridIndex: 1, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { lineStyle: { color: LINE } } },
-      { type: 'category', data: dates, gridIndex: 2, boundaryGap: false, axisLabel: { color: INK3, fontSize: 10, formatter: v => v.slice(2, 7) }, axisTick: { show: false }, axisLine: { lineStyle: { color: LINE } } },
+      { type: 'category', data: dates, gridIndex: 1, axisLabel: { color: INK3, fontSize: 10, formatter: v => v.slice(2, 7) }, axisTick: { show: false }, axisLine: { lineStyle: { color: LINE } } },
     ],
-    yAxis: [
-      { type: 'value', gridIndex: 0, scale: true, position: 'left', axisLabel: { color: INK3, fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } },
-      { type: 'value', gridIndex: 0, scale: true, position: 'right', axisLabel: { color: PURPLE, fontSize: 10, formatter: '{value}×' }, splitLine: { show: false } },
-      { type: 'value', gridIndex: 1, scale: true, axisLabel: { color: GOLD, fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } },
-      { type: 'value', gridIndex: 2, scale: true, axisLabel: { color: PURPLE, fontSize: 10, formatter: '{value}×' }, splitLine: { show: false } },
-    ],
+    yAxis,
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1, 2], start: 0, end: 100 },
-      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 4, height: 16, start: 0, end: 100, borderColor: LINE, fillerColor: 'rgba(43,95,138,.12)', handleStyle: { color: '#2b5f8a' }, textStyle: { color: INK3, fontSize: 9 } },
+      { type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1], bottom: 4, height: 16, start: 0, end: 100, borderColor: LINE, fillerColor: 'rgba(43,95,138,.12)', handleStyle: { color: '#2b5f8a' }, textStyle: { color: INK3, fontSize: 9 } },
     ],
     series: seriesArr,
   };
   chart.setOption(opt, true);
   S.pcChart = chart;
-  window.addEventListener('resize', () => chart.resize());
 
-  const bpe = S.bands.ntmPe;
+  const bandBits = onVals.filter(d => vals[d.key].stats)
+    .map(d => d.short + ' μ±σ ' + fmt(vals[d.key].stats.mean, 1) + '±' + fmt(vals[d.key].stats.sd, 1) + '×');
   $('#pcFoot').innerHTML = '价格：' + (sym.mkt === 'US' ? '东财后复权归一化 / 新浪日线拆合股侦测' : '腾讯前复权（含拆合股与分红）') +
-    ' · 已核验复权连续性：最大单日价格变动 ' + fmt(maxStep * 100, 1) + '%（' + stepAt + '，属真实涨跌，非拆合股跳变）；PE = 对应复权价 ÷ 当期 NTM 每股基本面' +
+    ' · 已核验复权连续性：最大单日价格变动 ' + fmt(maxStep * 100, 1) + '%（' + stepAt + '，属真实涨跌，非拆合股跳变）' +
     ' · 成交额 = 成交量 × 前复权价估算（' + amountUnit + '）' +
-    ' · NTM PE 近5年 P10–P90 ' + (P10 != null ? fmt(P10, 1) + '–' + fmt(P90, 1) + '×' : '—') +
-    '，μ ' + (peMean != null ? fmt(peMean, 1) + '× σ ' + fmt(peSd, 1) : '—') +
-    (bpe ? ' · 当前 ' + fmt(bpe.cur, 2) + '× 位于 ' + bpe.percentile + '% 分位' : '');
+    (bandBits.length ? ' · ' + bandBits.join('；') : '') +
+    (rows.length ? '' : ' · 估值序列仍在抓取，稍后自动补齐');
 }
 
 /* ---------- Sankey ---------- */
@@ -1062,91 +1076,108 @@ function renderStmtTabs() {
   renderStatements();
 }
 
-/* ---------- 主流程 ---------- */
+/* ---------- 主流程：渐进式并行抓取，数据到一块就渲染一块 ---------- */
+let LOAD_SEQ = 0;
 async function load(raw) {
   const sym = Live.parse(raw);
   if (!sym || sym.kind === 'index') {
     status('无法识别该代码。请用 6 位 A股代码 / 4–5 位港股代码 / 美股字母代码。', 'error');
     return;
   }
+  const seq = ++LOAD_SEQ;
+  const alive = () => seq === LOAD_SEQ;
+
+  // 重置状态 + 占位，避免旧结果残留
+  S.sym = sym; S.q = null; S.fund = null; S.series = null;
+  S.profile = null; S.kline = null; S.income = null; S.peers = null;
+  S.bands = {}; S.pcChart = null; S.statements = null;
+  S.stmtPeriod = null; S.stmtType = 'inc';
   $('#go').disabled = true;
   $('#go').textContent = '抓取中…';
-  $('#report').style.display = 'none';
-  status('正在解析代码并抓取实时行情…', 'loading');
-  S.sym = sym;
+  $('#report').style.display = 'block';
+  $('#cohead').innerHTML = '<div class="co-loading">正在解析 ' + ESC(sym.code) + ' …</div>';
+  $('#kpiRow1').innerHTML = ''; $('#kpiRow2').innerHTML = '';
+  $('#pcLegend').innerHTML = ''; $('#pcFoot').innerHTML = '';
+  $('#pcChart').innerHTML = '<div class="chart-empty">正在抓取价量数据…</div>';
+  $('#revTabs').innerHTML = ''; $('#sankey').innerHTML = ''; $('#sankeyFoot').innerHTML = '';
+  $('#extraGrid').innerHTML = '';
+  $('#stmtPeriodTabs').innerHTML = ''; $('#stmtTypeTabs').innerHTML = '';
+  $('#stmtMeta').innerHTML = ''; $('#stmtTable').innerHTML = '';
+  $('#genAt').textContent = '';
+  status('正在抓取实时行情…', 'loading');
 
   try {
+    // ① 行情快照最快：到手立即展示抬头与快照卡片
     const q = await Live.quote(sym);
+    if (!alive()) return;
     if (!q || !q.price) throw new Error('未取到行情快照，请检查代码是否正确');
     S.q = q;
-    status('行情已获取，正在抓取一致预期与估值序列…', 'loading');
+    renderHead();
+    renderCards();
+    $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-    const fund = await Live.fundamentals(sym, q).catch(() => null);
-    S.fund = fund;
-    const series = await Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null);
-    S.series = series;
+    // ② 互不依赖的数据一次性并行发起，谁先回来就先渲染谁
+    status('行情已到，正在并行抓取估值 / 价量 / 财报…', 'loading');
+    const pFund    = Live.fundamentals(sym, q).catch(() => null);
+    const pProfile = fetchProfile(sym).catch(() => null);
+    const pKline   = fetchChartKline(sym, q).catch(() => null);
+    const pAnn     = fetchIncomeAnnual(sym).catch(() => []);
+    const pQtr     = fetchIncomeQuarter(sym).catch(() => []);
+    const pStA     = fetchStatementSet(sym, 'a').catch(() => null);
+    const pStQ     = fetchStatementSet(sym, 'q').catch(() => null);
+    pFund.then(v => { if (alive()) { S.fund = v; renderCards(); } });
+    pProfile.then(v => { if (alive()) { S.profile = v; renderHead(); renderCards(); } });
+    pKline.then(v => { if (alive()) { S.kline = v; renderChart(); } });
 
-    status('正在抓取公司简介与复权价量…', 'loading');
-    const [profile, kline] = await Promise.all([
-      fetchProfile(sym),
-      fetchChartKline(sym, q).catch(() => null),
-    ]);
-    S.profile = profile;
-    S.kline = kline;
+    const [fund, annRows, qRows, stA, stQ] = await Promise.all([pFund, pAnn, pQtr, pStA, pStQ]);
+    if (!alive()) return;
 
-    // 估值分位
-    const priceNow = q.price;
-    S.bands = {};
-    if (series && series.rows && series.rows.length) {
-      const rows = series.rows;
-      S.bands.ntmPe = Live.bandOf(rows, 'ntmPe', priceNow, 5);
-      S.bands.pb = Live.bandOf(rows, 'pb', priceNow, 5);
-      S.bands.ntmPs = Live.bandOf(rows, 'ntmPs', priceNow, 5);
-    }
-
-    status('正在抓取财报利润表与三大报表…', 'loading');
-    const [annRows, qRows, stA, stQ] = await Promise.all([
-      fetchIncomeAnnual(sym).catch(() => []),
-      fetchIncomeQuarter(sym).catch(() => []),
-      fetchStatementSet(sym, 'a').catch(() => null),
-      fetchStatementSet(sym, 'q').catch(() => null),
-    ]);
     S.income = {};
     const aData = buildSankey(annRows, sym, 'a');
     const qData = buildSankey(qRows, sym, 'q');
     if (qData) S.income.q = qData;
     if (aData) S.income.a = aData;
+    renderRevTabs();
+
     S.statements = {};
     if (stQ && (stQ.inc || stQ.bal || stQ.cf)) S.statements.q = stQ;
     if (stA && (stA.inc || stA.bal || stA.cf)) S.statements.a = stA;
     S.stmtPeriod = S.statements.q ? 'q' : (S.statements.a ? 'a' : null);
     S.stmtType = 'inc';
+    renderStmtTabs();
 
-    status('正在抓取同业对比…', 'loading');
-    S.peers = fund ? await Live.peers(sym, fund, 20).catch(() => null) : null;
-
-    status(null);
-    $('#report').style.display = 'block';
-    renderHead();
+    // ③ 依赖 fund 的慢接口：5 年估值序列 + 同业对比，二者并行
+    status('正在补齐 5 年估值序列与同业对比…', 'loading');
+    const [series, peers] = await Promise.all([
+      Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null),
+      fund ? Live.peers(sym, fund, 20).catch(() => null) : Promise.resolve(null),
+    ]);
+    if (!alive()) return;
+    S.series = series;
+    S.peers = peers;
+    if (series && series.rows && series.rows.length) {
+      const rows = series.rows;
+      S.bands.ntmPe = Live.bandOf(rows, 'ntmPe', q.price, 5);
+      S.bands.pb    = Live.bandOf(rows, 'pb',    q.price, 5);
+      S.bands.ntmPs = Live.bandOf(rows, 'ntmPs', q.price, 5);
+    }
     renderCards();
     renderChart();
-    renderRevTabs();
     renderExtra();
-    renderStmtTabs();
+
+    status(null);
     $('#genAt').textContent = new Date().toLocaleString('zh-CN', { hour12: false });
-    $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
-    status('抓取失败：' + (e && e.message ? e.message : e) + '。请稍后重试或更换代码。', 'error');
+    if (alive()) status('抓取失败：' + (e && e.message ? e.message : e) + '。请稍后重试或更换代码。', 'error');
   } finally {
-    $('#go').disabled = false;
-    $('#go').textContent = '展开透视 →';
+    if (alive()) { $('#go').disabled = false; $('#go').textContent = '展开透视 →'; }
   }
 }
 
 /* ---------- 事件绑定 ---------- */
-[['#tgPe', 'pe'], ['#tgBand', 'band'], ['#tgMa', 'ma']].forEach(([sel, key]) => {
+[['#tgPe', 'pe'], ['#tgPb', 'pb'], ['#tgPs', 'ps'], ['#tgBand', 'band'], ['#tgMa', 'ma']].forEach(([sel, key]) => {
   const el = $(sel);
-  if (el) el.onchange = () => { PCT[key] = el.checked; if (S.pcChart && S.kline) renderChart(); };
+  if (el) el.onchange = () => { PCT[key] = el.checked; if (S.kline) renderChart(); };
 });
 $('#go').onclick = () => load($('#ticker').value.trim());
 $('#ticker').addEventListener('keydown', e => { if (e.key === 'Enter') load($('#ticker').value.trim()); });

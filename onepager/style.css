@@ -201,6 +201,12 @@ section{margin-top:30px;scroll-margin-top:70px}
 .stmt-empty{padding:40px;text-align:center;color:var(--ink3);font-size:12.5px}
 .stmt-ratio td{font-size:11px;color:var(--ink3)}
 
+/* 渐进加载占位 + 估值带图例斜纹 */
+.co-loading{padding:20px 0;color:var(--ink3);font-size:13px}
+.chart-empty{height:100%;display:flex;align-items:center;justify-content:center;color:var(--ink3);font-size:12.5px;
+  background:repeating-linear-gradient(45deg,transparent,transparent 9px,rgba(120,135,150,.035) 9px,rgba(120,135,150,.035) 18px)}
+.chart-legend i.lg-hatch{background-image:repeating-linear-gradient(45deg,transparent 0 2px,rgba(0,0,0,.32) 2px 3px);border:1px solid rgba(0,0,0,.1)}
+
 /* footer */
 footer{margin-top:40px;border-top:1px solid var(--line);padding:24px 0 40px}
 .fg{display:grid;grid-template-columns:2fr 1fr;gap:40px}
