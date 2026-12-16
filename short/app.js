@@ -9,7 +9,7 @@ function signed(n,d,suf){if(n==null||isNaN(n))return '—';var v=Number(n);retur
 function cls(v){return v>0?'up':(v<0?'down':'flat');}
 function fmtBig(n){if(n==null)return '—';n=Number(n);if(Math.abs(n)>=1e12)return (n/1e12).toFixed(2)+'万亿';if(Math.abs(n)>=1e8)return (n/1e8).toFixed(1)+'亿';if(Math.abs(n)>=1e4)return (n/1e4).toFixed(1)+'万';return n.toFixed(0);}
 
-var DATA={hk:null,us:null}, mkt='hk', charts={};
+var DATA={hk:null,us:null}, mkt='hk', charts={}, HALF=null;
 var COL={up:'#c8322b',down:'#1f8a5f',blue:'#2b5f8a',gold:'#a9812f',purple:'#5b4a8a',ink:'#101418',ink3:'#6b7580',line:'#e3e6ea',grid:'#f0f2f5'};
 
 /* ---------- echarts helpers ---------- */
@@ -23,10 +23,11 @@ window.addEventListener('resize',resizeAll);
 
 /* ---------- data load ---------- */
 function loadData(cb){
-  var left=2;
+  var left=3;
   function done(){if(--left===0)cb();}
   fetch('./data/hk.json').then(function(r){return r.json();}).then(function(d){DATA.hk=d;done();}).catch(function(e){console.error(e);done();});
   fetch('./data/us.json').then(function(r){return r.json();}).then(function(d){DATA.us=d;done();}).catch(function(e){console.error(e);done();});
+  fetch('./data/halfday.json?_='+Date.now()).then(function(r){return r.json();}).then(function(d){HALF=d;done();}).catch(function(e){done();});
 }
 
 /* ---------- nav / page tabs ---------- */
@@ -98,8 +99,37 @@ var DAILY_COLS=[
   {t:'较20日均',f:function(r){return signed(r.vsma,2,'pp');},cls:function(r){return cls(r.vsma);}},
   {t:'20日均%',f:function(r){return fx(r.ma,2);}}
 ];
-var SI_COLS=[
+var HALF_COLS=[
   {t:'代码',f:codeCell},{t:'名称',f:nameCell},
+  {t:'半日沽空%',f:function(r){return fx(r.r,2);}},
+  {t:'较前日',f:function(r){return signed(r.chg,2,'pp');},cls:function(r){return cls(r.chg);}},
+  {t:'较20日均',f:function(r){return signed(r.vsma,2,'pp');},cls:function(r){return cls(r.vsma);}},
+  {t:'综合变动',f:function(r){return signed(r.score,2,'pp');},cls:function(r){return cls(r.score);}}
+];
+function renderHalf(){
+  var sec=$('#halfdaySec'), sum=$('#hdSummary');
+  if(!sec||!sum)return;
+  if(mkt!=='hk'||!HALF||!HALF.up||!HALF.up.length){
+    sec.style.display='none';
+    var nxt=sec.nextElementSibling;
+    while(nxt&&(nxt.classList.contains('hdsummary')||nxt.classList.contains('sub')||nxt.classList.contains('twocol'))){nxt.style.display='none';nxt=nxt.nextElementSibling;}
+    return;
+  }
+  sec.style.display='';
+  var nxt=sec.nextElementSibling;
+  while(nxt&&(nxt.classList.contains('hdsummary')||nxt.classList.contains('sub')||nxt.classList.contains('twocol'))){nxt.style.display='';nxt=nxt.nextElementSibling;}
+  $('#date_half').innerHTML='上午收市 <b>'+esc(HALF.asof)+'</b>';
+  var mpct=HALF.market_pct!=null?fx(HALF.market_pct,0)+'%':'—';
+  var mtot=HALF.market_total!=null?fmtBig(HALF.market_total):'—';
+  sum.innerHTML=
+    '<div class="hs"><div class="k">市场半日沽空占比</div><div class="v big">'+mpct+'</div></div>'+
+    '<div class="hs"><div class="k">市场总成交</div><div class="v">'+mtot+'</div></div>'+
+    '<div class="hs"><div class="k">有效个股</div><div class="v">'+(HALF.n||0)+'</div></div>';
+  $('#t_half_up').innerHTML=tableHTML(HALF.up,HALF_COLS);
+  $('#t_half_dn').innerHTML=tableHTML(HALF.dn,HALF_COLS);
+  bindCodes();
+}
+var SI_COLS=[
   {t:'结算日',f:function(r){return esc(r.d);}},
   {t:'淡仓(万股)',f:function(r){return r.si?fx(r.si/1e4,0):'—';}},
   {t:'SI%',f:function(r){return r.sipct!=null?fx(r.sipct,2):'—';}},
@@ -141,6 +171,7 @@ function renderP1(){
   $('#t_si_dn').innerHTML=tableHTML(d.si_dn,SI_COLS);
   $('#t_mv_up').innerHTML=tableHTML(d.mv_up,MV_COLS);
   $('#t_mv_dn').innerHTML=tableHTML(d.mv_dn,MV_COLS);
+  renderHalf();
   bindCodes();
   buildCodeLists();
   // redraw if currently shown
@@ -428,6 +459,16 @@ function init(){
     btn.classList.add('busy');
     btn.innerHTML='<span class="dot"></span>已打开更新页';
     setTimeout(function(){btn.classList.remove('busy');btn.classList.add('done');btn.innerHTML='<span class="dot"></span>更新数据';},2600);
+    if(!w)location.href=url;
+  });
+  var hb=$('#updateHalfBtn');
+  if(hb)hb.addEventListener('click',function(){
+    var url='https://github.com/kaizhu2/workbuddy/actions/workflows/short-halfday.yml';
+    var w=window.open(url,'_blank');
+    var btn=this;
+    btn.classList.add('busy');
+    btn.innerHTML='<span class="dot"></span>已打开更新页';
+    setTimeout(function(){btn.classList.remove('busy');btn.classList.add('done');btn.innerHTML='<span class="dot"></span>更新半日数据';},2600);
     if(!w)location.href=url;
   });
   loadData(function(){
