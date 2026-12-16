@@ -1,0 +1,77 @@
+name: backtest-metals
+
+# 有色金属板块 · 趋势择时策略回测 (metals/data/sector_data.js 中 p1_backtest 块)
+# 回测由 scripts/signals_extra.py 基于仓库内 futures_hist.json(期货主力连续)、
+# market.json 本地数据计算, 纯本地无外部依赖, 由 scripts/build_data.py import 后写入页面数据。
+# 每周日由 weekly-backtests 编排器触发: 先增量刷新期货历史(失败则沿用仓库缓存),
+# 再重建 sector_data.js(含 MA20/60 回测绩效与净值曲线)。
+on:
+  workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-metals
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Refresh futures history (keep cache on failure)
+        working-directory: metals/scripts
+        run: |
+          cp ../data/futures_hist.json /tmp/futures_hist.backup.json
+          python3 fetch_futures.py || echo "fetch_futures 异常, 沿用缓存"
+          python3 - <<'PY'
+          import json
+          p='../data/futures_hist.json'
+          try:
+              d=json.load(open(p,encoding='utf-8'))
+              n=len(d.get('series') or {})
+          except Exception:
+              n=0
+          if n < 4:   # 抓取失败写空, 回退缓存
+              print('期货历史为空/不足(%d), 回退仓库缓存'%n)
+              import shutil; shutil.copy('/tmp/futures_hist.backup.json', p)
+          else:
+              print('期货历史 %d 个品种'%n)
+          PY
+
+      - name: Rebuild sector_data.js (含 MA20/60 回测)
+        working-directory: metals/scripts
+        run: python3 build_data.py
+
+      - name: Verify backtest block
+        run: |
+          python3 - <<'PY'
+          s=open('metals/data/sector_data.js',encoding='utf-8').read()
+          assert '趋势择时策略回测' in s and 'p1_backtest_nav' in s, 'metals backtest missing - abort'
+          print('metals MA20/60 backtest block OK')
+          PY
+
+      - name: Commit and push
+        run: |
+          set -uo pipefail
+          git config user.name "metals-bt-bot"
+          git config user.email "metals-bt-bot@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet origin main
+            git reset --quiet --soft origin/main
+            git add metals/data/sector_data.js metals/data/futures_hist.json
+            if git diff --cached --quiet; then echo "无增量"; exit 0; fi
+            git commit --quiet -m "backtest(metals): weekly MA20/60 $(TZ=Asia/Shanghai date +'%F')"
+            if git push --quiet origin HEAD:main; then echo "推送成功"; exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"; exit 1

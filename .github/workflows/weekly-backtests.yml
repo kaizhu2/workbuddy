@@ -11,9 +11,12 @@ name: weekly-backtests
 #
 # 覆盖：lockup 解禁策略回测 / AHPremium 交易可行性回测 / hkconnect 策略回测 /
 #   technical 评分多空回测 / ETF 因子·分层回测 / macro 外汇·商品·多资产回测 /
-#   crowding 12年行业回测 / option 期权异动信号回测 / semiconductor 动量回测。
-# 不含 fraud / CCASS：两者的回测 JSON 均无生成脚本——fraud/bt.json 页面未加载,
-#   CCASS/backtest10y.json 依赖 91M/137M 本地历史 CSV(CI 不可得), 无法真实重算。
+#   crowding 12年行业回测 / option 期权异动信号回测 / semiconductor 动量回测 /
+#   metals 有色金属 MA20/60 趋势择时回测。
+# 不含：fraud/bt.json(页面未加载, 无生成脚本) / CCASS/backtest10y.json(一次性研究基线,
+#   依赖仓库外历史CSV, daily_update 只读不重算) / short 与 events/rutongfenxi 的事件曲线
+#   (研究基线, 生成脚本依赖本地缓存与腾讯行情, CI 不可独立重算) / pharma(无回测数据块)
+#   / peband 与 longshort(回测为浏览器端即时计算, 每次打开即最新, 无需后端每周调度)。
 on:
   schedule:
     - cron: "15 20 * * 6"   # 北京周日 04:15(UTC 周六 20:15), 在每日主更新后错峰
@@ -63,7 +66,8 @@ jobs:
             backtest-macro.yml \
             backtest-crowding.yml \
             backtest-option.yml \
-            backtest-semiconductor.yml; do
+            backtest-semiconductor.yml \
+            backtest-metals.yml; do
             dispatch "$wf" || FAILED="$FAILED $wf"
           done
 
