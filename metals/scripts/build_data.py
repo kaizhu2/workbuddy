@@ -54,6 +54,11 @@ except Exception as _e:
     print('WARN signals_extra import failed:', _e)
     sx = None
 try:
+    import longcycle as lc
+except Exception as _e:
+    print('WARN longcycle import failed:', _e)
+    lc = None
+try:
     import p2_extra as p2
 except Exception as _e:
     print('WARN p2_extra import failed:', _e)
@@ -875,6 +880,9 @@ for mid, m in METALS.items():
     # ===== 深度观点 + 前瞻指标 + 传导路径 + 多时间维度 =====
     if enrich:
         blocks.append(enrich.outlook_block(mid, m['name'], m['en']))
+    # ===== 长周期价格复盘（金/铜）：公开数据可复现 + 主周期方法论 =====
+    if lc and mid in ('gold', 'copper'):
+        blocks.extend(lc.metal_blocks(mid))
     # 高频走势图
     if mid in SYM_MAP:
         ch = hist_chart(mid+'_price', SYM_MAP[mid], m['name']+'主力', '元/吨（沪金=元/克）', 120,
@@ -1174,6 +1182,9 @@ if p2:
     _p2 = p2.build_all()
     fr_blocks.extend(_p2)
     print('  p2_extra: +%d blocks' % len(_p2))
+# ===== 第七维度：长周期价格复盘方法论（金/铜，公开数据可复现）=====
+if lc:
+    fr_blocks.extend(lc.framework_blocks())
 fr_blocks.append({'type':'sourcebar','title':'完整数据来源与口径',
     'items':[
         {'label':'行情快照','src':'腾讯证券 qt.gtimg.cn','note':'A股/港股/美股实时快照, %s'%ASOF,'url':'https://gu.qq.com/'},
@@ -1192,6 +1203,9 @@ fr_blocks.append({'type':'sourcebar','title':'完整数据来源与口径',
         {'label':'NTM一致预期(美股)','src':'stockanalysis.com','note':'Forward PE 未来12个月预测市盈率'},
         {'label':'波动率数据','src':'本地计算(基于新浪期货日线)','note':'RV20/60/120 + Parkinson，脚本可复算'},
         {'label':'黄金公司资源','src':'公司年报/官网/行业协会','note':'资源量/储量/产量/AISC，估算值标注C类'},
+        {'label':'长周期价格','src':'世界银行 Pink Sheet','note':'金铜月均价1960–2024，公开下载，锚点已复现','url':'https://data.worldbank.org/commodity-prices'},
+        {'label':'超长历史价格','src':'NBER / MeasuringWorth / LBMA','note':'金1791起/铜1860起，公开学术数据集'},
+        {'label':'长周期方法论','src':'长周期复盘研究（国金）','note':'主周期zigzag切分/价格位置坐标，方法吸收，专有数值不引用'},
     ]})
 # ---- 个股透视页（二级标签：先选金属，再选公司，一页纸） ----
 if svd:
@@ -1238,6 +1252,7 @@ data = {
             {'name':'商务部价格网','note':'氧化铝/钨价格与供需','url':'https://price.mofcom.gov.cn/'},
             {'name':'包头稀土产品交易所','note':'稀土氧化物价格'},
             {'name':'中钨在线','note':'钨产业链价格','url':'https://news.chinatungsten.com/'},
+            {'name':'世界银行 Pink Sheet','note':'长周期金铜月均价（公开）','url':'https://data.worldbank.org/commodity-prices'},
         ],
         'updateNote':'行情快照由 scripts/fetch_data.py 抓取（腾讯/新浪/东方财富），期货历史由 scripts/fetch_futures.py 抓取；基本面数据来自公开来源整理，带 E 为预测值。生产环境建议接入实时数据源与增量更新脚本。',
         'quoteNote':'行情快照 %s；市值单位 A股=人民币亿元、港股=港元亿元、美股=美元亿美元，不跨币种加总。' % ASOF,
