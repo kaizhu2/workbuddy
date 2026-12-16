@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>财经日历 · Financial Calendar — HK RESEARCH DESK</title>
+<meta name="description" content="宏观事件、指数调整、港股通调整、解禁、新股IPO与业绩事件的统一日历：按日期与重要性排列，支持类型筛选、市场筛选、搜索与月历视图。">
+<link rel="stylesheet" href="../theme-dark.css">
+<link rel="stylesheet" href="./style.css">
+<script src="../theme.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>财经日历</span></a>
+    <nav id="nav">
+      <a href="#list" class="on">事件列表</a>
+      <a href="#calendar">月历</a>
+      <a href="#method">口径说明</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">FINANCIAL CALENDAR · EVENT DESK</div>
+    <h1>财经<em>日历</em></h1>
+    <p class="lead">六类事件统一时间轴：<b>宏观数据 · 指数调整 · 港股通 · 解禁 · 新股IPO · 业绩</b>。宏观只取中美两星及以上重要事件，指数调整区分<b>调整日（公布名单）</b>与<b>生效日（实施）</b>，业绩覆盖恒指 / 恒科 / 沪深300 / 创业板 / 科创50 / 标普500 / 纳指100 去重股票池。日期仅供跟踪参考，请以公司与交易所公告为准。</p>
+    <div class="kpis" id="kpis"></div>
+    <div id="alert"></div>
+  </div>
+
+  <div class="row" id="list">
+    <section class="sec main-col">
+      <div class="sh"><span class="en">01 / Event List</span><h2>事件列表</h2><div class="line"></div><span class="mut" id="listMeta" style="font-size:11.5px"></span></div>
+      <div class="panel pad">
+        <div class="filters">
+          <div class="frow"><span class="flabel">类型</span><div class="chips" id="typeChips"></div></div>
+          <div class="frow"><span class="flabel">市场</span><div class="chips" id="mktChips"></div></div>
+          <div class="frow"><span class="flabel">范围</span><div class="chips" id="rangeChips"></div></div>
+          <div class="frow searchrow">
+            <input type="text" id="search" class="search" placeholder="搜索股票 / 事件名称 / 代码…" autocomplete="off">
+            <span class="mut" id="resultCount"></span>
+          </div>
+        </div>
+        <div id="eventList"></div>
+      </div>
+    </section>
+
+    <aside class="sec side-col" id="calendar">
+      <div class="sh"><span class="en">02 / Month View</span><h2>月历</h2><div class="line"></div></div>
+      <div class="panel pad">
+        <div class="calhead">
+          <button class="navbtn" id="prevM" aria-label="上月">‹</button>
+          <span class="calname" id="calName"></span>
+          <button class="navbtn" id="nextM" aria-label="下月">›</button>
+        </div>
+        <div class="chips calnav" id="calNav"></div>
+        <div id="monthGrid"></div>
+        <div class="callegend">
+          <div class="lg"><i class="b-macro"></i>宏观</div>
+          <div class="lg"><i class="b-index"></i>指数 / 港股通</div>
+          <div class="lg"><i class="b-lockup"></i>解禁</div>
+          <div class="lg"><i class="b-ipo"></i>新股IPO</div>
+          <div class="lg"><i class="b-earnings"></i>业绩</div>
+        </div>
+        <div class="caltip" id="calTip"><span class="mut">点击日期查看当日事件</span></div>
+        <div id="dayEvents"></div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="sec" id="method">
+    <div class="sh"><span class="en">03 / Methodology</span><h2>口径说明</h2><div class="line"></div></div>
+    <div class="note-box">
+      <b>宏观事件</b>：取自宏观看板日历，仅保留 <b>中国 / 美国、两星及以上</b>重要性的数据（三星为★★★：非农、CPI、PCE、FOMC、中国 PMI / CPI / LPR / GDP / 社融等；两星为★★：初请、EIA、ISM、零售、核心 CPI/PCE、出口、工业增加值等）。时间为北京时间，标注"推算"者为按官方惯例推算（如 CPI、PPI 以 BLS 排期为准）。<br><br>
+      <b>指数调整</b>：参考宏观看板指数季检规则，每个指数拆成<b>调整日（公布名单）</b>与<b>生效日（正式实施）</b>两行。恒指 / 恒科 / 国企指数在 3、6、9、12 月季检；沪深300 等中证指数在 6、12 月半年检；标普500 / 纳指100 在季月第三个周五（四巫日）；富时罗素与 MSCI 按其检讨节奏。<b>港股通名单</b>随恒生综合指数季检同步调整，同样分调整日 / 生效日。均标"推算"，以指数公司 / 港交所公告为准。<br><br>
+      <b>解禁事件</b>：取自解禁日历数据，覆盖 A股（创业板指 + 科创50 成分及近两年新股）、港股通标的与近两年新上市美股。按基石 / 战配、控股 / PE、定增 / 配售、股权激励分类，附解禁市值与占总股本比例；标注"推算"者按上市规则（6 / 12 个月、美股 180 天）推算，以招股书和公告为准。<br><br>
+      <b>新股 IPO</b>：收录 A股 / 港股 / 美股中<b>已开始招股或申购、并确定上市日期</b>的新股。港股列示确定上市日；A股以已确定的申购日 / 发行价列示，具体上市日以交易所公告为准。<br><br>
+      <b>业绩事件</b>：股票池为<b>恒生指数 + 恒生科技 + 沪深300 + 创业板指 + 科创50 + 标普500 + 纳指100</b>成分股并去重。历史业绩日来自已发布公告（业绩会 / 董事会会议通告）；未来公布日优先取交易所 / 公司已确认日期，其余参考 tmt-stock-radar 的预测方法推算——<b>有去年同期 → 去年同期 + 52 周（同一星期几）</b>；否则 <b>上次业绩日 + 典型间隔</b>（季报 9–16 周、半年报 22–29 周），A股不晚于法定截止日（年报 / 一季报 4/30、中报 8/31、三季报 10/31），港股按财年截止日、美股按财报季规律。所有预测日均以交易所与公司公告为准。
+    </div>
+    <div class="src" style="margin-top:10px" id="sources"></div>
+  </section>
+
+</div>
+
+<footer><div class="wrap" id="footerText"></div></footer>
+
+<script src="./app.js"></script>
+</body>
+</html>
