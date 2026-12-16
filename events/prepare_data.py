@@ -11,9 +11,18 @@ REPO = '/root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1d91-1370492e5000/repo'
 REF = '/root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1d91-1370492e5000/ref'
 ART = '/root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1d91-1370492e5000'
 BASE = REPO + '/lockup/data/stock/'
+import sys as _sys
+if ART not in _sys.path: _sys.path.insert(0, ART)   # 使 us_popular 等辅助模块可导入(不依赖 cwd)
 CACHE = ART + '/kline_cache_qfq'   # 新复权缓存
 os.makedirs(CACHE, exist_ok=True)
 CACHE_OLD = ART + '/kline_cache'
+# 负缓存: 已确认取不到行情的 (mkt:code) -> 到期日(YYYY-MM-DD), 7天内不再重复请求。
+# 港股 GEM/人民币柜台/已退市等代码本就没有行情, 每次重试都会拖慢构建。
+NEG_CACHE = ART + '/kline_neg.json'
+NEG = {}
+if os.path.exists(NEG_CACHE):
+    try: NEG = load(NEG_CACHE)
+    except: NEG = {}
 
 ASOF = '2026-12-09'
 CUT5 = '2021-01-01'
@@ -74,6 +83,51 @@ for hk, (adr, nm) in CN_CONCEPT.items():
         NAMES[hk] = {'n': nm, 'mkt': 'hk'}
         cn_added += 1
 print(f'补充中概股港股 {cn_added} 只', flush=True)
+
+# 全量标的池(announcement/data/universe.json, asof 最新): 港股 3179 / 美股 263 / A股 1500,
+# 带最新总市值 mc(亿, 本币)。此前事件页标的池仅来自 lockup/index.json(港股 260 只),
+# 导致新上市/池外标的(如 06880 MOMENTA-W)既无 IPO 也无业绩事件、且搜索不到。
+# 这里将全量标的并入索引, 并把市值作为后续"市值分类"的主数据源。
+UNIV_MC = {}    # code -> 总市值(亿, 本币)
+_n_univ = 0
+try:
+    _uni = load(REPO + '/announcement/data/universe.json')
+    for _k, _mk in (('A', 'a'), ('HK', 'hk'), ('US', 'us')):
+        for _r in _uni[_k]['all']:
+            _c = _r['c']
+            if _c not in NAMES:
+                NAMES[_c] = {'n': _r.get('n') or _c, 'mkt': _mk}
+                _n_univ += 1
+            try:
+                _mc = float(_r.get('mc') or 0)
+                if _mc > 0: UNIV_MC[_c] = _mc
+            except: pass
+    print(f'补充全量标的池(universe) {_n_univ} 只, 市值 {len(UNIV_MC)} 只', flush=True)
+except Exception as _e:
+    print('universe 载入失败:', _e, flush=True)
+
+# 市值补充来源(technical panel 港股 / nasdaq screener 美股), 仅补齐 universe 缺失项
+try:
+    _mc2 = load(ART + '/mc_map.json')
+    _n2 = 0
+    for _c, _v in _mc2.items():
+        if _c in NAMES and _c not in UNIV_MC:
+            UNIV_MC[_c] = _v; _n2 += 1
+    print(f'市值补充 {_n2} 只, 合计 {len(UNIV_MC)} 只', flush=True)
+except Exception as _e:
+    print('mc_map 载入失败:', _e, flush=True)
+
+# 股本(万股): 个别无市值来源的标的用 股本×最新收盘 估算总市值
+SHARES = {}
+for _f in ['a.json', 'hk.json', 'us.json']:
+    try: _dd = load(BASE + _f)
+    except: continue
+    if isinstance(_dd.get('d'), dict): _dd = _dd['d']
+    for _c, _v in _dd.items():
+        if isinstance(_v, dict) and _v.get('ts'):
+            try: SHARES[_c] = float(_v['ts'])
+            except: pass
+
 print(f'股票索引: {len(NAMES)} 只', flush=True)
 
 # ================= 2. 行情抓取(前复权) =================
@@ -211,6 +265,7 @@ def fetch_kline(code, mkt):
             r = load(cf)
             return r if r else []   # [] 表示已确认无数据, 不再重试
         except: pass
+    if NEG.get(key, '') >= time.strftime('%Y-%m-%d'): return []   # 负缓存命中
     rows = []
     if mkt == 'us':
         if WAF_BLOCKED:
@@ -231,7 +286,10 @@ def fetch_kline(code, mkt):
         alt = ('sz' if code[0] in '69' else 'sh') + code
         rows = fetch_tx(alt)
     if rows:
-        save_json(rows, cf)   # 仅缓存有效结果; 空结果不落盘, 下次运行可重试
+        save_json(rows, cf)   # 仅缓存有效结果
+    elif not WAF_BLOCKED:
+        import datetime as _dt2
+        NEG[key] = (_dt2.date.today() + _dt2.timedelta(days=7)).isoformat()   # 负缓存7天
     return rows
 
 # 预热: 为有事件的美股标的解析后缀(并发)
@@ -298,6 +356,9 @@ def add_ev(code, d, t, st, desc='', extra=None, no_cut=False):
     _desc = str(desc or '')
     # —— 特别股息大类统一改名: 「特殊股息」→「特别股息」(兼容历史数据文件与更新脚本) ——
     if t == '宣布特殊股息': t = '宣布特别股息'
+    # —— IPO 细分统一: 旧数据/美股events_extra 的「新股上市」并入「IPO上市」 ——
+    # 港股 IPO 再按 AH上市 / 美股双重上市 拆分, 三地普通IPO同用「IPO上市」口径。
+    if t == 'IPO' and st == '新股上市': st = 'IPO上市'
     elif t == '派发特殊股息': t = '派发特别股息'
     # —— 纯送转型「特别股息」事件改判: 港股 F10 会把「每10股转4股」「每1股派送2股」
     # 等纯股本拆分(无现金)标注为特别股息, 与其他送转股口径统一改判并入合股拆股;
@@ -369,6 +430,40 @@ _hkip_path = ART + '/hk_ipo.json'
 if os.path.exists(_hkip_path):
     try: hk_ipo_px = load(_hkip_path)
     except: hk_ipo_px = {}
+# —— 港股 IPO 细分: IPO上市 / AH上市(A股同名公司, 且A股上市在先) / 美股双重上市(中概股ADR) ——
+# 需求: 港股IPO里混着大量"A股公司来港二次上市"与"中概股回港双重上市", 打新收益特征差异大,
+# 需拆开看。AH识别用名称归一化匹配A股(去 -W/-SW/-S/-B 等同股不同权/第二上市后缀),
+# 并用 A股上市日 校验(必须A股先上市, 否则如建行2005年H股IPO时并非A+H);
+# 美股双重上市用 CN_CONCEPT(17只中概股港股↔ADR) 直接命中。
+_A_IPO_DATE = {}
+try:
+    for _c, _v in load(ART + '/a_ipo.json').items():
+        if isinstance(_v, dict) and _v.get('d'): _A_IPO_DATE[_c] = _v['d']
+except Exception as _e:
+    print('a_ipo.json 载入失败:', _e, flush=True)
+
+def _ipo_norm(s):
+    s = str(s or '').strip()
+    for _a, _b in (('（', '('), ('）', ')'), ('－', '-'), ('—', '-'), ('–', '-'), ('　', '')):
+        s = s.replace(_a, _b)
+    s = re.sub(r'\(.*?\)', '', s)
+    s = re.sub(r'-(W|SW|S|B|R|Z|SB|WR|WS)$', '', s, flags=re.I)
+    return s.replace(' ', '').replace('　', '').upper()
+
+_A_BY_NAME = {}
+for _c, _v in NAMES.items():
+    if _v['mkt'] == 'a':
+        _n = _ipo_norm(_v['n'])
+        if _n: _A_BY_NAME.setdefault(_n, _c)
+
+def hk_ipo_sub(code, dt):
+    """港股IPO事件细分: 美股双重上市 > AH上市 > IPO上市"""
+    if code in CN_CONCEPT: return '美股双重上市'
+    _nm = (NAMES.get(code) or {}).get('n') or ''
+    _ac = _A_BY_NAME.get(_ipo_norm(_nm))
+    if _ac and _A_IPO_DATE.get(_ac, '9999') <= dt: return 'AH上市'
+    return 'IPO上市'
+
 n_hkpx = 0
 for code, v in eq.get('d', {}).items():
     for e in v.get('e', []):
@@ -376,7 +471,8 @@ for code, v in eq.get('d', {}).items():
         dt, cat, label = e[0], e[1], e[2]
         if cat == '新股上市':
             _px = None
-            if (NAMES.get(code) or {}).get('mkt') == 'hk':
+            _mkt = (NAMES.get(code) or {}).get('mkt')
+            if _mkt == 'hk':
                 _rec = hk_ipo_px.get(code) or {}
                 _px = _rec.get('px')
                 # 发行价口径校验: 东财上市日与事件日差>30天时可能是换码/再次上市, 不采用
@@ -386,12 +482,13 @@ for code, v in eq.get('d', {}).items():
                         _gap = abs((_ddt.date.fromisoformat(dt) - _ddt.date.fromisoformat(_rec['d'])).days)
                         if _gap > 30: _px = None
                     except: pass
+            _sub = hk_ipo_sub(code, dt) if _mkt == 'hk' else 'IPO上市'
             if _px:
-                add_ev(code, dt, 'IPO', '新股上市',
+                add_ev(code, dt, 'IPO', _sub,
                        str(label) + f' · 发行价 {_px} 港元', {'px': _px}, no_cut=True)
                 n_hkpx += 1
             else:
-                add_ev(code, dt, 'IPO', '新股上市', str(label) if isinstance(label, str) else '新股上市', no_cut=True)
+                add_ev(code, dt, 'IPO', _sub, str(label) if isinstance(label, str) else '新股上市', no_cut=True)
         elif cat in ('split', 'consolidate'):
             ratio = e[4] if len(e) > 4 else None
             sub = '拆股' if cat == 'split' else '合股'
@@ -404,6 +501,21 @@ for code, v in eq.get('d', {}).items():
         elif cat == '以股代息':
             add_ev(code, dt, '派息', '以股代息', str(label) if isinstance(label, str) else cat)
 print(f'港股IPO事件(含发行价): {n_hkpx} 条带发行价', flush=True)
+
+# 3.2b 全量港股 IPO 补齐: 标的池扩到 announcement universe 后, 池外新上市标的
+# (如 06880 MOMENTA-W, 2026-07-08 上市) 在 equity_actions.json 里没有"新股上市"记录,
+# 用东财 F10 上市日/发行价补齐(仅补近5年, 避免把上世纪老股IPO灌进事件流)。
+n_hk_ipo_add = 0
+for code, rec in hk_ipo_px.items():
+    if (NAMES.get(code) or {}).get('mkt') != 'hk': continue
+    d0 = (rec or {}).get('d')
+    if not d0 or d0 < CUT5: continue
+    if any(x['t'] == 'IPO' for x in EV.get(code, {}).get('ev', [])): continue
+    px = (rec or {}).get('px')
+    desc = '港股新股上市' + (f' · 发行价 {px} 港元' if px else '')
+    add_ev(code, d0, 'IPO', hk_ipo_sub(code, d0), desc, {'px': px} if px else None, no_cut=True)
+    n_hk_ipo_add += 1
+print(f'全量港股IPO补齐: {n_hk_ipo_add} 条', flush=True)
 
 extra_d = load(BASE + 'extra.json')
 for code, v in extra_d.get('d', {}).items():
@@ -569,11 +681,47 @@ def add_earn_rows(code, rows):
         extra = {'tm': tm} if tm and tm in ('盘前', '盘后', '盘中') else None
         add_ev(code, dt, '业绩', sub, desc, extra)
 
+# 港交所披露易里「中期報告 / 年度報告 / 季度報告」是业绩公告之后另行刊发的完整报告文档
+# (通常晚 1 个月左右), 不是新的业绩事件。若同一标的已有业绩公告(業績公告/業績公佈),
+# 则剔除这些报告文档行, 避免同一报告期出现两次"业绩"、污染曲线与事件数;
+# 少数只挂报告文档的标的(299 只)保留, 并按标题修正报告期类型。
+def _hk_earn_clean(rows):
+    def _is_doc(t):
+        return bool(re.search(r'(中期報告|年度報告|季度報告|半年度報告)', t)) and ('業績' not in t)
+    keep = [r for r in rows if not _is_doc(str(r.get('title') or ''))]
+    if keep: return keep
+    out = []
+    for r in rows:
+        t = str(r.get('title') or '')
+        y = None
+        m = re.search(r'(20\d{2})', t)
+        if m: y = int(m.group(1))
+        else:
+            m = re.search(r'[二贰]零[二贰]([零一二三四五六七八九])', t)
+            if m: y = 2020 + '零一二三四五六七八九'.index(m.group(1))
+        r2 = dict(r)
+        if y:
+            if '中期報告' in t or '半年度' in t:
+                r2['sub'] = '中报业绩'; r2['rd'] = f'{y}-06-30'
+            elif '年度報告' in t:
+                r2['sub'] = '年报业绩'; r2['rd'] = f'{y - 1}-12-31'
+            elif '第三季度' in t or '三季度' in t:
+                r2['sub'] = '三季报业绩'; r2['rd'] = f'{y}-09-30'
+            elif '第一季度' in t or '一季度' in t:
+                r2['sub'] = '一季报业绩'; r2['rd'] = f'{y}-03-31'
+        out.append(r2)
+    return out
+
 hn_path = ART + '/earnings_hk_us.json'
 if os.path.exists(hn_path):
-    hn = load(hn_path)
+    hn = None
+    for _a in range(4):
+        try: hn = load(hn_path); break
+        except Exception: time.sleep(1)
+    if hn is None:
+        print('警告: earnings_hk_us.json 读取失败(可能正在写入), 跳过', flush=True); hn = {}
     for code, rows in (hn.get('hk') or {}).items():
-        add_earn_rows(code, rows)
+        add_earn_rows(code, _hk_earn_clean(rows))
     for code, rows in (hn.get('us') or {}).items():
         add_earn_rows(code, rows)
     print(f'港股/美股业绩事件: HK {len(hn.get("hk") or {})} 只, US {len(hn.get("us") or {})} 只', flush=True)
@@ -693,7 +841,7 @@ if os.path.exists(ipo_path):
         if (NAMES.get(code) or {}).get('mkt') != 'a': continue   # 仅限本站 A股 标的池
         px = v.get('px')
         desc = 'A股新股上市' + (f' · 发行价 {px} 元' if px else '')
-        add_ev(code, d0, 'IPO', '新股上市', desc, {'px': px} if px else None, no_cut=True)
+        add_ev(code, d0, 'IPO', 'IPO上市', desc, {'px': px} if px else None, no_cut=True)
         n_aipo += 1
     print(f'A股IPO事件: {n_aipo} 条', flush=True)
 
@@ -962,8 +1110,79 @@ def prefetch_klines(samples):
         list(ex.map(lambda x: fetch_kline(x[0], x[1]), todo))
     print(f'    预热行情 {len(todo)} 只', flush=True)
 
+def compute_one(item, fix_split=True, drop_extreme=False, div_fix=False,
+                ipo_first=False, max_step=None, ipo_px_base=False):
+    """单个样本的曲线计算与全部过滤。返回 (cur_curve, base, mc) 或 None(剔除)。"""
+    code, mkt, dt = item[0], item[1], item[2]
+    _st = item[4] if len(item) > 4 else ''
+    _px = item[5] if len(item) > 5 else None
+    rows = fetch_kline(code, mkt)
+    if not rows: return None
+    dates = [r[0] for r in rows]
+    closes = [r[1] for r in rows]
+    if fix_split and SPLIT_DATES.get((code, mkt)):
+        repair_split_gaps(dates, closes, SPLIT_DATES[(code, mkt)])
+    if dt in dates:
+        ei = dates.index(dt)
+    else:
+        tgt = time.mktime(time.strptime(dt, '%Y-%m-%d'))
+        best, bd = 0, 1e18
+        for i, dd in enumerate(dates):
+            diff = abs(time.mktime(time.strptime(dd, '%Y-%m-%d')) - tgt)
+            if diff < bd: bd, best = diff, i
+        ei = best
+        if bd > 20 * 86400: return None
+    # —— IPO 真实性校验 ——
+    # 真实 IPO 就是标的上市首日, 行情首日应≈事件日(±3交易日)。若事件日之前已有
+    # 长期交易(ei 很大), 说明该"IPO"实为增发/二次上市/换码/SPAC合并/被借壳,
+    # 这类事件违反"IPO事件日之前不存在"的语义, 直接剔除。
+    if ipo_first and ei > 3: return None
+    if div_fix:
+        repair_div_gaps(code, mkt, dates, closes, dt,
+                        is_ex=('除息' in _st or '除权' in _st))
+    # —— IPO 基准价: 发行价(打新成本)优先, 否则首日收盘 ——
+    base = None
+    if ipo_px_base and _px and _px > 0:
+        base = float(_px)
+    if base is None:
+        base = closes[ei]
+    if base <= 0: return None
+    cur_curve = []
+    for i in range(ei - PRE, ei + POST + 1):
+        if 0 <= i < len(rows): cur_curve.append(round((closes[i] / base - 1) * 100, 2))
+        else: cur_curve.append(None)
+    valid = sum(1 for x in cur_curve[PRE:] if x is not None)
+    if valid < 20: return None
+    # 异常样本过滤: 仙股反复合股/数据错误造成的极端跳变(>10倍)会严重扭曲等权平均
+    _all = [x for x in cur_curve if x is not None]
+    if _all and max(abs(min(_all)), abs(max(_all))) > 1000:
+        return None
+    if drop_extreme:
+        hv = [x for x in cur_curve[:PRE + 1] if x is not None]
+        tv = [x for x in cur_curve[PRE:] if x is not None]
+        if hv and tv:
+            if max(abs(min(hv)), abs(max(hv))) > 200 or max(abs(min(tv)), abs(max(tv))) > 300:
+                return None
+    # —— 通用抗操纵过滤 ——
+    if max_step is not None:
+        if max_abs_step(cur_curve, 0, len(cur_curve) - 1) > max_step:
+            return None
+    if ipo_first:
+        # IPO 事件日之前本公司尚未上市交易: 强制把事件日(idx=PRE)之前全部置 None。
+        for k in range(PRE):
+            cur_curve[k] = None
+    # 样本市值(亿, 本币): 主用 universe 最新总市值; 缺失时用 股本(万股)×最新收盘 估算
+    _mc = UNIV_MC.get(code)
+    if not _mc:
+        _ts = SHARES.get(code)
+        if _ts:
+            try: _mc = round(_ts * closes[-1] / 10000.0, 2)
+            except: _mc = None
+    return cur_curve, base, _mc
+
+
 def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=False,
-                  ipo_first=False, max_step=None, ipo_px_base=False):
+                  ipo_first=False, max_step=None, ipo_px_base=False, limit=None):
     """events_sample: [(code, mkt, dt, desc, st, px), ...]
     fix_split: 还原前复权数据残留的机械跳变(拆股/合股/送转股), 使序列连续。
     div_fix: 还原现金分红除息缺口(港美股行情源不复权现金分红)。
@@ -979,93 +1198,42 @@ def compute_curve(events_sample, fix_split=True, drop_extreme=False, div_fix=Fal
         曲线反映"打新并持有"的真实收益。无发行价的样本(港股)退回首日收盘基准。
     """
     curves = []
-    sample_rows = []   # 与实际参与平均的样本一一对应: [code, mkt, dt, st, desc, base, s0,s5,s10,s20,s30,s45,s60]
+    sample_rows = []   # 与实际参与平均的样本一一对应: [code, mkt, dt, st, desc, base, s0..s60, mc]
+    sample_curves = [] # 与 sample_rows 一一对应: [市值(亿,本币), 完整曲线(91点)]
     # 关键时点在曲线中的索引(PRE=30为事件日), 供前端表格与迷你走势图使用
     _SAMP = (30, 35, 40, 50, 60, 75, 90)   # 事件日,+5,+10,+20,+30,+45,+60
-    for item in events_sample:
-        code, mkt, dt = item[0], item[1], item[2]
-        _st = item[4] if len(item) > 4 else ''
-        _px = item[5] if len(item) > 5 else None
-        _desc = item[3] if len(item) > 3 else ''
-        rows = fetch_kline(code, mkt)
-        if not rows: continue
-        dates = [r[0] for r in rows]
-        closes = [r[1] for r in rows]
-        if fix_split and SPLIT_DATES.get((code, mkt)):
-            repair_split_gaps(dates, closes, SPLIT_DATES[(code, mkt)])
-        if dt in dates:
-            ei = dates.index(dt)
-        else:
-            tgt = time.mktime(time.strptime(dt, '%Y-%m-%d'))
-            best, bd = 0, 1e18
-            for i, dd in enumerate(dates):
-                diff = abs(time.mktime(time.strptime(dd, '%Y-%m-%d')) - tgt)
-                if diff < bd: bd, best = diff, i
-            ei = best
-            if bd > 20 * 86400: continue
-        # —— IPO 真实性校验 ——
-        # 真实 IPO 就是标的上市首日, 行情首日应≈事件日(±3交易日)。若事件日之前已有
-        # 长期交易(ei 很大), 说明该"IPO"实为增发/二次上市/换码/SPAC合并/被借壳,
-        # 这类事件违反"IPO事件日之前不存在"的语义, 直接剔除。
-        if ipo_first and ei > 3: continue
-        if div_fix:
-            repair_div_gaps(code, mkt, dates, closes, dt,
-                            is_ex=('除息' in _st or '除权' in _st))
-        # —— IPO 基准价: 发行价(打新成本)优先, 否则首日收盘 ——
-        # 首日收盘常为情绪爆炒高点(A股首日溢价中位数约80%), 以它为基准会让后续
-        # "必然回落", 不能反映打新真实收益。发行价是打新者的实际成本, 更公允。
-        base = None
-        if ipo_px_base and _px and _px > 0:
-            # 发行价为原始价, qfq首日价已验证>=发行价(无复权污染), 口径可比
-            base = float(_px)
-        if base is None:
-            base = closes[ei]
-        if base <= 0: continue
-        cur_curve = []
-        for i in range(ei - PRE, ei + POST + 1):
-            if 0 <= i < len(rows): cur_curve.append(round((closes[i] / base - 1) * 100, 2))
-            else: cur_curve.append(None)
-        valid = sum(1 for x in cur_curve[PRE:] if x is not None)
-        if valid < 20: continue
-        # 合股拆股: 剔除机械跳变修复后仍异常的样本(仙股合股前真实崩盘/数据质量差),
-        # 避免极端值(+7000%)扭曲平均曲线
-        # 异常样本过滤: 仙股反复合股/数据错误造成的极端跳变(>10倍)会严重扭曲等权平均
-        _all = [x for x in cur_curve if x is not None]
-        if _all and max(abs(min(_all)), abs(max(_all))) > 1000:
-            continue
-        if drop_extreme:
-            hv = [x for x in cur_curve[:PRE + 1] if x is not None]
-            tv = [x for x in cur_curve[PRE:] if x is not None]
-            if hv and tv:
-                if max(abs(min(hv)), abs(max(hv))) > 200 or max(abs(min(tv)), abs(max(tv))) > 300:
-                    continue
-        # —— 通用抗操纵过滤 ——
-        # 逐样本检查曲线相邻单日跳变: 被操纵/流动性极差的仙股(如 TWG 富原集团解禁日
-        # 附近 +233%/-96%)会产生数十个百分点的单点跳变, 1个这样的样本即可让30只等权
-        # 平均曲线出现 -12% 的假跳变。超过阈值的样本整体剔除(合股拆股类已有专门处理,
-        # 这里对非合股拆股类生效, 阈值给得宽松以保留正常波动)。
-        if max_step is not None:
-            if max_abs_step(cur_curve, 0, len(cur_curve) - 1) > max_step:
-                continue
-        if ipo_first:
-            # IPO 事件日之前本公司尚未上市交易: 强制把事件日(idx=PRE)之前全部置 None。
-            # (真实IPO ei<=3, 通常前段本就无数据; 此处兜底防止个别源含上市前数据。)
-            for k in range(PRE):
-                cur_curve[k] = None
-        curves.append(cur_curve)
-        # 记录该样本明细(仅当通过上面全部过滤, 保证与曲线严格一一对应)
-        sample_rows.append([code, mkt, dt, _st, _desc,
-                            round(base, 4),
-                            *[cur_curve[k] if 0 <= k < len(cur_curve) else None for k in _SAMP]])
-    if not curves: return None, 0, []
+    for _ci in range(0, len(events_sample), 40):
+        _chunk = events_sample[_ci:_ci + 40]
+        prefetch_klines(_chunk)      # 分块并行预热, 凑够有效样本即止, 避免无谓拉取
+        for item in _chunk:
+            r = compute_one(item, fix_split=fix_split, drop_extreme=drop_extreme, div_fix=div_fix,
+                            ipo_first=ipo_first, max_step=max_step, ipo_px_base=ipo_px_base)
+            if r is None: continue
+            cur_curve, base, _mc = r
+            code, mkt, dt = item[0], item[1], item[2]
+            _st = item[4] if len(item) > 4 else ''
+            _desc = item[3] if len(item) > 3 else ''
+            curves.append(cur_curve)
+            # 记录该样本明细(仅当通过上面全部过滤, 保证与曲线严格一一对应)
+            # r[0..5]=code/mkt/dt/st/desc/base, r[6..12]=7个关键点, r[13]=市值(亿,本币)
+            sample_rows.append([code, mkt, dt, _st, _desc,
+                                round(base, 4),
+                                *[cur_curve[k] if 0 <= k < len(cur_curve) else None for k in _SAMP],
+                                _mc])
+            # 逐样本完整曲线(供前端按自定义市值门槛重算分档曲线): [市值, 91点]
+            sample_curves.append([_mc, cur_curve])
+            # 「最近 N 个有效样本」: 达到上限即停止(样本按事件日倒序传入)
+            if limit and len(curves) >= limit: break
+        if limit and len(curves) >= limit: break
+    if not curves: return None, 0, [], []
     n = len(curves); avg = []
     for i in range(PRE + POST + 1):
         vals = [c[i] for c in curves if c[i] is not None]
         avg.append(round(sum(vals) / len(vals), 2) if vals else None)
-    return avg, n, sample_rows
+    return avg, n, sample_rows, sample_curves
 
 TYPE_SUBS = {
-    'IPO': ['新股上市'],
+    'IPO': ['IPO上市','AH上市','美股双重上市'],
     '入通': ['IPO新股入通','老股-市值上涨纳入','AH上市入通','美股双重上市入通','纳入港股通','剔除港股通','市值下跌剔除'],
     '老股东解禁': ['首发前股东/控股股东解禁','定增机构配售解禁','股权激励限售解禁','追加承诺股东解禁','多类限售股东解禁','其他限售股东解禁'],
     'IPO基石解禁': ['基石投资者配售解禁','IPO180天锁定期届满'],
@@ -1078,12 +1246,17 @@ TYPE_SUBS = {
     '派息': ['现金分红除息','现金分红除权','以股代息','分红预案公告'],
     '业绩': ['年报业绩','中报业绩','一季报业绩','三季报业绩','业绩公告'],
 }
-MAX_SAMPLE = 60     # 单细分样本上限(原30): 行情缓存已覆盖全市场, 扩样降低单一异常样本权重
-RECENT_POOL = 90
+MAX_SAMPLE = 30     # 单细分样本上限: 取「最近发生的30个」事件(按事件日倒序, 取满30个有效样本)
+ALL_SAMPLE = 60     # 「全部」合并曲线样本上限: 取最近60个
+CANDIDATE_CAP = 200 # 单细分候选事件上限(倒序), 用于跳过无行情/窗口不完整的样本
 MKTS = ('a', 'hk', 'us')
 def collect_samples(big, sub, mkt=None):
     """收集样本 (code, mkt, dt, desc, st, px)。mkt 指定则只取该市场。
-    px: 发行价(仅IPO类有值), 用于 IPO 曲线以发行价为基准。"""
+    px: 发行价(仅IPO类有值), 用于 IPO 曲线以发行价为基准。
+    口径: 取「最近发生的 MAX_SAMPLE 个」事件(按事件日倒序), 不足则有多少用多少。
+    此前为在全区间均匀抽样(step), 样本跨越多年, 与"当前市场环境下的平均反应"脱节,
+    且旧事件行情源覆盖不全(新浪A股仅1500根K线≈6年)。改为最近30个后曲线更贴近当下,
+    同时样本量减半、页面更轻。"""
     pool = []
     seen = set()
     for code, v in EV.items():
@@ -1105,22 +1278,18 @@ def collect_samples(big, sub, mkt=None):
         _seen2.add(_k)
         _dedup.append((c, m, d, ds or '', st or '', px))
     pool = _dedup
-    # 排除观察窗口不完整的事件(发生不足100天, 后60交易日缺失)
+    # 排除观察窗口不完整的事件(发生不足100天, 后60交易日缺失);
+    # 若因此不足3个样本(极稀疏细分, 如"市值下跌剔除"仅3个事件), 保留原样本(compute_curve
+    # 会按有效点数>=20截断, 曲线后段样本数较少但仍有意义), 避免整个细分消失。
     import datetime as _dt
     _cut = (_dt.date(2026, 12, 9) - _dt.timedelta(days=100)).isoformat()
     _ok = [p for p in pool if p[2] <= _cut]
-    if len(_ok) >= MAX_SAMPLE:
+    if len(_ok) >= 3:
         pool = _ok
-    # 近5年口径: IPO 事件不限年份, 但抽样仅取 CUT5 之后(行情源覆盖得到)
-    _recent5 = [p for p in pool if p[2] >= CUT5]
-    if len(_recent5) >= MAX_SAMPLE:
-        pool = _recent5
-    # 按日期排序后在全区间均匀抽样, 避免只抽到最近几个月(样本代表性)
-    # 注: 不再按行情缓存过滤——样本先定后由 prefetch_klines 拉取行情, 拉取失败的在 compute_curve 中自然剔除
-    pool.sort(key=lambda p: p[2])
-    if len(pool) > MAX_SAMPLE:
-        step = len(pool) / MAX_SAMPLE
-        pool = [pool[int(i * step)] for i in range(MAX_SAMPLE)]
+    # 按事件日倒序返回候选(由 compute_curve 逐个校验行情/窗口, 取前 MAX_SAMPLE 个「有效」样本;
+    # 候选上限 CANDIDATE_CAP 防止极端情况下无限扫描)
+    pool.sort(key=lambda p: p[2], reverse=True)
+    pool = pool[:CANDIDATE_CAP]
     return pool
 
 def build_curves(big, subs, mkt=None):
@@ -1136,19 +1305,14 @@ def build_curves(big, subs, mkt=None):
     # 合股拆股类经 repair_split_gaps 修复后机械跳变应已消失; 若仍残留 >60pp 跳变,
     # 说明比例不可核实的脏数据(如 港股 00136 F10标8.75合1但实际跳12.5倍), 同样剔除。
     max_step = 60.0
-    # 先并行预热该大类全部样本的行情, 再逐条计算
-    _all = []
-    for sub in subs:
-        _all.extend(collect_samples(big, sub, mkt))
-    prefetch_klines(_all)
     for sub in subs:
         samples = collect_samples(big, sub, mkt)
         if not samples: continue
-        curve, n, srows = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex,
+        curve, n, srows, sc = compute_curve(samples, fix_split=fix, drop_extreme=drop_ex,
                                         div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
-                                        ipo_px_base=ipo_px_base)
+                                        ipo_px_base=ipo_px_base, limit=MAX_SAMPLE)
         if curve and n >= 3:
-            res['subs'][sub] = {'n': n, 'curve': curve, 'samples': srows}
+            res['subs'][sub] = {'n': n, 'curve': curve, 'samples': srows, 'sc': sc}
             all_samples.extend(samples)
     if all_samples:
         _seen = set(); _uniq = []
@@ -1157,13 +1321,13 @@ def build_curves(big, subs, mkt=None):
             if k in _seen: continue
             _seen.add(k); _uniq.append(s)
         all_samples = _uniq
-        if len(all_samples) > MAX_SAMPLE * 2:
-            step = len(all_samples) / (MAX_SAMPLE * 2)
-            all_samples = [all_samples[int(i * step)] for i in range(MAX_SAMPLE * 2)]
-        curve, n, srows = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex,
+        # 全部曲线: 同样取最近 ALL_SAMPLE 个有效样本(按事件日倒序)
+        all_samples.sort(key=lambda p: p[2], reverse=True)
+        all_samples = all_samples[:CANDIDATE_CAP]
+        curve, n, srows, sc = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex,
                                         div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
-                                        ipo_px_base=ipo_px_base)
-        if curve and n >= 3: res['all'] = {'n': n, 'curve': curve, 'samples': srows}
+                                        ipo_px_base=ipo_px_base, limit=ALL_SAMPLE)
+        if curve and n >= 3: res['all'] = {'n': n, 'curve': curve, 'samples': srows, 'sc': sc}
     return res
 
 # 各类事件在每个市场的时间总数(用于标签显示), 以及全市场
@@ -1238,6 +1402,8 @@ for code, v in EV.items():
     for e in v['ev']:
         if e['t'] == '合股拆股':
             _add_split_adj(code, e['d'], e['st'], (e.get('x') or {}).get('ratio'), e.get('desc'))
+try: save_json(NEG, NEG_CACHE)   # 保存行情负缓存
+except Exception: pass
 print(f'股本变动真实比例表: {len(SPLIT_ADJUST)} 只, {sum(len(v) for v in SPLIT_ADJUST.values())} 条', flush=True)
 
 # ================= 7. 生成 data.js =================
@@ -1257,7 +1423,7 @@ OUT = {
     'typeOrder': ['IPO','入通','老股东解禁','IPO基石解禁','配售股票','发行CB','发行公开债','合股拆股','宣布特别股息','派发特别股息','派息','业绩','指定日期'],
 }
 OUT['analysis'] = {
- 'IPO': '新股上市首日波动剧烈：A股受涨跌幅限制与打新情绪驱动，常见连续涨停或高开回落（注册制前5日无涨跌停）；港股/美股首日定价更依赖基本面与市场情绪。本图以发行价（打新成本）为基准（A股/美股/港股发行价来自东财 F10 发行资料，覆盖率约90%+；个别无发行价样本退以上市首日收盘为基准），事件日（上市首日）显示首日涨幅，反映"打新并持有"的真实收益。发行价基准下A股首日平均涨幅明显，随后30—60日多回归基本面，港股/美股破发与炒作并存，需关注募资用途与限售安排。',
+ 'IPO': '新股上市首日波动剧烈：A股受涨跌幅限制与打新情绪驱动，常见连续涨停或高开回落（注册制前5日无涨跌停）；港股/美股首日定价更依赖基本面与市场情绪。本图以发行价（打新成本）为基准（A股/美股/港股发行价来自东财 F10 发行资料，覆盖率约90%+；个别无发行价样本退以上市首日收盘为基准），事件日（上市首日）显示首日涨幅，反映"打新并持有"的真实收益。发行价基准下A股首日平均涨幅明显，随后30—60日多回归基本面，港股/美股破发与炒作并存，需关注募资用途与限售安排。港股IPO已按上市性质拆为三类：「IPO上市」（本地/一般新股）、「AH上市」（A股已上市公司来港上市，按名称匹配A股且A股上市在先识别）、「美股双重上市」（中概股回港双重上市，如阿里/京东/网易/百度等）。三类定价与流动性结构不同：AH 上市的 H 股相对 A 股常有折价、打新收益受 A/H 价差与南向资金影响；美股双重上市的港股定价紧贴 ADR，首日波动通常更小。',
  '入通': '纳入港股通（深港通/沪港通）后南向资金可直接买入，带来增量流动性与估值重塑。IPO新股入通前30日平均大涨（炒预期），入通后60日多回落（利好兑现）；老股市值上涨纳入相对平稳；A+H与美股双重上市受跨市场联动影响。剔除时点常见被动资金撤离压力。已剔除因公司改名、合股换码等造成的技术性反复进出。',
  '老股东解禁': '限售股解禁增加供给形成潜在抛压，实际影响取决于股东结构、解禁比例、股价与成本价差及减持意愿。首发前股东、定增机构、股权激励对象动机不同：财务投资者解禁后减持概率更高，控股股东通常更稳定。解禁≠减持，需结合大宗交易与减持公告跟踪。',
  'IPO基石解禁': 'IPO 基石/锁定期股东解禁：港股基石投资者通常有6个月禁售期，美股 IPO 后常有180天锁定期（lock-up），期满后配售股份、早期股东与员工可自由卖出。解禁前后常见获利了结与供给冲击，股价远高于发行价时抛压更明显；但港股基石多为机构长线资金，解禁后未必立即抛售，实际需求取决于股东结构与市场情绪，解禁≠立即减持。美股事件日按上市日+180天推算。',

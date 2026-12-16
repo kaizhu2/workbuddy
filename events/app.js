@@ -1111,15 +1111,85 @@
       b.onclick = () => { researchSub = b.dataset.sub; researchSamplesOpen = false; renderResearch(); };
     });
 
-    const curve = researchSub === '全部' ? (grp && grp.all) : (grp && grp.subs && grp.subs[researchSub]);
+    // 市值分类(小型/中型/大型) + 门槛设置
+    const _cfgRows = ['a', 'hk', 'us'].map(m => {
+      const c = mcapCfg[m];
+      return `<div class="mcap-row"><span class="mcap-mk">${MKT_LABEL[m]}</span>` +
+        `<label>小型 &lt; <input type="number" min="1" step="1" data-mcap="${m}" data-i="0" value="${c[0]}"> 亿</label>` +
+        `<label>大型 &gt; <input type="number" min="1" step="1" data-mcap="${m}" data-i="1" value="${c[1]}"> 亿</label>` +
+        `<span class="mcap-note">中型介于两者之间 · 单位${MCAP_CUR[m]}</span></div>`;
+    }).join('');
+    $('mcapTabs').innerHTML = ['all', 'small', 'mid', 'large'].map(k =>
+      `<button class="ctab ${k === researchMcap ? 'on' : ''}" data-mcapk="${k}">${MCAP_LABEL[k]}</button>`).join('') +
+      `<button class="mcap-cfg-btn" id="mcapCfgBtn">${mcapCfgOpen ? '收起门槛 ▴' : '调整门槛 ▾'}</button>`;
+    $('mcapTabs').querySelectorAll('.ctab').forEach(b => {
+      b.onclick = () => { researchMcap = b.dataset.mcapk; researchSamplesOpen = false; renderResearch(); };
+    });
+    $('mcapCfgBtn').onclick = () => { mcapCfgOpen = !mcapCfgOpen; renderResearch(); };
+    $('mcapCfg').innerHTML = mcapCfgOpen
+      ? `<div class="mcap-cfg">${_cfgRows}<div class="mcap-cfg-foot">门槛修改后立即生效，并自动记忆在本机浏览器。默认：A股 100/1000亿、港股 60/500亿、美股 100/1000亿；小型 &lt; 小门槛 ≤ 中型 ≤ 中门槛 &lt; 大型。</div></div>`
+      : '';
+    if (mcapCfgOpen) {
+      $('mcapCfg').querySelectorAll('input').forEach(inp => {
+        inp.onchange = () => {
+          const m = inp.dataset.mcap, i = +inp.dataset.i;
+          let v = parseFloat(inp.value);
+          if (!(v > 0)) { inp.value = mcapCfg[m][i]; return; }
+          const nv = mcapCfg[m].slice();
+          nv[i] = v;
+          if (nv[0] >= nv[1]) { if (i === 0) nv[1] = nv[0] * 10; else nv[0] = Math.max(1, Math.round(nv[1] / 10)); }
+          mcapCfg[m] = nv; saveMcapCfg();
+          // 延迟重绘: 避免在输入框 blur/change 事件中直接替换其父节点 innerHTML
+          setTimeout(renderResearch, 0);
+        };
+      });
+    }
+
+    const baseCurve = researchSub === '全部' ? (grp && grp.all) : (grp && grp.subs && grp.subs[researchSub]);
     const analysis = (D.analysis || {})[curType] || '暂无分析。';
     const mktName = MKT_LABEL[researchMkt] || researchMkt;
-    $('researchAnalysis').innerHTML = `<h4>${esc(curType)} · ${esc(researchSub)} · ${esc(mktName)} — 解读</h4>${esc(analysis)}`;
+    $('researchAnalysis').innerHTML = `<h4>${esc(curType)} · ${esc(researchSub)}${researchMcap === 'all' ? '' : ' · ' + esc(MCAP_LABEL[researchMcap])} · ${esc(mktName)} — 解读</h4>${esc(analysis)}`;
     const x = D.curveX || [];
+    // 市值分档: 用逐样本完整曲线(sc)按门槛实时重算(与后端同一等权口径)
+    let curve = baseCurve;
+    let mcapNoData = false;
+    if (researchMcap !== 'all' && baseCurve) {
+      // 全部市场下做市值分档时, 合并三个分市场的逐样本曲线(各30个),
+      // 样本量更足且不会因"全部"曲线只取最近60个而被单一市场占满。
+      let src = null;
+      if (researchMkt === 'all') {
+        const scs = [], rss = [];
+        ['a', 'hk', 'us'].forEach(mk => {
+          const gg = ((D.curvesByMkt || {})[mk] || {})[curType];
+          const node = researchSub === '全部' ? (gg && gg.all) : (gg && gg.subs && gg.subs[researchSub]);
+          if (node && Array.isArray(node.sc) && Array.isArray(node.samples) && node.sc.length === node.samples.length) {
+            node.sc.forEach((it, i) => { scs.push(it); rss.push(node.samples[i]); });
+          }
+        });
+        if (scs.length) src = { sc: scs, samples: rss };
+      }
+      if (!src && Array.isArray(baseCurve.sc) && Array.isArray(baseCurve.samples) && baseCurve.sc.length === baseCurve.samples.length) {
+        src = { sc: baseCurve.sc, samples: baseCurve.samples };
+      }
+      if (src) {
+        const cs = [], rs = [];
+        src.sc.forEach((it, i) => {
+          const r = src.samples[i];
+          if (mcapBucket(it[0], r[1]) === researchMcap) { cs.push(it[1]); rs.push(r); }
+        });
+        const arr2 = avgCurves(cs);
+        curve = (cs.length >= 3 && arr2.length) ? { n: cs.length, curve: arr2, samples: rs } : null;
+      } else { curve = null; mcapNoData = true; }
+    }
     if (!curve || !curve.curve || !x.length) {
-      $('researchMeta').textContent = `${mktName} · 该细分暂无足够样本（需≥3只）。`;
+      const _why = mcapNoData
+        ? '该细分曲线由参考站样本构建，暂无逐样本市值数据，无法按市值分档（可切回「全部」）。'
+        : (researchMcap !== 'all'
+          ? `${mktName} · ${MCAP_LABEL[researchMcap]}在当前门槛下样本不足（需≥3只），可放宽门槛或切回「全部」。`
+          : `${mktName}暂无足够样本，试试切换市场或其他细分类型。`);
+      $('researchMeta').textContent = mcapNoData ? _why : `${mktName} · 该细分暂无足够样本（需≥3只）。`;
       if (researchChart) { researchChart.dispose(); researchChart = null; }
-      $('researchChart').innerHTML = `<div class="empty">${mktName}暂无足够样本，试试切换市场或其他细分类型。</div>`;
+      $('researchChart').innerHTML = `<div class="empty">${esc(_why)}</div>`;
       $('researchSamples').style.display = 'none';
       return;
     }
@@ -1131,7 +1201,7 @@
     const _baseLabel = _isIPO ? (arr[30] === 0 ? '首日收盘为基准(无发行价数据) · 上市首日' : '发行价为基准 · 上市首日') : '事件日=0 · 前30日';
     const _baseVal = _isIPO ? arr[30] : arr[0];
     const _hasSamples = Array.isArray(curve.samples) && curve.samples.length > 0;
-    $('researchMeta').innerHTML = `${mktName} · 事件 <b>${eventCnt(curType, researchMkt)}</b> 次 · 曲线样本 <b>${curve.n}</b> 只 · ${_baseLabel} <b class="${clsPct(_baseVal)}">${fmtPct(_baseVal)}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>` +
+    $('researchMeta').innerHTML = `${mktName} · ${researchMcap === 'all' ? '' : `市值分档 <b>${MCAP_LABEL[researchMcap]}</b> · `}事件 <b>${eventCnt(curType, researchMkt)}</b> 次 · 曲线样本 <b>${curve.n}</b> 只 · ${_baseLabel} <b class="${clsPct(_baseVal)}">${fmtPct(_baseVal)}</b> → 后60日 <b class="${clsPct(arr[arr.length - 1])}">${fmtPct(arr[arr.length - 1])}</b>` +
       (_hasSamples ? ` · <button class="rs-toggle" id="rsToggle">${researchSamplesOpen ? '收起样本' : '查看 ' + curve.samples.length + ' 个样本明细'} ${researchSamplesOpen ? '▴' : '▾'}</button>` : '');
     if (_hasSamples) {
       $('rsToggle').onclick = () => { researchSamplesOpen = !researchSamplesOpen; renderResearch(); };
@@ -1157,6 +1227,50 @@
   let researchSub = '全部';
   let researchMkt = 'all';   // 研究区市场筛选: all/a/hk/us
   let researchSamplesOpen = false;   // 样本明细展开状态
+  // ---------- 市值分类(小型/中型/大型) 门槛, 本机记忆 ----------
+  // 门槛按市场分别设置(本币: A股人民币 / 港股港元 / 美股美元), 默认:
+  //   A股 100/1000亿, 港股 60/500亿, 美股 100/1000亿
+  // 小型 < 小门槛 <= 中型 <= 中门槛 < 大型
+  const MCAP_DEFAULT = { a: [100, 1000], hk: [60, 500], us: [100, 1000] };
+  const MCAP_KEY = 'ev_mcap_cfg_v1';
+  const MCAP_LABEL = { all: '全部', small: '小型股', mid: '中型股', large: '大型股' };
+  const MCAP_CUR = { a: '人民币', hk: '港元', us: '美元' };
+  let mcapCfg = (function () {
+    const r = {};
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(MCAP_KEY) || 'null'); } catch (e) { o = null; }
+    ['a', 'hk', 'us'].forEach(m => {
+      const v = o && Array.isArray(o[m]) ? o[m] : null;
+      r[m] = (v && v.length === 2 && v.every(x => typeof x === 'number' && isFinite(x) && x > 0))
+        ? v.slice() : MCAP_DEFAULT[m].slice();
+    });
+    return r;
+  })();
+  let researchMcap = 'all';   // 市值分类: all/small/mid/large
+  let mcapCfgOpen = false;    // 门槛设置面板展开状态
+  function saveMcapCfg() {
+    try { localStorage.setItem(MCAP_KEY, JSON.stringify(mcapCfg)); } catch (e) { /* 忽略隐私模式写入失败 */ }
+  }
+  function mcapBucket(mc, mkt) {
+    if (mc == null || !isFinite(mc)) return null;
+    const c = mcapCfg[mkt] || MCAP_DEFAULT[mkt] || MCAP_DEFAULT.a;
+    if (mc < c[0]) return 'small';
+    if (mc > c[1]) return 'large';
+    return 'mid';
+  }
+  function avgCurves(list) {
+    if (!list.length) return [];
+    const n = list[0].length, out = [];
+    for (let i = 0; i < n; i++) {
+      let s = 0, k = 0;
+      for (let j = 0; j < list.length; j++) {
+        const v = list[j][i];
+        if (v != null) { s += v; k++; }
+      }
+      out.push(k ? Math.round(s / k * 100) / 100 : null);
+    }
+    return out;
+  }
   // 迷你走势 SVG (7个关键点: 事件日,+5,+10,+20,+30,+45,+60)
   function sparkline(vals, color) {
     if (!vals || !vals.length) return '';
@@ -1188,7 +1302,8 @@
     // 明细行: [code, mkt, dt, st, desc, base, s0,s5,s10,s20,s30,s45,s60]
     const body = rows.map((r, i) => {
       const code = r[0], m = r[1], dt = r[2], st = r[3] || '', desc = r[4] || '', base = r[5];
-      const sp = r.slice(6);   // 7点走势
+      const sp = r.slice(6, 13);   // 7点走势(事件日,+5,+10,+20,+30,+45,+60)
+      const mc = (r.length > 13 && r[13] != null) ? r[13] : null;   // 总市值(亿, 本币)
       const s0 = sp[0], s20 = sp[3], s60 = sp[6];
       const nm = NAMES[code] || code;
       const color = (s60 != null && s60 >= 0) ? UP : DOWN;
@@ -1203,6 +1318,7 @@
         <td class="rs-v ${cls(s0)}">${pct(s0)}</td>
         <td class="rs-v ${cls(s20)}">${pct(s20)}</td>
         <td class="rs-v ${cls(s60)}">${pct(s60)}</td>
+        <td class="rs-mc">${mc == null ? '—' : fmt(mc, 0) + '亿'}</td>
       </tr>`;
     }).join('');
     box.innerHTML = `<div class="rs-head">
@@ -1210,7 +1326,7 @@
         <button class="rs-close" id="rsClose" title="收起">收起 ✕</button>
       </div>
       <div class="rs-scroll"><table class="rs-table">
-        <thead><tr><th>#</th><th>代码</th><th>名称</th><th>市场</th><th>事件日</th><th>类型</th><th>走势</th><th>事件日</th><th>+20日</th><th>+60日</th></tr></thead>
+        <thead><tr><th>#</th><th>代码</th><th>名称</th><th>市场</th><th>事件日</th><th>类型</th><th>走势</th><th>事件日</th><th>+20日</th><th>+60日</th><th>市值</th></tr></thead>
         <tbody>${body}</tbody>
       </table></div>`;
     box.style.display = '';
