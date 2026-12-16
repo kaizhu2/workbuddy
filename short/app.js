@@ -16,6 +16,60 @@ function normCode(s,m){
 }
 function fmtBig(n){if(n==null)return '—';n=Number(n);if(Math.abs(n)>=1e12)return (n/1e12).toFixed(2)+'万亿';if(Math.abs(n)>=1e8)return (n/1e8).toFixed(1)+'亿';if(Math.abs(n)>=1e4)return (n/1e4).toFixed(1)+'万';return n.toFixed(0);}
 
+// ---------- 股价复权：识别合股/拆股跳变并做前复权 ----------
+// 免费行情源(qfq)未对部分个股的合股/拆股回溯调整历史价，导致个股透视出现虚假跳变。
+// 依据：相邻两日价格比接近 1/N(拆股) 或 N(合股)、N 为常见整数比、且成交额未同比例异常放大。
+// 从最新往前累计复权因子，使历史价格与当前价格连续（前复权，最新价保持不变）。
+var SPLIT_FACTORS=[2,3,4,5,6,7,8,9,10,12,15,16,20,25];
+function snapFactor(f){
+  var best=null,bd=9;
+  for(var i=0;i<SPLIT_FACTORS.length;i++){var d=Math.abs(f-SPLIT_FACTORS[i])/SPLIT_FACTORS[i];if(d<bd){bd=d;best=SPLIT_FACTORS[i];}}
+  return {n:best,dev:bd};
+}
+function detectSplits(rows){
+  // rows: [[price,short,turnover,connect,si],...] -> [{i,n,type}]  i 为跳变发生的下标
+  var ev=[];
+  for(var i=1;i<rows.length;i++){
+    var p0=rows[i-1][0],p1=rows[i][0],t0=rows[i-1][2],t1=rows[i][2];
+    if(!(p0&&p1&&p0>0))continue;
+    var r=p1/p0, isSplit=r<=0.45, isCons=r>=2.2;
+    if(!isSplit&&!isCons)continue;
+    var f=isSplit?1/r:r;
+    var s=snapFactor(f);
+    if(s.dev>0.07)continue;
+    var tr=(t0&&t1&&t0>0)?(t1/t0):1; // 成交额比值，过滤异常放量
+    if(tr<0.05||tr>20)continue;
+    // 稳定性校验：真实合股/拆股后价格应在新价位企稳，而非次日大幅回补（投机脉冲）
+    var p2=(i+1<rows.length)?rows[i+1][0]:null;
+    if(p2!=null&&p2>0){
+      var stick=p2/p1;
+      if(isSplit&&stick>1.25)continue;   // 拆股后不应立刻翻倍弹回
+      if(isCons&&stick<0.82)continue;    // 合股后不应立刻回落
+    }
+    ev.push({i:i,n:s.n,type:isSplit?'split':'cons'});
+  }
+  return ev;
+}
+function adjPriceSeries(rows){
+  // 返回与 rows 等长的前复权价格数组
+  var n=rows.length, out=new Array(n), cum=1;
+  var ev=detectSplits(rows);
+  var byIdx={};ev.forEach(function(e){byIdx[e.i]=e;});
+  // 从最新往前：遇到跳变点，跳变点之前的所有价格乘以对应因子
+  // split(拆股,价格跌到1/N): 历史价 /N ; cons(合股,价格涨N倍): 历史价 *N
+  for(var i=n-1;i>=0;i--){out[i]=rows[i][0]!=null?+(rows[i][0]*cum).toFixed(4):null;
+    if(byIdx[i]){var e=byIdx[i];cum=cum*(e.type==='split'?(1/e.n):e.n);}
+  }
+  return {prices:out,events:ev};
+}
+function maN(arr,n){
+  // n 日简单移动平均，遇 null 跳过（用最近 n 个有效值）
+  var out=new Array(arr.length),buf=[];
+  for(var i=0;i<arr.length;i++){var v=arr[i];if(v!=null&&!isNaN(v))buf.push(+v);if(buf.length>n)buf.shift();
+    out[i]=buf.length?+(buf.reduce(function(a,b){return a+b;},0)/buf.length).toFixed(3):null;}
+  return out;
+}
+
 var DATA={hk:null,us:null}, mkt='hk', charts={}, HALF=null;
 var COL={up:'#c8322b',down:'#1f8a5f',blue:'#2b5f8a',gold:'#a9812f',purple:'#5b4a8a',ink:'#101418',ink3:'#6b7580',line:'#e3e6ea',grid:'#f0f2f5'};
 
@@ -159,18 +213,24 @@ function rankCard(label,rows,valFn,colorCls){
   }).join('');
   return '<div class="kpi"><div class="l">'+label+'</div><div class="rank">'+items+'</div></div>';
 }
-// 近20个交易日日均成交额(港元)；数据不足返回 null。用于过滤流动性过低的股票。
+// 近20个交易日日均成交额(本币)；数据不足返回 null。用于过滤流动性过低的股票。
+// 港股 chart 第2列本身就是成交额(港元)；美股第2列是成交股数，需乘以收盘价还原成交额(美元)。
 function avgTurn20(code){
   var d=DATA[mkt];if(!d||!d.chart||!d.chart[code])return null;
   var arr=d.chart[code],a=[];
-  for(var i=arr.length-1;i>=0&&a.length<20;i--){var v=arr[i][2];if(v!=null)a.push(v);}
+  for(var i=arr.length-1;i>=0&&a.length<20;i--){
+    var v=arr[i][2];if(v==null)continue;
+    if(mkt!=='hk'){var p=arr[i][0];if(p==null)continue;v=p*v;} // 美股: 价×量 = 成交额
+    a.push(v);
+  }
   if(!a.length)return null;
   return a.reduce(function(x,y){return x+y;},0)/a.length;
 }
-var MIN_TURN=1e7; // 1000万港元
+var MIN_TURN=1e7; // 1000万（本币）
+// 榜单已在数据端「先过滤流动性再取TOP10」，此处再过滤仅作兜底，正常情况下不会减少行数。
 function liquid(rows){
   if(!rows)return [];
-  return rows.filter(function(r){var t=avgTurn20(r.c);return t!=null&&t>=MIN_TURN;});
+  return rows.filter(function(r){var t=avgTurn20(r.c);return t==null||t>=MIN_TURN;});
 }
 function renderP1(){
   var d=DATA[mkt];if(!d)return;
@@ -233,7 +293,7 @@ function drawPage1(){
   $('#chartEmpty').style.display='none';$('#chartArea').style.display='';
   $('#ctPrice').textContent=code+' '+(d.names[code]||'')+' · 股价走势';
   var arr1=d.chart[code];
-  window._p1={code:code,arr:arr1,dates:d.chart_dates};
+  window._p1={code:code,arr:arr1,dates:d.chart_dates,adj:adjPriceSeries(arr1).prices};
   var sp1=shortStartPct(arr1);
   $('#rsP1').value=sp1; $('#reP1').value=100;
   setupRange('#rangeP1',function(a,b){
@@ -244,35 +304,40 @@ function drawPage1(){
 }
 function sliceRange(arr,dates,a,b){
   var n=dates.length,i0=Math.floor(a/100*(n-1)),i1=Math.ceil(b/100*(n-1));
-  return {dates:dates.slice(i0,i1+1),rows:arr.slice(i0,i1+1)};
+  return {dates:dates.slice(i0,i1+1),rows:arr.slice(i0,i1+1),i0:i0,i1:i1};
 }
 function renderP1Charts(a,b){
   var p=window._p1;if(!p)return;
   var s=sliceRange(p.arr,p.dates,a,b);
   $('#rStart').textContent=s.dates[0]||'—';$('#rEnd').textContent=s.dates[s.dates.length-1]||'—';
-  var price=s.rows.map(function(r){return r[0];});
+  // 股价使用前复权序列（对全序列复权后再按区间切片，保证区间内连续）
+  var price=(p.adj||s.rows.map(function(r){return r[0];})).slice(s.i0,s.i1+1);
   var shorts=s.rows.map(function(r){return r[1];});
+  var ma5=maN(shorts,5);
   var vols=s.rows.map(function(r){return r[2];});
   mkChart('ecPrice',{
     animationDuration:400,grid:{left:52,right:18,top:34,bottom:34},
     tooltip:tipAxis(),legend:null,
     xAxis:ax({type:'category',data:s.dates,boundaryGap:false}),
     yAxis:ax({type:'value',scale:true}),
-    series:[{name:'收盘价',type:'line',data:price,showSymbol:false,smooth:true,lineStyle:{width:2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'}}]
+    series:[{name:'前复权收盘价',type:'line',data:price,showSymbol:false,smooth:true,lineStyle:{width:2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'}}]
   });
   var isHK=mkt==='hk';
+  // 说明：yAxis.name 与 legend 同置于右上角时会重叠，故移除 name，改由 legend 全权标注。
   mkChart('ecShort',{
     animationDuration:400,grid:{left:48,right:64,top:34,bottom:34},
     tooltip:tipAxis(),
     legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:[
       {name:'沽空占比%',icon:'roundRect',itemStyle:{color:COL.up}},
-      {name:'成交额'+(isHK?'(港元)':'(股数)'),icon:'roundRect',itemStyle:{color:'rgba(169,129,47,.7)'}}
+      {name:'5日均线',icon:'roundRect',itemStyle:{color:COL.gold}},
+      {name:'成交额'+(isHK?'(港元)':'(股数)'),icon:'roundRect',itemStyle:{color:'rgba(169,129,47,.55)'}}
     ]},
     xAxis:ax({type:'category',data:s.dates,boundaryGap:false}),
-    yAxis:[ax({type:'value',name:'沽空占比%',scale:true}),ax({type:'value',name:'成交额',splitLine:{show:false},axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v>=1e8?(v/1e8).toFixed(1)+'亿':(v>=1e4?(v/1e4).toFixed(0)+'万':v);}}})],
+    yAxis:[ax({type:'value',scale:true,axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v+'%';}}}),ax({type:'value',splitLine:{show:false},axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v>=1e8?(v/1e8).toFixed(1)+'亿':(v>=1e4?(v/1e4).toFixed(0)+'万':v);}}})],
     series:[
-      {name:'沽空占比%',type:'line',yAxisIndex:0,data:shorts,showSymbol:false,smooth:true,lineStyle:{width:1.8,color:COL.up},itemStyle:{color:COL.up}},
-      {name:'成交额'+(isHK?'(港元)':'(股数)'),type:'bar',yAxisIndex:1,data:vols,itemStyle:{color:'rgba(169,129,47,.35)'},barMaxWidth:6}
+      {name:'成交额'+(isHK?'(港元)':'(股数)'),type:'bar',yAxisIndex:1,data:vols,itemStyle:{color:'rgba(169,129,47,.30)'},barMaxWidth:6,z:1},
+      {name:'沽空占比%',type:'line',yAxisIndex:0,data:shorts,showSymbol:false,smooth:true,lineStyle:{width:1.4,color:COL.up,opacity:.55},itemStyle:{color:COL.up},z:2},
+      {name:'5日均线',type:'line',yAxisIndex:0,data:ma5,showSymbol:false,smooth:true,connectNulls:true,lineStyle:{width:2.2,color:COL.gold},itemStyle:{color:COL.gold},z:3}
     ]
   });
 }
@@ -295,17 +360,26 @@ function renderP2(){
   // test.curve 从1起，按 train 终点缩放，使两段连续
   var teScaled=te.map(function(v){return +(v*base).toFixed(4);});
   var joined=tr.concat(teScaled.slice(1));
-  var splitIdx=tr.length-1;
-  // x 轴：优先用周日期，训练/样本外按各自的周序列对齐
+  var splitIdx=tr.length-1; // train 终点在 joined 中的下标
+  // x 轴日期：训练段用 wd[0..trainPeriods]，样本外段用 wd[split..]（split=int(nw*0.6)）。
+  // 训练 curve 含 1 个起点 + trainPeriods 个点；样本外 curve 含 1 个起点(已去掉) + testPeriods 个点。
+  // 之前错误地用 wd[i] 直接对齐 joined，导致 x 轴只到 wd[85]、末段被截断。现按周序列精确对齐，保证画满。
   var wd=bt.wdates||[];
+  var nw=wd.length, split=Math.floor(nw*0.6);
   var xData=[];
-  for(var i=0;i<joined.length;i++) xData.push(wd[i]||('第'+(i+1)+'期'));
+  var trN=tr.length;                    // 训练点数（含起点）
+  var teN=te.length-1;                  // 样本外点数（去掉重复起点）
+  for(var i=0;i<trN;i++) xData.push(wd[i]!=null?wd[i]:('第'+(i+1)+'期'));
+  for(var j=0;j<teN;j++) xData.push(wd[split+j]!=null?wd[split+j]:('样'+(j+1)));
+  // 兜底：若周数不足，用序号补齐，确保 x 轴长度 == 净值点数，避免尾部不显示
+  while(xData.length<joined.length) xData.push('第'+(xData.length+1)+'期');
+  xData=xData.slice(0,joined.length);
   var series=[
     {name:'净值',type:'line',data:joined,showSymbol:false,smooth:true,lineStyle:{width:2.2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'},
      markLine:{silent:true,symbol:'none',data:[{xAxis:splitIdx,label:{formatter:'样本外起点',fontSize:10,color:COL.ink3,position:'insideEndTop'},lineStyle:{color:COL.gold,type:'dashed',width:1.5}}]}}
   ];
   mkChart('ecBT',{
-    animationDuration:400,grid:{left:52,right:18,top:34,bottom:48},
+    animationDuration:400,grid:{left:52,right:24,top:34,bottom:48},
     tooltip:tipAxis(),
     legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['净值']},
     xAxis:ax({type:'category',data:xData,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9,interval:Math.max(0,Math.floor(xData.length/8)),formatter:function(v){return v&&v.length>=10?v.slice(2):v;}}}),
@@ -387,7 +461,7 @@ function drawPage2(){
   if(!d||!d.chart[code]){$('#chartEmpty2').style.display='';$('#chartArea2').style.display='none';$('#chartEmpty2').textContent=d&&code?('未找到 '+code):'输入代码后显示个股图表与评分';return;}
   $('#chartEmpty2').style.display='none';$('#chartArea2').style.display='';
   var arr2=d.chart[code];
-  window._p2={code:code,arr:arr2,dates:d.chart_dates};
+  window._p2={code:code,arr:arr2,dates:d.chart_dates,adj:adjPriceSeries(arr2).prices};
   var sp2=shortStartPct(arr2);
   $('#rsP2').value=sp2; $('#reP2').value=100;
   setupRange('#rangeP2',function(a,b){renderP2Charts(a,b);});
@@ -398,7 +472,7 @@ function renderP2Charts(a,b){
   var p=window._p2;if(!p)return;
   var s=sliceRange(p.arr,p.dates,a,b);
   $('#rStart2').textContent=s.dates[0]||'—';$('#rEnd2').textContent=s.dates[s.dates.length-1]||'—';
-  var price=s.rows.map(function(r){return r[0];});
+  var price=(p.adj||s.rows.map(function(r){return r[0];})).slice(s.i0,s.i1+1);
   var shorts=s.rows.map(function(r){return r[1];});
   var conn=s.rows.map(function(r){return r[3];});
   var siarr=s.rows.map(function(r){return r[4];});
