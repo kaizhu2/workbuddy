@@ -52,19 +52,24 @@ nav a:hover{background:var(--panel3);text-decoration:none;color:var(--ink)}
 nav a.on{background:var(--ink);color:var(--panel);font-weight:600}
 
 /* ---------- hero ---------- */
-.hero{padding:30px 0 6px}
+.hero{padding:22px 0 2px}
 .eyebrow{font-size:11px;letter-spacing:1.5px;color:var(--ink3);font-weight:700;text-transform:uppercase}
-.hero h1{font-size:30px;letter-spacing:-.6px;margin:6px 0 4px;font-weight:800}
-.hero h1 em{font-style:normal;color:var(--up)}
+.hero h1{font-size:28px;letter-spacing:-.6px;margin:4px 0 2px;font-weight:800}
+.hero h1 em{font-style:normal;color:var(--long)}
 .lead{font-size:13px;color:var(--ink2);max-width:900px;margin:0 0 16px;line-height:1.75}
 .lead b{color:var(--ink)}
 
 /* ---------- layout ---------- */
-.row{display:flex;gap:16px;align-items:flex-start;margin-top:8px}
+.row{display:flex;gap:16px;align-items:flex-start;margin-top:4px}
 .main-col{flex:1 1 640px;min-width:0}
 .side-col{flex:0 0 348px;min-width:0}
 @media(max-width:1000px){.row{flex-direction:column}.main-col,.side-col{flex:1 1 auto;width:100%}}
-.sec{margin:0 0 22px}
+.sec{margin:0 0 16px}
+
+/* section title */
+.sh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+.sh h2{font-size:17px;letter-spacing:-.2px;margin:0;font-weight:700;color:var(--ink)}
+.sh .line{flex:1;height:1px;background:var(--line)}
 
 /* ---------- KPI (7 张一行) ---------- */
 .kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:0 0 14px}
@@ -78,16 +83,16 @@ nav a.on{background:var(--ink);color:var(--panel);font-weight:600}
 /* ---------- alert（紧凑卡片网格） ---------- */
 .alert{border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);margin-bottom:14px;overflow:hidden}
 .alert-hd{display:flex;align-items:center;gap:7px;padding:8px 13px;border-bottom:1px solid var(--line2);background:linear-gradient(90deg,rgba(200,50,43,.06),transparent)}
-.alert-hd .alert-ico{color:var(--up);font-size:11px;line-height:1}
+.alert-hd .alert-ico{color:var(--long);font-size:11px;line-height:1}
 .alert-hd b{color:var(--ink);font-size:12.5px;font-weight:700;letter-spacing:.2px}
-.alert-hd .alert-cnt{margin-left:auto;font-size:10.5px;font-weight:600;color:var(--up);background:rgba(200,50,43,.08);border-radius:999px;padding:1px 8px}
+.alert-hd .alert-cnt{margin-left:auto;font-size:10.5px;font-weight:600;color:var(--long);background:rgba(200,50,43,.08);border-radius:999px;padding:1px 8px}
 .alert-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
 @media(max-width:1180px){.alert-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.alert-grid{grid-template-columns:1fr}}
 .acard{display:flex;align-items:center;gap:9px;padding:8px 12px;border-bottom:1px solid var(--line2);border-right:1px solid var(--line2);min-width:0}
 .acard:nth-child(4n){border-right:0}
 .acard-d{flex:0 0 52px;text-align:center;border-right:1px solid var(--line2);padding-right:8px}
-.acard-d b{display:block;font-size:14px;font-weight:800;color:var(--up);font-variant-numeric:tabular-nums;line-height:1.1}
+.acard-d b{display:block;font-size:14px;font-weight:800;color:var(--long);font-variant-numeric:tabular-nums;line-height:1.1}
 .acard-d span{display:block;font-size:9.5px;color:var(--ink3);margin-top:1px;white-space:nowrap}
 .acard-body{min-width:0;flex:1}
 .acard-top{display:flex;align-items:center;gap:4px;margin-bottom:2px}
@@ -116,8 +121,11 @@ nav a.on{background:var(--ink);color:var(--panel);font-weight:600}
 .ev{display:grid;grid-template-columns:96px 92px 1fr auto;gap:10px;align-items:baseline;padding:9px 2px;border-bottom:1px solid var(--line2);font-size:13px}
 .ev:last-child{border-bottom:0}
 @media(max-width:700px){.ev{grid-template-columns:78px 1fr;gap:4px 8px}.ev .etag{grid-column:1/-1}.ev .ecf{display:none}}
-.ev.soon .ed{color:var(--up)}
+.ev.soon .ed{color:var(--long)}
 .ev.past{opacity:.5}
+/* 跨日期视觉分割：新日期首行加粗上边框 + 轻微底色 */
+.ev.daysep{border-top:2px solid var(--line);margin-top:2px}
+.ev.daysep .ed{color:var(--long)}
 .ev .ed{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink2);white-space:nowrap}
 .ev .ed small{color:var(--ink3);font-weight:400;font-size:10.5px}
 .ev .etitle{color:var(--ink);line-height:1.5}
@@ -130,11 +138,11 @@ nav a.on{background:var(--ink);color:var(--panel);font-weight:600}
 /* tag chips in event rows */
 .tg{display:inline-flex;align-items:center;font-size:10px;padding:2px 7px;border-radius:5px;font-weight:600;white-space:nowrap;border:1px solid transparent}
 .tg-macro{background:rgba(43,95,138,.10);color:var(--blue)}
-.tg-index{background:rgba(200,50,43,.08);color:var(--up)}
+.tg-index{background:rgba(200,50,43,.08);color:var(--long)}
 .tg-connect{background:rgba(169,129,47,.12);color:var(--gold)}
 .tg-lockup{background:rgba(91,74,138,.10);color:var(--purple)}
 .tg-ipo{background:rgba(47,125,122,.12);color:var(--teal)}
-.tg-earnings{background:rgba(200,50,43,.06);color:var(--up);border-color:rgba(200,50,43,.15)}
+.tg-earnings{background:rgba(200,50,43,.06);color:var(--long);border-color:rgba(200,50,43,.15)}
 .mtag{display:inline-block;font-size:9.5px;padding:1px 5px;border-radius:4px;background:var(--panel3);color:var(--ink3);margin-left:4px;font-weight:500}
 
 .morebtn{display:block;width:100%;text-align:center;font-size:12px;font-weight:600;color:var(--blue);background:transparent;border:1px dashed var(--line);border-radius:8px;padding:8px;margin-top:10px;cursor:pointer}
@@ -154,13 +162,13 @@ nav a.on{background:var(--ink);color:var(--panel);font-weight:600}
 .mcell{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;min-height:52px;padding:3px 4px;display:flex;flex-direction:column;gap:2px;cursor:pointer;position:relative;transition:border-color .12s}
 .mcell:hover{border-color:var(--blue)}
 .mcell.o{opacity:.32;cursor:default}
-.mcell.today{border-color:var(--up);box-shadow:inset 0 0 0 1px var(--up)}
+.mcell.today{border-color:var(--long);box-shadow:inset 0 0 0 1px var(--long)}
 .mcell.sel{background:rgba(43,95,138,.08);border-color:var(--blue)}
 .mcell .num{font-size:10.5px;color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
 .mcell.o .num{color:var(--ink3)}
 .mcell .bars{display:flex;flex-wrap:wrap;gap:2px;margin-top:auto}
 .mcell .bars i{height:4px;width:12px;border-radius:2px;display:block}
-.b-macro{background:var(--blue)} .b-index{background:var(--up)} .b-connect{background:var(--gold)}
+.b-macro{background:var(--blue)} .b-index{background:var(--long)} .b-connect{background:var(--gold)}
 .b-lockup{background:var(--purple)} .b-ipo{background:var(--teal)} .b-earnings{background:#8a5a2b}
 @media (prefers-color-scheme:dark){.b-earnings{background:#c98f52}}
 

@@ -39,7 +39,7 @@
 
   <div class="row" id="list">
     <section class="sec main-col">
-      <div class="sh"><span class="en">01 / Event List</span><h2>事件列表</h2><div class="line"></div></div>
+      <div class="sh"><h2>事件列表</h2><div class="line"></div></div>
       <div class="panel pad">
         <div class="filters">
           <div class="frow"><span class="flabel">类型</span><div class="chips" id="typeChips"></div></div>
@@ -55,7 +55,7 @@
     </section>
 
     <aside class="sec side-col" id="calendar">
-      <div class="sh"><span class="en">02 / Month View</span><h2>月历</h2><div class="line"></div></div>
+      <div class="sh"><h2>月历</h2><div class="line"></div></div>
       <div class="panel pad">
         <div class="calhead">
           <button class="navbtn" id="prevM" aria-label="上月">‹</button>
@@ -66,7 +66,8 @@
         <div id="monthGrid"></div>
         <div class="callegend">
           <div class="lg"><i class="b-macro"></i>宏观</div>
-          <div class="lg"><i class="b-index"></i>指数 / 港股通</div>
+          <div class="lg"><i class="b-index"></i>指数调整</div>
+          <div class="lg"><i class="b-connect"></i>港股通</div>
           <div class="lg"><i class="b-lockup"></i>解禁</div>
           <div class="lg"><i class="b-ipo"></i>新股IPO</div>
           <div class="lg"><i class="b-earnings"></i>业绩</div>
@@ -78,7 +79,7 @@
   </div>
 
   <section class="sec" id="method">
-    <div class="sh"><span class="en">03 / Methodology</span><h2>口径说明</h2><div class="line"></div></div>
+    <div class="sh"><h2>口径说明</h2><div class="line"></div></div>
     <div class="note-box">
       <b>宏观事件</b>：取自宏观看板日历，仅保留 <b>中国 / 美国、两星及以上</b>重要性的数据。中国已含 <b>社零（社会消费品零售）、社融（社会融资规模）、CPI、PPI</b>，以及 PMI / 进出口 / 工业增加值 / M2 / 新增贷款 / LPR / GDP 等（三星★★★：CPI、PPI、社融、PMI、LPR、GDP；两星★★：社零、出口、工业增加值、M2、新增贷款等）；美国含非农、失业率、CPI / 核心 CPI、PPI、零售、PCE / 核心 PCE、ISM、初请、EIA、FOMC 等。时间为北京时间，标注"推算"者为按官方惯例推算（中国数据多为每月上中旬固定窗口顺延节假日，美国 CPI / PPI 以 BLS 排期为准），最终以统计局 / 央行 / BLS 公告为准。<br><br>
       <b>指数调整</b>：参考宏观看板指数季检规则，每个指数拆成<b>调整日（公布名单）</b>与<b>生效日（正式实施）</b>两行。恒指 / 恒科 / 国企指数在 3、6、9、12 月季检；沪深300 等中证指数在 6、12 月半年检；标普500 / 纳指100 在季月第三个周五（四巫日）；富时罗素与 MSCI 按其检讨节奏。<b>港股通名单</b>随恒生综合指数季检同步调整，同样分调整日 / 生效日。均标"推算"，以指数公司 / 港交所公告为准。<br><br>

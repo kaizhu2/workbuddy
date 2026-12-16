@@ -167,6 +167,7 @@
     var total = evs.length;
     var shown = (LIST_OPEN || total <= 20) ? evs : evs.slice(0, 16);
     var lastWk = null;
+    var lastDate = null;
     var t0 = parse(DATA.meta.today);
     var thisWk = ymd(weekStart(t0));
     var nextWkDate = weekStart(t0); nextWkDate.setDate(nextWkDate.getDate() + 7);
@@ -178,9 +179,14 @@
         var label = wk === thisWk ? "本周" : (wk === nextWk ? "下周" : (wk.slice(5) + " 当周"));
         L.appendChild(el("div", { cls: "wk", text: label }));
         lastWk = wk;
+        lastDate = null; // 新周由周标题承担分隔，周内首日不再加分割线
       }
       var d = daysUntil(e.date);
-      var row = el("div", { cls: "ev" + (d < 0 ? " past" : (d <= 7 ? " soon" : "")) });
+      var dateChanged = e.date !== lastDate;
+      var rowCls = "ev" + (d < 0 ? " past" : (d <= 7 ? " soon" : ""));
+      if (dateChanged && lastDate !== null) rowCls += " daysep";
+      var row = el("div", { cls: rowCls });
+      lastDate = e.date;
 
       var ed = el("span", { cls: "ed" });
       ed.appendChild(document.createTextNode(e.date.slice(5) + " 周" + WD[dt.getDay()]));
