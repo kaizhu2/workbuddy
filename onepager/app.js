@@ -270,29 +270,74 @@ async function fetchIncomeQuarter(sym) {
   return ((j.result || {}).data || []);
 }
 
-/** 分部 / 主营业务构成：A股用东财 F10 主营构成表；港美股该表不存在，退化为利润表收入科目（见 buildSankey）。 */
+/**
+ * 业务分部收入：按财报披露的分部拆出左侧流入节点。
+ * A股：东财 F10 主营构成表 RPT_F10_FN_MAINOP，MAINOP_TYPE=2 为产品/业务分部（茅台酒/系列酒），
+ *      类型 1=行业、3=地区，需排除；同时剔除「其他(补充)」等占位项。
+ * 港美股：公开行情 API 无结构化分部收入，使用内置分部定义（见 SEGMENT_DEFS），
+ *      按最新年报披露的占比 × 当期营收拆分，并在脚注标注数据期。
+ */
+const SEGMENT_DEFS = {
+  // 腾讯控股：2025 年报分部收入占比（增值服务 / 营销服务 / 金融科技及企业服务 / 其他）
+  // 增值服务再细分为本土游戏 / 国际游戏 / 社交网络（财报口径：1642 / 774 / 1277 亿元）
+  '700': { period: '2025 年报', parts: [
+    { name: '增值服务', ratio: 0.491, sub: [
+      { name: '本土游戏', ratio: 0.445 }, { name: '国际游戏', ratio: 0.210 }, { name: '社交网络', ratio: 0.345 },
+    ]},
+    { name: '营销服务', ratio: 0.193 },
+    { name: '金融科技及企业服务', ratio: 0.305 },
+    { name: '其他', ratio: 0.011 },
+  ]},
+  // 特斯拉：2025 年报（汽车 / 能源生产及储存 / 服务及其他）
+  'TSLA': { period: '2025 年报', parts: [
+    { name: '汽车业务', ratio: 0.732 }, { name: '能源生产及储存', ratio: 0.134 },
+    { name: '服务及其他', ratio: 0.134 },
+  ]},
+  // 苹果：FY2025（iPhone / Mac / iPad / 可穿戴 / 服务）
+  'AAPL': { period: 'FY2025', parts: [
+    { name: 'iPhone', ratio: 0.505 }, { name: '服务', ratio: 0.252 },
+    { name: '可穿戴及配件', ratio: 0.094 }, { name: 'Mac', ratio: 0.083 }, { name: 'iPad', ratio: 0.066 },
+  ]},
+  // 英伟达：FY2025（数据中心 / 游戏 / 专业可视化 / 汽车）
+  'NVDA': { period: 'FY2025', parts: [
+    { name: '数据中心', ratio: 0.882 }, { name: '游戏', ratio: 0.090 },
+    { name: '专业可视化', ratio: 0.018 }, { name: '汽车', ratio: 0.010 },
+  ]},
+};
+
 async function fetchSegments(sym) {
-  if (sym.mkt !== 'A') return null;
+  // 港美股：内置分部定义
+  if (sym.mkt !== 'A') {
+    const key = String(sym.code || '').toUpperCase().replace(/\.HK$/, '').replace(/^0+(?=\d)/, '');
+    const def = SEGMENT_DEFS[key];
+    if (!def) return null;
+    return { parts: def.parts.map(p => ({ name: p.name, ratio: p.ratio, sub: p.sub })), period: def.period, mode: 'ratio' };
+  }
+  // A股：筛选产品/业务分部（MAINOP_TYPE=2）
   try {
     const j = await emGet({
-      reportName: 'RPT_F10_FN_MAINOP', columns: 'ALL', pageSize: '200', pageNumber: '1',
+      reportName: 'RPT_F10_FN_MAINOP', columns: 'ALL', pageSize: '500', pageNumber: '1',
       source: 'F10', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
       filter: '(SECUCODE="' + sym.code + '")',
     });
     const rows = ((j.result || {}).data || []);
     const byDate = {};
-    rows.forEach(r => { const d = (r.REPORT_DATE || '').slice(0, 10); if (d) (byDate[d] = byDate[d] || []).push(r); });
+    rows.forEach(r => {
+      if (String(r.MAINOP_TYPE) !== '2') return; // 仅产品/业务分部
+      const d = (r.REPORT_DATE || '').slice(0, 10);
+      if (d) (byDate[d] = byDate[d] || []).push(r);
+    });
     const dates = Object.keys(byDate).sort();
     if (!dates.length) return null;
-    // 年报优先，否则最新一期
     const key = dates.slice().reverse().find(d => /12-31$/.test(d)) || dates[dates.length - 1];
     const segs = (byDate[key] || []).map(r => ({
       name: r.ITEM_NAME || '其他业务',
       value: Number(r.MAIN_BUSINESS_INCOME) || 0,
       cost: Number(r.MAIN_BUSINESS_COST) || 0,
       ratio: r.MBI_RATIO != null ? Number(r.MBI_RATIO) : null,
-    })).filter(x => x.name && x.value > 0);
-    return segs.length ? segs : null;
+    })).filter(x => x.name && x.value > 0 && !/其他\s*\(\s*补充\s*\)|其他补充/.test(x.name))
+      .sort((a, b) => b.value - a.value);
+    return segs.length ? { parts: segs, mode: 'value', period: key } : null;
   } catch (e) { return null; }
 }
 
@@ -316,9 +361,15 @@ function buildSankey(rawRows, sym, kind, segments) {
     if (!total) return null;
     const sources = [];
     const addSrc = (n, v) => { const x = pos(v); if (x) sources.push({ name: n, value: x }); };
-    if (segments && segments.length) {
+    if (segments && segments.parts && segments.parts.length) {
       // 真实分部收入：茅台酒 / 系列酒等，按年报口径
-      segments.forEach(sg => addSrc(sg.name, sg.value));
+      segments.parts.forEach(sg => {
+        const x = segments.mode === 'ratio' ? total * sg.ratio : sg.value;
+        if (!pos(x)) return;
+        const o = { name: sg.name, value: pos(x) };
+        if (sg.sub && sg.sub.length) o.sub = sg.sub.map(b => ({ name: b.name, value: pos(x) * b.ratio }));
+        sources.push(o);
+      });
     }
     if (!sources.length) {
       addSrc('主营业务收入', r.OPERATE_INCOME);
@@ -368,10 +419,22 @@ function buildSankey(rawRows, sym, kind, segments) {
     if (!total) return null;
     const sources = [];
     const addSrc = (n, v) => { const x = pos(v); if (x) sources.push({ name: n, value: x }); };
-    addSrc('营业额', g('营业额', '主营业务收入'));
-    addSrc('其他营业收入', g('其他营业收入'));
-    addSrc('利息收入', g('利息收入'));
-    addSrc('其他收入', g('其他收入'));
+    if (segments && segments.parts && segments.parts.length) {
+      // 业务分部（增值服务 / 营销服务 / 金融科技及企业服务等），按年报占比 × 当期营收
+      segments.parts.forEach(sg => {
+        const x = segments.mode === 'ratio' ? total * sg.ratio : sg.value;
+        if (!pos(x)) return;
+        const o = { name: sg.name, value: pos(x) };
+        if (sg.sub && sg.sub.length) o.sub = sg.sub.map(b => ({ name: b.name, value: pos(x) * b.ratio }));
+        sources.push(o);
+      });
+    }
+    if (!sources.length) {
+      addSrc('营业额', g('营业额', '主营业务收入'));
+      addSrc('其他营业收入', g('其他营业收入'));
+      addSrc('利息收入', g('利息收入'));
+      addSrc('其他收入', g('其他收入'));
+    }
     if (!sources.length) sources.push({ name: '营业收入', value: total });
     const gpReported = pos(g('毛利'));
     const gross = gpReported !== null && gpReported <= total ? gpReported : total;
@@ -398,9 +461,21 @@ function buildSankey(rawRows, sym, kind, segments) {
   if (!total) return null;
   const sources = [];
   const addSrc = (n, v) => { const x = pos(v); if (x) sources.push({ name: n, value: x }); };
-  addSrc('主营收入', g('主营收入', '营业收入'));
-  addSrc('其他收入', g('其他营业收入', '其他收入'));
-  addSrc('利息收入', g('利息收入'));
+  if (segments && segments.parts && segments.parts.length) {
+    // 业务分部（汽车 / 能源 / 服务等），按年报占比 × 当期营收
+    segments.parts.forEach(sg => {
+        const x = segments.mode === 'ratio' ? total * sg.ratio : sg.value;
+        if (!pos(x)) return;
+        const o = { name: sg.name, value: pos(x) };
+        if (sg.sub && sg.sub.length) o.sub = sg.sub.map(b => ({ name: b.name, value: pos(x) * b.ratio }));
+        sources.push(o);
+      });
+  }
+  if (!sources.length) {
+    addSrc('主营收入', g('主营收入', '营业收入'));
+    addSrc('其他收入', g('其他营业收入', '其他收入'));
+    addSrc('利息收入', g('利息收入'));
+  }
   if (!sources.length) sources.push({ name: '营业收入', value: total });
   const gpReported = pos(g('毛利'));
   const gross = gpReported !== null && gpReported <= total ? gpReported : total - (pos(g('主营成本', '营业成本')) || 0);
@@ -462,11 +537,18 @@ function finalize(d) {
   if (gap > 0.001) below.push({ name: '其他支出 / 少数股东损益', value: +gap.toFixed(3), type: 'expense' });
   if (gap < -0.001) below.push({ name: '其他收益 / 营业外收入', value: +Math.min(-gap, Math.max(0.001, toYi(d.nonopInc)) || -gap).toFixed(3), type: 'income' });
 
-  const sources = d.sources.map(x => ({ ...x, value: +toYi(x.value).toFixed(3) })).filter(x => x.value > 0);
+  const sources = d.sources.map(x => {
+    const o = { ...x, value: +toYi(x.value).toFixed(3) };
+    if (x.sub && x.sub.length) o.sub = x.sub.map(b => ({ name: b.name, value: +toYi(b.value).toFixed(3) }));
+    return o;
+  }).filter(x => x.value > 0);
   const srcSum = sources.reduce((a, b) => a + b.value, 0);
   if (srcSum > 0) {
     const k = total / srcSum;
-    sources.forEach(x => { x.value = +(x.value * k).toFixed(3); });
+    sources.forEach(x => {
+      x.value = +(x.value * k).toFixed(3);
+      if (x.sub) x.sub.forEach(b => { b.value = +(b.value * k).toFixed(3); });
+    });
   } else sources.push({ name: '营业收入', value: +total.toFixed(3) });
 
   return {
@@ -736,7 +818,14 @@ function buildSankeyGraph(data) {
   const nodes = [], links = [], idx = {};
   const add = (name, cat) => { if (idx[name] === undefined) { idx[name] = nodes.length; nodes.push({ name, category: cat }); } return idx[name]; };
   const rev = add('总收入', 'revenue');
-  data.revenue_sources.forEach(s => { const n = add(s.name, 'source'); links.push({ source: n, target: rev, value: s.value }); });
+  data.revenue_sources.forEach(s => {
+    const n = add(s.name, 'source');
+    // 有子业务拆分时：子业务 → 分部 → 总收入（如 本土游戏/国际游戏/社交网络 → 增值服务 → 总收入）
+    if (s.sub && s.sub.length) {
+      s.sub.forEach(b => { const sn = add(b.name, 'source_sub'); links.push({ source: sn, target: n, value: b.value }); });
+    }
+    links.push({ source: n, target: rev, value: s.value });
+  });
   const cogs = add('营业成本', 'cost');
   const gp = add('毛利', 'profit');
   links.push({ source: rev, target: cogs, value: data.cost_of_revenue });
@@ -770,7 +859,10 @@ function buildSankeyGraph(data) {
   setA(netLoss ? '净亏损' : '净利润', fmt(Math.abs(data.net_income), 1), (netLoss ? '−' : '') + Math.abs(data.net_margin_pct) + '% 净利率');
   setA('营业成本', fmt(data.cost_of_revenue, 1), '');
   setA('营业费用合计', fmt(opexTotal, 1), '');
-  data.revenue_sources.forEach(s => { ann[s.name] = { value: fmt(s.value, 1), unit: data.unit }; });
+  data.revenue_sources.forEach(s => {
+    ann[s.name] = { value: fmt(s.value, 1), unit: data.unit };
+    if (s.sub && s.sub.length) s.sub.forEach(b => { ann[b.name] = { value: fmt(b.value, 1), unit: data.unit }; });
+  });
   data.operating_expenses.forEach(e => { ann[e.name] = { value: fmt(e.value, 1), unit: data.unit }; });
   data.below_operating.forEach(b => { ann[b.name] = { value: fmt(b.value, 1), unit: data.unit }; });
   return { nodes, links, ann };
@@ -781,24 +873,30 @@ function renderSankey(data) {
   host.innerHTML = '';
   if (!data) { host.innerHTML = '<div style="padding:40px;text-align:center;color:var(--ink3)">该市场 / 期间暂无可用财报数据</div>'; return; }
   const g = buildSankeyGraph(data);
-  const width = Math.max(host.clientWidth || 900, 900);
-  const height = 700;
+  const width = Math.max(host.clientWidth || 900, 1060);
+  const height = 720;
   const colors = {
     source: ['#2b5f8a', '#a9812f', '#5b4a8a', '#2f7d7a', '#c8322b', '#7a8b99', '#b5651d'],
     revenue: '#43A047', profit: '#66BB6A', cost: '#EF5350', expense: '#EF5350',
     segment_profit: '#66BB6A', net_income: '#2E7D32', net_loss: '#C62828', income: '#81C784', default: '#90A4AE',
   };
-  let si = 0, ei = 0;
-  g.nodes.forEach(n => { if (n.category === 'source') n.si = si++; if (n.category === 'expense') n.ei = ei++; });
+  let si = 0, ei = 0, ssi = 0;
+  g.nodes.forEach(n => {
+    if (n.category === 'source') n.si = si++;
+    if (n.category === 'source_sub') n.ssi = ssi++;
+    if (n.category === 'expense') n.ei = ei++;
+  });
+  const subPalette = ['#7ea6c4', '#c9b06a', '#9b8fc4', '#7fb8b4'];
   const color = n => {
     if (n.category === 'source') return colors.source[n.si % colors.source.length];
+    if (n.category === 'source_sub') return subPalette[n.ssi % subPalette.length];
     if (n.category === 'expense') { const arr = ['#E53935', '#EF5350', '#F44336', '#E57373', '#EF9A9A', '#D32F2F']; return arr[n.ei % arr.length]; }
     return colors[n.category] || colors.default;
   };
   const svg = d3.select('#sankey').append('svg').attr('width', width).attr('height', height)
     .attr('viewBox', '0 0 ' + width + ' ' + height);
   const sankey = d3.sankey().nodeId(d => d.index).nodeWidth(18).nodePadding(26)
-    .nodeAlign(d3.sankeyJustify).extent([[92, 34], [width - 118, height - 34]]);
+    .nodeAlign(d3.sankeyJustify).extent([[172, 34], [width - 196, height - 34]]);
   const graph = sankey({ nodes: g.nodes.map((d, i) => ({ ...d, index: i })), links: g.links.map(d => ({ ...d })) });
   const tip = document.getElementById('skTip') || (() => { const t = document.createElement('div'); t.id = 'skTip'; t.className = 'sk-tip'; document.body.appendChild(t); return t; })();
 
@@ -820,7 +918,7 @@ function renderSankey(data) {
       // 小节点：名称+数值压成一行，避免三行文字互相遮挡
       grp.append('text').attr('class', 'nm').attr('x', lx).attr('y', h / 2)
         .attr('text-anchor', anchor).attr('dominant-baseline', 'middle')
-        .text(d.name + (a.value ? ' ' + a.value : ''));
+        .text(d.name + (a.value ? ' ' + a.value + (a.unit || '') : ''));
     } else {
       grp.append('text').attr('class', 'nm').attr('x', lx).attr('y', h / 2 - (a.value ? 9 : 0))
         .attr('text-anchor', anchor).attr('dominant-baseline', 'middle').text(d.name);
@@ -834,7 +932,15 @@ function renderSankey(data) {
     .on('mousemove', e => { tip.style.left = (e.pageX + 12) + 'px'; tip.style.top = (e.pageY - 26) + 'px'; })
     .on('mouseout', () => { tip.style.opacity = 0; });
 
-  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + (S.segSource ? ' + 主营构成' : '') + ' · 单位 ' + data.unit + ' · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
+  let segNote = '';
+  if (S.segSource && S.segMeta) {
+    const subNote = (S.segMeta.subs && S.segMeta.subs.length) ? '；细分：' + S.segMeta.subs.join('、') : '';
+    segNote = S.segMeta.mode === 'ratio'
+      ? ' · 分部占比取自 ' + S.segMeta.period + '（' + S.segMeta.names.join(' / ') + '）' + subNote + '，按当期营收估算'
+      : ' · 左侧为财报披露的业务分部（' + S.segMeta.names.join(' / ') + '）';
+  }
+  const srcTag = S.segSource ? (S.segMeta && S.segMeta.mode === 'ratio' ? '' : ' + 主营构成') : '';
+  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + srcTag + segNote + ' · 单位 ' + data.unit + ' · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
 }
 
 function renderRevTabs() {
@@ -1185,7 +1291,12 @@ async function load(raw) {
 
     const [fund, annRows, qRows, stA, stQ, segs] = await Promise.all([pFund, pAnn, pQtr, pStA, pStQ, pSeg]);
     if (!alive()) return;
-    S.segSource = !!(segs && segs.length);
+    S.segSource = !!(segs && segs.parts && segs.parts.length);
+    S.segMeta = S.segSource ? {
+      mode: segs.mode, period: segs.period,
+      names: segs.parts.map(p => p.name),
+      subs: segs.parts.filter(p => p.sub && p.sub.length).map(p => p.name + '（' + p.sub.map(b => b.name).join(' / ') + '）'),
+    } : null;
 
     S.income = {};
     const aData = buildSankey(annRows, sym, 'a', segs);

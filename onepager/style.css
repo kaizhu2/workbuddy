@@ -143,12 +143,12 @@ section{margin-top:30px;scroll-margin-top:70px}
   border-radius:8px;padding:6px 15px;cursor:pointer}
 .tabs button:hover{background:#e8edf2}
 .tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.sankey-wrap{width:100%;overflow-x:auto;min-height:700px}
-#sankey{min-width:820px;min-height:700px}
+.sankey-wrap{width:100%;overflow-x:auto;min-height:720px}
+#sankey{min-width:1060px;min-height:720px}
 .sk-node rect{cursor:default;stroke:#fff;stroke-width:1.5px}
-.sk-node .nm{font-size:11.5px;font-weight:700;fill:var(--ink)}
-.sk-node .vl{font-size:14px;font-weight:800;fill:var(--ink)}
-.sk-node .mg{font-size:10px;fill:var(--ink3)}
+.sk-node .nm{font-size:11.5px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.sk-node .vl{font-size:14px;font-weight:800;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.sk-node .mg{font-size:10px;fill:var(--ink3);paint-order:stroke;stroke:#fff;stroke-width:2.5px;stroke-linejoin:round}
 .sk-link{fill:none;stroke-opacity:.28;transition:stroke-opacity .15s}
 .sk-link:hover{stroke-opacity:.6}
 .sk-tip{position:absolute;background:rgba(16,20,24,.92);color:#fff;padding:7px 11px;border-radius:6px;
