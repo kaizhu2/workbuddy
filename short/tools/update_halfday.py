@@ -19,6 +19,14 @@ OUT = os.path.join(ROOT, 'data', 'halfday.json')
 HKEX_URL = 'https://www.hkex.com.hk/chi/stat/smstat/ssturnover/ncms/mshtmain_c.htm'
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
 MON = {x: i + 1 for i, x in enumerate(['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'])}
+MIN_TURN = 1e7  # 近20日日均成交额下限（港元1000万），先过滤流动性再取榜单
+
+
+def avg_turn_20(ch, c):
+    """近20个有效交易日日均成交额(港元)；hk.json 的 chart 第2列为每日成交额。"""
+    vals = [r[2] for r in ch.get(c, [])[-40:] if len(r) > 2 and r[2] is not None]
+    vals = vals[-20:]
+    return sum(vals) / len(vals) if vals else None
 
 
 def get(url, decode='utf-8', timeout=30, retries=3):
@@ -100,6 +108,10 @@ def main():
     for c, v in short.items():
         if c not in ch or c not in amounts:
             continue
+        # 先过滤流动性：近20日日均成交额 < 1000万港元的股票直接剔除
+        avg20 = avg_turn_20(ch, c)
+        if avg20 is None or avg20 < MIN_TURN:
+            continue
         amt = v['amt']
         turn = amounts.get(c)
         if not turn or turn <= 0:
@@ -126,7 +138,7 @@ def main():
     out = {
         'market': '港股', 'asof': date, 'n': len(rows),
         'market_pct': market_pct, 'market_total': market_total,
-        'note': '上午沽空金额/上午成交额；较前日、较20日均取日频沽空占比为基准，综合变动=(较前日+较20日均)/2',
+        'note': '上午沽空金额/上午成交额；已先剔除近20日日均成交额低于1000万港元的股票；较前日、较20日均取日频沽空占比为基准，综合变动=(较前日+较20日均)/2',
         'up': up, 'dn': dn,
     }
     json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
