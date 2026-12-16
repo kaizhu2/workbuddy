@@ -69,7 +69,7 @@
     </div>
 
     <div class="sh"><span class="en">04 / Single Name</span><h2>个股透视 · 股价 / 沽空占比 / 成交额</h2><div class="line"></div></div>
-    <p class="sub">输入股票代码，展示过去两年<b>股价走势</b>、<b>每日沽空占成交比</b>折线与<b>每日成交额</b>；下方滑块可调整起止时间范围。</p>
+    <p class="sub">输入股票代码，展示<b>股价走势</b>、<b>每日沽空占成交比</b>折线与<b>每日成交额</b>。默认范围对齐沽空占比的可得区间（当前约近一年），随每日数据积累自动向前延长；下方滑块可手动调整起止时间。</p>
     <div class="panel pad">
       <div class="ctl">
         <div class="field grow">
@@ -162,7 +162,7 @@
     </div>
 
     <div class="sh"><span class="en">03 / Score Detail</span><h2>个股评分透视</h2><div class="line"></div></div>
-    <p class="sub">输入代码查看过去两年股价与 4 项核心数据，以及每个因子的标准化打分与综合分数。综合分数 = 各因子 Z 分数 × 滚动 IC_IR 权重。</p>
+    <p class="sub">输入代码查看股价与 4 项核心数据，以及每个因子的标准化打分与综合分数。默认范围对齐沽空占比的可得区间（当前约近一年），随每日数据积累自动向前延长。综合分数 = 各因子 Z 分数 × 滚动 IC_IR 权重。</p>
     <div class="panel pad">
       <div class="ctl">
         <div class="field grow">
@@ -174,7 +174,7 @@
       </div>
       <div id="chartArea2" style="display:none">
         <div class="charts">
-          <div class="chartbox"><div class="ct">股价走势（近两年）</div><div class="echart" id="ecP2Price"></div></div>
+          <div class="chartbox"><div class="ct">股价走势（近一年，随数据积累延长）</div><div class="echart" id="ecP2Price"></div></div>
           <div class="chartbox"><div class="ct" id="ctP2Data">四项数据情况</div><div class="echart" id="ecP2Data"></div></div>
         </div>
         <div class="rangewrap">
