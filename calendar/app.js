@@ -42,7 +42,8 @@
   /* ---------- 顶部 ---------- */
   function drawHead() {
     var m = DATA.meta;
-    $("hdmeta").textContent = "数据更新 " + m.generated_at.replace("-", "/").replace("-", "/");
+    window.CAL_DATA = DATA; // 供 update.js 读取 meta.generated_at
+    if (typeof window.CALStamp === "function") window.CALStamp();
     $("footerText").textContent = "数据来源：" + m.sources.join("；") + "。日期与预测仅供研究跟踪参考，请以公司、交易所与指数编制方公告为准，不构成投资建议。";
     var sh = el("div");
     DATA.meta.sources.forEach(function (s) { sh.appendChild(el("div", { text: s })); });
@@ -68,22 +69,39 @@
       kpi(DATA.types[t] + " · 30天", n, "累计 " + (DATA.stats.byType[t] || 0));
     });
 
-    // 7 天内提醒：高优先级事件（指数调整 / 港股通 / IPO / 业绩）
+    // 7 天内提醒：高优先级事件（指数调整 / 港股通 / IPO / 业绩 / 三星宏观）
     var A = $("alert"); A.innerHTML = "";
-    var urgent = DATA.events.filter(function (e) {
+    var urgentAll = DATA.events.filter(function (e) {
       var d = daysUntil(e.date);
-      return d >= 0 && d <= 7 && ["index", "connect", "ipo", "earnings"].indexOf(e.type) >= 0;
-    }).slice(0, 8);
-    if (urgent.length) {
+      if (d < 0 || d > 7) return false;
+      if (["index", "connect", "ipo", "earnings"].indexOf(e.type) >= 0) return true;
+      return e.type === "macro" && e.star >= 3;
+    });
+    if (urgentAll.length) {
       var a = el("div", { cls: "alert" });
-      a.appendChild(el("b", { text: "未来 7 天重点提醒" }));
-      urgent.forEach(function (e) {
+      var hd = el("div", { cls: "alert-hd" });
+      hd.appendChild(el("span", { cls: "alert-ico", text: "◆" }));
+      hd.appendChild(el("b", { text: "未来 7 天重点提醒" }));
+      hd.appendChild(el("span", { cls: "alert-cnt", text: urgentAll.length + " 项" }));
+      a.appendChild(hd);
+      var grid = el("div", { cls: "alert-grid" });
+      urgentAll.slice(0, 8).forEach(function (e) {
         var d = daysUntil(e.date);
-        var it = el("span", { cls: "aitem" });
-        it.appendChild(el("span", { cls: "dt", text: e.date.slice(5) + "（" + (d === 0 ? "今天" : d + " 天后") + "）" }));
-        it.appendChild(document.createTextNode(" · [" + (DATA.types[e.type]) + "] " + e.title + (e.market ? "（" + e.market + "）" : "")));
-        a.appendChild(it);
+        var card = el("div", { cls: "acard" });
+        var dd = el("div", { cls: "acard-d" });
+        dd.appendChild(el("b", { text: e.date.slice(5, 7) + "/" + e.date.slice(8) }));
+        dd.appendChild(el("span", { text: d === 0 ? "今天" : (d === 1 ? "明天" : d + " 天后") }));
+        card.appendChild(dd);
+        var body = el("div", { cls: "acard-body" });
+        var top = el("div", { cls: "acard-top" });
+        top.appendChild(typeTag(e.type));
+        if (e.market) top.appendChild(el("span", { cls: "mtag", text: e.market }));
+        body.appendChild(top);
+        body.appendChild(el("div", { cls: "acard-title", text: e.title }));
+        card.appendChild(body);
+        grid.appendChild(card);
       });
+      a.appendChild(grid);
       A.appendChild(a);
     }
   }
@@ -139,7 +157,6 @@
     var evs = filteredEvents();
     var L = $("eventList"); L.innerHTML = "";
     $("resultCount").textContent = "共 " + evs.length + " 项";
-    $("listMeta").textContent = "未来 " + DATA.meta.window.end.slice(5) + " 前 · 共 " + DATA.events.length + " 项事件";
     if (MONTH_FILTER) {
       var clr = el("button", { cls: "morebtn", text: "清除日期筛选：" + MONTH_FILTER + " ×" });
       clr.addEventListener("click", function () { MONTH_FILTER = null; draw(); });
