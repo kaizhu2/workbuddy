@@ -3,7 +3,7 @@ name: semiconductor-daily
 # 半导体研究终端 · 每日全量数据更新
 # 每天北京时间 03:36（UTC 19:36）抓取全部数据并推送：
 #   1) TrendForce / DRAMeXchange 现货价（DRAM / NAND / eMMC / SSD 等全品类）→ data/daily_prices.json
-   1b) CFM闪存市场周度历史价（独立口径，半年）→ data/cfm_history.json
+#   1b) CFM闪存市场周度历史价（独立口径，半年）→ data/cfm_history.json
 #   2) 50 家核心公司行情快照（A 股 / 港股 / 美股）→ 回写 data/sector_data.js
 # 说明：GitHub Actions 的 cron 使用 UTC。03:36 北京时间 = 19:36 UTC（前一日）。
 #       美股此时为美东盘中（夏令时 15:36 ET / 冬令时 14:36 ET），故美股取盘中最新成交价；
@@ -43,15 +43,45 @@ jobs:
       - name: Run all scrapers
         run: python3 semiconductor/scripts/run_all.py
 
+      # 仓库里其他 workflow（IPO / ETF 等）也在并发推 main。裸 git push 撞上
+      # non-fast-forward 会直接失败，所以改为：先把本次生成物存到临时目录，
+      # 每轮对齐最新 origin/main 后再覆盖回去提交，失败退避重试 5 次。
       - name: Commit & push
         run: |
+          set -uo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add semiconductor/data/daily_prices.json semiconductor/data/cfm_history.json semiconductor/data/sector_data.js semiconductor/data/leader_prices.json semiconductor/data/leader_prices.js semiconductor/data/leader_cache.json semiconductor/data/sia_monthly.json
-          if git diff --cached --quiet; then
-            echo "No data change, skip commit."
-          else
+
+          FILES="semiconductor/data/daily_prices.json semiconductor/data/cfm_history.json semiconductor/data/sector_data.js semiconductor/data/leader_prices.json semiconductor/data/leader_prices.js semiconductor/data/leader_cache.json semiconductor/data/sia_monthly.json"
+
+          STAGE=$(mktemp -d)
+          for f in $FILES; do
+            if [ -f "$f" ]; then
+              mkdir -p "$STAGE/$(dirname "$f")"
+              cp "$f" "$STAGE/$f"
+            fi
+          done
+
+          for attempt in 1 2 3 4 5; do
+            echo "--- 第 $attempt 次尝试 ---"
+            git fetch --quiet origin main
+            git reset --quiet --hard origin/main
+            for f in $FILES; do
+              if [ -f "$STAGE/$f" ]; then cp "$STAGE/$f" "$f"; fi
+            done
+            git add $FILES
+            if git diff --cached --quiet; then
+              echo "No data change, skip commit."
+              exit 0
+            fi
             git diff --cached --stat
-            git commit -m "chore(semi): daily data refresh $(TZ=Asia/Shanghai date +%F) (spot prices + quotes)"
-            git push
-          fi
+            git commit --quiet -m "chore(semi): daily data refresh $(TZ=Asia/Shanghai date +'%F %H:%M') (spot prices + quotes)"
+            if git push --quiet origin HEAD:main; then
+              echo "推送成功（第 $attempt 次尝试）"
+              exit 0
+            fi
+            echo "推送失败，$((attempt * 10)) 秒后重试"
+            sleep $((attempt * 10))
+          done
+          echo "::error::推送重试 5 次仍失败"
+          exit 1
