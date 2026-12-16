@@ -167,12 +167,22 @@ function setupRange(sel,cb){
   }
   rs.addEventListener('input',upd);re.addEventListener('input',upd);upd();
 }
+// 沽空占比(列1)首个有效数据点位置(百分比)，作为图表默认起点。
+// 这样默认只显示有沽空数据的区间(当前约近一年)；以后每日积累数据后起点自动前移、范围自动延长。
+function shortStartPct(arr){
+  if(!arr||!arr.length)return 0;
+  for(var i=0;i<arr.length;i++){if(arr[i][1]!=null&&arr[i][1]!=='')return +(i/(arr.length-1)*100).toFixed(2);}
+  return 0;
+}
 function drawPage1(){
   var d=DATA[mkt],code=($('#stockInput').value||'').trim().toUpperCase();
   if(!d||!d.chart[code]){$('#chartEmpty').style.display='';$('#chartArea').style.display='none';$('#chartEmpty').textContent=d&&code?('未找到 '+code+' 的数据，请检查代码'):'输入代码后显示个股图表';return;}
   $('#chartEmpty').style.display='none';$('#chartArea').style.display='';
   $('#ctPrice').textContent=code+' '+(d.names[code]||'')+' · 股价走势';
-  window._p1={code:code,arr:d.chart[code],dates:d.chart_dates};
+  var arr1=d.chart[code];
+  window._p1={code:code,arr:arr1,dates:d.chart_dates};
+  var sp1=shortStartPct(arr1);
+  $('#rsP1').value=sp1; $('#reP1').value=100;
   setupRange('#rangeP1',function(a,b){
     if(!window._p1)return;
     renderP1Charts(a,b);
@@ -319,7 +329,10 @@ function drawPage2(){
   var d=DATA[mkt],code=($('#stockInput2').value||'').trim().toUpperCase();
   if(!d||!d.chart[code]){$('#chartEmpty2').style.display='';$('#chartArea2').style.display='none';$('#chartEmpty2').textContent=d&&code?('未找到 '+code):'输入代码后显示个股图表与评分';return;}
   $('#chartEmpty2').style.display='none';$('#chartArea2').style.display='';
-  window._p2={code:code,arr:d.chart[code],dates:d.chart_dates};
+  var arr2=d.chart[code];
+  window._p2={code:code,arr:arr2,dates:d.chart_dates};
+  var sp2=shortStartPct(arr2);
+  $('#rsP2').value=sp2; $('#reP2').value=100;
   setupRange('#rangeP2',function(a,b){renderP2Charts(a,b);});
   renderP2Charts(+$('#rsP2').value,+$('#reP2').value);
   renderScoreDetail(code,d);
