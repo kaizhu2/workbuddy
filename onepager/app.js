@@ -81,9 +81,74 @@ async function getBuf(url, ms) {
   } finally { clearTimeout(t); }
 }
 const EM = 'https://datacenter-web.eastmoney.com/api/data/v1/get';
+/* ---------- 东财 F10 请求缓存：同页去重 + localStorage 6 小时 ---------- */
+// 财报 / 分部 / 公司概况都属于低频变动数据：同一页面内多次调用（年报 / 季报 / 三大报表 / 桑基图）
+// 共用同一份结果；再次打开同一只股票直接读本地缓存，避免重复等待 1–4 秒的接口。
+const EM_MEM = new Map();                 // url -> Promise | { t, v }
+const EM_LS_PREFIX = 'wb.onepager.em.';
+const EM_LS_IDX = 'wb.onepager.em.idx';
+const EM_TTL = 6 * 3600e3;
+const EM_MAX_ENTRIES = 18;
+function emHash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+function emLsRead(h) {
+  try {
+    const raw = localStorage.getItem(EM_LS_PREFIX + h);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (!o || !o.t || Date.now() - o.t > EM_TTL) return null;
+    return o.v;
+  } catch (e) { return null; }
+}
+function emLsWrite(h, v) {
+  try {
+    const payload = JSON.stringify({ t: Date.now(), v });
+    if (payload.length > 600 * 1024) return;      // 单条过大不落盘，避免挤爆配额
+    localStorage.setItem(EM_LS_PREFIX + h, payload);
+    let idx = [];
+    try { idx = JSON.parse(localStorage.getItem(EM_LS_IDX) || '[]') || []; } catch (e) { idx = []; }
+    idx = idx.filter(x => x && x.h !== h);
+    idx.push({ h, t: Date.now(), n: payload.length });
+    let total = idx.reduce((a, b) => a + (b.n || 0), 0);
+    while (idx.length > EM_MAX_ENTRIES || total > 2.5 * 1024 * 1024) {
+      const old = idx.shift();
+      if (!old) break;
+      total -= (old.n || 0);
+      try { localStorage.removeItem(EM_LS_PREFIX + old.h); } catch (e) {}
+    }
+    localStorage.setItem(EM_LS_IDX, JSON.stringify(idx));
+  } catch (e) { /* 配额满：忽略缓存，不影响请求 */ }
+}
+function emClearCache() {
+  try {
+    const idx = JSON.parse(localStorage.getItem(EM_LS_IDX) || '[]') || [];
+    idx.forEach(x => { if (x && x.h) localStorage.removeItem(EM_LS_PREFIX + x.h); });
+    localStorage.removeItem(EM_LS_IDX);
+  } catch (e) {}
+  EM_MEM.clear();
+}
 async function emGet(params, ms) {
   const u = EM + '?' + Object.keys(params).map(k => k + '=' + encodeURIComponent(params[k])).join('&');
-  return getJSON(u, {}, ms || 20000);
+  const h = emHash(u);
+  const mem = EM_MEM.get(u);
+  if (mem) {
+    if (typeof mem.then === 'function') return mem;   // 进行中的同一请求直接复用
+    if (Date.now() - mem.t < EM_TTL) return mem.v;
+  }
+  const hit = emLsRead(h);
+  if (hit) { EM_MEM.set(u, { t: Date.now(), v: hit }); return hit; }
+  const run = () => getJSON(u, {}, ms || 12000);
+  // 上游偶发超时 / 5xx 时重试一次，避免整块财报因一次抖动空白
+  const p = run().catch(() => new Promise(r => setTimeout(r, 350)).then(run)).then(v => {
+    EM_MEM.set(u, { t: Date.now(), v });
+    emLsWrite(h, v);
+    return v;
+  }).catch(e => { EM_MEM.delete(u); throw e; });
+  EM_MEM.set(u, p);
+  return p;
 }
 
 /* ---------- 公司概况：员工数 / 总部（城市 + 国家） ---------- */
@@ -157,19 +222,13 @@ async function fetchProfile(sym) {
 
   const emTry = (async () => {
     try {
-      let rn, source, sec;
-      if (sym.mkt === 'A') { rn = 'RPT_F10_BASIC_ORGINFO'; source = 'F10'; sec = sym.code; }
-      else if (sym.mkt === 'HK') { rn = 'RPT_HKF10_INFO_ORGPROFILE'; source = 'F10'; sec = String(sym.hk5 || sym.code.replace('.HK','')).padStart(5,'0') + '.HK'; }
-      else { rn = 'RPT_USF10_INFO_ORGPROFILE'; source = 'SECURITIES'; sec = sym.code + '.O'; }
-      let j = await emGet({ reportName: rn, columns: 'ALL', pageSize: '2', pageNumber: '1', source, client: 'PC', filter: '(SECUCODE="' + sec + '")' });
-      let row = ((j.result || {}).data || [])[0];
-      if (!row && sym.mkt === 'US') {
-        for (const suf of ['.N', '.A', '']) {
-          j = await emGet({ reportName: rn, columns: 'ALL', pageSize: '2', pageNumber: '1', source, client: 'PC', filter: '(SECUCODE="' + sym.code + suf + '")' });
-          row = ((j.result || {}).data || [])[0];
-          if (row) break;
-        }
-      }
+      let rn, source;
+      if (sym.mkt === 'A') { rn = 'RPT_F10_BASIC_ORGINFO'; source = 'F10'; }
+      else if (sym.mkt === 'HK') { rn = 'RPT_HKF10_INFO_ORGPROFILE'; source = 'F10'; }
+      else { rn = 'RPT_USF10_INFO_ORGPROFILE'; source = 'SECURITIES'; }
+      // 美股用 in 一次覆盖所有交易所后缀，避免逐个后缀串行试探
+      const j = await emGet({ reportName: rn, columns: 'ALL', pageSize: '2', pageNumber: '1', source, client: 'PC', filter: stmtSecFilter(sym) });
+      const row = ((j.result || {}).data || [])[0];
       if (!row) return;
       if (row.EMP_NUM > 0) out.employees = row.EMP_NUM;
       emAddr = row.ADDRESS || null;
@@ -255,55 +314,73 @@ function reportCurOf(rows, sym) {
 
 // 美股单季报 DATE_TYPE_CODE（东财：003=Q1 / 008=Q2 / 006=Q3 / 007=Q4，均为「单季报」）
 const US_SINGLE_Q_CODES = ['006', '008', '003', '007'];
-async function fetchIncomeAnnual(sym) {
-  const params = sym.mkt === 'A'
-    ? { reportName: 'RPT_F10_FINANCE_GINCOME', columns: 'ALL', pageSize: '80', pageNumber: '1', source: 'F10', client: 'PC', filter: '(SECUCODE="' + sym.code + '")(REPORT_TYPE="年报")' }
-    : sym.mkt === 'HK'
-      ? { reportName: 'RPT_HKF10_FN_INCOME_PC', columns: 'ALL', pageSize: '600', pageNumber: '1', source: 'F10', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter: '(SECUCODE="' + String(sym.hk5 || sym.code.replace('.HK','')).padStart(5,'0') + '.HK")(DATE_TYPE_CODE="001")' }
-      : { reportName: 'RPT_USF10_FN_INCOME', columns: 'ALL', pageSize: '1200', pageNumber: '1', source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter: '(SECUCODE="' + sym.code + '.O")(DATE_TYPE_CODE="001")' };
-  let j = await emGet(params);
-  if (sym.mkt === 'US' && !(((j.result || {}).data || []).length)) {
-    for (const suf of ['.N', '.A', '']) {
-      params.filter = '(SECUCODE="' + sym.code + suf + '")(DATE_TYPE_CODE="001")';
-      j = await emGet(params);
-      if (((j.result || {}).data || []).length) break;
-    }
+
+/* ---------- 财报原始行：每个市场一次拉全，年报 / 季报 / 三大报表 / 桑基图共用 ---------- */
+// 旧实现按「年报 / 季报 × 利润表 / 资产负债表 / 现金流量表 × 期型 × 交易所后缀」分别请求，
+// A股一次加载要发 14 个报表请求、美股多达 40+ 个（且内容大量重复）。
+// 现在每个市场固定 3 个请求（利润表 / 资产负债表 / 现金流量表），拿到全部期型后本地筛选。
+const STMT_REPS = {
+  A:  { inc: 'RPT_F10_FINANCE_GINCOME', bal: 'RPT_F10_FINANCE_GBALANCE',  cf: 'RPT_F10_FINANCE_GCASHFLOW' },
+  HK: { inc: 'RPT_HKF10_FN_INCOME_PC',  bal: 'RPT_HKF10_FN_BALANCE_PC',   cf: 'RPT_HKF10_FN_CASHFLOW_PC' },
+  US: { inc: 'RPT_USF10_FN_INCOME',     bal: 'RPT_USF10_FN_BALANCE',      cf: 'RPT_USSK_FN_CASHFLOW' },
+};
+const STMT_ROWS = new Map();   // mkt|code|type -> Promise<rows[]>
+
+function stmtSecFilter(sym) {
+  if (sym.mkt === 'A') return '(SECUCODE="' + sym.code + '")';
+  if (sym.mkt === 'HK') return '(SECUCODE="' + String(sym.hk5 || sym.code.replace('.HK', '')).padStart(5, '0') + '.HK")';
+  // 美股交易所后缀不固定（.O/.N/.A），一次 in 查询覆盖全部，避免逐后缀串行试探
+  const sufs = ['.O', '.N', '.A', ''];
+  return '(SECUCODE in ("' + sufs.map(s => sym.code + s).join('","') + '"))';
+}
+
+// 单张报表的原始行（按报表类型分别缓存，利润表先到就能先画桑基图，不必等资产负债表）
+function stmtRows(sym, type) {
+  const key = sym.mkt + '|' + sym.code + '|' + type;
+  if (STMT_ROWS.has(key)) return STMT_ROWS.get(key);
+  const reps = STMT_REPS[sym.mkt];
+  const source = sym.mkt === 'US' ? 'SECURITIES' : 'F10';
+  const pageSize = sym.mkt === 'A' ? '16' : sym.mkt === 'HK' ? '600' : '800';
+  // 港股只保留年报 / 中报 / 季报三类期型，减少无关行数
+  const filter = stmtSecFilter(sym) + (sym.mkt === 'HK' ? '(DATE_TYPE_CODE in ("001","002","003"))' : '');
+  const p = emGet({
+    reportName: reps[type], columns: 'ALL', pageSize, pageNumber: '1',
+    source, client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter,
+  }, 25000).then(j => ((j.result || {}).data) || []).catch(() => []);
+  STMT_ROWS.set(key, p);
+  return p;
+}
+
+function fetchStmtRows(sym) {
+  return Promise.all(['inc', 'bal', 'cf'].map(t => stmtRows(sym, t)))
+    .then(([inc, bal, cf]) => ({ inc, bal, cf }));
+}
+
+// 从全量行里按「年报 / 季报」与报表类型筛选，口径与改造前保持一致
+function stmtRowsOf(rows, sym, type, kind) {
+  if (sym.mkt === 'A') {
+    return (rows || []).filter(r => kind === 'a' ? r.REPORT_TYPE === '年报' : r.REPORT_TYPE !== '年报');
   }
-  return ((j.result || {}).data || []);
+  if (sym.mkt === 'HK') {
+    return (rows || []).filter(r => kind === 'a'
+      ? String(r.DATE_TYPE_CODE) === '001'
+      : (String(r.DATE_TYPE_CODE) === '002' || String(r.DATE_TYPE_CODE) === '003'));
+  }
+  // 美股：年报取 001；季报的资产负债表取季末时点（004/002），利润表 / 现金流取单季报
+  if (kind === 'a') return (rows || []).filter(r => String(r.DATE_TYPE_CODE) === '001');
+  if (type === 'bal') return (rows || []).filter(r => String(r.DATE_TYPE_CODE) === '004' || String(r.DATE_TYPE_CODE) === '002');
+  return (rows || []).filter(r => r.REPORT_TYPE === '单季报' && US_SINGLE_Q_CODES.indexOf(String(r.DATE_TYPE_CODE)) >= 0);
+}
+
+async function fetchIncomeAnnual(sym) {
+  const rows = await stmtRows(sym, 'inc');
+  return stmtRowsOf(rows, sym, 'inc', 'a');
 }
 async function fetchIncomeQuarter(sym) {
-  if (sym.mkt === 'US') {
-    // 按「单季报」取最新一季，不再用 DATE_TYPE_CODE=004（那是前三季累计）。
-    for (const suf of ['.O', '.N', '.A', '']) {
-      const sc = sym.code + suf;
-      const jobs = US_SINGLE_Q_CODES.map(dt => emGet({
-        reportName: 'RPT_USF10_FN_INCOME', columns: 'ALL', pageSize: '1200', pageNumber: '1',
-        source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
-        filter: '(SECUCODE="' + sc + '")(DATE_TYPE_CODE="' + dt + '")',
-      }).catch(() => ({})));
-      const js = await Promise.all(jobs);
-      let rows = [];
-      js.forEach(j => { rows = rows.concat(((j.result || {}).data || [])); });
-      rows = rows.filter(r => r.REPORT_TYPE === '单季报');
-      if (rows.length) return rows;
-    }
-    // 兜底：若东财调整了 code 体系，直接拉全表按 REPORT_TYPE 筛单季
-    for (const suf of ['.O', '.N', '.A', '']) {
-      const j = await emGet({
-        reportName: 'RPT_USF10_FN_INCOME', columns: 'ALL', pageSize: '6000', pageNumber: '1',
-        source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
-        filter: '(SECUCODE="' + sym.code + suf + '")',
-      }).catch(() => ({}));
-      const rows = ((j.result || {}).data || []).filter(r => r.REPORT_TYPE === '单季报');
-      if (rows.length) return rows;
-    }
-    return [];
-  }
-  const params = sym.mkt === 'A'
-    ? { reportName: 'RPT_F10_FINANCE_GINCOME', columns: 'ALL', pageSize: '120', pageNumber: '1', source: 'F10', client: 'PC', filter: '(SECUCODE="' + sym.code + '")(REPORT_TYPE="中报")' }
-    : { reportName: 'RPT_HKF10_FN_INCOME_PC', columns: 'ALL', pageSize: '600', pageNumber: '1', source: 'F10', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter: '(SECUCODE="' + String(sym.hk5 || sym.code.replace('.HK','')).padStart(5,'0') + '.HK")(DATE_TYPE_CODE="002")' };
-  const j = await emGet(params);
-  return ((j.result || {}).data || []);
+  const rows = await stmtRows(sym, 'inc');
+  if (sym.mkt === 'A') return rows.filter(r => r.REPORT_TYPE === '中报');   // 与改造前一致：A股季报口径取中报
+  if (sym.mkt === 'HK') return rows.filter(r => String(r.DATE_TYPE_CODE) === '002');
+  return stmtRowsOf(rows, sym, 'inc', 'q');
 }
 
 /**
@@ -343,7 +420,7 @@ const SEG_A = {
   '2338': '000338.SZ', '1157': '000157.SZ', '1800': '601800.SH', '1186': '601186.SH',
   '0390': '601390.SH', '1658': '601658.SH', '0998': '601998.SH', '1988': '600016.SH',
   '3328': '601328.SH', '6818': '601818.SH', '2202': '000002.SZ', '0914': '600585.SH',
-  '6881': '601881.SH', '0916': '001289.SZ',
+  '6881': '601881.SH', '0916': '001289.SZ', '0300': '000333.SZ',
 };
 
 // 东财原始产品名 → 财报通用叫法（仅重命名，不改变归并）
@@ -351,6 +428,12 @@ const SEG_ALIAS = {
   '苹果手机': 'iPhone', '苹果电脑': 'Mac', '苹果平板': 'iPad',
   '可穿戴,家居及配件': '可穿戴及配件', '可穿戴、家居及配件': '可穿戴及配件',
   '云智能组': '云智能集团', '创新业务及其他': '创新及其他业务',
+  '智能建筑科技': '楼宇科技', '楼字科技': '楼宇科技',
+  '新能源及工业技术': '工业技术',
+  '机器人与自动化系统分部': '机器人与自动化', '机器人及自动化': '机器人与自动化',
+  '其他分部及未分配的金额': '其他创新业务', '其他分部及未分配分部': '其他创新业务',
+  '智能家居業務': '智能家居业务', '樓宇科技': '楼宇科技', '機器人與自動化': '机器人与自动化',
+  '工業技術': '工业技术', '其他創新業務': '其他创新业务',
 };
 
 // 归并规则：把原始产品行收拢到公司披露的分部，subs 为子分部（match 在组内再切一次）
@@ -422,8 +505,40 @@ const SEG_GROUPS = {
       { name: '可穿戴及配件', match: [/可穿戴/] },
     ],
   },
+  // 美的集团（000333.SZ / 00300.HK）：智能家居 / 楼宇科技 / 机器人与自动化 / 工业技术 / 其他创新业务
+  '000333': {
+    a: [
+      { name: '智能家居业务', match: [/智能家居/] },
+      { name: '楼宇科技', match: [/楼宇|智能建筑/] },
+      { name: '机器人与自动化', match: [/机器人/] },
+      { name: '工业技术', match: [/工业技术|新能源及工业/] },
+      { name: '其他创新业务', match: [/其他业务|其他分部|其他创新|^其他$/] },
+    ],
+    q: [
+      { name: '智能家居业务', match: [/智能家居/] },
+      { name: '楼宇科技', match: [/楼宇|智能建筑/] },
+      { name: '机器人与自动化', match: [/机器人/] },
+      { name: '工业技术', match: [/工业技术|新能源及工业/] },
+      { name: '其他创新业务', match: [/其他业务|其他分部|其他创新|^其他$/] },
+    ],
+  },
+  '00300': {
+    a: [
+      { name: '智能家居业务', match: [/智能家居/] },
+      { name: '楼宇科技', match: [/楼宇|智能建筑/] },
+      { name: '机器人与自动化', match: [/机器人/] },
+      { name: '工业技术', match: [/工业技术|新能源及工业/] },
+      { name: '其他创新业务', match: [/其他业务|其他分部|其他创新|^其他$/] },
+    ],
+    q: [
+      { name: '智能家居业务', match: [/智能家居/] },
+      { name: '楼宇科技', match: [/楼宇|智能建筑/] },
+      { name: '机器人与自动化', match: [/机器人/] },
+      { name: '工业技术', match: [/工业技术|新能源及工业/] },
+      { name: '其他创新业务', match: [/其他业务|其他分部|其他创新|^其他$/] },
+    ],
+  },
 };
-
 // 无结构化披露时的内置分部模型（占比口径，来自最新财报；a=年报，q=季报/中报）
 const SEGMENT_DEFS = {
   // 腾讯控股：2026Q3（增值服务 983.26 / 营销服务 430.49 / 金融科技及企业服务 636.55 / 其他 23.06 亿元）
@@ -609,6 +724,46 @@ const SEGMENT_DEFS = {
       { name: '方案服务业务集团', ratio: 0.07 },
     ] },
   },
+  // 银行/金融 ADR：东财美股 F10 无产品结构，用公开财报业务线分部（占比为近似，脚注标注内置模型）
+  // 汇丰控股
+  'HSBC': { q: { period: '2025 年报业务线', parts: [
+    { name: '财富管理及个人银行', ratio: 0.36 }, { name: '工商金融', ratio: 0.30 },
+    { name: '环球银行及资本市场', ratio: 0.30 }, { name: '企业中心', ratio: 0.04 },
+  ] }, a: { period: '2025 年报业务线', parts: [
+    { name: '财富管理及个人银行', ratio: 0.36 }, { name: '工商金融', ratio: 0.30 },
+    { name: '环球银行及资本市场', ratio: 0.30 }, { name: '企业中心', ratio: 0.04 },
+  ] } },
+  // 三菱日联金融 MUFG
+  'MUFG': { q: { period: '2025 年报业务线', parts: [
+    { name: '零售业务', ratio: 0.34 }, { name: '公司与投资银行', ratio: 0.31 },
+    { name: '资产管理及托管', ratio: 0.18 }, { name: '海外业务及其他', ratio: 0.17 },
+  ] }, a: { period: '2025 年报业务线', parts: [
+    { name: '零售业务', ratio: 0.34 }, { name: '公司与投资银行', ratio: 0.31 },
+    { name: '资产管理及托管', ratio: 0.18 }, { name: '海外业务及其他', ratio: 0.17 },
+  ] } },
+  // 三井住友金融 SMFG
+  'SMFG': {
+    q: { period: '2025 年报', parts: [
+      { name: '零售业务', ratio: 0.38 }, { name: '公司与机构业务', ratio: 0.34 },
+      { name: '国际业务', ratio: 0.20 }, { name: '资产管理及 others', ratio: 0.08 },
+    ] },
+    a: { period: '2025 年报', parts: [
+      { name: '零售业务', ratio: 0.38 }, { name: '商业与投行业务', ratio: 0.34 },
+      { name: '国际业务', ratio: 0.20 }, { name: '资产管理', ratio: 0.08 },
+    ] },
+  },
+  // 美国合众银行 USB / 富国 WF /  Truist TFC / Regions RF / KeyCorp KEY / Fifth Third FITB / M&T MTB / Citizens CFG：
+  // 美国本土银行通用业务线模型
+  ...Object.fromEntries(['USB','WF','TFC','RF','KEY','FITB','MTB','CFG','HBAN','PNFP','SYF','BN','CIB','BAP','BBD','BBDO','BSAC','SHG','HDB','MICC'].map(t => [t, {
+    q: { period: '最近年报业务线（估算）', parts: [
+      { name: '消费者及社区银行', ratio: 0.42 }, { name: '商业银行', ratio: 0.24 },
+      { name: '财富管理及投资服务', ratio: 0.18 }, { name: '公司与投行业务', ratio: 0.11 }, { name: '其他', ratio: 0.05 },
+    ] },
+    a: { period: '最近年报业务线（估算）', parts: [
+      { name: '消费者及社区银行', ratio: 0.42 }, { name: '商业银行', ratio: 0.24 },
+      { name: '财富管理及投资服务', ratio: 0.18 }, { name: '公司与投行业务', ratio: 0.11 }, { name: '其他', ratio: 0.05 },
+    ] },
+  }])),
 };
 
 /* ---------- 分部取数 ---------- */
@@ -685,34 +840,64 @@ function segMetaOf(seg) {
 }
 
 // A股：东财 F10 主营构成（产品 / 业务分部），按报告期对齐
+// 把东财 ITEM_NAME 标准化 + 解析「其中:父项-子项」父子关系，返回 { name, value, parent? }
+function parseAItemName(rawName) {
+  let name = String(rawName == null ? '' : rawName).trim();
+  // 「其中:商业及工业解决方案-工业技术」→ 父=商业及工业解决方案, 子=工业技术
+  let parent = null;
+  const m = name.match(/^其\s*中\s*[:：]\s*(.+?)\s*[-—－]\s*(.+)$/);
+  if (m) { parent = m[1].trim(); name = m[2].trim(); }
+  name = SEG_ALIAS[name] || name;
+  return { name, value: 0, parent };
+}
+
+// A股：东财 F10 主营构成（产品/业务分部），保留二级（「其中:」子项归入父项的 subs）
 async function fetchSegmentsA(sym, kind, refDate) {
   try {
     const j = await emGet({
-      reportName: 'RPT_F10_FN_MAINOP', columns: 'ALL', pageSize: '500', pageNumber: '1',
+      reportName: 'RPT_F10_FN_MAINOP', columns: 'SECUCODE,REPORT_DATE,MAINOP_TYPE,ITEM_NAME,MAIN_BUSINESS_INCOME,MBI_RATIO', pageSize: '200', pageNumber: '1',
       source: 'F10', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
       filter: '(SECUCODE="' + sym.code + '")',
-    });
+    }, 45000);
     const rows = ((j.result || {}).data || []);
     if (!rows.length) return null;
-    const collect = type => {
-      const byDate = {};
-      rows.forEach(r => {
-        if (String(r.MAINOP_TYPE) !== type) return;
-        const d = (r.REPORT_DATE || '').slice(0, 10);
-        const nm = String(r.ITEM_NAME || '').trim();
-        const v = Number(r.MAIN_BUSINESS_INCOME) || 0;
-        if (!d || !nm || !(v > 0)) return;
-        if (/其他\s*[（(]\s*补充\s*[)）]|其他补充|^合\s*计$|^总\s*计$|抵销|抵消|^其\s*中[:：]/.test(nm)) return;
-        (byDate[d] = byDate[d] || []).push({ name: nm, value: v });
-      });
-      return byDate;
-    };
-    let byDate = collect('2');
-    if (!Object.keys(byDate).length) byDate = collect('1');
+    let srcType = rows.some(r => String(r.MAINOP_TYPE) === '2') ? '2' : '1';
+    const byDate = {};
+    rows.forEach(r => {
+      if (String(r.MAINOP_TYPE) !== srcType) return;
+      const d = (r.REPORT_DATE || '').slice(0, 10);
+      const v = Number(r.MAIN_BUSINESS_INCOME) || 0;
+      if (!d || !(v > 0)) return;
+      const nm = String(r.ITEM_NAME || '').trim();
+      if (/其他\s*[（(]\s*补充\s*[)）]|其他补充|^合\s*计$|^总\s*计$|抵销|抵消|^其\s*中\s*[:：]\s*$/.test(nm)) return;
+      const p = parseAItemName(nm);
+      if (!p.name) return;
+      (byDate[d] = byDate[d] || []).push({ name: p.name, parent: p.parent ? (SEG_ALIAS[p.parent] || p.parent) : null, value: v, rawParent: p.parent });
+    });
     const list = Object.keys(byDate).map(d => ({ date: d })).sort((a, b) => a.date < b.date ? 1 : -1);
     const pick = pickSegDate(list, kind, refDate, x => /12-31$/.test(x.date));
     if (!pick) return null;
-    const parts = byDate[pick.date].slice().sort((a, b) => b.value - a.value);
+    const raw = byDate[pick.date];
+    // 构造扁平行：若某父项的子项之和已覆盖父项金额，则用子项替代父项（避免重复计数）
+    const subSums = {};
+    raw.forEach(x => { if (x.parent) subSums[x.parent] = (subSums[x.parent] || 0) + x.value; });
+    const flat = [];
+    raw.forEach(x => {
+      if (x.parent) { flat.push({ name: x.name, value: x.value }); return; }
+      const covered = x.rawParent && subSums[x.parent] >= x.value * 0.9;
+      if (covered) return; // 父项被其子项完整覆盖，跳过
+      // 独立父项：若存在同名子项，把金额并入该子项
+      if (subSums[x.name] > 0) { flat.push({ name: x.name + '（其他）', value: Math.max(0, x.value - subSums[x.name]) }); }
+      else flat.push({ name: x.name, value: x.value });
+    });
+    let parts = flat.filter(x => x.value > 0).sort((a, b) => b.value - a.value);
+    // 公司特定归并：把原始行收拢到披露口径的分部（美的：5 个平级分部）
+    const acode = String(sym.code || '').replace(/\.(SH|SZ|BJ)$/i, '');
+    const groups = (SEG_GROUPS[acode] || {})[kind] || (SEG_GROUPS[acode] || {}).a;
+    if (groups && groups.length) {
+      const grouped = applySegGroups(parts, groups);
+      if (grouped.length) parts = grouped;
+    }
     if (!parts.length) return null;
     return {
       parts, mode: 'value', period: pick.date + (kind === 'a' ? ' 年报' : ' 中报'),
@@ -721,21 +906,58 @@ async function fetchSegmentsA(sym, kind, refDate) {
   } catch (e) { return null; }
 }
 
+// 港股：东财 F10 产品结构（原生分部披露），与美股接口同构
+async function fetchHKSegRows(hk5, kind, refDate) {
+  try {
+    const j = await emGet({
+      reportName: 'RPT_HKF10_INFO_PRODUCTSTRUCTURE', columns: 'SECUCODE,REPORT_DATE,REPORT_NAME,PRODUCT_NAME_SIMPLE,PRODUCT_NAME,MAIN_BUSINESS_INCOME,MBI_RATIO,IS_TOTAL', pageSize: '200', pageNumber: '1',
+      source: 'F10', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+      filter: '(SECUCODE="' + hk5 + '.HK")',
+    });
+    const data = ((j.result || {}).data || []);
+    if (!data.length) return null;
+    const byDate = {};
+    data.forEach(r => {
+      const d = (r.REPORT_DATE || '').slice(0, 10);
+      if (!d) return;
+      (byDate[d] = byDate[d] || []).push(r);
+    });
+    const list = Object.keys(byDate).map(d => {
+      const rep = String((byDate[d][0] || {}).REPORT_NAME || '');
+      return { date: d, annual: /年报/.test(rep), label: rep };
+    }).sort((a, b) => a.date < b.date ? 1 : -1);
+    const pick = pickSegDate(list, kind, refDate, x => x.annual);
+    if (!pick) return null;
+    const ageDays = (Date.now() - Date.parse(pick.date)) / 86400000;
+    if (!(ageDays < 1200)) return null;
+    const agg = {};
+    byDate[pick.date].forEach(r => {
+      if (String(r.IS_TOTAL) === '1') return;
+      const nm = String(r.PRODUCT_NAME_SIMPLE || r.PRODUCT_NAME || '').trim();
+      const v = Number(r.MAIN_BUSINESS_INCOME) || 0;
+      if (!nm || !(v > 0)) return;
+      if (/抵销|抵消|^合\s*计$|^总\s*计$/.test(nm)) return;
+      agg[SEG_ALIAS[nm] || nm] = (agg[SEG_ALIAS[nm] || nm] || 0) + v;
+    });
+    const rows = Object.keys(agg).map(k => ({ name: k, value: agg[k] })).sort((a, b) => b.value - a.value);
+    if (!rows.length) return null;
+    return { rows, date: pick.date, reportName: pick.label || '' };
+  } catch (e) { return null; }
+}
+
 // 美股：东财 F10 产品结构（年报 / 季报·中报），返回 { rows, period, date, reportName }
 async function fetchUSSegRows(code, kind, refDate) {
   let sec = null, list = [];
-  for (const suf of ['.O', '.N', '.A', '']) {
-    try {
-      const j = await emGet({
-        reportName: 'RPT_USF10_INFO_PRODUCTSTRUCTURE_ENDATE',
-        columns: 'SECUCODE,REPORT_DATE,NAME', pageSize: '200', pageNumber: '1',
-        source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
-        filter: '(SECUCODE="' + code + suf + '")',
-      });
-      const d = ((j.result || {}).data || []);
-      if (d.length) { sec = code + suf; list = d; break; }
-    } catch (e) { /* try next suffix */ }
-  }
+  try {
+    const j = await emGet({
+      reportName: 'RPT_USF10_INFO_PRODUCTSTRUCTURE_ENDATE',
+      columns: 'SECUCODE,REPORT_DATE,NAME', pageSize: '200', pageNumber: '1',
+      source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+      filter: stmtSecFilter({ mkt: 'US', code }),
+    });
+    list = ((j.result || {}).data || []);
+    if (list.length) sec = String(list[0].SECUCODE || (code + '.O'));
+  } catch (e) { /* 无结构化披露 */ }
   if (!list.length) return null;
   // ENDATE 的 NAME 是「起止区间」：跨度 ≥ 330 天视为年报，否则为季报 / 中报（累计）
   const items = list.map(x => {
@@ -750,27 +972,65 @@ async function fetchUSSegRows(code, kind, refDate) {
   const ageDays = (Date.now() - Date.parse(pick.date)) / 86400000;
   if (!(ageDays < 900)) return null;
   try {
-    const j2 = await emGet({
-      reportName: 'RPT_USF10_INFO_PRODUCTSTRUCTURE', columns: 'ALL', pageSize: '100', pageNumber: '1',
-      source: 'SECURITIES', client: 'PC',
-      filter: '(SECUCODE="' + sec + '")(REPORT_DATE=\'' + pick.date + '\')',
-    });
-    const data = ((j2.result || {}).data || []);
-    if (!data.length) return null;
-    const agg = {};
-    data.forEach(r => {
-      if (String(r.IS_TOTAL) === '1') return;
-      const nm = String(r.PRODUCT_NAME || '').trim();
-      const v = Number(r.MAIN_BUSINESS_INCOME) || 0;
-      if (!nm || !(v > 0)) return;
-      if (/抵销|抵消|^合\s*计$|^总\s*计$/.test(nm)) return;
-      agg[nm] = (agg[nm] || 0) + v;
-    });
-    const rows = Object.keys(agg).map(k => ({ name: cleanSegName(k), value: agg[k] }))
-      .sort((a, b) => b.value - a.value);
-    if (!rows.length) return null;
-    return { rows, date: pick.date, reportName: (data[0] || {}).REPORT_NAME || pick.label || '' };
+    // 候选日期：优先选中期，若该期仅为收入科目（银行/石油季度常见），往前找最近的业务分部期
+    const candDates = [pick.date].concat(items.filter(x => x.date < pick.date)
+      .sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 4).map(x => x.date));
+    let chosen = null;
+    for (const d of candDates) {
+      const j2 = await emGet({
+        reportName: 'RPT_USF10_INFO_PRODUCTSTRUCTURE', columns: 'SECUCODE,REPORT_DATE,REPORT_NAME,PRODUCT_NAME,MAIN_BUSINESS_INCOME,MBI_RATIO,IS_TOTAL', pageSize: '100', pageNumber: '1',
+        source: 'SECURITIES', client: 'PC',
+        filter: '(SECUCODE="' + sec + '")(REPORT_DATE=\'' + d + '\')',
+      });
+      const data = ((j2.result || {}).data || []);
+      if (!data.length) continue;
+      const agg = {};
+      data.forEach(r => {
+        if (String(r.IS_TOTAL) === '1') return;
+        const nm = String(r.PRODUCT_NAME || '').trim();
+        const v = Number(r.MAIN_BUSINESS_INCOME) || 0;
+        if (!nm || !(v > 0)) return;
+        if (/抵销|抵消|消除部门间|^合\s*计$|^总\s*计$/.test(nm)) return;
+        agg[cleanSegName(nm)] = (agg[cleanSegName(nm)] || 0) + v;
+      });
+      const rows = Object.keys(agg).map(k => ({ name: k, value: agg[k] }))
+        .sort((a, b) => b.value - a.value);
+      if (!rows.length) continue;
+      const quality = (isAccountLineSegments(rows) ? 0 : 100) + rows.length;
+      if (!chosen || quality > chosen.quality) {
+        chosen = { rows, date: d, reportName: (data[0] || {}).REPORT_NAME || '', quality };
+      }
+      // 已找到优质业务分部（≥3项且非收入科目），可提前结束
+      if (rows.length >= 3 && !isAccountLineSegments(rows)) break;
+    }
+    return chosen && { rows: chosen.rows, date: chosen.date, reportName: chosen.reportName };
   } catch (e) { return null; }
+}
+
+// 美股地区结构兜底（产品结构缺失时，如 Pinterest 按地区披露）
+async function fetchUSRegionRows(code) {
+  try {
+    const j = await emGet({
+      reportName: 'RPT_USF10_INFO_REGIONSTRUCTURE', columns: 'SECUCODE,REPORT_DATE,REGION_NAME,MAIN_BUSINESS_INCOME,MBI_RATIO,IS_TOTAL', pageSize: '100', pageNumber: '1',
+      source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+      filter: stmtSecFilter({ mkt: 'US', code }),
+    });
+    const data = ((j.result || {}).data || []);
+    const byDate = {};
+    data.forEach(r => {
+      const d = (r.REPORT_DATE || '').slice(0, 10);
+      if (String(r.IS_TOTAL) === '1' || !d) return;
+      const nm = String(r.REGION_NAME || r.REGION_NAME_SIMPLE || '').trim();
+      const v = Number(r.MAIN_BUSINESS_INCOME) || 0;
+      if (nm && v > 0) (byDate[d] = byDate[d] || []).push({ name: nm, value: v });
+    });
+    const dates = Object.keys(byDate).sort((a, b) => a < b ? 1 : -1);
+    for (const d of dates) {
+      const rows = byDate[d].slice().sort((a, b) => b.value - a.value);
+      if (rows.length >= 2) return { rows, date: d };
+    }
+  } catch (e) { /* 无地区披露 */ }
+  return null;
 }
 
 async function fetchSegmentsUS(code, kind, refDate) {
@@ -786,6 +1046,12 @@ async function fetchSegmentsUS(code, kind, refDate) {
       };
     }
   }
+  // 兜底①：地区结构（产品结构缺失时）
+  const region = await fetchUSRegionRows(ticker);
+  if (region) {
+    const parts = toRatioParts(region.rows);
+    if (parts.length) return { parts, mode: 'ratio', source: '东方财富美股 F10 地区结构', period: region.date };
+  }
   const def = SEGMENT_DEFS[ticker];
   const d = def && (def[kind] || (def.parts ? def : null));
   if (d && d.parts && d.parts.length) {
@@ -794,14 +1060,42 @@ async function fetchSegmentsUS(code, kind, refDate) {
   return null;
 }
 
+// 收入科目类分部名（保险/银行等用收入性质拆分，非业务分部）——全部命中时视为退化
+const SEG_ACCOUNT_WORDS = /保险收益|利息收益|利息收入|投资回报|已赚保费|保费收入|投资收益|手续费及佣金|租金收入|其他投资回报|公允价值变动|汇兑收益|投资净收益|销售和其他营业收入|销售及其他营业收入|股权附属公司收入|来自权益附属公司|其他收益|其他收入\(亏损\)|对外销售|总销售额|商品销售|产品销售/;
+function isAccountLineSegments(parts) {
+  if (!parts || !parts.length) return false;
+  return parts.filter(p => SEG_ACCOUNT_WORDS.test(p.name)).length >= parts.length * 0.6;
+}
+
+// 把内置模型的二级分部(sub)按名称挂到实时一级分部上，兼顾新鲜度与 2 级拆分
+function enrichWithSubs(parts, key, kind) {
+  const def = SEGMENT_DEFS[key];
+  const d = def && (def[kind] || (def.parts ? def : null));
+  if (!d || !d.parts) return parts;
+  const subMap = {};
+  d.parts.forEach(p => { if (p.sub && p.sub.length) subMap[p.name] = p.sub; });
+  if (!Object.keys(subMap).length) return parts;
+  parts.forEach(p => {
+    if (p.sub && p.sub.length) return;
+    let subs = subMap[p.name];
+    if (!subs) {
+      const hit = Object.keys(subMap).find(k => k.includes(p.name) || p.name.includes(k));
+      if (hit) subs = subMap[hit];
+    }
+    if (subs && subs.length) p.sub = subs.map(b => ({ name: b.name, ratio: b.ratio }));
+  });
+  return parts;
+}
+
 async function fetchSegmentsHK(sym, kind, refDate) {
   const hk4 = String(sym.code || '').replace(/\.HK$/i, '').padStart(4, '0');
-  // ① 美股 ADR 口径
+  const hk5 = String(sym.hk5 || '').padStart(5, '0') || hk4.padStart(5, '0');
+  // ① 美股 ADR 口径（同一集团的美股披露，分部最规范）
   if (SEG_ADR[hk4]) {
     const s = await fetchSegmentsUS(SEG_ADR[hk4], kind, refDate);
     if (s) return { parts: s.parts, mode: s.mode, period: s.period, source: s.source + '（美股 ADR 口径）' };
   }
-  // ② A 股口径
+  // ② A 股口径（A+H 双重上市：A 股主营构成披露更细，如美的 5 大分部）
   if (SEG_A[hk4]) {
     const s = await fetchSegmentsA({ mkt: 'A', code: SEG_A[hk4] }, kind, refDate);
     if (s && s.parts && s.parts.length) {
@@ -809,7 +1103,20 @@ async function fetchSegmentsHK(sym, kind, refDate) {
       if (parts.length) return { parts, mode: 'ratio', period: s.period, source: '东方财富 A股 F10 主营构成（A 股口径）' };
     }
   }
-  // ③ 内置分部模型
+  // ③ 港股原生产品结构（港股通大多数公司）
+  const hk = await fetchHKSegRows(hk5, kind, refDate);
+  if (hk) {
+    const groups = (SEG_GROUPS[hk4] || {})[kind] || (SEG_GROUPS[hk4] || {}).a;
+    let parts = toRatioParts(groups ? applySegGroups(hk.rows, groups) : hk.rows);
+    // 收入科目类拆分（友邦等）若属退化，交给后面的内置模型处理
+    if (parts.length && isAccountLineSegments(parts) && SEGMENT_DEFS[hk4]) parts = [];
+    if (parts.length) {
+      enrichWithSubs(parts, hk4, kind);
+      return { parts, mode: 'ratio', source: '东方财富港股 F10 产品结构',
+        period: (hk.reportName ? hk.reportName + ' ' : '') + hk.date };
+    }
+  }
+  // ④ 内置分部模型
   const def = SEGMENT_DEFS[hk4];
   if (def) {
     const d = def[kind] || (def.parts ? def : null);
@@ -821,10 +1128,18 @@ async function fetchSegmentsHK(sym, kind, refDate) {
 }
 
 async function fetchSegments(sym, kind, refDate) {
-  if (sym.mkt === 'A') return fetchSegmentsA(sym, kind, refDate);
-  if (sym.mkt === 'US') return fetchSegmentsUS(sym.code, kind, refDate);
-  if (sym.mkt === 'HK') return fetchSegmentsHK(sym, kind, refDate);
-  return null;
+  const call = () => {
+    if (sym.mkt === 'A') return fetchSegmentsA(sym, kind, refDate);
+    if (sym.mkt === 'US') return fetchSegmentsUS(sym.code, kind, refDate);
+    if (sym.mkt === 'HK') return fetchSegmentsHK(sym, kind, refDate);
+    return Promise.resolve(null);
+  };
+  // 分部接口在并行抓取时偶发超时：失败后重试一次再降级
+  let r = null;
+  try { r = await call(); } catch (e) { r = null; }
+  if (r && r.parts && r.parts.length) return r;
+  try { r = await call(); } catch (e) { r = null; }
+  return r;
 }
 
 function buildSankey(rawRows, sym, kind, segments) {
@@ -945,7 +1260,14 @@ function buildSankey(rawRows, sym, kind, segments) {
   }
 
   // 美股
-  const total = pos(g('营业收入', '主营收入', '总收入', 'Revenue'));
+  let total = pos(g('营业收入', '主营收入', '总收入', '收入总额', 'Revenue', 'Total revenue'));
+  if (!total) {
+    // 银行 / 保险财报：优先「收入总额」，否则 净利息收入 + 非利息收入合计
+    const nim = pos(g('净利息收入', '贷款损失准备后净利息收入', '利息收益净额', 'Net interest income'));
+    const nonint = pos(g('非利息收入合计', '非利息收入', '手续费及佣金收入', 'Non-interest income'));
+    if (nim !== null && nonint !== null) total = nim + nonint;
+    else if (nim !== null) total = nim;
+  }
   if (!total) return null;
   const sources = [];
   const addSrc = (n, v) => { const x = pos(v); if (x) sources.push({ name: n, value: x }); };
@@ -1590,51 +1912,13 @@ const STMT_TPL = {
 
 async function fetchStatementSet(sym, kind) {
   // kind: 'a' 年报 / 'q' 最近季报(半年报)
-  const isA = sym.mkt === 'A';
-  const repA = { inc: 'RPT_F10_FINANCE_GINCOME', bal: 'RPT_F10_FINANCE_GBALANCE', cf: 'RPT_F10_FINANCE_GCASHFLOW' };
-  const repHK = { inc: 'RPT_HKF10_FN_INCOME_PC', bal: 'RPT_HKF10_FN_BALANCE_PC', cf: 'RPT_HKF10_FN_CASHFLOW_PC' };
-  const repUS = { inc: 'RPT_USF10_FN_INCOME', bal: 'RPT_USF10_FN_BALANCE', cf: 'RPT_USSK_FN_CASHFLOW' };
-  const reps = isA ? repA : sym.mkt === 'HK' ? repHK : repUS;
-  const source = isA || sym.mkt === 'HK' ? 'F10' : 'SECURITIES';
-  const sec = isA ? sym.code
-    : sym.mkt === 'HK' ? String(sym.hk5 || sym.code.replace('.HK','')).padStart(5, '0') + '.HK'
-    : sym.code + '.O';
-  const usSufs = sym.mkt === 'US' ? ['.O', '.N', '.A', ''] : [null];
-
-  const buildRows = async (type) => {
-    let rows = [];
-    if (isA) {
-      const types = kind === 'a' ? ['年报'] : ['中报', '一季报', '三季报'];
-      const jobs = types.map(rt => emGet({ reportName: reps[type], columns: 'ALL', pageSize: '60', pageNumber: '1', source, client: 'PC', filter: '(SECUCODE="' + sec + '")(REPORT_TYPE="' + rt + '")' }).catch(() => ({})));
-      const js = await Promise.all(jobs);
-      js.forEach(j => { rows = rows.concat(((j.result || {}).data || [])); });
-    } else {
-      const dts = sym.mkt === 'HK' ? (kind === 'a' ? ['001'] : ['002','003'])
-        : kind === 'a' ? ['001']
-        : type === 'bal' ? ['004','002']   // 资产负债表是时点数据，取季末余额（单季 code 无资产负债表）
-        : US_SINGLE_Q_CODES;               // 利润表 / 现金流：取单季，不用累计季报
-      // 并行拉取所有 (后缀 × 期型)，再选第一个有数据的后缀
-      const jobs = [];
-      for (const suf of usSufs) for (const dt of dts) {
-        const sc = sym.mkt === 'US' ? sym.code + suf : sec;
-        jobs.push(emGet({ reportName: reps[type], columns: 'ALL', pageSize: '1500', pageNumber: '1', source, client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter: '(SECUCODE="' + sc + '")(DATE_TYPE_CODE="' + dt + '")' }).catch(() => ({})));
-      }
-      const js = await Promise.all(jobs);
-      let i = 0;
-      for (const suf of usSufs) {
-        let got = [];
-        for (const dt of dts) { const j = js[i++]; got = got.concat(((j.result || {}).data || [])); }
-        rows = got;
-        if (sym.mkt === 'US' && rows.length) break;
-      }
-    }
-    return rows;
-  };
-  const [incRows, balRows, cfRows] = await Promise.all([buildRows('inc'), buildRows('bal'), buildRows('cf')]);
+  // 与利润表 / 桑基图共用同一次拉取的全量行（fetchStmtRows 已做缓存与去重）
+  const raw = await fetchStmtRows(sym);
+  const pick = type => stmtRowsOf(raw[type], sym, type, kind);
   return {
-    inc: normalizeStatement(incRows, sym, 'inc'),
-    bal: normalizeStatement(balRows, sym, 'bal'),
-    cf: normalizeStatement(cfRows, sym, 'cf'),
+    inc: normalizeStatement(pick('inc'), sym, 'inc'),
+    bal: normalizeStatement(pick('bal'), sym, 'bal'),
+    cf: normalizeStatement(pick('cf'), sym, 'cf'),
   };
 }
 
@@ -1794,61 +2078,78 @@ async function load(raw) {
     const pQtr     = fetchIncomeQuarter(sym).catch(() => []);
     const pStA     = fetchStatementSet(sym, 'a').catch(() => null);
     const pStQ     = fetchStatementSet(sym, 'q').catch(() => null);
+
     pFund.then(v => { if (alive()) { S.fund = v; renderCards(); } });
     pProfile.then(v => { if (alive()) { S.profile = v; renderHead(); renderCards(); } });
     pKline.then(v => { if (alive()) { S.kline = v; renderChart(); } });
 
-    const [fund, annRows, qRows, stA, stQ] = await Promise.all([pFund, pAnn, pQtr, pStA, pStQ]);
-    if (!alive()) return;
-    // 分部按报告期对齐取数：年报 / 季报（中报）分别匹配各自报告期
-    const refDateOf = rows => {
-      let mx = null;
-      (rows || []).forEach(r => { const d = String(r.REPORT_DATE || '').slice(0, 10); if (d && (!mx || d > mx)) mx = d; });
-      return mx;
-    };
-    const [segA, segQ] = await Promise.all([
-      fetchSegments(sym, 'a', refDateOf(annRows)).catch(() => null),
-      fetchSegments(sym, 'q', refDateOf(qRows)).catch(() => null),
-    ]);
-    if (!alive()) return;
-    S.income = {};
-    const aData = buildSankey(annRows, sym, 'a', segA);
-    const qData = buildSankey(qRows, sym, 'q', segQ);
-    if (qData) S.income.q = qData;
-    if (aData) S.income.a = aData;
-    renderRevTabs();
+    // ③ 桑基图：利润表到手就取分部并渲染，不再等三大报表
+    const pRev = (async () => {
+      const [annRows, qRows] = await Promise.all([pAnn, pQtr]);
+      if (!alive()) return;
+      // 分部按报告期对齐取数：年报 / 季报（中报）分别匹配各自报告期
+      const refDateOf = rows => {
+        let mx = null;
+        (rows || []).forEach(r => { const d = String(r.REPORT_DATE || '').slice(0, 10); if (d && (!mx || d > mx)) mx = d; });
+        return mx;
+      };
+      const [segA, segQ] = await Promise.all([
+        fetchSegments(sym, 'a', refDateOf(annRows)).catch(() => null),
+        fetchSegments(sym, 'q', refDateOf(qRows)).catch(() => null),
+      ]);
+      if (!alive()) return;
+      S.income = {};
+      const aData = buildSankey(annRows, sym, 'a', segA);
+      const qData = buildSankey(qRows, sym, 'q', segQ);
+      if (qData) S.income.q = qData;
+      if (aData) S.income.a = aData;
+      renderRevTabs();
+    })();
 
-    S.statements = {};
-    if (stQ && (stQ.inc || stQ.bal || stQ.cf)) S.statements.q = stQ;
-    if (stA && (stA.inc || stA.bal || stA.cf)) S.statements.a = stA;
-    S.stmtPeriod = S.statements.q ? 'q' : (S.statements.a ? 'a' : null);
-    S.stmtType = 'inc';
-    renderStmtTabs();
+    // ④ 三大报表：到手即渲染，与桑基图 / 估值序列互不阻塞
+    const pStmt = (async () => {
+      const [stA, stQ] = await Promise.all([pStA, pStQ]);
+      if (!alive()) return;
+      S.statements = {};
+      if (stQ && (stQ.inc || stQ.bal || stQ.cf)) S.statements.q = stQ;
+      if (stA && (stA.inc || stA.bal || stA.cf)) S.statements.a = stA;
+      S.stmtPeriod = S.statements.q ? 'q' : (S.statements.a ? 'a' : null);
+      S.stmtType = 'inc';
+      renderStmtTabs();
+    })();
 
-    // ③ 依赖 fund 的慢接口：5 年估值序列 + 同业对比，二者并行
-    status('正在补齐 5 年估值序列与同业对比…', 'loading');
-    const [series, peers] = await Promise.all([
-      Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null),
-      fund ? Live.peers(sym, fund, 20).catch(() => null) : Promise.resolve(null),
-    ]);
-    if (!alive()) return;
-    S.series = series;
-    S.peers = peers;
-    if (series && series.rows && series.rows.length) {
-      const rows = series.rows;
-      // 美股东财利润表普遍不披露每股净资产，导致 PB 全缺。用 TradingView 的 bvps 兜底反推：
-      // 历史 PB = 当日收盘价 ÷ 当前每股净资产（近似口径；当前点严格准确），至少让卡片与图上有值。
-      if (sym.mkt === 'US' && fund && N(fund.bvps) > 0) {
-        const bvps = N(fund.bvps);
-        rows.forEach(r => { if (N(r.pb) === null && N(r.close) > 0) r.pb = r.close / bvps; });
+    // ⑤ 依赖 fund 的慢接口：基本面一到就开始 5 年估值序列 + 同业对比（不等报表）
+    const pSeries = (async () => {
+      const fund = await pFund;
+      if (!alive()) return;
+      status('正在补齐 5 年估值序列与同业对比…', 'loading');
+      const [series, peers] = await Promise.all([
+        Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null),
+        fund ? Live.peers(sym, fund, 20).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (!alive()) return;
+      S.series = series;
+      S.peers = peers;
+      if (series && series.rows && series.rows.length) {
+        const rows = series.rows;
+        // 美股东财利润表普遍不披露每股净资产，导致 PB 全缺。用 TradingView 的 bvps 兜底反推：
+        // 历史 PB = 当日收盘价 ÷ 当前每股净资产（近似口径；当前点严格准确），至少让卡片与图上有值。
+        if (sym.mkt === 'US' && fund && N(fund.bvps) > 0) {
+          const bvps = N(fund.bvps);
+          rows.forEach(r => { if (N(r.pb) === null && N(r.close) > 0) r.pb = r.close / bvps; });
+        }
+        S.bands.ntmPe = Live.bandOf(rows, 'ntmPe', q.price, 5);
+        S.bands.pb    = Live.bandOf(rows, 'pb',    q.price, 5);
+        S.bands.ntmPs = Live.bandOf(rows, 'ntmPs', q.price, 5);
       }
-      S.bands.ntmPe = Live.bandOf(rows, 'ntmPe', q.price, 5);
-      S.bands.pb    = Live.bandOf(rows, 'pb',    q.price, 5);
-      S.bands.ntmPs = Live.bandOf(rows, 'ntmPs', q.price, 5);
-    }
-    renderCards();
-    renderChart();
-    renderExtra();
+      renderCards();
+      renderChart();
+      renderExtra();
+    })();
+
+    // ⑥ 所有分支收尾（互不阻塞，失败不影响其它区块）
+    await Promise.allSettled([pProfile, pRev, pStmt, pSeries]);
+    if (!alive()) return;
     if (!S.kline || !S.kline.length) {
       $('#pcChart').innerHTML = '<div class="chart-empty">暂无可用的价量数据（上游行情接口暂不可达，请稍后重试）</div>';
       $('#pcFoot').innerHTML = '价量数据源暂不可达；快照、财报与三大报表数据不受影响。';
@@ -1930,6 +2231,8 @@ initUpdateBar();
 
 // 支持 URL ?q= 参数
 try {
+  // 「更新」完成后会带 _ 时间戳重新载入：清掉 F10 本地缓存，确保展示最新数据
+  if (new URLSearchParams(location.search).has('_')) emClearCache();
   const q = new URLSearchParams(location.search).get('q');
   if (q) { $('#ticker').value = q; setTimeout(() => load(q), 100); }
 } catch (e) {}

@@ -322,8 +322,11 @@ const Live = (() => {
             const rows = kl.map(x => { const p = String(x).split(','); return { date: p[0], close: parseFloat(p[1]), vol: parseFloat(p[2]) || null, amount: parseFloat(p[3]) || null }; })
               .filter(x => x.date && isFinite(x.close) && x.close > 0);
           if (rows.length) arr = rows;
-        } catch (e) { /* 限流/超时，下面的退避后重试 */ }
-        if (!arr) await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+        } catch (e) {
+          // 5xx 是上游故障，立刻重试只会白等；直接结束本次尝试交给降级源
+          if (/HTTP 5\d\d/.test(String(e && e.message))) break;
+        }
+        if (!arr && attempt === 0) await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
       }
       if (!arr || !arr.length) break;
       all.unshift(...arr);
@@ -405,7 +408,16 @@ const Live = (() => {
    *  · 港股 → 腾讯 qfq 接口返回完整逐日数据，用「前复权 ÷ 不复权」比值检测拆股；
    *  · A 股个股 → 走 valA 估值链，这里不返回；A 股指数 → 腾讯不复权（指数无拆股）。
    */
-  async function history(sym, q, freq, years) {
+  const histInflight = new Map();   // 同一 (标的, 频率, 年数) 的并发请求只发一次
+  function history(sym, q, freq, years) {
+    if (sym.mkt === 'A' && sym.kind !== 'index') return Promise.resolve([]);
+    const key = `${klKey(sym, q)}|${freq}|${years || 5}`;
+    if (histInflight.has(key)) return histInflight.get(key);
+    const p = historyInner(sym, q, freq, years).finally(() => histInflight.delete(key));
+    histInflight.set(key, p);
+    return p;
+  }
+  async function historyInner(sym, q, freq, years) {
     if (sym.mkt === 'A' && sym.kind !== 'index') return [];
     const period = freq === 'w' ? 'week' : 'day';
     const count = Math.ceil(((years || 5) + 0.6) * (freq === 'w' ? 52 : 250));
