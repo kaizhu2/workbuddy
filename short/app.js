@@ -7,6 +7,13 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return
 function fx(n,d){if(n==null||isNaN(n))return '—';return Number(n).toFixed(d==null?2:d);}
 function signed(n,d,suf){if(n==null||isNaN(n))return '—';var v=Number(n);return (v>0?'+':'')+v.toFixed(d==null?2:d)+(suf||'');}
 function cls(v){return v>0?'up':(v<0?'down':'flat');}
+// 港股数字代码补零到5位：9903 -> 09903；美股字母代码原样返回。
+function normCode(s,m){
+  var c=String(s==null?'':s).trim().toUpperCase();
+  if(!c)return c;
+  if(/^\d+$/.test(c)&&c.length<5&&m==='hk')c=('00000'+c).slice(-5);
+  return c;
+}
 function fmtBig(n){if(n==null)return '—';n=Number(n);if(Math.abs(n)>=1e12)return (n/1e12).toFixed(2)+'万亿';if(Math.abs(n)>=1e8)return (n/1e8).toFixed(1)+'亿';if(Math.abs(n)>=1e4)return (n/1e4).toFixed(1)+'万';return n.toFixed(0);}
 
 var DATA={hk:null,us:null}, mkt='hk', charts={}, HALF=null;
@@ -109,7 +116,8 @@ var HALF_COLS=[
 function renderHalf(){
   var sec=$('#halfdaySec'), sum=$('#hdSummary');
   if(!sec||!sum)return;
-  if(mkt!=='hk'||!HALF||!HALF.up||!HALF.up.length){
+  var up=HALF&&HALF.up?liquid(HALF.up):[], dn=HALF&&HALF.dn?liquid(HALF.dn):[];
+  if(mkt!=='hk'||!up.length){
     sec.style.display='none';
     var nxt=sec.nextElementSibling;
     while(nxt&&(nxt.classList.contains('hdsummary')||nxt.classList.contains('sub')||nxt.classList.contains('twocol'))){nxt.style.display='none';nxt=nxt.nextElementSibling;}
@@ -124,9 +132,9 @@ function renderHalf(){
   sum.innerHTML=
     '<div class="hs"><div class="k">市场半日沽空占比</div><div class="v big">'+mpct+'</div></div>'+
     '<div class="hs"><div class="k">市场总成交</div><div class="v">'+mtot+'</div></div>'+
-    '<div class="hs"><div class="k">有效个股</div><div class="v">'+(HALF.n||0)+'</div></div>';
-  $('#t_half_up').innerHTML=tableHTML(HALF.up,HALF_COLS);
-  $('#t_half_dn').innerHTML=tableHTML(HALF.dn,HALF_COLS);
+    '<div class="hs"><div class="k">有效个股</div><div class="v">'+up.length+'</div></div>';
+  $('#t_half_up').innerHTML=tableHTML(up,HALF_COLS);
+  $('#t_half_dn').innerHTML=tableHTML(dn,HALF_COLS);
   bindCodes();
 }
 var SI_COLS=[
@@ -151,6 +159,19 @@ function rankCard(label,rows,valFn,colorCls){
   }).join('');
   return '<div class="kpi"><div class="l">'+label+'</div><div class="rank">'+items+'</div></div>';
 }
+// 近20个交易日日均成交额(港元)；数据不足返回 null。用于过滤流动性过低的股票。
+function avgTurn20(code){
+  var d=DATA[mkt];if(!d||!d.chart||!d.chart[code])return null;
+  var arr=d.chart[code],a=[];
+  for(var i=arr.length-1;i>=0&&a.length<20;i--){var v=arr[i][2];if(v!=null)a.push(v);}
+  if(!a.length)return null;
+  return a.reduce(function(x,y){return x+y;},0)/a.length;
+}
+var MIN_TURN=1e7; // 1000万港元
+function liquid(rows){
+  if(!rows)return [];
+  return rows.filter(function(r){var t=avgTurn20(r.c);return t!=null&&t>=MIN_TURN;});
+}
 function renderP1(){
   var d=DATA[mkt];if(!d)return;
   $('#asof1').innerHTML='<b>'+d.market+'</b> · 覆盖 '+d.n+' 只 · 日频截至 '+d.asof_daily+' · 淡仓截至 '+d.asof_si;
@@ -165,8 +186,8 @@ function renderP1(){
     rankCard('SI% 降幅 TOP3',k.si_dn,function(r){return signed(r.sipct_chg,3,'pp');},function(r){return cls(r.sipct_chg);})+
     rankCard('淡仓市值增加 TOP3',k.mv_up,function(r){return signed(r.dval,1)+'M';},function(r){return cls(r.dval);})+
     rankCard('淡仓市值减少 TOP3',k.mv_dn,function(r){return signed(r.dval,1)+'M';},function(r){return cls(r.dval);});
-  $('#t_daily_up').innerHTML=tableHTML(d.daily_up,DAILY_COLS);
-  $('#t_daily_dn').innerHTML=tableHTML(d.daily_dn,DAILY_COLS);
+  $('#t_daily_up').innerHTML=tableHTML(liquid(d.daily_up),DAILY_COLS);
+  $('#t_daily_dn').innerHTML=tableHTML(liquid(d.daily_dn),DAILY_COLS);
   $('#t_si_up').innerHTML=tableHTML(d.si_up,SI_COLS);
   $('#t_si_dn').innerHTML=tableHTML(d.si_dn,SI_COLS);
   $('#t_mv_up').innerHTML=tableHTML(d.mv_up,MV_COLS);
@@ -206,7 +227,8 @@ function shortStartPct(arr){
   return 0;
 }
 function drawPage1(){
-  var d=DATA[mkt],code=($('#stockInput').value||'').trim().toUpperCase();
+  var d=DATA[mkt],code=normCode($('#stockInput').value,mkt);
+  $('#stockInput').value=code;
   if(!d||!d.chart[code]){$('#chartEmpty').style.display='';$('#chartArea').style.display='none';$('#chartEmpty').textContent=d&&code?('未找到 '+code+' 的数据，请检查代码'):'输入代码后显示个股图表';return;}
   $('#chartEmpty').style.display='none';$('#chartArea').style.display='';
   $('#ctPrice').textContent=code+' '+(d.names[code]||'')+' · 股价走势';
@@ -242,11 +264,14 @@ function renderP1Charts(a,b){
   mkChart('ecShort',{
     animationDuration:400,grid:{left:48,right:64,top:34,bottom:34},
     tooltip:tipAxis(),
-    legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['沽空占比%','成交额'+(isHK?'(港元)':'(股数)')]},
+    legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:[
+      {name:'沽空占比%',icon:'roundRect',itemStyle:{color:COL.up}},
+      {name:'成交额'+(isHK?'(港元)':'(股数)'),icon:'roundRect',itemStyle:{color:'rgba(169,129,47,.7)'}}
+    ]},
     xAxis:ax({type:'category',data:s.dates,boundaryGap:false}),
     yAxis:[ax({type:'value',name:'沽空占比%',scale:true}),ax({type:'value',name:'成交额',splitLine:{show:false},axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v>=1e8?(v/1e8).toFixed(1)+'亿':(v>=1e4?(v/1e4).toFixed(0)+'万':v);}}})],
     series:[
-      {name:'沽空占比%',type:'line',yAxisIndex:0,data:shorts,showSymbol:false,smooth:true,lineStyle:{width:1.8,color:COL.up}},
+      {name:'沽空占比%',type:'line',yAxisIndex:0,data:shorts,showSymbol:false,smooth:true,lineStyle:{width:1.8,color:COL.up},itemStyle:{color:COL.up}},
       {name:'成交额'+(isHK?'(港元)':'(股数)'),type:'bar',yAxisIndex:1,data:vols,itemStyle:{color:'rgba(169,129,47,.35)'},barMaxWidth:6}
     ]
   });
@@ -357,7 +382,8 @@ function renderP2(){
 }
 
 function drawPage2(){
-  var d=DATA[mkt],code=($('#stockInput2').value||'').trim().toUpperCase();
+  var d=DATA[mkt],code=normCode($('#stockInput2').value,mkt);
+  $('#stockInput2').value=code;
   if(!d||!d.chart[code]){$('#chartEmpty2').style.display='';$('#chartArea2').style.display='none';$('#chartEmpty2').textContent=d&&code?('未找到 '+code):'输入代码后显示个股图表与评分';return;}
   $('#chartEmpty2').style.display='none';$('#chartArea2').style.display='';
   var arr2=d.chart[code];
@@ -380,10 +406,11 @@ function renderP2Charts(a,b){
   var series=[
     {name:'沽空占比%',type:'line',yAxisIndex:0,data:shorts,showSymbol:false,smooth:true,lineStyle:{width:1.6,color:COL.up}}
   ];
-  var lnames=['沽空占比%'];
-  if(isHK){series.push({name:'港股通持股%',type:'line',yAxisIndex:1,data:conn,showSymbol:false,smooth:true,lineStyle:{width:1.6,color:COL.gold}});lnames.push('港股通持股%');}
-  series.push({name:'淡仓占比SI%',type:'line',yAxisIndex:0,data:siarr,showSymbol:false,smooth:true,lineStyle:{width:1.6,color:COL.purple,type:'dashed'}});
-  lnames.push('淡仓占比SI%');
+  series[0].itemStyle={color:COL.up};
+  var lnames=[{name:'沽空占比%',icon:'roundRect',itemStyle:{color:COL.up}}];
+  if(isHK){series.push({name:'港股通持股%',type:'line',yAxisIndex:1,data:conn,showSymbol:false,smooth:true,lineStyle:{width:1.6,color:COL.gold},itemStyle:{color:COL.gold}});lnames.push({name:'港股通持股%',icon:'roundRect',itemStyle:{color:COL.gold}});}
+  series.push({name:'淡仓占比SI%',type:'line',yAxisIndex:0,data:siarr,showSymbol:false,smooth:true,lineStyle:{width:1.6,color:COL.purple,type:'dashed'},itemStyle:{color:COL.purple}});
+  lnames.push({name:'淡仓占比SI%',icon:'roundRect',itemStyle:{color:COL.purple}});
   mkChart('ecP2Price',{
     animationDuration:400,grid:{left:50,right:16,top:30,bottom:30},tooltip:tipAxis(),
     xAxis:ax({type:'category',data:s.dates,boundaryGap:false}),yAxis:ax({type:'value',scale:true}),
