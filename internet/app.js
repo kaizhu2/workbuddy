@@ -21,6 +21,14 @@
   }
 
   /* ---------- 顶栏导航 ---------- */
+  function sparklineSVG(arr, color, w, h) {
+    if (!Array.isArray(arr) || arr.length < 2) return '—';
+    w = w || 120; h = h || 20;
+    var mn = Math.min.apply(null, arr), mx = Math.max.apply(null, arr), sp = (mx - mn) || 1;
+    var pts = arr.map(function (v, i) { return (i / (arr.length - 1) * w).toFixed(1) + ',' + (h - 2 - ((v - mn) / sp) * (h - 4)).toFixed(1); }).join(' ');
+    var col = color || (arr[arr.length - 1] >= arr[0] ? '#c8322b' : '#1f8a5f');
+    return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" style="vertical-align:middle"><polyline points="' + pts + '" fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  }
   function renderNav() {
     var nav = $('#nav'); if (!nav) return;
     nav.innerHTML = D.tabs.map(function (t, i) {
@@ -101,6 +109,8 @@
         } else if (c.type === 'heat') {
           if (v == null || isNaN(v)) cell = '<span class="heatcell heat-na">—</span>';
           else { var hc = v > 0 ? 'heat-up' : (v < 0 ? 'heat-down' : 'heat-flat'); cell = '<span class="heatcell ' + hc + '">' + (v > 0 ? '+' : '') + fx(v, c.digits) + '%</span>'; }
+        } else if (c.type === 'spark') {
+          cell = sparklineSVG(v, c.color, c.w || 120, 20);
         } else if (c.type === 'tag') {
           cell = '<span class="pill ' + (r[c.tone] || '') + '">' + esc(v) + '</span>';
         } else if (c.type === 'rank') {
@@ -109,7 +119,7 @@
           cell = (v == null ? '—' : (typeof v === 'number' ? fx(v, c.digits) : esc(v))) + (c.unit && typeof v === 'number' ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
         }
         var dv = (typeof v === 'number') ? ' data-v="' + v + '"' : '';
-        return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + '"' + dv + '>' + cell + '</td>';
+        return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + (c.wrap ? ' wrapcell' : '') + '"' + dv + '>' + cell + '</td>';
       }).join('') + '</tr>';
     });
     h += '</tbody></table></div>' + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
@@ -373,8 +383,9 @@
         if (v == null) cell = '—';
         else if (typeof v === 'number') cell = fx(v, c.digits == null ? 1 : c.digits) + (c.unit ? '<span class="cell-u">' + esc(c.unit) + '</span>' : '');
         else cell = esc(v);
+        if (c.type === 'spark') cell = sparklineSVG(v, c.color, c.w || 120, 20);
         if (c.type === 'pct' && v != null) cell = '<span class="' + cls(v) + '">' + pct(v, c.digits) + '</span>';
-        return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + '"' + (typeof v === 'number' ? ' data-v="' + v + '"' : '') + '>' + cell + '</td>';
+        return '<td class="' + (c.align === 'left' ? 'tl' : 'tr') + (c.wrap ? ' wrapcell' : '') + '"' + (typeof v === 'number' ? ' data-v="' + v + '"' : '') + '>' + cell + '</td>';
       }).join('') + '</tr>';
     });
     return h + '</tbody>';

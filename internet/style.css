@@ -593,6 +593,7 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .dtable th.sortable:hover{color:var(--blue)}
 .th-u{color:#9aa3ad;font-weight:400;margin-left:2px}
 .dtable td{padding:7px 9px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.dtable td.wrapcell{white-space:normal;min-width:150px;max-width:280px;line-height:1.55}
 .dtable tbody tr:hover{background:#fafbfc}
 .dtable tbody tr:last-child td{border-bottom:none}
 .cell-u{color:#9aa3ad;font-size:10px;margin-left:2px}
