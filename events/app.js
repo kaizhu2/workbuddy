@@ -39,14 +39,14 @@
   // 事件标签配色
   const EV_COLOR = {
     'IPO':'#c8322b', '入通':'#1f5fa8', '老股东解禁':'#b56500', 'IPO基石解禁':'#8a5fc0',
-    '大股东增持':'#c0392b', '大股东减持':'#2e8b57', '宣布回购计划':'#d4771a',
+    '大股东增持':'#c0392b', '大股东减持':'#2e8b57', '宣布回购计划':'#d4771a', '回购':'#e07b39',
     '配售股票':'#b0455a', '发行CB':'#7a5aa8', '发行公开债':'#3f6f9c',
     '合股拆股':'#5b4a8a', '宣布特别股息':'#a9812f', '派发特别股息':'#a9812f',
     '派息':'#1a7a46', '业绩':'#2b6e7a'
   };
   const EV_CLASS = {
     'IPO':'t-red','入通':'t-blu','老股东解禁':'t-org','IPO基石解禁':'t-pur',
-    '大股东增持':'t-red','大股东减持':'t-grn','宣布回购计划':'t-org',
+    '大股东增持':'t-red','大股东减持':'t-grn','宣布回购计划':'t-org','回购':'t-org',
     '配售股票':'t-red','发行CB':'t-pur','发行公开债':'t-blu',
     '合股拆股':'t-pur','宣布特别股息':'t-org','派发特别股息':'t-org',
     '派息':'t-grn','业绩':'t-blu'
@@ -1044,7 +1044,9 @@
     return ec[MKT_CNT_KEY[mkt]] || 0;
   }
   function renderResearch() {
-    const types = (D.types || []).slice();
+    // 回购等事件只进个股事件列表, 不进近5年平均走势研究
+    const researchEx = new Set(D.researchExclude || []);
+    const types = (D.types || []).filter(t => !researchEx.has(t));
     // 市场筛选标签
     const mkts = ['all', ...(D.markets3 || ['a','hk','us'])];
     $('mktTabs').innerHTML = mkts.map(m =>
