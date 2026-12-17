@@ -185,6 +185,33 @@ def classify_offer(t, nm):
         return ('收购要约其他公司', '收购要约其他公司')
     return None
 
+# ---------- 股权激励/员工持股 / 业绩预告 / 控制权变更 ----------
+_EI_SIGNAL = re.compile(r'(股权激励|股權激勵|限制性股票.{0,8}激励|股票期权激励|股票期權激勵|员工持股计划|員工持股計劃|激励计划|激勵計劃)', re.I)
+_EI_NOISE = re.compile(r'(考核管理办法|考核管理辦法|自查表|自查报告|自查報告|核查意见|核查意見|激励对象名单|激勵對象名單|授予名单|公示情况|公示情況|調整.{0,8}授予价格|调整.{0,8}授予价格|调整.{0,8}行权价格|注销.{0,8}期权|註銷.{0,8}期權|内幕信息知情人|內幕信息知情|实施考核|實施考核|决议公告|決議公告|法律意见|法律意見|独立财务顾问|獨立財務顧問|解除限售|解锁|解鎖|行权结果|行權結果|归属期|歸屬期|回购注销|回購註銷)', re.I)
+_EI_KEY = re.compile(r'(激励计划.{0,10}草案|激勵計劃.{0,10}草案|员工持股计划.{0,10}草案|員工持股計劃.{0,10}草案|首次授予|授予限制性股票|授予股票期权|非交易过户完成|非交易過戶完成|计划.{0,6}实施进展|計劃.{0,6}實施進展)', re.I)
+def classify_incentive(t):
+    if not _EI_SIGNAL.search(t) or _EI_NOISE.search(t) or not _EI_KEY.search(t): return None
+    if re.search(r'员工持股|員工持股', t): return '员工持股计划'
+    if re.search(r'股票期权|股票期權|期权激励|期權激勵', t): return '股票期权激励'
+    return '限制性股票激励'
+
+_EA_SIGNAL = re.compile(r'(业绩预告|業績預告|业绩预增|業績預增|业绩预减|業績預減|盈喜|盈警|盈利警告|正面盈利预告|正面盈利預告|盈利预告|盈利預告)', re.I)
+_EA_NOISE = re.compile(r'(快报|快報|补充公告|補充公告|修正公告|修正|提示性公告|更正公告|更正|问询函|問詢函|回复|回覆)', re.I)
+def classify_preannounce(t):
+    if not _EA_SIGNAL.search(t) or _EA_NOISE.search(t): return None
+    if re.search(r'(盈利警告|盈警|预减|預減|虧损|亏损)', t): return '负面预警'
+    if re.search(r'(业绩预增|業績預增|正面盈利|盈喜|预增|預增)', t): return '正面预增'
+    return '业绩预告'
+
+_CT_SIGNAL = re.compile(r'(控制权变更|控制權變更|控制权发生变更|控制權發生變更|控制权拟发生变更|控制權擬發生變更|实际控制人变更|實際控制人變更|实控人变更|控股股东变更|控股股東变更|控股股东.{0,4}实际控制人.{0,4}变更|筹划控制权|籌劃控制權|控制权转让|控制權轉讓|无偿划转|無償劃轉|协议转让.{0,6}控制权|协议转让.{0,10}控股股东)', re.I)
+_CT_NOISE = re.compile(r'(变更名称|變更名稱|变更住所|變更住所|工商变更|工商變更|工商信息|名稱及住所|同业竞争承诺|同業競爭承諾|法律意见书|法律意見書|日常关联交易|日常關聯交易|增加.*交易主体|增加.*交易主體)', re.I)
+def classify_control(t):
+    if not _CT_SIGNAL.search(t) or _CT_NOISE.search(t): return None
+    if re.search(r'(变更完成|變更完成|完成过户|完成過戶|控制权发生变更|控制權發生變更|实际控制人变更|實際控制人變更)', t): return '变更完成'
+    if re.search(r'(进展|進展|复牌|復牌|批复|批復|合规性确认|合規性確認|过户登记|過戶登記)', t): return '变更进展'
+    if re.search(r'(筹划|籌劃|停牌|签署.*协议|簽署.*協議|拟发生变更|擬發生變更|无偿划转|無償劃轉|提示性公告)', t): return '筹划/拟变更'
+    return '控制权变更其他'
+
 added = defaultdict(list)
 today = datetime.date.today().isoformat()
 for r in feed:
@@ -214,6 +241,18 @@ for r in feed:
     if _of:
         _o_dir, _o_sub = _of
         added[code].append({'d': dt, 't': _o_dir, 'st': _o_sub, 'desc': t, 'x': dict(_x)})
+    # 股权激励/员工持股
+    _ei_sub = classify_incentive(t)
+    if _ei_sub:
+        added[code].append({'d': dt, 't': '股权激励/员工持股', 'st': _ei_sub, 'desc': t, 'x': dict(_x)})
+    # 业绩预告/盈喜盈警
+    _ea_sub = classify_preannounce(t)
+    if _ea_sub:
+        added[code].append({'d': dt, 't': '业绩预告/盈喜盈警', 'st': _ea_sub, 'desc': t, 'x': dict(_x)})
+    # 控制权变更
+    _ct_sub = classify_control(t)
+    if _ct_sub:
+        added[code].append({'d': dt, 't': '控制权变更', 'st': _ct_sub, 'desc': t, 'x': dict(_x)})
     # 特别股息: 标题明确
     if any(k in t for k in ['特别股息','特別股息','特殊股息']):
         _x2 = {'src':'ann'}
