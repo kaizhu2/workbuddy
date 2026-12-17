@@ -167,11 +167,12 @@ def update_hk():
             if not v or v.get('r') is None: continue
             arr = d['chart'].get(c, [])
             prev = None
-            for row in reversed(arr[:-1]):
-                if row[1] is not None: prev = row[1]; break
+            hist_r = [row[1] for row in arr[:-1] if row[1] is not None]
+            prev = hist_r[-1] if hist_r else None
+            ma20 = round(sum(hist_r[-20:]) / len(hist_r[-20:]), 2) if hist_r else v['r']
             dl.append({'c': c, 'n': names.get(c, c), 'r': v['r'], 'prev': prev,
                        'chg': round(v['r'] - prev, 2) if prev is not None else 0,
-                       'ma': prev or v['r'], 'vsma': 0, 'qty': v.get('qty'), 'to': v.get('to')})
+                       'ma': ma20, 'vsma': round(v['r'] - ma20, 2), 'qty': v.get('qty'), 'to': v.get('to')})
         if dl:
             d['asof_daily'] = iso
             d['daily_up'] = sorted(dl, key=lambda x: x['chg'], reverse=True)[:10]
@@ -244,10 +245,12 @@ def update_us():
             r = snap.get(c)
             if r is None or c not in d['chart']: continue
             arr = d['chart'][c]; prev = None
-            for row in reversed(arr[:-1]):
-                if row[1] is not None: prev = row[1]; break
+            hist_r = [row[1] for row in arr[:-1] if row[1] is not None]
+            prev = hist_r[-1] if hist_r else None
+            ma20 = round(sum(hist_r[-20:]) / len(hist_r[-20:]), 2) if hist_r else r
             dl.append({'c': c, 'n': names.get(c, c), 'r': r, 'prev': prev,
-                       'chg': round(r - prev, 2) if prev is not None else 0, 'ma': prev or r, 'vsma': 0})
+                       'chg': round(r - prev, 2) if prev is not None else 0,
+                       'ma': ma20, 'vsma': round(r - ma20, 2)})
         if dl:
             d['asof_daily'] = iso
             d['daily_up'] = sorted(dl, key=lambda x: x['chg'], reverse=True)[:10]

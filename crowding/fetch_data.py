@@ -106,6 +106,19 @@ for code, data in stock_data.items():
 
 print(f"active stocks: {active_stocks}, industries: {len(ind_names)}", flush=True)
 
+# ---- L1 completeness gate: drop incomplete intraday tail day (< 25% of trailing 20d avg turnover) ----
+if len(dates) >= 25:
+    _trailing = [x for x in market_a[-21:-1] if x > 0]
+    _avg20 = sum(_trailing) / len(_trailing) if _trailing else 0.0
+    if _avg20 > 0 and market_a[-1] < _avg20 * 0.25:
+        print(f"[L1 Gate] Dropping incomplete tail day {dates[-1]} (amt={market_a[-1]:.0f} < 25% of 20d avg {_avg20:.0f})", flush=True)
+        dates.pop()
+        market_v.pop()
+        market_a.pop()
+        for _ind in ind_names:
+            ind_v[_ind].pop()
+            ind_a[_ind].pop()
+
 # ---- sanity check ----
 for i in [0, len(dates)//2, len(dates)-1]:
     print(f"  {dates[i]}: market vol={market_v[i]:.0f} amt={market_a[i]:.0f}", flush=True)

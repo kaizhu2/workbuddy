@@ -60,8 +60,10 @@ def oi_top(universe):
     lists, which the front-end reports explicitly.
     """
     cn = [x for x in universe if x.get("kind") == "stock" and x.get("group") == "cn"]
+    _excl_opt = {"ANT", "SPCX"}
     us = [x for x in universe if x.get("kind") == "stock" and x.get("market") == "US"
-          and x.get("group") != "cn"]
+          and x.get("group") != "cn"
+          and str(x.get("sym") or x.get("ticker") or x.get("code") or "").upper() not in _excl_opt]
 
     def pick(rows, key, rev):
         rows = [x for x in rows if x.get(key) is not None]

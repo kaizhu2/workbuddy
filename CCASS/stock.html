@@ -99,7 +99,10 @@ async function load(){
         var w = document.querySelector(".wrap") || document.body;
         if(!document.getElementById("l1-ccass-stale")){
           var b = document.createElement("div"); b.id="l1-ccass-stale"; b.className="l1-banner";
-          b.innerHTML = "<b>L1 时效提醒：</b>当前个股画像静态快照截至 <b>"+CUR.asof+"</b>，滞后于 CCASS 主终端最新持股日（<b>"+lp.asof+"</b>），请以主终端实时异动为准。";
+          var _hit = (lp.longs||[]).concat(lp.shorts||[]).find(function(x){return String(x.code)===String(CUR.code||"");});
+          var _liveTxt = _hit ? (" · 最新实时信号：<b>" + (_hit.side==="short"?"看空":"看多") + "</b>（得分 " + (_hit.score!=null?_hit.score:"—") + "）") : " · 最新交易日未进入多空 TOP10 异动";
+          b.innerHTML = "<b>L1 时效同步：</b>静态画像基准日 <b>"+CUR.asof+"</b>，主终端最新持股日 <b>"+lp.asof+"</b>" + _liveTxt + "。";
+          var _asofEl = document.getElementById("asof"); if(_asofEl) _asofEl.textContent = lp.asof + " (画像 " + CUR.asof + ")";
           w.insertBefore(b, w.firstChild);
         }
       }

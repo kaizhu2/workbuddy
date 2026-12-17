@@ -77,8 +77,16 @@ TRADE_W=0.5     # B) 调仓收益权重
 def tw(i):
     return 0.5 ** ((LAST-i)/HALF_LIFE)
 
+NON_FUND_13F_PREFIXES = (
+    'NVIDIA CORP', 'ALPHABET INC', 'MICROSOFT CORP', 'APPLE INC',
+    'AMAZON COM INC', 'META PLATFORMS INC', 'INTEL CORP',
+    'ARM HOLDINGS', 'QUALCOMM INC', 'SOFTBANK GROUP CORP',
+)
 funds=[]
 for cik,f in raw.items():
+    _fname = str(f.get('name', '')).upper().strip()
+    if any(_fname.startswith(p) for p in NON_FUND_13F_PREFIXES):
+        continue
     quarters=f.get('quarters',{})
     hn=ht=hd=0.0; gross=0.0; nq=0; perq=[]
     for i in range(1,N):

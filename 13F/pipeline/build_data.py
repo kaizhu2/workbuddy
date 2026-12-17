@@ -92,6 +92,7 @@ for cik,f in raw.items():
             c=r['c']
             if c not in tickers:
                 t,nm,sec,country,cn=ticker_info(c,r['n'])
+                if t == 'BYDIF' and 'ELECTRONIC ARTS' in (nm or '').upper(): t = 'EA'
                 tickers[c]={'t':t,'name':nm,'sector':sec,'country':country,'cn':1 if cn else 0,'cnType':cn}
 TICKINFO={}
 for c,info in tickers.items():

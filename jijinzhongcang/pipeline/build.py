@@ -449,7 +449,9 @@ def main():
         for q, box in (holdings.get(c) or {}).items():
             if q in quarters:
                 for h in box['h']:
-                    stock_names.setdefault(h['code'], h['name'])
+                    _clean_nm = re.sub(r'-一千$', '', str(h['name'] or '')).strip()
+                    if _clean_nm == '金斯瑞生物': _clean_nm = '金斯瑞生物科技'
+                    stock_names.setdefault(h['code'], _clean_nm or h['name'])
     codes_hk = [(c, len(c) == 5 and c.isdigit()) for c in sorted(stock_names)]
     log(f'[6] 股票全集 {len(codes_hk)} 只')
 

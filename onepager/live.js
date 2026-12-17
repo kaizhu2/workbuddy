@@ -144,7 +144,7 @@ const Live = (() => {
   }
 
   /* ---------------- 通用请求 ---------------- */
-  async function getJSON(url, opt, ms = 15000) {
+  async function getJSON(url, opt, ms = 10000) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
     try {
@@ -153,7 +153,7 @@ const Live = (() => {
       return await r.json();
     } finally { clearTimeout(t); }
   }
-  async function getBuf(url, ms = 15000) {
+  async function getBuf(url, ms = 10000) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
     try {

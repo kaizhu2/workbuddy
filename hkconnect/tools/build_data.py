@@ -142,7 +142,7 @@ def main():
         hkx_last = data
     # 最新名称
     for c, (_, nm) in name_day.items():
-        name_src[c] = nm
+        name_src[c] = "并行交易临时柜台(02943)" if (c == "02943" and nm == "02943") else nm
 
     codes = sorted(ratio.keys())
     print("stocks:", len(codes))
@@ -289,20 +289,25 @@ def main():
             sec_val["ALL"][i] += v
             sec_val[g1][i] += v
             sec_den[g1][i] += v / (ratio_arr[c][i] / 100) if ratio_arr[c][i] else v
+            dv = None
             if i > 0:
                 s0 = shares_arr[c][i - 1]
-                if s0 is not None and s is not None and s0 is not None:
-                    dv = (s - (s0 if s0 is not None else 0)) * p / 1e8
+                if s0 is not None and s is not None and s0 > 0:
+                    sh_ratio = s / s0
+                    r_cur = ratio_arr[c][i]
+                    r_prv = ratio_arr[c][i - 1]
+                    is_corp_action = (sh_ratio <= 0.45 or sh_ratio >= 2.2) and r_cur and r_prv and abs(r_cur - r_prv) < 5
+                    if is_corp_action:
+                        dv = ((r_cur - r_prv) / r_cur) * s * p / 1e8
+                    else:
+                        dv = (s - s0) * p / 1e8
                     sec_flow["ALL"][i] += dv
                     sec_flow[g1][i] += dv
             if g2 != g1:
                 sec_val[g2][i] += v
                 sec_den[g2][i] += v / (ratio_arr[c][i] / 100) if ratio_arr[c][i] else v
-                if i > 0:
-                    s0 = shares_arr[c][i - 1]
-                    if s0 is not None and s is not None and s0 is not None:
-                        dv = (s - (s0 if s0 is not None else 0)) * p / 1e8
-                        sec_flow[g2][i] += dv
+                if dv is not None:
+                    sec_flow[g2][i] += dv
 
     sector_agg = {g: {"val": [round(x, 2) for x in sec_val[g]],
                       "den": [round(x, 2) for x in sec_den[g]] if g in sec_den else None,

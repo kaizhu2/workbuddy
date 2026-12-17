@@ -139,11 +139,36 @@
         document.documentElement.setAttribute('data-color-mode', m);
         cbtn.textContent = m === 'hk' ? '港美色(绿涨)' : 'A股色(红涨)';
       }
+      function recolorECharts(mode) {
+        if (typeof window.echarts === 'undefined' || !window.echarts.getInstanceByDom) return;
+        var swap = mode === 'hk'
+          ? { '#c8322b': '#1f8a5f', '#c0392b': '#177a52', '#1f8a5f': '#c8322b', '#177a52': '#c0392b' }
+          : { '#1f8a5f': '#c8322b', '#177a52': '#c0392b', '#c8322b': '#1f8a5f', '#c0392b': '#177a52' };
+        function walk(o) {
+          if (!o || typeof o !== 'object') return o;
+          if (Array.isArray(o)) return o.map(walk);
+          Object.keys(o).forEach(function (k) {
+            var v = o[k];
+            if (typeof v === 'string' && swap[v.toLowerCase()]) o[k] = swap[v.toLowerCase()];
+            else if (v && typeof v === 'object') walk(v);
+          });
+          return o;
+        }
+        document.querySelectorAll('[_echarts_instance_]').forEach(function (dom) {
+          try {
+            var inst = window.echarts.getInstanceByDom(dom);
+            if (!inst) return;
+            var opt = inst.getOption();
+            if (opt) { walk(opt); inst.setOption(opt, false); }
+          } catch (e) {}
+        });
+      }
       applyMode(getMode());
       cbtn.addEventListener('click', function () {
         var next = getMode() === 'hk' ? 'cn' : 'hk';
         try { localStorage.setItem('hkdesk.colorMode', next); } catch (e) {}
         applyMode(next);
+        recolorECharts(next);
         window.dispatchEvent(new CustomEvent('hkdesk:colormode', { detail: { mode: next } }));
       });
       h.insertBefore(cbtn, h.firstChild);
