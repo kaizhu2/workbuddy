@@ -212,6 +212,16 @@ def classify_control(t):
     if re.search(r'(筹划|籌劃|停牌|签署.*协议|簽署.*協議|拟发生变更|擬發生變更|无偿划转|無償劃轉|提示性公告)', t): return '筹划/拟变更'
     return '控制权变更其他'
 
+# 定增/引入战投 (核心节点, 剔除流程稿)
+_PL_SIGNAL = re.compile(r'(向特定对象发行|向特定對象發行|非公开发行股票|非公開發行股票|定向增发|定向增發|引入.{0,8}战略投资者|引入.{0,8}戰略投資者)', re.I)
+_PL_NOISE = re.compile(r'(问询函回复|問詢函回覆|审核问询|審核問詢|反馈意见|反饋意見|法律意见|法律意見|论证分析|論證分析|可行性分析|募集说明书|募集說明書|书面审核|書面審核|独立财务顾问|獨立財務顧問|核查意见|核查意見|不存在.{0,20}情形|保荐书|保薦書|上市保荐|摊薄|攤薄|即期回报|即期回報|填补措施|填補措施|补充流动资金|補充流動資金|节余募集|節餘募集|募投项目结项|可交换|可交換|公司债券|公司債券|本息兑付|本息兌付|修订稿|修訂稿|修订说明|修訂說明|提交.{0,10}申请文件|申请文件更新|审核中心审核通过|同意注册批复|受理的公告|获受理|獲受理|进展公告|進展公告|预案披露的提示|调整.{0,6}发行方案)', re.I)
+def classify_placement(t):
+    if not _PL_SIGNAL.search(t) or _PL_NOISE.search(t): return None
+    if re.search(r'(发行情况报告书|发行結果|发行结果|发行完成|上市公告书|发行成功)', t): return '定增发行完成'
+    if re.search(r'(发行对象|认购对象|获配|获配对象|申购|合规性)', t): return '定增发行对象'
+    if re.search(r'(预案|預案|引入.{0,8}战投|引入.{0,8}戰投|战略投资者|戰略投資者|发行方案)', t): return '定增预案/引入战投'
+    return None
+
 added = defaultdict(list)
 today = datetime.date.today().isoformat()
 for r in feed:
@@ -253,6 +263,10 @@ for r in feed:
     _ct_sub = classify_control(t)
     if _ct_sub:
         added[code].append({'d': dt, 't': '控制权变更', 'st': _ct_sub, 'desc': t, 'x': dict(_x)})
+    # 定增/引入战投
+    _pl_sub = classify_placement(t)
+    if _pl_sub:
+        added[code].append({'d': dt, 't': '定增/引入战投', 'st': _pl_sub, 'desc': t, 'x': dict(_x)})
     # 特别股息: 标题明确
     if any(k in t for k in ['特别股息','特別股息','特殊股息']):
         _x2 = {'src':'ann'}
