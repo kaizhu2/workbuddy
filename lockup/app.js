@@ -131,11 +131,11 @@ function addDaysISO(isoStr, n){ const d = new Date(isoStr+"T00:00:00"); d.setDat
 function fmtCn(s){ return s && s.length>9 ? s.slice(0,9)+"…" : (s||"—"); }
 
 /* ---------- week highlight cards ----------
-   高亮预警只保留最重要的 6 笔, 排成一行:
+   高亮预警保留最重要的 12 笔, 排成两行(每行6个):
      · A股  : 3 天内(T-3) 且 解禁占总股本 > 1%
      · 美股 : 解禁市值 ≥ 5 亿美元 (mcapWan 单位为万美元, 5亿=50000)
      · 港股 : 不设额外门槛
-   符合条件者按解禁市值(折人民币)降序取前 6。                       */
+   符合条件者按解禁日期升序(今日解禁最前), 同日按解禁市值(折人民币)降序, 取前 12。 */
 function renderWeek(week){
   const end = addDaysISO(todayISO(),7);
   $("weekRange").textContent = `${todayISO()} → ${end}`;
@@ -144,8 +144,11 @@ function renderWeek(week){
     if(e.marketGroup==="us") return (e.mcapWan||0) >= 50000;   // ≥5亿美元
     return true;
   });
-  hits.sort((a,b)=>(mcapRmbYi(b)||0)-(mcapRmbYi(a)||0));
-  const picks = hits.slice(0,6);
+  hits.sort((a,b)=>{
+    if(a.date!==b.date) return a.date<b.date?-1:1;             // 日期升序, 今日最前
+    return (mcapRmbYi(b)||0)-(mcapRmbYi(a)||0);                // 同日市值降序
+  });
+  const picks = hits.slice(0,12);
   if(!picks.length){ $("weekCards").innerHTML = `<div class="empty">未来一周无符合高亮条件的解禁事件 ✓</div>`; return; }
   $("weekCards").innerHTML = `<div class="wgrid">` + picks.map(e=>`
     <div class="wcard">
