@@ -15,7 +15,7 @@
     <a href="./index.html">IPO看板</a>
     <a href="./analysis.html" class="on">IPO数据分析</a>
   </nav><div class="sp"></div>
-  <div class="hdmeta">数据截至 <b>2026-12-15</b><br>统计口径：发行价基准 · 前复权</div>
+  <div class="hdmeta">数据截至 <b id="dataAsOf">2026-12-15</b><br>统计口径：发行价基准 · 前复权</div>
   <button class="btn" id="btnUpdate" title="触发 GitHub 云端抓取最新 IPO 数据">更新</button>
 </div></header>
 
@@ -47,7 +47,7 @@
     </div>
     <div class="slider-row">
       <div class="slider-card"><label>上市时间范围 <b id="dateLab">2025-12-31 以来</b></label>
-        <input type="range" id="dateRange" min="0" max="60" value="59"><div class="muted" style="font-size:10.5px">2021-12 → 2026-12，按月滑动</div></div>
+        <input type="range" id="dateRange" min="0" max="60" value="59"><div class="muted" style="font-size:10.5px" id="dateHint">2021-12 → 2026-12，按月滑动</div></div>
       <div class="slider-card"><label>上市时市值范围 <b id="mcapLab">0 – 100 亿人民币等值</b></label>
         <input type="range" id="mcapRange" min="0" max="500" value="100" step="10"><div class="muted" style="font-size:10.5px">HKD×0.92 / USD×7.10 折算</div></div>
     </div>
@@ -76,7 +76,7 @@
   <section>
     <div class="sh"><h2>承销团 / 律师团 / 审计师名字效应</h2><span class="en">Intermediary Signal</span><span class="line"></span></div>
     <div class="panel pad" id="intermediary"><div class="prose">载入中…</div></div>
-    <div class="note">统计口径：对近 5 年样本按中介名称精确匹配，计算首日 / 至今平均涨幅；样本数 &lt; 3 的名字不进入排名。「庄股概率」为统计特征组合（超高认购 + 小市值 + 首日大涨 + 后续大幅回落），不代表股价一定被操纵。</div>
+    <div class="note">统计口径：对近 5 年样本按中介名称精确匹配，计算首日 / 首周 / 首月 / 至今平均涨幅；<b>排名按「首日 + 上市后 5 日（首周）」综合涨幅</b>（两者均值）；样本数 &lt; 3 的名字不进入排名。「庄股概率」为统计特征组合（超高认购 + 小市值 + 首日大涨 + 后续大幅回落），不代表股价一定被操纵。</div>
   </section>
 </div>
 
@@ -126,10 +126,28 @@ function aggTable(rows,field,el,title,minN=1){
     ${[x.r1,x.r5,x.r21,x.rn].map(v=>`<td class="r ${CC(v)}">${F(v)}</td>`).join('')}</tr>`).join('')+'</tbody>';
   return list;
 }
-function cutoff(){const i=+$('#dateRange').value;const y=2021+Math.floor(i/12),m=i%12+1;return `${y}-${String(m).padStart(2,'0')}-01`;}
+/* 时间滑块：0 = 2021-12，最大值由数据中最新上市月份动态推导（数据更新后自动扩展） */
+const DATE_BASE={y:2021,m:12};
+let LATEST_LISTDATE=null;
+function setupDateRange(){
+  let latest=null;
+  ALL.forEach(r=>{if(r.listDate&&(!latest||r.listDate>latest))latest=r.listDate;});
+  if(!latest)latest=new Date().toISOString().slice(0,10);
+  LATEST_LISTDATE=latest;
+  const y=+latest.slice(0,4),m=+latest.slice(5,7);
+  const maxIdx=Math.max(1,(y-DATE_BASE.y)*12+(m-DATE_BASE.m));
+  const dr=$('#dateRange');
+  dr.min=0;dr.max=maxIdx;dr.value=maxIdx;
+  $('#dateHint').textContent=`2021-12 → ${y}-${String(m).padStart(2,'0')}，按月滑动`;
+  const asOf=$('#dataAsOf');if(asOf)asOf.textContent=latest;
+}
+function cutoff(){const i=+$('#dateRange').value;const d=new Date(DATE_BASE.y,DATE_BASE.m-1+i,1);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;}
 function render(){
   const mcap=+$('#mcapRange').value;
-  const ci=+$('#dateRange').value, cy=2021+Math.floor(ci/12), cm=ci%12+1;
+  const ci=+$('#dateRange').value;
+  const cd=new Date(DATE_BASE.y,DATE_BASE.m-1+ci,1);
+  const cy=cd.getFullYear(),cm=cd.getMonth()+1;
   const lastDay=new Date(cy,cm,0).getDate();
   $('#dateLab').textContent=`${cy}-${String(cm).padStart(2,'0')}-${String(lastDay).padStart(2,'0')} 以来`;
   $('#mcapLab').textContent=`0 – ${mcap} 亿人民币等值`;
@@ -152,18 +170,19 @@ function intermediary(){
     IMA[field]=map;
     const arr=Object.entries(map).filter(([k,v])=>v.length>=3).map(([k,v])=>({
       n:k,c:v.length,r:avg(v.map(x=>x.retNow)),d:avg(v.map(x=>x.ret1)),
-      w:avg(v.map(x=>x.ret5)),m:avg(v.map(x=>x.ret21))}));
-    const best=[...arr].sort((a,b)=>(b.r??-999)-(a.r??-999)).slice(0,20);
-    const worst=[...arr].sort((a,b)=>(a.r??999)-(b.r??999)).slice(0,20);
+      w:avg(v.map(x=>x.ret5)),m:avg(v.map(x=>x.ret21)),
+      c15:avg(v.map(x=>avg([x.ret1,x.ret5])))}));
+    const best=[...arr].sort((a,b)=>((b.c15??-999)-(a.c15??-999))||(b.c-a.c)).slice(0,20);
+    const worst=[...arr].sort((a,b)=>((a.c15??999)-(b.c15??999))||(b.c-a.c)).slice(0,20);
     const tbl=(list)=>list.length?`<table class="grid analysis-table ima-table"><thead><tr>
-      <th style="width:34px">#</th><th>${label}名称</th><th class="r">项目数</th><th class="r">首日</th><th class="r">首周</th><th class="r">首月</th><th class="r">至今</th></tr></thead><tbody>`+
+      <th style="width:34px">#</th><th>${label}名称</th><th class="r">项目数</th><th class="r">首日</th><th class="r">首周</th><th class="r">首月</th><th class="r">至今</th><th class="r">首日+5日综合</th></tr></thead><tbody>`+
       list.map((x,i)=>`<tr class="ima-row" data-field="${field}" data-name="${esc(x.n)}" title="点击查看该名字参与的全部项目">
         <td class="r">${i+1}</td><td>${esc(x.n)}</td><td class="r">${x.c}</td>
-        ${[x.d,x.w,x.m,x.r].map(v=>`<td class="r ${CC(v)}">${F(v)}</td>`).join('')}</tr>`).join('')+'</tbody></table>':'<p class="psub">当前样本区间内无满足条件的名字（需至少 3 个项目）。</p>';
-    return `<div class="info-card" style="margin-bottom:14px"><h4>${label} · 名字效应（截至至今平均表现，样本≥3，点击行展开项目）</h4>
+        ${[x.d,x.w,x.m,x.r].map(v=>`<td class="r ${CC(v)}">${F(v)}</td>`).join('')}<td class="r ${CC(x.c15)}"><b>${F(x.c15)}</b></td></tr>`).join('')+'</tbody></table>':'<p class="psub">当前样本区间内无满足条件的名字（需至少 3 个项目）。</p>';
+    return `<div class="info-card" style="margin-bottom:14px"><h4>${label} · 名字效应（按「首日 + 5日综合」排名，样本≥3，点击行展开项目）</h4>
       <div class="ima-cols">
-        <div><div class="ima-hd best">▲ 表现最佳 TOP 20</div>${tbl(best)}</div>
-        <div><div class="ima-hd worst">▼ 建议回避 / 表现最弱 TOP 20</div>${tbl(worst)}</div>
+        <div><div class="ima-hd best">▲ 首日+5日综合表现最佳 TOP 20</div>${tbl(best)}</div>
+        <div><div class="ima-hd worst">▼ 首日+5日综合表现最弱 / 建议回避 TOP 20</div>${tbl(worst)}</div>
       </div></div>`;
   };
   const suspects=rankSuspects(rows);
@@ -386,7 +405,7 @@ function advise(){
 }
 async function init(){
   const [a,b]=await Promise.all([fetch('./data/ipo.json').then(x=>x.json()),fetch('./data/subscribe.json').then(x=>x.json())]);
-  ALL=a;SUB=b;render();intermediary();
+  ALL=a;SUB=b;setupDateRange();render();intermediary();
   $('#dateRange').oninput=()=>{render();intermediary()};
   $('#mcapRange').oninput=()=>{render();intermediary()};
   $('#mktTabs').onclick=e=>{const btn=e.target.closest('button');if(!btn)return;
