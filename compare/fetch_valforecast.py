@@ -57,7 +57,38 @@ def parse_arr(seg, key):
             out.append(None)
     return out
 
+
+# ---- Yahoo Finance 首选一致预期引擎（优先于 stockanalysis，无 [PRO] 付费墙）----
+def _fetch_forecast_yf(code):
+    try:
+        import os, sys
+        _tools = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools')
+        if _tools not in sys.path:
+            sys.path.insert(0, _tools)
+        import yf_consensus
+        ys = yf_consensus.YahooSession()
+        d = ys.fetch_one(yf_consensus.to_yf_symbol(code))
+        if not d:
+            return None
+        qs = d.get('quarters') or []
+        if not qs:
+            return None
+        return {
+            'source': 'Yahoo Finance',
+            'currency': d.get('currency') or '',
+            'forwardPE': d.get('forwardPE'),
+            'evToEbitda': d.get('evToEbitda'),
+            'targetMean': d.get('targetMean'),
+            'nAnalysts': d.get('nAnalysts'),
+            'quarters': qs[:2],
+        }
+    except Exception:
+        return None
+
 def fetch_forecast(code):
+    _yf = _fetch_forecast_yf(code)
+    if _yf:
+        return _yf
     """返回未来 2 季度预测列表 [{label, date, eps, revenue}]。
     定位 estimates.table.quarterly（含 dates/eps/revenue/analysts），
     analysts 非 null 的位置即分析师预测季度，取前 2 个。"""

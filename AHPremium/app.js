@@ -28,8 +28,8 @@ function renderHeader(){
 }
 /* 更新按钮: 静态站点无法在浏览器直接触发需认证的 workflow,
    展示最近更新时间/自动更新机制, 并提供前往 GitHub Actions 手动触发的入口. */
-var WF_URL='https://github.com/kaizhu2/workbuddy/actions/workflows/update.yml';
-var WF_BADGE='https://github.com/kaizhu2/workbuddy/actions/workflows/update.yml/badge.svg';
+var WF_URL='https://github.com/kaizhu2/workbuddy/actions/workflows/ahpremium-update.yml';
+var WF_BADGE='https://github.com/kaizhu2/workbuddy/actions/workflows/ahpremium-update.yml/badge.svg';
 function onUpdateClick(){
   var btn=$('#btnUpdate'), msg=$('#updMsg');
   if(!btn||!msg) return;

@@ -58,16 +58,16 @@
     <div style="margin-top:16px;display:flex;flex-direction:column;gap:16px">
       <div class="panel pad"><div class="ptitle">投行表现 · 保荐人</div>
         <div class="cap-split">
-          <div class="cap-col"><div class="cap-hd hi" id="spLabHi">Market Cap &gt; 100 亿</div>
+          <div class="cap-col"><div class="cap-hd hi" id="spLabHi">上市市值 &gt; 100 亿</div>
             <div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="grid analysis-table" id="t2hi"></table></div></div>
-          <div class="cap-col"><div class="cap-hd lo" id="spLabLo">Market Cap ≤ 100 亿</div>
+          <div class="cap-col"><div class="cap-hd lo" id="spLabLo">上市市值 ≤ 100 亿</div>
             <div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="grid analysis-table" id="t2lo"></table></div></div>
         </div></div>
       <div class="panel pad"><div class="ptitle">行业表现 · GICS 一级</div>
         <div class="cap-split">
-          <div class="cap-col"><div class="cap-hd hi" id="indLabHi">Market Cap &gt; 100 亿</div>
+          <div class="cap-col"><div class="cap-hd hi" id="indLabHi">上市市值 &gt; 100 亿</div>
             <div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="grid analysis-table" id="t3hi"></table></div></div>
-          <div class="cap-col"><div class="cap-hd lo" id="indLabLo">Market Cap ≤ 100 亿</div>
+          <div class="cap-col"><div class="cap-hd lo" id="indLabLo">上市市值 ≤ 100 亿</div>
             <div class="tbl-wrap" style="max-height:none;margin-top:6px"><table class="grid analysis-table" id="t3lo"></table></div></div>
         </div></div>
     </div>
@@ -107,8 +107,8 @@ function groupTable(mcap){
   $('#sampleInfo').textContent=`共 ${rows.length} 家 · ${cutoff()} 以来`;
   const head=['分组','数量','首日破发%','首周破发比例','首月破发比例','至今破发比例','首日涨跌','首周涨跌','首月涨跌','至今涨跌'];
   $('#t1').innerHTML='<thead><tr>'+head.map((h,i)=>`<th class="${i?'r':''}">${h}</th>`).join('')+'</tr></thead><tbody>'+
-    t1row('All',rows)+`<tr class="subhead"><td colspan="10">Market Cap &gt; ${mcap} 亿</td></tr>`+t1row('大市值',hi)+
-    `<tr class="subhead"><td colspan="10">Market Cap ≤ ${mcap} 亿</td></tr>`+t1row('小市值',lo)+'</tbody>';
+    t1row('All',rows)+`<tr class="subhead"><td colspan="10">上市市值 &gt; ${mcap} 亿</td></tr>`+t1row('大市值',hi)+
+    `<tr class="subhead"><td colspan="10">上市市值 ≤ ${mcap} 亿</td></tr>`+t1row('小市值',lo)+'</tbody>';
   return rows;
 }
 function medMatches(r,names){return names.some(n=>n&&(r.sponsors||[]).some(s=>s.includes(n)||n.includes(s)));}
@@ -152,10 +152,10 @@ function render(){
   const capD=(LATEST_LISTDATE && rawD>LATEST_LISTDATE)?LATEST_LISTDATE:rawD;
   $('#dateLab').textContent=`${capD} 以来（截至 ${LATEST_LISTDATE||'最新'}）`;
   $('#mcapLab').textContent=`0 – ${mcap} 亿人民币等值`;
-  $('#spLabHi').textContent=`Market Cap > ${mcap} 亿`;
-  $('#spLabLo').textContent=`Market Cap ≤ ${mcap} 亿`;
-  $('#indLabHi').textContent=`Market Cap > ${mcap} 亿`;
-  $('#indLabLo').textContent=`Market Cap ≤ ${mcap} 亿`;
+  $('#spLabHi').textContent=`上市市值 > ${mcap} 亿`;
+  $('#spLabLo').textContent=`上市市值 ≤ ${mcap} 亿`;
+  $('#indLabHi').textContent=`上市市值 > ${mcap} 亿`;
+  $('#indLabLo').textContent=`上市市值 ≤ ${mcap} 亿`;
   const rows=groupTable(mcap);
   const hi=rows.filter(r=>r.mcapListCnyYi>mcap), lo=rows.filter(r=>r.mcapListCnyYi<=mcap);
   aggTable(hi,'sponsor','#t2hi','保荐人');

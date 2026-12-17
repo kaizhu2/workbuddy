@@ -16,7 +16,12 @@ if HERE not in sys.path:
 
 import l1_governance
 import build_l3_cache
+import yf_consensus
 
 if __name__ == "__main__":
     l1_governance.build_governance()
     build_l3_cache.build_l3_snapshot()
+    try:
+        yf_consensus.build_core_cache()
+    except Exception as _e:
+        print("[YF Consensus] skipped:", _e)

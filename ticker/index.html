@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="../theme-dark.css">
 <script src="../theme.js"></script>
 <script src="../shared/l1-governance.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/unified-echarts.js"></script>
 </head>
 <body>
 <header>
@@ -75,9 +77,10 @@
       getJ('../shared/l3-snapshot.json'),
       getJ('../CCASS/live_picks.json'),
       getJ('../option/data/anomalies.json'),
-      getJ('../lockup/data/lockup-data.json')
+      getJ('../lockup/data/lockup-data.json'),
+      getJ('../shared/yf-consensus.json')
     ]).then(function(r){
-      DB = { l3:r[0]||{}, cc:r[1]||{}, opt:r[2]||{}, lk:r[3]||{} };
+      DB = { l3:r[0]||{}, cc:r[1]||{}, opt:r[2]||{}, lk:r[3]||{}, yf:(r[4]&&r[4].stocks)||{} };
       DeskHeader.init({ asof: (DB.l3.generated_at || new Date().toISOString().slice(0,10)), label: 'L3 快照' });
       var qs = new URLSearchParams(location.search);
       var initCode = qs.get('code') || '09903';
@@ -126,6 +129,24 @@
     var hkcSub = st.hkc20!=null ? ('近20日 <b class="'+(st.hkc20>=0?'pos':'neg')+'">'+sgn(st.hkc20,2,'pp')+'</b> · '+esc(asof.hkconnect||'')) : ('截至 '+esc(asof.hkconnect||'—'));
     var evs = st.ev || [];
 
+    
+    var yfd = (DB.yf || {})[code] || null;
+    var yfHtml = yfd ? (
+      '<div class="panel" style="margin-bottom:16px;border-left:4px solid var(--gold)">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">' +
+          '<h3 style="margin:0">Yahoo Finance 财务一致预期 <span class="l1-src-badge">Yahoo Finance · ' + esc(yfd.yf) + '</span></h3>' +
+          '<span class="mut" style="font-size:12px">覆盖分析师 <b>' + esc(yfd.nAnalysts||'—') + '</b> 位 · 评级 <b>' + esc(yfd.recKey||'—') + '</b></span>' +
+        '</div>' +
+        '<div class="kpis" style="margin:0">' +
+          '<div class="kpi"><div class="k">Forward PE</div><div class="v num">' + (yfd.forwardPE!=null?fmtN(yfd.forwardPE,1)+'x':'—') + '</div><div class="s">Trailing ' + (yfd.trailingPE!=null?fmtN(yfd.trailingPE,1)+'x':'—') + '</div></div>' +
+          '<div class="kpi"><div class="k">EV / EBITDA</div><div class="v num">' + (yfd.evToEbitda!=null?fmtN(yfd.evToEbitda,1)+'x':'—') + '</div><div class="s">PB ' + (yfd.priceToBook!=null?fmtN(yfd.priceToBook,2)+'x':'—') + '</div></div>' +
+          '<div class="kpi"><div class="k">Forward EPS</div><div class="v num">' + (yfd.forwardEps!=null?fmtN(yfd.forwardEps,2):'—') + '</div><div class="s">原币 ' + esc(yfd.currency||'—') + '</div></div>' +
+          '<div class="kpi"><div class="k">一致目标均价</div><div class="v num">' + (yfd.targetMean!=null?fmtN(yfd.targetMean,2):'—') + '</div><div class="s">区间 ' + fmtN(yfd.targetLow,1) + ' ~ ' + fmtN(yfd.targetHigh,1) + '</div></div>' +
+          '<div class="kpi"><div class="k">ROE / 毛利率</div><div class="v num">' + (yfd.roe!=null?fmtN(yfd.roe*100,1)+'%':'—') + '</div><div class="s">毛利率 ' + (yfd.grossMargin!=null?fmtN(yfd.grossMargin*100,1)+'%':'—') + '</div></div>' +
+        '</div>' +
+      '</div>'
+    ) : '';
+
     var html =
       '<div class="panel pad" style="margin-bottom:16px">' +
         '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
@@ -149,7 +170,7 @@
         '<div class="kpi"><div class="k">回补天数 (DTC)</div><div class="v num ' + (st.dtc>=10?'neg':'') + '">' + (st.dtc!=null?(fmtN(st.dtc,1)+' 天'):'—') + '</div><div class="s">淡仓股数 ÷ 近20日均量</div></div>' +
       '</div>' +
 
-      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">' +
+      yfHtml + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">' +
         '<div class="panel"><h3>CCASS & 期权异动命中</h3>' +
           '<p style="font-size:13px;margin:6px 0"><b>CCASS 异动：</b>' +
             (ccLong ? ('命中看多 TOP10（20日净流 '+ccLong.net20+'%，强度 '+ccLong.intensity+'）') :

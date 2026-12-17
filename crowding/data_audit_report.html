@@ -72,13 +72,13 @@ ul{margin:8px 0;padding-left:20px}li{margin:5px 0}
 <li><b>展示层</b>（市场概览 / 行业拥挤度 / 自定义主题）：继续用 <code>data.js</code> 近2年数据，保留近期高频细节观察的价值；页面明确标注"近2年样本"。</li>
 <li><b>分析层</b>（策略回测 / 交易建议信号 / CrowdingAPI）：全部切换到 <code>history.js</code> 12年数据轴——分位 <code>btPctSingle/btPctMulti</code>、收益 <code>BT_RET</code>、基准、日期 <code>BT_DATES</code> 同源，杜绝错位与填0。</li>
 <li><b>接口层</b>：重写 <code>build_api_data.py</code> 分段滚动抓取（单次上限640根），个股成交占比覆盖全12年，日期轴与行业严格对齐；新增 <code>meta()</code> 方法供外部判断区间。</li>
-<li><b>预热期</b>：20% 预热 = 617 个交易日（约2016-11起）才开始 evaluatable，保证扩张分位与市场状态判定充分。</li>
+<li><b>预热期</b>：20% 预热 = 617 个交易日（约2016-11起）才开始 可评估，保证扩张分位与市场状态判定充分。</li>
 </ul>
 <div class="note ok"><b>一致性校验</b>：前端回测引擎输出的基准年化 16.8%，与独立 Python 直接对 42 行业等权收益复利计算的结果 16.8% 完全一致；三口径（单维/多维/自适应）基准均为同一 16.8%，证明基准不再随策略漂移。</div>
 </div>
 
 <h2>三、修正后的准确回测数值</h2>
-<p class="sub">12年全样本 · 预热617日后 evaluatable · 10日平滑 · 0.1%单边成本 · 基准为42行业等权买入持有（年化16.8%）</p>
+<p class="sub">12年全样本 · 预热617日后 可评估 · 10日平滑 · 0.1%单边成本 · 基准为42行业等权买入持有（年化16.8%）</p>
 <div class="card">
 <table>
 <thead><tr><th>策略</th><th class="num">累计收益</th><th class="num">年化</th><th class="num">最大回撤</th><th class="num">夏普</th><th class="num">信号次数</th></tr></thead>

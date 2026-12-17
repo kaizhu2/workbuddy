@@ -45,6 +45,15 @@ const Live = (() => {
   }
 
   const TV = 'https://scanner.tradingview.com/';
+  let _yfCacheP = null;
+  function loadYfConsensus() {
+    if (!_yfCacheP) {
+      _yfCacheP = fetch('../shared/yf-consensus.json', { cache: 'no-cache' })
+        .then(r => r.ok ? r.json() : null).catch(() => null);
+    }
+    return _yfCacheP;
+  }
+
   const FX_URL = 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY,HKD';
 
   const TTL = { quote: 20e3, hist: 12 * 3600e3, val: 12 * 3600e3, fx: 6 * 3600e3, peer: 10 * 60e3, rev: 12 * 3600e3 };

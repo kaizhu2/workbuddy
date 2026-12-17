@@ -1,0 +1,3322 @@
+{
+ "source": "Yahoo Finance (quoteSummary / yfinance)",
+ "generated_at": "2026-12-17 21:11",
+ "count": 51,
+ "stocks": {
+  "00700": {
+   "yf": "0700.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 342.0,
+   "forwardPE": 12.044654,
+   "trailingPE": 12.144886,
+   "priceToBook": 2.164783,
+   "priceToSales": 3.8353267,
+   "evToEbitda": 10.909,
+   "forwardEps": 33.362865,
+   "trailingEps": 28.16,
+   "revenueGrowth": 0.075,
+   "earningsGrowth": 0.025,
+   "roe": 0.18886,
+   "grossMargin": 0.56563,
+   "operatingMargin": 0.32157,
+   "freeCashflow": 60255125504,
+   "targetMean": 562.29236,
+   "targetHigh": 774.63794,
+   "targetLow": 357.20288,
+   "nAnalysts": 41,
+   "recMean": 1.32558,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 6.25077,
+     "epsGrowth": -0.1027,
+     "revAvg": 209081112380,
+     "revGrowth": 0.0757,
+     "nAnalysts": 12
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 7.09944,
+     "epsGrowth": -0.0359,
+     "revAvg": 213204454320,
+     "revGrowth": 0.085200004,
+     "nAnalysts": 4
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 28.37004,
+     "epsGrowth": 0.0177,
+     "revAvg": 817911442780,
+     "revGrowth": 0.088,
+     "nAnalysts": 36
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 28.39434,
+     "epsGrowth": 0.00090000004,
+     "revAvg": 889274846160,
+     "revGrowth": 0.087299995,
+     "nAnalysts": 36
+    }
+   }
+  },
+  "09999": {
+   "yf": "9999.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 166.6,
+   "forwardPE": 12.255993,
+   "trailingPE": 14.678414,
+   "priceToBook": 2.6147842,
+   "priceToSales": 4.593294,
+   "evToEbitda": 8.55,
+   "forwardEps": 15.90491,
+   "trailingEps": 11.35,
+   "revenueGrowth": -0.018,
+   "earningsGrowth": -0.022,
+   "roe": 0.19413,
+   "grossMargin": 0.68194,
+   "operatingMargin": 0.36601,
+   "freeCashflow": 37161799680,
+   "targetMean": 235.03062,
+   "targetHigh": 276.08948,
+   "targetLow": 168.13983,
+   "nAnalysts": 23,
+   "recMean": null,
+   "recKey": "none",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 2.7261,
+     "epsGrowth": 0.2448,
+     "revAvg": 27671713130,
+     "revGrowth": 0.0045,
+     "nAnalysts": 3
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 3.52,
+     "epsGrowth": 0.0086,
+     "revAvg": 31602466790,
+     "revGrowth": 0.033099998,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 11.7656,
+     "epsGrowth": 0.0143,
+     "revAvg": 116199212250,
+     "revGrowth": 0.0317,
+     "nAnalysts": 17
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 13.59335,
+     "epsGrowth": 0.15529999,
+     "revAvg": 124654153040,
+     "revGrowth": 0.0728,
+     "nAnalysts": 17
+    }
+   }
+  },
+  "09988": {
+   "yf": "9988.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 82.0,
+   "forwardPE": 10.744502,
+   "trailingPE": 12.462007,
+   "priceToBook": 1.1360614,
+   "priceToSales": 1.5281489,
+   "evToEbitda": 11.486,
+   "forwardEps": 8.967246,
+   "trailingEps": 6.58,
+   "revenueGrowth": 0.096,
+   "earningsGrowth": 1.965,
+   "roe": 0.096999995,
+   "grossMargin": 0.37915,
+   "operatingMargin": 0.06678,
+   "freeCashflow": -79205498880,
+   "targetMean": 150.0774,
+   "targetHigh": 193.86375,
+   "targetLow": 77.387695,
+   "nAnalysts": 25,
+   "recMean": 1.33333,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.88449,
+     "epsGrowth": 1.1173999,
+     "revAvg": 304496174520,
+     "revGrowth": 0.069,
+     "nAnalysts": 5
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 1.54866,
+     "epsGrowth": 18.3582,
+     "revAvg": 269349447980,
+     "revGrowth": 0.1067,
+     "nAnalysts": 5
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2027-03-31",
+     "epsAvg": 5.30986,
+     "epsGrowth": 0.585,
+     "revAvg": 1114400956940,
+     "revGrowth": 0.088599995,
+     "nAnalysts": 16
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2028-03-31",
+     "epsAvg": 7.63181,
+     "epsGrowth": 0.4373,
+     "revAvg": 1238648752830,
+     "revGrowth": 0.111499995,
+     "nAnalysts": 19
+    }
+   }
+  },
+  "03690": {
+   "yf": "3690.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 68.05,
+   "forwardPE": 19.900629,
+   "trailingPE": null,
+   "priceToBook": 2.3422065,
+   "priceToSales": 1.0413045,
+   "evToEbitda": -17.122,
+   "forwardEps": 4.0178423,
+   "trailingEps": -7.07,
+   "revenueGrowth": 0.216,
+   "earningsGrowth": null,
+   "roe": -0.10717,
+   "grossMargin": 0.30465,
+   "operatingMargin": -0.07222,
+   "freeCashflow": -7318709760,
+   "targetMean": 102.62269,
+   "targetHigh": 150.8641,
+   "targetLow": 62.16974,
+   "nAnalysts": 36,
+   "recMean": 1.59459,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.17265,
+     "epsGrowth": null,
+     "revAvg": 110027051170,
+     "revGrowth": 0.19469999,
+     "nAnalysts": 10
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.66152,
+     "epsGrowth": null,
+     "revAvg": 105003956430,
+     "revGrowth": 0.1534,
+     "nAnalysts": 3
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.06858,
+     "epsGrowth": 1.0223,
+     "revAvg": 421170377650,
+     "revGrowth": 0.15439999,
+     "nAnalysts": 30
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 3.41949,
+     "epsGrowth": 48.861298,
+     "revAvg": 481709291990,
+     "revGrowth": 0.1437,
+     "nAnalysts": 31
+    }
+   }
+  },
+  "01810": {
+   "yf": "1810.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 24.16,
+   "forwardPE": 20.034994,
+   "trailingPE": 17.764706,
+   "priceToBook": 1.9361582,
+   "priceToSales": 1.4370612,
+   "evToEbitda": 25.421,
+   "forwardEps": 1.4253836,
+   "trailingEps": 1.36,
+   "revenueGrowth": -0.052,
+   "earningsGrowth": -0.681,
+   "roe": 0.091520004,
+   "grossMargin": 0.20683001,
+   "operatingMargin": 0.03297,
+   "freeCashflow": -36082331648,
+   "targetMean": 33.222527,
+   "targetHigh": 48.626717,
+   "targetLow": 22.461596,
+   "nAnalysts": 27,
+   "recMean": 1.89655,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.20066,
+     "epsGrowth": -0.1008,
+     "revAvg": 117526779970,
+     "revGrowth": 0.0052,
+     "nAnalysts": 9
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.22169,
+     "epsGrowth": -0.0345,
+     "revAvg": 112863067500,
+     "revGrowth": 0.1384,
+     "nAnalysts": 6
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.86923,
+     "epsGrowth": -0.4075,
+     "revAvg": 433078823180,
+     "revGrowth": -0.0529,
+     "nAnalysts": 14
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.20589,
+     "epsGrowth": 0.38729998,
+     "revAvg": 501058998420,
+     "revGrowth": 0.157,
+     "nAnalysts": 18
+    }
+   }
+  },
+  "09618": {
+   "yf": "9618.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 103.4,
+   "forwardPE": 6.2223525,
+   "trailingPE": 16.23234,
+   "priceToBook": 1.0721927,
+   "priceToSales": 0.21333662,
+   "evToEbitda": 12.977,
+   "forwardEps": 16.61751,
+   "trailingEps": 6.37,
+   "revenueGrowth": 0.035,
+   "earningsGrowth": 0.355,
+   "roe": 0.069460005,
+   "grossMargin": 0.096370004,
+   "operatingMargin": 0.0068800002,
+   "freeCashflow": 7100375040,
+   "targetMean": 142.87381,
+   "targetHigh": 194.0,
+   "targetLow": 98.0,
+   "nAnalysts": 21,
+   "recMean": null,
+   "recKey": "none",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.706,
+     "epsGrowth": 4.1938,
+     "revAvg": 388781714410,
+     "revGrowth": 0.103599995,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 365189197940,
+     "revGrowth": 0.1568,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 12.00922,
+     "epsGrowth": 0.19,
+     "revAvg": 1361397212010,
+     "revGrowth": 0.04,
+     "nAnalysts": 7
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 16.61751,
+     "epsGrowth": 0.38369998,
+     "revAvg": 1560572504450,
+     "revGrowth": 0.1463,
+     "nAnalysts": 7
+    }
+   }
+  },
+  "01211": {
+   "yf": "1211.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 55.3,
+   "forwardPE": 11.997067,
+   "trailingPE": 14.707447,
+   "priceToBook": 1.7173694,
+   "priceToSales": 0.6270884,
+   "evToEbitda": 4.225,
+   "forwardEps": 5.4160366,
+   "trailingEps": 3.76,
+   "revenueGrowth": 0.136,
+   "earningsGrowth": 0.287,
+   "roe": 0.11941,
+   "grossMargin": 0.17998,
+   "operatingMargin": 0.055320002,
+   "freeCashflow": -107390623744,
+   "targetMean": 100.52991,
+   "targetHigh": 133.83699,
+   "targetLow": 59.482845,
+   "nAnalysts": 24,
+   "recMean": 1.56,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.43,
+     "epsGrowth": 0.402,
+     "revAvg": 284302519270,
+     "revGrowth": 0.19610001,
+     "nAnalysts": 2
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.485,
+     "epsGrowth": 0.082600005,
+     "revAvg": 166024322000,
+     "revGrowth": 0.10520001,
+     "nAnalysts": 2
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 3.86707,
+     "epsGrowth": 0.0802,
+     "revAvg": 841198875010,
+     "revGrowth": 0.0463,
+     "nAnalysts": 19
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 4.60946,
+     "epsGrowth": 0.2691,
+     "revAvg": 975259589210,
+     "revGrowth": 0.1594,
+     "nAnalysts": 6
+    }
+   }
+  },
+  "02015": {
+   "yf": "2015.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 44.28,
+   "forwardPE": 37.002678,
+   "trailingPE": null,
+   "priceToBook": 1.1556649,
+   "priceToSales": 0.81448996,
+   "evToEbitda": -43.507,
+   "forwardEps": 1.1279836,
+   "trailingEps": -2.43,
+   "revenueGrowth": 0.054,
+   "earningsGrowth": null,
+   "roe": -0.062179998,
+   "grossMargin": 0.13731,
+   "operatingMargin": -0.05905,
+   "freeCashflow": -83093752,
+   "targetMean": 54.902042,
+   "targetHigh": 79.91234,
+   "targetLow": 29.775272,
+   "nAnalysts": 23,
+   "recMean": 2.44,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 32239173130,
+     "revGrowth": 0.1204,
+     "nAnalysts": null
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 27643143250,
+     "revGrowth": 0.2028,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": -1.38,
+     "epsGrowth": -2.2212,
+     "revAvg": 111894365720,
+     "revGrowth": -0.0037,
+     "nAnalysts": 4
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.19667,
+     "epsGrowth": 1.8672,
+     "revAvg": 132457765990,
+     "revGrowth": 0.1838,
+     "nAnalysts": 3
+    }
+   }
+  },
+  "00981": {
+   "yf": "0981.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 50.1,
+   "forwardPE": 208.7761,
+   "trailingPE": 49.117645,
+   "priceToBook": 2.1117783,
+   "priceToSales": 5.823019,
+   "evToEbitda": 14.206,
+   "forwardEps": 1.882989,
+   "trailingEps": 1.02,
+   "revenueGrowth": 0.33,
+   "earningsGrowth": 0.771,
+   "roe": 0.04697,
+   "grossMargin": 0.23312001,
+   "operatingMargin": 0.11018,
+   "freeCashflow": -36073656320,
+   "targetMean": 90.36156,
+   "targetHigh": 155.7716,
+   "targetLow": 34.94404,
+   "nAnalysts": 21,
+   "recMean": 1.69565,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.05192,
+     "epsGrowth": 1.5960001,
+     "revAvg": 3374654000,
+     "revGrowth": 0.35599998,
+     "nAnalysts": 9
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.0615,
+     "epsGrowth": 2.075,
+     "revAvg": 3679478000,
+     "revGrowth": 0.4686,
+     "nAnalysts": 5
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.18611,
+     "epsGrowth": 1.3264,
+     "revAvg": 12160745950,
+     "revGrowth": 0.2484,
+     "nAnalysts": 17
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 0.23997,
+     "epsGrowth": 0.2894,
+     "revAvg": 14752070470,
+     "revGrowth": 0.2131,
+     "nAnalysts": 18
+    }
+   }
+  },
+  "09868": {
+   "yf": "9868.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 34.7,
+   "forwardPE": -30.287952,
+   "trailingPE": null,
+   "priceToBook": 2.1240945,
+   "priceToSales": 0.83830476,
+   "evToEbitda": -43.229,
+   "forwardEps": -1.1140835,
+   "trailingEps": -2.13,
+   "revenueGrowth": 0.191,
+   "earningsGrowth": null,
+   "roe": -0.12197,
+   "grossMargin": 0.20448999,
+   "operatingMargin": -0.05051,
+   "freeCashflow": null,
+   "targetMean": 58.301056,
+   "targetHigh": 93.62344,
+   "targetLow": 29.755428,
+   "nAnalysts": 24,
+   "recMean": 1.81481,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": -0.39,
+     "epsGrowth": -2.5,
+     "revAvg": 31368816140,
+     "revGrowth": 0.4096,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": -1.11,
+     "epsGrowth": -0.26139998,
+     "revAvg": 21513243920,
+     "revGrowth": 0.65059996,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": -2.225,
+     "epsGrowth": -8.270801,
+     "revAvg": 88320316440,
+     "revGrowth": 0.1512,
+     "nAnalysts": 7
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": -1.14567,
+     "epsGrowth": 0.48509997,
+     "revAvg": 109160511360,
+     "revGrowth": 0.236,
+     "nAnalysts": 8
+    }
+   }
+  },
+  "01024": {
+   "yf": "1024.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 21.18,
+   "forwardPE": 12.737858,
+   "trailingPE": 5.308271,
+   "priceToBook": 0.957342,
+   "priceToSales": 0.6423947,
+   "evToEbitda": 2.392,
+   "forwardEps": 1.9537146,
+   "trailingEps": 3.99,
+   "revenueGrowth": -0.111,
+   "earningsGrowth": null,
+   "roe": 0.13284999,
+   "grossMargin": 0.51714003,
+   "operatingMargin": 0.06916,
+   "freeCashflow": 821124992,
+   "targetMean": 31.575829,
+   "targetHigh": 60.774937,
+   "targetLow": 9.924702,
+   "nAnalysts": 30,
+   "recMean": 2.46667,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.06888,
+     "epsGrowth": -0.9441,
+     "revAvg": 34446139510,
+     "revGrowth": -0.1294,
+     "nAnalysts": 10
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.31333,
+     "epsGrowth": -0.59139997,
+     "revAvg": 31120928500,
+     "revGrowth": -0.077,
+     "nAnalysts": 3
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.93629,
+     "epsGrowth": -0.5872,
+     "revAvg": 135121559799,
+     "revGrowth": -0.053600002,
+     "nAnalysts": 25
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.66276,
+     "epsGrowth": -0.14130001,
+     "revAvg": 134691072530,
+     "revGrowth": -0.0032,
+     "nAnalysts": 27
+    }
+   }
+  },
+  "02318": {
+   "yf": "2318.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 49.52,
+   "forwardPE": 5.574844,
+   "trailingPE": 8.749117,
+   "priceToBook": 0.7307376,
+   "priceToSales": 0.99186265,
+   "evToEbitda": 2.666,
+   "forwardEps": 10.437092,
+   "trailingEps": 5.66,
+   "revenueGrowth": -0.307,
+   "earningsGrowth": -0.935,
+   "roe": 0.08552,
+   "grossMargin": 0.33764,
+   "operatingMargin": 0.18421,
+   "freeCashflow": -1253531582464,
+   "targetMean": 76.71305,
+   "targetHigh": 99.18632,
+   "targetLow": 63.375458,
+   "nAnalysts": 14,
+   "recMean": 1.26667,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    },
+    {
+     "period": "+1q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 7.02097,
+     "epsGrowth": -0.0542,
+     "revAvg": 587013201670,
+     "revGrowth": 0.049200002,
+     "nAnalysts": 3
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 8.88276,
+     "epsGrowth": 0.26520002,
+     "revAvg": 602864338520,
+     "revGrowth": 0.028399998,
+     "nAnalysts": 4
+    }
+   }
+  },
+  "09888": {
+   "yf": "9888.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 60.8,
+   "forwardPE": 11.252258,
+   "trailingPE": 19.05956,
+   "priceToBook": 0.51539725,
+   "priceToSales": 1.3017443,
+   "evToEbitda": 4.346,
+   "forwardEps": 6.348856,
+   "trailingEps": 3.19,
+   "revenueGrowth": -0.012,
+   "earningsGrowth": null,
+   "roe": 0.02938,
+   "grossMargin": 0.39458,
+   "operatingMargin": 0.06559,
+   "freeCashflow": -6650625024,
+   "targetMean": 121.78338,
+   "targetHigh": 197.42838,
+   "targetLow": 83.32757,
+   "nAnalysts": 16,
+   "recMean": 1.375,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.615,
+     "epsGrowth": -0.5659,
+     "revAvg": 32328960960,
+     "revGrowth": -0.0126,
+     "nAnalysts": 2
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 1.34,
+     "epsGrowth": -0.145,
+     "revAvg": 32881843050,
+     "revGrowth": 0.0252,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 4.28205,
+     "epsGrowth": -0.3797,
+     "revAvg": 126807916000,
+     "revGrowth": -0.0176,
+     "nAnalysts": 8
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 5.40336,
+     "epsGrowth": 0.2619,
+     "revAvg": 133918999010,
+     "revGrowth": 0.0561,
+     "nAnalysts": 9
+    }
+   }
+  },
+  "00941": {
+   "yf": "0941.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 77.35,
+   "forwardPE": 12.524267,
+   "trailingPE": 11.459259,
+   "priceToBook": 1.022534,
+   "priceToSales": 1.6192392,
+   "evToEbitda": 5.997,
+   "forwardEps": 7.256706,
+   "trailingEps": 6.75,
+   "revenueGrowth": -0.034,
+   "earningsGrowth": -0.134,
+   "roe": 0.092530005,
+   "grossMargin": 0.2732,
+   "operatingMargin": 0.12663999,
+   "freeCashflow": 123377623040,
+   "targetMean": 91.60251,
+   "targetHigh": 101.32696,
+   "targetLow": 66.455696,
+   "nAnalysts": 16,
+   "recMean": 1.6,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.3,
+     "epsGrowth": 0.31309998,
+     "revAvg": 252865869190,
+     "revGrowth": -0.0104,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 1.34037,
+     "epsGrowth": -0.0070999996,
+     "revAvg": 264585647560,
+     "revGrowth": -0.0070999996,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 5.99016,
+     "epsGrowth": 0.0119,
+     "revAvg": 1034705513840,
+     "revGrowth": -0.0147,
+     "nAnalysts": 7
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 6.17601,
+     "epsGrowth": 0.031,
+     "revAvg": 1056484092239,
+     "revGrowth": 0.021,
+     "nAnalysts": 7
+    }
+   }
+  },
+  "00883": {
+   "yf": "0883.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 21.36,
+   "forwardPE": 6.39521,
+   "trailingPE": 6.5521474,
+   "priceToBook": 1.0196874,
+   "priceToSales": 2.3006132,
+   "evToEbitda": 2.723,
+   "forwardEps": 3.924443,
+   "trailingEps": 3.26,
+   "revenueGrowth": 0.076,
+   "earningsGrowth": 0.033,
+   "roe": 0.17014,
+   "grossMargin": 0.76745003,
+   "operatingMargin": 0.43664002,
+   "freeCashflow": 83712753664,
+   "targetMean": 31.054592,
+   "targetHigh": 45.28619,
+   "targetLow": 16.792505,
+   "nAnalysts": 17,
+   "recMean": 1.52941,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.95,
+     "epsGrowth": 1.2093,
+     "revAvg": 115754000000,
+     "revGrowth": 0.3504,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 3.64,
+     "epsGrowth": 0.4163,
+     "revAvg": 486654141250,
+     "revGrowth": 0.22209999,
+     "nAnalysts": 13
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 3.34,
+     "epsGrowth": -0.082399994,
+     "revAvg": 458471423810,
+     "revGrowth": -0.0513,
+     "nAnalysts": 13
+    }
+   }
+  },
+  "01088": {
+   "yf": "1088.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 41.0,
+   "forwardPE": 14.515278,
+   "trailingPE": 13.015873,
+   "priceToBook": 1.6704545,
+   "priceToSales": 2.8078141,
+   "evToEbitda": 10.301,
+   "forwardEps": 3.2942643,
+   "trailingEps": 3.15,
+   "revenueGrowth": 0.109,
+   "earningsGrowth": 0.001,
+   "roe": 0.12592,
+   "grossMargin": 0.34338,
+   "operatingMargin": 0.24508,
+   "freeCashflow": 70392872960,
+   "targetMean": 45.783913,
+   "targetHigh": 59.237732,
+   "targetLow": 29.415773,
+   "nAnalysts": 12,
+   "recMean": 2.0,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.78,
+     "epsGrowth": 0.2056,
+     "revAvg": 104676000000,
+     "revGrowth": 0.2802,
+     "nAnalysts": 2
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.75,
+     "epsGrowth": 0.269,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 2.80968,
+     "epsGrowth": 0.0296,
+     "revAvg": 401603583530,
+     "revGrowth": 0.36180001,
+     "nAnalysts": 8
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 2.82461,
+     "epsGrowth": 0.0053,
+     "revAvg": 395187639170,
+     "revGrowth": -0.016,
+     "nAnalysts": 9
+    }
+   }
+  },
+  "02899": {
+   "yf": "2899.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 24.84,
+   "forwardPE": 7.465535,
+   "trailingPE": 8.363636,
+   "priceToBook": 2.646893,
+   "priceToSales": 1.7461168,
+   "evToEbitda": 5.769,
+   "forwardEps": 3.909509,
+   "trailingEps": 2.97,
+   "revenueGrowth": 0.032,
+   "earningsGrowth": 0.254,
+   "roe": 0.36134,
+   "grossMargin": 0.3761,
+   "operatingMargin": 0.30542,
+   "freeCashflow": 52886364160,
+   "targetMean": 46.226955,
+   "targetHigh": 55.591396,
+   "targetLow": 31.87623,
+   "nAnalysts": 14,
+   "recMean": 1.21429,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.63,
+     "epsGrowth": 0.22569999,
+     "revAvg": 116765000000,
+     "revGrowth": 0.2307,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.76,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 2.98375,
+     "epsGrowth": null,
+     "revAvg": 445206572770,
+     "revGrowth": 0.2754,
+     "nAnalysts": 1
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 3.32729,
+     "epsGrowth": 0.115100004,
+     "revAvg": 471613732670,
+     "revGrowth": 0.059299998,
+     "nAnalysts": 3
+    }
+   }
+  },
+  "00939": {
+   "yf": "0939.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 9.885,
+   "forwardPE": 6.97512,
+   "trailingPE": 6.5463576,
+   "priceToBook": 0.59873945,
+   "priceToSales": 4.0136895,
+   "evToEbitda": null,
+   "forwardEps": 1.6651623,
+   "trailingEps": 1.51,
+   "revenueGrowth": 0.116,
+   "earningsGrowth": 0.086,
+   "roe": 0.09362,
+   "grossMargin": 0.0,
+   "operatingMargin": 0.64636004,
+   "freeCashflow": null,
+   "targetMean": 11.737292,
+   "targetHigh": 12.89756,
+   "targetLow": 9.760127,
+   "nAnalysts": 17,
+   "recMean": 1.41176,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.31,
+     "epsGrowth": 0.033299997,
+     "revAvg": 197303840000,
+     "revGrowth": 0.0926,
+     "nAnalysts": 2
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.35256,
+     "epsGrowth": 0.0404,
+     "revAvg": 825965306780,
+     "revGrowth": 0.1149,
+     "nAnalysts": 11
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.41718,
+     "epsGrowth": 0.0478,
+     "revAvg": 864393211210,
+     "revGrowth": 0.0465,
+     "nAnalysts": 12
+    }
+   }
+  },
+  "03968": {
+   "yf": "3968.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 50.25,
+   "forwardPE": 8.061411,
+   "trailingPE": 7.5906343,
+   "priceToBook": 0.91248995,
+   "priceToSales": 4.208668,
+   "evToEbitda": null,
+   "forwardEps": 7.3241386,
+   "trailingEps": 6.62,
+   "revenueGrowth": 0.022,
+   "earningsGrowth": 0.032,
+   "roe": 0.11535,
+   "grossMargin": 0.0,
+   "operatingMargin": 0.59666,
+   "freeCashflow": null,
+   "targetMean": 61.730614,
+   "targetHigh": 72.724724,
+   "targetLow": 53.434414,
+   "nAnalysts": 18,
+   "recMean": 1.66667,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.48,
+     "epsGrowth": 0.16540001,
+     "revAvg": 89181629000,
+     "revGrowth": 0.0356,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 5.88589,
+     "epsGrowth": 0.0344,
+     "revAvg": 350454670860,
+     "revGrowth": 0.0383,
+     "nAnalysts": 7
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 6.2334,
+     "epsGrowth": 0.059,
+     "revAvg": 371411194160,
+     "revGrowth": 0.0598,
+     "nAnalysts": 9
+    }
+   }
+  },
+  "01299": {
+   "yf": "1299.HK",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 69.3,
+   "forwardPE": 79.48615,
+   "trailingPE": 11.666667,
+   "priceToBook": 2.2369964,
+   "priceToSales": 27.58215,
+   "evToEbitda": 81.513,
+   "forwardEps": 6.841205,
+   "trailingEps": 5.94,
+   "revenueGrowth": -0.025,
+   "earningsGrowth": 0.727,
+   "roe": 0.19615,
+   "grossMargin": 0.40584,
+   "operatingMargin": 0.33556998,
+   "freeCashflow": 4344249856,
+   "targetMean": 103.4682,
+   "targetHigh": 123.772865,
+   "targetLow": 82.92258,
+   "nAnalysts": 16,
+   "recMean": 1.33333,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    },
+    {
+     "period": "+1q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.77972,
+     "epsGrowth": 0.1543,
+     "revAvg": 23887268220,
+     "revGrowth": 0.105,
+     "nAnalysts": 6
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 0.87185,
+     "epsGrowth": 0.1182,
+     "revAvg": 26333771490,
+     "revGrowth": 0.1024,
+     "nAnalysts": 6
+    }
+   }
+  },
+  "00388": {
+   "yf": "0388.HK",
+   "source": "Yahoo Finance",
+   "currency": "HKD",
+   "price": 349.6,
+   "forwardPE": 22.41464,
+   "trailingPE": 22.439024,
+   "priceToBook": 7.9231257,
+   "priceToSales": 13.999491,
+   "evToEbitda": 6.382,
+   "forwardEps": 15.59695,
+   "trailingEps": 15.58,
+   "revenueGrowth": 0.01,
+   "earningsGrowth": -0.01,
+   "roe": 0.35784,
+   "grossMargin": 0.96550006,
+   "operatingMargin": 0.7514,
+   "freeCashflow": null,
+   "targetMean": 493.6875,
+   "targetHigh": 542.0,
+   "targetLow": 420.0,
+   "nAnalysts": 16,
+   "recMean": 1.5,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 3.13663,
+     "epsGrowth": -0.0855,
+     "revAvg": 7036977560,
+     "revGrowth": -0.0373,
+     "nAnalysts": 4
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 15.47851,
+     "epsGrowth": 0.10479999,
+     "revAvg": 31676001650,
+     "revGrowth": 0.0862,
+     "nAnalysts": 17
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 15.59695,
+     "epsGrowth": 0.0077,
+     "revAvg": 32128758950,
+     "revGrowth": 0.0143,
+     "nAnalysts": 18
+    }
+   }
+  },
+  "00005": {
+   "yf": "0005.HK",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 117.2,
+   "forwardPE": 61.97648,
+   "trailingPE": 9.799331,
+   "priceToBook": 1.4732772,
+   "priceToSales": 29.664722,
+   "evToEbitda": null,
+   "forwardEps": 14.838552,
+   "trailingEps": 11.96,
+   "revenueGrowth": 0.06,
+   "earningsGrowth": 0.464,
+   "roe": 0.14219,
+   "grossMargin": 0.0,
+   "operatingMargin": 0.49039,
+   "freeCashflow": null,
+   "targetMean": 169.99207,
+   "targetHigh": 186.8852,
+   "targetLow": 148.18121,
+   "nAnalysts": 10,
+   "recMean": null,
+   "recKey": "none",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.179,
+     "epsGrowth": -0.5162,
+     "revAvg": 18051129000,
+     "revGrowth": 0.0185,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.452,
+     "epsGrowth": null,
+     "revAvg": 19662994000,
+     "revGrowth": 0.028099999,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.66627,
+     "epsGrowth": 0.1035,
+     "revAvg": 75216277480,
+     "revGrowth": 0.0591,
+     "nAnalysts": 6
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.89104,
+     "epsGrowth": 0.1349,
+     "revAvg": 79354481000,
+     "revGrowth": 0.055,
+     "nAnalysts": 6
+    }
+   }
+  },
+  "06160": {
+   "yf": "6160.HK",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 268.0,
+   "forwardPE": 248.78856,
+   "trailingPE": 57.142857,
+   "priceToBook": 8.704092,
+   "priceToSales": 60.23825,
+   "evToEbitda": 295.36,
+   "forwardEps": 8.461014,
+   "trailingEps": 4.69,
+   "revenueGrowth": 0.338,
+   "earningsGrowth": 2.125,
+   "roe": 0.18404,
+   "grossMargin": 0.89388,
+   "operatingMargin": 0.17841,
+   "freeCashflow": 1026932608,
+   "targetMean": 289.9014,
+   "targetHigh": 336.49207,
+   "targetLow": 226.59184,
+   "nAnalysts": 17,
+   "recMean": 1.29412,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 1881682610,
+     "revGrowth": 0.256,
+     "nAnalysts": null
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 1763994760,
+     "revGrowth": 0.1656,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.81006,
+     "epsGrowth": 3.2635,
+     "revAvg": 6965095990,
+     "revGrowth": 0.3036,
+     "nAnalysts": 14
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.07722,
+     "epsGrowth": 0.3298,
+     "revAvg": 8025120290,
+     "revGrowth": 0.1522,
+     "nAnalysts": 14
+    }
+   }
+  },
+  "02269": {
+   "yf": "2269.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 46.9,
+   "forwardPE": 24.808252,
+   "trailingPE": 35.263157,
+   "priceToBook": 3.409539,
+   "priceToSales": 8.17201,
+   "evToEbitda": 20.765,
+   "forwardEps": 2.2213051,
+   "trailingEps": 1.33,
+   "revenueGrowth": 0.184,
+   "earningsGrowth": 0.043,
+   "roe": 0.11378,
+   "grossMargin": 0.47469002,
+   "operatingMargin": 0.32384,
+   "freeCashflow": 2419481600,
+   "targetMean": 60.797157,
+   "targetHigh": 79.10698,
+   "targetLow": 49.778744,
+   "nAnalysts": 23,
+   "recMean": 1.5,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    },
+    {
+     "period": "+1q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.54527,
+     "epsGrowth": 0.1619,
+     "revAvg": 25680650450,
+     "revGrowth": 0.17860001,
+     "nAnalysts": 14
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.8905,
+     "epsGrowth": 0.2234,
+     "revAvg": 30823904340,
+     "revGrowth": 0.20030001,
+     "nAnalysts": 14
+    }
+   }
+  },
+  "02525": {
+   "yf": "2525.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 14.46,
+   "forwardPE": 27.621775,
+   "trailingPE": 51.642857,
+   "priceToBook": 1.7125747,
+   "priceToSales": 5.000196,
+   "evToEbitda": 140.945,
+   "forwardEps": 0.61510354,
+   "trailingEps": 0.28,
+   "revenueGrowth": 0.343,
+   "earningsGrowth": -0.727,
+   "roe": 0.03615,
+   "grossMargin": 0.4044,
+   "operatingMargin": -0.009,
+   "freeCashflow": null,
+   "targetMean": 21.724756,
+   "targetHigh": 28.822836,
+   "targetLow": 15.906602,
+   "nAnalysts": 14,
+   "recMean": 1.33333,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.12,
+     "epsGrowth": -0.1351,
+     "revAvg": 1161478380,
+     "revGrowth": 0.1609,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.07,
+     "epsGrowth": null,
+     "revAvg": 840088560,
+     "revGrowth": 0.2344,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.25815,
+     "epsGrowth": -0.45069999,
+     "revAvg": 3720683850,
+     "revGrowth": 0.2289,
+     "nAnalysts": 8
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 0.5235,
+     "epsGrowth": 1.0279,
+     "revAvg": 4874199390,
+     "revGrowth": 0.31,
+     "nAnalysts": 10
+    }
+   }
+  },
+  "AAPL": {
+   "yf": "AAPL",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 326.57,
+   "forwardPE": 30.887342,
+   "trailingPE": 36.36637,
+   "priceToBook": 42.340206,
+   "priceToSales": 9.911106,
+   "evToEbitda": 27.895,
+   "forwardEps": 10.57294,
+   "trailingEps": 8.98,
+   "revenueGrowth": 0.117,
+   "earningsGrowth": 0.141,
+   "roe": 1.42257,
+   "grossMargin": 0.48786,
+   "operatingMargin": 0.33009997,
+   "freeCashflow": 105658376192,
+   "targetMean": 350.33212,
+   "targetHigh": 425.0,
+   "targetLow": 250.0,
+   "nAnalysts": 38,
+   "recMean": 2.15909,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 2.91853,
+     "epsGrowth": 0.0277,
+     "revAvg": 156576228620,
+     "revGrowth": 0.0892,
+     "nAnalysts": 25
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 2.14766,
+     "epsGrowth": 0.0685,
+     "revAvg": 123956118700,
+     "revGrowth": 0.1149,
+     "nAnalysts": 22
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2027-09-30",
+     "epsAvg": 9.43394,
+     "epsGrowth": 0.0506,
+     "revAvg": 528662792630,
+     "revGrowth": 0.1041,
+     "nAnalysts": 40
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2028-09-30",
+     "epsAvg": 10.5986,
+     "epsGrowth": 0.123500004,
+     "revAvg": 571336260870,
+     "revGrowth": 0.080699995,
+     "nAnalysts": 36
+    }
+   }
+  },
+  "NVDA": {
+   "yf": "NVDA",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 123.28,
+   "forwardPE": 7.4164844,
+   "trailingPE": 13.241674,
+   "priceToBook": 11.124346,
+   "priceToSales": 8.177597,
+   "evToEbitda": 12.006,
+   "forwardEps": 16.62243,
+   "trailingEps": 9.31,
+   "revenueGrowth": 1.032,
+   "earningsGrowth": 1.077,
+   "roe": 1.17364,
+   "grossMargin": 0.74921,
+   "operatingMargin": 0.66082,
+   "freeCashflow": 77337624576,
+   "targetMean": 232.0731,
+   "targetHigh": 350.0,
+   "targetLow": 135.0,
+   "nAnalysts": 58,
+   "recMean": 1.66154,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2027-01-31",
+     "epsAvg": 2.86706,
+     "epsGrowth": 0.7698,
+     "revAvg": 130265250480,
+     "revGrowth": 0.9121,
+     "nAnalysts": 43
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-04-30",
+     "epsAvg": 3.29979,
+     "epsGrowth": 0.7646,
+     "revAvg": 147278001170,
+     "revGrowth": 0.8045,
+     "nAnalysts": 40
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2027-01-31",
+     "epsAvg": 9.64922,
+     "epsGrowth": 1.0229,
+     "revAvg": 423218221840,
+     "revGrowth": 0.95989996,
+     "nAnalysts": 53
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2028-01-31",
+     "epsAvg": 16.62243,
+     "epsGrowth": 0.72269994,
+     "revAvg": 725818778320,
+     "revGrowth": 0.715,
+     "nAnalysts": 56
+    }
+   }
+  },
+  "09903": {
+   "yf": "9903.HK",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 52.35,
+   "forwardPE": 32.02285,
+   "trailingPE": null,
+   "priceToBook": 5.6901455,
+   "priceToSales": 25.542797,
+   "evToEbitda": -44.386,
+   "forwardEps": 1.9208268,
+   "trailingEps": -0.42,
+   "revenueGrowth": 1.916,
+   "earningsGrowth": null,
+   "roe": -0.06928,
+   "grossMargin": 0.33723,
+   "operatingMargin": -0.6518,
+   "freeCashflow": -3535289600,
+   "targetMean": 267.59802,
+   "targetHigh": 352.24344,
+   "targetLow": 199.33986,
+   "nAnalysts": 10,
+   "recMean": 1.27273,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    },
+    {
+     "period": "+1q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": -0.48452,
+     "epsGrowth": null,
+     "revAvg": 2976260820,
+     "revGrowth": null,
+     "nAnalysts": 3
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.63477,
+     "epsGrowth": 4.374,
+     "revAvg": 7527266080,
+     "revGrowth": 1.5291001,
+     "nAnalysts": 4
+    }
+   }
+  },
+  "AMZN": {
+   "yf": "AMZN",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 250.29,
+   "forwardPE": 22.896532,
+   "trailingPE": 19.911694,
+   "priceToBook": 4.4098525,
+   "priceToSales": 3.3938217,
+   "evToEbitda": 15.769,
+   "forwardEps": 10.93135,
+   "trailingEps": 12.57,
+   "revenueGrowth": 0.121,
+   "earningsGrowth": -0.031,
+   "roe": 0.27416,
+   "grossMargin": 0.51374,
+   "operatingMargin": 0.13087,
+   "freeCashflow": -34731749376,
+   "targetMean": 327.2036,
+   "targetHigh": 405.0,
+   "targetLow": 230.0,
+   "nAnalysts": 61,
+   "recMean": 1.31746,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 2.39428,
+     "epsGrowth": 0.22780001,
+     "revAvg": 244964608360,
+     "revGrowth": 0.148,
+     "nAnalysts": 45
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 2.3004,
+     "epsGrowth": -0.1725,
+     "revAvg": 210352214220,
+     "revGrowth": 0.1588,
+     "nAnalysts": 31
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 12.79585,
+     "epsGrowth": 0.7846,
+     "revAvg": 829215457670,
+     "revGrowth": 0.1566,
+     "nAnalysts": 54
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 10.69057,
+     "epsGrowth": -0.16450001,
+     "revAvg": 960600115430,
+     "revGrowth": 0.1584,
+     "nAnalysts": 59
+    }
+   }
+  },
+  "MSFT": {
+   "yf": "MSFT",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 422.29,
+   "forwardPE": 17.404346,
+   "trailingPE": 22.040188,
+   "priceToBook": 6.6658773,
+   "priceToSales": 9.051965,
+   "evToEbitda": 15.584,
+   "forwardEps": 24.22781,
+   "trailingEps": 19.16,
+   "revenueGrowth": 0.188,
+   "earningsGrowth": 0.323,
+   "roe": 0.34221,
+   "grossMargin": 0.67657,
+   "operatingMargin": 0.47104,
+   "freeCashflow": 2994125056,
+   "targetMean": 634.695,
+   "targetHigh": 870.0,
+   "targetLow": 440.0,
+   "nAnalysts": 54,
+   "recMean": 1.34483,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 4.85298,
+     "epsGrowth": 0.1722,
+     "revAvg": 96690191080,
+     "revGrowth": 0.18969999,
+     "nAnalysts": 24
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 4.94078,
+     "epsGrowth": 0.1571,
+     "revAvg": 99311386420,
+     "revGrowth": 0.1982,
+     "nAnalysts": 23
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2027-06-30",
+     "epsAvg": 20.08393,
+     "epsGrowth": 0.16229999,
+     "revAvg": 396128350670,
+     "revGrowth": 0.19370002,
+     "nAnalysts": 33
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2028-06-30",
+     "epsAvg": 24.26348,
+     "epsGrowth": 0.20809999,
+     "revAvg": 478442069900,
+     "revGrowth": 0.2078,
+     "nAnalysts": 33
+    }
+   }
+  },
+  "GOOGL": {
+   "yf": "GOOGL",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 266.0,
+   "forwardPE": 17.262426,
+   "trailingPE": 13.89034,
+   "priceToBook": 4.9584312,
+   "priceToSales": 6.9416637,
+   "evToEbitda": 17.106,
+   "forwardEps": 15.40719,
+   "trailingEps": 19.15,
+   "revenueGrowth": 0.247,
+   "earningsGrowth": -0.262,
+   "roe": 0.44286,
+   "grossMargin": 0.60857,
+   "operatingMargin": 0.33321,
+   "freeCashflow": -1162499968,
+   "targetMean": 392.3422,
+   "targetHigh": 500.0,
+   "targetLow": 300.0,
+   "nAnalysts": 55,
+   "recMean": 1.40984,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 3.18694,
+     "epsGrowth": 0.1301,
+     "revAvg": 142267911850,
+     "revGrowth": 0.2498,
+     "nAnalysts": 42
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 3.31956,
+     "epsGrowth": -0.3504,
+     "revAvg": 140119230580,
+     "revGrowth": 0.275,
+     "nAnalysts": 31
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 19.53363,
+     "epsGrowth": 0.807,
+     "revAvg": 499616513880,
+     "revGrowth": 0.2402,
+     "nAnalysts": 51
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 14.88879,
+     "epsGrowth": -0.2378,
+     "revAvg": 638305689640,
+     "revGrowth": 0.2776,
+     "nAnalysts": 53
+    }
+   }
+  },
+  "META": {
+   "yf": "META",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 677.91,
+   "forwardPE": 19.06525,
+   "trailingPE": 23.128965,
+   "priceToBook": 6.3613496,
+   "priceToSales": 7.1724563,
+   "evToEbitda": 15.193,
+   "forwardEps": 35.55798,
+   "trailingEps": 29.31,
+   "revenueGrowth": 0.261,
+   "earningsGrowth": 2.648,
+   "roe": 0.32264,
+   "grossMargin": 0.81034,
+   "operatingMargin": 0.37777,
+   "freeCashflow": 16848499712,
+   "targetMean": 841.3071,
+   "targetHigh": 1050.0,
+   "targetLow": 685.0,
+   "nAnalysts": 59,
+   "recMean": 1.39683,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 8.31031,
+     "epsGrowth": -0.0642,
+     "revAvg": 75172740390,
+     "revGrowth": 0.2551,
+     "nAnalysts": 41
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 7.58539,
+     "epsGrowth": -0.2734,
+     "revAvg": 68621143169,
+     "revGrowth": 0.2186,
+     "nAnalysts": 31
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 28.99125,
+     "epsGrowth": 0.2342,
+     "revAvg": 256903515280,
+     "revGrowth": 0.2783,
+     "nAnalysts": 56
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 33.70931,
+     "epsGrowth": 0.1627,
+     "revAvg": 313324564430,
+     "revGrowth": 0.21959999,
+     "nAnalysts": 57
+    }
+   }
+  },
+  "TSLA": {
+   "yf": "TSLA",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 363.56,
+   "forwardPE": 167.66821,
+   "trailingPE": 403.95557,
+   "priceToBook": 16.095272,
+   "priceToSales": 13.875299,
+   "evToEbitda": 137.726,
+   "forwardEps": 2.16499,
+   "trailingEps": 0.9,
+   "revenueGrowth": -0.002,
+   "earningsGrowth": -0.436,
+   "roe": 0.03844,
+   "grossMargin": 0.19285999,
+   "operatingMargin": 0.03403,
+   "freeCashflow": 5210999808,
+   "targetMean": 406.72208,
+   "targetHigh": 600.0,
+   "targetLow": 128.11,
+   "nAnalysts": 43,
+   "recMean": 2.31915,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.50687,
+     "epsGrowth": 0.0137,
+     "revAvg": 29050181190,
+     "revGrowth": 0.1666,
+     "nAnalysts": 28
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.45533,
+     "epsGrowth": 0.1106,
+     "revAvg": 26370470480,
+     "revGrowth": 0.17790002,
+     "nAnalysts": 15
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.73048,
+     "epsGrowth": 0.0425,
+     "revAvg": 107167214860,
+     "revGrowth": 0.1301,
+     "nAnalysts": 33
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 2.16833,
+     "epsGrowth": 0.253,
+     "revAvg": 122483763120,
+     "revGrowth": 0.1429,
+     "nAnalysts": 33
+    }
+   }
+  },
+  "TSM": {
+   "yf": "TSM",
+   "source": "Yahoo Finance",
+   "currency": "TWD",
+   "price": 333.4,
+   "forwardPE": 14.232943,
+   "trailingPE": 21.607258,
+   "priceToBook": 64.040016,
+   "priceToSales": 0.34969342,
+   "evToEbitda": 3.036,
+   "forwardEps": 23.42453,
+   "trailingEps": 15.43,
+   "revenueGrowth": 0.509,
+   "earningsGrowth": 0.687,
+   "roe": 0.4186,
+   "grossMargin": 0.65846,
+   "operatingMargin": 0.57961,
+   "freeCashflow": 1042594725888,
+   "targetMean": 592.09296,
+   "targetHigh": 1000.0,
+   "targetLow": 440.0,
+   "nAnalysts": 20,
+   "recMean": 1.38095,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 5.1641,
+     "epsGrowth": 0.6446,
+     "revAvg": 1711756495810,
+     "revGrowth": 0.6363,
+     "nAnalysts": 8
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 5.21602,
+     "epsGrowth": 0.4946,
+     "revAvg": 1737689384890,
+     "revGrowth": 0.53220004,
+     "nAnalysts": 10
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 17.50426,
+     "epsGrowth": 0.6436,
+     "revAvg": 5589664118320,
+     "revGrowth": 0.4675,
+     "nAnalysts": 11
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 23.42453,
+     "epsGrowth": 0.3382,
+     "revAvg": 7719814556520,
+     "revGrowth": 0.3811,
+     "nAnalysts": 13
+    }
+   }
+  },
+  "AMD": {
+   "yf": "AMD",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 454.45,
+   "forwardPE": 25.761538,
+   "trailingPE": 97.104706,
+   "priceToBook": 10.89782,
+   "priceToSales": 16.553936,
+   "evToEbitda": 66.299,
+   "forwardEps": 17.60615,
+   "trailingEps": 4.68,
+   "revenueGrowth": 0.447,
+   "earningsGrowth": 0.938,
+   "roe": 0.1196,
+   "grossMargin": 0.56,
+   "operatingMargin": 0.17820999,
+   "freeCashflow": 7357125120,
+   "targetMean": 643.1306,
+   "targetHigh": 1250.0,
+   "targetLow": 500.0,
+   "nAnalysts": 49,
+   "recMean": 1.33333,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 2.93236,
+     "epsGrowth": 0.91660005,
+     "revAvg": 17056738549,
+     "revGrowth": 0.66080004,
+     "nAnalysts": 38
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 3.30092,
+     "epsGrowth": 1.4094,
+     "revAvg": 19081543530,
+     "revGrowth": 0.8611,
+     "nAnalysts": 36
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 8.08494,
+     "epsGrowth": 0.9388,
+     "revAvg": 52249199690,
+     "revGrowth": 0.5084,
+     "nAnalysts": 46
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 17.64064,
+     "epsGrowth": 1.1819,
+     "revAvg": 95949102070,
+     "revGrowth": 0.8364,
+     "nAnalysts": 49
+    }
+   }
+  },
+  "ASML": {
+   "yf": "ASML",
+   "source": "Yahoo Finance",
+   "currency": "EUR",
+   "price": 1329.46,
+   "forwardPE": 23.2813,
+   "trailingPE": 32.80997,
+   "priceToBook": 1141.5394,
+   "priceToSales": 12.980796,
+   "evToEbitda": 1748.011,
+   "forwardEps": 64.01427,
+   "trailingEps": 40.52,
+   "revenueGrowth": 0.552,
+   "earningsGrowth": 1.359,
+   "roe": 0.65636003,
+   "grossMargin": 0.54337,
+   "operatingMargin": 0.38551998,
+   "freeCashflow": 10374124544,
+   "targetMean": 1975.4518,
+   "targetHigh": 2816.4202,
+   "targetLow": 828.92957,
+   "nAnalysts": 16,
+   "recMean": 1.36585,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 15.38838,
+     "epsGrowth": 1.0965,
+     "revAvg": 14815131580,
+     "revGrowth": 0.5245,
+     "nAnalysts": 7
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 12.93818,
+     "epsGrowth": 0.8095,
+     "revAvg": 13312487690,
+     "revGrowth": 0.5185,
+     "nAnalysts": 8
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 41.45844,
+     "epsGrowth": 0.6778,
+     "revAvg": 44457787610,
+     "revGrowth": 0.3609,
+     "nAnalysts": 25
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 57.1042,
+     "epsGrowth": 0.3774,
+     "revAvg": 57661163970,
+     "revGrowth": 0.29700002,
+     "nAnalysts": 27
+    }
+   }
+  },
+  "MU": {
+   "yf": "MU",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 801.79,
+   "forwardPE": 3.934814,
+   "trailingPE": 10.786896,
+   "priceToBook": 6.553249,
+   "priceToSales": 6.8322887,
+   "evToEbitda": 7.983,
+   "forwardEps": 203.7682,
+   "trailingEps": 74.33,
+   "revenueGrowth": 3.793,
+   "earningsGrowth": 10.595,
+   "roe": 0.8826,
+   "grossMargin": 0.80716,
+   "operatingMargin": 0.74586,
+   "freeCashflow": 29140250624,
+   "targetMean": 1394.5778,
+   "targetHigh": 3000.0,
+   "targetLow": 361.0,
+   "nAnalysts": 45,
+   "recMean": 1.375,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-11-30",
+     "epsAvg": 38.44403,
+     "epsGrowth": 7.0427003,
+     "revAvg": 62160857510,
+     "revGrowth": 3.5562,
+     "nAnalysts": 31
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-02-28",
+     "epsAvg": 42.24722,
+     "epsGrowth": 2.4629,
+     "revAvg": 67380466420,
+     "revGrowth": 1.8239999,
+     "nAnalysts": 30
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2027-08-31",
+     "epsAvg": 175.04932,
+     "epsGrowth": 1.3179,
+     "revAvg": 275708046240,
+     "revGrowth": 1.0701001,
+     "nAnalysts": 37
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2028-08-31",
+     "epsAvg": 203.7682,
+     "epsGrowth": 0.16409999,
+     "revAvg": 315354321990,
+     "revGrowth": 0.1438,
+     "nAnalysts": 35
+    }
+   }
+  },
+  "LLY": {
+   "yf": "LLY",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 1331.11,
+   "forwardPE": 26.046316,
+   "trailingPE": 43.20383,
+   "priceToBook": 29.457808,
+   "priceToSales": 13.713303,
+   "evToEbitda": 26.464,
+   "forwardEps": 51.1055,
+   "trailingEps": 30.81,
+   "revenueGrowth": 0.386,
+   "earningsGrowth": 0.163,
+   "roe": 0.86024004,
+   "grossMargin": 0.83634,
+   "operatingMargin": 0.51254004,
+   "freeCashflow": 9343699968,
+   "targetMean": 1528.2257,
+   "targetHigh": 1795.0,
+   "targetLow": 960.0,
+   "nAnalysts": 30,
+   "recMean": 1.625,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 11.25324,
+     "epsGrowth": 0.4925,
+     "revAvg": 24766839150,
+     "revGrowth": 0.2838,
+     "nAnalysts": 19
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 10.84429,
+     "epsGrowth": 0.2683,
+     "revAvg": 23822395000,
+     "revGrowth": 0.2032,
+     "nAnalysts": 7
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 35.62291,
+     "epsGrowth": 0.4714,
+     "revAvg": 91806701270,
+     "revGrowth": 0.4085,
+     "nAnalysts": 28
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 51.1055,
+     "epsGrowth": 0.4346,
+     "revAvg": 107196911490,
+     "revGrowth": 0.1676,
+     "nAnalysts": 29
+    }
+   }
+  },
+  "BABA": {
+   "yf": "BABA",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 82.92,
+   "forwardPE": 1.3685094,
+   "trailingPE": 12.3209505,
+   "priceToBook": 1.1268032,
+   "priceToSales": 0.19316176,
+   "evToEbitda": 0.795,
+   "forwardEps": 9.073028,
+   "trailingEps": 6.73,
+   "revenueGrowth": 0.096,
+   "earningsGrowth": 1.965,
+   "roe": 0.096999995,
+   "grossMargin": 0.37915,
+   "operatingMargin": 0.06678,
+   "freeCashflow": -79205498880,
+   "targetMean": 155.24265,
+   "targetHigh": 204.39067,
+   "targetLow": 77.67029,
+   "nAnalysts": 40,
+   "recMean": 1.375,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 15.01108,
+     "epsGrowth": 1.1172,
+     "revAvg": 304496174520,
+     "revGrowth": 0.069,
+     "nAnalysts": 17
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 11.42773,
+     "epsGrowth": 17.4318,
+     "revAvg": 269349447980,
+     "revGrowth": 0.1067,
+     "nAnalysts": 15
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2027-03-31",
+     "epsAvg": 42.67825,
+     "epsGrowth": 0.5925,
+     "revAvg": 1114400956940,
+     "revGrowth": 0.088599995,
+     "nAnalysts": 29
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2028-03-31",
+     "epsAvg": 60.59147,
+     "epsGrowth": 0.41970003,
+     "revAvg": 1238648752830,
+     "revGrowth": 0.111499995,
+     "nAnalysts": 29
+    }
+   }
+  },
+  "PDD": {
+   "yf": "PDD",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 86.53,
+   "forwardPE": 1.027182,
+   "trailingPE": 9.540243,
+   "priceToBook": 1.7102298,
+   "priceToSales": 0.27319354,
+   "evToEbitda": -3.125,
+   "forwardEps": 12.614209,
+   "trailingEps": 9.07,
+   "revenueGrowth": 0.001,
+   "earningsGrowth": 0.016,
+   "roe": 0.21288,
+   "grossMargin": 0.56679,
+   "operatingMargin": 0.23221001,
+   "freeCashflow": 55053578240,
+   "targetMean": 113.80516,
+   "targetHigh": 151.564,
+   "targetLow": 84.7474,
+   "nAnalysts": 33,
+   "recMean": 1.67647,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 21.67849,
+     "epsGrowth": 0.22549999,
+     "revAvg": 121458065960,
+     "revGrowth": -0.0198,
+     "nAnalysts": 10
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 18.17441,
+     "epsGrowth": 0.91110003,
+     "revAvg": 110611846560,
+     "revGrowth": 0.041300002,
+     "nAnalysts": 4
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 71.91362,
+     "epsGrowth": -0.0064,
+     "revAvg": 449892785920,
+     "revGrowth": 0.0418,
+     "nAnalysts": 28
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 84.24018,
+     "epsGrowth": 0.1714,
+     "revAvg": 482900819710,
+     "revGrowth": 0.0734,
+     "nAnalysts": 30
+    }
+   }
+  },
+  "AVGO": {
+   "yf": "AVGO",
+   "source": "Yahoo Finance",
+   "currency": "USD",
+   "price": 360.68,
+   "forwardPE": 11.753489,
+   "trailingPE": 38.534187,
+   "priceToBook": 15.323307,
+   "priceToSales": 16.16199,
+   "evToEbitda": 27.43,
+   "forwardEps": 30.68706,
+   "trailingEps": 9.36,
+   "revenueGrowth": 0.967,
+   "earningsGrowth": 0.846,
+   "roe": 0.46925,
+   "grossMargin": 0.74146,
+   "operatingMargin": 0.51745,
+   "freeCashflow": 32387999744,
+   "targetMean": 502.06512,
+   "targetHigh": 690.0,
+   "targetLow": 350.0,
+   "nAnalysts": 47,
+   "recMean": 1.28,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-10-31",
+     "epsAvg": 3.82818,
+     "epsGrowth": 0.9632,
+     "revAvg": 38800472370,
+     "revGrowth": 1.0092,
+     "nAnalysts": 40
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-01-31",
+     "epsAvg": 4.62332,
+     "epsGrowth": 1.2553,
+     "revAvg": 42021510290,
+     "revGrowth": 0.894,
+     "nAnalysts": 34
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-10-31",
+     "epsAvg": 19.76337,
+     "epsGrowth": 0.6863,
+     "revAvg": 179121678000,
+     "revGrowth": 0.6814,
+     "nAnalysts": 0
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-10-31",
+     "epsAvg": 30.68706,
+     "epsGrowth": 0.5527,
+     "revAvg": 280282375050,
+     "revGrowth": 0.5648,
+     "nAnalysts": 49
+    }
+   }
+  },
+  "NTES": {
+   "yf": "NTES",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 107.09,
+   "forwardPE": 1.5639427,
+   "trailingPE": 14.750688,
+   "priceToBook": 13.188657,
+   "priceToSales": 0.5905112,
+   "evToEbitda": 3.972,
+   "forwardEps": 10.253421,
+   "trailingEps": 7.26,
+   "revenueGrowth": -0.018,
+   "earningsGrowth": -0.022,
+   "roe": 0.19413,
+   "grossMargin": 0.68194,
+   "operatingMargin": 0.36601,
+   "freeCashflow": 37161799680,
+   "targetMean": 151.42058,
+   "targetHigh": 185.87328,
+   "targetLow": 110.67011,
+   "nAnalysts": 33,
+   "recMean": 1.3125,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 13.90469,
+     "epsGrowth": 0.2698,
+     "revAvg": 27671713130,
+     "revGrowth": 0.0045,
+     "nAnalysts": 11
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 16.56526,
+     "epsGrowth": -0.0512,
+     "revAvg": 31602466790,
+     "revGrowth": 0.033099998,
+     "nAnalysts": 3
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 58.52583,
+     "epsGrowth": 0.0092,
+     "revAvg": 116199212250,
+     "revGrowth": 0.0317,
+     "nAnalysts": 23
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 68.47437,
+     "epsGrowth": 0.17,
+     "revAvg": 124654153040,
+     "revGrowth": 0.0728,
+     "nAnalysts": 23
+    }
+   }
+  },
+  "600519": {
+   "yf": "600519.SS",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 1512.0,
+   "forwardPE": 21.06996,
+   "trailingPE": 23.027718,
+   "priceToBook": 6.969348,
+   "priceToSales": null,
+   "evToEbitda": 16.408,
+   "forwardEps": 71.76093,
+   "trailingEps": 65.66,
+   "revenueGrowth": 0.031,
+   "earningsGrowth": 0.04,
+   "roe": 0.31175,
+   "grossMargin": 0.89885,
+   "operatingMargin": 0.64569,
+   "freeCashflow": 49152053248,
+   "targetMean": 1684.9111,
+   "targetHigh": 2000.0,
+   "targetLow": 1458.0,
+   "nAnalysts": 17,
+   "recMean": 1.30435,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 14.57651,
+     "epsGrowth": 0.031600002,
+     "revAvg": 43072000000,
+     "revGrowth": 0.0467,
+     "nAnalysts": 3
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 57000000000,
+     "revGrowth": 0.0573,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 67.07817,
+     "epsGrowth": 0.0219,
+     "revAvg": 176494121100,
+     "revGrowth": 0.025799999,
+     "nAnalysts": 9
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 71.76093,
+     "epsGrowth": 0.0698,
+     "revAvg": 187123347870,
+     "revGrowth": 0.0602,
+     "nAnalysts": 11
+    }
+   }
+  },
+  "JD": {
+   "yf": "JD",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 26.26,
+   "forwardPE": 0.93269604,
+   "trailingPE": 16.11043,
+   "priceToBook": 1.0683359,
+   "priceToSales": 0.026786163,
+   "evToEbitda": 0.328,
+   "forwardEps": 4.215949,
+   "trailingEps": 1.63,
+   "revenueGrowth": 0.035,
+   "earningsGrowth": 0.355,
+   "roe": 0.069460005,
+   "grossMargin": 0.096370004,
+   "operatingMargin": 0.0068800002,
+   "freeCashflow": 7100375040,
+   "targetMean": 36.62151,
+   "targetHigh": 48.792873,
+   "targetLow": 22.916468,
+   "nAnalysts": 35,
+   "recMean": 1.48571,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 3.0205,
+     "epsGrowth": 4.2991,
+     "revAvg": 388781714410,
+     "revGrowth": 0.103599995,
+     "nAnalysts": 15
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 6.97652,
+     "epsGrowth": 0.36259997,
+     "revAvg": 365189197940,
+     "revGrowth": 0.1568,
+     "nAnalysts": 4
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 20.53774,
+     "epsGrowth": 0.1525,
+     "revAvg": 1361397212010,
+     "revGrowth": 0.04,
+     "nAnalysts": 24
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 28.15494,
+     "epsGrowth": 0.3709,
+     "revAvg": 1560572504450,
+     "revGrowth": 0.1463,
+     "nAnalysts": 24
+    }
+   }
+  },
+  "601318": {
+   "yf": "601318.SS",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 53.46,
+   "forwardPE": 6.1268554,
+   "trailingPE": 10.713428,
+   "priceToBook": 0.9269181,
+   "priceToSales": null,
+   "evToEbitda": 3.054,
+   "forwardEps": 8.72552,
+   "trailingEps": 4.99,
+   "revenueGrowth": -0.307,
+   "earningsGrowth": -0.935,
+   "roe": 0.08552,
+   "grossMargin": 0.33764,
+   "operatingMargin": 0.18421,
+   "freeCashflow": -1253531582464,
+   "targetMean": 75.09167,
+   "targetHigh": 91.0,
+   "targetLow": 63.0,
+   "nAnalysts": 12,
+   "recMean": 1.33333,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    },
+    {
+     "period": "+1q",
+     "endDate": null,
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 7.52146,
+     "epsGrowth": 0.013200001,
+     "revAvg": 587013201670,
+     "revGrowth": 0.049200002,
+     "nAnalysts": 2
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 8.02983,
+     "epsGrowth": 0.1616,
+     "revAvg": 602864338520,
+     "revGrowth": 0.028399998,
+     "nAnalysts": 12
+    }
+   }
+  },
+  "BIDU": {
+   "yf": "BIDU",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 61.44,
+   "forwardPE": 1.6002772,
+   "trailingPE": 18.846626,
+   "priceToBook": 0.5108467,
+   "priceToSales": 0.16443087,
+   "evToEbitda": -1.072,
+   "forwardEps": 5.7490587,
+   "trailingEps": 3.26,
+   "revenueGrowth": -0.012,
+   "earningsGrowth": null,
+   "roe": 0.02938,
+   "grossMargin": 0.39458,
+   "operatingMargin": 0.06559,
+   "freeCashflow": -6650625024,
+   "targetMean": 115.13153,
+   "targetHigh": 207.11609,
+   "targetLow": 58.025963,
+   "nAnalysts": 31,
+   "recMean": 1.73333,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 5.32649,
+     "epsGrowth": -0.4984,
+     "revAvg": 32328960960,
+     "revGrowth": -0.0126,
+     "nAnalysts": 15
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 6.32405,
+     "epsGrowth": -0.4756,
+     "revAvg": 32881843050,
+     "revGrowth": 0.0252,
+     "nAnalysts": 5
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 32.96079,
+     "epsGrowth": -0.3829,
+     "revAvg": 126807916000,
+     "revGrowth": -0.0176,
+     "nAnalysts": 21
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 38.39335,
+     "epsGrowth": 0.16479999,
+     "revAvg": 133918999010,
+     "revGrowth": 0.0561,
+     "nAnalysts": 22
+    }
+   }
+  },
+  "300750": {
+   "yf": "300750.SZ",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 206.73,
+   "forwardPE": 9.423417,
+   "trailingPE": 10.739221,
+   "priceToBook": 2.4568305,
+   "priceToSales": 1.6414636,
+   "evToEbitda": 6.07,
+   "forwardEps": 21.9379,
+   "trailingEps": 19.25,
+   "revenueGrowth": 0.586,
+   "earningsGrowth": 0.13,
+   "roe": 0.24405001,
+   "grossMargin": 0.23159,
+   "operatingMargin": 0.16503,
+   "freeCashflow": 34594865152,
+   "targetMean": 382.4468,
+   "targetHigh": 507.0,
+   "targetLow": 213.0,
+   "nAnalysts": 22,
+   "recMean": 1.39286,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 5.06,
+     "epsGrowth": 0.096099995,
+     "revAvg": 199330213350,
+     "revGrowth": 0.4174,
+     "nAnalysts": 2
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 4.904,
+     "epsGrowth": 0.22729999,
+     "revAvg": 162054000000,
+     "revGrowth": 0.255,
+     "nAnalysts": 2
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 19.22522,
+     "epsGrowth": 0.3332,
+     "revAvg": 621068667100,
+     "revGrowth": 0.46580002,
+     "nAnalysts": 9
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 21.9379,
+     "epsGrowth": 0.14109999,
+     "revAvg": 743629592130,
+     "revGrowth": 0.1973,
+     "nAnalysts": 10
+    }
+   }
+  },
+  "002594": {
+   "yf": "002594.SZ",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 74.59,
+   "forwardPE": 15.377479,
+   "trailingPE": 21.495676,
+   "priceToBook": 2.721766,
+   "priceToSales": 0.8458323,
+   "evToEbitda": 5.572,
+   "forwardEps": 4.8506,
+   "trailingEps": 3.47,
+   "revenueGrowth": 0.136,
+   "earningsGrowth": 0.287,
+   "roe": 0.11941,
+   "grossMargin": 0.17998,
+   "operatingMargin": 0.055320002,
+   "freeCashflow": -107390623744,
+   "targetMean": 100.10333,
+   "targetHigh": 136.0,
+   "targetLow": 65.0,
+   "nAnalysts": 18,
+   "recMean": 1.56522,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.95712,
+     "epsGrowth": -0.0616,
+     "revAvg": 284302519270,
+     "revGrowth": 0.19610001,
+     "nAnalysts": 3
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.5,
+     "epsGrowth": 0.1161,
+     "revAvg": 166024322000,
+     "revGrowth": 0.10520001,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 3.83669,
+     "epsGrowth": 0.1878,
+     "revAvg": 841198875010,
+     "revGrowth": 0.0463,
+     "nAnalysts": 3
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 5.02764,
+     "epsGrowth": 0.2856,
+     "revAvg": 975259589210,
+     "revGrowth": 0.1594,
+     "nAnalysts": 20
+    }
+   }
+  },
+  "600036": {
+   "yf": "600036.SS",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 42.24,
+   "forwardPE": 6.8210554,
+   "trailingPE": 7.232877,
+   "priceToBook": 0.9012546,
+   "priceToSales": 3.5377939,
+   "evToEbitda": null,
+   "forwardEps": 6.19259,
+   "trailingEps": 5.84,
+   "revenueGrowth": 0.022,
+   "earningsGrowth": 0.032,
+   "roe": 0.11535,
+   "grossMargin": 0.0,
+   "operatingMargin": 0.59666,
+   "freeCashflow": null,
+   "targetMean": 54.3,
+   "targetHigh": 64.0,
+   "targetLow": 46.67,
+   "nAnalysts": 18,
+   "recMean": 1.33333,
+   "recKey": "strong_buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.48,
+     "epsGrowth": 0.16540001,
+     "revAvg": 89181629000,
+     "revGrowth": 0.0356,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 5.88999,
+     "epsGrowth": 0.035099998,
+     "revAvg": 350454670860,
+     "revGrowth": 0.0383,
+     "nAnalysts": 6
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 6.24363,
+     "epsGrowth": 0.0504,
+     "revAvg": 371411194160,
+     "revGrowth": 0.0598,
+     "nAnalysts": 19
+    }
+   }
+  },
+  "000858": {
+   "yf": "000858.SZ",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 75.98,
+   "forwardPE": 20.601673,
+   "trailingPE": 24.197453,
+   "priceToBook": 2.490168,
+   "priceToSales": 6.8989406,
+   "evToEbitda": 12.851,
+   "forwardEps": 3.68805,
+   "trailingEps": 3.14,
+   "revenueGrowth": -0.377,
+   "earningsGrowth": -0.481,
+   "roe": 0.09357,
+   "grossMargin": 0.80597,
+   "operatingMargin": 0.32821998,
+   "freeCashflow": 14564116480,
+   "targetMean": 71.03688,
+   "targetHigh": 100.0,
+   "targetLow": 38.0,
+   "nAnalysts": 16,
+   "recMean": 2.7,
+   "recKey": "hold",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.8599,
+     "epsGrowth": 1.2662001,
+     "revAvg": 8493218999,
+     "revGrowth": -0.14130001,
+     "nAnalysts": 3
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": null,
+     "epsGrowth": null,
+     "revAvg": 0,
+     "revGrowth": null,
+     "nAnalysts": null
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 3.29235,
+     "epsGrowth": 0.4497,
+     "revAvg": 43081651730,
+     "revGrowth": 0.063,
+     "nAnalysts": 7
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 3.68805,
+     "epsGrowth": 0.12020001,
+     "revAvg": 46048447020,
+     "revGrowth": 0.0689,
+     "nAnalysts": 7
+    }
+   }
+  },
+  "688981": {
+   "yf": "688981.SS",
+   "source": "Yahoo Finance",
+   "currency": "CNY",
+   "price": 119.25,
+   "forwardPE": 77.6873,
+   "trailingPE": 131.04395,
+   "priceToBook": 5.906097,
+   "priceToSales": 13.860076,
+   "evToEbitda": 29.815,
+   "forwardEps": 1.535,
+   "trailingEps": 0.91,
+   "revenueGrowth": 0.33,
+   "earningsGrowth": 0.771,
+   "roe": 0.04697,
+   "grossMargin": 0.23312001,
+   "operatingMargin": 0.11018,
+   "freeCashflow": -36073656320,
+   "targetMean": 168.48183,
+   "targetHigh": 263.0,
+   "targetLow": 124.3,
+   "nAnalysts": 11,
+   "recMean": 1.58333,
+   "recKey": "buy",
+   "quarters": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31",
+     "epsAvg": 0.334,
+     "epsGrowth": 1.8736,
+     "revAvg": 3374654000,
+     "revGrowth": 0.35599998,
+     "nAnalysts": 1
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31",
+     "epsAvg": 0.467,
+     "epsGrowth": 2.0344,
+     "revAvg": 3679478000,
+     "revGrowth": 0.4686,
+     "nAnalysts": 1
+    }
+   ],
+   "years": {
+    "0y": {
+     "period": "0y",
+     "endDate": "2026-12-31",
+     "epsAvg": 1.22325,
+     "epsGrowth": 1.3985001,
+     "revAvg": 12160745950,
+     "revGrowth": 0.2484,
+     "nAnalysts": 4
+    },
+    "+1y": {
+     "period": "+1y",
+     "endDate": "2027-12-31",
+     "epsAvg": 1.443,
+     "epsGrowth": 0.2236,
+     "revAvg": 14752070470,
+     "revGrowth": 0.2131,
+     "nAnalysts": 8
+    }
+   }
+  }
+ }
+}
