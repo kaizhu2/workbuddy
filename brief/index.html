@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>每日投研晨报 · Morning Brief · HK Research Desk</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script src="../shared/l1-governance.js"></script>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>每日投研晨报 · L3</span></a>
+    <nav>
+      <a class="on" href="./">投研晨报</a>
+      <a href="../ticker/">单股全景</a>
+      <a href="../portfolio/">组合风控</a>
+      <a href="../index.html">返回首页</a>
+    </nav>
+    <div class="asof"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>每日投研晨报 <span>Morning Brief · 跨模块共振引擎</span></h1>
+  <p class="lead">自动汇总 CCASS 资金转移、港股做空/淡仓变化、期权异动雷达、未来 14 天解禁供给与 L1 数据健康度，识别跨维度共振信号。</p>
+
+  <div class="kpis" id="kpiRow">
+    <div class="kpi"><div class="k">加载中…</div><div class="v">—</div></div>
+  </div>
+
+  <section>
+    <h2>① 跨维度共振信号（多模块交叉验证）</h2>
+    <p class="sub">自动扫描同时出现在 2 个及以上终端榜单的标的（如：CCASS 看多/看空 × 做空变化 × 期权异动 × 解禁雷区）。点击代码直达单股全景。</p>
+    <div class="tblwrap" id="resWrap"><div class="pad mut">正在交叉计算全站实时数据…</div></div>
+  </section>
+
+  <section>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">
+      <div class="panel">
+        <h3>② CCASS 最新多空 TOP10</h3>
+        <div class="tblwrap" style="max-height:360px" id="ccassWrap"></div>
+      </div>
+      <div class="panel">
+        <h3>③ 期权异动雷达 TOP10</h3>
+        <div class="tblwrap" style="max-height:360px" id="optWrap"></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>④ 未来 14 天解禁供给预警（A / 港 / 美，L1 统一汇率折算 RMB）</h2>
+    <div class="tblwrap" style="max-height:380px" id="lockWrap"></div>
+  </section>
+
+  <section>
+    <h2>⑤ L1 全站模块健康度快照</h2>
+    <div class="tblwrap" style="max-height:340px" id="healthWrap"></div>
+  </section>
+</div>
+
+<script src="../header.js"></script>
+<script>
+(function () {
+  'use strict';
+  var FX_HKD = 0.8518, FX_USD = 6.675;
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function getJ(url){return fetch(url,{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});}
+  function todayISO(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function normHK(c){var s=String(c||'').trim().toUpperCase();return /^\d+$/.test(s)&&s.length<5?('00000'+s).slice(-5):s;}
+  function daysDiff(iso){return Math.round((new Date(iso+'T00:00:00')-new Date(todayISO()+'T00:00:00'))/86400000);}
+
+  Promise.all([
+    getJ('../shared/l1-governance.json'),
+    getJ('../CCASS/live_picks.json'),
+    getJ('../option/data/anomalies.json'),
+    getJ('../lockup/data/lockup-data.json'),
+    getJ('../short/data/hk.json')
+  ]).then(function(res){
+    var gov=res[0]||{}, cc=res[1]||{}, opt=res[2]||{}, lk=res[3]||{}, sh=res[4]||{};
+    if(gov.fx){ FX_HKD=gov.fx.HKDCNY||FX_HKD; FX_USD=gov.fx.USDCNY||FX_USD; }
+    DeskHeader.init({ asof: (cc.asof || (gov.generated_at||'').slice(0,10) || todayISO()), label: '晨报基准' });
+
+    // 1. Collect cross-module signals keyed by normalized code
+    var map = {};
+    function touch(code, name){
+      var k = normHK(code);
+      if(!k) return null;
+      if(!map[k]) map[k] = { code:k, name:name||k, hits:[], bull:0, bear:0 };
+      if(name && map[k].name===k) map[k].name=name;
+      return map[k];
+    }
+
+    (cc.longs||[]).forEach(function(x){
+      var o=touch(x.code,x.name); o.hits.push('<span class="tag2 ok">CCASS看多</span>'); o.bull++;
+    });
+    (cc.shorts||[]).forEach(function(x){
+      var o=touch(x.code,x.name); o.hits.push('<span class="tag2 warn">CCASS看空</span>'); o.bear++;
+    });
+    (sh.daily_up||[]).forEach(function(x){
+      var o=touch(x.c,x.n); o.hits.push('<span class="tag2 warn">沽空急升 +'+(x.chg||0)+'pp</span>'); o.bear++;
+    });
+    (sh.daily_dn||[]).forEach(function(x){
+      var o=touch(x.c,x.n); o.hits.push('<span class="tag2 ok">沽空回落 '+(x.chg||0)+'pp</span>'); o.bull++;
+    });
+    (sh.si_up||[]).forEach(function(x){
+      var o=touch(x.c,x.n); o.hits.push('<span class="tag2 warn">淡仓增 +'+(x.sipct_chg||0)+'pp</span>'); o.bear++;
+    });
+    (sh.si_dn||[]).forEach(function(x){
+      var o=touch(x.c,x.n); o.hits.push('<span class="tag2 ok">淡仓降 '+(x.sipct_chg||0)+'pp</span>'); o.bull++;
+    });
+    (opt.items||[]).forEach(function(x){
+      var o=touch(x.code,x.name); o.hits.push('<span class="tag2 blue">期权异动 '+x.score+'分</span>');
+      if(x.chg>0) o.bull++; else if(x.chg<0) o.bear++;
+    });
+
+    // Lockup within next 14 days
+    var upcoming = [];
+    [['a','A股',1],['hk','港股',FX_HKD],['us','美股',FX_USD]].forEach(function(m){
+      (lk[m[0]]||[]).forEach(function(e){
+        var dd = daysDiff(e.date);
+        if(dd>=0 && dd<=14){
+          var capYi = e.mcapWan!=null ? (e.mcapWan/10000)*m[2] : (e.mcapYi!=null ? e.mcapYi*m[2] : null);
+          upcoming.push({mkt:m[1],code:e.code,name:e.name,date:e.date,dd:dd,cat:e.cat||e.type||'',ratio:e.ratioTotal,capYi:capYi});
+          var o=touch(e.code,e.name); if(o){ o.hits.push('<span class="tag2 top">T-'+dd+'日解禁</span>'); o.bear++; }
+        }
+      });
+    });
+    upcoming.sort(function(a,b){return a.dd-b.dd || (b.capYi||0)-(a.capYi||0);});
+
+    var resonant = Object.keys(map).map(function(k){return map[k];})
+      .filter(function(o){return o.hits.length>=2;})
+      .sort(function(a,b){return b.hits.length-a.hits.length || Math.abs(b.bull-b.bear)-Math.abs(a.bull-a.bear);});
+
+    // KPIs
+    var health = gov.health || {};
+    var hkKeys = Object.keys(health);
+    var okN = hkKeys.filter(function(k){return health[k].status==='ok';}).length;
+    var staleN = hkKeys.filter(function(k){return health[k].status==='stale';}).length;
+    var lkTot = upcoming.reduce(function(s,x){return s+(x.capYi||0);},0);
+
+    document.getElementById('kpiRow').innerHTML =
+      '<div class="kpi"><div class="k">跨维度共振标的</div><div class="v num">'+resonant.length+'</div><div class="s">≥2 个终端同日命中</div></div>'+
+      '<div class="kpi"><div class="k">CCASS 基准日</div><div class="v num" style="font-size:18px">'+esc(cc.asof||'—')+'</div><div class="s">多 '+((cc.longs||[]).length)+' / 空 '+((cc.shorts||[]).length)+'</div></div>'+
+      '<div class="kpi"><div class="k">期权异动标的</div><div class="v num">'+((opt.items||[]).length)+'</div><div class="s">HK '+esc(opt.asof_hk||'—')+' · US '+esc(opt.asof_us||'—')+'</div></div>'+
+      '<div class="kpi"><div class="k">未来14天解禁</div><div class="v num">'+upcoming.length+' <span style="font-size:12px;font-weight:500">笔</span></div><div class="s">折约 '+lkTot.toFixed(0)+' 亿元 RMB</div></div>'+
+      '<div class="kpi"><div class="k">L1 模块健康</div><div class="v num">'+okN+' / '+hkKeys.length+'</div><div class="s">'+(staleN?('过期 '+staleN+' 个'):'全部正常或提醒')+'</div></div>';
+
+    // Resonance table
+    if(!resonant.length){
+      document.getElementById('resWrap').innerHTML = '<div class="pad mut">当前交易日暂无 ≥2 个维度同时命中的标的。</div>';
+    } else {
+      document.getElementById('resWrap').innerHTML = '<table><thead><tr><th>代码</th><th>名称</th><th>共振维度数</th><th>综合倾向</th><th style="text-align:left">命中信号标签</th></tr></thead><tbody>'+
+        resonant.map(function(o){
+          var net=o.bull-o.bear;
+          var dir=net>0?'<span class="badge b-long">偏多共振</span>':(net<0?'<span class="badge b-short">偏空/供给共振</span>':'<span class="badge b-neu">多空博弈</span>');
+          return '<tr><td><a href="../ticker/?code='+encodeURIComponent(o.code)+'"><b>'+esc(o.code)+'</b></a></td><td style="text-align:left">'+esc(o.name)+'</td><td class="num">'+o.hits.length+'</td><td>'+dir+'</td><td style="text-align:left">'+o.hits.join(' ')+'</td></tr>';
+        }).join('')+'</tbody></table>';
+    }
+
+    // CCASS table
+    document.getElementById('ccassWrap').innerHTML = '<table><thead><tr><th>方向</th><th>代码</th><th>名称</th><th>市值(亿)</th><th>20日净流%</th></tr></thead><tbody>'+
+      (cc.longs||[]).map(function(x){return '<tr><td><span class="badge b-long">多</span></td><td><a href="../ticker/?code='+x.code+'">'+x.code+'</a></td><td style="text-align:left">'+esc(x.name)+'</td><td class="num">'+(x.mcap!=null?x.mcap.toFixed(0):'—')+'</td><td class="num">'+((x.net20!=null?x.net20.toFixed(2):'—'))+'%</td></tr>';}).join('')+
+      (cc.shorts||[]).map(function(x){return '<tr><td><span class="badge b-short">空</span></td><td><a href="../ticker/?code='+x.code+'">'+x.code+'</a></td><td style="text-align:left">'+esc(x.name)+'</td><td class="num">'+(x.mcap!=null?x.mcap.toFixed(0):'—')+'</td><td class="num">'+((x.net20!=null?x.net20.toFixed(2):'—'))+'%</td></tr>';}).join('')+
+      '</tbody></table>';
+
+    // Option table
+    document.getElementById('optWrap').innerHTML = '<table><thead><tr><th>代码</th><th>名称</th><th>市场</th><th>现价</th><th>涨跌%</th><th>异动分</th></tr></thead><tbody>'+
+      (opt.items||[]).map(function(x){
+        var c=x.chg>0?'pos':(x.chg<0?'neg':'');
+        return '<tr><td><a href="../ticker/?code='+encodeURIComponent(x.code)+'">'+esc(x.code)+'</a></td><td style="text-align:left">'+esc(x.name)+'</td><td>'+esc(x.market)+'</td><td class="num">'+(x.price!=null?x.price:'—')+'</td><td class="num '+c+'">'+(x.chg!=null?(x.chg>0?'+':'')+x.chg+'%':'—')+'</td><td class="num"><b>'+esc(x.score)+'</b></td></tr>';
+      }).join('')+'</tbody></table>';
+
+    // Lockup table
+    document.getElementById('lockWrap').innerHTML = '<table><thead><tr><th>市场</th><th>解禁日</th><th>倒计时</th><th>代码</th><th>名称</th><th style="text-align:left">类型</th><th>占总股本%</th><th>折RMB(亿)</th></tr></thead><tbody>'+
+      (upcoming.slice(0,40).map(function(x){
+        return '<tr><td>'+x.mkt+'</td><td class="num">'+x.date+'</td><td class="num"><b>T-'+x.dd+'</b></td><td><a href="../ticker/?code='+encodeURIComponent(x.code)+'">'+esc(x.code)+'</a></td><td style="text-align:left">'+esc(x.name)+'</td><td style="text-align:left">'+esc(x.cat)+'</td><td class="num">'+(x.ratio!=null?x.ratio+'%':'—')+'</td><td class="num">'+(x.capYi!=null?x.capYi.toFixed(1):'—')+'</td></tr>';
+      }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--ink3)">未来 14 天暂无解禁事件</td></tr>') + '</tbody></table>';
+
+    // Health table
+    document.getElementById('healthWrap').innerHTML = '<table><thead><tr><th>模块ID</th><th>状态</th><th>数据基准</th><th>最近提交</th></tr></thead><tbody>'+
+      hkKeys.sort().map(function(k){
+        var h=health[k];
+        return '<tr><td><b>'+esc(k)+'</b></td><td><i class="l1-dot '+esc(h.status)+'" style="margin-right:5px"></i>'+esc(h.status)+'</td><td class="num">'+esc(h.asof||'—')+'</td><td class="num">'+esc(h.updated||'—')+'</td></tr>';
+      }).join('')+'</tbody></table>';
+  });
+})();
+</script>
+</body>
+</html>

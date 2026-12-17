@@ -212,5 +212,9 @@
 
 <script src="./vendor/echarts.min.js"></script>
 <script src="./app.js?v=20261217"></script>
+
+<div id="l2CostShort"></div>
+<script src="../shared/l2-backtest.js"></script>
+<script>if(window.L2Cost)window.L2Cost.mountCalculator("l2CostShort",{market:"hk",grossAnnPct:24,grossVolPct:16,monthlyTurnoverPct:120,shortWeight:1.0});</script>
 </body>
 </html>

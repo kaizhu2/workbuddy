@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>组合风控工作台 · Portfolio Risk Desk · HK Research Desk</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script src="../shared/l1-governance.js"></script>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>组合风控 · L3</span></a>
+    <nav>
+      <a href="../brief/">投研晨报</a>
+      <a href="../ticker/">单股全景</a>
+      <a class="on" href="./">组合风控</a>
+      <a href="../index.html">返回首页</a>
+    </nav>
+    <div class="asof"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>组合风控工作台 <span>Portfolio Risk & Watchlist Monitor</span></h1>
+  <p class="lead">管理你的自选/持仓组合（保存在浏览器本地），自动计算 GICS 行业暴露、CCASS 异动命中、高沽空/高 DTC 挤压风险及未来 60 天解禁地雷。</p>
+
+  <div class="panel pad" style="margin-bottom:16px">
+    <div class="ctl" style="margin:0">
+      <input id="addCode" type="text" placeholder="添加代码如 00700 / 09988" style="height:32px;padding:0 10px;border:1px solid var(--line);border-radius:7px;font:inherit;width:190px;background:var(--panel2);color:var(--ink)">
+      <input id="addW" type="number" step="1" value="10" style="height:32px;padding:0 8px;border:1px solid var(--line);border-radius:7px;font:inherit;width:90px;background:var(--panel2);color:var(--ink)" title="权重（任意正数，自动归一化）">
+      <button id="addBtn" class="btn" type="button" style="height:32px;padding:0 14px;font-size:12.5px">添加/更新持仓</button>
+      <button id="resetBtn" class="btn ghost" type="button" style="height:32px;padding:0 12px;font-size:12.5px">恢复默认组合</button>
+    </div>
+  </div>
+
+  <div class="kpis" id="pfKpis"></div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:20px">
+    <div class="panel">
+      <h3>GICS 一级行业暴露（按归一化权重）</h3>
+      <div class="tblwrap" id="secWrap"></div>
+    </div>
+    <div class="panel">
+      <h3>L2 交易成本压力测试（组合级）</h3>
+      <div id="pfCost"></div>
+    </div>
+  </div>
+
+  <section>
+    <h2>组合持仓风控明细</h2>
+    <div class="tblwrap" id="pfTable"></div>
+  </section>
+</div>
+
+<script src="../header.js"></script>
+<script src="../shared/l2-backtest.js"></script>
+<script>
+(function () {
+  'use strict';
+  DeskHeader.init({ asof: new Date().toISOString().slice(0,10), label: '风控工作台' });
+  var KEY = 'hkdesk.portfolio.v1';
+  var DEFAULT_PF = [
+    { code: '00700', w: 25 },
+    { code: '09988', w: 20 },
+    { code: '03690', w: 15 },
+    { code: '01810', w: 15 },
+    { code: '01088', w: 15 },
+    { code: '02525', w: 10 }
+  ];
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function getJ(url){return fetch(url,{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});}
+  function norm(c){var s=String(c||'').trim().toUpperCase();return /^\d+$/.test(s)&&s.length<5?('00000'+s).slice(-5):s;}
+  function readPF(){try{var p=JSON.parse(localStorage.getItem(KEY)||'null');return Array.isArray(p)&&p.length?p:DEFAULT_PF.slice();}catch(e){return DEFAULT_PF.slice();}}
+  function savePF(list){try{localStorage.setItem(KEY,JSON.stringify(list));}catch(e){}}
+  function daysDiff(iso){var d=new Date();var t=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return Math.round((new Date(iso+'T00:00:00')-new Date(t+'T00:00:00'))/86400000);}
+
+  var DB = null;
+  function render(){
+    if(!DB) return;
+    var pf = readPF();
+    var totW = pf.reduce(function(s,x){return s+(Number(x.w)||0);},0) || 1;
+    var secMap = {}, riskAlerts = 0, lockAlerts = 0, ccBear = 0;
+
+    var rows = pf.map(function(item){
+      var code = norm(item.code);
+      var wPct = (Number(item.w)||0)/totW*100;
+      var m = (DB.meta.stocks||[]).find(function(x){return x.c===code;});
+      var name = (m && m.n) || (DB.sh.names||{})[code] || code;
+      var sector = (m && m.s) || '未分类/非港股通';
+      secMap[sector] = (secMap[sector]||0) + wPct;
+
+      var arr = (DB.sh.chart||{})[code], px=(DB.sh.pxlast||{})[code], si=(DB.sh.si_last||{})[code];
+      var sr=null, dtc=null;
+      if(arr && arr.length){
+        for(var i=arr.length-1;i>=0;i--){if(arr[i][1]!=null){sr=arr[i][1];break;}}
+        var turns=[];for(var j=arr.length-1;j>=0&&turns.length<20;j--){if(arr[j][2]>0)turns.push(arr[j][2]);}
+        if(turns.length && px>0 && si){
+          var avgV=(turns.reduce(function(a,b){return a+b;},0)/turns.length)/px;
+          if(avgV>0) dtc=si/avgV;
+        }
+      }
+      var ccL=(DB.cc.longs||[]).some(function(x){return x.code===code;});
+      var ccS=(DB.cc.shorts||[]).some(function(x){return x.code===code;});
+      if(ccS) ccBear++;
+      var soonLk=(DB.lk.hk||[]).concat(DB.lk.a||[]).concat(DB.lk.us||[]).find(function(e){var d=daysDiff(e.date);return norm(e.code)===code && d>=0 && d<=60;});
+      if(soonLk) lockAlerts++;
+      var flags=[];
+      if(ccL) flags.push('<span class="tag2 ok">CCASS多</span>');
+      if(ccS) flags.push('<span class="tag2 warn">CCASS空</span>');
+      if(dtc!=null && dtc>10) flags.push('<span class="tag2 top">高DTC('+dtc.toFixed(1)+'天)</span>');
+      if(sr!=null && sr>=20) flags.push('<span class="tag2 warn">高沽空</span>');
+      if(soonLk) flags.push('<span class="tag2 warn">'+soonLk.date+'解禁</span>');
+      if(ccS || soonLk || (sr!=null && sr>=20)) riskAlerts++;
+      return {code:code,name:name,sector:sector,rawW:item.w,wPct:wPct,sr:sr,dtc:dtc,flags:flags};
+    });
+
+    var secRows = Object.keys(secMap).sort(function(a,b){return secMap[b]-secMap[a];});
+    document.getElementById('pfKpis').innerHTML =
+      '<div class="kpi"><div class="k">持仓数量</div><div class="v num">'+rows.length+'</div><div class="s">权重已自动归一化 100%</div></div>'+
+      '<div class="kpi"><div class="k">行业集中度 (TOP1)</div><div class="v num">'+(secRows.length?secMap[secRows[0]].toFixed(1)+'%':'—')+'</div><div class="s">'+(secRows[0]||'—')+'</div></div>'+
+      '<div class="kpi"><div class="k">风控预警标的</div><div class="v num '+(riskAlerts?'neg':'ok')+'">'+riskAlerts+'</div><div class="s">含 CCASS 空 / 高沽空 / 解禁</div></div>'+
+      '<div class="kpi"><div class="k">60天内解禁</div><div class="v num '+(lockAlerts?'neg':'')+'">'+lockAlerts+'</div><div class="s">笔即将解禁</div></div>';
+
+    document.getElementById('secWrap').innerHTML = '<table><thead><tr><th>GICS 一级行业</th><th>权重%</th></tr></thead><tbody>'+
+      secRows.map(function(s){return '<tr><td>'+esc(s)+'</td><td class="num"><b>'+secMap[s].toFixed(1)+'%</b></td></tr>';}).join('')+'</tbody></table>';
+
+    document.getElementById('pfTable').innerHTML = '<table><thead><tr><th>代码</th><th>名称</th><th>行业</th><th>权重%</th><th>沽空%</th><th>DTC(天)</th><th style="text-align:left">风险/信号标签</th><th>操作</th></tr></thead><tbody>'+
+      rows.map(function(r){
+        return '<tr><td><a href="../ticker/?code='+encodeURIComponent(r.code)+'"><b>'+esc(r.code)+'</b></a></td><td style="text-align:left">'+esc(r.name)+'</td><td>'+esc(r.sector)+'</td><td class="num">'+r.wPct.toFixed(1)+'%</td><td class="num">'+(r.sr!=null?r.sr.toFixed(2)+'%':'—')+'</td><td class="num">'+(r.dtc!=null?r.dtc.toFixed(1):'—')+'</td><td style="text-align:left">'+(r.flags.join(' ')||'<span class="mut">无显著预警</span>')+'</td><td><button class="btn ghost" data-del="'+esc(r.code)+'" style="height:24px;padding:0 8px;font-size:11px">移除</button></td></tr>';
+      }).join('')+'</tbody></table>';
+
+    document.querySelectorAll('[data-del]').forEach(function(b){
+      b.onclick=function(){
+        var dc=this.getAttribute('data-del');
+        savePF(readPF().filter(function(x){return norm(x.code)!==dc;}));
+        render();
+      };
+    });
+  }
+
+  document.getElementById('addBtn').onclick = function(){
+    var c=norm(document.getElementById('addCode').value);
+    var w=parseFloat(document.getElementById('addW').value)||10;
+    if(!c) return;
+    var pf=readPF();
+    var idx=pf.findIndex(function(x){return norm(x.code)===c;});
+    if(idx>=0) pf[idx].w=w; else pf.push({code:c,w:w});
+    savePF(pf);
+    document.getElementById('addCode').value='';
+    render();
+  };
+  document.getElementById('resetBtn').onclick = function(){ savePF(DEFAULT_PF.slice()); render(); };
+
+  if(window.L2Cost){
+    window.L2Cost.mountCalculator('pfCost', { market:'hk', grossAnnPct:18, grossVolPct:16, monthlyTurnoverPct:40, shortWeight:0 });
+  }
+
+  Promise.all([
+    getJ('../hkconnect/data/meta.json'),
+    getJ('../CCASS/live_picks.json'),
+    getJ('../short/data/hk.json'),
+    getJ('../lockup/data/lockup-data.json')
+  ]).then(function(r){
+    DB={meta:r[0]||{},cc:r[1]||{},sh:r[2]||{},lk:r[3]||{}};
+    render();
+  });
+})();
+</script>
+</body>
+</html>

@@ -58,6 +58,9 @@ MODULE_SPECS = {
     "ahpremium":      ("AHPremium/data/ah_data.js",         "ahpremium-update.yml",       "AH差价"),
     "ipo":            ("IPO/data/ipo.json",                 "ipo-update.yml",             "IPO分析"),
     "short":          ("short/data/hk.json",                "short-update.yml",           "做空数据分析"),
+    "brief":          ("brief/index.html",                  None),
+    "ticker":         ("ticker/index.html",                 None),
+    "portfolio":      ("portfolio/index.html",              None),
     "calendar":       ("calendar/data/calendar_data.json",  "calendar-data-update.yml",   "财经日历"),
 }
 

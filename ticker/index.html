@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>单股全景工作台 · Ticker 360° · HK Research Desk</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script src="../shared/l1-governance.js"></script>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>单股全景 · L3</span></a>
+    <nav>
+      <a href="../brief/">投研晨报</a>
+      <a class="on" href="./">单股全景</a>
+      <a href="../portfolio/">组合风控</a>
+      <a href="../index.html">返回首页</a>
+    </nav>
+    <div class="asof"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>单股全景工作台 <span>Ticker 360° · 一屏跨模块聚合</span></h1>
+  <p class="lead">输入任意港股 / A股 / 美股代码，一屏聚合港股通、CCASS 异动、做空与淡仓/DTC、期权异动雷达与解禁日历，并支持一键直达各深度终端。</p>
+
+  <div class="panel pad" style="margin-bottom:16px">
+    <div class="ctl" style="margin:0">
+      <input id="qCode" type="text" placeholder="输入代码如 00700 / 09988 / 02525 / 600519 / NVDA" style="height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font:inherit;width:280px;background:var(--panel2);color:var(--ink)">
+      <button id="goBtn" class="btn" type="button" style="height:36px">查询全景</button>
+      <span class="mut" style="font-size:12px">快捷示例：</span>
+      <a href="?code=00700" class="tag2 blue">00700 腾讯</a>
+      <a href="?code=09988" class="tag2 blue">09988 阿里</a>
+      <a href="?code=02525" class="tag2 blue">02525 禾赛</a>
+      <a href="?code=01088" class="tag2 blue">01088 神华</a>
+      <a href="?code=00100" class="tag2 blue">00100 MINIMAX</a>
+    </div>
+  </div>
+
+  <div id="outArea"><div class="panel pad mut">正在载入全站本地数据快照…</div></div>
+</div>
+
+<script src="../header.js"></script>
+<script>
+(function () {
+  'use strict';
+  DeskHeader.init({ asof: new Date().toISOString().slice(0,10), label: '全景工作台' });
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function getJ(url){return fetch(url,{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});}
+  function norm(raw){
+    var s=String(raw||'').trim().toUpperCase().replace(/\.(HK|SH|SZ|SS|US)$/,'');
+    if(/^\d+$/.test(s) && s.length<5) s=('00000'+s).slice(-5);
+    return s;
+  }
+
+  var DB = null;
+  function loadAll(){
+    return Promise.all([
+      getJ('../hkconnect/data/meta.json'),
+      getJ('../CCASS/live_picks.json'),
+      getJ('../short/data/hk.json'),
+      getJ('../option/data/anomalies.json'),
+      getJ('../lockup/data/lockup-data.json')
+    ]).then(function(r){
+      DB = { meta:r[0]||{}, cc:r[1]||{}, sh:r[2]||{}, opt:r[3]||{}, lk:r[4]||{} };
+      var qs = new URLSearchParams(location.search);
+      var initCode = qs.get('code') || '09988';
+      document.getElementById('qCode').value = initCode;
+      render(initCode);
+    });
+  }
+
+  function render(raw){
+    var code = norm(raw);
+    if(!DB || !code) return;
+    history.replaceState(null, '', '?code=' + encodeURIComponent(code));
+
+    var hkStocks = (DB.meta.stocks || []);
+    var mInfo = hkStocks.find(function(x){return x.c===code;});
+    var shName = (DB.sh.names || {})[code];
+    var ccLong = (DB.cc.longs || []).find(function(x){return x.code===code;});
+    var ccShort = (DB.cc.shorts || []).find(function(x){return x.code===code;});
+    var optHit = (DB.opt.items || []).find(function(x){return norm(x.code)===code;});
+
+    var name = (mInfo && mInfo.n) || shName || (ccLong && ccLong.name) || (ccShort && ccShort.name) || (optHit && optHit.name) || code;
+
+    // Short / DTC stats from hk.json
+    var siLast = (DB.sh.si_last || {})[code];
+    var siPrev = (DB.sh.si_prev || {})[code];
+    var px = (DB.sh.pxlast || {})[code];
+    var mcap = (DB.sh.mcap || {})[code];
+    var arr = (DB.sh.chart || {})[code];
+    var lastSR = null, avgVol20 = null, dtc = null;
+    if(arr && arr.length){
+      for(var i=arr.length-1;i>=0;i--){ if(arr[i][1]!=null){ lastSR=arr[i][1]; break; } }
+      var turns=[];
+      for(var j=arr.length-1;j>=0 && turns.length<20;j--){ if(arr[j][2]>0) turns.push(arr[j][2]); }
+      if(turns.length && px>0){
+        var avgTurn = turns.reduce(function(a,b){return a+b;},0)/turns.length;
+        avgVol20 = avgTurn / px;
+        if(siLast && avgVol20>0) dtc = siLast / avgVol20;
+      }
+    }
+
+    // Lockups across all 3 markets
+    var locks = [];
+    [['a','A股'],['hk','港股'],['us','美股']].forEach(function(m){
+      (DB.lk[m[0]]||[]).forEach(function(e){
+        if(norm(e.code)===code) locks.push({mkt:m[1],date:e.date,cat:e.cat||e.type||'',ratio:e.ratioTotal,sharesWan:e.sharesWan});
+      });
+    });
+    locks.sort(function(a,b){return a.date<b.date?-1:1;});
+
+    var deepLinks = [
+      ['公司一页纸', '../onepager/?t='+encodeURIComponent(code)],
+      ['估值带 (PE/PS)', '../peband/?code='+encodeURIComponent(code)],
+      ['业务分部透视', '../segments/?t='+encodeURIComponent(code)],
+      ['财报质量筛查', '../fraud/?code='+encodeURIComponent(code)],
+      ['技术面分析', '../technical/?code='+encodeURIComponent(code)],
+      ['事件驱动分析', '../events/?code='+encodeURIComponent(code)],
+      ['CCASS 画像', '../CCASS/stock.html?code='+encodeURIComponent(code)]
+    ];
+
+    var html =
+      '<div class="panel pad" style="margin-bottom:16px">' +
+        '<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">' +
+          '<h2 style="margin:0;font-size:22px">' + esc(name) + ' <span class="mut mono" style="font-size:15px">' + esc(code) + '</span></h2>' +
+          (mInfo ? '<span class="tag2 blue">港股通 · ' + esc(mInfo.s) + ' / ' + esc(mInfo.i) + '</span>' : '') +
+          (ccLong ? '<span class="tag2 ok">CCASS 看多 TOP10</span>' : '') +
+          (ccShort ? '<span class="tag2 warn">CCASS 看空 TOP10</span>' : '') +
+          (optHit ? '<span class="tag2 top">期权异动 ' + esc(optHit.score) + '分</span>' : '') +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+          deepLinks.map(function(l){return '<a class="btn ghost" style="height:30px;padding:0 12px;font-size:12px" href="'+l[1]+'">'+l[0]+' →</a>';}).join('') +
+        '</div>' +
+      '</div>' +
+
+      '<div class="kpis">' +
+        '<div class="kpi"><div class="k">最新参考价</div><div class="v num">' + (px!=null?px.toFixed(2):'—') + '</div><div class="s">市值 ' + (mcap!=null?(mcap.toFixed(0)+'亿'):'—') + '</div></div>' +
+        '<div class="kpi"><div class="k">最新沽空占比</div><div class="v num">' + (lastSR!=null?lastSR.toFixed(2)+'%':'—') + '</div><div class="s">截至 ' + esc(DB.sh.asof_daily||'—') + '</div></div>' +
+        '<div class="kpi"><div class="k">淡仓 SI (万股)</div><div class="v num">' + (siLast!=null?(siLast/1e4).toFixed(0):'—') + '</div><div class="s">' + (siPrev!=null?('上期 '+(siPrev/1e4).toFixed(0)+'万股'):'—') + '</div></div>' +
+        '<div class="kpi"><div class="k">回补天数 (DTC)</div><div class="v num ' + (dtc>10?'neg':'') + '">' + (dtc!=null?dtc.toFixed(1)+' 天':'—') + '</div><div class="s">淡仓 ÷ 近20日均成交量</div></div>' +
+        '<div class="kpi"><div class="k">解禁记录</div><div class="v num">' + locks.length + '</div><div class="s">' + (locks.length?('最近 '+locks[0].date):'无解禁记录') + '</div></div>' +
+      '</div>' +
+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">' +
+        '<div class="panel"><h3>CCASS & 期权异动命中</h3>' +
+          '<p style="font-size:13px;margin:6px 0"><b>CCASS 异动：</b>' +
+            (ccLong ? ('命中看多 TOP10（20日净流 '+ccLong.net20+'%，强度 '+ccLong.intensity+'）') :
+             ccShort ? ('命中看空 TOP10（20日净流 '+ccShort.net20+'%，强度 '+ccShort.intensity+'）') : '最新交易日未进入 TOP10 异动池') + '</p>' +
+          '<p style="font-size:13px;margin:6px 0"><b>期权雷达：</b>' +
+            (optHit ? ('命中异动雷达，综合评分 <b>'+optHit.score+'</b>，标的当日涨跌 '+optHit.chg+'%（'+optHit.asof+'）') : '未命中今日期权异动 TOP10') + '</p>' +
+        '</div>' +
+        '<div class="panel"><h3>解禁时间表</h3>' +
+          (locks.length ? ('<table><thead><tr><th>市场</th><th>解禁日</th><th style="text-align:left">类型</th><th>占总股本</th></tr></thead><tbody>'+
+            locks.map(function(e){return '<tr><td>'+e.mkt+'</td><td class="num">'+e.date+'</td><td style="text-align:left">'+esc(e.cat)+'</td><td class="num">'+(e.ratio!=null?e.ratio+'%':'—')+'</td></tr>';}).join('')+'</tbody></table>')
+           : '<p class="mut" style="font-size:13px">该标的在当前解禁库中无记录。</p>') +
+        '</div>' +
+      '</div>';
+
+    document.getElementById('outArea').innerHTML = html;
+  }
+
+  document.getElementById('goBtn').addEventListener('click', function(){ render(document.getElementById('qCode').value); });
+  document.getElementById('qCode').addEventListener('keydown', function(e){ if(e.key==='Enter') render(this.value); });
+  loadAll();
+})();
+</script>
+</body>
+</html>

@@ -290,5 +290,9 @@ function render(L) {
 }
 })();
 </script>
+
+<div id="l2CostTech"></div>
+<script src="../shared/l2-backtest.js"></script>
+<script>if(window.L2Cost)window.L2Cost.mountCalculator("l2CostTech",{market:"hk",grossAnnPct:15,grossVolPct:16,monthlyTurnoverPct:150,shortWeight:0.5});</script>
 </body>
 </html>

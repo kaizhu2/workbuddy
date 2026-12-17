@@ -746,5 +746,9 @@ renderLivePicks(); renderCompositeModel();
 <script>
 window.DeskHeaderRef = DeskHeader.init({ asof: (window.CCASS_DATA && window.CCASS_DATA.generated) || "", label: "最近更新" });
 </script>
+
+<div id="l2CostCCASS"></div>
+<script src="../shared/l2-backtest.js"></script>
+<script>if(window.L2Cost)window.L2Cost.mountCalculator("l2CostCCASS",{market:"hk",grossAnnPct:18,grossVolPct:15,monthlyTurnoverPct:100,shortWeight:1.0});</script>
 </body>
 </html>

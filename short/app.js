@@ -228,12 +228,22 @@ function renderHalf(){
   $('#t_half_dn').innerHTML=tableHTML(dn,HALF_COLS);
   bindCodes();
 }
+function calcDTC(code, siShares){
+  if(!siShares) return null;
+  var d=DATA[mkt]; if(!d||!d.chart||!d.chart[code]) return null;
+  var px=(d.pxlast&&d.pxlast[code])||null;
+  var avgT=avgTurn20(code);
+  if(!avgT) return null;
+  var avgVol = (mkt==='hk' && px>0) ? (avgT/px) : (px>0 ? avgT/px : null);
+  return (avgVol && avgVol>0) ? siShares/avgVol : null;
+}
 var SI_COLS=[
   {t:'代码',f:codeCell},{t:'名称',f:nameCell},
   {t:'结算日',f:function(r){return esc(r.d);}},
   {t:'淡仓(万股)',f:function(r){return r.si?fx(r.si/1e4,0):'—';}},
   {t:'SI%',f:function(r){return r.sipct!=null?fx(r.sipct,2):'—';}},
-  {t:'SI%变动',f:function(r){return r.sipct_chg!=null?signed(r.sipct_chg,3,'pp'):'—';},cls:function(r){return cls(r.sipct_chg);}}
+  {t:'SI%变动',f:function(r){return r.sipct_chg!=null?signed(r.sipct_chg,3,'pp'):'—';},cls:function(r){return cls(r.sipct_chg);}},
+  {t:'DTC(天)',f:function(r){var v=r.dtc!=null?r.dtc:calcDTC(r.c,r.si);return v!=null?fx(v,1):'—';},cls:function(r){var v=r.dtc!=null?r.dtc:calcDTC(r.c,r.si);return v!=null&&v>=10?'up':'';}}
 ];
 var MV_COLS=[
   {t:'代码',f:codeCell},{t:'名称',f:nameCell},
