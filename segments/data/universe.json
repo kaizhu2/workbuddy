@@ -1,5 +1,5 @@
 {
- "asof": "2026-12-17 12:38",
+ "asof": "2026-12-18 07:49",
  "sources": {
   "HKCONNECT": "深交所官方港股通名单 xlsx",
   "HS300": "中证指数官网 cons.xls",
@@ -34,7 +34,9 @@
    "count": 100
   }
  },
- "errors": {},
+ "errors": {
+  "NDX100": "The read operation timed out"
+ },
  "stocks": [
   {
    "mkt": "A",
