@@ -135,6 +135,19 @@ def main():
     up = sorted([r for r in rows if r['score'] > 0], key=lambda x: -x['score'])[:10]
     dn = sorted([r for r in rows if r['score'] < 0], key=lambda x: x['score'])[:10]
 
+    # 保护：上午盘中/假日抓到空数据时，保留旧文件不覆盖（避免清空线上榜单）
+    if not rows:
+        try:
+            old = json.load(open(OUT, encoding='utf-8'))
+            if old.get('up'):
+                print('fetched 0 stocks (盘中或假日), keep existing', OUT,
+                      'asof', old.get('asof'), 'up', len(old['up']), 'dn', len(old['dn']))
+                return
+        except FileNotFoundError:
+            pass
+        print('fetched 0 stocks and no existing data, nothing to write')
+        return
+
     out = {
         'market': '港股', 'asof': date, 'n': len(rows),
         'market_pct': market_pct, 'market_total': market_total,
