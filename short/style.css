@@ -73,6 +73,8 @@ h1 em{font-style:normal;color:var(--up)}
 .upd-btn .dot{width:7px;height:7px;border-radius:50%;background:var(--down);box-shadow:0 0 0 3px rgba(31,138,95,.13)}
 .upd-btn.busy .dot{background:var(--gold);animation:pulse 1s infinite}
 .upd-btn.done .dot{background:var(--down)}
+.upd-btn.err{border-color:var(--up,#c8322b);color:var(--up,#c8322b)}
+.upd-btn.err .dot{background:var(--up,#c8322b)}
 .upd-btn + .upd-btn{margin-left:8px}
 @keyframes pulse{50%{opacity:.35}}
 .hdsummary{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 2px}
