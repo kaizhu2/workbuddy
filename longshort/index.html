@@ -766,10 +766,10 @@ function card(r, i, side, otherName) {
     <div class="hr"></div>
     <h3 style="font-size:12px;color:var(--ink3);letter-spacing:.4px">判断依据</h3>
     <ul class="reasons">${r.reasons.map(x => `<li>${x}</li>`).join("")}</ul>
-    <div class="${(r.alpha != null && r.alpha >= (r.level === "L3" ? 1.0 : 0.3)) ? "ok" : "warn"}">
-      ${(r.alpha != null && r.alpha >= (r.level === "L3" ? 1.0 : 0.3))
-        ? `可执行：两腿均可融券，配对 alpha ${sgn(r.alpha)} 已过门槛（${r.level === "L3" ? "L3 需 1.0" : "需 0.30"}）。建议按 5% 名义市值建仓，止损 6%，最长持有 15 个交易日。`
-        : `观察：配对 alpha ${r.alpha == null ? "缺失" : sgn(r.alpha)} 未达开仓门槛，仅统计层面成立，不会进「今日建仓」。`}
+    <div class="${r.gate_ok ? "ok" : "warn"}">
+      ${r.gate_ok
+        ? `可执行：价差 z=${sgn(r.z)} 已达顺向开仓门槛（z ≤ ${(r.level === "L1N" || r.level === "L1S") ? "-1.6" : "-1.5"}）、两腿均可融券、配对 alpha ${sgn(r.alpha)} 已过门槛（${r.level === "L3" ? "L3 需 1.0" : "需 0.30"}）。建议按 5% 名义市值建仓，止损 6%，最长持有 15 个交易日。`
+        : `观察（未过开仓闸门）：${r.z > -((r.level === "L1N" || r.level === "L1S") ? 1.6 : 1.5) ? `当前 z=${sgn(r.z)} ${r.z > 0 ? "为正（多腿反而偏贵，属反向偏离）" : "未达顺向偏离门槛"}` : ""}${r.alpha == null || r.alpha < (r.level === "L3" ? 1.0 : 0.3) ? `${r.z > -((r.level === "L1N" || r.level === "L1S") ? 1.6 : 1.5) ? "；" : ""}配对 alpha ${r.alpha == null ? "缺失" : sgn(r.alpha)} 未达门槛` : ""}，暂不进「今日建仓」。`}
     </div>
   </div>`;
 }
@@ -790,9 +790,9 @@ function fname(k) {
 }
 function loReason(p, meta) {
   const L = [];
-  if (p.rs_pct >= 0.8) L.push(`板块相对强度处于 <b>${(p.rs_pct * 100).toFixed(0)}%</b> 分位（60 日超额 ${sgn(p.sec_mom60, 1)}%），顺板块 beta 的胜率更高`);
-  else if (p.rs_pct <= 0.3) L.push(`板块整体弱势（60 日超额 ${sgn(p.sec_mom60, 1)}%，仅 ${(p.rs_pct * 100).toFixed(0)}% 分位），属于逆势选股，需要个股自身基本面极强才成立`);
-  else L.push(`板块强度中性（${(p.rs_pct * 100).toFixed(0)}% 分位，60 日超额 ${sgn(p.sec_mom60, 1)}%），alpha 主要来自个股层面`);
+  if (p.rs_pct >= 0.8) L.push(`板块相对强度处于 <b>${(p.rs_pct * 100).toFixed(0)}%</b> 分位（板块 60 日均涨跌 ${sgn(p.sec_mom60, 1)}%），顺板块 beta 的胜率更高`);
+  else if (p.rs_pct <= 0.3) L.push(`板块整体弱势（板块 60 日均涨跌 ${sgn(p.sec_mom60, 1)}%，仅 ${(p.rs_pct * 100).toFixed(0)}% 分位），属于逆势选股，需要个股自身基本面极强才成立`);
+  else L.push(`板块强度中性（${(p.rs_pct * 100).toFixed(0)}% 分位，板块 60 日均涨跌 ${sgn(p.sec_mom60, 1)}%），alpha 主要来自个股层面`);
   const fs = [["scF", p.scF], ["scT", p.scT], ["scV", p.scV], ["scR", p.scR], ["scI", p.scI]]
     .sort((a, b) => b[1] - a[1]);
   L.push(`最强的三个维度：${fs.slice(0, 3).map(x => `${fname(x[0])} ${sgn(x[1])}`).join("、")}${fs[2][1] < 0 ? "（但都未转正，属于相对抗跌而非绝对强势）" : ""}`);
@@ -815,7 +815,7 @@ function loReason(p, meta) {
   }
   if (p.em != null && p.dte != null) {
     if (p.dte <= 21 && p.dte >= 0)
-      L.push(`⚠ <b>${p.dte} 天后进入业绩窗口</b>，历史业绩日平均跳空 <b>${f2(p.em * 100, 1)}%</b>（implied move 代理值），评分已按事件风险扣分`);
+      L.push(`⚠ <b>${p.dte} 天后进入业绩窗口</b>，历史业绩日平均跳空 <b>${f2(p.em * 100, 1)}%</b>（implied move 代理值），请控制单票仓位以防事件跳空`);
     else
       L.push(`历史业绩日平均跳空 <b>${f2(p.em * 100, 1)}%</b>（implied move 代理值），距下一个业绩窗口约 ${f2(p.dte, 0)} 天`);
   }
@@ -922,6 +922,7 @@ function renderFlow() {
     <div class="c"><div class="k">4周净做空为负占比</div><div class="v">${pct(M.nsf_neg_share * 100, 0)}</div></div>
     <div class="c"><div class="k">funding short 标的</div><div class="v neg">${M.n_fs}</div></div>
     <div class="c"><div class="k">funding long 标的</div><div class="v pos">${M.n_fl}</div></div>
+    ${M.n_battle != null ? `<div class="c"><div class="k">高分歧标的（双高）</div><div class="v">${M.n_battle}</div></div>` : ""}
   </div>`;
 
   h += `<div class="note" style="margin-top:14px">
@@ -933,7 +934,7 @@ function renderFlow() {
     ③ <b>净做空流量</b> = 4 周淡仓变动股数 × 现价 ÷ 近 4 周成交额。SFC 没有逐日卖空成交额，
        这是最接近「每日做空成交比例」的可复现代理指标，正值表示空头在加仓。<br>
     ④ 数据截止 <b>${esc(F.sfc_date || "—")}</b>（SFC 每周申报，天然滞后约一周），样本 ${F.n} 只；
-       南向只覆盖十大活跃股（覆盖 ${pct((M.sb_cov || 0) * 100, 0)}），缺失时该项按剩余权重重归一。
+       南向指标为<b>近 20 日港股通持股变动 / 流通股本</b>（T+1 披露，覆盖 ${pct((M.sb_cov || 0) * 100, 0)}），缺失项按剩余权重重归一。
   </div>`;
 
   h += `<div class="card pad" style="margin-top:16px">
@@ -980,8 +981,8 @@ function renderFlow() {
 
   // 全市场名单
   const st = (F.stocks || []).slice();
-  const fs = st.filter(x => x.lab === "FS").sort((a, b) => b.sp - a.sp).slice(0, 18);
-  const fl = st.filter(x => x.lab === "FL").sort((a, b) => b.lp - a.lp).slice(0, 18);
+  const fs = st.filter(x => x.lab === "FS").sort((a, b) => b.sp - a.sp);
+  const fl = st.filter(x => x.lab === "FL").sort((a, b) => b.lp - a.lp);
   const rowS = x => `<tr><td class="mono"><b>${x.code}</b></td><td>${esc(x.name)}</td>
     <td class="mut" style="font-size:11.5px">${esc(x.sec)}</td>
     <td class="num"><b class="neg">${sgn(x.sp, 2)}</b></td>
@@ -999,13 +1000,13 @@ function renderFlow() {
 
   h += `<div class="grid" style="grid-template-columns:1fr 1fr;gap:14px;margin-top:18px" id="flow-tbl">
     <div class="card pad"><h2>被做空最多 · FUNDING SHORT</h2>
-      <p class="sub" style="margin-bottom:6px">SP 前 18 名</p>
+      <p class="sub" style="margin-bottom:6px">全量 ${fs.length} 只（SP ≥ 0.8 且 LP &lt; 0.8，按 SP 降序）</p>
       <div class="tbl-wrap" style="max-height:460px;overflow:auto"><table>
       <thead><tr><th>代码</th><th>名称</th><th>行业</th><th class="num">SP</th><th class="num">淡仓</th>
         <th class="num">回补</th><th class="num">净空流</th><th class="num">4周Δ</th><th class="num">20日</th></tr></thead>
       <tbody>${fs.map(rowS).join("")}</tbody></table></div></div>
     <div class="card pad"><h2>被买入最多 · FUNDING LONG</h2>
-      <p class="sub" style="margin-bottom:6px">LP 前 18 名</p>
+      <p class="sub" style="margin-bottom:6px">全量 ${fl.length} 只（LP ≥ 0.8 且 SP &lt; 0.8，按 LP 降序）</p>
       <div class="tbl-wrap" style="max-height:460px;overflow:auto"><table>
       <thead><tr><th>代码</th><th>名称</th><th>行业</th><th class="num">LP</th><th class="num">淡仓</th>
         <th class="num">动态PE</th><th class="num">南向</th><th class="num">4周Δ</th><th class="num">20日</th></tr></thead>
@@ -1157,7 +1158,7 @@ function fqCard(x) {
         <tr class="flrow">
           <td class="dir"><span class="flabel fl">LP · 多头压力</span>
             <span class="mk" style="margin-top:4px">FUNDING LONG</span></td>
-          ${cell("南向净买 / 市值", x.sb == null ? "—" : sgn(x.sb, 3) + "%", zOf(x.sb, "sb"), "0.35", x.sb == null ? "" : cls(x.sb))}
+          ${cell("南向 20 日持股Δ", x.sb == null ? "—" : sgn(x.sb, 3) + "%", zOf(x.sb, "sb"), "0.35", x.sb == null ? "" : cls(x.sb))}
           ${cell("20 日动量", x.r20 == null ? "—" : sgn(x.r20, 1) + "%", zOf(x.r20, "r20"), "0.30", x.r20 == null ? "" : cls(x.r20))}
           ${cell("净做空流量（4周）", x.nsf == null ? "—" : sgn(x.nsf, 2) + "%", zOf(x.nsf, "nsf"), "−0.20", x.nsf == null ? "" : cls(-x.nsf))}
           ${cell("淡仓变动", x.sichg == null ? "—" : sgn(x.sichg, 1) + "%", zOf(x.sichg, "sichg"), "−0.15", x.sichg == null ? "" : cls(-x.sichg))}
@@ -1173,7 +1174,7 @@ function fqCard(x) {
       所以「总分」衡量的是<b>行业内的相对位置</b>，不是绝对水平；表内 z 由页面按同一公式从展示值复算，
       与引擎总分可能有 ±0.01 的四舍五入差异。
       净做空流量 = 4 周淡仓变动股数 × 现价 ÷ 近 4 周成交额，正值 = 空头在加仓；
-      南向净买/市值只覆盖南向十大活跃股，不在名单内显示「—」并按剩余权重重归一。
+      南向指标为近 20 日港股通持股变动 / 流通股本（T+1 披露），缺失项显示「—」并按剩余权重重归一。
       SFC 淡仓数据截止 ${esc((D.flow || {}).sfc_date || "—")}。</div>`;
 }
 
@@ -1273,7 +1274,7 @@ function renderTD() {
     <div><div class="mut" style="font-size:11px">配对信号</div><div style="font-size:19px;font-weight:700">${T.pairs.length} 对</div></div>
     <div><div class="mut" style="font-size:11px">Long-only 首选</div><div style="font-size:19px;font-weight:700">${T.longonly.length} 只</div></div>
     <div style="margin-left:auto;font-size:12px;color:var(--ink3);max-width:520px;line-height:1.7">
-      口径：<b>固定 β 的价格水平价差</b>，开仓条件 |z|≥1.5（次新股 1.6）且<b>配对 alpha ≥ 0.30</b>。
+      口径：<b>固定 β 的价格水平价差</b>，顺向开仓条件 z ≤ −1.5（次新股 −1.6，多腿相对低估）且<b>配对 alpha ≥ 0.30</b>。
       alpha 由配对级因子合成：半衰期倒数、协整强度、两腿动量/波动差、<b>淡仓与净做空流量差</b>等，
       权重按训练段 IC_IR 归一。<br>
       持有 <b>3 ~ 15 个交易日</b>（价差回归到 0.5σ 即平、止损 -6%、最长 3 周）；
@@ -1321,7 +1322,7 @@ function renderTD() {
         <b>为什么是这一对：</b>价差 ${sgn(p.z)}σ 已越过开仓阈值，半衰期 ${f2(p.hl, 0)} 个交易日（约 ${f2(p.hl / 21, 1)} 个月消化），
         协整 ADF ${f2(p.adf)}；配对级合成 alpha <b>${p.alpha == null ? "—" : sgn(p.alpha)}</b> 已过门槛
         （普通层级 0.30，跨一级行业 L3 需 1.0）——这不是纯统计套利，而是「基本面更差的那只正好被市场买贵了」。
-        对冲比例 β=${f2(p.beta)}，两腿名义金额按 1:${f2(p.beta)} 配平，目标合计空间 <b>${f2(p.expect, 1)}%</b>。
+        股数对冲比 <b>1 : ${f2(p.beta)}</b>（每买 1 股多腿配空 ${f2(p.beta)} 股空腿），折合名义金额比 <b>1 : ${f2(p.notional_ratio != null ? p.notional_ratio : (p.px_long > 0 ? p.beta * p.px_short / p.px_long : 1))}</b>，目标合计空间 <b>${f2(p.expect, 1)}%</b>。
       </div>
     </div>`;
   });
@@ -1338,7 +1339,7 @@ function renderTD() {
     <div class="card tbl-wrap"><table>
       <thead><tr><th>板块</th><th>代码</th><th>名称</th><th>行业</th><th class="num">评分</th>
         <th class="num" title="按两层权重规则算出的下单权重，可执行">权重</th>
-        <th class="num">现价</th><th class="num">RS分位</th><th class="num">60日超额</th>
+        <th class="num">现价</th><th class="num">RS分位</th><th class="num">板块60日</th>
         <th class="num">基本面</th><th class="num">技术</th><th class="num">RSI</th><th class="num">成交</th></tr></thead>
       <tbody>`;
   T.longonly.forEach(p => {
@@ -1355,8 +1356,8 @@ function renderTD() {
       <td class="num">${f2(p.rsi, 0)}</td>
       <td class="num mut">${yi(p.adv)}</td></tr>`;
   });
-  const hi = T.longonly.filter(x => x.score >= 30).slice(0, 3).map(x => `${esc(x.sector)}（${f2(x.score, 1)}）`).join("、");
-  const loS = T.longonly.filter(x => x.score < 20).slice(-3).map(x => `${esc(x.sector)}（${f2(x.score, 1)}）`).join("、");
+  const hi = T.longonly.filter(x => x.score >= 10).sort((a, b) => b.score - a.score).slice(0, 3).map(x => `${esc(x.sector)}（${f2(x.score, 1)}）`).join("、");
+  const loS = T.longonly.filter(x => x.score < 5).sort((a, b) => a.score - b.score).slice(0, 3).map(x => `${esc(x.sector)}（${f2(x.score, 1)}）`).join("、");
   h += `</tbody></table></div>
     <div class="warn" style="margin-top:12px">
       <b>看分数下单，不要看名单下单。</b>${hi ? `榜单里 ${hi} 这类高分板块是「板块强 + 个股强」的双重确认；` : ""}

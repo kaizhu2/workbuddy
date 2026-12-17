@@ -87,9 +87,10 @@ for (const c in D.pairs) {
            · 明确达标（高于阈值一个取整单位）→ gate 必须为 true
            · 明确不达标（低于阈值一个取整单位）或不可融券 → gate 必须为 false
          阈值附近的灰色地带不判错。 */
-      const mustGate = Math.abs(o.z) >= zmin + 0.005 && o.alpha != null &&
+      /* 定向配对：仅当 z <= -zmin（多腿相对低估）且 alpha 达标且两腿可融券时才允许开闸 */
+      const mustGate = o.z <= -(zmin + 0.005) && o.alpha != null &&
         o.alpha >= amin + 5e-4 && shortable;
-      const mustNot = Math.abs(o.z) < zmin - 0.005 ||
+      const mustNot = o.z > -(zmin - 0.005) ||
         (o.alpha != null && o.alpha < amin - 5e-4) || !shortable;
       if (mustGate && !o.gate_ok) {
         badGate++; if (ex.gate.length < 6) ex.gate.push(`${c}|${tgt}/${oth} 达标却未开闸 z=${o.z} a=${o.alpha}`);
@@ -120,6 +121,7 @@ tp.forEach(p => {
   [p.long_code, p.short_code].forEach(c2 => { if (tStock[c2]) tBad++; tStock[c2] = 1; });
   tSec[p.long_sec] = (tSec[p.long_sec] || 0) + 1;
   if (p.alpha != null && p.alpha < 0.30) { tBad++; console.log("  ✗ 今日配对 alpha 低于门槛 " + k + " " + p.alpha); }
+  if (!(p.z < 0 && p.move > 0)) { tBad++; console.log("  ✗ 今日配对方向反向 " + k + " z=" + p.z + " move=" + p.move); }
 });
 ok(tBad === 0, "今日配对异常 " + tBad + " 处");
 ok(tDup === 0, "今日配对重复 " + tDup + " 条");
@@ -192,7 +194,14 @@ SECS.forEach(s => {
   const arr = D.lonly[s] || [];
   if (arr.length > 3) lonlyBad++;
   const seen = {};
-  arr.forEach(p => { if (seen[p.code]) lonlyBad++; seen[p.code] = 1; });
+  const siMax = ((D.pos || {}).params || {}).si_max;
+  const d2cMax = ((D.pos || {}).params || {}).d2c_max;
+  arr.forEach(p => {
+    if (seen[p.code]) lonlyBad++;
+    if (siMax != null && p.si_pct != null && p.si_pct > siMax) lonlyBad++;
+    if (d2cMax != null && p.d2c != null && p.d2c > d2cMax) lonlyBad++;
+    seen[p.code] = 1;
+  });
 });
 ok(lonlyBad === 0, "做多榜板块内超过 3 只或重复");
 

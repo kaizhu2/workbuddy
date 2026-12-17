@@ -514,8 +514,8 @@
       function legTxt(c, n) { return c + (n ? " " + n : ""); }
       function ptxt(p) { return legTxt(p.long_code, zh(p.long_code)) + " / " + legTxt(p.short_code, zh(p.short_code)); }
       if (r.id === "z") {
-        var mz = ALL_PAIRS.filter(function (p) { return Math.abs(p.z || 0) >= +r.val; })
-          .sort(function (a, b) { return Math.abs(b.z || 0) - Math.abs(a.z || 0); });
+        var mz = ALL_PAIRS.filter(function (p) { return (p.z || 0) <= -(+r.val); })
+          .sort(function (a, b) { return (a.z || 0) - (b.z || 0); });
         n = mz.length; detail = "条配对 |z| ≥ " + r.val;
         items = mz.map(function (p) { return { txt: ptxt(p) + "  z " + sgn(p.z, 2), q: p.long_code }; });
       }

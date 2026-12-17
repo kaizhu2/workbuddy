@@ -80,6 +80,22 @@
   function r1(x) { return x == null || !isFinite(x) ? null : Math.round(x * 10) / 10; }
   function r2(x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; }
   function r3(x) { return x == null || !isFinite(x) ? null : Math.round(x * 1000) / 1000; }
+  /** 价差对冲组合按总名义 (|P_L| + β·|P_S|) 归一的真实收益率 */
+  function pairRet(pxl, epl, pxs, eps, beta) {
+    var nom = Math.abs(epl) + beta * Math.abs(eps);
+    if (!(nom > 0)) return 0;
+    return ((pxl - epl) - beta * (pxs - eps)) / nom;
+  }
+  /** 缺失项按剩余权重重归一的线性合成（至少覆盖 minCov 权重，防止单因子放大至 ±3σ） */
+  function weightedSum(items, minCov) {
+    var num = 0, den = 0;
+    for (var i = 0; i < items.length; i++) {
+      var w = items[i][0], v = items[i][1];
+      if (v != null && isFinite(v)) { num += w * v; den += Math.abs(w); }
+    }
+    if (!(den > 0)) return 0;
+    return den >= (minCov || 0.5) ? num / den : num;
+  }
 
   /* ------------------------------------------------------- 技术指标（个股） */
   function rets(c) { var r = []; for (var i = 1; i < c.length; i++) r.push(c[i] / c[i - 1] - 1); return r; }
@@ -119,6 +135,14 @@
     var up = 0, dn = 0, rn = Math.min(14, n - 1);
     for (var k2 = n - rn; k2 < n; k2++) { var d0 = c[k2] - c[k2 - 1]; if (d0 > 0) up += d0; else dn -= d0; }
     var rsi = dn === 0 ? 100 : 100 - 100 / (1 + (up / rn) / (dn / rn));
+    var mPos = 0, mNeg = 0;
+    for (var m2 = n - rn; m2 < n; m2++) {
+      var tp1 = (df.h[m2] + df.l[m2] + c[m2]) / 3;
+      var tp0 = (df.h[m2 - 1] + df.l[m2 - 1] + c[m2 - 1]) / 3;
+      var mf = tp1 * (df.v[m2] || 0);
+      if (tp1 > tp0) mPos += mf; else if (tp1 < tp0) mNeg += mf;
+    }
+    var mfi14 = (mPos + mNeg) > 0 ? (mNeg === 0 ? 100 : 100 - 100 / (1 + mPos / mNeg)) : 50;
     var adx = adx14(df);
     var amArr = [];
     for (var i3 = Math.max(1, n - 120); i3 < n; i3++) {
@@ -144,7 +168,7 @@
       mom12_1: (n > 252) ? (c[n - 1 - 21] / c[n - 1 - 252] - 1) * 100 : null,
       rv20: rv(20), rv60: rv(60),
       atr_pct: last > 0 ? atr / last * 100 : null,
-      rsi: rsi, adx: adx,
+      rsi: rsi, mfi14: mfi14, adx: adx,
       pos52: hi52 > lo52 ? (last - lo52) / (hi52 - lo52) : 0.5,
       above60: ma60 != null && last >= ma60, above120: ma120 != null && last >= ma120,
       ma60: ma60, ma120: ma120,
@@ -234,12 +258,12 @@
       if (inPos) {
         hold++;
         var il = fi + i, i0 = fi + hold0;
-        var ret = dirn > 0
-          ? (ca[il] / ca[i0] - 1) - beta * (cb[il] / cb[i0] - 1)
-          : -(ca[il] / ca[i0] - 1) + beta * (cb[il] / cb[i0] - 1);
+        var ret = dirn * pairRet(ca[il], ca[i0], cb[il], cb[i0], beta);
         var exitNow = false;
-        if (dirn > 0 && z <= exit) exitNow = true;
-        if (dirn < 0 && z >= -exit) exitNow = true;
+        /* dirn > 0 为 z <= -entry 建多价差，需等待 z 向上回归至 >= -exit；
+           dirn < 0 为 z >= +entry 建空价差，需等待 z 向下回归至 <= +exit */
+        if (dirn > 0 && z >= -exit) exitNow = true;
+        if (dirn < 0 && z <= exit) exitNow = true;
         if (ret <= -sl) exitNow = true;
         if (hold >= mh) exitNow = true;
         if (exitNow) {
@@ -284,11 +308,29 @@
     }
     var bDates = Object.keys(retMap).sort();
     var bench = { d: [], v: [] }, bv = 1, base = null;
+    var benchRet = {};
     bDates.forEach(function (dt) {
-      bv *= (1 + mean(retMap[dt]));
+      var mr = mean(retMap[dt]);
+      benchRet[dt] = mr;
+      bv *= (1 + mr);
       if (base === null) base = bv;
       bench.d.push(dt); bench.v.push(bv / base);
     });
+    // 60 日特质波动率 idiovol60：个股日收益对全池等权基准 OLS 残差的年化标准差
+    for (c in F) {
+      var cc2 = F[c].c, dd2 = F[c].d, xs = [], ys = [];
+      for (var i5 = Math.max(1, cc2.length - 60); i5 < cc2.length; i5++) {
+        var mr2 = benchRet[dd2[i5]];
+        if (mr2 != null && isFinite(mr2)) { xs.push(mr2); ys.push(cc2[i5] / cc2[i5 - 1] - 1); }
+      }
+      if (xs.length >= 20) {
+        var bM = olsBeta(xs, ys), aM = mean(ys) - bM * mean(xs), res = [];
+        for (var i6 = 0; i6 < xs.length; i6++) res.push(ys[i6] - aM - bM * xs[i6]);
+        F[c].idiovol60 = std(res) * Math.sqrt(252) * 100;
+      } else {
+        F[c].idiovol60 = F[c].rv60;
+      }
+    }
 
     /* ---------- 2. Long-only 模型打分 ---------- */
     var loPool = [];
@@ -299,7 +341,8 @@
       switch (f) {
         case "rv60": return x.rv60;
         case "rv20": return x.rv20;
-        case "idiovol60": return x.rv60;
+        case "idiovol60": return x.idiovol60 != null ? x.idiovol60 : x.rv60;
+        case "si_pct": return cr[0];
         case "maxret20": return x.maxret20;
         case "atr_pct": return x.atr_pct;
         case "skew60": return x.skew60;
@@ -328,7 +371,7 @@
     cfg.loFactors.forEach(function (fo) { wSum += fo.w; });
     var grpT = ["adx14", "pos52", "distma"], grpV = ["amihud", "illiq_shock", "mom12_1"],
         grpR = ["rv60", "rv20", "maxret20", "atr_pct", "skew60", "dnvol60"],
-        grpI = ["si_chg4w", "nsf4w"];
+        grpI = ["si_pct", "si_chg4w", "nsf4w"];
     function grpZ(code, list) {
       var s = 0, k = 0;
       list.forEach(function (f) {
@@ -422,7 +465,7 @@
         f.ret20 != null ? r3(f.ret20 / 100) : null, f.ret60 != null ? r3(f.ret60 / 100) : null,
         fd[1], (q && q.pe != null) ? q.pe : fd[0], fd[2], fd[3], fd[4],
         (q && q.mcap) || null, cr[0] != null ? cr[0] : null, cr[1] != null ? cr[1] : null,
-        null, cr[4] != null ? cr[4] : null, null,
+        cr[4] != null ? cr[4] : null, null, r1(f.mfi14),
         r2(f.adv), uni[code][6] !== 0];
     }
 
@@ -462,7 +505,7 @@
         case "z_chg10": return ps.zChg10;
         case "z_chg5": return ps.zChg5;
         case "d_sc": return (LO[o.sc2] ? LO[o.sc2].sc : 0) - (LO[o.lc] ? LO[o.lc].sc : 0);
-        case "d_mfi": return 0;
+        case "d_mfi": return (fb.mfi14 != null ? fb.mfi14 : 50) - (fa.mfi14 != null ? fa.mfi14 : 50);
         case "d_ret20": return (fb.ret20 || 0) - (fa.ret20 || 0);
         case "d_rv20": return (fb.rv20 || 0) - (fa.rv20 || 0);
         case "d_distma": return (fb.distma || 0) - (fa.distma || 0);
@@ -507,7 +550,9 @@
       KW.forEach(function (k, i2) { score += cfg.fname[k][1] * parts[i2]; });
       o.parts = parts;
       o.score = r1(score);
-      o.gate = Math.abs(ps.z) >= ((o.level === "L1N" || o.level === "L1S") ? 1.6 : P.entry_z)
+      /* 定向配对 (lc 做多 / sc2 做空)：价差 = lc - β·sc2，仅当 z <= -entryZ（多腿相对低估）时顺向开仓 */
+      var entryZ = (o.level === "L1N" || o.level === "L1S") ? 1.6 : P.entry_z;
+      o.gate = ps.z <= -entryZ
         && o.alpha != null && o.alpha >= (o.level === "L3" ? 1.0 : 0.30)
         && uni[o.lc][6] !== 0 && uni[o.sc2][6] !== 0;
       o.idxArr = [o.idx, o.lc, o.sc2, o.level, o.note, o.group, o.indA, o.indB, o.secA, o.secB,
@@ -536,7 +581,11 @@
     secList.forEach(function (sx) {
       var s = sx.sec;
       var poolS = (secCodes[s] || []).filter(function (code) {
-        return LO[code] && F[code].adv >= advFloor && bars[code].n >= 120;
+        if (!LO[code] || F[code].adv < advFloor || bars[code].n < 120) return false;
+        var cr = cfg.crowd[code] || [];
+        if (P.si_max != null && cr[0] != null && cr[0] > P.si_max) return false;
+        if (P.d2c_max != null && cr[1] != null && cr[1] > P.d2c_max) return false;
+        return true;
       });
       var ranked = poolS.slice().sort(function (a, b) { return LO[b].score - LO[a].score; });
       secPicks[s] = ranked;
@@ -578,10 +627,14 @@
           return 1 / rv;
         });
         var vs = vols.reduce(function (a, b) { return a + b; }, 0);
+        var rawW = codes.map(function (code, i2) {
+          var invv = vols[i2] / vs;                                    // 板块内逆波动
+          var tiltF = n > 1 ? 1 + tilt * (0.5 - i2 / (n - 1)) : 1;     // 对称名次微调 ±tilt/2
+          return invv * tiltF;
+        });
+        var rawSum = rawW.reduce(function (a, b) { return a + b; }, 0) || 1;
         codes.forEach(function (code, i2) {
-          var invv = vols[i2] / vs;                        // 板块内逆波动
-          var tiltF = 1 + tilt * (0.5 - (i2 + 1) / n);      // 名次微调 ±tilt/2
-          out[code] = sw * (n * invv) * tiltF;
+          out[code] = sw * (rawW[i2] / rawSum);
         });
       });
       var keys = Object.keys(out), mn = P.lo_w_min, mx = P.lo_w_max;
@@ -621,7 +674,7 @@
         long_sec: uni[o.lc][2], short_sec: uni[o.sc2][2],
         long_ind: uni[o.lc][1], short_ind: uni[o.sc2][1],
         level: o.level, note: o.note, group: o.group,
-        z: r2(ps.z), beta: r3(ps.beta),
+        z: r2(ps.z), beta: r3(ps.beta), notional_ratio: r2(clp > 0 ? ps.beta * csp / clp : 1),
         adv: r2((LO[o.lc] ? LO[o.lc].sc : 0) - (LO[o.sc2] ? LO[o.sc2].sc : 0)),
         alpha: r2(o.alpha), rho: r3(ps.rho), adf: r2(ps.adf), hl: r1(ps.hl),
         px_long: r2(clp), px_short: r2(csp),
@@ -695,14 +748,18 @@
     });
     fCodes.forEach(function (k) {
       var cr = cfg.crowd[k] || [], x = F[k], G = fsec[uni[k][2]];
-      var sp = 0.35 * (cr[0] != null ? rZ(cr[0], G.si) : 0)
-        + 0.20 * (cr[1] != null ? rZ(cr[1], G.d2c) : 0)
-        + 0.25 * (cr[2] != null ? rZ(cr[2], G.nsf) : 0)
-        + 0.20 * (cr[3] != null ? rZ(cr[3], G.sichg) : 0);
-      var lp = 0.35 * (cr[4] != null ? rZ(cr[4], G.sb) : 0)
-        + 0.30 * (x.ret20 != null ? rZ(x.ret20, G.r20) : 0)
-        - 0.20 * (cr[2] != null ? rZ(cr[2], G.nsf) : 0)
-        - 0.15 * (cr[3] != null ? rZ(cr[3], G.sichg) : 0);
+      var sp = weightedSum([
+        [0.35, cr[0] != null ? rZ(cr[0], G.si) : null],
+        [0.20, cr[1] != null ? rZ(cr[1], G.d2c) : null],
+        [0.25, cr[2] != null ? rZ(cr[2], G.nsf) : null],
+        [0.20, cr[3] != null ? rZ(cr[3], G.sichg) : null]
+      ]);
+      var lp = weightedSum([
+        [0.35, cr[4] != null ? rZ(cr[4], G.sb) : null],
+        [0.30, x.ret20 != null ? rZ(x.ret20, G.r20) : null],
+        [-0.20, cr[2] != null ? rZ(cr[2], G.nsf) : null],
+        [-0.15, cr[3] != null ? rZ(cr[3], G.sichg) : null]
+      ]);
       var q = quotes[k] || {};
       flowStocks.push({
         code: k, name: uni[k][0], ind: uni[k][1], sec: uni[k][2],
@@ -713,7 +770,9 @@
         r20: r1(x.ret20), r60: r1(x.ret60),
         pe: (q.pe != null ? q.pe : (cfg.fund[k] || [])[0]),
         adv: r2(x.adv / 1e8), ok: uni[k][6] !== 0,
-        lab: (sp >= 0.8 && lp < 0.8) ? "FS" : ((lp >= 0.8 && sp < 0.8) ? "FL" : "")
+        lab: (cr[0] != null || cr[2] != null || cr[4] != null)
+          ? ((sp >= 0.8 && lp < 0.8) ? "FS" : ((lp >= 0.8 && sp < 0.8) ? "FL" : "")) : "",
+        battle: (cr[0] != null || cr[2] != null || cr[4] != null) && (sp >= 0.8 && lp >= 0.8)
       });
     });
     var flowSectors = secList.map(function (sx, i) {
@@ -768,7 +827,8 @@
       nsf_neg_share: r3(nsfFin.filter(function (x) { return x < 0; }).length / Math.max(1, nsfFin.length)),
       sb_cov: r3(sbFin.length / Math.max(1, fCodes.filter(function (k) { return cfg.crowd[k]; }).length)),
       n_fs: flowStocks.filter(function (x) { return x.lab === "FS"; }).length,
-      n_fl: flowStocks.filter(function (x) { return x.lab === "FL"; }).length
+      n_fl: flowStocks.filter(function (x) { return x.lab === "FL"; }).length,
+      n_battle: flowStocks.filter(function (x) { return x.battle; }).length
     };
 
     /* ---------- 12. regime ---------- */
@@ -879,16 +939,19 @@
           var pcs = closeOf(t.sc, ldate);
           if (pcs != null) t.pxs = r3(pcs);
           if (t.pxl != null && t.pxs != null && t.epl > 0 && t.eps > 0) {
-            t.ret = (t.pxl / t.epl - 1) - t.beta * (t.pxs / t.eps - 1);
+            t.ret = pairRet(t.pxl, t.epl, t.pxs, t.eps, t.beta);
           }
           var pk = ctx.pairIndex[t.lc + "|" + t.sc];
           var z = pk ? pk.ps.z : null;
           var reason = null;
           if (t.ret != null && t.ret <= -P.ls_sl) reason = "STOPLOSS";
-          else if (z != null && Math.abs(z) <= P.exit_z) reason = "TARGET";
+          else if (z != null && ((t.ze != null && t.ze < 0) ? z >= -P.exit_z : Math.abs(z) <= P.exit_z)) reason = "TARGET";
           else if (z != null && Math.abs(z) >= 2 && ((t.ze != null && t.ze < 0 && z > 0) || (t.ze != null && t.ze > 0 && z < 0))) reason = "REVERSE";
           else if (t.hd >= P.ls_maxhold) reason = "TIME";
-          if (reason) { t.op = 0; t.xd = ldate; t.xr = reason; }
+          if (reason) {
+            if (t.ret != null && P.cost) t.ret = t.ret - P.cost;
+            t.op = 0; t.xd = ldate; t.xr = reason;
+          }
         } else {
           if (t.pxl != null && t.epl > 0) t.ret = t.pxl / t.epl - 1;
           var reason2 = null;
@@ -903,7 +966,10 @@
               if (ctx.LO[third] && ctx.LO[t.lc] && ctx.LO[third].score > ctx.LO[t.lc].score + 1) reason2 = "REPLACE";
             }
           }
-          if (reason2) { t.op = 0; t.xd = ldate; t.xr = reason2; }
+          if (reason2) {
+            if (t.ret != null && P.cost) t.ret = t.ret - P.cost;
+            t.op = 0; t.xd = ldate; t.xr = reason2;
+          }
         }
       }
       /* ---- ② 开仓：Long-Short（当日榜单前 5 对，幂等：同标的在场不重复） ---- */
@@ -1002,14 +1068,15 @@
       T.forEach(function (t) {
         if (t.od > d) return;
         var r;
-        if (t.op === 0) {
+        /* 仅当平仓日 xd <= d 时使用已实现收益，避免平仓前交易日泄漏未来平仓盈亏 */
+        if (t.op === 0 && t.xd && d >= t.xd) {
           r = t.ret != null ? t.ret : 0;
         } else {
           var cl = closeOf(t.lc, d);
           if (cl == null) r = t.ret != null ? t.ret : 0;
           else if (t.st === 0) {
             var cs = closeOf(t.sc, d);
-            r = (cs != null && t.epl > 0 && t.eps > 0) ? (cl / t.epl - 1) - t.beta * (cs / t.eps - 1) : (t.ret || 0);
+            r = (cs != null && t.epl > 0 && t.eps > 0) ? pairRet(cl, t.epl, cs, t.eps, t.beta) : (t.ret || 0);
           } else r = t.epl > 0 ? cl / t.epl - 1 : (t.ret || 0);
         }
         if (t.st === 0) sLS += t.wt * r; else sLO += t.wt * r;
