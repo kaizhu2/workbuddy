@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IPO 数据分析 · IPO Research Desk</title>
-<link rel="stylesheet" href="./style.css?v=4">
+<link rel="stylesheet" href="./style.css?v=5">
 <link rel="stylesheet" href="../theme-dark.css">
 <script src="../theme.js"></script>
 </head>
@@ -223,6 +223,35 @@ function suspectIntermediaryTable(rows){
   return `<div class="info-card" style="margin-top:14px"><h4>庄股高发中介名单 · 承销团 / 律师 / 保荐人（命中占比排序，项目≥3 且命中≥2）</h4>${method}
     <div class="ima-cols">${cols}</div></div>`;
 }
+/* 个股建议用：全样本（不受筛选器影响）计算庄股高发中介集合 */
+let SUS_MED=null;
+function suspectMeds(){
+  if(SUS_MED)return SUS_MED;
+  const scored=ALL.map(suspectScoreOf).filter(x=>x);
+  const isSus=x=>x.score>=60||x.hit.length>=2;
+  const res={underwriters:{},lawyers:{},sponsors:{}};
+  ['underwriters','lawyers','sponsors'].forEach(field=>{
+    const map={};
+    scored.forEach(x=>(x.r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(x)}));
+    Object.entries(map).forEach(([k,v])=>{
+      if(v.length<3)return;
+      const sc=v.filter(isSus).length;
+      if(sc>=2)res[field][k]={c:v.length,s:sc,rate:sc/v.length*100,
+        d1:avg(v.map(x=>x.r.ret1)),rn:avg(v.map(x=>x.r.retNow))};
+    });
+  });
+  return SUS_MED=res;
+}
+function medHit(list,field){
+  const med=suspectMeds()[field]||{};const out=[];
+  (list||[]).forEach(n=>{
+    if(!n)return;
+    for(const k in med){
+      if(k===n||k.includes(n)||n.includes(k)){out.push([n,med[k]]);break;}
+    }
+  });
+  return out;
+}
 function rankSuspects(rows){
   const cand=rows.map(suspectScoreOf).filter(x=>x)
     .sort((a,b)=>b.score-a.score||(b.r.subscription||0)-(a.r.subscription||0))
@@ -300,8 +329,10 @@ function advise(){
   const t=s||r;
   if(!t){$('#advice').innerHTML=`<div class="ptitle">未找到「${esc(q)}」</div><p class="psub">当前收录 ${SUB.length} 只认购/新上市标的及 ${ALL.length} 只历史 IPO，请尝试代码或简称。</p>`;return;}
   const sp=(t.sponsors&&t.sponsors.length?t.sponsors:(r&&r.sponsors))||[];
+  const uws0=t.underwriters||(r&&r.underwriters)||[], laws0=t.lawyers||(r&&r.lawyers)||[];
   const spRows=ALL.filter(x=>sp.some(n=>(x.sponsors||[]).some(s=>s.includes(n)||n.includes(s))));
-  const secRows=ALL.filter(x=>x.sector===t.sector||(t.sector&&x.sector&&(x.sector.includes(t.sector.slice(0,2))||t.sector.includes(x.sector))));
+  const gs=t.gics1||t.sector;
+  const secRows=ALL.filter(x=>x.sector===gs||(t.sector&&x.sector&&(x.sector.includes(t.sector.slice(0,2))||t.sector.includes(x.sector))));
   const spR1=avg(spRows.map(x=>x.ret1)),spRn=avg(spRows.map(x=>x.retNow));
   const indR1=avg(secRows.map(x=>x.ret1)),indRn=avg(secRows.map(x=>x.retNow));
   const hot=t.subscription||(r&&r.subscription)||null;
@@ -313,6 +344,13 @@ function advise(){
   const score=Math.round(subScore*0.3+spScore*0.3+indScore*0.25+capScore*0.15);
   const verdict=score>=68?'积极认购':score>=52?'谨慎认购':'建议回避';
   const vcls=score>=68?'up':score>=52?'':'down';
+  // 市值按市场本币显示（HK=亿HKD / US=亿USD / A=亿元）
+  const CURR={'HK':'亿HKD','US':'亿USD','A':'亿元'}[t.market]||'亿';
+  const mcapFromRange=v=>{if(!v)return null;const m=String(v).replace(/,/g,'').match(/[\d.]+/);return m?+m[0]/1e8:null;};
+  const capLocal=t.mcapListYi||(r&&r.mcapListYi)||mcapFromRange(t.mcapRange)||null;
+  // 庄股高发中介扫描（承销团 / 律师团）
+  const uwHit=medHit(uws0,'underwriters'), lawHit=medHit(laws0,'lawyers');
+  const hitTips=[...uwHit,...lawHit].slice(0,3).map(([n,h])=>`${esc(n)}（${h.s}/${h.c} 单，${F(h.rate)}%）`).join('、');
   $('#advice').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
     <div><div class="ptitle">${esc(t.name)} <span class="code">${esc(t.code)} · ${s?'认购中/新上市':'历史样本'}</span></div>
       <p class="psub">${esc((sp||[]).join('、')||'保荐人未披露')} · ${esc(t.sector||'')}</p></div>
@@ -320,21 +358,26 @@ function advise(){
     <div class="mini-kpi"><div><b class="${hot>=100?'up':''}">${hot?N(hot,1)+'×':'—'}</b><span>认购倍数</span></div>
       <div><b class="${CC(spR1)}">${F(spR1)}</b><span>保荐人首日均值(${spRows.length})</span></div>
       <div><b class="${CC(indR1)}">${F(indR1)}</b><span>行业首日均值(${secRows.length})</span></div>
-      <div><b>${cap?N(cap,0)+'亿':'—'}</b><span>上市市值(折RMB)</span></div></div>
+      <div><b>${capLocal?N(capLocal,1)+' '+CURR:'—'}</b><span>上市市值(本币)</span></div></div>
     ${(()=>{
-      const uws=t.underwriters||(r&&r.underwriters)||[], laws=t.lawyers||(r&&r.lawyers)||[], auds=t.auditor||(r&&r.auditor)||[];
-      const rows=[['保荐人',sp],['承销商 / 包销商',uws],['律师',laws],['会计师',auds]].filter(([,v])=>v&&v.length);
+      const auds=t.auditor||(r&&r.auditor)||[];
+      const rows=[['保荐人',sp,'sponsors'],['承销商 / 包销商',uws0,'underwriters'],['律师',laws0,'lawyers'],['会计师',auds,null]].filter(([,v])=>v&&v.length);
       if(!rows.length) return '';
       const src=t.source||(t.prospectusDate?'招股书':'');
-      const fl=v=>v.slice(0,6).map(esc).join('、')+(v.length>6?` 等 ${v.length} 家`:'');
-      return `<div class="media-box"><div class="media-hd">招股书中介信息 <span>${esc(t.market||'')}${src?' · '+esc(src):''}</span></div>
-        <div class="media-grid">${rows.map(([k,v])=>`<div><span>${k}</span><b>${fl(v)}</b></div>`).join('')}</div></div>`;
+      const hitMap=new Map([...uwHit,...lawHit]);
+      const fl=(v,field)=>v.slice(0,6).map(n=>{
+        const h=field&&hitMap.get(n);
+        return h?`<span class="sus-hit" title="庄股特征高发中介：${h.c} 个项目中 ${h.s} 单命中（${F(h.rate)}%），历史平均至今 ${F(h.rn)}%">⚠ ${esc(n)}</span>`:esc(n);
+      }).join('、')+(v.length>6?` 等 ${v.length} 家`:'');
+      return `<div class="media-box"><div class="media-hd">招股书中介信息 <span>${esc(t.market||'')}${src?' · '+esc(src):''} · ⚠ = 庄股特征高发参与者</span></div>
+        <div class="media-grid">${rows.map(([k,v,fd])=>`<div><span>${k}</span><b>${fl(v,fd)}</b></div>`).join('')}</div></div>`;
     })()}
     <ul class="reason">
       <li><b>认购热度：</b>${hot?`${N(hot,1)} 倍，${hot>=500?'属极高热度，短线波动风险同步放大':hot>=100?'热度较高':''}`:'暂无公开认购倍数，按中性 50 分处理'}（${Math.round(subScore)} 分）。</li>
       <li><b>保荐人：</b>历史 ${spRows.length} 单首日均值 ${F(spR1)}、至今 ${F(spRn)}，${spR1!==null&&spR1>20?'其项目首日溢价显著':spR1!==null&&spR1<0?'其项目平均破发，需折价安全边际':'表现中性'}（${Math.round(spScore)} 分）。</li>
+      <li><b>中介庄股扫描：</b>${uwHit.length||lawHit.length?`<span class="sus-hit">承销团命中 ${uwHit.length} 个、律师团命中 ${lawHit.length} 个高发参与者</span>：${hitTips}，此类名字参与的项目更常出现「首日大涨后深度回落」，需重点警惕`:'承销团与律师团未发现庄股特征高发参与者'}。</li>
       <li><b>行业：</b>${esc(t.sector||'行业未分类')} 历史首日均值 ${F(indR1)}、至今 ${F(indRn)}（${Math.round(indScore)} 分）。</li>
-      <li><b>市值：</b>${cap?`折人民币 ${N(cap,0)} 亿，${cap<30?'小盘弹性大但易受资金驱动':cap>=300?'大盘定价相对充分':'中等市值'}`:'无市值数据'}（${Math.round(capScore)} 分）。</li>
+      <li><b>市值：</b>${capLocal?`${N(capLocal,1)} ${CURR}${cap?`（约折人民币 ${N(cap,0)} 亿）`:''}，${cap!==null&&cap<30?'小盘弹性大但易受资金驱动':cap!==null&&cap>=300?'大盘定价相对充分':'中等市值'}`:'无市值数据'}（${Math.round(capScore)} 分）。</li>
     </ul>`;
 }
 async function init(){
