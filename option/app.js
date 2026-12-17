@@ -591,26 +591,54 @@
     openDetail(want);
   }
 
-  /* 与前一日 OI 边际变动：始终基于全部监测标的，分别列出中国资产与
-     美股的 Call OI 净增 / 净减最多的各 10 只；Put 变化量紧邻 Call，均用数据条。
-      deliberately 不受上方分组 / 市场筛选标签影响，四栏恒定全部展示。
-     每一行可点击，在榜单下方展开该标的的期权链详情（价格走势 / 每日 ΔOI / 期权链）。 */
+  /* 从当前 universe 构造与 scripts/history.py::oi_top 相同的八栏榜单结构：
+     group(cn/us) × add/cut(Call ΔOI 排名) + p_add/p_cut(Put ΔOI 排名)。 */
+  function oiTopFromUni() {
+    var TOPN = 10;
+    var cn = S.uni.filter(function (x) { return x.kind === "stock" && x.group === "cn"; });
+    var us = S.uni.filter(function (x) { return x.kind === "stock" && x.market === "US" && x.group !== "cn"; });
+    function pick(rows, key, rev) {
+      return rows.filter(function (x) { return isNum(x[key]); })
+        .sort(function (a, b) { return rev ? b[key] - a[key] : a[key] - b[key]; })
+        .slice(0, TOPN);
+    }
+    function group(rows) {
+      return {
+        add: pick(rows, "c_doi", true), cut: pick(rows, "c_doi", false),
+        p_add: pick(rows, "p_doi", true), p_cut: pick(rows, "p_doi", false)
+      };
+    }
+    return { cn: group(cn), us: group(us) };
+  }
+
+  /* 把八栏榜单结构摊平成 oiGridHtml() 需要的四栏 sections。
+     kind = "c" → Call 排名（add/cut）；kind = "p" → Put 排名（p_add/p_cut）。 */
+  function oiSections(top, kind) {
+    var pre = kind === "p" ? "p_" : "";
+    var label = kind === "p" ? "Put" : "Call";
+    return [
+      { t: "中国资产 · " + label + " OI 净增最多", g: "cn", rows: ((top || {}).cn || {})[pre + "add"] || [] },
+      { t: "中国资产 · " + label + " OI 净减最多", g: "cn", rows: ((top || {}).cn || {})[pre + "cut"] || [] },
+      { t: "美股 · " + label + " OI 净增最多", g: "us", rows: ((top || {}).us || {})[pre + "add"] || [] },
+      { t: "美股 · " + label + " OI 净减最多", g: "us", rows: ((top || {}).us || {})[pre + "cut"] || [] }
+    ];
+  }
+
+  /* 与前一日 OI 边际变动：始终基于全部监测标的，列出 Call 与 Put 各四栏
+     TOP10（中国资产 / 美股 × 净增 / 净减），一一对应；每行列同时给出
+     Call / Put ΔOI 数据条。不受上方分组 / 市场筛选标签影响。
+     八栏每一行均可点击，在榜单下方展开该标的的期权链详情（价格走势 / 每日 ΔOI / 期权链）。 */
   function renderOiFlow() {
     var box = $("oiFlow");
     if (!box) return;
-    var TOPN = 10;
-    var cn = S.uni.filter(function (x) { return x.kind === "stock" && x.group === "cn" && isNum(x.c_doi); });
-    var us = S.uni.filter(function (x) { return x.kind === "stock" && x.market === "US" && x.group !== "cn" && isNum(x.c_doi); });
-    var sections = [
-      { t: "中国资产 · Call OI 净增最多", g: "cn", rows: cn.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, TOPN) },
-      { t: "中国资产 · Call OI 净减最多", g: "cn", rows: cn.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, TOPN) },
-      { t: "美股 · Call OI 净增最多", g: "us", rows: us.slice().sort(function (a, b) { return b.c_doi - a.c_doi; }).slice(0, TOPN) },
-      { t: "美股 · Call OI 净减最多", g: "us", rows: us.slice().sort(function (a, b) { return a.c_doi - b.c_doi; }).slice(0, TOPN) }
-    ];
+    var top = oiTopFromUni();
     var h = '<div class="box oiflow"><div class="boxhd"><h3>与前一日 OI 边际变动 · Call 净增 / 净减 TOP10</h3>' +
       '<span class="hint">基于全部监测标的排序，不受上方筛选标签影响。相对前一交易日的未平仓净变动；正数为加仓（红向右）、负数为减仓（绿向左）。数据条按中国资产 / 美股各自量级归一，两组可独立比较。点击任一标的展开期权链详情。</span></div>' +
-      oiGridHtml(sections) +
-      '<div class="oi-detail" hidden></div></div>';
+      oiGridHtml(oiSections(top, "c")) + "</div>" +
+      '<div class="box oiflow"><div class="boxhd"><h3>与前一日 OI 边际变动 · Put 净增 / 净减 TOP10</h3>' +
+      '<span class="hint">按 Put 未平仓净变动排序，四栏与上方 Call 榜单一一对应；每行列仍同时给出 Call / Put ΔOI，便于对照。正数为加仓（红向右）、负数为减仓（绿向左）。点击任一标的展开同一套期权链详情。</span></div>' +
+      oiGridHtml(oiSections(top, "p")) + "</div>" +
+      '<div class="oi-detail" hidden></div>';
     box.innerHTML = h;
     var det = box.querySelector(".oi-detail");
     Array.prototype.forEach.call(box.querySelectorAll("tr[data-uni]"), function (tr) {
@@ -1670,16 +1698,19 @@
     var totPrem = items.reduce(function (s2, a) { return s2 + (a.tot_prem || 0); }, 0);
     var nCn = items.filter(function (a) { return a.group === "cn"; }).length;
     var nNdx = items.filter(function (a) { return a.group === "ndx"; }).length;
-    var nOi = ["cn", "us"].reduce(function (s2, g) {
-      return s2 + ((top[g] || {}).add || []).length + ((top[g] || {}).cut || []).length;
-    }, 0);
+    var callSec = oiSections(top, "c"), putSec = oiSections(top, "p");
+    function secCount(secs) {
+      return secs.reduce(function (s2, sec) { return s2 + sec.rows.length; }, 0);
+    }
+    var nCall = secCount(callSec), nPut = secCount(putSec), nOi = nCall + nPut;
     $("histBody").innerHTML =
       '<div class="cards">' +
         card("交易日", rec.date, "港股 " + (rec.asof_hk || "–") + " · 美股 " + (rec.asof_us || "–")) +
         card("异动标的", nf(items.length), "中国资产 " + nCn + " · 纳指100 " + nNdx) +
         card("看涨 / 看跌", '<span class="up">' + bull + '</span> / <span class="down">' + bear + "</span>", "按看涨看跌名义额净差") +
         card("异动合约名义额", money(totPrem, "HK"), "中国资产 + 美股按 7.8 折算") +
-        card("OI 榜单", nOi ? "4 × 10" : "–", nOi ? "Call 净增 / 净减 TOP10" : "该日尚未启用 OI 榜单") +
+        card("OI 榜单", nOi ? (nOi + " 条") : "–",
+          nOi ? ("Call " + nCall + " · Put " + nPut + " 条（各 4 栏）") : "该日尚未启用 OI 榜单") +
       "</div>" +
       '<div class="tbl scroll" id="histTbl" style="margin-top:12px"></div>' +
       '<div id="histOi" style="margin-top:14px"></div>' +
@@ -1703,19 +1734,19 @@
       });
     }
 
-    var sections = [
-      { t: "中国资产 · Call OI 净增最多", g: "cn", rows: (top.cn || {}).add || [] },
-      { t: "中国资产 · Call OI 净减最多", g: "cn", rows: (top.cn || {}).cut || [] },
-      { t: "美股 · Call OI 净增最多", g: "us", rows: (top.us || {}).add || [] },
-      { t: "美股 · Call OI 净减最多", g: "us", rows: (top.us || {}).cut || [] }
-    ];
-    $("histOi").innerHTML = '<div class="box oiflow"><div class="boxhd"><h3>' + rec.date +
-      ' · 与前一日 OI 边际变动 · Call 净增 / 净减 TOP10</h3>' +
-      '<span class="hint">' + (nOi
-        ? "当日存档的完整榜单（四栏各 10 只，基于全部监测标的）。点击任一标的查看该日持仓与结构摘要。"
-        : "该交易日尚未启用 OI 榜单（当时 universe 没有 Call / Put ΔOI 字段）。") + "</span></div>" +
-      (nOi ? oiGridHtml(sections) : '<div class="oi-empty">该交易日尚未启用 OI 榜单（当时 universe 没有 Call/Put ΔOI 字段）</div>') +
-      '<div class="oi-detail" id="histOiDetail" hidden></div></div>';
+    function oiBox(label, secs, cnt, more) {
+      var empty = "该交易日尚未启用 " + label + " OI 榜单（当时 universe 没有 ΔOI 字段）";
+      return '<div class="box oiflow"><div class="boxhd"><h3>' + rec.date +
+        ' · 与前一日 OI 边际变动 · ' + label + ' 净增 / 净减 TOP10</h3>' +
+        '<span class="hint">' + (cnt ? more : empty) + "</span></div>" +
+        (cnt ? oiGridHtml(secs) : '<div class="oi-empty">' + empty + "</div>") + "</div>";
+    }
+    $("histOi").innerHTML =
+      oiBox("Call", callSec, nCall,
+        "当日存档的完整榜单（四栏各 10 只，基于全部监测标的）。点击任一标的查看该日持仓与结构摘要。") +
+      oiBox("Put", putSec, nPut,
+        "按 Put ΔOI 排序，与上方 Call 榜单一一对应；每行列仍同时给出 Call / Put ΔOI。点击任一标的查看该日持仓与结构摘要。") +
+      '<div class="oi-detail" id="histOiDetail" hidden></div>';
     Array.prototype.forEach.call($("histOi").querySelectorAll("tr[data-uni]"), function (tr) {
       tr.onclick = function () {
         if (S.histOiCur === tr.dataset.uni && !$("histOiDetail").hidden) {
@@ -1772,7 +1803,7 @@
     var top = (rec || {}).oi_top || {};
     var hit = null;
     ["cn", "us"].forEach(function (g) {
-      ["add", "cut"].forEach(function (k) {
+      ["add", "cut", "p_add", "p_cut"].forEach(function (k) {
         ((top[g] || {})[k] || []).forEach(function (r) { if (r.id === id) hit = r; });
       });
     });

@@ -1832,12 +1832,7 @@ def build(hk_only=False, max_us=None):
     #      the same price chart as the radar detail, but only anomaly chains
     #      carry `hist`; fetch it for the ~40 TOP10 names and rewrite their files.
     try:
-        need = []
-        for _g in ("cn", "us"):
-            for _k in ("add", "cut"):
-                for _r in HIST.oi_top(universe)[_g][_k]:
-                    if _r["id"] not in need:
-                        need.append(_r["id"])
+        need = HIST.oi_top_ids(universe)   # Call + Put leaderboards (up to 80 names)
 
         def _fill(uid):
             ch = chains.get(uid)
@@ -1854,7 +1849,7 @@ def build(hk_only=False, max_us=None):
 
         with ThreadPoolExecutor(max_workers=6) as ex:
             got = sum(1 for v in ex.map(_fill, need) if v)
-        log("oi leaderboard hist attached:", got, "/", len(need))
+        log("oi leaderboard hist attached:", got, "/", len(need), "(Call+Put)")
     except Exception as e:                                    # noqa: BLE001
         log("oi leaderboard hist failed:", repr(e))
 

@@ -3,7 +3,7 @@ Backfill data/history/days/*.json from the git history of data/anomalies.json.
 
 For every commit that touched option/data/anomalies.json we read that commit's
 anomalies.json and universe.json, key them by the HK trade date and archive the
-session (radar records + OI TOP10 leaderboard).  Newest commit wins for a given
+session (radar records + Call/Put OI TOP10 leaderboards).  Newest commit wins for a given
 date; dates that already have a day file are left alone unless --force is given
 (a running build always owns the latest session).
 
