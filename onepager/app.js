@@ -2159,9 +2159,16 @@ async function load(raw) {
         (rows || []).forEach(r => { const d = String(r.REPORT_DATE || '').slice(0, 10); if (d && (!mx || d > mx)) mx = d; });
         return mx;
       };
+      // 分部收入拆分优先复用 segments 快照（与「分业务成长」同源同口径、颗粒更细），
+      // 快照未就绪 / 无结构化披露时才回退到独立抓取的旧口径。
+      let segDoc = null;
+      try { segDoc = await pSeg; } catch (e) { segDoc = null; }
+      const embed = window.SegEmbed;
+      const snapA = (segDoc && embed && embed.getSankeySegments) ? embed.getSankeySegments('a') : null;
+      const snapQ = (segDoc && embed && embed.getSankeySegments) ? embed.getSankeySegments('q') : null;
       const [segA, segQ] = await Promise.all([
-        fetchSegments(sym, 'a', refDateOf(annRows)).catch(() => null),
-        fetchSegments(sym, 'q', refDateOf(qRows)).catch(() => null),
+        Promise.resolve(snapA || fetchSegments(sym, 'a', refDateOf(annRows)).catch(() => null)),
+        Promise.resolve(snapQ || fetchSegments(sym, 'q', refDateOf(qRows)).catch(() => null)),
       ]);
       if (!alive()) return;
       S.income = {};

@@ -173,6 +173,55 @@ window.SegEmbed = (function () {
     return periods;
   }
 
+  const shareMap = p => {
+    const tot = p.cumTotal || p.parts.reduce((s, x) => s + x.value, 0) || 0;
+    const out = {};
+    if (!tot) return out;
+    p.parts.forEach(x => { const k = normKey(x.name); out[k] = (out[k] || 0) + x.value / tot; });
+    return out;
+  };
+  const majorKeys = (p, th) => {
+    th = th || 0.12;
+    const tot = p.cumTotal || p.parts.reduce((s, x) => s + x.value, 0) || 0;
+    if (!tot) return new Set();
+    return new Set(p.parts.filter(x => x.value / tot >= th).map(x => normKey(x.name)));
+  };
+  function sameCaliber(a, b) {
+    const ka = majorKeys(a), kb = majorKeys(b);
+    const union = new Set([...ka, ...kb]);
+    if (!union.size) return true;
+    let inter = 0; ka.forEach(k => { if (kb.has(k)) inter++; });
+    return inter / union.size >= 0.5;
+  }
+  // 修复东财偶发的「分部名↔金额」错配（如网易 2026Q1 游戏↔有道）
+  function fixSwaps(periods) {
+    const fixes = [];
+    for (let i = 1; i < periods.length; i++) {
+      const cur = periods[i], prev = periods[i - 1];
+      const sc = shareMap(cur), sp = shareMap(prev);
+      if (!Object.keys(sc).length || !Object.keys(sp).length) continue;
+      const union = new Set([...Object.keys(sc), ...Object.keys(sp)]);
+      if (union.size < 2) continue;
+      let inter = 0; Object.keys(sc).forEach(k => { if (sp[k] != null) inter++; });
+      if (inter / union.size < 0.75) continue;
+      const keys = [...union].filter(k => sc[k] > 0 || sp[k] > 0);
+      const applied = new Set();
+      for (const a of keys) for (const b of keys) {
+        if (a >= b || applied.has(a) || applied.has(b)) continue;
+        if (Math.abs(sc[a] - (sp[b] || 0)) < 0.08 && Math.abs(sc[b] - (sp[a] || 0)) < 0.08
+            && Math.abs(sc[a] - sp[a]) > 0.25 && Math.abs(sc[b] - sp[b]) > 0.25) {
+          const xa = cur.parts.find(x => normKey(x.name) === a), xb = cur.parts.find(x => normKey(x.name) === b);
+          if (!xa || !xb) continue;
+          const t = xa.value; xa.value = xb.value; xb.value = t;
+          applied.add(a); applied.add(b);
+          fixes.push({ date: cur.date, text: '分部金额错配已修正：' + xa.name + ' ↔ ' + xb.name });
+        }
+      }
+      if (applied.size) cur.parts.sort((x, y) => y.value - x.value);
+    }
+    return fixes;
+  }
+
   function decumulate(periods) {
     const groups = {};
     periods.forEach(p => (groups[p.fy + '|' + p.caliber] = groups[p.fy + '|' + p.caliber] || []).push(p));
@@ -187,24 +236,35 @@ window.SegEmbed = (function () {
           if (p.fq > 2) { prev = p; return; }
           q.parts = p.parts; q.total = p.cumTotal;
         } else if (prev.fq === p.fq - 1) {
-          const pv = {};
-          prev.parts.forEach(x => { const k = normKey(x.name); pv[k] = (pv[k] || 0) + x.value; });
-          const parts = []; let residual = 0;
-          p.parts.forEach(x => {
-            const v = x.value - (pv[normKey(x.name)] || 0);
-            if (v > 0) parts.push({ name: x.name, value: Math.round(v * 1e4) / 1e4 });
-            else residual += v;
-          });
           const tot = p.cumTotal - prev.cumTotal;
-          if (!parts.length || tot <= 0) { prev = p; return; }
-          const gap = tot - parts.reduce((s, x) => s + x.value, 0);
-          if (gap > tot * 0.005) {
-            const ex = parts.find(x => x.name === '其他' || x.name === '其他业务');
-            if (ex) ex.value = Math.round((ex.value + gap) * 1e4) / 1e4;
-            else parts.push({ name: '其他/口径调整', value: Math.round(gap * 1e4) / 1e4 });
+          if (tot <= 0) { prev = p; return; }
+          if (!sameCaliber(prev, p)) {
+            // 口径切换：用总额差值 × 本期分部占比分摊，不跨口径直接相减
+            const curTotal = p.cumTotal || p.parts.reduce((s, x) => s + x.value, 0);
+            const parts = p.parts.filter(x => x.value > 0)
+              .map(x => ({ name: x.name, value: Math.round(tot * x.value / curTotal * 1e4) / 1e4 }))
+              .filter(x => x.value > 0);
+            if (!parts.length) { prev = p; return; }
+            q.parts = parts; q.total = Math.round(parts.reduce((s, x) => s + x.value, 0) * 1e4) / 1e4;
+            q.caliberSwitched = true;
+          } else {
+            const pv = {};
+            prev.parts.forEach(x => { const k = normKey(x.name); pv[k] = (pv[k] || 0) + x.value; });
+            const parts = [];
+            p.parts.forEach(x => {
+              const v = x.value - (pv[normKey(x.name)] || 0);
+              if (v > 0) parts.push({ name: x.name, value: Math.round(v * 1e4) / 1e4 });
+            });
+            if (!parts.length) { prev = p; return; }
+            const gap = tot - parts.reduce((s, x) => s + x.value, 0);
+            if (gap > tot * 0.005) {
+              const ex = parts.find(x => x.name === '其他' || x.name === '其他业务');
+              if (ex) ex.value = Math.round((ex.value + gap) * 1e4) / 1e4;
+              else parts.push({ name: '其他/口径调整', value: Math.round(gap * 1e4) / 1e4 });
+            }
+            q.parts = parts.filter(x => x.value > 0);
+            q.total = Math.round(q.parts.reduce((s, x) => s + x.value, 0) * 1e4) / 1e4;
           }
-          q.parts = parts.filter(x => x.value > 0);
-          q.total = Math.round(q.parts.reduce((s, x) => s + x.value, 0) * 1e4) / 1e4;
         } else { prev = p; return; }
         out.push(q);
         prev = p;
@@ -233,8 +293,9 @@ window.SegEmbed = (function () {
         const prevKeys = new Set(prev.parts.map(x => normKey(x.name)));
         const added = p.parts.map(x => x.name).filter(n => normKey(n) && !prevKeys.has(normKey(n)) && n !== '其他/口径调整');
         const removed = prev.parts.map(x => x.name).filter(n => normKey(n) && !curKeys.has(normKey(n)) && n !== '其他/口径调整');
-        if (added.length || removed.length || p.caliber !== prev.caliber) {
+        if (added.length || removed.length || p.caliber !== prev.caliber || p.caliberSwitched) {
           const msgs = [];
+          if (p.caliberSwitched) msgs.push('分部口径切换，单季按当期占比分摊（不可直接同比）');
           if (p.caliber !== prev.caliber) msgs.push('披露口径由「' + prev.caliber + '」改为「' + p.caliber + '」');
           if (removed.length) msgs.push('停披 / 并入其他：' + removed.slice(0, 4).join('、'));
           if (added.length) msgs.push('新增披露：' + added.slice(0, 4).join('、'));
@@ -346,8 +407,21 @@ window.SegEmbed = (function () {
     ]);
     if (!fin.meta) fin.meta = {};
     if (sym._ccy) fin.meta.ccy = sym._ccy;
-    const series = rows.length ? packSeries(sym, decumulate(buildPeriods(rows)), 12, 12)
-      : { unit: '', annual: [], interim: [], events: [], hasQuarterly: false, source: null };
+    let series = { unit: '', annual: [], interim: [], events: [], hasQuarterly: false, source: null };
+    if (rows.length) {
+      const periods = buildPeriods(rows);
+      const swapFixes = fixSwaps(periods);
+      series = packSeries(sym, decumulate(periods), 12, 12);
+      if (swapFixes.length) {
+        const dates = new Set(series.events.map(e => e.date));
+        swapFixes.forEach(fx => {
+          const ev = series.events.find(e => e.date === fx.date);
+          if (ev) ev.text = fx.text + '；' + ev.text;
+          else series.events.push({ date: fx.date, text: fx.text });
+        });
+        series.events.sort((a, b) => a.date < b.date ? -1 : 1);
+      }
+    }
     const f = quote || [];
     const price = num(f[3]);
     const q = { name: f[1] || sym.code, price, prev: num(f[4]), chgPct: num(f[32]),
@@ -460,18 +534,21 @@ window.SegEmbed = (function () {
     host.innerHTML = '';
     chart = echarts.init(host, null, { renderer: 'canvas' });
     const latest = rows[rows.length - 1];
-    const topNames = latest.parts.slice(0, 8).map(p => p.name);
+    // 收集所有期间出现过的分部名并集：口径切换前后不同名的分部各自独立成系列，
+    // 缺失期自动留空断线，而不是把历史口径分部全塞进「其他」（那会造成历史图看似错乱）。
+    const nameStat = {};
+    rows.forEach(r => r.parts.forEach(p => {
+      const s = nameStat[p.name] = nameStat[p.name] || { cnt: 0, peak: 0, last: 0 };
+      s.cnt++; s.peak = Math.max(s.peak, p.value); s.last = p.value;
+    }));
+    const rank = n => (nameStat[n].cnt * 1000 + nameStat[n].peak);
+    const allNames = Object.keys(nameStat).sort((a, b) => rank(b) - rank(a));
+    const topNames = allNames.slice(0, 12);
     const seriesMap = {};
-    rows.forEach(r => {
-      const used = new Set();
-      r.parts.forEach(p => {
-        let nm = topNames.includes(p.name) ? p.name : '其他';
-        used.add(nm);
-        (seriesMap[nm] = seriesMap[nm] || {})[r.label] = (seriesMap[nm][r.label] || 0) + p.value;
-      });
-      if (!used.has('其他') && r.parts.some(p => !topNames.includes(p.name))) seriesMap['其他'] = seriesMap['其他'] || {};
-    });
-    const order = topNames.concat(topNames.includes('其他') ? [] : ['其他']).filter(n => seriesMap[n]);
+    rows.forEach(r => r.parts.forEach(p => {
+      (seriesMap[p.name] = seriesMap[p.name] || {})[r.label] = (seriesMap[p.name][r.label] || 0) + p.value;
+    }));
+    const order = topNames.filter(n => seriesMap[n]);
     const labels = rows.map(r => r.label);
     const bars = order.map((nm, i) => ({
       name: nm, type: 'bar', stack: 'seg', barMaxWidth: 26,
@@ -551,9 +628,32 @@ window.SegEmbed = (function () {
 
   function redraw() { if (currentDoc) renderChart(currentDoc); }
 
+  // 供 onepager 的财报收入流向（桑基图）使用：取与分业务成长同源的分部拆分。
+  // kind='a' 取最新年报，'q' 取最近一期（季报/中报）；返回 ratio 模式 parts，
+  // 使 flow chart 的拆分口径（分部名集合 + 细分颗粒）与分业务成长图完全一致。
+  function getSankeySegments(kind) {
+    if (!currentDoc || !currentDoc.segments) return null;
+    const seg = currentDoc.segments;
+    const list = (kind === 'a' ? seg.annual : seg.interim) || [];
+    if (!list.length) return null;
+    const row = list[list.length - 1];
+    const parts = (row.parts || []).filter(p => p.value > 0);
+    if (!parts.length) return null;
+    const total = parts.reduce((s, p) => s + p.value, 0);
+    return {
+      parts: parts.map(p => ({ name: p.name, ratio: p.value / total, value: p.value })),
+      mode: 'ratio',
+      period: row.label + ' ' + row.date + (row.caliber ? '（' + row.caliber + '）' : ''),
+      source: (seg.source || '东方财富 F10') + ' · 与分业务成长同口径',
+      unit: seg.unit || '',
+      total: total,
+      _splitTotal: row.total,
+    };
+  }
+
   // 主题切换时按新配色重绘（暗色/浅色轴标签与网格线不同）
   document.addEventListener('desk-theme-change', redraw);
   window.addEventListener('themechange', redraw);
 
-  return { load, redraw, renderKpi };
+  return { load, redraw, renderKpi, getSankeySegments };
 })();

@@ -173,8 +173,96 @@ def build_periods(raw):
     return periods
 
 
+def _share_map(p):
+    """分部 → 占本期累计的比重（宽松键聚合）。"""
+    tot = p.get('cum_total') or sum(x['value'] for x in p['parts']) or 0
+    out = {}
+    if not tot:
+        return out
+    for x in p['parts']:
+        k = _norm_key(x['name'])
+        out[k] = out.get(k, 0.0) + x['value'] / tot
+    return out
+
+
+def _major_keys(p, threshold=0.12):
+    """占本期累计 ≥ threshold 的主要分部宽松键集合（口径签名）。"""
+    tot = p.get('cum_total') or sum(x['value'] for x in p['parts']) or 0
+    if not tot:
+        return set()
+    return {_norm_key(x['name']) for x in p['parts'] if x['value'] / tot >= threshold}
+
+
+def caliber_signature(p, threshold=0.12):
+    """口径签名：主要分部宽松键的有序集合，用于判断相邻期可否直接相减。"""
+    return tuple(sorted(_major_keys(p, threshold)))
+
+
+def _same_caliber(a, b):
+    """相邻两期口径是否一致：主要分部集合 Jaccard ≥ 0.5 且未整体互换。"""
+    ka, kb = _major_keys(a), _major_keys(b)
+    union = ka | kb
+    if not union:
+        return True
+    return len(ka & kb) / len(union) >= 0.5
+
+
+def fix_swaps(periods):
+    """修复东财产品结构偶发的「分部名 ↔ 金额」错配。
+
+    典型：网易 2026Q1 游戏 13.5 / 有道 257.1（与历史 240/13 互换），
+    二者之和仍等于累计总额，普通校验无法发现。判据：与相邻期（口径一致时）
+    相比，某两个分部占比发生互换（share(A,cur)≈share(B,prev) 且反向），
+    且二者自身占比剧变（>25 个百分点）→ 交换本期两者的金额。
+    """
+    fixes = []
+    for i in range(1, len(periods)):
+        cur, prev = periods[i], periods[i - 1]
+        # 用「全部分部名集合」重合度判断：错配本身会改变主要分部，故不能用 major-key。
+        # 分部集合高度重合（≥0.75）才检测互换，避免把真实口径切换误判为错配。
+        sc, sp = _share_map(cur), _share_map(prev)
+        if not sc or not sp:
+            continue
+        union_keys = set(sc) | set(sp)
+        if len(union_keys) < 2 or len(set(sc) & set(sp)) / len(union_keys) < 0.75:
+            continue
+        keys = [k for k in set(sc) & set(sp) if sc[k] > 0 or sp[k] > 0]
+        applied = set()
+        pairs = []
+        for a in keys:
+            for b in keys:
+                if a >= b or a in applied or b in applied:
+                    continue
+                if (abs(sc[a] - sp[b]) < 0.08 and abs(sc[b] - sp[a]) < 0.08
+                        and abs(sc[a] - sp[a]) > 0.25 and abs(sc[b] - sp[b]) > 0.25):
+                    pairs.append((a, b))
+        for a, b in pairs:
+            if a in applied or b in applied:
+                continue
+            xa = next((x for x in cur['parts'] if _norm_key(x['name']) == a), None)
+            xb = next((x for x in cur['parts'] if _norm_key(x['name']) == b), None)
+            if not xa or not xb:
+                continue
+            xa['value'], xb['value'] = xb['value'], xa['value']
+            applied.add(a)
+            applied.add(b)
+            fixes.append({'date': cur['date'], 'label': cur.get('label', cur['date']),
+                          'text': '修正东财数据错配：%s ↔ %s 金额互换' % (xa['name'], xb['name'])})
+        if applied:
+            cur['parts'].sort(key=lambda x: -x['value'])
+    return fixes
+
+
 def decumulate(periods):
-    """财年内累计 → 单季（年报保持全年值）。返回新列表。"""
+    """财年内累计 → 单季（年报保持全年值）。返回新列表。
+
+    关键口径（v1.2）：
+      · 相邻期口径一致 → 单季 = 本期累计 - 上期累计（按名称宽松匹配）；
+      · 相邻期口径切换（主要分部集合重合 < 50%）→ 分部金额不可直接相减，
+        改用「总额差值 × 本期分部占比」分摊，避免产生单季 > 累计的荒谬值，
+        并在 q['caliber_switched'] 标记，交 caliber_events 记录；
+      · 单季总额恒取 cum_total 差值（分部重组不影响公司总收入）。
+    """
     groups = {}
     for p in periods:
         groups.setdefault((p['fy'], p['caliber']), []).append(p)
@@ -196,36 +284,46 @@ def decumulate(periods):
                 q['parts'] = p['parts']
                 q['total'] = p['cum_total']
             elif prev['fq'] == p['fq'] - 1:
-                # 相邻期间：单季 = 本期累计 - 上期累计（按名称宽松匹配，
-                # 东财同一业务的披露名在年/季间可能不一致，如「其他系列酒」vs「系列酒」）
-                pv = {}
-                for x in prev['parts']:
-                    pv[_norm_key(x['name'])] = pv.get(_norm_key(x['name']), 0.0) + x['value']
-                parts = []
-                residual = 0.0
-                for x in p['parts']:
-                    v = x['value'] - pv.get(_norm_key(x['name']), 0.0)
-                    if v > 0:
-                        parts.append({'name': x['name'], 'value': round(v, 4)})
-                    else:
-                        residual += v
                 tot = p['cum_total'] - prev['cum_total']
-                if not parts or tot <= 0:
+                if tot <= 0:
+                    prev = p
+                    continue
+                if not _same_caliber(prev, p):
+                    # 口径切换：用总额差值 × 本期分部占比分摊
+                    cur_total = p['cum_total'] or sum(x['value'] for x in p['parts'])
+                    parts = [{'name': x['name'], 'value': round(tot * x['value'] / cur_total, 4)}
+                             for x in p['parts'] if x['value'] > 0]
+                    parts = [x for x in parts if x['value'] > 0]
                     if not parts:
                         prev = p
                         continue
-                    tot = sum(x['value'] for x in parts)
-                # 分部差值之和与总额差值的缺口 → 归入「其他 / 口径调整」
-                gap = tot - sum(x['value'] for x in parts)
-                if gap > tot * 0.005:
-                    exist = next((x for x in parts if x['name'] in ('其他', '其他业务')), None)
-                    if exist:
-                        exist['value'] = round(exist['value'] + gap, 4)
-                    else:
-                        parts.append({'name': '其他/口径调整', 'value': round(gap, 4)})
-                parts = [x for x in parts if x['value'] > 0]
-                q['parts'] = parts
-                q['total'] = round(sum(x['value'] for x in parts), 4)
+                    q['parts'] = parts
+                    q['total'] = round(sum(x['value'] for x in parts), 4)
+                    q['caliber_switched'] = True
+                else:
+                    # 相邻期间口径一致：单季 = 本期累计 - 上期累计（按名称宽松匹配）
+                    pv = {}
+                    for x in prev['parts']:
+                        pv[_norm_key(x['name'])] = pv.get(_norm_key(x['name']), 0.0) + x['value']
+                    parts = []
+                    for x in p['parts']:
+                        v = x['value'] - pv.get(_norm_key(x['name']), 0.0)
+                        if v > 0:
+                            parts.append({'name': x['name'], 'value': round(v, 4)})
+                    if not parts:
+                        prev = p
+                        continue
+                    # 分部差值之和与总额差值的缺口 → 归入「其他 / 口径调整」
+                    gap = tot - sum(x['value'] for x in parts)
+                    if gap > tot * 0.005:
+                        exist = next((x for x in parts if x['name'] in ('其他', '其他业务')), None)
+                        if exist:
+                            exist['value'] = round(exist['value'] + gap, 4)
+                        else:
+                            parts.append({'name': '其他/口径调整', 'value': round(gap, 4)})
+                    parts = [x for x in parts if x['value'] > 0]
+                    q['parts'] = parts
+                    q['total'] = round(sum(x['value'] for x in parts), 4)
             else:
                 prev = p
                 continue  # 财年内期间不连续（如缺中报），无法还原单季
@@ -251,8 +349,10 @@ def caliber_events(periods):
         prev_names = {x['name'] for x in prev['parts']}
         added = [n for n in cur_names if _norm_key(n) not in prev_keys and n != '其他/口径调整']
         removed = [n for n in prev_names if _norm_key(n) not in cur_keys and n != '其他/口径调整']
-        if added or removed or p['caliber'] != prev['caliber']:
+        if added or removed or p['caliber'] != prev['caliber'] or p.get('caliber_switched'):
             msgs = []
+            if p.get('caliber_switched'):
+                msgs.append('分部口径切换，单季按当期占比分摊（不可直接同比）')
             if p['caliber'] != prev['caliber']:
                 msgs.append('披露口径由「%s」改为「%s」' % (prev['caliber'], p['caliber']))
             if added and removed and len(added) == len(removed):
@@ -291,6 +391,7 @@ def fetch_series(sym, years=12, n_interim=12, ccy=None):
     periods = build_periods(raw)
     if not periods:
         return None
+    swap_fixes = fix_swaps(periods)   # 修复东财偶发的分部名↔金额错配
     single = decumulate(periods)
 
     # 同一财年可能出现「行业 + 产品」两套披露（口径切换年），每财年只保留最后一套
@@ -309,6 +410,16 @@ def fetch_series(sym, years=12, n_interim=12, ccy=None):
         if 'label' not in p:
             p['label'] = ('FY%d' % p['fy']) if p['annual'] else ('%dQ%d' % (p['fy'], p['fq']))
     events = caliber_events(single)  # label 生成后重算一遍
+    # 把修正记录按日期并入 events（避免重复同日口径事件）
+    if swap_fixes:
+        evt_dates = {e['date'] for e in events}
+        for fx in swap_fixes:
+            if fx['date'] in evt_dates:
+                ev = next(e for e in events if e['date'] == fx['date'])
+                ev['text'] = fx['text'] + '；' + ev['text']
+            else:
+                events.append(fx)
+        events.sort(key=lambda e: e['date'])
     interims = [p for p in interims_all][-n_interim:]
 
     def pack(p):
