@@ -323,6 +323,58 @@ def _us_lockup(r):
     return end, days, dtf
 
 
+_SPAC_NAME = re.compile(r'\b(acquisition corp|acquisition corporation|acquisition company|blank check|special purpose acquisition)\b', re.I)
+
+
+def filter_spacs(us_records):
+    """返回需剔除的 SPAC 代码列表: SIC 6770 / 名称特征 / 招股书自我描述"""
+    codes = []
+    tick = {v['ticker'].upper(): str(v['cik_str']).zfill(10)
+            for v in requests.get('https://www.sec.gov/files/company_tickers.json', headers=SEC_H, timeout=30).json().values()}
+    for r in us_records:
+        if _SPAC_NAME.search(r.get('name', '')):
+            codes.append(r['code'])
+            continue
+        cik = tick.get(r['code'].upper())
+        if not cik:
+            continue
+        try:
+            j = submissions_for_spac(cik)
+            if str(j.get('sic') or '') == '6770' or 'blank check' in (j.get('sicDescription') or '').lower():
+                codes.append(r['code'])
+                continue
+            t = _us_lockup_text(cik, r['listDate'])
+            if t and re.search(r'(?:we|the company|our company)\s+(?:are|is)\s+(?:a |an )?(?:newly organized |newly incorporated )?(?:blank check company|special purpose acquisition company)', t, re.I):
+                codes.append(r['code'])
+        except Exception:
+            pass
+    return codes
+
+
+def submissions_for_spac(cik):
+    cf = os.path.join(TOOLS, 'sec_cache')
+    p = os.path.join(cf, cik + '_sub.json')
+    if os.path.exists(p):
+        return json.load(open(p))
+    j = requests.get(f'https://data.sec.gov/submissions/CIK{cik}.json', headers=SEC_H, timeout=30).json()
+    json.dump(j, open(p, 'w'))
+    return j
+
+
+def _us_lockup_text(cik, listDate):
+    fl = _sec_filings(cik)
+    cand = [x for x in fl if x[0] <= listDate] or fl
+    if not cand:
+        return ''
+    cand.sort(key=lambda x: x[0])
+    dtf, acc, doc = cand[-1]
+    key = acc.replace('-', '')
+    p = os.path.join(TOOLS, 'sec_cache', key + '.htm')
+    if os.path.exists(p):
+        return _lockup_clean(open(p, encoding='utf-8', errors='ignore').read())
+    return ''
+
+
 def sync_lockup(records):
     """解禁来源: WorkBuddy lockup 日历 → A股东财解禁明细 → 美股 424B4 招股书; 官方未收录置空"""
     # 0) 清除任何无来源的值(旧版推算兜底)
@@ -534,6 +586,16 @@ def main():
         fx = {'HK': 0.92, 'US': 7.1, 'A': 1}[r['market']]
         r['mcapNowCnyYi'] = round((r.get('mcapNowYi') or 0) * fx, 2)
         r['mcapListCnyYi'] = round((r.get('mcapListYi') or 0) * fx, 2)
+
+    # 5c) 美股 SPAC 过滤（SIC 6770 Blank Checks / 名称特征），CRUD 时防混回
+    try:
+        drop = filter_spacs([r for r in records if r['market'] == 'US'])
+        if drop:
+            codes = set(drop)
+            records = [r for r in records if not (r['market'] == 'US' and r['code'] in codes)]
+            print('SPAC removed:', sorted(codes), file=sys.stderr, flush=True)
+    except Exception as ex:
+        print('SPAC filter failed:', str(ex)[:120], file=sys.stderr, flush=True)
 
     # 5b) 解禁数据同步（全部官方来源，不做推算）
     try:
