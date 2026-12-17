@@ -114,7 +114,7 @@ function render(){
     return `<div class="it"><div class="n">${nm} · ${list.length} 笔</div><div class="p">${next?next.date+" <span class='cd cool'>T-"+daysUntil(next.date)+"天</span>":"—"}</div><div class="c">${next?fmtCn(next.name)+" · "+currencyOf(next)+fmtNum(cnYi(next.mcapWan),1)+"亿":""} · 折${fmtNum(cap,0)}亿元</div></div>`;
   }).join("") + `<div class="it"><div class="n">最大单笔解禁</div><div class="p up">${top?fmtCn(top.name):"—"}</div><div class="c">${top?top.date+" · "+currencyOf(top)+fmtNum(cnYi(top.mcapWan),1)+"亿 · "+(top.cat||""):""}</div></div>`;
 
-  $("hdmeta").innerHTML = DATA.meta?.coverage ? '覆盖 ' + Object.values(DATA.meta.coverage).join(" · ") : "";
+  $("hdmeta").innerHTML = "";   // header 覆盖说明已移除
   const _stp = document.querySelector("header .upd-stamp b");
   if (_stp) _stp.textContent = (DATA.meta?.generatedAt || "—").slice(0, 16).replace("T", " ");
   $("genAt").textContent = DATA.meta?.generatedAt||"—";
@@ -153,7 +153,7 @@ function renderWeek(week){
   $("weekCards").innerHTML = `<div class="wgrid">` + picks.map(e=>`
     <div class="wcard">
       ${e.est?'<span class="estmark">估算</span>':""}
-      <div class="d">${cdBadge(e)}<span class="nm">${e.name||e.code}</span><span class="co">${e.code}</span></div>
+      <div class="d">${cdBadge(e)}<span class="nm mk-${e.marketGroup}">${e.name||e.code}</span><span class="co">${e.code}</span></div>
       <div class="row"><span class="l">市场 / 类型</span><span class="v">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]} · ${CAT_NAME[catKeyOf(e)]||e.cat||""}</span></div>
       <div class="row"><span class="l">解禁股数</span><span class="v">${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</span></div>
       <div class="row"><span class="l">占总股本</span><span class="v">${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?"估算":"—")}</span></div>
