@@ -1,5 +1,5 @@
 {
- "asof": "2026-12-17 11:19",
+ "asof": "2026-12-17 11:31",
  "sources": {
   "HKCONNECT": "东财 push2 港股通(沪/深)",
   "HS300": "中证指数官网 cons.xls",
@@ -35,7 +35,8 @@
   }
  },
  "errors": {
-  "HKCONNECT": "HTTP Error 502: Bad Gateway"
+  "HKCONNECT": "Remote end closed connection without response",
+  "ChiNext": "Remote end closed connection without response"
  },
  "stocks": [
   {
