@@ -76,7 +76,14 @@ def cached(key, fn, force=False):
     t = fn()
     if t and len(t) > 100:
         open(fp, "w", encoding="utf-8").write(t)
+        return t
+    if os.path.exists(fp):
+        return open(fp, encoding="utf-8").read()
     return t
+
+
+IN_CI = os.environ.get("GITHUB_ACTIONS") == "true" or ("--refresh" in sys.argv)
+REFRESH_FIN = IN_CI and (time.localtime().tm_wday in (0, 3) or "--refresh" in sys.argv)
 
 
 def num(v):
@@ -170,7 +177,7 @@ def fetch_a_fin(code):
                         v = v / 1e8
                     rec[f] = round(v, 4)
         return json.dumps(by, ensure_ascii=False)
-    return json.loads(cached(key, build))
+    return json.loads(cached(key, build, force=REFRESH_FIN))
 
 
 # ---------------- A股：同花顺一致预期 ----------------
@@ -180,7 +187,8 @@ def fetch_consensus(code6):
         h = cached("ths_" + code6 + ".html",
                    lambda: subprocess.run(["curl", "-sL", "-m", "20", "-A", UA,
                            "https://basic.10jqka.com.cn/%s/worth.html" % code6],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode("gb18030", "ignore"))
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode("gb18030", "ignore"),
+                   force=IN_CI)
         out = {}
         m = re.search(r"汇总--预测年报每股收益.*?<tbody>(.*?)</tbody>", h, re.S)
         if m:
@@ -196,7 +204,7 @@ def fetch_consensus(code6):
                 out.setdefault(y, {})["np"] = num(avg)
                 out[y]["np_n"] = int(n)
         return json.dumps(out, ensure_ascii=False)
-    return json.loads(cached(key, build))
+    return json.loads(cached(key, build, force=IN_CI))
 
 
 # ---------------- 行情 + 汇率 ----------------
@@ -204,7 +212,7 @@ def fetch_fx_hkd_cny():
     def build():
         return curl("https://api.frankfurter.app/latest?from=HKD&to=CNY", 15)
     try:
-        d = json.loads(cached("fx_hkd_cny.json", build))
+        d = json.loads(cached("fx_hkd_cny.json", build, force=IN_CI))
         return float(d["rates"]["CNY"])
     except Exception:
         return 0.91
@@ -216,7 +224,7 @@ def fetch_quotes(fx):
             return ("sh" if c["code"].startswith("6") else "sz") + c["code"].split(".")[0]
         return "hk" + c["code"]
     q = ",".join(tk(c) for c in COMPANIES if c["market"] in ("A", "HK"))
-    txt = cached("quotes.txt", lambda: curl("https://qt.gtimg.cn/q=" + q, 30))
+    txt = cached("quotes.txt", lambda: curl("https://qt.gtimg.cn/q=" + q, 30), force=IN_CI)
     out = {}
     for c in COMPANIES:
         if c["market"] not in ("A", "HK"):
@@ -257,7 +265,7 @@ def fetch_yf_all(companies):
     """通过 Yahoo Finance v10 quoteSummary 获取机构一致预期（含港股）、目标价、ROE、EV/EBITDA、现金/负债/OCF/FCF。"""
     import tempfile
     fp = os.path.join(CACHE, "yf_auto_v1.json")
-    if os.path.exists(fp) and (time.time() - os.path.getmtime(fp)) < 6 * 3600:
+    if os.path.exists(fp) and not IN_CI and (time.time() - os.path.getmtime(fp)) < 6 * 3600:
         try:
             d = json.load(open(fp, encoding="utf-8"))
             if len(d) >= 15:
@@ -455,7 +463,7 @@ def fetch_hk_fin(code):
                 if x is not None or y is not None:
                     out.setdefault(d, {})["capex"] = round(abs(x or 0) + abs(y or 0), 4)
         return json.dumps(out, ensure_ascii=False)
-    return json.loads(cached(key, build))
+    return json.loads(cached(key, build, force=REFRESH_FIN))
 
 
 # ---------------- 差分转单季 + 对齐日历年 ----------------
