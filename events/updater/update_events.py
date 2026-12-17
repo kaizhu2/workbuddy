@@ -153,6 +153,38 @@ def classify_increase_other(t):
     if _IO_STOCK.search(t): return '增持/买入股票金融资产'
     return '增持/收购参股公司股权'
 
+# ---------- 收购要约 / 被要约收购: 方向识别 ----------
+_OFF_SIGNAL = re.compile(r'(要约收购|要約收購|要约收購|要約收購|公开要约|公開要約|自愿.{0,4}要约|自願.{0,4}要約|部分要约|部分要約|全面要约|全面要約|现金要约|現金要約|要約人|要约人|收购要约|收購要約|私有化)', re.I)
+_OFF_NOISE = re.compile(r'(每月更新|每月資料|每月资料|每月最新|寄发|寄發|回应文件|回應文件|要约文件|要約文件|综合文件|綜合文件|延迟寄发|延遲寄發|进一步延迟|進一步延遲|独立财务顾问|獨立財務顧問|持续督导|持續督導|督导意见|督導意見|总结报告|總結報告|季度|半年度|年度|核查意见|核查意見|豁免要约|豁免要約|免于要约|免於要約|免于发出|免於發出)', re.I)
+_OFF_SELF_SHARE = re.compile(r'(要约收购|要約收購|收购|收購|要约|要約).{0,10}(公司股份|公司股本|公司全部股份|公司已发行股份|公司已發行股份|公司股权|公司股權)', re.I)
+_OFF_SELF_WORD = re.compile(r'(收购|收購|要约|要約|私有化).{0,15}本公司|本公司.{0,8}(全部已发行股份|全部已發行股份|已发行股本|已發行股本|所有已发行股份|股份|股本)', re.I)
+_OFF_TRAD = str.maketrans({'寿':'壽','园':'園','国':'國','际':'際','团':'團','药':'藥','医':'醫','业':'業','发':'發','兴':'興','华':'華','钢':'鋼','铁':'鐵'})
+def _off_core(nm):
+    s = re.sub(r'[-－][A-Za-z]$', '', nm or '')
+    s = re.sub(r'(股份有限公司|有限责任公司|有限公司|控股有限公司|国际控股|國際控股|集团|集團|科技|实业|實業|股份|控股)', '', s)
+    return s if len(s) >= 2 else (nm or '')
+def classify_offer(t, nm):
+    """返回 (方向, 细分): 方向 in {'收购要约其他公司','被其他公司要约收购'} 或 None"""
+    if not _OFF_SIGNAL.search(t) or _OFF_NOISE.search(t): return None
+    core = _off_core(nm); trad = core.translate(_OFF_TRAD)
+    name_hit = (len(core) >= 2 and core in t) or (len(trad) >= 2 and trad in t)
+    rep_offer = re.search(r'(代表|為及代表|为及代表)要约人', t) and not re.search(r'代表本公司|代表.{0,6}子公司', t)
+    clear_acq = (not rep_offer) and bool(
+        re.search(r'(全资子公司|全資子公司|对外投资|對外投資|本公司).{0,15}(要约收购|要約收購|公开要约|公開要約|发起|發起)', t)
+        or re.search(r'(向|對|对).{0,30}(作出|发起|發起|提出).{0,10}(公开收购要约|公開收購要約|收购要约|收購要約|要约收购|要約收購)', t)
+        or re.search(r'(拟公开要约|擬公開要約|公开要约一家|公開要約一家)', t))
+    if _OFF_SELF_SHARE.search(t) or _OFF_SELF_WORD.search(t) or name_hit:
+        # 被收购: 细分
+        if re.search(r'(私有化|协议安排|计划安排|撤销.{0,4}上市|撤銷.{0,4}上市)', t, re.I): sub = '私有化/协议安排'
+        elif re.search(r'(强制性|強制性|无条件强制|無條件強制)', t, re.I): sub = '强制性全面要约'
+        elif re.search(r'(控制权.{0,4}变更|控制權.{0,4}變更|完成过户|完成過戶)', t): sub = '要约致控制权变更'
+        elif re.search(r'(自愿|自願|部分要约|部分要約)', t, re.I): sub = '自愿/部分要约'
+        else: sub = '要约收购其他'
+        return ('被其他公司要约收购', sub)
+    if clear_acq:
+        return ('收购要约其他公司', '收购要约其他公司')
+    return None
+
 added = defaultdict(list)
 today = datetime.date.today().isoformat()
 for r in feed:
@@ -177,6 +209,11 @@ for r in feed:
     _io_sub = classify_increase_other(t)
     if _io_sub:
         added[code].append({'d': dt, 't': '增持其他公司', 'st': _io_sub, 'desc': t, 'x': dict(_x)})
+    # 收购要约 / 被要约收购: 方向识别(本公司是收购方还是被收购标的)
+    _of = classify_offer(t, NAMES.get(code, ''))
+    if _of:
+        _o_dir, _o_sub = _of
+        added[code].append({'d': dt, 't': _o_dir, 'st': _o_sub, 'desc': t, 'x': dict(_x)})
     # 特别股息: 标题明确
     if any(k in t for k in ['特别股息','特別股息','特殊股息']):
         _x2 = {'src':'ann'}
