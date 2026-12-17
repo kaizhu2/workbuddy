@@ -28,10 +28,12 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install --quiet requests
+        run: pip install --quiet requests pandas numpy xlrd beautifulsoup4 curl_cffi akshare
 
-      - name: Build data.json
-        run: python macro/scripts/fetch_data.py --out macro/data.json
+      - name: Build & verify v2.0 data.json
+        run: |
+          python macro/scripts/fetch_data.py --out macro/data.json --reuse-bt
+          python macro/scripts/verify_macro.py macro/data.json
 
       - name: Commit if changed
         run: |

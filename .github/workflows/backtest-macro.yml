@@ -27,14 +27,15 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: pip install --quiet requests pandas numpy akshare
+        run: pip install --quiet requests pandas numpy xlrd beautifulsoup4 curl_cffi akshare
 
       - name: Recompute macro backtests (full build, no --reuse-bt)
         working-directory: macro/scripts
         run: python fetch_data.py --out ../data.json
 
-      - name: Verify bt/pf present
+      - name: Verify v2.0 schema & bt/pf present
         run: |
+          python3 macro/scripts/verify_macro.py macro/data.json
           python3 - <<'PY'
           import json
           d = json.load(open('macro/data.json', encoding='utf-8'))

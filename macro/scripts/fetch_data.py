@@ -1258,13 +1258,17 @@ def main():
     else:
         if not bond.get("auctions") and _pb.get("auctions"):
             bond["auctions"] = _pb["auctions"]
-        if not bond.get("tic") and _pb.get("tic"):
+        if not (bond.get("tic") or {}).get("months") and (_pb.get("tic") or {}).get("months"):
             bond["tic"] = _pb["tic"]
-        for _bk, _bv in (_pb.get("cn") or {}).items():
-            if _bk not in (bond.get("cn") or {}) and _bv:
-                bond.setdefault("cn", {})[_bk] = _bv
+        for _side in ("us", "cn"):
+            for _bk, _bv in (_pb.get(_side) or {}).items():
+                if _bk not in (bond.get(_side) or {}) and _bv:
+                    bond.setdefault(_side, {})[_bk] = _bv
+        for _btk, _btv in (_pb.get("bt") or {}).items():
+            if _btk not in (bond.get("bt") or {}) and _btv:
+                bond.setdefault("bt", {})[_btk] = _btv
 
-    # ---- 股票页（传入 prev_stock 兜底 PE/ERP/两融/CAPE） ----
+    # ---- 股票页（传入 prev_stock 兜底 PE/ERP/两融/CAPE 及单键回落） ----
     stock = {"us": {}, "cn": {}, "bt": {}, "sectors": None,
              "updated": "", "build_seconds": 0}
     _ps = prev.get("stock") or {}
@@ -1286,15 +1290,26 @@ def main():
             stock = dict(_ps)
             stock["sectors"] = _keep_sc
             print("[warn] stock empty -> fallback to previous snapshot", file=sys.stderr)
+    else:
+        for _side in ("us", "cn"):
+            for _sk, _sv in (_ps.get(_side) or {}).items():
+                if _sk not in (stock.get(_side) or {}) and _sv:
+                    stock.setdefault(_side, {})[_sk] = _sv
+        for _btk, _btv in (_ps.get("bt") or {}).items():
+            if _btk not in (stock.get("bt") or {}) and _btv:
+                stock.setdefault("bt", {})[_btk] = _btv
 
-    # ---- 把 3-2-1 裂解价差注入 oilFund ----
-    if mk.get("crack321"):
+    # ---- 把 3-2-1 裂解价差注入 oilFund（缺失时回落上一版） ----
+    _crack = mk.get("crack321") or ((prev.get("oilFund") or {}).get("crack321"))
+    if _crack:
         if not isinstance(oilFund, dict):
             oilFund = {}
-        oilFund["crack321"] = mk["crack321"]
+        oilFund["crack321"] = _crack
 
-    # ---- 12 个月中美宏观象限历史轨迹 ----
+    # ---- 12 个月中美宏观象限历史轨迹（缺失时回落上一版） ----
     quad_trail = build_quad_trail(ind, derived, cn)
+    if not (quad_trail.get("us") and quad_trail.get("cn")) and prev.get("quad_trail"):
+        quad_trail = prev["quad_trail"]
 
     # ---- 未来一个月中美宏观日历 ----
     calendar = {"events": [], "n": 0, "window": {}, "updated": ""}

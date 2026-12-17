@@ -43,15 +43,15 @@ jobs:
 
       - name: Install deps
         # fetch_lockup.py -> hk_official.py 需 PyMuPDF(fitz) 解析港交所披露易配发结果 PDF;
-        # akshare 供科创50成分等明细脚本使用。缺 fitz 会导致解禁日历步骤静默失败(continue-on-error)。
-        run: pip install --quiet requests pymupdf akshare
+        # macro v2.0 需 requests/pandas/numpy/xlrd/beautifulsoup4/curl_cffi/akshare（涵盖 Shiller CAPE、EIA、日历与宏观全量）。
+        run: pip install --quiet requests pymupdf akshare pandas numpy xlrd beautifulsoup4 curl_cffi
 
       # 0) 幂等检查：代表性子数据今天都已更新就跳过（多个兜底时间点不重复跑）
       - name: Check today's data
         id: guard
         run: |
           TODAY=$(TZ=Asia/Shanghai date +%F)
-          D1=$(grep -oE '"date"\s*:\s*"[0-9]{4}-[0-9]{2}-[0-9]{2}"' macro/data.json 2>/dev/null | head -1 | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
+          D1=$(grep -oE '"updated_cn"\s*:\s*"[0-9]{4}-[0-9]{2}-[0-9]{2}' macro/data.json 2>/dev/null | head -1 | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
           D2=$(grep -oE '"date"\s*:\s*"[0-9]{4}-[0-9]{2}-[0-9]{2}"' option/data/meta.json 2>/dev/null | head -1 | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
           FORCE="${{ github.event.inputs.force }}"
           if [ "$FORCE" = "true" ]; then
@@ -69,11 +69,13 @@ jobs:
         continue-on-error: true
         run: node longshort/tools/build_live.js
 
-      - name: macro · 宏观快照（回测沿用每周基线）
+      - name: macro · 宏观快照 v2.0（周期·配置 / 信用·周期 / 全部资产，回测沿用每周基线）
         if: steps.guard.outputs.skip != 'true'
         id: macro
         continue-on-error: true
-        run: python macro/scripts/fetch_data.py --out macro/data.json --reuse-bt
+        run: |
+          python macro/scripts/fetch_data.py --out macro/data.json --reuse-bt
+          python macro/scripts/verify_macro.py macro/data.json || { git checkout -- macro/data.json; exit 1; }
 
       - name: crowding · 板块拥挤度
         if: steps.guard.outputs.skip != 'true'
