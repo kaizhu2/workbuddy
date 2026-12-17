@@ -125,6 +125,18 @@ def infer_tm(mk, dtfull):
         except Exception: pass
     return tm
 
+# ---------- 减持其他公司: 上市公司出售所持其他公司股份/股票资产/参股股权 ----------
+_RO_OBJ = re.compile(r'(参股公司|參股公司|参股上市公司|參股上市公司|参股企业|參股企業|股票资产|股票資產|证券资产|證券資產|金融资产|金融資產|交易性金融资产|其他上市公司|其他公司股份|所持.{0,15}(股票|股份|股權|股权)|持有的?.{0,10}(股票|股份)|部分股票|上市公司股份|参股.{0,6}股权|參股.{0,6}股權|参股股权|參股股權)', re.I)
+_RO_ACT = re.compile(r'(减持|出售|转让|減持|出售|轉讓|择机出售|择機出售|适时出售|適時出售|公开挂牌|公開掛牌|协议转让|協議轉讓)', re.I)
+_RO_SNOISE = re.compile(r'(控股股东.{0,6}(持有|减持|出售|減持|出售).{0,6}股份|股东所持.{0,6}公司股份|股东.{0,4}减持计划|5%以上股东|一致行动人.{0,8}内部转让|同一控制下.{0,6}转让|员工持股计划|員工持股計劃|不减持|不減持|未减持|未減持|承诺不|承諾不|自愿承诺|自願承諾|不减持承诺|回购专户|回購專戶|一名控股股东|實際控制人的一致行動人|实际控制人的一致行动人)', re.I)
+_RO_NOISE = re.compile(r'(放弃.{0,8}优先|放棄.{0,8}優先|优先购买权|優先購買權|优先认购|優先認購|业绩承诺|業績承諾|担保|擔保|财务资助|財務資助|核查意见|核查意見|评估报告|評估報告|承诺函|承諾函|问询函|問詢函|反馈意见|反饋意見|期限届满|期限屆滿|终止|終止|完成工商变更|完成工商變更|被动形成|被動形成|出售完毕|出售完畢)', re.I)
+def classify_reduce_other(t):
+    if _RO_SNOISE.search(t) or _RO_NOISE.search(t): return None
+    if not _RO_OBJ.search(t) or not _RO_ACT.search(t): return None
+    if re.search(r'股票资产|股票Assets|股票資產|证券资产|證券資產|金融资产|金融資產|部分股票|所持.{0,10}股票|上市公司股份|参股.{0,4}股票|參股.{0,4}股票', t):
+        return '减持所持股票/金融资产'
+    return '减持参股公司股权'
+
 added = defaultdict(list)
 today = datetime.date.today().isoformat()
 for r in feed:
@@ -136,11 +148,15 @@ for r in feed:
     t = str(r.get('t', ''))
     got = classify_place(t, mk) or classify_cb(t, mk) or classify_bond(t, mk)
     tm = infer_tm(mk, dtfull)
-    if not got: continue
-    big, sub = got
     _x = {'src':'ann','u':r.get('u','')}
     if tm: _x['tm'] = tm
-    added[code].append({'d': dt, 't': big, 'st': sub, 'desc': t, 'x': _x})
+    if got:
+        big, sub = got
+        added[code].append({'d': dt, 't': big, 'st': sub, 'desc': t, 'x': _x})
+    # 减持其他公司: 与融资/特别股息独立, 同一公告可同时命中(一般不会)
+    _ro_sub = classify_reduce_other(t)
+    if _ro_sub:
+        added[code].append({'d': dt, 't': '减持其他公司', 'st': _ro_sub, 'desc': t, 'x': dict(_x)})
     # 特别股息: 标题明确
     if any(k in t for k in ['特别股息','特別股息','特殊股息']):
         _x2 = {'src':'ann'}
