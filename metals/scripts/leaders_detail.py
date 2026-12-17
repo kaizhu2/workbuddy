@@ -13,6 +13,14 @@ Q = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))['quotes']
 NTM = json.load(open(os.path.join(D, 'ntm.json'), encoding='utf-8'))
 ASOF = '2026-12-13'
 TAX = 0.25
+# 统一人民币折算汇率（用于跨市场敏感性模型口径对齐：GP 为人民币亿元，市值/NP 同折人民币）
+FX_TO_CNY = {'A': 1.0, 'HK': 0.92, 'US': 7.25}
+CCY_LABEL = {'A': '人民币', 'HK': '港元', 'US': '美元'}
+
+def _tx_mkt(tx):
+    if tx.startswith(('sh', 'sz')): return 'A'
+    if tx.startswith('hk'): return 'HK'
+    return 'US'
 
 METAL_META = {
  'gold':     {'name':'黄金','px':793.94,'pxUnit':'元/克','capUnit':'吨','factor':0.01,'costUnit':'元/克(AISC)','priceKey':'沪金主力'},
@@ -33,15 +41,15 @@ SENS_POOL = {
   {'name':'赤峰黄金','tx':'sh600988','cap':{'2026':16,'2027':18,'2028':20},'cost':494,'note':'26前三季AISC 494元/克'},
   {'name':'山金国际','tx':'sz000975','cap':{'2026':8,'2027':9,'2028':10},'cost':209,'note':'AISC 902$折元/克'},
   {'name':'湖南黄金','tx':'sz002155','cap':{'2026':4.5,'2027':5,'2028':5.5},'cost':330,'note':'金+锑+钨;黄金部分AISC估'},
-  {'name':'招金矿业','tx':'hk01818','cap':{'2026':22,'2027':30,'2028':38},'cost':300,'note':'海域金矿爬坡;无一致预期,PE用TTM代理','noConsensus':True},
+  {'name':'招金矿业','tx':'hk01818','cap':{'2026':22,'2027':30,'2028':38},'cost':300,'note':'海域金矿爬坡;H股ForwardPE'},
   {'name':'中国黄金国际','tx':'hk02099','cap':{'2026':10,'2027':11,'2028':12},'cost':380,'note':'甲玛铜金+长山壕金矿;无一致预期,PE用TTM代理','noConsensus':True},
-  {'name':'紫金黄金国际','tx':'hk02259','cap':{'2026':58.7,'2027':65,'2028':70},'cost':347,'note':'2026指引58.7吨;紫金分拆金矿平台','noConsensus':True},
-  {'name':'万国黄金集团','tx':'hk03939','cap':{'2026':7,'2027':9,'2028':11},'cost':380,'note':'金岭/新庄/哇了格金矿;成本估;TTM代理','noConsensus':True},
-  {'name':'灵宝黄金','tx':'hk03330','cap':{'2026':13,'2027':15,'2028':17},'cost':420,'note':'河南灵宝+吉尔吉斯金矿;成本估;TTM代理','noConsensus':True},
-  {'name':'Newmont','tx':'usNEM','cap':{'2026':85,'2027':88,'2028':90},'cost':320,'note':'全球第一金矿商;美股ForwardPE'},
-  {'name':'Barrick Mining','tx':'usB','cap':{'2026':42,'2027':45,'2028':48},'cost':285,'note':'全球前列金矿商;美股ForwardPE'},
-  {'name':'Agnico Eagle','tx':'usAEM','cap':{'2026':35,'2027':38,'2028':40},'cost':310,'note':'加拿大高品位金矿;美股ForwardPE'},
-  {'name':'Franco-Nevada','tx':'usFNV','cap':{'2026':20,'2027':22,'2028':24},'cost':200,'note':'黄金权益金(streaming)模式;按权益金当量估;美股ForwardPE'},
+  {'name':'紫金黄金国际','tx':'hk02259','cap':{'2026':58.7,'2027':65,'2028':70},'cost':347,'note':'2026指引58.7吨;紫金分拆海外金矿平台;H股ForwardPE'},
+  {'name':'万国黄金集团','tx':'hk03939','cap':{'2026':7,'2027':9,'2028':11},'cost':243,'note':'金岭金矿扩产;2025完全成本243元/克;H股ForwardPE'},
+  {'name':'灵宝黄金','tx':'hk03330','cap':{'2026':8,'2027':10,'2028':12},'cost':220,'note':'河南灵宝+新疆哈巴河/吉尔吉斯增量;H股ForwardPE'},
+  {'name':'Newmont','tx':'usNEM','cap':{'2026':185,'2027':190,'2028':195},'cost':391,'note':'全球第一金矿商(~5.9Moz);AISC 1680$/oz折元/克;美股ForwardPE'},
+  {'name':'Barrick Mining','tx':'usB','cap':{'2026':115,'2027':122,'2028':130},'cost':345,'note':'全球前列金矿商(~3.7Moz)+Reko Diq成长;美股ForwardPE'},
+  {'name':'Agnico Eagle','tx':'usAEM','cap':{'2026':108,'2027':112,'2028':116},'cost':315,'note':'加拿大低风险高品位金矿(~3.5Moz);美股ForwardPE'},
+  {'name':'Franco-Nevada','tx':'usFNV','cap':{'2026':16,'2027':17.5,'2028':19},'cost':160,'note':'黄金权益金(streaming)模式(~515koz GEO);低成本高估值;美股ForwardPE'},
  ],
  'copper': [
   {'name':'洛阳钼业','tx':'sh603993','cap':{'2026':70,'2027':75,'2028':80},'cost':45000,'note':'TFM/KFM放量;权益铜'},
@@ -50,20 +58,20 @@ SENS_POOL = {
   {'name':'西部矿业','tx':'sh601168','cap':{'2026':16,'2027':17,'2028':18},'cost':45000,'note':'玉龙铜矿扩产'},
   {'name':'铜陵有色','tx':'sz000630','cap':{'2026':20,'2027':22,'2028':24},'cost':47000,'note':'米拉多二期;自产矿含铜'},
   {'name':'金诚信','tx':'sh603979','cap':{'2026':15,'2027':20,'2028':24},'cost':48000,'note':'矿服+自有铜矿爬坡'},
-  {'name':'中国有色矿业','tx':'hk01258','cap':{'2026':10,'2027':11,'2028':12},'cost':42000,'note':'赞比亚铜矿;无一致预期,PE用TTM代理','noConsensus':True},
+  {'name':'中国有色矿业','tx':'hk01258','cap':{'2026':10,'2027':11,'2028':12},'cost':42000,'note':'赞比亚铜矿;H股ForwardPE'},
   {'name':'Freeport','tx':'usFCX','cap':{'2026':180,'2027':185,'2028':190},'cost':42000,'note':'Grasberg爬坡;美股ForwardPE'},
   {'name':'Southern Copper','tx':'usSCCO','cap':{'2026':100,'2027':104,'2028':108},'cost':38000,'note':'秘鲁/墨西哥低成本铜矿;美股ForwardPE'},
-  {'name':'Ivanhoe Mines','tx':'usIVPAF','cap':{'2026':50,'2027':60,'2028':68},'cost':44000,'note':'Kamoa-Kakula权益铜;美股,PE用TTM代理','noConsensus':True},
+  {'name':'Ivanhoe Mines','tx':'usIVPAF','cap':{'2026':50,'2027':60,'2028':68},'cost':44000,'note':'Kamoa-Kakula权益铜;TSX/美股ForwardPE'},
  ],
  'aluminum': [
   {'name':'中国铝业','tx':'sh601600','cap':{'2026':780,'2027':800,'2028':820},'cost':16500,'note':'原铝产量;一体化'},
-  {'name':'中国宏桥','tx':'hk01378','cap':{'2026':630,'2027':640,'2028':650},'cost':15500,'note':'全球最大电解铝;无一致预期,PE用TTM代理','noConsensus':True},
+  {'name':'中国宏桥','tx':'hk01378','cap':{'2026':630,'2027':640,'2028':650},'cost':15500,'note':'全球最大电解铝;高分红现金流;H股ForwardPE'},
   {'name':'云铝股份','tx':'sz000807','cap':{'2026':300,'2027':310,'2028':315},'cost':15000,'note':'水电铝低成本'},
   {'name':'天山铝业','tx':'sz002532','cap':{'2026':125,'2027':130,'2028':135},'cost':15800,'note':'新疆能源优势'},
   {'name':'神火股份','tx':'sz000933','cap':{'2026':170,'2027':170,'2028':170},'cost':14000,'note':'煤电铝一体化;水电铝'},
   {'name':'南山铝业','tx':'sh600219','cap':{'2026':90,'2027':95,'2028':100},'cost':16000,'note':'铝加工+电解铝'},
   {'name':'Alcoa','tx':'usAA','cap':{'2026':235,'2027':240,'2028':245},'cost':17000,'note':'海外一体化;美股ForwardPE'},
-  {'name':'Rio Tinto','tx':'usRIO','cap':{'2026':330,'2027':335,'2028':340},'cost':16000,'note':'全球铝土矿+电解铝;美股,PE用TTM代理','noConsensus':True},
+  {'name':'Rio Tinto','tx':'usRIO','cap':{'2026':330,'2027':335,'2028':340},'cost':16000,'note':'全球铝土矿+电解铝+铁矿;美股ForwardPE'},
   {'name':'中国铝业(H)','tx':'hk02600','cap':{'2026':780,'2027':800,'2028':820},'cost':16500,'note':'H股;A/H同一公司,用A股EPS','epsTx':'sh601600'},
  ],
  'lithium': [
@@ -80,21 +88,21 @@ SENS_POOL = {
   {'name':'厦门钨业','tx':'sh600549','cap':{'2026':4.5,'2027':4.8,'2028':5.0},'cost':46,'note':'APT产能4.5万吨全球第一'},
   {'name':'中钨高新','tx':'sz000657','cap':{'2026':3.0,'2027':3.2,'2028':3.5},'cost':44,'note':'可控钨资源120万吨;柿竹园'},
   {'name':'章源钨业','tx':'sz002378','cap':{'2026':1.5,'2027':1.6,'2028':1.7},'cost':47,'note':'钨资源国内前三'},
-  {'name':'翔鹭钨业','tx':'sz002842','cap':{'2026':0.8,'2027':0.85,'2028':0.9},'cost':48,'note':'钨深加工'},
+  {'name':'翔鹭钨业','tx':'sz002842','cap':{'2026':0.8,'2027':0.85,'2028':0.9},'cost':48,'maxWeight':0.45,'note':'钨深加工为主，原料自给率低于矿企'},
   {'name':'洛阳钼业','tx':'sh603993','cap':{'2026':0.7,'2027':0.75,'2028':0.8},'cost':40,'note':'三道庄伴生钨;全球第二钨企'},
   {'name':'湖南黄金','tx':'sz002155','cap':{'2026':0.3,'2027':0.32,'2028':0.35},'cost':45,'note':'伴生钨+锑;钨部分估'},
-  {'name':'五矿资源','tx':'hk01208','cap':{'2026':0.5,'2027':0.55,'2028':0.6},'cost':45,'note':'钨+铜锌;无一致预期PE用TTM代理','noConsensus':True},
+  {'name':'五矿资源','tx':'hk01208','cap':{'2026':0.5,'2027':0.55,'2028':0.6},'cost':45,'note':'铜锌为主+钨相关;H股ForwardPE'},
   {'name':'广晟有色','tx':'sh600259','cap':{'2026':0.4,'2027':0.45,'2028':0.5},'cost':47,'note':'钨+稀土;业务部分估'},
  ],
  'rareearth': [
   {'name':'北方稀土','tx':'sh600111','cap':{'2026':3.5,'2027':4.0,'2028':4.5},'cost':52,'note':'轻稀土龙头;配额52.5%'},
   {'name':'中国稀土','tx':'sz000831','cap':{'2026':1.5,'2027':1.7,'2028':1.9},'cost':55,'note':'中重稀土央企平台'},
-  {'name':'金力永磁','tx':'sz300748','cap':{'2026':4.5,'2027':5.0,'2028':5.5},'cost':58,'note':'高性能钕铁硼;按氧化物等价'},
-  {'name':'中科三环','tx':'sz000970','cap':{'2026':2.0,'2027':2.2,'2028':2.5},'cost':58,'note':'钕铁硼磁材;按氧化物等价'},
-  {'name':'宁波韵升','tx':'sh600366','cap':{'2026':1.8,'2027':2.0,'2028':2.2},'cost':58,'note':'晶界渗透降重稀土;等价'},
-  {'name':'横店东磁','tx':'sz002056','cap':{'2026':1.5,'2027':1.7,'2028':2.0},'cost':57,'note':'磁材+光伏;稀土部分估'},
+  {'name':'金力永磁','tx':'sz300748','cap':{'2026':4.5,'2027':5.0,'2028':5.5},'cost':58,'maxWeight':0.30,'note':'高性能钕铁硼磁材(成本加成+库存重估);按氧化物等价'},
+  {'name':'中科三环','tx':'sz000970','cap':{'2026':2.0,'2027':2.2,'2028':2.5},'cost':58,'maxWeight':0.30,'note':'钕铁硼磁材(成本加成);按氧化物等价'},
+  {'name':'宁波韵升','tx':'sh600366','cap':{'2026':1.8,'2027':2.0,'2028':2.2},'cost':58,'maxWeight':0.30,'note':'晶界渗透磁材(成本加成);等价'},
+  {'name':'横店东磁','tx':'sz002056','cap':{'2026':1.5,'2027':1.7,'2028':2.0},'cost':57,'maxWeight':0.25,'note':'磁材+光伏双主业;稀土磁材成本加成'},
   {'name':'盛和资源','tx':'sh600392','cap':{'2026':1.2,'2027':1.4,'2028':1.6},'cost':54,'note':'稀土冶炼+独居石'},
-  {'name':'MP Materials','tx':'usMP','cap':{'2026':4.0,'2027':5.0,'2028':6.0},'cost':45,'note':'美国唯一稀土矿;正常化盈利代理','noConsensus':True,'npManual':{'2026':1.5,'2027':3.0,'2028':5.0}},
+  {'name':'MP Materials','tx':'usMP','cap':{'2026':4.0,'2027':5.0,'2028':6.0},'cost':45,'note':'美国唯一稀土矿+磁材延伸;美股ForwardPE(33.7×)'},
  ],
 }
 
@@ -494,59 +502,163 @@ DETAIL_DB = {
   'econ':[('稀土资源','约2,000 万吨REO','年报 · A'),('2026E 氧化物','4 万吨','公司指引 · B'),('完全成本','约 45 万元/吨','行业估算 · C'),('单吨毛利(估)','≈ 73万 − 45万 ≈ 28 万元/吨','按现价 · C')]},
 }
 
+# ============ 选股角色标签（资产结构与弹性定位） ============
+COMPANY_ROLE = {
+    # 黄金
+    '紫金矿业': '核心配置 · 量增龙头', '山东黄金': '国内资源厚 · 稳健核心', '中金黄金': '央企平台 · 注入预期',
+    '赤峰黄金': '高成本高弹性 · 进攻型', '山金国际': '极低成本 · 防御优选', '湖南黄金': '金锑钨共振 · 战略稀缺',
+    '招金矿业': '海域高成长 · 港股弹性', '中国黄金国际': '铜金双驱动 · 港股弹性', '紫金黄金国际': '纯海外金矿 · 高成长',
+    '万国黄金集团': '低成本高成长 · 港股黑马', '灵宝黄金': '低成本高弹性 · 港股价值',
+    'Newmont': '全球龙头 · 资产优化', 'Barrick Mining': '全球龙头 · 铜金成长', 'Agnico Eagle': '低风险高质量 · 北美龙头',
+    'Franco-Nevada': '权益金模式 · 抗成本通胀',
+    # 铜
+    '洛阳钼业': '核心配置 · 低成本放量', '江西铜业': '冶炼占比高 · 加工承压', '西部矿业': '高品位纯矿 · 稳健分红',
+    '铜陵有色': '冶炼+米拉多 · 矿端弹性', '金诚信': '矿服转矿企 · 最高增速', '中国有色矿业': '港股低估值 · 纯矿弹性',
+    'Freeport': '全球纯铜龙头 · 美股标杆', 'Southern Copper': '最低成本 · 分红稳健', 'Ivanhoe Mines': '世界级高品位 · 最高成长',
+    # 铝
+    '中国铝业': '一体化龙头 · 稳健配置', '中国宏桥': '低估值高分红 · 港股核心', '云铝股份': '绿电水电铝 · 成本优选',
+    '天山铝业': '新疆煤电一体 · 极低估值', '神火股份': '煤电铝一体 · 最低成本', '南山铝业': '高端铝加工 · 稳健增长',
+    'Alcoa': '海外一体化 · 高弹性', 'Rio Tinto': '全球矿业巨头 · 综合防御', '中国铝业(H)': 'H股折价 · 同股同权',
+    # 锂
+    '赣锋锂业': '生态最广 · 反转高弹性', '天齐锂业': '格林布什矿 · 资源核心', '盐湖股份': '极低成本盐湖 · 底部防御',
+    '中矿资源': '高自给矿企 · 成本优秀', '永兴材料': '低成本云母 · 稳健防御', '藏格矿业': '盐湖+巨龙铜 · 现金流优',
+    'Albemarle': '全球锂巨头 · 海外弹性', 'SQM': '智利低成本盐湖 · 分红优',
+    # 钨
+    '厦门钨业': 'APT+光伏钨丝 · 全链龙头', '中钨高新': '五矿资源注入 · 矿端核心', '章源钨业': '高自给矿企 · 弹性标的',
+    '翔鹭钨业': '深加工弹性 · 主题交易', '五矿资源': '铜锌为主 · 港股低估值', '广晟有色': '稀土+钨 · 地方平台',
+    # 稀土
+    '北方稀土': '轻稀土绝对龙头 · 配额核心', '中国稀土': '中重稀土央企 · 战略溢价', '金力永磁': '高性能磁材 · 机器人催化',
+    '中科三环': '老牌磁材 · 成本传导', '宁波韵升': '晶界渗透 · 磁材弹性', '横店东磁': '磁材+光伏 · 低估值稳健',
+    '盛和资源': '冶炼+海外矿 · 原料多元', 'MP Materials': '美国唯一稀土矿 · 战略对标',
+}
+
+
 # ---------- 工具函数 ----------
 def _np_base(tx, epsTx=None, noConsensus=False):
+    """返回 (np_by_year_in_CNY_亿元, 来源说明, 原币市值, 人民币折算市值, 原币种)。
+    全部统一折算为人民币亿元，与人民币金属毛利 GP 口径一致，杜绝跨币种失真。
+    """
     use = epsTx or tx
-    q = Q.get(tx, {}); px = q.get('px'); mc = q.get('floatcap'); out = {}
-    if not noConsensus and use in NTM.get('a', {}) and px and mc:
+    mkt = _tx_mkt(tx)
+    fx = FX_TO_CNY[mkt]
+    q = Q.get(tx, {}); px = q.get('px'); mc_orig = q.get('floatcap')
+    mc_cny = round(mc_orig * fx, 2) if mc_orig else None
+    out = {}
+    # 1) A 股 F10 一致预期（或 A+H 的 H 股按 A 股一致预期）
+    if not noConsensus and use in NTM.get('a', {}) and px and mc_cny:
         eps = NTM['a'][use].get('eps', {})
+        use_px = Q.get(use, {}).get('px') if epsTx else px
+        use_mc = Q.get(use, {}).get('floatcap') if epsTx else mc_orig
+        # 若为 H 股借用 A 股 EPS，则按同一家公司总股本 = A 股口经或 H 股 NTM PE 反推
+        if epsTx and tx in NTM.get('hk', {}) and NTM['hk'][tx].get('ntm_pe'):
+            fpe = NTM['hk'][tx]['ntm_pe']
+            if fpe > 0:
+                np27 = mc_cny / fpe
+                e26 = eps.get('2026', {}).get('mean')
+                e27 = eps.get('2027', {}).get('mean')
+                e28 = eps.get('2028', {}).get('mean')
+                out['2027'] = round(np27, 2)
+                out['2026'] = round(np27 * (e26 / e27), 2) if (e26 and e27) else round(np27 * 0.92, 2)
+                out['2028'] = round(np27 * (e28 / e27), 2) if (e28 and e27) else round(np27 * 1.10, 2)
+                return out, 'H股一致预期PE换算(折人民币,FX=0.92)', mc_orig, mc_cny, CCY_LABEL[mkt]
         for y in ('2026', '2027', '2028'):
-            if y in eps and eps[y].get('mean'):
-                out[y] = round(eps[y]['mean'] * mc / px, 2)
-        if out: return out, '一致预期EPS×总股本(A股F10)'
-    if tx in NTM.get('us', {}) and NTM['us'][tx].get('ntm_pe') and px and mc:
-        fpe = NTM['us'][tx]['ntm_pe']
-        if fpe > 0:
-            np27 = mc / fpe
-            grow = {'2026': -0.10, '2027': 0.0, '2028': 0.12}
-            for y, g in grow.items(): out[y] = round(np27 * (1 + g), 2)
-            return out, '美股Forward PE反推NP(2027锚,±增长假设,C类)'
-    if px and mc:
-        pe = q.get('pe') or 25
+            if y in eps and eps[y].get('mean') and use_px and use_mc:
+                out[y] = round(eps[y]['mean'] * use_mc / use_px, 2)
+        if out:
+            return out, '一致预期EPS×总股本(A股F10)', mc_orig, mc_cny, CCY_LABEL[mkt]
+    # 2) 港股 / 美股 Forward PE（来自 ntm.json，跳过 fallback_ttm）
+    for grp, lbl in (('hk', 'H股Forward PE反推NP(折人民币,FX=0.92)'), ('us', '美股Forward PE反推NP(折人民币,FX=7.25)')):
+        rec = NTM.get(grp, {}).get(tx)
+        if rec and rec.get('ntm_pe') and not rec.get('fallback_ttm') and mc_cny:
+            fpe = rec['ntm_pe']
+            if fpe > 0:
+                np27 = mc_cny / fpe
+                grow = {'2026': -0.10, '2027': 0.0, '2028': 0.12}
+                for y, g in grow.items():
+                    out[y] = round(np27 * (1 + g), 2)
+                return out, lbl, mc_orig, mc_cny, CCY_LABEL[mkt]
+    # 3) TTM fallback（统一折算人民币）
+    if px and mc_cny:
+        rec_fb = NTM.get('hk', {}).get(tx) or NTM.get('a', {}).get(tx) or NTM.get('us', {}).get(tx) or {}
+        pe = rec_fb.get('ntm_pe') or q.get('pe') or 25
         if pe and pe > 0:
-            npr = mc / pe
-            for y in ('2026', '2027', '2028'): out[y] = round(npr, 2)
-            return out, 'TTM PE反推净利润(无逐年一致预期,代理口径)'
-    return {y: None for y in ('2026', '2027', '2028')}, '无可靠盈利数据'
+            npr = mc_cny / pe
+            for y in ('2026', '2027', '2028'):
+                out[y] = round(npr, 2)
+            return out, 'TTM PE反推净利润(折人民币,代理口径)', mc_orig, mc_cny, CCY_LABEL[mkt]
+    return {y: None for y in ('2026', '2027', '2028')}, '无可靠盈利数据', mc_orig, mc_cny, CCY_LABEL[mkt]
+
+
+def company_screening_metrics(mid):
+    """计算某品种全部龙头公司的选股量化指标（供决策引擎、选股表、个股透视共用）。"""
+    meta = METAL_META[mid]; P0 = meta['px']; F = meta['factor']
+    rows = []
+    for c in SENS_POOL.get(mid, []):
+        tx = c['tx']; nm = c['name']; mkt = _tx_mkt(tx)
+        npb, src, mc_orig, mc_cny, ccy = _np_base(tx, c.get('epsTx'), c.get('noConsensus', False))
+        np27 = npb.get('2027') if npb else None
+        cap26 = c['cap'].get('2026') or 0
+        cap27 = c['cap'].get('2027') or cap26
+        cap28 = c['cap'].get('2028') or cap27
+        cagr = round(((cap28 / cap26) ** 0.5 - 1) * 100, 1) if (cap26 > 0 and cap28 > 0) else 0.0
+        cost = c['cost']
+        cushion_pct = round((P0 - cost) / P0 * 100, 1) if P0 > 0 else 0.0
+        gp27 = cap27 * (P0 - cost) * F
+        gp27_up10 = cap27 * (P0 * 1.10 - cost) * F
+        w_cap = c.get('maxWeight', 0.85)
+        w = round(min(w_cap, max(0.15, gp27 * (1 - TAX) / np27)), 3) if (np27 and np27 > 0 and gp27 > 0) else min(w_cap, 0.5)
+        # 金属涨价 +10% 带来的净利润弹性 %
+        if gp27 > 0:
+            elast10 = round(w * (gp27_up10 / gp27 - 1) * 100, 1)
+        else:
+            elast10 = round(w * 25.0, 1)
+        pe_ntm = round(mc_cny / np27, 1) if (mc_cny and np27 and np27 > 0) else None
+        pe_up10 = round(mc_cny / (np27 * (1 + elast10 / 100.0)), 1) if (mc_cny and np27 and np27 > 0 and (1 + elast10 / 100.0) > 0) else None
+        rows.append({
+            'name': nm, 'tx': tx, 'mkt': mkt, 'ccy': ccy,
+            'role': COMPANY_ROLE.get(nm, '行业龙头'),
+            'mcap_orig': round(mc_orig, 0) if mc_orig else None,
+            'mcap_cny': round(mc_cny, 0) if mc_cny else None,
+            'pe_ntm': pe_ntm, 'pe_up10': pe_up10,
+            'cap26': cap26, 'cap28': cap28, 'cagr': cagr,
+            'cost': cost, 'cushion_pct': cushion_pct,
+            'weight': w, 'elast10': elast10, 'npSrc': src,
+        })
+    return rows
+
 
 def build_sensitivity(mid):
     meta = METAL_META[mid]; P0 = meta['px']; F = meta['factor']; comps = []
     for c in SENS_POOL[mid]:
         if c.get('npManual'):
-            npb = dict(c['npManual']); src = '正常化盈利代理(公司当前亏损/无可靠预期,C类)'
+            mkt = _tx_mkt(c['tx']); fx = FX_TO_CNY[mkt]
+            mc_orig = Q.get(c['tx'], {}).get('floatcap')
+            mc_cny = round(mc_orig * fx, 2) if mc_orig else None
+            npb = {y: round(v * fx, 2) for y, v in c['npManual'].items()}
+            src = '正常化盈利代理(折人民币,C类)'; ccy = CCY_LABEL[mkt]
         else:
-            npb, src = _np_base(c['tx'], c.get('epsTx'), c.get('noConsensus', False))
-        mcap = Q.get(c['tx'], {}).get('floatcap')
+            npb, src, mc_orig, mc_cny, ccy = _np_base(c['tx'], c.get('epsTx'), c.get('noConsensus', False))
         w = None; np27 = npb.get('2027') if npb else None
         gp27 = c['cap']['2027'] * (P0 - c['cost']) * F
+        w_cap = c.get('maxWeight', 0.85)
         if np27 and np27 > 0 and gp27 > 0:
-            w = round(min(0.85, max(0.15, gp27 * (1 - TAX) / np27)), 3)
+            w = round(min(w_cap, max(0.15, gp27 * (1 - TAX) / np27)), 3)
         comps.append({'name': c['name'], 'tx': c['tx'], 'cap': c['cap'], 'cost': c['cost'],
-                      'note': c['note'], 'npBase': npb, 'npSrc': src, 'mcap': mcap, 'weight': w})
+                      'note': c['note'], 'npBase': npb, 'npSrc': src,
+                      'mcap': mc_cny, 'origMcap': round(mc_orig, 1) if mc_orig else None, 'origCcy': ccy,
+                      'weight': w})
     return {'type': 'pe_sensitivity', 'id': mid + '_pe_sens',
             'title': meta['name'] + ' · 核心公司预期PE敏感性（5×5）',
-            'subtitle': '覆盖本板块全部%d家龙头｜年份2026/2027/2028切换｜行=价格 列=产能｜输出预期PE' % len(comps),
+            'subtitle': '覆盖本板块全部%d家龙头｜A/HK/US 统一折算人民币亿元｜年份2026/2027/2028切换｜行=价格 列=产能' % len(comps),
             'metal': meta['name'], 'px': P0, 'pxUnit': meta['pxUnit'], 'capUnit': meta['capUnit'],
             'costUnit': meta['costUnit'], 'priceKey': meta['priceKey'], 'factor': F, 'tax': TAX,
             'companies': comps,
-            'note': ('模型(透明可核查·经营杠杆法)：NP_base(Y)=一致预期EPS(Y)×总股本(市值/现价)；'
-                    '金属利润权重w=基准毛利(税后)/一致预期净利(限幅0.15~0.85)；'
+            'note': ('模型(透明可核查·统一人民币口径·经营杠杆法)：所有港股(×0.92)/美股(×7.25)市值与净利均折算为人民币亿元，与人民币金属毛利 GP 严格对齐，消除跨币种偏差；'
+                    'NP_base(Y)=一致预期EPS(Y)×总股本；金属利润权重w=基准毛利(税后)/一致预期净利(限幅0.15~0.85)；'
                     'GP0=基准产能×(现价−完全成本)×系数，GP情景=情景产能×(情景价−完全成本)×系数；'
-                    'NP=NP_base×[1+w×(GP情景/GP0−1)]；预期PE=总市值/NP，NP≤0显示"亏损"。'
-                    '完全成本进入GP0与GP情景的分子分母，高成本公司价格弹性更大(经营杠杆)。'
+                    'NP=NP_base×[1+w×(GP情景/GP0−1)]；预期PE=折合人民币市值/NP，NP≤0显示"亏损"。'
                     '系数为量纲换算(金:吨×元/克×0.01；铜/铝/锂:万吨×元/吨×0.0001；钨/稀土:万吨×万元/吨×1)。'
-                    '覆盖本板块估值表/公司卡片全部龙头；标注"无一致预期"者用TTM PE反推(代理口径)。'
-                    '多金属公司在该页仅计该金属产能变动。静态测算，不构成投资建议。')}
+                    '静态测算，不构成投资建议。')}
 
 def _esc(s):
     return str(s if s is not None else '—')

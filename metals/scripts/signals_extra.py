@@ -269,9 +269,10 @@ def relative_value_block():
     return out
 
 
-def build_all():
+def build_all(include_relvalue=True):
+    fns = (strategy_backtest_block, flow_holdings_block, relative_value_block) if include_relvalue else (strategy_backtest_block, flow_holdings_block)
     out = []
-    for fn in (strategy_backtest_block, flow_holdings_block, relative_value_block):
+    for fn in fns:
         try:
             b = fn()
             if b:

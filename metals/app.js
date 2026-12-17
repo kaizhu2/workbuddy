@@ -370,7 +370,10 @@
     var chgCls = (s.chg_2y || 0) > 0 ? 'up' : ((s.chg_2y || 0) < 0 ? 'down' : '');
     h += '<div class="se-hero"><div class="se-name">' + esc(s.name) + '<span class="se-code">' + esc(s.code) + '</span></div>'
       + '<div class="se-tags"><span class="pill t-blue">' + esc(s.sub) + '</span><span class="pill">' + esc(s.market) + '</span>'
-      + (s.price != null ? '<span class="pill">价 ' + esc(s.price) + '</span>' : '') + '</div>'
+      + (s.role ? '<span class="pill t-gold">' + esc(s.role) + '</span>' : '')
+      + (s.price != null ? '<span class="pill">价 ' + esc(s.price) + '</span>' : '')
+      + (s.cushion_pct != null ? '<span class="pill">成本垫 ' + fx(s.cushion_pct, 0) + '%</span>' : '')
+      + (s.elast10 != null ? '<span class="pill t-up">涨+10%净利 ' + (s.elast10 > 0 ? '+' : '') + fx(s.elast10, 1) + '%</span>' : '') + '</div>'
       + '<div class="se-quick">';
     [['总市值', s.mcap != null ? fx(s.mcap, 0) + '亿' + (s.ccy || '元') : '—'],
      ['PE(NTM)', s.pe_ntm != null ? fx(s.pe_ntm, 1) + '×' + (s.pe_ntm_flag === 'TTM' ? '<sup class="se-ttm">T</sup>' : '') : '—'],
@@ -669,6 +672,7 @@
       if (s.yAxisIndex != null) o.yAxisIndex = s.yAxisIndex;
       if (s.area) { o.areaStyle = { opacity: s.area }; }
       if (s.markArea) o.markArea = s.markArea;
+      if (s.markLine) o.markLine = s.markLine;
       if (s.barWidth) o.barWidth = s.barWidth;
       if (s.stack) o.stack = s.stack;
       if (s.type === 'bar' && s.colorBySign) {
@@ -972,19 +976,111 @@
     return h;
   }
 
-  /* ---------- 对冲比率计算器（Beta 中性） ---------- */
+  /* ---------- 六大金属数据驱动投资决策总表（总览置顶） ---------- */
+  function decisionMatrixHTML(b) {
+    var items = b.items || [];
+    function bar(v, max) {
+      var w = Math.max(4, Math.min(100, (v / (max || 20)) * 100));
+      var c = v >= 15 ? '#c8322b' : (v >= 11 ? '#2b5f8a' : '#1f8a5f');
+      return '<span class="dm-bar"><i style="width:' + w.toFixed(0) + '%;background:' + c + '"></i></span><span class="dm-num">' + fx(v, 1) + '</span>';
+    }
+    var rows = items.map(function (it) {
+      var sp = it.spread60 != null
+        ? '<span class="' + (it.spread60 < -5 ? 'up' : (it.spread60 > 12 ? 'down' : 'flat')) + '">' + (it.spread60 > 0 ? '+' : '') + fx(it.spread60, 1) + 'pct</span>'
+        : '<span class="flat">无期货</span>';
+      var picks = '<div class="dm-picks"><span><b>进攻</b> ' + esc(it.offensePick) + '</span>'
+        + '<span><b>防御</b> ' + esc(it.defensePick) + '</span>'
+        + (it.crossPick && it.crossPick !== '—' ? '<span><b>跨市</b> ' + esc(it.crossPick) + '</span>' : '') + '</div>';
+      return '<tr class="dm-row">'
+        + '<td class="tl"><button type="button" class="dm-metal-btn" data-go-tab="' + esc(it.mid) + '">' + esc(it.name) + ' ↗</button>'
+        + '<div class="dm-sub">' + esc(it.cycleLabel || '') + '</div></td>'
+        + '<td class="tr" data-v="' + it.total + '"><div class="dm-tot"><b>' + fx(it.total, 1) + '</b><small>/100</small></div>'
+        + '<div class="dm-sub">基本面 ' + fx(it.fund_score, 0) + ' · 交易 ' + fx(it.mkt_score, 0) + '</div></td>'
+        + '<td><span class="th-stance ' + esc(it.tone || '') + '">' + esc(it.rating) + '</span>'
+        + '<div class="dm-sub">' + esc(it.quadrant || '') + '</div></td>'
+        + '<td class="dm-dim">' + bar(it.sd_score, 20) + '</td>'
+        + '<td class="dm-dim">' + bar(it.inv_score, 20) + '</td>'
+        + '<td class="dm-dim">' + bar(it.cost_score, 20) + '</td>'
+        + '<td class="dm-dim">' + bar(it.mom_score, 20) + '</td>'
+        + '<td class="dm-dim">' + bar(it.val_score, 20) + '</td>'
+        + '<td class="tr">' + fx(it.spotVsP90, 2) + '×<div class="dm-sub">垫' + fx(it.marginP50, 0) + '%</div></td>'
+        + '<td class="tr">' + sp + '<div class="dm-sub">PE ' + (it.med_pe != null ? fx(it.med_pe, 1) + '×' : '—') + '</div></td>'
+        + '<td class="tl">' + picks + '</td>'
+        + '</tr>';
+    }).join('');
+    return '<div class="card dm-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<span class="th-badge p-buy">五维实时归因 · 满分 100</span></div>'
+      + '<div class="t-scroll"><table class="dtable dm-table"><thead><tr>'
+      + '<th class="tl">品种</th><th class="tr sortable" data-i="1">综合分</th><th>投资评级 / 象限</th>'
+      + '<th>供需(20)</th><th>库存(20)</th><th>成本(20)</th><th>动量(20)</th><th>性价比(20)</th>'
+      + '<th class="tr">现价/P90</th><th class="tr">60日剪刀差</th><th class="tl">风格首选映射</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 单品种投资结论置顶卡（Executive Verdict） ---------- */
+  function metalVerdictHTML(b) {
+    var d = b.data || {};
+    var dims = (d.dims || []).map(function (x) {
+      var w = Math.max(4, Math.min(100, (x.score / (x.max || 20)) * 100));
+      var c = x.score >= 15 ? '#c8322b' : (x.score >= 11 ? '#2b5f8a' : '#1f8a5f');
+      return '<div class="mv-dim"><div class="mv-dim-h"><span>' + esc(x.k) + '</span><b>' + fx(x.score, 1) + '<small>/' + (x.max || 20) + '</small></b></div>'
+        + '<div class="mv-bar"><i style="width:' + w.toFixed(0) + '%;background:' + c + '"></i></div>'
+        + '<div class="mv-fact">' + esc(x.fact || '') + '</div></div>';
+    }).join('');
+    // 成本曲线标尺（P25 / P50 / P90 / 现价）
+    var hiRef = Math.max(d.spot || 1, d.incentive || 1, d.p90 || 1) * 1.08;
+    var pctPos = function (v) { return Math.max(2, Math.min(98, (v / hiRef) * 100)).toFixed(1) + '%'; };
+    var gauge = '<div class="mv-gauge">'
+      + '<div class="mv-g-hd"><b>价格 vs 行业成本曲线安全垫</b>'
+      + '<span>现价/P90 = <b>' + fx(d.spotVsP90, 2) + '×</b> · P50毛利垫 <b>' + fx(d.marginP50, 0) + '%</b> · ' + esc(d.costTag || '') + '</span></div>'
+      + '<div class="mv-g-track">'
+        + '<div class="mv-g-zone" style="left:' + pctPos(d.p25) + ';width:' + Math.max(4, ((d.p90 - d.p25) / hiRef * 100)).toFixed(1) + '%"></div>'
+        + '<div class="mv-g-mk" style="left:' + pctPos(d.p25) + '"><i></i><span>P25 ' + esc(d.p25) + '</span></div>'
+        + '<div class="mv-g-mk" style="left:' + pctPos(d.p50) + '"><i></i><span>P50 ' + esc(d.p50) + '</span></div>'
+        + '<div class="mv-g-mk p90" style="left:' + pctPos(d.p90) + '"><i></i><span>P90 ' + esc(d.p90) + '</span></div>'
+        + '<div class="mv-g-spot" style="left:' + pctPos(d.spot) + '"><b>现价 ' + esc(d.spot) + '</b></div>'
+      + '</div></div>';
+    // 股商剪刀差与估值摘要条
+    var spreadTxt = d.spread60 != null
+      ? ('商品60日 <b>' + pct(d.m_r60, 1) + '</b> vs 龙头股指60日 <b>' + pct(d.eq_r60, 1) + '</b> → 剪刀差 <b class="' + (d.spread60 < -5 ? 'up' : (d.spread60 > 12 ? 'down' : '')) + '">' + (d.spread60 > 0 ? '+' : '') + fx(d.spread60, 1) + 'pct</b>（' + esc(d.spreadLbl) + '）')
+      : ('无标准期货；龙头股指60日 <b>' + pct(d.eq_r60, 1) + '</b> / 120日 <b>' + pct(d.eq_r120, 1) + '</b>');
+    var strip = '<div class="mv-strip">'
+      + '<div class="mv-st-it"><span>股商剪刀差体检</span><div>' + spreadTxt + '</div></div>'
+      + '<div class="mv-st-it"><span>板块估值与成长</span><div>中位 NTM PE <b>' + (d.med_pe != null ? fx(d.med_pe, 1) + '×' : '—') + '</b> · 26–28 产量 CAGR <b>' + pct(d.med_cagr, 1) + '</b> · 涨+10%净利弹性 <b>+' + fx(d.med_elast, 1) + '%</b></div></div>'
+      + '</div>';
+    var playbook = '<div class="mv-play">'
+      + '<div class="mv-pbox"><div class="mv-pt"><i style="background:#2b5f8a"></i>核心多空矛盾</div><p>' + esc(d.coreConflict || '') + '</p></div>'
+      + '<div class="mv-pbox"><div class="mv-pt"><i style="background:#a9812f"></i>选股策略与标的映射</div><p>' + esc(d.stockPlaybook || '') + '</p>'
+        + '<div class="mv-picks"><span><b>进攻弹性：</b>' + esc(d.offensePick) + '</span><span><b>低成本防御：</b>' + esc(d.defensePick) + '</span><span><b>港美映射：</b>' + esc(d.crossPick) + '</span></div></div>'
+      + '<div class="mv-pbox"><div class="mv-pt"><i style="background:#c8322b"></i>向上催化触发器</div><p>' + esc(d.catalyst || '') + '</p></div>'
+      + '<div class="mv-pbox"><div class="mv-pt"><i style="background:#1f8a5f"></i>向下证伪与风控红线</div><p>' + esc(d.falsify || '') + '</p></div>'
+      + '</div>';
+    return '<div class="card mv-card"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
+      + '<div class="mv-head-r">'
+        + '<div class="mv-score"><b>' + fx(d.total, 1) + '</b><small>/100</small></div>'
+        + '<span class="th-badge ' + esc(d.tone || '') + '">' + esc(d.rating || '') + ' · ' + esc(d.quadrant || '') + '</span>'
+      + '</div></div>'
+      + '<div class="mv-dims">' + dims + '</div>'
+      + gauge + strip + playbook
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- 对冲比率计算器（Beta 中性 · 有色板块专属） ---------- */
   function hedgecalcHTML(b) {
     return '<div class="card hedgecalc"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '对冲比率计算器') + '</div>'
       + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
       + '<div class="hc-grid">'
       + '<div class="hc-inputs">'
-      + '<label>多头组合市值（$M）<input type="number" id="hcLong" value="100" min="1" step="1"></label>'
-      + '<label>多头组合 Beta<input type="number" id="hcBetaL" value="1.40" min="0" max="4" step="0.01"></label>'
-      + '<label>对冲工具 Beta（SOX put / 空头）<input type="number" id="hcBetaH" value="1.00" min="0" max="4" step="0.01"></label>'
-      + '<label>目标净 Beta<input type="number" id="hcTarget" value="0.50" min="-2" max="4" step="0.01"></label>'
+      + '<label>多头有色组合市值（亿元）<input type="number" id="hcLong" value="1.0" min="0.1" step="0.1"></label>'
+      + '<label>多头组合 Beta（相对基准/有色指数）<input type="number" id="hcBetaL" value="1.35" min="0" max="4" step="0.01"></label>'
+      + '<label>对冲工具 Beta（有色ETF / 沪铜沪金期货空头）<input type="number" id="hcBetaH" value="1.00" min="0" max="4" step="0.01"></label>'
+      + '<label>目标净 Beta<input type="number" id="hcTarget" value="0.40" min="-2" max="4" step="0.01"></label>'
       + '</div>'
       + '<div class="hc-output">'
-      + '<div class="hc-row"><span>所需空头市值</span><b id="hcShort">$0.0M</b></div>'
+      + '<div class="hc-row"><span>所需空头名义市值</span><b id="hcShort">¥0.00亿</b></div>'
       + '<div class="hc-row"><span>对冲比率（空/多）</span><b id="hcRatio">0%</b></div>'
       + '<div class="hc-row"><span>调整后组合净 Beta</span><b id="hcNet">0.00</b></div>'
       + '<div class="hc-row hc-formula">公式：空头市值 = 多头市值 ×(多头Beta − 目标Beta) ÷ 对冲工具Beta</div>'
@@ -1001,7 +1097,7 @@
       short = Math.max(0, short);
       var ratio = L > 0 ? short / L * 100 : 0;
       var net = L > 0 ? (L * bL - short * bH) / L : 0;
-      $('#hcShort').textContent = '$' + short.toFixed(1) + 'M';
+      $('#hcShort').textContent = '¥' + short.toFixed(2) + '亿';
       $('#hcRatio').textContent = ratio.toFixed(0) + '%';
       $('#hcNet').textContent = net.toFixed(2);
     }
@@ -1164,7 +1260,7 @@
       + '</div>'
       + '<div class="pe-anchor" style="font-size:11px;color:var(--ink3);margin:2px 0 12px;line-height:1.7">'
         + '基准：<b class="pe-baseline" style="color:var(--blue)">—</b>｜现价 <b>' + esc(b.priceKey) + ' ' + num2(b.px) + ' ' + esc(b.pxUnit) + '</b>'
-        + '｜市值 <b class="pe-mcap">—</b>亿元｜NP一致预期 <b class="pe-np">—</b>亿元｜金属权重w <b class="pe-w">—</b>｜税率 ' + Math.round(b.tax * 100) + '%'
+        + '｜折合市值 <b class="pe-mcap">—</b>亿元<span class="pe-orig" style="color:var(--ink3)"></span>｜NP一致预期 <b class="pe-np">—</b>亿元(¥)｜金属权重w <b class="pe-w">—</b>｜税率 ' + Math.round(b.tax * 100) + '%'
       + '</div>'
       + '<div class="sa-body">'
         + '<div class="sa-inputs">'
@@ -1193,7 +1289,7 @@
       var yr = '2026', idx = 0;
       var capEl = card.querySelector('.sa-cap'), pxEl = card.querySelector('.sa-px'), costEl = card.querySelector('.sa-cost');
       var peOut = card.querySelector('.pe-out'), npOut = card.querySelector('.pe-npout'), gpOut = card.querySelector('.pe-gp');
-      var blEl = card.querySelector('.pe-baseline'), mcapEl = card.querySelector('.pe-mcap'), npEl = card.querySelector('.pe-np'), wEl = card.querySelector('.pe-w');
+      var blEl = card.querySelector('.pe-baseline'), mcapEl = card.querySelector('.pe-mcap'), origEl = card.querySelector('.pe-orig'), npEl = card.querySelector('.pe-np'), wEl = card.querySelector('.pe-w');
       var tbody = card.querySelector('.sa-mtbody');
       var data = null;
       (window.SECTOR_DATA.tabs || []).forEach(function (t) {
@@ -1212,6 +1308,9 @@
         var nb = npBase(), mc = mcap();
         blEl.textContent = (nb && mc) ? (mc / nb).toFixed(1) + '×' : '—';
         mcapEl.textContent = mc ? num2(mc) : '—';
+        if (origEl) {
+          origEl.textContent = (c.origMcap && c.origCcy && c.origCcy !== '人民币') ? ('（原币 ' + num2(c.origMcap) + '亿' + c.origCcy + '）') : '';
+        }
         npEl.textContent = nb ? num2(nb) : '—';
         wEl.textContent = (c.weight != null) ? c.weight.toFixed(2) : '—';
       }
@@ -1348,6 +1447,8 @@
         case 'multichart': return multichartHTML(b);
         case 'dualtab': return dualtabHTML(b);
         case 'thesis': return thesisHTML(b);
+        case 'decision_matrix': return decisionMatrixHTML(b);
+        case 'metal_verdict': return metalVerdictHTML(b);
         case 'outlook': return outlookHTML(b);
         case 'raw': return rawHTML(b);
         case 'sensitivity': return sensitivityHTML(b);
@@ -1400,6 +1501,9 @@
     bindPESensitivity();
     bindSDBalance();
     bindStockExplorer();
+    document.querySelectorAll('[data-go-tab]').forEach(function (el) {
+      el.addEventListener('click', function () { go(el.getAttribute('data-go-tab'), true); });
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1495,8 +1599,8 @@
   renderNavEvents();
   go(currentId() || D.tabs[0].id, false);
   window.addEventListener('resize', function () { if (window.EC) window.EC.resizeAll(); });
-  // 日度页数据由 scripts/fetch_daily_prices.py 每日写入，前端直接读 JSON，保证页面与抓取结果一致
-  if (window.fetch) {
+  // 日度页数据由 scripts/fetch_daily_prices.py 每日写入（仅在存在 daily 标签时请求，避免无谓 404）
+  if (window.fetch && D.tabs.some(function (t) { return t.id === 'daily'; })) {
     fetch('data/daily_prices.json?nc=' + Date.now()).then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j) applyLiveDaily(j); })
       .catch(function () { /* file:// 或网络失败时保留 sector_data.js 内嵌快照 */ });

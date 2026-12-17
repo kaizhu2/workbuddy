@@ -169,17 +169,23 @@ def build_stock(mid, c):
     # 多空逻辑（研究研判，C 类）——结合个股 KPI / 估值 / 成长 / 成本 / 运营指标，生成多条论点
     thesis = summary
     bull, bear = _bull_bear(mid, nm, c, d)
+    # 从 leaders_detail 取选股指标（成本安全垫 / 涨价+10%盈利弹性 / 角色定位）
+    scr_map = {r['tx']: r for r in ld.company_screening_metrics(mid)}
+    scr = scr_map.get(tx, {})
     info = {
         'pe_ntm': pe_ntm, 'pe_ttm': pe_ttm, 'pb': pb, 'pe_pct': pe_pct, 'pb_pct': pb_pct,
         'growth': g, 'mcap': mcap, 'price': price,
         'kpis': kpis, 'ops': ops, 'n_mines': len(mines), 'n_econ': len(econ),
         'ttm_flag': bool(_ntm_meta(tx).get('fallback_ttm')),
+        'role': scr.get('role'), 'elast10': scr.get('elast10'), 'cushion_pct': scr.get('cushion_pct'),
     }
     bulls, bears = _bull_bear_points(mid, nm, info)
 
     return {
         'name': nm, 'code': d.get('code', tx), 'market': _mkt_label(tx),
         'metal': mid, 'sub': META[mid]['name'],
+        'role': scr.get('role'), 'elast10': scr.get('elast10'), 'cushion_pct': scr.get('cushion_pct'),
+        'cagr': scr.get('cagr'),
         'ccy': sv.get('ccy', '元'),
         'price': round(price, 2) if isinstance(price, (int, float)) else None,
         'chg_2y': sv.get('chg_2y'),
@@ -279,7 +285,8 @@ def _bull_bear_points(mid, nm, info):
     pb = fmt(info.get('pb'), 2, '×')
     pepct = fmt(info.get('pe_pct'), 0, '%')
     pbpct = fmt(info.get('pb_pct'), 0, '%')
-    growth = fmt(info.get('growth'), 1, '%')
+    growth_pct = (info.get('growth') * 100.0) if info.get('growth') is not None else None
+    growth = (('%+.1f%%' % growth_pct) if growth_pct is not None else '—')
     outp = kpi('产量') or kpi('产能')
     cost = kpi('成本')
     res = kpi('资源') or kpi('储量')
@@ -308,6 +315,15 @@ def _bull_bear_points(mid, nm, info):
         if info.get('ttm_flag'):
             v += '（注：该公司无一致预期覆盖，PE 以 TTM 替代）'
         bulls.append(v + '；周期股需结合盈利位置判断，低 PE 未必等于便宜。')
+    if info.get('elast10') is not None or info.get('cushion_pct') is not None:
+        parts = []
+        if info.get('role'):
+            parts.append('资产定位：' + info['role'])
+        if info.get('cushion_pct') is not None:
+            parts.append('成本安全垫 %.1f%%' % info['cushion_pct'])
+        if info.get('elast10') is not None:
+            parts.append('金属涨价 +10%% 预计增厚净利约 %+.1f%%' % info['elast10'])
+        bulls.append('盈利弹性：' + '，'.join(parts) + '（基于敏感性模型测算，C 类）。')
     if info.get('n_mines'):
         bulls.append('资产质量：披露 ' + str(info['n_mines']) + ' 个矿山/项目' + (('、' + str(info['n_econ']) + ' 项经济性指标') if info.get('n_econ') else '') + '，具体见下方资源与成本深度拆解。')
 

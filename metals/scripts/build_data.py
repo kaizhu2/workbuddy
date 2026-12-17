@@ -63,6 +63,11 @@ try:
 except Exception as _e:
     print('WARN p2_extra import failed:', _e)
     p2 = None
+try:
+    import decision_engine as de
+except Exception as _e:
+    print('WARN decision_engine import failed:', _e)
+    de = None
 D = os.path.normpath(os.path.join(HERE, '..', 'data'))
 MARKET = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))
 try:
@@ -616,15 +621,16 @@ METALS = {
     },
 }
 
-# ============ 各品种公司池 ============
+# ============ 各品种公司池（与 LEADER_STOCKS / SENS_POOL 完整对齐） ============
 POOLS = {
     'gold': [('紫金矿业','A','601899','sh601899'),('山东黄金','A','600547','sh600547'),('中金黄金','A','600489','sh600489'),
              ('赤峰黄金','A','600988','sh600988'),('山金国际','A','000975','sz000975'),('湖南黄金','A','002155','sz002155'),
              ('紫金矿业','HK','02899','hk02899'),('山东黄金','HK','01787','hk01787'),('招金矿业','HK','01818','hk01818'),
-             ('中国黄金国际','HK','02099','hk02099'),('Newmont','US','NEM','usNEM'),('Barrick Mining','US','B','usB'),
+             ('中国黄金国际','HK','02099','hk02099'),('紫金黄金国际','HK','02259','hk02259'),('万国黄金集团','HK','03939','hk03939'),
+             ('灵宝黄金','HK','03330','hk03330'),('Newmont','US','NEM','usNEM'),('Barrick Mining','US','B','usB'),
              ('Agnico Eagle','US','AEM','usAEM'),('Franco-Nevada','US','FNV','usFNV')],
-    'copper': [('洛阳钼业','A','603993','sh603993'),('江西铜业','A','600362','sh600362'),('铜陵有色','A','000630','sz000630'),
-               ('西部矿业','A','601168','sh601168'),('金诚信','A','603979','sh603979'),
+    'copper': [('洛阳钼业','A','603993','sh603993'),('紫金矿业','A','601899','sh601899'),('江西铜业','A','600362','sh600362'),
+               ('铜陵有色','A','000630','sz000630'),('西部矿业','A','601168','sh601168'),('金诚信','A','603979','sh603979'),
                ('洛阳钼业','HK','03993','hk03993'),('江西铜业','HK','00358','hk00358'),('中国有色矿业','HK','01258','hk01258'),
                ('Freeport-McMoRan','US','FCX','usFCX'),('Southern Copper','US','SCCO','usSCCO'),('Ivanhoe Mines','US','IVPAF','usIVPAF')],
     'aluminum': [('中国铝业','A','601600','sh601600'),('云铝股份','A','000807','sz000807'),('神火股份','A','000933','sz000933'),
@@ -632,26 +638,38 @@ POOLS = {
                  ('中国铝业','HK','02600','hk02600'),('中国宏桥','HK','01378','hk01378'),
                  ('Alcoa','US','AA','usAA'),('Rio Tinto','US','RIO','usRIO')],
     'lithium': [('赣锋锂业','A','002460','sz002460'),('天齐锂业','A','002466','sz002466'),('盐湖股份','A','000792','sz000792'),
-                ('中矿资源','A','002738','sz002738'),('永兴材料','A','002756','sz002756'),
+                ('中矿资源','A','002738','sz002738'),('永兴材料','A','002756','sz002756'),('藏格矿业','A','000408','sz000408'),
                 ('赣锋锂业','HK','01772','hk01772'),('天齐锂业','HK','09696','hk09696'),
                 ('Albemarle','US','ALB','usALB'),('SQM','US','SQM','usSQM')],
     'tungsten': [('厦门钨业','A','600549','sh600549'),('中钨高新','A','000657','sz000657'),
-                 ('章源钨业','A','002378','sz002378'),('翔鹭钨业','A','002842','sz002842')],
+                 ('章源钨业','A','002378','sz002378'),('翔鹭钨业','A','002842','sz002842'),
+                 ('五矿资源','HK','01208','hk01208'),('广晟有色','A','600259','sh600259')],
     'rareearth': [('北方稀土','A','600111','sh600111'),('中国稀土','A','000831','sz000831'),('金力永磁','A','300748','sz300748'),
-                  ('中科三环','A','000970','sz000970'),('宁波韵升','A','600366','sh600366'),
-                  ('金力永磁','HK','06680','hk06680'),('MP Materials','US','MP','usMP')],
+                  ('中科三环','A','000970','sz000970'),('宁波韵升','A','600366','sh600366'),('横店东磁','A','002056','sz002056'),
+                  ('盛和资源','A','600392','sh600392'),('金力永磁','HK','06680','hk06680'),('MP Materials','US','MP','usMP')],
 }
 
-# ============ 高频数据表(来自真实快照) ============
-def spot_snapshot_table(title):
+# ============ 高频数据表(来自真实快照，支持按品种过滤) ============
+FUT_FILTER = {
+    'gold': {'hf_GC', 'nf_AU2612', 'nf_AG2612'},
+    'copper': {'hf_CAD', 'nf_CU2612'},
+    'aluminum': {'hf_ALI', 'nf_AL2612'},
+    'lithium': {'nf_LC2701'},
+}
+
+def spot_snapshot_table(title, mid=None):
     rows = []
+    allow = FUT_FILTER.get(mid) if mid else None
     for k, v in FUT.items():
-        # 只取主力/外盘关键品种
+        if allow is not None and k not in allow:
+            continue
         rows.append({'name': v['name'], 'px': v['px'], 'chg': v['chg'],
                      'hi': v.get('hi'), 'lo': v.get('lo'), 'date': v.get('date', ''),
                      'src': '外盘/内盘期货' if k.startswith('hf_') else '新浪期货'})
+    if not rows:
+        return None
     rows.sort(key=lambda r: abs(r['chg'] or 0), reverse=True)
-    return {'type': 'heattable', 'title': title, 'subtitle': '2026-12-12 收盘快照｜按涨跌绝对值排序｜涨=红 跌=绿',
+    return {'type': 'heattable', 'title': title, 'subtitle': '%s 收盘快照｜按涨跌绝对值排序｜涨=红 跌=绿' % ASOF,
             'columns': [
                 {'key': 'name', 'label': '品种', 'align': 'left'},
                 {'key': 'px', 'label': '最新价', 'digits': 2},
@@ -668,51 +686,58 @@ tabs = []
 
 # ---- 总览 ----
 overview_blocks = []
+# 【置顶核心】数据驱动六大金属投资结论决策矩阵（由 decision_engine 实时归因计算）
+if de:
+    overview_blocks.append(de.overview_decision_matrix())
+
 overview_blocks.append({'type': 'thesis', 'title': '板块核心观点 · 事实与研判分离',
-    'subtitle': '截至 %s｜事实为 A/B 类，推演与测算为 C 类｜不构成投资建议' % ASOF,
-    'stance': '结构性超配：金/铜 · 标配铝/稀土 · 战术锂/钨', 'stanceTone': 'p-buy',
-    'summary': '<p><b>一句话：</b>有色板块正从「周期品」转向「战略资源+金融属性」双定价。金/铜受实际利率与矿端约束主导，趋势最清晰；铝是产能天花板下的稳定现金流；锂经历暴涨暴跌后进入成本曲线出清；钨/稀土在出口管制下重构全球定价权。<b>核心矛盾：</b>矿端/政策端供给刚性 vs 宏观需求扰动——价格弹性集中在供给受限品种。</p>',
+    'subtitle': '截至 %s｜事实为 A/B 类，推演与测算为 C 类｜与上方量化决策矩阵完全联动｜不构成投资建议' % ASOF,
+    'stance': '超配：铝/金/铜 · 标配偏多：稀土/钨 · 战术观察：锂', 'stanceTone': 'p-buy',
+    'summary': '<p><b>一句话结论：</b>有色板块正从「纯周期品」转向「战略资源 + 供给刚性 + 金融属性」三元定价。当前呈现显著的<b>「商品回调、股票超跌深幅错位」</b>——铜/金近 60 日龙头股指分别跑输期货 −18.5pct / −9.8pct，电解铝中位 NTM PE 压缩至 5.1×，构成左侧高赔率配置窗口；稀土/钨供给刚性最强但估值/成交已部分定价；碳酸锂跌入 P75–P90 出清带但库存高企且股票提前抢跑，宜左侧精选低成本盐湖防御。</p>',
     'points': [
-        {'k': '1 · 供给刚性定价', 'v': '铜 2026 长单 TC 归零、现货 TC 深度负值，CSPT 减产≥10%；钨/稀土受配额与出口管制双约束。供给端约束是本轮商品<b>价格中枢上移</b>的核心，而非单纯需求扩张。', 'src': 'SMM / CSPT / 商务部 · A/B'},
-        {'k': '2 · 金融属性分歧', 'v': 'COMEX 黄金 3754 美元/盎司，但 2026 年实际利率升至 2.9%，金价自高点显著回撤——定价重回传统实际利率框架，央行购金（YTD 675 吨）提供长期底部支撑。', 'src': '新浪外盘 / 世界黄金协会 / 中财网 · A/B'},
-        {'k': '3 · 库存低位集中', 'v': 'LME 铜库存 34.4 万吨、SMM 国内铜社库 5.4 万吨（环比 -15.1%）；电解铝社库 44.5 万吨临近季节性拐点。低库存放大价格对边际扰动的弹性。', 'src': '新浪财经研报 / SMM · B'},
-        {'k': '4 · 估值与盈利错位', 'v': '按 NTM（一致预期）口径：紫金矿业 %.1f×、洛阳钼业 %.1f× 处于盈利高位低估值；北方稀土 %.1f×、MP Materials 无可靠预期——资源属性公司看 EV/储量与正常化盈利，加工属性看 PE 需警惕周期顶部陷阱。' % (ntm_pe('sh601899'), ntm_pe('sh603993'), ntm_pe('sh600111')), 'src': '同花顺F10/stockanalysis 一致预期 · B'},
-        {'k': '5 · 结构分化', 'v': '金/铜/铝龙头股价年内分化，港股锂矿 NTM PE 显著低于 A 股（天齐 H %.1f× vs A %.1f×）。跨市场折价提供相对价值线索，但需考虑流动性与税率差异。' % (ntm_pe('hk09696'), ntm_pe('sz002466')), 'src': '同花顺F10 / 腾讯证券 · B'},
+        {'k': '1 · 供给刚性定价', 'v': '铜 2026 长单 TC 归零、现货 TC 深度负值，CSPT 减产≥10%；国内电解铝锁死 4,500 万吨红线；钨/稀土受配额与出口管制双约束。供给端约束是本轮商品<b>价格中枢上移</b>的核心，而非单纯需求扩张。', 'src': 'SMM / CSPT / 商务部 · A/B'},
+        {'k': '2 · 股商剪刀差错位', 'v': '近 60 交易日沪铜跌 −17.8% 而铜龙头等权股指跌 −36.3%（剪刀差 −18.5pct），沪金跌 −17.5% 而黄金股跌 −27.3%（−9.8pct），叠加板块 NTM PE 普遍回落至 5–12×，形成典型的「商品强、股票弱」高赔率窗口。', 'src': '新浪期货 / 腾讯前复权日K本地计算 · A'},
+        {'k': '3 · 库存内外分化', 'v': '铜显性库存呈「外高内低」：中国 SMM 社库 5.4 万吨（近 8 年低位），但 LME 34.4 万吨 / COMEX 9.2 万吨偏高；电解铝 LME 21.1 万吨低位、社库 44.5 万吨临近去库拐点；碳酸锂社库 12.8 万吨仍处高位。', 'src': 'SMM / 交易所 / 广期所 · A/B'},
+        {'k': '4 · 估值与盈利错位', 'v': '按 NTM（一致预期）口径：中国铝业 %.1f×、中国宏桥 %.1f×、紫金矿业 %.1f×、洛阳钼业 %.1f× 处于高盈利低估值；北方稀土 %.1f×、MP Materials %.1f× 隐含较高战略溢价——资源属性看成本曲线安全垫与产量 CAGR，加工属性警惕周期顶部陷阱。' % (ntm_pe('sh601600'), ntm_pe('hk01378'), ntm_pe('sh601899'), ntm_pe('sh603993'), ntm_pe('sh600111'), ntm_pe('usMP')), 'src': '同花顺F10/stockanalysis 一致预期 · B'},
+        {'k': '5 · 跨市场折价映射', 'v': '同一资产港股显著折价：天齐 H %.1f× vs A %.1f×、中国铝业 H %.1f× vs A %.1f×、江西铜业 H %.1f× vs A %.1f×。跨市场折价提供相对价值线索，但需扣除流动性、20%% 港股红利税与汇率因素。' % (ntm_pe('hk09696'), ntm_pe('sz002466'), ntm_pe('hk02600'), ntm_pe('sh601600'), ntm_pe('hk00358'), ntm_pe('sh600362')), 'src': '同花顺F10 / 腾讯证券 · B'},
     ],
     'pillars': [
-        {'name':'黄金','stance':'超配','tone':'p-buy','view':'<b>趋势与波动并存。</b>央行购金+储备多元化是长期底，实际利率回升是短期顶。盈利弹性看产量增长与成本控制。',
-         'industry':'COMEX 3754 美元/盎司；央行 YTD 购金 675 吨（+6%）',
-         'valuation':'NTM：紫金 %.1f× / 山东黄金 %.1f× / Newmont %.1f×' % (ntm_pe('sh601899'), ntm_pe('sh600547'), ntm_pe('usNEM')),
-         'price':'沪金主力 793.94 元/克；2026 年自高点回撤后震荡',
+        {'name':'铝','stance':'超配','tone':'p-buy','view':'<b>高胜率·高赔率现金流资产。</b>4,500 万吨产能天花板锁死供给+氧化铝过剩压成本，吨铝利润 >4,000 元，核心标的 NTM PE 仅 4.6–5.9×。',
+         'industry':'电解铝社库 44.5 万吨；LME 21.1 万吨低位；氧化铝 2,665 元/吨',
+         'valuation':'NTM：中国铝业 %.1f× / 中国宏桥 %.1f× / 云铝 %.1f× / Alcoa %.1f×' % (ntm_pe('sh601600'), ntm_pe('hk01378'), ntm_pe('sz000807'), ntm_pe('usAA')),
+         'price':'沪铝 19,900 元/吨；60日股商剪刀差 −1.4pct（基本同步）',
+         'src':'SMM / 腾讯证券 · A/B'},
+        {'name':'黄金','stance':'超配','tone':'p-buy','view':'<b>央行长底 + 股票超跌修复。</b>实际利率 2.9% 压制短期节奏，但央行 YTD 购金 675 吨托底；黄金股跑输金价 9.8pct，估值性价比凸显。',
+         'industry':'COMEX 3,754 美元/盎司；央行 YTD 购金 675 吨（+6%）',
+         'valuation':'NTM：紫金 %.1f× / 山东黄金 %.1f× / 山金 %.1f× / Newmont %.1f×' % (ntm_pe('sh601899'), ntm_pe('sh600547'), ntm_pe('sz000975'), ntm_pe('usNEM')),
+         'price':'沪金主力 793.94 元/克；60日股商剪刀差 −9.8pct（股票超跌）',
          'src':'新浪 / WGC / 腾讯证券 · A/B'},
-        {'name':'铜','stance':'超配','tone':'p-buy','view':'<b>矿端定价权最强。</b>零加工费+冶炼减产+低库存，价格对矿扰动敏感。优先资源自给率高、产量增长确定的龙头。',
-         'industry':'LME 11969 美元/吨；现货 TC -199.72；长单 TC 0',
-         'valuation':'NTM：洛钼 %.1f× / FCX %.1f× / SCCO %.1f×' % (ntm_pe('sh603993'), ntm_pe('usFCX'), ntm_pe('usSCCO')),
-         'price':'沪铜 94220 元/吨；12-12 回调 -2.5%',
+        {'name':'铜','stance':'超配','tone':'p-buy','view':'<b>矿端定价权最强 + 最大剪刀差。</b>长单 TC 归零+冶炼减产，国内社库 5.4 万吨低位（LME 偏高呈分化）；股票跑输铜价 18.5pct、PE 7.2×。',
+         'industry':'LME 11,969 美元/吨；现货 TC −199.72；长单 TC 0',
+         'valuation':'NTM：洛钼 %.1f× / 西部矿业 %.1f× / FCX %.1f× / SCCO %.1f×' % (ntm_pe('sh603993'), ntm_pe('sh601168'), ntm_pe('usFCX'), ntm_pe('usSCCO')),
+         'price':'沪铜 94,220 元/吨；60日股商剪刀差 −18.5pct（全场最大错位）',
          'src':'SMM / CSPT / 新浪 · A/B'},
-        {'name':'铝','stance':'标配','tone':'p-hold','view':'<b>产能天花板下的现金流资产。</b>供给刚性+氧化铝过剩压成本，强现实弱预期。关注库存拐点与海外复产。',
-         'industry':'电解铝社库 44.5 万吨；氧化铝 2665 元/吨',
-         'valuation':'NTM：中国铝业 %.1f× / 中国宏桥 — / Alcoa %.1f×' % (ntm_pe('sh601600'), ntm_pe('usAA')),
-         'price':'沪铝 19900 元/吨；长江 A00 20,180',
-         'src':'SMM / 商务部价格网 · B'},
-        {'name':'锂','stance':'战术','tone':'p-watch','view':'<b>出清中的高波动品种。</b>价格从 >20 万回落至 8.6 万，成本曲线重构。储能需求是边际变量，H 股折价显著。',
-         'industry':'碳酸锂 85940 元/吨；电氢 77750 元/吨',
-         'valuation':'NTM：天齐H %.1f× vs A %.1f×；赣锋H %.1f× vs A %.1f×' % (ntm_pe('hk09696'), ntm_pe('sz002466'), ntm_pe('hk01772'), ntm_pe('sz002460')),
-         'price':'碳酸锂主力 85940 元/吨（12-11）',
-         'src':'SMM / 东方财富 · B'},
-        {'name':'钨','stance':'战术','tone':'p-watch','view':'<b>战略稀缺小金属。</b>配额+出口管制锁死供给，光伏钨丝/AI 微钻打开需求。Q1 极端高位后进入僵持。',
-         'industry':'APT 54-58 万元/吨；全球产量 8.2 万吨，中国占 85%',
-         'valuation':'中钨高新 / 厦门钨业 / 章源钨业',
-         'price':'钨粉 82-85 万元/吨；CME APT 2675 美元/吨度',
-         'src':'中钨在线 / 商务部 · B'},
-        {'name':'稀土','stance':'标配','tone':'p-hold','view':'<b>从周期到战略的定价重构。</b>配额+管制+追溯把利润留在上游，机器人/新能源打开需求。氧化镨钕 73 万/吨。',
+        {'name':'稀土','stance':'标配偏多','tone':'p-buy','view':'<b>战略重估强逻辑，但估值偏贵。</b>配额+管制+追溯将利润锁在上游，机器人/新能源高增；板块中位 PE 24.7× 压低赔率，优选高性价比龙头。',
          'industry':'氧化镨钕 73.37 万元/吨；磁体出口 +20.7%',
-         'valuation':'NTM：北方稀土 %.1f× / MP Materials 无可靠预期' % ntm_pe('sh600111'),
-         'price':'氧化镝 156.61、氧化铽 663.23 万元/吨',
-         'src':'包头稀交所 / 海关 / 中金 · B'},
+         'valuation':'NTM：北方稀土 %.1f× / 金力永磁 %.1f× / MP Materials %.1f×' % (ntm_pe('sh600111'), ntm_pe('sz300748'), ntm_pe('usMP')),
+         'price':'氧化镝 156.61、氧化铽 663.23 万元/吨；龙头60日 −19.0%',
+         'src':'包头稀交所 / 海关 / stockanalysis · A/B'},
+        {'name':'钨','stance':'标配偏多','tone':'p-buy','view':'<b>政策稀缺溢价 + 高位僵持。</b>配额+出口管制锁死供给，光伏钨丝/AI微钻打开增量；现价 2.0× 物理成本、成交清淡，盯紧成交放量。',
+         'industry':'APT 54–58 万元/吨；全球产量 8.2 万吨，中国占 85%',
+         'valuation':'NTM：厦门钨业 %.1f× / 中钨高新 %.1f× / 章源钨业 %.1f×' % (ntm_pe('sh600549'), ntm_pe('sz000657'), ntm_pe('sz002378')),
+         'price':'钨粉 82–85 万元/吨；CME APT 2,675 美元/吨度',
+         'src':'中钨在线 / 商务部 · B'},
+        {'name':'锂','stance':'战术观察','tone':'p-watch','view':'<b>成本线底部高赔率，但尚未右侧反转。</b>8.59 万已破 P90 成本带，但 26E 仍过剩 + 社库 12.8 万吨高企 + 股票抢跑 +17.4pct，严控追高。',
+         'industry':'碳酸锂 85,940 元/吨；电氢 77,750 元/吨；社库 12.8 万吨',
+         'valuation':'NTM：天齐H %.1f× vs A %.1f×；盐湖 %.1f×；ALB %.1f×' % (ntm_pe('hk09696'), ntm_pe('sz002466'), ntm_pe('sz000792'), ntm_pe('usALB')),
+         'price':'碳酸锂主力 85,940 元/吨；60日股商剪刀差 +17.4pct（股票抢跑）',
+         'src':'SMM / 广期所 / 东方财富 · A/B'},
     ],
-    'note': '研判为基于公开数据的研究判断（C 类），非公司披露、非投资建议。所有 PE 为 NTM（分析师一致预期未来12个月）口径，PB 为行情终端口径；周期股需结合盈利位置解读。'
+    'note': '研判与顶部「六大金属投资结论决策矩阵」完全对齐（C 类），非公司披露、非投资建议。所有 PE 为 NTM（分析师一致预期未来12个月）口径，PB 为行情终端口径；周期股需结合盈利位置与成本安全垫解读。'
 })
+# 跨品种核心比价（金铜比/铜铝比/金银比）+ 商品 vs 股票 60/120日剪刀差体检
+if de:
+    overview_blocks.extend(de.cross_metal_ratios_and_spread_blocks())
 overview_blocks.append(spot_snapshot_table('六品种高频价格快照'))
 _nc = normalized_chart('ov_norm')
 if _nc: overview_blocks.append(_nc)
@@ -724,33 +749,12 @@ overview_blocks.append({'type': 'cyclegauge', 'asof': ASOF, 'score': 68, 'color'
     'signals': [
         {'name':'铜现货TC','dir':'down','value':'-199.72 美元/干吨（深度负值）','src':'SMM · 12月初'},
         {'name':'铜长单TC','dir':'down','value':'0 美元/吨（历史首次归零）','src':'CSPT · 2026'},
-        {'name':'LME铜库存','dir':'down','value':'34.4 万吨（-0.7% WoW）','src':'新浪研报 · 12-03'},
-        {'name':'电解铝社库','dir':'down','value':'44.5 万吨（临近拐点）','src':'SMM · 12-07'},
+        {'name':'铜显性库存','dir':'flat','value':'中国社库5.4万(低) vs LME 34.4万(高)','src':'SMM / 新浪 · 12-03'},
+        {'name':'电解铝社库','dir':'down','value':'44.5 万吨（LME 21.1万低位）','src':'SMM · 12-07'},
         {'name':'COMEX黄金','dir':'down','value':'3754 美元/盎司（自高点回撤）','src':'新浪外盘 · 12-12'},
-        {'name':'碳酸锂价','dir':'down','value':'85940 元/吨（自 >20 万回落）','src':'新浪期货 · 12-11'},
+        {'name':'碳酸锂价','dir':'down','value':'85940 元/吨（破P90成本带）','src':'新浪期货 · 12-11'},
     ],
-    'note': '周期温度 68/100 = 供给约束型景气偏热，但价格已自高点回撤、需求端出现分化。领先指标为研究设定（C 类），非统计模型结论。温度高不等于追高，需结合证伪清单。'})
-# 热度表
-overview_blocks.append({'type': 'heattable', 'title': '六大品种多维景气热度表',
-    'subtitle': '供给约束 × 价格位置 × 库存 × 政策 × 估值（研判分级，红=强/绿=弱）',
-    'columns': [
-        {'key':'metal','label':'品种','align':'left'},
-        {'key':'supply','label':'供给约束','type':'heat','digits':0},
-        {'key':'price','label':'价格位置','type':'heat','digits':0},
-        {'key':'inventory','label':'库存信号','type':'heat','digits':0},
-        {'key':'policy','label':'政策/金融','type':'heat','digits':0},
-        {'key':'cycle','label':'周期位置','align':'left'},
-        {'key':'judge','label':'景气判断','align':'left'},
-    ],
-    'rows': [
-        {'metal':'黄金','supply':20,'price':-15,'inventory':10,'policy':30,'cycle':'高位回撤','judge':'央行托底/实际利率压制'},
-        {'metal':'铜','supply':40,'price':25,'inventory':35,'policy':15,'cycle':'扩张/过热','judge':'矿端定价权最强'},
-        {'metal':'铝','supply':30,'price':5,'inventory':-10,'policy':20,'cycle':'扩张早期','judge':'强现实弱预期'},
-        {'metal':'锂','supply':-20,'price':-25,'inventory':-15,'policy':10,'cycle':'出清/筑底','judge':'成本曲线重构'},
-        {'metal':'钨','supply':45,'price':15,'inventory':25,'policy':40,'cycle':'高位僵持','judge':'配额+管制双约束'},
-        {'metal':'稀土','supply':40,'price':10,'inventory':20,'policy':45,'cycle':'战略重估','judge':'定价体系重构'},
-    ],
-    'note': '热度为相对研判（C 类），数值用于可视化强弱，非真实统计指标。供给约束=矿端/配额/管制强度；价格位置=相对历史分位；库存信号=去库/累库方向；政策/金融=出口管制或金融属性强度。'})
+    'note': '周期温度 68/100 = 供给约束型景气偏热，但价格已自高点回撤、股市提前深调，形成「基本面强、情绪偏弱」错位窗口。温度高不等于追高，需结合证伪清单。'})
 # 评分卡
 overview_blocks.append({'type': 'scorecard', 'title': '周期持续性评分卡',
     'subtitle': '6 维度证据/反证/观察｜满分 24，越高越可持续',
@@ -815,9 +819,9 @@ overview_blocks.append({'type': 'gradebox', 'title': '数据可靠度分级与�
         {'k':'u','t':'待核实','d':'单一二手源，尚未交叉验证'},
     ],
     'note': '事实（A/B）与推演（C）分层展示；预测与判断不得当作已实现数据使用。'})
-# P1 增量模块：策略回测 / 资金流持仓 / 跨品种相对价值（真实数据计算 + 需接入源透明标注）
+# P1 增量模块：策略回测 / 资金流持仓（跨品种比价已由 decision_engine 升级前移）
 if sx:
-    _sig = sx.build_all()
+    _sig = sx.build_all(include_relvalue=(de is None))
     overview_blocks.extend(_sig)
     print('  signals_extra: +%d blocks' % len(_sig))
 # 来源条
@@ -869,73 +873,16 @@ LEADER_STOCKS = {
 
 for mid, m in METALS.items():
     blocks = []
-    # ===== 板块开头: 十年历史+三年预测的季度供需平衡表 + 季度均价折线 + 周期定位 =====
+    # ===== Step 1 · 投资结论置顶：五维归因 + 成本曲线安全垫 + 股商剪刀差 + 选股策略 =====
+    if de:
+        blocks.append(de.metal_verdict_block(mid))
+    # ===== Step 2 · 供给与需求验证：十年供需平衡表 + 三大交易所/社库 + 中频供需指标 =====
     if sd:
         blocks.append(sd.build(mid))
-    # ===== 各品种库存量最大的三个交易所 + 中美社会库存 月度历史图 + 当下/趋势分析 =====
     if inv:
         _invb = inv.build(mid, m['name'])
-        # title/subtitle 已由 inventory.build() 按品种口径生成（各品种库存量最大的三个交易所）
         blocks.append(_invb)
-    # ===== 深度观点 + 前瞻指标 + 传导路径 + 多时间维度 =====
-    if enrich:
-        blocks.append(enrich.outlook_block(mid, m['name'], m['en']))
-    # ===== 长周期价格复盘（金/铜）：公开数据可复现 + 主周期方法论 =====
-    if lc and mid in ('gold', 'copper'):
-        blocks.extend(lc.metal_blocks(mid))
-    # 高频走势图
-    if mid in SYM_MAP:
-        ch = hist_chart(mid+'_price', SYM_MAP[mid], m['name']+'主力', '元/吨（沪金=元/克）', 120,
-                        ma=[(20,'#5b8fc7'),(60,'#8fa9c4')], note=HF_NOTES.get(mid,''), mid=mid)
-        if ch:
-            blocks.append(ch)
-        # ===== 波动率研究: 波动率锥图 + 多窗口RV统计 =====
-        vc = vol_cone_chart(mid+'_vol', SYM_MAP[mid], m['name'])
-        if vc:
-            blocks.append(vc)
-        vs = vol_stats(SYM_MAP[mid])
-        if vs:
-            blocks.append(volatility_table(mid, m['name'], vs))
-    else:
-        # 钨/稀土无期货连续：保留原代表标的单票走势作为高频情绪点评（下附全部龙头切换图）
-        pool = POOLS[mid]
-        ksym = next((p[3] for p in pool if p[3] in KL), None)
-        if ksym:
-            nm = next(p[0] for p in pool if p[3]==ksym)
-            note = '注：钨/稀土无标准化期货连续合约，以代表性 A 股股价走势作为板块高频情绪代理（C 类）。'
-            if mid == 'tungsten':
-                note = '注：钨无标准化期货连续合约；翔鹭钨业为本板块代表标的。下方「行业龙头股价走势」可点击标签切换全部龙头（C 类）。'
-            blocks.append(kline_chart(mid+'_proxy', ksym, nm+'（'+m['name']+'代表标的）', note))
-    # ===== 全部龙头股价走势：点击标签切换（各金属页均有） =====
-    st = stock_trend_multichart(mid, m['name'], LEADER_STOCKS.get(mid, []),
-                                ('钨/稀土无标准化期货连续，以龙头股价走势刻画板块高频情绪（C类）。' if mid in ('tungsten','rareearth') else ''))
-    if st:
-        blocks.append(st)
-    # 高频快照表
-    blocks.append(spot_snapshot_table(m['name']+' · 相关品种高频快照'))
-    # 观点
-    blocks.append({'type':'viewpoint','tag':'品种核心观点','sub':m['en']+' · 事实（A/B）+ 研判（C）',
-        'items':[
-            {'tag':'研判','html':'<b>'+m['view']+'</b>研判为 C 类，非投资建议。'},
-            {'tag':'供给','html':{
-                'gold':'央行购金 YTD 675 吨（+6%）；矿产金供给弹性低，回收金对价格敏感。',
-                'cop':'铜长单 TC 归零，CSPT 减产≥10%；全球矿增速受限，表观过剩与矿端短缺并存。',
-                'copper':'铜长单 TC 归零，CSPT 减产≥10%；全球矿增速受限，表观过剩与矿端短缺并存。',
-                'aluminum':'国内电解铝产能天花板 4500 万吨附近，2026 产量预计 4544 万吨（+1.5%）。',
-                'lithium':'2025 年资本开支收缩，2026-28 供给增速下降；盐湖/云母成本曲线决定底部。',
-                'tungsten':'全球钨矿产量约 8.2 万吨，中国占 85%；开采指标连续两年收缩 + 出口管制。',
-                'rareearth':'配额 + 出口管制 + 追溯体系，供给锁定；回收端受雨季废料影响。',
-            }.get(mid,'')},
-            {'tag':'需求','html':{
-                'gold':'储备多元化 + ETF 流入 + 首饰需求承压（Q2 金饰 -17%）。',
-                'copper':'电网/AI 数据中心/新能源车；11 月未锻造铜进口 50.3 万吨（环比+11%）。',
-                'aluminum':'新能源车 + 光伏 + 电网；铝棒库存累库压制短期需求预期。',
-                'lithium':'储能高增 + 新能源车；12 月下游排产预期谨慎。',
-                'tungsten':'硬质合金 65% + 光伏钨丝 22% + 军工 13%；AI PCB 微钻新增量。',
-                'rareearth':'新能源车（渗透率>50%）+ 人形机器人 + 风电 + 军工；磁体出口 +20.7%。',
-            }.get(mid,'')},
-        ]})
-    # 中频供需表
+    # 中频供需表（前移至供需与库存模块，形成完整基本面验证闭环）
     MIDTABLES = {
         'gold': {'title':'黄金 · 中频供需与持仓（季度/月度）',
             'columns':[{'key':'k','label':'指标','align':'left'},{'key':'v','label':'数值','align':'left'},{'key':'p','label':'变化/口径','align':'left'},{'key':'src','label':'来源','align':'left'}],
@@ -952,8 +899,8 @@ for mid, m in METALS.items():
             'rows':[
                 {'k':'现货 TC','v':'-199.72 美元/干吨','p':'12 月初，深度负值','src':'SMM · B'},
                 {'k':'2026 长单 TC','v':'0 美元/吨','p':'历史首次归零；CSPT 减产≥10%','src':'CSPT · B'},
-                {'k':'LME 铜库存','v':'34.4 万吨','p':'-0.7% WoW（12-03）','src':'新浪研报 · B'},
-                {'k':'SMM 国内社库','v':'5.4 万吨','p':'环比 -15.1%','src':'新浪研报 · B'},
+                {'k':'LME 铜库存','v':'34.4 万吨','p':'-0.7% WoW（12-03），处于近3年高位','src':'新浪研报 · B'},
+                {'k':'SMM 国内社库','v':'5.4 万吨','p':'环比 -15.1%，深度去库','src':'新浪研报 · B'},
                 {'k':'港口铜精矿库存','v':'70.3 万吨','p':'-4.7% WoW（12-04）','src':'新浪研报 · B'},
                 {'k':'2026H1 全球精炼铜产量','v':'1440.1 万吨','p':'+2.4% YoY，表观过剩 13.1 万吨','src':'ICSG/百科 · B'},
                 {'k':'2027E 精炼铜平衡（ICSG共识）','v':'过剩 36.8 万吨','p':'机构共识；本表自建模型仍判小幅短缺，存分歧','src':'ICSG/钛媒体 · B/E'},
@@ -963,11 +910,11 @@ for mid, m in METALS.items():
             'columns':[{'key':'k','label':'指标','align':'left'},{'key':'v','label':'数值','align':'left'},{'key':'p','label':'变化/口径','align':'left'},{'key':'src','label':'来源','align':'left'}],
             'rows':[
                 {'k':'电解铝社库','v':'44.5 万吨','p':'12-07，较上期 +1.0 万吨','src':'SMM · B'},
-                {'k':'LME 铝库存','v':'约 21.1 万吨','p':'12-07','src':'SMM/新浪 · B'},
+                {'k':'LME 铝库存','v':'约 21.1 万吨','p':'12-07，多年低位','src':'SMM/新浪 · B'},
                 {'k':'铝棒库存','v':'11.5 万吨','p':'+0.75 万吨，累库压制需求','src':'北方有色 · B'},
                 {'k':'周度产量','v':'87.5 万吨','p':'环比上行，临近产能天花板','src':'北方有色 · B'},
                 {'k':'2026 国内产量E','v':'4544 万吨','p':'+1.5% YoY','src':'商务部价格网 · B/E'},
-                {'k':'氧化铝(山西/山东)','v':'2665 / 2635 元/吨','p':'12-07，供应宽松','src':'SMM · B'},
+                {'k':'氧化铝(山西/山东)','v':'2665 / 2635 元/吨','p':'12-07，供应宽松压低成本','src':'SMM · B'},
                 {'k':'2026 冶金级氧化铝平衡E','v':'过剩约 345 万吨','p':'国内，海外同样过剩','src':'行业研究 · C/E'},
                 {'k':'2026E 全球供需','v':'缺口约 80 万吨','p':'Hindalco 预计（C 类）','src':'Hindalco · B/E'},
                 {'k':'铝土矿进口(1-9月)','v':'1.74 亿吨','p':'+10% YoY，几内亚 1.39 亿吨','src':'中研普华 · B'},
@@ -975,11 +922,11 @@ for mid, m in METALS.items():
         'lithium': {'title':'锂 · 中频供需与库存（周/月）',
             'columns':[{'key':'k','label':'指标','align':'left'},{'key':'v','label':'数值','align':'left'},{'key':'p','label':'变化/口径','align':'left'},{'key':'src','label':'来源','align':'left'}],
             'rows':[
-                {'k':'碳酸锂主力','v':'85940 元/吨','p':'12-11；5 月曾 >20 万','src':'新浪期货 · A'},
+                {'k':'碳酸锂主力','v':'85940 元/吨','p':'12-11；5 月曾 >20 万，现已破P90成本带','src':'新浪期货 · A'},
                 {'k':'电碳现货(SMM)','v':'93180 元/吨','p':'11-17，基差 +1750','src':'SMM · B'},
                 {'k':'电池级氢氧化锂','v':'77750 元/吨','p':'12-08，+500','src':'SMM · B'},
                 {'k':'工业级氢氧化锂','v':'67000 元/吨','p':'12-08，+500','src':'SMM · B'},
-                {'k':'碳酸锂仓单','v':'19498 手','p':'11-17，-152 手','src':'广期所 · A'},
+                {'k':'碳酸锂仓单','v':'19498 手','p':'11-17，-152 手（较年中5.6万手大幅注销）','src':'广期所 · A'},
                 {'k':'2025 年价格底部','v':'<6 万元/吨','p':'2025 年中历史低位','src':'百科/媒体 · B'},
                 {'k':'供给扰动','v':'雅保智利 Salar 罢工','p':'尚未转化为实际供应损失','src':'中信期货 · B'},
                 {'k':'12 月排产','v':'预期分歧','p':'需求端拖累重新显现','src':'中信期货 · B'},
@@ -1011,14 +958,50 @@ for mid, m in METALS.items():
     }
     mt = MIDTABLES[mid]
     mt['type'] = 'table'
-    mt['subtitle'] = '中频指标：周/月/季口径，用于验证高频价格信号的可持续性'
+    mt['subtitle'] = '中频指标：周/月/季口径，用于验证高频价格信号与供需平衡表的可持续性'
     mt['note'] = '数据来源见每行；带 E 为预测值/机构预计（C 类），非已实现事实。不同口径不可机械相加。'
     blocks.append(mt)
-    # 核心公司表
+    # ===== Step 3 · 成本曲线安全垫 + 深度前瞻框架 + 长周期复盘 =====
+    if de:
+        blocks.append(de.metal_cost_curve_block(mid))
+    if enrich:
+        blocks.append(enrich.outlook_block(mid, m['name'], m['en']))
+    if lc and mid in ('gold', 'copper'):
+        blocks.extend(lc.metal_blocks(mid))
+    # ===== Step 4 · 高频价格、股商剪刀差与波动率 =====
+    if mid in SYM_MAP:
+        ch = hist_chart(mid+'_price', SYM_MAP[mid], m['name']+'主力', '元/吨（沪金=元/克）', 120,
+                        ma=[(20,'#5b8fc7'),(60,'#8fa9c4')], note=HF_NOTES.get(mid,''), mid=mid)
+        if ch:
+            blocks.append(ch)
+        vc = vol_cone_chart(mid+'_vol', SYM_MAP[mid], m['name'])
+        if vc:
+            blocks.append(vc)
+        vs = vol_stats(SYM_MAP[mid])
+        if vs:
+            blocks.append(volatility_table(mid, m['name'], vs))
+        _snap = spot_snapshot_table(m['name']+' · 专属期货高频快照', mid=mid)
+        if _snap:
+            blocks.append(_snap)
+    else:
+        pool = POOLS[mid]
+        ksym = next((p[3] for p in pool if p[3] in KL), None)
+        if ksym:
+            nm = next(p[0] for p in pool if p[3]==ksym)
+            note = '注：钨/稀土无标准化期货连续合约，以代表性 A 股股价走势作为板块高频情绪代理（C 类）。'
+            if mid == 'tungsten':
+                note = '注：钨无标准化期货连续合约；厦门钨业/翔鹭钨业为代表标的。下方「行业龙头股价走势」可点击标签切换全部龙头（C 类）。'
+            blocks.append(kline_chart(mid+'_proxy', ksym, nm+'（'+m['name']+'代表标的）', note))
+    # 全部龙头股价走势切换图
+    st = stock_trend_multichart(mid, m['name'], LEADER_STOCKS.get(mid, []),
+                                ('钨/稀土无标准化期货连续，以龙头股价走势刻画板块高频情绪（C类）。' if mid in ('tungsten','rareearth') else ''))
+    if st:
+        blocks.append(st)
+    # ===== Step 5 · 选股策略、估值映射、矿山级 KPI 与 5×5 PE 敏感性 =====
+    if de:
+        blocks.append(de.metal_stock_screener_block(mid))
     blocks.append(quote_table(POOLS[mid], m['name']+' · 核心公司行情与估值（A/HK/US）',
-                              '腾讯证券 %s 收盘快照｜PE(NTM) 一致预期口径' % ASOF))
-    # 公司核心KPI卡片(可点击展开):
-    #  黄金用已有的15家矿山级拆解(参考口径); 铜/铝/锂/钨/稀土用新的矿山级深度KPI(探明储量/年开采量/持股/完全成本)
+                              '腾讯证券 %s 收盘快照｜覆盖 %d 家龙头｜PE(NTM) 一致预期口径' % (ASOF, len(POOLS[mid]))))
     if mid == 'gold' and cext:
         blocks.append(cext.company_cards_block(cext.EXTRA_GOLD_COMPANIES))
     elif ld:
@@ -1029,7 +1012,6 @@ for mid, m in METALS.items():
         blocks.append(cext.metal_company_block(mid, m['name']))
     elif mid == 'gold' and enrich:
         blocks.append(enrich.gold_company_block())
-    # 每种金属末尾: 覆盖全部龙头的 5×5 + 公司×金属价格 预期PE敏感性(年份切换)
     if ld:
         blocks.append(ld.build_sensitivity(mid))
     elif cv4:
@@ -1037,22 +1019,29 @@ for mid, m in METALS.items():
     elif cext:
         blocks.append(cext.sensitivity_block(mid))
     tabs.append({'id':mid,'label':m['name'],'hero':{
-        'eyebrow':m['en']+' · HIGH/MID FREQUENCY',
-        'title':m['name']+' <em>高频与中频分析</em>',
-        'lead':m['view']+'高频看价格/库存/持仓，中频看供需平衡与成本曲线，交叉验证趋势可持续性。',
+        'eyebrow':m['en']+' · INVESTMENT VERDICT & DEEP DIVE',
+        'title':m['name']+' <em>投资结论与深度研究</em>',
+        'lead':m['view']+'按「投资结论 → 供需库存 → 成本曲线 → 股商剪刀差与波动率 → 选股排序与PE敏感性」五步闭环呈现。',
         'kpis': m['kpis']
     },'blocks':blocks})
 
 # ---- 跨市场标的页 ----
 eq_blocks = []
+if de:
+    eq_blocks.append(de.all_equities_alpha_table())
 all_rows = []
-for name, mkt, code, tx in sum([POOLS[k] for k in POOLS], []):
-    d = q(tx)
-    if not d: continue
-    all_rows.append({'co':name,'metal':next(k for k,v in POOLS.items() if (name,mkt,code,tx) in v),
-                     'mkt':mkt,'code':code,'px':d.get('px'),'chg':d.get('chg'),
-                     'pe':ntm_pe(tx),'pb':d.get('pb') if d.get('pb') is not None else (d.get('mcap') if mkt=='A' else None),
-                     'mcap':num(d.get('floatcap'),0) if d.get('floatcap') else None})
+_seen_eq = set()
+for m_key, plist in POOLS.items():
+    for name, mkt, code, tx in plist:
+        if (mkt, code) in _seen_eq:
+            continue
+        _seen_eq.add((mkt, code))
+        d = q(tx)
+        if not d: continue
+        all_rows.append({'co':name,'metal':METALS[m_key]['name'],
+                         'mkt':mkt,'code':code,'px':d.get('px'),'chg':d.get('chg'),
+                         'pe':ntm_pe(tx),'pb':d.get('pb') if d.get('pb') is not None else (d.get('mcap') if mkt=='A' else None),
+                         'mcap':num(d.get('floatcap'),0) if d.get('floatcap') else None})
 all_rows.sort(key=lambda r: (r['mkt'], -(r['mcap'] or 0)))
 eq_blocks.append({'type':'table','title':'全样本核心公司行情与估值',
     'subtitle':'%d 家｜A股/港股/美股｜腾讯证券 %s 收盘快照' % (len(all_rows), ASOF),
@@ -1117,13 +1106,15 @@ tabs.append({'id':'equities','label':'核心标的','hero':{
 
 # ---- 框架与方法页 ----
 fr_blocks = []
-fr_blocks.append({'type':'prose','title':'研究框架总纲 · 三层定价逻辑',
-    'html':'<p>有色金属研究的核心是<b>把商品价格拆解为可跟踪的驱动因子，再映射到公司盈利与估值</b>。本终端采用「宏观 → 供给 → 价格 → 利润 → 权益」五层传导，并区分高频（日/周）与中频（月/季）数据。</p>'
-           '<p><b>第一层 · 宏观（金融属性）：</b>实际利率、美元指数、全球流动性决定贵金属与工业金属的估值中枢。黄金与实际利率负相关；铜兼具商品与金融双属性。</p>'
-           '<p><b>第二层 · 供给（刚性约束）：</b>矿端资本开支周期（5-10 年时滞）、配额与出口管制（钨/稀土）、产能天花板（铝）构成供给刚性。TC/RC 是矿-冶炼议价能力的温度计。</p>'
-           '<p><b>第三层 · 需求（结构升级）：</b>电网/AI/新能源车/储能/机器人/军工替代传统地产链，需求结构从「量的扩张」转向「质的升级」。</p>'
-           '<p><b>第四层 · 价格与库存：</b>期货价格 + 现货升贴水 + 显性库存 + 仓单构成短期价格结构。低库存放大价格弹性。</p>'
-           '<p><b>第五层 · 权益映射：</b>资源股 = 价格 × 产量 × (1−成本) 的盈利弹性；加工股 = 加工费/价差 + 副产品。估值需区分周期位置，避免「顶部低 PE 陷阱」。</p>'})
+fr_blocks.append({'type':'prose','title':'研究框架总纲 · 从商品数据到投资结论的五步闭环',
+    'html':'<p>有色金属股票研究的核心不是孤立地预测金属涨跌，而是<b>回答三个闭环问题：①商品基本面处于什么位置（供需/库存/成本曲线）？②股票是否已经 Price-in（股商剪刀差/NTM估值）？③买哪类公司赔率最高（自给率/产量CAGR/价格弹性）？</b></p>'
+           '<p><b>五维量化决策模型（总览页 & 各金属页置顶结论卡）：</b>将站内真实数据整合为五大维度（各 0–20 分，总分 0–100）：'
+           '① <b>供需缺口与刚性（20分）</b>：平衡表 26E/27E 缺口率 + 矿端 TC/产能天花板/配额刚性；'
+           '② <b>库存周期水位（20分）</b>：三大交易所+社会库存近 8 年分位与 6 月去库斜率（铜单独刻画内外分化）；'
+           '③ <b>成本曲线与 P90 安全垫（20分）</b>：现价相对行业 P50/P90 边际成本与新建绿地激励价的位置；'
+           '④ <b>动量与波动率（20分）</b>：MA20/60 趋势、60 日动量与 RV20 历史分位；'
+           '⑤ <b>股商剪刀差与估值性价比（20分）</b>：60 日「龙头股指 − 商品期货」剪刀差 + 板块中位 NTM PE + 26–28 产量 CAGR。</p>'
+           '<p><b>五层传导底座：</b>宏观（实际利率/美元）→ 供给（矿端 CapEx/TC/配额/产能红线）→ 需求（电网/AI/新能源/储能/机器人）→ 价格与库存（期现结构/显性库存）→ 权益映射（统一人民币口径敏感性模型与个股成本安全垫）。</p>'})
 # ===== 五部分完整研究框架（宏观定价 / 供需库存 / 公司资源 / 周期估值 / 赛道差异）=====
 if fx:
     fr_blocks.extend(fx.build_all()['framework'])
@@ -1240,7 +1231,7 @@ data = {
         'en':'Metals & Mining Sector Research',
         'desc':'A股/港股/美股有色金属研究终端：金/铜/铝/锂/钨/稀土六大品种，高频价格/库存/TC + 中频供需平衡/成本 + 波动率研究，前瞻指标传导与多时间维度研判，NTM一致预期估值，事实与研判分离，标注来源与可靠度。',
         'asof':ASOF,
-        'updated':'2026-12-13',
+        'updated':'2026-12-17',
         'footerIntro':'有色金属板块研究子终端，覆盖金/铜/铝/锂/钨/稀土六大品种与 A股/港股/美股核心标的。以高频（日/周）价格、库存、加工费与中频（月/季）供需平衡、成本曲线、财务估值为框架，所有关键数字标注来源、日期、口径与可靠度（A 一手 / B 二手 / C 推演）。',
         'sources':[
             {'name':'腾讯证券','note':'A股/港股/美股行情与估值','url':'https://gu.qq.com/'},
