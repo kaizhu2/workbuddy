@@ -125,12 +125,22 @@ def main():
             _, std = norm(o.get('code'))
             q = quotes.get(std) if std else None
             if q:
-                for k in ('price', 'chg', 'mcap'):
-                    if k in o and q.get(k) is not None:
-                        old = o[k]
-                        o[k] = round(q[k], 3) if k != 'mcap' else round(q[k], 2)
-                        if old != o[k]:
-                            cnt[k] += 1
+                # V2.0 修复：只更新 price / chg_1d / mcap，绝不覆盖历史近一年涨跌幅(chg_1y / 全市场chg)！
+                if 'price' in o and q.get('price') is not None:
+                    old = o['price']
+                    o['price'] = round(q['price'], 3)
+                    if old != o['price']:
+                        cnt['price'] += 1
+                if 'chg_1d' in o and q.get('chg') is not None:
+                    old = o['chg_1d']
+                    o['chg_1d'] = round(q['chg'], 2)
+                    if old != o['chg_1d']:
+                        cnt['chg'] += 1
+                if 'mcap' in o and q.get('mcap') is not None:
+                    old = o['mcap']
+                    o['mcap'] = round(q['mcap'], 2)
+                    if old != o['mcap']:
+                        cnt['mcap'] += 1
                 # 个股透视 EV 自洽：EV = mcap - netcash_yi
                 if 'ev' in o and 'netcash_yi' in o and o.get('netcash_yi') is not None and q.get('mcap') is not None:
                     o['ev'] = round(q['mcap'] - o['netcash_yi'], 2)
