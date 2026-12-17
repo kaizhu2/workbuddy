@@ -136,15 +136,15 @@ GLOBAL_PEERS = [
 ]
 
 MACRO_BENCHMARKS = [
-    ('XBI', 'SPDR美股生物科技ETF (XBI)', 'yf'),
-    ('IBB', '纳斯达克生物科技ETF (IBB)', 'yf'),
-    ('^TNX', '美国10年期国债收益率(%)', 'yf'),
-    ('sh512010', 'A股医药ETF (512010)', 'tx'),
-    ('sh512170', 'A股医疗ETF (512170)', 'tx'),
-    ('sz159992', 'A股创新药ETF (159992)', 'tx'),
-    ('sh513120', '港股创新药ETF (513120)', 'tx'),
-    ('sh560080', 'A股中药ETF (560080)', 'tx'),
-    ('sh000300', '沪深300基准', 'tx'),
+    ('XBI', 'SPDR美股生物科技ETF (XBI)', 'XBI'),
+    ('IBB', '纳斯达克生物科技ETF (IBB)', 'IBB'),
+    ('^TNX', '美国10年期国债收益率(%)', '^TNX'),
+    ('sh512010', 'A股医药ETF (512010)', '512010.SS'),
+    ('sh512170', 'A股医疗ETF (512170)', '512170.SS'),
+    ('sz159992', 'A股创新药ETF (159992)', '159992.SZ'),
+    ('sh513120', '港股创新药ETF (513120)', '513120.SS'),
+    ('sh560080', 'A股中药ETF (560080)', '560080.SS'),
+    ('sh000300', '沪深300ETF (510300)', '510300.SS'),
 ]
 
 
@@ -240,6 +240,66 @@ def fetch_tencent_quotes(std_codes):
     return out
 
 
+def std_to_yf(std):
+    num, mkt = std.split('.')
+    if mkt == 'SH':
+        return num + '.SS'
+    if mkt == 'SZ':
+        return num + '.SZ'
+    if mkt == 'HK':
+        return str(int(num)).zfill(4) + '.HK'
+    return std
+
+
+def fetch_yf_kline(std):
+    """通过 Yahoo Finance 抓取近2年前复权周K线（稳定快速，无腾讯限流问题）。"""
+    sym = std_to_yf(std)
+    url = 'https://query1.finance.yahoo.com/v8/finance/chart/%s?range=2y&interval=1wk' % sym
+    j = fetch_json(url, retries=2, timeout=10)
+    if not j or not (j.get('chart') or {}).get('result'):
+        return {}
+    r = j['chart']['result'][0]
+    ts = r.get('timestamp') or []
+    q = ((r.get('indicators') or {}).get('quote') or [{}])[0]
+    closes = q.get('close') or []
+    vols = q.get('volume') or []
+    pts = []
+    for t, c, v in zip(ts, closes, vols):
+        if c is not None and math.isfinite(c) and c > 0:
+            dt = datetime.fromtimestamp(t, timezone.utc).strftime('%Y-%m-%d')
+            pts.append([dt, round(float(c), 3), round(float(v or 0) / 100.0, 1)])
+    if len(pts) < 4:
+        return {}
+    last_dt, last_px = pts[-1][0], pts[-1][1]
+
+    def ret_w(w):
+        idx = max(0, len(pts) - 1 - w)
+        p0 = pts[idx][1]
+        return round((last_px / p0 - 1) * 100, 1) if p0 > 0 else None
+
+    pts_1y = pts[-53:] if len(pts) >= 53 else pts
+    hi52 = max(x[1] for x in pts_1y)
+    hi2y = max(x[1] for x in pts)
+    lo2y = min(x[1] for x in pts)
+    monthly = {}
+    for dt, px, _ in pts_1y:
+        monthly[dt[:7]] = px
+    return {
+        'chg_1m': ret_w(4),
+        'chg_3m': ret_w(13),
+        'chg_6m': ret_w(26),
+        'chg_1y': ret_w(52) if len(pts) >= 45 else ret_w(len(pts) - 1),
+        'chg_2y': round((last_px / pts[0][1] - 1) * 100, 1),
+        'dd_52w': round((last_px / hi52 - 1) * 100, 1) if hi52 > 0 else 0.0,
+        'px_pct_2y': round((last_px - lo2y) / (hi2y - lo2y) * 100, 1) if hi2y > lo2y else 50.0,
+        'px_date_start': pts[0][0],
+        'px_date_end': last_dt,
+        'px_series': [[x[0], x[1]] for x in pts],
+        'vol_series': [[x[0], x[2]] for x in pts],
+        'monthly_1y': monthly,
+    }
+
+
 def fetch_tx_kline(tx_code, count=520):
     """抓取腾讯前复权日K线（约2年），返回 [[date, close, vol], ...]。"""
     url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=%s,day,,,%d,qfq' % (tx_code, count)
@@ -312,9 +372,12 @@ def fetch_ashare_financials(std_code):
     em_code = mkt + num
     res = {'fin_src': '东方财富F10财报'}
 
-    # 1) 主要财务指标 ZYZBAjaxNew
+    # 1) 主要财务指标 ZYZBAjaxNew（失败则自动 fallback 到 RPT_F10_FINANCE_MAINFINADATA）
     j1 = fetch_json('https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/ZYZBAjaxNew?type=0&code=%s' % em_code)
     rows = (j1 or {}).get('data') or []
+    if not rows:
+        jf = fetch_json('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=ALL&filter=(SECUCODE%%3D%%22%s%%22)&sortColumns=REPORT_DATE&sortTypes=-1&pageSize=6' % std_code)
+        rows = ((jf or {}).get('result') or {}).get('data') or []
     latest = rows[0] if rows else {}
     fy_row = next((r for r in rows if str(r.get('REPORT_DATE', '')).startswith('2025-12-31')), None)
     if not fy_row:
@@ -381,12 +444,15 @@ def fetch_ashare_financials(std_code):
             if res.get('np') and res['np'] > 0.5:
                 res['cfo_np'] = round(res['cfo_yi'] / res['np'] * 100, 0)
 
-    # 4) 资产负债表（现金与有息负债 -> 净现金）
+    # 4) 资产负债表（现金与有息负债 -> 净现金，优先 RPT_DMSK_FN_BALANCE，缺失则 fallback zcfzbAjaxNew）
     j4 = fetch_json('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_DMSK_FN_BALANCE&columns=REPORT_DATE,MONETARYFUNDS,SHORT_LOAN,LONG_LOAN,BOND_PAYABLE,NONCURRENT_LIAB_1YEAR&filter=(SECUCODE%%3D%%22%s%%22)&sortColumns=REPORT_DATE&sortTypes=-1&pageSize=1' % std_code)
     bs_rows = ((j4 or {}).get('result') or {}).get('data') or []
+    if not bs_rows:
+        jb = fetch_json('https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/zcfzbAjaxNew?companyType=4&reportDateType=0&reportType=1&dates=2026-09-30,2026-06-30,2025-12-31&code=%s' % em_code)
+        bs_rows = (jb or {}).get('data') or []
     if bs_rows:
         b = bs_rows[0]
-        cash = fnum(b.get('MONETARYFUNDS')) or 0.0
+        cash = (fnum(b.get('MONETARYFUNDS')) or 0.0) + (fnum(b.get('TRADE_FINASSET_NOTFVTPL')) or 0.0)
         debt = sum(fnum(b.get(k)) or 0.0 for k in ('SHORT_LOAN', 'LONG_LOAN', 'BOND_PAYABLE', 'NONCURRENT_LIAB_1YEAR'))
         res['cash_yi'] = round(cash / 1e8, 1)
         res['debt_yi'] = round(debt / 1e8, 1)
@@ -541,15 +607,30 @@ def fetch_yf_series(symbol, range_='2y', interval='1wk'):
 
 
 def main():
-    print('[1/5] Fetching Tencent live quotes for %d core companies...' % len(CORE_UNIVERSE))
+    old_co_map = {}
+    old_gp = {}
+    old_bm = {}
+    if os.path.exists(OUT_PATH):
+        try:
+            old_d = json.load(open(OUT_PATH, encoding='utf-8'))
+            old_co_map = {c['code']: c for c in old_d.get('companies', []) if c.get('code')}
+            old_gp = old_d.get('global_peers') or {}
+            old_bm = old_d.get('benchmarks') or {}
+        except Exception:
+            pass
+
+    print('[1/5] Fetching Tencent live quotes for %d core companies...' % len(CORE_UNIVERSE), flush=True)
     std_codes = [x[1] for x in CORE_UNIVERSE]
     quotes = fetch_tencent_quotes(std_codes)
-    print('  -> Quotes fetched: %d / %d' % (len(quotes), len(std_codes)))
+    print('  -> Quotes fetched: %d / %d' % (len(quotes), len(std_codes)), flush=True)
 
-    print('[2/5] Fetching 2-year qfq daily K-lines (Tencent) for 70 core companies...', flush=True)
+    print('[2/5] Fetching 2-year qfq K-lines (Yahoo Finance + Tencent fallback) for 70 core companies...', flush=True)
     klines = {}
     def _kl(code):
-        return code, calc_kline_metrics(fetch_tx_kline(std_to_tx(code), count=520))
+        km = fetch_yf_kline(code)
+        if not km:
+            km = calc_kline_metrics(fetch_tx_kline(std_to_tx(code), count=520))
+        return code, km
     with ThreadPoolExecutor(max_workers=8) as ex:
         futs = [ex.submit(_kl, x[1]) for x in CORE_UNIVERSE]
         for done_i, fut in enumerate(as_completed(futs), 1):
@@ -574,8 +655,8 @@ def main():
                 print('  -> Financials progress: %d / %d (%s: gm=%s, roe=%s, rd=%s)' % (
                     done_i, len(CORE_UNIVERSE), name, fin.get('gm'), fin.get('roe'), fin.get('rd_rate')), flush=True)
 
-    print('[4/5] Fetching global pharma peers & macro benchmarks...', flush=True)
-    global_peers = {}
+    print('[4/5] Fetching global pharma peers & macro benchmarks (Yahoo Finance)...', flush=True)
+    global_peers = dict(old_gp)
     def _gp(item):
         sym, label, desc = item
         d = fetch_yf_series(sym, '2y', '1wk')
@@ -588,67 +669,61 @@ def main():
             if d:
                 global_peers[sym] = d
 
-    benchmarks = {}
+    benchmarks = dict(old_bm)
     def _bm(item):
-        sym, label, src = item
-        if src == 'yf':
-            d = fetch_yf_series(sym, '2y', '1wk')
-            if d:
-                d['name'] = label
-            return sym, d
-        kl = fetch_tx_kline(sym, count=520)
-        if not kl:
-            return sym, None
-        step = max(1, len(kl) // 104)
-        pts = [[x[0], x[1]] for x in kl[::step]]
-        if pts[-1][0] != kl[-1][0]:
-            pts.append([kl[-1][0], kl[-1][1]])
-        px = kl[-1][1]
-        p_1y = kl[-245][1] if len(kl) > 245 else kl[0][1]
-        p_3m = kl[-63][1] if len(kl) > 63 else kl[0][1]
-        return sym, {
-            'symbol': sym, 'name': label, 'price': round(px, 3),
-            'chg_3m': round((px / p_3m - 1) * 100, 1),
-            'chg_1y': round((px / p_1y - 1) * 100, 1),
-            'chg_2y': round((px / kl[0][1] - 1) * 100, 1),
-            'series': pts,
-        }
+        key, label, yf_sym = item
+        d = fetch_yf_series(yf_sym, '2y', '1wk')
+        if d:
+            d['symbol'] = yf_sym
+            d['name'] = label
+        return key, d
     with ThreadPoolExecutor(max_workers=5) as ex:
-        for sym, d in ex.map(_bm, MACRO_BENCHMARKS):
+        for key, d in ex.map(_bm, MACRO_BENCHMARKS):
             if d:
-                benchmarks[sym] = d
+                benchmarks[key] = d
 
-    print('[5/5] Merging and saving live_market_financials.json...')
+    print('[5/5] Merging (with fallback protection) and saving live_market_financials.json...', flush=True)
     companies = []
     FX_TO_CNY = {'CNY': 1.0, 'HKD': 0.92, 'USD': 7.2}
     for name, code, sub, role in CORE_UNIVERSE:
+        prev = old_co_map.get(code, {})
         q = quotes.get(code, {})
         km = klines.get(code, {})
         fin = financials.get(code, {})
-        ccy = q.get('ccy') or ('HKD' if code.endswith('.HK') else 'CNY')
-        mcap = q.get('mcap')
-        mcap_cny = round(mcap * FX_TO_CNY.get(ccy, 1.0), 1) if mcap is not None else None
+        ccy = q.get('ccy') or prev.get('ccy') or ('HKD' if code.endswith('.HK') else 'CNY')
+        mcap = q.get('mcap') if q.get('mcap') is not None else prev.get('mcap')
+        mcap_cny = round(mcap * FX_TO_CNY.get(ccy, 1.0), 1) if mcap is not None else prev.get('mcap_cny')
+        price = q.get('price') if q.get('price') is not None else prev.get('price')
         # 港股股息率补算（若腾讯无值且财报有每股TTM派息）
         div_yield = q.get('div_yield')
-        if div_yield is None and fin.get('div_ps_ttm') and q.get('price') and q['price'] > 0:
-            dy = fin['div_ps_ttm'] / q['price'] * 100
+        if div_yield is None and fin.get('div_ps_ttm') and price and price > 0:
+            dy = fin['div_ps_ttm'] / price * 100
             if 0 < dy < 20:
                 div_yield = round(dy, 2)
-        ev = round(mcap - fin['netcash_yi'], 1) if (mcap is not None and fin.get('netcash_yi') is not None) else None
+        if div_yield is None:
+            div_yield = prev.get('div_yield')
 
-        rec = {
+        # 以旧快照为底座，新抓到的非空字段逐一覆盖，防止单次接口抖动丢字段
+        rec = dict(prev)
+        rec.update({
             'name': name, 'code': code, 'market': 'HK' if code.endswith('.HK') else 'A',
             'sub': sub, 'role': role, 'ccy': ccy,
-            'price': q.get('price'), 'chg_1d': q.get('chg_1d'),
+            'price': price,
+            'chg_1d': q.get('chg_1d') if q.get('chg_1d') is not None else prev.get('chg_1d'),
             'mcap': round(mcap, 2) if mcap is not None else None,
             'mcap_cny': mcap_cny,
-            'pe_ttm': round(q['pe_ttm'], 1) if q.get('pe_ttm') is not None else None,
-            'pb': round(q['pb'], 2) if q.get('pb') is not None else None,
+            'pe_ttm': round(q['pe_ttm'], 1) if q.get('pe_ttm') is not None else prev.get('pe_ttm'),
+            'pb': round(q['pb'], 2) if q.get('pb') is not None else prev.get('pb'),
             'div_yield': round(div_yield, 2) if div_yield is not None else None,
-            'ev': ev,
-        }
-        rec.update(km)
-        rec.update(fin)
+        })
+        for k, v in km.items():
+            if v is not None:
+                rec[k] = v
+        for k, v in fin.items():
+            if v is not None:
+                rec[k] = v
+        if rec.get('mcap') is not None and rec.get('netcash_yi') is not None:
+            rec['ev'] = round(rec['mcap'] - rec['netcash_yi'], 1)
         companies.append(rec)
 
     payload = {
@@ -662,7 +737,7 @@ def main():
     with open(OUT_PATH, 'w', encoding='utf-8') as f:
         json.dump(payload, f, ensure_ascii=False, indent=1)
     print('DONE! Saved %s (%d companies, %d global peers, %d benchmarks)' % (
-        OUT_PATH, len(companies), len(global_peers), len(benchmarks)))
+        OUT_PATH, len(companies), len(global_peers), len(benchmarks)), flush=True)
 
 
 if __name__ == '__main__':

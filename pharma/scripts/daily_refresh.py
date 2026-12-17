@@ -1,29 +1,33 @@
 # -*- coding: utf-8 -*-
 """
-医药板块研究站 · 每日行情刷新（供 GitHub Actions 调用）
+医药板块研究站 v2.0 · 每日全量数据刷新与页面重建（供 GitHub Actions 定时调用）
 
-设计原则（真实性 / 一致性）：
-  1. 只刷新「有实时公开源、口径明确」的纯行情字段：现价 price、当日涨跌幅 chg、总市值 mcap。
-  2. 腾讯行情(https://qt.gtimg.cn) 为免费公开实时源；总市值口径与站内存量数据一致（亿元，A股CNY/港股HKD）。
-  3. PE / PS / 财务 / 一致预期 / BD / 管线 / 审批 / 新闻 等为低频研究数据，口径复杂，
-     不随每日行情刷新，避免把研判/估值基准的口径冲掉。
-  4. 个股透视页 EV = mcap - netcash_yi，随 mcap 同步保持自洽（若有净现金字段）。
-  5. 幂等：无实质变化则不写回，避免无意义提交。
+工作流（严格保持 v2.0 14页签完整格式）：
+  1. 运行 fetch_pharma_data.main()：抓取最新 70 家核心龙头腾讯实时行情、近2年前复权K线(YF)、
+     东财F10最新三表与一致预期、全球医药对标(XBI/美债10Y/LLY等)，写入 live_market_financials.json（带旧值兜底）。
+  2. 运行 build_site.rebuild()：重算 11 大子赛道五维评分与 70 只核心个股四维投资建议，
+     按当前 v2.0 14页签结构重新生成 decision_results.json 与 sector_data.js。
+  3. 对全市场扩展清单（非核心70部分）同步刷新腾讯最新 price / mcap / ev（绝不覆盖 chg_1y）。
+  4. 若步骤1遇网络极端异常，自动降级为仅刷新腾讯行情并保底执行 build_site.rebuild()。
 
 用法：
-  python3 pharma_daily_refresh.py                # 抓取并写回 pharma/data/sector_data.js
-  python3 pharma_daily_refresh.py --dry-run      # 只预览，不写文件
+  python3 pharma/scripts/daily_refresh.py                # 完整每日刷新（默认）
+  python3 pharma/scripts/daily_refresh.py --quotes-only  # 仅刷新腾讯行情 + 重算决策/重建站点
+  python3 pharma/scripts/daily_refresh.py --dry-run      # 只预览行情抓取，不写回文件
 """
-import json, re, sys, time, urllib.request, os
+import json, os, re, sys, time, urllib.request
 from datetime import datetime, timezone, timedelta
 
-SECTOR_JS = os.environ.get('SECTOR_JS', 'pharma/data/sector_data.js')
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.normpath(os.path.join(HERE, '..', 'data'))
+SECTOR_JS = os.environ.get('SECTOR_JS', os.path.join(DATA_DIR, 'sector_data.js'))
 DRY = '--dry-run' in sys.argv
+QUOTES_ONLY = '--quotes-only' in sys.argv
 CST = timezone(timedelta(hours=8))
 TODAY = datetime.now(CST).strftime('%Y-%m-%d')
 
-# 腾讯行情字段索引（A股/港股格式统一）
 IDX_PRICE, IDX_CHG, IDX_MCAP = 3, 32, 45
+sys.path.insert(0, HERE)
 
 
 def norm(code):
@@ -86,16 +90,15 @@ def fetch_quotes(std_codes):
     return out
 
 
-def main():
+def refresh_sector_quotes_only():
+    """仅刷新 sector_data.js 中的 price / chg_1d / mcap / ev（绝不覆盖 chg_1y）。"""
     raw = open(SECTOR_JS, encoding='utf-8').read()
     prefix_end = raw.index('*/') + 2
     head = raw[:prefix_end]
     js = raw[raw.index('{', prefix_end):raw.rfind('}') + 1]
     D = json.loads(js)
 
-    # 1) 收集所有出现的规范化代码
     std_codes = set()
-
     def collect(o):
         if isinstance(o, dict):
             c = o.get('code')
@@ -110,22 +113,21 @@ def main():
                 collect(v)
 
     collect(D)
-    print('发现代码 %d 个' % len(std_codes))
+    print('发现代码 %d 个' % len(std_codes), flush=True)
     quotes = fetch_quotes(sorted(std_codes))
-    print('抓到行情 %d 个' % len(quotes))
+    print('抓到行情 %d 个' % len(quotes), flush=True)
     if len(quotes) < 10:
         print('抓取失败过多，放弃写回以保护数据')
         return 1
 
-    # 2) 递归刷新纯行情字段（只改已存在的键，不新增）
-    cnt = dict(price=0, chg=0, mcap=0, ev=0, date=0)
+    cnt = dict(price=0, chg_1d=0, mcap=0, ev=0)
+    FX_TO_CNY = {'CNY': 1.0, 'HKD': 0.92, 'USD': 7.2}
 
     def refresh(o):
         if isinstance(o, dict):
             _, std = norm(o.get('code'))
             q = quotes.get(std) if std else None
             if q:
-                # V2.0 修复：只更新 price / chg_1d / mcap，绝不覆盖历史近一年涨跌幅(chg_1y / 全市场chg)！
                 if 'price' in o and q.get('price') is not None:
                     old = o['price']
                     o['price'] = round(q['price'], 3)
@@ -135,18 +137,15 @@ def main():
                     old = o['chg_1d']
                     o['chg_1d'] = round(q['chg'], 2)
                     if old != o['chg_1d']:
-                        cnt['chg'] += 1
+                        cnt['chg_1d'] += 1
                 if 'mcap' in o and q.get('mcap') is not None:
                     old = o['mcap']
                     o['mcap'] = round(q['mcap'], 2)
                     if old != o['mcap']:
                         cnt['mcap'] += 1
-                # 个股透视 EV 自洽：EV = mcap - netcash_yi
                 if 'ev' in o and 'netcash_yi' in o and o.get('netcash_yi') is not None and q.get('mcap') is not None:
                     o['ev'] = round(q['mcap'] - o['netcash_yi'], 2)
                     cnt['ev'] += 1
-                # V12: 核心表市值RMB折算列随 mcap 同步（近似汇率，跨币种可比）
-                FX_TO_CNY = {'CNY': 1.0, 'HKD': 0.92, 'USD': 7.2}
                 if 'mcap_cny' in o and q.get('mcap') is not None:
                     ccy = o.get('ccy') or o.get('ccy_mcap') or 'CNY'
                     o['mcap_cny'] = round(q['mcap'] * FX_TO_CNY.get(ccy, 1.0), 1)
@@ -157,28 +156,40 @@ def main():
                 refresh(v)
 
     refresh(D)
-
-    # 3) 更新时间戳
-    meta = D.get('meta', {})
-    meta['updated'] = TODAY
-    asof = meta.get('asof', '')
-    asof = re.sub(r'行情[^·]*·', '行情 腾讯行情 %s ·' % TODAY, asof)
-    meta['asof'] = asof
-    cnt['date'] += 1
-    print('更新计数:', cnt)
-
-    # 4) 幂等写回
-    new_js = json.dumps(D, ensure_ascii=False, indent=1)
-    if new_js == js and meta.get('updated') == TODAY:
-        print('无实质变化，跳过写回')
-        return 0
+    print('全站行情刷新计数:', cnt, flush=True)
     if DRY:
         print('[dry-run] 不写文件')
         return 0
+
+    meta = D.get('meta', {})
+    meta['updated'] = TODAY
+    meta['asof'] = re.sub(r'行情[^·]*·', '行情 腾讯/YF %s ·' % TODAY, meta.get('asof', ''))
+    new_js = json.dumps(D, ensure_ascii=False, indent=1)
     with open(SECTOR_JS, 'w', encoding='utf-8') as f:
         f.write(head + '\nwindow.SECTOR_DATA = ' + new_js + ';\n')
-    print('已写回', SECTOR_JS, '日期', TODAY)
+    print('已写回', SECTOR_JS, '日期', TODAY, flush=True)
     return 0
+
+
+def main():
+    if DRY:
+        return refresh_sector_quotes_only()
+
+    if not QUOTES_ONLY:
+        print('=== [Step 1/3] Running fetch_pharma_data.py (70 core stocks + F10 + K-lines + global peers) ===', flush=True)
+        try:
+            import fetch_pharma_data
+            fetch_pharma_data.main()
+        except Exception as e:
+            print('WARN: fetch_pharma_data failed (%r), falling back to quotes-only refresh' % e, flush=True)
+            return refresh_sector_quotes_only()
+
+    print('=== [Step 2/3] Running build_site.py (5-dim subsector engine + 70-stock 4-dim advice + 14 tabs) ===', flush=True)
+    import build_site
+    build_site.rebuild()
+
+    print('=== [Step 3/3] Refreshing remaining non-core quotes in sector_data.js ===', flush=True)
+    return refresh_sector_quotes_only()
 
 
 if __name__ == '__main__':

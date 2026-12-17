@@ -1,13 +1,10 @@
 name: pharma-daily
 
-# 医药板块研究站 · 每日行情刷新
-# 每天北京时间 04:52（UTC 20:52 前一日）抓取腾讯行情，刷新核心33家及全市场清单的
-# 现价 / 当日涨跌幅 / 总市值，并把刷新后的 pharma/data/sector_data.js 提交推送。
-# 说明：
-#   - 只刷新有实时公开源、口径明确的纯行情字段；PE/财务/一致预期/BD/管线/审批/新闻等
-#     低频研究数据不随每日行情变动，避免冲掉估值基准口径（见脚本内注释）。
-#   - 脚本幂等：行情无变化则不写回、不提交。
-#   - 错开整点（04:52）避免 GitHub 调度高峰丢弃；页面右上角「更新」可走 workflow_dispatch。
+# 医药板块研究站 v2.0 · 每日全量数据刷新与页面重建
+# 每天北京时间 04:52（UTC 20:52 前一日）自动执行：
+#   1. fetch_pharma_data.py：抓取70家核心龙头实时行情/2年K线/东财F10财报/一致预期/全球对标
+#   2. build_site.py：重算11大子赛道五维评分与70只核心个股四维投资建议，重建14页签 sector_data.js
+#   3. 同步刷新全市场扩展清单实时行情，并提交推送 live_market_financials.json / decision_results.json / sector_data.js
 on:
   schedule:
     - cron: "52 20 * * *"    # UTC 20:52 = 北京 04:52
@@ -23,7 +20,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,20 +30,20 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Refresh pharma quotes
-        run: python3 pharma/scripts/daily_refresh.py
+      - name: Refresh pharma v2.0 data & rebuild site
+        run: python3 -u pharma/scripts/daily_refresh.py
 
       - name: Commit and push
         run: |
           git config user.name "pharma-data-bot"
           git config user.email "pharma-data-bot@users.noreply.github.com"
-          git add pharma/data/sector_data.js
+          git add pharma/data/live_market_financials.json pharma/data/decision_results.json pharma/data/sector_data.js
           if git diff --cached --quiet; then
-            echo "无行情变化，跳过提交"
+            echo "无实质数据变化，跳过提交"
             exit 0
           fi
           git diff --cached --stat
-          git commit -m "data(pharma): daily quotes refresh $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+          git commit -m "data(pharma): v2.0 daily refresh & 11-subsector rebuild $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
           git fetch origin main
           git rebase origin/main || { git rebase --abort; exit 1; }
           git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
