@@ -113,19 +113,18 @@ def hk_connect():
 
 def chinext():
     """国证指数官网创业板指(399006)成分；失败时东财 clist 兜底。
-    API 一次返回全部 100 只，无需翻页。dateStr 用当前月，空则退上月。"""
-    import requests
+    API 一次返回全部 100 只，无需翻页。dateStr 用当前月，空则退上月。
+    注意: 用 emlib.http_bytes(urllib) 而非 requests —— GitHub runner 未装 requests。"""
     this_month = datetime.now(TZ_BJ).strftime('%Y-%m')
     prev_month = (datetime.now(TZ_BJ).replace(day=1) - timedelta(days=1)).strftime('%Y-%m')
     last = None
     for ds in (this_month, prev_month):
         for _ in range(3):
             try:
-                r = requests.get('http://www.cnindex.com.cn/sample-detail/detail',
-                                 params=dict(indexcode='399006', dateStr=ds, pageNum=1, rows=200),
-                                 headers={'User-Agent': 'Mozilla/5.0'}, timeout=20)
-                r.raise_for_status()
-                rows = r.json()['data']['rows']
+                data = emlib.http_bytes(
+                    'http://www.cnindex.com.cn/sample-detail/detail?indexcode=399006&dateStr=%s&pageNum=1&rows=200' % ds,
+                    timeout=20, tries=2)
+                rows = json.loads(data)['data']['rows']
                 out = [(str(x['seccode']).zfill(6), str(x['secname']).strip()) for x in rows]
                 if len(out) < 50:
                     raise RuntimeError('cnindex 行数异常: %d' % len(out))
