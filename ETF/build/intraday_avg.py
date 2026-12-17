@@ -3,23 +3,15 @@
 """
 国家队载体：近 20 个交易日的「日内分时累计资金流」均值曲线。
 
-数据源：新浪 5 分钟 K 线（腾讯 minute 接口只给当日，day 接口只给 5 天，
-        新浪 5 分钟 K 线 datalen=1100 可覆盖约 23 个交易日）。
+数据源：新浪 5 分钟 K 线（datalen=1100 可覆盖约 23 个交易日）。
 
-口径与页面日频资金流一致（Chaikin 成交额方向）：
-    单根 K 线资金流 = 成交额 × (2×收盘 - 最高 - 最低) / (最高 - 最低)
-    当日分时累计资金流 = 从开盘到该分钟的逐根累加（亿元）
+口径与页面日频资金流一致（Chaikin 成交额方向，且消除盘中前视偏差）：
+    截至 t 时刻的滚动最高/最低：H_t = max(high_1..t), L_t = min(low_1..t)
+    截至 t 时刻的累计资金流 = 截至 t 时刻累计成交额 × (2×现价 - H_t - L_t) / (H_t - L_t)
+    收盘末点严格等于全天日频 Chaikin 净流入，且盘中任意时刻与实时行情严格可比（无未来函数）。
 对最近 20 个完整交易日按「日内时间点」求均值，得到一条可复用的基准曲线。
 
-输出：ETF/build/intraday_avg.json
-  {
-    "days": 20, "asof": "YYYY-MM-DD",
-    "times": ["09:35", ..., "15:00"],       # 48 个 5 分钟点
-    "avg":   [x1, ... x48],                  # 国家队组合 20 日均值（亿元，累计）
-    "per_etf": {"sh510300": {"avg":[...], "days":20}, ...}
-  }
-
-注意：本脚本不参与每日必跑链路的强校验；失败时 mkdata.py 会回退为上次结果。
+注意：STATE_TEAM 21 只国家队成分股保持原样不变！
 """
 import json
 import os
@@ -31,7 +23,7 @@ from datetime import datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "intraday_avg.json")
 
-# 与 mkdata.py 的 STATE_TEAM 保持一致（21 只）
+# 与 mkdata.py 的 STATE_TEAM 保持一致（21 只，严禁改动）
 STATE_TEAM = [
     "sh510050", "sh510210", "sh510300", "sh510310", "sh510330",
     "sh510500", "sh510590", "sh512100", "sh512500", "sz159629",
@@ -78,9 +70,8 @@ def fetch_kline(code, retry=3):
 def day_curve(rows):
     """把某一天的 5 分钟 K 线转成 48 点分时累计资金流（亿元）。
 
-    关键：分母用「当日全局最高/最低」，与日频 Chaikin 口径完全一致——
-    收盘时累计值 = 当日成交额 × (2×收盘 − 日高 − 日低)/(日高 − 日低)，
-    正好等于 fetch.py 算出的日频 flow，分时曲线因此可与日频数据互相校验。
+    使用截至当前时刻的滚动最高/最低（running H/L），消除盘中前视偏差；
+    收盘末点仍严格等于全天成交额 × (2×收盘 − 日高 − 日低)/(日高 − 日低) = 日频 flow。
     """
     parsed = []
     for r in rows:
@@ -92,20 +83,22 @@ def day_curve(rows):
             continue
     if not parsed:
         return {}
-    H = max(p[1] for p in parsed)
-    L = min(p[2] for p in parsed)
-    rng = H - L
     out = {}
     cum_amt = 0.0
+    run_h = -1e18
+    run_l = 1e18
     prev_close = None
     for t, hi, lo, cl, amt in parsed:
         cum_amt += amt                       # 当日累计成交额（亿元）
+        if hi > run_h:
+            run_h = hi
+        if lo < run_l:
+            run_l = lo
+        rng = run_h - run_l
         if rng > 0:
-            mfm = (2 * cl - H - L) / rng
+            mfm = (2 * cl - run_h - run_l) / rng
         else:
             mfm = 0.0 if prev_close is None else (1.0 if cl >= prev_close else -1.0)
-        # 与日频/快照口径一致：累计成交额 × 价格位置
-        # 这样收盘末点 = 全天成交额 × (2×收盘 − 日高 − 日低)/(日高 − 日低) = 日频 flow
         out[t] = round(cum_amt * max(-1.0, min(1.0, mfm)), 4)
         prev_close = cl
     # 低流动性品种个别分钟无成交，用前值补齐
@@ -162,9 +155,7 @@ def main():
         print("ERROR 没有拿到任何分时数据，保留上次结果")
         return 1
 
-    # 组合均值：先按 ETF 求 20 日均值，再横向相加（线性，等价先加后平均）
     combo = [round(sum(v["avg"][i] for v in results.values()), 4) for i in range(len(SLOTS))]
-    # 天数取中位数，避免个别低流动性 ETF 把整体拉低
     ds = sorted(v["days"] for v in results.values())
     days = ds[len(ds) // 2]
 

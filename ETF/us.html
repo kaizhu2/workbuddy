@@ -3,11 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>美股 ETF 逐类拆解 · ETF 资金流向看板</title>
-<meta name="description" content="美股 ETF 资金流向与对应标的走势。">
+<title>美股前 50 大股票 ETF 逐类拆解 · ETF 资金流向看板</title>
+<meta name="description" content="美股前 50 大股票类 ETF（宽基/科技成长/价值红利/中小盘广度/全球非美）资金流向与投资逻辑传导结论。">
 <link rel="stylesheet" href="./style.css">
 <script src="./vendor/echarts.min.js"></script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script defer data-domain="kaizhu2.github.io" src="https://plausible.io/js/script.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/unified-echarts.js"></script>
 </head>
 <body>
 
@@ -19,6 +23,8 @@
       <a href="./cn.html">A股 ETF</a>
       <a href="./hk.html">港股 ETF</a>
       <a href="./us.html" class="on">美股 ETF</a>
+      <a href="./gold.html">黄金 ETF</a>
+      <a href="./btc.html">BTC ETF</a>
     </nav>
     <div class="sp"></div>
     <div class="hdmeta" id="hdmeta"></div>
@@ -32,14 +38,19 @@
 <div class="wrap">
 
   <div class="hero" style="padding-bottom:0">
-    <div class="eyebrow">ETF Sector Detail · US</div>
-    <h1><em>美股 ETF</em> 逐类拆解</h1>
-    <p class="lead">BTC 现货 ETF 七强与黄金/金矿 ETF，对标 BTC 现货与黄金现货价格，每日资金流与研判。</p>
+    <div class="eyebrow">ETF Sector Detail · US Top 50 Equities</div>
+    <h1><em>美股股票 ETF</em>（前 50 大）逐类拆解</h1>
+    <p class="lead">按资产规模（AUM）筛选美股市场<b>前 50 大股票类 ETF</b>（剔除纯债、货币及商品），按「核心宽基 12 只 / 科技成长 11 只 / 价值红利 10 只 / 中小盘广度 7 只 / 全球非美 10 只」五大维度拆解，捕捉美股 Beta 承接、风格轮动与市场广度。</p>
   </div>
 
+  <section id="logicChain">
+    <div class="sh"><span class="en">00 / Logic Chain</span><h2>美股资金传导链与投资结论</h2><div class="line"></div></div>
+    <div id="mktChain"></div>
+  </section>
+
   <section id="cats">
-    <div class="sh"><span class="en">01 / Sector Detail</span><h2>美股 ETF · 2 大类</h2><div class="line"></div></div>
-    <p class="sub">每张卡片：上方是<b>每日净流入</b>（柱）与<b>累计净流入</b>（线），下方是<b>对应指数/标的价格</b>与 MA20；右侧是该类别的研判、关键位与成分 ETF 明细。回到总览请点顶部导航或左上角 <a href="./index.html">总览</a>。</p>
+    <div class="sh"><span class="en">01 / Sector Detail</span><h2>美股前 50 大股票 ETF · <span id="catCount">5</span> 大类</h2><div class="line"></div></div>
+    <p class="sub">所有金额已按实时 <code>USD/CNY</code> 汇率折算为亿元人民币便于跨市场横向对比；原黄金与 BTC ETF 已拆分至独立页面（<a href="./gold.html">黄金 ETF</a> · <a href="./btc.html">BTC ETF</a>）。</p>
     <div id="catList"></div>
   </section>
 
@@ -47,14 +58,13 @@
     <div class="fg">
       <div>
         <h4>方法论（不藏起来的那部分）</h4>
-        <p><b>资金流怎么算的：</b>ETF 没有公开的每日申赎数据，所以这里用<b>成交额加权方向系数</b>（Chaikin Money Flow 的口径）：<code>净流入 = 成交额 × (2×收盘 − 最高 − 最低) ÷ (最高 − 最低)</code>。收盘越靠近当日最高，说明买盘越主导，计为正流入；越靠近最低计为负。这是<b>估算值</b>，衡量的是“钱的意愿”，不是申赎份额。</p>
-        <p><b>跨市场可比：</b>美股、港股成交额分别按 <code>USD/CNY</code>、<code>HKD/CNY</code> 汇率折算成亿元人民币；A股 ETF 的成交量单位是“手”，已×100 还原为份额。</p>
-        <p><b>数据源：</b>A股/港股 ETF 与指数 ← 腾讯财经日线 + 实时快照；美股 ETF ← Nasdaq 官方历史行情；BTC/黄金现货 ← Binance（BTCUSDT / PAXGUSDT）；场外联接基金 ← 天天基金（单位净值 / 季报申赎）。全部为公开免费接口，每日收盘后重跑。</p>
-        <p><b>免责：</b>本页所有“偏多/偏空”均为基于历史数据的统计推演，样本内检验，不构成投资建议。资金流是估算值，模型有失效期，请以失效位（MA20 / 20 日高低点）作为纪律。</p>
+        <p><b>样本筛选：</b>基于美股上市股票类 ETF 资产规模（AUM）排名前 50 名（VOO/IVV/SPY/VTI/QQQ 至 SCHB），覆盖标普 500、纳指 100、罗素 2000、风格因子及全球发达/新兴市场，不含债券、国债及商品 ETF。</p>
+        <p><b>资金流口径：</b>Chaikin 成交额方向加权估算，按实时 <code>USD/CNY</code> 汇率折算亿元人民币；行情源为 Yahoo Finance + Nasdaq 官方历史行情双源兜底。</p>
+        <p><b>免责：</b>本页所有研判均为基于历史数据的统计推演，不构成投资建议。</p>
       </div>
       <div>
         <h4>关于</h4>
-        <p>这个页面是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的一个子终端，与其他终端共用同一套数据口径与视觉语言；逐类拆解分三个市场子页：<a href="./cn.html">A股</a> · <a href="./hk.html">港股</a> · <a href="./us.html">美股</a>。</p>
+        <p>本页为 <a href="../index.html">港股研究终端 HK Research Desk</a> 子终端；市场子页：<a href="./cn.html">A股</a> · <a href="./hk.html">港股</a> · <a href="./us.html">美股</a> · <a href="./gold.html">黄金</a> · <a href="./btc.html">BTC</a>。</p>
         <p style="margin-top:18px;color:#9aa4ae">生成时间 <span id="genAt" class="num"></span><br>数据截至 <span id="dataAt" class="num"></span></p>
       </div>
     </div>

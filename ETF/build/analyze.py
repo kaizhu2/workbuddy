@@ -48,30 +48,36 @@ def main():
     raw = json.load(open(RAW))
     cats = []
     for c in raw["cats"]:
+        if not c["funds"]:
+            continue
         ds, flows, amts = series_map(c["funds"])
-        n = len(flows)
+        amts_list = [round(amts[d], 3) for d in ds]
         cum = list(np.cumsum(flows).round(2))
         amt_daily = sum(f["amt20"] for f in c["funds"])          # 日均成交额(亿元)
-        f1 = sum(f["flow1"] for f in c["funds"])
-        f5 = sum(f["flow5"] for f in c["funds"])
-        f20 = sum(f["flow20"] for f in c["funds"])
-        f60 = sum(f["flow60"] for f in c["funds"])
-        turn20 = sum(amts[d] for d in ds[-20:])          # 近20日实际成交额合计
+        # 严格按类别自身完整交易日窗口加总，确保与成分股 f1/f5/f20/f60 口径完全一致
+        f1 = round(flows[-1], 2)
+        f5 = round(sum(flows[-5:]), 2)
+        f20 = round(sum(flows[-20:]), 2)
+        f60 = round(sum(flows[-60:]), 2)
+        turn1 = amts[ds[-1]]
         turn5 = sum(amts[d] for d in ds[-5:])
-        intensity20 = f20 / turn20 * 100 if turn20 else 0.0
+        turn20 = sum(amts[d] for d in ds[-20:])          # 近20日实际成交额合计
+        turn60 = sum(amts[d] for d in ds[-60:])
+        intensity1 = f1 / turn1 * 100 if turn1 else 0.0
         intensity5 = f5 / turn5 * 100 if turn5 else 0.0
+        intensity20 = f20 / turn20 * 100 if turn20 else 0.0
+        intensity60 = f60 / turn60 * 100 if turn60 else 0.0
         accel = intensity5 - intensity20
         pos_days = sum(1 for x in flows[-20:] if x > 0)
         bs = bench_stats(c["bench"][0]["series"]) if c["bench"] else None
         if bs is None:
-            px = [row[1] for f in c["funds"] for row in f["series"]]
             bs = dict(last=0, last_date=ds[-1], r1=0, r5=0, r20=0, r60=0, r120=0, ma20=0, ma60=0,
                       dev20=0, dev60=0, vol20=0, hi20=0, lo20=0, hi60=0, lo60=0)
-        # ---- 评分 ----
-        s_flow = squash(intensity20 / 15.0)          # 20日资金强度（±15% 打满）
-        s_mom = squash(bs["r20"] / 12.0)             # 20日动量
-        s_acc = squash(accel / 20.0)                 # 资金加速
-        s_pos = squash(bs["dev20"] / 6.0)            # 相对MA20位置
+        # ---- 初始评分（后续由 final_score.py 截面标准化覆盖） ----
+        s_flow = squash(intensity20 / 15.0)
+        s_mom = squash(bs["r20"] / 12.0)
+        s_acc = squash(accel / 20.0)
+        s_pos = squash(bs["dev20"] / 6.0)
         score = 0.38 * s_flow + 0.24 * s_mom + 0.20 * s_acc + 0.18 * s_pos
         if score > 0.28: verdict, tone = "偏多", "up"
         elif score > 0.10: verdict, tone = "温和偏多", "up"
@@ -80,11 +86,14 @@ def main():
         else: verdict, tone = "中性震荡", "flat"
         conf = round(min(0.86, 0.34 + abs(score) * 1.05) * 100)
         cats.append(dict(key=c["key"], name=c["name"], short=c["short"], mkt=c["mkt"],
-                         dates=ds, flows=[round(x, 2) for x in flows], cum=cum,
-                         f1=round(f1, 2), f5=round(f5, 2), f20=round(f20, 2), f60=round(f60, 2),
-                         amt_daily=round(amt_daily, 2), intensity20=round(intensity20, 1),
-                         intensity5=round(intensity5, 1), accel=round(accel, 1),
-                         pos_days=pos_days, bench=bs,
+                         dates=ds, flows=[round(x, 2) for x in flows], amts=amts_list, cum=cum,
+                         f1=f1, f5=f5, f20=f20, f60=f60,
+                         turn1=round(turn1, 1), turn5=round(turn5, 1),
+                         turn20=round(turn20, 1), turn60=round(turn60, 1),
+                         amt_daily=round(amt_daily, 2),
+                         intensity1=round(intensity1, 1), intensity5=round(intensity5, 1),
+                         intensity20=round(intensity20, 1), intensity60=round(intensity60, 1),
+                         accel=round(accel, 1), pos_days=pos_days, bench=bs,
                          score=round(score, 3), verdict=verdict, tone=tone, conf=conf,
                          funds=[dict(code=f["code"], label=f["label"], px=f["px"], chg1=f["chg1"],
                                      f1=f["flow1"], f5=f["flow5"], f20=f["flow20"], f60=f["flow60"],

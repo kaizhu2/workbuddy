@@ -24,7 +24,7 @@
     C.forEach(function(c){ (c.benches&&c.benches[0]?c.benches[0].series:[]).forEach(function(x){ allp[x[0]]=1; }); });
     var allDates = Object.keys(allp).sort();
     PX_DATES = allDates.filter(function(d){
-      return C.filter(function(c){ return (c.benches&&c.benches[0]?c.benches[0].series:[]).some(function(x){return x[0]===d;}); }).length >= 8;
+      return C.filter(function(c){ return (c.benches&&c.benches[0]?c.benches[0].series:[]).some(function(x){return x[0]===d;}); }).length >= Math.max(6, Math.floor(C.length / 2));
     });
     C.forEach(function(c){
       var raw = {};
@@ -68,7 +68,7 @@
   for(var i=0;i<PX_DATES.length;i++){
     var f=factorsAt(i), ks=Object.keys(f);
     FACTS.push(f);
-    if(ks.length>=8){
+    if(ks.length>=Math.max(6, Math.floor(C.length / 2))){
       var a=zrank({}),b=zrank({}),c=zrank({}),e=zrank({});
       ks.forEach(function(k){a[k]=f[k].m20;b[k]=f[k].m5;c[k]=f[k].fi;e[k]=f[k].dev;});
       a=zrank(a);b=zrank(b);c=zrank(c);e=zrank(e);
@@ -89,14 +89,14 @@
   function buildSignals(){
     var el=$('sigCards'); if(!el) return;
     var defs = [
-      {key:'国家队载体', sub:'19 只宽基合计', f20:ST.f20, f5:ST.f5, f1:ST.f1, accel:null, pos:null},
+      {key:'国家队载体', sub:(ST.n||21)+' 只宽基合计', f20:ST.f20, f5:ST.f5, f1:ST.f1, accel:null, pos:null},
       {key:'A股大盘', sub:'配置型资金', f20:null, f5:null, f1:null, accel:null, pos:null},
-      {key:'创业板', sub:'成长反弹', f20:null, f5:null, f1:null, accel:null, pos:null},
-      {key:'美股黄金', sub:'拥挤交易', f20:null, f5:null, f1:null, accel:null, pos:null},
-      {key:'美股BTC', sub:'拥挤交易', f20:null, f5:null, f1:null, accel:null, pos:null}
+      {key:'美股宽基', sub:'Top50核心', f20:null, f5:null, f1:null, accel:null, pos:null},
+      {key:'美股黄金', sub:'全球避险锚', f20:null, f5:null, f1:null, accel:null, pos:null},
+      {key:'比特币ETF', sub:'加密风险偏好', f20:null, f5:null, f1:null, accel:null, pos:null}
     ];
-    var pick = function(short){ return C.filter(function(c){return c.short===short;})[0]; };
-    defs[1].c=pick('A股大盘'); defs[2].c=pick('创业板'); defs[3].c=pick('美股黄金'); defs[4].c=pick('美股BTC');
+    var pick = function(key){ return byk[key]; };
+    defs[1].c=pick('a_large'); defs[2].c=pick('us_core'); defs[3].c=pick('us_gold'); defs[4].c=pick('us_btc');
     var cards = defs.map(function(x){
       var c=x.c;
       var f20 = c?c.f20:(x.f20||0), f5=c?c.f5:(x.f5||0), f1=c?c.f1:(x.f1||0);
@@ -341,7 +341,7 @@
   }
   function exportCSV(){
     var head=['类别','市场','1日净流入(亿)','5日净流入(亿)','20日净流入(亿)','60日净流入(亿)','1日强度%','5日强度%','20日强度%','加速度','正流入天数','20日涨跌%','评分'];
-    var rows=C.map(function(c){return [c.short,{US:'美股',CN:'A股',HK:'港股'}[c.mkt],c.f1,c.f5,c.f20,c.f60,c.intensity1,c.intensity5,c.intensity20,c.accel,c.pos_days,c.bench.r20,c.score].join(',');});
+    var rows=C.map(function(c){return [c.short,({US:'美股',CN:'A股',HK:'港股',GOLD:'黄金',BTC:'BTC'}[c.mkt]||c.mkt),c.f1,c.f5,c.f20,c.f60,c.intensity1,c.intensity5,c.intensity20,c.accel,c.pos_days,c.bench.r20,c.score].join(',');});
     download('ETF资金流向_'+M.data_date+'.csv','\ufeff'+head.join(',')+'\n'+rows.join('\n'),'text/csv;charset=utf-8');
   }
   function drawDailyImage(){
@@ -350,8 +350,9 @@
     var groups=[
       {name:'A股 ETF', mkt:'CN', color:'#2b5f8a'},
       {name:'港股 ETF', mkt:'HK', color:'#1f7f7a'},
-      {name:'黄金 ETF', key:'us_gold', color:'#a9812f'},
-      {name:'比特币 ETF', key:'us_btc', color:'#c9701c'}
+      {name:'美股股票 ETF', mkt:'US', color:'#5b4a8a'},
+      {name:'黄金 ETF', mkt:'GOLD', color:'#a9812f'},
+      {name:'比特币 ETF', mkt:'BTC', color:'#c9701c'}
     ];
     function agg(g){
       var o={f1:0,f5:0,f20:0};
@@ -387,7 +388,7 @@
     });
     y+=118;
     // 四类资金表
-    font(800,20); text('四类资金（亿元）', pad, y, INK); y+=30;
+    font(800,20); text('五大板块资金（亿元）', pad, y, INK); y+=30;
     font(600,14); text('类别', pad, y, INK3);
     text('1 日', pad+kw*0.9, y, INK3, 'right');
     text('5 日', pad+kw*1.7, y, INK3, 'right');
@@ -416,7 +417,7 @@
     y+=40;
     // 国家队
     x.fillStyle='#f7f5fd'; x.fillRect(pad, y-18, W-pad*2, 42);
-    font(700,15); text('国家队常用载体（19 只宽基）', pad+14, y+8, '#5b3fa8');
+    font(700,15); text('国家队常用载体（'+(ST.n||21)+' 只宽基）', pad+14, y+8, '#5b3fa8');
     font(700,15); text('20 日 '+(ST.f20>=0?'+':'')+n(ST.f20,0)+' 亿 · 5 日 '+(ST.f5>=0?'+':'')+n(ST.f5,0)+' 亿', W-pad-14, y+8, '#5b3fa8', 'right');
     y+=64;
     // 脚注
@@ -438,9 +439,9 @@
     lines.push('■ 总览');
     lines.push('最新交易日净流入 '+sgn(S.total_f1,1)+' 亿 · 5 日 '+sgn(S.total_f5,1)+' 亿 · 20 日 '+sgn(S.total_f20,1)+' 亿');
     lines.push('');
-    lines.push('■ 四类资金（1/5/20 日，亿元）');
+    lines.push('■ 五大板块资金（1/5/20 日，亿元）');
     [['A股',C.filter(function(c){return c.mkt==='CN';})],['港股',C.filter(function(c){return c.mkt==='HK';})],
-     ['黄金',C.filter(function(c){return c.key==='us_gold';})],['比特币',C.filter(function(c){return c.key==='us_btc';})]].forEach(function(g){
+     ['美股股票',C.filter(function(c){return c.mkt==='US';})],['黄金',C.filter(function(c){return c.mkt==='GOLD';})],['比特币',C.filter(function(c){return c.mkt==='BTC';})]].forEach(function(g){
       var f=[0,0,0],k=['f1','f5','f20'];
       g[1].forEach(function(c){k.forEach(function(kk,j){f[j]+=c[kk]||0;});});
       lines.push(g[0]+'：'+f.map(function(x){return sgn(x,1);}).join(' / '));
@@ -451,7 +452,7 @@
       lines.push((i+1)+'. '+c.short+' 评分 '+c.score.toFixed(2)+' · '+c.verdict+' · 20日强度 '+sgn(c.intensity20,1)+'%');
     });
     lines.push('');
-    lines.push('■ 国家队载体（19 只）20 日 '+sgn(ST.f20,0)+' 亿 · 5 日 '+sgn(ST.f5,0)+' 亿');
+    lines.push('■ 国家队载体（'+(ST.n||21)+' 只）20 日 '+sgn(ST.f20,0)+' 亿 · 5 日 '+sgn(ST.f5,0)+' 亿');
     lines.push('');
     lines.push('数据源：ETF 资金流向看板 · '+location.href);
     lines.push('（资金流为成交额方向估算，非真实申赎；不构成投资建议）');
@@ -499,20 +500,27 @@
     var ol=$('outlook'); if(!ol) return;
     var grow=C.filter(function(c){return ['a_chinext','a_star','a_tech'].indexOf(c.key)>=0;});
     var grow5=grow.reduce(function(a,c){return a+(c.f5||0);},0);
-    var us=C.filter(function(c){return c.key==='us_gold'||c.key==='us_btc';});
-    var us20=us.reduce(function(a,c){return a+(c.f20||0);},0);
+    var useq=C.filter(function(c){return c.mkt==='US';});
+    var useq20=useq.reduce(function(a,c){return a+(c.f20||0);},0);
+    var gold=C.filter(function(c){return c.mkt==='GOLD';});
+    var gold20=gold.reduce(function(a,c){return a+(c.f20||0);},0);
+    var btc=C.filter(function(c){return c.mkt==='BTC';});
+    var btc20=btc.reduce(function(a,c){return a+(c.f20||0);},0);
     var hk=C.filter(function(c){return c.mkt==='HK';});
     var hk20=hk.reduce(function(a,c){return a+(c.f20||0);},0);
     var o=[];
-    o.push('<h3>主线一：A股成长'+(grow5>=0?'获得资金回补':'仍在失血')+'</h3>'+
-      '<p>A股创业板/科创板/芯片 5 日合计'+(grow5>=0?'净流入 '+n(grow5,0):'净流出 '+n(Math.abs(grow5),0))+
-      ' 亿元。'+(grow5>=0?'价格弹性已打出来，但多数仍在 MA60 下方，属于超跌反弹第一段而非趋势反转。':'成长类尚未获得增量资金，反弹基础不牢。')+'</p>');
-    o.push('<h3>主线二：黄金与加密的拥挤交易'+(us20<0?'正在降温':'仍在累积')+'</h3>'+
-      '<p>美股黄金 + BTC 20 日合计'+(us20>=0?'净流入':'净流出')+' '+n(Math.abs(us20),0)+
-      ' 亿元。'+(us20<0?'拥挤度下降，关注是否出现“卖压衰竭”信号（见上方信号卡）。':'资金仍在集中，注意拥挤度风险。')+'</p>');
-    o.push('<h3>主线三：港股'+(hk20<0?'杀跌未止':'资金回流')+'</h3>'+
-      '<p>港股三类 20 日合计'+(hk20>=0?'净流入':'净流出')+' '+n(Math.abs(hk20),0)+
-      ' 亿元。'+(hk20<0?'缺少增量资金是核心问题，这类下跌通常以时间换空间。':'资金开始回流，但需观察持续性。')+'</p>');
+    o.push('<h3>主线一：A股成长与国家队联动（成长'+(grow5>=0?'获得资金回补':'仍在失血')+'）</h3>'+
+      '<p>A股创业板/科创板/科技芯片 5 日合计'+(grow5>=0?'净流入 '+n(grow5,0):'净流出 '+n(Math.abs(grow5),0))+
+      ' 亿元，同期国家队 21 只宽基 5 日'+sgn(st5,0)+' 亿元。'+(grow5>=0?'弹性方向已获短线回补，需以 MA20 与宽基托底持续性确认右侧。':'成长类尚未获得增量资金，建议先以红利低波或大盘宽基防守。')+'</p>');
+    o.push('<h3>主线二：美股前 50 大股票 ETF（'+(useq20>=0?'核心承接稳健':'高位去杠杆')+'）</h3>'+
+      '<p>美股五大类 50 只股票 ETF 20 日合计'+(useq20>=0?'净流入':'净流出')+' '+n(Math.abs(useq20),0)+
+      ' 亿元。通过拆解「核心宽基 → 科技成长 vs 价值红利 → 中小盘广度 → 非美全球」，可判断美股是健康扩散还是巨头抱团（详见<a href="./us.html">美股 ETF 页</a>）。</p>');
+    o.push('<h3>主线三：中美黄金（'+(gold20>=0?'避险共振':'拥挤出清')+'）与 BTC（'+(btc20>=0?'机构增配':'通道失血')+'）</h3>'+
+      '<p>中美黄金 ETF 20 日合计'+(gold20>=0?'净流入':'净流出')+' '+n(Math.abs(gold20),0)+' 亿元，现货 BTC ETF 20 日'+
+      (btc20>=0?'净流入':'净流出')+' '+n(Math.abs(btc20),0)+' 亿元（详见<a href="./gold.html">黄金页</a>与<a href="./btc.html">BTC 页</a>）。</p>');
+    o.push('<h3>主线四：港股（'+(hk20<0?'流动性承压':'资金回流')+'）</h3>'+
+      '<p>港股四大类（含按 HKD/CNY 折算的本地 ETF）20 日合计'+(hk20>=0?'净流入':'净流出')+' '+n(Math.abs(hk20),0)+
+      ' 亿元。'+(hk20<0?'缺少增量资金是核心掣肘，优先以港股通红利防守，待恒生科技收复 MA20 再加弹性。':'资金回流带动估值修复，关注恒生科技持续性。')+'</p>');
     o.push('<h3>未来 2–4 周情景推演</h3><ul>'+
       '<li><b>基准情景：</b>A股成长接棒、指数震荡。资金已'+(grow5>=0?'连续回补成长类':'在成长类观望')+'，若持续 2 周以上，科创 50 有望挑战 20 日高点。</li>'+
       '<li><b>乐观情景：</b>全球风险偏好修复，港股补涨。触发条件是恒生科技收复 MA20 且南向连续净买入。</li>'+

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>黄金 ETF（中国 + 美国市场）· ETF 资金流向看板</title>
+<meta name="description" content="中国与美国双市场黄金现货 ETF 与金矿股 ETF 资金流向、场外黄金联接基金与投资逻辑传导结论。">
+<link rel="stylesheet" href="./style.css">
+<script src="./vendor/echarts.min.js"></script>
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script defer data-domain="kaizhu2.github.io" src="https://plausible.io/js/script.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/unified-echarts.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>ETF 资金流向看板</span></a>
+    <nav id="nav">
+      <a href="./index.html">总览</a>
+      <a href="./cn.html">A股 ETF</a>
+      <a href="./hk.html">港股 ETF</a>
+      <a href="./us.html">美股 ETF</a>
+      <a href="./gold.html" class="on">黄金 ETF</a>
+      <a href="./btc.html">BTC ETF</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+    <div class="updbar">
+      <button id="refreshBtn" class="btn-update" title="在线刷新全部数据（GitHub Actions，约 8–15 分钟）"><span class="ring"></span><span class="tx">更新</span></button>
+      <div class="upd-msg" id="updMsg"></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero" style="padding-bottom:0">
+    <div class="eyebrow">ETF Sector Detail · China &amp; US Gold</div>
+    <h1><em>黄金 ETF</em>（中美双市场）逐类拆解</h1>
+    <p class="lead">同步追踪<b>中国市场黄金 ETF 与黄金股（9 只）</b>及<b>美国市场实物黄金与金矿股（8 只）</b>，叠加中国黄金场外联接基金季度真实申赎，通过「外盘宏观定价 → 内盘人民币避险 → 金矿股杠杆确认」三步传导链判断黄金配置节奏。</p>
+  </div>
+
+  <section id="logicChain">
+    <div class="sh"><span class="en">00 / Logic Chain</span><h2>中美黄金资金传导链与投资结论</h2><div class="line"></div></div>
+    <div id="mktChain"></div>
+  </section>
+
+  <section id="feederMkt">
+    <div class="sh"><span class="en">01 / Off-Exchange</span><h2>中国黄金 ETF 场外入口 · 联接基金</h2><div class="line"></div></div>
+    <p class="sub">华安/博时/易方达/国泰四只头部黄金 ETF 场外联接基金的季度真实净申购与净值跟踪。</p>
+    <div class="fdcards" id="fdCards"></div>
+    <div class="panel pad" style="margin-top:14px">
+      <p class="ptitle">中国黄金场外季度净申购（近 4 个季度）</p>
+      <p class="psub">单位亿元；柱在零轴上方＝场外净申购。</p>
+      <div id="fdChart" class="chart sm"></div>
+    </div>
+    <div class="note-box" id="fdNote"></div>
+  </section>
+
+  <section id="cats">
+    <div class="sh"><span class="en">02 / Sector Detail</span><h2>黄金 ETF · <span id="catCount">2</span> 大市场（中美合计 17 只）</h2><div class="line"></div></div>
+    <p class="sub">美股黄金 ETF 已按实时 <code>USD/CNY</code> 汇率折算为亿元人民币，与中国内盘黄金 ETF 同口径直接对比。回到总览请点 <a href="./index.html">总览</a>。</p>
+    <div id="catList"></div>
+  </section>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>方法论（不藏起来的那部分）</h4>
+        <p><b>中美双市场对照：</b>美国市场（GLD/IAU/GLDM/SGOL/IAUM/AAAU + GDX/GDXJ）反映美元实际利率与全球央行/机构配置；中国市场（518880/159937/159934/518800/518850 等 + 黄金股 517520/159562）反映内资避险与人民币计价金价溢价。</p>
+        <p><b>免责：</b>本页所有研判均为基于历史数据的统计推演，不构成投资建议。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>本页为 <a href="../index.html">港股研究终端 HK Research Desk</a> 子终端；市场子页：<a href="./cn.html">A股</a> · <a href="./hk.html">港股</a> · <a href="./us.html">美股</a> · <a href="./gold.html">黄金</a> · <a href="./btc.html">BTC</a>。</p>
+        <p style="margin-top:18px;color:#9aa4ae">生成时间 <span id="genAt" class="num"></span><br>数据截至 <span id="dataAt" class="num"></span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>window.MKT="GOLD"</script>
+<script>
+(function(){var q=location.search.indexOf('fresh=')>=0?'?t='+Date.now():'';
+document.write('<script src="./data.js'+q+'"><\/script>');})();
+</script>
+<script src="./app.js"></script>
+<script src="./update.js"></script>
+</body>
+</html>

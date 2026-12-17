@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""抓取 A股/港股 头部 ETF 的场外联接基金（feeder fund）数据
+"""抓取 A股/港股/中国黄金 头部 ETF 的场外联接基金（feeder fund）数据
 
 口径说明
 --------
@@ -15,7 +15,6 @@ import datetime as dt
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/121.0 Safari/537.36")
-import os
 BASE = os.environ.get("ETF_HOME") or os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(BASE, "feeder_raw")
 os.makedirs(CACHE, exist_ok=True)
@@ -45,6 +44,13 @@ FEEDERS = [
     ("a_tech",    "sz159995", "008887"),
     ("a_tech",    "sh512480", "007300"),
     ("a_tech",    "sh561980", "020464"),
+    ("a_div",     "sh512890", "007466"),
+    ("a_fin",     "sh512880", "012362"),
+    ("a_fin",     "sh512800", "240019"),
+    ("cn_gold",   "sh518880", "000216"),
+    ("cn_gold",   "sz159937", "002610"),
+    ("cn_gold",   "sz159934", "000307"),
+    ("cn_gold",   "sh518800", "000218"),
     ("hk_tech",   "sh513130", "015310"),
     ("hk_tech",   "sh513380", "012804"),
     ("hk_tech",   "sz159740", "012348"),
@@ -54,7 +60,7 @@ FEEDERS = [
     ("hk_med",    "sh513120", "019670"),
     ("hk_med",    "sh513060", "014424"),
     ("hk_med",    "sz159892", "018432"),
-    ("hk_med",    "sh513120", "024328"),
+    ("hk_med",    "sz159316", "024328"),   # 修复：024328 对应易方达港股通创新药ETF(sz159316)，非广发 sh513120
 ]
 
 

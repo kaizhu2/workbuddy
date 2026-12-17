@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC 现货 ETF 资金流向 · ETF 资金流向看板</title>
+<meta name="description" content="美股现货比特币 ETF 全景（含 IBIT/FBTC/GBTC/BTC/BITB 等）资金流向、BTC 现货对标与投资逻辑传导结论。">
+<link rel="stylesheet" href="./style.css">
+<script src="./vendor/echarts.min.js"></script>
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script defer data-domain="kaizhu2.github.io" src="https://plausible.io/js/script.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/unified-echarts.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>ETF 资金流向看板</span></a>
+    <nav id="nav">
+      <a href="./index.html">总览</a>
+      <a href="./cn.html">A股 ETF</a>
+      <a href="./hk.html">港股 ETF</a>
+      <a href="./us.html">美股 ETF</a>
+      <a href="./gold.html">黄金 ETF</a>
+      <a href="./btc.html" class="on">BTC ETF</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+    <div class="updbar">
+      <button id="refreshBtn" class="btn-update" title="在线刷新全部数据（GitHub Actions，约 8–15 分钟）"><span class="ring"></span><span class="tx">更新</span></button>
+      <div class="upd-msg" id="updMsg"></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero" style="padding-bottom:0">
+    <div class="eyebrow">ETF Sector Detail · Spot Bitcoin</div>
+    <h1><em>BTC 现货 ETF</em> 资金拆解</h1>
+    <p class="lead">追踪美股现货比特币 ETF 全景（含龙头 <b>IBIT</b>、FBTC、GBTC、灰度迷你 BTC、BITB、HODL、EZBC、BRRR、BTCO），对标 Binance <code>BTC/USDT</code> 现货价格，拆解华尔街合规通道资金与加密风险偏好传导链。</p>
+  </div>
+
+  <section id="logicChain">
+    <div class="sh"><span class="en">00 / Logic Chain</span><h2>BTC 资金传导链与投资结论</h2><div class="line"></div></div>
+    <div id="mktChain"></div>
+  </section>
+
+  <section id="cats">
+    <div class="sh"><span class="en">01 / Sector Detail</span><h2>现货比特币 ETF 拆解</h2><div class="line"></div></div>
+    <p class="sub">已修复此前 <b>IBIT</b> 抓取丢失问题（改用 Yahoo Finance + Nasdaq 双源兜底），所有金额按实时 <code>USD/CNY</code> 汇率折算亿元人民币。回到总览请点 <a href="./index.html">总览</a>。</p>
+    <div id="catList"></div>
+  </section>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>方法论（不藏起来的那部分）</h4>
+        <p><b>日切差异提示：</b>美股 BTC ETF 仅在美东交易日 09:30–16:00 交易，而 <code>BTC/USDT</code> 现货为 7×24 小时交易（Binance 以 UTC 0 点＝北京 08:00 切日）。两者周末与节假日存在天然错位，趋势判断以完整交易日 MA20/MA60 为准。</p>
+        <p><b>免责：</b>加密资产波动剧烈，本页所有研判均为统计推演，不构成投资建议。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>本页为 <a href="../index.html">港股研究终端 HK Research Desk</a> 子终端；市场子页：<a href="./cn.html">A股</a> · <a href="./hk.html">港股</a> · <a href="./us.html">美股</a> · <a href="./gold.html">黄金</a> · <a href="./btc.html">BTC</a>。</p>
+        <p style="margin-top:18px;color:#9aa4ae">生成时间 <span id="genAt" class="num"></span><br>数据截至 <span id="dataAt" class="num"></span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>window.MKT="BTC"</script>
+<script>
+(function(){var q=location.search.indexOf('fresh=')>=0?'?t='+Date.now():'';
+document.write('<script src="./data.js'+q+'"><\/script>');})();
+</script>
+<script src="./app.js"></script>
+<script src="./update.js"></script>
+</body>
+</html>

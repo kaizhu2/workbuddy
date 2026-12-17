@@ -27,8 +27,8 @@
   var FD = D.feeders || {};
   var FD_C = ['#cbd8e6', '#9fb6cd', '#6f8dae', '#3f6288'];   // 场外专属蓝系（4 个季度由浅到深）
 
-  function fdScope(){ return (window.MKT === 'CN' || window.MKT === 'HK') ? window.MKT : 'ALL'; }
-  function fdMktOf(k){ return k.indexOf('hk') === 0 ? 'HK' : 'CN'; }
+  function fdScope(){ return (window.MKT === 'CN' || window.MKT === 'HK' || window.MKT === 'GOLD') ? window.MKT : 'ALL'; }
+  function fdMktOf(k){ return k.indexOf('hk') === 0 ? 'HK' : (k.indexOf('_gold') > 0 ? 'GOLD' : 'CN'); }
   function fdAgg(scope){
     var o = {scale:0, qflow:0, qflow_prev:0, n:0, cats:[], fdq:0, etfq:0, qdays:0};
     if (!FD.cats) return o;
@@ -76,11 +76,12 @@
     var cards;
     if (scope === 'ALL'){
       var cnA = fdAgg('CN'), hkA = fdAgg('HK');
+      var qLbl = FD.q_end ? ('Q' + Math.ceil(parseInt(FD.q_end.slice(5,7), 10) / 3)) : '季报';
       cards = [
         {l:'场外联接规模合计', v:n(A.scale, 1), u:'亿元', s:A.n + ' 只 · 季报 ' + FD.q_end, c:''},
         {l:'最近季度净申购', v:sgn(A.qflow, 1), u:'亿元', s:'上季度 ' + sgn(A.qflow_prev, 1) + ' 亿 · ' + (A.qflow >= 0 ? '场外转为净申购' : '场外仍在净赎回'), c:cls(A.qflow)},
-        {l:'A股场外', v:n(cnA.scale, 1), u:'亿元', s:'Q3 净申购 ' + sgn(cnA.qflow, 1) + ' 亿 · ' + cnA.n + ' 只', c:''},
-        {l:'港股场外', v:n(hkA.scale, 1), u:'亿元', s:'Q3 净申购 ' + sgn(hkA.qflow, 1) + ' 亿 · ' + hkA.n + ' 只', c:''}
+        {l:'A股场外', v:n(cnA.scale, 1), u:'亿元', s:qLbl + ' 净申购 ' + sgn(cnA.qflow, 1) + ' 亿 · ' + cnA.n + ' 只', c:''},
+        {l:'港股场外', v:n(hkA.scale, 1), u:'亿元', s:qLbl + ' 净申购 ' + sgn(hkA.qflow, 1) + ' 亿 · ' + hkA.n + ' 只', c:''}
       ];
     } else {
       var fdq = A.qflow / (A.qdays || 60), etfq = A.etfq / (A.qdays || 60);
@@ -174,8 +175,8 @@
     var body = keys.map(function(k){
       var c = FD.cats[k];
       tot.scale += c.scale; tot.qflow += c.qflow; tot.qflow_prev += c.qflow_prev; tot.n += c.n;
-      return '<tr><td><b>' + c.short + '</b> <span class="tag ' + (fdMktOf(k) === 'HK' ? 'bl' : 'up') + '">' +
-        (fdMktOf(k) === 'HK' ? '港股' : 'A股') + '</span></td>' +
+      return '<tr><td><b>' + c.short + '</b> <span class="tag ' + (fdMktOf(k) === 'HK' ? 'bl' : (fdMktOf(k) === 'GOLD' ? 'gd' : 'up')) + '">' +
+        (fdMktOf(k) === 'HK' ? '港股' : (fdMktOf(k) === 'GOLD' ? '黄金' : 'A股')) + '</span></td>' +
         '<td>' + c.n + ' 只</td><td>' + n(c.scale, 1) + '</td>' +
         '<td class="' + cls(c.qflow) + '">' + sgn(c.qflow, 1) + '</td>' +
         '<td class="' + cls(c.qflow_prev) + '">' + sgn(c.qflow_prev, 1) + '</td>' +
@@ -202,7 +203,7 @@
       (lag2 > 0 ? '较场内滞后 <b>' + lag2 + '</b> 个交易日。' : '与场内最新交易日一致。') +
       '<br><br><b>口径差异：</b>场外是<b>真实申赎份额</b>，场内是<b>成交额 × 收盘位置</b>的估算“资金流”，两者不是同一个东西。' +
       '方向一致时结论更硬；背离时通常意味着<b>场外的散户在申购、场内的机构在减仓</b>（或反之），本身就是一条信息。' +
-      '<br><br><b>覆盖范围：</b>A股 6 类 + 港股 3 类，每类取规模靠前的 2–8 只联接基金（以 A 类份额为主，C/E/I 类不重复计入）。' +
+      '<br><br><b>覆盖范围：</b>A股 + 港股 + 中国黄金头部 ETF 的场外联接基金（以 A 类份额为主，C/E/I 类不重复计入）。' +
       '美股 ETF 无对应场外联接，故不覆盖。';
   }
 
@@ -229,10 +230,11 @@
       return o;
     }
     var GROUPS = [
-      {name:'A股 ETF',   badge:'A',  color:'#2b5f8a', desc:'宽基 · 创业板 · 科创 · 行业', d:aggGroup(function(c){ return c.mkt === 'CN'; })},
-      {name:'港股 ETF',   badge:'港', color:'#1f7f7a', desc:'指数 · 科技 · 医药',         d:aggGroup(function(c){ return c.mkt === 'HK'; })},
-      {name:'黄金 ETF',   badge:'金', color:'#a9812f', desc:'美股黄金 ETF',                d:aggGroup(function(c){ return c.key === 'us_gold'; })},
-      {name:'比特币 ETF', badge:'₿', color:'#c9701c', desc:'美股比特币现货 ETF',          d:aggGroup(function(c){ return c.key === 'us_btc'; })}
+      {name:'A股 ETF',     badge:'A',  color:'#2b5f8a', desc:'宽基 · 成长 · 红利 · 行业', href:'./cn.html',   d:aggGroup(function(c){ return c.mkt === 'CN'; })},
+      {name:'港股 ETF',    badge:'港', color:'#1f7f7a', desc:'指数 · 科技 · 红利 · 医药', href:'./hk.html',   d:aggGroup(function(c){ return c.mkt === 'HK'; })},
+      {name:'美股股票 ETF', badge:'美', color:'#5b4a8a', desc:'Top50 宽基 · 成长 · 价值',  href:'./us.html',   d:aggGroup(function(c){ return c.mkt === 'US'; })},
+      {name:'黄金 ETF',    badge:'金', color:'#a9812f', desc:'中国 + 美国双市场黄金',     href:'./gold.html', d:aggGroup(function(c){ return c.mkt === 'GOLD'; })},
+      {name:'比特币 ETF',  badge:'₿',  color:'#c9701c', desc:'美股现货比特币 ETF',        href:'./btc.html',  d:aggGroup(function(c){ return c.mkt === 'BTC'; })}
     ];
     function mcCell(label, f, i){
       return '<div class="mc-cell">' +
@@ -245,7 +247,7 @@
     }
     $('kpis').innerHTML = GROUPS.map(function(g){
       var d = g.d;
-      return '<div class="mkt-card" style="--ac:' + g.color + '">' +
+      return '<a class="mkt-card" href="' + g.href + '" style="--ac:' + g.color + ';display:block;text-decoration:none;color:inherit">' +
         '<div class="mc-hd"><span class="mc-badge">' + g.badge + '</span>' +
         '<span class="mc-name">' + g.name + '</span>' +
         '<span class="mc-cnt">' + d.n + ' 类</span></div>' +
@@ -255,14 +257,41 @@
           mcCell('5 日',  d.f5,  d.i5) +
           mcCell('20 日', d.f20, d.i20) +
         '</div>' +
-      '</div>';
+      '</a>';
     }).join('');
+  }
+
+  
+  /* ---------- 市场投资逻辑传导链与结论 ---------- */
+  if ($('mktChain') && D.market_conclusions){
+    var mKey = window.MKT || 'ALL';
+    var mc = D.market_conclusions[mKey] || D.market_conclusions.ALL;
+    if (mc){
+      $('mktChain').innerHTML =
+        '<div class="chain-card">' +
+          '<div class="chain-hd">' +
+            '<span class="chain-title">数据 → 逻辑传导 → 投资结论</span>' +
+            '<span class="vd ' + (mc.tone||'flat') + '">' + mc.stance + '</span>' +
+          '</div>' +
+          '<div class="chain-steps">' +
+            (mc.steps||[]).map(function(st){
+              return '<div class="chain-step">' +
+                '<div class="ck">' + st.k + '</div>' +
+                '<div class="ct">' + st.t + '</div>' +
+                '<div class="cv">' + st.v + '</div>' +
+                '<div class="cd">' + st.d + '</div>' +
+              '</div>';
+            }).join('') +
+          '</div>' +
+          '<div class="chain-concl ' + (mc.tone||'') + '"><b>投资结论：</b>' + mc.conclusion + '</div>' +
+        '</div>';
+    }
   }
 
   /* ---------- live strip ---------- */
   if ($('live')){
     var LV = [['sh000001','上证指数'],['sh000300','沪深300'],['sz399006','创业板指'],['sh000688','科创50'],
-              ['hkHSI','恒生指数'],['hkHSTECH','恒生科技'],['BTCUSDT','BTC/USDT'],['usIBIT','IBIT']];
+              ['hkHSI','恒生指数'],['hkHSTECH','恒生科技'],['usSPY','标普500 SPY'],['usQQQ','纳指100 QQQ'],['PAXGUSDT','黄金现货'],['BTCUSDT','BTC/USDT']];
     $('live').innerHTML = LV.map(function(p){
       var d = (M.live||{})[p[0]]; if(!d) return '';
       var pct = parseFloat(d.pct||0), px = parseFloat(d.px||0);
@@ -398,7 +427,7 @@
   if ($('updTable')){
     var rows = [
       ['美股（US）','22:30 – 05:00（次日，冬令时）','07:00 – 09:00（次日）','美东交易日 16:00 收盘，EOD 日线当晚入库',
-        DATA_DATE,'Nasdaq 官方历史行情'],
+        DATA_DATE,'Yahoo Finance + Nasdaq 双源'],
       ['港股（HK）','09:30 – 16:00（收市竞价至 16:10）','16:20 – 17:30','港股交易日，收盘后结算',
         DATA_DATE,'腾讯财经日线'],
       ['A股（CN）','09:30 – 15:00','15:05 – 15:40','A股交易日；盘中为半成品 K 线',
@@ -481,6 +510,7 @@
     var mkt = window.MKT || 'ALL';
     var list = $('catList');
     var cats = C.filter(function(c){ return mkt==='ALL' || c.mkt===mkt; });
+    if ($('catCount')) $('catCount').textContent = cats.length;
     cats.forEach(function(c, i){
       var b = c.bench;
       var div = document.createElement('div');
@@ -492,7 +522,7 @@
       div.innerHTML =
         '<div class="ch">'+
           '<div class="no">'+String(i+1).padStart(2,'0')+'</div>'+
-          '<div><h3>'+c.name+' <span class="mkt '+c.mkt+'">'+({US:'美股',HK:'港股',CN:'A股'}[c.mkt])+'</span></h3>'+
+          '<div><h3>'+c.name+' <span class="mkt '+c.mkt+'">'+({US:'美股',HK:'港股',CN:'A股',GOLD:'黄金',BTC:'BTC'}[c.mkt] || c.mkt)+'</span></h3>'+
             '<div style="font-size:11.5px;color:#6b7580;margin-top:2px;max-width:760px">'+c.desc+
             '　<span style="color:#b3bcc5">|</span>　'+c.funds.length+' 只 ETF　<span style="color:#b3bcc5">|</span>　标的：'+
             c.benches.map(function(x){return x.label;}).join(' / ')+'</div></div>'+
@@ -515,7 +545,7 @@
               '<p class="psub">柱＝当日净流入，线＝区间累计（右轴）</p>'+
               '<div class="chart sm" id="flow-'+c.key+'"></div></div>'+
             '<div><div style="display:flex;align-items:center;gap:8px"><p class="ptitle" style="margin:0">'+
-              (c.key==='us_btc'||c.key==='us_gold'?'标的价格':'对应指数')+'</p>'+bsel+'</div>'+
+              (c.mkt==='BTC'||c.mkt==='GOLD'?'标的价格':'对应指数')+'</p>'+bsel+'</div>'+
               '<p class="psub">'+c.benches[0].label+' · 近 250 个交易日</p>'+
               '<div class="chart sm" id="px-'+c.key+'"></div></div>'+
           '</div>'+
@@ -563,6 +593,7 @@
 
   /* ---------- 展望：由 lab.js 的 ruleText() 规则化生成，随数据自适应 ---------- */
   /* ---------- IC 表 ---------- */
+  if ($('icCatN')) $('icCatN').textContent = C.length;
   if ($('icTable')){
     var F = M.factors, fk = Object.keys(F);
     document.querySelector('#icTable tbody').innerHTML = fk.map(function(k){
@@ -684,8 +715,7 @@
         var flow;
         if (high > low) flow = amtYi * ((px - low) - (high - px)) / (high - low);
         else flow = (isNaN(prev) || px >= prev ? 1 : -1) * amtYi;
-        if (!isNaN(pct) && Math.abs(pct) > 0.001 && flow !== 0 &&
-            (pct > 0 ? 1 : -1) !== (flow > 0 ? 1 : -1)) flow *= 0.4;
+        // 与日频/分时保持完全一致的纯 Chaikin 公式，不再乘 0.4 折扣
         if (!t) t = f[30];
         if (!QUOTE_DATE && t && String(t).length >= 8)
           QUOTE_DATE = String(t).slice(0,4)+'-'+String(t).slice(4,6)+'-'+String(t).slice(6,8);
@@ -755,16 +785,15 @@
       });
     }
     function recsToAcc(recs){
-      var H = -1e9, L = 1e9;
-      recs.forEach(function(r){
-        var hi = (r.hi !== undefined ? r.hi : r.p), lo = (r.lo !== undefined ? r.lo : r.p);
-        if (hi > H) H = hi; if (lo < L) L = lo;
-      });
-      var rng = H - L, pts = [], cumAmt = 0;
+      // 与 intraday_avg.py 同口径：使用截至当前时刻的滚动最高/最低（running H/L），无前视偏差
+      var H = -1e9, L = 1e9, pts = [], cumAmt = 0;
       for (var i=0; i<recs.length; i++){
+        var hi = (recs[i].hi !== undefined ? recs[i].hi : recs[i].p);
+        var lo = (recs[i].lo !== undefined ? recs[i].lo : recs[i].p);
+        if (hi > H) H = hi; if (lo < L) L = lo;
+        var rng = H - L;
         cumAmt += recs[i].a / 1e8; // 新浪 amount 是每 5 分钟段成交额，累加得累计成交额（亿元）
         var mfm = rng > 0 ? (2*recs[i].p - H - L) / rng : 0;
-        // 与日频/快照同口径：累计成交额 × 价格位置，收盘末点=当日 Chaikin 净流入
         var flow = cumAmt * Math.max(-1, Math.min(1, mfm));
         var k = idxOf(recs[i].t);
         if (k >= 0) pts.push({k:k, v:flow});

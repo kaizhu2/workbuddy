@@ -86,7 +86,6 @@ def build(master):
             qtrend.append([q, round((s - r) * nv, 2), round(s - r, 3)])
         last_q = qtrend[-1] if qtrend else [None, 0.0, 0.0]
         prev_q = qtrend[-2] if len(qtrend) > 1 else [None, 0.0, 0.0]
-        # 与自身目标 ETF 对比（同一净值日），偏差主要来自仓位不足 100% 与现金拖累
         e1 = etf_ret(f["etf"], nav_date, 1)
         e20 = etf_ret(f["etf"], nav_date, 20)
         bycat.setdefault(f["cat"], []).append(dict(
@@ -130,7 +129,7 @@ def build(master):
 
     mkt = {}
     for cat, c in out_cats.items():
-        m = "HK" if cat.startswith("hk") else "CN"
+        m = "HK" if cat.startswith("hk") else ("GOLD" if cat.endswith("_gold") else "CN")
         d = mkt.setdefault(m, dict(scale=0.0, qflow=0.0, qflow_prev=0.0, n=0, cats=[]))
         d["scale"] += c["scale"]; d["qflow"] += c["qflow"]
         d["qflow_prev"] += c["qflow_prev"]; d["n"] += c["n"]

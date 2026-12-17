@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ETF 资金流向看板 · ETF Flow Desk</title>
-<meta name="description" content="ETF 资金流向看板：11 类 63 只 ETF + 33 只场外联接基金的资金流、指数叠加、日内实时流向与 2-4 周研判。">
+<meta name="description" content="ETF 资金流向看板：覆盖 A股 / 港股 / 美股前50大股票 / 中美黄金 / 现货BTC 五大板块 ETF 与场外联接基金的资金流、逻辑传导研判与日内实时流向。">
 <link rel="stylesheet" href="./style.css">
 <script src="./vendor/echarts.min.js"></script>
   <link rel="stylesheet" href="../theme-dark.css">
@@ -23,6 +23,8 @@
       <a href="./cn.html">A股 ETF</a>
       <a href="./hk.html">港股 ETF</a>
       <a href="./us.html">美股 ETF</a>
+      <a href="./gold.html">黄金 ETF</a>
+      <a href="./btc.html">BTC ETF</a>
     </nav>
     <div class="sp"></div>
     <div class="hdmeta" id="hdmeta"></div>
@@ -39,6 +41,11 @@
     <div class="kpis" id="kpis"></div>
     <div class="live" id="live"></div>
   </div>
+
+  <section id="logicChain" style="margin-top:22px">
+    <div class="sh"><span class="en">00 / Cross-Market Logic</span><h2>跨市场资金传导链与配置结论</h2><div class="line"></div></div>
+    <div id="mktChain"></div>
+  </section>
 
   <section id="intraday">
     <div class="sh"><span class="en">01 / Intraday Flow</span><h2>A股指数 ETF 日内资金流向 · 实时</h2><div class="line"></div></div>
@@ -265,7 +272,7 @@
     <div class="grid2" style="margin-top:16px">
       <div class="panel pad">
         <p class="ptitle">信号检验：到底哪个指标有用</p>
-        <p class="psub">样本 2025-11 至 2026-12，11 个类别，按日做截面排序检验（未来 20 日收益）</p>
+        <p class="psub">样本 2025-11 至 2026-12，<span id="icCatN">全部</span> 个类别，按日做截面排序检验（未来 20 日收益）</p>
         <div class="tw"><table id="icTable">
           <thead><tr><th>因子</th><th>截面 IC</th><th>IC&gt;0 占比</th><th>三分组收益（低→高）</th><th>多空价差</th></tr></thead>
           <tbody></tbody>
@@ -290,12 +297,12 @@
         <p><b>资金流怎么算的：</b>ETF 没有公开的每日申赎数据，所以这里用<b>成交额加权方向系数</b>（Chaikin Money Flow 的口径）：<code>净流入 = 成交额 × (2×收盘 − 最高 − 最低) ÷ (最高 − 最低)</code>。收盘越靠近当日最高，说明买盘越主导，计为正流入；越靠近最低计为负。这是<b>估算值</b>，衡量的是“钱的意愿”，不是申赎份额。</p>
         <p><b>场外联接基金：</b>ETF 的场外镜像。它没有成交量，但<b>份额变化是真实申赎</b>（季报披露“期间申购 / 期间赎回 / 期末份额”），净值虽是日频、却要 <b>T+1</b> 才落地。看板把场外净值与场内 ETF 按<b>同一交易日</b>配对（绝不各取最后一根相减），资金流则用<b>季度</b>口径，并与<b>同一季度</b>的场内资金流并列比较，不跨窗口硬拼。</p>
         <p><b>跨市场可比：</b>美股、港股成交额分别按 <code>USD/CNY</code>、<code>HKD/CNY</code> 汇率折算成亿元人民币；A股 ETF 的成交量单位是“手”，已×100 还原为份额。</p>
-        <p><b>数据源：</b>A股/港股 ETF 与指数 ← 腾讯财经日线 + 实时快照；美股 ETF ← Nasdaq 官方历史行情；BTC/黄金现货 ← Binance（BTCUSDT / PAXGUSDT）；场外联接基金 ← 天天基金（单位净值 / 季报申赎）。全部为公开免费接口，每日收盘后重跑。</p>
+        <p><b>数据源：</b>A股/港股 ETF 与指数 ← 腾讯财经日线 + 实时快照；美股 ETF ← Yahoo Finance + Nasdaq 官方历史行情双源兜底；BTC/黄金现货 ← Binance（BTCUSDT / PAXGUSDT）；场外联接基金 ← 天天基金（单位净值 / 季报申赎）。全部为公开免费接口，每日收盘后重跑。</p>
         <p><b>免责：</b>本页所有“偏多/偏空”均为基于历史数据的统计推演，样本内检验，不构成投资建议。资金流是估算值，模型有失效期，请以失效位（MA20 / 20 日高低点）作为纪律。</p>
       </div>
       <div>
         <h4>关于</h4>
-        <p>这个页面是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的一个子终端，与其他终端共用同一套数据口径与视觉语言；逐类拆解分三个市场子页：<a href="./cn.html">A股</a> · <a href="./hk.html">港股</a> · <a href="./us.html">美股</a>。</p>
+        <p>这个页面是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的一个子终端，与其他终端共用同一套数据口径与视觉语言；逐类拆解分五个市场子页：<a href="./cn.html">A股</a> · <a href="./hk.html">港股</a> · <a href="./us.html">美股</a> · <a href="./gold.html">黄金</a> · <a href="./btc.html">BTC</a>。</p>
         <p style="margin-top:18px;color:#9aa4ae">生成时间 <span id="genAt" class="num"></span><br>数据截至 <span id="dataAt" class="num"></span></p>
       </div>
     </div>

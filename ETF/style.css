@@ -62,7 +62,8 @@ h1{font-size:31px;line-height:1.25;letter-spacing:-.8px;margin:8px 0 10px;font-w
 h1 em{font-style:normal;color:var(--up)}
 .lead{font-size:13.5px;color:var(--ink2);max-width:760px;margin:0}
 .lead b{color:var(--ink)}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:22px 0 0}
+@media(max-width:1120px){.kpis{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}}
 .mkt-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;
   padding:13px 13px 12px 16px;box-shadow:var(--shadow);overflow:hidden}
@@ -357,3 +358,23 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
   border:1px solid var(--line);border-radius:7px;padding:4px 11px;cursor:pointer;transition:.15s}
 .vtab:hover{background:#e9edf1;color:var(--ink2)}
 .vtab.on{color:#5b3fa8;background:rgba(91,63,168,.08);border-color:rgba(91,63,168,.28)}
+
+/* 新增市场标签（黄金 / BTC） */
+.mkt.GOLD{background:rgba(169,129,47,.12);color:#926d1f}
+.mkt.BTC{background:rgba(201,112,28,.12);color:#b86012}
+
+/* 投资逻辑传导链卡片 */
+.chain-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px;box-shadow:var(--shadow)}
+.chain-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.chain-title{font-size:13px;font-weight:700;color:var(--ink)}
+.chain-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:860px){.chain-steps{grid-template-columns:1fr}}
+.chain-step{position:relative;background:#fafbfc;border:1px solid var(--line2);border-radius:10px;padding:11px 13px}
+.chain-step .ck{font-size:10px;font-weight:700;letter-spacing:.6px;color:var(--blue);text-transform:uppercase}
+.chain-step .ct{font-size:13px;font-weight:700;color:var(--ink);margin:2px 0 4px}
+.chain-step .cv{font-size:12.5px;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums;margin-bottom:4px}
+.chain-step .cd{font-size:11.5px;color:var(--ink3);line-height:1.6}
+.chain-concl{margin-top:12px;padding:11px 14px;border-radius:10px;background:linear-gradient(90deg,rgba(43,95,138,.06),rgba(43,95,138,.02));border-left:3px solid var(--blue);font-size:12.5px;color:var(--ink2);line-height:1.75}
+.chain-concl b{color:var(--ink)}
+.chain-concl.up{background:linear-gradient(90deg,rgba(200,50,43,.07),rgba(200,50,43,.02));border-left-color:var(--up)}
+.chain-concl.down{background:linear-gradient(90deg,rgba(31,138,95,.08),rgba(31,138,95,.02));border-left-color:var(--down)}
