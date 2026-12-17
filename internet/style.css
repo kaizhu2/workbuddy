@@ -864,4 +864,116 @@ footer b{color:var(--ink2)}
 .sv-pts li{font-size:11.5px;line-height:1.7;color:var(--ink2);margin-bottom:4px}
 .sv-pts li b{color:var(--ink);margin-right:6px}
 .sv-data{font-size:10px;color:var(--ink3);margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.sv-card[data-goto]{cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s}
+.sv-card[data-goto]:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(16,20,24,.09);border-color:#c9d3df}
+.sv-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:10.5px;color:var(--ink3)}
+.sv-go{color:var(--blue);font-weight:600;white-space:nowrap}
 @media(max-width:640px){.ii-hd,.ii-row{grid-template-columns:24px 1fr 70px 54px}.ii-hd span:nth-child(3),.ii-rev{display:none}.ii-sh{font-size:11px}}
+
+/* ============ 买方投研升级组件：政策矩阵 / 子板块结论 / 个股投资建议 ============ */
+/* 通用评级徽章 */
+.pill.blue{background:rgba(43,95,138,.11);color:#2b5f8a}
+.pill.strong{background:rgba(200,50,43,.13);color:#b82822;font-weight:700}
+.pill.buy{background:rgba(43,95,138,.12);color:#21547d;font-weight:700}
+.pill.hold{background:#fbf3e2;color:#8e6819;font-weight:700}
+.pill.avoid{background:rgba(31,138,95,.12);color:#17724d;font-weight:700}
+.score-wrap{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end}
+.score-bar{display:inline-block;width:46px;height:6px;background:#eef1f4;border-radius:3px;overflow:hidden;vertical-align:middle}
+.score-bar i{display:block;height:100%;border-radius:3px}
+.score-num{font-weight:700;font-variant-numeric:tabular-nums;min-width:24px;text-align:right}
+
+/* 政策监管六维矩阵 */
+.pm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:6px}
+.pm-card{background:#fff;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:11px;padding:15px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+.pm-card.pos{border-top-color:var(--up)}
+.pm-card.warn{border-top-color:var(--gold)}
+.pm-card.neg{border-top-color:var(--down)}
+.pm-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pm-title{font-size:14px;font-weight:700;color:var(--ink)}
+.pm-doc{font-size:11px;color:var(--blue);background:#f2f6fa;padding:5px 9px;border-radius:6px;line-height:1.5}
+.pm-body{font-size:12px;color:var(--ink2);line-height:1.68}
+.pm-kv{font-size:11.5px;color:var(--ink2);line-height:1.6;padding-top:6px;border-top:1px dashed var(--line2)}
+.pm-kv b{color:var(--ink);margin-right:4px}
+.pm-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.pm-tags span{font-size:10.5px;padding:2px 7px;border-radius:5px;background:#f4f6f8;color:var(--ink2);font-weight:600}
+.pm-tags span.ben{background:rgba(200,50,43,.09);color:var(--up)}
+.pm-tags span.prs{background:rgba(31,138,95,.10);color:var(--down)}
+
+/* 子板块投资结论卡 */
+.sc-concl{background:linear-gradient(180deg,#ffffff,#fbfcfd);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow)}
+.sc-concl.pos{border-left-color:var(--up)}
+.sc-concl.neg{border-left-color:var(--down)}
+.sc-concl-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.sc-concl-title{font-size:15px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:8px}
+.sc-dims{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0 12px}
+@media(max-width:720px){.sc-dims{grid-template-columns:repeat(2,1fr)}}
+.sc-dim{background:#fff;border:1px solid var(--line2);border-radius:8px;padding:8px 10px}
+.sc-dim-l{font-size:10.5px;color:var(--ink3);font-weight:600}
+.sc-dim-v{font-size:14px;font-weight:800;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
+.sc-dim-s{font-size:10px;color:var(--ink3);margin-top:1px}
+.sc-concl-sum{font-size:12.5px;color:var(--ink2);line-height:1.75;margin-bottom:10px}
+.sc-picks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.sc-pick{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:11.5px;color:var(--ink2)}
+.sc-pick b{color:var(--ink)}
+.sc-fals{font-size:11.5px;color:var(--ink3);background:#fafbfc;border:1px dashed var(--line);border-radius:8px;padding:8px 11px;line-height:1.6}
+.sc-fals b{color:var(--ink)}
+
+/* 个股投资建议交互矩阵 */
+.sr-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+@media(max-width:760px){.sr-summary{grid-template-columns:repeat(2,1fr)}}
+.sr-sumbox{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 14px;cursor:pointer;transition:.15s;position:relative;overflow:hidden}
+.sr-sumbox:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px}
+.sr-sumbox.strong:before{background:var(--up)}
+.sr-sumbox.buy:before{background:var(--blue)}
+.sr-sumbox.hold:before{background:var(--gold)}
+.sr-sumbox.avoid:before{background:var(--down)}
+.sr-sumbox:hover,.sr-sumbox.on{border-color:var(--ink);box-shadow:0 4px 14px rgba(16,20,24,.08)}
+.sr-sumbox .l{font-size:11px;color:var(--ink3);font-weight:600}
+.sr-sumbox .v{font-size:22px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.sr-sumbox.strong .v{color:var(--up)}
+.sr-sumbox.buy .v{color:var(--blue)}
+.sr-sumbox.hold .v{color:var(--gold)}
+.sr-sumbox.avoid .v{color:var(--down)}
+.sr-sumbox .s{font-size:10.5px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.sr-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px;padding:10px 12px;background:#fafbfc;border:1px solid var(--line2);border-radius:10px}
+.sr-filters{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.sr-btn{font:inherit;font-size:11.5px;padding:4px 10px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer;font-weight:600;transition:.15s}
+.sr-btn:hover{border-color:#b8c4d0}
+.sr-btn.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.sr-ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sr-search{height:29px;padding:0 10px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px;width:160px;background:#fff}
+.sr-sort{height:29px;padding:0 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:11.5px;background:#fff;color:var(--ink2)}
+
+.sr-table tbody tr{cursor:pointer}
+.sr-table tbody tr:hover td{background:#f3f7fb}
+
+.sr-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px;margin-top:16px}
+@media(max-width:480px){.sr-cards{grid-template-columns:1fr}}
+.sr-card{background:#fff;border:1px solid var(--line);border-top:3px solid var(--line);border-radius:11px;padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:9px;transition:box-shadow .2s}
+.sr-card.strong{border-top-color:var(--up)}
+.sr-card.buy{border-top-color:var(--blue)}
+.sr-card.hold{border-top-color:var(--gold)}
+.sr-card.avoid{border-top-color:var(--down)}
+.sr-card.flash{box-shadow:0 0 0 2px var(--blue),0 8px 24px rgba(43,95,138,.18)}
+.sr-chd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.sr-cname{font-size:14.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sr-ccode{font-size:11px;color:var(--ink3);font-weight:500;font-variant-numeric:tabular-nums}
+.sr-cright{display:flex;align-items:center;gap:6px;flex:none}
+.sr-cscore{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink);background:#f2f4f7;padding:2px 8px;border-radius:6px}
+.sr-kstrip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#fafbfc;border:1px solid var(--line2);border-radius:8px;padding:7px 8px}
+.sr-kcell{text-align:center}
+.sr-kcell .kl{font-size:9.5px;color:var(--ink3)}
+.sr-kcell .kv{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px}
+.sr-dims{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.sr-ditem{font-size:9.5px;color:var(--ink3);text-align:center}
+.sr-dbar{height:4px;background:#eef1f4;border-radius:2px;overflow:hidden;margin:3px 0 2px}
+.sr-dbar i{display:block;height:100%;background:var(--blue);border-radius:2px}
+.sr-ditem b{font-size:10px;color:var(--ink);font-variant-numeric:tabular-nums}
+.sr-text{font-size:11.8px;color:var(--ink2);line-height:1.65}
+.sr-text div{margin-bottom:4px}
+.sr-text div:last-child{margin-bottom:0}
+.sr-text b{color:var(--ink);margin-right:4px}
+.sr-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:7px;border-top:1px dashed var(--line2);font-size:10.5px;color:var(--ink3)}
+.sr-action{font-weight:700;color:var(--ink)}
+
