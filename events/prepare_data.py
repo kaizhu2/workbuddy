@@ -24,7 +24,10 @@ if os.path.exists(NEG_CACHE):
     try: NEG = load(NEG_CACHE)
     except: NEG = {}
 
-ASOF = '2026-12-09'
+ASOF = '2026-12-17'
+# 所有行情抓取/样本截止均以此为准(避免历史硬编码导致研究曲线冻结在旧日期)
+import datetime as _dt0
+ASOF_D = _dt0.date(*map(int, ASOF.split('-')))
 CUT5 = '2021-01-01'
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
 
@@ -167,7 +170,7 @@ def fetch_tx(sym, retries=2, years=12):
     # 港股/美股: 腾讯分段(若WAF拦截则快速返回空)
     global WAF_BLOCKED
     import datetime as _dt
-    end = _dt.date(2026, 12, 9)
+    end = ASOF_D
     segs = []
     for back in range(0, years, 2):
         try:
@@ -211,7 +214,7 @@ def resolve_us_suffix(code):
     global WAF_BLOCKED
     if WAF_BLOCKED: return None
     import datetime as _dt
-    end = _dt.date(2026, 12, 9); begin = end.replace(year=end.year - 2)
+    end = ASOF_D; begin = end.replace(year=end.year - 2)
     url_tpl = '{host}/appstock/app/fqkline/get?param=us{code}{suf},day,{b},{e},700,qfq'
     hosts = ['https://ifzq.gtimg.cn', 'https://proxy.finance.qq.com/ifzqgtimg']
     best, bestn = None, 0
@@ -1434,7 +1437,10 @@ def collect_samples(big, sub, mkt=None):
     # 若因此不足3个样本(极稀疏细分, 如"市值下跌剔除"仅3个事件), 保留原样本(compute_curve
     # 会按有效点数>=20截断, 曲线后段样本数较少但仍有意义), 避免整个细分消失。
     import datetime as _dt
-    _cut = (_dt.date(2026, 12, 9) - _dt.timedelta(days=100)).isoformat()
+    # 样本截止日随数据日期前进(不再硬编码)。研究曲线需完整 +60 交易日窗口,
+    # 故留约100个自然日(约60交易日+节假日缓冲), 保证入选事件的后段曲线有效;
+    # 截止日锚定 ASOF, 每次全量重建都会自动前移, 不会冻结在旧日期。
+    _cut = (ASOF_D - _dt.timedelta(days=100)).isoformat()
     _ok = [p for p in pool if p[2] <= _cut]
     if len(_ok) >= 3:
         pool = _ok
