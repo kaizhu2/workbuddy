@@ -42,15 +42,24 @@ jobs:
         working-directory: CCASS/_pipeline
         run: python daily_update.py
 
+      - name: Update CCASS custodian holdings & live strength picks
+        working-directory: CCASS/_pipeline
+        # 港交所 CCASS 全参与者持股：前十大托管方 / 分类占比与1-5-20-60日变化 / 实时强度榜
+        # 历史快照缓存在 ccass_hist/（随仓库提交），日常只抓当日增量；预算内抓不完的下次续抓。
+        env:
+          CCASS_WORKERS: "8"
+          CCASS_BUDGET: "1200"
+        run: python holdings_update.py
+
       - name: Commit if changed
         run: |
           git config user.name "ccass-bot"
           git config user.email "actions@github.com"
-          git add CCASS/data.js
+          git add CCASS/data.js CCASS/live_picks.json CCASS/holdings/ CCASS/_pipeline/ccass_hist/
           if git diff --cached --quiet; then
             echo "无增量，跳过提交"
           else
-            git commit -m "data(ccass): 异动看板每日更新 $(date -u +%F)"
+            git commit -m "data(ccass): 异动看板+托管方每日更新 $(date -u +%F)"
             # 本仓库多个 workflow 会并发推送 main；用有限次数重试吸收竞态，
             # 避免偶发的 non-fast-forward / rebase 冲突让本次更新报红。
             pushed=0

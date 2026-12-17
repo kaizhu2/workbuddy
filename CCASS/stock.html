@@ -45,7 +45,7 @@ button.ghost{background:#eef1f4;color:var(--ink)}
 </head>
 <body>
 <header><div class="hd">
-  <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>CCASS 大户轨迹</span></a>
+  <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>CCASS异动</span></a>
   <nav>
     <a href="./index.html">CCASS 终端</a>
     <a class="on" href="#">个股分析</a>
@@ -59,12 +59,14 @@ button.ghost{background:#eef1f4;color:var(--ink)}
   <input id="q" placeholder="如 00700" maxlength="5" onkeydown="if(event.key==='Enter')load()">
   <button onclick="load()">查询</button>
   <button class="ghost" onclick="document.getElementById('q').value='00700';load()">示例：腾讯 00700</button>
-  <button class="ghost" onclick="document.getElementById('picks').scrollIntoView({behavior:'smooth'})">看多/看空 TOP10</button>
+  <button class="ghost" onclick="location.href='./index.html'">每日实时强度 TOP10 →</button>
 </div>
 <div class="status" id="status" style="margin-top:8px"></div>
 
 <div id="result" style="display:none">
 <section class="card" id="overview"></section>
+<section class="card" id="top10-sec"></section>
+<section class="card" id="cats-sec"></section>
 <section class="card" id="profile-sec"></section>
 <section class="card" id="ubo-sec"></section>
 <section class="card" id="flows-sec"></section>
@@ -154,6 +156,58 @@ function renderStock(){
    `<h2>逐日 CCASS 转移明细（最近 150 条，共 ${num((CUR.events||[]).length)} 条）</h2>
     <p class="mut" style="margin-top:0">转移金额 = |变动占H股流通股比例| × 港股流通市值。大额门槛 2 亿港元。</p>
     <div class="tblwrap"><table>${fh}</table></div>`;
+  renderHoldings(CUR.code);
+}
+
+/* 港交所 CCASS 持股：前十大托管方 + 分类占比与 1/5/20/60 日变化（每日更新） */
+const pp2 = v => (v==null||!isFinite(v))?"—":(v>=0?"+":"")+Number(v).toFixed(2)+"pp";
+async function renderHoldings(code){
+  const t10=document.getElementById("top10-sec"), cs=document.getElementById("cats-sec");
+  if(!t10||!cs)return;
+  t10.innerHTML='<h2>当前前十大托管方</h2><p class="mut">港交所披露易 CCASS 持股明细 · 加载中…</p>';
+  cs.innerHTML='<h2>参与者类别持股占比与变化</h2><p class="mut">加载中…</p>';
+  let d;
+  try{
+    const r=await fetch(`./holdings/${code}.json?t=${Date.now()}`,{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    d=await r.json();
+  }catch(e){
+    t10.innerHTML=`<h2>当前前十大托管方</h2><div class="note">该股暂无 CCASS 托管方数据（可能尚未纳入每日抓取池）：${e.message}</div>`;
+    cs.innerHTML=`<h2>参与者类别持股占比与变化</h2><div class="note">数据加载失败：${e.message}</div>`;
+    return;
+  }
+  const asof=d.date||d.asof||"";
+  // 前十大托管方
+  let th=`<tr><th>#</th><th style="text-align:left">托管方</th><th style="text-align:left">类型</th><th>占已发行股份</th><th>1日</th><th>5日</th><th>20日</th><th>60日</th></tr>`;
+  (d.top||[]).forEach((x,i)=>{
+    th+=`<tr><td>${i+1}</td><td style="text-align:left">${x.name}</td><td style="text-align:left">${x.cat}</td>`+
+        `<td class="mono">${x.pct!=null?x.pct.toFixed(2)+'%':'—'}</td>`+
+        `<td class="mono ${x.chg1>=0?'pos':'neg'}">${pp2(x.chg1)}</td>`+
+        `<td class="mono ${x.chg5>=0?'pos':'neg'}">${pp2(x.chg5)}</td>`+
+        `<td class="mono ${x.chg20>=0?'pos':'neg'}">${pp2(x.chg20)}</td>`+
+        `<td class="mono ${x.chg60>=0?'pos':'neg'}">${pp2(x.chg60)}</td></tr>`;
+  });
+  t10.innerHTML=`<h2>当前前十大托管方 <span class="mut" style="font-size:12px;font-weight:400">持股日期 ${asof}</span></h2>
+    <p class="mut" style="margin-top:0">按港交所披露易 CCASS 持股比例排名；变化为百分点（占已发行股份）。托管行多为受益人代理，非最终受益人。</p>
+    <div class="tblwrap"><table>${th}</table></div>`;
+
+  // 分类占比 + 1/5/20/60 日变化
+  const order=["港股通","散户券商","外资投行","外资托管行","中资券商","内资股","其他"];
+  let ch='<tr><th style="text-align:left">参与者类型</th><th>当前占比</th><th>1日变化</th><th>5日变化</th><th>20日变化</th><th>60日变化</th></tr>';
+  const cc=d.cats||{};
+  order.forEach(k=>{
+    const v=cc[k]||{};
+    ch+=`<tr><td style="text-align:left"><b>${k}</b></td><td class="mono">${v.pct!=null?v.pct.toFixed(2)+'%':'—'}</td>`+
+        `<td class="mono ${(v.chg1||0)>=0?'pos':'neg'}">${pp2(v.chg1)}</td>`+
+        `<td class="mono ${(v.chg5||0)>=0?'pos':'neg'}">${pp2(v.chg5)}</td>`+
+        `<td class="mono ${(v.chg20||0)>=0?'pos':'neg'}">${pp2(v.chg20)}</td>`+
+        `<td class="mono ${(v.chg60||0)>=0?'pos':'neg'}">${pp2(v.chg60)}</td></tr>`;
+  });
+  ch+=`<tr style="font-weight:700;background:#f2f5f8"><td style="text-align:left">前十大集中度</td><td class="mono">${d.top10!=null?d.top10.toFixed(2)+'%':'—'}</td>`+
+      `<td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td></tr>`;
+  document.getElementById("cats-sec").innerHTML=`<h2>参与者分类占比与变化 <span class="mut" style="font-size:12px;font-weight:400">持股日期 ${asof}</span></h2>
+    <p class="mut" style="margin-top:0">按参与者名称/代码归类：<b>港股通</b>=中国结算沪深港通户口；<b>外资托管行</b>=汇丰/花旗/摩根大通银行等；<b>外资投行</b>=大摩/高盛/瑞银等；<b>散户券商</b>=富途/耀才/辉立等；<b>中资券商</b>=中资背景券商；<b>内资股</b>=H股全流通户口。变化为百分点。CCASS 数据 T+1 披露。</p>
+    <div class="tblwrap"><table>${ch}</table></div>`;
 }
 
 function renderComposite(){

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CCASS 大户轨迹 · 转移风格多空终端</title>
+<title>CCASS异动 · 大额持股变动多空终端</title>
 <script src="../longshort/vendor/echarts.min.js"></script>
 <script src="../common-update.js"></script>
 <script src="./data.js"></script>
@@ -90,6 +90,10 @@ tr:hover td{background:#f8fafb}
 .pcard .nm:hover{color:var(--blue)}
 .pcard .row{font-size:12px;display:flex;justify-content:space-between;gap:6px}
 .hold-panel{border:1px solid var(--gold);background:#fffdf5;border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.pickgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:860px){.pickgrid{grid-template-columns:1fr}}
+#composite-body .pickgrid{margin-top:14px}
+#live-picks a{color:var(--blue);cursor:pointer}
 footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
 </style>
 <link rel="stylesheet" href="../common.css">
@@ -99,7 +103,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 </head>
 <body>
 <header><div class="hd">
-  <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>CCASS 大户轨迹</span></a>
+  <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>CCASS异动</span></a>
   <nav>
     <a class="on" href="#">CCASS 终端</a>
     <a href="./stock.html">个股分析</a>
@@ -112,7 +116,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 </div></header>
 
 <div class="wrap">
-<h1>CCASS 大额持股变动 · 多空判断终端</h1>
+<h1>CCASS异动</h1>
 
 <section class="card pad">
   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
@@ -134,12 +138,29 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 </section>
 
 <section class="card pad">
-  <h2>② 参与者转移风格表（<span class="dyn-years"></span>）</h2>
+  <h2>② 当前最看好 / 最看空 TOP10 <span class="badge b-neu" id="live-picks-asof" style="vertical-align:middle">每日更新</span></h2>
+  <p class="mut" style="font-size:12px;margin:0 0 12px">按<b>近20交易日大额转移强度</b>实时排名（港股流通市值口径）：强度低=近期安静→历史上后续倾向跑赢；强度高=大额集中转移剧烈→倾向跑输。市值 &gt;50 亿画像池，每个交易日重算。点击代码查看个股画像。</p>
+  <div class="status" id="live-picks-status"></div>
+  <div class="pickgrid" id="live-picks">
+    <div><h3><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table id="live-long-table"></table></div></div>
+    <div><h3><span class="badge b-short">最看空 TOP10 · 最剧烈</span></h3><div class="tblwrap"><table id="live-short-table"></table></div></div>
+  </div>
+</section>
+
+<section class="card pad">
+  <h2>③ 综合画像模型：大额转移 + 净变动比例（港股流通市值口径）</h2>
+  <p class="mut" style="font-size:12px;margin:0 0 12px">回测统计结论（静态快照）：把每笔 CCASS 转移从「只看比例」升级为「<b>净变动比例 × 转移市值（按港股流通市值）</b>」双维度，先给每个参与者分档画像，再对每个股日聚合画像分。</p>
+  <div class="status" id="composite-status"></div>
+  <div id="composite-body"></div>
+</section>
+
+<section class="card pad">
+  <h2>④ 参与者转移风格表（<span class="dyn-years"></span>）</h2>
   <div style="overflow:auto"><table id="style-table"></table></div>
 </section>
 
 <section class="card pad">
-  <h2>③ Long-Short 回测（<span class="dyn-years"></span> 窗口）</h2>
+  <h2>⑤ Long-Short 回测（<span class="dyn-years"></span> 窗口）</h2>
   <div class="kpis" id="ls-kpis"></div>
   <div id="chart-ls" style="height:360px"></div>
   <h3 style="margin-top:18px">逐年稳定性（<span class="dyn-years"></span>）</h3>
@@ -148,14 +169,14 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 </section>
 
 <section class="card pad">
-  <h2>④ 焦点：造成波动最大的 20 位参与者</h2>
+  <h2>⑥ 焦点：造成波动最大的 20 位参与者</h2>
   <p class="mut" style="font-size:12px;margin:0 0 12px">按其大额进出后标的平均波动幅度排名 · <b style="color:var(--ink)">点击名称查看当前持仓</b></p>
   <div class="top20" id="top20"></div>
   <div class="hold-panel" id="hold-panel" style="display:none"></div>
 </section>
 
 <section class="card pad">
-  <h2>⑤ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
+  <h2>⑦ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
   <div id="comp-note" class="note"></div>
   <div class="ctl">
     <input type="text" id="part-q" placeholder="搜索参与者名称…" oninput="renderParts()">
@@ -635,6 +656,67 @@ if(optIs) optIs.textContent=`按 IS(${IS_TAG}) t 值`;
 if(optOos) optOos.textContent=`按 OOS(${OOS_TAG}) t 值`;
 renderCompNote(); buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
 window.addEventListener("resize",()=>{ echarts.getInstanceByDom(document.getElementById("chart-ls"))?.resize(); });
+
+/* ===== 迁移：实时强度 TOP10 + 综合画像模型（异步加载独立数据文件） ===== */
+const fmtBp2=v=>(v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(0)+"bp";
+const fmtNum2=v=>(v==null||!isFinite(v))?"—":Number(v).toLocaleString();
+
+/* TOP10 实时强度榜：读 live_picks.json（每日重算） */
+async function renderLivePicks(){
+  const box=document.getElementById("live-picks"), st=document.getElementById("live-picks-status");
+  if(!box)return;
+  try{
+    const r=await fetch("./live_picks.json?t="+Date.now(),{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    const p=await r.json();
+    if(p.asof){const a=document.getElementById("live-picks-asof");if(a)a.textContent="数据截至 "+p.asof;}
+    const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="goStock('${x.code}')">${x.code}</a></td>`+
+      `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap?x.mcap+'亿':'—'}</td>`+
+      `<td class="mono">${x.intensity!=null?Number(x.intensity).toLocaleString():'—'}</td>`+
+      `<td class="mono ${(x.net20||0)>=0?'pos':'neg'}">${x.net20==null?'—':(x.net20>=0?'+':'')+x.net20+'pp'}</td></tr>`;
+    const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>20日强度(亿)</th><th>港股通20日</th></tr>`;
+    let lh=head,sh=head;
+    (p.longs||[]).forEach((x,i)=>lh+=row(x,i));
+    (p.shorts||[]).forEach((x,i)=>sh+=row(x,i));
+    document.getElementById("live-long-table").innerHTML=lh;
+    document.getElementById("live-short-table").innerHTML=sh;
+    if(st)st.textContent=p.method||"";
+  }catch(e){ if(st)st.textContent="实时强度榜数据未生成（将在下次更新后可用）："+e.message; }
+}
+function goStock(code){ location.href="./stock.html?code="+code; }
+
+/* 综合画像模型：读 stock_meta.json 的 model（静态回测快照） */
+async function renderCompositeModel(){
+  const box=document.getElementById("composite-body"), st=document.getElementById("composite-status");
+  if(!box)return;
+  try{
+    const r=await fetch("./stock_meta.json?t="+Date.now(),{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    const meta=await r.json(), m=meta.model;
+    if(!m){box.innerHTML='<div class="note">暂无综合画像模型数据。</div>';return;}
+    const o=m.oos||{}, cmp=m.compare||{}, lo=m.longonly||{}, rb=m.robustness||{};
+    box.innerHTML=
+     `<div class="note"><b>核心发现</b>：画像信号<b>强度</b>（大额集中转移的剧烈程度，无论方向）是<b>反向指标</b>——越剧烈后续越跑输，越安静后续越跑赢。做多「最安静」、做空「最剧烈」：OOS 多空价差 <b>${fmtBp2(o.ls_bp)}</b>（旧版 ${fmtBp2(cmp.old_ls)}，成本后 ${fmtBp2(o.net_ls_bp)}），多头腿 <b>${fmtBp2(o.long&&o.long.bp)}（t=${o.long&&o.long.t!=null?o.long.t.toFixed(1):'—'}）</b>，空头腿 <b>${fmtBp2(o.short&&o.short.bp)}</b>，OOS 排序 IC <b>${o.ic!=null?o.ic.toFixed(3):'—'}</b>。</div>
+     <div class="kpis">
+       <div class="kpi"><div class="k">OOS 多空价差</div><div class="v pos">${fmtBp2(o.ls_bp)}</div><div class="k">旧版 ${fmtBp2(cmp.old_ls)}</div></div>
+       <div class="kpi"><div class="k">OOS 多头腿</div><div class="v pos">${fmtBp2(o.long&&o.long.bp)}</div><div class="k">t=${o.long&&o.long.t!=null?o.long.t.toFixed(1):'—'} · n=${o.long?fmtNum2(o.long.n):'—'}</div></div>
+       <div class="kpi"><div class="k">OOS 空头腿</div><div class="v neg">${fmtBp2(o.short&&o.short.bp)}</div><div class="k">t=${o.short&&o.short.t!=null?o.short.t.toFixed(1):'—'}（做空腿成立）</div></div>
+       <div class="kpi"><div class="k">OOS 排序 IC</div><div class="v">${o.ic!=null?o.ic.toFixed(3):'—'}</div><div class="k">最安静20%超额 ${fmtBp2(lo.top&&lo.top.bp)}</div></div>
+     </div>
+     <div class="pickgrid">
+       <div><h3>逐年多空表现（强度反向）</h3><div class="tblwrap"><table>
+         <tr><th>年份</th><th>多头(安静)</th><th>t</th><th>空头(剧烈)</th><th>IC</th></tr>
+         ${(m.yearly||[]).map(y=>`<tr><td>${y.year}</td><td class="mono ${y.long_bp>=0?'pos':'neg'}">${fmtBp2(y.long_bp)}</td><td class="mono">${y.long_t!=null?y.long_t.toFixed(1):'—'}</td><td class="mono ${y.short_bp>=0?'pos':'neg'}">${fmtBp2(y.short_bp)}</td><td class="mono">${y.ic!=null?y.ic.toFixed(3):'—'}</td></tr>`).join("")}
+       </table></div></div>
+       <div><h3>IS 显著大额画像（Top，OOS 验证）</h3><div class="tblwrap"><table>
+         <tr><th>参与者</th><th>方向</th><th>IS超额</th><th>IS t</th><th>OOS t</th></tr>
+         ${(meta.top_profiles||[]).slice(0,12).map(p=>`<tr><td style="text-align:left">${String(p.name||'').slice(0,22)}</td><td class="${p.direction==='buy'?'pos':'neg'}">${p.direction==='buy'?'买':'卖'}</td><td class="mono ${p.is_bp>=0?'pos':'neg'}">${fmtBp2(p.is_bp)}</td><td class="mono">${p.is_t!=null?Number(p.is_t).toFixed(1):'—'}</td><td class="mono">${p.oos_t==null||isNaN(p.oos_t)?'—':Number(p.oos_t).toFixed(1)}</td></tr>`).join("")}
+       </table></div></div>
+     </div>`;
+    if(st)st.textContent="";
+  }catch(e){ if(st)st.textContent="综合画像模型数据加载失败："+e.message; }
+}
+renderLivePicks(); renderCompositeModel();
 </script>
 <script src="../nav-edit.js" defer></script>
 <script src="../header.js"></script>
