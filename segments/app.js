@@ -708,6 +708,8 @@ $('#ticker').addEventListener('input', async () => {
 document.addEventListener('click', e => { if (!$('.search-dd').contains(e.target)) $('#dd').classList.remove('show'); });
 $$('#quick button').forEach(b => b.onclick = () => { $('#ticker').value = b.dataset.q; load(b.dataset.q); });
 window.addEventListener('resize', () => { if (chart) chart.resize(); });
+// 主题切换后按新配色重画（标题 / 轴文字 / 分割线颜色在渲染时定格）
+window.addEventListener('desk-theme-change', () => { if (S.doc) renderSegChart(S.doc); });
 
 /* URL ?q= 直达 */
 try {
