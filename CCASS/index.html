@@ -185,7 +185,17 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <section class="card pad">
   <h2>⑥ 当前最看好 / 最看空 TOP10 <span class="badge b-neu" id="live-picks-asof" style="vertical-align:middle">每日更新</span></h2>
-  <p class="mut" style="font-size:12px;margin:0 0 12px">按<b>近20交易日大额转移强度</b>实时排名（港股流通市值口径）：强度低=近期安静→历史上后续倾向跑赢；强度高=大额集中转移剧烈→倾向跑输。市值 &gt;50 亿画像池，每个交易日重算。点击代码查看个股画像。</p>
+  <p class="mut" style="font-size:12px;margin:0 0 12px">按<b>近20交易日大额转移强度</b>实时排名：强度低=近期安静→历史上后续倾向跑赢；强度高=大额集中转移剧烈→倾向跑输。市值 &gt;50 亿画像池，每个交易日重算。点击代码查看个股画像。</p>
+  <div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap">
+    <label style="font-size:12px;color:var(--ink3)">强度口径：
+      <select id="live-metric" onchange="renderLivePicks()" style="height:30px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px;background:var(--panel,#fff);color:var(--ink)">
+        <option value="composite">综合（金额×变动率双维度，推荐）</option>
+        <option value="amount">金额（港股流通市值口径）</option>
+        <option value="churn">变动率（去市值，%）</option>
+      </select>
+    </label>
+    <span class="mut" id="live-metric-note" style="font-size:11px"></span>
+  </div>
   <div class="status" id="live-picks-status"></div>
   <div class="pickgrid" id="live-picks">
     <div><h3><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table id="live-long-table"></table></div></div>
@@ -661,26 +671,39 @@ window.addEventListener("resize",()=>{ echarts.getInstanceByDom(document.getElem
 const fmtBp2=v=>(v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(0)+"bp";
 const fmtNum2=v=>(v==null||!isFinite(v))?"—":Number(v).toLocaleString();
 
-/* TOP10 实时强度榜：读 live_picks.json（每日重算） */
+/* TOP10 实时强度榜：读 live_picks.json（每日重算，支持金额/变动率/综合口径切换） */
+let _livePicks=null;
 async function renderLivePicks(){
   const box=document.getElementById("live-picks"), st=document.getElementById("live-picks-status");
   if(!box)return;
   try{
-    const r=await fetch("./live_picks.json?t="+Date.now(),{cache:"no-store"});
-    if(!r.ok)throw new Error("HTTP "+r.status);
-    const p=await r.json();
+    if(!_livePicks){
+      const r=await fetch("./live_picks.json?t="+Date.now(),{cache:"no-store"});
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      _livePicks=await r.json();
+    }
+    const p=_livePicks;
     if(p.asof){const a=document.getElementById("live-picks-asof");if(a)a.textContent="数据截至 "+p.asof;}
+    const metric=(document.getElementById("live-metric")||{}).value||"composite";
+    const view=(p.views&&p.views[metric])||{longs:p.longs||[],shorts:p.shorts||[]};
+    const notes={
+      composite:"综合分=金额分位与变动率分位取较小者（双高才算剧烈），已做极端值截尾与历史天数加权，弱化市值偏差。",
+      amount:"原口径：强度=变动率×流通市值，易被大盘股主导（供对比）。",
+      churn:"去市值口径：仅看20日占比变动幅度%，极端值已截尾（可能含次新股噪声）。"
+    };
+    const nt=document.getElementById("live-metric-note"); if(nt)nt.textContent=notes[metric]||"";
     const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="goStock('${x.code}')">${x.code}</a></td>`+
-      `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap?x.mcap+'亿':'—'}</td>`+
+      `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap?Number(x.mcap).toLocaleString()+'亿':'—'}</td>`+
       `<td class="mono">${x.intensity!=null?Number(x.intensity).toLocaleString():'—'}</td>`+
+      `<td class="mono">${x.churn!=null?x.churn.toFixed(2)+'%':'—'}</td>`+
       `<td class="mono ${(x.net20||0)>=0?'pos':'neg'}">${x.net20==null?'—':(x.net20>=0?'+':'')+x.net20+'pp'}</td></tr>`;
-    const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>20日强度(亿)</th><th>港股通20日</th></tr>`;
+    const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>20日强度(亿)</th><th>20日变动率</th><th>港股通20日</th></tr>`;
     let lh=head,sh=head;
-    (p.longs||[]).forEach((x,i)=>lh+=row(x,i));
-    (p.shorts||[]).forEach((x,i)=>sh+=row(x,i));
+    (view.longs||[]).forEach((x,i)=>lh+=row(x,i));
+    (view.shorts||[]).forEach((x,i)=>sh+=row(x,i));
     document.getElementById("live-long-table").innerHTML=lh;
     document.getElementById("live-short-table").innerHTML=sh;
-    if(st)st.textContent=p.method||"";
+    if(st)st.textContent=p.asof?("持股日 "+p.asof+" · 生成 "+p.generated):"";
   }catch(e){ if(st)st.textContent="实时强度榜数据未生成（将在下次更新后可用）："+e.message; }
 }
 function goStock(code){ location.href="./stock.html?code="+code; }

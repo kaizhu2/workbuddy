@@ -334,23 +334,70 @@ def summarize(code, name, fmcap_yi, hist):
 
 
 def build_picks(results):
-    valid = [r for r in results if r and r.get("intensity") is not None]
-    valid = sorted(valid, key=lambda r: r["intensity"])
+    """多口径实时强度榜。
 
-    def row(r):
-        return {
-            "code": r["code"], "name": r["name"], "mcap": r.get("mcap"),
-            "intensity": r["intensity"], "net20": r.get("net20"),
-            "date": r["date"],
-        }
-    longs = [row(r) for r in valid[:10]]
-    shorts = [row(r) for r in valid[-10:][::-1]]
+    原金额口径 intensity = churn% × 流通市值，会被市值主导（市值与强度相关系数≈0.72），
+    "最剧烈"榜沦为大盘股榜。改进：
+      - churn% = intensity×100/fmcap，作为独立的"变动率"维度（去市值）
+      - 两个维度分别 winsorize 到 p99 后取横截面分位
+      - 综合分 = 两维分位取较小者（双高才算剧烈，最贴合"大额转移+净变动比例"本意）
+      - 历史天数置信度加权（days 越多越保留极端分；首次建库 days 少时向中性收缩）
+    输出 views.composite(默认)/views.amount/views.churn 三套榜单，顶层 longs/shorts 为综合口径（兼容旧前端）。
+    """
+    valid = [r for r in results if r and r.get("intensity") is not None and r.get("fmcap")]
+    if not valid:
+        return {"asof": "", "generated": now_str(), "method": "", "longs": [], "shorts": [], "views": {}, "n": 0}
+
+    for r in valid:
+        r["_amt"] = r["intensity"]                       # 金额口径（亿港元）
+        r["_churn"] = r["intensity"] * 100.0 / r["fmcap"]  # 变动率口径（%）
+        r["_days"] = r.get("days") or 0
+
+    def winsorize(key, p=0.99):
+        vals = sorted(r[key] for r in valid)
+        cap = vals[min(len(vals) - 1, int(p * len(vals)))]
+        for r in valid:
+            r[key] = min(r[key], cap)
+
+    def rank(key):
+        order = sorted(valid, key=lambda x: x[key])
+        N = len(order)
+        for i, r in enumerate(order):
+            r["_rank_" + key] = i / (N - 1) if N > 1 else 0.5
+
+    winsorize("_churn")
+    winsorize("_amt")
+    rank("_amt")
+    rank("_churn")
+    for r in valid:
+        base = min(r["_rank__amt"], r["_rank__churn"])   # 双高取小分位
+        w = min(1.0, 0.7 + r["_days"] * 0.03)             # 历史天数置信度
+        r["_score"] = 0.5 + (base - 0.5) * w
+
+    def make_view(score_key):
+        srt = sorted(valid, key=lambda r: r[score_key])
+        def row(r):
+            return {
+                "code": r["code"], "name": r["name"], "mcap": r.get("mcap"),
+                "intensity": r["intensity"], "churn": round(r["_churn"], 2),
+                "net20": r.get("net20"), "date": r["date"], "days": r.get("days"),
+            }
+        return {"longs": [row(r) for r in srt[:10]], "shorts": [row(r) for r in srt[-10:][::-1]]}
+
+    views = {
+        "composite": make_view("_score"),   # 推荐：双维度综合
+        "amount": make_view("_amt"),        # 原金额口径
+        "churn": make_view("_churn"),       # 纯变动率口径
+    }
+    top = views["composite"]
     return {
         "asof": max((r["date"] for r in valid), default=""),
         "generated": now_str(),
-        "method": "实时强度榜：近20交易日 CCASS 参与者占比变动绝对值之和÷2 × 港股流通市值（亿港元）。"
-                  "强度低=近期安静→看好；强度高=大额集中转移剧烈→看空。市值>50亿画像池，每日重算。",
-        "longs": longs, "shorts": shorts,
+        "method": "综合强度榜（默认）：金额分位与20日变动率分位取较小者（双高才算剧烈，贴合模型本意），"
+                  "极端值截尾p99、历史天数置信度加权，市值偏差大幅下降。强度低=安静→看好，强度高=大额集中转移→看空。"
+                  "可切换金额/纯变动率口径。市值>50亿画像池，每日重算。",
+        "views": views,
+        "longs": top["longs"], "shorts": top["shorts"],
         "n": len(valid),
     }
 

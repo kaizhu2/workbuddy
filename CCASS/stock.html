@@ -85,6 +85,8 @@ const num = v => (v==null||!isFinite(v))?"—":Number(v).toLocaleString();
 async function boot(){
   try{
     const r=await fetch("./stock_meta.json"); Object.assign(M,await r.json());
+    // 顶栏日期优先取实时强度榜的最新持股日，回退到旧 picks
+    try{ const lp=await fetch("./live_picks.json?t="+Date.now(),{cache:"no-store"}); const pj=await lp.json(); if(pj.asof)M.picks=Object.assign({},M.picks,{asof:pj.asof}); }catch(e){}
     document.getElementById("asof").textContent=(M.picks&&M.picks.asof)||"—";
     renderComposite(); renderPicks();
   }catch(e){document.getElementById("status").textContent="元数据加载失败: "+e}
@@ -241,20 +243,37 @@ function renderComposite(){
     </div>`;
 }
 
-function renderPicks(){
-  const p=M.picks; if(!p)return;
+async function renderPicks(){
+  // 统一读取最新的实时强度榜（综合口径），替换旧静态 picks（避免停留在旧快照日期）
+  let p=null;
+  try{ const r=await fetch("./live_picks.json?t="+Date.now(),{cache:"no-store"}); if(r.ok){p=await r.json();} }catch(e){}
+  if(!p||!p.longs){ // 回退到旧的静态 picks
+    p=M.picks; if(!p)return;
+    const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="document.getElementById('q').value='${x.code}';load();window.scrollTo({top:0,behavior:'smooth'})">${x.code}</a></td>`+
+      `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap}亿</td><td class="mono">${x.intensity}</td>`+
+      `<td class="mono">—</td><td class="mono">${x.amt45}</td></tr>`;
+    const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>画像强度</th><th>20日变动率</th><th>近60日金额(亿)</th></tr>`;
+    let lh=head,sh=head; p.longs.forEach((x,i)=>lh+=row(x,i)); p.shorts.forEach((x,i)=>sh+=row(x,i));
+    document.getElementById("picks").innerHTML=
+     `<h2>当前最看好 / 最看空 TOP10（市值 &gt;50 亿，截至 ${p.asof}）</h2>`+
+     `<div class="pickgrid"><div><h3><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table>${lh}</table></div></div>`+
+     `<div><h3><span class="badge b-short">最看空 TOP10 · 最剧烈</span></h3><div class="tblwrap"><table>${sh}</table></div></div></div>`;
+    return;
+  }
+  const asof=p.asof||"";
   const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="document.getElementById('q').value='${x.code}';load();window.scrollTo({top:0,behavior:'smooth'})">${x.code}</a></td>`+
-    `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap}亿</td>`+
-    `<td class="mono">${x.intensity}</td><td class="mono ${x.dir_score>=0?'pos':'neg'}">${x.dir_score>=0?'+':''}${x.dir_score}</td>`+
-    `<td class="mono">${x.amt45}</td></tr>`;
-  const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>画像强度</th><th>方向分</th><th>近60日金额(亿)</th></tr>`;
+    `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap?Number(x.mcap).toLocaleString()+'亿':'—'}</td>`+
+    `<td class="mono">${x.intensity!=null?Number(x.intensity).toLocaleString():'—'}</td>`+
+    `<td class="mono">${x.churn!=null?x.churn.toFixed(2)+'%':'—'}</td>`+
+    `<td class="mono ${(x.net20||0)>=0?'pos':'neg'}">${x.net20==null?'—':(x.net20>=0?'+':'')+x.net20+'pp'}</td></tr>`;
+  const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>20日强度(亿)</th><th>20日变动率</th><th>港股通20日</th></tr>`;
   let lh=head,sh=head;
-  p.longs.forEach((x,i)=>lh+=row(x,i)); p.shorts.forEach((x,i)=>sh+=row(x,i));
+  (p.longs||[]).forEach((x,i)=>lh+=row(x,i)); (p.shorts||[]).forEach((x,i)=>sh+=row(x,i));
   document.getElementById("picks").innerHTML=
-   `<h2>当前最看好 / 最看空 TOP10（市值 &gt;50 亿，截至 ${p.asof}）</h2>
-    <p class="mut" style="margin-top:0">逻辑：<b>画像强度反向</b>——做多最「安静」（强度低，历史后续跑赢）的标的，做空最「剧烈」（强度高，历史后续跑输）的标的。点击代码查看个股画像。这是统计规律，做空务必配合对冲与风控。</p>
+   `<h2>当前最看好 / 最看空 TOP10（市值 &gt;50 亿，截至 ${asof} · 每日重算）</h2>
+    <p class="mut" style="margin-top:0">逻辑：<b>画像强度反向</b>——做多最「安静」（强度低，历史后续跑赢）的标的，做空最「剧烈」（强度高，历史后续跑输）的标的。综合口径=金额与变动率双维度（双高才算剧烈）。点击代码查看个股画像；做空务必配合对冲与风控。</p>
     <div class="pickgrid"><div><h3><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table>${lh}</table></div></div>
-    <div><h3><span class="badge b-short">最看空 TOP10 · 最剧烈（可做空）</span></h3><div class="tblwrap"><table>${sh}</table></div></div></div>`;
+    <div><h3><span class="badge b-short">最看空 TOP10 · 最剧烈</span></h3><div class="tblwrap"><table>${sh}</table></div></div></div>`;
 }
 boot();
 const qcode=new URLSearchParams(location.search).get("code");
