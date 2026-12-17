@@ -4,41 +4,44 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-echo "=== [1/12] 主流品牌销量（中国汽车工程学会 Autolink + 比亚迪官方快报）==="
+echo "=== [1/13] 主流品牌销量（中国汽车工程学会 Autolink + 比亚迪官方快报）==="
 python3 fetch_brand.py || { echo "品牌抓取失败"; exit 1; }
 
-echo "=== [2/12] 全国乘用车零售月度（乘联分会 CPCA，无头浏览器）==="
+echo "=== [2/13] 全国乘用车零售月度（乘联分会 CPCA，无头浏览器）==="
 python3 fetch_cpca.py || { echo "月度零售抓取失败"; exit 1; }
 
-echo "=== [3/12] 乘用车周度零售/批发（CADA 车市扫描）==="
+echo "=== [3/13] 乘用车周度零售/批发（CADA 车市扫描）==="
 python3 fetch_cpca_weekly.py || { echo "周度抓取失败"; exit 1; }
 
-echo "=== [4/12] 品牌周订单（极速车情 / 新能源探索录）==="
+echo "=== [4/13] 品牌周订单（极速车情 / 新能源探索录）==="
 python3 fetch_weekly_orders.py || { echo "周订单抓取失败"; exit 1; }
 
-echo "=== [5/12] 汽车出口（乘联分会正文 + 中商情报网厂商出口榜）==="
+echo "=== [5/13] 汽车出口（乘联分会正文 + 中商情报网厂商出口榜）==="
 python3 fetch_export.py || { echo "出口抓取失败"; exit 1; }
 
-echo "=== [6/12] 分车型销量榜（懂车帝/乘联分会 + 盖世研究院）==="
+echo "=== [6/13] 分车型销量榜（懂车帝/乘联分会 + 盖世研究院）==="
 python3 fetch_models.py || { echo "分车型抓取失败"; exit 1; }
 
-echo "=== [7/12] 工信部减免购置税新能源车型备案目录 ==="
+echo "=== [7/13] 工信部减免购置税新能源车型备案目录 ==="
 python3 fetch_miit.py || { echo "工信部备案抓取失败"; exit 1; }
 
-echo "=== [8/12] 中汽协 CAAM 月度产销（工信部转载） ==="
+echo "=== [8/13] 中汽协 CAAM 月度产销（工信部转载） ==="
 python3 fetch_caam.py || { echo "中汽协数据抓取失败"; exit 1; }
 
-echo "=== [9/12] 公安部机动车保有量 / 新注册登记 ==="
+echo "=== [9/13] 公安部机动车保有量 / 新注册登记 ==="
 python3 fetch_holdings.py || { echo "保有量数据抓取失败"; exit 1; }
 
-echo "=== [10/12] 核心标的（东财F10 / 同花顺 / 腾讯证券） ==="
+echo "=== [10/13] 核心标的（东财F10 / 同花顺 / 腾讯证券） ==="
 python3 fetch_equities.py || { echo "核心标的抓取失败"; exit 1; }
 
-echo "=== [11/12] 核心标的销量与 ASP（公司年报/产销快报整理） ==="
+echo "=== [11/13] 核心标的销量与 ASP（公司年报/产销快报整理） ==="
 python3 fetch_sales.py || { echo "销量整理失败"; exit 1; }
 
-echo "=== [12/12] 乘联分会分品牌月度销量（盖世汽车转载厂商销量榜）==="
+echo "=== [12/13] 乘联分会分品牌月度销量（盖世汽车转载厂商销量榜）==="
 python3 fetch_brand_monthly.py || { echo "分品牌月度抓取失败"; exit 1; }
+
+echo "=== [13/13] 出海分析（海外工厂 + 乘联会分企业出口）==="
+python3 build_overseas.py || { echo "出海数据生成失败"; exit 1; }
 
 echo "=== 校验生成的数据文件 ==="
 python3 verify.py

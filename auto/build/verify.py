@@ -126,5 +126,16 @@ else:
         len(bd["brands"]), ms[0], ms[-1], len(ms)))
     if len(ms) < 20: print("  ! 分品牌月度不足 20 个月"); ok = False
 
+od = load_js("overseas_data.js", "OVERSEAS_DATA")
+if not od or len(od.get("factories", [])) < 60:
+    print("✗ 出海工厂数据不足 60 个"); ok = False
+else:
+    fs = od["factories"]
+    ms = od["export"]["months"]
+    cov = sum(1 for a in od["export"]["series"].values() if sum(v is not None for v in a) >= 24)
+    print("✓ 出海 %d 工厂 · %d 国 · 月度出口 %s→%s（%d 个月，%d 个集团覆盖≥24 月）" % (
+        len(fs), len(set(f["country"] for f in fs)), ms[0], ms[-1], len(ms), cov))
+    if len(ms) < 30: print("  ! 出海月度出口不足 30 个月"); ok = False
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

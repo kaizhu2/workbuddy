@@ -606,3 +606,18 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 /* 公司池市场标签：A股 / 港股 / 汽车分部 */
 .eq-mkt-tag{display:inline-block;font-size:9px;line-height:1;padding:2px 4px;border-radius:4px;background:#eef2f7;color:#7c8590;margin-left:4px;vertical-align:1px}
 .eq-co.on .eq-mkt-tag{background:rgba(45,108,223,.12);color:#2d6cdf}
+
+/* ===== 出海分析 ===== */
+.ov-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}
+.ov-kpis>div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.ov-kpis span{display:block;font-size:10.5px;color:var(--ink3);letter-spacing:.02em}
+.ov-kpis b{display:block;font-size:20px;line-height:1.35;color:var(--ink);font-variant-numeric:tabular-nums;margin-top:2px}
+.ov-kpis i{font-size:11px;font-style:normal;color:var(--ink3);font-weight:500}
+.ov-table td,.ov-table th{white-space:nowrap;font-size:11px}
+.ov-table .ov-out{white-space:normal;min-width:200px;max-width:300px;color:var(--ink2)}
+.ov-table .ov-src-cell{font-size:10px;white-space:nowrap}
+.ov-src{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 15px}
+.ov-src summary{font-size:12px;font-weight:650;color:var(--ink);cursor:pointer}
+.ov-src-row{font-size:11px;color:var(--ink3);line-height:1.8;padding:5px 0;border-bottom:1px solid var(--line2)}
+.ov-src-row b{color:var(--ink2);margin-right:6px}
+.ov-src-row a{margin-left:6px}

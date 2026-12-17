@@ -523,6 +523,34 @@
       };
     },
 
+    /* -------- 出海分析（海外工厂 + 月度出口） -------- */
+    overseas: function(){
+      var D = window.OVERSEAS_DATA;
+      if(!D || !D.factories || !D.export) return null;
+      var fs = D.factories, ms = D.export.months;
+      var countries = {}, cap = 0, disclosed = 0;
+      fs.forEach(function(f){
+        countries[f.country] = 1;
+        cap += (f.cap || 0);
+        if(f.output) disclosed++;
+      });
+      var byBrand = {};
+      fs.forEach(function(f){ byBrand[f.brand] = (byBrand[f.brand]||0) + 1; });
+      var top = Object.keys(byBrand).sort(function(a,b){ return byBrand[b]-byBrand[a]; })[0];
+      var summary =
+          '覆盖 <b>10</b> 家中国车企 · <b>' + fs.length + '</b> 个海外工厂/组装点 · <b>'
+        + Object.keys(countries).length + '</b> 个国家与地区<span class="sep">|</span>'
+        + '已披露规划年产能合计 <b>' + fx(cap,1) + '</b> 万辆（未披露产能的工厂未计入）'
+        + '<span class="sep">|</span>有实际产量披露 <b>' + disclosed + '</b> 个'
+        + '<span class="sep">|</span>工厂最多 <b>' + top + '</b>（' + byBrand[top] + ' 个）'
+        + '<span class="sep">|</span>月度出口 ' + ms[0] + ' ~ ' + ms[ms.length-1];
+      return {
+        custom: true, rows: [], columns: [], count: fs.length,
+        range: ms[0] + ' ~ ' + ms[ms.length-1],
+        updated: D.meta.generated, summary: summary
+      };
+    },
+
     /* -------- 品牌周订单（第三方订单调研，非交付/非上险） -------- */
     weeklyOrders: function(){
       var S = orderSeries();
@@ -2976,10 +3004,346 @@
 
   window.initBrandCharts = initBrandCharts;
 
+  /* ================= 出海分析 ================= */
+  var OVSTATE = {brand:'全览'}, OVINST = {}, OVGEO = false, OVPOINTS = [];
+
+  function ovHead(title, sub, key){
+    return '<div class="card-hd"><div class="card-tt"><div class="card-t">' + title + '</div>'
+      + '<div class="card-s">' + sub + '</div></div>'
+      + '<div class="hdr"><button type="button" class="csvbtn" data-ovcsv="' + key + '">导出 CSV</button></div></div>';
+  }
+
+  function ovCharts(){
+    var D = window.OVERSEAS_DATA;
+    if(!D || !D.factories) return '';
+    OVSTATE.brand = '全览';
+    var brands = ['全览'].concat(D.meta.brands);
+    var chips = brands.map(function(b, i){
+      return '<label class="eq-co' + (i===0?' on':'') + '" data-ov="' + b + '">' + b + '</label>';
+    }).join('');
+    return '<div class="eq-wrap">'
+      + '<div class="eq-picker"><div class="eq-hd"><b>选择集团（点击切换地图 · 工厂表 · 出口图）</b>'
+      +   '<span class="eq-hint">全览=全部 10 家 · 圆点大小=规划年产能</span></div>'
+      +   '<div class="eq-cos">' + chips + '</div></div>'
+      + '<div class="ov-kpis" id="ov-kpis"></div>'
+      + '<div class="card ov-map">' + ovHead('海外工厂分布地图', '点击圆点或表格行联动高亮 · 可缩放拖拽', 'factories')
+      +   '<div id="ov-map" class="ech" style="height:430px;min-height:380px"></div>'
+      +   '<div class="fx">圆点按集团配色，大小对应公开披露的规划年产能；无产能披露的工厂使用最小圆点。点击圆点查看工厂详情，滚轮缩放、拖拽平移、双击复位。</div></div>'
+      + '<div class="card">' + ovHead('海外工厂明细', '状态 / 规划产能 / 已披露实际产量 / 来源', 'factories2')
+      +   '<div id="ov-table"></div>'
+      +   '<div class="fx">「实际产量/交付」仅在有明确统计时点的公开披露时填写；留空代表未取得可核验公开值，不代表产量为 0。来源编号见页末。</div></div>'
+      + '<div class="card">' + ovHead('月度新能源乘用车出口', '乘联分会 CPCA · 2024-01 起 · 万辆', 'nev')
+      +   '<div class="eq-chart" id="ec-ov-month"></div>'
+      +   '<div class="fx">柱为当月新能源乘用车厂商出口（含纯电/插混/增程），折线为同比；空白月表示当月未进入官方披露名单。</div></div>'
+      + '<div class="card">' + ovHead('集团出口对比', '近 12 个月 · 新能源乘用车 · 万辆', 'peers')
+      +   '<div class="eq-chart" id="ec-ov-peers"></div>'
+      +   '<div class="fx">本集团与最近披露月份出口量最高的 3 家集团对比；口径同上，不含商用车。</div></div>'
+      + '<div class="card">' + ovHead('年度整车出口', '中汽协 / 公司披露 · 万辆 · 含商用车', 'annual')
+      +   '<div id="ov-annual"></div>'
+      +   '<div class="fx">年度整车出口含商用车，与上方月度新能源乘用车出口口径不同，不可直接比较；中国重汽为重卡出口口径；2026 为年内累计（奇瑞/上汽/比亚迪截至 8 月，重汽截至 9 月）。</div></div>'
+      + '<details class="ov-src"><summary>数据来源与口径（' + Object.keys(D.meta.sources).length + ' 项）</summary>'
+      +   Object.keys(D.meta.sources).map(function(k){
+            var s = D.meta.sources[k], u = (s.match(/https?:\/\/[^\s]+/) || [''])[0];
+            return '<div class="ov-src-row"><b>' + k + '</b> ' + s.replace(/\s*https?:\/\/\S+/, '') 
+                 + (u ? ' <a href="' + u + '" target="_blank" rel="noopener">原文 ↗</a>' : '') + '</div>';
+          }).join('')
+      + '</details>'
+      + (function(){
+          var it = (window.CATALOG && window.CATALOG.groups[0].items || []).filter(function(x){return x.id==='overseas';})[0];
+          if(!it) return '';
+          return '<details class="ov-src"><summary>口径与数据边界</summary>'
+            + '<div class="ov-src-row"><b>口径：</b>' + it.note + '</div>'
+            + '<div class="ov-src-row"><b>边界：</b>' + it.limit + '</div>'
+            + '<div class="ov-src-row"><b>更新：</b>本页数据为人工多源整理，最近构建于 ' + D.meta.generated + '；工厂与出口数据按公开披露更新，非自动逐月抓取。</div>'
+            + '</details>';
+        })()
+      + '</div>';
+  }
+
+  function ovSelected(){
+    var D = window.OVERSEAS_DATA, b = OVSTATE.brand;
+    return D.factories.map(function(f, i){ f._i = i; return f; })
+      .filter(function(f){ return b === '全览' || f.brand === b; });
+  }
+
+  function ovKpi(){
+    var fs = ovSelected(), cap = 0, cs = {}, out = 0;
+    fs.forEach(function(f){ cap += (f.cap||0); cs[f.country]=1; if(f.output) out++; });
+    var el = document.getElementById('ov-kpis');
+    if(!el) return;
+    el.innerHTML = '<div><span>工厂 / 组装点</span><b>' + fs.length + '</b></div>'
+      + '<div><span>覆盖国家</span><b>' + Object.keys(cs).length + '</b></div>'
+      + '<div><span>已披露规划年产能</span><b>' + fx(cap,1) + ' <i>万辆</i></b></div>'
+      + '<div><span>有实际产量披露</span><b>' + out + ' <i>个</i></b></div>';
+  }
+
+  function ovTable(){
+    var fs = ovSelected(), el = document.getElementById('ov-table');
+    if(!el) return;
+    var src = window.OVERSEAS_DATA.meta.sources;
+    var rows = fs.map(function(f, i){
+      var st = f.status || '—';
+      var color = st==='投产'?'#1f8a5f':(st==='规划'?'#9aa3ad':(st==='KD'?'#2b5f8a':'#a9812f'));
+      var keys = (f.src||'').split('|').filter(Boolean);
+      var srcHtml = keys.map(function(k){
+        var t = src[k] || k, u = (t.match(/https?:\/\/[^\s]+/)||[''])[0];
+        return '<a href="' + u + '" target="_blank" rel="noopener" title="' + t.replace(/"/g,'') + '">' + k + '</a>';
+      }).join(' ');
+      return '<tr data-fidx="' + i + '"><td class="rowh">' + f.name + '</td>'
+        + '<td class="l">' + f.brand + '</td>'
+        + '<td class="l">' + f.country + ' · ' + f.city + '</td>'
+        + '<td><span style="color:' + color + ';font-weight:600">' + st + '</span></td>'
+        + '<td>' + (f.year||'—') + '</td>'
+        + '<td>' + (f.cap==null?'<span class="nil">—</span>':fx(f.cap, f.cap<10?2:1)) + '</td>'
+        + '<td class="l ov-out">' + (f.output || '<span class="nil">未披露</span>') + '</td>'
+        + '<td class="l">' + (f.models||'—') + '</td>'
+        + '<td class="l ov-src-cell">' + srcHtml + '</td></tr>';
+    }).join('');
+    el.innerHTML = '<div class="tbl-wrap"><table class="ov-table"><thead><tr>'
+      + '<th class="rowh">工厂 / 基地</th><th class="rowh">集团</th><th class="rowh">国家 · 城市</th>'
+      + '<th>状态</th><th>投产年</th><th>规划产能<i class="u">万辆/年</i></th>'
+      + '<th class="rowh">实际产量 / 交付（披露）</th><th class="rowh">主要车型</th><th class="rowh">来源</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+    el.querySelectorAll('[data-fidx]').forEach(function(tr){
+      tr.onclick = function(){
+        var i = +tr.getAttribute('data-fidx'), c = OVINST.map;
+        if(!c) return;
+        c.dispatchAction({type:'hideTip'});
+        c.dispatchAction({type:'downplay', seriesIndex:0});
+        c.dispatchAction({type:'highlight', seriesIndex:0, dataIndex:i});
+        c.dispatchAction({type:'showTip', seriesIndex:0, dataIndex:i});
+      };
+    });
+  }
+
+  function ovMapData(){
+    var D = window.OVERSEAS_DATA;
+    var fs = ovSelected(), seen = {};
+    OVPOINTS = fs;
+    return fs.map(function(f, i){
+      var k = f.lat.toFixed(2)+','+f.lng.toFixed(2);
+      seen[k] = (seen[k]||0)+1;
+      var n = seen[k]-1;
+      return {
+        name: f.name,
+        value: [f.lng + (n ? (n%3-1)*0.9 : 0), f.lat + (n ? (Math.floor(n/3)%3-1)*0.8 : 0), f.cap||0],
+        symbolSize: f.status==='规划' ? 7 : Math.min(22, 8 + Math.sqrt(f.cap||0)*2.2),
+        itemStyle: {color: (D.meta.brands.indexOf(f.brand)>=0)
+          ? ['#2b5f8a','#c8322b','#a9812f','#1f8a5f','#5b4a8a','#b8541f','#3f6f8f','#7a5cf0','#8a6d3b','#8a939e'][D.meta.brands.indexOf(f.brand)]
+          : '#8a939e', opacity: f.status==='规划'?0.55:0.92, borderColor:'#fff', borderWidth:1},
+        f: f
+      };
+    });
+  }
+
+  function ovMapOption(){
+    var data = ovMapData();
+    return {
+      animationDuration: 600,
+      tooltip: {
+        trigger:'item',
+        backgroundColor:'rgba(255,255,255,.98)', borderColor:'#e3e6ea', borderWidth:1,
+        padding:[10,12], textStyle:{color:'#101418',fontSize:11.5},
+        extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;max-width:320px;',
+        formatter: function(p){
+          if(!p.data || !p.data.f) return p.name||'';
+          var f = p.data.f;
+          return '<b>' + f.name + '</b><br>' + f.brand + ' · ' + f.country + ' ' + f.city
+            + '<br>状态 ' + (f.status||'—') + (f.year ? ' · ' + f.year + ' 年' : '')
+            + '<br>规划年产能 ' + (f.cap==null?'未披露':fx(f.cap,2)+' 万辆')
+            + (f.output ? '<br>实际产量：' + f.output : '');
+        }
+      },
+      geo: {
+        map:'world', roam:true, zoom:1.15,
+        itemStyle:{areaColor:'#f2f5f8', borderColor:'#dfe5ec', borderWidth:0.6},
+        emphasis:{itemStyle:{areaColor:'#e9eef4'}, label:{show:false}},
+        select:{disabled:true}
+      },
+      series: [{
+        type:'scatter', coordinateSystem:'geo', data:data, zlevel:1,
+        emphasis:{scale:1.5, itemStyle:{borderColor:'#101418', borderWidth:1.5}}
+      }]
+    };
+  }
+
+  function ovMonthOption(){
+    var D = window.OVERSEAS_DATA, b = OVSTATE.brand;
+    var ms = D.export.months;
+    var series = D.export.series;
+    var names = b==='全览' ? D.meta.brands : [b];
+    var vals = ms.map(function(m,i){
+      return names.reduce(function(a,n){ a += (series[n][i]||0); return a; },0) || null;
+    });
+    var yoy = vals.map(function(v,i){
+      var p = vals[i-12];
+      return (v!=null && p) ? Math.round((v/p-1)*1000)/10 : null;
+    });
+    return {
+      animationDuration:600, animationEasing:'cubicOut',
+      grid:{left:12,right:56,top:40,bottom:52,containLabel:true},
+      legend:EC.legend(['当月出口（万辆）','同比（右轴）']),
+      tooltip:EC.tipAxis(function(ps){
+        var i=ps[0].dataIndex;
+        return '<b>'+ms[i]+'</b>　'+(b==='全览'?'全部集团':b)
+          +'<br>新能源出口 '+(vals[i]==null?'未入榜':fx(vals[i]/10000,2)+' 万辆')
+          +(yoy[i]!=null?'<br>同比 '+mPct(yoy[i]):'');
+      }),
+      xAxis:EC.ax({type:'category',data:ms.map(function(x){return x.slice(2);}),
+        axisLabel:{color:'#6b7580',fontSize:9.5,interval:2,rotate:0}}),
+      yAxis:[EC.ax({type:'value',name:'万辆',nameTextStyle:{color:'#9aa3ad',fontSize:10},
+        axisLabel:{color:'#6b7580',fontSize:10,formatter:function(v){return fx(v,0);}}}),
+        EC.ax({type:'value',splitLine:{show:false},
+        axisLabel:{color:'#8b95a0',fontSize:10,formatter:'{value}%'}})],
+      series:[
+        {name:'当月出口（万辆）',type:'bar',barMaxWidth:16,
+         itemStyle:{color:'#2b5f8a',borderRadius:[3,3,0,0],opacity:.9},
+         data:vals.map(function(v){return v==null?null:fxNum(v/10000,2);})},
+        {name:'同比（右轴）',type:'line',yAxisIndex:1,symbol:'circle',symbolSize:3,connectNulls:true,
+         lineStyle:{width:1.6,color:'#a9812f'},itemStyle:{color:'#a9812f'},
+         data:yoy, markLine:{silent:true,symbol:'none',label:{show:false},
+           lineStyle:{color:'#c4ccd6',type:'dashed',width:1},data:[{yAxis:0}]}}
+      ]
+    };
+  }
+
+  function ovPeersOption(){
+    var D = window.OVERSEAS_DATA, b = OVSTATE.brand, S = D.export.series;
+    var ms = D.export.months.slice(-12);
+    var off = D.export.months.length - 12;
+    var lastVals = D.meta.brands.map(function(n){
+      var a=S[n]; for(var i=a.length-1;i>=0;i--) if(a[i]!=null) return {n:n,v:a[i]};
+      return {n:n,v:0};
+    });
+    lastVals.sort(function(a,c){return c.v-a.v;});
+    var peers = b==='全览' ? lastVals.slice(0,4).map(function(x){return x.n;}) : [b].concat(lastVals.filter(function(x){return x.n!==b;}).slice(0,3).map(function(x){return x.n;}));
+    var cols=['#2b5f8a','#c8322b','#a9812f','#1f8a5f'];
+    var series = peers.map(function(n,i){
+      var col = n===b ? '#c8322b' : cols[i%cols.length];
+      return {name:n,type:'line',symbol:'circle',symbolSize:3.5,connectNulls:true,
+        lineStyle:{width:n===b?2.4:1.6,color:col},itemStyle:{color:col},
+        data:S[n].slice(off).map(function(v){return v==null?null:fxNum(v/10000,2);})};
+    });
+    return {
+      animationDuration:600,
+      grid:{left:12,right:20,top:40,bottom:30,containLabel:true},
+      legend:EC.legend(peers),
+      tooltip:EC.tipAxis(function(ps){
+        return '<b>'+ps[0].axisValue+'</b>'+ps.map(function(p){
+          return '<br>'+p.marker+p.seriesName+' '+(p.value==null?'—':fx(p.value,2)+' 万辆');
+        }).join('');
+      }),
+      xAxis:EC.ax({type:'category',data:ms.map(function(x){return x.slice(2);}),boundaryGap:false}),
+      yAxis:EC.ax({type:'value',name:'万辆',nameTextStyle:{color:'#9aa3ad',fontSize:10},
+        axisLabel:{color:'#6b7580',fontSize:10}}),
+      series:series
+    };
+  }
+
+  function ovAnnual(){
+    var D = window.OVERSEAS_DATA, el = document.getElementById('ov-annual');
+    if(!el) return;
+    var A = D.export.annual, sel = OVSTATE.brand;
+    var rows = D.meta.brands.map(function(b){
+      return '<tr' + (b===sel?' class="weekend"':'') + '><td class="rowh">' + b + '</td>'
+        + ['2024','2025','2026YTD'].map(function(y){
+            var v = A[y][b];
+            return '<td>' + (v==null?'<span class="nil">—</span>':fx(v,1)) + '</td>';
+          }).join('') + '</tr>';
+    }).join('');
+    el.innerHTML = '<div class="tbl-wrap"><table><thead><tr><th class="rowh">集团</th>'
+      + '<th>2024 全年</th><th>2025 全年</th><th>2026 年内累计（至 8 月）</th></tr></thead><tbody>'
+      + rows + '</tbody></table></div>';
+  }
+
+  function ovCsv(kind){
+    var D = window.OVERSEAS_DATA;
+    if(kind==='factories' || kind==='factories2'){
+      var rows=[['集团','工厂','国家','城市','状态','投产年','规划产能(万辆/年)','实际产量/交付(披露)','主要车型','来源']];
+      ovSelected().forEach(function(f){
+        rows.push([f.brand,f.name,f.country,f.city,f.status||'',f.year||'',f.cap==null?'':f.cap,f.output||'',f.models||'',f.src||'']);
+      });
+      return rows;
+    }
+    if(kind==='annual'){
+      var A=D.export.annual;
+      var rows2=[['集团','2024','2025','2026YTD']];
+      D.meta.brands.forEach(function(b){
+        rows2.push([b,A['2024'][b]||'',A['2025'][b]||'',A['2026YTD'][b]||'']);
+      });
+      return rows2;
+    }
+    var rows3=[['月份'].concat(D.meta.brands)];
+    D.export.months.forEach(function(m,i){
+      rows3.push([m].concat(D.meta.brands.map(function(b){
+        var v=D.export.series[b][i]; return v==null?'':v;
+      })));
+    });
+    return rows3;
+  }
+
+  function initOverseasCharts(){
+    var D = window.OVERSEAS_DATA;
+    if(!D || !window.echarts) return;
+    ovKpi(); ovTable(); ovAnnual();
+    /* 月度出口 / 集团对比 */
+    ['month','peers'].forEach(function(k){
+      var el = document.getElementById('ec-ov-'+k);
+      if(!el) return;
+      try{
+        var c = echarts.init(el, null, {renderer:'canvas'});
+        c.setOption(k==='month' ? ovMonthOption() : ovPeersOption());
+        OVINST[k] = c;
+        if(window.EC) EC.track(c);
+      }catch(e){ console.error('ov chart '+k, e); }
+    });
+    /* 世界地图：读取本地 GeoJSON 后注册 */
+    var mapEl = document.getElementById('ov-map');
+    fetch('./vendor/map/world.json').then(function(r){ return r.json(); }).then(function(geo){
+      if(!window.echarts || !echarts.getMap) return;
+      echarts.registerMap('world', geo);
+      OVGEO = true;
+      try{
+        var c = echarts.init(mapEl, null, {renderer:'canvas'});
+        c.setOption(ovMapOption());
+        OVINST.map = c;
+        if(window.EC) EC.track(c);
+        c.on('click', function(p){
+          var tr = document.querySelector('#ov-table [data-fidx="'+p.dataIndex+'"]');
+          if(tr) tr.scrollIntoView({block:'center',behavior:'smooth'});
+        });
+      }catch(e){ console.error('ov map', e); }
+    }).catch(function(e){
+      mapEl.innerHTML = '<div style="padding:48px;text-align:center;color:#8a939e">地图资源加载失败，请查看下方工厂明细表。</div>';
+    });
+    /* 品牌切换 */
+    document.querySelectorAll('[data-ov]').forEach(function(el){
+      el.onclick = function(){
+        OVSTATE.brand = el.getAttribute('data-ov');
+        document.querySelectorAll('[data-ov]').forEach(function(x){ x.classList.toggle('on', x===el); });
+        ovKpi(); ovTable(); ovAnnual();
+        if(OVINST.map){ try{ OVINST.map.setOption(ovMapOption(), {notMerge:true}); }catch(e){} }
+        ['month','peers'].forEach(function(k){
+          if(OVINST[k]) { try{ OVINST[k].setOption(k==='month'?ovMonthOption():ovPeersOption(), {notMerge:true}); }catch(e){} }
+        });
+        window.scrollTo({top: document.querySelector('.ov-kpis').offsetTop - 120, behavior:'smooth'});
+      };
+    });
+    document.querySelectorAll('[data-ovcsv]').forEach(function(btn){
+      btn.onclick = function(){
+        var k = btn.getAttribute('data-ovcsv');
+        EC.downloadCSV('overseas-'+OVSTATE.brand+'-'+k+'.csv', ovCsv(k));
+      };
+    });
+  }
+
+  window.initOverseasCharts = initOverseasCharts;
+
   var CHARTS = {
     /* -------- 核心标的：三大多选对比图（自建实例，手动管理） -------- */
     'equities': function(){ return equitiesCharts(); },
     'brandmonth': function(){ return bmCharts(); },
+    'overseas': function(){ return ovCharts(); },
 
 
     /* -------- 总览：单月同比 ±条形 + 分品牌出口 -------- */
@@ -4387,7 +4751,9 @@
     var charts = CHARTS[item.id] ? CHARTS[item.id]() : '';
 
     var tableHtml;
-    if(data.views && data.views.length){
+    if(data.custom){
+      tableHtml = '';
+    } else if(data.views && data.views.length){
       var tabs = '<div class="mtabs">' + data.views.map(function(v,i){
         return '<button type="button" class="mtab' + (i===0?' on':'') + '" data-mi="' + i + '">' + v.label + '</button>';
       }).join('') + '</div>';
@@ -4409,14 +4775,16 @@
       + '<div class="stat">' + data.summary + '</div>'
       + (data.viewpoint ? '<div class="mktview-wrap">' + data.viewpoint + '</div>' : '')
       + charts
-      + '<div class="toolbar"><div class="n">共 <b>' + data.count + '</b> 行 · 月份自上而下</div>'
-      +   '<div>表头固定，区域可滚动</div></div>'
+      + (data.custom ? ''
+         : '<div class="toolbar"><div class="n">共 <b>' + data.count + '</b> 行 · 月份自上而下</div>'
+         +   '<div>表头固定，区域可滚动</div></div>')
       + tableHtml
-      + '<details><summary>口径与数据边界</summary>'
-      +   '<p><b>口径：</b>' + item.note + '</p>'
-      +   '<p><b>边界：</b>' + item.limit + '</p>'
-      +   '<p><b>更新：</b>每天 04:44（北京时间）由 GitHub Actions 自动重新抓取并同步；也可点右上角「更新」立即触发。最后生成于 ' + data.updated + '。</p>'
-      + '</details>';
+      + (data.custom ? ''
+         : '<details><summary>口径与数据边界</summary>'
+         +   '<p><b>口径：</b>' + item.note + '</p>'
+         +   '<p><b>边界：</b>' + item.limit + '</p>'
+         +   '<p><b>更新：</b>每天 04:44（北京时间）由 GitHub Actions 自动重新抓取并同步；也可点右上角「更新」立即触发。最后生成于 ' + data.updated + '。</p>'
+         + '</details>');
 
     var mtabs = view.querySelectorAll('.mtab');
     for(var ti=0; ti<mtabs.length; ti++){
@@ -4464,6 +4832,7 @@
     if(window.EC) EC.initAll();
     if(item.id === 'equities' && window.initEquityCharts) initEquityCharts();
     if(item.id === 'brandmonth' && window.initBrandCharts) initBrandCharts();
+    if(item.id === 'overseas' && window.initOverseasCharts) initOverseasCharts();
     window.scrollTo(0,0);
   }
 
