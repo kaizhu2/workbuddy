@@ -23,7 +23,7 @@
   <div class="hero">
     <div class="eyebrow">GLOBAL IPO TERMINAL · 02 / ANALYTICS</div>
     <h1>IPO <em>数据分析</em></h1>
-    <p class="lead">输入认购中的新股获取量化建议；按<b>市场 / 时间 / 上市市值</b>切分，复盘 IPO 整体、<b>保荐人</b>与<b>行业</b>的历史表现；并解析承销团与律师团的名字效应。</p>
+    <p class="lead">输入认购中的新股获取量化建议；按<b>市场 / 时间 / 上市市值</b>切分，复盘 IPO 整体、<b>保荐人</b>与<b>行业</b>的历史表现；并解析承销团、律师团与审计师的名字效应。</p>
   </div>
 
   <section>
@@ -34,7 +34,7 @@
         <p class="psub">示例：坦博爾 (02437.HK)、晶存科技 (06800.HK)</p>
         <input id="stockInput" placeholder="如：02437 / 坦博爾 / ANT">
         <button class="btn" id="advBtn" style="width:100%">生成认购建议</button>
-        <div class="analysis-note">建议由历史保荐人表现、行业表现、认购热度与上市市值四项打分合成，仅为数据统计，不构成投资建议。</div>
+        <div class="analysis-note">建议由认购热度、保荐人表现、行业表现、上市市值与中介庄股风险（承销团 / 律师 / 审计师）五项打分合成，仅为数据统计，不构成投资建议。</div>
       </div>
       <div class="panel pad" id="advice"><div class="ptitle">等待输入…</div><p class="psub">系统将结合下方历史统计给出打分与理由。</p></div>
     </div>
@@ -74,7 +74,7 @@
   </section>
 
   <section>
-    <div class="sh"><h2>承销团 / 律师团名字效应</h2><span class="en">Intermediary Signal</span><span class="line"></span></div>
+    <div class="sh"><h2>承销团 / 律师团 / 审计师名字效应</h2><span class="en">Intermediary Signal</span><span class="line"></span></div>
     <div class="panel pad" id="intermediary"><div class="prose">载入中…</div></div>
     <div class="note">统计口径：对近 5 年样本按中介名称精确匹配，计算首日 / 至今平均涨幅；样本数 &lt; 3 的名字不进入排名。「庄股概率」为统计特征组合（超高认购 + 小市值 + 首日大涨 + 后续大幅回落），不代表股价一定被操纵。</div>
   </section>
@@ -167,7 +167,7 @@ function intermediary(){
       </div></div>`;
   };
   const suspects=rankSuspects(rows);
-  $('#intermediary').innerHTML=rank('underwriters','承销团成员')+rank('lawyers','律师团')+rank('sponsors','保荐人')+
+  $('#intermediary').innerHTML=rank('underwriters','承销团成员')+rank('lawyers','律师团')+rank('sponsors','保荐人')+rank('auditor','审计师 / 会计师')+
     `<div id="imaDetail" class="ima-detail"></div>`+suspects;
   document.querySelectorAll('.ima-row').forEach(tr=>tr.onclick=()=>showIma(tr.dataset.field,tr.dataset.name,tr));
   document.querySelectorAll('.sus-link').forEach(el=>el.onclick=()=>showSus(el.dataset.k,el));
@@ -199,6 +199,7 @@ function suspectIntermediaryTable(rows){
     ['underwriters','承销团成员'],
     ['lawyers','律师团'],
     ['sponsors','保荐人'],
+    ['auditor','审计师 / 会计师'],
   ].map(([field,label])=>{
     const map={};
     scored.forEach(x=>(x.r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(x)}));
@@ -220,7 +221,7 @@ function suspectIntermediaryTable(rows){
     return `<div><div class="ima-hd worst">⚠ ${label} · 庄股特征高发名单</div>${tbl}</div>`;
   }).join('');
   const method=`<div class="note" style="margin-top:0">判定口径：某中介名下的历史项目中，「特征分 ≥ 60 或命中 ≥ 2 项庄股特征」的占比。占比越高，说明该中介参与的新股越常出现「超高认购 + 小市值 + 首日大涨 + 深度回落」组合，后续参与其项目需格外谨慎。<b>仅为统计关联，不代表该中介本身操纵股价。</b></div>`;
-  return `<div class="info-card" style="margin-top:14px"><h4>庄股高发中介名单 · 承销团 / 律师 / 保荐人（命中占比排序，项目≥3 且命中≥2）</h4>${method}
+  return `<div class="info-card" style="margin-top:14px"><h4>庄股高发中介名单 · 承销团 / 律师 / 保荐人 / 审计师（命中占比排序，项目≥3 且命中≥2）</h4>${method}
     <div class="ima-cols">${cols}</div></div>`;
 }
 /* 个股建议用：全样本（不受筛选器影响）计算庄股高发中介集合 */
@@ -229,8 +230,8 @@ function suspectMeds(){
   if(SUS_MED)return SUS_MED;
   const scored=ALL.map(suspectScoreOf).filter(x=>x);
   const isSus=x=>x.score>=60||x.hit.length>=2;
-  const res={underwriters:{},lawyers:{},sponsors:{}};
-  ['underwriters','lawyers','sponsors'].forEach(field=>{
+  const res={underwriters:{},lawyers:{},sponsors:{},auditor:{}};
+  ['underwriters','lawyers','sponsors','auditor'].forEach(field=>{
     const map={};
     scored.forEach(x=>(x.r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(x)}));
     Object.entries(map).forEach(([k,v])=>{
@@ -341,16 +342,19 @@ function advise(){
   const indScore=indR1===null?50:Math.max(5,Math.min(100,50+indR1*0.5+(indRn||0)*0.2));
   const cap=t.mcapListCnyYi||r&&r.mcapListCnyYi||null;
   const capScore=cap===null?50:(cap<30?72:cap<100?62:cap<300?52:42);
-  const score=Math.round(subScore*0.3+spScore*0.3+indScore*0.25+capScore*0.15);
+  // 中介庄股扫描（承销团 / 律师团 / 审计师）→ 计入评分（中介维度 10%）
+  const auds0=t.auditor||(r&&r.auditor)||[];
+  const uwHit=medHit(uws0,'underwriters'), lawHit=medHit(laws0,'lawyers'), audHit=medHit(auds0,'auditor');
+  const medPenalty=[...uwHit,...lawHit,...audHit].reduce((p,[,h])=>p+Math.max(8,Math.min(20,h.rate*0.25)),0);
+  const medScore=Math.max(0,Math.round(100-Math.min(35,medPenalty)));
+  const score=Math.round(subScore*0.28+spScore*0.27+indScore*0.22+capScore*0.13+medScore*0.10);
   const verdict=score>=68?'积极认购':score>=52?'谨慎认购':'建议回避';
   const vcls=score>=68?'up':score>=52?'':'down';
   // 市值按市场本币显示（HK=亿HKD / US=亿USD / A=亿元）
   const CURR={'HK':'亿HKD','US':'亿USD','A':'亿元'}[t.market]||'亿';
   const mcapFromRange=v=>{if(!v)return null;const m=String(v).replace(/,/g,'').match(/[\d.]+/);return m?+m[0]/1e8:null;};
   const capLocal=t.mcapListYi||(r&&r.mcapListYi)||mcapFromRange(t.mcapRange)||null;
-  // 庄股高发中介扫描（承销团 / 律师团）
-  const uwHit=medHit(uws0,'underwriters'), lawHit=medHit(laws0,'lawyers');
-  const hitTips=[...uwHit,...lawHit].slice(0,3).map(([n,h])=>`${esc(n)}（${h.s}/${h.c} 单，${F(h.rate)}%）`).join('、');
+  const hitTips=[...uwHit,...lawHit,...audHit].slice(0,3).map(([n,h])=>`${esc(n)}（${h.s}/${h.c} 单，${F(h.rate)}%）`).join('、');
   $('#advice').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
     <div><div class="ptitle">${esc(t.name)} <span class="code">${esc(t.code)} · ${s?'认购中/新上市':'历史样本'}</span></div>
       <p class="psub">${esc((sp||[]).join('、')||'保荐人未披露')} · ${esc(t.sector||'')}</p></div>
@@ -360,11 +364,11 @@ function advise(){
       <div><b class="${CC(indR1)}">${F(indR1)}</b><span>行业首日均值(${secRows.length})</span></div>
       <div><b>${capLocal?N(capLocal,1)+' '+CURR:'—'}</b><span>上市市值(本币)</span></div></div>
     ${(()=>{
-      const auds=t.auditor||(r&&r.auditor)||[];
-      const rows=[['保荐人',sp,'sponsors'],['承销商 / 包销商',uws0,'underwriters'],['律师',laws0,'lawyers'],['会计师',auds,null]].filter(([,v])=>v&&v.length);
+      const auds=auds0;
+      const rows=[['保荐人',sp,'sponsors'],['承销商 / 包销商',uws0,'underwriters'],['律师',laws0,'lawyers'],['会计师 / 审计师',auds,'auditor']].filter(([,v])=>v&&v.length);
       if(!rows.length) return '';
       const src=t.source||(t.prospectusDate?'招股书':'');
-      const hitMap=new Map([...uwHit,...lawHit]);
+      const hitMap=new Map([...uwHit,...lawHit,...audHit]);
       const fl=(v,field)=>v.slice(0,6).map(n=>{
         const h=field&&hitMap.get(n);
         return h?`<span class="sus-hit" title="庄股特征高发中介：${h.c} 个项目中 ${h.s} 单命中（${F(h.rate)}%），历史平均至今 ${F(h.rn)}%">⚠ ${esc(n)}</span>`:esc(n);
@@ -375,7 +379,7 @@ function advise(){
     <ul class="reason">
       <li><b>认购热度：</b>${hot?`${N(hot,1)} 倍，${hot>=500?'属极高热度，短线波动风险同步放大':hot>=100?'热度较高':''}`:'暂无公开认购倍数，按中性 50 分处理'}（${Math.round(subScore)} 分）。</li>
       <li><b>保荐人：</b>历史 ${spRows.length} 单首日均值 ${F(spR1)}、至今 ${F(spRn)}，${spR1!==null&&spR1>20?'其项目首日溢价显著':spR1!==null&&spR1<0?'其项目平均破发，需折价安全边际':'表现中性'}（${Math.round(spScore)} 分）。</li>
-      <li><b>中介庄股扫描：</b>${uwHit.length||lawHit.length?`<span class="sus-hit">承销团命中 ${uwHit.length} 个、律师团命中 ${lawHit.length} 个高发参与者</span>：${hitTips}，此类名字参与的项目更常出现「首日大涨后深度回落」，需重点警惕`:'承销团与律师团未发现庄股特征高发参与者'}。</li>
+      <li><b>中介庄股扫描（承销团 / 律师 / 审计师）：</b>${uwHit.length||lawHit.length||audHit.length?`<span class="sus-hit">承销团命中 ${uwHit.length} 个、律师团命中 ${lawHit.length} 个、审计师命中 ${audHit.length} 个高发参与者</span>：${hitTips}，此类名字参与的项目更常出现「首日大涨后深度回落」，需重点警惕`:'承销团、律师团与审计师均未发现庄股特征高发参与者'}（中介维度 ${medScore}/100）。</li>
       <li><b>行业：</b>${esc(t.sector||'行业未分类')} 历史首日均值 ${F(indR1)}、至今 ${F(indRn)}（${Math.round(indScore)} 分）。</li>
       <li><b>市值：</b>${capLocal?`${N(capLocal,1)} ${CURR}${cap?`（约折人民币 ${N(cap,0)} 亿）`:''}，${cap!==null&&cap<30?'小盘弹性大但易受资金驱动':cap!==null&&cap>=300?'大盘定价相对充分':'中等市值'}`:'无市值数据'}（${Math.round(capScore)} 分）。</li>
     </ul>`;
