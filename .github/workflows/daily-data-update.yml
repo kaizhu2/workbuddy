@@ -42,7 +42,9 @@ jobs:
           node-version: "22"
 
       - name: Install deps
-        run: pip install --quiet requests
+        # fetch_lockup.py -> hk_official.py 需 PyMuPDF(fitz) 解析港交所披露易配发结果 PDF;
+        # akshare 供科创50成分等明细脚本使用。缺 fitz 会导致解禁日历步骤静默失败(continue-on-error)。
+        run: pip install --quiet requests pymupdf akshare
 
       # 0) 幂等检查：代表性子数据今天都已更新就跳过（多个兜底时间点不重复跑）
       - name: Check today's data
