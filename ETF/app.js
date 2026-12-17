@@ -889,9 +889,11 @@
         xAxis:Object.assign({}, AX, {type:'category', data:AXIS, boundaryGap:false,
           axisLabel:{color:'#8b949e', fontSize:10, interval:23, margin:10, hideOverlap:true},
           axisTick:{show:false}, axisLine:{lineStyle:{color:'#e6eaee'}}}),
-        yAxis:Object.assign({}, AX, {type:'value', name:'累计净流入（亿元）',
+        yAxis:Object.assign({}, AX, {type:'value', name:'累计净流入（亿元）', scale:true,
+          min:function(v){ var lo=Math.min(0, v.min); return Math.floor(lo*1.12); },
+          max:function(v){ var hi=Math.max(0, v.max); return Math.ceil(hi*1.12); },
           nameTextStyle:{color:'#9aa3ad',fontSize:10,padding:[0,0,0,30]},
-          axisLabel:{color:'#8b949e',fontSize:10, formatter:function(v){return v>=1000?(v/1000).toFixed(1)+'k':v;}},
+          axisLabel:{color:'#8b949e',fontSize:10, formatter:function(v){return Math.abs(v)>=1000?(v/1000).toFixed(1)+'k':v;}},
           splitLine:{lineStyle:{color:'#f2f4f7'}}}),
         series:series
       }, true);

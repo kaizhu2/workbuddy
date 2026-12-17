@@ -1062,7 +1062,8 @@
     // 事件大类标签(带当前市场事件次数)
     $('researchTabs').innerHTML = types.map(t => {
       const n = eventCnt(t, researchMkt);
-      return `<button class="ctab ${t === curType ? 'on' : ''}" data-type="${t}">${t}<span class="tabcnt">${n}</span></button>`;
+      const _gn = n || (D.curves && D.curves[t] && D.curves[t].all && D.curves[t].all.n) || 0;
+      return `<button class="ctab ${t === curType ? 'on' : ''}" data-type="${t}">${t}<span class="tabcnt">${_gn}</span></button>`;
     }).join('');
     $('researchTabs').querySelectorAll('.ctab').forEach(b => {
       b.onclick = () => {

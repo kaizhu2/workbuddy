@@ -94,6 +94,16 @@ async function load(){
     CUR=await r.json();
     document.getElementById("result").style.display="block";
     renderStock(); st.textContent="画像数据截至 "+CUR.asof;
+    fetch("./live_picks.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(lp=>{
+      if(lp && lp.asof && CUR.asof && lp.asof > CUR.asof){
+        var w = document.querySelector(".wrap") || document.body;
+        if(!document.getElementById("l1-ccass-stale")){
+          var b = document.createElement("div"); b.id="l1-ccass-stale"; b.className="l1-banner";
+          b.innerHTML = "<b>L1 时效提醒：</b>当前个股画像静态快照截至 <b>"+CUR.asof+"</b>，滞后于 CCASS 主终端最新持股日（<b>"+lp.asof+"</b>），请以主终端实时异动为准。";
+          w.insertBefore(b, w.firstChild);
+        }
+      }
+    }).catch(()=>{});
   }catch(e){st.textContent="加载失败: "+e}
 }
 

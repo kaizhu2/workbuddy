@@ -905,7 +905,7 @@
       + (b.stance ? '<span class="th-badge ' + esc(b.stanceTone || '') + '">' + esc(b.stance) + '</span>' : '') + '</div>'
       + '<div class="th-sum">' + (b.summary || '') + '</div>'
       + '<div class="th-grid">' + pts + '</div>'
-      + '<div class="th-sub">四大支柱 · 分板块观点</div><div class="th-pillars">' + cards + '</div>'
+      + '<div class="th-sub">六大品种 · 分板块观点</div><div class="th-pillars">' + cards + '</div>'
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
 

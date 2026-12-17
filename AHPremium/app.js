@@ -64,7 +64,7 @@ var S={
 /* ---------- echarts 基础 ---------- */
 function ax(o){return Object.assign({axisLine:{show:false},axisTick:{show:false},axisLabel:{color:C.ink3,fontSize:10},splitLine:{lineStyle:{color:C.grid}}},o||{});}
 function tipAxis(fmt){return{trigger:'axis',backgroundColor:'rgba(255,255,255,.98)',borderColor:C.line,borderWidth:1,padding:[10,12],textStyle:{color:C.ink,fontSize:11.5},extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',axisPointer:{type:'line',lineStyle:{color:'#c4ccd6',type:'dashed'}},formatter:fmt};}
-function legend(names,right){return{top:0,right:right||0,itemWidth:14,itemHeight:2,itemGap:12,textStyle:{color:C.ink3,fontSize:10.5},data:names};}
+function legend(names,right){return{top:2,left:'center',itemWidth:14,itemHeight:2,itemGap:14,textStyle:{color:C.ink3,fontSize:10.5},data:names};}
 function mkChart(id){var el=document.getElementById(id);if(!el)return null;var c=echarts.getInstanceByDom(el)||echarts.init(el,null,{renderer:'canvas'});return c;}
 
 /* ---------- GICS 板块标签 ---------- */
@@ -99,10 +99,13 @@ function renderSectorChart(){
   var dates=data.map(function(x){return x[0];});
   var prem=data.map(function(x){return x[2];});
   var price=data.map(function(x){return x[1];});
-  var ss=$('#slider');
-  var lo,hi;
-  if(ss&&ss.noUiSlider){var v=ss.noUiSlider.get();lo=parseInt(v[0]);hi=parseInt(v[1]);}
-  else{lo=0;hi=dates.length-1;}
+  var lo=0, hi=dates.length-1;
+  var rStart=$('#rangeStart')&&$('#rangeStart').textContent, rEnd=$('#rangeEnd')&&$('#rangeEnd').textContent;
+  if(rStart && rEnd && rStart.indexOf('-')>0 && rEnd.indexOf('-')>0 && !S.stock){
+    var i0=dates.findIndex(function(d){return d>=rStart;});
+    var i1=dates.length-1; while(i1>0 && dates[i1]>rEnd) i1--;
+    if(i0>=0 && i1>=i0){ lo=i0; hi=i1; }
+  }
   // 应用时间过滤
   var fDates=dates.slice(lo,hi+1), fPrem=prem.slice(lo,hi+1), fPrice=price.slice(lo,hi+1);
   var showPrem=$('#secPremSw').checked, showPrice=$('#secPriceSw').checked;
@@ -117,7 +120,7 @@ function renderSectorChart(){
     animationDuration:500,
     tooltip:tipAxis(function(ps){var s='<b style="font-size:11px">'+ps[0].axisValue+'</b>';ps.forEach(function(p){s+='<br/>'+p.marker+p.seriesName+'：<b>'+fx(p.value,2)+'</b>'+(p.seriesName.indexOf('Premium')>=0?'%':'元');});return s;}),
     legend:legend(series.map(function(s){return s.name;})),
-    grid:{left:52,right:56,top:30,bottom:26},
+    grid:{left:52,right:58,top:42,bottom:26},
     xAxis:ax({type:'category',data:fDates,boundaryGap:false,axisLabel:{color:C.ink3,fontSize:10,formatter:function(v){return v.slice(2);}}}),
     yAxis:yaxis,
     series:series
@@ -271,9 +274,9 @@ function bindNav(){
       e.preventDefault();
       var tab=a.getAttribute('data-tab');
       $$('#nav a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');
-      $('#view-dashboard').style.display = tab==='dashboard'?'':'none';
-      $('#view-strategy').style.display = tab==='strategy'?'':'none';
-      if(tab==='strategy'){ setTimeout(function(){ initStrategy(); renderBacktest(); window.dispatchEvent(new Event('resize')); },60); }
+      $('#view-dashboard').style.display = tab==='dashboard'?'block':'none';
+      $('#view-strategy').style.display = tab==='strategy'?'block':'none';
+      if(tab==='strategy'){ initStrategy(); renderBacktest(); setTimeout(function(){ window.dispatchEvent(new Event('resize')); },80); }
       else{ setTimeout(function(){ window.dispatchEvent(new Event('resize')); },60); }
     });
   });
@@ -299,7 +302,7 @@ function initStrategy(){
   h+='<div class="st-sec"><div class="st-sec-h"><span class="n">2</span>改进策略：市场中性 + 双重确认</div><div class="st-sec-d">不再赌单一方向，而是在横截面上做相对价值</div>';
   h+='<div class="st-grid">';
   h+='<div class="st-card"><h4><span class="ic">⇄</span>横截面中性</h4><p>每个交易日按 Premium 对全部标的排序，<b>做多相对最低的 10%</b>（多A空H）、<b>做空相对最高的 10%</b>（空A多H），等权配对。</p><ul><li>市场整体溢价水平的上升/下降被多空双腿<b>对冲掉</b></li><li>只赚取"低估的比高估的收敛更快"的相对 alpha</li><li>回撤极小，是全样本最稳健的基准策略</li></ul></div>';
-  h+='<div class="st-card"><h4><span class="ic">✓</span>双重确认（混合策略）</h4><p>在横截面极端的基础上，再叠加个股 <b>Z-Score 同向确认</b>：只有个股自身 Premium 也处于低位才做多、处于高位才做空，过滤掉"全市场一起便宜"的伪信号。</p><ul><li>全样本年化 <span class="em">50.7%</span>、夏普 <span class="em">2.59</span>，回撤仅 6.4%，收益风险比优秀</li><li>信号质量提升，换手与回撤同时下降</li></ul></div>';
+  h+='<div class="st-card"><h4><span class="ic">✓</span>双重确认（混合策略）</h4><p>在横截面极端的基础上，再叠加个股 <b>Z-Score 同向确认</b>：只有个股自身 Premium 也处于低位才做多、处于高位才做空，过滤掉"全市场一起便宜"的伪信号。</p><ul><li>全样本年化 <span class="em">'+(BT_STATS['混合策略(横截面+Z确认)']?BT_STATS['混合策略(横截面+Z确认)'].ann.toFixed(1):'50.7')+'%</span>、夏普 <span class="em">'+(BT_STATS['混合策略(横截面+Z确认)']?BT_STATS['混合策略(横截面+Z确认)'].sharpe.toFixed(2):'2.59')+'</span>，回撤仅 '+(BT_STATS['混合策略(横截面+Z确认)']?BT_STATS['混合策略(横截面+Z确认)'].mdd.toFixed(1):'6.4')+'%，收益风险比优秀</li><li>信号质量提升，换手与回撤同时下降</li></ul></div>';
   h+='<div class="st-card"><h4><span class="ic">〰</span>趋势过滤</h4><p>顺中长期 Premium 趋势方向，只在<b>回调</b>时入场：上升趋势中溢价回落到短期均线下方做多A，下降趋势中反弹到均线上方做空A。样本外表现最强。</p><ul><li>避免在趋势中逆势，顺势提高胜率</li></ul></div>';
   h+='</div></div>';
 
@@ -338,7 +341,7 @@ function initStrategy(){
   h+='<div class="st-card"><h4><span class="ic">≋</span>C3 流动性冲击</h4><p>按 <b>Almgren-Chriss 平方根法则</b> <span class="em">冲击 ∝ σ·√(下单额/ADV)</span>，仅在建/平仓时计入。设每腿本金 200 万元、单日参与率上限 20%，超过则视为不可成交而跳过。<b>本金越大冲击越高</b>：每腿 100 万→29.6%，1000 万→16.3%（见资金敏感性）。</p></div>';
   h+='<div class="st-card"><h4><span class="ic">⊘</span>C4 涨跌停 / 停牌</h4><p>A股主板 ±10%、创业板/科创板 ±20%。t+1 若 A股<b>涨停则买不到</b>（做多腿失败）、<b>跌停则卖不出</b>（做空腿失败）；任一市场当日成交量为 0（停牌/休市）则整组信号跳过。港股无涨跌停，但同样受停牌约束。</p></div>';
   h+='<div class="st-card"><h4><span class="ic">⛔</span>C5 A股融券约束</h4><p>2024 年后 A股融券券源大幅收紧，"空A多H"腿在现实中<b>难以保证金来源</b>。严格模式(S5)下直接禁止做空A腿——这使混合策略从含双向的 29.6% 降至 <b>27.2%</b>，但仍是所有策略中最可行的。</p></div>';
-  h+='<div class="st-card"><h4><span class="ic">◷</span>结论</h4><p>逐层约束后，混合策略年化从 <b>51.2% → 27.2%</b>（腰斩但仍可观），夏普 2.61→1.57；样本外(2025-07后)全约束反而达 <b>46.3%</b>、夏普 3.01、回撤仅 5.1%，证明信号稳健、非数据挖掘。<b>市场中性类策略受冲击与融券约束侵蚀最大</b>（30%→9%），实盘价值显著低于理论值。</p></div>';
+  h+='<div class="st-card"><h4><span class="ic">◷</span>结论</h4><p>逐层约束后，混合策略年化由无约束基准显著回落至全约束可执行区间（详见上方瀑布表与下方样本外实测，已与回测数据表完全同步），证明信号稳健、非数据挖掘。<b>市场中性类策略受冲击与融券约束侵蚀最大</b>（30%→9%），实盘价值显著低于理论值。</p></div>';
   h+='</div>';
   h+='<div class="st-note" id="feasNote"></div>';
   h+='</div>';

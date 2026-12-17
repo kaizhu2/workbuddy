@@ -49,7 +49,7 @@
       <div class="slider-card"><label>上市时间范围 <b id="dateLab">2025-12-31 以来</b></label>
         <input type="range" id="dateRange" min="0" max="60" value="59"><div class="muted" style="font-size:10.5px" id="dateHint">2021-12 → 2026-12，按月滑动</div></div>
       <div class="slider-card"><label>上市时市值范围 <b id="mcapLab">0 – 100 亿人民币等值</b></label>
-        <input type="range" id="mcapRange" min="0" max="500" value="100" step="10"><div class="muted" style="font-size:10.5px">HKD×0.92 / USD×7.10 折算</div></div>
+        <input type="range" id="mcapRange" min="0" max="500" value="100" step="10"><div class="muted" style="font-size:10.5px">L1统一汇率：HKD×0.8518 / USD×6.675 折算</div></div>
     </div>
     <div class="panel pad" style="margin-top:12px">
       <div class="ptitle">IPO 表现 <span class="muted" id="sampleInfo"></span></div>
@@ -137,7 +137,7 @@ function setupDateRange(){
   const y=+latest.slice(0,4),m=+latest.slice(5,7);
   const maxIdx=Math.max(1,(y-DATE_BASE.y)*12+(m-DATE_BASE.m));
   const dr=$('#dateRange');
-  dr.min=0;dr.max=maxIdx;dr.value=maxIdx;
+  dr.min=0;dr.max=maxIdx;dr.value=Math.max(0,maxIdx-12);
   $('#dateHint').textContent=`2021-12 → ${y}-${String(m).padStart(2,'0')}，按月滑动`;
   const asOf=$('#dataAsOf');if(asOf)asOf.textContent=latest;
 }
@@ -148,8 +148,9 @@ function render(){
   const ci=+$('#dateRange').value;
   const cd=new Date(DATE_BASE.y,DATE_BASE.m-1+ci,1);
   const cy=cd.getFullYear(),cm=cd.getMonth()+1;
-  const lastDay=new Date(cy,cm,0).getDate();
-  $('#dateLab').textContent=`${cy}-${String(cm).padStart(2,'0')}-${String(lastDay).padStart(2,'0')} 以来`;
+  const rawD=`${cy}-${String(cm).padStart(2,'0')}-01`;
+  const capD=(LATEST_LISTDATE && rawD>LATEST_LISTDATE)?LATEST_LISTDATE:rawD;
+  $('#dateLab').textContent=`${capD} 以来（截至 ${LATEST_LISTDATE||'最新'}）`;
   $('#mcapLab').textContent=`0 – ${mcap} 亿人民币等值`;
   $('#spLabHi').textContent=`Market Cap > ${mcap} 亿`;
   $('#spLabLo').textContent=`Market Cap ≤ ${mcap} 亿`;

@@ -1911,7 +1911,7 @@ function renderSankey(data) {
       ? ' · 业务拆分：' + src + '（' + sm.period + '），' + sm.names.join(' / ') + subNote + '，按分部占比 × 当期营收还原'
       : ' · 业务拆分：' + src + '（' + sm.period + '）：' + sm.names.join(' / ') + subNote;
   }
-  $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + segNote + ' · 单位 ' + data.unit + '（财报原币） · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
+  var _pType = S.revTab === 'q' ? '单季/累计口径以报告期标题为准（注意区分单季Q与年初至今YTD）' : '年度口径'; $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表（' + _pType + '）' + segNote + ' · 单位 ' + data.unit + '（财报原币） · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
 }
 
 // 「最近业绩」tab 标签：港股披露季报时显示「最近季报」，否则「最近中报」；A/美股固定「最近季报」
@@ -2013,7 +2013,12 @@ function fillPeerStats() {
     const q = { price: x.close, tvTicker: EX2TX[ex] ? code + '.' + EX2TX[ex] : null };
     const fund = { mcap: x.mcap, close: x.close, epsT: x.epsT, revT: x.revT, fyEps: x.fyEps, fyRev: x.fyRev, bvps: x.bvps };
     try {
-      const st = await Live.peerStats(sym, q, fund);
+      const isSelf = S.sym && sym && (sym.code === S.sym.code && sym.mkt === S.sym.mkt);
+      const st = isSelf && S.bands ? {
+        ntmPe: S.bands.ntmPe && S.bands.ntmPe.cur, pePct: S.bands.ntmPe && S.bands.ntmPe.pct,
+        ntmPs: S.bands.ntmPs && S.bands.ntmPs.cur, psPct: S.bands.ntmPs && S.bands.ntmPs.pct,
+        pb: S.bands.pb && S.bands.pb.cur, pbPct: S.bands.pb && S.bands.pb.pct
+      } : await Live.peerStats(sym, q, fund);
       if (token !== (S.sym && S.sym.code)) return;
       S.peerStats[x.tv] = st;
       updatePeerRow(x, st);
@@ -2086,7 +2091,7 @@ function renderExtra() {
       const nc = peerNetCashCny(p, rates);
       const ncStr = nc == null ? '—' : (fmtBig(Math.abs(nc)) + (nc < 0 ? '（净负债）' : ''));
       return '<tr data-tv="' + ESC(p.tv) + '" class="' + (self ? 'self' : '') + '">'
-        + '<td title="' + ESC(p.name) + '">' + ESC(p.name.slice(0, 14)) + '</td>'
+        + '<td title="' + ESC(p.name) + '">' + ESC(p.name.slice(0, 26)) + '</td>'
         + '<td>' + fmt(p.close, 2) + '</td>'
         + '<td>' + fmtBig(p.mcap) + '</td>'
         + '<td data-col="pe">' + (pe ? fmt(pe, 1) + '×' : '—') + '</td>'

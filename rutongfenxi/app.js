@@ -138,11 +138,11 @@
     function cell(r,c){
       const v=r[c.k];
       if(c.type==='tag') return `<td><span class="tag ${tagCls(String(v))}">${v==null?'—':v}</span></td>`;
-      if(c.type==='num') return `<td class="num">${v==null||v===''?'—':(typeof v==='number'?fmt(v,c.d==null?1:c.d):v)+(c.unit||'')}</td>`;
+      if(c.type==='num') return `<td class="num">${typeof v==='boolean'?(v?'是':'否'):(v==null||v==='')?'—':(typeof v==='number'?fmt(v,c.d==null?1:c.d):v)+(c.unit||'')}</td>`;
       if(c.type==='pct'){ const n=Number(v); return `<td class="num ${n>0?'pos':n<0?'neg':''}">${isNaN(n)?'—':(n>0?'+':'')+fmt(n,1)+'%'}</td>`; }
       if(c.type==='code') return `<td class="num">${v}</td>`;
       if(c.type==='nm') return `<td class="nm">${v==null?'—':v}</td>`;
-      return `<td>${v==null||v===''?'—':v}</td>`;
+      return `<td>${typeof v==='boolean'?(v?'是':'否'):(v==null||v==='')?'—':v}</td>`;
     }
     function csvVal(r,c){
       let v=r[c.k]; if(v==null) return '';
@@ -235,7 +235,7 @@
       box:'tblExit', rows:D.exit.slice(), fileName:'港股通_调出风险_'+D.asof+'.csv',
       cols:[
         {k:'code',label:'代码',type:'code'},{k:'name',label:'名称',type:'nm',sort:false},
-        {k:'ah',label:'A+H',type:'text',sort:false},{k:'avg',label:'12月均市值',type:'num',unit:'亿'},
+        {k:'ah',label:'A+H',type:'bool',sort:false},{k:'avg',label:'12月均市值',type:'num',unit:'亿'},
         {k:'cur',label:'当前市值',type:'num',unit:'亿'},{k:'risk',label:'风险',type:'tag'}
       ],
       filters:[{v:'__all__',label:'全部'},{v:'高',label:'高风险',match:r=>r.risk.indexOf('高')>=0},

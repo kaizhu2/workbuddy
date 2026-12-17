@@ -24,7 +24,15 @@
   function parse(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function ymd(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function weekStart(dt) { var x = new Date(dt); var w = (x.getDay() + 6) % 7; x.setDate(x.getDate() - w); return x; }
-  function daysUntil(s) { return Math.round((parse(s) - parse(DATA.meta.today)) / 86400000); }
+    function realTodayISO() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function anchorToday() {
+    var rt = realTodayISO();
+    return (DATA && DATA.meta && DATA.meta.today && DATA.meta.today > rt) ? DATA.meta.today : rt;
+  }
+  function daysUntil(s) { return Math.round((parse(s) - parse(anchorToday())) / 86400000); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   function typeTag(t) {
@@ -168,7 +176,7 @@
     var shown = (LIST_OPEN || total <= 20) ? evs : evs.slice(0, 16);
     var lastWk = null;
     var lastDate = null;
-    var t0 = parse(DATA.meta.today);
+    var t0 = parse(anchorToday());
     var thisWk = ymd(weekStart(t0));
     var nextWkDate = weekStart(t0); nextWkDate.setDate(nextWkDate.getDate() + 7);
     var nextWk = ymd(nextWkDate);
@@ -223,7 +231,7 @@
   function barClass(t) { return { macro: "b-macro", index: "b-index", connect: "b-connect", lockup: "b-lockup", ipo: "b-ipo", earnings: "b-earnings" }[t] || "b-macro"; }
 
   function drawMonth() {
-    var t0 = parse(DATA.meta.today);
+    var t0 = parse(anchorToday());
     var base = new Date(t0.getFullYear(), t0.getMonth() + MONTH_OFF, 1);
     $("calName").textContent = base.getFullYear() + " 年 " + (base.getMonth() + 1) + " 月";
     $("calNav").innerHTML = "";
@@ -251,7 +259,7 @@
       if (i >= 35 && day.getMonth() !== base.getMonth()) break;
       var key = ymd(day);
       var o = day.getMonth() !== base.getMonth();
-      var cell = el("div", { cls: "mcell" + (o ? " o" : "") + (key === DATA.meta.today ? " today" : "") + (key === MONTH_FILTER ? " sel" : "") });
+      var cell = el("div", { cls: "mcell" + (o ? " o" : "") + (key === anchorToday() ? " today" : "") + (key === MONTH_FILTER ? " sel" : "") });
       cell.appendChild(el("span", { cls: "num", text: String(day.getDate()) }));
       var bars = el("div", { cls: "bars" });
       (byDate[key] || []).slice(0, 8).forEach(function (e) {

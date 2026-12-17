@@ -596,7 +596,8 @@
   function oiTopFromUni() {
     var TOPN = 10;
     var cn = S.uni.filter(function (x) { return x.kind === "stock" && x.group === "cn"; });
-    var us = S.uni.filter(function (x) { return x.kind === "stock" && x.market === "US" && x.group !== "cn"; });
+    var _EXCL_OPT = { ANT: 1, SPCX: 1 };
+    var us = S.uni.filter(function (x) { var sym = String(x.sym || x.ticker || x.code || "").toUpperCase(); return x.kind === "stock" && x.market === "US" && x.group !== "cn" && !_EXCL_OPT[sym]; });
     function pick(rows, key, rev) {
       return rows.filter(function (x) { return isNum(x[key]); })
         .sort(function (a, b) { return rev ? b[key] - a[key] : a[key] - b[key]; })

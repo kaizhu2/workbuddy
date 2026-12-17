@@ -483,6 +483,13 @@ function setStatus(kind, step) {
   if (stp && t) stp.textContent = t.slice(0, 16).replace('T', ' ');
   if (kind === 'loading') {
     el.textContent = step ? `拉取中 · ${step}` : '拉取中…';
+    clearTimeout(window._l1Watchdog);
+    window._l1Watchdog = setTimeout(() => {
+      if (el && el.textContent && el.textContent.indexOf('拉取中') === 0) {
+        el.textContent = '外部行情超时（请刷新或切换标的）';
+        el.classList.remove('live');
+      }
+    }, 15000);
     el.className = 'src live';
     el.title = '正在并行拉取数据，主图会先用已到达的部分渲染';
     return;

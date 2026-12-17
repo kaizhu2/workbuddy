@@ -372,8 +372,8 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
             <th data-k="price" data-m="a">现价<span class="ar">▼</span></th>
             <th data-k="changePct" data-m="a">涨跌幅<span class="ar">▼</span></th>
             <th data-k="speed5" data-m="a">5分涨速<span class="ar">▼</span></th>
-            <th data-k="surge5" data-m="a" title="腾讯量比：当前每分钟均量 ÷ 过去5日每分钟均量">量比<span class="ar">▼</span></th>
-            <th data-k="volRatio" data-m="a">量比<span class="ar">▼</span></th>
+            <th data-k="surge5" data-m="a" title="腾讯量比：当前每分钟均量 ÷ 过去5日每分钟均量">腾讯量比<span class="ar">▼</span></th>
+            <th data-k="volRatio" data-m="a" title="全天成交额/量比口径">全天量比<span class="ar">▼</span></th>
             <th data-k="vol" data-m="a">成交量<span class="ar">▼</span></th>
             <th data-k="amount" data-m="a">成交额<span class="ar">▼</span></th>
             <th data-k="turnover" data-m="a">换手<span class="ar">▼</span></th>
@@ -410,8 +410,8 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
             <th data-k="price" data-m="h">现价<span class="ar">▼</span></th>
             <th data-k="changePct" data-m="h">涨跌幅<span class="ar">▼</span></th>
             <th data-k="speed5" data-m="h">5分涨速<span class="ar">▼</span></th>
-            <th data-k="surge5" data-m="h" title="腾讯量比：当前每分钟均量 ÷ 过去5日每分钟均量">量比<span class="ar">▼</span></th>
-            <th data-k="volRatio" data-m="h">量比<span class="ar">▼</span></th>
+            <th data-k="surge5" data-m="h" title="腾讯量比：当前每分钟均量 ÷ 过去5日每分钟均量">腾讯量比<span class="ar">▼</span></th>
+            <th data-k="volRatio" data-m="h" title="全天成交额/量比口径">全天量比<span class="ar">▼</span></th>
             <th data-k="vol" data-m="h">成交量<span class="ar">▼</span></th>
             <th data-k="amount" data-m="h">成交额<span class="ar">▼</span></th>
             <th style="text-align:center;width:78px">走势</th>
@@ -494,7 +494,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
    GitHub Pages 对 HTML 强制 max-age=600（10分钟），普通刷新拿不到新代码。
    页面启动后用 no-store 拉取轻量版本文件对比，落后则自动跳转到带时间戳的新URL，
    强制加载最新 HTML——用户无需手动清缓存即可拿到修复。 */
-const BUILD_ID=20261218;   // 每次部署递增
+const BUILD_ID=20261217;   // 每次部署递增
 async function checkUpdate(){
   try{
     const r=await fetch('ver.json?_t='+Date.now(),{cache:'no-store'});
@@ -1420,7 +1420,7 @@ async function tick(){
     renderAll(); refreshOpenMinis();
     const ms=Math.round(performance.now()-t0);
     $('stTime').textContent=`${hms(new Date())} (${ms}ms)`;
-    $('asof').textContent=hms(new Date());
+    (function(){const _d=new Date(),_p=n=>String(n).padStart(2,'0');$('asof').textContent=`${_d.getFullYear()}-${_p(_d.getMonth()+1)}-${_p(_d.getDate())} ${hms(_d)}`;})();
     STATE.lastTick=Date.now();
     updateSrcBadge();
   }finally{ STATE.ticking=false; }

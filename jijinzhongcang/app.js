@@ -3,6 +3,7 @@
   var D = window.JJ_DATA;
   if (!D) { document.body.innerHTML = '<div style="padding:40px">数据文件 data.js 加载失败</div>'; return; }
   var QS = D.meta.quarters || [], L = D.meta.latest, P = D.meta.prev;
+  var _gq = document.getElementById('gicsQuarter'); if (_gq && L) _gq.textContent = L;
   var LIVE = {}, chartMap = {}, AGG = { stocks: {}, gics: {}, totals: {} };
   var $ = function (id) { return document.getElementById(id); };
   var C = { up: '#c8322b', down: '#1f8a5f', ink: '#101418', ink2: '#3d4750', ink3: '#6b7580', line: '#e3e6ea', gold: '#a9812f', blue: '#2b5f8a', purple: '#5b4a8a', teal: '#2f7d7a' };

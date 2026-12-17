@@ -33,7 +33,7 @@ window.EC = (function () {
   }
   function legend(names, right) {
     return {
-      top: 0, right: right || 0, itemWidth: 14, itemHeight: 2, itemGap: 10,
+      top: 2, left: 'center', itemWidth: 14, itemHeight: 2, itemGap: 10,
       textStyle: { color: INK3, fontSize: 10.5 },
       data: names
     };

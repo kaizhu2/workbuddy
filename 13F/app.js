@@ -75,7 +75,7 @@ function renderKPIs(){
   var items=[
     {k:'覆盖基金',v:FUNDS.length+' 家',s:'用户提供 '+FUNDS.filter(function(f){return f.source==='provided';}).length+' · Top '+FUNDS.filter(function(f){return f.source==='top'||f.source==='whalewisdom_top';}).length},
     {k:'最新季度总持仓',v:fmt(D.meta.totalValue/100000000,0)+' 亿$',s:LQ+' · 上季 '+fmt(D.meta.prevTotalValue/100000000,0)+' 亿$'},
-    {k:'本周加仓 / 减仓',v:'<span class="up">'+up+'</span> / <span class="down">'+dn+'</span>',s:'个股数量（按市值变动）'},
+    {k:'本季加仓 / 减仓',v:'<span class="up">'+up+'</span> / <span class="down">'+dn+'</span>',s:'个股数量（按市值变动）'},
     {k:'中概股持仓',v:fmt(cnVal/100000000,1)+' 亿$',s:totalCN.length+' 只 · 占比 '+fmt(cnVal/D.meta.totalValue*100,2)+'%'}
   ];
   function setHTML(id,html){var el=document.getElementById(id);if(el)el.innerHTML=html;}
@@ -446,6 +446,14 @@ function skillDetail(id,an){
 }
 function renderAnalytics(){
   var A=D.analytics||{},f20=A.funds20||[],b20=A.buys20||[],s20=A.sells20||[];
+  var NON_FUND_13F = {'NVIDIA CORP':1,'ALPHABET INC':1,'MICROSOFT CORP':1,'APPLE INC':1,'AMAZON COM INC':1,'META PLATFORMS INC':1,'INTEL CORP':1,'ARM HOLDINGS':1,'QUALCOMM INC':1,'SOFTBANK GROUP CORP':1};
+  if (A && A.funds) {
+    A.funds = A.funds.filter(function(x){
+      var nm = String(x.name || '').toUpperCase().trim();
+      for (var k in NON_FUND_13F) { if (nm.indexOf(k) === 0) return false; }
+      return true;
+    }).map(function(x, i){ return Object.assign({}, x, { rank: i + 1 }); });
+  }
   var ftb=document.querySelector('#skillTable tbody');
   if(ftb){
     var A_BY_ID={};(A.funds20||[]).forEach(function(x){A_BY_ID[x.id]=x;});

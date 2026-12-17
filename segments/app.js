@@ -503,8 +503,8 @@ function renderKpi(doc) {
   // 行2：盈利与成长（财报币种）
   const finTag = ccy !== ({ A: 'CNY', HK: 'HKD', US: 'USD' })[doc.mkt] ? '（' + ccyName + '）' : '（' + ccyName + '）';
   card($('#kpiRow2'), [
-    { l: '营业收入 TTM' + finTag, v: k.revTtm != null ? fmtYi(k.revTtm / 1e8, 0) : null, ac: 'var(--blue)', s: '同比 <b class="' + clsOf(k.revYoy) + '">' + fmtPct(k.revYoy) + '</b>' },
-    { l: '归母净利 TTM' + finTag, v: k.npTtm != null ? fmtYi(k.npTtm / 1e8, 0) : null, ac: 'var(--blue)', s: '同比 <b class="' + clsOf(k.npYoy) + '">' + fmtPct(k.npYoy) + '</b>' },
+    { l: '营业收入 TTM' + finTag, v: k.revTtm != null ? fmtYi(k.revTtm / 1e8, 1) + '亿' : null, ac: 'var(--blue)', s: '同比 <b class="' + clsOf(k.revYoy) + '">' + fmtPct(k.revYoy) + '</b>' },
+    { l: '归母净利 TTM' + finTag, v: k.npTtm != null ? fmtYi(k.npTtm / 1e8, 1) + '亿' : null, ac: 'var(--blue)', s: '同比 <b class="' + clsOf(k.npYoy) + '">' + fmtPct(k.npYoy) + '</b>' },
     { l: '毛利率', v: k.grossMargin != null ? fmtYi(k.grossMargin, 1) + '%' : null, s: rep ? ESC(rep + ' ' + repDate) : null },
     { l: '净利率', v: k.netMargin != null ? fmtYi(k.netMargin, 1) + '%' : null },
     { l: 'ROE', v: k.roe != null ? fmtYi(k.roe, 1) + '%' : null, s: doc.mkt === 'US' ? '最新单季（未年化）' : (ttmNote || '加权 / 年化') },
@@ -520,7 +520,7 @@ function renderKpi(doc) {
     p.employees ? { l: '员工数', v: fmtYi(p.employees, 0) + ' 人' } : null,
     (p.address || p.region) ? { l: '总部 / 注册地', v: ESC(String((p.address || p.region)).slice(0, 18)), sm: true } : null,
     p.listingDate ? { l: '上市日期', v: ESC(p.listingDate), sm: true } : null,
-    p.chairman ? { l: '董事长', v: ESC(String(p.chairman).slice(0, 12)), sm: true } : null,
+    p.chairman ? { l: '董事长', v: ESC(String(p.chairman)), sm: true } : null,
     repDate ? { l: '最新报告期', v: ESC(rep), sm: true, s: ESC(repDate) + (ttmNote ? ' · ' + ttmNote : '') } : null,
     doc._remote ? { l: '数据来源', v: '线上实时抓取', sm: true, s: '该标的暂未入库，数据为页面即时抓取' } : null,
     doc.updated ? { l: '快照时间', v: ESC(String(doc.updated).slice(0, 16)), sm: true } : null,

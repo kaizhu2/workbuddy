@@ -125,6 +125,30 @@
       };
     }
 
+
+    /* --- 3. L1 色系切换按钮（A股红涨绿跌 / 港美绿涨红跌，全站持久化） --- */
+    if (!h.querySelector('.l1-color-btn')) {
+      var cbtn = document.createElement('button');
+      cbtn.type = 'button';
+      cbtn.className = 'l1-color-btn';
+      cbtn.title = '切换全站涨跌配色（港美股绿涨红跌 / A股红涨绿跌）';
+      function getMode() {
+        try { return localStorage.getItem('hkdesk.colorMode') || 'cn'; } catch (e) { return 'cn'; }
+      }
+      function applyMode(m) {
+        document.documentElement.setAttribute('data-color-mode', m);
+        cbtn.textContent = m === 'hk' ? '港美色(绿涨)' : 'A股色(红涨)';
+      }
+      applyMode(getMode());
+      cbtn.addEventListener('click', function () {
+        var next = getMode() === 'hk' ? 'cn' : 'hk';
+        try { localStorage.setItem('hkdesk.colorMode', next); } catch (e) {}
+        applyMode(next);
+        window.dispatchEvent(new CustomEvent('hkdesk:colormode', { detail: { mode: next } }));
+      });
+      h.insertBefore(cbtn, h.firstChild);
+    }
+
     /* --- 4. 轻量提示 --- */
     function toast(msg) {
       var el = document.getElementById('upd-toast');

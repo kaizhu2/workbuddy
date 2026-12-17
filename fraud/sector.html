@@ -111,6 +111,7 @@
 </header>
 
 <div class="wrap">
+<div class="l1-banner"><b>静态快照提示：</b>本行业排行榜基于预计算的财报静态快照生成（不含盘中实时重算），且依学术规范排除金融行业；M-score 高位仅提示盈余质量异常，不构成造假认定。</div>
   <div id="secIntro"></div>
   <div class="mkt-filter" id="mktFilter"></div>
   <div class="sec-meta" id="secMeta"></div>
@@ -142,7 +143,7 @@
 <script src="../nav-edit.js"></script>
 <script>
   if (window.DeskHeader) {
-    DeskHeader.init({ asof: new Date().toISOString().slice(0,16).replace('T',' '), label:'页面更新' });
+    DeskHeader.init({ asof: (document.getElementById('genAt2') && document.getElementById('genAt2').textContent.trim()) || '静态快照', label:'快照口径' });
   }
 </script>
 </body>

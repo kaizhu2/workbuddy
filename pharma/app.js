@@ -561,7 +561,7 @@
           + '<td>' + (fpe ? fx(fpe.pe, 1) + '×' : '—') + '</td></tr>';
       }
       h += '</tbody></table>';
-      if (c.org_n) h += '<div class="se-note">覆盖券商 <b>' + esc(c.org_n) + '</b> 家' + (c.latest ? ' · 最新 ' + esc(c.latest) : '') + '</div>';
+      if (c.org_n) h += '<div class="se-note">覆盖券商 <b>' + esc(Number.isFinite(+c.org_n) ? Math.round(+c.org_n) : c.org_n) + '</b> 家' + (c.latest ? ' · 最新 ' + esc(c.latest) : '') + '</div>';
       if (c.target_med) h += '<div class="se-note">目标价中位 <b>' + esc(c.target_med) + '</b>' + (c.target_lo && c.target_hi ? '（' + esc(c.target_lo) + '–' + esc(c.target_hi) + '）' : '') + '</div>';
       else if (c.target_hi) h += '<div class="se-note">目标价上限 <b>' + esc(c.target_hi) + '</b></div>';
       if (c.ratings) {

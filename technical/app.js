@@ -4,6 +4,15 @@
  * ==========================================================================*/
 (function () {
   "use strict";
+  var _origFetch = window.fetch;
+  function _l1FetchTimeout(url, opts) {
+    if (typeof AbortController === 'undefined') return _origFetch(url, opts);
+    var ctrl = new AbortController();
+    var t = setTimeout(function(){ ctrl.abort(); }, 12000);
+    var o = Object.assign({}, opts || {}, { signal: ctrl.signal });
+    return _origFetch(url, o).finally(function(){ clearTimeout(t); });
+  }
+
 
   var D = window.LiveData, A = window.LiveAnalyze;
   var BASE = window.LiveBaseline || null;
@@ -13,8 +22,8 @@
   function loadV2() {
     if (V2.loading) return V2.loading;
     V2.loading = Promise.all([
-      fetch("panel/v2_series.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
-      fetch("scores.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      _l1FetchTimeout("panel/v2_series.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+      _l1FetchTimeout("scores.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
     ]).then(function (res) {
       V2.series = res[0];
       var detail = {};

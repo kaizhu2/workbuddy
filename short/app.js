@@ -194,14 +194,14 @@ var DAILY_COLS=[
   {t:'代码',f:codeCell},{t:'名称',f:nameCell},
   {t:'沽空占比%',f:function(r){return fx(r.r,2);}},
   {t:'较前日',f:function(r){return signed(r.chg,2,'pp');},cls:function(r){return cls(r.chg);}},
-  {t:'较20日均',f:function(r){return signed(r.vsma,2,'pp');},cls:function(r){return cls(r.vsma);}},
+  {t:'较20日均',f:function(r){var v=(r.vsma!=null&&r.vsma!==0)?r.vsma:((r.r!=null&&r.ma!=null)?+(r.r-r.ma).toFixed(2):r.vsma);return signed(v,2,'pp');},cls:function(r){var v=(r.vsma!=null&&r.vsma!==0)?r.vsma:((r.r!=null&&r.ma!=null)?r.r-r.ma:0);return cls(v);}},
   {t:'20日均%',f:function(r){return fx(r.ma,2);}}
 ];
 var HALF_COLS=[
   {t:'代码',f:codeCell},{t:'名称',f:nameCell},
   {t:'半日沽空%',f:function(r){return fx(r.r,2);}},
   {t:'较前日',f:function(r){return signed(r.chg,2,'pp');},cls:function(r){return cls(r.chg);}},
-  {t:'较20日均',f:function(r){return signed(r.vsma,2,'pp');},cls:function(r){return cls(r.vsma);}},
+  {t:'较20日均',f:function(r){var v=(r.vsma!=null&&r.vsma!==0)?r.vsma:((r.r!=null&&r.ma!=null)?+(r.r-r.ma).toFixed(2):r.vsma);return signed(v,2,'pp');},cls:function(r){var v=(r.vsma!=null&&r.vsma!==0)?r.vsma:((r.r!=null&&r.ma!=null)?r.r-r.ma:0);return cls(v);}},
   {t:'综合变动',f:function(r){return signed(r.score,2,'pp');},cls:function(r){return cls(r.score);}}
 ];
 function renderHalf(){
@@ -223,12 +223,13 @@ function renderHalf(){
   sum.innerHTML=
     '<div class="hs"><div class="k">市场半日沽空占比</div><div class="v big">'+mpct+'</div></div>'+
     '<div class="hs"><div class="k">市场总成交</div><div class="v">'+mtot+'</div></div>'+
-    '<div class="hs"><div class="k">有效个股</div><div class="v">'+up.length+'</div></div>';
+    '<div class="hs"><div class="k">有效个股</div><div class="v">'+(HALF.n||up.length)+'</div></div>';
   $('#t_half_up').innerHTML=tableHTML(up,HALF_COLS);
   $('#t_half_dn').innerHTML=tableHTML(dn,HALF_COLS);
   bindCodes();
 }
 var SI_COLS=[
+  {t:'代码',f:codeCell},{t:'名称',f:nameCell},
   {t:'结算日',f:function(r){return esc(r.d);}},
   {t:'淡仓(万股)',f:function(r){return r.si?fx(r.si/1e4,0):'—';}},
   {t:'SI%',f:function(r){return r.sipct!=null?fx(r.sipct,2):'—';}},
@@ -271,7 +272,7 @@ function liquid(rows){
 }
 function renderP1(){
   var d=DATA[mkt];if(!d)return;
-  $('#asof1').innerHTML='<b>'+d.market+'</b> · 覆盖 '+d.n+' 只 · 日频截至 '+d.asof_daily+' · 淡仓截至 '+d.asof_si;
+  $('#asof1').innerHTML='<b>'+d.market+'</b> · 覆盖 '+d.n+' 只 · 日频截至 '+d.asof_daily+' · 淡仓截至 '+d.asof_si;if(window.DeskHeader&&d.asof_daily){try{DeskHeader.init({asof:d.asof_daily});}catch(e){}}
   // 表格标题日期
   $('#date_daily').innerHTML='交易日 <b>'+esc(d.asof_daily)+'</b>';
   $('#date_si').innerHTML='结算日 <b>'+esc(d.asof_si)+'</b>';
@@ -442,7 +443,7 @@ function renderP2(){
     ]);
   $('#btNote').innerHTML='<b>方法说明：</b>因子包括淡仓占股本比、淡仓周变动、每日沽空占比及其变化、空头回补天数、港股通持股（港股）、20周动量与波动率，以及<b>期权综合信号（权重 18%）</b>。'+
     '按周计算截面 Z 分数，权重由扩展窗口的秩 IC 均值/标准差（IC_IR）动态确定，极性随数据自适应。多空各取截面 10%，半仓市场中性复合。'+
-    '期权综合信号由下方历史验证的 7 个期权因子构成，仅用于当前截面选股（历史期权链无逐日全市场快照，避免前视）；其历史有效性见下一节。';
+    '期权综合信号由下方历史验证的 7 个期权因子构成，仅用于当前截面选股（历史期权链无逐日全市场快照，避免前视）；其历史有效性见下一节。'; $('#btNote').innerHTML += '<div class=\"l1-banner\" style=\"margin-top:8px\"><b>小样本风控提示：</b>若样本外(OOS)测试窗口短于 1 年（如仅 34 周）且夏普显著高于样本内(IS)，极易受单一阶段市场风格驱动，不代表长期可持续收益；且回测尚未扣除港股借券费率与冲击成本。</div>';
   // ===== 期权因子历史训练与回测 =====
   var om=bt.opt_meta||{};
   var ob=d.opt_bt||{};

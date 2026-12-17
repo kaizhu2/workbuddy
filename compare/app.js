@@ -1,3 +1,8 @@
+function fetchWithTimeout(url, ms = 12000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(t));
+}
 /* 同行业股票对比 —— 主应用
  * 数据层复用 vendor/live.js (Live 全局对象)
  * 图表: ECharts
@@ -871,8 +876,10 @@ function valBandOf(rec, key) {
   if (pts.length < 8) return null;
   const cur = pts[pts.length - 1].m;
   const vals = pts.slice(0, -1).map(p => p.m).sort((a, b) => a - b);
-  const percentile = Math.round(vals.filter(v => v <= cur).length / vals.length * 100);
-  return { cur, percentile, n: vals.length };
+  const rawPct = vals.filter(v => v <= cur).length / vals.length * 100;
+  const percentile = Math.round(rawPct);
+  const minV = vals[0], medV = vals[Math.floor(vals.length / 2)], maxV = vals[vals.length - 1];
+  return { cur, percentile, rawPct, minV, medV, maxV, n: vals.length };
 }
 function drawValTable(info) {
   const rows = info.map(({ rec, source }) => ({
@@ -883,7 +890,9 @@ function drawValTable(info) {
     if (!b) return `<td class="muted">—</td><td class="muted">—</td>`;
     const pc = b.percentile <= 30 ? 'down' : b.percentile >= 70 ? 'up' : '';
     const bar = `<span class="mini-bar"><i style="width:${b.percentile}%;background:${b.percentile<=30?'#1f8a5f':b.percentile>=70?'#c8322b':'#2b5f8a'}"></i></span>`;
-    return `<td class="${pc}"><b>${fmtMult(b.cur)}x</b></td><td class="${pc}">${b.percentile}%${bar}</td>`;
+    const pLbl = b.percentile === 0 && b.rawPct < 1 ? '&lt;1%' : (b.percentile + '%');
+    const tip = `近5年区间 ${fmtMult(b.minV)}x ~ ${fmtMult(b.maxV)}x（中位 ${fmtMult(b.medV)}x，样本 ${b.n}）`;
+    return `<td class="${pc}" title="${tip}"><b>${fmtMult(b.cur)}x</b></td><td class="${pc}" title="${tip}">${pLbl}${bar}</td>`;
   };
   let html = `<div class="tbl-wrap"><table><thead><tr>
     <th rowspan="2">股票</th><th colspan="2">PE · 未来12月</th><th colspan="2">PS · 未来12月</th><th colspan="2">PB</th>
@@ -1308,7 +1317,7 @@ async function enrichFinMetrics(rec, sym) {
         '&columns=REPORT_DATE,XSMLL,XSJLL,ROEJQ' +
         '&filter=' + encodeURIComponent('(SECUCODE="' + code + '")') +
         '&pageNumber=1&pageSize=16&sortColumns=REPORT_DATE&sortTypes=-1';
-      const j = await fetch(url).then(r => r.json());
+      const j = await fetchWithTimeout(url, 12000).then(r => r.json());
       rows = ((j.result || {}).data) || [];
       map = {};
       rows.forEach(r => {
@@ -1324,7 +1333,7 @@ async function enrichFinMetrics(rec, sym) {
         '&columns=REPORT_DATE,GROSS_PROFIT_RATIO,NET_PROFIT_RATIO,ROE_AVG' +
         '&filter=' + encodeURIComponent('(SECUCODE="' + sym.code + '")') +
         '&pageNumber=1&pageSize=16&sortColumns=REPORT_DATE&sortTypes=-1';
-      const j = await fetch(url).then(r => r.json());
+      const j = await fetchWithTimeout(url, 12000).then(r => r.json());
       rows = ((j.result || {}).data) || [];
       map = {};
       rows.forEach(r => {

@@ -420,10 +420,19 @@ function renderSelTable() {
     const r = s.ratio, p = s.close, sh = s.shares;
     const last = r[n - 1];
     const d = k => { const j = n - 1 - k; return (last !== null && r[j] !== null && last !== undefined && r[j] !== undefined) ? +(last - r[j]).toFixed(2) : null; };
-    // 窗口累计净流入 = Σ Δ持股数 × 当日收盘价 (与全市场口径一致)
+    // 窗口累计净流入 = Σ Δ持股数 × 当日收盘价（L1 公司行为复权：识别拆合股/供股导致的总股本跳变，改用持仓比例变动还原真实净流入）
     let wf = 0;
     for (let i = Math.max(1, i0); i <= i1; i++) {
-      if (sh[i] && p[i] && sh[i - 1] !== null && sh[i - 1] !== undefined) wf += (sh[i] - (sh[i - 1] || 0)) * p[i] / 1e8;
+      if (sh[i] && p[i] && sh[i - 1] !== null && sh[i - 1] !== undefined && sh[i - 1] > 0) {
+        const shRatio = sh[i] / sh[i - 1];
+        const isCorpAction = (shRatio <= 0.45 || shRatio >= 2.2) && r[i] > 0 && r[i - 1] > 0 && Math.abs(r[i] - r[i - 1]) < 5;
+        if (isCorpAction) {
+          // 拆合股日用持仓比例变化还原：Δratio / ratio_i * sh_i * p_i
+          wf += ((r[i] - r[i - 1]) / r[i]) * sh[i] * p[i] / 1e8;
+        } else {
+          wf += (sh[i] - sh[i - 1]) * p[i] / 1e8;
+        }
+      }
     }
     return `<tr><td>${c}</td><td>${m.n || ""}</td><td>${m.s || ""} / ${m.i === "ETF" ? "ETF" : (m.i || "")}</td>
       <td>${fmtN(last)}%</td>
