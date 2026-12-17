@@ -172,3 +172,11 @@ footer{border-top:1px solid var(--line);background:#fff;margin-top:44px;padding:
 .media-grid div{display:flex;gap:8px;font-size:12px;line-height:1.6}
 .media-grid span{flex:0 0 84px;color:var(--ink3)}
 .media-grid b{font-weight:500;color:var(--ink);word-break:break-word}
+
+/* 庄股样本中介名单展开 */
+.sus-lists{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;padding:4px 2px}
+@media(max-width:700px){.sus-lists{grid-template-columns:1fr}}
+.sus-list{display:flex;gap:10px;font-size:12.5px;line-height:1.7}
+.sus-list span{flex:0 0 96px;color:var(--ink3)}
+.sus-list b{font-weight:500;color:var(--ink);word-break:break-word}
+.sus-link{cursor:pointer}
