@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>汽车销量分析 · Auto Sales Monitor</title>
-<meta name="description" content="汽车销量分析：总览、20 个主流品牌月度销量与同比、品牌周订单、全国乘用车零售、乘用车周度零售、全市场周度销量、汽车出口销量分析、分车型销量榜。数据每周日自动更新。">
+<title>汽车行业投资研究终端 · Auto Equity Research Desk</title>
+<meta name="description" content="专业汽车行业股票研究终端：行业周期时钟与投资结论、21家整车核心标的量化与基本面评级建议、国内法规生效节点与海外12国贸易壁垒、碳酸锂成本与单车经济性、乘联会/中汽协/出海/库存/工信部备案全维数据。">
 <link rel="stylesheet" href="./style.css">
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
 <link rel="stylesheet" href="../shared/unified-ui.css">
@@ -15,7 +15,7 @@
 <header>
   <div class="hd">
     <div class="hd-r1">
-      <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>汽车销量分析</span></a>
+      <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>汽车行业投研终端</span></a>
       <nav id="nav"></nav>
       <div class="sp"></div>
       <div class="updbar">
@@ -31,7 +31,7 @@
   <div class="view-wrap" id="view"></div>
 
   <footer>
-    <div class="fhd">汽车销量分析 · Auto Sales Monitor</div>
+    <div class="fhd">汽车行业投资研究终端 · Auto Equity Research Desk</div>
     <p>数据源：<a href="https://autolink.sae-china.org" target="_blank" rel="noopener">中国汽车工程学会 Autolink</a>（品牌厂商批发量）、比亚迪官方产销快报、<a href="https://www.cpcaauto.com" target="_blank" rel="noopener">乘联分会 CPCA</a> 月度《全国乘用车市场分析》《车市扫描》与厂商销量榜（<a href="https://auto.gasgoo.com/qcxl" target="_blank" rel="noopener">盖世汽车</a> 转载表格）（<a href="https://www.cada.cn" target="_blank" rel="noopener">中国汽车流通协会</a> 转载）、中汽协 CAAM 月度产销（<a href="https://www.miit.gov.cn" target="_blank" rel="noopener">工信部</a>《汽车工业经济运行情况》转载）、<a href="https://www.gov.cn" target="_blank" rel="noopener">公安部</a>机动车保有量统计（中国政府网转载）、<a href="https://www.163.com/dy/media/T1749192887800.html" target="_blank" rel="noopener">极速车情 / 新能源探索录</a>（第三方周订单调研）、<a href="https://www.miit-eidc.org.cn" target="_blank" rel="noopener">工信部装备工业发展中心</a>（减免购置税新能源车型备案目录）、<a href="https://data.eastmoney.com" target="_blank" rel="noopener">东方财富 F10</a> 与<a href="https://basic.10jqka.com.cn" target="_blank" rel="noopener">同花顺 F10</a>（核心标的财务与一致预期）、腾讯证券（行情）。核心标的销量与 ASP 为公司产销快报、年报及公开报道整理，空白表示未取得可核验公开值。核心标的数据仅供研究参考，不构成投资建议。全部数据由抓取脚本 <code>auto/build/</code> 从公开来源重新抓取，逐期增量累积。</p>
     <p>自动更新：每天 04:44（北京时间）由 GitHub Actions 重新抓取并同步；页面右上角「更新」可立即触发同一流程。同比配色遵循香港市场习惯——<span class="up">涨为绿</span>、<span class="down">跌为红</span>（本页 up 类为绿、down 类为红）；折线/色点为品牌区分色，不代表涨跌。</p>
     <p>本站是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的子终端，视觉与 <a href="../ETF/">ETF 资金流向看板</a> 一致。厂商批发/交付口径与终端上险零售口径不同，绝对值不可直接比较，仅供研究参考，不构成投资建议。</p>
@@ -42,7 +42,7 @@
 /* 数据文件：带 fresh 参数时绕过缓存 */
 (function () {
   var q = location.search.indexOf('fresh=') >= 0 ? '?t=' + Date.now() : '';
-  var files = ['./data/brand_data.js', './data/auto_data.js', './data/auto_weekly_data.js', './data/weekly_orders_data.js', './data/export_data.js', './data/model_data.js', './data/miit_data.js', './data/caam_data.js', './data/cpca_brand_data.js', './data/inventory_data.js', './data/overseas_data.js', './data/overseas_inventory_data.js', './data/overseas_country_data.js', './data/holdings_data.js', './data/new_models_data.js', './data/equities_data.js', './data/sales_data.js', './catalog.js'];
+  var files = ['./data/brand_data.js', './data/auto_data.js', './data/auto_weekly_data.js', './data/weekly_orders_data.js', './data/export_data.js', './data/model_data.js', './data/miit_data.js', './data/caam_data.js', './data/cpca_brand_data.js', './data/inventory_data.js', './data/overseas_data.js', './data/overseas_inventory_data.js', './data/overseas_country_data.js', './data/holdings_data.js', './data/new_models_data.js', './data/equities_data.js', './data/sales_data.js', './data/policy_data.js', './data/cost_cycle_data.js', './data/strategy_data.js', './catalog.js'];
   files.forEach(function (f) {
     document.write('<script src="' + f + q + '"><\/script>');
   });
@@ -50,6 +50,7 @@
 </script>
 <script src="./vendor/echarts.min.js"></script>
 <script src="./ec.js"></script>
+<script src="./research_views.js"></script>
 <script src="./app.js"></script>
 <script src="./update.js"></script>
 </body>

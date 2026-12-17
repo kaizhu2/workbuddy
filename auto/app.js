@@ -1195,11 +1195,13 @@
           var revg = r.rev_g;   /* 由抓取脚本统一按 TTM 同比（港股回退年度口径）算好 */
           return {
             co:r.co, code:r.code, mkt:mktLabel(r.mkt), exch:exchLabel(r.code)||'—', grp:r.grp, px:r.px,
+            target_px:r.target_px, upside:r.upside,
             rev:r.rev, rev_g:revg==null?null:Math.round(revg*10)/10,
             np:r.np, eps:r.eps, eps_n:r.eps_n, eps_g:r.eps_g,
             pe:r.pe, pe_pct:pctRank(peArr, r.pe),
             ps:r.ps, ps_pct:pctRank(psArr, r.ps),
-            pb:r.pb, mcap:r.mcap
+            pb:r.pb, mcap:r.mcap,
+            net_cash:r.net_cash, fcf:r.fcf, roe:r.roe, ah_prem:r.ah_prem
           };
         });
         var cols = [
@@ -1209,6 +1211,8 @@
           {key:'exch', label:'交易所', align:'left', type:'text'},
           {key:'grp', label:'分类', align:'left', type:'text'},
           {key:'px', label:'现价', unit:'本币', digits:2},
+          {key:'target_px', label:'一致目标价', unit:'本币', digits:2},
+          {key:'upside', label:'隐含空间', unit:'%', type:'pct', digits:1},
           {key:'mcap', label:'市值', unit:'亿元', digits:0},
           {key:'rev', label:'收入(TTM)', unit:'亿元', digits:1},
           {key:'rev_g', label:'收入增速', unit:'%', type:'pct', digits:1},
@@ -1218,8 +1222,11 @@
           {key:'pe', label:'PE', unit:'×', digits:1},
           {key:'pe_pct', label:'PE分位', unit:'同业%', digits:0},
           {key:'ps', label:'PS', unit:'×', digits:2},
-          {key:'ps_pct', label:'PS分位', unit:'同业%', digits:0},
           {key:'pb', label:'PB', unit:'×', digits:2},
+          {key:'roe', label:'ROE', unit:'%', type:'pct', digits:1},
+          {key:'net_cash', label:'净现金', unit:'亿元', digits:0},
+          {key:'fcf', label:'FCF(TTM)', unit:'亿元', digits:0},
+          {key:'ah_prem', label:'A/H溢价', unit:'%', digits:1},
           {key:'eps_n', label:'预期机构', unit:'家', digits:0}
         ];
         return {label:'CY '+y+'（'+rows2.length+' 家）', columns:cols, rows:rows2};
@@ -3812,6 +3819,9 @@
     'equities': function(){ return equitiesCharts(); },
     'brandmonth': function(){ return bmCharts(); },
     'overseas': function(){ return ovCharts(); },
+    'strategy': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.strategy() : ''; },
+    'policy': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.policy() : ''; },
+    'costcycle': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.costcycle() : ''; },
 
 
     /* -------- 总览：单月同比 ±条形 + 分品牌出口 -------- */
@@ -5216,6 +5226,11 @@
   }
 
   /* ---------- 视图渲染 ---------- */
+  if(window.AUTO_RESEARCH_VIEWS && window.AUTO_RESEARCH_VIEWS.adapters){
+    Object.keys(window.AUTO_RESEARCH_VIEWS.adapters).forEach(function(k){
+      ADAPTERS[k] = window.AUTO_RESEARCH_VIEWS.adapters[k];
+    });
+  }
   function renderItem(group, item){
     var adapter = ADAPTERS[item.adapter];
     var data = adapter ? adapter() : null;
@@ -5333,6 +5348,9 @@
     if(item.id === 'equities' && window.initEquityCharts) initEquityCharts();
     if(item.id === 'brandmonth' && window.initBrandCharts) initBrandCharts();
     if(item.id === 'overseas' && window.initOverseasCharts) initOverseasCharts();
+    if(window.AUTO_RESEARCH_VIEWS && window.AUTO_RESEARCH_VIEWS.inits && window.AUTO_RESEARCH_VIEWS.inits[item.id]){
+      window.AUTO_RESEARCH_VIEWS.inits[item.id]();
+    }
     window.scrollTo(0,0);
   }
 
@@ -5564,7 +5582,7 @@
   /* ---------- 顶部导航（ETF 风格） ---------- */
   function buildNav(){
     var C = window.CATALOG;
-    document.title = '汽车销量分析 · Auto Sales Monitor';
+    document.title = '汽车行业投资研究终端 · Auto Equity Research Desk';
     var items = C.groups[0].items;
     var html = '';
     items.forEach(function(it){

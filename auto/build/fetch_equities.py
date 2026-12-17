@@ -64,7 +64,8 @@ except Exception:
 
 # ---------------- 工具 ----------------
 def curl(url, timeout=25):
-    p = subprocess.run(["curl", "-sL", "-A", UA, "-m", str(timeout), url], capture_output=True)
+    p = subprocess.run(["curl", "-sL", "-A", UA, "-m", str(timeout), url],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return p.stdout.decode("utf-8", "ignore")
 
 
@@ -124,28 +125,48 @@ KEY_INCOME = {
     "RESEARCH_EXPENSE": "rd", "ME_RESEARCH_EXPENSE": "rd",
     "OPERATE_PROFIT": "op", "INCOME_TAX": "tax_exp", "TOTAL_PROFIT": "pretax",
 }
-KEY_CASH = {"CONSTRUCT_LONG_ASSET": "capex"}
+KEY_CASH = {"CONSTRUCT_LONG_ASSET": "capex", "NETCASH_OPERATE": "ocf"}
+KEY_BAL = {
+    "MONETARYFUNDS": "cash", "TRADE_FINASSET_NOTFVTPL": "fin_asset",
+    "SHORT_LOAN": "st_debt", "LONG_LOAN": "lt_debt",
+    "NONCURRENT_LIAB_1YEAR": "nc_1y", "BOND_PAYABLE": "bond",
+    "TOTAL_ASSETS": "assets", "TOTAL_LIABILITIES": "liab",
+    "TOTAL_PARENT_EQUITY": "equity",
+    "ACCOUNTS_PAYABLE": "ap", "NOTE_PAYABLE": "npay",
+}
 
 
 def fetch_a_fin(code):
-    key = "a_fin_%s_%s.json" % (VER, code.replace(".", "_"))
+    key = "a_fin_v3_%s.json" % (code.replace(".", "_"))
+    v2_fp = os.path.join(CACHE, "a_fin_v2_%s.json" % (code.replace(".", "_")))
     def build():
-        main = em_api("RPT_F10_FINANCE_MAINFINADATA", code, size=40)
-        inc = em_api("RPT_F10_FINANCE_GINCOME", code, size=50)
-        cash = em_api("RPT_F10_FINANCE_GCASHFLOW", code, size=50)
         by = {}
-        for src, keys in ((main, KEY_MAIN), (inc, KEY_INCOME), (cash, KEY_CASH)):
+        if os.path.exists(v2_fp):
+            try:
+                by = json.load(open(v2_fp, encoding="utf-8"))
+            except Exception:
+                by = {}
+        sources = []
+        if not by:
+            sources.append((em_api("RPT_F10_FINANCE_MAINFINADATA", code, size=40), KEY_MAIN))
+            sources.append((em_api("RPT_F10_FINANCE_GINCOME", code, size=50), KEY_INCOME))
+        sources.append((em_api("RPT_F10_FINANCE_GCASHFLOW", code, size=24), KEY_CASH))
+        sources.append((em_api("RPT_F10_FINANCE_GBALANCE", code, size=12), KEY_BAL))
+        for src, keys in sources:
             for r in src:
                 d = (r.get("REPORT_DATE") or "")[:10]
                 if not d:
                     continue
                 rec = by.setdefault(d, {})
-                rec["name"] = r.get("SECURITY_NAME_ABBR", "")
+                if not rec.get("name"):
+                    rec["name"] = r.get("SECURITY_NAME_ABBR", "")
                 for k, f in keys.items():
                     v = num(r.get(k))
                     if v is None:
                         continue
-                    if f in ("revenue", "gross", "netprofit", "rd", "op", "capex", "tax_exp", "pretax"):
+                    if f in ("revenue", "gross", "netprofit", "rd", "op", "capex", "ocf",
+                             "tax_exp", "pretax", "cash", "fin_asset", "st_debt", "lt_debt",
+                             "nc_1y", "bond", "assets", "liab", "equity", "ap", "npay"):
                         v = v / 1e8
                     rec[f] = round(v, 4)
         return json.dumps(by, ensure_ascii=False)
@@ -159,7 +180,7 @@ def fetch_consensus(code6):
         h = cached("ths_" + code6 + ".html",
                    lambda: subprocess.run(["curl", "-sL", "-m", "20", "-A", UA,
                            "https://basic.10jqka.com.cn/%s/worth.html" % code6],
-                           capture_output=True).stdout.decode("gb18030", "ignore"))
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode("gb18030", "ignore"))
         out = {}
         m = re.search(r"汇总--预测年报每股收益.*?<tbody>(.*?)</tbody>", h, re.S)
         if m:
@@ -221,6 +242,114 @@ def fetch_quotes(fx):
     return out
 
 
+# ---------------- Yahoo Finance 一致预期 + 资产负债/现金流 ----------------
+def _to_yf_sym(code, market):
+    if market == "SEG" and code == "XIAOMI-AUTO":
+        return "1810.HK"
+    if market == "HK":
+        return "%04d.HK" % int(code)
+    if code.endswith(".SH"):
+        return code.replace(".SH", ".SS")
+    return code
+
+
+def fetch_yf_all(companies):
+    """通过 Yahoo Finance v10 quoteSummary 获取机构一致预期（含港股）、目标价、ROE、EV/EBITDA、现金/负债/OCF/FCF。"""
+    import tempfile
+    fp = os.path.join(CACHE, "yf_auto_v1.json")
+    if os.path.exists(fp) and (time.time() - os.path.getmtime(fp)) < 6 * 3600:
+        try:
+            d = json.load(open(fp, encoding="utf-8"))
+            if len(d) >= 15:
+                return d
+        except Exception:
+            pass
+    ck = tempfile.mktemp(suffix=".cookie")
+    out = {}
+    try:
+        subprocess.run(["curl", "-sL", "-c", ck, "-A", UA, "-m", "12", "https://fc.yahoo.com"],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        crumb = subprocess.run(["curl", "-sL", "-b", ck, "-A", UA, "-m", "12",
+                                "https://query2.finance.yahoo.com/v1/test/getcrumb"],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode("utf-8", "ignore").strip()
+        if not crumb:
+            raise RuntimeError("empty crumb")
+
+        def raw(obj, k):
+            v = (obj or {}).get(k)
+            return v.get("raw") if isinstance(v, dict) else v
+
+        for c in companies:
+            sym = _to_yf_sym(c["code"], c["market"])
+            u = ("https://query2.finance.yahoo.com/v10/finance/quoteSummary/%s"
+                 "?modules=financialData,defaultKeyStatistics,earningsTrend&crumb=%s") % (sym, crumb)
+            txt = subprocess.run(["curl", "-sL", "-b", ck, "-A", UA, "-m", "15", u],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode("utf-8", "ignore")
+            try:
+                res = json.loads(txt)["quoteSummary"]["result"][0]
+            except Exception:
+                continue
+            fd = res.get("financialData") or {}
+            ks = res.get("defaultKeyStatistics") or {}
+            et = (res.get("earningsTrend") or {}).get("trend") or []
+            yrs = {}
+            for t in et:
+                p = t.get("period")
+                if p not in ("0y", "+1y"):
+                    continue
+                ed = t.get("endDate") or ""
+                yr = ed[:4] if len(ed) >= 4 else ("2026" if p == "0y" else "2027")
+                ee = t.get("earningsEstimate") or {}
+                re_ = t.get("revenueEstimate") or {}
+                eps_avg = raw(ee, "avg")
+                eps_n = raw(ee, "numberOfAnalysts")
+                rev_avg = raw(re_, "avg")
+                yrs[yr] = {
+                    "eps": round(eps_avg, 4) if eps_avg is not None else None,
+                    "n": int(eps_n) if eps_n is not None else 0,
+                    "rev": round(rev_avg / 1e8, 2) if rev_avg is not None else None,
+                }
+            cash = raw(fd, "totalCash")
+            debt = raw(fd, "totalDebt")
+            ocf = raw(fd, "operatingCashflow")
+            fcf = raw(fd, "freeCashflow")
+            roe = raw(fd, "returnOnEquity")
+            out[c["code"]] = {
+                "yf": sym,
+                "fin_ccy": fd.get("financialCurrency") or "CNY",
+                "px": raw(fd, "currentPrice"),
+                "target_px": round(raw(fd, "targetMeanPrice"), 2) if raw(fd, "targetMeanPrice") else None,
+                "target_hi": round(raw(fd, "targetHighPrice"), 2) if raw(fd, "targetHighPrice") else None,
+                "target_lo": round(raw(fd, "targetLowPrice"), 2) if raw(fd, "targetLowPrice") else None,
+                "rec_n": int(raw(fd, "numberOfAnalystOpinions") or 0),
+                "rec_key": fd.get("recommendationKey") or "",
+                "rec_mean": round(raw(fd, "recommendationMean"), 2) if raw(fd, "recommendationMean") else None,
+                "roe": round(roe * 100, 2) if roe is not None else None,
+                "ev_ebitda": round(raw(ks, "enterpriseToEbitda"), 2) if raw(ks, "enterpriseToEbitda") is not None else None,
+                "cash": round(cash / 1e8, 2) if cash is not None else None,
+                "debt": round(debt / 1e8, 2) if debt is not None else None,
+                "ocf": round(ocf / 1e8, 2) if ocf is not None else None,
+                "fcf": round(fcf / 1e8, 2) if fcf is not None else None,
+                "yrs": yrs,
+            }
+        if out:
+            open(fp, "w", encoding="utf-8").write(json.dumps(out, ensure_ascii=False))
+    except Exception as e:
+        print("  ! Yahoo Finance 拉取异常: %s" % e, file=sys.stderr)
+        if os.path.exists(fp):
+            try:
+                out = json.load(open(fp, encoding="utf-8"))
+            except Exception:
+                pass
+    finally:
+        if os.path.exists(ck):
+            try:
+                os.remove(ck)
+            except Exception:
+                pass
+    return out
+
+
 # ---------------- 港股：东方财富 F10 DOM ----------------
 def _browser():
     for b in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable"):
@@ -236,7 +365,7 @@ def _dom(code):
         try:
             p = subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--no-sandbox",
                                 "--virtual-time-budget=9000", "--dump-dom", url],
-                               capture_output=True, timeout=60)
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
             h = p.stdout.decode("utf-8", "ignore")
             if "截止日期" in h and "利润表" in h:
                 return h
@@ -330,7 +459,7 @@ def fetch_hk_fin(code):
 
 
 # ---------------- 差分转单季 + 对齐日历年 ----------------
-ABS_KEYS = ("revenue", "gross", "netprofit", "rd", "op", "capex", "tax_exp", "pretax")
+ABS_KEYS = ("revenue", "gross", "netprofit", "rd", "op", "capex", "ocf", "tax_exp", "pretax")
 
 
 def to_quarters(cum, years):
@@ -520,8 +649,99 @@ def xiaomi_quarters():
     return fill_forecast(rows, {}, dict(code="XIAOMI-AUTO", market="SEG"))
 
 
+# ---------------- 资产负债表与财务健康汇总 ----------------
+def build_health(companies, quotes, a_fin, quarters, yf_map, fx):
+    """汇总每家公司最新现金/负债/净现金/资产负债率/OCF/FCF/ROE/一致目标价/AH溢价。"""
+    ah_pairs = [("002594.SZ", "01211"), ("601633.SH", "02333"), ("601238.SH", "02238")]
+    ah_prem = {}
+    for ac, hc in ah_pairs:
+        pa = (quotes.get(ac) or {}).get("px_cny")
+        ph = (quotes.get(hc) or {}).get("px_cny")
+        if pa and ph and ph > 0:
+            prem = round((pa / ph - 1) * 100, 1)
+            ah_prem[ac] = prem
+            ah_prem[hc] = prem
+
+    out = {}
+    for c in companies:
+        code = c["code"]
+        q = quotes.get(code, {})
+        yf = yf_map.get(code, {})
+        rows = [r for r in quarters.get(code, []) if not r.get("f")]
+        # TTM OCF & CAPEX (from A-share quarters if available)
+        ocf4 = [r.get("ocf") for r in rows if r.get("ocf") is not None][-4:]
+        cap4 = [r.get("capex") for r in rows if r.get("capex") is not None][-4:]
+        rev4 = [r.get("rev") for r in rows if r.get("rev") is not None][-4:]
+        ocf_ttm = round(sum(ocf4), 2) if len(ocf4) >= 4 else yf.get("ocf")
+        cap_ttm = round(sum(cap4), 2) if len(cap4) >= 4 else None
+        fcf_ttm = round(ocf_ttm - cap_ttm, 2) if (ocf_ttm is not None and cap_ttm is not None) else yf.get("fcf")
+        if fcf_ttm is None and yf.get("fcf") is not None:
+            fcf_ttm = yf.get("fcf")
+
+        cash = yf.get("cash")
+        debt = yf.get("debt")
+        debt_ratio = None
+        ap_total = None
+        ap_days = None
+        bs_date = None
+        if c["market"] == "A":
+            af = a_fin.get(code, {})
+            bds = sorted(d for d, r in af.items() if r.get("assets"))
+            if bds:
+                bs_date = bds[-1]
+                br = af[bs_date]
+                cash_a = (br.get("cash") or 0) + (br.get("fin_asset") or 0)
+                debt_a = (br.get("st_debt") or 0) + (br.get("lt_debt") or 0) + (br.get("nc_1y") or 0) + (br.get("bond") or 0)
+                if cash_a > 0:
+                    cash = round(cash_a, 2)
+                if br.get("liab") is not None and br.get("assets"):
+                    debt = round(debt_a, 2)
+                    debt_ratio = round(br["liab"] / br["assets"] * 100, 1)
+                ap_v = (br.get("ap") or 0) + (br.get("npay") or 0)
+                if ap_v > 0:
+                    ap_total = round(ap_v, 2)
+                    ttm_r = sum(rev4) if len(rev4) >= 4 else None
+                    if ttm_r and ttm_r > 0:
+                        ap_days = round(ap_v / (ttm_r * 0.85) * 365, 0)
+        elif c["market"] == "HK" and yf.get("fin_ccy") == "HKD":
+            if cash is not None: cash = round(cash * fx, 2)
+            if debt is not None: debt = round(debt * fx, 2)
+            if ocf_ttm is not None: ocf_ttm = round(ocf_ttm * fx, 2)
+            if fcf_ttm is not None: fcf_ttm = round(fcf_ttm * fx, 2)
+
+        net_cash = round(cash - debt, 2) if (cash is not None and debt is not None) else None
+        px = q.get("px")
+        tgt = yf.get("target_px")
+        upside = round((tgt / px - 1) * 100, 1) if (px and tgt and px > 0 and c["market"] != "SEG") else None
+        out[code] = {
+            "bs_date": bs_date,
+            "cash": cash,
+            "debt": debt,
+            "net_cash": net_cash,
+            "debt_ratio": debt_ratio,
+            "ap_total": ap_total,
+            "ap_days": ap_days,
+            "ocf_ttm": ocf_ttm,
+            "capex_ttm": cap_ttm,
+            "fcf_ttm": fcf_ttm,
+            "roe": yf.get("roe"),
+            "ev_ebitda": yf.get("ev_ebitda"),
+            "target_px": tgt if c["market"] != "SEG" else None,
+            "target_hi": yf.get("target_hi") if c["market"] != "SEG" else None,
+            "target_lo": yf.get("target_lo") if c["market"] != "SEG" else None,
+            "upside": upside,
+            "rec_key": yf.get("rec_key") or "",
+            "rec_n": yf.get("rec_n") or 0,
+            "ah_prem": ah_prem.get(code),
+            "parent_px": yf.get("px") if c["market"] == "SEG" else None,
+            "parent_target": yf.get("target_px") if c["market"] == "SEG" else None,
+        }
+    return out
+
+
 # ---------------- 年度估值表 ----------------
-def build_valuation(companies, quotes, cons, a_fin, hk_fin, quarters):
+def build_valuation(companies, quotes, cons, a_fin, hk_fin, quarters, health=None):
+    health = health or {}
     out = {str(y): [] for y in YEARS}
     for c in companies:
         code = c["code"]
@@ -579,11 +799,14 @@ def build_valuation(companies, quotes, cons, a_fin, hk_fin, quarters):
             if est:
                 eps_g = None   # EPS 由 TTM 外推而非一致预期时，增速无意义，留空而不是显示 0.0%
             pe = round(px_cny / eps, 2) if (px_cny and eps and eps > 0) else None
+            if np_y is None and eps is not None and mcap and px_cny and not est:
+                np_y = eps * (mcap * 1e8 / px_cny) / 1e8
             if np_y is None and ttm_np is not None:
                 np_y = ttm_np          # 无一致预期时用 TTM 净利润兜底（小米分部等）
             if np_y is None and eps is not None and mcap and px_cny:
                 np_y = eps * (mcap * 1e8 / px_cny) / 1e8
             ps = round(mcap / ttm_rev, 2) if (mcap and ttm_rev and ttm_rev > 0) else None
+            hl = health.get(code, {})
             out[str(y)].append({
                 "co": c["name"], "code": code, "mkt": c["market"], "grp": c["group"],
                 "px": px, "px_cny": round(px_cny, 3) if px_cny else None,
@@ -595,6 +818,14 @@ def build_valuation(companies, quotes, cons, a_fin, hk_fin, quarters):
                 "eps_n": e.get("n", 0), "eps_g": eps_g,
                 "pe": pe, "pe_ttm": pe_ttm,
                 "ps": ps, "pb": pb, "chg": q.get("chg"), "est": est,
+                "target_px": hl.get("target_px"),
+                "upside": hl.get("upside"),
+                "net_cash": hl.get("net_cash"),
+                "fcf": hl.get("fcf_ttm"),
+                "roe": hl.get("roe"),
+                "ev_ebitda": hl.get("ev_ebitda"),
+                "rec_key": hl.get("rec_key"),
+                "ah_prem": hl.get("ah_prem"),
             })
     for y in out:
         out[y].sort(key=lambda r: -(r.get("mcap") or 0))
@@ -603,12 +834,13 @@ def build_valuation(companies, quotes, cons, a_fin, hk_fin, quarters):
 
 # ---------------- 主流程 ----------------
 def main():
-    print("[EQ] 抓取 A 股财务三表 ...", file=sys.stderr)
+    print("[EQ] 抓取 A 股财务三表（含资产负债/经营现金流）...", file=sys.stderr)
     a_fin = {}
-    for c in COMPANIES:
-        if c["market"] == "A":
-            a_fin[c["code"]] = fetch_a_fin(c["code"])
-            print("  %s %s: %d 期" % (c["name"], c["code"], len(a_fin[c["code"]])), file=sys.stderr)
+    a_list = [c for c in COMPANIES if c["market"] == "A"]
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        for c, dat in zip(a_list, ex.map(lambda x: fetch_a_fin(x["code"]), a_list)):
+            a_fin[c["code"]] = dat
+            print("  %s %s: %d 期" % (c["name"], c["code"], len(dat)), file=sys.stderr)
 
     print("[EQ] 抓取港股 F10 ...", file=sys.stderr)
     hk_fin = {}
@@ -618,14 +850,29 @@ def main():
             hk_fin[code] = dat
             print("  %s: %d 期" % (code, len(dat)), file=sys.stderr)
 
-    print("[EQ] 抓取一致预期、行情与汇率 ...", file=sys.stderr)
+    print("[EQ] 抓取一致预期（同花顺 + Yahoo Finance）、行情与汇率 ...", file=sys.stderr)
     fx = fetch_fx_hkd_cny()
+    yf_map = fetch_yf_all(COMPANIES)
     cons, quotes = {}, fetch_quotes(fx)
     for c in COMPANIES:
+        code = c["code"]
         if c["market"] == "A":
-            cons[c["code"]] = fetch_consensus(c["code"].split(".")[0])
+            cons[code] = fetch_consensus(code.split(".")[0])
+            # 若同花顺无覆盖，回退 Yahoo Finance
+            if not cons[code] and code in yf_map:
+                yf_yrs = (yf_map[code].get("yrs") or {})
+                cons[code] = {yr: {"eps": v["eps"], "n": v["n"]} for yr, v in yf_yrs.items() if v.get("eps") is not None}
+        elif c["market"] == "HK":
+            yf_d = yf_map.get(code, {})
+            yf_yrs = yf_d.get("yrs") or {}
+            mult = fx if yf_d.get("fin_ccy") == "HKD" else 1.0
+            c_hk = {}
+            for yr, v in yf_yrs.items():
+                if v.get("eps") is not None and (v.get("n") or 0) >= 1:
+                    c_hk[yr] = {"eps": round(v["eps"] * mult, 4), "n": v["n"]}
+            cons[code] = c_hk
         else:
-            cons[c["code"]] = {}
+            cons[code] = {}
 
     quarters = {}
     for c in COMPANIES:
@@ -645,7 +892,8 @@ def main():
                 rows.append({
                     "q": key, "y": y, "f": 1 if y >= 2027 else 0,
                     "rev": rec.get("revenue"), "gp": rec.get("gross"),
-                    "capex": rec.get("capex"), "op": rec.get("op"),
+                    "capex": rec.get("capex"), "ocf": rec.get("ocf"),
+                    "op": rec.get("op"),
                     "np": rec.get("netprofit"), "gm": rec.get("gm"),
                     "rd": rec.get("rd"), "nm": rec.get("nm"), "tax": rec.get("tax"),
                     "rev_g": rec.get("rev_yoy"), "gp_g": rec.get("gp_yoy"),
@@ -655,18 +903,20 @@ def main():
         rows = merge_curated(rows, code, cum)
         quarters[code] = fill_forecast(rows, cons, c)
 
-    val = build_valuation(COMPANIES, quotes, cons, a_fin, hk_fin, quarters)
+    health = build_health(COMPANIES, quotes, a_fin, quarters, yf_map, fx)
+    val = build_valuation(COMPANIES, quotes, cons, a_fin, hk_fin, quarters, health)
     data = {
         "meta": {
-            "source": "东方财富 F10（A股三表/港股财务）· 同花顺 F10（一致预期）· 腾讯证券（行情）· Frankfurter（HKD/CNY）",
+            "source": "东方财富 F10（A股三表/资产负债/现金流 · 港股财务）· 同花顺 F10 + Yahoo Finance（A/H一致预期与目标价）· 腾讯证券（行情）· Frankfurter（HKD/CNY）",
             "unit": "亿元 / 倍 / % · 港股市值与现价已折算人民币",
             "generated_at": time.strftime("%Y-%m-%d %H:%M"),
             "hist_start": HIST_START, "forecast_year": FC_YEAR,
             "fx_hkd_cny": fx,
-            "note": "单季值由累计数差分还原；所有同比由单季绝对值重算，不使用来源 yoy 字段。港股财务单位为人民币，研发/经营利润/所得税从港股 F10 利润表补充。小米仅取智能电动汽车等创新业务分部，不含手机与 IoT。预测季度按上年同期季节结构与一致预期增速摊分，2026Q4 起为预测（est=1 表示无一致预期、沿用基准）。",
+            "note": "单季值由累计数差分还原；所有同比由单季绝对值重算。港股一致预期、目标价、ROE、净现金与自由现金流接入 Yahoo Finance 机构数据（替代原 8% 机械外推）；A股资产负债表与经营现金流取自东方财富 F10。小米仅取智能电动汽车等创新业务分部。",
         },
         "companies": COMPANIES,
         "valuation": val,
+        "health": health,
         "quarters": quarters,
     }
     s = json.dumps(data, ensure_ascii=False, separators=(",", ":"))

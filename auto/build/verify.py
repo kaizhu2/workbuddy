@@ -194,5 +194,32 @@ else:
     print("✓ 海外分国销量 %d 国 · 4 期（2023/2024/2025/2026YTD）· 2026YTD 合计 %.1f 万辆、加权份额 %.1f%%" % (
         len(cts), oc["summary"]["salesYtd"], oc["summary"]["shareYtd"]))
 
+# 政策与海外壁垒
+pd = load_js("policy_data.js", "POLICY_DATA")
+if not pd or len(pd.get("domestic", [])) < 12 or len(pd.get("overseas", [])) < 10:
+    print("✗ 政策与壁垒数据不完整"); ok = False
+else:
+    print("✓ 政策与壁垒：国内 %d 项法规 · 海外 %d 大市场 · 车企冲击矩阵 %d 家" % (
+        len(pd["domestic"]), len(pd["overseas"]), len(pd.get("oem_matrix", []))))
+
+# 成本与单车盈利周期
+cc = load_js("cost_cycle_data.js", "COST_CYCLE_DATA")
+if not cc or len(cc.get("industry_margin", [])) < 6 or len(cc.get("unit_economics", [])) < 10:
+    print("✗ 成本与盈利数据不完整"); ok = False
+else:
+    print("✓ 成本与盈利：大宗 %d 种 (LC0=%s) · 行业利润率 %d 期 · 单车经济性 %d 家" % (
+        len(cc.get("commodities", {})), cc.get("meta", {}).get("lc_last"),
+        len(cc["industry_margin"]), len(cc["unit_economics"])))
+
+# 投资策略与个股评级引擎
+st = load_js("strategy_data.js", "STRATEGY_DATA")
+if not st or not st.get("clock") or len(st.get("stocks", [])) < 20:
+    print("✗ 投资策略与个股评级数据不完整"); ok = False
+else:
+    cnts = st.get("meta", {}).get("counts", {})
+    print("✓ 投资策略：行业总分 %.1f · 全覆盖 %d 只标的（买入 %d / 增持 %d / 中性 %d / 回避 %d）" % (
+        st["clock"]["total_score"], len(st["stocks"]),
+        cnts.get("买入", 0), cnts.get("增持", 0), cnts.get("中性", 0), cnts.get("回避", 0)))
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)
