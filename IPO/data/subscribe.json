@@ -33,7 +33,8 @@
   "auditor": [
    "畢馬威會計師事務所"
   ],
-  "source": "AAStocks 招股书(公司摘要/公司资料)"
+  "source": "AAStocks 招股书(公司摘要/公司资料)",
+  "gics1": "科技"
  },
  {
   "code": "02437",
@@ -67,7 +68,8 @@
   "auditor": [
    "安永會計師事務所"
   ],
-  "source": "AAStocks 招股书(公司摘要/公司资料)"
+  "source": "AAStocks 招股书(公司摘要/公司资料)",
+  "gics1": "非必需消费品"
  },
  {
   "code": "07682",
@@ -99,7 +101,8 @@
    "諾頓羅氏富布萊特香港"
   ],
   "auditor": [],
-  "source": "AAStocks 招股书(公司摘要/公司资料)"
+  "source": "AAStocks 招股书(公司摘要/公司资料)",
+  "gics1": "医疗保健"
  },
  {
   "code": "301639",
@@ -124,7 +127,9 @@
   ],
   "auditor": [
    "立信会计师事务所(特殊普通合伙)"
-  ]
+  ],
+  "mcapListYi": 29.95,
+  "gics1": "科技"
  },
  {
   "code": "301661",
@@ -149,7 +154,9 @@
   ],
   "auditor": [
    "容诚会计师事务所(特殊普通合伙)"
-  ]
+  ],
+  "mcapListYi": 308.55,
+  "gics1": "工业"
  },
  {
   "code": "688845",
@@ -174,7 +181,9 @@
   ],
   "auditor": [
    "中审众环会计师事务所(特殊普通合伙)"
-  ]
+  ],
+  "mcapListYi": 75.23,
+  "gics1": "工业"
  },
  {
   "code": "ANT",
@@ -204,7 +213,8 @@
    "Wilson Sonsini Goodrich & Rosati, P.C.",
    "Freshfields US LLP"
   ],
-  "source": "SEC 424B4 0001628280-26-074944"
+  "source": "SEC 424B4 0001628280-26-074944",
+  "gics1": "科技"
  },
  {
   "code": "WWB",
@@ -225,7 +235,8 @@
   "lawyers": [
    "Cooley LLP"
   ],
-  "source": "SEC 424B4 0001193125-26-461203"
+  "source": "SEC 424B4 0001193125-26-461203",
+  "gics1": "医疗保健"
  },
  {
   "code": "ASPE",
@@ -248,6 +259,7 @@
    "DLA Piper LLP",
    "Latham & Watkins LLP"
   ],
-  "source": "SEC 424B4 0001193125-26-441782"
+  "source": "SEC 424B4 0001193125-26-441782",
+  "gics1": "医疗保健"
  }
 ]
