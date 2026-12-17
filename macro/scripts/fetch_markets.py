@@ -1,24 +1,20 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
-FX & commodity universe: live quotes + 10y history + systematic backtests.
-=========================================================================
-    {"fx": [...], "cmd": [...], "bt": {...}, "pf": {...}}
+FX & commodity universe: live quotes + 10y history + systematic backtests + 3-2-1 Crack Spread.
+===============================================================================================
+    {"fx": [...], "cmd": [...], "bt": {...}, "pf": {...}, "crack321": {...}}
 
-History
-  FX          ECB 参考汇率 (frankfurter.dev, daily ~15y)；失败回落到 FRED DEX*
-  Commodity   AKShare futures_foreign_hist (外盘主力连续, daily 10y)
-  Brent       FRED DCOILBRENTEU
-  Carry       各国 3M 利率（OECD / ECB / BoE）− 美国 3M（DTB3）
-Live quotes
-  Tencent wh<PAIR> / hf_<SYM>
-
-Every backtest number below is produced by re-running this file.
+Upgrades:
+  * Yahoo Finance 10y daily history fallback for all 8 commodities (zero AKShare dependency)
+  * Unit-aligned COMEX Copper (HG=F * 100 -> cents/lb matching hf_HG live quote)
+  * Real 3-2-1 Crack Spread computed from live Yahoo Finance RB=F, HO=F, CL=F futures
 """
-from __future__ import annotations
-
 import json
 import math
 import os
+import subprocess
+import sys
 import time
 import warnings
 from concurrent.futures import ThreadPoolExecutor
@@ -26,22 +22,24 @@ from datetime import datetime, timedelta
 
 import requests
 
-import backtest as B
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import backtest as B  # noqa: E402
 
 warnings.filterwarnings("ignore")
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "cmd.json")
 CN_CACHE = os.path.join(HERE, ".cache", "cn.json")
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv"
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/122.0 Safari/537.36"}
 _fred = requests.Session()
 _session = requests.Session()
-_session.headers.update({"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                                      "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"})
+_session.headers.update(UA)
 YEARS = int(os.environ.get("BT_YEARS", "15"))
 
 # code, name, en, fred_id, invert, dec, grp, rate_id(本币短端)
-# 只保留最常交易的 8 个货币对（含 USDCNY / USDHKD）
 FX = [
     ("whEURUSD", "欧元 / 美元", "EURUSD", "DEXUSEU", False, 4, "g10", "ECBDFR"),
     ("whUSDJPY", "美元 / 日元", "USDJPY", "DEXJPUS", False, 2, "g10", "IR3TIB01JPM156N"),
@@ -53,43 +51,53 @@ FX = [
     ("whUSDHKD", "美元 / 港元", "USDHKD", "DEXHKUS", False, 4, "asia", None),
 ]
 
+# code, name, en, src, sym, dec, unit, cost_bp, yf_sym, yf_scale
 CMD = [
-    ("hf_GC", "COMEX 黄金", "Gold", "ak", "GC", 2, "美元/盎司", 5),
-    ("hf_SI", "COMEX 白银", "Silver", "ak", "SI", 3, "美元/盎司", 6),
-    ("hf_HG", "COMEX 铜", "Copper", "ak", "HG", 2, "美分/磅", 6),
-    ("hf_CL", "WTI 原油", "WTI Crude", "ak", "CL", 2, "美元/桶", 6),
-    ("hf_OIL", "布伦特原油", "Brent", "fred", "DCOILBRENTEU", 2, "美元/桶", 6),
-    ("hf_NG", "Henry Hub 天然气", "Nat Gas", "ak", "NG", 3, "美元/百万英热", 8),
-    ("hf_C", "CBOT 玉米", "Corn", "ak", "C", 1, "美分/蒲式耳", 8),
-    ("hf_S", "CBOT 大豆", "Soybean", "ak", "S", 1, "美分/蒲式耳", 8),
+    ("hf_GC", "COMEX 黄金", "Gold", "ak", "GC", 2, "美元/盎司", 5, "GC=F", 1.0),
+    ("hf_SI", "COMEX 白银", "Silver", "ak", "SI", 3, "美元/盎司", 6, "SI=F", 1.0),
+    ("hf_HG", "COMEX 铜", "Copper", "ak", "HG", 2, "美分/磅", 6, "HG=F", 100.0),
+    ("hf_CL", "WTI 原油", "WTI Crude", "ak", "CL", 2, "美元/桶", 6, "CL=F", 1.0),
+    ("hf_OIL", "布伦特原油", "Brent", "fred", "DCOILBRENTEU", 2, "美元/桶", 6, "BZ=F", 1.0),
+    ("hf_NG", "Henry Hub 天然气", "Nat Gas", "ak", "NG", 3, "美元/百万英热", 8, "NG=F", 1.0),
+    ("hf_C", "CBOT 玉米", "Corn", "ak", "C", 1, "美分/蒲式耳", 8, "ZC=F", 1.0),
+    ("hf_S", "CBOT 大豆", "Soybean", "ak", "S", 1, "美分/蒲式耳", 8, "ZS=F", 1.0),
 ]
 
 
-# --------------------------------------------------------------------------
 def fred_hist(sid, years=YEARS):
     start = (datetime.now() - timedelta(days=365 * years + 40)).strftime("%Y-%m-%d")
+    url = FRED + "?id=" + sid + "&cosd=" + start
     for _ in range(3):
+        txt = ""
         try:
-            r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=30)
-            if r.status_code != 200:
-                return []
-            out = []
-            for line in r.text.strip().split("\n")[1:]:
-                p = line.split(",")
-                if len(p) < 2 or p[1] in ("", "."):
-                    continue
-                try:
-                    out.append((p[0], float(p[1])))
-                except ValueError:
-                    continue
-            return out
+            r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=20)
+            if r.status_code == 200:
+                txt = r.text
         except Exception:
-            time.sleep(1.2)
+            txt = ""
+        if not txt:
+            try:
+                p = subprocess.run(["curl", "-s", "--max-time", "25", url],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+                txt = p.stdout.decode("utf-8", "ignore") if p.stdout else ""
+            except Exception:
+                txt = ""
+        if txt and "," in txt:
+            out = []
+            for line in txt.strip().split("\n")[1:]:
+                p = line.split(",")
+                if len(p) >= 2 and p[1] not in ("", "."):
+                    try:
+                        out.append((p[0], float(p[1])))
+                    except ValueError:
+                        continue
+            if out:
+                return out
+        time.sleep(1.0)
     return []
 
 
 def frank_hist(sym, years=YEARS):
-    """ECB 参考汇率（frankfurter.dev）日频，比 FRED H.10 更新更快（T-1）。"""
     start = (datetime.now() - timedelta(days=365 * years)).strftime("%Y-%m-%d")
     end = datetime.now().strftime("%Y-%m-%d")
     for _ in range(2):
@@ -108,22 +116,86 @@ def frank_hist(sym, years=YEARS):
     return []
 
 
-def ak_hist(sym):
-    import akshare as ak
+def yf_hist(sym, rng="10y", scale=1.0):
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/%s?range=%s&interval=1d" % (sym, rng)
     for _ in range(2):
         try:
-            df = ak.futures_foreign_hist(symbol=sym)
-            out = []
-            for _, r in df.iterrows():
-                try:
-                    out.append((str(r["date"])[:10], float(r["close"])))
-                except Exception:
-                    continue
+            r = _session.get(url, timeout=25)
+            if r.status_code != 200:
+                time.sleep(1.0)
+                continue
+            res = (r.json().get("chart") or {}).get("result") or []
+            if not res:
+                continue
+            ts = res[0].get("timestamp") or []
+            cl = ((res[0].get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+            out = {}
+            for t, c in zip(ts, cl):
+                if t and c is not None and c == c and c > 0:
+                    d = datetime.utcfromtimestamp(t).strftime("%Y-%m-%d")
+                    out[d] = float(c) * scale
             if out:
-                return sorted(out)
+                return sorted(out.items())
         except Exception:
-            time.sleep(1.5)
+            time.sleep(1.0)
     return []
+
+
+def ak_hist(sym):
+    try:
+        import akshare as ak
+        for _ in range(2):
+            try:
+                df = ak.futures_foreign_hist(symbol=sym)
+                out = []
+                for _, r in df.iterrows():
+                    try:
+                        out.append((str(r["date"])[:10], float(r["close"])))
+                    except Exception:
+                        continue
+                if out:
+                    return sorted(dict(out).items())
+            except Exception:
+                time.sleep(1.2)
+    except Exception:
+        pass
+    return []
+
+
+def build_crack_spread():
+    """Real 3-2-1 Crack Spread ($/bbl) = (2*RB*42 + 1*HO*42 - 3*CL) / 3 via Yahoo Finance."""
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        rb, ho, cl = list(ex.map(lambda s: yf_hist(s, "5y", 1.0), ["RB=F", "HO=F", "CL=F"]))
+    if not (rb and ho and cl):
+        return None
+    m_rb, m_ho, m_cl = dict(rb), dict(ho), dict(cl)
+    dates = sorted(set(m_rb) & set(m_ho) & set(m_cl))
+    if len(dates) < 30:
+        return None
+    pts = []
+    for d in dates:
+        v = (2.0 * m_rb[d] * 42.0 + m_ho[d] * 42.0 - 3.0 * m_cl[d]) / 3.0
+        if -20 < v < 120:
+            pts.append((d, round(v, 2)))
+    if len(pts) < 30:
+        return None
+    last = pts[-1][1]
+    chg20 = round(last - pts[-21][1], 2) if len(pts) > 21 else None
+    chg60 = round(last - pts[-61][1], 2) if len(pts) > 61 else None
+    vals52 = [v for _, v in pts[-252:]]
+    pct52 = round(sum(1 for v in vals52 if v < last) / len(vals52) * 100, 0) if vals52 else None
+    return {
+        "ok": True,
+        "last": last,
+        "date": pts[-1][0],
+        "chg20": chg20,
+        "chg60": chg60,
+        "pct52": pct52,
+        "rb_last": round(m_rb[dates[-1]], 3),
+        "ho_last": round(m_ho[dates[-1]], 3),
+        "cl_last": round(m_cl[dates[-1]], 2),
+        "pts": B.weekly(pts, 200),
+    }
 
 
 def load(path, default=None):
@@ -148,11 +220,11 @@ def bh_pairs(h, step=5):
     return [[h[i][0], round(h[i][1] / base, 4)] for i in range(0, len(h), step)]
 
 
-def carry_series(dates, rate_pts, us_pts, invert_note=""):
-    """forward-fill monthly policy rates onto daily dates, return diff in pp."""
+def carry_series(dates, rate_pts, us_pts):
     if not rate_pts or not us_pts:
         return None
-    r = sorted(rate_pts); u = sorted(us_pts)
+    r = sorted(rate_pts)
+    u = sorted(us_pts)
     out, ri, ui, rv, uv = [], 0, 0, None, None
     for d in dates:
         while ri < len(r) and r[ri][0] <= d:
@@ -163,9 +235,7 @@ def carry_series(dates, rate_pts, us_pts, invert_note=""):
     return out
 
 
-# --------------------------------------------------------------------------
 def build(with_bt=True):
-    """with_bt=False 时跳过回测(bt/pf)计算, 只刷新实时行情/走势; 回测改由每周任务重算。"""
     t0 = time.time()
     cache = load(CACHE, {})
     today = datetime.now().strftime("%Y-%m-%d")
@@ -173,8 +243,6 @@ def build(with_bt=True):
     # ---- FX history ----
     def one_fx(row):
         code, name, en, fid, inv, dec, grp, rate = row
-        if en == "EURGBP":
-            return en, []
         pts = fred_hist(fid) if fid else []
         if inv:
             pts = [(d, 1.0 / v) for d, v in pts if v]
@@ -185,8 +253,6 @@ def build(with_bt=True):
         for en, pts in ex.map(one_fx, FX):
             if pts:
                 fx_hist[en] = pts
-    # FRED H.10 有约 10 天发布滞后，会拖累 20/60 日动量；改用 ECB 日频（T-1）覆盖全序列。
-    # 统一用 base=USD 报价，XXX/USD 形态的货币对取倒数，保证口径一致。
     ECB_CCY = {"EURUSD": "EUR", "USDJPY": "JPY", "GBPUSD": "GBP", "USDCHF": "CHF",
                "USDCAD": "CAD", "AUDUSD": "AUD", "USDCNY": "CNY", "USDHKD": "HKD"}
     INV = {"EURUSD", "GBPUSD", "AUDUSD"}
@@ -199,7 +265,7 @@ def build(with_bt=True):
     # ---- policy rates for carry ----
     rate_ids = sorted({r[7] for r in FX if r[7] and r[7] not in ("CN_LPR",)})
     rates = {}
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=6) as ex:
         for sid, pts in zip(rate_ids, ex.map(fred_hist, rate_ids)):
             if pts:
                 rates[sid] = pts
@@ -208,18 +274,24 @@ def build(with_bt=True):
     if cn.get("ind", {}).get("CN_LPR1Y"):
         rates["CN_LPR"] = [(p[0], p[1]) for p in cn["ind"]["CN_LPR1Y"]["pts"]]
 
-    # ---- commodity history (cache 12h) ----
+    # ---- commodity history (Yahoo Finance + AKShare + cache) ----
     cmd_hist, need = {}, []
     for row in CMD:
         ck = "%s|%s" % (row[4], row[3])
         hit = cache.get(ck)
-        if hit and hit.get("date") == today and len(hit.get("pts") or []) > 100:
+        if hit and hit.get("date") == today and len(hit.get("pts") or []) > 500:
             cmd_hist[row[0]] = [tuple(x) for x in hit["pts"]]
         else:
             need.append(row)
 
     def one_cmd(row):
-        return row[0], row[4], row[3], (ak_hist(row[4]) if row[3] == "ak" else fred_hist(row[4]))
+        code, name, en, src, sym, dec, unit, cost, yfsym, yfscale = row
+        pts = yf_hist(yfsym, "10y", yfscale)
+        if len(pts) < 400:
+            pts2 = ak_hist(sym) if src == "ak" else fred_hist(sym)
+            if len(pts2) > len(pts):
+                pts = pts2
+        return code, sym, src, pts
 
     if need:
         with ThreadPoolExecutor(max_workers=4) as ex:
@@ -230,8 +302,12 @@ def build(with_bt=True):
                     cache[ck] = {"date": today, "pts": [[d, v] for d, v in pts]}
                 elif cache.get(ck):
                     cmd_hist[code] = [tuple(x) for x in cache[ck]["pts"]]
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
         with open(CACHE, "w", encoding="utf-8") as fh:
             json.dump(cache, fh)
+
+    # ---- 3-2-1 Crack Spread ----
+    crack321 = build_crack_spread()
 
     # ---- quotes ----
     codes = [r[0] for r in FX if r[0]] + [r[0] for r in CMD]
@@ -262,7 +338,7 @@ def build(with_bt=True):
     except Exception:
         pass
 
-    # ---- assemble ----
+    # ---- assemble FX ----
     fx, bt = [], {}
     for row in FX:
         code, name, en, fid, inv, dec, grp, rate = row
@@ -308,16 +384,18 @@ def build(with_bt=True):
                 bt[en] = {"name": name, "kind": "fx", "combo": st, "per": per,
                           "bh": B.buy_hold(px), "eq": eq_pairs(h, pnl, max(1, len(pnl) // 80)),
                           "bheq": bh_pairs(h, max(1, len(h) // 80)),
-                          "pos": round(pos, 2), "carry": (round(carry[-1], 2) if carry and carry[-1] is not None else None),
+                          "pos": round(pos, 2),
+                          "carry": (round(carry[-1], 2) if carry and carry[-1] is not None else None),
                           "start": h[0][0], "end": h[-1][0], "cost": 2.0}
         if rate and rates.get(rate) and us_rate and len(h) > 260:
             cc = carry_series([d for d, _ in h], rates[rate], us_rate)
             if cc and cc[-1] is not None:
                 fx[-1]["carry"] = round(cc[-1], 2)
 
+    # ---- assemble CMD ----
     cmd = []
     for row in CMD:
-        code, name, en, src, sym, dec, unit, cost = row
+        code, name, en, src, sym, dec, unit, cost, yfsym, yfscale = row
         h = cmd_hist.get(code) or []
         q = quotes.get(code)
         px = [v for _, v in h]
@@ -355,9 +433,8 @@ def build(with_bt=True):
                           "bheq": bh_pairs(h, max(1, len(h) // 80)),
                           "pos": round(pos, 2), "start": h[0][0], "end": h[-1][0], "cost": cost}
 
-    # ---- portfolios (date-aligned, equal risk, constant vol scaling) ----
+    # ---- portfolios ----
     def rotate(h, cost, kinds=("tsmom", "ma", "donchian", "value"), look=756):
-        """月度 walk-forward：用过去 3 年夏普挑一个策略，下个月用它。无未来函数。"""
         px = [v for _, v in h]
         pnls = {}
         for k in kinds:
@@ -387,6 +464,8 @@ def build(with_bt=True):
             res.append(r * lev)
         return B.stats(res), res
 
+    RATE_OF = {r[2]: r[7] for r in FX}
+
     def portfolio(panel, kind, cost, label):
         series = {}
         for code, h in panel.items():
@@ -400,7 +479,10 @@ def build(with_bt=True):
                 if not extra or extra[-1] is None:
                     continue
             if kind == "rotate":
-                st, pnl = rotate(h, cost)
+                r_rot = rotate(h, cost)
+                if not r_rot:
+                    continue
+                st, pnl = r_rot
             else:
                 st, pnl = B.run(px, kind, cost_bp=cost, extra=extra)
             if pnl and st and st["days"] > 800:
@@ -408,6 +490,8 @@ def build(with_bt=True):
         if len(series) < 3:
             return None
         dates = sorted(set.intersection(*[set(v) for v in series.values()]))
+        if len(dates) < 200:
+            return None
         agg = [sum(v[d] for v in series.values()) / len(series) for d in dates]
         mu = sum(agg) / len(agg)
         sd = math.sqrt(sum((r - mu) ** 2 for r in agg) / (len(agg) - 1))
@@ -425,7 +509,6 @@ def build(with_bt=True):
         return {"name": label, "stats": st, "eq": eq, "n": len(series),
                 "start": dates[0], "end": dates[-1]}
 
-    RATE_OF = {r[2]: r[7] for r in FX}
     pf = {}
     if with_bt:
         for key, panel, kind, cost, label in (
@@ -438,15 +521,15 @@ def build(with_bt=True):
             r = portfolio(panel, kind, cost, label)
             if r:
                 pf[key] = r
-
-        # 策略轮动组合（walk-forward 选策略）
         r = portfolio({k: v for k, v in fx_hist.items() if len(v) > 600}, "rotate", 2.0, "外汇策略轮动 · 月度换策略")
         if r:
             pf["fx_rotate"] = r
 
-    print("markets: %d fx, %d cmd, %d backtests, %d portfolios in %.0fs"
-          % (len(fx), len(cmd), len(bt), len(pf), time.time() - t0), flush=True)
-    return {"fx": fx, "cmd": cmd, "bt": bt, "pf": pf}
+    print("markets: %d fx, %d cmd, %d backtests, %d portfolios, crack=%s in %.0fs"
+          % (len(fx), len(cmd), len(bt), len(pf),
+             ("%.2f" % crack321["last"] if crack321 else "no"), time.time() - t0),
+          file=sys.stderr, flush=True)
+    return {"fx": fx, "cmd": cmd, "bt": bt, "pf": pf, "crack321": crack321}
 
 
 if __name__ == "__main__":
@@ -455,5 +538,4 @@ if __name__ == "__main__":
         v = d["bt"][k]
         print("%-10s combo Sharpe %5.2f CAGR %6.2f%% DD %6.1f%% pos %5.2f" %
               (k, v["combo"]["sharpe"], v["combo"]["cagr"], v["combo"]["maxdd"], v["pos"]))
-    for k, v in d["pf"].items():
-        print(k, v["stats"])
+    print("crack321:", d.get("crack321") and {k: v for k, v in d["crack321"].items() if k != "pts"})

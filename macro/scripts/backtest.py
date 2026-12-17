@@ -18,8 +18,6 @@ Conventions
   * realised vol targeting on 60d window, leverage capped at 2x
   * per-turnover cost charged on every position change
 """
-from __future__ import annotations
-
 import math
 
 TRADING_DAYS = 252

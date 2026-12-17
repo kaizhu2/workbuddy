@@ -17,14 +17,13 @@ FX & commodities + backtests : fetch_markets.py
 Usage:
     python3 fetch_data.py --out ../data.json
 """
-from __future__ import annotations
-
 import argparse
 import csv
 import io
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -121,6 +120,20 @@ SERIES = [
     ("DFII30", "30Y 实际利率 (TIPS)", "30Y Real Yield", "%", 2, "D", "inf", 1),
     ("T5YIFRM", "5Y5Y 远期通胀（月）", "5Y5Y Forward (Monthly)", "%", 2, "M", "inf", 1),
     ("BAMLCC0A0CMTRIV", "IG 公司债指数", "US IG Corp Index", "指数", 2, "D", "liq", 1),
+    # ---- 机构宏观扩展：衰退预警 / 信贷周期(SLOOS) / 库存周期 / 财政主导 / 企业盈利 ----
+    ("SAHMREALTIME", "萨姆规则衰退指标", "Sahm Rule Recession", "pp", 2, "M", "lab", 1),
+    ("DRTSCILM", "银行工商业贷款收紧(SLOOS)", "Fed SLOOS C&I Tightening", "%", 1, "Q", "liq", 1),
+    ("STLFSI4", "圣路易斯金融压力指数", "St. Louis Fed Stress", "指数", 2, "W", "liq", 1),
+    ("ISRATIO", "美国商业库销比", "Business Inv/Sales Ratio", "倍", 2, "M", "gro", 1),
+    ("BUSINV", "美国商业库存总额", "Total Business Inventories", "万亿美元", 3, "M", "gro", 1e-6),
+    ("PERMIT", "美国营建许可", "Building Permits", "千套", 0, "M", "gro", 1),
+    ("TOTBKCR", "商业银行信贷总额", "Commercial Bank Credit", "万亿美元", 2, "W", "liq", 1e-3),
+    ("DRCCLACBS", "信用卡拖欠率", "Credit Card Delinquency", "%", 2, "Q", "lab", 1),
+    ("PSAVERT", "美国个人储蓄率", "Personal Saving Rate", "%", 1, "M", "lab", 1),
+    ("GFDEBTN", "美国联邦公共债务", "US Federal Public Debt", "万亿美元", 2, "Q", "liq", 1e-6),
+    ("FYFSGDA188S", "联邦财政赤字占GDP", "Federal Deficit % GDP", "%", 2, "Q", "liq", 1),
+    ("CP", "美国税后企业利润", "Corporate Profits After Tax", "万亿美元", 2, "Q", "gro", 1e-3),
+    ("EXPINF10YR", "克利夫兰10Y通胀预期", "Cleveland Fed 10Y ExpInf", "%", 2, "M", "inf", 1),
 ]
 
 FREQ_START = {"D": 620, "W": 1100, "M": 2400, "Q": 4000}
@@ -175,34 +188,33 @@ _fred = requests.Session()
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
-def _fred_curl(sid: str, start: str) -> str:
-    """requests 被拒连时的 curl 降级。"""
-    import subprocess
+def _fred_curl(sid, start):
+    """requests 被拒连时的 curl 降级（兼容 Python 3.6–3.12）。"""
     r = subprocess.run(["curl", "-s", "--max-time", "30",
                         FRED + "?id=" + sid + "&cosd=" + start],
-                       capture_output=True, text=True, timeout=40)
-    return r.stdout or ""
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=40)
+    return r.stdout.decode("utf-8", "ignore") if r.stdout else ""
 
 
-def fred_series(sid: str, freq: str):
+def fred_series(sid, freq):
     start = (datetime.now() - timedelta(days=FREQ_START[freq])).strftime("%Y-%m-%d")
     for attempt in range(3):
         txt = None
         try:
-            r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=25)
-            if r.status_code == 200:
-                txt = r.text
+            txt = _fred_curl(sid, start)
         except Exception:
             txt = None
-        if not txt:
+        if not txt or "," not in txt:
             try:
-                txt = _fred_curl(sid, start)
+                r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=20)
+                if r.status_code == 200:
+                    txt = r.text
             except Exception:
                 txt = None
-        if not txt:
+        if not txt or "," not in txt:
             if attempt == 2:
                 return []
-            time.sleep(1.5)
+            time.sleep(1.2)
             continue
         rows = list(csv.DictReader(io.StringIO(txt)))
         out = []
@@ -218,31 +230,30 @@ def fred_series(sid: str, freq: str):
             return out[-FREQ_KEEP[freq]:]
         if attempt == 2:
             return []
-        time.sleep(1.5)
+        time.sleep(1.2)
     return []
 
 
 def fred_window(sid, days, keep=None):
-    """FRED 日频序列，自定义回溯天数（不套用 FREQ_KEEP 的短窗口）。
-    用于相关性 / 商品长周期对齐，CI 无第三方依赖也能抓取。"""
+    """FRED 日频序列，自定义回溯天数（不套用 FREQ_KEEP 的短窗口）。"""
     start = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     for attempt in range(3):
         txt = None
         try:
-            r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=25)
-            if r.status_code == 200:
-                txt = r.text
+            txt = _fred_curl(sid, start)
         except Exception:
             txt = None
-        if not txt:
+        if not txt or "," not in txt:
             try:
-                txt = _fred_curl(sid, start)
+                r = _fred.get(FRED, params={"id": sid, "cosd": start}, timeout=20)
+                if r.status_code == 200:
+                    txt = r.text
             except Exception:
                 txt = None
-        if not txt:
+        if not txt or "," not in txt:
             if attempt == 2:
                 return []
-            time.sleep(1.5)
+            time.sleep(1.2)
             continue
         rows = list(csv.DictReader(io.StringIO(txt)))
         out = []
@@ -258,7 +269,7 @@ def fred_window(sid, days, keep=None):
             return out[-keep:] if keep else out
         if attempt == 2:
             return []
-        time.sleep(1.5)
+        time.sleep(1.2)
     return []
 
 
@@ -630,8 +641,130 @@ def build_derived(ind):
         if len(pts) > 21:
             d[key + "_chg20"] = round((pts[-1][1] - pts[-21][1]) * 100, 1)
 
-    # copper/gold ratio proxy from commodity quotes handled in JS
+    # 机构周期派生同比（库存周期 / 资本开支 / 银行信贷 / 企业盈利 / 工业生产 / 零售）
+    for src, key, step in (
+        ("BUSINV", "businv_yoy", 12),
+        ("NEWORDER", "capex_yoy", 12),
+        ("INDPRO", "indpro_yoy", 12),
+        ("RSAFS", "retail_yoy", 12),
+        ("TOTBKCR", "bank_credit_yoy", 52),
+        ("CP", "corp_profit_yoy", 4),
+    ):
+        ys = yoy_series(series(src), months=step)
+        if ys:
+            d[key] = {"last": ys[-1][1], "date": ys[-1][0],
+                      "prev": ys[-2][1] if len(ys) > 1 else None,
+                      "pts": ys[-60:]}
+
     return d
+
+
+def build_quad_trail(ind, derived, cn):
+    """计算过去 12 个月中美宏观象限的历史迁移轨迹（用于象限轨迹图）。"""
+    def _at(pts, ym):
+        best = None
+        for dt, v in (pts or []):
+            if dt[:7] <= ym:
+                best = v
+            else:
+                break
+        return best
+
+    def _prev3(pts, ym):
+        vals = [v for dt, v in (pts or []) if dt[:7] <= ym]
+        return vals[-4] if len(vals) >= 4 else None
+
+    # Generate last 12 months YYYY-MM
+    months = []
+    now = datetime.now()
+    y, m = now.year, now.month
+    for _ in range(12):
+        months.append("%04d-%02d" % (y, m))
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+    months.reverse()
+
+    us_trail = []
+    cf_pts = (ind.get("CFNAI") or {}).get("pts") or []
+    wei_pts = (ind.get("WEI") or {}).get("pts") or []
+    pay_pts = (derived.get("payroll_chg") or {}).get("pts") or []
+    gdp_pts = (derived.get("gdp_saar") or {}).get("pts") or []
+    pce_pts = (derived.get("core_pce_yoy") or {}).get("pts") or []
+    cpi_pts = (derived.get("core_cpi_yoy") or {}).get("pts") or []
+    be_pts = (ind.get("T10YIE") or {}).get("pts") or []
+
+    for ym in months:
+        gs, gn = 0.0, 0
+        cf = _at(cf_pts, ym)
+        if cf is not None:
+            gs += max(-1.0, min(1.0, cf * 1.5)); gn += 1
+        wei = _at(wei_pts, ym)
+        if wei is not None:
+            gs += max(-1.0, min(1.0, (wei - 1.5) / 1.5)); gn += 1
+        pay = _at(pay_pts, ym)
+        if pay is not None:
+            gs += max(-1.0, min(1.0, (pay - 110.0) / 110.0)); gn += 1
+        gdp = _at(gdp_pts, ym)
+        if gdp is not None:
+            gs += max(-1.0, min(1.0, (gdp - 2.0) / 2.0)); gn += 1
+
+        is_, in_ = 0.0, 0
+        pce = _at(pce_pts, ym)
+        pce3 = _prev3(pce_pts, ym)
+        if pce is not None:
+            mom = (pce - pce3) if pce3 is not None else 0.0
+            is_ += max(-1.0, min(1.0, (pce - 2.3) / 1.0 + mom * 0.6)); in_ += 1
+        cpi = _at(cpi_pts, ym)
+        if cpi is not None:
+            is_ += max(-1.0, min(1.0, (cpi - 2.5) / 1.0)); in_ += 1
+        be = _at(be_pts, ym)
+        if be is not None:
+            is_ += max(-1.0, min(1.0, (be - 2.2) / 0.5)); in_ += 1
+        if gn and in_:
+            us_trail.append([ym, round(gs / gn, 3), round(is_ / in_, 3)])
+
+    cn_trail = []
+    cni = (cn or {}).get("ind") or {}
+    cnd = (cn or {}).get("derived") or {}
+    pmi_pts = (cni.get("CN_PMI_MFG") or {}).get("pts") or []
+    ip_pts = (cni.get("CN_IP_YOY") or {}).get("pts") or []
+    ret_pts = (cni.get("CN_RETAIL_YOY") or {}).get("pts") or []
+    exp_pts = (cni.get("CN_EXPORTS_YOY") or {}).get("pts") or []
+    m12_pts = (cnd.get("CN_M1M2_PP") or {}).get("pts") or []
+    ccpi_pts = (cni.get("CN_CPI_YOY") or {}).get("pts") or []
+    cppi_pts = (cni.get("CN_PPI_YOY") or {}).get("pts") or []
+
+    for ym in months:
+        gs, gn = 0.0, 0
+        pmi = _at(pmi_pts, ym)
+        if pmi is not None:
+            gs += max(-1.0, min(1.0, (pmi - 50.0) / 1.5)); gn += 1
+        ip = _at(ip_pts, ym)
+        if ip is not None:
+            gs += max(-1.0, min(1.0, (ip - 4.8) / 2.5)); gn += 1
+        ret = _at(ret_pts, ym)
+        if ret is not None:
+            gs += max(-1.0, min(1.0, (ret - 4.0) / 3.5)); gn += 1
+        exp = _at(exp_pts, ym)
+        if exp is not None:
+            gs += max(-1.0, min(1.0, (exp - 5.0) / 15.0)); gn += 1
+        m12 = _at(m12_pts, ym)
+        if m12 is not None:
+            gs += max(-1.0, min(1.0, m12 / 5.0)); gn += 1
+
+        is_, in_ = 0.0, 0
+        cpi = _at(ccpi_pts, ym)
+        if cpi is not None:
+            is_ += max(-1.0, min(1.0, (cpi - 1.2) / 1.5)); in_ += 1
+        ppi = _at(cppi_pts, ym)
+        if ppi is not None:
+            is_ += max(-1.0, min(1.0, ppi / 3.5)); in_ += 1
+        if gn and in_:
+            cn_trail.append([ym, round(gs / gn, 3), round(is_ / in_, 3)])
+
+    return {"us": us_trail, "cn": cn_trail}
 
 
 # ---------------------------------------------------------------------------
@@ -984,18 +1117,24 @@ def main():
     args = ap.parse_args()
 
     t0 = time.time()
-    ind = build_macro()
-    quotes = build_quotes()
-    dxy, cross, ecb_cny = build_fx()
-    cny = build_cny() or ecb_cny
-
-    # 上一版快照：任一模块抓取失败时整体回落，避免"一次网络抖动把整页冲成空白"
+    _here = os.path.dirname(os.path.abspath(__file__))
+    if _here not in sys.path:
+        sys.path.insert(0, _here)
+    # 上一版快照：任一模块或单序列抓取失败时无缝兜底
     prev = {}
     try:
         with open(os.path.abspath(args.out), encoding="utf-8") as fh:
             prev = json.load(fh) or {}
     except Exception:
         prev = {}
+
+    ind = build_macro()
+    for _k, _v in (prev.get("ind") or {}).items():
+        if _k not in ind and _v:
+            ind[_k] = _v
+    quotes = build_quotes()
+    dxy, cross, ecb_cny = build_fx()
+    cny = build_cny() or ecb_cny
     # EIA 库存周变化：build_macro 联网失败时该序列会缺失，导致库存图空白。
     # 先从 committed 缓存的水平值重算，仍失败则沿用上一版快照，保证序列不消失。
     if not (ind.get("EIA_WSTK_CHG") or {}).get("pts"):
@@ -1101,47 +1240,61 @@ def main():
             print("[warn] markets empty -> fallback to previous snapshot (fx=%d cmd=%d)"
                   % (len(_pfx), len(_pcmd)), file=sys.stderr)
 
-    # ---- 债券页 ----
+    # ---- 债券页（传入完整 cn 字典含 derived，修复 CN_M1M2_PP / ACM Term Premium / TIC / MOVE） ----
     bond = {"us": {}, "cn": {}, "auctions": [], "tic": {}, "bt": {}}
     try:
         import fetch_bonds
-        bond = fetch_bonds.main(ind=ind, cn=cn.get("ind") or {})
+        bond = fetch_bonds.main(ind=ind, cn=cn)
         print("[ok] bonds: us=%d cn=%d auctions=%d bt=%d (%.0fs)" % (
             len(bond["us"]), len(bond["cn"]), len(bond["auctions"]), len(bond["bt"]),
-            bond.get("build_seconds") or 0))
+            bond.get("build_seconds") or 0), file=sys.stderr)
     except Exception as e:
         print("[warn] bond block failed: %s" % str(e)[:150], file=sys.stderr)
+    _pb = prev.get("bond") or {}
     if not (bond.get("us") or bond.get("cn")):
-        if (prev.get("bond") or {}).get("us") or (prev.get("bond") or {}).get("cn"):
-            bond = prev["bond"]
+        if _pb.get("us") or _pb.get("cn"):
+            bond = _pb
             print("[warn] bond empty -> fallback to previous snapshot", file=sys.stderr)
+    else:
+        if not bond.get("auctions") and _pb.get("auctions"):
+            bond["auctions"] = _pb["auctions"]
+        if not bond.get("tic") and _pb.get("tic"):
+            bond["tic"] = _pb["tic"]
+        for _bk, _bv in (_pb.get("cn") or {}).items():
+            if _bk not in (bond.get("cn") or {}) and _bv:
+                bond.setdefault("cn", {})[_bk] = _bv
 
-    # ---- 股票页 ----
-    # sectors 必须在初始结构里占位：它是 #stock 页 GICS 行业影响表的唯一数据源，
-    # 若 fetch_stocks 抛异常，旧的初始化会把它整体丢掉，页面只能显示"数据未就绪"。
+    # ---- 股票页（传入 prev_stock 兜底 PE/ERP/两融/CAPE） ----
     stock = {"us": {}, "cn": {}, "bt": {}, "sectors": None,
              "updated": "", "build_seconds": 0}
+    _ps = prev.get("stock") or {}
     try:
         import fetch_stocks
-        stock = fetch_stocks.main(ind=ind, cn=cn, quotes=quotes)
+        stock = fetch_stocks.main(ind=ind, cn=cn, quotes=quotes, prev_stock=_ps)
         print("[ok] stocks: us=%d cn=%d bt=%d sectors=%s (%.0fs)" % (
             len(stock["us"]), len(stock["cn"]), len(stock["bt"]),
             "yes" if stock.get("sectors") else "no",
-            stock.get("build_seconds") or 0))
+            stock.get("build_seconds") or 0), file=sys.stderr)
     except Exception as e:
         print("[warn] stock block failed: %s" % str(e)[:150], file=sys.stderr)
-    _ps = prev.get("stock") or {}
-    # 单项回落：sectors 单独缺失时只补 sectors，不牺牲本次新抓到的个股/指数
     if not stock.get("sectors") and _ps.get("sectors"):
         stock["sectors"] = _ps["sectors"]
         print("[warn] sectors empty -> fallback to previous snapshot", file=sys.stderr)
-    # 整体回落：连个股与指数都为空时，整块用上一版
     if not (stock.get("us") or stock.get("cn")):
         if _ps.get("us") or _ps.get("cn"):
             _keep_sc = stock.get("sectors") or _ps.get("sectors")
             stock = dict(_ps)
             stock["sectors"] = _keep_sc
             print("[warn] stock empty -> fallback to previous snapshot", file=sys.stderr)
+
+    # ---- 把 3-2-1 裂解价差注入 oilFund ----
+    if mk.get("crack321"):
+        if not isinstance(oilFund, dict):
+            oilFund = {}
+        oilFund["crack321"] = mk["crack321"]
+
+    # ---- 12 个月中美宏观象限历史轨迹 ----
+    quad_trail = build_quad_trail(ind, derived, cn)
 
     # ---- 未来一个月中美宏观日历 ----
     calendar = {"events": [], "n": 0, "window": {}, "updated": ""}
@@ -1178,6 +1331,7 @@ def main():
         "corr": corr,
         "oil5y": oil5y,
         "oilFund": oilFund,
+        "quad_trail": quad_trail,
         "counts": {"series": len(ind) + len(cn.get("ind") or {}),
                    "quotes": len(quotes) + len(mk["fx"]) + len(mk["cmd"]),
                    "cal": len(calendar.get("events") or []),
@@ -1185,21 +1339,14 @@ def main():
                    "stock": len(stock.get("us") or {}) + len(stock.get("cn") or {}),
                    "hist": len(hist), "bt": len(mk["bt"])},
         "sources": [
-            "FRED (fred.stlouisfed.org) — 美国宏观（含耐用品订单 / 贸易差额 / 美债短端 1M·6M / 5Y·30Y 实际利率 / IG 公司债指数）",
-            "EIA (eia.gov) — 周度商业原油库存变化（万桶）",
-            "ForexFactory (nfs.faireconomy.media) — 海外周历预测值 / 前值",
-            "腾讯行情 (qt.gtimg.cn) — 指数 / 商品 / 个股实时报价",
-            ("中国货币网 CFETS — 人民币中间价" if (cny or {}).get("src", "").startswith("CFETS")
-             else "Frankfurter / ECB — 人民币参考汇率（CFETS 限流时兜底）"),
-            "Frankfurter / ECB — 交叉汇率（合成美元指数）",
-            "国家统计局 / 中国人民银行 / 中债 — 中国宏观（AKShare）",
-            "ECB 参考汇率 / 外盘期货日线（AKShare）— 汇率与大宗走势与回测",
-            "大类资产相关性 — FRED 日频(美债/标普/美元/人民币) + AKShare 日频(金/油/A股) + 中债 10Y，8 资产对齐周收益率自算 Pearson",
-            "原油近 5 年对齐序列 — AKShare 日频(WTI/黄金) + FRED 日频(Brent)，按交易日对齐转周频",
-            "原油基本面三图 — EIA 周度(美原油产量/商业库存/SPR) + FRED(WEI/汽油价) + 国家统计局(中国PMI)，近5年",
-            "FRED ACM (THREEFY) / TreasuryDirect TA_WS — 期限溢价与国债拍卖",
-            "财政部 TIC — 外资持仓美债（月度）",
-            "Shiller (shillerdata.com ie_data) — 标普 CAPE 与盈利收益率（月度）",
+            "FRED (fred.stlouisfed.org) — 美国宏观全序列（含萨姆规则 / SLOOS 银行信贷 / 库销比 / 企业利润 / 财政赤字 / 信用卡拖欠 / ACM 期限溢价 THREEFYTP）",
+            "Yahoo Finance — MOVE 债市波动率 / 3-2-1 裂解价差 (RB/HO/CL) / 美股广度 (RSP/SPY, IWM/SPY) / 费城半导体 (SOX) / 11 个 GICS 板块 ETF / 商品期货",
+            "东方财富宏观数据中心 — 中国官方宏观（CPI / PPI / PMI / M1·M2 / 进出口 / 固投 / 一线二手房价 / 税收 / LPR / 中债曲线）",
+            "腾讯行情 & K 线 (qt.gtimg.cn / web.ifzq.gtimg.cn) — 中美港股指、11 个中国 GICS 行业指数与商品实时行情",
+            "EIA (eia.gov) — 周度商业原油库存 / SPR / 美国原油产量",
+            "TreasuryDirect TA_WS & 财政部 TIC (slt_table5.txt) — 美债拍卖与外资持仓",
+            "Frankfurter / ECB & CFETS — 汇率与合成美元指数",
+            "Shiller (shillerdata.com) — 标普 CAPE 与股权风险溢价",
         ],
         "disclaimer": "数据为公开免费源自动抓取，可能存在延迟或缺失；仅供研究参考，不构成投资建议。",
     }

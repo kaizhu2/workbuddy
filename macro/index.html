@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>中美宏观 · 决策看板 | Global Macro Desk</title>
 <meta name="description" content="中美双引擎宏观实时看板：增长、通胀、信用与流动性、汇率与大宗，配「数据变化 → 资产定价」的传导推演、系统化交易建议与十年回测。">
-<link rel="stylesheet" href="./styles.css?v=20261211a">
+<link rel="stylesheet" href="./styles.css?v=20261217b">
 <link rel="stylesheet" href="../common.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101418'/><path d='M7 21l5-6 4 3 8-9' stroke='%23c8322b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
   <link rel="stylesheet" href="../theme-dark.css">
@@ -21,13 +21,15 @@
     <a class="logo" href="../index.html"><i></i>GLOBAL MACRO DESK <span>中美宏观看板</span></a>
     <nav id="nav">
       <button data-p="ov" class="on">总览</button>
+      <button data-p="alloc">周期 · 配置</button>
+      <button data-p="cycle">信用 · 周期</button>
       <button data-p="cn">中国</button>
       <button data-p="us">美国</button>
-      <button data-p="fx">汇率 · 大宗</button>
-      <button data-p="tx">传导 · 交易</button>
-      <button data-p="bond">债券</button>
-      <button data-p="oil">原油</button>
       <button data-p="stock">股票</button>
+      <button data-p="bond">债券</button>
+      <button data-p="fx">汇率 · 大宗</button>
+      <button data-p="oil">原油</button>
+      <button data-p="tx">传导 · 交易</button>
       <button data-p="data">数据</button>
       <button data-p="cal">日历</button>
     </nav>
@@ -46,14 +48,16 @@
 <section class="page on" id="p-ov">
   <div class="hero">
     <div class="hero-l">
-      <div class="eyebrow">China × US · Two-Engine Macro</div>
-      <h1>中美宏观 · 决策看板</h1>
-      <p class="sub">中美的增长、通胀、信用与流动性同表对比，叠加汇率与大宗；每个数据配一条<b>传导链</b>，折算成方向与失效条件。</p>
+      <div class="eyebrow">China × US · Institutional Multi-Asset Macro Desk</div>
+      <h1>中美宏观 · 周期与大类资产决策看板</h1>
+      <p class="sub">四维周期量化（增长 / 通胀 / 信用库存 / 流动性政策）直连 <b>11 大类资产配置权重</b>；每项结论皆由官方宏观序列与市场定价实时驱动，支持图表悬停查值与 12 个月象限轨迹回溯。</p>
     </div>
     <div class="hero-r" id="heroPills"></div>
   </div>
 
-  <div class="sec-hd"><h2>当前宏观环境</h2><span class="hint">由规则引擎在最新读数上生成，随数据自动更新</span></div>
+  <div id="execBanner"></div>
+
+  <div class="sec-hd"><h2>当前宏观环境</h2><span class="hint">由规则引擎在最新读数上生成，随数据自动更新 · <a href="#" data-goto="alloc">进入「周期 · 配置」总纲 →</a></span></div>
   <div class="grid g2" id="envGrid"></div>
 
   <div class="sec-hd"><h2>中美对称状态卡</h2><span class="hint">同口径对比：象限 / 流动性 / 信用 / 利率，左中国右美国</span></div>
@@ -61,17 +65,10 @@
 
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
-      <h3>宏观象限 · 我们在哪</h3>
-      <div class="src" style="margin-top:2px">横轴 = 通胀（右为上行）· 纵轴 = 增长（上为上行）· 红点 = 美国 · 金点 = 中国</div>
-      <div class="quad" id="quad">
-        <span class="q q1">过热 · 增长↑通胀↑</span>
-        <span class="q q2">复苏 · 增长↑通胀↓</span>
-        <span class="q q3">衰退 · 增长↓通胀↓</span>
-        <span class="q q4">滞胀 · 增长↓通胀↑</span>
-        <div class="pt" id="quadDot" style="left:50%;bottom:50%"></div>
-        <div class="pt" id="quadDotCn" style="left:50%;bottom:50%;background:#a9812f"></div>
-      </div>
-      <div class="note" style="margin-top:14px" id="quadNote">—</div>
+      <h3>宏观象限 · 我们在哪（含近 12 个月轨迹）</h3>
+      <div class="src" style="margin-top:2px">横轴 = 通胀（右为上行）· 纵轴 = 增长（上为上行）· 红线/红点 = 美国 · 金线/金点 = 中国 · 箭头 = 当前方向</div>
+      <div id="quadSvg" style="margin-top:6px"></div>
+      <div class="note" style="margin-top:12px" id="quadNote">—</div>
     </div>
     <div class="panel pad">
       <h3>风险偏好合成</h3>
@@ -168,6 +165,125 @@
 
 </section>
 
+<!-- ==================== 周期 · 配置（旗舰总纲页） ==================== -->
+<section class="page" id="p-alloc">
+  <h1>周期诊断 · 大类资产配置总纲</h1>
+  <p class="sub">把全部宏观、信用、库存、流动性、估值与市场动量收敛为<b>中美四维周期评分</b>与<b>统一的大类资产配置矩阵</b>：
+    每个大类资产均按「<b>宏观周期 35% + 流动性利率 25% + 估值风险溢价 20% + 动量趋势 20%</b>」透明打分（−100 至 +100），
+    自动换算为配置评级、相对战略基准的超低配权重与情景压力测试，消除各子页结论割裂。</p>
+
+  <div id="allocBanner"></div>
+
+  <div class="sec-hd"><h2>中美四维宏观周期仪表盘</h2><span class="hint">每维 −100（收缩/通缩/收紧）至 +100（扩张/再通胀/宽松），兼顾水平值与 3 个月边际动量</span></div>
+  <div class="grid g2" id="cyclePillars"></div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">中美周期象限 · 12 个月迁移轨迹</h3><span class="tag line" style="margin-left:auto">Merrill Lynch Clock + Trail</span></div>
+      <div id="allocClockSvg" style="margin-top:8px"></div>
+      <div class="src" style="margin-top:8px">空心小点 = 12 个月前起点，实心大点 = 当前最新读数；轨迹方向比单月静态坐标更能揭示周期切换（如美国“复苏→过热/滞胀边缘”、中国“外热内冷分化”）。</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">多资产模型组合 · 建议权重</h3><span class="tag up" style="margin-left:auto" id="portRegimeTag">—</span></div>
+      <div class="src">对比战略基准（美股20% / A股12% / 港股8% / 美债18% / 中债14% / 黄金10% / 商品6% / 现金12%），按四维总分动态偏离（风险预算约束，总和=100%）。</div>
+      <div id="allocWeightBar"></div>
+      <div class="hr"></div>
+      <div id="allocKeyCalls"></div>
+    </div>
+  </div>
+
+  <div class="sec-hd">
+    <h2>11 大类资产 · 四维量化配置总表</h2>
+    <span class="hint">按综合得分排序；明确给出宏观逻辑、核心催化与失效止损条件</span>
+  </div>
+  <div class="panel"><div class="tbl-wrap"><table id="allocMasterTable"></table></div></div>
+
+  <div class="sec-hd">
+    <h2>未来 3–6 个月 · 宏观情景矩阵与压力测试</h2>
+    <span class="hint">基于当前中美核心矛盾推演基准 / 乐观 / 尾部三种路径及各资产相对损益</span>
+  </div>
+  <div class="grid g3" id="allocScenarios"></div>
+
+  <div class="panel pad" style="margin-top:14px">
+    <h3>模型方法论与纪律说明</h3>
+    <ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px;line-height:1.9;color:var(--ink2)">
+      <li><b>四维周期打分</b>：美国增长整合 GDP / WEI / CFNAI / 非农 / 萨姆规则 / 资本品订单；美国通胀整合核心 PCE / 核心 CPI / PPI / 10Y BEI / 5Y5Y；美国信用库存整合 SLOOS 贷款收紧 / HY OAS / 银行信贷 / 库销比；美国流动性整合净流动性 / 准备金水位 / SOFR−IORB / MOVE / 期限溢价。中国对称覆盖 PMI / GDP / 工业增加值 / 社零 / 固投 / 出口、CPI / PPI、新增贷款 12M 脉冲 / M1−M2 / 一线房价、中债曲线 / 中美利差 / USDCNY。</li>
+      <li><b>跨资产打分口径</b>：综合分 = 周期 35% + 流动性/利率 25% + 估值/风险溢价 20% + 动量趋势 20%。≥+35 强烈超配，+15~+34 超配，−14~+14 标配，−34~−15 低配，≤−35 规避。</li>
+      <li><b>边界提示</b>：模型全部由客观公开数据实时驱动，无主观拍脑袋参数；但地缘冲突、关税政策突变与黑天鹅事件无法被历史序列提前定价，须配合「失效条件」与仓位止损使用。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ==================== 信用 · 周期（机构深化页） ==================== -->
+<section class="page" id="p-cycle">
+  <h1>信用 · 库存 · 财政与全球产业周期</h1>
+  <p class="sub">仅看「增长 × 通胀」美林时钟容易在<b>财政主导、地产去杠杆、库存错位与 AI 资本开支周期</b>中失效。
+    本页补齐顶级宏观对冲基金的核心深水区指标：美国<b>衰退预警雷达（萨姆规则 / SLOOS 银行信贷 / 信用卡拖欠）</b>、<b>基钦库存与企业盈利周期</b>、<b>财政赤字与债务</b>，
+    以及中国<b>三驾马车分化（出口 vs 固投 vs 消费）</b>、<b>一线二手房价周期</b>、<b>全球半导体（SOX）与美股市场广度（RSP/SPY）</b>。</p>
+
+  <div class="sec-hd"><h2>美国衰退预警雷达 · 6 大先导指标</h2><span class="hint">领先 NBER 衰退判定 1–4 个季度；任意 3 项以上亮红灯需全面转防御</span></div>
+  <div class="grid g2">
+    <div class="panel pad">
+      <h3>衰退预警检查清单</h3>
+      <div id="recRadar"></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">萨姆规则 vs 银行信贷收紧 (SLOOS)</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="sloosMeta"></span></div>
+      <div id="sloosChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>SLOOS 工商业贷款收紧净%（左）</span><span><i style="background:#2b5f8a"></i>萨姆规则指标（右，0.5 警戒）</span></div>
+      <div class="src" style="margin-top:8px">美联储高级信贷官调查（SLOOS）领先高收益债违约与就业恶化 3–4 个季度；萨姆规则 ≥ +0.50pp 历史上 100% 对应美国经济衰退。</div>
+    </div>
+  </div>
+
+  <div class="sec-hd"><h2>美国 · 库存、资本开支、盈利与财政主导</h2><span class="hint">基钦周期（库销比/库存同比）+ 朱格拉周期（资本品订单/企业利润）+ 财政赤字</span></div>
+  <div class="grid g4" id="usCycleCards"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">美国基钦库存周期 · 库销比 vs 库存同比</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="invCycleMeta"></span></div>
+      <div id="invCycleChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>商业库存同比（%，左）</span><span><i style="background:#2b5f8a"></i>商业库销比 ISRATIO（倍，右）</span></div>
+      <div class="note" style="margin-top:8px" id="invCycleNote">—</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">美国企业盈利、资本开支与居民压力</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="profitCycleMeta"></span></div>
+      <div id="profitCycleChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>税后企业利润同比（%，左）</span><span><i style="background:#2b5f8a"></i>核心资本品订单同比（%，左）</span><span><i style="background:#a9812f"></i>信用卡拖欠率（%，右）</span></div>
+      <div class="src" style="margin-top:8px">企业利润与核心资本品订单决定美股盈利周期；信用卡拖欠率与低储蓄率衡量 K 型经济中低收入消费的脆弱边界。</div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">财政主导 · 联邦赤字占 GDP vs 公共债务</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="fiscalMeta"></span></div>
+      <div id="fiscalChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>联邦公共债务（万亿美元，左）</span><span><i style="background:#2b5f8a"></i>财政赤字占 GDP（%，右）</span></div>
+      <div class="src" style="margin-top:8px">高赤字率（−5% 以下）在非衰退期持续扩大国债净供给，直接推升 ACM 10Y 期限溢价并压缩美联储压低长端利率的能力。</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">全球科技周期（SOX）与美股市场广度（RSP/SPY）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="breadthMeta"></span></div>
+      <div id="breadthChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>费城半导体 SOX（归一化，左）</span><span><i style="background:#2b5f8a"></i>等权/市值广度 RSP/SPY（右）</span><span><i style="background:#a9812f"></i>小盘/大盘 IWM/SPY（右）</span></div>
+      <div class="src" style="margin-top:8px">SOX 是全球 AI 算力与硬件制造业资本开支的最高频晴雨表；RSP/SPY 上行代表健康普涨，下行代表指数高度集中于少数权重巨头。</div>
+    </div>
+  </div>
+
+  <div class="sec-hd"><h2>中国 · 内外需结构分化、地产价格与财政周期</h2><span class="hint">直击中国宏观核心矛盾：出口外需 vs 固投/社零内需 · 一线二手房价 · 财政税收</span></div>
+  <div class="grid g4" id="cnCycleCards"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">中国三驾马车分化 · 出口 vs 社零 vs 固投（同比%）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnEnginesMeta"></span></div>
+      <div id="cnEnginesChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>出口同比</span><span><i style="background:#2b5f8a"></i>社零同比</span><span><i style="background:#a9812f"></i>固定资产投资同比</span></div>
+      <div class="note" style="margin-top:8px" id="cnEnginesNote">—</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">中国地产与财政 · 一线二手房价 vs 税收收入同比</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnPropMeta"></span></div>
+      <div id="cnPropChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>北上广深二手房价同比（%，左）</span><span><i style="background:#2b5f8a"></i>全国税收收入同比（%，左）</span><span><i style="background:#a9812f"></i>月度贸易顺差（十亿美元，右）</span></div>
+      <div class="src" style="margin-top:8px">一线城市二手房价企稳回正是居民资产负债表修复与内需/M1 拐点的必要前提；巨额贸易顺差则是人民币汇率在深度中美利差倒挂下保持韧性的根本缓冲垫。</div>
+    </div>
+  </div>
+</section>
+
 <!-- ==================== 中国 ==================== -->
 <section class="page" id="p-cn">
   <h1>中国 · 增长 · 通胀 · 信用</h1>
@@ -188,6 +304,20 @@
       <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">CPI / PPI 与剪刀差</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnPpiMeta"></span></div>
       <div id="cnCpiChart" style="margin-top:10px"></div>
       <div class="legend"><span><i style="background:#c8322b"></i>CPI 同比</span><span><i style="background:#2b5f8a"></i>PPI 同比</span><span><i style="background:#a9812f"></i>CPI−PPI</span></div>
+    </div>
+  </div>
+
+  <div class="sec-hd"><h2>三驾马车与地产财政</h2><span class="hint">直击中国「外热内冷」结构分化：出口 vs 社零 vs 固投 · 一线二手房价</span></div>
+  <div class="grid g2">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">出口 / 社零 / 固投同比（%）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnTriMeta"></span></div>
+      <div id="cnTriChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>出口同比</span><span><i style="background:#2b5f8a"></i>社零同比</span><span><i style="background:#a9812f"></i>固投同比</span></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">一线二手房价同比与月度贸易顺差</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="cnHouseMeta"></span></div>
+      <div id="cnHouseChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>一线二手房价同比（%，左）</span><span><i style="background:#2b5f8a"></i>月度贸易顺差（十亿美元，右）</span></div>
     </div>
   </div>
 
@@ -528,29 +658,50 @@
   </div>
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
-      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">流动性水位计</h3><span class="tag line" style="margin-left:auto">准备金 + RRP − TGA</span></div>
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">流动性缓冲水位计</h3><span class="tag line" style="margin-left:auto">准备金 + RRP</span></div>
       <div id="usGaugeChart" style="margin-top:10px"></div>
-      <div class="src">低于约 3 万亿美元储备金变得「稀缺」，货币市场压力开始向国债市场传导（2019-09、2023-03 均在此区域触发）。</div>
+      <div class="src">银行准备金（WRESBAL）+ 隔夜逆回购（RRP）：当总缓冲逼近或低于 3 万亿美元时准备金趋于「稀缺」，货币市场压力易向国债市场传导（2019-09、2023-03 均在此区域触发）。</div>
     </div>
     <div class="panel pad">
-      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">市场定价 vs 政策利率</h3><span class="tag line" style="margin-left:auto">隐含 1Y 短端 − EFFR</span></div>
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">市场定价 vs 政策利率 · 叠加 MOVE 波动率</h3><span class="tag line" style="margin-left:auto">隐含 1Y 短端 − EFFR</span></div>
       <div id="usGapChart" style="margin-top:10px"></div>
       <div class="legend"><span><i style="background:#c8322b"></i>市场隐含 1Y 预期短端</span><span><i style="background:#2b5f8a"></i>有效联邦基金 EFFR</span><span><i style="background:#a9812f"></i>定价缺口（右，pp）</span></div>
-      <div class="src">缺口为负 = 市场定价未来宽松；为正 = 定价紧缩。由 1Y 收益率减 ACM 1Y 期限溢价推导。</div>
+      <div class="src" id="usMoveFoot">缺口为负 = 市场定价未来降息；为正 = 定价加息。由 DGS1 减 ACM 1Y 期限溢价（THREEFYTP1）精确推导。</div>
     </div>
   </div>
   <div class="grid g2" style="margin-top:14px">
     <div class="panel pad">
-      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">国债拍卖 · Bid-to-Cover</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usBtcMeta"></span></div>
-      <div id="usBtcChart" style="margin-top:10px"></div>
-      <div class="legend"><span><i style="background:#c8322b"></i>Bill（短期国库券）</span><span><i style="background:#2b5f8a"></i>Note/Bond（附息）</span></div>
-      <div class="src" id="usBtcTail">—</div>
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">美债波动率 · ICE BofA MOVE 指数</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usMoveMeta"></span></div>
+      <div id="usMoveChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>MOVE 指数（100 警戒 / 120 压力线）</span></div>
+      <div class="src">债市“恐慌指数”：MOVE 飙升会抬高利率套利与风险平价组合的保证金要求，往往领先跨资产去杠杆。</div>
     </div>
     <div class="panel pad">
-      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">TIC · 外资持仓美债</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usTicMeta"></span></div>
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">TIC · 外资持仓美债（实时 slt_table5）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usTicMeta"></span></div>
       <div id="usTicChart" style="margin-top:10px"></div>
-      <div class="legend"><span><i style="background:#c8322b"></i>日本</span><span><i style="background:#2b5f8a"></i>中国大陆</span></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>日本</span><span><i style="background:#2b5f8a"></i>中国大陆</span><span><i style="background:#a9812f"></i>英国</span></div>
       <div class="src" id="usTicFoot">—</div>
+    </div>
+  </div>
+  <div class="panel pad" style="margin-top:14px">
+    <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">国债拍卖 · Bid-to-Cover</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usBtcMeta"></span></div>
+    <div id="usBtcChart" style="margin-top:10px"></div>
+    <div class="legend"><span><i style="background:#c8322b"></i>Bill（短期国库券）</span><span><i style="background:#2b5f8a"></i>Note/Bond（附息）</span></div>
+    <div class="src" id="usBtcTail">—</div>
+  </div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">市场广度 · 等权 vs 市值（RSP/SPY）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usBreadthMeta"></span></div>
+      <div id="usBreadthChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>RSP/SPY 广度（左）</span><span><i style="background:#2b5f8a"></i>IWM/SPY 小盘相对（右）</span></div>
+      <div class="src">比值上行 = 普涨扩散，牛市根基健康；下行 = 资金高度抱团少数科技权重，脆弱性上升。</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">全球科技周期 · 费城半导体 SOX</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usSoxMeta"></span></div>
+      <div id="usSoxChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>PHLX Semiconductor (SOX)</span></div>
+      <div class="src">半导体是全球制造业库存周期与 AI 资本开支最灵敏的先行指标。</div>
     </div>
   </div>
 
@@ -623,11 +774,19 @@
       <div class="note" style="margin-top:8px" id="oilBalanceNote"></div>
     </div>
   </div>
-  <div class="panel pad" style="margin-top:12px">
-    <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">需求端 · 中美景气与汽油终端价</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="oilDemandMeta"></span></div>
-    <div id="oilDemandChart" style="margin-top:10px"></div>
-    <div class="legend"><span><i style="background:#1f8a5f"></i>美国 WEI（左）</span><span><i style="background:#c8322b"></i>汽油零售价 美元/加仑（右）</span></div>
-    <div class="note" style="margin-top:8px" id="oilDemandNote"></div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">需求端 · 中美景气与汽油终端价</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="oilDemandMeta"></span></div>
+      <div id="oilDemandChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#1f8a5f"></i>美国 WEI（左）</span><span><i style="background:#c8322b"></i>汽油零售价 美元/加仑（右）</span></div>
+      <div class="note" style="margin-top:8px" id="oilDemandNote"></div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">炼厂利润 · 真实 3-2-1 裂解价差（$/桶）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="oilCrackMeta"></span></div>
+      <div id="oilCrackChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>3-2-1 裂解价差 = (2×RBOB + 1×HO − 3×WTI)/3</span></div>
+      <div class="note" style="margin-top:8px" id="oilCrackNote"></div>
+    </div>
   </div>
 
   <div class="sec-hd"><h2>价格结构与需求代理</h2><span class="hint">近端动量 + 需求景气，判断油价对通胀与久期的方向</span></div>
@@ -777,6 +936,21 @@
     </div>
   </div>
 
+  <div class="grid g2" style="margin-top:14px">
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">市场广度 · 等权 vs 市值（RSP/SPY）</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usBreadthMeta"></span></div>
+      <div id="usBreadthChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>RSP/SPY 广度（左）</span><span><i style="background:#2b5f8a"></i>IWM/SPY 小盘相对（右）</span></div>
+      <div class="src">比值上行 = 普涨扩散，牛市根基健康；下行 = 资金高度抱团少数科技权重，脆弱性上升。</div>
+    </div>
+    <div class="panel pad">
+      <div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">全球科技周期 · 费城半导体 SOX</h3><span class="mut" style="margin-left:auto;font-size:11.5px" id="usSoxMeta"></span></div>
+      <div id="usSoxChart" style="margin-top:10px"></div>
+      <div class="legend"><span><i style="background:#c8322b"></i>PHLX Semiconductor (SOX)</span></div>
+      <div class="src">半导体是全球制造业库存周期与 AI 资本开支最灵敏的先行指标。</div>
+    </div>
+  </div>
+
   <!-- ============ 策略回测 ============ -->
   <div class="sec-hd"><h2>股票策略 · 10 年回测</h2><span class="hint">价格指数 · 含成本 5bp · 10% 波动率目标 · 信号滞后一日</span></div>
   <div class="grid g3" id="stockBtCards"></div>
@@ -854,7 +1028,7 @@
 
 </div>
 <div class="toast" id="toast"></div>
-<script src="./app.js?v=20261215c"></script>
+<script src="./app.js?v=20261217b"></script>
 <script src="../header.js"></script>
 <script>
 DeskHeader.init({ asof: "" });
