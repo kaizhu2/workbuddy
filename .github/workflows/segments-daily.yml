@@ -1,0 +1,74 @@
+name: segments-daily-update
+
+# 业务分部透视：每天凌晨增量抓取股票池公司的分部收入 + 核心KPI
+#  - 重建股票池（成分变动）→ 补缺失公司 → 按最旧优先轮换刷新（--limit 控制当日量）
+#  - 可 workflow_dispatch 手动触发（页面「更新」按钮）
+on:
+  schedule:
+    - cron: "30 20 * * *"   # UTC 20:30 = 北京时间每天凌晨 04:30
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "本次更新公司数（0=按默认）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: segments-daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: |
+          pip install --quiet pandas xlrd openpyxl lxml 2>/dev/null || pip install --quiet pandas xlrd
+
+      - name: Rebuild universe (index constituents)
+        run: python3 tools/segments/universe.py
+
+      - name: Update companies (segments + KPI)
+        id: upd
+        run: |
+          LIMIT="${{ github.event.inputs.limit }}"
+          if [ -z "$LIMIT" ] || [ "$LIMIT" = "0" ]; then LIMIT=240; fi
+          # 先补股票池中缺失的公司，再按最旧优先轮换刷新
+          python3 tools/segments/update.py --only-missing --limit 60 --workers 4 || true
+          python3 tools/segments/update.py --stale-days 1 --limit "$LIMIT" --workers 4 || true
+          python3 tools/segments/update.py --skip-fetch
+
+      - name: Refresh meta timestamp
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          now = subprocess.check_output(['bash','-lc',"TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M'"]).decode().strip()
+          json.dump({'generated': now, 'companies': 0}, open('segments/data/meta.json','w',encoding='utf-8'), ensure_ascii=False, indent=1)
+          open('segments/data/meta.json','a',encoding='utf-8').write('\n')
+          print('meta:', now)
+          PY
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add segments/ tools/segments/ || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore(segments): 每日增量更新分部+KPI快照 $(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')"
+            git pull --rebase origin main || true
+            git push origin main
+          fi

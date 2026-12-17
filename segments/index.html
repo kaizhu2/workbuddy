@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>业务分部透视 · Business Segment Breakdown</title>
+<meta name="description" content="A股 / 港股 / 美股上市公司业务分部收入拆分：过去 12 个年度 + 12 个季度（港股可能为半年度）各分部收入与同比增速，披露口径变化标注，附核心 KPI。数据仅供研究参考，不构成投资建议。">
+<link rel="stylesheet" href="./style.css">
+<link rel="preconnect" href="https://datacenter-web.eastmoney.com" crossorigin>
+<link rel="preconnect" href="https://qt.gtimg.cn" crossorigin>
+<script src="./vendor/echarts.min.js"></script>
+  <link rel="stylesheet" href="../theme-dark.css">
+  <script src="../theme.js"></script>
+  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>业务分部透视</span></a>
+    <nav id="nav">
+      <a href="#bizseg" class="on">业务拆分</a>
+      <a href="#kpi">核心KPI</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta"></div>
+    <div class="asof">
+      <span class="upd-stamp">最近更新 <b>—</b></span>
+      <button class="upd-btn" id="updBtn" type="button" title="重新载入最新数据；如已配置 GitHub Token 同时触发云端更新"><i class="ring" style="display:none"></i><span class="t">更新</span></button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">BUSINESS SEGMENT BREAKDOWN · 业务分部透视</div>
+    <h1>把一家公司拆成<em>业务分部</em>看</h1>
+    <p class="lead">覆盖 <b>港股通 + 沪深300 + 创业板指 + 科创50 + 标普500 + 纳斯达克100</b> 成分股（已去重、去 ETF）。每家公司抓取<b>过去 12 个年度 + 12 个季度</b>（港股部分公司为半年度披露）的分部收入与同比增速，标注披露口径变化，并同步抓取核心 KPI。股票池之外的公司输入代码后<b>线上实时抓取</b>兜底。</p>
+
+    <div class="searchbox">
+      <div class="srow search-dd">
+        <span class="sicon">⌕</span>
+        <input id="ticker" type="text" spellcheck="false" autocomplete="off"
+               placeholder="输入 ticker 或简称，如 600519 / 00700 / NVDA / 茅台 / 腾讯 / 英伟达"
+               value="NVDA">
+        <button id="go" class="btn-go">拆分透视 →</button>
+        <div class="dd" id="dd"></div>
+      </div>
+      <div class="quick" id="quick">
+        <span>试试：</span>
+        <button data-q="NVDA">英伟达 NVDA</button>
+        <button data-q="600519">贵州茅台</button>
+        <button data-q="00700">腾讯控股</button>
+        <button data-q="AAPL">苹果</button>
+        <button data-q="300750">宁德时代</button>
+        <button data-q="09988">阿里巴巴</button>
+        <button data-q="01211">比亚迪股份</button>
+        <button data-q="TSLA">特斯拉</button>
+      </div>
+      <div class="hint">A股 6 位数字 · 港股 4–5 位数字 · 美股字母代码 · 支持常见中文简称。已入库公司直接读本地快照（每日凌晨云端更新），未入库公司实时抓取。</div>
+    </div>
+  </div>
+
+  <div id="status" class="status" style="display:none"></div>
+
+  <main id="report" style="display:none">
+
+    <!-- 公司抬头 + 核心KPI -->
+    <div class="cohead" id="cohead"></div>
+
+    <section id="kpi">
+      <div class="sh"><span class="en">01 / Core KPI</span><h2>核心 KPI</h2><div class="line"></div></div>
+      <p class="sub">行情与估值为<b>实时快照</b>（腾讯财经）；盈利 / 成长 / 稳健指标来自最新财报（东财 F10），TTM 口径见页脚。营收 / 净利同比为最新报告期披露值。</p>
+      <div class="kpi6" id="kpiRow1"></div>
+      <div class="kpi6" id="kpiRow2"></div>
+      <div class="kpi6" id="kpiRow3"></div>
+    </section>
+
+    <!-- 业务分部拆分 -->
+    <section id="bizseg">
+      <div class="sh"><span class="en">02 / Business Segments</span><h2>业务分部拆分</h2><div class="line"></div></div>
+      <p class="sub">柱状为<b>各分部收入</b>（左轴），折线为<b>对应分部的同比增速</b>（右轴，分部名称变化或上年缺数据时留空）。点击图例可隐藏 / 显示分部；标签切换年度与季度（港股部分公司为半年度）。分部披露口径变化见下方标注。</p>
+      <div class="panel pad">
+        <div class="seg-tabs">
+          <span class="lb">报告期</span>
+          <div class="tabs" id="segTabs"></div>
+        </div>
+        <div id="segChart"></div>
+        <div class="chartfoot" id="segFoot"></div>
+        <div class="seg-events" id="segEvents"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="fg">
+      <div>
+        <h4>口径与数据来源</h4>
+        <p><b>分部数据：</b>东方财富 F10 主营构成（A股，按产品优先、回退按行业）与产品结构（港股 / 美股）。三市场披露值均为财年内累计，单季 = 本期累计 − 上期累计（同财年分组还原）；美股财年与自然年不同（如英伟达 1 月底截止），按披露的财年归属。<b>同比增速</b>仅对同名分部计算（名称宽松匹配，「其他XX」≈「XX」），分部新增 / 停披 / 更名处留空。</p>
+        <p><b>口径变化标注：</b>相邻报告期分部名称集合、披露类型（产品 / 行业 / 地区）变化，以及披露覆盖度骤降，均记入下方事件列表；金额相近的一增一减视为更名 / 重分类。</p>
+        <p><b>核心 KPI：</b>行情 / 市值实时快照来自腾讯财经；财务指标来自东财 F10 主要财务指标（A股 / 港股为财年累计 + TTM 还原，美股取最近 4 个单季之和）；PE / PB 优先交易所口径（A股 f39/f46、港股 PE_TTM/PB_TTM），美股以市值 ÷ TTM 归母净利、市值 ÷ 最新归母权益计算；PS = 市值 ÷ TTM 营收。港股财报若以人民币披露，换算成港元后再求估值倍数（汇率 frankfurter.dev）。</p>
+        <p><b>更新机制：</b>已入库公司的数据存为本地快照，GitHub Actions 每天凌晨增量抓取最新财报并更新；页面点「更新」触发云端 workflow，完成后自动刷新。未入库公司页面端直接实时抓取兜底。</p>
+        <p><b>免责：</b>数据来自公开免费接口，可能有延迟或缺失，仅供研究参考，不构成投资建议。</p>
+      </div>
+      <div>
+        <h4>关于</h4>
+        <p>本页是 <a href="../index.html">港股研究终端 HK Research Desk</a> 的子终端。相关工具：<a href="../onepager/">个股透视一页纸</a> · <a href="../metals/#stockview">有色金属个股透视</a> · <a href="../peband/">估值带</a> · <a href="../compare/">同行业对比</a>。</p>
+        <p style="margin-top:18px;color:#9aa4ae">页面生成 <span id="genAt" class="num"></span></p>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script src="../common-update.js"></script>
+<script src="../header.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

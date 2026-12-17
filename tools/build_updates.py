@@ -47,6 +47,7 @@ SPECS = {
     "auto":           ("auto/data/auto_data.js",            "auto-data-update.yml"),
     "semiconductor":  ("semiconductor/data/sector_data.js",  "semiconductor-daily.yml"),
     "onepager":       ("onepager/meta.json",                "onepager-daily.yml"),
+    "segments":       ("segments/data/meta.json",           "segments-daily.yml"),
 }
 
 
