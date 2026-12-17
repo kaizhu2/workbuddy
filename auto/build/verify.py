@@ -137,5 +137,18 @@ else:
         len(fs), len(set(f["country"] for f in fs)), ms[0], ms[-1], len(ms), cov))
     if len(ms) < 30: print("  ! 出海月度出口不足 30 个月"); ok = False
 
+iv = load_js("inventory_data.js", "INVENTORY_DATA")
+if not iv or not iv.get("national") or len(iv.get("brands", [])) < 20:
+    print("✗ 库存数据缺失或品牌不足 20 个"); ok = False
+else:
+    n = iv["national"]; ms = n["months"]
+    nim = sum(1 for v in n["invMon"] if v is not None)
+    bok = sum(1 for b in iv["brands"] if iv["brandSeries"].get(b, {}).get("invMon") and
+              iv["brandSeries"][b]["invMon"][-1] is not None)
+    print("✓ 库存 %d 月（%s→%s，全国库存月份 %d 期）· %d 品牌估算（最新月有值 %d）" % (
+        len(ms), ms[0], ms[-1], nim, len(iv["brands"]), bok))
+    if len(ms) < 20: print("  ! 库存月度不足 20 个月"); ok = False
+    if nim < 20: print("  ! 全国库存月份不足 20 期"); ok = False
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

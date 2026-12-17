@@ -40,7 +40,7 @@
 /* 数据文件：带 fresh 参数时绕过缓存 */
 (function () {
   var q = location.search.indexOf('fresh=') >= 0 ? '?t=' + Date.now() : '';
-  var files = ['./data/brand_data.js', './data/auto_data.js', './data/auto_weekly_data.js', './data/weekly_orders_data.js', './data/export_data.js', './data/model_data.js', './data/miit_data.js', './data/caam_data.js', './data/cpca_brand_data.js','./data/overseas_data.js', './data/holdings_data.js', './data/new_models_data.js', './data/equities_data.js', './data/sales_data.js', './catalog.js'];
+  var files = ['./data/brand_data.js', './data/auto_data.js', './data/auto_weekly_data.js', './data/weekly_orders_data.js', './data/export_data.js', './data/model_data.js', './data/miit_data.js', './data/caam_data.js', './data/cpca_brand_data.js', './data/inventory_data.js', './data/overseas_data.js', './data/holdings_data.js', './data/new_models_data.js', './data/equities_data.js', './data/sales_data.js', './catalog.js'];
   files.forEach(function (f) {
     document.write('<script src="' + f + q + '"><\/script>');
   });

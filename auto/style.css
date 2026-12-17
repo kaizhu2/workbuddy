@@ -582,6 +582,11 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .eq-mini{font-size:11px;font-weight:600;padding:4px 10px;border:1px solid #dce6ef;border-radius:7px;background:#f2f6fa;color:var(--blue);cursor:pointer;white-space:nowrap}
 .eq-mini:hover{background:#e8f0f8;border-color:#c5d8ea}
 .eq-note{font-size:11px;color:#7c8590;margin-top:6px;line-height:1.6}
+/* 国内库存估算：分区标题 */
+.inv-sec-hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:6px 0 0;padding:12px 14px 0;border-top:1px dashed var(--line)}
+.inv-sec-hd b{font-size:13px;color:#1b2129}
+.inv-sec-hd span{font-size:10.5px;color:#98a2ad}
+.inv-sec-hd + .ov-kpis{margin-top:10px}
 .eq-sortable{cursor:pointer;user-select:none}
 .eq-sortable:hover{color:#2d6cdf}
 .eq-sortable .arw{font-size:9px;color:#9aa3ad;margin-left:3px}

@@ -493,10 +493,32 @@
         {key:'yoy', label:curY+' 同期同比', unit:'%', type:'pct', digits:1}
       ];
 
+      /* 视图三：国内库存估算（最新月，分品牌） */
+      var IV = window.INVENTORY_DATA;
+      var rows3 = [], cols3 = null;
+      if(IV && IV.brandSeries){
+        rows3 = brands.map(function(b){
+          var s = IV.brandSeries[b] || {}, n = (s.invMon||[]).length - 1;
+          var r0 = rowOf(b, li);
+          return {brand:b, v:r0.v, expRatio:s.expRatio, dw:s.dw ? s.dw[n] : null,
+                  cum:s.cum?s.cum[n]:null, invMon:s.invMon? s.invMon[n] : null};
+        }).sort(function(a,b){ return (b.invMon||0)-(a.invMon||0); });
+        cols3 = [
+          {key:'brand', label:'品牌', type:'text', align:'left'},
+          {key:'v', label:'当月批售(含出口)', unit:'辆', digits:0},
+          {key:'expRatio', label:'出口占比(估)', unit:'%', type:'pct', digits:0},
+          {key:'dw', label:'估算国内批发', unit:'万辆', digits:1},
+          {key:'cum', label:'库存水位变化(近12月)', unit:'万辆', digits:1},
+          {key:'invMon', label:'库存月份(估)', unit:'月', digits:2}
+        ];
+      }
+
       var views = [
         {key:'rank', label:'最新月排行（'+last+'）', columns:cols1, rows:rows1},
         {key:'year', label:'年度累计对比', columns:cols2, rows:rows2}
       ];
+      if(cols3) views.push({key:'inv', label:'国内库存估算（'+last+'）', columns:cols3, rows:rows3});
+
 
       var lead = rows1[0] || {};
       var cur = tot[li] || 0, prev = tot[li-12] || 0;
@@ -510,7 +532,9 @@
         + '<span class="sep">|</span>当月榜首 <b>' + lead.brand + '</b> ' + fx((lead.v||0)/10000,2) + ' 万辆'
         + (lead.share!=null ? '（份额 '+fx(lead.share,1)+'%）' : '')
         + (fast ? '<span class="sep">|</span>年内累计同比最快 <b>' + fast.brand + '</b> '
-            + '<span class="'+(fast.yoy>=0?'up':'down')+'">'+mPct(fast.yoy)+'</span>' : '');
+            + '<span class="'+(fast.yoy>=0?'up':'down')+'">'+mPct(fast.yoy)+'</span>' : '')
+        + (IV && IV.national ? '<span class="sep">|</span>全国渠道库存月份(估) <b>'
+            + fx(IV.national.invMon[IV.national.invMon.length-1]||0,2) + '</b> 个月（下方「国内库存」模块）' : '');
 
       return {
         rows: rows1,
@@ -2945,6 +2969,132 @@
     return rows.concat(out);
   }
 
+  /* ================= 国内库存估算（图表） ================= */
+  function invHead(title, sub, key){
+    return '<div class="card-hd"><div class="card-tt"><div class="card-t">' + title + '</div>'
+      + '<div class="card-s">' + sub + '</div></div>'
+      + '<div class="hdr"><button type="button" class="csvbtn" data-bmcsv="' + key + '">导出 CSV</button></div></div>';
+  }
+  /* 全国：渠道库存月度增量(柱) + 近12月累计(右轴) + 库存月份(第二右轴) */
+  function bmOptionInvNational(){
+    var IV = window.INVENTORY_DATA;
+    if(!IV || !IV.national) return {};
+    var N = IV.national, xs = N.months.map(mlab);
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: {left: 12, right: 62, top: 40, bottom: 26, containLabel: true},
+      legend: EC.legend(['渠道库存月度增量', '近12月累计(右轴)', '库存月份(估算)']),
+      tooltip: EC.tipAxis(function(ps){
+        var i = ps[0].dataIndex;
+        return '<b>全国（乘用车口径）</b>　' + N.months[i]
+          + '<br>当月批零差 ' + (N.channelDelta[i]!=null? (N.channelDelta[i]>=0?'+':'')+fx(N.channelDelta[i],1)+' 万辆':'—')
+          + '<br>近12月累计 ' + (N.channelCum[i]!=null? (N.channelCum[i]>=0?'+':'')+fx(N.channelCum[i],1)+' 万辆':'—')
+          + '<br>厂家库存增量 ' + (N.factoryDelta[i]!=null? (N.factoryDelta[i]>=0?'+':'')+fx(N.factoryDelta[i],1)+' 万辆':'—')
+          + '<br>库存月份(估) ' + (N.invMon[i]!=null? fx(N.invMon[i],2)+' 个月':'—');
+      }),
+      xAxis: EC.ax({type:'category', data:xs, axisLabel:{color:'#6b7580', fontSize:10, interval:1}}),
+      yAxis: [
+        EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+               axisLabel:{color:'#6b7580', fontSize:10, formatter:function(v){return fx(v,0);}}}),
+        EC.ax({type:'value', name:'累计/月', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+               splitLine:{show:false}, axisLabel:{color:'#8b95a0', fontSize:10}})
+      ],
+      series: [
+        {name:'渠道库存月度增量', type:'bar', barMaxWidth:14, yAxisIndex:0,
+         data:N.channelDelta.map(function(v){ return v==null?null:{value:fxNum(v,2), itemStyle:{color:v>=0?MC.down:MC.up}}; })},
+        {name:'近12月累计(右轴)', type:'line', yAxisIndex:1, symbol:'circle', symbolSize:3, connectNulls:true,
+         lineStyle:{width:1.8, color:'#2b5f8a'}, itemStyle:{color:'#2b5f8a'},
+         data:N.channelCum.map(function(v){ return v==null?null:fxNum(v,2); })},
+        {name:'库存月份(估算)', type:'line', yAxisIndex:1, symbol:'none', connectNulls:true,
+         lineStyle:{width:1.4, color:'#a9812f', type:'dashed'}, itemStyle:{color:'#a9812f'},
+         data:N.invMon.map(function(v){ return v==null?null:fxNum(v,2); }),
+         markLine:{silent:true, symbol:'none', label:{show:false},
+           lineStyle:{color:'#c8ced6', type:'dashed', width:1}, data:[{yAxis:1.2}]}}
+      ]
+    };
+  }
+  /* 选中品牌：渠道库存增量估算(柱) + 库存月份(线) */
+  function bmOptionInvBrand(){
+    var IV = window.INVENTORY_DATA, b = BRSTATE.brand;
+    if(!IV || !IV.brandSeries || !IV.brandSeries[b]) return {};
+    var S = IV.brandSeries[b], ms = IV.meta.months, xs = ms.map(mlab);
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: {left: 12, right: 50, top: 40, bottom: 26, containLabel: true},
+      legend: EC.legend(['渠道库存增量(估)', '库存月份(估)']),
+      tooltip: EC.tipAxis(function(ps){
+        var i = ps[0].dataIndex;
+        return '<b>' + b + '</b>　' + ms[i]
+          + '<br>估算国内批发 ' + (S.dw[i]!=null? fx(S.dw[i],2)+' 万辆':'—')
+          + '<br>库存增量(估) ' + (S.inc[i]!=null? (S.inc[i]>=0?'+':'')+fx(S.inc[i],2)+' 万辆':'—')
+          + '<br>近12月水位变化 ' + (S.cum[i]!=null? (S.cum[i]>=0?'+':'')+fx(S.cum[i],2)+' 万辆':'—')
+          + '<br>库存月份(估) ' + (S.invMon[i]!=null? fx(S.invMon[i],2)+' 个月':'—');
+      }),
+      xAxis: EC.ax({type:'category', data:xs, axisLabel:{color:'#6b7580', fontSize:10, interval:1}}),
+      yAxis: [
+        EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+               axisLabel:{color:'#6b7580', fontSize:10, formatter:function(v){return fx(v,1);}}}),
+        EC.ax({type:'value', name:'月', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+               splitLine:{show:false}, axisLabel:{color:'#8b95a0', fontSize:10, formatter:'{value}'}})
+      ],
+      series: [
+        {name:'渠道库存增量(估)', type:'bar', barMaxWidth:14, yAxisIndex:0,
+         data:S.inc.map(function(v){ return v==null?null:{value:fxNum(v,2), itemStyle:{color:v>=0?MC.down:MC.up}}; })},
+        {name:'库存月份(估)', type:'line', yAxisIndex:1, symbol:'circle', symbolSize:3, connectNulls:true,
+         lineStyle:{width:1.8, color:'#2b5f8a'}, itemStyle:{color:'#2b5f8a'},
+         data:S.invMon.map(function(v){ return v==null?null:fxNum(v,2); }),
+         markLine:{silent:true, symbol:'none', label:{show:false},
+           lineStyle:{color:'#c8ced6', type:'dashed', width:1}, data:[{yAxis:1.2}]}}
+      ]
+    };
+  }
+  /* 最新月各品牌库存月份横向对比 */
+  function bmOptionInvRank(){
+    var IV = window.INVENTORY_DATA;
+    if(!IV || !IV.brandSeries) return {};
+    var bs = IV.brands, li = IV.meta.months.length - 1;
+    var rows = bs.map(function(b){
+      var S = IV.brandSeries[b];
+      return {b:b, im:S.invMon[li], er:S.expRatio, cum:S.cum[li]};
+    }).filter(function(r){ return r.im != null; }).sort(function(a,b){ return a.im - b.im; });
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: {left: 12, right: 46, top: 16, bottom: 20, containLabel: true},
+      tooltip: EC.tipItem(function(p){
+        var r = rows[p.dataIndex];
+        return '<b>' + r.b + '</b><br>库存月份(估) ' + fx(r.im,2) + ' 个月'
+          + '<br>近12月水位变化 ' + (r.cum!=null? (r.cum>=0?'+':'')+fx(r.cum,2)+' 万辆':'—')
+          + '<br>出口占比 ' + (r.er!=null? fx(r.er*100,0)+'%':'默认假设');
+      }),
+      xAxis: EC.ax({type:'value', name:'月', nameTextStyle:{color:'#9aa3ad', fontSize:10}}),
+      yAxis: EC.ax({type:'category', data:rows.map(function(r){return r.b;}),
+        axisLabel:{color:'#6b7580', fontSize:10}, splitLine:{show:false}}),
+      series: [{type:'bar', barMaxWidth:12,
+        data:rows.map(function(r){ return {value:fxNum(r.im,2), itemStyle:{color:r.im>=1.5?MC.down:(r.im<0.8?'#9aa3ad':'#2b5f8a'), borderRadius:[0,3,3,0]}}; }),
+        markLine:{silent:true, symbol:'none', label:{show:false},
+          lineStyle:{color:'#c8ced6', type:'dashed', width:1}, data:[{xAxis:1.2}]}}]
+    };
+  }
+  function bmCsvInvNational(){
+    var N = window.INVENTORY_DATA.national;
+    var rows = [['月份','在榜批发(万辆)','乘联会出口(万辆)','终端零售(万辆)','渠道库存增量(万辆)','近12月累计(万辆)','厂家库存增量(万辆)','库存月份(估)']];
+    N.months.forEach(function(m,i){
+      rows.push([m, N.whole[i]!=null?N.whole[i]:'', N.exp[i]!=null?N.exp[i]:'', N.retail[i]!=null?N.retail[i]:'',
+        N.channelDelta[i]!=null?N.channelDelta[i]:'', N.channelCum[i]!=null?N.channelCum[i]:'',
+        N.factoryDelta[i]!=null?N.factoryDelta[i]:'', N.invMon[i]!=null?N.invMon[i]:'']);
+    });
+    return rows;
+  }
+  function bmCsvInvBrand(){
+    var IV = window.INVENTORY_DATA, b = BRSTATE.brand, S = IV.brandSeries[b];
+    var rows = [['品牌','月份','估算国内批发(万辆)','库存增量估算(万辆)','近12月水位变化(万辆)','库存月份(估)']];
+    IV.meta.months.forEach(function(m,i){
+      rows.push([b, m, S.dw[i]!=null?S.dw[i]:'', S.inc[i]!=null?S.inc[i]:'',
+        S.cum[i]!=null?S.cum[i]:'', S.invMon[i]!=null?S.invMon[i]:'']);
+    });
+    return rows;
+  }
+
   function bmCharts(){
     var D = window.CPCA_BRAND_DATA;
     if(!D || !D.brands || !D.brands.length) return '';
@@ -2965,13 +3115,39 @@
       + '<div class="eq-card" data-bmg="rank">' + bmHead('当月份额与厂商排名', '份额（左轴）+ 排名（右轴，逆序）', 'rank')
       +   '<div class="eq-chart" id="ec-bm-rank"></div>'
       +   '<div class="eq-note">份额 = 当月销量 ÷ 当月全部在榜厂商合计；排名为乘联会厂商榜名次，右轴越靠上名次越前。</div></div>'
+      + invChartsHtml()
       + '</div>';
+  }
+
+  /* 国内库存估算图表区块（全国 + 选中品牌 + 横向对比） */
+  function invChartsHtml(){
+    var IV = window.INVENTORY_DATA;
+    if(!IV || !IV.national) return '';
+    var N = IV.national, li = N.invMon.length - 1;
+    var im = N.invMon[li], cd = N.channelDelta[li];
+    var trend = im != null ? (im>=1.5?'警戒':(im<0.8?'偏低':'合理')) : '—';
+    return '<div class="inv-sec-hd"><b>国内库存估算</b><span>由批发 / 出口 / 零售三口径推算 · 非公司披露 · 仅供方向性参考</span></div>'
+      + '<div class="ov-kpis">'
+      +   '<div><span>全国库存月份(估)</span><b>' + (im!=null?fx(im,2):'—') + '</b><i>个月 · ' + trend + '（锚点1.2）· ' + IV.meta.asof + '</i></div>'
+      +   '<div><span>当月批零差(估)</span><b class="' + (cd>=0?'down':'up') + '">' + (cd!=null?(cd>=0?'+':'')+fx(cd,1):'—') + '</b><i>万辆 · ' + (cd>=0?'渠道累库':'渠道去库') + '</i></div>'
+      +   '<div><span>近12月水位变化</span><b>' + (N.channelCum[li]!=null?(N.channelCum[li]>=0?'+':'')+fx(N.channelCum[li],1):'—') + '</b><i>万辆 · 近12月滚动累计</i></div>'
+      +   '</div>'
+      + '<div class="eq-card" data-bmg="invnat">' + invHead('全国渠道库存与库存月份（估算）', '批零差增量（柱）+ 近12月累计 / 库存月份（右轴）', 'invnat')
+      +   '<div class="eq-chart" id="ec-bm-invnat"></div>'
+      +   '<div class="eq-note">当月批零差 = 在榜厂商批发(含出口) − 乘联会乘用车出口 − 终端零售，均为乘联会乘用车口径；柱红=累库、绿=去库。库存月份以 1.2 个月合理库存系数为锚点、用近 12 月滚动批零差估算，虚线为锚点 1.2。绝对值受锚点假设影响，重点看趋势与相对高低。</div></div>'
+      + '<div class="eq-card" data-bmg="invbrand">' + invHead('选中品牌库存水位（估算）', '品牌批售扣出口后按份额分摊全国批零差 · 单位：万辆 / 月', 'invbrand')
+      +   '<div class="eq-chart" id="ec-bm-invbrand"></div>'
+      +   '<div class="eq-note">分品牌无零售明细：用分品牌新能源出口占比调整批售得"估算国内批发"，再按国内批发份额分摊全国批零差增量并逐月累计。选择上方品牌标签切换；柱红=估算累库、绿=去库。出口占比为新能源口径，会低估燃油出口大厂，故为方向性估算。</div></div>'
+      + '<div class="eq-card" data-bmg="invrank">' + invHead('各品牌库存月份横向对比（' + IV.meta.asof + '）', '估算库存月份 · 低→高排列 · 颜色标注高低', 'invrank')
+      +   '<div class="eq-chart" id="ec-bm-invrank" style="height:560px"></div>'
+      +   '<div class="eq-note">各品牌最新月估算库存月份，红=≥1.5（高）、灰=&lt;0.8（低）、蓝=中间区间，虚线为 1.2 锚点。仅作品牌间相对比较，不代表真实经销商库存。表格见下方「国内库存估算」标签页。</div></div>';
   }
 
   function initBrandCharts(){
     var D = window.CPCA_BRAND_DATA;
     if(!D || !BRSTATE.brand || !window.echarts) return;
-    var specs = [['vol', bmOptionVol], ['ytd', bmOptionYtd], ['rank', bmOptionRank]];
+    var specs = [['vol', bmOptionVol], ['ytd', bmOptionYtd], ['rank', bmOptionRank],
+      ['invnat', bmOptionInvNational], ['invbrand', bmOptionInvBrand], ['invrank', bmOptionInvRank]];
     BRINST = {};
     specs.forEach(function(sp){
       var el = document.getElementById('ec-bm-' + sp[0]);
@@ -2997,6 +3173,9 @@
       btn.onclick = function(){
         var k = btn.getAttribute('data-bmcsv');
         if(k === 'ytd') EC.downloadCSV('cpca-brand-' + BRSTATE.brand + '-ytd.csv', bmCsvYtd());
+        else if(k === 'invnat') EC.downloadCSV('inventory-national.csv', bmCsvInvNational());
+        else if(k === 'invbrand') EC.downloadCSV('inventory-' + BRSTATE.brand + '.csv', bmCsvInvBrand());
+        else if(k === 'invrank') EC.downloadCSV('inventory-brand-rank.csv', bmCsvInvBrand());
         else EC.downloadCSV('cpca-brand-' + BRSTATE.brand + '-monthly.csv', bmCsvVol());
       };
     });
