@@ -196,7 +196,7 @@
         <p class="ptitle">更新机制（增量 + 缓存）</p>
         <div class="prose" style="margin-top:6px">
           <p><b>页面侧：</b>每次打开自动拉取最新 <code>lockup-data.json</code>（浏览器缓存 5 分钟 + localStorage 兜底）；<b>剩余天数/倒计时由本地日期每天自动重算</b>，不点更新也会每天刷新。</p>
-          <p><b>数据侧：</b>仓库内置抓取脚本 <code>tools/fetch_lockup.py</code>，成分股名单、上市日期、行情全部落本地缓存（<code>cache/</code>），只增量抓取变化的解禁明细；GitHub Actions 每日自动重跑并提交最新数据。</p>
+          <p><b>数据侧：</b>仓库内置抓取脚本 <code>tools/fetch_lockup.py</code>，A股全市场解禁明细来自东方财富，上市日期、行情落本地缓存（<code>cache/</code>）并增量更新；GitHub Actions 每日自动重跑并提交最新数据。</p>
           <p><b>免责：</b>解禁≠减持，本页仅为供给压力参考，不构成投资建议。港股规则推算条目请以公司公告为准。</p>
         </div>
       </div>
