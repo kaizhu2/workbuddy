@@ -25,29 +25,28 @@
 
 <div class="wrap">
   <h1>单股全景工作台 <span>Ticker 360° · 一屏跨模块聚合</span></h1>
-  <p class="lead">输入任意港股 / A股 / 美股代码，一屏聚合港股通、CCASS 异动、做空与淡仓/DTC、期权异动雷达与解禁日历，并支持一键直达各深度终端。</p>
+  <p class="lead">基于 L3 跨模块合成快照，一屏聚合港股通持股及 20 日变动、沽空占比、淡仓 SI / SI% / 回补天数 DTC、CCASS 异动、期权雷达、近期事件与解禁日历。</p>
 
   <div class="panel pad" style="margin-bottom:16px">
     <div class="ctl" style="margin:0">
-      <input id="qCode" type="text" placeholder="输入代码如 00700 / 09988 / 02525 / 600519 / NVDA" style="height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font:inherit;width:280px;background:var(--panel2);color:var(--ink)">
+      <input id="qCode" type="text" placeholder="输入代码如 00700 / 09903 / 09988 / 02525" style="height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font:inherit;width:270px;background:var(--panel2);color:var(--ink)">
       <button id="goBtn" class="btn" type="button" style="height:36px">查询全景</button>
       <span class="mut" style="font-size:12px">快捷示例：</span>
+      <a href="?code=09903" class="tag2 blue">09903 天数智芯</a>
       <a href="?code=00700" class="tag2 blue">00700 腾讯</a>
       <a href="?code=09988" class="tag2 blue">09988 阿里</a>
       <a href="?code=02525" class="tag2 blue">02525 禾赛</a>
       <a href="?code=01088" class="tag2 blue">01088 神华</a>
-      <a href="?code=00100" class="tag2 blue">00100 MINIMAX</a>
     </div>
   </div>
 
-  <div id="outArea"><div class="panel pad mut">正在载入全站本地数据快照…</div></div>
+  <div id="outArea"><div class="panel pad mut">正在载入 L3 全站合成快照…</div></div>
 </div>
 
 <script src="../header.js"></script>
 <script>
 (function () {
   'use strict';
-  DeskHeader.init({ asof: new Date().toISOString().slice(0,10), label: '全景工作台' });
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function getJ(url){return fetch(url,{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});}
   function norm(raw){
@@ -55,19 +54,33 @@
     if(/^\d+$/.test(s) && s.length<5) s=('00000'+s).slice(-5);
     return s;
   }
+  function fmtN(v,d){return (v!=null && isFinite(v)) ? Number(v).toFixed(d==null?2:d) : '—';}
+  function sgn(v,d,suf){if(v==null||!isFinite(v))return '—';var n=Number(v);return (n>0?'+':'')+n.toFixed(d==null?2:d)+(suf||'');}
+  function addToPortfolio(code){
+    var KEY='hkdesk.portfolio.v1';
+    var pf=[];
+    try{pf=JSON.parse(localStorage.getItem(KEY)||'[]')||[];}catch(e){pf=[];}
+    if(!pf.some(function(x){return norm(x.code)===code;})){
+      pf.push({code:code,w:10});
+      try{localStorage.setItem(KEY,JSON.stringify(pf));}catch(e){}
+      if(window.DeskHeader) DeskHeader.toast('已将 '+code+' 加入组合风控监控');
+    }else{
+      if(window.DeskHeader) DeskHeader.toast(code+' 已在组合风控列表中');
+    }
+  }
 
   var DB = null;
   function loadAll(){
     return Promise.all([
-      getJ('../hkconnect/data/meta.json'),
+      getJ('../shared/l3-snapshot.json'),
       getJ('../CCASS/live_picks.json'),
-      getJ('../short/data/hk.json'),
       getJ('../option/data/anomalies.json'),
       getJ('../lockup/data/lockup-data.json')
     ]).then(function(r){
-      DB = { meta:r[0]||{}, cc:r[1]||{}, sh:r[2]||{}, opt:r[3]||{}, lk:r[4]||{} };
+      DB = { l3:r[0]||{}, cc:r[1]||{}, opt:r[2]||{}, lk:r[3]||{} };
+      DeskHeader.init({ asof: (DB.l3.generated_at || new Date().toISOString().slice(0,10)), label: 'L3 快照' });
       var qs = new URLSearchParams(location.search);
-      var initCode = qs.get('code') || '09988';
+      var initCode = qs.get('code') || '09903';
       document.getElementById('qCode').value = initCode;
       render(initCode);
     });
@@ -78,34 +91,13 @@
     if(!DB || !code) return;
     history.replaceState(null, '', '?code=' + encodeURIComponent(code));
 
-    var hkStocks = (DB.meta.stocks || []);
-    var mInfo = hkStocks.find(function(x){return x.c===code;});
-    var shName = (DB.sh.names || {})[code];
-    var ccLong = (DB.cc.longs || []).find(function(x){return x.code===code;});
-    var ccShort = (DB.cc.shorts || []).find(function(x){return x.code===code;});
+    var st = (DB.l3.stocks || {})[code] || {};
+    var asof = DB.l3.asof || {};
+    var ccLong = (DB.cc.longs || []).find(function(x){return norm(x.code)===code;});
+    var ccShort = (DB.cc.shorts || []).find(function(x){return norm(x.code)===code;});
     var optHit = (DB.opt.items || []).find(function(x){return norm(x.code)===code;});
+    var name = st.n || (ccLong && ccLong.name) || (ccShort && ccShort.name) || (optHit && optHit.name) || code;
 
-    var name = (mInfo && mInfo.n) || shName || (ccLong && ccLong.name) || (ccShort && ccShort.name) || (optHit && optHit.name) || code;
-
-    // Short / DTC stats from hk.json
-    var siLast = (DB.sh.si_last || {})[code];
-    var siPrev = (DB.sh.si_prev || {})[code];
-    var px = (DB.sh.pxlast || {})[code];
-    var mcap = (DB.sh.mcap || {})[code];
-    var arr = (DB.sh.chart || {})[code];
-    var lastSR = null, avgVol20 = null, dtc = null;
-    if(arr && arr.length){
-      for(var i=arr.length-1;i>=0;i--){ if(arr[i][1]!=null){ lastSR=arr[i][1]; break; } }
-      var turns=[];
-      for(var j=arr.length-1;j>=0 && turns.length<20;j--){ if(arr[j][2]>0) turns.push(arr[j][2]); }
-      if(turns.length && px>0){
-        var avgTurn = turns.reduce(function(a,b){return a+b;},0)/turns.length;
-        avgVol20 = avgTurn / px;
-        if(siLast && avgVol20>0) dtc = siLast / avgVol20;
-      }
-    }
-
-    // Lockups across all 3 markets
     var locks = [];
     [['a','A股'],['hk','港股'],['us','美股']].forEach(function(m){
       (DB.lk[m[0]]||[]).forEach(function(e){
@@ -124,14 +116,25 @@
       ['CCASS 画像', '../CCASS/stock.html?code='+encodeURIComponent(code)]
     ];
 
+    var siMain = st.si!=null ? (fmtN(st.si,1)+' 万股') : '—';
+    var siSub = [];
+    if(st.siPct!=null) siSub.push('占总股本 '+fmtN(st.siPct,2)+'%');
+    if(st.siChg!=null) siSub.push('变动 '+sgn(st.siChg,3,'pp'));
+    if(st.siV!=null) siSub.push('市值 '+fmtN(st.siV,2)+'亿');
+    if(!siSub.length && st.siP!=null) siSub.push('上期 '+fmtN(st.siP,1)+'万股');
+
+    var hkcSub = st.hkc20!=null ? ('近20日 <b class="'+(st.hkc20>=0?'pos':'neg')+'">'+sgn(st.hkc20,2,'pp')+'</b> · '+esc(asof.hkconnect||'')) : ('截至 '+esc(asof.hkconnect||'—'));
+    var evs = st.ev || [];
+
     var html =
       '<div class="panel pad" style="margin-bottom:16px">' +
-        '<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">' +
+        '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
           '<h2 style="margin:0;font-size:22px">' + esc(name) + ' <span class="mut mono" style="font-size:15px">' + esc(code) + '</span></h2>' +
-          (mInfo ? '<span class="tag2 blue">港股通 · ' + esc(mInfo.s) + ' / ' + esc(mInfo.i) + '</span>' : '') +
+          (st.s ? '<span class="tag2 blue">港股通 · ' + esc(st.s) + (st.i?' / '+esc(st.i):'') + '</span>' : '') +
           (ccLong ? '<span class="tag2 ok">CCASS 看多 TOP10</span>' : '') +
           (ccShort ? '<span class="tag2 warn">CCASS 看空 TOP10</span>' : '') +
           (optHit ? '<span class="tag2 top">期权异动 ' + esc(optHit.score) + '分</span>' : '') +
+          '<button id="btnAddPf" type="button" class="btn" style="margin-left:auto;height:30px;padding:0 12px;font-size:12px">+ 加入组合风控</button>' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
           deepLinks.map(function(l){return '<a class="btn ghost" style="height:30px;padding:0 12px;font-size:12px" href="'+l[1]+'">'+l[0]+' →</a>';}).join('') +
@@ -139,11 +142,11 @@
       '</div>' +
 
       '<div class="kpis">' +
-        '<div class="kpi"><div class="k">最新参考价</div><div class="v num">' + (px!=null?px.toFixed(2):'—') + '</div><div class="s">市值 ' + (mcap!=null?(mcap.toFixed(0)+'亿'):'—') + '</div></div>' +
-        '<div class="kpi"><div class="k">最新沽空占比</div><div class="v num">' + (lastSR!=null?lastSR.toFixed(2)+'%':'—') + '</div><div class="s">截至 ' + esc(DB.sh.asof_daily||'—') + '</div></div>' +
-        '<div class="kpi"><div class="k">淡仓 SI (万股)</div><div class="v num">' + (siLast!=null?(siLast/1e4).toFixed(0):'—') + '</div><div class="s">' + (siPrev!=null?('上期 '+(siPrev/1e4).toFixed(0)+'万股'):'—') + '</div></div>' +
-        '<div class="kpi"><div class="k">回补天数 (DTC)</div><div class="v num ' + (dtc>10?'neg':'') + '">' + (dtc!=null?dtc.toFixed(1)+' 天':'—') + '</div><div class="s">淡仓 ÷ 近20日均成交量</div></div>' +
-        '<div class="kpi"><div class="k">解禁记录</div><div class="v num">' + locks.length + '</div><div class="s">' + (locks.length?('最近 '+locks[0].date):'无解禁记录') + '</div></div>' +
+        '<div class="kpi"><div class="k">最新参考价</div><div class="v num">' + fmtN(st.px,2) + '</div><div class="s">总市值 ' + (st.mc!=null?(fmtN(st.mc,1)+' 亿港元'):'—') + '</div></div>' +
+        '<div class="kpi"><div class="k">港股通持股比例</div><div class="v num">' + (st.hkc!=null?(fmtN(st.hkc,2)+'%'):'—') + '</div><div class="s">' + hkcSub + '</div></div>' +
+        '<div class="kpi"><div class="k">最新沽空占比</div><div class="v num">' + (st.sr!=null?(fmtN(st.sr,2)+'%'):'—') + '</div><div class="s">日频截至 ' + esc(asof.short_daily||'—') + '</div></div>' +
+        '<div class="kpi"><div class="k">淡仓 SI (万股)</div><div class="v num">' + siMain + '</div><div class="s">' + (siSub.join(' · ') || ('淡仓截至 '+esc(asof.short_si||'—'))) + '</div></div>' +
+        '<div class="kpi"><div class="k">回补天数 (DTC)</div><div class="v num ' + (st.dtc>=10?'neg':'') + '">' + (st.dtc!=null?(fmtN(st.dtc,1)+' 天'):'—') + '</div><div class="s">淡仓股数 ÷ 近20日均量</div></div>' +
       '</div>' +
 
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">' +
@@ -153,7 +156,18 @@
              ccShort ? ('命中看空 TOP10（20日净流 '+ccShort.net20+'%，强度 '+ccShort.intensity+'）') : '最新交易日未进入 TOP10 异动池') + '</p>' +
           '<p style="font-size:13px;margin:6px 0"><b>期权雷达：</b>' +
             (optHit ? ('命中异动雷达，综合评分 <b>'+optHit.score+'</b>，标的当日涨跌 '+optHit.chg+'%（'+optHit.asof+'）') : '未命中今日期权异动 TOP10') + '</p>' +
+          (st.fin ? ('<p style="font-size:13px;margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--line)"><b>缓存财报摘要：</b>' +
+            (st.fin.roe!=null?('ROE <b>'+st.fin.roe+'%</b> · '):'') +
+            (st.fin.revG!=null?('营收同比 <b>'+st.fin.revG+'%</b> · '):'') +
+            (st.fin.gm!=null?('毛利率 <b>'+st.fin.gm+'%</b>'):'') + '</p>') : '') +
         '</div>' +
+
+        '<div class="panel"><h3>近期关键事件（来自事件驱动库）</h3>' +
+          (evs.length ? ('<table><thead><tr><th>日期</th><th>事件类型</th><th style="text-align:left">细分说明</th></tr></thead><tbody>'+
+            evs.map(function(e){return '<tr><td class="num">'+esc(e[0])+'</td><td><span class="tag2 blue">'+esc(e[1])+'</span></td><td style="text-align:left">'+esc(e[2])+'</td></tr>';}).join('')+'</tbody></table>')
+           : '<p class="mut" style="font-size:13px">暂无近期收录事件，可点上方「事件驱动分析」深度检索。</p>') +
+        '</div>' +
+
         '<div class="panel"><h3>解禁时间表</h3>' +
           (locks.length ? ('<table><thead><tr><th>市场</th><th>解禁日</th><th style="text-align:left">类型</th><th>占总股本</th></tr></thead><tbody>'+
             locks.map(function(e){return '<tr><td>'+e.mkt+'</td><td class="num">'+e.date+'</td><td style="text-align:left">'+esc(e.cat)+'</td><td class="num">'+(e.ratio!=null?e.ratio+'%':'—')+'</td></tr>';}).join('')+'</tbody></table>')
@@ -162,6 +176,8 @@
       '</div>';
 
     document.getElementById('outArea').innerHTML = html;
+    var addB = document.getElementById('btnAddPf');
+    if(addB) addB.onclick = function(){ addToPortfolio(code); };
   }
 
   document.getElementById('goBtn').addEventListener('click', function(){ render(document.getElementById('qCode').value); });

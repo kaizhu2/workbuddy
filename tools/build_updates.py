@@ -15,6 +15,8 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import l1_governance
+import build_l3_cache
 
 if __name__ == "__main__":
     l1_governance.build_governance()
+    build_l3_cache.build_l3_snapshot()
