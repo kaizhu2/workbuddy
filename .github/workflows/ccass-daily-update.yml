@@ -36,7 +36,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install deps
-        run: pip install --quiet requests numpy pandas
+        run: pip install --quiet requests numpy pandas beautifulsoup4
 
       - name: Run CCASS daily update
         working-directory: CCASS/_pipeline

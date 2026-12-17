@@ -114,7 +114,7 @@ def _session():
 def _viewstate(sess):
     if not _TL.vs.get("__VIEWSTATE"):
         g = sess.get(URL, timeout=(8, 20))
-        soup = BeautifulSoup(g.text, "lxml")
+        soup = BeautifulSoup(g.text, "html.parser")
         for k in ("__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION"):
             el = soup.find("input", {"name": k})
             _TL.vs[k] = el.get("value", "") if el else ""
@@ -132,7 +132,7 @@ def fetch_day(sess, code, day):
         "txtStockName": "", "txtParticipantID": "", "txtParticipantName": "", "txtSelPartID": "",
     }
     r = sess.post(URL, data=form, timeout=(8, 25))
-    soup = BeautifulSoup(r.text, "lxml")
+    soup = BeautifulSoup(r.text, "html.parser")
     for k in ("__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION"):
         el = soup.find("input", {"name": k})
         if el is not None:
