@@ -71,7 +71,7 @@
   </section>
 </div>
 
-<footer><div class="wrap">数据源：AAStocks IPO 列表/公司摘要 · 东方财富首发申报与行情 · Nasdaq IPO Calendar · 腾讯前复权日K · WorkBuddy 解禁日历。解禁日期优先取官方披露，未披露处按市场规则推算并标注 est。本页仅为数据研究，不构成投资建议。</div></footer>
+<footer><div class="wrap">数据源：AAStocks IPO 列表/公司摘要 · 东方财富首发申报与行情 · Nasdaq IPO Calendar · 腾讯前复权日K · WorkBuddy 解禁日历（解禁数据均取官方披露：港股披露易公告 / A股东财限售解禁明细 / 美股 SEC 424B4 招股书 lock-up 条款，未收录显示 —）。本页仅为数据研究，不构成投资建议。</div></footer>
 
 <script>
 const FMT=(v,d=2)=>v===null||v===undefined||isNaN(v)?'—':Number(v).toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -134,14 +134,14 @@ function render(){
       <td class="r ${CLS(r.ret1)}">${PCT(r.ret1)}</td><td class="r ${CLS(r.retNow)}">${PCT(r.retNow)}</td>
       <td class="c">${sparkline(SER[key]&&SER[key].pre)}</td>
       <td>${(r.sponsors||[]).map(s=>`<span class="tag sp" title="${esc(s)}">${esc(s)}</span>`).join('')||'—'}</td>
-      <td class="lock-cell">${r.lockupCorner||'—'}${r.lockupEst?'<br><span class="muted">est 推算</span>':''}</td>
-      <td class="lock-cell">${r.lockupHolder||'—'}${r.lockupEst?'<br><span class="muted">est 推算</span>':''}</td>
+      <td class="lock-cell" ${r.lockupNote?`title="${esc(r.lockupNote)}"`:''}>${r.lockupCorner||'—'}</td>
+      <td class="lock-cell" ${r.lockupSource?`title="${esc(r.lockupSource)}"`:''}>${r.lockupHolder||'—'}</td>
     </tr><tr class="detail-row" id="d-${r.code}" style="display:none"><td colspan="15"></td></tr>`;
   }).join('');
   const sn={code:'股票代码',name:'公司名称',sector:'行业',listDate:'上市日期',issuePrice:'发行价',raiseYi:'募资规模',subscription:'认购倍数',mcapListYi:'上市时市值',mcapNowYi:'当前市值',ret1:'上市首日表现',retNow:'上市至今表现',lockupCorner:'IPO解禁',lockupHolder:'老股东解禁'};
   const expandBtn=(!EXPANDED&&rows.length>LIMIT)?` <button class="btn" id="btnAll" style="padding:4px 14px;font-size:12px">展开全部 ${rows.length} 家 ▾</button>`
     :(EXPANDED&&rows.length>LIMIT?` <button class="btn" id="btnAll" style="padding:4px 14px;font-size:12px">收起，仅显示前 ${LIMIT} 家 ▴</button>`:'');
-  $('#note').innerHTML=`当前显示 <b>${shown.length}</b> / ${rows.length} 家 · 默认按上市日期从新到旧，点击表头排序（当前：${sn[SORT.k]} ${SORT.d<0?'↓降序':'↑升序'}）· * 募资规模为按发行股数比例估算 · est = 按规则推算的解禁日。点击蓝色公司名展开详情。${CUR==='US'?' · 美股招股书不披露超额认购倍数，该列以 — 表示；保荐人取自 SEC 424B4 招股书。':''}${expandBtn}`;
+  $('#note').innerHTML=`当前显示 <b>${shown.length}</b> / ${rows.length} 家 · 默认按上市日期从新到旧，点击表头排序（当前：${sn[SORT.k]} ${SORT.d<0?'↓降序':'↑升序'}）· * 募资规模为按发行股数比例估算 · 解禁日期均取自官方来源（解禁日历 / 东财解禁明细 / SEC 招股书），未收录处显示 —，不做推算。点击蓝色公司名展开详情。${CUR==='US'?' · 美股招股书不披露超额认购倍数，该列以 — 表示；保荐人取自 SEC 424B4 招股书。':''}${expandBtn}`;
   const ba=$('#btnAll');
   if(ba)ba.onclick=()=>{EXPANDED=!EXPANDED;render();};
   document.querySelectorAll('.stock-link').forEach(el=>el.onclick=()=>expand(el.dataset.k,el));
@@ -186,10 +186,11 @@ async function expand(k,el){
         <div class="name-list"><b>律师团：</b>${(r.lawyers||[]).map(x=>`<span>${esc(x)}</span>`).join('')||'<span class="muted">招股书未收录</span>'}</div>
       </div>
       <div class="info-card"><h4>解禁时间表</h4>
-        <table class="lock-table"><tr><td>IPO基石 / 战略配售解禁</td><td>${r.lockupCorner} ${days(r.lockupCorner)}</td></tr>
-        <tr><td>老股东 / 控股股东解禁</td><td>${r.lockupHolder} ${days(r.lockupHolder)}</td></tr>
+        <table class="lock-table"><tr><td>IPO基石 / 战略配售解禁</td><td>${r.lockupCorner?r.lockupCorner+' '+days(r.lockupCorner):'—'}</td></tr>
+        <tr><td>老股东 / 控股股东解禁</td><td>${r.lockupHolder?r.lockupHolder+' '+days(r.lockupHolder):'—'}</td></tr>
         <tr><td>当前市值 / 上市时市值</td><td>${FMT(r.mcapNowYi,1)} / ${FMT(r.mcapListYi,1)} 亿</td></tr>
         <tr><td>认购倍数 / 一手中签率</td><td>${r.subscription?FMT(r.subscription,1)+'×':'—'} / ${esc(r.winRate||'—')}</td></tr></table>
+        ${r.lockupNote||r.lockupSource?`<div class="note">解禁来源：${esc(r.lockupNote||'')}${r.lockupNote&&r.lockupSource?' · ':''}${esc(r.lockupSource||'')}</div>`:''}
         <div class="note">${esc(r.source||'')}</div>
       </div>
     </div></div>`;
