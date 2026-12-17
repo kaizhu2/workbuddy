@@ -77,30 +77,49 @@ jobs:
           if [ -z "$M" ]; then M=ALL; fi
           if [ -z "$D" ]; then D=10; fi
 
-          # 港股统一走「全市场逐日 + DI」，ALL 与 HK 共用同一段，避免 ALL 漏掉权益披露
-          hk_full() {
+          # 港交所「披露权益」(DI) 与 A/美股/港股公告抓取互不依赖、写的文件也不重叠
+          # （DI 只写 hk_di.jsonl + cache/di_*；其余写 feed.jsonl.gz / hk_day.jsonl），
+          # 因此把 DI 放后台与 A/美股并行跑，墙钟时间取两者较长者，而非两者相加。
+          # 已抓过的 fid 走缓存不再请求；并发由 fetch_hk_di_inc.py 控制（默认 8）。
+          DI_PID=""
+          if [ "$M" = "ALL" ] || [ "$M" = "HK" ]; then
+            ( python fetch_hk_di_inc.py $D ) > /tmp/hk_di.log 2>&1 &
+            DI_PID=$!
+            echo "港股 DI 抓取已后台启动 (pid=$DI_PID, workers=8)"
+          fi
+
+          hk_day() {
             if [ "${{ github.event.inputs.full }}" = "true" ]; then
               python fetch_hk_day.py $D
             else
               python fetch_hk_day.py $D --fast
             fi
-            python build_data.py merge-shard --file data/hk_day.jsonl
-            # 港交所「披露权益」(DI)：与披露易公告是两套系统，必须单独抓。
-            # DI 无全市场接口，只能按重点池逐只查；已抓过的 fid 走缓存不再请求。
-            python fetch_hk_di_inc.py $D || echo "DI 抓取部分失败，继续"
-            python build_data.py merge-shard --file data/hk_di.jsonl
           }
 
           if [ "$M" = "ALL" ]; then
             python build_data.py universe
             python build_data.py update --market US --days $D
             python build_data.py update --market A --days $D
-            hk_full
+            hk_day
           elif [ "$M" = "HK" ]; then
-            hk_full
+            hk_day
           else
             python build_data.py update --market $M --days $D
           fi
+
+          # 等后台 DI 抓取结束并回显日志（失败不阻断，沿用存量）
+          if [ -n "$DI_PID" ]; then
+            wait $DI_PID || echo "DI 抓取部分失败，继续"
+            echo "===== 港股 DI 抓取日志 ====="
+            cat /tmp/hk_di.log
+          fi
+
+          # 所有分片抓完后统一并入 feed（按 id 去重，顺序不影响结果）
+          for f in data/hk_day.jsonl data/hk_di.jsonl; do
+            if [ -f "$f" ]; then
+              python build_data.py merge-shard --file "$f"
+            fi
+          done
       - name: Summaries
         working-directory: announcement
         run: |

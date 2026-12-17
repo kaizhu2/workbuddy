@@ -3,8 +3,9 @@
 """增量抓取港交所权益披露（DI），只跑「重点列表」里的港股。
 
 设计要点：
-  * 只抓重点股票池（universe.HK.top），不做全市场——DI 不支持空条件全市场检索，
-    逐只查 3000 只要几小时，而重点池 50 只几分钟就够。
+  * 只抓重点股票池（watchlist.HK），不做全市场——DI 不支持空条件全市场检索，
+    逐只查 3000 只要几小时，重点池（港股通剔除 ETF 且日均成交额≥1000万港币）
+    约 580 只，用 8 并发约十几分钟即可完成。
   * 窗口只取最近 N 天（默认 10），命中过的事件（id 已在缓存里）直接跳过，
     连明细页都不再请求，因此重复运行成本很低。
   * cache/di_seen.json 记录已抓过的 fid，避免二次拉取明细。
@@ -38,7 +39,7 @@ def save_seen(s):
 
 def codes_from_universe():
     """抓自定义重点池：优先 data/watchlist.json（页面编辑后同步），
-    其次 universe.HK.top（默认市值前 50）。DI 每只约 2-4 秒，4 并发下 100 只约 3-5 分钟。"""
+    其次 universe.HK.top（默认市值前 50）。DI 每只约 2-4 秒，并发抓取。"""
     w = B.load_watchlist()
     if w:
         return list(w["HK"])
@@ -46,7 +47,7 @@ def codes_from_universe():
     return list(u["HK"].get("top") or [])
 
 
-def main(days=10, limit=None, verbose=True, workers=4):
+def main(days=10, limit=None, verbose=True, workers=8):
     codes = codes_from_universe()
     if limit:
         codes = codes[:limit]
@@ -63,7 +64,8 @@ def main(days=10, limit=None, verbose=True, workers=4):
         except Exception:
             return c, []
 
-    # DI 站点单请求 2-4 秒，4 并发能把 50 只压到 2 分钟内
+    # DI 站点单请求 2-4 秒，并发抓取；workers 默认 8（可用第 3 个命令行参数覆盖）
+    print("[HK-DI] 并发 workers=%d，股票 %d 只" % (workers, len(codes)), flush=True)
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = [ex.submit(work, c) for c in codes]
         for fu in as_completed(futs):
@@ -99,4 +101,5 @@ def main(days=10, limit=None, verbose=True, workers=4):
 if __name__ == "__main__":
     days = int(sys.argv[1]) if len(sys.argv) > 1 else 10
     lim = int(sys.argv[2]) if len(sys.argv) > 2 else None
-    main(days=days, limit=lim)
+    wk = int(sys.argv[3]) if len(sys.argv) > 3 else 8
+    main(days=days, limit=lim, workers=wk)
