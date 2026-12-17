@@ -587,6 +587,13 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .inv-sec-hd b{font-size:13px;color:#1b2129}
 .inv-sec-hd span{font-size:10.5px;color:#98a2ad}
 .inv-sec-hd + .ov-kpis{margin-top:10px}
+/* 总览页：全国库存专区（整行分区，KPI 在上、图在下） */
+.inv-section{margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:12px;
+  padding:4px 15px 10px;box-shadow:var(--shadow)}
+.inv-section-hd{padding:11px 0 2px;font-size:13.5px;font-weight:650;color:#151a21}
+.inv-section-hd span{font-size:11px;font-weight:400;color:var(--ink3);margin-left:10px}
+.inv-section .ov-kpis{margin:8px 0 10px}
+.inv-section .card{border:none;box-shadow:none;padding:0}
 .eq-sortable{cursor:pointer;user-select:none}
 .eq-sortable:hover{color:#2d6cdf}
 .eq-sortable .arw{font-size:9px;color:#9aa3ad;margin-left:3px}

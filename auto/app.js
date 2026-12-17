@@ -788,6 +788,7 @@
         updated: B.meta.generated_at,
         summary: summary,
         viewpoint: viewpoint,
+        viewpointFold: true,
         columns: cols
       };
     },
@@ -3218,6 +3219,42 @@
       + '<div class="hdr"><button type="button" class="csvbtn" data-ovcsv="' + key + '">导出 CSV</button></div></div>';
   }
 
+  /* ===== 海外渠道库存估算（sell-in/sell-out 差额法） ===== */
+  function ovInvHtml(){
+    var X = window.OVERSEAS_INVENTORY_DATA;
+    if(!X || !X.countries) return '';
+    var cs = X.countries;
+    var A = cs.filter(function(r){return r.grade==='A';});
+    var stocked = cs.filter(function(r){return r.estStock!=null;});
+    var hi = stocked.slice().sort(function(a,b){return b.estStock-a.estStock;})[0];
+    var cumStock = cs.reduce(function(s,r){return s+r.netFlow;},0);
+    var note = '估算方法：渠道库存净变化 ＝（出口 − 转口 − 在途）+ 当地工厂供给 − 终端注册销量。'
+      + '出口为报关/装船口径含在途；转口枢纽（比利时/阿联酋等）出口目的国≠最终消费国；'
+      + '当地工厂供给仅计已披露量产。库存水位＝期初1.2月＋净流折算（折减系数0.6），C 级枢纽/数据稀疏市场不适用、留空。'
+      + '来源：' + (X.meta.sources ? X.meta.sources[0] : '中国汽车报/乘联分会') + ' 等。';
+    return '<div class="inv-sec-hd" style="margin-top:22px"><b>海外主要国家渠道库存估算</b>'
+      + '<span>sell-in/sell-out 差额法 · 含在途滞后与转口调整 · ' + X.meta.period + ' · 方向性估算</span></div>'
+      + '<div class="ov-kpis">'
+      +   '<div><span>覆盖市场</span><b>' + cs.length + '</b><i>国 · A级 '+A.length+' / B级 '+cs.filter(function(r){return r.grade==="B";}).length+' / C级 '+cs.filter(function(r){return r.grade==="C";}).length+'</i></div>'
+      +   '<div><span>最高库存水位(估)</span><b>' + (hi?fx(hi.estStock,2):'—') + '</b><i>个月 · ' + (hi?hi.country:'—')+' · 警戒1.5</i></div>'
+      +   '<div><span>样本净流向</span><b class="' + (cumStock>=0?'down':'up') + '">' + (cumStock>=0?'+':'') + fx(cumStock,0) + '</b><i>万辆 · 十国合计半年净变化</i></div>'
+      +   '</div>'
+      + '<div class="card">' + ovHead('各国渠道库存净变化与水位', '净流量（柱，万辆）+ 估算水位（点，月，右轴）', 'ovinv')
+      +   '<div class="eq-chart" id="ec-ov-inv"></div>'
+      +   '<div class="fx">' + note + '</div></div>'
+      + '<div class="card">' + ovHead('海外库存估算明细', '出口 / 转口 / 在途 / 终端 / 净流 / 置信度', 'ovinvtable')
+      +   '<div id="ov-inv-table"></div>'
+      +   '<div class="fx">A 级＝出口与终端注册均可靠；B 级＝终端为行业估算；C 级＝转口枢纽或数据稀疏，仅给方向不给水位。净流为正=当期累库、为负=去库。数值为半年度估算，看相对高低与趋势，勿作精确绝对量。</div></div>'
+      + '<details class="ov-src"><summary>海外库存 · 方法与来源（' + X.meta.sources.length + ' 项）</summary>'
+      +   '<div class="ov-src-row"><b>核心方程：</b>' + X.meta.method.core + '</div>'
+      +   '<div class="ov-src-row"><b>在途：</b>' + X.meta.method.inTransit + '</div>'
+      +   '<div class="ov-src-row"><b>转口：</b>' + X.meta.method.reexport + '</div>'
+      +   '<div class="ov-src-row"><b>水位：</b>' + X.meta.method.invMon + '</div>'
+      +   '<div class="ov-src-row"><b>边界：</b>' + X.meta.note + '</div>'
+      +   X.meta.sources.map(function(s,i){ return '<div class="ov-src-row"><b>S'+(i+1)+'</b> '+s+'</div>'; }).join('')
+      + '</details>';
+  }
+
   function ovCharts(){
     var D = window.OVERSEAS_DATA;
     if(!D || !D.factories) return '';
@@ -3246,6 +3283,7 @@
       + '<div class="card">' + ovHead('年度整车出口', '中汽协 / 公司披露 · 万辆 · 含商用车', 'annual')
       +   '<div id="ov-annual"></div>'
       +   '<div class="fx">年度整车出口含商用车，与上方月度新能源乘用车出口口径不同，不可直接比较；中国重汽为重卡出口口径；2026 为年内累计（奇瑞/上汽/比亚迪截至 8 月，重汽截至 9 月）。</div></div>'
+      + ovInvHtml()
       + '<details class="ov-src"><summary>数据来源与口径（' + Object.keys(D.meta.sources).length + ' 项）</summary>'
       +   Object.keys(D.meta.sources).map(function(k){
             var s = D.meta.sources[k], u = (s.match(/https?:\/\/[^\s]+/) || [''])[0];
@@ -3463,6 +3501,7 @@
 
   function ovCsv(kind){
     var D = window.OVERSEAS_DATA;
+    if(kind==='ovinv' || kind==='ovinvtable'){ return ovInvCsv(); }
     if(kind==='factories' || kind==='factories2'){
       var rows=[['集团','工厂','国家','城市','状态','投产年','规划产能(万辆/年)','实际产量/交付(披露)','主要车型','来源']];
       ovSelected().forEach(function(f){
@@ -3487,10 +3526,79 @@
     return rows3;
   }
 
+  /* 海外库存估算：净流柱 + 水位点（右轴） */
+  function ovInvOption(){
+    var X = window.OVERSEAS_INVENTORY_DATA;
+    if(!X) return {};
+    var cs = X.countries.slice().sort(function(a,b){ return b.netFlow - a.netFlow; });
+    var names = cs.map(function(r){ return r.country; });
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: {left: 12, right: 52, top: 40, bottom: 30, containLabel: true},
+      legend: EC.legend(['渠道库存净流(左轴)', '估算库存水位(右轴·月)']),
+      tooltip: EC.tipAxis(function(ps){
+        var i = ps[0].dataIndex, r = cs[i];
+        return '<b>' + r.country + '</b>　<span style="color:#9aa3ad">' + r.grade + ' 级 · ' + r.status + '</span>'
+          + '<br>2026H1 出口 ' + fx(r.exp26h1,1) + ' 万辆（同比 ' + (r.exp25h1? ((r.exp26h1/r.exp25h1-1)*100).toFixed(0):'—') + '%）'
+          + '<br>终端销量(估) ' + fx(r.retail26h1,1) + ' 万辆'
+          + '<br>转口 ' + fx(r.reexport,1) + ' · 在途 ' + fx(r.transit,1) + ' · 本地产 ' + fx(r.localProd,1) + ' 万辆'
+          + '<br>净流 <b style="color:' + (r.netFlow>=0?MC.down:MC.up) + '">' + (r.netFlow>=0?'+':'') + fx(r.netFlow,1) + '</b> 万辆'
+          + '<br>估算水位 ' + (r.estStock!=null? fx(r.estStock,2)+' 个月':'—（'+r.grade+'级不适用）');
+      }),
+      xAxis: EC.ax({type:'category', data:names, axisLabel:{color:'#6b7580', fontSize:10, interval:0, rotate:30}}),
+      yAxis: [
+        EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+               axisLabel:{color:'#6b7580', fontSize:10}}),
+        EC.ax({type:'value', name:'月', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+               splitLine:{show:false}, min:0, max:4, axisLabel:{color:'#8b95a0', fontSize:10}})
+      ],
+      series: [
+        {name:'渠道库存净流(左轴)', type:'bar', barMaxWidth:22, yAxisIndex:0,
+         data:cs.map(function(r){ return {value:fxNum(r.netFlow,2), itemStyle:{color:r.netFlow>=0?MC.down:MC.up, borderRadius:r.netFlow>=0?[3,3,0,0]:[0,0,3,3]}}; }),
+         markLine:{silent:true, symbol:'none', label:{show:false},
+           lineStyle:{color:'#c8ced6', width:1}, data:[{yAxis:0}]}},
+        {name:'估算库存水位(右轴·月)', type:'scatter', yAxisIndex:1, symbolSize:10,
+         itemStyle:{color:'#a9812f', borderColor:'#fff', borderWidth:1},
+         data:cs.map(function(r){ return r.estStock!=null ? [r.country, fxNum(r.estStock,2)] : null; }).filter(function(x){return x;}),
+         markLine:{silent:true, symbol:'none', label:{show:true, position:'insideEndTop', fontSize:10, color:'#b4554d', formatter:'警戒1.5'},
+           lineStyle:{color:'#c96a62', type:'dashed', width:1.2}, data:[{yAxis:1.5}]}}
+      ]
+    };
+  }
+  function ovInvTable(){
+    var X = window.OVERSEAS_INVENTORY_DATA, el = document.getElementById('ov-inv-table');
+    if(!X || !el) return;
+    var rows = X.countries.slice().sort(function(a,b){ return b.netFlow - a.netFlow; });
+    var gc = {A:'#12874a', B:'#a8711a', C:'#8a939e'};
+    var html = '<div class="tbl-wrap"><table><thead><tr>'
+      + '<th class="rowh">国家</th><th>等级</th><th>出口26H1</th><th>同比</th><th>终端(估)</th>'
+      + '<th>转口</th><th>在途</th><th>本地产</th><th>净流</th><th>状态</th><th>水位(月)</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      var yoy = r.exp25h1 ? ((r.exp26h1/r.exp25h1-1)*100).toFixed(0)+'%' : '—';
+      html += '<tr><td class="rowh">'+r.country+'</td>'
+        + '<td><span style="color:'+gc[r.grade]+';font-weight:650">'+r.grade+'</span></td>'
+        + '<td>'+fx(r.exp26h1,1)+'</td><td>'+yoy+'</td><td>'+fx(r.retail26h1,1)+'</td>'
+        + '<td>'+fx(r.reexport,1)+'</td><td>'+fx(r.transit,1)+'</td><td>'+(r.localProd?fx(r.localProd,1):'—')+'</td>'
+        + '<td class="'+(r.netFlow>=0?'down':'up')+'">'+(r.netFlow>=0?'+':'')+fx(r.netFlow,1)+'</td>'
+        + '<td>'+r.status+'</td>'
+        + '<td>'+(r.estStock!=null?fx(r.estStock,2):'<span class="nil">—</span>')+'</td></tr>';
+    });
+    html += '</tbody></table></div>';
+    el.innerHTML = html;
+  }
+  function ovInvCsv(){
+    var X = window.OVERSEAS_INVENTORY_DATA;
+    var rows = [['国家','等级','出口26H1(万辆)','出口25H1','终端销量(估)','转口','在途','本地产','净流','状态','估算水位(月)']];
+    X.countries.forEach(function(r){
+      rows.push([r.country,r.grade,r.exp26h1,r.exp25h1,r.retail26h1,r.reexport,r.transit,r.localProd,r.netFlow,r.status,r.estStock!=null?r.estStock:'']);
+    });
+    return rows;
+  }
+
   function initOverseasCharts(){
     var D = window.OVERSEAS_DATA;
     if(!D || !window.echarts) return;
-    ovKpi(); ovTable(); ovAnnual();
+    ovKpi(); ovTable(); ovAnnual(); ovInvTable();
     /* 月度出口 / 集团对比 */
     ['month','peers'].forEach(function(k){
       var el = document.getElementById('ec-ov-'+k);
@@ -3502,6 +3610,16 @@
         if(window.EC) EC.track(c);
       }catch(e){ console.error('ov chart '+k, e); }
     });
+    /* 海外库存估算图 */
+    var invEl = document.getElementById('ec-ov-inv');
+    if(invEl && window.OVERSEAS_INVENTORY_DATA){
+      try{
+        var ic = echarts.init(invEl, null, {renderer:'canvas'});
+        ic.setOption(ovInvOption());
+        OVINST.inv = ic;
+        if(window.EC) EC.track(ic);
+      }catch(e){ console.error('ov inv chart', e); }
+    }
     /* 世界地图：读取本地 GeoJSON 后注册 */
     var mapEl = document.getElementById('ov-map');
     fetch('./vendor/map/world.json').then(function(r){ return r.json(); }).then(function(geo){
@@ -4902,18 +5020,26 @@
           + '为官方真实值、缺失月线性插值，非本站用批发−零售倒推；柱高即官方库存月份，超过 1.5 为警戒线。'
           + '库存量＝系数×近 3 月均终端零售。批零差（在榜批发−出口−零售）因三者口径不一致，仅作边际方向参考、不用于推算绝对水位——2026 年官方系数多在 1.4–1.95、库存预警指数升至 68%，为高位累库。'
           + '来源：中国汽车流通协会 cada.cn。';
-        invCard = ovInvKpi()
-          + ecCard('ov-inv','全国渠道库存与库存月份','中国汽车流通协会 · 经销商库存系数（月）· 截至 '+IV.meta.asof,noteInv,'',360);
+        invCard = '<div class="inv-section">'
+          + '<div class="inv-section-hd">全国渠道库存 <span>CADA 官方经销商库存系数 · 截至 '+IV.meta.asof+'</span></div>'
+          + ovInvKpi()
+          + ecCard('ov-inv','库存月份与渠道库存量','柱＝官方库存月份（月）· 线＝库存量（万辆，右轴）',noteInv,'',320)
+          + '</div>';
       }
 
-      return '<div class="charts">'
-        + ecCard('ov-week','过去一周 · 零售与订单趋势','近 8 周 · 周日均零售 vs 第三方周订单',noteWeek,'',340)
-        + ecCard('ov-brand-yoy','过去一月 · 品牌批发同比',lastM+' 月 vs 上年同月 · 涨绿跌红','厂商官方口径（含出口），按单月同比排序；悬停看环比与当月销量。', '',360)
-        + ecCard('ov-month','过去一月 · 大盘走势','近 6 月 · 乘联会零售 / 中汽协产销','乘联会零售为终端上险口径，中汽协产销为厂商批发口径；两者不可直接相加，看方向与背离。','',340)
+      /* 分区组织：一周 → 一月 → 库存 → 数据点评 → 新车日历 */
+      var html = '<div class="charts">'
+        + '<div class="cs-hd">① 过去一周 · 高频拐点<span>周日均零售（乘联分会）与第三方周订单，观察需求热度与新车脉冲</span></div>'
+        + ecCard('ov-week','零售与订单趋势','近 8 周 · 周日均零售 vs 第三方周订单',noteWeek,'',320)
+        + '<div class="cs-hd">② 过去一月 · 大盘与结构<span>品牌批发同比、乘联会零售与中汽协产销，口径并列看方向</span></div>'
+        + ecCard('ov-brand-yoy','品牌批发同比',lastM+' 月 vs 上年同月 · 涨绿跌红','厂商官方口径（含出口），按单月同比排序；悬停看环比与当月销量。', '',340)
+        + ecCard('ov-month','大盘走势','近 6 月 · 乘联会零售 / 中汽协产销','乘联会零售为终端上险口径，中汽协产销为厂商批发口径；两者不可直接相加，看方向与背离。','',320)
         + yoy3Card
-        + invCard
         + '</div>'
-        + narrative + calHtml;
+        + invCard
+        + narrative
+        + calHtml;
+      return html;
     }
 
   };
@@ -4957,13 +5083,6 @@
       return;
     }
 
-    var chips = ''
-      + '<span class="chip">来源 <b>' + item.source + '</b></span>'
-      + '<span class="chip">频率 <b>' + item.freq + '</b></span>'
-      + '<span class="chip">覆盖 <b>' + data.range + '</b></span>'
-      + '<span class="chip">行数 <b>' + data.count + '</b></span>'
-      + '<span class="chip">更新 <b>' + data.updated + '</b></span>';
-
     function buildTable(cols, rows){
       var sortOn = !!data.sortable;
       var th = cols.map(function(c, ci){
@@ -5001,19 +5120,20 @@
       tableHtml = buildTable(data.columns, data.rows);
     }
 
+    var vpTop = data.viewpointFold ? '' : (data.viewpoint ? '<div class="mktview-wrap">' + data.viewpoint + '</div>' : '');
+    var vpBottom = data.viewpointFold ? (data.viewpoint ? '<details class="meth"><summary>口径说明与数据边界（点击展开）</summary>' + data.viewpoint + '</details>' : '') : '';
     view.innerHTML =
         '<div class="head"><div>'
       +   '<div class="crumb">' + item.crumb + '</div>'
       +   '<h1>' + item.title + '</h1>'
-      +   '<div class="chips">' + chips + '</div>'
       + '</div></div>'
-      + '<div class="stat">' + data.summary + '</div>'
-      + (data.viewpoint ? '<div class="mktview-wrap">' + data.viewpoint + '</div>' : '')
+      + vpTop
       + charts
       + (data.custom ? ''
          : '<div class="toolbar"><div class="n">共 <b>' + data.count + '</b> 行 · 月份自上而下</div>'
          +   '<div>表头固定，区域可滚动</div></div>')
       + tableHtml
+      + vpBottom
       + (data.custom ? ''
          : '<details><summary>口径与数据边界</summary>'
          +   '<p><b>口径：</b>' + item.note + '</p>'

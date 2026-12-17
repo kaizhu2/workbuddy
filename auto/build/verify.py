@@ -156,5 +156,25 @@ else:
     if last_im is not None and not (1.0 <= last_im <= 2.5):
         print("  ! 最新月库存月份 %.2f 超出 CADA 合理量级(1.0–2.5)，疑似回退到错误算法" % last_im); ok = False
 
+# 海外渠道库存估算
+ov = load_js("overseas_inventory_data.js", "OVERSEAS_INVENTORY_DATA")
+if not ov or not ov.get("countries") or len(ov["countries"]) < 6:
+    print("✗ 海外库存数据缺失或国家不足 6 个"); ok = False
+else:
+    cs = ov["countries"]
+    gA = sum(1 for r in cs if r.get("grade") == "A")
+    gB = sum(1 for r in cs if r.get("grade") == "B")
+    gC = sum(1 for r in cs if r.get("grade") == "C")
+    stocked = sum(1 for r in cs if r.get("estStock") is not None)
+    cNoStock = sum(1 for r in cs if r.get("grade") == "C" and r.get("estStock") is None)
+    print("✓ 海外库存 %d 国（A %d / B %d / C %d，水位估算 %d 国）· %s" % (
+        len(cs), gA, gB, gC, stocked, ov["meta"]["period"]))
+    if gA < 3: print("  ! A 级市场不足 3 个"); ok = False
+    # C 级转口枢纽不应给水位绝对值（防误用）
+    if gC > 0 and cNoStock != gC:
+        print("  ! 存在 C 级市场给出库存水位绝对值，与口径不符"); ok = False
+    has_flow = all(r.get("netFlow") is not None for r in cs)
+    if not has_flow: print("  ! 部分国家缺净流量"); ok = False
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)
