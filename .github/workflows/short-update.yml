@@ -5,8 +5,9 @@ name: 做空数据更新 (Short Interest Desk)
 # 只提交 short/ 目录，绝不使用 git add -A，避免覆盖其他项目的数据更新。
 on:
   schedule:
-    - cron: "0 20 * * *"   # 北京次日 04:00（主）
+    - cron: "0 20 * * *"   # 北京次日 04:00（主，回补昨日已发布数据）
     - cron: "0 2 * * *"    # 北京 10:00（兜底，GitHub schedule 常延迟）
+    - cron: "30 11 * * 1-5" # 北京 19:30 工作日晚间（抓当日港股收盘后数据）
   workflow_dispatch: {}
 
 permissions:
