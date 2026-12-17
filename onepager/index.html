@@ -81,11 +81,23 @@
     <!-- 财报收入流向 -->
     <section id="revenue">
       <div class="sh"><span class="en">02 / Revenue Flow</span><h2>财报收入流向</h2><div class="line"></div></div>
-      <p class="sub">按最近一期季报（港股多为中报）与年报标签切换，展示「收入来源 → 总收入 → 毛利 → 营业利润 → 净利润」的损益流向。数值取自上市公司公开财报，口径与单位见每张图下方。</p>
+      <p class="sub">按最近一期季报（港股披露季报者取最近季报，否则取中报）与年报标签切换，展示「收入来源 → 总收入 → 毛利 → 营业利润 → 净利润」的损益流向。数值取自上市公司公开财报，口径与单位见每张图下方。</p>
       <div class="panel pad">
         <div class="tabs" id="revTabs"></div>
         <div class="sankey-wrap"><div id="sankey"></div></div>
         <div class="sankeyfoot" id="sankeyFoot"></div>
+      </div>
+    </section>
+
+    <!-- 分业务成长（分部收入 + 同比） -->
+    <section id="seggrowth">
+      <div class="sh"><span class="en">02b / Segment Growth</span><h2>分业务成长</h2><div class="line"></div></div>
+      <p class="sub">按财年 / 季度展示各业务分部收入（堆叠柱，左轴）与同名分部收入同比（折线，右轴），可切换年度 / 季度口径、点击图例开关分部。分部名称变化或上年缺披露处同比折线断开；披露口径变化见图表下方。</p>
+      <div class="panel pad">
+        <div class="seg-toolbar"><div class="tabs" id="segGrowthTabs"></div></div>
+        <div id="segGrowthChart" class="chart-seg"></div>
+        <div class="chartfoot" id="segGrowthFoot"></div>
+        <div class="seg-events" id="segGrowthEvents"></div>
       </div>
     </section>
 
@@ -139,6 +151,7 @@
         <p><b>股价与成交额：</b>A股 / 港股用腾讯前复权日线（已处理拆合股与分红），美股优先东方财富后复权、降级用新浪日线 + 拆合股侦测；成交额 = 成交量 × 前复权价估算。均线 MA5/10/20 基于同一前复权收盘价计算，三种颜色分别对应 MA5 / MA10 / MA20（见图例）。PE / PB / PS 估值带为近 5 年对应 NTM 估值的均值 ±1 标准差，以对应颜色的稀疏斜虚线铺满区域，由「估值 ±1σ」开关统一控制，三条估值线可分别开关。</p>
         <p><b>财报流向与三大报表：</b>东方财富 F10 三大报表（A股通用报表 / 港股 PC 报表 / 美股 SEC 报表），统一映射到标准科目名称；收入分项可能与总收入存在四舍五入误差；无分部披露时以「营业收入」单节点呈现。亏损公司按技能规范以红色标注经营亏损 / 净亏损节点。</p>
         <p><b>业务拆分：</b>年报与季报（中报）分别按各自报告期取数，尽量拆到二级分部。<b>A股</b>用东财 F10 主营构成（产品 / 业务分部，展开「其中:」父子结构）；<b>港股</b>优先用东财 F10 原生产品结构，A+H / ADR 用对应 A股 / 美股口径（披露更细，如美的 5 大分部），收入科目类退化时回退内置模型；<b>美股</b>用东财 F10 产品结构 / 地区结构，收入科目期自动回退到业务分部期。分部按公司披露口径归并（含子分部），金融 / 无结构化披露公司用内置业务线模型（脚注标注估算）。原始产品行按占比还原到当期营收；业务单一或确实无分部披露的公司以单节点呈现。</p>
+        <p><b>分业务成长 / 核心 KPI：</b>与 <a href="../segments/">业务分部透视</a> 同口径。优先读取本地快照（云端每日更新），未入库标的由页面实时抓取东财 F10 分部与主指标；分部收入由财年内累计值还原为单季，报告期按披露口径（季度 / 半年度）切换，折线为同名分部同比。港股「最近业绩」：披露季报者（DATE_TYPE_CODE 003 / 004）取最近一期季报，否则取中报。</p>
         <p><b>免责：</b>数据来自公开免费接口，可能有延迟或缺失，仅供研究参考，不构成投资建议。</p>
       </div>
       <div>
@@ -153,6 +166,7 @@
 <script src="../common-update.js"></script>
 <script src="../header.js"></script>
 <script src="./live.js"></script>
+<script src="./embed.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

@@ -223,6 +223,21 @@ section{margin-top:30px;scroll-margin-top:70px}
   background:repeating-linear-gradient(45deg,transparent,transparent 9px,rgba(120,135,150,.035) 9px,rgba(120,135,150,.035) 18px)}
 .chart-legend i.lg-hatch{background-image:repeating-linear-gradient(45deg,transparent 0 2px,rgba(0,0,0,.32) 2px 3px);border:1px solid rgba(0,0,0,.1)}
 
+/* 分业务成长 */
+.chart-seg{height:440px;width:100%}
+.seg-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.seg-toolbar .tabs{margin-bottom:0}
+.seg-events{margin-top:10px;border-top:1px solid var(--line2);padding-top:10px}
+.seg-events h4{font-size:12px;margin:0 0 7px;font-weight:700;color:var(--ink2);display:flex;align-items:center;gap:7px}
+.seg-events h4 .warn{color:var(--gold);font-size:13px}
+.seg-events ul{margin:0;padding:0;list-style:none}
+.seg-events li{font-size:11.5px;color:var(--ink2);padding:5px 0;border-bottom:1px dashed var(--line2);line-height:1.6;display:flex;gap:9px}
+.seg-events li b{color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.seg-events li .tag{flex:none;font-size:10px;font-weight:700;color:var(--gold);background:rgba(169,129,47,.1);border:1px solid rgba(169,129,47,.25);border-radius:5px;padding:1px 6px;white-space:nowrap;align-self:flex-start}
+.core-kpi .kpi6{margin-bottom:11px}
+.core-kpi .kpi6:last-of-type{margin-bottom:0}
+.core-kpi a{color:var(--blue)}
+
 /* footer */
 footer{margin-top:40px;border-top:1px solid var(--line);padding:24px 0 40px}
 .fg{display:grid;grid-template-columns:2fr 1fr;gap:40px}

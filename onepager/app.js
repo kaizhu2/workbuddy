@@ -27,6 +27,7 @@ const S = {
   profile: null, kline: null, income: null, peers: null,
   bands: {}, revTab: null, pcChart: null,
   statements: null, stmtPeriod: null, stmtType: 'inc',
+  hkQuarter: false,   // 该港股是否披露季报（DATE_TYPE_CODE 003 一季报 / 004 三季报）
 };
 
 function status(msg, type) {
@@ -341,12 +342,19 @@ function stmtRows(sym, type) {
   const reps = STMT_REPS[sym.mkt];
   const source = sym.mkt === 'US' ? 'SECURITIES' : 'F10';
   const pageSize = sym.mkt === 'A' ? '16' : sym.mkt === 'HK' ? '600' : '800';
-  // 港股只保留年报 / 中报 / 季报三类期型，减少无关行数
-  const filter = stmtSecFilter(sym) + (sym.mkt === 'HK' ? '(DATE_TYPE_CODE in ("001","002","003"))' : '');
+  // 港股保留年报 / 中报 / 一季报 / 三季报四类期型（004=三季报，腾讯等披露季报的公司最新一期是它）
+  const filter = stmtSecFilter(sym) + (sym.mkt === 'HK' ? '(DATE_TYPE_CODE in ("001","002","003","004"))' : '');
   const p = emGet({
     reportName: reps[type], columns: 'ALL', pageSize, pageNumber: '1',
     source, client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1', filter,
-  }, 25000).then(j => ((j.result || {}).data) || []).catch(() => []);
+  }, 25000).then(j => {
+    const data = ((j.result || {}).data) || [];
+    // 判定该港股是否披露季报（003 一季报 / 004 三季报），供桑基图与三大报表 tab 标签共用
+    if (sym.mkt === 'HK' && type === 'inc') {
+      S.hkQuarter = data.some(r => String(r.DATE_TYPE_CODE) === '003' || String(r.DATE_TYPE_CODE) === '004');
+    }
+    return data;
+  }).catch(() => []);
   STMT_ROWS.set(key, p);
   return p;
 }
@@ -364,7 +372,7 @@ function stmtRowsOf(rows, sym, type, kind) {
   if (sym.mkt === 'HK') {
     return (rows || []).filter(r => kind === 'a'
       ? String(r.DATE_TYPE_CODE) === '001'
-      : (String(r.DATE_TYPE_CODE) === '002' || String(r.DATE_TYPE_CODE) === '003'));
+      : (String(r.DATE_TYPE_CODE) === '002' || String(r.DATE_TYPE_CODE) === '003' || String(r.DATE_TYPE_CODE) === '004'));
   }
   // 美股：年报取 001；季报的资产负债表取季末时点（004/002），利润表 / 现金流取单季报
   if (kind === 'a') return (rows || []).filter(r => String(r.DATE_TYPE_CODE) === '001');
@@ -379,7 +387,19 @@ async function fetchIncomeAnnual(sym) {
 async function fetchIncomeQuarter(sym) {
   const rows = await stmtRows(sym, 'inc');
   if (sym.mkt === 'A') return rows.filter(r => r.REPORT_TYPE === '中报');   // 与改造前一致：A股季报口径取中报
-  if (sym.mkt === 'HK') return rows.filter(r => String(r.DATE_TYPE_CODE) === '002');
+  if (sym.mkt === 'HK') {
+    // 港股：DATE_TYPE_CODE 001=年报 002=中报 003=一季报 004=三季报。
+    // 腾讯 / 小米等披露季报的公司，「最近业绩」应取最近一期季报（三季报优先），
+    // 只有中报的公司才回退到中报。S.hkQuarter 供三处 tab 标签共用。
+    const byCode = c => rows.filter(r => String(r.DATE_TYPE_CODE) === c);
+    const q3 = byCode('004'), q1 = byCode('003');
+    S.hkQuarter = !!(q3.length || q1.length);
+    const pick = q3.length ? q3 : (q1.length ? q1 : byCode('002'));
+    // 同类多行（不同科目）时只取最近一个报告期，避免桑基图按日期聚到旧期
+    let latest = null;
+    pick.forEach(r => { const d = String(r.REPORT_DATE || '').slice(0, 10); if (d && (!latest || d > latest)) latest = d; });
+    return latest ? pick.filter(r => String(r.REPORT_DATE || '').slice(0, 10) === latest) : pick;
+  }
   return stmtRowsOf(rows, sym, 'inc', 'q');
 }
 
@@ -1251,7 +1271,7 @@ function buildSankey(rawRows, sym, kind, segments) {
     addEx('融资成本', g('融资成本'));
     return finalize({
       company: S.profile && S.profile.name || sym.code,
-      period: dates[dates.length - 1] + (kind === 'q' ? '（中期）' : '（年报）'),
+      period: dates[dates.length - 1] + (kind === 'q' ? (S.hkQuarter ? '（季报）' : '（中期）') : '（年报）'),
       cur, total, sources, cost, gross, opexList, oi,
       tax: pos(g('税项', '所得税')), net: N(g('股东应占溢利', '本公司拥有人应占溢利', '净利润')),
       nonopInc: pos(g('应占联营公司溢利', '利息收入')), nonopExp: pos(g('融资成本')),
@@ -1782,10 +1802,16 @@ function renderSankey(data) {
   $('#sankeyFoot').innerHTML = '数据：东方财富 F10 利润表' + segNote + ' · 单位 ' + data.unit + '（财报原币） · 左侧按业务分部 / 收入科目拆分流入总收入，分项经归一化以对齐总收入，四舍五入存在误差。';
 }
 
+// 「最近业绩」tab 标签：港股披露季报时显示「最近季报」，否则「最近中报」；A/美股固定「最近季报」
+function qTabLabel() {
+  if (S.sym && S.sym.mkt === 'HK') return S.hkQuarter ? '最近季报' : '最近中报';
+  return '最近季报';
+}
+
 function renderRevTabs() {
   const inc = S.income || {};
   const tabs = [];
-  if (inc.q) tabs.push({ k: 'q', label: S.sym.mkt === 'HK' ? '最近中报' : '最近季报' });
+  if (inc.q) tabs.push({ k: 'q', label: qTabLabel() });
   if (inc.a) tabs.push({ k: 'a', label: '年报' });
   if (!tabs.length) {
     $('#revTabs').innerHTML = '';
@@ -1859,15 +1885,33 @@ function renderExtra() {
     peerHTML = '<table class="peer-tab"><thead><tr><th>公司</th><th>市值</th><th>PE(TTM)</th><th>前瞻PE</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
 
+  // 核心 KPI 三行卡（与「业务分部透视」同口径）：紧跟在「关键指标」之后，容器由 embed.js 填充
+  const coreKpiHTML = '<div class="ebox core-kpi" style="--ac:var(--purple)"><h3>核心 KPI · 行情 / 估值 / 盈利</h3>'
+    + '<div class="kpi6" id="segKpiRow1"></div><div class="kpi6" id="segKpiRow2"></div><div class="kpi6" id="segKpiRow3"></div>'
+    + '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">与 <a href="../segments/" target="_blank" rel="noopener">业务分部透视</a> 同口径：行情 / 估值取实时快照，TTM 盈利取最新财报；未入库标的为页面即时抓取。标「—」表示公开数据缺失。</p></div>';
+
   const html = [
     '<div class="ebox" style="--ac:var(--blue)"><h3>关键指标</h3><div class="kv">' + kv + '</div>' +
       '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">一致预期来自 TradingView 分析师共识；TTM 指标来自最新财报。标「—」表示公开数据缺失。</p></div>',
+
+    coreKpiHTML,
 
     '<div class="ebox" style="--ac:var(--gold)"><h3>同业对比 · ' + ESC((fund && fund.sector) || MKTNAME[sym.mkt]) + '</h3>' + peerHTML +
       '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">同市场同行业市值靠前公司，倍数均为 NTM 前瞻口径；点任意一行可到估值带终端切换该股。</p></div>',
   ];
   $('#extraGrid').innerHTML = html.join('');
+
+  // 核心 KPI 由 embed.js 异步填充：若分部数据已先到，这里重建 DOM 后需要回填；
+  // 若尚未到，SegEmbed 拿到数据后会通过 window.onSegDoc 回调渲染。
+  S.extraRendered = true;
+  if (S.segDoc && window.SegEmbed) window.SegEmbed.renderKpi(S.segDoc);
 }
+
+// embed.js 抓到分部文档后的回调（KPI 卡与图表分属不同 section，互不覆盖）
+window.onSegDoc = function (doc) {
+  S.segDoc = doc;
+  if (S.extraRendered && window.SegEmbed) window.SegEmbed.renderKpi(doc);
+};
 
 /* ---------- 三大财务报表：抓取 + 统一科目映射 ---------- */
 // 统一科目模板：key 为内部键，name 为统一显示名，a/hk/us 为各市场字段/科目别名
@@ -1994,7 +2038,7 @@ function renderStatements() {
   const type = S.stmtType;
   const d = periodData[type];
   // 报告期标签
-  const perLabel = S.stmtPeriod === 'a' ? '年报' : (S.sym.mkt === 'HK' ? '最近中报' : '最近季报');
+  const perLabel = S.stmtPeriod === 'a' ? '年报' : qTabLabel();
   if (!d) {
     wrap.innerHTML = '<div class="stmt-empty">' + perLabel + ' · ' + STMT_TPL[type].title + '：暂无数据</div>';
     meta.textContent = '';
@@ -2027,7 +2071,7 @@ function renderStatements() {
 
 function renderStmtTabs() {
   const pTabs = $('#stmtPeriodTabs'), tTabs = $('#stmtTypeTabs');
-  const periods = ([['a', '年报'], ['q', S.sym.mkt === 'HK' ? '最近中报' : '最近季报']])
+  const periods = ([['a', '年报'], ['q', qTabLabel()]])
     .filter(([k]) => S.statements && S.statements[k]);
   if (!periods.length) { pTabs.innerHTML = ''; tTabs.innerHTML = ''; renderStatements(); return; }
   if (!S.stmtPeriod || !periods.some(p => p[0] === S.stmtPeriod)) S.stmtPeriod = periods[0][0];
@@ -2060,7 +2104,15 @@ async function load(raw) {
   $('#go').disabled = true;
   $('#go').textContent = '抓取中…';
   $('#report').style.display = 'block';
+  S.hkQuarter = false;
+  S.extraRendered = false;
+  S.segDoc = null;
   $('#cohead').innerHTML = '<div class="co-loading">正在解析 ' + ESC(sym.code) + ' …</div>';
+  // 清空分业务成长区块旧内容（KPI 容器由 renderExtra 重建时生成）
+  if ($('#segGrowthChart')) $('#segGrowthChart').innerHTML = '<div class="chart-empty" style="height:220px">正在抓取分部数据…</div>';
+  if ($('#segGrowthTabs')) $('#segGrowthTabs').innerHTML = '';
+  if ($('#segGrowthFoot')) $('#segGrowthFoot').innerHTML = '';
+  if ($('#segGrowthEvents')) $('#segGrowthEvents').innerHTML = '';
   $('#kpiRow1').innerHTML = ''; $('#kpiRow2').innerHTML = '';
   $('#pcLegend').innerHTML = ''; $('#pcFoot').innerHTML = '';
   $('#pcChart').innerHTML = '<div class="chart-empty">正在抓取价量数据…</div>';
@@ -2090,6 +2142,8 @@ async function load(raw) {
     const pQtr     = fetchIncomeQuarter(sym).catch(() => []);
     const pStA     = fetchStatementSet(sym, 'a').catch(() => null);
     const pStQ     = fetchStatementSet(sym, 'q').catch(() => null);
+    // 分业务成长 + 核心 KPI：优先读 segments 快照，未入库走浏览器实时抓取
+    const pSeg = (window.SegEmbed ? window.SegEmbed.load(sym) : Promise.resolve(null)).catch(() => null);
 
     pFund.then(v => { if (alive()) { S.fund = v; renderCards(); } });
     pProfile.then(v => { if (alive()) { S.profile = v; renderHead(); renderCards(); } });
@@ -2160,7 +2214,7 @@ async function load(raw) {
     })();
 
     // ⑥ 所有分支收尾（互不阻塞，失败不影响其它区块）
-    await Promise.allSettled([pProfile, pRev, pStmt, pSeries]);
+    await Promise.allSettled([pProfile, pRev, pStmt, pSeries, pSeg]);
     if (!alive()) return;
     if (!S.kline || !S.kline.length) {
       $('#pcChart').innerHTML = '<div class="chart-empty">暂无可用的价量数据（上游行情接口暂不可达，请稍后重试）</div>';
