@@ -3,8 +3,9 @@
 """构建股票池：港股通 + 沪深300 + 创业板指 + 科创50 + 标普500 + 纳斯达克100，去重、去 ETF。
 
 数据源：
-  A股指数成分   中证指数官网 cons.xls（000300 / 399006 / 000688）
-  港股通        东财 push2 clist fs=b:DLMK0146(沪) + b:DLMK0144(深)
+  A股指数成分   中证指数官网 cons.xls（000300 / 000688）
+  创业板指      国证指数官网 sample-detail API（东财 clist 兜底）
+  港股通        深交所 SGT_GGTBDQD xlsx（东财 clist 兜底）
   标普500       slickcharts 成分表
   纳斯达克100   nasdaq.com 官方 API
 
@@ -75,11 +76,30 @@ def csindex_cons(code):
 
 
 def hk_connect():
-    out = []
-    for fs in ('b:DLMK0146', 'b:DLMK0144'):
-        for code, name in emlib.clist(fs, fields='f12,f14', page_size=100, max_pages=10):
-            code = code.zfill(5)
-            out.append((code, name))
+    """深交所港股通名单(SGT_GGTBDQD xlsx 一次下载)；失败时东财 clist 兜底。
+    注意: push2 clist b:DLMK0144/0146 在沙箱和 GitHub runner 上 502 频发，
+    深交所官方 xlsx 也偶发 502/空响应，http_bytes 自带 3 次重试。"""
+    try:
+        import pandas as pd
+        data = emlib.http_bytes(
+            'https://www.szse.cn/api/report/ShowReport?SHOWTYPE=xlsx&CATALOGID=SGT_GGTBDQD&TABKEY=tab1',
+            headers={'Referer': 'https://www.szse.cn/szhk/hkbussiness/underlylist/'},
+            timeout=30, tries=5)
+        df = pd.read_excel(io.BytesIO(data))
+        out = []
+        for _, r in df.iterrows():
+            c = str(r.iloc[0]).strip().zfill(5)
+            if c.isdigit() and c != '00000':
+                out.append((c, str(r.iloc[1]).strip()))
+        if len(out) < 300:
+            raise RuntimeError('szse 港股通行数异常: %d' % len(out))
+        return out
+    except Exception as e:  # noqa: BLE001
+        print('szse xlsx fail:', repr(e)[:80], '→ 东财 clist 兜底')
+        out = []
+        for fs in ('b:DLMK0146', 'b:DLMK0144'):
+            for code, name in emlib.clist(fs, fields='f12,f14', page_size=100, max_pages=10):
+                out.append((code.zfill(5), name))
     # 去重（沪深两条通道重复）
     seen = set()
     ded = []
@@ -89,6 +109,31 @@ def hk_connect():
         seen.add(c)
         ded.append((c, n))
     return ded
+
+
+def chinext():
+    """国证指数官网创业板指(399006)成分；失败时东财 clist 兜底。
+    API 一次返回全部 100 只，无需翻页。dateStr 用当前月，空则退上月。"""
+    import requests
+    this_month = datetime.now(TZ_BJ).strftime('%Y-%m')
+    prev_month = (datetime.now(TZ_BJ).replace(day=1) - timedelta(days=1)).strftime('%Y-%m')
+    last = None
+    for ds in (this_month, prev_month):
+        for _ in range(3):
+            try:
+                r = requests.get('http://www.cnindex.com.cn/sample-detail/detail',
+                                 params=dict(indexcode='399006', dateStr=ds, pageNum=1, rows=200),
+                                 headers={'User-Agent': 'Mozilla/5.0'}, timeout=20)
+                r.raise_for_status()
+                rows = r.json()['data']['rows']
+                out = [(str(x['seccode']).zfill(6), str(x['secname']).strip()) for x in rows]
+                if len(out) < 50:
+                    raise RuntimeError('cnindex 行数异常: %d' % len(out))
+                return out
+            except Exception as e:  # noqa: BLE001
+                last = e
+    print('cnindex fail:', repr(last)[:80], '→ 东财 clist 兜底')
+    return [(c, n) for c, n in emlib.clist('b:BK0638', fields='f12,f14', page_size=100, max_pages=3)]
 
 
 def spx500():
@@ -157,7 +202,7 @@ def main():
             elif tag == 'NDX100':
                 rows = [(None, c, n) for c, n in ndx100()]
             elif tag == 'ChiNext':
-                rows = [(None, c, n) for c, n in emlib.clist('b:BK0638', fields='f12,f14', page_size=100, max_pages=3)]
+                rows = [(None, c, n) for c, n in chinext()]
             else:
                 rows = csindex_cons(csi)
         except Exception as e:  # noqa: BLE001
@@ -184,9 +229,9 @@ def main():
     out = {
         'asof': datetime.now(TZ_BJ).strftime('%Y-%m-%d %H:%M'),
         'sources': {
-            'HKCONNECT': '东财 push2 港股通(沪/深)',
+            'HKCONNECT': '深交所官方港股通名单 xlsx',
             'HS300': '中证指数官网 cons.xls',
-            'ChiNext': '东财 push2 创业板指成分',
+            'ChiNext': '国证指数官网 sample-detail API',
             'STAR50': '中证指数官网 cons.xls',
             'SPX500': 'slickcharts 成分表',
             'NDX100': 'nasdaq.com 官方 API',
