@@ -44,6 +44,16 @@ NOISE_BASE = ['付息','派息','兑付','兑息','摘牌','到期兑付','本�
               '节余募集资金','永久补充流动资金','稳定价格','超额配股权','行使超额','一般性授权',
               '股东会通告','股东大会通知','预案披露的提示']
 
+# 与主管道 prepare_data.py 口径一致:
+#   - 「配售完成」已按需求删除, 不再注入;
+#   - 「供股」拆分为「宣布供股」(董事会建议/首次公告) 与「正式供股」(结果/章程/配发实施);
+#   - 噪声标题(代表委任/股东大会/通函等程序性公告)不视作供股事件。
+_SUP_FORMAL = re.compile(r'(结果|章程|暂定配额|配发|接纳|未获认购|补缴|上市|开始|缴款|除权|除净|配售|结果公告)')
+_SUP_NOISE = re.compile(r'(代表委任|委任表格|股东特别大会|股東特別大會|股东大会|股東大會|股东周年|股東週年|通函|时间表|時間表|补充|補充|延迟|延遲|修订|修訂|更改每手|包销协议|包銷協議|关连交易|關連交易|补偿安排|補償安排|不获认购|不獲認購|申请认购|申請認購|承购|承購)')
+def _rights_sub(t):
+    if _SUP_NOISE.search(t): return None
+    return '正式供股' if _SUP_FORMAL.search(t) else '宣布供股'
+
 def classify_place(t, mkt):
     if mkt == 'A':
         land = '向特定对象发行股票' in t or '非公开发行股票' in t or '配股说明书' in t or '配股說明書' in t or '公开增发' in t
@@ -54,9 +64,13 @@ def classify_place(t, mkt):
         return ('配售股票','增发注册') if any(k in tl for k in ['增发注册','s-3','follow-on','secondary offering','placement','registered direct']) else None
     POS = ['配售新股份','配售新股','配售新H股','配售新b类股份','配售現有股份','配售现有股份','先旧后新','先舊後新','供股','配售股份','配售新B類股份','配售新H股','根据一般授权配售','根據一般授權配售','根据特别授权配售','根據特別授權配售','配售H股','認購新股份','认购新股份']
     if any(k in t for k in POS):
-        if any(k in t for k in ['完成','交割']): sub='配售完成'
-        elif '先旧后新' in t or '先舊後新' in t: sub='先旧后新配售'
-        elif '供股' in t: sub='供股'
+        # 供股单独按标题拆分(宣布/正式), 过滤程序性噪声
+        if '供股' in t:
+            rs = _rights_sub(t)
+            return ('配售股票', rs) if rs else None
+        # 「配售完成」已删除: 完成/交割类公告不再注入
+        if any(k in t for k in ['完成','交割']): return None
+        if '先旧后新' in t or '先舊後新' in t: sub='先旧后新配售'
         else: sub='配售公告'
         return ('配售股票', sub)
     return None
@@ -99,21 +113,39 @@ def classify_bond(t, mkt):
     return None
 
 # ---------- 增量收集 ----------
+def infer_tm(mk, dtfull):
+    """按公告时刻推断时段, 与 announce_time_map.json 同口径; A股0点时刻无法判定返回None。"""
+    tm = None
+    if 'T' in dtfull and len(dtfull) >= 16:
+        try:
+            h = int(dtfull[11:13]); mi = int(dtfull[14:16]); mins = h*60 + mi
+            if mk == 'HK': tm = '盘前' if mins < 570 else ('盘中' if mins < 960 else '盘后')
+            elif mk == 'A': tm = None if mins == 0 else ('盘前' if mins < 570 else ('盘中' if mins < 900 else '盘后'))
+            else: tm = '盘后'
+        except Exception: pass
+    return tm
+
 added = defaultdict(list)
 today = datetime.date.today().isoformat()
 for r in feed:
     code = r.get('c'); mk = r.get('mk')
     if code not in CODES: continue
-    dt = (r.get('dt') or '')[:10]
+    dtfull = str(r.get('dt') or '')
+    dt = dtfull[:10]
     if dt < CUT or dt > today: continue
     t = str(r.get('t', ''))
     got = classify_place(t, mk) or classify_cb(t, mk) or classify_bond(t, mk)
+    tm = infer_tm(mk, dtfull)
     if not got: continue
     big, sub = got
-    added[code].append({'d': dt, 't': big, 'st': sub, 'desc': t, 'x': {'src':'ann','u':r.get('u','')}})
+    _x = {'src':'ann','u':r.get('u','')}
+    if tm: _x['tm'] = tm
+    added[code].append({'d': dt, 't': big, 'st': sub, 'desc': t, 'x': _x})
     # 特别股息: 标题明确
     if any(k in t for k in ['特别股息','特別股息','特殊股息']):
-        added[code].append({'d': dt, 't':'宣布特别股息', 'st':'特别股息公告', 'desc': t, 'x': {'src':'ann'}})
+        _x2 = {'src':'ann'}
+        if tm: _x2['tm'] = tm
+        added[code].append({'d': dt, 't':'宣布特别股息', 'st':'特别股息公告', 'desc': t, 'x': _x2})
 
 # A股 CB 结构化补漏
 def em_get(filt, pageSize=500):

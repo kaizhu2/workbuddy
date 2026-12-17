@@ -37,7 +37,24 @@ jobs:
             echo "无新增事件"
           else
             git commit -m "events: 增量更新融资/特别股息事件 $(date -u +'%Y-%m-%d %H:%M UTC')"
-            git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
-            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+            # 仓库每日 09:00 前后有大量 workflow 并发推送 main: fetch 之后、push 之前
+            # 远端 ref 常被别的任务推进, 导致 push 的快进检查失败
+            # (cannot lock ref ... is at X but expected Y)。单次 fetch+rebase+push
+            # 无法应对这种竞态, 改为多次 "fetch -> rebase -> push" 短间隔重试,
+            # 直到抢到一个无冲突窗口; 每次重试都重新 fetch 到最新 HEAD。
+            pushed=0
+            for i in $(seq 1 20); do
+              git rebase --abort 2>/dev/null || true
+              git fetch origin main || { echo "fetch 失败, 第 $i 次重试"; sleep 5; continue; }
+              if ! git rebase origin/main; then
+                git rebase --abort 2>/dev/null || true
+                echo "rebase 冲突, 第 $i 次重试"; sleep 5; continue
+              fi
+              if git push origin HEAD:main; then pushed=1; break; fi
+              echo "push 被拒(远端 ref 在 rebase 后又前进), 第 $i 次重试, 5 秒后再试"
+              sleep 5
+            done
+            if [ "$pushed" != "1" ]; then
+              echo "推送失败: 20 次重试后仍未成功"; exit 1
+            fi
           fi
