@@ -130,12 +130,24 @@ function render(){
 function addDaysISO(isoStr, n){ const d = new Date(isoStr+"T00:00:00"); d.setDate(d.getDate()+n); return iso(d); }
 function fmtCn(s){ return s && s.length>9 ? s.slice(0,9)+"…" : (s||"—"); }
 
-/* ---------- week highlight cards ---------- */
+/* ---------- week highlight cards ----------
+   高亮预警只保留最重要的 6 笔, 排成一行:
+     · A股  : 3 天内(T-3) 且 解禁占总股本 > 1%
+     · 美股 : 解禁市值 ≥ 5 亿美元 (mcapWan 单位为万美元, 5亿=50000)
+     · 港股 : 不设额外门槛
+   符合条件者按解禁市值(折人民币)降序取前 6。                       */
 function renderWeek(week){
   const end = addDaysISO(todayISO(),7);
   $("weekRange").textContent = `${todayISO()} → ${end}`;
-  if(!week.length){ $("weekCards").innerHTML = `<div class="empty">未来 7 天内无解禁事件 ✓</div>`; return; }
-  $("weekCards").innerHTML = `<div class="wgrid">` + week.map(e=>`
+  const hits = week.filter(e=>{
+    if(e.marketGroup==="a") return daysUntil(e.date)<=3 && (e.ratioTotal!=null && e.ratioTotal>1);
+    if(e.marketGroup==="us") return (e.mcapWan||0) >= 50000;   // ≥5亿美元
+    return true;
+  });
+  hits.sort((a,b)=>(mcapRmbYi(b)||0)-(mcapRmbYi(a)||0));
+  const picks = hits.slice(0,6);
+  if(!picks.length){ $("weekCards").innerHTML = `<div class="empty">未来一周无符合高亮条件的解禁事件 ✓</div>`; return; }
+  $("weekCards").innerHTML = `<div class="wgrid">` + picks.map(e=>`
     <div class="wcard">
       ${e.est?'<span class="estmark">估算</span>':""}
       <div class="d">${cdBadge(e)}<span class="nm">${e.name||e.code}</span><span class="co">${e.code}</span></div>
@@ -143,7 +155,6 @@ function renderWeek(week){
       <div class="row"><span class="l">解禁股数</span><span class="v">${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</span></div>
       <div class="row"><span class="l">占总股本</span><span class="v">${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?"估算":"—")}</span></div>
       <div class="row"><span class="l">解禁市值</span><span class="v up">${currencyOf(e)}${e.mcapWan!=null?fmtNum(cnYi(e.mcapWan),1)+"亿":"—"}</span></div>
-      ${e.note?`<div class="note">${e.note}</div>`:""}
     </div>`).join("") + `</div>`;
 }
 

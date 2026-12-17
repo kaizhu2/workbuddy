@@ -31,9 +31,24 @@ SINA_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126"}
 FTS = "https://efts.sec.gov/LATEST/search-index"
 ARCH = "https://www.sec.gov/Archives/edgar/data"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "us_pros")
+CAPITAL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "us_capital.json")
 
 IPO_TOLERANCE = 10          # 424B4提交日 与 上市日 最大允许偏差(天)
 _lock = threading.Lock()
+
+
+def load_verified_capital():
+    """招股书原文核定的股本结构 (ticker -> {shWan, ratio, sharesOut, mcapWan, note, est})
+
+    部分 IPO 招股书的锁定股数/总股本表述无法被正则可靠提取 (如存在 concurrent
+    placement、双类别股本、ADS 折算), 由人工核对招股书原文后落到本表。build_events
+    优先采用本表数据, 保证 CI 重跑时不被覆盖。
+    """
+    try:
+        with open(CAPITAL_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
 
 
 # ------------------------------------------------------------------ 基础工具
@@ -651,6 +666,14 @@ def build_events(cand, listing_day=None):
     days = cand.get("lock_days") or []
     sh = cand.get("lock_shares")
     shares_out = cand.get("shares_out")   # 发行后总股本(股)
+
+    # 招股书原文核定股本结构 (人工核对, 优先于正则提取结果)
+    verified = load_verified_capital().get(cand.get("ticker"), {})
+    cap_sh = verified.get("shWan")       # 解禁股数(万股)
+    cap_pct = verified.get("ratio")      # 占总股本(%)
+    cap_note = verified.get("note")
+    cap_est = verified.get("est", False)
+
     events = []
 
     if days:
@@ -674,10 +697,16 @@ def build_events(cand, listing_day=None):
                 calc = round(sh_use * 1e4 / shares_out * 100, 1)
                 if 0 < calc <= 100:      # 锁定股数占比不可能 >100%, 否则视为提取有误
                     pct = calc
-            events.append([end.isoformat(), title, "ipo_holder", sh_use, pct, None, px,
-                           len(holders), holders,
-                           f"{ld} 招股书日 + {d} 天；lock-up 条款按招股书核定"
-                           + (f"；发行价 {px} 美元" if px else ""), 1])
+            # 招股书核定股本结构覆盖 (优先)
+            if cap_sh is not None:
+                sh_use = cap_sh
+                pct = cap_pct
+            # 解禁市值 = 解禁股数(万股) × 现价(美元) = 万美元
+            mcap = round(sh_use * px, 1) if (sh_use and px) else None
+            note = cap_note or (f"{ld} 招股书日 + {d} 天；lock-up 条款按招股书核定"
+                                + (f"；发行价 {px} 美元" if px else ""))
+            events.append([end.isoformat(), title, "ipo_holder", sh_use, pct, mcap, px,
+                           len(holders), holders, note, 1])
         basis = "招股书核定"
     else:
         pct = None

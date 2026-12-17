@@ -373,7 +373,8 @@ def get_us_lockups(quotes, days, back=31):
                 "catKey": (e[2] if len(e) > 2 else "ipo_holder"), "market": "us",
                 "price": px or quotes.get(code, {}).get("price"),
                 "sharesWan": sh, "mcapWan": mcap, "ratioTotal": ratio,
-                "est": False, "note": note, "source": "SEC 424B4 招股书",
+                "est": bool(note and ("推算" in note or "估算" in note)),
+                "note": note, "source": "SEC 424B4 招股书",
             })
 
     # 2) 手工特殊安排覆盖/补充 (优先级更高)
