@@ -109,9 +109,14 @@ for c in cats:
     c["accel"] = round(c["intensity5"] - c["intensity20"], 1)
 
 # ---- 国家队常用宽基载体标记（公开报道中反复出现的国家队操作工具）----
+# 口径：Wind 披露（截至 2025 年末）中央汇金投资持有 21 只、汇金资管持有 15 只 ETF；
+# 另纳入公开报道中反复出现的国家队操作载体（A500 / 科创综指 / 上证指数 / 平安中证500 等）。
+# 2026-12-17 核对：补入披露名单内但此前遗漏的 sz159952（创业板ETF广发）、
+# sz159629（中证1000ETF富国），由 19 只扩充至 21 只。
 STATE_TEAM = {"sh510300","sh510310","sh510330","sz159919","sh510050","sh510210",
               "sh563360","sh563800","sh510500","sh512500","sz159922","sh510590",
-              "sh512100","sz159845","sz159915","sh588000","sh588080","sh588090","sh589000"}
+              "sh512100","sz159845","sz159915","sz159952","sh588000","sh588080",
+              "sh588090","sh589000","sz159629"}
 for c in cats:
     st_fund = []
     for f in c["funds"]:
@@ -246,6 +251,15 @@ for i in range(len(cn_total)):
     w = cn_total[max(0, i - 19):i + 1]
     cn_ma20.append(round(sum(w) / len(w), 2))
 
+# 国家队载体 20 日分时累计资金流均值（由 intraday_avg.py 用新浪 5 分钟 K 线预计算）
+minute_avg = None
+try:
+    _mp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "intraday_avg.json")
+    if os.path.exists(_mp):
+        minute_avg = json.load(open(_mp, encoding="utf-8"))
+except Exception as e:
+    print("warn 分时均值数据不可用:", e)
+
 last20 = cn_total[-20:]
 out_intraday = dict(
     codes=ucodes, n=len(ucodes),
@@ -267,6 +281,8 @@ out_intraday = dict(
         mean20=round(sum(cn_st[-20:]) / len(cn_st[-20:]), 2),
         hi20=round(max(cn_st[-20:]), 2), lo20=round(min(cn_st[-20:]), 2),
     ),
+    # 国家队 20 日分时累计资金流均值（48 个 5 分钟点）
+    minute=minute_avg,
 )
 
 # ================= 国家队载体独立口径 =================

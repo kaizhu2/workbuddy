@@ -597,69 +597,111 @@
     document.querySelector('#rankTable tbody').innerHTML = html2;
   }
 
-  /* ---------- A股指数 ETF 日内实时流向 ---------- */
+  /* ---------- A股指数 ETF 日内分时资金流 · 实时 ---------- */
   if ($('iChart') && I.codes){
     var codes = I.codes.map(function(x){return x.code;});
     var catOf = {}; I.codes.forEach(function(x){ catOf[x.code]=x.cat; });
     var iChart = echarts.init($('iChart'));
     charts.push(iChart);
     var btn = $('iRefresh'), stat = $('iStat');
-    var timer = null;
+    var STC = '#5b3fa8', GOLD = '#d08a2c';
+    var MIN = I.minute || null;                       // 国家队 20 日分时均值（build 预计算）
+    var VIEW = 'minute';                              // 'minute' | 'daily'
+    var TODAY = null;                                 // 今日分时累计资金流（国家队 21 只）
     var QUOTE_DATE = '';
-    function round2(x){ return Math.round(x*100)/100; }
-    function dkey(d){ return String(d||'').replace(/-/g,''); }
+    var timer = null;
 
+    function pad2(x){ return x < 10 ? '0'+x : ''+x; }
+    function dkey(d){ return String(d||'').replace(/-/g,''); }
+    function idxOf(t){
+      t = String(t||'');
+      var h, m;
+      if (t.indexOf(':') >= 0){
+        var parts = t.split(':'); h = parseInt(parts[0],10); m = parseInt(parts[1],10);
+      } else {
+        h = parseInt(t.slice(0,2),10); m = parseInt(t.slice(2,4),10);
+      }
+      if (isNaN(h) || isNaN(m)) return -1;
+      if (h < 12) { var i = (h-9)*60 + m - 30; return (i>=0 && i<=120) ? i : -1; }
+      var j = 120 + (h-13)*60 + m; return (j>=121 && j<=240) ? j : -1;
+    }
+    // 交易分钟轴：09:30~11:30 (121) + 13:01~15:00 (120) = 241 点
+    var AXIS = (function(){
+      var a = [];
+      for (var h=9; h<=11; h++) for (var m=0; m<60; m++){
+        if (h===9 && m<30) continue; if (h===11 && m>30) continue;
+        a.push(pad2(h)+':'+pad2(m));
+      }
+      for (var h2=13; h2<=15; h2++) for (var m2=0; m2<60; m2++){
+        if (h2===13 && m2<1) continue; if (h2===15 && m2>0) continue;
+        a.push(pad2(h2)+':'+pad2(m2));
+      }
+      return a;
+    })();
+    // 把 48 个 5 分钟点线性插值到 241 个分钟点
+    function interpMinute(vals, times){
+      var out = new Array(AXIS.length).fill(null);
+      if (!vals || !times || !vals.length) return out;
+      var pts = [];
+      for (var i=0; i<times.length && i<vals.length; i++){
+        var k = idxOf(times[i]);
+        if (k>=0 && k<AXIS.length) pts.push({k:k, v:vals[i]});
+      }
+      if (!pts.length) return out;
+      var p = 0;
+      for (var k2=0; k2<AXIS.length; k2++){
+        while (p < pts.length-1 && pts[p+1].k <= k2) p++;
+        if (k2 < pts[0].k){ out[k2] = pts[0].v; continue; }
+        if (p >= pts.length-1){ out[k2] = pts[pts.length-1].v; continue; }
+        var a = pts[p], b = pts[p+1];
+        out[k2] = a.v + (b.v-a.v) * (k2-a.k) / (b.k-a.k || 1);
+      }
+      return out;
+    }
+    var AVG20 = MIN ? interpMinute(MIN.avg, MIN.times) : null;
+    var ST_NAMES = {};
+    (ST.codes||[]).forEach(function(x){ ST_NAMES[x.code]=x.label||x.code; });
+
+    /* --- 快照行情（腾讯 qt，用于指标卡与明细表） --- */
     function fetchQuotes(){
       var old = document.getElementById('iquote');
       if (old) old.parentNode.removeChild(old);
       var sc = document.createElement('script');
-      sc.id = 'iquote';
-      sc.charset = 'gbk';
+      sc.id = 'iquote'; sc.charset = 'gbk';
       sc.src = 'https://qt.gtimg.cn/q=' + codes.join(',') + '&t=' + Date.now();
-      sc.onerror = function(){ stat.innerHTML = '<span class="down">刷新失败：行情接口暂时不可达，稍后自动重试</span>'; };
-      sc.onload = function(){ setTimeout(parse, 60); };
+      sc.onerror = function(){ statQuote = '快照接口暂时不可达'; updateStat(''); };
+      sc.onload = function(){ setTimeout(parseQuotes, 60); };
       document.body.appendChild(sc);
     }
-
-    function parse(){
+    function parseQuotes(){
       var rows = [], t = null;
       codes.forEach(function(code){
-        var raw = window['v_' + code];
-        if (!raw) return;
+        var raw = window['v_' + code]; if (!raw) return;
         var f = raw.split('~');
         var px = parseFloat(f[3]), prev = parseFloat(f[4]), high = parseFloat(f[33]),
             low = parseFloat(f[34]), amtYi = parseFloat(f[37]) / 10000, pct = parseFloat(f[32]);
         if (isNaN(px) || isNaN(amtYi)) return;
         var flow;
-        if (high > low){
-          flow = amtYi * ((px - low) - (high - px)) / (high - low);
-        } else {
-          flow = (isNaN(prev) || px >= prev ? 1 : -1) * amtYi;   // 涨停/跌停一价板
-        }
+        if (high > low) flow = amtYi * ((px - low) - (high - px)) / (high - low);
+        else flow = (isNaN(prev) || px >= prev ? 1 : -1) * amtYi;
         if (!isNaN(pct) && Math.abs(pct) > 0.001 && flow !== 0 &&
-            (pct > 0 ? 1 : -1) !== (flow > 0 ? 1 : -1)){
-          flow *= 0.4;   // 收盘位置加权方向与涨跌方向矛盾时，打折处理
-        }
+            (pct > 0 ? 1 : -1) !== (flow > 0 ? 1 : -1)) flow *= 0.4;
         if (!t) t = f[30];
-        if (!QUOTE_DATE && t && String(t).length >= 8) QUOTE_DATE = String(t).slice(0,4)+'-'+String(t).slice(4,6)+'-'+String(t).slice(6,8);
+        if (!QUOTE_DATE && t && String(t).length >= 8)
+          QUOTE_DATE = String(t).slice(0,4)+'-'+String(t).slice(4,6)+'-'+String(t).slice(6,8);
         rows.push({code:code, name:f[1], px:px, pct:pct, amt:amtYi, flow:+flow.toFixed(2)});
       });
-      if (!rows.length){ stat.innerHTML = '<span class="down">刷新失败：未取到行情数据</span>'; return; }
+      if (!rows.length) return;
       var sum = rows.reduce(function(a,r){return a + r.flow;}, 0);
       var amtSum = rows.reduce(function(a,r){return a + r.amt;}, 0);
-      // 国家队载体实时合计（19 只，全部落在 A股指数 ETF 口径内）
       var stRows = rows.filter(function(r){ return ST_CODES.indexOf(r.code) >= 0; });
       var stSum = stRows.reduce(function(a,r){return a + r.flow;}, 0);
       var stAmt = stRows.reduce(function(a,r){return a + r.amt;}, 0);
-      todayV = sum;
-      var BB = buildBars(sum, stSum);
-      draw(BB);
       var lv = $('iLive').querySelector('.v');
       lv.className = 'v ' + cls(sum); lv.textContent = sgn(sum,1);
-      var maNow = BB.ma.length ? BB.ma[BB.ma.length-1] : I.mean20;
-      var diff = sum - maNow;
+      var maNow = I.mean20;
       var dv = $('iDiff').querySelector('.v');
-      dv.className = 'v ' + cls(diff); dv.textContent = sgn(diff,1);
+      dv.className = 'v ' + cls(sum - maNow); dv.textContent = sgn(sum - maNow,1);
       if ($('iSTLive')){
         var sl = $('iSTLive').querySelector('.v');
         sl.className = 'v st ' + cls(stSum); sl.textContent = sgn(stSum,1);
@@ -669,111 +711,126 @@
         var sdd = $('iSTDiff').querySelector('.s');
         if (sdd) sdd.innerHTML = '差值（亿元）· 对比其自身 20 日均值 '+sgn(ST.mean20||0,1)+' 亿';
       }
-      var now = new Date();
-      stat.innerHTML = '行情时间 <b>'+t+'</b>（'+rows.length+'/'+codes.length+' 只） · 快照成交额合计 <b>'+n(amtSum,1)+'</b> 亿<br>'+
-        '更新于 '+now.toTimeString().slice(0,8)+' · 每 60 秒自动刷新 · 数据源：腾讯财经实时快照';
       renderRows(rows, stRows);
+      statQuote = '快照 ' + rows.length + '/' + codes.length + ' 只 · 成交额 ' + n(amtSum,1) + ' 亿';
+      updateStat('');
     }
 
-    var STC = '#5b3fa8';
-    var B = I.bars || {dates:[], total:[], st:[], other:[], ma20:[]};
-    // 组装柱状图数据：今日盘中用实时值替换/追加最后一根，MA20 同步重算
-    function buildBars(sum, stSum){
-      var dates = B.dates.slice();
-      var tot = B.total.slice();
-      var stv = B.st.slice();
-      var oth = B.other.slice();
-      var ma = B.ma20.slice();
-      var qk = dkey(QUOTE_DATE), lk = dkey(dates[dates.length-1]);
-      var isToday = false;
-      if (qk){
-        if (qk === lk){
-          isToday = true;
-          var prev19a = tot.slice(-20,-1);            // 前 19 个完整交易日
-          tot[tot.length-1] = sum; stv[stv.length-1] = stSum;
-          oth[oth.length-1] = round2(sum - stSum);
-          ma[ma.length-1] = round2((sum + prev19a.reduce(function(a,x){return a+x;},0)) / 20);
-        } else if (qk > lk){
-          isToday = true;
-          var prev19 = tot.slice(-19);                 // push 之前取，避免把今日算两遍
-          var prevMa = prev19.length === 19
-            ? round2((sum + prev19.reduce(function(a,x){return a+x;},0)) / 20)
-            : ma[ma.length-1];
-          dates.push(QUOTE_DATE); tot.push(sum); stv.push(stSum);
-          oth.push(round2(sum - stSum)); ma.push(prevMa);
+    /* --- 国家队分时（新浪 5 分钟 K 线 JSONP，浏览器可用，盘中实时更新） --- */
+    var fetching = false, jsonpSeq = 0;
+    function fetchOneMinute(code){
+      return new Promise(function(resolve){
+        var cb = '__etfmin' + (++jsonpSeq) + '_' + Date.now();
+        var sc = document.createElement('script');
+        var timer = setTimeout(function(){ cleanup(); resolve(null); }, 12000);
+        function cleanup(){
+          clearTimeout(timer);
+          window[cb] = function(){};   // 保留 noop，避免残留调用报 is not defined
+          if (sc.parentNode) sc.parentNode.removeChild(sc);
         }
-      }
-      return {dates:dates, tot:tot, stv:stv, oth:oth, ma:ma, isToday:isToday};
+        window[cb] = function(j){
+          cleanup();
+          try{
+            var data = j && j.result && j.result.data;
+            if (!data || data.length < 2){ resolve(null); return; }
+            // 最新交易日（盘中即当日）
+            var latest = '';
+            data.forEach(function(r){ if (r.day && r.day.slice(0,10) > latest) latest = r.day.slice(0,10); });
+            var recs = [];
+            data.forEach(function(r){
+              if (!r || !r.day || r.day.slice(0,10) !== latest) return;
+              var t = r.day.slice(11,16);
+              var p = parseFloat(r.close), a = parseFloat(r.amount),
+                  hi = parseFloat(r.high), lo = parseFloat(r.low);
+              if (!isNaN(p) && !isNaN(a)) recs.push({t:t, p:p, a:a,
+                hi:isNaN(hi)?p:hi, lo:isNaN(lo)?p:lo});
+            });
+            resolve(recs.length >= 2 ? recs : null);
+          }catch(e){ resolve(null); }
+        };
+        sc.onerror = function(){ cleanup(); resolve(null); };
+        sc.src = 'https://quotes.sina.cn/cn/api/openapi.php/CN_MarketDataService.getKLineData'
+          + '?symbol=' + code + '&scale=5&ma=no&datalen=90&callback=' + cb;
+        document.body.appendChild(sc);
+      });
     }
-    function draw(BB){
-      var dates = BB.dates, tot = BB.tot, stv = BB.stv, oth = BB.oth, ma = BB.ma;
-      var isToday = BB.isToday;
-      var md = dates.map(function(d){ return d.slice(5).replace('-','/'); });
-      function vgrad(c1,c2){
-        return new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:c1},{offset:1,color:c2}]);
+    function recsToAcc(recs){
+      var H = -1e9, L = 1e9;
+      recs.forEach(function(r){
+        var hi = (r.hi !== undefined ? r.hi : r.p), lo = (r.lo !== undefined ? r.lo : r.p);
+        if (hi > H) H = hi; if (lo < L) L = lo;
+      });
+      var rng = H - L, pts = [], cumAmt = 0;
+      for (var i=0; i<recs.length; i++){
+        cumAmt += recs[i].a / 1e8; // 新浪 amount 是每 5 分钟段成交额，累加得累计成交额（亿元）
+        var mfm = rng > 0 ? (2*recs[i].p - H - L) / rng : 0;
+        // 与日频/快照同口径：累计成交额 × 价格位置，收盘末点=当日 Chaikin 净流入
+        var flow = cumAmt * Math.max(-1, Math.min(1, mfm));
+        var k = idxOf(recs[i].t);
+        if (k >= 0) pts.push({k:k, v:flow});
       }
-      iChart.setOption({
-        grid:{left:56,right:26,top:46,bottom:44},
-        legend:{data:['国家队载体','其余指数 ETF','20 日均线'], left:0, top:0,
-          icon:'roundRect', itemWidth:9, itemHeight:9, itemGap:16,
-          textStyle:{color:INK3, fontSize:10.5}},
-        tooltip:{trigger:'axis', axisPointer:{type:'shadow', shadowStyle:{color:'rgba(91,63,168,.05)'}},
-          backgroundColor:'rgba(255,255,255,.98)', borderColor:'#e3e6ea', borderWidth:1,
-          padding:[10,12], textStyle:{color:INK, fontSize:11.5},
-          extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',
-          formatter:function(ps){
-            var i0 = ps[0].dataIndex;
-            var isLast = (i0 === tot.length-1);
-            var out = '<b>'+dates[i0]+'</b>'+(isLast&&isToday?' <span style="color:#5b3fa8">· 今日盘中</span>':'');
-            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+STC+'"></span> 国家队载体 '+sgn(stv[i0],1)+' 亿';
-            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:#b9c5d3"></span> 其余指数 ETF '+sgn(oth[i0],1)+' 亿';
-            out += '<br><b>合计 '+sgn(tot[i0],1)+' 亿</b>';
-            out += '<br><span style="display:inline-block;width:12px;height:2px;background:#d08a2c;vertical-align:middle"></span> 20 日均线 '+sgn(ma[i0],1)+' 亿';
-            return out;
-          }},
-        xAxis:Object.assign({}, AX, {type:'category', data:md,
-          axisLabel:{color:'#8b949e', fontSize:10, interval:1, rotate:md.length>16?40:0,
-            margin:10, hideOverlap:true}}),
-        yAxis:Object.assign({}, AX, {type:'value',
-          axisLabel:{color:'#8b949e',fontSize:10, formatter:function(v){return v>=1000?(v/1000).toFixed(1)+'k':v;}},
-          splitLine:{lineStyle:{color:'#f2f4f7'}}}),
-        series:[
-          {name:'国家队载体', type:'bar', stack:'flow', barWidth:'52%',
-            itemStyle:{color:'#6a4fb3'},
-            data:stv.map(function(v,k){
-              return {value:v, itemStyle:(isToday && k===stv.length-1)
-                ? {color:vgrad('#8b6fd6','#5b3fa8'), borderColor:'#3f2a78', borderWidth:1.2}
-                : {color:vgrad('#8b6fd6','#5b3fa8')}};
-            })},
-          {name:'其余指数 ETF', type:'bar', stack:'flow',
-            itemStyle:{color:'#bcc8d6'},
-            data:oth.map(function(v,k){
-              return {value:v, itemStyle:{
-                color:vgrad('#d3dce6','#b6c3d2'),
-                borderRadius: v>=0 ? [4,4,0,0] : [0,0,4,4],
-                borderColor:(isToday && k===oth.length-1)?'#8d99a8':'transparent',
-                borderWidth:(isToday && k===oth.length-1)?1:0}};
-            })},
-          {name:'20 日均线', type:'line', symbol:'circle', symbolSize:5,
-            data:ma, z:6, smooth:false,
-            lineStyle:{color:'#d08a2c', width:2},
-            itemStyle:{color:'#fff', borderColor:'#d08a2c', borderWidth:2},
-            markLine:{silent:true, symbol:'none', label:{show:false},
-              lineStyle:{color:'#cfd6de', width:1}, data:[{yAxis:0}]}}
-        ]
-      }, true);
+      var acc = new Array(AXIS.length).fill(0), last = 0, p = 0;
+      for (var k2=0; k2<AXIS.length; k2++){
+        while (p < pts.length && pts[p].k <= k2){ last = pts[p].v; p++; }
+        acc[k2] = last;
+      }
+      return acc;
+    }
+    function fetchMinute(){
+      if (fetching) return;
+      fetching = true;
+      statMinute = '分时抓取中…'; updateStat('');
+      // 分批（每批 5 只，批间 400ms），避免 21 并发被限流
+      var all = [], i = 0;
+      function nextBatch(){
+        var batch = ST_CODES.slice(i, i+5);
+        i += 5;
+        Promise.all(batch.map(fetchOneMinute)).then(function(recs){
+          recs.forEach(function(r){ if (r) all.push(r); });
+          if (i < ST_CODES.length){ setTimeout(nextBatch, 400); return; }
+          finish(recs.length);
+        });
+      }
+      function finish(ok){
+        fetching = false;
+        if (!all.length){
+          statMinute = '分时接口暂时不可用（0/' + ST_CODES.length + '），60 秒后重试';
+          updateStat(''); return;
+        }
+        var next = new Array(AXIS.length).fill(0);
+        all.forEach(function(recs){
+          var acc = recsToAcc(recs);
+          for (var j=0;j<AXIS.length;j++) next[j] += acc[j];
+        });
+        for (var j2=0;j2<AXIS.length;j2++) next[j2] = Math.round(next[j2]*1000)/1000;
+        TODAY = next;
+        draw();
+        statMinute = '分时 ' + all.length + '/' + ST_CODES.length + ' 只 · 今日累计 ' +
+          sgn(TODAY[AXIS.length-1],1) + ' 亿 · 每 60 秒刷新';
+        updateStat('');
+      }
+      nextBatch();
+    }
+
+    var statQuote = '', statMinute = '';
+    function updateStat(extra){
+      var now = new Date();
+      stat.innerHTML = statQuote + (statQuote && statMinute ? '<br>' : '') + statMinute +
+        '<br>更新于 ' + now.toTimeString().slice(0,8) +
+        ' · 数据源：新浪财经分时 / 腾讯财经快照 · 口径：成交额方向估算（Chaikin）';
     }
 
     function renderRows(rows, stRows){
       var maxAbs = Math.max.apply(null, rows.map(function(r){return Math.abs(r.flow);})) || 1;
       rows.sort(function(a,b){return b.flow - a.flow;});
       var isSt = function(c){ return ST_CODES.indexOf(c) >= 0; };
-      var avgOf = {};                                     // code -> 该 ETF 近 20 日日均资金流
+      var avgOf = {};
       C.forEach(function(c){ (c.funds||[]).forEach(function(f){ avgOf[f.code] = f.flow20avg; }); });
       (ST.codes||[]).forEach(function(x){ if (avgOf[x.code]===undefined) avgOf[x.code] = x.flow20avg; });
       var body = rows.map(function(r){
         var w = Math.max(3, Math.round(Math.abs(r.flow)/maxAbs*100));
-        var bar = '<span class="fbar" style="width:'+w+'%;max-width:110px;background:'+(r.flow>=0?'rgba(200,50,43,.75)':'rgba(31,138,95,.75)')+'"></span>';
+        var bar = '<span class="fbar" style="width:'+w+'%;max-width:110px;background:'+
+          (r.flow>=0?'rgba(200,50,43,.75)':'rgba(31,138,95,.75)')+'"></span>';
         var av = avgOf[r.code];
         return '<tr class="'+(isSt(r.code)?'strow':'')+'"><td>'+r.name+
           '<span style="color:#9aa4ae;font-size:10.5px"> '+r.code.replace(/^sh|^sz/,'')+
@@ -783,7 +840,6 @@
           '<td>'+n(r.amt,2)+'</td><td class="'+cls(r.flow)+'"><b>'+sgn(r.flow,2)+'</b> '+bar+'</td>'+
           '<td class="'+(av!==undefined?cls(av):'')+'">'+(av!==undefined?sgn(av,1):'—')+'</td></tr>';
       }).join('');
-      // 合计行：总计 + 国家队合计
       var sumAll = rows.reduce(function(a,r){return a+r.flow;}, 0);
       var amtAll = rows.reduce(function(a,r){return a+r.amt;}, 0);
       var sumSt = stRows.reduce(function(a,r){return a+r.flow;}, 0);
@@ -797,19 +853,121 @@
       document.getElementById('iRows').innerHTML = body + foot;
     }
 
+    /* --- 绘图：分时 / 近 20 日柱状 --- */
+    function drawMinute(){
+      var series = [
+        {name:'今日实时 · 国家队', type:'line', data:TODAY, showSymbol:false, smooth:0.15, z:5,
+          lineStyle:{color:STC, width:2.6},
+          areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[
+            {offset:0,color:'rgba(107,79,179,.22)'},{offset:1,color:'rgba(107,79,179,.01)'}])},
+          markLine:{silent:true, symbol:'none', label:{show:false},
+            lineStyle:{color:'#cfd6de', width:1}, data:[{yAxis:0}]}},
+        {name:'20 日均值 · 国家队', type:'line', data:AVG20, showSymbol:false, smooth:0.15, z:4,
+          lineStyle:{color:GOLD, width:2, type:'dashed'}}
+      ];
+      iChart.setOption({
+        grid:{left:62,right:24,top:44,bottom:40},
+        legend:{data:['今日实时 · 国家队','20 日均值 · 国家队'], left:0, top:0,
+          icon:'roundRect', itemWidth:10, itemHeight:9, itemGap:16, textStyle:{color:INK3,fontSize:10.5}},
+        tooltip:{trigger:'axis', backgroundColor:'rgba(255,255,255,.98)', borderColor:'#e3e6ea',
+          borderWidth:1, padding:[10,12], textStyle:{color:INK,fontSize:11.5},
+          extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',
+          axisPointer:{type:'line', lineStyle:{color:'#c9d2dc', type:'dashed'}},
+          formatter:function(ps){
+            var i0 = ps[0].dataIndex;
+            var out = '<b>' + AXIS[i0] + '</b>';
+            ps.forEach(function(p){
+              if (p.value === null || p.value === undefined) return;
+              var col = p.seriesIndex === 0 ? STC : GOLD;
+              out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+col+'"></span> '+
+                p.seriesName + ' <b>' + sgn(p.value,2) + '</b> 亿';
+            });
+            if (TODAY && AVG20 && TODAY[i0]!=null && AVG20[i0]!=null)
+              out += '<br>差值 <b>' + sgn(TODAY[i0]-AVG20[i0],2) + '</b> 亿';
+            return out;
+          }},
+        xAxis:Object.assign({}, AX, {type:'category', data:AXIS, boundaryGap:false,
+          axisLabel:{color:'#8b949e', fontSize:10, interval:23, margin:10, hideOverlap:true},
+          axisTick:{show:false}, axisLine:{lineStyle:{color:'#e6eaee'}}}),
+        yAxis:Object.assign({}, AX, {type:'value', name:'累计净流入（亿元）',
+          nameTextStyle:{color:'#9aa3ad',fontSize:10,padding:[0,0,0,30]},
+          axisLabel:{color:'#8b949e',fontSize:10, formatter:function(v){return v>=1000?(v/1000).toFixed(1)+'k':v;}},
+          splitLine:{lineStyle:{color:'#f2f4f7'}}}),
+        series:series
+      }, true);
+    }
+    function drawDaily(){
+      var B = I.bars || {dates:[],total:[],st:[],other:[],ma20:[]};
+      var dates = B.dates.slice(), tot = B.total.slice(), stv = B.st.slice(),
+          oth = B.other.slice(), ma = B.ma20.slice();
+      var md = dates.map(function(d){ return d.slice(5).replace('-','/'); });
+      function vgrad(c1,c2){ return new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:c1},{offset:1,color:c2}]); }
+      iChart.setOption({
+        grid:{left:56,right:26,top:46,bottom:44},
+        legend:{data:['国家队载体','其余指数 ETF','20 日均线'], left:0, top:0,
+          icon:'roundRect', itemWidth:9, itemHeight:9, itemGap:16, textStyle:{color:INK3,fontSize:10.5}},
+        tooltip:{trigger:'axis', axisPointer:{type:'shadow',shadowStyle:{color:'rgba(91,63,168,.05)'}},
+          backgroundColor:'rgba(255,255,255,.98)', borderColor:'#e3e6ea', borderWidth:1,
+          padding:[10,12], textStyle:{color:INK,fontSize:11.5},
+          extraCssText:'box-shadow:0 8px 24px rgba(16,20,24,.10);border-radius:10px;',
+          formatter:function(ps){
+            var i0 = ps[0].dataIndex, out = '<b>'+dates[i0]+'</b>';
+            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+STC+'"></span> 国家队载体 '+sgn(stv[i0],1)+' 亿';
+            out += '<br><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:#b9c5d3"></span> 其余指数 ETF '+sgn(oth[i0],1)+' 亿';
+            out += '<br><b>合计 '+sgn(tot[i0],1)+' 亿</b>';
+            out += '<br><span style="display:inline-block;width:12px;height:2px;background:'+GOLD+';vertical-align:middle"></span> 20 日均线 '+sgn(ma[i0],1)+' 亿';
+            return out;
+          }},
+        xAxis:Object.assign({}, AX, {type:'category', data:md,
+          axisLabel:{color:'#8b949e',fontSize:10,interval:1,rotate:md.length>16?40:0,margin:10,hideOverlap:true}}),
+        yAxis:Object.assign({}, AX, {type:'value',
+          axisLabel:{color:'#8b949e',fontSize:10,formatter:function(v){return v>=1000?(v/1000).toFixed(1)+'k':v;}},
+          splitLine:{lineStyle:{color:'#f2f4f7'}}}),
+        series:[
+          {name:'国家队载体',type:'bar',stack:'flow',barWidth:'52%',itemStyle:{color:'#6a4fb3'},
+            data:stv.map(function(v){return {value:v,itemStyle:{color:vgrad('#8b6fd6','#5b3fa8')}};})},
+          {name:'其余指数 ETF',type:'bar',stack:'flow',itemStyle:{color:'#bcc8d6'},
+            data:oth.map(function(v){return {value:v,itemStyle:{color:vgrad('#d3dce6','#b6c3d2'),
+              borderRadius:v>=0?[4,4,0,0]:[0,0,4,4]}};})},
+          {name:'20 日均线',type:'line',symbol:'circle',symbolSize:5,data:ma,z:6,smooth:false,
+            lineStyle:{color:GOLD,width:2},itemStyle:{color:'#fff',borderColor:GOLD,borderWidth:2},
+            markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:'#cfd6de',width:1},data:[{yAxis:0}]}}
+        ]
+      }, true);
+    }
+    function draw(){ if (VIEW === 'minute') drawMinute(); else drawDaily(); }
+
+    /* --- 初始化 --- */
     if ($('iN')) $('iN').textContent = codes.length;
+    if ($('iSTN')) $('iSTN').textContent = ST_CODES.length;
+    if ($('iSTN2')) $('iSTN2').textContent = ST_CODES.length;
     if ($('iFold')) $('iFold').textContent = '展开 ' + codes.length + ' 只成分 ETF 的流入明细 ▾';
-    btn.addEventListener('click', function(){ btn.disabled = true;
-      stat.innerHTML = '刷新中…'; fetchQuotes(); setTimeout(function(){btn.disabled=false;}, 1200); });
+    if ($('iView')) $('iView').querySelectorAll('button').forEach(function(b){
+      b.addEventListener('click', function(){
+        VIEW = b.getAttribute('data-v');
+        $('iView').querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x===b); });
+        var t = $('iChartTitle');
+        if (t) t.textContent = VIEW==='minute'
+          ? '国家队载体 · 今日分时累计净流入 vs 20 日均值'
+          : '近 20 日每日净流入 · 国家队拆分';
+        draw();
+      });
+    });
+    btn.addEventListener('click', function(){
+      btn.disabled = true; stat.innerHTML = '刷新中…';
+      fetchQuotes(); fetchMinute();
+      setTimeout(function(){ btn.disabled=false; }, 1500);
+    });
     if ($('iFold')) $('iFold').addEventListener('click', function(){
       var d = $('iDetail'); d.classList.toggle('open');
       this.textContent = d.classList.contains('open') ? '收起明细 ▴' : '展开 ' + codes.length + ' 只成分 ETF 的流入明细 ▾';
       if (d.classList.contains('open')) setTimeout(function(){charts.forEach(function(c){c.resize();});}, 50);
     });
-    timer = setInterval(fetchQuotes, 60000);
-    fetchQuotes();
+    drawMinute();
+    if (!MIN){ statMinute = '20 日分时均值数据缺失，仅显示今日实时曲线'; updateStat(''); }
+    timer = setInterval(function(){ fetchQuotes(); fetchMinute(); }, 60000);
+    fetchQuotes(); fetchMinute();
   }
-
   /* ---------- resize ---------- */
   window.addEventListener('resize', function(){ charts.forEach(function(c){ c.resize(); }); });
   setTimeout(function(){ charts.forEach(function(c){ c.resize(); }); }, 300);
