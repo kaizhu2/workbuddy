@@ -1667,6 +1667,7 @@ const Live = (() => {
       pctPb: pb ? pb.percentile : null,
       ntmPe: pe ? pe.cur : null,
       ntmPs: ps ? ps.cur : null,
+      ntmPb: pb ? pb.cur : null,
       // 精简周频历史（约 260 点），供象限图 / 热力图 / 多股叠加复用，避免重复请求。
       // 只保留绘图需要的字段：date / close / ntmPe / ntmPs / pb。
       hist: d.rows.map(r => ({ date: r.date, close: r.close, ntmPe: r.ntmPe, ntmPs: r.ntmPs, pb: r.pb })),
@@ -2034,9 +2035,12 @@ const Live = (() => {
   async function peers(sym, fund, limit = 30) {
     if (sym.kind === 'index' || !fund) return null;
     const mk = TV_MARKET[sym.mkt];
+    // 新增：bvps(PB) / float+total shares(流通股比例) / net_debt(净现金) / currency(净现金换算)
     const cols = ['description', 'close', 'market_cap_basic', 'price_earnings_ttm', 'sector',
       'earnings_per_share_forecast_next_fy', 'earnings_per_share_diluted_ttm',
-      'revenue_forecast_next_fy', 'total_revenue', 'earnings_per_share_diluted_fy'];
+      'revenue_forecast_next_fy', 'total_revenue', 'earnings_per_share_diluted_fy',
+      'book_value_per_share_fq', 'float_shares_outstanding', 'total_shares_outstanding',
+      'net_debt', 'currency'];
     const want = { columns: cols, sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' }, range: [0, limit + 12] };
     let rows = [];
     let label = '';
@@ -2066,6 +2070,8 @@ const Live = (() => {
         tv: tvCode, name: nm, close: num(d[1]), mcap: num(d[2]), pe,
         sector: d[4] || null, isSelf: tvCode === fund.ticker,
         fyEps: num(d[5]), epsT: num(d[6]), fyRev: num(d[7]), revT: num(d[8]), epsFy: num(d[9]),
+        bvps: num(d[10]), floatShares: num(d[11]), totalShares: num(d[12]),
+        netDebt: d[13] == null ? null : num(d[13]), ccy: d[14] || sym.cur,
       });
     });
     if (list.length < 5) return null;

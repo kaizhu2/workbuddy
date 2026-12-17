@@ -555,8 +555,10 @@ window.SegEmbed = (function () {
       data: labels.map(l => seriesMap[nm][l] != null ? Math.round(seriesMap[nm][l] * 100) / 100 : null),
       itemStyle: { color: PALETTE[i % PALETTE.length] },
     }));
+    // YoY 折线与柱状图同名：图例只列分部名（项数减半），点击图例可同时开关柱+线；
+    // tooltip 里用 seriesType 区分柱/线，不再依赖名称后缀。
     const yoyLines = order.map((nm, i) => ({
-      name: nm + ' YoY', type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5,
+      name: nm, type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5,
       data: rows.map(r => (r.yoy && r.yoy[nm] != null) ? r.yoy[nm] : null),
       lineStyle: { color: PALETTE[i % PALETTE.length], width: 1.4, type: 'solid', opacity: .85 },
       itemStyle: { color: PALETTE[i % PALETTE.length] }, connectNulls: false, z: 5,
@@ -564,16 +566,19 @@ window.SegEmbed = (function () {
     const gridDark = document.documentElement.dataset.theme === 'dark';
     chart.setOption({
       backgroundColor: 'transparent',
-      legend: { bottom: 0, type: 'scroll', itemWidth: 12, itemHeight: 9, textStyle: { fontSize: 11, color: gridDark ? '#aab3bd' : '#3d4750' } },
-      grid: { left: 64, right: 60, top: 20, bottom: 78 },
+      // 图例：长分部名截断到 10 字并加省略号，避免边缘被裁切看不全；完整名称见 tooltip。
+      legend: { bottom: 0, type: 'scroll', itemWidth: 12, itemHeight: 9, itemGap: 12,
+        textStyle: { fontSize: 11, color: gridDark ? '#aab3bd' : '#3d4750' },
+        formatter: name => name.length > 10 ? name.slice(0, 9) + '…' : name },
+      grid: { left: 64, right: 60, top: 20, bottom: 82 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true, textStyle: { fontSize: 11.5 },
         formatter: ps => {
           const i = ps[0].dataIndex, r = rows[i];
           let h = '<b>' + r.label + '</b>（' + r.date + ' · ' + esc(r.caliber) + '口径）<br>';
-          ps.filter(p => p.seriesName.indexOf('YoY') < 0).sort((a, b) => b.value - a.value)
+          ps.filter(p => p.seriesType === 'bar').sort((a, b) => b.value - a.value)
             .forEach(p => { if (p.value != null) h += p.marker + p.seriesName + '：<b>' + fmtYi(p.value, 0) + '</b>' + segUnit(doc) + '（占比 ' + (r.total ? (p.value / r.total * 100).toFixed(1) : '—') + '%）<br>'; });
-          ps.filter(p => p.seriesName.indexOf('YoY') >= 0 && p.value != null)
-            .forEach(p => { h += p.marker + p.seriesName.replace(' YoY', '') + ' 同比：<b class="' + (p.value > 0 ? 'up' : 'down') + '">' + fmtPct(p.value) + '</b><br>'; });
+          ps.filter(p => p.seriesType === 'line' && p.value != null)
+            .forEach(p => { h += p.marker + p.seriesName + ' 同比：<b class="' + (p.value > 0 ? 'up' : 'down') + '">' + fmtPct(p.value) + '</b><br>'; });
           h += '分部合计 <b>' + fmtYi(r.total, 0) + '</b>' + segUnit(doc);
           return h;
         } },
@@ -606,7 +611,6 @@ window.SegEmbed = (function () {
     const sym = Object.assign({}, symIn || {});
     if (sym.mkt === 'HK' && sym.hk5) sym.code = String(sym.hk5).padStart(5, '0') + '.HK';
     // 清空旧内容
-    ['#segKpiRow1', '#segKpiRow2', '#segKpiRow3'].forEach(s => { const e = q1(s); if (e) e.innerHTML = ''; });
     if (chart) { chart.dispose(); chart = null; }
     const host = q1('#segGrowthChart'); if (host) host.innerHTML = '<div class="chart-empty" style="height:220px">正在抓取分部数据…</div>';
     const foot = q1('#segGrowthFoot'); if (foot) foot.innerHTML = '';
@@ -615,10 +619,9 @@ window.SegEmbed = (function () {
     try {
       const doc = await loadDoc(sym);
       currentDoc = doc;
-      renderKpi(doc);                       // 先填一次（若关键指标区已渲染）
       renderTabs(doc);
       renderChart(doc);
-      if (typeof window.onSegDoc === 'function') window.onSegDoc(doc);  // 通知 onepager 回填 / 记录
+      if (typeof window.onSegDoc === 'function') window.onSegDoc(doc);  // 通知 onepager 记录 doc
       return doc;
     } catch (e) {
       if (host) host.innerHTML = '<div class="chart-empty" style="height:220px">分部数据抓取失败：' + esc(e && e.message ? e.message : e) + '</div>';

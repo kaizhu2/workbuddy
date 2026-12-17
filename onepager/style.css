@@ -194,6 +194,10 @@ section{margin-top:30px;scroll-margin-top:70px}
 .peer-tab td{padding:5px 6px;border-bottom:1px solid var(--line2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .peer-tab td:first-child{text-align:left}
 .peer-tab tr.self td{background:rgba(200,50,43,.05);font-weight:700}
+.peer-scroll{overflow-x:auto;margin:0 -2px}
+.peer-tab.peer-wide{min-width:720px}
+.peer-tab td.up,.peer-tab td.down{font-weight:700}
+.peer-tab th br{display:block;height:0;line-height:0}
 
 /* 三大财务报表 */
 .stmt-bar{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}

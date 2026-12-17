@@ -1829,6 +1829,92 @@ function renderRevTabs() {
 }
 
 /* ---------- 基本面补充 ---------- */
+
+// TV 代码 → 可用于 Live.peerStats 的 sym（复用估值带终端口径）
+function symFromTv(tv) {
+  const [ex, c] = String(tv || '').split(':');
+  if (!c) return null;
+  if (ex === 'HKEX') return Live.parse(c.padStart(4, '0'));
+  if (ex === 'SSE') return Live.parse(c + '.SH');
+  if (ex === 'SZSE') return Live.parse(c + '.SZ');
+  return Live.parse(c);
+}
+// 同业 NTM 倍数：优先用 peerStats 算出的历史口径当前值，未就绪时用静态字段近似
+function peerPe(p, st) {
+  if (st && st.ntmPe != null) return st.ntmPe;
+  return (p.fyEps > 0 && p.close > 0) ? p.close / p.fyEps : null;
+}
+function peerPs(p, st) {
+  if (st && st.ntmPs != null) return st.ntmPs;
+  const shares = (p.mcap > 0 && p.close > 0) ? p.mcap / p.close : null;
+  return (p.fyRev > 0 && shares > 0) ? p.mcap / p.fyRev : null;
+}
+function peerPb(p, st) {
+  if (st && st.ntmPb != null) return st.ntmPb;
+  return (p.bvps > 0 && p.close > 0) ? p.close / p.bvps : null;
+}
+// 净现金统一换算为人民币（亿美元/港元 → 亿人民币）：net_debt 为负表示净现金
+function peerNetCashCny(p, rates) {
+  if (p.netDebt == null || !rates) return null;
+  const netCash = -p.netDebt;  // 净现金 = -净债务
+  const from = p.ccy || 'USD';
+  const rf = rates[from], rt = rates.CNY;
+  if (!rf || !rt) return null;
+  return netCash / rf * rt;   // 统一为人民币（元），展示时再化为亿
+}
+// 单只同业分位算完后回填该行（倍数也用历史口径当前值刷新）
+function updatePeerRow(p, st) {
+  const row = document.querySelector('#extraGrid tr[data-tv="' + (window.CSS && CSS.escape ? CSS.escape(p.tv) : p.tv) + '"]');
+  if (!row) return;
+  const pctCls = v => v == null ? '' : (v <= 30 ? 'down' : v >= 70 ? 'up' : '');
+  const set = (col, val, cls) => {
+    const c = row.querySelector('[data-col="' + col + '"]');
+    if (!c) return;
+    c.textContent = val;
+    if (cls !== undefined) c.className = cls;
+  };
+  if (st) {
+    const pe = peerPe(p, st), ps = peerPs(p, st), pb = peerPb(p, st);
+    set('pe', pe ? fmt(pe, 1) + '×' : '—');
+    set('pepct', st.pctPe != null ? st.pctPe + '%' : '—', pctCls(st.pctPe));
+    set('ps', ps ? fmt(ps, 1) + '×' : '—');
+    set('pspct', st.pctPs != null ? st.pctPs + '%' : '—', pctCls(st.pctPs));
+    set('pb', pb ? fmt(pb, 1) + '×' : '—');
+    set('pbpct', st.pctPb != null ? st.pctPb + '%' : '—', pctCls(st.pctPb));
+  } else {
+    ['pepct', 'pspct', 'pbpct'].forEach(c => set(c, '—'));
+  }
+}
+
+// 异步逐只补同业历史分位（PE/PS/PB），6 并发
+function fillPeerStats() {
+  const p = S.peers;
+  if (!p || !p.list.length) return;
+  const token = S.sym && S.sym.code;
+  S.peerStats = {};
+  const EX2TX = { NASDAQ: 'OQ', NYSE: 'N', AMEX: 'AM', OTC: 'PK' };
+  const jobs = p.list.map(x => async () => {
+    if (token !== (S.sym && S.sym.code)) return;
+    const sym = symFromTv(x.tv);
+    if (!sym) return;
+    const [ex, code] = String(x.tv).split(':');
+    const q = { price: x.close, tvTicker: EX2TX[ex] ? code + '.' + EX2TX[ex] : null };
+    const fund = { mcap: x.mcap, close: x.close, epsT: x.epsT, revT: x.revT, fyEps: x.fyEps, fyRev: x.fyRev, bvps: x.bvps };
+    try {
+      const st = await Live.peerStats(sym, q, fund);
+      if (token !== (S.sym && S.sym.code)) return;
+      S.peerStats[x.tv] = st;
+      updatePeerRow(x, st);
+    } catch (e) {
+      if (token !== (S.sym && S.sym.code)) return;
+      updatePeerRow(x, null);
+    }
+  });
+  let i = 0;
+  const worker = async () => { while (i < jobs.length) { const k = i++; await jobs[k](); } };
+  Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+}
+
 function renderExtra() {
   const { sym, fund, series, profile, peers } = S;
   const f = fund || {};
@@ -1875,42 +1961,54 @@ function renderExtra() {
   if (!bull.length) bull.push('估值与盈利数据有限，建议结合财报流向与同业对比进一步判断。');
   if (!bear.length) bear.push('需关注估值分位抬升、盈利不及预期与行业景气回落风险。');
 
-  // 同业对比表
+  // 同业对比表：公司 / 股价 / 市值 / PE(NTM)+分位 / PS(NTM)+分位 / PB(NTM)+分位 / 流通股比例 / 净现金(人民币)
   let peerHTML = '<div style="color:var(--ink3);font-size:12px">暂无同业数据</div>';
   if (peers && peers.list && peers.list.length) {
-    const rows = peers.list.slice(0, 8).map(p => {
-      const self = p.isSelf || p.name === (profile && profile.name) || p.name === S.q.name;
-      return '<tr class="' + (self ? 'self' : '') + '"><td>' + ESC(p.name.slice(0, 16)) + '</td><td>' + fmtBig(p.mcap) + '</td><td>' + (p.pe ? fmt(p.pe, 1) + '×' : '—') + '</td><td>' + (p.fyEps && p.close ? fmt(p.close / p.fyEps, 1) + '×' : '—') + '</td></tr>';
+    const rates = S.fxRates;
+    const pctCls = v => v == null ? '' : (v <= 30 ? 'down' : v >= 70 ? 'up' : '');
+    const rows = peers.list.slice(0, 12).map(p => {
+      const self = p.isSelf || p.name === (profile && profile.name) || p.name === (S.q && S.q.name);
+      const st = S.peerStats && S.peerStats[p.tv];
+      const pe = peerPe(p, st), ps = peerPs(p, st), pb = peerPb(p, st);
+      const floatRatio = (p.floatShares > 0 && p.totalShares > 0) ? p.floatShares / p.totalShares * 100 : null;
+      const nc = peerNetCashCny(p, rates);
+      const ncStr = nc == null ? '—' : (fmtBig(Math.abs(nc)) + (nc < 0 ? '（净负债）' : ''));
+      return '<tr data-tv="' + ESC(p.tv) + '" class="' + (self ? 'self' : '') + '">'
+        + '<td title="' + ESC(p.name) + '">' + ESC(p.name.slice(0, 14)) + '</td>'
+        + '<td>' + fmt(p.close, 2) + '</td>'
+        + '<td>' + fmtBig(p.mcap) + '</td>'
+        + '<td data-col="pe">' + (pe ? fmt(pe, 1) + '×' : '—') + '</td>'
+        + '<td data-col="pepct" class="' + pctCls(st && st.pctPe) + '">' + (st && st.pctPe != null ? st.pctPe + '%' : '…') + '</td>'
+        + '<td data-col="ps">' + (ps ? fmt(ps, 1) + '×' : '—') + '</td>'
+        + '<td data-col="pspct" class="' + pctCls(st && st.pctPs) + '">' + (st && st.pctPs != null ? st.pctPs + '%' : '…') + '</td>'
+        + '<td data-col="pb">' + (pb ? fmt(pb, 1) + '×' : '—') + '</td>'
+        + '<td data-col="pbpct" class="' + pctCls(st && st.pctPb) + '">' + (st && st.pctPb != null ? st.pctPb + '%' : '…') + '</td>'
+        + '<td>' + (floatRatio != null ? fmt(floatRatio, 0) + '%' : '—') + '</td>'
+        + '<td>' + ncStr + '</td>'
+        + '</tr>';
     }).join('');
-    peerHTML = '<table class="peer-tab"><thead><tr><th>公司</th><th>市值</th><th>PE(TTM)</th><th>前瞻PE</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    peerHTML = '<div class="peer-scroll"><table class="peer-tab peer-wide"><thead><tr>'
+      + '<th>公司</th><th>股价</th><th>市值</th>'
+      + '<th>PE<br>(NTM)</th><th>PE<br>分位</th>'
+      + '<th>PS<br>(NTM)</th><th>PS<br>分位</th>'
+      + '<th>PB<br>(NTM)</th><th>PB<br>分位</th>'
+      + '<th>流通股<br>比例</th><th>净现金<br>(亿元)</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
-
-  // 核心 KPI 三行卡（与「业务分部透视」同口径）：紧跟在「关键指标」之后，容器由 embed.js 填充
-  const coreKpiHTML = '<div class="ebox core-kpi" style="--ac:var(--purple)"><h3>核心 KPI · 行情 / 估值 / 盈利</h3>'
-    + '<div class="kpi6" id="segKpiRow1"></div><div class="kpi6" id="segKpiRow2"></div><div class="kpi6" id="segKpiRow3"></div>'
-    + '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">与 <a href="../segments/" target="_blank" rel="noopener">业务分部透视</a> 同口径：行情 / 估值取实时快照，TTM 盈利取最新财报；未入库标的为页面即时抓取。标「—」表示公开数据缺失。</p></div>';
 
   const html = [
     '<div class="ebox" style="--ac:var(--blue)"><h3>关键指标</h3><div class="kv">' + kv + '</div>' +
       '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">一致预期来自 TradingView 分析师共识；TTM 指标来自最新财报。标「—」表示公开数据缺失。</p></div>',
 
-    coreKpiHTML,
-
     '<div class="ebox" style="--ac:var(--gold)"><h3>同业对比 · ' + ESC((fund && fund.sector) || MKTNAME[sym.mkt]) + '</h3>' + peerHTML +
-      '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">同市场同行业市值靠前公司，倍数均为 NTM 前瞻口径；点任意一行可到估值带终端切换该股。</p></div>',
+      '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">同市场同行业市值靠前公司。PE/PS/PB 为 NTM 前瞻口径，分位为近 5 年历史位置（红=高位≥70%，绿=低位≤30%，异步补齐）；净现金=现金−债务，按最新汇率统一折算为人民币亿元，负值为净负债。股价 / 市值为各自交易币种。</p></div>',
   ];
   $('#extraGrid').innerHTML = html.join('');
-
-  // 核心 KPI 由 embed.js 异步填充：若分部数据已先到，这里重建 DOM 后需要回填；
-  // 若尚未到，SegEmbed 拿到数据后会通过 window.onSegDoc 回调渲染。
-  S.extraRendered = true;
-  if (S.segDoc && window.SegEmbed) window.SegEmbed.renderKpi(S.segDoc);
 }
 
-// embed.js 抓到分部文档后的回调（KPI 卡与图表分属不同 section，互不覆盖）
+// embed.js 抓到分部文档后的回调（分业务成长图分属独立 section，此处仅记录 doc 供桑基图复用）
 window.onSegDoc = function (doc) {
   S.segDoc = doc;
-  if (S.extraRendered && window.SegEmbed) window.SegEmbed.renderKpi(doc);
 };
 
 /* ---------- 三大财务报表：抓取 + 统一科目映射 ---------- */
@@ -2099,6 +2197,7 @@ async function load(raw) {
   // 重置状态 + 占位，避免旧结果残留
   S.sym = sym; S.q = null; S.fund = null; S.series = null;
   S.profile = null; S.kline = null; S.income = null; S.peers = null;
+  S.peerStats = {}; S.fxRates = null;
   S.bands = {}; S.pcChart = null; S.statements = null;
   S.stmtPeriod = null; S.stmtType = 'inc';
   $('#go').disabled = true;
@@ -2196,13 +2295,15 @@ async function load(raw) {
       const fund = await pFund;
       if (!alive()) return;
       status('正在补齐 5 年估值序列与同业对比…', 'loading');
-      const [series, peers] = await Promise.all([
+      const [series, peers, rates] = await Promise.all([
         Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null),
         fund ? Live.peers(sym, fund, 20).catch(() => null) : Promise.resolve(null),
+        Live.fx().catch(() => null),
       ]);
       if (!alive()) return;
       S.series = series;
       S.peers = peers;
+      S.fxRates = rates;
       if (series && series.rows && series.rows.length) {
         const rows = series.rows;
         // 美股东财利润表普遍不披露每股净资产，导致 PB 全缺。用 TradingView 的 bvps 兜底反推：
@@ -2218,6 +2319,8 @@ async function load(raw) {
       renderCards();
       renderChart();
       renderExtra();
+      // 同业历史分位逐只异步补（6 并发），先渲染表格再回填，不阻塞主流程
+      if (peers && peers.list && peers.list.length) fillPeerStats();
     })();
 
     // ⑥ 所有分支收尾（互不阻塞，失败不影响其它区块）
