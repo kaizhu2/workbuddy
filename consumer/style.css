@@ -883,3 +883,100 @@ footer b{color:var(--ink2)}
 .um-ok{color:var(--down);font-weight:700}
 .um-mid{color:var(--gold);font-weight:700}
 .um-off{color:var(--up);font-weight:700}
+
+/* ===== v9 消费行业决策引擎：评级徽章 / 选股筛选器 / 个股深度诊断一页纸 ===== */
+.pill.r-sbuy,.r-badge.r-sbuy{background:rgba(200,50,43,.14);color:#b01e18;border:1px solid rgba(200,50,43,.28);font-weight:700}
+.pill.r-buy,.r-badge.r-buy{background:rgba(200,50,43,.08);color:#c8322b;border:1px solid rgba(200,50,43,.18);font-weight:700}
+.pill.r-acc,.r-badge.r-acc{background:rgba(43,95,138,.10);color:#245075;border:1px solid rgba(43,95,138,.20);font-weight:700}
+.pill.r-hold,.r-badge.r-hold{background:#f1f3f6;color:#5b6672;border:1px solid #dde2e8;font-weight:600}
+.pill.r-avoid,.r-badge.r-avoid{background:rgba(31,138,95,.12);color:#146c49;border:1px solid rgba(31,138,95,.25);font-weight:700}
+.pill.p-buy{background:rgba(200,50,43,.11);color:#c8322b;font-weight:700}
+.pill.p-hold{background:#fbf3e2;color:#96701f;font-weight:700}
+.pill.p-sell{background:rgba(31,138,95,.12);color:#1a7a53;font-weight:700}
+.th-stance.p-buy,.th-badge.p-buy{background:rgba(200,50,43,.11);color:#c8322b}
+.th-stance.p-hold,.th-badge.p-hold{background:#fbf3e2;color:#96701f}
+.th-stance.p-sell,.th-badge.p-sell{background:rgba(31,138,95,.12);color:#1a7a53}
+
+.stk-link{color:var(--blue);font-weight:700;cursor:pointer;text-decoration:none}
+.stk-link:hover{text-decoration:underline;color:var(--up)}
+tr.stk-row-click{cursor:pointer}
+tr.stk-row-click:hover td{background:#f6f9fc!important}
+.sec-jump{cursor:pointer;color:var(--blue);font-weight:700}
+.sec-jump:hover{text-decoration:underline}
+
+/* 选股与投资建议筛选条 */
+.scr-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;margin-bottom:12px}
+.scr-filters select,.scr-filters input[type=search]{font-family:inherit;font-size:12px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);outline:none}
+.scr-filters input[type=search]{min-width:170px;flex:1 1 180px}
+.scr-filters select:focus,.scr-filters input:focus{border-color:var(--blue);box-shadow:0 0 0 2px rgba(43,95,138,.12)}
+.scr-count{font-size:11.5px;color:var(--ink3);margin-left:auto;white-space:nowrap}
+.scr-tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.scr-tagbtn{font-family:inherit;font-size:11px;font-weight:600;padding:4px 10px;border-radius:16px;border:1px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer;transition:all .15s}
+.scr-tagbtn:hover{border-color:var(--blue);color:var(--blue)}
+.scr-tagbtn.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.mini-tag{display:inline-block;font-size:9.5px;padding:1px 5px;border-radius:4px;background:#eef3f8;color:#3b5a78;margin:1px 2px 1px 0;white-space:nowrap}
+.mini-tag.warn{background:#fbeaea;color:#b52d27}
+.score-pill{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-variant-numeric:tabular-nums}
+.score-bar{display:inline-block;width:42px;height:6px;border-radius:3px;background:#e8ecf0;overflow:hidden;vertical-align:middle}
+.score-bar i{display:block;height:100%;border-radius:3px}
+
+/* 个股深度诊断一页纸 (Stock Deep-Dive Explorer) */
+.sv-bar{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.sv-sec-tabs{display:flex;flex-wrap:wrap;gap:5px}
+.sv-sec-btn{font-family:inherit;font-size:12px;font-weight:600;padding:5px 12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer}
+.sv-sec-btn.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.sv-stk-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sv-stk-btn{font-family:inherit;font-size:11.5px;padding:4px 10px;border-radius:16px;border:1px solid var(--line);background:#f9fafb;color:var(--ink2);cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.sv-stk-btn:hover{border-color:var(--blue);color:var(--ink)}
+.sv-stk-btn.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.sv-stk-btn .sv-dot{width:6px;height:6px;border-radius:50%;display:inline-block}
+.sv-search{font-family:inherit;font-size:12px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;min-width:190px;background:#fff}
+
+.sv-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px;padding:16px 18px;background:linear-gradient(135deg,#fbfcfd,#f3f6fa);border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+.sv-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sv-title h2{margin:0;font-size:21px;color:var(--ink);letter-spacing:-.01em}
+.sv-code{font-size:12px;color:var(--ink3);font-family:ui-monospace,Consolas,monospace;background:#eef1f5;padding:2px 7px;border-radius:5px}
+.sv-track{font-size:11px;font-weight:600;color:var(--blue);background:rgba(43,95,138,.10);padding:2px 8px;border-radius:5px}
+.sv-price-box{display:flex;align-items:baseline;gap:10px;margin-top:8px;flex-wrap:wrap}
+.sv-px{font-size:26px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.sv-subm{font-size:12px;color:var(--ink3)}
+.sv-decision{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:200px}
+@media(max-width:720px){.sv-decision{align-items:flex-start}}
+.sv-score-big{display:flex;align-items:center;gap:10px}
+.sv-score-num{font-size:28px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1}
+.sv-score-num small{font-size:12px;color:var(--ink3);font-weight:500}
+.r-badge{display:inline-block;font-size:13px;padding:4px 12px;border-radius:20px;white-space:nowrap}
+
+.sv-grid2{display:grid;grid-template-columns:1.05fr 1.35fr;gap:14px;margin-bottom:14px}
+@media(max-width:900px){.sv-grid2{grid-template-columns:1fr}}
+.sv-box{background:#fff;border:1px solid var(--line);border-radius:11px;padding:14px 16px}
+.sv-box-t{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.sv-bars{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.sv-barrow{display:grid;grid-template-columns:98px 1fr 40px;align-items:center;gap:8px;font-size:11.5px;color:var(--ink2)}
+.sv-bartrack{height:8px;background:#edf1f5;border-radius:4px;overflow:hidden}
+.sv-bartrack i{display:block;height:100%;border-radius:4px}
+.sv-barval{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+.sv-thesis-sec{margin-bottom:10px}
+.sv-thesis-sec h4{margin:0 0 6px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px}
+.sv-thesis-sec ul{margin:0;padding-left:18px;font-size:12px;line-height:1.7;color:var(--ink2)}
+.sv-action{background:#f7f9fc;border-left:3px solid var(--blue);padding:9px 12px;border-radius:6px;font-size:12px;color:var(--ink);line-height:1.65;margin-top:8px}
+.sv-anchors{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.sv-anc{background:#fbfcfd;border:1px solid var(--line2);border-radius:8px;padding:8px 10px}
+.sv-anc span{display:block;font-size:10.5px;color:var(--ink3)}
+.sv-anc b{display:block;font-size:14.5px;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
+.sv-anc em{display:block;font-style:normal;font-size:10.5px;margin-top:2px}
+
+.sv-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-bottom:14px}
+.sv-m{background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+.sv-m .ml{font-size:10.5px;color:var(--ink3)}
+.sv-m .mv{font-size:16px;font-weight:700;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
+.sv-m .ms{font-size:10px;color:var(--ink3);margin-top:2px}
+
+.sv-charts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:900px){.sv-charts{grid-template-columns:1fr}}
+.sv-ch-el{height:270px;width:100%}
+.sv-seg-bar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:8px 0}
+.sv-seg-leg{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:11px;color:var(--ink2)}
+.sv-seg-leg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:middle}
+
