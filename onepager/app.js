@@ -1162,11 +1162,70 @@ async function fetchSegments(sym, kind, refDate) {
   return r;
 }
 
+// 东财产品结构里，二级分部常以「父项-子项」编码（如「电子测量-数字示波器」「塔类业务-宏站业务」）。
+// 把这些二级分部先汇总到合成的一级父节点，再交给 buildSankeyGraph 以
+// 「二级 → 一级 → 总收入」的三层结构绘制，避免二级分部平铺后直接流入总收入。
+function inferSegmentHierarchy(parts) {
+  if (!Array.isArray(parts) || parts.length < 2) return parts;
+  const SPLIT = /^(.+?)\s*[-—－]\s*(.+)$/;
+  const groups = Object.create(null);   // parent -> [{name, value}, _self?]
+  const rest = [];
+  parts.forEach(p => {
+    const m = SPLIT.exec(String(p.name || '').trim());
+    if (m && Number(p.value) > 0) {
+      const parent = m[1].trim(), child = m[2].trim();
+      if (parent && child) {
+        (groups[parent] = groups[parent] || []).push({ name: child, value: Number(p.value) });
+        return;
+      }
+    }
+    rest.push(p);
+  });
+  const parentNames = Object.keys(groups);
+  if (!parentNames.length) return parts;
+
+  // 若同时披露了父项行（如「塔类业务」与「塔类业务-宏站业务」并存），
+  // 用父项金额作为汇总值并把其余金额归入「其他」，避免父子重复计数。
+  const kept = [];
+  rest.forEach(p => {
+    if (parentNames.indexOf(p.name) >= 0 && Number(p.value) > 0) {
+      groups[p.name]._self = Number(p.value);
+    } else kept.push(p);
+  });
+  const totalVal = parts.reduce((s, p) => s + (Number(p.value) || 0), 0) || 1;
+  parentNames.forEach(parent => {
+    const kids = groups[parent];
+    const selfVal = kids._self || 0;
+    const kidsSum = kids.reduce((s, k) => s + k.value, 0);
+    const parentVal = selfVal > 0 ? selfVal : kidsSum;
+    if (!(parentVal > 0)) return;
+    const denom = kidsSum || parentVal;
+    const sub = kids.map(k => ({ name: k.name, ratio: k.value / denom }));
+    if (selfVal > 0 && kidsSum < parentVal * 0.98) {
+      sub.push({ name: '其他', ratio: Math.max(0, (parentVal - kidsSum) / parentVal) });
+    }
+    kept.push({ name: parent, value: parentVal, ratio: parentVal / totalVal, sub });
+  });
+  return kept.sort((a, b) => (b.value || 0) - (a.value || 0));
+}
+
 function buildSankey(rawRows, sym, kind, segments) {
   if (!rawRows || !rawRows.length) return null;
   const money = v => { const x = Number(v); return isFinite(x) ? x : null; };
   const pos = v => { const x = money(v); return (x !== null && x > 0) ? x : null; };
   const cur = reportCurOf(rawRows, sym);
+  // 恢复二级分部层级，保证 flow chart 走「二级 → 一级 → 总收入」：
+  //  ① 快照 / 实时 parts 若匹配内置两级模型（腾讯等），先挂回 sub；
+  //  ② 再把「父项-子项」命名的分部合并到合成一级分部（内置 sub 不受影响）。
+  if (segments && segments.parts && segments.parts.length) {
+    const defKey = sym.mkt === 'HK'
+      ? String(sym.hk4 || sym.code || '').replace(/\.HK$/i, '').padStart(4, '0')
+      : sym.mkt === 'US' ? String(sym.code || '').toUpperCase()
+      : String(sym.code || '').replace(/\.(SH|SZ|BJ)$/i, '');
+    const enriched = segments.parts.map(p => Object.assign({}, p));
+    enrichWithSubs(enriched, defKey, kind);
+    segments = Object.assign({}, segments, { parts: inferSegmentHierarchy(enriched) });
+  }
 
   if (sym.mkt === 'A') {
     // 宽表：按报告期聚合，取最新一期

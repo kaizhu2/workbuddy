@@ -555,22 +555,25 @@ window.SegEmbed = (function () {
       data: labels.map(l => seriesMap[nm][l] != null ? Math.round(seriesMap[nm][l] * 100) / 100 : null),
       itemStyle: { color: PALETTE[i % PALETTE.length] },
     }));
-    // YoY 折线与柱状图同名：图例只列分部名（项数减半），点击图例可同时开关柱+线；
-    // tooltip 里用 seriesType 区分柱/线，不再依赖名称后缀。
+    // YoY 折线用「XX YoY」独立命名，图例中与柱分开列出（逐分部同比图例可点选），
+    // 与「业务分部透视」页保持同口径；折线用虚线 + 同色，与堆叠柱区分。
     const yoyLines = order.map((nm, i) => ({
-      name: nm, type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5,
+      name: nm + ' YoY', type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5,
       data: rows.map(r => (r.yoy && r.yoy[nm] != null) ? r.yoy[nm] : null),
-      lineStyle: { color: PALETTE[i % PALETTE.length], width: 1.4, type: 'solid', opacity: .85 },
+      lineStyle: { color: PALETTE[i % PALETTE.length], width: 1.5, type: 'dashed', opacity: .9 },
       itemStyle: { color: PALETTE[i % PALETTE.length] }, connectNulls: false, z: 5,
     }));
     const gridDark = document.documentElement.dataset.theme === 'dark';
     chart.setOption({
       backgroundColor: 'transparent',
-      // 图例：长分部名截断到 10 字并加省略号，避免边缘被裁切看不全；完整名称见 tooltip。
-      legend: { bottom: 0, type: 'scroll', itemWidth: 12, itemHeight: 9, itemGap: 12,
+      // 图例完整展示柱类 + YoY 两类（type:'scroll' 分页，避免长名被边缘裁切）；
+      // formatter 仅对超长名截断到 12 字并保留省略号，完整名称见 tooltip。
+      legend: { bottom: 2, type: 'scroll', itemWidth: 13, itemHeight: 9, itemGap: 11,
         textStyle: { fontSize: 11, color: gridDark ? '#aab3bd' : '#3d4750' },
-        formatter: name => name.length > 10 ? name.slice(0, 9) + '…' : name },
-      grid: { left: 64, right: 60, top: 20, bottom: 82 },
+        formatter: name => name.length > 12 ? name.slice(0, 11) + '…' : name },
+      title: { text: doc.name + '业务拆分', left: 'center', top: 2,
+        textStyle: { fontSize: 14, fontWeight: 700, color: gridDark ? '#e8eaee' : '#101418' } },
+      grid: { left: 66, right: 62, top: 42, bottom: 92 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true, textStyle: { fontSize: 11.5 },
         formatter: ps => {
           const i = ps[0].dataIndex, r = rows[i];

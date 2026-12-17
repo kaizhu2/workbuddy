@@ -228,7 +228,7 @@ section{margin-top:30px;scroll-margin-top:70px}
 .chart-legend i.lg-hatch{background-image:repeating-linear-gradient(45deg,transparent 0 2px,rgba(0,0,0,.32) 2px 3px);border:1px solid rgba(0,0,0,.1)}
 
 /* 分业务成长 */
-.chart-seg{height:440px;width:100%}
+.chart-seg{height:500px;width:100%}
 .seg-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .seg-toolbar .tabs{margin-bottom:0}
 .seg-events{margin-top:10px;border-top:1px solid var(--line2);padding-top:10px}

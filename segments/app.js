@@ -567,22 +567,23 @@ function renderSegChart(doc) {
   if (chart) { chart.dispose(); chart = null; }
   host.innerHTML = '';
   chart = echarts.init(host, null, { renderer: 'canvas' });
-  // 分部口径：按最新一期收入取前 8 名，其余并入「其他」
-  const latest = rows[rows.length - 1];
-  const topNames = latest.parts.slice(0, 8).map(p => p.name);
+  // 分部口径：所有期间出现过的分部名并集，按「出现次数×峰值」取前 12。
+  // 口径切换前后不同名的分部各自独立成系列，缺失期留空断线；
+  // 不把历史分部全塞进「其他」（NVDA 最新季只有 2 项，旧逻辑会把历史 5 个分部全塞进「其他」）。
+  const nameStat = {};
+  rows.forEach(r => r.parts.forEach(p => {
+    const st = nameStat[p.name] = nameStat[p.name] || { cnt: 0, peak: 0 };
+    st.cnt++; st.peak = Math.max(st.peak, p.value);
+  }));
+  const rank = n => nameStat[n].cnt * 1000 + nameStat[n].peak;
+  const topNames = Object.keys(nameStat).sort((a, b) => rank(b) - rank(a)).slice(0, 12);
   const seriesMap = {};
-  rows.forEach(r => {
-    const used = new Set();
-    r.parts.forEach(p => {
-      let nm = topNames.includes(p.name) ? p.name : '其他';
-      used.add(nm);
-      (seriesMap[nm] = seriesMap[nm] || {})[r.label] = (seriesMap[nm][r.label] || 0) + p.value;
-      if (S.mode) (r._yoyMap = r.yoy || {});
-    });
-    // 确保每期都有「其他」键（避免缺期断柱）
-    if (!used.has('其他') && r.parts.some(p => !topNames.includes(p.name))) seriesMap['其他'] = seriesMap['其他'] || {};
-  });
-  const order = topNames.concat(topNames.includes('其他') ? [] : ['其他']).filter(n => seriesMap[n]);
+  rows.forEach(r => r.parts.forEach(p => {
+    const nm = topNames.includes(p.name) ? p.name : '其他';
+    (seriesMap[nm] = seriesMap[nm] || {})[r.label] = (seriesMap[nm][r.label] || 0) + p.value;
+  }));
+  const order = topNames.filter(n => seriesMap[n]);
+  if (seriesMap['其他']) order.push('其他');
   const labels = rows.map(r => r.label);
 
   const bars = order.map((nm, i) => ({
@@ -590,10 +591,12 @@ function renderSegChart(doc) {
     data: labels.map(l => seriesMap[nm][l] != null ? Math.round(seriesMap[nm][l] * 100) / 100 : null),
     itemStyle: { color: PALETTE[i % PALETTE.length] },
   }));
+  // YoY 折线用「XX YoY」独立命名，图例中与柱分开列出（逐分部同比图例可点选）；
+  // 折线用虚线 + 同色，视觉上与堆叠柱区分，tooltip 用 seriesType 区分柱/线。
   const yoyLines = order.map((nm, i) => ({
     name: nm + ' YoY', type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5,
     data: rows.map(r => (r.yoy && r.yoy[nm] != null) ? r.yoy[nm] : null),
-    lineStyle: { color: PALETTE[i % PALETTE.length], width: 1.4, type: 'solid', opacity: .85 },
+    lineStyle: { color: PALETTE[i % PALETTE.length], width: 1.5, type: 'dashed', opacity: .9 },
     itemStyle: { color: PALETTE[i % PALETTE.length] },
     connectNulls: false, z: 5,
   }));
@@ -603,19 +606,23 @@ function renderSegChart(doc) {
     backgroundColor: 'transparent',
     title: { text: doc.name + '业务拆分', left: 'center', top: 2,
       textStyle: { fontSize: 15, fontWeight: 700, color: gridDark ? '#e8eaee' : '#101418' } },
-    legend: { bottom: 0, type: 'scroll', itemWidth: 12, itemHeight: 9, textStyle: { fontSize: 11, color: gridDark ? '#aab3bd' : '#3d4750' } },
-    grid: { left: 64, right: 60, top: 38, bottom: 78 },
+    // 图例分两行（柱类 + YoY 类）完整展示，type:'scroll' 分页避免长名被裁切；
+    // formatter 仅对超长名截断到 12 字并保留省略号，完整名称见 tooltip。
+    legend: { bottom: 2, type: 'scroll', itemWidth: 13, itemHeight: 9, itemGap: 11,
+      textStyle: { fontSize: 11, color: gridDark ? '#aab3bd' : '#3d4750' },
+      formatter: name => name.length > 12 ? name.slice(0, 11) + '…' : name },
+    grid: { left: 66, right: 62, top: 40, bottom: 92 },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' },
       confine: true, textStyle: { fontSize: 11.5 },
       formatter: ps => {
         const i = ps[0].dataIndex;
         const r = rows[i];
         let h = '<b>' + r.label + '</b>（' + r.date + ' · ' + ESC(r.caliber) + '口径）<br>';
-        ps.filter(p => p.seriesName.indexOf('YoY') < 0)
+        ps.filter(p => p.seriesType === 'bar')
           .sort((a, b) => b.value - a.value)
           .forEach(p => { if (p.value != null) h += p.marker + p.seriesName + '：<b>' + fmtYi(p.value, 0) + '</b>' + segUnit(doc) + '（占比 ' + (r.total ? (p.value / r.total * 100).toFixed(1) : '—') + '%）<br>'; });
-        ps.filter(p => p.seriesName.indexOf('YoY') >= 0 && p.value != null)
-          .forEach(p => { h += p.marker + p.seriesName.replace(' YoY', '') + ' 同比：<b class="' + (p.value > 0 ? 'up' : 'down') + '">' + fmtPct(p.value) + '</b><br>'; });
+        ps.filter(p => p.seriesType === 'line' && p.value != null)
+          .forEach(p => { h += p.marker + p.seriesName.replace(/ YoY$/, '') + ' 同比：<b class="' + (p.value > 0 ? 'up' : 'down') + '">' + fmtPct(p.value) + '</b><br>'; });
         h += '分部合计 <b>' + fmtYi(r.total, 0) + '</b>' + segUnit(doc);
         return h;
       } },

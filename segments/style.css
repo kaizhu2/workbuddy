@@ -233,8 +233,8 @@ footer{margin-top:40px;border-top:1px solid var(--line);padding:24px 0 40px}
 .fg code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px}
 
 /* ---------- 业务分部透视 页面专属 ---------- */
-#segChart{height:520px}
-@media(max-width:760px){#segChart{height:420px}}
+#segChart{height:560px}
+@media(max-width:760px){#segChart{height:460px}}
 .seg-tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .seg-tabs .lb{font-size:11px;color:var(--ink3);font-weight:600;margin-right:2px}
 .seg-tabs .tabs{margin-bottom:0}
