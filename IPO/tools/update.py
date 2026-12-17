@@ -229,6 +229,193 @@ def enrich_hk_detail(code):
 
 
 # ---------- 主流程 ----------
+# ===== 解禁数据：全部官方来源，不做规则推算 =====
+SEC_H = {'User-Agent': 'IPO Research Desk research@example.com'}
+_LOCKUP_WORD = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7,
+                'eight': 8, 'nine': 9, 'ten': 10, 'twelve': 12, 'fifteen': 15, 'eighteen': 18}
+
+
+def _lockup_clean(t):
+    return re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', ' ', t)))
+
+
+def _lockup_parse_days(t):
+    """从 424B4 招股书提取 lock-up 天数（句内含 lock-up 且句式严格匹配）"""
+    t2 = _lockup_clean(t)
+    durs = []
+    for s in re.split(r'(?<=[.;])\s+(?=[A-Z])', t2):
+        if not re.search(r'lock[\s\-]*up', s, re.I):
+            continue
+        pats = [r'(?:period of|for)\s+(?:up to\s+)?(\d{2,3})\s*(?:calendar\s+)?days?',
+                r'(\d{2,3})\s*(?:calendar\s+)?days?\s+(?:immediately\s+)?(?:after|following)\s+(?:the\s+date\s+of\s+(?:this|the)\s+(?:final\s+)?prospectus|closing of this offering|the closing of this offering)',
+                r'(\d{2,3})[\s\-]*day\s+lock',
+                r'period of (one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|eighteen)\s+months',
+                r'(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|eighteen)\s+months?\s+after\s+the\s+date\s+of\s+(?:this|the)\s+prospectus']
+        for p in pats:
+            for m in re.finditer(p, s, re.I):
+                if m.group(1).isdigit():
+                    d = int(m.group(1))
+                else:
+                    d = _LOCKUP_WORD[m.group(1).lower()] * 30
+                if 30 <= d <= 420:
+                    durs.append(d)
+    if not durs:
+        return None
+    c = {}
+    for d in durs:
+        c[d] = c.get(d, 0) + 1
+    return max(c.items(), key=lambda x: x[1])[0]
+
+
+def _sec_filings(cik):
+    """SEC filings 列表(带磁盘缓存, 供 update.py 运行时增量使用)"""
+    cf = os.path.join(TOOLS, 'sec_cache')
+    os.makedirs(cf, exist_ok=True)
+    p = os.path.join(cf, cik + '_filings.json')
+    if os.path.exists(p):
+        return json.load(open(p))
+    j = requests.get(f'https://data.sec.gov/submissions/CIK{cik}.json', headers=SEC_H, timeout=30).json()
+    out = []
+    rec = j.get('filings', {}).get('recent', {})
+    for i, f in enumerate(rec.get('form', [])):
+        if f in ('424B4', '424B5', '424B3'):
+            out.append((rec['filingDate'][i], rec['accessionNumber'][i], rec['primaryDocument'][i]))
+    json.dump(out, open(p, 'w'))
+    return out
+
+
+def _us_lockup(r):
+    """美股单只: 424B4 lock-up 条款 → 解禁日(招股书日+天数)"""
+    try:
+        tick = _us_lockup.tickers
+    except AttributeError:
+        tick = _us_lockup.tickers = {v['ticker'].upper(): str(v['cik_str']).zfill(10)
+                                     for v in requests.get('https://www.sec.gov/files/company_tickers.json',
+                                                           headers=SEC_H, timeout=30).json().values()}
+    cik = tick.get(r['code'].upper())
+    if not cik:
+        return None
+    try:
+        fl = _sec_filings(cik)
+    except Exception:
+        return None
+    cand = [x for x in fl if x[0] <= r['listDate']] or fl
+    if not cand:
+        return None
+    cand.sort(key=lambda x: x[0])
+    pick = cand[-1]
+    dtf, acc, doc = pick
+    key = acc.replace('-', '')
+    url = f'https://www.sec.gov/Archives/edgar/data/{int(cik)}/{key}/{doc}'
+    try:
+        t = requests.get(url, headers=SEC_H, timeout=45).text
+    except Exception:
+        return None
+    if len(t) < 5000:
+        return None
+    days = _lockup_parse_days(t)
+    if not days:
+        return None
+    try:
+        end = (dt.date.fromisoformat(dtf) + dt.timedelta(days=days)).isoformat()
+    except Exception:
+        return None
+    return end, days, dtf
+
+
+def sync_lockup(records):
+    """解禁来源: WorkBuddy lockup 日历 → A股东财解禁明细 → 美股 424B4 招股书; 官方未收录置空"""
+    # 0) 清除任何无来源的值(旧版推算兜底)
+    for r in records:
+        if (r.get('lockupCorner') or r.get('lockupHolder')) and not r.get('lockupSource'):
+            r['lockupCorner'] = None
+            r['lockupHolder'] = None
+        r.pop('lockupEst', None)
+    # 1) WorkBuddy 解禁日历
+    try:
+        cal = requests.get('https://kaizhu2.github.io/workbuddy/lockup/data/lockup-data.json', timeout=30).json()
+        idx = {}
+        for k, mkt in [('a', 'A'), ('hk', 'HK'), ('us', 'US')]:
+            for e in cal.get(k, []):
+                if e.get('est'):
+                    continue
+                idx.setdefault((mkt, e['code']), []).append(e)
+        for r in records:
+            es = idx.get((r['market'], r['code']))
+            if not es:
+                continue
+            corner = []
+            holder = []
+            notes = []
+            for e in es:
+                cat = e.get('cat') or ''
+                ck = e.get('catKey')
+                if ck == 'ipo_corner' or (ck == 'mixed' and re.search(r'基石|战略配售|机构配售', cat)):
+                    corner.append(e)
+                elif ck == 'ipo_holder' or ck == 'mixed':
+                    holder.append(e)
+                elif ck == 'ipo_place':
+                    corner.append(e)
+                notes.append(f"{e.get('date')} {cat}")
+            if corner or holder:
+                if corner:
+                    r['lockupCorner'] = min(e['date'] for e in corner if e.get('date'))
+                if holder:
+                    r['lockupHolder'] = min(e['date'] for e in holder if e.get('date'))
+                r['lockupSource'] = 'WorkBuddy 解禁日历（官方披露/招股书核定）'
+                r['lockupNote'] = '；'.join(notes[:2])
+    except Exception as ex:
+        print('lockup calendar fetch failed:', str(ex)[:120], file=sys.stderr, flush=True)
+    n1 = sum(1 for r in records if r.get('lockupCorner') or r.get('lockupHolder'))
+    # 2) A股缺口: 东财限售解禁明细
+    for r in records:
+        if r['market'] != 'A' or r.get('lockupCorner') or r.get('lockupHolder'):
+            continue
+        try:
+            j = requests.get('https://datacenter-web.eastmoney.com/api/data/v1/get',
+                             params={'reportName': 'RPT_LIFT_STAGE', 'columns': 'ALL', 'source': 'WEB',
+                                     'client': 'WEB', 'pageNumber': 1, 'pageSize': 50,
+                                     'filter': f'(SECURITY_CODE="{r["code"]}")'},
+                             headers=EMH, timeout=25).json()
+            rows = (j.get('result') or {}).get('data') or []
+            corner = []
+            holder = []
+            types = []
+            for e in rows:
+                ty = e.get('FREE_SHARES_TYPE') or ''
+                dte = (e.get('FREE_DATE') or '')[:10]
+                if not dte or '首发' not in ty:
+                    continue
+                types.append(f'{dte} {ty}')
+                if '战略配售' in ty or '机构配售' in ty or '网下' in ty:
+                    corner.append(dte)
+                elif '原股东' in ty or '一般股份' in ty:
+                    holder.append(dte)
+            if corner or holder:
+                if corner:
+                    r['lockupCorner'] = min(corner)
+                if holder:
+                    r['lockupHolder'] = min(holder)
+                r['lockupSource'] = '东方财富限售解禁明细（IPO 相关批次）'
+                r['lockupNote'] = '；'.join(sorted(set(types))[:2])
+        except Exception:
+            pass
+    n2 = sum(1 for r in records if r.get('lockupCorner') or r.get('lockupHolder'))
+    # 3) 美股缺口: 424B4 lock-up 条款
+    for r in records:
+        if r['market'] != 'US' or r.get('lockupCorner') or r.get('lockupHolder'):
+            continue
+        info = _us_lockup(r)
+        if info:
+            end, days, dtf = info
+            r['lockupCorner'] = end
+            r['lockupHolder'] = end
+            r['lockupSource'] = f'SEC 424B4 招股书（{dtf} + {days} 天）'
+            r['lockupNote'] = f'招股书 lock-up 条款：{days} 天'
+    n3 = sum(1 for r in records if r.get('lockupCorner') or r.get('lockupHolder'))
+    print(f'lockup sync: calendar/total {n1}, +A {n2}, +US {n3}', file=sys.stderr, flush=True)
+
+
 def main():
     ipo_path = os.path.join(DATA, 'ipo.json')
     records = load(ipo_path)
@@ -344,13 +531,15 @@ def main():
             continue
         add = lambda m: (dt.date(ld.year + (ld.month - 1 + m) // 12, (ld.month - 1 + m) % 12 + 1,
                                  min(ld.day, [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][(ld.month - 1 + m) % 12])).isoformat())
-        if not r.get('lockupCorner'):
-            r['lockupCorner'] = add(6 if r['market'] != 'A' else 12)
-        if not r.get('lockupHolder'):
-            r['lockupHolder'] = add(12 if r['market'] != 'A' else 36)
         fx = {'HK': 0.92, 'US': 7.1, 'A': 1}[r['market']]
         r['mcapNowCnyYi'] = round((r.get('mcapNowYi') or 0) * fx, 2)
         r['mcapListCnyYi'] = round((r.get('mcapListYi') or 0) * fx, 2)
+
+    # 5b) 解禁数据同步（全部官方来源，不做推算）
+    try:
+        sync_lockup(records)
+    except Exception as ex:
+        print('lockup sync failed:', str(ex)[:150], file=sys.stderr, flush=True)
 
     records = [r for r in records if r.get('issuePrice') and r.get('listDate')]
     save(ipo_path, records)
