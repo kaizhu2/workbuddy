@@ -35,27 +35,47 @@ def latest_weekday():
         d -= datetime.timedelta(days=1)
     return d
 
-# ---------- 港股当日沽空（东财按个股，只取已有 code 的榜单更新）----------
-def hk_short_snapshot(codes, date_str):
-    def parse(html):
+def pending_weekdays(last_iso, max_back=10):
+    """列出 chart 最后日期之后缺失的工作日（升序，最多回补 max_back 个）。
+    数据源（东财/FINRA）均支持按历史日期查询，任何运行时刻都能补齐最新已发布的数据，
+    避免"当日数据未发布导致抓 0 个代码、前一天数据永远缺失"的问题。"""
+    out = []
+    d = latest_weekday()
+    for _ in range(max_back * 2):
+        iso = d.strftime('%Y-%m-%d')
+        if last_iso and iso <= last_iso:
+            break
+        out.append(iso)
+        d -= datetime.timedelta(days=1)
+        while d.weekday() >= 5:
+            d -= datetime.timedelta(days=1)
+    out.reverse()
+    return out
+
+# ---------- 港股当日沽空（东财按个股，区间查询一次抓多日，只取已有 code）----------
+def hk_short_range(codes, d1, d2):
+    """按日期区间抓取东财港股沽空，返回 {date: {code: {r,qty,amt,to}}}"""
+    res = {}
+    def one(c):
+        try:
+            url = f"https://hk.eastmoney.com/sellshort.html?code={c}&sdate={d1}&edate={d2}"
+            html = get(url).decode('utf-8', 'ignore')
+        except Exception:
+            return c, {}
         out = {}
         for m in re.finditer(r"<tr[^>]*>(.*?)</tr>", html, re.S):
             tds = re.findall(r"<td[^>]*>(.*?)</td>", m.group(1), re.S)
             if len(tds) < 10: continue
             txt = [re.sub(r"<[^>]+>", "", x).replace("&nbsp;", " ").strip() for x in tds]
-            if not re.fullmatch(r"\d{5}", txt[1]): continue
-            if txt[9] != date_str: continue
-            out[txt[1]] = {'r': num(txt[8].replace('%', '')), 'qty': num(txt[4]), 'amt': num(txt[6]), 'to': num(txt[7])}
-        return out
-    res = {}
-    def one(c):
-        try:
-            url = f"https://hk.eastmoney.com/sellshort.html?code={c}&sdate={date_str}&edate={date_str}"
-            return c, parse(get(url).decode('utf-8', 'ignore'))
-        except: return c, {}
+            if not re.fullmatch(r"\d{5}", txt[1]) or txt[1] != c: continue
+            try: r = num(txt[8].replace('%', ''))
+            except Exception: r = None
+            out[txt[9]] = {'r': r, 'qty': num(txt[4]), 'amt': num(txt[6]), 'to': num(txt[7])}
+        return c, out
     with ThreadPoolExecutor(max_workers=12) as ex:
-        for c, d in ex.map(one, codes):
-            if d: res[c] = d.get(c, next(iter(d.values()), {}))
+        for c, per in ex.map(one, codes):
+            for ds, v in per.items():
+                res.setdefault(ds, {})[c] = v
     return res
 
 def sfc_latest():
@@ -99,10 +119,11 @@ def finra_day(date_compact):
 MIN_TURN = 1e7  # 日均成交额下限（本币1000万），先过滤流动性再取榜单
 
 def avg_turn(d, c, market):
-    """近20个有效交易日日均成交额；港股 chart 第2列为成交额(港元)，美股为股数需乘价。"""
+    """近20个有效交易日日均成交额（从最新往回取，与前端 avgTurn20 口径一致）；
+    港股 chart 第2列为成交额(港元)，美股为股数需乘价。"""
     arr = d.get('chart', {}).get(c, [])
     vals = []
-    for row in arr[-40:]:
+    for row in reversed(arr):
         v = row[2] if len(row) > 2 else None
         if v is None: continue
         if market != 'hk':
@@ -120,42 +141,44 @@ def liquid_codes(d, codes, market):
 def update_hk():
     path = os.path.join(DATA, 'hk.json')
     d = json.load(open(path))
-    today = latest_weekday().strftime('%Y-%m-%d')
     # 候选代码：图表里已有的（避免全市场 1000+ 请求超时）
     codes = liquid_codes(d, list(d['chart'].keys()), 'hk')  # 先剔除流动性不足者
-    snap = hk_short_snapshot(codes, today)
-    if snap:
-        d['asof_daily'] = today
-        names = d['names']
+    names = d['names']
+    # 逐日回补 chart 最后日期之后缺失的工作日（当日数据未发布则跳过）
+    pend = pending_weekdays(d['chart_dates'][-1] if d.get('chart_dates') else None)
+    rng = hk_short_range(codes, pend[0], pend[-1]) if pend else {}
+    for iso in pend:
+        snap = rng.get(iso, {})
+        if not snap:
+            print('HK', iso, 'no data yet, skip')
+            continue
+        # 追加 chart 列（全代码，缺数据的记 None）
+        d['chart_dates'].append(iso)
+        for cc, a in d['chart'].items():
+            v = snap.get(cc)
+            a.append([None,
+                      round(v['r'], 2) if v and v.get('r') is not None else None,
+                      (v.get('to') or v.get('amt')) if v else None,
+                      a[-1][3] if a else None, a[-1][4] if a else None])
+        # 以该日重建日频榜单
         dl = []
-        for c, v in snap.items():
+        for c in codes:
+            v = snap.get(c)
+            if not v or v.get('r') is None: continue
             arr = d['chart'].get(c, [])
-            # 找前一日沽空占比作对比
             prev = None
-            for row in reversed(arr):
+            for row in reversed(arr[:-1]):
                 if row[1] is not None: prev = row[1]; break
-            if v['r'] is None: continue
             dl.append({'c': c, 'n': names.get(c, c), 'r': v['r'], 'prev': prev,
                        'chg': round(v['r'] - prev, 2) if prev is not None else 0,
                        'ma': prev or v['r'], 'vsma': 0, 'qty': v.get('qty'), 'to': v.get('to')})
         if dl:
+            d['asof_daily'] = iso
             d['daily_up'] = sorted(dl, key=lambda x: x['chg'], reverse=True)[:10]
             d['daily_dn'] = sorted(dl, key=lambda x: x['chg'])[:10]
             k = d.setdefault('kpi', {})
             k['ratio'] = sorted(dl, key=lambda x: x['r'], reverse=True)[:5]
-        # 追加最新点到 chart
-        for c, v in snap.items():
-            arr = d['chart'].get(c)
-            if not arr or v['r'] is None: continue
-            if d['chart_dates'] and d['chart_dates'][-1] == today:
-                arr[-1][1] = round(v['r'], 2); arr[-1][2] = v.get('to') or v.get('amt')
-            elif d['chart_dates']:
-                d['chart_dates'].append(today)
-                for cc, a in d['chart'].items():
-                    a.append([None, round(snap[cc]['r'], 2) if cc in snap and snap[cc].get('r') is not None else None,
-                              (snap[cc].get('to') or snap[cc].get('amt')) if cc in snap else None,
-                              a[-1][3] if a else None, a[-1][4] if a else None])
-                break
+        print('HK', iso, 'daily codes', len(snap), 'ranked', len(dl))
     # ---------- SFC 周度淡仓：有新一期则整体重算榜单/边际市值/图表 SI ----------
     si_date, si_rows = sfc_latest()
     if si_date and si_rows and si_date > d.get('asof_si', ''):
@@ -199,41 +222,40 @@ def update_hk():
         d['si_last'] = si_rows
         print('SFC updated, asof', si_date, 'codes', len(si_rows))
     json.dump(d, open(path, 'w'), ensure_ascii=False, separators=(',', ':'))
-    print('HK updated, daily codes', len(snap), 'asof', d['asof_daily'])
+    print('HK updated, asof_daily', d['asof_daily'], 'chart tail', d['chart_dates'][-1] if d.get('chart_dates') else None)
 
 def update_us():
     path = os.path.join(DATA, 'us.json')
     d = json.load(open(path))
-    td = latest_weekday()
-    compact = td.strftime('%Y%m%d'); iso = td.strftime('%Y-%m-%d')
-    snap = finra_day(compact)
-    if snap:
-        d['asof_daily'] = iso
-        names = d['names']; dl = []
-        liquid = set(liquid_codes(d, list(d['chart'].keys()), 'us'))  # 先剔除流动性不足者
-        for c, r in snap.items():
-            if c not in d['chart'] or c not in liquid: continue
+    names = d['names']
+    liquid = set(liquid_codes(d, list(d['chart'].keys()), 'us'))  # 先剔除流动性不足者
+    # 逐日回补 chart 最后日期之后缺失的工作日（FINRA 按日期发布文件，未发布则跳过）
+    pend = pending_weekdays(d['chart_dates'][-1] if d.get('chart_dates') else None)
+    for iso in pend:
+        snap = finra_day(iso.replace('-', ''))
+        if not snap:
+            print('US', iso, 'no file yet, skip')
+            continue
+        d['chart_dates'].append(iso)
+        for cc, a in d['chart'].items():
+            a.append([a[-1][0] if a else None, snap.get(cc), a[-1][2] if a else None, None, a[-1][4] if a else None])
+        dl = []
+        for c in liquid:
+            r = snap.get(c)
+            if r is None or c not in d['chart']: continue
             arr = d['chart'][c]; prev = None
-            for row in reversed(arr):
+            for row in reversed(arr[:-1]):
                 if row[1] is not None: prev = row[1]; break
             dl.append({'c': c, 'n': names.get(c, c), 'r': r, 'prev': prev,
                        'chg': round(r - prev, 2) if prev is not None else 0, 'ma': prev or r, 'vsma': 0})
         if dl:
+            d['asof_daily'] = iso
             d['daily_up'] = sorted(dl, key=lambda x: x['chg'], reverse=True)[:10]
             d['daily_dn'] = sorted(dl, key=lambda x: x['chg'])[:10]
             d.setdefault('kpi', {})['ratio'] = sorted(dl, key=lambda x: x['r'], reverse=True)[:5]
-            for c, r in snap.items():
-                arr = d['chart'].get(c)
-                if not arr: continue
-                if d['chart_dates'] and d['chart_dates'][-1] == iso:
-                    arr[-1][1] = r
-                elif d['chart_dates']:
-                    d['chart_dates'].append(iso)
-                    for cc, a in d['chart'].items():
-                        a.append([a[-1][0] if a else None, snap.get(cc), a[-1][2] if a else None, None, a[-1][4] if a else None])
-                    break
+        print('US', iso, 'codes', len(snap), 'ranked', len(dl))
     json.dump(d, open(path, 'w'), ensure_ascii=False, separators=(',', ':'))
-    print('US updated, daily codes', len(snap), 'asof', d['asof_daily'])
+    print('US updated, asof_daily', d['asof_daily'], 'chart tail', d['chart_dates'][-1] if d.get('chart_dates') else None)
 
 def verify():
     for f in ['hk.json', 'us.json']:
