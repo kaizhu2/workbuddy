@@ -384,23 +384,76 @@ async function fetchIncomeAnnual(sym) {
   const rows = await stmtRows(sym, 'inc');
   return stmtRowsOf(rows, sym, 'inc', 'a');
 }
+/**
+ * 财年内累计利润表 → 最新一期单季：单季 = 本期累计 − 同财年上一期累计。
+ * A/HK 的季报利润表披露值均为「财年内累计」（一季报→中报→三季报逐期累加），
+ * 直接拿来画 flow chart 会把 YTD 当成单季（如茅台中报 922 亿、腾讯三季报 6014 亿）。
+ *   宽表(A股)：逐数值字段相减，跳过 _YOY / 比率列；
+ *   长表(港股)：按 STD_ITEM_NAME 对齐后对 AMOUNT 相减。
+ * 财年首季无上期时累计即单季；仅披露中报、无同财年上一期时原样返回并标 _singleQ=false。
+ */
+function decumulateQuarterIncome(rows, sym) {
+  if (!rows || !rows.length) return rows;
+  const dateOf = r => String(r.REPORT_DATE || '').slice(0, 10);
+  const byDate = {};
+  rows.forEach(r => { const d = dateOf(r); if (d) (byDate[d] = byDate[d] || []).push(r); });
+  const dates = Object.keys(byDate).sort();
+  if (!dates.length) return rows;
+  const cur = dates[dates.length - 1];
+  // 财年归属：港股用 START_DATE（财年起点），A股按自然年；只在同财年内做差
+  const fyOf = d => {
+    const r = byDate[d][0];
+    const s = String(r.START_DATE || '').slice(0, 10);
+    return s || d.slice(0, 4);
+  };
+  const curFy = fyOf(cur);
+  let prev = null;
+  for (let i = dates.length - 2; i >= 0; i--) if (fyOf(dates[i]) === curFy) { prev = dates[i]; break; }
+  const curRows = byDate[cur];
+  // 相邻期须相隔约一个季度（≤4 个月）：跨期（如只有 Q1 与三季报）相减会得到多个季度合并值，不可当单季
+  const monthsGap = (a, b) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / (1000 * 3600 * 24 * 30));
+  if (prev && monthsGap(prev, cur) > 4) prev = null;
+  if (!prev) return curRows.map(r => Object.assign({}, r, { _singleQ: false }));  // 财年首期 / 期间不连续：累计即该期，不冒充单季
+  const prevRows = byDate[prev];
+  if (sym.mkt === 'A') {
+    // 宽表：逐金额字段相减，比率 / 同比列不起参与
+    const c = curRows[0], p = prevRows[0];
+    const out = Object.assign({}, c, { _singleQ: true });
+    Object.keys(c).forEach(k => {
+      if (/_YOY$|_RATIO$|_PCT$/.test(k)) return;
+      const a = Number(c[k]), b = Number(p[k]);
+      if (isFinite(a) && isFinite(b)) out[k] = a - b;
+    });
+    return [out];
+  }
+  // 长表（港股）：按科目名对齐相减
+  const pm = {};
+  prevRows.forEach(r => { const n = r.STD_ITEM_NAME || r.ITEM_NAME; if (n) pm[n] = Number(r.AMOUNT) || 0; });
+  return curRows.map(r => {
+    const o = Object.assign({}, r, { _singleQ: true });
+    const n = r.STD_ITEM_NAME || r.ITEM_NAME;
+    if (n && pm[n] != null) o.AMOUNT = (Number(r.AMOUNT) || 0) - pm[n];
+    return o;
+  });
+}
+
 async function fetchIncomeQuarter(sym) {
   const rows = await stmtRows(sym, 'inc');
-  if (sym.mkt === 'A') return rows.filter(r => r.REPORT_TYPE === '中报');   // 与改造前一致：A股季报口径取中报
-  if (sym.mkt === 'HK') {
-    // 港股：DATE_TYPE_CODE 001=年报 002=中报 003=一季报 004=三季报。
-    // 腾讯 / 小米等披露季报的公司，「最近业绩」应取最近一期季报（三季报优先），
-    // 只有中报的公司才回退到中报。S.hkQuarter 供三处 tab 标签共用。
-    const byCode = c => rows.filter(r => String(r.DATE_TYPE_CODE) === c);
-    const q3 = byCode('004'), q1 = byCode('003');
-    S.hkQuarter = !!(q3.length || q1.length);
-    const pick = q3.length ? q3 : (q1.length ? q1 : byCode('002'));
-    // 同类多行（不同科目）时只取最近一个报告期，避免桑基图按日期聚到旧期
-    let latest = null;
-    pick.forEach(r => { const d = String(r.REPORT_DATE || '').slice(0, 10); if (d && (!latest || d > latest)) latest = d; });
-    return latest ? pick.filter(r => String(r.REPORT_DATE || '').slice(0, 10) === latest) : pick;
+  if (sym.mkt === 'US') {
+    // 美股利润表本身提供「单季报」行（003/006/008/007），已是单季，无需还原
+    return stmtRowsOf(rows, sym, 'inc', 'q');
   }
-  return stmtRowsOf(rows, sym, 'inc', 'q');
+  if (sym.mkt === 'A') {
+    // A股季报为财年内累计（一季报→中报→三季报）：取最新一期，减同财年上一期还原单季
+    const q = rows.filter(r => /季报|中报/.test(String(r.REPORT_TYPE || '')));
+    return decumulateQuarterIncome(q, sym);
+  }
+  // 港股：001=年报 002=中报 003=一季报 004=三季报，均为财年内累计，取最新一期还原单季。
+  // 腾讯 / 小米等披露季报的公司取最近一期（三季报优先），只有中报的公司回退到中报。
+  const byCode = c => rows.filter(r => String(r.DATE_TYPE_CODE) === c);
+  const q3 = byCode('004'), q1 = byCode('003'), h1 = byCode('002');
+  S.hkQuarter = !!(q3.length || q1.length);
+  return decumulateQuarterIncome((q3.length ? q3 : []).concat(q1, h1), sym);
 }
 
 /**
@@ -1271,7 +1324,7 @@ function buildSankey(rawRows, sym, kind, segments) {
     addEx('资产减值损失', r.ASSET_IMPAIRMENT_LOSS);
     addEx('信用减值损失', r.CREDIT_IMPAIRMENT_LOSS);
     return finalize({
-      company: S.profile && S.profile.name || sym.code, period: (r.REPORT_DATE_NAME || dates[dates.length - 1]) + (kind === 'q' ? '（累计）' : ''),
+      company: S.profile && S.profile.name || sym.code, period: (r.REPORT_DATE_NAME || dates[dates.length - 1]) + (kind === 'q' ? '（单季）' : ''),
       cur, total, sources, cost, gross, opexList, oi,
       tax: pos(r.INCOME_TAX), net: (N(r.PARENT_NETPROFIT) !== null ? N(r.PARENT_NETPROFIT) : N(r.NETPROFIT)),
       nonopInc: pos(r.NONBUSINESS_INCOME) || pos(r.INVEST_INCOME),
@@ -1330,7 +1383,7 @@ function buildSankey(rawRows, sym, kind, segments) {
     addEx('融资成本', g('融资成本'));
     return finalize({
       company: S.profile && S.profile.name || sym.code,
-      period: dates[dates.length - 1] + (kind === 'q' ? (S.hkQuarter ? '（季报）' : '（中期）') : '（年报）'),
+      period: dates[dates.length - 1] + (kind === 'q' ? ((rawRows.find(r => dateOf(r) === dates[dates.length - 1]) || {})._singleQ ? '（单季）' : (S.hkQuarter ? '（季报）' : '（中期）')) : '（年报）'),
       cur, total, sources, cost, gross, opexList, oi,
       tax: pos(g('税项', '所得税')), net: N(g('股东应占溢利', '本公司拥有人应占溢利', '净利润')),
       nonopInc: pos(g('应占联营公司溢利', '利息收入')), nonopExp: pos(g('融资成本')),
