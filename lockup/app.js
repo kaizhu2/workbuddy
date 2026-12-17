@@ -110,7 +110,7 @@ function render(){
     const list = horizon.filter(e=>e.marketGroup===m);
     const next = list[0];
     const cap = list.reduce((s,e)=>s+(mcapRmbYi(e)||0),0);
-    const nm = m==="a"?"A股(创业/科创)":(m==="hk"?"港股(港股通)":"美股(纳指100)");
+    const nm = m==="a"?"A股(全市场)":(m==="hk"?"港股(港股通)":"美股(纳指100)");
     return `<div class="it"><div class="n">${nm} · ${list.length} 笔</div><div class="p">${next?next.date+" <span class='cd cool'>T-"+daysUntil(next.date)+"天</span>":"—"}</div><div class="c">${next?fmtCn(next.name)+" · "+currencyOf(next)+fmtNum(cnYi(next.mcapWan),1)+"亿":""} · 折${fmtNum(cap,0)}亿元</div></div>`;
   }).join("") + `<div class="it"><div class="n">最大单笔解禁</div><div class="p up">${top?fmtCn(top.name):"—"}</div><div class="c">${top?top.date+" · "+currencyOf(top)+fmtNum(cnYi(top.mcapWan),1)+"亿 · "+(top.cat||""):""}</div></div>`;
 

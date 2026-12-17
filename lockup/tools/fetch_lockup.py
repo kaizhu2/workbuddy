@@ -88,7 +88,10 @@ def map_type(typ):
     return cat, cat_key
 
 def get_a_lift(codes, days, back=31):
-    """拉取过去 back 天 + 未来 days 天全市场解禁, 本地过滤成分股; 返回 [{code,name,date,cat,cat_key,shares_wan,ratio_total,ratio_float,mcap_wan,price}]"""
+    """拉取过去 back 天 + 未来 days 天解禁事件。
+    codes=None 表示全市场不过滤(日历页口径, 2026-12 起 A 股扩至全市场);
+    传入 codes 集合则只保留这些股票(历史成分股口径, 保留兼容)。
+    返回 [{code,name,date,cat,cat_key,shares_wan,ratio_total,ratio_float,mcap_wan,price}]"""
     today = dt.date.today()
     filt = f"(FREE_DATE>'{today - dt.timedelta(days=back)}')(FREE_DATE<'{today + dt.timedelta(days=days)}')"
     rows, pn = [], 1
@@ -110,14 +113,16 @@ def get_a_lift(codes, days, back=31):
         if pn >= res["pages"]:
             break
         pn += 1
-    want = set(codes)
+    want = set(codes) if codes is not None else None   # None=全市场, 不过滤
     out = []
     for d in rows:
         code = d["SECURITY_CODE"]
-        if code not in want:
+        if want is not None and code not in want:
             continue
         typ = d.get("FREE_SHARES_TYPE") or "其他"
         cat, cat_key = map_type(typ)
+        # A股全市场: 沪市6/科创68, 深市0/创业30, 北交所4/8; 统一标记 "a",
+        # 前端与走势抓取均按此市场分组(走势新浪源另按代码首位判交易所)。
         out.append({
             "code": code, "name": d["SECURITY_NAME_ABBR"],
             "date": (d["FREE_DATE"] or "")[:10], "type": typ, "cat": cat, "catKey": cat_key,
@@ -125,7 +130,7 @@ def get_a_lift(codes, days, back=31):
             "ratioTotal": round((d.get("TOTAL_RATIO") or 0) * 100, 2),  # 占总股本%
             "ratioFloat": round((d.get("FREE_RATIO") or 0) * 100, 2),   # 占流通股%
             "mcapWan": d.get("LIFT_MARKET_CAP"),                    # 解禁市值(万元)
-            "price": d.get("NEW"), "market": "cyb" if code.startswith("30") else "kcb",
+            "price": d.get("NEW"), "market": "a",
         })
     return out
 
@@ -483,7 +488,9 @@ def attach_sparks(evs, back=31, n=30):
     stale = set()
     for (mkt, code) in list(todo.keys()):
         if mkt == "a":
-            sym = ("sz" if code[0] in "03" else "sh") + code
+            # 交易所前缀: 0/3 深市, 6 沪市, 4/8 北交所
+            pre = "sz" if code[0] in "03" else ("sh" if code[0] == "6" else "bj")
+            sym = pre + code
             rows = _spark_sina(sym, n + 12)
         elif mkt == "hk":
             rows = _spark_tencent("hk" + code, n + 12)
@@ -530,16 +537,13 @@ def main():
     ap.add_argument("--outdir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
     args = ap.parse_args()
 
-    import new_listings
-    cyb = get_cyb_cons()
-    kc = get_kc50_cons()
-    # A股: 指数成分股 + 近2年全部新上市股票(剔除ETF/增发)
-    new_a = new_listings.discover_a(days=730)
-    a_codes = sorted({x["code"] for x in cyb + kc} | {x["code"] for x in new_a})
-    print(f"[A股] 创业板指 {len(cyb)} + 科创50 {len(kc)} + 新股 {len(new_a)} = {len(a_codes)} 只")
+    import new_listings   # 港股近2年新股发现(明细库同口径)
 
-    a = get_a_lift(a_codes, args.window, args.back)
-    print(f"[A股] 解禁事件 {len(a)} 条")
+    # A股: 全市场解禁(2026-12 起扩至全市场, 与策略回测口径对齐)。
+    # 不再限制创业板指/科创50成分; 东财 RPT_LIFT_STAGE 全市场抓取, 天然含近2年新股。
+    a = get_a_lift(None, args.window, args.back)
+    n_a_codes = len({e["code"] for e in a})
+    print(f"[A股] 全市场解禁事件 {len(a)} 条 / {n_a_codes} 只")
 
     ggt = get_ggt_list()
     # 港股: 港股通 + 近2年新上市(剔除ETF/SPAC), 覆盖非港股通次新股
@@ -583,7 +587,7 @@ def main():
             "windowDays": args.window,
             "pastDays": args.back,
             "coverage": {
-                "a": f"创业板指({len(cyb)}) + 科创50({len(kc)}) 成分股 + 近2年新上市 {len(new_a)} 只",
+                "a": f"A股全市场({n_a_codes}只, 东财限售解禁明细, 含沪深主板/创业/科创/北交所)",
                 "hk": f"港股通全部 {len(ggt)} 只 + 近2年新上市 {len(new_hk)} 只",
                 "us": f"近2年新上市美股(SEC 424B4招股书核定, 剔除ETF/SPAC/增发)",
             },
