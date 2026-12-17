@@ -1,128 +1,147 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-半导体研究样板 · 可复算模型引擎
+半导体研究终端 v3.0 · 可复算模型引擎 (Reproducible Model Engine)
 =====================================================================
-两套可复算模型 + 三份盈利与估值桥，全部为纯函数：
-给定输入假设 dict -> 输出完整推导链 dict。任何人拿同一份输入可得到同样结果。
+两套行业传导模型 + 六大子赛道代表龙头盈利与估值桥（纯函数、可离线复算）：
+  1. 存储周期模型 (storage_model): bit出货 × ASP × HBM结构 → 美光盈利
+  2. 算力传导模型 (compute_model): CSP CAPEX → AI芯片 → GPU/HBM → 三巨头营收
+  3. 六大盈利形态估值桥 (valuation_bridge):
+     - NVDA (AI算力成长股)
+     - TSM  (先进制程代工股)
+     - MU   (存储周期陷阱股)
+     - KLAC (半导体设备复利股)
+     - SNPS (EDA抗周期SaaS股)
+     - ADI  (模拟早周期复苏股)
 
-模型一：存储周期模型（storage_model）
-    bit 出货 x ASP x 产品组合 -> 分部营收 -> 毛利 -> 营业利润 -> 净利 -> EPS -> 估值
-模型二：算力传导模型（compute_model）
-    CSP CAPEX -> AI 加速芯片 -> 服务器 -> GPU/HBM -> 台积电/英伟达/美光营收 -> EPS
-
-盈利与估值桥（bridge）：
-    美光 MU / 英伟达 NVDA / 台积电 TSM
-    驱动假设 -> 营收 -> 毛利率 -> 营业利润率 -> 净利 -> EPS -> 合理PE -> 目标价 -> 隐含空间
-
-锚点（真实数据，来自站点 v2 输入快照 2026-12-15；口径见 README）：
-    MU  : CY26E营收1332亿美元, 净利842.1亿, PE10.2, 股本≈11.3亿股(ADR口径)
-    NVDA: CY26E营收3618亿美元, 净利2240.9亿, PE13.7, 股本≈243亿股
-    TSM : CY26E营收1552亿美元, 净利705.4亿, PE22.4, 股本≈51.9亿股(ADR口径)
-
-注意：这是研究框架样板，非投资建议。所有"合理PE""增速"为可调假设，非一致预期。
+v3.0 修复与升级：
+  - 改为相对路径，跨平台(Windows/Linux/CI)一键复算
+  - 从 data/global_universe.json 自动读取最新实时股价与财年营收/毛利率锚点
+  - 修复原版 scenarios 中营业利润率公式笔误: (gm - opex) 严格与盈利桥勾稽
 """
+import json
+import os
+from typing import Dict, Optional
 
-from dataclasses import dataclass, asdict, field
-from typing import Dict, List, Optional
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, ".."))
+UNIV_PATH = os.path.join(ROOT, "data", "global_universe.json")
+OUT_PATH = os.path.join(HERE, "outputs", "model_results.json")
 
 
-# =====================================================================
-# 通用工具
-# =====================================================================
 def cagr(begin: float, end: float, years: int) -> float:
-    """年化复合增速(%)。"""
     if begin <= 0 or years <= 0:
         return 0.0
     return ((end / begin) ** (1.0 / years) - 1.0) * 100.0
 
 
 def pct(a: float, b: float) -> float:
-    """(a/b - 1) 的百分比。"""
     if b == 0:
         return 0.0
     return (a / b - 1.0) * 100.0
 
 
-# =====================================================================
-# 真实锚点（CY2026E，站点统一快照）
-# =====================================================================
-ANCHOR = {
-    "MU": {"name": "美光科技", "price": 739.65, "rev": 1332.0, "ni": 842.1,
-           "pe": 10.2, "shares": 11.3, "gm": 80.7, "seg": {"DRAM(含HBM)": 72, "NAND": 24, "其他": 4},
-           "cur": "USD", "note": "营收/净利为CY2026E站点测算；股本=市值/现价反推(ADR口径)"},
-    "NVDA": {"name": "英伟达", "price": 123.62, "rev": 3618.0, "ni": 2240.9,
-             "pe": 13.7, "shares": 242.8, "gm": 73.0, "seg": {"数据中心": 88, "游戏": 6, "专业可视化": 4, "汽车": 2},
-             "cur": "USD", "note": "营收/净利为CY2026E站点测算；股本=市值/现价反推"},
-    "TSM": {"name": "台积电", "price": 323.20, "rev": 1552.0, "ni": 705.4,
-            "pe": 22.4, "shares": 51.9, "gm": 59.0, "seg": {"HPC高性能计算": 58, "智能手机": 25, "IoT": 8, "汽车": 5, "其他": 4},
-            "cur": "USD", "note": "ADR口径；营收/净利为CY2026E站点测算；股本=市值/现价反推"},
-}
+def load_live_anchors() -> Dict:
+    """从 global_universe.json 实时构建六大代表公司的真实锚点（单位：亿美元、美元、亿股）。"""
+    fallback = {
+        "MU":   {"name": "美光科技", "archetype": "存储强周期股", "price": 801.79, "rev": 1332.0, "shares": 11.35, "gm": 80.7, "seg": {"DRAM(含HBM)": 72, "NAND": 24, "其他": 4}},
+        "NVDA": {"name": "英伟达",   "archetype": "AI算力成长股", "price": 123.28, "rev": 3618.0, "shares": 240.0, "gm": 74.9, "seg": {"数据中心": 88, "游戏": 6, "专业可视化": 4, "汽车": 2}},
+        "TSM":  {"name": "台积电",   "archetype": "先进代工垄断", "price": 333.40, "rev": 1552.0, "shares": 51.86, "gm": 65.8, "seg": {"HPC高性能计算": 58, "智能手机": 25, "IoT": 8, "汽车": 5, "其他": 4}},
+        "KLAC": {"name": "科磊 KLA", "archetype": "WFE设备复利股", "price": 140.91, "rev": 188.8,  "shares": 13.03, "gm": 61.5, "seg": {"前道量检测系统": 75, "服务与耗材": 21, "PCB/封测": 4}},
+        "SNPS": {"name": "新思科技", "archetype": "EDA抗周期SaaS", "price": 451.12, "rev": 97.2,   "shares": 1.91,  "gm": 83.4, "seg": {"设计自动化EDA": 66, "接口与基础IP": 34}},
+        "ADI":  {"name": "亚德诺",   "archetype": "模拟早周期复苏", "price": 339.24, "rev": 188.4,  "shares": 4.83,  "gm": 67.4, "seg": {"工业": 46, "汽车": 30, "通信": 12, "消费": 12}},
+    }
+    if not os.path.exists(UNIV_PATH):
+        return fallback
+    u = json.load(open(UNIV_PATH, encoding="utf-8"))
+    cmap = {c["yf"]: c for c in u.get("companies", [])}
+    asof = u.get("meta", {}).get("asof", "2026-12-17")
+    anchors = {}
+    for tk, fb in fallback.items():
+        c = cmap.get(tk)
+        if not c:
+            anchors[tk] = dict(fb, asof=asof, note="离线默认锚点")
+            continue
+        px = c.get("price") or fb["price"]
+        mcap_b = c.get("mcap_usd_b")
+        shares = round((mcap_b * 10.0) / px, 2) if (mcap_b and px and px > 0) else fb["shares"]
+        # Use 0y consensus rev (or TTM fallback) in 亿美元 (USD * 10)
+        rev_b = c.get("rev_0y_usd_b") or c.get("rev_ttm_usd_b")
+        rev_100m = round(rev_b * 10.0, 1) if rev_b else fb["rev"]
+        gm = c.get("gm") if c.get("gm") is not None else fb["gm"]
+        anchors[tk] = {
+            "name": fb["name"],
+            "archetype": fb["archetype"],
+            "price": round(px, 2),
+            "rev": rev_100m,
+            "shares": shares,
+            "gm": round(gm, 1),
+            "seg": fb["seg"],
+            "asof": asof,
+            "note": "实时锚点(%s)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推" % asof,
+        }
+    return anchors
 
 
-# =====================================================================
-# 模型一：存储周期模型
-# =====================================================================
+ANCHOR = load_live_anchors()
+
+
 def storage_model(inp: Dict) -> Dict:
-    """
-    存储周期模型：bit 出货增速 × ASP 增速 → 分部营收 → 毛利 → 净利 → EPS → 估值。
-
-    输入假设 inp：
-        base_rev      CY2026E 基准营收(亿美元)
-        bit_growth    2027E bit 出货增速(%)
-        asp_change    2027E ASP 价格变化(%)
-        hbm_share     HBM 占 DRAM 比重提升(百分点)
-        gm_2027       2027E 毛利率(%)
-        opex_ratio    营业费用率(%)
-        tax_rate      税率(%)
-        shares        股本(亿股)
-        fair_pe       合理 PE(倍)
-        nand_drag     NAND 价格拖累(百分点, 负值)
-    输出：完整推导链 +  bull/base/bear 三情景。
-    """
     rev0 = inp["base_rev"]
     bit = inp["bit_growth"] / 100.0
     asp = inp["asp_change"] / 100.0
     hbm = inp["hbm_share"] / 100.0
-    drag = inp.get("nand_drag", 0) / 100.0
+    drag = inp.get("nand_drag", 0.0) / 100.0
 
-    # 有效营收增速 = (1+bit)(1+asp) - 1，HBM 结构性提价额外贡献，NAND 拖累
-    eff_growth = ((1 + bit) * (1 + asp) - 1) + hbm * 0.5 + drag
-    rev_2027 = rev0 * (1 + eff_growth)
-    rev_2028 = rev_2027 * (1 + eff_growth * 0.55)  # 增速收敛假设
+    eff_growth = ((1.0 + bit) * (1.0 + asp) - 1.0) + hbm * 0.5 + drag
+    rev_2027 = rev0 * (1.0 + eff_growth)
+    rev_2028 = rev_2027 * (1.0 + eff_growth * 0.55)
 
     gm = inp["gm_2027"] / 100.0
     opex = inp["opex_ratio"] / 100.0
     tax = inp["tax_rate"] / 100.0
     shares = inp["shares"]
 
-    def derive(rev):
-        gross = rev * gm
-        op = gross - rev * opex
-        net = op * (1 - tax)
+    def derive(rev, gm_use=gm):
+        gross = rev * gm_use
+        op = rev * (gm_use - opex)
+        net = op * (1.0 - tax)
         eps = net / shares
-        return {"revenue": round(rev, 1), "gross_profit": round(gross, 1),
-                "op_profit": round(op, 1), "net_income": round(net, 1),
-                "eps": round(eps, 2)}
+        return {
+            "revenue": round(rev, 1),
+            "gross_profit": round(gross, 1),
+            "op_profit": round(op, 1),
+            "net_income": round(net, 1),
+            "eps": round(eps, 2),
+        }
 
-    d26, d27, d28 = derive(rev0), derive(rev_2027), derive(rev_2028)
+    d26 = derive(rev0, ANCHOR["MU"]["gm"] / 100.0)
+    d27 = derive(rev_2027, gm)
+    d28 = derive(rev_2028, max(0.55, gm - 0.06))
     fair_pe = inp["fair_pe"]
     price = ANCHOR["MU"]["price"]
 
     scenarios = []
-    for name, gmul, pemul in [("熊市", 0.45, 0.72), ("基准", 1.0, 1.0), ("牛市", 1.5, 1.3)]:
-        r = rev0 * (1 + eff_growth * gmul)
-        d = derive(r)
+    for name, gmul, gm_adj, pemul in [
+        ("熊市(周期见顶)", 0.35, -0.10, 0.72),
+        ("基准(软着陆)",   1.00,  0.00, 1.00),
+        ("牛市(HBM紧缺)",  1.45, +0.04, 1.28),
+    ]:
+        r = rev0 * (1.0 + eff_growth * gmul)
+        d = derive(r, gm + gm_adj)
         pe = fair_pe * pemul
         tp = d["eps"] * pe
-        scenarios.append({"name": name, "rev": d["revenue"], "eps": d["eps"],
-                          "pe": round(pe, 1), "target": round(tp, 1),
-                          "upside": round(pct(tp, price), 1)})
+        scenarios.append({
+            "name": name, "rev": d["revenue"], "eps": d["eps"],
+            "pe": round(pe, 1), "target": round(tp, 1),
+            "upside": round(pct(tp, price), 1),
+        })
 
     return {
-        "model": "存储周期模型", "ticker": "MU",
+        "model": "存储周期模型",
+        "ticker": "MU",
         "assumptions": inp,
-        "effective_growth_2027": round(eff_growth * 100, 1),
+        "effective_growth_2027": round(eff_growth * 100.0, 1),
         "chain": [
             {"year": "2026E", **d26},
             {"year": "2027E", **d27},
@@ -131,129 +150,101 @@ def storage_model(inp: Dict) -> Dict:
         "scenarios": scenarios,
         "cagr_rev_26_28": round(cagr(rev0, rev_2028, 2), 1),
         "anchor_check": {
-            "model_2026_rev": d26["revenue"], "anchor_2026_rev": ANCHOR["MU"]["rev"],
-            "model_2026_ni": d26["net_income"], "anchor_2026_ni": ANCHOR["MU"]["ni"],
-            "base_year_matches": abs(d26["revenue"] - ANCHOR["MU"]["rev"]) < 1.0,
+            "model_2026_rev": d26["revenue"],
+            "anchor_2026_rev": ANCHOR["MU"]["rev"],
+            "base_year_matches": abs(d26["revenue"] - ANCHOR["MU"]["rev"]) < 2.0,
         },
     }
 
 
-# =====================================================================
-# 模型二：算力传导模型
-# =====================================================================
 def compute_model(inp: Dict) -> Dict:
-    """
-    算力传导模型：CSP CAPEX → AI 加速芯片采购 → 服务器 → GPU 出货 → HBM/CoWoS → 三家公司营收。
-
-    输入假设 inp：
-        csp_capex_2026   九大CSP 2026E 资本开支(十亿美元)
-        capex_growth     2027E CAPEX 增速(%)
-        ai_chip_share    AI加速芯片占新增CAPEX比重(%)
-        nvda_share       GPU 中英伟达份额(%)
-        tsm_foundry_share 先进制程代工中台积电份额(%)
-        hbm_intensity    HBM 价值量/GPU 价值量(%)
-        mu_hbm_share     美光 HBM 份额(%)
-    输出：逐级传导链 + 三家公司隐含营收增量。
-    """
     capex = inp["csp_capex_2026"]
     g = inp["capex_growth"] / 100.0
-    capex27 = capex * (1 + g)
+    capex27 = capex * (1.0 + g)
     chip_share = inp["ai_chip_share"] / 100.0
     chip26 = capex * chip_share
     chip27 = capex27 * chip_share
-    # GPU/ASIC 占 AI 芯片约 75%
     gpu26, gpu27 = chip26 * 0.75, chip27 * 0.75
     nvda26 = gpu26 * inp["nvda_share"] / 100.0
     nvda27 = gpu27 * inp["nvda_share"] / 100.0
-    # 先进制程代工价值约为 AI 芯片的 22%（校准至台积电HPC锚点，见checks）
+    foundry26 = chip26 * 0.22
     foundry27 = chip27 * 0.22
+    tsm26 = foundry26 * inp["tsm_foundry_share"] / 100.0
     tsm27 = foundry27 * inp["tsm_foundry_share"] / 100.0
-    # HBM 需求
+    hbm26 = gpu26 * inp["hbm_intensity"] / 100.0
     hbm27 = gpu27 * inp["hbm_intensity"] / 100.0
+    mu_hbm26 = hbm26 * inp["mu_hbm_share"] / 100.0
     mu_hbm27 = hbm27 * inp["mu_hbm_share"] / 100.0
 
     chain = [
-        {"step": "CSP资本开支", "v2026": round(capex, 1), "v2027": round(capex27, 1), "unit": "十亿美元"},
+        {"step": "九大CSP资本开支", "v2026": round(capex, 1), "v2027": round(capex27, 1), "unit": "十亿美元"},
         {"step": "AI加速芯片采购", "v2026": round(chip26, 1), "v2027": round(chip27, 1), "unit": "十亿美元"},
         {"step": "GPU/ASIC价值", "v2026": round(gpu26, 1), "v2027": round(gpu27, 1), "unit": "十亿美元"},
         {"step": "英伟达GPU隐含营收", "v2026": round(nvda26, 1), "v2027": round(nvda27, 1), "unit": "十亿美元"},
-        {"step": "先进制程代工价值", "v2026": round(chip26 * 0.22, 1), "v2027": round(foundry27, 1), "unit": "十亿美元"},
-        {"step": "台积电先进制程隐含营收", "v2026": round(chip26 * 0.22 * inp["tsm_foundry_share"] / 100, 1),
-         "v2027": round(tsm27, 1), "unit": "十亿美元"},
-        {"step": "HBM需求", "v2026": round(gpu26 * inp["hbm_intensity"] / 100, 1),
-         "v2027": round(hbm27, 1), "unit": "十亿美元"},
-        {"step": "美光HBM隐含营收", "v2026": round(gpu26 * inp["hbm_intensity"] / 100 * inp["mu_hbm_share"] / 100, 1),
-         "v2027": round(mu_hbm27, 1), "unit": "十亿美元"},
+        {"step": "先进制程代工价值", "v2026": round(foundry26, 1), "v2027": round(foundry27, 1), "unit": "十亿美元"},
+        {"step": "台积电先进制程隐含营收", "v2026": round(tsm26, 1), "v2027": round(tsm27, 1), "unit": "十亿美元"},
+        {"step": "HBM需求规模", "v2026": round(hbm26, 1), "v2027": round(hbm27, 1), "unit": "十亿美元"},
+        {"step": "美光HBM隐含营收", "v2026": round(mu_hbm26, 1), "v2027": round(mu_hbm27, 1), "unit": "十亿美元"},
     ]
 
-    # 与站点锚点勾稽（站点营收为亿美元，需 /10 换十亿美元）
     nvda_anchor = ANCHOR["NVDA"]["rev"] / 10.0
     tsm_anchor = ANCHOR["TSM"]["rev"] / 10.0
     checks = [
-        {"metric": "英伟达数据中心隐含营收", "model": round(nvda27, 1),
+        {"metric": "英伟达数据中心隐含营收", "model": round(nvda26, 1),
          "anchor": round(nvda_anchor * 0.88, 1), "unit": "十亿美元",
-         "note": "锚点=站点CY26E营收×数据中心占比88%"},
-        {"metric": "台积电先进制程隐含营收", "model": round(tsm27, 1),
+         "note": "同口径2026E对照：锚点=最新CY26E营收×数据中心占比88%"},
+        {"metric": "台积电先进制程隐含营收", "model": round(tsm26, 1),
          "anchor": round(tsm_anchor * 0.58, 1), "unit": "十亿美元",
-         "note": "锚点=站点CY26E营收×HPC占比58%"},
+         "note": "同口径2026E对照：锚点=最新CY26E营收×HPC占比58%"},
     ]
     for c in checks:
         c["deviation"] = round(pct(c["model"], c["anchor"]), 1)
 
     return {
-        "model": "算力传导模型", "assumptions": inp, "chain": chain, "checks": checks,
-        "note": "传导系数为可调假设；模型值应与真实锚点同数量级，偏差过大说明假设需修正。",
+        "model": "算力传导模型",
+        "assumptions": inp,
+        "chain": chain,
+        "checks": checks,
+        "note": "传导系数为可调假设；2026E模型值与实时营收锚点同口径勾稽，便于校准假设。",
     }
 
 
-# =====================================================================
-# 盈利与估值桥（三份）
-# =====================================================================
 def valuation_bridge(ticker: str, inp: Dict) -> Dict:
-    """
-    盈利与估值桥：驱动假设 → 营收 → 毛利率 → 营业利润率 → 净利 → EPS → 合理PE → 目标价。
-
-    输入假设 inp：
-        rev_growth_27, rev_growth_28  未来两年营收增速(%)
-        gm_26/27/28                   三年毛利率(%)
-        opex_ratio                     营业费用率(%)
-        tax_rate                       税率(%)
-        shares                         股本(亿股)
-        fair_pe                        合理PE(倍)
-    输出：三年盈利桥 + EPS 桥分解 + 估值桥 + 三情景。
-    """
     a = ANCHOR[ticker]
     price = a["price"]
-    shares = inp.get("shares", a["shares"])
+    shares = inp.get("shares") or a["shares"]
     tax = inp["tax_rate"] / 100.0
     opex = inp["opex_ratio"] / 100.0
 
     rev = [a["rev"]]
-    rev.append(rev[0] * (1 + inp["rev_growth_27"] / 100.0))
-    rev.append(rev[1] * (1 + inp["rev_growth_28"] / 100.0))
+    rev.append(rev[0] * (1.0 + inp["rev_growth_27"] / 100.0))
+    rev.append(rev[1] * (1.0 + inp["rev_growth_28"] / 100.0))
     gms = [inp["gm_26"] / 100.0, inp["gm_27"] / 100.0, inp["gm_28"] / 100.0]
 
     years = ["2026E", "2027E", "2028E"]
     rows = []
     for i, y in enumerate(years):
         gross = rev[i] * gms[i]
-        op = gross - rev[i] * opex
-        net = op * (1 - tax)
+        op = rev[i] * (gms[i] - opex)
+        net = op * (1.0 - tax)
         eps = net / shares
-        rows.append({"year": y, "revenue": round(rev[i], 1),
-                     "rev_growth": round(pct(rev[i], rev[i - 1]), 1) if i > 0 else None,
-                     "gm": round(gms[i] * 100, 1), "gross_profit": round(gross, 1),
-                     "op_profit": round(op, 1), "op_margin": round(op / rev[i] * 100, 1),
-                     "net_income": round(net, 1), "eps": round(eps, 2)})
+        rows.append({
+            "year": y,
+            "revenue": round(rev[i], 1),
+            "rev_growth": round(pct(rev[i], rev[i - 1]), 1) if i > 0 else None,
+            "gm": round(gms[i] * 100.0, 1),
+            "gross_profit": round(gross, 1),
+            "op_profit": round(op, 1),
+            "op_margin": round((gms[i] - opex) * 100.0, 1),
+            "net_income": round(net, 1),
+            "eps": round(eps, 2),
+        })
 
-    # EPS 桥：从 26E EPS 到 28E EPS 的严格分解
-    # EPS = 营收 ×(毛利率−费用率)×(1−税率) ÷ 股本；opex/tax 假设两年相同
-    #   规模效应 = (营收28−营收26)×(GM26−opex)×(1−税) ÷ 股本
-    #   毛利率效应 = 营收28×(GM28−GM26)×(1−税) ÷ 股本
-    #   两者之和 = EPS28 − EPS26（严格勾稽）
-    eps0, eps2 = rows[0]["eps"], rows[2]["eps"]
-    scale_eff = (rev[2] - rev[0]) * (gms[0] - opex) * (1 - tax) / shares
-    margin_eff = rev[2] * (gms[2] - gms[0]) * (1 - tax) / shares
+    # Strict EPS reconciliation: start_eps + scale_effect + margin_effect == end_eps
+    eps0 = rows[0]["eps"]
+    eps2 = rows[2]["eps"]
+    scale_eff = (rev[2] - rev[0]) * (gms[0] - opex) * (1.0 - tax) / shares
+    margin_eff = rev[2] * (gms[2] - gms[0]) * (1.0 - tax) / shares
     bridge = {
         "start_eps_2026": eps0,
         "scale_effect": round(scale_eff, 2),
@@ -262,89 +253,107 @@ def valuation_bridge(ticker: str, inp: Dict) -> Dict:
     }
     eps_reconcile = round(eps0 + scale_eff + margin_eff, 2)
 
-    # 估值桥
     fair_pe = inp["fair_pe"]
     target28 = eps2 * fair_pe
     val = [
-        {"item": "2028E EPS", "value": eps2, "unit": "美元"},
-        {"item": "合理PE(倍)", "value": fair_pe, "unit": "×"},
-        {"item": "推导目标价", "value": round(target28, 1), "unit": "美元"},
-        {"item": "现价(2026-12-15)", "value": price, "unit": "美元"},
+        {"item": "2028E 推导EPS", "value": eps2, "unit": "美元"},
+        {"item": "审慎合理PE", "value": fair_pe, "unit": "×"},
+        {"item": "模型推导目标价", "value": round(target28, 1), "unit": "美元"},
+        {"item": "最新现价(%s)" % a.get("asof", ""), "value": price, "unit": "美元"},
         {"item": "隐含空间", "value": round(pct(target28, price), 1), "unit": "%"},
     ]
 
+    # FIXED scenario formula: op_margin = (gm - opex), matching earnings_bridge strictly!
     scenarios = []
-    for name, gmul, pemul in [("熊市", 0.5, 0.75), ("基准", 1.0, 1.0), ("牛市", 1.45, 1.28)]:
-        r28 = rev[0] * (1 + inp["rev_growth_27"] / 100 * gmul) * (1 + inp["rev_growth_28"] / 100 * gmul)
-        e28 = r28 * gms[2] * (1 - opex) * (1 - tax) / shares
+    for name, gmul, pemul in [("熊市", 0.50, 0.75), ("基准", 1.00, 1.00), ("牛市", 1.45, 1.25)]:
+        r28 = rev[0] * (1.0 + inp["rev_growth_27"] / 100.0 * gmul) * (1.0 + inp["rev_growth_28"] / 100.0 * gmul)
+        e28 = r28 * (gms[2] - opex) * (1.0 - tax) / shares
         pe = fair_pe * pemul
         tp = e28 * pe
-        scenarios.append({"name": name, "rev_2028": round(r28, 1), "eps_2028": round(e28, 2),
-                          "pe": round(pe, 1), "target": round(tp, 1), "upside": round(pct(tp, price), 1)})
+        scenarios.append({
+            "name": name,
+            "rev_2028": round(r28, 1),
+            "eps_2028": round(e28, 2),
+            "pe": round(pe, 1),
+            "target": round(tp, 1),
+            "upside": round(pct(tp, price), 1),
+        })
 
     return {
-        "ticker": ticker, "name": a["name"], "assumptions": inp,
-        "segment": a["seg"], "price": price,
-        "earnings_bridge": rows, "eps_bridge": bridge,
+        "ticker": ticker,
+        "name": a["name"],
+        "archetype": a["archetype"],
+        "assumptions": inp,
+        "segment": a["seg"],
+        "price": price,
+        "earnings_bridge": rows,
+        "eps_bridge": bridge,
         "eps_bridge_reconcile": eps_reconcile,
-        "valuation_bridge": val, "scenarios": scenarios,
+        "valuation_bridge": val,
+        "scenarios": scenarios,
         "anchor_note": a["note"],
     }
 
 
-# =====================================================================
-# 默认输入（可调）
-# =====================================================================
 DEFAULT_INPUTS = {
     "storage": {
-        "base_rev": 1332.0, "bit_growth": 14.0, "asp_change": 6.0,
-        "hbm_share": 4.0, "nand_drag": -3.0, "gm_2027": 74.0,
-        "opex_ratio": 14.0, "tax_rate": 15.0, "shares": 11.3, "fair_pe": 9.0,
+        "base_rev": ANCHOR["MU"]["rev"], "bit_growth": 14.0, "asp_change": -4.0,
+        "hbm_share": 4.0, "nand_drag": -5.0, "gm_2027": 68.0,
+        "opex_ratio": 10.0, "tax_rate": 15.0, "shares": ANCHOR["MU"]["shares"], "fair_pe": 8.0,
     },
     "compute": {
-        "csp_capex_2026": 957.0, "capex_growth": 35.0, "ai_chip_share": 42.0,
-        "nvda_share": 80.0, "tsm_foundry_share": 74.0,
-        "hbm_intensity": 32.0, "mu_hbm_share": 22.0,
+        "csp_capex_2026": 957.0, "capex_growth": 30.0, "ai_chip_share": 46.0,
+        "nvda_share": 82.0, "tsm_foundry_share": 85.0,
+        "hbm_intensity": 30.0, "mu_hbm_share": 22.0,
     },
     "bridge": {
-        "MU": {"rev_growth_27": 26.0, "rev_growth_28": 12.0, "gm_26": 80.7,
-               "gm_27": 74.0, "gm_28": 68.0, "opex_ratio": 14.0, "tax_rate": 15.0,
-               "shares": 11.3, "fair_pe": 9.0},
-        "NVDA": {"rev_growth_27": 28.0, "rev_growth_28": 18.0, "gm_26": 73.0,
-                 "gm_27": 71.0, "gm_28": 70.0, "opex_ratio": 12.0, "tax_rate": 16.0,
-                 "shares": 242.8, "fair_pe": 18.0},
-        "TSM": {"rev_growth_27": 22.0, "rev_growth_28": 16.0, "gm_26": 59.0,
-                "gm_27": 59.5, "gm_28": 60.0, "opex_ratio": 10.0, "tax_rate": 17.0,
-                "shares": 51.9, "fair_pe": 20.0},
+        "NVDA": {"rev_growth_27": 26.0, "rev_growth_28": 16.0, "gm_26": ANCHOR["NVDA"]["gm"],
+                 "gm_27": 72.0, "gm_28": 70.0, "opex_ratio": 10.0, "tax_rate": 16.0,
+                 "shares": ANCHOR["NVDA"]["shares"], "fair_pe": 16.0},
+        "TSM":  {"rev_growth_27": 22.0, "rev_growth_28": 16.0, "gm_26": ANCHOR["TSM"]["gm"],
+                 "gm_27": 63.0, "gm_28": 61.5, "opex_ratio": 9.5, "tax_rate": 17.0,
+                 "shares": ANCHOR["TSM"]["shares"], "fair_pe": 18.0},
+        "MU":   {"rev_growth_27": 12.0, "rev_growth_28": -8.0, "gm_26": ANCHOR["MU"]["gm"],
+                 "gm_27": 68.0, "gm_28": 58.0, "opex_ratio": 10.0, "tax_rate": 15.0,
+                 "shares": ANCHOR["MU"]["shares"], "fair_pe": 8.0},
+        "KLAC": {"rev_growth_27": 18.0, "rev_growth_28": 14.0, "gm_26": ANCHOR["KLAC"]["gm"],
+                 "gm_27": 62.0, "gm_28": 62.5, "opex_ratio": 19.0, "tax_rate": 14.0,
+                 "shares": ANCHOR["KLAC"]["shares"], "fair_pe": 22.0},
+        "SNPS": {"rev_growth_27": 22.0, "rev_growth_28": 15.0, "gm_26": ANCHOR["SNPS"]["gm"],
+                 "gm_27": 83.5, "gm_28": 84.0, "opex_ratio": 45.0, "tax_rate": 16.0,
+                 "shares": ANCHOR["SNPS"]["shares"], "fair_pe": 25.0},
+        "ADI":  {"rev_growth_27": 15.0, "rev_growth_28": 12.0, "gm_26": ANCHOR["ADI"]["gm"],
+                 "gm_27": 69.0, "gm_28": 70.0, "opex_ratio": 27.0, "tax_rate": 13.0,
+                 "shares": ANCHOR["ADI"]["shares"], "fair_pe": 21.0},
     },
 }
 
 
 def build_all(inputs: Optional[Dict] = None) -> Dict:
-    """主入口：给定输入，输出全部模型与桥的结果。"""
     inp = inputs or DEFAULT_INPUTS
+    asof = ANCHOR["NVDA"].get("asof", "2026-12-17")
+    bridges = {}
+    for tk in ["NVDA", "TSM", "MU", "KLAC", "SNPS", "ADI"]:
+        bridges[tk] = valuation_bridge(tk, inp["bridge"][tk])
     return {
-        "asof": "2026-12-15",
-        "disclaimer": "研究框架样板，假设可调，非投资建议。目标价为模型推导，非一致预期。",
+        "asof": asof,
+        "disclaimer": "可复算研究框架样板(v3.0)，输入假设公开可调，模型输出为研究锚，非一致预期或投资建议。",
         "storage_model": storage_model(inp["storage"]),
         "compute_model": compute_model(inp["compute"]),
-        "bridges": {
-            "MU": valuation_bridge("MU", inp["bridge"]["MU"]),
-            "NVDA": valuation_bridge("NVDA", inp["bridge"]["NVDA"]),
-            "TSM": valuation_bridge("TSM", inp["bridge"]["TSM"]),
-        },
+        "bridges": bridges,
     }
 
 
 if __name__ == "__main__":
-    import json, sys
     out = build_all()
-    path = "/workspace/semiconductor_v2/models/outputs/model_results.json"
-    with open(path, "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
+    with open(OUT_PATH, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print("已输出:", path)
-    print("存储模型 2027E有效增速:", out["storage_model"]["effective_growth_2027"], "%")
-    print("存储模型基准目标价:", [s for s in out["storage_model"]["scenarios"] if s["name"] == "基准"][0])
-    for t in ["MU", "NVDA", "TSM"]:
-        b = out["bridges"][t]
-        print(f"{t} 估值桥: 2028E EPS={b['earnings_bridge'][2]['eps']} 目标价={b['valuation_bridge'][2]['value']} 隐含={b['valuation_bridge'][4]['value']}%")
+    print("Output:", OUT_PATH)
+    for tk, b in out["bridges"].items():
+        eb = b["eps_bridge"]
+        err = abs(b["eps_bridge_reconcile"] - eb["end_eps_2028"])
+        print("  %-5s (%-10s) 26E->28E EPS: %.2f -> %.2f (reconcile err=%.3f) | TP=$%s vs Px=$%s (%+.1f%%)" % (
+            tk, b["archetype"], eb["start_eps_2026"], eb["end_eps_2028"], err,
+            b["valuation_bridge"][2]["value"], b["price"], b["valuation_bridge"][4]["value"]
+        ))

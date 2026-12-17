@@ -52,7 +52,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          FILES="semiconductor/data/daily_prices.json semiconductor/data/cfm_history.json semiconductor/data/sector_data.js semiconductor/data/leader_prices.json semiconductor/data/leader_prices.js semiconductor/data/leader_cache.json semiconductor/data/sia_monthly.json"
+          FILES="semiconductor/data/daily_prices.json semiconductor/data/cfm_history.json semiconductor/data/global_universe.json semiconductor/data/sec_fundamentals.json semiconductor/data/sector_data.js semiconductor/models/outputs/quant_results.json semiconductor/models/outputs/model_results.json"
 
           STAGE=$(mktemp -d)
           for f in $FILES; do

@@ -113,9 +113,84 @@
   function tableHTML(b) {
     var cols = b.columns || [], rows = b.rows || [];
     var sortable = b.sortable !== false;
+    var filterBar = '';
+    if (b.filterKey) {
+      var vals = [], seen = {};
+      rows.forEach(function (r) { var v = r[b.filterKey]; if (v && !seen[v]) { seen[v] = 1; vals.push(v); } });
+      filterBar = '<div class="tbl-filter" data-fkey="' + esc(b.filterKey) + '">'
+        + '<div class="tf-pills"><button type="button" class="tf-pill on" data-fv="">全部 (' + rows.length + ')</button>'
+        + vals.map(function (v) {
+            var cnt = rows.filter(function (r) { return r[b.filterKey] === v; }).length;
+            return '<button type="button" class="tf-pill" data-fv="' + esc(v) + '">' + esc(v) + ' (' + cnt + ')</button>';
+          }).join('')
+        + '</div><input type="search" class="tf-search" placeholder="搜索代码 / 公司 / 细分..."></div>';
+    }
     return '<div class="card tablecard"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '数据表') + '</div>' + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
       + (b.csv !== false ? '<button class="csvbtn btn-mini" type="button">导出 CSV</button>' : '') + '</div>'
+      + filterBar
       + '<div class="t-scroll"><table class="dtable">' + theadHTML(cols, sortable) + tbodyHTML(cols, rows, b) + '</table></div>'
+      + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
+  }
+
+  function bindTableFilters() {
+    document.querySelectorAll('.tbl-filter').forEach(function (bar) {
+      var card = bar.closest('.tablecard'); if (!card) return;
+      var fkey = bar.getAttribute('data-fkey');
+      var ths = card.querySelectorAll('thead th');
+      var colIdx = -1;
+      for (var i = 0; i < ths.length; i++) if (ths[i].getAttribute('data-key') === fkey) { colIdx = i; break; }
+      var curVal = '';
+      var input = bar.querySelector('.tf-search');
+      function apply() {
+        var q = (input ? input.value : '').trim().toLowerCase();
+        card.querySelectorAll('tbody tr').forEach(function (tr) {
+          var okF = !curVal || (colIdx >= 0 && tr.children[colIdx] && tr.children[colIdx].innerText.trim() === curVal);
+          var okQ = !q || tr.innerText.toLowerCase().indexOf(q) >= 0;
+          tr.style.display = (okF && okQ) ? '' : 'none';
+        });
+      }
+      bar.querySelectorAll('.tf-pill').forEach(function (btn) {
+        btn.onclick = function () {
+          bar.querySelectorAll('.tf-pill').forEach(function (x) { x.classList.toggle('on', x === btn); });
+          curVal = btn.getAttribute('data-fv') || '';
+          apply();
+        };
+      });
+      if (input) input.addEventListener('input', apply);
+    });
+  }
+
+  /* ---------- v3.0 多空配对交易卡 ---------- */
+  function paircardsHTML(b) {
+    var cards = (b.pairs || []).map(function (p) {
+      var sp3 = p.spread_3m != null ? '<span class="' + cls(p.spread_3m) + '">' + pct(p.spread_3m, 1) + '</span>' : '—';
+      var z60 = p.z60 != null ? (p.z60 > 0 ? '+' : '') + Number(p.z60).toFixed(2) + 'σ' : '—';
+      return '<div class="pc-card">'
+        + '<div class="pc-top"><span class="pc-kind">' + esc(p.kind || '') + '</span><span class="pc-time ' + esc(p.timing_tone || '') + '">' + esc(p.timing || '') + '</span></div>'
+        + '<div class="pc-legs">'
+        + '<div class="pc-leg long"><div class="pc-leg-tag">LONG 多头 · 权重 ' + Math.round((p.w_l || 0.5) * 100) + '%</div>'
+        + '<div class="pc-leg-nm">' + esc(p.long_name) + '<code>' + esc(p.long_code) + '</code></div>'
+        + '<div class="pc-leg-m">PE ' + fx(p.long_fpe, 1) + '× · GM ' + fx(p.long_gm, 1) + '%<br>30D修正 ' + esc(p.long_rev30 || '—') + ' · β ' + fx(p.beta_l, 2) + '</div></div>'
+        + '<div class="pc-vs">VS</div>'
+        + '<div class="pc-leg short"><div class="pc-leg-tag">SHORT 空头 · 权重 ' + Math.round((p.w_s || 0.5) * 100) + '%</div>'
+        + '<div class="pc-leg-nm">' + esc(p.short_name) + '<code>' + esc(p.short_code) + '</code></div>'
+        + '<div class="pc-leg-m">PE ' + fx(p.short_fpe, 1) + '× · GM ' + fx(p.short_gm, 1) + '%<br>30D修正 ' + esc(p.short_rev30 || '—') + ' · β ' + fx(p.beta_s, 2) + '</div></div>'
+        + '</div>'
+        + '<div class="pc-quant">'
+        + '<div class="pc-q"><span>1年相关性 ρ</span><b>' + fx(p.corr_1y, 2) + '</b></div>'
+        + '<div class="pc-q"><span>60D价差 Z值</span><b>' + z60 + '</b></div>'
+        + '<div class="pc-q"><span>近3月Beta中性收益</span><b>' + sp3 + '</b></div>'
+        + '<div class="pc-q"><span>毛利差 ΔGM</span><b>' + (p.delta_gm > 0 ? '+' : '') + fx(p.delta_gm, 1) + 'pp</b></div>'
+        + '</div>'
+        + '<div class="pc-notes">'
+        + '<div><b>核心逻辑：</b>' + esc(p.thesis || '') + '</div>'
+        + '<div><b>催化剂：</b>' + esc(p.catalyst || '') + '</div>'
+        + '<div><b>证伪止损：</b>' + esc(p.stop_loss || '') + '</div>'
+        + '</div></div>';
+    }).join('');
+    return '<div class="card paircards"><div class="tc-h"><div><div class="tc-title">' + esc(b.title || '板块多空配对') + '</div>'
+      + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div></div>'
+      + '<div class="pc-grid">' + cards + '</div>'
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
 
@@ -662,6 +737,7 @@
         case 'corrmatrix': return corrmatrixHTML(b);
         case 'hedgecalc': return hedgecalcHTML(b);
         case 'unitmodel': return unitmodelHTML(b);
+        case 'paircards': return paircardsHTML(b);
         case 'grid2': return '<div class="bgrid">' + (b.blocks || []).map(function (x) {
           if (x.type === 'chart') return chartHTML(x);
           if (x.type === 'multichart') return multichartHTML(x);
@@ -689,6 +765,7 @@
       if (card.querySelector('.yt-tabs')) bindYearTable(card);
     });
     bindSort();
+    bindTableFilters();
     bindHedgeCalc();
     bindUnitModel();
     window.scrollTo({ top: 0, behavior: 'smooth' });

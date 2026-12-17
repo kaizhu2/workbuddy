@@ -30,8 +30,8 @@ header{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:
 .hd .sp{flex:1}
 .hdmeta{font-size:11.5px;color:var(--ink3);text-align:right;line-height:1.5}
 /* 顶部导航（与其他终端页一致） */
-nav{display:flex;gap:2px;margin-left:4px;flex-wrap:wrap}
-nav a{color:var(--ink2);padding:5px 11px;border-radius:7px;font-size:12.5px;font-weight:500;white-space:nowrap}
+nav{display:flex;gap:2px;margin-left:2px;flex-wrap:wrap}
+nav a{color:var(--ink2);padding:4px 7.5px;border-radius:6px;font-size:11.8px;font-weight:500;white-space:nowrap}
 nav a:hover{background:#eef1f4;text-decoration:none;color:var(--ink)}
 nav a.on{background:var(--ink);color:#fff;font-weight:600}
 .logo{color:var(--ink)} .logo:hover{text-decoration:none}
@@ -883,3 +883,44 @@ footer b{color:var(--ink2)}
 .um-ok{color:var(--down);font-weight:700}
 .um-mid{color:var(--gold);font-weight:700}
 .um-off{color:var(--up);font-weight:700}
+
+/* ---------- v3.0 多空配对交易卡 (Pair Trade Cards) ---------- */
+.paircards .pc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:8px}
+@media(max-width:920px){.paircards .pc-grid{grid-template-columns:1fr}}
+.pc-card{background:#fbfcfd;border:1px solid var(--line);border-radius:11px;padding:13px 15px;display:flex;flex-direction:column;gap:9px;transition:border-color .15s,box-shadow .15s}
+.pc-card:hover{border-color:#c5d0dc;box-shadow:0 4px 14px rgba(16,20,24,.06)}
+.pc-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pc-kind{font-size:10.5px;font-weight:700;color:var(--blue);background:rgba(43,95,138,.09);padding:2px 8px;border-radius:5px}
+.pc-time{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:5px;background:#eef1f4;color:var(--ink2)}
+.pc-time.up{background:rgba(200,50,43,.10);color:var(--up)}
+.pc-time.warn{background:rgba(169,129,47,.14);color:#8a6518}
+.pc-legs{display:grid;grid-template-columns:1fr 22px 1fr;gap:6px;align-items:stretch}
+.pc-leg{background:#fff;border:1px solid var(--line2);border-radius:8px;padding:8px 10px}
+.pc-leg.long{border-left:3px solid var(--up)}
+.pc-leg.short{border-left:3px solid var(--down)}
+.pc-leg-tag{font-size:10px;font-weight:700;letter-spacing:.3px;margin-bottom:2px}
+.pc-leg.long .pc-leg-tag{color:var(--up)}
+.pc-leg.short .pc-leg-tag{color:var(--down)}
+.pc-leg-nm{font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.3}
+.pc-leg-nm code{font-size:11px;color:var(--ink3);font-weight:600;margin-left:4px}
+.pc-leg-m{font-size:11px;color:var(--ink2);margin-top:4px;font-variant-numeric:tabular-nums;line-height:1.5}
+.pc-vs{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--ink3)}
+.pc-quant{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#f3f5f8;border-radius:8px;padding:7px 9px}
+@media(max-width:560px){.pc-quant{grid-template-columns:repeat(2,1fr)}}
+.pc-q{display:flex;flex-direction:column;gap:1px}
+.pc-q span{font-size:9.5px;color:var(--ink3);font-weight:600}
+.pc-q b{font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums}
+.pc-notes{font-size:11.5px;color:var(--ink2);line-height:1.6;display:flex;flex-direction:column;gap:4px}
+.pc-notes b{color:var(--ink);font-weight:700}
+
+/* ---------- v3.0 表格筛选栏 (Subsector Filter + Search) ---------- */
+.tbl-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 10px}
+.tf-pills{display:flex;gap:5px;flex-wrap:wrap}
+.tf-pill{border:1px solid var(--line);background:#fff;color:var(--ink2);font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:16px;cursor:pointer}
+.tf-pill:hover{background:#eef1f4;color:var(--ink)}
+.tf-pill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tf-search{border:1px solid var(--line);border-radius:7px;padding:5px 10px;font-size:12px;min-width:170px;outline:none;color:var(--ink)}
+.tf-search:focus{border-color:var(--blue);box-shadow:0 0 0 2px rgba(43,95,138,.12)}
+.pill.up{background:rgba(200,50,43,.10);color:var(--up)}
+.pill.down{background:rgba(31,138,95,.11);color:var(--down)}
+.pill.warn{background:rgba(169,129,47,.14);color:#8a6518}
