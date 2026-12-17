@@ -3219,6 +3219,136 @@
       + '<div class="hdr"><button type="button" class="csvbtn" data-ovcsv="' + key + '">导出 CSV</button></div></div>';
   }
 
+  /* ===== 中国品牌海外销量 TOP20 国家（销量 + 市占率 · 年度 + YTD） ===== */
+  function ovCountryColor(sh){
+    return sh >= 30 ? '#1b4f72' : sh >= 15 ? '#2f6f9c' : sh >= 8 ? '#7aa7c7' : '#bcc9d6';
+  }
+
+  function ovCountryHtml(){
+    var C = window.OVERSEAS_COUNTRY_DATA;
+    if(!C || !C.countries) return '';
+    var rows = C.countries, S = C.summary;
+    var top = rows.slice().sort(function(a,b){ return b.series[3].sales - a.series[3].sales; })[0];
+    var best = rows.slice().sort(function(a,b){ return b.shareChg - a.shareChg; })[0];
+    return '<div class="inv-sec-hd" style="margin-top:26px"><b>中国品牌海外销量 TOP20 国家</b>'
+      + '<span>中国品牌当地销量 + 市占率 · 2023 / 2024 / 2025 全年 + ' + C.meta.period + ' 累计</span></div>'
+      + '<div class="ov-kpis">'
+      +   '<div><span>TOP20 合计销量</span><b>' + fx(S.salesYtd,1) + '</b><i>万辆 · ' + C.meta.period + '</i></div>'
+      +   '<div><span>加权市占率</span><b>' + fx(S.shareYtd,1) + '%</b><i>20国合计销量 ÷ 20国市场总量</i></div>'
+      +   '<div><span>销量第一</span><b>' + top.country + '</b><i>' + fx(top.series[3].sales,1) + ' 万辆 · 份额 ' + fx(top.series[3].share,1) + '%</i></div>'
+      +   '<div><span>份额提升最快</span><b>' + best.country + '</b><i>+' + fx(best.shareChg,1) + ' 个百分点（2023→2026）</i></div>'
+      + '</div>'
+      + '<div class="card">' + ovHead('各国销量与市占率', C.meta.period + ' · 销量（柱，万辆）+ 市占率（右侧标签）', 'ovcountry')
+      +   '<div class="eq-chart" id="ec-ov-country" style="height:560px"></div>'
+      +   '<div class="fx">销量为中国品牌在当地市场的终端销量/注册量，非中国出口量；市占率＝中国品牌销量 ÷ 当地市场总销量。颜色按市占率分档：≥30% 最深、15-30%、8-15%、&lt;8% 最浅。</div></div>'
+      + '<div class="card">' + ovHead('市占率提升幅度（2023 → ' + C.meta.period + '）', '百分点变化 · 绿=份额提升、红=份额下降', 'ovcountryshare')
+      +   '<div class="eq-chart" id="ec-ov-country-share" style="height:520px"></div>'
+      +   '<div class="fx">对比 2023 年全年与 ' + C.meta.period + ' 的中国品牌市占率。俄罗斯、以色列等已处高位的市场变化有限；英国、意大利、西班牙、德国、法国等西欧市场提升最快。</div></div>'
+      + '<div class="card">' + ovHead('TOP20 国家 · 逐年销量与市占率', '单位：万辆 / % · 2026 为 1-10 月累计', 'ovcountrytable')
+      +   '<div id="ov-country-table"></div>'
+      +   '<div class="fx">A 级＝当地协会或权威监测直接披露（Marklines/德银、SMMT、FCAI、AMDA、FTI 等）；B 级＝按公开份额与出口数据推算的估算值，误差较大。2026 为 1-10 月累计，与全年不可直接比较。</div></div>'
+      + '<details class="ov-src"><summary>TOP20 销量 · 口径与方法（' + C.meta.sources.length + ' 项）</summary>'
+      +   '<div class="ov-src-row"><b>口径：</b>' + C.meta.note + '</div>'
+      +   '<div class="ov-src-row"><b>分级：</b>' + C.meta.method + '</div>'
+      +   C.meta.sources.map(function(s,i){ return '<div class="ov-src-row"><b>S'+(i+1)+'</b> '+s+'</div>'; }).join('')
+      + '</details>';
+  }
+
+  function ovCountryOption(){
+    var C = window.OVERSEAS_COUNTRY_DATA; if(!C) return {};
+    var rows = C.countries.slice().sort(function(a,b){ return a.series[3].sales - b.series[3].sales; });
+    var names = rows.map(function(r){ return r.country; });
+    var data = rows.map(function(r){
+      return { value: r.series[3].sales,
+        itemStyle: { color: ovCountryColor(r.series[3].share), borderRadius: [0,3,3,0] } };
+    });
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: { left: 12, right: 96, top: 22, bottom: 20, containLabel: true },
+      tooltip: EC.tipAxis(function(ps){
+        var r = rows[ps[0].dataIndex], s = r.series, Y = C.meta.years;
+        return '<b>' + r.country + '</b>　' + r.region + ' · ' + r.grade + ' 级'
+          + '<br>' + Y[0] + '　' + fx(s[0].sales,1) + ' 万辆　份额 ' + fx(s[0].share,1) + '%'
+          + '<br>' + Y[1] + '　' + fx(s[1].sales,1) + ' 万辆　份额 ' + fx(s[1].share,1) + '%'
+          + '<br>' + Y[2] + '　' + fx(s[2].sales,1) + ' 万辆　份额 ' + fx(s[2].share,1) + '%'
+          + '<br><b>' + C.meta.period + '</b>　' + fx(s[3].sales,1) + ' 万辆　份额 ' + fx(s[3].share,1) + '%';
+      }),
+      xAxis: EC.ax({ type:'value', name:'万辆', nameTextStyle:{ color:'#9aa3ad', fontSize:10 },
+        axisLabel:{ color:'#6b7580', fontSize:10 } }),
+      yAxis: EC.ax({ type:'category', data:names, splitLine:{ show:false },
+        axisLabel:{ color:'#3d4750', fontSize:11 } }),
+      series: [{ type:'bar', barMaxWidth:16, data:data,
+        label:{ show:true, position:'right', color:'#5d6570', fontSize:10.5,
+          formatter: function(p){ var r = rows[p.dataIndex]; return fx(p.value,1) + '　' + fx(r.series[3].share,1) + '%'; } } }]
+    };
+  }
+
+  function ovCountryShareOption(){
+    var C = window.OVERSEAS_COUNTRY_DATA; if(!C) return {};
+    var rows = C.countries.slice().sort(function(a,b){ return a.shareChg - b.shareChg; });
+    var names = rows.map(function(r){ return r.country; });
+    return {
+      animationDuration: 600, animationEasing: 'cubicOut',
+      grid: { left: 12, right: 76, top: 22, bottom: 20, containLabel: true },
+      tooltip: EC.tipAxis(function(ps){
+        var r = rows[ps[0].dataIndex];
+        return '<b>' + r.country + '</b>'
+          + '<br>2023 份额 ' + fx(r.series[0].share,1) + '%　→　' + C.meta.period + ' ' + fx(r.series[3].share,1) + '%'
+          + '<br>变化 ' + (r.shareChg>=0?'+':'') + fx(r.shareChg,1) + ' 个百分点';
+      }),
+      xAxis: EC.ax({ type:'value', name:'百分点', nameTextStyle:{ color:'#9aa3ad', fontSize:10 },
+        axisLabel:{ color:'#6b7580', fontSize:10 } }),
+      yAxis: EC.ax({ type:'category', data:names, splitLine:{ show:false },
+        axisLabel:{ color:'#3d4750', fontSize:11 } }),
+      series: [{ type:'bar', barMaxWidth:16,
+        data: rows.map(function(r){
+          return { value: r.shareChg, itemStyle:{ color: r.shareChg>=0 ? MC.up : MC.down, borderRadius: r.shareChg>=0?[0,3,3,0]:[3,0,0,3] } };
+        }),
+        label:{ show:true, position:'right', color:'#5d6570', fontSize:10.5,
+          formatter: function(p){ return (p.value>=0?'+':'') + fx(p.value,1); } } }]
+    };
+  }
+
+  function ovCountryTable(){
+    var C = window.OVERSEAS_COUNTRY_DATA, el = document.getElementById('ov-country-table');
+    if(!C || !el) return;
+    var rows = C.countries.slice().sort(function(a,b){ return b.series[3].sales - a.series[3].sales; });
+    var Y = C.meta.years;
+    var html = '<div class="tbl-wrap" style="max-height:none"><table><thead><tr>'
+      + '<th class="rowh" rowspan="2">国家</th>'
+      + Y.map(function(y,i){ return '<th colspan="2" style="text-align:center">' + (i===3?'2026 YTD':y+' 年') + (i===3?'<span class="u">1-10月</span>':'') + '</th>'; }).join('')
+      + '<th rowspan="2">份额变化<span class="u">百分点</span></th><th rowspan="2">等级</th></tr><tr>'
+      + Y.map(function(){ return '<th>销量<span class="u">万辆</span></th><th>份额<span class="u">%</span></th>'; }).join('')
+      + '</tr></thead><tbody>';
+    rows.forEach(function(r){
+      html += '<tr><td class="rowh">' + r.country + '</td>';
+      r.series.forEach(function(s){
+        html += '<td>' + fx(s.sales,1) + '</td>'
+          + '<td style="font-weight:600;color:' + ovCountryColor(s.share) + '">' + fx(s.share,1) + '</td>';
+      });
+      html += '<td style="font-weight:600;color:' + (r.shareChg>=0?MC.up:MC.down) + '">'
+        + (r.shareChg>=0?'+':'') + fx(r.shareChg,1) + '</td>'
+        + '<td style="color:' + (r.grade==='A'?'#12874a':'#a8711a') + ';font-weight:650">' + r.grade + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+    el.innerHTML = html;
+  }
+
+  function ovCountryCsv(){
+    var C = window.OVERSEAS_COUNTRY_DATA;
+    var head = ['国家','区域','等级'];
+    C.meta.years.forEach(function(y){ head.push(y + '销量(万辆)'); head.push(y + '市占率(%)'); });
+    head.push('份额变化(百分点)');
+    var rows = [head];
+    C.countries.forEach(function(r){
+      var row = [r.country, r.region, r.grade];
+      r.series.forEach(function(s){ row.push(s.sales); row.push(s.share); });
+      row.push(r.shareChg);
+      rows.push(row);
+    });
+    return rows;
+  }
+
   /* ===== 海外渠道库存估算（sell-in/sell-out 差额法） ===== */
   function ovInvHtml(){
     var X = window.OVERSEAS_INVENTORY_DATA;
@@ -3283,6 +3413,7 @@
       + '<div class="card">' + ovHead('年度整车出口', '中汽协 / 公司披露 · 万辆 · 含商用车', 'annual')
       +   '<div id="ov-annual"></div>'
       +   '<div class="fx">年度整车出口含商用车，与上方月度新能源乘用车出口口径不同，不可直接比较；中国重汽为重卡出口口径；2026 为年内累计（奇瑞/上汽/比亚迪截至 8 月，重汽截至 9 月）。</div></div>'
+      + ovCountryHtml()
       + ovInvHtml()
       + '<details class="ov-src"><summary>数据来源与口径（' + Object.keys(D.meta.sources).length + ' 项）</summary>'
       +   Object.keys(D.meta.sources).map(function(k){
@@ -3502,6 +3633,7 @@
   function ovCsv(kind){
     var D = window.OVERSEAS_DATA;
     if(kind==='ovinv' || kind==='ovinvtable'){ return ovInvCsv(); }
+    if(kind==='ovcountry' || kind==='ovcountryshare' || kind==='ovcountrytable'){ return ovCountryCsv(); }
     if(kind==='factories' || kind==='factories2'){
       var rows=[['集团','工厂','国家','城市','状态','投产年','规划产能(万辆/年)','实际产量/交付(披露)','主要车型','来源']];
       ovSelected().forEach(function(f){
@@ -3598,7 +3730,7 @@
   function initOverseasCharts(){
     var D = window.OVERSEAS_DATA;
     if(!D || !window.echarts) return;
-    ovKpi(); ovTable(); ovAnnual(); ovInvTable();
+    ovKpi(); ovTable(); ovAnnual(); ovInvTable(); ovCountryTable();
     /* 月度出口 / 集团对比 */
     ['month','peers'].forEach(function(k){
       var el = document.getElementById('ec-ov-'+k);
@@ -3619,6 +3751,19 @@
         OVINST.inv = ic;
         if(window.EC) EC.track(ic);
       }catch(e){ console.error('ov inv chart', e); }
+    }
+    /* 中国品牌海外销量 TOP20 图 */
+    if(window.OVERSEAS_COUNTRY_DATA){
+      [['country', ovCountryOption], ['country-share', ovCountryShareOption]].forEach(function(p){
+        var el = document.getElementById('ec-ov-' + p[0]);
+        if(!el) return;
+        try{
+          var c = echarts.init(el, null, {renderer:'canvas'});
+          c.setOption(p[1]());
+          OVINST[p[0]] = c;
+          if(window.EC) EC.track(c);
+        }catch(e){ console.error('ov country chart ' + p[0], e); }
+      });
     }
     /* 世界地图：读取本地 GeoJSON 后注册 */
     var mapEl = document.getElementById('ov-map');

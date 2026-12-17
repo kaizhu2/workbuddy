@@ -176,5 +176,23 @@ else:
     has_flow = all(r.get("netFlow") is not None for r in cs)
     if not has_flow: print("  ! 部分国家缺净流量"); ok = False
 
+# 中国品牌海外销量 TOP20 国家
+oc = load_js("overseas_country_data.js", "OVERSEAS_COUNTRY_DATA")
+if not oc or not oc.get("countries") or len(oc["countries"]) < 20:
+    print("✗ 海外分国销量数据缺失或国家不足 20 个"); ok = False
+else:
+    cts = oc["countries"]
+    bad = [r["country"] for r in cts if len(r.get("series", [])) != 4]
+    if bad: print("  ! 以下国家期间数不为 4:", bad); ok = False
+    # 市占率须等于 销量/总销量（±0.15pp 容差，防口径串用）
+    off = [r["country"] for r in cts for s in r["series"]
+           if abs(s["share"] - s["sales"] / s["total"] * 100) > 0.15]
+    if off: print("  ! 市占率与销量/总销量不一致:", sorted(set(off))); ok = False
+    # 逐年份额不得为负或超过 100
+    rng = [r["country"] for r in cts for s in r["series"] if not (0 <= s["share"] <= 100)]
+    if rng: print("  ! 市占率越界:", sorted(set(rng))); ok = False
+    print("✓ 海外分国销量 %d 国 · 4 期（2023/2024/2025/2026YTD）· 2026YTD 合计 %.1f 万辆、加权份额 %.1f%%" % (
+        len(cts), oc["summary"]["salesYtd"], oc["summary"]["shareYtd"]))
+
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)
