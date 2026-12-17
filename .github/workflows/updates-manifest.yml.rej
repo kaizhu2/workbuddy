@@ -1,0 +1,10 @@
+diff a/.github/workflows/updates-manifest.yml b/.github/workflows/updates-manifest.yml	(rejected hunks)
+@@ -31,7 +31,7 @@ jobs:
+         run: |
+           git config user.name "updates-bot"
+           git config user.email "updates-bot@users.noreply.github.com"
+-          git add updates.json shared/l1-governance.json
++          git add updates.json shared/l1-governance.json shared/l3-snapshot.json
+           if git diff --cached --quiet; then
+             echo "时间无变化，跳过提交"
+           else
