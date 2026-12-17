@@ -143,12 +143,18 @@ if not iv or not iv.get("national") or len(iv.get("brands", [])) < 20:
 else:
     n = iv["national"]; ms = n["months"]
     nim = sum(1 for v in n["invMon"] if v is not None)
+    nq = sum(1 for v in n.get("invQty", []) if v is not None)
     bok = sum(1 for b in iv["brands"] if iv["brandSeries"].get(b, {}).get("invMon") and
               iv["brandSeries"][b]["invMon"][-1] is not None)
-    print("✓ 库存 %d 月（%s→%s，全国库存月份 %d 期）· %d 品牌估算（最新月有值 %d）" % (
-        len(ms), ms[0], ms[-1], nim, len(iv["brands"]), bok))
+    last_im = n["invMon"][-1] if n["invMon"] else None
+    print("✓ 库存 %d 月（%s→%s，CADA 官方库存月份 %d 期·库存量 %d 期）· %d 品牌估算（最新月有值 %d）" % (
+        len(ms), ms[0], ms[-1], nim, nq, len(iv["brands"]), bok))
+    print("  最新月 %s 全国库存月份(CADA)=%s 个月（合理 0.8–1.2 / 警戒 1.5）" % (ms[-1], last_im))
     if len(ms) < 20: print("  ! 库存月度不足 20 个月"); ok = False
     if nim < 20: print("  ! 全国库存月份不足 20 期"); ok = False
+    # v2 防回归：官方库存系数应在合理量级（1.0–2.5 月），不得再回到 0.8 的低估
+    if last_im is not None and not (1.0 <= last_im <= 2.5):
+        print("  ! 最新月库存月份 %.2f 超出 CADA 合理量级(1.0–2.5)，疑似回退到错误算法" % last_im); ok = False
 
 print("校验", "通过" if ok else "失败")
 sys.exit(0 if ok else 1)

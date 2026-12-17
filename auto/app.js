@@ -533,8 +533,8 @@
         + (lead.share!=null ? '（份额 '+fx(lead.share,1)+'%）' : '')
         + (fast ? '<span class="sep">|</span>年内累计同比最快 <b>' + fast.brand + '</b> '
             + '<span class="'+(fast.yoy>=0?'up':'down')+'">'+mPct(fast.yoy)+'</span>' : '')
-        + (IV && IV.national ? '<span class="sep">|</span>全国渠道库存月份(估) <b>'
-            + fx(IV.national.invMon[IV.national.invMon.length-1]||0,2) + '</b> 个月（下方「国内库存」模块）' : '');
+        + (IV && IV.national ? '<span class="sep">|</span>全国渠道库存 <b>'
+            + fx(IV.national.invMon[IV.national.invMon.length-1]||0,2) + '</b> 个月（CADA 官方，见「总览」页）' : '');
 
       return {
         rows: rows1,
@@ -751,11 +751,15 @@
         + '（第三方调研，仅供趋势参考）。' + (expTag?(+expTag.slice(1))+' 月':'本期') + '新能源出口领先：' + expTxt + '。</p>'
         + '</div>';
 
+      var IV = window.INVENTORY_DATA;
+      var invTxt = (IV && IV.national && IV.national.invMon.length)
+        ? '<span class="sep">|</span>全国渠道库存 <b>' + fx(IV.national.invMon[IV.national.invMon.length-1]||0,2) + '</b> 个月（CADA 官方，警戒 1.5）' : '';
       var summary =
           '品牌 <b>' + rows.length + '</b> · 截至 <b>' + lastM + '</b>'
         + '<span class="sep">|</span>批发榜首 <b>' + (rows[0]?rows[0].brand:'—') + '</b>'
         + (rows[0]? ' '+fx(rows[0].msale,2)+' 万辆' : '')
         + '<span class="sep">|</span>口径 <b>批发/零售/订单三口径并列</b>'
+        + invTxt
         + (lastW? '<span class="sep">|</span>周次 <b>第'+lastW.w+'周</b>' : '');
 
       var viewpoint = mktView('总览 · 统计范围与口径差异', '先看口径，再看趋势（以下数据不可相加）', [
@@ -770,7 +774,12 @@
           + '<b>用途</b>：看品牌相对强弱与份额变化。批发 = 国内批发 + 出口，与乘联分会零售口径不同，差额主要来自出口与渠道库存。'},
         {tag:'第三方周订单', cls:'bad', html:
           '<b>范围</b>：第三方机构调研的周新增订单（大定 + 小定），非交付、非上险；受新车上市与权益活动脉冲影响。'
-          + '<b>用途</b>：只看需求热度与拐点。订单存在退订与交付周期，单周 spikes 不宜线性外推；2025 年 3 月后官方已无品牌周榜，现存周频均为第三方调研。'}
+          + '<b>用途</b>：只看需求热度与拐点。订单存在退订与交付周期，单周 spikes 不宜线性外推；2025 年 3 月后官方已无品牌周榜，现存周频均为第三方调研。'},
+        {tag:'渠道库存 · CADA', cls:'hot', html:
+          '<b>口径</b>：全国库存月份直接采用中国汽车流通协会「经销商综合库存系数」（＝期末库存÷月均销量，单位「月」），'
+          + '为官方发布值，非本站用批发−零售倒推。合理区间 0.8–1.2 月，<b>≥1.5 为警戒</b>。'
+          + '<b>为何不用批零差倒推</b>：在榜厂商批发（约 30 家 TOP 榜）与全国零售/出口口径不一致，其差值主要是口径差而非真实去/累库，倒推会系统性低估。'
+          + '2026 年官方系数多在 1.4–1.95、库存预警指数升至 68%，为高位累库，正是上述差异的佐证。'}
       ]);
 
       return {
@@ -2975,43 +2984,69 @@
       + '<div class="card-s">' + sub + '</div></div>'
       + '<div class="hdr"><button type="button" class="csvbtn" data-bmcsv="' + key + '">导出 CSV</button></div></div>';
   }
-  /* 全国：渠道库存月度增量(柱) + 近12月累计(右轴) + 库存月份(第二右轴) */
-  function bmOptionInvNational(){
+  /* 全国渠道库存图（CADA 官方口径）已在 CHARTS['overview'] 中通过 EC.reg 注册 */
+  /* 全国渠道库存与库存月份 —— 以 CADA 官方库存系数为主口径（总览页） */
+  function ovOptionInvNational(){
     var IV = window.INVENTORY_DATA;
     if(!IV || !IV.national) return {};
     var N = IV.national, xs = N.months.map(mlab);
+    var meta = IV.meta || {}, warn = meta.warnLine || 1.5;
     return {
       animationDuration: 600, animationEasing: 'cubicOut',
       grid: {left: 12, right: 62, top: 40, bottom: 26, containLabel: true},
-      legend: EC.legend(['渠道库存月度增量', '近12月累计(右轴)', '库存月份(估算)']),
+      legend: EC.legend(['库存月份(CADA官方)', '渠道库存量(右轴)']),
       tooltip: EC.tipAxis(function(ps){
         var i = ps[0].dataIndex;
-        return '<b>全国（乘用车口径）</b>　' + N.months[i]
+        return '<b>全国乘用车 · 渠道库存</b>　' + N.months[i]
+          + '<br>库存月份(CADA) <b>' + (N.invMon[i]!=null? fx(N.invMon[i],2)+' 个月':'—') + '</b>'
+          + '<br>渠道库存量(估) ' + (N.invQty[i]!=null? fx(N.invQty[i],0)+' 万辆':'—')
           + '<br>当月批零差 ' + (N.channelDelta[i]!=null? (N.channelDelta[i]>=0?'+':'')+fx(N.channelDelta[i],1)+' 万辆':'—')
-          + '<br>近12月累计 ' + (N.channelCum[i]!=null? (N.channelCum[i]>=0?'+':'')+fx(N.channelCum[i],1)+' 万辆':'—')
           + '<br>厂家库存增量 ' + (N.factoryDelta[i]!=null? (N.factoryDelta[i]>=0?'+':'')+fx(N.factoryDelta[i],1)+' 万辆':'—')
-          + '<br>库存月份(估) ' + (N.invMon[i]!=null? fx(N.invMon[i],2)+' 个月':'—');
+          + '<br><span style="color:#9aa3ad">CADA 合理区间 0.8–1.2 月 · 警戒线 1.5 月</span>';
       }),
       xAxis: EC.ax({type:'category', data:xs, axisLabel:{color:'#6b7580', fontSize:10, interval:1}}),
       yAxis: [
-        EC.ax({type:'value', name:'万辆', nameTextStyle:{color:'#9aa3ad', fontSize:10},
-               axisLabel:{color:'#6b7580', fontSize:10, formatter:function(v){return fx(v,0);}}}),
-        EC.ax({type:'value', name:'累计/月', nameTextStyle:{color:'#9aa3ad', fontSize:10},
+        EC.ax({type:'value', name:'库存月份(月)', min:0, max:2.2,
+               nameTextStyle:{color:'#9aa3ad', fontSize:10},
+               axisLabel:{color:'#6b7580', fontSize:10}}),
+        EC.ax({type:'value', name:'库存量(万辆)', nameTextStyle:{color:'#9aa3ad', fontSize:10},
                splitLine:{show:false}, axisLabel:{color:'#8b95a0', fontSize:10}})
       ],
       series: [
-        {name:'渠道库存月度增量', type:'bar', barMaxWidth:14, yAxisIndex:0,
-         data:N.channelDelta.map(function(v){ return v==null?null:{value:fxNum(v,2), itemStyle:{color:v>=0?MC.down:MC.up}}; })},
-        {name:'近12月累计(右轴)', type:'line', yAxisIndex:1, symbol:'circle', symbolSize:3, connectNulls:true,
-         lineStyle:{width:1.8, color:'#2b5f8a'}, itemStyle:{color:'#2b5f8a'},
-         data:N.channelCum.map(function(v){ return v==null?null:fxNum(v,2); })},
-        {name:'库存月份(估算)', type:'line', yAxisIndex:1, symbol:'none', connectNulls:true,
-         lineStyle:{width:1.4, color:'#a9812f', type:'dashed'}, itemStyle:{color:'#a9812f'},
-         data:N.invMon.map(function(v){ return v==null?null:fxNum(v,2); }),
-         markLine:{silent:true, symbol:'none', label:{show:false},
-           lineStyle:{color:'#c8ced6', type:'dashed', width:1}, data:[{yAxis:1.2}]}}
+        {name:'库存月份(CADA官方)', type:'bar', barMaxWidth:15, yAxisIndex:0,
+         data:N.invMon.map(function(v){ return v==null?null:{value:fxNum(v,2),
+           itemStyle:{color: v>=warn?MC.down:(v<0.8?'#9aa3ad':'#2b5f8a'), borderRadius:[3,3,0,0]}}; }),
+         markLine:{silent:true, symbol:'none',
+           label:{show:true, position:'insideEndTop', fontSize:10, color:'#b4554d', formatter:'警戒 1.5'},
+           lineStyle:{color:'#c96a62', type:'dashed', width:1.2}, data:[{yAxis:warn}]}},
+        {name:'渠道库存量(右轴)', type:'line', yAxisIndex:1, symbol:'circle', symbolSize:3, connectNulls:true,
+         lineStyle:{width:1.8, color:'#a9812f'}, itemStyle:{color:'#a9812f'},
+         data:N.invQty.map(function(v){ return v==null?null:fxNum(v,1); })}
       ]
     };
+  }
+  /* 总览页库存 KPI（含 CADA 官方口径说明） */
+  function ovInvKpi(){
+    var IV = window.INVENTORY_DATA;
+    if(!IV || !IV.national) return '';
+    var N = IV.national, li = N.invMon.length - 1;
+    var im = N.invMon[li], q = N.invQty[li];
+    var st = im!=null ? (im>=1.5?'警戒':(im<0.8?'偏低':'合理')) : '—';
+    return '<div class="ov-kpis">'
+      + '<div><span>全国库存月份(CADA)</span><b>' + (im!=null?fx(im,2):'—') + '</b><i>个月 · ' + st + ' · ' + IV.meta.asof + '</i></div>'
+      + '<div><span>渠道库存量(估)</span><b>' + (q!=null?fx(q,0):'—') + '</b><i>万辆 · 系数×近3月均零售</i></div>'
+      + '<div><span>警戒线 / 合理区间</span><b>1.5</b><i>月 · 合理 0.8–1.2（CADA）</i></div>'
+      + '</div>';
+  }
+  function ovCsvInvNational(){
+    var N = window.INVENTORY_DATA.national;
+    var rows = [['月份','库存月份CADA(月)','渠道库存量(万辆)','在榜批发(万辆)','乘联会出口(万辆)','终端零售(万辆)','批零差(万辆)','厂家库存增量(万辆)']];
+    N.months.forEach(function(m,i){
+      rows.push([m, N.invMon[i]!=null?N.invMon[i]:'', N.invQty[i]!=null?N.invQty[i]:'',
+        N.whole[i]!=null?N.whole[i]:'', N.exp[i]!=null?N.exp[i]:'', N.retail[i]!=null?N.retail[i]:'',
+        N.channelDelta[i]!=null?N.channelDelta[i]:'', N.factoryDelta[i]!=null?N.factoryDelta[i]:'']);
+    });
+    return rows;
   }
   /* 选中品牌：渠道库存增量估算(柱) + 库存月份(线) */
   function bmOptionInvBrand(){
@@ -3044,7 +3079,7 @@
          lineStyle:{width:1.8, color:'#2b5f8a'}, itemStyle:{color:'#2b5f8a'},
          data:S.invMon.map(function(v){ return v==null?null:fxNum(v,2); }),
          markLine:{silent:true, symbol:'none', label:{show:false},
-           lineStyle:{color:'#c8ced6', type:'dashed', width:1}, data:[{yAxis:1.2}]}}
+           lineStyle:{color:'#c96a62', type:'dashed', width:1.2}, data:[{yAxis:1.5}]}}
       ]
     };
   }
@@ -3072,7 +3107,7 @@
       series: [{type:'bar', barMaxWidth:12,
         data:rows.map(function(r){ return {value:fxNum(r.im,2), itemStyle:{color:r.im>=1.5?MC.down:(r.im<0.8?'#9aa3ad':'#2b5f8a'), borderRadius:[0,3,3,0]}}; }),
         markLine:{silent:true, symbol:'none', label:{show:false},
-          lineStyle:{color:'#c8ced6', type:'dashed', width:1}, data:[{xAxis:1.2}]}}]
+          lineStyle:{color:'#c96a62', type:'dashed', width:1.2}, data:[{xAxis:1.5}]}}]
     };
   }
   function bmCsvInvNational(){
@@ -3119,35 +3154,27 @@
       + '</div>';
   }
 
-  /* 国内库存估算图表区块（全国 + 选中品牌 + 横向对比） */
+  /* 分品牌库存估算图表区块（全国库存图已迁至总览页；此页仅保留品牌级估算） */
   function invChartsHtml(){
     var IV = window.INVENTORY_DATA;
-    if(!IV || !IV.national) return '';
-    var N = IV.national, li = N.invMon.length - 1;
-    var im = N.invMon[li], cd = N.channelDelta[li];
-    var trend = im != null ? (im>=1.5?'警戒':(im<0.8?'偏低':'合理')) : '—';
-    return '<div class="inv-sec-hd"><b>国内库存估算</b><span>由批发 / 出口 / 零售三口径推算 · 非公司披露 · 仅供方向性参考</span></div>'
-      + '<div class="ov-kpis">'
-      +   '<div><span>全国库存月份(估)</span><b>' + (im!=null?fx(im,2):'—') + '</b><i>个月 · ' + trend + '（锚点1.2）· ' + IV.meta.asof + '</i></div>'
-      +   '<div><span>当月批零差(估)</span><b class="' + (cd>=0?'down':'up') + '">' + (cd!=null?(cd>=0?'+':'')+fx(cd,1):'—') + '</b><i>万辆 · ' + (cd>=0?'渠道累库':'渠道去库') + '</i></div>'
-      +   '<div><span>近12月水位变化</span><b>' + (N.channelCum[li]!=null?(N.channelCum[li]>=0?'+':'')+fx(N.channelCum[li],1):'—') + '</b><i>万辆 · 近12月滚动累计</i></div>'
-      +   '</div>'
-      + '<div class="eq-card" data-bmg="invnat">' + invHead('全国渠道库存与库存月份（估算）', '批零差增量（柱）+ 近12月累计 / 库存月份（右轴）', 'invnat')
-      +   '<div class="eq-chart" id="ec-bm-invnat"></div>'
-      +   '<div class="eq-note">当月批零差 = 在榜厂商批发(含出口) − 乘联会乘用车出口 − 终端零售，均为乘联会乘用车口径；柱红=累库、绿=去库。库存月份以 1.2 个月合理库存系数为锚点、用近 12 月滚动批零差估算，虚线为锚点 1.2。绝对值受锚点假设影响，重点看趋势与相对高低。</div></div>'
-      + '<div class="eq-card" data-bmg="invbrand">' + invHead('选中品牌库存水位（估算）', '品牌批售扣出口后按份额分摊全国批零差 · 单位：万辆 / 月', 'invbrand')
+    if(!IV || !IV.brandSeries) return '';
+    var N = IV.national, li = N ? N.invMon.length - 1 : 0;
+    var natIm = N && N.invMon[li] != null ? fx(N.invMon[li],2) : '—';
+    return '<div class="inv-sec-hd"><b>分品牌库存估算</b><span>以 CADA 官方全国库存系数为锚点 · 方向性估算 · 全国库存图见「总览」页</span></div>'
+      + '<div class="eq-note" style="margin:0 0 10px">全国渠道库存月份采用 CADA 官方经销商库存系数（最新 <b>' + natIm + '</b> 个月，警戒线 1.5），已移至<b>总览页</b>展示。下方可选品牌库存为方向性估算：以官方全国系数为锚点，叠加各品牌相对全国的批零节奏偏离。分品牌无官方零售明细，出口占比为新能源口径会低估燃油出口大厂，仅供品牌间相对参考。</div>'
+      + '<div class="eq-card" data-bmg="invbrand">' + invHead('选中品牌库存水位（估算）', 'CADA 全国系数 + 品牌批零节奏偏离 · 单位：万辆 / 月', 'invbrand')
       +   '<div class="eq-chart" id="ec-bm-invbrand"></div>'
-      +   '<div class="eq-note">分品牌无零售明细：用分品牌新能源出口占比调整批售得"估算国内批发"，再按国内批发份额分摊全国批零差增量并逐月累计。选择上方品牌标签切换；柱红=估算累库、绿=去库。出口占比为新能源口径，会低估燃油出口大厂，故为方向性估算。</div></div>'
+      +   '<div class="eq-note">分品牌无零售明细：用新能源出口占比调整批售得"估算国内批发"，再按份额分摊全国批零差并逐月累计，得到相对全国的批零节奏偏离，叠加到 CADA 官方全国库存系数上。选择上方品牌标签切换；柱红=相对累库、绿=相对去库。为方向性估算，非真实经销商库存。</div></div>'
       + '<div class="eq-card" data-bmg="invrank">' + invHead('各品牌库存月份横向对比（' + IV.meta.asof + '）', '估算库存月份 · 低→高排列 · 颜色标注高低', 'invrank')
       +   '<div class="eq-chart" id="ec-bm-invrank" style="height:560px"></div>'
-      +   '<div class="eq-note">各品牌最新月估算库存月份，红=≥1.5（高）、灰=&lt;0.8（低）、蓝=中间区间，虚线为 1.2 锚点。仅作品牌间相对比较，不代表真实经销商库存。表格见下方「国内库存估算」标签页。</div></div>';
+      +   '<div class="eq-note">各品牌最新月估算库存月份，红=≥1.5（警戒）、灰=&lt;0.8（低）、蓝=中间区间，虚线为 CADA 警戒线 1.5；均值锚定官方全国系数。仅作品牌间相对比较，不代表真实经销商库存。表格见下方「国内库存估算」标签页。</div></div>';
   }
 
   function initBrandCharts(){
     var D = window.CPCA_BRAND_DATA;
     if(!D || !BRSTATE.brand || !window.echarts) return;
     var specs = [['vol', bmOptionVol], ['ytd', bmOptionYtd], ['rank', bmOptionRank],
-      ['invnat', bmOptionInvNational], ['invbrand', bmOptionInvBrand], ['invrank', bmOptionInvRank]];
+      ['invbrand', bmOptionInvBrand], ['invrank', bmOptionInvRank]];
     BRINST = {};
     specs.forEach(function(sp){
       var el = document.getElementById('ec-bm-' + sp[0]);
@@ -3173,7 +3200,6 @@
       btn.onclick = function(){
         var k = btn.getAttribute('data-bmcsv');
         if(k === 'ytd') EC.downloadCSV('cpca-brand-' + BRSTATE.brand + '-ytd.csv', bmCsvYtd());
-        else if(k === 'invnat') EC.downloadCSV('inventory-national.csv', bmCsvInvNational());
         else if(k === 'invbrand') EC.downloadCSV('inventory-' + BRSTATE.brand + '.csv', bmCsvInvBrand());
         else if(k === 'invrank') EC.downloadCSV('inventory-brand-rank.csv', bmCsvInvBrand());
         else EC.downloadCSV('cpca-brand-' + BRSTATE.brand + '-monthly.csv', bmCsvVol());
@@ -3604,10 +3630,27 @@
       }, [['品牌', '新能源出口(万辆)']].concat(
            expItems.map(function(it){ return [it.name, fx(it.v, 2)]; })), 'overview-export.csv');
 
+      /* 全国渠道库存与库存月份（CADA 官方口径） */
+      var IV = window.INVENTORY_DATA;
+      var invCard = '';
+      if(IV && IV.national){
+        EC.reg('ov-inv', ovOptionInvNational, ovCsvInvNational(), 'overview-inventory.csv');
+        var N = IV.national, li = N.invMon.length - 1;
+        var noteInv = '库存月份采用中国汽车流通协会每月发布的<b>经销商综合库存系数</b>（定义＝期末库存÷月均销量，单位「月」），'
+          + '为官方真实值、缺失月线性插值，非本站估算；柱高即官方库存月份，超过 1.5 为警戒。'
+          + '库存量＝系数×近 3 月均终端零售。批零差（在榜批发−出口−零售）因三者口径不一致，仅作边际方向参考、不用于推算绝对水位。'
+          + '来源：' + (IV.meta && IV.meta.method && IV.meta.method.cadaSource ? IV.meta.method.cadaSource : '中国汽车流通协会') + '。';
+        invCard = ovInvKpi()
+          + '<div class="charts">'
+          + ecCard('ov-inv', '全国渠道库存与库存月份', '中国汽车流通协会 · 经销商库存系数（月）· 截至 ' + IV.meta.asof, noteInv, null, 360)
+          + '</div>';
+      }
+
       return '<div class="charts">'
         + ecCard('ov-yoy', '单月销量同比 · 全品牌', mlab(last) + ' vs 上年同月 · 涨绿跌红', note1)
         + ecCard('ov-exp', '分品牌新能源出口', (expTag ? (+expTag.slice(1)) + ' 月' : '最新披露月') + ' · 万辆', note2)
-        + '</div>';
+        + '</div>'
+        + invCard;
     },
 
     /* -------- 品牌周订单：走势 + 最新周环比（ECharts） -------- */
@@ -4851,11 +4894,24 @@
             '三条线均为乘联分会当月零售量同比。新能源同比降幅显著小于燃油车，零售总量下滑主要由燃油车贡献；与「乘联会数据」页同源。','',340)
         : '';
 
+      /* 全国渠道库存与库存月份（CADA 官方口径） */
+      var IV = window.INVENTORY_DATA, invCard = '';
+      if(IV && IV.national){
+        EC.reg('ov-inv', ovOptionInvNational, ovCsvInvNational(), 'overview-inventory.csv');
+        var noteInv = '库存月份采用中国汽车流通协会每月发布的<b>经销商综合库存系数</b>（＝期末库存÷月均销量，单位「月」），'
+          + '为官方真实值、缺失月线性插值，非本站用批发−零售倒推；柱高即官方库存月份，超过 1.5 为警戒线。'
+          + '库存量＝系数×近 3 月均终端零售。批零差（在榜批发−出口−零售）因三者口径不一致，仅作边际方向参考、不用于推算绝对水位——2026 年官方系数多在 1.4–1.95、库存预警指数升至 68%，为高位累库。'
+          + '来源：中国汽车流通协会 cada.cn。';
+        invCard = ovInvKpi()
+          + ecCard('ov-inv','全国渠道库存与库存月份','中国汽车流通协会 · 经销商库存系数（月）· 截至 '+IV.meta.asof,noteInv,'',360);
+      }
+
       return '<div class="charts">'
         + ecCard('ov-week','过去一周 · 零售与订单趋势','近 8 周 · 周日均零售 vs 第三方周订单',noteWeek,'',340)
         + ecCard('ov-brand-yoy','过去一月 · 品牌批发同比',lastM+' 月 vs 上年同月 · 涨绿跌红','厂商官方口径（含出口），按单月同比排序；悬停看环比与当月销量。', '',360)
         + ecCard('ov-month','过去一月 · 大盘走势','近 6 月 · 乘联会零售 / 中汽协产销','乘联会零售为终端上险口径，中汽协产销为厂商批发口径；两者不可直接相加，看方向与背离。','',340)
         + yoy3Card
+        + invCard
         + '</div>'
         + narrative + calHtml;
     }
