@@ -1,0 +1,2423 @@
+{
+  "generated": "2026-12-17 15:14",
+  "universe": "港股通流动性前 150 只（收盘≥1港元、20日均额≥500万港元）",
+  "n_stocks": 150,
+  "split": {
+    "train": "2019-01-01 ~ 2022-12-31",
+    "select": "2023-01-01 ~ 2024-12-31",
+    "test": "2025-01-01 ~ 2026-12-17"
+  },
+  "exec": {
+    "fill": "t+1 VWAP (H+L+C)/3",
+    "cost_bp": 8.0,
+    "q": 0.2
+  },
+  "factor_audit": [
+    {
+      "raw": "Trend — MA structure (multi-MA)",
+      "cn": "均线结构（多均线）",
+      "cat": "趋势",
+      "group": "旧19技术",
+      "train_ic": 0.0077,
+      "train_icir": 0.041,
+      "select_ic": 0.0159,
+      "select_icir": 0.08,
+      "trsel_ic": 0.0119,
+      "trsel_icir": 0.064,
+      "test_ic": 0.017,
+      "test_icir": 0.095,
+      "trsel_ic10": 0.0128,
+      "test_ic10": 0.0373,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "Trend — MA20/60 cross regime",
+      "cn": "MA20/60 交叉状态",
+      "cat": "趋势",
+      "group": "旧19技术",
+      "train_ic": -0.0056,
+      "train_icir": -0.034,
+      "select_ic": 0.0213,
+      "select_icir": 0.126,
+      "trsel_ic": 0.0037,
+      "trsel_icir": 0.022,
+      "test_ic": 0.0127,
+      "test_icir": 0.069,
+      "trsel_ic10": -0.0083,
+      "test_ic10": 0.0082,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Momentum — MACD (12/26/9)",
+      "cn": "MACD（12/26/9）",
+      "cat": "动量",
+      "group": "旧19技术",
+      "train_ic": -0.0011,
+      "train_icir": -0.007,
+      "select_ic": 0.0062,
+      "select_icir": 0.035,
+      "trsel_ic": 0.0017,
+      "trsel_icir": 0.01,
+      "test_ic": 0.0118,
+      "test_icir": 0.069,
+      "trsel_ic10": 0.0042,
+      "test_ic10": 0.0242,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Trend — ADX/DMI (14)",
+      "cn": "ADX/DMI（14）",
+      "cat": "趋势",
+      "group": "旧19技术",
+      "train_ic": -0.0115,
+      "train_icir": -0.072,
+      "select_ic": 0.0118,
+      "select_icir": 0.072,
+      "trsel_ic": -0.0007,
+      "trsel_icir": -0.004,
+      "test_ic": 0.0125,
+      "test_icir": 0.078,
+      "trsel_ic10": 0.0051,
+      "test_ic10": 0.034,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Mean-rev — Bollinger %B (20,2)",
+      "cn": "布林带 %B",
+      "cat": "均值回归",
+      "group": "旧19技术",
+      "train_ic": 0.0078,
+      "train_icir": 0.048,
+      "select_ic": -0.0057,
+      "select_icir": -0.032,
+      "trsel_ic": 0.0026,
+      "trsel_icir": 0.016,
+      "test_ic": -0.0036,
+      "test_icir": -0.021,
+      "trsel_ic10": 0.001,
+      "test_ic10": -0.027,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Breakout — Keltner (20,2ATR)",
+      "cn": "肯特纳通道突破",
+      "cat": "突破",
+      "group": "旧19技术",
+      "train_ic": 0.0024,
+      "train_icir": 0.017,
+      "select_ic": 0.0029,
+      "select_icir": 0.019,
+      "trsel_ic": 0.0038,
+      "trsel_icir": 0.027,
+      "test_ic": 0.0089,
+      "test_icir": 0.058,
+      "trsel_ic10": 0.014,
+      "test_ic10": 0.0377,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "Breakout — Donchian 20D",
+      "cn": "唐奇安通道（20日）",
+      "cat": "突破",
+      "group": "旧19技术",
+      "train_ic": -0.0066,
+      "train_icir": -0.047,
+      "select_ic": 0.0014,
+      "select_icir": 0.01,
+      "trsel_ic": 0.0008,
+      "trsel_icir": 0.006,
+      "test_ic": -0.0068,
+      "test_icir": -0.044,
+      "trsel_ic10": 0.0075,
+      "test_ic10": 0.025,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Volume — OBV trend",
+      "cn": "OBV 趋势",
+      "cat": "量能",
+      "group": "旧19技术",
+      "train_ic": -0.0071,
+      "train_icir": -0.048,
+      "select_ic": 0.0025,
+      "select_icir": 0.015,
+      "trsel_ic": -0.0065,
+      "trsel_icir": -0.044,
+      "test_ic": 0.0119,
+      "test_icir": 0.082,
+      "trsel_ic10": -0.0043,
+      "test_ic10": 0.0389,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Volume — MFI (14)",
+      "cn": "资金流量指标 MFI",
+      "cat": "量能",
+      "group": "旧19技术",
+      "train_ic": 0.0025,
+      "train_icir": 0.017,
+      "select_ic": -0.0051,
+      "select_icir": -0.031,
+      "trsel_ic": 0.001,
+      "trsel_icir": 0.006,
+      "test_ic": -0.0091,
+      "test_icir": -0.054,
+      "trsel_ic10": -0.0066,
+      "test_ic10": -0.0277,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Momentum — RSI 14 (mean-rev)",
+      "cn": "RSI（均值回归）",
+      "cat": "均值回归",
+      "group": "旧19技术",
+      "train_ic": 0.0033,
+      "train_icir": 0.019,
+      "select_ic": -0.0148,
+      "select_icir": -0.077,
+      "trsel_ic": -0.0035,
+      "trsel_icir": -0.02,
+      "test_ic": -0.0153,
+      "test_icir": -0.083,
+      "trsel_ic10": -0.003,
+      "test_ic10": -0.0384,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Momentum — RSI 14 (trend-regime)",
+      "cn": "RSI（趋势状态）",
+      "cat": "动量",
+      "group": "旧19技术",
+      "train_ic": -0.0035,
+      "train_icir": -0.019,
+      "select_ic": 0.0148,
+      "select_icir": 0.077,
+      "trsel_ic": 0.0034,
+      "trsel_icir": 0.019,
+      "test_ic": 0.0153,
+      "test_icir": 0.083,
+      "trsel_ic10": 0.003,
+      "test_ic10": 0.0383,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Momentum — Stochastic (14,3)",
+      "cn": "随机指标 KD",
+      "cat": "均值回归",
+      "group": "旧19技术",
+      "train_ic": -0.0018,
+      "train_icir": -0.011,
+      "select_ic": 0.0001,
+      "select_icir": 0.001,
+      "trsel_ic": -0.004,
+      "trsel_icir": -0.025,
+      "test_ic": -0.0151,
+      "test_icir": -0.092,
+      "trsel_ic10": -0.0066,
+      "test_ic10": -0.0381,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Momentum — Williams %R (14)",
+      "cn": "威廉 %R",
+      "cat": "均值回归",
+      "group": "旧19技术",
+      "train_ic": -0.0013,
+      "train_icir": -0.008,
+      "select_ic": -0.0003,
+      "select_icir": -0.001,
+      "trsel_ic": -0.0035,
+      "trsel_icir": -0.022,
+      "test_ic": -0.0143,
+      "test_icir": -0.086,
+      "trsel_ic10": -0.0055,
+      "test_ic10": -0.0374,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "Vol regime — ATR squeeze breakout",
+      "cn": "ATR 收敛突破",
+      "cat": "波动率",
+      "group": "旧19技术",
+      "train_ic": -0.0003,
+      "train_icir": -0.002,
+      "select_ic": 0.001,
+      "select_icir": 0.006,
+      "trsel_ic": 0.0006,
+      "trsel_icir": 0.004,
+      "test_ic": -0.012,
+      "test_icir": -0.083,
+      "trsel_ic10": 0.004,
+      "test_ic10": -0.0004,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Trend — Ichimoku (9/26/52)",
+      "cn": "一目均衡表",
+      "cat": "趋势",
+      "group": "旧19技术",
+      "train_ic": -0.0063,
+      "train_icir": -0.037,
+      "select_ic": 0.0269,
+      "select_icir": 0.152,
+      "trsel_ic": 0.0039,
+      "trsel_icir": 0.023,
+      "test_ic": 0.0222,
+      "test_icir": 0.122,
+      "trsel_ic10": 0.0017,
+      "test_ic10": 0.0308,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Trend — Aroon (25)",
+      "cn": "Aroon（25）",
+      "cat": "趋势",
+      "group": "旧19技术",
+      "train_ic": -0.0093,
+      "train_icir": -0.061,
+      "select_ic": 0.0286,
+      "select_icir": 0.176,
+      "trsel_ic": 0.0011,
+      "trsel_icir": 0.007,
+      "test_ic": 0.0111,
+      "test_icir": 0.063,
+      "trsel_ic10": 0.0028,
+      "test_ic10": 0.0298,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Momentum — CCI (20)",
+      "cn": "CCI（20）",
+      "cat": "动量",
+      "group": "旧19技术",
+      "train_ic": 0.0049,
+      "train_icir": 0.031,
+      "select_ic": -0.0059,
+      "select_icir": -0.033,
+      "trsel_ic": 0.0008,
+      "trsel_icir": 0.005,
+      "test_ic": -0.0075,
+      "test_icir": -0.043,
+      "trsel_ic10": -0.0011,
+      "test_ic10": -0.0285,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Rel. strength vs HSTECH (20D)",
+      "cn": "相对强弱 vs 基准（20日）",
+      "cat": "相对强弱",
+      "group": "旧19技术",
+      "train_ic": -0.0103,
+      "train_icir": -0.052,
+      "select_ic": 0.0145,
+      "select_icir": 0.078,
+      "trsel_ic": -0.0008,
+      "trsel_icir": -0.004,
+      "test_ic": 0.0152,
+      "test_icir": 0.076,
+      "trsel_ic10": -0.0033,
+      "test_ic10": 0.0469,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Volume — Up/Down volume ratio",
+      "cn": "涨跌量比",
+      "cat": "量能",
+      "group": "旧19技术",
+      "train_ic": -0.005,
+      "train_icir": -0.033,
+      "select_ic": 0.0115,
+      "select_icir": 0.074,
+      "trsel_ic": -0.002,
+      "trsel_icir": -0.014,
+      "test_ic": 0.0115,
+      "test_icir": 0.075,
+      "trsel_ic10": -0.0005,
+      "test_ic10": 0.0401,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Mom — Risk-Adj Momentum (60D, skip 5D)",
+      "cn": "风险调整中期动量（60日剔除近5日）",
+      "cat": "动量",
+      "group": "新增纯技术",
+      "train_ic": 0.0062,
+      "train_icir": 0.032,
+      "select_ic": 0.0083,
+      "select_icir": 0.04,
+      "trsel_ic": 0.0093,
+      "trsel_icir": 0.047,
+      "test_ic": 0.019,
+      "test_icir": 0.1,
+      "trsel_ic10": 0.0066,
+      "test_ic10": 0.0105,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "Mom — 52W High Proximity",
+      "cn": "52周新高距离（行为锚定）",
+      "cat": "动量",
+      "group": "新增纯技术",
+      "train_ic": 0.0138,
+      "train_icir": 0.051,
+      "select_ic": 0.0228,
+      "select_icir": 0.094,
+      "trsel_ic": 0.0182,
+      "trsel_icir": 0.069,
+      "test_ic": 0.0275,
+      "test_icir": 0.141,
+      "trsel_ic10": 0.0149,
+      "test_ic10": 0.0277,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "Rev — Short-Term Reversal (5D)",
+      "cn": "5日短期反转",
+      "cat": "均值回归",
+      "group": "新增纯技术",
+      "train_ic": 0.0034,
+      "train_icir": 0.018,
+      "select_ic": 0.0058,
+      "select_icir": 0.031,
+      "trsel_ic": 0.0021,
+      "trsel_icir": 0.011,
+      "test_ic": -0.0131,
+      "test_icir": -0.078,
+      "trsel_ic10": 0.0028,
+      "test_ic10": -0.0564,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "Vol — Low Volatility (60D)",
+      "cn": "低波动防御因子（60日）",
+      "cat": "波动率",
+      "group": "新增纯技术",
+      "train_ic": 0.0003,
+      "train_icir": 0.001,
+      "select_ic": 0.042,
+      "select_icir": 0.193,
+      "trsel_ic": 0.0124,
+      "trsel_icir": 0.052,
+      "test_ic": 0.0221,
+      "test_icir": 0.083,
+      "trsel_ic10": 0.0128,
+      "test_ic10": 0.0076,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "Vol — Upside/Downside Skew (60D)",
+      "cn": "上下行波动不对称度（60日）",
+      "cat": "波动率",
+      "group": "新增纯技术",
+      "train_ic": -0.0098,
+      "train_icir": -0.061,
+      "select_ic": -0.0021,
+      "select_icir": -0.011,
+      "trsel_ic": -0.0046,
+      "trsel_icir": -0.028,
+      "test_ic": -0.0001,
+      "test_icir": -0.001,
+      "trsel_ic10": -0.005,
+      "test_ic10": 0.0007,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "VP — Close Location Value (20D)",
+      "cn": "收盘位置量价强度 CLV（20日）",
+      "cat": "量价",
+      "group": "新增纯技术",
+      "train_ic": 0.0116,
+      "train_icir": 0.08,
+      "select_ic": 0.0077,
+      "select_icir": 0.051,
+      "trsel_ic": 0.0079,
+      "trsel_icir": 0.056,
+      "test_ic": 0.0141,
+      "test_icir": 0.081,
+      "trsel_ic10": -0.0009,
+      "test_ic10": 0.0297,
+      "sign_consistent_is": true
+    },
+    {
+      "raw": "VP — Turnover Stability (60D)",
+      "cn": "量能稳定性（60日）",
+      "cat": "量价",
+      "group": "新增纯技术",
+      "train_ic": -0.008,
+      "train_icir": -0.058,
+      "select_ic": 0.0223,
+      "select_icir": 0.155,
+      "trsel_ic": 0.0006,
+      "trsel_icir": 0.005,
+      "test_ic": 0.0022,
+      "test_icir": 0.018,
+      "trsel_ic10": -0.0021,
+      "test_ic10": -0.0071,
+      "sign_consistent_is": false
+    },
+    {
+      "raw": "Trend — Linear Trend Quality (60D)",
+      "cn": "60日线性趋势质量（R²×斜率）",
+      "cat": "趋势",
+      "group": "新增纯技术",
+      "train_ic": -0.0007,
+      "train_icir": -0.004,
+      "select_ic": 0.0262,
+      "select_icir": 0.133,
+      "trsel_ic": 0.0091,
+      "trsel_icir": 0.047,
+      "test_ic": 0.0163,
+      "test_icir": 0.084,
+      "trsel_ic10": 0.0071,
+      "test_ic10": 0.0063,
+      "sign_consistent_is": false
+    }
+  ],
+  "core_factors": [
+    "Mom — 52W High Proximity",
+    "Trend — MA structure (multi-MA)",
+    "VP — Close Location Value (20D)",
+    "Vol — Low Volatility (60D)",
+    "Mom — Risk-Adj Momentum (60D, skip 5D)",
+    "Breakout — Keltner (20,2ATR)",
+    "Rev — Short-Term Reversal (5D)"
+  ],
+  "models": [
+    {
+      "id": "M1_old19_ai",
+      "label": "旧版 19 因子（原 W_AI 权重）",
+      "n_factors": 16,
+      "rebal": 5,
+      "q": 0.2,
+      "buffer": 0.0,
+      "weights": {
+        "Trend — MA structure (multi-MA)": 0.028,
+        "Trend — MA20/60 cross regime": 0.021,
+        "Momentum — MACD (12/26/9)": 0.031,
+        "Breakout — Keltner (20,2ATR)": 0.122,
+        "Breakout — Donchian 20D": 0.034,
+        "Volume — OBV trend": 0.024,
+        "Volume — MFI (14)": 0.095,
+        "Momentum — RSI 14 (mean-rev)": 0.051,
+        "Momentum — RSI 14 (trend-regime)": 0.146,
+        "Momentum — Stochastic (14,3)": 0.16,
+        "Momentum — Williams %R (14)": 0.054,
+        "Vol regime — ATR squeeze breakout": 0.019,
+        "Trend — Ichimoku (9/26/52)": 0.015,
+        "Trend — Aroon (25)": 0.032,
+        "Rel. strength vs HSTECH (20D)": 0.094,
+        "Volume — Up/Down volume ratio": 0.076
+      },
+      "ic": {
+        "train": {
+          "ic": -0.0128,
+          "icir": -0.072,
+          "hit": 50.8,
+          "n": 197
+        },
+        "select": {
+          "ic": 0.0228,
+          "icir": 0.129,
+          "hit": 54.6,
+          "n": 97
+        },
+        "test": {
+          "ic": 0.0107,
+          "icir": 0.059,
+          "hit": 58.3,
+          "n": 96
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.816,
+          "cagr": -10.72,
+          "mdd": -35.8,
+          "excess_ir": -0.816,
+          "turnover": 0.924,
+          "hit": 47.7,
+          "n_periods": 197,
+          "per_sr": -0.11498876001190567,
+          "skew": -0.3629821531169048,
+          "kurt": 3.839889611054314,
+          "yearly": {
+            "2019": {
+              "sharpe": -1.46,
+              "ret": -15.5,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 0.2,
+              "ret": 1.9,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": -0.77,
+              "ret": -9.7,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -1.4,
+              "ret": -17.4,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.505,
+          "cagr": 4.75,
+          "mdd": -9.13,
+          "excess_ir": 0.505,
+          "turnover": 0.913,
+          "hit": 53.6,
+          "n_periods": 97,
+          "per_sr": 0.07116160446264254,
+          "skew": 0.4965587382875057,
+          "kurt": 5.776418799200281,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.65,
+              "ret": -5.3,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.31,
+              "ret": 15.4,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 0.256,
+          "cagr": 1.99,
+          "mdd": -10.0,
+          "excess_ir": 0.256,
+          "turnover": 0.918,
+          "hit": 57.3,
+          "n_periods": 96,
+          "per_sr": 0.0360390637633812,
+          "skew": -0.5760626024044981,
+          "kurt": 3.478743605924832,
+          "yearly": {
+            "2025": {
+              "sharpe": 0.34,
+              "ret": 2.6,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.17,
+              "ret": 1.2,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.125
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.407,
+          "cagr": 8.51,
+          "mdd": -48.72,
+          "excess_ir": -0.508,
+          "turnover": 0.923,
+          "hit": 53.3,
+          "n_periods": 197,
+          "per_sr": 0.05726259503664441,
+          "skew": 0.3009018800206739,
+          "kurt": 5.816476802190495,
+          "yearly": {
+            "2019": {
+              "sharpe": 0.91,
+              "ret": 23.3,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 0.46,
+              "ret": 11.7,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": 0.58,
+              "ret": 12.1,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -0.13,
+              "ret": -10.9,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.769,
+          "cagr": 23.09,
+          "mdd": -20.87,
+          "excess_ir": 0.749,
+          "turnover": 0.853,
+          "hit": 51.5,
+          "n_periods": 97,
+          "per_sr": 0.10825494271730533,
+          "skew": 2.113463806274626,
+          "kurt": 14.109189854312815,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.19,
+              "ret": -7.5,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.41,
+              "ret": 61.3,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 1.232,
+          "cagr": 26.9,
+          "mdd": -19.35,
+          "excess_ir": -0.036,
+          "turnover": 0.946,
+          "hit": 59.4,
+          "n_periods": 96,
+          "per_sr": 0.1734716599758343,
+          "skew": -0.6845161582737069,
+          "kurt": 4.20490936385316,
+          "yearly": {
+            "2025": {
+              "sharpe": 2.38,
+              "ret": 63.6,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": -0.12,
+              "ret": -3.8,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.566
+      }
+    },
+    {
+      "id": "M2_old19_eq",
+      "label": "旧版 19 因子（等权基准）",
+      "n_factors": 19,
+      "rebal": 5,
+      "q": 0.2,
+      "buffer": 0.0,
+      "weights": {
+        "Trend — MA structure (multi-MA)": 0.05263157894736842,
+        "Trend — MA20/60 cross regime": 0.05263157894736842,
+        "Momentum — MACD (12/26/9)": 0.05263157894736842,
+        "Trend — ADX/DMI (14)": 0.05263157894736842,
+        "Mean-rev — Bollinger %B (20,2)": 0.05263157894736842,
+        "Breakout — Keltner (20,2ATR)": 0.05263157894736842,
+        "Breakout — Donchian 20D": 0.05263157894736842,
+        "Volume — OBV trend": 0.05263157894736842,
+        "Volume — MFI (14)": 0.05263157894736842,
+        "Momentum — RSI 14 (mean-rev)": 0.05263157894736842,
+        "Momentum — RSI 14 (trend-regime)": 0.05263157894736842,
+        "Momentum — Stochastic (14,3)": 0.05263157894736842,
+        "Momentum — Williams %R (14)": 0.05263157894736842,
+        "Vol regime — ATR squeeze breakout": 0.05263157894736842,
+        "Trend — Ichimoku (9/26/52)": 0.05263157894736842,
+        "Trend — Aroon (25)": 0.05263157894736842,
+        "Momentum — CCI (20)": 0.05263157894736842,
+        "Rel. strength vs HSTECH (20D)": 0.05263157894736842,
+        "Volume — Up/Down volume ratio": 0.05263157894736842
+      },
+      "ic": {
+        "train": {
+          "ic": -0.0098,
+          "icir": -0.055,
+          "hit": 49.7,
+          "n": 197
+        },
+        "select": {
+          "ic": 0.0219,
+          "icir": 0.129,
+          "hit": 55.7,
+          "n": 97
+        },
+        "test": {
+          "ic": 0.0148,
+          "icir": 0.083,
+          "hit": 59.4,
+          "n": 96
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.592,
+          "cagr": -8.19,
+          "mdd": -28.91,
+          "excess_ir": -0.592,
+          "turnover": 0.764,
+          "hit": 47.7,
+          "n_periods": 197,
+          "per_sr": -0.0833734989607812,
+          "skew": -0.18301602390464725,
+          "kurt": 3.6173883068964456,
+          "yearly": {
+            "2019": {
+              "sharpe": -1.97,
+              "ret": -18.2,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 1.03,
+              "ret": 13.7,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": -0.8,
+              "ret": -11.2,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -1.0,
+              "ret": -13.4,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.512,
+          "cagr": 4.53,
+          "mdd": -9.72,
+          "excess_ir": 0.512,
+          "turnover": 0.728,
+          "hit": 54.6,
+          "n_periods": 97,
+          "per_sr": 0.07208910442684266,
+          "skew": 0.42552731254138326,
+          "kurt": 5.30127592467899,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.76,
+              "ret": -5.9,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.45,
+              "ret": 15.7,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 0.562,
+          "cagr": 5.03,
+          "mdd": -9.37,
+          "excess_ir": 0.562,
+          "turnover": 0.738,
+          "hit": 55.2,
+          "n_periods": 96,
+          "per_sr": 0.07911184005307549,
+          "skew": -0.5190632011484518,
+          "kurt": 3.8782800957518755,
+          "yearly": {
+            "2025": {
+              "sharpe": 0.49,
+              "ret": 4.0,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.63,
+              "ret": 5.6,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.234
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.472,
+          "cagr": 10.85,
+          "mdd": -48.14,
+          "excess_ir": -0.361,
+          "turnover": 0.745,
+          "hit": 54.8,
+          "n_periods": 197,
+          "per_sr": 0.06651751918465408,
+          "skew": -0.0053633102844561475,
+          "kurt": 4.643231982557063,
+          "yearly": {
+            "2019": {
+              "sharpe": 0.9,
+              "ret": 22.0,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 0.73,
+              "ret": 25.0,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": 0.5,
+              "ret": 9.9,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -0.12,
+              "ret": -10.7,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.744,
+          "cagr": 21.95,
+          "mdd": -20.47,
+          "excess_ir": 0.704,
+          "turnover": 0.694,
+          "hit": 49.5,
+          "n_periods": 97,
+          "per_sr": 0.10480984100453376,
+          "skew": 2.3994520774207433,
+          "kurt": 16.19555991865072,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.18,
+              "ret": -7.5,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.37,
+              "ret": 58.4,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 1.408,
+          "cagr": 30.56,
+          "mdd": -13.98,
+          "excess_ir": 0.206,
+          "turnover": 0.765,
+          "hit": 61.5,
+          "n_periods": 96,
+          "per_sr": 0.19826224215236038,
+          "skew": -0.37315001733278624,
+          "kurt": 3.8512624942385267,
+          "yearly": {
+            "2025": {
+              "sharpe": 2.34,
+              "ret": 59.4,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.33,
+              "ret": 4.2,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.655
+      }
+    },
+    {
+      "id": "M3_old19_icir",
+      "label": "旧版 19 因子（ICIR 收缩 + 方向对齐）",
+      "n_factors": 19,
+      "rebal": 5,
+      "q": 0.2,
+      "buffer": 0.0,
+      "weights": {
+        "Trend — MA structure (multi-MA)": 0.1694,
+        "Trend — MA20/60 cross regime": 0.05515,
+        "Momentum — MACD (12/26/9)": 0.03515,
+        "Trend — ADX/DMI (14)": -0.02855,
+        "Mean-rev — Bollinger %B (20,2)": 0.0442,
+        "Breakout — Keltner (20,2ATR)": 0.06552,
+        "Breakout — Donchian 20D": 0.03042,
+        "Volume — OBV trend": -0.10788,
+        "Volume — MFI (14)": 0.03042,
+        "Momentum — RSI 14 (mean-rev)": -0.05131,
+        "Momentum — RSI 14 (trend-regime)": 0.04946,
+        "Momentum — Stochastic (14,3)": -0.06125,
+        "Momentum — Williams %R (14)": -0.05515,
+        "Vol regime — ATR squeeze breakout": 0.02855,
+        "Trend — Ichimoku (9/26/52)": 0.05714,
+        "Trend — Aroon (25)": 0.03149,
+        "Momentum — CCI (20)": 0.02944,
+        "Rel. strength vs HSTECH (20D)": -0.02855,
+        "Volume — Up/Down volume ratio": -0.04095
+      },
+      "ic": {
+        "train": {
+          "ic": 0.0029,
+          "icir": 0.016,
+          "hit": 50.8,
+          "n": 197
+        },
+        "select": {
+          "ic": 0.0205,
+          "icir": 0.111,
+          "hit": 55.7,
+          "n": 97
+        },
+        "test": {
+          "ic": 0.0167,
+          "icir": 0.097,
+          "hit": 57.3,
+          "n": 96
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.414,
+          "cagr": -5.48,
+          "mdd": -27.97,
+          "excess_ir": -0.414,
+          "turnover": 0.917,
+          "hit": 49.2,
+          "n_periods": 197,
+          "per_sr": -0.05834424769277728,
+          "skew": -0.3230358188005818,
+          "kurt": 3.9067444718466326,
+          "yearly": {
+            "2019": {
+              "sharpe": -1.04,
+              "ret": -8.6,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 0.94,
+              "ret": 12.6,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": -0.4,
+              "ret": -5.6,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -1.65,
+              "ret": -17.4,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.129,
+          "cagr": 0.78,
+          "mdd": -10.08,
+          "excess_ir": 0.129,
+          "turnover": 0.882,
+          "hit": 51.5,
+          "n_periods": 97,
+          "per_sr": 0.018153898812653644,
+          "skew": -0.1179456507418098,
+          "kurt": 3.9091773180345046,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.34,
+              "ret": -3.0,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 0.49,
+              "ret": 4.7,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 0.03,
+          "cagr": -0.11,
+          "mdd": -8.6,
+          "excess_ir": 0.03,
+          "turnover": 0.884,
+          "hit": 53.1,
+          "n_periods": 96,
+          "per_sr": 0.004170823735739102,
+          "skew": -0.40598749219568303,
+          "kurt": 3.2033274252861927,
+          "yearly": {
+            "2025": {
+              "sharpe": -0.13,
+              "ret": -1.3,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.17,
+              "ret": 1.1,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.071
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.654,
+          "cagr": 16.72,
+          "mdd": -39.23,
+          "excess_ir": -0.079,
+          "turnover": 0.916,
+          "hit": 55.3,
+          "n_periods": 197,
+          "per_sr": 0.0920940346647788,
+          "skew": -0.22804873932001424,
+          "kurt": 4.425516391300133,
+          "yearly": {
+            "2019": {
+              "sharpe": 1.18,
+              "ret": 25.5,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 1.09,
+              "ret": 40.9,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": 0.51,
+              "ret": 9.9,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": 0.0,
+              "ret": -5.9,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.743,
+          "cagr": 18.05,
+          "mdd": -19.85,
+          "excess_ir": 0.335,
+          "turnover": 0.89,
+          "hit": 50.5,
+          "n_periods": 97,
+          "per_sr": 0.10468790795716741,
+          "skew": 0.8642462958912966,
+          "kurt": 5.895527527681464,
+          "yearly": {
+            "2023": {
+              "sharpe": 0.14,
+              "ret": 0.6,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.21,
+              "ret": 36.8,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 1.429,
+          "cagr": 28.39,
+          "mdd": -12.79,
+          "excess_ir": 0.029,
+          "turnover": 0.939,
+          "hit": 61.5,
+          "n_periods": 96,
+          "per_sr": 0.20130453879729487,
+          "skew": -0.6437692903353363,
+          "kurt": 4.178454522920669,
+          "yearly": {
+            "2025": {
+              "sharpe": 2.19,
+              "ret": 49.2,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.55,
+              "ret": 7.9,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.662
+      }
+    },
+    {
+      "id": "M4_ext27_eq",
+      "label": "扩展 27 纯技术因子（等权）",
+      "n_factors": 27,
+      "rebal": 5,
+      "q": 0.2,
+      "buffer": 0.0,
+      "weights": {
+        "Trend — MA structure (multi-MA)": 0.037037037037037035,
+        "Trend — MA20/60 cross regime": 0.037037037037037035,
+        "Momentum — MACD (12/26/9)": 0.037037037037037035,
+        "Trend — ADX/DMI (14)": 0.037037037037037035,
+        "Mean-rev — Bollinger %B (20,2)": 0.037037037037037035,
+        "Breakout — Keltner (20,2ATR)": 0.037037037037037035,
+        "Breakout — Donchian 20D": 0.037037037037037035,
+        "Volume — OBV trend": 0.037037037037037035,
+        "Volume — MFI (14)": 0.037037037037037035,
+        "Momentum — RSI 14 (mean-rev)": 0.037037037037037035,
+        "Momentum — RSI 14 (trend-regime)": 0.037037037037037035,
+        "Momentum — Stochastic (14,3)": 0.037037037037037035,
+        "Momentum — Williams %R (14)": 0.037037037037037035,
+        "Vol regime — ATR squeeze breakout": 0.037037037037037035,
+        "Trend — Ichimoku (9/26/52)": 0.037037037037037035,
+        "Trend — Aroon (25)": 0.037037037037037035,
+        "Momentum — CCI (20)": 0.037037037037037035,
+        "Rel. strength vs HSTECH (20D)": 0.037037037037037035,
+        "Volume — Up/Down volume ratio": 0.037037037037037035,
+        "Mom — Risk-Adj Momentum (60D, skip 5D)": 0.037037037037037035,
+        "Mom — 52W High Proximity": 0.037037037037037035,
+        "Rev — Short-Term Reversal (5D)": 0.037037037037037035,
+        "Vol — Low Volatility (60D)": 0.037037037037037035,
+        "Vol — Upside/Downside Skew (60D)": 0.037037037037037035,
+        "VP — Close Location Value (20D)": 0.037037037037037035,
+        "VP — Turnover Stability (60D)": 0.037037037037037035,
+        "Trend — Linear Trend Quality (60D)": 0.037037037037037035
+      },
+      "ic": {
+        "train": {
+          "ic": -0.003,
+          "icir": -0.015,
+          "hit": 51.3,
+          "n": 197
+        },
+        "select": {
+          "ic": 0.0279,
+          "icir": 0.15,
+          "hit": 55.7,
+          "n": 97
+        },
+        "test": {
+          "ic": 0.0157,
+          "icir": 0.084,
+          "hit": 57.3,
+          "n": 96
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.782,
+          "cagr": -11.24,
+          "mdd": -37.53,
+          "excess_ir": -0.782,
+          "turnover": 0.588,
+          "hit": 47.7,
+          "n_periods": 197,
+          "per_sr": -0.11010461886261858,
+          "skew": -0.1986453440483211,
+          "kurt": 3.426180504926489,
+          "yearly": {
+            "2019": {
+              "sharpe": -2.17,
+              "ret": -22.6,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 0.68,
+              "ret": 9.8,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": -1.2,
+              "ret": -16.1,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -0.87,
+              "ret": -12.0,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.277,
+          "cagr": 2.19,
+          "mdd": -8.23,
+          "excess_ir": 0.277,
+          "turnover": 0.575,
+          "hit": 55.7,
+          "n_periods": 97,
+          "per_sr": 0.03904696717489425,
+          "skew": -0.290009557154272,
+          "kurt": 3.7561702174341614,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.2,
+              "ret": -2.1,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 0.71,
+              "ret": 6.5,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 0.105,
+          "cagr": 0.55,
+          "mdd": -10.4,
+          "excess_ir": 0.105,
+          "turnover": 0.566,
+          "hit": 55.2,
+          "n_periods": 96,
+          "per_sr": 0.014853055105531355,
+          "skew": -0.3195090741521594,
+          "kurt": 3.4104309375041812,
+          "yearly": {
+            "2025": {
+              "sharpe": -0.66,
+              "ret": -5.0,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.71,
+              "ret": 6.4,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.086
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.443,
+          "cagr": 9.35,
+          "mdd": -46.07,
+          "excess_ir": -0.494,
+          "turnover": 0.572,
+          "hit": 53.8,
+          "n_periods": 197,
+          "per_sr": 0.06235323540969342,
+          "skew": -0.14421446879857455,
+          "kurt": 4.266120661648385,
+          "yearly": {
+            "2019": {
+              "sharpe": 0.87,
+              "ret": 18.6,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 0.75,
+              "ret": 24.3,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": 0.26,
+              "ret": 3.3,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -0.05,
+              "ret": -6.8,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.651,
+          "cagr": 14.94,
+          "mdd": -16.31,
+          "excess_ir": 0.087,
+          "turnover": 0.56,
+          "hit": 50.5,
+          "n_periods": 97,
+          "per_sr": 0.09165407829128845,
+          "skew": 0.9643205593728051,
+          "kurt": 5.45258933084245,
+          "yearly": {
+            "2023": {
+              "sharpe": 0.06,
+              "ret": -1.3,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.15,
+              "ret": 32.5,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 1.343,
+          "cagr": 24.46,
+          "mdd": -11.99,
+          "excess_ir": -0.317,
+          "turnover": 0.568,
+          "hit": 57.3,
+          "n_periods": 96,
+          "per_sr": 0.1891637431788951,
+          "skew": -0.4058617298074208,
+          "kurt": 3.652373688026476,
+          "yearly": {
+            "2025": {
+              "sharpe": 1.93,
+              "ret": 40.5,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.61,
+              "ret": 7.9,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.624
+      }
+    },
+    {
+      "id": "M5_ext27_icir",
+      "label": "扩展 27 纯技术因子（ICIR 收缩 + 方向对齐）",
+      "n_factors": 27,
+      "rebal": 5,
+      "q": 0.2,
+      "buffer": 0.0,
+      "weights": {
+        "Trend — MA structure (multi-MA)": 0.08257,
+        "Trend — MA20/60 cross regime": 0.03143,
+        "Momentum — MACD (12/26/9)": 0.02247,
+        "Trend — ADX/DMI (14)": -0.01952,
+        "Mean-rev — Bollinger %B (20,2)": 0.02653,
+        "Breakout — Keltner (20,2ATR)": 0.03607,
+        "Breakout — Donchian 20D": 0.02036,
+        "Volume — OBV trend": -0.05503,
+        "Volume — MFI (14)": 0.02036,
+        "Momentum — RSI 14 (mean-rev)": -0.02971,
+        "Momentum — RSI 14 (trend-regime)": 0.02888,
+        "Momentum — Stochastic (14,3)": -0.03416,
+        "Momentum — Williams %R (14)": -0.03143,
+        "Vol regime — ATR squeeze breakout": 0.01952,
+        "Trend — Ichimoku (9/26/52)": 0.03232,
+        "Trend — Aroon (25)": 0.02084,
+        "Momentum — CCI (20)": 0.01992,
+        "Rel. strength vs HSTECH (20D)": -0.01952,
+        "Volume — Up/Down volume ratio": -0.02507,
+        "Mom — Risk-Adj Momentum (60D, skip 5D)": 0.05883,
+        "Mom — 52W High Proximity": 0.09022,
+        "Rev — Short-Term Reversal (5D)": 0.02308,
+        "Vol — Low Volatility (60D)": 0.06543,
+        "Vol — Upside/Downside Skew (60D)": -0.03705,
+        "VP — Close Location Value (20D)": 0.07095,
+        "VP — Turnover Stability (60D)": 0.01992,
+        "Trend — Linear Trend Quality (60D)": 0.05883
+      },
+      "ic": {
+        "train": {
+          "ic": 0.0118,
+          "icir": 0.051,
+          "hit": 52.8,
+          "n": 197
+        },
+        "select": {
+          "ic": 0.0297,
+          "icir": 0.139,
+          "hit": 55.7,
+          "n": 97
+        },
+        "test": {
+          "ic": 0.0231,
+          "icir": 0.116,
+          "hit": 58.3,
+          "n": 96
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.538,
+          "cagr": -9.07,
+          "mdd": -34.87,
+          "excess_ir": -0.538,
+          "turnover": 0.526,
+          "hit": 49.2,
+          "n_periods": 197,
+          "per_sr": -0.07575057867779321,
+          "skew": -0.18945535671665084,
+          "kurt": 3.1718605642027895,
+          "yearly": {
+            "2019": {
+              "sharpe": -1.33,
+              "ret": -16.3,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 1.1,
+              "ret": 21.4,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": -1.24,
+              "ret": -16.0,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -1.47,
+              "ret": -19.2,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": -0.256,
+          "cagr": -3.77,
+          "mdd": -15.64,
+          "excess_ir": -0.256,
+          "turnover": 0.504,
+          "hit": 52.6,
+          "n_periods": 97,
+          "per_sr": -0.03602292223178705,
+          "skew": -1.1849918061719635,
+          "kurt": 6.172879348289728,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.25,
+              "ret": -3.0,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": -0.26,
+              "ret": -4.3,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": -0.203,
+          "cagr": -2.39,
+          "mdd": -12.39,
+          "excess_ir": -0.203,
+          "turnover": 0.491,
+          "hit": 55.2,
+          "n_periods": 96,
+          "per_sr": -0.028636255834865655,
+          "skew": -0.33631782815642386,
+          "kurt": 4.1118781598278105,
+          "yearly": {
+            "2025": {
+              "sharpe": -0.99,
+              "ret": -7.0,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.3,
+              "ret": 2.6,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.036
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.716,
+          "cagr": 17.02,
+          "mdd": -42.83,
+          "excess_ir": -0.123,
+          "turnover": 0.504,
+          "hit": 53.8,
+          "n_periods": 197,
+          "per_sr": 0.10088744338983129,
+          "skew": -0.22526901549399017,
+          "kurt": 4.3612846855916505,
+          "yearly": {
+            "2019": {
+              "sharpe": 1.42,
+              "ret": 29.2,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 1.54,
+              "ret": 58.5,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": 0.26,
+              "ret": 3.3,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -0.32,
+              "ret": -12.6,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.715,
+          "cagr": 14.14,
+          "mdd": -13.99,
+          "excess_ir": -0.059,
+          "turnover": 0.502,
+          "hit": 51.5,
+          "n_periods": 97,
+          "per_sr": 0.10067589905689422,
+          "skew": 0.3694397300973682,
+          "kurt": 2.9364752860930246,
+          "yearly": {
+            "2023": {
+              "sharpe": 0.21,
+              "ret": 2.1,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.2,
+              "ret": 26.3,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 1.509,
+          "cagr": 25.27,
+          "mdd": -11.54,
+          "excess_ir": -0.287,
+          "turnover": 0.51,
+          "hit": 57.3,
+          "n_periods": 96,
+          "per_sr": 0.21251955668996894,
+          "skew": -0.6766708812558474,
+          "kurt": 5.284363605271302,
+          "yearly": {
+            "2025": {
+              "sharpe": 1.96,
+              "ret": 37.4,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.94,
+              "ret": 11.8,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.696
+      }
+    },
+    {
+      "id": "M6_core_icir_5d",
+      "label": "精选去冗余核心 7 因子（ICIR 收缩，5日调仓）",
+      "n_factors": 7,
+      "rebal": 5,
+      "q": 0.2,
+      "buffer": 0.0,
+      "weights": {
+        "Mom — 52W High Proximity": 0.19193,
+        "Trend — MA structure (multi-MA)": 0.17907,
+        "VP — Close Location Value (20D)": 0.15953,
+        "Vol — Low Volatility (60D)": 0.15027,
+        "Mom — Risk-Adj Momentum (60D, skip 5D)": 0.13917,
+        "Breakout — Keltner (20,2ATR)": 0.10092,
+        "Rev — Short-Term Reversal (5D)": 0.0791
+      },
+      "ic": {
+        "train": {
+          "ic": 0.0137,
+          "icir": 0.057,
+          "hit": 53.8,
+          "n": 197
+        },
+        "select": {
+          "ic": 0.0282,
+          "icir": 0.13,
+          "hit": 53.6,
+          "n": 97
+        },
+        "test": {
+          "ic": 0.0239,
+          "icir": 0.116,
+          "hit": 56.2,
+          "n": 96
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.612,
+          "cagr": -10.64,
+          "mdd": -35.58,
+          "excess_ir": -0.612,
+          "turnover": 0.479,
+          "hit": 47.7,
+          "n_periods": 197,
+          "per_sr": -0.08627047277176285,
+          "skew": -0.27910503493790606,
+          "kurt": 3.526972414772452,
+          "yearly": {
+            "2019": {
+              "sharpe": -1.65,
+              "ret": -20.5,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 0.78,
+              "ret": 14.7,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": -1.12,
+              "ret": -15.5,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -1.11,
+              "ret": -16.4,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": -0.028,
+          "cagr": -0.99,
+          "mdd": -15.74,
+          "excess_ir": -0.028,
+          "turnover": 0.434,
+          "hit": 50.5,
+          "n_periods": 97,
+          "per_sr": -0.00389273268298891,
+          "skew": -0.6276823691619389,
+          "kurt": 3.9067736177791237,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.3,
+              "ret": -3.5,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 0.2,
+              "ret": 1.7,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 0.248,
+          "cagr": 1.97,
+          "mdd": -9.99,
+          "excess_ir": 0.248,
+          "turnover": 0.424,
+          "hit": 56.2,
+          "n_periods": 96,
+          "per_sr": 0.03496246266927841,
+          "skew": -0.17713713631627429,
+          "kurt": 4.04486296681319,
+          "yearly": {
+            "2025": {
+              "sharpe": -0.74,
+              "ret": -5.7,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.95,
+              "ret": 10.1,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.121
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.827,
+          "cagr": 19.79,
+          "mdd": -39.6,
+          "excess_ir": -0.003,
+          "turnover": 0.445,
+          "hit": 54.8,
+          "n_periods": 197,
+          "per_sr": 0.11650886035327838,
+          "skew": -0.19377568482164254,
+          "kurt": 4.627623669436064,
+          "yearly": {
+            "2019": {
+              "sharpe": 1.46,
+              "ret": 28.9,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 1.49,
+              "ret": 54.8,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": 0.74,
+              "ret": 13.8,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -0.29,
+              "ret": -10.8,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.773,
+          "cagr": 16.33,
+          "mdd": -17.67,
+          "excess_ir": 0.096,
+          "turnover": 0.423,
+          "hit": 52.6,
+          "n_periods": 97,
+          "per_sr": 0.1088597932437855,
+          "skew": 0.6168603524716615,
+          "kurt": 3.6536633669307763,
+          "yearly": {
+            "2023": {
+              "sharpe": 0.13,
+              "ret": 0.4,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.36,
+              "ret": 33.3,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 1.795,
+          "cagr": 31.48,
+          "mdd": -10.2,
+          "excess_ir": 0.231,
+          "turnover": 0.431,
+          "hit": 59.4,
+          "n_periods": 96,
+          "per_sr": 0.25280752175775545,
+          "skew": -0.6178920406287554,
+          "kurt": 5.198584454596327,
+          "yearly": {
+            "2025": {
+              "sharpe": 2.24,
+              "ret": 43.3,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 1.25,
+              "ret": 17.5,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.805
+      }
+    },
+    {
+      "id": "M7_core_catbal_5d",
+      "label": "精选核心 7 因子（类别均衡，5日调仓）",
+      "n_factors": 7,
+      "rebal": 5,
+      "q": 0.2,
+      "buffer": 0.0,
+      "weights": {
+        "Mom — 52W High Proximity": 0.08333,
+        "Mom — Risk-Adj Momentum (60D, skip 5D)": 0.08333,
+        "Trend — MA structure (multi-MA)": 0.16667,
+        "VP — Close Location Value (20D)": 0.16667,
+        "Vol — Low Volatility (60D)": 0.16667,
+        "Breakout — Keltner (20,2ATR)": 0.16667,
+        "Rev — Short-Term Reversal (5D)": 0.16667
+      },
+      "ic": {
+        "train": {
+          "ic": 0.0132,
+          "icir": 0.058,
+          "hit": 52.8,
+          "n": 197
+        },
+        "select": {
+          "ic": 0.0317,
+          "icir": 0.157,
+          "hit": 53.6,
+          "n": 97
+        },
+        "test": {
+          "ic": 0.022,
+          "icir": 0.108,
+          "hit": 55.2,
+          "n": 96
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.659,
+          "cagr": -10.39,
+          "mdd": -35.08,
+          "excess_ir": -0.659,
+          "turnover": 0.627,
+          "hit": 50.8,
+          "n_periods": 197,
+          "per_sr": -0.09284454629620113,
+          "skew": -0.346926906531487,
+          "kurt": 3.8164324123750863,
+          "yearly": {
+            "2019": {
+              "sharpe": -2.21,
+              "ret": -24.6,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 0.75,
+              "ret": 12.3,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": -0.92,
+              "ret": -12.5,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -0.82,
+              "ret": -12.1,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": -0.023,
+          "cagr": -0.77,
+          "mdd": -12.76,
+          "excess_ir": -0.023,
+          "turnover": 0.57,
+          "hit": 49.5,
+          "n_periods": 97,
+          "per_sr": -0.0031741981908163667,
+          "skew": -0.4587473003069685,
+          "kurt": 3.2201752611028462,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.44,
+              "ret": -4.6,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 0.36,
+              "ret": 3.3,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 0.098,
+          "cagr": 0.49,
+          "mdd": -12.02,
+          "excess_ir": 0.098,
+          "turnover": 0.513,
+          "hit": 54.2,
+          "n_periods": 96,
+          "per_sr": 0.013810388108677253,
+          "skew": -0.06638295724998329,
+          "kurt": 3.7796146598083706,
+          "yearly": {
+            "2025": {
+              "sharpe": -1.21,
+              "ret": -9.3,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 1.06,
+              "ret": 11.3,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.084
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.857,
+          "cagr": 20.62,
+          "mdd": -33.25,
+          "excess_ir": 0.039,
+          "turnover": 0.575,
+          "hit": 53.8,
+          "n_periods": 197,
+          "per_sr": 0.12068064101898113,
+          "skew": 0.019634552405951546,
+          "kurt": 5.102278312831828,
+          "yearly": {
+            "2019": {
+              "sharpe": 1.49,
+              "ret": 30.5,
+              "n": 49
+            },
+            "2020": {
+              "sharpe": 1.12,
+              "ret": 38.1,
+              "n": 50
+            },
+            "2021": {
+              "sharpe": 1.13,
+              "ret": 21.1,
+              "n": 49
+            },
+            "2022": {
+              "sharpe": -0.04,
+              "ret": -4.6,
+              "n": 49
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.88,
+          "cagr": 20.0,
+          "mdd": -16.91,
+          "excess_ir": 0.393,
+          "turnover": 0.525,
+          "hit": 53.6,
+          "n_periods": 97,
+          "per_sr": 0.12393573233724985,
+          "skew": 0.8963552243923424,
+          "kurt": 4.851060601319579,
+          "yearly": {
+            "2023": {
+              "sharpe": 0.14,
+              "ret": 0.7,
+              "n": 48
+            },
+            "2024": {
+              "sharpe": 1.51,
+              "ret": 41.1,
+              "n": 49
+            }
+          }
+        },
+        "test": {
+          "sharpe": 1.46,
+          "cagr": 23.52,
+          "mdd": -11.66,
+          "excess_ir": -0.437,
+          "turnover": 0.483,
+          "hit": 58.3,
+          "n_periods": 96,
+          "per_sr": 0.2056566646109866,
+          "skew": -0.6476323831216756,
+          "kurt": 5.657170548354227,
+          "yearly": {
+            "2025": {
+              "sharpe": 1.9,
+              "ret": 34.4,
+              "n": 49
+            },
+            "2026": {
+              "sharpe": 0.91,
+              "ret": 11.3,
+              "n": 47
+            }
+          }
+        },
+        "dsr_test": 0.674
+      }
+    },
+    {
+      "id": "M8_core_icir_10d_buf",
+      "label": "精选核心 7 因子（ICIR 收缩，10日调仓 + 30%换手缓冲）",
+      "n_factors": 7,
+      "rebal": 10,
+      "q": 0.2,
+      "buffer": 0.3,
+      "weights": {
+        "Mom — 52W High Proximity": 0.19193,
+        "Trend — MA structure (multi-MA)": 0.17907,
+        "VP — Close Location Value (20D)": 0.15953,
+        "Vol — Low Volatility (60D)": 0.15027,
+        "Mom — Risk-Adj Momentum (60D, skip 5D)": 0.13917,
+        "Breakout — Keltner (20,2ATR)": 0.10092,
+        "Rev — Short-Term Reversal (5D)": 0.0791
+      },
+      "ic": {
+        "train": {
+          "ic": 0.0064,
+          "icir": 0.026,
+          "hit": 50.0,
+          "n": 98
+        },
+        "select": {
+          "ic": 0.0365,
+          "icir": 0.161,
+          "hit": 60.4,
+          "n": 48
+        },
+        "test": {
+          "ic": 0.0255,
+          "icir": 0.144,
+          "hit": 56.2,
+          "n": 48
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.642,
+          "cagr": -11.46,
+          "mdd": -37.86,
+          "excess_ir": -0.642,
+          "turnover": 0.549,
+          "hit": 46.9,
+          "n_periods": 98,
+          "per_sr": -0.12791008746413296,
+          "skew": -0.3770261571905245,
+          "kurt": 3.545267072089839,
+          "yearly": {
+            "2019": {
+              "sharpe": -1.34,
+              "ret": -21.3,
+              "n": 25
+            },
+            "2020": {
+              "sharpe": 0.69,
+              "ret": 12.2,
+              "n": 25
+            },
+            "2021": {
+              "sharpe": -1.19,
+              "ret": -16.5,
+              "n": 24
+            },
+            "2022": {
+              "sharpe": -1.1,
+              "ret": -15.4,
+              "n": 24
+            }
+          }
+        },
+        "select": {
+          "sharpe": -0.046,
+          "cagr": -1.63,
+          "mdd": -15.51,
+          "excess_ir": -0.046,
+          "turnover": 0.485,
+          "hit": 60.4,
+          "n_periods": 48,
+          "per_sr": -0.0091893453877477,
+          "skew": -1.9762286453918947,
+          "kurt": 9.517853509560965,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.02,
+              "ret": -0.6,
+              "n": 24
+            },
+            "2024": {
+              "sharpe": -0.06,
+              "ret": -2.5,
+              "n": 24
+            }
+          }
+        },
+        "test": {
+          "sharpe": 0.341,
+          "cagr": 2.61,
+          "mdd": -8.95,
+          "excess_ir": 0.341,
+          "turnover": 0.465,
+          "hit": 47.9,
+          "n_periods": 48,
+          "per_sr": 0.06794903355344237,
+          "skew": 0.028720545119011866,
+          "kurt": 3.8554033702268464,
+          "yearly": {
+            "2025": {
+              "sharpe": -1.04,
+              "ret": -7.3,
+              "n": 25
+            },
+            "2026": {
+              "sharpe": 1.47,
+              "ret": 13.3,
+              "n": 23
+            }
+          }
+        },
+        "dsr_test": 0.15
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.566,
+          "cagr": 12.07,
+          "mdd": -37.74,
+          "excess_ir": -0.34,
+          "turnover": 0.505,
+          "hit": 55.1,
+          "n_periods": 98,
+          "per_sr": 0.11272898264668733,
+          "skew": -0.5472828813390808,
+          "kurt": 6.607222523182013,
+          "yearly": {
+            "2019": {
+              "sharpe": 1.13,
+              "ret": 22.3,
+              "n": 25
+            },
+            "2020": {
+              "sharpe": 1.19,
+              "ret": 44.7,
+              "n": 25
+            },
+            "2021": {
+              "sharpe": 0.2,
+              "ret": 1.9,
+              "n": 24
+            },
+            "2022": {
+              "sharpe": -0.46,
+              "ret": -13.7,
+              "n": 24
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.579,
+          "cagr": 10.48,
+          "mdd": -21.18,
+          "excess_ir": -0.117,
+          "turnover": 0.465,
+          "hit": 54.2,
+          "n_periods": 48,
+          "per_sr": 0.11535223974483151,
+          "skew": 1.047470206265897,
+          "kurt": 5.839005576844144,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.68,
+              "ret": -11.3,
+              "n": 24
+            },
+            "2024": {
+              "sharpe": 1.48,
+              "ret": 36.2,
+              "n": 24
+            }
+          }
+        },
+        "test": {
+          "sharpe": 2.13,
+          "cagr": 30.84,
+          "mdd": -5.27,
+          "excess_ir": 0.175,
+          "turnover": 0.468,
+          "hit": 62.5,
+          "n_periods": 48,
+          "per_sr": 0.42424545907647343,
+          "skew": 0.21804773729025165,
+          "kurt": 2.5808526070441613,
+          "yearly": {
+            "2025": {
+              "sharpe": 3.04,
+              "ret": 51.3,
+              "n": 25
+            },
+            "2026": {
+              "sharpe": 1.01,
+              "ret": 10.2,
+              "n": 23
+            }
+          }
+        },
+        "dsr_test": 0.922
+      }
+    },
+    {
+      "id": "M9_core_icir_20d_buf",
+      "label": "精选核心 7 因子（ICIR 收缩，20日调仓 + 30%换手缓冲）",
+      "n_factors": 7,
+      "rebal": 20,
+      "q": 0.2,
+      "buffer": 0.3,
+      "weights": {
+        "Mom — 52W High Proximity": 0.19193,
+        "Trend — MA structure (multi-MA)": 0.17907,
+        "VP — Close Location Value (20D)": 0.15953,
+        "Vol — Low Volatility (60D)": 0.15027,
+        "Mom — Risk-Adj Momentum (60D, skip 5D)": 0.13917,
+        "Breakout — Keltner (20,2ATR)": 0.10092,
+        "Rev — Short-Term Reversal (5D)": 0.0791
+      },
+      "ic": {
+        "train": {
+          "ic": -0.0217,
+          "icir": -0.088,
+          "hit": 51.0,
+          "n": 49
+        },
+        "select": {
+          "ic": 0.0151,
+          "icir": 0.071,
+          "hit": 58.3,
+          "n": 24
+        },
+        "test": {
+          "ic": 0.0309,
+          "icir": 0.196,
+          "hit": 58.3,
+          "n": 24
+        }
+      },
+      "ls": {
+        "train": {
+          "sharpe": -0.562,
+          "cagr": -9.79,
+          "mdd": -33.02,
+          "excess_ir": -0.562,
+          "turnover": 0.82,
+          "hit": 49.0,
+          "n_periods": 49,
+          "per_sr": -0.1583284115401022,
+          "skew": -0.25672412534043715,
+          "kurt": 2.5371796866538974,
+          "yearly": {
+            "2019": {
+              "sharpe": -1.27,
+              "ret": -19.2,
+              "n": 13
+            },
+            "2020": {
+              "sharpe": 1.03,
+              "ret": 15.5,
+              "n": 12
+            },
+            "2021": {
+              "sharpe": -1.31,
+              "ret": -17.3,
+              "n": 12
+            },
+            "2022": {
+              "sharpe": -0.74,
+              "ret": -13.2,
+              "n": 12
+            }
+          }
+        },
+        "select": {
+          "sharpe": -0.437,
+          "cagr": -5.37,
+          "mdd": -11.61,
+          "excess_ir": -0.437,
+          "turnover": 0.738,
+          "hit": 50.0,
+          "n_periods": 24,
+          "per_sr": -0.1232149450688485,
+          "skew": 0.050757883969478106,
+          "kurt": 2.2858782424491535,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.41,
+              "ret": -4.7,
+              "n": 13
+            },
+            "2024": {
+              "sharpe": -0.45,
+              "ret": -5.6,
+              "n": 11
+            }
+          }
+        },
+        "test": {
+          "sharpe": 0.566,
+          "cagr": 4.55,
+          "mdd": -7.14,
+          "excess_ir": 0.566,
+          "turnover": 0.726,
+          "hit": 45.8,
+          "n_periods": 24,
+          "per_sr": 0.1595271737991585,
+          "skew": 0.18320576909830497,
+          "kurt": 3.089155379548456,
+          "yearly": {
+            "2025": {
+              "sharpe": -0.83,
+              "ret": -5.3,
+              "n": 13
+            },
+            "2026": {
+              "sharpe": 1.66,
+              "ret": 14.9,
+              "n": 11
+            }
+          }
+        },
+        "dsr_test": 0.233
+      },
+      "lo": {
+        "train": {
+          "sharpe": 0.506,
+          "cagr": 10.86,
+          "mdd": -35.27,
+          "excess_ir": -0.392,
+          "turnover": 0.748,
+          "hit": 51.0,
+          "n_periods": 49,
+          "per_sr": 0.14250838367891985,
+          "skew": -0.33034092257776615,
+          "kurt": 6.292034173824119,
+          "yearly": {
+            "2019": {
+              "sharpe": 0.82,
+              "ret": 17.8,
+              "n": 13
+            },
+            "2020": {
+              "sharpe": 1.15,
+              "ret": 49.5,
+              "n": 12
+            },
+            "2021": {
+              "sharpe": -0.28,
+              "ret": -5.1,
+              "n": 12
+            },
+            "2022": {
+              "sharpe": -0.5,
+              "ret": -10.6,
+              "n": 12
+            }
+          }
+        },
+        "select": {
+          "sharpe": 0.595,
+          "cagr": 10.82,
+          "mdd": -19.0,
+          "excess_ir": -0.37,
+          "turnover": 0.716,
+          "hit": 54.2,
+          "n_periods": 24,
+          "per_sr": 0.16769025754861713,
+          "skew": 0.7031529633949155,
+          "kurt": 2.7775606250866125,
+          "yearly": {
+            "2023": {
+              "sharpe": -0.65,
+              "ret": -11.6,
+              "n": 13
+            },
+            "2024": {
+              "sharpe": 1.69,
+              "ret": 37.5,
+              "n": 11
+            }
+          }
+        },
+        "test": {
+          "sharpe": 2.218,
+          "cagr": 36.14,
+          "mdd": -5.65,
+          "excess_ir": 0.553,
+          "turnover": 0.725,
+          "hit": 79.2,
+          "n_periods": 24,
+          "per_sr": 0.6249345118939407,
+          "skew": 0.1064631116982213,
+          "kurt": 3.301790426800625,
+          "yearly": {
+            "2025": {
+              "sharpe": 3.6,
+              "ret": 58.9,
+              "n": 13
+            },
+            "2026": {
+              "sharpe": 1.0,
+              "ret": 13.3,
+              "n": 11
+            }
+          }
+        },
+        "dsr_test": 0.919
+      }
+    }
+  ]
+}

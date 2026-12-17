@@ -28,22 +28,6 @@
     return out;
   }
 
-  function emaArrOld(v, n) {
-    const out = new Array(v.length).fill(nan);
-    if (v.length < n) return out;
-    let s = 0;
-    for (let i = 0; i < n; i++) s += v[i];
-    let prev = s / n;
-    out[n - 1] = prev;
-    const k = 2 / (n + 1);
-    for (let i = n; i < v.length; i++) {
-      const x = NUM(v[i]) ? v[i] : nan;     // pandas: 缺口产生 NaN 后永久 NaN
-      prev = x * k + prev * (1 - k);
-      out[i] = prev;
-    }
-    return out;
-  }
-
   function wilderArr(v, n) {               // ewm(alpha=1/n, adjust=False)
     const out = new Array(v.length).fill(nan);
     const k = 1 / n;
@@ -433,6 +417,51 @@
       return tanh(rs / 0.1);
     })],
     "Volume — Up/Down volume ratio": ["volume", (o) => o.ud_vol.map((x) => (NUM(x) ? clip(tanh((x - 1) * 0.8), -1, 1) : nan))],
+    // ---- 新增 5 项经 2019–2026 严格样本外回测验证的纯技术/量价/波动率因子（浏览器全实时计算）----
+    "Mom — 52W High Proximity": ["momentum", (o) => {
+      const n = o.Close.length, out = new Array(n).fill(nan);
+      for (let i = 0; i < n; i++) {
+        if (i < 119 || !NUM(o.Close[i])) continue;
+        let hi = -Infinity;
+        for (let j = Math.max(0, i - 249); j <= i; j++) if (NUM(o.High[j]) && o.High[j] > hi) hi = o.High[j];
+        if (hi > 0 && isFinite(hi)) out[i] = tanh((o.Close[i] / hi - 0.80) / 0.15);
+      }
+      return out;
+    }],
+    "Mom — Risk-Adj Momentum (60D, skip 5D)": ["momentum", (o) => {
+      const n = o.Close.length, out = new Array(n).fill(nan);
+      const sqrt60 = Math.sqrt(60);
+      for (let i = 65; i < n; i++) {
+        const c1 = o.Close[i - 5], c0 = o.Close[i - 65], vol = o.hv60D[i];
+        if (!NUM(c1) || !NUM(c0) || c0 <= 0 || !NUM(vol) || vol <= 0) continue;
+        out[i] = tanh(((c1 / c0 - 1) / (vol * sqrt60)) / 1.5);
+      }
+      return out;
+    }],
+    "Rev — Short-Term Reversal (5D)": ["meanrev", (o) => o.Close.map((c, i) => {
+      if (i < 5 || !NUM(c) || !NUM(o.Close[i - 5]) || o.Close[i - 5] <= 0) return nan;
+      return -tanh((c / o.Close[i - 5] - 1) / 0.06);
+    })],
+    "Vol — Low Volatility (60D)": ["volatility", (o) => o.hv60.map((v) =>
+      (NUM(v) ? -tanh((v - 35) / 20) : nan))],
+    "VP — Close Location Value (20D)": ["volume", (o) => {
+      const n = o.Close.length, out = new Array(n).fill(nan);
+      const clvV = new Array(n).fill(nan), vols = o.Volume;
+      for (let i = 0; i < n; i++) {
+        const h = o.High[i], l = o.Low[i], c = o.Close[i], v = vols[i];
+        if (NUM(h) && NUM(l) && NUM(c) && NUM(v) && h > l && v > 0) {
+          clvV[i] = ((2 * c - h - l) / (h - l)) * v;
+        }
+      }
+      for (let i = 19; i < n; i++) {
+        let num = 0, den = 0;
+        for (let j = i - 19; j <= i; j++) {
+          if (NUM(clvV[j]) && NUM(vols[j]) && vols[j] > 0) { num += clvV[j]; den += vols[j]; }
+        }
+        if (den > 0) out[i] = clip(num / den, -1, 1);
+      }
+      return out;
+    }],
   };
 
   function rollStdDdof1(v, n) {
@@ -465,6 +494,11 @@
     "Momentum — CCI (20)": "动量 — CCI（20）",
     "Rel. strength vs HSTECH (20D)": "相对强弱 vs 恒生科技（20日）",
     "Volume — Up/Down volume ratio": "量能 — 涨跌量比",
+    "Mom — 52W High Proximity": "动量 — 52周新高距离（行为锚定）",
+    "Mom — Risk-Adj Momentum (60D, skip 5D)": "动量 — 风险调整中期动量（60日剔5日）",
+    "Rev — Short-Term Reversal (5D)": "均值回归 — 5日短期反转",
+    "Vol — Low Volatility (60D)": "波动率 — 低波动防御因子（60日）",
+    "VP — Close Location Value (20D)": "量价 — 收盘位置强度 CLV（20日）",
   };
   const CAT_CN = { trend: "趋势", momentum: "动量", meanrev: "均值回归", breakout: "突破",
                    volume: "量能", volatility: "波动率", relstrength: "相对强弱" };
@@ -584,34 +618,25 @@
       if (c > 0) pos[i] = 1;
       else if (c < -0.1) pos[i] = -1;
     }
-    window.__unused = 0;
     return { px, pos };
   }
 
-  function icOf(comp, df, startIdx, endIdx, h) {
-    const vw = vwapProxy(df).map((x, i) => (i + 1 < df.close.length ? vwapProxy(df)[i + 1] : nan));
+  function icOf(comp, df, startIdx, endIdx, h, benchClose) {
+    const rawVw = vwapProxy(df);
+    const vw = rawVw.map((x, i) => (i + 1 < rawVw.length ? rawVw[i + 1] : nan));
+    const bm = benchClose ? benchClose.map((x, i) => (i + 1 < benchClose.length ? benchClose[i + 1] : nan)) : null;
     const xs = [], ys = [];
     for (let i = Math.max(0, startIdx); i <= Math.min(endIdx, vw.length - 1 - h); i++) {
       const a = vw[i], b = vw[i + h];
       if (!NUM(comp[i]) || !NUM(a) || !NUM(b) || a === 0) continue;
-      xs.push(comp[i]); ys.push(b / a - 1);
+      let fwd = b / a - 1;
+      if (bm && NUM(bm[i]) && NUM(bm[i + h]) && bm[i] !== 0) {
+        fwd -= (bm[i + h] / bm[i] - 1);
+      }
+      xs.push(comp[i]); ys.push(fwd);
     }
     if (xs.length < 30) return nan;
     return spearman(xs, ys);
-  }
-
-  function ranksAvg(a) {                   // pandas rank(method="average")：并列取平均名次
-    const idx = a.map((v, i) => i).sort((p, q) => a[p] - a[q]);
-    const r = new Array(a.length);
-    let i = 0;
-    while (i < idx.length) {
-      let j = i;
-      while (j + 1 < idx.length && a[idx[j + 1]] === a[idx[i]]) j++;
-      const avg = (i + j) / 2 + 1;
-      for (let k = i; k <= j; k++) r[idx[k]] = avg;
-      i = j + 1;
-    }
-    return r;
   }
 
   function ranks(a) {
@@ -662,12 +687,11 @@
       let prof;
       if (cells.length === 1) prof = [1];
       else {
-        // NOTE: reproduced verbatim from pipe/bt2.chip_structure — `ctr` is expressed in
-        // *relative* units 0..len-1 but is subtracted from the *absolute* bin index `j`.
-        // This asymmetry is intentional (byte-for-byte fidelity with the Python authority).
+        // 修复原坐标错位 bug：ctr 为相对箱位 [0, cells.length-1]，必须与相对下标 idx 相减，
+        // 避免高价位 bar 全部向低价箱位 a 偏移导致支撑/POC/获利盘系统性偏低。
         const ctr = Math.max(0, Math.min(cells.length - 1,
           ((tp - (lo + step * a)) / Math.max(step * (b + 1 - a), 1e-9)) * (cells.length - 1)));
-        prof = cells.map((j) => 1 / (1 + Math.abs(j - ctr)));
+        prof = cells.map((_, idx) => 1 / (1 + Math.abs(idx - ctr)));
       }
       const sm = prof.reduce((x, y) => x + y, 0);
       cells.forEach((j, t) => (mat[j] += (w * prof[t]) / sm));

@@ -172,6 +172,8 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
       <a class="on" href="./index.html">实时分析</a>
       <a href="./rank.html">得分排名</a>
       <a href="./ledger.html">实盘台账</a>
+      <a href="./research_v2.html">模型研究</a>
+      <a href="./factor_comparison.html">因子对比</a>
     </nav>
     <div class="asof">
       <span id="meta" class="keep">输入代码后显示收盘价与计算时间</span>
@@ -262,9 +264,9 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
     </div>
   </div>
   <div class="panel" style="display:flex;flex-direction:column">
-    <h3 style="margin-top:0">当前指标评分（按新模型权重）</h3>
+    <h3 style="margin-top:0">当前指标评分（按权重绝对值排序）</h3>
     <div id="scores"></div>
-    <div class="small" style="margin-top:auto;padding-top:10px">条形向右=看多信号，向左=看空；数值为 −1~+1 的标准化信号分。列出新模型中权重&gt;0 的<b>全部因子</b>：技术信号由浏览器按日线实时计算，量价/横截面因子取训练快照分（标「快照」；快照未含明细的小权重因子以「—」标注）。</div>
+    <div class="small" style="margin-top:auto;padding-top:10px">条形向右=看多信号，向左=看空；数值为 −1~+1 的标准化信号分。列出模型中非零权重的<b>全部因子</b>（含负权重反向因子）：技术信号由浏览器按日线实时计算，量价/横截面/基本面因子取训练快照分（标「快照」；未含明细的小权重因子以「—」标注）。</div>
   </div>
 </div>
 
@@ -287,7 +289,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   </div>
 </div>
 
-<h2>指标明细 <em>新模型 29 因子 · 技术信号实时计算 + 量价/横截面快照分</em></h2>
+<h2>指标明细 <em>41 因子科学 ICIR 模型（19 实时技术 + 22 离线快照）· 同步展示 7 因子实时纯技术核心评分</em></h2>
 <div class="panel" style="padding:0;overflow:auto"><table id="indtable"></table></div>
 
 <div class="note" id="reading"></div>
@@ -324,8 +326,8 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <script src="engine.js"></script>
 <script src="baseline.js"></script>
 <script src="data.js"></script>
-<script src="analyze.js?v=20261207"></script>
-<script src="app.js?v=20261210"></script>
+<script src="analyze.js?v=20261217"></script>
+<script src="app.js?v=20261217"></script>
 <script src="../nav-edit.js" defer></script>
 <script src="../header.js"></script>
 <script>

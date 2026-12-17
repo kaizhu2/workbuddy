@@ -229,22 +229,26 @@
       (d.comp_20d_ago > 0 ? "+" : "") + fmt(d.comp_20d_ago, 2) +
       " · 60 日前 " + (d.comp_60d_ago > 0 ? "+" : "") + fmt(d.comp_60d_ago, 2);
 
-    var act = d.cards.filter(function (c) { return c.wr > 0; });
-    var up = act.filter(function (c) { return c.score != null && c.score > 0.15; }).length;
-    var dn = act.filter(function (c) { return c.score != null && c.score < -0.15; }).length;
+    var act = d.cards.filter(function (c) { return Math.abs(c.wr) > 0; });
+    var up = act.filter(function (c) { return c.score != null && (c.score * (c.wr < 0 ? -1 : 1)) > 0.15; }).length;
+    var dn = act.filter(function (c) { return c.score != null && (c.score * (c.wr < 0 ? -1 : 1)) < -0.15; }).length;
     var miss = act.filter(function (c) { return c.score == null; }).length;
     var trendBias = (d.ma20_dist > 0 && d.ma60_dist > 0) ? "站上 MA20 与 MA60"
       : (d.ma20_dist < 0 && d.ma60_dist < 0) ? "位于 MA20 与 MA60 下方" : "均线多空交织";
     var macdBias = d.macd_hist > 0 ? "MACD 柱为正" : "MACD 柱为负";
+    var techSnippet = d.comp_tech != null
+      ? "；<b>纯技术核心 7 因子实时评分 " + sfmt(d.comp_tech, 2) + "（" + (d.tech_state || "—") + "，历史 " + fmt(d.tech_pctile, 0) + " 分位）</b>"
+      : "";
     $("vtext").innerHTML =
       "价格<b>" + trendBias + "</b>（MA20 " + pct(d.ma20_dist, 1) + "，MA60 " + pct(d.ma60_dist, 1) + "），" +
-      macdBias + "；新模型 29 因子中权重&gt;0 的 " + act.length + " 项里看多 " + up + " 项、看空 " + dn + " 项" +
-      (miss ? "、快照明细缺失 " + miss + " 项" : "") + "，其余中性。综合评分 <b>" +
-      sfmt(v, 2) + "</b> 落在「" + d.state + "」区间。";
+      macdBias + "；当前模型 " + act.length + " 项有效因子中看多 " + up + " 项、看空 " + dn + " 项" +
+      (miss ? "、快照明细未含 " + miss + " 项" : "") + "，其余中性。综合评分 <b>" +
+      sfmt(v, 2) + "</b> 落在「" + d.state + "」区间" + techSnippet + "。";
 
     var H = d.bt.HOLD || {}, LH = (d.btLS && d.btLS.HOLD) || {};
     $("vkv").innerHTML =
-      "<div>持有期 IC<b>" + fmt(d.ic_hold, 3) + "</b></div>" +
+      "<div>纯技术核心分(7因子)<b>" + sfmt(d.comp_tech, 2) + "</b></div>" +
+      "<div>持有期超额 IC<b>" + fmt(d.ic_hold, 3) + "</b></div>" +
       "<div>做多 Sharpe<b>" + fmt(H.Sharpe, 2) + "</b></div>" +
       "<div>多空 Sharpe<b>" + fmt(LH.Sharpe, 2) + "</b></div>" +
       "<div>买入持有年化<b>" + pct(H.BH_CAGR, 1) + "</b></div>" +
@@ -254,36 +258,48 @@
 
   // -------------------------------------------------------------- score rows
   function renderScores(d) {
-    // 新模型权重>0 的全部因子：技术信号实时计算，量价/横截面取训练快照分
-    var c = d.cards.filter(function (x) { return x.wr > 0; });
-    var maxW = Math.max.apply(null, c.map(function (x) { return x.wr; }));
-    $("scores").innerHTML = c.map(function (x) {
-      var snap = x.src === "snap";
-      var has = x.score != null;
-      var sc = has ? Math.max(-1, Math.min(1, x.score)) : 0;
-      var wpx = Math.abs(sc) * 50;
-      var col = has ? (sc > 0.15 ? C.up : sc < -0.15 ? C.down : "#6b7580") : "#6b7580";
-      var left = sc >= 0 ? 50 : 50 - wpx;
-      return '<div class="srow">' +
-        '<div class="n">' + x.name + "<small>" + x.cat + " · 权重 " + x.w + "%" +
-        (snap ? ' · <span style="color:var(--gold)">快照</span>' : "") +
-        (x.wr === maxW ? " · 最高" : "") + "</small></div>" +
-        '<div class="b"><i style="left:' + left + "%;width:" + wpx + "%;background:" + (has ? col : "transparent") + '"></i></div>' +
-        '<div class="v" style="color:' + col + '">' + (has ? (x.score > 0 ? "+" : "") + x.score.toFixed(2) : "—") + "</div>" +
-        "</div>";
-    }).join("");
+    function buildRows(list) {
+      var maxW = Math.max.apply(null, list.map(function (x) { return Math.abs(x.wr); }).concat([0.001]));
+      return list.map(function (x) {
+        var snap = x.src === "snap";
+        var has = x.score != null;
+        var eff = has ? x.score * (x.wr < 0 ? -1 : 1) : 0;
+        var sc = has ? Math.max(-1, Math.min(1, eff)) : 0;
+        var wpx = Math.abs(sc) * 50;
+        var col = has ? (sc > 0.15 ? C.up : sc < -0.15 ? C.down : "#6b7580") : "#6b7580";
+        var left = sc >= 0 ? 50 : 50 - wpx;
+        return '<div class="srow">' +
+          '<div class="n">' + x.name + "<small>" + x.cat + " · 权重 " + (x.w > 0 ? "+" : "") + x.w + "%" +
+          (x.wr < 0 ? "（反向）" : "") +
+          (snap ? ' · <span style="color:var(--gold)">快照</span>' : "") +
+          (Math.abs(x.wr) === maxW ? " · 最高" : "") + "</small></div>" +
+          '<div class="b"><i style="left:' + left + "%;width:" + wpx + "%;background:" + (has ? col : "transparent") + '"></i></div>' +
+          '<div class="v" style="color:' + col + '">' + (has ? (x.score > 0 ? "+" : "") + x.score.toFixed(2) : "—") + "</div>" +
+          "</div>";
+      }).join("");
+    }
+    var html = "";
+    if (d.tech_cards && d.tech_cards.length) {
+      html += '<div class="small" style="font-weight:700;color:var(--ink);margin:0 0 4px">★ 实时纯技术核心 7 因子（综合 ' +
+        sfmt(d.comp_tech, 2) + " · " + (d.tech_state || "—") + "）</div>" + buildRows(d.tech_cards);
+    }
+    var c = d.cards.filter(function (x) { return Math.abs(x.wr) > 0 && x.score != null; });
+    if (d.score_model === "v2" && c.length) {
+      html += '<div class="small" style="font-weight:700;color:var(--dim);margin:12px 0 4px">41 因子全市场模型明细（有分项 ' +
+        c.length + " 项）</div>" + buildRows(c.slice(0, 14));
+    }
+    $("scores").innerHTML = html || buildRows(d.cards.filter(function (x) { return Math.abs(x.wr) > 0; }));
   }
 
   // 行情未就绪/加载失败时的兜底：用 scores.json 的 f_detail 显示离线因子分，
   // 技术信号标「待行情」。保证「当前指标评分」区块永不空白。
   var SNAP_W = [
-    ["量价 — 量价背离（20日）", "量价", 16.0, "VP — Price-volume divergence (20D)"],
-    ["横截面 — 风格轮动动量", "横截面", 14.4, "CS — Style rotation momentum"],
-    ["量价 — 放量强度（20日）", "量价", 14.1, "VP — Volume surge (20D)"],
-    ["横截面 — 板块动量（20日）", "横截面", 10.9, "CS — Sector momentum (20D)"],
-    ["横截面 — 市值因子（市值分位）", "横截面", 3.9, "CS — Size factor (cap percentile)"],
-    ["量价 — 收盘位置（20日）", "量价", 3.6, "VP — Close location value (20D)"],
-    ["量价 — Amihud 非流动性（20日）", "量价", 1.1, "VP — Amihud illiquidity（20D）"]
+    ["基本面 — 净利率", "基本面", 4.57, "基本面·净利率"],
+    ["基本面 — ROE 平均", "基本面", 3.16, "基本面·ROE平均"],
+    ["基本面 — 盈利收益率 EP", "基本面", 2.83, "基本面·EP_pointintime"],
+    ["基本面 — 账面市值比 BP", "基本面", 2.74, "基本面·BP_pointintime"],
+    ["横截面 — 板块动量（20日）", "横截面", 2.51, "CS — Sector momentum (20D)"],
+    ["横截面 — 市值因子（反向）", "横截面", -2.44, "CS — Size factor (cap percentile)"]
   ];
   function renderScoresSnapshot(code, stage) {
     var fd = (V2.detail && V2.detail[code]) || null;
@@ -379,7 +395,7 @@
           "<td>" + tag + "</td></tr>";
       }).join("") +
       '<tr class="total"><td>合计（综合评分）</td><td></td><td></td>' +
-      '<td class="num">' + c.reduce(function (a, b) { return a + (b.w || 0); }, 0).toFixed(2) + "</td>" +
+      '<td class="num">' + c.reduce(function (a, b) { return a + Math.abs(b.w || 0); }, 0).toFixed(2) + "</td>" +
       '<td></td><td></td><td class="num ' + cls(d.comp) + '">' + (d.comp > 0 ? "+" : "") + fmt(d.comp, 2) + "</td><td></td></tr></tbody>";
   }
 
@@ -425,15 +441,18 @@
     function cell(v) {
       return '<td class="num ' + cls(v) + '"><b>' + fmt(v, 4) + "</b></td>";
     }
+    function pcell(v) {
+      return '<td class="num ' + cls(v) + '"><b>' + pct(v, 1) + "</b></td>";
+    }
     $("ictable").innerHTML =
-      "<thead><tr><th>指标</th><th>全样本</th><th>样本内</th><th>样本外</th></tr></thead><tbody>" +
-      "<tr><td>IC（5 日超额，Spearman）</td>" + cell(d.ic_all) + cell(d.ic_is) + cell(d.ic_hold) + "</tr>" +
-      "<tr><td>做多 YTD 收益</td>" + cell(d.ytd_long) + '<td class="num">—</td><td class="num">—</td></tr>' +
-      "<tr><td>多空 YTD 收益</td>" + cell(d.ytd_ls) + '<td class="num">—</td><td class="num">—</td></tr>' +
-      "<tr><td>买入持有 YTD</td>" + cell(d.bh_ytd) + '<td class="num">—</td><td class="num">—</td></tr>' +
-      "<tr><td>做多超额（vs 买入持有）</td>" + cell(d.ex_ytd_long) + '<td class="num">—</td><td class="num">—</td></tr>' +
-      "<tr><td>多空超额（vs 买入持有）</td>" + cell(d.ex_ytd_ls) + '<td class="num">—</td><td class="num">—</td></tr>' +
-      "<tr><td>相对恒生科技（全期）</td>" + cell(d.rel_perf && d.rel_perf.length ? d.rel_perf[d.rel_perf.length - 1].v : null) +
+      "<thead><tr><th>指标</th><th>全样本 / 当年</th><th>样本内 (2019–24)</th><th>样本外 (2025→)</th></tr></thead><tbody>" +
+      "<tr><td>IC（5 日相对恒科超额，Spearman）</td>" + cell(d.ic_all) + cell(d.ic_is) + cell(d.ic_hold) + "</tr>" +
+      "<tr><td>做多 YTD 收益</td>" + pcell(d.ytd_long) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>多空 YTD 收益</td>" + pcell(d.ytd_ls) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>买入持有 YTD</td>" + pcell(d.bh_ytd) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>做多超额（vs 买入持有）</td>" + pcell(d.ex_ytd_long) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>多空超额（vs 买入持有）</td>" + pcell(d.ex_ytd_ls) + '<td class="num">—</td><td class="num">—</td></tr>' +
+      "<tr><td>近 6 月相对恒生科技</td>" + pcell(d.rel_perf && d.rel_perf.length ? d.rel_perf[d.rel_perf.length - 1].v : null) +
       '<td class="num">—</td><td class="num">—</td></tr>' +
       "</tbody>";
   }
@@ -457,9 +476,9 @@
       txt.push("<b>相对表现：</b>与恒生科技指数的 60 日相关系数 " + fmt(d.corr60, 2) + "，Beta " + fmt(d.beta250, 2) + "；" +
         d.rel_perf.map(function (x) { return x.p + " 相对 " + pct(x.v, 1); }).join("，") + "。");
     }
-    var action = d.comp > 0.30 ? "评分已进入多头区间，可考虑顺势加仓，跌破 S1 或评分回落至 +0.10 以下减仓。"
-      : d.comp < -0.30 ? "评分处于空头区间，趋势策略宜回避或对冲，站回 R1 并伴随量能放大再评估反转。"
-      : "评分位于中性带（±0.30 内），方向性不足，宜等待突破 R1 或跌破 S1 后跟随。";
+    var action = d.comp >= 0.25 ? "评分已进入多头区间，可考虑顺势配置，跌破 S1 或评分回落至 +0.08 以下减仓。"
+      : d.comp <= -0.25 ? "评分处于空头区间，趋势策略宜回避，站回 R1 并伴随量能放大再评估反转。"
+      : "评分位于偏多/中性/偏空过渡带（±0.25 内），宜结合纯技术核心分与关键价位（S1/R1）分批应对。";
     txt.push("<b>操作含义：</b>" + action);
 
     var c = d.chip;
@@ -497,15 +516,14 @@
     $("methodblock").innerHTML =
       '<h2>方法论 <em>综合评分从哪里来</em></h2>' +
       '<div class="panel"><ol style="margin:0;padding-left:20px;font-size:13.5px">' +
-      "<li><b>新模型（29 因子）</b>：19 项技术信号（趋势/动量/均值回归/突破/量能/波动/相对强弱），" +
-      "再加 5 项量价因子（量价背离、放量强度、收盘位置、Amihud 非流动性、换手稳定性）与 5 项横截面因子" +
-      "（板块动量、风格轮动、市值因子、横截面动量排名）。</li>" +
-      "<li><b>权重训练</b>：用<b>全部 242 只</b>市值 ≥300 亿港元港股，在 2019–2024 样本内以横截面多空组合" +
-      "（5 日调仓、多空各 20%、8bp 成本）优化 Sharpe + IC + 5 折一致性。样本内 Sharpe 由等权 −0.42 提升至 <b>0.85</b>，" +
-      "5 折全正；2025→ 样本外偏弱，提示过拟合风险。</li>" +
-      "<li><b>本页评分</b>：" + (isV2
-        ? "直接采用该股在<b>得分排名页同一份新模型评分序列</b>（按日期对齐）；「当前指标评分」与「指标明细」列出<b>全部 29 因子</b>——技术信号在浏览器实时算分，量价/横截面因子为训练快照分（权重&gt;0 者全部展示）。"
-        : "该股不在 242 只训练样本内，暂以 19 项技术信号的模型权重合成近似评分（横截面因子无法逐股复算）。") + "</li>" +
+      "<li><b>实时纯技术核心模型（7 因子，零快照滞后）</b>：严格在 2019–2024（150 只港股通高流动性标的）上筛选全正正交纯技术因子" +
+      "（52周新高距离、多均线结构、20日量加权 CLV、60日低波动防御、60日风险调整动量、肯特纳突破、5日短期反转），" +
+      "ICIR 贝叶斯收缩加权。2025–2026 锁定样本外做多 Sharpe <b>+1.79</b>（5日）/ <b>+2.13</b>（10日缓冲），最大回撤由旧版 −19.4% 降至 −10.2% / −5.3%。</li>" +
+      "<li><b>全市场 41 因子科学 ICIR 模型（v4）</b>：19 技术 + 5 量价 + 5 横截面 + 12 基本面（点时对齐），" +
+      "训练 2019–22 / 参数选择 2023–24 / 锁定测试 2025→，测试段超额 IR <b>+1.73</b>、Sharpe <b>+0.94</b>（DSR=0.58，2025 牛市主导）。</li>" +
+      "<li><b>本页评分与结论口径</b>：" + (isV2
+        ? "主评分与<b>得分排名页同源</b>（41 因子每日横截面评分序列），同时实时计算<b>7 因子纯技术核心评分</b>消除快照滞后。两页共用统一 5 档结论阈值（≥+0.25 多头 / >+0.08 偏多 / ±0.08 中性 / >-0.25 偏空 / ≤-0.25 空头）。"
+        : "该股不在离线快照样本内，直接采用<b>7 因子纯技术核心模型</b>全实时计算评分与结论。") + "</li>" +
       "<li><b>口径说明</b>：综合评分是<b>全市场横向排名</b>信号（做多相对强的、回避相对弱的），与逐股择时不同；" +
       "回测表为按该评分在该股自身序列上的做多/多空表现，请把 Sharpe 与 IC 一并阅读。</li>" +
       "<li><b>因子明细来源</b>：综合评分与横截面/量价因子分来自离线训练快照（随仓库提交）；" +

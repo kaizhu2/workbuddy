@@ -168,21 +168,20 @@ async function buildOne(code, q, bdf, prevRow) {
   const last = df.n - 1;
   const dates = df.index;
 
-  // ---- 19 项信号 × AI 权重 → comp ----
+  // ---- 核心 7 纯技术因子 × ICIR 收缩权重 → comp（全实时无滞后）----
   const cache = {};
   for (const nm in E.SIGNALS) cache[nm] = E.scoreSeries(o, E.SIGNALS[nm][1]);
   const comp = (function () {
     const n = o.Close.length;
-    const tot = new Array(n).fill(0);
-    let ws = 0;
-    for (const nm in A.W_AI) {
-      const wt = A.W_AI[nm];
-      if (!(wt > 0)) continue;
-      ws += wt;
+    const tot = new Array(n).fill(0), ws = new Array(n).fill(0);
+    for (const nm in A.W_TECH_CORE) {
+      const wt = A.W_TECH_CORE[nm];
+      if (!NUM(wt) || wt === 0) continue;
+      const aw = Math.abs(wt);
       const s = cache[nm];
-      for (let i = 0; i < n; i++) if (NUM(s[i])) tot[i] += s[i] * wt;
+      for (let i = 0; i < n; i++) if (s && NUM(s[i])) { tot[i] += s[i] * wt; ws[i] += aw; }
     }
-    return tot.map((x) => x / ws);
+    return tot.map((x, i) => (ws[i] > 0 ? x / ws[i] : NaN));
   })();
 
   // ---- 回测窗口（SKIP_BACKTEST=1 时跳过，沿用上次结果；新股无旧值则留空，绝不重跑）----
@@ -211,19 +210,13 @@ async function buildOne(code, q, bdf, prevRow) {
     };
     btLong = { IS: bt(isA, isB, "long", KEY_EXEC.long_band), HOLD: bt(hA, hB, "long", KEY_EXEC.long_band) };
     btLS = { IS: bt(isA, isB, "longshort", KEY_EXEC.ls_band), HOLD: bt(hA, hB, "longshort", KEY_EXEC.ls_band) };
-    const v = E.icOf(comp, df, hA, hB, 5);
+    const v = E.icOf(comp, df, hA, hB, 5, o._bench);
     icHold = NUM(v) ? rnd(v, 4) : null;
   }
 
-  // ---- 状态 ----
+  // ---- 状态（统一 5 档结论阈值）----
   const compNow = comp[last];
-  let st = "中性";
-  if (NUM(compNow)) {
-    if (compNow > KEY_EXEC.ls_band) st = "偏多";
-    if (compNow > 0.30) st = "多头";
-    if (compNow < -KEY_EXEC.ls_band) st = "偏空";
-    if (compNow < -0.30) st = "空头";
-  }
+  const st = A.stateOfScore(compNow);
 
   // ---- 常规指标 ----
   const close = o.Close[last];
@@ -253,6 +246,8 @@ async function buildOne(code, q, bdf, prevRow) {
     ma20_dist: maDist(20),
     ma60_dist: maDist(60),
     comp: rnd(compNow, 4),
+    comp_tech: rnd(compNow, 4),
+    tech_state: st,
     comp_pctile: (() => { const p = pctileOfLast(comp); return p == null ? null : rnd(p, 0); })(),
     state: st,
     chip_profit: NUM(chipProfit) ? chipProfit : null,
@@ -349,7 +344,7 @@ function classify(code, name, prevMap) {
     n: rows.length,
     n_skip: skipped.length,
     note: HK_MODE
-      ? "股票池=港股通全部股票（排除 ETF），来自港股通持股看板；由 GitHub Actions 每日收盘后自动构建推送。综合评分 comp_v2 为 29 因子横截面快照（港股通全样本基准）；回测字段沿用上次结果，不重跑。"
+      ? "股票池=港股通全部股票（排除 ETF），来自港股通持股看板；由 GitHub Actions 每日收盘后自动构建推送。综合评分 comp_v2 为 41 因子科学 ICIR 模型快照（港股通全样本基准）；回测字段沿用上次结果，不重跑。"
       : "由 GitHub Actions 每天早上 4:07（北京时间）自动构建并推送；市值取自腾讯行情总市值字段（亿港元）；日线为未复权 640 根，走与实时分析页相同的复权修复与 19 项信号权重。",
     skipped,
     rows

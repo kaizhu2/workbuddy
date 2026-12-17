@@ -37,6 +37,8 @@ h2 em{font-style:normal;font-weight:400;font-size:12px;color:var(--dim)}
 .sub{font-size:12.5px;color:var(--dim);margin:0 0 18px;line-height:1.8}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow)}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
+@media(max-width:1020px){.trio{grid-template-columns:1fr}}
 @media(max-width:900px){.duo{grid-template-columns:1fr}}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow)}
 .stat .hd2{display:flex;align-items:center;gap:9px;margin-bottom:12px}
@@ -67,6 +69,10 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 .hidden{display:none!important}
 #err{color:var(--red);font-size:13px;margin:14px 0}
 </style>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
 <body>
@@ -79,23 +85,25 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
       <a href="./index.html">实时分析</a>
       <a href="./rank.html">得分排名</a>
       <a class="on" href="./ledger.html">实盘台账</a>
+      <a href="./research_v2.html">模型研究</a>
+      <a href="./factor_comparison.html">因子对比</a>
     </nav>
   </div>
 </header>
 
-<h1>实盘台账 · 新模型双策略</h1>
+<h1>实盘台账 · 纯技术核心 7 因子 &amp; 41 因子双策略</h1>
 <p class="sub" id="sub">加载中…</p>
 
 <div id="err"></div>
 
 <!-- 双账户状态卡 -->
-<div class="duo" id="stats"></div>
+<div class="trio" id="stats"></div>
 
 <!-- 累计收益率曲线 -->
 <h2>累计收益率 <em id="eqnote"></em></h2>
 <div class="panel">
   <div id="eq"></div>
-  <div class="tiny" style="margin-top:6px">做多实盘（Long-Only）：评分&gt;0 持有、≤0 平仓，组合内等权；
+  <div class="tiny" style="margin-top:6px"><b>纯技术核心做多（Tech-7 LO）</b>：7 项正交纯技术因子实时评分 &gt;+0.08 持有、≤+0.08 平仓（零快照滞后，组合内等权）；41 因子做多（LO）：评分&gt;0 持有、≤0 平仓；
     多空实盘（Long-Short）：评分&gt;+0.10 做多、&lt;−0.10 做空（多空两组各 50% 资金、组内等权）、其间平仓。
     信号 t 日收盘生成，t+1 日开盘前按当日 (H+L+C)/3 均价成交，单边 8bp。</div>
 </div>
@@ -106,6 +114,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 
 <!-- 当前持仓 -->
 <h2>当前持仓 <em id="openNote"></em></h2>
+<div class="tblwrap" style="margin-bottom:14px"><table id="openTECH"></table></div>
 <div class="duo">
   <div class="tblwrap"><table id="openLO"></table></div>
   <div class="tblwrap"><table id="openLS"></table></div>
@@ -117,7 +126,8 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 
 <!-- 下次更新预览 -->
 <h2>下次更新预览 <em id="nextNote"></em></h2>
-<div class="duo">
+<div class="trio">
+  <div class="panel" id="nextTECH"></div>
   <div class="panel" id="nextLO"></div>
   <div class="panel" id="nextLS"></div>
 </div>
@@ -146,7 +156,7 @@ fetch("ledger.json?_=" + Date.now(), { cache: "no-store" })
     $("err").textContent = "台账数据加载失败：" + e.message + "（ledger.json 由 CI 每日开盘前构建，首次部署前可能尚不存在）";
   });
 
-var WHY_CLS = { "评分转负": "sell", "评分回到中性带": "neu", "评分升出空头带": "buy", "评分跌出多头带": "sell" };
+var WHY_CLS = { "纯技术评分跌出偏多带": "sell", "评分转负": "sell", "评分回到中性带": "neu", "评分升出空头带": "buy", "评分跌出多头带": "sell" };
 
 function statCard(acct, st, label, color) {
   var row = function (k, html) {
@@ -172,15 +182,18 @@ function statCard(acct, st, label, color) {
 function render(L) {
   $("sub").innerHTML =
     "只记实盘、不含历史回填：开账日 <b>" + L.start_date + "</b>（首批建仓 " + L.first_batch +
-    "），股票池 = 新模型训练样本 <b>" + L.pool + "</b> 只（市值 ≥300 亿港元）。" +
+    "），股票池 = 新模型训练样本 <b>" + L.pool + "</b> 只（港股通全样本，排除 ETF）。" +
     "每个交易日<b>开盘前</b>用前一收盘评分生成目标集，按当日 (H+L+C)/3 均价先平后开。" +
     "信号来源：" + L.signal_source + "（截至 " + L.signal_asof + "）。";
+  var hasTech = !!(L.accounts && L.accounts.TECH_LO);
   $("stats").innerHTML =
-    statCard("LO", L.accounts.LO.stats, "做多实盘 · Long-Only", "var(--gold)") +
-    statCard("LS", L.accounts.LS.stats, "多空实盘 · Long-Short", "var(--blue)");
+    (hasTech ? statCard("TECH_LO", L.accounts.TECH_LO.stats, "纯技术核心做多 · Tech-7 LO", "var(--red)") : "") +
+    statCard("LO", L.accounts.LO.stats, "41因子做多 · Long-Only", "var(--gold)") +
+    statCard("LS", L.accounts.LS.stats, "41因子多空 · Long-Short", "var(--blue)");
 
   // 累计收益率曲线
   var dates = L.accounts.LO.nav.map(function (x) { return x.d; });
+  var tech = hasTech ? L.accounts.TECH_LO.nav.map(function (x) { return +((x.v - 1) * 100).toFixed(3); }) : null;
   var lo = L.accounts.LO.nav.map(function (x) { return +((x.v - 1) * 100).toFixed(3); });
   var ls = L.accounts.LS.nav.map(function (x) { return +((x.v - 1) * 100).toFixed(3); });
   var bh = {};
@@ -195,22 +208,26 @@ function render(L) {
     grid: { left: 52, right: 20, top: 30, bottom: 30 },
     xAxis: { type: "category", data: dates, axisLabel: { fontSize: 10 } },
     yAxis: { type: "value", axisLabel: { formatter: "{value}%", fontSize: 10 }, splitLine: { lineStyle: { color: "#eef1f4" } } },
-    series: [
-      { name: "做多实盘", type: "line", data: lo, showSymbol: false, lineStyle: { width: 2, color: "#a9812f" }, itemStyle: { color: "#a9812f" } },
-      { name: "多空实盘", type: "line", data: ls, showSymbol: false, lineStyle: { width: 2, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
+    series: (hasTech ? [{ name: "纯技术核心做多(7因子)", type: "line", data: tech, showSymbol: false, lineStyle: { width: 2.4, color: "#c8322b" }, itemStyle: { color: "#c8322b" } }] : []).concat([
+      { name: "41因子做多", type: "line", data: lo, showSymbol: false, lineStyle: { width: 2, color: "#a9812f" }, itemStyle: { color: "#a9812f" } },
+      { name: "41因子多空", type: "line", data: ls, showSymbol: false, lineStyle: { width: 2, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
       { name: "恒生科技指数", type: "line", data: bench, showSymbol: false, lineStyle: { width: 1.5, type: "dashed", color: "#9aa5b1" }, itemStyle: { color: "#9aa5b1" } }
-    ]
+    ])
   });
   window.addEventListener("resize", function () { ch.resize(); });
   $("eqnote").textContent = "开账 " + L.start_date + " → " + dates[dates.length - 1] + " · 按日净值（含 8bp 单边成本）";
 
   // 每日收益明细（倒序, 全期）
-  var rows = ["<thead><tr><th>日期</th><th>做多净值</th><th>做多当日</th><th>做多累计</th><th>多空净值</th><th>多空当日</th><th>多空累计</th><th>恒科累计</th></tr></thead><tbody>"];
-  var loN = L.accounts.LO.nav, lsN = L.accounts.LS.nav;
+  var rows = ["<thead><tr><th>日期</th>" + (hasTech ? "<th>纯技术净值</th><th>纯技术当日</th><th>纯技术累计</th>" : "") +
+    "<th>41f做多净值</th><th>做多当日</th><th>做多累计</th><th>41f多空净值</th><th>多空当日</th><th>多空累计</th><th>恒科累计</th></tr></thead><tbody>"];
+  var tN = hasTech ? L.accounts.TECH_LO.nav : null, loN = L.accounts.LO.nav, lsN = L.accounts.LS.nav;
   for (var i = loN.length - 1; i >= 1; i--) {
     var dR = function (arr, k) { return (arr[k].v / arr[k - 1].v - 1) * 100; };
-    var bl = loN[i].v, bs = lsN[i].v;
+    var bt = tN && tN[i] ? tN[i].v : null, bl = loN[i].v, bs = lsN[i].v;
     rows.push("<tr><td>" + loN[i].d + "</td>" +
+      (hasTech && bt != null ? '<td class="mono">' + bt.toFixed(4) + "</td>" +
+        '<td class="' + cls(dR(tN, i)) + '">' + sgn(dR(tN, i)) + "%</td>" +
+        '<td class="' + cls((bt - 1) * 100) + '">' + sgn((bt - 1) * 100) + "%</td>" : (hasTech ? "<td>—</td><td>—</td><td>—</td>" : "")) +
       '<td class="mono">' + bl.toFixed(4) + "</td>" +
       '<td class="' + cls(dR(loN, i)) + '">' + sgn(dR(loN, i)) + "%</td>" +
       '<td class="' + cls((bl - 1) * 100) + '">' + sgn((bl - 1) * 100) + "%</td>" +
@@ -238,18 +255,22 @@ function render(L) {
     });
     return h + "</tbody>";
   };
-  $("openLO").innerHTML = openTbl(L.open.LO, "做多");
-  $("openLS").innerHTML = openTbl(L.open.LS, "多空");
-  $("openNote").textContent = "做多 " + L.open.LO.length + " 只 · 多空 " + L.open.LS.length + " 只（权重 = 组合内等权归一）";
+  if ($("openTECH")) {
+    $("openTECH").innerHTML = hasTech && L.open.TECH_LO ? openTbl(L.open.TECH_LO, "纯技术核心(7因子)") : "";
+  }
+  $("openLO").innerHTML = openTbl(L.open.LO, "41因子做多");
+  $("openLS").innerHTML = openTbl(L.open.LS, "41因子多空");
+  $("openNote").textContent = (hasTech && L.open.TECH_LO ? "纯技术核心 " + L.open.TECH_LO.length + " 只 · " : "") +
+    "41因子做多 " + L.open.LO.length + " 只 · 多空 " + L.open.LS.length + " 只（权重 = 组合内等权归一）";
 
   // 已平交易（两账户合并倒序）
   var all = [];
-  ["LO", "LS"].forEach(function (a) { (L.trades[a] || []).forEach(function (t) { all.push(t); }); });
+  ["TECH_LO", "LO", "LS"].forEach(function (a) { (L.trades[a] || []).forEach(function (t) { all.push(t); }); });
   all.sort(function (x, y) { return y.xd < x.xd ? -1 : y.xd > x.xd ? 1 : 0; });
   var th = "<thead><tr><th>账户</th><th>代码</th><th>名称</th><th>方向</th><th>开仓日</th><th>开仓均价</th><th>平仓日</th><th>平仓均价</th><th>收益</th><th>持有</th><th>平仓原因</th></tr></thead><tbody>";
   if (!all.length) th += '<tr><td colspan="11" style="text-align:left;color:var(--dim)">暂无已平交易（仓位仍在持有中）</td></tr>';
   all.forEach(function (t) {
-    th += "<tr><td>" + (t.a === "LO" ? "做多" : "多空") + "</td>" +
+    th += "<tr><td>" + (t.a === "TECH_LO" ? "纯技术" : t.a === "LO" ? "41f做多" : "41f多空") + "</td>" +
       '<td class="mono"><b>' + t.c + "</b></td><td style=\"text-align:left\">" + t.n + "</td>" +
       "<td>" + (t.dir === "多" ? '<span class="tag buy">多</span>' : '<span class="tag sell">空</span>') + "</td>" +
       "<td class=\"mono\">" + t.od + "</td><td class=\"mono\">" + fmt(t.opx, 3) + "</td>" +
@@ -259,7 +280,7 @@ function render(L) {
       "<td><span class=\"tag " + (WHY_CLS[t.why] || "neu") + "\">" + t.why + "</span></td></tr>";
   });
   $("trades").innerHTML = th + "</tbody>";
-  $("tradesNote").textContent = "做多 " + (L.trades.LO || []).length + " 笔 · 多空 " + (L.trades.LS || []).length + " 笔";
+  $("tradesNote").textContent = (hasTech ? "纯技术 " + (L.trades.TECH_LO || []).length + " 笔 · " : "") + "41f做多 " + (L.trades.LO || []).length + " 笔 · 多空 " + (L.trades.LS || []).length + " 笔";
 
   // 下次更新预览
   var nextCard = function (key, label) {
@@ -275,13 +296,14 @@ function render(L) {
       (N.open.length ? list(N.open, "buy") : "—") + "<br><b>将平仓 " + N.close.length + " 只：</b><br>" +
       (N.close.length ? list(N.close, "sell") : "—") + "</div>";
   };
-  $("nextLO").innerHTML = nextCard("LO", "做多实盘");
-  $("nextLS").innerHTML = nextCard("LS", "多空实盘");
+  if ($("nextTECH")) $("nextTECH").innerHTML = hasTech && L.next.TECH_LO ? nextCard("TECH_LO", "纯技术核心做多(7因子)") : "<div class='tiny'>待下次 CI 运行 build_ledger.js 后生成纯技术核心台账</div>";
+  $("nextLO").innerHTML = nextCard("LO", "41因子做多");
+  $("nextLS").innerHTML = nextCard("LS", "41因子多空");
   $("nextNote").textContent = "每次更新先平后开；实际成交以下一交易日均价为准";
 
   // 方法说明
   $("method").innerHTML =
-    "<b>台账口径：</b>① 信号 = 新模型(29因子)每日横截面综合评分，t 日收盘生成，t+1 日开盘前按当日 (H+L+C)/3 均价成交，先平后开；" +
+    "<b>台账口径：</b>① 信号 = 科学ICIR模型(41因子)每日横截面综合评分，t 日收盘生成，t+1 日开盘前按当日 (H+L+C)/3 均价成交，先平后开；" +
     "② 做多实盘持有评分&gt;0 的全部股票（组合内等权），多空实盘做多 &gt;+0.10 / 做空 &lt;−0.10（多空各 50% 资金、组内等权）；" +
     "③ 收益按组合逐日净值计算（含单边 8bp 成本，按换手权重计提），单笔收益为该股开仓均价 → 平仓均价的价差，两口径已在表内分开列示；" +
     "④ " + L.ext_note + "<br>" +
@@ -294,5 +316,6 @@ function render(L) {
 <div id="l2CostTech"></div>
 <script src="../shared/l2-backtest.js"></script>
 <script>if(window.L2Cost)window.L2Cost.mountCalculator("l2CostTech",{market:"hk",grossAnnPct:15,grossVolPct:16,monthlyTurnoverPct:150,shortWeight:0.5});</script>
+<script src="../nav-edit.js" defer></script>
 </body>
 </html>

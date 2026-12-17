@@ -47,6 +47,7 @@ const N_BARS = 640;
 const CONC = 10;
 const COST = 8e-4;                 // 单边 8bp
 const LS_BAND = 0.10;
+const TECH_BAND = 0.08;            // 纯技术核心 7 因子做多入场阈值（与统一 5 档「偏多」阈值一致）
 const OVERLAP_N = 60;              // 合成口径的水平校准窗口
 const MAX_TRADES = 4000;           // 已平交易保留上限（最新优先）
 
@@ -116,19 +117,19 @@ function blendRaw(code, date) {
   let num = 0, wsum = 0;
   for (const nm in TECH_W) {
     const w = TECH_W[nm];
-    if (!(w > 0)) continue;
-    const v = st.sig[nm][di];
+    if (!NUM(w) || w === 0) continue;
+    const v = st.sig[nm] ? st.sig[nm][di] : NaN;
     if (!NUM(v)) return null;          // 技术信号缺失(数据太短等) → 该股当日不入信号集
-    num += v * w; wsum += w;
+    num += v * w; wsum += Math.abs(w);
   }
   const fd = fdOf(code);
   if (fd) {
     for (const nm in A.W_OFF) {
       const m = A.W_OFF[nm];
-      if (!(m.w > 0)) continue;
+      if (!NUM(m.w) || m.w === 0) continue;
       const v = fd[nm];
       if (!NUM(v)) continue;           // 快照未含明细的因子跳过(分子分母同减)
-      num += v * m.w; wsum += m.w;
+      num += v * m.w; wsum += Math.abs(m.w);
     }
   }
   return wsum > 0 ? num / wsum : null;
@@ -147,7 +148,25 @@ function compAt(code, date) {
   if (!st) return null;
   const b = blendRaw(code, date);
   if (b == null) return null;
-  return b - (st.bias || 0);
+  return b + (st.bias || 0);  // 修复校准符号：bias = mean(arr - b)，故重建应为 b + bias
+}
+
+// ---- 独立纯技术核心 7 因子实时评分（100% 源自日线 OHLCV，零快照滞后）--------
+function techCompAt(code, date) {
+  const st = STOCK[code];
+  if (!st || !A.W_TECH_CORE) return null;
+  const di = st.df.index.indexOf(date);
+  if (di < 0) return null;
+  let num = 0, wsum = 0;
+  for (const nm in A.W_TECH_CORE) {
+    const w = A.W_TECH_CORE[nm];
+    if (!NUM(w) || w === 0) continue;
+    const v = st.sig[nm] ? st.sig[nm][di] : NaN;
+    if (!NUM(v)) continue;
+    num += v * w;
+    wsum += Math.abs(w);
+  }
+  return wsum >= 0.5 ? num / wsum : null;
 }
 
 function calibrate(code) {
@@ -197,8 +216,14 @@ function masterDates(benchDates) {
 
 function simulate(acct, dates) {
   // dates: 主日历; dates[0]=首个信号日, dates[1]=首个成交日
-  const dirOf = (v) => acct === "LO" ? (v > 0 ? 1 : 0) : (v > LS_BAND ? 1 : v < -LS_BAND ? -1 : 0);
-  const exitReason = { LO: { 0: "评分转负" }, LS: { 0: "评分回到中性带", "-1": "评分升出空头带", 1: "评分跌出多头带" } };
+  const sigFn = (cd, dt) => acct === "TECH_LO" ? techCompAt(cd, dt) : compAt(cd, dt);
+  const dirOf = (v) => acct === "TECH_LO" ? (v > TECH_BAND ? 1 : 0)
+    : acct === "LO" ? (v > 0 ? 1 : 0) : (v > LS_BAND ? 1 : v < -LS_BAND ? -1 : 0);
+  const exitReason = {
+    TECH_LO: { 0: "纯技术评分跌出偏多带", 1: "纯技术评分跌出偏多带" },
+    LO: { 0: "评分转负", 1: "评分转负" },
+    LS: { 0: "评分回到中性带", "-1": "评分升出空头带", 1: "评分跌出多头带" }
+  };
   const nav = [{ d: dates[0], v: 1 }];
   const rets = [];
   const trades = [];
@@ -223,10 +248,10 @@ function simulate(acct, dates) {
     // 2) 当日 d 调仓（先平后开，按 d 日均价），基于 dp 收盘信号
     //    先算全目标集, 再等权归一（分母=目标持仓总数, 含持续在场者）
     const newHeld = {};
-    const weight = acct === "LO" ? 1 : 0.5;
+    const weight = (acct === "LO" || acct === "TECH_LO") ? 1 : 0.5;
     let nLo = 0, nSh = 0;
     for (const cd of CODES) {
-      const sig = compAt(cd, dp);
+      const sig = sigFn(cd, dp);
       const p = STOCK[cd];
       if (!p) continue;
       if (!NUM(sig)) { if (held[cd]) { newHeld[cd] = held[cd]; nLo += held[cd].dir === 1 ? 1 : 0; nSh += held[cd].dir === -1 ? 1 : 0; } continue; }   // 信号缺失: 保留原仓
@@ -339,7 +364,7 @@ function statsOf(nav, rets, trades, held) {
       if (!NUM(V2.series[code][k])) continue;
       const b = blendRaw(code, V2_DATES[k]);
       if (b == null) continue;
-      act.push(V2.series[code][k]); blend.push(b - (st.bias || 0));
+      act.push(V2.series[code][k]); blend.push(b + (st.bias || 0));
     }
     if (act.length >= 20) { const c = corr(act, blend); if (c != null) cors.push(c); }
   }
@@ -358,8 +383,9 @@ function statsOf(nav, rets, trades, held) {
 
   const lo = simulate("LO", win);
   const ls = simulate("LS", win);
+  const techLo = simulate("TECH_LO", win);
   const keep = (t) => t.slice(-MAX_TRADES);
-  const loTrades = keep(lo.trades), lsTrades = keep(ls.trades);
+  const loTrades = keep(lo.trades), lsTrades = keep(ls.trades), techTrades = keep(techLo.trades);
 
   // 当前持仓 + 下次更新预览（最新收盘信号）
   const lastD = win[win.length - 1];
@@ -370,7 +396,7 @@ function statsOf(nav, rets, trades, held) {
       const p = STOCK[cd]; if (!p) continue;
       const px = p.close[lastD] || p.avg[lastD];
       const unrl = NUM(px) ? +((h.dir === 1 ? (px / h.opx - 1) : (1 - px / h.opx)) * 100).toFixed(2) : null;
-      const sig = compAt(cd, lastD);
+      const sig = acct === "TECH_LO" ? techCompAt(cd, lastD) : compAt(cd, lastD);
       out.push({ a: acct, c: cd, n: NAMES[cd] || cd, dir: h.dir === 1 ? "多" : "空", od: h.od,
         opx: +h.opx.toFixed(3), px: NUM(px) ? +px.toFixed(2) : null, unrl, w: +(h.w * 100).toFixed(2),
         sig: NUM(sig) ? +sig.toFixed(4) : null });
@@ -382,10 +408,11 @@ function statsOf(nav, rets, trades, held) {
     // 下一交易日动作: 以最新收盘信号对比当前在场
     const open = [], close = [];
     for (const cd of CODES) {
-      const sig = compAt(cd, lastD);
+      const sig = acct === "TECH_LO" ? techCompAt(cd, lastD) : compAt(cd, lastD);
       if (!NUM(sig)) continue;
       const p = STOCK[cd]; if (!p) continue;
-      const dirOf = acct === "LO" ? (sig > 0 ? 1 : 0) : (sig > LS_BAND ? 1 : sig < -LS_BAND ? -1 : 0);
+      const dirOf = acct === "TECH_LO" ? (sig > TECH_BAND ? 1 : 0)
+        : acct === "LO" ? (sig > 0 ? 1 : 0) : (sig > LS_BAND ? 1 : sig < -LS_BAND ? -1 : 0);
       const cur = held[cd];
       if (dirOf === 0 && cur) close.push({ c: cd, n: NAMES[cd] || cd, dir: cur.dir === 1 ? "多" : "空", sig: +sig.toFixed(4) });
       if (dirOf !== 0 && (!cur || cur.dir !== dirOf)) open.push({ c: cd, n: NAMES[cd] || cd, dir: dirOf === 1 ? "多" : "空", sig: +sig.toFixed(4) });
@@ -396,20 +423,21 @@ function statsOf(nav, rets, trades, held) {
   const ledger = {
     version: 1,
     generated: new Date().toISOString().replace("T", " ").slice(0, 16),
-    signal_source: "新模型(29因子)每日横截面评分 panel/v2_series.json",
+    signal_source: "科学ICIR模型(41因子：19技术+5量价+5横截面+12基本面)每日横截面评分 panel/v2_series.json",
     signal_asof: ASOF,
-    ext_note: `快照日(${ASOF})之后为合成口径：19 项技术信号实时算分 + 量价/横截面因子冻结快照分按权重合成，并用快照前 ${OVERLAP_N} 日的个股水平偏差校准（校准后合成序列与真实序列的相关系数均值 ${corrMean}）。`,
+    ext_note: `快照日(${ASOF})之后为合成口径：19 项技术信号实时算分 + 量价/横截面/基本面因子冻结快照分按权重合成，并用快照前 ${OVERLAP_N} 日的个股水平偏差校准（校准后合成序列与真实序列的相关系数均值 ${corrMean}）。`,
     start_date: win[0],
     first_batch: win[1] || win[0],
     pool: CODES.length,
     cost_bp: 8,
     accounts: {
+      TECH_LO: { nav: techLo.nav, stats: statsOf(techLo.nav, techLo.rets, techTrades, techLo.held) },
       LO: { nav: lo.nav, stats: statsOf(lo.nav, lo.rets, loTrades, lo.held) },
       LS: { nav: ls.nav, stats: statsOf(ls.nav, ls.rets, lsTrades, ls.held) }
     },
-    trades: { LO: loTrades, LS: lsTrades },
-    open: { LO: openView("LO", lo.held), LS: openView("LS", ls.held) },
-    next: { LO: preview("LO", lo.held), LS: preview("LS", ls.held) }
+    trades: { TECH_LO: techTrades, LO: loTrades, LS: lsTrades },
+    open: { TECH_LO: openView("TECH_LO", techLo.held), LO: openView("LO", lo.held), LS: openView("LS", ls.held) },
+    next: { TECH_LO: preview("TECH_LO", techLo.held), LO: preview("LO", lo.held), LS: preview("LS", ls.held) }
   };
   // 基准曲线（HSTECH 收盘归一）
   (function () {
@@ -426,7 +454,7 @@ function statsOf(nav, rets, trades, held) {
   })();
 
   fs.writeFileSync(OUT, JSON.stringify(ledger, null, 1));
-  console.log(`saved ledger.json: LO cum=${ledger.accounts.LO.stats.cum}% (open ${ledger.accounts.LO.stats.n_open}), ` +
+  console.log(`saved ledger.json: TECH_LO cum=${ledger.accounts.TECH_LO.stats.cum}% (open ${ledger.accounts.TECH_LO.stats.n_open}), LO cum=${ledger.accounts.LO.stats.cum}% (open ${ledger.accounts.LO.stats.n_open}), ` +
     `LS cum=${ledger.accounts.LS.stats.cum}% (open ${ledger.accounts.LS.stats.n_open}), ` +
     `trades LO=${loTrades.length}/LS=${lsTrades.length}, ${(Date.now() - t0) / 1000}s`);
 })().catch((e) => {

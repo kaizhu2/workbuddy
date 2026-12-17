@@ -7,7 +7,7 @@
 (function (root) {
   "use strict";
 
-  var E = root.LiveEngine;
+  var E = root.LiveEngine || (typeof globalThis !== "undefined" ? globalThis.LiveEngine : null);
 
   // ---- AI 产业链权重（来自 pipe/w_ai.json，合计 1.002）----------------------
   // 19 项信号里只有 16 项获得非零权重；其余 3 项权重为 0，仍参与展示。
@@ -32,48 +32,82 @@
     // 三项在 AI 组训练中权重收敛到 0，仍参与展示但贡献为 0。
   };
 
-  // ---- 新模型（29 因子）权重，来自 panel/weights_v2.json -------------------
-  // 其中 19 技术信号前端可逐股复算；5 量价 + 5 横截面因子由离线训练快照提供，
-  // 综合评分 comp 直接采用导出的 v2 序列（见 analyse 的 v2info 参数）。
+  // ---- 精选核心 7 纯技术因子（v5 实时纯技术模型，ICIR 收缩加权）--------------
+  // 严格在 2019–2024（150 只港股通高流动性标的）上筛选全正正交纯技术因子，
+  // 2025–2026 锁定样本外测试：做多 Sharpe +1.79（5日）/ +2.13（10日缓冲），
+  // 最大回撤由旧版 -19.4% 降至 -10.2% / -5.3%。全部 7 项浏览器实时计算，零快照滞后。
+  var W_TECH_CORE = {
+    "Mom — 52W High Proximity":               0.19193,
+    "Trend — MA structure (multi-MA)":        0.17907,
+    "VP — Close Location Value (20D)":        0.15953,
+    "Vol — Low Volatility (60D)":             0.15027,
+    "Mom — Risk-Adj Momentum (60D, skip 5D)": 0.13917,
+    "Breakout — Keltner (20,2ATR)":           0.10092,
+    "Rev — Short-Term Reversal (5D)":         0.07910
+  };
+
+  // ---- 新模型（41 因子：19技术 + 5量价 + 5横截面 + 12基本面）权重 --------------
+  // 与 panel/weights_v2.json 逐项同步（含负权重方向对齐，权重绝对值和=1.000）
   var W_V2 = {
-    "Trend — MA structure (multi-MA)":     0.0440,
-    "Trend — MA20/60 cross regime":        0.0023,
-    "Momentum — MACD (12/26/9)":           0.0000,
-    "Trend — ADX/DMI (14)":                0.0000,
-    "Mean-rev — Bollinger %B (20,2)":      0.0000,
-    "Breakout — Keltner (20,2ATR)":        0.0256,
-    "Breakout — Donchian 20D":             0.0000,
-    "Volume — OBV trend":                  0.0000,
-    "Volume — MFI (14)":                   0.1517,
-    "Momentum — RSI 14 (mean-rev)":        0.0395,
-    "Momentum — RSI 14 (trend-regime)":    0.0000,
-    "Momentum — Stochastic (14,3)":        0.0238,
-    "Momentum — Williams %R (14)":         0.0432,
-    "Vol regime — ATR squeeze breakout":   0.0000,
-    "Trend — Ichimoku (9/26/52)":          0.0002,
-    "Trend — Aroon (25)":                  0.0109,
-    "Momentum — CCI (20)":                 0.0000,
-    "Rel. strength vs HSTECH (20D)":       0.0086,
-    "Volume — Up/Down volume ratio":       0.0000
+    "Trend — MA structure (multi-MA)": 0.02077,
+    "Trend — MA20/60 cross regime": 0.01784,
+    "Momentum — MACD (12/26/9)": 0.02179,
+    "Trend — ADX/DMI (14)": 0.01785,
+    "Mean-rev — Bollinger %B (20,2)": 0.01252,
+    "Breakout — Keltner (20,2ATR)": 0.02614,
+    "Breakout — Donchian 20D": 0.02445,
+    "Volume — OBV trend": 0.02117,
+    "Volume — MFI (14)": 0.01321,
+    "Momentum — RSI 14 (mean-rev)": 0.01371,
+    "Momentum — RSI 14 (trend-regime)": 0.02194,
+    "Momentum — Stochastic (14,3)": 0.00713,
+    "Momentum — Williams %R (14)": 0.00721,
+    "Vol regime — ATR squeeze breakout": 0.02407,
+    "Trend — Ichimoku (9/26/52)": 0.01963,
+    "Trend — Aroon (25)": 0.01869,
+    "Momentum — CCI (20)": 0.01047,
+    "Rel. strength vs HSTECH (20D)": 0.02374,
+    "Volume — Up/Down volume ratio": 0.02096
   };
 
-  var CAT_ORDER = ["趋势", "动量", "均值回归", "突破", "量能", "波动", "相对强弱", "量价", "横截面"];
+  var CAT_ORDER = ["趋势", "动量", "均值回归", "突破", "量能", "波动率", "相对强弱", "量价", "横截面", "基本面"];
 
-  // ---- 量价/横截面因子（新模型 29 因子中的 10 项离线因子）--------------------
-  // 权重来自 panel/weights_v2.json；因子分来自训练快照 scores.json f_detail，
-  // 浏览器无法逐股复算（横截面需要全市场数据），显示时标注「快照」。
+  // ---- 离线横截面/量价/基本面因子（41 因子模型中的 22 项离线因子）-------------
+  // 与 panel/weights_v2.json 逐项同步；因子分来自 scores.json f_detail，显示标「快照」。
   var W_OFF = {
-    "VP — Price-volume divergence (20D)": { w: 0.15996, cat: "量价", cn: "量价 — 量价背离（20日）" },
-    "VP — Volume surge (20D)":            { w: 0.14110, cat: "量价", cn: "量价 — 放量强度（20日）" },
-    "CS — Style rotation momentum":       { w: 0.14401, cat: "横截面", cn: "横截面 — 风格轮动动量" },
-    "CS — Sector momentum (20D)":         { w: 0.10930, cat: "横截面", cn: "横截面 — 板块动量（20日）" },
-    "CS — Size factor (cap percentile)":  { w: 0.03880, cat: "横截面", cn: "横截面 — 市值因子（市值分位）" },
-    "VP — Close location value (20D)":    { w: 0.03620, cat: "量价", cn: "量价 — 收盘位置（20日）" },
-    "VP — Amihud illiquidity (20D)":      { w: 0.01130, cat: "量价", cn: "量价 — Amihud 非流动性（20日）" },
-    "CS — Style rotation volatility":     { w: 0.00850, cat: "横截面", cn: "横截面 — 风格轮动波动" },
-    "VP — Turnover stability (60D)":      { w: 0.00110, cat: "量价", cn: "量价 — 换手稳定性（60日）" },
-    "CS — Cross-sectional momentum rank": { w: 0.00000, cat: "横截面", cn: "横截面 — 横截面动量排名" }
+    "VP — Volume surge (20D)": { w: 0.01596, cat: "量价", cn: "量价 — 放量强度（20日）" },
+    "VP — Price-volume divergence (20D)": { w: -0.00437, cat: "量价", cn: "量价 — 量价背离（20日）" },
+    "VP — Turnover stability (60D)": { w: 0.01917, cat: "量价", cn: "量价 — 换手稳定性（60日）" },
+    "VP — Close location value (20D)": { w: 0.03317, cat: "量价", cn: "量价 — 收盘位置（20日）" },
+    "VP — Amihud illiquidity (20D)": { w: 0.07724, cat: "量价", cn: "量价 — Amihud 非流动性（20日）" },
+    "CS — Size factor (cap percentile)": { w: -0.02437, cat: "横截面", cn: "横截面 — 市值因子（小市值偏好）" },
+    "CS — Sector momentum (20D)": { w: 0.02506, cat: "横截面", cn: "横截面 — 板块动量（20日）" },
+    "CS — Style rotation momentum": { w: 0.01593, cat: "横截面", cn: "横截面 — 风格轮动动量" },
+    "CS — Style rotation volatility": { w: 0.02267, cat: "横截面", cn: "横截面 — 风格轮动波动" },
+    "CS — Cross-sectional momentum rank": { w: 0.01877, cat: "横截面", cn: "横截面 — 横截面动量排名" },
+    "基本面·ROE平均": { w: 0.03155, cat: "基本面", cn: "基本面 — ROE 平均" },
+    "基本面·ROE年化": { w: 0.03204, cat: "基本面", cn: "基本面 — ROE 年化" },
+    "基本面·毛利率": { w: 0.01821, cat: "基本面", cn: "基本面 — 毛利率" },
+    "基本面·净利率": { w: 0.04572, cat: "基本面", cn: "基本面 — 净利率" },
+    "基本面·营收同比": { w: 0.00535, cat: "基本面", cn: "基本面 — 营收同比" },
+    "基本面·归母净利同比": { w: 0.01355, cat: "基本面", cn: "基本面 — 归母净利同比" },
+    "基本面·经营现金流/营收": { w: 0.06171, cat: "基本面", cn: "基本面 — 经营现金流/营收" },
+    "基本面·资产负债率": { w: 0.01870, cat: "基本面", cn: "基本面 — 资产负债率" },
+    "基本面·EPS_TTM": { w: 0.04106, cat: "基本面", cn: "基本面 — EPS (TTM)" },
+    "基本面·每股净资产": { w: 0.07639, cat: "基本面", cn: "基本面 — 每股净资产" },
+    "基本面·BP_pointintime": { w: 0.02742, cat: "基本面", cn: "基本面 — 账面市值比 BP" },
+    "基本面·EP_pointintime": { w: 0.02829, cat: "基本面", cn: "基本面 — 盈利收益率 EP" }
   };
+
+  // ---- 统一 5 档结论阈值（realtime / rank / build_scores 共用，杜绝跨页结论不一致）----
+  function stateOfScore(v) {
+    if (!NUM(v)) return "中性";
+    if (v >= 0.25) return "多头";
+    if (v > 0.08) return "偏多";
+    if (v >= -0.08) return "中性";
+    if (v > -0.25) return "偏空";
+    return "空头";
+  }
 
   // ---- 执行假设（与离线管线完全一致）--------------------------------------
   var EXEC = {
@@ -119,18 +153,18 @@
   function composite(cache, w) {
     var n = 0;
     for (var k in cache) if (cache[k].length > n) n = cache[k].length;
-    var tot = new Array(n).fill(0), ws = 0;
+    var tot = new Array(n).fill(0), ws = new Array(n).fill(0);
     for (var name in w) {
       var wt = w[name];
-      if (!(wt > 0)) continue;
-      ws += wt;
+      if (!NUM(wt) || wt === 0) continue;
+      var aw = Math.abs(wt);
       var s = cache[name];
       for (var i = 0; i < n; i++) {
         var v = s ? s[i] : nan;
-        if (NUM(v)) tot[i] += v * wt;
+        if (NUM(v)) { tot[i] += v * wt; ws[i] += aw; }
       }
     }
-    return ws > 0 ? tot.map(function (x) { return x / ws; }) : tot;
+    return tot.map(function (x, i) { return ws[i] > 0 ? x / ws[i] : nan; });
   }
 
   // ------------------------------------------------------------- percentile
@@ -152,7 +186,7 @@
   function icAll(o, df, comp, dates, from, to, h) {
     var a = idxOfDate(dates, from), b = lastIdxOnOrBefore(dates, to);
     if (a < 0 || b < 0 || b <= a) return null;
-    var v = E.icOf(comp, df, a, b, h);
+    var v = E.icOf(comp, df, a, b, h, o._bench);
     return NUM(v) ? v : null;
   }
 
@@ -166,7 +200,8 @@
   function analyse(df, benchClose, meta, v2info) {
     var o = E.prep(df, benchClose);
     var sa = scoreAll(o);
-    var fallbackComp = composite(sa.cache, W_AI);
+    var techComp = composite(sa.cache, W_TECH_CORE);
+    var fallbackComp = techComp;
 
     var n = df.close.length, last = n - 1;
     var dates = df.index;
@@ -235,12 +270,32 @@
     var ytd = ytdStats(o, df, comp, dates, last);
 
     // ---- indicator cards --------------------------------------------------
-    // 用新模型权重展示信号贡献；综合评分本身来自 v2 序列（含横截面因子，前端不逐股复算）
-    var W_USE = v2Aligned ? W_V2 : W_AI;
+    // 1) 纯技术核心 7 因子实时分解（零快照滞后，始终按最新日线计算）
+    var techCards = [];
+    for (var tnm in W_TECH_CORE) {
+      if (!Object.prototype.hasOwnProperty.call(W_TECH_CORE, tnm)) continue;
+      var tw = W_TECH_CORE[tnm];
+      var ts = sa.cache[tnm];
+      var tsc = ts ? ts[last] : nan;
+      var tcat = E.SIGNALS[tnm] ? E.SIGNALS[tnm][0] : "momentum";
+      techCards.push({
+        name: E.CN[tnm] || tnm, raw: tnm, cat: E.CAT_CN[tcat] || tcat,
+        w: rnd(tw * 100, 2), wr: tw, src: "live",
+        score: NUM(tsc) ? rnd(tsc, 3) : null,
+        pctl: ts ? pctileOfLast(ts) : null,
+        contrib: NUM(tsc) ? rnd(tsc * tw, 3) : null,
+        state: !NUM(tsc) ? "—" : tsc > 0.15 ? "多" : tsc < -0.15 ? "空" : "中"
+      });
+    }
+    techCards.sort(function (a, b) { return Math.abs(b.wr) - Math.abs(a.wr); });
+
+    // 2) 全模型因子明细：v2Aligned 时展示 41 因子（19实时技术 + 22离线快照），否则展示 7 核心纯技术
+    var W_USE = v2Aligned ? W_V2 : W_TECH_CORE;
     var cards = [];
     for (var i = 0; i < sa.names.length; i++) {
       var nm = sa.names[i];
-      var w = (W_USE[nm] || 0) * 100;
+      if (!Object.prototype.hasOwnProperty.call(W_USE, nm)) continue;
+      var wtVal = W_USE[nm] || 0;
       var s = sa.cache[nm];
       var sc = s[last];
       var catRaw = E.SIGNALS[nm][0];
@@ -248,47 +303,45 @@
         name: E.CN[nm] || nm,
         raw: nm,
         cat: E.CAT_CN[catRaw] || catRaw,
-        w: rnd(w, 2),
-        wr: W_USE[nm] || 0,
+        w: rnd(wtVal * 100, 2),
+        wr: wtVal,
         src: "live",
         score: NUM(sc) ? rnd(sc, 3) : null,
         pctl: pctileOfLast(s),
-        contrib: NUM(sc) ? rnd(sc * (W_USE[nm] || 0), 3) : null,
+        contrib: NUM(sc) ? rnd(sc * wtVal, 3) : null,
         state: !NUM(sc) ? "—" : sc > 0.15 ? "多" : sc < -0.15 ? "空" : "中"
       });
     }
-    // 量价/横截面因子（离线训练快照分）：池内股票才有 f_detail；权重>0 的快照因子一并展示，
-    // 与 19 项技术信号合成完整 29 因子视图
-    var fdetail = v2info && v2info.detail ? v2info.detail[meta.code] : null;
-    if (fdetail && v2Aligned) {
+    // 离线量价/横截面/基本面因子（41 因子模型中的 22 项离线因子，与 weights_v2.json 同步）
+    var fdetail = v2info && v2info.detail ? (v2info.detail[meta.code] || v2info.detail[("00000" + meta.code).slice(-5)]) : null;
+    if (v2Aligned) {
       for (var onm in W_OFF) {
         if (!Object.prototype.hasOwnProperty.call(W_OFF, onm)) continue;
-        if (onm === "Volume — MFI (14)") continue;          // 技术信号, 上方已实时计算
         var om = W_OFF[onm];
-        var osv = fdetail[onm];
+        var osv = fdetail ? fdetail[onm] : null;
+        // 离线量价 CLV 若快照未含明细，直接用实时计算值补齐
+        var isLiveFallback = (osv == null && onm === "VP — Close location value (20D)" && sa.cache["VP — Close Location Value (20D)"]);
+        if (isLiveFallback) osv = sa.cache["VP — Close Location Value (20D)"][last];
         cards.push({
           name: om.cn, raw: onm, cat: om.cat,
-          w: rnd(om.w * 100, 2), wr: om.w, src: "snap",
+          w: rnd(om.w * 100, 2), wr: om.w, src: isLiveFallback ? "live" : "snap",
           score: NUM(osv) ? rnd(osv, 3) : null,
           pctl: null,
           contrib: NUM(osv) ? rnd(osv * om.w, 3) : null,
-          state: !NUM(osv) ? "—" : osv > 0.15 ? "多" : osv < -0.15 ? "空" : "中"
+          state: !NUM(osv) ? "—" : (osv * (om.w < 0 ? -1 : 1)) > 0.15 ? "多" : (osv * (om.w < 0 ? -1 : 1)) < -0.15 ? "空" : "中"
         });
       }
     }
-    cards.sort(function (a, b) { return b.wr - a.wr; });
+    cards.sort(function (a, b) { return Math.abs(b.wr) - Math.abs(a.wr); });
 
     var compNow = comp[last];
     var compP = pctileOfLast(comp);
+    var techNow = techComp[last];
+    var techP = pctileOfLast(techComp);
 
-    // ---- state ------------------------------------------------------------
-    var st = "中性";
-    if (NUM(compNow)) {
-      if (compNow > EXEC.ls_band) st = "偏多";
-      if (compNow > 0.30) st = "多头";
-      if (compNow < -EXEC.ls_band) st = "偏空";
-      if (compNow < -0.30) st = "空头";
-    }
+    // ---- state（统一 5 档结论阈值）-----------------------------------------
+    var st = stateOfScore(compNow);
+    var techSt = stateOfScore(techNow);
 
     // ---- chips ------------------------------------------------------------
     var chip = E.chipStructure(df, 500, 48);
@@ -405,11 +458,15 @@
       bench_HSTECH: benchRet,
       rel_perf: rel,
       comp: rnd(compNow, 4),
+      comp_tech: rnd(techNow, 4),
+      tech_pctile: techP === null ? null : rnd(techP, 0),
+      tech_state: techSt,
+      tech_cards: techCards,
       score_model: v2Aligned ? "v2" : "fallback",
       f_detail: v2info && v2info.detail ? v2info.detail[meta.code] : null,
       snap_asof: (v2info && v2info.asof) || null,
       model: (function () {
-        var act = cards.filter(function (c) { return c.wr > 0; });
+        var act = cards.filter(function (c) { return Math.abs(c.wr) > 0; });
         return { n_total: cards.length, n_active: act.length,
                  n_live: act.filter(function (c) { return c.src === "live"; }).length,
                  n_snap: act.filter(function (c) { return c.src === "snap"; }).length,
@@ -566,6 +623,7 @@
     };
   }
 
-  root.LiveAnalyze = { analyse: analyse, W_AI: W_AI, W_V2: W_V2, W_OFF: W_OFF, EXEC: EXEC, CAT_ORDER: CAT_ORDER,
+  root.LiveAnalyze = { analyse: analyse, W_AI: W_AI, W_V2: W_V2, W_OFF: W_OFF, W_TECH_CORE: W_TECH_CORE,
+                       stateOfScore: stateOfScore, EXEC: EXEC, CAT_ORDER: CAT_ORDER,
                        IS_START: IS_START, IS_END: IS_END, HOLD_START: HOLD_START };
 })(typeof window !== "undefined" ? window : this);

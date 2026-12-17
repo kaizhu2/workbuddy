@@ -30,7 +30,7 @@ jobs:
           node-version: "22"
 
       - name: Install deps
-        run: pip install --quiet requests openpyxl
+        run: pip install --quiet requests openpyxl numpy pandas scipy
 
       - name: Ensure stock pool
         continue-on-error: true
@@ -48,11 +48,18 @@ jobs:
       - name: Inject v2 model scores
         run: python3 technical/tools/inject_scores_v2.py
 
+      - name: Rebuild live ledger (with Core-7 Pure-Tech curve)
+        run: node technical/tools/build_ledger.js
+
+      - name: Full HK Connect 27-factor pure-technical backtest study
+        continue-on-error: true
+        run: python3 technical/tools/backtest_tech_factors.py --universe all --workers 8
+
       - name: Commit and push
         run: |
           git config user.name "weekly-scores-bot"
           git config user.email "weekly-scores-bot@users.noreply.github.com"
-          git add technical/scores.json technical/tools/pool.json || true
+          git add technical/scores.json technical/ledger.json technical/panel/tech_backtest_study.json technical/tools/pool.json || true
           if git diff --cached --quiet; then echo "无增量，跳过提交"; exit 0; fi
           git commit -m "backtest(technical): weekly full $(TZ=Asia/Shanghai date +'%F')"
           git fetch origin main

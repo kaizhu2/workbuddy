@@ -24,6 +24,7 @@
     filter: "all",
     gics: "all",
     mvBand: "all",    // 市值区间：all | lt300 | ge300 | ge1000 | ge3000
+    q: "",            // 代码或名称搜索关键词
     stale: null,
     gicsMap: {}
   };
@@ -73,17 +74,19 @@
     if (k === "name") return r.name || "";
     if (k === "code") return r.code || "";
     if (k === "mv") return N(r.mv) ? r.mv : null;
+    if (k === "comp") return N(r.comp_tech) ? r.comp_tech : (N(r.comp) ? r.comp : null);
     if (k === "last_date") return r.last_date || "";
     return N(r[k]) ? r[k] : null;
   }
 
-  // 状态完全由新评分(comp_v2)决定：≥+0.10 多头 / >0 偏多 / >−0.10 中性 / ≤−0.10 偏空
+  // 统一 5 档结论阈值（与 analyze.js 完全一致）：≥+0.25 多头 / >+0.08 偏多 / ≥-0.08 中性 / >-0.25 偏空 / ≤-0.25 空头
   function stateOf(r) {
     if (!N(r.comp_v2)) return null;
-    if (r.comp_v2 >= 0.10) return "多头";
-    if (r.comp_v2 > 0) return "偏多";
-    if (r.comp_v2 > -0.10) return "中性";
-    return "偏空";
+    if (r.comp_v2 >= 0.25) return "多头";
+    if (r.comp_v2 > 0.08) return "偏多";
+    if (r.comp_v2 >= -0.08) return "中性";
+    if (r.comp_v2 > -0.25) return "偏空";
+    return "空头";
   }
   function stateTag(st) {
     if (!st) return '<span class="tag neu">—</span>';
@@ -91,11 +94,17 @@
     return '<span class="tag ' + k + '">' + st + "</span>";
   }
 
-  function isBull(r) { return N(r.comp_v2) && r.comp_v2 > 0; }
-  function isBear(r) { return N(r.comp_v2) && r.comp_v2 < 0; }
+  function isBull(r) { return N(r.comp_v2) && r.comp_v2 > 0.08; }
+  function isBear(r) { return N(r.comp_v2) && r.comp_v2 < -0.08; }
 
   // ------------------------------------------------------------------ 筛选
   function passes(r) {
+    if (S.q) {
+      var q = S.q.toLowerCase();
+      var codeStr = String(r.code || "").toLowerCase();
+      var nameStr = String(r.name || "").toLowerCase();
+      if (codeStr.indexOf(q) < 0 && nameStr.indexOf(q) < 0) return false;
+    }
     if (!(MV_BANDS[S.mvBand] || MV_BANDS.all)(r.mv)) return false;
     if (S.gics && S.gics !== "all") {
       var g = S.gicsMap[r.code] || r._gics || "其他";
@@ -105,7 +114,7 @@
     if (f === "all") return true;
     if (f === "buy") return isBull(r);
     if (f === "sell") return isBear(r);
-    if (f === "mid") return N(r.comp_v2) && Math.abs(r.comp_v2) <= 0.10;
+    if (f === "mid") return N(r.comp_v2) && Math.abs(r.comp_v2) <= 0.08;
     return true;
   }
 
@@ -246,26 +255,33 @@
   // ---------------------------------------------------------- 新模型回测面板
   function renderModel() {
     var m = S.meta && S.meta.model_v2;
-    if (!m) { $("modeltxt").textContent = "scores.json 中无新模型数据（请重跑 tools/build_scores_v2.py）。"; return; }
-    var base = m.baseline_sharpe, train = m.train_sharpe, ic = m.train_ic;
+    if (!m) { $("modeltxt").textContent = "scores.json 中无新模型数据（请重跑 tools/inject_scores_v2.py）。"; return; }
+    var selIr = N(m.select_ir) ? m.select_ir : null;
     $("modeltxt").innerHTML =
-      "用<b>全部 " + m.n_stocks + " 只</b>样本、" + m.n_factors + " 个因子（29 量价/横截面 + 12 基本面），" +
+      "用<b>全部 " + m.n_stocks + " 只</b>样本、" + m.n_factors + " 个因子（19 技术 + 5 量价 + 5 横截面 + 12 基本面），" +
       "采用<b>科学方法</b>设定：滚动 ICIR 加权 + 贝叶斯收缩到等权 + 方向对齐（目标=样本外超额 IR，非样本内 Sharpe）。" +
       "严格三分：训练 2019–22 / 参数选择 2023–24 / <b>锁定测试 2025→</b>，测试段不参与调参。" +
-      "选择段超额 IR <b class='up'>" + fmt(ic, 2) + "</b>，且参数在选择段上按稳健平原准则挑选，测试段全程锁定不调参。";
+      "选择段超额 IR <b class='up'>" + fmt(selIr, 2) + "</b>，且参数在选择段上按稳健平原准则挑选，测试段全程锁定不调参。";
     var oosTxt = N(m.oos_sharpe)
       ? "测试段 Sharpe " + fmt(m.oos_sharpe, 2) + "、超额 IR " + fmt(m.oos_ic, 2) +
-        (m.dsr != null ? "，DSR=" + fmt(m.dsr, 2) + "(<0.95 不显著)" : "")
+        (m.dsr != null ? "，DSR=" + fmt(m.dsr, 2) + (m.dsr < 0.95 ? "(<0.95 统计不显著)" : "(显著)") : "")
       : "样本外数据不可用";
     $("modeladvice").innerHTML =
       "<b>解读：</b>综合评分是<b>港股通横截面排名</b>信号，权重由稳定的基本面+流动性因子 ICIR 动态决定。" + oosTxt +
-      "。测试段收益几乎全来自 2025 牛市、2026 转负，属 beta 而非稳定 alpha；评分仅用于<b>横向比较与筛选</b>，不宜单独作择时依据。";
+      "。测试段收益主要来自 2025 牛市、2026 转负，属 beta 而非稳定 alpha；若需<b>纯技术零滞后评分</b>，可在实时分析页查看 7 因子核心技术分。";
 
+    var yrNote = "";
+    if (m.yearly && m.yearly["2025"] && m.yearly["2026"]) {
+      yrNote = " · 2025 " + (m.yearly["2025"].sharpe > 0 ? "+" : "") + fmt(m.yearly["2025"].sharpe, 2) +
+               " / 2026 " + (m.yearly["2026"].sharpe > 0 ? "+" : "") + fmt(m.yearly["2026"].sharpe, 2);
+    }
     var rows = [
-      ["选择段超额IR (2023–24)", "<b>" + fmt(ic, 2) + "</b>"],
+      ["选择段超额IR (2023–24)", N(selIr) ? "<b>" + fmt(selIr, 2) + "</b>" : "—"],
       ["测试段超额IR (2025→)", N(m.oos_ic) ? "<b class='up'>" + fmt(m.oos_ic, 2) + "</b>" : "—"],
-      ["测试段 Sharpe", N(m.oos_sharpe) ? fmt(m.oos_sharpe, 2) + " · 2025强/2026负" : "—"],
-      ["DSR 多重检验校正", m.dsr != null ? fmt(m.dsr, 2) + (m.dsr < 0.95 ? " · 不显著" : " · 显著") : "—"]
+      ["测试段 Sharpe / 年化 / 回撤", N(m.oos_sharpe) ? fmt(m.oos_sharpe, 2) +
+        (N(m.oos_ann) ? " · " + pctf(m.oos_ann, 1) : "") + (N(m.oos_mdd) ? " · " + fmt(m.oos_mdd, 1) + "%" : "") + yrNote : "—"],
+      ["DSR 多重检验校正", m.dsr != null ? fmt(m.dsr, 2) + (m.n_trials ? " (n=" + m.n_trials + ")" : "") +
+        (m.dsr < 0.95 ? " · 不显著" : " · 显著") : "—"]
     ];
     $("modeltable").innerHTML = "<thead><tr><th>指标</th><th>科学ICIR模型</th></tr></thead><tbody>" +
       rows.map(function (r) {
@@ -318,7 +334,11 @@
         "CS — Size factor (cap percentile)": "市值因子",
         "VP — Price-volume divergence (20D)": "量价背离",
         "VP — Volume surge (20D)": "放量强度",
-        "Volume — MFI (14)": "MFI"
+        "Volume — MFI (14)": "MFI",
+        "基本面·净利率": "净利率",
+        "基本面·ROE平均": "ROE平均",
+        "基本面·EP_pointintime": "盈利收益率EP",
+        "基本面·BP_pointintime": "账面市值比BP"
       };
       var parts = [];
       for (var k in r.f_detail) {
@@ -404,7 +424,7 @@
       var st = JSON.parse(localStorage.getItem(KEY) || "null");
       if (!st) return;
       // 只接受当前存在的排序列（忽略已删除的 comp/ic_hold/sharpe_is 等旧 key）
-      var valid = COLS.filter(function (c) { return c.s; }).map(function (c) { return c.k; });
+      var valid = COLS.filter(function (c) { return c.s; }).map(function (c) { return c.k; }).concat(["comp"]);
       if (st.sort && valid.indexOf(st.sort) >= 0) S.sort = st.sort;
       if (st.dir) S.dir = st.dir;
       if (st.filter) S.filter = st.filter;
@@ -502,6 +522,12 @@
     };
   });
 
+  if ($("rksearch")) {
+    $("rksearch").addEventListener("input", function () {
+      S.q = this.value.trim();
+      renderAll();
+    });
+  }
   load();
   loadData().catch(function () {});
 })();

@@ -21,7 +21,7 @@ code{background:#f2f3f5;padding:2px 6px;border-radius:4px;font-size:12px}
 .cbar{flex:1;height:8px;background:#eee;border-radius:4px;overflow:hidden}.cbar i{display:block;height:100%}
 </style>  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
 </head><body>
-<header><div class="hd"><span class="logo"><i></i>港股多因子研究</span><a href="rank.html">← 得分排名</a></div></header>
+<header><div class="hd"><span class="logo"><i></i>港股多因子研究</span><div style="display:flex;gap:12px"><a href="./index.html">实时分析</a><a href="./rank.html">得分排名</a><a href="./ledger.html">实盘台账</a><a href="./factor_comparison.html">因子对比</a></div></div></header>
 <div class="wrap">
 <h1>港股多因子模型研究 v4 · 科学建模</h1>
 <div class="sub">目标=泛化能力（非样本内 Sharpe）· ICIR加权 · 训练/选择/测试三分 · 多重检验校正 · 2026-12-10 12:37</div>
@@ -67,10 +67,22 @@ code{background:#f2f3f5;padding:2px 6px;border-radius:4px;font-size:12px}
 
 <h2>五、科学模型权重结构</h2>
 <div class="card"><div class="cw"><span class="cdot" style="background:#e0752a"></span><span>基本面(新)</span><b>40%</b><span class="cbar"><i style="width:40%;background:#e0752a"></i></span></div><div class="cw"><span class="cdot" style="background:#888"></span><span>技术</span><b>34%</b><span class="cbar"><i style="width:34%;background:#888"></i></span></div><div class="cw"><span class="cdot" style="background:#4a90d9"></span><span>量价</span><b>14%</b><span class="cbar"><i style="width:14%;background:#4a90d9"></i></span></div><div class="cw"><span class="cdot" style="background:#50b88a"></span><span>横截面</span><b>6%</b><span class="cbar"><i style="width:6%;background:#50b88a"></i></span></div>
-<p class="muted">基本面占 40%%（其 IC 跨三段全为正，最稳定）；其余为量价/技术/横截面。权重由 ICIR 动态估计，非人为设定。</p>
+<p class="muted">基本面占 40%（其 IC 跨三段全为正，最稳定）；其余为量价/技术/横截面。权重由 ICIR 动态估计，非人为设定。</p>
 </div>
 
-<h2>六、复现路径</h2>
+<h2>六、纯技术核心 7 因子对照（v5 · 零基本面依赖，全实时计算）</h2>
+<div class="card">
+<p>为回应「纯技术面实时打分」需求，我们在 <b>150 只港股通高流动性标的（2019–2026）</b>上对 19 项旧技术信号 + 8 项新增纯技术/量价/波动率因子进行了严格三分回测（训练 2019–22 / 选择 2023–24 / 锁定测试 2025–26，t+1 VWAP，单边 8bp）：</p>
+<table><tr><th>纯技术组合</th><th class="num">测试段 IC</th><th class="num">做多 Sharpe</th><th class="num">做多年化</th><th class="num">最大回撤</th><th class="num">DSR</th></tr>
+<tr><td>旧版 19 因子（W_AI）</td><td class="num">+0.0107</td><td class="num">+1.23</td><td class="num">+26.9%</td><td class="num">−19.4%</td><td class="num">0.57</td></tr>
+<tr><td><b>精选核心 7 纯技术因子（5日调仓）</b></td><td class="num up">+0.0239</td><td class="num up">+1.79</td><td class="num up">+31.5%</td><td class="num up">−10.2%</td><td class="num">0.81</td></tr>
+<tr><td><b>精选核心 7 纯技术因子（10日 + 30%缓冲）</b></td><td class="num up">+0.0255</td><td class="num up">+2.13</td><td class="num up">+30.8%</td><td class="num up">−5.3%</td><td class="num up">0.92</td></tr>
+<tr><td><b>精选核心 7 纯技术因子（20日 + 30%缓冲）</b></td><td class="num up">+0.0309</td><td class="num up">+2.22</td><td class="num up">+36.1%</td><td class="num up">−5.7%</td><td class="num up">0.92</td></tr>
+</table>
+<p class="muted">核心 7 因子（52周新高距离、多均线结构、20日量加权 CLV、60日低波动防御、60日风险调整动量、肯特纳突破、5日短期反转）全部仅需日线 OHLCV 即可实时计算，无离线快照滞后。详见 <a href="./factor_comparison.html">因子对比与回测研究页 →</a></p>
+</div>
+
+<h2>七、复现路径</h2>
 <div class="card"><code>python3 tools/scientific_pipeline.py --obj ir</code> → 科学管线（三分+平原+DSR）<br>
 <code>python3 tools/scientific_pipeline.py --stable --obj ir</code> → 稳定因子对照<br>
 <code>python3 tools/hkprep_scores_v3.py</code> → 评分快照 → <code>inject_scores_v2.py</code> → 注入排名页<br>
