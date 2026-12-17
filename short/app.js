@@ -91,6 +91,33 @@ function loadData(cb){
   fetch('./data/halfday.json?_='+Date.now()).then(function(r){return r.json();}).then(function(d){HALF=d;done();}).catch(function(e){done();});
 }
 
+/* 按钮刷新：绕过缓存直取线上最新 JSON，就地重渲染，不跳转 GitHub */
+function refreshData(which, cb){
+  var bust='?_=' + Date.now();
+  var jobs=[];
+  function j(url, set){
+    jobs.push(fetch(url).then(function(r){
+      if(!r.ok)throw new Error(r.status);
+      return r.json();
+    }).then(function(d){set(d);return d;}).catch(function(e){console.error(url,e);return null;}));
+  }
+  if(which==='half'){
+    j('./data/halfday.json'+bust, function(d){HALF=d;});
+  }else{
+    j('./data/hk.json'+bust, function(d){DATA.hk=d;});
+    j('./data/us.json'+bust, function(d){DATA.us=d;});
+  }
+  return Promise.all(jobs).then(function(rs){
+    var ok=rs.some(function(x){return x;});
+    if(ok){
+      try{renderP1();renderP2();}catch(e){console.error(e);}
+      var hm=$('#hdmeta');
+      if(hm&&DATA.hk&&DATA.us)hm.innerHTML='<b>做空数据分析</b> · Short Interest Desk · 数据截至 '+DATA.hk.asof_si+' / '+DATA.us.asof_si;
+    }
+    return ok;
+  });
+}
+
 /* ---------- nav / page tabs ---------- */
 function showPage(p){
   if(p!=='p1'&&p!=='p2')return;
@@ -564,23 +591,31 @@ function init(){
   $('#stockInput2').addEventListener('keydown',function(e){if(e.key==='Enter')drawPage2();});
   var ub=$('#updateBtn');
   if(ub)ub.addEventListener('click',function(){
-    var url='https://github.com/kaizhu2/workbuddy/actions/workflows/short-update.yml';
-    var w=window.open(url,'_blank');
     var btn=this;
     btn.classList.add('busy');
-    btn.innerHTML='<span class="dot"></span>已打开更新页';
-    setTimeout(function(){btn.classList.remove('busy');btn.classList.add('done');btn.innerHTML='<span class="dot"></span>更新数据';},2600);
-    if(!w)location.href=url;
+    btn.innerHTML='<span class="dot"></span>抓取中…';
+    refreshData('daily').then(function(ok){
+      btn.classList.remove('busy');
+      btn.classList.add(ok?'done':'err');
+      btn.innerHTML=ok
+        ?'<span class="dot"></span>已刷新 HK '+((DATA.hk&&DATA.hk.asof_daily)||'')+' · US '+((DATA.us&&DATA.us.asof_daily)||'')
+        :'<span class="dot"></span>刷新失败，请重试';
+      setTimeout(function(){btn.classList.remove('done','err');btn.innerHTML='<span class="dot"></span>更新数据';},4000);
+    });
   });
   var hb=$('#updateHalfBtn');
   if(hb)hb.addEventListener('click',function(){
-    var url='https://github.com/kaizhu2/workbuddy/actions/workflows/short-halfday.yml';
-    var w=window.open(url,'_blank');
     var btn=this;
     btn.classList.add('busy');
-    btn.innerHTML='<span class="dot"></span>已打开更新页';
-    setTimeout(function(){btn.classList.remove('busy');btn.classList.add('done');btn.innerHTML='<span class="dot"></span>更新半日数据';},2600);
-    if(!w)location.href=url;
+    btn.innerHTML='<span class="dot"></span>抓取中…';
+    refreshData('half').then(function(ok){
+      btn.classList.remove('busy');
+      btn.classList.add(ok?'done':'err');
+      btn.innerHTML=ok
+        ?'<span class="dot"></span>已刷新至 '+((HALF&&HALF.asof)||'')
+        :'<span class="dot"></span>刷新失败，请重试';
+      setTimeout(function(){btn.classList.remove('done','err');btn.innerHTML='<span class="dot"></span>更新半日数据';},4000);
+    });
   });
   loadData(function(){
     $('#hdmeta').innerHTML='<b>做空数据分析</b> · Short Interest Desk · 数据截至 '+DATA.hk.asof_si+' / '+DATA.us.asof_si;
