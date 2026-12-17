@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>做空数据分析 · Short Interest Desk</title>
 <meta name="description" content="港股/美股做空数据研究终端：淡仓(Short Interest)、每日沽空占成交比、期权与港股通数据，因子打分与多空回测。">
-<link rel="stylesheet" href="./style.css?v=20261216">
+<link rel="stylesheet" href="./style.css?v=20261217">
 <link rel="stylesheet" href="../theme-dark.css">
 <script src="../theme.js"></script>
 <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script>
@@ -20,8 +20,8 @@
     </nav>
     <div class="hdmeta" id="hdmeta"></div>
     <div class="sp"></div>
-    <button class="upd-btn" id="updateHalfBtn" title="抓取港交所上午半日沽空数据"><span class="dot"></span>更新半日数据</button>
-    <button class="upd-btn" id="updateBtn" title="触发后台更新数据"><span class="dot"></span>更新数据</button>
+    <button class="upd-btn" id="updateHalfBtn" title="直连抓取线上最新半日沽空数据并刷新页面"><span class="dot"></span>更新半日数据</button>
+    <button class="upd-btn" id="updateBtn" title="直连抓取线上最新沽空数据并刷新页面"><span class="dot"></span>更新数据</button>
   </div>
 </header>
 
@@ -50,7 +50,7 @@
 
     <div class="sh" id="halfdaySec"><span class="en">Morning Session · Half Day</span><h2>半日沽空异动</h2><span class="shdate" id="date_half"></span><div class="line"></div></div>
     <div class="hdsummary" id="hdSummary"></div>
-    <p class="sub">今日<b>上午收市</b>个股沽空金额占上午成交额比例，相对前一日及 20 日均日频沽空占比的<b>综合变动</b>（两者均值）最大的 10 只（<b>已剔除近 20 日日均成交额低于 1000 万港币的股票</b>）。<span class="up">红色为上升</span>、<span class="down">绿色为下降</span>；点击代码可在下方查看个股走势。数据来自港交所上午卖空成交，需点右上角「更新半日数据」抓取。</p>
+    <p class="sub">今日<b>上午收市</b>个股沽空金额占上午成交额比例，相对前一日及 20 日均日频沽空占比的<b>综合变动</b>（两者均值）最大的 10 只（<b>已剔除近 20 日日均成交额低于 1000 万港币的股票</b>）。<span class="up">红色为上升</span>、<span class="down">绿色为下降</span>；点击代码可在下方查看个股走势。数据来自港交所上午卖空成交，点右上角「更新半日数据」即可抓取线上最新半日数据并就地刷新。</p>
     <div class="twocol">
       <div class="tcard"><div class="th"><b>沽空比例增加最多</b><span class="badge up">TOP 10</span></div><div id="t_half_up"></div></div>
       <div class="tcard"><div class="th"><b>沽空比例下降最多</b><span class="badge dn">TOP 10</span></div><div id="t_half_dn"></div></div>
@@ -204,13 +204,13 @@
     <div class="fhd">做空数据分析 · Short Interest Desk</div>
     <p><b>数据来源：</b>港股每日沽空与淡仓（HKEX / SFC，经东财整理）、港股通持股（港交所披露易）、港美股期权（HKEX 每日衍生品报告 / Nasdaq 期权链），美股每日沽空（FINRA 每日 Short Volume）、Short Interest（Nasdaq，仅 Nasdaq 上市）、行情（Nasdaq / 腾讯）。</p>
     <p><b>数据对齐：</b>淡仓数据为周/双周频且官方披露存在延时，模型已按「可得日」对齐，避免使用尚未公开的信息；每日沽空占比为当日收盘后可得。期权综合信号由历史期权链因子构建、经样本外 IC 验证，仅用于当前截面选股（避免前视），其历史回测单独展示。</p>
-    <p><b>数据更新：</b>页面右上角「更新数据」按钮通过 GitHub Actions 手动触发；后台另设每日凌晨定时任务自动刷新当日榜单与图表。数据更新仅提交 short/ 目录，不影响其他看板。</p>
+    <p><b>数据更新：</b>页面右上角两个「更新」按钮点击后<b>直连抓取线上最新数据并就地刷新页面</b>（不跳转 GitHub）；后台另设每日定时任务自动抓取当日榜单与图表（当日收盘数据发布前自动回补最近已发布交易日）。数据更新仅提交 short/ 目录，不影响其他看板。</p>
     <p><b>免责声明：</b>本页面为量化研究演示，所有回测结果为历史模拟，不构成任何投资建议。</p>
     <p><a href="../index.html">← 返回 HK Research Desk 总览</a> · <a href="../longshort/">股票多空</a> · <a href="../option/">期权分析</a> · <a href="../hkconnect/">港股通持股</a></p>
   </footer>
 </div>
 
 <script src="./vendor/echarts.min.js"></script>
-<script src="./app.js?v=20261216"></script>
+<script src="./app.js?v=20261217"></script>
 </body>
 </html>
