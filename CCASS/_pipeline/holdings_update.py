@@ -53,11 +53,19 @@ CATS = [
                           r"DEUTSCHE BANK|STATE STREET|BANK OF NEW YORK|NORTHERN TRUST|DBS BANK|BANK J\. SAFRA", re.I)),
     ("中资券商", re.compile(r"CHINA|ICBC|CITIC|HAITONG|GUOTAI|HUATAI|CMB|BOCI|GUOSEN|GF SEC|CICC|ESSENCE|ORIENT|SHENWAN|"
                          r"CHINA MERCHANTS|EVERBRIGHT|ZHESHANG|SOOCHOW|FOUNDER|DONGXING|CINDA|AVIC|ZHONGTAI|TF INTERNATIONAL|"
-                         r"CCB|ABCI|BOCOM|CMBC|SPDB|HUAXIN|CSC|SINOLINK|GUOYUAN|CHUANGXIN|FIRST SHANGHAI", re.I)),
+                         r"CCB|ABCI|BOCOM|CMBC|SPDB|HUAXIN|CSC|SINOLINK|GUOYUAN|CHUANGXIN|FIRST SHANGHAI|"
+                         r"BANK OF COMMUNICATIONS|COMMUNICATIONS BANK", re.I)),
+    ("港资/亚洲银行券商", re.compile(r"HANG SENG|BANK OF EAST ASIA|PUBLIC BANK|NANYANG COMMERCIAL|SHANGHAI COMMERCIAL|"
+                             r"DAH SING|WING HANG|WING ON|UOB|UNITED OVERSEAS|OCBC|OVERSEA.?CHINESE|KAY HIAN|"
+                             r"KGI |KGI ASIA|CREDIT AGRICOLE|TAISHIN|E\.?SUN|CATHAY|CHANG HWA|HUA NAN|MEGA INTERNATIONAL|"
+                             r"FIRST BANK|TAIPEI|AUGUSTA|JP MORGAN BANK|MUFG|SUMITOMO|MIZUHO BANK|RESONA", re.I)),
 ]
 SB_PIDS = {"A00003", "A00004"}            # 港股通（沪/深港通南向）
 HFULL_PID = "A00005"                      # H股全流通 = 内资股
-CAT_ORDER = ["港股通", "散户券商", "外资投行", "外资托管行", "中资券商", "内资股", "其他"]
+CAT_ORDER = ["港股通", "散户券商", "外资投行", "外资托管行", "中资券商", "港资/亚洲银行券商", "内资股", "其他"]
+# CCASS 只覆盖已存入中央结算系统的股份；其余为实物股票/直接登记等非 CCASS 持股。
+# 作为兜底类别补上，使占比合计闭合到 100%（不参与"谁在交易"的分档判断）。
+NON_CCASS = "非CCASS持股"
 TOPN = 10                                 # 前十大托管方
 LOOKBACK = {"d1": 1, "d5": 5, "d20": 20, "d60": 60}
 
@@ -80,6 +88,9 @@ def cat_of(name, pid):
     for c, pat in CATS:
         if pat.search(name or ""):
             return c
+    # 被港交所遮蔽的中资机构（disp_name 里已被替换为占位符"某中资机构"），归回中资券商
+    if "某中资机构" in (name or ""):
+        return "中资券商"
     return "其他"
 
 
@@ -266,6 +277,28 @@ def summarize(code, name, fmcap_yi, hist):
             "chg1": ch(c, c1), "chg5": ch(c, c5),
             "chg20": ch(c, c20), "chg60": ch(c, c60),
         }
+
+    # 非 CCASS 持股兜底：CCASS 只覆盖已存入中央结算系统的股份，
+    # 合计通常只有 65%~85%，缺口为实物股票/直接登记等非 CCASS 持股。
+    # 用 100 - Σ已归类 反推，使占比合计恒为 100%，变化取各档变化之和的负值。
+    def ncca(day_map):
+        if not day_map:
+            return None
+        return round(max(0.0, 100.0 - sum(day_map.values())), 2)
+
+    n_now = ncca(cnow)
+    def nchg(prev):
+        if not prev or n_now is None:
+            return None
+        n_prev = ncca(prev)
+        if n_prev is None:
+            return None
+        return round(n_now - n_prev, 2)
+    cats[NON_CCASS] = {
+        "pct": n_now,
+        "chg1": nchg(c1), "chg5": nchg(c5),
+        "chg20": nchg(c20), "chg60": nchg(c60),
+    }
 
     # 前十大托管方（合并其余到分类行，保证占比完整）
     ranked = sorted(snap.items(), key=lambda kv: -kv[1][1])

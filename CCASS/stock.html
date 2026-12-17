@@ -192,21 +192,26 @@ async function renderHoldings(code){
     <div class="tblwrap"><table>${th}</table></div>`;
 
   // 分类占比 + 1/5/20/60 日变化
-  const order=["港股通","散户券商","外资投行","外资托管行","中资券商","内资股","其他"];
+  const order=["港股通","散户券商","外资投行","外资托管行","中资券商","港资/亚洲银行券商","内资股","其他","非CCASS持股"];
   let ch='<tr><th style="text-align:left">参与者类型</th><th>当前占比</th><th>1日变化</th><th>5日变化</th><th>20日变化</th><th>60日变化</th></tr>';
   const cc=d.cats||{};
+  let sumPct=0;
   order.forEach(k=>{
     const v=cc[k]||{};
-    ch+=`<tr><td style="text-align:left"><b>${k}</b></td><td class="mono">${v.pct!=null?v.pct.toFixed(2)+'%':'—'}</td>`+
+    if(v.pct!=null) sumPct+=v.pct;
+    const isGap=(k==="非CCASS持股");
+    ch+=`<tr${isGap?' style="color:var(--ink3)"':''}><td style="text-align:left"><b>${k}</b>${isGap?' <span style="font-size:11px;font-weight:400">(实物/直接登记，非托管)</span>':''}</td><td class="mono">${v.pct!=null?v.pct.toFixed(2)+'%':'—'}</td>`+
         `<td class="mono ${(v.chg1||0)>=0?'pos':'neg'}">${pp2(v.chg1)}</td>`+
         `<td class="mono ${(v.chg5||0)>=0?'pos':'neg'}">${pp2(v.chg5)}</td>`+
         `<td class="mono ${(v.chg20||0)>=0?'pos':'neg'}">${pp2(v.chg20)}</td>`+
         `<td class="mono ${(v.chg60||0)>=0?'pos':'neg'}">${pp2(v.chg60)}</td></tr>`;
   });
-  ch+=`<tr style="font-weight:700;background:#f2f5f8"><td style="text-align:left">前十大集中度</td><td class="mono">${d.top10!=null?d.top10.toFixed(2)+'%':'—'}</td>`+
+  ch+=`<tr style="font-weight:700;background:#f2f5f8"><td style="text-align:left">合计</td><td class="mono">${sumPct.toFixed(2)+'%'}</td>`+
+      `<td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td></tr>`;
+  ch+=`<tr style="font-weight:700;background:#f2f5f8"><td style="text-align:left">前十大集中度 <span style="font-size:11px;font-weight:400">(占已发行股份)</span></td><td class="mono">${d.top10!=null?d.top10.toFixed(2)+'%':'—'}</td>`+
       `<td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td></tr>`;
   document.getElementById("cats-sec").innerHTML=`<h2>参与者分类占比与变化 <span class="mut" style="font-size:12px;font-weight:400">持股日期 ${asof}</span></h2>
-    <p class="mut" style="margin-top:0">按参与者名称/代码归类：<b>港股通</b>=中国结算沪深港通户口；<b>外资托管行</b>=汇丰/花旗/摩根大通银行等；<b>外资投行</b>=大摩/高盛/瑞银等；<b>散户券商</b>=富途/耀才/辉立等；<b>中资券商</b>=中资背景券商；<b>内资股</b>=H股全流通户口。变化为百分点。CCASS 数据 T+1 披露。</p>
+    <p class="mut" style="margin-top:0">按参与者名称/代码归类：<b>港股通</b>=中国结算沪深港通户口；<b>外资托管行</b>=汇丰/花旗/摩根大通银行等；<b>外资投行</b>=大摩/高盛/瑞银等；<b>港资/亚洲银行券商</b>=恒生/东亚/大新/大华/华侨等亚洲银行券商；<b>散户券商</b>=富途/耀才/辉立等；<b>中资券商</b>=中资背景券商及银行(含被遮蔽中资机构)；<b>内资股</b>=H股全流通户口。<b>非CCASS持股</b>=未存入中央结算系统的实物股票/直接登记股份，作为兜底使占比合计为 100%，不参与交易判断。占比口径为占已发行股份。变化为百分点，CCASS 数据 T+1 披露。</p>
     <div class="tblwrap"><table>${ch}</table></div>`;
 }
 

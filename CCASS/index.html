@@ -138,29 +138,12 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 </section>
 
 <section class="card pad">
-  <h2>② 当前最看好 / 最看空 TOP10 <span class="badge b-neu" id="live-picks-asof" style="vertical-align:middle">每日更新</span></h2>
-  <p class="mut" style="font-size:12px;margin:0 0 12px">按<b>近20交易日大额转移强度</b>实时排名（港股流通市值口径）：强度低=近期安静→历史上后续倾向跑赢；强度高=大额集中转移剧烈→倾向跑输。市值 &gt;50 亿画像池，每个交易日重算。点击代码查看个股画像。</p>
-  <div class="status" id="live-picks-status"></div>
-  <div class="pickgrid" id="live-picks">
-    <div><h3><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table id="live-long-table"></table></div></div>
-    <div><h3><span class="badge b-short">最看空 TOP10 · 最剧烈</span></h3><div class="tblwrap"><table id="live-short-table"></table></div></div>
-  </div>
-</section>
-
-<section class="card pad">
-  <h2>③ 综合画像模型：大额转移 + 净变动比例（港股流通市值口径）</h2>
-  <p class="mut" style="font-size:12px;margin:0 0 12px">回测统计结论（静态快照）：把每笔 CCASS 转移从「只看比例」升级为「<b>净变动比例 × 转移市值（按港股流通市值）</b>」双维度，先给每个参与者分档画像，再对每个股日聚合画像分。</p>
-  <div class="status" id="composite-status"></div>
-  <div id="composite-body"></div>
-</section>
-
-<section class="card pad">
-  <h2>④ 参与者转移风格表（<span class="dyn-years"></span>）</h2>
+  <h2>② 参与者转移风格表（<span class="dyn-years"></span>）</h2>
   <div style="overflow:auto"><table id="style-table"></table></div>
 </section>
 
 <section class="card pad">
-  <h2>⑤ Long-Short 回测（<span class="dyn-years"></span> 窗口）</h2>
+  <h2>③ Long-Short 回测（<span class="dyn-years"></span> 窗口）</h2>
   <div class="kpis" id="ls-kpis"></div>
   <div id="chart-ls" style="height:360px"></div>
   <h3 style="margin-top:18px">逐年稳定性（<span class="dyn-years"></span>）</h3>
@@ -169,14 +152,14 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 </section>
 
 <section class="card pad">
-  <h2>⑥ 焦点：造成波动最大的 20 位参与者</h2>
+  <h2>④ 焦点：造成波动最大的 20 位参与者</h2>
   <p class="mut" style="font-size:12px;margin:0 0 12px">按其大额进出后标的平均波动幅度排名 · <b style="color:var(--ink)">点击名称查看当前持仓</b></p>
   <div class="top20" id="top20"></div>
   <div class="hold-panel" id="hold-panel" style="display:none"></div>
 </section>
 
 <section class="card pad">
-  <h2>⑦ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
+  <h2>⑤ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
   <div id="comp-note" class="note"></div>
   <div class="ctl">
     <input type="text" id="part-q" placeholder="搜索参与者名称…" oninput="renderParts()">
@@ -198,6 +181,23 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   </div>
   <div class="status" id="parts-count"></div>
   <div class="tblwrap"><table id="parts-table"></table></div>
+</section>
+
+<section class="card pad">
+  <h2>⑥ 当前最看好 / 最看空 TOP10 <span class="badge b-neu" id="live-picks-asof" style="vertical-align:middle">每日更新</span></h2>
+  <p class="mut" style="font-size:12px;margin:0 0 12px">按<b>近20交易日大额转移强度</b>实时排名（港股流通市值口径）：强度低=近期安静→历史上后续倾向跑赢；强度高=大额集中转移剧烈→倾向跑输。市值 &gt;50 亿画像池，每个交易日重算。点击代码查看个股画像。</p>
+  <div class="status" id="live-picks-status"></div>
+  <div class="pickgrid" id="live-picks">
+    <div><h3><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table id="live-long-table"></table></div></div>
+    <div><h3><span class="badge b-short">最看空 TOP10 · 最剧烈</span></h3><div class="tblwrap"><table id="live-short-table"></table></div></div>
+  </div>
+</section>
+
+<section class="card pad">
+  <h2>⑦ 综合画像模型：大额转移 + 净变动比例（港股流通市值口径）</h2>
+  <p class="mut" style="font-size:12px;margin:0 0 12px">回测统计结论（静态快照）：把每笔 CCASS 转移从「只看比例」升级为「<b>净变动比例 × 转移市值（按港股流通市值）</b>」双维度，先给每个参与者分档画像，再对每个股日聚合画像分。</p>
+  <div class="status" id="composite-status"></div>
+  <div id="composite-body"></div>
 </section>
 
 <footer>
