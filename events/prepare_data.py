@@ -567,7 +567,44 @@ for r in szse:
     if code not in NAMES:
         NAMES[code] = {'n': r.get('zqjc', code), 'mkt': 'hk'}
     st = '纳入港股通' if tz == '调入' else '剔除港股通'
-    add_ev(code, dt, '入通', st, f"港股通标的{tz}（生效日 {dt}）")
+    # 入通属机械生效型事件(有确切生效日), 不受5年窗口限制: 历史入通对个股查询仍有价值。
+    # 研究曲线另有 ASOF-100天 窗口独立约束, 故此处放宽不会污染近5年平均走势。
+    add_ev(code, dt, '入通', st, f"港股通标的{tz}（生效日 {dt}）", no_cut=True)
+
+# 3.3a 港股通开通首批名单: 补齐"长期在册、从未触发调整"的老牌标的入通事件。
+# 深交所调整记录(szse_all.json)仅记录调入/调出, 老牌标的(如 00148 建滔集团)在
+# 深港通开通(2016-12-05)时即纳入首批417只, 此后从未调整, 故不会出现在调整记录中,
+# 导致个股查询缺失「入通」事件。这里用深交所官方《深港通下港股通股票名单》(2016-12-02
+# 公告、2016-12-05 生效, 417只)补齐: 仅对"当前仍在册 + 无任何入通事件 + 在首批名单"
+# 的标的补一条, 日期为官方生效日, Desc 明确标注来源, 不使用推定日期。
+HK_INIT_2016_DT = '2016-12-05'
+hk_init_2016 = []
+_p_init = ART + '/hk_connect_initial_2016.json'
+if not os.path.exists(_p_init):
+    _p_init = REPO + '/events/hk_connect_initial_2016.json'  # 随项目持久化的副本
+if os.path.exists(_p_init):
+    try: hk_init_2016 = load(_p_init)
+    except Exception: hk_init_2016 = []
+_cur_list = []
+_p_cur = ART + '/szse_current_list.json'
+if not os.path.exists(_p_cur):
+    _p_cur = REPO + '/events/szse_current_list.json'
+if os.path.exists(_p_cur):
+    try: _cur_list = [r.get('zqdm') for r in load(_p_cur)]
+    except Exception: _cur_list = []
+_cur_set = set(_cur_list)
+_init_set = set(hk_init_2016)
+_n_init_added = 0
+for _code in sorted(_init_set & _cur_set):
+    # 已在 EV 中有任何入通事件的跳过(深交所调整记录已覆盖)
+    if any(e['t'] == '入通' for e in EV.get(_code, {}).get('ev', [])): continue
+    if _code not in NAMES:
+        _nm = next((r.get('zqjc') for r in _cur_list if r.get('zqdm') == _code), _code)
+        NAMES[_code] = {'n': _nm, 'mkt': 'hk'}
+    add_ev(_code, HK_INIT_2016_DT, '入通', '纳入港股通',
+           f"深港通开通首批港股通标的（2016-12-05 生效）", no_cut=True)
+    _n_init_added += 1
+print(f'港股通首批名单补齐入通事件: {_n_init_added} 只(深港通2016-12-05)', flush=True)
 
 # 3.3b 参考站细分曲线所用的入通事件(带细分标签) - 补齐细分样本
 with open(REF + '/data.js', encoding='utf-8') as fh:
@@ -581,7 +618,7 @@ for pe in rt.get('priceEvents', []):
     exists = any(x['d'] == dt and x['t'] == '入通' for x in EV.get(code, {}).get('ev', []))
     if not exists:
         add_ev(code, dt, '入通', st, f"纳入港股通 · {st}",
-               {'pre': pe.get('入通前30日涨幅%'), 'post': pe.get('入通后60日涨幅%')})
+               {'pre': pe.get('入通前30日涨幅%'), 'post': pe.get('入通后60日涨幅%')}, no_cut=True)
 
 # 3.4 派息/特别股息: 东财A股分红全市场(分页拉取近5年, 大幅扩充样本)
 def fetch_em_dividend_all(retries=2):

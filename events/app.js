@@ -83,7 +83,6 @@
     ];
     $('kpis').innerHTML = kpis.map(x => `<div class="kpi ${x.cls}"><div class="k">${x.k}</div><div class="v num">${x.v}</div><div class="s">${x.s}</div></div>`).join('');
     $('asof').textContent = D.asof || '—';
-    $('keyFind').innerHTML = '<b>使用说明：</b>输入代码 → 选择事件标签 → 生成走势。每个事件的<b>解读</b>说明事件含义与历史规律；重复事件用下拉框切换。下方「近5年事件平均走势研究」按<b>事件大类 + 细分类型</b>展示等权重平均累计涨跌幅，点击标签即可切换（如入通可分为 IPO新股入通 / 老股-市值上涨纳入 / AH上市入通 / 美股双重上市入通）。';
   }
 
   // ---------- 渲染事件大类标签 ----------
