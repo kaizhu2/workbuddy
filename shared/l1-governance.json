@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-18 12:27",
+  "generated_at": "2026-12-18 13:58",
   "fx": {
     "USDCNY": 6.6975,
     "HKDCNY": 0.8563,
@@ -114,7 +114,7 @@
       "title": "期权分析",
       "data_file": "option/data/meta.json",
       "workflow": "options-radar-data.yml",
-      "updated_at": "2026-12-18 02:38",
+      "updated_at": "2026-12-18 13:27",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -195,7 +195,7 @@
       "title": "CCASS异动",
       "data_file": "CCASS/data.js",
       "workflow": "ccass-daily-update.yml",
-      "updated_at": "2026-12-18 09:42",
+      "updated_at": "2026-12-18 13:01",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -204,7 +204,7 @@
       "title": "公告查询",
       "data_file": "announcement/data/events.js",
       "workflow": "announcement-update.yml",
-      "updated_at": "2026-12-18 07:51",
+      "updated_at": "2026-12-18 13:40",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -222,7 +222,7 @@
       "title": "解禁日历",
       "data_file": "lockup/data/lockup-data.json",
       "workflow": "lockup-data-update.yml",
-      "updated_at": "2026-12-18 09:43",
+      "updated_at": "2026-12-18 12:40",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -312,27 +312,27 @@
       "title": "每日简报",
       "data_file": "brief/index.html",
       "workflow": null,
-      "updated_at": "2026-12-17 21:15",
+      "updated_at": "2026-12-18 13:51",
       "status": "ok",
-      "age_days": 1,
+      "age_days": 0,
       "label": "最新"
     },
     "ticker": {
       "title": "个股综合检索",
       "data_file": "ticker/index.html",
       "workflow": null,
-      "updated_at": "2026-12-17 21:15",
+      "updated_at": "2026-12-18 13:51",
       "status": "ok",
-      "age_days": 1,
+      "age_days": 0,
       "label": "最新"
     },
     "portfolio": {
       "title": "组合跟踪",
       "data_file": "portfolio/index.html",
       "workflow": null,
-      "updated_at": "2026-12-17 21:15",
+      "updated_at": "2026-12-18 13:51",
       "status": "ok",
-      "age_days": 1,
+      "age_days": 0,
       "label": "最新"
     },
     "calendar": {
