@@ -68,6 +68,11 @@ try:
 except Exception as _e:
     print('WARN decision_engine import failed:', _e)
     de = None
+try:
+    import p012_blocks as p012
+except Exception as _e:
+    print('WARN p012_blocks import failed:', _e)
+    p012 = None
 D = os.path.normpath(os.path.join(HERE, '..', 'data'))
 MARKET = json.load(open(os.path.join(D, 'market.json'), encoding='utf-8'))
 try:
@@ -738,6 +743,13 @@ overview_blocks.append({'type': 'thesis', 'title': '板块核心观点 · 事实
 # 跨品种核心比价（金铜比/铜铝比/金银比）+ 商品 vs 股票 60/120日剪刀差体检
 if de:
     overview_blocks.extend(de.cross_metal_ratios_and_spread_blocks())
+# P0/P1 实时增量：期货期限结构(Back/Contango) + 实时沪伦比进口盈亏 + 扩展金属(锡/银/氧化铝) + CFTC官方持仓 + 港股通南向×做空
+if p012:
+    overview_blocks.extend(p012.term_structure_blocks())
+    overview_blocks.extend(p012.cftc_overview_blocks())
+    _hkf = p012.hk_flows_short_block()
+    if _hkf:
+        overview_blocks.append(_hkf)
 overview_blocks.append(spot_snapshot_table('六品种高频价格快照'))
 _nc = normalized_chart('ov_norm')
 if _nc: overview_blocks.append(_nc)
@@ -961,9 +973,25 @@ for mid, m in METALS.items():
     mt['subtitle'] = '中频指标：周/月/季口径，用于验证高频价格信号与供需平衡表的可持续性'
     mt['note'] = '数据来源见每行；带 E 为预测值/机构预计（C 类），非已实现事实。不同口径不可机械相加。'
     blocks.append(mt)
-    # ===== Step 3 · 成本曲线安全垫 + 深度前瞻框架 + 长周期复盘 =====
+    # ===== Step 3 · 成本曲线安全垫 + P0/P1/P2 专属信号 + 深度前瞻框架 + 长周期复盘 =====
     if de:
         blocks.append(de.metal_cost_curve_block(mid))
+    if p012:
+        if mid == 'gold':
+            _gt = p012.gold_macro_chart()
+            if _gt: blocks.append(_gt)
+            _gc = p012.cftc_single_chart('gold')
+            if _gc: blocks.append(_gc)
+        elif mid == 'copper':
+            _cc = p012.cftc_single_chart('copper')
+            if _cc: blocks.append(_cc)
+            blocks.extend(p012.copper_supply_disruption_blocks())
+        elif mid == 'aluminum':
+            blocks.extend(p012.aluminum_margin_blocks())
+        elif mid == 'lithium':
+            blocks.append(p012.lithium_supply_demand_p2_block())
+        elif mid in ('tungsten', 'rareearth'):
+            blocks.append(p012.policy_quota_p2_block(mid))
     if enrich:
         blocks.append(enrich.outlook_block(mid, m['name'], m['en']))
     if lc and mid in ('gold', 'copper'):
@@ -1029,6 +1057,13 @@ for mid, m in METALS.items():
 eq_blocks = []
 if de:
     eq_blocks.append(de.all_equities_alpha_table())
+if p012:
+    _qb = p012.company_quality_block()
+    if _qb:
+        eq_blocks.append(_qb)
+    _hkf_eq = p012.hk_flows_short_block('P1 · 港股通南向持股 × SFC 做空拥挤度全景（A类）')
+    if _hkf_eq:
+        eq_blocks.append(_hkf_eq)
 all_rows = []
 _seen_eq = set()
 for m_key, plist in POOLS.items():
@@ -1118,6 +1153,15 @@ fr_blocks.append({'type':'prose','title':'研究框架总纲 · 从商品数据�
 # ===== 五部分完整研究框架（宏观定价 / 供需库存 / 公司资源 / 周期估值 / 赛道差异）=====
 if fx:
     fr_blocks.extend(fx.build_all()['framework'])
+# ===== P0/P1/P2 真实宏观看板 + 资源国汇率/能源成本 + 下游高频需求 =====
+if p012:
+    _rm = p012.real_macro_multichart()
+    if _rm:
+        fr_blocks.append(_rm)
+    _fxe = p012.fx_energy_block()
+    if _fxe:
+        fr_blocks.append(_fxe)
+    fr_blocks.append(p012.downstream_demand_dashboard())
 fr_blocks.append({'type':'prose','title':'第六维度 · 波动率研究框架',
     'html':'<p>波动率是连接「价格趋势」与「风险预算」的桥梁，本终端将<b>波动率作为与供需、库存并列的独立研究维度</b>。所有波动率均由主力连续日线在本地计算，可复算、可追溯。</p>'
            '<p><b>1 · 已实现波动率(RV)：</b>RV = 对数收益标准差 × √252 年化。采用 20/60/120 日三窗口：RV20 捕捉短期扰动，RV60 反映中期中枢，RV120 刻画长期波动水平。三者构成「波动率锥」，可观察波动的收敛与放大。</p>'
@@ -1196,6 +1240,9 @@ fr_blocks.append({'type':'sourcebar','title':'完整数据来源与口径',
         {'label':'黄金公司资源','src':'公司年报/官网/行业协会','note':'资源量/储量/产量/AISC，估算值标注C类'},
         {'label':'长周期价格','src':'世界银行 Pink Sheet','note':'金铜月均价1960–2024，公开下载，锚点已复现','url':'https://data.worldbank.org/commodity-prices'},
         {'label':'超长历史价格','src':'NBER / MeasuringWorth / LBMA','note':'金1791起/铜1860起，公开学术数据集'},
+        {'label':'CFTC官方周度持仓','src':'美国 CFTC Socrata API (088691/085692/084691)','note':'COMEX 金/铜/银近3年管理基金与商业头寸(A类)','url':'https://publicreporting.cftc.gov/'},
+        {'label':'美债实际利率与宏观','src':'US Treasury + FRED (macro/data.json)','note':'10Y TIPS实际利率/通胀预期/美联储净流动性/中国M1M2(A类)','url':'https://home.treasury.gov/'},
+        {'label':'港股通与SFC做空','src':'主站 l3-snapshot.json / short/data/hk.json','note':'16家港股有色龙头南向20日净流与做空占比(A类)'},
         {'label':'长周期方法论','src':'长周期复盘研究（国金）','note':'主周期zigzag切分/价格位置坐标，方法吸收，专有数值不引用'},
     ]})
 # ---- 个股透视页（二级标签：先选金属，再选公司，一页纸） ----
@@ -1231,7 +1278,7 @@ data = {
         'en':'Metals & Mining Sector Research',
         'desc':'A股/港股/美股有色金属研究终端：金/铜/铝/锂/钨/稀土六大品种，高频价格/库存/TC + 中频供需平衡/成本 + 波动率研究，前瞻指标传导与多时间维度研判，NTM一致预期估值，事实与研判分离，标注来源与可靠度。',
         'asof':ASOF,
-        'updated':'2026-12-17',
+        'updated':'2026-12-18',
         'footerIntro':'有色金属板块研究子终端，覆盖金/铜/铝/锂/钨/稀土六大品种与 A股/港股/美股核心标的。以高频（日/周）价格、库存、加工费与中频（月/季）供需平衡、成本曲线、财务估值为框架，所有关键数字标注来源、日期、口径与可靠度（A 一手 / B 二手 / C 推演）。',
         'sources':[
             {'name':'腾讯证券','note':'A股/港股/美股行情与估值','url':'https://gu.qq.com/'},

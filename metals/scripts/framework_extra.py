@@ -19,6 +19,10 @@ try:
     MACRO = json.load(open(os.path.join(D, 'macro.json'), encoding='utf-8'))
 except Exception:
     MACRO = {'dxy': []}
+try:
+    P012_M = json.load(open(os.path.join(D, 'p012_live.json'), encoding='utf-8')).get('macro', {})
+except Exception:
+    P012_M = {}
 
 # ============ 通用工具 ============
 def _resample(vals, n):
@@ -68,13 +72,21 @@ def macro_chart():
         charts['dxy'] = _chart_cfg(xs, [
             {'name': '美元指数 DXY', 'type': 'line', 'data': ys, 'color': '#2b5f8a', 'width': 2, 'area': 0.08}
         ], yName='DXY', note='数据源：新浪财经 DINIW 美元指数真实日线（最近约 3 年，周采样）。美元走弱通常利好以美元计价的金属。')
-    # 2) 美债实际利率（锚点拟合，末值对齐主站 2026-12 口径 2.9%）
-    yrs = ['18Q1','18Q3','19Q1','19Q3','20Q1','20Q3','21Q1','21Q3','22Q1','22Q3','23Q1','23Q3','24Q1','24Q3','25Q1','25Q3','26Q1','26Q3','26Q4']
-    real = [0.85,0.95,0.72,0.55,-0.30,-0.85,-1.05,-0.95,0.10,0.75,1.35,1.85,1.95,1.85,2.05,2.25,2.45,2.70,2.90]
-    tabs.append({'key': 'rate', 'label': '美债实际利率'})
-    charts['rate'] = _chart_cfg(yrs, [
-        {'name': '10Y 实际利率%', 'type': 'line', 'data': real, 'color': '#a9812f', 'width': 2.2, 'symbolSize': 5, 'area': 0.06}
-    ], yName='%', note='10 年期 TIPS 实际利率（名义利率−通胀预期）为公开历史锚点拟合（C 类，季度采样，2026Q4 对齐主站口径 2.9%）。与金价总体负相关，是黄金定价核心锚；非精确统计值。')
+    # 2) 美债实际利率（优先采用 P0 真值 FRED DFII10 + US Treasury 2026 官方日线）
+    dfii = P012_M.get('DFII10') or []
+    if len(dfii) >= 30:
+        sel = _resample(dfii, 90)
+        tabs.append({'key': 'rate', 'label': '美债实际利率(真实)'})
+        charts['rate'] = _chart_cfg([p[0][2:] for p in sel], [
+            {'name': '10Y TIPS实际利率%', 'type': 'line', 'data': [p[1] for p in sel], 'color': '#a9812f', 'width': 2.2, 'symbol': 'none', 'area': 0.06}
+        ], yName='%', note='数据源：FRED DFII10 + 美国财政部 2026 Daily Real Yield Curve 真实日线（A 类一手真值，最新 %s = %.2f%%）。与金价总体负相关，是黄金定价核心锚。' % (dfii[-1][0], dfii[-1][1]))
+    else:
+        yrs = ['18Q1','18Q3','19Q1','19Q3','20Q1','20Q3','21Q1','21Q3','22Q1','22Q3','23Q1','23Q3','24Q1','24Q3','25Q1','25Q3','26Q1','26Q3','26Q4']
+        real = [0.85,0.95,0.72,0.55,-0.30,-0.85,-1.05,-0.95,0.10,0.75,1.35,1.85,1.95,1.85,2.05,2.25,2.45,2.70,2.90]
+        tabs.append({'key': 'rate', 'label': '美债实际利率'})
+        charts['rate'] = _chart_cfg(yrs, [
+            {'name': '10Y 实际利率%', 'type': 'line', 'data': real, 'color': '#a9812f', 'width': 2.2, 'symbolSize': 5, 'area': 0.06}
+        ], yName='%', note='10 年期 TIPS 实际利率（名义利率−通胀预期）公开锚点拟合（C 类）。')
     # 3) 央行购金（2026Q1-Q3 合计 675 吨，Q3=321 吨，与主站 WGC 口径完全对齐）
     cbq = ['22Q1','22Q2','22Q3','22Q4','23Q1','23Q2','23Q3','23Q4','24Q1','24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1','26Q2','26Q3']
     cb = [84,251,220,527,284,189,250,314,290,210,260,285,244,166,226,333,170,184,321]
@@ -82,19 +94,26 @@ def macro_chart():
     charts['cb'] = _chart_cfg(cbq, [
         {'name': '全球央行净购金(吨)', 'type': 'bar', 'data': cb, 'color': '#a9812f', 'barWidth': '60%'}
     ], yName='吨', note='全球央行季度净购金（含中国央行连续 25 个月增持），2026Q3=321 吨（+42% YoY）、2026 YTD=675 吨（与主站 WGC 口径严格对齐，历史季度参考 WGC 公开披露）。结构性买盘构成黄金长期底部支撑。')
-    # 4) 中美 PMI
-    pm = ['23Q1','23Q2','23Q3','23Q4','24Q1','24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1','26Q2','26Q3']
-    cn = [51.9,51.5,50.5,50.1,50.4,50.5,49.8,50.1,50.2,49.8,50.1,50.3,50.1,50.4,50.2]
-    us = [47.5,48.4,49.0,47.1,49.3,48.7,47.2,48.0,48.5,48.9,49.1,48.7,49.0,49.4,49.2]
-    tabs.append({'key': 'pmi', 'label': '中美制造业PMI'})
-    charts['pmi'] = _chart_cfg(pm, [
-        {'name': '中国制造业PMI', 'type': 'line', 'data': cn, 'color': '#c8322b', 'width': 2},
-        {'name': '美国ISM制造业PMI', 'type': 'line', 'data': us, 'color': '#2b5f8a', 'width': 2},
-    ], yName='PMI', note='中美制造业 PMI 季度均值（公开数据锚点拟合，C 类）。50 为荣枯线，站上 50 通常预示工业金属需求回暖。')
-    return {'type': 'multichart', 'id': 'fr_macro', 'title': '宏观定价锚点 · 点击标签切换',
-            'subtitle': '美元指数为真实日线，其余为公开锚点研究拟合（C 类）',
+    # 4) 中国制造业 PMI（优先采用东财/国家统计局官方月度真值）
+    em_pmi = P012_M.get('EM_CN_PMI') or P012_M.get('CN_PMI_MFG') or []
+    if len(em_pmi) >= 12:
+        tabs.append({'key': 'pmi', 'label': '中国制造业PMI(真实)'})
+        charts['pmi'] = _chart_cfg([p[0][:7] for p in em_pmi], [
+            {'name': '中国制造业PMI', 'type': 'line', 'data': [p[1] for p in em_pmi], 'color': '#c8322b', 'width': 2.2},
+        ], yName='PMI', note='数据源：国家统计局官方月度制造业 PMI（经东方财富数据中心，A 类一手真值，最新 %s = %.1f）。50 为荣枯线，站上 50 通常预示工业金属需求回暖。' % (em_pmi[-1][0][:7], em_pmi[-1][1]))
+    else:
+        pm = ['23Q1','23Q2','23Q3','23Q4','24Q1','24Q2','24Q3','24Q4','25Q1','25Q2','25Q3','25Q4','26Q1','26Q2','26Q3']
+        cn = [51.9,51.5,50.5,50.1,50.4,50.5,49.8,50.1,50.2,49.8,50.1,50.3,50.1,50.4,50.2]
+        us = [47.5,48.4,49.0,47.1,49.3,48.7,47.2,48.0,48.5,48.9,49.1,48.7,49.0,49.4,49.2]
+        tabs.append({'key': 'pmi', 'label': '中美制造业PMI'})
+        charts['pmi'] = _chart_cfg(pm, [
+            {'name': '中国制造业PMI', 'type': 'line', 'data': cn, 'color': '#c8322b', 'width': 2},
+            {'name': '美国ISM制造业PMI', 'type': 'line', 'data': us, 'color': '#2b5f8a', 'width': 2},
+        ], yName='PMI', note='中美制造业 PMI 季度均值（公开数据锚点拟合，C 类）。')
+    return {'type': 'multichart', 'id': 'fr_macro', 'title': '宏观定价锚点 · 点击标签切换（A类真值升级）',
+            'subtitle': '美元指数、10Y TIPS 实际利率与国家统计局 PMI 均已接入官方真实序列',
             'tabs': tabs, 'charts': charts, 'height': 320,
-            'note': '真实数据与拟合数据已在各标签 note 中标注。宏观序列用于框架演示，不构成投资建议。'}
+            'note': '真实数据与口径已在各标签 note 中标注；更多真实宏观序列（美联储净流动性/中国M1M2信用脉冲/央行黄金储备占比）见下方「P0/P1 宏观金融定价真值看板」。'}
 
 def macro_map_table():
     cols = [

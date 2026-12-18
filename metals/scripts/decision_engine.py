@@ -34,6 +34,13 @@ import sdbalance as sd
 import inventory as inv
 import leaders_detail as ld
 
+try:
+    P012 = json.load(open(os.path.join(D, 'p012_live.json'), encoding='utf-8'))
+except Exception:
+    P012 = {}
+
+CURVE_CODE = {'gold': 'AU', 'copper': 'CU', 'aluminum': 'AL', 'lithium': 'LC'}
+
 METAL_ORDER = ['gold', 'copper', 'aluminum', 'lithium', 'tungsten', 'rareearth']
 METAL_NAMES = {'gold': '黄金', 'copper': '铜', 'aluminum': '铝', 'lithium': '锂', 'tungsten': '钨', 'rareearth': '稀土'}
 SYM_MAP = {'gold': 'AU0', 'copper': 'CU0', 'aluminum': 'AL0', 'lithium': 'LC0'}
@@ -289,19 +296,44 @@ def evaluate_metal(mid):
     cur_inv = tot_inv[-1]
     inv_pct = round(sum(1 for x in tot_inv if x <= cur_inv) / n_m * 100, 0) if n_m else 50
     inv_chg6m = round((tot_inv[-1] / tot_inv[-7] - 1) * 100, 1) if (n_m > 7 and tot_inv[-7] > 0) else 0.0
+    # 结合 P0 真实期限结构(Back/Contango)与 CFTC 拥挤度微调实时信号
+    curve_map = {c['code']: c for c in ((P012.get('term') or {}).get('curves') or [])}
+    c_obj = curve_map.get(CURVE_CODE.get(mid, ''))
+    cftc_obj = (P012.get('cftc') or {}).get(mid)
+    al_m = (P012.get('al_margin') or {}).get('latest') if mid == 'aluminum' else None
+
     if mid == 'gold':
         inv_score = _clamp(14.0 - inv_chg6m * 0.25, 9.0, 17.0)
-        inv_fact = 'LME 305吨历史低位 / COMEX关税累库；核心看央行与ETF'
+        if cftc_obj:
+            lt = cftc_obj['latest']
+            inv_fact = 'LME 305吨低位｜CFTC净多 %+d手(3年%.0f%%分位,不拥挤)' % (lt['net'], lt['pct'])
+            if lt['pct'] <= 50:
+                inv_score = _clamp(inv_score + 0.8, 9.0, 17.5)
+        else:
+            inv_fact = 'LME 305吨历史低位 / COMEX关税累库；核心看央行与ETF'
     elif mid == 'copper':
-        # 铜显性库存内外分化：国内SMM社库5.4万吨深度去库(-15% MoM)但LME 34.4万/COMEX 9.2万偏高
         cn_ser = inv_b['series']['cn']['data']
         cn_pct = round(sum(1 for x in cn_ser if x <= cn_ser[-1]) / len(cn_ser) * 100, 0)
-        inv_score = _clamp(15.5 - (cn_pct / 100.0) * 4.0 - max(0, (inv_pct - 60) / 40.0) * 3.5, 8.0, 17.5)
-        inv_fact = '内外分化：中国社库5.4万吨(近8年%.0f%%低位) vs LME 34.4万吨高位' % cn_pct
+        back_bonus = 1.5 if (c_obj and c_obj.get('ann_roll', 0) > 3.0) else 0.0
+        inv_score = _clamp(15.5 - (cn_pct / 100.0) * 4.0 - max(0, (inv_pct - 60) / 40.0) * 3.5 + back_bonus, 8.0, 18.0)
+        extra_cu = []
+        if c_obj:
+            extra_cu.append('沪铜%s(年化%+.1f%%)' % (c_obj['struct'].split('(')[0], c_obj['ann_roll']))
+        if cftc_obj:
+            extra_cu.append('CFTC %.0f%%分位' % cftc_obj['latest']['pct'])
+        inv_fact = '中国社库5.4万(低) vs LME 34.4万(高)' + ('｜' + ' · '.join(extra_cu) if extra_cu else '')
+    elif mid == 'aluminum':
+        back_bonus = 0.8 if (c_obj and c_obj.get('ann_roll', 0) > 2.0) else 0.0
+        inv_score = _clamp(18.0 - (inv_pct / 100.0) * 11.5 - inv_chg6m * 0.30 + back_bonus, 4.5, 19.0)
+        inv_fact = '近8年 %.0f%% 分位，6月 %+.1f%%' % (inv_pct, inv_chg6m)
+        if c_obj:
+            inv_fact += '｜沪铝%s(年化%+.1f%%)' % (c_obj['struct'].split('(')[0], c_obj['ann_roll'])
     else:
         inv_score = 18.0 - (inv_pct / 100.0) * 11.5 - inv_chg6m * 0.30
         inv_score = _clamp(inv_score, 4.5, 18.5)
         inv_fact = '总显性库存处近8年 %.0f%% 分位，近6月 %+.1f%%' % (inv_pct, inv_chg6m)
+        if mid == 'lithium' and c_obj:
+            inv_fact += '｜广期所%s(年化%+.1f%%)' % (c_obj['struct'].split('(')[0], c_obj['ann_roll'])
 
     # 3) 成本曲线与安全垫维度 (0-20)
     cc = COST_CURVES[mid]
@@ -334,6 +366,8 @@ def evaluate_metal(mid):
         cost_score = 11.5
         cost_tag = '远高于物理成本 · 依赖配额管制'
     cost_fact = '现价/P90=%.2f×｜P50毛利垫 %.0f%%（%s）' % (spot_vs_p90, margin_p50, cost_tag)
+    if mid == 'aluminum' and al_m:
+        cost_fact = '现价/P90=%.2f×｜氧化铝%.0f→实时吨毛利 %.0f元/吨' % (spot_vs_p90, al_m['ao'], al_m['margin'])
 
     # 4) 价格动量与波动率维度 (0-20)
     sym = SYM_MAP.get(mid)
