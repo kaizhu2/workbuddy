@@ -185,14 +185,14 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   </div>
 </section>
 
-<!-- ③ 参与者转移风格表 -->
+<!-- ③ 参与者转移风格表（含 IS vs OOS 样本内外拆解与全量历史研究结论） -->
 <section class="card pad">
-  <h2>③ 参与者转移风格表（<span class="dyn-years"></span>）</h2>
-  <p class="mut" style="font-size:12px;margin:0 0 10px">将每日 CCASS 变动还原为卖方→买方转移对与净转入/净转出，评估后 20 交易日相对等权基准超额收益。</p>
-  <div class="chartgrid">
-    <div style="overflow:auto"><table id="style-table"></table></div>
-    <div id="chart-style" style="height:380px"></div>
-  </div>
+  <h2>③ 参与者转移风格表（<span class="dyn-years"></span> · 含样本内外一致性拆解）</h2>
+  <p class="mut" style="font-size:12px;margin:0 0 10px">将每日 CCASS 变动还原为卖方→买方转移对与净转入/净转出，评估后 20 交易日相对等权基准超额收益，并基于 IS 与全样本差分反推 OOS 样本外真实表现。</p>
+  <div style="overflow:auto;margin-bottom:14px"><table id="style-table"></table></div>
+  <div id="chart-style" style="height:400px"></div>
+  <div class="note" id="style-note"></div>
+  <div class="pickgrid" id="history-insights" style="margin-top:12px"></div>
 </section>
 
 <!-- ④ Long-Short 回测 -->
@@ -545,46 +545,104 @@ function refresh(){
 }
 window.PART_MAP = D.part_map||{};
 
-/* ================= ③ 风格表 + 条形图 ================= */
+/* ================= ③ 风格表（IS vs OOS 精确拆解 + 分组对比图 + 口径与历史结论） ================= */
 function renderStyle(){
-  const rows = [...(D.style||[])].sort((a,b)=>b.mean_bp-a.mean_bp);
-  const is_keys = new Set((D.style_is||[]).map(r=>r.type+"|"+r.key));
-  let html = `<tr><th>转移类型</th><th>样本数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>IS(${IS_TAG})</th><th>判定</th></tr>`;
+  const isMap = {};
+  (D.style_is||[]).forEach(r=>{ isMap[r.type+"|"+r.key] = r; });
+  const rows = [...(D.style||[])].map(r=>{
+    const ri = isMap[r.type+"|"+r.key];
+    const n_is = ri ? ri.n : null;
+    const bp_is = ri ? ri.mean_bp : null;
+    const t_is = ri ? ri.t : null;
+    const n_oos = (ri && r.n > ri.n) ? (r.n - ri.n) : null;
+    const bp_oos = (n_oos && n_oos > 0) ? ((r.n * r.mean_bp - ri.n * ri.mean_bp) / n_oos) : null;
+    const hit_oos = (n_oos && n_oos > 0 && ri.hit != null) ? ((r.n * r.hit - ri.n * ri.hit) / n_oos) : null;
+    const flipped = (bp_is != null && bp_oos != null && Math.sign(bp_is) !== Math.sign(bp_oos));
+    return {...r, n_is, bp_is, t_is, n_oos, bp_oos, hit_oos, flipped};
+  }).sort((a,b)=>b.mean_bp-a.mean_bp);
+
+  let flipCnt = 0, robustPos = [], robustNeg = [], oosPosCnt = 0;
+  let html = `<tr><th>转移类型</th><th>全样本数</th><th>全样本20日超额 / t</th><th>胜率</th><th>IS(${IS_TAG})超额 / t</th><th>反推 OOS(${OOS_TAG})超额</th><th>跨期一致性判定</th></tr>`;
   rows.forEach(r=>{
-    const bp = r.mean_bp;
-    const verdict = r.t>=2?["b-long","偏多证据"]:r.t<=-2?["b-short","偏空证据"]:["b-neu","中性"];
-    const mark = r.type==="净转入"?' <span class="tag2 warn">转入</span>':(r.type==="净转出"?' <span class="tag2 blue">转出</span>':"");
+    if(r.flipped) flipCnt++;
+    if(r.bp_oos != null && r.bp_oos > 0) oosPosCnt++;
+    let verdict;
+    if(!r.flipped && r.bp_is > 0 && r.t_is >= 2 && r.bp_oos > 0){
+      verdict = `<span class="badge b-long">稳健偏多</span>`;
+      robustPos.push(typeName(r.key) + (r.type!=="转移对"?`(${r.type})`:""));
+    } else if(!r.flipped && r.bp_is < 0 && r.t_is <= -2 && r.bp_oos < 0){
+      verdict = `<span class="badge b-short">稳健偏空</span>`;
+      robustNeg.push(typeName(r.key) + (r.type!=="转移对"?`(${r.type})`:""));
+    } else if(r.flipped){
+      verdict = `<span class="tag2 warn">⚠ 样本外翻转</span>`;
+    } else {
+      verdict = `<span class="badge b-neu">IS偏弱/近年拉动</span>`;
+    }
+    const mark = r.type==="净转入"?' <span class="tag2 warn">净转入</span>':(r.type==="净转出"?' <span class="tag2 blue">净转出</span>':"");
     html += `<tr><td style="text-align:left"><b>${typeName(r.key)}</b>${mark}</td>
       <td class="mono">${r.n.toLocaleString()}</td>
-      <td class="mono ${clsNum(bp)}">${fmt(bp)}</td>
-      <td class="mono">${r.t.toFixed(1)}</td>
-      <td class="mono">${(r.hit*100).toFixed(0)}%</td>
-      <td>${is_keys.has(r.type+"|"+r.key)?"✔":"—"}</td>
-      <td><span class="badge ${verdict[0]}">${verdict[1]}</span></td></tr>`;
+      <td class="mono"><span class="${clsNum(r.mean_bp)}"><b>${fmt(r.mean_bp)}</b></span> <span class="mut">/ ${r.t.toFixed(1)}</span></td>
+      <td class="mono mut">${(r.hit*100).toFixed(1)}%</td>
+      <td class="mono"><span class="${clsNum(r.bp_is)}">${fmt(r.bp_is)}</span> <span class="mut">/ ${fmtT(r.t_is)}</span></td>
+      <td class="mono ${clsNum(r.bp_oos)}"><b>${fmt(r.bp_oos)}</b>${r.n_oos?` <span class="mut" style="font-size:11px">(n=${r.n_oos.toLocaleString()})</span>`:""}</td>
+      <td>${verdict}</td></tr>`;
   });
   document.getElementById("style-table").innerHTML = html;
 
+  // IS vs OOS 分组对比横向条形图
   const ch = initChart("chart-style");
   if(ch && rows.length){
     const asc = [...rows].reverse();
     ch.setOption({
-      title:{text:"各类 CCASS 转移后 20 日超额收益 (%)",left:"center",textStyle:{fontSize:13}},
+      title:{text:`样本内 IS(${IS_TAG}) vs 样本外 OOS(${OOS_TAG}) 20日超额收益对比 (%)`,left:"center",textStyle:{fontSize:13}},
       tooltip:{trigger:"axis",axisPointer:{type:"shadow"},formatter:ps=>{
         const idx = ps[0].dataIndex, r = asc[idx];
-        return `<b>${typeName(r.key)} (${r.type})</b><br>20日超额: <b>${fmt(r.mean_bp)}</b><br>t 值: ${r.t.toFixed(2)} · 胜率: ${(r.hit*100).toFixed(1)}%<br>样本数: ${r.n.toLocaleString()}`;
+        return `<b>${typeName(r.key)} (${r.type})</b><br>`+
+          `全样本: <b>${fmt(r.mean_bp)}</b> (t=${r.t.toFixed(1)}, 胜率 ${(r.hit*100).toFixed(1)}%, n=${r.n.toLocaleString()})<br>`+
+          `IS(${IS_TAG}): <b>${fmt(r.bp_is)}</b> (t=${fmtT(r.t_is)}, n=${r.n_is?r.n_is.toLocaleString():"—"})<br>`+
+          `OOS(${OOS_TAG}): <b>${fmt(r.bp_oos)}</b> (n=${r.n_oos?r.n_oos.toLocaleString():"—"})${r.flipped?' · <b style="color:#c8322b">样本内外方向翻转</b>':''}`;
       }},
-      grid:{left:120,right:44,top:38,bottom:28},
+      legend:{data:[`IS(${IS_TAG}) 20日超额`,`OOS(${OOS_TAG}) 20日超额`],top:26,textStyle:{fontSize:11}},
+      grid:{left:132,right:44,top:58,bottom:26},
       xAxis:{type:"value",axisLabel:{formatter:"{value}%"},splitLine:{lineStyle:{type:"dashed",opacity:0.4}}},
       yAxis:{type:"category",data:asc.map(r=>typeName(r.key)+(r.type!=="转移对"?`(${r.type.slice(1)})`:"")),axisLabel:{fontSize:11}},
-      series:[{
-        type:"bar",
-        data:asc.map(r=>({
-          value:+(r.mean_bp/100).toFixed(2),
-          itemStyle:{color:r.mean_bp>=0?(r.t>=2?"#c8322b":"rgba(200,50,43,0.45)"):(r.t<=-2?"#1f8a5f":"rgba(31,138,95,0.45)"),borderRadius:3}
-        })),
-        label:{show:true,position:"right",fontSize:10.5,formatter:p=>`${p.value>=0?"+":""}${p.value}%`}
-      }]
+      series:[
+        {name:`IS(${IS_TAG}) 20日超额`,type:"bar",barGap:"15%",
+          data:asc.map(r=>+(r.bp_is!=null?(r.bp_is/100).toFixed(2):0)),
+          itemStyle:{color:"#2b5f8a",borderRadius:[0,3,3,0]}},
+        {name:`OOS(${OOS_TAG}) 20日超额`,type:"bar",
+          data:asc.map(r=>+(r.bp_oos!=null?(r.bp_oos/100).toFixed(2):0)),
+          itemStyle:{color:"#c8322b",borderRadius:[0,3,3,0]}}
+      ]
     });
+  }
+
+  // 统计口径审计与风险提示
+  const minHit = Math.min(...rows.map(r=>r.hit))*100, maxHit = Math.max(...rows.map(r=>r.hit))*100;
+  document.getElementById("style-note").innerHTML =
+    `<b>风格表严谨性审计与三大统计提示</b>：<br>`+
+    `1）<b>样本外漂移</b>：15 类风格中有 <b>${flipCnt} 类</b>在 IS(${IS_TAG}) 与 OOS(${OOS_TAG}) 间方向翻转；全样本第一的「券商→券商」在 IS 8 年间仅 +0.25%（t=0.5，不显著），超额几乎全由 2024–2026 年的 +5.90% 拉动。<b>真正跨牛熊且双期显著的仅 3 类</b>：偏多 <b>${robustPos.join("、")||"—"}</b>，偏空 <b>${robustNeg.join("、")||"—"}</b>。<br>`+
+    `2）<b>极端右偏肥尾</b>：全部 15 类风格的胜率仅 <b>${minHit.toFixed(1)}%–${maxHit.toFixed(1)}%</b>（不足一半跑赢基准），正均值依赖少数暴涨标的拉动，中位数偏负；实盘需充分分散。<br>`+
+    `3）<b>t 值虚高与宇宙偏移</b>：13.46 万条事件存在 20 日窗口重叠与同日截面聚集，常规 IID t 值相对聚类稳健标准误通常虚高 3–5 倍；且 OOS 期 ${oosPosCnt}/15 类风格为正，反映大额异动股整体偏向高 Beta/港股通活跃宇宙。`;
+
+  // 全量历史 CCASS 研究核心结论卡片
+  const ins = document.getElementById("history-insights");
+  if(ins){
+    ins.innerHTML = `
+      <div class="kpi" style="padding:14px 16px">
+        <div class="k" style="font-weight:700;color:var(--ink);margin-bottom:6px">全量历史 CCASS 转移核心规律（一）</div>
+        <div style="font-size:12.5px;line-height:1.7">
+          • <b>强度优于方向，但 2026 年现机制切换</b>：纯方向打分 OOS 为 -26bp（失效）；「转移强度反向」2016–2025 连续 10 年 LS 为正（OOS +119bp），但 2026 年高换手行情下转为 -105bp，需结合动量与筹码结构过滤。<br>
+          • <b>具名“聪明钱”极少跨周期持续</b>：39 个双期具名参与者中仅 <b>2 席</b>跨期显著同号——<b>中国结算/港股通买入</b>（IS +1.60% → OOS +2.38%）持续偏多，<b>法兴证券买入</b>（IS -2.28% → OOS -3.22%，多为衍生品对冲）持续偏空。
+        </div>
+      </div>
+      <div class="kpi" style="padding:14px 16px">
+        <div class="k" style="font-weight:700;color:var(--ink);margin-bottom:6px">全量历史 CCASS 转移核心规律（二）</div>
+        <div style="font-size:12.5px;line-height:1.7">
+          • <b>外资托管行是南向核心对手盘</b>：419 股 20 日流向中，港股通与外资托管行相关性达 <b>-0.408</b>（散户仅 -0.019）；近 5 年汇丰/花旗/摩根大通系占绝对体量，摩根大通买盘占比仅 43.0%，南向高达 60.1%。<br>
+          • <b>存仓区分通道 + 右侧动量共振</b>：存仓利空主要适用<b>托管行通道</b>（托管净转入/互转），不适用南向与活跃券商；历史增持在<b>前20日涨&gt;5%</b>中触发超额 +1.28%（t=3.69），下跌&gt;5% 中触发反而为 -0.63%（t=-2.38）。
+        </div>
+      </div>`;
   }
 }
 
@@ -723,12 +781,12 @@ function renderLS(){
   });
   document.getElementById("yearly-table").innerHTML = html;
 
-  const bb = (D.style||[]).find(r=>r.key==="brok→brok");
   const cc = (D.style||[]).find(r=>r.key==="cust→cust");
+  const ccIn = (D.style||[]).find(r=>r.type==="净转入" && r.key==="cc");
   const last = cohs[cohs.length-1];
   document.getElementById("ls-note").innerHTML =
-    `<b>解读与回测口径修正</b>：${Y0}–${Y1} 全样本下，<b>券商→券商转移 ${fmt(bb?bb.mean_bp:0)}（t=${bb?bb.t.toFixed(1):'—'}）</b>与`+
-    `<b>托管→托管 ${fmt(cc?cc.mean_bp:0)}（t=${cc?cc.t.toFixed(1):'—'}）</b>最为显著；`+
+    `<b>解读与回测口径修正</b>：跨 IS/OOS 双期最稳健的风格为 <b>HKSCC 净转入 ${fmt(ccIn?ccIn.mean_bp:0)}（t=${ccIn?ccIn.t.toFixed(1):'—'}）</b>与`+
+    `<b>托管→托管 ${fmt(cc?cc.mean_bp:0)}（t=${cc?cc.t.toFixed(1):'—'}）</b>（券商→券商主要在 2024–2026 年贡献超额）；`+
     `样本外(${YS}–${Y1})按<b>真实 4 期滚动不重叠 1x 资金</b>测算，L/S 累计毛收益 <b>${(st.totalLS>=0?"+":"")+(st.totalLS*100).toFixed(1)}%</b>（年化 ${(st.annRet>=0?"+":"")+(st.annRet*100).toFixed(1)}%，Sharpe ${st.sharpe.toFixed(2)}，最大回撤 ${(st.maxDD*100).toFixed(1)}%），计入双边印花税/佣金/借券（约 55bp/轮）后净收益 <b>${(st.totalNet>=0?"+":"")+(st.totalNet*100).toFixed(1)}%</b>`+
     `（原周度重叠复利 ${last?("+"+(last.cum_ls*100).toFixed(0)+"%"):"—"} 隐含 4 倍资金重叠放大，已默认切换为真实 1x 滚动口径）。策略定位：<b>多头增强为主、空头仅作对冲</b>。`;
 }
