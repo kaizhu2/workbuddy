@@ -38,7 +38,7 @@ MODULE_SPECS = {
     "stock":          ("longshort/data.js",                 "longshort-update.yml",       "股票多空"),
     "option":         ("option/data/meta.json",             "options-radar-data.yml",     "期权分析"),
     "crowding":       ("crowding/data.js",                  "daily-data-update.yml",      "市场拥挤度"),
-    "peband":         ("peband/data/foreign-ratings.json",  "peband-foreign-ratings.yml", "估值带"),
+    "peband":         ("peband/data/meta.json",             "peband-foreign-ratings.yml", "估值带"),
     "compare":        ("compare/fin-data.json",             None,                         "同行业对比"),
     "fraud":          ("fraud/model.json",                  None,                         "财报质量筛查"),
     "onepager":       ("onepager/meta.json",                "onepager-daily.yml",         "公司一页纸"),
@@ -58,9 +58,9 @@ MODULE_SPECS = {
     "ahpremium":      ("AHPremium/data/ah_data.js",         "ahpremium-update.yml",       "AH差价"),
     "ipo":            ("IPO/data/ipo.json",                 "ipo-update.yml",             "IPO分析"),
     "short":          ("short/data/hk.json",                "short-update.yml",           "做空数据分析"),
-    "brief":          ("brief/index.html",                  None),
-    "ticker":         ("ticker/index.html",                 None),
-    "portfolio":      ("portfolio/index.html",              None),
+    "brief":          ("brief/index.html",                  None,                         "每日简报"),
+    "ticker":         ("ticker/index.html",                 None,                         "个股综合检索"),
+    "portfolio":      ("portfolio/index.html",              None,                         "组合跟踪"),
     "calendar":       ("calendar/data/calendar_data.json",  "calendar-data-update.yml",   "财经日历"),
 }
 

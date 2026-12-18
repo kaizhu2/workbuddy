@@ -24,6 +24,18 @@ const Features = (() => {
 
   const C = { long: '#c8322b', short: '#1f8a5f', blue: '#2b5f8a', purple: '#7950b8', gold: '#a9812f', ink: '#101418', ink3: '#6b7580', line: '#e3e6ea' };
   const PALETTE = ['#2b5f8a', '#c8322b', '#1f8a5f', '#a9812f', '#7950b8', '#0e7c86', '#c2571a', '#4a6fa5', '#8a5a9e', '#3f7d3f'];
+  function th() {
+    const dk = document.documentElement.getAttribute('data-theme') === 'dark';
+    return {
+      dk,
+      tipBg: dk ? 'rgba(24,31,38,.96)' : 'rgba(255,255,255,.97)',
+      tipBorder: dk ? '#2b3541' : '#e3e6ea',
+      tipText: dk ? '#e6edf3' : '#101418',
+      axisLine: dk ? '#334150' : '#cbd2d9',
+      axisText: dk ? '#8b98a6' : '#6b7580',
+      splitLine: dk ? '#232c36' : '#f0f2f5',
+    };
+  }
 
   const F = {
     charts: { quad: null, cmp: null, heat: null, bt: null },
@@ -112,13 +124,14 @@ const Features = (() => {
     const gs = pts.map(p => p.growth).sort((a, b) => a - b);
     const g0 = gs.length ? Math.max(0, gs[Math.floor(gs.length * 0.5)]) : 0; // 增速分界取中位数（不小于0）
 
+    const t = th();
     const inst = ensure('quad', el);
     inst.setOption({
       animation: false,
       grid: { left: 46, right: 22, top: 24, bottom: 34 },
       tooltip: {
-        backgroundColor: 'rgba(255,255,255,.97)', borderColor: C.line, borderWidth: 1,
-        textStyle: { color: C.ink, fontSize: 12 },
+        backgroundColor: t.tipBg, borderColor: t.tipBorder, borderWidth: 1,
+        textStyle: { color: t.tipText, fontSize: 12 },
         formatter: p => {
           const d = pts[p.dataIndex];
           return `<b>${esc(d.name)}</b> <span style="color:#8a94a0">${esc(d.code)}</span><br/>`
@@ -127,31 +140,31 @@ const Features = (() => {
         },
       },
       xAxis: {
-        type: 'value', name: 'EPS 增速 %', nameLocation: 'middle', nameGap: 24, nameTextStyle: { color: C.ink3, fontSize: 11 },
-        axisLabel: { color: C.ink3, fontSize: 10, formatter: v => v + '%' },
-        splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { lineStyle: { color: '#cbd2d9' } },
+        type: 'value', name: 'EPS 增速 %', nameLocation: 'middle', nameGap: 24, nameTextStyle: { color: t.axisText, fontSize: 11 },
+        axisLabel: { color: t.axisText, fontSize: 10, formatter: v => v + '%' },
+        splitLine: { lineStyle: { color: t.splitLine } }, axisLine: { lineStyle: { color: t.axisLine } },
       },
       yAxis: {
-        type: 'value', min: 0, max: 100, name: 'PE 分位', nameLocation: 'middle', nameGap: 30, nameTextStyle: { color: C.ink3, fontSize: 11 },
-        axisLabel: { color: C.ink3, fontSize: 10, formatter: v => 'P' + v },
-        splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false },
+        type: 'value', min: 0, max: 100, name: 'PE 分位', nameLocation: 'middle', nameGap: 30, nameTextStyle: { color: t.axisText, fontSize: 11 },
+        axisLabel: { color: t.axisText, fontSize: 10, formatter: v => 'P' + v },
+        splitLine: { lineStyle: { color: t.splitLine } }, axisLine: { show: false },
       },
       series: [{
         type: 'scatter', data, z: 3,
         label: {
-          show: true, position: 'right', fontSize: 10, color: C.ink3,
+          show: true, position: 'right', fontSize: 10, color: t.axisText,
           formatter: p => pts[p.dataIndex].code,
         },
         markLine: {
           silent: true, symbol: 'none',
-          lineStyle: { color: '#cbd2d9', type: 'dashed', width: 1 },
+          lineStyle: { color: t.axisLine, type: 'dashed', width: 1 },
           data: [{ xAxis: g0 }, { yAxis: 50 }],
           label: { show: false },
         },
         markArea: {
           silent: true,
           data: [[
-            { xAxis: g0, yAxis: 0, itemStyle: { color: 'rgba(31,138,95,.06)' } },
+            { xAxis: g0, yAxis: 0, itemStyle: { color: 'rgba(31,138,95,.07)' } },
             { xAxis: 'max', yAxis: 50 },
           ]],
         },
@@ -221,14 +234,15 @@ const Features = (() => {
       };
     });
 
+    const t = th();
     const inst = ensure('cmp', el);
     inst.setOption({
       animation: false,
       grid: { left: 46, right: 18, top: 26, bottom: 30 },
       tooltip: {
-        trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: '#cbd2d9' } },
-        backgroundColor: 'rgba(255,255,255,.97)', borderColor: C.line, borderWidth: 1,
-        textStyle: { color: C.ink, fontSize: 12 },
+        trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.axisLine } },
+        backgroundColor: t.tipBg, borderColor: t.tipBorder, borderWidth: 1,
+        textStyle: { color: t.tipText, fontSize: 12 },
         formatter: pp => {
           let s = `<b>${pp[0].axisValue}</b>`;
           pp.slice().sort((a, b) => b.value[1] - a.value[1]).forEach(p => {
@@ -238,13 +252,13 @@ const Features = (() => {
         },
       },
       xAxis: {
-        type: 'time', axisLine: { lineStyle: { color: '#cbd2d9' } },
-        axisLabel: { color: C.ink3, fontSize: 10, hideOverlap: true }, splitLine: { show: false },
+        type: 'time', axisLine: { lineStyle: { color: t.axisLine } },
+        axisLabel: { color: t.axisText, fontSize: 10, hideOverlap: true }, splitLine: { show: false },
       },
       yAxis: {
-        type: 'value', scale: true, name: '指数(起点=100)', nameTextStyle: { color: C.ink3, fontSize: 10 },
-        axisLabel: { color: C.ink3, fontSize: 10, formatter: v => v.toFixed(0) },
-        splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false },
+        type: 'value', scale: true, name: '指数(起点=100)', nameTextStyle: { color: t.axisText, fontSize: 10 },
+        axisLabel: { color: t.axisText, fontSize: 10, formatter: v => v.toFixed(0) },
+        splitLine: { lineStyle: { color: t.splitLine } }, axisLine: { show: false },
       },
       series,
     }, true);
@@ -289,13 +303,14 @@ const Features = (() => {
       });
     });
 
+    const t = th();
     const inst = ensure('heat', el);
     inst.setOption({
       animation: false,
       grid: { left: 74, right: 20, top: 10, bottom: 46 },
       tooltip: {
-        backgroundColor: 'rgba(255,255,255,.97)', borderColor: C.line, borderWidth: 1,
-        textStyle: { color: C.ink, fontSize: 12 },
+        backgroundColor: t.tipBg, borderColor: t.tipBorder, borderWidth: 1,
+        textStyle: { color: t.tipText, fontSize: 12 },
         formatter: p => {
           const [xi, yi, v] = p.value;
           return `<b>${esc(yLabels[yi])}</b>　${axis[xi]}<br/>${metric.toUpperCase()} 分位 <b>${pctStr(v)}</b>`;
@@ -303,22 +318,22 @@ const Features = (() => {
       },
       xAxis: {
         type: 'category', data: axis, splitArea: { show: false },
-        axisLabel: { color: C.ink3, fontSize: 9, hideOverlap: true, formatter: v => String(v).slice(2, 7) },
-        axisLine: { lineStyle: { color: '#cbd2d9' } }, axisTick: { show: false },
+        axisLabel: { color: t.axisText, fontSize: 9, hideOverlap: true, formatter: v => String(v).slice(2, 7) },
+        axisLine: { lineStyle: { color: t.axisLine } }, axisTick: { show: false },
       },
       yAxis: {
         type: 'category', data: yLabels, inverse: true,
-        axisLabel: { color: C.ink3, fontSize: 10 }, axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: t.axisText, fontSize: 10 }, axisLine: { show: false }, axisTick: { show: false },
       },
       visualMap: {
         min: 0, max: 100, calculable: false, orient: 'horizontal', left: 'center', bottom: 4,
-        itemWidth: 12, itemHeight: 90, textStyle: { color: C.ink3, fontSize: 10 },
-        text: ['贵', '便宜'], inRange: { color: ['#1f8a5f', '#eef1f4', '#c8322b'] },
+        itemWidth: 12, itemHeight: 90, textStyle: { color: t.axisText, fontSize: 10 },
+        text: ['贵', '便宜'], inRange: { color: t.dk ? ['#1f8a5f', '#26313d', '#c8322b'] : ['#1f8a5f', '#eef1f4', '#c8322b'] },
       },
       series: [{
         type: 'heatmap', data: rows,
-        itemStyle: { borderColor: '#fff', borderWidth: 1 },
-        emphasis: { itemStyle: { borderColor: C.ink, borderWidth: 1 } },
+        itemStyle: { borderColor: t.dk ? '#181f26' : '#fff', borderWidth: 1 },
+        emphasis: { itemStyle: { borderColor: t.tipText, borderWidth: 1 } },
       }],
     }, true);
     $('#heatLegend').innerHTML = `<span class="muted">${list.length} 只 · 近 24 个月 · 绿=历史低估 红=历史高估</span>`;
@@ -347,8 +362,9 @@ const Features = (() => {
     const defPe = curPe || medPe || 15;
 
     const fr = S.fr;
-    const tpAvg = fr && fr.tp ? fr.tp.avg : null;
-    const curr = (fr && fr.curr) || (S.sym && S.sym.cur) || '';
+    const tpAvg = (f.targetMean > 0) ? f.targetMean : (fr && fr.tp && fr.tp.avg > 0 ? fr.tp.avg : null);
+    const tpSrc = (f.targetMean > 0) ? 'Yahoo Finance' : '投行一致';
+    const curr = (S.sym && S.sym.cur) || (fr && fr.curr) || '';
 
     box.innerHTML = `
       <div class="calc-row">
@@ -383,9 +399,9 @@ const Features = (() => {
       const vs = $('#calcVs');
       if (tpAvg) {
         const gap = (target / tpAvg - 1) * 100;
-        vs.innerHTML = `投行一致目标价 <b>${fmt(tpAvg)}</b> ${esc(curr)}，你的测算${gap >= 0 ? '高出' : '低于'}一致目标价 <b>${Math.abs(gap).toFixed(1)}%</b>`;
+        vs.innerHTML = `${tpSrc}目标价 <b>${fmt(tpAvg)}</b> ${esc(curr)}，你的测算${gap >= 0 ? '高出' : '低于'}一致目标价 <b>${Math.abs(gap).toFixed(1)}%</b>`;
       } else {
-        vs.textContent = '（无投行一致目标价可对照）';
+        vs.textContent = '（无一致目标价可对照）';
       }
     };
     $('#calcPe').oninput = () => { $('#calcPeRange').value = $('#calcPe').value; update(); };
@@ -402,15 +418,17 @@ const Features = (() => {
     if (F.isIndex || !S.rows || !S.rows.length) {
       placeholder('bt', el, '指数或缺少历史序列时不适用'); if (sum) sum.innerHTML = ''; return;
     }
-    const rows = S.rows.filter(r => r.date && r.close > 0 && r.ntmPe > 0);
-    if (rows.length < 60) { placeholder('bt', el, '历史序列过短'); if (sum) sum.innerHTML = ''; return; }
+    const metricKey = ($('#btMetric') && $('#btMetric').value) || 'ntmPe';
+    const metricLabel = { ntmPe: '前瞻 PE', pb: 'PB', ntmPs: '前瞻 PS' }[metricKey] || 'PE';
+    const rows = S.rows.filter(r => r.date && r.close > 0 && r[metricKey] > 0);
+    if (rows.length < 60) { placeholder('bt', el, `该口径（${metricLabel}）历史序列过短`); if (sum) sum.innerHTML = ''; return; }
 
     const thr = clamp(+(($('#btPct') && $('#btPct').value) || 20), 5, 80);
     const hold = +(($('#btHold') && $('#btHold').value) || 12);
-    const vals = rows.map(r => r.ntmPe);
+    const vals = rows.map(r => r[metricKey]);
 
-    // 签名缓存：换股 / 改阈值 / 改持有期 / 数据长度变化才重算，拖动区间滑块不触发重算
-    const sig = `${(S.sym && S.sym.code) || ''}|${S.freq}|${thr}|${hold}|${rows.length}`;
+    // 签名缓存：换股 / 改口径 / 改阈值 / 改持有期 / 数据长度变化才重算
+    const sig = `${(S.sym && S.sym.code) || ''}|${S.freq}|${metricKey}|${thr}|${hold}|${rows.length}|${th().dk ? 1 : 0}`;
     if (sig === F.btSig && F.charts.bt) return;
     F.btSig = sig;
 
@@ -455,28 +473,29 @@ const Features = (() => {
         <div class="rev-kpi"><span class="k">最好 / 最差</span><b style="font-size:13px"><span style="color:${C.long}">+${fmt(best, 0)}%</span> / <span style="color:${C.short}">${fmt(worst, 0)}%</span></b></div>`;
     }
 
+    const t = th();
     const inst = ensure('bt', el);
     inst.setOption({
       animation: false,
       grid: { left: 46, right: 16, top: 20, bottom: 30 },
       tooltip: {
-        backgroundColor: 'rgba(255,255,255,.97)', borderColor: C.line, borderWidth: 1,
-        textStyle: { color: C.ink, fontSize: 12 },
+        backgroundColor: t.tipBg, borderColor: t.tipBorder, borderWidth: 1,
+        textStyle: { color: t.tipText, fontSize: 12 },
         formatter: p => {
           const e = entries[p.dataIndex];
-          return `<b>${e.date}</b> 入场（分位 ${pctStr(e.pct)}）<br/>`
+          return `<b>${e.date}</b> 入场（${metricLabel} 分位 ${pctStr(e.pct)}）<br/>`
             + `持有 ${hold} 个月至 ${e.exitDate}<br/>收益 <b style="color:${e.ret >= 0 ? C.long : C.short}">${e.ret >= 0 ? '+' : ''}${fmt(e.ret, 1)}%</b>`;
         },
       },
       xAxis: {
         type: 'category', data: entries.map(e => e.date),
-        axisLabel: { color: C.ink3, fontSize: 9, hideOverlap: true, formatter: v => String(v).slice(2, 7) },
-        axisLine: { lineStyle: { color: '#cbd2d9' } }, axisTick: { show: false },
+        axisLabel: { color: t.axisText, fontSize: 9, hideOverlap: true, formatter: v => String(v).slice(2, 7) },
+        axisLine: { lineStyle: { color: t.axisLine } }, axisTick: { show: false },
       },
       yAxis: {
-        type: 'value', name: '收益 %', nameTextStyle: { color: C.ink3, fontSize: 10 },
-        axisLabel: { color: C.ink3, fontSize: 10, formatter: v => v + '%' },
-        splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false },
+        type: 'value', name: '收益 %', nameTextStyle: { color: t.axisText, fontSize: 10 },
+        axisLabel: { color: t.axisText, fontSize: 10, formatter: v => v + '%' },
+        splitLine: { lineStyle: { color: t.splitLine } }, axisLine: { show: false },
       },
       series: [{
         type: 'bar', barMaxWidth: 22,
@@ -484,13 +503,13 @@ const Features = (() => {
         markLine: {
           silent: true, symbol: 'none',
           data: [
-            { yAxis: 0, lineStyle: { color: '#cbd2d9', width: 1 }, label: { show: false } },
+            { yAxis: 0, lineStyle: { color: t.axisLine, width: 1 }, label: { show: false } },
             { yAxis: +avg.toFixed(1), lineStyle: { color: C.blue, type: 'dashed', width: 1.2 }, label: { show: true, formatter: '均值 ' + fmt(avg, 1) + '%', color: C.blue, fontSize: 10, position: 'insideEndTop' } },
           ],
         },
       }],
     }, true);
-    $('#btLegend').innerHTML = `<span class="muted">阈值 ${thr}% · 持有 ${hold} 个月 · ${entries.length} 次信号</span>`;
+    $('#btLegend').innerHTML = `<span class="muted">${metricLabel} · 阈值 ${thr}% · 持有 ${hold} 个月 · ${entries.length} 次信号</span>`;
   }
 
   /* ================= 大图模式 ================= */
@@ -604,6 +623,7 @@ const Features = (() => {
     const hm = $('#heatMetric'); if (hm) hm.onchange = renderHeat;
     // 复盘
     const bt = $('#btRun'); if (bt) bt.onclick = renderBacktest;
+    const btm = $('#btMetric'); if (btm) btm.onchange = renderBacktest;
     // 初始未选股票时给分析工具区友好占位，避免空框
     if (!S.sym) {
       placeholder('quad', $('#quadChart'), '输入代码后显示估值×增长象限');

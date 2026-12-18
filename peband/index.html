@@ -4,20 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>估值带终端 · A股 / 港股 / 美股 PE·PB·PS Band（实时）</title>
-<link rel="stylesheet" href="style.css?v=20261210g">
+<link rel="stylesheet" href="style.css?v=20261218a">
 <link rel="stylesheet" href="../common.css">
-<!-- 数据源预连接：首屏要同时打 5 个域，提前做完 DNS + TLS 能省掉每路 100~300ms -->
+<!-- 数据源预连接与静态一致预期预加载 -->
+<link rel="preload" href="data/yf-consensus.json" as="fetch" crossorigin>
 <link rel="preconnect" href="https://qt.gtimg.cn" crossorigin>
 <link rel="preconnect" href="https://web.ifzq.gtimg.cn" crossorigin>
 <link rel="preconnect" href="https://datacenter-web.eastmoney.com" crossorigin>
-<link rel="preconnect" href="https://push2his.eastmoney.com" crossorigin>
 <link rel="preconnect" href="https://reportapi.eastmoney.com" crossorigin>
 <link rel="preconnect" href="https://scanner.tradingview.com" crossorigin>
-<link rel="dns-prefetch" href="//push2his.eastmoney.com">
-<link rel="dns-prefetch" href="//scanner.tradingview.com">
-  <link rel="stylesheet" href="../theme-dark.css">
-  <script src="../theme.js"></script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
 <link rel="stylesheet" href="../shared/unified-ui.css">
 <script src="../shared/unified-echarts.js"></script>
 </head>
@@ -28,13 +26,13 @@
     <nav id="topnav">
       <button class="on" data-view="board">估值看板</button>
       <button data-view="theme">主题估值</button>
-      <button data-view="about">口径说明</button>
     </nav>
     <div class="asof">
       <span class="keep">行情 <b id="asof">—</b></span>
-      <span id="liveTag" class="src live keep">拉取中…</span>
+      <span id="liveTag" class="src live keep">就绪</span>
       <span class="upd-stamp">最近更新 <b>—</b></span>
-      <button id="refreshBtn" class="btn-update" title="重新拉取实时行情与估值">更新</button>
+      <button id="cloudSyncBtn" class="btn tiny cloud-btn" title="触发 GitHub Actions 云端刷新 Yahoo Finance 一致预期与外资投行评级数据">云端同步</button>
+      <button id="refreshBtn" class="btn-update" title="清除本页行情/财报缓存并重新拉取最新数据（保留主题与自选）">更新</button>
     </div>
   </div>
 </header>
@@ -48,10 +46,10 @@
       <div class="field codefield">
         <label>按代码选股 <span class="hint">A股 / 港股 / 美股 / 指数</span></label>
         <div class="codebox">
-          <input id="codeInput" type="text" placeholder="600519 · 0700.HK · AAPL · HSI · 000300" autocomplete="off" spellcheck="false">
+          <input id="codeInput" type="text" placeholder="600519 · 0700.HK · NVDA · BRK.B · HSI · 000300" autocomplete="off" spellcheck="false">
           <button id="codeBtn" class="btn primary">查询</button>
         </div>
-        <div class="codetip">A股 600519 / 000001.SZ　港股 0700 / 0700.HK　美股 AAPL / BRK.B　指数 HSI / HSTECH / SPX / 000300</div>
+        <div class="codetip">A股 600519 / 002594.SZ　港股 0700 / 1211.HK　美股 NVDA / BRK.B　指数 HSI / HSTECH / SPX / 000300</div>
       </div>
       <div class="field">
         <label>估值口径</label>
@@ -60,12 +58,20 @@
           <button data-metric="pb">PB</button>
           <button data-metric="ps">前瞻 PS</button>
         </div>
-        <div class="codetip">倍数 = 当时股价 ÷ 当时未来 12 个月基本面</div>
+        <div class="codetip">NTM = 时间加权未来 12 个月一致预期（Yahoo Finance 优先）</div>
       </div>
       <div class="field rangefield">
-        <label>时间区间 <span class="hint">拖动两端滑块，图表实时跟随</span></label>
+        <label>时间区间 <span class="hint">快捷切换或拖动两端滑块</span></label>
         <div class="rangebox">
-          <div class="rangeval" id="rangeLabel">—</div>
+          <div class="range-top">
+            <div class="rangeval" id="rangeLabel">—</div>
+            <div class="range-presets" id="rangePresets">
+              <button type="button" data-y="1">1Y</button>
+              <button type="button" data-y="3">3Y</button>
+              <button type="button" data-y="5" class="on">5Y</button>
+              <button type="button" data-y="10">10Y</button>
+            </div>
+          </div>
           <div class="dual-range" id="dualRange">
             <div class="dual-track"><div class="dual-fill" id="rangeFill"></div></div>
             <input type="range" id="rangeStart" min="0" max="100" value="50" step="1" aria-label="起始时间">
@@ -81,10 +87,14 @@
     </div>
     <div class="picker-row bottom">
       <div class="field grow">
-        <label>港股快捷样本 <span class="hint">点一下即载入</span></label>
-        <div class="seg" id="indexTabs" style="margin-bottom:8px">
-          <button class="on" data-index="hsi">恒生指数成分</button>
-          <button data-index="hstech">恒生科技成分</button>
+        <label>快捷样本 <span class="hint">跨市场一键切换，点一下即载入</span></label>
+        <div class="seg" id="indexTabs" style="margin-bottom:8px;flex-wrap:wrap">
+          <button class="on" data-index="hsi">恒生指数</button>
+          <button data-index="hstech">恒生科技</button>
+          <button data-index="us">美股核心</button>
+          <button data-index="a">A股核心</button>
+          <button data-index="idx">主要指数</button>
+          <button data-index="watch">★ 自选</button>
         </div>
         <div class="chips" id="chips"></div>
       </div>
@@ -95,20 +105,30 @@
   <section class="card pad" id="detailCard">
     <div class="detail-head">
       <div>
-        <h1 id="stockName">—</h1>
+        <div class="title-line">
+          <h1 id="stockName">—</h1>
+          <button id="starBtn" class="star-btn" title="加入 / 移出自选清单" aria-label="收藏">☆</button>
+        </div>
         <p class="sub" id="stockSub">输入代码或点击样本以查看估值带</p>
       </div>
-      <div class="badge" id="metricBadge">PE (NTM)</div>
+      <div class="detail-actions">
+        <button id="exportPngBtn" class="btn tiny" title="导出当前估值带图表为高清 PNG">导出图</button>
+        <button id="exportCsvBtn" class="btn tiny" title="导出当前区间历史估值与股价序列为 CSV">导出CSV</button>
+        <div class="badge" id="metricBadge">PE (NTM)</div>
+      </div>
     </div>
 
     <div class="kpis" id="kpis">
-      <div class="kpi"><span class="k">股价</span><b class="v" id="kpiPrice">—</b><span class="u" id="kpiCur">—</span></div>
-      <div class="kpi"><span class="k">前瞻 P/E <i class="tip" title="现价 ÷ 未来十二个月每股净利润，分母取下一个财年一致预期，与估值带同一坐标系">?</i></span><b class="v" id="kpiPe">—</b></div>
-      <div class="kpi"><span class="k" id="kpiPePctK">P/E 5年分位 <i class="tip" title="前瞻 P/E 在所选区间内的真实历史前瞻倍数中的位置（不含最新一点）。历史倍数用的是当时的未来十二个月基本面，不是拿今天的 EPS 去除历史价">?</i></span><b class="v" id="kpiPePct">—</b></div>
-      <div class="kpi"><span class="k">前瞻 P/S <i class="tip" title="市值 ÷ 未来十二个月营收，口径与前瞻 P/E 一致">?</i></span><b class="v" id="kpiPs">—</b></div>
-      <div class="kpi"><span class="k" id="kpiPsPctK">P/S 5年分位 <i class="tip" title="前瞻 P/S 在所选区间内的真实历史前瞻倍数中的位置">?</i></span><b class="v" id="kpiPsPct">—</b></div>
-      <div class="kpi"><span class="k" id="kpiPegK">PEG <i class="tip" title="前瞻 PE ÷ 下一财年一致预期 EPS 增速(%)；增速为负或缺失时不适用">?</i></span><b class="v" id="kpiPeg">—</b></div>
+      <div class="kpi"><span class="k">股价 <span id="kpiChg" class="kpi-chg"></span></span><b class="v" id="kpiPrice">—</b><span class="u" id="kpiCur">—</span></div>
+      <div class="kpi"><span class="k">前瞻 P/E <i class="tip" title="现价 ÷ 未来十二个月一致预期 EPS（Yahoo Finance 0y/+1y 精确时间加权优先，缺失时退回 TradingView）">?</i></span><b class="v" id="kpiPe">—</b><span class="u kpi-sub" id="kpiPePct">—</span></div>
+      <div class="kpi"><span class="k">前瞻 P/S <i class="tip" title="市值 ÷ 未来十二个月一致预期营收，与前瞻 P/E 同口径">?</i></span><b class="v" id="kpiPs">—</b><span class="u kpi-sub" id="kpiPsPct">—</span></div>
+      <div class="kpi"><span class="k">PB (MRQ) <i class="tip" title="现价 ÷ 最新每股净资产，右下角为当前区间历史分位">?</i></span><b class="v" id="kpiPb">—</b><span class="u kpi-sub" id="kpiPbPct">—</span></div>
+      <div class="kpi"><span class="k" id="kpiPegK">PEG <i class="tip" title="前瞻 PE ÷ 下一财年一致预期 EPS 增速(%)；增速为负或缺失时不适用">?</i></span><b class="v" id="kpiPeg">—</b><span class="u kpi-sub" id="kpiGrowth">—</span></div>
+      <div class="kpi"><span class="k" id="kpiTpK">一致目标价 <i class="tip" title="Yahoo Finance / 华尔街投行一致目标价及相对现价隐含空间">?</i></span><b class="v" id="kpiTp">—</b><span class="u kpi-sub" id="kpiTpUpside">—</span></div>
     </div>
+
+    <!-- 核心财务质量与分析师共识条（Yahoo Finance 驱动） -->
+    <div class="fund-strip" id="fundStrip" style="display:none"></div>
 
     <div class="chart-block">
       <div class="chart-title">
@@ -117,7 +137,11 @@
           <div class="legend" id="bandLegend"></div>
         </div>
         <div class="band-switches">
-          <label class="switch" title="控制主图股价线上的红/绿实心三角：一致预期修正或投行评级行动，红=上调、绿=下调；三角上不显示数字，悬停可查看机构、评级、目标价变动明细">
+          <div class="seg small" id="bandModeTabs" title="切换估值倍数走势图或经典股价 PE/PB/PS 通道河图">
+            <button class="on" data-mode="mult">倍数分位</button>
+            <button data-mode="river">股价估值带</button>
+          </div>
+          <label class="switch" title="控制主图股价线上的红/绿实心三角：一致预期修正或投行评级行动，红=上调、绿=下调；悬停查看明细">
             <input type="checkbox" id="frMarkToggle"><span class="track"></span><span class="stxt">预期调整</span>
           </label>
           <label class="switch" title="显示历史估值均值 ±1 倍标准差区间">
@@ -154,10 +178,12 @@
     <div class="chart-block" id="revisionBlock">
       <div class="chart-title">
         <div>
-          <h3 id="revisionTitle">分析师预期修正</h3>
+          <h3 id="revisionTitle">分析师一致预期与修正</h3>
           <div class="legend" id="revisionLegend">正在加载分析师一致预期数据…</div>
         </div>
       </div>
+      <!-- Yahoo Finance 多期一致预期 & EPS 修正动量面板 -->
+      <div class="yf-est-panel" id="yfEstPanel" style="display:none"></div>
       <div class="rev-summary" id="revSummary"></div>
       <div id="revConsChart" class="chart short"></div>
 
@@ -172,18 +198,8 @@
         </table>
       </div>
       <div class="footnote" id="revFootnote">
-        <b>A 股</b>：东方财富研报中心逐篇券商研报对当前财年（FY）的 <b>EPS 预测</b>。
-        <b>美股</b>：改用<b>外资投行一致目标价</b>（stockanalysis.com 汇总的高盛 / 摩根士丹利 / 瑞银等华尔街投行评级行动，不再用东财）。
-        <b>港股</b>：<b>东方财富港股评级行动目标价 + 外资投行一致目标价两者综合</b>（事件表内以「东财」「外资」「东财+外资」标注来源）。
-        目标价为原始币种（港股港元 / 美股美元），未做汇率折算。算法一致：一致预期取最近 <b>8 家机构各自最新预测</b>的均值；
-        把相隔不超过 10 天的记录聚成一波，当这一波把一致预期均值推动 <b>±3% 以上</b>记为一次修正事件（同一轮调整设 18 天冷却，避免重复计数）。
-        「上调 / 下调」按机构本次相对其上一次预测的方向统计，首次覆盖以修正前一致预期为基准；修正广度 / 幅度统计最近 <b>120 天</b>。
-        <b>港美股</b>的表格把「大幅变动事件」与外资投行的<b>逐条评级行动</b>合并展示（后者以「评级行动」标记、幅度列显示该机构本次目标价调整幅度）；
-        评级行动数据来自 <b>stockanalysis.com</b> 汇总的外资投行 / 港股大行评级行动（服务端每日定时抓取的静态数据），目标价为<b>原始币种 HKD / USD</b>，未做汇率折算。
-        <b>估值带主图</b>股价线与本区块的<b>一致预期走势图</b>上均以<b>红 / 绿实心三角</b>标注方向：图上每一个三角与下方表格的每一行<b>一一对应</b>——
-        <b>红色▲=上调、绿色▼=下调</b>（灰点=维持评级），同一天多条按各自方向分别标注、横向错开。
-        <b>估值带主图</b>上的三角不显示数字（保持图面简洁），但悬停即可查看该行的机构、评级、动作、目标价前→后与 analyst 明细；本区块<b>一致预期走势图</b>与下方表格同样可查。
-        三角由图上方「预期调整」开关统一显示 / 关闭；不再绘制事件竖虚线，以免图面杂乱。预测存在幸存与乐观偏差，仅供研究参考。
+        一致预期优先采用 <b>Yahoo Finance</b>（含 0q/+1q/0y/+1y EPS 与营收一致预期、7/30/90 天预期修正动量、分析师评级分布与目标价区间），
+        港股与美股逐条投行评级行动由 <b>stockanalysis.com</b> 与东方财富综合补全，A 股逐篇研报 EPS 修正取自东方财富研报中心。数据仅供研究参考。
       </div>
     </div>
   </section>
@@ -193,7 +209,7 @@
     <div class="table-head">
       <div>
         <h2 id="tableTitle">同业对比</h2>
-        <p class="sub" id="tableSub">同一时点、同一口径的横截面；倍数均为未来十二个月口径，分位列为各股自身近五年（周频）历史分位；点任意一行可切换到该股</p>
+        <p class="sub" id="tableSub">同一时点、同一口径的横截面；倍数均为未来十二个月口径（Yahoo Finance 优先），分位列为各股自身近五年（周频）历史分位；点任意一行可切换到该股</p>
       </div>
     </div>
     <div class="tablewrap">
@@ -213,9 +229,8 @@
       </table>
     </div>
     <div class="footnote" id="footnote">
-      倍数一律为<b>当前价 ÷ 未来十二个月每股基本面</b>：历史段用 t+12 那期已实际披露的 TTM 基本面（事后实现的未来十二个月），
-      最近十二个月用一致预期外推；A 股财报取东方财富交易所口径，港股、美股按报告期还原 TTM 净利润与营收。
-      <b>5 年分位</b>因此是真实的历史前瞻倍数分位，不是股价分位。数据仅供研究参考，不构成投资建议。
+      历史股价已统一按纯拆合股前复权（含拆股、送转与合股，不含现金分红再投资以防高股息股历史估值虚低），与当前股本每股基本面完全对齐。
+      前瞻倍数 = 股价 ÷ 未来十二个月每股基本面（历史段取事后实现的 t+12 TTM，近十二个月由 Yahoo Finance 0y/+1y 精确时间加权一致预期平滑过渡）。数据仅供研究参考，不构成投资建议。
     </div>
   </section>
 
@@ -239,7 +254,7 @@
         </div>
         <div class="tool-block">
           <div class="chart-title">
-            <div><h3>目标价测算器</h3><div class="legend" id="calcLegend">给定合理 PE × 一致预期 EPS → 目标价，与投行一致目标价对照</div></div>
+            <div><h3>目标价测算器</h3><div class="legend" id="calcLegend">给定合理 PE × 一致预期 EPS → 目标价，与一致目标价对照</div></div>
           </div>
           <div id="calcBox" class="calc-box"></div>
         </div>
@@ -257,9 +272,10 @@
         </div>
         <div class="tool-block">
           <div class="chart-title">
-            <div><h3>低估值买入复盘</h3><div class="legend" id="btLegend">历史上 PE 分位跌破阈值后买入，统计后续 N 个月收益分布</div></div>
+            <div><h3>低估值买入复盘</h3><div class="legend" id="btLegend">历史上估值分位跌破阈值后买入，统计后续 N 个月收益分布</div></div>
           </div>
           <div class="bt-controls">
+            <label>口径 <select id="btMetric" class="sel mini"><option value="ntmPe" selected>前瞻 PE</option><option value="pb">PB</option><option value="ntmPs">前瞻 PS</option></select></label>
             <label>分位阈值 <input type="number" id="btPct" min="5" max="80" step="5" value="20"></label>
             <label>持有期 <select id="btHold" class="sel mini"><option value="3">3 个月</option><option value="6">6 个月</option><option value="12" selected>12 个月</option><option value="24">24 个月</option></select></label>
             <button class="btn primary tiny" id="btRun">复盘</button>
@@ -272,7 +288,7 @@
       <!-- 热力图：跨列通栏，24 列需要足够的横向空间 -->
       <div class="tool-block tool-wide">
         <div class="chart-title">
-          <div><h3>同业估值分位热力图</h3><div class="legend" id="heatLegend">行=同业，列=近 24 个月（周频）；颜色=该股当周 PE 历史分位</div></div>
+          <div><h3>同业估值分位热力图</h3><div class="legend" id="heatLegend">行=同业，列=近 24 个月（周频）；颜色=该股当周估值历史分位</div></div>
           <div class="band-switches">
             <select id="heatMetric" class="sel mini" title="选择估值口径">
               <option value="pe">PE 分位</option><option value="ps">PS 分位</option><option value="pb">PB 分位</option>
@@ -370,8 +386,8 @@
       <div class="kpi"><span class="k">加权 NTM P/E</span><b class="v" id="tPe">—</b></div>
       <div class="kpi"><span class="k">加权 NTM P/S</span><b class="v" id="tPs">—</b></div>
       <div class="kpi"><span class="k">加权 PB</span><b class="v" id="tPb">—</b></div>
-      <div class="kpi"><span class="k" id="tPePctK">P/E 分位</span><b class="v" id="tPePct">—</b></div>
-      <div class="kpi"><span class="k" id="tPsPctK">P/S 分位</span><b class="v" id="tPsPct">—</b></div>
+      <div class="kpi"><span class="k" id="tPePctK">P/E 区间分位</span><b class="v" id="tPePct">—</b></div>
+      <div class="kpi"><span class="k" id="tPsPctK">P/S 区间分位</span><b class="v" id="tPsPct">—</b></div>
     </div>
     <div class="chart-title">
       <div>
@@ -395,184 +411,20 @@
     <div id="themeChart" class="chart"></div>
     <div class="footnote" id="themeFootnote">
       主题倍数采用<b>整体法</b>：Σ权重 ÷ Σ(成分权重 ÷ 成分倍数)，等价于按盈利/营收/净资产加权的平均值，避免小市值股放大倍数。
-      权重用<b>对应市场的流通市值</b>（自由流通股本 × 价格，指数编制同口径；无流通数据时退回总市值，表格中以 ≈ 标注）。
-      单一成分设权重上限，按主题成分数分档：<b>≤5 只 40%、6~9 只 30%、10~19 只 25%、≥20 只 20%</b>，
-      触限成分在权重列标 *，超出部分按比例再分配给未触限成分（历史序列逐日同样施加）。
-      历史权重 = 当前流通市值 ×（拆股修正后的当时价 ÷ 当前价），拆股在数据层已统一换算到当前股本口径（见「数据来源」）；新上市或数据不足的成分在对应时点自动剔除，不参与加权。<br/>
-      勾选<b>加权股价</b>会在图上叠加一条<b>先归一化再按权重加权的股价走势</b>（右轴，所选区间起点=100）：每只成分股价先除以区间首日价格归一化，再按与估值相同的当日流通市值权重加权，用于直观看估值变化来自股价还是盈利。
+      权重采用自由流通市值并施加单一成分权重上限（≤5 只 40%、6~9 只 30%、10~19 只 25%、≥20 只 20%），历史股价已统一完成纯拆合股前复权。
     </div>
   </section>
 
-</div>
-</div>
-
-<!-- 口径说明 -->
-<div class="page" id="view-about">
-<div class="wrap">
-  <section class="card pad">
-    <h1>口径与数据说明</h1>
-    <p class="sub">浏览器直连数据源，服务器上不存任何行情快照</p>
-    <div class="doc">
-      <h3>为什么可以「静态托管 + 实时数据」</h3>
-      <p>GitHub Pages 只能托管静态文件，不能跑后端。所以数据全部由<b>浏览器直接请求</b>带 CORS 的公开接口，
-      页面本身只是一段 HTML/CSS/JS。打开页面 = 一次真实取数；浏览器里只做短缓存（行情 20 秒、财报与估值 12 小时、汇率 6 小时），过期即重新请求。
-      财报数据即使命中本地缓存，也会按当前规则<b>重新计算季度 / 半年度标签</b>，避免旧缓存继续显示过期标签。</p>
-
-      <h3>数据来源</h3>
-      <p><b>行情</b>：腾讯 <code>qt.gtimg.cn</code>，A 股 / 港股 / 美股 / 指数同一接口，60 秒刷新一次。<br/>
-      <b>日线 / 周线</b>：A 股 / 港股 / 指数用腾讯 <code>kline/kline</code>，最长 10 年收盘价，单次最多 2000 根、自动往前翻页补取。<br/>
-      <b>拆股 / 合股修正（不猜比例）</b>：复权因子直接取自数据商的权威记录，不从价格跳变反推、也不用事件表硬编码。
-      <br/>· <b>美股</b>：东方财富<b>后复权</b>（<code>fqt=2</code>）序列，按最新点归一化到实时价。后复权从上市首日起逐段累乘，
-      没有「折算到当前」的累积误差（东财前复权 <code>fqt=1</code> 在 AVGO 2016 年重组等复杂情形会把早期价格算成 0.1 美元这类脏值），
-      因此改用后复权。复权已把拆股 / 合股 / 分红还原到当前股本口径，价格序列天然连续，与「净利 ÷ 当前股数」的每股口径一致。
-      <br/>· <b>港股</b>：腾讯前复权接口返回完整逐日数据，用「前复权 ÷ 不复权」的比值还原拆股台阶。
-      早期版本靠价格跳变猜 1/N 比例，NVDA 2024 拆股前 PE 一度显示 400x、GOOGL 2022 拆股前 460x 的假值；现全部改为权威复权数据，整条序列连续、当前 PE 与 TradingView 下财年共识一致。<br/>
-      <b>美股代码别名</b>：<code>BRK</code> / <code>BRKB</code> / <code>BRK-B</code> / <code>BRK/B</code> 统一识别为 <code>BRK.B</code>（B 股，默认），
-      <code>BRKA</code> / <code>BRK-A</code> / <code>BRK/A</code> 识别为 <code>BRK.A</code>（A 股），其余大小写、<code>/</code> 与 <code>.</code> 写法自动归一化。<br/>
-      <b>A 股估值</b>：东方财富 <code>RPT_VALUEANALYSIS_DET</code>，交易所口径的<b>日频</b> PE_TTM / PB_MRQ / PS_TTM（序列自 2018 年起）。<br/>
-      <b>A 股单季 EPS / 营收</b>：<code>RPT_F10_FINANCE_MAINFINADATA</code>，按报告期累计值差分还原单期。<br/>
-      <b>港股 / 美股财报</b>：<code>RPT_HKF10_FN_MAININDICATOR</code> / <code>RPT_USF10_FN_GMAININDICATOR</code>，按报告期还原 TTM 净利润、营收、每股净资产，以及单期 EPS 与营收。
-      东财美股主指标表缺一部分股票（摩根大通、高盛、美银、摩根士丹利、伯克希尔、沃尔玛等金融与零售龙头），
-      这些标的自动退回 TradingView 共识近似：<b>分母取当前一致预期口径、全历史持有不变</b>——EPS 锚用 TTM 实际值（末段渐变到下一财年共识），
-      净资产锚用 TV 最新每股净资产（顺带让这些美股的 PB 估值带可用）。历史带因此只反映价格变化、不含财报台阶，
-      图例与主题成分表会标注「共识近似」，估值水平可信、历史分位只作参考。<br/>
-      <b>一致预期与同业</b>：TradingView 扫描接口，取下一财年 EPS / 营收共识、本季与下季（或本半年与下半年）共识、行业分类，以及同行业市值前 30 只的横截面。</p>
-
-      <h3>核心口径：倍数 = 股价 ÷ 未来十二个月每股基本面</h3>
-      <p>PE 与 PS 都是<b>前瞻（NTM）</b>口径，PB 没有前瞻概念，仍是 MRQ。</p>
-      <p>未来十二个月的每股基本面（EPS 或每股营收）分两段取：</p>
-      <p>· <b>历史段</b>（该月 + 12 个月 ≤ 今天）：直接取 <code>t+12</code> 那一期已经实际披露的 TTM 基本面——也就是「事后实现的未来十二个月」。<br/>
-      · <b>最近十二个月</b>（<code>t+12</code> 还没发生）：用 <code>t</code> 期 TTM × (1 + 一致预期隐含的十二个月增速)，增速由 TradingView 的下一个财年共识相对 TTM 求得。</p>
-      <p>两段定义相同（都是「十二个月后往回看的 TTM」），所以在拼接处是连续的；今天这一点与 KPI 里的「前瞻 P/E」完全一致。
-      需要说明：历史段用的是<b>事后实现值</b>而不是当时的市场一致预期（历史一致预期没有公开数据源），
-      所以估值带回答的是「当时的股价相当于后来那十二个月盈利的多少倍」，而不是「当时市场预期多少倍」。</p>
-
-      <h3>TTM 是怎么还原的</h3>
-      <p>年报直接就是 TTM；中报、三季报用 <code>上年年报 + (本期累计 − 去年同期累计)</code>；单季报用最近四个单季之和。
-      港股财报按报告期后 45 天视为市场已知，最新一期若东财已有数据则按当天生效。
-      港股、美股财报币种与报价币种不一致时（例如中资港股以人民币记账），按当日汇率折算到报价币种。
-      东财给港股财报的币种字段一律写 HKD，实际数值是公司的记账币种，所以页面会用「我们的 TTM 营收 ÷ TradingView 的 TTM 营收」
-      反推一次记账币种，否则腾讯、阿里这类公司的 PE / PS 会整体偏高约 10%。银行 H 股（如工行 1398）TradingView 常不提供 TTM 营收，
-      此时改用「东财最近单季 EPS ÷ TradingView 最近单季实际 EPS」反推——两者是同季度的实际值、口径本应一致，比值偏离 1 就说明币种不同；
-      少了这层兜底，工行 H 的人民币财报会被拿去除以港币口径的季度预测，EPS 同比虚高到 +22% / +30%。
-      若最近单季本身亏损（如国寿 2628，单季 EPS 为负）导致单季锚失效、且营收比又对不上任何汇率，
-      则在 TradingView 的 TTM EPS 与东财 TTM 严重背离时按「中资港股以人民币记账」回退到 CNY，避免币种停在错误的 HKD。</p>
-
-      <h3>估值带与分位：区间与频率可选</h3>
-      <p>把所选区间内的不复权收盘价与<b>当期</b>的未来十二个月每股基本面逐点相除，得到历史前瞻倍数序列，
-      取<b>除最新一点以外</b>的全部样本的 P10 / P25 / P50 / P75 / P90 画成估值带。
-      <b>分位</b>就是当前前瞻倍数在这段样本里的位置——因为分母是当时的未来盈利而不是今天的 EPS，它和「股价分位」不是一回事。
-      倍数超过 200x 视为无意义（基本面接近 0），不参与统计。</p>
-      <p><b>时间区间用两端滑块</b>指定起止（覆盖最长 10 年窗口），拖动时估值带、分位与 KPI <b>实时重算</b>，且起止位置会被记住。
-      页面一次性拉满 10 年数据、滑块只做前端过滤，所以拖动零网络请求。频率 <b>日度 / 周度</b>，估值与股价用同一套重采样：港股、美股直接拉对应周期的 K 线；
-      A 股取东财日频估值序列，周度按自然周取最后一个交易日。周度采样点数少、噪声小，日度更能看清短窗口的极值。
-      10 年日线约 2500 个点，首次加载要翻页补取，之后走浏览器缓存。</p>
-      <p>打开<b>±1σ 区间</b>开关后，图上用与倍数折线同色的浅色稀疏虚线画出历史估值均值上下一个标准差的边界与区域，
-      悬停时提示当前估值相对均值处于几个标准差（z = (当前 − 均值) ÷ 标准差）。标准差用所选区间内除最新点以外样本的<b>总体标准差</b>，与分位同一窗口。
-      图上不再绘制按四分位区间染色的红绿背景色块，只保留极淡的 ±1σ 区域。</p>
-      <p><b>估值带的台阶是真实的财报台阶</b>：分母是披露后的滚动十二个月基本面，每份财报披露日会产生一个台阶，不是数据毛刺。
-      财报「生效日」的取法：美股用东财真实公告日（重述行的公告日晚于期末 100 天时视为已被后续财报刷新，退回期末 +45 天近似）；
-      港股东财没有公告日字段，按披露惯例近似——年报（12 月末年结）约 2.5 个月后发布，取期末 +75 天，中报 / 季报取期末 +45 天。
-      台阶幅度取决于基本面本身：处置子公司、投资重估这类一次性损益会让 TTM 单期跳 30%~40%（如腾讯 2022Q4 处置美团），
-      保险股的投资收益波动也会带来 ±30% 的常见台阶——这些是 IFRS 归母净利的如实反映，本页不做平滑修饰。</p>
-
-      <h3>主题估值</h3>
-      <p>把同一市场的多只股票组成一个主题，按<b>整体法</b>计算主题的未来十二个月 PE / PS 与 PB：
-      权重用<b>对应市场的流通市值</b>（自由流通股本 × 价格，与指数编制的自由流通口径一致，如茅台约 38%、工行这类国家队高持股银行流通比例很低），
-      无流通股本数据的成分退回总市值并在表格标注。主题倍数 = Σ权重 ÷ Σ(成分权重 ÷ 成分倍数)，等价于按盈利 / 营收 / 净资产加权的平均值，避免小市值股把倍数拉飞。
-      为避免单一巨头主导整个主题，按成分数分档设置<b>单一权重上限</b>：≤5 只 40%、6~9 只 30%、10~19 只 25%、≥20 只 20%，
-      超限部分按比例再分配给未触限成分（苹果、腾讯这类巨头通常触限，表格里标 *）。
-      历史权重 = 当前流通市值 ×（拆股修正后的当时价 ÷ 当前价），拆股统一在数据层修正，不再二次缩放；
-      新上市或某时点数据不足的成分自动剔除、不参与那一天加权。A 股 / 港股 / 美股各内置两个默认主题，成分标签与主题可增删改，
-      时间区间同样用两端滑块，所有编辑与滑块位置都保存在本地。权重用流通市值并设单一上限（见上）；
-      东财缺财报的美股金融成分（摩根大通、高盛等）退回 TradingView 共识近似并在状态列标注；
-      美股财报没有逐期每股净资产，除共识近似成分外 PB 一栏如实显示 —。</p>
-
-      <h3>季度 EPS / 营收同比增速</h3>
-      <p>按报告期的累计值差分还原<b>单期</b> EPS 与<b>单期</b>营收，与去年同跨度、同报告期的那一期相比得到同比。
-      有季报的公司按季度展示（A 股、美股，以及腾讯这类按季披露的港股），只有中报 / 年报的公司自动切成<b>半年度</b>口径。</p>
-      <p><b>季度标签一律用自然年日历季度</b>（<code>2026Q3</code> = 2026 年 7~9 月那一季），不按财年命名：
-      财年标签对非 12 月截止的公司只有误导——英伟达的 <code>FY27Q3</code> 其实是 2026 年 10 月那一季。
-      52/53 周财年的季度可能落在下个季度的头几天（1/3、4/2、7/3、10/2），会归到上一季。
-      横轴每个季度都会标出，窗口再窄也只是倾斜显示，不会漏掉某一季。</p>
-      <p>财年信息不丢：鼠标悬停的提示里给出 <code>FY27Q3</code>，一致预期表格里也有「财年」一列（12 月截止的公司省略，与日历季度重复）。
-      财年第几季由「报告期距所属财年年报日还有几个月」反推，而不是拿财年截止月去比月份——
-      好市多、博通这类财年截止日在相邻两个月之间摆动的公司，用月份算会整体错位一格。</p>
-      <p>末尾的浅色虚线柱是<b>一致预期</b>，一般两根：季度口径取 TradingView 的本季（<code>fq</code>）与下季（<code>next_fq</code>）共识，
-      半年度口径取本半年（<code>next_fh</code>）与「下一财年 − 本半年」（<code>next_fy − next_fh</code>），营收同理。
-      其中 <code>next_fh</code> 是「<code>next_fq</code> 及紧随其后一季」的<b>滚动两季合计</b>，并非按财年切的 H1/H2，可以跨财年；
-      因此「<code>next_fh − next_fq</code>」得到的就是紧随其后那一季（英伟达 1 月财年：<code>2027Q1=FY27Q4</code>、<code>2027Q2=FY28Q1</code> 都落在滚动半年里），
-      标成「半年共识推算」。半年度披露的公司第二期则用「下一财年 − 下一半年」（EPS 用 <code>next_fy − next_fh</code>）得到另一半年。
-      只有当减出来的值为正、与基准期同量级（0.3~3 倍）且期次连续时才保留，明显对不上时宁可少画一根柱——
-      TradingView 偶发把「下一财年营收」错填进 <code>next_fh</code>（如友邦两者几乎相等），相减只剩残差，
-      这种假数据（曾算出 −99.9% 的假同比）会被同量级校验挡掉。同比基数为去年同一期间的实际值；基数为负时不计算同比，显示 —。</p>
-      <p><b>年度共识只作兜底</b>：保险、部分银行这类标的 TradingView 只给年度共识（<code>earnings_forecast_fy</code>），
-      季度 / 半年度字段全是空，表格原本整片空白。这时才用「去年同期 × (1 + 年度共识隐含增速)」补出缺的期次，
-      来源标成<b>年度共识推算</b>——同比就等于年度增速，是推算，所以写明是推算。
-      已有季度 / 半年度共识的标的不会落入这条兜底：<code>next_fy</code> 可能与 TTM 高度重叠（英伟达 FY2027 截至 2027 年 1 月，
-      <code>next_fy</code> 约等于 TTM 加上 <code>2027Q1</code>），此时 <code>next_fy ÷ TTM − 1</code> 不是未来单季增速，
-      拿它造同比会得到 +2.9% / +16.9% 这种假数据。</p>
-      <p><b>混合披露</b>：港股有些公司只发「半年累计 + 三季报 + 四季报」，没有一季报（美团）。
-      这种标的不强行统一口径，按披露原样展示，标签自己写明是 <code>H</code> 还是 <code>Q</code>，同比只在同跨度之间比；
-      只有「每期都能凑出 4 个季度」的公司才按纯季度轴画。</p>
-      <p>一致预期是「报价币种」、财报是「报表币种」，先按当日汇率折到报表币种；
-      再按双方最新的 TTM 对齐每股口径（阿里 ADR 一份等于 8 股普通股，不折算会把同比算成 +1100%）。
-      TradingView 的下一季共识有时还停在刚披露的那一季：当它与<b>同一数据源</b>记录的最近单季实际 EPS / 营收接近时（分别 &lt;4% / &lt;10%）就后移一格，而不是把已公布的季度标成未来；
-      不再拿东财算出的单季 EPS 做跨源宽松比较（那会把工行这类季度 EPS 平稳的银行误判成「未滚动」）。</p>
-
-      <h3>分析师预期修正（revision breadth / magnitude）</h3>
-      <p>在<b>个股详情</b>里新增「分析师预期修正」区块（港美股的外资投行 / 港股大行<b>逐条评级行动</b>并入事件表统一展示），
-      并在<b>主图的股价线</b>与<b>本区块的一致预期走势图</b>上以<b>红 / 绿实心三角</b>统一标出预期变动：<b>红色▲ = 上调、绿色▼ = 下调</b>（灰点 = 维持）。
-      图上每一个三角与下方表格的每一行<b>一一对应</b>：一条「预期修正事件」或「投行评级行动」就是一个三角，各按自身方向着色，同一天多条横向错开。
-      <b>估值带主图</b>的三角上不显示数字，悬停即可查看该行的机构、评级、动作、目标价前→后与 analyst 明细（一致预期走势图与下方表格同样可查）。
-      由图上方「预期调整」开关统一显示 / 关闭，不再画竖直虚线。三个市场都支持，口径按数据来源分两种：</p>
-      <p><b>A 股 — EPS 一致预期</b>：数据来自东方财富研报中心逐篇券商研报，每篇带机构名、发布日期、评级以及对未来三个财年的 EPS 预测。
-      <b>港股 — 目标价一致预期</b>：综合<b>东方财富港股评级行动目标价</b>与<b>外资投行一致目标价</b>（stockanalysis.com）两部分——上方 5 张小卡片分别给出综合值、东财评级条数与外资一致目标价，
-      事件表内以「东财」「外资」「东财+外资」标注来源。<b>美股 — 目标价一致预期</b>：仅用<b>外资投行一致目标价</b>（stockanalysis.com，不再用东财）。
-      港股为港元、美股为美元，均为原始币种、未做汇率折算。指数不参与。三种口径共用同一套修正检测算法。</p>
-      <p><b>（仅 A 股）财年对齐</b>是关键：研报里的「今年 / 明年 / 后年」是相对<b>研报发布年份</b>的，而非一个固定的当前年。
-      要得到某个固定财年（例如 FY2026）的一致预期演变，必须跨发布年份收集指向该财年的预测——
-      2024 年研报的「后年」、2025 年的「明年」、2026 年的「今年」——否则会把不同财年的预测混在一起，得出假的下调序列。
-      页面自动选取<b>预测覆盖最多</b>的财年作为目标 FY（通常是当前财年）。目标价口径（港股 / 美股）无财年概念，直接用逐条目标价行动形成时序。</p>
-      <p><b>一致预期 EPS</b> = 截至该时点、最近 <b>8 家不同机构各自最新预测</b>的均值（至少 3 家才计算），
-      随研报逐篇更新形成时序。<b>修正事件</b>：把相隔不超过 10 天的研报聚成一波，若这一波把一致预期均值推动 <b>≥ ±3%</b> 即记一次事件；
-      单家机构要 ≥ ±6% 才算，同一轮调整设 <b>18 天冷却</b>，避免财报季密集研报被重复计数。
-      「上调 / 下调家数」按机构<b>本篇相对其上一篇同财年预测</b>的方向统计（间隔超过 400 天或首次覆盖，则以修正前一致预期为基准）。</p>
-      <p><b>修正广度（breadth）</b> = 最近 120 天内，相对各自上一期预测有明确上调 / 下调的机构家数（每家只取窗口内最新一条）；
-      <b>净修正方向</b> = 上调家数 − 下调家数（净家数，小样本下比百分比更不易误导）；
-      <b>修正幅度（magnitude）</b> = 同期一致预期（A 股 EPS / 港美股目标价）窗口首 → 末的变化百分比。图上与表格里点开「明细」，
-      可看到每条记录的机构、日期、本次预测值、较上期变化，以及评级与研报标题 / 目标价行动。
-      分析师预测天然存在<b>乐观偏差与幸存偏差</b>（只有覆盖中的机构进入样本，停止覆盖的不计入），且分布稀疏、财报季集中，
-      因此这里刻画的是<b>预期被修正的方向与力度</b>，不是全市场预期本身；仅供研究参考。</p>
-
-      <h3>同业对比</h3>
-      <p>同市场、同行业、市值靠前约 30 只的实时横截面（多取十几只用于剔除没有财报、无法算分位的标的）。倍数一律为<b>未来十二个月口径</b>；
-      每一行的「5 年分位」是该股自身近五年（周频采样）历史前瞻倍数中的位置——所以它比单纯的横截面排名更有信息量：
-      一只 P/E 30x 的股票，如果它自己五年都在 40x 以上，分位可能只有 P10。
-      这一列固定用 5 年窗口，不随上方区间切换，逐只异步计算。</p>
-
-      <h3>不支持或需要说明的地方</h3>
-      <p>· <b>指数</b>没有 EPS 序列，估值带退化为<b>点位分位带</b>（P10~P90 的指数点位），页面会明确标注。<br/>
-      · <b>美股 PB</b>：东财美股财报不提供逐期每股净资产，该口径显示 —。<br/>
-      · <b>美股 PS</b>：历史每股营收用当前股本折算，回购较多的公司会有几个点的偏差。<br/>
-      · <b>前瞻倍数</b>依赖分析师覆盖，小市值股票共识样本少、偏差大；完全没有共识的公司退回 TTM 口径。<br/>
-      · <b>A 股估值序列</b>自 2018-01 起，选 10 年只能看到这 8 年多的分位；港股、美股日线可覆盖完整 10 年。<br/>
-      · 亏损公司 PE 为负，直接显示 —，不做任何系数兜底。</p>
-
-      <h3>本地运行</h3>
-      <p>直接双击 <code>index.html</code> 即可（<code>file://</code> 下也能跨域请求）。或 <code>node server.js</code> 后访问
-      <code>http://localhost:8787</code>。</p>
-    </div>
-  </section>
 </div>
 </div>
 
 <script src="vendor/echarts.min.js"></script>
-<script src="universe.js"></script>
-<script src="live.js?v=20261210g"></script>
-<script src="app.js?v=20261210g"></script>
-<script src="theme.js?v=20261210g"></script>
-<script src="features.js?v=20261210g"></script>
+<script src="../common-update.js"></script>
+<script src="universe.js?v=20261218a"></script>
+<script src="live.js?v=20261218b"></script>
+<script src="app.js?v=20261218b"></script>
+<script src="theme.js?v=20261218b"></script>
+<script src="features.js?v=20261218b"></script>
 <script src="../header.js"></script>
 <script>DeskHeader.init({ asof: "" });</script>
 <script src="../nav-edit.js" defer></script>

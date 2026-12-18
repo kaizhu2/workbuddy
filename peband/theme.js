@@ -89,7 +89,7 @@ const Theme = (() => {
 
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
-  const fmtM = v => (v == null || !isFinite(v)) ? '—' : (Math.abs(v) < 0.1 ? Number(v).toFixed(3) : Math.abs(v) < 10 ? Number(v).toFixed(2) : Number(v).toFixed(1));
+  const fmtM = v => (v == null || !isFinite(v)) ? '—' : (v === 0 ? '0' : Math.abs(v) < 0.1 ? Number(v).toFixed(3) : Math.abs(v) < 10 ? Number(v).toFixed(2) : Number(v).toFixed(1));
 
   function read(key, fb) { try { return JSON.parse(localStorage.getItem(key)) || fb; } catch (e) { return fb; } }
   function write(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
@@ -437,21 +437,22 @@ const Theme = (() => {
 
   /**
    * 先归一化再按权重加权的股价走势：
-   * 每只成分当日价 ÷ 该成分在区间首日的价格（归一化，消除量级差异），
+   * 每只成分当日价 ÷ 该成分在区间首日（或前 5 个交易日内首个有效日）的价格，
    * 再按与估值相同的「当日流通市值 + 单一上限封顶」权重加权，区间起点=100。
-   * 与 aggregate() 共用 capFor/capWeights/weightOf，口径一致。
    */
   function weightedPrice(rows) {
     if (!rows || rows.length < 2) return null;
     const t = current(); if (!t) return null;
     const capBase = t.members.length;
     const dates = rows.map(r => r.date);
-    const first = dates[0];
-    // 每只成分在区间首日的收盘价（作为归一化基准）
+    const headDates = dates.slice(0, 6);
     const baseClose = {};
     t.members.forEach(m => {
       const c = cache[m.code];
-      if (c && !c.err && c.byDate[first] && c.byDate[first].close > 0) baseClose[m.code] = c.byDate[first].close;
+      if (!c || c.err) return;
+      for (const hd of headDates) {
+        if (c.byDate[hd] && c.byDate[hd].close > 0) { baseClose[m.code] = c.byDate[hd].close; break; }
+      }
     });
     if (!Object.keys(baseClose).length) return null;
     const out = [];
@@ -468,18 +469,20 @@ const Theme = (() => {
       const f = capWeights(ws, cap); if (!f) { out.push(null); return; }
       let sum = 0;
       f.forEach((fi, i) => { sum += fi * norms[i]; });
-      out.push(+(sum * 100).toFixed(3));  // f 已归一化，起点≈100
+      out.push(+(sum * 100).toFixed(3));
     });
     return out;
   }
 
   function stat(rows, key) {
-    const vals = rows.map(r => r[key]).filter(v => v > 0 && isFinite(v)).sort((a, b) => a - b);
-    if (vals.length < 15) return null;
+    const validPts = rows.map(r => r[key]).filter(v => v != null && v > 0 && isFinite(v));
+    if (validPts.length < 16) return null;
+    const last = validPts[validPts.length - 1];
+    // 与个股看板一致：排除最新一点后计算历史分位数与均值/标准差
+    const vals = validPts.slice(0, validPts.length - 1).sort((a, b) => a - b);
     const n = vals.length;
     const mean = vals.reduce((s, v) => s + v, 0) / n;
     const std = Math.sqrt(vals.reduce((s, v) => s + (v - mean) ** 2, 0) / n);
-    const last = rows[rows.length - 1][key];
     const q = p => { const i = (n - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return lo === hi ? vals[lo] : vals[lo] + (vals[hi] - vals[lo]) * (i - lo); };
     return {
       n, mean, std,
@@ -517,93 +520,112 @@ const Theme = (() => {
       $('#themeBandLegend').textContent = '';
       return;
     }
+    const dk = document.documentElement.getAttribute('data-theme') === 'dark';
+    const tipBg = dk ? 'rgba(24,31,38,.96)' : 'rgba(255,255,255,.97)';
+    const tipBorder = dk ? '#2b3541' : '#e3e6ea';
+    const tipText = dk ? '#e6edf3' : '#101418';
+    const axisLine = dk ? '#334150' : '#cbd2d9';
+    const axisText = dk ? '#8b98a6' : '#6b7580';
+    const splitLine = dk ? '#232c36' : '#f0f2f5';
     const dates = rows.map(r => r.date);
-    const val = rows.map(r => +(r[key] || 0).toFixed(3));
+    // 保留 null 为断点，绝不再用 (r[key] || 0) 把缺失日画成 0x 尖刺！
+    const val = rows.map(r => (r[key] != null && r[key] > 0 && isFinite(r[key])) ? +r[key].toFixed(3) : null);
+    const validVals = val.filter(v => v != null);
     const px = ui.pxOn ? weightedPrice(rows) : null;
-    const sgLo = st.mean - st.std, sgHi = st.mean + st.std;
+    const sgLo = Math.max(0, st.mean - st.std), sgHi = st.mean + st.std;
     const sg = ui.sigma && st.std > 0 ? [sgLo, sgHi] : [];
-    const rawLo = Math.min(st.p10, st.cur, ...val, ...sg);
-    const rawHi = Math.max(st.p90, st.cur, ...val, ...sg);
+    const rawLo = Math.min(st.p10, st.cur, ...validVals, ...sg);
+    const rawHi = Math.max(st.p90, st.cur, ...validVals, ...sg);
     const pad = Math.max((rawHi - rawLo) * 0.06, Math.abs(rawHi) * 0.01, 1e-6);
     const sc = niceScale(rawLo - pad, rawHi + pad);
     const unit = 'x';
     const area = (lo, hi, color) => [{ yAxis: +lo.toFixed(4), itemStyle: { color } }, { yAxis: +hi.toFixed(4) }];
     const label = { pe: 'NTM PE', ps: 'NTM PS', pb: 'PB' }[key];
+    const refLine = (y, nm, col, w, t) => ({
+      yAxis: +y.toFixed(4), name: nm,
+      lineStyle: { color: col, width: w || 1, type: t || 'dotted' },
+      label: { show: true, formatter: `${nm} ${fmtM(y)}${unit}`, position: 'insideEndTop', color: col, fontSize: 9.5 },
+    });
 
     $('#themeBandTitle').textContent = (current()?.name || '主题') + ' · ' + label + ' 估值带'
       + `（${dates[0].slice(0, 7)} ~ ${dates[dates.length - 1].slice(0, 7)}）`;
+    const lastN = rows[rows.length - 1].n || rows[0].n;
     $('#themeBandLegend').innerHTML = `
       <span><i style="background:#c8322b"></i>当前 ${fmtM(st.cur)}${unit} · P${st.pct}</span>
-      <span>P90 ${fmtM(st.p90)}${unit}</span><span>P50 ${fmtM(st.p50)}${unit}</span><span>P10 ${fmtM(st.p10)}${unit}</span>
-      ${ui.sigma && st.std > 0 ? `<span style="color:#a3322b">μ±σ ${fmtM(st.mean - st.std)}~${fmtM(st.mean + st.std)}${unit} · 当前 ${st.z >= 0 ? '+' : ''}${st.z.toFixed(2)}σ</span>` : ''}
+      <span>P90 ${fmtM(st.p90)}${unit}</span><span>P75 ${fmtM(st.p75)}${unit}</span><span>P50 ${fmtM(st.p50)}${unit}</span><span>P25 ${fmtM(st.p25)}${unit}</span><span>P10 ${fmtM(st.p10)}${unit}</span>
+      ${ui.sigma && st.std > 0 ? `<span style="color:#a3322b">μ±σ ${fmtM(sgLo)}~${fmtM(sgHi)}${unit} · 当前 ${st.z >= 0 ? '+' : ''}${st.z.toFixed(2)}σ</span>` : ''}
       ${px ? `<span><i style="background:#2b5f8a"></i>加权股价（右轴，起点100）当前 ${fmtM(px[px.length - 1])}</span>` : ''}
-      <span style="color:#9aa4ae">${st.n} 个交易日 · ${rows[0].n} 只成分</span>`;
+      <span style="color:#9aa4ae">${st.n} 个交易日 · ${lastN} 只成分</span>`;
 
     chart.setOption({
       animation: false,
-      grid: { left: 52, right: px ? 58 : 20, top: 24, bottom: 34 },
+      grid: { left: 52, right: px ? 58 : 26, top: 24, bottom: 34 },
+      dataZoom: [{ type: 'inside', xAxisIndex: 0, filterMode: 'none' }],
       tooltip: {
-        trigger: 'axis', axisPointer: { type: 'cross', label: { backgroundColor: '#8a94a0' } },
-        backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#e3e6ea', borderWidth: 1,
-        textStyle: { color: '#101418', fontSize: 12 },
+        trigger: 'axis', axisPointer: { type: 'cross', label: { backgroundColor: '#6b7580' } },
+        backgroundColor: tipBg, borderColor: tipBorder, borderWidth: 1,
+        textStyle: { color: tipText, fontSize: 12 },
         formatter: params => {
           if (!params.length) return '';
           const i = params[0].dataIndex;
-          let s = `<b>${dates[i]}</b><br/>${label}: <b>${fmtM(val[i])}${unit}</b><br/>`;
-          if (ui.sigma && st.std > 0) {
+          let s = `<b>${dates[i]}</b><br/>${label}: <b>${val[i] != null ? fmtM(val[i]) + unit : '—'}</b><br/>`;
+          if (ui.sigma && st.std > 0 && val[i] != null) {
             const z = (val[i] - st.mean) / st.std;
-            s += `<span style="color:#a3322b">当前估值 ${z >= 0 ? '+' : ''}${z.toFixed(2)}σ（均值 ${fmtM(st.mean)}${unit}）</span><br/>`;
+            s += `<span style="color:#c8322b">当前估值 ${z >= 0 ? '+' : ''}${z.toFixed(2)}σ（均值 ${fmtM(st.mean)}${unit}）</span><br/>`;
           }
           if (px && px[i] != null) {
-            s += `<span style="color:#2b5f8a">加权股价: <b>${fmtM(px[i])}</b>（起点100）</span>`;
+            s += `<span style="color:${dk ? '#6fa8d6' : '#2b5f8a'}">加权股价: <b>${fmtM(px[i])}</b>（起点100）</span>`;
           }
           return s;
         },
       },
       xAxis: {
         type: 'category', data: dates, boundaryGap: false,
-        axisLine: { lineStyle: { color: '#cbd2d9' } },
-        axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true, interval: Math.max(0, Math.floor(dates.length / 8)), formatter: v => dates.length > 500 ? String(v).slice(2, 7) : v },
+        axisLine: { lineStyle: { color: axisLine } },
+        axisLabel: { color: axisText, fontSize: 10, hideOverlap: true, interval: Math.max(0, Math.floor(dates.length / 8)), formatter: v => dates.length > 500 ? String(v).slice(2, 7) : v },
         splitLine: { show: false },
       },
       yAxis: [
         {
           type: 'value', scale: true, min: sc.min, max: sc.max, interval: sc.step,
-          axisLabel: { color: '#c8322b', fontSize: 10, formatter: v => fmtM(v) + unit },
-          splitLine: { lineStyle: { color: '#f2f4f6' } }, axisLine: { show: false }, axisTick: { show: false },
+          axisLabel: { color: dk ? '#e0534b' : '#c8322b', fontSize: 10, formatter: v => fmtM(v) + unit },
+          splitLine: { lineStyle: { color: splitLine } }, axisLine: { show: false }, axisTick: { show: false },
         },
         ...(px ? [{
           type: 'value', scale: true, position: 'right',
-          axisLabel: { color: '#2b5f8a', fontSize: 10, formatter: v => Math.round(v) },
+          axisLabel: { color: dk ? '#6fa8d6' : '#2b5f8a', fontSize: 10, formatter: v => Math.round(v) },
           splitLine: { show: false }, axisLine: { show: false }, axisTick: { show: false },
         }] : []),
       ],
       series: [{
-        name: label, type: 'line', symbol: 'none', smooth: true, data: val, z: 2,
-        lineStyle: { color: '#c8322b', width: 1.8 },
+        name: label, type: 'line', symbol: 'none', smooth: true, connectNulls: true, data: val, z: 2,
+        lineStyle: { color: dk ? '#e0534b' : '#c8322b', width: 2 },
         markArea: {
           silent: true,
           data: [
-            ...(ui.sigma && st.std > 0 ? [area(st.mean - st.std, st.mean + st.std, 'rgba(200,50,43,.06)')] : []),
+            area(st.p25, st.p75, dk ? 'rgba(224,83,75,.07)' : 'rgba(200,50,43,.04)'),
+            ...(ui.sigma && st.std > 0 ? [area(sgLo, sgHi, dk ? 'rgba(224,83,75,.09)' : 'rgba(200,50,43,.06)')] : []),
           ],
         },
         markLine: {
           silent: true, symbol: 'none',
           data: [
-            { yAxis: +st.p50.toFixed(4), lineStyle: { color: '#9aa4ae', width: 1.2, type: 'dashed' }, label: { show: false } },
+            refLine(st.p90, 'P90', 'rgba(200,50,43,.52)', 1, 'dotted'),
+            refLine(st.p50, 'P50', axisText, 1.25, 'dashed'),
+            refLine(st.p10, 'P10', 'rgba(31,138,95,.55)', 1, 'dotted'),
             ...(ui.sigma && st.std > 0 ? [
-              { yAxis: +sgHi.toFixed(4), lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '+1σ', position: 'insideEndTop', color: '#a3322b', fontSize: 10 } },
-              { yAxis: +sgLo.toFixed(4), lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '-1σ', position: 'insideEndBottom', color: '#a3322b', fontSize: 10 } },
+              { yAxis: +sgHi.toFixed(4), lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '+1σ', position: 'insideStartTop', color: '#c8322b', fontSize: 10 } },
+              { yAxis: +sgLo.toFixed(4), lineStyle: { color: 'rgba(200,50,43,.55)', width: 1.2, type: 'dashed' }, label: { show: true, formatter: '-1σ', position: 'insideStartBottom', color: '#c8322b', fontSize: 10 } },
             ] : []),
           ],
         },
       },
       ...(px ? [{
-        name: '加权股价', type: 'line', yAxisIndex: 1, symbol: 'none', smooth: true, data: px, z: 1,
-        lineStyle: { color: '#2b5f8a', width: 1.6, opacity: 0.9 },
+        name: '加权股价', type: 'line', yAxisIndex: 1, symbol: 'none', smooth: true, connectNulls: true, data: px, z: 1,
+        lineStyle: { color: dk ? '#6fa8d6' : '#2b5f8a', width: 1.6, opacity: 0.9 },
         markLine: {
           silent: true, symbol: 'none',
-          data: [{ yAxis: 100, lineStyle: { color: 'rgba(43,95,138,.4)', width: 1, type: 'dashed' }, label: { show: true, formatter: '100', position: 'insideEndTop', color: '#2b5f8a', fontSize: 10 } }],
+          data: [{ yAxis: 100, lineStyle: { color: 'rgba(43,95,138,.4)', width: 1, type: 'dashed' }, label: { show: true, formatter: '100', position: 'insideEndTop', color: dk ? '#6fa8d6' : '#2b5f8a', fontSize: 10 } }],
         },
       }] : []),
       ],
@@ -617,9 +639,16 @@ const Theme = (() => {
     return { min: +(Math.floor(lo / step) * step).toFixed(6), max: +(Math.ceil(hi / step) * step).toFixed(6), step: +step.toFixed(6) };
   }
 
+  /** 清空成分内存缓存并重算（供页头「更新」按钮在主题视图下调用） */
+  function refresh() {
+    cache = {};
+    series = null;
+    return recompute();
+  }
+
   // 只读调试钩子：供自动化回归检查成分缓存与加权序列
   return {
-    init, onShow, getState, setState,
+    init, onShow, refresh, getState, setState,
     debug: () => ({
       ui: JSON.parse(JSON.stringify(ui)),
       cache: Object.keys(cache).reduce((o, k) => {

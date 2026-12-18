@@ -60,8 +60,23 @@ class YahooSession:
         return self.crumb
 
     def fetch_one(self, yf_sym):
-        """抓取单只标的 Yahoo Finance 一致预期 + 核心财务指标。"""
-        # 1) Prefer yfinance if installed
+        """抓取单只标的 Yahoo Finance 一致预期 + 核心财务指标（优先 v10 quoteSummary 完整字段）。"""
+        # 1) Direct Yahoo Finance v10 quoteSummary with crumb（含完整 quarters / years / epsTrend / financialCurrency）
+        crumb = self.ensure_crumb()
+        modules = "price,financialData,defaultKeyStatistics,earningsTrend,summaryDetail"
+        url = f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{yf_sym}?modules={modules}"
+        if crumb:
+            url += f"&crumb={requests.utils.quote(crumb)}"
+        try:
+            r = self.sess.get(url, timeout=12)
+            if r.status_code == 200:
+                res = ((r.json().get("quoteSummary") or {}).get("result") or [None])[0]
+                if res:
+                    return self._normalize_summary(yf_sym, res)
+        except Exception:
+            pass
+
+        # 2) Fallback to yfinance if installed
         try:
             import yfinance as yf  # type: ignore
             t = yf.Ticker(yf_sym)
@@ -70,23 +85,7 @@ class YahooSession:
                 return self._normalize_info(yf_sym, info)
         except Exception:
             pass
-
-        # 2) Direct Yahoo Finance v10 quoteSummary with crumb
-        crumb = self.ensure_crumb()
-        modules = "financialData,defaultKeyStatistics,earningsTrend,summaryDetail"
-        url = f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{yf_sym}?modules={modules}"
-        if crumb:
-            url += f"&crumb={requests.utils.quote(crumb)}"
-        try:
-            r = self.sess.get(url, timeout=12)
-            if r.status_code != 200:
-                return None
-            res = ((r.json().get("quoteSummary") or {}).get("result") or [None])[0]
-            if not res:
-                return None
-            return self._normalize_summary(yf_sym, res)
-        except Exception:
-            return None
+        return None
 
     @staticmethod
     def _raw(obj, key):

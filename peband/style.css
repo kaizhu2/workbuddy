@@ -368,3 +368,73 @@ td.name{color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis
   background-size:300% 100%;animation:chartShimmer 1.15s ease-in-out infinite}
 @keyframes chartShimmer{0%{background-position:100% 0}100%{background-position:0 0}}
 @media (prefers-reduced-motion: reduce){.chart.is-loading::after{animation:none}}
+
+/* ---- 2026-12 全面升级样式 ---- */
+.cloud-btn{background:transparent;border-color:var(--line);color:var(--ink2);font-weight:500}
+.cloud-btn:hover{border-color:var(--blue);color:var(--blue);background:#f2f6fa}
+.range-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px}
+.range-top .rangeval{margin-bottom:0}
+.range-presets{display:inline-flex;gap:3px}
+.range-presets button{border:1px solid var(--line);background:#fff;color:var(--ink3);border-radius:5px;
+  padding:1px 6px;font:inherit;font-size:10.5px;cursor:pointer;line-height:1.4;transition:.12s}
+.range-presets button:hover{color:var(--ink);border-color:#b9c2cc}
+.range-presets button.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+
+.title-line{display:flex;align-items:center;gap:8px}
+.star-btn{border:1px solid var(--line);background:#fff;color:#9aa4ae;width:28px;height:28px;border-radius:7px;
+  cursor:pointer;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center;transition:.15s}
+.star-btn:hover{border-color:var(--gold);color:var(--gold)}
+.star-btn.on{background:#fdf6e4;border-color:#e5c878;color:#c98a10}
+.detail-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.kpi{transition:border-color .15s,box-shadow .15s}
+.kpi:hover{border-color:#d4dce5}
+.kpi .kpi-chg{font-size:11px;font-weight:600;margin-left:4px;font-variant-numeric:tabular-nums}
+.kpi .kpi-chg.up{color:var(--long)} .kpi .kpi-chg.down{color:var(--short)}
+.kpi .kpi-sub{font-size:11px;font-weight:600;color:var(--ink3);font-variant-numeric:tabular-nums}
+.kpi .kpi-sub.up{color:var(--long)} .kpi .kpi-sub.down{color:var(--short)}
+
+/* 核心基本面质量与评级条 */
+.fund-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:11px 15px;margin:-10px 0 18px;
+  background:#f8fafc;border:1px solid var(--line2);border-radius:10px;font-size:12px}
+.fund-item{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
+.fund-item .fk{color:var(--ink3);font-size:11px}
+.fund-item .fv{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.fund-item .fv.src-yf{color:#5b3fa6;background:#f2edfb;padding:1px 6px;border-radius:4px;font-size:11px}
+.fund-item .fv.src-tv{color:#2b5f8a;background:#eaf1f8;padding:1px 6px;border-radius:4px;font-size:11px}
+.rec-bar-wrap{display:inline-flex;align-items:center;gap:7px;margin-left:auto}
+.rec-bar{display:inline-flex;width:110px;height:8px;border-radius:4px;overflow:hidden;background:#e6eaee}
+.rec-bar span{height:100%;display:block}
+.rec-sb{background:#167a50} .rec-b{background:#52b788} .rec-h{background:#d4a72c} .rec-s{background:#e06c65} .rec-ss{background:#b82520}
+
+/* Yahoo Finance 多期一致预期 & 修正动量面板 */
+.yf-est-panel{margin:10px 22px 6px;padding:12px 14px;background:#f8fafc;border:1px solid var(--line2);border-radius:10px}
+.yf-est-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.yf-est-head .yt{font-size:12.5px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:6px}
+.yf-est-head .yb{font-size:10.5px;padding:1px 6px;border-radius:4px;background:#f2edfb;color:#5b3fa6;font-weight:600}
+.yf-est-head .ym{font-size:11px;color:var(--ink3)}
+.yf-est-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;background:#fff;
+  border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.yf-est-table th{padding:6px 10px;font-size:11px;color:var(--ink3);background:#f7f9fb;font-weight:600;border-bottom:1px solid var(--line2)}
+.yf-est-table td{padding:6px 10px;border-bottom:1px solid #f1f4f7;font-variant-numeric:tabular-nums}
+.yf-est-table tr:last-child td{border-bottom:0}
+.yf-est-table .up{color:var(--long);font-weight:600}
+.yf-est-table .down{color:var(--short);font-weight:600}
+@media(max-width:760px){
+  .yf-est-panel{margin:8px 12px 4px;padding:10px}
+  .rec-bar-wrap{margin-left:0}
+}
+
+/* 夜间模式精细适配 */
+:root[data-theme="dark"] .fund-strip,
+:root[data-theme="dark"] .yf-est-panel{background:var(--panel2);border-color:var(--line)}
+:root[data-theme="dark"] .yf-est-table{background:var(--panel);border-color:var(--line)}
+:root[data-theme="dark"] .range-presets button,
+:root[data-theme="dark"] .star-btn{background:var(--panel2);border-color:var(--line);color:var(--ink2)}
+:root[data-theme="dark"] .range-presets button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+:root[data-theme="dark"] .star-btn.on{background:#3a311a;border-color:#8a6d24;color:#f1c453}
+:root[data-theme="dark"] .fund-item .fv.src-yf,
+:root[data-theme="dark"] .yf-est-head .yb{background:#352d4d;color:#c0b0ef}
+:root[data-theme="dark"] .fund-item .fv.src-tv{background:#20384d;color:#8fc2ee}
+:root[data-theme="dark"] .chart.is-loading{background:var(--panel2)}
+:root[data-theme="dark"] .chart.is-loading::after{background:linear-gradient(90deg,#1d252e 0%,#26313d 45%,#1d252e 90%);background-size:300% 100%}
