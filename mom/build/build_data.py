@@ -18,7 +18,6 @@ RAW_DIR = os.path.join(ROOT_DIR, "raw")
 OUT_JS = os.path.join(ROOT_DIR, "data.js")
 OUT_JSON = os.path.join(ROOT_DIR, "data.json")
 
-# 管理人静态映射配置（可扩展）
 MANAGER_CONFIG = {
     "p1": {
         "portfolio_name": "1号组合",
@@ -70,20 +69,19 @@ def fmt_date(val):
     return None
 
 
-def r4(v):
+def r6(v):
     return round(v, 6) if v is not None else None
 
 
-def r2(v):
-    return round(v, 4) if v is not None else None
-
-
 def is_mmf(code, name, ind):
-    c = str(code or "").upper()
-    n = str(name or "")
-    if c.endswith(".OF") or "货币" in n or "添天盈" in n or "鑫管家" in n:
+    """识别非股票现金类资产：货币基金(.OF)、活期/定期存款、现金、逆回购等"""
+    c = str(code or "").strip().upper()
+    n = str(name or "").strip()
+    if c in ("存款", "现金", "CASH") or "存款" in c or "存款" in n or "活期" in n:
         return True
-    if (not ind or ind == "其他/货币") and c.endswith(".OF"):
+    if c.endswith(".OF") or "货币" in n or "添天盈" in n or "鑫管家" in n or "逆回购" in n:
+        return True
+    if (not ind or ind == "其他/货币") and not re.search(r"\.(HK|SH|SZ|BJ|US)$", c):
         return True
     return False
 
@@ -103,9 +101,9 @@ def parse_excel_file(filepath, portfolio_key):
         "portfolio_code": cfg["portfolio_code"],
         "start_date": start_date,
         "end_date": end_date,
-        "aum_end": safe_float(ws_sum["B4"].value),       # 亿元
-        "aum_ytd_start": safe_float(ws_sum["C4"].value), # 亿元
-        "aum_mandate": safe_float(ws_sum["D4"].value),   # 亿元
+        "aum_end": safe_float(ws_sum["B4"].value),
+        "aum_ytd_start": safe_float(ws_sum["C4"].value),
+        "aum_mandate": safe_float(ws_sum["D4"].value),
         "equity_pos": safe_float(ws_sum["E4"].value),
         "ret_day": safe_float(ws_sum["B6"].value),
         "ret_mtd": safe_float(ws_sum["C6"].value),
@@ -119,7 +117,7 @@ def parse_excel_file(filepath, portfolio_key):
         "excess_mtd": safe_float(ws_sum["C8"].value),
         "excess_ytd": safe_float(ws_sum["D8"].value),
         "excess_itd": safe_float(ws_sum["E8"].value),
-        "pnl_day_m": safe_float(ws_sum["B10"].value),    # 百万元
+        "pnl_day_m": safe_float(ws_sum["B10"].value),
         "pnl_mtd_m": safe_float(ws_sum["C10"].value),
         "pnl_ytd_m": safe_float(ws_sum["D10"].value),
         "pnl_itd_m": safe_float(ws_sum["E10"].value),
@@ -131,7 +129,6 @@ def parse_excel_file(filepath, portfolio_key):
 
     # 2. 解析「业绩分项统计」
     ws_sub = wb["业绩分项统计"]
-    # 定位两个表头块：上半部分(规模/本日/本月)与下半部分(今年以来/成立以来)
     top_rows = {}
     bot_header_row = None
     for r in range(1, ws_sub.max_row + 1):
@@ -200,7 +197,6 @@ def parse_excel_file(filepath, portfolio_key):
                     "pnl_itd_m": safe_float(ws_sub.cell(r, 12).value),
                 }
 
-    # 合并每个管理人的业绩数据 + 计算隐含跟踪误差与收益回撤比
     end_dt = datetime.strptime(end_date, "%Y-%m-%d")
     days_ytd = (end_dt - datetime(end_dt.year, 1, 1)).days + 1
     managers_data = {}
@@ -242,37 +238,33 @@ def parse_excel_file(filepath, portfolio_key):
             "pnl_itd_m": b.get("pnl_itd_m"),
         }
 
-        # 估算当日收益(百万元): 优先由期末规模/(1+日收益)*日收益*100 计算, 后续若有前一日将用 ytd_pnl 差值校准
+        # 单日收益（百万元）默认按期末规模/(1+日收益)*日收益*100 计算；若前一日为连续交易日则用 ytd_pnl 差值精确校准
         if m["aum_end"] is not None and m["ret_day"] is not None:
-            m["pnl_day_m"] = (m["aum_end"] / (1.0 + m["ret_day"])) * m["ret_day"] * 100.0
+            m["pnl_day_m"] = round((m["aum_end"] / (1.0 + m["ret_day"])) * m["ret_day"] * 100.0, 3)
         else:
             m["pnl_day_m"] = None
 
-        # 隐含年化跟踪误差 (YTD): |excess_ytd * (365/days_ytd) / ir_ytd|
         if m["excess_ytd"] is not None and m["ir_ytd"] is not None and abs(m["ir_ytd"]) > 1e-4:
             ann_ex_ytd = m["excess_ytd"] * (365.0 / max(days_ytd, 1))
-            m["implied_te_ytd"] = abs(ann_ex_ytd / m["ir_ytd"])
+            m["implied_te_ytd"] = r6(abs(ann_ex_ytd / m["ir_ytd"]))
         else:
             m["implied_te_ytd"] = None
 
-        # 隐含年化跟踪误差 (ITD)
         if m["excess_itd"] is not None and m["ir_itd"] is not None and abs(m["ir_itd"]) > 1e-4 and m["inception_date"]:
             inc_dt = datetime.strptime(m["inception_date"], "%Y-%m-%d")
             days_itd = max((end_dt - inc_dt).days + 1, 1)
             ann_ex_itd = ((1.0 + m["excess_itd"]) ** (365.0 / days_itd) - 1.0) if (1.0 + m["excess_itd"]) > 0 else m["excess_itd"] * (365.0 / days_itd)
-            m["implied_te_itd"] = abs(ann_ex_itd / m["ir_itd"])
+            m["implied_te_itd"] = r6(abs(ann_ex_itd / m["ir_itd"]))
         else:
             m["implied_te_itd"] = None
 
-        # 收益回撤比 (Calmar Proxy, 仅当有最大回撤数据时)
         if m["ret_ytd"] is not None and m["max_dd_ytd"] is not None and abs(m["max_dd_ytd"]) > 1e-6:
-            m["calmar_ytd"] = m["ret_ytd"] / abs(m["max_dd_ytd"])
+            m["calmar_ytd"] = round(m["ret_ytd"] / abs(m["max_dd_ytd"]), 4)
         else:
             m["calmar_ytd"] = None
 
         managers_data[mmeta["id"]] = m
 
-    # 补充组合级最大回撤（来自业绩分项统计的「组合」行）
     if "组合" in bot_rows:
         summary["max_dd_ytd"] = bot_rows["组合"].get("max_dd_ytd")
         summary["bench_max_dd_ytd"] = bot_rows["组合"].get("bench_max_dd_ytd")
@@ -301,7 +293,7 @@ def parse_excel_file(filepath, portfolio_key):
         fpnl_pct = safe_float(ws_hold.cell(r, 12).value) or 0.0
         mmf_flag = is_mmf(code, name, ind)
         if mmf_flag and ind == "其他/货币":
-            ind = "货币基金"
+            ind = "现金/存款" if ("存款" in str(code) or "存款" in name) else "货币基金"
 
         holdings_by_mgr[mid].append({
             "code": str(code).strip(),
@@ -318,13 +310,13 @@ def parse_excel_file(filepath, portfolio_key):
             "is_mmf": mmf_flag,
         })
 
-    # 按市值降序排序并计算每个持仓占该管理人AUM比重
     for mid, items in holdings_by_mgr.items():
         aum_yuan = (managers_data[mid]["aum_end"] or 0.0) * 1e8
         items.sort(key=lambda x: x["mv"], reverse=True)
         for it in items:
             it["weight"] = round(it["mv"] / aum_yuan, 6) if aum_yuan > 0 else 0.0
 
+    wb.close()
     return end_date, summary, managers_data, holdings_by_mgr
 
 
@@ -342,10 +334,8 @@ def compute_holding_stats(items, aum_end_yi):
     cr1 = (eq_sorted[0]["mv"] / aum_yuan) if (eq_sorted and aum_yuan > 0) else 0.0
     cr5 = (sum(x["mv"] for x in eq_sorted[:5]) / aum_yuan) if aum_yuan > 0 else 0.0
     cr10 = (sum(x["mv"] for x in eq_sorted[:10]) / aum_yuan) if aum_yuan > 0 else 0.0
-    # HHI (股票组合内部归一化权重平方和 * 10000)
     hhi = sum(((x["mv"] / eq_mv) ** 2) for x in eq_items) * 10000.0 if eq_mv > 0 else 0.0
 
-    # 行业汇总
     ind_map = {}
     for x in eq_items:
         ind_map[x["ind"]] = ind_map.get(x["ind"], 0.0) + x["mv"]
@@ -373,8 +363,7 @@ def compute_holding_stats(items, aum_end_yi):
     }
 
 
-def compute_overlap_matrix(holdings_by_mgr, managers_data):
-    """计算9家管理人两两之间的股票持仓重合度（权重交集 sum(min(w_i, w_j)) 与共同持股数）"""
+def compute_overlap_matrix(holdings_by_mgr):
     mids = [m for m in MANAGER_ORDER if m in holdings_by_mgr]
     vec = {}
     for mid in mids:
@@ -400,7 +389,6 @@ def compute_overlap_matrix(holdings_by_mgr, managers_data):
 
 
 def build_consolidated_holdings(holdings_by_mgr, managers_data, total_aum_yi):
-    """全项目9家管理人穿透合并持仓"""
     agg = {}
     total_aum_yuan = (total_aum_yi or 0.0) * 1e8
     for mid in MANAGER_ORDER:
@@ -459,7 +447,6 @@ def main():
     if not os.path.isdir(RAW_DIR):
         raise SystemExit(f"Raw directory not found: {RAW_DIR}")
 
-    # 扫描 raw 目录，按日期分组 p1 (YYYYMMDD.xlsx) 和 p2 (YYYYMMDD.hk2.xlsx)
     files_by_date = {}
     for fn in sorted(os.listdir(RAW_DIR)):
         if not fn.lower().endswith(".xlsx") or fn.startswith("~$"):
@@ -494,10 +481,11 @@ def main():
             managers.update(p_mgrs)
             holdings.update(p_holds)
 
-        # 合并总组合指标 (1号组合 + 2号组合)
         p1 = portfolios.get("p1")
         p2 = portfolios.get("p2")
         plist = [p for p in (p1, p2) if p is not None]
+        is_partial = len(plist) < 2
+        missing_portfolios = [k for k in ("p1", "p2") if k not in portfolios]
 
         total_aum_end = sum(p["aum_end"] or 0.0 for p in plist)
         total_aum_ytd_start = sum(p["aum_ytd_start"] or 0.0 for p in plist)
@@ -519,7 +507,6 @@ def main():
         total_pnl_ytd_m = sum(p["pnl_ytd_m"] or 0.0 for p in plist)
         total_pnl_itd_m = sum(p["pnl_itd_m"] or 0.0 for p in plist)
 
-        # 当日合并收益率 = 当日合并收益(百万) / (合并前日规模(亿元)*100)
         prev_aum_total = sum((p["aum_end"] / (1.0 + p["ret_day"])) for p in plist if p["aum_end"] and p["ret_day"] is not None)
         comb_ret_day = (total_pnl_day_m / (prev_aum_total * 100.0)) if prev_aum_total > 0 else w_avg("ret_day")
         comb_bench_day = plist[0]["bench_day"] if plist else None
@@ -545,40 +532,40 @@ def main():
 
         combined = {
             "date": d,
+            "is_partial": is_partial,
+            "missing_portfolios": missing_portfolios,
             "aum_end": round(total_aum_end, 4),
             "aum_ytd_start": round(total_aum_ytd_start, 4),
             "aum_mandate": round(total_aum_mandate, 4),
-            "equity_pos": r4(comb_eq_pos),
-            "ret_day": r4(comb_ret_day),
-            "bench_day": r4(comb_bench_day),
-            "excess_day": r4(comb_excess_day),
-            "ret_mtd": r4(comb_ret_mtd),
-            "bench_mtd": r4(comb_bench_mtd),
-            "excess_mtd": r4(comb_excess_mtd),
-            "ret_ytd": r4(comb_ret_ytd),
-            "bench_ytd": r4(comb_bench_ytd),
-            "excess_ytd": r4(comb_excess_ytd),
-            "ret_itd": r4(comb_ret_itd),
-            "bench_itd": r4(comb_bench_itd),
-            "excess_itd": r4(comb_excess_itd),
+            "equity_pos": r6(comb_eq_pos),
+            "ret_day": r6(comb_ret_day),
+            "bench_day": r6(comb_bench_day),
+            "excess_day": r6(comb_excess_day),
+            "ret_mtd": r6(comb_ret_mtd),
+            "bench_mtd": r6(comb_bench_mtd),
+            "excess_mtd": r6(comb_excess_mtd),
+            "ret_ytd": r6(comb_ret_ytd),
+            "bench_ytd": r6(comb_bench_ytd),
+            "excess_ytd": r6(comb_excess_ytd),
+            "ret_itd": r6(comb_ret_itd),
+            "bench_itd": r6(comb_bench_itd),
+            "excess_itd": r6(comb_excess_itd),
             "pnl_day_m": round(total_pnl_day_m, 3),
             "pnl_mtd_m": round(total_pnl_mtd_m, 3),
             "pnl_ytd_m": round(total_pnl_ytd_m, 3),
             "pnl_itd_m": round(total_pnl_itd_m, 3),
-            "te_ytd": r4(comb_te_ytd),
-            "ir_ytd": r4(comb_ir_ytd),
-            "te_itd": r4(comb_te_itd),
-            "ir_itd": r4(comb_ir_itd),
+            "te_ytd": r6(comb_te_ytd),
+            "ir_ytd": r6(comb_ir_ytd),
+            "te_itd": r6(comb_te_itd),
+            "ir_itd": r6(comb_ir_itd),
             "manager_count": len(managers),
             "files": [os.path.basename(v) for v in fdict.values()],
         }
 
-        # 持仓统计
         holding_stats = {}
         for mid, items in holdings.items():
             holding_stats[mid] = compute_holding_stats(items, managers[mid]["aum_end"])
 
-        # 合并穿透持仓与行业分布
         consolidated_holdings = build_consolidated_holdings(holdings, managers, total_aum_end)
         ind_agg = {}
         for h in consolidated_holdings:
@@ -590,8 +577,7 @@ def main():
             reverse=True,
         )
 
-        # 重合度矩阵
-        overlap = compute_overlap_matrix(holdings, managers)
+        overlap = compute_overlap_matrix(holdings)
 
         snapshots[d] = {
             "date": d,
@@ -607,22 +593,14 @@ def main():
             "trade_summary": None,
         }
 
-    # 4. 校准当日精确收益(百万元) & 推断相邻交易日每家管理人的所有交易明细
-    for idx in range(1, len(dates)):
-        d_prev = dates[idx - 1]
-        d_curr = dates[idx]
-        s_prev = snapshots[d_prev]
+    # 4. 逐管理人追踪上一个有效截面日期：精确校准连续交易日当日收益 & 推断全部交易明细
+    last_seen_date = {}  # mid -> prev_date
+    all_trades_flat = []
+
+    for d_curr in dates:
         s_curr = snapshots[d_curr]
+        dt_curr = datetime.strptime(d_curr, "%Y-%m-%d")
 
-        # 精确校准每个管理人的 pnl_day_m = ytd_pnl(T) - ytd_pnl(T-1)
-        for mid in MANAGER_ORDER:
-            if mid in s_prev["managers"] and mid in s_curr["managers"]:
-                p_prev = s_prev["managers"][mid].get("pnl_ytd_m")
-                p_curr = s_curr["managers"][mid].get("pnl_ytd_m")
-                if p_prev is not None and p_curr is not None:
-                    s_curr["managers"][mid]["pnl_day_m"] = round(p_curr - p_prev, 3)
-
-        # 建立当日全市场股票参考价表（便于给清仓股估值）
         day_price_map = {}
         for mid, items in s_curr["holdings"].items():
             for it in items:
@@ -630,15 +608,33 @@ def main():
                     day_price_map[it["code"]] = it["price"]
 
         trades_by_mgr = {}
-        stock_actions = {}  # code -> list of {mid, mname, dir, amt_m, dq}
+        stock_actions = {}
         tot_buy_m = 0.0
         tot_sell_m = 0.0
         tot_stock_trades = 0
         tot_mmf_trades = 0
+        prev_dates_used = set()
 
         for mid in MANAGER_ORDER:
-            if mid not in s_prev["holdings"] or mid not in s_curr["holdings"]:
+            if mid not in s_curr["holdings"]:
                 continue
+            d_prev = last_seen_date.get(mid)
+            last_seen_date[mid] = d_curr
+            if not d_prev:
+                continue
+
+            dt_prev = datetime.strptime(d_prev, "%Y-%m-%d")
+            gap_days = (dt_curr - dt_prev).days
+            is_gap = gap_days > 4  # 超过周末/3天小长假视为跨多日缺失缺口
+            s_prev = snapshots[d_prev]
+
+            # 仅当为连续交易日（gap_days <= 4）时用 ytd_pnl 差值精确校准单日盈亏
+            if not is_gap and mid in s_prev["managers"] and mid in s_curr["managers"]:
+                p_prev = s_prev["managers"][mid].get("pnl_ytd_m")
+                p_curr = s_curr["managers"][mid].get("pnl_ytd_m")
+                if p_prev is not None and p_curr is not None:
+                    s_curr["managers"][mid]["pnl_day_m"] = round(p_curr - p_prev, 3)
+
             mname = s_curr["managers"][mid]["name"]
             pname = s_curr["managers"][mid]["portfolio_name"]
             aum_yuan = (s_curr["managers"][mid]["aum_end"] or 0.0) * 1e8
@@ -659,32 +655,25 @@ def main():
 
                 ref = c_it or p_it
                 mmf_flag = ref["is_mmf"]
-                # 过滤货币基金每日自动结转的极微小份额 (<100元)
                 est_px = (c_it["price"] if (c_it and c_it["price"] > 0)
                           else day_price_map.get(code, p_it["price"] if p_it else 0.0))
-                est_amt = dq * est_px  # 正=买入，负=卖出（元）
+                est_amt = dq * est_px
                 if mmf_flag and abs(est_amt) < 100.0:
                     continue
 
                 if q1 == 0 and q2 > 0:
-                    action = "新建仓"
-                    side = "buy"
+                    action, side = "新建仓", "buy"
                 elif q2 == 0 and q1 > 0:
-                    action = "清仓"
-                    side = "sell"
+                    action, side = "清仓", "sell"
                 elif dq > 0:
-                    action = "加仓"
-                    side = "buy"
+                    action, side = "加仓", "buy"
                 else:
-                    action = "减仓"
-                    side = "sell"
+                    action, side = "减仓", "sell"
 
                 cost_prev = p_it["cost"] if p_it else 0.0
                 cost_curr = c_it["cost"] if c_it else 0.0
                 dcost = cost_curr - cost_prev
-                # 买入时可由 Δ成本/Δ股数 估算成交均价
                 implied_px = (dcost / dq) if (side == "buy" and dq > 0 and dcost > 0) else est_px
-                # 如果 implied_px 偏离收盘价超过 30%（可能涉及分红/除权/汇率），回退到 est_px
                 if est_px > 0 and abs(implied_px - est_px) / est_px > 0.30:
                     implied_px = est_px
 
@@ -694,6 +683,7 @@ def main():
                 tr = {
                     "date": d_curr,
                     "prev_date": d_prev,
+                    "is_multi_day_gap": is_gap,
                     "manager_id": mid,
                     "manager_name": mname,
                     "portfolio_name": pname,
@@ -714,6 +704,7 @@ def main():
                     "weight_chg": w_chg,
                 }
                 mgr_trades.append(tr)
+                all_trades_flat.append(tr)
 
                 if mmf_flag:
                     tot_mmf_trades += 1
@@ -723,76 +714,98 @@ def main():
                         tot_buy_m += abs(est_amt_m)
                     else:
                         tot_sell_m += abs(est_amt_m)
-                    stock_actions.setdefault(code, []).append({
-                        "code": code,
-                        "name": ref["name"],
-                        "ind": ref["ind"],
-                        "manager_id": mid,
-                        "manager_name": mname,
-                        "side": side,
-                        "action": action,
-                        "amt_m": est_amt_m,
-                    })
+                    if not is_gap:
+                        stock_actions.setdefault(code, []).append({
+                            "code": code,
+                            "name": ref["name"],
+                            "ind": ref["ind"],
+                            "manager_id": mid,
+                            "manager_name": mname,
+                            "side": side,
+                            "action": action,
+                            "amt_m": est_amt_m,
+                        })
 
             mgr_trades.sort(key=lambda x: x["abs_amt_m"], reverse=True)
             trades_by_mgr[mid] = mgr_trades
+            prev_dates_used.add(d_prev)
 
-        # 识别跨管理人「内部对倒/分歧」与「同向共识」交易
-        crossings = []
-        consensus = []
-        for code, acts in stock_actions.items():
-            if len(acts) < 2:
-                continue
-            buys = [a for a in acts if a["side"] == "buy"]
-            sells = [a for a in acts if a["side"] == "sell"]
-            if buys and sells:
-                crossings.append({
-                    "code": code,
-                    "name": acts[0]["name"],
-                    "ind": acts[0]["ind"],
-                    "buys": buys,
-                    "sells": sells,
-                })
-            else:
-                consensus.append({
-                    "code": code,
-                    "name": acts[0]["name"],
-                    "ind": acts[0]["ind"],
-                    "side": "buy" if buys else "sell",
-                    "actions": acts,
-                })
+        if trades_by_mgr:
+            crossings = []
+            consensus = []
+            for code, acts in stock_actions.items():
+                if len(acts) < 2:
+                    continue
+                buys = [a for a in acts if a["side"] == "buy"]
+                sells = [a for a in acts if a["side"] == "sell"]
+                if buys and sells:
+                    crossings.append({"code": code, "name": acts[0]["name"], "ind": acts[0]["ind"], "buys": buys, "sells": sells})
+                else:
+                    consensus.append({"code": code, "name": acts[0]["name"], "ind": acts[0]["ind"], "side": "buy" if buys else "sell", "actions": acts})
 
-        total_aum_m = (s_curr["combined"]["aum_end"] or 0.0) * 100.0
-        s_curr["trades"] = trades_by_mgr
-        s_curr["trade_summary"] = {
-            "prev_date": d_prev,
-            "stock_trade_count": tot_stock_trades,
-            "mmf_trade_count": tot_mmf_trades,
-            "buy_m": round(tot_buy_m, 3),
-            "sell_m": round(tot_sell_m, 3),
-            "net_buy_m": round(tot_buy_m - tot_sell_m, 3),
-            "turnover_pct": round((tot_buy_m + tot_sell_m) / total_aum_m, 6) if total_aum_m > 0 else 0.0,
-            "crossings": crossings,
-            "consensus": consensus,
-        }
+            total_aum_m = (s_curr["combined"]["aum_end"] or 0.0) * 100.0
+            s_curr["trades"] = trades_by_mgr
+            s_curr["trade_summary"] = {
+                "prev_date": sorted(prev_dates_used)[-1] if prev_dates_used else None,
+                "stock_trade_count": tot_stock_trades,
+                "mmf_trade_count": tot_mmf_trades,
+                "buy_m": round(tot_buy_m, 3),
+                "sell_m": round(tot_sell_m, 3),
+                "net_buy_m": round(tot_buy_m - tot_sell_m, 3),
+                "turnover_pct": round((tot_buy_m + tot_sell_m) / total_aum_m, 6) if total_aum_m > 0 else 0.0,
+                "crossings": crossings,
+                "consensus": consensus,
+            }
 
-    # 5. 计算跨日期时间序列 & 历史日频风险指标 (Sharpe / Vol / Realized TE / Win Rate)
-    # 当累计交易日 >= 5 天时自动激活历史日频 Sharpe/波动率/跟踪误差
+    # 按日期倒序、成交额降序排列全量交易流水
+    all_trades_flat.sort(key=lambda x: (x["date"], x["abs_amt_m"]), reverse=True)
+
+    # 5. 跨日期时间序列与历史日频风险指标
     series_combined = {
         "dates": dates,
-        "aum_end": [snapshots[d]["combined"]["aum_end"] for d in dates],
-        "equity_pos": [snapshots[d]["combined"]["equity_pos"] for d in dates],
-        "ret_day": [snapshots[d]["combined"]["ret_day"] for d in dates],
+        "is_partial": [snapshots[d]["combined"]["is_partial"] for d in dates],
+        "aum_end": [None if snapshots[d]["combined"]["is_partial"] else snapshots[d]["combined"]["aum_end"] for d in dates],
+        "equity_pos": [None if snapshots[d]["combined"]["is_partial"] else snapshots[d]["combined"]["equity_pos"] for d in dates],
+        "ret_day": [None if snapshots[d]["combined"]["is_partial"] else snapshots[d]["combined"]["ret_day"] for d in dates],
         "bench_day": [snapshots[d]["combined"]["bench_day"] for d in dates],
-        "excess_day": [snapshots[d]["combined"]["excess_day"] for d in dates],
-        "pnl_day_m": [snapshots[d]["combined"]["pnl_day_m"] for d in dates],
-        "ret_ytd": [snapshots[d]["combined"]["ret_ytd"] for d in dates],
-        "excess_ytd": [snapshots[d]["combined"]["excess_ytd"] for d in dates],
+        "excess_day": [None if snapshots[d]["combined"]["is_partial"] else snapshots[d]["combined"]["excess_day"] for d in dates],
+        "pnl_day_m": [None if snapshots[d]["combined"]["is_partial"] else snapshots[d]["combined"]["pnl_day_m"] for d in dates],
+        "ret_ytd": [None if snapshots[d]["combined"]["is_partial"] else snapshots[d]["combined"]["ret_ytd"] for d in dates],
+        "excess_ytd": [None if snapshots[d]["combined"]["is_partial"] else snapshots[d]["combined"]["excess_ytd"] for d in dates],
     }
 
     series_managers = {}
     historical_risk = {}
-    RF_ANNUAL = 0.02  # 无风险利率 2%
+    RF_ANNUAL = 0.02
+
+    def calc_hist_risk(valid_rets, valid_exs):
+        n = len(valid_rets)
+        win_days = sum(1 for x in valid_exs if x > 0)
+        obj = {
+            "obs_days": n,
+            "win_days": win_days,
+            "win_rate": round(win_days / len(valid_exs), 4) if valid_exs else None,
+            "ann_vol": None,
+            "sharpe": None,
+            "realized_te": None,
+            "realized_ir": None,
+        }
+        if n >= 5:
+            mean_r = sum(valid_rets) / n
+            var_r = sum((x - mean_r) ** 2 for x in valid_rets) / (n - 1)
+            vol_ann = math.sqrt(var_r) * math.sqrt(252.0)
+            ret_ann = mean_r * 252.0
+            obj["ann_vol"] = round(vol_ann, 6)
+            obj["sharpe"] = round((ret_ann - RF_ANNUAL) / vol_ann, 4) if vol_ann > 1e-8 else None
+
+            ne = len(valid_exs)
+            if ne >= 5:
+                mean_e = sum(valid_exs) / ne
+                var_e = sum((x - mean_e) ** 2 for x in valid_exs) / (ne - 1)
+                te_ann = math.sqrt(var_e) * math.sqrt(252.0)
+                obj["realized_te"] = round(te_ann, 6)
+                obj["realized_ir"] = round((mean_e * 252.0) / te_ann, 4) if te_ann > 1e-8 else None
+        return obj
 
     for mid in MANAGER_ORDER:
         m_dates = [d for d in dates if mid in snapshots[d]["managers"]]
@@ -812,38 +825,16 @@ def main():
             "pnl_day_m": pnls,
             "excess_ytd": ytd_ex,
         }
+        historical_risk[mid] = calc_hist_risk(
+            [x for x in rets if x is not None],
+            [x for x in exs if x is not None],
+        )
 
-        valid_rets = [x for x in rets if x is not None]
-        valid_exs = [x for x in exs if x is not None]
-        n = len(valid_rets)
-        win_days = sum(1 for x in valid_exs if x > 0)
+    # 合并总组合（仅在完整双组合日期计算）
+    full_rets = [r for r in series_combined["ret_day"] if r is not None]
+    full_exs = [e for e in series_combined["excess_day"] if e is not None]
+    historical_risk["combined"] = calc_hist_risk(full_rets, full_exs)
 
-        risk_obj = {
-            "obs_days": n,
-            "win_days": win_days,
-            "win_rate": round(win_days / len(valid_exs), 4) if valid_exs else None,
-            "ann_vol": None,
-            "sharpe": None,
-            "realized_te": None,
-            "realized_ir": None,
-        }
-        if n >= 5:
-            mean_r = sum(valid_rets) / n
-            var_r = sum((x - mean_r) ** 2 for x in valid_rets) / (n - 1)
-            vol_ann = math.sqrt(var_r) * math.sqrt(252.0)
-            ret_ann = mean_r * 252.0
-            risk_obj["ann_vol"] = round(vol_ann, 6)
-            risk_obj["sharpe"] = round((ret_ann - RF_ANNUAL) / vol_ann, 4) if vol_ann > 1e-8 else None
-
-            mean_e = sum(valid_exs) / len(valid_exs)
-            var_e = sum((x - mean_e) ** 2 for x in valid_exs) / (len(valid_exs) - 1)
-            te_ann = math.sqrt(var_e) * math.sqrt(252.0)
-            risk_obj["realized_te"] = round(te_ann, 6)
-            risk_obj["realized_ir"] = round((mean_e * 252.0) / te_ann, 4) if te_ann > 1e-8 else None
-
-        historical_risk[mid] = risk_obj
-
-    # 6. 输出 meta 与完整数据
     hk_tz = timezone(timedelta(hours=8))
     now_str = datetime.now(hk_tz).strftime("%Y-%m-%d %H:%M:%S HKT")
 
@@ -861,13 +852,18 @@ def main():
                 "color": mmeta["color"],
             })
 
+    full_dates = [d for d in dates if not snapshots[d]["combined"]["is_partial"]]
     payload = {
         "meta": {
             "generated_at": now_str,
             "latest_date": dates[-1],
+            "latest_full_date": full_dates[-1] if full_dates else dates[-1],
             "dates": dates,
+            "full_dates": full_dates,
             "date_count": len(dates),
+            "full_date_count": len(full_dates),
             "manager_count": len(managers_meta),
+            "total_trades_count": len(all_trades_flat),
             "rf_annual": RF_ANNUAL,
         },
         "managers_meta": managers_meta,
@@ -876,6 +872,7 @@ def main():
             "managers": series_managers,
         },
         "historical_risk": historical_risk,
+        "all_trades": all_trades_flat,
         "snapshots": snapshots,
     }
 
@@ -887,13 +884,7 @@ def main():
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
         f.write(";\n")
 
-    print(f"Successfully generated {OUT_JS} ({os.path.getsize(OUT_JS)/1024:.1f} KB) and {OUT_JSON}")
-    latest = snapshots[dates[-1]]
-    c = latest["combined"]
-    print(f"Latest Date: {dates[-1]} | Combined AUM: {c['aum_end']:.2f} 亿元 | Eq Pos: {c['equity_pos']*100:.2f}% | Day PnL: {c['pnl_day_m']:+.2f} M | YTD PnL: {c['pnl_ytd_m']:+.2f} M")
-    if latest["trade_summary"]:
-        ts = latest["trade_summary"]
-        print(f"Trades ({dates[-1]} vs {ts['prev_date']}): {ts['stock_trade_count']} stock trades, Buy {ts['buy_m']:.2f}M, Sell {ts['sell_m']:.2f}M, Crossings={len(ts['crossings'])}, Consensus={len(ts['consensus'])}")
+    print(f"Built {OUT_JSON} ({os.path.getsize(OUT_JSON)/1024:.1f} KB), dates={len(dates)} (full={len(full_dates)}), total_trades={len(all_trades_flat)}")
 
 
 if __name__ == "__main__":
