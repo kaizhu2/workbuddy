@@ -173,3 +173,26 @@ footer p{margin:4px 0}
 .dg-kv{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .dg-kv b{margin-left:4px;font-size:13px}
 .dg-desc{flex:1 1 260px;font-size:11.5px;color:var(--ink3);line-height:1.55}
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] header{background:var(--panel) !important}
+:root[data-theme="dark"] nav a:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .pagetabs{background:var(--panel3) !important}
+:root[data-theme="dark"] .pagetabs button.on{background:var(--panel) !important}
+:root[data-theme="dark"] .mktswitch{background:var(--panel3) !important}
+:root[data-theme="dark"] .mktswitch button.on{background:var(--panel) !important}
+:root[data-theme="dark"] .kpi .rank .r .no{background:var(--panel3) !important}
+:root[data-theme="dark"] .shdate{background:var(--panel3) !important}
+:root[data-theme="dark"] .upd-btn{background:var(--panel) !important}
+:root[data-theme="dark"] .tcard .th .badge{background:var(--panel3) !important}
+:root[data-theme="dark"] .itab th{background:var(--panel2) !important}
+:root[data-theme="dark"] .field input, :root[data-theme="dark"] .field select{background:var(--panel) !important}
+:root[data-theme="dark"] .btn.ghost{background:var(--panel3) !important}
+:root[data-theme="dark"] .btn.ghost:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .chip{background:var(--panel3) !important}
+:root[data-theme="dark"] .chip:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .chartbox{background:var(--panel) !important}
+:root[data-theme="dark"] .rangewrap{background:var(--panel2) !important}
+:root[data-theme="dark"] .dual-range .track{background:var(--panel3) !important}
+:root[data-theme="dark"] .scorebar{background:var(--panel3) !important}
+:root[data-theme="dark"] .note{background:var(--panel2) !important}

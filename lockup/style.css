@@ -401,3 +401,62 @@ a.sk-link:hover{color:var(--blue);text-decoration:underline}
   vertical-align: middle;
 }
 [data-theme="dark"] .oos-badge { background: rgba(52, 211, 153, 0.18); color: #34d399; }
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] header{background:var(--panel) !important}
+:root[data-theme="dark"] nav a:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .prose code{background:var(--panel3) !important}
+:root[data-theme="dark"] tbody tr:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .twscroll thead th{background:var(--panel) !important}
+:root[data-theme="dark"] .chip{background:var(--panel) !important}
+:root[data-theme="dark"] .mtag.a{background:var(--tag-red-bg) !important}
+:root[data-theme="dark"] .mtag.hk{background:var(--panel3) !important}
+:root[data-theme="dark"] .mtag.us{background:var(--panel3) !important}
+:root[data-theme="dark"] .ttag{background:var(--panel3) !important}
+:root[data-theme="dark"] .ttag.corner{background:var(--tag-org-bg) !important}
+:root[data-theme="dark"] .ttag.holder{background:var(--tag-red-bg) !important}
+:root[data-theme="dark"] .ttag.place{background:var(--panel3) !important}
+:root[data-theme="dark"] .ttag.incentive{background:var(--panel3) !important}
+:root[data-theme="dark"] .cd.warm{background:var(--tag-red-bg) !important}
+:root[data-theme="dark"] .cd.cool{background:var(--panel3) !important}
+:root[data-theme="dark"] .wcard .nm.mk-a{background:var(--tag-red-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .wcard .nm.mk-hk{background:var(--tag-blu-bg) !important;color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .wcard .nm.mk-us{background:var(--panel3) !important;color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .curve-ctl select{background:var(--panel) !important}
+:root[data-theme="dark"] .down{color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .stag{background:var(--panel3) !important}
+:root[data-theme="dark"] .stag.g{background:var(--tag-blu-bg) !important;color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .sdir.up{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .sdir.down{color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .sk-field{background:var(--panel) !important}
+:root[data-theme="dark"] .sk-suggest{background:var(--panel) !important}
+:root[data-theme="dark"] .sk-opt:hover, :root[data-theme="dark"] .sk-opt.on{background:var(--panel3) !important}
+:root[data-theme="dark"] .sk-stats{background:var(--panel) !important}
+:root[data-theme="dark"] .sk-legend .ln.past{border-color:var(--line) !important}
+:root[data-theme="dark"] .sk-nochart{background:var(--panel2) !important}
+:root[data-theme="dark"] .sk-tab tr.skg td{background:var(--panel2) !important}
+:root[data-theme="dark"] .sk-tab tr.skg.fut td{background:var(--panel2) !important}
+:root[data-theme="dark"] .sk-tab tr.sk-today td{background:var(--panel) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .sk-tab tr.fut td{background:var(--panel) !important}
+:root[data-theme="dark"] .sk-tab tr.fut:hover td{background:var(--panel2) !important}
+:root[data-theme="dark"] .sk-tab tr.past:hover td{background:var(--panel2) !important}
+:root[data-theme="dark"] .sk-bd{background:var(--panel) !important}
+:root[data-theme="dark"] .sk-bd-head{background:var(--panel2) !important}
+:root[data-theme="dark"] .bd-tab thead th{background:var(--panel) !important}
+:root[data-theme="dark"] .bd-tab tr.bd-past td b{color:var(--ink3) !important}
+:root[data-theme="dark"] .bd-st.on{background:var(--panel3) !important}
+:root[data-theme="dark"] .bd-st.mid{background:var(--tag-org-bg) !important}
+:root[data-theme="dark"] .bd-st.off{background:var(--panel3) !important}
+:root[data-theme="dark"] .bd-foot{background:var(--panel) !important}
+:root[data-theme="dark"] .eq-tab thead th{background:var(--panel) !important}
+:root[data-theme="dark"] .eq-tab tr.eq-grp td{background:var(--panel2) !important}
+:root[data-theme="dark"] .ttag.split{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .ttag.cb{background:var(--tag-pur-bg) !important;color:var(--tag-pur-fg) !important}
+:root[data-theme="dark"] .ttag.corner{background:var(--panel3) !important}
+:root[data-theme="dark"] .ttag.place{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .hkcb-tab thead th{background:var(--panel) !important}
+:root[data-theme="dark"] tr.soon td{background:var(--panel2) !important}
+:root[data-theme="dark"] .sk-yf-tag{color:var(--tag-pur-fg) !important}
+:root[data-theme="dark"] .adt-tag.hot{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .adt-tag.warm{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .oos-badge{color:var(--tag-grn-fg) !important}

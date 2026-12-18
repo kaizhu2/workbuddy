@@ -251,3 +251,47 @@ footer{border-top:1px solid var(--line);background:#fff;margin-top:44px;padding:
 [data-theme="dark"] .lock-pill,[data-theme="dark"] .qp-btn,[data-theme="dark"] .fchip,[data-theme="dark"] .btn-ghost,[data-theme="dark"] .seg-toggle button{background:var(--bg2,#1b222c);border-color:var(--line);color:var(--ink2)}
 [data-theme="dark"] .fchip.on,[data-theme="dark"] .seg-toggle button.on{background:var(--blue);color:#fff}
 [data-theme="dark"] .factor-row .fb{background:rgba(255,255,255,.08)}
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] .mkt-tabs button{background:var(--panel) !important}
+:root[data-theme="dark"] .mkt-tabs button:hover{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .toolbar input, :root[data-theme="dark"] .toolbar select{background:var(--panel) !important}
+:root[data-theme="dark"] table.grid th{background:var(--panel2) !important}
+:root[data-theme="dark"] table.grid tbody tr:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] #tbl th.sortable:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .tbl-wrap{background:var(--panel) !important}
+:root[data-theme="dark"] .stock-link:hover{color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .tag{background:var(--panel3) !important}
+:root[data-theme="dark"] .tag.sp{background:var(--panel3) !important;color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .detail-row td{background:var(--panel2) !important}
+:root[data-theme="dark"] .info-card{background:var(--panel) !important}
+:root[data-theme="dark"] .name-list span{background:var(--panel2) !important}
+:root[data-theme="dark"] .badge-break{background:var(--tag-red-bg) !important}
+:root[data-theme="dark"] .slider-card{background:var(--panel) !important}
+:root[data-theme="dark"] .analysis-table th{background:var(--panel3) !important;color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .cap-hd.hi{color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .cap-hd.lo{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .rowhead{background:var(--panel2) !important}
+:root[data-theme="dark"] .subhead td{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .advice-input{background:var(--panel) !important}
+:root[data-theme="dark"] .bar{background:var(--panel3) !important}
+:root[data-theme="dark"] .mini-kpi div{background:var(--panel2) !important}
+:root[data-theme="dark"] .ima-row:hover td{background:var(--panel3) !important}
+:root[data-theme="dark"] .ima-row.sel td{background:var(--tag-blu-bg) !important}
+:root[data-theme="dark"] .ima-detail{background:var(--panel) !important}
+:root[data-theme="dark"] .method-card{background:var(--panel2) !important}
+:root[data-theme="dark"] .sc-bar{background:var(--panel3) !important}
+:root[data-theme="dark"] .hit-tag{background:var(--panel2) !important}
+:root[data-theme="dark"] footer{background:var(--panel) !important}
+:root[data-theme="dark"] .media-box{background:var(--panel2) !important}
+:root[data-theme="dark"] .sus-hit{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .lock-pill{background:var(--panel2) !important}
+:root[data-theme="dark"] .lock-pill:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .lock-pill .lp-t{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .fchip{background:var(--panel) !important}
+:root[data-theme="dark"] .btn-ghost{background:var(--panel) !important}
+:root[data-theme="dark"] .badge-warn{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .qp-btn{background:var(--panel2) !important}
+:root[data-theme="dark"] .qp-btn:hover, :root[data-theme="dark"] .qp-btn.on{background:var(--panel3) !important}
+:root[data-theme="dark"] .factor-row .fb{background:var(--panel3) !important}
+:root[data-theme="dark"] .seg-toggle button{background:var(--panel) !important}

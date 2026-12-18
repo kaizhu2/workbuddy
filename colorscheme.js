@@ -133,6 +133,7 @@
   }
 
   function initDom() {
+    apply(mode());
     var existing = document.getElementById('updownToggle');
     if (!isHomePage()) {
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing);

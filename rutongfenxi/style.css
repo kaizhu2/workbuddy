@@ -207,3 +207,44 @@ td.pos{color:var(--up)} td.neg{color:var(--down)}
 .ah-tag.slow{background:#fff2e0;color:#a86a00}
 .ah-tag.normal{background:#eaf0fa;color:#3556a8}
 .fc-chip.ah{background:#f0eafb;color:#5b4a8a}
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] header{background:var(--panel) !important}
+:root[data-theme="dark"] .upd-btn{background:var(--panel) !important}
+:root[data-theme="dark"] .upd-btn:hover:not(:disabled){background:var(--panel3) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .upd-msg.loading{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] nav a:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .callout{background:var(--panel2) !important}
+:root[data-theme="dark"] .sk-field{background:var(--panel2) !important}
+:root[data-theme="dark"] .sk-field:focus-within{background:var(--panel) !important}
+:root[data-theme="dark"] .sk-suggest{background:var(--panel) !important}
+:root[data-theme="dark"] .sk-suggest .opt:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .chip{background:var(--panel) !important}
+:root[data-theme="dark"] .evfilter label.on{background:var(--panel3) !important}
+:root[data-theme="dark"] th{background:var(--panel3) !important}
+:root[data-theme="dark"] tr:hover td{background:var(--panel2) !important}
+:root[data-theme="dark"] .t-red{background:var(--tag-red-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .t-org{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .t-grn{background:var(--tag-grn-bg) !important;color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .t-blu{background:var(--tag-blu-bg) !important;color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .t-pur{background:var(--tag-pur-bg) !important;color:var(--tag-pur-fg) !important}
+:root[data-theme="dark"] .t-gry{background:var(--panel3) !important;color:var(--ink3) !important}
+:root[data-theme="dark"] .tbl-tools input{background:var(--panel2) !important}
+:root[data-theme="dark"] .tbl-tools input:focus{background:var(--panel) !important}
+:root[data-theme="dark"] .tbl-tools .tbtn{background:var(--panel) !important}
+:root[data-theme="dark"] tr.clickable:hover td{background:var(--panel3) !important}
+:root[data-theme="dark"] .note-sm{border-color:var(--line) !important}
+:root[data-theme="dark"] .ctab{background:var(--panel) !important}
+:root[data-theme="dark"] .base-tabs{background:var(--panel3) !important}
+:root[data-theme="dark"] .btab.on{background:var(--panel) !important}
+:root[data-theme="dark"] .curve-meta .pill{background:var(--panel2) !important}
+:root[data-theme="dark"] .fcard .fc-chip{background:var(--tag-pur-bg) !important;color:var(--tag-pur-fg) !important}
+:root[data-theme="dark"] .fcard .fc-chip.near{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .tl-head:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .tl-name{background:var(--panel2) !important}
+:root[data-theme="dark"] .tl-name.inc{background:var(--tag-red-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .tl-name.exc{background:var(--tag-grn-bg) !important;color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .ah-tag.fast{background:var(--tag-grn-bg) !important;color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .ah-tag.slow{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .ah-tag.normal{background:var(--tag-blu-bg) !important;color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .fc-chip.ah{background:var(--tag-pur-bg) !important;color:var(--tag-pur-fg) !important}

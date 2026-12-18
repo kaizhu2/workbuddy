@@ -301,3 +301,31 @@ footer p{margin:0 0 8px;line-height:1.75}
   .ctx-row{grid-template-columns:1fr}
   .cred-auc{margin-left:0}
 }
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] code{background:var(--panel3) !important}
+:root[data-theme="dark"] header{background:var(--panel) !important}
+:root[data-theme="dark"] nav a:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .searchbar input{background:var(--panel) !important}
+:root[data-theme="dark"] .examples a{background:var(--panel) !important}
+:root[data-theme="dark"] .examples a:hover{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .note-box{background:var(--panel2) !important}
+:root[data-theme="dark"] tbody tr:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .tag{background:var(--panel3) !important}
+:root[data-theme="dark"] .mkt{background:var(--panel3) !important}
+:root[data-theme="dark"] .sc{background:var(--panel) !important}
+:root[data-theme="dark"] .sc .bar{background:var(--panel3) !important}
+:root[data-theme="dark"] .findings li{background:var(--panel) !important}
+:root[data-theme="dark"] .tstats{background:var(--panel2) !important}
+:root[data-theme="dark"] .btctl .chip{background:var(--panel) !important}
+:root[data-theme="dark"] .btctl .chip:hover{border-color:var(--line) !important}
+:root[data-theme="dark"] .bt-head .it{background:var(--panel2) !important}
+:root[data-theme="dark"] .fp-sc{background:var(--panel2) !important}
+:root[data-theme="dark"] .fp-bar{background:var(--panel3) !important}
+:root[data-theme="dark"] .fp-it .dot{background:var(--panel3) !important}
+:root[data-theme="dark"] .ms-table tr.self td{background:var(--panel2) !important}
+:root[data-theme="dark"] .ms-table tr.self td:first-child{background:var(--panel2) !important}
+:root[data-theme="dark"] .dg-alerts{background:var(--panel) !important}
+:root[data-theme="dark"] .jump-bar a{background:var(--panel2) !important}
+:root[data-theme="dark"] .fold-all{background:var(--panel) !important}
+:root[data-theme="dark"] .cred-tag{color:var(--tag-red-fg) !important}

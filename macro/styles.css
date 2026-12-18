@@ -357,3 +357,29 @@ ul.plain b{color:var(--ink2)}
 :root[data-theme="dark"] .sc-card,:root[data-theme="dark"] .exec-banner{background:var(--panel)!important;border-color:var(--line)!important}
 :root[data-theme="dark"] .rec-item{background:var(--panel2)!important;border-color:var(--line)!important}
 :root[data-theme="dark"] .score-pill.neu,:root[data-theme="dark"] .sc-prob{background:var(--panel3)!important;color:var(--ink2)!important}
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] header{background:var(--panel) !important}
+:root[data-theme="dark"] nav button:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .btn{background:var(--panel) !important}
+:root[data-theme="dark"] .btn:hover{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .tag{background:var(--panel3) !important}
+:root[data-theme="dark"] .tag.line{background:var(--panel) !important}
+:root[data-theme="dark"] .kpi:hover{border-color:var(--line) !important}
+:root[data-theme="dark"] .sig-hd .idx{background:var(--panel3) !important}
+:root[data-theme="dark"] .chain .nd{background:var(--panel2) !important}
+:root[data-theme="dark"] .trade{background:var(--panel2) !important}
+:root[data-theme="dark"] tbody tr:hover td{background:var(--panel2) !important}
+:root[data-theme="dark"] .quad{background:var(--panel) !important}
+:root[data-theme="dark"] .quad .pt{border-color:var(--line) !important}
+:root[data-theme="dark"] .note{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .warn{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .ok{background:var(--panel2) !important;color:var(--tag-grn-fg) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .pill{background:var(--panel3) !important}
+:root[data-theme="dark"] .skel{background:var(--panel3) !important}
+:root[data-theme="dark"] .fx-pos{background:var(--panel3) !important}
+:root[data-theme="dark"] .sel{background:var(--panel) !important}
+:root[data-theme="dark"] .sel:focus{border-color:var(--line) !important}
+:root[data-theme="dark"] .mini-card{background:var(--panel) !important}
+:root[data-theme="dark"] .chip:hover{border-color:var(--line) !important}
+:root[data-theme="dark"] .mc-bell:hover{border-color:var(--line) !important}

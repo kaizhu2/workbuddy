@@ -150,3 +150,26 @@ footer b{color:var(--ink2)}
   .ctrl-title{min-width:100%}
   .range-val{min-width:66px;font-size:10.5px}
 }
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] .hero-r .hkpi{background:var(--panel) !important}
+:root[data-theme="dark"] .fx-live{background:var(--panel3) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .gt{background:var(--panel) !important}
+:root[data-theme="dark"] .gt.on .gt-bar{background:var(--panel) !important}
+:root[data-theme="dark"] .gt.on .gt-n{background:var(--panel) !important}
+:root[data-theme="dark"] .chip{background:var(--panel) !important}
+:root[data-theme="dark"] .chip:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .chip.on{background:var(--panel3) !important}
+:root[data-theme="dark"] .sw-box{background:var(--tag-blu-bg) !important}
+:root[data-theme="dark"] .sw-box:after{background:var(--panel) !important}
+:root[data-theme="dark"] .btn-reset{background:var(--panel3) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .btn-reset:hover{background:var(--tag-blu-bg) !important}
+:root[data-theme="dark"] .noUi-target{background:var(--panel3) !important}
+:root[data-theme="dark"] .noUi-handle{background:var(--panel) !important}
+:root[data-theme="dark"] .kpi{background:var(--panel) !important}
+:root[data-theme="dark"] .st-lead{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .st-card{background:var(--panel) !important}
+:root[data-theme="dark"] .st-table th{background:var(--panel2) !important}
+:root[data-theme="dark"] .bt-panel{background:var(--panel) !important}
+:root[data-theme="dark"] .bt-stat{background:var(--panel2) !important}
+:root[data-theme="dark"] .st-note{background:var(--panel) !important}

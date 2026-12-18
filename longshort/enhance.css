@@ -140,3 +140,42 @@ header .hd-meta b{color:var(--ink2);font-weight:600;font-variant-numeric:tabular
   header .logo span{display:none}
   header .hd-meta{gap:8px;font-size:10.5px}
 }
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] .en-seg{background:var(--panel) !important}
+:root[data-theme="dark"] .en-seg button{background:var(--panel) !important}
+:root[data-theme="dark"] .en-seg button:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .en-kpi{background:var(--panel) !important}
+:root[data-theme="dark"] .en-note{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .en-note.warn{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .en-tblwrap{background:var(--panel) !important}
+:root[data-theme="dark"] table.en th{background:var(--panel2) !important}
+:root[data-theme="dark"] table.en th:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] table.en tbody tr:hover td{background:var(--panel2) !important}
+:root[data-theme="dark"] .en-chip{background:var(--panel3) !important}
+:root[data-theme="dark"] .en-chip.L1{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .en-chip.L2, :root[data-theme="dark"] .en-chip.L3{color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .en-chip.L1N, :root[data-theme="dark"] .en-chip.L1S{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .en-chip.ok{color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .fac-side{background:var(--panel) !important}
+:root[data-theme="dark"] .fac-side .bar{background:var(--panel3) !important}
+:root[data-theme="dark"] .en-bell{background:var(--panel) !important}
+:root[data-theme="dark"] .en-bell:hover{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .en-bell .dot{border-color:var(--line) !important}
+:root[data-theme="dark"] .en-drawer .panel{background:var(--panel) !important}
+:root[data-theme="dark"] .en-rule{background:var(--panel) !important}
+:root[data-theme="dark"] .en-chip{background:var(--panel) !important}
+:root[data-theme="dark"] .en-chip:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .en-chip.more{background:var(--panel2) !important}
+:root[data-theme="dark"] .en-rule .top .sw{background:var(--panel3) !important}
+:root[data-theme="dark"] .en-rule .top .sw i{background:var(--panel) !important}
+:root[data-theme="dark"] .en-rule .cfg select{background:var(--panel) !important}
+:root[data-theme="dark"] .en-rule .hitline{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .en-add{background:var(--panel) !important}
+:root[data-theme="dark"] .en-add:hover{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .en-day>.dt:before{border-color:var(--line) !important}
+:root[data-theme="dark"] .en-ev{background:var(--panel) !important}
+:root[data-theme="dark"] .en-ev .ic.open{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .en-ev .ic.close{color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .en-ev .ic.sig{color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .en-ev .ic.data{background:var(--panel3) !important}

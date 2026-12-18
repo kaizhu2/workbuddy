@@ -184,3 +184,24 @@ footer{border-top:1px solid var(--line);margin-top:30px;padding:22px 0 30px;colo
 .detail-drawer .ibox .v{font-size:20px}
 .detail-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
 @media(max-width:600px){.detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] header{background:var(--panel) !important}
+:root[data-theme="dark"] nav a:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] .panel .field.stock-field{background:var(--panel2) !important}
+:root[data-theme="dark"] #stockInput{background:var(--panel) !important}
+:root[data-theme="dark"] #stockChips .chip{background:var(--tag-blu-bg) !important}
+:root[data-theme="dark"] .chip{background:var(--panel3) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .wchip{background:var(--panel2) !important}
+:root[data-theme="dark"] .note-box{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .itab tr:hover td{background:var(--panel2) !important}
+:root[data-theme="dark"] .tag.g3{background:var(--panel3) !important}
+:root[data-theme="dark"] .tag.g2{background:var(--tag-org-bg) !important}
+:root[data-theme="dark"] .tag.g1{background:var(--panel3) !important}
+:root[data-theme="dark"] .ibox{background:var(--panel2) !important}
+:root[data-theme="dark"] .indlink{color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .indlink:hover{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] #flowTable tr.subrow > td{background:var(--panel2) !important}
+:root[data-theme="dark"] #flowTable .subwrap table{background:var(--panel) !important}
+:root[data-theme="dark"] #flowTable .subwrap th{background:var(--panel) !important}
+:root[data-theme="dark"] .detail-drawer{background:var(--panel) !important}

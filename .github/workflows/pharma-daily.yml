@@ -30,20 +30,20 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Refresh pharma v3.0 data & rebuild site
+      - name: Refresh pharma v2.0 data & rebuild site
         run: python3 -u pharma/scripts/daily_refresh.py
 
       - name: Commit and push
         run: |
           git config user.name "pharma-data-bot"
           git config user.email "pharma-data-bot@users.noreply.github.com"
-          git add pharma/data/live_market_financials.json pharma/data/decision_results.json pharma/data/p0_signals.json pharma/data/p1_macro_funding.json pharma/data/sector_data.js
+          git add pharma/data/live_market_financials.json pharma/data/decision_results.json pharma/data/sector_data.js
           if git diff --cached --quiet; then
             echo "无实质数据变化，跳过提交"
             exit 0
           fi
           git diff --cached --stat
-          git commit -m "data(pharma): v3.0 daily refresh (P0+P1+funding+16-tab rebuild) $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+          git commit -m "data(pharma): v2.0 daily refresh & 11-subsector rebuild $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
           git fetch origin main
           git rebase origin/main || { git rebase --abort; exit 1; }
           git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }

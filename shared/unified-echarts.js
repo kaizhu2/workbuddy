@@ -188,11 +188,12 @@
     });
   }
 
-  function patchECharts() {
-    if (!window.echarts || window.echarts.__deskUnified) return;
-    window.echarts.__deskUnified = true;
-    var origInit = window.echarts.init;
-    window.echarts.init = function () {
+  function patchECharts(ec) {
+    var target = ec || window.echarts;
+    if (!target || target.__deskUnified || typeof target.init !== 'function') return;
+    target.__deskUnified = true;
+    var origInit = target.init;
+    target.init = function () {
       var inst = origInit.apply(this, arguments);
       if (inst && typeof inst.setOption === 'function' && !inst.__deskWrapped) {
         inst.__deskWrapped = true;
@@ -211,11 +212,28 @@
     };
   }
 
+  // 若 echarts.min.js 在 body 末尾才加载，提前挂载 setter 钩子确保首张图表即被拦截
+  if (window.echarts) {
+    patchECharts(window.echarts);
+  } else {
+    try {
+      var _ecRef;
+      Object.defineProperty(window, 'echarts', {
+        configurable: true,
+        enumerable: true,
+        get: function () { return _ecRef; },
+        set: function (val) {
+          _ecRef = val;
+          patchECharts(val);
+        }
+      });
+    } catch (e) {}
+  }
+
   window.addEventListener('desk-theme-change', refreshAllCharts);
   window.addEventListener('desk-updown-change', refreshAllCharts);
   window.addEventListener('hkdesk:colormode', refreshAllCharts);
 
-  patchECharts();
-  document.addEventListener('DOMContentLoaded', patchECharts);
-  window.addEventListener('load', patchECharts);
+  document.addEventListener('DOMContentLoaded', function () { patchECharts(); });
+  window.addEventListener('load', function () { patchECharts(); });
 })();

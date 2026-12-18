@@ -390,3 +390,53 @@ td.num.hot .mb i{background:rgba(169,129,47,.75)}
 [data-theme="dark"] .expchip.on{background:var(--blue);border-color:var(--blue);color:#fff}
 
 .badge.gold-b{background:rgba(169,129,47,.14);color:var(--gold)}
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] header{background:var(--panel) !important}
+:root[data-theme="dark"] .chip{background:var(--panel) !important}
+:root[data-theme="dark"] .chip:hover{border-color:var(--line) !important}
+:root[data-theme="dark"] input[type=text]{background:var(--panel) !important}
+:root[data-theme="dark"] button.act.ghost{background:var(--panel) !important}
+:root[data-theme="dark"] button.act.ghost:hover{background:var(--panel3) !important}
+:root[data-theme="dark"] th{background:var(--panel2) !important}
+:root[data-theme="dark"] tbody tr:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .badge.hk{background:var(--tag-blu-bg) !important;color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .badge.us{background:var(--panel3) !important;color:var(--tag-pur-fg) !important}
+:root[data-theme="dark"] .badge.mix{background:var(--panel3) !important}
+:root[data-theme="dark"] .badge.idx{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .badge.ndx{background:var(--panel3) !important;color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .bar{background:var(--panel3) !important}
+:root[data-theme="dark"] .oi-hd{background:var(--panel2) !important}
+:root[data-theme="dark"] .oi-tbl tbody tr[data-uni]:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .oi-tbl tbody tr[data-uni].on{background:var(--tag-org-bg) !important}
+:root[data-theme="dark"] .range{background:var(--panel3) !important}
+:root[data-theme="dark"] .ctbl th{background:var(--panel2) !important}
+:root[data-theme="dark"] .ctbl .strike{background:var(--panel2) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .ctbl tr:hover td{background:var(--panel2) !important}
+:root[data-theme="dark"] .ctbl td.itm{background:var(--panel2) !important}
+:root[data-theme="dark"] .ctbl tfoot td{background:var(--panel2) !important}
+:root[data-theme="dark"] .seg{background:var(--panel) !important}
+:root[data-theme="dark"] .expchip{background:var(--panel) !important}
+:root[data-theme="dark"] .expchip:hover{border-color:var(--line) !important}
+:root[data-theme="dark"] .sug{background:var(--panel) !important}
+:root[data-theme="dark"] .sug div:hover, :root[data-theme="dark"] .sug div.sel{background:var(--panel2) !important}
+:root[data-theme="dark"] .pill{background:var(--panel3) !important}
+:root[data-theme="dark"] td.num .mb{background:var(--panel3) !important}
+:root[data-theme="dark"] .btn-upd{background:var(--panel) !important}
+:root[data-theme="dark"] .btn-upd:hover{border-color:var(--line) !important}
+:root[data-theme="dark"] .btn-upd .ring{border-color:var(--line) !important}
+:root[data-theme="dark"] .side.long{background:var(--tag-red-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .side.short{background:var(--panel3) !important;color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .livebar{background:var(--panel2) !important;border-color:var(--line) !important}
+:root[data-theme="dark"] .livebar .lbt{color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .lb::before{background:var(--tag-blu-bg) !important}
+:root[data-theme="dark"] .lb.err span{color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .badge.live{background:var(--tag-grn-bg) !important;color:var(--tag-grn-fg) !important}
+:root[data-theme="dark"] .badge.snap{background:var(--panel3) !important;color:var(--ink3) !important}
+:root[data-theme="dark"] .lbcfg{background:var(--panel2) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .lbcfg:hover{background:var(--tag-red-bg) !important}
+:root[data-theme="dark"] .wcode summary{color:var(--tag-blu-fg) !important}
+:root[data-theme="dark"] .wcode pre{background:var(--panel2) !important;color:var(--ink) !important}
+:root[data-theme="dark"] .tbl.ivs th{background:var(--panel2) !important}
+:root[data-theme="dark"] .radar-tbl tbody tr:hover{background:var(--panel2) !important}
+:root[data-theme="dark"] .radar-tbl tbody tr.on{background:var(--tag-org-bg) !important}

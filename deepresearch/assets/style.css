@@ -644,3 +644,26 @@ a:hover { text-decoration: underline; }
 .report .ffwrap .bar.sum { background: var(--gold); }
 .report .ffwrap .mk { position: absolute; top: -2px; width: 0; height: 18px; border-left: 1px dashed var(--red); }
 /* 底稿中内联小色块（强调用 em 标签，已有全局样式） */
+
+/* === WORKBUDDY-AUTO-DARK-MODE === */
+:root[data-theme="dark"] .topbar{background:var(--panel) !important}
+:root[data-theme="dark"] .chips .chip{background:var(--panel) !important}
+:root[data-theme="dark"] .report code{background:var(--panel3) !important}
+:root[data-theme="dark"] .report blockquote{background:var(--panel2) !important}
+:root[data-theme="dark"] .report thead th{background:var(--panel2) !important}
+:root[data-theme="dark"] .report tbody tr:hover td{background:var(--panel2) !important}
+:root[data-theme="dark"] .chart{background:var(--panel) !important}
+:root[data-theme="dark"] .ff .track .inner{border-color:var(--line) !important}
+:root[data-theme="dark"] .toolbar{background:var(--panel) !important}
+:root[data-theme="dark"] .toolbar button{background:var(--panel) !important}
+:root[data-theme="dark"] .card{background:var(--panel) !important}
+:root[data-theme="dark"] .site-foot{background:var(--panel) !important}
+:root[data-theme="dark"] .overlay .spin{border-color:var(--line) !important}
+:root[data-theme="dark"] .editbar{background:var(--tag-org-bg) !important;color:var(--tag-org-fg) !important}
+:root[data-theme="dark"] .editbar button{background:var(--panel) !important;color:var(--tag-org-fg) !important}
+:root[data-theme="dark"] .editbar button:hover{background:var(--tag-org-bg) !important}
+:root[data-theme="dark"] .report [contenteditable="true"]:hover{background:var(--panel) !important}
+:root[data-theme="dark"] .report [contenteditable="true"]:focus{background:var(--panel) !important}
+:root[data-theme="dark"] .report [data-edited="1"]::after{background:var(--tag-org-bg) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .del-block{background:var(--panel) !important;color:var(--tag-red-fg) !important}
+:root[data-theme="dark"] .dossier-note{background:var(--tag-org-bg) !important;color:var(--tag-org-fg) !important}
