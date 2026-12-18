@@ -225,6 +225,121 @@ def liquid_codes(d, codes, market):
 
 
 # ---------- 行业映射与多维雷达计算（全市场温度计 / Funding Short&Long / 行业热力 / 逼空象限 / 持续异动 / 南向背离） ----------
+
+# ---------- 港股流通股本 / H股已发行股本（腾讯行情 f[70]，修正 A+H 股总股本稀释 SI% 问题） ----------
+def fetch_hk_float_shares(codes):
+    """批量抓取腾讯行情 f[70]（港股流通/已发行 H 股股本），返回 {code: hk_shares}"""
+    out = {}
+    for i in range(0, len(codes), 60):
+        chunk = codes[i:i + 60]
+        url = 'https://qt.gtimg.cn/q=' + ','.join('hk' + c for c in chunk)
+        try:
+            txt = get(url, tries=2, timeout=15).decode('gbk', 'ignore')
+        except Exception:
+            continue
+        for line in txt.splitlines():
+            f = line.split('~')
+            if len(f) <= 70:
+                continue
+            c = f[2].strip()
+            try:
+                hk_sh = float(f[70])
+                if hk_sh > 0:
+                    out[c] = hk_sh
+            except Exception:
+                pass
+        time.sleep(0.1)
+    return out
+
+def write_summary(d, out_path):
+    """输出不含 chart / chart_dates 的轻量摘要 JSON（约 100KB），用于前端首屏极速加载。"""
+    slim = {k: v for k, v in d.items() if k not in ('chart', 'chart_dates', 'si_last', 'si_prev')}
+    slim['has_chart'] = True
+    json.dump(slim, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+
+def update_cn():
+    """抓取 A 股融资融券全市场/分市场/行业/概念/科技股数据，并补充东财全市场融券余额TOP15与融资占流通市值TOP15。"""
+    import urllib.parse
+    out_path = os.path.join(DATA, 'cn_margin.json')
+    base_url = 'https://raw.githubusercontent.com/zzping01-creator/tmt-stock-radar/main/data/margin.json'
+    d = None
+    try:
+        d = json.loads(get(base_url, tries=3, timeout=25).decode('utf-8', 'ignore'))
+    except Exception as e:
+        print('CN margin base fetch failed:', e)
+        if os.path.exists(out_path):
+            d = json.load(open(out_path, encoding='utf-8'))
+        else:
+            return
+
+    # 剔除 rank 中的 ETF（51/15/58/56/50 开头）单独保留纯股票榜
+    def is_etf(code):
+        c = re.sub(r'\D', '', str(code or ''))
+        return c.startswith(('51', '15', '58', '56', '50', '16'))
+
+    rank = d.get('rank') or {}
+    rank['buy_stock'] = [r for r in (rank.get('buy') or []) if not is_etf(r.get('code'))][:15]
+    rank['sell_stock'] = [r for r in (rank.get('sell') or []) if not is_etf(r.get('code'))][:15]
+
+    # 补充东财最新交易日：融券余额 TOP15（纯股票）与融资占流通市值最高 TOP15（A股高杠杆拥挤）
+    latest_date = (d.get('market') or {}).get('date') or ''
+    def fetch_em_rzrq(sort_col, page_size=60):
+        params = {
+            'reportName': 'RPTA_WEB_RZRQ_GGMX',
+            'columns': 'SCODE,SECNAME,DATE,RZYE,RQYE,RZRQYE,RZJME,RZYEZB,RQYL,SPJ,ZDF',
+            'pageSize': str(page_size),
+            'pageNumber': '1',
+            'sortColumns': f'DATE,{sort_col}',
+            'sortTypes': '-1,-1',
+            'source': 'WEB',
+        }
+        if latest_date:
+            params['filter'] = f"(DATE='{latest_date}')"
+        url = 'https://datacenter-web.eastmoney.com/api/data/v1/get?' + urllib.parse.urlencode(params)
+        try:
+            j = json.loads(get(url, tries=2, timeout=20).decode('utf-8', 'ignore'))
+            return ((j.get('result') or {}).get('data')) or []
+        except Exception:
+            return []
+
+    top_sec, top_ratio = [], []
+    for row in fetch_em_rzrq('RQYE', 80):
+        sc = str(row.get('SCODE') or '').strip()
+        if not sc or is_etf(sc): continue
+        rqye = row.get('RQYE') or 0
+        rzye = row.get('RZYE') or 0
+        if rqye <= 0: continue
+        top_sec.append({
+            'code': sc, 'name': row.get('SECNAME') or sc,
+            'sec': round(rqye / 1e8, 2), 'fin': round(rzye / 1e8, 2),
+            'ratio': round(float(row['RZYEZB']), 2) if row.get('RZYEZB') is not None else None,
+            'net1': round((row.get('RZJME') or 0) / 1e8, 2),
+            'zdf': round(float(row['ZDF']), 2) if row.get('ZDF') is not None else None,
+        })
+        if len(top_sec) >= 15: break
+
+    for row in fetch_em_rzrq('RZYEZB', 80):
+        sc = str(row.get('SCODE') or '').strip()
+        if not sc or is_etf(sc): continue
+        rzye = row.get('RZYE') or 0
+        zb = row.get('RZYEZB')
+        if zb is None or rzye < 5e8: continue  # 过滤融资余额 < 5亿的小票
+        top_ratio.append({
+            'code': sc, 'name': row.get('SECNAME') or sc,
+            'fin': round(rzye / 1e8, 2), 'sec': round((row.get('RQYE') or 0) / 1e8, 2),
+            'ratio': round(float(zb), 2),
+            'net1': round((row.get('RZJME') or 0) / 1e8, 2),
+            'zdf': round(float(row['ZDF']), 2) if row.get('ZDF') is not None else None,
+        })
+        if len(top_ratio) >= 15: break
+
+    rank['top_sec'] = top_sec
+    rank['top_ratio'] = top_ratio
+    d['rank'] = rank
+    d['market_name'] = 'A股'
+    json.dump(d, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    print('CN margin updated:', latest_date, 'top_sec:', len(top_sec), 'top_ratio:', len(top_ratio), 'size:', os.path.getsize(out_path))
+
 def load_gics_map():
     mp = {}
     p1 = os.path.join(REPO, 'technical', 'gics_sector.json')
@@ -338,8 +453,9 @@ def compute_radar(d, market):
         sival_m = None
         if market == 'hk':
             sh_si = (si_last.get(c) or {}).get('sh')
-            if sh_si is None and si_now is not None and shares.get(c):
-                sh_si = si_now / 100.0 * shares[c]
+            eff_sh = (d.get('hk_shares') or {}).get(c) or shares.get(c)
+            if sh_si is None and si_now is not None and eff_sh:
+                sh_si = si_now / 100.0 * eff_sh
             px_use = pxlast.get(c) or px_now
             if sh_si and at20 > 0 and px_use > 0:
                 dtc = round(sh_si / (at20 / px_use), 1)
@@ -500,6 +616,62 @@ def update_hk():
     codes = liquid_codes(d, all_codes, 'hk')
     names = d['names']
 
+    # 0. 拉取港股流通/已发行 H 股股本 (f[70])，修正 A+H 股用合并总股本导致 SI% 被低估 2-5 倍的问题
+    hk_sh_map = fetch_hk_float_shares(all_codes)
+    if hk_sh_map:
+        d['hk_shares'] = hk_sh_map
+        d['si_basis'] = '港股流通股本(H股已发行股本)'
+        old_shares = d.get('shares', {})
+        # 按新旧股本比例同步重算历史 chart SI% 与 si_up/si_dn（仅对 A+H 股等港股流通股本显著小于总股本者生效）
+        si_last_map = d.get('si_last') or {}
+        si_prev_map = d.get('si_prev') or {}
+        recalc_cnt = 0
+        for cc, hk_sh in hk_sh_map.items():
+            tot_sh = old_shares.get(cc) or 0
+            if tot_sh > 0 and hk_sh > 0 and abs(tot_sh - hk_sh) / tot_sh > 0.03:
+                mult = tot_sh / hk_sh
+                arr = d['chart'].get(cc)
+                if arr:
+                    # 避免重复乘：用最新 si_last 核对当前 chart 末尾值
+                    si_obj = si_last_map.get(cc)
+                    if si_obj and si_obj.get('sh') and arr[-1][4]:
+                        expected = round(si_obj['sh'] / hk_sh * 100, 3)
+                        if abs(arr[-1][4] - expected) / max(expected, 0.001) > 0.05:
+                            for row in arr:
+                                if row[4] is not None:
+                                    row[4] = round(row[4] * mult, 3)
+                            recalc_cnt += 1
+        # 用 hk_shares 重算 si_up / si_dn / kpi 榜单（保留原 si_last vs si_prev）
+        if si_last_map:
+            liq_set0 = set(codes)
+            pxl = d.get('pxlast', {})
+            sl0 = []
+            for cc, v in si_last_map.items():
+                if cc not in d.get('chart', {}) or cc not in liq_set0: continue
+                sh_eff = hk_sh_map.get(cc) or old_shares.get(cc) or 0
+                if not sh_eff: continue
+                prev = si_prev_map.get(cc, {})
+                sipct = round(v['sh'] / sh_eff * 100, 2)
+                prevsipct = round(prev.get('sh', 0) / sh_eff * 100, 2) if prev.get('sh') else None
+                delta = v['sh'] - prev.get('sh', 0)
+                px = pxl.get(cc) or 0
+                at = avg_turn(d, cc, 'hk')
+                dtc = round(v['sh'] / (at / px), 1) if (at and px > 0 and at > 0) else None
+                sl0.append({
+                    'c': cc, 'n': names.get(cc, cc), 'd': d.get('asof_si', ''),
+                    'si': round(v['sh']), 'sihkd': round(v['hkd'] / 1e6, 1),
+                    'chg': round(delta / prev['sh'] * 100, 2) if prev.get('sh') else 0,
+                    'sipct': sipct, 'sipct_chg': round(sipct - prevsipct, 3) if prevsipct is not None else None,
+                    'dtc': dtc,
+                    'mcap': round((sh_eff * px if px else (d.get('mcap', {}).get(cc) or 0)) / 1e9, 1)
+                })
+            if sl0:
+                d['si_up'] = sorted([x for x in sl0 if x['sipct_chg'] is not None], key=lambda x: x['sipct_chg'], reverse=True)[:10]
+                d['si_dn'] = sorted([x for x in sl0 if x['sipct_chg'] is not None], key=lambda x: x['sipct_chg'])[:10]
+                k0 = d.setdefault('kpi', {})
+                k0['si_up'] = d['si_up'][:5]; k0['si_dn'] = d['si_dn'][:5]
+        print('HK float shares synced:', len(hk_sh_map), 'A+H chart SI% recalibrated:', recalc_cnt)
+
     # 1. 拉取近 15 日港股前复权收盘价（同时用于回补历史末尾 None 股价 + 填充新增交易日 + 刷新 pxlast）
     hk_px = fetch_hk_qfq_prices(all_codes, days=15)
     cd = d.get('chart_dates', [])
@@ -575,7 +747,7 @@ def update_hk():
         for c, v in si_rows.items():
             if c not in d.get('chart', {}) or c not in liq_set: continue
             prev = prev_all.get(c, {})
-            sh = shares.get(c) or 0
+            sh = (d.get('hk_shares') or {}).get(c) or shares.get(c) or 0
             sipct = round(v['sh'] / sh * 100, 2) if sh else None
             prevsipct = round(prev.get('sh', 0) / sh * 100, 2) if sh and prev.get('sh') else None
             delta = v['sh'] - prev.get('sh', 0)
@@ -601,7 +773,7 @@ def update_hk():
         for c, v in si_rows.items():
             arr = d['chart'].get(c)
             if not arr: continue
-            sh = shares.get(c) or 0
+            sh = (d.get('hk_shares') or {}).get(c) or shares.get(c) or 0
             if not sh: continue
             siv = round(v['sh'] / sh * 100, 3)
             for i, dt in enumerate(d['chart_dates']):
@@ -612,6 +784,7 @@ def update_hk():
 
     compute_radar(d, 'hk')
     json.dump(d, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    write_summary(d, os.path.join(DATA, 'hk_summary.json'))
     print('HK updated, asof_daily', d['asof_daily'], 'chart tail', d['chart_dates'][-1] if d.get('chart_dates') else None)
 
 def update_us():
@@ -680,6 +853,7 @@ def update_us():
 
     compute_radar(d, 'us')
     json.dump(d, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    write_summary(d, os.path.join(DATA, 'us_summary.json'))
     print('US updated, asof_daily', d['asof_daily'], 'chart tail', d['chart_dates'][-1] if d.get('chart_dates') else None)
 
 def verify():
@@ -694,5 +868,6 @@ def verify():
 if __name__ == '__main__':
     update_hk()
     update_us()
+    update_cn()
     verify()
     print('DONE')

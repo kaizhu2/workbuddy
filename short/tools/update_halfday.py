@@ -92,6 +92,14 @@ def main():
     print('HKEX date', date, 'short rows', len(short),
           'market%', market_pct, 'total', market_total)
 
+    # 午间窗口保护：港交所半日卖空仅含上午成交(09:30-12:00)，若在下午开市后(北京时间>=13:05)运行，
+    # 腾讯实时成交额已包含下午成交，直接相除会把半日沽空比例腰斩。此时若已有同日数据或处于盘后，跳过覆盖。
+    import datetime as _dt
+    _now_bj = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=8)))
+    if _now_bj.strftime('%Y-%m-%d') == date and (_now_bj.hour > 13 or (_now_bj.hour == 13 and _now_bj.minute >= 5)):
+        print('Skip overwriting halfday.json after 13:05 BJ to avoid dividing morning short by full-day turnover')
+        return
+
     d = json.load(open(HKJSON, encoding='utf-8'))
     names = d.get('names', {})
     ch = d.get('chart', {})

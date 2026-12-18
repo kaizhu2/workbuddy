@@ -47,9 +47,11 @@
     <div class="mktswitch" id="mktSwitch1">
       <button class="on" data-mkt="hk">港股</button>
       <button data-mkt="us">美股</button>
+      <button data-mkt="cn">A股</button>
       <span class="asof" id="asof1"></span>
     </div>
 
+    <div id="hkusPanel">
     <div class="kpis" id="kpis1"></div>
 
     <div class="sh" id="halfdaySec"><span class="en">Morning Session · Half Day</span><h2>半日沽空异动</h2><span class="shdate" id="date_half"></span><div class="line"></div></div>
@@ -68,7 +70,7 @@
     </div>
 
     <div class="sh"><span class="en">02 / Short Interest</span><h2>淡仓比例 · 最近一期变动 TOP10</h2><span class="shdate" id="date_si"></span><div class="line"></div></div>
-    <p class="sub">淡仓占已发行股本比例（SI%）的周度变化。<b>注意数据对齐</b>：港股 SFC 每周五披露、约延后 1 周可得；美股 Nasdaq 每月两次结算、延后约 2 周，表中日期均为<b>结算/披露日</b>而非建仓日。</p>
+    <p class="sub">淡仓占<b>港股流通/已发行 H 股股本</b>（美股占已发行股本）比例（SI%）的周度变化——<b>A+H 股已按 H 股流通股本校准</b>，不再用 A+H 合并总股本稀释。<b>注意数据对齐</b>：港股 SFC 每周五披露、约延后 1 周可得；美股 Nasdaq 每月两次结算、延后约 2 周，表中日期均为<b>结算/披露日</b>而非建仓日。</p>
     <div class="twocol">
       <div class="tcard"><div class="th"><b>SI% 上升最多</b><span class="badge up">TOP 10</span></div><div id="t_si_up"></div></div>
       <div class="tcard"><div class="th"><b>SI% 下降最多</b><span class="badge dn">TOP 10</span></div><div id="t_si_dn"></div></div>
@@ -147,6 +149,75 @@
       </div>
       <div class="empty" id="chartEmpty">输入代码后显示个股图表</div>
     </div>
+    </div><!-- /#hkusPanel -->
+
+    <!-- ==================== A股 融资融券全景 ==================== -->
+    <div id="cnPanel" style="display:none">
+      <div class="kpis" id="cnKpis"></div>
+      <div class="degross-bar flat" id="cnLead" style="margin-bottom:14px"></div>
+
+      <div class="sh"><span class="en">CN Margin · Market</span><h2>两融余额与杠杆拥挤度走势</h2><div class="line"></div></div>
+      <p class="sub">追踪沪深北全市场<b>两融余额 vs 沪深300</b>、<b>近 120 日每日融资净买入</b>、以及<b>融资余额/流通市值占比（杠杆拥挤度）与融券余额（直接空头）</b>趋势。</p>
+      <div class="panel pad" style="margin-bottom:12px">
+        <div class="ct" style="margin-bottom:6px">两融余额（亿元）vs 沪深300（右轴）</div>
+        <div class="echart" id="ecCnTotal" style="height:250px"></div>
+      </div>
+      <div class="twocol" style="margin-bottom:14px">
+        <div class="panel pad"><div class="ct" style="margin-bottom:6px">每日融资净买入（近 120 日 · 亿元）</div><div class="echart" id="ecCnNet" style="height:220px"></div></div>
+        <div class="panel pad"><div class="ct" style="margin-bottom:6px">融资占流通市值%（左）与融券余额（右 · 亿元）</div><div class="echart" id="ecCnRatio" style="height:220px"></div></div>
+      </div>
+
+      <div class="sh"><span class="en">By Exchange</span><h2>分市场两融统计（沪市 / 深市 / 北交所）</h2><div class="line"></div></div>
+      <div class="tcard" style="margin-bottom:14px"><div id="t_cn_mkt"></div></div>
+
+      <div class="sh"><span class="en">Industry Flow</span><h2>申万一级行业融资净买入（31 行业）</h2><div class="line"></div></div>
+      <p class="sub">按近 5 日融资净买入排序（<span class="up">红=净买入加仓</span>，<span class="down">绿=净卖出减仓</span>），右侧明细表展示 5 日 / 20 日净买入、余额与占流通市值比。</p>
+      <div class="twocol" style="margin-bottom:14px">
+        <div class="panel pad"><div class="ct" style="margin-bottom:6px">31 行业近 5 日融资净买入（亿元）</div><div class="echart" id="ecCnInd" style="height:420px"></div></div>
+        <div class="tcard" style="max-height:466px;overflow:auto"><div class="th"><b>行业两融明细</b><span class="badge up">按 5 日净买入</span></div><div id="t_cn_ind"></div></div>
+      </div>
+
+      <div class="sh"><span class="en">Concepts</span><h2>概念板块融资热度（419 概念）</h2><div class="line"></div></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+        <input id="cnConceptSearch" type="text" placeholder="搜索概念板块名称（如 算力 / 半导体 / 机器人）…" style="flex:1;max-width:360px;padding:6px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:12.5px">
+        <span id="cnConceptInfo" style="font-size:11.5px;color:var(--ink3)"></span>
+      </div>
+      <div class="twocol" style="margin-bottom:14px">
+        <div class="tcard"><div class="th"><b>5 日融资净买入最多</b><span class="badge up">TOP 12</span></div><div id="t_cn_con_up"></div></div>
+        <div class="tcard"><div class="th"><b>5 日融资净卖出最多</b><span class="badge dn">TOP 12</span></div><div id="t_cn_con_dn"></div></div>
+      </div>
+
+      <div class="sh"><span class="en">A-Share Tech</span><h2>A 股核心科技股两融追踪</h2><div class="line"></div></div>
+      <p class="sub">覆盖 21 只 A 股核心科技权重，点击任意股票代码可在下方绘制近一年融资余额趋势图。</p>
+      <div class="tcard" style="margin-bottom:14px"><div id="t_cn_tech"></div></div>
+
+      <div class="sh"><span class="en">Long & Short Ranks</span><h2>个股融资多空与融券榜单（已剔除 ETF）</h2><div class="line"></div></div>
+      <p class="sub">上排为近 5 日<b>杠杆资金加仓 / 撤退最多</b>的纯股票 TOP15；下排对标港美股多空视角，列示<b>融券余额最高（A 股直接空头）</b>与<b>融资占流通市值最高（A 股高杠杆拥挤 / Funding Long 预警）</b>。</p>
+      <div class="twocol" style="margin-bottom:12px">
+        <div class="tcard"><div class="th"><b>5 日融资净买入最多</b><span class="badge up">TOP 15</span></div><div id="t_cn_buy"></div></div>
+        <div class="tcard"><div class="th"><b>5 日融资净卖出最多</b><span class="badge dn">TOP 15</span></div><div id="t_cn_sell"></div></div>
+      </div>
+      <div class="twocol" style="margin-bottom:14px">
+        <div class="tcard"><div class="th"><b>融券余额最高（A股直接空头）</b><span class="badge up">TOP 15</span></div><div id="t_cn_sec"></div></div>
+        <div class="tcard"><div class="th"><b>融资占流通市值最高（高杠杆拥挤）</b><span class="badge up">TOP 15</span></div><div id="t_cn_ratio"></div></div>
+      </div>
+
+      <div class="sh"><span class="en">Single A-Share</span><h2>A 股个股两融透视（支持任意 6 位代码实时查询）</h2><div class="line"></div></div>
+      <div class="panel pad">
+        <div class="ctl">
+          <div class="field grow">
+            <label>A 股代码（点击上方任意股票代码，或输入 6 位代码直连东财实时拉取）</label>
+            <input id="cnStockInput" type="text" placeholder="如 300308 / 600519 / 300750 / 000651" autocomplete="off">
+          </div>
+          <button class="btn" id="cnDrawBtn">查询两融走势</button>
+        </div>
+        <div id="cnChartArea" style="display:none">
+          <div class="ct" id="ctCnStock" style="margin:8px 0 6px">个股两融走势</div>
+          <div class="echart tall" id="ecCnStock" style="height:280px"></div>
+        </div>
+        <div class="empty" id="cnChartEmpty">点击上方科技股/榜单代码，或输入任意 A 股 6 位代码查看融资融券余额走势</div>
+      </div>
+    </div><!-- /#cnPanel -->
   </section>
 
   <!-- ==================== PAGE 2 ==================== -->
@@ -255,7 +326,7 @@
 </div>
 
 <script src="./vendor/echarts.min.js"></script>
-<script src="./app.js?v=20261218b"></script>
+<script src="./app.js?v=20261218c"></script>
 
 <script src="../shared/l2-backtest.js"></script>
 </body>

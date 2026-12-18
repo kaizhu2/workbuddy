@@ -70,7 +70,7 @@ function maN(arr,n){
   return out;
 }
 
-var DATA={hk:null,us:null}, mkt='hk', charts={}, HALF=null;
+var DATA={hk:null,us:null}, CN_DATA=null, CHART_PROM={hk:null,us:null}, mkt='hk', charts={}, HALF=null;
 var COL={up:'#c8322b',down:'#1f8a5f',blue:'#2b5f8a',gold:'#a9812f',purple:'#5b4a8a',ink:'#101418',ink3:'#6b7580',line:'#e3e6ea',grid:'#f0f2f5'};
 
 /* ---------- echarts helpers ---------- */
@@ -84,11 +84,29 @@ window.addEventListener('resize',resizeAll);
 
 /* ---------- data load ---------- */
 function loadData(cb){
-  var left=3;
+  // 极速首屏：先拉轻量摘要 JSON（hk_summary 112KB + us_summary 55KB + cn_margin 193KB），个股 chart 仅在查询时按需懒加载
+  var left=4;
   function done(){if(--left===0)cb();}
-  fetch('./data/hk.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(d){DATA.hk=d;done();}).catch(function(e){console.error(e);done();});
-  fetch('./data/us.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(d){DATA.us=d;done();}).catch(function(e){console.error(e);done();});
+  fetch('./data/hk_summary.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json();})
+    .catch(function(){return fetch('./data/hk.json',{cache:'no-cache'}).then(function(r){return r.json();});})
+    .then(function(d){DATA.hk=d;done();}).catch(function(e){console.error(e);done();});
+  fetch('./data/us_summary.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json();})
+    .catch(function(){return fetch('./data/us.json',{cache:'no-cache'}).then(function(r){return r.json();});})
+    .then(function(d){DATA.us=d;done();}).catch(function(e){console.error(e);done();});
   fetch('./data/halfday.json?_='+Date.now()).then(function(r){return r.json();}).then(function(d){HALF=d;done();}).catch(function(e){done();});
+  fetch('./data/cn_margin.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json();})
+    .then(function(d){CN_DATA=d;done();}).catch(function(){done();});
+}
+function ensureChartData(m, cb){
+  if(m!=='hk'&&m!=='us'){if(cb)cb();return;}
+  if(DATA[m]&&DATA[m].chart&&DATA[m].chart_dates){if(cb)cb();return;}
+  if(!CHART_PROM[m]){
+    CHART_PROM[m]=fetch('./data/'+m+'.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(full){
+      DATA[m]=Object.assign(DATA[m]||{}, full);
+      return DATA[m];
+    }).catch(function(e){CHART_PROM[m]=null;console.error(e);return DATA[m];});
+  }
+  CHART_PROM[m].then(function(){if(cb)cb();});
 }
 
 /* 按钮刷新：绕过缓存直取线上最新 JSON，就地重渲染，不跳转 GitHub */
@@ -104,8 +122,10 @@ function refreshData(which, cb){
   if(which==='half'){
     j('./data/halfday.json'+bust, function(d){HALF=d;});
   }else{
-    j('./data/hk.json'+bust, function(d){DATA.hk=d;});
-    j('./data/us.json'+bust, function(d){DATA.us=d;});
+    j('./data/hk_summary.json'+bust, function(d){DATA.hk=Object.assign(DATA.hk||{},d);});
+    j('./data/us_summary.json'+bust, function(d){DATA.us=Object.assign(DATA.us||{},d);});
+    j('./data/cn_margin.json'+bust, function(d){CN_DATA=d;});
+    CHART_PROM.hk=null; CHART_PROM.us=null;
   }
   return Promise.all(jobs).then(function(rs){
     var ok=rs.some(function(x){return x;});
@@ -159,7 +179,8 @@ function setMkt(m){
   ['#mktSwitch1','#mktSwitch2'].forEach(function(sel){
     $$(sel+' button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-mkt')===m);});
   });
-  renderP1(); renderP2();
+  renderP1();
+  if(m!=='cn') renderP2();
 }
 
 /* ---------- tables ---------- */
@@ -447,8 +468,17 @@ function renderRadar(d){
 }
 
 function renderP1(){
+  var hp=$('#hkusPanel'), cp=$('#cnPanel');
+  if(mkt==='cn'){
+    if(hp) hp.style.display='none';
+    if(cp) cp.style.display='';
+    renderCN();
+    return;
+  }
+  if(hp) hp.style.display='';
+  if(cp) cp.style.display='none';
   var d=DATA[mkt];if(!d)return;
-  $('#asof1').innerHTML='<b>'+d.market+'</b> · 覆盖 '+d.n+' 只 · 日频截至 '+d.asof_daily+' · 淡仓截至 '+d.asof_si;if(window.DeskHeader&&d.asof_daily){try{DeskHeader.init({asof:d.asof_daily});}catch(e){}}
+  $('#asof1').innerHTML='<b>'+d.market+'</b> · 覆盖 '+d.n+' 只 · 日频截至 '+d.asof_daily+' · 淡仓截至 '+d.asof_si+(d.si_basis?' · '+d.si_basis:'');if(window.DeskHeader&&d.asof_daily){try{DeskHeader.init({asof:d.asof_daily});}catch(e){}}
   // 表格标题日期
   $('#date_daily').innerHTML='交易日 <b>'+esc(d.asof_daily)+'</b>';
   $('#date_si').innerHTML='结算日 <b>'+esc(d.asof_si)+'</b>';
@@ -502,9 +532,17 @@ function shortStartPct(arr){
   return 0;
 }
 function drawPage1(){
+  if(mkt==='cn')return;
   var d=DATA[mkt],code=normCode($('#stockInput').value,mkt);
   $('#stockInput').value=code;
-  if(!d||!d.chart[code]){$('#chartEmpty').style.display='';$('#chartArea').style.display='none';$('#chartEmpty').textContent=d&&code?('未找到 '+code+' 的数据，请检查代码'):'输入代码后显示个股图表';return;}
+  if(!d||!code){$('#chartEmpty').style.display='';$('#chartArea').style.display='none';$('#chartEmpty').textContent='输入代码后显示个股图表';return;}
+  if(!d.chart){
+    $('#chartEmpty').style.display='';$('#chartArea').style.display='none';
+    $('#chartEmpty').textContent='正在按需加载个股历史走势数据…';
+    ensureChartData(mkt, drawPage1);
+    return;
+  }
+  if(!d.chart[code]){$('#chartEmpty').style.display='';$('#chartArea').style.display='none';$('#chartEmpty').textContent=d&&code?('未找到 '+code+' 的数据，请检查代码'):'输入代码后显示个股图表';return;}
   $('#chartEmpty').style.display='none';$('#chartArea').style.display='';
   $('#ctPrice').textContent=code+' '+(d.names[code]||'')+' · 股价走势';
   var arr1=d.chart[code], adjObj1=adjPriceSeries(arr1);
@@ -676,9 +714,17 @@ function renderP2(){
 }
 
 function drawPage2(){
-  var d=DATA[mkt],code=normCode($('#stockInput2').value,mkt);
+  var m2=(mkt==='cn'?'hk':mkt);
+  var d=DATA[m2],code=normCode($('#stockInput2').value,m2);
   $('#stockInput2').value=code;
-  if(!d||!d.chart[code]){$('#chartEmpty2').style.display='';$('#chartArea2').style.display='none';$('#chartEmpty2').textContent=d&&code?('未找到 '+code):'输入代码后显示个股图表与评分';return;}
+  if(!d||!code){$('#chartEmpty2').style.display='';$('#chartArea2').style.display='none';$('#chartEmpty2').textContent='输入代码后显示个股图表与评分';return;}
+  if(!d.chart){
+    $('#chartEmpty2').style.display='';$('#chartArea2').style.display='none';
+    $('#chartEmpty2').textContent='正在按需加载个股历史走势数据…';
+    ensureChartData(m2, drawPage2);
+    return;
+  }
+  if(!d.chart[code]){$('#chartEmpty2').style.display='';$('#chartArea2').style.display='none';$('#chartEmpty2').textContent=d&&code?('未找到 '+code):'输入代码后显示个股图表与评分';return;}
   $('#chartEmpty2').style.display='none';$('#chartArea2').style.display='';
   var arr2=d.chart[code];
   window._p2={code:code,arr:arr2,dates:d.chart_dates,adj:adjPriceSeries(arr2).prices};
@@ -765,6 +811,222 @@ function renderScoreDetail(code,d){
   box.innerHTML=html;
 }
 
+
+/* ---------- A股 融资融券全景（参考 margin.html 核心内容 + 融券直接空头 + 任意个股实时透视） ---------- */
+function renderCN(){
+  var d = CN_DATA;
+  if(!d || !d.market){
+    if($('#cnLead')) $('#cnLead').innerHTML = '<span class="dg-desc">A 股两融数据加载中或暂不可用…</span>';
+    return;
+  }
+  var m = d.market;
+  $('#asof1').innerHTML = '<b>A股两融</b> · 数据截至 ' + esc(m.date || '') + ' · 更新 ' + esc((d.generated_at || '').slice(5));
+
+  // 1. 5 张核心 KPI 卡
+  $('#cnKpis').innerHTML =
+    kpi('两融余额', fx(m.total, 0) + '亿', '3年分位 ' + (m.pct != null ? m.pct + '%' : '—')) +
+    kpi('融资 / 融券余额', fx(m.fin, 0) + ' / ' + fx(m.sec, 1) + '亿', '融券占两融 ' + (m.total ? fx(m.sec / m.total * 100, 2) + '%' : '—')) +
+    kpi('融资 / 流通市值', m.fin_ratio != null ? fx(m.fin_ratio, 2) + '%' : '—', '3年分位 ' + (m.ratio_pct != null ? m.ratio_pct + '%' : '—')) +
+    kpi('最新一日净买入', signed(m.net1, 1, '亿'), '融资买入 ' + fx(m.buy, 0) + '亿') +
+    kpi('5日 / 20日净买入', signed(m.net5, 0) + ' / ' + signed(m.net20, 0) + '亿', '融资余额边际变动');
+
+  // 2. 自动摘要条
+  var inds = (d.industry || []).filter(function(r){ return r.net5 != null; }).slice().sort(function(a,b){ return b.net5 - a.net5; });
+  var leadParts = [];
+  if(m.net5 != null) leadParts.push('近 5 日融资' + (m.net5 >= 0 ? '净买入 ' : '净卖出 ') + fx(Math.abs(m.net5), 0) + ' 亿元，20 日' + (m.net20 >= 0 ? '净买入 ' : '净卖出 ') + fx(Math.abs(m.net20 || 0), 0) + ' 亿元');
+  if(inds.length >= 6){
+    leadParts.push('加仓最多行业：' + inds.slice(0,3).map(function(r){ return r.name + '(' + signed(r.net5,1) + '亿)'; }).join('、'));
+    leadParts.push('减仓最多行业：' + inds.slice(-3).reverse().map(function(r){ return r.name + '(' + signed(r.net5,1) + '亿)'; }).join('、'));
+  }
+  var levCls = (m.ratio_pct != null && m.ratio_pct >= 80) ? 'up' : ((m.net5 || 0) < -50 ? 'down' : 'flat');
+  var levTag = (m.ratio_pct != null && m.ratio_pct >= 80) ? '杠杆偏高' : ((m.net5 || 0) >= 50 ? '杠杆加仓' : ((m.net5 || 0) <= -50 ? '杠杆撤退' : '两融平稳'));
+  $('#cnLead').className = 'degross-bar ' + levCls;
+  $('#cnLead').innerHTML = '<span class="dg-pill">' + levTag + '</span><span class="dg-desc">' + esc(leadParts.join('；') + '。') + '</span>';
+
+  // 3. 三大全市场图表
+  if(m.dates && m.dates.length){
+    mkChart('ecCnTotal',{
+      animationDuration:350, grid:{left:54,right:50,top:30,bottom:28}, tooltip:tipAxis(),
+      legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10.5},data:['两融余额(亿)','沪深300']},
+      xAxis:ax({type:'category',data:m.dates,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9.5,formatter:function(v){return v.slice(2);}}}),
+      yAxis:[ax({type:'value',scale:true,axisLabel:{color:COL.ink3,fontSize:10}}),ax({type:'value',scale:true,splitLine:{show:false},axisLabel:{color:COL.ink3,fontSize:10}})],
+      series:[
+        {name:'两融余额(亿)',type:'line',yAxisIndex:0,data:m.total_s,showSymbol:false,smooth:true,lineStyle:{width:2.2,color:COL.up},areaStyle:{color:'rgba(200,50,43,.08)'}},
+        {name:'沪深300',type:'line',yAxisIndex:1,data:m.idx_s,showSymbol:false,smooth:true,lineStyle:{width:1.6,color:COL.ink3,type:'dashed'}}
+      ]
+    });
+    var n120 = Math.min(120, m.dates.length);
+    var netSlice = (m.net_s || []).slice(-n120);
+    mkChart('ecCnNet',{
+      animationDuration:350, grid:{left:46,right:16,top:20,bottom:28}, tooltip:tipAxis(),
+      xAxis:ax({type:'category',data:m.dates.slice(-n120),axisLabel:{color:COL.ink3,fontSize:9.5,formatter:function(v){return v.slice(5);}}}),
+      yAxis:ax({type:'value',scale:true}),
+      series:[{name:'融资净买入(亿)',type:'bar',barMaxWidth:7,
+        data:netSlice.map(function(v){return {value:v,itemStyle:{color:v>=0?'rgba(200,50,43,.78)':'rgba(31,138,95,.75)'}};})}]
+    });
+    mkChart('ecCnRatio',{
+      animationDuration:350, grid:{left:44,right:46,top:28,bottom:28}, tooltip:tipAxis(),
+      legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['融资/流通市值%','融券余额(亿)']},
+      xAxis:ax({type:'category',data:m.dates,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9.5,formatter:function(v){return v.slice(2);}}}),
+      yAxis:[ax({type:'value',scale:true,axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v+'%';}}}),ax({type:'value',scale:true,splitLine:{show:false},axisLabel:{color:COL.ink3,fontSize:10}})],
+      series:[
+        {name:'融资/流通市值%',type:'line',yAxisIndex:0,data:m.ratio_s,showSymbol:false,smooth:true,lineStyle:{width:2,color:COL.blue}},
+        {name:'融券余额(亿)',type:'line',yAxisIndex:1,data:m.sec_s,showSymbol:false,smooth:true,lineStyle:{width:1.6,color:COL.purple,type:'dashed'}}
+      ]
+    });
+  }
+
+  // 4. 分市场表
+  $('#t_cn_mkt').innerHTML = tableHTML(d.by_market || [], [
+    {t:'市场',f:function(r){return '<b>'+esc(r.name)+'</b>';}},
+    {t:'融资余额(亿)',f:function(r){return fx(r.fin,0);}},
+    {t:'融券余额(亿)',f:function(r){return fx(r.sec,1);}},
+    {t:'占流通市值%',f:function(r){return r.ratio!=null?fx(r.ratio,2)+'%':'—';}},
+    {t:'最新融资买入(亿)',f:function(r){return fx(r.buy,0);}},
+    {t:'近5日变动(亿)',f:function(r){return signed(r.chg5,1);},cls:function(r){return cls(r.chg5);}}
+  ]);
+
+  // 5. 行业融资净买入（柱状图 + 表）
+  var indTop = inds.slice().reverse();
+  if(indTop.length){
+    mkChart('ecCnInd',{
+      animationDuration:350, grid:{left:76,right:44,top:10,bottom:22},
+      tooltip:{trigger:'axis',axisPointer:{type:'shadow'},backgroundColor:'rgba(16,20,24,.92)',borderWidth:0,textStyle:{color:'#fff',fontSize:11.5}},
+      xAxis:ax({type:'value',axisLabel:{color:COL.ink3,fontSize:10}}),
+      yAxis:ax({type:'category',data:indTop.map(function(x){return x.name;}),splitLine:{show:false},axisLabel:{color:COL.ink2,fontSize:10.5}}),
+      series:[{name:'5日净买入(亿)',type:'bar',barMaxWidth:10,
+        data:indTop.map(function(x){return {value:x.net5,itemStyle:{color:x.net5>=0?'rgba(200,50,43,.80)':'rgba(31,138,95,.75)',borderRadius:x.net5>=0?[0,3,3,0]:[3,0,0,3]}};})}]
+    });
+  }
+  $('#t_cn_ind').innerHTML = tableHTML(inds, [
+    {t:'行业',f:function(r){return esc(r.name);}},
+    {t:'融资余额(亿)',f:function(r){return fx(r.fin,0);}},
+    {t:'融券(亿)',f:function(r){return fx(r.sec,1);}},
+    {t:'占流通%',f:function(r){return fx(r.ratio,2);}},
+    {t:'5日净买',f:function(r){return signed(r.net5,1);},cls:function(r){return cls(r.net5);}},
+    {t:'20日净买',f:function(r){return signed(r.net20,1);},cls:function(r){return cls(r.net20);}}
+  ]);
+
+  // 6. 概念板块（支持搜索过滤）
+  function drawConcepts(q){
+    var all = (d.concept || []).filter(function(r){ return r.net5 != null && (!q || String(r.name||'').indexOf(q) >= 0); });
+    var up = all.slice().sort(function(a,b){return b.net5 - a.net5;}).slice(0,12);
+    var dn = all.slice().sort(function(a,b){return a.net5 - b.net5;}).slice(0,12);
+    var cols = [
+      {t:'概念板块',f:function(r){return esc(r.name);}},
+      {t:'融资余额(亿)',f:function(r){return fx(r.fin,0);}},
+      {t:'占流通%',f:function(r){return fx(r.ratio,2);}},
+      {t:'5日净买',f:function(r){return signed(r.net5,1);},cls:function(r){return cls(r.net5);}},
+      {t:'20日净买',f:function(r){return signed(r.net20,1);},cls:function(r){return cls(r.net20);}}
+    ];
+    $('#t_cn_con_up').innerHTML = tableHTML(up, cols);
+    $('#t_cn_con_dn').innerHTML = tableHTML(dn, cols);
+    $('#cnConceptInfo').textContent = '匹配 ' + all.length + ' 个概念';
+  }
+  drawConcepts(($('#cnConceptSearch') && $('#cnConceptSearch').value.trim()) || '');
+  if($('#cnConceptSearch')) $('#cnConceptSearch').oninput = function(){ drawConcepts(this.value.trim()); };
+
+  // 7. A股核心科技股 + 4 张个股多空榜
+  function cnCodeCell(r){
+    var c6 = String(r.code || '').replace(/\D/g, '').slice(0,6);
+    return '<span class="code cn-code" data-cncode="'+esc(c6)+'">'+esc(c6)+'</span>';
+  }
+  $('#t_cn_tech').innerHTML = tableHTML(d.tech || [], [
+    {t:'代码',f:cnCodeCell},{t:'名称',f:function(r){return esc(r.name);}},
+    {t:'细分',f:function(r){return esc(r.sub||'—');}},
+    {t:'融资余额(亿)',f:function(r){return fx(r.fin,1);}},
+    {t:'融券(亿)',f:function(r){return fx(r.sec,2);}},
+    {t:'占流通%',f:function(r){return fx(r.ratio,2);}},
+    {t:'5日净买',f:function(r){return signed(r.net5,2);},cls:function(r){return cls(r.net5);}},
+    {t:'20日余额%',f:function(r){return signed(r.chg20,1,'%');},cls:function(r){return cls(r.chg20);}},
+    {t:'5日涨跌',f:function(r){return signed(r.ret5,1,'%');},cls:function(r){return cls(r.ret5);}}
+  ]);
+
+  var rank = d.rank || {};
+  var BUY_COLS = [
+    {t:'代码',f:cnCodeCell},{t:'名称',f:function(r){return esc(r.name);}},
+    {t:'融资余额(亿)',f:function(r){return fx(r.fin,1);}},
+    {t:'占流通%',f:function(r){return r.ratio!=null?fx(r.ratio,2):'—';}},
+    {t:'5日净买(亿)',f:function(r){return signed(r.net5,2);},cls:function(r){return cls(r.net5);}},
+    {t:'5日涨跌',f:function(r){return signed(r.ret5,1,'%');},cls:function(r){return cls(r.ret5);}}
+  ];
+  $('#t_cn_buy').innerHTML = tableHTML(rank.buy_stock || rank.buy || [], BUY_COLS);
+  $('#t_cn_sell').innerHTML = tableHTML(rank.sell_stock || rank.sell || [], BUY_COLS);
+
+  var SEC_COLS = [
+    {t:'代码',f:cnCodeCell},{t:'名称',f:function(r){return esc(r.name);}},
+    {t:'融券余额(亿)',f:function(r){return fx(r.sec,2);},cls:function(){return 'up';}},
+    {t:'融资余额(亿)',f:function(r){return fx(r.fin,1);}},
+    {t:'融资占流通%',f:function(r){return r.ratio!=null?fx(r.ratio,2):'—';}},
+    {t:'当日净买(亿)',f:function(r){return signed(r.net1,2);},cls:function(r){return cls(r.net1);}}
+  ];
+  $('#t_cn_sec').innerHTML = tableHTML(rank.top_sec || [], SEC_COLS);
+  $('#t_cn_ratio').innerHTML = tableHTML(rank.top_ratio || [], [
+    {t:'代码',f:cnCodeCell},{t:'名称',f:function(r){return esc(r.name);}},
+    {t:'融资占流通%',f:function(r){return fx(r.ratio,2)+'%';},cls:function(){return 'up';}},
+    {t:'融资余额(亿)',f:function(r){return fx(r.fin,1);}},
+    {t:'融券(亿)',f:function(r){return fx(r.sec,2);}},
+    {t:'当日净买(亿)',f:function(r){return signed(r.net1,2);},cls:function(r){return cls(r.net1);}}
+  ]);
+
+  // 绑定 A 股代码点击
+  $$('#cnPanel .cn-code').forEach(function(el){
+    el.onclick = function(){
+      var c = el.getAttribute('data-cncode');
+      if($('#cnStockInput')) $('#cnStockInput').value = c;
+      drawCNStock(c);
+      var box = $('#cnChartArea') || $('#cnStockInput');
+      if(box && box.scrollIntoView) box.scrollIntoView({behavior:'smooth',block:'center'});
+    };
+  });
+}
+
+function drawCNStock(rawCode){
+  var c6 = String(rawCode || ($('#cnStockInput') && $('#cnStockInput').value) || '').replace(/\D/g,'').slice(0,6);
+  if(!c6 || c6.length !== 6){
+    $('#cnChartEmpty').style.display=''; $('#cnChartArea').style.display='none';
+    $('#cnChartEmpty').textContent='请输入 6 位 A 股代码（如 300308 / 600519）';
+    return;
+  }
+  // 1. 先查内嵌 21 只科技股缓存（毫秒级）
+  var hit = (CN_DATA && CN_DATA.tech || []).find(function(x){ return String(x.code||'').indexOf(c6)===0; });
+  if(hit && hit.dates && hit.fin_s){
+    $('#cnChartEmpty').style.display='none'; $('#cnChartArea').style.display='';
+    $('#ctCnStock').textContent = c6 + ' ' + hit.name + ' · 融资余额走势（亿元 · 近 250 日）';
+    mkChart('ecCnStock',{
+      animationDuration:350, grid:{left:52,right:24,top:28,bottom:28}, tooltip:tipAxis(),
+      xAxis:ax({type:'category',data:hit.dates,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9.5,formatter:function(v){return v.slice(2);}}}),
+      yAxis:ax({type:'value',scale:true,name:'亿元'}),
+      series:[{name:'融资余额(亿)',type:'line',data:hit.fin_s,showSymbol:false,smooth:true,lineStyle:{width:2.2,color:COL.up},areaStyle:{color:'rgba(200,50,43,.09)'}}]
+    });
+    return;
+  }
+  // 2. 任意 A 股直连东财 RPTA_WEB_RZRQ_GGMX 实时抓取近 120 日融资+融券+股价
+  $('#cnChartEmpty').style.display=''; $('#cnChartArea').style.display='none';
+  $('#cnChartEmpty').textContent='正在直连东方财富查询 ' + c6 + ' 近 120 日两融走势…';
+  var url = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_RZRQ_GGMX&columns=SCODE,SECNAME,DATE,RZYE,RQYE,SPJ&pageSize=120&pageNumber=1&sortColumns=DATE&sortTypes=-1&source=WEB&filter=(SCODE=%22'+c6+'%22)';
+  fetch(url).then(function(r){return r.json();}).then(function(j){
+    var rows = ((j&&j.result&&j.result.data)||[]).slice().reverse();
+    if(!rows.length){ $('#cnChartEmpty').textContent='未查到 '+c6+' 的两融记录（可能非两融标的）'; return; }
+    var nm = rows[rows.length-1].SECNAME || c6;
+    $('#cnChartEmpty').style.display='none'; $('#cnChartArea').style.display='';
+    $('#ctCnStock').textContent = c6 + ' ' + nm + ' · 融资余额(左) vs 股价(右) · 实时抓取';
+    mkChart('ecCnStock',{
+      animationDuration:350, grid:{left:52,right:50,top:30,bottom:28}, tooltip:tipAxis(),
+      legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10},data:['融资余额(亿)','融券余额(千万)','收盘价']},
+      xAxis:ax({type:'category',data:rows.map(function(r){return (r.DATE||'').slice(0,10);}),boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9.5,formatter:function(v){return v.slice(5);}}}),
+      yAxis:[ax({type:'value',scale:true,name:'融资(亿)'}),ax({type:'value',scale:true,splitLine:{show:false},name:'股价'})],
+      series:[
+        {name:'融资余额(亿)',type:'line',yAxisIndex:0,data:rows.map(function(r){return r.RZYE!=null?+(r.RZYE/1e8).toFixed(2):null;}),showSymbol:false,smooth:true,lineStyle:{width:2.2,color:COL.up},areaStyle:{color:'rgba(200,50,43,.08)'}},
+        {name:'融券余额(千万)',type:'line',yAxisIndex:0,data:rows.map(function(r){return r.RQYE!=null?+(r.RQYE/1e7).toFixed(2):null;}),showSymbol:false,smooth:true,lineStyle:{width:1.4,color:COL.purple,type:'dashed'}},
+        {name:'收盘价',type:'line',yAxisIndex:1,data:rows.map(function(r){return r.SPJ!=null?+r.SPJ:null;}),showSymbol:false,smooth:true,lineStyle:{width:1.8,color:COL.blue}}
+      ]
+    });
+  }).catch(function(e){
+    $('#cnChartEmpty').textContent='查询失败：'+e.message;
+  });
+}
+
 /* ---------- init ---------- */
 function init(){
   initNav();
@@ -772,6 +1034,8 @@ function init(){
   $('#drawBtn2').addEventListener('click',drawPage2);
   $('#stockInput').addEventListener('keydown',function(e){if(e.key==='Enter')drawPage1();});
   $('#stockInput2').addEventListener('keydown',function(e){if(e.key==='Enter')drawPage2();});
+  if($('#cnDrawBtn'))$('#cnDrawBtn').addEventListener('click',function(){drawCNStock();});
+  if($('#cnStockInput'))$('#cnStockInput').addEventListener('keydown',function(e){if(e.key==='Enter')drawCNStock();});
   function getGhTok(){
     try{return localStorage.getItem('wb_gh_pat')||localStorage.getItem('longshort_gh_token')||localStorage.getItem('stock_gh_token')||'';}catch(e){return '';}
   }

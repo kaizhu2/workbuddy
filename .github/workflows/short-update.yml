@@ -42,7 +42,7 @@ jobs:
             echo "--- attempt $attempt ---"
             git fetch --quiet origin main
             git reset --quiet --mixed origin/main
-            git add short/data/hk.json short/data/us.json
+            git add short/data/hk.json short/data/us.json short/data/hk_summary.json short/data/us_summary.json short/data/cn_margin.json
             if git diff --cached --quiet; then
               echo "no changes, skip"
               exit 0
