@@ -1,6 +1,5 @@
-/* Compare backtest performance: single-dim vs multi-dim crowding.
+/* Compare backtest performance: single-dim vs multi-dim crowding (2y sample).
  * Run: node compare_backtest.js
- * Loads data.js + derived.js + history.js in a VM and runs the three modes.
  */
 const fs=require('fs'), vm=require('vm');
 const eng=require('./crowding_engine.js');
@@ -21,7 +20,6 @@ const ret=DV.backtest.ret, eligible=DV.backtest.eligible.filter(i=>ret[i]);
 const WARM=Math.max(120,Math.floor(N*0.2));
 const SMOOTH=10;
 
-// align history to main date axis
 const hIdx={}; (H.dates||[]).forEach((dt,i)=>hIdx[dt]=i);
 function align(arr){ return dates.map(dt=>{const j=hIdx[dt]; return (j!==undefined&&arr&&arr[j]!==undefined)?arr[j]:0;}); }
 
@@ -35,16 +33,16 @@ function pctSeries(arr){
   return out;
 }
 
-// build pct maps for each dim mode
 const pctMaps={single:{},multi:{}};
 eligible.forEach(ind=>{
-  const r=D.ind[ind].a.map((v,i)=> v/Math.max(1,D.mkt.a[i]));
+  const r=D.ind[ind].a.map((v,i)=> D.mkt.a[i]>0 ? v/D.mkt.a[i] : 0);
   pctMaps.single[ind]=pctSeries(r);
   const hi=H.ind[ind];
   if(hi){
     const sn=SMOOTH;
+    const hRatio = hi.a.map((v,t)=> H.mkt.a[t]>0 ? v/H.mkt.a[t] : 0);
     const comp=eng.compositeCrowding({
-      ratio:eng.smooth(align(hi.a),sn),turnover:eng.smooth(align(hi.turn),sn),
+      ratio:eng.smooth(align(hRatio),sn),turnover:eng.smooth(align(hi.turn),sn),
       momentum:eng.smooth(align(hi.mom),sn),volatility:eng.smooth(align(hi.vol),sn)
     });
     pctMaps.multi[ind]=comp;
@@ -97,6 +95,7 @@ function run(pct,cfg,states){
   const mu=eng.mean(rets),sd=eng.std(rets);
   return {
     total:eqC[N-1]-1,ann:Math.pow(Math.max(eqC[N-1],1e-6),252/days)-1,
+    bTotal:bC[N-1]-1,bAnn:Math.pow(Math.max(bC[N-1],1e-6),252/days)-1,
     mdd,sharpe:sd>0?mu/sd*Math.sqrt(252):0,
     win:nSig?winSig/nSig:0,turn:days?turnSum/(days/252):0,nSig
   };
@@ -108,17 +107,16 @@ const STRATS={
   th_30_70:{buy:30,sell:70,dir:'rev'},
   th_80_95:{buy:80,sell:95,dir:'rev'},
 };
-console.log(`样本: ${N}日 ${dates[0]}~${dates[-1]} | ${eligible.length}行业 | 平滑${SMOOTH}日 | 成本0.1%`);
+console.log(`样本: ${N}日 ${dates[0]}~${dates[N-1]} | ${eligible.length}行业 | 平滑${SMOOTH}日 | 成本0.1%`);
 console.log('模式'.padEnd(10),'策略'.padEnd(9),'收益'.padStart(8),'年化'.padStart(8),'回撤'.padStart(8),'夏普'.padStart(7),'信号'.padStart(5),'换手'.padStart(8));
+let lastR;
 for(const [name,cfg] of Object.entries(STRATS)){
   for(const mode of ['single','multi','adaptive']){
     const pct=pctMaps[mode==='single'?'single':'multi'];
     const states=mode==='adaptive'?marketStates(pct):null;
-    const r=run(pct,cfg,states);
+    const r=run(pct,cfg,states); lastR=r;
     const f=v=>(v*100).toFixed(1)+'%';
     console.log(mode.padEnd(10),name.padEnd(9),f(r.total).padStart(8),f(r.ann).padStart(8),f(r.mdd).padStart(8),r.sharpe.toFixed(2).padStart(7),String(r.nSig).padStart(5),f(r.turn).padStart(8));
   }
 }
-// benchmark
-let bEq=1;for(let t=WARM;t<N;t++){for(const ind of eligible)bEq*=(1+(ret[ind][t]||0)/eligible.length);}
-console.log('基准等权买入持有 收益',(bEq-1)*100+'%');
+console.log('基准等权买入持有 收益',((lastR.bTotal)*100).toFixed(1)+'%','年化',((lastR.bAnn)*100).toFixed(1)+'%');

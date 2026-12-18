@@ -76,11 +76,6 @@
   }
 
   // ---------- 多维拥挤度合成 ----------
-  // dims: ratio(成交占比) / turnover(换手率) / momentum(价格动量) / volatility(波动率)
-  // 关键：拥挤度是「同一时点横截面上相对其他行业有多拥挤」，因此用横截面分位，
-  //       而非时间序列扩张分位（后者会把趋势噪音放大，导致信号频繁穿越阈值）。
-  // 输入 seriesMap: {dim: seriesByIndustry} （若传单行业则是 {dim: values}）
-  // 返回：每个行业的 0-100 合成分位序列 map
   const DIM_WEIGHTS = { ratio:0.45, turnover:0.30, momentum:0.10, volatility:0.15 };
 
   // 横截面分位矩阵：对每一天，计算每个行业在当天横截面中的百分位
@@ -102,12 +97,13 @@
   }
 
   // 合成：对单行业各维度做扩张窗口分位后按权重合成 0-100 分数。
-  // 注意：调用方应先对各维度做时间平滑（与单维口径一致），否则噪音会被放大。
+  // 注意：调用方应先对各维度做时间平滑（与单维口径一致），且 ratio 必须是占比 (ind.a / mkt.a)。
   function compositeCrowding(seriesMap, weights){
     const w = weights || DIM_WEIGHTS;
     const pct = {};
     Object.keys(seriesMap).forEach(k => pct[k] = pctRankSeries(seriesMap[k]));
     const keys = Object.keys(w).filter(k => pct[k]);
+    if(!keys.length) return [];
     const N = pct[keys[0]].length, out = new Array(N).fill(50);
     let wsum = keys.reduce((s,k)=>s+w[k],0) || 1;
     for(let t = 0; t < N; t++){
@@ -144,7 +140,6 @@
       this._cache = {};
     }
 
-    // 该代码是否属于 GICS 二级行业分类
     inUniverse(code){
       return !!(this.data && this.data.universe && this.data.universe[code]);
     }
@@ -153,7 +148,6 @@
       return this.inUniverse(code) ? this.data.universe[code][1] : null;
     }
 
-    // 数据元信息：供外部项目判断口径与可用区间
     meta(){
       const dates = this.seriesDates();
       return {
@@ -167,27 +161,21 @@
       };
     }
 
-    // 个股成交占比序列 = 个股成交额 / 全市场成交额
-    // 注意：现有 data.js 仅存行业级成交，个股级成交来自 derived.mcapStock 的当日值；
-    //       若需完整个股历史，请加载 api-data.js（由 build_api_data.py 生成）
     stockRatioSeries(code){
       const key = 'sr:' + code;
       if(this._cache[key]) return this._cache[key];
       const src = (this.data && this.data.stockRatio) || (this.apiData && this.apiData.ratio) || {};
       const s = src[code];
-      // ratio 存的是 share*10000 的整数，还原为份额
       const scale = (this.apiData && this.apiData.scale) || 1;
       return this._cache[key] = s ? s.map(v=>v/scale) : null;
     }
 
-    // 返回该接口覆盖的日期轴：优先 12 年 api-data.js，回退 data.js（近2年）
     seriesDates(){
       if(this.apiData && this.apiData.dates && this.apiData.dates.length) return this.apiData.dates;
       if(this.history && this.history.dates && this.history.dates.length) return this.history.dates;
       return (this.data && this.data.dates) || [];
     }
 
-    // 个股拥挤度历史：返回 [{date, score}] 或纯数值数组（12年全样本）
     stockSeries(code, opts){
       opts = opts || {};
       const sn = opts.smooth || 10;
@@ -201,10 +189,17 @@
       return pct.map(v=>Math.round(v*10)/10);
     }
 
-    // 个股最新拥挤度
     stockLatest(code, opts){
       const s = this.stockSeries(code, opts);
       return s && s.length ? s[s.length-1] : null;
+    }
+
+    // 行业成交额占比序列 = 行业成交额 / 全市场成交额（修复：此前误用原始成交额 i.a）
+    _industryRatio(ind){
+      const H = this.history;
+      if(!H || !H.ind || !H.ind[ind] || !H.mkt || !H.mkt.a) return null;
+      const a = H.ind[ind].a, m = H.mkt.a;
+      return a.map((v, t) => m[t] > 0 ? v / m[t] : 0);
     }
 
     // 行业多维拥挤度历史（基于 history.js 长历史）
@@ -214,10 +209,13 @@
       if(!H || !H.ind[ind]) return null;
       const dim = opts.dim || 'composite';
       const i = H.ind[ind];
-      if(dim !== 'composite') return i[dim] ? pctRankSeries(smooth(i[dim], opts.smooth||10)) : null;
       const sm = opts.smooth || 10;
+      const ratioSeries = this._industryRatio(ind) || [];
+      if(dim === 'ratio') return pctRankSeries(smooth(ratioSeries, sm));
+      if(dim === 'turnover') return i.turn ? pctRankSeries(smooth(i.turn, sm)) : null;
+      if(dim !== 'composite') return i[dim] ? pctRankSeries(smooth(i[dim], sm)) : null;
       return compositeCrowding({
-        ratio:smooth(i.a, sm), turnover:smooth(i.turn||[], sm),
+        ratio:smooth(ratioSeries, sm), turnover:smooth(i.turn||[], sm),
         momentum:smooth(i.mom||[], sm), volatility:smooth(i.vol||[], sm)
       }, opts.weights);
     }
@@ -228,8 +226,9 @@
       const H = this.history;
       if(!H || !H.ind[ind]) return null;
       const i = H.ind[ind], sn = opts.smooth || 10;
+      const ratioSeries = this._industryRatio(ind) || [];
       return {
-        ratio: pctRankSeries(smooth(i.a, sn)).slice(-1)[0],
+        ratio: pctRankSeries(smooth(ratioSeries, sn)).slice(-1)[0],
         turnover: pctRankSeries(smooth(i.turn||[], sn)).slice(-1)[0],
         momentum: pctRankSeries(smooth(i.mom||[], sn)).slice(-1)[0],
         volatility: pctRankSeries(smooth(i.vol||[], sn)).slice(-1)[0],
@@ -237,7 +236,6 @@
       };
     }
 
-    // 全行业横截面最新拥挤度排名
     ranking(opts){
       const H = this.history;
       if(!H) return [];
@@ -250,7 +248,7 @@
   }
 
   return {
-    smooth, pctRank, pctRankSeries, mean, std, crossZMatrix,
+    smooth, pctRank, pctRankSeries, mean, std, crossZMatrix, crossPctMatrix,
     compositeCrowding, marketState, adaptiveThresholds,
     CrowdingAPI, DIM_WEIGHTS
   };

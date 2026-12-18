@@ -39,3 +39,4 @@ auto/build/.cache_equity/hk_dom_*.html
 
 # 半导体5年全量日线中间缓存（~5MB，运行 fetch_global_fundamentals.py 3秒生成，不入库）
 semiconductor/data/price_history.json
+crowding/.hk_recent_cache.json
