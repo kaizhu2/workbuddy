@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-18 07:56",
+ "generated_at": "2026-12-18 08:32",
  "priceDate": "2026-12-17",
  "lastQ": "2026Q3",
  "prevQ": "2026Q2",
@@ -1378,7 +1378,7 @@
    "ret": 18.19,
    "now_ret": -11.02,
    "hit": 50.0,
-   "gross": 1002410299.0,
+   "gross": 1002410298.0,
    "nq": 10,
    "nops": 5,
    "perq": [
@@ -2960,18 +2960,6 @@
     "v": 9699.69
    },
    {
-    "t": "JPM",
-    "name": "JP Morgan Chase & Co.",
-    "sector": "金融",
-    "cn": 0,
-    "buy": 92,
-    "sell": 93,
-    "new": 1,
-    "exit": 3,
-    "net": -1,
-    "v": 5227.4
-   },
-   {
     "t": "V",
     "name": "Visa Inc.",
     "sector": "可选消费",
@@ -2982,6 +2970,18 @@
     "exit": 3,
     "net": -1,
     "v": 4343.41
+   },
+   {
+    "t": "JPM",
+    "name": "JP Morgan Chase & Co.",
+    "sector": "金融",
+    "cn": 0,
+    "buy": 92,
+    "sell": 93,
+    "new": 1,
+    "exit": 3,
+    "net": -1,
+    "v": 5227.4
    },
    {
     "t": "AVGO",
@@ -3044,18 +3044,6 @@
     "v": 844.95
    },
    {
-    "t": "CRM",
-    "name": "Salesforce Inc.",
-    "sector": "信息技术",
-    "cn": 0,
-    "buy": 92,
-    "sell": 89,
-    "new": 5,
-    "exit": 4,
-    "net": 3,
-    "v": 1264.77
-   },
-   {
     "t": "LRCX",
     "name": "Lam Research Corporation",
     "sector": "信息技术",
@@ -3066,6 +3054,18 @@
     "exit": 7,
     "net": -3,
     "v": 2980.46
+   },
+   {
+    "t": "CRM",
+    "name": "Salesforce Inc.",
+    "sector": "信息技术",
+    "cn": 0,
+    "buy": 92,
+    "sell": 89,
+    "new": 5,
+    "exit": 4,
+    "net": 3,
+    "v": 1264.77
    },
    {
     "t": "AMAT",

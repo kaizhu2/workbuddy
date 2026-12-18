@@ -1,24 +1,7 @@
 {
  "tool": "13F",
- "generated_at": "2026-12-18 07:54",
- "updated": [
-  {
-   "id": "f_1616628",
-   "name": "Wilshire Advisors LLC",
-   "cik": "1616628",
-   "period": "2026-06-30",
-   "qlabel": "2026Q2",
-   "filingDate": "2026-12-17"
-  },
-  {
-   "id": "f_720005",
-   "name": "RAYMOND JAMES FINANCIAL INC",
-   "cik": "720005",
-   "period": "2026-09-30",
-   "qlabel": "2026Q3",
-   "filingDate": "2026-12-01"
-  }
- ],
+ "generated_at": "2026-12-18 08:31",
+ "updated": [],
  "window": [
   "2023-12-31",
   "2024-03-31",
