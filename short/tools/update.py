@@ -223,6 +223,276 @@ def avg_turn(d, c, market):
 def liquid_codes(d, codes, market):
     return [c for c in codes if (avg_turn(d, c, market) or 0) >= MIN_TURN]
 
+
+# ---------- 行业映射与多维雷达计算（全市场温度计 / Funding Short&Long / 行业热力 / 逼空象限 / 持续异动 / 南向背离） ----------
+def load_gics_map():
+    mp = {}
+    p1 = os.path.join(REPO, 'technical', 'gics_sector.json')
+    if os.path.exists(p1):
+        try:
+            for k, v in json.load(open(p1, encoding='utf-8')).items():
+                if isinstance(v, str) and v:
+                    mp[str(k).upper()] = v
+        except Exception:
+            pass
+    p2 = os.path.join(REPO, 'fraud', 'stock_sector.json')
+    if os.path.exists(p2):
+        try:
+            for k, v in json.load(open(p2, encoding='utf-8')).items():
+                if isinstance(v, dict) and v.get('zh') and ':' in k:
+                    mk, cc = k.split(':', 1)
+                    if mk in ('HK', 'US'):
+                        c_norm = cc.zfill(5) if mk == 'HK' else cc.upper()
+                        mp.setdefault(c_norm, v['zh'])
+        except Exception:
+            pass
+    # 统一 GICS 中文简称
+    norm_sec = {
+        '可选消费': '非必需消费', '非必需消费品': '非必需消费', '日常消费': '必需消费',
+        '必选消费': '必需消费', '医疗保健': '医疗健康', '通讯服务': '通信服务',
+        '信息技术': '科技', '信息科技': '科技', '原材料': '材料',
+    }
+    return {k: norm_sec.get(v, v) for k, v in mp.items()}
+
+def pct_ranks(vals_dict, higher_is_higher=True):
+    items = [(k, v) for k, v in vals_dict.items() if v is not None]
+    if not items:
+        return {}
+    items.sort(key=lambda x: x[1], reverse=not higher_is_higher)
+    n = len(items)
+    if n == 1:
+        return {items[0][0]: 0.5}
+    return {k: i / (n - 1) for i, (k, _) in enumerate(items)}
+
+def compute_radar(d, market):
+    ch = d.get('chart', {})
+    dates = d.get('chart_dates', [])
+    names = d.get('names', {})
+    shares = d.get('shares', {})
+    pxlast = d.get('pxlast', {})
+    si_last = d.get('si_last', {})
+    gics = load_gics_map()
+
+    # 1. 市场做空温度计（近 60 个交易日）
+    n_days = len(dates)
+    win_start = max(0, n_days - 60)
+    ext_thr = 25.0 if market == 'hk' else 55.0
+    liq_set = set(liquid_codes(d, list(ch.keys()), market))
+    t_dates, t_med, t_ext = [], [], []
+    for i in range(win_start, n_days):
+        srs = []
+        for c in liq_set:
+            a = ch.get(c)
+            if a and i < len(a) and a[i][1] is not None:
+                srs.append(a[i][1])
+        if len(srs) >= 20:
+            t_dates.append(dates[i])
+            t_med.append(round(statistics.median(srs), 2))
+            t_ext.append(round(sum(1 for x in srs if x >= ext_thr) / len(srs) * 100, 1))
+    mkt_trend = {'dates': t_dates, 'median_sr': t_med, 'extreme_pct': t_ext, 'ext_thr': ext_thr}
+
+    # 从榜单里补充美股精确 d2c（若有）
+    us_d2c_map = {}
+    if market != 'hk':
+        for lst_k in ('si_up', 'si_dn', 'mv_up', 'mv_dn'):
+            for it in (d.get(lst_k) or []):
+                if it.get('c') and it.get('d2c') is not None:
+                    us_d2c_map[it['c']] = float(it['d2c'])
+
+    # 2. 个股横截面特征计算（仅流动性达标标的）
+    feats = {}
+    for c in liq_set:
+        arr = ch.get(c) or []
+        if len(arr) < 25:
+            continue
+        pxs = [r[0] for r in arr if r[0] is not None and r[0] > 0]
+        srs = [r[1] for r in arr if r[1] is not None]
+        sis = [r[4] for r in arr if r[4] is not None]
+        if len(pxs) < 20 or len(srs) < 15:
+            continue
+        px_now = pxs[-1]
+        px_5 = pxs[-6] if len(pxs) >= 6 else pxs[0]
+        px_60 = pxs[-61] if len(pxs) >= 61 else pxs[0]
+        ret5d = round((px_now / px_5 - 1) * 100, 2) if px_5 > 0 else 0.0
+        mom60 = round((px_now / px_60 - 1) * 100, 2) if px_60 > 0 else 0.0
+        sr_now = srs[-1]
+        sr_20 = srs[-20:]
+        sr_ma20 = sum(sr_20) / len(sr_20)
+        sr_std20 = statistics.pstdev(sr_20) if len(sr_20) >= 5 else 0.0
+        # 连续高于 20 日均天数
+        streak = 0
+        for v in reversed(srs):
+            if v > sr_ma20:
+                streak += 1
+            else:
+                break
+        sr_streak_excess = round(sum(srs[-streak:]) / streak - sr_ma20, 2) if streak > 0 else 0.0
+
+        si_now = sis[-1] if sis else None
+        si_40 = sis[-40] if len(sis) >= 40 else (sis[0] if sis else None)
+        si_chg40 = round(si_now - si_40, 3) if (si_now is not None and si_40 is not None) else None
+
+        at20 = avg_turn(d, c, market) or 0.0
+        # DTC 计算
+        dtc = None
+        sival_m = None
+        if market == 'hk':
+            sh_si = (si_last.get(c) or {}).get('sh')
+            if sh_si is None and si_now is not None and shares.get(c):
+                sh_si = si_now / 100.0 * shares[c]
+            px_use = pxlast.get(c) or px_now
+            if sh_si and at20 > 0 and px_use > 0:
+                dtc = round(sh_si / (at20 / px_use), 1)
+                sival_m = round(sh_si * px_use / 1e6, 1)
+        else:
+            if c in us_d2c_map:
+                dtc = round(us_d2c_map[c], 1)
+            elif si_now is not None:
+                # 估算：以近20日日均换手推算近似 DTC
+                vols20 = [r[2] for r in arr[-25:] if r[2] is not None and r[2] > 0][-20:]
+                if vols20 and d.get('mcap', {}).get(c) and px_now > 0:
+                    est_sh = d['mcap'][c] / px_now
+                    dtc = round((si_now / 100.0 * est_sh) / (sum(vols20) / len(vols20)), 1)
+
+        # 港股通 20 日持股占比变动
+        conn_now, conn_chg20 = None, None
+        if market == 'hk':
+            conns = [r[3] for r in arr if r[3] is not None]
+            if len(conns) >= 2:
+                conn_now = round(conns[-1], 2)
+                c20 = conns[-21] if len(conns) >= 21 else conns[0]
+                conn_chg20 = round(conns[-1] - c20, 2)
+
+        feats[c] = {
+            'c': c, 'n': names.get(c, c), 'sec': gics.get(c, '其他'),
+            'px': round(px_now, 2), 'ret5d': ret5d, 'mom60': mom60,
+            'sr': round(sr_now, 2), 'sr_ma20': round(sr_ma20, 2), 'sr_std20': round(sr_std20, 2),
+            'sr_vsma': round(sr_now - sr_ma20, 2), 'streak': streak, 'streak_ex': sr_streak_excess,
+            'si': round(si_now, 2) if si_now is not None else None, 'si_chg40': si_chg40,
+            'dtc': dtc, 'sival': sival_m, 'turn20m': round(at20 / 1e6, 1),
+            'conn': conn_now, 'conn_chg20': conn_chg20,
+        }
+
+    # 3. Funding Short & Funding Long 雷达（限定高流动性大中盘 >= 5000万本币，不足 40 只则放宽至 2000万）
+    fund_pool = [f for f in feats.values() if f['turn20m'] >= 50.0 and f['si'] is not None]
+    if len(fund_pool) < 40:
+        fund_pool = [f for f in feats.values() if f['turn20m'] >= 20.0 and f['si'] is not None]
+    r_si = pct_ranks({f['c']: f['si'] for f in fund_pool}, True)
+    r_dtc = pct_ranks({f['c']: (f['dtc'] if f['dtc'] is not None else f['sr_ma20']) for f in fund_pool}, True)
+    r_mom = pct_ranks({f['c']: f['mom60'] for f in fund_pool}, True)
+    r_sr = pct_ranks({f['c']: f['sr_ma20'] for f in fund_pool}, True)
+    r_turn = pct_ranks({f['c']: f['turn20m'] for f in fund_pool}, True)
+    r_srstd_low = pct_ranks({f['c']: f['sr_std20'] for f in fund_pool}, False)
+    r_conn = pct_ranks({f['c']: f['conn_chg20'] for f in fund_pool if f['conn_chg20'] is not None}, True) if market == 'hk' else {}
+
+    fs_list, fl_list = [], []
+    for f in fund_pool:
+        c = f['c']
+        # Funding Short: 高淡仓 + 高DTC/沽空中枢 + 弱动量 + 高流动性/低沽空波动 + (港股南向逆势承接)
+        fs_sc = (0.35 * r_si.get(c, 0.5)
+                 + 0.20 * r_dtc.get(c, 0.5)
+                 + 0.25 * (1.0 - r_mom.get(c, 0.5))
+                 + 0.10 * (0.5 * r_turn.get(c, 0.5) + 0.5 * r_srstd_low.get(c, 0.5))
+                 + 0.10 * (r_conn.get(c, 0.5) if market == 'hk' else r_sr.get(c, 0.5)))
+        # Funding Long: 极低淡仓 + 低沽空占比 + 强动量 + 高流动性 + (港股南向加仓)
+        fl_sc = (0.30 * (1.0 - r_si.get(c, 0.5))
+                 + 0.20 * (1.0 - r_sr.get(c, 0.5))
+                 + 0.35 * r_mom.get(c, 0.5)
+                 + 0.15 * (0.5 * r_turn.get(c, 0.5) + 0.5 * r_conn.get(c, 0.5) if market == 'hk' else r_turn.get(c, 0.5)))
+        fs_list.append({**f, 'fscore': round(fs_sc * 100, 1)})
+        fl_list.append({**f, 'fscore': round(fl_sc * 100, 1)})
+
+    fs_list.sort(key=lambda x: x['fscore'], reverse=True)
+    fl_list.sort(key=lambda x: x['fscore'], reverse=True)
+
+    # De-grossing / 逼空监控（对比 Funding Short Top20 与 Funding Long Top20 近 5 日平均涨跌幅）
+    fs20 = fs_list[:20]
+    fl20 = fl_list[:20]
+    fs_r5 = round(sum(x['ret5d'] for x in fs20) / len(fs20), 2) if fs20 else 0.0
+    fl_r5 = round(sum(x['ret5d'] for x in fl20) / len(fl20), 2) if fl20 else 0.0
+    spread5 = round(fs_r5 - fl_r5, 2)
+    if spread5 >= 3.0 and fl_r5 <= -1.0:
+        regime, r_cls, r_desc = '去杠杆 / 逼空预警', 'up', 'Funding Short 篮子显著跑赢且拥挤多头回撤，提示机构正在降总仓位（De-grossing），警惕空头回补踩踏。'
+    elif spread5 >= 2.0:
+        regime, r_cls, r_desc = '空头回补偏强', 'gd', '高淡仓弱势股近 5 日明显反弹跑赢拥挤多头，存在阶段性风格切换或空头平仓。'
+    elif spread5 <= -2.0:
+        regime, r_cls, r_desc = '主线趋势占优', 'down', '拥挤多头持续跑赢 Funding Short 篮子，机构多空结构顺风运行，暂无去杠杆迹象。'
+    else:
+        regime, r_cls, r_desc = '多空结构均衡', 'flat', 'Funding Short 与 Funding Long 近 5 日表现分化温和，市场杠杆结构平稳。'
+
+    def slim(x):
+        return {k: x[k] for k in ('c', 'n', 'sec', 'si', 'dtc', 'sr_ma20', 'mom60', 'ret5d', 'turn20m', 'conn_chg20', 'fscore') if x.get(k) is not None}
+
+    funding = {
+        'degross': {'fs_ret5d': fs_r5, 'fl_ret5d': fl_r5, 'spread5': spread5, 'regime': regime, 'cls': r_cls, 'desc': r_desc},
+        'short10': [slim(x) for x in fs_list[:10]],
+        'long10': [slim(x) for x in fl_list[:10]],
+    }
+
+    # 4. 行业做空集中度
+    sec_buckets = {}
+    for f in feats.values():
+        sec_buckets.setdefault(f['sec'], []).append(f)
+    sectors = []
+    for sec, arr_f in sec_buckets.items():
+        if sec == '其他' and len(arr_f) < 5:
+            continue
+        si_vals = [x['si'] for x in arr_f if x['si'] is not None]
+        sr_vals = [x['sr'] for x in arr_f if x['sr'] is not None]
+        vs_vals = [x['sr_vsma'] for x in arr_f if x['sr_vsma'] is not None]
+        top_st = max(arr_f, key=lambda x: (x['si'] or 0, x['sr_ma20']))
+        sectors.append({
+            'sec': sec, 'n': len(arr_f),
+            'med_si': round(statistics.median(si_vals), 2) if si_vals else None,
+            'med_sr': round(statistics.median(sr_vals), 2) if sr_vals else None,
+            'vs_ma20': round(statistics.median(vs_vals), 2) if vs_vals else 0.0,
+            'top_c': top_st['c'], 'top_n': top_st['n'], 'top_si': top_st['si'],
+        })
+    sectors.sort(key=lambda x: (x['med_si'] if x['med_si'] is not None else -1, x['med_sr'] or 0), reverse=True)
+
+    # 5. 逼空风险象限（SI% × DTC × 5日涨跌）
+    sq_cands = [f for f in feats.values() if f['si'] is not None and f['si'] > 0]
+    sq_cands.sort(key=lambda x: ((x['si'] or 0) * max(1.0, (x['dtc'] or x['sr_ma20'] / 5.0))), reverse=True)
+    squeeze_pts = [
+        {'c': x['c'], 'n': x['n'], 'sec': x['sec'], 'si': x['si'],
+         'dtc': x['dtc'] if x['dtc'] is not None else round(x['sr_ma20'] / 4.0, 1),
+         'dtc_est': x['dtc'] is None,
+         'ret5d': x['ret5d'], 'sr': x['sr'], 'turn20m': x['turn20m']}
+        for x in sq_cands[:75]
+    ]
+
+    # 6. 持续异动榜（连续 >= 4 日高于 20 日均 & 近 40 日淡仓递增最多）
+    persist_sr = sorted([f for f in feats.values() if f['streak'] >= 4],
+                        key=lambda x: (x['streak'], x['streak_ex']), reverse=True)[:10]
+    persist_si = sorted([f for f in feats.values() if f['si_chg40'] is not None and f['si_chg40'] > 0],
+                        key=lambda x: x['si_chg40'], reverse=True)[:10]
+    persist = {
+        'sr': [{'c': x['c'], 'n': x['n'], 'sr': x['sr'], 'ma': x['sr_ma20'], 'streak': x['streak'], 'ex': x['streak_ex'], 'ret5d': x['ret5d']} for x in persist_sr],
+        'si': [{'c': x['c'], 'n': x['n'], 'si': x['si'], 'chg40': x['si_chg40'], 'dtc': x['dtc'], 'ret5d': x['ret5d']} for x in persist_si],
+    }
+
+    # 7. 港股专属：外资淡仓 vs 南向资金背离榜
+    hk_div = None
+    if market == 'hk':
+        with_conn = [f for f in feats.values() if f['conn_chg20'] is not None and f['si'] is not None]
+        battle = sorted([f for f in with_conn if f['conn_chg20'] > 0.15 and f['si'] >= 1.0],
+                        key=lambda x: x['conn_chg20'] * (1 + x['si']), reverse=True)[:10]
+        bear = sorted([f for f in with_conn if f['conn_chg20'] < -0.10 and ((f['si_chg40'] or 0) > 0 or f['sr_vsma'] > 0)],
+                      key=lambda x: (-x['conn_chg20']) * (1 + max(0, f['si_chg40'] or 0)), reverse=True)[:10]
+        hk_div = {
+            'battle': [{'c': x['c'], 'n': x['n'], 'si': x['si'], 'conn': x['conn'], 'conn_chg20': x['conn_chg20'], 'dtc': x['dtc'], 'ret5d': x['ret5d']} for x in battle],
+            'bear': [{'c': x['c'], 'n': x['n'], 'si': x['si'], 'si_chg40': x['si_chg40'], 'conn': x['conn'], 'conn_chg20': x['conn_chg20'], 'ret5d': x['ret5d']} for x in bear],
+        }
+
+    d['radar'] = {
+        'mkt_trend': mkt_trend,
+        'funding': funding,
+        'sectors': sectors,
+        'squeeze_pts': squeeze_pts,
+        'persist': persist,
+        'hk_div': hk_div,
+    }
+
 def update_hk():
     path = os.path.join(DATA, 'hk.json')
     d = json.load(open(path, encoding='utf-8'))
@@ -340,6 +610,7 @@ def update_hk():
         d['si_last'] = si_rows
         print('SFC updated, asof', si_date, 'codes', len(si_rows))
 
+    compute_radar(d, 'hk')
     json.dump(d, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print('HK updated, asof_daily', d['asof_daily'], 'chart tail', d['chart_dates'][-1] if d.get('chart_dates') else None)
 
@@ -407,6 +678,7 @@ def update_us():
             d.setdefault('kpi', {})['ratio'] = sorted(dl, key=lambda x: x['r'], reverse=True)[:5]
         print('US', iso, 'codes', len(snap), 'ranked', len(dl))
 
+    compute_radar(d, 'us')
     json.dump(d, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print('US updated, asof_daily', d['asof_daily'], 'chart tail', d['chart_dates'][-1] if d.get('chart_dates') else None)
 

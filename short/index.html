@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>做空数据分析 · Short Interest Desk</title>
 <meta name="description" content="港股/美股做空数据研究终端：淡仓(Short Interest)、每日沽空占成交比、期权与港股通数据，因子打分与多空回测。">
-<link rel="stylesheet" href="./style.css?v=20261217">
+<link rel="stylesheet" href="./style.css?v=20261218">
 <link rel="stylesheet" href="../theme-dark.css">
 <script src="../theme.js"></script>
 <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script>
@@ -79,6 +79,43 @@
     <div class="twocol">
       <div class="tcard"><div class="th"><b>淡仓市值增加最多</b><span class="badge up">TOP 10</span></div><div id="t_mv_up"></div></div>
       <div class="tcard"><div class="th"><b>淡仓市值减少最多</b><span class="badge dn">TOP 10</span></div><div id="t_mv_dn"></div></div>
+    </div>
+
+    <div class="sh"><span class="en">Market Thermometer · 60D</span><h2>全市场做空温度计</h2><div class="line"></div></div>
+    <p class="sub">追踪近 60 个交易日全市场流动性达标个股的<b>中位沽空占比</b>（蓝线）与<b>极端高沽空股占比</b>（面积，港股 ≥25% / 美股 ≥55%），判断全市场空头情绪处于拥挤高位还是低位。</p>
+    <div class="panel pad" style="margin-bottom:14px">
+      <div class="echart" id="ecMktTrend" style="height:210px"></div>
+    </div>
+
+    <div class="sh"><span class="en">Funding Radar · De-Grossing</span><h2>Funding Short / Funding Long 雷达与去杠杆监控</h2><div class="line"></div></div>
+    <div class="degross-bar" id="degrossBar"></div>
+    <p class="sub">基于<b>淡仓分位（SI%）、空头回补天数（DTC）、60日动量、流动性与沽空稳定性</b>（港股叠加南向资金流向），识别机构大中盘<b>结构性融资空头（Funding Short）</b>与<b>拥挤共识多头（Funding Long）</b>。若 Funding Short 篮子近 5 日突然跑赢 Funding Long ≥3%，提示可能发生机构去杠杆（De-grossing）或逼空回补。</p>
+    <div class="twocol">
+      <div class="tcard"><div class="th"><b>Funding Short · 结构性融资空头</b><span class="badge up">TOP 10</span></div><div id="t_fund_short"></div></div>
+      <div class="tcard"><div class="th"><b>Funding Long · 拥挤共识多头</b><span class="badge dn">TOP 10</span></div><div id="t_fund_long"></div></div>
+    </div>
+
+    <div class="sh"><span class="en">Sector & Squeeze</span><h2>行业做空集中度与逼空风险象限</h2><div class="line"></div></div>
+    <p class="sub">左图按 <b>GICS 11 个一级行业</b>展示中位淡仓比例（SI%），识别空头是否成板块聚集；右图以 <b>SI% × DTC</b> 构建逼空风险象限（<span class="up">红泡=近5日转涨/逼空风险</span>，<span class="down">绿泡=继续走弱</span>），<b>点击任意气泡</b>可直接查看个股走势。</p>
+    <div class="twocol" style="margin-bottom:14px">
+      <div class="panel pad"><div class="ct" style="margin-bottom:6px">GICS 行业中位淡仓 SI% 与代表标的</div><div class="echart" id="ecSector" style="height:310px"></div></div>
+      <div class="panel pad"><div class="ct" style="margin-bottom:6px">逼空风险象限（横轴 SI% · 纵轴 DTC 天 · 颜色 5日涨跌）</div><div class="echart" id="ecSqueeze" style="height:310px"></div></div>
+    </div>
+
+    <div class="sh"><span class="en">Persistent Signals</span><h2>持续做空异动（去单日噪音）</h2><div class="line"></div></div>
+    <p class="sub">过滤单日脉冲噪音，抓取<b>连续多日沽空占比高于 20 日均</b>及<b>近 40 个交易日淡仓 SI% 持续加仓最多</b>的标的。</p>
+    <div class="twocol">
+      <div class="tcard"><div class="th"><b>连续高于 20 日均沽空占比</b><span class="badge up">STREAK</span></div><div id="t_pers_sr"></div></div>
+      <div class="tcard"><div class="th"><b>近 40 日淡仓 SI% 增幅最多</b><span class="badge up">40D ΔSI</span></div><div id="t_pers_si"></div></div>
+    </div>
+
+    <div id="hkDivWrap">
+      <div class="sh"><span class="en">HK Southbound vs Short</span><h2>港股专属：外资淡仓 vs 南向资金背离</h2><div class="line"></div></div>
+      <p class="sub">交叉比对港股通近 20 日持股占比变化与 SFC 淡仓水平：左表为<b>南向逆势大买 + 高淡仓死磕</b>（典型港股 Funding Short / 逼空候选），右表为<b>南向撤退 + 淡仓上升</b>（内外资共振看空）。</p>
+      <div class="twocol">
+        <div class="tcard"><div class="th"><b>多空死磕（南向大买 + 高淡仓）</b><span class="badge up">BATTLE</span></div><div id="t_hk_battle"></div></div>
+        <div class="tcard"><div class="th"><b>内外资共振看空（南向减持 + 淡仓升）</b><span class="badge dn">BEAR</span></div><div id="t_hk_bear"></div></div>
+      </div>
     </div>
 
     <div class="sh"><span class="en">04 / Single Name</span><h2>个股透视</h2><div class="line"></div></div>
@@ -218,7 +255,7 @@
 </div>
 
 <script src="./vendor/echarts.min.js"></script>
-<script src="./app.js?v=20261218"></script>
+<script src="./app.js?v=20261218b"></script>
 
 <script src="../shared/l2-backtest.js"></script>
 </body>

@@ -294,6 +294,158 @@ function liquid(rows){
   if(!rows)return [];
   return rows.filter(function(r){var t=avgTurn20(r.c);return t==null||t>=MIN_TURN;});
 }
+
+/* ---------- 多维做空雷达（温度计 / Funding Short&Long / 行业热力 / 逼空象限 / 持续异动 / 港股南向背离） ---------- */
+function renderRadar(d){
+  var rad = d && d.radar;
+  if(!rad) return;
+
+  // 1. 全市场做空温度计
+  var mt = rad.mkt_trend || {};
+  if(mt.dates && mt.dates.length){
+    mkChart('ecMktTrend',{
+      animationDuration:350,
+      grid:{left:46,right:48,top:30,bottom:28},
+      tooltip:tipAxis(),
+      legend:{top:0,right:0,itemWidth:14,itemHeight:2,textStyle:{color:COL.ink3,fontSize:10.5},
+        data:['全市场中位沽空占比%','极端高沽空股占比%(≥'+(mt.ext_thr||25)+'%)']},
+      xAxis:ax({type:'category',data:mt.dates,boundaryGap:false,axisLabel:{color:COL.ink3,fontSize:9.5,formatter:function(v){return v.slice(5);}}}),
+      yAxis:[
+        ax({type:'value',scale:true,axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v+'%';}}}),
+        ax({type:'value',scale:true,splitLine:{show:false},axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v+'%';}}})
+      ],
+      series:[
+        {name:'极端高沽空股占比%(≥'+(mt.ext_thr||25)+'%)',type:'line',yAxisIndex:1,data:mt.extreme_pct,showSymbol:false,smooth:true,
+          lineStyle:{width:1.4,color:COL.up,opacity:.7},areaStyle:{color:'rgba(200,50,43,.10)'}},
+        {name:'全市场中位沽空占比%',type:'line',yAxisIndex:0,data:mt.median_sr,showSymbol:false,smooth:true,
+          lineStyle:{width:2.2,color:COL.blue},itemStyle:{color:COL.blue}}
+      ]
+    });
+  }
+
+  // 2. Funding Short / Funding Long & De-grossing
+  var fd = rad.funding || {};
+  var dg = fd.degross || {};
+  var dbar = $('#degrossBar');
+  if(dbar && dg.regime){
+    dbar.className = 'degross-bar ' + (dg.cls || 'flat');
+    dbar.innerHTML =
+      '<span class="dg-pill">' + esc(dg.regime) + '</span>' +
+      '<span class="dg-kv">Funding Short 篮子(5日)<b class="' + cls(dg.fs_ret5d) + '">' + signed(dg.fs_ret5d, 2, '%') + '</b></span>' +
+      '<span class="dg-kv">Funding Long 篮子(5日)<b class="' + cls(dg.fl_ret5d) + '">' + signed(dg.fl_ret5d, 2, '%') + '</b></span>' +
+      '<span class="dg-kv">空−多 5日差<b class="' + cls(dg.spread5) + '">' + signed(dg.spread5, 2, 'pp') + '</b></span>' +
+      '<span class="dg-desc">' + esc(dg.desc || '') + '</span>';
+  }
+  var FUND_COLS = [
+    {t:'代码',f:codeCell},{t:'名称',f:nameCell},
+    {t:'行业',f:function(r){return esc(r.sec||'—');}},
+    {t:'SI%',f:function(r){return fx(r.si,2);}},
+    {t:'60日动量',f:function(r){return signed(r.mom60,1,'%');},cls:function(r){return cls(r.mom60);}},
+    {t:'5日涨跌',f:function(r){return signed(r.ret5d,1,'%');},cls:function(r){return cls(r.ret5d);}},
+    {t:'评分',f:function(r){return fx(r.fscore,1);}}
+  ];
+  if($('#t_fund_short')) $('#t_fund_short').innerHTML = tableHTML(fd.short10 || [], FUND_COLS);
+  if($('#t_fund_long')) $('#t_fund_long').innerHTML = tableHTML(fd.long10 || [], FUND_COLS);
+
+  // 3. 行业做空集中度
+  var secs = (rad.sectors || []).slice().reverse();
+  if(secs.length){
+    mkChart('ecSector',{
+      animationDuration:350,
+      grid:{left:78,right:48,top:14,bottom:24},
+      tooltip:{trigger:'axis',axisPointer:{type:'shadow'},backgroundColor:'rgba(16,20,24,.92)',borderWidth:0,textStyle:{color:'#fff',fontSize:11.5},
+        formatter:function(ps){
+          var idx=ps[0].dataIndex, it=secs[idx];
+          return '<b>'+esc(it.sec)+'</b>（'+it.n+' 只）<br>中位淡仓 SI%：<b>'+fx(it.med_si,2)+'%</b><br>中位日频沽空：<b>'+fx(it.med_sr,1)+'%</b>（较20日均 '+signed(it.vs_ma20,2,'pp')+'）<br>最高淡仓代表：'+esc(it.top_n)+'（'+esc(it.top_c)+'，SI '+fx(it.top_si,2)+'%）';
+        }},
+      xAxis:ax({type:'value',axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v+'%';}}}),
+      yAxis:ax({type:'category',data:secs.map(function(s){return s.sec;}),splitLine:{show:false},axisLabel:{color:COL.ink2,fontSize:11}}),
+      series:[{
+        name:'中位 SI%',type:'bar',barMaxWidth:16,
+        data:secs.map(function(s){return {value:s.med_si||0,itemStyle:{color:(s.vs_ma20>0?'rgba(200,50,43,.78)':'rgba(43,95,138,.72)'),borderRadius:[0,4,4,0]}};}),
+        label:{show:true,position:'right',fontSize:10,color:COL.ink3,formatter:function(p){var it=secs[p.dataIndex];return fx(it.med_si,2)+'% ('+it.n+')';}}
+      }]
+    });
+  }
+
+  // 4. 逼空风险象限图（点击气泡跳转个股透视）
+  var sq = rad.squeeze_pts || [];
+  if(sq.length){
+    var sqChart = mkChart('ecSqueeze',{
+      animationDuration:350,
+      grid:{left:46,right:20,top:24,bottom:34},
+      tooltip:{trigger:'item',backgroundColor:'rgba(16,20,24,.92)',borderWidth:0,textStyle:{color:'#fff',fontSize:11.5},
+        formatter:function(p){
+          var x=p.data.raw;
+          return '<b>'+esc(x.n)+' ('+esc(x.c)+')</b> · '+esc(x.sec)+
+            '<br>淡仓 SI%：<b>'+fx(x.si,2)+'%</b> · DTC：<b>'+fx(x.dtc,1)+' 天</b>'+(x.dtc_est?'(估)':'')+
+            '<br>近5日涨跌：<b>'+signed(x.ret5d,2,'%')+'</b> · 最新沽空：'+fx(x.sr,1)+'%<br><span style="opacity:.7">点击气泡查看个股走势</span>';
+        }},
+      xAxis:ax({type:'value',name:'SI%',nameGap:4,axisLabel:{color:COL.ink3,fontSize:10,formatter:function(v){return v+'%';}}}),
+      yAxis:ax({type:'value',name:'DTC(天)',axisLabel:{color:COL.ink3,fontSize:10}}),
+      series:[{
+        type:'scatter',
+        symbolSize:function(val,p){var t=(p.data.raw&&p.data.raw.turn20m)||20;return Math.max(8,Math.min(24,Math.sqrt(t)*0.9));},
+        data:sq.map(function(x){
+          var c = x.ret5d > 1.5 ? 'rgba(200,50,43,.78)' : (x.ret5d < -1.5 ? 'rgba(31,138,95,.75)' : 'rgba(169,129,47,.72)');
+          return {value:[x.si, x.dtc], raw:x, itemStyle:{color:c, borderColor:'#fff', borderWidth:1}};
+        })
+      }]
+    });
+    if(sqChart){
+      sqChart.off('click');
+      sqChart.on('click',function(p){
+        if(p&&p.data&&p.data.raw&&p.data.raw.c){
+          var code=p.data.raw.c;
+          $('#stockInput').value=code; $('#stockInput2').value=code;
+          drawPage1(); drawPage2();
+          var el=$('#chartArea')||$('#stockInput');
+          if(el&&el.scrollIntoView) el.scrollIntoView({behavior:'smooth',block:'center'});
+        }
+      });
+    }
+  }
+
+  // 5. 持续异动榜
+  var pr = rad.persist || {};
+  var PSR_COLS = [
+    {t:'代码',f:codeCell},{t:'名称',f:nameCell},
+    {t:'连高天数',f:function(r){return r.streak+' 天';},cls:function(){return 'up';}},
+    {t:'最新沽空%',f:function(r){return fx(r.sr,1);}},
+    {t:'20日均%',f:function(r){return fx(r.ma,1);}},
+    {t:'平均超额',f:function(r){return signed(r.ex,1,'pp');},cls:function(r){return cls(r.ex);}},
+    {t:'5日涨跌',f:function(r){return signed(r.ret5d,1,'%');},cls:function(r){return cls(r.ret5d);}}
+  ];
+  var PSI_COLS = [
+    {t:'代码',f:codeCell},{t:'名称',f:nameCell},
+    {t:'最新SI%',f:function(r){return fx(r.si,2);}},
+    {t:'40日ΔSI',f:function(r){return signed(r.chg40,2,'pp');},cls:function(r){return cls(r.chg40);}},
+    {t:'DTC(天)',f:function(r){return r.dtc!=null?fx(r.dtc,1):'—';}},
+    {t:'5日涨跌',f:function(r){return signed(r.ret5d,1,'%');},cls:function(r){return cls(r.ret5d);}}
+  ];
+  if($('#t_pers_sr')) $('#t_pers_sr').innerHTML = tableHTML(pr.sr || [], PSR_COLS);
+  if($('#t_pers_si')) $('#t_pers_si').innerHTML = tableHTML(pr.si || [], PSI_COLS);
+
+  // 6. 港股专属：外资淡仓 vs 南向资金背离
+  var dw = $('#hkDivWrap');
+  if(dw){
+    if(mkt === 'hk' && rad.hk_div){
+      dw.style.display = '';
+      var DIV_COLS = [
+        {t:'代码',f:codeCell},{t:'名称',f:nameCell},
+        {t:'淡仓SI%',f:function(r){return fx(r.si,2);}},
+        {t:'南向持股%',f:function(r){return fx(r.conn,2);}},
+        {t:'南向20日变',f:function(r){return signed(r.conn_chg20,2,'pp');},cls:function(r){return cls(r.conn_chg20);}},
+        {t:'5日涨跌',f:function(r){return signed(r.ret5d,1,'%');},cls:function(r){return cls(r.ret5d);}}
+      ];
+      $('#t_hk_battle').innerHTML = tableHTML(rad.hk_div.battle || [], DIV_COLS);
+      $('#t_hk_bear').innerHTML = tableHTML(rad.hk_div.bear || [], DIV_COLS);
+    } else {
+      dw.style.display = 'none';
+    }
+  }
+}
+
 function renderP1(){
   var d=DATA[mkt];if(!d)return;
   $('#asof1').innerHTML='<b>'+d.market+'</b> · 覆盖 '+d.n+' 只 · 日频截至 '+d.asof_daily+' · 淡仓截至 '+d.asof_si;if(window.DeskHeader&&d.asof_daily){try{DeskHeader.init({asof:d.asof_daily});}catch(e){}}
@@ -315,6 +467,7 @@ function renderP1(){
   $('#t_mv_up').innerHTML=tableHTML(d.mv_up,MV_COLS);
   $('#t_mv_dn').innerHTML=tableHTML(d.mv_dn,MV_COLS);
   renderHalf();
+  renderRadar(d);
   bindCodes();
   buildCodeLists();
   // redraw if currently shown
