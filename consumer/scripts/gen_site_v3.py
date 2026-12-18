@@ -50,7 +50,7 @@ def sourcebar(extra=None):
         {'label': '港股5年财报与估值', 'src': '东财港股F10 RPT_HKF10_FN_MAININDICATOR & push2', 'level': 'free', 'date': '至2026H1'},
         {'label': '港股券商一致预期/目标价', 'src': '经济通 ETNet (对齐自然年 CY26–28E + 汇率换算)', 'level': 'proxy', 'date': ASOF},
         {'label': '10大上游成本期货', 'src': '新浪财经国内主力连续日K (生猪/金/铜/铝/纸浆/棉/糖/豆粕/玉米/棕榈油)', 'level': 'free', 'date': ASOF},
-        {'label': '宏观与社零分项', 'src': '国家统计局41期社零分项 + macro/data.json (CPI/PPI/M1-M2/10Y国债)', 'level': 'free', 'date': '2026-11'},
+        {'label': '宏观/流动性/社零', 'src': '国家统计局41期社零分项 + macro/data.json (CPI/PPI/M1-M2/10Y国债)', 'level': 'free', 'date': '2026-11'},
         {'label': '公募重仓与南向筹码', 'src': '1012只公募12季度重仓 (jijinzhongcang) + 港股通/沽空 (l3-snapshot)', 'level': 'free', 'date': '2026Q3 / 12-16'},
         {'label': '子行业与个股评分建议', 'src': '5维量化+基本面决策模型（C类研究判断，非投资承诺）', 'level': 'judge', 'date': ASOF},
     ]
@@ -307,11 +307,11 @@ def build_overview():
     blocks.append(sourcebar())
 
     return {
-        'id': 'overview', 'label': '总览·结论',
+        'id': 'overview', 'label': '总览',
         'hero': {
             'eyebrow': 'CONSUMER · INSTITUTIONAL INVESTMENT TERMINAL v3',
             'title': '消费行业研究 <em>子板块结论与个股决策终端</em>',
-            'lead': '覆盖 A股 79 家 + 港股 40 家 = 119 家消费核心龙头 · 整合5年财报质量、CY26–28一致预期、3年历史估值分位、10大上游期货成本、41期社零分项与1012只公募/南向筹码 · 直出八大子板块配置结论与逐股投资建议。',
+            'lead': '覆盖 A股 79 家 + 港股 40 家 = 119 家消费核心龙头 · 整合5年财报质量、CY26–28一致预期、3年历史估值分位、10大上游期货成本、41期社零分项(已并入宏观页)与1012只公募/南向筹码 · 直出八大子板块配置结论与逐股投资建议。',
             'kpis': [
                 {'label': '覆盖核心标的', 'num': A['n_stocks'], 'digits': 0, 'unit': '家', 'sub': 'A股{} / 港股{}'.format(A['n_a'], A['n_hk'])},
                 {'label': '强烈推荐 / 买入', 'value': '{} / {}家'.format(n_sbuy, n_buy), 'sub': '谨慎回避 {} 家'.format(n_avoid)},
@@ -402,7 +402,7 @@ def build_picks_tab():
     n_acc = sum(1 for r in STOCKS.values() if r['rec']['code'] == 'accumulate')
     n_avoid = sum(1 for r in STOCKS.values() if r['rec']['code'] == 'avoid')
     return {
-        'id': 'picks', 'label': '★ 选股建议',
+        'id': 'picks', 'label': '投资建议',
         'hero': {
             'eyebrow': 'STOCK SCREENER & INVESTMENT RECOMMENDATIONS',
             'title': '全行业选股 <em>与逐股投资建议台</em>',
@@ -420,7 +420,7 @@ def build_picks_tab():
 # ==================== 3. STOCKVIEW ONE-PAGER TAB ====================
 def build_stockview_tab():
     return {
-        'id': 'stockview', 'label': '★ 个股诊断',
+        'id': 'stockview', 'label': '个股透视',
         'hero': {
             'eyebrow': 'SINGLE-STOCK DEEP-DIVE ONE-PAGER',
             'title': '个股深度诊断 <em>买方一页纸</em>',
@@ -487,6 +487,14 @@ def build_macro_hf_tab():
             'note': '来源：中国人民银行（A类）。历史上 M1-M2 剪刀差见底回升后 6–9 个月，白酒与可选消费估值往往迎来修复窗口。'
         })
 
+    # 2b. 社零三块内容（结论 + 边际动量映射表 + 分项逐月趋势）并入 M1/M2 之后
+    retail_src = os.path.join(ROOT, 'consumer', 'data', 'retail_source.json')
+    if os.path.exists(retail_src):
+        rs = json.load(open(retail_src, encoding='utf-8'))
+        for key in ('conclusion', 'mapping', 'multichart'):
+            if key in rs:
+                blocks.append(json.loads(json.dumps(rs[key], ensure_ascii=False)))
+
     # 3. 10 Consumer Commodity Futures Cost Monitor Table + Interactive Multichart
     frows = []
     ftabs = []
@@ -547,11 +555,11 @@ def build_macro_hf_tab():
     blocks.append(sourcebar())
 
     return {
-        'id': 'macro_hf', 'label': '宏观与成本',
+        'id': 'macro_hf', 'label': '宏观',
         'hero': {
-            'eyebrow': 'MACRO & COMMODITY COST TRACKER',
-            'title': '宏观消费时钟 <em>与上游成本高频监控</em>',
-            'lead': '将宏观通胀剪刀差(CPI−PPI)、流动性(M1−M2)、无风险利率(10Y国债)与10大上游原材料期货实时联动，精准定位消费各子行业毛利率扩张与收缩拐点。',
+            'eyebrow': 'MACRO · LIQUIDITY · RETAIL TRACKER',
+            'title': '宏观消费时钟 <em>与社零分项动量监控</em>',
+            'lead': '将宏观通胀剪刀差(CPI−PPI)、流动性(M1−M2)、无风险利率(10Y国债)、社零41期19分项景气动量与10大上游原材料期货实时联动，从总量到结构精准定位消费各子行业的景气拐点与毛利率变化。',
             'kpis': [
                 {'label': 'CPI / PPI (11月)', 'value': '{:+.1f}% / {:+.1f}%'.format((MACRO.get('CN_CPI_YOY') or {}).get('last') or 0.6, (MACRO.get('CN_PPI_YOY') or {}).get('last') or 5.3)},
                 {'label': '10Y国债收益率', 'num': cgb10, 'digits': 2, 'unit': '%', 'sub': '低利率利好红利估值'},
@@ -720,7 +728,7 @@ def build_funds_tab():
 
     tot_f_val = round(sum((fsecs.get(s) or {}).get('val_yi') or 0 for s in SECTOR_ORDER), 1)
     return {
-        'id': 'funds', 'label': '资金与筹码',
+        'id': 'funds', 'label': '资金筹码',
         'hero': {
             'eyebrow': 'INSTITUTIONAL FLOWS & POSITIONING',
             'title': '资金与筹码 <em>公募重仓 + 港股通 + 沽空</em>',
@@ -1038,7 +1046,7 @@ def build_framework_tab():
         sourcebar(),
     ]
     return {
-        'id': 'framework', 'label': '研究方法论',
+        'id': 'framework', 'label': '方法论',
         'hero': {
             'eyebrow': 'METHODOLOGY & SCORING ENGINE v3',
             'title': '研究框架 <em>与量化基本面决策体系</em>',
@@ -1112,7 +1120,7 @@ def main():
         build_picks_tab(),
         build_stockview_tab(),
         build_macro_hf_tab(),
-        build_retail_tab(),
+        # 社零分项已并入宏观页（build_macro_hf_tab 内），不再单列标签页
         build_funds_tab(),
     ]
     for sec in SECTOR_ORDER:
@@ -1122,9 +1130,9 @@ def main():
     META = {
         'name': '消费板块研究终端 v3',
         'en': 'Consumer Sector Investment Terminal',
-        'desc': 'A+H 119家消费行业深度研究与投资决策终端：八大子行业定量打分结论、119只个股多维评级与深度一页纸、5年真实财报质量、10大上游成本期货、41期社零分项与公募/南向筹码监控。',
+        'desc': 'A+H 119家消费行业深度研究与投资决策终端：八大子行业定量打分结论、119只个股多维评级与深度一页纸、5年真实财报质量、10大上游成本期货、41期社零分项（已并入宏观页）与公募/南向筹码监控。',
         'asof': ASOF, 'updated': ASOF,
-        'footerIntro': '消费行业专业股票研究与投资决策终端（v3），打通「宏观与成本高频 → 41期社零分项 → 八大子行业五维定量结论 → 119只A/H核心股逐股深度诊断与投资建议」全链路。',
+        'footerIntro': '消费行业专业股票研究与投资决策终端（v3），打通「宏观·流动性·社零分项 → 八大子行业五维定量结论 → 119只A/H核心股逐股深度诊断与投资建议」全链路。',
         'sources': [
             {'name': '腾讯证券行情与日K', 'url': 'https://qt.gtimg.cn', 'note': 'A/H 119股行情+500日K线'},
             {'name': '东方财富DataCenter/F10', 'note': 'A/H 5年财报、现金流、分红、一致预期与3Y估值分位'},
@@ -1159,7 +1167,7 @@ def main():
     txt = (
         '/* 消费板块研究终端 v3 · 数据文件\n'
         ' * 生成: consumer/scripts/gen_site_v3.py | 截至 ' + ASOF + '\n'
-        ' * 覆盖: A股' + str(A['n_a']) + ' + 港股' + str(A['n_hk']) + ' = ' + str(A['n_stocks']) + '家 | 15个专业视图\n'
+        ' * 覆盖: A股' + str(A['n_a']) + ' + 港股' + str(A['n_hk']) + ' = ' + str(A['n_stocks']) + '家 | 14个专业视图\n'
         ' */\nwindow.SECTOR_DATA = ' + json.dumps(D, ensure_ascii=False, separators=(',', ':'), allow_nan=False) + ';\n'
     )
     open(out_path, 'w', encoding='utf-8').write(txt)

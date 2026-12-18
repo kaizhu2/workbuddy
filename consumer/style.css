@@ -136,7 +136,7 @@ th:first-child,td:first-child{text-align:left}
 td{padding:8px;border-bottom:1px solid var(--line2);text-align:right;font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:0}
 tbody tr:hover{background:#fafbfc}
-.tw{overflow-x:auto;max-width:100%}
+.tw{overflow-x:hidden;max-width:100%}
 
 /* chips */
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
@@ -583,15 +583,19 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .tc-sub{font-size:11px;color:var(--ink3);margin-top:2px}
 .btn-mini{font-size:11px;font-weight:600;color:var(--blue);background:#f2f6fa;border:1px solid #dce6ef;border-radius:7px;padding:4px 10px;cursor:pointer;white-space:nowrap}
 .btn-mini:hover{background:#e7eff7}
-.t-scroll{overflow-x:auto}
-.dtable{width:100%;border-collapse:collapse;font-size:12.3px;font-variant-numeric:tabular-nums}
-.dtable th{font-size:10.8px;color:var(--ink3);font-weight:600;padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap;background:#fbfcfd;position:sticky;top:0}
+/* 表格自适应：取消横向滚动，单元格自动换行（数值列保持齐整，文本列保留完整词组） */
+.t-scroll{overflow-x:hidden;width:100%}
+.dtable{width:100%;table-layout:auto;border-collapse:collapse;font-size:11.6px;font-variant-numeric:tabular-nums}
+.dtable th{font-size:10.6px;color:var(--ink3);font-weight:600;padding:6px 7px;border-bottom:1px solid var(--line);white-space:normal;line-height:1.4;background:#fbfcfd;position:sticky;top:0}
 .dtable th.tr,.dtable td.tr{text-align:right}
 .dtable th.tl,.dtable td.tl{text-align:left}
 .dtable th.sortable{cursor:pointer;user-select:none}
 .dtable th.sortable:hover{color:var(--blue)}
 .th-u{color:#9aa3ad;font-weight:400;margin-left:2px}
-.dtable td{padding:7px 9px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.dtable td{padding:6px 7px;border-bottom:1px solid var(--line2);white-space:normal;line-height:1.45;overflow-wrap:break-word}
+.dtable td.tl,.dtable th.tl{word-break:keep-all}
+/* 数值单元格不换行，保持紧凑对齐 */
+.dtable td.tr,.dtable th.tr{white-space:nowrap}
 .dtable tbody tr:hover{background:#fafbfc}
 .dtable tbody tr:last-child td{border-bottom:none}
 /* 行级强调：合计行 / 合计同比行 */
@@ -821,7 +825,7 @@ footer b{color:var(--ink2)}
 .fbar.prob{background:linear-gradient(90deg,#f0c9c6,#c8322b)}
 
 /* 相关系数矩阵 */
-.corrmatrix .cmx-scroll{overflow-x:auto;padding:4px 2px}
+.corrmatrix .cmx-scroll{overflow-x:hidden;padding:4px 2px}
 .cmx-table{border-collapse:separate;border-spacing:3px;width:100%;min-width:440px;margin:0 auto;font-variant-numeric:tabular-nums}
 .cmx-table th{font-size:11px;color:var(--ink2);font-weight:700;padding:5px 6px;text-align:center;white-space:nowrap}
 .cmx-table th:first-child{text-align:right;color:var(--ink3)}
@@ -850,7 +854,7 @@ footer b{color:var(--ink2)}
 .dualtab .yt-tabs{gap:6px;flex-wrap:wrap}
 .dualtab .yt-tab{padding:5px 13px;font-size:11.5px}
 .dualtab .dt-row .yt-tab.on{background:var(--blue);border-color:var(--blue)}
-.dt-table-wrap{margin-top:12px;max-height:420px;overflow:auto}
+.dt-table-wrap{margin-top:12px;max-height:420px;overflow-y:auto;overflow-x:hidden}
 .dt-note{margin-top:10px}
 
 /* ---------- 单位模型（可改假设传导链） ---------- */
