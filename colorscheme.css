@@ -14,6 +14,9 @@
 :root[data-updown="cn"] { --up-bg: #fbe9e8; --down-bg: #e6f4ee; }
 :root[data-updown="hk"] { --up-bg: #e6f4ee; --down-bg: #fbe9e8; }
 
+/* 主页导航卡片/标签用的 --long/--short 也随开关对调，切到港美色时主页即时可见变化 */
+:root[data-updown="hk"] { --long: #12874a; --short: #c8362b; }
+
 /* ---------- 涨色（红/绿随开关）---------- */
 :root[data-updown] .up,
 :root[data-updown] .ov-narr p b.up,

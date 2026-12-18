@@ -37,6 +37,13 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
 .btn-reset:hover{border-color:#cfd6dd;color:var(--ink);background:#fbfcfd}
 .btn-reset.on{display:inline-flex}
 
+/* 右上角开关组：夜间 + 涨跌色，整体靠右且不被 flex-wrap 拆散 */
+#deskToggles{margin-left:auto;display:inline-flex;align-items:center;gap:8px;flex-shrink:0;white-space:nowrap}
+#deskToggles button{display:inline-flex;align-items:center;gap:5px;background:transparent;border:1px solid var(--line);
+  border-radius:8px;padding:5px 9px;font-size:13px;line-height:1;cursor:pointer;color:var(--ink);
+  white-space:nowrap;transition:background .15s}
+#deskToggles button:hover{background:#f0f2f5}
+
 /* nav cards — 页面中央的大卡片导航 */
 .navcards{max-width:1240px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;padding:28px 0 80px}
 
@@ -148,8 +155,11 @@ body.is-editing .card:hover .cfoot span{transform:none}
       <a class="" href="#" data-group="synthesis">L3 合成层 <span class="gc">3</span></a>
     </nav>
     <div class="asof">
-      <span class="hint">拖动排序 · 双击标题改名</span>
       <button class="btn-reset" id="resetOrder" type="button" title="清除自定义顺序">恢复默认</button>
+    </div>
+    <div id="deskToggles">
+      <button id="themeToggle" type="button" title="切换夜间/日间模式">☾ 夜间</button>
+      <button id="updownToggle" type="button" title="切换涨跌配色">● A股色·红涨</button>
     </div>
   </div>
 </header>

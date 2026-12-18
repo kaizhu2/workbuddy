@@ -29,20 +29,12 @@
     return !!(document.body && document.body.getAttribute('data-theme-control') === '1');
   }
 
-  // 按钮注入（DOM 就绪后）
-  function inject() {
-    if (!isHomePage()) return;
-    if (document.getElementById('themeToggle')) return;
-    var header = document.querySelector('header .hd') || document.querySelector('header') || document.body;
-    var btn = document.createElement('button');
-    btn.id = 'themeToggle';
+  // 绑定按钮行为（静态按钮或动态创建的按钮都走这里）
+  function bind(btn) {
+    if (!btn || btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
     btn.type = 'button';
-    btn.title = '切换夜间/日间模式';
     btn.setAttribute('aria-label', '切换夜间/日间模式');
-    btn.style.cssText = 'margin-left:auto;display:inline-flex;align-items:center;gap:5px;' +
-      'background:transparent;border:1px solid var(--line,#dde3e9);border-radius:8px;' +
-      'padding:5px 9px;font-size:13px;line-height:1;cursor:pointer;color:var(--ink,#333);' +
-      'white-space:nowrap;transition:background .15s';
     function render() {
       var dark = document.documentElement.getAttribute('data-theme') === 'dark';
       btn.innerHTML = dark ? '\u2600 \u65E5\u95F4' : '\u263D \u591C\u95F4';
@@ -58,6 +50,21 @@
       render();
       window.dispatchEvent(new CustomEvent('desk-theme-change', { detail: { theme: next } }));
     });
+  }
+
+  // 按钮注入（DOM 就绪后）：优先复用 HTML 里已有的静态按钮，找不到再动态创建（兼容其它页面）
+  function inject() {
+    var existing = document.getElementById('themeToggle');
+    if (existing) { bind(existing); return; }
+    if (!isHomePage()) return;
+    var header = document.querySelector('header .hd') || document.querySelector('header') || document.body;
+    var btn = document.createElement('button');
+    btn.id = 'themeToggle';
+    btn.style.cssText = 'margin-left:auto;display:inline-flex;align-items:center;gap:5px;' +
+      'background:transparent;border:1px solid var(--line,#dde3e9);border-radius:8px;' +
+      'padding:5px 9px;font-size:13px;line-height:1;cursor:pointer;color:var(--ink,#333);' +
+      'white-space:nowrap;transition:background .15s';
+    bind(btn);
     header.appendChild(btn);
   }
   if (document.readyState === 'loading') {
