@@ -4,13 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>港股通持股看板 · 交易策略</title>
-<meta name="description" content="港股通交易策略：个股专属净流入因子模型、近30日净流入打分与样本外多空回测。">
-<link rel="stylesheet" href="./style.css?v=11">
+<meta name="description" content="港股通交易策略：全市场截面多因子岭回归模型、最新多空评分与无前视非重叠样本外回测。">
+<link rel="stylesheet" href="./style.css?v=12">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
 <script>window.echarts||document.write('<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.5.1/echarts.min.js"><\/script>')</script>
 <script>window.echarts||document.write('<script src="https://lib.staticfile.net/echarts/5.5.1/echarts.min.js"><\/script>')</script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/unified-echarts.js"></script>
 </head>
 <body data-page="strategy">
 
@@ -36,23 +40,21 @@
 
   <!-- ============ 交易策略与回测 ============ -->
   <section id="strategy">
-    <div class="sh"><span class="en">Strategy & Backtest</span><h2>交易策略 · 个股净流入模型建议</h2><div class="line"></div></div>
-    <p class="sub">策略 v2：<b>对每只个股单独训练多因子岭回归</b>——融合<b>南向净流入（1/5/30 日）、每日沽空比率、周度淡仓 short interest</b>
-    三类信号，估计对该股自身未来 20 日收益的影响，并把最新特征代入得到评分（预期未来 20 日收益）：
-    评分 &gt; 0 → 做多，评分 &lt; 0 → 回避/做空。仅「规律稳定」（个股样本外 IC 达标）的个股进入建议池。
-    <b>数据对齐：</b>港股通持股 T 日 T+1 披露（结算 T+2）、沽空日频收盘后可得、淡仓周度约延迟一周，已统一对齐到交易日、无前视。
-    模型经特征组合×岭系数调参确定后，<b>回测结果固定展示（不随每日数据重算）</b>；每日仅更新最新评分建议、实盘台账与板块评估。相关行业信息含量评估见下方板块意义评估。</p>
+    <div class="sh"><span class="en">Strategy & Backtest</span><h2>交易策略 · 截面多因子模型 v3</h2><div class="line"></div></div>
+    <p class="sub">策略 v3：在全部高流动性港股通标的（持仓市值 ≥ 10 亿、持仓比例 ≥ 1%）上训练<b>滚动截面多因子岭回归</b>——融合<b>南向相对净流入（5/20/60 日，含拆合股保护）、持仓占比变化、20 日波动率、持仓规模</b>（并对比沽空与周度淡仓组合），预测未来 10 个交易日截面超额收益。
+    <b>严防泄露与前视：</b>T 日信号仅使用 T-1 收盘可得数据，训练集在调仓日前留出 10 交易日 Purge 隔离窗；回测采用<b>非重叠 10 交易日真实收益</b>复利，并同步测算扣除双边交易成本（30 bps/侧）后的净值曲线。</p>
     <div class="panel pad">
       <div style="margin-bottom:8px"><button class="btn" style="padding:4px 12px;font-size:12px" data-export="pickTable" data-name="策略建议">导出建议 CSV</button></div>
       <div class="tw"><table class="itab" id="pickTable"></table></div>
       <div class="note-box" id="pickNote"></div>
-      <div class="tw" id="tuneWrap" style="margin-top:12px"><table class="itab" id="tuneTable"></table></div>
-      <div class="tw" id="longWrap" style="display:none;margin-top:12px"><table class="itab" id="longTable"></table></div>
-      <div class="igrid" style="margin-top:12px">
-        <div id="btChart" style="height:300px"></div>
-        <div id="btStat" class="ibox"><div class="l">回测摘要</div><div class="v" id="btStatV">—</div><div class="s" id="btStatS"></div></div>
+      <div id="weightWrap"></div>
+      <div class="tw" id="tuneWrap" style="margin-top:14px"><table class="itab" id="tuneTable"></table></div>
+      <div class="tw" id="longWrap" style="display:none;margin-top:14px"><table class="itab" id="longTable"></table></div>
+      <div class="igrid" style="margin-top:14px">
+        <div id="btChart" style="height:330px"></div>
+        <div id="btStat" class="ibox"><div class="l">回测摘要（非重叠 10 日调仓）</div><div class="v" id="btStatV">—</div><div class="s" id="btStatS"></div></div>
       </div>
-      <div class="tw" style="margin-top:12px"><table class="itab" id="btTable"></table></div>
+      <div class="tw" style="margin-top:14px"><table class="itab" id="btTable"></table></div>
     </div>
   </section>
 
@@ -91,7 +93,7 @@
   </footer>
 </div>
 
-<script src="./app.js?v=11"></script>
-<script src="./enhance.js?v=1"></script>
+<script src="./app.js?v=12"></script>
+<script src="./enhance.js?v=2"></script>
 </body>
 </html>

@@ -296,7 +296,7 @@ def main():
                     sh_ratio = s / s0
                     r_cur = ratio_arr[c][i]
                     r_prv = ratio_arr[c][i - 1]
-                    is_corp_action = (sh_ratio <= 0.45 or sh_ratio >= 2.2) and r_cur and r_prv and abs(r_cur - r_prv) < 5
+                    is_corp_action = (sh_ratio <= 0.55 or sh_ratio >= 1.8) and r_cur and r_prv and abs(r_cur - r_prv) < 5
                     if is_corp_action:
                         dv = ((r_cur - r_prv) / r_cur) * s * p / 1e8
                     else:

@@ -37,12 +37,20 @@ jobs:
         run: |
           git config user.name "hkconnect-bot"
           git config user.email "hkconnect-bot@users.noreply.github.com"
-          git add hkconnect/data/analysis.json
+          git add hkconnect/data/analysis.json hkconnect/data/price_ohlc
           if git diff --cached --quiet; then echo "无增量，跳过提交"; exit 0; fi
           git commit -m "backtest(hkconnect): weekly recalc $(TZ=Asia/Shanghai date +'%F')"
-          for i in 1 2 3; do
+          for i in 1 2 3 4; do
             git fetch origin main
-            git rebase origin/main || { git rebase --abort; sleep $((10*i)); continue; }
-            if git push; then break; fi
-            sleep $((10*i))
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              sleep $((15 * i))
+              continue
+            fi
+            if git push; then
+              exit 0
+            fi
+            sleep $((15 * i))
           done
+          echo "Push failed after 4 attempts"
+          exit 1

@@ -1,15 +1,24 @@
 name: hkconnect-update
 
-# 港股通持股看板数据更新: 抓港股通增量 + 每日沽空 + 周度淡仓 -> 重建数据/策略/台账 -> 推送
-# 前端「更新」按钮通过 workflow_dispatch 触发; 每日盘前定时兜底。
+# 港股通持股看板数据更新: 抓港股通增量 + 港股前复权股价 + 每日沽空增量 + 周度淡仓 -> 重建数据/策略/台账 -> 推送
+# 前端「更新」按钮通过 workflow_dispatch 触发; 每日三时点错峰定时兜底。
 on:
   schedule:
     # 本仓库 GitHub schedule 实测常延迟 5~8 小时且部分时点被丢弃,
-    # 故设三个错峰时点互为兜底(脚本幂等: 无新数据则不提交)。参考 daily-data-update 做法。
-    - cron: "20 8 * * *"     # 北京 16:20 (主: 港股收盘后, T日沽空当日可得)
-    - cron: "37 12 * * *"    # 北京 20:37 (备: T+1 港股通持股披露后补抓)
-    - cron: "47 22 * * *"    # 北京次日 06:47 (兜底: 前一日数据延迟到此时补抓)
-  workflow_dispatch: {}
+    # 故设三个错峰时点互为兜底(脚本幂等: 无新数据则不提交)。
+    - cron: "20 8 * * *"     # 北京 16:20 (主: 港股收盘后, T日收盘价与沽空当日可得)
+    - cron: "37 12 * * *"    # 北京 20:37 (备: 晚间补抓)
+    - cron: "47 22 * * *"    # 北京次日 06:47 (兜底: T-1 港股通持股披露后补抓)
+  workflow_dispatch:
+    inputs:
+      force_price:
+        description: "强制全量重抓前复权股价 (true/false)"
+        required: false
+        default: "false"
+      recalc_bt:
+        description: "强制重算策略回测基线 (true/false)"
+        required: false
+        default: "false"
 
 permissions:
   contents: write
@@ -34,17 +43,27 @@ jobs:
       - name: Install deps
         run: pip install --quiet "numpy<2"
 
-      - name: Fetch data (港股通/港交所全量含ETF/沽空/淡仓/价格, 增量)
+      - name: Fetch data (港股通/港交所全量含ETF/前复权股价/每日沽空/周度淡仓)
         working-directory: hkconnect
-        run: python3 tools/fetch_data.py all
+        run: |
+          if [ "${{ inputs.force_price }}" = "true" ]; then
+            python3 tools/fetch_data.py all --force-price
+          else
+            python3 tools/fetch_data.py all
+          fi
 
       - name: Build series/sector
         working-directory: hkconnect
         run: python3 tools/build_data.py
 
-      - name: Analyze (策略/回测/台账增量)
+      - name: Analyze (策略/回测/台账增量与每日盯市)
         working-directory: hkconnect
-        run: python3 tools/analysis.py
+        run: |
+          if [ "${{ inputs.recalc_bt }}" = "true" ]; then
+            python3 tools/analysis.py --recalc-bt
+          else
+            python3 tools/analysis.py
+          fi
 
       - name: Commit and push
         run: |
@@ -53,9 +72,20 @@ jobs:
           git add hkconnect/data hkconnect/tools
           if git diff --cached --quiet; then
             echo "无增量，跳过提交"
-          else
-            git commit -m "data(hkconnect): 港股通/沽空/淡仓增量更新 + 策略台账 $(TZ=Asia/Shanghai date +'%F %H:%M')"
-            git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
-            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+            exit 0
           fi
+          git commit -m "data(hkconnect): 港股通/沽空/淡仓增量更新 + 策略台账 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+          for i in 1 2 3 4; do
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              sleep $((15 * i))
+              continue
+            fi
+            if git push; then
+              exit 0
+            fi
+            sleep $((15 * i))
+          done
+          echo "Push failed after 4 attempts"
+          exit 1

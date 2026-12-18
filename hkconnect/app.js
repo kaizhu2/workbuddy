@@ -9,6 +9,16 @@ const fmtPct = v => (v === null || v === undefined || isNaN(v)) ? "—" :
   (v > 0 ? "+" : "") + fmtN(v, 2) + "%";
 const cls = v => (v > 0 ? "up" : v < 0 ? "down" : "");
 const PALETTE = ["#2b5f8a", "#c8322b", "#a9812f", "#5b4a8a", "#1f8a5f", "#b0553a", "#3a7a8c", "#7a3a5c"];
+/* 拆合股/供股保护的日净流入计算(亿港元), 与 build_data.py 严格一致 */
+function hkFlowDelta(sh, r, p, i) {
+  if (!sh || !p || i < 1 || !sh[i] || !p[i] || sh[i - 1] === null || sh[i - 1] === undefined || sh[i - 1] <= 0) return 0;
+  const shRatio = sh[i] / sh[i - 1];
+  if ((shRatio <= 0.55 || shRatio >= 1.8) && r && r[i] > 0 && r[i - 1] > 0 && Math.abs(r[i] - r[i - 1]) < 5) {
+    return ((r[i] - r[i - 1]) / r[i]) * sh[i] * p[i] / 1e8;
+  }
+  return (sh[i] - sh[i - 1]) * p[i] / 1e8;
+}
+window.hkFlowDelta = hkFlowDelta;
 
 let META = null, SERIES = null, SECTOR = null, ANA = null;
 let dates = [], stockMeta = [], byCode = {};
@@ -121,28 +131,14 @@ function renderKPI() {
       if (r[n - 1]) totDen += v * pr / (r[n - 1] / 100) / 1e8;
     }
   });
-  // 全市场近N日净流入: Σ Δshares×close
-  function marketFlow(k) {
+  // 全市场近N日净流入: 直接取 sector.json 中的全口径 ALL.flow (修复原遍历全部一/二级键导致重复统计~3倍的bug)
+  function allMarketFlow(k) {
+    const fl = (SECTOR && SECTOR.sector && SECTOR.sector.ALL && SECTOR.sector.ALL.flow) || [];
     let f = 0;
-    for (let i = Math.max(1, n - k); i <= n - 1; i++) {
-      stockMeta.forEach(m => {
-        const s = mergeArr("shares", m.c), p = mergeArr("close", m.c);
-        if (s[i] && s[i - 1] !== null && p[i]) f += (s[i] - (s[i - 1] || 0)) * p[i] / 1e8;
-      });
-    }
+    for (let i = Math.max(1, fl.length - k); i < fl.length; i++) f += fl[i] || 0;
     return f;
   }
-  // 大数组循环太慢 => 用 sector.json 汇总(ETF单独在sector里)
-  const groups = Object.keys(SECTOR.sector);
-  function groupFlow(k) {
-    let f = 0;
-    groups.forEach(g => {
-      const fl = SECTOR.sector[g].flow;
-      for (let i = Math.max(1, fl.length - k); i < fl.length; i++) f += fl[i] || 0;
-    });
-    return f;
-  }
-  const f5 = groupFlow(5), f30 = groupFlow(30);
+  const f5 = allMarketFlow(5), f30 = allMarketFlow(30);
   const nStock = stockMeta.filter(m => m.t === "stock").length;
   const nEtf = stockMeta.filter(m => m.t === "etf").length;
   const ownPct = totDen > 0 ? totVal / totDen * 100 : null;
@@ -400,7 +396,7 @@ function renderChart() {
     animation: false,
     tooltip: { trigger: "axis", confine: true },
     legend: { type: "scroll", top: 0, textStyle: { fontSize: 11 } },
-    grid: { left: 52, right: 64, top: 34, bottom: 46 },
+    grid: { left: 16, right: 18, top: 38, bottom: 24, containLabel: true },
     xAxis: { type: "category", data: x, boundaryGap: picked.length ? false : true, axisLabel: { fontSize: 10 } },
     yAxis: yaxes,
     dataZoom: [{ type: "inside" }],
@@ -422,18 +418,7 @@ function renderSelTable() {
     const d = k => { const j = n - 1 - k; return (last !== null && r[j] !== null && last !== undefined && r[j] !== undefined) ? +(last - r[j]).toFixed(2) : null; };
     // 窗口累计净流入 = Σ Δ持股数 × 当日收盘价（L1 公司行为复权：识别拆合股/供股导致的总股本跳变，改用持仓比例变动还原真实净流入）
     let wf = 0;
-    for (let i = Math.max(1, i0); i <= i1; i++) {
-      if (sh[i] && p[i] && sh[i - 1] !== null && sh[i - 1] !== undefined && sh[i - 1] > 0) {
-        const shRatio = sh[i] / sh[i - 1];
-        const isCorpAction = (shRatio <= 0.45 || shRatio >= 2.2) && r[i] > 0 && r[i - 1] > 0 && Math.abs(r[i] - r[i - 1]) < 5;
-        if (isCorpAction) {
-          // 拆合股日用持仓比例变化还原：Δratio / ratio_i * sh_i * p_i
-          wf += ((r[i] - r[i - 1]) / r[i]) * sh[i] * p[i] / 1e8;
-        } else {
-          wf += (sh[i] - sh[i - 1]) * p[i] / 1e8;
-        }
-      }
-    }
+    for (let i = Math.max(1, i0); i <= i1; i++) wf += hkFlowDelta(sh, r, p, i);
     return `<tr><td>${c}</td><td>${m.n || ""}</td><td>${m.s || ""} / ${m.i === "ETF" ? "ETF" : (m.i || "")}</td>
       <td>${fmtN(last)}%</td>
       <td class="${cls(d(1))}">${d(1) !== null ? (d(1) > 0 ? "+" : "") + d(1) + "pp" : "—"}</td>
@@ -475,7 +460,7 @@ function renderFlow() {
     backgroundColor: "transparent", animation: false,
     tooltip: { trigger: "axis", confine: true },
     legend: { top: 0, textStyle: { fontSize: 11 } },
-    grid: { left: 56, right: 60, top: 30, bottom: 46 },
+    grid: { left: 16, right: 18, top: 36, bottom: 24, containLabel: true },
     xAxis: { type: "category", data: x, axisLabel: { fontSize: 10 } },
     yAxis: [
       { type: "value", name: "日净流入(亿)", splitLine: { show: true, lineStyle: { color: "#eef1f4" } } },
@@ -484,9 +469,10 @@ function renderFlow() {
     dataZoom: [{ type: "inside" }],
     series: [
       { name: "每日净流入", type: "bar", data: [null, ...w.map(v => v === null ? null : +v.toFixed(2))],
-        itemStyle: { color: p => (p.value > 0 ? "#c8322b" : p.value < 0 ? "#1f8a5f" : "#9aa4ad") }, barMaxWidth: 4 },
+        itemStyle: { color: p => (p.value > 0 ? "#c8322b" : p.value < 0 ? "#1f8a5f" : "#9aa4ad"), borderRadius: [2, 2, 0, 0] }, barMaxWidth: 5 },
       { name: "累计净流入", type: "line", data: cumArr, yAxisIndex: 1, symbol: "none",
-        lineStyle: { width: 1.8, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
+        lineStyle: { width: 2, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(43,95,138,0.14)" }, { offset: 1, color: "rgba(43,95,138,0.01)" }]) } },
     ],
   }, true);
   // 汇总指标
@@ -553,9 +539,7 @@ function industryStocks(level, key, i0, i1) {
     }
     // 窗口累计净流入 = Σ Δ持股数 × 当日收盘价 (与全市场口径一致)
     let wf = 0;
-    for (let i = Math.max(1, i0); i <= i1; i++) {
-      if (s[i] && p[i] && s[i - 1] !== null && s[i - 1] !== undefined) wf += (s[i] - (s[i - 1] || 0)) * p[i] / 1e8;
-    }
+    for (let i = Math.max(1, i0); i <= i1; i++) wf += hkFlowDelta(s, r, p, i);
     arr.push({ c: m.c, n: m.n, r: ri, mc, held, wf });
   });
   arr.sort((a, b) => (b.mc === null ? -1 : b.mc) - (a.mc === null ? -1 : a.mc));
@@ -583,7 +567,7 @@ function renderTopFlow() {
     for (let j = Math.min(i0, r.length - 1); j >= 0; j--) { if (r[j] !== null && r[j] !== undefined) { rs = r[j]; break; } }
     let wf = 0, has = false;
     for (let i = Math.max(1, i0); i <= i1; i++) {
-      if (sh[i] && p[i] && sh[i - 1] !== null && sh[i - 1] !== undefined) { wf += (sh[i] - (sh[i - 1] || 0)) * p[i] / 1e8; has = true; }
+      if (sh[i] && p[i] && sh[i - 1] !== null && sh[i - 1] !== undefined && sh[i - 1] > 0) { wf += hkFlowDelta(sh, r, p, i); has = true; }
     }
     if (!has) return;
     rows.push({ c: m.c, n: m.n, s: m.s || "", i: m.i || "", re, d: (re !== null && rs !== null) ? +(re - rs).toFixed(2) : null, wf });
@@ -664,43 +648,52 @@ function renderSig() {
     <br>IC 正负均可使用（正=顺势可预测，负=反向可预测）；小行业 IC 波动大，评级同时要求覆盖与事件数。${lvlNote}`;
 }
 
-/* ---------- 策略与回测 (90天滚动训练模型) ---------- */
+/* ---------- 策略与回测 (v3 截面多因子岭回归 + 非重叠10日回测) ---------- */
 function renderStrategy() {
   if (!ANA || !ANA.smeta) return;
   const sm = ANA.smeta, sb = ANA.sbt, cv = ANA.scurve;
-  $("pickNote").innerHTML = `<b>方法（个股专属多因子模型 v2）：</b>对每只个股<b>单独训练</b>岭回归模型（λ=${fmtN(sm.lam, 1)}）——
-    用该股历史日频数据，估计多因子对<b>该股自身</b>未来 ${sm.fwd} 个交易日收益的个别影响。
-    特征 = ${sm.flabel.join("、")}（模型组合 <b>${sm.combo}</b>，按个股自身历史标准化、裁剪 ±3σ），目标 = 未来 ${sm.fwd} 日收益%。<br>
-    <b>数据源与对齐（无前视）：</b>港股通持股 <b>T 日数据 T+1 披露</b>（结算为 T+2，港交所拟 2028 下半年改 T+1），信号用 t-2 日持股变化；
-    <b>每日沽空</b>（东财，收盘后可得）用 t-1 日；<b>周度淡仓 short interest</b>（香港证监会，每周五、约延迟一周发布）按发布日对齐。
-    三类数据频率不同，已统一对齐到交易日后再训练。<br>
-    模型可靠性 = 个股内前 70% 训练 → 后 30% 验证的<b>样本外秩相关 IC</b>——只有 IC ≥ ${sm.ic_th} 的个股才进入建议池。
-    调参：对比 4 组特征组合 × 3 个岭系数（共 12 组），按样本外 IC 与多空回测选出最优（本轮最优 <b>${sm.combo} / λ=${fmtN(sm.lam, 1)}</b>）。<br>
-    <b>打分：</b>把最新可得特征代入个股模型，评分 = 预期未来 ${sm.fwd} 日收益(%)。评分 > 0 → <b>做多</b>；评分 < 0 → <b>回避/做空</b>。<br>
-    <b>回测（样本外、无前视）：</b>每 ${fmtN(sm.bt_periods ? 10 : 10, 0)} 个交易日重训全部个股并打分，规律稳定池内做多 Top10 / 做空 Bottom10 等权、持有 ${sm.fwd} 日。
-    多空对冲累计 <b class="up">${fmtN((cv.ls[cv.ls.length - 1] - 1) * 100, 1)}%</b>、每期胜率 <b>${fmtN(sm.ls_win, 0)}%</b>。
-    覆盖：${sm.universe} 只个股、${sm.covered} 只入池；沽空覆盖 ${sm.short_days} 个交易日、淡仓 ${sm.si_weeks} 周。
-    <b>注意：</b>本轮调参显示净流入因子样本外 IC 最高，沽空/淡仓因子未进一步提升 IC（已在「调参对比」中如实列出）；历史统计不构成未来保证，请配合止损与分散。`;
+  const isV3 = sm.model_ver === "v3_cs";
+  const lsCum = ((cv.ls[cv.ls.length - 1] - 1) * 100);
+  const lsNetCum = cv.ls_net ? ((cv.ls_net[cv.ls_net.length - 1] - 1) * 100) : null;
+  const longCum = ((cv.long[cv.long.length - 1] - 1) * 100);
+  const benchCum = ((cv.bench[cv.bench.length - 1] - 1) * 100);
+  const rebalDays = sm.rebal || 10;
 
-  const icc = p => `<td>${p.ic === null || p.ic === undefined ? "—" : (p.ic > 0 ? "+" : "") + fmtN(p.ic, 2)}</td>`;
-  const rowHtml = (p, k, tag, tagcls) => `<tr><td>${k + 1}</td><td><b>${p.c}</b> ${p.n || ""}</td><td>${p.s || ""} / ${p.i || ""}</td>
-    <td class="${cls(p.beta)}">${(p.beta > 0 ? "+" : "") + fmtN(p.beta, 2)}%</td>${icc(p)}
-    <td class="${cls(p.infl30)}">${(p.infl30 > 0 ? "+" : "") + fmtN(p.infl30, 1)}</td>
-    <td class="${cls(p.p30)}">${(p.p30 > 0 ? "+" : "") + fmtN(p.p30, 1)}%</td>
+  $("pickNote").innerHTML = `<b>方法（${isV3 ? "全市场截面多因子岭回归 v3" : "个股专属多因子模型 v2"}）：</b>在全部高流动性港股通标的（持仓市值 ≥ 10 亿、持仓比例 ≥ 1%，最新入池 <b>${sm.covered}</b> 只）上做<b>滚动截面岭回归</b>（λ=${fmtN(sm.lam, 1)}），因子经截面秩归一化，预测未来 ${sm.fwd} 交易日截面超额收益。<br>
+    <b>本轮最优组合：</b><b>${sm.combo}</b>（特征 = ${(sm.flabel || []).join("、")}）。<br>
+    <b>严防前视与泄露：</b>T 日信号仅用 T-1 收盘可得数据（${sm.data_align || "无前视对齐"}），训练集截止到调仓日前 ${rebalDays} 交易日（Purge 隔离窗）；回测采用<b>非重叠 ${rebalDays} 日真实收益</b>复利（消除重叠复利偏差），并按实际换手率扣除双边成本（${sm.cost_bps || 30} bps/侧）。<br>
+    <b>回测结果：</b>多空对冲累计 <b class="${cls(lsCum)}">${(lsCum > 0 ? "+" : "") + fmtN(lsCum, 1)}%</b>${lsNetCum !== null ? `（扣成本净值 <b class="${cls(lsNetCum)}">${(lsNetCum > 0 ? "+" : "") + fmtN(lsNetCum, 1)}%</b>）` : ""}、年化夏普 <b>${fmtN(sm.bt_sharpe, 2)}</b>、截面平均 IC <b>${fmtN(sm.bt_ic, 4)}</b>、期胜率 <b>${fmtN(sm.ls_win, 1)}%</b>；多头相对全池基准超额 <b class="${cls(longCum - benchCum)}">${(longCum - benchCum > 0 ? "+" : "") + fmtN(longCum - benchCum, 1)}pp</b>。
+    覆盖沽空 ${sm.short_days} 日（截至 ${sm.short_asof || "—"}）、淡仓 ${sm.si_weeks} 周（截至 ${sm.si_asof || "—"}）。`;
+
+  // 最新截面因子权重条
+  const ww = $("weightWrap");
+  if (ww && sm.weights && sm.weights.length) {
+    ww.innerHTML = `<div style="font-size:12px;color:var(--ink3);font-weight:600;margin-top:12px">最新截面因子权重（正=偏好高值，负=偏好低值 / 逆向）：</div>
+      <div class="wchips">${sm.weights.map(x => `<span class="wchip"><span class="wk">${x.label}</span><span class="wv ${cls(x.w)}">${(x.w > 0 ? "+" : "") + fmtN(x.w, 2)}</span></span>`).join("")}</div>`;
+  }
+
+  const rowHtml = (p, k, tag, tagcls) => `<tr><td>${k + 1}</td><td><b>${p.c}</b> ${p.n || ""}</td><td class="wrap-cell">${p.s || ""} / ${p.i || ""}</td>
+    <td class="${cls(p.beta)}">${(p.beta > 0 ? "+" : "") + fmtN(p.beta, 2)}</td>
+    <td>${p.vol20 == null ? "—" : fmtN(p.vol20, 1) + "%"}</td>
+    <td class="${cls(p.infl30)}">${p.infl30 == null ? "—" : (p.infl30 > 0 ? "+" : "") + fmtN(p.infl30, 1)}</td>
+    <td class="${cls(p.p30)}">${p.p30 == null ? "—" : (p.p30 > 0 ? "+" : "") + fmtN(p.p30, 1) + "%"}</td>
     <td>${fmtN(p.r)}%</td><td>${fmtN(p.v, 0)}</td>
     <td class="${cls(p.score)}"><b>${(p.score > 0 ? "+" : "") + fmtN(p.score)}%</b></td>
     <td><span class="tag ${tagcls}">${tag}</span></td></tr>`;
-  const head = `<thead><tr><th>#</th><th>标的</th><th>分类</th><th>净流入敏感度β(30日流入/1σ→未来${sm.fwd}日)</th><th>个股样本外IC</th><th>近30日净流入(亿)</th><th>近30日涨跌</th><th>持仓比例</th><th>持仓市值(亿)</th><th>评分(预期${sm.fwd}日收益)</th><th>建议</th></tr></thead>`;
-  const rows = ANA.spicks.map((p, k) => rowHtml(p, k, "做多", "lo")).join("");
+  const head = `<thead><tr><th>#</th><th>标的</th><th>分类</th><th>流向贡献</th><th>20日年化波动</th><th>30日流入(亿)</th><th>30日涨跌</th><th>持仓%</th><th>市值(亿)</th><th>预期超额</th><th>建议</th></tr></thead>`;
+  const rows = (ANA.spicks || []).map((p, k) => rowHtml(p, k, "做多", "lo")).join("");
   $("pickTable").innerHTML = `${head}<tbody>${rows}</tbody>`;
 
   // 调参对比表
   if (sm.tune && sm.tune.length && $("tuneTable")) {
     const tr = sm.tune.map(t => `<tr${t.combo === sm.combo && Math.abs(t.lam - sm.lam) < 1e-6 ? ' style="background:#eef4f9"' : ''}>
-      <td>${t.combo}</td><td>${fmtN(t.lam, 1)}</td><td>${fmtN(t.ic, 4)}</td>
+      <td><b>${t.combo}</b></td><td>${fmtN(t.lam, 1)}</td>
+      <td class="${cls(t.ic)}">${(t.ic > 0 ? "+" : "") + fmtN(t.ic, 4)}</td>
       <td class="${cls(t.long)}">${(t.long > 0 ? "+" : "") + fmtN(t.long, 2)}%</td>
-      <td class="${cls(t.ls)}">${(t.ls > 0 ? "+" : "") + fmtN(t.ls, 2)}%</td><td>${t.n}</td></tr>`).join("");
-    $("tuneTable").innerHTML = `<thead><tr><th>特征组合</th><th>岭系数 λ</th><th>样本外IC(均值)</th><th>多头期均收益</th><th>多空期均收益</th><th>期数</th></tr></thead><tbody>${tr}</tbody>`;
+      <td class="${cls(t.ls)}"><b>${(t.ls > 0 ? "+" : "") + fmtN(t.ls, 2)}%</b></td>
+      <td class="${cls(t.sharpe)}">${t.sharpe == null ? "—" : fmtN(t.sharpe, 2)}</td>
+      <td>${t.n}</td></tr>`).join("");
+    $("tuneTable").innerHTML = `<thead><tr><th>特征组合</th><th>岭系数 λ</th><th>样本外截面IC</th><th>多头期均收益</th><th>多空期均收益</th><th>多空夏普</th><th>期数</th></tr></thead><tbody>${tr}</tbody>`;
   }
 
   if (ANA.savoids && ANA.savoids.length) {
@@ -709,41 +702,62 @@ function renderStrategy() {
     $("longWrap").style.display = "";
   } else if ($("longWrap")) $("longWrap").style.display = "none";
 
-  // 回测曲线: 做多Top10 / 多空对冲 / 基准
+  // 回测曲线: 多空毛净值 / 含成本净值 / 做多Top10 / 基准
   const btc = getChart($("btChart"));
+  const btSeries = [
+    {
+      name: "多空对冲(L/S)", type: "line", data: cv.ls, symbol: "none",
+      lineStyle: { width: 2.2, color: "#c8322b" }, itemStyle: { color: "#c8322b" },
+      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(200,50,43,0.13)" }, { offset: 1, color: "rgba(200,50,43,0.01)" }]) },
+      markLine: { silent: true, symbol: "none", lineStyle: { color: "#9aa4ad", type: "dashed" }, data: [{ yAxis: 1 }], label: { formatter: "0%", position: "insideEndTop" } },
+    },
+  ];
+  if (cv.ls_net && cv.ls_net.length) {
+    btSeries.push({
+      name: `多空扣成本(-${sm.cost_bps || 30}bps/侧)`, type: "line", data: cv.ls_net, symbol: "none",
+      lineStyle: { width: 1.7, type: "dotted", color: "#a9812f" }, itemStyle: { color: "#a9812f" },
+    });
+  }
+  btSeries.push(
+    { name: "做多Top10", type: "line", data: cv.long, symbol: "none", lineStyle: { width: 1.6, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
+    { name: "全池等权基准", type: "line", data: cv.bench, symbol: "none", lineStyle: { width: 1.3, color: "#6b7580", type: "dashed" }, itemStyle: { color: "#6b7580" } }
+  );
   btc.setOption({
     backgroundColor: "transparent", animation: false,
-    tooltip: { trigger: "axis" },
+    tooltip: {
+      trigger: "axis", confine: true,
+      valueFormatter: v => v == null ? "—" : (((v - 1) * 100) > 0 ? "+" : "") + ((v - 1) * 100).toFixed(1) + "%"
+    },
     legend: { top: 0, textStyle: { fontSize: 11 } },
-    grid: { left: 52, right: 20, top: 30, bottom: 40 },
-    xAxis: { type: "category", data: cv.dates, axisLabel: { fontSize: 10 } },
-    yAxis: { type: "value", axisLabel: { formatter: v => (v * 100 - 100).toFixed(0) + "%" } },
-    series: [
-      { name: "多空对冲(L/S)", type: "line", data: cv.ls, symbol: "none", lineStyle: { width: 1.8, color: "#c8322b" }, itemStyle: { color: "#c8322b" } },
-      { name: `做多Top10(评分最高)`, type: "line", data: cv.long, symbol: "none", lineStyle: { width: 1.3, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" } },
-      { name: "全池等权基准", type: "line", data: cv.bench, symbol: "none", lineStyle: { width: 1.2, color: "#6b7580", type: "dashed" }, itemStyle: { color: "#6b7580" } },
-    ],
-  });
-  const a = cv.ls[cv.ls.length - 1], b = cv.bench[cv.bench.length - 1], tt = cv.long[cv.long.length - 1];
-  $("btStatV").textContent = `L/S ${((a - 1) * 100).toFixed(1)}% · 多头 ${((tt - 1) * 100).toFixed(1)}% vs 基准 ${((b - 1) * 100).toFixed(1)}%`;
-  $("btStatV").className = "v " + (a > 1 ? "up" : "down");
-  $("btStatS").textContent = `样本外回测（${cv.dates[1]} ~ ${cv.dates[cv.dates.length - 1]}，共 ${sm.bt_periods} 期；每期对全部个股重训模型并打分，做多Top10+做空Bottom10等权，持有 ${sm.fwd} 日）。多空对冲每期胜率 ${sm.ls_win === null ? "—" : sm.ls_win + "%"}。未计交易成本与融券费率。`;
+    grid: { left: 14, right: 16, top: 36, bottom: 24, containLabel: true },
+    xAxis: { type: "category", data: cv.dates, boundaryGap: false, axisLabel: { fontSize: 10 } },
+    yAxis: { type: "value", scale: true, axisLabel: { formatter: v => ((v - 1) * 100).toFixed(0) + "%" }, splitLine: { lineStyle: { color: "#eef1f4" } } },
+    series: btSeries,
+  }, true);
+
+  $("btStatV").textContent = `L/S ${(lsCum > 0 ? "+" : "") + lsCum.toFixed(1)}%${lsNetCum !== null ? `（扣费 ${(lsNetCum > 0 ? "+" : "") + lsNetCum.toFixed(1)}%）` : ""}`;
+  $("btStatV").className = "v " + (lsCum > 0 ? "up" : "down");
+  $("btStatS").innerHTML = `区间：${cv.dates[0]} ~ ${cv.dates[cv.dates.length - 1]}（共 ${sm.bt_periods} 期，非重叠 ${rebalDays} 日调仓）<br>
+    做多 Top10：<b>${(longCum > 0 ? "+" : "") + longCum.toFixed(1)}%</b> vs 全池基准 <b>${(benchCum > 0 ? "+" : "") + benchCum.toFixed(1)}%</b>（多头超额 <b>${(longCum - benchCum > 0 ? "+" : "") + (longCum - benchCum).toFixed(1)}pp</b>）<br>
+    年化夏普：<b>${fmtN(sm.bt_sharpe, 2)}</b>${sm.bt_sharpe_net != null ? `（扣费 ${fmtN(sm.bt_sharpe_net, 2)}）` : ""} · 最大回撤：L/S <b>-${fmtN(sm.bt_mdd_ls, 1)}%</b> / 多头 <b>-${fmtN(sm.bt_mdd_long, 1)}%</b><br>
+    截面平均 IC：<b>${fmtN(sm.bt_ic, 4)}</b> · 多空期胜率：<b>${sm.ls_win === null ? "—" : sm.ls_win + "%"}</b>`;
 
   // 各期明细
-  const tr = sb.periods.map(x => `<tr><td>${x.d}</td><td>${x.n}</td>
+  const tr = sb.periods.map(x => `<tr><td>${x.d}${x.xd ? " ~ " + x.xd : ""}</td><td>${x.n}</td>
     <td class="${cls(x.long)}">${(x.long > 0 ? "+" : "") + fmtN(x.long)}%</td>
     <td class="${cls(x.short)}">${(x.short > 0 ? "+" : "") + fmtN(x.short)}%</td>
     <td class="${cls(x.bench)}">${(x.bench > 0 ? "+" : "") + fmtN(x.bench)}%</td>
-    <td class="${cls(x.ls)}"><b>${(x.ls > 0 ? "+" : "") + fmtN(x.ls)}%</b></td></tr>`).join("");
-  $("btTable").innerHTML = `<thead><tr><th>调仓日</th><th>建议池个股</th><th>做多Top10收益</th><th>做空Bottom10收益</th><th>全池基准</th><th>多空对冲(L/S)</th></tr></thead><tbody>${tr}</tbody>`;
+    <td class="${cls(x.ls)}"><b>${(x.ls > 0 ? "+" : "") + fmtN(x.ls)}%</b></td>
+    <td class="${cls(x.ls_net)}">${x.ls_net == null ? "—" : (x.ls_net > 0 ? "+" : "") + fmtN(x.ls_net) + "%"}</td></tr>`).join("");
+  $("btTable").innerHTML = `<thead><tr><th>调仓区间</th><th>入池数</th><th>做多Top10</th><th>做空Bottom10</th><th>全池基准</th><th>多空(毛)</th><th>多空(扣费)</th></tr></thead><tbody>${tr}</tbody>`;
 }
 
-/* ---------- 更新按钮 ---------- */
+/* ---------- 更新按钮 (修复轮询误判旧完成任务) ---------- */
 async function doUpdate() {
   const btn = $("btnUpdate");
   const logEl = $("updLog");
   const log = [];
-  const say = (m) => { log.push(m); if (logEl) { logEl.innerHTML = log.map(x => `<div>${x}</div>`).join(""); logEl.classList.add("open"); } };
+  const say = (m) => { log.push(m); if (logEl) { logEl.innerHTML = log.map(x => `<div>${x}</div>`).join(""); logEl.classList.add("open"); } toast(m); };
   btn.disabled = true; btn.textContent = "更新中…";
   try {
     let tok = GH_TOKEN();
@@ -752,32 +766,35 @@ async function doUpdate() {
       if (!tok) {
         say("未输入 Token，已改为就地刷新到最新已发布数据。");
         try { localStorage.removeItem("hkconnect_upsert"); } catch (e) { }
-        setTimeout(() => { btn.disabled = false; btn.textContent = "更新"; location.reload(true); }, 800);
+        setTimeout(() => { btn.disabled = false; btn.textContent = "更新"; location.reload(); }, 800);
         return;
       }
       try { sessionStorage.setItem("hk_gh_token", tok); } catch (e) { }
     }
+    const dispatchTime = Date.now();
     const H = { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json", "Content-Type": "application/json" };
     say("提交数据更新任务…");
     const resp = await fetch(UPDATE_API, { method: "POST", headers: H, body: JSON.stringify({ ref: "main" }) });
     if (!resp.ok && resp.status !== 204) throw new Error("触发失败 HTTP " + resp.status + "（请检查 Token 权限）");
-    say("✅ 已提交，GitHub 正在抓取港股通/沽空/淡仓并重建策略与台账…");
+    say("✅ 已提交，GitHub 正在抓取港股通/前复权股价/沽空/淡仓并重建策略与台账…");
     say("预计 2–6 分钟，完成后页面将自动刷新到最新数据。");
-    const t0 = Date.now();
-    while (Date.now() - t0 < 8 * 60 * 1000) {
+    while (Date.now() - dispatchTime < 8 * 60 * 1000) {
       await new Promise(r => setTimeout(r, 15000));
       const runs = await (await fetch(
-        "https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/hkconnect-update.yml/runs?per_page=1",
+        "https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/hkconnect-update.yml/runs?per_page=3",
         { headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json" } }
       )).json();
-      const run = runs.workflow_runs && runs.workflow_runs[0];
-      if (run && run.status === "completed") {
-        say(run.conclusion === "success" ? "✅ 数据更新完成，正在刷新…" : "⚠️ 任务结束(" + run.conclusion + ")，尝试刷新");
-        break;
+      const run = (runs.workflow_runs || []).find(x => new Date(x.created_at).getTime() >= dispatchTime - 15000);
+      if (run) {
+        if (run.status === "completed") {
+          say(run.conclusion === "success" ? "✅ 数据更新完成，正在刷新…" : "⚠️ 任务结束(" + run.conclusion + ")，尝试刷新");
+          break;
+        }
+        toast(`⏳ 后台任务运行中（${run.status}）…已耗时 ${Math.round((Date.now() - dispatchTime) / 1000)} 秒`);
       }
     }
     try { localStorage.removeItem("hkconnect_upsert"); } catch (e) { }
-    setTimeout(() => location.reload(true), 1200);
+    setTimeout(() => location.reload(), 1200);
   } catch (e) {
     say("❌ 更新失败: " + e.message + "（数据仍可每日盘前自动更新）");
     btn.disabled = false; btn.textContent = "更新";

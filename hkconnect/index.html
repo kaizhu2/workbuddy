@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>港股通持股看板 · 南向数据</title>
 <meta name="description" content="港股通（南向资金）数据看板：个股与GICS分类持仓比例与股价联动、板块意义评估。">
-<link rel="stylesheet" href="./style.css?v=11">
+<link rel="stylesheet" href="./style.css?v=12">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>')</script>
 <script>window.echarts||document.write('<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.5.1/echarts.min.js"><\/script>')</script>
 <script>window.echarts||document.write('<script src="https://lib.staticfile.net/echarts/5.5.1/echarts.min.js"><\/script>')</script>
-  <link rel="stylesheet" href="../../theme-dark.css">
-  <script src="../../theme.js"></script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
 <link rel="stylesheet" href="../shared/unified-ui.css">
 <script src="../shared/unified-echarts.js"></script>
 </head>
@@ -48,8 +48,8 @@
     <div class="panel pad">
       <div class="ctl">
         <div class="ctl-row">
-          <div class="field grow">
-            <label>个股（代码或名称，回车添加，最多5个）</label>
+          <div class="field grow stock-field">
+            <label>个股查询 <span class="stock-hint">输入代码或简称回车添加，最多 5 个</span></label>
             <input id="stockInput" type="text" placeholder="例如 00700 / 腾讯 / 09988 / 美团" autocomplete="off" list="stockList">
             <datalist id="stockList"></datalist>
             <div class="chips" id="stockChips"></div>
@@ -68,7 +68,7 @@
         <div class="ctl-row two">
           <div class="field">
             <label>显示曲线（个股模式）</label>
-            <div class="checks" style="flex-wrap:nowrap">
+            <div class="checks">
               <label class="ck"><input type="checkbox" id="showRatio" checked> 持仓比例%</label>
               <label class="ck"><input type="checkbox" id="showPrice" checked> 股价（前复权）</label>
               <label class="ck"><input type="checkbox" id="normPrice"> 股价均一化（起点=1）</label>
@@ -76,7 +76,7 @@
           </div>
           <div class="field">
             <label>显示曲线（分类模式）</label>
-            <div class="checks" style="flex-wrap:nowrap">
+            <div class="checks">
               <label class="ck"><input type="checkbox" id="showVal" checked> 持仓市值（亿）</label>
               <label class="ck"><input type="checkbox" id="showFlow" checked> 日净流入</label>
               <label class="ck"><input type="checkbox" id="showOwn"> 加权持仓比例%</label>
@@ -103,7 +103,7 @@
       <div class="sh" style="margin-top:26px"><span class="en">01b / Southbound Net Flow</span><h3>南向整体净流入 · 每日柱状 + 累计折线</h3><div class="line"></div></div>
       <p class="sub">跟随<b>时间滑块</b>（上方查询区与本图下方各一组双端滑块，联动同步）的窗口：柱状=全标的口径每日净流入（亿港元，红入绿出），折线=窗口内累计净流入（<b>自窗口起点归零</b>起算，最左侧为 0 基准点）。
       下方表格为窗口内 <b>GICS 一级 / 二级行业</b>的累计净流入，<b>从多到少</b>排序（可切换层级）。</p>
-      <div id="flowChart" style="height:320px"></div>
+      <div id="flowChart" style="height:330px"></div>
       <div class="field" style="margin-top:6px">
         <label>时间范围：<b class="num" id="dStartLabel2">—</b> <span class="hint">至</span> <b class="num" id="dEndLabel2">—</b><span class="hint">（与主图滑块联动）</span></label>
         <div class="dual-range" id="rangeFlow">
@@ -128,12 +128,12 @@
       <div style="margin-top:10px"><button class="btn" style="padding:4px 12px;font-size:12px" data-export="flowTable" data-name="净流入明细">导出 CSV</button></div>
       <div id="flowTable" class="tw" style="margin-top:12px"></div>
 
-      <div class="sh" style="margin-top:26px"><span class="en">01b / Sector Rotation</span><h3>行业资金轮动 · 一级行业近 20 日净流入</h3><div class="line"></div></div>
-      <p class="sub">按 GICS 一级行业汇总近 20 个交易日港股通净流入（Σ Δ持股数×收盘价），正=流入（红）、负=流出（绿）。用于观察资金在行业间的轮动方向。</p>
+      <div class="sh" style="margin-top:26px"><span class="en">01c / Sector Rotation</span><h3>行业资金轮动 · 一级行业近 20 日净流入</h3><div class="line"></div></div>
+      <p class="sub">按 GICS 一级行业汇总近 20 个交易日港股通净流入（含拆合股公司行为还原），正=流入（红）、负=流出（绿）。用于观察资金在行业间的轮动方向。</p>
       <div id="rotationWrap"></div>
 
-      <div class="sh" style="margin-top:26px"><span class="en">01c / Window Top Movers</span><h3>窗口资金流向 · 净流入 / 净流出 Top 20</h3><div class="line"></div></div>
-      <p class="sub">按<b>时间滑块</b>选定的窗口，统计全部个股（不含 ETF）的累计净流入（Σ Δ持股数×收盘价）：第一张表为<b>净流入最大</b>的 20 只，第二张表为<b>净流出最大</b>的 20 只。
+      <div class="sh" style="margin-top:26px"><span class="en">01d / Window Top Movers</span><h3>窗口资金流向 · 净流入 / 净流出 Top 20</h3><div class="line"></div></div>
+      <p class="sub">按<b>时间滑块</b>选定的窗口，统计全部个股（不含 ETF）的累计净流入（含拆合股还原）：第一张表为<b>净流入最大</b>的 20 只，第二张表为<b>净流出最大</b>的 20 只。
       「变动」= 窗口内港股通持仓比例的变化（百分点）。</p>
       <div style="margin-top:10px"><button class="btn" style="padding:4px 12px;font-size:12px" data-export="topFlowIn" data-name="净流入Top20">导出流入 CSV</button>
       <button class="btn" style="padding:4px 12px;font-size:12px;margin-left:8px" data-export="topFlowOut" data-name="净流出Top20">导出流出 CSV</button></div>
@@ -149,10 +149,9 @@
       <p class="sub" id="dataDesc">
         <b>数据来源：</b>① <b>HKEX 披露易</b>「沪港通及深港通持股记录按日查询」（<span class="num">2025-12-05</span> 起为全量口径，含 ETF，
         与中央结算系统 A00003/A00004 日终持股一致）；② <b>东方财富数据中心</b>（<span class="num">2024-12-31</span> ~
-        <span class="num">2025-12-04</span> 补充历史，约 670 只股票口径、不含 ETF，ETF 序列从 2025-12-05 起始）。
-        股价为前复权收盘价（腾讯行情）。持股比例 = 南向持股 ÷ 已发行股份。<br>
-        <b>更新机制：</b>点击右上角「抓取最新数据」，浏览器直接请求东方财富接口抓取最新交易日增量（支持 CORS，无需代理），
-        合并进本地缓存（localStorage）后立即刷新图表；存量数据走本地缓存不重复抓取。ETF 与部分小盘股的最新增量请以 HKEX 口径的下一次全量构建为准。
+        <span class="num">2025-12-04</span> 补充历史，约 670 只股票口径、不含 ETF，ETF 序列从 2025-12-05 起始）；
+        ③ <b>股价</b>采用腾讯港股专用前复权接口（<code>hkfqkline/get</code>）+ 本地合股/拆股双向校验兜底；④ <b>每日沽空</b>（东财全市场按日增量）与 <b>SFC 周度淡仓</b>。<br>
+        <b>自动更新机制：</b>后台 GitHub Actions（<code>hkconnect-update.yml</code>）于每个交易日北京时间 16:20 / 20:37 / 次日 06:47 三时点自动增量抓取港股通持股、前复权股价、每日沽空与周度淡仓，自动重建序列、策略建议与实盘盯市台账并推送发布；点击右上角「更新」亦可手动触发立即更新。每周日 <code>backtest-hkconnect.yml</code> 自动重算回测基线。
       </p>
       <div class="foldbtn" id="updFold">更新日志 ▾</div>
       <div id="updLog" style="display:none;margin-top:8px" class="istat"></div>
@@ -164,8 +163,8 @@
   </footer>
 </div>
 
-<script src="./app.js?v=11"></script>
-<script src="./enhance.js?v=1"></script>
+<script src="./app.js?v=12"></script>
+<script src="./enhance.js?v=2"></script>
 
 <!-- 个股详情抽屉 -->
 <div id="detailMask" class="detail-mask"></div>
@@ -174,8 +173,8 @@
     <div><div id="detailTitle" style="font-size:17px;font-weight:700"></div><div id="detailMeta" class="sub" style="font-size:12px;color:#8a94a0;margin-top:3px"></div></div>
     <button id="detailClose" class="btn" style="padding:4px 12px">关闭</button>
   </div>
-  <div id="detailStats" class="igrid" style="margin:14px 0"></div>
-  <div id="detailChart" style="height:300px"></div>
+  <div id="detailStats" class="detail-stats"></div>
+  <div id="detailChart" style="height:310px"></div>
   <div id="detailEvents" class="note-box" style="margin-top:10px"></div>
 </div>
 
