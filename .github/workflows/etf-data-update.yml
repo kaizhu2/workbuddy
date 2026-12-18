@@ -56,7 +56,7 @@ jobs:
             echo "--- 第 $attempt 次尝试 ---"
             git fetch --quiet origin main
             # 保留工作区（本次生成的 data.js），丢弃本地临时提交，基底换成最新远端
-            git reset --quiet --soft origin/main
+            git reset --quiet --mixed origin/main
             git add ETF/data.js
             if git diff --cached --quiet; then
               echo "无增量（与 origin/main 一致），跳过提交"

@@ -53,7 +53,7 @@ jobs:
           git config user.email "crowding-bt-bot@users.noreply.github.com"
           for attempt in 1 2 3 4 5; do
             git fetch --quiet origin main
-            git reset --quiet --soft origin/main
+            git reset --quiet --mixed origin/main
             git add crowding/data.js crowding/derived.js crowding/history.js crowding/api-data.js crowding/market-data.js crowding/market-api.js
             if git diff --cached --quiet; then echo "无增量"; exit 0; fi
             git commit --quiet -m "backtest(crowding): weekly 12y rebuild $(TZ=Asia/Shanghai date +'%F')"

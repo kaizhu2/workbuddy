@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>财经日历 · Financial Calendar — HK RESEARCH DESK</title>
-<meta name="description" content="宏观事件、指数调整、港股通调整、解禁、新股IPO与业绩事件的统一日历：按日期与重要性排列，支持类型筛选、市场筛选、搜索与月历视图。">
+<meta name="description" content="宏观与央行、指数调整、港股通、解禁、新股IPO、业绩事件与休市交割的统一日历：支持类型/市场/重要度筛选、搜索、月历视图与 ICS 导出。">
 <link rel="stylesheet" href="../theme-dark.css">
 <link rel="stylesheet" href="./style.css">
 <script src="../theme.js"></script>
 <link rel="stylesheet" href="../shared/unified-ui.css">
 <script src="../shared/unified-echarts.js"></script>
-  <link rel="stylesheet" href="../colorscheme.css">
-  <script src="../colorscheme.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
 </head>
 <body>
 
@@ -20,12 +20,11 @@
     <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>财经日历</span></a>
     <nav id="nav">
       <a href="#list" class="on">事件列表</a>
-      <a href="#calendar">月历</a>
-      <a href="#method">口径说明</a>
     </nav>
     <div class="sp"></div>
     <div class="hdtools">
       <span class="upd-stamp" id="updStamp"></span>
+      <button id="exportIcsBtn" class="btn-ics" title="将当前筛选结果导出为 .ics 日历文件">导出 .ics</button>
       <button id="refreshBtn" class="btn-update" title="触发 GitHub Actions 更新日历数据（每天凌晨自动更新）"><span class="ring"></span><span class="tx">更新</span></button>
       <div class="upd-msg" id="updMsg"></div>
     </div>
@@ -50,7 +49,8 @@
           <div class="frow"><span class="flabel">市场</span><div class="chips" id="mktChips"></div></div>
           <div class="frow"><span class="flabel">范围</span><div class="chips" id="rangeChips"></div></div>
           <div class="frow searchrow">
-            <input type="text" id="search" class="search" placeholder="搜索股票 / 事件名称 / 代码…" autocomplete="off">
+            <input type="text" id="search" class="search" placeholder="搜索股票 / 代码 / 事件名称 / 指数…" autocomplete="off">
+            <button id="starOnlyBtn" class="chip star-toggle" title="仅显示三星高优先级事件">★ 仅看重要</button>
             <span class="mut" id="resultCount"></span>
           </div>
         </div>
@@ -69,12 +69,13 @@
         <div class="chips calnav" id="calNav"></div>
         <div id="monthGrid"></div>
         <div class="callegend">
-          <div class="lg"><i class="b-macro"></i>宏观</div>
+          <div class="lg"><i class="b-macro"></i>宏观与央行</div>
           <div class="lg"><i class="b-index"></i>指数调整</div>
           <div class="lg"><i class="b-connect"></i>港股通</div>
           <div class="lg"><i class="b-lockup"></i>解禁</div>
           <div class="lg"><i class="b-ipo"></i>新股IPO</div>
           <div class="lg"><i class="b-earnings"></i>业绩</div>
+          <div class="lg"><i class="b-holiday"></i>休市/交割</div>
         </div>
         <div class="caltip" id="calTip"><span class="mut">点击日期查看当日事件</span></div>
         <div id="dayEvents"></div>
@@ -85,11 +86,12 @@
   <section class="sec" id="method">
     <div class="sh"><h2>口径说明</h2><div class="line"></div></div>
     <div class="note-box">
-      <b>宏观事件</b>：取自宏观看板日历，仅保留 <b>中国 / 美国、两星及以上</b>重要性的数据。中国已含 <b>社零（社会消费品零售）、社融（社会融资规模）、CPI、PPI</b>，以及 PMI / 进出口 / 工业增加值 / M2 / 新增贷款 / LPR / GDP 等（三星★★★：CPI、PPI、社融、PMI、LPR、GDP；两星★★：社零、出口、工业增加值、M2、新增贷款等）；美国含非农、失业率、CPI / 核心 CPI、PPI、零售、PCE / 核心 PCE、ISM、初请、EIA、FOMC 等。时间为北京时间，标注"推算"者为按官方惯例推算（中国数据多为每月上中旬固定窗口顺延节假日，美国 CPI / PPI 以 BLS 排期为准），最终以统计局 / 央行 / BLS 公告为准。<br><br>
-      <b>指数调整</b>：参考宏观看板指数季检规则，每个指数拆成<b>调整日（公布名单）</b>与<b>生效日（正式实施）</b>两行。恒指 / 恒科 / 国企指数在 3、6、9、12 月季检；沪深300 等中证指数在 6、12 月半年检；标普500 / 纳指100 在季月第三个周五（四巫日）；富时罗素与 MSCI 按其检讨节奏。<b>港股通名单</b>随恒生综合指数季检同步调整，同样分调整日 / 生效日。均标"推算"，以指数公司 / 港交所公告为准。<br><br>
-      <b>解禁事件</b>：取自解禁日历数据，覆盖 A股（创业板指 + 科创50 成分及近两年新股）、港股通标的与近两年新上市美股。按基石 / 战配、控股 / PE、定增 / 配售、股权激励分类，附解禁市值与占总股本比例；标注"推算"者按上市规则（6 / 12 个月、美股 180 天）推算，以招股书和公告为准。<br><br>
-      <b>新股 IPO</b>：收录 A股 / 港股 / 美股中<b>已开始招股或申购、并确定上市日期</b>的新股。港股列示确定上市日；A股以已确定的申购日 / 发行价列示，具体上市日以交易所公告为准。<br><br>
-      <b>业绩事件</b>：股票池为<b>恒生指数 + 恒生科技 + 沪深300 + 创业板指 + 科创50 + 标普500 + 纳指100</b>成分股并去重。历史业绩日来自已发布公告（业绩会 / 董事会会议通告）；未来公布日优先取交易所 / 公司已确认日期，其余参考 tmt-stock-radar 的预测方法推算——<b>有去年同期 → 去年同期 + 52 周（同一星期几）</b>；否则 <b>上次业绩日 + 典型间隔</b>（季报 9–16 周、半年报 22–29 周），A股不晚于法定截止日（年报 / 一季报 4/30、中报 8/31、三季报 10/31），港股按财年截止日、美股按财报季规律。所有预测日均以交易所与公司公告为准。
+      <b>宏观与央行</b>：覆盖 <b>中国 / 美国</b>两星及以上核心经济指标（含 CPI/PPI、社融/M2、PMI、社零、进出口、LPR、GDP、非农、PCE、ISM、JOLTS、初请、EIA），并纳入 <b>美联储 FOMC / 日本央行 BOJ / 欧洲央行 ECB</b> 官方议息日程及中国全国两会、中央政治局会议窗口。近 30 天优先融合宏观看板真实排期并附前值/预期/公布值；远期由规则引擎按三地真实法定节假日与美东冬夏令时自动推算（已避开周末/春节/美股假日，LPR 按 09:00 公布、中国 1-2 月工业/社零/出口合并至 3 月披露）。<br><br>
+      <b>指数调整 & 港股通</b>：每个指数拆为<b>调整日（公布名单）</b>与<b>生效日（正式实施）</b>，并按真实标的归属市场分类（沪深300/中证500/富时A50 归 A 股；恒指/恒科/国企/MSCI中国 归港股；标普500/纳指100 归美股；MSCI全球/富时GEIS 归全球）。港股通名单随恒生综合指数检讨同步更新，明确区分 3/9 月半年常规检讨与 6/12 月季度快速纳入。<br><br>
+      <b>解禁事件</b>：优先同步本站解禁日历数据，展示解禁市值、占总股本比例及<b>占日均成交额（ADT）倍数</b>，并按冲击程度自动评定 1–3 星（大额解禁自动进入顶部 7 天重点提醒）。<br><br>
+      <b>新股 IPO</b>：全自动融合东方财富 A 股新股接口与本站港股/美股招股数据，动态展示申购日、上市日、发行价、超购倍数与上市市值。<br><br>
+      <b>业绩事件</b>：基于仓库内 <b>7 大指数真实成分股</b>（恒指、恒科、沪深300、创业板指、科创50、标普500、纳指100）及重点中概股精确归类。发布日采用多层级算法：美股优先接入 <b>Nasdaq 官方财报日历</b>（含盘前/盘后与一致预期 EPS）；A 股采用东方财富<b>多年度同报告期历史实际披露日的中位偏移天数 + 星期对齐 + 交易日/法定截止日校准</b>；港股结合核心权重历年同期规律与 tmt-stock-radar 数据，所有预测日均强制避开周末与法定节假日。<br><br>
+      <b>休市与交割</b>：涵盖沪深京、港交所、美股三地主要假期与<b>港股通关闭提示</b>，以及港股期指/期权月度结算日、A 股股指期货交割日与美股四巫日。
     </div>
     <div class="src" style="margin-top:10px" id="sources"></div>
   </section>

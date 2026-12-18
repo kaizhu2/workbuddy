@@ -51,7 +51,7 @@ jobs:
           git config user.email "etf-data-bot@users.noreply.github.com"
           for attempt in 1 2 3 4 5; do
             git fetch --quiet origin main
-            git reset --quiet --soft origin/main
+            git reset --quiet --mixed origin/main
             git add ETF/data.js ETF/build/score_meta.json
             if git diff --cached --quiet; then echo "无增量"; exit 0; fi
             git commit --quiet -m "backtest(ETF): weekly factor $(TZ=Asia/Shanghai date +'%F')"

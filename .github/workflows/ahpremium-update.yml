@@ -64,7 +64,7 @@ jobs:
           for attempt in 1 2 3 4 5; do
             echo "--- 第 $attempt 次尝试 ---"
             git fetch --quiet origin main
-            git reset --quiet --soft origin/main
+            git reset --quiet --mixed origin/main
             git add AHPremium/data/ah_data.js AHPremium/data/backtest_data.js \
                     AHPremium/data/feasible_backtest.js AHPremium/data/feasible_backtest.json \
                     AHPremium/data/update_status.json AHPremium/data/update_status.js

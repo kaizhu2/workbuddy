@@ -67,7 +67,7 @@ jobs:
           git config user.email "metals-bt-bot@users.noreply.github.com"
           for attempt in 1 2 3 4 5; do
             git fetch --quiet origin main
-            git reset --quiet --soft origin/main
+            git reset --quiet --mixed origin/main
             git add metals/data/sector_data.js metals/data/futures_hist.json
             if git diff --cached --quiet; then echo "无增量"; exit 0; fi
             git commit --quiet -m "backtest(metals): weekly MA20/60 $(TZ=Asia/Shanghai date +'%F')"

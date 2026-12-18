@@ -1,10 +1,10 @@
 name: calendar-data-update
 
-# 财经日历数据更新：每天凌晨按当天日期重算五/六类事件数据
-# - 宏观 / 指数调整 / 港股通：规则引擎按当天日期滚动推算
-# - 解禁：workbuddy/lockup-data.json 在线拉取
-# - 业绩：tmt-stock-radar 业绩日历在线拉取
-# - IPO：脚本内人工维护列表（源站无结构化“已招股定上市日”接口）
+# 财经日历数据更新：每天凌晨按当天日期重算七大类事件数据
+# - 宏观 / 央行 / 指数调整 / 港股通 / 休市与交割：规则引擎按当天日期滚动推算，近30天融合 macro/data.json 真实排期
+# - 解禁：优先读取本地 lockup/data/lockup-data.json（自动评级 + ADT 冲击倍数）
+# - 新股 IPO：东财 RPTA_APP_IPOAPPLY 实时抓取 + 本地 IPO/data/subscribe.json 融合
+# - 业绩：Nasdaq 官方美股财报日历 + 东财 A股历史同期 + tmt-stock-radar，多年度同期中位偏移 + 星期对齐 + 交易日校准
 # 前端「更新」按钮通过 workflow_dispatch 手动触发；每天凌晨定时兜底。
 on:
   schedule:
@@ -33,7 +33,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: 重算宏观 / 指数规则（当天日期）
+      - name: 重算宏观 / 央行 / 指数 / 休市交割规则（当天日期）
         working-directory: calendar/tools
         run: node gen_macro_idx.js
 
@@ -43,14 +43,25 @@ jobs:
 
       - name: 提交并推送
         run: |
+          set -uo pipefail
           git config user.name "calendar-bot"
           git config user.email "calendar-bot@users.noreply.github.com"
-          git add calendar/data/calendar_data.json
-          if git diff --cached --quiet; then
-            echo "无增量，跳过提交"
-          else
-            git commit -m "data(calendar): 财经日历数据更新 $(TZ=Asia/Shanghai date +'%F %H:%M')"
-            git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
-            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
-          fi
+          for attempt in 1 2 3 4 5; do
+            echo "--- 第 $attempt 次推送尝试 ---"
+            git fetch --quiet origin main
+            git reset --quiet --mixed origin/main
+            git add calendar/data/calendar_data.json
+            if git diff --cached --quiet; then
+              echo "无增量，跳过提交"
+              exit 0
+            fi
+            git commit --quiet -m "data(calendar): 财经日历数据更新 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+            if git push --quiet origin HEAD:main; then
+              echo "推送成功（第 $attempt 次尝试）"
+              exit 0
+            fi
+            echo "推送失败，$((attempt * 10)) 秒后重试"
+            sleep $((attempt * 10))
+          done
+          echo "连续 5 次推送失败" >&2
+          exit 1
