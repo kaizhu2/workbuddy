@@ -78,16 +78,16 @@ window.AUTO_RESEARCH_VIEWS = (function () {
         return {
           animationDuration: 600,
           tooltip: EC.tipItem(function () {
-            return '<b>行业 6 维景气周期时钟（总分 ' + fx(C.total_score, 1) + '）</b><br>' +
+            return '<b>行业 ' + dims.length + ' 维景气周期时钟（总分 ' + fx(C.total_score, 1) + '）</b><br>' +
               dims.map(function (d) {
                 return d.name + '：<b>' + fx(d.score, 1) + '</b>（' + d.signal + '）';
               }).join('<br>');
           }),
           radar: {
-            radius: '64%',
-            center: ['50%', '53%'],
+            radius: '58%',
+            center: ['50%', '52%'],
             indicator: dims.map(function (d) { return { name: d.name + '\n' + fx(d.score, 0), max: 100 }; }),
-            axisName: { color: '#3d4750', fontSize: 11, lineHeight: 15 },
+            axisName: { color: '#3d4750', fontSize: 10.5, lineHeight: 14 },
             splitArea: { areaStyle: { color: ['#fafbfd', '#f3f6fa'] } },
             splitLine: { lineStyle: { color: '#e3e6ea' } },
             axisLine: { lineStyle: { color: '#dce2e8' } }
@@ -98,13 +98,13 @@ window.AUTO_RESEARCH_VIEWS = (function () {
               {
                 value: dims.map(function (d) { return d.score; }),
                 name: '当前汽车行业',
-                symbol: 'circle', symbolSize: 6,
-                lineStyle: { width: 2.5, color: BL },
+                symbol: 'circle', symbolSize: 5,
+                lineStyle: { width: 2.4, color: BL },
                 itemStyle: { color: BL },
                 areaStyle: { color: 'rgba(43,95,138,.18)' }
               },
               {
-                value: [55, 55, 55, 55, 55, 55],
+                value: dims.map(function () { return 55; }),
                 name: '中性基准线 (55)',
                 symbol: 'none',
                 lineStyle: { width: 1.2, type: 'dashed', color: '#9aa3ad' },
@@ -139,7 +139,7 @@ window.AUTO_RESEARCH_VIEWS = (function () {
           return {
             name: g.name, type: 'scatter', data: pts,
             itemStyle: { color: cMap[g.key], opacity: 0.84, borderColor: '#fff', borderWidth: 1.5 },
-            labelLayout: { moveOverlap: 'shiftY' },
+            labelLayout: { hideOverlap: true },
             label: {
               show: true, position: 'top', fontSize: 10, color: '#2b3440',
               formatter: function (p) {
@@ -205,7 +205,7 @@ window.AUTO_RESEARCH_VIEWS = (function () {
       +       '<span class="ar-pill ar-r-outperform">增持 <b>' + (cnt['增持'] || 0) + '</b></span>'
       +       '<span class="ar-pill ar-r-hold">中性 <b>' + (cnt['中性'] || 0) + '</b></span>'
       +       '<span class="ar-pill ar-r-avoid">回避 <b>' + (cnt['回避'] || 0) + '</b></span>'
-      +       '<span class="ar-pill-muted">全池覆盖 ' + M.n_stocks + ' 只标的 · 透明5维评分</span>'
+      +       '<span class="ar-pill-muted">全池覆盖 ' + M.n_stocks + ' 只标的 · 8维行业时钟 + 6维个股评分</span>'
       +     '</div>'
       +   '</div>'
       + '</div>'
@@ -231,17 +231,17 @@ window.AUTO_RESEARCH_VIEWS = (function () {
       + '</div>';
 
     var chartsHtml = '<div class="charts">'
-      + ecBox('st-clock', '汽车行业 6 维景气周期时钟', '全站实时数据联动打分（55 分为中性分水岭）',
-          '国内需求(-22% YTD)、高库存(1.59月)与行业盈利底(3.2%)压制贝塔，但出海高增与低估值赔率构成清晰结构性机会。', 340)
+      + ecBox('st-clock', '汽车行业 ' + (C.dims || []).length + ' 维景气周期时钟', '联动全站需求/库存/价格电池/政策/海关出海/盈利/全球估值/筹码资金（55 分为中性线）',
+          '国内需求(-22%)、VIA(68.2%)与盈利底(3.2%)压制贝塔，但海关出口破千万量价齐升、全球估值错杀与5年底部筹码构成清晰结构性重估机会。', 350)
       + ecBox('st-bubble', '核心标的「综合评分 × 估值赔率」气泡矩阵', '气泡大小=人民币市值 · 右上象限为「高基本面+高赔率」黄金区',
-          '港股龙头（吉利00175 / 比亚迪H 01211 / 零跑09863 / 长城H 02333）集中位于右上黄金区；高A/H溢价A股与负毛利合资股位于左下。', 340)
+          '港股龙头（零跑09863 / 长城H 02333 / 吉利00175 / 比亚迪H 01211）集中位于右上黄金区；高A/H溢价A股与负毛利合资股位于左下。', 350)
       + '</div>';
 
     /* 21 只个股交互筛选 + 评级总表 + 个股深度研报卡 */
     var stockSection = '<div class="ar-panel" id="st-table-panel">'
       + '<div class="ar-panel-hd">'
-      +   '<div><h2>全覆盖整车标的 · 量化评分与投资建议矩阵（' + S.length + ' 家）</h2>'
-      +   '<div class="ar-panel-sub">点击任意行展开<b>个股深度研报卡</b>（5维雷达图 + 核心逻辑 + 催化剂 + 风险证伪红线 + 具体操作策略）；点击表头可排序</div></div>'
+      +   '<div><h2>全覆盖整车标的 · 6维量化评分与投资建议矩阵（' + S.length + ' 家）</h2>'
+      +   '<div class="ar-panel-sub">点击任意行展开<b>个股深度研报卡</b>（6维雷达图含筹码/5年分位/空头 + 核心逻辑 + 催化剂 + 风险证伪红线 + 具体操作策略）；点击表头可排序</div></div>'
       +   '<div class="ar-filters" id="st-filters">'
       +     '<button type="button" class="ar-flt on" data-f="all">全部 (' + S.length + ')</button>'
       +     '<button type="button" class="ar-flt" data-f="buy">买入 (' + (cnt['买入'] || 0) + ')</button>'
@@ -258,17 +258,18 @@ window.AUTO_RESEARCH_VIEWS = (function () {
       +   '<th class="rowh eq-sortable" data-si="1">公司与定位<span class="arw"></span></th>'
       +   '<th class="eq-sortable" data-si="2">市场/代码<span class="arw"></span></th>'
       +   '<th class="eq-sortable" data-si="3">综合分<span class="arw">▼</span></th>'
-      +   '<th class="eq-sortable" data-si="4">销量动能<span class="u">25%</span><span class="arw"></span></th>'
-      +   '<th class="eq-sortable" data-si="5">盈利质量<span class="u">25%</span><span class="arw"></span></th>'
-      +   '<th class="eq-sortable" data-si="6">现金安全<span class="u">20%</span><span class="arw"></span></th>'
-      +   '<th class="eq-sortable" data-si="7">出海政策<span class="u">15%</span><span class="arw"></span></th>'
-      +   '<th class="eq-sortable" data-si="8">估值赔率<span class="u">15%</span><span class="arw"></span></th>'
-      +   '<th class="eq-sortable" data-si="9">现价<span class="u">本币</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="4">销量<span class="u">22%</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="5">盈利<span class="u">22%</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="6">现金<span class="u">18%</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="7">出海政<span class="u">14%</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="8">估值<span class="u">14%</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="9">筹码<span class="u">10%</span><span class="arw"></span></th>'
       +   '<th class="eq-sortable" data-si="10">一致目标/空间<span class="arw"></span></th>'
       +   '<th class="eq-sortable" data-si="11">27E PE<span class="u">×</span><span class="arw"></span></th>'
-      +   '<th class="eq-sortable" data-si="12">净现金<span class="u">亿元</span><span class="arw"></span></th>'
-      +   '<th class="eq-sortable" data-si="13">ROE<span class="u">%</span><span class="arw"></span></th>'
-      +   '<th class="eq-sortable" data-si="14">A/H溢价<span class="u">%</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="12">5年分位<span class="u">%</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="13">空头SI%<span class="u">港股</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="14">净现金<span class="u">亿元</span><span class="arw"></span></th>'
+      +   '<th class="eq-sortable" data-si="15">A/H溢价<span class="u">%</span><span class="arw"></span></th>'
       +   '<th style="text-align:left;min-width:210px">操作建议</th>'
       + '</tr></thead><tbody>'
       + S.map(function (r, idx) {
@@ -288,11 +289,12 @@ window.AUTO_RESEARCH_VIEWS = (function () {
             + '<td>' + fx(r.s3, 0) + '</td>'
             + '<td>' + fx(r.s4, 0) + '</td>'
             + '<td>' + fx(r.s5, 0) + '</td>'
-            + '<td>' + (r.px != null ? fx(r.px, 2) : '—') + '</td>'
+            + '<td>' + fx(r.s6 != null ? r.s6 : 55, 0) + '</td>'
             + '<td data-val="' + (r.upside != null ? r.upside : -999) + '">' + upHtml + '</td>'
             + '<td>' + (r.pe27 != null ? fx(r.pe27, 1) : '—') + '</td>'
+            + '<td class="' + (r.pct_5y != null && r.pct_5y <= 25 ? 'up' : '') + '">' + (r.pct_5y != null ? fx(r.pct_5y, 0) + '%' : '—') + '</td>'
+            + '<td class="' + (r.si_pct != null && r.si_pct >= 7 ? 'down' : '') + '">' + (r.si_pct != null ? fx(r.si_pct, 1) + '%' : '—') + '</td>'
             + '<td class="' + (r.net_cash != null ? (r.net_cash >= 0 ? 'up' : 'down') : '') + '">' + (r.net_cash != null ? fx(r.net_cash, 0) : '—') + '</td>'
-            + '<td class="' + (r.roe != null ? (r.roe >= 0 ? 'up' : 'down') : '') + '">' + (r.roe != null ? fx(r.roe, 1) : '—') + '</td>'
             + '<td>' + ahHtml + '</td>'
             + '<td class="ar-act-cell">' + esc(r.action) + '</td>'
             + '</tr>';
@@ -316,8 +318,8 @@ window.AUTO_RESEARCH_VIEWS = (function () {
     var S = D.stocks;
     var byCode = {};
     S.forEach(function (r) { byCode[r.code] = r; });
-    var avg = [0, 0, 0, 0, 0];
-    S.forEach(function (r) { avg[0] += r.s1; avg[1] += r.s2; avg[2] += r.s3; avg[3] += r.s4; avg[4] += r.s5; });
+    var avg = [0, 0, 0, 0, 0, 0];
+    S.forEach(function (r) { avg[0] += r.s1; avg[1] += r.s2; avg[2] += r.s3; avg[3] += r.s4; avg[4] += r.s5; avg[5] += (r.s6 != null ? r.s6 : 55); });
     avg = avg.map(function (x) { return +(x / S.length).toFixed(1); });
 
     function showDetail(code) {
@@ -328,11 +330,12 @@ window.AUTO_RESEARCH_VIEWS = (function () {
         ['现价 / 目标价', (r.px != null ? fx(r.px, 2) : '—') + ' / ' + (r.target_px != null ? fx(r.target_px, 2) : '—'),
           r.upside != null ? ('隐含空间 ' + pct(r.upside, 1) + (r.rec_n ? ' · ' + r.rec_n + '家机构' : '')) : '无机构目标价'],
         ['26E / 27E PE', (r.pe26 != null ? fx(r.pe26, 1) + '×' : '—') + ' / ' + (r.pe27 != null ? fx(r.pe27, 1) + '×' : '—'),
-          'PS ' + (r.ps != null ? fx(r.ps, 2) + '×' : '—') + ' · PB ' + (r.pb != null ? fx(r.pb, 2) + '×' : '—')],
-        ['毛利率 / 净利率', (r.gm != null ? fx(r.gm, 1) + '%' : '—') + ' / ' + (r.nm != null ? fx(r.nm, 1) + '%' : '—'),
-          'ROE ' + (r.roe != null ? fx(r.roe, 1) + '%' : '—') + ' · 营收增速 ' + (r.rev_g != null ? pct(r.rev_g, 1) : '—')],
-        ['净现金 / TTM FCF', (r.net_cash != null ? fx(r.net_cash, 0) + ' 亿' : '—') + ' / ' + (r.fcf != null ? fx(r.fcf, 0) + ' 亿' : '—'),
-          'OCF ' + (r.ocf != null ? fx(r.ocf, 0) + ' 亿' : '—') + (r.ah_prem != null ? ' · A/H溢价 +' + fx(r.ah_prem, 0) + '%' : '')]
+          'PS ' + (r.ps != null ? fx(r.ps, 2) + '×' : '—') + ' · 5年分位 ' + (r.pct_5y != null ? fx(r.pct_5y, 0) + '%' : '—')],
+        ['毛利率 / ROE', (r.gm != null ? fx(r.gm, 1) + '%' : '—') + ' / ' + (r.roe != null ? fx(r.roe, 1) + '%' : '—'),
+          '净利率 ' + (r.nm != null ? fx(r.nm, 1) + '%' : '—') + ' · 营收 ' + (r.rev_g != null ? pct(r.rev_g, 1) : '—')],
+        ['净现金 / 筹码信号', (r.net_cash != null ? fx(r.net_cash, 0) + ' 亿' : '—') + (r.si_pct != null ? ' · SI ' + fx(r.si_pct, 1) + '%' : ''),
+          (r.sb_net_10d != null ? '南向10日 ' + (r.sb_net_10d >= 0 ? '+' : '') + fx(r.sb_net_10d, 1) + '亿' : 'FCF ' + (r.fcf != null ? fx(r.fcf, 0) + '亿' : '—'))
+          + (r.ah_prem != null ? ' · AH+' + fx(r.ah_prem, 0) + '%' : '')]
       ];
       box.innerHTML = ''
         + '<div class="ar-det-hd">'
@@ -365,13 +368,14 @@ window.AUTO_RESEARCH_VIEWS = (function () {
             animationDuration: 350,
             legend: { bottom: 0, itemWidth: 12, itemHeight: 2, textStyle: { fontSize: 10, color: GY }, data: [r.co, '板块均值'] },
             radar: {
-              radius: '52%', center: ['50%', '50%'],
+              radius: '50%', center: ['50%', '50%'],
               indicator: [
                 { name: '销量动能\n' + fx(r.s1, 0), max: 100 },
                 { name: '盈利质量\n' + fx(r.s2, 0), max: 100 },
                 { name: '现金安全\n' + fx(r.s3, 0), max: 100 },
                 { name: '出海政策\n' + fx(r.s4, 0), max: 100 },
-                { name: '估值赔率\n' + fx(r.s5, 0), max: 100 }
+                { name: '估值对标\n' + fx(r.s5, 0), max: 100 },
+                { name: '筹码分位\n' + fx(r.s6 != null ? r.s6 : 55, 0), max: 100 }
               ],
               axisName: { color: '#3d4750', fontSize: 10, lineHeight: 13 },
               splitArea: { areaStyle: { color: ['#fff', '#f6f8fb'] } }
@@ -379,7 +383,7 @@ window.AUTO_RESEARCH_VIEWS = (function () {
             series: [{
               type: 'radar',
               data: [
-                { value: [r.s1, r.s2, r.s3, r.s4, r.s5], name: r.co, symbolSize: 5,
+                { value: [r.s1, r.s2, r.s3, r.s4, r.s5, r.s6 != null ? r.s6 : 55], name: r.co, symbolSize: 5,
                   lineStyle: { width: 2.2, color: rc }, itemStyle: { color: rc }, areaStyle: { color: rc, opacity: 0.16 } },
                 { value: avg, name: '板块均值', symbol: 'none',
                   lineStyle: { width: 1.2, type: 'dashed', color: '#9aa3ad' }, itemStyle: { color: '#9aa3ad' } }
@@ -521,7 +525,7 @@ window.AUTO_RESEARCH_VIEWS = (function () {
           return {
             name: lvl, type: 'scatter', data: pts,
             itemStyle: { color: rColors[lvl], opacity: 0.85, borderColor: '#fff', borderWidth: 1.5 },
-            labelLayout: { moveOverlap: 'shiftY' },
+            labelLayout: { hideOverlap: true },
             label: { show: true, position: 'top', fontSize: 10.5, color: '#2b3440', formatter: '{b}' }
           };
         });

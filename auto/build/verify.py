@@ -211,13 +211,41 @@ else:
         len(cc.get("commodities", {})), cc.get("meta", {}).get("lc_last"),
         len(cc["industry_margin"]), len(cc["unit_economics"])))
 
+# P0 价格战与动力电池
+pb = load_js("price_battery_data.js", "PRICE_BATTERY_DATA")
+if not pb or len(pb.get("price_monthly", [])) < 24 or len(pb.get("cabia_monthly", [])) < 12:
+    print("✗ 价格与电池数据不完整"); ok = False
+else:
+    sm = pb.get("meta", {}).get("summary", {})
+    print("✓ 价格与电池：价格 %d 月 (VIA=%s%%, PPI=%s%%) · CABIA %d 月 (装车=%sGWh, 铁锂=%s%%) · 召回 %d 条" % (
+        len(pb["price_monthly"]), sm.get("via_last"), sm.get("ppi_last"),
+        len(pb["cabia_monthly"]), sm.get("bat_inst_m"), sm.get("lfp_pct_m"), len(pb.get("samr_recalls", []))))
+
+# P0 交易面与筹码共振
+tr = load_js("trading_data.js", "TRADING_DATA")
+if not tr or len(tr.get("stocks", [])) < 20:
+    print("✗ 交易与筹码数据不完整"); ok = False
+else:
+    sm = tr.get("meta", {}).get("summary", {})
+    print("✓ 交易与筹码：%d 只标的 · 5年低位 %d 只 · 高空头 %d 只 · A/H历史 %d 对" % (
+        len(tr["stocks"]), sm.get("low5y_cnt", 0), sm.get("squeeze_cnt", 0), len(tr.get("ah_history", []))))
+
+# P1 全球对标与海关出口均价
+gp = load_js("global_peers_data.js", "GLOBAL_PEERS_DATA")
+if not gp or len(gp.get("peers", [])) < 12 or len(gp.get("customs_countries", [])) < 10:
+    print("✗ 全球对标与海关数据不完整"); ok = False
+else:
+    b = gp.get("meta", {}).get("bench", {})
+    print("✓ 全球对标：%d 家 (CN4 ROE=%s%%/PE=%s× vs 海外8巨头 ROE=%s%%) · 海关 %d 国" % (
+        len(gp["peers"]), b.get("cn_top4_roe"), b.get("cn_top4_fpe"), b.get("glb8_roe"), len(gp["customs_countries"])))
+
 # 投资策略与个股评级引擎
 st = load_js("strategy_data.js", "STRATEGY_DATA")
-if not st or not st.get("clock") or len(st.get("stocks", [])) < 20:
+if not st or not st.get("clock") or len(st.get("stocks", [])) < 20 or len(st["clock"].get("dims", [])) < 8:
     print("✗ 投资策略与个股评级数据不完整"); ok = False
 else:
     cnts = st.get("meta", {}).get("counts", {})
-    print("✓ 投资策略：行业总分 %.1f · 全覆盖 %d 只标的（买入 %d / 增持 %d / 中性 %d / 回避 %d）" % (
+    print("✓ 投资策略：8维行业总分 %.1f · 全覆盖 %d 只标的（买入 %d / 增持 %d / 中性 %d / 回避 %d）" % (
         st["clock"]["total_score"], len(st["stocks"]),
         cnts.get("买入", 0), cnts.get("增持", 0), cnts.get("中性", 0), cnts.get("回避", 0)))
 

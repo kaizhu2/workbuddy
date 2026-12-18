@@ -52,13 +52,22 @@ python3 build_overseas_inventory.py || { echo "海外库存数据生成失败"; 
 echo "=== [16/19] 中国品牌海外销量 TOP20 国家（销量 + 市占率 · 年度/YTD）==="
 python3 build_overseas_country.py || { echo "海外分国销量数据生成失败"; exit 1; }
 
-echo "=== [17/19] 汽车行业国内法规与海外贸易壁垒政策矩阵 ==="
+echo "=== [17/22] 汽车行业国内法规与海外贸易壁垒政策矩阵 ==="
 python3 build_policy.py || { echo "政策数据生成失败"; exit 1; }
 
-echo "=== [18/19] 上游成本、行业利润率与车企单车经济性 ==="
+echo "=== [18/22] 上游成本、行业利润率与车企单车经济性 ==="
 python3 build_cost_cycle.py || { echo "成本盈利数据生成失败"; exit 1; }
 
-echo "=== [19/19] 行业周期时钟与全标的量化评级引擎 ==="
+echo "=== [19/22] P0 价格战先行指标（VIA/PPI/降价）+ CABIA 动力电池 + SAMR 召回 ==="
+python3 build_price_battery.py || { echo "价格电池数据生成失败"; exit 1; }
+
+echo "=== [20/22] P0 交易面筹码共振（港股通南向 + SFC 空头 + A/H 溢价 + 5年分位）==="
+python3 build_trading.py || { echo "交易筹码数据生成失败"; exit 1; }
+
+echo "=== [21/22] P1 全球 9 大整车对标 + 海关 HS 8703 出口均价 ==="
+python3 build_global_peers.py || { echo "全球对标数据生成失败"; exit 1; }
+
+echo "=== [22/22] 8维行业周期时钟与全标的 6维量化评级引擎 ==="
 python3 build_strategy.py || { echo "投资策略引擎生成失败"; exit 1; }
 
 echo "=== 校验生成的数据文件 ==="

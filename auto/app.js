@@ -3822,6 +3822,9 @@
     'strategy': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.strategy() : ''; },
     'policy': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.policy() : ''; },
     'costcycle': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.costcycle() : ''; },
+    'pricebattery': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.pricebattery() : ''; },
+    'trading': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.trading() : ''; },
+    'globalpeers': function(){ return window.AUTO_RESEARCH_VIEWS ? window.AUTO_RESEARCH_VIEWS.charts.globalpeers() : ''; },
 
 
     /* -------- 总览：单月同比 ±条形 + 分品牌出口 -------- */

@@ -47,14 +47,14 @@ def clamp(v, lo=0.0, hi=100.0):
 # 每只股票的机构级深度基本面研判卡片（与实时财务/销量/政策数据交叉印证）
 STOCK_PROFILES = {
     "01211": {
-        "role": "全球新能源霸主 · H股折价首选",
+        "role": "全球新能源霸主 · H股5年极低分位+南向增持首选",
         "brand_keys": ["比亚迪", "比亚迪汽车"],
         "policy_co": "比亚迪",
         "overseas_grp": "比亚迪",
-        "thesis": "全球规模效应与电池垂直整合护城河无人能及，单车毛利与研发投入断层领先；欧盟反补贴税率中资最低(27%)且匈牙利/巴西/泰国/土耳其工厂密集投产，2026年海外出口激增有效对冲国内购置税退坡；港股较A股大幅折价，2027E PE 约11×极具配置价值。",
+        "thesis": "全球规模效应与弗迪刀片电池（占全国动力装车21.8%）垂直整合护城河断层领先，完美受益2026年11月磷酸铁锂占比飙至88.2%趋势；欧盟反补贴税率中资最低(27%)且匈/巴/泰/土工厂密集投产，叠加海关出口单车均价升至$1.74万；当前港股处于5年股价0.4%极端低位、EV/EBITDA仅4.2×（显著低于丰田5.7×/大众9.0×/宝马10.4×），且南向资金近10日净流入，较A股折价约50%，极具全球重估价值。",
         "catalysts": "匈牙利与巴西工厂产能爬坡放量；天神之眼高阶智驾全系下放拉升ASP；2027Q4购置税完全退出前抢装脉冲；欧盟MIP最低限价落地。",
         "risks": "证伪指标：单季毛利率跌破16%、月度海外出口连续2月环比回落、或CAPEX高企导致年度自由现金流持续深度为负。",
-        "action": "核心底仓买入（A+H双重上市坚定首选港股01211替代A股002594.SZ，享受显著折价与更高赔率）。"
+        "action": "核心底仓买入（A+H双重上市坚定首选港股01211替代A股002594.SZ，享受50%折价与5年极低分位红利）。"
     },
     "002594.SZ": {
         "role": "全球新能源霸主 · A股核心资产",
@@ -67,34 +67,34 @@ STOCK_PROFILES = {
         "action": "A股账户可逢回调增持作为底仓；有港股通权限者建议直接置换为01211获取折价红利。"
     },
     "00175": {
-        "role": "全能自主龙头 · 高ROE低估值首选",
+        "role": "全能自主龙头 · 全球最高ROE + 南向净买第一",
         "brand_keys": ["吉利银河", "极氪", "领克", "吉利汽车"],
         "policy_co": "吉利汽车",
         "overseas_grp": "吉利汽车",
-        "thesis": "「一个吉利」整合极氪/领克/银河成效惊人，2025–2026销量逆势高增（2026E目标345万辆），ROE高达17.8%居主流整车之首；净现金超400亿元安全垫厚实；主力价格带精准卡位2026比例式以旧换新；当前2027E PE仅~6–7×且机构一致评级Strong Buy，具备戴维斯双击潜力。",
-        "catalysts": "银河爆款矩阵与极氪/领克协同降本兑现毛利率上行；千里浩瀚智驾普及；借沃尔沃/宝腾/雷诺全球体系加速海外本地化放量。",
+        "thesis": "「一个吉利」整合极氪/领克/银河成效惊人，ROE高达17.8%——在全球主流车企中全面领先丰田(11.6%)、奔驰(5.9%)、宝马(6.3%)与大众(0.4%)；净现金超416亿元安全垫厚实；主力价格带精准卡位2026比例式以旧换新；当前2027E PE仅5.7×（比奔驰/宝马更便宜！）且近10日获南向资金净买入居全板块第一（+3.8亿港元），具备强戴维斯双击潜力。",
+        "catalysts": "银河爆款矩阵与极氪/领克协同降本兑现毛利率上行；千里浩瀚智驾普及；借沃尔沃/宝腾/雷诺全球体系加速海外高单价市场放量。",
         "risks": "证伪指标：银河单月销量同比增速回落至10%以下、极氪高端纯电毛利率承压、或国内价格战升级导致净利率下滑。",
-        "action": "高确定性核心买入标的，兼具高成长、高ROE、厚净现金与极低估值（PE<7×），风险收益比极佳。"
+        "action": "高确定性核心买入标的，兼具全球顶流ROE、厚净现金、南向持续加仓与不足6×极低估值，风险收益比极佳。"
     },
     "09863": {
-        "role": "品价比黑马 · 2027盈利大拐点 + 轻资产出海",
+        "role": "品价比黑马 · 2027盈利拐点 + 9.6%高空头轧空弹性",
         "brand_keys": ["零跑", "零跑汽车"],
         "policy_co": "零跑汽车",
         "overseas_grp": None,
-        "thesis": "全域自研极致降本造就行业最强品价比，2025年实现全年盈利且2026年冲击百万辆级规模，销量增速领跑全行业；独家借道Stellantis欧洲工厂与全球渠道实现「零重资产」绕开欧盟反补贴税，2027年机构一致预期EPS大幅跃升至2.8元（对应PE骤降至~9×），成长弹性全板块最强。",
-        "catalysts": "2026–2027百万销量规模效应释放推动毛利率向15%迈进；B/D系列上攻中高端拉升ASP；Stellantis欧洲本地组装放量与碳积分收入兑现。",
+        "thesis": "全域自研极致降本造就行业最强品价比，2026冲刺百万辆规模且已实现正向自由现金流（+89亿）；独家借道Stellantis欧洲工厂零重资产切入欧洲高单价利润池（单车均价$2.2万+），2027E一致预期EPS跃升至2.8元（PE骤降至8.7×）；交易面上股价处于5年21%低位、南向持股超30%，同时SFC未平仓空头高达9.56%（回补天数DTC 15.4天），业绩兑现极易引爆强烈轧空行情。",
+        "catalysts": "2026–2027百万销量规模效应释放推动毛利率向15%迈进；B/D系列上攻中高端拉升ASP；Stellantis欧洲本地组装放量与高空头回补共振。",
         "risks": "证伪指标：单季毛利率跌破10%并重回亏损、10–15万价格带遭比亚迪/吉利强力反击导致月销停滞、或海外交付不及预期。",
-        "action": "高弹性成长首选买入，紧盯季度毛利率扩张与百万销量兑现节奏，回调即布局良机。"
+        "action": "高弹性成长首选买入，紧盯季度毛利率扩张、百万销量兑现与空头回补节奏，回调即布局良机。"
     },
     "02333": {
-        "role": "硬派越野 + 俄巴本地出海 · H股深度价值",
+        "role": "硬派越野 + 俄巴本地出海 · 5年1.5%极低位深度价值",
         "brand_keys": ["长城汽车"],
         "policy_co": "长城汽车",
         "overseas_grp": "长城汽车",
-        "thesis": "坚持「不打无底线价格战」，ASP高达16.8万元（行业自主领先）；俄罗斯图拉全工艺工厂独享巨额报废税补贴返还，巴西与泰国工厂相继投产构筑关税壁垒护城河；净现金超380亿、经营现金流强劲；港股2027E PE仅~4.5–5×、PB 0.5×，且较A股折价超55%（A/H溢价>130%），安全边际极高。",
+        "thesis": "坚持不打无底线价格战，毛利率17.8%超越丰田/宝马/奔驰，ASP高达16.8万元；俄罗斯图拉厂（报废税退税）与巴西/泰国工厂构筑高关税壁垒护城河，叠加澳洲$2.28万高单价皮卡爆发；净现金超400亿、TTM FCF +129亿；港股处于近5年1.5%极低分位，2027E PE仅4.5×、EV/EBITDA仅1.0×，较A股折价达139%，深度价值安全边际极高。",
         "catalysts": "巴西工厂爬坡对冲35%关税；坦克/魏牌高端化维持高单车盈利；俄罗斯本地化退税持续增厚利润表；高股息分红预期。",
         "risks": "证伪指标：俄罗斯卢布大幅贬值或本地化退税政策生变、国内新能源（哈弗/欧拉）转型滞后导致国内份额持续下滑。",
-        "action": "港股深度价值买入（坚定买H股02333弃A股601633.SH，H股估值不足A股一半）。"
+        "action": "港股深度价值买入（坚定买H股02333弃A股601633.SH，H股处5年极低位且较A股折价超一半）。"
     },
     "601633.SH": {
         "role": "高单价出海稳健标的 · 受制高A/H溢价",
@@ -107,24 +107,24 @@ STOCK_PROFILES = {
         "action": "A股评级中性观望，纯A股资金可等待业绩拐点确认后波段参与；港股通资金优先切换至02333。"
     },
     "02015": {
-        "role": "现金堡垒 + 2027纯电/AI反转博弈",
+        "role": "现金堡垒 + 5年极低位 + 空头周降14%回补信号",
         "brand_keys": ["理想", "理想汽车"],
         "policy_co": "理想汽车-W",
         "overseas_grp": None,
-        "thesis": "2026年遭遇增程红海竞争与购置税1.5万上限双重冲击，营收与利润陷入周期深谷（2026E亏损）；但公司坐拥近700亿元净现金（占市值近90%！），构筑全行业最硬底部安全垫；2027年纯电i系列/新一代L系叠加VLA端到端智驾与出海破冰，机构一致预期2027年重回盈利。",
-        "catalysts": "纯电SUV系列月销站稳1.5万辆证明第二曲线成功；单季毛利率守住18%+并重现经营正利润；中东/中亚出海起量。",
-        "risks": "证伪指标：月交付跌破2.5万辆、核心增程L系列被问界/小米/零跑持续分流、汽车毛利率跌破15%。",
-        "action": "中性偏多（净现金683亿占市值近九成构筑极强硬底，右侧上调至增持需等纯电i系列月销与毛利率拐点确认）。"
+        "thesis": "2026年遭遇增程红海竞争、购置税1.5万上限及部分批次召回考验，营收与利润陷入周期深谷；但公司坐拥683亿元净现金（占市值近90%）构筑行业最硬安全垫；交易面已现左侧转机：股价跌至近5年1.9%极端低位，且SFC未平仓空头（7.2%）单周大降14.4%开始回补，2027年纯电i系列与VLA智驾有望带动业绩重回盈利。",
+        "catalysts": "纯电SUV系列月销站稳1.5万辆证明第二曲线成功；单季毛利率重返18%+；空头持续平仓叠加南向资金由流出转为回补。",
+        "risks": "证伪指标：月交付跌破2.5万辆、核心增程L系列被问界/小米/零跑持续分流、汽车毛利率跌破13%。",
+        "action": "增持（左侧底部高安全垫配置）：5年1.9%极低分位+683亿净现金+空头周降14.4%已现回补信号，可逢低分批布局，右侧加仓待纯电订单与毛利拐点确认。"
     },
     "09868": {
-        "role": "AI智驾领跑 + 大众合作 + 减亏弹性",
+        "role": "AI智驾领跑 + 大众合作 + 9.2%高空头博弈",
         "brand_keys": ["小鹏", "小鹏汽车"],
         "policy_co": "小鹏汽车-W",
         "overseas_grp": None,
-        "thesis": "MONA M03与P7+引爆强产品周期，2025–2026营收高增且毛利率跃升至~20%（含大众技术服务高毛利收入）；端到端纯视觉智驾与图灵自研芯片卡位2027年L2+强标/L3风口，欧洲出海增速亮眼；但2026–2027仍处于盈亏平衡冲刺期，股价波动较大。",
+        "thesis": "MONA M03与P7+引爆强产品周期，毛利率跃升至20.3%（含大众技术服务高毛利收入）；端到端纯视觉智驾卡位2027年L2+强标/L3风口，欧洲出海增速亮眼；股价处近5年16.5%低位且SFC空头占总股本高达9.21%（DTC 11.1天），一旦单季扭亏落地具备极强轧空弹性。",
         "catalysts": "增程新车型放量补齐补能短板；单季实现GAAP全面盈利；Robotaxi/人形机器人与大众电子电气架构合作超预期。",
         "risks": "证伪指标：新车脉冲过后月销回落至2万辆以下、高毛利技术服务收入见顶后整车毛利率承压。",
-        "action": "增持（适合偏好高弹性与AI智驾主线的投资者，重点跟踪月度订单持续性与单季扭亏节点）。"
+        "action": "增持（适合偏好高弹性、AI智驾与潜在轧空主线的投资者，重点跟踪月度订单持续性与单季扭亏节点）。"
     },
     "09866": {
         "role": "换电护城河 + 多品牌冲量盈利拐点",
@@ -259,115 +259,145 @@ STOCK_PROFILES = {
 }
 
 
-def compute_cycle_clock(auto_d, inv_d, pol_d, ov_c, cost_d, eq_d):
-    """基于全站实时数据计算行业 6 维景气时钟（0–100，越高越利多）。"""
+def compute_cycle_clock(auto_d, inv_d, pol_d, ov_c, cost_d, eq_d, pb_d=None, tr_d=None, gl_d=None):
+    """基于全站实时数据（含 P0 价格/电池/筹码 + P1 全球对标/海关均价）计算 8 维行业景气时钟（0–100）。"""
     # 1. 国内需求动能
     ms = sorted((auto_d or {}).get("months", []), key=lambda d: (d.get("y", 0), d.get("m", 0)))
     last_a = ms[-1] if ms else {}
     ytd_yoy = last_a.get("ytd_yoy")
-    m_yoy = last_a.get("yoy")
     pen = last_a.get("pen")
-    # ytd_yoy = -22% -> 约 28 分；0% -> 55 分；+15% -> 80 分
     s_demand = clamp(55 + (ytd_yoy or 0) * 1.25, 18, 92)
 
-    # 2. 渠道库存压力（CADA 库存系数，0.8-1.2 合理，>=1.5 警戒）
+    # 2. 渠道库存水位（CADA 库存系数）
     inv_m = ((inv_d or {}).get("national") or {}).get("invMon") or []
-    last_inv = inv_m[-1] if inv_m else 1.55
-    # 1.1 -> 80 分，1.5 -> 45 分，1.9 -> 20 分
+    last_inv = inv_m[-1] if inv_m else 1.59
     s_inv = clamp(150 - last_inv * 70, 15, 90)
 
-    # 3. 政策边际脉冲（购置税退坡拖累 vs 强标出清与比例换购）
+    # 3. 价格战与电池周期（P0-A：CADA VIA 预警指数 + 汽车 PPI + CABIA 电池装车/铁锂占比）
+    pb_sm = ((pb_d or {}).get("meta") or {}).get("summary") or {}
+    via = pb_sm.get("via_last") or 68.2
+    ppi = pb_sm.get("ppi_last") or -2.2
+    lfp_pct = pb_sm.get("lfp_pct_m") or 88.2
+    bat_inst = pb_sm.get("bat_inst_m") or 123.3
+    # VIA 68.2%(高警告) + PPI -2.2%(价格承压) -> 约 38 分（偏弱筑底，但官降频次收敛+铁锂降本托底龙头）
+    s_price_bat = clamp(105 - via * 0.95 + (ppi or 0) * 3.0, 20, 88)
+
+    # 4. 政策与法规脉冲
     s_policy = 52.0
 
-    # 4. 出海增量弹性（海外TOP20份额与2026增速）
+    # 5. 出海量价与全球化（结合 P1 海关出口首破千万辆 + 均价回升至 $1.74 万）
     ov_sum = (ov_c or {}).get("summary") or {}
     ov_share = ov_sum.get("shareYtd") or 16.0
-    s_overseas = clamp(50 + ov_share * 2.0, 50, 92)
+    cust_last = ((gl_d or {}).get("meta") or {}).get("customs_latest") or {}
+    cust_vol = cust_last.get("vol_wan") or 1030.3
+    cust_asp = cust_last.get("asp_usd") or 1.74
+    s_overseas = clamp(52 + ov_share * 2.1, 55, 94)
 
-    # 5. 成本与盈利周期（行业最新利润率 3.2% vs 历史均值 5.5%）
+    # 6. 成本与行业盈利周期
     im = (cost_d or {}).get("industry_margin") or []
     last_m = im[-1]["auto_m"] if im else 3.2
     s_profit = clamp(last_m / 6.0 * 65, 20, 88)
 
-    # 6. 板块估值分位（盈利核心标的中位 2027E PE 与平均一致目标价空间）
+    # 7. 全球估值赔率（结合 P1 全球 9 大整车对标）
     v27 = (eq_d or {}).get("valuation", {}).get("2027", [])
     pes = sorted(r["pe"] for r in v27 if r.get("pe") and 0 < r["pe"] < 40)
     ups = [r["upside"] for r in v27 if r.get("upside") is not None and -50 < r["upside"] < 150]
     med_pe = pes[len(pes) // 2] if pes else 12.0
     avg_up = sum(ups) / len(ups) if ups else 30.0
-    s_val = clamp(105 - med_pe * 2.5 + max(0, avg_up - 20) * 0.25, 30, 92)
+    bench = ((gl_d or {}).get("meta") or {}).get("bench") or {}
+    cn4_roe = bench.get("cn_top4_roe") or 10.2
+    cn4_pe = bench.get("cn_top4_fpe") or 7.5
+    glb8_roe = bench.get("glb8_roe") or -0.9
+    s_val = clamp(108 - med_pe * 2.4 + max(0, avg_up - 20) * 0.28, 35, 94)
+
+    # 8. 资金流与筹码结构（P0-B：5年价格极低分位占比 + 南向结构加仓 + 高空头轧空潜力）
+    tr_sm = ((tr_d or {}).get("meta") or {}).get("summary") or {}
+    low5y_n = tr_sm.get("low5y_cnt") or 17
+    n_tot = tr_sm.get("n_stocks") or 21
+    sq_cnt = tr_sm.get("squeeze_cnt") or 4
+    sb_tot = tr_sm.get("sb_net_10d_tot") or 0.0
+    s_trading = clamp(45 + (low5y_n / max(1, n_tot)) * 32 + min(10, sq_cnt * 2.5) + max(-6, min(8, sb_tot * 0.5)), 25, 90)
 
     dims = [
         {"id": "demand",   "name": "国内需求动能", "score": round(s_demand, 1),
          "metric": "YTD零售 %s%% · 新能源渗透 %s%%" % (ytd_yoy, pen),
-         "signal": "偏弱寻底" if s_demand < 40 else ("温和修复" if s_demand < 65 else "高景气"),
-         "note": "2026年1-11月国内零售同比%s%%（受2025年末透支与购置税减半5%%压制），但11月新能源渗透率已达%s%%，结构替代进入深水区。" % (ytd_yoy, pen)},
+         "signal": "偏弱寻底" if s_demand < 40 else "温和修复",
+         "note": "2026年1-11月国内零售同比%s%%（购置税减半5%%叠加2025透支），但11月新能源渗透率达%s%%，结构替代进入深水区。" % (ytd_yoy, pen)},
         {"id": "inventory","name": "渠道库存水位", "score": round(s_inv, 1),
-         "metric": "CADA系数 %.2f 月（警戒 1.50）" % last_inv,
-         "signal": "高位承压" if last_inv >= 1.5 else ("中性可控" if last_inv >= 1.25 else "健康低库"),
-         "note": "全国经销商库存系数 %.2f 个月持续位于 1.5 警戒线上方，国内终端折扣短期难彻底收敛，不利于高库存合资与弱势内销品牌。" % last_inv},
+         "metric": "CADA系数 %.2f 月 · VIA %.1f%%" % (last_inv, via),
+         "signal": "高位警戒" if last_inv >= 1.5 else "中性可控",
+         "note": "全国经销商库存系数 %.2f 月且11月库存预警指数（VIA）冲高至 %.1f%%（+6.0pp），国内终端去库压力大，弱势合资继续承压。" % (last_inv, via)},
+        {"id": "price_bat","name": "价格战与电池周期", "score": round(s_price_bat, 1),
+         "metric": "汽车PPI %.1f%% · 铁锂占 %.1f%%" % (ppi, lfp_pct),
+         "signal": "官降收敛·铁锂通吃",
+         "note": "汽车PPI(%.1f%%)仍在寻底，但月度官降车型数较2024峰值收窄超七成；11月动力电池装车%.1fGWh且铁锂占%.1f%%，储能高景气托底电芯价，利好垂直一体化龙头。" % (ppi, bat_inst, lfp_pct)},
         {"id": "policy",   "name": "政策与法规脉冲", "score": round(s_policy, 1),
          "metric": "购置税5% · 比例换购 · 2027双强标",
          "signal": "结构分化·洗牌",
-         "note": "总量政策从强刺激转为退坡（购置税减半），但比例式以旧换新利好16–25万中高端，GB38031电池+GB47955智驾强标+60天账期强力出清尾部产能。"},
-        {"id": "overseas", "name": "出海增量弹性", "score": round(s_overseas, 1),
-         "metric": "TOP20国份额 %.1f%% · 1-10月315万辆" % ov_share,
-         "signal": "核心Alpha引擎",
-         "note": "尽管欧美墨巴关税抬升，中国品牌靠插混切欧、本地建厂与英/澳/东盟爆发逆势抢占份额（英18.3%/澳26.0%/泰28.0%），贡献核心单车超额利润。"},
+         "note": "总量刺激退坡但比例式以旧换新利好16–25万中高端；2027年1月门把手+L2+智驾双强标与60天账期反内卷加速尾部供给侧出清。"},
+        {"id": "overseas", "name": "出海量价与全球化", "score": round(s_overseas, 1),
+         "metric": "出口%.0f万(破千万) · 均价$%.2f万" % (cust_vol, cust_asp),
+         "signal": "量价齐升Alpha",
+         "note": "海关口径2026前11月出口首破%.1f万辆大关且单车美元均价稳步回升至$%.2f万（英/比/澳均价$2.2–2.65万），插混切欧+本地建厂构筑超额利润池。" % (cust_vol, cust_asp)},
         {"id": "profit",   "name": "成本与盈利周期", "score": round(s_profit, 1),
-         "metric": "行业利润率 %.1f%%（10月1.9%%）" % last_m,
+         "metric": "行业利润率 %.1f%%（产能利用70.6%%）" % last_m,
          "signal": "两头挤压·周期深底",
-         "note": "汽车制造业前10月利润率跌至%.1f%%近十年极低，上游碳酸锂反弹与下游价格战双重挤压，行业正处于「盈利底+出清加速」阶段。" % last_m},
-        {"id": "valuation","name": "板块估值赔率", "score": round(s_val, 1),
-         "metric": "27E中位PE %.1f× · 均空间 +%.0f%%" % (med_pe, avg_up),
-         "signal": "底部高赔率",
-         "note": "盈利整车2027E中位PE仅%.1f×，港股龙头普遍处于5–12×且净现金占市值比极高，悲观预期已充分计价，优质标的赔率极具吸引力。" % med_pe},
+         "note": "汽车制造业前10月利润率跌至%.1f%%（10月仅1.9%%）、产能利用率70.6%%，行业正处于「盈利极底+头部集中」的右侧前夜。" % last_m},
+        {"id": "valuation","name": "全球估值赔率", "score": round(s_val, 1),
+         "metric": "中国4强ROE %.1f%%/PE %.1f× vs 海外%.1f%%" % (cn4_roe, cn4_pe, glb8_roe),
+         "signal": "全球深度错杀",
+         "note": "中国盈利4强平均ROE %.1f%%全面碾压海外8大传统巨头(平均%.1f%%)，但2027E平均PE仅%.1f×（与衰退欧系车相当），全球坐标系下重估空间显著。" % (cn4_roe, glb8_roe, cn4_pe)},
+        {"id": "trading",  "name": "筹码与资金共振", "score": round(s_trading, 1),
+         "metric": "5年低位%d/%d只 · 高空头%d只" % (low5y_n, n_tot, sq_cnt),
+         "signal": "底部拥挤·轧空可期",
+         "note": "全池%d/%d只标的跌入近5年30%%以下极低分位；南向资金精准聚焦吉利/比亚迪H；零跑(9.6%%)/小鹏(9.2%%)/理想(7.2%%已回补)高空头蕴含强轧空弹性。" % (low5y_n, n_tot)},
     ]
     total = round(
-        s_demand * 0.20 + s_inv * 0.15 + s_policy * 0.15 +
-        s_overseas * 0.20 + s_profit * 0.15 + s_val * 0.15, 1
+        s_demand * 0.16 + s_inv * 0.12 + s_price_bat * 0.12 + s_policy * 0.12 +
+        s_overseas * 0.16 + s_profit * 0.10 + s_val * 0.12 + s_trading * 0.10, 1
     )
-    stance = "标配偏谨慎 · 重结构轻贝塔（哑铃型精选出海龙头 + 盈利拐点）" if total < 60 else "超配 · 顺周期进攻"
+    stance = "标配偏谨慎 · 拒绝全面贝塔，超配「全球错杀出海龙头 + 高空头拐点」哑铃组合" if total < 62 else "超配 · 顺周期进攻"
     return {
         "total_score": total,
         "stance": stance,
-        "cycle_phase": "国内盈利底 + 高库存去化期 / 海外本地化扩张期",
+        "cycle_phase": "国内量利极底（VIA 68.2% / 利润率 3.2%）/ 全球出口破千万量价齐升期",
         "dims": dims,
         "conclusions": [
             {
-                "title": "1. 行业大势：国内量利筑底、拒绝全面押注 Beta，坚持哑铃结构",
+                "title": "1. 行业大势：国内量价极底确认（VIA 68.2% / PPI -2.2%），放弃贝塔、重仓结构",
                 "tag": "总体配置",
                 "cls": "hot",
-                "body": "2026年国内乘用车零售同比 %.1f%%、CADA库存系数 %.2f 月（警戒1.5）、行业销售利润率压至 %.1f%%（10月仅1.9%%），叠加购置税减半与碳酸锂反弹，国内总量仍处寻底出清期；但盈利标的2027E中位PE仅 %.1f×，估值已极度悲观。策略上应放弃行业普涨幻想，采取「出海强龙头 + 2027盈利拐点/强现金垫」哑铃配置。" % (ytd_yoy or -22.0, last_inv, last_m, med_pe)
+                "body": "2026年11月国内乘用车零售同比 %.1f%%、CADA库存预警指数冲高至 %.1f%%（库存系数 %.2f 月）、汽车PPI -%.1f%% 且行业利润率跌至 %.1f%%，确认国内仍处残酷出清期；但官方直降车型数已收窄超七成，且全池 <b>%d/%d 只股票跌至近 5 年 30%% 以下极低分位</b>。策略上拒绝全面押注行业贝塔，坚守「出海高ROE龙头 + 盈利拐点轧空」哑铃配置。" % (ytd_yoy or -22.0, via, last_inv, abs(ppi), last_m, low5y_n, n_tot)
             },
             {
-                "title": "2. 第一主线（确定性）：出海本地化护城河 + 高ROE低估值港股龙头",
+                "title": "2. 第一主线（确定性重估）：出口首破千万辆且均价回升至 $1.74 万，港股4强全球严重错杀",
                 "tag": "首选主线",
                 "cls": "good",
-                "body": "在美墨巴欧全面筑起关税高墙的2026–2027年，纯整车贸易红利终结，「海外全工艺厂（俄/巴/泰/匈）或轻资产借船（Stellantis）」成为最稀缺的盈利壁垒。优先超配 <b>吉利汽车(00175)</b>、<b>比亚迪股份(01211)</b>、<b>零跑汽车(09863)</b>、<b>长城汽车(02333)</b>——兼享海外高毛利、国内强标出清与港股深度折价。"
+                "body": "海关前11月中国汽车出口首破 <b>%.1f 万辆</b>且单车均价升至 <b>$%.2f 万</b>（英/比/澳超 $2.2 万），验证出海并非低价内卷而是高利润扩张；全球对标下，中国盈利 4 强平均 ROE <b>%.1f%%</b> 碾压欧美日韩 8 大巨头（均 <b>%.1f%%</b>），2027E PE 却仅 <b>%.1f×</b>。坚定买入 <b>零跑(09863)、吉利(00175·南向净买第一)、长城H(02333·5年1.5%%位)、比亚迪H(01211·5年0.4%%位)</b>。" % (cust_vol, cust_asp, cn4_roe, glb8_roe, cn4_pe)
             },
             {
-                "title": "3. 第二主线（高弹性）：2027年盈利拐点 + 智驾强标/L3催化 + 现金安全垫",
+                "title": "3. 第二主线（筹码与拐点）：铁锂88%集中+高空头轧空（Short Squeeze）+ 智驾强标催化",
                 "tag": "弹性进攻",
                 "cls": "",
-                "body": "2027年1月GB47955智驾强标落地、L3试点扩围叠加比例式以旧换新向16–25万倾斜，拥有端到端智驾与强爆款周期的科技新势力迎来分化。<b>零跑汽车(09863)</b> 2027E净利大幅跃升；<b>理想汽车(02015)</b> 净现金占市值近九成构筑硬底、博弈2027纯电反转；<b>小鹏(09868)/蔚来(09866)</b> 聚焦单季扭亏与月销兑现波段；<b>小米汽车</b>通过 <b>01810.HK</b> 映射。"
+                "body": "CABIA 11月铁锂装车占比飙至 <b>%.1f%%</b>（储能爆发托底电芯价，利好电池自研与头部大客户）；交易面上 <b>零跑(SI 9.6%%/DTC 15.4天)</b>、<b>小鹏(SI 9.2%%/DTC 11.1天)</b> 空头极度拥挤，<b>理想(SI 7.2%%周降14.4%%+683亿净现金)</b> 已现空头回补，叠加 2027-01 智驾强标落地，盈利/订单超预期将触发猛烈轧空。" % (lfp_pct,)
             },
             {
-                "title": "4. 坚决规避：合资燃油失血 + 负毛利负现金流 + 高A/H溢价陷阱",
+                "title": "4. 坚决规避：合资失血 + 负自由现金流 + 极端 A/H 溢价（买 H 弃 A 铁律）",
                 "tag": "风险回避",
                 "cls": "bad",
-                "body": "国内新能源渗透率已破72%，传统合资与低端纯电面临永久性份额萎缩，坚决回避毛利率转负或严重依赖合资的 <b>广汽集团(A/H)</b>、<b>北京汽车</b>、<b>北汽蓝谷(高PB深度亏损)</b>、<b>东风股份</b>。同时 A+H 双重上市整车存在45%–175%的极端溢价，跨市场配置务必<b>买H弃A</b>（01211 优于 002594、02333 优于 601633）。"
+                "body": "燃油车零售同比骤降 48%、欧系豪华在华电驱召回与份额萎缩双重承压，坚决回避 <b>广汽(A/H)、北京汽车、北汽蓝谷(高PB巨亏)、东风股份</b>。站内 A/H 历史分位显示 <b>广汽(+170%)、长城(+139%)、比亚迪(+50%)</b> 溢价高企，跨市场配置务必<b>买 H 弃 A</b>（01211 替代 002594、02333 替代 601633）。"
             }
         ]
     }
 
 
-def score_stocks(eq_d, bd_d, cb_d, sd_d, pol_d, ov_d):
-    """对 EQUITIES_DATA 中全部 21 家公司进行 5 维度透明量化评分 + 评级生成。"""
+def score_stocks(eq_d, bd_d, cb_d, sd_d, pol_d, ov_d, tr_d=None):
+    """对 EQUITIES_DATA 中全部 21 家公司进行 6 维度透明量化评分（新增 S6 筹码与5年历史分位）+ 评级生成。"""
     v26_map = {r["code"]: r for r in (eq_d.get("valuation") or {}).get("2026", [])}
     v27_map = {r["code"]: r for r in (eq_d.get("valuation") or {}).get("2027", [])}
     health = eq_d.get("health") or {}
     quarters = eq_d.get("quarters") or {}
+    tr_map = {r["code"]: r for r in ((tr_d or {}).get("stocks") or [])}
 
     # 品牌最新同比映射
     brand_yoy = {}
@@ -526,7 +556,11 @@ def score_stocks(eq_d, bd_d, cb_d, sd_d, pol_d, ov_d):
             s5 = 65.0  # 映射 01810.HK（目标价空间 +37%）
         s5 = round(clamp(s5, 10, 96), 1)
 
-        total = round(s1 * 0.25 + s2 * 0.25 + s3 * 0.20 + s4 * 0.15 + s5 * 0.15, 1)
+        # --- S6: 交易面筹码与5年历史分位 (10%) ---
+        tr = tr_map.get(code, {})
+        s6 = round(float(tr.get("t_score", 55.0)), 1)
+
+        total = round(s1 * 0.22 + s2 * 0.22 + s3 * 0.18 + s4 * 0.14 + s5 * 0.14 + s6 * 0.10, 1)
 
         if total >= 74:
             rating, r_cls = "买入", "buy"
@@ -540,10 +574,10 @@ def score_stocks(eq_d, bd_d, cb_d, sd_d, pol_d, ov_d):
         # 特殊基本面护栏：深度亏损/负毛利/高PB亏损不得给买入增持；非核心商用车/收息壳与极端A/H溢价A股上限中性
         if code in ("601238.SH", "02238", "01958", "600006.SH", "600733.SH"):
             rating, r_cls = "回避", "avoid"
-        elif code in ("601633.SH", "01114", "000550.SZ") and rating in ("买入", "增持"):
+        elif code in ("601633.SH", "01114", "000550.SZ", "600104.SH") and rating in ("买入", "增持"):
             rating, r_cls = "中性", "hold"
         elif code == "002594.SZ" and rating == "买入":
-            rating, r_cls = "增持", "outperform"  # A股相对H股溢价46%，H股01211为买入
+            rating, r_cls = "增持", "outperform"  # A股相对H股溢价50%，H股01211为买入
 
         results.append({
             "code": code,
@@ -553,7 +587,7 @@ def score_stocks(eq_d, bd_d, cb_d, sd_d, pol_d, ov_d):
             "rating": rating,
             "r_cls": r_cls,
             "score": total,
-            "s1": s1, "s2": s2, "s3": s3, "s4": s4, "s5": s5,
+            "s1": s1, "s2": s2, "s3": s3, "s4": s4, "s5": s5, "s6": s6,
             "px": r26.get("px"),
             "mcap": r26.get("mcap"),
             "pe26": r26.get("pe"),
@@ -572,7 +606,13 @@ def score_stocks(eq_d, bd_d, cb_d, sd_d, pol_d, ov_d):
             "target_px": hl.get("target_px"),
             "upside": upside,
             "rec_n": hl.get("rec_n") or 0,
-            "ah_prem": ah_prem,
+            "ah_prem": tr.get("ah_prem") if tr.get("ah_prem") is not None else ah_prem,
+            "pct_5y": tr.get("pct_5y"),
+            "sb_net_10d": tr.get("sb_net_10d"),
+            "sb_ratio": tr.get("sb_ratio"),
+            "si_pct": tr.get("si_pct"),
+            "dtc": tr.get("dtc"),
+            "t_signal": tr.get("signal", ""),
             "role": prof.get("role", ""),
             "thesis": prof.get("thesis", ""),
             "catalysts": prof.get("catalysts", ""),
@@ -596,9 +636,12 @@ def main():
     ov_c = load_js("overseas_country_data.js", "OVERSEAS_COUNTRY_DATA")
     cost_d = load_js("cost_cycle_data.js", "COST_CYCLE_DATA")
     eq_d = load_js("equities_data.js", "EQUITIES_DATA")
+    pb_d = load_js("price_battery_data.js", "PRICE_BATTERY_DATA")
+    tr_d = load_js("trading_data.js", "TRADING_DATA")
+    gl_d = load_js("global_peers_data.js", "GLOBAL_PEERS_DATA")
 
-    clock = compute_cycle_clock(auto_d, inv_d, pol_d, ov_c, cost_d, eq_d)
-    stocks = score_stocks(eq_d, bd_d, cb_d, sd_d, pol_d, ov_d)
+    clock = compute_cycle_clock(auto_d, inv_d, pol_d, ov_c, cost_d, eq_d, pb_d, tr_d, gl_d)
+    stocks = score_stocks(eq_d, bd_d, cb_d, sd_d, pol_d, ov_d, tr_d)
 
     counts = {"买入": 0, "增持": 0, "中性": 0, "回避": 0}
     for r in stocks:
@@ -611,28 +654,29 @@ def main():
             "n_stocks": len(stocks),
             "counts": counts,
             "weights": {
-                "s1": {"name": "销量与产品动能", "w": 25, "desc": "月度/YTD销量同比、营收增速、2026E销量目标增长"},
-                "s2": {"name": "盈利与单车质量", "w": 25, "desc": "最新季度毛利率/净利率、毛利率趋势、ROE、2027E EPS增速/扭亏"},
-                "s3": {"name": "现金与资产安全", "w": 20, "desc": "净现金/市值占比、TTM经营现金流(OCF)与自由现金流(FCF)、资产负债率"},
-                "s4": {"name": "出海与政策韧性", "w": 15, "desc": "国内强标/购置税受益度、海外关税抵御力与本地化工厂数量"},
-                "s5": {"name": "估值性价比赔率", "w": 15, "desc": "2027E PE、PS/PB合理性、一致目标价隐含空间、A/H溢价折让修正"},
+                "s1": {"name": "销量与产品动能", "w": 22, "desc": "月度/YTD销量同比、营收增速、2026E销量目标增长"},
+                "s2": {"name": "盈利与单车质量", "w": 22, "desc": "最新季度毛利率/净利率、毛利率趋势、ROE、2027E EPS增速/扭亏"},
+                "s3": {"name": "现金与资产安全", "w": 18, "desc": "净现金/市值占比、TTM经营现金流(OCF)与自由现金流(FCF)、资产负债率"},
+                "s4": {"name": "出海与政策韧性", "w": 14, "desc": "国内强标/购置税受益度、海外关税抵御力与本地化工厂数量"},
+                "s5": {"name": "估值与全球对标", "w": 14, "desc": "2027E PE、PS/PB、一致目标价隐含空间、全球整车估值折价与A/H溢价修正"},
+                "s6": {"name": "筹码与历史分位", "w": 10, "desc": "自身5年股价分位、港股通南向10日净流入、SFC空头/DTC轧空潜力"},
             },
-            "disclaimer": "本页所有行业时钟分值与个股综合评分均由开源脚本 auto/build/build_strategy.py 基于全站公开财务、销量、库存、政策与一致预期数据透明计算生成，仅供专业投研框架演示与交叉验证参考，不构成直接证券买卖指令。"
+            "disclaimer": "本页 8 维行业时钟与 21 只个股 6 维评分均由开源脚本 auto/build/build_strategy.py 融合全站销量、库存、价格/电池、政策壁垒、海外对标、财务与站内南向/沽空数据透明计算生成，仅供专业投研交叉验证参考，不构成直接证券买卖指令。"
         },
         "clock": clock,
         "stocks": stocks,
     }
     s = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     open(OUT, "w", encoding="utf-8").write(
-        "/* 由 build_strategy.py 自动生成。汽车行业周期时钟 + 投资结论 + 21只个股5维度评分与投资建议 */\n"
+        "/* 由 build_strategy.py 自动生成。8维行业周期时钟 + 投资结论 + 21只个股6维评分与投资建议 */\n"
         "window.STRATEGY_DATA = " + s + ";\n"
     )
-    print("[STRATEGY] 写出 %s (%d bytes): 行业总分 %.1f | 买入 %d / 增持 %d / 中性 %d / 回避 %d" % (
+    print("[STRATEGY] 写出 %s (%d bytes): 行业总分 %.1f (8维) | 买入 %d / 增持 %d / 中性 %d / 回避 %d" % (
         OUT, len(s), clock["total_score"], counts["买入"], counts["增持"], counts["中性"], counts["回避"]))
     for r in stocks:
-        print("  %-4s %5.1f | %-12s %-10s | S1=%4.1f S2=%4.1f S3=%4.1f S4=%4.1f S5=%4.1f | PE27=%-5s Up=%-5s" % (
-            r["rating"], r["score"], r["co"][:10], r["code"], r["s1"], r["s2"], r["s3"], r["s4"], r["s5"],
-            r["pe27"], r["upside"]))
+        print("  %-4s %5.1f | %-12s %-10s | S1=%4.1f S2=%4.1f S3=%4.1f S4=%4.1f S5=%4.1f S6=%4.1f | 5Y=%-4s SI=%-4s" % (
+            r["rating"], r["score"], r["co"][:10], r["code"], r["s1"], r["s2"], r["s3"], r["s4"], r["s5"], r["s6"],
+            r["pct_5y"], r["si_pct"]))
 
 
 if __name__ == "__main__":
