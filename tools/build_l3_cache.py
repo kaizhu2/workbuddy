@@ -2,21 +2,63 @@
 # -*- coding: utf-8 -*-
 """
 L3 跨模块合成快照构建器 (tools/build_l3_cache.py)
-从仓库现有本地数据源提炼轻量级 shared/l3-snapshot.json (< 500 KB)，供：
+从仓库现有本地数据源提炼轻量级 shared/l3-snapshot.json，供：
   - brief/index.html（每日投研晨报）
   - ticker/index.html（单股全景工作台）
   - portfolio/index.html（组合风控工作台）
-极速加载（替代浏览器端下载 48MB events/data.js + 11.5MB short/data/hk.json + 9.6MB hkconnect/series.json）。
+极速加载（替代浏览器端下载 76MB events/data.js + 11.5MB short/data/hk.json + 9.6MB hkconnect/series.json + 5.5MB ah_data.js）。
 """
 import datetime
 import json
-import os
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "shared" / "l3-snapshot.json"
 CN_TZ = datetime.timezone(datetime.timedelta(hours=8))
+
+# 常用繁体→简体映射（兜底规范港股简称）
+T2S = {
+    "處": "处", "盤": "盘", "還": "还", "週": "周", "審": "审", "級": "级", "辦": "办", "國": "国",
+    "勵": "励", "組": "组", "營": "营", "戶": "户", "終": "终", "歷": "历", "協": "协", "純": "纯",
+    "擔": "担", "變": "变", "論": "论", "倉": "仓", "決": "决", "贖": "赎", "無": "无", "責": "责",
+    "獨": "独", "篩": "筛", "貸": "贷", "與": "与", "評": "评", "損": "损", "資": "资", "權": "权",
+    "遺": "遗", "討": "讨", "業": "业", "過": "过", "約": "约", "併": "并", "產": "产", "強": "强",
+    "見": "见", "績": "绩", "調": "调", "發": "发", "讓": "让", "據": "据", "證": "证", "時": "时",
+    "釋": "释", "實": "实", "層": "层", "報": "报", "準": "准", "價": "价", "職": "职", "開": "开",
+    "認": "认", "劃": "划", "歸": "归", "執": "执", "訴": "诉", "動": "动", "議": "议", "規": "规",
+    "債": "债", "計": "计", "監": "监", "則": "则", "獎": "奖", "條": "条", "確": "确", "額": "额",
+    "聯": "联", "預": "预", "連": "连", "選": "选", "財": "财", "銷": "销", "訟": "讼", "紀": "纪",
+    "違": "违", "結": "结", "點": "点", "內": "内", "關": "关", "項": "项", "員": "员", "負": "负",
+    "東": "东", "會": "会", "淨": "净", "衝": "冲", "擁": "拥", "屬": "属", "簡": "简", "換": "换",
+    "離": "离", "質": "质", "風": "风", "續": "续", "經": "经", "環": "环", "採": "采", "託": "托",
+    "盡": "尽", "佔": "占", "辭": "辞", "購": "购", "閱": "阅", "問": "问", "顧": "顾", "復": "复",
+    "總": "总", "務": "务", "險": "险", "別": "别", "錢": "钱", "際": "际", "記": "记", "潤": "润",
+    "數": "数", "師": "师", "轉": "转", "償": "偿", "騰": "腾", "訊": "讯", "華": "华", "豐": "丰",
+    "網": "网", "團": "团", "車": "车", "藥": "药", "醫": "医", "銀": "银", "電": "电", "氣": "气",
+    "鐵": "铁", "農": "农", "廣": "广", "亞": "亚", "龍": "龙", "鳳": "凤", "創": "创", "維": "维",
+    "達": "达", "邁": "迈", "賽": "赛", "雲": "云", "體": "体", "學": "学", "樂": "乐", "視": "视",
+    "億": "亿", "萬": "万", "匯": "汇", "滙": "汇", "郵": "邮", "儲": "储", "礦": "矿", "鋼": "钢",
+    "鋁": "铝", "銅": "铜", "陸": "陆", "島": "岛", "灣": "湾", "邊": "边", "頭": "头", "機": "机",
+    "構": "构", "寧": "宁", "長": "长", "發": "发", "國": "国", "眾": "众", "雙": "双", "萬": "万",
+    "億": "亿", "寶": "宝", "馬": "马", "鳥": "鸟", "鳳": "凤", "黃": "黄", "黑": "黑", "點": "点",
+    "傳": "传", "統": "统", "線": "线", "纜": "缆", "纖": "纤", "紙": "纸", "紡": "纺", "織": "织",
+    "絲": "丝", "綠": "绿", "紅": "红", "藍": "蓝", "麗": "丽", "陽": "阳", "陰": "阴", "隱": "隐",
+    "開": "开", "門": "门", "問": "问", "聞": "闻", "間": "间", "閃": "闪", "閱": "阅", "隊": "队",
+    "際": "际", "隨": "随", "陸": "陆", "電": "电", "震": "震", "靈": "灵", "飛": "飞", "餐": "餐",
+    "飲": "饮", "飾": "饰", "館": "馆", "首": "首", "騰": "腾", "魚": "鱼", "麥": "麦", "麵": "面",
+}
+
+ANN_KEEP_KINDS = {
+    "buyback", "insider", "result", "issue", "dividend",
+    "increase", "decrease", "mna", "pledge", "incentive"
+}
+
+
+def t2s(s):
+    if not s:
+        return s
+    return "".join(T2S.get(ch, ch) for ch in str(s))
 
 
 def load_json(rel):
@@ -29,8 +71,25 @@ def load_json(rel):
         return {}
 
 
+def load_js_json(rel):
+    p = ROOT / rel
+    if not p.exists():
+        return {}
+    try:
+        raw = p.read_text(encoding="utf-8")
+        eq = raw.find("=")
+        if eq < 0:
+            return {}
+        return json.loads(raw[eq + 1:].strip().rstrip(";"))
+    except Exception:
+        return {}
+
+
 def norm_code(c):
     s = str(c or "").strip().upper()
+    # Strip leading market prefixes like HK:, US:, SH:, SZ:
+    s = re.sub(r"^(HK|SH|SZ|SS|US):", "", s)
+    # Strip trailing suffixes like .HK, .SH, .SZ, .US
     s = re.sub(r"\.(HK|SH|SZ|SS|US)$", "", s)
     if s.isdigit() and len(s) < 5:
         s = s.zfill(5)
@@ -56,6 +115,15 @@ def extract_si_hkd(v):
             return float(v["hkd"])
         except Exception:
             return None
+    return None
+
+
+def latest_non_null(arr):
+    if not isinstance(arr, list):
+        return None
+    for v in arr:
+        if isinstance(v, (int, float)):
+            return float(v)
     return None
 
 
@@ -99,7 +167,6 @@ def build_macro_snapshot():
             gold_val = x.get("price")
             break
 
-    # Macro regime heuristic
     vix_v = vix["v"] if vix and vix["v"] is not None else 16.0
     hy_v = hy_oas["v"] if hy_oas and hy_oas["v"] is not None else 3.5
     if vix_v >= 25 or hy_v >= 4.5:
@@ -143,24 +210,37 @@ def build_calendar_upcoming(today_iso):
                 "cat": e.get("cat") or e.get("type") or "",
                 "mkt": e.get("mkt") or e.get("market") or "",
                 "title": (e.get("title") or e.get("name") or "")[:60],
-                "code": e.get("code") or "",
+                "code": norm_code(e.get("code") or ""),
                 "imp": e.get("imp") or e.get("stars") or 0,
             })
     out.sort(key=lambda x: (x["dd"], -(x["imp"] or 0)))
-    return out[:40]
+    return out[:60]
 
 
-def build_stocks_index():
+def sample_indices(total_len, n_pts=12, step=5):
+    """取最近 ~56 个交易日等步长(默认5日=周频)采样索引，保证包含最新交易日。"""
+    if total_len <= 0:
+        return []
+    idxs = []
+    pos = total_len - 1
+    while pos >= 0 and len(idxs) < n_pts:
+        idxs.append(pos)
+        pos -= step
+    idxs.reverse()
+    return idxs
+
+
+def build_stocks_index(today_iso):
     stocks = {}
 
-    def touch(code, name=None):
+    def touch(code, name=None, prefer_name=False):
         k = norm_code(code)
         if not k:
             return None
         if k not in stocks:
-            stocks[k] = {"n": name or k}
-        elif name and stocks[k].get("n") == k:
-            stocks[k]["n"] = name
+            stocks[k] = {"n": t2s(name) if name else k}
+        elif name and (prefer_name or stocks[k].get("n") == k):
+            stocks[k]["n"] = t2s(name)
         return stocks[k]
 
     # 1. hkconnect meta + latest southbound ratio & 20d delta
@@ -190,7 +270,7 @@ def build_stocks_index():
                 if prev20 is not None:
                     o["hkc20"] = round(float(last_r) - float(prev20), 2)
 
-    # 2. short/data/hk.json — exact SI shares, SI%, HKD value, mcap(亿), latest SR%, DTC
+    # 2. short/data/hk.json — Simplified names, SI, SI%, HKD value, mcap(亿), SR%, DTC, ADV(亿港元), 12W sparkline
     sh = load_json("short/data/hk.json")
     sh_names = sh.get("names") or {}
     si_last = sh.get("si_last") or {}
@@ -199,10 +279,15 @@ def build_stocks_index():
     px_map = sh.get("pxlast") or {}
     shares_map = sh.get("shares") or {}
     charts = sh.get("chart") or {}
+    chart_dates = sh.get("chart_dates") or []
+
+    sp_idx = sample_indices(len(chart_dates), n_pts=12, step=5) if chart_dates else []
+    sp_dates = [chart_dates[i][5:] for i in sp_idx] if sp_idx else []  # MM-DD
 
     all_sh_codes = set(sh_names) | set(si_last) | set(charts)
     for c in all_sh_codes:
-        o = touch(c, sh_names.get(c))
+        # short/data/hk.json uses clean Simplified Chinese names; prefer them for consistent search/display
+        o = touch(c, sh_names.get(c), prefer_name=bool(sh_names.get(c)))
         if not o:
             continue
         px = px_map.get(c)
@@ -210,7 +295,6 @@ def build_stocks_index():
             o["px"] = round(float(px), 3)
         mc = mcap_map.get(c)
         if mc is not None and float(mc) > 0:
-            # mcap in hk.json is raw HKD (>1e6); convert to 亿 HKD
             mc_f = float(mc)
             o["mc"] = round(mc_f / 1e8, 1) if mc_f > 1e6 else round(mc_f, 1)
 
@@ -235,48 +319,166 @@ def build_stocks_index():
             if last_sr is not None:
                 o["sr"] = round(float(last_sr), 2)
             turns = [float(row[2]) for row in reversed(arr) if len(row) > 2 and row[2] and float(row[2]) > 0][:20]
-            if turns and px and float(px) > 0 and si_sh is not None:
-                avg_vol = (sum(turns) / len(turns)) / float(px)
-                if avg_vol > 0:
-                    o["dtc"] = round(si_sh / avg_vol, 1)
+            if turns:
+                avg_turn = sum(turns) / len(turns)
+                o["adv"] = round(avg_turn / 1e8, 2)  # 近20日日均成交额（亿港元）
+                if px and float(px) > 0 and si_sh is not None:
+                    avg_vol = avg_turn / float(px)
+                    if avg_vol > 0:
+                        o["dtc"] = round(si_sh / avg_vol, 1)
 
-    # 3. events/data.js — extract up to 3 most recent key events per stock (only for stocks already in index or HK/A/US core)
-    ev_path = ROOT / "events" / "data.js"
-    if ev_path.exists():
-        raw = ev_path.read_text(encoding="utf-8")
-        eq = raw.find("=")
-        if eq > 0:
-            try:
-                ev_obj = json.loads(raw[eq + 1:].strip().rstrip(";"))
-                ev_map = ev_obj.get("events") or {}
-                for c, node in ev_map.items():
-                    k = norm_code(c)
-                    if k not in stocks:
-                        continue
-                    evs = (node.get("ev") or []) if isinstance(node, dict) else []
-                    if not evs:
-                        continue
-                    recent = sorted(evs, key=lambda x: str(x.get("d") or ""), reverse=True)[:3]
-                    stocks[k]["ev"] = [[str(x.get("d") or ""), str(x.get("t") or ""), str(x.get("st") or "")[:24]] for x in recent]
-            except Exception:
-                pass
+            # 12-week Sparkline aligned to sp_idx (when chart len matches chart_dates)
+            if sp_idx and len(arr) == len(chart_dates):
+                sp_p = [round(float(arr[i][0]), 2) if len(arr[i]) > 0 and arr[i][0] is not None else None for i in sp_idx]
+                sp_s = [round(float(arr[i][1]), 1) if len(arr[i]) > 1 and arr[i][1] is not None else None for i in sp_idx]
+                sp_h = [round(float(arr[i][3]), 2) if len(arr[i]) > 3 and arr[i][3] is not None else None for i in sp_idx]
+                sp_obj = {"p": sp_p, "s": sp_s}
+                if any(v is not None for v in sp_h):
+                    sp_obj["h"] = sp_h
+                o["sp"] = sp_obj
 
-    # 4. compare/fin-data.json — attach cached fundamental snapshot (ROE, RevYoY, GrossMargin)
+    # 3. technical/scores.json — 量化技术面与多因子评分 (866 HK Connect stocks)
+    tech_data = load_json("technical/scores.json")
+    tech_asof = tech_data.get("asof") or ""
+    for row in (tech_data.get("rows") or []):
+        k = norm_code(row.get("code"))
+        if not k or k not in stocks:
+            continue
+        t_obj = {}
+        if row.get("comp_tech") is not None:
+            t_obj["tc"] = round(float(row["comp_tech"]), 3)
+        if row.get("comp_pctile") is not None:
+            t_obj["tp"] = round(float(row["comp_pctile"]), 1)
+        if row.get("comp_v2") is not None:
+            t_obj["cv2"] = round(float(row["comp_v2"]), 3)
+        if row.get("comp_v2_pct") is not None:
+            t_obj["cv2p"] = round(float(row["comp_v2_pct"]), 1)
+        if row.get("tech_state"):
+            t_obj["ts"] = str(row["tech_state"])
+        for src_k, dst_k in [("rsi", "rsi"), ("ma20_dist", "m20"), ("ma60_dist", "m60"), ("ret_YTD", "ytd"), ("from_52h", "h52")]:
+            v = row.get(src_k)
+            if isinstance(v, (int, float)):
+                t_obj[dst_k] = round(float(v), 1)
+        if t_obj:
+            stocks[k]["tech"] = t_obj
+
+    # 4. events/data.js — extract up to 3 most recent key events per stock
+    ev_obj = load_js_json("events/data.js")
+    if ev_obj:
+        ev_map = ev_obj.get("events") or {}
+        for c, node in ev_map.items():
+            k = norm_code(c)
+            if k not in stocks:
+                continue
+            evs = (node.get("ev") or []) if isinstance(node, dict) else []
+            if not evs:
+                continue
+            recent = sorted(evs, key=lambda x: str(x.get("d") or ""), reverse=True)[:3]
+            stocks[k]["ev"] = [[str(x.get("d") or ""), str(x.get("t") or ""), str(x.get("st") or "")[:24]] for x in recent]
+
+    # 5. compare/fin-data.json — fix HK:0700 prefix & rec["data"][field] time series structure
     cf = load_json("compare/fin-data.json")
     for c, rec in (cf.get("stocks") or {}).items():
+        if not str(c).upper().startswith("HK:") and not (str(c).isdigit() and len(str(c)) <= 5):
+            continue
         k = norm_code(c)
+        if k not in stocks or not isinstance(rec, dict):
+            continue
+        data_map = rec.get("data") if isinstance(rec.get("data"), dict) else rec
+        val = {}
+        for src_k, dst_k in [
+            ("roe", "roe"),
+            ("revenueGrowth", "revG"),
+            ("grossMargin", "gm"),
+            ("netMargin", "nm"),
+            ("operatingMargin", "om"),
+        ]:
+            raw_v = data_map.get(src_k)
+            num_v = latest_non_null(raw_v) if isinstance(raw_v, list) else (float(raw_v) if isinstance(raw_v, (int, float)) else None)
+            if num_v is not None:
+                val[dst_k] = round(num_v * 100 if abs(num_v) <= 2 else num_v, 1)
+        if val:
+            val["src"] = "compare"
+            stocks[k]["fin"] = val
+
+    # 5b. shared/yf-consensus.json fallback for fin metrics (roe, revG, gm, om)
+    yf_obj = load_json("shared/yf-consensus.json")
+    for c, rec in (yf_obj.get("stocks") or {}).items():
+        k = norm_code(c)
+        if k not in stocks or not isinstance(rec, dict):
+            continue
+        fin = stocks[k].get("fin") or {}
+        changed = False
+        for src_k, dst_k in [("roe", "roe"), ("revenueGrowth", "revG"), ("grossMargin", "gm"), ("operatingMargin", "om")]:
+            if dst_k not in fin and isinstance(rec.get(src_k), (int, float)):
+                v = float(rec[src_k])
+                fin[dst_k] = round(v * 100 if abs(v) <= 2 else v, 1)
+                changed = True
+        if changed:
+            fin.setdefault("src", "yf")
+            stocks[k]["fin"] = fin
+
+    # 6. AHPremium/data/ah_data.js — A/H premium & historical percentile for dual-listed HK stocks
+    ah_obj = load_js_json("AHPremium/data/ah_data.js")
+    ah_asof = (ah_obj.get("meta") or {}).get("asof") or ""
+    for item in (ah_obj.get("stocks") or []):
+        hk_c = norm_code(item.get("hk"))
+        if not hk_c or hk_c not in stocks:
+            continue
+        prem = item.get("latestPrem")
+        if prem is None:
+            continue
+        ser = item.get("series") or []
+        prems = [float(r[3]) for r in ser if isinstance(r, list) and len(r) >= 4 and isinstance(r[3], (int, float))]
+        pct = None
+        if len(prems) >= 5:
+            below = sum(1 for x in prems if x <= float(prem))
+            pct = round(below / len(prems) * 100.0, 0)
+        stocks[hk_c]["ah"] = {
+            "a": str(item.get("a") or ""),
+            "p": round(float(prem), 2),
+            "pa": round(float(item["latestA"]), 2) if item.get("latestA") is not None else None,
+            "ph": round(float(item["latestH"]), 2) if item.get("latestH") is not None else None,
+            "pp": pct,
+        }
+
+    # 7. announcement/data/events.js — recent 14-day key announcements for HK stocks
+    ann_obj = load_js_json("announcement/data/events.js")
+    ann_asof = ann_obj.get("asof") or ""
+    t0 = datetime.date.fromisoformat(today_iso)
+    cutoff_ymd = (t0 - datetime.timedelta(days=14)).strftime("%Y%m%d")
+    ann_by_code = {}
+    for row in (ann_obj.get("rows") or []):
+        # cols: ['i','m','c','t','d','k','p','u','s','g','x']
+        if len(row) < 6 or row[1] != "HK":
+            continue
+        d_raw = str(row[4] or "")
+        ymd = d_raw[:8]
+        if len(ymd) != 8 or ymd < cutoff_ymd:
+            continue
+        kinds = [x.strip() for x in str(row[5] or "").split(",") if x.strip()]
+        if not any(x in ANN_KEEP_KINDS for x in kinds):
+            continue
+        k = norm_code(row[2])
         if k not in stocks:
             continue
-        if isinstance(rec, dict):
-            val = {}
-            for src_k, dst_k in [("roe", "roe"), ("revenueGrowth", "revG"), ("grossMargin", "gm"), ("netMargin", "nm")]:
-                v = rec.get(src_k)
-                if isinstance(v, (int, float)):
-                    val[dst_k] = round(v * 100 if abs(v) <= 2 else v, 1)
-            if val:
-                stocks[k]["fin"] = val
+        ds = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
+        title = t2s(str(row[3] or "")).strip()[:36]
+        bucket = ann_by_code.setdefault(k, [])
+        if len(bucket) < 3:
+            bucket.append([ds, ",".join(kinds), title])
+    for k, items in ann_by_code.items():
+        stocks[k]["ann"] = items
 
-    return stocks, sh.get("asof_daily") or "", sh.get("asof_si") or "", (hk_dates[-1] if hk_dates else "")
+    asof = {
+        "short_daily": sh.get("asof_daily") or "",
+        "short_si": sh.get("asof_si") or "",
+        "hkconnect": hk_dates[-1] if hk_dates else "",
+        "technical": tech_asof,
+        "ah": ah_asof,
+        "ann": ann_asof,
+    }
+    return stocks, asof, sp_dates
 
 
 def build_l3_snapshot():
@@ -284,16 +486,17 @@ def build_l3_snapshot():
     today_iso = now_cn.strftime("%Y-%m-%d")
     macro = build_macro_snapshot()
     cal_upcoming = build_calendar_upcoming(today_iso)
-    stocks, sh_daily, sh_si, hkc_asof = build_stocks_index()
+    stocks, asof, sp_dates = build_stocks_index(today_iso)
+    asof["macro"] = macro.get("updated") or ""
+
+    l1 = load_json("shared/l1-governance.json")
+    fx = l1.get("fx") or {}
 
     payload = {
         "generated_at": now_cn.strftime("%Y-%m-%d %H:%M"),
-        "asof": {
-            "short_daily": sh_daily,
-            "short_si": sh_si,
-            "hkconnect": hkc_asof,
-            "macro": macro.get("updated") or "",
-        },
+        "asof": asof,
+        "fx": fx,
+        "sp_dates": sp_dates,
         "macro": macro,
         "calendar_14d": cal_upcoming,
         "stocks": stocks,
@@ -302,8 +505,9 @@ def build_l3_snapshot():
     OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     sz_kb = OUT.stat().st_size / 1024
     print(f"[L3 Snapshot] Wrote {OUT} ({sz_kb:.1f} KB, {len(stocks)} stocks, {len(cal_upcoming)} upcoming cal events)")
-    if "09903" in stocks:
-        print("[L3 Snapshot] Sample 09903:", stocks["09903"])
+    for sample in ("00700", "01088", "09903"):
+        if sample in stocks:
+            print(f"[L3 Snapshot] Sample {sample}:", stocks[sample])
     return payload
 
 
