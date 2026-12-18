@@ -212,6 +212,31 @@ for rel, idx_name, norm_fn in [
                 if item.get("name") and c not in CN_NAMES:
                     CN_NAMES[c] = item["name"]
 
+
+# Merge authoritative unified universe (shared/universe.json)
+_uni_j = load_local_json("shared/universe.json")
+if isinstance(_uni_j, dict):
+    IDX_SETS.setdefault("港股通", set())
+    for _item in _uni_j.get("a", []):
+        _c = norm_a(_item.get("raw_code", ""))
+        if not _c: continue
+        if _item.get("name"): CN_NAMES[_c] = _item["name"]
+        for _ix in _item.get("indices", []):
+            if _ix == "CSI300": IDX_SETS["沪深300"].add(_c)
+            elif _ix == "ChiNext": IDX_SETS["创业板"].add(_c)
+            elif _ix == "STAR50": IDX_SETS["科创50"].add(_c)
+    for _item in _uni_j.get("hk", []):
+        _c = norm_hk(_item.get("code", ""))
+        if not _c: continue
+        if _item.get("name"): CN_NAMES[_c] = _item["name"]
+        IDX_SETS["港股通"].add(_c)
+    for _item in _uni_j.get("us", []):
+        _c = norm_us(_item.get("code", ""))
+        if not _c: continue
+        for _ix in _item.get("indices", []):
+            if _ix == "SPX500": IDX_SETS["SPX500"].add(_c)
+            elif _ix == "NDX100": IDX_SETS["NDX100"].add(_c)
+
 US_CN_NAMES = {
     "AAPL": "苹果", "MSFT": "微软", "NVDA": "英伟达", "AMZN": "亚马逊", "GOOGL": "谷歌", "GOOG": "谷歌",
     "META": "Meta", "TSLA": "特斯拉", "AVGO": "博通", "TSM": "台积电", "JPM": "摩根大通", "V": "Visa",

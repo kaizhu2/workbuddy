@@ -219,6 +219,21 @@
         <div class="tcard"><div class="th"><b>融券余额最高（A股直接空头）</b><span class="badge up">TOP 15</span></div><div id="t_cn_sec"></div></div>
         <div class="tcard"><div class="th"><b>融资占流通市值最高（高杠杆拥挤）</b><span class="badge up">TOP 15</span></div><div id="t_cn_ratio"></div></div>
       </div>
+    
+      <div class="sh" id="cnUniMarginSec"><span class="en">A-Share Unified Pool · 3Y Margin Financing</span><h2>统一股票池 A 股两融 3 年全景（390 只 · PIT T+1）</h2><div class="line"></div></div>
+      <p class="sub">基于沪深 300 + 创业板指 + 科创 50 统一股票池的 3 年日频两融数据（东方财富 <code>RPTA_WEB_RZRQ_GGMX</code>），展示融资余额占流通市值比与近 20 日融资净买入强度；点击任意行展开 3 年融资余额与评分轨迹。页面同时提供 <code>window.ShortScoreAPI.getScore(ticker, date)</code> 接口。</p>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+        <input id="cnUniSearch" type="text" placeholder="搜索 A 股代码 / 简称 / 行业，如 600519、宁德…" style="height:32px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);width:260px;font:inherit">
+        <span id="cnUniInfo" style="font-size:12px;color:var(--ink3)"></span>
+      </div>
+      <div id="cnUniChartWrap" style="display:none;margin-bottom:12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)">
+        <div id="cnUniChartTitle" style="font-size:12.5px;font-weight:700;margin-bottom:6px"></div>
+        <div id="cnUniChart" style="width:100%;height:240px"></div>
+      </div>
+      <div class="tcard"><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <thead><tr><th style="text-align:left;padding:6px">代码 / 简称</th><th style="text-align:left;padding:6px">行业</th><th style="text-align:right;padding:6px">融资余额(亿)</th><th style="text-align:right;padding:6px">占流通市值%</th><th style="text-align:right;padding:6px">5日净买入(亿)</th><th style="text-align:right;padding:6px">20日净买入(亿)</th><th style="text-align:right;padding:6px">20日强度%</th><th style="text-align:right;padding:6px">两融得分</th></tr></thead>
+        <tbody id="cnUniBody"><tr><td colspan="8" style="padding:14px;text-align:center;color:var(--ink3)">正在载入 A 股 3 年两融数据…</td></tr></tbody>
+      </table></div></div>
     </div><!-- /#cnPanel -->
   </section>
 

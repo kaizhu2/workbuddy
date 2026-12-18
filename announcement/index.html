@@ -2111,5 +2111,39 @@ showDataTime();
 })();
 loadCloudWL();
 </script>
+
+<script>
+(function(){
+  'use strict';
+  var _ibP = fetch('./data/insider_buyback.json?v=' + Date.now().toString().slice(0,-5)).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  function normC(raw){
+    var s = String(raw||'').trim().toUpperCase().replace(/^(HK|SH|SZ|SS|US):/,'').replace(/\.(HK|SH|SZ|SS|US)$/,'');
+    if(/^\d{1,5}$/.test(s)) while(s.length<5) s='0'+s;
+    return s;
+  }
+  function asofIdx(dates, dt){
+    if(!dates||!dates.length) return -1;
+    if(!dt) return dates.length-1;
+    var td=String(dt).slice(0,10), lo=0, hi=dates.length-1, ans=-1;
+    while(lo<=hi){ var m=(lo+hi)>>1; if(dates[m]<=td){ ans=m; lo=m+1; } else hi=m-1; }
+    return ans;
+  }
+  // In-page PIT scoring interface: AnnouncementScoreAPI.getScore(ticker, date)
+  window.AnnouncementScoreAPI = {
+    getScore: function(ticker, date){
+      return _ibP.then(function(d){
+        if(!d) return null;
+        var cid = normC(ticker);
+        var arr = (d.scores||{})[cid];
+        if(!arr) return null;
+        var idx = asofIdx(d.dates, date);
+        if(idx < 0) return null;
+        var lat = (d.latest||{})[cid] || {};
+        return { ticker: cid, pit_asof_date: d.dates[idx], insider_buyback_score: arr[idx], n_buy90: lat.n_buy90||0, n_sell90: lat.n_sell90||0 };
+      });
+    }
+  };
+})();
+</script>
 </body>
 </html>

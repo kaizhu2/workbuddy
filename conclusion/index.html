@@ -54,7 +54,7 @@
 <body>
 <header>
   <div class="hd">
-    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>综合投资结论 · 17维PIT</span></a>
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>综合投资结论 · 21维PIT</span></a>
     <nav>
       <a href="../brief/">投研晨报</a>
       <a class="on" href="./">综合结论</a>
@@ -67,12 +67,12 @@
 </header>
 
 <div class="wrap">
-  <h1>综合投资结论 <span>17 维全站卡片 PIT 评分合成 · 1,501 只三地统一股票池</span></h1>
+  <h1>综合投资结论 <span>21 维全站卡片 PIT 评分合成 · 1,501 只三地统一股票池</span></h1>
   <p class="lead">将宏观、板块拥挤度、ETF资金流、13F、公募重仓、港股通、CCASS、技术面、资金量价、做空、期权、AH溢价、NTM估值、基本面、财务质量、解禁与事件公告抽象为严格无未来函数的 <code>getScore(ticker, date)</code> 接口，采用步进样本外 ICIR 优化权重与宏观状态调节得出综合结论。点击任意股票行可展开 3 年各维度历史评分折线图。</p>
 
   <div class="top-tabs">
     <button class="top-tab on" data-view="pool">三地股票池综合评分榜</button>
-    <button class="top-tab" data-view="backtest">步进回测与 17 维因子有效性</button>
+    <button class="top-tab" data-view="backtest">步进回测与 21 维因子有效性</button>
   </div>
 
   <!-- VIEW 1: STOCK POOL -->
@@ -147,7 +147,7 @@
       </div>
     </div>
     <div class="panel pad">
-      <h3 style="margin:0 0 10px">17 维评分接口 PIT 对齐口径、样本内外 IC/ICIR 与模型权重</h3>
+      <h3 style="margin:0 0 10px">21 维评分接口 PIT 对齐口径、样本内外 IC/ICIR 与模型权重</h3>
       <div class="tblwrap">
         <table>
           <thead><tr><th>维度名称</th><th>来源卡片</th><th>频率 / PIT滞后</th><th>适用市场</th><th class="num">IS IC</th><th class="num">IS ICIR</th><th class="num">OOS IC</th><th class="num">OOS ICIR</th><th class="num">OOS胜率</th><th class="num">模型权重</th></tr></thead>
@@ -263,7 +263,7 @@
   }
 
   function populateDrawer(code, container) {
-    container.innerHTML = '<div class="mut" style="padding:10px">正在加载 3 年 17 维历史评分轨迹…</div>';
+    container.innerHTML = '<div class="mut" style="padding:10px">正在加载 3 年 21 维历史评分轨迹…</div>';
     WorkBuddyFactorAPI.getHistory(code).then(function (histData) {
       if (!histData) {
         container.innerHTML = '<div class="mut">暂无该标的 3 年历史评分数据</div>';
@@ -356,7 +356,7 @@
         '<td class="num">' + fmtN(r.d && r.d.technical, 0) + '</td>' +
         '<td class="num">' + fmtN(r.d && r.d.fundamental, 0) + '</td>' +
         '<td class="num">' + fmtN(r.d && r.d.ntm_val, 0) + '</td>' +
-        '<td class="num mut">' + r.cov + '/17</td>' +
+        '<td class="num mut">' + r.cov + '/21</td>' +
         '<td>' + drivers + '</td>' +
       '</tr>';
       if (isExp) {
@@ -392,7 +392,7 @@
       '<div class="kpi"><div class="k">OOS Rank IC / ICIR</div><div class="v num">' + oos.ic_mean.toFixed(4) + '</div><div class="s">ICIR ' + oos.icir.toFixed(2) + ' (' + bt.oos_range[0] + ' ~ ' + bt.oos_range[1] + ')</div></div>' +
       '<div class="kpi"><div class="k">OOS 多头 Top20% 年化</div><div class="v num pos">+' + oos.lo.ann_ret.toFixed(2) + '%</div><div class="s">夏普 ' + oos.lo.sharpe.toFixed(2) + ' · 回撤 ' + oos.lo.mdd.toFixed(1) + '%</div></div>' +
       '<div class="kpi"><div class="k">OOS 多空 Q5-Q1 年化</div><div class="v num pos">+' + oos.ls.ann_ret.toFixed(2) + '%</div><div class="s">净夏普 ' + oos.ls.sharpe.toFixed(2) + ' · 回撤 ' + oos.ls.mdd.toFixed(1) + '%</div></div>' +
-      '<div class="kpi"><div class="k">优化模型 vs 等权基准</div><div class="v num">' + oos.ls.sharpe.toFixed(2) + ' vs ' + eq.ls.sharpe.toFixed(2) + '</div><div class="s">ICIR 步进加权夏普提升 +' + (oos.ls.sharpe - eq.ls.sharpe).toFixed(2) + '</div></div>';
+      '<div class="kpi"><div class="k">21维 vs 17维 OOS 提升</div><div class="v num pos">' + oos.ls.sharpe.toFixed(2) + ' vs ' + (bt.oos_17d ? bt.oos_17d.ls.sharpe.toFixed(2) : eq.ls.sharpe.toFixed(2)) + '</div><div class="s">多空年化 +' + (bt.oos_17d ? (oos.ls.ann_ret - bt.oos_17d.ls.ann_ret).toFixed(2) : '0') + '% · 等权夏普 ' + eq.ls.sharpe.toFixed(2) + '</div></div>';
 
     if (btChartInst) { try { btChartInst.dispose(); } catch (e) {} }
     btChartInst = echarts.init(document.getElementById('btChart'));

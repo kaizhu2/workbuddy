@@ -1,10 +1,10 @@
 {
   "schema_version": "1.1.0",
-  "generated_at": "2026-12-19 06:55",
+  "generated_at": "2026-12-19 07:37",
   "fx": {
-    "USDCNY": 6.7017,
-    "HKDCNY": 0.8549,
-    "USDHKD": 7.8392,
+    "USDCNY": 6.6947,
+    "HKDCNY": 0.8557,
+    "USDHKD": 7.8237,
     "asof": "2026-12-18",
     "source": "L1 Unified FX (PBOC/HKEX aligned)"
   },
@@ -91,7 +91,7 @@
       ],
       "workflow": "updates-manifest.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 22:22",
+      "updated_at": "2026-12-18 16:32",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -117,7 +117,7 @@
       ],
       "workflow": "updates-manifest.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 22:22",
+      "updated_at": "2026-12-18 16:32",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -130,7 +130,7 @@
       ],
       "workflow": "updates-manifest.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 22:22",
+      "updated_at": "2026-12-18 16:32",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -210,7 +210,7 @@
       ],
       "workflow": "update-jijin.yml",
       "cadence": "weekly",
-      "updated_at": "2026-12-18 18:22",
+      "updated_at": "2026-12-18 16:36",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -265,7 +265,7 @@
       ],
       "workflow": "short-update.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 17:52",
+      "updated_at": "2026-12-18 17:21",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -319,7 +319,7 @@
       ],
       "workflow": "peband-foreign-ratings.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 23:17",
+      "updated_at": "2026-12-18 16:31",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -348,7 +348,7 @@
       ],
       "workflow": "fraud-weekly.yml",
       "cadence": "live",
-      "updated_at": "2026-12-06 18:04",
+      "updated_at": "2026-12-05 21:46",
       "status": "ok",
       "age_days": 0,
       "label": "实时拉取"
@@ -374,9 +374,9 @@
       ],
       "workflow": "announcement-update.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-19 06:13",
+      "updated_at": "2026-12-18 16:47",
       "status": "ok",
-      "age_days": 0,
+      "age_days": 1,
       "label": "最新"
     },
     "lockup": {
@@ -414,7 +414,7 @@
       ],
       "workflow": "rutongfenxi-daily.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 18:50",
+      "updated_at": "2026-12-18 16:32",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -440,7 +440,7 @@
       ],
       "workflow": "semiconductor-daily.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 21:08",
+      "updated_at": "2026-12-18 08:25",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -466,7 +466,7 @@
       ],
       "workflow": "pharma-daily.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 21:08",
+      "updated_at": "2026-12-18 07:57",
       "status": "ok",
       "age_days": 1,
       "label": "最新"
@@ -494,9 +494,9 @@
       ],
       "workflow": "metals-daily.yml",
       "cadence": "daily",
-      "updated_at": "2026-12-18 21:23",
+      "updated_at": "2026-12-17 21:53",
       "status": "ok",
-      "age_days": 1,
+      "age_days": 2,
       "label": "最新"
     },
     "auto": {

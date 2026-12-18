@@ -6,7 +6,7 @@ import urllib.request
 import urllib.parse
 import pandas as pd, numpy as np
 
-UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0 Safari/537.36"}
+UA = {"User-Agent": "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"}
 OUT = os.environ.get("ETF_HOME") or os.path.dirname(os.path.abspath(__file__))
 NOW = pd.Timestamp.now(tz="Asia/Shanghai")
 TODAY = NOW.strftime("%Y-%m-%d")
@@ -27,7 +27,7 @@ def get(url, tries=4, timeout=25, headers=None, enc=None):
     print("  FAIL", url[:80], repr(last)[:80], file=sys.stderr)
     return None
 
-def tx_kline(code, n=320):
+def tx_kline(code, n=850):
     u = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,{n},qfq"
     t = get(u, tries=6)
     if not t: return None
@@ -44,7 +44,7 @@ def tx_kline(code, n=320):
     df = pd.DataFrame(recs, columns=["date", "open", "close", "high", "low", "vol"])
     return df.drop_duplicates("date").sort_values("date").reset_index(drop=True)
 
-def sina_kline(code, n=320):
+def sina_kline(code, n=850):
     """腾讯 501/限流时的备用源：新浪日线（成交量单位=股，换算成手）"""
     u = ("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData"
          f"?symbol={code}&scale=240&ma=no&datalen={n}")
@@ -67,7 +67,7 @@ def sina_kline(code, n=320):
     df = pd.DataFrame(recs, columns=["date", "open", "close", "high", "low", "vol"])
     return df.drop_duplicates("date").sort_values("date").reset_index(drop=True)
 
-def yahoo_hist(sym, rng="14mo"):
+def yahoo_hist(sym, rng="3y"):
     """美股 ETF / 指数主力数据源：Yahoo Finance Chart API（稳定支持 IBIT 等及指数 ^GSPC/^NDX）"""
     qsym = urllib.parse.quote(sym, safe="")
     u = f"https://query1.finance.yahoo.com/v8/finance/chart/{qsym}?range={rng}&interval=1d"
@@ -107,7 +107,7 @@ def curl_get(url, tries=3, timeout=30):
     for i in range(tries):
         try:
             p = subprocess.run(["curl", "-sS", "--max-time", str(timeout),
-                                "-H", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0 Safari/537.36",
+                                "-H", "User-Agent: Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)",
                                 "-H", "Accept: application/json, text/plain, */*",
                                 "-H", "Accept-Language: en-US,en;q=0.9",
                                 url], capture_output=True, text=True)
@@ -119,7 +119,7 @@ def curl_get(url, tries=3, timeout=30):
     print("  FAIL", url[:80], file=sys.stderr)
     return None
 
-def nq_hist(sym, frm="2025-08-01", to=None):
+def nq_hist(sym, frm="2023-12-01", to=None):
     """美股 ETF 备用数据源：Nasdaq 官方历史行情"""
     to = to or time.strftime("%Y-%m-%d")
     u = (f"https://api.nasdaq.com/api/quote/{sym}/historical?assetclass=etf"
@@ -139,7 +139,7 @@ def nq_hist(sym, frm="2025-08-01", to=None):
     df = pd.DataFrame(recs, columns=["date", "open", "close", "high", "low", "vol"])
     return df.drop_duplicates("date").sort_values("date").reset_index(drop=True)
 
-def bn_klines(sym, limit=400):
+def bn_klines(sym, limit=1000):
     u = f"https://data-api.binance.vision/api/v3/klines?symbol={sym}&interval=1d&limit={limit}"
     t = get(u)
     if not t: return None
@@ -315,7 +315,7 @@ CATS = [
 
 HK_MED_NAMES = ["hk02269", "hk06160", "hk01801", "hk01093", "hk01177", "hk09926", "hk01530", "hk03692"]
 
-def hk_med_index(n=320):
+def hk_med_index(n=850):
     dfs = []
     for c in HK_MED_NAMES:
         d = tx_kline(c, n)
@@ -357,7 +357,7 @@ def main():
             eff_mkt = "CN" if code[:2] in ("sh", "sz") else ("HK" if code[:2] == "hk" else mkt)
             d = trim_partial(d, eff_mkt)
         cache[code] = d
-        time.sleep(0.25 if code[:2] not in ("sh", "sz", "hk") else 0.35)
+        time.sleep(0.05)
         return d
 
     def code_fx(code):
@@ -380,7 +380,7 @@ def main():
                 print("   skip", code, flush=True); continue
             mult = 100.0 if code[:2] in ("sh", "sz") else 1.0     # A股ETF成交量单位=手
             fx = code_fx(code)
-            d = enrich(df, mult, fx).tail(250).reset_index(drop=True)
+            d = enrich(df, mult, fx).tail(760).reset_index(drop=True)
             last = d.iloc[-1]
             funds.append(dict(code=code, label=label,
                               series=[[r.date, round(r.close, 4), round(r.flow, 3), round(r.amount, 4)] for r in d.itertuples()],
@@ -399,7 +399,7 @@ def main():
             df = kline(code, c.get("bench_mkt", c["mkt"]))
             if df is None or len(df) < 60:
                 print("   bench skip", code, flush=True); continue
-            d = df.tail(250).reset_index(drop=True)
+            d = df.tail(760).reset_index(drop=True)
             benches.append(dict(code=code, label=label,
                                 series=[[r.date, round(r.close, 4)] for r in d.itertuples()],
                                 px=round(float(d["close"].iloc[-1]), 2),
@@ -408,7 +408,7 @@ def main():
         out["cats"].append(dict(key=c["key"], name=c["name"], short=c["short"], mkt=c["mkt"],
                                 funds=funds, bench=benches))
         json.dump(out, open(f"{OUT}/raw.json", "w"), ensure_ascii=False)
-        time.sleep(0.3)
+        time.sleep(0.05)
 
     # 实时快照
     live = {}

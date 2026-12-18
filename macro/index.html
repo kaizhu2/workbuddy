@@ -1020,6 +1020,66 @@
   </div>
 </section>
 
+
+<section style="margin:18px 0;padding:16px 18px;border:1px solid var(--line,#e2e8f0);border-radius:12px;background:var(--panel,#fff)">
+  <h3 style="margin:0 0 6px;font-size:15px">个股宏观敏感度与顺风/逆风查询（250 日滚动回归 · 美债10Y / 信用利差 / 美元人民币 / 油金铜）</h3>
+  <p style="margin:0 0 10px;font-size:12.5px;color:var(--ink3,#64748b)">基于 1,501 只统一股票池近 3 年滚动 250 日岭回归计算个股对 6 大宏观因子的敏感度 Beta 与宏观顺风分（0~100）。页面内置 <code>window.MacroScoreAPI.getScore(ticker, date)</code> 接口。</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+    <input id="mbInput" type="text" placeholder="输入股票代码，如 601899 / 00700 / NVDA" style="height:32px;padding:0 10px;border:1px solid var(--line,#cbd5e1);border-radius:7px;background:var(--panel2,#f8fafc);color:var(--ink,#0f172a);width:260px;font:inherit">
+    <button id="mbBtn" type="button" style="height:32px;padding:0 14px;border-radius:7px;border:none;background:#2563eb;color:#fff;cursor:pointer;font-weight:600">查询宏观 Beta</button>
+    <span id="mbRes" style="font-size:12.5px"></span>
+  </div>
+</section>
+<script>
+(function(){
+  'use strict';
+  var _mbP = fetch('./data/macro_beta.json?v=' + Date.now().toString().slice(0,-5)).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  function normC(raw){
+    var s = String(raw||'').trim().toUpperCase().replace(/^(HK|SH|SZ|SS|US):/,'').replace(/\.(HK|SH|SZ|SS|US)$/,'');
+    if(/^\d{1,5}$/.test(s)) while(s.length<5) s='0'+s;
+    return s;
+  }
+  function asofIdx(dates, dt){
+    if(!dates||!dates.length) return -1;
+    if(!dt) return dates.length-1;
+    var td=String(dt).slice(0,10), lo=0, hi=dates.length-1, ans=-1;
+    while(lo<=hi){ var m=(lo+hi)>>1; if(dates[m]<=td){ ans=m; lo=m+1; } else hi=m-1; }
+    return ans;
+  }
+  // In-page PIT scoring interface: MacroScoreAPI.getScore(ticker, date)
+  window.MacroScoreAPI = {
+    getScore: function(ticker, date){
+      return _mbP.then(function(d){
+        if(!d) return null;
+        var cid = normC(ticker);
+        var arr = (d.scores||{})[cid];
+        if(!arr) return null;
+        var idx = asofIdx(d.dates, date);
+        if(idx < 0) return null;
+        var lat = (d.latest||{})[cid] || {};
+        return { ticker: cid, name: lat.n || cid, market: lat.m || '', pit_asof_date: d.dates[idx], macro_beta_score: arr[idx], betas: lat.b || null };
+      });
+    }
+  };
+  function showMB(raw){
+    var el = document.getElementById('mbRes');
+    if(!el) return;
+    window.MacroScoreAPI.getScore(raw).then(function(res){
+      if(!res){ el.innerHTML = '<span style="color:#dc2626">未找到该标的宏观敏感度数据</span>'; return; }
+      var b = res.betas || {};
+      el.innerHTML = '<b>' + res.ticker + ' ' + res.name + '</b> · 宏观顺风分 <b>' + (res.macro_beta_score!=null?res.macro_beta_score.toFixed(1):'—') + '</b> ｜ ' +
+        '美债10Y: <b>' + (b.us10y!=null?b.us10y:'—') + '</b> · 信用: <b>' + (b.credit!=null?b.credit:'—') + '</b> · 美元人民币: <b>' + (b.usdcny!=null?b.usdcny:'—') + '</b> · 油: <b>' + (b.oil!=null?b.oil:'—') + '</b> · 金: <b>' + (b.gold!=null?b.gold:'—') + '</b> · 铜: <b>' + (b.copper!=null?b.copper:'—') + '</b>';
+    });
+  }
+  var btn = document.getElementById('mbBtn'), inp = document.getElementById('mbInput');
+  if(btn && inp){
+    btn.addEventListener('click', function(){ showMB(inp.value); });
+    inp.addEventListener('keydown', function(e){ if(e.key==='Enter') showMB(inp.value); });
+    inp.value = '601899';
+    showMB('601899');
+  }
+})();
+</script>
 <footer>
   <div>
     <b style="color:var(--ink2)">GLOBAL MACRO DESK</b> · 与 <a href="../index.html">HK Research Desk</a> ·

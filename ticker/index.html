@@ -13,6 +13,7 @@
 <script src="../shared/unified-echarts.js"></script>
 <link rel="stylesheet" href="../colorscheme.css">
 <script src="../colorscheme.js"></script>
+<script src="../shared/factor-api.js"></script>
 <style>
   .ac-wrap{position:relative;display:inline-block}
   .ac-list{position:absolute;top:100%;left:0;right:0;z-index:50;margin-top:4px;max-height:280px;overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);display:none}
@@ -37,6 +38,14 @@
   .empty-box{padding:12px 0;font-size:12.5px;color:var(--ink3)}
   .kpi .v.sm{font-size:19px}
   @media(max-width:640px){.ac-wrap,#qCode{width:100%!important}}
+  .fc-tag{padding:4px 9px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--ink2);font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+  .fc-tag.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
+  .fc-badge{display:inline-block;padding:2px 9px;border-radius:5px;font-size:12px;font-weight:700}
+  .fc-strong_buy{background:rgba(13,148,136,.16);color:#0d9488}
+  .fc-buy{background:rgba(37,99,235,.14);color:#2563eb}
+  .fc-hold{background:rgba(148,163,184,.18);color:var(--ink2)}
+  .fc-sell{background:rgba(217,119,6,.16);color:#d97706}
+  .fc-avoid{background:rgba(220,38,38,.16);color:#dc2626}
 </style>
 </head>
 <body>
@@ -45,6 +54,7 @@
     <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>单股全景 · L3</span></a>
     <nav>
       <a href="../brief/">投研晨报</a>
+      <a href="../conclusion/">综合结论</a>
       <a class="on" href="./">单股全景</a>
       <a href="../portfolio/">组合风控</a>
       <a href="../index.html">返回首页</a>
@@ -70,6 +80,8 @@
       <a href="?code=09988" class="tag2 blue">09988 阿里巴巴</a>
       <a href="?code=02525" class="tag2 blue">02525 禾赛-W</a>
       <a href="?code=01088" class="tag2 blue">01088 中国神华</a>
+      <a href="?code=600519" class="tag2 blue">600519 贵州茅台</a>
+      <a href="?code=NVDA" class="tag2 blue">NVDA 英伟达</a>
     </div>
   </div>
 
@@ -500,6 +512,7 @@
         '<div class="kpi"><div class="k">回补天数 (DTC)</div><div class="v num ' + (st.dtc>=10?'neg':'') + '">' + (st.dtc!=null?(fmtN(st.dtc,1)+' 天'):'—') + '</div><div class="s">淡仓股数 ÷ 近20日均量</div></div>' +
       '</div>' +
 
+      '<div id="factorConclusionBox"></div>' +
       '<div class="grid-2">' +
         '<div class="panel pad"><div class="sec-hd"><h3>五维综合信号雷达</h3><span class="mut" style="font-size:11.5px">0–100 归一化（越高越利好/安全）</span></div><div id="radarChart" class="chart-box"></div></div>' +
         '<div style="display:flex;flex-direction:column;gap:16px">' + (techHtml || '<div class="panel pad"><h3>量化技术面评分</h3><p class="empty-box">该标的暂未进入 technical/scores.json（覆盖 866 只港股通标的）。</p></div>') + (finHtml || '') + (ahHtml || '') + '</div>' +
@@ -578,6 +591,87 @@
       renderSparkline('spSr', spDates, sp.s, '沽空占比 (%)', '%', '#c8322b');
       if(sp.h) renderSparkline('spHkc', spDates, sp.h, '港股通持股 (%)', '%', '#1f8a5f');
     }
+    renderFactorConclusion(code);
+  }
+
+  function renderFactorConclusion(code) {
+    var box = document.getElementById('factorConclusionBox');
+    if (!box || !window.WorkBuddyFactorAPI) return;
+    box.innerHTML = '<div class="panel pad" style="margin-bottom:16px"><span class="mut" style="font-size:12.5px">正在加载 21 维 PIT 综合投资结论与 3 年历史评分轨迹…</span></div>';
+    WorkBuddyFactorAPI.getHistory(code).then(function (histData) {
+      if (!histData || !histData.meta) {
+        box.innerHTML = '<div class="panel pad" style="margin-bottom:16px"><span class="mut" style="font-size:12.5px">该标的暂未进入 1,501 只三地统一股票池（A股沪深300+创业板+科创50 / 港股通ADT&gt;1000万 / 美股SPX500+NDX100），<a href="../conclusion/">查看全部综合投资结论 →</a></span></div>';
+        return;
+      }
+      var r = histData.meta;
+      var dimMap = {};
+      (histData.dimensions || []).forEach(function (d) { dimMap[d.key] = d; });
+      var availDims = Object.keys(histData.series || {}).filter(function (k) { return k !== 'comp'; });
+      var selected = ['comp'];
+      var chgTxt = r.chg4 != null ? ((r.chg4 > 0 ? '+' : '') + r.chg4.toFixed(1)) : '—';
+      var tagsHtml = '<button class="fc-tag on" data-dim="comp">综合得分 <b>' + fmtN(r.sc, 1) + '</b></button>';
+      (histData.dimensions || []).forEach(function (dm) {
+        if (availDims.indexOf(dm.key) < 0) return;
+        var v = r.d && r.d[dm.key] != null ? r.d[dm.key] : null;
+        tagsHtml += '<button class="fc-tag" data-dim="' + dm.key + '" title="' + esc(dm.card + ' · ' + dm.freq + ' · ' + dm.lag) + '">' + esc(dm.name) + ' <b>' + fmtN(v, 0) + '</b></button>';
+      });
+
+      box.innerHTML =
+        '<div class="panel pad" style="margin-bottom:16px;border-left:4px solid var(--blue,#2b5f8a)">' +
+          '<div class="sec-hd">' +
+            '<h3>多卡片综合投资结论 <span class="fc-badge fc-' + esc(r.rk) + '">' + esc(r.rt) + '</span> <span class="l1-src-badge">21维PIT · 覆盖 ' + r.cov + '/17</span></h3>' +
+            '<a href="../conclusion/" style="font-size:12px">查看三地全池评分榜 & 回测 →</a>' +
+          '</div>' +
+          '<div class="kpis" style="margin:6px 0 10px">' +
+            '<div class="kpi"><div class="k">综合投资得分</div><div class="v num sm">' + fmtN(r.sc, 1) + '</div><div class="s">0~100 步进ICIR模型</div></div>' +
+            '<div class="kpi"><div class="k">近 4 周得分变动</div><div class="v num sm ' + (r.chg4 > 0 ? 'pos' : (r.chg4 < 0 ? 'neg' : '')) + '">' + chgTxt + '</div><div class="s">截至 ' + esc(histData.dates[histData.dates.length - 1] || '') + '</div></div>' +
+            '<div class="kpi"><div class="k">核心多头驱动</div><div class="v" style="font-size:12.5px;line-height:1.4;font-weight:600;color:#0d9488">' + (r.bull && r.bull.length ? esc(r.bull.join(' · ')) : '均衡中性') + '</div><div class="s">高分维度 Top 3</div></div>' +
+            '<div class="kpi"><div class="k">主要风险警示</div><div class="v" style="font-size:12.5px;line-height:1.4;font-weight:600;color:#dc2626">' + (r.bear && r.bear.length ? esc(r.bear.join(' · ')) : '无显著红灯') + '</div><div class="s">低分维度 Top 3</div></div>' +
+          '</div>' +
+          '<div class="mut" style="font-size:11.5px;margin-bottom:6px">点击标签切换或叠加 3 年历史评分折线（最多同时叠加 4 条）：</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px" id="fcTagBar">' + tagsHtml + '</div>' +
+          '<div id="fcHistChart" style="width:100%;height:250px"></div>' +
+        '</div>';
+
+      var chartEl = document.getElementById('fcHistChart');
+      var fcChart = null;
+      function drawFC() {
+        if (!chartEl || !window.echarts) return;
+        if (fcChart) { try { fcChart.dispose(); } catch (e) {} }
+        fcChart = echarts.init(chartEl);
+        CHARTS.push(fcChart);
+        var palette = ['#2563eb', '#0d9488', '#d97706', '#dc2626', '#7c3aed'];
+        var series = selected.map(function (dk, idx) {
+          var nm = dk === 'comp' ? '综合得分' : ((dimMap[dk] && dimMap[dk].name) || dk);
+          var col = dk === 'comp' ? '#2563eb' : palette[(idx + 1) % palette.length];
+          return {
+            name: nm, type: 'line', data: histData.series[dk] || [], smooth: true, showSymbol: false,
+            lineStyle: { width: dk === 'comp' ? 2.5 : 1.8, color: col },
+            itemStyle: { color: col },
+            areaStyle: dk === 'comp' ? { opacity: 0.08, color: col } : undefined
+          };
+        });
+        fcChart.setOption({
+          tooltip: { trigger: 'axis', confine: true },
+          legend: { top: 2, left: 6, textStyle: { fontSize: 11 } },
+          grid: { left: 40, right: 16, top: 34, bottom: 26 },
+          xAxis: { type: 'category', data: histData.dates, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true } },
+          yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } }, axisLabel: { fontSize: 10 } },
+          series: series
+        });
+      }
+      drawFC();
+      box.querySelectorAll('.fc-tag').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var dk = btn.getAttribute('data-dim');
+          var pos = selected.indexOf(dk);
+          if (pos >= 0) { if (selected.length > 1) selected.splice(pos, 1); }
+          else { if (selected.length >= 4) selected.shift(); selected.push(dk); }
+          box.querySelectorAll('.fc-tag').forEach(function (b) { b.classList.toggle('on', selected.indexOf(b.getAttribute('data-dim')) >= 0); });
+          drawFC();
+        });
+      });
+    });
   }
 
   document.getElementById('goBtn').addEventListener('click', function(){ render(document.getElementById('qCode').value); });

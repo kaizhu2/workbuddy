@@ -5,9 +5,7 @@ Yahoo Finance 财务数据与一致预期拉取引擎 (tools/yf_consensus.py)
 作为全站财务预期（Forward EPS / Forward Revenue / NTM PE / 目标价 / 评级 / 前复权收盘价）的
 首选权威来源，供 compare/fetch_valforecast.py、peband、onepager 与 GitHub Actions 自动调用。
 
-支持两种运行模式：
-  1) 优先使用已安装的 `yfinance` 库；
-  2) 若无 `yfinance`，自动降级为 Yahoo Finance v10 quoteSummary 直连（带 cookie + crumb 会话）。
+支持从 shared/universe.json 自动读取三地统一股票池（沪深300+创业板指+科创50 / 港股通ADT>1000万 / SPX500+NDX100）。
 """
 import datetime
 import json
@@ -21,6 +19,9 @@ import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "shared" / "yf-consensus.json"
+PEBAND_OUT = ROOT / "peband" / "data" / "yf-consensus.json"
+PEBAND_META = ROOT / "peband" / "data" / "meta.json"
+UNIVERSE_FILE = ROOT / "shared" / "universe.json"
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 CN_TZ = datetime.timezone(datetime.timedelta(hours=8))
 
@@ -32,6 +33,8 @@ def to_yf_symbol(code, mkt=None):
         mkt, s = s.split(":", 1)
     if re.search(r"\.(HK|SS|SZ)$", s):
         return s
+    if s.endswith(".SH"):
+        return s[:-3] + ".SS"
     if mkt == "HK" or (mkt is None and s.isdigit() and len(s) <= 5):
         n = str(int(s)).zfill(4)
         return f"{n}.HK"
@@ -60,29 +63,18 @@ class YahooSession:
         return self.crumb
 
     def fetch_one(self, yf_sym):
-        """抓取单只标的 Yahoo Finance 一致预期 + 核心财务指标（优先 v10 quoteSummary 完整字段）。"""
-        # 1) Direct Yahoo Finance v10 quoteSummary with crumb（含完整 quarters / years / epsTrend / financialCurrency）
+        """抓取单只标的 Yahoo Finance 一致预期 + 核心财务指标。"""
         crumb = self.ensure_crumb()
         modules = "price,financialData,defaultKeyStatistics,earningsTrend,summaryDetail"
         url = f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{yf_sym}?modules={modules}"
         if crumb:
             url += f"&crumb={requests.utils.quote(crumb)}"
         try:
-            r = self.sess.get(url, timeout=12)
+            r = self.sess.get(url, timeout=10)
             if r.status_code == 200:
                 res = ((r.json().get("quoteSummary") or {}).get("result") or [None])[0]
                 if res:
                     return self._normalize_summary(yf_sym, res)
-        except Exception:
-            pass
-
-        # 2) Fallback to yfinance if installed
-        try:
-            import yfinance as yf  # type: ignore
-            t = yf.Ticker(yf_sym)
-            info = t.info or {}
-            if info and (info.get("forwardEps") is not None or info.get("forwardPE") is not None or info.get("targetMeanPrice") is not None):
-                return self._normalize_info(yf_sym, info)
         except Exception:
             pass
         return None
@@ -94,40 +86,13 @@ class YahooSession:
             return v.get("raw")
         return v
 
-    def _normalize_info(self, yf_sym, info):
-        return {
-            "yf": yf_sym,
-            "source": "Yahoo Finance",
-            "currency": info.get("financialCurrency") or info.get("currency") or "",
-            "price": info.get("currentPrice") or info.get("regularMarketPrice"),
-            "forwardPE": info.get("forwardPE"),
-            "trailingPE": info.get("trailingPE"),
-            "priceToBook": info.get("priceToBook"),
-            "priceToSales": info.get("priceToSalesTrailing12Months"),
-            "evToEbitda": info.get("enterpriseToEbitda"),
-            "forwardEps": info.get("forwardEps"),
-            "trailingEps": info.get("trailingEps"),
-            "revenueGrowth": info.get("revenueGrowth"),
-            "earningsGrowth": info.get("earningsGrowth"),
-            "roe": info.get("returnOnEquity"),
-            "grossMargin": info.get("grossMargins"),
-            "operatingMargin": info.get("operatingMargins"),
-            "freeCashflow": info.get("freeCashflow"),
-            "targetMean": info.get("targetMeanPrice"),
-            "targetHigh": info.get("targetHighPrice"),
-            "targetLow": info.get("targetLowPrice"),
-            "nAnalysts": info.get("numberOfAnalystOpinions"),
-            "recMean": info.get("recommendationMean"),
-            "recKey": info.get("recommendationKey"),
-        }
-
     def _normalize_summary(self, yf_sym, res):
         fd = res.get("financialData") or {}
         ks = res.get("defaultKeyStatistics") or {}
         sd = res.get("summaryDetail") or {}
+        pr = res.get("price") or {}
         et = (res.get("earningsTrend") or {}).get("trend") or []
 
-        # Extract NTM (+1y / 0y) EPS & Revenue estimates from earningsTrend
         q_est = []
         y_est = {}
         for item in et:
@@ -151,8 +116,9 @@ class YahooSession:
         return {
             "yf": yf_sym,
             "source": "Yahoo Finance",
-            "currency": fd.get("financialCurrency") or sd.get("currency") or "",
-            "price": self._raw(fd, "currentPrice"),
+            "currency": fd.get("financialCurrency") or sd.get("currency") or pr.get("currency") or "",
+            "price": self._raw(fd, "currentPrice") or self._raw(pr, "regularMarketPrice"),
+            "marketCap": self._raw(pr, "marketCap") or self._raw(sd, "marketCap"),
             "forwardPE": self._raw(ks, "forwardPE") or self._raw(sd, "forwardPE"),
             "trailingPE": self._raw(sd, "trailingPE"),
             "priceToBook": self._raw(ks, "priceToBook"),
@@ -177,21 +143,37 @@ class YahooSession:
         }
 
 
-def build_core_cache(codes=None, max_workers=6):
-    """刷新核心股票池的 Yahoo Finance 一致预期缓存到 shared/yf-consensus.json。"""
-    if codes is None:
-        # Default core watchlist across HK / US / A
-        codes = [
-            "00700", "09988", "03690", "01810", "09618", "09888", "09999", "01211",
-            "02015", "09868", "00981", "01024", "02318", "00941", "00883", "01088",
-            "02899", "00939", "03968", "01299", "00005", "00388", "02269", "06160",
-            "09903", "02525",
-            "NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "TSM",
-            "AMD", "MU", "ASML", "LLY", "BABA", "PDD", "BIDU", "JD", "NTES",
-            "600519", "300750", "601318", "600036", "000858", "002594", "688981",
-        ]
+def load_universe_codes():
+    codes = []
+    seen = set()
+    if UNIVERSE_FILE.exists():
+        uni = json.loads(UNIVERSE_FILE.read_text(encoding="utf-8"))
+        for x in uni.get("hk", []):
+            c = str(x["code"]).zfill(5)
+            if c not in seen:
+                seen.add(c); codes.append(c)
+        for x in uni.get("us", []):
+            c = str(x["code"]).upper()
+            if c not in seen:
+                seen.add(c); codes.append(c)
+        for x in uni.get("a", []):
+            c = str(x["raw_code"]).zfill(6)
+            if c not in seen:
+                seen.add(c); codes.append(c)
+    return codes
 
-    # Preserve existing cache entries if Yahoo rate-limits a ticker
+
+def build_core_cache(codes=None, max_workers=20):
+    """刷新全量统一股票池的 Yahoo Finance 一致预期缓存到 shared/yf-consensus.json 及 peband/data/yf-consensus.json。"""
+    if codes is None:
+        codes = load_universe_codes()
+        if not codes:
+            codes = [
+                "00700", "09988", "03690", "01810", "09618", "09888", "09999", "01211",
+                "NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "TSM",
+                "600519", "300750", "601318", "600036", "000858", "002594", "688981",
+            ]
+
     existing = {}
     if OUT.exists():
         try:
@@ -200,7 +182,8 @@ def build_core_cache(codes=None, max_workers=6):
             existing = {}
 
     ys = YahooSession()
-    ys.ensure_crumb()
+    crumb = ys.ensure_crumb()
+    print(f"[YF Consensus] Starting fetch for {len(codes)} stocks (crumb={'OK' if crumb else 'NONE'})...")
     results = dict(existing)
     fetched = 0
 
@@ -211,22 +194,54 @@ def build_core_cache(codes=None, max_workers=6):
 
     with ThreadPoolExecutor(max_workers=max_workers) as ex:
         futs = [ex.submit(work, c) for c in codes]
-        for f in as_completed(futs):
+        for i, f in enumerate(as_completed(futs), 1):
             c, data = f.result()
             if data:
                 results[c] = data
                 fetched += 1
+            if i % 300 == 0:
+                print(f"  progress: {i}/{len(codes)} (fetched={fetched})")
 
     now_cn = datetime.datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M")
+    now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     payload = {
-        "source": "Yahoo Finance (quoteSummary / yfinance)",
+        "source": "Yahoo Finance (quoteSummary / unified universe)",
         "generated_at": now_cn,
         "count": len(results),
         "stocks": results,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"[YF Consensus] Updated {OUT} ({fetched} live fetched, {len(results)} total cached)")
+    OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"[YF Consensus] Updated {OUT} ({fetched} live fetched, {len(results)} total cached, {OUT.stat().st_size/1024:.0f} KB)")
+
+    # Sync into peband/data/yf-consensus.json preserving existing peband fields (e.g. splits)
+    if PEBAND_OUT.exists():
+        try:
+            pb = json.loads(PEBAND_OUT.read_text(encoding="utf-8"))
+            pb_stocks = pb.get("stocks") or {}
+            merged_new = 0
+            for c, d in results.items():
+                if c in pb_stocks and isinstance(pb_stocks[c], dict):
+                    pb_stocks[c].update({k: v for k, v in d.items() if v is not None})
+                else:
+                    pb_stocks[c] = d
+                    merged_new += 1
+            pb["generated_at"] = now_cn
+            pb["updated_utc"] = now_utc
+            pb["count"] = len(pb_stocks)
+            pb["stocks"] = pb_stocks
+            PEBAND_OUT.write_text(json.dumps(pb, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            print(f"[PEBand YF] Synced {PEBAND_OUT}: +{merged_new} new -> {len(pb_stocks)} total")
+            if PEBAND_META.exists():
+                pm = json.loads(PEBAND_META.read_text(encoding="utf-8"))
+                pm["generated_at"] = now_cn
+                pm["updated_utc"] = now_utc
+                pm["yf_count"] = len(pb_stocks)
+                pm["yf_live_fetched"] = fetched
+                PEBAND_META.write_text(json.dumps(pm, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as e:
+            print(f"[PEBand YF] sync err: {e}")
+
     return payload
 
 

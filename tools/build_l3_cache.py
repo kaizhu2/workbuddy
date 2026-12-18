@@ -470,6 +470,59 @@ def build_stocks_index(today_iso):
     for k, items in ann_by_code.items():
         stocks[k]["ann"] = items
 
+    # 8. Unified Universe (shared/universe.json) + YF Consensus + US Short
+    uni = load_json("shared/universe.json")
+    yfc = (load_json("shared/yf-consensus.json").get("stocks") or {})
+    us_sh = load_json("short/data/us.json")
+    us_px = us_sh.get("pxlast") or {}
+
+    for mkt_key, mkt_tag in (("hk", "HK"), ("a", "A"), ("us", "US")):
+        for item in (uni.get(mkt_key) or []):
+            raw_c = item.get("raw_code") if mkt_key == "a" else item.get("code")
+            o = touch(raw_c, item.get("name"), prefer_name=(mkt_key != "hk"))
+            if not o:
+                continue
+            o["mkt"] = mkt_tag
+            if item.get("sector") and not o.get("s"):
+                o["s"] = item["sector"]
+            if item.get("indices"):
+                o["idx"] = item["indices"]
+            k = norm_code(raw_c)
+            yf_d = yfc.get(k) or yfc.get(item.get("code")) or {}
+            if yf_d:
+                if yf_d.get("price") is not None and o.get("px") is None:
+                    o["px"] = round(float(yf_d["price"]), 3)
+                if yf_d.get("marketCap") is not None and o.get("mc") is None:
+                    o["mc"] = round(float(yf_d["marketCap"]) / 1e8, 1)
+                if yf_d.get("forwardPE") is not None:
+                    o["fpe"] = round(float(yf_d["forwardPE"]), 1)
+                if yf_d.get("targetMean") is not None:
+                    o["tp"] = round(float(yf_d["targetMean"]), 2)
+                if yf_d.get("recKey"):
+                    o["rec"] = yf_d["recKey"]
+            if mkt_tag == "US" and o.get("px") is None and k in us_px and us_px[k] is not None:
+                o["px"] = round(float(us_px[k]), 2)
+
+    # Also attach A/US announcements to matched stocks
+    for row in (ann_obj.get("rows") or []):
+        if len(row) < 6 or row[1] not in ("A", "US"):
+            continue
+        d_raw = str(row[4] or "")
+        ymd = d_raw[:8]
+        if len(ymd) != 8 or ymd < cutoff_ymd:
+            continue
+        kinds = [x.strip() for x in str(row[5] or "").split(",") if x.strip()]
+        if not any(x in ANN_KEEP_KINDS for x in kinds):
+            continue
+        k = norm_code(row[2])
+        if k not in stocks:
+            continue
+        ds = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
+        title = t2s(str(row[3] or "")).strip()[:36]
+        bucket = stocks[k].setdefault("ann", [])
+        if len(bucket) < 3:
+            bucket.append([ds, ",".join(kinds), title])
+
     asof = {
         "short_daily": sh.get("asof_daily") or "",
         "short_si": sh.get("asof_si") or "",

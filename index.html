@@ -208,6 +208,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <input id="l1TickerInput" type="text" placeholder="输入代码如 00700 / 600519 / NVDA" style="height:30px;padding:0 10px;border:1px solid var(--line);border-radius:7px;font:inherit;width:220px;background:var(--panel2);color:var(--ink)">
   <select id="l1TargetSelect" style="height:30px;padding:0 8px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--panel2);color:var(--ink)">
     <option value="./fundamental/?code=">深度基本面 (Deep Fundamental)</option>
+    <option value="./conclusion/">综合投资结论 (21维PIT)</option>
     <option value="./ticker/?code=">单股全景工作台 (Ticker 360°)</option>
     <option value="./onepager/?t=">公司一页纸 (One-Pager)</option>
     <option value="./peband/?code=">估值带 (PE/PS Band)</option>
@@ -245,6 +246,14 @@ body.is-editing .card:hover .cfoot span{transform:none}
       <span class="tag lo">传导推演</span>
       <span class="tag bl">90 秒刷新</span>
     </div>
+    <div class="cfoot">进入终端 <span>→</span></div>
+  </a>
+
+  <a class="card" href="./conclusion/" data-id="conclusion" data-group="overview">
+    <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
+    <div class="cnum"><span class="no">02B</span><span class="sep">/</span><span class="lbl">CONCLUSION · 21D</span></div>
+    <div class="ct" spellcheck="false" data-default="综合投资结论" title="双击可修改名称">综合投资结论</div>
+    <p class="cd">21 维全站卡片 PIT 评分合成与步进回测优化，按三地统一股票池（1,501 只）列出综合评级，支持点击展开 3 年各维度历史评分折线图。</p>
     <div class="cfoot">进入终端 <span>→</span></div>
   </a>
 
@@ -473,6 +482,14 @@ body.is-editing .card:hover .cfoot span{transform:none}
       <span class="tag">NTM 分位</span>
       <span class="tag gd">财报 Sankey</span>
     </div>
+    <div class="cfoot">进入终端 <span>→</span></div>
+  </a>
+
+  <a class="card" href="./revisions/" data-id="revisions" data-group="fundamental">
+    <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
+    <div class="cnum"><span class="no">18B</span><span class="sep">/</span><span class="lbl">REVISIONS · 3Y</span></div>
+    <div class="ct" spellcheck="false" data-default="一致预期修正动量" title="双击可修改名称">一致预期修正动量</div>
+    <p class="cd">追踪 1,501 只三地统一股票池近 30/90 天 EPS 一致预期上调/下调幅度与分析师广度，支持单股 3 年历史修正曲线查询。</p>
     <div class="cfoot">进入终端 <span>→</span></div>
   </a>
 

@@ -54,6 +54,10 @@ DIMENSIONS = [
     {"key": "fraud_quality",   "name": "财务质量",   "card": "fraud",        "freq": "季频", "lag": "财报后","markets": ["A", "HK", "US"], "group": "估值与基本面"},
     {"key": "lockup",          "name": "解禁压力",   "card": "lockup",       "freq": "事件", "lag": "事前已知","markets": ["A", "HK", "US"],"group": "事件与催化"},
     {"key": "event_ann",       "name": "事件与公告", "card": "events",       "freq": "事件", "lag": "T+0",   "markets": ["A", "HK", "US"], "group": "事件与催化"},
+    {"key": "est_revision",    "name": "预期修正动量","card": "revisions",   "freq": "周频", "lag": "T+0",   "markets": ["A", "HK", "US"], "group": "估值与基本面"},
+    {"key": "a_margin",        "name": "A股两融资金", "card": "short",       "freq": "日频", "lag": "T+1",   "markets": ["A"],             "group": "量价与衍生"},
+    {"key": "macro_beta",      "name": "宏观敏感度",  "card": "macro",       "freq": "周频", "lag": "T+0",   "markets": ["A", "HK", "US"], "group": "宏观与资金"},
+    {"key": "insider_buyback", "name": "内部人与回购","card": "announcement","freq": "事件", "lag": "T+0",   "markets": ["A", "HK", "US"], "group": "事件与催化"},
 ]
 DIM_KEYS = [d["key"] for d in DIMENSIONS]
 
@@ -201,6 +205,14 @@ def main():
     lockup = load_json("lockup/data/lockup-data.json")
     ann_data = load_js_json("announcement/data/events.js")
     tech_hk = load_json("technical/scores.json")
+    rev_data = load_json("revisions/data/revisions.json")
+    amargin_data = load_json("short/data/a_margin.json")
+    mbeta_data = load_json("macro/data/macro_beta.json")
+    ib_data = load_json("announcement/data/insider_buyback.json")
+    rev_scores_map = rev_data.get("scores") or {}
+    amargin_scores_map = amargin_data.get("scores") or {}
+    mbeta_scores_map = mbeta_data.get("scores") or {}
+    ib_scores_map = ib_data.get("scores") or {}
 
     # Build canonical stock registry (1,501 stocks)
     stocks = {}  # canonical_id -> metadata
@@ -896,6 +908,18 @@ def main():
                 if 0 <= age <= 30:
                     ev_delta += sd_val * math.exp(-age / 14.0)
             d_scores["event_ann"][wi] = round(clamp(50.0 + ev_delta, 10.0, 90.0), 1)
+            # 18. Estimate Revision Momentum
+            if cid in rev_scores_map and wi < len(rev_scores_map[cid]):
+                d_scores["est_revision"][wi] = rev_scores_map[cid][wi]
+            # 19. A-Share Margin Financing
+            if mkt == "A" and cid in amargin_scores_map and wi < len(amargin_scores_map[cid]):
+                d_scores["a_margin"][wi] = amargin_scores_map[cid][wi]
+            # 20. Stock-Level Macro Beta Tailwind
+            if cid in mbeta_scores_map and wi < len(mbeta_scores_map[cid]):
+                d_scores["macro_beta"][wi] = mbeta_scores_map[cid][wi]
+            # 21. Insider Cluster & Buyback Execution Intensity
+            if cid in ib_scores_map and wi < len(ib_scores_map[cid]):
+                d_scores["insider_buyback"][wi] = ib_scores_map[cid][wi]
 
         weekly_close[cid] = w_px
         panel[cid] = d_scores
@@ -971,7 +995,8 @@ def main():
                 "technical": 0.12, "flow_liq": 0.09, "ntm_val": 0.12, "fundamental": 0.12,
                 "fraud_quality": 0.06, "etf_flow": 0.07, "sector_crowding": 0.06, "macro_regime": 0.05,
                 "short": 0.07, "hkconnect": 0.07, "f13": 0.05, "jijin": 0.05,
-                "option": 0.04, "ccass": 0.04, "ah_premium": 0.04, "lockup": 0.03, "event_ann": 0.04,
+                "option": 0.04, "ccass": 0.04, "ah_premium": 0.04, "lockup": 0.03, "event_ann": 0.03,
+                "est_revision": 0.11, "a_margin": 0.07, "macro_beta": 0.06, "insider_buyback": 0.06,
             }.get(dk, 0.04)
             # Shrinkage: 60% IS-ICIR positive tilt + 40% economic prior
             icir_tilt = max(0.0, is_icir) * 0.12 if len(is_ics) >= 12 else 0.0
@@ -1133,11 +1158,70 @@ def main():
             "ls_ann": round(ann_ls, 2), "ls_sharpe": round(sh_ls, 2),
         }
 
+    # Compute 17-Dim Baseline Composite (strictly excluding the 4 new factors) for exact OOS A/B comparison
+    OLD_17_DIMS = [k for k in DIM_KEYS if k not in ("est_revision", "a_margin", "macro_beta", "insider_buyback")]
+    comp_17d = {}
+    for cid, meta in stocks.items():
+        mkt = meta["market"]
+        base_w = learned_weights.get(mkt) or learned_weights["ALL"]
+        arr = [None] * n_weeks
+        for wi in range(n_weeks):
+            mac = macro_score_by_week[wi]
+            num, den = 0.0, 0.0
+            for dk in OLD_17_DIMS:
+                sv = panel[cid][dk][wi]
+                if sv is None: continue
+                w = base_w.get(dk, 0.05)
+                if mac < 45.0:
+                    if dk in ("fundamental", "ntm_val", "fraud_quality"): w *= 1.25
+                    elif dk in ("technical", "flow_liq"): w *= 0.85
+                elif mac > 55.0:
+                    if dk in ("technical", "flow_liq", "etf_flow"): w *= 1.20
+                num += sv * w; den += w
+            if den > 0:
+                arr[wi] = round(clamp(num / den, 5.0, 95.0), 1)
+        comp_17d[cid] = arr
+
+    def run_bt_custom(comp_src, start_w, end_w, mkt_filter="ALL"):
+        cids = [c for c, m in stocks.items() if mkt_filter == "ALL" or m["market"] == mkt_filter]
+        dates_bt, nav_lo, nav_ls, ics, r_lo_l, r_ls_l = [], [1.0], [1.0], [], [], []
+        COST_RT = 0.0030
+        for wi in range(start_w, end_w + 1, HORIZON):
+            pairs = [(comp_src[c][wi], fwd_ret[c][wi]) for c in cids if comp_src[c][wi] is not None and fwd_ret[c][wi] is not None]
+            if len(pairs) < 25: continue
+            ic = spearman_ic([p[0] for p in pairs], [p[1] for p in pairs])
+            if ic is not None: ics.append(ic)
+            pairs.sort(key=lambda x: x[0])
+            q_sz = max(5, len(pairs) // 5)
+            q1 = float(np.mean([p[1] for p in pairs[:q_sz]]))
+            q5 = float(np.mean([p[1] for p in pairs[-q_sz:]]))
+            r_lo = q5 - COST_RT * 0.5; r_ls = (q5 - q1) - COST_RT
+            dates_bt.append(week_dates[wi])
+            nav_lo.append(round(nav_lo[-1] * (1.0 + r_lo), 4))
+            nav_ls.append(round(nav_ls[-1] * (1.0 + r_ls), 4))
+            r_lo_l.append(r_lo); r_ls_l.append(r_ls)
+        n_p = len(r_ls_l) or 1
+        def mcalc(rl, nv):
+            ann = ((nv[-1] / nv[0]) ** (13.0 / n_p) - 1.0) * 100.0
+            sh = (float(np.mean(rl)) / max(float(np.std(rl)), 1e-6)) * math.sqrt(13.0) if rl else 0.0
+            pk, mdd = nv[0], 0.0
+            for v in nv:
+                if v > pk: pk = v
+                mdd = min(mdd, (v - pk) / pk)
+            return {"ann_ret": round(ann, 2), "sharpe": round(sh, 2), "mdd": round(mdd * 100.0, 2)}
+        return {
+            "ic_mean": round(float(np.mean(ics)), 4) if ics else 0.0,
+            "icir": round(float(np.mean(ics)) / max(float(np.std(ics)), 0.02), 2) if len(ics) > 2 else 0.0,
+            "lo": mcalc(r_lo_l, nav_lo), "ls": mcalc(r_ls_l, nav_ls),
+        }
+
     bt_summary = {
         "is_opt": run_bt(IS_START, IS_END, "ALL", use_equal=False),
         "oos_opt": run_bt(OOS_START, OOS_END, "ALL", use_equal=False),
         "oos_eq": run_bt(OOS_START, OOS_END, "ALL", use_equal=True),
         "oos_pure_pit": run_bt_pure_pit(OOS_START, OOS_END, "ALL"),
+        "oos_17d": run_bt_custom(comp_17d, OOS_START, OOS_END, "ALL"),
+        "oos_17d_by_market": {"A": run_bt_custom(comp_17d, OOS_START, OOS_END, "A"), "HK": run_bt_custom(comp_17d, OOS_START, OOS_END, "HK"), "US": run_bt_custom(comp_17d, OOS_START, OOS_END, "US")},
         "oos_by_market": {
             "A": run_bt(OOS_START, OOS_END, "A", use_equal=False),
             "HK": run_bt(OOS_START, OOS_END, "HK", use_equal=False),
