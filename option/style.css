@@ -388,3 +388,5 @@ td.num.hot .mb i{background:rgba(169,129,47,.75)}
 [data-theme="dark"] .chip.on,
 [data-theme="dark"] .seg button.on,
 [data-theme="dark"] .expchip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+
+.badge.gold-b{background:rgba(169,129,47,.14);color:var(--gold)}

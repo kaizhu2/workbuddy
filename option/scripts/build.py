@@ -661,7 +661,7 @@ VOL_FLOOR = {"US": 200, "HK": 500}
 #                    predictive than ΔOI for HK names (OOS spread +3.65%).
 #   US 25/16/14/45 — no historical option-chain archive exists for US names,
 #                    so keep the v4 weights (ΔOI-led) until snapshots accumulate.
-WEIGHTS_HK = {"intensity": 0.40, "rvol": 0.20, "size": 0.15, "oi": 0.25}
+WEIGHTS_HK = {"intensity": 0.35, "rvol": 0.20, "size": 0.10, "oi": 0.35}
 WEIGHTS_US = {"intensity": 0.25, "rvol": 0.16, "size": 0.14, "oi": 0.45}
 WEIGHTS = WEIGHTS_HK  # backwards-compatible alias (HK is the backtested market)
 OI_WEIGHT = WEIGHTS_US["oi"]
@@ -1312,7 +1312,7 @@ def load_calibration():
         return {"base_up": 0.5, "base_mean": 0.0, "buckets": {}, "window": None}
 
 
-def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None, oi=None):
+def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None, oi=None, oi_driven=False):
     """Two-week view: flow direction, then the historical conditional outcome.
 
     The flow signal itself is *not* trusted blindly: HK data shows heavy call
@@ -1405,10 +1405,14 @@ def forecast(spot, hits, bars, aiv, calibration, market, score, flow_prem=None, 
         "basis": basis,
         "p_up": round(p_up, 3),
         "exp_ret": round(exp_ret, 2),
+        "tier": "核心信号" if (score >= 6.0 or oi_driven) else "观察信号",
+        "oi_driven": bool(oi_driven),
         "bucket": f"{direction}|{bkt}",
         "bucket_n": cal["n"] if cal else 0,
         "bucket_excess": cal["excess"] if cal else 0.0,
         "bucket_win": cal["win"] if cal else None,
+        "bucket_alpha10": cal.get("alpha10") if cal else None,
+        "bucket_r10_open": cal.get("r10_open") if cal else None,
         "call_prem": round(call_prem),
         "put_prem": round(put_prem),
         "call_prem_all": round(flow_prem[0]) if flow_prem else round(call_prem),
@@ -1800,7 +1804,7 @@ def build(hk_only=False, max_us=None):
         put_prem = sum(h["prem"] for h in hits if h["cp"] == "P")
         asof_d = datetime.strptime(ch["asof"], "%Y-%m-%d").date()
         fc = forecast(spot, strong, hist, aiv, CALIB, ch["market"], score0,
-                      cand["flow_prem"], oi=cand.get("oi"))
+                      cand["flow_prem"], oi=cand.get("oi"), oi_driven=bool(cand.get("oi_driven")))
         fc["max_pain"] = max_pain(rows)
         fac = F.snapshot(rows, spot, asof_d, mult=ch["mult"], market=ch["market"])
         # Gamma Wall & Call/Put Walls on nearest expiry >= 5 DTE (fallback > 0 DTE)

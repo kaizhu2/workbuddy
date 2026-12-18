@@ -29,14 +29,15 @@ from datetime import datetime, timedelta, timezone
 CST = timezone(timedelta(hours=8))
 
 POLICY = {
-    "version": 2,
-    "name": "反向校准 · 多空模拟盘 v2 (分市场权重 + 纯OI方向)",
+    "version": 3,
+    "name": "反向校准 · 多空模拟盘 v3 (v8 权重35/20/10/35 + 质量门槛 + OOS回放)",
     "budget": 0.24,          # gross opened per day, fraction of starting capital
     "one_side_cap": 0.12,    # a day with signals on one side only
     "name_cap": 0.08,
     "group_cap": 0.16,
     "min_edge": 0.45,        # |calibrated 10-day excess| in % (HK), below this: no trade
     "min_edge_us": 0.25,     # |calibrated 10-day excess| in % (US, after us_shrink)
+    "min_score": 6.0,        # core signal score floor (bypassed if oi_driven)
     "shrink": 0.65,          # same shrink the forecast uses
     "us_shrink": 0.55,       # no US history yet -> trust the HK bucket less
     "hold_days": 10,
@@ -127,7 +128,10 @@ def plan(items, calib):
              "edge": edge, "side": "long" if edge > 0 else "short",
              "conv": 0.0, "w": 0.0, "skip": None}
         thr = P.get("min_edge_us", P["min_edge"]) if a.get("market") == "US" else P["min_edge"]
-        if abs(edge) < thr:
+        is_core = (a.get("score") or 0) >= P.get("min_score", 6.0) or bool(a.get("oi_driven"))
+        if not is_core:
+            o["skip"] = "评分低于核心门槛"
+        elif abs(edge) < thr:
             o["skip"] = "边际不足"
         orders.append(o)
 
@@ -206,11 +210,30 @@ def _mark(led, day):
 
 
 # ------------------------------------------------------------------- replay
-def replay(events, calib, start_nav=100.0):
-    """Replay the same rules over the backtest event sample (in-sample)."""
+def _wf_calib(matured, bear_tilt=1.5):
+    """Build v8 calibration strictly from matured past events (zero look-ahead)."""
+    bull = [e for e in matured if e["dir"] == "bullish" and e.get("r10") is not None]
+    bear = [e for e in matured if e["dir"] == "bearish" and e.get("r10") is not None]
+    if len(bull) < 10 or len(bear) < 10:
+        return None
+    mu_b = sum(e["r10"] for e in bull) / len(bull)
+    mu_s = sum(e["r10"] for e in bear) / len(bear)
+    spr = mu_b - mu_s
+    rb = {}
+    for b in ("<5.5", "5.5-7", ">=7"):
+        rb[f"bullish|{b}"] = {"n": len(bull), "excess": round(spr / 2, 2)}
+        rb[f"bearish|{b}"] = {"n": len(bear), "excess": round(-spr / 2 * bear_tilt, 2)}
+    return {"buckets": rb}
+
+
+def replay(events, calib, start_nav=100.0, walk_forward=True):
+    """Replay the same rules over the backtest event sample.
+    When walk_forward=True (default), recalibrates strictly from matured past
+    events (d <= day - 14d) so the curve is genuinely out-of-sample."""
     evs = [e for e in events if e.get("path") and len(e["path"]) >= 16]
     if not evs:
-        return {"nav": [], "stats": {}, "trades": 0}
+        return {"nav": [], "stats": {}, "trades": 0, "mode": "walk_forward_oos" if walk_forward else "in_sample"}
+    evs_sorted = sorted(evs, key=lambda x: x["d"])
     by_day = {}
     for e in evs:
         by_day.setdefault(e["d"], []).append(e)
@@ -254,13 +277,20 @@ def replay(events, calib, start_nav=100.0):
                 batch.append({"id": eid, "code": e["code"], "name": e["name"],
                               "market": "HK", "group": "cn", "price": None,
                               "score": e["score"], "rvol": e["rvol"],
+                              "oi_driven": bool(e.get("oi_driven")),
                               "forecast": {"bucket": ("bullish" if e["dir"] == "bullish"
                                                       else "bearish") + "|" + (
                                   ">=7" if e["score"] >= 7 else
                                   "5.5-7" if e["score"] >= 5.5 else "<5.5"),
                                   "flow": 1 if e["dir"] == "bullish" else -1,
                                   "flow_label": "看涨" if e["dir"] == "bullish" else "看跌"}})
-            orders = plan(batch, calib)
+            if walk_forward:
+                cutoff = (dd - timedelta(days=15)).isoformat()
+                matured = [x for x in evs_sorted if x["d"] <= cutoff]
+                day_calib = _wf_calib(matured)
+            else:
+                day_calib = calib
+            orders = plan(batch, day_calib) if day_calib else []
             for o in orders:
                 if o["skip"] or o["w"] <= 0:
                     continue
@@ -289,7 +319,7 @@ def replay(events, calib, start_nav=100.0):
         peak = max(peak, p["nav"])
         mdd = min(mdd, p["nav"] / peak - 1)
     st["max_dd"] = round(mdd * 100, 2)
-    return {"nav": nav, "stats": st, "trades": st.get("trades", 0)}
+    return {"nav": nav, "stats": st, "trades": st.get("trades", 0), "mode": "walk_forward_oos" if walk_forward else "in_sample"}
 
 
 def _close(led, p, day, why):

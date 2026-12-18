@@ -26,6 +26,7 @@ import json
 import math
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,7 +35,7 @@ import paper as P  # noqa: E402
 import ivfactors as F  # noqa: E402
 
 DATA = B.DATA
-STEP = 2            # scan every 2nd archived session (keeps the sample broad but cheap)
+STEP = 1            # scan every archived session (matches live daily 20d median & 3d persistence)
 HORIZONS = (1, 3, 5, 10)
 PRE = 5
 
@@ -153,21 +154,39 @@ def main():
     B.log("HK universe:", len(hk))
 
     bars = {}
-    for code in hk:
+    def _load_bar(code):
         h = B.hk_history("hk" + code)
-        if len(h) > 60:
-            bars[code] = h
-    B.log("history loaded:", len(bars))
+        return code, h
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for code, h in ex.map(_load_bar, list(hk)):
+            if len(h) > 60:
+                bars[code] = h
+    hsi_bars = B.hk_history("hkHSI")
+    hsi_r10_by_day = {}
+    for i in range(len(hsi_bars) - 10):
+        c0 = hsi_bars[i].get("c")
+        if c0:
+            hsi_r10_by_day[hsi_bars[i]["d"]] = round((hsi_bars[i + 10]["c"] / c0 - 1) * 100, 2)
+    B.log("history loaded:", len(bars), "HSI bars:", len(hsi_bars))
 
     dates = report_dates()
+    B.log("prefetching HKEX reports for", len(dates), "weekdays...")
+    def _fetch_one(d):
+        return d, B.fetch_hkex_report("dqe", d.strftime("%y%m%d"))
+    prefetched = {}
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for d, lines in ex.map(_fetch_one, dates):
+            if lines:
+                prefetched[d] = lines
+    B.log("fetched valid HKEX reports:", len(prefetched))
+
     events, legacy_events = [], []
     vh = {"hk": {}, "us": {}}
     skewhist = {}      # code -> [prior sessions' v5 skew]; for persistence
     scanned = 0
 
     for d in dates:
-        ymd = d.strftime("%y%m%d")
-        lines = B.fetch_hkex_report("dqe", ymd)
+        lines = prefetched.get(d)
         if not lines:
             continue
         classes, summary = B.parse_hkex_stock_options(lines)
@@ -264,6 +283,8 @@ def main():
             fac = F.snapshot(cand["rows"], cand["spot"], d, mult=cand["mult"], market="HK", compute_flip=False)
             pers = B.persistence(cand.get("prev_skews", []), cand.get("v5_skew", 0.0))
             atr = B.atr_pct(hb[:idx + 1], 20) if idx else None
+            hsi_r10 = hsi_r10_by_day.get(hb[idx]["d"])
+            a10 = round(st["r10"] - hsi_r10, 2) if (st.get("r10") is not None and hsi_r10 is not None) else None
             events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
                            "dir": direction,
                            "flow_raw": ("bullish" if cand["flow"] > 0 else "bearish"),
@@ -271,7 +292,7 @@ def main():
                            "prem": round(cand["tot"]), "oi_n": cand.get("oi_n", 0),
                            "oi_driven": cand.get("oi_driven", False),
                            "skew_persist3": pers, "atr_pct": round(atr, 4) if atr else None,
-                           "factors": fac, **st})
+                           "alpha10": a10, "factors": fac, **st})
 
         for cand in B.select_top(legacy_cands):
             if abs(cand["flow"]) <= 0.12:
@@ -371,20 +392,36 @@ def main():
         spr = mu_b - mu_s
         win_b = sum(1 for e in bull if e["r10"] > 0) / len(bull)
         win_s = sum(1 for e in bear if e["r10"] > 0) / len(bear)
+        b_open = [e["r10_open"] for e in bull if e.get("r10_open") is not None]
+        s_open = [e["r10_open"] for e in bear if e.get("r10_open") is not None]
+        b_alp = [e["alpha10"] for e in bull if e.get("alpha10") is not None]
+        s_alp = [e["alpha10"] for e in bear if e.get("alpha10") is not None]
+        mu_bo = round(sum(b_open) / len(b_open), 2) if b_open else None
+        mu_so = round(sum(s_open) / len(s_open), 2) if s_open else None
+        mu_ba = round(sum(b_alp) / len(b_alp), 2) if b_alp else None
+        mu_sa = round(sum(s_alp) / len(s_alp), 2) if s_alp else None
         rb = {}
         for b in ("<5.5", "5.5-7", ">=7"):
             rb[f"bullish|{b}"] = {"n": len(bull), "mean": round(mu_b, 2),
                                   "win": round(win_b, 3),
                                   "excess": round(spr / 2, 2),
-                                  "win_excess": round(win_b - base_sp["up_rate"], 3)}
+                                  "win_excess": round(win_b - base_sp["up_rate"], 3),
+                                  "r10_open": mu_bo, "alpha10": mu_ba}
             rb[f"bearish|{b}"] = {"n": len(bear), "mean": round(mu_s, 2),
                                   "win": round(win_s, 3),
                                   "excess": round(-spr / 2 * BEAR_TILT, 2),
-                                  "win_excess": round(win_s - base_sp["up_rate"], 3)}
+                                  "win_excess": round(win_s - base_sp["up_rate"], 3),
+                                  "r10_open": mu_so, "alpha10": mu_sa}
         calib["buckets"] = rb
-        calib["method"] = "v7_global_spread_bearish_tilt"
+        calib["method"] = "v8_full_daily_spread_bearish_tilt"
         calib["bear_tilt"] = BEAR_TILT
         calib["direction_spread"] = round(spr, 3)
+        calib["bull_r10_open"] = mu_bo
+        calib["bear_r10_open"] = mu_so
+        calib["open_spread"] = round(mu_bo - mu_so, 2) if (mu_bo is not None and mu_so is not None) else None
+        calib["bull_alpha10"] = mu_ba
+        calib["bear_alpha10"] = mu_sa
+        calib["alpha_spread"] = round(mu_ba - mu_sa, 2) if (mu_ba is not None and mu_sa is not None) else None
     else:
         calib["method"] = "bucket_excess_fallback"
 
@@ -408,20 +445,18 @@ def main():
     events.sort(key=lambda e: (e["d"], -e["score"]), reverse=True)
     payload = {
         "generated_at": datetime.now(B.timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
-        "version": 5,
+        "version": 8,
         "sample": {
             "start": min((e["d"] for e in events), default=None),
             "end": max((e["d"] for e in events), default=None),
             "scanned_reports": scanned,
             "events": len(events),
             "price_history_years": 3,
-            "note": ("事件样本来自 HKEX 仍在线归档的全部期权日报（约 12 个月），按时间顺序回放，"
-                     "每日使用该标的此前 20 个交易日的成交量中位数作为基准，无未来函数。"
-                     "v5（分市场训练 + 反向信号）：期权资金流是反向指标（call-heavy 之后跑输），"
-                     "事件的 dir 字段为预测方向=资金流的反向，flow_raw 保留原始资金流。"
-                     "港股评分权重 强度40/相对放量20/名义额15/ΔOI25（walk-forward 网格搜索 OOS 价差 +3.65%），"
-                     "美股无历史期权链仍用 v4 的 25/16/14/45；方向融合 100% 来自 ΔOI 多空偏斜。"
-                     "港股 ΔOI 取港交所每日报告的 CHANGE IN OI，美股由上一交易日 OI 快照逐合约相减得到。"),
+            "note": ("v8 全量逐日回测（STEP=1）：扫描 HKEX 在线归档的全部交易日期权日报（约 12 个月），"
+                     "逐日计算 20 日成交量中位数与 3 日方向持续性，消除隔日抽样偏差与 ATR 前视偏差。"
+                     "港股评分权重升级为 强度35/相对放量20/名义额10/ΔOI35（强化 ΔOI 驱动权重），"
+                     "同时核算次日开盘建仓收益（r10_open）与扣恒指 Beta 超额收益（alpha10）；"
+                     "模拟盘历史回放升级为严格滚动样本外（Walk-Forward OOS）并加入核心信号门槛（score>=6.0 或 OI 驱动）。"),
         },
         "baseline": baseline,
         "baseline_same_window": base_sp,
@@ -430,7 +465,7 @@ def main():
         "comparison": comparison,
         "calibration": calib,
         "calibration_legacy": calib_legacy,
-        "paper": P.replay(events, calib),
+        "paper": P.replay(events, calib, walk_forward=True),
         "v7_note": ("v7 校准升级：全局方向价差 + 空头倾斜(1.5x) 替代逐 bucket 的 excess 校准。"
                     "逐月 walk-forward（只用过去数据重训）两套事件集均验证稳健版胜出："
                     "456事件 94.9→111.0、1863事件 81.4→135.4；原 bucket 校准在样本外 bullish "
@@ -445,6 +480,60 @@ def main():
     old = B.load_volhist()
     old.setdefault("hk", {}).update(vh["hk"])
     B.save_volhist(old)
+
+    # ---- recompute structure-factor OOS IC & quartile spread with fixed ivfactors.py
+    try:
+        evs_asc = sorted([e for e in events if e.get("r10") is not None and e.get("factors")], key=lambda x: x["d"])
+        split = int(len(evs_asc) * 0.7)
+        tr_evs, te_evs = evs_asc[:split], evs_asc[split:]
+        def _rank_ic(xs, ys):
+            n_ = len(xs)
+            if n_ < 15:
+                return None
+            def _ranks(arr):
+                order = sorted(range(n_), key=lambda i: arr[i])
+                rk = [0.0] * n_
+                for pos, idx_ in enumerate(order):
+                    rk[idx_] = pos + 1.0
+                return rk
+            rx, ry = _ranks(xs), _ranks(ys)
+            mx, my = sum(rx) / n_, sum(ry) / n_
+            num_ = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
+            den_ = math.sqrt(sum((a - mx) ** 2 for a in rx) * sum((b - my) ** 2 for b in ry))
+            return round(num_ / den_, 3) if den_ else None
+        def _qspread(sub, fk):
+            pairs = sorted([(e["factors"][fk], e["r10"]) for e in sub if e["factors"].get(fk) is not None])
+            if len(pairs) < 20:
+                return None
+            q = max(len(pairs) // 4, 5)
+            lo_m = sum(v for _, v in pairs[:q]) / q
+            hi_m = sum(v for _, v in pairs[-q:]) / q
+            return {"n": len(pairs), "low_mean": round(lo_m, 2), "high_mean": round(hi_m, 2), "spread": round(hi_m - lo_m, 2)}
+        f_keys = ("iv_skew_25d", "bf_25d", "term_slope", "pcr_vol", "pcr_oi", "pcr_doi", "pcr_oi_delta", "gex_per_oi", "implied_move_pct")
+        f_out = {}
+        for fk in f_keys:
+            tr_p = [(e["factors"][fk], e["r10"]) for e in tr_evs if e["factors"].get(fk) is not None]
+            te_p = [(e["factors"][fk], e["r10"]) for e in te_evs if e["factors"].get(fk) is not None]
+            f_out[fk] = {
+                "train_ic": _rank_ic([a for a, _ in tr_p], [b for _, b in tr_p]),
+                "test_ic": _rank_ic([a for a, _ in te_p], [b for _, b in te_p]),
+                "test_n": len(te_p),
+                "train_spread": _qspread(tr_evs, fk),
+                "test_spread": _qspread(te_evs, fk),
+            }
+        rf_path = os.path.join(DATA, "research_factors.json")
+        rf_old = json.load(open(rf_path, encoding="utf-8")) if os.path.exists(rf_path) else {}
+        rf_old["generated_at"] = payload["generated_at"]
+        rf_old["factors"] = {
+            "n_train": len(tr_evs), "n_test": len(te_evs),
+            "test_window": [te_evs[0]["d"], te_evs[-1]["d"]] if te_evs else [],
+            "factors": f_out,
+        }
+        with open(rf_path, "w", encoding="utf-8") as f:
+            json.dump(rf_old, f, ensure_ascii=False, separators=(",", ":"))
+        B.log("research_factors.json refreshed with", len(evs_asc), "events")
+    except Exception as e:
+        B.log("research_factors refresh failed:", repr(e))
 
     B.log("backtest written. events:", len(events), "baseline up_rate:", baseline["up_rate"],
           "comparison:", comparison)

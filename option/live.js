@@ -676,7 +676,10 @@ window.LIVE = (function () {
     return hits;
   }
 
+  var W_HK = { intensity: 0.35, rvol: 0.20, size: 0.10, oi: 0.35 };
+  var W_US = { intensity: 0.25, rvol: 0.16, size: 0.14, oi: 0.45 };
   function compositeScore(hits, totPrem, market, rvol, oi, baseVol) {
+    var W = market === "HK" ? W_HK : W_US;
     var strong = hits.filter(function (h) { return h.score >= 2; }).slice(0, 5);
     if (!strong.length) return 0;
     var intensity = 0;

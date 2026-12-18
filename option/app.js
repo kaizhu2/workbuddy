@@ -548,11 +548,11 @@
       "<th>代码 / 名称</th><th>现价 / 涨跌</th>",
       '<th title="当日全链期权成交量 ÷ 该标的过去 20 个交易日的成交量中位数">相对放量</th>',
       "<th>异动评分</th>",
-      '<th title="v7 统一预测方向：由校准后的方向价差决定；与当日资金流方向相反（资金流是反向指标）">方向</th>',
+      '<th title="v8 统一预测方向：由全量逐日回测校准后的方向价差决定；与当日资金流方向相反（资金流是反向指标）">方向</th>',
       '<th title="Call 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Call ΔOI</th>',
       '<th title="Put 当日未平仓净变动：+ 加仓 / − 减仓（相对前一交易日）">Put ΔOI</th>',
       "<th>看涨 / 看跌名义</th><th>最大单笔</th>",
-      '<th title="v7 统一算法给出的两周预测，与「方向」列始终一致；当日资金流是反向指标，方向故意相反">两周判断</th>',
+      '<th title="v8 统一算法给出的两周预测（含信号层级、次日开盘基准与扣恒指超额参考），与「方向」列始终一致">两周判断</th>',
       "</tr></thead><tbody>"].join("");
   }
 
@@ -881,18 +881,25 @@
     function ppos(v) { return (v - lo0) / (hi0 - lo0) * 100; }
     var posL = ppos(lo), posR = ppos(hi), posP = ppos(px);
     var labL = Math.max(4, Math.min(96, posL)), labR = Math.max(4, Math.min(96, posR));
+    var tier = f.tier || ((a.score >= 6.0 || a.oi_driven) ? "核心信号" : "观察信号");
+    var tierBadge = '<span class="badge ' + (tier === "核心信号" ? "gold-b" : "mix") + '" style="margin-left:6px">' + tier + (a.oi_driven ? " · OI驱动" : "") + "</span>";
+    var refParts = [];
+    if (f.bucket_r10_open != null) refParts.push("次日开盘10日均值 " + pct(f.bucket_r10_open));
+    if (f.bucket_alpha10 != null) refParts.push("扣恒指超额 " + pct(f.bucket_alpha10));
+    if (a.factors && a.factors.implied_move_pct != null) refParts.push("期权隐含波幅 ±" + a.factors.implied_move_pct.toFixed(1) + "%");
     return '<div class="verdict"><span class="big ' + (f.label === "看涨" ? "up" : f.label === "看跌" ? "down" : "dim") + '">' +
-      (f.label || "–") + '</span><span class="dim">' +
+      (f.label || "–") + '</span>' + tierBadge + '<span class="dim" style="margin-left:4px">' +
       (f.label === "看跌" ? "下跌概率" : "上涨概率") + ' <b class="mono">' +
       (((f.label === "看跌" ? 1 - (f.p_up || 0) : (f.p_up || 0)) * 100).toFixed(0)) + "%</b>" +
-      "　预期中枢 <b class=\"mono\">" + nf(f.exp_mid, 2) + "</b>" +
+      '　预期中枢 <b class="mono">' + nf(f.exp_mid, 2) + "</b>" +
       (f.exp_ret != null ? "（" + pct(f.exp_ret) + "）" : "") + "</span></div>" +
+      (refParts.length ? '<div class="hint mono" style="margin:-4px 0 8px">' + refParts.join(" · ") + "</div>" : "") +
       '<div class="range"><div class="fill" style="left:' + posL + "%;width:" + Math.max(1.5, posR - posL) + '%"></div>' +
       '<div class="mid" style="left:' + posP + '%"></div>' +
       '<div class="lbl" style="left:' + labL + '%">' + nf(lo, 2) + "</div>" +
       '<div class="lbl" style="left:' + labR + '%">' + nf(hi, 2) + "</div></div>" +
-      '<div class="hint" style="margin-bottom:8px">方向与两周判断由同一套 v7 算法（校准方向价差 + 空头倾斜）给出，始终一致；概率为该方向的命中率估计。区间为未来 10 个交易日的 1 倍 ATR 波动带（按 IV 溢价修正），黑线为现价 ' +
-      nf(px, 2) + "；预期中枢见上方数值。</div>";
+      '<div class="hint" style="margin-bottom:8px">方向与两周判断由 v8 全量逐日回测校准（35/20/10/35 权重 + 全局方向价差 + 1.5× 空头倾斜）给出，与雷达方向始终一致；评分 ≥6.0 或 OI 驱动为核心信号（纳入模拟盘）。区间为未来 10 个交易日的 1 倍 ATR 波动带（按 IV 溢价修正），黑线为现价 ' +
+      nf(px, 2) + "。</div>";
   }
 
   /* 异动详情里的关键指标行（资金流 / 持仓 / 波动 / 结构因子），
@@ -2314,7 +2321,10 @@
         row("升级后 · 成交量 + ΔOI", cmp["new"], "gold") +
         (cmp.oi_driven ? row("其中 · OI 持仓驱动", cmp.oi_driven) : "") +
         "</tbody></table></div>" +
-        '<div class="hint">v5：按市场分别训练的权重 + 反向信号。期权资金流是反向指标（看涨资金流之后往往跑输），所以事件方向=资金流的反向；港股评分权重 强度40/相对放量20/名义额15/ΔOI25（walk-forward 网格搜索，样本外多空价差 +3.65%），美股因无历史期权链仍用 25/16/14/45。方向融合 100% 来自 ΔOI 多空偏斜。升级后方向区分度转正（看涨−看跌=+2.06 pct）。</div></div>';
+        '<div class="hint">v8 全量逐日回测（STEP=1，' + (bt.sample ? bt.sample.scanned_reports + ' 交易日 / ' + bt.sample.events + ' 事件' : '') + '）：港股评分权重升级为 强度35/相对放量20/名义额10/ΔOI35（强化 ΔOI 驱动），美股维持 25/16/14/45。' +
+        (bt.calibration && bt.calibration.open_spread != null ? '次日开盘建仓（剥离盘后前视偏差）多空 10 日价差 <b>' + pct(bt.calibration.open_spread) + '</b>；' : '') +
+        (bt.calibration && bt.calibration.alpha_spread != null ? '扣除恒生指数 Beta 后的 10 日超额 Alpha 价差 <b>' + pct(bt.calibration.alpha_spread) + '</b>。' : '') +
+        '</div></div>';
     }
     var cal = (bt.calibration || {}).buckets || {};
     var baseMean = (bt.calibration || {}).base_mean || 0;
@@ -2440,7 +2450,7 @@
       card("已平仓", (st.trades || 0) + " 笔",
         "胜率 " + (st.win == null ? "–" : (st.win * 100).toFixed(0) + "%") +
         " · 盈亏比 " + (st.pf == null ? "–" : st.pf)),
-      card("历史回放（样本内）", '<span class="' + cls(simRet) + '">' + pct(simRet) + "</span>",
+      card("历史回放（滚动样本外）", '<span class="' + cls(simRet) + '">' + pct(simRet) + "</span>",
         simSt.trades ? simSt.trades + " 笔 · 最大回撤 " + pct(simSt.max_dd) : "同一规则在回测样本上的表现")
     ].join("");
 
@@ -2490,7 +2500,7 @@
     }
 
     $("paperNote").innerHTML =
-      "<b>方向</b>：取该信号分桶的校准 10 日超额收益（正→多、负→空），|超额| < 0.45%（美股 < 0.25%）不入场；" +
+      "<b>方向与门槛</b>：仅核心信号（评分 ≥6.0 或 OI 驱动）参与交易；取校准 10 日超额收益决定多空，|超额| < 0.45%（美股 < 0.25%）不入场；" +
       "港股按 65% 收缩，美股无本地期权链历史，沿用港股分桶再打 55% 折扣。" +
       "<b>权重</b>：conviction = |超额| ×（0.55 + 0.45 × min(放量倍数,5)/5），每日总仓位 24%，" +
       "双边各半、单边日 ≤12%，单名 ≤8% 且不超过该侧预算的一半，单组 ≤16%。" +
@@ -2499,7 +2509,7 @@
       "口径：按标的现股计（不含期权杠杆与时间价值），净值 = 起始净值 ×（1 + Σ 权重 × 累计收益），" +
       "权重以建账资金为基准、不做复利再投资；每天只在数据更新后的第一次构建记一笔，重复构建不会重复开仓。" +
       (S.bt && S.bt.calibration && S.bt.calibration.bear_r10 != null ? "样本内看涨资金流之后平均 10 日收益 " + pct(S.bt.calibration.bear_r10) + "（多空价差 " + pct(S.bt.calibration.direction_spread) + "），因此空头腿权重更高，净敞口偏负属正常。" : "样本内看涨资金流之后往往跑输，空头腿权重更高属正常。") +
-      "历史回放与校准使用同一批事件，属样本内结果，仅用于说明规则如何运作。<br>" +
+      "历史回放采用严格滚动样本外（Walk-Forward OOS）：每日仅用 15 日前已到期结算的历史事件重算方向价差，并过滤评分 <6.0 的非 OI 驱动弱信号。<br>" +
       "本账本由每日数据构建推进，不随页面实时抓取变化。";
 
     renderPaperChart();
@@ -2651,7 +2661,7 @@
       kvp("到期日过滤", "≤2 日到期的合约直接剔除（到期日附近的成交多为指派、平仓与做市对冲，没有方向含义）；3–4 日权重 0.45，5–7 日 0.75，8 日以上 1.0。深度价内（偏离现价 >12%）视为替代持股，权重再乘 0.55") +
       kvp("单张合约评分", "换手率 log2（2.2×，成交量 ÷ max(持仓量, 1% 基准量)）、标的相对放量（1.6×）、名义额 log10（0.9×，仅作辅助）、价外 3%–20%（+0.45）、IV 高于 ATM 20% 以上（最多 +0.8）。两市均计 ΔOI：新开仓按占自身持仓 / 基准量计分（最多 +1.5），平仓减仓同样计分（最多 +1.05，方向与加仓相反）。并对“换手率<0.3 且无新增持仓”的旧仓对倒扣除 0.7") +
       kvp("当日持仓变动（ΔOI）", "港股用港交所每日报告逐合约的 CHANGE IN OI（= 当日未平仓 − 前一交易日未平仓，港交所直接给出）。Nasdaq 只发布 OI 水平、不给逐合约变动，故美股 ΔOI 由本页保存的“上一交易日 OI 快照”（data/oihist.json）逐合约相减得到。加仓与减仓都计分；ΔOI 相对基准足够大时，即使成交量清淡也能入选，标记为“持仓驱动”。无前一交易日快照的标的 ΔOI 记为 0") +
-      kvp("标的异动评分（0–10）", "分市场训练权重：港股 强度40% / 相对放量20% / 名义额15% / ΔOI25%（前 5 张合约平均分 / 3.2；log2(放量倍数)/3；log10/2.5；gross |ΔOI| ÷ 总 OI，10% 即饱和）——walk-forward 网格搜索显示港股的成交量/换手比 ΔOI 更可预测。美股因无历史期权链仍用 v4：25/16/14/45。ΔOI 足够大（占基准≥0.45 且新仓≥4000 张）可豁免相对放量 / 名义额门槛") +
+      kvp("标的异动评分（0–10）", "分市场训练权重：港股 强度35% / 相对放量20% / 名义额10% / ΔOI35%（v8 强化 ΔOI 权重）（前 5 张合约平均分 / 3.2；log2(放量倍数)/3；log10/2.5；gross |ΔOI| ÷ 总 OI，10% 即饱和）——walk-forward 网格搜索显示港股的成交量/换手比 ΔOI 更可预测。美股因无历史期权链仍用 v4：25/16/14/45。ΔOI 足够大（占基准≥0.45 且新仓≥4000 张）可豁免相对放量 / 名义额门槛") +
       kvp("相对放量的基准", "该标的过去 20 个交易日的全链期权成交量中位数。港股基准由港交所日报按时间回放生成；美股无公开历史链，自上而累积，不足 20 日时用“持仓量 × 2%”作为先验，并随每日快照逐步替换") +
       kvp("入选规则", "至少 2 张强合约（评分≥2），且满足“≥3 张”或“2 张 + 相对放量≥3.5×”；相对放量≥1.8×，或名义额≥2500 万美元且放量≥1.2×；异动名义额≥80 万港元 / 15 万美元；再按评分取前 5 名、门槛 4.8 分") +
       kvp("为什么旧版会漏掉小盘股", "旧版要求单张合约名义额≥25 万美元、标的当日≥50 万美元。TIGR 这类 4 美元股价、7.8 亿美元市值的标的，全链名义额通常只有几十万美元，单张合约要 4000 张以上才够 25 万美元——散户式的分散放量永远过不了门槛，而大盘股的日常大额成交却长期霸榜") +
