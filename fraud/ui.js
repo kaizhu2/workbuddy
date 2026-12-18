@@ -84,7 +84,8 @@ async function analyze(raw) {
     if (!PEERS) await loadPeers();
     if (!SECTORMAP) await loadSectorMap();
     const both = await loadBoth(p.market, p.code);
-    const secCode = p.market==="US"?p.code+".O":p.market==="HK"?p.code+".HK":null;
+    const usSuf = (both.annual[both.annual.length-1]&&both.annual[both.annual.length-1].raw&&both.annual[both.annual.length-1].raw._suf)||".O";
+    const secCode = p.market==="US"?p.code+usSuf:p.market==="HK"?p.code+".HK":null;
     const prof = await getProfile(p.market, p.code, secCode);
     const peerList = pickPeers(p.market, p.code, prof.industry, prof.mcap);
     // 港股部分公司只披露半年报：若季度序列全部为 H1（中报），口径文字整体切换
@@ -198,7 +199,7 @@ function digestCard(p, prof, t, fs, composite, level, levelCls, fnd, alerts, pct
         <div class="dg-fp-n">造假路径分 <span>三市场回测最稳的信号</span></div>
         <div class="dg-fp-v">${fs.score}<small>/100</small></div>
         <div class="dg-fp-b"><i style="width:${fs.score}%"></i></div>
-        <div class="dg-fp-d">A ${fs.a} · B ${fs.b} · 治理 ${fs.g}</div>
+        <div class="dg-fp-d">命中 ${fs.total}/${fs.applicable||fs.max} 可检验项（A ${fs.a} · B ${fs.b} · 治理 ${fs.g}）</div>
       </div>
       <div class="dg-pct">
         <div class="dg-fp-n">同业分位 <span>${peers.length} 家同业</span></div>
@@ -245,7 +246,8 @@ function render(p, prof, both, peers) {
     0.20*(100-Math.min(1,Math.abs(t.accrual||0)/0.15)*100)
   );
   const peerMnow = peerNow.map(x=>x.m.total).filter(v=>isFinite(v));
-  const pct = peerMnow.length?Math.round(peerMnow.filter(v=>v>t.m.total).length/peerMnow.length*100):null;
+  // 修复：M 高于多少比例同业，应统计同业 M 小于目标公司的比例（v < t.m.total）
+  const pct = peerMnow.length?Math.round(peerMnow.filter(v=>v<t.m.total).length/peerMnow.length*100):null;
 
   /* ---- 关键发现 / 拐点预警（摘要卡需要，提前算） ---- */
   const fnd = buildFindings(t, series, peers, medM, medF, years, fs);
@@ -363,6 +365,9 @@ function render(p, prof, both, peers) {
     </div>
   </section>`;
 
+  /* ---- M-score 8因子 & F-score 9项拆解 ---- */
+  html += mfBreakdownPanel(t);
+
   /* ---- 同业对比 ---- */
   const all = [{code:p.code,name:prof.name,annual:series,self:true,mcap:prof.mcap}].concat(peers);
   html += `<section id="sec-peers">
@@ -375,7 +380,8 @@ function render(p, prof, both, peers) {
           const s=c.annual[c.annual.length-1], f0=c.annual[0];
           const dM=s.m.total!=null&&f0.m.total!=null?s.m.total-f0.m.total:null;
           const dF=s.f.total!=null&&f0.f.total!=null?s.f.total-f0.f.total:null;
-          const rk=c.self?composite:(modelScore(s,p.market)||{}).score;
+          const pMs=modelScore(s,p.market); const pFs=c.self?fs:fraudScore(s,peerNow);
+          const rk=c.self?composite:(pMs?Math.round(0.6*pMs.score+0.4*pFs.score):pFs.score);
           const cls=rk==null?"":rk>=12?"up":rk>=3?"":"down";
           return `<tr class="${c.self?"self":""}">
             <td>${esc((c.name||c.code).slice(0,18))}</td>
@@ -424,7 +430,7 @@ function render(p, prof, both, peers) {
 function setupJumpNav(hasModel, semi){
   const box=document.getElementById("dgJump"); if(!box)return;
   const items=[["sec-findings","关键发现"],["sec-fraud","造假路径"],["sec-mannual","M 年度"],
-    ["sec-mquarter",semi?"M 半年报":"M 季报"],["sec-fscore","F-score"],["sec-peers","同业对比"],["sec-model","模型拆解"]]
+    ["sec-mquarter",semi?"M 半年报":"M 季报"],["sec-fscore","F-score"],["sec-mfdetail","因子拆解"],["sec-peers","同业对比"],["sec-model","模型拆解"]]
     .filter(x=>hasModel||x[0]!=="sec-model");
   box.innerHTML=`<div class="jump-bar">${items.map((x,i)=>`<a href="#${x[0]}" data-j="${x[0]}" class="${i===0?"on":""}">${x[1]}</a>`).join("")}<button class="fold-all" id="foldAll">折叠详情</button></div>`;
   box.querySelectorAll("a[data-j]").forEach(a=>a.addEventListener("click",()=>{
@@ -449,6 +455,56 @@ function firstLastDelta(arr){const v=arr.filter(x=>x!=null&&isFinite(x));return 
 function avg(a){const b=a.filter(v=>v!=null);return b.length?b.reduce((x,y)=>x+y,0)/b.length:null;}
 function tstatStrip(items){return `<div class="tstats">${items.map(([k,v,cls])=>`<div class="it"><div class="n">${k}</div><div class="p ${cls||""}">${v}</div></div>`).join("")}</div>`;}
 function verdictTag(s){if(s.m.total>-1.78&&s.f.total<=3)return"双弱";if(s.m.total>-1.78)return"M 越线";if(s.f.total<=3)return"基本面弱";if(s.f.total>=7)return"稳健";return"中性";}
+
+
+/* ---------- M-score 8因子 & F-score 9项拆解 ---------- */
+function mfBreakdownPanel(t) {
+  const m = t.m || {};
+  const mRows = [
+    ["DSRI", "应收账款天数指数", m.dsri, 0.920, (m.dsri||1)*0.920, "应收占收入比同比变化（>1 提示放宽信用或提前确认）"],
+    ["GMI",  "毛利率指数",      m.gmi,  0.528, (m.gmi||1)*0.528,  "上年毛利率/当年毛利率（>1 表示毛利率下滑）"],
+    ["AQI",  "资产质量指数",    m.aqi,  0.404, (m.aqi||1)*0.404,  "非流动软资产占比变化（>1 提示费用资本化倾向）"],
+    ["SGI",  "营业收入增长指数", m.sgi,  0.892, (m.sgi||1)*0.892,  "当年收入/上年收入（高增长公司会被系统性推高）"],
+    ["DEPI", "折旧率指数",      m.depi, 0.115, (m.depi||1)*0.115, "上年折旧率/当年折旧率（>1 提示拉长折旧年限）"],
+    ["SGAI", "销管费用率指数",  m.sgai,-0.172, (m.sgai||1)*-0.172,"销管费用占比变化"],
+    ["LVGI", "杠杆指数",        m.lvgi,-0.327, (m.lvgi||1)*-0.327,"有息负债率同比变化"],
+    ["TATA", "总应计/总资产",   m.tata, 4.679, (m.tata||0)*4.679, "(净利润−经营现金流)/总资产（正值越大纸面利润越多）"]
+  ];
+  const fLabels = [
+    "ROA > 0（盈利为正）", "CFO > 0（经营现金流为正）", "ΔROA > 0（盈利能力改善）",
+    "CFO > ROA（现金含量高于账面利润）", "Δ杠杆 < 0（有息负债率下降）", "Δ流动比率 > 0（短期偿债改善）",
+    "未增发摊薄（股本未明显扩张）", "Δ毛利率 > 0（毛利率改善）", "Δ资产周转率 > 0（营运效率提升）"
+  ];
+  const fItems = (t.f && t.f.items) || [];
+  return `<section id="sec-mfdetail">
+    <div class="sh"><span class="en">Factor Breakdown</span><h2>M-score 八因子与 F-score 九项明细（${esc(t.label)}）</h2><div class="line"></div></div>
+    <p class="sub">逐项拆解最新财年 M-score（截距 −4.84 + 各因子加权和 = <b>${fmtNum(m.total)}</b>）与 F-score（<b>${t.f.total}/9</b>），一眼定位驱动异常的具体会计科目。</p>
+    <div class="grid2">
+      <div class="panel pad">
+        <div class="tbl-title" style="margin-top:0">Beneish M-score 八因子贡献</div>
+        <div class="tw"><table>
+          <thead><tr><th>因子</th><th>数值</th><th>权重</th><th>加权项</th><th>含义</th></tr></thead>
+          <tbody>${mRows.map(([k,nm,val,w,c,desc])=>`<tr>
+            <td><b>${k}</b></td>
+            <td class="num">${fmtNum(val,2)}</td>
+            <td class="num">${fmtSgn(w,3)}</td>
+            <td class="num ${c>0.9||(k==='TATA'&&c>0.3)?'up':''}">${fmtSgn(c,2)}</td>
+            <td class="l" style="font-size:11.5px;color:var(--ink2)">${esc(desc)}</td>
+          </tr>`).join("")}</tbody>
+        </table></div>
+      </div>
+      <div class="panel pad">
+        <div class="tbl-title" style="margin-top:0">Piotroski F-score 九项二元检验（${t.f.total}/9）</div>
+        <div style="display:grid;grid-template-columns:1fr;gap:6px;margin-top:6px">
+          ${fLabels.map((lb,i)=>{const ok=fItems[i]===1;return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:6px;background:var(--panel2);border:1px solid var(--line2);font-size:12px">
+            <span>${i+1}. ${esc(lb)}</span>
+            <b class="${ok?'down':'up'}">${ok?'通过 (+1)':'未过 (0)'}</b>
+          </div>`;}).join("")}
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
 
 /* ---------- 造假路径与治理红旗面板 ---------- */
 function fraudPanel(fs, t, p) {
@@ -622,12 +678,12 @@ function drawTrend(id, labels, series, peers, medSeries, key, thr, kind) {
   const flat=[].concat(tgt,medSeries).filter(v=>v!=null&&isFinite(v));
   let lo=Math.min.apply(null,flat.concat([thr]))-0.3;
   let hi=Math.max.apply(null,flat.concat([thr+0.2]));
-  if(isM){lo=Math.max(Math.floor(lo*4)/4,-6);hi=Math.min(Math.ceil(hi*4)/4,thr+1.5);}else{lo=0;hi=9;}
+  if(isM){lo=Math.max(Math.floor(lo*4)/4,-6);hi=Math.min(Math.ceil(hi*4)/4,4);}else{lo=0;hi=9;}
   c.setOption({
     animationDuration:400,
     grid:{left:46,right:18,top:26,bottom:32},
     tooltip:{trigger:"axis",backgroundColor:"rgba(16,20,24,.92)",borderWidth:0,textStyle:{color:"#fff",fontSize:11.5},
-      formatter:(ps)=>{const rows=ps.filter(p=>p.value!=null).sort((a,b)=>a.value-b.value);return `<b>${ps[0].axisValue}</b><br>`+rows.map(p=>`${p.marker}${p.seriesName} <b style="float:right;margin-left:14px">${p.value==null?"—":p.value.toFixed(2)}</b>`).join("<br>");}},
+      formatter:(ps)=>{if(!ps||!ps.length)return "";const rows=ps.filter(p=>p.value!=null).sort((a,b)=>a.value-b.value);return `<b>${ps[0].axisValue}</b><br>`+rows.map(p=>`${p.marker}${p.seriesName} <b style="float:right;margin-left:14px">${p.value==null?"—":p.value.toFixed(2)}</b>`).join("<br>");}},
     legend:{show:false},
     xAxis:{type:"category",data:labels.map(String),boundaryGap:false,axisLine:{lineStyle:{color:"#e3e6ea"}},axisTick:{show:false},
       axisLabel:{fontSize:10,color:"#6b7580",rotate:kind==="quarter"?30:0,interval:kind==="quarter"?Math.max(0,Math.floor(labels.length/10)):0}},
@@ -650,6 +706,24 @@ document.addEventListener("DOMContentLoaded",async()=>{
   $("#genAt").textContent=new Date().toLocaleString("zh-CN",{hour12:false}).slice(0,16);
   try{MODEL=await(await fetch("model.json")).json();}catch(e){console.warn("model.json",e);}
   try{PEERS=await(await fetch("peers.json")).json();}catch(e){console.warn("peers.json",e);}
+  try{
+    const bt=await(await fetch("bt.json")).json();
+    const box=document.getElementById("btSummaryBox");
+    if(box&&bt){
+      const mks=[["A","A股"],["HK","港股"],["US","美股"]];
+      const rows=mks.map(([k,nm])=>{
+        const m=bt[k]&&bt[k].main; if(!m||!m.quint_mkt)return "";
+        const q=m.quint_mkt, yrs=m.years||[];
+        const spread=(q[4]!=null&&q[0]!=null)?(q[4]-q[0]):null;
+        return `<tr><td><b>${nm}</b></td><td class="num">${yrs[0]||""}–${yrs[yrs.length-1]||""}</td><td class="num">${m.n||"—"}</td>`+
+          q.map(v=>`<td class="num ${v>0?"down":v<0?"up":""}">${v>0?"+":""}${v.toFixed(2)}%</td>`).join("")+
+          `<td class="num ${spread>0?"down":"up"}"><b>${spread>0?"+":""}${spread.toFixed(2)}%</b></td></tr>`;
+      }).join("");
+      box.innerHTML=`<div class="panel pad" style="margin-top:14px"><div class="tbl-title" style="margin-top:0">历史样本外五分位回测（Q1 最高风险 → Q5 最干净 · 年化市场超额收益）</div>
+        <div class="tw"><table><thead><tr><th>市场</th><th>区间</th><th>样本数</th><th>Q1(高危)</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Q5(干净)</th><th>Q5−Q1 多空差</th></tr></thead>
+        <tbody>${rows}</tbody></table></div></div>`;
+    }
+  }catch(e){}
   $("#go").addEventListener("click",()=>analyze($("#code").value));
   $("#code").addEventListener("keydown",e=>{if(e.key==="Enter")analyze($("#code").value);});
   document.querySelectorAll(".examples a").forEach(a=>a.addEventListener("click",()=>{$("#code").value=a.dataset.c;analyze(a.dataset.c);}));

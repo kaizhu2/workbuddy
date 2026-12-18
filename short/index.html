@@ -202,6 +202,9 @@
       </div>
       <div class="empty" id="chartEmpty2">输入代码后显示个股图表与评分</div>
     </div>
+
+    <div class="sh"><span class="en">04 / Cost Stress Test</span><h2>交易成本与借券费率压力测试</h2><div class="line"></div></div>
+    <div id="l2CostShort"></div>
   </section>
 
   <footer>
@@ -215,10 +218,8 @@
 </div>
 
 <script src="./vendor/echarts.min.js"></script>
-<script src="./app.js?v=20261217"></script>
+<script src="./app.js?v=20261218"></script>
 
-<div id="l2CostShort"></div>
 <script src="../shared/l2-backtest.js"></script>
-<script>if(window.L2Cost)window.L2Cost.mountCalculator("l2CostShort",{market:"hk",grossAnnPct:24,grossVolPct:16,monthlyTurnoverPct:120,shortWeight:1.0});</script>
 </body>
 </html>

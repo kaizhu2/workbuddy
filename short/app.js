@@ -86,8 +86,8 @@ window.addEventListener('resize',resizeAll);
 function loadData(cb){
   var left=3;
   function done(){if(--left===0)cb();}
-  fetch('./data/hk.json').then(function(r){return r.json();}).then(function(d){DATA.hk=d;done();}).catch(function(e){console.error(e);done();});
-  fetch('./data/us.json').then(function(r){return r.json();}).then(function(d){DATA.us=d;done();}).catch(function(e){console.error(e);done();});
+  fetch('./data/hk.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(d){DATA.hk=d;done();}).catch(function(e){console.error(e);done();});
+  fetch('./data/us.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(d){DATA.us=d;done();}).catch(function(e){console.error(e);done();});
   fetch('./data/halfday.json?_='+Date.now()).then(function(r){return r.json();}).then(function(d){HALF=d;done();}).catch(function(e){done();});
 }
 
@@ -185,7 +185,9 @@ function bindCodes(root){
       var c=el.getAttribute('data-code');
       $('#stockInput').value=c; $('#stockInput2').value=c;
       drawPage1(); drawPage2();
-      window.scrollTo({top:$('#p1').offsetTop+120,behavior:'smooth'});
+      var onP2=$('#p2')&&$('#p2').classList.contains('on');
+      var tgt=onP2?($('#chartArea2')||$('#stockInput2')):($('#chartArea')||$('#stockInput'));
+      if(tgt&&tgt.scrollIntoView)tgt.scrollIntoView({behavior:'smooth',block:'center'});
     };
   });
 }
@@ -231,11 +233,23 @@ function renderHalf(){
 function calcDTC(code, siShares){
   if(!siShares) return null;
   var d=DATA[mkt]; if(!d||!d.chart||!d.chart[code]) return null;
+  var arr=d.chart[code];
+  if(mkt!=='hk'){
+    // 美股 chart 第2列本身为成交股数，直接取近20日均成交股数
+    var vs=[];
+    for(var i=arr.length-1;i>=0&&vs.length<20;i--){ if(arr[i][2]!=null&&arr[i][2]>0) vs.push(arr[i][2]); }
+    if(!vs.length) return null;
+    var avgSh=vs.reduce(function(a,b){return a+b;},0)/vs.length;
+    return avgSh>0 ? siShares/avgSh : null;
+  }
   var px=(d.pxlast&&d.pxlast[code])||null;
+  if(!(px>0)){
+    for(var j=arr.length-1;j>=0;j--){ if(arr[j][0]!=null&&arr[j][0]>0){ px=arr[j][0]; break; } }
+  }
   var avgT=avgTurn20(code);
-  if(!avgT) return null;
-  var avgVol = (mkt==='hk' && px>0) ? (avgT/px) : (px>0 ? avgT/px : null);
-  return (avgVol && avgVol>0) ? siShares/avgVol : null;
+  if(!avgT||!(px>0)) return null;
+  var avgVol=avgT/px;
+  return avgVol>0 ? siShares/avgVol : null;
 }
 var SI_COLS=[
   {t:'代码',f:codeCell},{t:'名称',f:nameCell},
@@ -325,7 +339,7 @@ function setupRange(sel,cb){
     var a=+rs.value,b=+re.value;if(a>b){if(document.activeElement===rs)a=b;else b=a;}
     fill.style.left=a+'%';fill.style.width=(b-a)+'%';cb(a,b);
   }
-  rs.addEventListener('input',upd);re.addEventListener('input',upd);upd();
+  rs.oninput=upd;re.oninput=upd;upd();
 }
 // 沽空占比(列1)首个有效数据点位置(百分比)，作为图表默认起点。
 // 这样默认只显示有沽空数据的区间(当前约近一年)；以后每日积累数据后起点自动前移、范围自动延长。
@@ -340,8 +354,9 @@ function drawPage1(){
   if(!d||!d.chart[code]){$('#chartEmpty').style.display='';$('#chartArea').style.display='none';$('#chartEmpty').textContent=d&&code?('未找到 '+code+' 的数据，请检查代码'):'输入代码后显示个股图表';return;}
   $('#chartEmpty').style.display='none';$('#chartArea').style.display='';
   $('#ctPrice').textContent=code+' '+(d.names[code]||'')+' · 股价走势';
-  var arr1=d.chart[code];
-  window._p1={code:code,arr:arr1,dates:d.chart_dates,adj:adjPriceSeries(arr1).prices};
+  var arr1=d.chart[code], adjObj1=adjPriceSeries(arr1);
+  if(adjObj1.events.length)$('#ctPrice').textContent+='（已自动前复权）';
+  window._p1={code:code,arr:arr1,dates:d.chart_dates,adj:adjObj1.prices};
   var sp1=shortStartPct(arr1);
   $('#rsP1').value=sp1; $('#reP1').value=100;
   setupRange('#rangeP1',function(a,b){
@@ -368,7 +383,7 @@ function renderP1Charts(a,b){
     tooltip:tipAxis(),legend:null,
     xAxis:ax({type:'category',data:s.dates,boundaryGap:false}),
     yAxis:ax({type:'value',scale:true}),
-    series:[{name:'前复权收盘价',type:'line',data:price,showSymbol:false,smooth:true,lineStyle:{width:2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'}}]
+    series:[{name:'前复权收盘价',type:'line',data:price,showSymbol:false,smooth:true,connectNulls:true,lineStyle:{width:2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'}}]
   });
   var isHK=mkt==='hk';
   // 说明：yAxis.name 与 legend 同置于右上角时会重叠，故移除 name，改由 legend 全权标注。
@@ -501,6 +516,10 @@ function renderP2(){
   bindCodes();
   buildCodeLists();
   if($('#chartArea2').style.display!=='none')drawPage2();
+  if(window.L2Cost&&document.getElementById('l2CostShort')){
+    var gAnn=(bt&&bt.test&&isFinite(bt.test.ann_return))?Math.min(Math.max(bt.test.ann_return,-50),120):20;
+    window.L2Cost.mountCalculator('l2CostShort',{market:mkt,grossAnnPct:gAnn,grossVolPct:16,monthlyTurnoverPct:120,shortWeight:1.0});
+  }
 }
 
 function drawPage2(){
@@ -536,7 +555,7 @@ function renderP2Charts(a,b){
   mkChart('ecP2Price',{
     animationDuration:400,grid:{left:50,right:16,top:30,bottom:30},tooltip:tipAxis(),
     xAxis:ax({type:'category',data:s.dates,boundaryGap:false}),yAxis:ax({type:'value',scale:true}),
-    series:[{name:'收盘价',type:'line',data:price,showSymbol:false,smooth:true,lineStyle:{width:2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'}}]
+    series:[{name:'收盘价',type:'line',data:price,showSymbol:false,smooth:true,connectNulls:true,lineStyle:{width:2,color:COL.blue},areaStyle:{color:'rgba(43,95,138,.08)'}}]
   });
   var opt=(DATA[mkt].options||{})[p.code];
   var tail='';
@@ -600,32 +619,45 @@ function init(){
   $('#drawBtn2').addEventListener('click',drawPage2);
   $('#stockInput').addEventListener('keydown',function(e){if(e.key==='Enter')drawPage1();});
   $('#stockInput2').addEventListener('keydown',function(e){if(e.key==='Enter')drawPage2();});
+  function getGhTok(){
+    try{return localStorage.getItem('wb_gh_pat')||localStorage.getItem('longshort_gh_token')||localStorage.getItem('stock_gh_token')||'';}catch(e){return '';}
+  }
+  function triggerWorkflow(wf){
+    var tok=getGhTok(); if(!tok) return Promise.resolve(false);
+    return fetch('https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/'+wf+'/dispatches',{
+      method:'POST',
+      headers:{'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'},
+      body:JSON.stringify({ref:'main'})
+    }).then(function(r){return r.status===204;}).catch(function(){return false;});
+  }
   var ub=$('#updateBtn');
   if(ub)ub.addEventListener('click',function(){
     var btn=this;
     btn.classList.add('busy');
-    btn.innerHTML='<span class="dot"></span>抓取中…';
-    refreshData('daily').then(function(ok){
+    btn.innerHTML='<span class="dot"></span>刷新中…';
+    Promise.all([refreshData('daily'), triggerWorkflow('short-update.yml')]).then(function(rs){
+      var ok=rs[0], dispatched=rs[1];
       btn.classList.remove('busy');
       btn.classList.add(ok?'done':'err');
       btn.innerHTML=ok
-        ?'<span class="dot"></span>已刷新 HK '+((DATA.hk&&DATA.hk.asof_daily)||'')+' · US '+((DATA.us&&DATA.us.asof_daily)||'')
+        ?'<span class="dot"></span>已刷新 HK '+((DATA.hk&&DATA.hk.asof_daily)||'')+' · US '+((DATA.us&&DATA.us.asof_daily)||'')+(dispatched?'（已触发后台重算）':'')
         :'<span class="dot"></span>刷新失败，请重试';
-      setTimeout(function(){btn.classList.remove('done','err');btn.innerHTML='<span class="dot"></span>更新数据';},4000);
+      setTimeout(function(){btn.classList.remove('done','err');btn.innerHTML='<span class="dot"></span>更新数据';},4500);
     });
   });
   var hb=$('#updateHalfBtn');
   if(hb)hb.addEventListener('click',function(){
     var btn=this;
     btn.classList.add('busy');
-    btn.innerHTML='<span class="dot"></span>抓取中…';
-    refreshData('half').then(function(ok){
+    btn.innerHTML='<span class="dot"></span>刷新中…';
+    Promise.all([refreshData('half'), triggerWorkflow('short-halfday.yml')]).then(function(rs){
+      var ok=rs[0], dispatched=rs[1];
       btn.classList.remove('busy');
       btn.classList.add(ok?'done':'err');
       btn.innerHTML=ok
-        ?'<span class="dot"></span>已刷新至 '+((HALF&&HALF.asof)||'')
+        ?'<span class="dot"></span>已刷新至 '+((HALF&&HALF.asof)||'')+(dispatched?'（已触发后台重算）':'')
         :'<span class="dot"></span>刷新失败，请重试';
-      setTimeout(function(){btn.classList.remove('done','err');btn.innerHTML='<span class="dot"></span>更新半日数据';},4000);
+      setTimeout(function(){btn.classList.remove('done','err');btn.innerHTML='<span class="dot"></span>更新半日数据';},4500);
     });
   });
   loadData(function(){

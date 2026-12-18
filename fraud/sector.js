@@ -171,7 +171,7 @@ function render() {
   const navEl = $('#secNav');
   navEl.innerHTML = DATA.sectors.map((s, i) => `<a href="#sec-${esc(s.en).replace(/\s/g, '')}" data-i="${i}" class="${i === 0 ? 'on' : ''}">${esc(s.zh)}</a>`).join('');
   $('#secList').innerHTML = DATA.sectors.map(s => sectorCard(s)).join('');
-  const gt = new Date().toLocaleString('zh-CN');
+  const gt = (DATA.meta && (DATA.meta.generated_at || DATA.meta.asof || DATA.meta.updated)) || '2026年财报快照';
   if ($('#genAt2')) $('#genAt2').textContent = gt;
   const mks = MKT_FILTER === 'ALL' ? MKT_ORDER : [MKT_FILTER];
   const nStocks = DATA.sectors.reduce((n, s) =>

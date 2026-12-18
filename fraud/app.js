@@ -145,7 +145,7 @@ async function fetchLong(reportName, secucode, source, extra) {
 }
 async function fetchHK(code, kind) {
   const sec = code.padStart(5,"0")+".HK";
-  const dts = kind === "annual" ? ["001"] : ["002","003"]; // 年报 / 中报+一季报
+  const dts = kind === "annual" ? ["001"] : ["002","003","004"]; // 年报 / 中报+一季报+三季报
   const reps = { bal:"RPT_HKF10_FN_BALANCE_PC", inc:"RPT_HKF10_FN_INCOME_PC", cf:"RPT_HKF10_FN_CASHFLOW_PC" };
   const maps = {bal:{},inc:{},cf:{}};
   const jobs=[];
@@ -228,7 +228,7 @@ async function fetchUS(code, kind) {
   const res={};
   for (const d of dates) {
     const md = kind==="annual" ? "FY" : qOf(d);
-    res[d]=Object.assign(mapLong(maps.bal[d],maps.inc[d]||{},maps.cf[d]||{}),{date:d,label:d.slice(0,4)+" "+(Q_SHORT[md]||md),q:md});
+    res[d]=Object.assign(mapLong(maps.bal[d],maps.inc[d]||{},maps.cf[d]||{}),{date:d,label:d.slice(0,4)+" "+(Q_SHORT[md]||md),q:md,_suf:usedSuf});
   }
   return res;
 }
@@ -249,21 +249,25 @@ function computeAt(t,p) {
   const gm=dv((rev!=null&&t.cogs!=null)?rev-t.cogs:null,rev);
   const gmp=dv((prev!=null&&p.cogs!=null)?prev-p.cogs:null,prev);
   const lev=dv(t.debt,ta), levp=dv(p.debt,pta);
+  const lvgi=(lev!=null&&levp!=null&&levp>0.005)?cl(lev/levp,0.5,2):1;
   const ars=dv(t.ar,rev), arsp=dv(p.ar,prev);
   const dsri=(ars!=null&&arsp!=null&&ars>0.005&&arsp>0.005)?cl(ars/arsp,0.5,2):1;
   const gmi=cl(dv(gmp,gm),0.5,2);
-  const aq=ta?1-((t.ca||0)+(t.ppe||0))/ta:null;
-  const aqp=pta?1-((p.ca||0)+(p.ppe||0))/pta:null;
-  const aqi=cl(dv(aq,aqp),0.5,2);
+  const aq=(ta&&t.ca!=null&&t.ppe!=null)?1-(t.ca+t.ppe)/ta:null;
+  const aqp=(pta&&p.ca!=null&&p.ppe!=null)?1-(p.ca+p.ppe)/pta:null;
+  const aqi=(aq!=null&&aqp!=null&&aqp>0.005)?cl(aq/aqp,0.5,2):1;
   const sgi=cl(dv(rev,prev),0.5,4);
-  const depi=cl(dv(dv(p.dep,p.ppe),dv(t.dep,t.ppe)),0.5,2);
+  const depR=(t.dep!=null&&t.ppe!=null&&(t.dep+t.ppe)>0)?t.dep/(t.dep+t.ppe):null;
+  const depRp=(p.dep!=null&&p.ppe!=null&&(p.dep+p.ppe)>0)?p.dep/(p.dep+p.ppe):null;
+  const depi=(depR!=null&&depRp!=null&&depR>0.005&&depRp>0.005)?cl(depRp/depR,0.5,2):1;
   const sgai=cl(dv(dv(t.sga,rev),dv(p.sga,prev)),0.5,2);
   const tata=cl(ta?((t.ni||0)-(t.cfo||0))/ta:null,-0.5,0.5);
   const roa=dv(t.ni,ta), roap=dv(p.ni,pta), croa=dv(t.cfo,ta);
   const cr=dv(t.ca,t.cl), crp=dv(p.ca,p.cl);
   const at=dv(rev,ta), atp=dv(prev,pta);
+  // 修复：Beneish (1999) 最后一项为 -0.327 * LVGI（非原始杠杆率 lev）
   const M=-4.84+0.920*(dsri||1)+0.528*(gmi||1)+0.404*(aqi||1)+0.892*(sgi||1)
-    +0.115*(depi||1)-0.172*(sgai||1)+4.679*(tata||0)-0.327*(lev||0);
+    +0.115*(depi||1)-0.172*(sgai||1)+4.679*(tata||0)-0.327*(lvgi||1);
   const f=[(roa||0)>0?1:0,(t.cfo||0)>0?1:0,roa!=null&&roap!=null&&roa>roap?1:0,
     croa!=null&&roa!=null&&croa>roa?1:0,lev!=null&&levp!=null&&lev<levp?1:0,
     cr!=null&&crp!=null&&cr>crp?1:0,
@@ -273,7 +277,7 @@ function computeAt(t,p) {
   const avgTa=(ta+pta)/2, avgCash=((t.cash||0)+(p.cash||0))/2;
   const accrual=dv((t.ni||0)-(t.cfo||0),avgTa);
   const cfoNi=(t.ni&&t.ni>0)?dv(t.cfo,t.ni):null;
-  const fcf=(t.cfo!=null)?(t.cfo-(t.capex||0)):null;
+  const fcf=(t.cfo!=null)?(t.cfo-Math.abs(t.capex||0)):null;
   const arG=dv(t.ar,p.ar), revG=dv(rev,prev);
   const arGap=(arG!=null&&revG!=null)?arG-revG:null;
   const dedRatio=(t.ni&&t.ni>0)?dv(t.deduct,t.ni):null;
@@ -291,11 +295,12 @@ function computeAt(t,p) {
   let noticeLag=null;
   if (t.notice&&t.notice.length>=10){
     const [ny,nm,nd]=t.notice.slice(0,10).split("-").map(Number);
-    if(ny&&nm&&nd){ const a=Date.UTC(Number(t.date.slice(0,4)),11,31), b=Date.UTC(ny,nm-1,nd); noticeLag=Math.round((b-a)/86400000); }
+    const [ry,rm,rd]=(t.date||"").slice(0,10).split("-").map(Number);
+    if(ny&&nm&&nd&&ry&&rm&&rd){ const a=Date.UTC(ry,rm-1,rd), b=Date.UTC(ny,nm-1,nd); noticeLag=Math.round((b-a)/86400000); }
   }
   return {
     date:t.date, label:t.label, year:Number(t.date.slice(0,4)), q:t.q, raw:t,
-    m:{dsri,gmi,aqi,sgi,depi,sgai,lvgi:dv(lev,levp),tata,total:M},
+    m:{dsri,gmi,aqi,sgi,depi,sgai,lvgi,tata,total:M},
     f:{items:f,total:f.reduce((a,b)=>a+b,0)},
     roa,cfo_ta:croa,cash_ta:cashTa,debt_ta:debtTa,gw_eq:gwEq,curr:cr,
     net_margin:dv(t.ni,rev),rev_g:revG,ar_days:dv(t.ar,rev)!=null?(t.ar/rev)*365:null,
@@ -364,10 +369,29 @@ function fraudScore(t, peers) {
   G['扣非占比过低']=flag(t.ded_ratio,(v,x)=>v<x,0.7);
   G['应计利润过高']=flag(t.accrual,(v,x)=>v>x,0.10);
   G['现金转化过弱']=flag(t.cfo_ni,(v,x)=>v<x,0.8);
+  const avail={
+    '应收/合同资产异常':(t.ar_gap!=null||t.contract_asset_ta!=null||(peerMedAr!=null&&t.ar_days!=null)),
+    '毛利率偏离同业':(peerMedGm!=null&&t.gm!=null),
+    '存货周转异常':(peerMedInv!=null&&t.inv_days!=null),
+    '费用资本化':(t.rd_cap_rate!=null||t.cip_ta!=null||t.longPrepaidRatio!=null),
+    '存贷双高':(t.cash_ta!=null&&t.debt_ta!=null),
+    '利息收入不匹配':(t.cash_ta!=null&&t.int_yield!=null),
+    '其他应收/预付偏高':(t.other_rec_ta!=null||t.prepay_ta!=null),
+    '在建工程偏高':(t.cip_ta!=null),
+    '商誉与并购':(t.gw_eq!=null),
+    '生物资产/存货难盘点':(t.bioAssetRatio!=null&&t.bioAssetRatio>0),
+    '非标审计意见':(t.nonstd!=null),
+    '披露时滞>120天':(t.notice_lag!=null),
+    '扣非占比过低':(t.ded_ratio!=null),
+    '应计利润过高':(t.accrual!=null),
+    '现金转化过弱':(t.cfo_ni!=null)
+  };
   const sub=(o)=>{const v=Object.values(o);return v.length?v.reduce((a,b)=>a+b,0):0;};
   const a=sub(A),b=sub(B),g=sub(G);
-  return {A,B,G,a,b,g,total:a+b+g,max:Object.keys(A).length+Object.keys(B).length+Object.keys(G).length,
-    score:Math.round((a+b+g)/(Object.keys(A).length+Object.keys(B).length+Object.keys(G).length)*100)};
+  const maxAll=Object.keys(A).length+Object.keys(B).length+Object.keys(G).length;
+  const applicable=Math.max(1, Object.values(avail).filter(Boolean).length);
+  return {A,B,G,avail,a,b,g,total:a+b+g,max:maxAll,applicable,
+    score:Math.round((a+b+g)/applicable*100)};
 }
 
 /* ---------- 模型打分 ---------- */

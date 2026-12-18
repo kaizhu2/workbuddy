@@ -1,12 +1,11 @@
 name: 做空数据更新 (Short Interest Desk)
 
-# 每天凌晨更新 short/data 的当日榜单与个股图表末尾数据。
-# 页面右上角「更新数据」按钮 → workflow_dispatch 手动触发。
-# 只提交 short/ 目录，绝不使用 git add -A，避免覆盖其他项目的数据更新。
+# 每天更新 short/data 的港美股沽空、前复权收盘价/成交量与 SFC 淡仓。
+# 只提交 short/data/hk.json 与 us.json，使用 reset --mixed 避免覆盖其他项目。
 on:
   schedule:
-    - cron: "0 20 * * *"   # 北京次日 04:00（主，回补昨日已发布数据）
-    - cron: "0 2 * * *"    # 北京 10:00（兜底，GitHub schedule 常延迟）
+    - cron: "0 20 * * *"    # 北京次日 04:00（主，回补昨日已发布数据）
+    - cron: "0 2 * * *"     # 北京 10:00（兜底）
     - cron: "30 11 * * 1-5" # 北京 19:30 工作日晚间（抓当日港股收盘后数据）
   workflow_dispatch: {}
 
@@ -20,11 +19,11 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-python@v5
@@ -39,23 +38,21 @@ jobs:
           set -uo pipefail
           git config user.name "short-data-bot"
           git config user.email "short-data-bot@users.noreply.github.com"
-          git add short/data/hk.json short/data/us.json
-          if git diff --cached --quiet; then
-            echo "no changes, skip"
-            exit 0
-          fi
-          git commit -m "data(short): daily short volume refresh $(TZ=Asia/Shanghai date +%F)"
-          ok=0
           for attempt in 1 2 3 4 5; do
             echo "--- attempt $attempt ---"
-            if ! git fetch --quiet origin main; then sleep 5; continue; fi
-            if ! git rebase origin/main; then
-              echo "rebase failed, abort"
-              git rebase --abort || true
-              sleep 5
-              continue
+            git fetch --quiet origin main
+            git reset --quiet --mixed origin/main
+            git add short/data/hk.json short/data/us.json
+            if git diff --cached --quiet; then
+              echo "no changes, skip"
+              exit 0
             fi
-            if git push origin HEAD:main; then ok=1; break; fi
-            sleep 5
+            git commit --quiet -m "data(short): daily short volume & price refresh $(TZ=Asia/Shanghai date +%F)"
+            if git push --quiet origin HEAD:main; then
+              echo "push succeeded"
+              exit 0
+            fi
+            sleep $((attempt * 10))
           done
-          if [ "$ok" != "1" ]; then echo "push failed after retries"; exit 1; fi
+          echo "push failed after retries" >&2
+          exit 1

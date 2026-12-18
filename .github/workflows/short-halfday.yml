@@ -1,9 +1,7 @@
 name: 半日沽空数据更新 (Half-Day Short Selling)
 
 # 抓取港交所上午收市主板卖空成交量，计算半日沽空异动榜。
-# 页面右上角「更新半日数据」按钮 → workflow_dispatch 手动触发。
-# 午间定时自动抓取（北京时间 12:15 = UTC 04:15）。
-# 只提交 short/data/halfday.json，避免影响其他项目。
+# 只提交 short/data/halfday.json，使用 reset --mixed 避免覆盖其他项目。
 on:
   schedule:
     - cron: "15 4 * * 1-5"   # 北京时间 12:15，交易日午间
@@ -19,11 +17,11 @@ concurrency:
 jobs:
   halfday:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-python@v5
@@ -38,23 +36,21 @@ jobs:
           set -uo pipefail
           git config user.name "short-data-bot"
           git config user.email "short-data-bot@users.noreply.github.com"
-          git add short/data/halfday.json
-          if git diff --cached --quiet; then
-            echo "no changes, skip"
-            exit 0
-          fi
-          git commit -m "data(short): half-day short selling $(TZ=Asia/Shanghai date +%F)"
-          ok=0
           for attempt in 1 2 3 4 5; do
             echo "--- attempt $attempt ---"
-            if ! git fetch --quiet origin main; then sleep 5; continue; fi
-            if ! git rebase origin/main; then
-              echo "rebase failed, abort"
-              git rebase --abort || true
-              sleep 5
-              continue
+            git fetch --quiet origin main
+            git reset --quiet --mixed origin/main
+            git add short/data/halfday.json
+            if git diff --cached --quiet; then
+              echo "no changes, skip"
+              exit 0
             fi
-            if git push origin HEAD:main; then ok=1; break; fi
-            sleep 5
+            git commit --quiet -m "data(short): half-day short selling $(TZ=Asia/Shanghai date +%F)"
+            if git push --quiet origin HEAD:main; then
+              echo "push succeeded"
+              exit 0
+            fi
+            sleep $((attempt * 10))
           done
-          if [ "$ok" != "1" ]; then echo "push failed after retries"; exit 1; fi
+          echo "push failed after retries" >&2
+          exit 1
