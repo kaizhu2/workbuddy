@@ -293,8 +293,17 @@
     // Chart: 单季营收/EPS + 未来两季一致预期
     const c2 = getChart('chartQuarterly');
     if (c2) {
-      if (qPanel && qPanel.list && qPanel.list.length) {
-        const allQ = qPanel.list.slice(-8).concat(qPanel.fwd || []);
+      if (qPanel && ((qPanel.list && qPanel.list.length) || (qPanel.fwd && qPanel.fwd.length))) {
+        const allQ = (qPanel.list || []).slice(-8).concat(qPanel.fwd || []);
+        const hasEpsYoy = allQ.some(x => isN(x.yoy));
+        const hasRevYoy = allQ.some(x => isN(x.yoyRev));
+        const lineName = hasEpsYoy ? 'EPS 同比%' : hasRevYoy ? '营收同比%' : `单期 EPS (${qPanel.cur})`;
+        const lineFmt = (hasEpsYoy || hasRevYoy) ? '{value}%' : '{value}';
+        const lineData = allQ.map(x => {
+          if (hasEpsYoy) return isN(x.yoy) ? +(x.yoy * 100).toFixed(1) : null;
+          if (hasRevYoy) return isN(x.yoyRev) ? +(x.yoyRev * 100).toFixed(1) : null;
+          return isN(x.eps) ? +x.eps.toFixed(2) : null;
+        });
         c2.setOption({
           tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
           legend: { top: 0, textStyle: { color: p.ink2, fontSize: 11 } },
@@ -302,7 +311,7 @@
           xAxis: { type: 'category', data: allQ.map(x => x.label + (x.est ? 'E' : '')), axisLabel: { color: p.ink3, fontSize: 10.5 }, axisLine: { lineStyle: { color: p.line } } },
           yAxis: [
             { type: 'value', name: `营收(亿${qPanel.cur})`, nameTextStyle: { color: p.ink3, fontSize: 10.5 }, axisLabel: { color: p.ink3 }, splitLine: { lineStyle: { color: p.grid } } },
-            { type: 'value', name: 'EPS同比%', nameTextStyle: { color: p.ink3, fontSize: 10.5 }, axisLabel: { color: p.ink3, formatter: '{value}%' }, splitLine: { show: false } },
+            { type: 'value', name: lineName, nameTextStyle: { color: p.ink3, fontSize: 10.5 }, axisLabel: { color: p.ink3, formatter: lineFmt }, splitLine: { show: false } },
           ],
           series: [
             {
@@ -315,8 +324,8 @@
               })),
             },
             {
-              name: 'EPS 同比%', type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 6,
-              data: allQ.map(x => x.yoy != null ? +(x.yoy * 100).toFixed(1) : null),
+              name: lineName, type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 6,
+              data: lineData,
               lineStyle: { color: p.up, width: 2 }, itemStyle: { color: p.up },
             },
           ],
@@ -540,14 +549,18 @@
     c.setOption({
       tooltip: { trigger: 'axis' },
       legend: { top: 0, textStyle: { color: p.ink2, fontSize: 10.5 } },
-      grid: { left: 10, right: 16, top: 34, bottom: 10, containLabel: true },
+      grid: { left: 10, right: 14, top: 34, bottom: 10, containLabel: true },
       xAxis: { type: 'category', data: dates, axisLabel: { color: p.ink3, fontSize: 10.5 }, axisLine: { lineStyle: { color: p.line } } },
-      yAxis: { type: 'value', scale: true, axisLabel: { color: p.ink3, formatter: '{value}×' }, splitLine: { lineStyle: { color: p.grid } } },
+      yAxis: [
+        { type: 'value', scale: true, name: lblMap[BAND_METRIC], nameTextStyle: { color: p.ink3, fontSize: 10 }, axisLabel: { color: p.ink3, formatter: '{value}×' }, splitLine: { lineStyle: { color: p.grid } } },
+        { type: 'value', scale: true, name: `股价(${res.sym.cur})`, nameTextStyle: { color: p.ink3, fontSize: 10 }, axisLabel: { color: p.ink3 }, splitLine: { show: false } },
+      ],
       series: [
         { name: lblMap[BAND_METRIC], type: 'line', showSymbol: false, data: band.pts.map(x => +x.m.toFixed(2)), lineStyle: { color: p.blue, width: 2.3 }, areaStyle: { color: 'rgba(43,95,138,0.10)' } },
-        { name: `P75 (${f1(band.p75)}×)`, type: 'line', symbol: 'none', data: dates.map(() => +band.p75.toFixed(2)), lineStyle: { color: p.up, width: 1.2, type: 'dashed' } },
-        { name: `P50 (${f1(band.p50)}×)`, type: 'line', symbol: 'none', data: dates.map(() => +band.p50.toFixed(2)), lineStyle: { color: p.gold, width: 1.5, type: 'dashed' } },
-        { name: `P25 (${f1(band.p25)}×)`, type: 'line', symbol: 'none', data: dates.map(() => +band.p25.toFixed(2)), lineStyle: { color: p.down, width: 1.2, type: 'dashed' } },
+        { name: '复权股价', type: 'line', yAxisIndex: 1, showSymbol: false, data: band.pts.map(x => +x.close.toFixed(2)), lineStyle: { color: p.purple, width: 1.7, opacity: 0.85 } },
+        { name: `P75 (${f1(band.p75)}×)`, type: 'line', symbol: 'none', data: dates.map(() => +band.p75.toFixed(2)), lineStyle: { color: p.up, width: 1.1, type: 'dashed' } },
+        { name: `P50 (${f1(band.p50)}×)`, type: 'line', symbol: 'none', data: dates.map(() => +band.p50.toFixed(2)), lineStyle: { color: p.gold, width: 1.4, type: 'dashed' } },
+        { name: `P25 (${f1(band.p25)}×)`, type: 'line', symbol: 'none', data: dates.map(() => +band.p25.toFixed(2)), lineStyle: { color: p.down, width: 1.1, type: 'dashed' } },
       ],
     });
   }
@@ -816,6 +829,14 @@
   function renderAll(res) {
     STATE = res;
     VAL_OVERRIDE = null;
+    // 自动选择有效估值指标 tab：优先 NTM PE，若亏损股无 PE 则自动切换 NTM PS 或 PB
+    if (res.bands) {
+      if (!res.bands[BAND_METRIC]) {
+        const pick = ['ntmPe', 'ntmPs', 'pb'].find(k => res.bands[k]);
+        if (pick) BAND_METRIC = pick;
+      }
+      $$('#bandToggle button').forEach(x => x.classList.toggle('on', x.dataset.m === BAND_METRIC));
+    }
     renderHero(res);
     renderLogicChain(res);
     renderMoatAndSegments(res);

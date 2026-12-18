@@ -250,7 +250,347 @@ window.DeepEngine = (() => {
     const dates = Array.from(new Set([...Object.keys(pi.map), ...Object.keys(pb.map)])).sort().slice(-6);
     const annual = dates.map(d => mapLongPeriod(d, pb.map[d] || {}, pi.map[d] || {}, pc.map[d] || {}, stmtCur))
       .filter(r => r.rev != null || r.ta != null);
+    // 美股金融/银行（如 JPM / BAC / GS）：通用三表常为空，自动回退东财银行主指标年报表
+    if (!annual.length && sym.mkt === 'US') {
+      try {
+        const jb = await emFetch({
+          reportName: 'RPT_USF10_FN_BMAININDICATOR', columns: 'ALL', pageSize: '40', pageNumber: '1',
+          source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+          filter: secFilter(sym),
+        }).catch(() => null);
+        const brows = (((jb || {}).result || {}).data || []);
+        const annB = brows.filter(r => String(r.DATE_TYPE_CODE) === '001').slice(0, 6).reverse();
+        if (annB.length) {
+          const curB = detectCur(annB, sym.cur);
+          const mapped = annB.map(r => {
+            const rev = N(r.TOTAL_INCOME) || N(r.OPERATE_INCOME);
+            const ni = N(r.PARENT_HOLDER_NETPROFIT);
+            const roeV = N(r.ROE);
+            const eqEst = (ni > 0 && roeV > 0) ? ni / (roeV / 100) : null;
+            return {
+              date: String(r.REPORT_DATE || '').slice(0, 10),
+              year: String(r.REPORT_DATE || '').slice(0, 4),
+              rev, cogs: null, gp: null, op: ni, pretax: ni, tax: null, ni, deductNi: null,
+              rd: null, sga: null, sell: null, admin: null, fin: null, intExp: null,
+              eps: N(r.BASIC_EPS_CS) || N(r.BASIC_EPS),
+              ta: null, ca: null, cl: null, liab: null, eq: eqEst, totalEq: eqEst,
+              cash: null, ar: null, inv: null, ap: null, ppe: null, cip: null, goodwill: null,
+              contractLiab: null, shares: null, stDebt: 0, ltDebt: 0, debt: 0,
+              cfo: null, capex: null, cfi: null, cff: null, divPaid: 0, cur: curB,
+            };
+          }).filter(r => r.rev != null || r.ni != null);
+          if (mapped.length) return { annual: mapped, stmtCur: curB };
+        }
+      } catch (e) {}
+    }
     return { annual, stmtCur };
+  }
+
+  /* -------------------- 跨市场高可靠 5 年前复权 K 线（腾讯兜底，彻底规避东财 push2his 限流） -------------------- */
+  async function fetchTencentKline5Y(sym, q) {
+    const count = 1300;
+    const tryOne = async (ep, ktx) => {
+      const url = `https://web.ifzq.gtimg.cn/appstock/app/${ep}?param=${encodeURIComponent(`${ktx},day,,,${count},qfq`)}`;
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 14000);
+      try {
+        const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+        if (!r.ok) return [];
+        const j = await r.json();
+        const data = (j && j.data) || {};
+        const node = data[ktx] || data[Object.keys(data)[0]] || {};
+        const arr = node.qfqday || node.day || [];
+        return arr.map(x => ({ date: String(x[0] || ''), close: parseFloat(x[2]) }))
+          .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && isFinite(x.close) && x.close > 0);
+      } finally { clearTimeout(t); }
+    };
+
+    let rows = [];
+    if (sym.mkt === 'US') {
+      const rawTv = (q && q.tvTicker) || '';
+      const base = 'us' + sym.code;
+      const cands = [];
+      if (/^[A-Z.\-]+\.[A-Z]{1,2}$/.test(rawTv)) cands.push('us' + rawTv);
+      [base + '.OQ', base + '.N', base + '.AM', base].forEach(c => { if (!cands.includes(c)) cands.push(c); });
+      for (const ktx of cands) {
+        rows = await tryOne('usfqkline/get', ktx).catch(() => []);
+        if (rows.length >= 20) break;
+      }
+    } else if (sym.mkt === 'HK') {
+      rows = await tryOne('hkfqkline/get', sym.tx).catch(() => []);
+    } else {
+      rows = await tryOne('fqkline/get', sym.tx).catch(() => []);
+    }
+    if (!rows.length) return [];
+    // 用当前实时价锚定前复权末端，保证每股历史价格与当前股本严格一致
+    const lastPx = rows[rows.length - 1].close;
+    if (q && q.price > 0 && lastPx > 0) {
+      const k = q.price / lastPx;
+      if (isFinite(k) && k > 0.2 && k < 5) {
+        rows = rows.map(r => ({ date: r.date, close: +(r.close * k).toFixed(4) }));
+      }
+    }
+    return rows;
+  }
+
+  function downsampleWeekly(rows) {
+    const out = [];
+    let wkKey = null;
+    for (const r of (rows || [])) {
+      const d = new Date(r.date + 'T00:00:00Z');
+      if (isNaN(d)) continue;
+      const mon = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10);
+      if (mon !== wkKey) { out.push(r); wkKey = mon; }
+      else out[out.length - 1] = r;
+    }
+    return out;
+  }
+
+  /* -------------------- 独立财报报告期抓取（与 K 线完全解耦，兼容美股银行/保险） -------------------- */
+  async function fetchReportsResilient(sym, q) {
+    if (sym.mkt === 'A') return Live.reportsA(sym).catch(() => ({ ttm: [], periods: [] }));
+    if (sym.mkt === 'HK') return Live.reportsHK(sym).catch(() => ({ ttm: [], periods: [] }));
+    const r1 = await Live.reportsUS(sym, q).catch(() => null);
+    if (r1 && ((r1.ttm && r1.ttm.length) || (r1.periods && r1.periods.length))) return r1;
+
+    // 美股通用指标表为空时（如 JPM / BAC / GS / 保险股），自动切换银行/保险主指标表
+    for (const repName of ['RPT_USF10_FN_BMAININDICATOR', 'RPT_USF10_FN_IMAININDICATOR']) {
+      try {
+        const j = await emFetch({
+          reportName: repName, columns: 'ALL', pageSize: '80', pageNumber: '1',
+          source: 'SECURITIES', client: 'PC', sortColumns: 'REPORT_DATE', sortTypes: '-1',
+          filter: secFilter(sym),
+        });
+        const raw = (((j || {}).result || {}).data || []);
+        if (!raw.length) continue;
+        const DAY = 864e5;
+        const D = s => { const d = new Date(String(s || '').slice(0, 10) + 'T00:00:00Z'); return isNaN(d) ? null : d; };
+        const spanM = (a, b) => (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth()) + (b.getUTCDate() - a.getUTCDate()) / 30;
+        const rows = raw.map(r => {
+          const end = D(r.REPORT_DATE), start = D(r.START_DATE);
+          if (!end || !start) return null;
+          return {
+            end, start, L: spanM(start, end) + 0.3,
+            rev: N(r.TOTAL_INCOME) || N(r.OPERATE_INCOME),
+            profit: N(r.PARENT_HOLDER_NETPROFIT),
+            np: N(r.PARENT_HOLDER_NETPROFIT),
+            cum: N(r.BASIC_EPS_CS) || N(r.BASIC_EPS) || N(r.DILUTED_EPS_CS),
+            cur: r.CURRENCY || 'USD',
+            notice: D(r.NOTICE_DATE),
+          };
+        }).filter(Boolean);
+        if (!rows.length) continue;
+        const revT = Live.toTtm(rows.map(r => ({ ...r, date: r.end, v: r.rev })));
+        const proT = Live.toTtm(rows.map(r => ({ ...r, date: r.end, v: r.profit })));
+        const pickCum = new Map();
+        rows.forEach((r, i) => {
+          const k = r.end.toISOString().slice(0, 10);
+          const cur = pickCum.get(k);
+          if (!cur || r.start < cur.start) pickCum.set(k, { r, i });
+        });
+        const ttm = [];
+        const today = new Date().toISOString().slice(0, 10);
+        pickCum.forEach(({ r, i }) => {
+          if (proT[i] == null && revT[i] == null) return;
+          const effD = (r.notice && (r.notice - r.end) <= 100 * DAY) ? r.notice : new Date(r.end.getTime() + 45 * DAY);
+          const eff = effD.toISOString().slice(0, 10);
+          ttm.push({ date: r.end.toISOString().slice(0, 10), eff: eff > today ? today : eff, np: proT[i], rev: revT[i], cur: r.cur });
+        });
+        ttm.sort((a, b) => (a.date > b.date ? -1 : 1));
+        const ps = Live.labelPeriods(Live.periodSeries(rows));
+        // 补算同比
+        ps.forEach(p => {
+          const t = new Date(p.end.getTime()); t.setUTCFullYear(t.getUTCFullYear() - 1);
+          const base = ps.find(x => Math.abs(x.end - t) < 50 * DAY && Math.abs(x.span - p.span) < 2.6);
+          p.yoy = (base && base.eps > 0 && p.eps != null) ? p.eps / base.eps - 1 : null;
+          p.yoyRev = (base && base.rev > 0 && p.rev != null) ? p.rev / base.rev - 1 : null;
+        });
+        return { ttm, periods: ps };
+      } catch (e) {}
+    }
+    return { ttm: [], periods: [] };
+  }
+
+  /* -------------------- 高可靠 5 年价格 × NTM 基本面序列构建 -------------------- */
+  async function buildSeriesResilient(sym, q, fund, rep, annual, stmtCur, rates) {
+    // A 股（东财 RPT_VALUEANALYSIS_DET 交易所日频估值）与港股（腾讯复权K线）优先走 Live.series；
+    // 美股因东财 push2his 频繁 502/超时，直接优先使用高可靠低延迟的腾讯美股 5 年前复权 K 线，避免等待超时。
+    if (sym.mkt !== 'US') {
+      const ser = await Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null);
+      if (ser && ser.rows && ser.rows.length >= 20) {
+        return {
+          rows: downsampleWeekly(ser.rows),
+          periods: (ser.periods && ser.periods.length) ? ser.periods : ((rep && rep.periods) || []),
+          meta: ser.meta || {},
+        };
+      }
+    }
+
+    // 美股主链 & A/港兜底链：腾讯 5 年前复权 K 线 + 独立财报 TTM 序列
+    let histDaily = await fetchTencentKline5Y(sym, q).catch(() => []);
+    if (histDaily.length < 20 && sym.mkt === 'US') {
+      const serUs = await Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null);
+      if (serUs && serUs.rows && serUs.rows.length >= 20) {
+        return {
+          rows: downsampleWeekly(serUs.rows),
+          periods: (serUs.periods && serUs.periods.length) ? serUs.periods : ((rep && rep.periods) || []),
+          meta: serUs.meta || {},
+        };
+      }
+    }
+    const hist = downsampleWeekly(histDaily);
+    const periods = (rep && rep.periods) || [];
+    if (hist.length < 10) return { rows: [], periods, meta: { fallback: true } };
+
+    const sharesNow = (fund && fund.mcap > 0 && (fund.close > 0 || (q && q.price > 0)))
+      ? fund.mcap / (fund.close || q.price)
+      : (q && q.raw && parseFloat(q.raw[45]) > 0 && q.price > 0 ? (parseFloat(q.raw[45]) * 1e8) / q.price : null);
+
+    // 构造按披露日生效的 TTM 每股序列：优先 rep.ttm -> 其次 annual 三大报表 -> 再次 TradingView 共识锚
+    let ttmSrc = (rep && rep.ttm && rep.ttm.length) ? rep.ttm.slice() : [];
+    if (!ttmSrc.length && annual && annual.length) {
+      ttmSrc = annual.map(r => ({
+        date: r.date,
+        eff: r.date,
+        np: r.ni,
+        rev: r.rev,
+        bps: (r.eq != null && sharesNow > 0) ? r.eq / sharesNow : null,
+        shares: sharesNow,
+        cur: stmtCur || r.cur || sym.cur,
+      })).reverse();
+    }
+    if (!ttmSrc.length && fund && (fund.epsT > 0 || fund.revT > 0 || fund.bvps > 0)) {
+      ttmSrc = [{
+        date: new Date().toISOString().slice(0, 10),
+        eff: '1900-01-01',
+        np: fund.epsT, rev: (fund.revT > 0 && sharesNow > 0) ? fund.revT / sharesNow : null,
+        bps: fund.bvps, shares: 1, cur: sym.cur,
+      }];
+    }
+
+    const shFixed = (ttmSrc.reduce((a, b) => (!a || (b.shares > 0 && b.date > a.date)) ? (b.shares > 0 ? b : a) : a, null) || {}).shares || sharesNow;
+    const ttmPerShare = ttmSrc.map(r => {
+      const sh = shFixed || r.shares || sharesNow;
+      const c0 = stmtCur || r.cur || sym.cur;
+      return {
+        eff: r.eff || r.date,
+        d: r.date,
+        eps: (r.np != null && sh > 0) ? convertCur(r.np / sh, c0, sym.cur, rates) : null,
+        revps: (r.rev != null && sh > 0) ? convertCur(r.rev / sh, c0, sym.cur, rates) : null,
+        bps: r.bps != null ? convertCur(r.bps, c0, sym.cur, rates) : null,
+      };
+    });
+
+    // 与 TradingView 当前 TTM 每股口径对齐（消除 ADR 比例、股本变动及港股币种偏差）
+    const latestPs = ttmPerShare.filter(x => x.eps > 0 || x.revps > 0).reduce((a, b) => (!a || b.d > a.d) ? b : a, null);
+    const ratioOf = (ours, tv) => {
+      if (!(ours > 0) || !(tv > 0)) return 1;
+      const k = ours / tv;
+      return (k > 0.04 && k < 25 && Math.abs(k - 1) > 0.05) ? k : 1;
+    };
+    const kAe = ratioOf(latestPs && latestPs.eps, fund && fund.epsT);
+    const kAr = ratioOf(latestPs && latestPs.revps, (sharesNow > 0 && fund && fund.revT > 0) ? fund.revT / sharesNow : null);
+    const kAb = ratioOf(latestPs && latestPs.bps, fund && fund.bvps);
+    if (kAe !== 1 || kAr !== 1 || kAb !== 1) {
+      ttmPerShare.forEach(x => {
+        if (x.eps != null) x.eps /= kAe;
+        if (x.revps != null) x.revps /= kAr;
+        if (x.bps != null) x.bps /= kAb;
+      });
+    }
+    // 若历史中缺 bps，用最新 TradingView bvps 回补 PB 锚
+    if (!ttmPerShare.some(x => x.bps > 0) && fund && fund.bvps > 0) {
+      ttmPerShare.forEach(x => { x.bps = fund.bvps; });
+    }
+
+    const pick = (day, field) => {
+      let best = null;
+      for (const s of ttmPerShare) {
+        if (s.eff > day || s[field] == null) continue;
+        if (!best || s.d > best.d) best = s;
+      }
+      if (!best) {
+        // 早于最早披露期时取最早一期作锚，保证 5 年图连续无断档
+        for (const s of ttmPerShare) {
+          if (s[field] == null) continue;
+          if (!best || s.d < best.d) best = s;
+        }
+      }
+      return best ? best[field] : null;
+    };
+
+    const rows = hist.map(p => ({
+      date: p.date, close: p.close,
+      eps: pick(p.date, 'eps'), revps: pick(p.date, 'revps'), bps: pick(p.date, 'bps'),
+    }));
+
+    // 计算 NTM（历史 t+12m 实绩 + 末 12 个月向一致预期平滑过渡）
+    const lastRow = rows[rows.length - 1];
+    const kEps = (fund && fund.fyEps > 0 && (fund.epsT > 0 || (lastRow && lastRow.eps > 0)))
+      ? clamp(fund.fyEps / (fund.epsT > 0 ? fund.epsT : lastRow.eps), 0.25, 3.5) : 1;
+    const kRev = (fund && fund.fyRev > 0 && fund.revT > 0)
+      ? clamp(fund.fyRev / fund.revT, 0.25, 3.5) : 1;
+
+    const dates = rows.map(r => r.date);
+    const addYearIso = s => {
+      const d = new Date(s + 'T00:00:00Z');
+      d.setUTCFullYear(d.getUTCFullYear() + 1);
+      return d.toISOString().slice(0, 10);
+    };
+    const firstAtOrAfter = target => {
+      let lo = 0, hi = dates.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (dates[mid] < target) lo = mid + 1; else hi = mid; }
+      return lo;
+    };
+
+    const lastTime = Date.parse(lastRow.date + 'T00:00:00Z');
+    const blendStart = lastTime - 365 * 864e5;
+
+    rows.forEach(r => {
+      const j = firstAtOrAfter(addYearIso(r.date));
+      let e = (j < rows.length && rows[j].eps > 0) ? rows[j].eps : (r.eps > 0 ? r.eps * kEps : null);
+      let v = (j < rows.length && rows[j].revps > 0) ? rows[j].revps : (r.revps > 0 ? r.revps * kRev : null);
+      const tNow = Date.parse(r.date + 'T00:00:00Z');
+      if (j >= rows.length && tNow > blendStart && lastTime > blendStart) {
+        const w = clamp((tNow - blendStart) / (lastTime - blendStart), 0, 1);
+        if (lastRow.eps > 0 && e != null) e = (1 - w) * lastRow.eps + w * e;
+        if (lastRow.revps > 0 && v != null) v = (1 - w) * lastRow.revps + w * v;
+      }
+      r.ntmEps = e;
+      r.ntmRev = v;
+      r.ntmPe = (e > 0 && r.close > 0) ? r.close / e : null;
+      r.ntmPs = (v > 0 && r.close > 0) ? r.close / v : null;
+      r.pb = (r.bps > 0 && r.close > 0) ? r.close / r.bps : null;
+    });
+
+    return { rows, periods, meta: { fallback: true, source: 'Tencent QFQ + Eastmoney/TV' } };
+  }
+
+  /* -------------------- 高可靠单季动能 + 未来两期一致预期面板 -------------------- */
+  function buildQuarterlyPanelResilient(periods, fund, sym, rates) {
+    if (periods && periods.length) {
+      const panel = Live.periodPanel(periods, fund, sym.mkt, rates, sym.cur);
+      if (panel && ((panel.list && panel.list.length) || (panel.fwd && panel.fwd.length))) return panel;
+    }
+    // 兜底：若东财无历史季报（如次新股或极少数海外标的），直接基于 TradingView 最近实绩 + 未来两季一致预期构造面板
+    if (fund && (fund.revFq > 0 || fund.fqRev > 0 || fund.nfqRev > 0 || fund.fq != null || fund.nfq != null)) {
+      const list = [];
+      const fwd = [];
+      if (fund.revFq > 0 || fund.epsFqActual != null) {
+        list.push({ label: '最新季(实)', rev: fund.revFq || null, eps: fund.epsFqActual, yoy: null, yoyRev: null, est: false });
+      }
+      if (fund.fqRev > 0 || fund.fq != null) {
+        const rYoy = (fund.fqRev > 0 && fund.revFq > 0) ? null : null;
+        fwd.push({ label: '本季', rev: fund.fqRev || null, eps: fund.fq, yoy: null, yoyRev: rYoy, est: true });
+      }
+      if (fund.nfqRev > 0 || fund.nfq != null) {
+        fwd.push({ label: '下季', rev: fund.nfqRev || null, eps: fund.nfq, yoy: null, yoyRev: null, est: true });
+      }
+      if (list.length || fwd.length) {
+        return { list, fwd, quarterly: true, cur: sym.cur, consensusOnly: true };
+      }
+    }
+    return null;
   }
 
   /* -------------------- 业务分部结构抓取 -------------------- */
@@ -699,8 +1039,9 @@ window.DeepEngine = (() => {
     step(`正在并行拉取 ${q && q.name ? q.name : sym.code} 三大财务报表、5年估值带、分部结构与同业横截面…`);
     const fund = await Live.fundamentals(sym, q).catch(() => null);
 
-    const [ser, stmtPack, segments, profile, peers, revData] = await Promise.all([
-      Live.series(sym, q, fund, { years: 5, freq: 'w' }).catch(() => null),
+    // 关键架构优化：将财报期(rep)与K线估值序列(ser)完全解耦，避免单接口抖动连带拖垮单季动能图与5年估值带
+    const [rep, stmtPack, segments, profile, peers, revData] = await Promise.all([
+      fetchReportsResilient(sym, q).catch(() => ({ ttm: [], periods: [] })),
       fetchStatements(sym).catch(() => ({ annual: [], stmtCur: sym.cur })),
       fetchSegments(sym, dossier).catch(() => null),
       fetchProfile(sym).catch(() => null),
@@ -716,15 +1057,17 @@ window.DeepEngine = (() => {
     }
 
     const stmtCur = resolveReportCurrency(sym, annual, fund, rates);
+    const ser = await buildSeriesResilient(sym, q, fund, rep, annual, stmtCur, rates);
+
     const bands = {};
-    if (ser && ser.rows && ser.rows.length && q && q.price > 0) {
-      bands.ntmPe = Live.bandOf(ser.rows, 'ntmPe', q.price, 5);
-      bands.ntmPs = Live.bandOf(ser.rows, 'ntmPs', q.price, 5);
-      bands.pb    = Live.bandOf(ser.rows, 'pb',    q.price, 5);
+    const pxNow = (q && q.price > 0) ? q.price : (fund && fund.close > 0 ? fund.close : null);
+    if (ser && ser.rows && ser.rows.length && pxNow > 0) {
+      bands.ntmPe = Live.bandOf(ser.rows, 'ntmPe', pxNow, 5);
+      bands.ntmPs = Live.bandOf(ser.rows, 'ntmPs', pxNow, 5);
+      bands.pb    = Live.bandOf(ser.rows, 'pb',    pxNow, 5);
     }
-    const qPanel = (ser && ser.periods && ser.periods.length)
-      ? Live.periodPanel(ser.periods, fund, sym.mkt, rates, sym.cur)
-      : null;
+    const periodsAll = (ser && ser.periods && ser.periods.length) ? ser.periods : ((rep && rep.periods) || []);
+    const qPanel = buildQuarterlyPanelResilient(periodsAll, fund, sym, rates);
 
     const m = computeMetrics(sym, q, fund, annual, stmtCur, rates);
     const finalSegments = segments || (DeepDossiers.builtinSegments ? DeepDossiers.builtinSegments(sym, m.last && m.last.rev) : null);

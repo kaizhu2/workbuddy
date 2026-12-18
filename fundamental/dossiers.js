@@ -158,6 +158,13 @@ window.DeepDossiers = (() => {
         { name: 'Automotive & Robotics', rev: 0, share: 1.8, yoy: null, gm: null, note: '智驾与物理 AI 机器人长期期权' },
       ],
     },
+    'AVGO': {
+      period: 'FY2026 披露口径', unit: '占比%', source: 'Broadcom 10-K / 10-Q 分部结构',
+      items: [
+        { name: 'Semiconductor Solutions（AI ASIC 定制芯片 + 网络交换）', rev: 0, share: 60.0, yoy: null, gm: null, note: '北美云厂定制 XPU 与以太网 AI 交换核心龙头' },
+        { name: 'Infrastructure Software（VMware 等基础软件）', rev: 0, share: 40.0, yoy: null, gm: null, note: '高毛利订阅制经常性现金流压舱石' },
+      ],
+    },
     'AAPL': {
       period: 'FY2026 披露口径', unit: '占比%', source: 'Apple 10-K 分部结构',
       items: [
