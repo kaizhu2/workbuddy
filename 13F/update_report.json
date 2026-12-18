@@ -1,7 +1,24 @@
 {
  "tool": "13F",
- "generated_at": "2026-12-18 08:31",
- "updated": [],
+ "generated_at": "2026-12-18 22:54",
+ "updated": [
+  {
+   "id": "f076",
+   "name": "Pzena Investment Management (Richard Pzena)",
+   "cik": "1027796",
+   "period": "2026-06-30",
+   "qlabel": "2026Q2",
+   "filingDate": "2026-12-18"
+  },
+  {
+   "id": "f076",
+   "name": "Pzena Investment Management (Richard Pzena)",
+   "cik": "1027796",
+   "period": "2026-09-30",
+   "qlabel": "2026Q3",
+   "filingDate": "2026-12-18"
+  }
+ ],
  "window": [
   "2023-12-31",
   "2024-03-31",
