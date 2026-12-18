@@ -1042,18 +1042,29 @@ body.is-editing .card:hover .cfoot span{transform:none}
   window.WB.downColor = function(){ return pal(mode()).down; };
   window.WB.updownMode = mode;
 
+  var toggling = false;
+  function doToggle(){
+    // 防抖：同一轮事件里只切一次，杜绝 onclick 与事件委托同时触发导致"切两次=没变化"
+    if(toggling) return;
+    toggling = true;
+    try{ toggle(); } finally { setTimeout(function(){ toggling=false; }, 0); }
+  }
   function init(){
     var b=document.getElementById('updownToggle');
     if(!b) return;
-    // 关键：克隆替换按钮节点，清除外部 colorscheme.js 可能用 addEventListener 绑定的旧处理器，
-    // 避免"点一次切两次=没变化"。克隆不复制 addEventListener，只保留 HTML 属性。
+    // 克隆替换按钮，清除任何 addEventListener 旧处理器（不复制事件监听，只保留 HTML 属性）
     var fresh = b.cloneNode(true);
     b.parentNode.replaceChild(fresh, b);
-    b = fresh;
-    // 用 onclick 属性绑定，确保点击必触发且是唯一处理器
-    b.onclick = function(e){ e.preventDefault(); e.stopPropagation(); toggle(); };
+    // 1) 按钮自身 onclick
+    fresh.onclick = function(e){ e.preventDefault(); e.stopPropagation(); doToggle(); };
+    // 2) document 级事件委托兜底：即便 onclick 丢失，点按钮仍生效；doToggle 防抖保证只切一次
+    document.addEventListener('click', function(e){
+      if(e.target && e.target.closest && e.target.closest('#updownToggle')){
+        e.preventDefault(); doToggle();
+      }
+    }, true);
     applyRoot(mode());
-    renderBtn(b,mode());
+    renderBtn(document.getElementById('updownToggle'), mode());
   }
   init();
 })();
