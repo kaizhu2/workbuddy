@@ -20,6 +20,11 @@ function daysUntil(dateStr){ return Math.round((new Date(dateStr+"T00:00:00") - 
 function fmtNum(n, d){ if(n==null||isNaN(n)) return "—"; return Number(n).toLocaleString("zh-CN",{maximumFractionDigits:d==null?1:d, minimumFractionDigits:0}); }
 function cnYi(wan){ return wan!=null ? (wan/10000) : null; }   // 万→亿
 
+function adtBadge(e){
+  if(e.adtMult==null || !isFinite(e.adtMult)) return "";
+  const cls = e.adtMult >= 10 ? "hot" : (e.adtMult >= 3 ? "warm" : "cool");
+  return `<span class="adt-tag ${cls}" title="解禁市值 / 20日日均成交额 = 需${e.adtMult}个交易日成交额消化">${e.adtMult}×ADT</span>`;
+}
 function fmtMcap(e){
   if(e.mcapWan==null) return "—";
   const c = currencyOf(e);
@@ -39,6 +44,7 @@ function allEvents(){
 }
 function catKeyOf(e){
   const k = e.catKey||"other";
+  if(k==="ipo_place") return "ipo_corner";
   if(["ipo_corner","ipo_holder","pe_place","incentive"].includes(k)) return k;
   return "other";
 }
@@ -111,7 +117,7 @@ function render(){
     const next = list[0];
     const cap = list.reduce((s,e)=>s+(mcapRmbYi(e)||0),0);
     const nm = m==="a"?"A股(全市场)":(m==="hk"?"港股(港股通+新股)":"美股(近年IPO)");
-    return `<div class="it"><div class="n">${nm} · ${list.length} 笔</div><div class="p">${next?next.date+" <span class='cd cool'>T-"+daysUntil(next.date)+"天</span>":"—"}</div><div class="c">${next?"最近："+fmtCn(next.name)+"("+currencyOf(next)+fmtNum(cnYi(next.mcapWan),1)+"亿)":"—"} · 2个月合计折${fmtNum(cap,0)}亿RMB</div></div>`;
+    return `<div class="it"><div class="n">${nm} · ${list.length} 笔</div><div class="p">${next?next.date+" "+cdBadge(next):"—"}</div><div class="c">${next?"最近："+fmtCn(next.name)+"("+currencyOf(next)+fmtNum(cnYi(next.mcapWan),1)+"亿)":"—"} · 2个月合计折${fmtNum(cap,0)}亿RMB</div></div>`;
   }).join("") + `<div class="it"><div class="n">最大单笔解禁</div><div class="p up">${top?fmtCn(top.name):"—"}</div><div class="c">${top?top.date+" · "+currencyOf(top)+fmtNum(cnYi(top.mcapWan),1)+"亿 · "+(top.cat||""):""}</div></div>`;
 
   $("hdmeta").innerHTML = "";   // header 覆盖说明已移除
@@ -158,7 +164,7 @@ function renderWeek(week){
       <div class="row"><span class="l">市场 / 类型</span><span class="v">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]} · ${CAT_NAME[catKeyOf(e)]||e.cat||""}</span></div>
       <div class="row"><span class="l">解禁股数</span><span class="v">${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</span></div>
       <div class="row"><span class="l">占总股本</span><span class="v">${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?"估算":"—")}</span></div>
-      <div class="row"><span class="l">解禁市值</span><span class="v up">${currencyOf(e)}${e.mcapWan!=null?fmtNum(cnYi(e.mcapWan),1)+"亿":"—"}</span></div>
+      <div class="row"><span class="l">解禁市值</span><span class="v up">${currencyOf(e)}${e.mcapWan!=null?fmtNum(cnYi(e.mcapWan),1)+"亿":"—"} ${adtBadge(e)}</span></div>
     </div>`).join("") + `</div>`;
 }
 
@@ -195,7 +201,7 @@ function renderTable(evs){
       <td><span class="ttag ${typCls}" title="${(e.cat||CAT_NAME[cat]||"").replace(/"/g,"&quot;")}">${shortCat(e)}</span></td>
       <td>${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</td>
       <td>${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?'<span style="color:var(--gold)">est</span>':"—")}</td>
-      <td><b>${fmtMcap(e)}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}</td>
+      <td><b>${fmtMcap(e)}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}${e.adtMult!=null?'<br>'+adtBadge(e):""}</td>
       <td>${currencyOf(e)}${fmtNum(e.price,2)}</td>
       <td class="spk" style="text-align:left">${sparkSVG(e.spark, e.date, 100, 30)}</td>
       <td class="nt" style="font-size:11px;color:var(--ink3);text-align:left"><div class="notecell" title="${(e.note||(e.listDate?"上市日 "+e.listDate:"")||"").replace(/"/g,"&quot;")}">${e.note||(e.listDate?"上市日 "+e.listDate:"")}${e.source?'<br>来源: '+e.source:""}</div></td>
@@ -217,8 +223,10 @@ function sparkSVG(spark, lockDate, w, h){
   const li = spark.findIndex(p=>p[0] >= lockDate);
   const mark = li>=0 ? `<line x1="${X(li).toFixed(1)}" y1="1" x2="${X(li).toFixed(1)}" y2="${h-1}" stroke="#a9812f" stroke-width="1" stroke-dasharray="2 2"/>` : "";
   const dot = `<circle cx="${X(spark.length-1).toFixed(1)}" cy="${Y(cs[cs.length-1]).toFixed(1)}" r="1.9" fill="${col}"/>`;
+  const areaPts = `${X(0).toFixed(1)},${h-1} ${pts} ${X(spark.length-1).toFixed(1)},${h-1}`;
+  const fillCol = up ? "rgba(200,50,43,0.09)" : "rgba(27,138,90,0.09)";
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="vertical-align:middle;display:block">
-    ${mark}<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>${dot}</svg>`;
+    <polygon points="${areaPts}" fill="${fillCol}"/>${mark}<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>${dot}</svg>`;
 }
 
 function renderPast(){
@@ -251,7 +259,7 @@ function renderPast(){
       <td><span class="ttag ${typCls}" title="${(e.cat||CAT_NAME[cat]||"").replace(/"/g,"&quot;")}">${shortCat(e)}</span></td>
       <td>${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</td>
       <td>${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?'<span style="color:var(--gold)">est</span>':"—")}</td>
-      <td><b>${fmtMcap(e)}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}</td>
+      <td><b>${fmtMcap(e)}</b>${e.est?'<span style="color:var(--gold);font-size:10px"> 估</span>':""}${e.adtMult!=null?'<br>'+adtBadge(e):""}</td>
       <td>${currencyOf(e)}${fmtNum(e.price,2)}</td>
       <td>${retTxt}</td>
       <td class="spk" style="text-align:left">${sparkSVG(e.spark, e.date, 100, 30)}</td>
@@ -278,27 +286,45 @@ function renderChart(evs){
     days[e.date].items.push(e);
   });
   const ds = Object.keys(days).sort();
+  const wkEnd = addDaysISO(todayISO(), 7);
+  const wkLastIdx = ds.reduce((acc, d, idx) => d <= wkEnd ? idx : acc, -1);
+  const wkArea = wkLastIdx >= 0 ? {
+    silent: true,
+    itemStyle: { color: dark ? "rgba(200,50,43,0.10)" : "rgba(200,50,43,0.055)" },
+    label: { show: true, position: "insideTop", fontSize: 10, color: "#c8322b", formatter: "未来7天预警窗" },
+    data: [[{ xAxis: ds[0] }, { xAxis: ds[wkLastIdx] }]]
+  } : undefined;
   chart.setOption({
     backgroundColor: "transparent",
-    tooltip:{trigger:"axis", confine:true, formatter(p){
-      if(!p || !p.length) return "";
-      const d = p[0].axisValue; const dd = days[d];
-      if(!dd) return "";
-      const tot = dd.a + dd.hk + dd.us;
-      let html = `<b>${d}</b> · 合计 <b>${tot.toFixed(1)}亿元</b><br>`;
-      p.forEach(pi=>{ if(pi.value > 0) html += `${pi.marker}${pi.seriesName}: <b>${pi.value.toFixed(1)}亿元</b><br>`; });
-      const topItems = dd.items.slice().sort((a,b)=>(mcapRmbYi(b)||0)-(mcapRmbYi(a)||0));
-      const names = topItems.slice(0,6).map(e=>`${e.name}(${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]})`).join("、");
-      return html + `<span style="color:#999">${names}${dd.items.length>6?" 等"+dd.items.length+"笔":""}</span>`;
-    }},
-    legend:{top:0, textStyle:{fontSize:11, color:txtCol}},
-    grid:{left:48,right:12,top:30,bottom:24},
-    xAxis:{type:"category", data:ds, axisLabel:{fontSize:10, color:txtCol, formatter:v=>v.slice(5)}, axisLine:{lineStyle:{color:axCol}}},
-    yAxis:{type:"value", name:"亿元(折RMB)", nameTextStyle:{fontSize:10,color:txtCol}, axisLabel:{fontSize:10,color:txtCol}, splitLine:{lineStyle:{color:spCol}}},
+    tooltip:{
+      trigger:"axis", confine:true,
+      axisPointer:{type:"shadow", shadowStyle:{color: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)"}},
+      formatter(p){
+        if(!p || !p.length) return "";
+        const d = p[0].axisValue; const dd = days[d];
+        if(!dd) return "";
+        const tot = dd.a + dd.hk + dd.us;
+        let html = `<div style="min-width:210px"><b>${d}</b> · 合计 <b>${tot.toFixed(1)}亿元</b>（${dd.items.length}笔）<br>`;
+        p.forEach(pi=>{ if(pi.value > 0) html += `${pi.marker}${pi.seriesName}: <b>${pi.value.toFixed(1)}亿元</b><br>`; });
+        const topItems = dd.items.slice().sort((a,b)=>(mcapRmbYi(b)||0)-(mcapRmbYi(a)||0));
+        html += `<div style="margin-top:5px;padding-top:4px;border-top:1px dashed ${dark?"#3a424b":"#e3e6ea"};font-size:11px;color:${txtCol}">`;
+        topItems.slice(0,5).forEach(e=>{
+          const rStr = e.ratioTotal!=null ? ` 占${e.ratioTotal}%` : "";
+          const adtStr = e.adtMult!=null ? ` · ${e.adtMult}×ADT` : "";
+          html += `<div>${e.name} <span style="opacity:.75">(${{a:"A",hk:"港",us:"美"}[e.marketGroup]})</span> <b>${fmtMcap(e)}</b>${rStr}${adtStr}</div>`;
+        });
+        if(dd.items.length>5) html += `<div style="opacity:.7">… 等共 ${dd.items.length} 笔</div>`;
+        return html + `</div></div>`;
+      }
+    },
+    legend:{top:0, icon:"roundRect", itemWidth:10, itemHeight:10, textStyle:{fontSize:11, color:txtCol}},
+    grid:{left:50,right:14,top:34,bottom:26},
+    xAxis:{type:"category", data:ds, axisTick:{alignWithLabel:true}, axisLabel:{fontSize:10, color:txtCol, formatter:v=>v.slice(5)}, axisLine:{lineStyle:{color:axCol}}},
+    yAxis:{type:"value", name:"亿元(折RMB)", nameTextStyle:{fontSize:10,color:txtCol}, axisLabel:{fontSize:10,color:txtCol}, splitLine:{lineStyle:{color:spCol, type:"dashed"}}},
     series:[
-      {name:"A股", type:"bar", stack:"s", barMaxWidth:22, data:ds.map(d=>+days[d].a.toFixed(2)), itemStyle:{color:"#c8322b"}},
-      {name:"港股", type:"bar", stack:"s", barMaxWidth:22, data:ds.map(d=>+days[d].hk.toFixed(2)), itemStyle:{color:"#5b4a8a"}},
-      {name:"美股", type:"bar", stack:"s", barMaxWidth:22, data:ds.map(d=>+days[d].us.toFixed(2)), itemStyle:{color:"#2b5f8a", borderRadius:[2,2,0,0]}},
+      {name:"A股", type:"bar", stack:"s", barMaxWidth:20, data:ds.map(d=>+days[d].a.toFixed(2)), itemStyle:{color:"#c8322b", borderRadius:[1,1,0,0]}, markArea: wkArea},
+      {name:"港股", type:"bar", stack:"s", barMaxWidth:20, data:ds.map(d=>+days[d].hk.toFixed(2)), itemStyle:{color:"#6c5ce7", borderRadius:[1,1,0,0]}},
+      {name:"美股", type:"bar", stack:"s", barMaxWidth:20, data:ds.map(d=>+days[d].us.toFixed(2)), itemStyle:{color:"#2b6cb0", borderRadius:[3,3,0,0]}},
     ]
   }, true);
 }

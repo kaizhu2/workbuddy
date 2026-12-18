@@ -1,4 +1,6 @@
 cache/allot_*.pdf
+cache/hkbt_*.pdf
+cache/*.bak
 __pycache__/
 *.pyc
 

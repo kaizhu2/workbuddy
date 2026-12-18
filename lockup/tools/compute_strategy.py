@@ -15,7 +15,8 @@ import requests
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "cache")
 sys.path.insert(0, HERE)
-from backtest import load, save, kline_market, BENCH, add_months, peer_bench  # noqa
+from backtest import load, save, kline_market, BENCH, add_months, peer_bench, adjust_splits, next_weekday  # noqa
+import bisect
 
 UA_EMW = {"User-Agent": "Mozilla/5.0 Chrome/120", "Referer": "https://emweb.securities.eastmoney.com/"}
 SIZE_BUCKETS = [(0, 3, "<3%"), (3, 8, "3~8%"), (8, 15, "8~15%"), (15, 999, ">15%")]
@@ -179,11 +180,11 @@ def enrich(events):
             e["sizeRatio"] = e["ratioFloat"]
         elif e.get("ratioTotal"):
             e["sizeRatio"] = e["ratioTotal"]
-        # 换手率: 解禁前5日均换手 (A股: 量(手)*100/流通股(万股)*1e4)
+        # 换手率: 解禁前5日均换手 (A股: rows中的v已是股数, 直接除以流通股本)
         if mkt == "a" and rows and i and e.get("floatWan"):
             try:
                 v5 = sum(r["v"] for r in rows[i - 5:i]) / 5
-                e["turn5"] = round(v5 * 100 / (e["floatWan"] * 1e4) * 100, 2)
+                e["turn5"] = round(v5 / (e["floatWan"] * 1e4) * 100, 2)
             except Exception:
                 pass
         elif mkt == "hk" and rows and i and hk_ts.get(e["code"]):
@@ -260,94 +261,179 @@ def build_groups(events):
     return groups
 
 
-def optimize_strategies(events, groups):
-    """网格搜索: 每个市场×类型段, 寻找显著优于持有的策略"""
+# 双边交易成本（佣金+印花税+滑点，%）与年化融券借券费率（%）
+COST_RT = {"a": 0.20, "hk": 0.30, "us": 0.15}
+BORROW_ANNUAL = {"a": 8.0, "hk": 8.0, "us": 5.0}
+
+
+def _bench_lookup(bench_rows):
+    bdates = [r["d"] for r in bench_rows]
+    bmap = {r["d"]: r["c"] for r in bench_rows}
+    def bclose(d):
+        c = bmap.get(d)
+        if c:
+            return c
+        k = bisect.bisect_right(bdates, d) - 1
+        return bmap[bdates[k]] if k >= 0 else None
+    return bclose
+
+
+def _excess_ret(rows, bclose, i0, i1):
+    try:
+        if i0 < 0 or i1 >= len(rows) or i0 >= i1:
+            return None, None
+        c0, c1 = rows[i0]["c"], rows[i1]["c"]
+        if not (c0 > 0 and c1 > 0):
+            return None, None
+        raw = (c1 / c0 - 1.0) * 100.0
+        b0, b1 = bclose(rows[i0]["d"]), bclose(rows[i1]["d"])
+        if b0 and b1 and b0 > 0 and b1 > 0:
+            ex = raw - (b1 / b0 - 1.0) * 100.0
+            return ex, raw
+        return raw, raw
+    except Exception:
+        return None, None
+
+
+def _eval_trade_series(records):
+    """records: [(date_iso, net_ex_ret, raw_ret)] -> 全样本 + 时间切分 OOS(前70%样本内/后30%样本外) + 夏普"""
+    if len(records) < 30:
+        return None
+    records.sort(key=lambda x: x[0])
+    xs = [x[1] for x in records]
+    raws = [x[2] for x in records]
+    n = len(xs)
+    avg = sum(xs) / n
+    var = sum((v - avg) ** 2 for v in xs) / max(1, n - 1)
+    std = var ** 0.5
+    t = avg / (std / (n ** 0.5)) if std > 0 else 0.0
+    sharpe = avg / std if std > 0 else 0.0
+    split = int(n * 0.7)
+    is_xs = xs[:split]
+    oos_xs = xs[split:]
+    is_avg = sum(is_xs) / len(is_xs) if is_xs else 0.0
+    oos_avg = sum(oos_xs) / len(oos_xs) if oos_xs else 0.0
+    oos_win = sum(1 for v in oos_xs if v > 0) / len(oos_xs) * 100.0 if oos_xs else 0.0
+    return {
+        "n": n,
+        "avgRet": round(avg, 2),
+        "rawAvgRet": round(sum(raws) / n, 2),
+        "winRate": round(sum(1 for v in xs if v > 0) / n * 100.0, 1),
+        "medRet": round(sorted(xs)[n // 2], 2),
+        "t": round(t, 2),
+        "sharpe": round(sharpe, 2),
+        "isAvgRet": round(is_avg, 2),
+        "oosAvgRet": round(oos_avg, 2),
+        "oosWinRate": round(oos_win, 1),
+        "oosN": len(oos_xs),
+    }
+
+
+def optimize_strategies(events, groups, bench_map=None):
+    """无前视偏差的策略网格搜索（扣除双边交易与融券成本 + 相对同池等权基准超额 + 前70%/后30%样本外验证）：
+    - 事前策略(T-5入场): 严格仅用 preRunup20 (T-25→T-5) 与 sizeRatio 过滤，杜绝 T-5→T-1 前视偏差
+    - 事后抄底(T+k入场): 可用 runup20 (T-20→T-1) 与 sizeRatio 过滤
+    """
     strategies = []
     HOLD_OPTIONS = [(1, 5), (1, 10), (1, 20), (2, 10), (3, 20), (5, 20), (5, 40), (10, 20)]
+    bench_map = bench_map or {}
     for mkt in ("a", "hk", "us"):
         seg = [e for e in events if e["market"] == mkt]
         mkt_name = {"a": "A股", "hk": "港股", "us": "美股"}[mkt]
+        bclose = _bench_lookup(bench_map.get(mkt) or [])
+        cost_rt = COST_RT[mkt]
+        borrow_yr = BORROW_ANNUAL[mkt]
+
         segs = [("all", seg)] + [(ck, [e for e in seg if e["catKey"] == ck]) for ck in sorted({e["catKey"] for e in seg})]
-        # 细分: 类型×规模占比
-        fine = []
+        # 事前策略分段（仅用 sizeRatio 与 严格事前 preRunup20 = T-25→T-5）
+        pre_fine = []
+        post_fine = []
         for ck, sub in segs:
             for lo, hi, name in SIZE_BUCKETS:
                 s2 = [e for e in sub if e.get("sizeRatio") is not None and lo <= e["sizeRatio"] < hi]
                 if len(s2) >= 30:
-                    fine.append((f"{ck}|size:{name}", s2))
-        for ck, sub in segs:
+                    pre_fine.append((f"{ck}|size:{name}", s2))
+                    post_fine.append((f"{ck}|size:{name}", s2))
             for lo, hi, name in RUNUP_BUCKETS:
-                s2 = [e for e in sub if e.get("runup20") is not None and lo <= e["runup20"] < hi]
-                if len(s2) >= 30:
-                    fine.append((f"{ck}|runup:{name}", s2))
-        for tag, sub in fine + segs:
+                s_pre = [e for e in sub if e.get("preRunup20") is not None and lo <= e["preRunup20"] < hi]
+                if len(s_pre) >= 30:
+                    pre_fine.append((f"{ck}|preRunup:{name}", s_pre))
+                s_post = [e for e in sub if e.get("runup20") is not None and lo <= e["runup20"] < hi]
+                if len(s_post) >= 30:
+                    post_fine.append((f"{ck}|runup:{name}", s_post))
+
+        # 1) 事前规避 & 3) 事前做空（使用无前视分段 pre_fine + segs）
+        for tag, sub in pre_fine + segs:
             if len(sub) < 30:
                 continue
-            # 1) 事前规避: T-5卖, T+10买回 → 价值 = -(T-5→T+10收益)
-            avoid = []
+            # 1) 事前规避: T-5卖出, T+10买回 (共15个交易日) -> 规避的超额跌幅 - 双边交易成本
+            avoid_recs = []
             for e in sub:
                 i = e["_i"]
-                r = ret_at(e["_rows"], i - 5, min(i + 10, len(e["_rows"]) - 1))
-                if r is not None:
-                    avoid.append(-r)
-            if len(avoid) >= 30 and tstat(avoid) > 1.8 and sum(avoid) / len(avoid) > 1.5:
+                ex, raw = _excess_ret(e["_rows"], bclose, i - 5, min(i + 10, len(e["_rows"]) - 1))
+                if ex is not None:
+                    avoid_recs.append((e["date"], -ex - cost_rt, -raw - cost_rt))
+            st = _eval_trade_series(avoid_recs)
+            if st and st["t"] > 1.8 and st["avgRet"] > 0.8 and (st["oosN"] < 10 or st["oosAvgRet"] > 0):
                 strategies.append({
                     "market": mkt, "mktName": mkt_name, "segment": tag,
                     "id": f"avoid_{mkt}_{tag}", "name": "事前规避", "direction": "减仓/回避",
-                    "rule": "解禁日前5个交易日卖出, 解禁后10个交易日买回",
-                    "entry": "T-5卖出", "hold": 10,
-                    "n": len(avoid), "avgRet": round(sum(avoid) / len(avoid), 2),
-                    "winRate": round(sum(1 for x in avoid if x > 0) / len(avoid) * 100, 1),
-                    "medRet": round(sorted(avoid)[len(avoid) // 2], 2),
-                    "t": round(tstat(avoid), 2),
+                    "rule": f"解禁前5日卖出，解禁后10日买回（共15交易日，已扣{cost_rt:.2f}%双边成本，按同池超额计）",
+                    "entry": "T-5卖出", "hold": 15, "costPct": cost_rt,
+                    **st,
                 })
-            # 2) 事后抄底: T+k买, 持有h日
-            best_buy = None
-            for k, h in HOLD_OPTIONS:
-                rs = []
-                for e in sub:
-                    i = e["_i"]
-                    r = ret_at(e["_rows"], min(i + k, len(e["_rows"]) - 1), min(i + k + h, len(e["_rows"]) - 1))
-                    if r is not None:
-                        rs.append(r)
-                if len(rs) < 30:
-                    continue
-                m = sum(rs) / len(rs)
-                t = tstat(rs)
-                cand = {"k": k, "h": h, "n": len(rs), "avgRet": round(m, 2), "winRate": round(sum(1 for x in rs if x > 0) / len(rs) * 100, 1),
-                        "medRet": round(sorted(rs)[len(rs) // 2], 2), "t": round(t, 2)}
-                if best_buy is None or (cand["t"] > 1.8 and m > (best_buy["avgRet"] if best_buy["t"] > 1.8 else -99)):
-                    if t > 1.5 and m > 1.0:
-                        best_buy = cand if (best_buy is None or m > best_buy["avgRet"]) else best_buy
-            if best_buy and best_buy["t"] > 1.8:
-                strategies.append({
-                    "market": mkt, "mktName": mkt_name, "segment": tag,
-                    "id": f"dip_{mkt}_{tag}", "name": "事后抄底", "direction": "买入",
-                    "rule": f"解禁后第{best_buy['k']}个交易日收盘买入, 持有{best_buy['h']}个交易日",
-                    "entry": f"T+{best_buy['k']}买入", "hold": best_buy["h"],
-                    **best_buy,
-                })
-            # 3) 事前做空 (港股/美股可行, A股融券受限标注)
+
+            # 3) 事前做空 (港股/美股可行, 计入双边交易成本 + 6交易日融券利息)
             if mkt in ("hk", "us"):
-                short_pnl = []
+                hold_d = 6
+                short_cost = round(cost_rt + borrow_yr * (hold_d / 252.0), 2)
+                short_recs = []
                 for e in sub:
                     i = e["_i"]
-                    r = ret_at(e["_rows"], i - 5, min(i + 1, len(e["_rows"]) - 1))
-                    if r is not None:
-                        short_pnl.append(-r)
-                if len(short_pnl) >= 30 and tstat(short_pnl) > 1.8 and sum(short_pnl) / len(short_pnl) > 1.0:
+                    ex, raw = _excess_ret(e["_rows"], bclose, i - 5, min(i + 1, len(e["_rows"]) - 1))
+                    if ex is not None:
+                        short_recs.append((e["date"], -ex - short_cost, -raw - short_cost))
+                st = _eval_trade_series(short_recs)
+                if st and st["t"] > 1.8 and st["avgRet"] > 0.8 and (st["oosN"] < 10 or st["oosAvgRet"] > 0):
                     strategies.append({
                         "market": mkt, "mktName": mkt_name, "segment": tag,
                         "id": f"short_{mkt}_{tag}", "name": "事前做空", "direction": "做空",
-                        "rule": "解禁日前5个交易日做空, 解禁次日回补",
-                        "entry": "T-5做空", "hold": 1,
-                        "n": len(short_pnl), "avgRet": round(sum(short_pnl) / len(short_pnl), 2),
-                        "winRate": round(sum(1 for x in short_pnl if x > 0) / len(short_pnl) * 100, 1),
-                        "medRet": round(sorted(short_pnl)[len(short_pnl) // 2], 2),
-                        "t": round(tstat(short_pnl), 2),
-                        "note": "需融券/期货工具, 注意借券成本" if mkt == "hk" else "",
+                        "rule": f"解禁前5日做空，解禁次日回补（共6交易日，已扣{short_cost:.2f}%交易+借券成本）",
+                        "entry": "T-5做空", "hold": hold_d, "costPct": short_cost,
+                        "note": "需融券/期货工具，小盘股借券可能受限" if mkt == "hk" else "需关注高热度新股融券费率飙升风险",
+                        **st,
                     })
-    strategies.sort(key=lambda s: -s.get("t", 0))
+
+        # 2) 事后抄底: T+k买, 持有h日（T-20→T-1 runup20 在 T+k 时已完全已知，无前视偏差）
+        for tag, sub in post_fine + segs:
+            if len(sub) < 30:
+                continue
+            best_buy = None
+            for k, h in HOLD_OPTIONS:
+                recs = []
+                for e in sub:
+                    i = e["_i"]
+                    i0 = min(i + k, len(e["_rows"]) - 1)
+                    i1 = min(i + k + h, len(e["_rows"]) - 1)
+                    ex, raw = _excess_ret(e["_rows"], bclose, i0, i1)
+                    if ex is not None:
+                        recs.append((e["date"], ex - cost_rt, raw - cost_rt))
+                st = _eval_trade_series(recs)
+                if not st:
+                    continue
+                if st["t"] > 1.8 and st["avgRet"] > 0.8 and (st["oosN"] < 10 or st["oosAvgRet"] > 0):
+                    cand = {"k": k, "h": h, "costPct": cost_rt, **st}
+                    if best_buy is None or cand["t"] > best_buy["t"]:
+                        best_buy = cand
+            if best_buy:
+                strategies.append({
+                    "market": mkt, "mktName": mkt_name, "segment": tag,
+                    "id": f"dip_{mkt}_{tag}", "name": "事后抄底", "direction": "买入",
+                    "rule": f"解禁后第{best_buy['k']}日收盘买入，持有{best_buy['h']}交易日（已扣{cost_rt:.2f}%成本，按同池超额计）",
+                    "entry": f"T+{best_buy['k']}买入", "hold": best_buy["h"],
+                    **best_buy,
+                })
+    strategies.sort(key=lambda s: -(s.get("t", 0)))
     return strategies
 
 
@@ -372,6 +458,8 @@ def predict_upcoming(ld_path, events, strategies):
                     ok = False
                 elif c.startswith("runup:") and c[6:] != runup_b:
                     ok = False
+                elif c.startswith("preRunup:") and c[9:] != runup_b:
+                    ok = False
             if not ok:
                 continue
             score = (len(conds), s.get("t", 0))      # 条件越具体越优先
@@ -392,10 +480,14 @@ def predict_upcoming(ld_path, events, strategies):
                 continue
             if not (today <= ed <= week_end):
                 continue
-            rows = kline_market(("sz" if mkt == "a" and e["code"][0] in "03" else
-                                 "sh" if mkt == "a" else
-                                 "hk" if mkt == "hk" else "us") + e["code"], mkt,
-                                (today - dt.timedelta(days=365 * 2)).isoformat(), today.isoformat())
+            sp = e.get("spark") or []
+            if len(sp) >= 22:
+                rows = [{"d": p[0], "c": float(p[1]), "v": 0.0} for p in sp]
+            else:
+                rows = kline_market(("sz" if mkt == "a" and e["code"][0] in "03" else
+                                     "sh" if mkt == "a" else
+                                     "hk" if mkt == "hk" else "us") + e["code"], mkt,
+                                    (today - dt.timedelta(days=365 * 2)).isoformat(), today.isoformat())
             i = locate(rows, e["date"]) if rows else None
             if rows and i is None:
                 i = len(rows) - 1          # 未来事件: 以最新收盘为特征锚点
@@ -460,7 +552,7 @@ def predict_upcoming(ld_path, events, strategies):
                 "market": mkt, "code": e["code"], "name": e["name"], "date": e["date"],
                 "cat": e.get("cat"), "catKey": ck,
                 "sharesWan": e.get("sharesWan"), "ratioTotal": e.get("ratioTotal"),
-                "mcapWan": e.get("mcapWan"), "price": e.get("price"),
+                "mcapWan": e.get("mcapWan"), "price": e.get("price"), "adtMult": e.get("adtMult"), "note": e.get("note"),
                 "sizeBucket": size_b, "runup20": runup, "sizeRatio": sizeRatio,
                 "impact": impact, "dropRange": drop,
                 "direction": direction, "hold": hold,
@@ -481,23 +573,82 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--outdir", default=os.path.join(HERE, "..", "data"))
     ap.add_argument("--ld", default=os.path.join(HERE, "..", "data", "lockup-data.json"))
+    ap.add_argument("--upcoming-only", action="store_true", help="仅用最新 lockup-data.json 刷新未来一周个股策略判断")
+    ap.add_argument("--cache-only", action="store_true", help="仅使用本地已有K线缓存(跳过网络补拉)")
     args = ap.parse_args()
+    out_path = os.path.join(args.outdir, "strategy-data.json")
+    today = dt.date.today()
+
+    if args.upcoming_only and os.path.exists(out_path):
+        data = json.load(open(out_path, encoding="utf-8"))
+        groups_cache = data.get("groups") or []
+        strats = data.get("strategies") or []
+        upcoming = predict_upcoming(args.ld, [], strats)
+        data["upcoming"] = upcoming
+        data["meta"]["upcomingUpdatedAt"] = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+        data["meta"]["upcomingDate"] = today.isoformat()
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        print(f"[upcoming-only] -> {out_path} | 未来一周 {len(upcoming)} 条", flush=True)
+        return
+
     events = load("bt_events.json")
     if not events:
         print("先运行 backtest.py 生成 cache/bt_events.json")
         return
-    today = dt.date.today()
     start = (today - dt.timedelta(days=365 * 5)).isoformat()
 
-    # 重新挂载K线 (阶段1缓存)
-    print("[K线] 挂载缓存...", flush=True)
+    # 重新挂载K线 (阶段1缓存) 并自动前复权历史未复权拆合股跳变
+    print("[K线] 挂载缓存并校验拆合股复权...", flush=True)
+    kl_mem = {}
+    missing = []
     for e in events:
         mkt = e["market"]
         pfx = "sz" if mkt == "a" and e["code"][0] in "03" else ("sh" if mkt == "a" else ("hk" if mkt == "hk" else "us"))
-        rows = kline_market(pfx + e["code"], mkt, start, today.isoformat())
+        sym = pfx + e["code"]
+        ck = (mkt, sym)
+        if ck not in kl_mem:
+            c_any = load(f"kline2_{mkt}_{sym}.json") or {}
+            if c_any.get("full"):
+                rows = c_any["full"]
+                if mkt == "a":
+                    rows = adjust_splits(rows)
+                kl_mem[ck] = rows
+            else:
+                kl_mem[ck] = None
+                missing.append(ck)
+    if missing and not args.cache_only:
+        print(f"[K线] 并发补拉 {len(missing)} 只缺失缓存...", flush=True)
+        def _fetch_one(ck):
+            mkt, sym = ck
+            rows = kline_market(sym, mkt, start, today.isoformat())
+            if rows and mkt == "a":
+                rows = adjust_splits(rows)
+            return ck, rows
+        with cf.ThreadPoolExecutor(12) as ex:
+            done_cnt = 0
+            for ck, rows in ex.map(_fetch_one, missing):
+                kl_mem[ck] = rows
+                done_cnt += 1
+                if done_cnt % 300 == 0:
+                    print(f"  [K线] {done_cnt}/{len(missing)}", flush=True)
+    for e in events:
+        mkt = e["market"]
+        pfx = "sz" if mkt == "a" and e["code"][0] in "03" else ("sh" if mkt == "a" else ("hk" if mkt == "hk" else "us"))
+        sym = pfx + e["code"]
+        rows = kl_mem.get((mkt, sym)) or []
+
+        # 港股历史缓存兼容: 如为旧版官方事件且日期仍为禁售截止日, 保持与 backtest.py 一致
         i = locate(rows, e["date"]) if rows else None
         e["_rows"] = rows
         e["_i"] = i if (i and i >= 21 and i + 45 < len(rows)) else None
+        if e["_i"]:
+            idx = e["_i"]
+            # 严格事前20日涨跌幅 (T-25 → T-5), 供 T-5 入场策略使用，彻底消除前视偏差
+            i_pre0 = max(0, idx - 25)
+            e["preRunup20"] = round((rows[idx - 5]["c"] / rows[i_pre0]["c"] - 1.0) * 100.0, 2) if rows[i_pre0]["c"] > 0 else None
+            # 重算复权后的 runup20 (T-20 → T-1)
+            e["runup20"] = round((rows[idx - 1]["c"] / rows[idx - 20]["c"] - 1.0) * 100.0, 2) if rows[idx - 20]["c"] > 0 else None
 
     # 只保留完整窗口事件用于统计
     full = [e for e in events if e["_i"]]
@@ -515,12 +666,25 @@ def main():
                 seen.add(e["code"]); rl.append(e["_rows"])
         bench[m] = peer_bench(rl) if len(rl) >= 30 else kline_market(BENCH[m], m, start, today.isoformat())
         print(f"  [基准] {m}: 同池等权 {len(rl)} 只", flush=True)
+
+    # 用前复权后的K线同步重算每个事件的 x0/x5/x20/dd20x，确保分组统计与曲线口径完全一致
+    for m in ("a", "hk", "us"):
+        bclose = _bench_lookup(bench.get(m) or [])
+        for e in full:
+            if e["market"] != m:
+                continue
+            rows, idx = e["_rows"], e["_i"]
+            b0 = idx - 1
+            for k_off, fld in ((0, "x0"), (5, "x5"), (10, "x10"), (20, "x20"), (40, "x40")):
+                ex, _ = _excess_ret(rows, bclose, b0, idx + k_off)
+                if ex is not None:
+                    e[fld] = round(ex, 2)
+
     curves = {}
     labels = list(range(-20, 41))
     for mkt in ("a", "hk", "us"):
-        seg = [e for e in full if e["market"] == mkt and e["market"] == mkt]
+        seg = [e for e in full if e["market"] == mkt]
         curves[mkt] = {"labels": labels, "n": len(seg)}
-        # 全部 + 按类型
         pool = [("all", seg)] + [(ck, [e for e in seg if e["catKey"] == ck])
                                  for ck in {e["catKey"] for e in seg} if sum(1 for e in seg if e["catKey"] == ck) >= 20]
         for tag, sub in pool:
@@ -540,8 +704,8 @@ def main():
     print("[分组] 统计...", flush=True)
     groups_cache = build_groups(full)
 
-    print("[策略] 网格搜索...", flush=True)
-    strats = optimize_strategies(full, groups_cache)
+    print("[策略] 无前视偏差网格搜索 + 样本外验证...", flush=True)
+    strats = optimize_strategies(full, groups_cache, bench)
 
     print("[预测] 未来一周...", flush=True)
     upcoming = predict_upcoming(args.ld, full, strats)
@@ -550,9 +714,12 @@ def main():
         "meta": {
             "generatedAt": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
             "generatedDate": today.isoformat(),
+            "upcomingUpdatedAt": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "upcomingDate": today.isoformat(),
             "period": f"{start} ~ {(today - dt.timedelta(days=75)).isoformat()}",
             "samples": {m: sum(1 for e in full if e["market"] == m) for m in ("a", "hk", "us")},
-            "note": "事件研究法, 收益基准价=解禁日前一交易日收盘(故解禁后收益包含解禁当日涨跌), 相对各市场同池等权基准(样本股各自自首个交易日归一后等权平均,消除大小盘风格差)的超额收益; 美股解禁默认按IPO+180天惯例, 手工登记的特殊解禁安排(如阶梯式解禁)以实际日期计; 策略回测含幸存者偏差与流动性假设, 仅供研究参考",
+            "costs": {"roundTripPct": COST_RT, "shortBorrowAnnualPct": BORROW_ANNUAL},
+            "note": "事件研究法（前复权K线，已修正拆合股/送转跳变）：收益基准价=解禁日前一交易日收盘(含解禁当日冲击)，相对同池等权基准超额收益；事前策略严格仅用T-25→T-5特征(零前视偏差)，已扣除双边交易与融券成本，并通过前70%样本内/后30%样本外(OOS)检验。",
         },
         "curves": curves,
         "groups": groups_cache,
@@ -560,10 +727,9 @@ def main():
         "upcoming": upcoming,
     }
     os.makedirs(args.outdir, exist_ok=True)
-    out = os.path.join(args.outdir, "strategy-data.json")
-    with open(out, "w", encoding="utf-8") as f:
+    with open(out_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
-    print(f"[done] -> {out} | 策略 {len(strats)} 个, 未来一周 {len(upcoming)} 条", flush=True)
+    print(f"[done] -> {out_path} | 策略 {len(strats)} 个, 未来一周 {len(upcoming)} 条", flush=True)
 
 
 if __name__ == "__main__":

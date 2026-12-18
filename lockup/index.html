@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>解禁日历 · Lockup Calendar</title>
 <meta name="description" content="A股全市场、港股通、美股近年IPO的限售解禁日历：IPO基石解禁 / PE股东解禁 / 配售解禁分类，未来2个月按时间排序，一周内解禁高亮。">
-<link rel="stylesheet" href="./style.css?v=20261215a">
+<link rel="stylesheet" href="./style.css?v=20261218a">
 <link rel="stylesheet" href="../common.css">
 <script src="../ETF/vendor/echarts.min.js"></script>
 <script src="../shared/split-adjust.js"></script>
@@ -161,7 +161,7 @@
       <div class="panel pad">
         <p class="ptitle">A股 · 全市场（沪深主板 / 创业 / 科创 / 北交所，剔除 ETF / 增发）</p>
         <div class="prose" style="margin-top:6px">
-          <p><b>数据源：</b>东方财富「限售解禁」明细表（精确到批次、股数、比例、市值），每天收盘后可增量更新。</p>
+          <p><b>数据源：</b>东方财富「限售解禁」明细表（<code>RPT_LIFT_STAGE</code>）与<b>解禁股东明细表</b>（<code>RPT_LIFT_GD</code>），精确到批次、股数、占总股本/流通股比例、市值、<b>逐户解禁股东名单与单户持股比例</b>，以及 20 日日均成交额消化倍数（ADT），每天收盘后自动增量更新。</p>
           <p><b>类型划分：</b>
             ① <b>IPO股东解禁</b>（首发原股东限售，多为控股股东/实控人，锁 12–36 个月）；<br>
             ② <b>IPO战略配售/基石类解禁</b>（首发战略配售股份，多为战配基金与券商跟投，锁 12–24 个月）；<br>
@@ -173,7 +173,7 @@
       <div class="panel pad">
         <p class="ptitle">港股 · 港股通全部标的 + 近 2 年新上市（剔除 ETF / SPAC）</p>
         <div class="prose" style="margin-top:6px">
-          <p><b>官方一手数据（优先）：</b>对上市约 16 个月内的次新股，解析<b>港交所披露易「配发结果公告」的禁售承諾章节</b>——逐股东披露股份总数、占总股本比例、禁售到期日（控股股东、Pre-IPO/PE 投资者、现有股东、基石投资者分表），解禁股数与日期均为<b>官方精确值</b>。</p>
+          <p><b>官方一手数据（优先）：</b>对上市约 16 个月内的次新股，解析<b>港交所披露易「配发结果公告」的禁售承諾章节</b>——逐股东披露股份总数、单户占总股本比例、禁售承诺最后一天（控股股东、Pre-IPO/PE 投资者、现有股东、基石投资者分表）；<b>实际可上市流通解禁日统一按「禁售最后一天 + 1 天（遇周末顺延至周一）」校准</b>，并在备注栏展示具体股东名单与各自持股比例。</p>
           <p><b>规则口径（兜底）：</b>无法解析公告时按港交所上市规则推算——① <b>IPO基石投资者解禁</b>＝上市日 + 6 个月；② <b>控股股东解禁</b>＝上市日 + 6 + 6 = 12 个月；③ <b>PE/Pre-IPO 股东</b>＝按 12 个月兜底推算，标注 <b>est/估算</b>。</p>
           <p><b>口径说明：</b>控股股东按禁售表最大持股行计（个人/壳公司/顶层实体存在包含关系，不重复累加）；同一到期日的多类股东合并为一笔；比例为假设超额配股权未行使的披露值。</p>
           <p><b>覆盖范围：</b>深交所「港股通标的证券名单」全量，另叠加近 2 年全部新上市港股（含非港股通次新股，剔除 ETF / SPAC）；上市信息来自港交所 F10 与披露易配发结果公告。</p>
@@ -229,7 +229,7 @@
   </footer>
 </div>
 
-<script src="./app.js"></script>
+<script src="./app.js?v=20261218a"></script>
 <script>
 const m={a:4108,ae:14240,hk:259,us:119,cb:1068,cbs:966};
 for(const k in m){const e=document.getElementById("m"+k.toUpperCase());if(e)e.textContent=m[k].toLocaleString("zh-CN")}
@@ -247,7 +247,7 @@ fetch("./data/stock/equity_actions.json").then(r=>r.json()).then(d=>{
   const e=document.getElementById("mEQ");if(e&&d.n)e.textContent=d.n.toLocaleString("zh-CN");
 }).catch(()=>{});
 </script>
-<script src="./stock.js?v=20261215a"></script>
+<script src="./stock.js?v=20261218a"></script>
 <script src="../nav-edit.js" defer></script>
 <script src="../header.js"></script>
 <script>

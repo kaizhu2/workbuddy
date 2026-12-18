@@ -38,6 +38,35 @@ STOP = re.compile(r"^(附註|附注|公眾持股量|公開持股量|其他╱|�
 JUNK_PAT = re.compile(r"持有緊隨|禁售承諾的本公司|獲分配的|發售股份數目|佔發售|須遵守禁售|最後一天|概約百分比|轉換調整|佔緊隨")
 CONT_RE = re.compile(r"^（[^）]*期間）$|^\(\d+\)$|^\d{1,2}$|^\*\s*$|^\*$")
 
+NOISE_HOLDER_RE = re.compile(
+    r"^(控股股東|基石投資者|現有股東|首次公開發售前投資者|其他投資者|小計|小计|合計|合计|總計|总计)"
+    r"(\s*[（(]?\s*附[註注]\s*\d+\s*[)）]?|\s*附[註注]\s*\d+)*$"
+)
+
+def clean_holder_name(name):
+    n = name or ""
+    n = re.sub(r"^.*?(?:個月期間|十二個月期間|六個月期間|禁售承諾的最後\s*一天|最後\s*一天|最後日期)[）)\s]*", "", n)
+    n = re.sub(r"（(?:首六|首十二|次六).*$", "", n)
+    n = re.sub(r"附[註注]\s*\d+", "", n)
+    n = re.sub(r"[（(]\s*\d*\s*[)）]", "", n)
+    n = re.sub(r"^[\s.\-—–·:：,，;；()（）]+", "", n)
+    n = re.sub(r"[\s.\-—–·:：,，;；]+$", "", n)
+    n = re.sub(r"\s+", " ", n).strip()
+    if not n or len(n) < 2 or NOISE_HOLDER_RE.match(n):
+        return ""
+    return n[:60]
+
+def next_weekday(d):
+    while d.weekday() >= 5:
+        d += dt.timedelta(days=1)
+    return d
+
+def unlock_date_from_lockup_end(end_iso):
+    """港交所配发结果公告披露的是「禁售承诺最后一天」，实际可上市流通日为次日（遇周末顺延至周一）。"""
+    d = dt.date.fromisoformat(end_iso) + dt.timedelta(days=1)
+    return next_weekday(d).isoformat()
+
+
 
 def _cache(name):
     return os.path.join(CACHE, name)
@@ -257,15 +286,30 @@ def summarize(sections):
         if sec == "ctrl":
             data = [r for r in rows if not r.get("subtotal")]
             sub = next((r for r in rows if r.get("subtotal")), None)
+            def _pack_details(rs):
+                seen_h = {}
+                for r in rs:
+                    nm = clean_holder_name(r.get("name"))
+                    if not nm:
+                        continue
+                    k = norm(nm)
+                    if k not in seen_h or (r.get("shares") or 0) > (seen_h[k].get("shares") or 0):
+                        seen_h[k] = {"name": nm, "shares": r.get("shares") or 0, "pct": r.get("pct")}
+                return sorted(seen_h.values(), key=lambda x: -(x.get("shares") or 0))
+
             if sub and data:
                 ends = Counter(r["end"] for r in data)
+                dets = _pack_details(data)
                 contribs.append(dict(section=sec, date=sub.get("end") or (ends.most_common(1)[0][0] if ends else None),
                                      shares=sub["shares"], pct=sub.get("pct"),
-                                     holders=[r["name"] for r in data[:4]], rows=data))
+                                     holders=[x["name"] for x in dets[:8]],
+                                     holderDetails=dets[:15], rows=data))
             elif data:
                 top = max(data, key=lambda r: r["shares"])
+                dets = _pack_details([top] + [r for r in data if r is not top])
                 contribs.append(dict(section=sec, date=top["end"], shares=top["shares"], pct=top["pct"],
-                                     holders=[top["name"]], rows=data))
+                                     holders=[x["name"] for x in dets[:8]],
+                                     holderDetails=dets[:15], rows=data))
         else:
             by_date = {}
             seen = {}
@@ -284,9 +328,16 @@ def summarize(sections):
                 g["holders"].append(r["name"])
                 g["rows"].append(r)
             for end, g in by_date.items():
+                dets = []
+                for r in g["rows"]:
+                    nm = clean_holder_name(r.get("name"))
+                    if nm:
+                        dets.append({"name": nm, "shares": r.get("shares") or 0, "pct": r.get("pct")})
+                dets.sort(key=lambda x: -(x.get("shares") or 0))
                 contribs.append(dict(section=sec, date=end, shares=g["shares"],
                                      pct=round(sum(g["pcts"]), 2) if g["pcts"] else None,
-                                     holders=g["holders"][:6], rows=g["rows"]))
+                                     holders=[x["name"] for x in dets[:10]],
+                                     holderDetails=dets[:20], rows=g["rows"]))
 
     # ctrl 节股东若已完整包含于其他节(同日期), 丢弃(超集覆盖)
     for c in [c for c in contribs if c["section"] == "ctrl"]:
@@ -306,16 +357,25 @@ def summarize(sections):
         if c.get("drop") or not c["date"]:
             continue
         c["cat"], c["catKey"] = CAT_BY_SECTION[c["section"]]
-        m = merged.setdefault(c["date"], dict(date=c["date"], shares=0, pct=None, cat=[], catKey=c["catKey"], holders=[], src_sections=[]))
+        m = merged.setdefault(c["date"], dict(date=c["date"], shares=0, pct=None, cat=[], catKey=c["catKey"], holders=[], holderDetails=[], src_sections=[]))
         m["shares"] += c["shares"]
         if c.get("pct") is not None and not m["src_sections"]:
             m["pct"] = c["pct"]          # 单一来源时保留披露占比
         m["cat"].append(c["cat"])
         m["holders"] += c["holders"]
+        m["holderDetails"] += c.get("holderDetails") or []
         m["src_sections"].append(c["section"])
     for m in merged.values():
         if len(set(m["src_sections"])) > 1:
             m["pct"] = None   # 多类股东合并, 单一披露占比不再适用
+        # 去重并按持股数降序排列 holderDetails
+        dedup = {}
+        for hd in m.get("holderDetails") or []:
+            k = norm(hd["name"])
+            if k not in dedup or (hd.get("shares") or 0) > (dedup[k].get("shares") or 0):
+                dedup[k] = hd
+        m["holderDetails"] = sorted(dedup.values(), key=lambda x: -(x.get("shares") or 0))[:20]
+        m["holders"] = [x["name"] for x in m["holderDetails"]]
     return list(merged.values())
 
 

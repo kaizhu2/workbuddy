@@ -29,13 +29,14 @@ jobs:
         run: |
           git config user.name "lockup-bot"
           git config user.email "actions@github.com"
-          git add lockup/data/strategy-data.json lockup/tools/cache/*.json || true
+          git add lockup/data/strategy-data.json lockup/tools/cache/bt_events.json lockup/tools/cache/hk_bt_official.json lockup/tools/cache/kline2_hk_*.json || true
           if git diff --cached --quiet; then
             echo "no changes"
           else
             git commit -m "chore(lockup): weekly strategy backtest $(date -u +%F)"
-            # 与其他 workflow 并发提交，先 rebase 再推，失败重试一次
+            # 与其他 workflow 并发提交，先 stash 未暂存缓存再 rebase，失败重试一次
             git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
+            git stash push -u -m lockup-strat-rebase || true
+            git rebase origin/main || { git rebase --abort; git stash pop || true; exit 1; }
             git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
           fi

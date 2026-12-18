@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const DAY = 86400000;
-  const FX = { hk: 0.92, us: 7.10 };
+  const FX = { hk: (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.HKDCNY) || 0.8518, us: (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.USDCNY) || 6.675 };
   const CUR = { a: "¥", hk: "HK$", us: "$" };
   const MKT_NAME = { a: "A股", hk: "港股", us: "美股" };
   const LS_LAST = "lockup_stock_last";
@@ -319,12 +319,7 @@
       const d = await qqKline("fqkline", "hk" + code + ",day,,,1500,qfq");
       if (d) rows = pickRows(d, "hk" + code);
     }
-    if (rows && rows.length > 2 && window.L1SplitAdjust && typeof window.L1SplitAdjust.forwardAdjust === "function") {
-      const adj = window.L1SplitAdjust.forwardAdjust(rows.map((r) => r[1]));
-      if (adj && adj.events && adj.events.length) {
-        rows = rows.map((r, i) => [r[0], adj.prices[i]]);
-      }
-    }
+
     KL = KL || {}; KL[key] = rows && rows.length ? rows : null;
     return KL[key];
   }
@@ -384,6 +379,12 @@
             // extra 送转股: [exDate, ratio文案, ...] → 伪事件, 同样用实际跳变还原
             const pseudo = EXTRA.d[code].b.map((b) => [b[0], "送转股", b[1]]);
             rows = localAdjust(rows, pseudo);
+          }
+          if (rows.length > 2 && window.L1SplitAdjust && typeof window.L1SplitAdjust.forwardAdjust === "function") {
+            const adj = window.L1SplitAdjust.forwardAdjust(rows.map((r) => r[1]));
+            if (adj && adj.events && adj.events.length) {
+              rows = rows.map((r, i) => [r[0], adj.prices[i]]);
+            }
           }
           adjusted = true;
         }
@@ -614,12 +615,12 @@
       "</div>" + yfStripHtml(st);
 
     const rows = [];
-    rows.push('<tr class="skg fut"><td colspan="8">未来解禁 · ' + fut.length + " 批" + (next ? "（下一批 " + next.date + "）" : "") + "</td></tr>");
-    if (!fut.length) rows.push('<tr><td colspan="8" class="sk-none">无未到期解禁批次</td></tr>');
+    rows.push('<tr class="skg fut"><td colspan="9">未来解禁 · ' + fut.length + " 批" + (next ? "（下一批 " + next.date + "）" : "") + "</td></tr>");
+    if (!fut.length) rows.push('<tr><td colspan="9" class="sk-none">无未到期解禁批次</td></tr>');
     fut.forEach((e) => rows.push(rowHtml(e, true)));
-    rows.push('<tr class="sk-today"><td colspan="8"><span>今天 ' + t + "</span></td></tr>");
-    rows.push('<tr class="skg past"><td colspan="8">历史解禁 · ' + past.length + " 批（按时间倒序）</td></tr>");
-    if (!past.length) rows.push('<tr><td colspan="8" class="sk-none">库内暂无历史批次（数据窗口 2022 年起）</td></tr>');
+    rows.push('<tr class="sk-today"><td colspan="9"><span>今天 ' + t + "</span></td></tr>");
+    rows.push('<tr class="skg past"><td colspan="9">历史解禁 · ' + past.length + " 批（按时间倒序）</td></tr>");
+    if (!past.length) rows.push('<tr><td colspan="9" class="sk-none">库内暂无历史批次（数据窗口 2022 年起）</td></tr>');
     past.forEach((e) => rows.push(rowHtml(e, false)));
 
     $("skOut").innerHTML = head + stats +

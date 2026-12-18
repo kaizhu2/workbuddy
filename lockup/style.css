@@ -362,3 +362,42 @@ a.sk-link:hover{color:var(--blue);text-decoration:underline}
 .sk-yf .sep{opacity:.4}
 [data-theme="dark"] .sk-yf{background:rgba(147,125,212,.10);border-color:rgba(147,125,212,.25)}
 [data-theme="dark"] .sk-yf-tag{color:#c4b5fd}
+
+/* ---------- ADT 消化倍数徽章 & 股东备注增强 & OOS 徽章 ---------- */
+.adt-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-top: 2px;
+  letter-spacing: 0.01em;
+  vertical-align: middle;
+}
+.adt-tag.hot { background: rgba(200, 50, 43, 0.14); color: #c8322b; }
+.adt-tag.warm { background: rgba(217, 119, 6, 0.14); color: #b45309; }
+.adt-tag.cool { background: rgba(107, 117, 128, 0.12); color: var(--ink3, #6b7580); }
+[data-theme="dark"] .adt-tag.hot { background: rgba(248, 113, 113, 0.18); color: #f87171; }
+[data-theme="dark"] .adt-tag.warm { background: rgba(251, 191, 36, 0.18); color: #fbbf24; }
+.notecell {
+  line-height: 1.45;
+  white-space: normal;
+  word-break: break-word;
+  max-width: 340px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.oos-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 99px;
+  margin-left: 6px;
+  background: rgba(27, 138, 90, 0.12);
+  color: #1b8a5a;
+  vertical-align: middle;
+}
+[data-theme="dark"] .oos-badge { background: rgba(52, 211, 153, 0.18); color: #34d399; }

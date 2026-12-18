@@ -39,6 +39,57 @@ def save(fn, obj):
         json.dump(obj, f, ensure_ascii=False)
 
 
+
+def next_weekday(d):
+    while d.weekday() >= 5:
+        d += dt.timedelta(days=1)
+    return d
+
+def adjust_splits(rows):
+    """检测并前复权未复权日K中的拆股/合股/高送转跳变（保护历史回测不受不复权断崖污染）"""
+    if not rows or len(rows) < 3:
+        return rows
+    factors = [1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 40, 50, 100]
+    events = []
+    for i in range(1, len(rows)):
+        p0, p1 = rows[i - 1]["c"], rows[i]["c"]
+        if not (p0 > 0 and p1 > 0):
+            continue
+        r = p1 / p0
+        if not (r <= 0.55 or r >= 2.2):
+            continue
+        f_raw = (1.0 / r) if r <= 0.55 else r
+        best = min(factors, key=lambda n: abs(f_raw - n) / n)
+        if abs(f_raw - best) / best <= 0.05:
+            events.append((i, (1.0 / best) if r <= 0.55 else float(best)))
+    if not events:
+        return rows
+    out = [dict(x) for x in rows]
+    for idx, mult in events:
+        for k in range(idx):
+            out[k]["c"] = round(out[k]["c"] * mult, 4)
+    return out
+
+def _em_a_kline(sym, start, end):
+    """东方财富A股前复权日K (fqt=1, volume=手->股)"""
+    code = sym[2:] if sym[:2] in ("sh", "sz", "bj") else sym
+    secid = ("1." if code[0] == "6" else "0.") + code
+    r = requests.get("https://push2his.eastmoney.com/api/qt/stock/kline/get",
+                     params={"secid": secid, "fields1": "f1,f2,f3,f4,f5,f6",
+                             "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
+                             "klt": "101", "fqt": "1",
+                             "beg": start.replace("-", ""), "end": end.replace("-", "")},
+                     headers={**UA_EM, "Referer": "https://quote.eastmoney.com/"}, timeout=20)
+    ks = ((r.json().get("data") or {}).get("klines")) or []
+    out = []
+    for row in ks:
+        p = row.split(",")
+        try:
+            out.append({"d": p[0], "c": float(p[2]), "v": float(p[5]) * 100.0})
+        except Exception:
+            pass
+    return out
+
 def add_months(d, m):
     y = d.year + (d.month - 1 + m) // 12
     mo = (d.month - 1 + m) % 12 + 1
@@ -180,9 +231,14 @@ def kline_market(sym, mkt, start, end):
     rows = []
     if mkt == "a":
         try:
-            rows = _sina_kline(sym, start, end)
+            rows = _em_a_kline(sym, start, end)
         except Exception:
             rows = []
+        if not rows:
+            try:
+                rows = adjust_splits(_sina_kline(sym, start, end))
+            except Exception:
+                rows = []
         if not rows and not TENCENT_DOWN:
             try:
                 rows = _kline_span(sym, start, end)
@@ -421,7 +477,7 @@ def build_hk_events(ipos, official, today, start_d=None, end_d=None):
         off = official.get(code) or []
         if off:
             for oe in off:
-                ed = dt.date.fromisoformat(oe["date"])
+                ed = next_weekday(dt.date.fromisoformat(oe["date"]) + dt.timedelta(days=1))
                 if start_d <= ed <= end_d:
                     evs.append({"code": code, "name": code, "date": ed.isoformat(), "listDate": ld,
                                 "cat": "+".join(dict.fromkeys(oe["cat"])) or "锁定期届满",
@@ -431,7 +487,7 @@ def build_hk_events(ipos, official, today, start_d=None, end_d=None):
                                 "ratioTotal": oe.get("pct"), "official": True})
             continue
         for m, cat, ck in ((6, "IPO基石投资者解禁", "ipo_corner"), (12, "控股股东/PE股东解禁", "ipo_holder")):
-            ed = add_months(ld_, m)
+            ed = next_weekday(add_months(ld_, m))
             if start_d <= ed <= end_d:
                 evs.append({"code": code, "name": code, "date": ed.isoformat(), "listDate": ld,
                             "cat": cat, "catKey": ck, "official": False})
@@ -475,7 +531,7 @@ def build_us_events(start_iso, today, end_d=None):
     ipos = list({x["code"]: x for x in ipos}.values())
     evs = {}
     for s in ipos:
-        ed = dt.date.fromisoformat(s["listDate"]) + dt.timedelta(days=180)
+        ed = next_weekday(dt.date.fromisoformat(s["listDate"]) + dt.timedelta(days=180))
         if dt.date.fromisoformat(start_iso) <= ed <= end_d:
             evs[(s["code"], ed.isoformat())] = {"code": s["code"], "name": s["name"], "date": ed.isoformat(),
                                                 "listDate": s["listDate"], "cat": "IPO锁定期届满(180天)",
@@ -535,7 +591,8 @@ def event_stats(rows, ev_date, bench_rows=None, is_hk=False, total_shares=None):
     out = {
         "i": i,
         "pre5": ret(i - 5, b0),               # T-5→T-1
-        "runup20": ret(i - 20, b0),           # T-20→T-1
+        "runup20": ret(i - 20, b0),           # T-20→T-1 (用于事后策略)
+        "preRunup20": ret(i - 25, i - 5) if i >= 25 else ret(0, i - 5),  # T-25→T-5 (严格事前特征，无前视偏差)
         "d0": ret(b0, i),                     # 解禁当日(相对前一日收盘)
         "d5": ret(b0, i + 5), "d10": ret(b0, i + 10),
         "d20": ret(b0, i + 20) if i + 20 < len(cs) else None,
