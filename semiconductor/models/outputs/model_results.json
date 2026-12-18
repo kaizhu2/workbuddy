@@ -1,5 +1,5 @@
 {
-  "asof": "2026-12-17",
+  "asof": "2026-12-18",
   "disclaimer": "可复算研究框架样板(v3.0)，输入假设公开可调，模型输出为研究锚，非一致预期或投资建议。",
   "storage_model": {
     "model": "存储周期模型",
@@ -50,7 +50,7 @@
         "eps": 101.34,
         "pe": 5.8,
         "target": 583.7,
-        "upside": -27.2
+        "upside": -32.1
       },
       {
         "name": "基准(软着陆)",
@@ -58,7 +58,7 @@
         "eps": 127.47,
         "pe": 8.0,
         "target": 1019.8,
-        "upside": 27.2
+        "upside": 18.6
       },
       {
         "name": "牛市(HBM紧缺)",
@@ -66,7 +66,7 @@
         "eps": 139.97,
         "pe": 10.2,
         "target": 1433.3,
-        "upside": 78.8
+        "upside": 66.7
       }
     ],
     "cagr_rev_26_28": 5.0,
@@ -149,10 +149,10 @@
       {
         "metric": "台积电先进制程隐含营收",
         "model": 82.3,
-        "anchor": 97.9,
+        "anchor": 98.1,
         "unit": "十亿美元",
         "note": "同口径2026E对照：锚点=最新CY26E营收×HPC占比58%",
-        "deviation": -15.9
+        "deviation": -16.1
       }
     ],
     "note": "传导系数为可调假设；2026E模型值与实时营收锚点同口径勾稽，便于校准假设。"
@@ -179,7 +179,7 @@
         "专业可视化": 4,
         "汽车": 2
       },
-      "price": 123.28,
+      "price": 137.77,
       "earnings_bridge": [
         {
           "year": "2026E",
@@ -239,13 +239,13 @@
           "unit": "美元"
         },
         {
-          "item": "最新现价(2026-12-17)",
-          "value": 123.28,
+          "item": "最新现价(2026-12-18)",
+          "value": 137.77,
           "unit": "美元"
         },
         {
           "item": "隐含空间",
-          "value": 68.6,
+          "value": 50.9,
           "unit": "%"
         }
       ],
@@ -256,7 +256,7 @@
           "eps_2028": 10.85,
           "pe": 12.0,
           "target": 130.2,
-          "upside": 5.6
+          "upside": -5.5
         },
         {
           "name": "基准",
@@ -264,7 +264,7 @@
           "eps_2028": 12.99,
           "pe": 16.0,
           "target": 207.8,
-          "upside": 68.6
+          "upside": 50.9
         },
         {
           "name": "牛市",
@@ -272,10 +272,10 @@
           "eps_2028": 15.08,
           "pe": 20.0,
           "target": 301.6,
-          "upside": 144.6
+          "upside": 118.9
         }
       ],
-      "anchor_note": "实时锚点(2026-12-17)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
+      "anchor_note": "实时锚点(2026-12-18)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
     },
     "TSM": {
       "ticker": "TSM",
@@ -299,53 +299,53 @@
         "汽车": 5,
         "其他": 4
       },
-      "price": 333.4,
+      "price": 357.07,
       "earnings_bridge": [
         {
           "year": "2026E",
-          "revenue": 1688.1,
+          "revenue": 1690.6,
           "rev_growth": null,
           "gm": 65.8,
-          "gross_profit": 1110.8,
-          "op_profit": 950.4,
+          "gross_profit": 1112.4,
+          "op_profit": 951.8,
           "op_margin": 56.3,
-          "net_income": 788.8,
-          "eps": 15.21
+          "net_income": 790.0,
+          "eps": 15.23
         },
         {
           "year": "2027E",
-          "revenue": 2059.5,
+          "revenue": 2062.5,
           "rev_growth": 22.0,
           "gm": 63.0,
-          "gross_profit": 1297.5,
-          "op_profit": 1101.8,
+          "gross_profit": 1299.4,
+          "op_profit": 1103.5,
           "op_margin": 53.5,
-          "net_income": 914.5,
-          "eps": 17.63
+          "net_income": 915.9,
+          "eps": 17.66
         },
         {
           "year": "2028E",
-          "revenue": 2389.0,
+          "revenue": 2392.5,
           "rev_growth": 16.0,
           "gm": 61.5,
-          "gross_profit": 1469.2,
-          "op_profit": 1242.3,
+          "gross_profit": 1471.4,
+          "op_profit": 1244.1,
           "op_margin": 52.0,
-          "net_income": 1031.1,
-          "eps": 19.88
+          "net_income": 1032.6,
+          "eps": 19.91
         }
       ],
       "eps_bridge": {
-        "start_eps_2026": 15.21,
+        "start_eps_2026": 15.23,
         "scale_effect": 6.32,
-        "margin_effect": -1.64,
-        "end_eps_2028": 19.88
+        "margin_effect": -1.65,
+        "end_eps_2028": 19.91
       },
-      "eps_bridge_reconcile": 19.88,
+      "eps_bridge_reconcile": 19.91,
       "valuation_bridge": [
         {
           "item": "2028E 推导EPS",
-          "value": 19.88,
+          "value": 19.91,
           "unit": "美元"
         },
         {
@@ -355,47 +355,47 @@
         },
         {
           "item": "模型推导目标价",
-          "value": 357.8,
+          "value": 358.4,
           "unit": "美元"
         },
         {
-          "item": "最新现价(2026-12-17)",
-          "value": 333.4,
+          "item": "最新现价(2026-12-18)",
+          "value": 357.07,
           "unit": "美元"
         },
         {
           "item": "隐含空间",
-          "value": 7.3,
+          "value": 0.4,
           "unit": "%"
         }
       ],
       "scenarios": [
         {
           "name": "熊市",
-          "rev_2028": 2023.7,
-          "eps_2028": 16.84,
+          "rev_2028": 2026.7,
+          "eps_2028": 16.87,
           "pe": 13.5,
-          "target": 227.4,
-          "upside": -31.8
+          "target": 227.7,
+          "upside": -36.2
         },
         {
           "name": "基准",
-          "rev_2028": 2389.0,
-          "eps_2028": 19.88,
+          "rev_2028": 2392.5,
+          "eps_2028": 19.91,
           "pe": 18.0,
-          "target": 357.9,
-          "upside": 7.3
+          "target": 358.4,
+          "upside": 0.4
         },
         {
           "name": "牛市",
-          "rev_2028": 2743.2,
-          "eps_2028": 22.83,
+          "rev_2028": 2747.2,
+          "eps_2028": 22.86,
           "pe": 22.5,
-          "target": 513.7,
-          "upside": 54.1
+          "target": 514.4,
+          "upside": 44.1
         }
       ],
-      "anchor_note": "实时锚点(2026-12-17)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
+      "anchor_note": "实时锚点(2026-12-18)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
     },
     "MU": {
       "ticker": "MU",
@@ -417,7 +417,7 @@
         "NAND": 24,
         "其他": 4
       },
-      "price": 801.79,
+      "price": 859.81,
       "earnings_bridge": [
         {
           "year": "2026E",
@@ -477,13 +477,13 @@
           "unit": "美元"
         },
         {
-          "item": "最新现价(2026-12-17)",
-          "value": 801.79,
+          "item": "最新现价(2026-12-18)",
+          "value": 859.81,
           "unit": "美元"
         },
         {
           "item": "隐含空间",
-          "value": 1.9,
+          "value": -5.0,
           "unit": "%"
         }
       ],
@@ -494,7 +494,7 @@
           "eps_2028": 100.85,
           "pe": 6.0,
           "target": 605.1,
-          "upside": -24.5
+          "upside": -29.6
         },
         {
           "name": "基准",
@@ -502,7 +502,7 @@
           "eps_2028": 102.12,
           "pe": 8.0,
           "target": 817.0,
-          "upside": 1.9
+          "upside": -5.0
         },
         {
           "name": "牛市",
@@ -510,10 +510,10 @@
           "eps_2028": 102.86,
           "pe": 10.0,
           "target": 1028.6,
-          "upside": 28.3
+          "upside": 19.6
         }
       ],
-      "anchor_note": "实时锚点(2026-12-17)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
+      "anchor_note": "实时锚点(2026-12-18)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
     },
     "KLAC": {
       "ticker": "KLAC",
@@ -535,7 +535,7 @@
         "服务与耗材": 21,
         "PCB/封测": 4
       },
-      "price": 140.91,
+      "price": 151.3,
       "earnings_bridge": [
         {
           "year": "2026E",
@@ -595,13 +595,13 @@
           "unit": "美元"
         },
         {
-          "item": "最新现价(2026-12-17)",
-          "value": 140.91,
+          "item": "最新现价(2026-12-18)",
+          "value": 151.3,
           "unit": "美元"
         },
         {
           "item": "隐含空间",
-          "value": 13.8,
+          "value": 6.0,
           "unit": "%"
         }
       ],
@@ -612,7 +612,7 @@
           "eps_2028": 6.32,
           "pe": 16.5,
           "target": 104.3,
-          "upside": -26.0
+          "upside": -31.1
         },
         {
           "name": "基准",
@@ -620,7 +620,7 @@
           "eps_2028": 7.29,
           "pe": 22.0,
           "target": 160.4,
-          "upside": 13.8
+          "upside": 6.0
         },
         {
           "name": "牛市",
@@ -628,10 +628,10 @@
           "eps_2028": 8.22,
           "pe": 27.5,
           "target": 226.1,
-          "upside": 60.5
+          "upside": 49.5
         }
       ],
-      "anchor_note": "实时锚点(2026-12-17)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
+      "anchor_note": "实时锚点(2026-12-18)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
     },
     "SNPS": {
       "ticker": "SNPS",
@@ -652,7 +652,7 @@
         "设计自动化EDA": 66,
         "接口与基础IP": 34
       },
-      "price": 451.12,
+      "price": 474.32,
       "earnings_bridge": [
         {
           "year": "2026E",
@@ -712,13 +712,13 @@
           "unit": "美元"
         },
         {
-          "item": "最新现价(2026-12-17)",
-          "value": 451.12,
+          "item": "最新现价(2026-12-18)",
+          "value": 474.32,
           "unit": "美元"
         },
         {
           "item": "隐含空间",
-          "value": 29.6,
+          "value": 23.3,
           "unit": "%"
         }
       ],
@@ -729,7 +729,7 @@
           "eps_2028": 19.89,
           "pe": 18.8,
           "target": 373.0,
-          "upside": -17.3
+          "upside": -21.4
         },
         {
           "name": "基准",
@@ -737,7 +737,7 @@
           "eps_2028": 23.39,
           "pe": 25.0,
           "target": 584.8,
-          "upside": 29.6
+          "upside": 23.3
         },
         {
           "name": "牛市",
@@ -745,10 +745,10 @@
           "eps_2028": 26.77,
           "pe": 31.2,
           "target": 836.6,
-          "upside": 85.5
+          "upside": 76.4
         }
       ],
-      "anchor_note": "实时锚点(2026-12-17)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
+      "anchor_note": "实时锚点(2026-12-18)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
     },
     "ADI": {
       "ticker": "ADI",
@@ -771,7 +771,7 @@
         "通信": 12,
         "消费": 12
       },
-      "price": 339.24,
+      "price": 362.86,
       "earnings_bridge": [
         {
           "year": "2026E",
@@ -831,13 +831,13 @@
           "unit": "美元"
         },
         {
-          "item": "最新现价(2026-12-17)",
-          "value": 339.24,
+          "item": "最新现价(2026-12-18)",
+          "value": 362.86,
           "unit": "美元"
         },
         {
           "item": "隐含空间",
-          "value": 16.3,
+          "value": 8.7,
           "unit": "%"
         }
       ],
@@ -848,7 +848,7 @@
           "eps_2028": 16.63,
           "pe": 15.8,
           "target": 261.9,
-          "upside": -22.8
+          "upside": -27.8
         },
         {
           "name": "基准",
@@ -856,7 +856,7 @@
           "eps_2028": 18.79,
           "pe": 21.0,
           "target": 394.7,
-          "upside": 16.3
+          "upside": 8.8
         },
         {
           "name": "牛市",
@@ -864,10 +864,10 @@
           "eps_2028": 20.86,
           "pe": 26.2,
           "target": 547.5,
-          "upside": 61.4
+          "upside": 50.9
         }
       ],
-      "anchor_note": "实时锚点(2026-12-17)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
+      "anchor_note": "实时锚点(2026-12-18)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
     }
   }
 }
