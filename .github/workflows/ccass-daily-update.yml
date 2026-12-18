@@ -1,17 +1,15 @@
 name: ccass-daily-update
 
-# CCASS 异动看板每日更新
-# - 仅重算「异动看板 dash」注入 data.js；回测 / 画像字段（style/cohorts/yearly/
-#   oos/parts/part_sig/part_holdings/part_act/part_last 等）固定不动，不重算。
-# - 依赖随仓库提交的轻量文件（CCASS/_pipeline/），不需要本地历史大 CSV。
+# CCASS 异动看板 + 港交所全参与者持股每日更新
+# - daily_update.py: 抓取 webb-database.com 最新大额转移并更新 CCASS/data.js（回测基线不动）
+# - holdings_update.py: 抓取港交所披露易全参与者 T+1 持股 + 腾讯实时市值，更新 holdings/*.json 与 live_picks.json
+# - 两步解耦：任一外部源临时限流均不阻断另一源；脚本严格幂等，无实质变更自动跳过提交。
 on:
   schedule:
-    # GitHub scheduler 在 UTC 22:xx(北京早晨)是高峰,常被延迟数小时甚至丢弃。
-    # 改用 3 个分散时点兜底:任一跑成功即可(脚本幂等,无增量会跳过提交)。
-    # 注意 cron 用 UTC;工作日 1-5 直接对应北京工作日(白天时段不跨日)。
-    - cron: "33 22 * * 1-5"   # 北京 06:33 盘前(保留原时点)
-    - cron: "43 2 * * 1-5"    # 北京 10:43 盘中补漏
-    - cron: "53 8 * * 1-5"    # 北京 16:53 收盘后主时点(抓当日变动最可靠)
+    # 港交所 CCASS T+1 持股通常在 HKT 09:00~10:00 披露；UTC+8 对齐 3 个分散时点
+    - cron: "17 2 * * 1-5"    # 北京/香港 10:17（T+1 披露后主时点）
+    - cron: "43 5 * * 1-5"    # 北京/香港 13:43（午间补漏）
+    - cron: "53 8 * * 1-5"    # 北京/香港 16:53（收盘后兜底）
   workflow_dispatch: {}
 
 permissions:
@@ -29,47 +27,66 @@ jobs:
       - uses: actions/checkout@v4
         with:
           token: ${{ secrets.CCASS_TOKEN || github.token }}
-          fetch-depth: 0
+          fetch-depth: 1
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install deps
         run: pip install --quiet requests numpy pandas beautifulsoup4
 
-      - name: Run CCASS daily update
+      - name: Run CCASS daily update (webb-database)
+        id: daily
+        continue-on-error: true
         working-directory: CCASS/_pipeline
         run: python daily_update.py
 
-      - name: Update CCASS custodian holdings & live strength picks
+      - name: Update CCASS custodian holdings & multi-factor live picks (HKEX)
+        id: holdings
+        continue-on-error: true
         working-directory: CCASS/_pipeline
-        # 港交所 CCASS 全参与者持股：前十大托管方 / 分类占比与1-5-20-60日变化 / 实时强度榜
-        # 历史快照缓存在 ccass_hist/（随仓库提交），日常只抓当日增量；预算内抓不完的下次续抓。
         env:
           CCASS_WORKERS: "8"
           CCASS_BUDGET: "1200"
         run: python holdings_update.py
 
-      - name: Commit if changed
+      - name: Commit & push if changed
         run: |
+          if [ "${{ steps.daily.outcome }}" = "failure" ] && [ "${{ steps.holdings.outcome }}" = "failure" ]; then
+            echo "::error::daily_update 与 holdings_update 均失败，终止提交"
+            exit 1
+          fi
           git config user.name "ccass-bot"
           git config user.email "actions@github.com"
           git add CCASS/data.js CCASS/live_picks.json CCASS/holdings/ CCASS/_pipeline/ccass_hist/
           if git diff --cached --quiet; then
-            echo "无增量，跳过提交"
-          else
-            git commit -m "data(ccass): 异动看板+托管方每日更新 $(date -u +%F)"
-            # 本仓库多个 workflow 会并发推送 main；用有限次数重试吸收竞态，
-            # 避免偶发的 non-fast-forward / rebase 冲突让本次更新报红。
-            pushed=0
-            for i in 1 2 3 4; do
-              git fetch origin main
-              git rebase origin/main || { git rebase --abort; sleep $((10*i)); continue; }
-              if git push; then pushed=1; break; fi
-              echo "push 第 $i 次失败，退避重试…"; sleep $((10*i))
-            done
-            if [ "$pushed" != "1" ]; then
-              echo "::error::4 次 push 均失败，本次更新未落地"; exit 1
-            fi
+            echo "无实质增量，跳过提交"
+            exit 0
+          fi
+          # 同步刷新首页 updates.json 中的 ccass 时间戳（HKT）
+          python3 - << 'PY'
+          import json
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          p = Path("updates.json")
+          if p.exists():
+              u = json.loads(p.read_text(encoding="utf-8"))
+              u.setdefault("items", {})["ccass"] = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+              p.write_text(json.dumps(u, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+          PY
+          git add updates.json
+          HKT_DAY=$(TZ=Asia/Hong_Kong date +%F)
+          git commit -m "data(ccass): 异动看板+托管方多维榜单每日更新 ${HKT_DAY}"
+          pushed=0
+          for i in 1 2 3 4 5; do
+            git fetch --depth=10 origin main
+            git rebase origin/main || { git rebase --abort; sleep $((6*i + RANDOM%5)); continue; }
+            if git push origin HEAD:main; then pushed=1; break; fi
+            echo "push 第 $i 次失败，退避重试…"; sleep $((6*i + RANDOM%5))
+          done
+          if [ "$pushed" != "1" ]; then
+            echo "::error::5 次 push 均失败，本次更新未落地"
+            exit 1
           fi

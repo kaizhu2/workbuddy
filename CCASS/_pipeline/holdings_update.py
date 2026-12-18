@@ -1,18 +1,26 @@
 # -*- coding: utf-8 -*-
 """
-港交所 CCASS 全参与者持股抓取 + 托管方/分类画像 + 实时强度榜。
+港交所 CCASS 全参与者持股抓取 + 托管方/分类画像 + 筹码集中度/背离度/存仓预警 + 实时强度榜。
 
-数据源：港交所披露易 CCASS 持股查询 searchsdw.aspx（T+1 披露，返回某日某股全部参与者持股）。
+数据源：
+  - 港交所披露易 CCASS 持股查询 searchsdw.aspx（T+1 披露，返回某日某股全部参与者持股）
+  - 腾讯行情 qt.gtimg.cn（批量刷新最新总市值/港股流通市值/股价，避免沿用静态旧市值）
+
 产出：
-  - CCASS/holdings/{code}.json   每只股票：前十大托管方、分类占比与 1/5/20/60 日变化、20日转移强度
-  - CCASS/live_picks.json        每日重算的实时强度 TOP10（longs=最安静/看好, shorts=最剧烈/看空）
+  - CCASS/holdings/{code}.json   每只股票：前十大托管方、分类占比与 1/5/20/60 日变化、
+                                 CR5/CR10/HHI 筹码集中度、CCASS存仓率与存仓预警、
+                                 机构vs散户背离度、20日标准化转移强度
+  - CCASS/live_picks.json        每日重算的多维度实时榜单：
+                                 composite（对称综合强度）、concentration（筹码收货/派货）、
+                                 smart_money（机构vs散户背离）、deposit（存仓异动预警）、
+                                 amount（金额口径）、churn（纯变动率口径）
 
 策略：
   - 股票池 = 画像池（stocks2/*.json，全部市值>50亿）
   - 每只股票维护历史快照 CCASS/_pipeline/ccass_hist/{code}.csv（date,pid,name,pct）
-  - 每次运行只抓缺失的目标日期（当日 + 1/5/20/60 交易日前），已缓存的直接复用
+  - 每次运行只抓缺失的目标日期（当日严格校验 + 1/5/20/60 交易日前按窗口容差匹配）
   - 并发 + 重试退避 + 连续失败熔断 + 时间预算，避免被港交所限流
-  - 幂等：数据无变化则不重写文件，让 workflow 的「无增量跳过提交」生效
+  - 真正幂等：对比忽略 generated 时间戳，数据无变化绝不重写文件
 """
 import csv
 import json
@@ -20,7 +28,7 @@ import math
 import os
 import random
 import re
-import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
@@ -63,15 +71,21 @@ CATS = [
 SB_PIDS = {"A00003", "A00004"}            # 港股通（沪/深港通南向）
 HFULL_PID = "A00005"                      # H股全流通 = 内资股
 CAT_ORDER = ["港股通", "散户券商", "外资投行", "外资托管行", "中资券商", "港资/亚洲银行券商", "内资股", "其他"]
-# CCASS 只覆盖已存入中央结算系统的股份；其余为实物股票/直接登记等非 CCASS 持股。
-# 作为兜底类别补上，使占比合计闭合到 100%（不参与"谁在交易"的分档判断）。
 NON_CCASS = "非CCASS持股"
 TOPN = 10                                 # 前十大托管方
-LOOKBACK = {"d1": 1, "d5": 5, "d20": 20, "d60": 60}
 
-_budget_sec = float(os.environ.get("CCASS_BUDGET", "900"))    # 单次运行预算；抓不完下次续跑
-_workers = int(os.environ.get("CCASS_WORKERS", "4"))          # 并发过高会触发港交所限流降速
-_batch_size = int(os.environ.get("CCASS_BATCH", "0"))         # >0 时只处理前 N 只股票（分批用）
+# 严格的自然日窗口容差（防止 d60 静默降级成 28 天或 d1 降级成 7 天）
+WINDOW_BOUNDS = {
+    "d1":  (1, 4, 1),     # (min_cal_days, max_cal_days, ideal_cal_days)
+    "d5":  (5, 10, 7),
+    "d20": (22, 36, 28),
+    "d60": (70, 100, 84),
+}
+
+_budget_sec = float(os.environ.get("CCASS_BUDGET", "900"))
+_workers = int(os.environ.get("CCASS_WORKERS", "4"))
+_batch_size = int(os.environ.get("CCASS_BATCH", "0"))
+_skip_fetch = os.environ.get("CCASS_SKIP_FETCH", "").strip() in ("1", "true", "yes")
 _t0 = time.time()
 
 
@@ -88,7 +102,6 @@ def cat_of(name, pid):
     for c, pat in CATS:
         if pat.search(name or ""):
             return c
-    # 被港交所遮蔽的中资机构（disp_name 里已被替换为占位符"某中资机构"），归回中资券商
     if "某中资机构" in (name or ""):
         return "中资券商"
     return "其他"
@@ -108,8 +121,43 @@ def weekdays_back(n, end):
     return out
 
 
-# ---------------- 抓取 ----------------
-import threading
+# ---------------- 实时市值抓取 ----------------
+def fetch_live_quotes(codes):
+    """批量从腾讯行情获取最新总市值/港股流通市值（亿港元），失败时返回空字典回退静态值。"""
+    quotes = {}
+    if _skip_fetch or not codes:
+        return quotes
+    sess = requests.Session()
+    sess.headers.update({"User-Agent": UA})
+    for k in range(0, len(codes), 60):
+        chunk = codes[k:k + 60]
+        try:
+            r = sess.get("https://qt.gtimg.cn/q=" + ",".join("hk" + c for c in chunk), timeout=(6, 15))
+            txt = r.content.decode("gbk", errors="replace")
+            for mm in re.finditer(r'v_hk(\d{5})="([^"]*)"', txt):
+                f = mm.group(2).split("~")
+                try:
+                    price = float(f[3]) if len(f) > 3 and f[3] else None
+                    mcap = float(f[45]) if len(f) > 45 and f[45] else None
+                    fmcap = float(f[44]) if len(f) > 44 and f[44] else None
+                except ValueError:
+                    continue
+                if fmcap is None or fmcap <= 0:
+                    fmcap = mcap
+                cname = f[1].strip() if len(f) > 1 and f[1].strip() else ""
+                if mcap and mcap > 0:
+                    quotes[mm.group(1).zfill(5)] = {
+                        "price": price,
+                        "mcap": round(mcap, 1),
+                        "fmcap": round(fmcap, 1) if fmcap else round(mcap, 1),
+                        "cname": cname,
+                    }
+        except Exception as e:
+            print(f"行情刷新批次失败({k}): {e}", flush=True)
+    return quotes
+
+
+# ---------------- HKEX CCASS 抓取 ----------------
 _TL = threading.local()
 
 
@@ -221,41 +269,73 @@ def save_hist(code, hist):
 
 
 def planned_dates(anchor, hist):
-    """返回本轮要抓的目标日（带优先级）：当日 > 1/5/20/60 交易日前；已有缓存的跳过。
-    优先级数字越小越先抓——预算截断时优先保证每只股票都有最新快照。"""
+    """返回本轮要抓的目标日（带优先级）：当日 > 1/5/20/60 交易日前。
+
+    修复：原版统一用 ±3 自然日容差，导致当日快照被 1~3 天前的旧快照误判为「已覆盖」
+    而跳过抓取。现按 horizon 分别设容差：当日严格要求精确匹配（tol=0），其余分层容差。
+    """
     wd = weekdays_back(62, anchor)
-    targets = [(wd[0], 0), (wd[1], 1), (wd[5], 2), (wd[20], 3), (wd[60], 4)]
-    have = set(hist)
+    # (target_date, priority, calendar_day_tolerance)
+    targets = [
+        (wd[0], 0, 0),   # 最新交易日：必须精确命中，不跳过每日增量
+        (wd[1], 1, 1),   # 1 交易日前
+        (wd[5], 2, 2),   # 5 交易日前
+        (wd[20], 3, 3),  # 20 交易日前
+        (wd[60], 4, 5),  # 60 交易日前
+    ]
+    have_dates = [date.fromisoformat(h) for h in hist]
     need = []
-    for t, pri in targets:
-        # 缓存里若已有该日或临近日(±3自然日)则视为已覆盖
-        cover = any(abs((t - date.fromisoformat(h)).days) <= 3 for h in have)
+    for t, pri, tol in targets:
+        if pri == 0:
+            cover = any(h >= t for h in have_dates)
+        else:
+            cover = any(abs((t - h).days) <= tol and h < wd[0] for h in have_dates)
         if not cover:
             need.append((t, pri))
     return need
 
 
 # ---------------- 汇总计算 ----------------
+def _snap_concentration(snap):
+    """计算单个快照的 CR5、CR10 与 HHI（基于已发行股份百分比）。"""
+    pcts = sorted((pct for _, pct in snap.values() if pct > 0), reverse=True)
+    cr5 = round(sum(pcts[:5]), 2)
+    cr10 = round(sum(pcts[:10]), 2)
+    hhi = round(sum(p * p for p in pcts), 1)
+    return cr5, cr10, hhi
+
+
 def summarize(code, name, fmcap_yi, hist):
     dates = sorted(hist)
     if not dates:
         return None
     cur = dates[-1]
+    cur_d = date.fromisoformat(cur)
     snap = hist[cur]
 
-    def nearest(offset):
-        """找距离 cur 约 offset 个自然日的最近缓存快照（按工作日近似）。"""
-        target = date.fromisoformat(cur) - timedelta(days=int(offset * 7 / 5))
-        cands = [d for d in dates if d < cur]
+    def match_window(key):
+        """严格窗口匹配：仅接受落在 [min_d, max_d] 自然日范围内的缓存快照，
+        彻底避免 d60 静默退化成 28 天快照或 d1 退化成 7 天快照。"""
+        lo, hi, ideal = WINDOW_BOUNDS[key]
+        cands = []
+        for d in dates:
+            if d >= cur:
+                continue
+            gap = (cur_d - date.fromisoformat(d)).days
+            if lo <= gap <= hi:
+                cands.append((abs(gap - ideal), d))
         if not cands:
             return None
-        return min(cands, key=lambda d: abs((date.fromisoformat(d) - target).days))
+        return min(cands)[1]
 
-    d1, d5, d20, d60 = nearest(1), nearest(5), nearest(20), nearest(60)
+    d1 = match_window("d1")
+    d5 = match_window("d5")
+    d20 = match_window("d20")
+    d60 = match_window("d60")
 
     def catpct(day):
         if not day:
-            return {}
+            return None
         agg = {}
         for pid, (nm, pct) in hist[day].items():
             c = cat_of(nm, pid)
@@ -266,9 +346,14 @@ def summarize(code, name, fmcap_yi, hist):
     c1, c5, c20, c60 = catpct(d1), catpct(d5), catpct(d20), catpct(d60)
 
     def ch(cat, prev):
-        if not prev or cat not in cnow:
+        """修复：某类别当前或历史为 0% 时仍正常计算差值，而非返回 None。"""
+        if prev is None:
             return None
-        return round(cnow.get(cat, 0.0) - prev.get(cat, 0.0), 2)
+        cur_v = cnow.get(cat, 0.0)
+        prev_v = prev.get(cat, 0.0)
+        if cur_v == 0.0 and prev_v == 0.0:
+            return None
+        return round(cur_v - prev_v, 2)
 
     cats = {}
     for c in CAT_ORDER:
@@ -278,79 +363,110 @@ def summarize(code, name, fmcap_yi, hist):
             "chg20": ch(c, c20), "chg60": ch(c, c60),
         }
 
-    # 非 CCASS 持股兜底：CCASS 只覆盖已存入中央结算系统的股份，
-    # 合计通常只有 65%~85%，缺口为实物股票/直接登记等非 CCASS 持股。
-    # 用 100 - Σ已归类 反推，使占比合计恒为 100%，变化取各档变化之和的负值。
+    # CCASS 总存仓率与非 CCASS 持股兜底
+    ccass_now = round(min(100.0, sum(cnow.values())), 2)
+
     def ncca(day_map):
-        if not day_map:
+        if day_map is None:
             return None
         return round(max(0.0, 100.0 - sum(day_map.values())), 2)
 
     n_now = ncca(cnow)
+
     def nchg(prev):
-        if not prev or n_now is None:
+        if prev is None or n_now is None:
             return None
         n_prev = ncca(prev)
-        if n_prev is None:
-            return None
-        return round(n_now - n_prev, 2)
+        return round(n_now - n_prev, 2) if n_prev is not None else None
+
     cats[NON_CCASS] = {
         "pct": n_now,
         "chg1": nchg(c1), "chg5": nchg(c5),
         "chg20": nchg(c20), "chg60": nchg(c60),
     }
+    ccass_chg20 = round(-cats[NON_CCASS]["chg20"], 2) if cats[NON_CCASS]["chg20"] is not None else None
 
-    # 前十大托管方（合并其余到分类行，保证占比完整）
-    ranked = sorted(snap.items(), key=lambda kv: -kv[1][1])
+    # 前十大托管方
+    ranked = sorted(snap.items(), key=lambda kv: (-kv[1][1], kv[0]))
     top_raw = ranked[:TOPN]
     top = []
     for pid, (nm, pct) in top_raw:
         def pchg(day):
-            if not day or pid not in hist[day]:
+            if not day:
                 return None
-            return round(pct - hist[day][pid][1], 2)
+            # 修复：历史上未持股（0%）的新进前十托管方，变动为 +pct 而非 None
+            prev_pct = hist[day].get(pid, ("", 0.0))[1]
+            return round(pct - prev_pct, 2)
         top.append({
             "pid": pid, "name": nm, "cat": cat_of(nm, pid), "pct": round(pct, 2),
             "chg1": pchg(d1), "chg5": pchg(d5), "chg20": pchg(d20), "chg60": pchg(d60),
         })
-    top10 = round(sum(pct for _, (_, pct) in top_raw), 2)
 
-    # 转移强度（港股流通市值口径）：参与者占比变动绝对值之和 ÷2 × 港股流通市值 = 亿港元
-    # 优先用 20 日窗口；历史不足时降级到最近可用快照（d20>d5>d1>d60），保证首次运行即可出榜
+    # 筹码集中度指标：CR5 / CR10 / HHI 及其 20 日变化
+    cr5, cr10, hhi = _snap_concentration(snap)
+    cr10_chg20 = hhi_chg20 = None
+    if d20:
+        _, cr10_prev, hhi_prev = _snap_concentration(hist[d20])
+        cr10_chg20 = round(cr10 - cr10_prev, 2)
+        hhi_chg20 = round(hhi - hhi_prev, 1)
+
+    # 机构/南向 vs 散户券商 20日背离度 (pp)
+    smart_retail_20d = None
+    retail_chg20 = cats["散户券商"]["chg20"]
+    if d20:
+        smart_20 = sum((cats[k]["chg20"] or 0.0) for k in ("外资托管行", "外资投行", "港股通"))
+        smart_retail_20d = round(smart_20 - (retail_chg20 or 0.0), 2)
+
+    # 20日标准化转移强度：优先用严格 d20；缺失时按实际自然日数折算到 28 自然日(≈20交易日)
     base = d20 or d5 or d1 or d60
     intensity = None
+    churn_raw = None
+    churn_norm = None
+    win_days = None
     if base and fmcap_yi:
-        pids = set(snap) | set(hist[base])
-        churn = sum(abs(snap.get(p, ("", 0))[1] - hist[base].get(p, ("", 0))[1]) for p in pids) / 2.0
-        intensity = round(churn / 100.0 * fmcap_yi, 1)
+        win_days = max(1, (cur_d - date.fromisoformat(base)).days)
+        pids = sorted(set(snap) | set(hist[base]))
+        churn_raw = sum(abs(snap.get(p, ("", 0))[1] - hist[base].get(p, ("", 0))[1]) for p in pids) / 2.0
+        # 仅当窗口偏离 20 交易日（22~36自然日）时做线性折算，避免 1日/5日快照被误排为"最安静"
+        scale = 1.0 if 22 <= win_days <= 36 else min(4.0, 28.0 / win_days)
+        churn_norm = round(churn_raw * scale, 2)
+        intensity = round(churn_norm / 100.0 * fmcap_yi, 1)
+
     net20 = cats["港股通"]["chg20"]
 
     return {
-        "name": name, "date": cur, "days": len(dates), "top10": top10,
+        "name": name, "date": cur, "days": len(dates),
+        "top10": cr10, "cr5": cr5, "cr10": cr10, "cr10_chg20": cr10_chg20,
+        "hhi": hhi, "hhi_chg20": hhi_chg20,
+        "ccass_pct": ccass_now, "ccass_chg20": ccass_chg20,
+        "smart_retail_20d": smart_retail_20d, "retail_chg20": retail_chg20,
         "mcap": None, "fmcap": fmcap_yi,
         "cats": cats, "top": top,
-        "intensity": intensity, "net20": net20,
+        "intensity": intensity, "churn20": churn_norm, "win_days": win_days,
+        "net20": net20,
+        "ref_dates": {"d1": d1, "d5": d5, "d20": d20, "d60": d60},
     }
 
 
 def build_picks(results):
-    """多口径实时强度榜。
+    """多维度实时榜单（对称综合强度 + 筹码集中度 + 机构vs散户背离 + 存仓预警 + 金额/变动率）。
 
-    原金额口径 intensity = churn% × 流通市值，会被市值主导（市值与强度相关系数≈0.72），
-    "最剧烈"榜沦为大盘股榜。改进：
-      - churn% = intensity×100/fmcap，作为独立的"变动率"维度（去市值）
-      - 两个维度分别 winsorize 到 p99 后取横截面分位
-      - 综合分 = 两维分位取较小者（双高才算剧烈，最贴合"大额转移+净变动比例"本意）
-      - 历史天数置信度加权（days 越多越保留极端分；首次建库 days 少时向中性收缩）
-    输出 views.composite(默认)/views.amount/views.churn 三套榜单，顶层 longs/shorts 为综合口径（兼容旧前端）。
+    算法修复：
+      1. 原版用 min(rank_amt, rank_churn) 会导致「高变动率 + 小市值」股票在 longs 端被错判为最安静；
+         现改为对称加权分位 0.55*rank(churn_w) + 0.45*rank(amt_w)，保证双低才进最安静、双高才进最剧烈。
+      2. 保留未截尾的真实 churn 用于前端展示，仅在排名计算时对副本做 p99 winsorize。
+      3. 过滤停牌/零变动异常股（churn <= 0.005% 或历史天数 < 2）进入最看好榜，避免僵尸股占位。
+      4. 新增三套 CCASS 核心研究榜单：筹码集中度变动(ΔCR10)、机构vs散户背离、CCASS存仓预警。
     """
-    valid = [r for r in results if r and r.get("intensity") is not None and r.get("fmcap")]
+    valid = [r for r in results if r and r.get("intensity") is not None and r.get("fmcap") and r.get("churn20") is not None]
     if not valid:
         return {"asof": "", "generated": now_str(), "method": "", "longs": [], "shorts": [], "views": {}, "n": 0}
 
     for r in valid:
-        r["_amt"] = r["intensity"]                       # 金额口径（亿港元）
-        r["_churn"] = r["intensity"] * 100.0 / r["fmcap"]  # 变动率口径（%）
+        r["_amt_raw"] = r["intensity"]
+        r["_churn_raw"] = r["churn20"]
+        r["_amt_w"] = r["intensity"]
+        r["_churn_w"] = r["churn20"]
         r["_days"] = r.get("days") or 0
 
     def winsorize(key, p=0.99):
@@ -359,47 +475,100 @@ def build_picks(results):
         for r in valid:
             r[key] = min(r[key], cap)
 
-    def rank(key):
+    def rank_pct(key):
         order = sorted(valid, key=lambda x: x[key])
-        N = len(order)
+        n = len(order)
         for i, r in enumerate(order):
-            r["_rank_" + key] = i / (N - 1) if N > 1 else 0.5
+            r["_rk_" + key] = i / (n - 1) if n > 1 else 0.5
 
-    winsorize("_churn")
-    winsorize("_amt")
-    rank("_amt")
-    rank("_churn")
+    winsorize("_churn_w")
+    winsorize("_amt_w")
+    rank_pct("_amt_w")
+    rank_pct("_churn_w")
     for r in valid:
-        base = min(r["_rank__amt"], r["_rank__churn"])   # 双高取小分位
-        w = min(1.0, 0.7 + r["_days"] * 0.03)             # 历史天数置信度
-        r["_score"] = 0.5 + (base - 0.5) * w
+        # 对称加权：变动率权重 55%（去市值）+ 金额权重 45%（大额冲击）
+        base = 0.55 * r["_rk__churn_w"] + 0.45 * r["_rk__amt_w"]
+        w = min(1.0, 0.7 + r["_days"] * 0.03)
+        r["_score"] = round(0.5 + (base - 0.5) * w, 4)
 
-    def make_view(score_key):
-        srt = sorted(valid, key=lambda r: r[score_key])
-        def row(r):
-            return {
-                "code": r["code"], "name": r["name"], "mcap": r.get("mcap"),
-                "intensity": r["intensity"], "churn": round(r["_churn"], 2),
-                "net20": r.get("net20"), "date": r["date"], "days": r.get("days"),
-            }
-        return {"longs": [row(r) for r in srt[:10]], "shorts": [row(r) for r in srt[-10:][::-1]]}
+    def row(r):
+        return {
+            "code": r["code"],
+            "name": r["name"],
+            "mcap": r.get("mcap"),
+            "intensity": r["intensity"],
+            "churn": round(r["_churn_raw"], 2),
+            "score": round(r["_score"] * 100, 1),
+            "net20": r.get("net20"),
+            "cr10": r.get("cr10"),
+            "cr10_chg20": r.get("cr10_chg20"),
+            "ccass_pct": r.get("ccass_pct"),
+            "ccass_chg20": r.get("ccass_chg20"),
+            "smart_retail_20d": r.get("smart_retail_20d"),
+            "date": r["date"],
+            "days": r.get("days"),
+        }
+
+    # 活跃池：排除 20日变动率几乎为 0（疑似停牌/无交易）的标的进入"最安静"多头榜
+    active_long_pool = [r for r in valid if r["_churn_raw"] >= 0.02 and r["_days"] >= 2]
+    if len(active_long_pool) < 10:
+        active_long_pool = valid
+
+    def make_intensity_view(score_key):
+        srt_l = sorted(active_long_pool, key=lambda r: r[score_key])
+        srt_s = sorted(valid, key=lambda r: r[score_key], reverse=True)
+        return {"longs": [row(r) for r in srt_l[:10]], "shorts": [row(r) for r in srt_s[:10]]}
+
+    # 新研究维度 1：筹码集中度变动（ΔCR10 > 0 = 机构收货，ΔCR10 < 0 = 筹码派发）
+    c_cr = [r for r in valid if r.get("cr10_chg20") is not None]
+    cr_up = sorted(c_cr, key=lambda r: r["cr10_chg20"], reverse=True)[:10]
+    cr_dn = sorted(c_cr, key=lambda r: r["cr10_chg20"])[:10]
+
+    # 新研究维度 2：机构+南向 vs 散户券商 20日背离度
+    c_sr = [r for r in valid if r.get("smart_retail_20d") is not None]
+    sr_bull = sorted(c_sr, key=lambda r: r["smart_retail_20d"], reverse=True)[:10]
+    sr_bear = sorted(c_sr, key=lambda r: r["smart_retail_20d"])[:10]
+
+    # 新研究维度 3：CCASS 存仓异动预警（ΔCCASS% < 0 = 提货锁筹偏多，ΔCCASS% > 0 = 突发存仓/配售减持预警）
+    c_dep = [r for r in valid if r.get("ccass_chg20") is not None]
+    dep_lock = sorted(c_dep, key=lambda r: r["ccass_chg20"])[:10]
+    dep_warn = sorted(c_dep, key=lambda r: r["ccass_chg20"], reverse=True)[:10]
 
     views = {
-        "composite": make_view("_score"),   # 推荐：双维度综合
-        "amount": make_view("_amt"),        # 原金额口径
-        "churn": make_view("_churn"),       # 纯变动率口径
+        "composite": make_intensity_view("_score"),
+        "concentration": {"longs": [row(r) for r in cr_up], "shorts": [row(r) for r in cr_dn]},
+        "smart_money": {"longs": [row(r) for r in sr_bull], "shorts": [row(r) for r in sr_bear]},
+        "deposit": {"longs": [row(r) for r in dep_lock], "shorts": [row(r) for r in dep_warn]},
+        "amount": make_intensity_view("_amt_w"),
+        "churn": make_intensity_view("_churn_w"),
     }
     top = views["composite"]
     return {
         "asof": max((r["date"] for r in valid), default=""),
         "generated": now_str(),
-        "method": "综合强度榜（默认）：金额分位与20日变动率分位取较小者（双高才算剧烈，贴合模型本意），"
-                  "极端值截尾p99、历史天数置信度加权，市值偏差大幅下降。强度低=安静→看好，强度高=大额集中转移→看空。"
-                  "可切换金额/纯变动率口径。市值>50亿画像池，每日重算。",
+        "method": "对称综合强度榜（默认）：55%×20日标准化变动率分位 + 45%×转移金额分位（双低=最安静→看好，双高=最剧烈→看空），"
+                  "已剔除停牌/零变动异常股并做 p99 截尾。同步提供筹码集中度(ΔCR10)、机构vs散户背离、CCASS存仓预警等研究视角。",
         "views": views,
-        "longs": top["longs"], "shorts": top["shorts"],
+        "longs": top["longs"],
+        "shorts": top["shorts"],
         "n": len(valid),
     }
+
+
+def _write_if_changed(path, obj, indent=None):
+    """真正幂等写入：比较时忽略 generated 字段，避免无数据变动时产生无意义 git diff。"""
+    if path.exists():
+        try:
+            old = json.loads(path.read_text(encoding="utf-8"))
+            old_cmp = {k: v for k, v in old.items() if k != "generated"}
+            new_cmp = {k: v for k, v in obj.items() if k != "generated"}
+            if old_cmp == new_cmp:
+                return False
+        except Exception:
+            pass
+    text = json.dumps(obj, ensure_ascii=False, allow_nan=False, indent=indent)
+    path.write_text(text, encoding="utf-8")
+    return True
 
 
 # ---------------- 主流程 ----------------
@@ -414,7 +583,20 @@ def main():
                                "mcap": d.get("mcap"), "fmcap": d.get("fmcap")})
         except Exception:
             continue
-    all_stocks = stocks[:]   # 全量：汇总与榜单始终基于所有已缓存股票
+
+    # 批量刷新最新市值（防止沿用旧静态市值）
+    live_q = fetch_live_quotes([s["code"] for s in stocks])
+    if live_q:
+        print(f"实时市值刷新成功: {len(live_q)} / {len(stocks)}", flush=True)
+        for s in stocks:
+            q = live_q.get(s["code"])
+            if q:
+                s["mcap"] = q["mcap"]
+                s["fmcap"] = q["fmcap"]
+                if q["cname"]:
+                    s["name"] = q["cname"]
+
+    all_stocks = stocks[:]
     offset = int(os.environ.get("CCASS_OFFSET", "0"))
     limit = int(os.environ.get("CCASS_LIMIT", "0"))
     stocks = stocks[offset:]
@@ -422,25 +604,24 @@ def main():
         stocks = stocks[:limit]
     if _batch_size:
         stocks = stocks[:_batch_size]
-    print(f"本批抓取 {len(stocks)} 只（offset={offset}），全量池 {len(all_stocks)} 只", flush=True)
+    print(f"本批处理 {len(stocks)} 只（offset={offset}），全量池 {len(all_stocks)} 只，skip_fetch={_skip_fetch}", flush=True)
 
-    anchor = date.today() - timedelta(days=1)
+    # 使用 HKT 日期计算最新 CCASS 披露基准日（T-1 工作日）
+    anchor = datetime.now(HKT).date() - timedelta(days=1)
     while anchor.weekday() >= 5:
         anchor -= timedelta(days=1)
 
-    # 先算本轮需要抓的任务。
-    # 排序：①日期优先级——所有股票的当日快照优先（保证每只先有最新数据）
-    #       ②同一优先级内历史快照少的股票优先（自动均衡补齐，多次运行无需人工分批）
     tasks = []
-    for s in stocks:
-        hist = load_hist(s["code"])
-        completeness = len(hist)
-        need = planned_dates(anchor, hist)
-        for d, pri in need:
-            tasks.append((pri, completeness, s, d))
-    tasks.sort(key=lambda t: (t[0], t[1], t[2]["code"]))
-    tasks = [(s, d) for _, _, s, d in tasks]
-    print(f"本轮待抓快照 {len(tasks)} 个（并发 {_workers}，预算 {_budget_sec:.0f}s）", flush=True)
+    if not _skip_fetch:
+        for s in stocks:
+            hist = load_hist(s["code"])
+            completeness = len(hist)
+            need = planned_dates(anchor, hist)
+            for d, pri in need:
+                tasks.append((pri, completeness, s, d))
+        tasks.sort(key=lambda t: (t[0], t[1], t[2]["code"]))
+        tasks = [(s, d) for _, _, s, d in tasks]
+        print(f"本轮待抓快照 {len(tasks)} 个（anchor={anchor}，并发 {_workers}，预算 {_budget_sec:.0f}s）", flush=True)
 
     state = {"ok": 0, "fails": 0, "stop": False, "done": 0}
     lock = threading.Lock()
@@ -455,7 +636,6 @@ def main():
             if rows:
                 state["fails"] = 0
                 state["ok"] += 1
-                # 增量落盘：抓到即写该股票历史缓存，进程中断也不丢数据
                 hist = load_hist(s["code"])
                 hist.setdefault(dt, {}).update({pid: (nm, pct) for pid, nm, pct in rows})
                 save_hist(s["code"], hist)
@@ -472,7 +652,7 @@ def main():
         print(f"抓取完成：成功 {state['ok']} / {len(tasks)}，用时 {time.time()-_t0:.0f}s"
               + ("（触发熔断/预算，剩余下次补抓）" if state["stop"] else ""), flush=True)
 
-    # 汇总：基于全量池中所有已有缓存的股票（分批运行时也能重建完整榜单）
+    # 汇总：基于全量池中所有已有缓存的股票
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     results, changed = [], 0
     for s in all_stocks:
@@ -486,22 +666,16 @@ def main():
         summary["mcap"] = s.get("mcap")
         results.append(summary)
         obj = {"asof": summary["date"], "generated": now_str(), "code": s["code"], **summary}
-        out = os.environ.get("CCASS_FORCE") or True
         p = OUT_DIR / f"{s['code']}.json"
-        # 幂等：内容一致则不写
-        text = json.dumps(obj, ensure_ascii=False, allow_nan=False)
-        if p.exists() and p.read_text(encoding="utf-8") == text:
-            continue
-        p.write_text(text, encoding="utf-8")
-        changed += 1
+        if _write_if_changed(p, obj):
+            changed += 1
 
     picks = build_picks(results)
-    ptext = json.dumps(picks, ensure_ascii=False, allow_nan=False, indent=1)
-    if not PICKS_JS.exists() or PICKS_JS.read_text(encoding="utf-8") != ptext:
-        PICKS_JS.write_text(ptext, encoding="utf-8")
+    if _write_if_changed(PICKS_JS, picks, indent=1):
         changed += 1
 
-    print(f"汇总 {len(results)} 只，写入/变更 {changed} 个文件；强度榜 longs={len(picks['longs'])} shorts={len(picks['shorts'])} asof={picks['asof']}")
+    print(f"汇总 {len(results)} 只，写入/变更 {changed} 个文件；"
+          f"强度榜 longs={len(picks['longs'])} shorts={len(picks['shorts'])} asof={picks['asof']}")
 
 
 if __name__ == "__main__":

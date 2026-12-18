@@ -17,15 +17,17 @@
 body{margin:0;background:var(--bg);color:var(--ink);
   font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
 a{color:var(--blue);text-decoration:none}
-.wrap{max-width:1240px;margin:0 auto;padding:0 20px 80px}
+a:hover{text-decoration:underline}
+.wrap{max-width:1260px;margin:0 auto;padding:0 20px 80px}
 header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
-.hd{max-width:1240px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.hd{max-width:1260px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .logo{font-weight:700;font-size:16px;display:flex;align-items:center;gap:9px;color:var(--ink)}
+.logo:hover{text-decoration:none}
 .logo i{width:9px;height:9px;border-radius:2px;background:var(--gold);display:inline-block;box-shadow:0 0 0 3px rgba(169,129,47,.13)}
 .logo span{color:var(--ink3);font-weight:500;font-size:12px}
 nav{display:flex;gap:8px;margin-left:6px}
 nav a{padding:7px 13px;border-radius:7px;font-size:13px;color:var(--ink2)}
-nav a:hover{background:#eef1f4}
+nav a:hover{background:#eef1f4;text-decoration:none}
 nav a.on{background:var(--ink);color:#fff;font-weight:600}
 .asof{margin-left:auto;font-size:12px;color:var(--ink3);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
@@ -38,22 +40,21 @@ h2{font-size:17px;margin:0 0 4px} h3{font-size:14px;margin:0 0 8px}
 .btn{height:36px;border:0;border-radius:9px;background:var(--ink);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0 16px}
 .btn:hover{background:#2a323a}
 .btn:disabled{opacity:.5;cursor:wait}
-section{margin-top:26px}
+section{margin-top:24px}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border-bottom:1px solid #eef1f4;padding:6px 8px;text-align:right}
 th{background:#f2f5f8;font-size:12px;color:var(--ink2)}
 td:first-child,th:first-child{text-align:left}
 tr:hover td{background:#f8fafb}
-.tblwrap{overflow-x:hidden;max-height:640px;border:1px solid #eef1f4;border-radius:8px}
+.tblwrap{overflow:auto;max-height:600px;border:1px solid #eef1f4;border-radius:8px}
 .tblwrap th{position:sticky;top:0;z-index:2}
-/* 看板: 固定列宽 + 自适应换行, 无横向滚动 */
 .dashwrap{overflow-x:clip}
 #dash-table{table-layout:fixed;font-size:12.5px}
 #dash-table th,#dash-table td{white-space:normal}
 #dash-table th{text-align:center;white-space:nowrap}
 #dash-table td:first-child{text-align:left}
 #dash-table td:nth-child(5),#dash-table td:last-child{overflow-wrap:anywhere}
-#dash-table .dname{max-width:150px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
+#dash-table .dname{max-width:130px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
 .badge{display:inline-block;min-width:46px;text-align:center;font-size:12px;font-weight:700;padding:2px 7px;border-radius:6px}
 .b-long{background:rgba(200,50,43,.1);color:var(--long)}
 .b-short{background:rgba(31,138,95,.1);color:var(--short)}
@@ -68,19 +69,22 @@ tr:hover td{background:#f8fafb}
 .dash-more{display:flex;justify-content:center;margin:10px 0}
 .dash-more button{cursor:pointer;background:#f4f7fa;border:1px solid var(--line);color:var(--ink2);border-radius:8px;padding:6px 18px;font-size:12.5px;font-weight:600}
 .dash-more button:hover{background:#e9eff5}
-.scorebar{position:relative;width:86px;height:8px;background:#eceff2;border-radius:4px;display:inline-block;vertical-align:middle}
+.pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pill{border:1px solid var(--line);background:var(--panel);color:var(--ink2);border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer;font-weight:500;transition:all .15s}
+.pill:hover{border-color:var(--blue);color:var(--blue)}
+.pill.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
+.scorebar{position:relative;width:78px;height:8px;background:#eceff2;border-radius:4px;display:inline-block;vertical-align:middle}
 .scorebar i{position:absolute;top:0;height:100%;border-radius:4px}
 .sc-l{left:50%;background:var(--long)} .sc-s{right:50%;background:var(--short)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
-.kpi{background:#fbfcfd;border:1px solid var(--line);border-radius:10px;padding:12px 16px}
-.kpi .v{font-size:22px;font-weight:700;letter-spacing:-.3px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:#fbfcfd;border:1px solid var(--line);border-radius:10px;padding:12px 15px}
+.kpi .v{font-size:21px;font-weight:700;letter-spacing:-.3px}
 .kpi .k{font-size:12px;color:var(--ink3)}
 .note{background:#f4f6f7;border-left:4px solid var(--gold);padding:12px 16px;margin:14px 0;font-size:13px;border-radius:0 8px 8px 0}
-.status{font-size:12px;color:var(--ink3);min-height:18px}
+.status{font-size:12px;color:var(--ink3);min-height:18px;margin-bottom:6px}
 .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-.ctl input[type=text]{height:32px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px;padding:0 10px;width:220px}
-.ctl select{height:32px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px}
-/* TOP20 波动参与者卡片 */
+.ctl input[type=text]{height:32px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px;padding:0 10px;width:200px;background:var(--panel);color:var(--ink)}
+.ctl select{height:32px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px;padding:0 8px;background:var(--panel);color:var(--ink)}
 .top20{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px;margin-bottom:14px}
 .pcard{background:#fbfcfd;border:1px solid var(--line);border-radius:10px;padding:10px 13px;cursor:pointer;transition:border-color .15s}
 .pcard:hover{border-color:var(--blue)}
@@ -91,15 +95,17 @@ tr:hover td{background:#f8fafb}
 .pcard .row{font-size:12px;display:flex;justify-content:space-between;gap:6px}
 .hold-panel{border:1px solid var(--gold);background:#fffdf5;border-radius:10px;padding:14px 16px;margin-bottom:14px}
 .pickgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media(max-width:860px){.pickgrid{grid-template-columns:1fr}}
+.chartgrid{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;margin-top:8px}
+@media(max-width:900px){.pickgrid,.chartgrid{grid-template-columns:1fr}}
 #composite-body .pickgrid{margin-top:14px}
 #live-picks a{color:var(--blue);cursor:pointer}
+.sec-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
 </style>
 <link rel="stylesheet" href="../common.css">
-  <link rel="stylesheet" href="../theme-dark.css">
-  <script src="../theme.js"></script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
 <link rel="stylesheet" href="../shared/unified-ui.css">
 <script src="../shared/unified-echarts.js"></script>
 </head>
@@ -109,6 +115,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   <nav>
     <a class="on" href="#">CCASS 终端</a>
     <a href="./stock.html">个股分析</a>
+    <a href="./report.html">回测报告</a>
   </nav>
   <div class="asof">
     <span class="keep">CCASS 数据日 <b id="asof">—</b></span>
@@ -118,50 +125,111 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
 </div></header>
 
 <div class="wrap">
-<h1>CCASS异动</h1>
+<h1>CCASS 异动与筹码多空终端</h1>
+<p class="sub">聚合每日大额转移配对、港交所披露易全参与者持股结构、筹码集中度（CR10/HHI）、机构vs散户背离与 10 年样本外回测验证</p>
 
+<!-- ① 最新异动看板 -->
 <section class="card pad">
-  <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-    <h2 style="margin:0">① 最新异动看板</h2>
-    <span class="mut" style="font-size:12px">总市值 ≥100亿港元 · 净变动≥0.3% <b>或</b> 单笔转移≥10亿港元（异动市值按港股流通市值計）</span>
+  <div class="sec-hd">
+    <div>
+      <h2 style="margin:0">① 最新异动看板</h2>
+      <span class="mut" style="font-size:12px">总市值 ≥100亿港元 · 净变动≥0.3% <b>或</b> 单笔转移≥10亿港元（异动市值按港股流通市值计，去重单边口径）</span>
+    </div>
     <span class="mut" style="font-size:12px" id="sort-note"></span>
-    <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
-      <label style="font-size:12px;color:var(--ink3)">排序：
-        <select id="sel-sort" onchange="renderDash()" style="height:32px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px">
-          <option value="mv">按异动市值</option>
-          <option value="score">按多空分数</option>
-        </select>
-      </label>
-    </span>
+  </div>
+  <div class="ctl" style="margin-bottom:10px">
+    <div class="pills" id="dash-pills">
+      <button class="pill on" data-f="all" onclick="setDashFilter('all',this)">全部</button>
+      <button class="pill" data-f="long" onclick="setDashFilter('long',this)">偏多</button>
+      <button class="pill" data-f="short" onclick="setDashFilter('short',this)">偏空</button>
+      <button class="pill" data-f="hot" onclick="setDashFilter('hot',this)">异动≥10亿</button>
+      <button class="pill" data-f="dep" onclick="setDashFilter('dep',this)">净转入预警</button>
+    </div>
+    <input type="text" id="dash-q" placeholder="搜索代码或名称…" oninput="renderDash()" style="width:160px">
+    <label style="font-size:12px;color:var(--ink3);margin-left:auto">排序：
+      <select id="sel-sort" onchange="renderDash()">
+        <option value="mv">按异动市值</option>
+        <option value="score">按多空分数</option>
+        <option value="net">按净变动幅度</option>
+      </select>
+    </label>
   </div>
   <div class="status" id="refresh-status"></div>
   <div class="tblwrap dashwrap"><table id="dash-table"></table></div>
   <div class="dash-more"><button id="dash-more-btn" onclick="toggleDashMore()">展开其余异动股</button></div>
 </section>
 
+<!-- ⑥ 多维实时榜单（提前至靠前位置便于日常投研，同时保留原编号方便对照） -->
 <section class="card pad">
-  <h2>② 参与者转移风格表（<span class="dyn-years"></span>）</h2>
-  <div style="overflow:auto"><table id="style-table"></table></div>
+  <div class="sec-hd">
+    <div>
+      <h2 style="margin:0">② 多维度 CCASS 实时榜单 TOP10 <span class="badge b-neu" id="live-picks-asof" style="vertical-align:middle">每日更新</span></h2>
+      <p class="mut" style="font-size:12px;margin:4px 0 0">覆盖 419 只市值 &gt;50 亿港股画像池（港交所披露易全参与者 T+1 持股）。点击代码直达个股资金画像与托管方图表。</p>
+    </div>
+  </div>
+  <div class="ctl" style="margin-bottom:8px">
+    <div class="pills" id="live-pills">
+      <button class="pill on" data-m="composite" onclick="setLiveMetric('composite',this)">综合强度（推荐）</button>
+      <button class="pill" data-m="concentration" onclick="setLiveMetric('concentration',this)">筹码集中度 ΔCR10</button>
+      <button class="pill" data-m="smart_money" onclick="setLiveMetric('smart_money',this)">机构vs散户背离</button>
+      <button class="pill" data-m="deposit" onclick="setLiveMetric('deposit',this)">CCASS存仓预警</button>
+      <button class="pill" data-m="amount" onclick="setLiveMetric('amount',this)">金额口径</button>
+      <button class="pill" data-m="churn" onclick="setLiveMetric('churn',this)">纯变动率%</button>
+    </div>
+  </div>
+  <div class="note" id="live-metric-note" style="margin:8px 0 10px;padding:9px 14px;font-size:12.5px"></div>
+  <div class="status" id="live-picks-status"></div>
+  <div class="pickgrid" id="live-picks">
+    <div><h3 id="live-long-hd"><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table id="live-long-table"></table></div></div>
+    <div><h3 id="live-short-hd"><span class="badge b-short">最看空 TOP10 · 最剧烈</span></h3><div class="tblwrap"><table id="live-short-table"></table></div></div>
+  </div>
 </section>
 
+<!-- ③ 参与者转移风格表 -->
 <section class="card pad">
-  <h2>③ Long-Short 回测（<span class="dyn-years"></span> 窗口）</h2>
+  <h2>③ 参与者转移风格表（<span class="dyn-years"></span>）</h2>
+  <p class="mut" style="font-size:12px;margin:0 0 10px">将每日 CCASS 变动还原为卖方→买方转移对与净转入/净转出，评估后 20 交易日相对等权基准超额收益。</p>
+  <div class="chartgrid">
+    <div style="overflow:auto"><table id="style-table"></table></div>
+    <div id="chart-style" style="height:380px"></div>
+  </div>
+</section>
+
+<!-- ④ Long-Short 回测 -->
+<section class="card pad">
+  <div class="sec-hd">
+    <div>
+      <h2 style="margin:0">④ Long-Short 回测（<span class="dyn-years"></span> 窗口）</h2>
+      <p class="mut" style="font-size:12px;margin:3px 0 0">默认采用<b>1x 资金约束 · 4期滚动不重叠净值</b>（每周投入 25% 资金持有 20 交易日，消除周度重叠 4 倍杠杆虚增），并同步展示港股双边扣费+借券净值曲线。</p>
+    </div>
+    <label style="font-size:12px;color:var(--ink3)">净值口径：
+      <select id="ls-mode" onchange="renderLSChart()" style="height:30px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px;padding:0 8px;background:var(--panel);color:var(--ink)">
+        <option value="tranche">真实4期滚动净值（1x资金，含扣费对比）</option>
+        <option value="raw">原周度事件复利（4x重叠，仅供参考）</option>
+      </select>
+    </label>
+  </div>
   <div class="kpis" id="ls-kpis"></div>
-  <div id="chart-ls" style="height:360px"></div>
+  <div class="chartgrid">
+    <div id="chart-ls" style="height:360px"></div>
+    <div id="chart-yearly" style="height:360px"></div>
+  </div>
   <h3 style="margin-top:18px">逐年稳定性（<span class="dyn-years"></span>）</h3>
   <div style="overflow:auto"><table id="yearly-table"></table></div>
   <div class="note" id="ls-note"></div>
 </section>
 
+<!-- ⑤ 焦点：造成波动最大的 20 位参与者 -->
 <section class="card pad">
-  <h2>④ 焦点：造成波动最大的 20 位参与者</h2>
-  <p class="mut" style="font-size:12px;margin:0 0 12px">按其大额进出后标的平均波动幅度排名 · <b style="color:var(--ink)">点击名称查看当前持仓</b></p>
+  <h2>⑤ 焦点：造成波动最大的 20 位参与者</h2>
+  <p class="mut" style="font-size:12px;margin:0 0 12px">按其大额进出后标的平均波动幅度排名 · <b style="color:var(--ink)">点击名称查看当前持仓（支持点击代码跳转个股分析）</b></p>
   <div class="top20" id="top20"></div>
   <div class="hold-panel" id="hold-panel" style="display:none"></div>
 </section>
 
+<!-- ⑥ 具名参与者画像 -->
 <section class="card pad">
-  <h2>⑤ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
+  <h2>⑥ 具名参与者画像（谁的大额进出预示后续大波动）</h2>
   <div id="comp-note" class="note"></div>
   <div class="ctl">
     <input type="text" id="part-q" placeholder="搜索参与者名称…" oninput="renderParts()">
@@ -175,7 +243,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
     <label style="font-size:12px;color:var(--ink3)">排序：
       <select id="part-sort" onchange="renderParts()">
         <option value="is_t" id="opt-is">按 IS(16–23) t 值</option>
-        <option value="oos_t" id="opt-oos">按 OOS(24–25) t 值</option>
+        <option value="oos_t" id="opt-oos">按 OOS(24–26) t 值</option>
         <option value="t">按全样本 t 值</option>
         <option value="abs_bp">按平均波动幅度</option>
       </select>
@@ -185,26 +253,7 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="tblwrap"><table id="parts-table"></table></div>
 </section>
 
-<section class="card pad">
-  <h2>⑥ 当前最看好 / 最看空 TOP10 <span class="badge b-neu" id="live-picks-asof" style="vertical-align:middle">每日更新</span></h2>
-  <p class="mut" style="font-size:12px;margin:0 0 12px">按<b>近20交易日大额转移强度</b>实时排名：强度低=近期安静→历史上后续倾向跑赢；强度高=大额集中转移剧烈→倾向跑输。市值 &gt;50 亿画像池，每个交易日重算。点击代码查看个股画像。</p>
-  <div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap">
-    <label style="font-size:12px;color:var(--ink3)">强度口径：
-      <select id="live-metric" onchange="renderLivePicks()" style="height:30px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px;background:var(--panel,#fff);color:var(--ink)">
-        <option value="composite">综合（金额×变动率双维度，推荐）</option>
-        <option value="amount">金额（港股流通市值口径）</option>
-        <option value="churn">变动率（去市值，%）</option>
-      </select>
-    </label>
-    <span class="mut" id="live-metric-note" style="font-size:11px"></span>
-  </div>
-  <div class="status" id="live-picks-status"></div>
-  <div class="pickgrid" id="live-picks">
-    <div><h3><span class="badge b-long">最看好 TOP10 · 最安静</span></h3><div class="tblwrap"><table id="live-long-table"></table></div></div>
-    <div><h3><span class="badge b-short">最看空 TOP10 · 最剧烈</span></h3><div class="tblwrap"><table id="live-short-table"></table></div></div>
-  </div>
-</section>
-
+<!-- ⑦ 综合画像模型 -->
 <section class="card pad">
   <h2>⑦ 综合画像模型：大额转移 + 净变动比例（港股流通市值口径）</h2>
   <p class="mut" style="font-size:12px;margin:0 0 12px">回测统计结论（静态快照）：把每笔 CCASS 转移从「只看比例」升级为「<b>净变动比例 × 转移市值（按港股流通市值）</b>」双维度，先给每个参与者分档画像，再对每个股日聚合画像分。</p>
@@ -216,34 +265,55 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   <a href="../index.html">← 返回 HK RESEARCH DESK 主页</a>
   <a href="./stock.html">个股资金画像</a>
   <a href="./report.html">完整回测报告</a>
-  <span>数据来源 webb-database.com / webb-site.com · 仅供研究参考，不构成投资建议</span>
+  <span>数据来源 港交所披露易 HKEXnews / webb-database.com · 仅供研究参考，不构成投资建议</span>
 </footer>
 </div>
 
 <script>
-const D = window.CCASS_DATA;
+const D = window.CCASS_DATA || {};
 const T2N = {brok:"券商", cust:"托管/银行", oth:"个人/其他", cc:"HKSCC"};
 function typeName(k){ return String(k).replace(/brok|cust|oth|cc/g, m=>T2N[m]||m); }
-const fmt = (bp,d=2)=> bp==null||!isFinite(bp) ? "—" : (bp>=0?"+":"")+(bp/100).toFixed(d);
+const fmt = (bp,d=2)=> bp==null||!isFinite(bp) ? "—" : (bp>=0?"+":"")+(bp/100).toFixed(d)+"%";
+const fmtPlain = (bp,d=2)=> bp==null||!isFinite(bp) ? "—" : (bp>=0?"+":"")+(bp/100).toFixed(d);
 const fmtT = t => (t==null||!isFinite(t)) ? "—" : t.toFixed(1);
+const clsNum = v => (v==null||!isFinite(v)) ? "mut" : (v>0?"pos":(v<0?"neg":"mut"));
 const PART_NAMES = D.part_names||{};
 const PART_SIG = D.part_sig||{};
 const PART_ACT = D.part_act||{};
 const PART_LAST = D.part_last||{};
-const PART_TOP = new Set(Object.keys(D.part_act||{}));   // TOP20 波动参与者(强展示名单)
-// 动态年份(随数据末端自动更新, 避免写死)
+const PART_TOP = new Set(Object.keys(D.part_act||{}));
 const Y0 = (D.bt_start||"2016").slice(0,4);
-const Y1 = (D.bt_end||"2025").slice(0,4);
-const YS = (D.split||"2024").slice(0,4);          // OOS 起点
-const YI = String(Number(YS)-1);                  // IS 终点
-const OOS_TAG = YS.slice(2)+"-"+Y1.slice(2);      // 如 24-26
-const IS_TAG  = Y0.slice(2)+"-"+YI.slice(2);      // 如 16-23
+const Y1 = (D.bt_end||"2026").slice(0,4);
+const YS = (D.split||"2024").slice(0,4);
+const YI = String(Number(YS)-1);
+const OOS_TAG = YS.slice(2)+"-"+Y1.slice(2);
+const IS_TAG  = Y0.slice(2)+"-"+YI.slice(2);
 const pname = pid => (PART_NAMES[String(pid)]||"").slice(0,16);
-const MCAP_MIN = 1e10;  // 100亿港元
-const BIG_MV_MIN = 1e9; // 单笔大额转移市值门槛10亿港元(净变动<0.3%时的替代纳入条件)
+const MCAP_MIN = 1e10;
+const BIG_MV_MIN = 1e9;
+const CHARTS = {};
+
+function initChart(id){
+  const el = document.getElementById(id);
+  if(!el || !window.echarts) return null;
+  let inst = echarts.getInstanceByDom(el);
+  if(!inst) inst = echarts.init(el);
+  CHARTS[id] = inst;
+  return inst;
+}
 
 /* ================= ① 看板 ================= */
 let DASH = (D.dash||[]).map(d=>({...d}));
+let dashFilter = "all";
+let dashExpanded = false;
+
+function setDashFilter(f, btn){
+  dashFilter = f;
+  document.querySelectorAll("#dash-pills .pill").forEach(b=>b.classList.remove("on"));
+  if(btn) btn.classList.add("on");
+  if(f !== "all") dashExpanded = true;
+  renderDash();
+}
 function scoreBadge(s){
   const c = s>=25?["b-long","偏多"]:(s<=-25?["b-short","偏空"]:["b-neu","观望"]);
   return `<span class="badge ${c[0]}">${c[1]}</span>`;
@@ -253,43 +323,57 @@ function scoreCell(s){
   const cls = s>=0?"sc-l":"sc-s";
   return `<span class="scorebar"><i class="${cls}" style="width:${w}%"></i></span> <b class="mono ${s>=0?'pos':'neg'}" style="font-size:12px">${s>=0?'+':''}${s.toFixed(0)}</b> ${scoreBadge(s)}`;
 }
-let dashExpanded = false;
 function toggleDashMore(){
   dashExpanded = !dashExpanded;
   renderDash();
 }
 function renderDash(){
   const mode = document.getElementById("sel-sort").value;
+  const q = (document.getElementById("dash-q")?.value||"").trim().toUpperCase();
   document.getElementById("sort-note").textContent = mode==="mv"
-    ? "按异动涉及市值降序" : "按多空分数降序";
-  const rows = [...DASH].sort((a,b)=> mode==="mv" ? (b.mv_changed||0)-(a.mv_changed||0) : b.score-a.score);
-  const tagged = rows.filter(d=>(d.tags||[]).length>0);      // 有标注: 默认显示
-  const untagged = rows.filter(d=>(d.tags||[]).length===0);  // 无标注: 折叠
-  const shown = dashExpanded ? rows : tagged;
-  const head = `<colgroup><col style="width:12%"><col style="width:13%"><col style="width:10%"><col style="width:14%"><col style="width:19%"><col style="width:32%"></colgroup>`
+    ? "按异动涉及市值降序" : (mode==="score" ? "按多空分数降序" : "按净变动绝对值降序");
+  let rows = [...DASH].filter(d=>{
+    if(q && !String(d.code).includes(q) && !String(d.name||"").toUpperCase().includes(q)) return false;
+    if(dashFilter==="long") return d.score >= 25;
+    if(dashFilter==="short") return d.score <= -25;
+    if(dashFilter==="hot") return (d.mv_changed||0) >= 1e9;
+    if(dashFilter==="dep") return (d.chg_net||0) >= 0.005;
+    return true;
+  });
+  rows.sort((a,b)=>{
+    if(mode==="mv") return (b.mv_changed||0)-(a.mv_changed||0);
+    if(mode==="score") return b.score-a.score;
+    return Math.abs(b.chg_net||0)-Math.abs(a.chg_net||0);
+  });
+  const tagged = rows.filter(d=>(d.tags||[]).length>0);
+  const untagged = rows.filter(d=>(d.tags||[]).length===0);
+  const shown = (dashExpanded || dashFilter!=="all" || q) ? rows : (tagged.length ? tagged : rows);
+  const head = `<colgroup><col style="width:13%"><col style="width:13%"><col style="width:9%"><col style="width:15%"><col style="width:18%"><col style="width:32%"></colgroup>`
     + `<tr><th>代码 / 名称</th><th>异动市值 · 占比</th><th>当日净变动</th><th>多空分数 / 建议</th><th>标注</th><th>主要转移构成</th></tr>`;
   let html = head;
+  if(!shown.length){
+    html += `<tr><td colspan="6" style="text-align:center;padding:22px" class="mut">当前筛选条件下无异动记录。</td></tr>`;
+  }
   shown.forEach(d=>{
-    const pct = d.float_mcap? (d.mv_changed/d.float_mcap*100) : 0;  // 占比按港股市值
-    const hot = (d.mv_changed||0) >= 1e9;  // 异动市值>=10亿高亮
-    const mvTxt = d.mv_changed?((d.mv_changed/1e8).toFixed(2)+"亿"):"—";
+    const pct = d.float_mcap ? (d.mv_changed/d.float_mcap*100) : 0;
+    const hot = (d.mv_changed||0) >= 1e9;
+    const mvTxt = d.mv_changed ? ((d.mv_changed/1e8).toFixed(2)+"亿") : "—";
     const mvCell = hot ? `<span class="mv-hot" title="异动市值超10亿">${mvTxt}</span>` : mvTxt;
     const det = (d.detail||[]).map(r=>{
-      if(r.src==="净额") return `<div style="border-top:1px dashed var(--line);margin-top:3px;padding-top:3px"><b>${r.kind}</b> <b class="mono ${r.rel>=0?'pos':'neg'}">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</b></div>`;
-      return `<div>${(r.src==="具名")?'<span class="tag2 ok" title="具名参与者历史风格">★</span> ':''}${r.kind} <span class="mono">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</span> <b class="mono ${r.bp>=0?'pos':'neg'}" style="font-size:11px">${r.bp>=0?'+':''}${r.bp.toFixed(0)}bp</b></div>`;
+      if(r.src==="净额") return `<div style="border-top:1px dashed var(--line);margin-top:3px;padding-top:3px"><b>${r.kind}</b> <b class="mono ${clsNum(r.rel)}">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</b></div>`;
+      return `<div>${(r.src==="具名")?'<span class="tag2 ok" title="具名参与者历史风格">★</span> ':''}${r.kind} <span class="mono">${r.rel>0?'+':''}${(r.rel*100).toFixed(2)}%</span> <b class="mono ${clsNum(r.bp)}" style="font-size:11px">${r.bp>=0?'+':''}${r.bp.toFixed(0)}bp</b></div>`;
     }).join("");
-    html += `<tr><td><b class="mono">${d.code}</b> <span class="dname" title="${d.name||""}">${(d.name||"").slice(0,12)}</span></td>
+    html += `<tr><td><a class="mono" href="./stock.html?code=${d.code}" style="font-weight:700">${d.code}</a> <span class="dname" title="${d.name||""}">${(d.name||"").slice(0,11)}</span></td>
       <td class="mono">${mvCell}${pct?` · ${(pct).toFixed(2)}%`:""}</td>
-      <td class="mono ${d.chg_net>=0?'pos':'neg'}">${(d.chg_net!=null)?((d.chg_net*100).toFixed(2)+"%"):"—"}</td>
+      <td class="mono ${clsNum(d.chg_net)}">${d.chg_net!=null?((d.chg_net>=0?"+":"")+(d.chg_net*100).toFixed(2)+"%"):"—"}</td>
       <td>${scoreCell(d.score)}</td>
       <td>${(d.tags||[]).map(t=>`<span class="tag2 ${t.includes('异动超10亿')?'hot':(t.includes('TOP20')?'top':(t.includes('大额转移')?'blue':(t.includes('净转入')?'warn':'')))}">${t}</span>`).join("")||"—"}</td>
       <td style="text-align:left;font-size:12px">${det}</td></tr>`;
   });
   document.getElementById("dash-table").innerHTML = html;
-  document.getElementById("asof").textContent = D.asof;
-  // 展开/收起按钮
+  document.getElementById("asof").textContent = D.asof || "—";
   const btn = document.getElementById("dash-more-btn");
-  if(untagged.length){
+  if(untagged.length && dashFilter==="all" && !q){
     btn.style.display = "";
     btn.textContent = dashExpanded ? `收起其余 ${untagged.length} 只无标注异动股`
                                    : `展开其余 ${untagged.length} 只无标注异动股`;
@@ -301,45 +385,20 @@ function renderDash(){
 /* ================= 刷新: 代理抓 webb-database.com + 腾讯行情 ================= */
 function styleMap(){
   const sm = {};
-  (D.style||[]).forEach(r=>sm[r.key]={mean_bp:r.mean_bp,t:r.t});
+  (D.style||[]).forEach(r=>{ sm[r.type+"|"+r.key]={mean_bp:r.mean_bp,t:r.t}; });
   return sm;
-}
-function parseBigchangesHTML(html){
-  const dm = html.match(/Big CCASS changes on ([\d-]+)/);
-  if(!dm) return null;
-  const asof = dm[1];
-  const ev = [];
-  const reTr = /<tr[^>]*>([\s\S]*?)<\/tr>/g;
-  let m;
-  while((m=reTr.exec(html))){
-    const row = m[1];
-    if(row.indexOf("chldchg")<0) continue;
-    const tds = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x=>x[1].replace(/<[^>]+>/g,"").trim());
-    const lk = [...row.matchAll(/href="([^"]+)"/g)].map(x=>x[1].replace("&amp;","&"));
-    if(tds.length<6||lk.length<2) continue;
-    const pm = lk[1].match(/part=(\d+)/);
-    const chg = parseFloat(tds[4]);
-    if(!isFinite(chg)) continue;
-    ev.push({code:tds[1].padStart(5,"0"), name:tds[2].split(":")[0],
-             pid: pm?parseInt(pm[1]):null,
-             ptype: window.PART_MAP[pm?parseInt(pm[1]):null]||"oth", chg:chg/100});
-  }
-  return {asof, ev};
 }
 function buildDashFromEvents(asof, ev, quotes){
   const sm = styleMap();
   const byCode = {};
-  // 异常清洗: 完全不剔除(>60%单行、股票级>300%股本均保留)
   ev.filter(e=>e.chg).forEach(e=>{ (byCode[e.code]=byCode[e.code]||[]).push(e); });
   const dash = [];
   for(const c in byCode){
     const g = byCode[c];
-    const isTop = g.some(x=>x.pid!=null && PART_TOP.has(String(x.pid)));  // TOP20参与者参与仅打标签
+    const isTop = g.some(x=>x.pid!=null && PART_TOP.has(String(x.pid)));
     const netChg = g.reduce((s,x)=>s+x.chg,0);
     const q = quotes[c]||{};
-    if(!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN) continue;  // 仅保留总市值>=100亿
-    // 转移市值 = |变动比例| × 港股流通股本 × 股价 = |变动比例| × 港股流通市值(港元)
-    // 纳入: 净变动|比例|>=0.3% OR 单笔大额转移市值>=10亿港元
+    if(!isFinite(q.price)||!isFinite(q.mcap)||q.mcap<MCAP_MIN) continue;
     const cap = isFinite(q.fmcap)&&q.fmcap>0 ? q.fmcap : q.mcap;
     const maxChg = Math.max(...g.map(x=>Math.abs(x.chg)));
     const bigMv = maxChg*cap;
@@ -352,8 +411,7 @@ function buildDashFromEvents(asof, ev, quotes){
     let si=0, bi=0;
     while(si<srem.length&&bi<remb.length){
       const amt = Math.min(srem[si].v, remb[bi].v);
-      if(amt>0){
-        // 具名参与者历史风格优先: 卖方(净转出后) + 买方(净买入后) 取均值; 否则类型风格
+      if(amt>1e-9){
         const sS = srem[si].p!=null && PART_SIG[srem[si].p] && PART_SIG[srem[si].p].s;
         const sB = remb[bi].p!=null && PART_SIG[remb[bi].p] && PART_SIG[remb[bi].p].b;
         let bpv=null, src="类型", kind;
@@ -361,7 +419,7 @@ function buildDashFromEvents(asof, ev, quotes){
           bpv = ((sS?sS[0]:0)+(sB?sB[0]:0)) / ((sS?1:0)+(sB?1:0));
           src = "具名"; kind = `${srem[si].n} → ${remb[bi].n}`;
         }else{
-          const st = sm[srem[si].t+"→"+remb[bi].t];
+          const st = sm["转移对|"+srem[si].t+"→"+remb[bi].t];
           if(st){ bpv = st.mean_bp; kind = `${srem[si].t}→${remb[bi].t}`; }
         }
         if(bpv!=null){ const w=amt*Math.tanh(amt/0.01); num+=bpv*Math.tanh(amt/0.01)*w; den+=w;
@@ -374,37 +432,37 @@ function buildDashFromEvents(asof, ev, quotes){
       let bpv=null, src="类型", kind;
       const sS = x.p!=null && PART_SIG[x.p] && PART_SIG[x.p].s;
       if(sS){ bpv=sS[0]; src="具名"; kind=`${x.n} 净转出CCASS`; }
-      else{ const st = sm[x.t]||sm[x.t+"→外部"]; if(st){ bpv=st.mean_bp; kind=`${x.t}→外部 净转出CCASS`; } }
+      else{ const st = sm["净转出|"+x.t]; if(st){ bpv=st.mean_bp; kind=`${x.t}→外部 净转出CCASS`; } }
       if(bpv!=null){ const w=x.v*Math.tanh(x.v/0.01); num+=bpv*Math.tanh(x.v/0.01)*w; den+=w;
         detail.push({kind, rel:x.v, bp:bpv, src}); } }});
     remb.forEach(x=>{ if(x.v>=0.0025){
       let bpv=null, src="类型", kind;
       const sB = x.p!=null && PART_SIG[x.p] && PART_SIG[x.p].b;
       if(sB){ bpv=sB[0]; src="具名"; kind=`外部→${x.n} 净转入CCASS`; }
-      else{ const st = sm[x.t]; if(st){ bpv=st.mean_bp; kind=`外部→${x.t} 净转入CCASS`; } }
+      else{ const st = sm["净转入|"+x.t]; if(st){ bpv=st.mean_bp; kind=`外部→${x.t} 净转入CCASS`; } }
       if(bpv!=null){ const w=x.v*Math.tanh(x.v/0.01); num+=bpv*Math.tanh(x.v/0.01)*w; den+=w;
         detail.push({kind, rel:x.v, bp:bpv, src}); } }});
     if(den<=0) continue;
     const score_bp = num/den;
     const score = 100*Math.tanh(score_bp/80), sug = score>=25?"偏多":(score<=-25?"偏空":"观望");
-    // 净转入/净转出CCASS: 按"全部转入与转出相抵消后的净额"计算(内部转移对相互抵消)
-    const netIn = netChg;
+    const buySum = g.filter(x=>x.chg>0).reduce((s,x)=>s+x.chg,0);
+    const sellSum = g.filter(x=>x.chg<0).reduce((s,x)=>s-x.chg,0);
+    const mv_raw = Math.max(buySum, sellSum)*cap;
+    const mv = Math.min(mv_raw, cap);
+    if(!(isFinite(mv) && mv>=1e8)) continue;
     detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
-    detail.unshift({kind:"净额(全部转入−转出相抵)", rel:netIn, bp:0, src:"净额"});
+    const finalDet = detail.slice(0,3);
+    finalDet.push({kind:"净额(全部转入−转出相抵)", rel:netChg, bp:0, src:"净额"});
     const tags=[];
+    if(mv>=1e9) tags.push("异动超10亿");
     if(isTop) tags.push("TOP20参与者");
     if(bigMv>=BIG_MV_MIN) tags.push("大额转移"+(bigMv/1e8).toFixed(0)+"亿");
-    if(netIn>=0.005) tags.push("净转入CCASS+"+(netIn*100).toFixed(1)+"%");
-    else if(netIn<=-0.005) tags.push("净转出CCASS"+(netIn*100).toFixed(1)+"%");
-    if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%大额");
-    const mv_raw = g.reduce((s,x)=>s+Math.abs(x.chg),0)*cap;
-    const mv = Math.min(mv_raw, cap);
-    if(!(isFinite(mv) && mv>=1e8)) continue;   // 异动市值<1亿剔除
-    if(mv>=1e9) tags.push("异动超10亿");
     if(mv_raw>cap) tags.push("口径存疑");
-    detail.sort((a,b)=>Math.abs(b.rel)-Math.abs(a.rel));
+    if(netChg>=0.005) tags.push("净转入CCASS+"+(netChg*100).toFixed(1)+"%");
+    else if(netChg<=-0.005) tags.push("净转出CCASS"+(netChg*100).toFixed(1)+"%");
+    if(g.some(x=>Math.abs(x.chg)>=0.01)) tags.push("超1%大额");
     dash.push({code:c, name:(q.cname||g[0].name||c).slice(0,20), day:asof, chg_net:netChg,
-               mv_changed:mv, big_mv:bigMv, mktcap:q.mcap, float_mcap:cap, score, sug, tags, detail:detail.slice(0,4), top20:isTop});
+               mv_changed:mv, big_mv:bigMv, mktcap:q.mcap, float_mcap:cap, score, sug, tags, detail:finalDet, top20:isTop});
   }
   dash.sort((a,b)=>b.mv_changed-a.mv_changed);
   return dash;
@@ -420,25 +478,24 @@ async function fetchQuotes(codes){
       while((m=re.exec(txt))){
         const f = m[2].split("~");
         const price = parseFloat(f[3]);
-        const mcap = parseFloat(f[45]);          // 总市值 — 公司规模筛选
-        let fmcap = parseFloat(f[44]);           // 港股流通市值 — 异动市值计算口径
+        const mcap = parseFloat(f[45]);
+        let fmcap = parseFloat(f[44]);
         if(!isFinite(fmcap)||fmcap<=0) fmcap = mcap;
-        const cname = (f[1]||"").trim();          // 中文简称
+        const cname = (f[1]||"").trim();
         if(isFinite(price)&&price>0) quotes[m[1]] = {price, mcap: isFinite(mcap)?mcap*1e8:NaN, fmcap:(isFinite(fmcap)?fmcap*1e8:NaN), cname};
       }
     }catch(e){}
   }
   return quotes;
 }
-const WF_FILE = "ccass-daily-update.yml";   // 云端更新 workflow（服务端抓取，不受浏览器 CORS 限制）
+const WF_FILE = "ccass-daily-update.yml";
 function repriceLocal(st){
-  // 等待期间先用腾讯实时行情给当前快照重定价（直连 CORS 可用）
   const quotes = fetchQuotes([...new Set(DASH.map(d=>d.code))]);
   return quotes.then(qs=>{
     DASH.forEach(d=>{
       const q = qs[d.code];
       if(q && isFinite(q.mcap) && d.mktcap){
-        if(q.cname) d.name = q.cname;   // 中文简称
+        if(q.cname) d.name = q.cname;
         const newCap = (isFinite(q.fmcap)&&q.fmcap>0) ? q.fmcap : q.mcap;
         const oldCap = (d.float_mcap&&d.float_mcap>0) ? d.float_mcap : d.mktcap;
         const ratio = newCap/oldCap;
@@ -446,7 +503,7 @@ function repriceLocal(st){
         d.mktcap = q.mcap; d.float_mcap = newCap;
       }
     });
-    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=1e8);  // 总市值筛选
+    DASH = DASH.filter(d=>!d.mktcap||d.mktcap>=MCAP_MIN).filter(d=>!d.mv_changed||d.mv_changed>=1e8);
     renderDash();
     st.innerHTML += `<br><span class="pos">✔ 本机行情已按最新价重估（腾讯财经）。</span>`;
   }).catch(()=>{});
@@ -458,10 +515,9 @@ function refresh(){
   st.textContent = "准备触发云端更新…";
   const W = window.WBUpdate;
   if(!W){ st.innerHTML = `<span class="mut">更新组件未加载，请刷新页面重试。</span>`; btn.disabled=false; btn.textContent="更新"; return; }
-
   function go(token){
     if(!token){ st.innerHTML = `<span class="mut">已取消。云端更新需配置 GitHub Token（仅存本机）。</span>`; btn.disabled=false; btn.textContent="更新"; return; }
-    st.textContent = "已触发云端更新：服务端正在抓取 webb-database.com 最新异动并重算看板（约 1–2 分钟）…";
+    st.textContent = "已触发云端更新：服务端正在抓取港交所 CCASS 与 webb-database 最新异动（约 2–3 分钟）…";
     repriceLocal(st);
     W.dispatch(WF_FILE, function(ok, msg){
       if(!ok){
@@ -472,11 +528,9 @@ function refresh(){
       W.pollRun(WF_FILE, function(conclusion){
         if(conclusion==="success"){
           st.innerHTML = `<span class="pos">✔ 云端更新完成，正在加载最新数据…</span>`;
-          setTimeout(()=>W.finish("ccass"), 600);   // cache-bust 刷新，加载新 data.js
+          setTimeout(()=>W.finish("ccass"), 600);
         }else{
-          // webb-database 会按出口 IP 间歇拦截 GitHub 云端抓取(返回403),
-          // 这是数据源侧的临时限制,不是看板故障。定时 workflow 有多个时点会自动补跑。
-          st.innerHTML += `<br><span class="mut">云端本次未取到新数据（数据源 webb-database.com 对云端出口 IP 间歇限流，属临时现象；定时更新会在后续时点自动重试）。当前展示的仍是最近一次已生成的快照，本机行情已按最新价重估。<a href="https://github.com/kaizhu2/workbuddy/actions/workflows/${WF_FILE}" target="_blank">查看日志</a></span>`;
+          st.innerHTML += `<br><span class="mut">云端本次未取到新数据或部分限流，当前展示最近快照。<a href="https://github.com/kaizhu2/workbuddy/actions/workflows/${WF_FILE}" target="_blank">查看日志</a></span>`;
           btn.disabled=false; btn.textContent="更新";
         }
       }, 30);
@@ -491,77 +545,197 @@ function refresh(){
 }
 window.PART_MAP = D.part_map||{};
 
-/* ================= ② 风格表 ================= */
+/* ================= ③ 风格表 + 条形图 ================= */
 function renderStyle(){
   const rows = [...(D.style||[])].sort((a,b)=>b.mean_bp-a.mean_bp);
-  const is_keys = new Set((D.style_is||[]).map(r=>r.key));
-  let html = `<tr><th>转移类型</th><th>样本数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>IS(16-23)可用</th><th>判定</th></tr>`;
+  const is_keys = new Set((D.style_is||[]).map(r=>r.type+"|"+r.key));
+  let html = `<tr><th>转移类型</th><th>样本数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>IS(${IS_TAG})</th><th>判定</th></tr>`;
   rows.forEach(r=>{
     const bp = r.mean_bp;
-    const verdict = r.t>=2?["b-long","偏多证据"]:r.t<=-2?["b-short","偏空证据"]:["b-neu","中性/不显著"];
-    const mark = r.type==="净转入"?' <span class="tag2 warn">⚠ 转入CCASS</span>':"";
-    html += `<tr><td style="text-align:left"><b>${typeName(r.key)}</b>${mark}<span class="mut" style="font-size:11px"> · ${r.type}</span></td>
-      <td class="mono">${r.n}</td>
-      <td class="mono ${bp>=0?'pos':'neg'}">${fmt(bp)}</td>
+    const verdict = r.t>=2?["b-long","偏多证据"]:r.t<=-2?["b-short","偏空证据"]:["b-neu","中性"];
+    const mark = r.type==="净转入"?' <span class="tag2 warn">转入</span>':(r.type==="净转出"?' <span class="tag2 blue">转出</span>':"");
+    html += `<tr><td style="text-align:left"><b>${typeName(r.key)}</b>${mark}</td>
+      <td class="mono">${r.n.toLocaleString()}</td>
+      <td class="mono ${clsNum(bp)}">${fmt(bp)}</td>
       <td class="mono">${r.t.toFixed(1)}</td>
       <td class="mono">${(r.hit*100).toFixed(0)}%</td>
-      <td>${is_keys.has(r.key)?"✔":"—"}</td>
+      <td>${is_keys.has(r.type+"|"+r.key)?"✔":"—"}</td>
       <td><span class="badge ${verdict[0]}">${verdict[1]}</span></td></tr>`;
   });
   document.getElementById("style-table").innerHTML = html;
+
+  const ch = initChart("chart-style");
+  if(ch && rows.length){
+    const asc = [...rows].reverse();
+    ch.setOption({
+      title:{text:"各类 CCASS 转移后 20 日超额收益 (%)",left:"center",textStyle:{fontSize:13}},
+      tooltip:{trigger:"axis",axisPointer:{type:"shadow"},formatter:ps=>{
+        const idx = ps[0].dataIndex, r = asc[idx];
+        return `<b>${typeName(r.key)} (${r.type})</b><br>20日超额: <b>${fmt(r.mean_bp)}</b><br>t 值: ${r.t.toFixed(2)} · 胜率: ${(r.hit*100).toFixed(1)}%<br>样本数: ${r.n.toLocaleString()}`;
+      }},
+      grid:{left:120,right:44,top:38,bottom:28},
+      xAxis:{type:"value",axisLabel:{formatter:"{value}%"},splitLine:{lineStyle:{type:"dashed",opacity:0.4}}},
+      yAxis:{type:"category",data:asc.map(r=>typeName(r.key)+(r.type!=="转移对"?`(${r.type.slice(1)})`:"")),axisLabel:{fontSize:11}},
+      series:[{
+        type:"bar",
+        data:asc.map(r=>({
+          value:+(r.mean_bp/100).toFixed(2),
+          itemStyle:{color:r.mean_bp>=0?(r.t>=2?"#c8322b":"rgba(200,50,43,0.45)"):(r.t<=-2?"#1f8a5f":"rgba(31,138,95,0.45)"),borderRadius:3}
+        })),
+        label:{show:true,position:"right",fontSize:10.5,formatter:p=>`${p.value>=0?"+":""}${p.value}%`}
+      }]
+    });
+  }
 }
 
-/* ================= ③ LS 回测 ================= */
+/* ================= ④ LS 回测（真实4期滚动不重叠净值 + 扣费 + 风险指标） ================= */
+function computeTrancheStats(cohorts){
+  // 真实 1x 资金约束：资金平分为 4 份（4个错峰周期），每周投入 1 份持有 20 交易日（≈4周）
+  // 港股双边成本：双边印花税 0.20% + 佣金/征费/滑点 ~0.20% = 0.40%/轮；空头借券年化 ~2.0%（4周≈0.15%）
+  const COST_LS = 0.0055; // 单轮 4周 L/S 综合摩擦成本 55bp
+  const trLS=[1,1,1,1], trL=[1,1,1,1], trS=[1,1,1,1], trNet=[1,1,1,1];
+  const eqLS=[], eqL=[], eqS=[], eqNet=[], wkRets=[];
+  let prevEq = 1.0, peak = 1.0, maxDD = 0;
+  cohorts.forEach((c, i)=>{
+    const k = i % 4;
+    const rLS = c.ls || 0, rL = c.long || 0, rS = -(c.short || 0);
+    trLS[k]  *= (1 + rLS);
+    trL[k]   *= (1 + rL);
+    trS[k]   *= (1 + rS);
+    trNet[k] *= (1 + rLS - COST_LS);
+    const curLS  = (trLS[0]+trLS[1]+trLS[2]+trLS[3])/4;
+    const curL   = (trL[0]+trL[1]+trL[2]+trL[3])/4;
+    const curS   = (trS[0]+trS[1]+trS[2]+trS[3])/4;
+    const curNet = (trNet[0]+trNet[1]+trNet[2]+trNet[3])/4;
+    const wRet = prevEq > 0 ? (curLS / prevEq - 1) : 0;
+    wkRets.push(wRet);
+    prevEq = curLS;
+    if(curLS > peak) peak = curLS;
+    const dd = (curLS - peak) / peak;
+    if(dd < maxDD) maxDD = dd;
+    eqLS.push(+((curLS-1)*100).toFixed(2));
+    eqL.push(+((curL-1)*100).toFixed(2));
+    eqS.push(+((curS-1)*100).toFixed(2));
+    eqNet.push(+((curNet-1)*100).toFixed(2));
+  });
+  const nW = cohorts.length;
+  const years = Math.max(nW / 52, 0.25);
+  const totalLS = eqLS.length ? eqLS[eqLS.length-1]/100 : 0;
+  const totalNet = eqNet.length ? eqNet[eqNet.length-1]/100 : 0;
+  const annRet = Math.pow(1 + totalLS, 1 / years) - 1;
+  const meanW = wkRets.reduce((s,x)=>s+x,0) / Math.max(wkRets.length,1);
+  const varW = wkRets.reduce((s,x)=>s+(x-meanW)*(x-meanW),0) / Math.max(wkRets.length-1,1);
+  const annVol = Math.sqrt(varW * 52);
+  const sharpe = annVol > 1e-6 ? annRet / annVol : 0;
+  const winRate = cohorts.filter(c=>(c.ls||0)>0).length / Math.max(nW,1);
+  return {eqLS, eqL, eqS, eqNet, totalLS, totalNet, annRet, annVol, sharpe, maxDD, winRate};
+}
+
+let _LS_STATS = null;
+function renderLSChart(){
+  const cohs = D.cohorts || [];
+  if(!cohs.length) return;
+  const mode = document.getElementById("ls-mode")?.value || "tranche";
+  const weeks = cohs.map(x=>x.week);
+  const ch = initChart("chart-ls");
+  if(!ch) return;
+  if(mode === "tranche"){
+    const st = _LS_STATS;
+    ch.setOption({
+      title:{text:`样本外(${YS}–${Y1}) 真实4期滚动不重叠累计收益 (1x资金)`,left:"center",textStyle:{fontSize:13}},
+      tooltip:{trigger:"axis",valueFormatter:v=>(v>=0?"+":"")+v+"%"},
+      legend:{data:["L/S 毛收益(4期滚动)","L/S 扣费净收益","纯多头(4期滚动)","空头腿反向(4期滚动)"],top:26,textStyle:{fontSize:11}},
+      grid:{left:56,right:24,top:62,bottom:34},
+      xAxis:{type:"category",data:weeks},
+      yAxis:{type:"value",axisLabel:{formatter:"{value}%"},splitLine:{lineStyle:{type:"dashed",opacity:0.4}}},
+      series:[
+        {name:"L/S 毛收益(4期滚动)",type:"line",data:st.eqLS,smooth:true,symbol:"none",lineStyle:{width:2.5,color:"#c8322b"},itemStyle:{color:"#c8322b"}},
+        {name:"L/S 扣费净收益",type:"line",data:st.eqNet,smooth:true,symbol:"none",lineStyle:{width:2,type:"dashed",color:"#2b5f8a"},itemStyle:{color:"#2b5f8a"}},
+        {name:"纯多头(4期滚动)",type:"line",data:st.eqL,smooth:true,symbol:"none",lineStyle:{width:1.6,color:"#e0954f"},itemStyle:{color:"#e0954f"}},
+        {name:"空头腿反向(4期滚动)",type:"line",data:st.eqS,smooth:true,symbol:"none",lineStyle:{width:1.6,color:"#1f8a5f"},itemStyle:{color:"#1f8a5f"}}
+      ]
+    }, true);
+  } else {
+    const s = k => cohs.map(x=>+(100*(x[k]||0)).toFixed(2));
+    ch.setOption({
+      title:{text:`样本外(${YS}–${Y1}) 原周度事件复利（注：20日收益按周复利存在4x重叠放大）`,left:"center",textStyle:{fontSize:12.5}},
+      tooltip:{trigger:"axis",valueFormatter:v=>(v>=0?"+":"")+v+"%"},
+      legend:{data:["Long-Short(重叠)","纯多头(重叠)","空头腿反向(重叠)"],top:26,textStyle:{fontSize:11}},
+      grid:{left:56,right:24,top:62,bottom:34},
+      xAxis:{type:"category",data:weeks},
+      yAxis:{type:"value",axisLabel:{formatter:"{value}%"},splitLine:{lineStyle:{type:"dashed",opacity:0.4}}},
+      series:[
+        {name:"Long-Short(重叠)",type:"line",data:s("cum_ls"),smooth:true,symbol:"none",lineStyle:{width:2.5,color:"#c8322b"},itemStyle:{color:"#c8322b"}},
+        {name:"纯多头(重叠)",type:"line",data:s("cum_long"),smooth:true,symbol:"none",lineStyle:{width:1.6,color:"#e0954f"},itemStyle:{color:"#e0954f"}},
+        {name:"空头腿反向(重叠)",type:"line",data:s("cum_short"),smooth:true,symbol:"none",lineStyle:{width:1.6,color:"#1f8a5f"},itemStyle:{color:"#1f8a5f"}}
+      ]
+    }, true);
+  }
+}
+
 function renderLS(){
-  const o = D.oos;
+  const o = D.oos || {long:{}, short:{}};
+  const cohs = D.cohorts || [];
+  _LS_STATS = computeTrancheStats(cohs);
+  const st = _LS_STATS;
   const kpis = [
-    [`做多腿超额 (OOS ${OOS_TAG})`, fmt(o.long.mean_bp), `t=${fmtT(o.long.t)} · n=${o.long.n}`, o.long.mean_bp>=0?"pos":"neg"],
-    ["做空腿(标的超额)", fmt(o.short.mean_bp), `t=${fmtT(o.short.t)} · n=${o.short.n}`, o.short.mean_bp>=0?"pos":"neg"],
-    ["L/S 价差", fmt(o.ls_spread_bp), "事件级等权 · 20日", "pos"],
-    ["全样本事件数", (D.n_events||0).toLocaleString(), `事件日 ${D.n_stance||0} 个 · ${Y0}–${Y1}`, ""],
+    [`做多腿超额 (OOS ${OOS_TAG})`, fmt(o.long.mean_bp), `t=${fmtT(o.long.t)} · n=${o.long.n}`, clsNum(o.long.mean_bp)],
+    ["L/S 事件价差 (20日)", fmt(o.ls_spread_bp), `空头标的超额 ${fmt(o.short.mean_bp)}`, clsNum(o.ls_spread_bp)],
+    ["4期滚动累计 L/S", (st.totalLS>=0?"+":"")+(st.totalLS*100).toFixed(1)+"%", `扣费净值 ${(st.totalNet>=0?"+":"")+(st.totalNet*100).toFixed(1)}%`, clsNum(st.totalLS)],
+    ["年化收益 / Sharpe", (st.annRet>=0?"+":"")+(st.annRet*100).toFixed(1)+"%", `Sharpe ${st.sharpe.toFixed(2)} · 波动 ${(st.annVol*100).toFixed(1)}%`, clsNum(st.annRet)],
+    ["最大回撤 / 周胜率", (st.maxDD*100).toFixed(1)+"%", `周胜率 ${(st.winRate*100).toFixed(0)}% · ${cohs.length}周`, "neg"],
+    ["全样本事件数", (D.n_events||0).toLocaleString(), `事件日 ${(D.n_stance||0).toLocaleString()} 个 · ${Y0}–${Y1}`, ""],
   ];
   document.getElementById("ls-kpis").innerHTML = kpis.map(k=>
     `<div class="kpi"><div class="k">${k[0]}</div><div class="v ${k[3]}">${k[1]}</div><div class="k">${k[2]}</div></div>`).join("");
-  const c = echarts.init(document.getElementById("chart-ls"));
-  const weeks = D.cohorts.map(x=>x.week);
-  const s = (k)=>D.cohorts.map(x=>+(100*(x[k]||0)).toFixed(2));
-  c.setOption({
-    title:{text:`样本外(${YS}–${Y1}) 周度入场 cohort 累计收益`,left:"center",textStyle:{fontSize:13}},
-    tooltip:{trigger:"axis"},
-    legend:{data:["Long-Short","纯多头(风格选股)","空头腿反向"],top:28},
-    grid:{left:60,right:30,top:60,bottom:40},
-    xAxis:{type:"category",data:weeks},
-    yAxis:{type:"value",axisLabel:{formatter:"{value}%"}},
-    series:[
-      {name:"Long-Short",type:"line",data:s("cum_ls"),smooth:true,lineStyle:{width:2.5,color:"#c8322b"},itemStyle:{color:"#c8322b"}},
-      {name:"纯多头(风格选股)",type:"line",data:s("cum_long"),smooth:true,lineStyle:{width:1.6,color:"#e0954f"},itemStyle:{color:"#e0954f"}},
-      {name:"空头腿反向",type:"line",data:s("cum_short"),smooth:true,lineStyle:{width:1.6,color:"#1f8a5f"},itemStyle:{color:"#1f8a5f"}}
-    ]});
-  let html = `<tr><th>年份</th><th>事件日</th><th>多头超额</th><th>t值</th><th>多头数</th><th>空头标的超额</th><th>空头数</th><th>净增持(全样本)超额</th></tr>`;
-  (D.yearly||[]).forEach(y=>{
-    html += `<tr><td>${y.year}</td><td class="mono">${y.n}</td>
-      <td class="mono ${y.long_bp>=0?'pos':'neg'}">${fmt(y.long_bp)}</td>
+
+  renderLSChart();
+
+  // 逐年柱状图
+  const yrs = D.yearly || [];
+  const cy = initChart("chart-yearly");
+  if(cy && yrs.length){
+    cy.setOption({
+      title:{text:`逐年20日超额收益对比 (${Y0}–${Y1})`,left:"center",textStyle:{fontSize:13}},
+      tooltip:{trigger:"axis",axisPointer:{type:"shadow"},valueFormatter:v=>(v>=0?"+":"")+v+"%"},
+      legend:{data:["多头超额","空头标的超额","净增持全样本"],top:26,textStyle:{fontSize:11}},
+      grid:{left:48,right:18,top:62,bottom:34},
+      xAxis:{type:"category",data:yrs.map(y=>String(y.year))},
+      yAxis:{type:"value",axisLabel:{formatter:"{value}%"},splitLine:{lineStyle:{type:"dashed",opacity:0.4}}},
+      series:[
+        {name:"多头超额",type:"bar",data:yrs.map(y=>+((y.long_bp||0)/100).toFixed(2)),itemStyle:{color:"#c8322b",borderRadius:[3,3,0,0]}},
+        {name:"空头标的超额",type:"bar",data:yrs.map(y=>+((y.short_bp||0)/100).toFixed(2)),itemStyle:{color:"#1f8a5f",borderRadius:[3,3,0,0]}},
+        {name:"净增持全样本",type:"line",data:yrs.map(y=>+((y.up_bp||0)/100).toFixed(2)),smooth:true,lineStyle:{width:2,color:"#a9812f"},itemStyle:{color:"#a9812f"}}
+      ]
+    });
+  }
+
+  let html = `<tr><th>年份</th><th>事件日</th><th>多头超额</th><th>t值</th><th>多头数</th><th>空头标的超额</th><th>空头数</th><th>L/S 价差</th><th>净增持(全样本)超额</th></tr>`;
+  yrs.forEach(y=>{
+    const ls = (y.long_bp!=null && y.short_bp!=null) ? (y.long_bp - y.short_bp) : null;
+    html += `<tr><td><b>${y.year}</b></td><td class="mono">${y.n.toLocaleString()}</td>
+      <td class="mono ${clsNum(y.long_bp)}">${fmt(y.long_bp)}</td>
       <td class="mono">${fmtT(y.long_t)}</td><td class="mono">${y.n_long}</td>
-      <td class="mono ${y.short_bp>=0?'pos':'neg'}">${fmt(y.short_bp)}</td>
+      <td class="mono ${clsNum(y.short_bp)}">${fmt(y.short_bp)}</td>
       <td class="mono">${y.n_short}</td>
-      <td class="mono ${y.up_bp>=0?'pos':'neg'}">${fmt(y.up_bp)}</td></tr>`;
+      <td class="mono ${clsNum(ls)}"><b>${fmt(ls)}</b></td>
+      <td class="mono ${clsNum(y.up_bp)}">${fmt(y.up_bp)}</td></tr>`;
   });
   document.getElementById("yearly-table").innerHTML = html;
+
   const bb = (D.style||[]).find(r=>r.key==="brok→brok");
   const cc = (D.style||[]).find(r=>r.key==="cust→cust");
-  const last = D.cohorts[D.cohorts.length-1];
+  const last = cohs[cohs.length-1];
   document.getElementById("ls-note").innerHTML =
-    `<b>解读</b>：${Y0}–${Y1} 全样本下，<b>券商→券商转移 ${fmt(bb?bb.mean_bp:0)}%（t=${bb?bb.t.toFixed(1):'—'}）</b>与`+
-    `<b>托管→托管 ${fmt(cc?cc.mean_bp:0)}%（t=${cc?cc.t.toFixed(1):'—'}）</b>两类风格最为显著、跨越多轮牛熊；`+
-    `样本外(${YS}–${Y1})多头腿 <b>${fmt(o.long.mean_bp)}%</b>（t=${fmtT(o.long.t)}），L/S 价差 ${fmt(o.ls_spread_bp)}%。`+
-    `逐年看多头信号有周期依赖（详见上表逐年数据）；做空腿标的仍跑赢，仅作对冲参考。`+
-    `策略定位：<b>多头增强为主、空头仅作对冲</b>。OOS 累计 LS ${last?("+"+(last.cum_ls*100).toFixed(0)+"%"):"—"}（逐周复利近似，<b>未计港股双边印花税/佣金/冲击成本及空头借券费率</b>，实盘净收益需显著打折）。`;
+    `<b>解读与回测口径修正</b>：${Y0}–${Y1} 全样本下，<b>券商→券商转移 ${fmt(bb?bb.mean_bp:0)}（t=${bb?bb.t.toFixed(1):'—'}）</b>与`+
+    `<b>托管→托管 ${fmt(cc?cc.mean_bp:0)}（t=${cc?cc.t.toFixed(1):'—'}）</b>最为显著；`+
+    `样本外(${YS}–${Y1})按<b>真实 4 期滚动不重叠 1x 资金</b>测算，L/S 累计毛收益 <b>${(st.totalLS>=0?"+":"")+(st.totalLS*100).toFixed(1)}%</b>（年化 ${(st.annRet>=0?"+":"")+(st.annRet*100).toFixed(1)}%，Sharpe ${st.sharpe.toFixed(2)}，最大回撤 ${(st.maxDD*100).toFixed(1)}%），计入双边印花税/佣金/借券（约 55bp/轮）后净收益 <b>${(st.totalNet>=0?"+":"")+(st.totalNet*100).toFixed(1)}%</b>`+
+    `（原周度重叠复利 ${last?("+"+(last.cum_ls*100).toFixed(0)+"%"):"—"} 隐含 4 倍资金重叠放大，已默认切换为真实 1x 滚动口径）。策略定位：<b>多头增强为主、空头仅作对冲</b>。`;
 }
 
-/* ================= ④ TOP20 波动参与者 ================= */
+/* ================= ⑤ TOP20 波动参与者 ================= */
 let topList = [];
 function buildTop(){
-  // 后端已过滤: 近一年活跃(>=5次) 且 当前持仓市值>=1亿; part_act 即合格名单
   const byPart = {};
   (D.parts||[]).forEach(r=>{
     if(!(r.part in byPart) || r.abs_bp>byPart[r.part].abs_bp) byPart[r.part]=r;
@@ -580,7 +754,7 @@ function renderTop(){
       <div class="rk">#${i+1} · ${T2N[r.ptype]||r.ptype}</div>
       <div class="nm">${r.name}</div>
       <div class="row"><span class="tag2" style="background:${isBuy?'rgba(200,50,43,.08)':'rgba(31,138,95,.08)'}">${isBuy?'买入/转入':'卖出/转出'}</span>
-        <span class="mono ${r.mean_bp>=0?'pos':'neg'}">${fmt(r.mean_bp)}/20日</span></div>
+        <span class="mono ${clsNum(r.mean_bp)}">${fmt(r.mean_bp)}/20日</span></div>
       <div class="row"><span class="mut">平均波动</span><b class="mono">${(r.abs_bp/100).toFixed(2)}%</b></div>
       <div class="row"><span class="mut">近1年事件</span><b class="mono">${PART_ACT[String(pid)]||"—"} 次</b></div>
       ${(PL?`<div class="row"><span class="mut">最近操作</span><span style="text-align:right"><b class="mono">${PL.code}</b> <span class="mut">${PL.name.slice(0,8)}</span><br><span class="tag2" style="background:${PL.chg>=0?'rgba(200,50,43,.08)':'rgba(31,138,95,.08)'}">${PL.chg>=0?'买入/转入':'卖出/转出'} ${PL.chg>=0?'+':''}${PL.chg.toFixed(2)}%</span> <span class="mono mut">${PL.date.slice(2)}</span></span></div>`:"")}
@@ -598,11 +772,11 @@ function showHold(pid){
   const r = found ? found[1] : null;
   const holds = (D.part_holdings||{})[String(pid)]||[];
   const isBuy = r && r.kind==="buy";
-  let html = `<b>${r?r.name:""}</b> <span class="mut" style="font-size:12px">${(r&&T2N[r.ptype])||""} · 代表方向：${isBuy?"大额买入/被转入（其后标的高波动）":"大额卖出/转出（其后标的高波动）"} · CCASS 最新快照持仓（跟踪池内，仅列 ≥0.05%）</span>`;
+  let html = `<b>${r?r.name:""}</b> <span class="mut" style="font-size:12px">${(r&&T2N[r.ptype])||""} · 代表方向：${isBuy?"大额买入/被转入（其后标的高波动）":"大额卖出/转出（其后标的高波动）"} · CCASS 快照持仓（跟踪池内 ≥0.05%）</span>`;
   if(!holds.length){ html += `<p class="mut" style="margin:8px 0 0">暂无跟踪池内持仓记录。</p>`; }
   else{
     html += `<div style="margin-top:10px"><table style="font-size:12.5px"><tr><th>代码</th><th style="text-align:left">名称</th><th>占已发行股本</th></tr>`+
-      holds.map(h=>`<tr><td class="mono">${h.code}</td><td style="text-align:left">${h.name}</td><td class="mono">${h.pct.toFixed(2)}%</td></tr>`).join("")+
+      holds.map(h=>`<tr><td class="mono"><a href="./stock.html?code=${h.code}" style="font-weight:700">${h.code}</a></td><td style="text-align:left">${h.name}</td><td class="mono">${h.pct.toFixed(2)}%</td></tr>`).join("")+
       `</table></div>`;
   }
   panel.innerHTML = html;
@@ -610,7 +784,7 @@ function showHold(pid){
   panel.scrollIntoView({behavior:"smooth", block:"nearest"});
 }
 
-/* ================= ⑤ 具名参与者画像 ================= */
+/* ================= ⑥ 具名参与者画像（修复卖出事件方向符号反置 Bug） ================= */
 function renderParts(){
   const q = (document.getElementById("part-q").value||"").toUpperCase();
   const kind = document.getElementById("part-kind").value;
@@ -622,30 +796,29 @@ function renderParts(){
     if(skey==="abs_bp") return (b.abs_bp||0)-(a.abs_bp||0);
     return Math.abs(sv(b[skey]))-Math.abs(sv(a[skey]));
   });
-  document.getElementById("parts-count").textContent = `${rows.length} 条记录（IS = ${Y0}–${YI} 发现窗口，OOS = ${YS}–${Y1} 验证窗口）`;
-  let html = `<tr><th>参与者</th><th>类型</th><th>事件方向</th><th>全样本事件数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>平均波动幅度</th><th>IS(${IS_TAG})超额 / t</th><th>OOS(${OOS_TAG})超额 / t</th><th>判定</th></tr>`;
+  document.getElementById("parts-count").textContent = `${rows.length} 条记录（IS = ${Y0}–${YI} 发现窗口，OOS = ${YS}–${Y1} 验证窗口；判定直接对应标的后续 20 日超额方向）`;
+  let html = `<tr><th>参与者</th><th>类型</th><th>事件方向</th><th>全样本事件数</th><th>后20日超额</th><th>t值</th><th>胜率</th><th>平均波动幅度</th><th>IS(${IS_TAG})超额 / t</th><th>OOS(${OOS_TAG})超额 / t</th><th>后续走势判定</th></tr>`;
   rows.forEach(r=>{
     const isBuy = r.kind==="buy";
-    const sigIs = isBuy ? r.is_bp : -r.is_bp;
-    const tIs = isBuy ? r.is_t : -r.is_t;
-    const tOos = isBuy ? r.oos_t : -r.oos_t;
+    // 修复：is_bp / is_t 已直接表示该事件发生后标的 20 日超额收益，不再对 sell 取反
+    const bpIs = r.is_bp, tIs = r.is_t, tOos = r.oos_t;
     let verdict, cls;
-    if(sigIs>=0 && tIs>=2){ verdict="看涨信号"; cls="b-long"; }
-    else if(sigIs<0 && tIs<=-2){ verdict="看跌信号"; cls="b-short"; }
+    if(bpIs!=null && tIs!=null && bpIs>0 && tIs>=2){ verdict="后续偏涨"; cls="b-long"; }
+    else if(bpIs!=null && tIs!=null && bpIs<0 && tIs<=-2){ verdict="后续偏跌"; cls="b-short"; }
     else { verdict="中性"; cls="b-neu"; }
-    const persist = (tOos!=null && isFinite(tOos) && Math.sign(tOos)===Math.sign(tIs) && Math.abs(tOos)>=1.5)
+    const persist = (tOos!=null && isFinite(tOos) && tIs!=null && isFinite(tIs) && Math.sign(tOos)===Math.sign(tIs) && Math.abs(tOos)>=1.5)
       ? ' <span class="tag2 ok">样本外持续</span>' : (tOos==null||!isFinite(tOos)) ? ' <span class="tag2">OOS样本少</span>' : ' <span class="tag2 warn">样本外衰减</span>';
     html += `<tr>
       <td style="text-align:left;white-space:normal"><b style="font-size:12px">${r.name}</b></td>
       <td>${T2N[r.ptype]||r.ptype}</td>
       <td>${isBuy?'<span class="tag2" style="background:rgba(200,50,43,.08)">买入/转入</span>':'<span class="tag2" style="background:rgba(31,138,95,.08)">卖出/转出</span>'}</td>
       <td class="mono">${r.n}</td>
-      <td class="mono ${r.mean_bp>=0?'pos':'neg'}">${fmt(r.mean_bp)}</td>
+      <td class="mono ${clsNum(r.mean_bp)}">${fmt(r.mean_bp)}</td>
       <td class="mono">${fmtT(r.t)}</td>
       <td class="mono">${(r.hit*100).toFixed(0)}%</td>
       <td class="mono mut">${(r.abs_bp/100).toFixed(2)}%</td>
-      <td class="mono"><span class="${r.is_bp>=0?'pos':'neg'}">${fmt(r.is_bp)}</span> <span class="mut">/ ${fmtT(r.is_t)}</span></td>
-      <td class="mono"><span class="${r.oos_bp>=0?'pos':'neg'}">${fmt(r.oos_bp)}</span> <span class="mut">/ ${fmtT(r.oos_t)}</span></td>
+      <td class="mono"><span class="${clsNum(r.is_bp)}">${fmtPlain(r.is_bp)}</span> <span class="mut">/ ${fmtT(r.is_t)}</span></td>
+      <td class="mono"><span class="${clsNum(r.oos_bp)}">${fmtPlain(r.oos_bp)}</span> <span class="mut">/ ${fmtT(r.oos_t)}</span></td>
       <td style="white-space:normal"><span class="badge ${cls}">${verdict}</span>${persist}</td></tr>`;
   });
   document.getElementById("parts-table").innerHTML = html;
@@ -654,94 +827,171 @@ function renderParts(){
 function renderCompNote(){
   const c=D.comp; const el=document.getElementById("comp-note");
   if(!c||!el){ if(el)el.style.display="none"; return; }
-  const o=c.oos||{}, cmp=c.compare||{}, lo=c.longonly||{};
+  const o=c.oos||{}, cmp=c.compare||{};
   const bp=v=>(v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(0)+"bp";
   const yr=c.yearly||[];
   const posY=yr.filter(y=>(y.ls_bp||0)>0).length;
   const yrNote=yr.length?`逐年 LS ${posY}/${yr.length} 年为正`:"";
-  el.innerHTML=`<b>模型已升级</b>：画像从「只看比例」改为「净变动比例 × 转移市值（按<b>港股流通市值</b>计）」双维度，并按大额/小额 × 买卖方向重新刻画每位参与者。新回测揭示核心规律：<b>画像信号强度是反向指标</b>——大额集中转移越剧烈（无论方向）后续越跑输。做多「最安静」/ 做空「最剧烈」后，OOS 多空价差 <b>${bp(o.ls_bp)}</b>（旧版 ${bp(cmp.old_ls)}）、多头腿 <b>${bp(o.long.bp)}（t=${o.long.t?o.long.t.toFixed(1):'—'}）</b>、IC ${o.ic!=null?o.ic.toFixed(3):'—'}${yrNote?'，'+yrNote:''}。完整方法与多空名单见 <a href="./stock.html">个股资金画像页</a>。`;
+  el.innerHTML=`<b>模型已升级</b>：画像从「只看比例」改为「净变动比例 × 转移市值（按<b>港股流通市值</b>计）」双维度。核心发现：<b>画像信号强度是反向指标</b>——大额集中转移越剧烈（无论方向）后续越跑输。做多「最安静」/ 做空「最剧烈」，OOS 多空价差 <b>${bp(o.ls_bp)}</b>（旧版 ${bp(cmp.old_ls)}）、多头腿 <b>${bp(o.long.bp)}（t=${o.long.t?o.long.t.toFixed(1):'—'}）</b>、IC ${o.ic!=null?o.ic.toFixed(3):'—'}${yrNote?'，'+yrNote:''}。`;
 }
-// 填充所有动态年份占位
+
+/* ================= ② 多维实时榜单 TOP10 ================= */
+const fmtBp2 = v => (v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(0)+"bp";
+const fmtNum2 = v => (v==null||!isFinite(v))?"—":Number(v).toLocaleString();
+const fmtPP = v => (v==null||!isFinite(v))?"—":(v>=0?"+":"")+Number(v).toFixed(2)+"pp";
+
+let _livePicks = null;
+let _liveMetric = "composite";
+
+function setLiveMetric(m, btn){
+  _liveMetric = m;
+  document.querySelectorAll("#live-pills .pill").forEach(b=>b.classList.remove("on"));
+  if(btn) btn.classList.add("on");
+  renderLivePicks();
+}
+
+const LIVE_META = {
+  composite: {
+    note: "<b>对称综合强度（推荐）</b>：55%×20日标准化变动率分位 + 45%×转移金额分位（双低=最安静→看好，双高=最剧烈→看空），已剔除停牌/零变动异常股并做 p99 截尾。",
+    lHd: '<span class="badge b-long">最看好 TOP10 · 最安静</span>',
+    sHd: '<span class="badge b-short">最看空 TOP10 · 最剧烈</span>',
+    colTitle: "综合分位",
+    colVal: x => x.score!=null ? x.score.toFixed(1) : "—"
+  },
+  concentration: {
+    note: "<b>筹码集中度变动（ΔCR10）</b>：前十大托管方合计占比的 20 日变化（港股经典「收货/派货」指标）。ΔCR10 显著上升反映筹码向头部机构集中，显著下降反映筹码分散派发。",
+    lHd: '<span class="badge b-long">筹码集中 TOP10 · 疑似收货</span>',
+    sHd: '<span class="badge b-short">筹码发散 TOP10 · 疑似派货</span>',
+    colTitle: "CR10(20日变)",
+    colVal: x => `${x.cr10!=null?x.cr10.toFixed(1)+'%':'—'} <span class="${clsNum(x.cr10_chg20)}">(${fmtPP(x.cr10_chg20)})</span>`
+  },
+  smart_money: {
+    note: "<b>机构+南向 vs 散户背离度（20日）</b>：(Δ外资托管行 + Δ外资投行 + Δ港股通) − Δ散户券商。正值越大代表机构/南向承接、散户离场；负值越大代表机构撤退、散户接盘。",
+    lHd: '<span class="badge b-long">机构吸筹 TOP10 · 散户离场</span>',
+    sHd: '<span class="badge b-short">机构派发 TOP10 · 散户接盘</span>',
+    colTitle: "机构vs散户",
+    colVal: x => `<span class="${clsNum(x.smart_retail_20d)}"><b>${fmtPP(x.smart_retail_20d)}</b></span>`
+  },
+  deposit: {
+    note: "<b>CCASS 存仓异动预警（20日）</b>：监测已存入 CCASS 股本比例的 20 日变化。突发大幅<b>存仓（+pp）</b>常为大股东转仓、配售或减持前兆；大幅<b>提货离仓（-pp）</b>代表大股东锁筹或私有化预期。",
+    lHd: '<span class="badge b-long">提货锁筹 TOP10 · ΔCCASS下降</span>',
+    sHd: '<span class="badge b-short">存仓预警 TOP10 · 潜在供给</span>',
+    colTitle: "存仓率(20日变)",
+    colVal: x => `${x.ccass_pct!=null?x.ccass_pct.toFixed(1)+'%':'—'} <span class="${clsNum(-(x.ccass_chg20||0))}">(${fmtPP(x.ccass_chg20)})</span>`
+  },
+  amount: {
+    note: "<b>转移金额口径</b>：20日标准化变动率 × 港股流通市值（亿港元），直观反映绝对资金体量，偏大盘股（供对比）。",
+    lHd: '<span class="badge b-long">金额最低 TOP10 · 最安静</span>',
+    sHd: '<span class="badge b-short">金额最高 TOP10 · 最剧烈</span>',
+    colTitle: "CR10集中度",
+    colVal: x => x.cr10!=null ? x.cr10.toFixed(1)+"%" : "—"
+  },
+  churn: {
+    note: "<b>纯变动率口径（去市值）</b>：仅按 20 日全参与者双边变动率排名，完全消除市值规模偏差。",
+    lHd: '<span class="badge b-long">变动率最低 TOP10 · 最安静</span>',
+    sHd: '<span class="badge b-short">变动率最高 TOP10 · 最剧烈</span>',
+    colTitle: "CR10集中度",
+    colVal: x => x.cr10!=null ? x.cr10.toFixed(1)+"%" : "—"
+  }
+};
+
+async function renderLivePicks(){
+  const box = document.getElementById("live-picks"), st = document.getElementById("live-picks-status");
+  if(!box) return;
+  try{
+    if(!_livePicks){
+      const r = await fetch("./live_picks.json?t="+Date.now(), {cache:"no-store"});
+      if(!r.ok) throw new Error("HTTP "+r.status);
+      _livePicks = await r.json();
+    }
+    const p = _livePicks;
+    if(p.asof){ const a = document.getElementById("live-picks-asof"); if(a) a.textContent = "数据截至 "+p.asof; }
+    const cfg = LIVE_META[_liveMetric] || LIVE_META.composite;
+    const view = (p.views && p.views[_liveMetric]) || {longs:p.longs||[], shorts:p.shorts||[]};
+    document.getElementById("live-metric-note").innerHTML = cfg.note;
+    document.getElementById("live-long-hd").innerHTML = cfg.lHd;
+    document.getElementById("live-short-hd").innerHTML = cfg.sHd;
+    const head = `<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>20日强度(亿)</th><th>20日变动率</th><th>${cfg.colTitle}</th><th>港股通20日</th></tr>`;
+    const row = (x,i) => `<tr><td>${i+1}</td><td class="mono"><a href="./stock.html?code=${x.code}" style="font-weight:700">${x.code}</a></td>`+
+      `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap?Number(x.mcap).toLocaleString()+'亿':'—'}</td>`+
+      `<td class="mono">${x.intensity!=null?Number(x.intensity).toLocaleString():'—'}</td>`+
+      `<td class="mono">${x.churn!=null?x.churn.toFixed(2)+'%':'—'}</td>`+
+      `<td class="mono">${cfg.colVal(x)}</td>`+
+      `<td class="mono ${clsNum(x.net20)}">${fmtPP(x.net20)}</td></tr>`;
+    let lh = head, sh = head;
+    (view.longs||[]).forEach((x,i)=>lh+=row(x,i));
+    (view.shorts||[]).forEach((x,i)=>sh+=row(x,i));
+    document.getElementById("live-long-table").innerHTML = lh;
+    document.getElementById("live-short-table").innerHTML = sh;
+    if(st) st.textContent = p.asof ? (`持股日 ${p.asof} · 覆盖 ${p.n||0} 只港股 · 生成 ${p.generated||"—"}`) : "";
+  }catch(e){
+    if(st) st.textContent = "实时强度榜数据未生成："+e.message;
+  }
+}
+
+/* ================= ⑦ 综合画像模型（新增逐年 LS & IC 组合图） ================= */
+async function renderCompositeModel(){
+  const box = document.getElementById("composite-body"), st = document.getElementById("composite-status");
+  if(!box) return;
+  try{
+    const r = await fetch("./stock_meta.json?t="+Date.now(), {cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const meta = await r.json(), m = meta.model;
+    if(!m){ box.innerHTML='<div class="note">暂无综合画像模型数据。</div>'; return; }
+    const o = m.oos||{}, cmp = m.compare||{}, lo = m.longonly||{}, rb = m.robustness||{};
+    const yr = m.yearly || [];
+    const lastYr = yr[yr.length-1];
+    const regimeWarn = (lastYr && lastYr.ls_bp < 0)
+      ? `<br><span class="neg"><b>⚠ 近年机制切换提示</b>：${lastYr.year} 年该因子 LS 为 ${fmtBp2(lastYr.ls_bp)}（IC ${lastYr.ic.toFixed(3)}），呈现明显回撤/反转，实盘建议结合筹码集中度（ΔCR10）与机构背离度多因子过滤，避免单一强度因子暴露。</span>` : "";
+    box.innerHTML =
+     `<div class="note"><b>核心发现</b>：画像信号<b>强度</b>（大额集中转移的剧烈程度，无论方向）在 2016–2025 年为显著<b>反向指标</b>——越剧烈后续越跑输，越安静后续越跑赢。做多「最安静」、做空「最剧烈」：OOS 多空价差 <b>${fmtBp2(o.ls_bp)}</b>（旧版 ${fmtBp2(cmp.old_ls)}，成本后 ${fmtBp2(o.net_ls_bp)}），多头腿 <b>${fmtBp2(o.long&&o.long.bp)}（t=${o.long&&o.long.t!=null?o.long.t.toFixed(1):'—'}）</b>，空头腿 <b>${fmtBp2(o.short&&o.short.bp)}</b>，OOS 排序 IC <b>${o.ic!=null?o.ic.toFixed(3):'—'}</b>。${rb.note?('<br><span class="mut">'+rb.note+'</span>'):''}${regimeWarn}</div>
+     <div class="kpis">
+       <div class="kpi"><div class="k">OOS 多空价差</div><div class="v pos">${fmtBp2(o.ls_bp)}</div><div class="k">旧版 ${fmtBp2(cmp.old_ls)} · 净 ${fmtBp2(o.net_ls_bp)}</div></div>
+       <div class="kpi"><div class="k">OOS 多头腿</div><div class="v pos">${fmtBp2(o.long&&o.long.bp)}</div><div class="k">t=${o.long&&o.long.t!=null?o.long.t.toFixed(1):'—'} · n=${o.long?fmtNum2(o.long.n):'—'}</div></div>
+       <div class="kpi"><div class="k">OOS 空头腿</div><div class="v neg">${fmtBp2(o.short&&o.short.bp)}</div><div class="k">t=${o.short&&o.short.t!=null?o.short.t.toFixed(1):'—'}（做空腿成立）</div></div>
+       <div class="kpi"><div class="k">OOS 排序 IC</div><div class="v">${o.ic!=null?o.ic.toFixed(3):'—'}</div><div class="k">最安静20%超额 ${fmtBp2(lo.top&&lo.top.bp)}</div></div>
+     </div>
+     <div id="chart-comp-yearly" style="height:300px;margin:10px 0 14px"></div>
+     <div class="pickgrid">
+       <div><h3>逐年多空表现（强度反向）</h3><div class="tblwrap"><table>
+         <tr><th>年份</th><th>多头(安静)</th><th>t</th><th>空头(剧烈)</th><th>LS价差</th><th>IC</th></tr>
+         ${yr.map(y=>`<tr><td><b>${y.year}</b></td><td class="mono ${clsNum(y.long_bp)}">${fmtBp2(y.long_bp)}</td><td class="mono">${y.long_t!=null?y.long_t.toFixed(1):'—'}</td><td class="mono ${clsNum(y.short_bp)}">${fmtBp2(y.short_bp)}</td><td class="mono ${clsNum(y.ls_bp)}"><b>${fmtBp2(y.ls_bp)}</b></td><td class="mono ${clsNum(y.ic)}">${y.ic!=null?y.ic.toFixed(3):'—'}</td></tr>`).join("")}
+       </table></div></div>
+       <div><h3>IS 显著大额画像（Top，OOS 验证）</h3><div class="tblwrap"><table>
+         <tr><th>参与者</th><th>方向</th><th>IS超额</th><th>IS t</th><th>OOS t</th></tr>
+         ${(meta.top_profiles||[]).slice(0,12).map(p=>`<tr><td style="text-align:left">${String(p.name||'').slice(0,22)}</td><td class="${p.direction==='buy'?'pos':'neg'}">${p.direction==='buy'?'买':'卖'}</td><td class="mono ${clsNum(p.is_bp)}">${fmtBp2(p.is_bp)}</td><td class="mono">${p.is_t!=null?Number(p.is_t).toFixed(1):'—'}</td><td class="mono ${clsNum(p.oos_t)}">${p.oos_t==null||isNaN(p.oos_t)?'—':Number(p.oos_t).toFixed(1)}</td></tr>`).join("")}
+       </table></div></div>
+     </div>`;
+    if(st) st.textContent = "";
+
+    const cc = initChart("chart-comp-yearly");
+    if(cc && yr.length){
+      cc.setOption({
+        title:{text:"综合画像模型：逐年 LS 价差 (bp) 与排序 IC 演变",left:"center",textStyle:{fontSize:13}},
+        tooltip:{trigger:"axis"},
+        legend:{data:["LS 价差(bp)","排序 IC"],top:24,textStyle:{fontSize:11}},
+        grid:{left:56,right:56,top:58,bottom:30},
+        xAxis:{type:"category",data:yr.map(y=>String(y.year))},
+        yAxis:[
+          {type:"value",name:"LS (bp)",splitLine:{lineStyle:{type:"dashed",opacity:0.4}}},
+          {type:"value",name:"IC",splitLine:{show:false}}
+        ],
+        series:[
+          {name:"LS 价差(bp)",type:"bar",data:yr.map(y=>({value:+(y.ls_bp||0).toFixed(0),itemStyle:{color:(y.ls_bp||0)>=0?"#c8322b":"#1f8a5f",borderRadius:[3,3,0,0]}}))},
+          {name:"排序 IC",type:"line",yAxisIndex:1,smooth:true,data:yr.map(y=>+(y.ic||0).toFixed(3)),lineStyle:{width:2.2,color:"#a9812f"},itemStyle:{color:"#a9812f"}}
+        ]
+      });
+    }
+  }catch(e){ if(st) st.textContent = "综合画像模型数据加载失败："+e.message; }
+}
+
 document.querySelectorAll('.dyn-years').forEach(e=>e.textContent=`${Y0}–${Y1}`);
 const optIs=document.getElementById('opt-is'), optOos=document.getElementById('opt-oos');
 if(optIs) optIs.textContent=`按 IS(${IS_TAG}) t 值`;
 if(optOos) optOos.textContent=`按 OOS(${OOS_TAG}) t 值`;
 renderCompNote(); buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
-window.addEventListener("resize",()=>{ echarts.getInstanceByDom(document.getElementById("chart-ls"))?.resize(); });
-
-/* ===== 迁移：实时强度 TOP10 + 综合画像模型（异步加载独立数据文件） ===== */
-const fmtBp2=v=>(v==null||!isFinite(v))?"—":(v>=0?"+":"")+v.toFixed(0)+"bp";
-const fmtNum2=v=>(v==null||!isFinite(v))?"—":Number(v).toLocaleString();
-
-/* TOP10 实时强度榜：读 live_picks.json（每日重算，支持金额/变动率/综合口径切换） */
-let _livePicks=null;
-async function renderLivePicks(){
-  const box=document.getElementById("live-picks"), st=document.getElementById("live-picks-status");
-  if(!box)return;
-  try{
-    if(!_livePicks){
-      const r=await fetch("./live_picks.json?t="+Date.now(),{cache:"no-store"});
-      if(!r.ok)throw new Error("HTTP "+r.status);
-      _livePicks=await r.json();
-    }
-    const p=_livePicks;
-    if(p.asof){const a=document.getElementById("live-picks-asof");if(a)a.textContent="数据截至 "+p.asof;}
-    const metric=(document.getElementById("live-metric")||{}).value||"composite";
-    const view=(p.views&&p.views[metric])||{longs:p.longs||[],shorts:p.shorts||[]};
-    const notes={
-      composite:"综合分=金额分位与变动率分位取较小者（双高才算剧烈），已做极端值截尾与历史天数加权，弱化市值偏差。",
-      amount:"原口径：强度=变动率×流通市值，易被大盘股主导（供对比）。",
-      churn:"去市值口径：仅看20日占比变动幅度%，极端值已截尾（可能含次新股噪声）。"
-    };
-    const nt=document.getElementById("live-metric-note"); if(nt)nt.textContent=notes[metric]||"";
-    const row=(x,i)=>`<tr><td>${i+1}</td><td class="mono"><a onclick="goStock('${x.code}')">${x.code}</a></td>`+
-      `<td style="text-align:left">${x.name}</td><td class="mono">${x.mcap?Number(x.mcap).toLocaleString()+'亿':'—'}</td>`+
-      `<td class="mono">${x.intensity!=null?Number(x.intensity).toLocaleString():'—'}</td>`+
-      `<td class="mono">${x.churn!=null?x.churn.toFixed(2)+'%':'—'}</td>`+
-      `<td class="mono ${(x.net20||0)>=0?'pos':'neg'}">${x.net20==null?'—':(x.net20>=0?'+':'')+x.net20+'pp'}</td></tr>`;
-    const head=`<tr><th>#</th><th>代码</th><th style="text-align:left">名称</th><th>市值</th><th>20日强度(亿)</th><th>20日变动率</th><th>港股通20日</th></tr>`;
-    let lh=head,sh=head;
-    (view.longs||[]).forEach((x,i)=>lh+=row(x,i));
-    (view.shorts||[]).forEach((x,i)=>sh+=row(x,i));
-    document.getElementById("live-long-table").innerHTML=lh;
-    document.getElementById("live-short-table").innerHTML=sh;
-    if(st)st.textContent=p.asof?("持股日 "+p.asof+" · 生成 "+p.generated):"";
-  }catch(e){ if(st)st.textContent="实时强度榜数据未生成（将在下次更新后可用）："+e.message; }
-}
-function goStock(code){ location.href="./stock.html?code="+code; }
-
-/* 综合画像模型：读 stock_meta.json 的 model（静态回测快照） */
-async function renderCompositeModel(){
-  const box=document.getElementById("composite-body"), st=document.getElementById("composite-status");
-  if(!box)return;
-  try{
-    const r=await fetch("./stock_meta.json?t="+Date.now(),{cache:"no-store"});
-    if(!r.ok)throw new Error("HTTP "+r.status);
-    const meta=await r.json(), m=meta.model;
-    if(!m){box.innerHTML='<div class="note">暂无综合画像模型数据。</div>';return;}
-    const o=m.oos||{}, cmp=m.compare||{}, lo=m.longonly||{}, rb=m.robustness||{};
-    box.innerHTML=
-     `<div class="note"><b>核心发现</b>：画像信号<b>强度</b>（大额集中转移的剧烈程度，无论方向）是<b>反向指标</b>——越剧烈后续越跑输，越安静后续越跑赢。做多「最安静」、做空「最剧烈」：OOS 多空价差 <b>${fmtBp2(o.ls_bp)}</b>（旧版 ${fmtBp2(cmp.old_ls)}，成本后 ${fmtBp2(o.net_ls_bp)}），多头腿 <b>${fmtBp2(o.long&&o.long.bp)}（t=${o.long&&o.long.t!=null?o.long.t.toFixed(1):'—'}）</b>，空头腿 <b>${fmtBp2(o.short&&o.short.bp)}</b>，OOS 排序 IC <b>${o.ic!=null?o.ic.toFixed(3):'—'}</b>。</div>
-     <div class="kpis">
-       <div class="kpi"><div class="k">OOS 多空价差</div><div class="v pos">${fmtBp2(o.ls_bp)}</div><div class="k">旧版 ${fmtBp2(cmp.old_ls)}</div></div>
-       <div class="kpi"><div class="k">OOS 多头腿</div><div class="v pos">${fmtBp2(o.long&&o.long.bp)}</div><div class="k">t=${o.long&&o.long.t!=null?o.long.t.toFixed(1):'—'} · n=${o.long?fmtNum2(o.long.n):'—'}</div></div>
-       <div class="kpi"><div class="k">OOS 空头腿</div><div class="v neg">${fmtBp2(o.short&&o.short.bp)}</div><div class="k">t=${o.short&&o.short.t!=null?o.short.t.toFixed(1):'—'}（做空腿成立）</div></div>
-       <div class="kpi"><div class="k">OOS 排序 IC</div><div class="v">${o.ic!=null?o.ic.toFixed(3):'—'}</div><div class="k">最安静20%超额 ${fmtBp2(lo.top&&lo.top.bp)}</div></div>
-     </div>
-     <div class="pickgrid">
-       <div><h3>逐年多空表现（强度反向）</h3><div class="tblwrap"><table>
-         <tr><th>年份</th><th>多头(安静)</th><th>t</th><th>空头(剧烈)</th><th>IC</th></tr>
-         ${(m.yearly||[]).map(y=>`<tr><td>${y.year}</td><td class="mono ${y.long_bp>=0?'pos':'neg'}">${fmtBp2(y.long_bp)}</td><td class="mono">${y.long_t!=null?y.long_t.toFixed(1):'—'}</td><td class="mono ${y.short_bp>=0?'pos':'neg'}">${fmtBp2(y.short_bp)}</td><td class="mono">${y.ic!=null?y.ic.toFixed(3):'—'}</td></tr>`).join("")}
-       </table></div></div>
-       <div><h3>IS 显著大额画像（Top，OOS 验证）</h3><div class="tblwrap"><table>
-         <tr><th>参与者</th><th>方向</th><th>IS超额</th><th>IS t</th><th>OOS t</th></tr>
-         ${(meta.top_profiles||[]).slice(0,12).map(p=>`<tr><td style="text-align:left">${String(p.name||'').slice(0,22)}</td><td class="${p.direction==='buy'?'pos':'neg'}">${p.direction==='buy'?'买':'卖'}</td><td class="mono ${p.is_bp>=0?'pos':'neg'}">${fmtBp2(p.is_bp)}</td><td class="mono">${p.is_t!=null?Number(p.is_t).toFixed(1):'—'}</td><td class="mono">${p.oos_t==null||isNaN(p.oos_t)?'—':Number(p.oos_t).toFixed(1)}</td></tr>`).join("")}
-       </table></div></div>
-     </div>`;
-    if(st)st.textContent="";
-  }catch(e){ if(st)st.textContent="综合画像模型数据加载失败："+e.message; }
-}
 renderLivePicks(); renderCompositeModel();
+window.addEventListener("resize",()=>{ Object.values(CHARTS).forEach(c=>c && c.resize && c.resize()); });
 </script>
 <script src="../nav-edit.js" defer></script>
 <script src="../header.js"></script>
@@ -751,6 +1001,6 @@ window.DeskHeaderRef = DeskHeader.init({ asof: (window.CCASS_DATA && window.CCAS
 
 <div id="l2CostCCASS"></div>
 <script src="../shared/l2-backtest.js"></script>
-<script>if(window.L2Cost)window.L2Cost.mountCalculator("l2CostCCASS",{market:"hk",grossAnnPct:18,grossVolPct:15,monthlyTurnoverPct:100,shortWeight:1.0});</script>
+<script>if(window.L2Cost)window.L2Cost.mountCalculator("l2CostCCASS",{market:"hk",grossAnnPct:10,grossVolPct:11,monthlyTurnoverPct:100,shortWeight:1.0});</script>
 </body>
 </html>

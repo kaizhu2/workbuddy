@@ -1,16 +1,46 @@
 <!DOCTYPE html>
 <html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CCASS 大额持股变动策略回测报告</title>
 <style>
-body{font-family:'Noto Sans CJK SC','WenQuanYi Zen Hei',sans-serif;max-width:960px;margin:0 auto;padding:24px;color:#222;line-height:1.65}
-h1{border-bottom:3px solid #1a5276;padding-bottom:8px} h2{color:#1a5276;margin-top:36px}
-table{border-collapse:collapse;margin:16px 0;width:100%} th,td{border:1px solid #ccc;padding:6px 10px;text-align:right}
-th{background:#eaf2f8} td:first-child,th:first-child{text-align:left}
-.hl{background:#fff3cd;padding:2px 6px}
-.note{background:#f4f6f7;border-left:4px solid #1a5276;padding:10px 14px;margin:14px 0;font-size:0.95em}
-img{border:1px solid #ddd;margin:8px 0}
-</style>  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#101418;--ink2:#3d4750;--ink3:#6b7580;--line:#e3e6ea;--gold:#a9812f;--blue:#2b5f8a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--blue);text-decoration:none}
+header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.hd{max-width:1060px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.logo{font-weight:700;font-size:15px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.logo i{display:inline-block;width:9px;height:9px;background:var(--gold);border-radius:2px;box-shadow:0 0 0 3px rgba(169,129,47,.13)}
+.logo span{color:var(--ink3);font-weight:500;font-size:12px}
+nav{display:flex;gap:8px;margin-left:6px}
+nav a{padding:7px 13px;border-radius:7px;font-size:13px;color:var(--ink2)}
+nav a:hover{background:#eef1f4}
+nav a.on{background:var(--ink);color:#fff;font-weight:600}
+.wrap{max-width:1060px;margin:22px auto 60px;padding:24px 28px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px rgba(16,20,24,.05),0 6px 18px rgba(16,20,24,.05)}
+h1{border-bottom:2px solid var(--gold);padding-bottom:10px;margin-top:0;font-size:24px}
+h2{color:var(--blue);margin-top:32px;font-size:18px}
+table{border-collapse:collapse;margin:14px 0;width:100%;font-size:13px}
+th,td{border-bottom:1px solid #eef1f4;padding:7px 10px;text-align:right}
+th{background:#f2f5f8;color:var(--ink2);font-size:12px}
+td:first-child,th:first-child{text-align:left}
+tr:hover td{background:#f8fafb}
+.hl{background:rgba(169,129,47,.15);padding:2px 6px;border-radius:4px;font-weight:600}
+.note{background:#f4f6f7;border-left:4px solid var(--gold);padding:11px 15px;margin:14px 0;font-size:13px;border-radius:0 8px 8px 0}
+img{border:1px solid var(--line);border-radius:8px;margin:10px 0;background:#fff;padding:4px}
+</style>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
 </head><body>
+<header><div class="hd">
+  <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>CCASS异动</span></a>
+  <nav>
+    <a href="./index.html">CCASS 终端</a>
+    <a href="./stock.html">个股分析</a>
+    <a class="on" href="#">回测报告</a>
+  </nav>
+</div></header>
+<div class="wrap">
 
 <h1>CCASS 大额持股变动策略回测报告</h1>
 <p><b>报告生成</b>：2026-12-04 · 仅供研究参考，不构成投资建议</p>
@@ -61,4 +91,8 @@ img{border:1px solid #ddd;margin:8px 0}
 持有 20 天平均超额约 1.2-1.5%，信息比率与持有期正相关；叠加"多机构共识 + 动量配合"可进一步提升。
 减持信号、恒指基准口径均不适合作为主要依据。</p>
 <p style="color:#888;font-size:0.85em;margin-top:30px">数据来源：webb-site.com CCASS 数据库（2025-12-27 快照，网站已于 2025 年末停止更新）· 行情自 Yahoo Finance · 本报告仅供研究参考，不构成投资建议。</p>
+</div>
+<script src="../nav-edit.js" defer></script>
+<script src="../header.js"></script>
+<script>window.DeskHeaderRef=DeskHeader.init({label:"CCASS 回测报告"});</script>
 </body></html>
