@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>综合投资结论 · Multi-Card Factor Conclusion · HK Research Desk</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../short/vendor/echarts.min.js"></script>
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<script src="../shared/factor-api.js"></script>
+<style>
+  .top-tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .top-tab{padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink2);font-weight:600;font-size:13px;cursor:pointer;transition:.15s}
+  .top-tab.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
+  .mkt-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .pill{padding:5px 12px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--ink2);font-size:12.5px;cursor:pointer;font-weight:500}
+  .pill.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
+  .pill.sm{padding:3px 9px;font-size:11.5px}
+  .rating-badge{display:inline-block;padding:2px 8px;border-radius:5px;font-size:11.5px;font-weight:700;white-space:nowrap}
+  .rk-strong_buy{background:rgba(13,148,136,.16);color:#0d9488}
+  .rk-buy{background:rgba(37,99,235,.14);color:#2563eb}
+  .rk-hold{background:rgba(148,163,184,.18);color:var(--ink2)}
+  .rk-sell{background:rgba(217,119,6,.16);color:#d97706}
+  .rk-avoid{background:rgba(220,38,38,.16);color:#dc2626}
+  .sc-bar{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-weight:700}
+  .sc-track{width:46px;height:6px;background:var(--panel2);border-radius:99px;overflow:hidden;display:inline-block}
+  .sc-fill{display:block;height:100%;border-radius:99px}
+  tr.stock-row{cursor:pointer;transition:background .12s}
+  tr.stock-row:hover{background:rgba(43,95,138,.07)}
+  tr.stock-row.expanded{background:rgba(43,95,138,.11)}
+  tr.drawer-row td{padding:0!important;background:var(--panel2);border-bottom:2px solid var(--blue,#2b5f8a)}
+  .drawer-box{padding:14px 16px}
+  .drawer-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:10px}
+  .dim-tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .dim-tag{padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink2);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:.12s}
+  .dim-tag:hover{border-color:var(--blue,#2b5f8a)}
+  .dim-tag.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
+  .dim-tag .dv{font-family:var(--desk-mono);font-weight:700;font-size:11.5px}
+  .drawer-chart{width:100%;height:260px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;box-sizing:border-box}
+  .pager{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;color:var(--ink2);flex-wrap:wrap;gap:8px}
+  .bt-chart{width:100%;height:310px}
+  .chip-bull{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;background:rgba(13,148,136,.13);color:#0d9488;margin:0 4px 3px 0}
+  .chip-bear{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;background:rgba(220,38,38,.13);color:#dc2626;margin:0 4px 3px 0}
+  th.sort{cursor:pointer;user-select:none}
+  th.sort:hover{color:var(--blue,#2b5f8a)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>综合投资结论 · 17维PIT</span></a>
+    <nav>
+      <a href="../brief/">投研晨报</a>
+      <a class="on" href="./">综合结论</a>
+      <a href="../ticker/">单股全景</a>
+      <a href="../portfolio/">组合风控</a>
+      <a href="../index.html">返回首页</a>
+    </nav>
+    <div class="asof" id="hdrAsof"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>综合投资结论 <span>17 维全站卡片 PIT 评分合成 · 1,501 只三地统一股票池</span></h1>
+  <p class="lead">将宏观、板块拥挤度、ETF资金流、13F、公募重仓、港股通、CCASS、技术面、资金量价、做空、期权、AH溢价、NTM估值、基本面、财务质量、解禁与事件公告抽象为严格无未来函数的 <code>getScore(ticker, date)</code> 接口，采用步进样本外 ICIR 优化权重与宏观状态调节得出综合结论。点击任意股票行可展开 3 年各维度历史评分折线图。</p>
+
+  <div class="top-tabs">
+    <button class="top-tab on" data-view="pool">三地股票池综合评分榜</button>
+    <button class="top-tab" data-view="backtest">步进回测与 17 维因子有效性</button>
+  </div>
+
+  <!-- VIEW 1: STOCK POOL -->
+  <div id="viewPool">
+    <div class="kpis" id="kpiRow" style="margin-bottom:14px"></div>
+
+    <div class="panel pad" style="margin-bottom:14px">
+      <div class="mkt-bar">
+        <button class="pill on" data-mkt="ALL" id="mktAll">全部</button>
+        <button class="pill" data-mkt="A" id="mktA">A股 (沪深300+创业板+科创50)</button>
+        <button class="pill" data-mkt="HK" id="mktHK">港股 (港股通ADT&gt;1000万)</button>
+        <button class="pill" data-mkt="US" id="mktUS">美股 (SPX500+NDX100)</button>
+        <input id="searchBox" type="text" placeholder="搜索代码 / 简称 / 行业，如 00700、茅台、NVDA…" style="margin-left:auto;height:32px;padding:0 11px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--ink);width:240px;font:inherit">
+      </div>
+      <div class="mkt-bar" style="margin-bottom:0">
+        <span class="mut" style="font-size:12px">评级筛选：</span>
+        <button class="pill sm on" data-rk="ALL">全部</button>
+        <button class="pill sm" data-rk="strong_buy">强烈看多</button>
+        <button class="pill sm" data-rk="buy">偏多配置</button>
+        <button class="pill sm" data-rk="hold">中性观望</button>
+        <button class="pill sm" data-rk="sell">偏空谨慎</button>
+        <button class="pill sm" data-rk="avoid">风险规避</button>
+        <span class="mut" style="margin-left:auto;font-size:12px" id="filterInfo"></span>
+      </div>
+    </div>
+
+    <div class="panel pad">
+      <div class="tblwrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:44px">#</th>
+              <th class="sort" data-sort="c">代码 / 简称</th>
+              <th>市场 / 行业</th>
+              <th class="sort num" data-sort="sc">综合得分 ▾</th>
+              <th class="sort num" data-sort="chg4">4周变动</th>
+              <th>综合结论</th>
+              <th class="sort num" data-sort="technical">技术面</th>
+              <th class="sort num" data-sort="fundamental">基本面</th>
+              <th class="sort num" data-sort="ntm_val">NTM估值</th>
+              <th class="sort num" data-sort="cov">覆盖</th>
+              <th>核心多空驱动（点击展开历史折线图）</th>
+            </tr>
+          </thead>
+          <tbody id="tblBody"><tr><td colspan="11" class="mut" style="text-align:center;padding:24px">正在载入 1,501 只股票综合结论数据…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <div id="pagerInfo"></div>
+        <div style="display:flex;gap:6px">
+          <button class="btn" id="prevPage" type="button">上一页</button>
+          <button class="btn" id="nextPage" type="button">下一页</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 2: BACKTEST -->
+  <div id="viewBacktest" style="display:none">
+    <div class="kpis" id="btKpis" style="margin-bottom:14px"></div>
+    <div class="panel pad" style="margin-bottom:14px">
+      <h3 style="margin:0 0 8px">样本外（OOS: 2025-06 ~ 2026-11）步进策略净值曲线（含 30bps 双边交易成本）</h3>
+      <div id="btChart" class="bt-chart"></div>
+    </div>
+    <div class="panel pad" style="margin-bottom:14px">
+      <h3 style="margin:0 0 10px">分市场样本外表现（A 股 / 港股 / 美股）</h3>
+      <div class="tblwrap">
+        <table>
+          <thead><tr><th>市场</th><th class="num">OOS Rank IC</th><th class="num">OOS ICIR</th><th class="num">多头Top20%年化</th><th class="num">多头夏普</th><th class="num">多头最大回撤</th><th class="num">多空Q5-Q1年化</th><th class="num">多空夏普</th><th class="num">多空最大回撤</th></tr></thead>
+          <tbody id="btMktBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel pad">
+      <h3 style="margin:0 0 10px">17 维评分接口 PIT 对齐口径、样本内外 IC/ICIR 与模型权重</h3>
+      <div class="tblwrap">
+        <table>
+          <thead><tr><th>维度名称</th><th>来源卡片</th><th>频率 / PIT滞后</th><th>适用市场</th><th class="num">IS IC</th><th class="num">IS ICIR</th><th class="num">OOS IC</th><th class="num">OOS ICIR</th><th class="num">OOS胜率</th><th class="num">模型权重</th></tr></thead>
+          <tbody id="btFacBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../header.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var SUMM = null;
+  var DIM_MAP = {};
+  var state = { mkt: 'ALL', rk: 'ALL', q: '', sortKey: 'sc', sortDir: -1, page: 1, pageSize: 50, expanded: null };
+  var activeChart = null;
+  var btChartInst = null;
+  var activeDims = ['comp']; // currently selected tags inside expanded drawer
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmtN(v, d) { return (v != null && isFinite(v)) ? Number(v).toFixed(d == null ? 1 : d) : '—'; }
+  function scColor(v) {
+    if (v == null) return '#94a3b8';
+    if (v >= 66) return '#0d9488';
+    if (v >= 57) return '#2563eb';
+    if (v >= 45) return '#64748b';
+    if (v >= 36) return '#d97706';
+    return '#dc2626';
+  }
+  function mktBadge(m) {
+    var col = m === 'A' ? '#dc2626' : (m === 'HK' ? '#2563eb' : '#0d9488');
+    var lbl = m === 'A' ? 'A股' : (m === 'HK' ? '港股' : '美股');
+    return '<span style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:700;color:#fff;background:' + col + ';margin-right:4px">' + lbl + '</span>';
+  }
+
+  function filteredRows() {
+    if (!SUMM) return [];
+    var q = state.q.trim().toLowerCase();
+    var arr = (SUMM.stocks || []).filter(function (r) {
+      if (state.mkt !== 'ALL' && r.m !== state.mkt) return false;
+      if (state.rk !== 'ALL' && r.rk !== state.rk) return false;
+      if (q) {
+        var hay = (r.c + ' ' + r.dc + ' ' + r.n + ' ' + r.s).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+    var k = state.sortKey, dir = state.sortDir;
+    arr.sort(function (a, b) {
+      var va, vb;
+      if (k === 'c') { va = a.c; vb = b.c; return va < vb ? -dir : (va > vb ? dir : 0); }
+      if (k === 'technical' || k === 'fundamental' || k === 'ntm_val') {
+        va = (a.d && a.d[k] != null) ? a.d[k] : -999;
+        vb = (b.d && b.d[k] != null) ? b.d[k] : -999;
+      } else {
+        va = a[k] != null ? a[k] : -999;
+        vb = b[k] != null ? b[k] : -999;
+      }
+      return (va - vb) * dir;
+    });
+    return arr;
+  }
+
+  function renderKPIs() {
+    var rows = filteredRows();
+    var n = rows.length;
+    var sb = rows.filter(function (r) { return r.rk === 'strong_buy'; }).length;
+    var buy = rows.filter(function (r) { return r.rk === 'buy'; }).length;
+    var risk = rows.filter(function (r) { return r.rk === 'sell' || r.rk === 'avoid'; }).length;
+    var avg = n ? (rows.reduce(function (s, r) { return s + (r.sc || 0); }, 0) / n) : 0;
+    document.getElementById('kpiRow').innerHTML =
+      '<div class="kpi"><div class="k">当前筛选标的</div><div class="v num">' + n + '</div><div class="s">统一股票池 ' + SUMM.counts.total + ' 只</div></div>' +
+      '<div class="kpi"><div class="k">平均综合得分</div><div class="v num">' + avg.toFixed(1) + '</div><div class="s">0~100 跨市场可比口径</div></div>' +
+      '<div class="kpi"><div class="k">强烈看多 / 偏多</div><div class="v num" style="color:#0d9488">' + sb + ' / ' + buy + '</div><div class="s">占比 ' + (n ? ((sb + buy) / n * 100).toFixed(1) : '0') + '%</div></div>' +
+      '<div class="kpi"><div class="k">偏空 / 风险规避</div><div class="v num" style="color:#dc2626">' + risk + '</div><div class="s">占比 ' + (n ? (risk / n * 100).toFixed(1) : '0') + '%</div></div>' +
+      '<div class="kpi"><div class="k">OOS 多空夏普</div><div class="v num">' + SUMM.backtest.oos_opt.ls.sharpe + '</div><div class="s">含30bps成本 (等权 ' + SUMM.backtest.oos_eq.ls.sharpe + ')</div></div>';
+  }
+
+  function disposeDrawerChart() {
+    if (activeChart) { try { activeChart.dispose(); } catch (e) {} activeChart = null; }
+  }
+
+  function drawDrawerChart(el, histData) {
+    disposeDrawerChart();
+    if (!el || !histData || !window.echarts) return;
+    activeChart = echarts.init(el);
+    var palette = ['#2563eb', '#0d9488', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#be185d'];
+    var series = activeDims.map(function (dk, idx) {
+      var nm = dk === 'comp' ? '综合得分' : ((DIM_MAP[dk] && DIM_MAP[dk].name) || dk);
+      var col = dk === 'comp' ? '#2563eb' : palette[(idx + 1) % palette.length];
+      return {
+        name: nm,
+        type: 'line',
+        data: histData.series[dk] || [],
+        smooth: true,
+        showSymbol: false,
+        lineStyle: { width: dk === 'comp' ? 2.6 : 1.8, color: col },
+        itemStyle: { color: col },
+        areaStyle: dk === 'comp' ? { opacity: 0.08, color: col } : undefined
+      };
+    });
+    activeChart.setOption({
+      tooltip: { trigger: 'axis', confine: true },
+      legend: { top: 2, left: 6, textStyle: { fontSize: 11 } },
+      grid: { left: 40, right: 16, top: 34, bottom: 28 },
+      xAxis: { type: 'category', data: histData.dates, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true } },
+      yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } }, axisLabel: { fontSize: 10 } },
+      series: series
+    });
+  }
+
+  function populateDrawer(code, container) {
+    container.innerHTML = '<div class="mut" style="padding:10px">正在加载 3 年 17 维历史评分轨迹…</div>';
+    WorkBuddyFactorAPI.getHistory(code).then(function (histData) {
+      if (!histData) {
+        container.innerHTML = '<div class="mut">暂无该标的 3 年历史评分数据</div>';
+        return;
+      }
+      var r = histData.meta;
+      var availDims = Object.keys(histData.series || {}).filter(function (k) { return k !== 'comp'; });
+      // Reset activeDims to ['comp'] if previous dims not available
+      activeDims = activeDims.filter(function (k) { return k === 'comp' || availDims.indexOf(k) >= 0; });
+      if (!activeDims.length) activeDims = ['comp'];
+
+      var tagsHtml = '<button class="dim-tag' + (activeDims.indexOf('comp') >= 0 ? ' on' : '') + '" data-dim="comp">综合得分 <span class="dv">' + fmtN(r.sc, 1) + '</span></button>';
+      SUMM.dimensions.forEach(function (dm) {
+        if (availDims.indexOf(dm.key) < 0) return;
+        var val = (r.d && r.d[dm.key] != null) ? r.d[dm.key] : null;
+        var on = activeDims.indexOf(dm.key) >= 0 ? ' on' : '';
+        tagsHtml += '<button class="dim-tag' + on + '" data-dim="' + dm.key + '" title="' + esc(dm.card + ' · ' + dm.freq + ' · ' + dm.lag) + '">' + esc(dm.name) + ' <span class="dv">' + fmtN(val, 0) + '</span></button>';
+      });
+
+      container.innerHTML =
+        '<div class="drawer-head">' +
+          '<div>' +
+            '<div style="font-size:15px;font-weight:700">' + mktBadge(r.m) + esc(r.dc) + ' ' + esc(r.n) + ' <span class="rating-badge rk-' + r.rk + '">' + esc(r.rt) + '</span> <span class="mut" style="font-size:12px;font-weight:400">行业：' + esc(r.s) + ' · 参考价：' + fmtN(r.px, 2) + (r.fpe ? (' · Forward PE: ' + r.fpe + 'x') : '') + '</span></div>' +
+            '<div style="margin-top:6px">' +
+              (r.bull && r.bull.length ? ('<span class="mut" style="font-size:11.5px">多头驱动：</span>' + r.bull.map(function (b) { return '<span class="chip-bull">' + esc(b) + '</span>'; }).join('')) : '') +
+              (r.bear && r.bear.length ? ('<span class="mut" style="font-size:11.5px;margin-left:8px">风险拖累：</span>' + r.bear.map(function (b) { return '<span class="chip-bear">' + esc(b) + '</span>'; }).join('')) : '') +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px">' +
+            '<a class="btn" href="../ticker/?code=' + encodeURIComponent(r.c) + '">进入单股全景 →</a>' +
+          '</div>' +
+        '</div>' +
+        '<div class="mut" style="font-size:11.5px">点击下方维度标签切换或叠加 3 年历史评分折线（支持多选对比，最多同时叠加 4 条）：</div>' +
+        '<div class="dim-tags" id="drawerTags">' + tagsHtml + '</div>' +
+        '<div class="drawer-chart" id="drawerChartBox"></div>';
+
+      var chartEl = container.querySelector('#drawerChartBox');
+      drawDrawerChart(chartEl, histData);
+
+      container.querySelectorAll('.dim-tag').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var dk = btn.getAttribute('data-dim');
+          var pos = activeDims.indexOf(dk);
+          if (pos >= 0) {
+            if (activeDims.length > 1) activeDims.splice(pos, 1);
+          } else {
+            if (activeDims.length >= 4) activeDims.shift();
+            activeDims.push(dk);
+          }
+          container.querySelectorAll('.dim-tag').forEach(function (b) {
+            b.classList.toggle('on', activeDims.indexOf(b.getAttribute('data-dim')) >= 0);
+          });
+          drawDrawerChart(chartEl, histData);
+        });
+      });
+    });
+  }
+
+  function renderTable() {
+    var rows = filteredRows();
+    var total = rows.length;
+    var pages = Math.max(1, Math.ceil(total / state.pageSize));
+    if (state.page > pages) state.page = pages;
+    var start = (state.page - 1) * state.pageSize;
+    var slice = rows.slice(start, start + state.pageSize);
+
+    document.getElementById('filterInfo').textContent = '共 ' + total + ' 只匹配标的';
+    document.getElementById('pagerInfo').textContent = '第 ' + state.page + ' / ' + pages + ' 页（每页 ' + state.pageSize + ' 只，共 ' + total + ' 只）';
+    document.getElementById('prevPage').disabled = state.page <= 1;
+    document.getElementById('nextPage').disabled = state.page >= pages;
+
+    disposeDrawerChart();
+    var html = '';
+    slice.forEach(function (r, idx) {
+      var rank = start + idx + 1;
+      var isExp = state.expanded === r.c;
+      var chgCls = r.chg4 > 0 ? 'pos' : (r.chg4 < 0 ? 'neg' : 'mut');
+      var chgTxt = r.chg4 != null ? ((r.chg4 > 0 ? '+' : '') + r.chg4.toFixed(1)) : '—';
+      var col = scColor(r.sc);
+      var drivers = (r.bull || []).slice(0, 2).map(function (b) { return '<span class="chip-bull">' + esc(b) + '</span>'; }).join('') +
+                    (r.bear || []).slice(0, 1).map(function (b) { return '<span class="chip-bear">' + esc(b) + '</span>'; }).join('');
+      html += '<tr class="stock-row' + (isExp ? ' expanded' : '') + '" data-code="' + esc(r.c) + '">' +
+        '<td class="num mut">' + rank + '</td>' +
+        '<td><b>' + esc(r.dc) + '</b> <span style="color:var(--ink2)">' + esc(r.n) + '</span></td>' +
+        '<td>' + mktBadge(r.m) + '<span class="mut" style="font-size:12px">' + esc(r.s) + '</span></td>' +
+        '<td class="num"><span class="sc-bar" style="color:' + col + '">' + fmtN(r.sc, 1) + '<span class="sc-track"><span class="sc-fill" style="width:' + Math.min(100, Math.max(0, r.sc || 0)) + '%;background:' + col + '"></span></span></span></td>' +
+        '<td class="num ' + chgCls + '">' + chgTxt + '</td>' +
+        '<td><span class="rating-badge rk-' + r.rk + '">' + esc(r.rt) + '</span></td>' +
+        '<td class="num">' + fmtN(r.d && r.d.technical, 0) + '</td>' +
+        '<td class="num">' + fmtN(r.d && r.d.fundamental, 0) + '</td>' +
+        '<td class="num">' + fmtN(r.d && r.d.ntm_val, 0) + '</td>' +
+        '<td class="num mut">' + r.cov + '/17</td>' +
+        '<td>' + drivers + '</td>' +
+      '</tr>';
+      if (isExp) {
+        html += '<tr class="drawer-row"><td colspan="11"><div class="drawer-box" id="activeDrawer"></div></td></tr>';
+      }
+    });
+    if (!slice.length) {
+      html = '<tr><td colspan="11" class="mut" style="text-align:center;padding:24px">无符合筛选条件的标的</td></tr>';
+    }
+    var tbody = document.getElementById('tblBody');
+    tbody.innerHTML = html;
+
+    tbody.querySelectorAll('tr.stock-row').forEach(function (tr) {
+      tr.addEventListener('click', function () {
+        var code = tr.getAttribute('data-code');
+        state.expanded = (state.expanded === code) ? null : code;
+        activeDims = ['comp'];
+        renderTable();
+      });
+    });
+
+    if (state.expanded) {
+      var box = document.getElementById('activeDrawer');
+      if (box) populateDrawer(state.expanded, box);
+    }
+  }
+
+  function renderBacktest() {
+    if (!SUMM || !SUMM.backtest) return;
+    var bt = SUMM.backtest;
+    var oos = bt.oos_opt, eq = bt.oos_eq;
+    document.getElementById('btKpis').innerHTML =
+      '<div class="kpi"><div class="k">OOS Rank IC / ICIR</div><div class="v num">' + oos.ic_mean.toFixed(4) + '</div><div class="s">ICIR ' + oos.icir.toFixed(2) + ' (' + bt.oos_range[0] + ' ~ ' + bt.oos_range[1] + ')</div></div>' +
+      '<div class="kpi"><div class="k">OOS 多头 Top20% 年化</div><div class="v num pos">+' + oos.lo.ann_ret.toFixed(2) + '%</div><div class="s">夏普 ' + oos.lo.sharpe.toFixed(2) + ' · 回撤 ' + oos.lo.mdd.toFixed(1) + '%</div></div>' +
+      '<div class="kpi"><div class="k">OOS 多空 Q5-Q1 年化</div><div class="v num pos">+' + oos.ls.ann_ret.toFixed(2) + '%</div><div class="s">净夏普 ' + oos.ls.sharpe.toFixed(2) + ' · 回撤 ' + oos.ls.mdd.toFixed(1) + '%</div></div>' +
+      '<div class="kpi"><div class="k">优化模型 vs 等权基准</div><div class="v num">' + oos.ls.sharpe.toFixed(2) + ' vs ' + eq.ls.sharpe.toFixed(2) + '</div><div class="s">ICIR 步进加权夏普提升 +' + (oos.ls.sharpe - eq.ls.sharpe).toFixed(2) + '</div></div>';
+
+    if (btChartInst) { try { btChartInst.dispose(); } catch (e) {} }
+    btChartInst = echarts.init(document.getElementById('btChart'));
+    btChartInst.setOption({
+      tooltip: { trigger: 'axis', confine: true },
+      legend: { top: 4 },
+      grid: { left: 48, right: 20, top: 36, bottom: 28 },
+      xAxis: { type: 'category', data: oos.dates, boundaryGap: false },
+      yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } } },
+      series: [
+        { name: '多头 Top 20% (净值)', type: 'line', data: oos.nav_lo, smooth: true, lineStyle: { width: 2.4, color: '#0d9488' }, itemStyle: { color: '#0d9488' } },
+        { name: '多空 Q5-Q1 (净值)', type: 'line', data: oos.nav_ls, smooth: true, lineStyle: { width: 2.4, color: '#2563eb' }, itemStyle: { color: '#2563eb' } },
+        { name: '全池等权基准', type: 'line', data: oos.nav_bm, smooth: true, lineStyle: { width: 1.6, type: 'dashed', color: '#94a3b8' }, itemStyle: { color: '#94a3b8' } }
+      ]
+    });
+
+    var mktMap = { A: 'A股 (沪深300+创业板+科创50)', HK: '港股 (港股通ADT>1000万)', US: '美股 (SPX500+NDX100)' };
+    document.getElementById('btMktBody').innerHTML = ['A', 'HK', 'US'].map(function (mk) {
+      var m = bt.oos_by_market[mk];
+      return '<tr><td><b>' + mktMap[mk] + '</b></td>' +
+        '<td class="num">' + m.ic_mean.toFixed(4) + '</td><td class="num">' + m.icir.toFixed(2) + '</td>' +
+        '<td class="num ' + (m.lo.ann_ret >= 0 ? 'pos' : 'neg') + '">' + m.lo.ann_ret.toFixed(2) + '%</td>' +
+        '<td class="num">' + m.lo.sharpe.toFixed(2) + '</td><td class="num neg">' + m.lo.mdd.toFixed(2) + '%</td>' +
+        '<td class="num ' + (m.ls.ann_ret >= 0 ? 'pos' : 'neg') + '">' + m.ls.ann_ret.toFixed(2) + '%</td>' +
+        '<td class="num">' + m.ls.sharpe.toFixed(2) + '</td><td class="num neg">' + m.ls.mdd.toFixed(2) + '%</td></tr>';
+    }).join('');
+
+    document.getElementById('btFacBody').innerHTML = SUMM.dimensions.map(function (dm) {
+      var st = (bt.factor_stats || {})[dm.key] || {};
+      var w = ((bt.weights || {}).ALL || {})[dm.key] || 0;
+      return '<tr><td><b>' + esc(dm.name) + '</b> <span class="mut" style="font-size:11px">(' + dm.key + ')</span></td>' +
+        '<td>' + esc(dm.card) + '</td><td>' + esc(dm.freq + ' · ' + dm.lag) + '</td><td>' + esc(dm.markets.join('/')) + '</td>' +
+        '<td class="num">' + (st.is_ic != null ? st.is_ic.toFixed(4) : '—') + '</td>' +
+        '<td class="num">' + (st.is_icir != null ? st.is_icir.toFixed(2) : '—') + '</td>' +
+        '<td class="num ' + ((st.oos_ic || 0) > 0 ? 'pos' : ((st.oos_ic || 0) < 0 ? 'neg' : '')) + '">' + (st.oos_ic != null ? st.oos_ic.toFixed(4) : '—') + '</td>' +
+        '<td class="num">' + (st.oos_icir != null ? st.oos_icir.toFixed(2) : '—') + '</td>' +
+        '<td class="num">' + (st.oos_hit != null ? st.oos_hit.toFixed(1) + '%' : '—') + '</td>' +
+        '<td class="num"><b>' + (w * 100).toFixed(1) + '%</b></td></tr>';
+    }).join('');
+  }
+
+  // Wire events
+  document.querySelectorAll('.top-tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.top-tab').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      var v = btn.getAttribute('data-view');
+      document.getElementById('viewPool').style.display = v === 'pool' ? '' : 'none';
+      document.getElementById('viewBacktest').style.display = v === 'backtest' ? '' : 'none';
+      if (v === 'backtest') renderBacktest();
+    });
+  });
+
+  document.querySelectorAll('[data-mkt]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('[data-mkt]').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      state.mkt = btn.getAttribute('data-mkt');
+      state.page = 1;
+      state.expanded = null;
+      renderKPIs();
+      renderTable();
+    });
+  });
+
+  document.querySelectorAll('[data-rk]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('[data-rk]').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      state.rk = btn.getAttribute('data-rk');
+      state.page = 1;
+      state.expanded = null;
+      renderKPIs();
+      renderTable();
+    });
+  });
+
+  document.getElementById('searchBox').addEventListener('input', function (e) {
+    state.q = e.target.value;
+    state.page = 1;
+    state.expanded = null;
+    renderKPIs();
+    renderTable();
+  });
+
+  document.querySelectorAll('th.sort').forEach(function (th) {
+    th.addEventListener('click', function () {
+      var k = th.getAttribute('data-sort');
+      if (state.sortKey === k) state.sortDir *= -1;
+      else { state.sortKey = k; state.sortDir = k === 'c' ? 1 : -1; }
+      renderTable();
+    });
+  });
+
+  document.getElementById('prevPage').addEventListener('click', function () { if (state.page > 1) { state.page--; renderTable(); } });
+  document.getElementById('nextPage').addEventListener('click', function () { state.page++; renderTable(); });
+
+  WorkBuddyFactorAPI.loadSummary().then(function (d) {
+    SUMM = d;
+    (d.dimensions || []).forEach(function (dm) { DIM_MAP[dm.key] = dm; });
+    document.getElementById('hdrAsof').textContent = '截至 ' + d.asof + ' · ' + d.counts.total + '只';
+    document.getElementById('mktAll').textContent = '全部 (' + d.counts.total + ')';
+    document.getElementById('mktA').textContent = 'A股 (' + d.counts.A + ')';
+    document.getElementById('mktHK').textContent = '港股 (' + d.counts.HK + ')';
+    document.getElementById('mktUS').textContent = '美股 (' + d.counts.US + ')';
+    renderKPIs();
+    renderTable();
+  }).catch(function (err) {
+    document.getElementById('tblBody').innerHTML = '<tr><td colspan="11" class="neg" style="text-align:center;padding:24px">加载失败：' + esc(err.message) + '</td></tr>';
+  });
+})();
+</script>
+</body>
+</html>
