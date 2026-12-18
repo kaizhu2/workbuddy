@@ -34,14 +34,14 @@ $hstechFin = [System.IO.File]::ReadAllText((Join-Path $Root "compare\fin-idx-hst
 $hs300Fin = [System.IO.File]::ReadAllText((Join-Path $Root "compare\fin-idx-shsz300.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 
 # FX rates from 2026-12-17 segments/data/co/US_PDD.json
-$pddSeg = [System.IO.File]::ReadAllText((Join-Path $Root "segments\data\co\US_PDD.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+$pddSeg = [System.IO.File]::ReadAllText((Join-Path $Root "onepager\data\co\US_PDD.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 $FX_USD_CNY = [double]$pddSeg.fx.CNY   # 6.7118
 $FX_USD_HKD = [double]$pddSeg.fx.HKD   # 7.8343
 $FX_HKD_CNY = $FX_USD_CNY / $FX_USD_HKD # 0.85672
 
 # Helper: Load segments/data/co JSON if present
 $segMap = @{}
-Get-ChildItem (Join-Path $Root "segments\data\co\*.json") | ForEach-Object {
+Get-ChildItem (Join-Path $Root "onepager\data\co\*.json") | ForEach-Object {
   $bn = $_.BaseName
   if ($bn -match '00700|09988|03690|09618|01024|09888|09999|01810|09626|00780|02400|09992|03888|00268|US_PDD|300059') {
     $j = [System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json

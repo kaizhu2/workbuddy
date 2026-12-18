@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-18 16:32",
+  "generated_at": "2026-12-18 17:41",
   "fx": {
-    "USDCNY": 6.6975,
+    "USDCNY": 6.7017,
     "HKDCNY": 0.8563,
-    "USDHKD": 7.8214,
-    "asof": "2026-12-17",
+    "USDHKD": 7.8263,
+    "asof": "2026-12-18",
     "source": "L1 Unified FX (PBOC/HKEX aligned)"
   },
   "color_convention": {
@@ -78,7 +78,7 @@
       "title": "ETF 资金流向",
       "data_file": "ETF/data.js",
       "workflow": "etf-data-update.yml",
-      "updated_at": "2026-12-18 08:12",
+      "updated_at": "2026-12-18 16:37",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -96,7 +96,7 @@
       "title": "技术面分析",
       "data_file": "technical/scores.json",
       "workflow": "daily-scores-update.yml",
-      "updated_at": "2026-12-18 09:26",
+      "updated_at": "2026-12-18 16:34",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -105,7 +105,7 @@
       "title": "股票多空",
       "data_file": "longshort/data.js",
       "workflow": "longshort-update.yml",
-      "updated_at": "2026-12-18 08:12",
+      "updated_at": "2026-12-18 16:36",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -123,7 +123,7 @@
       "title": "市场拥挤度",
       "data_file": "crowding/data.js",
       "workflow": "daily-data-update.yml",
-      "updated_at": "2026-12-18 13:59",
+      "updated_at": "2026-12-18 16:33",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -132,7 +132,7 @@
       "title": "估值带",
       "data_file": "peband/data/meta.json",
       "workflow": "peband-foreign-ratings.yml",
-      "updated_at": "2026-12-18 12:24",
+      "updated_at": "2026-12-18 16:31",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -164,20 +164,11 @@
       "age_days": 0,
       "label": "最新"
     },
-    "segments": {
-      "title": "业务分部透视",
-      "data_file": "segments/data/meta.json",
-      "workflow": "segments-daily.yml",
-      "updated_at": "2026-12-18 07:49",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
     "f13": {
       "title": "13F 机构持仓",
       "data_file": "13F/data.js",
       "workflow": "update-13f.yml",
-      "updated_at": "2026-12-18 15:57",
+      "updated_at": "2026-12-18 16:33",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -186,7 +177,7 @@
       "title": "基金季报重仓",
       "data_file": "jijinzhongcang/data.js",
       "workflow": "update-jijin.yml",
-      "updated_at": "2026-12-18 14:09",
+      "updated_at": "2026-12-18 16:36",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -195,7 +186,7 @@
       "title": "CCASS异动",
       "data_file": "CCASS/data.js",
       "workflow": "ccass-daily-update.yml",
-      "updated_at": "2026-12-18 13:01",
+      "updated_at": "2026-12-18 16:42",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -204,7 +195,7 @@
       "title": "公告查询",
       "data_file": "announcement/data/events.js",
       "workflow": "announcement-update.yml",
-      "updated_at": "2026-12-18 14:36",
+      "updated_at": "2026-12-18 16:47",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -213,7 +204,7 @@
       "title": "事件驱动分析",
       "data_file": "events/data.js",
       "workflow": "events-update.yml",
-      "updated_at": "2026-12-18 08:28",
+      "updated_at": "2026-12-18 16:32",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -231,7 +222,7 @@
       "title": "港股通分析",
       "data_file": "rutongfenxi/data.js",
       "workflow": "rutongfenxi-daily.yml",
-      "updated_at": "2026-12-18 12:19",
+      "updated_at": "2026-12-18 16:32",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -249,7 +240,7 @@
       "title": "汽车销量分析",
       "data_file": "auto/data/auto_data.js",
       "workflow": "auto-data-update.yml",
-      "updated_at": "2026-12-18 07:57",
+      "updated_at": "2026-12-18 16:33",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -303,7 +294,7 @@
       "title": "做空数据分析",
       "data_file": "short/data/hk.json",
       "workflow": "short-update.yml",
-      "updated_at": "2026-12-18 01:20",
+      "updated_at": "2026-12-18 17:21",
       "status": "ok",
       "age_days": 0,
       "label": "最新"

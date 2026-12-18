@@ -25,7 +25,7 @@ import emlib
 import company
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.normpath(os.path.join(HERE, '..', '..', 'segments', 'data'))
+DATA = os.path.normpath(os.path.join(HERE, '..', '..', 'onepager', 'data'))
 CO_DIR = os.path.join(DATA, 'co')
 TZ_BJ = timezone(timedelta(hours=8))
 

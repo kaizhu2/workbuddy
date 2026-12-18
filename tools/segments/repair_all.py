@@ -19,7 +19,7 @@ import segments as seg
 import company
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CO = os.path.normpath(os.path.join(HERE, '..', '..', 'segments', 'data', 'co'))
+CO = os.path.normpath(os.path.join(HERE, '..', '..', 'onepager', 'data', 'co'))
 TZ_BJ = timezone(timedelta(hours=8))
 
 

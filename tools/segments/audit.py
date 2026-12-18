@@ -9,7 +9,7 @@
 """
 import json, os, glob, sys
 
-CO = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'segments', 'data', 'co'))
+CO = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'onepager', 'data', 'co'))
 
 def norm(s): return ''.join(c for c in s if c.isalnum()).lower()
 

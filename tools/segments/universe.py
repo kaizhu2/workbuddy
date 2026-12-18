@@ -25,7 +25,7 @@ from datetime import datetime, timezone, timedelta
 import emlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.normpath(os.path.join(HERE, '..', '..', 'segments', 'data', 'universe.json'))
+OUT = os.path.normpath(os.path.join(HERE, '..', '..', 'onepager', 'data', 'universe.json'))
 TZ_BJ = timezone(timedelta(hours=8))
 
 INDICES = [

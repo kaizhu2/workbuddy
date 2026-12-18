@@ -157,7 +157,7 @@ def load_l3():
     return out
 
 def load_segments():
-    idx_p = os.path.join(ROOT, 'segments', 'data', 'index.json')
+    idx_p = os.path.join(ROOT, 'onepager', 'data', 'index.json')
     if not os.path.exists(idx_p):
         return {}
     items = json.load(open(idx_p, encoding='utf-8')).get('items') or []
@@ -170,7 +170,7 @@ def load_segments():
         else:
             k = c[2:] + ('.SH' if c.startswith('sh') else '.SZ')
         if k in by_code and by_code[k].get('file'):
-            fp = os.path.join(ROOT, 'segments', 'data', by_code[k]['file'])
+            fp = os.path.join(ROOT, 'onepager', 'data', by_code[k]['file'])
             if os.path.exists(fp):
                 co = json.load(open(fp, encoding='utf-8'))
                 ann = ((co.get('segments') or {}).get('annual') or [])

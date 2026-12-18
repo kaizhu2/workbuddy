@@ -1,8 +1,8 @@
 /* 业务分部 / 核心 KPI 嵌入模块 · SegEmbed
  *
  * 供公司一页纸（onepager）在「财报收入流向」后展示分业务成长图、在「基本面补充→关键指标」
- * 后展示核心 KPI。数据两层，与 ../segments/ 页面同口径：
- *   1) 已入库公司：读 ../segments/data/co/{mkt}_{code}.json（云端每日更新）
+ * 后展示核心 KPI。数据两层：
+ *   1) 已入库公司：读 ./data/co/{mkt}_{code}.json（云端每日更新）
  *   2) 未入库公司：浏览器端实时抓取兜底（移植 segments/app.js 的抓取逻辑，自包含 IIFE）
  *
  * 只暴露 window.SegEmbed = { load(sym), renderKpi(doc), renderChart(doc) }，
@@ -58,7 +58,7 @@ window.SegEmbed = (function () {
     return (sym.mkt === 'HK' && sym.hk5) ? (sym.hk5 + '.HK') : sym.code;
   }
   function coFile(sym) {
-    return '../segments/data/co/' + sym.mkt + '_' + snapCode(sym) + '.json';
+    return './data/co/' + sym.mkt + '_' + snapCode(sym) + '.json';
   }
 
   async function loadDoc(sym) {

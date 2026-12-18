@@ -42,7 +42,6 @@ MODULE_SPECS = {
     "compare":        ("compare/fin-data.json",             None,                         "同行业对比"),
     "fraud":          ("fraud/model.json",                  None,                         "财报质量筛查"),
     "onepager":       ("onepager/meta.json",                "onepager-daily.yml",         "公司一页纸"),
-    "segments":       ("segments/data/meta.json",           "segments-daily.yml",         "业务分部透视"),
     "f13":            ("13F/data.js",                       "update-13f.yml",             "13F 机构持仓"),
     "jijinzhongcang": ("jijinzhongcang/data.js",            "update-jijin.yml",           "基金季报重仓"),
     "ccass":          ("CCASS/data.js",                     "ccass-daily-update.yml",     "CCASS异动"),

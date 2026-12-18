@@ -1,6 +1,6 @@
 name: segments-daily-update
 
-# 业务分部透视：每天凌晨增量抓取股票池公司的分部收入 + 核心KPI
+# 公司一页纸分部+KPI快照：每天凌晨增量抓取股票池公司的分部收入 + 核心KPI（输出至 onepager/data/）
 #  - 重建股票池（成分变动）→ 补缺失公司 → 按最旧优先轮换刷新（--limit 控制当日量）
 #  - 可 workflow_dispatch 手动触发（页面「更新」按钮）
 on:
@@ -55,8 +55,8 @@ jobs:
           python3 - <<'PY'
           import json, subprocess
           now = subprocess.check_output(['bash','-lc',"TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M'"]).decode().strip()
-          json.dump({'generated': now, 'companies': 0}, open('segments/data/meta.json','w',encoding='utf-8'), ensure_ascii=False, indent=1)
-          open('segments/data/meta.json','a',encoding='utf-8').write('\n')
+          json.dump({'generated': now, 'companies': 0}, open('onepager/data/meta.json','w',encoding='utf-8'), ensure_ascii=False, indent=1)
+          open('onepager/data/meta.json','a',encoding='utf-8').write('\n')
           print('meta:', now)
           PY
 
@@ -64,7 +64,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add segments/ tools/segments/ || true
+          git add onepager/data/ tools/segments/ || true
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
