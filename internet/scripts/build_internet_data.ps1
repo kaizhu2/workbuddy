@@ -6,7 +6,7 @@
 #      peband/data/foreign-ratings (2026-12-17)、macro/data.json (2026-12-17)、compare/fin-idx
 #   3. 修复所有数据口径缺陷（美股汇率重除、双地上市重复、微博美元误作人民币、网易/泡泡玛特空缺、
 #      负基数扭亏增速显示、电商漏拼多多、游戏误混分众传媒、各子页复制粘贴错误脚注）
-#   4. 构建 12 大投研页面（新增：政策与监管、宏观与AI、投资建议决策矩阵）
+#   4. 构建 12 大投研页面（政策监管、宏观与AI、投资建议决策矩阵）
 # ==============================================================================
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -214,7 +214,7 @@ $universeSpec = @(
     action='推荐（A股稳健红利+顺周期期权），适合作为互联网组合中的低波动现金流资产。'
   },
   @{
-    id='300059'; name='东方财富'; ticker='300059.SZ'; adr=''; mkt='CN'; sector='云与硬件'; subSectors='互联网券商/金融科技';
+    id='300059'; name='东方财富'; ticker='300059.SZ'; adr=''; mkt='CN'; sector='金融科技'; subSectors='互联网券商/金融科技';
     segKey='300059.SZ'; flowKey=''; ratKey=''; oldKey='东方财富';
     tsy=1.5; buybackNote='适度分红，利润留存支撑两融资本金';
     sFund=24; sVal=16; sRet=6; sPol=12; sFlow=9;
@@ -223,7 +223,7 @@ $universeSpec = @(
     action='推荐（A股流动性高弹性beta标的），顺市场交投趋势配置，警惕成交缩量回撤。'
   },
   @{
-    id='688111'; name='金山办公'; ticker='688111.SH'; adr=''; mkt='CN'; sector='云与硬件'; subSectors='AI办公/SaaS';
+    id='688111'; name='金山办公'; ticker='688111.SH'; adr=''; mkt='CN'; sector='软件SaaS'; subSectors='AI办公/SaaS';
     segKey=''; flowKey=''; ratKey=''; oldKey='金山办公';
     tsy=1.5; buybackNote='稳健现金分红';
     sFund=22; sVal=11; sRet=6; sPol=14; sFlow=9;
@@ -232,7 +232,7 @@ $universeSpec = @(
     action='中性持有，优质核心资产但当前36×PE性价比一般，等待估值回落至25×以下或AI订阅超预期。'
   },
   @{
-    id='01810'; name='小米集团-W'; ticker='01810.HK'; adr=''; mkt='HK'; sector='云与硬件'; subSectors='智能硬件/IoT/智能汽车';
+    id='01810'; name='小米集团-W'; ticker='01810.HK'; adr=''; mkt='HK'; sector='智能硬件'; subSectors='智能硬件/IoT/智能汽车';
     segKey='01810.HK'; flowKey='01810'; ratKey='1810.HK'; oldKey='小米集团-W';
     tsy=2.2; buybackNote='年内回购136亿港元（约占市值2.2%）';
     sFund=19; sVal=16; sRet=7; sPol=11; sFlow=8;
@@ -241,7 +241,7 @@ $universeSpec = @(
     action='中性持有，等待手机毛利率企稳及汽车月交付/盈利拐点确认后再加仓。'
   },
   @{
-    id='03888'; name='金山软件'; ticker='03888.HK'; adr=''; mkt='HK'; sector='云与硬件'; subSectors='办公软件/游戏/云';
+    id='03888'; name='金山软件'; ticker='03888.HK'; adr=''; mkt='HK'; sector='软件SaaS'; subSectors='办公软件/游戏/云';
     segKey='03888.HK'; flowKey='03888'; ratKey='3888.HK'; oldKey='金山软件';
     tsy=1.5; buybackNote='股息率0.63%+少量回购';
     sFund=17; sVal=18; sRet=6; sPol=12; sFlow=6;
@@ -268,7 +268,7 @@ $universeSpec = @(
     action='中性持有（严守右侧信号），等待竞争对手补贴收缩及单季核心本地商业OPM企稳再行加仓。'
   },
   @{
-    id='00268'; name='金蝶国际'; ticker='00268.HK'; adr=''; mkt='HK'; sector='云与硬件'; subSectors='企业级ERP/云SaaS';
+    id='00268'; name='金蝶国际'; ticker='00268.HK'; adr=''; mkt='HK'; sector='软件SaaS'; subSectors='企业级ERP/云SaaS';
     segKey='00268.HK'; flowKey='00268'; ratKey='0268.HK'; oldKey='金蝶国际';
     tsy=0.0; buybackNote='暂无分红，聚焦云转型现金流';
     sFund=18; sVal=13; sRet=4; sPol=13; sFlow=6;
@@ -540,15 +540,14 @@ $subSectorMeta = @(
       [ordered]@{ name='携程集团-S'; rating='推荐'; note='80%毛利绝对龙头，CY27E PE回落至14.4×' }
     )
   },
-  [ordered]@{ id='others'; name='云与硬件'; stance='标配偏多'; tone='pos'; prosperity=76; competition=70; policy=82; valuation=64; score=72; topPicks='阿里巴巴(AI云)、东方财富、金山办公(逢低)';
-    summary='AI基础设施（阿里云/腾讯企服/百度智能云）成为互联网板块确定性最高的新增收入引擎，且“双备案”合规门槛强化大厂算力与模型护城河；但AI CapEx短期挤压自由现金流，SaaS与硬件估值对高美债利率仍敏感。';
-    falsify='阿里云AI收入增速骤降；国产算力芯片供给受限导致CapEx无法转化为公有云收入；智能手机毛利持续恶化。';
+  [ordered]@{ id='cloud'; name='云'; stance='标配偏多'; tone='pos'; prosperity=76; competition=70; policy=82; valuation=64; score=72; topPicks='阿里巴巴-W、腾讯控股、金山云';
+    summary='AI算力需求外溢使云计算重回加速：阿里AI云与算力服务单季609.7亿元（同比+66.5%）、连续四季加速，是国内最直接的“卖水人”；腾讯金融科技及企业服务636.6亿元（+9.4%）稳健但含支付口径；金山云公有云+57.3%弹性最大但盈利未转正。政策端“双备案”强化大厂算力与模型护城河，风险在千亿级CapEx对自由现金流的挤压。';
+    falsify='阿里云AI收入增速回落至30%以下或CapEx无法转化为云收入；腾讯企业服务增速跌破8%；国产算力芯片供给受限；云厂商重启价格战导致毛利率下行。';
     picks=@(
-      [ordered]@{ name='阿里巴巴-W'; rating='强烈推荐'; note='AI云FY27H1达1094亿，国内最大AI卖水人' },
-      [ordered]@{ name='东方财富'; rating='推荐'; note='CY26营收+28.3%，A股活跃度核心beta' },
-      [ordered]@{ name='金山办公'; rating='中性持有'; note='84.5%毛利+AI付费顺风，但36×PE偏贵' },
-      [ordered]@{ name='小米集团-W'; rating='中性持有'; note='人车家生态强，但CY26承压+空头29.9%' },
-      [ordered]@{ name='金蝶国际'; rating='中性持有'; note='云转型稳健但高PE受美债压制' }
+      [ordered]@{ name='阿里巴巴-W'; rating='强烈推荐'; note='AI云单季610亿（+66.5%），国内最大AI卖水人' },
+      [ordered]@{ name='腾讯控股'; rating='强烈推荐'; note='企服单季637亿（+9.4%），云+AI双引擎，PE 11.4×' },
+      [ordered]@{ name='金山云'; rating='中性持有'; note='公有云+57.3%，收入加速但尚未盈利（PS 1.2×）' },
+      [ordered]@{ name='百度集团-SW'; rating='中性持有'; note='智能云未单独披露，PB 0.53×深度低估' }
     )
   },
   [ordered]@{ id='电商'; name='电商'; stance='标配'; tone='neutral'; prosperity=60; competition=64; policy=66; valuation=84; score=68; topPicks='阿里巴巴-W、拼多多、京东集团-SW';
@@ -561,7 +560,7 @@ $subSectorMeta = @(
       [ordered]@{ name='唯品会'; rating='谨慎回避'; note='连续负增长，低PE难逃价值陷阱' }
     )
   },
-  [ordered]@{ id='视频'; name='视频与内容'; stance='标配'; tone='neutral'; prosperity=64; competition=58; policy=68; valuation=68; score=64; topPicks='泡泡玛特、哔哩哔哩-W（回避快手/爱奇艺）';
+  [ordered]@{ id='视频'; name='视频'; stance='标配'; tone='neutral'; prosperity=64; competition=58; policy=68; valuation=68; score=64; topPicks='泡泡玛特、哔哩哔哩-W（回避快手/爱奇艺）';
     summary='赛道内部剧烈分化，严禁“买赛道”而必须精选阿尔法：B站时长破2小时带动广告+20%、泡泡玛特以44.5% ROE领跑IP出海；反观快手Q3转亏且淡仓超10%、爱奇艺持续亏损，广电《微短剧发展管理办法》加速内容洗牌利好头部合规方。';
     falsify='B站广告增速失速；泡泡玛特海外同店增速下滑；快手直播电商GMV持续萎缩。';
     picks=@(
@@ -592,7 +591,7 @@ $ovSectorViews = @(
     name='互联网板块总览'; stance='标配偏多 · 精选阿尔法'; tone='pos'; goto='strategy';
     summary='“基本面结构分化 + 政策国内转暖海外承压 + 估值处历史深折价区”。US10Y 4.84% 与弱社零 +0.5% 制约全面拔估值，但头部现金牛的“盈利韧性 + 5%以上股东回报 + AI变现”已构筑坚实底部。';
     points=@(
-      [ordered]@{ k='配置主线'; v='：超配【游戏、广告、在线旅行】，标配【云与硬件、电商、视频】，低配【本地生活】' },
+      [ordered]@{ k='配置主线'; v='：超配【游戏、广告、在线旅行】，标配【云、电商、视频】，低配【本地生活】' },
       [ordered]@{ k='核心首选'; v='：腾讯控股、网易-S、同程旅行、心动公司、阿里巴巴-W（点击进入全量22股投资建议）' },
       [ordered]@{ k='规避/空头'; v='：快手-W（基本面+筹码共振偏空）、爱奇艺、唯品会、微博-SW' }
     );
@@ -621,15 +620,15 @@ foreach ($st in ($masterStocks | Where-Object { $_.rating -in @('强烈推荐','
 }
 
 $tabOverview = [ordered]@{
-  id = 'overview'; label = '投研总览';
+  id = 'overview'; label = '总览';
   hero = [ordered]@{
     eyebrow = 'CHINA INTERNET BUY-SIDE RESEARCH TERMINAL · 2026-12-17';
     title = '中国互联网：<em>从行业数据到个股决策</em>';
     lead = '基于<b>政策监管、宏观AI周期、七大细分行业格局与高频数据、22家核心公司统一口径财报与筹码面</b>，通过透明可复算的多因子框架，直接输出各子板块配置结论与逐只个股投资建议。所有汇率与双地上市口径已全面校准。';
     kpis = @(
       [ordered]@{ label='覆盖核心标的'; num=22; unit='家'; sub='港股16 / 美股3 / A股3（已去重）' },
-      [ordered]@{ label='子板块配置建议'; raw='<span class="up">3超配</span> · 3标配 · <span class="down">1低配</span>'; sub='超配：游戏 / 广告 / 在线旅行' },
-      [ordered]@{ label='个股评级分布'; raw="<span class='up'>$($nStrong)强推</span> · $($nBuy)推荐 · $($nHold)中性 · <span class='down'>$($nAvoid)回避</span>"; sub='全量22只个股量化+基本面打分' },
+      [ordered]@{ label='子板块配置建议'; raw='<span class="kchips"><span class="kchip strong"><b>3</b>超配</span><span class="kchip hold"><b>3</b>标配</span><span class="kchip avoid"><b>1</b>低配</span></span>'; sub='超配：游戏 / 广告 / 在线旅行' },
+      [ordered]@{ label='个股评级分布'; raw="<div class='kdist'><div class='kd-bar'><i style='width:22.7%;background:#c8322b'></i><i style='width:31.8%;background:#2b5f8a'></i><i style='width:27.3%;background:#a9812f'></i><i style='width:18.2%;background:#1f8a5f'></i></div><div class='kd-legend'><span class='kd-l strong'><b>$($nStrong)</b>强推</span><span class='kd-l buy'><b>$($nBuy)</b>推荐</span><span class='kd-l hold'><b>$($nHold)</b>中性</span><span class='kd-l avoid'><b>$($nAvoid)</b>回避</span></div></div>"; sub='全量22只个股量化+基本面打分' },
       [ordered]@{ label='恒生科技 / US10Y'; raw='3,551 <span class="u">/ 4.84%</span>'; sub='板块 CY27E PE 中位 13.7×（历史低位）' }
     )
   };
@@ -677,10 +676,10 @@ $tabOverview = [ordered]@{
 
 # ==================== TAB 2: POLICY & REGULATION (NEW!) ====================
 $tabPolicy = [ordered]@{
-  id = 'policy'; label = '政策与监管';
+  id = 'policy'; label = '政策监管';
   hero = [ordered]@{
     eyebrow = 'POLICY & REGULATORY FRAMEWORK · VALUATION ERP ANCHOR';
-    title = '互联网政策与监管：<em>常态化、反内卷与出海博弈</em>';
+    title = '互联网政策监管：<em>常态化、反内卷与出海博弈</em>';
     lead = '中国互联网估值的核心折价来自<b>监管不确定性（ERP）</b>。2025–2026年政策重心已完成从“反垄断集中整改”向<b>“国内反内卷+合规提质+AI赋能”</b>的历史性切换；但与此同时，<b>欧美取消小额包裹免税（T86/欧盟150欧）</b>与<b>骑手社保刚性化</b>构成新的结构性变量。';
     kpis = @(
       [ordered]@{ label='国内政策周期'; raw='<span class="up">常态化偏暖</span>'; sub='反内卷 + 版号高发 + AI双备案' },
@@ -714,7 +713,7 @@ $tabPolicy = [ordered]@{
       )
     },
     [ordered]@{
-      type = 'policyMatrix'; title = '中国互联网政策与监管六大维度全景矩阵';
+      type = 'policyMatrix'; title = '中国互联网政策监管六大维度全景矩阵';
       subtitle = '涵盖国内反内卷、财税合规、游戏版号、AI双备案、骑手社保与海外跨境关税六大核心战线';
       items = @(
         [ordered]@{
@@ -778,14 +777,14 @@ $tabPolicy = [ordered]@{
         [ordered]@{ sector='云与AI/SaaS'; domPol=86; extPol=62; netTone='温和受益'; driver='大模型双备案壁垒 + 信创采购；海外高端AI芯片出口限制'; impact='国内政企云订单集中，但算力芯片国产替代推高初期CapEx'; stocks='阿里AI云、金山办公(+)' },
         [ordered]@{ sector='广告'; domPol=76; extPol=78; netTone='常态化'; driver='算法透明度与AI内容标识、涉税报送规范直播投流'; impact='规范灰产投放，预算加速向腾讯/B站等头部合规平台集中'; stocks='腾讯、B站、分众(+)' },
         [ordered]@{ sector='在线旅行'; domPol=70; extPol=74; netTone='常态化'; driver='机酒退改透明、禁止大数据杀熟与反垄断常态监测；出境签证放宽'; impact='合规改造成本极低，签证便利化持续拉动出境与入境游增量'; stocks='同程、携程(中性偏暖)' },
-        [ordered]@{ sector='视频与内容'; domPol=68; extPol=70; netTone='结构性'; driver='《微短剧发展管理办法》分类分层审核 + 直播涉税报送'; impact='中小低俗短剧与灰色主播加速出清，利好B站/泡泡玛特等正规IP生态'; stocks='B站、泡泡玛特(+) / 快手(-)' },
+        [ordered]@{ sector='视频'; domPol=68; extPol=70; netTone='结构性'; driver='《微短剧发展管理办法》分类分层审核 + 直播涉税报送'; impact='中小低俗短剧与灰色主播加速出清，利好B站/泡泡玛特等正规IP生态'; stocks='B站、泡泡玛特(+) / 快手(-)' },
         [ordered]@{ sector='电商'; domPol=76; extPol=38; netTone='分歧'; driver='国内反内卷+取消强制仅退款（偏暖） vs 美T86取消+欧150欧改革（偏空）'; impact='国内利润率获支撑，但跨境出海模式重塑大幅压制拼多多估值倍数'; stocks='阿里、京东(国内+) / 拼多多(出海-)' },
         [ordered]@{ sector='本地生活'; domPol=54; extPol=80; netTone='承压'; driver='骑手社保全面推广（五险一金/50%补贴）+ 平台反内卷约谈'; impact='短期履约成本刚性上升叠加补贴战冲击利润，中期反内卷有望托底'; stocks='美团、京东外卖(短期-)' }
       );
       note = '评级说明：国内政策温度 ≥75 为宽松/鼓励，60-74 为常态化，&lt;60 为阶段性承压；海外政策温度主要反映美国关税/芯片禁令与欧盟DSA影响。'
     },
     [ordered]@{
-      type = 'timeline'; title = '2024–2026 中国互联网重大政策与监管演进时间轴';
+      type = 'timeline'; title = '2024–2026 中国互联网重大政策监管演进时间轴';
       sub = '追踪改变行业盈利预期与估值溢价（ERP）的关键法规与监管节点';
       items = @(
         [ordered]@{ date='2026-11-30'; title='国家新闻出版署发放 11 月游戏版号 212 款（国产 205 + 进口 7），同比 +15.2%，多端审批常态化'; impact='positive'; ticker='游戏板块'; confidence=95; source='NPPA官方 · A类' },
@@ -992,7 +991,7 @@ function Upgrade-SubsectorTab($tabId, $newLabel, $newLead, $customFix) {
       if ($b.type -eq 'table' -and $b.title -match '公司披露用户指标') { $newBlocks += $b }
       if ($b.type -eq 'chart' -and $b.title -match '主要平台月活对比') { $newBlocks += $b }
     }
-  } elseif ($tabId -eq 'others') {
+  } elseif ($tabId -eq 'cloud') {
     # Keep 腾讯分部明细
     foreach ($b in $old.blocks) {
       if ($b.type -eq 'table' -and $b.title -match '腾讯分部明细') { $newBlocks += $b }
@@ -1061,9 +1060,9 @@ $tabGame = Upgrade-SubsectorTab '游戏' '游戏' '网络游戏研发与发行�
 
 $tabLocal = Upgrade-SubsectorTab '本地生活' '本地生活' '到店/到家/即时零售与本地配送。美团核心本地商业为主体，阿里淘宝闪购与京东外卖/物流构成强冲击。2026年受补贴战与骑手社保全面落地双重挤压，短期低配观望盈利拐点。' $null
 $tabOta   = Upgrade-SubsectorTab '在线旅行' '在线旅行' 'OTA 在线旅游平台，携程（73.9%）与同程（26.1%）双寡头格局极佳。国内居民出游韧性强于实物消费，叠加出境游与 Trip.com 全球化增量，为当前高确定性超配赛道。' $null
-$tabVideo = Upgrade-SubsectorTab '视频' '视频与内容' '长/短视频、内容社区与 IP 衍生消费（快手、B站、爱奇艺、泡泡玛特）。板块内部剧烈分化：B站广告加速、泡泡玛特高ROE出海领跑；快手业绩失速且高淡仓承压，爱奇艺续亏回避。' $null
-$tabOther = Upgrade-SubsectorTab 'others' '云与硬件' 'AI 云计算（阿里AI云/腾讯企服/百度智能云）、智能硬件与汽车（小米）、企业软件/AI办公（金山办公/金蝶）及互联网券商（东方财富）。AI算力变现是当前核心主线。' $null
-$tabOther.hero.title = '云与硬件：<em>AI算力、终端与SaaS格局</em>'
+$tabVideo = Upgrade-SubsectorTab '视频' '视频' '长/短视频、内容社区与 IP 衍生消费（快手、B站、爱奇艺、泡泡玛特）。板块内部剧烈分化：B站广告加速、泡泡玛特高ROE出海领跑；快手业绩失速且高淡仓承压，爱奇艺续亏回避。' $null
+$tabOther = Upgrade-SubsectorTab 'cloud' '云' 'AI 云计算（阿里AI云/腾讯企服/金山云/百度智能云）。AI 算力变现是当前核心主线；本页仅保留云业务相关公司（阿里、腾讯、金山云、百度），以真实分部口径还原增长、份额与估值。' $null
+$tabOther.hero.title = '云：<em>AI 算力周期与公有云格局</em>'
 
 # ==================== TAB 11: CORE COMPANIES (FIXED & ENRICHED!) ====================
 function Make-YearRows($yr) {
@@ -1313,7 +1312,7 @@ $newMeta = [ordered]@{
   en = 'Internet Sector Research';
   desc = '中国互联网行业买方投研终端：宏观AI周期、政策监管全景、七大细分行业格局与高频数据、22家核心公司统一口径财报估值，以及数据驱动的子板块配置与个股投资建议矩阵。';
   asof = '2026-12-17';
-  updated = '2026-12-17（全面重构：新增政策监管/宏观AI/22股投资建议矩阵，修复美股汇率与双地重复口径）';
+  updated = '2026-12-18（导航精简为总览/政策监管/视频/云；云页聚焦云计算公司；统一标签与表格样式）';
   footerIntro = '面向专业买方的中国互联网行业投研终端。完整贯通“政策监管→宏观与AI周期→七大子板块格局与高频追踪→22家核心公司统一口径估值→多因子个股投资建议与证伪清单”研究闭环。';
   sources = $oldData.meta.sources;
   updateNote = '已融合本地 segments 实盘财务/估值(2026-12-17)、short 港美股日度沽空与SFC淡仓(2026-12-16)、foreign-ratings 外资大行一致目标价(2026-12-17)、macro 全球宏观与指数(2026-12-17) 及国家统计局/NPPA/Apple iOS 畅销榜。';

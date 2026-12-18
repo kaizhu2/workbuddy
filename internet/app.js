@@ -181,8 +181,8 @@
       xAxis: { type: 'category', boundaryGap: false, data: cfg.months || [], axisLine: { show: false }, axisTick: { show: false },
         axisLabel: { color: '#6b7580', fontSize: 9.5, interval: Math.max(0, Math.floor((cfg.months || []).length / 8)), formatter: function (v) { return v.slice(2); } } },
       yAxis: [
-        { type: 'value', scale: true, name: cfg.y1name || '指数', nameTextStyle: { color: '#9aa3ad', fontSize: 9 }, splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 9.5 } },
-        { type: 'value', name: cfg.y2name || '成交额', nameTextStyle: { color: '#9aa3ad', fontSize: 9 }, splitLine: { show: false }, axisLabel: { color: '#6b7580', fontSize: 9.5 } }
+        { type: 'value', scale: true, splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 9.5 } },
+        { type: 'value', splitLine: { show: false }, axisLabel: { color: '#6b7580', fontSize: 9.5 } }
       ],
       series: series
     };
@@ -199,7 +199,7 @@
       return '<div class="ii-row"><div class="ii-rk">' + (i + 1) + '</div>'
         + '<div class="ii-nm"><b>' + esc(s.name) + '</b><span class="ii-mkt">' + esc(s.mkt || '') + '</span></div>'
         + '<div class="ii-bar"><i style="width:' + w + '%"></i></div>'
-        + '<div class="ii-rev">' + fx(s.rev, 0) + '<small>亿</small></div>'
+        + '<div class="ii-rev">' + fx(s.rev, (d.shares.digits != null ? d.shares.digits : 0)) + '<small>亿</small></div>'
         + '<div class="ii-sh">' + fx(s.share, 1) + '%</div>'
         + '<div class="ii-det">' + detail + '</div></div>';
     }).join('');
@@ -727,7 +727,8 @@
       return o;
     });
     var yAxes = cfg.yAxes || [{ type: 'value', name: cfg.yName || '', axisLabel: { formatter: cfg.yFmt || null } }];
-    yAxes = yAxes.map(function (y) { return Object.assign({ type: 'value', splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 10, formatter: y.formatter || cfg.yFmt || null }, axisLine: { show: false }, axisTick: { show: false }, name: y.name || '' }, y); });
+    // 右轴单位已写在对应系列名里，再画轴名会与图例在右上角重叠，故右轴不显示轴名（与消费参考终端一致）
+    yAxes = yAxes.map(function (y, i) { return Object.assign({ type: 'value', splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 10, formatter: y.formatter || cfg.yFmt || null }, axisLine: { show: false }, axisTick: { show: false }, name: i > 0 ? '' : (y.name || ''), nameTextStyle: { color: '#9aa3ad', fontSize: 10, padding: [0, 0, 4, 0] } }, y, i > 0 ? { name: '' } : {}); });
     return {
       animationDuration: 600,
       grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || 52, top: cfg.gridTop || 34, bottom: 44 },
@@ -1071,6 +1072,7 @@
 
   /* ---------- 导航事件 ---------- */
   function go(id, skipHash) {
+    if (id === 'others') id = 'cloud'; // 兼容旧链接 #others（原「云与硬件」页）
     var tab = D.tabs.find(function (t) { return t.id === id; }) || D.tabs[0];
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === tab.id); });
     if (!skipHash && history.replaceState) { try { history.replaceState(null, '', '#' + encodeURIComponent(tab.id)); } catch (_) {} }

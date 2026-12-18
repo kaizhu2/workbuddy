@@ -136,7 +136,7 @@ th:first-child,td:first-child{text-align:left}
 td{padding:8px;border-bottom:1px solid var(--line2);text-align:right;font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:0}
 tbody tr:hover{background:#fafbfc}
-.tw{overflow-x:auto;max-width:100%}
+.tw{overflow-x:hidden;max-width:100%}
 
 /* chips */
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
@@ -356,9 +356,7 @@ footer code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11px;
 .expbtn b{display:block;font-size:13px;color:#27435f}
 .expbtn span{display:block;font-size:10.5px;color:var(--ink3);margin-top:3px;line-height:1.5}
 
-/* 汽车页遵循香港市场涨绿跌红习惯，与参考数据台及图表 MC 配色一致；
-   ETF 视觉框架（布局/卡片/导航/更新条）保持不变 */
-:root{--up:#12874a;--down:#c8362b;}
+/* 互联网板块统一采用 A 股习惯：涨红跌绿（与消费板块参考终端一致） */
 .logo i{background:#c8322b;box-shadow:0 0 0 3px rgba(200,50,43,.13)}
 
 /* ============================================================
@@ -566,6 +564,34 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .k-v .num{font-size:23px}
 .k-v .u{font-size:12px;color:var(--ink3);font-weight:500;margin-left:2px}
 .k-s{font-size:10.5px;color:var(--ink3);margin-top:4px}
+/* KPI 卡片（总览/政策/宏观/投资建议头部） */
+.kpis .kpi{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:12px 14px 12px 16px;box-shadow:var(--shadow);overflow:hidden;min-width:0}
+.kpis .kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ac,var(--blue))}
+.kpis .kpi:nth-child(4n+1){--ac:#2b5f8a}
+.kpis .kpi:nth-child(4n+2){--ac:#a9812f}
+.kpis .kpi:nth-child(4n+3){--ac:#c8322b}
+.kpis .kpi:nth-child(4n+4){--ac:#5b4a8a}
+.kpis .k-v{font-size:23px;margin-top:2px}
+.kpis .k-v .num{font-size:22px}
+.kpis .k-s{margin-top:5px;line-height:1.45}
+/* 配置建议：彩色胶囊 */
+.kchips{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px;letter-spacing:normal}
+.kchip{display:inline-flex;align-items:baseline;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:6px;line-height:1.45;white-space:nowrap}
+.kchip b{font-size:15px;font-weight:800;margin-right:3px;font-variant-numeric:tabular-nums}
+.kchip.strong{background:rgba(200,50,43,.09);color:#c8322b}
+.kchip.hold{background:#f1f3f6;color:#3d4750}
+.kchip.avoid{background:rgba(31,138,95,.10);color:#1f8a5f}
+/* 评级分布：分段条 + 计数图例 */
+.kdist{display:flex;flex-direction:column;gap:5px;margin-top:3px;max-width:230px;letter-spacing:normal}
+.kd-bar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:#eef1f4}
+.kd-bar i{display:block;height:100%}
+.kd-legend{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px;font-weight:600;color:var(--ink3);line-height:1.35}
+.kd-l b{font-size:13px;font-weight:800;margin-right:2px;font-variant-numeric:tabular-nums}
+.kd-l.strong b{color:#c8322b}
+.kd-l.buy b{color:#2b5f8a}
+.kd-l.hold b{color:#a9812f}
+.kd-l.avoid b{color:#1f8a5f}
 /* 观点卡 */
 .viewpoint{padding:16px 18px}
 .vp-h{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
@@ -584,18 +610,28 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .tc-sub{font-size:11px;color:var(--ink3);margin-top:2px}
 .btn-mini{font-size:11px;font-weight:600;color:var(--blue);background:#f2f6fa;border:1px solid #dce6ef;border-radius:7px;padding:4px 10px;cursor:pointer;white-space:nowrap}
 .btn-mini:hover{background:#e7eff7}
-.t-scroll{overflow-x:auto}
-.dtable{width:100%;border-collapse:collapse;font-size:12.3px;font-variant-numeric:tabular-nums}
-.dtable th{font-size:10.8px;color:var(--ink3);font-weight:600;padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap;background:#fbfcfd;position:sticky;top:0}
+/* 表格自适应：取消横向滚动，单元格自动换行（数值列保持齐整，文本列保留完整词组） */
+.t-scroll{overflow-x:hidden;width:100%}
+.dtable{width:100%;table-layout:auto;border-collapse:collapse;font-size:11.6px;font-variant-numeric:tabular-nums}
+.dtable th{font-size:10.6px;color:var(--ink3);font-weight:600;padding:6px 7px;border-bottom:1px solid var(--line);white-space:normal;line-height:1.4;background:#fbfcfd;position:sticky;top:0}
 .dtable th.tr,.dtable td.tr{text-align:right}
 .dtable th.tl,.dtable td.tl{text-align:left}
 .dtable th.sortable{cursor:pointer;user-select:none}
 .dtable th.sortable:hover{color:var(--blue)}
 .th-u{color:#9aa3ad;font-weight:400;margin-left:2px}
-.dtable td{padding:7px 9px;border-bottom:1px solid var(--line2);white-space:nowrap}
-.dtable td.wrapcell{white-space:normal;min-width:150px;max-width:280px;line-height:1.55}
+.dtable td{padding:6px 7px;border-bottom:1px solid var(--line2);white-space:normal;line-height:1.45;overflow-wrap:break-word}
+.dtable td.tl,.dtable th.tl{word-break:keep-all}
+/* 数值单元格不换行，保持紧凑对齐 */
+.dtable td.tr,.dtable th.tr{white-space:nowrap}
+.dtable td.wrapcell{white-space:normal;min-width:110px;max-width:300px;line-height:1.5}
 .dtable tbody tr:hover{background:#fafbfc}
 .dtable tbody tr:last-child td{border-bottom:none}
+/* 行级强调：合计行 / 合计同比行 */
+.dtable tbody tr.tr-em td{font-weight:700;background:#f7f9fb;border-top:1px solid #e2e8ee;color:var(--ink)}
+.dtable tbody tr.tr-em:hover td{background:#f2f6fa}
+.dtable tbody tr.tr-pct td{font-weight:700;background:#fdf7f6;color:var(--ink)}
+.dtable tbody tr.tr-pct:hover td{background:#fbefed}
+.dtable tbody tr.tr-pct td.tl{font-weight:600;color:var(--ink2)}
 .cell-u{color:#9aa3ad;font-size:10px;margin-left:2px}
 .tc-note{font-size:11px;color:var(--ink3);line-height:1.6;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
 .tc-note b{color:var(--ink2)}
@@ -610,6 +646,10 @@ footer .fhd{font-weight:700;color:var(--ink2);margin-bottom:6px}
 .pill.good{background:#e7f4ee;color:#1a7a53}
 .pill.warn{background:#fbf3e2;color:#96701f}
 .pill.cool{background:#eaf1f7;color:#2b5f8a}
+/* 市场标签色：美股 / A股 / 港股（与消费参考终端一致） */
+.pill.us{background:#eef1f4;color:#4a5b6c}
+.pill.a{background:rgba(200,50,43,.11);color:#c8322b}
+.pill.hk{background:#fbf3e2;color:#96701f}
 .rank{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;background:#f0f2f5;color:var(--ink2);font-size:10.5px;font-weight:700}
 .bgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:900px){.bgrid{grid-template-columns:1fr}}
@@ -819,10 +859,13 @@ footer b{color:var(--ink2)}
 
 /* ============ 互联网行业重构 · 新组件 ============ */
 /* 行业介绍 + 份额 */
-.ii-card .kpis{margin:0 0 4px}
+.ii-card .kpis{margin:0 0 12px;grid-template-columns:repeat(3,1fr)}
+@media(max-width:860px){.ii-card .kpis{grid-template-columns:repeat(2,1fr)}}
 .ii-desc{font-size:12.5px;line-height:1.75;color:var(--ink2);padding:10px 2px 14px;border-bottom:1px solid var(--line2);margin-bottom:6px}
 .ii-hd{display:grid;grid-template-columns:30px 1fr 110px 90px 60px;gap:8px;font-size:10.5px;color:var(--ink3);padding:8px 4px 6px;font-weight:600}
-.ii-hd span:nth-child(3),.ii-hd span:nth-child(4),.ii-hd span:nth-child(5){text-align:right}
+.ii-hd span:nth-child(1){grid-column:1/3;text-align:left}
+.ii-hd span:nth-child(2){grid-column:3/5;text-align:right}
+.ii-hd span:nth-child(3){grid-column:5;text-align:right}
 .ii-row{display:grid;grid-template-columns:30px 1fr 110px 90px 60px;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line2);font-size:12px}
 .ii-row:hover{background:#fafbfc}
 .ii-rk{color:var(--ink3);font-weight:700;font-size:11px}
@@ -837,6 +880,14 @@ footer b{color:var(--ink2)}
 .ii-det{grid-column:2/-1;font-size:10px;color:var(--ink3);line-height:1.5;margin-top:-2px}
 /* 市值加权标签 */
 .cw-note{min-height:18px}
+/* 切换标签：与消费板块参考终端一致的 yt-tabs 样式 */
+.yt-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px;border-bottom:1px solid var(--line)}
+.yt-tab{font-family:inherit;font-size:12px;font-weight:600;color:var(--ink3);background:transparent;border:0;
+  border-bottom:2px solid transparent;padding:7px 14px;cursor:pointer;border-radius:6px 6px 0 0;white-space:nowrap}
+.yt-tab:hover{color:var(--ink);background:#f4f6f8}
+.yt-tab.on{color:var(--up);border-bottom-color:var(--up);background:#fff}
+.yt-note{margin-bottom:0}
+.mc-note{margin-top:4px}
 /* 年度表格标签与面板 */
 .yt-pane{display:none}.yt-pane.on{display:block}
 /* 多公司勾选对比 */
