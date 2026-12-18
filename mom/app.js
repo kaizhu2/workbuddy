@@ -30,7 +30,7 @@
     trMode: qs.get('mode') === 'date' ? 'date' : 'manager',
     trWindow: 30,
     trDate: DATES[DATES.length - 1],
-    trMgr: qs.get('mgr') && MGR_MAP[qs.get('mgr')] ? qs.get('mgr') : 'all',
+    trMgrs: qs.get('mgr') && MGR_MAP[qs.get('mgr')] ? [qs.get('mgr')] : [],
     trAction: '',
     trSearch: '',
     trIncludeMmf: false,
@@ -584,12 +584,7 @@
     trDate.value = state.trDate;
     trDate.addEventListener('change', function () { state.trDate = this.value; renderTrades(); });
 
-    var trMgr = document.getElementById('trMgr');
-    trMgr.innerHTML = '<option value="all">全部 9 家管理人</option>' + MGRS.map(function (m) {
-      return '<option value="' + m.id + '">' + m.name + ' (' + m.portfolio_name + ')</option>';
-    }).join('');
-    trMgr.value = state.trMgr;
-    trMgr.addEventListener('change', function () { state.trMgr = this.value; renderTrades(); });
+    renderTradeMgrChips();
 
     document.getElementById('trWindow').addEventListener('change', function () { state.trWindow = Number(this.value); renderTrades(); });
     document.getElementById('trAction').addEventListener('change', function () { state.trAction = this.value; renderTrades(); });
@@ -614,13 +609,70 @@
     });
   }
 
+  function isAllMgrsSelected() {
+    return !state.trMgrs.length || state.trMgrs.length === MGRS.length;
+  }
+  function selectedMgrLabel() {
+    if (isAllMgrsSelected()) return '全部 9 家管理人';
+    return state.trMgrs.map(function (id) { return MGR_MAP[id] ? MGR_MAP[id].name : id; }).join(' + ');
+  }
+  function renderTradeMgrChips() {
+    var box = document.getElementById('trMgrChips');
+    if (!box) return;
+    var allOn = isAllMgrsSelected();
+    var p1Ids = MGRS.filter(function (m) { return m.portfolio_key === 'p1'; }).map(function (m) { return m.id; });
+    var p2Ids = MGRS.filter(function (m) { return m.portfolio_key === 'p2'; }).map(function (m) { return m.id; });
+    var isP1 = !allOn && state.trMgrs.length === p1Ids.length && p1Ids.every(function (id) { return state.trMgrs.indexOf(id) >= 0; });
+    var isP2 = !allOn && state.trMgrs.length === p2Ids.length && p2Ids.every(function (id) { return state.trMgrs.indexOf(id) >= 0; });
+
+    var html =
+      '<button type="button" class="chip' + (allOn ? ' on' : '') + '" data-preset="all">全部 9 家</button>' +
+      '<button type="button" class="chip' + (isP1 ? ' on' : '') + '" data-preset="p1">1号组合 (4)</button>' +
+      '<button type="button" class="chip' + (isP2 ? ' on' : '') + '" data-preset="p2">2号组合 (5)</button>' +
+      '<span style="width:1px;height:20px;background:var(--line);margin:4px 2px"></span>' +
+      MGRS.map(function (m) {
+        var on = !allOn && state.trMgrs.indexOf(m.id) >= 0;
+        return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-mid="' + m.id + '">' +
+          '<i style="background:' + m.color + '"></i>' + esc(m.name) +
+          ' <span style="opacity:.68;font-size:10px">' + m.portfolio_name + '</span></button>';
+      }).join('');
+    box.innerHTML = html;
+
+    box.querySelectorAll('button[data-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var p = btn.getAttribute('data-preset');
+        if (p === 'all') state.trMgrs = [];
+        else if (p === 'p1') state.trMgrs = p1Ids.slice();
+        else if (p === 'p2') state.trMgrs = p2Ids.slice();
+        renderTradeMgrChips();
+        renderTrades();
+      });
+    });
+
+    box.querySelectorAll('button[data-mid]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-mid');
+        if (isAllMgrsSelected()) {
+          state.trMgrs = [id];
+        } else {
+          var idx = state.trMgrs.indexOf(id);
+          if (idx >= 0) state.trMgrs.splice(idx, 1);
+          else state.trMgrs.push(id);
+          if (state.trMgrs.length === MGRS.length) state.trMgrs = [];
+        }
+        renderTradeMgrChips();
+        renderTrades();
+      });
+    });
+  }
+
   function getFilteredTrades() {
     var baseList = [];
     if (state.trMode === 'manager') {
       var latestDt = new Date(DATA.meta.latest_date + 'T00:00:00');
       var cutoff = new Date(latestDt.getTime() - state.trWindow * 86400000);
       baseList = (DATA.all_trades || []).filter(function (t) {
-        if (state.trMgr !== 'all' && t.manager_id !== state.trMgr) return false;
+        if (!isAllMgrsSelected() && state.trMgrs.indexOf(t.manager_id) < 0) return false;
         if (state.trWindow < 9000) {
           var td = new Date(t.date + 'T00:00:00');
           if (td < cutoff) return false;
@@ -630,7 +682,7 @@
     } else {
       var s = DATA.snapshots[state.trDate];
       if (s && s.trades) {
-        var mids = state.trMgr === 'all' ? MGRS.map(function (m) { return m.id; }) : [state.trMgr];
+        var mids = isAllMgrsSelected() ? MGRS.map(function (m) { return m.id; }) : state.trMgrs;
         mids.forEach(function (mid) { (s.trades[mid] || []).forEach(function (t) { baseList.push(t); }); });
       }
     }
@@ -667,7 +719,7 @@
     var ch = getChart('chartTradeBar');
 
     if (state.trMode === 'manager') {
-      var mgrLabel = state.trMgr === 'all' ? '全部 9 家管理人' : MGR_MAP[state.trMgr].name;
+      var mgrLabel = selectedMgrLabel();
       var topStocks = Object.keys(stockFreq).map(function (k) { return stockFreq[k]; })
         .sort(function (a, b) { return b.gross - a.gross; }).slice(0, 5);
       var topHtml = topStocks.length
@@ -731,8 +783,9 @@
       if (ch) {
         if (!ts) { ch.clear(); }
         else {
+          var activeMgrs = isAllMgrsSelected() ? MGRS : MGRS.filter(function (m) { return state.trMgrs.indexOf(m.id) >= 0; });
           var buys = [], sells = [], nets = [];
-          MGRS.forEach(function (m) {
+          activeMgrs.forEach(function (m) {
             var trs = (s.trades[m.id] || []).filter(function (t) { return state.trIncludeMmf || !t.is_mmf; });
             var b = 0, sl = 0;
             trs.forEach(function (t) { if (t.side === 'buy') b += Math.abs(t.est_amt_m); else sl += Math.abs(t.est_amt_m); });
@@ -742,7 +795,7 @@
             tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
             legend: { top: 0, textStyle: { color: gridInk(), fontSize: 11 } },
             grid: { left: 52, right: 20, top: 30, bottom: 28 },
-            xAxis: { type: 'category', data: MGRS.map(function (m) { return m.name; }), axisLabel: { color: gridInk(), fontSize: 11 } },
+            xAxis: { type: 'category', data: activeMgrs.map(function (m) { return m.name; }), axisLabel: { color: gridInk(), fontSize: 11 } },
             yAxis: { type: 'value', name: '百万元', nameTextStyle: { color: gridInk(), fontSize: 10 }, axisLabel: { color: gridInk(), fontSize: 11 }, splitLine: { lineStyle: { color: gridLine() } } },
             series: [
               { name: '买入额', type: 'bar', stack: 'tr', barWidth: 20, itemStyle: { color: upHex() }, data: buys },
@@ -904,7 +957,8 @@
 
   function exportTradeCsv() {
     var rows = getFilteredTrades();
-    var suffix = state.trMode === 'manager' ? ('last' + state.trWindow + 'd_' + state.trMgr) : (state.trDate + '_' + state.trMgr);
+    var mTag = isAllMgrsSelected() ? 'all' : state.trMgrs.join('-');
+    var suffix = state.trMode === 'manager' ? ('last' + state.trWindow + 'd_' + mTag) : (state.trDate + '_' + mTag);
     downloadCsv('mom_trades_' + suffix + '.csv',
       ['交易日期', '对比前日', '跨多日缺口', '管理人', '组合', '操作', '代码', '证券名称', '占AUM变动%', 'GICS一级行业', '前日股数', '当日股数', '变动股数', '估算成交价', '估算成交额(百万)', '成本变动(百万)'],
       rows.map(function (r) {
