@@ -112,7 +112,7 @@ def load_l1_fx():
     gov = load(os.path.join(REPO, 'shared', 'l1-governance.json'), {}) or {}
     fx_obj = gov.get('fx') or {}
     hkd = float(fx_obj.get('HKDCNY') or 0.8563)
-    usd = float(fx_obj.get('USDCNY') or 6.6975)
+    usd = float(fx_obj.get('USDCNY') or 6.7017)
     asof = fx_obj.get('asof') or TODAY.isoformat()
     return {'HK': hkd, 'US': usd, 'A': 1.0, 'asof': asof}
 

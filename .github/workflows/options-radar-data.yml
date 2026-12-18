@@ -6,8 +6,7 @@ name: options-radar-data
 # unnecessary off-hours polling and reducing Nasdaq IP throttling risk.
 on:
   schedule:
-    - cron: "15 11,12,13,22 * * 1-5"
-    - cron: "15 0,2,4 * * 2-6"
+    - cron: "25 4,10,22 * * *"   # 北京时间 06:25 / 12:25 / 18:25
   workflow_dispatch:
     inputs:
       force:

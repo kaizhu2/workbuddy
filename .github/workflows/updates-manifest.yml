@@ -4,8 +4,7 @@ name: updates-manifest
 # shared/l3-snapshot.json 与 shared/yf-consensus.json。
 on:
   schedule:
-    - cron: "50 0 * * *"   # 北京 08:50（各早间数据 workflow 06:07~08:47 之后）
-    - cron: "50 12 * * *"  # 北京 20:50（收盘后数据 workflow 之后）
+    - cron: "32 10,22 * * *"   # 北京时间 06:32 / 18:32
   workflow_dispatch: {}
 
 permissions:

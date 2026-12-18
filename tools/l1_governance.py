@@ -66,8 +66,8 @@ MODULE_SPECS = {
     # 4. 估值与基本面 (4)
     "onepager":       (["onepager/meta.json", "onepager/data/meta.json"],                             "onepager-daily.yml",         "daily",  "个股透视一页纸"),
     "peband":         (["peband/data/meta.json", "peband/data/yf-consensus.json"],                    "peband-foreign-ratings.yml", "daily",  "跨市场估值带"),
-    "compare":        (["compare/fin-data.json", "shared/yf-consensus.json"],                         None,                         "live",   "同业财务对比"),
-    "fraud":          (["fraud/model.json", "fraud/sector.json"],                                     None,                         "live",   "财报质量排雷"),
+    "compare":        (["compare/price-data.json", "compare/fin-data.json", "shared/yf-consensus.json"], "compare-weekly.yml",      "live",   "同业财务对比"),
+    "fraud":          (["fraud/sector.json", "fraud/model.json"],                                     "fraud-weekly.yml",           "live",   "财报质量排雷"),
     # 5. 事件与日历 (6)
     "calendar":       (["calendar/data/calendar_data.json"],                                          "calendar-data-update.yml",   "daily",  "全球财经日历"),
     "announcement":   (["announcement/data/events.js"],                                               "announcement-update.yml",    "daily",  "三地公告监控"),
@@ -77,10 +77,10 @@ MODULE_SPECS = {
     "events":         (["events/data.js"],                                                            "events-update.yml",          "daily",  "事件驱动复盘"),
     # 6. 行业研究 (6)
     "semiconductor":  (["semiconductor/data/sector_data.js"],                                         "semiconductor-daily.yml",    "daily",  "半导体行业研究"),
-    "internet":       (["internet/data/sector_data.js"],                                              None,                         "manual", "互联网行业研究"),
+    "internet":       (["internet/data/sector_data.js"],                                              "internet-daily.yml",         "daily",  "互联网行业研究"),
     "pharma":         (["pharma/data/sector_data.js"],                                                "pharma-daily.yml",           "daily",  "医药行业研究"),
-    "consumer":       (["consumer/data/sector_data.js"],                                              None,                         "manual", "消费行业研究"),
-    "metals":         (["metals/data/sector_data.js", "metals/data/market.json", "metals/data/futures_hist.json"], "backtest-metals.yml", "weekly", "有色金属研究"),
+    "consumer":       (["consumer/data/sector_data.js"],                                              "consumer-daily.yml",         "daily",  "消费行业研究"),
+    "metals":         (["metals/data/sector_data.js", "metals/data/market.json", "metals/data/futures_hist.json"], "metals-daily.yml",    "daily",  "有色金属研究"),
     "auto":           (["auto/data/auto_data.js"],                                                    "auto-data-update.yml",       "daily",  "汽车行业研究"),
 }
 
@@ -130,8 +130,8 @@ def latest_path_time(paths, prev_ts="", shallow=False):
 
 def extract_unified_fx():
     """Extract authoritative FX rates from AHPremium/ETF/macro data."""
-    hkdcny = 0.8560
-    usdcny = 6.7118
+    hkdcny = 0.8563
+    usdcny = 6.7017
     asof = datetime.datetime.now(CN_TZ).strftime("%Y-%m-%d")
 
     ah_path = os.path.join(ROOT, "AHPremium/data/ah_data.js")
@@ -158,7 +158,7 @@ def extract_unified_fx():
                 if 6.0 <= val <= 8.5:
                     usdcny = round(val, 4)
             m_h = re.search(r'"HKDCNY"\s*:\s*([0-9]+\.[0-9]+)', head)
-            if m_h and hkdcny == 0.8560:
+            if m_h and hkdcny == 0.8563:
                 val = float(m_h.group(1))
                 if 0.70 <= val <= 1.05:
                     hkdcny = round(val, 4)

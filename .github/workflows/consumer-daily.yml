@@ -1,0 +1,44 @@
+name: consumer-daily
+
+on:
+  schedule:
+    - cron: "44 20 * * *"   # 北京时间 04:44
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: consumer-daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Refresh consumer quotes & sector_data.js
+        run: python3 consumer/scripts/daily_refresh.py
+      - name: Commit and push
+        run: |
+          git config user.name "consumer-bot"
+          git config user.email "consumer-bot@users.noreply.github.com"
+          git add consumer/data/sector_data.js
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "data(consumer): 每日刷新消费行业行情与估值数据"
+          for i in 1 2 3; do
+            git fetch origin main
+            if git rebase -X theirs origin/main && git push origin main; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1

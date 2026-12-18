@@ -145,7 +145,7 @@ def tencent_quote(tx_list, timeout=15):
     return out
 
 
-def fx_rates(fallback=(('CNY', 7.10), ('HKD', 7.79))):
+def fx_rates(fallback=(('CNY', 6.7017), ('HKD', 7.8263))):
     """USD 兑其它货币汇率；接口不可达时用近似固定值。"""
     try:
         j = http_json(FX_URL, timeout=12, tries=2)

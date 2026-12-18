@@ -8,7 +8,7 @@ name: etf-data-update
 # 页面右上角「更新」按钮走 workflow_dispatch，与定时任务共用 concurrency 组，不会并发。
 on:
   schedule:
-    - cron: "24 19 * * *"
+    - cron: "33 10,22 * * *"   # 北京时间 06:33 / 18:33
   workflow_dispatch: {}
 
 permissions:

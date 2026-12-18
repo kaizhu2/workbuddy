@@ -1,0 +1,44 @@
+name: fraud-weekly
+
+on:
+  schedule:
+    - cron: "15 21 * * 6"   # 北京时间每周日 05:15
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fraud-weekly
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Refresh fraud sector snapshot
+        run: python3 fraud/scripts/weekly_refresh.py
+      - name: Commit and push
+        run: |
+          git config user.name "fraud-bot"
+          git config user.email "fraud-bot@users.noreply.github.com"
+          git add fraud/sector.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "data(fraud): 每周日刷新财报质量行业榜快照"
+          for i in 1 2 3; do
+            git fetch origin main
+            if git rebase -X theirs origin/main && git push origin main; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1

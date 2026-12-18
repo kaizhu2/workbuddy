@@ -8,8 +8,7 @@ name: calendar-data-update
 # 前端「更新」按钮通过 workflow_dispatch 手动触发；每天凌晨定时兜底。
 on:
   schedule:
-    # 北京时间 03:40（UTC 前一日 19:40），错峰避开其它终端更新任务
-    - cron: "40 19 * * *"
+    - cron: "34 10,22 * * *"   # 北京时间 06:34 / 18:34
   workflow_dispatch: {}
 
 permissions:

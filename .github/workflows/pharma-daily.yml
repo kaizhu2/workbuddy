@@ -7,7 +7,7 @@ name: pharma-daily
 #   3. 同步刷新全市场扩展清单实时行情，并提交推送 live_market_financials.json / decision_results.json / sector_data.js
 on:
   schedule:
-    - cron: "52 20 * * *"    # UTC 20:52 = 北京 04:52
+    - cron: "44 20 * * *"   # 北京时间 04:44
   workflow_dispatch: {}      # 手动触发
 
 permissions:

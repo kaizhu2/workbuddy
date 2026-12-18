@@ -6,6 +6,8 @@ name: backtest-metals
 # 每周日由 weekly-backtests 编排器触发: 先增量刷新期货历史(失败则沿用仓库缓存),
 # 再重建 sector_data.js(含 MA20/60 回测绩效与净值曲线)。
 on:
+  schedule:
+    - cron: "45 20 * * 6"   # 北京时间每周日 04:45
   workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
 
 permissions:

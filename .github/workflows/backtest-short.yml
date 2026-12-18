@@ -1,0 +1,46 @@
+name: backtest-short
+
+on:
+  schedule:
+    - cron: "50 20 * * 6"   # 北京时间每周日 04:50
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-short
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        run: pip install --quiet numpy requests
+      - name: Rebuild short multi-factor rolling OOS backtest
+        run: python3 short/tools/model.py
+      - name: Commit and push
+        run: |
+          git config user.name "short-bt-bot"
+          git config user.email "short-bt-bot@users.noreply.github.com"
+          git add short/data/
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "backtest(short): 每周日重算港美A做空多因子滚动回测"
+          for i in 1 2 3; do
+            git fetch origin main
+            if git rebase -X theirs origin/main && git push origin main; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1

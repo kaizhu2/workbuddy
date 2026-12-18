@@ -264,3 +264,53 @@
 :root[data-theme="dark"] #themeToggle{
   background:var(--panel2) !important;color:var(--ink) !important;border-color:var(--line) !important;
 }
+
+/* ============ 6. 行业研究与全站扩展组件夜间清晰度兜底 ============ */
+:root[data-theme="dark"][data-updown="cn"] { --up-bg: rgba(224,83,75,.18); --down-bg: rgba(63,188,134,.18); }
+:root[data-theme="dark"][data-updown="hk"] { --up-bg: rgba(63,188,134,.18); --down-bg: rgba(224,83,75,.18); }
+:root[data-theme="dark"] .l1-banner,
+:root[data-theme="dark"] .hero-r .hkpi,
+:root[data-theme="dark"] .gt,
+:root[data-theme="dark"] .cat .mkt,
+:root[data-theme="dark"] .chartbox,
+:root[data-theme="dark"] .upload-log,
+:root[data-theme="dark"] .en-kpi,
+:root[data-theme="dark"] .en-note,
+:root[data-theme="dark"] .en-seg,
+:root[data-theme="dark"] .upd-note,
+:root[data-theme="dark"] .tokbox,
+:root[data-theme="dark"] .sk-suggest,
+:root[data-theme="dark"] .co-tags span,
+:root[data-theme="dark"] .report blockquote {
+  background: var(--panel2) !important;
+  color: var(--ink2) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .l1-banner.danger {
+  background: var(--tag-red-bg) !important;
+  color: var(--tag-red-fg) !important;
+  border-color: rgba(255,155,149,.35) !important;
+}
+:root[data-theme="dark"] .mkt-tabs button,
+:root[data-theme="dark"] .pagetabs button,
+:root[data-theme="dark"] .mktswitch button,
+:root[data-theme="dark"] .en-seg button {
+  background: var(--panel2) !important;
+  color: var(--ink2) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme="dark"] .mkt-tabs button.on,
+:root[data-theme="dark"] .pagetabs button.on,
+:root[data-theme="dark"] .mktswitch button.on,
+:root[data-theme="dark"] .en-seg button.on {
+  background: var(--blue) !important;
+  color: #fff !important;
+  border-color: var(--blue) !important;
+}
+:root[data-theme="dark"] [style*="background:#fff"],
+:root[data-theme="dark"] [style*="background: #fff"],
+:root[data-theme="dark"] [style*="background:#ffffff"],
+:root[data-theme="dark"] [style*="background: #ffffff"] {
+  background: var(--panel) !important;
+  color: var(--ink) !important;
+}

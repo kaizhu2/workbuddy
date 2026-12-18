@@ -3,6 +3,8 @@ name: backtest-macro
 # 全球宏观看板 · 外汇/商品/多资产 系统性回测 (macro/data.json 的 bt/pf 字段)
 # 只在每周日由 weekly-backtests 编排器触发重算; 每日快照用 --reuse-bt 沿用本基线
 on:
+  schedule:
+    - cron: "25 20 * * 6"   # 北京时间每周日 04:25
   workflow_dispatch: {}
 
 permissions:

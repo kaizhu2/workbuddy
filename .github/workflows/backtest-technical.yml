@@ -4,6 +4,8 @@ name: backtest-technical
 # 每日 daily-scores-update.yml 带 SKIP_BACKTEST=1 只更新行情、沿用回测字段;
 # 本任务不带该开关, build_scores.js 完整重算 Sharpe/IC 多空回测。
 on:
+  schedule:
+    - cron: "15 20 * * 6"   # 北京时间每周日 04:15
   workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
 
 permissions:

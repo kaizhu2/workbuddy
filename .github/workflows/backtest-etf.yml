@@ -4,6 +4,8 @@ name: backtest-etf
 # 每日 etf-data-update.yml 的 final_score.py 带 --daily 跳过 IC/分层回测;
 # 本任务重跑完整因子检验 + 分层回测(不带 --daily), 更新 score_meta.json 的检验结果。
 on:
+  schedule:
+    - cron: "20 20 * * 6"   # 北京时间每周日 04:20
   workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
 
 permissions:

@@ -6,9 +6,7 @@ name: longshort-update
 # 每日盘前/盘后定时兜底（脚本幂等：数据无变化则不提交）。
 on:
   schedule:
-    - cron: "35 8 * * 1-5"    # 北京 16:35（收盘后，T 日沽空可得）
-    - cron: "45 10 * * 1-5"   # 北京 18:45（备：主跑延迟时补）
-    - cron: "12 22 * * *"     # 北京 06:12（兜底：hkconnect 数据 06:47 前为前一日）
+    - cron: "30 10,22 * * *"   # 北京时间 06:30 / 18:30
   workflow_dispatch: {}
 
 permissions:

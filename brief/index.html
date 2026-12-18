@@ -307,7 +307,7 @@
 (function () {
   'use strict';
 
-  var FX_HKD = 0.8563, FX_USD = 6.6975;
+  var FX_HKD = 0.8563, FX_USD = 6.7017;
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
   function getJ(url){ return fetch(url, {cache:'no-cache'}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }); }
   function todayISO(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }

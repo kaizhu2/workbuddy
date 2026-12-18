@@ -1,0 +1,51 @@
+name: backtest-longshort
+
+on:
+  schedule:
+    - cron: "55 20 * * 6"   # 北京时间每周日 04:55
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-longshort
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install deps
+        run: pip install --quiet requests
+      - name: Refresh crowd & rebuild longshort pair backtest
+        run: |
+          python3 longshort/tools/refresh_crowd.py || echo "refresh_crowd 异常，沿用现有数据"
+          node longshort/tools/build_live.js
+      - name: Commit and push
+        run: |
+          git config user.name "longshort-bt-bot"
+          git config user.email "longshort-bt-bot@users.noreply.github.com"
+          git add -A longshort/live_config.js longshort/data.js longshort/ledger.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "backtest(longshort): 每周日重算行业多空配对回测与台账"
+          for i in 1 2 3; do
+            git fetch origin main
+            if git rebase -X theirs origin/main && git push origin main; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1

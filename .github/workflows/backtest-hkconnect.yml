@@ -4,6 +4,8 @@ name: backtest-hkconnect
 # 每日 hkconnect-update.yml 的 analysis.py 默认复用冻结回测基线, 不重算;
 # 本任务用 --recalc-bt 强制重算一次回测基线(调参表/净值曲线/回测期/最优模型)。
 on:
+  schedule:
+    - cron: "10 20 * * 6"   # 北京时间每周日 04:10
   workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
 
 permissions:

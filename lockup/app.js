@@ -1,7 +1,7 @@
 /* 解禁日历 · Lockup Calendar — app.js */
 (function(){
 "use strict";
-const FX_HKD = (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.HKDCNY) || 0.8518, FX_USD = (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.USDCNY) || 6.675; // L1 统一汇率口径
+const FX_HKD = (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.HKDCNY) || 0.8563, FX_USD = (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.USDCNY) || 6.7017; // L1 统一汇率口径
 const DATA_URL = "./data/lockup-data.json";
 const LS_KEY = "lockup_data_v1";
 const DAY = 86400000;

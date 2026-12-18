@@ -4,6 +4,8 @@ name: backtest-ahpremium
 # 完整重算: 数据+策略回测(backtest_data.js) + 交易可行性回测(feasible_backtest)。
 # 每日的 ahpremium-update.yml 带 --skip-backtest 只更新行情, 不跑回测。
 on:
+  schedule:
+    - cron: "5 20 * * 6"   # 北京时间每周日 04:05
   workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
 
 permissions:

@@ -6,6 +6,8 @@ name: backtest-semiconductor
 # 该研究型回测产物 bt_result.json, 不改页面已撤回的结论口径。
 # 每周日由 weekly-backtests 编排器触发。
 on:
+  schedule:
+    - cron: "40 20 * * 6"   # 北京时间每周日 04:40
   workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
 
 permissions:

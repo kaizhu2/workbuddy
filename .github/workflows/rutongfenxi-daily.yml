@@ -4,9 +4,7 @@ name: rutongfenxi-daily
 # 北京时间 04:43 (UTC 20:43) / 12:43 (UTC 04:43) / 16:30 收盘后 (UTC 08:30)。
 on:
   schedule:
-    - cron: "43 20 * * *"    # 北京 04:43（盘前主任务）
-    - cron: "43 4 * * *"     # 北京 12:43（午间兜底）
-    - cron: "30 8 * * 1-5"   # 北京 16:30（港股收盘后当日最新市值）
+    - cron: "29 10,22 * * *"   # 北京时间 06:29 / 18:29
   workflow_dispatch: {}
 
 permissions:

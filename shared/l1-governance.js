@@ -90,8 +90,8 @@
     var c = String(ccy || 'CNY').toUpperCase();
     var fx = state.fx || DEFAULT_GOV.fx;
     if (c === 'CNY' || c === 'RMB') return n;
-    if (c === 'HKD' || c === 'HK$') return n * (fx.HKDCNY || 0.856);
-    if (c === 'USD' || c === '$') return n * (fx.USDCNY || 6.675);
+    if (c === 'HKD' || c === 'HK$') return n * (fx.HKDCNY || 0.8563);
+    if (c === 'USD' || c === '$') return n * (fx.USDCNY || 6.7017);
     return n;
   }
 

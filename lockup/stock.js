@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const DAY = 86400000;
-  const FX = { hk: (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.HKDCNY) || 0.8518, us: (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.USDCNY) || 6.675 };
+  const FX = { hk: (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.HKDCNY) || 0.8563, us: (window.L1Gov && window.L1Gov.fx && window.L1Gov.fx.USDCNY) || 6.7017 };
   const CUR = { a: "¥", hk: "HK$", us: "$" };
   const MKT_NAME = { a: "A股", hk: "港股", us: "美股" };
   const LS_LAST = "lockup_stock_last";

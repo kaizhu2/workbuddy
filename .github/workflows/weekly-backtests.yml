@@ -18,8 +18,6 @@ name: weekly-backtests
 #   (研究基线, 生成脚本依赖本地缓存与腾讯行情, CI 不可独立重算) / pharma(无回测数据块)
 #   / peband 与 longshort(回测为浏览器端即时计算, 每次打开即最新, 无需后端每周调度)。
 on:
-  schedule:
-    - cron: "15 20 * * 6"   # 北京周日 04:15(UTC 周六 20:15), 在每日主更新后错峰
   workflow_dispatch: {}
 
 permissions:
@@ -67,7 +65,9 @@ jobs:
             backtest-crowding.yml \
             backtest-option.yml \
             backtest-semiconductor.yml \
-            backtest-metals.yml; do
+            backtest-metals.yml \
+            backtest-short.yml \
+            backtest-longshort.yml; do
             dispatch "$wf" || FAILED="$FAILED $wf"
           done
 

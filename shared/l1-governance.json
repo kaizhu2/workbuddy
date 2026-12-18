@@ -1,6 +1,6 @@
 {
   "schema_version": "1.1.0",
-  "generated_at": "2026-12-18 21:01",
+  "generated_at": "2026-12-18 21:23",
   "fx": {
     "USDCNY": 6.7017,
     "HKDCNY": 0.8563,
@@ -326,12 +326,13 @@
     },
     "compare": {
       "title": "同业财务对比",
-      "data_file": "compare/fin-data.json",
+      "data_file": "compare/price-data.json",
       "data_files": [
+        "compare/price-data.json",
         "compare/fin-data.json",
         "shared/yf-consensus.json"
       ],
-      "workflow": null,
+      "workflow": "compare-weekly.yml",
       "cadence": "live",
       "updated_at": "2026-12-18 16:32",
       "status": "ok",
@@ -340,12 +341,12 @@
     },
     "fraud": {
       "title": "财报质量排雷",
-      "data_file": "fraud/model.json",
+      "data_file": "fraud/sector.json",
       "data_files": [
-        "fraud/model.json",
-        "fraud/sector.json"
+        "fraud/sector.json",
+        "fraud/model.json"
       ],
-      "workflow": null,
+      "workflow": "fraud-weekly.yml",
       "cadence": "live",
       "updated_at": "2026-12-05 21:46",
       "status": "ok",
@@ -450,8 +451,8 @@
       "data_files": [
         "internet/data/sector_data.js"
       ],
-      "workflow": null,
-      "cadence": "manual",
+      "workflow": "internet-daily.yml",
+      "cadence": "daily",
       "updated_at": "2026-12-18 16:29",
       "status": "ok",
       "age_days": 0,
@@ -476,8 +477,8 @@
       "data_files": [
         "consumer/data/sector_data.js"
       ],
-      "workflow": null,
-      "cadence": "manual",
+      "workflow": "consumer-daily.yml",
+      "cadence": "daily",
       "updated_at": "2026-12-18 14:55",
       "status": "ok",
       "age_days": 0,
@@ -491,8 +492,8 @@
         "metals/data/market.json",
         "metals/data/futures_hist.json"
       ],
-      "workflow": "backtest-metals.yml",
-      "cadence": "weekly",
+      "workflow": "metals-daily.yml",
+      "cadence": "daily",
       "updated_at": "2026-12-17 21:53",
       "status": "ok",
       "age_days": 1,

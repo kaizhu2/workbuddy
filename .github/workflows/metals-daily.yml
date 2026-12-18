@@ -1,0 +1,51 @@
+name: metals-daily
+
+on:
+  schedule:
+    - cron: "44 20 * * *"   # 北京时间 04:44
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: metals-daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        run: pip install --quiet requests
+      - name: Refresh metals quotes, futures & sector_data.js
+        working-directory: metals/scripts
+        run: |
+          python3 fetch_data.py || echo "fetch_data 异常，沿用现有缓存"
+          python3 update_quotes.py || echo "update_quotes 异常，沿用现有缓存"
+          python3 fetch_futures.py || echo "fetch_futures 异常，沿用现有缓存"
+          python3 build_data.py
+      - name: Commit and push
+        run: |
+          git config user.name "metals-bot"
+          git config user.email "metals-bot@users.noreply.github.com"
+          git add metals/data/
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "data(metals): 每日更新有色金属行情与板块数据"
+          for i in 1 2 3; do
+            git fetch origin main
+            if git rebase -X theirs origin/main && git push origin main; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1

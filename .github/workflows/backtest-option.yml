@@ -4,6 +4,8 @@ name: backtest-option
 # 每日 options-radar-data 明确 NOT refresh backtests; 本任务每周重算。
 # 每周日由 weekly-backtests 编排器触发。
 on:
+  schedule:
+    - cron: "35 20 * * 6"   # 北京时间每周日 04:35
   workflow_dispatch: {}   # 由 weekly-backtests 编排器每周日统一触发
 
 permissions:
