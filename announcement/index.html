@@ -1123,11 +1123,25 @@ function renderOne(){
   </div>`;
 
   buildCatBtns($('#fc1'), list);
+  // 若当前选中的分类在新的公告列表中不存在，自动回退为「全部分类」，避免隐形过滤导致列表为空或残缺
+  if (F1.cat !== 'all' && F1.cat !== 'di' && !$('#fc1').querySelector(`button[data-v="${F1.cat}"]`)){
+    F1.cat = 'all';
+  }
   $('#fc1').querySelectorAll('button').forEach(x=>x.classList.toggle('on', x.dataset.v===F1.cat));
-  renderOneCharts(list);
+  $('#fi1').querySelectorAll('button').forEach(x=>x.classList.toggle('on', x.dataset.v===F1.imp));
+  try { renderOneCharts(list); } catch(err) { console.warn('renderOneCharts error:', err); }
 
   curOneFiltered = list.filter(e=>pass(e, F1));
-  showCount($('#fcnt1'), curOneFiltered.length, list.length);
+  if (curOneFiltered.length < list.length){
+    $('#fcnt1').innerHTML = `显示 <b>${curOneFiltered.length}</b> / ${list.length} 条 · <a id="resetF1" style="cursor:pointer;text-decoration:underline;color:var(--blue);font-weight:600">重置筛选</a>`;
+    const rf = $('#resetF1');
+    if (rf) rf.onclick = () => {
+      F1.imp='all'; F1.cat='all'; F1.kw=''; $('#kw1').value='';
+      renderOne(); saveUI();
+    };
+  } else {
+    showCount($('#fcnt1'), curOneFiltered.length, list.length);
+  }
   $('#fbar1').style.display = 'flex';
   $('#sbar1').style.display = 'flex';
   $('#out1').innerHTML = renderFeed(curOneFiltered, {hideCompany:true, hideSummaryBar:true, kw:F1.kw});
@@ -1140,6 +1154,10 @@ const goOne = key => {
     $('#fbar1').style.display = 'none'; $('#sbar1').style.display = 'none';
     $('#out1').innerHTML = `<div class="empty"><b>没找到这只股票</b>试试 00700 / 600519 / NVDA，或直接输入公司名</div>`;
     return;
+  }
+  if (curOne && curOne !== k){
+    F1.imp = 'all'; F1.cat = 'all'; F1.kw = '';
+    if ($('#kw1')) $('#kw1').value = '';
   }
   curOne = k;
   switchPage('one');
@@ -1168,22 +1186,30 @@ makeSearch($('#q1'), $('#sug1'), k => goOne(k));
 const LIVE_DAYS = 180;
 const LIVE_TTL  = 6 * 3600e3;
 const LIVE_LS   = 'annDesk.live.v2';
-const LIVE_MAX  = 30;
+const LIVE_MAX  = 12;   // 持久化到 localStorage 的最多缓存数（内存 LIVE 不受此限）
 let LIVE = {};
+// 清理历史遗留的旧版缓存键，释放同源 localStorage 配额
+try { ['annDesk.live.v1','annDesk.ui.v1','annDesk.watch.v1','annDesk.watch.v2','annDesk.watch.v3'].forEach(k=>localStorage.removeItem(k)); } catch(e){}
 try { LIVE = JSON.parse(localStorage.getItem(LIVE_LS) || '{}') || {}; } catch(e){ LIVE = {}; }
-function saveLive(){
-  const trim = () => {
-    const ks = Object.keys(LIVE).sort((a,b)=>(LIVE[a].ts||0)-(LIVE[b].ts||0));
-    ks.slice(0, Math.max(0, ks.length - LIVE_MAX)).forEach(k=>delete LIVE[k]);
-  };
-  try { trim(); localStorage.setItem(LIVE_LS, JSON.stringify(LIVE)); }
-  catch(e){
-    try {
-      const ks = Object.keys(LIVE).sort((a,b)=>(LIVE[a].ts||0)-(LIVE[b].ts||0));
-      ks.slice(0, Math.ceil(ks.length/2)).forEach(k=>delete LIVE[k]);
-      localStorage.setItem(LIVE_LS, JSON.stringify(LIVE));
-    } catch(e2){}
+function saveLive(priorityKey){
+  // 关键：持久化仅操作副本，绝不删除内存中的 LIVE[priorityKey]，避免 localStorage 配额满时导致当前股票实时数据被删回退到存量
+  const ks = Object.keys(LIVE).sort((a,b)=>(LIVE[b].ts||0)-(LIVE[a].ts||0));
+  if (priorityKey && LIVE[priorityKey]){
+    const idx = ks.indexOf(priorityKey);
+    if (idx > 0){ ks.splice(idx, 1); ks.unshift(priorityKey); }
   }
+  const persist = list => {
+    const snap = {};
+    for (const k of list) if (LIVE[k]) snap[k] = LIVE[k];
+    localStorage.setItem(LIVE_LS, JSON.stringify(snap));
+  };
+  const topKs = ks.slice(0, LIVE_MAX);
+  try { persist(topKs); return; } catch(e){}
+  // 配额不足时逐步缩减持久化副本（优先保留当前查询股），仍失败则仅用内存缓存
+  for (let n = Math.min(4, topKs.length); n >= 1; n--){
+    try { persist(topKs.slice(0, n)); return; } catch(e){}
+  }
+  try { localStorage.removeItem(LIVE_LS); } catch(e){}
 }
 
 function jsonp(url, timeout){
@@ -1417,21 +1443,31 @@ async function liveFetchUS(code, cik, onMsg){
   return out;
 }
 
-/* 智能去重：归一化标题（去标点空格与公司前缀），存量（带核心摘要与DI）优先保留 */
+/* 智能去重：仅对「云端存量 vs 实时抓取」跨源去重（保留带核心摘要与DI的存量），
+   同源且 art_code 不同的公告（如港股同日发通函+通告）绝不误删 */
+const _T2S_LITE = {'於':'于','舉':'举','臨':'临','時':'时','東':'东','會':'会','決':'决','議':'议','報':'报','表':'表','購':'购','發':'发','變':'变','動':'动','股':'股','份':'份','權':'权','益':'益','業':'业','績':'绩','關':'关','連':'连','須':'须','獲':'获','證':'证','監':'监','開':'开','與':'与','為':'为','長':'长','總':'总','團':'团','國':'国','實':'实','際':'际','訂':'订','經':'经','審':'审','計':'计','獨':'独','體':'体','補':'补','充':'充','說':'说','明':'明','請':'请','書':'书'};
 function normTitleKey(t){
-  return cleanTitle(t).replace(/[\s：:（）()【】\[\]「」《》\-—–·,，。\.、]/g, '').toLowerCase().slice(0, 22);
+  return cleanTitle(t)
+    .replace(/./g, ch => _T2S_LITE[ch] || ch)
+    .replace(/[\s：:；;（）()【】\[\]「」《》\-—–·,，。\.、]/g, '')
+    .toLowerCase();
 }
 function eventsFor(key){
   const base = BYCODE[key] || [];
   const live = (LIVE[key] && LIVE[key].evts) || [];
   if (!live.length) return base.slice().sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
-  const seenId = new Set(), seenK = new Set(), out = [];
-  for (const e of base.concat(live)){
+  const seenId = new Set(), baseKeys = new Set(), out = [];
+  for (const e of base){
+    if (seenId.has(e.id)) continue;
+    seenId.add(e.id);
+    baseKeys.add(e.mk + '|' + (e.k||'') + '|' + (e.dt||'').slice(0,10) + '|' + normTitleKey(e.t));
+    out.push(e);
+  }
+  for (const e of live){
     if (seenId.has(e.id)) continue;
     seenId.add(e.id);
     const kk = e.mk + '|' + (e.k||'') + '|' + (e.dt||'').slice(0,10) + '|' + normTitleKey(e.t);
-    if (seenK.has(kk)) continue;
-    seenK.add(kk);
+    if (baseKeys.has(kk)) continue;   // 仅跳过云端存量里已有的同一条公告
     out.push(e);
   }
   return out.sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
@@ -1474,7 +1510,7 @@ async function liveRefresh(key){
     if (seq !== liveReqSeq) return; // 用户已切换到其他股票，丢弃过期结果
     evts.sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
     LIVE[key] = {ts: Date.now(), evts};
-    saveLive();
+    saveLive(key);
     renderOne();
     const sec = ((Date.now()-t0)/1000).toFixed(1);
     let extra = '';
@@ -1485,7 +1521,8 @@ async function liveRefresh(key){
       const rt = $('#liveRetry'); if (rt) rt.onclick = () => { delete LIVE[key]; saveLive(); liveRefresh(key); };
       return;
     }
-    liveNote(`✔ 实时抓取完成：近 180 天 <b>${evts.length}</b> 条（${srcName}，耗时 ${sec}s${partial?'，部分分页受限':''}${extra}）。
+    const mergedCnt = eventsFor(key).length;
+    liveNote(`✔ 实时抓取完成：近 180 天 <b>${mergedCnt}</b> 条（实时 ${evts.length} 条，来自${srcName}，耗时 ${sec}s${partial?'，部分分页受限':''}${extra}）。
       <a id="liveRe" style="cursor:pointer;text-decoration:underline;font-weight:600;margin-left:6px">刷新</a>`, 'ok');
     const re = $('#liveRe'); if (re) re.onclick = () => { delete LIVE[key]; saveLive(); liveRefresh(key); };
   }catch(err){
