@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>港股研究终端 · HK Research Desk</title>
 <style>
 :root{
@@ -144,7 +147,8 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
   <link rel="stylesheet" href="./shared/unified-ui.css">
   <link rel="stylesheet" href="colorscheme.css">
-  <script src="colorscheme.js?v=3"></script>
+  <!-- 涨跌色逻辑已内联到本页 body 末尾的脚本中（自包含、无缓存问题），主页不加载外部 colorscheme.js。 -->
+
 </head>
 <body data-theme-control="1" data-color-control="1">
 
@@ -990,6 +994,68 @@ body.is-editing .card:hover .cfoot span{transform:none}
   syncGroupCounts();
   loadUpdates(); // 4) 拉取各子项目最近更新时间
   applyFilter('all'); // 5) 默认显示全部分组
+})();
+</script>
+
+<!-- 涨跌色切换：自包含逻辑内联于此，不依赖外部 colorscheme.js 的绑定，规避浏览器缓存旧脚本导致"按钮点不动"。 -->
+<script>
+(function(){
+  'use strict';
+  var KEY='desk_updown';
+  var CN={up:'#c8322b',down:'#1f8a5f'}, HK={up:'#12874a',down:'#c8362b'};
+  function mode(){ try{ return localStorage.getItem(KEY)==='hk'?'hk':'cn'; }catch(e){ return 'cn'; } }
+  function pal(m){ return m==='hk'?HK:CN; }
+  function applyRoot(m){
+    var p=pal(m), r=document.documentElement;
+    try{
+      r.style.setProperty('--up',p.up);
+      r.style.setProperty('--down',p.down);
+      r.style.setProperty('--long',p.up);    // 主页卡片顶条/标签随开关对调
+      r.style.setProperty('--short',p.down);
+      r.setAttribute('data-updown',m);
+    }catch(e){}
+  }
+  function renderBtn(btn,m){
+    if(!btn) return;
+    btn.setAttribute('data-updown',m);
+    btn.innerHTML = m==='hk'
+      ? '<span style="color:#12874a">●</span><span>港美色·绿涨</span>'
+      : '<span style="color:#c8322b">●</span><span>A股色·红涨</span>';
+    btn.title = m==='hk' ? '当前港美色（绿涨红跌），点击切换为 A股色（红涨绿跌）'
+                         : '当前 A股色（红涨绿跌），点击切换为 港美色（绿涨红跌）';
+  }
+  function toggle(){
+    var next = mode()==='cn' ? 'hk' : 'cn';
+    try{ localStorage.setItem(KEY,next); }catch(e){}
+    applyRoot(next);
+    var b=document.getElementById('updownToggle');
+    renderBtn(b,next);
+    if(b){ b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
+    var p=pal(next);
+    try{
+      window.dispatchEvent(new CustomEvent('desk-updown-change',{detail:{mode:next,up:p.up,down:p.down}}));
+    }catch(e){}
+  }
+  // 暴露给图表脚本（与 colorscheme.js 一致），确保取色始终读最新状态
+  window.WB = window.WB || {};
+  window.WB.upColor = function(){ return pal(mode()).up; };
+  window.WB.downColor = function(){ return pal(mode()).down; };
+  window.WB.updownMode = mode;
+
+  function init(){
+    var b=document.getElementById('updownToggle');
+    if(!b) return;
+    // 关键：克隆替换按钮节点，清除外部 colorscheme.js 可能用 addEventListener 绑定的旧处理器，
+    // 避免"点一次切两次=没变化"。克隆不复制 addEventListener，只保留 HTML 属性。
+    var fresh = b.cloneNode(true);
+    b.parentNode.replaceChild(fresh, b);
+    b = fresh;
+    // 用 onclick 属性绑定，确保点击必触发且是唯一处理器
+    b.onclick = function(e){ e.preventDefault(); e.stopPropagation(); toggle(); };
+    applyRoot(mode());
+    renderBtn(b,mode());
+  }
+  init();
 })();
 </script>
 </body>
