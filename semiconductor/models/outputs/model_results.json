@@ -303,32 +303,32 @@
       "earnings_bridge": [
         {
           "year": "2026E",
-          "revenue": 1689.0,
+          "revenue": 1688.9,
           "rev_growth": null,
           "gm": 65.8,
-          "gross_profit": 1111.4,
+          "gross_profit": 1111.3,
           "op_profit": 950.9,
           "op_margin": 56.3,
-          "net_income": 789.3,
+          "net_income": 789.2,
           "eps": 15.22
         },
         {
           "year": "2027E",
-          "revenue": 2060.6,
+          "revenue": 2060.5,
           "rev_growth": 22.0,
           "gm": 63.0,
-          "gross_profit": 1298.2,
-          "op_profit": 1102.4,
+          "gross_profit": 1298.1,
+          "op_profit": 1102.3,
           "op_margin": 53.5,
-          "net_income": 915.0,
+          "net_income": 914.9,
           "eps": 17.64
         },
         {
           "year": "2028E",
-          "revenue": 2390.3,
+          "revenue": 2390.1,
           "rev_growth": 16.0,
           "gm": 61.5,
-          "gross_profit": 1470.0,
+          "gross_profit": 1469.9,
           "op_profit": 1242.9,
           "op_margin": 52.0,
           "net_income": 1031.6,
@@ -372,7 +372,7 @@
       "scenarios": [
         {
           "name": "熊市",
-          "rev_2028": 2024.8,
+          "rev_2028": 2024.7,
           "eps_2028": 16.85,
           "pe": 13.5,
           "target": 227.5,
@@ -380,15 +380,15 @@
         },
         {
           "name": "基准",
-          "rev_2028": 2390.3,
+          "rev_2028": 2390.1,
           "eps_2028": 19.89,
           "pe": 18.0,
-          "target": 358.1,
+          "target": 358.0,
           "upside": 0.3
         },
         {
           "name": "牛市",
-          "rev_2028": 2744.6,
+          "rev_2028": 2744.5,
           "eps_2028": 22.84,
           "pe": 22.5,
           "target": 513.9,
