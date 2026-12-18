@@ -42,7 +42,7 @@
   var charts = {};
 
   function isHKColor() {
-    try { return (localStorage.getItem('hkdesk.colorMode') || 'cn') === 'hk'; } catch (e) { return false; }
+    try { return (localStorage.getItem('mom_color_mode') || 'cn') === 'hk'; } catch (e) { return false; }
   }
   function upHex() { return isHKColor() ? '#1f8a5f' : '#c8322b'; }
   function dnHex() { return isHKColor() ? '#c8322b' : '#1f8a5f'; }
@@ -129,7 +129,7 @@
       });
     }
 
-    window.addEventListener('hkdesk:colormode', renderPage);
+    window.addEventListener('mom:colormode', renderPage);
     window.addEventListener('resize', function () {
       Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].resize(); });
     });

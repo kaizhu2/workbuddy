@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MoM 投研监控看板数据构建脚本 (mom/build/build_data.py)
-扫描 mom/raw/ 下所有 YYYYMMDD.xlsx (1号组合) 与 YYYYMMDD.hk2.xlsx (2号组合),
-合并为 9 家管理人统一 MoM 项目视图, 输出 mom/data.js 与 mom/data.json。
+MoM 投研监控看板增量归档构建脚本 (mom/build/build_data.py)
+
+增量归档模式：
+  1. 读取 mom/archive/YYYY-MM-DD.json 中已归档的历史日频原始快照；
+  2. 扫描 mom/raw/ 下新上传的 YYYYMMDD.xlsx (1号组合) 与 YYYYMMDD.hk2.xlsx (2号组合)，
+     解析并按组合增量合并写入 mom/archive/YYYY-MM-DD.json；
+  3. 基于全部归档日期重新计算 9 家管理人合并业绩、GICS 一级行业、持仓重合度、
+     逐日交易流水与历史日频风险指标，输出 mom/data.json 与 mom/data.js；
+  4. 当传入 --cleanup-raw 时，自动清理 mom/raw/ 下已归档的 .xlsx 文件（保留 .gitkeep）。
 """
 
 import os
 import re
+import sys
 import json
 import math
 from datetime import datetime, timezone, timedelta
@@ -15,6 +22,7 @@ import openpyxl
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR = os.path.join(ROOT_DIR, "raw")
+ARCHIVE_DIR = os.path.join(ROOT_DIR, "archive")
 OUT_JS = os.path.join(ROOT_DIR, "data.js")
 OUT_JSON = os.path.join(ROOT_DIR, "data.json")
 
@@ -44,50 +52,6 @@ MANAGER_CONFIG = {
 
 MANAGER_ORDER = ["p1_1", "p1_2", "p1_3", "p1_4", "p2_1", "p2_2", "p2_3", "p2_4", "p2_5"]
 
-
-def safe_float(val):
-    if val is None or val == "":
-        return None
-    try:
-        f = float(val)
-        if math.isnan(f) or math.isinf(f):
-            return None
-        return f
-    except Exception:
-        return None
-
-
-def fmt_date(val):
-    if isinstance(val, datetime):
-        return val.strftime("%Y-%m-%d")
-    if isinstance(val, str):
-        s = val.strip()
-        if re.match(r"^\d{8}$", s):
-            return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
-        if re.match(r"^\d{4}-\d{2}-\d{2}", s):
-            return s[:10]
-    return None
-
-
-def r6(v):
-    return round(v, 6) if v is not None else None
-
-
-def is_mmf(code, name, ind):
-    """识别非股票现金类资产：货币基金(.OF)、活期/定期存款、现金、逆回购等"""
-    c = str(code or "").strip().upper()
-    n = str(name or "").strip()
-    if c in ("存款", "现金", "CASH") or "存款" in c or "存款" in n or "活期" in n:
-        return True
-    if c.endswith(".OF") or "货币" in n or "添天盈" in n or "鑫管家" in n or "逆回购" in n:
-        return True
-    if (not ind or ind == "其他/货币") and not re.search(r"\.(HK|SH|SZ|BJ|US)$", c):
-        return True
-    return False
-
-
-
-# 申万行业 -> GICS 一级行业（11 大标准板块）映射 + 重点港股精准覆写
 SW_TO_GICS = {
     "电子": "信息技术",
     "计算机": "信息技术",
@@ -123,15 +87,54 @@ SW_TO_GICS = {
 }
 
 GICS_STOCK_OVERRIDES = {
-    "03308.HK": "信息技术",  # 中际旭创 (光模块/通信设备)
-    "06166.HK": "信息技术",  # 剑桥科技 (通信设备)
-    "01729.HK": "信息技术",  # 汇聚科技 (电子制造/硬件)
-    "03393.HK": "信息技术",  # 威胜控股 (电子仪器设备)
-    "02338.HK": "工业",      # 潍柴动力 (重型机械与发动机)
-    "03808.HK": "工业",      # 中国重汽 (重卡/商用车机械)
-    "06699.HK": "医疗保健",  # 时代天使 (医疗器械)
-    "01768.HK": "日常消费",  # 鸣鸣很忙 (零食量贩/必选零售)
+    "03308.HK": "信息技术",  # 中际旭创
+    "06166.HK": "信息技术",  # 剑桥科技
+    "01729.HK": "信息技术",  # 汇聚科技
+    "03393.HK": "信息技术",  # 威胜控股
+    "02338.HK": "工业",      # 潍柴动力
+    "03808.HK": "工业",      # 中国重汽
+    "06699.HK": "医疗保健",  # 时代天使
+    "01768.HK": "日常消费",  # 鸣鸣很忙
 }
+
+
+def safe_float(val):
+    if val is None or val == "":
+        return None
+    try:
+        f = float(val)
+        return None if (math.isnan(f) or math.isinf(f)) else f
+    except Exception:
+        return None
+
+
+def fmt_date(val):
+    if isinstance(val, datetime):
+        return val.strftime("%Y-%m-%d")
+    if isinstance(val, str):
+        s = val.strip()
+        if re.match(r"^\d{8}$", s):
+            return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+        if re.match(r"^\d{4}-\d{2}-\d{2}", s):
+            return s[:10]
+    return None
+
+
+def r6(v):
+    return round(v, 6) if v is not None else None
+
+
+def is_mmf(code, name, ind):
+    c = str(code or "").strip().upper()
+    n = str(name or "").strip()
+    if c in ("存款", "现金", "CASH") or "存款" in c or "存款" in n or "活期" in n:
+        return True
+    if c.endswith(".OF") or "货币" in n or "添天盈" in n or "鑫管家" in n or "逆回购" in n:
+        return True
+    if (not ind or ind == "其他/货币") and not re.search(r"\.(HK|SH|SZ|BJ|US)$", c):
+        return True
+    return False
+
 
 def map_to_gics(code, name, sw_ind, mmf_flag):
     if mmf_flag:
@@ -149,7 +152,6 @@ def parse_excel_file(filepath, portfolio_key):
     wb = openpyxl.load_workbook(filepath, data_only=True)
     cfg = MANAGER_CONFIG[portfolio_key]
 
-    # 1. 解析「业绩汇总」
     ws_sum = wb["业绩汇总"]
     start_date = fmt_date(ws_sum["B2"].value)
     end_date = fmt_date(ws_sum["D2"].value)
@@ -186,7 +188,6 @@ def parse_excel_file(filepath, portfolio_key):
         "ir_itd": safe_float(ws_sum["E12"].value),
     }
 
-    # 2. 解析「业绩分项统计」
     ws_sub = wb["业绩分项统计"]
     top_rows = {}
     bot_header_row = None
@@ -297,7 +298,6 @@ def parse_excel_file(filepath, portfolio_key):
             "pnl_itd_m": b.get("pnl_itd_m"),
         }
 
-        # 单日收益（百万元）默认按期末规模/(1+日收益)*日收益*100 计算；若前一日为连续交易日则用 ytd_pnl 差值精确校准
         if m["aum_end"] is not None and m["ret_day"] is not None:
             m["pnl_day_m"] = round((m["aum_end"] / (1.0 + m["ret_day"])) * m["ret_day"] * 100.0, 3)
         else:
@@ -328,7 +328,6 @@ def parse_excel_file(filepath, portfolio_key):
         summary["max_dd_ytd"] = bot_rows["组合"].get("max_dd_ytd")
         summary["bench_max_dd_ytd"] = bot_rows["组合"].get("bench_max_dd_ytd")
 
-    # 3. 解析「持仓截面」
     ws_hold = wb["持仓截面"]
     holdings_by_mgr = {mmeta["id"]: [] for mmeta in cfg["managers"].values()}
     for r in range(2, ws_hold.max_row + 1):
@@ -356,6 +355,7 @@ def parse_excel_file(filepath, portfolio_key):
         holdings_by_mgr[mid].append({
             "code": str(code).strip(),
             "name": name,
+            "sw_ind": sw_ind,
             "ind": ind,
             "qty": qty,
             "cost": round(cost, 2),
@@ -501,43 +501,90 @@ def build_consolidated_holdings(holdings_by_mgr, managers_data, total_aum_yi):
     return rows
 
 
-def main():
-    if not os.path.isdir(RAW_DIR):
-        raise SystemExit(f"Raw directory not found: {RAW_DIR}")
+def load_archive_store():
+    """读取 mom/archive/YYYY-MM-DD.json 中全部历史归档"""
+    os.makedirs(ARCHIVE_DIR, exist_ok=True)
+    store = {}
+    for fn in sorted(os.listdir(ARCHIVE_DIR)):
+        m = re.match(r"^(\d{4}-\d{2}-\d{2})\.json$", fn)
+        if not m:
+            continue
+        d = m.group(1)
+        with open(os.path.join(ARCHIVE_DIR, fn), "r", encoding="utf-8") as f:
+            store[d] = json.load(f)
+    return store
 
-    files_by_date = {}
+
+def ingest_raw_excels(store):
+    """解析 mom/raw/ 下新上传的 Excel，按日期与组合增量合入 archive"""
+    os.makedirs(RAW_DIR, exist_ok=True)
+    processed_files = []
+    updated_dates = set()
+
     for fn in sorted(os.listdir(RAW_DIR)):
         if not fn.lower().endswith(".xlsx") or fn.startswith("~$"):
             continue
         m_p2 = re.match(r"^(\d{8})\.hk2\.xlsx$", fn, re.I)
         m_p1 = re.match(r"^(\d{8})\.xlsx$", fn, re.I)
         if m_p2:
+            pkey = "p2"
             d_str = f"{m_p2.group(1)[:4]}-{m_p2.group(1)[4:6]}-{m_p2.group(1)[6:8]}"
-            files_by_date.setdefault(d_str, {})["p2"] = os.path.join(RAW_DIR, fn)
         elif m_p1:
+            pkey = "p1"
             d_str = f"{m_p1.group(1)[:4]}-{m_p1.group(1)[4:6]}-{m_p1.group(1)[6:8]}"
-            files_by_date.setdefault(d_str, {})["p1"] = os.path.join(RAW_DIR, fn)
+        else:
+            continue
 
-    dates = sorted(files_by_date.keys())
+        full = os.path.join(RAW_DIR, fn)
+        _, p_sum, p_mgrs, p_holds = parse_excel_file(full, pkey)
+
+        day_obj = store.setdefault(d_str, {"date": d_str, "portfolios": {}, "managers": {}, "holdings": {}, "files": []})
+        day_obj["portfolios"][pkey] = p_sum
+        day_obj["managers"].update(p_mgrs)
+        day_obj["holdings"].update(p_holds)
+        if fn not in day_obj.get("files", []):
+            day_obj.setdefault("files", []).append(fn)
+            day_obj["files"].sort()
+
+        updated_dates.add(d_str)
+        processed_files.append(full)
+        print(f"  Ingested {fn} -> archive/{d_str}.json ({pkey})")
+
+    # 将有更新的日期持久化写入 mom/archive/YYYY-MM-DD.json
+    for d_str in sorted(updated_dates):
+        out_path = os.path.join(ARCHIVE_DIR, f"{d_str}.json")
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(store[d_str], f, ensure_ascii=False, separators=(",", ":"))
+
+    return processed_files
+
+
+def main():
+    cleanup_raw = "--cleanup-raw" in sys.argv
+    store = load_archive_store()
+    print(f"Loaded {len(store)} archived dates from mom/archive/")
+
+    processed_raw = ingest_raw_excels(store)
+    dates = sorted(store.keys())
     if not dates:
-        raise SystemExit("No valid YYYYMMDD.xlsx or YYYYMMDD.hk2.xlsx files found in mom/raw/")
+        raise SystemExit("No data found in mom/archive/ or mom/raw/")
 
-    print(f"Found {len(dates)} dates: {dates}")
+    print(f"Building unified dataset for {len(dates)} dates ({dates[0]} ~ {dates[-1]})...")
 
     snapshots = {}
     for d in dates:
-        fdict = files_by_date[d]
-        portfolios = {}
-        managers = {}
-        holdings = {}
+        day_obj = store[d]
+        portfolios = day_obj.get("portfolios", {})
+        managers = day_obj.get("managers", {})
+        holdings = day_obj.get("holdings", {})
 
-        for pkey in ("p1", "p2"):
-            if pkey not in fdict:
-                continue
-            _, p_sum, p_mgrs, p_holds = parse_excel_file(fdict[pkey], pkey)
-            portfolios[pkey] = p_sum
-            managers.update(p_mgrs)
-            holdings.update(p_holds)
+        # 每次构建重新应用最新 GICS 映射（便于未来调整行业规则时历史自动同步）
+        for mid, items in holdings.items():
+            for it in items:
+                sw = it.get("sw_ind", it.get("ind", ""))
+                mmf_flag = is_mmf(it["code"], it["name"], sw)
+                it["is_mmf"] = mmf_flag
+                it["ind"] = map_to_gics(it["code"], it["name"], sw, mmf_flag)
 
         p1 = portfolios.get("p1")
         p2 = portfolios.get("p2")
@@ -550,11 +597,9 @@ def main():
         total_aum_mandate = sum(p["aum_mandate"] or 0.0 for p in plist)
 
         def w_avg(field, weight_field="aum_end"):
-            num = 0.0
-            den = 0.0
+            num, den = 0.0, 0.0
             for p in plist:
-                val = p.get(field)
-                w = p.get(weight_field)
+                val, w = p.get(field), p.get(weight_field)
                 if val is not None and w is not None and w > 0:
                     num += val * w
                     den += w
@@ -582,12 +627,6 @@ def main():
         comb_bench_itd = w_avg("bench_itd", "aum_mandate")
         comb_excess_itd = (comb_ret_itd - comb_bench_itd) if (comb_ret_itd is not None and comb_bench_itd is not None) else None
 
-        comb_eq_pos = w_avg("equity_pos")
-        comb_te_ytd = w_avg("te_ytd")
-        comb_ir_ytd = w_avg("ir_ytd")
-        comb_te_itd = w_avg("te_itd")
-        comb_ir_itd = w_avg("ir_itd")
-
         combined = {
             "date": d,
             "is_partial": is_partial,
@@ -595,7 +634,7 @@ def main():
             "aum_end": round(total_aum_end, 4),
             "aum_ytd_start": round(total_aum_ytd_start, 4),
             "aum_mandate": round(total_aum_mandate, 4),
-            "equity_pos": r6(comb_eq_pos),
+            "equity_pos": r6(w_avg("equity_pos")),
             "ret_day": r6(comb_ret_day),
             "bench_day": r6(comb_bench_day),
             "excess_day": r6(comb_excess_day),
@@ -612,18 +651,15 @@ def main():
             "pnl_mtd_m": round(total_pnl_mtd_m, 3),
             "pnl_ytd_m": round(total_pnl_ytd_m, 3),
             "pnl_itd_m": round(total_pnl_itd_m, 3),
-            "te_ytd": r6(comb_te_ytd),
-            "ir_ytd": r6(comb_ir_ytd),
-            "te_itd": r6(comb_te_itd),
-            "ir_itd": r6(comb_ir_itd),
+            "te_ytd": r6(w_avg("te_ytd")),
+            "ir_ytd": r6(w_avg("ir_ytd")),
+            "te_itd": r6(w_avg("te_itd")),
+            "ir_itd": r6(w_avg("ir_itd")),
             "manager_count": len(managers),
-            "files": [os.path.basename(v) for v in fdict.values()],
+            "files": day_obj.get("files", []),
         }
 
-        holding_stats = {}
-        for mid, items in holdings.items():
-            holding_stats[mid] = compute_holding_stats(items, managers[mid]["aum_end"])
-
+        holding_stats = {mid: compute_holding_stats(items, managers[mid]["aum_end"]) for mid, items in holdings.items()}
         consolidated_holdings = build_consolidated_holdings(holdings, managers, total_aum_end)
         ind_agg = {}
         for h in consolidated_holdings:
@@ -635,8 +671,6 @@ def main():
             reverse=True,
         )
 
-        overlap = compute_overlap_matrix(holdings)
-
         snapshots[d] = {
             "date": d,
             "combined": combined,
@@ -646,13 +680,13 @@ def main():
             "holdings": holdings,
             "consolidated_holdings": consolidated_holdings,
             "consolidated_industries": consolidated_industries,
-            "overlap": overlap,
+            "overlap": compute_overlap_matrix(holdings),
             "trades": {},
             "trade_summary": None,
         }
 
-    # 4. 逐管理人追踪上一个有效截面日期：精确校准连续交易日当日收益 & 推断全部交易明细
-    last_seen_date = {}  # mid -> prev_date
+    # 跨日交易推断与连续交易日单日盈亏校准
+    last_seen_date = {}
     all_trades_flat = []
 
     for d_curr in dates:
@@ -667,10 +701,7 @@ def main():
 
         trades_by_mgr = {}
         stock_actions = {}
-        tot_buy_m = 0.0
-        tot_sell_m = 0.0
-        tot_stock_trades = 0
-        tot_mmf_trades = 0
+        tot_buy_m, tot_sell_m, tot_stock_trades, tot_mmf_trades = 0.0, 0.0, 0, 0
         prev_dates_used = set()
 
         for mid in MANAGER_ORDER:
@@ -682,11 +713,9 @@ def main():
                 continue
 
             dt_prev = datetime.strptime(d_prev, "%Y-%m-%d")
-            gap_days = (dt_curr - dt_prev).days
-            is_gap = gap_days > 4  # 超过周末/3天小长假视为跨多日缺失缺口
+            is_gap = (dt_curr - dt_prev).days > 4
             s_prev = snapshots[d_prev]
 
-            # 仅当为连续交易日（gap_days <= 4）时用 ytd_pnl 差值精确校准单日盈亏
             if not is_gap and mid in s_prev["managers"] and mid in s_curr["managers"]:
                 p_prev = s_prev["managers"][mid].get("pnl_ytd_m")
                 p_curr = s_curr["managers"][mid].get("pnl_ytd_m")
@@ -699,12 +728,10 @@ def main():
 
             prev_map = {x["code"]: x for x in s_prev["holdings"][mid]}
             curr_map = {x["code"]: x for x in s_curr["holdings"][mid]}
-            all_codes = sorted(set(prev_map.keys()) | set(curr_map.keys()))
 
             mgr_trades = []
-            for code in all_codes:
-                p_it = prev_map.get(code)
-                c_it = curr_map.get(code)
+            for code in sorted(set(prev_map.keys()) | set(curr_map.keys())):
+                p_it, c_it = prev_map.get(code), curr_map.get(code)
                 q1 = p_it["qty"] if p_it else 0.0
                 q2 = c_it["qty"] if c_it else 0.0
                 dq = q2 - q1
@@ -728,16 +755,12 @@ def main():
                 else:
                     action, side = "减仓", "sell"
 
-                cost_prev = p_it["cost"] if p_it else 0.0
-                cost_curr = c_it["cost"] if c_it else 0.0
-                dcost = cost_curr - cost_prev
+                dcost = (c_it["cost"] if c_it else 0.0) - (p_it["cost"] if p_it else 0.0)
                 implied_px = (dcost / dq) if (side == "buy" and dq > 0 and dcost > 0) else est_px
                 if est_px > 0 and abs(implied_px - est_px) / est_px > 0.30:
                     implied_px = est_px
 
                 est_amt_m = round(est_amt / 1e6, 3)
-                w_chg = round(est_amt / aum_yuan, 6) if aum_yuan > 0 else 0.0
-
                 tr = {
                     "date": d_curr,
                     "prev_date": d_prev,
@@ -759,7 +782,7 @@ def main():
                     "est_amt_m": est_amt_m,
                     "abs_amt_m": round(abs(est_amt_m), 3),
                     "cost_diff_m": round(dcost / 1e6, 3),
-                    "weight_chg": w_chg,
+                    "weight_chg": round(est_amt / aum_yuan, 6) if aum_yuan > 0 else 0.0,
                 }
                 mgr_trades.append(tr)
                 all_trades_flat.append(tr)
@@ -774,14 +797,9 @@ def main():
                         tot_sell_m += abs(est_amt_m)
                     if not is_gap:
                         stock_actions.setdefault(code, []).append({
-                            "code": code,
-                            "name": ref["name"],
-                            "ind": ref["ind"],
-                            "manager_id": mid,
-                            "manager_name": mname,
-                            "side": side,
-                            "action": action,
-                            "amt_m": est_amt_m,
+                            "code": code, "name": ref["name"], "ind": ref["ind"],
+                            "manager_id": mid, "manager_name": mname,
+                            "side": side, "action": action, "amt_m": est_amt_m,
                         })
 
             mgr_trades.sort(key=lambda x: x["abs_amt_m"], reverse=True)
@@ -789,8 +807,7 @@ def main():
             prev_dates_used.add(d_prev)
 
         if trades_by_mgr:
-            crossings = []
-            consensus = []
+            crossings, consensus = [], []
             for code, acts in stock_actions.items():
                 if len(acts) < 2:
                     continue
@@ -815,10 +832,8 @@ def main():
                 "consensus": consensus,
             }
 
-    # 按日期倒序、成交额降序排列全量交易流水
     all_trades_flat.sort(key=lambda x: (x["date"], x["abs_amt_m"]), reverse=True)
 
-    # 5. 跨日期时间序列与历史日频风险指标
     series_combined = {
         "dates": dates,
         "is_partial": [snapshots[d]["combined"]["is_partial"] for d in dates],
@@ -850,17 +865,13 @@ def main():
         }
         if n >= 5:
             mean_r = sum(valid_rets) / n
-            var_r = sum((x - mean_r) ** 2 for x in valid_rets) / (n - 1)
-            vol_ann = math.sqrt(var_r) * math.sqrt(252.0)
-            ret_ann = mean_r * 252.0
+            vol_ann = math.sqrt(sum((x - mean_r) ** 2 for x in valid_rets) / (n - 1)) * math.sqrt(252.0)
             obj["ann_vol"] = round(vol_ann, 6)
-            obj["sharpe"] = round((ret_ann - RF_ANNUAL) / vol_ann, 4) if vol_ann > 1e-8 else None
-
+            obj["sharpe"] = round((mean_r * 252.0 - RF_ANNUAL) / vol_ann, 4) if vol_ann > 1e-8 else None
             ne = len(valid_exs)
             if ne >= 5:
                 mean_e = sum(valid_exs) / ne
-                var_e = sum((x - mean_e) ** 2 for x in valid_exs) / (ne - 1)
-                te_ann = math.sqrt(var_e) * math.sqrt(252.0)
+                te_ann = math.sqrt(sum((x - mean_e) ** 2 for x in valid_exs) / (ne - 1)) * math.sqrt(252.0)
                 obj["realized_te"] = round(te_ann, 6)
                 obj["realized_ir"] = round((mean_e * 252.0) / te_ann, 4) if te_ann > 1e-8 else None
         return obj
@@ -869,29 +880,21 @@ def main():
         m_dates = [d for d in dates if mid in snapshots[d]["managers"]]
         rets = [snapshots[d]["managers"][mid]["ret_day"] for d in m_dates]
         exs = [snapshots[d]["managers"][mid]["excess_day"] for d in m_dates]
-        aums = [snapshots[d]["managers"][mid]["aum_end"] for d in m_dates]
-        pos = [snapshots[d]["managers"][mid]["equity_pos"] for d in m_dates]
-        pnls = [snapshots[d]["managers"][mid]["pnl_day_m"] for d in m_dates]
-        ytd_ex = [snapshots[d]["managers"][mid]["excess_ytd"] for d in m_dates]
-
         series_managers[mid] = {
             "dates": m_dates,
             "ret_day": rets,
             "excess_day": exs,
-            "aum_end": aums,
-            "equity_pos": pos,
-            "pnl_day_m": pnls,
-            "excess_ytd": ytd_ex,
+            "aum_end": [snapshots[d]["managers"][mid]["aum_end"] for d in m_dates],
+            "equity_pos": [snapshots[d]["managers"][mid]["equity_pos"] for d in m_dates],
+            "pnl_day_m": [snapshots[d]["managers"][mid]["pnl_day_m"] for d in m_dates],
+            "excess_ytd": [snapshots[d]["managers"][mid]["excess_ytd"] for d in m_dates],
         }
-        historical_risk[mid] = calc_hist_risk(
-            [x for x in rets if x is not None],
-            [x for x in exs if x is not None],
-        )
+        historical_risk[mid] = calc_hist_risk([x for x in rets if x is not None], [x for x in exs if x is not None])
 
-    # 合并总组合（仅在完整双组合日期计算）
-    full_rets = [r for r in series_combined["ret_day"] if r is not None]
-    full_exs = [e for e in series_combined["excess_day"] if e is not None]
-    historical_risk["combined"] = calc_hist_risk(full_rets, full_exs)
+    historical_risk["combined"] = calc_hist_risk(
+        [r for r in series_combined["ret_day"] if r is not None],
+        [e for e in series_combined["excess_day"] if e is not None],
+    )
 
     hk_tz = timezone(timedelta(hours=8))
     now_str = datetime.now(hk_tz).strftime("%Y-%m-%d %H:%M:%S HKT")
@@ -901,13 +904,9 @@ def main():
         p_cfg = MANAGER_CONFIG[pkey]
         for raw_k, mmeta in p_cfg["managers"].items():
             managers_meta.append({
-                "id": mmeta["id"],
-                "name": mmeta["name"],
-                "code": mmeta["code"],
-                "portfolio_key": pkey,
-                "portfolio_name": p_cfg["portfolio_name"],
-                "raw_key": raw_k,
-                "color": mmeta["color"],
+                "id": mmeta["id"], "name": mmeta["name"], "code": mmeta["code"],
+                "portfolio_key": pkey, "portfolio_name": p_cfg["portfolio_name"],
+                "raw_key": raw_k, "color": mmeta["color"],
             })
 
     full_dates = [d for d in dates if not snapshots[d]["combined"]["is_partial"]]
@@ -923,12 +922,10 @@ def main():
             "manager_count": len(managers_meta),
             "total_trades_count": len(all_trades_flat),
             "rf_annual": RF_ANNUAL,
+            "storage_mode": "incremental_archive",
         },
         "managers_meta": managers_meta,
-        "series": {
-            "combined": series_combined,
-            "managers": series_managers,
-        },
+        "series": {"combined": series_combined, "managers": series_managers},
         "historical_risk": historical_risk,
         "all_trades": all_trades_flat,
         "snapshots": snapshots,
@@ -942,7 +939,20 @@ def main():
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
         f.write(";\n")
 
-    print(f"Built {OUT_JSON} ({os.path.getsize(OUT_JSON)/1024:.1f} KB), dates={len(dates)} (full={len(full_dates)}), total_trades={len(all_trades_flat)}")
+    print(f"Built {OUT_JSON} ({os.path.getsize(OUT_JSON)/1024:.1f} KB), dates={len(dates)} (full={len(full_dates)}), trades={len(all_trades_flat)}")
+
+    # 归档和主数据均成功落盘后，清理 mom/raw/ 下已处理的 .xlsx（保留 .gitkeep）
+    if cleanup_raw and processed_raw:
+        gitkeep = os.path.join(RAW_DIR, ".gitkeep")
+        if not os.path.exists(gitkeep):
+            with open(gitkeep, "w", encoding="utf-8") as f:
+                f.write("")
+        for fp in processed_raw:
+            try:
+                os.remove(fp)
+                print(f"  Cleaned raw excel: {os.path.basename(fp)}")
+            except OSError as e:
+                print(f"  Warning: failed to remove {fp}: {e}")
 
 
 if __name__ == "__main__":

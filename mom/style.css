@@ -476,3 +476,5 @@ html[data-theme="dark"] .tag { background: #21262d; color: #c9d1d9; }
 html[data-theme="dark"] nav a:hover { background: #21262d; }
 html[data-theme="dark"] .btn-upload { background: #2b5f8a; }
 html[data-theme="dark"] footer code { background: #21262d; color: #c9d1d9; }
+
+:root[data-color-mode="hk"] { --up: #1f8a5f; --down: #c8322b; }
