@@ -1,7 +1,7 @@
 name: 做空数据更新 (Short Interest Desk)
 
-# 每天更新 short/data 的港美股沽空、前复权收盘价/成交量与 SFC 淡仓。
-# 只提交 short/data/hk.json 与 us.json，使用 reset --mixed 避免覆盖其他项目。
+# 每天更新 short/data 的港美股沽空、前复权收盘价/成交量、SFC 淡仓、A股两融与三市场多因子模型回测。
+# 只提交 short/data/ 下数据文件，使用 reset --mixed 避免覆盖其他项目。
 on:
   schedule:
     - cron: "0 20 * * *"    # 北京次日 04:00（主，回补昨日已发布数据）
@@ -30,6 +30,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install dependencies
+        run: pip install --quiet numpy
+
       - name: Run incremental update
         run: python3 short/tools/update.py
 
@@ -42,12 +45,12 @@ jobs:
             echo "--- attempt $attempt ---"
             git fetch --quiet origin main
             git reset --quiet --mixed origin/main
-            git add short/data/hk.json short/data/us.json short/data/hk_summary.json short/data/us_summary.json short/data/cn_margin.json
+            git add short/data/hk.json short/data/us.json short/data/hk_summary.json short/data/us_summary.json short/data/cn_margin.json short/data/cn_panel.json
             if git diff --cached --quiet; then
               echo "no changes, skip"
               exit 0
             fi
-            git commit --quiet -m "data(short): daily short volume & price refresh $(TZ=Asia/Shanghai date +%F)"
+            git commit --quiet -m "data(short): daily short volume, A-share margin & v2 model refresh $(TZ=Asia/Shanghai date +%F)"
             if git push --quiet origin HEAD:main; then
               echo "push succeeded"
               exit 0

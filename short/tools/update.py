@@ -8,6 +8,11 @@
 """
 import json, os, re, sys, time, csv, io, urllib.request, datetime, statistics
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from model import build_hk_model, build_us_model, build_cn_model
+except Exception:
+    build_hk_model = build_us_model = build_cn_model = None
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # short/
 REPO = os.path.dirname(BASE)                                        # workbuddy/
@@ -286,7 +291,7 @@ def update_cn():
     def fetch_em_rzrq(sort_col, page_size=60):
         params = {
             'reportName': 'RPTA_WEB_RZRQ_GGMX',
-            'columns': 'SCODE,SECNAME,DATE,RZYE,RQYE,RZRQYE,RZJME,RZYEZB,RQYL,SPJ,ZDF',
+            'columns': 'SCODE,SECNAME,DATE,RZYE,RQYE,RZRQYE,RZJME,RZYEZB,RQYL,SPJ,ZDF,RZMRE,RZCHE',
             'pageSize': str(page_size),
             'pageNumber': '1',
             'sortColumns': f'DATE,{sort_col}',
@@ -337,6 +342,43 @@ def update_cn():
     rank['top_ratio'] = top_ratio
     d['rank'] = rank
     d['market_name'] = 'A股'
+    # 增量维护 cn_panel.json 最新一周截面并重算 A股多因子模型
+    cp_path = os.path.join(DATA, 'cn_panel.json')
+    if os.path.exists(cp_path) and latest_date:
+        try:
+            panel = json.load(open(cp_path, encoding='utf-8'))
+            p_dates = panel.get('dates') or []
+            p_weeks = panel.get('weeks') or {}
+            p_names = panel.get('names') or {}
+            if not p_dates or latest_date > p_dates[-1]:
+                rows_p = fetch_em_rzrq('RZYE', 350)
+                snap_w = {}
+                for r in rows_p:
+                    sc = str(r.get('SCODE') or '').strip()
+                    if not re.fullmatch(r'\d{6}', sc) or is_etf(sc): continue
+                    px = r.get('SPJ'); rzye = r.get('RZYE')
+                    if px is None or px <= 0 or rzye is None: continue
+                    snap_w[sc] = [
+                        round(float(px), 3), round(float(rzye) / 1e8, 3),
+                        round(float(r.get('RQYE') or 0) / 1e4, 2), round(float(r.get('RZJME') or 0) / 1e4, 2),
+                        round(float(r.get('RZYEZB') or 0), 3), round(float(r.get('RZMRE') or 0) / 1e4, 2),
+                        round(float(r.get('RZCHE') or 0) / 1e4, 2), round(float(r.get('ZDF') or 0), 2)
+                    ]
+                    p_names[sc] = str(r.get('SECNAME') or sc)
+                if len(snap_w) >= 150:
+                    cur_wk = datetime.date.fromisoformat(latest_date).isocalendar()[:2]
+                    last_wk = datetime.date.fromisoformat(p_dates[-1]).isocalendar()[:2] if p_dates else None
+                    if last_wk == cur_wk:
+                        old_d = p_dates.pop()
+                        p_weeks.pop(old_d, None)
+                    p_dates.append(latest_date)
+                    p_weeks[latest_date] = snap_w
+                    panel['dates'] = p_dates; panel['weeks'] = p_weeks; panel['names'] = p_names
+                    json.dump(panel, open(cp_path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+            if build_cn_model:
+                d['bt'] = build_cn_model(panel)
+        except Exception as e:
+            print('CN panel/model rebuild failed:', e)
     json.dump(d, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print('CN margin updated:', latest_date, 'top_sec:', len(top_sec), 'top_ratio:', len(top_ratio), 'size:', os.path.getsize(out_path))
 
@@ -783,6 +825,11 @@ def update_hk():
         print('SFC updated, asof', si_date, 'codes', len(si_rows))
 
     compute_radar(d, 'hk')
+    if build_hk_model:
+        try:
+            d['bt'] = build_hk_model(d)
+        except Exception as e:
+            print('HK model rebuild failed:', e)
     json.dump(d, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     write_summary(d, os.path.join(DATA, 'hk_summary.json'))
     print('HK updated, asof_daily', d['asof_daily'], 'chart tail', d['chart_dates'][-1] if d.get('chart_dates') else None)
@@ -852,6 +899,11 @@ def update_us():
         print('US', iso, 'codes', len(snap), 'ranked', len(dl))
 
     compute_radar(d, 'us')
+    if build_us_model:
+        try:
+            d['bt'] = build_us_model(d)
+        except Exception as e:
+            print('US model rebuild failed:', e)
     json.dump(d, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     write_summary(d, os.path.join(DATA, 'us_summary.json'))
     print('US updated, asof_daily', d['asof_daily'], 'chart tail', d['chart_dates'][-1] if d.get('chart_dates') else None)
