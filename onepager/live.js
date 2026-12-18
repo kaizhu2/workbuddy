@@ -358,7 +358,7 @@ const Live = (() => {
    * 新浪美股日K（JSONP，gbk）降级源：仅在东财美股日线不可用时启用。
    * 新浪返回不复权价，用「单日涨跌接近常见拆/合股比例且成交量未显著放大」判据做防御性前复权。
    */
-  const SPLIT_RATIOS = [1/10, 1/5, 1/4, 1/3, 1/2, 2/3, 3/4, 2, 3, 4, 5, 10];
+  const SPLIT_RATIOS = [1/100, 1/50, 1/40, 1/25, 1/20, 1/15, 1/12, 1/10, 1/8, 1/6, 1/5, 1/4, 1/3, 1/2, 2/3, 3/4, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 40, 50, 100];
   function jsonpVar(url, varName, ms) {
     return new Promise((resolve, reject) => {
       const s = document.createElement('script');
@@ -397,8 +397,12 @@ const Live = (() => {
       if (!prev || !cur) continue;
       const ratio = cur / prev;
       if (ratio >= 0.78 && ratio <= 1.28) continue;
-      const near = SPLIT_RATIOS.some(s => Math.abs(ratio - s) / s <= 0.08);
-      if (!near) continue;
+      let bestS = null, bestDev = 9;
+      for (const s of SPLIT_RATIOS) {
+        const dev = Math.abs(ratio - s) / s;
+        if (dev < bestDev) { bestDev = dev; bestS = s; }
+      }
+      if (bestDev > 0.08) continue;
       const vols = rows.slice(Math.max(0, i - 20), i).map(x => x.vol).filter(Boolean);
       let spike = 1;
       if (vols.length && rows[i].vol) {
@@ -406,7 +410,7 @@ const Live = (() => {
         spike = med ? rows[i].vol / med : 1;
       }
       if (spike >= 2.5) continue;
-      for (let j = 0; j < i; j++) adj[j] *= ratio;
+      for (let j = 0; j < i; j++) adj[j] *= bestS;
     }
     return rows.map((r, i) => ({ date: r.date, close: +adj[i].toFixed(4), vol: r.vol || null }));
   }
@@ -459,7 +463,8 @@ const Live = (() => {
             const a = rows[i], b = rows[i + 1];
             if (a.adj && b.adj) {
               const step = (b.adj / b.raw) / (a.adj / a.raw);
-              if (step > 1.15) acc /= step;
+              // 同时处理拆股（step > 1.12）与合股（step < 0.89），避免合股导致历史价失真
+              if (step > 1.12 || step < 1 / 1.12) acc /= step;
             }
           }
           f[i] = acc;
@@ -1024,12 +1029,37 @@ const Live = (() => {
         valA(sym, years),
         reportsA(sym).catch(() => ({ periods: [] })),
       ]);
-      rows = v.map(r => ({
-        date: r.date, close: r.close,
-        eps: r.pe ? r.close / r.pe : null,
-        revps: r.ps ? r.close / r.ps : null,
-        bps: r.pb ? r.close / r.pb : null,
-      }));
+      // RPT_VALUEANALYSIS_DET 的 CLOSE_PRICE 为不复权价；若期间发生拆股/合股/高送转，
+      // 不复权 close 与 12 个月后除权 EPS 相除会让 NTM PE/PS 整整一年虚高/虚低拆股倍数。
+      // 利用「当日估值倍数(PE/PB)连续但收盘价跳变」精算复权因子，统一折算到最新股本口径。
+      const aFac = new Array(v.length).fill(1);
+      let aAcc = 1;
+      for (let i = v.length - 1; i >= 1; i--) {
+        const cur = v[i], prv = v[i - 1];
+        if (cur.close > 0 && prv.close > 0) {
+          const pxR = cur.close / prv.close;
+          let valR = null;
+          if (cur.pe > 0 && prv.pe > 0) valR = cur.pe / prv.pe;
+          else if (cur.pb > 0 && prv.pb > 0) valR = cur.pb / prv.pb;
+          if (valR > 0) {
+            const step = pxR / valR;
+            // 排除财报切换日（PE 跳变但价格没跳）：要求价格本身发生显著除权跳变（>11%）
+            if ((step < 0.89 || step > 1.12) && (pxR < 0.89 || pxR > 1.12)) {
+              aAcc *= step;
+            }
+          }
+        }
+        aFac[i - 1] = aAcc;
+      }
+      rows = v.map((r, i) => {
+        const cAdj = r.close != null ? +(r.close * aFac[i]).toFixed(4) : null;
+        return {
+          date: r.date, close: cAdj,
+          eps: (r.pe && cAdj) ? cAdj / r.pe : null,
+          revps: (r.ps && cAdj) ? cAdj / r.ps : null,
+          bps: (r.pb && cAdj) ? cAdj / r.pb : null,
+        };
+      });
       periods = rep.periods;
     } else {
       const repP = sym.kind === 'index' ? Promise.resolve({ ttm: [], periods: [] })
@@ -1238,7 +1268,7 @@ const Live = (() => {
   async function foreignRatings(sym) {
     if (!sym || (sym.mkt !== 'US' && sym.mkt !== 'HK') || sym.kind === 'index') return null;
     if (!_frPromise) {
-      _frPromise = getJSON('data/foreign-ratings.json', null, 12000)
+      _frPromise = getJSON('../peband/data/foreign-ratings.json', null, 12000)
         .then(j => { _frCache = j && j.stocks ? j : null; return _frCache; })
         .catch(() => { _frCache = null; return null; });
     }
@@ -1265,7 +1295,7 @@ const Live = (() => {
   async function revisions(sym, opt) {
     if (!sym || sym.kind === 'index') return null;
     if (sym.mkt === 'A') return revisionsA(sym);
-    if (sym.mkt === 'US') return revisionsForeign(sym);
+    if (sym.mkt === 'US') return revisionsForeign(sym, opt && opt.q);
     if (sym.mkt === 'HK') return revisionsHK(sym, opt && opt.q);
     return null;
   }
@@ -1533,11 +1563,13 @@ const Live = (() => {
   }
 
   /** 美股：只用外资投行数据（stockanalysis.com），不再走东财 */
-  async function revisionsForeign(sym) {
+  async function revisionsForeign(sym, q) {
     const fr = await foreignRatings(sym).catch(() => null);
-    if (!fr) return null;
-    if (!(fr.tpSeries || []).length && !(fr.actions || []).length) return null;
-    return shapeExternal(fr, [], fr.curr || 'USD', '外资投行 · stockanalysis.com 一致目标价', null);
+    if (fr && ((fr.tpSeries || []).length || (fr.actions || []).length)) {
+      return shapeExternal(fr, [], fr.curr || 'USD', '外资投行 · stockanalysis.com 一致目标价', null);
+    }
+    // 未收录于 foreign-ratings.json 的美股，降级使用东财美股机构评级目标价
+    return revisionsRating(sym, q).catch(() => null);
   }
 
   /** 港股：东财机构评级目标价 + 外资投行一致目标价，两者综合变动 */
@@ -2015,16 +2047,38 @@ const Live = (() => {
     return null;
   }
 
+  function yfLookup(yfDoc, sym) {
+    if (!yfDoc || !yfDoc.stocks || !sym) return null;
+    const st = yfDoc.stocks;
+    const cands = [];
+    if (sym.mkt === 'HK') {
+      const hk5 = String(sym.hk5 || sym.code.replace(/\.HK$/i, '')).padStart(5, '0');
+      cands.push(hk5, hk5.slice(-4), String(Number(hk5)));
+    } else if (sym.mkt === 'A') {
+      const a6 = String(sym.code || '').slice(0, 6);
+      cands.push(a6, sym.code);
+    } else {
+      const u = String(sym.code || '').toUpperCase();
+      cands.push(u, u.replace(/\./g, '-'), u.replace(/-/g, '.'));
+    }
+    for (const k of cands) if (st[k]) return st[k];
+    return null;
+  }
+
   async function fundamentals(sym, q) {
     if (sym.kind === 'index') return null;
     const t = tvTicker(sym, q);
-    if (!t) return null;
-    const j = await tvScan(TV_MARKET[sym.mkt], { symbols: { tickers: [t] }, columns: TV_COLS }, 20000);
-    const row = (j.data || [])[0];
-    if (!row) return null;
-    const d = row.d || [];
+    const [j, yfDoc, rates] = await Promise.all([
+      t ? tvScan(TV_MARKET[sym.mkt], { symbols: { tickers: [t] }, columns: TV_COLS }, 20000).catch(() => null) : Promise.resolve(null),
+      loadYfConsensus().catch(() => null),
+      fx().catch(() => ({ USD: 1, CNY: 7.1, HKD: 7.8 })),
+    ]);
+    const row = j && (j.data || [])[0];
+    const yfRec = yfLookup(yfDoc, sym);
+    if (!row && !yfRec) return null;
+    const d = (row && row.d) || [];
     const N = num;
-    return {
+    const out = {
       close: N(d[0]), mcap: N(d[1]), bvps: N(d[2]),
       fyEps: N(d[3]), fyRev: N(d[4]), epsT: N(d[5]), revT: N(d[6]),
       roe: N(d[7]), dy: N(d[8]), peT: N(d[9]),
@@ -2037,7 +2091,47 @@ const Live = (() => {
       releaseDate: unixDay(d[23]),   // 最近财报披露日 YYYY-MM-DD
       nextReleaseDate: unixDay(d[24]), // 下次财报预计披露日 YYYY-MM-DD
       ticker: t,
+      consensusSource: 'TradingView',
+      yf: null,
     };
+
+    // 优先采用 Yahoo Finance 一致预期（与报价币种严格对齐）：
+    // forwardEps / trailingEps / targetMean 在 YF 中均为报价币种（sym.cur），
+    // years / quarters 中的 revAvg 与 epsAvg 为财报币种（yfRec.currency），需按实时汇率换算至 sym.cur。
+    if (yfRec) {
+      const finCur = yfRec.currency || sym.cur;
+      const toQuote = v => (N(v) != null ? toCur(N(v), finCur, sym.cur, rates) : null);
+      const y1 = (yfRec.years && (yfRec.years['+1y'] || yfRec.years['0y'])) || null;
+      const y0 = (yfRec.years && yfRec.years['0y']) || null;
+      const q0 = (yfRec.quarters || []).find(x => x.period === '0q') || null;
+      const q1 = (yfRec.quarters || []).find(x => x.period === '+1q') || null;
+
+      if (N(yfRec.price) > 0 && !(out.close > 0)) out.close = N(yfRec.price);
+      if (N(yfRec.forwardEps) > 0) {
+        out.fyEps = N(yfRec.forwardEps);
+        out.consensusSource = 'Yahoo Finance';
+      } else if (y1 && N(y1.epsAvg) > 0) {
+        out.fyEps = toQuote(y1.epsAvg);
+        out.consensusSource = 'Yahoo Finance';
+      }
+      if (N(yfRec.trailingEps) > 0) out.epsT = N(yfRec.trailingEps);
+      if (y1 && N(y1.revAvg) > 0) {
+        out.fyRev = toQuote(y1.revAvg);
+        out.consensusSource = 'Yahoo Finance';
+      }
+      if (q0 && N(q0.epsAvg) != null) out.fq = toQuote(q0.epsAvg);
+      if (q1 && N(q1.epsAvg) != null) out.nfq = toQuote(q1.epsAvg);
+      if (q0 && N(q0.revAvg) > 0) out.fqRev = toQuote(q0.revAvg);
+      if (q1 && N(q1.revAvg) > 0) out.nfqRev = toQuote(q1.revAvg);
+      if (N(yfRec.roe) != null && out.roe == null) out.roe = +(N(yfRec.roe) * 100).toFixed(2);
+      if (N(yfRec.priceToBook) > 0 && !(out.bvps > 0) && out.close > 0) out.bvps = out.close / N(yfRec.priceToBook);
+
+      out.yf = Object.assign({}, yfRec, {
+        generated_at: yfDoc.generated_at || null,
+        y0, y1, q0, q1,
+      });
+    }
+    return out;
   }
 
   /** 同业横截面：同市场同行业，按市值取前 N */
@@ -2090,7 +2184,7 @@ const Live = (() => {
   return {
     parse, quotes, quote, history, series, peerStats, periodPanel, bandOf,
     fundamentals, peers, fx, reportsA, reportsHK, reportsUS, periodSeries, labelPeriods, toTtm,
-    revisions, foreignRatings,
+    revisions, foreignRatings, loadYfConsensus,
     INDEX, TTL, MAX_MULT, normTime,
   };
 })();

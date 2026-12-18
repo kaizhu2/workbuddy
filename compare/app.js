@@ -414,7 +414,7 @@ function renderControls() {
     `<button class="pill ${r.y===state.rangeYears?'on':''}" data-y="${r.y}">${r.label}</button>`).join('');
   $('rangePills').querySelectorAll('.pill').forEach(el => el.onclick = () => {
     state.rangeYears = +el.dataset.y; saveState(); renderControls();
-    drawVal(); drawPx(); drawFin();
+    drawVal(); drawPx(); drawFin(); drawRev();
   });
 
   $('valMetricPills').innerHTML = VAL_METRICS.map(m =>
@@ -575,15 +575,19 @@ async function enrichLiveRec(rec) {
     withTimeout(Live.history(sym, q, 'd', 11), 8000)
       .then(k => { if (k && k.length) rec.hist = normalizeSplits(k.slice().sort((a,b)=>a.date<b.date?-1:1)); })
       .catch(e => rec.err.push('K线:' + e.message)),
-    fundP.then(() => withTimeout(Live.series(sym, q, fund, { years: 11, freq: 'd' }), 8000))
+    fundP.then(fRes => withTimeout(Live.series(sym, q, fRes || fund, { years: 11, freq: 'd' }), 8000))
       .then(s => { rec.series = s; }).catch(e => rec.err.push('估值:' + e.message)),
+    withTimeout(Live.revisions(sym, { q }), 9000)
+      .then(rv => { rec.revisions = rv; }).catch(() => { rec.revisions = null; }),
   ];
   const repP = sym.mkt === 'A' ? Live.reportsA(sym).then(r => r.periods)
     : sym.mkt === 'HK' ? Live.reportsHK(sym).then(r => r.periods)
     : Live.reportsUS(sym, q).then(r => r.periods);
   jobs.push(withTimeout(repP, 7000).then(async periods => {
-    const rates = await withTimeout(Live.fx(), 4000).catch(() => null);
-    rec.panel = Live.periodPanel(periods, fund, sym.mkt, rates, sym.cur);
+    // 必须等待 fundP 落定后再调 periodPanel，避免 fund 为 null 导致无未来预期及港股币种推断失败
+    const [fRes, rates] = await Promise.all([fundP, withTimeout(Live.fx(), 4000).catch(() => null)]);
+    rec.panel = Live.periodPanel(periods, fRes || fund, sym.mkt, rates, sym.cur);
+    if (!rec.finStatic) await enrichFinMetrics(rec, sym).catch(() => {});
   }).catch(e => rec.err.push('财务:' + e.message)));
   await Promise.all(jobs);
 
@@ -638,7 +642,7 @@ async function refreshAll() {
   renderStockStatus(stockStatusList);
   setStatus('load', '静态数据已就绪，补充实时行情…');
   setRun('load', `已加载 ${codes.length} 只股票的静态估值/财务/股价，正在后台补充实时数据…`);
-  drawVal(); drawPx(); drawFin();
+  drawVal(); drawPx(); drawFin(); drawRev();
 
   /* 阶段②：实时数据分批并发补充，每完成一批即刷新一次图与逐股状态 */
   for (let i = 0; i < recs.length; i += 4) {
@@ -651,7 +655,7 @@ async function refreshAll() {
       stockStatusList[idx] = { code: rec.code, ...recStatus(rec) };
     });
     renderStockStatus(stockStatusList);
-    drawVal(); drawPx(); drawFin();
+    drawVal(); drawPx(); drawFin(); drawRev();
     setRun('load', `实时数据 ${Math.min(i + 4, codes.length)}/${codes.length} 只…`);
     setStatus('load', `补充中 ${Math.min(i+4, codes.length)}/${codes.length}…`);
   }
@@ -664,8 +668,8 @@ async function refreshAll() {
 /* 清空三张图和表格，提示重新查询 */
 function clearCharts() {
   window._recs = [];
-  ['valChart','pxChart','finChart'].forEach(id => clearChartDom(id, '选股已变更，请点击「查询数据」加载'));
-  ['valTableWrap','pxTableWrap','finTableWrap'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
+  ['valChart','pxChart','finChart','revChart'].forEach(id => clearChartDom(id, '选股已变更，请点击「查询数据」加载'));
+  ['valTableWrap','pxTableWrap','finTableWrap','revTableWrap'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
 }
 
 /* ============ 图表通用 ============ */
@@ -686,16 +690,20 @@ function clearChartDom(id, msg) {
   el._chart = null;
   el.innerHTML = '<div class="empty">' + msg + '</div>';
 }
+function isDarkTheme() { return document.documentElement.dataset.theme === 'dark'; }
 function baseOpt(titleText) {
+  const dark = isDarkTheme();
   return {
+    backgroundColor: 'transparent',
     animation: true,
     grid: { left: 58, right: 22, top: 46, bottom: 58 },
     tooltip: { trigger: 'axis', confine: true, textStyle: { fontSize: 12 } },
-    legend: { type: 'scroll', top: 8, textStyle: { fontSize: 11 }, itemWidth: 14, itemHeight: 8 },
-    xAxis: { type: 'category', data: [], axisLine: { lineStyle: { color: '#ccc' } },
-      axisLabel: { fontSize: 10, color: '#888' }, boundaryGap: false },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef1f4' } },
-      axisLabel: { fontSize: 10, color: '#888' } },
+    legend: { type: 'scroll', top: 8, textStyle: { fontSize: 11, color: dark ? '#aab3bd' : '#3d4750' }, itemWidth: 14, itemHeight: 8 },
+    xAxis: { type: 'category', data: [], axisLine: { lineStyle: { color: dark ? '#3a424b' : '#ccc' } },
+      axisLabel: { fontSize: 10, color: dark ? '#9aa4ae' : '#888' }, boundaryGap: false },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: dark ? '#262c33' : '#eef1f4' } },
+      axisLabel: { fontSize: 10, color: dark ? '#9aa4ae' : '#888' },
+      nameTextStyle: { fontSize: 10, color: dark ? '#9aa4ae' : '#888' } },
   };
 }
 function colorOf(i){ return PALETTE[i % PALETTE.length]; }
@@ -747,26 +755,29 @@ function valFreq(years){ return years >= 5 ? 'w' : 'd'; }
  * 这里在展示层做最后一道兜底：识别相邻日的异常倍率，若接近常见拆/合股比例
  * 就把跳变之前的价格按系数缩放到跳变后口径，保证整条序列连续、可比。
  * 常见比例：2:1 / 3:1 / 4:1 / 5:1 / 10:1 / 20:1（拆股），及其倒数（合股/反向拆股）。 */
-const SPLIT_RATIOS = [3, 4, 5, 10, 20];  // 不含 2:1：单日 ±50% 在个股中并不罕见，避免误伤
-const SPLIT_MIN_PRICE = 1;  // 仙股(<1元)的整数倍跳动多为复权压缩后的流动性噪音，非真实拆合股
+const SPLIT_RATIOS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 40, 50, 100];
 function detectSplitFactor(r1, r2) {
-  if (!(r1 > 0 && r2 > 0)) return null;
-  // 价格门槛：真实拆/合股标的均为正常价位；<1元的仙股整数倍跳动是数据噪音（如 HK:2899、US:FINV），
-  // 若当拆股处理会把历史价格整体错误缩放，故直接跳过。这些标的的真实拆股已在前复权阶段处理。
-  if (r1 < SPLIT_MIN_PRICE || r2 < SPLIT_MIN_PRICE) return null;
+  if (!(r1 > 0.05 && r2 > 0.05)) return null;
   const ratio = r2 / r1;  // 后一日 / 前一日
-  // 拆股：ratio ≈ 1/N（价格骤降，如 NVDA 10:1 → 0.1）；合股：ratio ≈ N（价格骤升）
+  // 合股（如仙股 0.20 → 2.00 10合1）：允许合股前 <1 元，要求合股后 >= 0.5 元
+  // 拆股（如 100 → 10 1拆10）：要求拆股前 >= 1 元
   for (const n of SPLIT_RATIOS) {
-    if (Math.abs(ratio - 1 / n) / (1 / n) < 0.03) return 1 / n;  // 拆股
-    if (Math.abs(ratio - n) / n < 0.03) return n;                // 合股
+    const tol = n === 2 ? 0.025 : 0.045;
+    if (r1 >= 1 && Math.abs(ratio - 1 / n) / (1 / n) < tol) return 1 / n;
+    if (r2 >= 0.5 && Math.abs(ratio - n) / n < tol) return n;
   }
   return null;
 }
-/* rows 按日期升序，最新口径 = 最后一段不动。
- * 从后往前：每遇到一个断点倍率 f（后段/前段），把其之前所有历史点乘以累积 scale。
- * 拆股 f=1/N → scale 变小 → 旧高价被缩放到新低口径；合股反之。 */
 function normalizeSplits(rows) {
   if (!rows || rows.length < 2) return rows;
+  if (window.L1SplitAdjust && typeof window.L1SplitAdjust.forwardAdjust === 'function') {
+    const res = window.L1SplitAdjust.forwardAdjust(rows.map(r => r.close));
+    if (res && res.events && res.events.length) {
+      const out = rows.map((r, i) => ({ ...r, close: res.prices[i] }));
+      out._splitEvents = res.events;
+      return out;
+    }
+  }
   let scale = 1;
   const out = new Array(rows.length);
   out[rows.length - 1] = { ...rows[rows.length - 1] };
@@ -775,8 +786,6 @@ function normalizeSplits(rows) {
     if (f) scale *= f;
     out[i - 1] = { ...rows[i - 1], close: +(rows[i - 1].close * scale).toFixed(4) };
   }
-  const changed = out.some((r, i) => Math.abs(r.close - rows[i].close) > 1e-6);
-  if (changed) console.info('[split-normalize] 已消除拆股/合股跳变，共', rows.length, '点');
   return out;
 }
 
@@ -975,6 +984,14 @@ function drawPx() {
   };
 
   const { series, summary } = buildSeries(prevZoom ? prevZoom.start : 0, prevZoom ? prevZoom.end : 100);
+  if (state.normPrice && series.length) {
+    series[0].markLine = {
+      silent: true, symbol: 'none',
+      lineStyle: { color: isDarkTheme() ? '#4a5562' : '#bcc5cf', type: 'dashed', width: 1 },
+      label: { show: false },
+      data: [{ yAxis: 100 }],
+    };
+  }
   opt.series = series;
   opt.legend.data = items.map(it => it.rec.name);
   opt.tooltip.valueFormatter = v => v == null ? '—' : Number(v).toFixed(state.normPrice ? 1 : 2);
@@ -1092,11 +1109,27 @@ function drawFin() {
       }
     } else if (r.panel) {
       r.panel.list.slice(-keep).forEach(p => {
-        const v = p[metric];
+        const v = metric === 'revenue' ? p.rev
+          : metric === 'revenueGrowth' ? p.yoyRev
+          : metric === 'epsGrowth' ? p.yoy
+          : p[metric];
         if (v != null) { smap[p.label] = { v: +v, est: false }; labels.add(p.label); }
       });
     }
-    // 未来2季度预测①：TradingView panel.fwd（eps/rev/yoy）
+    // 未来2季度预测①：Yahoo Finance 一致预期优先（shared/yf-consensus.json）
+    if (r.fund && r.fund.yf && Array.isArray(r.fund.yf.quarters)) {
+      r.fund.yf.quarters.forEach(q => {
+        if (!q || !q.endDate) return;
+        const lb = dateToLabel(q.endDate);
+        let v = null;
+        if (metric === 'eps') v = q.epsAvg;
+        else if (metric === 'revenue') v = q.revAvg;
+        else if (metric === 'epsGrowth') v = q.epsGrowth;
+        else if (metric === 'revenueGrowth') v = q.revGrowth;
+        if (v != null && isFinite(v)) { smap[lb] = { v: +v, est: true, src: 'YF' }; labels.add(lb); }
+      });
+    }
+    // 未来2季度预测②：TradingView panel.fwd（eps/rev/yoy）
     if (r.panel && r.panel.fwd) {
       r.panel.fwd.forEach(f => {
         let v = null;
@@ -1104,7 +1137,7 @@ function drawFin() {
         else if (metric === 'revenue') v = f.rev;
         else if (metric === 'epsGrowth') v = f.yoy;
         else if (metric === 'revenueGrowth') v = f.yoyRev;
-        if (v != null) { smap[f.label] = { v: +v, est: true }; labels.add(f.label); }
+        if (v != null && smap[f.label] == null) { smap[f.label] = { v: +v, est: true, src: 'TV' }; labels.add(f.label); }
       });
     }
     // 未来2季度预测②：stockanalysis forecast（EPS/营收绝对值 + 同比），覆盖 panel 缺失的股票
@@ -1194,8 +1227,96 @@ function drawFinTable(labels, stockSeries, meta, firstFwdLabel) {
     html += '</tr>';
   });
   html += '</tbody></table></div>';
-  html += `<div class="note" style="border:none;padding-top:4px">* = 预测值（stockanalysis.com 分析师一致预期 + TradingView 一致预期，EPS/营收/同比）；「—」= 该市场/公司无此指标披露，按要求留空。金额按各公司记账币种，未做汇率换算。</div>`;
+  html += `<div class="note" style="border:none;padding-top:4px">* = 预测值（优先采用 Yahoo Finance 分析师一致预期，未收录标的降级至 TradingView / stockanalysis）；「—」= 该市场/公司无此指标披露，按要求留空。金额按各公司记账币种，未做汇率换算。</div>`;
   $('finTableWrap').innerHTML = html;
+}
+
+
+/* ============ 图4：盈利预测修正对比 & Yahoo Finance 一致预期汇总 ============ */
+function drawRev() {
+  const allRecs = window._recs || [];
+  if (!allRecs.length) { clearChartDom('revChart', '请先选择股票并点击「查询数据」'); if ($('revTableWrap')) $('revTableWrap').innerHTML = ''; return; }
+  const recsWithRev = allRecs.filter(r => r.revisions && r.revisions.ok && ((r.revisions.series && r.revisions.series.length >= 2) || (r.revisions.frSeries && r.revisions.frSeries.length >= 2)));
+  if (!recsWithRev.length) {
+    clearChartDom('revChart', '正在加载盈利预测修正序列，或所选标的暂无足够历史研报/评级记录…');
+  } else {
+    const c = chart('revChart');
+    const opt = baseOpt();
+    opt.legend.data = [];
+    opt.yAxis.name = '一致预期指数 (起点=100)';
+    opt.yAxis.scale = true;
+    const allDates = new Set();
+    const series = [];
+    recsWithRev.forEach((rec, i) => {
+      const rv = rec.revisions;
+      const raw = (rv.series && rv.series.length >= 2) ? rv.series : rv.frSeries;
+      const base = raw.find(p => p.eps > 0);
+      if (!base) return;
+      const color = colorOf(allRecs.indexOf(rec));
+      const data = raw.map(p => {
+        allDates.add(p.date);
+        return [p.date, p.eps > 0 ? +(p.eps / base.eps * 100).toFixed(2) : null];
+      });
+      const tag = rv.metric === 'target' ? ' (目标价)' : (' (FY' + (rv.fy || '') + ' EPS)');
+      series.push({
+        name: rec.name + tag, type: 'line', data, showSymbol: raw.length < 30, symbolSize: 4, smooth: 0.15,
+        lineStyle: { width: 2.2, color }, itemStyle: { color }, connectNulls: true, emphasis: { focus: 'series' },
+      });
+      opt.legend.data.push(rec.name + tag);
+    });
+    if (series.length) {
+      series[0].markLine = {
+        silent: true, symbol: 'none',
+        lineStyle: { color: isDarkTheme() ? '#4a5562' : '#bcc5cf', type: 'dashed', width: 1 },
+        label: { show: false },
+        data: [{ yAxis: 100 }],
+      };
+    }
+    opt.xAxis.data = Array.from(allDates).sort();
+    opt.series = series;
+    opt.tooltip.valueFormatter = v => (v == null ? '—' : Number(v).toFixed(1) + ' (' + (v >= 100 ? '+' : '') + (Number(v) - 100).toFixed(1) + '%)');
+    opt.dataZoom = [{ type: 'inside', start: 0, end: 100 }, { type: 'slider', height: 16, bottom: 6, textStyle: { fontSize: 9 }, borderColor: isDarkTheme() ? '#3a424b' : '#ddd' }];
+    opt.grid.bottom = 62;
+    c.setOption(opt, true);
+  }
+  drawRevTable(allRecs);
+}
+
+function drawRevTable(allRecs) {
+  const wrap = $('revTableWrap');
+  if (!wrap) return;
+  const recMap = { strong_buy: ['强烈买入', 'rec-sb'], buy: ['买入', 'rec-b'], hold: ['持有', 'rec-h'], underperform: ['跑输', 'rec-s'], sell: ['卖出', 'rec-s'] };
+  let html = `<div class="tbl-wrap"><table><thead><tr>
+    <th>股票</th><th>预期来源</th><th>一致目标价</th><th>目标价空间</th><th>评级共识</th>
+    <th>近120天修正</th><th>修正广度(上/下)</th><th>EV/EBITDA</th><th>自由现金流(FCF)</th>
+    </tr></thead><tbody>`;
+  allRecs.forEach(rec => {
+    const f = rec.fund || {};
+    const yf = f.yf || null;
+    const rv = rec.revisions && rec.revisions.ok ? rec.revisions : null;
+    const px = (rec.quote && rec.quote.price) || (yf && yf.price) || null;
+    const tMean = (yf && yf.targetMean > 0) ? yf.targetMean : (rv && rv.metric === 'target' && rv.epsNow > 0 ? rv.epsNow : null);
+    const upside = (px > 0 && tMean > 0) ? (tMean / px - 1) * 100 : null;
+    const recInfo = yf && yf.recKey ? (recMap[yf.recKey] || [yf.recKey, 'rec-h']) : null;
+    const mag = rv && rv.magnitude != null ? rv.magnitude : null;
+    const bd = rv && rv.breadth && rv.breadth.total > 0 ? rv.breadth : null;
+    const ev = yf && yf.evToEbitda > 0 ? yf.evToEbitda : null;
+    const fcf = yf && yf.freeCashflow != null ? yf.freeCashflow : null;
+    const srcTag = yf ? '<span class="src-tag">Yahoo Finance</span>' : '<span class="src-tag tv">TradingView</span>';
+    html += `<tr>
+      <td><b>${esc(rec.name)}</b> <span class="muted">${esc(rec.code)}</span></td>
+      <td>${srcTag}</td>
+      <td>${tMean != null ? '<b>' + tMean.toFixed(2) + '</b>' : '—'}</td>
+      <td class="${upside == null ? 'muted' : upside >= 0 ? 'up' : 'down'}"><b>${upside != null ? (upside >= 0 ? '+' : '') + upside.toFixed(1) + '%' : '—'}</b></td>
+      <td>${recInfo ? '<span class="rec-pill ' + recInfo[1] + '">' + recInfo[0] + '</span>' + (yf.nAnalysts ? ' <span class="muted">' + yf.nAnalysts + '家</span>' : '') : '—'}</td>
+      <td class="${mag == null ? 'muted' : mag >= 0 ? 'up' : 'down'}"><b>${mag != null ? (mag >= 0 ? '+' : '') + mag.toFixed(1) + '%' : '—'}</b></td>
+      <td>${bd ? '<span class="up">↑' + bd.up + '</span> / <span class="down">↓' + bd.dn + '</span>' : '—'}</td>
+      <td>${ev != null ? ev.toFixed(1) + 'x' : '—'}</td>
+      <td class="${fcf != null && fcf < 0 ? 'down' : ''}">${fcf != null ? fmtNum(fcf, 'big') + ' ' + esc((yf && yf.currency) || '') : '—'}</td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+  wrap.innerHTML = html;
 }
 
 /* ============ 初始化 ============ */
@@ -1282,9 +1403,16 @@ async function init() {
   $('btnQuery').onclick = () => refreshAll();
 
   window.addEventListener('resize', () => {
-    ['valChart','pxChart','finChart'].forEach(id => {
-      if ($(id)._chart && !$(id)._chart.isDisposed()) $(id)._chart.resize();
+    ['valChart','pxChart','finChart','revChart'].forEach(id => {
+      if ($(id) && $(id)._chart && !$(id)._chart.isDisposed()) $(id)._chart.resize();
     });
+  });
+  const redrawAll = () => { if ((window._recs || []).length) { drawVal(); drawPx(); drawFin(); drawRev(); } };
+  document.addEventListener('desk-theme-change', redrawAll);
+  window.addEventListener('themechange', redrawAll);
+  document.querySelectorAll('#topNav a').forEach(a => a.onclick = () => {
+    document.querySelectorAll('#topNav a').forEach(x => x.classList.remove('on'));
+    a.classList.add('on');
   });
 
   // 后台并行加载静态财务 + 静态股价（不阻塞页面交互）
@@ -1331,7 +1459,7 @@ async function enrichFinMetrics(rec, sym) {
     } else if (sym.mkt === 'HK') {
       const url = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_HKF10_FN_MAININDICATOR' +
         '&columns=REPORT_DATE,GROSS_PROFIT_RATIO,NET_PROFIT_RATIO,ROE_AVG' +
-        '&filter=' + encodeURIComponent('(SECUCODE="' + sym.code + '")') +
+        '&filter=' + encodeURIComponent('(SECUCODE="' + (sym.hk5 ? sym.hk5 + '.HK' : sym.code) + '")') +
         '&pageNumber=1&pageSize=16&sortColumns=REPORT_DATE&sortTypes=-1';
       const j = await fetchWithTimeout(url, 12000).then(r => r.json());
       rows = ((j.result || {}).data) || [];

@@ -348,3 +348,17 @@ footer{margin:44px 0 0;border-top:1px solid var(--line);padding:26px 0 40px}
 .hkcb-tab tr.bd-past td{color:#9aa4ae}
 .bp-bd .eq-tab td.eq-lock{font-variant-numeric:tabular-nums}
 @media(max-width:900px){.eq-tab{table-layout:auto;min-width:720px}.hkcb-tab{table-layout:auto;min-width:760px}}
+
+/* 7日内解禁行高亮（兼容暗色模式）与交互增强 */
+tr.soon td{background:#fff7f6}
+[data-theme="dark"] tr.soon td{background:rgba(200,50,43,.10)}
+.wcard.sk-jump{cursor:pointer;transition:transform .14s,border-color .14s}
+.wcard.sk-jump:hover{transform:translateY(-2px);border-color:var(--up)}
+a.sk-link{color:inherit;text-decoration:none}
+a.sk-link:hover{color:var(--blue);text-decoration:underline}
+.sk-yf{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 4px;padding:8px 12px;border-radius:9px;
+  background:rgba(91,74,138,.06);border:1px solid rgba(91,74,138,.18);font-size:12px;color:var(--ink2)}
+.sk-yf-tag{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:5px;background:rgba(91,74,138,.14);color:#5b4a8a}
+.sk-yf .sep{opacity:.4}
+[data-theme="dark"] .sk-yf{background:rgba(147,125,212,.10);border-color:rgba(147,125,212,.25)}
+[data-theme="dark"] .sk-yf-tag{color:#c4b5fd}

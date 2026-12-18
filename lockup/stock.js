@@ -19,7 +19,7 @@
   const CAT_CLS = { ipo_corner: "corner", ipo_holder: "holder", pe_place: "place", incentive: "incentive" };
 
   const $ = (id) => document.getElementById(id);
-  let IDX = null, LIB = {}, BOND = null, EQ = null, EXTRA = null, cur = null, chart = null, KL = null, seq = 0, busy = false;
+  let IDX = null, LIB = {}, BOND = null, EQ = null, EXTRA = null, YF_MAP = null, cur = null, chart = null, KL = null, seq = 0, busy = false, lastRows = null;
   const AMT = {};   // 成交额缓存(单位: 元), key 与 KL 一致; 与价格序列解耦, 互不污染
 
   /* ---------- utils ---------- */
@@ -144,6 +144,22 @@
       EXTRA = await r.json();
     } catch (e) { EXTRA = { d: {} }; }
     return EXTRA;
+  }
+  async function loadYf() {
+    if (YF_MAP) return YF_MAP;
+    try {
+      const r = await fetch("../shared/yf-consensus.json", { cache: "no-cache" });
+      YF_MAP = r.ok ? await r.json() : { stocks: {} };
+    } catch (e) { YF_MAP = { stocks: {} }; }
+    return YF_MAP;
+  }
+  function yfFor(mkt, code) {
+    const st = YF_MAP && YF_MAP.stocks;
+    if (!st) return null;
+    if (mkt === "hk") return st[padHK(code)] || st[code] || null;
+    if (mkt === "a") return st[String(code).slice(0, 6)] || null;
+    const u = String(code).toUpperCase();
+    return st[u] || st[u.replace(/\./g, "-")] || null;
   }
 
   function normCode(q) {
@@ -295,12 +311,19 @@
     } else if (mkt === "a") {
       rows = await sinaKline("a", code); // 新浪A股为不复权价
       if (!rows || !rows.length) {
-        const d = await qqKline("kline", "sh" + code + ",day,,,1500");
-        if (d) rows = pickRows(d, "sh" + code);
+        const pfx = code[0] === "6" ? "sh" : (code[0] === "4" || code[0] === "8" ? "bj" : "sz");
+        const d = await qqKline("kline", pfx + code + ",day,,,1500");
+        if (d) rows = pickRows(d, pfx + code);
       }
     } else { // 港股: 腾讯 fqkline 对港股忽略 qfq, 返回的 day 即不复权价
       const d = await qqKline("fqkline", "hk" + code + ",day,,,1500,qfq");
       if (d) rows = pickRows(d, "hk" + code);
+    }
+    if (rows && rows.length > 2 && window.L1SplitAdjust && typeof window.L1SplitAdjust.forwardAdjust === "function") {
+      const adj = window.L1SplitAdjust.forwardAdjust(rows.map((r) => r[1]));
+      if (adj && adj.events && adj.events.length) {
+        rows = rows.map((r, i) => [r[0], adj.prices[i]]);
+      }
     }
     KL = KL || {}; KL[key] = rows && rows.length ? rows : null;
     return KL[key];
@@ -396,9 +419,10 @@
     const arr = o.qfqday || o.day || [];
     // 提取成交额: 腾讯美股 usfqkline 索引8 为成交额(元); 若缺失, 用成交量(索引5)×收盘价估算。
     const amts = {};
+    const isA = /^(sh|sz|bj)/.test(sym), isHK = /^hk/.test(sym);
     arr.forEach((r) => {
-      let a = (r.length > 8 && isFinite(+r[8]) && +r[8] > 0) ? +r[8] : null;
-      if (!a && r.length > 5 && isFinite(+r[5]) && isFinite(+r[2])) a = +r[5] * +r[2]; // 量×价
+      let a = (r.length > 8 && isFinite(+r[8]) && +r[8] > 0) ? (+r[8] * (isHK ? 1e4 : 1)) : null;
+      if (!a && r.length > 5 && isFinite(+r[5]) && isFinite(+r[2])) a = +r[5] * (isA ? 100 : 1) * +r[2]; // 量×价
       if (a && /^\d{4}-\d{2}-\d{2}$/.test(r[0])) amts[r[0]] = a;
     });
     if (Object.keys(amts).length) AMT[sym] = amts;
@@ -471,7 +495,7 @@
       // 必须按代码本身判断, 否则 1211 这类 4 位港股码会因查表键不匹配而误报「未找到」。
       // padHK 对已是 5 位的代码幂等, 重复补全无害。
       if (market === "hk" || detectMarket(code) === "hk") code = padHK(code);
-      await Promise.all([loadIndex(), loadBond(), loadEquity(), loadExtra()]);
+      await Promise.all([loadIndex(), loadBond(), loadEquity(), loadExtra(), loadYf()]);
       let row = findExact(code);
       let st = null;
       if (row) {
@@ -506,9 +530,9 @@
                events: [], extraOnly: true };
       }
       if (st) {
-        // 关联补充数据: 可转债(A股) / 港股CB / 送转股 / 配售锁定 (无论是否有解禁记录)
-        if (BOND && BOND.d && BOND.d[code]) st.bonds = (st.bonds || []).concat(BOND.d[code].cb || []);
-        if (EQ && EQ.d && EQ.d[code]) st.equity = (st.equity || []).concat(EQ.d[code].e || []);
+        // 关联补充数据: 可转债(A股) / 港股CB / 送转股 / 配售锁定 (避免 bondOnly / equityOnly 重复拼接)
+        if (BOND && BOND.d && BOND.d[code] && !(st.bonds && st.bonds.length)) st.bonds = (BOND.d[code].cb || []).slice();
+        if (EQ && EQ.d && EQ.d[code] && !(st.equity && st.equity.length)) st.equity = (EQ.d[code].e || []).slice();
         if (EXTRA && EXTRA.d && EXTRA.d[code]) {
           const ex = EXTRA.d[code];
           st.bonus = ex.b || [];
@@ -545,6 +569,23 @@
       '</p><p class="dim">可尝试：300750 宁德时代 · 688469 芯联集成 · 00700 腾讯控股 · SPCX SpaceX</p></div>';
   }
 
+  function yfStripHtml(st) {
+    const yf = yfFor(st.market, st.code);
+    if (!yf) return "";
+    const recMap = { strong_buy: "强烈买入", buy: "买入", hold: "持有", underperform: "跑输", sell: "卖出" };
+    const bits = [];
+    if (yf.targetMean > 0) {
+      const up = yf.price > 0 ? (yf.targetMean / yf.price - 1) * 100 : null;
+      bits.push("一致目标价 <b>" + CUR[st.market] + fmt(yf.targetMean, 2) + "</b>" +
+        (up != null ? ' (<span class="' + (up >= 0 ? "up" : "down") + '">' + (up >= 0 ? "+" : "") + fmt(up, 1) + "%</span>)" : ""));
+    }
+    if (yf.forwardPE > 0 && yf.forwardPE < 500) bits.push("Forward PE <b>" + fmt(yf.forwardPE, 1) + "×</b>");
+    if (yf.recKey) bits.push("评级 <b>" + esc(recMap[yf.recKey] || yf.recKey) + "</b>" + (yf.nAnalysts ? " (" + yf.nAnalysts + "家)" : ""));
+    if (yf.evToEbitda > 0 && yf.evToEbitda < 500) bits.push("EV/EBITDA <b>" + fmt(yf.evToEbitda, 1) + "×</b>");
+    if (!bits.length) return "";
+    return '<div class="sk-yf"><span class="sk-yf-tag">Yahoo Finance 一致预期</span>' + bits.join(' <span class="sep">·</span> ') + "</div>";
+  }
+
   function render(st) {
     const t = tISO();
     const fut = st.events.filter((e) => e.date >= t);
@@ -570,7 +611,7 @@
       stat("最近一次解禁", next ? next.date.slice(5) : "—", next ? (days(next.date) === 0 ? "今日解禁" : "还有 " + days(next.date) + " 天") : "已无未到期批次") +
       stat("历史解禁批次", past.length + " 批", past.length ? "最近 " + past[0].date : "—") +
       stat("总股本", st.ts ? fmt(st.ts / 10000, 2) + " 亿股" : "—", st.market === "a" ? "按最新批次反推" : "港交所/F10") +
-      "</div>";
+      "</div>" + yfStripHtml(st);
 
     const rows = [];
     rows.push('<tr class="skg fut"><td colspan="8">未来解禁 · ' + fut.length + " 批" + (next ? "（下一批 " + next.date + "）" : "") + "</td></tr>");
@@ -840,7 +881,12 @@
     // 表格「当时股价/市值」用不复权历史价回填, 避免前复权价污染历史真实价格
     const raw = await klineRaw(st.market, st.code);
     fillFromKline(st, raw && raw.length ? raw : rows);
+    lastRows = rows;
     if (!chart || chart.getDom() !== el) chart = echarts.init(el);
+    const dark = document.documentElement.dataset.theme === "dark";
+    const txtCol = dark ? "#9aa4ae" : "#6b7580";
+    const axCol = dark ? "#3a424b" : "#e3e6ea";
+    const spCol = dark ? "#262c33" : "#eef1f4";
     const evs = st.events;
     const t = tISO();
     const firstEv = evs.length ? evs[0].date : rows[0][0];
@@ -886,7 +932,7 @@
     // 可转债 发行(蓝) / 到期(紫) 标注
     // 标签统一加白色半透明背景框, 避免竖排文字压在K线上看不清;
     // CB名称缩短(去掉"可换股债券/可转债"等冗余字样), 只保留可辨识部分。
-    const labBg = { backgroundColor: "rgba(255,255,255,0.88)", padding: [2, 4], borderRadius: 2, borderWidth: 0.5 };
+    const labBg = { backgroundColor: dark ? "rgba(20,24,30,0.88)" : "rgba(255,255,255,0.88)", padding: [2, 4], borderRadius: 2, borderWidth: 0.5 };
     const shortName = (s) => String(s || "").replace(/可换股债券|可转换公司债券|可转债|债券/g, "").trim() || "CB";
     const bonds = st.bonds || [];
     bonds.forEach((b) => {
@@ -944,8 +990,8 @@
       });
     });
     marks.push({
-      xAxis: t, lineStyle: { color: "#101418", type: "solid", width: 1, opacity: 0.35 },
-      label: { show: true, position: "insideEndBottom", fontSize: 9, color: "#101418", formatter: "今天" }
+      xAxis: t, lineStyle: { color: dark ? "#e8eaee" : "#101418", type: "solid", width: 1, opacity: 0.35 },
+      label: { show: true, position: "insideEndBottom", fontSize: 9, color: dark ? "#e8eaee" : "#101418", formatter: "今天" }
     });
 
     // 成交额序列(元→亿元), 与价格序列按日期对齐; 用独立 y 轴画在下方, 不污染价格坐标
@@ -957,6 +1003,7 @@
     const PRICE_H = hasAmt ? "56%" : null;   // 有成交额时价格区压缩到上方
 
     chart.setOption({
+      backgroundColor: "transparent",
       animation: false,
       grid: hasAmt ? [
         { left: 52, right: 52, top: 34, height: "54%" },
@@ -993,30 +1040,30 @@
       },
       xAxis: hasAmt ? [
         { type: "time", min: minT, max: maxT, gridIndex: 0,
-          axisLabel: { show: false }, axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false } },
+          axisLabel: { show: false }, axisLine: { lineStyle: { color: axCol } }, splitLine: { show: false } },
         { type: "time", min: minT, max: maxT, gridIndex: 1,
-          axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => { const dd = new Date(v); return String(dd.getFullYear()).slice(2) + "/" + pad(dd.getMonth() + 1); } },
-          axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false } }
+          axisLabel: { fontSize: 10, color: txtCol, formatter: (v) => { const dd = new Date(v); return String(dd.getFullYear()).slice(2) + "/" + pad(dd.getMonth() + 1); } },
+          axisLine: { lineStyle: { color: axCol } }, splitLine: { show: false } }
       ] : {
         type: "time", min: minT, max: maxT,
-        axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => { const dd = new Date(v); return String(dd.getFullYear()).slice(2) + "/" + pad(dd.getMonth() + 1); } },
-        axisLine: { lineStyle: { color: "#e3e6ea" } }, splitLine: { show: false }
+        axisLabel: { fontSize: 10, color: txtCol, formatter: (v) => { const dd = new Date(v); return String(dd.getFullYear()).slice(2) + "/" + pad(dd.getMonth() + 1); } },
+        axisLine: { lineStyle: { color: axCol } }, splitLine: { show: false }
       },
       yAxis: hasAmt ? [
         { type: "value", scale: true, position: "left", gridIndex: 0,
-          axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => fmt(v, v >= 1000 ? 0 : 2) },
-          splitLine: { lineStyle: { color: "#eef1f4" } } },
+          axisLabel: { fontSize: 10, color: txtCol, formatter: (v) => fmt(v, v >= 1000 ? 0 : 2) },
+          splitLine: { lineStyle: { color: spCol } } },
         { type: "value", scale: true, position: "right", gridIndex: 1, name: "成交额(亿)", nameTextStyle: { fontSize: 9, color: "#6b7580" },
-          axisLabel: { fontSize: 9, color: "#6b7580", formatter: (v) => fmt(v, v >= 100 ? 0 : 1) },
+          axisLabel: { fontSize: 9, color: txtCol, formatter: (v) => fmt(v, v >= 100 ? 0 : 1) },
           splitLine: { show: false } }
       ] : {
         type: "value", scale: true, position: "left",
-        axisLabel: { fontSize: 10, color: "#6b7580", formatter: (v) => fmt(v, v >= 1000 ? 0 : 2) },
-        splitLine: { lineStyle: { color: "#eef1f4" } }
+        axisLabel: { fontSize: 10, color: txtCol, formatter: (v) => fmt(v, v >= 1000 ? 0 : 2) },
+        splitLine: { lineStyle: { color: spCol } }
       },
       dataZoom: hasAmt
-        ? [{ type: "inside", throttle: 60, xAxisIndex: [0, 1] }]
-        : [{ type: "inside", throttle: 60 }],
+        ? [{ type: "inside", throttle: 60, xAxisIndex: [0, 1] }, { type: "slider", height: 14, bottom: 2, xAxisIndex: [0, 1], borderColor: axCol, textStyle: { fontSize: 9, color: txtCol } }]
+        : [{ type: "inside", throttle: 60 }, { type: "slider", height: 14, bottom: 2, borderColor: axCol, textStyle: { fontSize: 9, color: txtCol } }],
       series: [{
         type: "line", name: "收盘价", data: rows.map((r) => [r[0], r[1]]),
         xAxisIndex: 0, yAxisIndex: 0,
@@ -1141,6 +1188,12 @@
     if (q) { inp.value = q; show(q); }
     else if (last && last.code) { inp.value = last.code; show(last.code, last.market); }
   }
+
+  window.LockupStock = { show: (c, m) => { const inp = $("skInput"); if (inp) inp.value = c; return show(c, m); } };
+  window.addEventListener("resize", () => { if (chart && !chart.isDisposed()) chart.resize(); });
+  const _redrawSk = () => { if (cur && lastRows) loadChart(cur); };
+  document.addEventListener("desk-theme-change", _redrawSk);
+  window.addEventListener("themechange", _redrawSk);
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();

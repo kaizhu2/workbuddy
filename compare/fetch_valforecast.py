@@ -73,15 +73,23 @@ def _fetch_forecast_yf(code):
         qs = d.get('quarters') or []
         if not qs:
             return None
-        return {
-            'source': 'Yahoo Finance',
-            'currency': d.get('currency') or '',
-            'forwardPE': d.get('forwardPE'),
-            'evToEbitda': d.get('evToEbitda'),
-            'targetMean': d.get('targetMean'),
-            'nAnalysts': d.get('nAnalysts'),
-            'quarters': qs[:2],
-        }
+        out = []
+        for q in qs[:2]:
+            dt = q.get('endDate')
+            eps = q.get('epsAvg')
+            rev = q.get('revAvg')
+            if not dt or (eps is None and rev is None):
+                continue
+            out.append({
+                'label': qlabel(dt),
+                'date': str(dt)[:10],
+                'eps': round(float(eps), 4) if eps is not None else None,
+                'revenue': round(float(rev), 2) if rev is not None else None,
+                'epsGrowth': q.get('epsGrowth'),
+                'revGrowth': q.get('revGrowth'),
+                'source': 'Yahoo Finance',
+            })
+        return out or None
     except Exception:
         return None
 
@@ -273,7 +281,7 @@ def main():
         for fut in as_completed(futs):
             code, fc = fut.result()
             forecasts[code] = fc
-            print(f'   {code:12s} {len(fc)} 季: ' + ', '.join(f"{x['label']} EPS={x['eps']}" for x in fc))
+            print(f'   {code:12s} {len(fc)} 季: ' + ', '.join(f"{x.get('label')} EPS={x.get('eps')}" for x in fc if isinstance(x, dict)))
     # 若本次全部抓取失败（403 限流），保留旧 forecast-data.json，不要空覆盖
     if not any(forecasts.values()) and os.path.exists('forecast-data.json'):
         print('    ！forecast 全部抓取失败，保留现有 forecast-data.json')

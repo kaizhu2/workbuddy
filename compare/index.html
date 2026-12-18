@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>同行业股票对比 · A股/港股/美股</title>
 <script src="vendor/echarts.min.js"></script>
+<script src="../shared/split-adjust.js"></script>
 <script src="vendor/live.js"></script>
 <style>
 :root{
@@ -167,6 +168,18 @@ tr.est td:first-child{background:#fffdf5}
 .loading{display:flex;align-items:center;gap:8px;color:var(--ink3);font-size:12px;padding:18px}
 .spinner{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.rec-pill{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:10px}
+.rec-sb{background:rgba(200,50,43,.12);color:var(--up)}
+.rec-b{background:rgba(200,50,43,.08);color:#b5473e}
+.rec-h{background:rgba(169,129,47,.12);color:var(--gold)}
+.rec-s{background:rgba(31,138,95,.12);color:var(--down)}
+.src-tag{display:inline-block;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;background:rgba(91,74,138,.12);color:#5b4a8a;margin-left:4px;vertical-align:1px}
+.src-tag.tv{background:rgba(43,95,138,.10);color:var(--accent)}
+.card[id]{scroll-margin-top:68px}
+[data-theme="dark"] .selbar,[data-theme="dark"] .runbar{background:rgba(255,255,255,.03)}
+[data-theme="dark"] th,[data-theme="dark"] th:first-child{background:#1b2028}
+[data-theme="dark"] td:first-child{background:var(--panel)}
+[data-theme="dark"] tr.est td,[data-theme="dark"] tr.est td:first-child{background:rgba(169,129,47,.08)}
 </style>
   <link rel="stylesheet" href="../theme-dark.css">
   <script src="../theme.js"></script>
@@ -178,6 +191,13 @@ tr.est td:first-child{background:#fffdf5}
 <header>
   <div class="hd">
     <a class="logo" href="../index.html" title="返回终端总览"><i></i>HK RESEARCH DESK <span>同行业对比 · A股 / 港股 / 美股</span></a>
+    <nav id="topNav">
+      <a href="#secPick" class="on">选股</a>
+      <a href="#secVal">估值对比</a>
+      <a href="#secPx">股价对比</a>
+      <a href="#secFin">财务对比</a>
+      <a href="#secRev">预测修正</a>
+    </nav>
     <div class="asof">
       <div class="status load" id="status"><span class="dot"></span><span id="statusTxt">就绪</span></div>
     </div>
@@ -187,7 +207,7 @@ tr.est td:first-child{background:#fffdf5}
 <div class="wrap">
 
   <!-- 选股区 -->
-  <div class="card pad">
+  <div class="card pad" id="secPick">
     <div class="sec-head">
       <div><h2><span class="sec-num">0</span>选择股票</h2>
         <p class="sub">点击分类标签 = 清空当前并全选该类股票 · 可增删股票和新增分类（自动保存到本地）</p></div>
@@ -228,7 +248,7 @@ tr.est td:first-child{background:#fffdf5}
   <!-- 全局时间控制 -->
   <div class="card pad" style="padding-top:14px;padding-bottom:14px">
     <div class="controls" style="margin:0">
-      <span class="ctl-label">时间范围（统一控制下方三张图）</span>
+      <span class="ctl-label">时间范围（统一控制下方估值 / 股价 / 财务对比）</span>
       <div id="rangePills"></div>
       <div class="sep"></div>
       <span class="ctl-label">配色</span>
@@ -238,7 +258,7 @@ tr.est td:first-child{background:#fffdf5}
   </div>
 
   <!-- 估值对比 -->
-  <div class="card pad">
+  <div class="card pad" id="secVal">
     <div class="sec-head">
       <div><h2><span class="sec-num">1</span>估值对比 · 未来12个月</h2>
         <p class="sub">NTM PE / NTM PS / PB 走势对比（1/3年日度、5/10年周度），下方表格显示三指标当前值与近5年分位</p></div>
@@ -253,7 +273,7 @@ tr.est td:first-child{background:#fffdf5}
   </div>
 
   <!-- 股价对比 -->
-  <div class="card pad">
+  <div class="card pad" id="secPx">
     <div class="sec-head">
       <div><h2><span class="sec-num">2</span>股价对比</h2>
         <p class="sub">前复权股价（自动处理合股/拆股/分红），按财年自然对齐</p></div>
@@ -268,7 +288,7 @@ tr.est td:first-child{background:#fffdf5}
   </div>
 
   <!-- 财务数据对比 -->
-  <div class="card pad">
+  <div class="card pad" id="secFin">
     <div class="sec-head">
       <div><h2><span class="sec-num">3</span>财务数据对比</h2>
         <p class="sub">过去 20 个季度真实值 + 未来 2 个季度预测值（虚线/菱形）；支持 40+ 指标切换。静态财务覆盖 <b>标普500 / 恒生指数 / 恒生科技 / 沪深300 全部成分股</b>（含特斯拉等热门个股），按需加载；预测来自 stockanalysis.com 分析师一致预期</p></div>
@@ -279,7 +299,22 @@ tr.est td:first-child{background:#fffdf5}
     </div>
     <div id="finChart" class="chart tall"></div>
     <div id="finTableWrap"></div>
-    <div class="note">历史 20 季度为 stockanalysis.com 汇总的财报真实数字（收入/利润/现金流/资产负债/比率等 40+ 指标）；未来 2 季度预测来自 stockanalysis.com 分析师一致预期（EPS/营收/同比，标注「预测」），实时环境下补充 TradingView 预期。表中「—」表示该市场/公司无此指标披露或无一致预期（如 Meta 无存货），按要求留空。横轴按报告期结束日对齐。</div>
+    <div class="note">历史 20 季度为 stockanalysis.com 汇总的财报真实数字（收入/利润/现金流/资产负债/比率等 40+ 指标），未入库标的实时补抓东财 F10 财报；未来 2 季度预测优先采用 <b>Yahoo Finance</b> 分析师一致预期，未收录标的自动降级至 TradingView / stockanalysis。表中「—」表示该市场/公司无此指标披露或无一致预期。横轴按报告期结束日对齐。</div>
+  </div>
+
+  <!-- 盈利预测修正与 Yahoo Finance 一致预期对比 -->
+  <div class="card pad" id="secRev">
+    <div class="sec-head">
+      <div><h2><span class="sec-num">4</span>盈利预测修正 &amp; Yahoo Finance 一致预期对比</h2>
+        <p class="sub">多股一致预期修正轨迹同屏归一化对比（起点 = 100），叠加 Yahoo Finance 目标价空间、评级共识、近 120 天修正幅度与广度、EV/EBITDA 与自由现金流对比</p></div>
+      <div class="controls" style="margin:0">
+        <span class="ctl-label">口径</span>
+        <span class="legend-inline"><i style="background:#5b4a8a"></i>A股=FY一致预期EPS · 港美股=机构一致目标价</span>
+      </div>
+    </div>
+    <div id="revChart" class="chart"></div>
+    <div id="revTableWrap"></div>
+    <div class="note">一致预期（目标价 / 评级 / 前瞻 EPS / EV/EBITDA / FCF）优先取自 Yahoo Finance（每日刷新），未收录标的降级至 TradingView；动态修正序列来自东财研报中心（A股 EPS）及外资投行 + 东财机构评级目标价（港美股）。图表将各股一致预期起点归一化为 100%，直观对比多股预期上修/下修动能。</div>
   </div>
 
 </div>

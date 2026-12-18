@@ -24,6 +24,8 @@ window.SegEmbed = (function () {
 
   let chart = null;
   let mode = (function () { try { return localStorage.getItem(TAB_KEY) || 'interim'; } catch (e) { return 'interim'; } })();
+  const VIEW_KEY = 'wb.segments.view';
+  let viewMode = (function () { try { return localStorage.getItem(VIEW_KEY) || 'both'; } catch (e) { return 'both'; } })(); // 'both' | 'rev' | 'share'
   let currentDoc = null;
 
   function fmtYi(v, digits) {
@@ -64,10 +66,15 @@ window.SegEmbed = (function () {
       const r = await fetch(coFile(sym) + '?t=' + Date.now(), { cache: 'no-store' });
       if (r.ok) {
         const j = await r.json();
-        if (j && j.segments) return j;
+        if (j && j.segments) {
+          repairAndEnrichSegments(j.segments);
+          return j;
+        }
       }
     } catch (e) { /* 走兜底 */ }
-    return await fetchRemote(sym);
+    const doc = await fetchRemote(sym);
+    if (doc && doc.segments) repairAndEnrichSegments(doc.segments);
+    return doc;
   }
 
   function emUrl(p) {
@@ -83,15 +90,27 @@ window.SegEmbed = (function () {
     } catch (e) { return []; } finally { if (t) clearTimeout(t); }
   }
   function usFilter(code) {
-    return '(SECUCODE in ("' + ['.O', '.N', '.A', ''].map(s => code + s).join('","') + '"))';
+    const c1 = String(code || '').toUpperCase();
+    const c2 = c1.replace(/\./g, '_');
+    const codes = c1 === c2 ? [c1] : [c1, c2];
+    const list = [];
+    codes.forEach(c => ['.O', '.N', '.A', ''].forEach(s => list.push(c + s)));
+    return '(SECUCODE in ("' + list.join('","') + '"))';
   }
   function mktFilter(sym) {
-    return sym.mkt === 'US' ? usFilter(sym.code) : '(SECUCODE="' + sym.code + '")';
+    if (sym.mkt === 'US') return usFilter(sym.code);
+    if (sym.mkt === 'HK') {
+      const hk5 = String(sym.hk5 || sym.code.replace(/\.HK$/i, '')).padStart(5, '0');
+      return '(SECUCODE="' + hk5 + '.HK")';
+    }
+    return '(SECUCODE="' + sym.code + '")';
   }
   async function txQuote(sym) {
     const tx = sym.mkt === 'A'
       ? ({ SH: 'sh', SZ: 'sz', BJ: 'bj' }[sym.code.split('.')[1]] || 'sh') + sym.code.split('.')[0]
-      : (sym.mkt === 'HK' ? 'hk' : 'us') + sym.code.split('.')[0];
+      : sym.mkt === 'HK'
+        ? 'hk' + String(sym.hk5 || sym.code.replace(/\.HK$/i, '')).padStart(5, '0')
+        : 'us' + sym.code;
     try {
       const buf = await fetch(TXQ + tx).then(r => r.arrayBuffer());
       const txt = new TextDecoder('gbk').decode(buf);
@@ -110,7 +129,7 @@ window.SegEmbed = (function () {
   const FQ_MAP = { 一季报: 1, 中报: 2, 半年报: 2, 三季报: 3, 年报: 4 };
   function fqOf(name, date) {
     for (const k in FQ_MAP) if (String(name || '').includes(k)) return FQ_MAP[k];
-    const m = /-(\d{2})$/.exec(date || '');
+    const m = /^\d{4}-(\d{2})/.exec(date || '');
     return m ? ({ '03': 1, '06': 2, '09': 3, '12': 4 }[m[1]] || null) : null;
   }
   function fyOf(name, date) {
@@ -250,12 +269,34 @@ window.SegEmbed = (function () {
           } else {
             const pv = {};
             prev.parts.forEach(x => { const k = normKey(x.name); pv[k] = (pv[k] || 0) + x.value; });
+            const curKeys = new Set(p.parts.map(x => normKey(x.name)));
+            // 找出上期消失的分部总额（如腾讯 2024Q3「网络广告→营销服务」更名导致未相减而混入9个月累计值）
+            let vanishedSum = 0;
+            Object.keys(pv).forEach(k => { if (!curKeys.has(k)) vanishedSum += pv[k]; });
             const parts = [];
+            const newIdx = [];
             p.parts.forEach(x => {
-              const v = x.value - (pv[normKey(x.name)] || 0);
-              if (v > 0) parts.push({ name: x.name, value: Math.round(v * 1e4) / 1e4 });
+              const k = normKey(x.name);
+              const matched = pv[k] != null;
+              const v = x.value - (pv[k] || 0);
+              if (v > 0) {
+                if (!matched) newIdx.push(parts.length);
+                parts.push({ name: x.name, value: Math.round(v * 1e4) / 1e4 });
+              }
             });
             if (!parts.length) { prev = p; return; }
+            const pSum0 = parts.reduce((s, x) => s + x.value, 0);
+            // 若因分部更名未扣减上期累计值，导致单季分部之和显著超过单季总额（>3%），从新增同名位分部扣回
+            if (pSum0 > tot * 1.03 && vanishedSum > 0 && newIdx.length) {
+              const excess = Math.min(pSum0 - tot, vanishedSum * 1.05);
+              const newSum = newIdx.reduce((s, idx) => s + parts[idx].value, 0);
+              if (newSum > excess) {
+                newIdx.forEach(idx => {
+                  const share = parts[idx].value / newSum;
+                  parts[idx].value = Math.round((parts[idx].value - excess * share) * 1e4) / 1e4;
+                });
+              }
+            }
             const gap = tot - parts.reduce((s, x) => s + x.value, 0);
             if (gap > tot * 0.005) {
               const ex = parts.find(x => x.name === '其他' || x.name === '其他业务');
@@ -311,6 +352,192 @@ window.SegEmbed = (function () {
       annual: annuals.map(pack), interim: interimsAll.slice(-nInterim).map(pack),
       events: events.slice(-40), hasQuarterly: hasQ,
       source: sym.mkt === 'A' ? '东方财富 F10 主营构成' : '东方财富 F10 产品结构' };
+  }
+
+
+  /**
+   * 清洗并补全分部序列（同时适用于本地快照与实时抓取）：
+   *  1) 修复更名分部的 YTD 累计泄露（如腾讯 2024Q3 网络广告→营销服务，未扣减 Q1+Q2 累计导致 Q3 虚高 34%）；
+   *  2) 纠正半年度披露公司的错误标签（仅含 Q2 无 Q1/Q3 时改标为 H1 并置 hasQuarterly=false）；
+   *  3) 由「年报 − Q1~Q3（或 H1）」补全缺失的 Q4 / H2 单期数据（含口径一致性与总和校验）；
+   *  4) 按 normKey 统一重算全部年度与单季/半年度的分部 YoY 与总营收 YoY。
+   */
+  function repairAndEnrichSegments(seg) {
+    if (!seg || seg._enriched) return seg;
+    seg._enriched = true;
+    const annual = Array.isArray(seg.annual) ? seg.annual : [];
+    let interim = Array.isArray(seg.interim) ? seg.interim : [];
+    const events = Array.isArray(seg.events) ? seg.events : (seg.events = []);
+
+    const parseLbl = lbl => {
+      const m = /^(?:FY)?(\d{4})(Q[1-4]|H[12])?$/.exec(String(lbl || '').trim());
+      return m ? { fy: parseInt(m[1], 10), sub: m[2] || 'FY' } : null;
+    };
+
+    // 1) 真实季度判定：若所有中期标签都只有 Q2/H1（无 Q1/Q3），应为半年度披露（如五粮液）
+    const hasQ13 = interim.some(p => /Q[13]$/.test(String(p.label || '')));
+    if (!hasQ13 && interim.length && interim.every(p => /(?:Q2|H1|H2)$/.test(String(p.label || '')))) {
+      seg.hasQuarterly = false;
+      interim.forEach(p => { if (/Q2$/.test(p.label)) p.label = p.label.replace(/Q2$/, 'H1'); });
+    }
+
+    const annByFy = {};
+    annual.forEach(a => { const x = parseLbl(a.label); if (x) annByFy[x.fy] = a; });
+
+    // 2) 检测并修复单季快照中因分部更名导致的 YTD 累计泄露（1对1更名，如 腾讯 2024Q3）
+    if (seg.hasQuarterly && interim.length >= 3) {
+      const byFy = {};
+      interim.forEach(p => { const x = parseLbl(p.label); if (x && x.sub) (byFy[x.fy] = byFy[x.fy] || {})[x.sub] = p; });
+      Object.keys(byFy).forEach(fyStr => {
+        const fy = parseInt(fyStr, 10), qs = byFy[fy], ann = annByFy[fy];
+        if (!ann || !qs.Q1 || !qs.Q2 || !qs.Q3) return;
+        const q123Tot = (qs.Q1.total || 0) + (qs.Q2.total || 0) + (qs.Q3.total || 0);
+        const impliedQ4 = (ann.total || 0) - q123Tot;
+        // 若 Q1+Q2+Q3 异常偏高，导致隐含 Q4 < 全年 19%，检查 Q3 是否存在未扣减的更名分部
+        if (ann.total > 0 && impliedQ4 < ann.total * 0.19) {
+          const prevSum = {};
+          [qs.Q1, qs.Q2].forEach(q => (q.parts || []).forEach(pt => {
+            const k = normKey(pt.name);
+            prevSum[k] = (prevSum[k] || 0) + (pt.value || 0);
+          }));
+          const q3Keys = new Set((qs.Q3.parts || []).map(pt => normKey(pt.name)));
+          const vanished = Object.keys(prevSum).filter(k => !q3Keys.has(k) && prevSum[k] > 0);
+          const appeared = (qs.Q3.parts || []).filter(pt => !prevSum[normKey(pt.name)] && pt.value > 0);
+          if (vanished.length === 1 && appeared.length === 1) {
+            const leak = prevSum[vanished[0]];
+            const target = appeared[0];
+            const fixedQ4 = impliedQ4 + leak;
+            if (target.value > leak * 1.15 && fixedQ4 > ann.total * 0.18 && fixedQ4 < ann.total * 0.42) {
+              target.value = Math.round((target.value - leak) * 1000) / 1000;
+              qs.Q3.total = Math.round((qs.Q3.total - leak) * 1000) / 1000;
+              events.push({ date: qs.Q3.date, label: qs.Q3.label,
+                text: '自动修正分部更名累计泄露：' + target.name + ' 扣减前两季累计 ' + fmtYi(leak, 1) + (seg.unit || '') });
+            }
+          }
+        }
+      });
+    }
+
+    // 3) 补全缺失的 Q4（季度披露）或 H2（半年度披露）
+    const byFy2 = {};
+    interim.forEach(p => { const x = parseLbl(p.label); if (x && x.sub) (byFy2[x.fy] = byFy2[x.fy] || {})[x.sub] = p; });
+    const derived = [];
+    annual.forEach(ann => {
+      const x = parseLbl(ann.label);
+      if (!x || !ann.total || !ann.parts || !ann.parts.length) return;
+      const fy = x.fy, qs = byFy2[fy] || {};
+      if (seg.hasQuarterly) {
+        if (qs.Q4 || !qs.Q1 || !qs.Q2 || !qs.Q3) return;
+        const q123Tot = (qs.Q1.total || 0) + (qs.Q2.total || 0) + (qs.Q3.total || 0);
+        const q4Tot = Math.round((ann.total - q123Tot) * 1000) / 1000;
+        if (!(q4Tot > ann.total * 0.08 && q4Tot < ann.total * 0.58)) return;
+        // 汇总 Q1~Q3 各分部，并记录中期常用显示名（如 茅台 系列酒）
+        const qSum = {}, namePref = {};
+        [qs.Q1, qs.Q2, qs.Q3].forEach(q => (q.parts || []).forEach(pt => {
+          const k = normKey(pt.name);
+          qSum[k] = (qSum[k] || 0) + (pt.value || 0);
+          namePref[k] = pt.name;
+        }));
+        const subParts = [];
+        let subPosSum = 0;
+        ann.parts.forEach(pt => {
+          const k = normKey(pt.name);
+          const v = Math.round((pt.value - (qSum[k] || 0)) * 1000) / 1000;
+          if (v > 0.001) {
+            subParts.push({ name: namePref[k] || pt.name, value: v });
+            subPosSum += v;
+          }
+        });
+        let q4Parts = null;
+        let approx = false;
+        if (subParts.length && Math.abs(subPosSum - q4Tot) / q4Tot <= 0.16) {
+          q4Parts = subParts.sort((a, b) => b.value - a.value);
+        } else {
+          // 年中发生分部口径切换导致直接相减不闭合：按财年分部占比分摊 Q4 总额
+          const annPartsSum = ann.parts.reduce((s, p) => s + (p.value || 0), 0) || ann.total;
+          q4Parts = ann.parts.filter(p => p.value > 0)
+            .map(p => ({ name: namePref[normKey(p.name)] || p.name, value: Math.round(q4Tot * p.value / annPartsSum * 1000) / 1000 }))
+            .filter(p => p.value > 0)
+            .sort((a, b) => b.value - a.value);
+          approx = true;
+        }
+        if (q4Parts && q4Parts.length) {
+          derived.push({
+            label: fy + 'Q4', date: ann.date, caliber: ann.caliber || qs.Q3.caliber,
+            total: Math.round(q4Parts.reduce((s, p) => s + p.value, 0) * 1000) / 1000,
+            parts: q4Parts, _derived: true, _approx: approx,
+          });
+        }
+      } else {
+        if (qs.H2 || !qs.H1) return;
+        const h2Tot = Math.round((ann.total - (qs.H1.total || 0)) * 1000) / 1000;
+        if (!(h2Tot > ann.total * 0.15 && h2Tot < ann.total * 0.85)) return;
+        const h1Sum = {}, namePref = {};
+        (qs.H1.parts || []).forEach(pt => { const k = normKey(pt.name); h1Sum[k] = (h1Sum[k] || 0) + (pt.value || 0); namePref[k] = pt.name; });
+        const subParts = [];
+        let subPosSum = 0;
+        ann.parts.forEach(pt => {
+          const k = normKey(pt.name);
+          const v = Math.round((pt.value - (h1Sum[k] || 0)) * 1000) / 1000;
+          if (v > 0.001) { subParts.push({ name: namePref[k] || pt.name, value: v }); subPosSum += v; }
+        });
+        let h2Parts = null, approx = false;
+        if (subParts.length && Math.abs(subPosSum - h2Tot) / h2Tot <= 0.16) {
+          h2Parts = subParts.sort((a, b) => b.value - a.value);
+        } else {
+          const annSum = ann.parts.reduce((s, p) => s + (p.value || 0), 0) || ann.total;
+          h2Parts = ann.parts.filter(p => p.value > 0)
+            .map(p => ({ name: namePref[normKey(p.name)] || p.name, value: Math.round(h2Tot * p.value / annSum * 1000) / 1000 }))
+            .filter(p => p.value > 0).sort((a, b) => b.value - a.value);
+          approx = true;
+        }
+        if (h2Parts && h2Parts.length) {
+          derived.push({
+            label: fy + 'H2', date: ann.date, caliber: ann.caliber || qs.H1.caliber,
+            total: Math.round(h2Parts.reduce((s, p) => s + p.value, 0) * 1000) / 1000,
+            parts: h2Parts, _derived: true, _approx: approx,
+          });
+        }
+      }
+    });
+    if (derived.length) {
+      interim = interim.concat(derived).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      // 保留最近 16 期单季（约 4 年完整季度）或 14 期半年度
+      seg.interim = interim.slice(-(seg.hasQuarterly ? 16 : 14));
+    }
+
+    // 4) 统一重算 YoY（支持远程实时抓取 & 新补全的 Q4 / H2 & 修复后的季度）
+    const calcYoYList = list => {
+      const byKey = {};
+      list.forEach(r => {
+        const x = parseLbl(r.label);
+        if (x) byKey[x.fy + '|' + x.sub] = r;
+      });
+      list.forEach(r => {
+        const x = parseLbl(r.label);
+        if (!x) return;
+        const prev = byKey[(x.fy - 1) + '|' + x.sub];
+        const yoy = {};
+        if (prev) {
+          if (prev.total > 0 && r.total > 0) {
+            r.totalYoy = Math.round((r.total / prev.total - 1) * 1000) / 10;
+          }
+          const pv = {};
+          (prev.parts || []).forEach(pt => { const k = normKey(pt.name); pv[k] = (pv[k] || 0) + (pt.value || 0); });
+          (r.parts || []).forEach(pt => {
+            const k = normKey(pt.name);
+            if (pv[k] > 0 && pt.value != null) {
+              const g = Math.round((pt.value / pv[k] - 1) * 1000) / 10;
+              if (Math.abs(g) <= 999) yoy[pt.name] = g;
+            }
+          });
+        }
+        r.yoy = yoy;
+      });
+    };
+    calcYoYList(seg.annual || []);
+    calcYoYList(seg.interim || []);
+    return seg;
   }
 
   async function remoteProfile(sym) {
@@ -503,18 +730,31 @@ window.SegEmbed = (function () {
     const seg = doc.segments || {};
     const hasQ = seg.hasQuarterly;
     const tabs = [
-      { key: 'interim', label: hasQ ? '季度' : '半年度' },
+      { key: 'interim', label: hasQ ? '单季（含Q4还原）' : '半年度（H1/H2）' },
       { key: 'annual', label: '年度' },
     ];
     if (!seg.annual || !seg.annual.length) mode = 'interim';
     if (!seg.interim || !seg.interim.length) mode = 'annual';
     const host = q1('#segGrowthTabs');
     if (!host) return;
+    const vModes = [
+      { key: 'both', label: '收入 + 同比' },
+      { key: 'rev', label: '仅看收入' },
+      { key: 'share', label: '占比 100%' },
+    ];
     host.innerHTML = tabs.map(t =>
-      '<button data-k="' + t.key + '"' + (mode === t.key ? ' class="on"' : '') + '>' + t.label + '</button>').join('');
-    qa('#segGrowthTabs button').forEach(b => b.onclick = () => {
+      '<button data-k="' + t.key + '"' + (mode === t.key ? ' class="on"' : '') + '>' + t.label + '</button>').join('')
+      + '<span class="seg-sep"></span>'
+      + vModes.map(v =>
+        '<button data-v="' + v.key + '" class="seg-vbtn' + (viewMode === v.key ? ' on' : '') + '">' + v.label + '</button>').join('');
+    qa('#segGrowthTabs button[data-k]').forEach(b => b.onclick = () => {
       mode = b.dataset.k;
       try { localStorage.setItem(TAB_KEY, mode); } catch (e) {}
+      renderTabs(doc); renderChart(doc);
+    });
+    qa('#segGrowthTabs button[data-v]').forEach(b => b.onclick = () => {
+      viewMode = b.dataset.v;
+      try { localStorage.setItem(VIEW_KEY, viewMode); } catch (e) {}
       renderTabs(doc); renderChart(doc);
     });
   }
@@ -534,10 +774,8 @@ window.SegEmbed = (function () {
     host.innerHTML = '';
     chart = echarts.init(host, null, { renderer: 'canvas' });
     const latest = rows[rows.length - 1];
-    // 收集所有期间出现过的分部名并集：口径切换前后不同名的分部各自独立成系列，
-    // 缺失期自动留空断线，而不是把历史口径分部全塞进「其他」（那会造成历史图看似错乱）。
     const nameStat = {};
-    rows.forEach(r => r.parts.forEach(p => {
+    rows.forEach(r => (r.parts || []).forEach(p => {
       const s = nameStat[p.name] = nameStat[p.name] || { cnt: 0, peak: 0, last: 0 };
       s.cnt++; s.peak = Math.max(s.peak, p.value); s.last = p.value;
     }));
@@ -545,65 +783,140 @@ window.SegEmbed = (function () {
     const allNames = Object.keys(nameStat).sort((a, b) => rank(b) - rank(a));
     const topNames = allNames.slice(0, 12);
     const seriesMap = {};
-    rows.forEach(r => r.parts.forEach(p => {
+    rows.forEach(r => (r.parts || []).forEach(p => {
       (seriesMap[p.name] = seriesMap[p.name] || {})[r.label] = (seriesMap[p.name][r.label] || 0) + p.value;
     }));
     const order = topNames.filter(n => seriesMap[n]);
     const labels = rows.map(r => r.label);
-    const bars = order.map((nm, i) => ({
-      name: nm, type: 'bar', stack: 'seg', barMaxWidth: 26,
-      data: labels.map(l => seriesMap[nm][l] != null ? Math.round(seriesMap[nm][l] * 100) / 100 : null),
-      itemStyle: { color: PALETTE[i % PALETTE.length] },
-    }));
-    // YoY 折线用「XX YoY」独立命名，图例中与柱分开列出（逐分部同比图例可点选），
-    // 与「业务分部透视」页保持同口径；折线用虚线 + 同色，与堆叠柱区分。
-    const yoyLines = order.map((nm, i) => ({
-      name: nm + ' YoY', type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5,
-      data: rows.map(r => (r.yoy && r.yoy[nm] != null) ? r.yoy[nm] : null),
-      lineStyle: { color: PALETTE[i % PALETTE.length], width: 1.5, type: 'dashed', opacity: .9 },
-      itemStyle: { color: PALETTE[i % PALETTE.length] }, connectNulls: false, z: 5,
-    }));
+    const isShare = viewMode === 'share';
+    const showYoy = viewMode === 'both';
     const gridDark = document.documentElement.dataset.theme === 'dark';
+
+    const bars = order.map((nm, i) => ({
+      name: nm, type: 'bar', stack: 'seg', barMaxWidth: 28,
+      data: rows.map(r => {
+        const rawV = seriesMap[nm][r.label];
+        if (rawV == null) return null;
+        if (isShare) return r.total > 0 ? Math.round(rawV / r.total * 1000) / 10 : null;
+        return Math.round(rawV * 100) / 100;
+      }),
+      itemStyle: {
+        color: PALETTE[i % PALETTE.length],
+        borderRadius: i === order.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0],
+      },
+      emphasis: { focus: 'series' },
+    }));
+
+    const lines = [];
+    const legendSelected = {};
+    if (showYoy) {
+      // 总营收 YoY 主线（实线加粗，直观锚定整体增速）
+      const hasTotalYoy = rows.some(r => r.totalYoy != null);
+      if (hasTotalYoy) {
+        lines.push({
+          name: '总营收 YoY', type: 'line', yAxisIndex: 1, smooth: 0.25,
+          symbol: 'circle', symbolSize: 6,
+          data: rows.map(r => r.totalYoy != null ? r.totalYoy : null),
+          lineStyle: { color: gridDark ? '#f0f3f7' : '#101418', width: 2.2 },
+          itemStyle: { color: gridDark ? '#f0f3f7' : '#101418', borderColor: gridDark ? '#14181e' : '#fff', borderWidth: 1.5 },
+          markLine: { silent: true, symbol: 'none', lineStyle: { color: gridDark ? '#4a5562' : '#bcc5cf', type: 'dashed', width: 1 }, label: { show: false }, data: [{ yAxis: 0 }] },
+          connectNulls: false, z: 8,
+        });
+      }
+      // 分部 YoY 折线：默认仅勾选前 4 大分部，其余分部留在图例可点击开启，避免多线杂乱
+      order.forEach((nm, i) => {
+        const yName = nm + ' YoY';
+        const hasAny = rows.some(r => r.yoy && r.yoy[nm] != null);
+        if (!hasAny) return;
+        if (i >= 4) legendSelected[yName] = false;
+        lines.push({
+          name: yName, type: 'line', yAxisIndex: 1, smooth: 0.2, symbol: 'circle', symbolSize: 5,
+          data: rows.map(r => (r.yoy && r.yoy[nm] != null) ? r.yoy[nm] : null),
+          lineStyle: { color: PALETTE[i % PALETTE.length], width: 1.5, type: 'dashed', opacity: .9 },
+          itemStyle: { color: PALETTE[i % PALETTE.length] }, connectNulls: false, z: 5,
+        });
+      });
+    }
+
+    const yAxes = [
+      {
+        type: 'value', name: isShare ? '占比 %' : segUnit(doc), scale: !isShare,
+        min: isShare ? 0 : undefined, max: isShare ? 100 : undefined,
+        axisLabel: { fontSize: 10, color: gridDark ? '#aab3bd' : '#6b7580', formatter: isShare ? '{value}%' : '{value}' },
+        nameTextStyle: { fontSize: 10, color: gridDark ? '#aab3bd' : '#6b7580' },
+        splitLine: { lineStyle: { color: gridDark ? '#262c33' : '#f0f2f5' } },
+      },
+    ];
+    if (showYoy) {
+      yAxes.push({
+        type: 'value', name: '同比 %', scale: true, position: 'right',
+        axisLabel: { fontSize: 10, formatter: '{value}%', color: gridDark ? '#aab3bd' : '#6b7580' },
+        nameTextStyle: { fontSize: 10, color: gridDark ? '#aab3bd' : '#6b7580' },
+        splitLine: { show: false },
+      });
+    }
+
     chart.setOption({
       backgroundColor: 'transparent',
-      // 图例完整展示柱类 + YoY 两类（type:'scroll' 分页，避免长名被边缘裁切）；
-      // formatter 仅对超长名截断到 12 字并保留省略号，完整名称见 tooltip。
-      legend: { bottom: 2, type: 'scroll', itemWidth: 13, itemHeight: 9, itemGap: 11,
+      legend: {
+        bottom: 2, type: 'scroll', itemWidth: 12, itemHeight: 8, itemGap: 10,
+        selected: legendSelected,
         textStyle: { fontSize: 11, color: gridDark ? '#aab3bd' : '#3d4750' },
-        formatter: name => name.length > 12 ? name.slice(0, 11) + '…' : name },
-      title: { text: doc.name + '业务拆分', left: 'center', top: 2,
-        textStyle: { fontSize: 14, fontWeight: 700, color: gridDark ? '#e8eaee' : '#101418' } },
-      grid: { left: 66, right: 62, top: 42, bottom: 92 },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true, textStyle: { fontSize: 11.5 },
+        formatter: name => name.length > 13 ? name.slice(0, 12) + '…' : name,
+      },
+      title: {
+        text: doc.name + '业务拆分' + (isShare ? '（结构占比）' : ''), left: 'center', top: 2,
+        textStyle: { fontSize: 14, fontWeight: 700, color: gridDark ? '#e8eaee' : '#101418' },
+      },
+      grid: { left: 62, right: showYoy ? 58 : 24, top: 44, bottom: 86 },
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true, textStyle: { fontSize: 11.5 },
         formatter: ps => {
+          if (!ps || !ps.length) return '';
           const i = ps[0].dataIndex, r = rows[i];
-          let h = '<b>' + r.label + '</b>（' + r.date + ' · ' + esc(r.caliber) + '口径）<br>';
-          ps.filter(p => p.seriesType === 'bar').sort((a, b) => b.value - a.value)
-            .forEach(p => { if (p.value != null) h += p.marker + p.seriesName + '：<b>' + fmtYi(p.value, 0) + '</b>' + segUnit(doc) + '（占比 ' + (r.total ? (p.value / r.total * 100).toFixed(1) : '—') + '%）<br>'; });
-          ps.filter(p => p.seriesType === 'line' && p.value != null)
-            .forEach(p => { h += p.marker + p.seriesName + ' 同比：<b class="' + (p.value > 0 ? 'up' : 'down') + '">' + fmtPct(p.value) + '</b><br>'; });
-          h += '分部合计 <b>' + fmtYi(r.total, 0) + '</b>' + segUnit(doc);
+          const derivedTag = r._derived ? (r._approx ? ' · 按财年占比推算' : ' · 由年报差额还原') : '';
+          let h = '<div style="font-weight:700;margin-bottom:4px">' + esc(r.label)
+            + ' <span style="font-weight:400;opacity:.72">(' + esc(r.date) + ' · ' + esc(r.caliber || '') + derivedTag + ')</span></div>';
+          h += '<table style="border-collapse:collapse;font-size:11.5px;width:100%">';
+          ps.filter(p => p.seriesType === 'bar' && p.value != null)
+            .sort((a, b) => b.value - a.value)
+            .forEach(p => {
+              const rawVal = seriesMap[p.seriesName] && seriesMap[p.seriesName][r.label];
+              const share = r.total > 0 && rawVal != null ? (rawVal / r.total * 100).toFixed(1) + '%' : '—';
+              const yv = r.yoy && r.yoy[p.seriesName];
+              const yStr = yv != null ? '<span style="color:' + (yv > 0 ? '#e0524c' : '#2ea877') + ';font-weight:700">' + fmtPct(yv) + '</span>' : '<span style="opacity:.45">—</span>';
+              h += '<tr><td style="padding:1px 8px 1px 0">' + p.marker + esc(p.seriesName) + '</td>'
+                + '<td style="text-align:right;font-weight:700;padding:1px 6px">' + fmtYi(rawVal) + segUnit(doc) + '</td>'
+                + '<td style="text-align:right;opacity:.75;padding:1px 6px">' + share + '</td>'
+                + '<td style="text-align:right;padding:1px 0">' + yStr + '</td></tr>';
+            });
+          const tyStr = r.totalYoy != null ? '<span style="color:' + (r.totalYoy > 0 ? '#e0524c' : '#2ea877') + ';font-weight:700">' + fmtPct(r.totalYoy) + '</span>' : '';
+          h += '<tr style="border-top:1px solid rgba(150,150,150,.3)"><td style="padding-top:3px;font-weight:700">分部合计</td>'
+            + '<td style="text-align:right;font-weight:700;padding:3px 6px 0">' + fmtYi(r.total) + segUnit(doc) + '</td>'
+            + '<td style="text-align:right;opacity:.75;padding:3px 6px 0">100%</td>'
+            + '<td style="text-align:right;padding-top:3px">' + tyStr + '</td></tr></table>';
           return h;
-        } },
-      xAxis: { type: 'category', data: labels, axisLabel: { fontSize: 10, color: gridDark ? '#aab3bd' : '#6b7580', interval: 0, rotate: labels.length > 10 ? 40 : 0 },
-        axisLine: { lineStyle: { color: gridDark ? '#3a424b' : '#e3e6ea' } } },
-      yAxis: [
-        { type: 'value', name: segUnit(doc), scale: true, axisLabel: { fontSize: 10, color: gridDark ? '#aab3bd' : '#6b7580' },
-          nameTextStyle: { fontSize: 10, color: gridDark ? '#aab3bd' : '#6b7580' }, splitLine: { lineStyle: { color: gridDark ? '#262c33' : '#f0f2f5' } } },
-        { type: 'value', name: '同比 %', scale: true, position: 'right', axisLabel: { fontSize: 10, formatter: '{value}%', color: gridDark ? '#aab3bd' : '#6b7580' },
-          nameTextStyle: { fontSize: 10, color: gridDark ? '#aab3bd' : '#6b7580' }, splitLine: { show: false } },
-      ],
-      series: bars.concat(yoyLines),
+        },
+      },
+      xAxis: {
+        type: 'category', data: labels,
+        axisLabel: { fontSize: 10, color: gridDark ? '#aab3bd' : '#6b7580', interval: 0, rotate: labels.length > 10 ? 35 : 0 },
+        axisLine: { lineStyle: { color: gridDark ? '#3a424b' : '#e3e6ea' } },
+      },
+      yAxis: yAxes,
+      series: bars.concat(lines),
     }, { notMerge: true });
 
-    if (foot) foot.innerHTML = '口径：' + esc(latest.caliber) + '分部（' + esc(seg.source || '') + '）· 单位 ' + esc(seg.unit || '')
-      + ' · ' + (mode === 'annual' ? '年报' : (seg.hasQuarterly ? '单季（由财年内累计值还原）' : '半年度'))
-      + ' · 折线为同名分部收入同比，分部名称变化或上年缺披露处断线 · 报告期 ' + labels[0] + ' — ' + labels[labels.length - 1]
+    const derivedCnt = rows.filter(r => r._derived).length;
+    if (foot) foot.innerHTML = '口径：' + esc(latest.caliber || '产品') + '分部（' + esc(seg.source || '') + '）· 单位 ' + esc(seg.unit || '')
+      + ' · ' + (mode === 'annual' ? '年报' : (seg.hasQuarterly ? '单季（含由年报差额还原的 Q4）' : '半年度（H1 + 由年报还原的 H2）'))
+      + (derivedCnt ? '（已自动补全 ' + derivedCnt + ' 期）' : '')
+      + ' · 默认展示总营收及前 4 大分部 YoY（其余分部 YoY 可在图例点击开启）· 报告期 ' + labels[0] + ' — ' + labels[labels.length - 1]
       + (doc._remote ? ' · <b>线上实时抓取</b>' : ' · 本地快照 ' + esc(String(doc.updated || '').slice(0, 16)));
 
     const evs = seg.events || [];
-    if (evBox) evBox.innerHTML = evs.length ? '<h4><span class="warn">⚠</span>披露口径变化（最近 ' + Math.min(12, evs.length) + ' 条，共 ' + evs.length + ' 条）</h4><ul>'
-      + evs.slice(-12).reverse().map(e => '<li><span class="tag">' + esc(e.label) + '</span><span><b>' + esc(e.date) + '</b> ' + esc(e.text) + '</span></li>').join('') + '</ul>'
+    if (evBox) evBox.innerHTML = evs.length ? '<h4><span class="warn">⚠</span>披露口径变化与数据校准（最近 ' + Math.min(12, evs.length) + ' 条，共 ' + evs.length + ' 条）</h4><ul>'
+      + evs.slice(-12).reverse().map(e => '<li><span class="tag">' + esc(e.label || '校准') + '</span><span><b>' + esc(e.date) + '</b> ' + esc(e.text) + '</span></li>').join('') + '</ul>'
       : '<h4><span class="warn">✓</span>近 ' + rows.length + ' 个报告期分部披露口径未发生变化</h4>';
   }
 

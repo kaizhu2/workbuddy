@@ -33,8 +33,8 @@ function allEvents(){
   if(!DATA) return [];
   const evs = [];
   (DATA.a||[]).forEach(e=>{ e.market="a"; e.marketGroup="a"; evs.push(e); });
-  (DATA.hk||[]).forEach(e=>{ e.marketGroup="hk"; evs.push(e); });
-  (DATA.us||[]).forEach(e=>{ e.marketGroup="us"; evs.push(e); });
+  (DATA.hk||[]).forEach(e=>{ e.market=e.market||"hk"; e.marketGroup="hk"; evs.push(e); });
+  (DATA.us||[]).forEach(e=>{ e.market=e.market||"us"; e.marketGroup="us"; evs.push(e); });
   return evs;
 }
 function catKeyOf(e){
@@ -73,7 +73,7 @@ async function loadData(force){
       if(JSON.stringify(DATA) !== old || !lastRenderDate) render();
     }
   } catch(e){ console.warn("数据拉取失败，使用本地缓存", e); }
-  if(!DATA) { $("mainRows").innerHTML = `<tr><td colspan="9" class="empty">数据加载失败，请点击右上角「⟳ 更新数据」重试</td></tr>`; }
+  if(!DATA) { $("mainRows").innerHTML = `<tr><td colspan="10" class="empty">数据加载失败，请点击右上角「⟳ 更新数据」重试</td></tr>`; }
 }
 
 /* ---------- countdown (每天自动重算) ---------- */
@@ -97,7 +97,7 @@ function render(){
   // KPIs
   const wkCap = week.reduce((s,e)=>s+(mcapRmbYi(e)||0),0);
   const allCap = horizon.reduce((s,e)=>s+(mcapRmbYi(e)||0),0);
-  const top = horizon.slice().sort((a,b)=>(b.mcapWan||0)-(a.mcapWan||0))[0];
+  const top = horizon.slice().sort((a,b)=>(mcapRmbYi(b)||0)-(mcapRmbYi(a)||0))[0];
   $("kpis").innerHTML = [
     ["未来 7 天解禁", week.length, "家", "up"],
     ["未来 7 天解禁市值", fmtNum(wkCap,0), "亿元(折RMB)", "up"],
@@ -110,7 +110,7 @@ function render(){
     const list = horizon.filter(e=>e.marketGroup===m);
     const next = list[0];
     const cap = list.reduce((s,e)=>s+(mcapRmbYi(e)||0),0);
-    const nm = m==="a"?"A股(全市场)":(m==="hk"?"港股(港股通)":"美股(纳指100)");
+    const nm = m==="a"?"A股(全市场)":(m==="hk"?"港股(港股通+新股)":"美股(近年IPO)");
     return `<div class="it"><div class="n">${nm} · ${list.length} 笔</div><div class="p">${next?next.date+" <span class='cd cool'>T-"+daysUntil(next.date)+"天</span>":"—"}</div><div class="c">${next?"最近："+fmtCn(next.name)+"("+currencyOf(next)+fmtNum(cnYi(next.mcapWan),1)+"亿)":"—"} · 2个月合计折${fmtNum(cap,0)}亿RMB</div></div>`;
   }).join("") + `<div class="it"><div class="n">最大单笔解禁</div><div class="p up">${top?fmtCn(top.name):"—"}</div><div class="c">${top?top.date+" · "+currencyOf(top)+fmtNum(cnYi(top.mcapWan),1)+"亿 · "+(top.cat||""):""}</div></div>`;
 
@@ -122,8 +122,9 @@ function render(){
   $("lastRefresh").textContent = new Date().toLocaleString("zh-CN");
 
   renderWeek(week);
-  renderTable(horizon);
-  renderChart(horizon);
+  const fRows = filtered();
+  renderTable(fRows);
+  renderChart(fRows);
   renderPast();
 }
 
@@ -151,7 +152,7 @@ function renderWeek(week){
   const picks = hits.slice(0,12);
   if(!picks.length){ $("weekCards").innerHTML = `<div class="empty">未来一周无符合高亮条件的解禁事件 ✓</div>`; return; }
   $("weekCards").innerHTML = `<div class="wgrid">` + picks.map(e=>`
-    <div class="wcard">
+    <div class="wcard sk-jump" data-code="${e.code}" data-mkt="${e.marketGroup}" title="点击查看该股完整解禁时间表与走势">
       ${e.est?'<span class="estmark">估算</span>':""}
       <div class="d">${cdBadge(e)}<span class="nm mk-${e.marketGroup}">${e.name||e.code}</span><span class="co">${e.code}</span></div>
       <div class="row"><span class="l">市场 / 类型</span><span class="v">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]} · ${CAT_NAME[catKeyOf(e)]||e.cat||""}</span></div>
@@ -169,8 +170,10 @@ function filtered(){
   evs.sort((a,b)=>{
     let va,vb;
     if(sortKey==="date"){ va=a.date; vb=b.date; }
-    else {
-      const f = sortKey==="mcap"?"mcapWan":sortKey==="shares"?"sharesWan":"ratioTotal";
+    else if(sortKey==="mcap"){
+      va=mcapRmbYi(a)||0; vb=mcapRmbYi(b)||0;
+    } else {
+      const f = sortKey==="shares"?"sharesWan":"ratioTotal";
       va=a[f]||0; vb=b[f]||0;
     }
     return (va<vb?-1:va>vb?1:0)*sortDir;
@@ -178,17 +181,17 @@ function filtered(){
   return evs;
 }
 function renderTable(evs){
-  const rows = filtered();
-  if(!rows.length){ $("mainRows").innerHTML = `<tr><td colspan="9" class="empty">当前筛选条件下无解禁事件</td></tr>`; return; }
+  const rows = Array.isArray(evs) ? evs : filtered();
+  if(!rows.length){ $("mainRows").innerHTML = `<tr><td colspan="10" class="empty">当前筛选条件下无解禁事件</td></tr>`; return; }
   const mc = $("mainCount");
   if(mc) mc.textContent = `共 ${rows.length} 条 · 表格区域可上下滚动查看全部，表头保持吸顶`;
   $("mainRows").innerHTML = rows.map(e=>{
     const cat = catKeyOf(e);
     const typCls = {ipo_corner:"corner",ipo_holder:"holder",pe_place:"place",incentive:"incentive",other:"",mixed:""}[cat]||"";
-    return `<tr ${daysUntil(e.date)<=7?'style="background:#fff7f6"':""}>
+    return `<tr class="${daysUntil(e.date)<=7?'soon':''}">
       <td><div class="dt">${e.date}</div>${cdBadge(e)}</td>
       <td><span class="mtag ${e.marketGroup}">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]}</span></td>
-      <td><b>${e.name||e.code}</b> <span class="cd2">${e.code}</span></td>
+      <td><a href="#stock" class="sk-link sk-jump" data-code="${e.code}" data-mkt="${e.marketGroup}" title="点击查看完整解禁时间表"><b>${e.name||e.code}</b></a> <span class="cd2">${e.code}</span></td>
       <td><span class="ttag ${typCls}" title="${(e.cat||CAT_NAME[cat]||"").replace(/"/g,"&quot;")}">${shortCat(e)}</span></td>
       <td>${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</td>
       <td>${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?'<span style="color:var(--gold)">est</span>':"—")}</td>
@@ -244,7 +247,7 @@ function renderPast(){
     return `<tr>
       <td><div class="dt">${e.date}</div><span class="cd cool">${days===0?"今日":days+"天前"}</span></td>
       <td><span class="mtag ${e.marketGroup}">${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]}</span></td>
-      <td><b>${e.name||e.code}</b> <span class="cd2">${e.code}</span></td>
+      <td><a href="#stock" class="sk-link sk-jump" data-code="${e.code}" data-mkt="${e.marketGroup}" title="点击查看完整解禁时间表"><b>${e.name||e.code}</b></a> <span class="cd2">${e.code}</span></td>
       <td><span class="ttag ${typCls}" title="${(e.cat||CAT_NAME[cat]||"").replace(/"/g,"&quot;")}">${shortCat(e)}</span></td>
       <td>${e.sharesWan!=null?(e.sharesWan>=10000?fmtNum(e.sharesWan/10000,2)+"亿股":fmtNum(e.sharesWan,0)+"万股"):"—"}</td>
       <td>${e.ratioTotal!=null?e.ratioTotal+"%":(e.est?'<span style="color:var(--gold)">est</span>':"—")}</td>
@@ -257,14 +260,18 @@ function renderPast(){
   }).join("");
 }
 
-let chart = null;
+let chart = null, lastChartEvs = [];
 function renderChart(evs){
   const el = $("calChart");
-  if(!window.echarts) return;
+  if(!window.echarts || !el) return;
+  lastChartEvs = evs || [];
   if(!chart) chart = echarts.init(el);
-  // 按日聚合
+  const dark = document.documentElement.dataset.theme === "dark";
+  const txtCol = dark ? "#9aa4ae" : "#6b7580";
+  const axCol = dark ? "#3a424b" : "#e3e6ea";
+  const spCol = dark ? "#262c33" : "#eef1f4";
   const days = {};
-  evs.forEach(e=>{
+  lastChartEvs.forEach(e=>{
     if(!days[e.date]) days[e.date] = {a:0,hk:0,us:0,items:[]};
     const v = mcapRmbYi(e)||0;
     days[e.date][e.marketGroup]+=v;
@@ -272,24 +279,47 @@ function renderChart(evs){
   });
   const ds = Object.keys(days).sort();
   chart.setOption({
+    backgroundColor: "transparent",
     tooltip:{trigger:"axis", confine:true, formatter(p){
+      if(!p || !p.length) return "";
       const d = p[0].axisValue; const dd = days[d];
-      let html = `<b>${d}</b><br>`;
-      p.forEach(pi=>{ html += `${pi.marker}${pi.seriesName}: ${pi.value?pi.value.toFixed(1)+"亿元":""}<br>`; });
-      const names = dd.items.slice(0,6).map(e=>`${e.name}(${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]})`).join("、");
+      if(!dd) return "";
+      const tot = dd.a + dd.hk + dd.us;
+      let html = `<b>${d}</b> · 合计 <b>${tot.toFixed(1)}亿元</b><br>`;
+      p.forEach(pi=>{ if(pi.value > 0) html += `${pi.marker}${pi.seriesName}: <b>${pi.value.toFixed(1)}亿元</b><br>`; });
+      const topItems = dd.items.slice().sort((a,b)=>(mcapRmbYi(b)||0)-(mcapRmbYi(a)||0));
+      const names = topItems.slice(0,6).map(e=>`${e.name}(${{a:"A股",hk:"港股",us:"美股"}[e.marketGroup]})`).join("、");
       return html + `<span style="color:#999">${names}${dd.items.length>6?" 等"+dd.items.length+"笔":""}</span>`;
     }},
-    legend:{top:0, textStyle:{fontSize:11, color:"#6b7580"}},
-    grid:{left:44,right:10,top:28,bottom:22},
-    xAxis:{type:"category", data:ds, axisLabel:{fontSize:10, color:"#6b7580", formatter:v=>v.slice(5)}, axisLine:{lineStyle:{color:"#e3e6ea"}}},
-    yAxis:{type:"value", name:"亿元", nameTextStyle:{fontSize:10,color:"#6b7580"}, axisLabel:{fontSize:10,color:"#6b7580"}, splitLine:{lineStyle:{color:"#eef1f4"}}},
+    legend:{top:0, textStyle:{fontSize:11, color:txtCol}},
+    grid:{left:48,right:12,top:30,bottom:24},
+    xAxis:{type:"category", data:ds, axisLabel:{fontSize:10, color:txtCol, formatter:v=>v.slice(5)}, axisLine:{lineStyle:{color:axCol}}},
+    yAxis:{type:"value", name:"亿元(折RMB)", nameTextStyle:{fontSize:10,color:txtCol}, axisLabel:{fontSize:10,color:txtCol}, splitLine:{lineStyle:{color:spCol}}},
     series:[
-      {name:"A股", type:"bar", stack:"s", data:ds.map(d=>days[d].a), itemStyle:{color:"#c8322b"}},
-      {name:"港股", type:"bar", stack:"s", data:ds.map(d=>days[d].hk), itemStyle:{color:"#5b4a8a"}},
-      {name:"美股", type:"bar", stack:"s", data:ds.map(d=>days[d].us), itemStyle:{color:"#2b5f8a"}},
+      {name:"A股", type:"bar", stack:"s", barMaxWidth:22, data:ds.map(d=>+days[d].a.toFixed(2)), itemStyle:{color:"#c8322b"}},
+      {name:"港股", type:"bar", stack:"s", barMaxWidth:22, data:ds.map(d=>+days[d].hk.toFixed(2)), itemStyle:{color:"#5b4a8a"}},
+      {name:"美股", type:"bar", stack:"s", barMaxWidth:22, data:ds.map(d=>+days[d].us.toFixed(2)), itemStyle:{color:"#2b5f8a", borderRadius:[2,2,0,0]}},
     ]
-  });
+  }, true);
 }
+window.addEventListener("resize", ()=>{ if(chart) chart.resize(); });
+const _redrawCal = ()=>{ if(chart && lastChartEvs) renderChart(lastChartEvs); };
+document.addEventListener("desk-theme-change", _redrawCal);
+window.addEventListener("themechange", _redrawCal);
+
+// 点击预警卡片或表格标的，自动跳转并展开顶部个股解禁时间表
+document.addEventListener("click", e=>{
+  const el = e.target.closest(".sk-jump");
+  if(!el) return;
+  const code = el.dataset.code, mkt = el.dataset.mkt;
+  if(!code) return;
+  if(window.LockupStock && typeof window.LockupStock.show === "function"){
+    e.preventDefault();
+    window.LockupStock.show(code, mkt);
+    const sec = document.getElementById("stock");
+    if(sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
 
 /* ---------- chart ---------- */
 /* ---------- interactions ---------- */

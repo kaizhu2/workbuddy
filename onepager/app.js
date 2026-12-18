@@ -26,6 +26,7 @@ const S = {
   sym: null, q: null, fund: null, series: null,
   profile: null, kline: null, income: null, peers: null,
   bands: {}, revTab: null, pcChart: null,
+  revData: null, revChart: null, revLoaded: false, revShowPx: true,
   statements: null, stmtPeriod: null, stmtType: 'inc',
   hkQuarter: false,   // 该港股是否披露季报（DATE_TYPE_CODE 003 一季报 / 004 三季报）
 };
@@ -269,7 +270,15 @@ async function fetchChartKline(sym, q) {
         r.amount = (sym.mkt === 'A' ? (r.vol || 0) * 100 : (r.vol || 0)) * r.close / 1e4; // 万元
       }
     });
-    return rows.slice(-count);
+    const out = rows.slice(-count);
+    if (window.L1SplitAdjust && out.length > 2) {
+      const res = window.L1SplitAdjust.forwardAdjust(out.map(r => r.close), out.map(r => r.amount || 0));
+      if (res.events && res.events.length) {
+        out.forEach((r, i) => { r.close = res.prices[i]; });
+        out._splitEvents = res.events;
+      }
+    }
+    return out;
   }
   // 美股：价格用 Live.history（东财后复权 / 新浪降级），成交量用腾讯日K按日期对齐
   const [adj, volRows] = await Promise.all([
@@ -285,7 +294,7 @@ async function fetchChartKline(sym, q) {
     })(),
   ]);
   const volMap = new Map(volRows.map(r => [r.date, r]));
-  return adj.map(r => {
+  const out = adj.map(r => {
     const v = volMap.get(r.date) || {};
     // 优先用同一条历史序列自带的量/额（东财或新浪），腾讯日K仅作补充，避免其接口波动导致成交额大面积为 0
     const vol = (N(r.vol) > 0) ? r.vol : v.vol;
@@ -294,6 +303,14 @@ async function fetchChartKline(sym, q) {
       : ((vol || 0) * r.close / 1e8);
     return { date: r.date, close: r.close, vol: vol || null, amount }; // 亿美元
   });
+  if (window.L1SplitAdjust && out.length > 2) {
+    const res = window.L1SplitAdjust.forwardAdjust(out.map(r => r.close), out.map(r => r.amount || 0));
+    if (res.events && res.events.length) {
+      out.forEach((r, i) => { r.close = res.prices[i]; });
+      out._splitEvents = res.events;
+    }
+  }
+  return out;
 }
 
 /* ---------- 财报：利润表 ---------- */
@@ -421,8 +438,9 @@ function decumulateQuarterIncome(rows, sym) {
     const out = Object.assign({}, c, { _singleQ: true });
     Object.keys(c).forEach(k => {
       if (/_YOY$|_RATIO$|_PCT$/.test(k)) return;
-      const a = Number(c[k]), b = Number(p[k]);
-      if (isFinite(a) && isFinite(b)) out[k] = a - b;
+      if (typeof c[k] === 'number' && typeof p[k] === 'number' && isFinite(c[k]) && isFinite(p[k])) {
+        out[k] = c[k] - p[k];
+      }
     });
     return [out];
   }
@@ -957,8 +975,7 @@ async function fetchSegmentsA(sym, kind, refDate) {
     const flat = [];
     raw.forEach(x => {
       if (x.parent) { flat.push({ name: x.name, value: x.value }); return; }
-      const covered = x.rawParent && subSums[x.parent] >= x.value * 0.9;
-      if (covered) return; // 父项被其子项完整覆盖，跳过
+      if (subSums[x.name] >= x.value * 0.95) return; // 父项被其子项完整覆盖，跳过
       // 独立父项：若存在同名子项，把金额并入该子项
       if (subSums[x.name] > 0) { flat.push({ name: x.name + '（其他）', value: Math.max(0, x.value - subSums[x.name]) }); }
       else flat.push({ name: x.name, value: x.value });
@@ -1643,13 +1660,26 @@ function bandStats(rawVals) {
   return { mean, sd, lo: Math.max(0, mean - sd), hi: mean + sd, n: v.length };
 }
 
+let PC_RANGE = 'ALL'; // '1Y' | '3Y' | '5Y' | 'ALL'
+
 function renderChart() {
   const { sym, kline, series } = S;
   if (!kline || !kline.length) {
     $('#pcChart').innerHTML = '<div class="chart-empty">正在抓取价量数据…</div>';
+  if ($('#revKpis')) $('#revKpis').innerHTML = '';
+  if ($('#revLegend')) $('#revLegend').innerHTML = '';
+  if ($('#revChart')) $('#revChart').innerHTML = '<div class="chart-empty" style="height:220px">正在抓取盈利预测修正数据…</div>';
+  if ($('#revFoot')) $('#revFoot').innerHTML = '';
+  if ($('#revEvents')) $('#revEvents').innerHTML = '';
     return;
   }
   if (S.pcChart) { try { S.pcChart.dispose(); } catch (e) {} S.pcChart = null; }
+
+  const isDark = document.documentElement.dataset.theme === 'dark';
+  const gridLine = isDark ? '#262c33' : '#f0f2f5';
+  const axisLine = isDark ? '#3a424b' : LINE;
+  const txtSub = isDark ? '#9aa4ae' : INK3;
+  const lblBg = isDark ? 'rgba(20,24,30,.85)' : 'rgba(255,255,255,.84)';
 
   const dates = kline.map(r => r.date);
   const price = kline.map(r => r.close);
@@ -1670,7 +1700,7 @@ function renderChart() {
   const mas = {};
   MA_DEF.forEach(m => { mas[m.n] = PCT.ma ? calcMA(price, m.n) : null; });
 
-  // 图例：一种颜色一项，三条均线分别标注，避免难以区分
+  // 图例
   const bits = ['<span><i style="background:' + UP + '"></i>前复权股价</span>'];
   if (PCT.ma) MA_DEF.forEach(m => bits.push('<span><i style="background:' + m.color + '"></i>' + m.label + '</span>'));
   VALS.forEach(d => { if (PCT[d.key]) bits.push('<span><i style="background:' + d.color + '"></i>' + d.label + '</span>'); });
@@ -1681,7 +1711,16 @@ function renderChart() {
   bits.push('<span style="color:var(--ink3)">' + dates[0] + ' — ' + dates[dates.length - 1] + ' · ' + kline.length + ' 个交易日</span>');
   $('#pcLegend').innerHTML = bits.join('');
 
-  // 复权连续性：价与估值同源，不做二次换算
+  // 计算默认缩放窗口
+  let zoomStart = 0;
+  if (PC_RANGE !== 'ALL' && dates.length > 30) {
+    const yrs = PC_RANGE === '1Y' ? 1 : PC_RANGE === '3Y' ? 3 : 5;
+    const cut = new Date(Date.now() - yrs * 365.25 * 864e5).toISOString().slice(0, 10);
+    const idx = dates.findIndex(d => d >= cut);
+    if (idx > 0) zoomStart = +(idx / dates.length * 100).toFixed(2);
+  }
+
+  // 复权连续性核验
   let maxStep = 0, stepAt = '';
   for (let i = 1; i < price.length; i++) {
     if (price[i - 1] > 0) { const r = Math.abs(price[i] / price[i - 1] - 1); if (r > maxStep) { maxStep = r; stepAt = dates[i]; } }
@@ -1689,62 +1728,78 @@ function renderChart() {
 
   const chart = echarts.init($('#pcChart'), null, { renderer: 'canvas' });
   const onVals = VALS.filter(d => PCT[d.key]);
-  const yAxis = [{ type: 'value', gridIndex: 0, scale: true, position: 'left', axisLabel: { color: INK3, fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } }];
+  const yAxis = [{ type: 'value', gridIndex: 0, scale: true, position: 'left',
+    axisLabel: { color: txtSub, fontSize: 10 }, splitLine: { lineStyle: { color: gridLine } } }];
   const yIdx = {};
   onVals.forEach((d, i) => {
     yIdx[d.key] = i + 1;
-    // 轴范围同时覆盖 ±1σ 带，否则均值 / +1σ 线会被裁到轴外看不见
     const arr = (vals[d.key].arr || []).filter(v => v != null && isFinite(v));
     const st = vals[d.key].stats;
     let lo = arr.length ? Math.min.apply(null, arr) : null;
     let hi = arr.length ? Math.max.apply(null, arr) : null;
     if (PCT.band && st) { lo = lo == null ? st.lo : Math.min(lo, st.lo); hi = hi == null ? st.hi : Math.max(hi, st.hi); }
-    const ax = { type: 'value', gridIndex: 0, scale: true, position: 'right', offset: i * 46,
+    const ax = { type: 'value', gridIndex: 0, scale: true, position: 'right', offset: i * 48,
       axisLabel: { color: d.color, fontSize: 10, formatter: '{value}×' }, splitLine: { show: false } };
     if (lo != null && hi != null && hi > lo) {
-      const pad = (hi - lo) * 0.04;
+      const pad = (hi - lo) * 0.05;
       ax.min = +(lo - pad).toFixed(2);
       ax.max = +(hi + pad).toFixed(2);
     }
     yAxis.push(ax);
   });
   const amtAxis = yAxis.length;
-  yAxis.push({ type: 'value', gridIndex: 1, scale: true, axisLabel: { color: GOLD, fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } });
+  yAxis.push({ type: 'value', gridIndex: 1, scale: true, axisLabel: { color: GOLD, fontSize: 10 }, splitLine: { lineStyle: { color: gridLine } } });
 
-  const seriesArr = [{ name: '前复权股价', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: price,
-    showSymbol: false, lineStyle: { color: UP, width: 1.8 }, z: 8 }];
+  const lastPx = price[price.length - 1];
+  const seriesArr = [{
+    name: '前复权股价', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: price,
+    showSymbol: false, lineStyle: { color: UP, width: 2 },
+    areaStyle: {
+      color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: rgba(UP, isDark ? 0.18 : 0.12) },
+        { offset: 1, color: rgba(UP, 0.0) },
+      ]),
+    },
+    markLine: lastPx > 0 ? {
+      silent: true, symbol: 'none',
+      lineStyle: { color: rgba(UP, 0.45), type: 'dotted', width: 1 },
+      label: { position: 'insideEndTop', fontSize: 9.5, fontWeight: 700, color: UP, backgroundColor: lblBg, padding: [1, 4], borderRadius: 3, formatter: '现价 ' + fmt(lastPx, 2) },
+      data: [{ yAxis: lastPx }],
+    } : undefined,
+    z: 8,
+  }];
   if (PCT.ma) MA_DEF.forEach(m => seriesArr.push({ name: m.label, type: 'line', xAxisIndex: 0, yAxisIndex: 0,
-    data: mas[m.n], showSymbol: false, symbol: 'none', lineStyle: { color: m.color, width: 1, opacity: .95 }, z: 3, silent: true }));
+    data: mas[m.n], showSymbol: false, symbol: 'none', lineStyle: { color: m.color, width: 1.1, opacity: .95 }, z: 3, silent: true }));
 
   onVals.forEach(d => {
     const st = vals[d.key].stats;
-    // ±1σ 区域：与估值线同色的稀疏斜虚线铺满，由「估值 ±1σ」统一控制
     const markArea = (PCT.band && st) ? {
       silent: true,
-      itemStyle: { color: rgba(d.color, .025), decal: { symbol: 'rect', symbolSize: 1,
-        color: rgba(d.color, .34), backgroundColor: 'transparent',
+      itemStyle: { color: rgba(d.color, isDark ? .05 : .025), decal: { symbol: 'rect', symbolSize: 1,
+        color: rgba(d.color, isDark ? .28 : .32), backgroundColor: 'transparent',
         dashArrayX: [1, 0], dashArrayY: [2, 14], rotation: Math.PI / 4 } },
       data: [[{ yAxis: +st.lo.toFixed(2) }, { yAxis: +st.hi.toFixed(2) }]],
       label: { show: false },
     } : undefined;
     const markLine = (PCT.band && st) ? {
       silent: true, symbol: 'none',
-      label: { position: 'insideStartTop', fontSize: 9, color: d.color, backgroundColor: 'rgba(255,255,255,.78)', padding: [0, 2], formatter: p => p.name + ' ' + fmt(p.value, 1) + '×' },
+      label: { position: 'insideStartTop', fontSize: 9, color: d.color, backgroundColor: lblBg, padding: [0, 3], borderRadius: 2, formatter: p => p.name + ' ' + fmt(p.value, 1) + '×' },
       data: [
-        { yAxis: +st.hi.toFixed(2), name: d.short + ' +1σ', lineStyle: { color: d.color, type: 'dashed', opacity: .5, width: 1 } },
-        { yAxis: +st.mean.toFixed(2), name: d.short + ' μ',   lineStyle: { color: d.color, type: 'dashed', opacity: .8, width: 1 } },
-        { yAxis: +st.lo.toFixed(2), name: d.short + ' −1σ', lineStyle: { color: d.color, type: 'dashed', opacity: .5, width: 1 } },
+        { yAxis: +st.hi.toFixed(2), name: d.short + ' +1σ', lineStyle: { color: d.color, type: 'dashed', opacity: .55, width: 1 } },
+        { yAxis: +st.mean.toFixed(2), name: d.short + ' μ',   lineStyle: { color: d.color, type: 'dashed', opacity: .85, width: 1.1 } },
+        { yAxis: +st.lo.toFixed(2), name: d.short + ' −1σ', lineStyle: { color: d.color, type: 'dashed', opacity: .55, width: 1 } },
       ],
     } : undefined;
     seriesArr.push({ name: d.label, type: 'line', xAxisIndex: 0, yAxisIndex: yIdx[d.key], data: vals[d.key].arr,
-      showSymbol: false, connectNulls: true, lineStyle: { color: d.color, width: 1.4, opacity: .92 }, z: 5,
+      showSymbol: false, connectNulls: true, lineStyle: { color: d.color, width: 1.5, opacity: .95 }, z: 5,
       markArea, markLine });
   });
-  seriesArr.push({ name: '成交额', type: 'bar', xAxisIndex: 1, yAxisIndex: amtAxis, data: amounts, barMaxWidth: 3,
-    itemStyle: { color: p => { const i = p.dataIndex; return (i > 0 && price[i] >= price[i - 1]) ? 'rgba(200,50,43,.55)' : 'rgba(31,138,95,.55)'; } } });
+  seriesArr.push({ name: '成交额', type: 'bar', xAxisIndex: 1, yAxisIndex: amtAxis, data: amounts, barMaxWidth: 3.5,
+    itemStyle: { color: p => { const i = p.dataIndex; return (i > 0 && price[i] >= price[i - 1]) ? 'rgba(200,50,43,.58)' : 'rgba(31,138,95,.58)'; } } });
 
-  const rightPad = 58 + Math.max(0, onVals.length - 1) * 46;
+  const rightPad = 58 + Math.max(0, onVals.length - 1) * 48;
   const opt = {
+    backgroundColor: 'transparent',
     animation: false,
     grid: [
       { left: 58, right: rightPad, top: 24, height: '60%' },
@@ -1755,32 +1810,316 @@ function renderChart() {
       formatter: p => {
         if (!p || !p.length) return '';
         const i = p[0].dataIndex;
-        let s = '<b>' + dates[i] + '</b><br>股价 <b>' + fmt(price[i]) + ' ' + sym.cur + '</b><br>成交额 <b>' + fmt(amounts[i], 2) + ' ' + amountUnit + '</b>';
+        const chgD = (i > 0 && price[i - 1] > 0) ? (price[i] / price[i - 1] - 1) * 100 : null;
+        let s = '<b>' + dates[i] + '</b><br>前复权价 <b>' + fmt(price[i]) + ' ' + sym.cur + '</b>'
+          + (chgD != null ? ' <span class="' + cls(chgD) + '">(' + pct(chgD, 2) + ')</span>' : '')
+          + '<br>成交额 <b>' + fmt(amounts[i], 2) + ' ' + amountUnit + '</b>';
         if (PCT.ma) s += '<br>' + MA_DEF.map(m => m.label + ' <b>' + (mas[m.n][i] != null ? fmt(mas[m.n][i]) : '—') + '</b>').join(' · ');
         onVals.forEach(d => { const v = vals[d.key].arr[i]; if (v != null) s += '<br>' + d.label + ' <b>' + fmt(v, 2) + '×</b>'; });
         return s;
       } },
     xAxis: [
-      { type: 'category', data: dates, gridIndex: 0, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { lineStyle: { color: LINE } } },
-      { type: 'category', data: dates, gridIndex: 1, axisLabel: { color: INK3, fontSize: 10, formatter: v => v.slice(2, 7) }, axisTick: { show: false }, axisLine: { lineStyle: { color: LINE } } },
+      { type: 'category', data: dates, gridIndex: 0, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { lineStyle: { color: axisLine } } },
+      { type: 'category', data: dates, gridIndex: 1, axisLabel: { color: txtSub, fontSize: 10, formatter: v => v.slice(2, 7) }, axisTick: { show: false }, axisLine: { lineStyle: { color: axisLine } } },
     ],
     yAxis,
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 },
-      { type: 'slider', xAxisIndex: [0, 1], bottom: 4, height: 16, start: 0, end: 100, borderColor: LINE, fillerColor: 'rgba(43,95,138,.12)', handleStyle: { color: '#2b5f8a' }, textStyle: { color: INK3, fontSize: 9 } },
+      { type: 'inside', xAxisIndex: [0, 1], start: zoomStart, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1], bottom: 4, height: 16, start: zoomStart, end: 100, borderColor: axisLine, fillerColor: 'rgba(43,95,138,.14)', handleStyle: { color: '#2b5f8a' }, textStyle: { color: txtSub, fontSize: 9 } },
     ],
     series: seriesArr,
   };
   chart.setOption(opt, true);
   S.pcChart = chart;
 
-  const bandBits = onVals.filter(d => vals[d.key].stats)
-    .map(d => d.short + ' μ±σ ' + fmt(vals[d.key].stats.mean, 1) + '±' + fmt(vals[d.key].stats.sd, 1) + '×');
-  $('#pcFoot').innerHTML = '价格：' + (sym.mkt === 'US' ? '东财后复权归一化 / 新浪日线拆合股侦测' : '腾讯前复权（含拆合股与分红）') +
-    ' · 已核验复权连续性：最大单日价格变动 ' + fmt(maxStep * 100, 1) + '%（' + stepAt + '，属真实涨跌，非拆合股跳变）' +
-    ' · 成交额 = 成交量 × 前复权价估算（' + amountUnit + '）' +
-    (bandBits.length ? ' · ' + bandBits.join('；') : '') +
-    (rows.length ? '' : ' · 估值序列仍在抓取，稍后自动补齐');
+  // 估值带明细表（近5年 −1σ / 均值 μ / +1σ / 当前分位）
+  const bandRows = VALS.map(d => {
+    const b = S.bands && S.bands[d.field];
+    const st = vals[d.key].stats;
+    if (!b && !st) return '';
+    const pctCls = b ? (b.percentile >= 70 ? 'up' : b.percentile <= 30 ? 'down' : '') : '';
+    return '<tr><td class="lbl"><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:' + d.color + ';margin-right:6px"></span>' + d.label + '</td>'
+      + '<td><b>' + (b ? fmt(b.cur, 2) + '×' : '—') + '</b></td>'
+      + '<td class="' + pctCls + '"><b>' + (b ? b.percentile + '%' : '—') + '</b></td>'
+      + '<td>' + (st ? fmt(st.lo, 2) + '×' : '—') + '</td>'
+      + '<td class="mu"><b>' + (st ? fmt(st.mean, 2) + '×' : '—') + '</b></td>'
+      + '<td>' + (st ? fmt(st.hi, 2) + '×' : '—') + '</td>'
+      + '<td>' + (b ? fmt(b.p10, 1) + '× ~ ' + fmt(b.p90, 1) + '×' : '—') + '</td></tr>';
+  }).filter(Boolean).join('');
+
+  const splitEvs = (kline._splitEvents || []);
+  const splitNote = splitEvs.length
+    ? ' · <b>已自动识别并前复权修正 ' + splitEvs.length + ' 次拆/合股跳变</b>（' + splitEvs.map(e => (e.type === 'split' ? '1拆' : e.factor + '合1') + (e.type === 'split' ? e.factor : '')).join('、') + '）'
+    : ' · 已核验复权连续性：最大单日变动 ' + fmt(maxStep * 100, 1) + '%（' + stepAt + (maxStep > 0.45 ? '，波动较大请留意公告' : '，无未复权拆合股断层') + '）';
+  const bandTableHTML = bandRows ? '<div class="band-table-wrap"><table class="band-table"><thead><tr><th>估值口径</th><th>当前值</th><th>近5年分位</th><th>−1σ</th><th>均值 μ</th><th>+1σ</th><th>P10 ~ P90</th></tr></thead><tbody>' + bandRows + '</tbody></table></div>' : '';
+
+  $('#pcFoot').innerHTML = bandTableHTML + '<div class="band-note">价格：' + (sym.mkt === 'US' ? '东财后复权归一化 / 新浪降级 + 拆合股检测' : '腾讯前复权（含拆股、合股与分红）+ 异常跳变校验')
+    + splitNote + ' · 成交额单位：' + amountUnit
+    + (rows.length ? '' : ' · 估值序列仍在抓取，稍后自动补齐') + '</div>';
+}
+
+/* ---------- 盈利预测修正图 ---------- */
+function renderRevisions() {
+  const kpiHost = $('#revKpis'), legHost = $('#revLegend'), chartHost = $('#revChart'),
+        footHost = $('#revFoot'), evHost = $('#revEvents');
+  if (!chartHost) return;
+  if (S.revChart) { try { S.revChart.dispose(); } catch (e) {} S.revChart = null; }
+  const d = S.revData;
+  const sym = S.sym;
+  if (!d || !d.ok) {
+    if (kpiHost) kpiHost.innerHTML = '';
+    if (legHost) legHost.innerHTML = '';
+    chartHost.innerHTML = '<div class="chart-empty" style="height:220px">'
+      + (S.revLoaded ? '该标的暂无足够的历史研报 EPS 预测或机构目标价序列' : '正在抓取盈利预测修正数据…') + '</div>';
+    if (footHost) footHost.innerHTML = '';
+    if (evHost) evHost.innerHTML = '';
+    return;
+  }
+
+  const isTarget = d.metric === 'target';
+  const metricName = isTarget ? '一致目标价' : ('FY' + (d.fy || '') + ' 一致预期 EPS');
+  const unit = d.unit || (sym ? sym.cur : '');
+  const isDark = document.documentElement.dataset.theme === 'dark';
+  const gridLine = isDark ? '#262c33' : '#f0f2f5';
+  const axisLine = isDark ? '#3a424b' : LINE;
+  const txtSub = isDark ? '#9aa4ae' : INK3;
+
+  // 1) 4 张核心修正 KPI 卡
+  const bd = d.breadth || { up: 0, dn: 0, total: 0, net: null };
+  const upPct = bd.total > 0 ? Math.round(bd.up / bd.total * 100) : 0;
+  const dnPct = bd.total > 0 ? 100 - upPct : 0;
+  const evs = d.events || [];
+  const upEv = evs.filter(e => e.dir === 'up').length;
+  const dnEv = evs.filter(e => e.dir === 'down').length;
+  const lastEv = evs.length ? evs[evs.length - 1] : null;
+  const pxNow = S.q && S.q.price;
+  const targetUpside = (isTarget && d.epsNow > 0 && pxNow > 0) ? (d.epsNow / pxNow - 1) * 100 : null;
+
+  const cards = [
+    {
+      l: '最新' + metricName,
+      v: d.epsNow != null ? fmt(d.epsNow, isTarget ? 2 : 3) + ' ' + ESC(unit) : '—',
+      s: targetUpside != null
+        ? '较现价 <b class="' + cls(targetUpside) + '">' + pct(targetUpside, 1) + '</b>'
+        : ('统计口径：' + (d.nReports || d.n || 0) + ' 篇研报/评级'),
+      ac: 'var(--purple)',
+    },
+    {
+      l: '近 ' + (d.windowDays || 120) + ' 天修正幅度',
+      v: d.magnitude != null ? pct(d.magnitude, 1) : '—',
+      valCls: d.magnitude != null ? cls(d.magnitude) : '',
+      s: d.last ? '截至 ' + ESC(d.last) : '',
+      ac: d.magnitude > 0 ? 'var(--up)' : (d.magnitude < 0 ? 'var(--down)' : 'var(--blue)'),
+    },
+    {
+      l: '修正广度（上调 / 下调）',
+      v: bd.total > 0 ? ('<span class="up">' + bd.up + '</span> / <span class="down">' + bd.dn + '</span> 家') : '—',
+      s: bd.total > 0
+        ? ('净广度 <b class="' + cls(bd.net) + '">' + pct(bd.net * 100, 0) + '</b>'
+          + '<div class="rev-bbar"><div class="b-up" style="width:' + upPct + '%"></div><div class="b-dn" style="width:' + dnPct + '%"></div></div>')
+        : '近 ' + (d.windowDays || 120) + ' 天无明显调整',
+      ac: 'var(--blue)',
+    },
+    {
+      l: '显著修正波次（≥3%）',
+      v: evs.length ? ('<span class="up">↑' + upEv + '</span> · <span class="down">↓' + dnEv + '</span>') : '0 次',
+      s: lastEv ? ('最近 ' + ESC(lastEv.date) + ' <b class="' + (lastEv.dir === 'up' ? 'up' : 'down') + '">' + pct(lastEv.mag, 1) + '</b>') : '一致预期保持平稳',
+      ac: 'var(--gold)',
+    },
+  ];
+  if (kpiHost) kpiHost.innerHTML = cards.map(cardHTML).join('');
+
+  // 2) 组装图表序列（若主序列为空，回退到外资月度目标价序列）
+  const rawSer = (d.series && d.series.length >= 2) ? d.series
+    : ((d.frSeries && d.frSeries.length >= 2) ? d.frSeries : []);
+  if (!rawSer.length) {
+    chartHost.innerHTML = '<div class="chart-empty" style="height:220px">预测点数量不足，无法绘制修正曲线</div>';
+    if (legHost) legHost.innerHTML = '';
+    return;
+  }
+
+  // 构建统一日期轴：以预测点日期为骨架，若开启叠加股价则合并该时间段内的周频/关键股价点使股价线平滑
+  const startDate = rawSer[0].date;
+  const endDate = rawSer[rawSer.length - 1].date;
+  const serMap = new Map(rawSer.map(p => [p.date, p.eps]));
+  const evMap = new Map(evs.map(e => [e.date, e]));
+  const dateSet = new Set(rawSer.map(p => p.date));
+
+  const kline = (S.revShowPx && S.kline && S.kline.length) ? S.kline : [];
+  const kMap = new Map(kline.map(r => [r.date, r.close]));
+  if (kline.length) {
+    // 每隔 ~5 个交易日抽一个股价点（保证股价曲线流畅又不至于过密）
+    for (let i = 0; i < kline.length; i++) {
+      const dt = kline[i].date;
+      if (dt < startDate) continue;
+      if (i % 5 === 0 || i === kline.length - 1 || serMap.has(dt) || evMap.has(dt)) dateSet.add(dt);
+    }
+  }
+  const dates = Array.from(dateSet).sort();
+
+  // 一致预期阶梯前向填充（connectNulls + 保留真实预测点）
+  let lastEst = null;
+  const estVals = dates.map(dt => {
+    if (serMap.has(dt)) lastEst = serMap.get(dt);
+    return lastEst != null ? +lastEst.toFixed(isTarget ? 2 : 3) : null;
+  });
+
+  // 股价按日期对齐（当日无交易则取最近前一个交易日）
+  let pxVals = [];
+  if (kline.length) {
+    let ki = 0, lastP = null;
+    pxVals = dates.map(dt => {
+      while (ki < kline.length && kline[ki].date <= dt) { lastP = kline[ki].close; ki++; }
+      return lastP != null ? +lastP.toFixed(2) : null;
+    });
+  }
+  const hasPx = pxVals.some(v => v != null);
+
+  // 标注显著修正事件（markPoint）
+  const markPts = evs.map(e => {
+    const idx = dates.indexOf(e.date);
+    if (idx < 0 || estVals[idx] == null) return null;
+    const isUp = e.dir === 'up';
+    return {
+      coord: [e.date, estVals[idx]],
+      value: (isUp ? '▲' : '▼') + (e.mag > 0 ? '+' : '') + e.mag + '%',
+      symbol: isUp ? 'triangle' : 'triangle',
+      symbolRotate: isUp ? 0 : 180,
+      symbolSize: 10,
+      itemStyle: { color: isUp ? UP : '#1f8a5f' },
+      label: {
+        show: true, position: isUp ? 'top' : 'bottom', distance: 4,
+        fontSize: 9.5, fontWeight: 700, color: isUp ? UP : '#1f8a5f',
+        backgroundColor: isDark ? 'rgba(20,24,30,.82)' : 'rgba(255,255,255,.85)',
+        padding: [1, 3], borderRadius: 2,
+      },
+    };
+  }).filter(Boolean);
+
+  if (legHost) {
+    legHost.innerHTML =
+      '<span><i style="background:#5b4a8a"></i>' + ESC(metricName) + '（左轴，' + ESC(unit) + '）</span>'
+      + (hasPx ? '<span><i style="background:rgba(200,50,43,.55)"></i>前复权股价（右轴，' + ESC(sym.cur) + '）</span>' : '')
+      + '<span><i style="background:' + UP + '"></i>上修波次 ≥3%</span>'
+      + '<span><i style="background:#1f8a5f"></i>下修波次 ≤−3%</span>'
+      + '<span style="color:var(--ink3)">' + ESC(dates[0]) + ' — ' + ESC(dates[dates.length - 1]) + '</span>';
+  }
+
+  chartHost.innerHTML = '';
+  const chart = echarts.init(chartHost, null, { renderer: 'canvas' });
+  const yAxes = [
+    {
+      type: 'value', name: metricName + ' (' + unit + ')', scale: true, position: 'left',
+      axisLabel: { color: '#5b4a8a', fontSize: 10 },
+      nameTextStyle: { color: '#5b4a8a', fontSize: 10 },
+      splitLine: { lineStyle: { color: gridLine } },
+    },
+  ];
+  if (hasPx) {
+    yAxes.push({
+      type: 'value', name: '股价 (' + sym.cur + ')', scale: true, position: 'right',
+      axisLabel: { color: txtSub, fontSize: 10 },
+      nameTextStyle: { color: txtSub, fontSize: 10 },
+      splitLine: { show: false },
+    });
+  }
+
+  const seriesArr = [
+    {
+      name: metricName, type: 'line', yAxisIndex: 0, data: estVals,
+      smooth: 0.15, showSymbol: false, connectNulls: true,
+      lineStyle: { color: '#5b4a8a', width: 2.3 },
+      itemStyle: { color: '#5b4a8a' },
+      areaStyle: {
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: rgba('#5b4a8a', isDark ? 0.24 : 0.14) },
+          { offset: 1, color: rgba('#5b4a8a', 0.0) },
+        ]),
+      },
+      markPoint: markPts.length ? { data: markPts, silent: false } : undefined,
+      z: 6,
+    },
+  ];
+  if (hasPx) {
+    seriesArr.push({
+      name: '前复权股价', type: 'line', yAxisIndex: 1, data: pxVals,
+      showSymbol: false, connectNulls: true,
+      lineStyle: { color: rgba(UP, isDark ? 0.65 : 0.55), width: 1.5, type: 'solid' },
+      itemStyle: { color: rgba(UP, 0.7) },
+      z: 3,
+    });
+  }
+
+  chart.setOption({
+    backgroundColor: 'transparent',
+    animation: false,
+    grid: { left: 62, right: hasPx ? 58 : 24, top: 38, bottom: 44 },
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'cross' }, confine: true, textStyle: { fontSize: 11.5 },
+      formatter: ps => {
+        if (!ps || !ps.length) return '';
+        const i = ps[0].dataIndex, dt = dates[i];
+        let h = '<b>' + dt + '</b><br>' + ESC(metricName) + '：<b>' + (estVals[i] != null ? fmt(estVals[i], isTarget ? 2 : 3) + ' ' + ESC(unit) : '—') + '</b>';
+        if (hasPx && pxVals[i] != null) h += '<br>前复权股价：<b>' + fmt(pxVals[i], 2) + ' ' + ESC(sym.cur) + '</b>';
+        const ev = evMap.get(dt);
+        if (ev) {
+          h += '<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(150,150,150,.3)">'
+            + '<b class="' + (ev.dir === 'up' ? 'up' : 'down') + '">' + (ev.dir === 'up' ? '▲ 显著上修 ' : '▼ 显著下修 ') + pct(ev.mag, 1) + '</b>'
+            + '（' + fmt(ev.before, isTarget ? 2 : 3) + ' → ' + fmt(ev.after, isTarget ? 2 : 3) + '）<br>'
+            + '涉及 ' + (ev.orgs || 0) + ' 家机构（上调 ' + (ev.up || 0) + ' / 下调 ' + (ev.dn || 0) + '）</div>';
+        }
+        return h;
+      },
+    },
+    xAxis: {
+      type: 'category', data: dates,
+      axisLabel: { color: txtSub, fontSize: 10, formatter: v => v.slice(2, 7) },
+      axisLine: { lineStyle: { color: axisLine } },
+    },
+    yAxis: yAxes,
+    dataZoom: [
+      { type: 'inside', start: 0, end: 100 },
+      { type: 'slider', bottom: 4, height: 15, start: 0, end: 100, borderColor: axisLine, fillerColor: 'rgba(91,74,138,.14)', handleStyle: { color: '#5b4a8a' }, textStyle: { color: txtSub, fontSize: 9 } },
+    ],
+    series: seriesArr,
+  }, true);
+  S.revChart = chart;
+
+  if (footHost) {
+    footHost.innerHTML = '来源：' + ESC(d.source || (sym.mkt === 'A' ? '东方财富研报中心（最近 8 家不同机构最新 EPS 预测均值）' : '机构评级目标价'))
+      + ' · 区间 ' + ESC(d.first || dates[0]) + ' — ' + ESC(d.last || dates[dates.length - 1])
+      + ' · 单波次推动一致预期变动 ≥3% 标注为显著修正事件。';
+  }
+
+  // 3) 最近修正事件或投行评级明细表
+  if (evHost) {
+    if (evs.length) {
+      const rows = evs.slice(-10).reverse().map(e => {
+        const topDet = (e.details || []).slice(0, 2).map(x => (x.org || '') + (x.eps != null ? ' ' + fmt(x.eps, isTarget ? 1 : 2) : '')).filter(Boolean).join('；');
+        return '<tr><td>' + ESC(e.date) + '</td>'
+          + '<td><span class="rev-pill ' + (e.dir === 'up' ? 'up' : 'down') + '">' + (e.dir === 'up' ? '▲ 上修' : '▼ 下修') + '</span></td>'
+          + '<td class="num-r ' + (e.dir === 'up' ? 'up' : 'down') + '"><b>' + pct(e.mag, 1) + '</b></td>'
+          + '<td class="num-r">' + fmt(e.before, isTarget ? 1 : 2) + ' → <b>' + fmt(e.after, isTarget ? 1 : 2) + '</b> ' + ESC(unit) + '</td>'
+          + '<td>' + (e.orgs || 0) + ' 家（<span class="up">↑' + (e.up || 0) + '</span> / <span class="down">↓' + (e.dn || 0) + '</span>）</td>'
+          + '<td style="color:var(--ink3);max-width:340px;overflow:hidden;text-overflow:ellipsis" title="' + ESC(topDet) + '">' + ESC(topDet || '—') + '</td></tr>';
+      }).join('');
+      evHost.innerHTML = '<h4>显著预期修正记录（最近 ' + Math.min(10, evs.length) + ' 次）</h4>'
+        + '<div class="rev-ev-wrap"><table class="rev-tab"><thead><tr><th>日期</th><th>方向</th><th class="num-r">修正幅度</th><th class="num-r">一致预期变动</th><th>机构分布</th><th>代表机构预测</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    } else if (d.frActions && d.frActions.length) {
+      const rows = d.frActions.slice(0, 10).map(a => {
+        const ptStr = (a.ptOld > 0 ? fmt(a.ptOld, 1) + ' → ' : '') + (a.ptNow > 0 ? '<b>' + fmt(a.ptNow, 1) + '</b> ' + ESC(unit) : '—');
+        const chg = (a.ptOld > 0 && a.ptNow > 0) ? (a.ptNow / a.ptOld - 1) * 100 : null;
+        return '<tr><td>' + ESC(a.date || '') + '</td><td><b>' + ESC(a.firm || '') + '</b></td>'
+          + '<td>' + ESC([a.action, a.rating].filter(Boolean).join(' · ') || '—') + '</td>'
+          + '<td class="num-r">' + ptStr + '</td>'
+          + '<td class="num-r ' + (chg != null ? cls(chg) : '') + '">' + (chg != null ? pct(chg, 1) : '—') + '</td></tr>';
+      }).join('');
+      evHost.innerHTML = '<h4>近期外资投行评级与目标价动态（最近 ' + Math.min(10, d.frActions.length) + ' 条）</h4>'
+        + '<div class="rev-ev-wrap"><table class="rev-tab"><thead><tr><th>日期</th><th>机构</th><th>评级动作</th><th class="num-r">目标价</th><th class="num-r">调整幅度</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    } else {
+      evHost.innerHTML = '';
+    }
+  }
 }
 
 /* ---------- Sankey ---------- */
@@ -2015,9 +2354,9 @@ function fillPeerStats() {
     try {
       const isSelf = S.sym && sym && (sym.code === S.sym.code && sym.mkt === S.sym.mkt);
       const st = isSelf && S.bands ? {
-        ntmPe: S.bands.ntmPe && S.bands.ntmPe.cur, pePct: S.bands.ntmPe && S.bands.ntmPe.pct,
-        ntmPs: S.bands.ntmPs && S.bands.ntmPs.cur, psPct: S.bands.ntmPs && S.bands.ntmPs.pct,
-        pb: S.bands.pb && S.bands.pb.cur, pbPct: S.bands.pb && S.bands.pb.pct
+        ntmPe: S.bands.ntmPe && S.bands.ntmPe.cur, pctPe: S.bands.ntmPe && S.bands.ntmPe.percentile,
+        ntmPs: S.bands.ntmPs && S.bands.ntmPs.cur, pctPs: S.bands.ntmPs && S.bands.ntmPs.percentile,
+        ntmPb: S.bands.pb && S.bands.pb.cur, pctPb: S.bands.pb && S.bands.pb.percentile
       } : await Live.peerStats(sym, q, fund);
       if (token !== (S.sym && S.sym.code)) return;
       S.peerStats[x.tv] = st;
@@ -2033,52 +2372,124 @@ function fillPeerStats() {
 }
 
 function renderExtra() {
-  const { sym, fund, series, profile, peers } = S;
+  const { sym, q, fund, series, profile, peers } = S;
   const f = fund || {};
+  const yf = f.yf || null;
   const last = series && series.rows && series.rows.length ? series.rows[series.rows.length - 1] : {};
   const epsT = N(f.epsT) ? f.epsT : last.eps;
-  // TradingView 的 return_on_equity / dividends_yield 已是百分数（如 31.1 表示 31.1%）
-  const roe = N(f.roe) !== null ? f.roe : null;
+  const roe = N(f.roe) !== null ? f.roe : (yf && N(yf.roe) != null ? yf.roe * 100 : null);
   const dy = N(f.dy) !== null ? f.dy : null;
+  const gm = yf && N(yf.grossMargin) != null ? yf.grossMargin * 100 : null;
+  const om = yf && N(yf.operatingMargin) != null ? yf.operatingMargin * 100 : null;
+  const evEbitda = yf && N(yf.evToEbitda) > 0 ? yf.evToEbitda : null;
+  const fcf = yf && N(yf.freeCashflow) != null ? yf.freeCashflow : null;
+  const yfFinCur = (yf && yf.currency) || sym.cur;
 
-  // 核心指标
-  const kv = [
+  // Box 1: 关键指标与盈利质量
+  const kvItems = [
     ['ROE', roe !== null ? fmt(roe, 1) + '%' : '—'],
     ['股息率', dy !== null ? fmt(dy, 2) + '%' : '—'],
+    ['毛利率', gm !== null ? fmt(gm, 1) + '%' : '—'],
+    ['营业利润率', om !== null ? fmt(om, 1) + '%' : '—'],
+    ['EV / EBITDA', evEbitda !== null ? fmt(evEbitda, 1) + '×' : '—'],
+    ['自由现金流 (FCF)', fcf !== null ? (fcf < 0 ? '−' : '') + fmtBig(Math.abs(fcf)) + ' ' + yfFinCur : '—'],
     ['EPS (TTM)', epsT ? fmt(epsT) + ' ' + sym.cur : '—'],
     ['营收 (TTM)', f.revT ? fmtBig(f.revT) + ' ' + sym.cur : '—'],
-    ['下一财年 EPS 一致预期', f.fyEps ? fmt(f.fyEps) + ' ' + sym.cur : '—'],
-    ['下一财年营收一致预期', f.fyRev ? fmtBig(f.fyRev) + ' ' + sym.cur : '—'],
-  ].map(x => '<div class="cell"><div class="l">' + ESC(x[0]) + '</div><div class="v">' + x[1] + '</div></div>').join('');
+  ];
+  const kv = kvItems.map(x => '<div class="cell"><div class="l">' + ESC(x[0]) + '</div><div class="v">' + x[1] + '</div></div>').join('');
 
-  // 多空论点（规则生成，基于数据）
-  const bpe = S.bands.ntmPe, ps = S.bands.ntmPs, pb = S.bands.pb;
+  // Box 2: 分析师一致预期（Yahoo Finance 优先，未收录回退 TradingView）
+  const recMap = { strong_buy: ['强烈买入', 'rec-sb'], buy: ['买入', 'rec-b'], hold: ['持有', 'rec-h'], underperform: ['跑输大盘', 'rec-s'], sell: ['卖出', 'rec-s'] };
+  let consensusHTML = '';
+  if (yf) {
+    const recInfo = recMap[yf.recKey] || [yf.recKey || '—', 'rec-h'];
+    const curPx = (q && q.price) || yf.price || null;
+    const tLow = N(yf.targetLow), tMean = N(yf.targetMean), tHigh = N(yf.targetHigh);
+    const upside = (curPx > 0 && tMean > 0) ? (tMean / curPx - 1) * 100 : null;
+    let targetBar = '';
+    if (tLow > 0 && tHigh > tLow && tMean > 0) {
+      const span = tHigh - tLow;
+      const clamp = x => Math.max(0, Math.min(100, x));
+      const meanPos = clamp((tMean - tLow) / span * 100);
+      const curPos = curPx > 0 ? clamp((curPx - tLow) / span * 100) : null;
+      targetBar = '<div class="tp-box">'
+        + '<div class="tp-head"><span>一致目标价 <b>' + CUR[sym.mkt].sym + ' ' + fmt(tMean, 2) + '</b>'
+        + (upside != null ? ' <em class="' + cls(upside) + '">(' + pct(upside, 1) + ')</em>' : '') + '</span>'
+        + '<span class="tp-n">' + (yf.nAnalysts ? yf.nAnalysts + ' 位分析师' : '') + '</span></div>'
+        + '<div class="tp-track">'
+        + '<div class="tp-fill" style="left:0;width:' + meanPos.toFixed(1) + '%"></div>'
+        + '<div class="tp-pin tp-mean" style="left:' + meanPos.toFixed(1) + '%" title="一致目标价 ' + fmt(tMean, 2) + '"></div>'
+        + (curPos != null ? '<div class="tp-pin tp-cur" style="left:' + curPos.toFixed(1) + '%" title="当前价 ' + fmt(curPx, 2) + '"></div>' : '')
+        + '</div>'
+        + '<div class="tp-labels"><span>最低 ' + fmt(tLow, 2) + '</span><span>现价 ' + (curPx ? fmt(curPx, 2) : '—') + '</span><span>最高 ' + fmt(tHigh, 2) + '</span></div>'
+        + '</div>';
+    }
+    const estRows = [];
+    const pushEst = (lbl, o) => {
+      if (!o || (o.epsAvg == null && o.revAvg == null)) return;
+      estRows.push('<tr><td>' + ESC(lbl) + (o.endDate ? ' <span class="muted">(' + ESC(o.endDate.slice(0, 7)) + ')</span>' : '') + '</td>'
+        + '<td>' + (o.epsAvg != null ? fmt(o.epsAvg, 2) : '—') + '</td>'
+        + '<td class="' + (o.epsGrowth != null ? cls(o.epsGrowth) : '') + '">' + (o.epsGrowth != null ? pct(o.epsGrowth * 100, 1) : '—') + '</td>'
+        + '<td>' + (o.revAvg != null ? fmtBig(o.revAvg) : '—') + '</td>'
+        + '<td class="' + (o.revGrowth != null ? cls(o.revGrowth) : '') + '">' + (o.revGrowth != null ? pct(o.revGrowth * 100, 1) : '—') + '</td></tr>');
+    };
+    pushEst('本季 0Q', yf.q0);
+    pushEst('下季 +1Q', yf.q1);
+    pushEst('本财年 0Y', yf.y0);
+    pushEst('下财年 +1Y', yf.y1);
+
+    consensusHTML = '<div class="yf-head">'
+      + '<span class="yf-badge">Yahoo Finance</span>'
+      + '<span class="rec-pill ' + recInfo[1] + '">' + recInfo[0] + (yf.recMean ? ' · ' + fmt(yf.recMean, 2) : '') + '</span>'
+      + (yf.generated_at ? '<span class="yf-ts">更新 ' + ESC(yf.generated_at) + '</span>' : '')
+      + '</div>'
+      + targetBar
+      + (estRows.length ? '<table class="peer-tab" style="margin-top:8px"><thead><tr><th>预测期 (' + ESC(yfFinCur) + ')</th><th>EPS预期</th><th>同比</th><th>营收预期</th><th>同比</th></tr></thead><tbody>' + estRows.join('') + '</tbody></table>' : '')
+      + '<p style="margin-top:9px;font-size:11px;color:var(--ink3)">目标价为报价币种（' + sym.cur + '）；预测表 EPS / 营收为财报币种（' + ESC(yfFinCur) + '），NTM 估值分位已自动按实时汇率对齐。</p>';
+  } else {
+    consensusHTML = '<div class="yf-head"><span class="yf-badge tv">TradingView 降级</span><span class="yf-ts">Yahoo Finance 核心池暂未收录该标的</span></div>'
+      + '<div class="kv" style="margin-top:8px">'
+      + '<div class="cell"><div class="l">下一财年 EPS 一致预期</div><div class="v">' + (f.fyEps ? fmt(f.fyEps) + ' ' + sym.cur : '—') + '</div></div>'
+      + '<div class="cell"><div class="l">下一财年营收一致预期</div><div class="v">' + (f.fyRev ? fmtBig(f.fyRev) + ' ' + sym.cur : '—') + '</div></div>'
+      + '<div class="cell"><div class="l">本季 EPS 预期</div><div class="v">' + (f.fq ? fmt(f.fq) + ' ' + sym.cur : '—') + '</div></div>'
+      + '<div class="cell"><div class="l">下季 EPS 预期</div><div class="v">' + (f.nfq ? fmt(f.nfq) + ' ' + sym.cur : '—') + '</div></div>'
+      + '</div>'
+      + '<p style="margin-top:10px;font-size:11px;color:var(--ink3)">当前使用 TradingView 分析师共识兜底；核心港美A股（51只龙头）每日通过 Yahoo Finance 自动刷新一致预期与目标价。</p>';
+  }
+
+  // 多空要点速览（基于数据生成）
+  const bpe = S.bands.ntmPe, pb = S.bands.pb;
   const bull = [], bear = [];
   if (bpe) {
-    if (bpe.percentile <= 35) bull.push('NTM PE ' + fmt(bpe.cur, 1) + '×，处近 5 年 ' + bpe.percentile + '% 分位，估值偏低。');
+    if (bpe.percentile <= 35) bull.push('NTM PE ' + fmt(bpe.cur, 1) + '×，处近 5 年 ' + bpe.percentile + '% 分位，估值具备安全边际。');
     else if (bpe.percentile >= 70) bear.push('NTM PE ' + fmt(bpe.cur, 1) + '×，处近 5 年 ' + bpe.percentile + '% 分位，估值偏高。');
-    else bull.push('NTM PE 处近 5 年中位区间（' + bpe.percentile + '% 分位），估值中性。');
+    else bull.push('NTM PE ' + fmt(bpe.cur, 1) + '×，处近 5 年中位区间（' + bpe.percentile + '% 分位），估值中性。');
+  }
+  if (yf && yf.targetMean > 0 && q && q.price > 0) {
+    const up = (yf.targetMean / q.price - 1) * 100;
+    if (up >= 15) bull.push('Yahoo Finance ' + (yf.nAnalysts || '') + ' 位分析师一致目标价 ' + fmt(yf.targetMean, 2) + ' ' + sym.cur + '，隐含空间 ' + pct(up, 1) + '。');
+    else if (up <= -5) bear.push('现价已高于一致目标价（' + fmt(yf.targetMean, 2) + ' ' + sym.cur + '，空间 ' + pct(up, 1) + '）。');
   }
   const growth = (f.fyEps > 0 && f.epsT > 0) ? (f.fyEps / f.epsT - 1) * 100 : null;
   if (growth !== null) {
     if (growth > 12) bull.push('一致预期下一财年 EPS 同比 +' + fmt(growth, 0) + '%，盈利成长提供支撑。');
-    else if (growth < -5) bear.push('一致预期下一财年 EPS 同比 ' + fmt(growth, 0) + '%，盈利承压。');
+    else if (growth < -5) bear.push('一致预期下一财年 EPS 同比 ' + fmt(growth, 0) + '%，盈利面临承压。');
   }
-  const roeP = N(roe);
-  if (roeP !== null) {
+  if (roe !== null) {
     (roe >= 15 ? bull : roe < 8 ? bear : bull).push('ROE ' + fmt(roe, 1) + '%，' + (roe >= 15 ? '资本回报较强。' : roe < 8 ? '资本回报偏弱。' : '资本回报中等。'));
   }
-  if (dy !== null && dy >= 3) bull.push('股息率 ' + fmt(dy, 2) + '%，提供一定安全垫。');
+  if (fcf !== null && fcf < 0) bear.push('近 12 个月自由现金流为负（−' + fmtBig(Math.abs(fcf)) + ' ' + yfFinCur + '），需关注资本开支强度。');
+  if (dy !== null && dy >= 3) bull.push('股息率 ' + fmt(dy, 2) + '%，提供现金分红安全垫。');
   if (pb && pb.percentile >= 75) bear.push('PB ' + fmt(pb.cur, 1) + '× 位于 ' + pb.percentile + '% 分位，净资产口径偏贵。');
   const chg5 = (series && series.rows.length > 250) ? (() => {
     const r = series.rows, a = r[0], b = r[r.length - 1];
     return (a.close > 0) ? (b.close / a.close - 1) * 100 : null;
   })() : null;
-  if (chg5 !== null) (chg5 > 20 ? bull : chg5 < -20 ? bear : bull).push('近 5 年股价累计 ' + pct(chg5, 0) + '。');
+  if (chg5 !== null) (chg5 > 20 ? bull : chg5 < -20 ? bear : bull).push('近 5 年复权股价累计 ' + pct(chg5, 0) + '。');
   if (!bull.length) bull.push('估值与盈利数据有限，建议结合财报流向与同业对比进一步判断。');
   if (!bear.length) bear.push('需关注估值分位抬升、盈利不及预期与行业景气回落风险。');
 
-  // 同业对比表：公司 / 股价 / 市值 / PE(NTM)+分位 / PS(NTM)+分位 / PB(NTM)+分位 / 流通股比例 / 净现金(人民币)
+  // 同业对比表（跨 2 列全宽展示）
   let peerHTML = '<div style="color:var(--ink3);font-size:12px">暂无同业数据</div>';
   if (peers && peers.list && peers.list.length) {
     const rates = S.fxRates;
@@ -2086,7 +2497,7 @@ function renderExtra() {
     const rows = peers.list.slice(0, 12).map(p => {
       const self = p.isSelf || p.name === (profile && profile.name) || p.name === (S.q && S.q.name);
       const st = S.peerStats && S.peerStats[p.tv];
-      const pe = peerPe(p, st), ps = peerPs(p, st), pb = peerPb(p, st);
+      const pe = peerPe(p, st), ps = peerPs(p, st), pbVal = peerPb(p, st);
       const floatRatio = (p.floatShares > 0 && p.totalShares > 0) ? p.floatShares / p.totalShares * 100 : null;
       const nc = peerNetCashCny(p, rates);
       const ncStr = nc == null ? '—' : (fmtBig(Math.abs(nc)) + (nc < 0 ? '（净负债）' : ''));
@@ -2098,7 +2509,7 @@ function renderExtra() {
         + '<td data-col="pepct" class="' + pctCls(st && st.pctPe) + '">' + (st && st.pctPe != null ? st.pctPe + '%' : '…') + '</td>'
         + '<td data-col="ps">' + (ps ? fmt(ps, 1) + '×' : '—') + '</td>'
         + '<td data-col="pspct" class="' + pctCls(st && st.pctPs) + '">' + (st && st.pctPs != null ? st.pctPs + '%' : '…') + '</td>'
-        + '<td data-col="pb">' + (pb ? fmt(pb, 1) + '×' : '—') + '</td>'
+        + '<td data-col="pb">' + (pbVal ? fmt(pbVal, 1) + '×' : '—') + '</td>'
         + '<td data-col="pbpct" class="' + pctCls(st && st.pctPb) + '">' + (st && st.pctPb != null ? st.pctPb + '%' : '…') + '</td>'
         + '<td>' + (floatRatio != null ? fmt(floatRatio, 0) + '%' : '—') + '</td>'
         + '<td>' + ncStr + '</td>'
@@ -2114,11 +2525,19 @@ function renderExtra() {
   }
 
   const html = [
-    '<div class="ebox" style="--ac:var(--blue)"><h3>关键指标</h3><div class="kv">' + kv + '</div>' +
-      '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">一致预期来自 TradingView 分析师共识；TTM 指标来自最新财报。标「—」表示公开数据缺失。</p></div>',
+    '<div class="ebox" style="--ac:var(--blue)"><h3>关键指标与盈利质量</h3><div class="kv">' + kv + '</div>' +
+      '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">毛利率 / 营业利润率 / EV/EBITDA / FCF 优先取自 Yahoo Finance；标「—」表示公开数据缺失。</p></div>',
 
-    '<div class="ebox" style="--ac:var(--gold)"><h3>同业对比 · ' + ESC((fund && fund.sector) || MKTNAME[sym.mkt]) + '</h3>' + peerHTML +
-      '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">同市场同行业市值靠前公司。PE/PS/PB 为 NTM 前瞻口径，分位为近 5 年历史位置（红=高位≥70%，绿=低位≤30%，异步补齐）；净现金=现金−债务，按最新汇率统一折算为人民币亿元，负值为净负债。股价 / 市值为各自交易币种。</p></div>',
+    '<div class="ebox" style="--ac:var(--purple)"><h3>分析师一致预期</h3>' + consensusHTML + '</div>',
+
+    '<div class="ebox span2" style="--ac:var(--gold)"><h3>同业对比 · ' + ESC((fund && fund.sector) || MKTNAME[sym.mkt]) + '</h3>' + peerHTML +
+      '<p style="margin-top:11px;font-size:11px;color:var(--ink3)">同市场同行业市值靠前公司。PE/PS/PB 为 NTM 前瞻口径，分位为近 5 年历史位置（红=高位≥70%，绿=低位≤30%，异步补齐）；净现金=现金−债务，按最新汇率统一折算为人民币亿元，负值为净负债。</p></div>',
+
+    '<div class="ebox span2" style="--ac:var(--down)"><h3>数据驱动 · 多空要点速览</h3>'
+      + '<div class="bullbear">'
+      + '<div class="bb bull"><h4>▲ 正向支撑</h4><ul>' + bull.map(x => '<li>' + ESC(x) + '</li>').join('') + '</ul></div>'
+      + '<div class="bb bear"><h4>▼ 关注风险</h4><ul>' + bear.map(x => '<li>' + ESC(x) + '</li>').join('') + '</ul></div>'
+      + '</div></div>',
   ];
   $('#extraGrid').innerHTML = html.join('');
 }
@@ -2128,37 +2547,47 @@ window.onSegDoc = function (doc) {
   S.segDoc = doc;
 };
 
-/* ---------- 三大财务报表：抓取 + 统一科目映射 ---------- */
-// 统一科目模板：key 为内部键，name 为统一显示名，a/hk/us 为各市场字段/科目别名
+/* ---------- 三大财务报表：多期横向对比 + 衍生财务比率 ---------- */
+let STMT_HIDE_EMPTY = true;
+
 const STMT_TPL = {
   inc: {
     title: '利润表', unitNote: '金额单位：亿元（原币）',
     items: [
-      { k: 'rev',     name: '营业收入',        a: ['OPERATE_INCOME','TOTAL_OPERATE_INCOME'], hk: ['营业额','营运收入','营业收入','主营收入','经营收入总额','收入总额','总收入','经营收入'], us: ['营业收入','主营收入','Revenue','总收入'] },
+      { k: 'rev',     name: '营业收入',        a: ['OPERATE_INCOME','TOTAL_OPERATE_INCOME'], hk: ['营业额','营运收入','营业收入','主营收入','经营收入总额','收入总额','总收入','经营收入'], us: ['营业收入','主营收入','Revenue','总收入'], key: true },
       { k: 'cogs',    name: '营业成本',        a: ['OPERATE_COST'], hk: ['销售成本','营业成本','主营成本'], us: ['营业成本','主营成本','销售成本'] },
-      { k: 'gross',   name: '毛利',            a: null, hk: ['毛利'], us: ['毛利'] },
+      { k: 'gross',   name: '毛利',            a: null, hk: ['毛利'], us: ['毛利'], key: true },
       { k: 'taxadd',  name: '税金及附加',      a: ['OPERATE_TAX_ADD'], hk: [], us: [] },
       { k: 'sell',    name: '销售费用',        a: ['SALE_EXPENSE'], hk: ['销售及分销费用'], us: ['营销费用','销售费用'] },
       { k: 'admin',   name: '管理费用',        a: ['MANAGE_EXPENSE'], hk: ['行政开支','管理费用'], us: ['一般及行政费用','管理费用','行政开支','营业费用'] },
       { k: 'rd',      name: '研发费用',        a: ['RESEARCH_EXPENSE'], hk: ['研发费用','研究及开发费用'], us: ['研发费用'] },
       { k: 'fin',     name: '财务费用',        a: ['FINANCE_EXPENSE'], hk: ['融资成本'], us: ['财务费用','利息支出'] },
-      { k: 'op',      name: '营业利润',        a: ['OPERATE_PROFIT'], hk: ['经营溢利','营业利润'], us: ['营业利润','经营利润'] },
+      { k: 'op',      name: '营业利润',        a: ['OPERATE_PROFIT'], hk: ['经营溢利','营业利润'], us: ['营业利润','经营利润'], key: true },
       { k: 'pretax',  name: '税前利润',        a: ['TOTAL_PROFIT'], hk: ['除税前溢利','持续经营税前利润'], us: ['税前利润','除税前利润','持续经营税前利润'] },
       { k: 'tax',     name: '所得税',          a: ['INCOME_TAX'], hk: ['税项','所得税'], us: ['所得税','税项'] },
-      { k: 'net',     name: '净利润',          a: ['NETPROFIT'], hk: ['除税后溢利','净利润'], us: ['净利润'] },
-      { k: 'parent',  name: '归母净利润',      a: ['PARENT_NETPROFIT'], hk: ['股东应占溢利','本公司拥有人应占溢利'], us: ['归属于普通股股东净利润'] },
-      { k: 'eps',     name: '每股收益（元）',  a: ['BASIC_EPS'], hk: ['每股基本盈利'], us: ['每股基本盈利','基本每股收益','基本每股收益-普通股'], ratio: true },
+      { k: 'net',     name: '净利润',          a: ['NETPROFIT'], hk: ['除税后溢利','净利润'], us: ['净利润'], key: true },
+      { k: 'parent',  name: '归母净利润',      a: ['PARENT_NETPROFIT'], hk: ['股东应占溢利','本公司拥有人应占溢利'], us: ['归属于普通股股东净利润'], key: true },
+      { k: 'eps',     name: '基本每股收益',    a: ['BASIC_EPS'], hk: ['每股基本盈利'], us: ['每股基本盈利','基本每股收益','基本每股收益-普通股'], ratio: true },
+      // 衍生盈利能力比率
+      { k: '_sec_m',  name: '盈利能力与费用率', section: true },
+      { k: 'gm',      name: '毛利率',          pct: true, derived: true },
+      { k: 'om',      name: '营业利润率',      pct: true, derived: true },
+      { k: 'nm',      name: '归母净利率',      pct: true, derived: true },
+      { k: 'rd_r',    name: '研发费用率',      pct: true, derived: true },
+      { k: 'sell_r',  name: '销售费用率',      pct: true, derived: true },
+      { k: 'admin_r', name: '管理费用率',      pct: true, derived: true },
     ],
   },
   bal: {
     title: '资产负债表', unitNote: '金额单位：亿元（原币）；时点数据',
     items: [
-      { k: 'cash',    name: '货币资金',        a: ['MONETARYFUNDS'], hk: ['现金及等价物'], us: ['现金及现金等价物'] },
+      { k: 'cash',    name: '货币资金',        a: ['MONETARYFUNDS'], hk: ['现金及等价物'], us: ['现金及现金等价物'], key: true },
       { k: 'ar',      name: '应收账款',        a: ['ACCOUNTS_RECE'], hk: ['应收帐款','应收账款'], us: ['应收账款'] },
       { k: 'inv',     name: '存货',            a: ['INVENTORY'], hk: ['存货'], us: ['存货'] },
       { k: 'ca',      name: '流动资产合计',    a: ['TOTAL_CURRENT_ASSETS'], hk: ['流动资产合计'], us: ['流动资产合计'], grp: true },
       { k: 'ppe',     name: '固定资产',        a: ['FIXED_ASSET'], hk: ['物业厂房及设备','物业、厂房及设备','固定资产'], us: ['物业、厂房及设备','固定资产'] },
       { k: 'intang',  name: '无形资产',        a: ['INTANGIBLE_ASSET'], hk: ['无形资产'], us: ['无形资产'] },
+      { k: 'goodwill',name: '商誉',            a: ['GOODWILL'], hk: ['商誉'], us: ['商誉'] },
       { k: 'ta',      name: '总资产',          a: ['TOTAL_ASSETS'], hk: ['总资产'], us: ['总资产'], grp: true },
       { k: 'stloan',  name: '短期借款',        a: ['SHORT_LOAN'], hk: ['短期贷款','短期债务'], us: ['短期债务','短期借款'] },
       { k: 'ap',      name: '应付账款',        a: ['ACCOUNTS_PAYABLE'], hk: ['应付帐款','应付账款'], us: ['应付账款'] },
@@ -2166,6 +2595,11 @@ const STMT_TPL = {
       { k: 'ltloan',  name: '长期借款',        a: ['LONG_LOAN'], hk: ['长期贷款','长期负债'], us: ['长期负债','长期借款'] },
       { k: 'tl',      name: '总负债',          a: ['TOTAL_LIABILITIES'], hk: ['总负债','负债合计'], us: ['总负债'], grp: true },
       { k: 'eq',      name: '股东权益合计',    a: ['TOTAL_EQUITY'], hk: ['总权益','股东权益','股东权益合计'], us: ['股东权益合计'], grp: true },
+      // 衍生财务健康度指标
+      { k: '_sec_h',  name: '偿债能力与杠杆',  section: true },
+      { k: 'lev',     name: '资产负债率',      pct: true, derived: true },
+      { k: 'cr',      name: '流动比率（倍）',  ratio: true, derived: true },
+      { k: 'netcash', name: '净现金（货币−有息借款）', derived: true },
     ],
   },
   cf: {
@@ -2177,68 +2611,118 @@ const STMT_TPL = {
       { k: 'fin',     name: '筹资活动现金流净额', a: ['NETCASH_FINANCE'], hk: ['融资业务现金净额'], us: ['筹资活动产生的现金流量净额'], grp: true },
       { k: 'dep',     name: '折旧与摊销',        a: ['FA_IR_DEPR','IR_DEPR'], hk: ['加:折旧及摊销','折旧及摊销'], us: ['折旧及摊销'] },
       { k: 'cash_end',name: '期末现金及等价物',  a: ['END_CASH_BALANCE'], hk: ['期末现金'], us: ['现金及现金等价物期末余额'] },
+      // 衍生现金流质量
+      { k: '_sec_c',  name: '自由现金流与含金量', section: true },
+      { k: 'fcf',     name: '自由现金流 (FCF)', derived: true, key: true },
+      { k: 'ocf_ni',  name: '净现比（经营现金流/净利）', ratio: true, derived: true },
+      { k: 'fcf_ni',  name: 'FCF 转化率（FCF/归母净利）', pct: true, derived: true },
     ],
   },
 };
 
 async function fetchStatementSet(sym, kind) {
-  // kind: 'a' 年报 / 'q' 最近季报(半年报)
-  // 与利润表 / 桑基图共用同一次拉取的全量行（fetchStmtRows 已做缓存与去重）
   const raw = await fetchStmtRows(sym);
   const pick = type => stmtRowsOf(raw[type], sym, type, kind);
-  return {
-    inc: normalizeStatement(pick('inc'), sym, 'inc'),
-    bal: normalizeStatement(pick('bal'), sym, 'bal'),
-    cf: normalizeStatement(pick('cf'), sym, 'cf'),
-  };
+  const inc = normalizeStatement(pick('inc'), sym, 'inc', kind);
+  const bal = normalizeStatement(pick('bal'), sym, 'bal', kind);
+  const cf  = normalizeStatement(pick('cf'),  sym, 'cf',  kind, inc);
+  return { inc, bal, cf };
 }
 
-function normalizeStatement(rows, sym, type) {
-  const nz = v => { const x = Number(v); return isFinite(x) ? x : null; };
-  // 按报告期聚合，取最新一期；宽表取单行，长表按科目名聚合
+function normalizeStatement(rows, sym, type, kind, incData) {
+  const nz = v => { const x = Number(v); return (v !== null && v !== '' && isFinite(x)) ? x : null; };
   const tpl = STMT_TPL[type];
   const byDate = {};
+  const metaByDate = {};
   if (sym.mkt === 'A') {
-    rows.forEach(r => { const d = (r.REPORT_DATE || '').slice(0, 10); if (d && !byDate[d]) byDate[d] = r; });
+    rows.forEach(r => {
+      const d = (r.REPORT_DATE || '').slice(0, 10);
+      if (d && !byDate[d]) { byDate[d] = r; metaByDate[d] = r.REPORT_DATE_NAME || r.REPORT_TYPE || ''; }
+    });
   } else {
     rows.forEach(r => {
       const d = (r.REPORT_DATE || '').slice(0, 10), nm = r.STD_ITEM_NAME || r.ITEM_NAME, v = nz(r.AMOUNT);
       if (!d || !nm || v === null) return;
       (byDate[d] = byDate[d] || {})[nm] = v;
+      if (!metaByDate[d]) metaByDate[d] = r.REPORT_TYPE || '';
     });
   }
-  const dates = Object.keys(byDate).sort();
-  if (!dates.length) return null;
-  const date = dates[dates.length - 1];
-  const row = byDate[date];
-  const isRatio = k => { const it = tpl.items.find(x => x.k === k); return it && it.ratio; };
-  const vals = {};
-  tpl.items.forEach(it => {
-    const aliases = (sym.mkt === 'A' ? it.a : sym.mkt === 'HK' ? it.hk : it.us) || [];
-    let v = null;
-    if (sym.mkt === 'A') {
-      // 宽表：毛利由 营收−成本 兜底；每股收益单位就是元
-      for (const key of aliases) { if (nz(row[key]) !== null) { v = nz(row[key]); break; } }
-      if (v === null && it.k === 'gross') {
-        const rev = nz(row.OPERATE_INCOME) || nz(row.TOTAL_OPERATE_INCOME), cogs = nz(row.OPERATE_COST);
-        if (rev !== null && cogs !== null) v = rev - cogs;
+  const allDates = Object.keys(byDate).sort();
+  if (!allDates.length) return null;
+
+  const incByDate = {};
+  if (incData && incData.cols) incData.cols.forEach(c => { incByDate[c.date] = c.vals; });
+
+  const extractOne = date => {
+    const row = byDate[date];
+    const vals = {};
+    tpl.items.forEach(it => {
+      if (it.section || it.derived) return;
+      const aliases = (sym.mkt === 'A' ? it.a : sym.mkt === 'HK' ? it.hk : it.us) || [];
+      let v = null;
+      if (sym.mkt === 'A') {
+        for (const key of aliases) { if (nz(row[key]) !== null) { v = nz(row[key]); break; } }
+        if (v === null && it.k === 'gross') {
+          const rev = nz(row.OPERATE_INCOME) || nz(row.TOTAL_OPERATE_INCOME), cogs = nz(row.OPERATE_COST);
+          if (rev !== null && cogs !== null) v = rev - cogs;
+        }
+      } else {
+        for (const nm of aliases) { if (row[nm] !== undefined && row[nm] !== null) { v = nz(row[nm]); break; } }
       }
-    } else {
-      for (const nm of aliases) { if (row[nm] !== undefined && row[nm] !== null) { v = nz(row[nm]); break; } }
+      vals[it.k] = v;
+    });
+    if (type === 'inc') {
+      if (vals.gross === null && vals.rev !== null && vals.cogs !== null) vals.gross = vals.rev - vals.cogs;
+      if (vals.cogs === null && vals.rev !== null && vals.gross !== null) vals.cogs = vals.rev - vals.gross;
+      if (vals.net === null && vals.parent !== null) vals.net = vals.parent;
+      if (vals.parent === null && vals.net !== null) vals.parent = vals.net;
+      if (vals.op === null && vals.rev !== null && vals.cogs !== null) vals.op = vals.rev - vals.cogs;
+      if (vals.rev > 0) {
+        vals.gm = vals.gross != null ? vals.gross / vals.rev * 100 : null;
+        vals.om = vals.op != null ? vals.op / vals.rev * 100 : null;
+        vals.nm = vals.parent != null ? vals.parent / vals.rev * 100 : (vals.net != null ? vals.net / vals.rev * 100 : null);
+        vals.rd_r = vals.rd != null ? Math.abs(vals.rd) / vals.rev * 100 : null;
+        vals.sell_r = vals.sell != null ? Math.abs(vals.sell) / vals.rev * 100 : null;
+        vals.admin_r = vals.admin != null ? Math.abs(vals.admin) / vals.rev * 100 : null;
+      }
+    } else if (type === 'bal') {
+      vals.lev = (vals.ta > 0 && vals.tl != null) ? vals.tl / vals.ta * 100 : null;
+      vals.cr = (vals.cl > 0 && vals.ca != null) ? vals.ca / vals.cl : null;
+      if (vals.cash != null) {
+        const debt = (vals.stloan || 0) + (vals.ltloan || 0);
+        vals.netcash = vals.cash - debt;
+      }
+    } else if (type === 'cf') {
+      // 资本开支在 A股多为正数支出，在美/港股多为负数流出，统一按 |capex| 扣减
+      vals.fcf = (vals.cfo != null && vals.capex != null) ? (vals.cfo - Math.abs(vals.capex)) : null;
+      const incV = incByDate[date];
+      if (incV) {
+        const ni = incV.parent != null ? incV.parent : incV.net;
+        vals.ocf_ni = (vals.cfo != null && ni > 0) ? vals.cfo / ni : null;
+        vals.fcf_ni = (vals.fcf != null && ni > 0) ? vals.fcf / ni * 100 : null;
+      }
     }
-    vals[it.k] = v;
-  });
-  // 派生项兜底，尽量消除数据缺漏：
-  //  A股无「毛利」字段时 = 营收−营业成本；港美股若缺营业成本/毛利则用另一项反推
-  if (vals.gross === null && vals.rev !== null && vals.cogs !== null) vals.gross = vals.rev - vals.cogs;
-  if (vals.cogs === null && vals.rev !== null && vals.gross !== null) vals.cogs = vals.rev - vals.gross;
-  if (vals.net === null && vals.parent !== null) vals.net = vals.parent;
-  if (vals.parent === null && vals.net !== null) {
-    //  minority：净利润与归母差额无法拆，先用净利润兜底并标注口径
-    vals.parent = vals.net;
+    const shortLbl = kind === 'a' ? date.slice(0, 4) + 'FY' : date.slice(0, 7);
+    return { date, label: shortLbl, repType: metaByDate[date] || '', vals };
+  };
+
+  // 保留最近 6 期（最新在左），并额外向前找同比基数
+  const allCols = allDates.map(extractOne);
+  const cols = allCols.slice(-6).reverse();
+  const latest = cols[0];
+  // 同比基数：年报找上一财年（cols[1]），季报/中报找约 12 个月前的同期报告期
+  let yoyBase = null;
+  if (kind === 'a') {
+    yoyBase = cols[1] || null;
+  } else if (latest) {
+    const tMs = Date.parse(latest.date);
+    yoyBase = allCols.find(c => {
+      const diff = (tMs - Date.parse(c.date)) / 86400000;
+      return diff >= 330 && diff <= 400;
+    }) || null;
   }
-  if (vals.op === null && vals.rev !== null && vals.cogs !== null) vals.op = vals.rev - vals.cogs;
-  return { date, vals, unit: reportCurOf(rows, sym) };
+
+  return { date: latest.date, cols, yoyBase, vals: latest.vals, unit: reportCurOf(rows, sym), kind };
 }
 
 function renderStatements() {
@@ -2252,51 +2736,97 @@ function renderStatements() {
   const periodData = st[S.stmtPeriod];
   const type = S.stmtType;
   const d = periodData[type];
-  // 报告期标签
   const perLabel = S.stmtPeriod === 'a' ? '年报' : qTabLabel();
-  if (!d) {
+  if (!d || !d.cols || !d.cols.length) {
     wrap.innerHTML = '<div class="stmt-empty">' + perLabel + ' · ' + STMT_TPL[type].title + '：暂无数据</div>';
     meta.textContent = '';
     return;
   }
   const tpl = STMT_TPL[type];
-  const yi = v => (v === null || !isFinite(v)) ? '—' : (v / 1e8).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const ratioFmt = v => (v === null || !isFinite(v)) ? '—' : v.toFixed(2);
-  // 表头：统一科目 + 本市场科目差异以别名提示
-  let html = '<table class="stmt-tab"><thead><tr><th>统一科目</th><th>数值</th><th>原币字段 / 口径</th></tr></thead><tbody>';
-  tpl.items.forEach(it => {
-    const v = d.vals[it.k];
-    const isRatio = it.ratio || (it.k === 'eps');
-    const shown = isRatio ? ratioFmt(v) : yi(v);
-    const negCls = (!isRatio && v !== null && v < 0) ? ' class="neg"' : '';
-    const muted = (v === null || !isFinite(v)) ? ' class="muted"' : '';
-    const aliases = (S.sym.mkt === 'A' ? it.a : S.sym.mkt === 'HK' ? it.hk : it.us) || [];
-    html += '<tr' + (it.grp ? ' class="grp"' : (['rev','gross','op','net','parent','ta','eq','cfo'].includes(it.k) ? ' class="key"' : '')) + '>' +
-      '<td>' + ESC(it.name) + '</td><td' + (negCls || muted) + '>' + shown + '</td>' +
-      '<td style="text-align:left;color:var(--ink3);font-size:11px">' + ESC(aliases.filter(Boolean).slice(0, 2).join(' / ') || '—') + '</td></tr>';
+  const cols = d.cols;
+  const yi = v => (v === null || v === undefined || !isFinite(v)) ? '—' : (v / 1e8).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const ratioFmt = v => (v === null || v === undefined || !isFinite(v)) ? '—' : v.toFixed(2);
+  const pctFmt = v => (v === null || v === undefined || !isFinite(v)) ? '—' : v.toFixed(1) + '%';
+
+  let html = '<table class="stmt-tab stmt-multi"><thead><tr><th class="sticky-col">统一科目</th>';
+  cols.forEach((c, idx) => {
+    html += '<th' + (idx === 0 ? ' class="col-cur"' : '') + ' title="' + ESC(c.date + ' ' + c.repType) + '">' + ESC(c.label) + '</th>';
   });
+  html += '<th title="' + (d.yoyBase ? '对比 ' + ESC(d.yoyBase.date) : '无同期基数') + '">最新同比</th></tr></thead><tbody>';
+
+  tpl.items.forEach(it => {
+    if (it.section) {
+      html += '<tr class="stmt-sec"><td class="sticky-col" colspan="' + (cols.length + 2) + '">' + ESC(it.name) + '</td></tr>';
+      return;
+    }
+    const vals = cols.map(c => c.vals[it.k]);
+    const hasAny = vals.some(v => v != null && isFinite(v));
+    if (STMT_HIDE_EMPTY && !hasAny) return;
+
+    const aliases = (S.sym.mkt === 'A' ? it.a : S.sym.mkt === 'HK' ? it.hk : it.us) || [];
+    const tip = aliases.length ? '原始科目：' + aliases.slice(0, 3).join(' / ') : (it.derived ? '系统自动计算' : '');
+    const rowCls = it.grp ? 'grp' : (it.key ? 'key' : (it.pct || it.ratio ? 'stmt-ratio' : ''));
+    html += '<tr' + (rowCls ? ' class="' + rowCls + '"' : '') + '><td class="sticky-col" title="' + ESC(tip) + '">' + ESC(it.name) + '</td>';
+
+    vals.forEach((v, idx) => {
+      const shown = it.pct ? pctFmt(v) : (it.ratio ? ratioFmt(v) : yi(v));
+      const cList = [];
+      if (idx === 0) cList.push('col-cur');
+      if (v === null || v === undefined || !isFinite(v)) cList.push('muted');
+      else if (!it.pct && !it.ratio && v < 0) cList.push('neg');
+      html += '<td' + (cList.length ? ' class="' + cList.join(' ') + '"' : '') + '>' + shown + '</td>';
+    });
+
+    // 最新同比
+    let yoyStr = '—', yoyCls = 'muted';
+    if (d.yoyBase && vals[0] != null && isFinite(vals[0])) {
+      const baseV = d.yoyBase.vals[it.k];
+      if (baseV != null && isFinite(baseV)) {
+        if (it.pct) {
+          const diff = vals[0] - baseV;
+          yoyStr = (diff >= 0 ? '+' : '') + diff.toFixed(1) + 'pp';
+          yoyCls = cls(diff);
+        } else if (Math.abs(baseV) > 1e-6) {
+          const g = (vals[0] / Math.abs(baseV) - (baseV > 0 ? 1 : -1)) * 100;
+          if (baseV > 0 && Math.abs(g) < 9999) {
+            yoyStr = (g >= 0 ? '+' : '') + g.toFixed(1) + '%';
+            yoyCls = cls(g);
+          } else if (baseV < 0 && vals[0] > 0) {
+            yoyStr = '扭亏'; yoyCls = 'up';
+          }
+        }
+      }
+    }
+    html += '<td class="' + yoyCls + '"><b>' + yoyStr + '</b></td></tr>';
+  });
+
   html += '</tbody></table>';
   wrap.innerHTML = html;
+
   const yiUnit = { CNY: '亿元', HKD: '亿港元', USD: '亿美元' }[d.unit] || '亿元';
   const curName = { CNY: '人民币', HKD: '港元', USD: '美元' }[d.unit] || d.unit;
   const unitNote = (tpl.unitNote || '').replace(/亿元/g, yiUnit);
-  meta.innerHTML = '<b>' + perLabel + '</b> · 报告期 ' + ESC(d.date) + ' · ' + tpl.title + ' · ' + unitNote +
-    ' · 财报币种 <b>' + ESC(curName) + '</b> · <b>' + MKTNAME[S.sym.mkt] + '</b> · 统一科目口径（各市场原始科目见第三列）';
+  const qBasis = S.stmtPeriod === 'q' ? (S.sym.mkt === 'US' ? ' · <b>单季口径</b>' : ' · <b>财年累计 YTD 口径</b>（资产负债表为时点）') : '';
+  meta.innerHTML = '<b>' + perLabel + '</b> · 近 ' + cols.length + ' 期（最新 ' + ESC(d.date) + '）· ' + tpl.title + ' · ' + unitNote
+    + ' · 财报币种 <b>' + ESC(curName) + '</b>' + qBasis + ' · 鼠标悬停科目名可查看原始字段';
 }
 
 function renderStmtTabs() {
   const pTabs = $('#stmtPeriodTabs'), tTabs = $('#stmtTypeTabs');
-  const periods = ([['a', '年报'], ['q', qTabLabel()]])
+  const periods = ([['a', '年报（多年度对比）'], ['q', qTabLabel() + '（多期对比）']])
     .filter(([k]) => S.statements && S.statements[k]);
   if (!periods.length) { pTabs.innerHTML = ''; tTabs.innerHTML = ''; renderStatements(); return; }
   if (!S.stmtPeriod || !periods.some(p => p[0] === S.stmtPeriod)) S.stmtPeriod = periods[0][0];
   pTabs.innerHTML = '<span style="font-size:11px;color:var(--ink3);align-self:center;margin-right:4px">报告期</span>' +
-    periods.map(([k, label]) => '<button data-k="' + k + '" class="' + (k === S.stmtPeriod ? 'on' : '') + '">' + label + '</button>').join('');
+    periods.map(([k, label]) => '<button data-k="' + k + '" class="' + (k === S.stmtPeriod ? 'on' : '') + '">' + label + '</button>').join('') +
+    '<button id="stmtHideEmpty" class="stmt-opt' + (STMT_HIDE_EMPTY ? ' on' : '') + '" style="margin-left:auto" title="隐藏该市场无披露数据的空行">隐藏空行</button>';
   tTabs.innerHTML = '<span style="font-size:11px;color:var(--ink3);align-self:center;margin-right:4px">报表</span>' +
     [['inc', '利润表'], ['bal', '资产负债表'], ['cf', '现金流量表']]
       .map(([k, label]) => '<button data-k="' + k + '" class="' + (k === S.stmtType ? 'on' : '') + '">' + label + '</button>').join('');
-  $$('#stmtPeriodTabs button').forEach(b => b.onclick = () => { S.stmtPeriod = b.dataset.k; renderStmtTabs(); });
-  $$('#stmtTypeTabs button').forEach(b => b.onclick = () => { S.stmtType = b.dataset.k; renderStmtTabs(); });
+  $$('#stmtPeriodTabs button[data-k]').forEach(b => b.onclick = () => { S.stmtPeriod = b.dataset.k; renderStmtTabs(); });
+  $$('#stmtTypeTabs button[data-k]').forEach(b => b.onclick = () => { S.stmtType = b.dataset.k; renderStmtTabs(); });
+  const he = $('#stmtHideEmpty');
+  if (he) he.onclick = () => { STMT_HIDE_EMPTY = !STMT_HIDE_EMPTY; he.classList.toggle('on', STMT_HIDE_EMPTY); renderStatements(); };
   renderStatements();
 }
 
@@ -2315,7 +2845,8 @@ async function load(raw) {
   S.sym = sym; S.q = null; S.fund = null; S.series = null;
   S.profile = null; S.kline = null; S.income = null; S.peers = null;
   S.peerStats = {}; S.fxRates = null;
-  S.bands = {}; S.pcChart = null; S.statements = null;
+  if (S.revChart) { try { S.revChart.dispose(); } catch (e) {} }
+  S.bands = {}; S.pcChart = null; S.revData = null; S.revChart = null; S.revLoaded = false; S.statements = null;
   S.stmtPeriod = null; S.stmtType = 'inc';
   $('#go').disabled = true;
   $('#go').textContent = '抓取中…';
@@ -2360,10 +2891,12 @@ async function load(raw) {
     const pStQ     = fetchStatementSet(sym, 'q').catch(() => null);
     // 分业务成长 + 核心 KPI：优先读 segments 快照，未入库走浏览器实时抓取
     const pSeg = (window.SegEmbed ? window.SegEmbed.load(sym) : Promise.resolve(null)).catch(() => null);
+    const pRevEst = Live.revisions(sym, { q }).catch(() => null);
 
     pFund.then(v => { if (alive()) { S.fund = v; renderCards(); } });
     pProfile.then(v => { if (alive()) { S.profile = v; renderHead(); renderCards(); } });
-    pKline.then(v => { if (alive()) { S.kline = v; renderChart(); } });
+    pKline.then(v => { if (alive()) { S.kline = v; renderChart(); if (S.revLoaded && S.revData) renderRevisions(); } });
+    pRevEst.then(v => { if (alive()) { S.revData = v; S.revLoaded = true; renderRevisions(); } });
 
     // ③ 桑基图：利润表到手就取分部并渲染，不再等三大报表
     const pRev = (async () => {
@@ -2441,7 +2974,7 @@ async function load(raw) {
     })();
 
     // ⑥ 所有分支收尾（互不阻塞，失败不影响其它区块）
-    await Promise.allSettled([pProfile, pRev, pStmt, pSeries, pSeg]);
+    await Promise.allSettled([pProfile, pRev, pStmt, pSeries, pSeg, pRevEst]);
     if (!alive()) return;
     if (!S.kline || !S.kline.length) {
       $('#pcChart').innerHTML = '<div class="chart-empty">暂无可用的价量数据（上游行情接口暂不可达，请稍后重试）</div>';
@@ -2464,6 +2997,18 @@ async function load(raw) {
   el.checked = PCT[key];  // 回填上次记忆的勾选状态
   el.onchange = () => { PCT[key] = el.checked; savePct(); if (S.kline) renderChart(); };
 });
+$$('#pcRanges button').forEach(b => b.onclick = () => {
+  PC_RANGE = b.dataset.r || 'ALL';
+  $$('#pcRanges button').forEach(x => x.classList.toggle('on', x === b));
+  if (S.kline) renderChart();
+});
+const tgRevPx = $('#tgRevPx');
+if (tgRevPx) {
+  tgRevPx.checked = S.revShowPx;
+  tgRevPx.onchange = () => { S.revShowPx = tgRevPx.checked; if (S.revLoaded && S.revData) renderRevisions(); };
+}
+document.addEventListener('desk-theme-change', () => { if (S.kline) renderChart(); if (S.revLoaded && S.revData) renderRevisions(); });
+window.addEventListener('themechange', () => { if (S.kline) renderChart(); if (S.revLoaded && S.revData) renderRevisions(); });
 $('#go').onclick = () => load($('#ticker').value.trim());
 $('#ticker').addEventListener('keydown', e => { if (e.key === 'Enter') load($('#ticker').value.trim()); });
 $$('#quick button').forEach(b => b.onclick = () => { $('#ticker').value = b.dataset.q; load(b.dataset.q); });

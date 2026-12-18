@@ -86,18 +86,25 @@ function renderCurve() {
   $("#curveNote").textContent = series ? `样本 ${series.n} 条事件` : "该组合样本不足";
   if (!series) return;
   const mk = "同池等权基准";
+  const dark = document.documentElement.dataset.theme === "dark";
+  const txtCol = dark ? "#9aa4ae" : "#6b7580";
+  const spCol = dark ? "#262c33" : "#eef1f4";
   chart.setOption({
+    backgroundColor: "transparent",
     grid: { left: 52, right: 20, top: 36, bottom: 28 },
-    tooltip: { trigger: "axis", valueFormatter: v => v + "%" },
-    legend: { top: 2, textStyle: { fontSize: 12 } },
+    tooltip: { trigger: "axis", confine: true, valueFormatter: v => v == null ? "—" : (Number(v) > 0 ? "+" : "") + Number(v).toFixed(2) + "%" },
+    legend: { top: 2, textStyle: { fontSize: 12, color: txtCol } },
     xAxis: { type: "category", data: c.labels.map(x => "T" + (x > 0 ? "+" : "") + x),
-             axisLabel: { interval: 4, fontSize: 11 } },
-    yAxis: { type: "value", axisLabel: { formatter: "{value}%", fontSize: 11 }, splitLine: { lineStyle: { color: "#eef1f4" } } },
+             axisLabel: { interval: 4, fontSize: 11, color: txtCol } },
+    yAxis: { type: "value", axisLabel: { formatter: "{value}%", fontSize: 11, color: txtCol }, splitLine: { lineStyle: { color: spCol } } },
     series: [
       { name: "平均超额收益", type: "line", data: series.avg, showSymbol: false, lineStyle: { width: 2.4, color: "#c0392b" }, itemStyle: { color: "#c0392b" },
         areaStyle: { color: "rgba(192,57,43,.06)" },
-        markLine: { silent: true, symbol: "none", label: { formatter: "解禁日 T0", fontSize: 10, color: "#a9812f", position: "insideEndTop" },
-          lineStyle: { color: "#a9812f", type: "dashed", width: 1 }, data: [{ xAxis: c.labels.indexOf(0) }] } },
+        markLine: { silent: true, symbol: "none",
+          data: [
+            { xAxis: c.labels.indexOf(0), label: { formatter: "解禁日 T0", fontSize: 10, color: "#a9812f", position: "insideEndTop" }, lineStyle: { color: "#a9812f", type: "dashed", width: 1 } },
+            { yAxis: 0, label: { show: false }, lineStyle: { color: dark ? "#4a5562" : "#bcc5cf", type: "dashed", width: 1 } },
+          ] } },
       { name: "中位数", type: "line", data: series.med, showSymbol: false, lineStyle: { width: 1.4, type: "dashed", color: "#7f8c9b" }, itemStyle: { color: "#7f8c9b" } },
       { name: "P25~P75下沿", type: "line", data: series.p25, showSymbol: false, lineStyle: { opacity: .5, width: 1, color: "#2980b9" }, itemStyle: { color: "#2980b9" } },
       { name: "P75上沿", type: "line", data: series.p75, showSymbol: false, lineStyle: { opacity: .5, width: 1, color: "#27ae60" }, itemStyle: { color: "#27ae60" } },
@@ -168,3 +175,6 @@ function renderUpcoming() {
 }
 
 boot();
+
+document.addEventListener("desk-theme-change", () => { if (D) renderCurve(); });
+window.addEventListener("themechange", () => { if (D) renderCurve(); });

@@ -25,7 +25,13 @@
   <div class="hd">
     <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>公司一页纸</span></a>
     <nav id="nav">
-      <a href="#overview" class="on">个股透视</a>
+      <a href="#overview" class="on">快照</a>
+      <a href="#revenue">收入流向</a>
+      <a href="#seggrowth">分业务成长</a>
+      <a href="#pricechart">股价估值</a>
+      <a href="#revisions">预测修正</a>
+      <a href="#extra">基本面与预期</a>
+      <a href="#statements">三大报表</a>
     </nav>
     <div class="sp"></div>
     <div class="hdmeta" id="hdmeta"></div>
@@ -109,17 +115,41 @@
       <p class="sub">前复权股价（左轴）叠加 5 / 10 / 20 日均线与成交额柱，并可按需要叠加 PE (NTM) / PB / PS (NTM) 走势及其均值 ±1σ 估值带（斜纹区域）。价格已按拆股 / 合股 / 分红做前复权处理，跨市场可比口径见页脚。</p>
       <div class="panel pad">
         <div class="pc-toolbar">
-          <div class="chart-legend" id="pcLegend"></div>
-          <div class="chart-toggles" id="pcToggles">
-            <label class="csw"><input type="checkbox" id="tgPe" checked><span></span>PE (NTM)</label>
-            <label class="csw"><input type="checkbox" id="tgPb"><span></span>PB</label>
-            <label class="csw"><input type="checkbox" id="tgPs"><span></span>PS (NTM)</label>
-            <label class="csw"><input type="checkbox" id="tgBand" checked><span></span>估值 ±1σ</label>
-            <label class="csw"><input type="checkbox" id="tgMa"><span></span>均线</label>
+          <div class="pc-ctrl-row">
+            <div class="chart-toggles" id="pcToggles">
+              <label class="csw"><input type="checkbox" id="tgPe" checked><span></span>PE (NTM)</label>
+              <label class="csw"><input type="checkbox" id="tgPb"><span></span>PB</label>
+              <label class="csw"><input type="checkbox" id="tgPs"><span></span>PS (NTM)</label>
+              <label class="csw"><input type="checkbox" id="tgBand" checked><span></span>估值 ±1σ</label>
+              <label class="csw"><input type="checkbox" id="tgMa"><span></span>均线</label>
+            </div>
+            <div class="pc-ranges" id="pcRanges">
+              <button type="button" data-r="1Y">近1年</button>
+              <button type="button" data-r="3Y">近3年</button>
+              <button type="button" data-r="5Y">近5年</button>
+              <button type="button" data-r="ALL" class="on">全部</button>
+            </div>
           </div>
+          <div class="chart-legend" id="pcLegend"></div>
         </div>
         <div id="pcChart" class="chart-xl"></div>
         <div class="chartfoot" id="pcFoot"></div>
+      </div>
+    </section>
+
+    <!-- 盈利预测修正 -->
+    <section id="revisions">
+      <div class="sh"><span class="en">03b / Estimate Revisions</span><h2>盈利预测修正</h2><div class="line"></div></div>
+      <p class="sub" id="revSub">跟踪分析师一致预期的动态修正轨迹（A股：机构 FY 一致预期 EPS；港股：东财机构评级 + 外资投行一致目标价；美股：华尔街投行一致目标价），并叠加前复权股价对比，识别预期上修/下修拐点。</p>
+      <div class="panel pad">
+        <div class="rev-kpi4" id="revKpis"></div>
+        <div class="rev-toolbar">
+          <div class="chart-legend" id="revLegend"></div>
+          <label class="csw"><input type="checkbox" id="tgRevPx" checked><span></span>叠加股价对比</label>
+        </div>
+        <div id="revChart" class="chart-rev"></div>
+        <div class="chartfoot" id="revFoot"></div>
+        <div class="rev-events" id="revEvents"></div>
       </div>
     </section>
 
@@ -132,7 +162,7 @@
     <!-- 三大财务报表 -->
     <section id="statements">
       <div class="sh"><span class="en">05 / Financial Statements</span><h2>三大财务报表</h2><div class="line"></div></div>
-      <p class="sub">统一科目口径展示利润表、资产负债表、现金流量表。先按<b>最近季报 / 年报</b>切换报告期，再按报表类型切换；金额单位统一为<b>亿元</b>（原币），比率 / 每股项按各自口径标注。</p>
+      <p class="sub">多期横向对比（近 6 期 + 最新同比 YoY）展示利润表、资产负债表、现金流量表，并自动计算毛利率、净利率、资产负债率、流动比率、净现金与自由现金流 (FCF) 等核心财务比率；金额单位统一为<b>亿元</b>（原币）。</p>
       <div class="panel pad">
         <div class="stmt-bar">
           <div class="tabs" id="stmtPeriodTabs"></div>
@@ -149,7 +179,7 @@
     <div class="fg">
       <div>
         <h4>口径与数据来源</h4>
-        <p><b>行情 / 市值 / 今日涨跌：</b>腾讯财经实时快照；<b>估值分位：</b>NTM 前瞻口径（A股取一致预期、港美股取前瞻 EPS / 营收 / 净资产），历史分位为近 5 年前复权价格与一致预期反推的估算值（C 类口径），仅供相对比较。</p>
+        <p><b>行情 / 市值 / 今日涨跌：</b>腾讯财经实时快照；<b>一致预期与估值分位：</b>优先采用 Yahoo Finance 分析师一致预期（含目标价区间、评级共识、季度/财年 EPS 与营收预测、EV/EBITDA、FCF，核心池每日云端刷新），未收录标的自动降级至 TradingView 共识；历史分位已按拆股 / 合股 / 送转因子做除权对齐。</p>
         <p><b>股价与成交额：</b>A股 / 港股用腾讯前复权日线（已处理拆合股与分红），美股优先东方财富后复权、降级用新浪日线 + 拆合股侦测；成交额 = 成交量 × 前复权价估算。均线 MA5/10/20 基于同一前复权收盘价计算，三种颜色分别对应 MA5 / MA10 / MA20（见图例）。PE / PB / PS 估值带为近 5 年对应 NTM 估值的均值 ±1 标准差，以对应颜色的稀疏斜虚线铺满区域，由「估值 ±1σ」开关统一控制，三条估值线可分别开关。</p>
         <p><b>财报流向与三大报表：</b>东方财富 F10 三大报表（A股通用报表 / 港股 PC 报表 / 美股 SEC 报表），统一映射到标准科目名称；收入分项可能与总收入存在四舍五入误差；无分部披露时以「营业收入」单节点呈现。亏损公司按技能规范以红色标注经营亏损 / 净亏损节点。</p>
         <p><b>业务拆分：</b>年报与季报（中报）分别按各自报告期取数，尽量拆到二级分部。<b>A股</b>用东财 F10 主营构成（产品 / 业务分部，展开「其中:」父子结构）；<b>港股</b>优先用东财 F10 原生产品结构，A+H / ADR 用对应 A股 / 美股口径（披露更细，如美的 5 大分部），收入科目类退化时回退内置模型；<b>美股</b>用东财 F10 产品结构 / 地区结构，收入科目期自动回退到业务分部期。分部按公司披露口径归并（含子分部），金融 / 无结构化披露公司用内置业务线模型（脚注标注估算）。原始产品行按占比还原到当期营收；业务单一或确实无分部披露的公司以单节点呈现。</p>
@@ -167,6 +197,7 @@
 
 <script src="../common-update.js"></script>
 <script src="../header.js"></script>
+<script src="../shared/split-adjust.js"></script>
 <script src="./live.js"></script>
 <script src="./embed.js"></script>
 <script src="./app.js"></script>
