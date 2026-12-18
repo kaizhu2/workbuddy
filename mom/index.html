@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MoM 投研监控看板 · Manager of Managers Desk</title>
+<meta name="description" content="MoM 项目多管理人业绩合并、风险跟踪误差、持仓穿透、重合度矩阵与每日交易明细监控看板。">
+<link rel="stylesheet" href="./style.css">
+<script src="../ETF/vendor/echarts.min.js"></script>
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>MoM 投研监控看板</span></a>
+    <nav id="nav">
+      <a href="#hero" class="on">总览</a>
+      <a href="#perf">业绩对比</a>
+      <a href="#risk">风险与效率</a>
+      <a href="#holdings">持仓穿透</a>
+      <a href="#trades">交易明细</a>
+      <a href="#deep">管理人透视</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hd-ctrl">
+      <label style="font-size:11.5px;color:var(--ink3);font-weight:600">截面日期</label>
+      <select id="globalDate" class="sel" title="切换查看的业绩与持仓截面日期"></select>
+      <button id="openUploadBtn" class="btn-upload" title="上传 Excel 至 GitHub 自动更新对应日期数据">↑ 上传 Excel 更新</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- HERO KPI -->
+  <div class="hero" id="hero">
+    <div class="kpis" id="kpis"></div>
+    <div class="live" id="subStrip"></div>
+  </div>
+
+  <!-- 01 PERFORMANCE -->
+  <section id="perf">
+    <div class="sh"><span class="en">01 / Performance</span><h2>9 家管理人合并业绩全景</h2><div class="line"></div></div>
+    <p class="sub">将 <b>1号组合</b>（平安量化 / Invesco / BNP / 富国）与 <b>2号组合</b>（平安资管 / CICC / 大成 / 汇添富 / MSAM）按日期合并为单一 9 管理人 MoM 项目。点击表头可任意排序，点击管理人名称可直达底部持仓透视。</p>
+
+    <div class="panel pad">
+      <div class="ptitle-row">
+        <p class="ptitle">业绩与规模分项总表（截面：<span id="perfDateTag">—</span>）</p>
+        <div class="rt" id="perfFilter">
+          <button class="on" data-pf="all">全部 9 家</button>
+          <button data-pf="p1">1号组合 (4)</button>
+          <button data-pf="p2">2号组合 (5)</button>
+        </div>
+      </div>
+      <div class="tw">
+        <table id="perfTable">
+          <thead>
+            <tr>
+              <th class="l sortable" data-k="name">管理人</th>
+              <th class="l sortable" data-k="portfolio_name">组合</th>
+              <th class="sortable" data-k="aum_end">期末规模(亿)</th>
+              <th class="sortable" data-k="equity_pos">股票仓位</th>
+              <th class="sortable" data-k="ret_day">当日收益</th>
+              <th class="sortable" data-k="excess_day">当日超额</th>
+              <th class="sortable" data-k="pnl_day_m">当日盈亏(百万)</th>
+              <th class="sortable" data-k="excess_mtd">本月超额</th>
+              <th class="sortable" data-k="ret_ytd">今年收益</th>
+              <th class="sortable" data-k="excess_ytd">今年超额</th>
+              <th class="sortable" data-k="pnl_ytd_m">今年盈亏(百万)</th>
+              <th class="sortable" data-k="excess_itd">成立超额</th>
+              <th class="sortable" data-k="ir_ytd">YTD IR</th>
+              <th class="sortable" data-k="implied_te_ytd">隐含 TE</th>
+              <th class="sortable" data-k="max_dd_ytd">最大回撤</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
+        <div class="ptitle-row">
+          <p class="ptitle">各管理人超额收益排名</p>
+          <div class="rt" id="exPeriodTabs">
+            <button class="on" data-p="day">当日</button>
+            <button data-p="mtd">本月</button>
+            <button data-p="ytd">今年以来</button>
+            <button data-p="itd">成立以来</button>
+          </div>
+        </div>
+        <p class="psub">相对基准的超额收益率（%），直观识别领跑与拖累管理人</p>
+        <div id="chartExcessBar" class="chart"></div>
+      </div>
+      <div class="panel pad">
+        <div class="ptitle-row">
+          <p class="ptitle">资产规模与股票仓位分布</p>
+        </div>
+        <p class="psub">左轴柱状 = 期末资产规模（亿元），右轴折线/散点 = 股票仓位（%），虚线 = 合并加权仓位</p>
+        <div id="chartAumPos" class="chart"></div>
+      </div>
+    </div>
+
+    <div class="panel pad" style="margin-top:16px">
+      <div class="ptitle-row">
+        <p class="ptitle">多交易日动态追踪（随 Excel 每日上传自动延展）</p>
+        <div class="rt" id="tsMetricTabs">
+          <button class="on" data-m="excess_day">当日超额 %</button>
+          <button data-m="ret_day">当日收益 %</button>
+          <button data-m="excess_ytd">今年超额 %</button>
+          <button data-m="equity_pos">股票仓位 %</button>
+          <button data-m="aum_end">期末规模(亿)</button>
+        </div>
+      </div>
+      <p class="psub">横轴为已归档的全部交易日；点击图例可单独显隐某家管理人曲线</p>
+      <div id="chartTimeSeries" class="chart"></div>
+    </div>
+  </section>
+
+  <!-- 02 RISK & EFFICIENCY -->
+  <section id="risk">
+    <div class="sh"><span class="en">02 / Risk &amp; Efficiency</span><h2>跟踪误差 (TE) · 信息比率 (IR) · 夏普与回撤</h2><div class="line"></div></div>
+    <p class="sub">整合组合级官方跟踪误差、管理人级隐含年化跟踪误差（由 YTD/成立以来超额与信息比率反推）与最大回撤。当连续上传达到 <b>≥5 个交易日</b> 时，系统将自动激活基于日频收益率序列的<b>历史实现年化波动率、夏普比率 (Sharpe, Rf=2%) 与实现跟踪误差</b>。</p>
+
+    <div class="grid2">
+      <div class="panel pad">
+        <p class="ptitle">风险 — 超额四象限（隐含 TE vs 今年超额）</p>
+        <p class="psub">横轴 = YTD 隐含年化跟踪误差（%），纵轴 = 今年以来超额收益（%），气泡大小 = 期末规模，颜色 = IR 强弱</p>
+        <div id="chartRiskScatter" class="chart"></div>
+      </div>
+      <div class="panel pad">
+        <div class="ptitle-row">
+          <p class="ptitle">风险调整后效率横向对比</p>
+          <div class="rt" id="riskBarTabs">
+            <button class="on" data-r="ir_ytd">YTD IR</button>
+            <button data-r="ir_itd">成立 IR</button>
+            <button data-r="implied_te_ytd">隐含 TE</button>
+            <button data-r="sharpe">日频 Sharpe</button>
+          </div>
+        </div>
+        <p class="psub">对比各管理人的单位主动风险回报效率与偏离度</p>
+        <div id="chartRiskBar" class="chart"></div>
+      </div>
+    </div>
+
+    <div class="panel pad" style="margin-top:16px">
+      <p class="ptitle">风险与归因效率明细表</p>
+      <p class="psub">注：1号组合 Excel 含官方「最大回撤」，2号组合未提供该列；日频 Sharpe / 波动率随归档交易日增加自动计算</p>
+      <div class="tw">
+        <table id="riskTable">
+          <thead>
+            <tr>
+              <th class="l">管理人</th>
+              <th class="l">所属组合</th>
+              <th>考核起期</th>
+              <th>YTD IR</th>
+              <th>成立 IR</th>
+              <th>YTD 隐含TE</th>
+              <th>成立 隐含TE</th>
+              <th>YTD 最大回撤</th>
+              <th>收益回撤比</th>
+              <th>样本超额胜率</th>
+              <th>日频年化波动</th>
+              <th>日频 Sharpe</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 HOLDINGS & OVERLAP -->
+  <section id="holdings">
+    <div class="sh"><span class="en">03 / Holdings &amp; Overlap</span><h2>全项目持仓穿透 · 申万行业 · 抱团重合度</h2><div class="line"></div></div>
+    <p class="sub">把 9 家管理人的底层股票持仓穿透合并，实时监控单一重仓股暴露、行业偏离以及管理人之间的同质化抱团风险。</p>
+
+    <div class="grid2">
+      <div class="panel pad">
+        <div class="ptitle-row">
+          <p class="ptitle">申万一级行业配置 Top 15</p>
+          <select id="indMgrSel" class="sel" style="font-size:11.5px;padding:4px 8px"></select>
+        </div>
+        <p class="psub">展示所选口径下各申万行业市值占比（占资产净值 %）与市值（百万元）</p>
+        <div id="chartInd" class="chart tall"></div>
+      </div>
+      <div class="panel pad">
+        <p class="ptitle">9×9 管理人持仓重合度热力矩阵</p>
+        <p class="psub">单元格数值 = 两家管理人股票持仓权重交集（%）；悬停可看共同持股数量，识别策略同质化</p>
+        <div id="chartOverlap" class="chart tall"></div>
+      </div>
+    </div>
+
+    <div class="panel pad" style="margin-top:16px">
+      <div class="ptitle-row" style="margin-bottom:10px">
+        <p class="ptitle">全项目穿透重仓股明细（合并 9 家管理人）</p>
+        <span id="consCount" style="font-size:11.5px;color:var(--ink3)"></span>
+      </div>
+      <div class="toolbar">
+        <input id="consSearch" class="inp" type="text" placeholder="搜索证券代码 / 名称…" style="width:200px">
+        <select id="consInd" class="sel"><option value="">全部申万行业</option></select>
+        <label class="chk-lbl"><input type="checkbox" id="consMultiOnly"> 仅看 ≥2 家共同持有</label>
+        <div class="sp"></div>
+        <button id="expConsCsv" class="btn-sec">↓ 导出合并持仓 CSV</button>
+      </div>
+      <div class="tw">
+        <table id="consTable">
+          <thead>
+            <tr>
+              <th class="l">代码</th>
+              <th class="l">证券名称</th>
+              <th class="l">申万行业</th>
+              <th>合并市值(百万)</th>
+              <th>占总AUM</th>
+              <th>持有家数</th>
+              <th class="l">持有管理人明细</th>
+              <th>收市价</th>
+              <th>合并浮盈亏(百万)</th>
+              <th>浮盈亏率</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 DAILY TRADES -->
+  <section id="trades">
+    <div class="sh"><span class="en">04 / Daily Trades</span><h2>每日交易明细查询（按管理人 &amp; 日期）</h2><div class="line"></div></div>
+    <p class="sub">通过比对相邻两个交易日的「持仓截面」变动自动还原每家管理人当日全部新建仓、加仓、减仓与清仓交易，并自动预警跨管理人<b>内部对倒（一家买一家卖）</b>与<b>同向共识交易</b>。</p>
+
+    <div class="insight-grid" id="tradeInsights"></div>
+
+    <div class="panel pad">
+      <div class="toolbar">
+        <label style="font-size:12px;color:var(--ink3);font-weight:600">交易日期</label>
+        <select id="trDate" class="sel"></select>
+        <label style="font-size:12px;color:var(--ink3);font-weight:600">管理人</label>
+        <select id="trMgr" class="sel"></select>
+        <label style="font-size:12px;color:var(--ink3);font-weight:600">操作</label>
+        <select id="trAction" class="sel">
+          <option value="">全部操作</option>
+          <option value="新建仓">新建仓</option>
+          <option value="加仓">加仓</option>
+          <option value="减仓">减仓</option>
+          <option value="清仓">清仓</option>
+        </select>
+        <input id="trSearch" class="inp" type="text" placeholder="搜索代码/名称/行业…" style="width:170px">
+        <label class="chk-lbl"><input type="checkbox" id="trIncludeMmf"> 含货币基金</label>
+        <div class="sp"></div>
+        <button id="expTradeCsv" class="btn-sec">↓ 导出当日交易 CSV</button>
+      </div>
+
+      <div id="chartTradeBar" class="chart" style="height:240px;margin-bottom:12px"></div>
+
+      <div id="tradeMeta" style="font-size:12px;color:var(--ink3);margin-bottom:8px"></div>
+      <div class="tw">
+        <table id="tradeTable">
+          <thead>
+            <tr>
+              <th class="l">管理人</th>
+              <th class="l">操作</th>
+              <th class="l">代码</th>
+              <th class="l">证券名称</th>
+              <th class="l">申万行业</th>
+              <th>前日股数</th>
+              <th>当日股数</th>
+              <th>变动股数</th>
+              <th>估算成交价</th>
+              <th>估算成交额(百万)</th>
+              <th>占AUM变动</th>
+              <th>成本变动(百万)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 MANAGER DEEP DIVE -->
+  <section id="deep">
+    <div class="sh"><span class="en">05 / Manager Deep Dive</span><h2>单管理人深度持仓与集中度透视</h2><div class="line"></div></div>
+    <p class="sub">选择任意一家管理人，查看其在当前截面日期的完整股票与货币基金持仓、前十大集中度（CR1/CR5/CR10/HHI）、财务成本及浮盈亏分布。</p>
+
+    <div class="chips" id="mgrChips"></div>
+
+    <div class="panel pad">
+      <div class="kgrid" id="mgrKpis"></div>
+      <div class="toolbar">
+        <input id="mgrSearch" class="inp" type="text" placeholder="筛选该管理人持仓代码 / 名称 / 行业…" style="width:240px">
+        <label class="chk-lbl"><input type="checkbox" id="mgrShowMmf" checked> 显示货币基金</label>
+        <div class="sp"></div>
+        <span id="mgrHoldCount" style="font-size:12px;color:var(--ink3)"></span>
+        <button id="expMgrCsv" class="btn-sec">↓ 导出该管理人持仓 CSV</button>
+      </div>
+      <div class="tw">
+        <table id="mgrHoldTable">
+          <thead>
+            <tr>
+              <th class="l">代码</th>
+              <th class="l">证券名称</th>
+              <th class="l">申万行业</th>
+              <th>持仓数量</th>
+              <th>市值(百万)</th>
+              <th>占AUM</th>
+              <th>成本单价</th>
+              <th>收市价</th>
+              <th>减值准备</th>
+              <th>浮动盈亏(百万)</th>
+              <th>浮动盈亏率</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>
+      <b>MoM 投研监控看板</b> · 数据源：<code>mom/raw/YYYYMMDD.xlsx</code>（1号组合）与 <code>mom/raw/YYYYMMDD.hk2.xlsx</code>（2号组合）。
+      自动构建：向 GitHub 仓库 <code>kaizhu2/workbuddy</code> 的 <code>mom/raw/</code> 目录上传同格式 Excel 后，GitHub Actions（<code>mom-data-update.yml</code>）将自动解析合并并刷新页面。
+    </div>
+    <div id="footMeta" style="margin-top:6px"></div>
+  </footer>
+</div>
+
+<!-- UPLOAD MODAL -->
+<div class="modal-mask" id="uploadModal">
+  <div class="modal">
+    <div class="modal-hd">
+      <h3>上传每日 Excel · 自动推送至 GitHub 更新</h3>
+      <button class="modal-close" id="closeUploadBtn">×</button>
+    </div>
+    <div class="modal-bd">
+      <div>支持同时拖入多份同格式日报 Excel：</div>
+      <ul style="margin:6px 0 10px;padding-left:18px">
+        <li><b>1号组合</b>（平安量化 / Invesco / BNP / 富国）：命名为 <code>YYYYMMDD.xlsx</code></li>
+        <li><b>2号组合</b>（平安资管 / CICC / 大成 / 汇添富 / MSAM）：命名为 <code>YYYYMMDD.hk2.xlsx</code></li>
+      </ul>
+
+      <div style="margin-bottom:10px">
+        <label style="font-size:11.5px;font-weight:600;color:var(--ink3);display:block;margin-bottom:4px">
+          GitHub Token（仅保存在本机浏览器 localStorage，不写入代码库）
+        </label>
+        <div style="display:flex;gap:6px">
+          <input id="ghTokenInp" class="inp" type="password" placeholder="粘贴 ghp_... token" style="flex:1">
+          <button id="saveTokenBtn" class="btn-sec" type="button">保存 Token</button>
+        </div>
+      </div>
+
+      <div class="dropzone" id="dropzone">
+        <div style="font-weight:700;font-size:13.5px;color:var(--ink)">点击选择或拖拽 Excel 文件到此处</div>
+        <div style="font-size:11.5px;color:var(--ink3);margin-top:4px">例如：20261218.xlsx、20261218.hk2.xlsx</div>
+        <input id="fileInput" type="file" accept=".xlsx" multiple style="display:none">
+      </div>
+
+      <div class="file-list" id="fileList"></div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <a href="https://github.com/kaizhu2/workbuddy/upload/main/mom/raw" target="_blank" rel="noopener" style="font-size:12px;font-weight:600">
+          ↗ 或直接打开 GitHub 网页端上传目录
+        </a>
+        <div style="display:flex;gap:8px">
+          <button id="triggerWfBtn" class="btn-sec" type="button" title="手动触发 mom-data-update.yml 重新构建">↻ 仅触发重建</button>
+          <button id="startUploadBtn" class="btn" type="button" disabled>上传并自动更新</button>
+        </div>
+      </div>
+
+      <div class="upload-log" id="uploadLog"></div>
+    </div>
+  </div>
+</div>
+
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+<script src="./upload.js"></script>
+</body>
+</html>

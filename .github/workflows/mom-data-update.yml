@@ -1,0 +1,64 @@
+name: mom-data-update
+
+# 只要向 mom/raw/ 上传或推送同格式日报 Excel (YYYYMMDD.xlsx / YYYYMMDD.hk2.xlsx)，
+# 或手动触发 workflow_dispatch，即自动合并 9 家管理人数据并更新 mom/data.js。
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'mom/raw/**'
+      - 'mom/build/**'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mom-data-update
+  cancel-in-progress: false
+
+jobs:
+  build-mom-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install openpyxl
+        run: pip install --quiet openpyxl
+
+      - name: Build MoM data.js & data.json
+        run: python3 mom/build/build_data.py
+
+      - name: Commit and push updated data
+        run: |
+          set -uo pipefail
+          git config user.name "mom-data-bot"
+          git config user.email "mom-data-bot@users.noreply.github.com"
+
+          for attempt in 1 2 3 4 5; do
+            echo "--- 第 $attempt 次推送尝试 ---"
+            git fetch --quiet origin main
+            git reset --quiet --mixed origin/main
+            git add mom/data.js mom/data.json
+            if git diff --cached --quiet; then
+              echo "数据无变化，跳过提交"
+              exit 0
+            fi
+            git commit --quiet -m "data(mom): auto-rebuild from mom/raw $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+            if git push --quiet origin HEAD:main; then
+              echo "推送成功（第 $attempt 次尝试）"
+              exit 0
+            fi
+            echo "推送冲突，$((attempt * 10)) 秒后重试"
+            sleep $((attempt * 10))
+          done
+
+          echo "::error::推送重试 5 次仍失败"
+          exit 1
