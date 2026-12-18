@@ -62,10 +62,34 @@
     if (!isHomePage()) return;
     if (document.getElementById('updownToggle')) return;
     var header = document.querySelector('header .hd') || document.querySelector('header') || document.body;
+
+    // 右侧开关容器：把夜间开关与本开关收纳在一起，作为不可收缩的整体靠右，避免 flex-wrap 换行。
+    var box = document.getElementById('deskToggles');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'deskToggles';
+      box.style.cssText = 'margin-left:auto;display:inline-flex;align-items:center;gap:8px;' +
+        'flex-shrink:0;white-space:nowrap';
+      // 把右侧原有的 .asof（提示 + 恢复默认）与夜间开关一并收纳，整体靠右，避免各行散落。
+      var asof = header.querySelector('.asof');
+      var themeBtn0 = document.getElementById('themeToggle');
+      var anchor = asof || themeBtn0;
+      if (anchor && anchor.parentNode) {
+        header.insertBefore(box, anchor);
+        if (themeBtn0 && themeBtn0.parentNode === header) {
+          themeBtn0.style.marginLeft = '0';   // 清掉原先的 margin-left:auto
+          box.appendChild(themeBtn0);
+        }
+      } else {
+        header.appendChild(box);
+      }
+      if (asof && asof.parentNode === header) box.insertBefore(asof, box.firstChild);
+    }
+
     var btn = document.createElement('button');
     btn.id = 'updownToggle';
     btn.type = 'button';
-    btn.style.cssText = 'display:inline-flex;align-items:center;gap:5px;margin-left:8px;' +
+    btn.style.cssText = 'display:inline-flex;align-items:center;gap:5px;' +
       'background:transparent;border:1px solid var(--line,#dde3e9);border-radius:8px;' +
       'padding:5px 9px;font-size:13px;line-height:1;cursor:pointer;color:var(--ink,#333);' +
       'white-space:nowrap;transition:background .15s';
@@ -90,12 +114,16 @@
         detail: { mode: next, up: p.up, down: p.down }
       }));
     });
-    header.appendChild(btn);
+    box.appendChild(btn);
   }
 
+  function deferInject() {
+    // 延后一拍，确保 theme.js 的 DCL 回调（先注册）已把夜间开关注入，便于一并收纳。
+    setTimeout(inject, 0);
+  }
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', inject);
+    document.addEventListener('DOMContentLoaded', deferInject);
   } else {
-    inject();
+    deferInject();
   }
 })();
