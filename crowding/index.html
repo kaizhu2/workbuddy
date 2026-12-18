@@ -38,6 +38,7 @@ nav button.on{background:var(--ink);color:#fff;font-weight:600}
   font:inherit;font-size:12px;cursor:pointer;transition:.15s;font-weight:600}
 .btn-update:hover{border-color:var(--ink);color:var(--ink)}
 .btn-update:disabled{opacity:.5;cursor:wait}
+.l1-color-btn{display:none!important}
 
 /* generic */
 .page{display:none;animation:fade .25s ease}
@@ -323,7 +324,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
       </select>
       <span class="keep">数据截至 <b id="asof">--</b></span>
       <span class="upd-stamp">最近更新 <b>—</b></span>
-      <button id="btn-cloud-update" class="btn-update" title="触发 GitHub Actions 后台全量更新港股/美股/A股数据">云端更新</button><button id="btn-update" class="btn-update" title="浏览器端快速补齐港股最新交易日">本地刷新</button>
+      <button id="btn-update" class="btn-update" title="更新数据（已配置 Token 时触发后台全市场更新，否则港股自动本地增量刷新）">更新</button>
     </div>
   </div>
 </header>
@@ -339,13 +340,7 @@ textarea{resize:vertical;min-height:64px;font-family:ui-monospace,Menlo,Consolas
         <h2>当前交易建议 <span class="muted small" id="rec-asof">· 基于最新数据</span></h2>
         <p class="sub" style="margin-bottom:0" id="rec-sub">结合拥挤度反转策略与当前板块信号自动生成。</p>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-        <a class="btn" href="./strategy.html" target="_blank" rel="noopener">择时策略研究</a>
-        <a class="btn" href="./feasibility.html" target="_blank" rel="noopener">可行性报告</a>
-        <a class="btn" href="./upgrade_report.html" target="_blank" rel="noopener">框架升级报告</a>
-        <a class="btn" href="./data_audit_report.html" target="_blank" rel="noopener">数据审计修正</a>
-        <button class="btn" id="rec-goto">查看策略回测 →</button>
-      </div>
+
     </div>
     <div id="rec-body" class="rec-body"></div>
   </div>
@@ -2530,28 +2525,36 @@ document.getElementById("ind-none").onclick=()=>{
   if(indPickLevel===1) selSec.clear(); else selInd.clear();
   saveSel(); renderIndPicks(); renderIndCharts();
 };
-document.getElementById("btn-update").onclick=incrementalUpdate;
-if(document.getElementById("btn-cloud-update")){
-  document.getElementById("btn-cloud-update").onclick=()=>{
-    if(!window.WBUpdate){ toast("未加载云端更新组件 common-update.js",100); return; }
-    const btn=document.getElementById("btn-cloud-update");
-    btn.disabled=true; btn.textContent="触发中…";
+document.getElementById("btn-update").onclick=()=>{
+  const btn=document.getElementById("btn-update");
+  if(window.WBUpdate){
+    btn.disabled=true; btn.textContent="更新中…";
     window.WBUpdate.dispatch("crowding-update.yml", (ok, msg)=>{
-      if(!ok){ btn.disabled=false; btn.textContent="云端更新"; toast("云端更新未触发："+msg,100); return; }
-      btn.textContent="后台更新中…";
-      window.WBUpdate.dialog("<b>已触发后台全市场数据更新</b><div style='color:#5a6b7d;margin-top:4px'>GitHub Actions（crowding-update.yml）正在抓取港股/美股/A股最新数据并推送仓库，预计 1–3 分钟完成。</div>", 20000);
-      window.WBUpdate.pollRun("crowding-update.yml", conclusion=>{
-        btn.disabled=false; btn.textContent="云端更新";
-        if(conclusion==="success"){
-          toast("云端更新完成，正在刷新页面…",100);
-          setTimeout(()=>location.replace(location.pathname+"?wbv="+Date.now()), 1500);
-        } else {
-          toast("后台更新状态："+conclusion+"，可稍后刷新查看",100);
-        }
-      }, 30);
+      if(ok){
+        btn.textContent="后台更新中…";
+        window.WBUpdate.dialog("<b>已触发后台全市场数据更新</b><div style='color:#5a6b7d;margin-top:4px'>GitHub Actions（crowding-update.yml）正在抓取港股/美股/A股最新数据并推送仓库，预计 1–3 分钟完成。</div>", 20000);
+        window.WBUpdate.pollRun("crowding-update.yml", conclusion=>{
+          btn.disabled=false; btn.textContent="更新";
+          if(conclusion==="success"){
+            toast("云端更新完成，正在刷新页面…",100);
+            setTimeout(()=>location.replace(location.pathname+"?wbv="+Date.now()), 1500);
+          } else {
+            toast("后台更新状态："+conclusion+"，可稍后刷新查看",100);
+          }
+        }, 30);
+        return;
+      }
+      btn.disabled=false; btn.textContent="更新";
+      if(msg==="未配置 Token" && ACTIVE_MARKET==="hk"){
+        incrementalUpdate();
+      } else {
+        toast("更新未触发："+msg,100);
+      }
     });
-  };
-}
+  } else {
+    incrementalUpdate();
+  }
+};
 document.getElementById("metric-sel").onchange=e=>{
   METRIC=e.target.value; uiPref.metric=METRIC; saveUI(); BT_RESULT=null;
   recomputeIndStats(); updateTitles();
@@ -2578,12 +2581,7 @@ syncSmoothUI();
   e.onchange=()=>{ btPref[k]=e.value; savePref(); BT_RESULT=null; renderBacktest(); renderRecommendation(); };
 });
 document.getElementById("bt-run").onclick=()=>{ renderBacktest(); renderRecommendation(); toast("回测已重新运行",100); };
-document.getElementById("rec-goto").onclick=()=>{
-  document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.p==="bt"));
-  document.querySelectorAll(".page").forEach(p=>p.classList.remove("on"));
-  document.getElementById("p-bt").classList.add("on");
-  setTimeout(resizeAll,60);
-};
+
 
 // init
 updateTitles();
@@ -2615,7 +2613,7 @@ setTimeout(resizeAll,100);
 </script>
 <script src="../common-update.js"></script>
 <script src="../header.js"></script>
-<script>DeskHeader.init({ asof: (window.CROWD_DATA && window.CROWD_DATA.generated) || "" });</script>
+<script>DeskHeader.init({ asof: (window.CROWD_DATA && window.CROWD_DATA.generated) || "" });document.querySelectorAll(".l1-color-btn").forEach(function(el){el.remove();});</script>
 <script src="../nav-edit.js" defer></script>
 
 <div class="wrap" style="padding-top:0;padding-bottom:24px"><div id="l2CostCrowd"></div></div>
