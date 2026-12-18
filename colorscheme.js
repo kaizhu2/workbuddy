@@ -59,12 +59,13 @@
   }
 
   // 绑定按钮行为（静态按钮或动态创建的按钮都走这里）
+  // 用独立的 click handler 记录标记，支持脚本被重复加载时重新绑定，避免"按钮在但点不动"。
   function bind(btn) {
-    if (!btn || btn.dataset.bound === '1') return;
-    btn.dataset.bound = '1';
+    if (!btn) return;
     btn.type = 'button';
     function render() {
       var m = mode();
+      btn.setAttribute('data-updown', m);   // 驱动按钮底色
       btn.innerHTML = m === 'hk'
         ? '<span style="color:#12874a;display:inline">●</span><span style="display:inline">港美色·绿涨</span>'
         : '<span style="color:#c8322b;display:inline">●</span><span style="display:inline">A股色·红涨</span>';
@@ -72,6 +73,9 @@
                              : '当前 A股色（红涨绿跌），点击切换为 港美色（绿涨红跌）';
     }
     render();
+    // 若已绑定过则不再重复挂载，避免多次触发
+    if (btn.dataset.udBound === '1') return;
+    btn.dataset.udBound = '1';
     btn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -79,6 +83,10 @@
       try { localStorage.setItem(KEY, next); } catch (err) {}
       apply(next);
       render();
+      // 点击反馈：短暂高亮动画
+      btn.classList.remove('flash');
+      void btn.offsetWidth;
+      btn.classList.add('flash');
       var p = palette(next);
       window.dispatchEvent(new CustomEvent('desk-updown-change', {
         detail: { mode: next, up: p.up, down: p.down }

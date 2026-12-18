@@ -43,6 +43,14 @@ header{background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);border-bottom:1px
   border-radius:8px;padding:5px 9px;font-size:13px;line-height:1;cursor:pointer;color:var(--ink);
   white-space:nowrap;transition:background .15s}
 #deskToggles button:hover{background:#f0f2f5}
+/* 涨跌色开关：两种配色给不同底色，点击有即时高亮反馈 */
+#updownToggle{transition:background .18s,border-color .18s,box-shadow .18s}
+#updownToggle[data-updown="hk"]{background:rgba(18,135,74,.12);border-color:rgba(18,135,74,.45)}
+#updownToggle[data-updown="cn"]{background:rgba(200,50,43,.10);border-color:rgba(200,50,43,.40)}
+#updownToggle[data-updown="hk"]:hover{background:rgba(18,135,74,.22)}
+#updownToggle[data-updown="cn"]:hover{background:rgba(200,50,43,.20)}
+#updownToggle.flash{animation:udFlash .45s ease}
+@keyframes udFlash{0%{box-shadow:0 0 0 0 rgba(43,95,138,.55)}100%{box-shadow:0 0 0 9px rgba(43,95,138,0)}}
 
 /* nav cards — 页面中央的大卡片导航 */
 .navcards{max-width:1240px;margin:0 auto;min-height:calc(100vh - 108px);display:flex;flex-direction:column;padding:28px 0 80px}
@@ -131,12 +139,12 @@ body.is-editing .card:hover .cfoot span{transform:none}
 </style>
 <link rel="stylesheet" href="./common.css">
   <link rel="stylesheet" href="theme-dark.css">
-  <script src="theme.js"></script>
+  <script src="theme.js?v=3"></script>
   <script src="./shared/l1-governance.js"></script>
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
   <link rel="stylesheet" href="./shared/unified-ui.css">
   <link rel="stylesheet" href="colorscheme.css">
-  <script src="colorscheme.js"></script>
+  <script src="colorscheme.js?v=3"></script>
 </head>
 <body data-theme-control="1" data-color-control="1">
 
