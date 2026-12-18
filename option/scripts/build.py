@@ -42,10 +42,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 CHAINS = os.path.join(DATA, "chains")
 
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
-H = {"User-Agent": UA}
-HJ = {"User-Agent": UA, "Accept": "application/json, text/plain, */*"}
+UA = os.environ.get(
+    "OPT_HTTP_UA",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+H = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9,zh-CN;q=0.8"}
+HJ = {
+    "User-Agent": UA,
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Origin": "https://www.nasdaq.com",
+    "Referer": "https://www.nasdaq.com/",
+}
+try:
+    from curl_cffi import requests as _CFFI_REQ
+except Exception:
+    _CFFI_REQ = None
 
 HKEX = "https://www.hkex.com.hk/eng/stat/dmstat/dayrpt"
 HKEX_CLASS_XLSX = ("https://www.hkex.com.hk/-/media/HKEX-Market/Products/Listed-Derivatives/"
@@ -89,15 +102,21 @@ def log(*a):
 
 
 def get(url, **kw):
-    kw.setdefault("timeout", 40)
+    kw.setdefault("timeout", 35)
+    use_cffi = ("api.nasdaq.com" in url and _CFFI_REQ is not None and not os.environ.get("OPT_HTTP_UA"))
     for attempt in range(3):
         try:
-            r = SESSION.get(url, **kw)
+            if use_cffi:
+                r = _CFFI_REQ.get(url, impersonate="chrome124", **kw)
+            else:
+                r = SESSION.get(url, **kw)
             if r.status_code == 200:
                 return r
+            if r.status_code in (403, 429) and _CFFI_REQ is not None and not use_cffi and not os.environ.get("OPT_HTTP_UA"):
+                use_cffi = True
         except Exception as e:                                   # noqa: BLE001
             log("  retry", url[:80], e)
-        time.sleep(1.5 * (attempt + 1))
+        time.sleep(1.2 * (attempt + 1))
     return None
 
 
@@ -355,11 +374,25 @@ CMAP = None
 
 
 def hkex_class_table_cached():
-    """Class table with a 7-day disk cache (the xlsx changes a few times a year)."""
+    """Class table with 7-day disk cache + repo-persisted fallback if HKEX rotates the xlsx URL."""
     global CMAP
     if CMAP is None:
+        fallback_p = os.path.join(DATA, "hkex_classes_cache.json")
         CMAP = cache_get("hkex_classes.json", ttl_h=24 * 7) or hkex_class_table()
-        cache_put("hkex_classes.json", CMAP)
+        if CMAP:
+            cache_put("hkex_classes.json", CMAP)
+            try:
+                with open(fallback_p, "w", encoding="utf-8") as f:
+                    json.dump(CMAP, f, ensure_ascii=False, separators=(",", ":"))
+            except Exception:
+                pass
+        elif os.path.exists(fallback_p):
+            try:
+                with open(fallback_p, encoding="utf-8") as f:
+                    CMAP = json.load(f)
+                log("hkex_class_table: loaded repo fallback", len(CMAP))
+            except Exception:
+                CMAP = {}
     return CMAP
 
 
@@ -699,6 +732,37 @@ def save_skewhist(h):
         json.dump(h, f, ensure_ascii=False, separators=(",", ":"))
 
 
+IVHIST = os.path.join(DATA, "ivhist.json")
+
+
+def load_ivhist():
+    try:
+        with open(IVHIST, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_ivhist(h):
+    try:
+        with open(IVHIST, "w", encoding="utf-8") as f:
+            json.dump(h, f, ensure_ascii=False, separators=(",", ":"))
+    except Exception:
+        pass
+
+
+def iv_rank_pct(series, cur_iv):
+    """Return (iv_rank_0_100, iv_pct_0_100, n_obs) from historical ATM IV list."""
+    vals = [v for v in (series or []) if v and v > 0]
+    if not cur_iv or cur_iv <= 0 or len(vals) < 5:
+        return None, None, len(vals)
+    lo, hi = min(vals), max(vals)
+    ivr = round((cur_iv - lo) / (hi - lo) * 100.0, 1) if hi > lo else 50.0
+    ivr = max(0.0, min(100.0, ivr))
+    ivp = round(sum(1 for v in vals if v <= cur_iv) / len(vals) * 100.0, 1)
+    return ivr, ivp, len(vals)
+
+
 def persistence(hist, today_skew):
     """Fraction of the last 3 sessions whose skew sign agrees with today.
 
@@ -876,13 +940,13 @@ def apply_doi_archive(rows, arc, market, code, asof):
     else:
         changed = sum(1 for k, v in today.items() if prev_oi.get(k, 0) != v)
         if changed >= 3:
-            doi = OI.derive_doi(today, prev_oi)    # genuine new session
+            doi = OI.derive_doi(today, prev_oi, asof=asof)    # genuine new session
         else:
             # Same OI levels re-served under a new AS OF date: reuse the ΔOI
             # that was derived on pdate (never diff identical levels).
             same = OI.levels_on(arc, market, code, pdate)[0]
             older, _ = OI.prev_levels(arc, market, code, pdate)
-            doi = OI.derive_doi(same, older)
+            doi = OI.derive_doi(same, older, asof=pdate)
     # write ΔOI back onto dict rows
     if dict_rows:
         for r in rows:
@@ -1395,9 +1459,20 @@ def build(hk_only=False, max_us=None):
     # live-update path.
     oi_arc = OI.load_archive()
     prev_oi_hist = load_oihist().get("us", {})
-    for f in os.listdir(CHAINS):
-        if f.endswith(".json"):
-            os.remove(os.path.join(CHAINS, f))
+    # Snapshot previous published universe/anomalies so a transient US API block
+    # never wipes out existing US option chains or anomalies.
+    prev_uni_items, prev_anom_items, prev_asof_us = [], [], None
+    try:
+        _pu = json.load(open(os.path.join(DATA, "universe.json"), encoding="utf-8"))
+        prev_uni_items = [x for x in (_pu.get("items") or []) if x.get("market") == "US"]
+        prev_asof_us = _pu.get("asof_us")
+    except Exception:
+        pass
+    try:
+        _pa = json.load(open(os.path.join(DATA, "anomalies.json"), encoding="utf-8"))
+        prev_anom_items = [x for x in (_pa.get("items") or []) if x.get("market") == "US"]
+    except Exception:
+        pass
     meta = {"generated_at": datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
             "sources": {
                 "hk": "HKEX daily derivatives reports (stock & index options), official contract-size table",
@@ -1534,7 +1609,7 @@ def build(hk_only=False, max_us=None):
             return sym, t, rows, spot, asof
 
         got = 0
-        with ThreadPoolExecutor(max_workers=6) as ex:
+        with ThreadPoolExecutor(max_workers=4) as ex:
             for res in ex.map(one_us, syms):
                 if not res:
                     continue
@@ -1586,6 +1661,60 @@ def build(hk_only=False, max_us=None):
                              "vol": sum(r["vol"] for r in rows),
                              "oi": sum(r["oi"] for r in rows)})
             log("NDX index options:", len(rows))
+
+        # Key US ETF option chains (macro & China-asset proxies: FXI, KWEB, QQQ, SPY)
+        US_ETFS = [
+            ("FXI", "中国大盘股ETF (FXI)", GROUP_CN),
+            ("KWEB", "中概互联网ETF (KWEB)", GROUP_CN),
+            ("QQQ", "纳指100 ETF (QQQ)", GROUP_IDX),
+            ("SPY", "标普500 ETF (SPY)", GROUP_IDX),
+        ]
+        etf_q = hk_quotes(["us" + e[0] for e in US_ETFS])
+        for esym, ename, egrp in US_ETFS:
+            lt, rows = us_chain(esym, assetclass="etf")
+            if not rows:
+                continue
+            asof = us_data_date(lt) or us_date or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+            today = datetime.strptime(asof, "%Y-%m-%d").date()
+            qq = etf_q.get("us" + esym) or {}
+            m_px = re.search(r"\$([\d,]+\.\d+)", lt or "")
+            spot = (num(m_px.group(1)) if m_px else 0.0) or qq.get("price") or max((r["strike"] for r in rows if r["oi"] > 0), default=0)
+            if not spot:
+                continue
+            apply_doi_archive(rows, oi_arc, "US", esym, asof)
+            for r in rows:
+                T = max((datetime.strptime(r["exp"], "%Y-%m-%d").date() - today).days, 0) / 365.0
+                mid = (r["bid"] + r["ask"]) / 2 if r["bid"] > 0 and r["ask"] > 0 else r["last"]
+                iv = bs_iv(mid, spot, r["strike"], T, r["cp"]) if mid > 0 else None
+                r["iv"] = round(iv, 4) if iv else 0.0
+            uid = "US_" + esym
+            aiv = atm_iv(rows, spot)
+            chg_e = qq.get("chg_pct", 0.0)
+            chains[uid] = chain_pack(uid, "US", esym, ename, "etf", spot, chg_e, 100, rows, asof,
+                                     {"group": egrp, "name_en": esym, "iv_atm": round(aiv, 4)})
+            universe.append({"id": uid, "market": "US", "code": esym, "ats": esym,
+                             "name": ename, "name_en": esym, "kind": "etf",
+                             "group": egrp, "radar": False,
+                             "price": round(spot, 3), "chg": round(chg_e, 2), "mult": 100,
+                             "iv_atm": round(aiv, 4),
+                             "vol": sum(r["vol"] for r in rows),
+                             "oi": sum(r["oi"] for r in rows)})
+            log("  US ETF options:", esym, len(rows), "spot", spot)
+
+        # Fallback: if US API completely failed, preserve previous US chains & universe
+        us_preserved = False
+        if got == 0 and prev_uni_items:
+            log("WARN: US fetch returned 0 chains; preserving previous US snapshot asof", prev_asof_us)
+            us_date = prev_asof_us
+            us_preserved = True
+            for x in prev_uni_items:
+                universe.append(x)
+                cp_path = os.path.join(CHAINS, x["id"] + ".json")
+                if os.path.exists(cp_path):
+                    try:
+                        chains[x["id"]] = json.load(open(cp_path, encoding="utf-8"))
+                    except Exception:
+                        pass
 
     # ---- anomaly detection + forecast
     vh = load_volhist()
@@ -1666,29 +1795,39 @@ def build(hk_only=False, max_us=None):
         if not hist:
             hist = []
         aiv = ch.get("iv_atm") or atm_iv(rows, spot)
-        call_prem0 = sum(h["prem"] for h in strong if h["cp"] == "C")
-        put_prem0 = sum(h["prem"] for h in strong if h["cp"] == "P")
+        # Keep call_prem + put_prem strictly equal to tot_prem (summed over all hits)
+        call_prem = sum(h["prem"] for h in hits if h["cp"] == "C")
+        put_prem = sum(h["prem"] for h in hits if h["cp"] == "P")
+        asof_d = datetime.strptime(ch["asof"], "%Y-%m-%d").date()
         fc = forecast(spot, strong, hist, aiv, CALIB, ch["market"], score0,
                       cand["flow_prem"], oi=cand.get("oi"))
         fc["max_pain"] = max_pain(rows)
-        # nearest expiry >= 5 days out, for gamma wall
-        near = [e for e in ch["expiries"] if e >= (datetime.now().date()).isoformat()]
-        if near:
-            er = [r for r in rows if r["exp"] == near[0] and r["oi"] > 0]
-            if er:
-                wall = max(er, key=lambda r: r["oi"])
-                fc["wall_strike"] = wall["strike"]
-                fc["wall_oi"] = wall["oi"]
-                fc["wall_exp"] = near[0]
-        call_prem, put_prem = call_prem0, put_prem0
+        fac = F.snapshot(rows, spot, asof_d, mult=ch["mult"], market=ch["market"])
+        # Gamma Wall & Call/Put Walls on nearest expiry >= 5 DTE (fallback > 0 DTE)
+        if fac.get("wall_exp"):
+            fc["wall_exp"] = fac["wall_exp"]
+            fc["call_wall"] = fac.get("call_wall")
+            fc["call_wall_oi"] = fac.get("call_wall_oi")
+            fc["put_wall"] = fac.get("put_wall")
+            fc["put_wall_oi"] = fac.get("put_wall_oi")
+            # keep wall_strike/wall_oi for backward compatibility (dominant side)
+            if (fac.get("call_wall_oi") or 0) >= (fac.get("put_wall_oi") or 0):
+                fc["wall_strike"], fc["wall_oi"] = fac.get("call_wall"), fac.get("call_wall_oi")
+            else:
+                fc["wall_strike"], fc["wall_oi"] = fac.get("put_wall"), fac.get("put_wall_oi")
+        if fac.get("gamma_flip") is not None:
+            fc["gamma_flip"] = fac["gamma_flip"]
+        if fac.get("implied_move_pct") is not None:
+            fc["implied_move_pct"] = fac["implied_move_pct"]
+            fc["implied_move_exp"] = fac.get("implied_move_exp")
         net = call_prem - put_prem
-        # Radar direction badge must come from the SAME unified verdict as the
-        # two-week label, otherwise a name can show 看涨 in the badge yet 中性
-        # in the label.  flow_label stays as the raw money-flow fact.
         direction = {"看涨": "bullish", "看跌": "bearish"}.get(fc["verdict"], "mixed")
-        fac = F.snapshot(rows, spot, asof, mult=ch["mult"])
         v5_skew = (cand.get("oi") or {}).get("skew", 0.0) or 0.0
         pers = persistence(skewhist.get(ch["code"], []), v5_skew)
+        # Premium-weighted average DTE & VWAP strike of unusual contracts
+        w_tot = sum(max(h["prem"], 1) for h in strong)
+        avg_dte = round(sum(h["dte"] * max(h["prem"], 1) for h in strong) / w_tot, 1) if w_tot else None
+        vwap_k = round(sum(h["strike"] * max(h["prem"], 1) for h in strong) / w_tot, 2) if w_tot else None
         anomalies.append({
             "id": uid, "market": ch["market"], "code": ch["code"], "name": ch["name"],
             "kind": ch["kind"], "group": ch.get("group"), "price": ch["price"],
@@ -1702,6 +1841,7 @@ def build(hk_only=False, max_us=None):
             "iv_atm": round(aiv, 4),
             "rvol": round(cand["rvol"], 2), "base_vol": round(cand["base_vol"]),
             "n_expiry": cand["n_expiry"],
+            "avg_dte": avg_dte, "vwap_strike": vwap_k,
             "oi_change": cand.get("oi"), "oi_n": round(cand.get("oi_n", 0), 3),
             "oi_driven": bool(cand.get("oi_driven")),
             "contracts": strong,
@@ -1720,6 +1860,8 @@ def build(hk_only=False, max_us=None):
                 else us_history(ch["code"]))
         ch["hist"] = [{"d": b["d"], "c": round(b["c"], 3)} for b in hist[-70:]]
 
+    if not hk_only and not any(a.get("market") == "US" for a in anomalies) and prev_anom_items and not any(x.get("market") == "US" and x.get("kind") == "stock" for x in universe if x.get("radar")):
+        anomalies.extend(prev_anom_items)
     anomalies.sort(key=lambda x: x["score"], reverse=True)
 
     # ---- paper-trading ledger (one book per session, idempotent)
@@ -1796,18 +1938,46 @@ def build(hk_only=False, max_us=None):
     # from the mid price. Both use the same pure functions so the numbers are
     # directly comparable; US has no archived chain history, so its factors
     # are a current snapshot only (the page labels this).
-    for ch in chains.values():
+    ivhist = load_ivhist()
+    for uid, ch in chains.items():
         frows = F.unpack(ch)
         if frows and ch.get("price"):
             ch["factors"] = F.snapshot(frows, ch["price"], ch["asof"],
-                                       mult=ch.get("mult") or 100)
+                                       mult=ch.get("mult") or 100,
+                                       market=ch.get("market") or "US")
             ch["surface"] = F.iv_surface(frows, ch["price"], ch["asof"])
+        aiv_c = ch.get("iv_atm") or (ch.get("factors") or {}).get("term_near_iv") or 0
+        if aiv_c > 0:
+            rec = ivhist.setdefault(uid, {})
+            rec[ch["asof"]] = round(aiv_c, 4)
+            if len(rec) > 252:
+                for old_d in sorted(rec)[:-252]:
+                    rec.pop(old_d, None)
+            ivr, ivp, nobs = iv_rank_pct(list(rec.values()), aiv_c)
+            if ch.get("factors") is not None:
+                ch["factors"]["iv_rank"] = ivr
+                ch["factors"]["iv_pct"] = ivp
+                ch["factors"]["iv_obs"] = nobs
+    save_ivhist(ivhist)
+    for a in anomalies:
+        ch = chains.get(a["id"])
+        if ch and ch.get("factors"):
+            a["factors"]["iv_rank"] = ch["factors"].get("iv_rank")
+            a["factors"]["iv_pct"] = ch["factors"].get("iv_pct")
+            a["factors"]["iv_obs"] = ch["factors"].get("iv_obs")
     log("chain factors attached:", sum(1 for c in chains.values() if "factors" in c))
 
-    # ---- write chain files
+    # ---- write chain files and prune only files no longer in chains
+    keep_files = {uid + ".json" for uid in chains}
     for uid, ch in chains.items():
         with open(os.path.join(CHAINS, uid + ".json"), "w", encoding="utf-8") as f:
             json.dump(ch, f, ensure_ascii=False, separators=(",", ":"))
+    for fn in os.listdir(CHAINS):
+        if fn.endswith(".json") and fn not in keep_files:
+            try:
+                os.remove(os.path.join(CHAINS, fn))
+            except Exception:
+                pass
     log("chains written:", len(chains))
 
     # Attach whole-chain net ΔOI (call / put) to every monitored name so the
@@ -1872,12 +2042,39 @@ def build(hk_only=False, max_us=None):
     except Exception as e:                                    # noqa: BLE001
         log("history archive failed:", repr(e))
 
+    # Build macro volatility & cross-market ETF sentiment strip
+    macro_q = hk_quotes(["hkVHSI", "hkHSI", "hkHSTECH"])
+    macro = []
+    if macro_q.get("hkVHSI") and macro_q["hkVHSI"].get("price"):
+        vhsi = macro_q["hkVHSI"]
+        macro.append({"sym": "VHSI", "name": "恒指波幅", "price": round(vhsi["price"], 2),
+                      "chg": round(vhsi.get("chg_pct", 0.0), 2), "kind": "vol"})
+    for uid, label in [("HKX_HSI", "恒指"), ("HKX_HSTECH", "恒科"),
+                       ("US_FXI", "FXI"), ("US_KWEB", "KWEB"),
+                       ("US_QQQ", "QQQ"), ("US_SPY", "SPY"), ("USX_NDX", "NDX")]:
+        ch = chains.get(uid)
+        if not ch:
+            continue
+        fac = ch.get("factors") or {}
+        macro.append({
+            "id": uid, "sym": ch["code"], "name": label,
+            "price": ch.get("price"), "chg": ch.get("chg", 0.0),
+            "iv_atm": ch.get("iv_atm"),
+            "pcr_vol": fac.get("pcr_vol"),
+            "pcr_oi": fac.get("pcr_oi"),
+            "gex": fac.get("gex"),
+            "implied_move_pct": fac.get("implied_move_pct"),
+            "kind": "chain",
+        })
+
     meta.update({
-        "update": {"policy": ("每天北京时间 08:00 检查美股期权数据是否已更新至上一交易日；"
-                              "已更新则立即构建，未更新则在检测到刷新后 30 分钟构建"),
+        "update": {"policy": ("在港股盘后与美股 OCC 结算窗口自动探测港交所日报与 Nasdaq 期权数据；"
+                              "港股或美股数据源推进至新交易日、或有效美股未平仓量指纹变化时立即重建并发布"
+                              "（探测失败不覆盖旧数据，不运行回测）。"),
                    "checked_at": meta["generated_at"], "us_data_date": us_date,
                    "us_fresh": None},
         "hk_trade_date": hk_date, "us_trade_date": us_date,
+        "macro": macro,
         "counts": {"hk_classes": sum(1 for x in universe
                                      if x["market"] == "HK" and x.get("kind") == "stock"),
                    "hk_index": sum(1 for x in universe

@@ -61,6 +61,9 @@ def path_stats(bars, idx):
     for h in HORIZONS:
         j = idx + h
         res[f"r{h}"] = round((bars[j]["c"] / base - 1) * 100, 2) if j < len(bars) else None
+    # Next-day open entry return (removes post-close report look-ahead bias)
+    if idx + 1 < len(bars) and idx + 10 < len(bars) and bars[idx + 1].get("o"):
+        res["r10_open"] = round((bars[idx + 10]["c"] / bars[idx + 1]["o"] - 1) * 100, 2)
     hi = lo = None
     for j in range(idx + 1, min(idx + 11, len(bars))):
         up = bars[j]["h"] / base - 1
@@ -258,9 +261,9 @@ def main():
             # what a live snapshot would have shown on that date -- no
             # look-ahead.  US has no archived chain, so factors live only in
             # the current universe snapshot, not in this event sample.
-            fac = F.snapshot(cand["rows"], cand["spot"], d, mult=cand["mult"])
+            fac = F.snapshot(cand["rows"], cand["spot"], d, mult=cand["mult"], market="HK", compute_flip=False)
             pers = B.persistence(cand.get("prev_skews", []), cand.get("v5_skew", 0.0))
-            atr = B.atr_pct(hb, idx) if idx else None
+            atr = B.atr_pct(hb[:idx + 1], 20) if idx else None
             events.append({"d": day, "code": cand["code"], "name": hk[cand["code"]]["name"],
                            "dir": direction,
                            "flow_raw": ("bullish" if cand["flow"] > 0 else "bearish"),

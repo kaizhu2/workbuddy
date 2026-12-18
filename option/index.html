@@ -45,27 +45,38 @@
 
 <!-- ============================ radar ============================ -->
 <section id="tab-radar">
+  <div id="macroBar" class="macro-bar" hidden></div>
   <div class="cards" id="radarCards"></div>
   <div class="ctrl" id="radarCtrl">
-    <button class="chip on" data-g="all">全部分组</button>
-    <button class="chip" data-g="cn">中国资产（港股 + 中概）</button>
-    <button class="chip" data-g="ndx">纳斯达克100</button>
+    <div class="ctrl-grp">
+      <button class="chip on" data-g="all">全部分组</button>
+      <button class="chip" data-g="cn">中国资产（港股 + 中概）</button>
+      <button class="chip" data-g="ndx">纳斯达克100</button>
+    </div>
     <span class="sep"></span>
-    <button class="chip on" data-f="all">全部市场</button>
-    <button class="chip" data-f="HK">港股</button>
-    <button class="chip" data-f="US">美股</button>
+    <div class="ctrl-grp">
+      <button class="chip on" data-f="all">全部市场</button>
+      <button class="chip" data-f="HK">港股</button>
+      <button class="chip" data-f="US">美股</button>
+    </div>
     <span class="sep"></span>
-    <button class="chip on" data-d="all">全部方向</button>
-    <button class="chip" data-d="bullish">看涨</button>
-    <button class="chip" data-d="bearish">看跌</button>
+    <div class="ctrl-grp">
+      <button class="chip on" data-d="all">全部方向</button>
+      <button class="chip" data-d="bullish">看涨</button>
+      <button class="chip" data-d="bearish">看跌</button>
+    </div>
     <span class="sep"></span>
-    <button class="chip on" data-s="score">按异动评分</button>
-    <button class="chip" data-s="prem">按成交名义额</button>
-    <button class="chip" data-s="vol">按期权成交量</button>
-    <button class="chip" data-s="chg">按涨跌幅</button>
+    <div class="ctrl-grp">
+      <button class="chip on" data-s="score">按异动评分</button>
+      <button class="chip" data-s="rvol">按相对放量</button>
+      <button class="chip" data-s="doi">按 |ΔOI|</button>
+      <button class="chip" data-s="prem">按成交名义额</button>
+      <button class="chip" data-s="vol">按期权成交量</button>
+      <button class="chip" data-s="chg">按涨跌幅</button>
+    </div>
   </div>
   <div class="tbl scroll" id="radarTbl"></div>
-  <div class="hint" style="margin-top:8px">按相对放量排序：当日全链成交 ÷ 过去 20 日成交量中位数。已剔除 ≤2 日到期合约。点击行展开明细。Call / Put ΔOI 为当日未平仓净变动（红加仓 / 绿减仓）。</div>
+  <div class="hint" style="margin-top:8px">默认按综合异动评分排序（融合合约放量强度、相对 20 日中位数放量、成交名义额与 ΔOI），已剔除 ≤2 日到期合约。点击行展开期权链与关键位明细。方向列为反向校准预测（Call 偏多通常对应偏空预期）。Call / Put ΔOI 为当日未平仓净变动（红加仓 / 绿减仓）。</div>
   <div id="oiFlow" style="margin-top:14px"></div>
   <div id="radarDetail"></div>
 </section>
@@ -74,13 +85,13 @@
 <section id="tab-chain" hidden>
   <div class="ctrl">
     <div class="wraprel">
-      <input type="text" id="q" placeholder="输入代码：00700 / 9988.HK / BABA / NVDA / HSI / NDX …" autocomplete="off">
+      <input type="text" id="q" placeholder="输入代码：00700 / 9988.HK / BABA / NVDA / FXI / KWEB / QQQ / SPY / HSI / NDX …" autocomplete="off">
       <div class="sug" id="sug" hidden></div>
     </div>
     <button class="act" id="go">查看期权链</button>
-    <span class="hint">港股期权与恒指 / 国指 / 恒生科技，美股中概、纳指100 与 NDX；支持 5 位代码、.HK、美股代码与中文名</span>
+    <span class="hint">覆盖港股期权与恒指 / 国指 / 恒生科技，美股中概、纳指100、大盘股及 FXI / KWEB / QQQ / SPY / NDX；支持代码与中文名</span>
   </div>
-  <div id="chainOut"><div class="empty">输入代码查看期权链：先按到期日看当日成交量与存续持仓，再看名义额最大的合约，最后是完整期权链。<br>例：<b>00700</b> 腾讯 · <b>09988</b> 阿里 · <b>BABA</b> · <b>NVDA</b> · <b>HSI</b> 恒指 · <b>NDX</b> 纳指100</div></div>
+  <div id="chainOut"><div class="empty">输入代码查看期权链：先看行权价 OI / IV 曲面 / GEX 可视化图表，再按到期日看当日成交量与存续持仓，最后是完整期权链。<br>例：<b>00700</b> 腾讯 · <b>09988</b> 阿里 · <b>BABA</b> · <b>NVDA</b> · <b>FXI</b> · <b>QQQ</b> · <b>HSI</b> 恒指 · <b>NDX</b> 纳指100</div></div>
 </section>
 
 <!-- ============================ history ============================ -->
@@ -130,25 +141,41 @@
       <div id="btGroups" style="max-height:330px;overflow:auto"></div>
     </div>
   </div>
-  <div class="box" style="margin-top:18px">
-    <h3>期权结构因子的样本外预测力（港股）</h3>
-    <div class="hint" id="factorNote">对各事件当日的 IV 偏斜 / 期限结构 / Put-Call Ratio / Gamma 敞口做时间顺序 70/30 样本外检验：IC 为因子值与未来 10 日收益的秩相关；价差为因子最高四分位减最低四分位的平均 10 日收益。正且稳定的价差说明该因子有方向性预测力。</div>
-    <div id="btFactors" style="max-height:340px;overflow:auto"></div>
-  </div>
-  <div class="box" style="margin-top:14px">
-    <h3>v6 信号增强实验 · 严格验证结论</h3>
-    <div class="hint" id="v6Note">Purged walk-forward（10 日间隔）+ bootstrap 显著性 + 生产模拟盘口径的对照实验。结论：五项增强均未在严格验证下跑赢 v5，故维持既有策略。</div>
-    <div id="v6Research" style="max-height:360px;overflow:auto"></div>
-  </div>
-  <div class="box" style="margin-top:14px">
-    <h3>跨式双向建仓（straddle）· 历史类比研究</h3>
-    <div class="hint" id="straddleNote">以金沙 01928（2026-12-09，call/put 各新增 12000 张）为锚，放宽条件：call/put 行权价可不同、双腿新增不必完全相等。回放港股历史，统计此类双向建仓在其他股票的发生次数与后续走势，并按行权价差分层、同日对照剔除市场效应。</div>
-    <div id="straddleResearch" style="max-height:420px;overflow:auto"></div>
 
-    <h3>v7 · 样本扩容 + 期权数据 6 维度 + 校准升级</h3>
-    <div class="hint" id="v7Note">回放扩至 HKEX 归档上限（293 交易日 / 1863 事件，约 1.8 倍）。对 IV 曲面动态、大单行权价位置、Max Pain、到期结构、跨市场联动、持仓历史深度 6 大维度做 purged+bootstrap 严格检验；并用逐月 walk-forward 重训校准。</div>
-    <div id="v7Research" style="max-height:440px;overflow:auto"></div>
+  <div class="research-stack">
+    <details class="box research-acc" open>
+      <summary><span>期权结构因子的样本外预测力（港股）</span><small>IV 偏斜 · 期限结构 · PCR · GEX</small></summary>
+      <div class="acc-body">
+        <div class="hint" id="factorNote">对各事件当日的 IV 偏斜 / 期限结构 / Put-Call Ratio / Gamma 敞口做时间顺序 70/30 样本外检验：IC 为因子值与未来 10 日收益的秩相关；价差为因子最高四分位减最低四分位的平均 10 日收益。</div>
+        <div id="btFactors" style="max-height:340px;overflow:auto;margin-top:8px"></div>
+      </div>
+    </details>
+
+    <details class="box research-acc">
+      <summary><span>v7 · 样本扩容 + 期权数据 6 维度 + 校准升级</span><small>293 交易日 / 1863 事件 · Walk-Forward</small></summary>
+      <div class="acc-body">
+        <div class="hint" id="v7Note">回放扩至 HKEX 归档上限（293 交易日 / 1863 事件，约 1.8 倍）。对 IV 曲面动态、大单行权价位置、Max Pain、到期结构、跨市场联动、持仓历史深度 6 大维度做 purged+bootstrap 严格检验；并用逐月 walk-forward 重训校准。</div>
+        <div id="v7Research" style="max-height:440px;overflow:auto;margin-top:8px"></div>
+      </div>
+    </details>
+
+    <details class="box research-acc">
+      <summary><span>v6 信号增强实验 · 严格验证结论</span><small>Purged Walk-Forward + Bootstrap</small></summary>
+      <div class="acc-body">
+        <div class="hint" id="v6Note">Purged walk-forward（10 日间隔）+ bootstrap 显著性 + 生产模拟盘口径的对照实验。结论：五项增强均未在严格验证下跑赢 v5，故维持既有策略。</div>
+        <div id="v6Research" style="max-height:360px;overflow:auto;margin-top:8px"></div>
+      </div>
+    </details>
+
+    <details class="box research-acc">
+      <summary><span>跨式双向建仓（straddle）· 历史类比研究</span><small>以金沙 01928 为锚的双向大单回放</small></summary>
+      <div class="acc-body">
+        <div class="hint" id="straddleNote">以金沙 01928（2026-12-09，call/put 各新增 12000 张）为锚，放宽条件：call/put 行权价可不同、双腿新增不必完全相等。回放港股历史，统计此类双向建仓在其他股票的发生次数与后续走势，并按行权价差分层、同日对照剔除市场效应。</div>
+        <div id="straddleResearch" style="max-height:420px;overflow:auto;margin-top:8px"></div>
+      </div>
+    </details>
   </div>
+
   <h3 style="margin:22px 0 8px;font-size:12px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase">事件明细</h3>
   <div class="tbl scroll" id="btEvents"></div>
   <div class="note" id="btNote"></div>
@@ -195,6 +222,5 @@
 
 <div class="wrap" style="padding-top:0;padding-bottom:24px"><div id="l2CostOpt"></div></div>
 <script src="../shared/l2-backtest.js"></script>
-<script>if(window.L2Cost)window.L2Cost.mountCalculator("l2CostOpt",{market:"hk",grossAnnPct:22,grossVolPct:18,monthlyTurnoverPct:120,shortWeight:0.5});</script>
 </body>
 </html>

@@ -131,6 +131,27 @@
     return s || name;
   }
   var CHARTS = [];
+  function isDark() {
+    return document.documentElement.getAttribute("data-theme") === "dark";
+  }
+  function chartTheme() {
+    var d = isDark();
+    return {
+      dark: d,
+      tipBg: d ? "#1b222c" : "#ffffff",
+      tipBorder: d ? "#2f3a48" : "#e3e6ea",
+      tipText: d ? "#e6edf3" : "#101418",
+      axisText: d ? "#8b949e" : "#98a2ad",
+      axisLine: d ? "#2f3a48" : "#e3e6ea",
+      splitLine: d ? "#212936" : "#eef1f4",
+      priceLine: d ? "#58a6ff" : "#2b5f8a",
+      priceArea: d ? "rgba(88,166,255,.10)" : "rgba(43,95,138,.06)",
+      gold: d ? "#e3b341" : "#a9812f",
+      goldFill: d ? "rgba(227,179,65,.18)" : "rgba(169,129,47,.16)",
+      up: d ? "#f85149" : "#c8322b",
+      down: d ? "#3fb950" : "#1f8a5f"
+    };
+  }
   function mountChart(dom, option) {
     if (!dom || !window.echarts) return null;
     if (dom.__chart) { try { dom.__chart.dispose(); } catch (e) {} }
@@ -141,6 +162,11 @@
     CHARTS.push(c);
     return c;
   }
+  window.addEventListener("desk-theme-change", function () {
+    if (S.bt) { renderBtCharts(); renderPaperChart(); }
+    if (S.cur) { var a = S.anom.filter(function (x) { return x.id === S.cur; })[0]; if (a) loadPriceChart(a, a.forecast || {}, $("pxChart")); }
+    if (S.chainCur && S.chains[S.chainCur]) openChain(S.chainCur);
+  });
   window.addEventListener("resize", function () {
     CHARTS = CHARTS.filter(function (c) { return c && !c.isDisposed(); });
     CHARTS.forEach(function (c) { c.resize(); });
@@ -176,6 +202,7 @@
     loadUI();
     loadAll().then(function () {
       renderMeta();
+      renderMacroBar();
       renderRadar();
       renderAbout();
       bindTabs();
@@ -197,7 +224,7 @@
         switchTab(S.tab);                    // remember last tab when no hash
       }
     }).catch(function (e) {
-      $("meta").innerHTML = '<span class="down">数据加载失败：' + e.message + "</span>";
+      if ($("hdMeta")) $("hdMeta").innerHTML = '<span class="down">数据加载失败：' + e.message + "</span>";
     });
   }
 
@@ -220,6 +247,36 @@
     var fm = $("footMeta");
     if (fm) fm.textContent = "港股期权 " + (m.hk_trade_date || "–") + " · 美股期权 " +
       (m.us_trade_date || "–") + " · 中国资产 " + nf(cnN) + " 个 / 纳指100 " + nf(c.us_ndx || 0) + " 个";
+  }
+
+  function renderMacroBar() {
+    var box = $("macroBar");
+    if (!box) return;
+    var items = (S.meta && S.meta.macro) || [];
+    if (!items.length) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<div class="macro-lbl">宏观波动与基准</div><div class="macro-list">' +
+      items.map(function (it) {
+        var clickable = it.id ? ' data-mid="' + it.id + '"' : "";
+        var sub = [];
+        if (it.iv_atm) sub.push("IV " + (it.iv_atm * 100).toFixed(0) + "%");
+        if (it.implied_move_pct) sub.push("±" + it.implied_move_pct.toFixed(1) + "%");
+        if (it.pcr_vol != null) sub.push("PCR " + it.pcr_vol.toFixed(2));
+        if (it.gex != null) sub.push("GEX " + (it.gex >= 0 ? "+" : "−"));
+        return '<div class="macro-item' + (it.id ? " click" : "") + '"' + clickable +
+          (it.id ? ' title="点击查看 ' + it.sym + ' 完整期权链"' : "") + '>' +
+          '<div class="m-top"><b>' + it.sym + '</b><span>' + it.name + '</span></div>' +
+          '<div class="m-px mono">' + nf(it.price, it.price < 100 ? 2 : 0) +
+          ' <em class="' + cls(it.chg) + '">' + pct(it.chg, 1) + '</em></div>' +
+          (sub.length ? '<div class="m-sub mono">' + sub.join(" · ") + '</div>' : '<div class="m-sub">波动率指数</div>') +
+          '</div>';
+      }).join("") + '</div>';
+    Array.prototype.forEach.call(box.querySelectorAll(".macro-item[data-mid]"), function (el2) {
+      el2.onclick = function () {
+        switchTab("chain");
+        openChain(el2.dataset.mid);
+      };
+    });
   }
 
   /* ------------------------------------------------------- update button */
@@ -269,13 +326,12 @@
         var changed = !old.generated_at || m.generated_at !== old.generated_at ||
           m.hk_trade_date !== old.hk_trade_date || m.us_trade_date !== old.us_trade_date;
         S.lastCheck = new Date();
-        if (firstOfDay) {
-          return loadPaper(true).catch(function () { return null; });
+        if (!changed) {
+          return firstOfDay ? loadPaper(true).catch(function () { return null; }) : null;
         }
-        if (!changed) return null;
         S.bust = stamp;
         return loadAll(true).then(function () {
-          renderMeta(); renderRadar(); renderAbout();
+          renderMeta(); renderMacroBar(); renderRadar(); renderAbout();
           S.bt = null; loadBacktest();
           if (S.chainCur) openChain(S.chainCur);
           if (S.tab === "hist") openHist(S.histDate);
@@ -468,6 +524,12 @@
     });
     var key = S.filter.s;
     out.sort(function (a, b) {
+      if (key === "rvol") return (b.rvol || 0) - (a.rvol || 0);
+      if (key === "doi") {
+        var da = a.oi_change ? (a.oi_change.fresh || 0) + (a.oi_change.cut || 0) : 0;
+        var db = b.oi_change ? (b.oi_change.fresh || 0) + (b.oi_change.cut || 0) : 0;
+        return db - da;
+      }
       if (key === "prem") return (b.tot_prem || 0) - (a.tot_prem || 0);
       if (key === "vol") return (b.vol || 0) - (a.vol || 0);
       if (key === "chg") return (b.chg || 0) - (a.chg || 0);
@@ -857,23 +919,39 @@
            '<span class="' + cls(f.mom5) + '">' + pct(f.mom5 * 100) + '</span> / <span class="' + cls(f.mom20) + '">' + pct(f.mom20 * 100) + "</span>", "") +
         kv("ATM 隐含波动 / 20 日已实现", (f.iv_atm * 100).toFixed(1) + "% / " + (f.rv20 * 100).toFixed(1) + "%",
            f.iv_prem > 0.15 ? "up" : "dim") +
-        kv("Max Pain（最近到期）", nf(f.max_pain, 1), "gold") +
-        kv("最大未平仓价位（Gamma 墙）", f.wall_strike ? nf(f.wall_strike, 1) + " · " + vol(f.wall_oi) + " 张 · " + dstr(f.wall_exp) : "–", "gold") +
+        (a.factors && a.factors.implied_move_pct != null
+          ? kv("隐含波动幅度（ATM 跨式）", "±" + a.factors.implied_move_pct.toFixed(2) + "%　到期 " + dstr(a.factors.implied_move_exp) + "（" + a.factors.implied_move_dte + "d）", "gold")
+          : "") +
+        (a.avg_dte != null
+          ? kv("主力异动加权期限 / VWAP 行权价", a.avg_dte.toFixed(0) + " 天 · 行权价 " + nf(a.vwap_strike, 2), "dim")
+          : "") +
+        kv("Max Pain / 零 Gamma 位（Gamma Flip）",
+          nf(f.max_pain, 1) + " / " + (f.gamma_flip != null ? nf(f.gamma_flip, 2) : (a.factors && a.factors.gamma_flip != null ? nf(a.factors.gamma_flip, 2) : "–")), "gold") +
+        kv("Call 墙 / Put 墙（≥5d 最近到期）",
+          (f.call_wall != null ? "C " + nf(f.call_wall, 1) + " (" + vol(f.call_wall_oi) + ")" : "–") + " · " +
+          (f.put_wall != null ? "P " + nf(f.put_wall, 1) + " (" + vol(f.put_wall_oi) + ")" : "–") +
+          (f.wall_exp ? " · " + dstr(f.wall_exp) : ""), "gold") +
         (a.skew_persist3 != null
           ? kv("方向持续性（近3日同向）", (a.skew_persist3 * 100).toFixed(0) + "%" +
-              (a.skew_persist3 >= 0.67 ? " · 已确认，可交易" : " · 未确认，模拟盘跳过"),
+              (a.skew_persist3 >= 0.67 ? " · 已确认" : " · 偏弱"),
               a.skew_persist3 >= 0.67 ? "up" : "dim")
           : "") +
         (a.factors
-          ? kv("25Δ 偏斜 / 期限斜率",
-              (a.factors.iv_skew_25d == null ? "–" : pct(a.factors.iv_skew_25d * 100, 1)) +
-              " / " + (a.factors.term_slope == null ? "–" : (a.factors.term_slope * 100).toFixed(2) + " pt/30d"), "dim") +
-            kv("Put/Call 比（成交 / ΔOI）",
-              (a.factors.pcr_vol == null ? "–" : a.factors.pcr_vol.toFixed(2)) +
-              " / " + (a.factors.pcr_doi == null ? "–" : a.factors.pcr_doi.toFixed(2)), "dim") +
-            kv("做市商 Gamma 敞口（推算）",
-              a.factors.gex == null ? "–" : money(a.factors.gex, a.market),
-              a.factors.gex == null ? "dim" : cls(-a.factors.gex))
+          ? (a.factors.iv_rank != null
+              ? kv("IV Rank / IV 分位", a.factors.iv_rank.toFixed(0) + "% / " + a.factors.iv_pct.toFixed(0) + "%（样本 " + a.factors.iv_obs + " 日）", a.factors.iv_rank >= 70 ? "up" : a.factors.iv_rank <= 30 ? "down" : "dim")
+              : "") +
+            kv("25Δ 偏斜 / 蝶式曲率 / 期限斜率",
+              (a.factors.iv_skew_25d == null ? "–" : pct(a.factors.iv_skew_25d * 100, 1)) + " / " +
+              (a.factors.bf_25d == null ? "–" : pct(a.factors.bf_25d * 100, 1)) + " / " +
+              (a.factors.term_slope == null ? "–" : (a.factors.term_slope * 100).toFixed(2) + " pt/30d"), "dim") +
+            kv("Put/Call 比（成交 / 持仓 / ΔOI）",
+              (a.factors.pcr_vol == null ? "–" : a.factors.pcr_vol.toFixed(2)) + " / " +
+              (a.factors.pcr_oi == null ? "–" : a.factors.pcr_oi.toFixed(2)) + " / " +
+              (a.factors.pcr_doi == null ? "–" : a.factors.pcr_doi.toFixed(2)), "dim") +
+            kv("做市商 1% Dollar GEX（USD 推算）",
+              a.factors.gex == null ? "–" : (a.factors.gex >= 0 ? "+" : "") + money(a.factors.gex, "US") +
+              (a.factors.gex >= 0 ? "（正 Gamma · 抑波）" : "（负 Gamma · 放大波动）"),
+              a.factors.gex == null ? "dim" : cls(a.factors.gex))
           : "");
   }
 
@@ -1001,15 +1079,33 @@
       var vpad = (vmax - vmin) * 0.08 || Math.max(anchor * 0.01, 0.01);
       var dec = (vmax - vmin) < 5 ? 2 : (vmax - vmin) < 40 ? 1 : 0;
 
+      var th = chartTheme();
+      var mlData = hasFc ? [{ xAxis: dates[dates.length - 1], lineStyle: { color: th.axisLine, type: "dashed", width: 1 }, label: { show: false } }] : [];
+      var fac0 = (ch && ch.factors) || a.factors || {};
+      var levels = [
+        { v: f.call_wall != null ? f.call_wall : fac0.call_wall, lbl: "Call墙", col: th.up },
+        { v: f.put_wall != null ? f.put_wall : fac0.put_wall, lbl: "Put墙", col: th.down },
+        { v: f.gamma_flip != null ? f.gamma_flip : fac0.gamma_flip, lbl: "Flip", col: th.gold },
+        { v: f.max_pain, lbl: "MaxPain", col: th.axisText }
+      ];
+      levels.forEach(function (lv) {
+        if (isNum(lv.v) && lv.v >= vmin - vpad && lv.v <= vmax + vpad) {
+          mlData.push({
+            yAxis: lv.v,
+            lineStyle: { color: lv.col, type: "dotted", width: 1.1, opacity: 0.78 },
+            label: { show: true, position: "insideEndTop", formatter: lv.lbl + " " + Number(lv.v).toFixed(dec), color: lv.col, fontSize: 9 }
+          });
+        }
+      });
       mountChart(dom, {
         backgroundColor: "transparent",
         animation: false,
         grid: { left: 48, right: 24, top: 20, bottom: 26 },
         tooltip: {
           trigger: "axis",
-          backgroundColor: "#fff", borderColor: "#e3e6ea", borderWidth: 1,
-          textStyle: { color: "#101418", fontSize: 11 },
-          extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.12);",
+          backgroundColor: th.tipBg, borderColor: th.tipBorder, borderWidth: 1,
+          textStyle: { color: th.tipText, fontSize: 11 },
+          extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.18);",
           formatter: function (ps) {
             var s = '<b>' + ps[0].axisValue + "</b>";
             ps.forEach(function (p) {
@@ -1022,18 +1118,18 @@
         xAxis: {
           type: "category", data: x, boundaryGap: false,
           axisLabel: {
-            color: "#98a2ad", fontSize: 9,
+            color: th.axisText, fontSize: 9,
             interval: Math.max(4, Math.ceil(x.length / 8)),
             showMaxLabel: true, showMinLabel: true,
             formatter: function (v) { return v.slice(5); }
           },
-          axisLine: { lineStyle: { color: "#e3e6ea" } }, axisTick: { show: false }
+          axisLine: { lineStyle: { color: th.axisLine } }, axisTick: { show: false }
         },
         yAxis: {
           type: "value", scale: true,
           min: +(vmin - vpad).toFixed(2), max: +(vmax + vpad).toFixed(2),
-          axisLabel: { color: "#98a2ad", fontSize: 9, formatter: function (v) { return Number(v).toFixed(dec); } },
-          splitLine: { lineStyle: { color: "#eef1f4" } }
+          axisLabel: { color: th.axisText, fontSize: 9, formatter: function (v) { return Number(v).toFixed(dec); } },
+          splitLine: { lineStyle: { color: th.splitLine } }
         },
         series: (function () {
           var s = [];
@@ -1045,28 +1141,23 @@
             }, {
               name: "预测区间", type: "line", data: bandData, stack: "band",
               symbol: "none", lineStyle: { opacity: 0 },
-              areaStyle: { color: "rgba(169,129,47,.16)" },
+              areaStyle: { color: th.goldFill },
               silent: true, tooltip: { show: false }, z: 1
             });
           }
           s.push({
             name: "收盘价", type: "line", data: closeData, symbol: "none", z: 3,
-            lineStyle: { color: "#2b5f8a", width: 1.8 },
+            lineStyle: { color: th.priceLine, width: 1.8 },
             markArea: hasFc ? {
-              silent: true, itemStyle: { color: "rgba(43,95,138,.035)" },
+              silent: true, itemStyle: { color: th.priceArea },
               data: [[{ xAxis: dates[dates.length - 1] }, { xAxis: x[x.length - 1] }]]
             } : undefined,
-            markLine: hasFc ? {
-              silent: true, symbol: "none",
-              lineStyle: { color: "#c9d2dc", type: "dashed", width: 1 },
-              label: { show: false },
-              data: [{ xAxis: dates[dates.length - 1] }]
-            } : undefined
+            markLine: mlData.length ? { silent: true, symbol: "none", data: mlData } : undefined
           });
           if (hasFc) {
             s.push({
               name: "预期中枢", type: "line", data: midData, symbol: "none", z: 2,
-              lineStyle: { color: "#a9812f", width: 1.4, type: "dashed" }
+              lineStyle: { color: th.gold, width: 1.4, type: "dashed" }
             });
           }
           return s;
@@ -1472,8 +1563,81 @@
     return h + "</tbody></table>";
   }
 
+  function renderChainViz(root, ch, tab) {
+    var dom = root.querySelector(".js-viz-chart");
+    if (!dom || !window.echarts) return;
+    var th = chartTheme();
+    var spot = ch.price || 0;
+    var rows = window.IVF ? window.IVF.unpack(ch) : [];
+    if (!rows.length || !spot) { dom.innerHTML = '<div class="empty">暂无可视化数据</div>'; return; }
+
+    if (tab === "oi") {
+      var byK = {};
+      rows.forEach(function (r) {
+        if (Math.abs(r.strike / spot - 1) > 0.22) return;
+        if (!byK[r.strike]) byK[r.strike] = { cOi: 0, pOi: 0, cDoi: 0, pDoi: 0 };
+        if (r.cp === "C") { byK[r.strike].cOi += r.oi || 0; byK[r.strike].cDoi += r.doi || 0; }
+        else { byK[r.strike].pOi += r.oi || 0; byK[r.strike].pDoi += r.doi || 0; }
+      });
+      var ks = Object.keys(byK).map(Number).sort(function (a, b) { return a - b; });
+      if (ks.length > 36) {
+        var step = Math.ceil(ks.length / 36);
+        ks = ks.filter(function (_, i) { return i % step === 0; });
+      }
+      mountChart(dom, {
+        backgroundColor: "transparent", animation: false,
+        grid: { left: 52, right: 20, top: 28, bottom: 28 },
+        legend: { top: 0, textStyle: { color: th.axisText, fontSize: 11 } },
+        tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: th.tipBg, borderColor: th.tipBorder, textStyle: { color: th.tipText, fontSize: 11 } },
+        xAxis: { type: "category", data: ks.map(function (k) { return String(k); }), axisLabel: { color: th.axisText, fontSize: 9 }, axisLine: { lineStyle: { color: th.axisLine } } },
+        yAxis: { type: "value", axisLabel: { color: th.axisText, fontSize: 9, formatter: function (v) { return vol(Math.abs(v)); } }, splitLine: { lineStyle: { color: th.splitLine } } },
+        series: [
+          { name: "Call OI", type: "bar", stack: "oi", data: ks.map(function (k) { return byK[k].cOi; }), itemStyle: { color: th.up, opacity: 0.78 } },
+          { name: "Put OI", type: "bar", stack: "oi", data: ks.map(function (k) { return -byK[k].pOi; }), itemStyle: { color: th.down, opacity: 0.78 } }
+        ]
+      });
+    } else if (tab === "iv") {
+      var ts = window.IVF.term(rows, spot, ch.asof);
+      var pts = (ts && ts.curve) || [];
+      if (!pts.length) { dom.innerHTML = '<div class="empty">期限结构数据不足</div>'; return; }
+      mountChart(dom, {
+        backgroundColor: "transparent", animation: false,
+        grid: { left: 48, right: 20, top: 24, bottom: 28 },
+        tooltip: { trigger: "axis", backgroundColor: th.tipBg, borderColor: th.tipBorder, textStyle: { color: th.tipText, fontSize: 11 }, valueFormatter: function (v) { return v == null ? "–" : Number(v).toFixed(1) + "%"; } },
+        xAxis: { type: "category", data: pts.map(function (p) { return p[0] + "d (" + (p[2] || "").slice(5) + ")"; }), axisLabel: { color: th.axisText, fontSize: 9 }, axisLine: { lineStyle: { color: th.axisLine } } },
+        yAxis: { type: "value", scale: true, axisLabel: { color: th.axisText, fontSize: 9, formatter: "{value}%" }, splitLine: { lineStyle: { color: th.splitLine } } },
+        series: [{ name: "ATM IV", type: "line", smooth: true, symbolSize: 6, data: pts.map(function (p) { return +(p[1] * 100).toFixed(2); }), lineStyle: { color: th.gold, width: 2.2 }, itemStyle: { color: th.gold }, areaStyle: { color: th.goldFill } }]
+      });
+    } else if (tab === "gex") {
+      var g = window.IVF.gex(rows, spot, ch.asof, ch.mult || 100, ch.market || "US");
+      var bs = (g && g.by_strike) || [];
+      bs = bs.filter(function (x) { return Math.abs(x[0] / spot - 1) <= 0.22; });
+      if (!bs.length) { dom.innerHTML = '<div class="empty">GEX 数据不足</div>'; return; }
+      mountChart(dom, {
+        backgroundColor: "transparent", animation: false,
+        grid: { left: 58, right: 20, top: 24, bottom: 28 },
+        tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: th.tipBg, borderColor: th.tipBorder, textStyle: { color: th.tipText, fontSize: 11 }, valueFormatter: function (v) { return (v >= 0 ? "+" : "") + money(v, "US"); } },
+        xAxis: { type: "category", data: bs.map(function (x) { return String(x[0]); }), axisLabel: { color: th.axisText, fontSize: 9 }, axisLine: { lineStyle: { color: th.axisLine } } },
+        yAxis: { type: "value", axisLabel: { color: th.axisText, fontSize: 9, formatter: function (v) { return money(v, "US"); } }, splitLine: { lineStyle: { color: th.splitLine } } },
+        series: [{
+          name: "1% Dollar GEX (USD)", type: "bar",
+          data: bs.map(function (x) { return { value: x[1], itemStyle: { color: x[1] >= 0 ? th.priceLine : th.up, opacity: 0.82 } }; })
+        }]
+      });
+    }
+  }
+
   function chainSections(ch, groups) {
-    return '<div class="sect"><div class="sh"><h3>① 期权当日变动 · 按到期日</h3>' +
+    return '<div class="sect"><div class="sh"><h3>0 期权结构可视化</h3>' +
+        '<span>行权价持仓墙（上 Call / 下 Put）、ATM IV 期限结构与做市商 1% Dollar GEX 分布</span></div>' +
+        '<div class="box chain-viz">' +
+        '<div class="seg js-viz-tabs" style="margin-bottom:10px">' +
+          '<button data-v="oi" class="on">行权价 OI 分布</button>' +
+          '<button data-v="iv">IV 期限结构</button>' +
+          '<button data-v="gex">做市商 GEX 分布</button>' +
+        '</div>' +
+        '<div class="js-viz-chart" style="height:240px"></div></div></div>' +
+      '<div class="sect"><div class="sh"><h3>① 期权当日变动 · 按到期日</h3>' +
         '<span>数据日期 <b>' + (ch.asof || "–") + '</b> · ΔOI = 当日未平仓 − 前一交易日未平仓（港交所每日报告直接给出）；正数为加仓、负数为减仓，点击行跳到该到期日的完整期权链</span></div>' +
         '<div class="tbl js-expdoi">' + expDoiTable(ch, groups) + "</div></div>" +
       '<div class="sect"><div class="sh"><h3>② 当日成交量 · 按到期日</h3>' +
@@ -1572,6 +1736,18 @@
         ladder.scrollIntoView({ behavior: "smooth", block: "nearest" });
       };
     });
+    var vtabs = root.querySelector(".js-viz-tabs");
+    if (vtabs) {
+      var curV = "oi";
+      Array.prototype.forEach.call(vtabs.querySelectorAll("button"), function (b) {
+        b.onclick = function () {
+          curV = b.dataset.v;
+          Array.prototype.forEach.call(vtabs.querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); });
+          renderChainViz(root, ch, curV);
+        };
+      });
+      renderChainViz(root, ch, curV);
+    }
     paintChips();
     paintLadder();
   }
@@ -2167,21 +2343,31 @@
     if (!S.bt || !window.echarts || !$("btPath")) return;
     var b = (S.bt.summary || {}).bullish, s = (S.bt.summary || {}).bearish;
     if (!b && !s) return;
+    var th = chartTheme();
     var x = [];
     for (var i = -5; i <= 10; i++) x.push(i > 0 ? "+" + i : String(i));
     mountChart($("btPath"), {
       backgroundColor: "transparent",
       animation: false,
       grid: { left: 46, right: 16, top: 24, bottom: 26 },
-      tooltip: { trigger: "axis", backgroundColor: "#fff", borderColor: "#e3e6ea", borderWidth: 1, textStyle: { color: "#101418", fontSize: 11 }, extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.12);", valueFormatter: function (v) { return (v == null ? "–" : v.toFixed(2) + "%"); } },
-      xAxis: { type: "category", data: x, boundaryGap: false, axisLabel: { color: "#98a2ad", fontSize: 10 }, axisLine: { lineStyle: { color: "#e3e6ea" } }, axisTick: { show: false } },
-      yAxis: { type: "value", axisLabel: { color: "#98a2ad", fontSize: 10, formatter: "{value}%" }, splitLine: { lineStyle: { color: "#eef1f4" } } },
+      tooltip: { trigger: "axis", backgroundColor: th.tipBg, borderColor: th.tipBorder, borderWidth: 1, textStyle: { color: th.tipText, fontSize: 11 }, extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.18);", valueFormatter: function (v) { return (v == null ? "–" : v.toFixed(2) + "%"); } },
+      xAxis: { type: "category", data: x, boundaryGap: false, axisLabel: { color: th.axisText, fontSize: 10 }, axisLine: { lineStyle: { color: th.axisLine } }, axisTick: { show: false } },
+      yAxis: { type: "value", axisLabel: { color: th.axisText, fontSize: 10, formatter: "{value}%" }, splitLine: { lineStyle: { color: th.splitLine } } },
       series: [
-        { name: "看涨异动", type: "line", data: b ? b.path : [], smooth: true, symbol: "none", lineStyle: { color: "#c8322b", width: 2.2 } },
-        { name: "看跌异动", type: "line", data: s ? s.path : [], smooth: true, symbol: "none", lineStyle: { color: "#1f8a5f", width: 2.2 } },
-        { name: "零基准", type: "line", data: x.map(function () { return 0; }), symbol: "none", lineStyle: { color: "#98a2ad", width: 1, type: "dashed" } }
+        { name: "看涨异动", type: "line", data: b ? b.path : [], smooth: true, symbol: "none", lineStyle: { color: th.up, width: 2.2 } },
+        { name: "看跌异动", type: "line", data: s ? s.path : [], smooth: true, symbol: "none", lineStyle: { color: th.down, width: 2.2 } },
+        { name: "零基准", type: "line", data: x.map(function () { return 0; }), symbol: "none", lineStyle: { color: th.axisText, width: 1, type: "dashed" } }
       ]
     });
+    if (window.L2Cost && $("l2CostOpt") && !$("l2CostOpt").dataset.mounted) {
+      var ps = (S.bt.paper && S.bt.paper.stats) || {};
+      var ln = ps.long_n || 0, sn = ps.short_n || 0;
+      var sw = (ln + sn) ? +(sn / (ln + sn)).toFixed(2) : 0.5;
+      var simNav = (S.bt.paper && S.bt.paper.nav) || [];
+      var ann = simNav.length > 1 ? +((simNav[simNav.length - 1].nav / simNav[0].nav - 1) * 100).toFixed(1) : 4.0;
+      $("l2CostOpt").dataset.mounted = "1";
+      window.L2Cost.mountCalculator("l2CostOpt", { market: "hk", grossAnnPct: Math.max(ann, 1), grossVolPct: 12, monthlyTurnoverPct: 100, shortWeight: sw });
+    }
   }
 
   /* ----------------------------------------------------------- paper book */
@@ -2304,7 +2490,7 @@
     }
 
     $("paperNote").innerHTML =
-      "<b>方向</b>：取该信号分桶的校准 10 日超额收益（正→多、负→空），|超额| < 0.6% 不入场；" +
+      "<b>方向</b>：取该信号分桶的校准 10 日超额收益（正→多、负→空），|超额| < 0.45%（美股 < 0.25%）不入场；" +
       "港股按 65% 收缩，美股无本地期权链历史，沿用港股分桶再打 55% 折扣。" +
       "<b>权重</b>：conviction = |超额| ×（0.55 + 0.45 × min(放量倍数,5)/5），每日总仓位 24%，" +
       "双边各半、单边日 ≤12%，单名 ≤8% 且不超过该侧预算的一半，单组 ≤16%。" +
@@ -2312,7 +2498,7 @@
       "成本按港股往返 35bp、美股 12bp 扣除。<br>" +
       "口径：按标的现股计（不含期权杠杆与时间价值），净值 = 起始净值 ×（1 + Σ 权重 × 累计收益），" +
       "权重以建账资金为基准、不做复利再投资；每天只在数据更新后的第一次构建记一笔，重复构建不会重复开仓。" +
-      "样本内看涨资金流之后平均跑输（超额 −2.67%），因此空头腿常年更重，净敞口为负属正常。" +
+      (S.bt && S.bt.calibration && S.bt.calibration.bear_r10 != null ? "样本内看涨资金流之后平均 10 日收益 " + pct(S.bt.calibration.bear_r10) + "（多空价差 " + pct(S.bt.calibration.direction_spread) + "），因此空头腿权重更高，净敞口偏负属正常。" : "样本内看涨资金流之后往往跑输，空头腿权重更高属正常。") +
       "历史回放与校准使用同一批事件，属样本内结果，仅用于说明规则如何运作。<br>" +
       "本账本由每日数据构建推进，不随页面实时抓取变化。";
 
@@ -2333,38 +2519,40 @@
     if (!dates.length) { el.innerHTML = ""; return; }
     var dSim = sim.map(function (x) { return +x.nav.toFixed(2); });
     var dLive = dates.map(function (d, i) {
+      if (sim.length && lv.length && i === sim.length - 1) return +simLast.toFixed(2); // bridge anchor
       var j = i - sim.length;
       if (j < 0) return null;
-      return +(simLast * (lv[j].nav / base)).toFixed(2);   // join the two legs
+      return +(simLast * (lv[j].nav / base)).toFixed(2);
     });
+    var th = chartTheme();
 
     mountChart(el, {
       backgroundColor: "transparent",
       animation: false,
       grid: { left: 46, right: 50, top: 18, bottom: 26 },
       tooltip: {
-        trigger: "axis", backgroundColor: "#fff", borderColor: "#e3e6ea", borderWidth: 1,
-        textStyle: { color: "#101418", fontSize: 11 },
-        extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.12);",
+        trigger: "axis", backgroundColor: th.tipBg, borderColor: th.tipBorder, borderWidth: 1,
+        textStyle: { color: th.tipText, fontSize: 11 },
+        extraCssText: "box-shadow:0 8px 24px rgba(16,20,24,.18);",
         valueFormatter: function (v) { return v == null ? "–" : Number(v).toFixed(2); }
       },
       xAxis: {
         type: "category", data: dates, boundaryGap: false,
-        axisLabel: { color: "#98a2ad", fontSize: 10, formatter: function (v) { return v.slice(5); } },
-        axisLine: { lineStyle: { color: "#e3e6ea" } }, axisTick: { show: false }
+        axisLabel: { color: th.axisText, fontSize: 10, formatter: function (v) { return v.slice(5); } },
+        axisLine: { lineStyle: { color: th.axisLine } }, axisTick: { show: false }
       },
-      yAxis: { type: "value", scale: true, axisLabel: { color: "#98a2ad", fontSize: 10 },
-        splitLine: { lineStyle: { color: "#eef1f4" } } },
+      yAxis: { type: "value", scale: true, axisLabel: { color: th.axisText, fontSize: 10 },
+        splitLine: { lineStyle: { color: th.splitLine } } },
       series: [
         { name: "历史回放", type: "line", data: dSim, symbol: "none",
-          lineStyle: { color: "#98a2ad", width: 1.6, type: "dashed" },
+          lineStyle: { color: th.axisText, width: 1.6, type: "dashed" },
           markLine: { silent: true, symbol: "none",
-            lineStyle: { color: "#d6dbe1", width: 1, type: "dotted" },
+            lineStyle: { color: th.axisLine, width: 1, type: "dotted" },
             label: { show: false }, data: [{ yAxis: 100 }] } },
         { name: "实盘模拟", type: "line", data: dLive, symbol: "none",
-          lineStyle: { color: "#2b5f8a", width: 2.4 },
-          areaStyle: { color: "rgba(43,95,138,.06)" },
-          endLabel: { show: true, color: "#2b5f8a", fontSize: 11, fontWeight: 600,
+          lineStyle: { color: th.priceLine, width: 2.4 },
+          areaStyle: { color: th.priceArea },
+          endLabel: { show: true, color: th.priceLine, fontSize: 11, fontWeight: 600,
             formatter: function (o) { return o.value == null ? "" : Number(o.value).toFixed(1); } } }
       ]
     });

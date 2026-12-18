@@ -122,11 +122,18 @@ def prev_levels(a, market, code, d):
     return rec[pd], pd
 
 
-def derive_doi(today_oi, prev_oi):
-    """ΔOI per contract = today's level − previous recorded level."""
+def derive_doi(today_oi, prev_oi, asof=None):
+    """ΔOI per contract = today's level − previous recorded level.
+    Includes non-expired contracts that closed out to OI=0 today."""
     out = {}
-    for k, v in today_oi.items():
-        d = int(v) - int(prev_oi.get(k, 0))
+    for k in set(today_oi) | set(prev_oi):
+        v = int(today_oi.get(k, 0))
+        pv = int(prev_oi.get(k, 0))
+        if v == 0 and pv > 0 and asof:
+            exp = k.split("|", 1)[0]
+            if exp <= asof:
+                continue  # expired contract naturally dropped to 0
+        d = v - pv
         if d:
             out[k] = d
     return out
@@ -148,7 +155,7 @@ def daily_changes(a, date=None):
         prior = [x for x in rec if x < d]
         baseline = not prior                 # earliest archived day: no prior OI
         prev = rec[max(prior)] if prior else {}
-        doi = derive_doi(cur, prev)
+        doi = derive_doi(cur, prev, asof=d)
         c_add = p_add = c_del = p_del = 0
         top = []
         for k, v in doi.items():

@@ -35,7 +35,8 @@ POLICY = {
     "one_side_cap": 0.12,    # a day with signals on one side only
     "name_cap": 0.08,
     "group_cap": 0.16,
-    "min_edge": 0.6,         # |calibrated 10-day excess| in %, below this: no trade
+    "min_edge": 0.45,        # |calibrated 10-day excess| in % (HK), below this: no trade
+    "min_edge_us": 0.25,     # |calibrated 10-day excess| in % (US, after us_shrink)
     "shrink": 0.65,          # same shrink the forecast uses
     "us_shrink": 0.55,       # no US history yet -> trust the HK bucket less
     "hold_days": 10,
@@ -125,7 +126,8 @@ def plan(items, calib):
              "flow_label": (a.get("forecast") or {}).get("flow_label"),
              "edge": edge, "side": "long" if edge > 0 else "short",
              "conv": 0.0, "w": 0.0, "skip": None}
-        if abs(edge) < P["min_edge"]:
+        thr = P.get("min_edge_us", P["min_edge"]) if a.get("market") == "US" else P["min_edge"]
+        if abs(edge) < thr:
             o["skip"] = "边际不足"
         orders.append(o)
 
@@ -177,7 +179,8 @@ def exit_reason(ret, peak, days):
 
 def _nav(led):
     base = led.get("start_nav") or 100.0
-    pnl = sum(c["w"] * c["ret"] for c in led["closed"])
+    pnl = float(led.get("archived_pnl") or 0.0)
+    pnl += sum(c["w"] * c["ret"] for c in led["closed"])
     pnl += sum(p["w"] * p["ret"] for p in led["positions"])
     return base * (1.0 + pnl)
 
@@ -240,21 +243,28 @@ def replay(events, calib, start_nav=100.0):
                 still.append(p)
         led["positions"] = still
 
-        # --- new signals
-        for e in by_day.get(day, []):
-            orders = plan([{"id": "X_" + e["code"], "code": e["code"], "name": e["name"],
-                            "market": "HK", "group": "cn", "price": None,
-                            "score": e["score"], "rvol": e["rvol"],
-                            "forecast": {"bucket": ("bullish" if e["dir"] == "bullish"
-                                                    else "bearish") + "|" + (
-                                ">=7" if e["score"] >= 7 else
-                                "5.5-7" if e["score"] >= 5.5 else "<5.5"),
-                                "flow": 1 if e["dir"] == "bullish" else -1,
-                                "flow_label": "看涨" if e["dir"] == "bullish" else "看跌"}}],
-                           calib)
+        # --- new signals (batched per day to match live step() caps & conviction sizing)
+        day_evs = by_day.get(day, [])
+        if day_evs:
+            ev_by_id = {}
+            batch = []
+            for e in day_evs:
+                eid = "X_" + e["code"]
+                ev_by_id[eid] = e
+                batch.append({"id": eid, "code": e["code"], "name": e["name"],
+                              "market": "HK", "group": "cn", "price": None,
+                              "score": e["score"], "rvol": e["rvol"],
+                              "forecast": {"bucket": ("bullish" if e["dir"] == "bullish"
+                                                      else "bearish") + "|" + (
+                                  ">=7" if e["score"] >= 7 else
+                                  "5.5-7" if e["score"] >= 5.5 else "<5.5"),
+                                  "flow": 1 if e["dir"] == "bullish" else -1,
+                                  "flow_label": "看涨" if e["dir"] == "bullish" else "看跌"}})
+            orders = plan(batch, calib)
             for o in orders:
                 if o["skip"] or o["w"] <= 0:
                     continue
+                e = ev_by_id[o["id"]]
                 _reverse(led, o, day)
                 if any(p["id"] == o["id"] for p in led["positions"]):
                     continue
@@ -292,6 +302,8 @@ def _close(led, p, day, why):
                            "open", "last", "ret", "peak", "days", "edge", "score", "rvol",
                            "exit", "why")})
     if len(led["closed"]) > 400:
+        dropped = led["closed"][:-400]
+        led["archived_pnl"] = round(float(led.get("archived_pnl") or 0.0) + sum(c["w"] * c["ret"] for c in dropped), 6)
         del led["closed"][:-400]
 
 

@@ -333,3 +333,58 @@ td.num.hot .mb i{background:rgba(169,129,47,.75)}
   header .asof .btn-upd .ring{display:none}
   header .asof .btn-upd.busy .ring{display:inline-block}
 }
+
+/* ----------------------------------------------------- macro volatility bar */
+.macro-bar{display:flex;align-items:stretch;gap:12px;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:10px 14px;margin:16px 0 6px;box-shadow:var(--shadow);overflow:hidden}
+.macro-lbl{writing-mode:horizontal-tb;display:flex;align-items:center;font-size:11px;font-weight:700;
+  color:var(--dim);letter-spacing:.04em;white-space:nowrap;padding-right:10px;border-right:1px solid var(--line2)}
+.macro-list{display:flex;gap:8px;overflow-x:auto;flex:1;scrollbar-width:thin;padding-bottom:2px}
+.macro-item{flex:0 0 auto;min-width:128px;background:var(--panel2);border:1px solid var(--line2);
+  border-radius:9px;padding:7px 10px;transition:.15s}
+.macro-item.click{cursor:pointer}
+.macro-item.click:hover{border-color:var(--blue);transform:translateY(-1px);box-shadow:0 3px 10px rgba(43,95,138,.09)}
+.macro-item .m-top{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:11.5px}
+.macro-item .m-top b{color:var(--ink);font-weight:700}
+.macro-item .m-top span{color:var(--dim2);font-size:10.5px}
+.macro-item .m-px{font-size:13px;font-weight:700;margin-top:2px;color:var(--ink)}
+.macro-item .m-px em{font-style:normal;font-size:11px;font-weight:600;margin-left:3px}
+.macro-item .m-sub{font-size:10px;color:var(--dim);margin-top:2px;white-space:nowrap}
+@media(max-width:720px){
+  .macro-bar{flex-direction:column;gap:8px}
+  .macro-lbl{border-right:0;border-bottom:1px solid var(--line2);padding:0 0 6px}
+}
+
+/* ----------------------------------------------------- filter control groups */
+.ctrl-grp{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* ----------------------------------------------------- chain visual dashboard */
+.chain-viz{padding:12px 14px}
+
+/* ----------------------------------------------------- collapsible research */
+.research-stack{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+.research-acc{padding:0;overflow:hidden}
+.research-acc > summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;
+  align-items:center;gap:12px;padding:13px 16px;font-size:12.5px;font-weight:700;color:var(--ink);
+  user-select:none;transition:background .12s}
+.research-acc > summary::-webkit-details-marker{display:none}
+.research-acc > summary::before{content:"▸";color:var(--dim2);margin-right:8px;display:inline-block;
+  transition:transform .18s}
+.research-acc[open] > summary::before{transform:rotate(90deg);color:var(--blue)}
+.research-acc > summary span{flex:1}
+.research-acc > summary small{font-size:11px;font-weight:500;color:var(--dim2)}
+.research-acc > summary:hover{background:var(--panel3)}
+.research-acc .acc-body{padding:0 16px 14px;border-top:1px solid var(--line2)}
+
+/* ----------------------------------------------------- dark mode polish */
+[data-theme="dark"] .macro-bar,
+[data-theme="dark"] .macro-item,
+[data-theme="dark"] .research-acc > summary:hover{border-color:var(--line)}
+[data-theme="dark"] .chip,
+[data-theme="dark"] .seg,
+[data-theme="dark"] .expchip,
+[data-theme="dark"] .btn-upd,
+[data-theme="dark"] input[type=text]{background:var(--panel);color:var(--ink);border-color:var(--line)}
+[data-theme="dark"] .chip.on,
+[data-theme="dark"] .seg button.on,
+[data-theme="dark"] .expchip.on{background:var(--blue);border-color:var(--blue);color:#fff}

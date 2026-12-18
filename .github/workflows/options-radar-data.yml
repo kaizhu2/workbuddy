@@ -1,12 +1,13 @@
 name: options-radar-data
 
-# Beijing time = UTC+8. Hourly probing of the option feeds. The orchestrator
-# (option/scripts/update.py v2) rebuilds only when the feed's as-of date advances
-# or the OI fingerprint changes; probe-only runs exit in seconds. Running hourly
-# covers both the HKEX evening report and the US OCC open-interest refresh.
+# Beijing time = UTC+8.
+# Targeted schedule around HKEX evening report publication (19:15/20:15/21:15 HKT)
+# and US OCC post-settlement refresh (06:15/08:15/10:15/12:15 HKT), avoiding
+# unnecessary off-hours polling and reducing Nasdaq IP throttling risk.
 on:
   schedule:
-    - cron: "12 * * * *"   # every hour at :12 UTC; off-peak minute to avoid scheduler drops
+    - cron: "15 11,12,13,22 * * 1-5"
+    - cron: "15 0,2,4 * * 2-6"
   workflow_dispatch:
     inputs:
       force:
@@ -24,21 +25,33 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install --quiet requests pandas openpyxl
+        run: pip install --quiet requests pandas openpyxl curl_cffi
 
-      - name: Probe US option feed and build if ready
+      - name: Probe HK/US option feeds and build if ready
         run: python option/scripts/update.py ${{ github.event.inputs.force == 'true' && '--force' || '' }}
+
+      - name: Sanity-check payload before commit
+        run: |
+          python3 - <<'PY'
+          import json
+          m = json.load(open('option/data/meta.json', encoding='utf-8'))
+          c = m.get('counts') or {}
+          print('counts:', c, 'hk:', m.get('hk_trade_date'), 'us:', m.get('us_trade_date'))
+          assert c.get('hk_classes', 0) >= 100, f"HK classes unexpectedly low: {c}"
+          assert c.get('us_ndx', 0) >= 50, f"US NDX unexpectedly low (refusing to publish): {c}"
+          assert c.get('us_adr', 0) >= 20, f"US ADR unexpectedly low (refusing to publish): {c}"
+          PY
 
       - name: Commit data
         run: |
@@ -49,9 +62,30 @@ jobs:
             echo "no data change"
           else
             git commit -m "data: options radar $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
-            # Other workflows (daily-data-update, announcement, etc.) may commit
-            # concurrently. Rebase before pushing, retry once on failure.
-            git fetch origin main
+            git fetch origin main --depth=1
             git rebase origin/main || { git rebase --abort; exit 1; }
-            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+            git push || { sleep 20; git fetch origin main --depth=1; git rebase origin/main && git push; }
           fi
+
+      - name: Optional Webhook Push Notification
+        if: always() && env.OPTION_WEBHOOK_URL != ''
+        env:
+          OPTION_WEBHOOK_URL: ${{ secrets.OPTION_WEBHOOK_URL }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          python3 - <<'PY'
+          import json, os, requests
+          url = os.environ.get('OPTION_WEBHOOK_URL', '').strip()
+          if not url:
+              raise SystemExit(0)
+          status = os.environ.get('JOB_STATUS', 'unknown')
+          try:
+              m = json.load(open('option/data/meta.json', encoding='utf-8'))
+              a = json.load(open('option/data/anomalies.json', encoding='utf-8')).get('items') or []
+              top = [f"{x['code']}({x['name']}) {x['score']}分 {x['forecast']['verdict']}" for x in a[:5]]
+              text = (f"[期权异动雷达] 状态:{status} | HK:{m.get('hk_trade_date')} US:{m.get('us_trade_date')}\n"
+                      f"异动总数:{len(a)} | TOP5: " + (" / ".join(top) if top else "无"))
+          except Exception as e:
+              text = f"[期权异动雷达] 状态:{status} (读取摘要失败: {e})"
+          requests.post(url, json={"msg_type": "text", "content": {"text": text}, "text": text}, timeout=10)
+          PY
