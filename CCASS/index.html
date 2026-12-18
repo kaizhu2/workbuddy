@@ -169,12 +169,16 @@ footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);color:v
   </div>
   <div class="ctl" style="margin-bottom:8px">
     <div class="pills" id="live-pills">
-      <button class="pill on" data-m="composite" onclick="setLiveMetric('composite',this)">综合强度（推荐）</button>
-      <button class="pill" data-m="concentration" onclick="setLiveMetric('concentration',this)">筹码集中度 ΔCR10</button>
-      <button class="pill" data-m="smart_money" onclick="setLiveMetric('smart_money',this)">机构vs散户背离</button>
-      <button class="pill" data-m="deposit" onclick="setLiveMetric('deposit',this)">CCASS存仓预警</button>
-      <button class="pill" data-m="amount" onclick="setLiveMetric('amount',this)">金额口径</button>
-      <button class="pill" data-m="churn" onclick="setLiveMetric('churn',this)">纯变动率%</button>
+      <button class="pill on" data-m="sb_filtered" onclick="setLiveMetric('sb_filtered',this)">★1 南向净流入+排雷</button>
+      <button class="pill" data-m="momentum_consensus" onclick="setLiveMetric('momentum_consensus',this)">★2 增持+右侧动量+共识</button>
+      <button class="pill" data-m="asymmetric_ls" onclick="setLiveMetric('asymmetric_ls',this)">★3 非对称多空(最优L/S)</button>
+      <button class="pill" data-m="chip_resonance" onclick="setLiveMetric('chip_resonance',this)">★4 筹码结构共振</button>
+      <button class="pill" data-m="composite" onclick="setLiveMetric('composite',this)">5 综合强度(排雷基准)</button>
+      <button class="pill" data-m="concentration" onclick="setLiveMetric('concentration',this)">6 筹码集中度 ΔCR10</button>
+      <button class="pill" data-m="smart_money" onclick="setLiveMetric('smart_money',this)">7 机构vs散户背离</button>
+      <button class="pill" data-m="deposit" onclick="setLiveMetric('deposit',this)">8 CCASS存仓预警</button>
+      <button class="pill" data-m="amount" onclick="setLiveMetric('amount',this)">9 金额口径</button>
+      <button class="pill" data-m="churn" onclick="setLiveMetric('churn',this)">10 纯变动率%</button>
     </div>
   </div>
   <div class="note" id="live-metric-note" style="margin:8px 0 10px;padding:9px 14px;font-size:12.5px"></div>
@@ -899,7 +903,7 @@ const fmtNum2 = v => (v==null||!isFinite(v))?"—":Number(v).toLocaleString();
 const fmtPP = v => (v==null||!isFinite(v))?"—":(v>=0?"+":"")+Number(v).toFixed(2)+"pp";
 
 let _livePicks = null;
-let _liveMetric = "composite";
+let _liveMetric = "sb_filtered";
 
 function setLiveMetric(m, btn){
   _liveMetric = m;
@@ -908,44 +912,74 @@ function setLiveMetric(m, btn){
   renderLivePicks();
 }
 
+const fmtMom = x => x.ma20_dist==null ? "—" : `<span class="${clsNum(x.ma20_dist)}">${x.ma20_dist>=0?"+":""}${x.ma20_dist}%</span>`;
+
 const LIVE_META = {
+  sb_filtered: {
+    note: "<b>★1 南向持续净流入 + 排雷（最稳健纯多头，推荐首选）</b>：回测显示 HKSCC 净转入跨牛熊双期显著（IS +143bp → OOS +190bp，中国结算买入 OOS +238bp）。本榜自动剔除综合强度前 10% 与突发存仓 ≥+1.5pp 的供给雷，并要求机构+南向 vs 散户背离为正。",
+    lHd: '<span class="badge b-long">南向吸筹 TOP10 · 已排雷</span>',
+    sHd: '<span class="badge b-short">南向撤离 TOP10 · 资金流出</span>',
+    colTitle: "机构vs散户 / 动量",
+    colVal: x => `<span class="${clsNum(x.smart_retail_20d)}">${fmtPP(x.smart_retail_20d)}</span> <span class="mut">/</span> ${fmtMom(x)}`
+  },
+  momentum_consensus: {
+    note: "<b>★2 大额增持 + 右侧动量 + 多机构共识（波段事件多头）</b>：回测显示增持在右侧趋势（前20日涨&gt;5%）触发超额 +128bp（下跌趋势中触发为 -63bp，严禁接飞刀），多机构共识触发可达 +241bp。多头池要求站上 20 日均线（右侧）+ ≥2 家机构20日显著增持 + 无突发存仓雷。",
+    lHd: '<span class="badge b-long">右侧共识增持 TOP10</span>',
+    sHd: '<span class="badge b-short">左侧下跌+机构派发 TOP10</span>',
+    colTitle: "共识(买/卖家) · 偏离MA20",
+    colVal: x => `<b>${x.n_buyers_20d??'—'}</b>/${x.n_sellers_20d??'—'}家 · ${fmtMom(x)}`
+  },
+  asymmetric_ls: {
+    note: "<b>★3 非对称多空组合（最优 L/S 对冲）</b>：多头腿取「南向/机构增持 + 右侧动量 + 排雷」（OOS 对应 +167~+190bp），空头腿取「综合强度最剧烈（11年全负）+ 突发存仓/机构撤退」（OOS 对应 -70bp），理论 OOS 20日价差显著优于单一模型。",
+    lHd: '<span class="badge b-long">多头腿 TOP10 · 南向机构动量</span>',
+    sHd: '<span class="badge b-short">空头腿 TOP10 · 剧烈+存仓压制</span>',
+    colTitle: "强度分位 · 存仓20日变",
+    colVal: x => `${x.score!=null?x.score.toFixed(0):'—'} · <span class="${clsNum(-(x.ccass_chg20||0))}">${fmtPP(x.ccass_chg20)}</span>`
+  },
+  chip_resonance: {
+    note: "<b>★4 筹码结构共振（收货 + 机构背离 + 无存仓雷）</b>：三因子交集筛选——前十大托管方集中度 ΔCR10 &gt; 0（收货）+ 机构/南向 vs 散户背离 &gt; 0（散户离场）+ 20日存仓增幅 &lt; +1pp（无配售供给雷）；右侧为筹码派发/存仓风险共振。",
+    lHd: '<span class="badge b-long">三因子共振收货 TOP10</span>',
+    sHd: '<span class="badge b-short">三因子派发/存仓雷 TOP10</span>',
+    colTitle: "ΔCR10 · 机构vs散户",
+    colVal: x => `<span class="${clsNum(x.cr10_chg20)}">${fmtPP(x.cr10_chg20)}</span> · <span class="${clsNum(x.smart_retail_20d)}">${fmtPP(x.smart_retail_20d)}</span>`
+  },
   composite: {
-    note: "<b>对称综合强度（推荐）</b>：55%×20日标准化变动率分位 + 45%×转移金额分位（双低=最安静→看好，双高=最剧烈→看空），已剔除停牌/零变动异常股并做 p99 截尾。",
-    lHd: '<span class="badge b-long">最看好 TOP10 · 最安静</span>',
-    sHd: '<span class="badge b-short">最看空 TOP10 · 最剧烈</span>',
+    note: "<b>5 综合强度（排雷/对冲基准）</b>：55%×20日标准化变动率分位 + 45%×转移金额分位。注意：回测证明其核心 Alpha 在右侧<b>空头排雷（11年全负）</b>，左侧「最安静」偏低波防御而非进攻首选。",
+    lHd: '<span class="badge b-long">最安静 TOP10 · 低波防御</span>',
+    sHd: '<span class="badge b-short">最剧烈 TOP10 · 重点排雷/做空</span>',
     colTitle: "综合分位",
     colVal: x => x.score!=null ? x.score.toFixed(1) : "—"
   },
   concentration: {
-    note: "<b>筹码集中度变动（ΔCR10）</b>：前十大托管方合计占比的 20 日变化（港股经典「收货/派货」指标）。ΔCR10 显著上升反映筹码向头部机构集中，显著下降反映筹码分散派发。",
+    note: "<b>6 单维度·筹码集中度变动（ΔCR10）</b>：前十大托管方合计占比的 20 日变化（港股经典「收货/派货」指标）。",
     lHd: '<span class="badge b-long">筹码集中 TOP10 · 疑似收货</span>',
     sHd: '<span class="badge b-short">筹码发散 TOP10 · 疑似派货</span>',
     colTitle: "CR10(20日变)",
     colVal: x => `${x.cr10!=null?x.cr10.toFixed(1)+'%':'—'} <span class="${clsNum(x.cr10_chg20)}">(${fmtPP(x.cr10_chg20)})</span>`
   },
   smart_money: {
-    note: "<b>机构+南向 vs 散户背离度（20日）</b>：(Δ外资托管行 + Δ外资投行 + Δ港股通) − Δ散户券商。正值越大代表机构/南向承接、散户离场；负值越大代表机构撤退、散户接盘。",
+    note: "<b>7 单维度·机构+南向 vs 散户背离度（20日）</b>：(Δ外资托管行 + Δ外资投行 + Δ港股通) − Δ散户券商。",
     lHd: '<span class="badge b-long">机构吸筹 TOP10 · 散户离场</span>',
     sHd: '<span class="badge b-short">机构派发 TOP10 · 散户接盘</span>',
     colTitle: "机构vs散户",
     colVal: x => `<span class="${clsNum(x.smart_retail_20d)}"><b>${fmtPP(x.smart_retail_20d)}</b></span>`
   },
   deposit: {
-    note: "<b>CCASS 存仓异动预警（20日）</b>：监测已存入 CCASS 股本比例的 20 日变化。突发大幅<b>存仓（+pp）</b>常为大股东转仓、配售或减持前兆；大幅<b>提货离仓（-pp）</b>代表大股东锁筹或私有化预期。",
+    note: "<b>8 单维度·CCASS 存仓异动预警（20日）</b>：监测已存入 CCASS 股本比例的 20 日变化。突发存仓（+pp）常为大股东转仓、配售或减持前兆。",
     lHd: '<span class="badge b-long">提货锁筹 TOP10 · ΔCCASS下降</span>',
     sHd: '<span class="badge b-short">存仓预警 TOP10 · 潜在供给</span>',
     colTitle: "存仓率(20日变)",
     colVal: x => `${x.ccass_pct!=null?x.ccass_pct.toFixed(1)+'%':'—'} <span class="${clsNum(-(x.ccass_chg20||0))}">(${fmtPP(x.ccass_chg20)})</span>`
   },
   amount: {
-    note: "<b>转移金额口径</b>：20日标准化变动率 × 港股流通市值（亿港元），直观反映绝对资金体量，偏大盘股（供对比）。",
+    note: "<b>9 辅助·转移金额口径</b>：20日标准化变动率 × 港股流通市值（亿港元），反映绝对资金体量。",
     lHd: '<span class="badge b-long">金额最低 TOP10 · 最安静</span>',
     sHd: '<span class="badge b-short">金额最高 TOP10 · 最剧烈</span>',
     colTitle: "CR10集中度",
     colVal: x => x.cr10!=null ? x.cr10.toFixed(1)+"%" : "—"
   },
   churn: {
-    note: "<b>纯变动率口径（去市值）</b>：仅按 20 日全参与者双边变动率排名，完全消除市值规模偏差。",
+    note: "<b>10 辅助·纯变动率口径（去市值）</b>：仅按 20 日全参与者双边变动率排名，完全消除市值规模偏差。",
     lHd: '<span class="badge b-long">变动率最低 TOP10 · 最安静</span>',
     sHd: '<span class="badge b-short">变动率最高 TOP10 · 最剧烈</span>',
     colTitle: "CR10集中度",

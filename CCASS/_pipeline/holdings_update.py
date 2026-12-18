@@ -43,6 +43,27 @@ STOCKS2 = ROOT / "stocks2"
 HIST_DIR = HERE / "ccass_hist"
 OUT_DIR = ROOT / "holdings"
 PICKS_JS = ROOT / "live_picks.json"
+TECH_SCORES = ROOT.parent / "technical" / "scores.json"
+
+
+def load_tech_momentum():
+    """读取 technical/scores.json 中的港股右侧动量（ma20_dist / tech_state），缺失时返回空字典。"""
+    out = {}
+    if not TECH_SCORES.exists():
+        return out
+    try:
+        data = json.loads(TECH_SCORES.read_text(encoding="utf-8"))
+        for r in data.get("rows", []):
+            code = str(r.get("code") or "").zfill(5)
+            if code:
+                out[code] = {
+                    "ma20_dist": r.get("ma20_dist"),
+                    "ma60_dist": r.get("ma60_dist"),
+                    "tech_state": r.get("tech_state") or r.get("state") or "",
+                }
+    except Exception:
+        pass
+    return out
 
 HKT = timezone(timedelta(hours=8))
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -410,12 +431,23 @@ def summarize(code, name, fmcap_yi, hist):
         cr10_chg20 = round(cr10 - cr10_prev, 2)
         hhi_chg20 = round(hhi - hhi_prev, 1)
 
-    # 机构/南向 vs 散户券商 20日背离度 (pp)
+    # 机构/南向 vs 散户券商 20日背离度 (pp) + 多机构共识增持/减持家数（单家20日变动>=0.10pp）
     smart_retail_20d = None
     retail_chg20 = cats["散户券商"]["chg20"]
+    n_buyers_20d = n_sellers_20d = None
     if d20:
         smart_20 = sum((cats[k]["chg20"] or 0.0) for k in ("外资托管行", "外资投行", "港股通"))
         smart_retail_20d = round(smart_20 - (retail_chg20 or 0.0), 2)
+        nb = ns = 0
+        for pid in sorted(set(snap) | set(hist[d20])):
+            cur_p = snap.get(pid, ("", 0.0))[1]
+            prev_p = hist[d20].get(pid, ("", 0.0))[1]
+            diff = cur_p - prev_p
+            if diff >= 0.10:
+                nb += 1
+            elif diff <= -0.10:
+                ns += 1
+        n_buyers_20d, n_sellers_20d = nb, ns
 
     # 20日标准化转移强度：优先用严格 d20；缺失时按实际自然日数折算到 28 自然日(≈20交易日)
     base = d20 or d5 or d1 or d60
@@ -440,6 +472,7 @@ def summarize(code, name, fmcap_yi, hist):
         "hhi": hhi, "hhi_chg20": hhi_chg20,
         "ccass_pct": ccass_now, "ccass_chg20": ccass_chg20,
         "smart_retail_20d": smart_retail_20d, "retail_chg20": retail_chg20,
+        "n_buyers_20d": n_buyers_20d, "n_sellers_20d": n_sellers_20d,
         "mcap": None, "fmcap": fmcap_yi,
         "cats": cats, "top": top,
         "intensity": intensity, "churn20": churn_norm, "win_days": win_days,
@@ -449,20 +482,30 @@ def summarize(code, name, fmcap_yi, hist):
 
 
 def build_picks(results):
-    """多维度实时榜单（对称综合强度 + 筹码集中度 + 机构vs散户背离 + 存仓预警 + 金额/变动率）。
+    """多维度实时榜单（按回测推荐优先级排序，共 10 套视角）。
 
-    算法修复：
-      1. 原版用 min(rank_amt, rank_churn) 会导致「高变动率 + 小市值」股票在 longs 端被错判为最安静；
-         现改为对称加权分位 0.55*rank(churn_w) + 0.45*rank(amt_w)，保证双低才进最安静、双高才进最剧烈。
-      2. 保留未截尾的真实 churn 用于前端展示，仅在排名计算时对副本做 p99 winsorize。
-      3. 过滤停牌/零变动异常股（churn <= 0.005% 或历史天数 < 2）进入最看好榜，避免僵尸股占位。
-      4. 新增三套 CCASS 核心研究榜单：筹码集中度变动(ΔCR10)、机构vs散户背离、CCASS存仓预警。
+    推荐策略（①–④，基于 10 年历史回测结论构建）：
+      1. sb_filtered        南向持续净流入 + 排雷（最稳健纯多头）
+      2. momentum_consensus 大额增持 + 右侧动量 + 多机构共识
+      3. asymmetric_ls      非对称多空组合（多头用南向/机构动量，空头用强度最剧烈+托管存仓压制）
+      4. chip_resonance     筹码结构共振（ΔCR10上升 + 机构vs散户背离>0 + 无突发存仓雷）
+    基础与单维视角（⑤–⑩，完全兼容旧前端与跨模块引用）：
+      5. composite          对称综合强度（排雷/对冲基准）
+      6. concentration      单维度·筹码集中度变动 ΔCR10
+      7. smart_money        单维度·机构+南向 vs 散户背离
+      8. deposit            单维度·CCASS 存仓异动预警
+      9. amount             辅助·转移金额口径
+     10. churn              辅助·纯变动率%
     """
     valid = [r for r in results if r and r.get("intensity") is not None and r.get("fmcap") and r.get("churn20") is not None]
     if not valid:
         return {"asof": "", "generated": now_str(), "method": "", "longs": [], "shorts": [], "views": {}, "n": 0}
 
+    tech = load_tech_momentum()
     for r in valid:
+        tm = tech.get(r["code"], {})
+        r["_ma20"] = tm.get("ma20_dist")
+        r["_tech"] = tm.get("tech_state") or ""
         r["_amt_raw"] = r["intensity"]
         r["_churn_raw"] = r["churn20"]
         r["_amt_w"] = r["intensity"]
@@ -475,23 +518,24 @@ def build_picks(results):
         for r in valid:
             r[key] = min(r[key], cap)
 
-    def rank_pct(key):
-        order = sorted(valid, key=lambda x: x[key])
+    def rank_pct(pool, getter, out_key):
+        order = sorted(pool, key=getter)
         n = len(order)
         for i, r in enumerate(order):
-            r["_rk_" + key] = i / (n - 1) if n > 1 else 0.5
+            r[out_key] = i / (n - 1) if n > 1 else 0.5
 
     winsorize("_churn_w")
     winsorize("_amt_w")
-    rank_pct("_amt_w")
-    rank_pct("_churn_w")
+    rank_pct(valid, lambda x: x["_amt_w"], "_rk_amt")
+    rank_pct(valid, lambda x: x["_churn_w"], "_rk_churn")
     for r in valid:
-        # 对称加权：变动率权重 55%（去市值）+ 金额权重 45%（大额冲击）
-        base = 0.55 * r["_rk__churn_w"] + 0.45 * r["_rk__amt_w"]
+        base = 0.55 * r["_rk_churn"] + 0.45 * r["_rk_amt"]
         w = min(1.0, 0.7 + r["_days"] * 0.03)
         r["_score"] = round(0.5 + (base - 0.5) * w, 4)
 
     def row(r):
+        nb = r.get("n_buyers_20d")
+        ns = r.get("n_sellers_20d")
         return {
             "code": r["code"],
             "name": r["name"],
@@ -505,11 +549,95 @@ def build_picks(results):
             "ccass_pct": r.get("ccass_pct"),
             "ccass_chg20": r.get("ccass_chg20"),
             "smart_retail_20d": r.get("smart_retail_20d"),
+            "n_buyers_20d": nb,
+            "n_sellers_20d": ns,
+            "ma20_dist": round(r["_ma20"], 1) if r["_ma20"] is not None else None,
+            "tech_state": r["_tech"],
             "date": r["date"],
             "days": r.get("days"),
         }
 
-    # 活跃池：排除 20日变动率几乎为 0（疑似停牌/无交易）的标的进入"最安静"多头榜
+    # ① 推荐·南向持续净流入 + 排雷（最稳健纯多头）
+    # 排雷：剔除综合强度前10% (_score>=0.90) 与突发存仓预警 (ccass_chg20>=1.5pp)，优先机构/南向净承接
+    sb_safe = [
+        r for r in valid
+        if r.get("net20") is not None and r["net20"] > 0
+        and r["_score"] < 0.90
+        and (r.get("ccass_chg20") is None or r["ccass_chg20"] < 1.5)
+        and (r.get("smart_retail_20d") is None or r["smart_retail_20d"] > 0)
+    ]
+    if len(sb_safe) < 10:
+        sb_safe = [r for r in valid if r.get("net20") is not None and r["_score"] < 0.92]
+    sb_longs = sorted(sb_safe, key=lambda r: (r["net20"], r.get("smart_retail_20d") or 0), reverse=True)[:10]
+    sb_all = [r for r in valid if r.get("net20") is not None]
+    sb_shorts = sorted(sb_all, key=lambda r: (r["net20"], -(r["_score"])))[:10]
+
+    # ② 推荐·大额增持 + 右侧动量 + 多机构共识
+    mc_pool = [r for r in valid if r.get("n_buyers_20d") is not None and r.get("smart_retail_20d") is not None]
+    if mc_pool:
+        rank_pct(mc_pool, lambda r: (r["n_buyers_20d"] - (r.get("n_sellers_20d") or 0), r["n_buyers_20d"]), "_rk_cons")
+        rank_pct(mc_pool, lambda r: r["smart_retail_20d"], "_rk_sr")
+        rank_pct(mc_pool, lambda r: r["_ma20"] if r["_ma20"] is not None else 0.0, "_rk_mom")
+        for r in mc_pool:
+            r["_mc_score"] = 0.45 * r["_rk_cons"] + 0.35 * r["_rk_sr"] + 0.20 * r["_rk_mom"]
+    mc_bull_pool = [
+        r for r in mc_pool
+        if r["n_buyers_20d"] >= 2 and r["smart_retail_20d"] > 0
+        and (r["_ma20"] is None or r["_ma20"] > 0)
+        and r["_score"] < 0.92
+        and (r.get("ccass_chg20") is None or r["ccass_chg20"] < 1.5)
+    ]
+    if len(mc_bull_pool) < 10:
+        mc_bull_pool = [r for r in mc_pool if r["n_buyers_20d"] >= 1 and (r["_ma20"] is None or r["_ma20"] > -2)]
+    mc_longs = sorted(mc_bull_pool, key=lambda r: r["_mc_score"], reverse=True)[:10]
+    mc_bear_pool = [r for r in mc_pool if r["_ma20"] is None or r["_ma20"] <= 0]
+    if len(mc_bear_pool) < 10:
+        mc_bear_pool = mc_pool
+    mc_shorts = sorted(mc_bear_pool, key=lambda r: r["_mc_score"])[:10]
+
+    # ③ 推荐·非对称多空组合（多头=南向/机构+右侧动量+排雷，空头=强度最剧烈+托管存仓/派发压制）
+    asym_l_pool = [
+        r for r in valid
+        if r.get("net20") is not None and r.get("smart_retail_20d") is not None
+        and r["_score"] < 0.90
+        and (r.get("ccass_chg20") is None or r["ccass_chg20"] < 1.5)
+    ]
+    if asym_l_pool:
+        rank_pct(asym_l_pool, lambda r: r["net20"], "_rk_al_sb")
+        rank_pct(asym_l_pool, lambda r: r["smart_retail_20d"], "_rk_al_sr")
+        rank_pct(asym_l_pool, lambda r: r["_ma20"] if r["_ma20"] is not None else 0.0, "_rk_al_mom")
+        for r in asym_l_pool:
+            r["_al_score"] = 0.45 * r["_rk_al_sb"] + 0.35 * r["_rk_al_sr"] + 0.20 * r["_rk_al_mom"]
+    asym_longs = sorted(asym_l_pool, key=lambda r: r["_al_score"], reverse=True)[:10]
+
+    rank_pct(valid, lambda r: r.get("ccass_chg20") if r.get("ccass_chg20") is not None else 0.0, "_rk_dep")
+    rank_pct(valid, lambda r: -(r.get("smart_retail_20d") if r.get("smart_retail_20d") is not None else 0.0), "_rk_sr_neg")
+    for r in valid:
+        r["_as_score"] = 0.55 * r["_score"] + 0.25 * r["_rk_dep"] + 0.20 * r["_rk_sr_neg"]
+    asym_shorts = sorted(valid, key=lambda r: r["_as_score"], reverse=True)[:10]
+
+    # ④ 推荐·筹码结构共振（ΔCR10>0 收货 + 机构vs散户>0 + 无突发存仓雷）
+    res_pool = [
+        r for r in valid
+        if r.get("cr10_chg20") is not None and r.get("smart_retail_20d") is not None
+    ]
+    if res_pool:
+        rank_pct(res_pool, lambda r: r["cr10_chg20"], "_rk_cr")
+        rank_pct(res_pool, lambda r: r["smart_retail_20d"], "_rk_res_sr")
+        rank_pct(res_pool, lambda r: -(r.get("ccass_chg20") if r.get("ccass_chg20") is not None else 0.0), "_rk_nodep")
+        for r in res_pool:
+            r["_res_score"] = 0.45 * r["_rk_cr"] + 0.40 * r["_rk_res_sr"] + 0.15 * r["_rk_nodep"]
+    res_bull = [
+        r for r in res_pool
+        if r["cr10_chg20"] > 0 and r["smart_retail_20d"] > 0
+        and (r.get("ccass_chg20") is None or r["ccass_chg20"] < 1.0)
+    ]
+    if len(res_bull) < 10:
+        res_bull = [r for r in res_pool if r["cr10_chg20"] >= 0 and r["smart_retail_20d"] >= 0]
+    res_longs = sorted(res_bull, key=lambda r: r["_res_score"], reverse=True)[:10]
+    res_shorts = sorted(res_pool, key=lambda r: r["_res_score"])[:10]
+
+    # ⑤–⑩ 基础与单维视角（保持与历史版本 100% 兼容）
     active_long_pool = [r for r in valid if r["_churn_raw"] >= 0.02 and r["_days"] >= 2]
     if len(active_long_pool) < 10:
         active_long_pool = valid
@@ -519,22 +647,23 @@ def build_picks(results):
         srt_s = sorted(valid, key=lambda r: r[score_key], reverse=True)
         return {"longs": [row(r) for r in srt_l[:10]], "shorts": [row(r) for r in srt_s[:10]]}
 
-    # 新研究维度 1：筹码集中度变动（ΔCR10 > 0 = 机构收货，ΔCR10 < 0 = 筹码派发）
     c_cr = [r for r in valid if r.get("cr10_chg20") is not None]
     cr_up = sorted(c_cr, key=lambda r: r["cr10_chg20"], reverse=True)[:10]
     cr_dn = sorted(c_cr, key=lambda r: r["cr10_chg20"])[:10]
 
-    # 新研究维度 2：机构+南向 vs 散户券商 20日背离度
     c_sr = [r for r in valid if r.get("smart_retail_20d") is not None]
     sr_bull = sorted(c_sr, key=lambda r: r["smart_retail_20d"], reverse=True)[:10]
     sr_bear = sorted(c_sr, key=lambda r: r["smart_retail_20d"])[:10]
 
-    # 新研究维度 3：CCASS 存仓异动预警（ΔCCASS% < 0 = 提货锁筹偏多，ΔCCASS% > 0 = 突发存仓/配售减持预警）
     c_dep = [r for r in valid if r.get("ccass_chg20") is not None]
     dep_lock = sorted(c_dep, key=lambda r: r["ccass_chg20"])[:10]
     dep_warn = sorted(c_dep, key=lambda r: r["ccass_chg20"], reverse=True)[:10]
 
     views = {
+        "sb_filtered": {"longs": [row(r) for r in sb_longs], "shorts": [row(r) for r in sb_shorts]},
+        "momentum_consensus": {"longs": [row(r) for r in mc_longs], "shorts": [row(r) for r in mc_shorts]},
+        "asymmetric_ls": {"longs": [row(r) for r in asym_longs], "shorts": [row(r) for r in asym_shorts]},
+        "chip_resonance": {"longs": [row(r) for r in res_longs], "shorts": [row(r) for r in res_shorts]},
         "composite": make_intensity_view("_score"),
         "concentration": {"longs": [row(r) for r in cr_up], "shorts": [row(r) for r in cr_dn]},
         "smart_money": {"longs": [row(r) for r in sr_bull], "shorts": [row(r) for r in sr_bear]},
@@ -542,12 +671,12 @@ def build_picks(results):
         "amount": make_intensity_view("_amt_w"),
         "churn": make_intensity_view("_churn_w"),
     }
-    top = views["composite"]
+    # 顶层 longs/shorts 采用「非对称最优多空」：多头=南向/机构右侧动量，空头=强度最剧烈+存仓压制（兼容 brief/ticker/portfolio）
+    top = views["asymmetric_ls"]
     return {
         "asof": max((r["date"] for r in valid), default=""),
         "generated": now_str(),
-        "method": "对称综合强度榜（默认）：55%×20日标准化变动率分位 + 45%×转移金额分位（双低=最安静→看好，双高=最剧烈→看空），"
-                  "已剔除停牌/零变动异常股并做 p99 截尾。同步提供筹码集中度(ΔCR10)、机构vs散户背离、CCASS存仓预警等研究视角。",
+        "method": "按 10 年回测稳健度排序的多维度实时榜单：优先推荐①南向净流入+排雷、②大额增持+右侧动量+多机构共识、③非对称多空组合、④筹码结构共振，同时保留⑤综合强度（排雷基准）及单维度视角。",
         "views": views,
         "longs": top["longs"],
         "shorts": top["shorts"],
