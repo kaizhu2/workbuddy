@@ -6,9 +6,11 @@
 <title>港股通入通分析 · HK Connect Inclusion</title>
 <meta name="description" content="港股通纳入与剔除规则、市值门槛测算、历史调整时间表、未来展望，以及入通/剔除前后股价与成交量走势研究。">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=2">
 <script src="../lockup/vendor/echarts.min.js"></script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e72b9e87e2f44a6da3078e6bab01fa79"}'></script><!-- End Cloudflare Web Analytics -->
 <link rel="stylesheet" href="../shared/unified-ui.css">
 <script src="../shared/unified-echarts.js"></script>
 </head>
@@ -20,9 +22,9 @@
       <a href="./index.html" class="on">总览</a>
     </nav>
     <div class="asof">
-      <span class="upd-stamp">数据截止 <b id="asof">—</b></span>
+      <span class="upd-stamp">数据基准 <b id="asof">—</b></span>
       <span class="upd-stamp est">门槛估算 <b id="estAsOf">—</b></span>
-      <button class="upd-btn" id="updBtn" title="在线抓取最新港股行情，重新估算入通门槛">⟳ 更新数据</button>
+      <button class="upd-btn" id="updBtn" title="在线抓取最新港股行情，按滚动12月均值口径重算门槛与候选名单">⟳ 更新数据</button>
       <span class="upd-msg" id="updMsg"></span>
     </div>
   </div>
@@ -46,12 +48,12 @@
   <!-- 个股查询 -->
   <section id="lookup">
     <div class="sh"><span class="en">01 / Stock Lookup</span><h2>个股入通 / 剔除走势查询</h2><div class="line"></div></div>
-    <p class="sub">输入 <b>港股 5 位代码</b>（如 00700、09988、01810）或股票名称，生成该标的<b>入通 / 剔除日前后</b>的股价与成交量走势图；若同一标的同时存在入通与剔除记录，可勾选事件类型分别查看。图中<b class="up">红色虚线</b>标注事件日（覆盖 <b>1210 只港股</b>，最长回溯至 2021-12，近一年为日线、更早为周线），<b>上方面板为收盘价</b>、<b>下方为成交量柱状图（红涨绿跌）</b>。</p>
+    <p class="sub">输入 <b>港股 5 位代码</b>（如 00700、09988、01810）或股票名称，生成该标的<b>入通 / 剔除日前后</b>的股价与成交量走势图；若同一标的同时存在入通与剔除记录，可勾选事件类型分别查看。图中<b class="up">红色虚线</b>标注入通日、<b class="down">绿色虚线</b>标注剔除日（覆盖 <b>1210 只港股</b>，最长回溯至 2021-12，近一年为日线、更早为周线），<b>上方面板为前复权收盘价</b>、<b>下方为成交量柱状图（红涨绿跌）</b>。</p>
     <div class="panel pad">
       <div class="sk-bar">
         <div class="sk-field">
           <svg class="ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.6"></circle><path d="M10.5 10.5 14 14" stroke-linecap="round"></path></svg>
-          <input id="skInput" type="text" placeholder="输入代码或名称：00700 / 09988 / 微创医疗" autocomplete="off" spellcheck="false">
+          <input id="skInput" type="text" placeholder="输入代码或名称：00700 / 09988 / 阿里 / 微创医疗" autocomplete="off" spellcheck="false">
           <div class="sk-suggest" id="skSuggest"></div>
         </div>
         <button class="btn sk-btn" id="skBtn">生成走势</button>
@@ -70,21 +72,29 @@
     <!-- 整体入通/剔除前后走势 -->
     <div class="panel pad" style="margin-top:16px">
       <div class="ptitle">整体入通 / 剔除前后走势（事件研究法）</div>
-      <p class="psub">以事件日为 0 点，展示前后 <b>30 / 60 个交易日</b>的等权重平均累计涨跌幅。入通可按类型切换分类查看。</p>
-      <div class="curve-tabs" id="curveTabs">
-        <button class="ctab on" data-curve="allin">全部入通</button>
-        <button class="ctab" data-curve="ipo">IPO新股入通</button>
-        <button class="ctab" data-curve="old">老股-市值上涨纳入</button>
-        <button class="ctab" data-curve="ah">AH上市入通</button>
-        <button class="ctab" data-curve="usdual">美股双重上市入通</button>
-        <button class="ctab" data-curve="exit">剔除</button>
+      <p class="psub">展示事件日前后 <b>30 / 60 个交易日</b>的等权重平均累计涨跌幅。默认以<b>事件日前一日（T-1 收盘价）为 0% 基准</b>，完整保留事件日（T=0）当天的真实涨跌与跳空；也可切换为<b>窗口起点（T-30=0%）</b>观察全程收益，或切换为<b>事件日收盘（T=0=0%）</b>测算当日收盘买入后的后 60 日表现。</p>
+      <div class="curve-bar">
+        <div class="curve-tabs" id="curveTabs">
+          <button class="ctab on" data-curve="allin">全部入通</button>
+          <button class="ctab" data-curve="ipo">IPO新股入通</button>
+          <button class="ctab" data-curve="old">老股-市值上涨纳入</button>
+          <button class="ctab" data-curve="ah">AH上市入通</button>
+          <button class="ctab" data-curve="usdual">美股双重上市入通</button>
+          <button class="ctab" data-curve="exit">剔除</button>
+        </div>
+        <div class="base-tabs" id="baseTabs" title="切换累计涨跌幅的 0% 基准日">
+          <span class="base-lbl">基准日</span>
+          <button class="btab on" data-base="t-1">T-1 前一日</button>
+          <button class="btab" data-base="t-30">T-30 起点</button>
+          <button class="btab" data-base="t0">T=0 事件日</button>
+        </div>
       </div>
       <div class="curve-meta" id="curveMeta"></div>
       <div id="curveChart" class="chart-box curve-chart"></div>
-      <p class="note-sm">点击上方图例标签切换事件类型；下方明细表可筛选、排序、导出，点击任意行查看该股完整走势。</p>
+      <p class="note-sm">提示：原版以 T=0 事件日收盘为 0% 会把事件当日的暴跌倒扣回 T-1，造成「入通前 30 日涨幅被低估」的视觉错觉；切换至 T-1 或 T-30 基准即可与上方 KPI 口径直观对齐。</p>
     </div>
 
-    <!-- 事件样本明细：数据已在 data.js 中，新增可视化表格 -->
+    <!-- 事件样本明细 -->
     <div class="panel pad" style="margin-top:16px">
       <div class="ptitle">事件样本明细（<span id="evCount">—</span> 只）</div>
       <p class="psub">逐只列示入通 / 剔除事件前后的价格表现。表头可排序，支持按子类筛选与导出 CSV，点击行跳转个股走势。</p>
@@ -95,7 +105,7 @@
   <!-- 市值测算 -->
   <section id="screen">
     <div class="sh"><span class="en">02 / Market Cap Screening</span><h2>市值门槛测算：潜在纳入与剔除</h2><div class="line"></div></div>
-    <p class="sub">12个月平均市值按 <b>2024 新规</b>（每日市值均值，剔除停牌日）测算。规则下限为纳入 50 亿 / 调出 40 亿港元。以港交所官方上市证券名单（2026-12-08，主板普通股 + 房托基金共 2465 只、总市值 41.1 万亿港元，不含 -T 外股 / ETF / GEM / 权证及人民币柜台重复）按累计市值覆盖率边界实算（过去 12 个月日均市值口径）：纳入线约 <b class="up">92 亿</b>、剔除线约 <b class="up">60 亿</b>港元。若以当前时点市值计约为 78 亿 / 47 亿——市场自 9 月高点回落，门槛仍将随 12 个月均值窗口滚动下移。点击右上角<b>「更新数据」</b>可在线抓取最新行情实时重算门槛；页面亦于每日<b>凌晨 4:43</b> 自动估算并推送更新。</p>
+    <p class="sub">12个月平均市值按 <b>2024 新规</b>（每日市值均值，剔除停牌日）测算。规则下限为纳入 50 亿 / 调出 40 亿港元。以港交所官方上市证券名单（基准日 <b id="txtBaseAsOf">2026-12-08</b>，主板普通股 + 房托基金共 2465 只，不含 -T 外股 / ETF / GEM / 权证及人民币柜台重复）按累计市值覆盖率边界（新进入 94% / 缓冲退出 96%）滚动实算：最新滚动 12 月均市值口径纳入线约 <b class="up" id="txtEntryDyn">—</b>、剔除线约 <b class="up" id="txtExitDyn">—</b> 港元；现价时点口径约 <b id="txtEntryNow">—</b> / <b id="txtExitNow">—</b> 港元。点击右上角<b>「更新数据」</b>可在线抓取最新行情，按自基准日起已过交易日权重滚动重算门槛与候选池；后台亦于每日 <b>04:43 / 12:43 / 16:30</b> 自动估算并推送更新。</p>
     <div class="grid2">
       <div class="panel pad">
         <div class="ptitle">未入通候选 · 12月均市值 vs 成交额</div>
@@ -104,7 +114,7 @@
       </div>
       <div class="panel pad">
         <div class="ptitle">存量标的 · 调出风险分布（非A+H）</div>
-        <p class="psub">红=高风险(&lt;40亿) 橙=中风险(40-60亿) · 点击散点查看个股走势</p>
+        <p class="psub">红=高风险(&lt;40亿) 橙=中风险(40-动态线) 绿=安全 · 点击散点查看个股走势</p>
         <div id="chartExit" class="chart-box"></div>
       </div>
     </div>
@@ -123,19 +133,17 @@
     <div class="sh"><span class="en">03 / Adjustment History & Outlook</span><h2>港股通调整批次时间表</h2><div class="line"></div></div>
     <p class="sub">按<b>生效日倒序</b>排列，点击批次可展开<b>完整调入 / 调出名单</b>。依据交易所公告及权威媒体整理，已剔除 ETF 数据及改名等噪音。绿色=定期检讨，蓝色=临时调整，紫色=未来窗口。</p>
 
-    <!-- 未来可确定的时间表 -->
     <div class="future-hd"><span class="en">FORWARD LOOKING · 按现行规则可确定的窗口</span></div>
     <div class="future-grid" id="futureGrid"></div>
 
-    <!-- 历史批次 -->
     <div class="future-hd" style="margin-top:22px"><span class="en">HISTORICAL · 历史调整批次（点击展开名单）</span></div>
     <div class="timeline-list" id="timelineList"></div>
   </section>
 
-  <div class="disclaimer">本报告基于公开数据整理测算，仅供研究参考，不构成投资建议。数据来源：上交所、深交所、恒生指数公司、东方财富。</div>
+  <div class="disclaimer">本报告基于公开数据整理测算，仅供研究参考，不构成投资建议。数据来源：上交所、深交所、恒生指数公司、东方财富、腾讯行情。</div>
 </div>
 
-<script src="./data.js"></script>
-<script src="./app.js"></script>
+<script src="./data.js?v=2"></script>
+<script src="./app.js?v=2"></script>
 </body>
 </html>

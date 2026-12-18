@@ -1,12 +1,12 @@
 name: rutongfenxi-daily
 
-# 港股通入通分析页：每日门槛估算。
-# 北京时间 04:43 = UTC 20:43（GitHub Actions 排程使用 UTC）。
-# 本仓库排程实测偶有延迟/丢弃，故增加北京时间 12:43 兜底；脚本幂等，无变化不提交。
+# 港股通入通分析页：每日滚动12月均值门槛估算 + 候选池/KPI联动刷新。
+# 北京时间 04:43 (UTC 20:43) / 12:43 (UTC 04:43) / 16:30 收盘后 (UTC 08:30)。
 on:
   schedule:
-    - cron: "43 20 * * *"   # 北京 04:43（主）
-    - cron: "43 4 * * *"    # 北京 12:43（兜底）
+    - cron: "43 20 * * *"    # 北京 04:43（盘前主任务）
+    - cron: "43 4 * * *"     # 北京 12:43（午间兜底）
+    - cron: "30 8 * * 1-5"   # 北京 16:30（港股收盘后当日最新市值）
   workflow_dispatch: {}
 
 permissions:
@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -30,7 +32,7 @@ jobs:
       - name: Install deps
         run: pip install --quiet requests
 
-      - name: 抓取实时行情并估算门槛
+      - name: 抓取实时行情并滚动估算门槛与候选池
         working-directory: rutongfenxi
         run: python3 daily_update.py
 
@@ -41,9 +43,20 @@ jobs:
           git add rutongfenxi/data.js
           if git diff --cached --quiet; then
             echo "门槛估算无变化，跳过提交"
-          else
-            git commit -m "data(rutongfenxi): 入通门槛每日估算 $(TZ=Asia/Shanghai date +'%F %H:%M')"
-            git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
-            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+            exit 0
           fi
+          git commit -m "data(rutongfenxi): 入通门槛每日估算 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+          for i in 1 2 3 4; do
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              sleep $((15 * i))
+              continue
+            fi
+            if git push; then
+              exit 0
+            fi
+            sleep $((15 * i))
+          done
+          echo "Push failed after 4 attempts"
+          exit 1

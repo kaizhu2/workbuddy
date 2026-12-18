@@ -1,4 +1,4 @@
-/* 港股通入通分析 - 交互逻辑 */
+/* 港股通入通分析 - 交互逻辑 (基准日切换 + 滚动12月均值联动 + 零横向溢出图表) */
 (function(){
   const D = window.RT_DATA;
   const $ = id => document.getElementById(id);
@@ -20,104 +20,140 @@
 
   const UP='#c8322b', DOWN='#1f8a5f', BLUE='#2b5f8a', PURPLE='#5b4a8a', GOLD='#a9812f';
   const fmt=(v,d=1)=> (v==null||isNaN(v))?'—':Number(v).toFixed(d);
-  let chartEntryInst=null, chartExitInst=null, resizeBound=false;
+  const sgn=(v,d=1)=> (v==null||isNaN(v))?'—':((Number(v)>0?'+':'')+Number(v).toFixed(d));
+  let chartEntryInst=null, chartExitInst=null, curChart=null, curveChart=null, resizeBound=false;
   function bindResize(){
     if(resizeBound) return;
     resizeBound=true;
-    window.addEventListener('resize',()=>{ if(chartEntryInst)chartEntryInst.resize(); if(chartExitInst)chartExitInst.resize(); });
+    window.addEventListener('resize',()=>{
+      if(chartEntryInst) chartEntryInst.resize();
+      if(chartExitInst) chartExitInst.resize();
+      if(curveChart) curveChart.resize();
+      if(curChart) curChart.resize();
+    });
   }
 
-  /* ---------- KPI ---------- */
+  /* ---------- KPI 与动态门槛文字 ---------- */
   function renderKPI(){
-    $('asof').textContent = D.asof;
-    $('estAsOf').textContent = D.threshold.est_asof || D.asof;
     const t=D.threshold, k=D.kpi;
+    $('asof').textContent = t.base_asof || D.asof;
+    $('estAsOf').textContent = t.est_asof || D.asof;
+    if($('txtBaseAsOf')) $('txtBaseAsOf').textContent = t.base_asof || D.asof;
+    if($('txtEntryDyn')) $('txtEntryDyn').textContent = fmt(t.entry_dyn, 1) + ' 亿';
+    if($('txtExitDyn'))  $('txtExitDyn').textContent  = fmt(t.exit_dyn, 1) + ' 亿';
+    if($('txtEntryNow')) $('txtEntryNow').textContent = fmt(t.entry_now, 1) + ' 亿';
+    if($('txtExitNow'))  $('txtExitNow').textContent  = fmt(t.exit_now, 1) + ' 亿';
+
     const nowTip = t.entry_now ? ` · 现价口径 ${t.entry_now}亿` : '';
     const nowTipExit = t.exit_now ? ` · 现价口径 ${t.exit_now}亿` : '';
     const cards=[
-      {k:'纳入门槛（规则 / 实算）',v:`${t.entry_rule} / ${t.entry_dyn}亿`,s:'港元 · 12月均市值'+nowTip,c:''},
+      {k:'纳入门槛（规则 / 实算）',v:`${t.entry_rule} / ${t.entry_dyn}亿`,s:'港元 · 滚动12月均市值'+nowTip,c:''},
       {k:'剔除门槛（规则 / 实算）',v:`${t.exit_rule} / ${t.exit_dyn}亿`,s:'港元 · 缓冲机制'+nowTipExit,c:''},
-      {k:'市值达标候选',v:k.n_entry,s:'12月均市值≥'+D.threshold.entry_dyn+'亿',c:'hl'},
-      {k:'市值接近候选',v:k.n_near,s:D.threshold.entry_rule+'-'+D.threshold.entry_dyn+'亿 · 需观察',c:''},
+      {k:'市值达标候选',v:k.n_entry,s:'12月均市值 ≥ '+t.entry_dyn+'亿',c:'hl'},
+      {k:'市值接近候选',v:k.n_near,s:t.entry_rule+'-'+t.entry_dyn+'亿 · 需观察',c:''},
       {k:'IPO入通前 / 后',v:`${k.ipo_pre>0?'+':''}${k.ipo_pre}% / ${k.ipo_post}%`,s:`前30日 / 后60日 · ${k.ipo_n}只`,c:'gn'},
       {k:'剔除后60日',v:`${k.exit_post>0?'+':''}${k.exit_post}%`,s:'平均涨跌幅',c:'gn'},
     ];
     $('kpis').innerHTML = cards.map(c=>`<div class="kpi ${c.c}"><div class="k">${c.k}</div><div class="v">${c.v}</div><div class="s">${c.s}</div></div>`).join('');
-    $('keyFind').innerHTML = `<b>关键发现：</b>① 规则下限纳入50亿/调出40亿，但按恒生综指累计市值覆盖率边界（新进入94% / 退出96%）以过去12个月日均市值实算的当前门槛约<b class="up">${t.entry_dyn}亿/${t.exit_dyn}亿</b>；A+H股不受40亿调出限制，W股首次纳入需183日日均≥200亿+成交≥60亿。② 2024年8月新规将市值计算改为「每日市值均值」，堵住月末突击。③ IPO新股入通前30日平均<b class="up">+${k.ipo_pre}%</b>（炒预期），入通后60日平均<b class="down">${k.ipo_post}%</b>，<b>${k.ipo_n}只样本全部下跌</b>（利好兑现）。④ 剔除后60日平均<b class="down">${k.exit_post}%</b>，被动资金撤离效应显著。`;
+    $('keyFind').innerHTML = `<b>关键发现：</b>① 规则下限纳入 50 亿 / 调出 40 亿，按恒生综指累计市值覆盖率边界（新进入 94% / 退出 96%）以滚动 12 个月日均市值实算的当前门槛约 <b class="up">${t.entry_dyn}亿 / ${t.exit_dyn}亿</b>（现价时点口径 ${t.entry_now}亿 / ${t.exit_now}亿）；A+H 股不受 40 亿调出限制，W 股首次纳入需 183 日日均 ≥ 200 亿 + 成交 ≥ 60 亿。② 2024 年 8 月新规将市值计算改为「每日市值均值」，堵住月末突击。③ IPO 新股入通前 30 日平均 <b class="up">+${k.ipo_pre}%</b>（炒预期），入通后 60 日平均 <b class="down">${k.ipo_post}%</b>，<b>${k.ipo_n} 只样本全部下跌</b>（利好兑现）。④ 剔除后 60 日平均 <b class="down">${k.exit_post}%</b>，被动资金撤离效应显著。`;
   }
 
   /* ---------- 散点图: 纳入候选 ---------- */
   function chartEntry(){
     const el=$('chartEntry');
+    if(!el) return;
     if(chartEntryInst) chartEntryInst.dispose();
     chartEntryInst=echarts.init(el); const chart=chartEntryInst;
-    const cats={'达标':'达标(≥'+D.threshold.entry_dyn+'亿)','接近':'接近('+D.threshold.entry_rule+'-'+D.threshold.entry_dyn+'亿)','W股':'W股限制','市值不足':'市值不足'};
+    const eDyn = Number(D.threshold.entry_dyn || 92);
+    const eRule = Number(D.threshold.entry_rule || 50);
+    const cats={'达标':'达标(≥'+eDyn+'亿)','接近':'接近('+eRule+'-'+eDyn+'亿)','W股':'W股限制','市值不足':'市值不足'};
     const color={'达标':UP,'接近':'#e8833a','W股':PURPLE,'市值不足':'#9aa2aa'};
     const groups={};
+    let maxAvg = 250, maxAmt = 2;
     D.entry.forEach(r=>{
-      let g='达标';
+      if(r.avg > maxAvg) maxAvg = r.avg;
+      if(r.amt > maxAmt) maxAmt = r.amt;
+      let g='市值不足';
       if(r.flag.indexOf('W股')>=0) g='W股';
+      else if(r.flag.indexOf('达标')>=0) g='达标';
       else if(r.flag.indexOf('接近')>=0) g='接近';
       (groups[g]=groups[g]||[]).push(r);
     });
+    const xMax = Math.ceil(maxAvg * 1.15 / 50) * 50;
+    const yMax = Math.max(2, Math.ceil(maxAmt * 1.2));
     const series=Object.keys(groups).map(g=>({
       name:cats[g],type:'scatter',
-      data:groups[g].map(r=>[r.avg,r.amt,r.name,r.code]),
-      symbolSize:v=>Math.max(8,Math.min(22,Math.log10(v[0]+1)*6)),
-      itemStyle:{color:color[g],opacity:.82,borderColor:'#fff',borderWidth:.5},
+      // log Y轴禁止出现0，用 0.0005 兜底定位，tooltip 展示真实 r.amt (data[4])
+      data:groups[g].map(r=>[r.avg, Math.max(0.0005, r.amt || 0), r.name, r.code, r.amt, r.cur]),
+      symbolSize:v=>Math.max(8,Math.min(20,Math.log10(v[0]+1)*5.5)),
+      itemStyle:{color:color[g],opacity:.84,borderColor:'#fff',borderWidth:.6},
       emphasis:{focus:'series',scale:1.3,label:{show:true,formatter:p=>p.data[2],position:'top',fontSize:10,fontWeight:'bold',color:'#101418'}},
-      animationDelay:idx=>idx*8,
-      animationEasing:'elasticOut'
     }));
+    series.push(
+      {type:'line',data:[[eDyn,.0005],[eDyn,yMax]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1.2},silent:true,tooltip:{show:false},
+        markPoint:{silent:true,symbol:'none',data:[{coord:[eDyn,yMax],label:{show:true,formatter:`动态线 ${eDyn}亿`,position:'insideTopRight',fontSize:9.5,color:UP}}]}},
+      {type:'line',data:[[eRule,.0005],[eRule,yMax]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1.1},silent:true,tooltip:{show:false}}
+    );
     chart.setOption({
-      tooltip:{trigger:'item',formatter:p=>`<b>${p.data[2]} (${p.data[3]})</b><br>12月均市值: ${fmt(p.data[0])}亿<br>成交额: ${fmt(p.data[1],3)}亿`},
-      legend:{top:0,textStyle:{fontSize:10,color:'#6b7580'}},
-      grid:{left:52,right:14,top:30,bottom:34},
-      xAxis:{type:'log',name:'市值(亿)',nameLocation:'middle',nameGap:22,min:20,max:250,
-        axisLabel:{fontSize:9,color:'#6b7580',formatter:v=>v},splitLine:{lineStyle:{color:'#eef1f4'}},axisLine:{lineStyle:{color:'#e3e6ea'}}},
-      yAxis:{type:'log',name:'成交额(亿)',min:.0005,max:2,axisLabel:{fontSize:9,color:'#6b7580',formatter:v=>v},splitLine:{lineStyle:{color:'#eef1f4'}}},
+      backgroundColor:'transparent', animation:false,
+      tooltip:{trigger:'item',confine:true,formatter:p=>`<b>${p.data[2]} (${p.data[3]})</b><br>12月均市值: <b>${fmt(p.data[0])}亿</b><br>最新现价市值: ${fmt(p.data[5])}亿<br>日均成交额: ${fmt(p.data[4],3)}亿`},
+      legend:{top:0,textStyle:{fontSize:10.5,color:'#6b7580'}},
+      grid:{left:16,right:18,top:34,bottom:28,containLabel:true},
+      xAxis:{type:'log',name:'12月均市值(亿)',nameLocation:'middle',nameGap:20,min:25,max:xMax,
+        axisLabel:{fontSize:9.5,color:'#6b7580',formatter:v=>v},splitLine:{lineStyle:{color:'#eef1f4'}},axisLine:{lineStyle:{color:'#e3e6ea'}}},
+      yAxis:{type:'log',name:'成交额(亿)',min:.0005,max:yMax,axisLabel:{fontSize:9.5,color:'#6b7580',formatter:v=>v},splitLine:{lineStyle:{color:'#eef1f4'}}},
       series,
-      animation:true,animationDuration:900,animationEasing:'cubicOut'
     });
-    // 门槛线
-    chart.setOption({series:series.concat([
-      {type:'line',data:[[D.threshold.entry_dyn,.0005],[D.threshold.entry_dyn,2]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1},silent:true,tooltip:{show:false}},
-      {type:'line',data:[[50,.0005],[50,2]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1},silent:true,tooltip:{show:false}}
-    ])});
     chart.on('click',p=>{
       if(p.data&&p.data.length>=4&&/^\d{5}$/.test(String(p.data[3]))) gotoStock(p.data[3]);
     });
     bindResize();
   }
 
-  /* ---------- 剔除候选图 ---------- */
+  /* ---------- 剔除候选图 (修复双setOption覆盖与tooltip错显数字bug) ---------- */
   function chartExit(){
     const el=$('chartExit');
+    if(!el) return;
     if(chartExitInst) chartExitInst.dispose();
     chartExitInst=echarts.init(el); const chart=chartExitInst;
-    const hi=D.exit.filter(r=>r.risk.indexOf('高')>=0), mid=D.exit.filter(r=>r.risk.indexOf('中')>=0);
+    const xRule = Number(D.threshold.exit_rule || 40);
+    const xDyn  = Number(D.threshold.exit_dyn || 60);
+    const all = D.exit.slice().sort((a,b)=>a.avg-b.avg);
+    const avgs = all.map(r=>r.avg);
+    const xMin = Math.max(0, Math.floor((Math.min(30, ...(avgs.length?avgs:[30])) - 4) / 5) * 5);
+    const xMax = Math.ceil((Math.max(xDyn + 6, ...(avgs.length?avgs:[65])) + 4) / 5) * 5;
+
+    // 确定性抖动分布，避免市值接近的散点重叠在一起
+    const jitter = (idx, base) => +(base + ((idx % 5) - 2) * 0.14).toFixed(2);
+    const hi   = all.filter(r=>r.risk.indexOf('高')>=0).map((r,i)=>[r.avg, jitter(i, 1.0), r.name, r.code, r.risk, r.cur]);
+    const mid  = all.filter(r=>r.risk.indexOf('中')>=0).map((r,i)=>[r.avg, jitter(i, 2.0), r.name, r.code, r.risk, r.cur]);
+    const safe = all.filter(r=>r.risk.indexOf('安全')>=0).map((r,i)=>[r.avg, jitter(i, 2.8), r.name, r.code, r.risk, r.cur]);
+
+    const series = [
+      {name:`高风险(<${xRule}亿)`,type:'scatter',symbolSize:13,itemStyle:{color:UP,borderColor:'#fff',borderWidth:.6},
+        emphasis:{scale:1.3,label:{show:true,formatter:p=>p.data[2],position:'top',fontSize:10,fontWeight:'bold',color:'#101418'}},data:hi},
+      {name:`中风险(${xRule}-${xDyn}亿)`,type:'scatter',symbolSize:10,itemStyle:{color:'#e8833a',opacity:.85,borderColor:'#fff',borderWidth:.6},
+        emphasis:{scale:1.3,label:{show:true,formatter:p=>p.data[2],position:'top',fontSize:10,fontWeight:'bold',color:'#101418'}},data:mid},
+    ];
+    if(safe.length){
+      series.push({name:`安全(≥${xDyn}亿)`,type:'scatter',symbolSize:9,itemStyle:{color:DOWN,opacity:.8,borderColor:'#fff',borderWidth:.6},
+        emphasis:{scale:1.3,label:{show:true,formatter:p=>p.data[2],position:'top',fontSize:10,fontWeight:'bold',color:'#101418'}},data:safe});
+    }
+    series.push(
+      {type:'line',data:[[xRule,0.3],[xRule,3.4]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1.2},silent:true,tooltip:{show:false},
+        markPoint:{silent:true,symbol:'none',data:[{coord:[xRule,3.35],label:{show:true,formatter:`规则线 ${xRule}亿`,position:'insideTopLeft',fontSize:9.5,color:UP}}]}},
+      {type:'line',data:[[xDyn,0.3],[xDyn,3.4]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1.2},silent:true,tooltip:{show:false},
+        markPoint:{silent:true,symbol:'none',data:[{coord:[xDyn,3.35],label:{show:true,formatter:`动态线 ${xDyn}亿`,position:'insideTopRight',fontSize:9.5,color:'#b56500'}}]}}
+    );
+
     chart.setOption({
-      tooltip:{trigger:'item',formatter:p=>`<b>${p.data[2]} (${p.data[3]})</b><br>12月均市值: ${fmt(p.data[0])}亿<br>${p.data[1]}`},
-      legend:{top:0,textStyle:{fontSize:10,color:'#6b7580'}},
-      grid:{left:100,right:16,top:30,bottom:34},
-      xAxis:{type:'value',name:'市值(亿)',min:30,max:70,nameLocation:'middle',nameGap:22,axisLabel:{fontSize:9,color:'#6b7580'},splitLine:{lineStyle:{color:'#eef1f4'}}},
-      yAxis:{type:'category',data:[],axisLabel:{fontSize:9,color:'#6b7580'}},
-      series:[
-        {name:'高风险(<40亿)',type:'scatter',data:hi.map(r=>[r.avg,'高风险',r.name]),symbolSize:14,itemStyle:{color:UP}},
-        {name:'中风险('+D.threshold.exit_rule+'-'+D.threshold.exit_dyn+'亿)',type:'scatter',data:mid.map(r=>[r.avg,'中风险',r.name]),symbolSize:10,itemStyle:{color:'#e8833a',opacity:.8}}
-      ]
-    });
-    // 用自定义y分布: 改为散点在x轴抖动
-    const all=D.exit.slice().sort((a,b)=>a.avg-b.avg);
-    const data=all.map((r,i)=>[r.avg, i%2===0?1:2, r.name, r.risk]);
-    chart.setOption({
-      yAxis:{type:'value',min:0,max:3,show:false},
-      series:[
-        {name:'高风险(<40亿)',type:'scatter',symbolSize:13,itemStyle:{color:UP},data:all.filter(r=>r.risk.indexOf('高')>=0).map(r=>[r.avg,1,r.name,r.code])},
-        {name:'中风险('+D.threshold.exit_rule+'-'+D.threshold.exit_dyn+'亿)',type:'scatter',symbolSize:9,itemStyle:{color:'#e8833a',opacity:.8},data:all.filter(r=>r.risk.indexOf('中')>=0).map(r=>[r.avg,2,r.name,r.code])},
-        {type:'line',data:[[40,0],[40,3]],symbol:'none',lineStyle:{color:UP,type:'dashed',width:1},silent:true,tooltip:{show:false}},
-        {type:'line',data:[[D.threshold.exit_dyn,0],[D.threshold.exit_dyn,3]],symbol:'none',lineStyle:{color:'#e8833a',type:'dashed',width:1},silent:true,tooltip:{show:false}}
-      ]
+      backgroundColor:'transparent', animation:false,
+      tooltip:{trigger:'item',confine:true,formatter:p=>`<b>${p.data[2]} (${p.data[3]})</b><br>12月均市值: <b>${fmt(p.data[0])}亿</b><br>最新现价市值: ${fmt(p.data[5])}亿<br>状态: ${p.data[4]}`},
+      legend:{top:0,textStyle:{fontSize:10.5,color:'#6b7580'}},
+      grid:{left:16,right:18,top:34,bottom:28,containLabel:true},
+      xAxis:{type:'value',name:'12月均市值(亿)',min:xMin,max:xMax,nameLocation:'middle',nameGap:20,axisLabel:{fontSize:9.5,color:'#6b7580'},splitLine:{lineStyle:{color:'#eef1f4'}}},
+      yAxis:{type:'value',min:0.3,max:3.5,show:false},
+      series,
     });
     chart.on('click',p=>{
       if(p.data&&p.data.length>=4&&/^\d{5}$/.test(String(p.data[3]))) gotoStock(p.data[3]);
@@ -125,16 +161,13 @@
     bindResize();
   }
 
-  /* ---------- 通用表格：筛选 / 排序 / 导出 / 行点击 ----------
-     cfg={box, rows, cols:[{k,label,type,tag}], filters:[{v,label,match}], searchKeys,
-          sortKey, sortDir, fileName, title}
-  */
+  /* ---------- 通用表格：筛选 / 排序 / 导出 / 行点击 ---------- */
   function makeTable(cfg){
     const state={filter:cfg.filters&&cfg.filters.length?cfg.filters[0].v:'__all__',
                  q:'', sortKey:cfg.sortKey, sortDir:cfg.sortDir||1};
     const box=$(cfg.box);
     if(!box) return;
-    const tagCls=v=>v&&v.indexOf('高')>=0?'t-red':v&&(v.indexOf('达标')>=0||v.indexOf('纳入')>=0)?'t-red':v&&v.indexOf('中')>=0?'t-org':v&&v.indexOf('剔除')>=0?'t-grn':'t-gry';
+    const tagCls=v=>v&&v.indexOf('高')>=0?'t-red':v&&(v.indexOf('达标')>=0||v.indexOf('纳入')>=0)?'t-red':v&&v.indexOf('中')>=0?'t-org':v&&(v.indexOf('剔除')>=0||v.indexOf('安全')>=0)?'t-grn':'t-gry';
     function cell(r,c){
       const v=r[c.k];
       if(c.type==='tag') return `<td><span class="tag ${tagCls(String(v))}">${v==null?'—':v}</span></td>`;
@@ -220,11 +253,12 @@
 
   /* ---------- 表格 ---------- */
   function renderTables(){
+    const stamp = D.threshold.est_asof || D.asof;
     makeTable({
-      box:'tblEntry', rows:D.entry.slice(), fileName:'港股通_潜在纳入_'+D.asof+'.csv',
+      box:'tblEntry', rows:D.entry.slice(), fileName:'港股通_潜在纳入_'+stamp+'.csv',
       cols:[
         {k:'code',label:'代码',type:'code'},{k:'name',label:'名称',type:'nm',sort:false},
-        {k:'avg',label:'12月均市值',type:'num',unit:'亿'},{k:'cur',label:'当前市值',type:'num',unit:'亿'},
+        {k:'avg',label:'滚动12月均市值',type:'num',unit:'亿'},{k:'cur',label:'最新市值',type:'num',unit:'亿'},
         {k:'amt',label:'成交额',type:'num',d:3,unit:'亿'},{k:'flag',label:'判定',type:'tag'}
       ],
       filters:[{v:'__all__',label:'全部'},{v:'达标',label:'达标',match:r=>r.flag.indexOf('达标')>=0},
@@ -232,14 +266,15 @@
       searchKeys:['code','name'], sortKey:'avg', sortDir:-1
     });
     makeTable({
-      box:'tblExit', rows:D.exit.slice(), fileName:'港股通_调出风险_'+D.asof+'.csv',
+      box:'tblExit', rows:D.exit.slice(), fileName:'港股通_调出风险_'+stamp+'.csv',
       cols:[
         {k:'code',label:'代码',type:'code'},{k:'name',label:'名称',type:'nm',sort:false},
-        {k:'ah',label:'A+H',type:'bool',sort:false},{k:'avg',label:'12月均市值',type:'num',unit:'亿'},
-        {k:'cur',label:'当前市值',type:'num',unit:'亿'},{k:'risk',label:'风险',type:'tag'}
+        {k:'ah',label:'A+H',type:'bool',sort:false},{k:'avg',label:'滚动12月均市值',type:'num',unit:'亿'},
+        {k:'cur',label:'最新市值',type:'num',unit:'亿'},{k:'risk',label:'风险',type:'tag'}
       ],
       filters:[{v:'__all__',label:'全部'},{v:'高',label:'高风险',match:r=>r.risk.indexOf('高')>=0},
-               {v:'中',label:'中风险',match:r=>r.risk.indexOf('中')>=0}],
+               {v:'中',label:'中风险',match:r=>r.risk.indexOf('中')>=0},
+               {v:'安全',label:'已脱离风险',match:r=>r.risk.indexOf('安全')>=0}],
       searchKeys:['code','name'], sortKey:'avg', sortDir:1
     });
     if(D.priceEvents&&D.priceEvents.length){
@@ -250,11 +285,11 @@
           {k:'代码',label:'代码',type:'code'},{k:'名称',label:'名称',type:'nm',sort:false},
           {k:'类型',label:'类型',type:'tag',sort:false},{k:'子类',label:'子类',type:'text'},
           {k:'事件日',label:'事件日',type:'text'},
-          {k:'入通前30日涨幅%',label:'事件前30日',type:'pct'},
-          {k:'事件日涨跌%',label:'事件当日',type:'pct'},
-          {k:'入通后60日涨幅%',label:'事件后60日',type:'pct'},
+          {k:'入通前30日涨幅%',label:'前30日',type:'pct'},
+          {k:'事件日涨跌%',label:'当日',type:'pct'},
+          {k:'入通后60日涨幅%',label:'后60日',type:'pct'},
           {k:'入通后最高涨幅%',label:'后最高',type:'pct'},
-          {k:'入通后最大回撤%',label:'后最大回撤',type:'pct'},
+          {k:'入通后最大回撤%',label:'后回撤',type:'pct'},
           {k:'全程涨幅%',label:'全程',type:'pct'}
         ],
         filters:[{v:'__all__',label:'全部'},{v:'纳入',label:'纳入',match:r=>r['类型']==='纳入'},
@@ -266,12 +301,10 @@
     }
   }
 
-  /* ---------- 调整时间表：可展开完整名单 ---------- */
+  /* ---------- 调整时间表 ---------- */
   function renderTimeline(){
     const box=$('timelineList');
     if(!box||!D.timeline) return;
-    // 已按生效日倒序（gen_data 保证）
-    const nm=D.names||{};
     const chip=(item,cls)=>`<span class="tl-name ${cls}">${item.n||'—'}${item.c?`<span class="cd">${item.c}</span>`:''}</span>`;
     box.innerHTML=D.timeline.map((t,i)=>{
       const cls=t.itype==='定期'?'t-grn':'t-blu';
@@ -285,7 +318,7 @@
           <div class="tl-date">${t.eff}<small>公布 ${t.date}</small></div>
           <div class="tl-type"><span class="tag ${cls}">${t.type}</span></div>
           <div class="tl-summary"><span class="up">▲入 ${incs.length}</span> · <span class="down">▼出 ${excs.length}</span>　${incShort}${excs.length?' / 出:'+excShort:''}</div>
-          <div class="tl-toggle"><span class="arw">▶</span> 展开名单</div>
+          <div class="tl-toggle"><span class="arw">▶</span> ${i===0?'收起名单':'展开名单'}</div>
         </div>
         <div class="tl-body">
           <div class="tl-cols">
@@ -305,7 +338,7 @@
     });
   }
 
-  /* ---------- 未来可确定的进通时间表 ---------- */
+  /* ---------- 未来窗口 ---------- */
   function renderFuture(){
     const box=$('futureGrid');
     if(!box||!D.future) return;
@@ -331,7 +364,7 @@
         <div class="fc-date">${f.date} <span style="font-size:11px;font-weight:400;color:var(--ink3)">生效窗口</span></div>
         <div class="fc-label">${f.label}</div>
         <div class="fc-row"><b>数据截止</b> ${f.dataCut}　<b>公布</b> ${f.announce}</div>
-        <div class="fc-row"><b>可能标的 · 市值达标（${(f.cands||[]).length} 只，按12月均市值）</b></div>
+        <div class="fc-row"><b>可能标的 · 市值达标（${(f.cands||[]).length} 只，滚动12月均市值）</b></div>
         <div class="fc-cands">${cand}</div>
         <div class="fc-row"><b>接近门槛（观察）</b></div>
         <div class="fc-cands">${near}</div>
@@ -349,40 +382,89 @@
       </div>`;
   }
 
-  /* ---------- 整体入通/剔除前后走势 ---------- */
-  let curveChart=null;
-  function renderCurve(key){
+  /* ---------- 整体入通/剔除前后走势 (支持 T-1 / T-30 / T=0 三档基准日切换) ---------- */
+  let curCurveKey = 'allin';
+  let curBaseMode = 't-1'; // 默认 T-1 前一日收盘=0%，彻底解决 T=0 归零扭曲前30日与掩盖当日涨跌的问题
+  const BASE_META = {
+    't-1':  { idx: 29, label: 'T-1 事件日前一日收盘 = 0%' },
+    't-30': { idx: 0,  label: 'T-30 窗口起点收盘 = 0%' },
+    't0':   { idx: 30, label: 'T=0 事件日收盘 = 0%' },
+  };
+
+  function rebaseCurve(rawArr, baseIdx){
+    const bVal = rawArr[baseIdx];
+    const denom = 1 + (bVal || 0) / 100;
+    if(!denom || Math.abs(denom) < 1e-6) return rawArr.slice();
+    return rawArr.map(v => +(((1 + v / 100) / denom - 1) * 100).toFixed(2));
+  }
+
+  function renderCurve(key, baseMode){
+    if(key) curCurveKey = key;
+    if(baseMode) curBaseMode = baseMode;
     if(!D.curve||!D.curve.series) return;
-    const s=D.curve.series[key]||D.curve.series.allin;
-    const el=$('curveChart');
+    const s = D.curve.series[curCurveKey] || D.curve.series.allin;
+    const el = $('curveChart');
     if(!s||!s.curve||!el) return;
-    $('curveMeta').innerHTML=`样本 <b>${s.n}</b> 只 · 事件日=0 · 前30日 / 后60日等权重平均累计涨跌幅`+(s.desc?` · <span style="color:var(--purple)">${s.desc}</span>`:'');
-    if(curveChart){curveChart.dispose();curveChart=null;}
-    curveChart=echarts.init(el);
-    const x=D.curve.x;
-    const up=key==='exit'?DOWN:UP;
+
+    const bm = BASE_META[curBaseMode] || BASE_META['t-1'];
+    const raw = s.curve;
+    const rebased = rebaseCurve(raw, bm.idx);
+
+    // 四个客观区间涨跌（与所选基准日无关，永远反映真实区间收益）
+    const pre30 = +(((1 + raw[29]/100) / (1 + raw[0]/100) - 1) * 100).toFixed(1);
+    const day0  = +(((1 + raw[30]/100) / (1 + raw[29]/100) - 1) * 100).toFixed(1);
+    const post60 = +raw[90].toFixed(1);
+    const full90 = +(((1 + raw[90]/100) / (1 + raw[0]/100) - 1) * 100).toFixed(1);
+    const clsN = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+
+    $('curveMeta').innerHTML =
+      `样本 <b>${s.n}</b> 只 · 当前基准：<b>${bm.label}</b>` +
+      (s.desc ? ` · <span style="color:var(--purple)">${s.desc}</span>` : '') +
+      `<div style="margin-top:4px">` +
+      `<span class="pill">前30日(T-30→T-1): <b class="${clsN(pre30)}">${sgn(pre30)}%</b></span>` +
+      `<span class="pill">事件当日(T-1→T0): <b class="${clsN(day0)}">${sgn(day0)}%</b></span>` +
+      `<span class="pill">后60日(T0→T+60): <b class="${clsN(post60)}">${sgn(post60)}%</b></span>` +
+      `<span class="pill">全程(T-30→T+60): <b class="${clsN(full90)}">${sgn(full90)}%</b></span>` +
+      `</div>`;
+
+    if(curveChart){ curveChart.dispose(); curveChart=null; }
+    curveChart = echarts.init(el);
+    const x = D.curve.x;
+    const up = curCurveKey === 'exit' ? DOWN : UP;
+    const endVal = rebased[rebased.length - 1];
     curveChart.setOption({
-      animation:true,
-      grid:{left:52,right:18,top:24,bottom:34},
-      tooltip:{trigger:'axis',formatter:p=>`第 ${p[0].axisValue} 交易日<br><b>${p[0].value>0?'+':''}${p[0].value}%</b>`},
-      xAxis:{type:'category',data:x,axisLabel:{fontSize:9,color:'#6b7580',interval:9,formatter:v=>(v>0?'+':'')+v},axisLine:{lineStyle:{color:'#e3e6ea'}}},
-      yAxis:{type:'value',axisLabel:{fontSize:9,color:'#6b7580',formatter:v=>v+'%'},splitLine:{lineStyle:{color:'#eef1f4'}}},
+      backgroundColor:'transparent', animation:false,
+      grid:{left:14,right:26,top:28,bottom:26,containLabel:true},
+      tooltip:{trigger:'axis',confine:true,formatter:p=>{
+        const idx = p[0].dataIndex;
+        const dLbl = p[0].axisValue == 0 ? 'T=0（事件日）' : `T${p[0].axisValue > 0 ? '+' : ''}${p[0].axisValue} 交易日`;
+        return `<b>${dLbl}</b><br>相对 ${curBaseMode.toUpperCase()} 基准：<b>${sgn(rebased[idx],2)}%</b>`;
+      }},
+      xAxis:{type:'category',data:x,boundaryGap:false,axisLabel:{fontSize:9.5,color:'#6b7580',interval:9,formatter:v=>(v>0?'+':'')+v},axisLine:{lineStyle:{color:'#e3e6ea'}}},
+      yAxis:{type:'value',scale:true,axisLabel:{fontSize:9.5,color:'#6b7580',formatter:v=>v+'%'},splitLine:{lineStyle:{color:'#eef1f4'}}},
       series:[{
-        type:'line',data:s.curve,showSymbol:false,smooth:true,
+        type:'line',data:rebased,showSymbol:false,smooth:0.15,
         lineStyle:{color:up,width:2.2},
-        areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:key==='exit'?'rgba(31,138,95,.22)':'rgba(200,50,43,.22)'},{offset:1,color:'rgba(255,255,255,0)'}])},
-        markLine:{silent:true,symbol:'none',data:[{xAxis:30,lineStyle:{color:'#888',type:'dashed',width:1},label:{formatter:'事件日',fontSize:10,color:'#666',position:'insideEndTop'}}]},
-        markPoint:{symbol:'circle',symbolSize:8,data:[
-          {coord:[30,s.curve[30]],itemStyle:{color:up},label:{show:false}},
-          {coord:[90,s.curve[90]],itemStyle:{color:up},label:{show:true,formatter:`${s.curve[90]}%`,position:'right',fontSize:10,color:up,fontWeight:'bold'}}
+        areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[
+          {offset:0,color:curCurveKey==='exit'?'rgba(31,138,95,.20)':'rgba(200,50,43,.20)'},
+          {offset:1,color:'rgba(255,255,255,0)'}
+        ])},
+        markLine:{silent:true,symbol:'none',data:[
+          {xAxis:30,lineStyle:{color:'#7b8590',type:'dashed',width:1.2},label:{formatter:'事件日 T=0',fontSize:10,color:'#555',position:'insideEndTop'}},
+          {yAxis:0,lineStyle:{color:'#b8c0c8',type:'dotted',width:1},label:{formatter:'0%',fontSize:9.5,color:'#888',position:'insideEndTop'}}
+        ]},
+        markPoint:{symbol:'circle',symbolSize:7,data:[
+          {coord:[bm.idx, 0],itemStyle:{color:BLUE},label:{show:true,formatter:'基准',position:'top',fontSize:9.5,color:BLUE}},
+          {coord:[30, rebased[30]],itemStyle:{color:up},label:{show:false}},
+          {coord:[90, endVal],itemStyle:{color:up},label:{show:true,formatter:`${sgn(endVal,1)}%`,position:'insideTopRight',fontSize:10,color:up,fontWeight:'bold'}}
         ]}
       }]
     });
-    setTimeout(()=>curveChart.resize(),50);
+    bindResize();
   }
 
   /* ---------- 个股查询 ---------- */
-  let curEvents=[], curChart=null, selTypes=new Set();
+  let curEvents=[], selTypes=new Set();
   function gotoStock(code){
     if(!code||!(D.klineCodes||[]).includes(code)) return;
     $('skInput').value=code;
@@ -392,12 +474,15 @@
   }
   function resolveCode(q){
     q=q.trim();
+    if(!q) return null;
     if(/^\d{5}$/.test(q)) return q;
-    // 数字不足5位补零
     if(/^\d{1,4}$/.test(q)) return q.padStart(5,'0');
-    // 名称搜索
-    for(const [c,n] of Object.entries(D.names)){
-      if(n===q) return c;
+    const ql=q.toLowerCase();
+    for(const [c,n] of Object.entries(D.names)){ if(n && n.toLowerCase()===ql) return c; }
+    // 支持简称模糊匹配回车查询（如输入「阿里」「腾讯」「微创」）
+    for(const c of (D.klineCodes||[])){
+      const n=D.names[c]||'';
+      if(n && n.toLowerCase().indexOf(ql)>=0) return c;
     }
     return null;
   }
@@ -406,7 +491,6 @@
     const box=$('skSuggest');
     if(!q){box.classList.remove('on');return;}
     let opts=[];
-    // 代码匹配
     for(const c of D.klineCodes){
       const n=D.names[c]||'';
       if(c.indexOf(q)>=0 || n.toLowerCase().indexOf(q)>=0){
@@ -422,7 +506,7 @@
     });
   }
   $('skInput').addEventListener('input',e=>suggest(e.target.value));
-  $('skInput').addEventListener('keydown',e=>{if(e.key==='Enter')doLookup();});
+  $('skInput').addEventListener('keydown',e=>{if(e.key==='Enter'){$('skSuggest').classList.remove('on');doLookup();}});
   $('skBtn').onclick=doLookup;
   document.querySelectorAll('.chip[data-sk]').forEach(b=>b.onclick=()=>{ $('skInput').value=b.dataset.sk; doLookup(); });
   document.addEventListener('click',e=>{ if(!e.target.closest('.sk-field')) $('skSuggest').classList.remove('on'); });
@@ -443,7 +527,6 @@
     KL=window.RT_KLINE;
     curEvents=(D.events[code]||[]).slice();
     const name=D.names[code]||code;
-    // 事件筛选器
     if(curEvents.length){
       selTypes=new Set(curEvents.map(e=>e.type));
       const types=[...new Set(curEvents.map(e=>e.type))];
@@ -474,10 +557,8 @@
     const dates=kl.map(r=>r[0]);
     const closes=kl.map(r=>+r[1]);
     const vols=kl.map(r=>+r[2]);
-    // 颜色: 红涨绿跌
-    const colors=closes.map((c,i)=> i===0 ? (c>=closes[0]?UP:DOWN) : (c>=closes[i-1]?UP:DOWN));
+    const colors=closes.map((c,i)=> i===0 ? UP : (c>=closes[i-1]?UP:DOWN));
     const volData=vols.map((v,i)=>({value:v,itemStyle:{color:colors[i]}}));
-    // 事件日吸附到最近的数据点（早期为周线）
     const snapDate=ds=>{
       if(dates.indexOf(ds)>=0) return ds;
       let best=dates[0], bd=Infinity;
@@ -485,13 +566,11 @@
       for(const d of dates){ const diff=Math.abs(new Date(d).getTime()-t0); if(diff<bd){bd=diff;best=d;} }
       return best;
     };
-    // markLine事件日
     const markLines=evs.map(e=>({
       xAxis:snapDate(e.date),
       lineStyle:{color:e.type==='纳入'?UP:DOWN,type:'dashed',width:1.5},
-      label:{formatter:`${e.type==='纳入'?'⬆入通':'⬇剔除'}\n${e.date.slice(0,7)}`,fontSize:10,fontWeight:'bold',color:e.type==='纳入'?UP:DOWN,position:'insideEndTop',backgroundColor:'rgba(255,255,255,.85)',padding:[3,5],borderRadius:3}
+      label:{formatter:`${e.type==='纳入'?'⬆入通':'⬇剔除'}\n${e.date}`,fontSize:10,fontWeight:'bold',color:e.type==='纳入'?UP:DOWN,position:'insideEndTop',backgroundColor:'rgba(255,255,255,.88)',padding:[3,5],borderRadius:3}
     }));
-    // 事件点在价格线上的标记（与虚线使用相同的吸附逻辑，避免停牌股错位）
     const evtPoints=evs.map(e=>{
       const idx=dates.indexOf(snapDate(e.date));
       return idx>=0?{coord:[idx,closes[idx]],value:e.type==='纳入'?'入':'出',itemStyle:{color:e.type==='纳入'?UP:DOWN}}:null;
@@ -501,8 +580,8 @@
     out.innerHTML=meta+'<div id="stockChart" class="stock-chart"></div>';
     if(curChart){curChart.dispose();curChart=null;}
     curChart=echarts.init($('stockChart'));
-    const opt={
-      animation:true,
+    curChart.setOption({
+      backgroundColor:'transparent', animation:false,
       tooltip:{trigger:'axis',axisPointer:{type:'cross'},confine:true,formatter:p=>{
         const d=p[0].axisValue;
         let h=`<b>${d}</b><br>`;
@@ -510,26 +589,28 @@
         return h;
       }},
       legend:{data:['收盘价','成交量'],top:0,textStyle:{fontSize:11,color:'#6b7580'}},
-      grid:[{left:56,right:18,top:28,height:'54%'},{left:56,right:18,top:'72%',height:'18%'}],
+      grid:[
+        {left:14,right:16,top:30,height:'54%',containLabel:true},
+        {left:14,right:16,top:'70%',height:'19%',containLabel:true}
+      ],
       xAxis:[
-        {type:'category',data:dates,gridIndex:0,axisLabel:{show:false},axisLine:{lineStyle:{color:'#e3e6ea'}}},
-        {type:'category',data:dates,gridIndex:1,axisLabel:{fontSize:9,color:'#6b7580',formatter:v=>v.slice(0,7)},axisLine:{lineStyle:{color:'#e3e6ea'}}}
+        {type:'category',data:dates,gridIndex:0,boundaryGap:false,axisLabel:{show:false},axisLine:{lineStyle:{color:'#e3e6ea'}}},
+        {type:'category',data:dates,gridIndex:1,boundaryGap:false,axisLabel:{fontSize:9.5,color:'#6b7580',formatter:v=>v.slice(0,7)},axisLine:{lineStyle:{color:'#e3e6ea'}}}
       ],
       yAxis:[
-        {scale:true,gridIndex:0,axisLabel:{fontSize:9,color:'#6b7580'},splitLine:{lineStyle:{color:'#eef1f4'}}},
-        {scale:true,gridIndex:1,axisLabel:{fontSize:9,color:'#6b7580',formatter:v=>(v/1e6).toFixed(0)+'M'},splitLine:{show:false}}
+        {scale:true,gridIndex:0,axisLabel:{fontSize:9.5,color:'#6b7580'},splitLine:{lineStyle:{color:'#eef1f4'}}},
+        {scale:true,gridIndex:1,axisLabel:{fontSize:9.5,color:'#6b7580',formatter:v=>(v/1e6).toFixed(0)+'M'},splitLine:{show:false}}
       ],
       dataZoom:[{type:'inside',xAxisIndex:[0,1],start:0,end:100},{type:'slider',xAxisIndex:[0,1],bottom:0,height:16}],
       series:[
-        {name:'收盘价',type:'line',data:closes,xAxisIndex:0,yAxisIndex:0,showSymbol:false,smooth:true,
-          lineStyle:{color:BLUE,width:1.8},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(43,95,138,.22)'},{offset:1,color:'rgba(43,95,138,0)'}])},
+        {name:'收盘价',type:'line',data:closes,xAxisIndex:0,yAxisIndex:0,showSymbol:false,smooth:0.1,
+          lineStyle:{color:BLUE,width:1.8},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(43,95,138,.20)'},{offset:1,color:'rgba(43,95,138,0)'}])},
           markLine:{silent:true,symbol:'none',data:markLines},
-          markPoint:{symbol:'circle',symbolSize:26,data:evtPoints,label:{fontSize:10,color:'#fff',fontWeight:'bold'},tooltip:{show:false}}},
+          markPoint:{symbol:'circle',symbolSize:24,data:evtPoints,label:{fontSize:10,color:'#fff',fontWeight:'bold'},tooltip:{show:false}}},
         {name:'成交量',type:'bar',data:volData,xAxisIndex:1,yAxisIndex:1}
       ]
-    };
-    curChart.setOption(opt);
-    setTimeout(()=>curChart.resize(),50);
+    });
+    bindResize();
   }
 
   /* ---------- tabs ---------- */
@@ -543,14 +624,23 @@
     };
   });
 
-  /* ---------- 在线更新：抓取实时行情重算门槛 ----------
-     与每日 GitHub Actions 使用同一份 live_universe.json 校准系数。
-     qt.gtimg.cn 返回的是 JS 赋值(v_hkXXXXX="...")，用 script 标签加载即可跨域读取。
-  ---------- */
+  /* ---------- 在线更新：与 daily_update.py 完全一致的滚动12月均值公式 + 全页候选池联动 ---------- */
   let updating=false;
   function bjStamp(){
     const d=new Date(Date.now()+8*3600*1000).toISOString();
     return {date:d.slice(0,10), hm:d.slice(11,16)};
+  }
+  function tradingDaysBetween(d0Str, d1Str){
+    const d0 = new Date(d0Str + 'T00:00:00Z');
+    const d1 = new Date(d1Str + 'T00:00:00Z');
+    if(isNaN(d0)||isNaN(d1)||d1<=d0) return 0;
+    let cnt=0, cur=new Date(d0.getTime()+86400000);
+    while(cur<=d1){
+      const wd=cur.getUTCDay();
+      if(wd!==0 && wd!==6) cnt++;
+      cur=new Date(cur.getTime()+86400000);
+    }
+    return cnt;
   }
   function loadScript(src,ms){
     return new Promise((resolve,reject)=>{
@@ -581,7 +671,40 @@
     }
     return null;
   }
-  function refreshView(){ renderKPI(); chartEntry(); chartExit(); }
+  function syncScreeningJS(nowMap, avgMap){
+    const t=D.threshold;
+    const eRule=Number(t.entry_rule||50), eDyn=Number(t.entry_dyn||92);
+    const xRule=Number(t.exit_rule||40),  xDyn=Number(t.exit_dyn||60);
+    let nEntry=0, nNear=0, nExit=0;
+    (D.entry||[]).forEach(r=>{
+      if(nowMap[r.code]!=null) r.cur = Math.round(nowMap[r.code]*10)/10;
+      if(avgMap[r.code]!=null) r.avg = Math.round(avgMap[r.code]*10)/10;
+      if(String(r.flag||'').indexOf('W股')>=0) return;
+      if(r.avg >= eDyn){ r.flag=`达标(动态门槛~${Math.round(eDyn)}亿)`; nEntry++; }
+      else if(r.avg >= eRule){ r.flag=`接近(${Math.round(eRule)}-${Math.round(eDyn)}亿)`; nNear++; }
+      else { r.flag=`市值不足(<${Math.round(eRule)}亿)`; }
+    });
+    (D.entry||[]).sort((a,b)=>b.avg-a.avg);
+    (D.exit||[]).forEach(r=>{
+      if(nowMap[r.code]!=null) r.cur = Math.round(nowMap[r.code]*10)/10;
+      if(avgMap[r.code]!=null) r.avg = Math.round(avgMap[r.code]*10)/10;
+      if(r.avg < xRule){ r.risk=`高(<${Math.round(xRule)}亿)`; nExit++; }
+      else if(r.avg < xDyn){ r.risk=`中(${Math.round(xRule)}-${Math.round(xDyn)}亿动态区)`; nExit++; }
+      else { r.risk=`安全(≥${Math.round(xDyn)}亿)`; }
+    });
+    (D.exit||[]).sort((a,b)=>a.avg-b.avg);
+    D.kpi.n_entry = nEntry;
+    D.kpi.n_near  = nNear;
+    D.kpi.n_exit  = nExit;
+    const candsTop = (D.entry||[]).filter(r=>r.flag.indexOf('达标')>=0).slice(0,12).map(r=>({c:r.code,n:r.name,avg:r.avg}));
+    const nearTop  = (D.entry||[]).filter(r=>r.flag.indexOf('接近')>=0).slice(0,8).map(r=>({c:r.code,n:r.name,avg:r.avg}));
+    (D.future||[]).forEach(f=>{
+      if(f.kind==='ah') return;
+      if(f.cands) f.cands = candsTop;
+      if(f.near)  f.near  = nearTop;
+    });
+  }
+  function refreshView(){ renderKPI(); chartEntry(); chartExit(); renderTables(); renderFuture(); }
   async function reloadFromServer(){
     await new Promise((resolve,reject)=>{
       const s=document.createElement('script');
@@ -613,22 +736,30 @@
         msg.textContent='已拉取服务器最新数据 '+bjStamp().hm;
         return;
       }
+      const today = bjStamp().date;
+      const baseAsof = uni.asof || D.asof || '2026-12-08';
+      const dElapsed = tradingDaysBetween(baseAsof, today);
+      const w = Math.min(1.0, dElapsed / 250.0);
+
       const codes=uni.codes;
-      const nowPairs=[], avgPairs=[];
+      const nowPairs=[], avgPairs=[], nowMap={}, avgMap={};
       let got=0;
       for(let i=0;i<codes.length;i+=100){
         const batch=codes.slice(i,i+100);
-        // 腾讯批量查询必须带尾部逗号，否则返回 v_pv_none_match
         const q='q='+batch.map(r=>'hk'+r[0]+',').join('');
         try{ await loadScript('https://qt.gtimg.cn/'+q+'&_='+Date.now()+'_'+i,9000); }
-        catch(e){ /* 该批失败则沿用基准市值 */ }
+        catch(e){ }
         for(let j=0;j<batch.length;j++){
           const row=batch[j];
           const live=quoteCap(row[0]);
           const cap=live||row[2];
           if(live) got++;
+          const avg0 = row[2] * row[1];
+          const avgRoll = (1 - w) * avg0 + w * cap;
           nowPairs.push([row[0],cap]);
-          avgPairs.push([row[0],cap*row[1]]);
+          avgPairs.push([row[0],avgRoll]);
+          nowMap[row[0]] = cap;
+          avgMap[row[0]] = avgRoll;
         }
         if(i%500===0) msg.textContent=`正在获取最新行情 ${Math.min(i+100,codes.length)}/${codes.length}…`;
       }
@@ -637,11 +768,12 @@
       t.exit_dyn =Math.round(crossCap(avgPairs,0.96)*100)/100;
       t.entry_now=Math.round(crossCap(nowPairs,0.94)*100)/100;
       t.exit_now =Math.round(crossCap(nowPairs,0.96)*100)/100;
-      t.est_asof=bjStamp().date;
+      t.est_asof=today; t.base_asof=baseAsof; t.roll_days=dElapsed;
       t.n_quote=got; t.n_universe=codes.length; t.live=true;
+      syncScreeningJS(nowMap, avgMap);
       refreshView();
       msg.className='upd-msg ok';
-      msg.textContent=`在线更新 ${got}/${codes.length} 只 · ${bjStamp().hm} · 门槛 ${t.entry_dyn}/${t.exit_dyn}亿`;
+      msg.textContent=`在线更新 ${got}/${codes.length} 只（滚动${dElapsed}日）· ${bjStamp().hm} · 门槛 ${t.entry_dyn}/${t.exit_dyn}亿`;
     }catch(e){
       console.error('在线更新失败',e);
       msg.className='upd-msg err'; msg.textContent='在线更新失败，保留当前估算';
@@ -652,19 +784,25 @@
   const updBtn=$('updBtn');
   if(updBtn) updBtn.onclick=doUpdate;
 
-  /* ---------- nav: 仅保留"总览"(返回本页顶部)，无需滚动高亮 ---------- */
+  /* ---------- nav ---------- */
   const navHome=document.querySelector('#nav a');
   if(navHome) navHome.addEventListener('click',e=>{e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});});
 
-  /* ---------- 整体走势标签切换 ---------- */
+  /* ---------- 整体走势标签 & 基准日切换 ---------- */
   document.querySelectorAll('#curveTabs .ctab').forEach(b=>{
     b.onclick=()=>{
       document.querySelectorAll('#curveTabs .ctab').forEach(x=>x.classList.remove('on'));
       b.classList.add('on');
-      renderCurve(b.dataset.curve);
+      renderCurve(b.dataset.curve, curBaseMode);
     };
   });
-  window.addEventListener('resize',()=>{if(curveChart)curveChart.resize();});
+  document.querySelectorAll('#baseTabs .btab').forEach(b=>{
+    b.onclick=()=>{
+      document.querySelectorAll('#baseTabs .btab').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+      renderCurve(curCurveKey, b.dataset.base);
+    };
+  });
 
   /* ---------- init ---------- */
   renderKPI();
@@ -673,5 +811,5 @@
   renderTables();
   renderTimeline();
   renderFuture();
-  renderCurve('allin');
+  renderCurve('allin', 't-1');
 })();
