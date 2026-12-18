@@ -296,6 +296,20 @@
       "age_days": 0,
       "label": "最新"
     },
+    "fundamental": {
+      "title": "深度基本面",
+      "data_file": "fundamental/dossiers.js",
+      "data_files": [
+        "fundamental/dossiers.js",
+        "fundamental/engine.js"
+      ],
+      "workflow": null,
+      "cadence": "live",
+      "updated_at": "2026-12-18 21:45",
+      "status": "ok",
+      "age_days": 0,
+      "label": "实时拉取"
+    },
     "onepager": {
       "title": "个股透视一页纸",
       "data_file": "onepager/meta.json",

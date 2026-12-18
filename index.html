@@ -182,11 +182,11 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <div class="hd">
     <a class="logo" href="./index.html"><i></i>HK RESEARCH DESK <span>港股研究终端</span></a>
     <nav id="groupNav">
-      <a class="on" href="#" data-group="all">全部 <span class="gc">32</span></a>
+      <a class="on" href="#" data-group="all">全部 <span class="gc">33</span></a>
       <a href="#" data-group="overview"><i class="gd-dot" style="background:var(--grp-overview)"></i>投研总览 <span class="gc">4</span></a>
       <a href="#" data-group="flow"><i class="gd-dot" style="background:var(--grp-flow)"></i>资金与筹码 <span class="gc">6</span></a>
       <a href="#" data-group="quant"><i class="gd-dot" style="background:var(--grp-quant)"></i>量化与信号 <span class="gc">6</span></a>
-      <a href="#" data-group="fundamental"><i class="gd-dot" style="background:var(--grp-fundamental)"></i>估值与基本面 <span class="gc">4</span></a>
+      <a href="#" data-group="fundamental"><i class="gd-dot" style="background:var(--grp-fundamental)"></i>估值与基本面 <span class="gc">5</span></a>
       <a href="#" data-group="event"><i class="gd-dot" style="background:var(--grp-event)"></i>事件与日历 <span class="gc">6</span></a>
       <a href="#" data-group="sector"><i class="gd-dot" style="background:var(--grp-sector)"></i>行业研究 <span class="gc">6</span></a>
     </nav>
@@ -207,6 +207,7 @@ body.is-editing .card:hover .cfoot span{transform:none}
   <span style="font-weight:700;color:var(--ink)">全局标的直达</span>
   <input id="l1TickerInput" type="text" placeholder="输入代码如 00700 / 600519 / NVDA" style="height:30px;padding:0 10px;border:1px solid var(--line);border-radius:7px;font:inherit;width:220px;background:var(--panel2);color:var(--ink)">
   <select id="l1TargetSelect" style="height:30px;padding:0 8px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--panel2);color:var(--ink)">
+    <option value="./fundamental/?code=">深度基本面 (Deep Fundamental)</option>
     <option value="./ticker/?code=">单股全景工作台 (Ticker 360°)</option>
     <option value="./onepager/?t=">公司一页纸 (One-Pager)</option>
     <option value="./peband/?code=">估值带 (PE/PS Band)</option>
@@ -442,6 +443,21 @@ body.is-editing .card:hover .cfoot span{transform:none}
       <span class="tag bl">跨市场套利</span>
       <span class="tag gd">GICS板块</span>
       <span class="tag">策略回测</span>
+    </div>
+    <div class="cfoot">进入终端 <span>→</span></div>
+  </a>
+
+  <a class="card" href="./fundamental/" data-id="fundamental" data-group="fundamental">
+    <button class="grip" type="button" aria-label="拖动排序" title="拖动排序"><svg viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg></button>
+    <div class="cnum"><span class="no">17</span><span class="sep">/</span><span class="lbl">DEEP FUNDAMENTAL</span></div>
+    <div class="ct" spellcheck="false" data-default="深度基本面" title="双击可修改名称">深度基本面</div>
+    <div class="ce">Institutional 8-Pillar Equity Research</div>
+    <div class="cd">输入 <b>港股 / A股 / 美股</b>任意代码（默认旗舰案例<b>立讯精密 002475.SZ</b>）：逻辑传导链、业务分部与五维护城河、杜邦与 <b>ROIC vs WACC</b>、现金循环周期与 <b>Piotroski F-Score</b>、五方法交叉估值实验室（交互 DCF / EPV / PVGO）及买方预期差与证伪清单。</div>
+    <div class="tags">
+      <span class="tag sh">A / HK / US</span>
+      <span class="tag gd">ROIC / F-Score</span>
+      <span class="tag bl">五维交叉估值</span>
+      <span class="tag lo">预期差与证伪</span>
     </div>
     <div class="cfoot">进入终端 <span>→</span></div>
   </a>
