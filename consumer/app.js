@@ -273,14 +273,17 @@
     });
     var yAxes = cfg.yAxes || [{ type: 'value', name: cfg.yName || '', axisLabel: { formatter: cfg.yFmt || null } }];
     // 右轴单位已写在对应系列名里（如「同比增速%」「预测PE×」），再画轴名会与图例在右上角重叠，故右轴不显示轴名
-    yAxes = yAxes.map(function (y, i) { return Object.assign({ type: 'value', splitLine: { lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 10, formatter: y.formatter || cfg.yFmt || null }, axisLine: { show: false }, axisTick: { show: false }, name: i > 0 ? '' : (y.name || ''), nameTextStyle: { color: '#9aa3ad', fontSize: 10, padding: [0, 0, 4, 0] } }, y, i > 0 ? { name: '' } : {}); });
-    var legendRight = 0;
+    yAxes = yAxes.map(function (y, i) { return Object.assign({ type: 'value', splitLine: { show: i === 0, lineStyle: { color: '#f0f2f5' } }, axisLabel: { color: '#6b7580', fontSize: 10, formatter: y.formatter || cfg.yFmt || null }, axisLine: { show: false }, axisTick: { show: false }, name: i > 0 ? '' : (y.name || ''), nameTextStyle: { color: '#9aa3ad', fontSize: 10, padding: [0, 0, 4, 0] } }, y, i > 0 ? { name: '' } : {}); });
+    var nSer = (cfg.series || []).length;
+    var leg = nSer > 4
+      ? { type: 'scroll', top: 0, left: 0, right: 0, itemWidth: 12, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) }
+      : { top: 0, right: 0, itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) };
     return {
-      animationDuration: 600,
-      grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || 52, top: cfg.gridTop || 34, bottom: 44 },
+      animationDuration: 550,
+      grid: { left: cfg.gridLeft || 54, right: cfg.gridRight || (yAxes.length > 1 ? 48 : 22), top: cfg.gridTop || (nSer > 4 ? 42 : 34), bottom: 40, containLabel: false },
       tooltip: C.tipAxis(cfg.tipFmt),
-      legend: { top: 0, right: legendRight, itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) },
-      xAxis: Object.assign({ type: 'category', boundaryGap: cfg.boundaryGap != null ? cfg.boundaryGap : false, data: cfg.x }, { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#6b7580', fontSize: 10 }, splitLine: { show: false } }),
+      legend: leg,
+      xAxis: Object.assign({ type: 'category', boundaryGap: cfg.boundaryGap != null ? cfg.boundaryGap : false, data: cfg.x }, { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true, interval: 'auto' }, splitLine: { show: false } }),
       yAxis: yAxes,
       series: series
     };
@@ -697,8 +700,10 @@
           series: [{
             type: 'scatter',
             data: pts,
-            symbolSize: function (val) { return Math.max(12, Math.min(44, val[2] || 18)); },
-            label: { show: true, position: 'top', distance: 4, formatter: '{b}', fontSize: 10.5, color: '#2b3a48', fontWeight: 600 },
+            symbolSize: function (val) { return Math.max(13, Math.min(40, val[2] || 18)); },
+            label: { show: true, position: 'top', distance: 5, formatter: '{b}', fontSize: 10.5, color: '#2b3a48', fontWeight: 600 },
+            labelLayout: { hideOverlap: true, moveOverlap: 'shiftY' },
+            emphasis: { focus: 'self', label: { show: true, fontWeight: 800, fontSize: 11.5 } },
             markLine: markLines.length ? { silent: true, symbol: 'none', data: markLines } : undefined
           }]
         });
@@ -720,7 +725,7 @@
     var id = 'scr-' + (b.id || 'main');
     screenerRegs.push({ id: id, cfg: b });
     var secs = b.sectors || [];
-    var tags = b.tags || ['高股息红利', 'GARP成长', '历史估值洼地', '业绩上修', '周期反转弹性', '资金增持', '风险提示'];
+    var tags = b.tags || ['高股东回报', '真金回购', 'GARP成长', '全球化出海', '预期上修', '历史估值洼地', '周期反转弹性', '风险提示'];
     return '<div class="card tablecard" id="' + id + '">'
       + '<div class="tc-h"><div><div class="tc-title">' + esc(b.title || '全行业选股与投资建议决策台') + '</div>'
       + (b.subtitle ? '<div class="tc-sub">' + esc(b.subtitle) + '</div>' : '') + '</div>'
@@ -737,9 +742,9 @@
       + '<div class="t-scroll"><table class="dtable scr-table"><thead><tr>'
       + '<th class="tl sortable" data-k="name">公司</th><th class="tl sortable" data-k="sector">子行业</th><th class="tl sortable" data-k="sub_track">细分赛道</th>'
       + '<th class="tr sortable" data-k="score">综合分</th><th class="tl sortable" data-k="rating">投资建议</th>'
-      + '<th class="tr sortable" data-k="price">现价</th><th class="tr sortable" data-k="pe26">CY26E PE</th><th class="tr sortable" data-k="pe_pct">3Y分位%</th>'
+      + '<th class="tr sortable" data-k="price">现价</th><th class="tr sortable" data-k="pe26">CY26 PE</th><th class="tr sortable" data-k="ev">EV/EBITDA</th>'
       + '<th class="tr sortable" data-k="g27">27E增速%</th><th class="tr sortable" data-k="roe">ROE%</th><th class="tr sortable" data-k="ocf_ni">OCF/净利</th>'
-      + '<th class="tr sortable" data-k="div">股息%</th><th class="tr sortable" data-k="upside">隐含空间%</th><th class="tl">核心结论与标签</th>'
+      + '<th class="tr sortable" data-k="tot_y">总回报%</th><th class="tr sortable" data-k="ov">出海%</th><th class="tr sortable" data-k="upside">空间%</th><th class="tl">核心结论与标签</th>'
       + '</tr></thead><tbody class="scr-body"></tbody></table></div>'
       + (b.note ? '<div class="tc-note">' + b.note + '</div>' : '') + '</div>';
   }
@@ -789,13 +794,14 @@
             + '<td class="tl"><span class="pill ' + esc(r.tone) + '">' + esc(r.rating) + '</span></td>'
             + '<td class="tr">' + fx(r.price, 2) + '</td>'
             + '<td class="tr">' + (r.pe26 != null ? fx(r.pe26, 1) + '×' : '—') + '</td>'
-            + '<td class="tr">' + (r.pe_pct != null ? fx(r.pe_pct, 0) + '%' : '—') + '</td>'
+            + '<td class="tr">' + (r.ev != null ? fx(r.ev, 1) + '×' : '—') + '</td>'
             + '<td class="tr">' + (r.g27 != null ? '<span class="' + cls(r.g27) + '">' + pct(r.g27, 1) + '</span>' : '—') + '</td>'
             + '<td class="tr">' + (r.roe != null ? fx(r.roe, 1) + '%' : '—') + '</td>'
             + '<td class="tr">' + (r.ocf_ni != null ? fx(r.ocf_ni, 2) + '×' : '—') + '</td>'
-            + '<td class="tr">' + (r.div != null ? fx(r.div, 2) + '%' : '—') + '</td>'
+            + '<td class="tr" title="股息 ' + fx(r.div, 2) + '% + 回购 ' + fx(r.bb, 2) + '%">' + (r.tot_y != null ? fx(r.tot_y, 2) + '%' : '—') + '</td>'
+            + '<td class="tr">' + (r.ov != null ? fx(r.ov, 0) + '%' : '—') + '</td>'
             + '<td class="tr">' + (r.upside != null ? '<span class="' + cls(r.upside) + '">' + pct(r.upside, 1) + '</span>' : '—') + '</td>'
-            + '<td class="tl" style="max-width:260px;font-size:11px;line-height:1.45">' + tagHtml + '<div style="color:var(--ink2);margin-top:2px">' + esc(r.summary || '') + '</div></td>'
+            + '<td class="tl" style="max-width:250px;font-size:11px;line-height:1.45">' + tagHtml + '<div style="color:var(--ink2);margin-top:2px">' + esc(r.summary || '') + '</div></td>'
             + '</tr>';
         }).join('');
         body.querySelectorAll('tr.stk-row-click').forEach(function (tr) {
@@ -825,11 +831,11 @@
       if (csvBtn && window.EC) {
         csvBtn.onclick = function () {
           var list = filtered();
-          var hdr = ['代码', '公司', '市场', '子行业', '细分赛道', '综合分', '投资建议', '现价', 'CY26E_PE', '3Y分位%', '27E净利增速%', 'ROE%', 'OCF/净利', '股息率%', '隐含空间%', '核心结论'];
+          var hdr = ['代码', '公司', '市场', '子行业', '细分赛道', '综合分', '投资建议', '现价', 'CY26E_PE', 'EV/EBITDA', '27E净利增速%', 'ROE%', 'OCF/净利', '总股东回报%', '股息%', '回购%', '海外营收%', '隐含空间%', '核心结论'];
           var out = [hdr].concat(list.map(function (r) {
-            return [r.plain, r.name, r.mkt, r.sector, r.sub_track, r.score, r.rating, r.price, r.pe26, r.pe_pct, r.g27, r.roe, r.ocf_ni, r.div, r.upside, r.summary];
+            return [r.plain, r.name, r.mkt, r.sector, r.sub_track, r.score, r.rating, r.price, r.pe26, r.ev, r.g27, r.roe, r.ocf_ni, r.tot_y, r.div, r.bb, r.ov, r.upside, r.summary];
           }));
-          window.EC.downloadCSV('consumer_stock_recommendations.csv', out);
+          window.EC.downloadCSV('consumer_stock_recommendations_v4.csv', out);
         };
       }
       draw();
@@ -944,15 +950,25 @@
       }).join('');
 
       var metrics = [
-        { l: 'CY26E / 27E PE', v: (y26.pe != null ? fx(y26.pe, 1) + '×' : '—') + ' / ' + (y27.pe != null ? fx(y27.pe, 1) + '×' : '—'), s: '近3年分位 ' + (s.pe_pct != null ? fx(s.pe_pct, 0) + '%' : '—') },
-        { l: 'CY27E 净利增速 / PEG', v: (s.g27 != null ? pct(s.g27, 1) : '—'), s: 'PEG ' + (s.peg != null ? fx(s.peg, 2) : '—') },
-        { l: 'ROE / 毛利率', v: (y26.roe != null ? fx(y26.roe, 1) : (lf.roe != null ? fx(lf.roe, 1) : '—')) + '%', s: '毛利率 ' + (lf.gm != null ? fx(lf.gm, 1) + '%' : '—') + ' | 净利率 ' + (lf.nm != null ? fx(lf.nm, 1) + '%' : '—') },
-        { l: '现金流 OCF/净利', v: (lf.ocf_ni != null ? fx(lf.ocf_ni, 2) + '×' : '—'), s: (lf.fcf != null ? 'FCF ' + fx(lf.fcf, 1) + '亿' : '资产负债率 ' + (lf.debt != null ? fx(lf.debt, 1) + '%' : '—')) },
-        { l: '股息率 / 国债利差', v: (s.div != null ? fx(s.div, 2) + '%' : '—'), s: (s.div_sp != null ? 'vs 10Y国债 ' + (s.div_sp >= 0 ? '+' : '') + fx(s.div_sp, 2) + 'pp' : '派息率 ' + (s.payout != null ? fx(s.payout, 0) + '%' : '—')) },
-        { l: '存货 / 应收周转', v: (lf.inv != null ? fx(lf.inv, 0) + '天' : '—'), s: '应收周转 ' + (lf.ar != null ? fx(lf.ar, 0) + '天' : '—') },
-        { l: 'EPS修正 / 机构看多', v: (s.rev_chg != null ? pct(s.rev_chg, 1) : (s.bull != null ? fx(s.bull, 0) + '%看多' : '—')), s: '评级机构 ' + (s.rn || '—') + ' 家' },
-        { l: '公募重仓 / 港股通', v: (s.fn ? s.fn + '只基金' : (s.l3 && s.l3.hkc != null ? '南向 ' + fx(s.l3.hkc, 1) + '%' : '—')), s: (s.l3 && s.l3.sr != null ? '沽空比 ' + fx(s.l3.sr, 1) + '% | 20D ' + pct(s.l3.hkc20, 2) : (s.fdn != null ? '26Q3环比 ' + (s.fdn >= 0 ? '+' : '') + s.fdn + '家' : '—')) }
+        { l: 'CY26E PE / EV-EBITDA', v: (y26.pe != null ? fx(y26.pe, 1) + '×' : '—') + ' / ' + (s.ev != null ? fx(s.ev, 1) + '×' : '—'), s: 'CY27E PE ' + (y27.pe != null ? fx(y27.pe, 1) + '×' : '—') + ' | 3Y分位 ' + (s.pe_pct != null ? fx(s.pe_pct, 0) + '%' : '—') },
+        { l: 'CY27E 净利增速 / PEG', v: (s.g27 != null ? pct(s.g27, 1) : '—'), s: 'PEG ' + (s.peg != null ? fx(s.peg, 2) : '—') + ' | 口径: ' + esc(s.csrc || '一致预期') },
+        { l: 'ROE / 毛利率 / 销售费率', v: (y26.roe != null ? fx(y26.roe, 1) : (lf.roe != null ? fx(lf.roe, 1) : '—')) + '%', s: '毛利 ' + (lf.gm != null ? fx(lf.gm, 1) + '%' : '—') + ' | 销费率 ' + (s.se != null ? fx(s.se, 1) + '%' + (s.se_c != null ? '(' + pct(s.se_c, 1).replace('%', 'pp') + ')' : '') : '—') },
+        { l: '现金流 OCF/净利 & 负债', v: (lf.ocf_ni != null ? fx(lf.ocf_ni, 2) + '×' : '—'), s: '负债率 ' + (lf.debt != null ? fx(lf.debt, 1) + '%' : '—') + (s.cl != null ? ' | 合同负债 ' + fx(s.cl, 1) + '亿(' + pct(s.cl_y, 0) + ')' : '') },
+        { l: '总股东回报 (股息+回购)', v: (s.tot_y != null ? fx(s.tot_y, 2) + '%' : '—'), s: '股息 ' + (s.div != null ? fx(s.div, 2) + '%' : '—') + ' + 回购 ' + (s.bb != null ? fx(s.bb, 2) + '%' : '0%') + (s.bb_yi ? ' (' + fx(s.bb_yi, 1) + '亿)' : '') },
+        { l: '海外营收占比 / 出海属性', v: (s.ov != null ? fx(s.ov, 1) + '%' : '—'), s: esc(s.exp_tag || '内需为主') + ' | 存货 ' + (lf.inv != null ? fx(lf.inv, 0) + '天' : '—') },
+        { l: 'Yahoo 30D修正 / 预期差', v: (s.yf_u != null || s.yf_d != null) ? ('↑' + (s.yf_u || 0) + ' / ↓' + (s.yf_d || 0)) : '—', s: (s.yf_diff != null ? '外资vs内资 ' + pct(s.yf_diff, 1) : (s.rev_chg != null ? '内资修正 ' + pct(s.rev_chg, 1) : '分析师 ' + (s.rn || '—') + ' 家')) },
+        { l: '公募重仓 / 港股通筹码', v: (s.fn ? s.fn + '只基金' : (s.l3 && s.l3.hkc != null ? '南向 ' + fx(s.l3.hkc, 1) + '%' : '—')), s: (s.l3 && s.l3.sr != null ? '沽空比 ' + fx(s.l3.sr, 1) + '% | 20D ' + pct(s.l3.hkc20, 2) : (s.fdn != null ? '26Q3环比 ' + (s.fdn >= 0 ? '+' : '') + s.fdn + '家' : '—')) }
       ];
+
+      // Foreign broker actions table if available
+      var frHtml = '';
+      if (s.fr && s.fr.actions && s.fr.actions.length) {
+        frHtml = '<div class="sv-box" style="margin-bottom:14px"><div class="sv-box-t"><span>外资投行最新评级与目标价动态</span><span style="font-size:11px;color:var(--ink3)">来源：stockanalysis.com · 截至 ' + esc(s.fr.updated || '') + '</span></div>'
+          + '<div class="t-scroll"><table class="dtable"><thead><tr><th class="tl">日期</th><th class="tl">投行</th><th class="tl">动作</th><th class="tl">评级</th><th class="tr">新目标价</th><th class="tr">旧目标价</th></tr></thead><tbody>'
+          + s.fr.actions.map(function (a) {
+            return '<tr><td class="tl">' + esc(a.date) + '</td><td class="tl"><b>' + esc(a.firm) + '</b></td><td class="tl">' + esc(a.action) + '</td><td class="tl">' + esc(a.rating) + '</td><td class="tr">' + (a.ptNow != null ? fx(a.ptNow, 2) : '—') + '</td><td class="tr">' + (a.ptOld != null ? fx(a.ptOld, 2) : '—') + '</td></tr>';
+          }).join('') + '</tbody></table></div></div>';
+      }
 
       // Segments bar if available
       var segHtml = '';
@@ -994,7 +1010,7 @@
           return '<div class="sv-m"><div class="ml">' + esc(m.l) + '</div><div class="mv">' + esc(m.v) + '</div><div class="ms">' + esc(m.s) + '</div></div>';
         }).join('') + '</div>'
 
-        + segHtml
+        + segHtml + frHtml
 
         + '<div class="sv-charts">'
         + '<div class="sv-box"><div class="sv-box-t"><span>近两年股价趋势与 MA60（前复权）</span><span style="font-size:11px;color:var(--ink3)">腾讯日K · A类</span></div><div class="sv-ch-el" id="svPriceChart"></div></div>'
@@ -1027,7 +1043,7 @@
           grid: { left: 48, right: 20, top: 28, bottom: 28 },
           tooltip: window.EC.tipAxis(),
           legend: { top: 0, right: 0, textStyle: { fontSize: 10.5, color: '#6b7580' } },
-          xAxis: { type: 'category', data: s.kd, axisLabel: { color: '#6b7580', fontSize: 10 }, axisLine: { show: false }, axisTick: { show: false } },
+          xAxis: { type: 'category', data: s.kd, axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true }, axisLine: { show: false }, axisTick: { show: false } },
           yAxis: { type: 'value', scale: true, axisLabel: { color: '#6b7580', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } },
           series: [
             { name: '收盘价', type: 'line', data: s.kc, smooth: false, symbol: 'none', lineStyle: { width: 2, color: '#2b5f8a' }, areaStyle: { opacity: 0.08, color: '#2b5f8a' } },
@@ -1045,7 +1061,7 @@
           grid: { left: 48, right: 44, top: 28, bottom: 28 },
           tooltip: window.EC.tipAxis(),
           legend: { top: 0, right: 0, textStyle: { fontSize: 10.5, color: '#6b7580' } },
-          xAxis: { type: 'category', data: s.fyr, axisLabel: { color: '#6b7580', fontSize: 10 }, axisLine: { show: false }, axisTick: { show: false } },
+          xAxis: { type: 'category', data: s.fyr, axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true }, axisLine: { show: false }, axisTick: { show: false } },
           yAxis: [
             { type: 'value', name: '亿元', nameTextStyle: { color: '#9aa3ad', fontSize: 10 }, axisLabel: { color: '#6b7580', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } },
             { type: 'value', axisLabel: { color: '#6b7580', fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }
@@ -1068,7 +1084,7 @@
           grid: { left: 48, right: 44, top: 28, bottom: 28 },
           tooltip: window.EC.tipAxis(),
           legend: { top: 0, right: 0, textStyle: { fontSize: 10.5, color: '#6b7580' } },
-          xAxis: { type: 'category', data: D.fundQuarters, axisLabel: { color: '#6b7580', fontSize: 10 }, axisLine: { show: false }, axisTick: { show: false } },
+          xAxis: { type: 'category', data: D.fundQuarters, axisLabel: { color: '#6b7580', fontSize: 10, hideOverlap: true }, axisLine: { show: false }, axisTick: { show: false } },
           yAxis: [
             { type: 'value', name: '亿元', nameTextStyle: { color: '#9aa3ad', fontSize: 10 }, axisLabel: { color: '#6b7580', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f2f5' } } },
             { type: 'value', axisLabel: { color: '#6b7580', fontSize: 10 }, splitLine: { show: false } }
