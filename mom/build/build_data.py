@@ -86,6 +86,65 @@ def is_mmf(code, name, ind):
     return False
 
 
+
+# 申万行业 -> GICS 一级行业（11 大标准板块）映射 + 重点港股精准覆写
+SW_TO_GICS = {
+    "电子": "信息技术",
+    "计算机": "信息技术",
+    "通信": "通信服务",
+    "传媒": "通信服务",
+    "银行": "金融",
+    "非银金融": "金融",
+    "医药生物": "医疗保健",
+    "房地产": "房地产",
+    "公用事业": "公用事业",
+    "环保": "公用事业",
+    "煤炭": "能源",
+    "石油石化": "能源",
+    "有色金属": "原材料",
+    "基础化工": "原材料",
+    "建筑材料": "原材料",
+    "钢铁": "原材料",
+    "交通运输": "工业",
+    "机械设备": "工业",
+    "电力设备": "工业",
+    "建筑装饰": "工业",
+    "国防军工": "工业",
+    "综合": "工业",
+    "汽车": "可选消费",
+    "家用电器": "可选消费",
+    "商贸零售": "可选消费",
+    "社会服务": "可选消费",
+    "纺织服饰": "可选消费",
+    "轻工制造": "可选消费",
+    "食品饮料": "日常消费",
+    "农林牧渔": "日常消费",
+    "美容护理": "日常消费",
+}
+
+GICS_STOCK_OVERRIDES = {
+    "03308.HK": "信息技术",  # 中际旭创 (光模块/通信设备)
+    "06166.HK": "信息技术",  # 剑桥科技 (通信设备)
+    "01729.HK": "信息技术",  # 汇聚科技 (电子制造/硬件)
+    "03393.HK": "信息技术",  # 威胜控股 (电子仪器设备)
+    "02338.HK": "工业",      # 潍柴动力 (重型机械与发动机)
+    "03808.HK": "工业",      # 中国重汽 (重卡/商用车机械)
+    "06699.HK": "医疗保健",  # 时代天使 (医疗器械)
+    "01768.HK": "日常消费",  # 鸣鸣很忙 (零食量贩/必选零售)
+}
+
+def map_to_gics(code, name, sw_ind, mmf_flag):
+    if mmf_flag:
+        return "现金/存款" if ("存款" in str(code) or "存款" in str(name)) else "货币基金"
+    c = str(code or "").strip().upper()
+    if c in GICS_STOCK_OVERRIDES:
+        return GICS_STOCK_OVERRIDES[c]
+    s = str(sw_ind or "").strip()
+    if s in SW_TO_GICS:
+        return SW_TO_GICS[s]
+    return s or "其他"
+
+
 def parse_excel_file(filepath, portfolio_key):
     wb = openpyxl.load_workbook(filepath, data_only=True)
     cfg = MANAGER_CONFIG[portfolio_key]
@@ -282,7 +341,7 @@ def parse_excel_file(filepath, portfolio_key):
             continue
         mid = cfg["managers"][raw_mgr_s]["id"]
         name = str(ws_hold.cell(r, 3).value or "").strip()
-        ind = str(ws_hold.cell(r, 4).value or "").strip() or "其他/货币"
+        sw_ind = str(ws_hold.cell(r, 4).value or "").strip() or "其他/货币"
         qty = safe_float(ws_hold.cell(r, 5).value) or 0.0
         cost = safe_float(ws_hold.cell(r, 6).value) or 0.0
         cost_px = safe_float(ws_hold.cell(r, 7).value) or 0.0
@@ -291,9 +350,8 @@ def parse_excel_file(filepath, portfolio_key):
         impair = safe_float(ws_hold.cell(r, 10).value) or 0.0
         fpnl = safe_float(ws_hold.cell(r, 11).value) or 0.0
         fpnl_pct = safe_float(ws_hold.cell(r, 12).value) or 0.0
-        mmf_flag = is_mmf(code, name, ind)
-        if mmf_flag and ind == "其他/货币":
-            ind = "现金/存款" if ("存款" in str(code) or "存款" in name) else "货币基金"
+        mmf_flag = is_mmf(code, name, sw_ind)
+        ind = map_to_gics(code, name, sw_ind, mmf_flag)
 
         holdings_by_mgr[mid].append({
             "code": str(code).strip(),

@@ -540,7 +540,7 @@
     var inds = s.consolidated_industries.map(function (x) { return x.ind; });
     var sel = document.getElementById('consInd');
     var cur = sel.value;
-    sel.innerHTML = '<option value="">全部申万行业 (' + inds.length + ')</option>' + inds.map(function (i) { return '<option value="' + esc(i) + '">' + esc(i) + '</option>'; }).join('');
+    sel.innerHTML = '<option value="">全部GICS一级行业 (' + inds.length + ')</option>' + inds.map(function (i) { return '<option value="' + esc(i) + '">' + esc(i) + '</option>'; }).join('');
     sel.value = inds.indexOf(cur) >= 0 ? cur : '';
   }
 
@@ -769,12 +769,12 @@
         '<td class="l"><b>' + esc(r.manager_name) + '</b> <span class="tag" style="font-size:9.5px">' + esc(r.portfolio_name) + '</span></td>' +
         '<td class="l"><span class="tag ' + badgeCls + '">' + esc(r.action) + '</span></td>' +
         '<td class="l num">' + esc(r.code) + '</td><td class="l"><b>' + esc(r.name) + '</b></td>' +
+        '<td class="' + clsSign(r.weight_chg) + '"><b>' + fmtPct(r.weight_chg, 2, true) + '</b></td>' +
         '<td class="l"><span class="tag">' + esc(r.ind) + '</span></td>' +
         '<td>' + fmtInt(r.qty_prev) + '</td><td>' + fmtInt(r.qty_curr) + '</td>' +
         '<td class="' + clsSign(r.qty_diff) + '"><b>' + fmtInt(r.qty_diff, true) + '</b></td>' +
         '<td>' + fmtNum(r.est_price, 2) + '</td>' +
         '<td class="' + clsSign(r.est_amt_m) + '"><b>' + fmtNum(r.est_amt_m, 2, true) + '</b></td>' +
-        '<td class="' + clsSign(r.weight_chg) + '">' + fmtPct(r.weight_chg, 2, true) + '</td>' +
         '<td class="' + clsSign(r.cost_diff_m) + '">' + fmtNum(r.cost_diff_m, 2, true) + '</td>' +
       '</tr>';
     }).join('');
@@ -894,7 +894,7 @@
   function exportConsCsv() {
     var rows = getFilteredCons();
     downloadCsv('mom_consolidated_holdings_' + state.date + '.csv',
-      ['代码', '证券名称', '申万行业', '合并市值(百万)', '占总AUM%', '持有家数', '持有管理人', '收市价', '合并浮盈亏(百万)', '浮盈亏率%'],
+      ['代码', '证券名称', 'GICS一级行业', '合并市值(百万)', '占总AUM%', '持有家数', '持有管理人', '收市价', '合并浮盈亏(百万)', '浮盈亏率%'],
       rows.map(function (h) {
         return [h.code, h.name, h.ind, h.mv_m, (h.weight * 100).toFixed(2), h.holder_count,
           h.holders.map(function (x) { return x.name + ':' + x.mv_m + 'M'; }).join('; '),
@@ -906,10 +906,10 @@
     var rows = getFilteredTrades();
     var suffix = state.trMode === 'manager' ? ('last' + state.trWindow + 'd_' + state.trMgr) : (state.trDate + '_' + state.trMgr);
     downloadCsv('mom_trades_' + suffix + '.csv',
-      ['交易日期', '对比前日', '跨多日缺口', '管理人', '组合', '操作', '代码', '证券名称', '申万行业', '前日股数', '当日股数', '变动股数', '估算成交价', '估算成交额(百万)', '占AUM变动%', '成本变动(百万)'],
+      ['交易日期', '对比前日', '跨多日缺口', '管理人', '组合', '操作', '代码', '证券名称', '占AUM变动%', 'GICS一级行业', '前日股数', '当日股数', '变动股数', '估算成交价', '估算成交额(百万)', '成本变动(百万)'],
       rows.map(function (r) {
-        return [r.date, r.prev_date, r.is_multi_day_gap ? '是' : '否', r.manager_name, r.portfolio_name, r.action, r.code, r.name, r.ind,
-          r.qty_prev, r.qty_curr, r.qty_diff, r.est_price, r.est_amt_m, (r.weight_chg * 100).toFixed(3), r.cost_diff_m];
+        return [r.date, r.prev_date, r.is_multi_day_gap ? '是' : '否', r.manager_name, r.portfolio_name, r.action, r.code, r.name, (r.weight_chg * 100).toFixed(3), r.ind,
+          r.qty_prev, r.qty_curr, r.qty_diff, r.est_price, r.est_amt_m, r.cost_diff_m];
       }));
   }
 
@@ -917,7 +917,7 @@
     var m = MGR_MAP[state.deepMgr];
     var items = snap().holdings[state.deepMgr] || [];
     downloadCsv('mom_holdings_' + (m ? m.name : state.deepMgr) + '_' + state.date + '.csv',
-      ['代码', '证券名称', '申万行业', '持仓数量', '市值(百万)', '占AUM%', '成本单价', '收市价', '减值准备(百万)', '浮动盈亏(百万)', '浮动盈亏率%'],
+      ['代码', '证券名称', 'GICS一级行业', '持仓数量', '市值(百万)', '占AUM%', '成本单价', '收市价', '减值准备(百万)', '浮动盈亏(百万)', '浮动盈亏率%'],
       items.map(function (it) {
         return [it.code, it.name, it.ind, it.qty, (it.mv / 1e6).toFixed(3), (it.weight * 100).toFixed(2),
           it.cost_px, it.price, (it.impair / 1e6).toFixed(3), (it.fpnl / 1e6).toFixed(3), (it.fpnl_pct * 100).toFixed(2)];
