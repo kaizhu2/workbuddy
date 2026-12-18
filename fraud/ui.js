@@ -72,6 +72,49 @@ async function getProfile(market, code, secCode) {
   return { name, industry, mcap };
 }
 
+
+/* ============ 跨模块外部信号印证（short/ 做空 + lockup/ 解禁） ============ */
+const SHORT_CACHE = { hk: null, us: null };
+let LOCKUP_CACHE = null;
+async function loadShortSignal(market, code) {
+  if (market === "A") return { market, na: true };
+  const key = market === "HK" ? "hk" : "us";
+  try {
+    if (!SHORT_CACHE[key]) {
+      SHORT_CACHE[key] = await (await fetch(`../short/data/${key}.json`)).json();
+    }
+    const d = SHORT_CACHE[key];
+    const c = market === "HK" ? String(code).padStart(5, "0") : String(code).toUpperCase();
+    const arr = (d && d.chart && d.chart[c]) || null;
+    if (!arr || !arr.length) return { market, found: false };
+    const srVals = arr.map(r => r[1]).filter(v => v != null && isFinite(v));
+    const latestSr = srVals.length ? srVals[srVals.length - 1] : null;
+    const ma20Sr = srVals.length ? srVals.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, srVals.length) : null;
+    const siVals = arr.map(r => r[4]).filter(v => v != null && isFinite(v));
+    const latestSi = siVals.length ? siVals[siVals.length - 1] : null;
+    const siHit = [].concat(d.si_up || [], d.si_dn || []).find(x => x.c === c);
+    return {
+      market, found: true, asofDaily: d.asof_daily, asofSi: d.asof_si,
+      sr: latestSr, srMa20: ma20Sr, srDiff: (latestSr != null && ma20Sr != null) ? (latestSr - ma20Sr) : null,
+      si: latestSi, dtc: siHit ? siHit.dtc : null, siChg: siHit ? siHit.sipct_chg : null
+    };
+  } catch (e) { return { market, found: false }; }
+}
+async function loadLockupSignal(market, code) {
+  try {
+    if (!LOCKUP_CACHE) {
+      LOCKUP_CACHE = await (await fetch("../lockup/data/lockup-data.json")).json();
+    }
+    const key = market === "A" ? "a" : (market === "HK" ? "hk" : "us");
+    const c = market === "HK" ? String(code).padStart(5, "0") : String(code).toUpperCase();
+    const today = new Date().toISOString().slice(0, 10);
+    const hits = (LOCKUP_CACHE[key] || [])
+      .filter(x => String(x.code || "").toUpperCase() === c && x.date >= today)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return hits.slice(0, 2);
+  } catch (e) { return []; }
+}
+
 /* ---------- 主流程 ---------- */
 async function analyze(raw) {
   const p = parseCode(raw);
@@ -99,7 +142,11 @@ async function analyze(raw) {
       } catch (e) {}
     }));
     peers.sort((a,b)=>Math.abs((a.mcap||0)-(prof.mcap||0))-Math.abs((b.mcap||0)-(prof.mcap||0)));
-    render(p, prof, both, peers);
+    const [shortSig, lockupSig] = await Promise.all([
+      loadShortSignal(p.market, p.code),
+      loadLockupSignal(p.market, p.code)
+    ]);
+    render(p, prof, both, peers, shortSig, lockupSig);
     setStatus(null);
     $("#result").scrollIntoView({ behavior:"smooth", block:"start" });
   } catch (e) {
@@ -216,7 +263,7 @@ function digestCard(p, prof, t, fs, composite, level, levelCls, fnd, alerts, pct
 }
 
 /* ---------- 结论 ---------- */
-function render(p, prof, both, peers) {
+function render(p, prof, both, peers, shortSig, lockupSig) {
   const series = both.annual, quarter = both.quarter;
   // 半年报口径：季度序列全部为中报（H1）——多见于仅披露中报的港股公司
   const semi = quarter.length > 0 && quarter.every(s => s.q === "H1");
@@ -307,6 +354,9 @@ function render(p, prof, both, peers) {
     <p class="sub">每条都对应一个可复核的报表事实或趋势判断，按风险优先级排序。</p>
     <ul class="findings">${fnd.map(x=>`<li class="${x[0]}">${x[1]}</li>`).join("")}</ul>
   </section>`;
+
+  /* ---- 三维财务健康诊断 & 外部信号印证 ---- */
+  html += healthPanel(t, series, fs, p, shortSig, lockupSig);
 
   /* ---- 造假路径与治理红旗 ---- */
   html += fraudPanel(fs, t, p);
@@ -423,13 +473,14 @@ function render(p, prof, both, peers) {
   drawTrend("mChart", years, series, peers, medM, "m", -1.78, "annual");
   drawTrend("mqChart", qLabels, quarter, peers, medMQ, "m", -1.78, "quarter");
   drawTrend("fChart", years, series, peers, medF, "f", 7, "annual");
+  drawHealthChart(series);
   setupJumpNav(!!ms, semi);
 }
 
 /* ---- 锚点导航 + 详情折叠 ---- */
 function setupJumpNav(hasModel, semi){
   const box=document.getElementById("dgJump"); if(!box)return;
-  const items=[["sec-findings","关键发现"],["sec-fraud","造假路径"],["sec-mannual","M 年度"],
+  const items=[["sec-findings","关键发现"],["sec-health","三维健康"],["sec-fraud","造假路径"],["sec-mannual","M 年度"],
     ["sec-mquarter",semi?"M 半年报":"M 季报"],["sec-fscore","F-score"],["sec-mfdetail","因子拆解"],["sec-peers","同业对比"],["sec-model","模型拆解"]]
     .filter(x=>hasModel||x[0]!=="sec-model");
   box.innerHTML=`<div class="jump-bar">${items.map((x,i)=>`<a href="#${x[0]}" data-j="${x[0]}" class="${i===0?"on":""}">${x[1]}</a>`).join("")}<button class="fold-all" id="foldAll">折叠详情</button></div>`;
@@ -456,6 +507,122 @@ function avg(a){const b=a.filter(v=>v!=null);return b.length?b.reduce((x,y)=>x+y
 function tstatStrip(items){return `<div class="tstats">${items.map(([k,v,cls])=>`<div class="it"><div class="n">${k}</div><div class="p ${cls||""}">${v}</div></div>`).join("")}</div>`;}
 function verdictTag(s){if(s.m.total>-1.78&&s.f.total<=3)return"双弱";if(s.m.total>-1.78)return"M 越线";if(s.f.total<=3)return"基本面弱";if(s.f.total>=7)return"稳健";return"中性";}
 
+
+
+/* ---------- 三维财务健康诊断 + 外部信号印证 ---------- */
+function healthPanel(t, series, fs, p, shortSig, lockupSig) {
+  // 近 3 年累计 FCF / 净利润
+  const tail3 = series.slice(-3);
+  const sumFcf = tail3.reduce((a, s) => a + (s.fcf != null ? s.fcf : 0), 0);
+  const sumNi = tail3.reduce((a, s) => a + (s.raw && s.raw.ni != null ? s.raw.ni : 0), 0);
+  const hasFcfNi = tail3.length >= 2 && sumNi > 0;
+  const fcfNi3 = hasFcfNi ? sumFcf / sumNi : null;
+
+  // Altman Z''-Score 判定
+  const z = t.z_score;
+  const zLbl = z == null ? "缺数据" : z > 2.6 ? "安全区" : z >= 1.1 ? "灰区" : "危险区";
+  const zCls = z == null ? "" : z > 2.6 ? "down" : z >= 1.1 ? "gd" : "up";
+
+  // CCC 同比变化
+  const prev = series.length >= 2 ? series[series.length - 2] : null;
+  const dCcc = (t.ccc != null && prev && prev.ccc != null) ? (t.ccc - prev.ccc) : null;
+
+  // 现金税率 vs 名义税率
+  const taxGap = (t.tax_rate != null && t.cash_tax_rate != null) ? (t.tax_rate - t.cash_tax_rate) : null;
+
+  const kv = (k, v, cls, sub) => `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-bottom:1px dashed var(--line2);font-size:12px">
+    <span style="color:var(--ink2)">${k}${sub ? ` <small style="color:var(--ink3)">${sub}</small>` : ""}</span>
+    <b class="num ${cls || ""}">${v}</b></div>`;
+
+  // 外部信号卡片（short/ + lockup/）
+  let extHtml = "";
+  if (shortSig && shortSig.na) {
+    extHtml += `<div style="font-size:12px;color:var(--ink3);padding:6px 0">做空信号：A 股暂无公开日频沽空统计，建议结合公告问询函与大额解禁核查。</div>`;
+  } else if (shortSig && shortSig.found) {
+    const srDiff = shortSig.srDiff;
+    extHtml += `<div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px;padding:4px 0">
+      <span>最新沽空占比 <b class="num">${shortSig.sr != null ? shortSig.sr.toFixed(1) + "%" : "—"}</b></span>
+      <span>较20日均 <b class="num ${srDiff != null && srDiff > 3 ? "up" : ""}">${srDiff != null ? (srDiff > 0 ? "+" : "") + srDiff.toFixed(1) + "pp" : "—"}</b></span>
+      <span>淡仓 SI% <b class="num">${shortSig.si != null ? shortSig.si.toFixed(2) + "%" : "—"}</b></span>
+      ${shortSig.dtc != null ? `<span>DTC <b class="num ${shortSig.dtc >= 10 ? "up" : ""}">${shortSig.dtc.toFixed(1)} 天</b></span>` : ""}
+      <a href="../short/" style="margin-left:auto;font-size:11.5px;color:var(--blue)">查看做空看板 →</a>
+    </div>`;
+  } else {
+    extHtml += `<div style="font-size:12px;color:var(--ink3);padding:6px 0">做空信号：本站做空池暂未覆盖该标的。</div>`;
+  }
+  if (lockupSig && lockupSig.length) {
+    extHtml += `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2);font-size:12px">
+      <b style="color:var(--gold)">近期解禁提示：</b>` +
+      lockupSig.map(lk => `<span style="margin-right:12px">${esc(lk.date)}（${esc(lk.cat || "解禁")}${lk.ratioTotal != null ? " · 占总股本 " + lk.ratioTotal.toFixed(1) + "%" : ""}${lk.mcapWan != null ? " · 约 " + (lk.mcapWan / 10000).toFixed(1) + (p.market === "A" ? "亿" : (p.market === "HK" ? "亿港元" : "亿美元")) : ""}）</span>`).join("") +
+      `<a href="../lockup/" style="font-size:11.5px;color:var(--blue)">查看解禁日历 →</a></div>`;
+  } else {
+    extHtml += `<div style="margin-top:6px;font-size:11.5px;color:var(--ink3)">未来 70 天无记录在案的限售解禁事件。</div>`;
+  }
+
+  return `<section id="sec-health">
+    <div class="sh"><span class="en">3D Health</span><h2>三维财务健康诊断 & 外部信号印证</h2><div class="line"></div></div>
+    <p class="sub">避免单一总分掩盖风险：将报表拆为<b>① 盈余粉饰</b>、<b>② 偿债生存</b>、<b>③ 盈利与现金质量</b>三个独立维度，并联动本站 <b>做空 / 解禁</b> 外部信号做交叉核验。</p>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px">
+      <div class="panel pad">
+        <div class="tbl-title" style="margin:0 0 8px">① 盈余粉饰风险</div>
+        ${kv("Beneish M-score", fmtNum(t.m.total), t.m.total > -1.78 ? "up" : "down", t.m.total > -1.78 ? "越线" : "安全")}
+        ${kv("造假路径分", fs.score + "/100", fs.score >= 30 ? "up" : fs.score >= 15 ? "" : "down", `${fs.total}/${fs.applicable || fs.max}项`)}
+        ${kv("真实现金税率", fmtPct(t.cash_tax_rate), taxGap != null && taxGap > 0.1 ? "up" : "", t.tax_rate != null ? `名义 ${fmtPct(t.tax_rate)}` : "")}
+        ${kv("应收−收入增速差", fmtPct(t.ar_gap), t.ar_gap != null && t.ar_gap > 0.15 ? "up" : "")}
+      </div>
+      <div class="panel pad">
+        <div class="tbl-title" style="margin:0 0 8px">② 偿债与生存风险</div>
+        ${kv("Altman Z''-Score", fmtNum(z), zCls, zLbl)}
+        ${kv("现金短债比", t.cash_short_debt != null ? fmtNum(t.cash_short_debt, 2) + "x" : "—", t.cash_short_debt != null && t.cash_short_debt < 1 ? "up" : "down", "<1x 偏紧")}
+        ${kv("利息保障倍数", t.int_cov != null ? fmtNum(t.int_cov, 1) + "x" : "—", t.int_cov != null && t.int_cov < 3 ? "up" : "down", "EBIT/利息")}
+        ${kv("CFO / 总负债", fmtPct(t.cfo_liab), t.cfo_liab != null && t.cfo_liab < 0.05 ? "up" : "")}
+      </div>
+      <div class="panel pad">
+        <div class="tbl-title" style="margin:0 0 8px">③ 盈利与现金质量</div>
+        ${kv("Piotroski F-score", t.f.total + "/9", t.f.total >= 7 ? "down" : t.f.total <= 3 ? "up" : "")}
+        ${kv("现金转化周期 CCC", t.ccc != null ? fmtNum(t.ccc, 0) + " 天" : "—", dCcc != null && dCcc > 15 ? "up" : "", dCcc != null ? `同比 ${fmtSgn(dCcc, 0)}天` : "")}
+        ${kv("3年累计 FCF/净利润", fcfNi3 != null ? fmtNum(fcfNi3, 2) + "x" : "—", fcfNi3 != null && fcfNi3 < 0.5 ? "up" : "down")}
+        ${kv("杜邦 ROE", fmtPct(t.roe), "", (t.net_margin != null && t.asset_turn != null && t.eq_mult != null) ? `${fmtPct(t.net_margin, 1)}×${fmtNum(t.asset_turn, 2)}×${fmtNum(t.eq_mult, 2)}` : "")}
+      </div>
+    </div>
+    <div class="panel pad" style="margin-bottom:12px">
+      <div class="tbl-title" style="margin:0 0 6px">近 ${Math.min(8, series.length)} 期 · Altman Z''-Score 与现金转化周期（CCC）走势</div>
+      <div id="healthChart" class="chart" style="height:240px"></div>
+      <div class="note-box" style="margin-top:8px">口径提示：此处采用跨市场通用的 <b>Altman Z''-Score（账面权益版）</b> = 6.56·X₁ + 3.26·X₂ + 6.72·X₃ + 1.05·X₄，无需依赖实时股价市值（&gt;2.6 安全区、1.1–2.6 灰区、&lt;1.1 危险区）。</div>
+    </div>
+    <div class="panel pad">
+      <div class="tbl-title" style="margin:0 0 6px">外部市场信号印证（站内联动）</div>
+      ${extHtml}
+    </div>
+  </section>`;
+}
+function drawHealthChart(series) {
+  const c = mkChart("healthChart"); if (!c) return;
+  const sub = series.slice(-8);
+  const labels = sub.map(s => s.label);
+  const zVals = sub.map(s => s.z_score != null ? +s.z_score.toFixed(2) : null);
+  const cccVals = sub.map(s => s.ccc != null ? Math.round(s.ccc) : null);
+  c.setOption({
+    animationDuration: 400,
+    grid: { left: 48, right: 52, top: 34, bottom: 28 },
+    tooltip: { trigger: "axis", backgroundColor: "rgba(16,20,24,.92)", borderWidth: 0, textStyle: { color: "#fff", fontSize: 11.5 } },
+    legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 2, textStyle: { color: "#6b7580", fontSize: 10.5 } },
+    xAxis: { type: "category", data: labels, boundaryGap: false, axisLine: { lineStyle: { color: "#e3e6ea" } }, axisLabel: { fontSize: 10, color: "#6b7580" } },
+    yAxis: [
+      { type: "value", name: "Z''", scale: true, splitLine: { lineStyle: { color: "#eef1f4" } }, axisLabel: { fontSize: 10, color: "#6b7580" } },
+      { type: "value", name: "CCC(天)", scale: true, splitLine: { show: false }, axisLabel: { fontSize: 10, color: "#6b7580" } }
+    ],
+    series: [
+      { name: "Altman Z''-Score", type: "line", yAxisIndex: 0, data: zVals, smooth: true, symbol: "circle", symbolSize: 5,
+        lineStyle: { width: 2.2, color: "#2b5f8a" }, itemStyle: { color: "#2b5f8a" },
+        markLine: { silent: true, symbol: "none", lineStyle: { color: "#c8322b", type: "dashed", width: 1 },
+          label: { formatter: "危险线 1.1", fontSize: 9.5, color: "#c8322b" }, data: [{ yAxis: 1.1 }] } },
+      { name: "现金转化周期 CCC(天)", type: "bar", yAxisIndex: 1, data: cccVals, barMaxWidth: 18,
+        itemStyle: { color: "rgba(169,129,47,.42)", borderRadius: [3, 3, 0, 0] } }
+    ]
+  }, true);
+  c.resize();
+}
 
 /* ---------- M-score 8因子 & F-score 9项拆解 ---------- */
 function mfBreakdownPanel(t) {

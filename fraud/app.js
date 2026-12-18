@@ -52,8 +52,12 @@ const aSuffix = (c) => (c[0] === "6" ? "SH" : c[0] === "0" || c[0] === "3" ? "SZ
 const nz = (x) => (typeof x === "number" && isFinite(x) ? x : (x == null ? null : Number(x) || null));
 function mapA(b, i, c) {
   const g = (d, k) => nz(d && d[k]);
-  const debt = ["SHORT_LOAN","LONG_LOAN","BOND_PAYABLE","SHORT_BOND_PAYABLE","LEASE_LIAB",
-    "NONCURRENT_LIAB_1YEAR","SHORT_FIN_PAYABLE"].reduce((s, k) => s + (g(b, k) || 0), 0);
+  const shortDebt = ["SHORT_LOAN","SHORT_BOND_PAYABLE","NONCURRENT_LIAB_1YEAR","SHORT_FIN_PAYABLE"]
+    .reduce((s, k) => s + (g(b, k) || 0), 0);
+  const debt = shortDebt + ["LONG_LOAN","BOND_PAYABLE","LEASE_LIAB"]
+    .reduce((s, k) => s + (g(b, k) || 0), 0);
+  const retained = (g(b,"UNASSIGN_RPOFIT") || 0) + (g(b,"SURPLUS_RESERVE") || 0);
+  const hasRetained = (g(b,"UNASSIGN_RPOFIT") != null || g(b,"SURPLUS_RESERVE") != null);
   return {
     ta:g(b,"TOTAL_ASSETS"), ca:g(b,"TOTAL_CURRENT_ASSETS"), cl:g(b,"TOTAL_CURRENT_LIAB"),
     ppe:g(b,"FIXED_ASSET"), cash:g(b,"MONETARYFUNDS"), ar:g(b,"ACCOUNTS_RECE"), inv:g(b,"INVENTORY"),
@@ -62,7 +66,7 @@ function mapA(b, i, c) {
     contractAsset:g(b,"CONTRACT_ASSET"), contractLiab:g(b,"CONTRACT_LIAB"), prepay:g(b,"PREPAYMENT"),
     cip:g(b,"CIP"), longPrepaid:g(b,"LONG_PREPAID_EXPENSE"),
     bioAsset:(g(b,"PRODUCTIVE_BIOLOGY_ASSET")||0)+(g(b,"CONSUMPTIVE_BIOLOGICAL_ASSET")||0),
-    develop:g(b,"DEVELOP_EXPENSE"), debt,
+    develop:g(b,"DEVELOP_EXPENSE"), debt, shortDebt: shortDebt>0?shortDebt:null, retained: hasRetained?retained:null,
     rev:g(i,"OPERATE_INCOME"), cogs:g(i,"OPERATE_COST"),
     sga:(g(i,"SALE_EXPENSE")||0)+(g(i,"MANAGE_EXPENSE")||0), rd:g(i,"RESEARCH_EXPENSE"),
     ni:g(i,"PARENT_NETPROFIT"), deduct:g(i,"DEDUCT_PARENT_NETPROFIT"), tax:g(i,"INCOME_TAX"),
@@ -88,6 +92,8 @@ function mapLong(bb, ii, cc) {
     goodwill:g(bb,"商誉"), shares:g(bb,"普通股","股本"), otherRec:g(bb,"其他应收账款","其他应收款"),
     contractLiab:g(bb,"递延收入","合约负债","合同负债"), contractAsset:g(bb,"合同资产"),
     prepay:g(bb,"预付款项","预付账款"), cip:g(bb,"在建工程"),
+    shortDebt:(g(bb,"短期债务","短期贷款","短期借款","一年内到期的非流动负债")||0)||null,
+    retained:g(bb,"留存收益","保留溢利","未分配利润","储备及盈余"),
     debt:(g(bb,"短期债务","短期贷款","短期借款")||0)+(g(bb,"长期负债","长期贷款","长期借款")||0),
     rev, cogs:(rev!=null&&gp!=null)?rev-gp:g(ii,"营业成本","主营成本"),
     sga:(g(ii,"营销费用","销售及分销费用")||0)+(g(ii,"营业费用","行政开支","管理费用")||0),
@@ -298,8 +304,29 @@ function computeAt(t,p) {
     const [ry,rm,rd]=(t.date||"").slice(0,10).split("-").map(Number);
     if(ny&&nm&&nd&&ry&&rm&&rd){ const a=Date.UTC(ry,rm-1,rd), b=Date.UTC(ny,nm-1,nd); noticeLag=Math.round((b-a)/86400000); }
   }
+  // 三维财务健康补充指标：Altman Z''-Score（账面权益通用版，适用非制造/跨市场）
+  const ebit = (t.pretax != null) ? (t.pretax + Math.abs(t.intexp || 0)) : null;
+  const x1 = (t.ca != null && t.cl != null && ta) ? (t.ca - t.cl) / ta : null;
+  const x2 = (t.retained != null && ta) ? t.retained / ta : null;
+  const x3 = (ebit != null && ta) ? ebit / ta : null;
+  const x4 = (t.equity != null && t.liab != null && t.liab > 0) ? t.equity / t.liab : null;
+  const zScore = (x1 != null && x3 != null && x4 != null)
+    ? cl(6.56 * x1 + 3.26 * (x2 || 0) + 6.72 * x3 + 1.05 * x4, -20, 30)
+    : null;
+  const cashShortDebt = (t.cash != null && t.shortDebt != null && t.shortDebt > 0) ? dv(t.cash, t.shortDebt) : null;
+  const intCov = (ebit != null && t.intexp != null && Math.abs(t.intexp) > 0) ? cl(ebit / Math.abs(t.intexp), -50, 200) : null;
+  const cfoLiab = (t.cfo != null && t.liab != null && t.liab > 0) ? dv(t.cfo, t.liab) : null;
+  // 现金转化周期 CCC = DSO + DIO - DPO
+  const dsoVal = dv(t.ar, rev) != null ? (t.ar / rev) * 365 : null;
+  const ccc = (dsoVal != null && invDays != null && apDays != null) ? (dsoVal + invDays - apDays)
+            : (dsoVal != null && apDays != null ? (dsoVal - apDays) : null);
+  const cashTaxRate = (t.taxPaid != null && t.pretax != null && t.pretax > 0) ? cl(t.taxPaid / t.pretax, -1, 2) : null;
+  const roe = (t.ni != null && t.equity != null && t.equity > 0) ? dv(t.ni, t.equity) : null;
+  const eqMult = (ta != null && t.equity != null && t.equity > 0) ? dv(ta, t.equity) : null;
   return {
     date:t.date, label:t.label, year:Number(t.date.slice(0,4)), q:t.q, raw:t,
+    ebit, z_score:zScore, cash_short_debt:cashShortDebt, int_cov:intCov, cfo_liab:cfoLiab,
+    ccc, cash_tax_rate:cashTaxRate, roe, asset_turn:at, eq_mult:eqMult,
     m:{dsri,gmi,aqi,sgi,depi,sgai,lvgi,tata,total:M},
     f:{items:f,total:f.reduce((a,b)=>a+b,0)},
     roa,cfo_ta:croa,cash_ta:cashTa,debt_ta:debtTa,gw_eq:gwEq,curr:cr,
