@@ -48,6 +48,23 @@
     if (e.region === "港股") return "港股";
     return "全球";
   }
+  /* ---------- 过滤规则：隐藏 A 股解禁金额 < 10 亿元 ---------- */
+  function aShareLockupYi(e) {
+    if (e.type !== "lockup" || marketOf(e) !== "A股") return null;
+    if (typeof e.mcapYi === "number") return e.mcapYi;
+    var arr = e.metrics || [];
+    for (var i = 0; i < arr.length; i++) {
+      var m = String(arr[i]).match(/市值\s*([\d.]+)\s*亿元/);
+      if (m) return parseFloat(m[1]);
+    }
+    var m2 = String(e.note || "").match(/(?:解禁)?市值[约\s]*([\d.]+)\s*亿元/);
+    return m2 ? parseFloat(m2[1]) : null;
+  }
+  function isHiddenEvent(e) {
+    var yi = aShareLockupYi(e);
+    return yi !== null && yi < 10;
+  }
+
   function confClass(c) {
     if (!c) return "cf-est";
     if (c === "确定") return "cf-sure";
@@ -479,6 +496,10 @@
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function (d) {
       DATA = d;
+      DATA.events = (DATA.events || []).filter(function (e) { return !isHiddenEvent(e); });
+      var byType = {};
+      DATA.events.forEach(function (e) { byType[e.type] = (byType[e.type] || 0) + 1; });
+      DATA.stats = Object.assign({}, DATA.stats, { total: DATA.events.length, byType: byType });
       drawHead();
       bind();
       draw();
