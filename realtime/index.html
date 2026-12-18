@@ -271,6 +271,7 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 </style>
   <link rel="stylesheet" href="../colorscheme.css">
   <script src="../colorscheme.js"></script>
+<script src="../theme.js?v=3"></script>
 </head>
 <body>
 <div class="lb" id="lb"></div>
@@ -291,7 +292,6 @@ tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
       <button class="tbtn dim" id="btnAlertH" title="港股异动声音与弹窗提醒"><span class="dot"></span>港股提醒</button>
       <button class="tbtn" id="btnFav" title="只看自选星标">☆ 自选</button>
       <button class="tbtn" id="btnPause" title="暂停或恢复自动轮询">⏸ 暂停</button>
-      <button class="tbtn" id="btnTheme" title="切换深色/浅色主题">🌙 夜间</button>
       <button class="tbtn" id="btnRefresh" title="立即抓取全部实时行情">↻ 刷新</button>
     </div>
     <div class="hdmeta">截至 <b id="asof">--</b></div>
@@ -482,7 +482,6 @@ const CFG = {
 const CFG_KEY = 'hkdesk.realtime.cfg.v2';
 const FAV_KEY = 'hkdesk.realtime.fav.v1';
 const ALERT_KEY = 'hkdesk.realtime.alert.v1';
-const THEME_KEY = 'hkdesk.realtime.theme.v1';
 const TREND_KEY = 'hkdesk.realtime.trend.v1';
 
 try {
@@ -527,17 +526,10 @@ const fVol = v => (!v || isNaN(v) || v <= 0) ? '--' : (v >= 1e8 ? (v/1e8).toFixe
 function sgCls(x, mkt) { const th = mkt === 'h' ? CFG.surgeThH : CFG.surgeTh; if (x >= 5) return 'sg s4'; if (x >= th * 1.6) return 'sg s3'; if (x >= th) return 'sg s2'; return 'sg s1'; }
 function sgTxt(x) { return (!x || isNaN(x) || x <= 0) ? '--' : x.toFixed(2) + 'x'; }
 
-/* ---- 主题切换（内置，不依赖外部 ../theme.js） ---- */
-function applyTheme(dark) {
-  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  $('btnTheme').textContent = dark ? '☀ 日间' : '🌙 夜间';
-  try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
-}
-(function initTheme() {
-  let saved = '';
-  try { saved = localStorage.getItem(THEME_KEY) || ''; } catch (e) {}
-  applyTheme(saved === 'dark');
-})();
+/* ---- 夜间模式严格跟随主页设定（由 ../theme.js 统一控制，本页不设独立开关） ---- */
+window.addEventListener('desk-theme-change', () => {
+  try { renderAll(); if (drStock) renderDrawerHead(); } catch (e) {}
+});
 
 /* ---- 板块涨跌停幅度（修复原版全市场硬编码10%的问题） ---- */
 function limitRatioOf(code) {
@@ -1472,12 +1464,6 @@ $('btnPause').addEventListener('click', () => {
   $('btnPause').textContent = STATE.manualPaused ? '▶ 继续' : '⏸ 暂停';
   $('btnPause').classList.toggle('warn', STATE.manualPaused);
   updateSrcBadge();
-});
-$('btnTheme').addEventListener('click', () => {
-  const dark = document.documentElement.getAttribute('data-theme') !== 'dark';
-  applyTheme(dark);
-  renderAll();
-  if (drStock) renderDrawerHead();
 });
 $('btnRefresh').addEventListener('click', () => {
   const prevPause = STATE.manualPaused; STATE.manualPaused = false;

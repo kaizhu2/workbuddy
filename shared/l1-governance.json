@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0.0",
-  "generated_at": "2026-12-18 17:41",
+  "schema_version": "1.1.0",
+  "generated_at": "2026-12-18 21:01",
   "fx": {
     "USDCNY": 6.7017,
     "HKDCNY": 0.8563,
@@ -61,276 +61,452 @@
   },
   "data_quality_gates": {
     "crowding_min_turnover_ratio_vs_20d": 0.5,
-    "stale_warn_days": 2,
-    "stale_critical_days": 7
+    "stale_warn_days": 3,
+    "stale_critical_days": 7,
+    "cadence_thresholds": {
+      "live": {
+        "ok_days": null,
+        "warn_days": null
+      },
+      "daily": {
+        "ok_days": 3,
+        "warn_days": 7
+      },
+      "weekly": {
+        "ok_days": 8,
+        "warn_days": 15
+      },
+      "manual": {
+        "ok_days": 7,
+        "warn_days": 14
+      }
+    }
   },
   "health": {
-    "realtime": {
-      "title": "港A实时异动看板",
-      "data_file": "realtime/universe-snapshot.json",
-      "workflow": null,
-      "updated_at": "2026-12-11 14:00",
-      "status": "warn",
-      "age_days": 7,
-      "label": "滞后7天"
-    },
-    "etf": {
-      "title": "ETF 资金流向",
-      "data_file": "ETF/data.js",
-      "workflow": "etf-data-update.yml",
-      "updated_at": "2026-12-18 16:37",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "hkconnect": {
-      "title": "港股通持股",
-      "data_file": "hkconnect/data/meta.json",
-      "workflow": "hkconnect-update.yml",
-      "updated_at": "2026-12-18 02:01",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "technical": {
-      "title": "技术面分析",
-      "data_file": "technical/scores.json",
-      "workflow": "daily-scores-update.yml",
-      "updated_at": "2026-12-18 16:34",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "stock": {
-      "title": "股票多空",
-      "data_file": "longshort/data.js",
-      "workflow": "longshort-update.yml",
-      "updated_at": "2026-12-18 16:36",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "option": {
-      "title": "期权分析",
-      "data_file": "option/data/meta.json",
-      "workflow": "options-radar-data.yml",
-      "updated_at": "2026-12-18 13:27",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "crowding": {
-      "title": "市场拥挤度",
-      "data_file": "crowding/data.js",
-      "workflow": "daily-data-update.yml",
-      "updated_at": "2026-12-18 16:33",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "peband": {
-      "title": "估值带",
-      "data_file": "peband/data/meta.json",
-      "workflow": "peband-foreign-ratings.yml",
-      "updated_at": "2026-12-18 16:31",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "compare": {
-      "title": "同行业对比",
-      "data_file": "compare/fin-data.json",
-      "workflow": null,
-      "updated_at": "2026-12-11 18:58",
-      "status": "warn",
-      "age_days": 7,
-      "label": "滞后7天"
-    },
-    "fraud": {
-      "title": "财报质量筛查",
-      "data_file": "fraud/model.json",
-      "workflow": null,
-      "updated_at": "2026-12-05 21:46",
-      "status": "stale",
-      "age_days": 13,
-      "label": "滞后13天"
-    },
-    "onepager": {
-      "title": "公司一页纸",
-      "data_file": "onepager/meta.json",
-      "workflow": "onepager-daily.yml",
-      "updated_at": "2026-12-18 07:46",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "f13": {
-      "title": "13F 机构持仓",
-      "data_file": "13F/data.js",
-      "workflow": "update-13f.yml",
-      "updated_at": "2026-12-18 16:33",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "jijinzhongcang": {
-      "title": "基金季报重仓",
-      "data_file": "jijinzhongcang/data.js",
-      "workflow": "update-jijin.yml",
-      "updated_at": "2026-12-18 16:36",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "ccass": {
-      "title": "CCASS异动",
-      "data_file": "CCASS/data.js",
-      "workflow": "ccass-daily-update.yml",
-      "updated_at": "2026-12-18 16:42",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "announcement": {
-      "title": "公告查询",
-      "data_file": "announcement/data/events.js",
-      "workflow": "announcement-update.yml",
-      "updated_at": "2026-12-18 16:47",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "events": {
-      "title": "事件驱动分析",
-      "data_file": "events/data.js",
-      "workflow": "events-update.yml",
-      "updated_at": "2026-12-18 16:32",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "lockup": {
-      "title": "解禁日历",
-      "data_file": "lockup/data/lockup-data.json",
-      "workflow": "lockup-data-update.yml",
-      "updated_at": "2026-12-18 12:40",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "rutongfenxi": {
-      "title": "港股通分析",
-      "data_file": "rutongfenxi/data.js",
-      "workflow": "rutongfenxi-daily.yml",
+    "brief": {
+      "title": "每日投研晨报",
+      "data_file": "shared/l3-snapshot.json",
+      "data_files": [
+        "shared/l3-snapshot.json"
+      ],
+      "workflow": "updates-manifest.yml",
+      "cadence": "daily",
       "updated_at": "2026-12-18 16:32",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
     },
     "macro": {
-      "title": "全球宏观看板",
+      "title": "全球宏观总览",
       "data_file": "macro/data.json",
+      "data_files": [
+        "macro/data.json"
+      ],
       "workflow": "daily-data-update.yml",
+      "cadence": "daily",
       "updated_at": "2026-12-18 09:43",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
     },
-    "auto": {
-      "title": "汽车销量分析",
-      "data_file": "auto/data/auto_data.js",
-      "workflow": "auto-data-update.yml",
+    "ticker": {
+      "title": "单股全景工作台",
+      "data_file": "shared/l3-snapshot.json",
+      "data_files": [
+        "shared/l3-snapshot.json"
+      ],
+      "workflow": "updates-manifest.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:32",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "portfolio": {
+      "title": "组合风控工作台",
+      "data_file": "shared/l3-snapshot.json",
+      "data_files": [
+        "shared/l3-snapshot.json"
+      ],
+      "workflow": "updates-manifest.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:32",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "realtime": {
+      "title": "港A实时异动",
+      "data_file": "realtime/universe-snapshot.json",
+      "data_files": [
+        "realtime/universe-snapshot.json"
+      ],
+      "workflow": null,
+      "cadence": "live",
+      "updated_at": "2026-12-11 14:00",
+      "status": "ok",
+      "age_days": 0,
+      "label": "实时拉取"
+    },
+    "etf": {
+      "title": "ETF资金流向",
+      "data_file": "ETF/data.js",
+      "data_files": [
+        "ETF/data.js"
+      ],
+      "workflow": "etf-data-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:37",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "hkconnect": {
+      "title": "港股通资金流",
+      "data_file": "hkconnect/data/meta.json",
+      "data_files": [
+        "hkconnect/data/meta.json",
+        "hkconnect/data/summary.json"
+      ],
+      "workflow": "hkconnect-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 02:01",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "ccass": {
+      "title": "CCASS筹码异动",
+      "data_file": "CCASS/data.js",
+      "data_files": [
+        "CCASS/data.js",
+        "CCASS/live_picks.json"
+      ],
+      "workflow": "ccass-daily-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 19:39",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "f13": {
+      "title": "13F机构持仓",
+      "data_file": "13F/data.js",
+      "data_files": [
+        "13F/data.js"
+      ],
+      "workflow": "update-13f.yml",
+      "cadence": "weekly",
       "updated_at": "2026-12-18 16:33",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
     },
+    "jijinzhongcang": {
+      "title": "公募季报重仓",
+      "data_file": "jijinzhongcang/data.js",
+      "data_files": [
+        "jijinzhongcang/data.js"
+      ],
+      "workflow": "update-jijin.yml",
+      "cadence": "weekly",
+      "updated_at": "2026-12-18 16:36",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "technical": {
+      "title": "技术面因子",
+      "data_file": "technical/scores.json",
+      "data_files": [
+        "technical/scores.json"
+      ],
+      "workflow": "daily-scores-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:34",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "stock": {
+      "title": "行业多空配对",
+      "data_file": "longshort/data.js",
+      "data_files": [
+        "longshort/data.js"
+      ],
+      "workflow": "longshort-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:36",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "option": {
+      "title": "期权异动雷达",
+      "data_file": "option/data/meta.json",
+      "data_files": [
+        "option/data/meta.json",
+        "option/data/anomalies.json"
+      ],
+      "workflow": "options-radar-data.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 13:27",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "short": {
+      "title": "港美做空信号",
+      "data_file": "short/data/hk.json",
+      "data_files": [
+        "short/data/hk.json",
+        "short/data/halfday.json",
+        "short/data/us.json"
+      ],
+      "workflow": "short-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 17:21",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "crowding": {
+      "title": "板块拥挤度",
+      "data_file": "crowding/data.js",
+      "data_files": [
+        "crowding/data.js"
+      ],
+      "workflow": "crowding-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:33",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "ahpremium": {
+      "title": "AH溢价套利",
+      "data_file": "AHPremium/data/ah_data.js",
+      "data_files": [
+        "AHPremium/data/ah_data.js"
+      ],
+      "workflow": "ahpremium-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 07:11",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "onepager": {
+      "title": "个股透视一页纸",
+      "data_file": "onepager/meta.json",
+      "data_files": [
+        "onepager/meta.json",
+        "onepager/data/meta.json"
+      ],
+      "workflow": "onepager-daily.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 17:43",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "peband": {
+      "title": "跨市场估值带",
+      "data_file": "peband/data/meta.json",
+      "data_files": [
+        "peband/data/meta.json",
+        "peband/data/yf-consensus.json"
+      ],
+      "workflow": "peband-foreign-ratings.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:31",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "compare": {
+      "title": "同业财务对比",
+      "data_file": "compare/fin-data.json",
+      "data_files": [
+        "compare/fin-data.json",
+        "shared/yf-consensus.json"
+      ],
+      "workflow": null,
+      "cadence": "live",
+      "updated_at": "2026-12-18 16:32",
+      "status": "ok",
+      "age_days": 0,
+      "label": "实时拉取"
+    },
+    "fraud": {
+      "title": "财报质量排雷",
+      "data_file": "fraud/model.json",
+      "data_files": [
+        "fraud/model.json",
+        "fraud/sector.json"
+      ],
+      "workflow": null,
+      "cadence": "live",
+      "updated_at": "2026-12-05 21:46",
+      "status": "ok",
+      "age_days": 0,
+      "label": "实时拉取"
+    },
+    "calendar": {
+      "title": "全球财经日历",
+      "data_file": "calendar/data/calendar_data.json",
+      "data_files": [
+        "calendar/data/calendar_data.json"
+      ],
+      "workflow": "calendar-data-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 14:41",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "announcement": {
+      "title": "三地公告监控",
+      "data_file": "announcement/data/events.js",
+      "data_files": [
+        "announcement/data/events.js"
+      ],
+      "workflow": "announcement-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:47",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "lockup": {
+      "title": "限售解禁日历",
+      "data_file": "lockup/data/lockup-data.json",
+      "data_files": [
+        "lockup/data/lockup-data.json"
+      ],
+      "workflow": "lockup-data-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 12:40",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "ipo": {
+      "title": "全球IPO追踪",
+      "data_file": "IPO/data/ipo.json",
+      "data_files": [
+        "IPO/data/ipo.json",
+        "IPO/data/meta.json"
+      ],
+      "workflow": "ipo-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 14:14",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "rutongfenxi": {
+      "title": "港股通调整复盘",
+      "data_file": "rutongfenxi/data.js",
+      "data_files": [
+        "rutongfenxi/data.js"
+      ],
+      "workflow": "rutongfenxi-daily.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:32",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "events": {
+      "title": "事件驱动复盘",
+      "data_file": "events/data.js",
+      "data_files": [
+        "events/data.js"
+      ],
+      "workflow": "events-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:32",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "semiconductor": {
+      "title": "半导体行业研究",
+      "data_file": "semiconductor/data/sector_data.js",
+      "data_files": [
+        "semiconductor/data/sector_data.js"
+      ],
+      "workflow": "semiconductor-daily.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 08:25",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "internet": {
+      "title": "互联网行业研究",
+      "data_file": "internet/data/sector_data.js",
+      "data_files": [
+        "internet/data/sector_data.js"
+      ],
+      "workflow": null,
+      "cadence": "manual",
+      "updated_at": "2026-12-18 16:29",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
     "pharma": {
-      "title": "医药板块研究",
+      "title": "医药行业研究",
       "data_file": "pharma/data/sector_data.js",
+      "data_files": [
+        "pharma/data/sector_data.js"
+      ],
       "workflow": "pharma-daily.yml",
+      "cadence": "daily",
       "updated_at": "2026-12-18 07:57",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "consumer": {
+      "title": "消费行业研究",
+      "data_file": "consumer/data/sector_data.js",
+      "data_files": [
+        "consumer/data/sector_data.js"
+      ],
+      "workflow": null,
+      "cadence": "manual",
+      "updated_at": "2026-12-18 14:55",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
     },
     "metals": {
       "title": "有色金属研究",
-      "data_file": "metals/data/market.json",
-      "workflow": null,
-      "updated_at": "2026-12-14 14:12",
-      "status": "warn",
-      "age_days": 4,
-      "label": "滞后4天"
-    },
-    "semiconductor": {
-      "title": "半导体板块研究",
-      "data_file": "semiconductor/data/sector_data.js",
-      "workflow": "semiconductor-daily.yml",
-      "updated_at": "2026-12-18 08:25",
+      "data_file": "metals/data/sector_data.js",
+      "data_files": [
+        "metals/data/sector_data.js",
+        "metals/data/market.json",
+        "metals/data/futures_hist.json"
+      ],
+      "workflow": "backtest-metals.yml",
+      "cadence": "weekly",
+      "updated_at": "2026-12-17 21:53",
       "status": "ok",
-      "age_days": 0,
+      "age_days": 1,
       "label": "最新"
     },
-    "ahpremium": {
-      "title": "AH差价",
-      "data_file": "AHPremium/data/ah_data.js",
-      "workflow": "ahpremium-update.yml",
-      "updated_at": "2026-12-18 07:11",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "ipo": {
-      "title": "IPO分析",
-      "data_file": "IPO/data/ipo.json",
-      "workflow": "ipo-update.yml",
-      "updated_at": "2026-12-18 14:14",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "short": {
-      "title": "做空数据分析",
-      "data_file": "short/data/hk.json",
-      "workflow": "short-update.yml",
-      "updated_at": "2026-12-18 17:21",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "brief": {
-      "title": "每日简报",
-      "data_file": "brief/index.html",
-      "workflow": null,
-      "updated_at": "2026-12-18 13:51",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "ticker": {
-      "title": "个股综合检索",
-      "data_file": "ticker/index.html",
-      "workflow": null,
-      "updated_at": "2026-12-18 13:51",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "portfolio": {
-      "title": "组合跟踪",
-      "data_file": "portfolio/index.html",
-      "workflow": null,
-      "updated_at": "2026-12-18 13:51",
-      "status": "ok",
-      "age_days": 0,
-      "label": "最新"
-    },
-    "calendar": {
-      "title": "财经日历",
-      "data_file": "calendar/data/calendar_data.json",
-      "workflow": "calendar-data-update.yml",
-      "updated_at": "2026-12-18 14:41",
+    "auto": {
+      "title": "汽车行业研究",
+      "data_file": "auto/data/auto_data.js",
+      "data_files": [
+        "auto/data/auto_data.js"
+      ],
+      "workflow": "auto-data-update.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-18 16:33",
       "status": "ok",
       "age_days": 0,
       "label": "最新"

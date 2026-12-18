@@ -291,7 +291,7 @@
     </div>
   </section>
 
-  <!-- ⑦ L1 全站 31 模块健康度快照（默认折叠，仅高亮异常项） -->
+  <!-- ⑦ L1 全站 ' + hkKeys.length + ' 模块健康度快照（默认折叠，仅高亮异常项） -->
   <section class="bf-sec" id="healthSection">
     <div class="bf-card">
       <div class="bf-health-bar" id="healthSummary">
@@ -371,9 +371,11 @@
     getJ('../shared/l3-snapshot.json'),
     getJ('../CCASS/live_picks.json'),
     getJ('../option/data/anomalies.json'),
-    getJ('../lockup/data/lockup-data.json')
+    getJ('../lockup/data/lockup-data.json'),
+    getJ('../updates.json')
   ]).then(function(res){
-    var gov = res[0] || {}, l3 = res[1] || {}, cc = res[2] || {}, opt = res[3] || {}, lk = res[4] || {};
+    var gov = res[0] || {}, l3 = res[1] || {}, cc = res[2] || {}, opt = res[3] || {}, lk = res[4] || {}, upd = res[5] || {};
+    var updItems = upd.items || {};
     if(gov.fx){ FX_HKD = gov.fx.HKDCNY || FX_HKD; FX_USD = gov.fx.USDCNY || FX_USD; }
     var asofDate = (l3.generated_at ? String(l3.generated_at).slice(0,10) : null) || cc.asof || todayISO();
     DeskHeader.init({ asof: (l3.generated_at || cc.asof || todayISO()), label: '晨报基准' });
@@ -553,8 +555,15 @@
     var coreCals = (l3.calendar_14d || []).filter(function(e){ return e.cat !== 'lockup'; });
     var todayCals = coreCals.filter(function(e){ return e.dd === 0; });
 
-    var health = gov.health || {};
-    var hkKeys = Object.keys(health).sort();
+    var rawHealth = gov.health || {};
+    var hkKeys = Object.keys(rawHealth).sort();
+    var health = {};
+    hkKeys.forEach(function(k){
+      var f = (window.L1Gov && window.L1Gov.computeFreshness)
+        ? window.L1Gov.computeFreshness(k, updItems[k], gov)
+        : { status: rawHealth[k].status || 'ok', display_text: rawHealth[k].updated_at || '—', label: rawHealth[k].label || '' };
+      health[k] = Object.assign({}, rawHealth[k], { status: f.status, display_text: f.display_text, label: f.label });
+    });
     var okN = hkKeys.filter(function(k){ return health[k].status === 'ok'; }).length;
     var badModules = hkKeys.filter(function(k){ return health[k].status !== 'ok'; });
 
@@ -570,7 +579,7 @@
           (topSmart ? '；聪明钱吸筹 <b>' + esc(topSmart.name) + '</b>（' + fmtSigned(topSmart.smart_retail_20d, 1, '%') + '）' : '') + '。</span></div>' +
         '<div class="bf-digest-item"><span class="bf-digest-dot bear"></span><span><b>今日事件与数据</b>：' +
           (todayCals.length ? '今日 ' + todayCals.map(function(e){ return esc(e.title); }).slice(0,2).join('、') : '今日无核心宏观/财报日历') +
-          (badModules.length ? '；<a href="#healthSection" style="color:var(--gold);font-weight:600">' + badModules.length + ' 个模块待刷新</a>' : '；全站 31 模块健康') + '。</span></div>' +
+          (badModules.length ? '；<a href="#healthSection" style="color:var(--gold);font-weight:600">' + badModules.length + ' 个模块待刷新</a>' : '；全站 ' + hkKeys.length + ' 模块健康') + '。</span></div>' +
       '</div>';
 
     document.getElementById('heroBar').innerHTML =
@@ -889,7 +898,7 @@
       var isBad = h.status !== 'ok';
       return '<div class="bf-h-item' + (isBad ? ' bad' : '') + '">' +
         '<span><i class="l1-dot ' + esc(h.status) + '" style="margin-right:6px"></i><b>' + esc(k) + '</b></span>' +
-        '<span class="num mut">' + esc(h.asof || h.updated || '—') + '</span>' +
+        '<span class="num mut">' + esc(h.display_text || h.updated_at || '—') + '</span>' +
       '</div>';
     }).join('');
 
