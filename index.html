@@ -1047,8 +1047,12 @@ body.is-editing .card:hover .cfoot span{transform:none}
     renderBtn(b,next);
     if(b){ b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
     var p=pal(next);
+    // 同步旧状态键 hkdesk.colorMode（unified-echarts.js 图表取色 / 各页重绘监听），
+    // 让硬编码颜色的图表与主站涨跌色一致。主页自身不引入 colorscheme.js，故在此桥接。
+    try{ localStorage.setItem('hkdesk.colorMode',next); }catch(e){}
     try{
       window.dispatchEvent(new CustomEvent('desk-updown-change',{detail:{mode:next,up:p.up,down:p.down}}));
+      window.dispatchEvent(new CustomEvent('hkdesk:colormode',{detail:{mode:next}}));
     }catch(e){}
   }
   // 暴露给图表脚本（与 colorscheme.js 一致），确保取色始终读最新状态
@@ -1080,6 +1084,8 @@ body.is-editing .card:hover .cfoot span{transform:none}
     }, true);
     applyRoot(mode());
     renderBtn(document.getElementById('updownToggle'), mode());
+    // 初始化对齐旧状态键：主页开关是唯一真源，覆盖历史遗留的 hkdesk.colorMode
+    try{ localStorage.setItem('hkdesk.colorMode', mode()); }catch(e){}
   }
   init();
 })();

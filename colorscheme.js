@@ -54,6 +54,26 @@
   window.WB.downColor = function () { return palette(mode()).down; };
   window.WB.updownMode = mode;
 
+  // ---------- 统一状态桥接 ----------
+  // 站内还存在一套旧的涨跌色状态 hkdesk.colorMode（unified-echarts.js 图表取色、
+  // 各页 hkdesk:colormode 重绘监听）。主页开关是唯一入口，这里把 desk_updown
+  // 同步到旧状态键并派发事件，确保硬编码颜色的 ECharts 图表与重绘逻辑一并跟随。
+  function syncLegacy(m, broadcast) {
+    try { localStorage.setItem('hkdesk.colorMode', m); } catch (e) {}
+    if (broadcast) {
+      try {
+        window.dispatchEvent(new CustomEvent('hkdesk:colormode', { detail: { mode: m } }));
+      } catch (e) {}
+    }
+  }
+  // 初始化即对齐一次，让以旧状态键取色的图表读到的值与主页一致
+  syncLegacy(mode(), false);
+  // 主页开关切换时同步旧状态 + 通知图表重绘
+  window.addEventListener('desk-updown-change', function (e) {
+    var m = (e && e.detail && e.detail.mode) || mode();
+    syncLegacy(m, true);
+  });
+
   function isHomePage() {
     return !!(document.body && document.body.getAttribute('data-color-control') === '1');
   }

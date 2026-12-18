@@ -126,53 +126,9 @@
     }
 
 
-    /* --- 3. L1 色系切换按钮（A股红涨绿跌 / 港美绿涨红跌，全站持久化） --- */
-    if (!h.querySelector('.l1-color-btn')) {
-      var cbtn = document.createElement('button');
-      cbtn.type = 'button';
-      cbtn.className = 'l1-color-btn';
-      cbtn.title = '切换全站涨跌配色（港美股绿涨红跌 / A股红涨绿跌）';
-      function getMode() {
-        try { return localStorage.getItem('hkdesk.colorMode') || 'cn'; } catch (e) { return 'cn'; }
-      }
-      function applyMode(m) {
-        document.documentElement.setAttribute('data-color-mode', m);
-        cbtn.textContent = m === 'hk' ? '港美色(绿涨)' : 'A股色(红涨)';
-      }
-      function recolorECharts(mode) {
-        if (typeof window.echarts === 'undefined' || !window.echarts.getInstanceByDom) return;
-        var swap = mode === 'hk'
-          ? { '#c8322b': '#1f8a5f', '#c0392b': '#177a52', '#1f8a5f': '#c8322b', '#177a52': '#c0392b' }
-          : { '#1f8a5f': '#c8322b', '#177a52': '#c0392b', '#c8322b': '#1f8a5f', '#c0392b': '#177a52' };
-        function walk(o) {
-          if (!o || typeof o !== 'object') return o;
-          if (Array.isArray(o)) return o.map(walk);
-          Object.keys(o).forEach(function (k) {
-            var v = o[k];
-            if (typeof v === 'string' && swap[v.toLowerCase()]) o[k] = swap[v.toLowerCase()];
-            else if (v && typeof v === 'object') walk(v);
-          });
-          return o;
-        }
-        document.querySelectorAll('[_echarts_instance_]').forEach(function (dom) {
-          try {
-            var inst = window.echarts.getInstanceByDom(dom);
-            if (!inst) return;
-            var opt = inst.getOption();
-            if (opt) { walk(opt); inst.setOption(opt, false); }
-          } catch (e) {}
-        });
-      }
-      applyMode(getMode());
-      cbtn.addEventListener('click', function () {
-        var next = getMode() === 'hk' ? 'cn' : 'hk';
-        try { localStorage.setItem('hkdesk.colorMode', next); } catch (e) {}
-        applyMode(next);
-        recolorECharts(next);
-        window.dispatchEvent(new CustomEvent('hkdesk:colormode', { detail: { mode: next } }));
-      });
-      h.insertBefore(cbtn, h.firstChild);
-    }
+    /* --- 3. 涨跌配色由全站统一的 colorscheme.js + 主页 #updownToggle 控制 --- */
+    /* 旧版此处注入过 .l1-color-btn 独立开关（hkdesk.colorMode），与主页开关状态不同步，
+       已移除。所有页面的涨跌颜色统一跟随主页开关写入的 desk_updown / --up / --down。 */
 
     /* --- 4. 轻量提示 --- */
     function toast(msg) {
