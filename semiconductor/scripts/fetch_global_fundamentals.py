@@ -503,10 +503,21 @@ def main():
         "companies": ordered,
     }
 
-    with open(OUT_UNIV, "w", encoding="utf-8") as f:
+    if len(ordered) < int(len(UNIVERSE) * 0.70) or len(hist) < int(len(all_syms) * 0.70):
+        print("WARN: Partial Yahoo fetch (summaries=%d/%d, charts=%d/%d); keeping previous good snapshot." % (
+            len(ordered), len(UNIVERSE), len(hist), len(all_syms)
+        ))
+        sys.exit(2)
+
+    tmp_u = OUT_UNIV + ".tmp"
+    with open(tmp_u, "w", encoding="utf-8") as f:
         json.dump(out_univ, f, ensure_ascii=False, indent=2)
-    with open(OUT_HIST, "w", encoding="utf-8") as f:
+    os.replace(tmp_u, OUT_UNIV)
+
+    tmp_h = OUT_HIST + ".tmp"
+    with open(tmp_h, "w", encoding="utf-8") as f:
         json.dump({"asof": asof_str, "fx": fx, "series": hist}, f, ensure_ascii=False)
+    os.replace(tmp_h, OUT_HIST)
 
     print("Saved %s and %s in %.1fs" % (OUT_UNIV, OUT_HIST, time.time() - t0))
 

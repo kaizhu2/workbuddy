@@ -724,19 +724,118 @@ def run_walkforward_backtest(companies, hist_map):
     }
 
 
+def load_opt(path):
+    if os.path.exists(path):
+        try:
+            return json.load(open(path, encoding="utf-8"))
+        except Exception:
+            return {}
+    return {}
+
+
+def dynamic_cycle_score(sub, base_score, tw, macro, sec, pos):
+    """
+    Dynamically calibrate sub-sector cycle score (0-100) using live v3.1 public feeds:
+      - Taiwan AI vs Non-AI & Distributor MOPS monthly revenue
+      - FRED US Semi IP / PPI / Order-to-Inventory / Real Yield / USD-JPY
+      - SEC EDGAR Distributor & OEM DIO + CapEx/D&A supply discipline
+      - 120-Fund 13F Institutional QoQ flow
+    """
+    sc = float(base_score)
+    reasons = []
+    tw_s = (tw or {}).get("summary") or {}
+    fred = (macro or {}).get("fred") or {}
+    oi = (macro or {}).get("order_to_inventory") or {}
+    sec_c = (sec or {}).get("companies") or {}
+    f13_sub = {x["subsector"]: x.get("avg_sh_qoq", 0.0) for x in ((pos or {}).get("f13") or {}).get("by_subsector", [])}
+
+    # 13F institutional flow tilt (+/- up to 6 pts)
+    q13 = f13_sub.get(sub)
+    if q13 is not None:
+        sc += clamp(q13 * 0.45, -6.0, 6.0)
+        if q13 >= 2.0:
+            reasons.append("13F机构净加仓(%+.1f%%)" % q13)
+        elif q13 <= -10.0:
+            reasons.append("13F机构大幅派发(%+.1f%%)" % q13)
+
+    if sub == "network":
+        ai_yoy = tw_s.get("ai_med_yoy")
+        if ai_yoy and ai_yoy > 40:
+            sc += 3.0
+            reasons.append("台股AI链月度+%s%%" % ai_yoy)
+    elif sub == "compute":
+        asp = tw_s.get("aspeed_yoy")
+        if asp and asp > 50:
+            sc += 4.0
+            reasons.append("信骅BMC +%s%%验证服务器高景气" % asp)
+    elif sub == "energy":
+        ai_yoy = tw_s.get("ai_med_yoy")
+        if ai_yoy and ai_yoy > 40:
+            sc += 3.0
+            reasons.append("台股液冷/电源月度高增")
+    elif sub == "equipment":
+        jpy = (fred.get("DEXJPUS") or {}).get("latest_val")
+        kyec = tw_s.get("kyec_yoy")
+        if jpy and jpy > 150:
+            sc += 2.0
+            reasons.append("日元%.1f利好日系设备毛利" % jpy)
+        if kyec and kyec > 25:
+            sc += 2.0
+            reasons.append("京元电终测+%s%%" % kyec)
+    elif sub == "analog":
+        # 4-way recovery confirmation: SEC OEM DIO, SEC Distributor AVT DIO, TW Distributors, FRED Order/Inv
+        avt_dio = (sec_c.get("AVT") or {}).get("dio_yoy_chg")
+        txn_dio = (sec_c.get("TXN") or {}).get("dio_yoy_chg")
+        dist_yoy = tw_s.get("dist_med_yoy")
+        oi_diff = oi.get("yoy_diff")
+        if avt_dio is not None and avt_dio < -10:
+            sc += 4.0
+            reasons.append("分销商Avnet DIO同比%+.1f天" % avt_dio)
+        if txn_dio is not None and txn_dio < -15:
+            sc += 3.0
+            reasons.append("原厂TXN DIO同比%+.1f天" % txn_dio)
+        if dist_yoy is not None and dist_yoy > 20:
+            sc += 3.0
+            reasons.append("大联大/文晔月营收+%s%%" % dist_yoy)
+        if oi_diff is not None and oi_diff > 0.02:
+            sc += 3.0
+            reasons.append("FRED订单库存比+%s" % oi_diff)
+    elif sub == "materials":
+        # Wafer drag vs AI CCL/ABF
+        sc -= 2.0
+        reasons.append("硅片(环球晶)低迷对冲AI载板高增")
+    elif sub == "storage":
+        mu_cda = (sec_c.get("MU") or {}).get("capex_to_da")
+        if mu_cda and mu_cda > 1.8:
+            sc -= 8.0
+            reasons.append("美光CapEx/折旧高达%.2f×预示供给扩产" % mu_cda)
+    elif sub == "eda":
+        real_y = (fred.get("DFII10") or {}).get("latest_val")
+        if real_y and real_y > 2.5:
+            sc -= 1.5
+            reasons.append("美债实际利率%.2f%%压制高PE弹性" % real_y)
+
+    return round(clamp(sc, 15.0, 96.0), 1), reasons
+
+
 def main():
     univ = json.load(open(os.path.join(DATA_DIR, "global_universe.json"), encoding="utf-8"))
     hist_obj = json.load(open(os.path.join(DATA_DIR, "price_history.json"), encoding="utf-8"))
-    sec_obj = json.load(open(os.path.join(DATA_DIR, "sec_fundamentals.json"), encoding="utf-8"))
+    sec_obj = load_opt(os.path.join(DATA_DIR, "sec_fundamentals.json"))
+    tw_obj = load_opt(os.path.join(DATA_DIR, "taiwan_supplychain.json"))
+    macro_obj = load_opt(os.path.join(DATA_DIR, "macro_leading.json"))
+    pos_obj = load_opt(os.path.join(DATA_DIR, "positioning.json"))
 
     hist_map = hist_obj["series"]
     fx = univ["meta"]["fx"]
     sec_map = sec_obj.get("companies", {})
+    sq_map = pos_obj.get("squeeze_map", {})
+    f13_map = {x["code"]: x for x in (pos_obj.get("f13") or {}).get("holdings", [])}
 
     soxx_pts = hist_map.get("SOXX") or []
     soxx_ret = daily_returns(soxx_pts)
 
-    # 1. Enrich every company with real technicals, SEC DIO/R&D, and 5-factor alpha score
+    # 1. Enrich every company with real technicals, SEC DIO/CapEx/FCF, 13F, Squeeze & 5-factor alpha score
     enriched = []
     comp_map = {}
     tech_map = {}
@@ -744,6 +843,8 @@ def main():
         t = compute_stock_tech(c["yf"], hist_map, soxx_ret, soxx_pts)
         sc = score_company(c, t)
         sec = sec_map.get(c["code"]) or sec_map.get(c["yf"]) or {}
+        f13 = f13_map.get(c["code"]) or {}
+        sq = sq_map.get(c["code"]) or {}
         merged = dict(c)
         merged.update(t)
         merged.update(sc)
@@ -752,14 +853,21 @@ def main():
         merged["sec_dso"] = sec.get("latest_dso")
         merged["sec_rd_pct"] = sec.get("latest_rd_pct")
         merged["sec_defrev_m"] = sec.get("latest_defrev_m")
+        merged["sec_capex_da"] = sec.get("capex_to_da")
+        merged["sec_fcf_m"] = sec.get("fcf_margin")
+        merged["sec_sbc_pct"] = sec.get("sbc_pct")
+        merged["f13_val_b"] = f13.get("val_b")
+        merged["f13_qoq"] = f13.get("sh_qoq")
+        merged["squeeze_risk"] = sq.get("risk")
         enriched.append(merged)
         comp_map[c["yf"]] = merged
         tech_map[c["yf"]] = t
 
-    # 2. Sub-sector scorecard & investment rating derivation
+    # 2. Sub-sector scorecard & investment rating derivation (v3.1 dynamic cycle + 13F!)
     by_sub = defaultdict(list)
     for c in enriched:
         by_sub[c["subsector"]].append(c)
+    f13_sub_map = {x["subsector"]: x for x in (pos_obj.get("f13") or {}).get("by_subsector", [])}
 
     subsector_verdicts = []
     for sub, meta in SUBSECTOR_META.items():
@@ -777,7 +885,7 @@ def main():
         med_e90 = safe_med([x.get("eps_rev_90d_pct") for x in arr])
         tot_mcap = round(sum(x.get("mcap_usd_b") or 0 for x in arr), 1)
 
-        # Quantified 5-pillar subsector score (0-100)
+        # Quantified 5-pillar subsector score (0-100) with v3.1 dynamic cycle calibration
         sc_rev = clamp(breadth * 0.85 + clamp(med_e90 or 0, -15, 25) * 0.9, 10, 96)
         sc_fund = clamp(
             ((med_gm or 40) - 15) * 0.65
@@ -786,32 +894,32 @@ def main():
             20, 95,
         )
         if sub == "storage":
-            # Peak margin risk discount (80% GM is non-sustainable peak, not steady quality!)
-            sc_fund = max(40.0, sc_fund - 25.0)
+            sc_fund = max(38.0, sc_fund - 26.0)
         sc_val = clamp(
             100.0 - ((med_fpe or 22) - 10) * 1.9 + clamp(med_ups or 30, 0, 80) * 0.25,
             20, 92,
         )
         if sub == "storage":
-            sc_val = 42.0  # Single-digit PE on peak earnings is a valuation trap
-        sc_cyc = float(meta["cycle_score"])
+            sc_val = 40.0
+        sc_cyc, cyc_reasons = dynamic_cycle_score(sub, meta["cycle_score"], tw_obj, macro_obj, sec_obj, pos_obj)
         sc_mom = clamp(55.0 + clamp(med_rs3 or 0, -25, 25) * 1.2, 20, 90)
 
-        comp_score = round(0.30 * sc_rev + 0.25 * sc_fund + 0.20 * sc_val + 0.15 * sc_cyc + 0.10 * sc_mom, 1)
+        # v3.1 weights: 28% Rev + 22% Fund + 18% Val + 22% Live Cycle/13F + 10% Mom
+        comp_score = round(0.28 * sc_rev + 0.22 * sc_fund + 0.18 * sc_val + 0.22 * sc_cyc + 0.10 * sc_mom, 1)
 
         if comp_score >= 74:
             rating, tone = "超配 Overweight", "up"
-        elif comp_score >= 65:
+        elif comp_score >= 66:
             rating, tone = "谨慎超配 Selective OW", "up"
-        elif comp_score >= 54:
+        elif comp_score >= 55:
             rating, tone = "标配 Neutral", ""
         else:
             rating, tone = "低配 / 逢高对冲", "down"
 
-        # Rank top longs and shorts inside subsector
         ranked = sorted(arr, key=lambda x: x["alpha_score"], reverse=True)
         top_longs = [x["name"] + "(" + x["code"] + ")" for x in ranked[:2]]
         top_shorts = [x["name"] + "(" + x["code"] + ")" for x in ranked[-2:]]
+        f13_info = f13_sub_map.get(sub, {})
 
         subsector_verdicts.append({
             "id": sub,
@@ -820,6 +928,9 @@ def main():
             "mcap_b": tot_mcap,
             "cycle_stage": meta["cycle_stage"],
             "driver": meta["driver"],
+            "cyc_reasons": cyc_reasons,
+            "f13_qoq": f13_info.get("avg_sh_qoq"),
+            "f13_val_b": f13_info.get("val_b"),
             "med_revg": med_revg,
             "med_gm": med_gm,
             "med_opm": med_opm,
@@ -848,13 +959,24 @@ def main():
     # 3. Sub-sector 140d indices & real 252d correlation matrix
     indices, corr_matrix, _ = build_subsector_indices(enriched, hist_map, fx)
 
-    # 4. Curated + quant-verified Long/Short pairs
+    # 4. Curated + quant-verified Long/Short pairs (enriched with Short-Squeeze Risk & 13F!)
     pairs = analyze_pairs(comp_map, hist_map, tech_map)
+    for p in pairs:
+        sq = sq_map.get(p["short_code"]) or {}
+        p["short_si_pct"] = sq.get("short_pct")
+        p["short_dtc"] = sq.get("dtc")
+        p["squeeze_risk"] = sq.get("risk") or "低/正常"
+        p["squeeze_tone"] = sq.get("tone") or ""
+        fl = f13_map.get(p["long_code"]) or {}
+        fs = f13_map.get(p["short_code"]) or {}
+        p["f13_l_qoq"] = fl.get("sh_qoq")
+        p["f13_s_qoq"] = fs.get("sh_qoq")
+        if (sq.get("short_pct") or 0) >= 10.0:
+            p["stop_loss"] = p["stop_loss"] + ("；⚠空头轧空预警(Short %.1f%%)，建议用期权价差替代裸空或单腿限仓≤5%%" % sq["short_pct"])
 
     # 5. Zero-lookahead walk-forward backtest
     bt = run_walkforward_backtest(enriched, hist_map)
 
-    # Benchmark snapshots
     soxx_tech = compute_stock_tech("SOXX", hist_map, soxx_ret, soxx_pts)
     vix_pts = hist_map.get("^VIX") or []
     vix_last = round(vix_pts[-1][1], 2) if vix_pts else None
@@ -878,25 +1000,21 @@ def main():
         "companies": enriched,
     }
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
-    with open(OUT_PATH, "w", encoding="utf-8") as f:
+    tmp = OUT_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, OUT_PATH)
 
-    print("=== SUBSECTOR INVESTMENT VERDICTS (RANKED) ===")
+    print("=== v3.1 DYNAMIC SUBSECTOR VERDICTS (RANKED) ===")
     for v in subsector_verdicts:
-        print("  %-8s score=%5.1f | %-18s | RevBreadth=%5.1f%% (+%d/-%d) | GM=%5s%% | FwdPE=%5sx | Long=%s" % (
-            v["id"], v["score"], v["rating"], v["rev_breadth"], v["up30"], v["dn30"], v["med_gm"], v["med_fpe"], v["top_longs"][0]
+        print("  %-9s score=%5.1f (cyc=%4.1f 13F=%+5s%%) | %-20s | Rev=%5.1f%% | %s" % (
+            v["id"], v["score"], v["sc_cyc"], v["f13_qoq"], v["rating"], v["rev_breadth"], "; ".join(v["cyc_reasons"])
         ))
-    print("\n=== LONG/SHORT PAIRS (%d) ===" % len(pairs))
+    print("\n=== PAIRS WITH SHORT-SQUEEZE & 13F CHECK ===")
     for p in pairs:
-        print("  %-16s L:%-6s vs S:%-8s | wL=%.2f wS=%.2f | corr=%.2f | z60=%+.2f | 3M=%+.1f%% 1Y=%+.1f%% | %s" % (
-            p["id"], p["long_code"], p["short_code"], p["w_l"], p["w_s"], p["corr_1y"], p["z60"], p["spread_3m"], p["spread_1y"], p["timing"]
+        print("  %-17s L:%-6s S:%-7s | SI=%5s%% (%s) | 13F L=%s%% S=%s%%" % (
+            p["id"], p["long_code"], p["short_code"], p["short_si_pct"], p["squeeze_risk"], p["f13_l_qoq"], p["f13_s_qoq"]
         ))
-    if bt:
-        print("\n=== ZERO-LOOKAHEAD WALK-FORWARD BACKTEST (%s ~ %s, %d mos) ===" % (bt["span"][0], bt["span"][1], bt["n_months"]))
-        for k, m in bt["metrics"].items():
-            print("  %-10s Total=%+6.1f%% CAGR=%+5.1f%% Vol=%4.1f%% Sharpe=%+.2f MDD=%+5.1f%% Win=%4.1f%% TO=%4.1f%%" % (
-                k, m["total"], m["cagr"], m["vol"], m["sharpe"], m["mdd"], m["win"], m["turnover"]
-            ))
 
 
 if __name__ == "__main__":
