@@ -4,7 +4,7 @@ window.MIIT_DATA = {
   "source": "工业和信息化部装备工业发展中心 · 减免车辆购置税的新能源汽车车型目录",
   "unit": "辆",
   "note": "工信部每月发布一批，含车型通用名称、续驶里程、电池能量等备案参数。",
-  "generated_at": "2026-12-17 23:56"
+  "generated_at": "2026-12-18 08:33"
  },
  "batches": [
   {
@@ -19017,6 +19017,982 @@ window.MIIT_DATA = {
      "type": "插电式混合动力轿车",
      "range": 110.0,
      "battery": 20.4,
+     "power": "插混"
+    }
+   ]
+  },
+  {
+   "batch": 414,
+   "date": "2026-12-16",
+   "models": [
+    {
+     "rank": 1,
+     "brand": "小米汽车科技有限公司",
+     "model": "小米SU7 Ultra",
+     "code": "XMA7001MBEVA8",
+     "type": "纯电动轿车",
+     "range": 630.0,
+     "battery": 93.7,
+     "power": "纯电"
+    },
+    {
+     "rank": 2,
+     "brand": "重汽(重庆)轻型汽车有限公司",
+     "model": "先锋官Q",
+     "code": "YZ6511BEV",
+     "type": "纯电动多用途乘用车",
+     "range": 370.0,
+     "battery": 50.23,
+     "power": "纯电"
+    },
+    {
+     "rank": 3,
+     "brand": "北京汽车股份有限公司",
+     "model": "星钽5X",
+     "code": "BJ6500C311BEV",
+     "type": "纯电动多用途乘用车",
+     "range": 625.0,
+     "battery": 81.9,
+     "power": "纯电"
+    },
+    {
+     "rank": 4,
+     "brand": "北京汽车股份有限公司",
+     "model": "星钽5X",
+     "code": "BJ6500C31SEV",
+     "type": "换电式纯电动多用途乘用车",
+     "range": 550.0,
+     "battery": 75.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 5,
+     "brand": "北京汽车股份有限公司",
+     "model": "EU8",
+     "code": "BJ7000T66WBEV",
+     "type": "纯电动轿车",
+     "range": 560.0,
+     "battery": 13.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 6,
+     "brand": "北京汽车股份有限公司",
+     "model": "ARRIZO",
+     "code": "SQR7001BEVM1FA",
+     "type": "纯电动轿车",
+     "range": 560.0,
+     "battery": 60.16,
+     "power": "纯电"
+    },
+    {
+     "rank": 7,
+     "brand": "北京汽车股份有限公司",
+     "model": "风云T5",
+     "code": "SQR6440BEVT13T",
+     "type": "纯电动多用途乘用车",
+     "range": 480.0,
+     "battery": 50.53,
+     "power": "纯电"
+    },
+    {
+     "rank": 8,
+     "brand": "北京汽车股份有限公司",
+     "model": "风云A8,E07,风云A7,风云A8L",
+     "code": "SQR7000BEVM1FA",
+     "type": "纯电动轿车",
+     "range": 560.0,
+     "battery": 60.16,
+     "power": "纯电"
+    },
+    {
+     "rank": 9,
+     "brand": "北京汽车股份有限公司",
+     "model": "风云T7",
+     "code": "SQR6460BEVT1Q2",
+     "type": "纯电动多用途乘用车",
+     "range": 600.0,
+     "battery": 11.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 10,
+     "brand": "北京汽车股份有限公司",
+     "model": "ES",
+     "code": "SQR7000BEVE03C",
+     "type": "纯电动轿车",
+     "range": 855.0,
+     "battery": 12.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 11,
+     "brand": "北京汽车股份有限公司",
+     "model": "智界RX",
+     "code": "SQR6500BEVEHX8",
+     "type": "纯电动多用途乘用车",
+     "range": 702.0,
+     "battery": 78.99,
+     "power": "纯电"
+    },
+    {
+     "rank": 12,
+     "brand": "北京汽车股份有限公司",
+     "model": "智界R7",
+     "code": "SQR6500BEVEHYB",
+     "type": "纯电动多用途乘用车",
+     "range": 705.0,
+     "battery": 78.99,
+     "power": "纯电"
+    },
+    {
+     "rank": 14,
+     "brand": "上海汽车集团股份有限公司",
+     "model": "MG 07T",
+     "code": "CSA7006TBEV2",
+     "type": "纯电动轿车",
+     "range": 825.0,
+     "battery": 91.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 14,
+     "brand": "上海汽车集团股份有限公司",
+     "model": "MG 07T",
+     "code": "CSA7006TBEV3",
+     "type": "纯电动轿车",
+     "range": 593.0,
+     "battery": 16.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 15,
+     "brand": "上海汽车集团股份有限公司",
+     "model": "MG",
+     "code": "CSA7005TBEV3",
+     "type": "纯电动轿车",
+     "range": 640.0,
+     "battery": 17.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 16,
+     "brand": "上海汽车集团股份有限公司",
+     "model": "家越06",
+     "code": "CSA6485RBEV3",
+     "type": "纯电动运动型乘用车",
+     "range": 602.0,
+     "battery": 65.4,
+     "power": "纯电"
+    },
+    {
+     "rank": 18,
+     "brand": "鑫源汽车有限公司",
+     "model": "向上V6,向上M6,向上M7",
+     "code": "JKC6470B0C5BEV",
+     "type": "纯电动多用途乘用车",
+     "range": 450.0,
+     "battery": 53.58,
+     "power": "纯电"
+    },
+    {
+     "rank": 19,
+     "brand": "长城汽车股份有限公司",
+     "model": "V8X",
+     "code": "CC6500DL01HCBEV",
+     "type": "纯电动多用途乘用车",
+     "range": 740.0,
+     "battery": 100.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 20,
+     "brand": "江西江铃集团新能源汽车有限公司",
+     "model": "羿驰05S",
+     "code": "JX6460EUHBEV",
+     "type": "换电式纯电动多用途乘用车",
+     "range": 480.0,
+     "battery": 56.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 21,
+     "brand": "赛力斯汽车有限公司",
+     "model": "ME7",
+     "code": "SKE6502DBEVR1",
+     "type": "纯电动多用途乘用车",
+     "range": 701.0,
+     "battery": 81.0434,
+     "power": "纯电"
+    },
+    {
+     "rank": 22,
+     "brand": "河南森源电动汽车有限公司",
+     "model": "埃尚M6",
+     "code": "HSE6460BEVM3E",
+     "type": "纯电动多用途乘用车",
+     "range": 450.0,
+     "battery": 50.23,
+     "power": "纯电"
+    },
+    {
+     "rank": 22,
+     "brand": "河南森源电动汽车有限公司",
+     "model": "埃尚A100C",
+     "code": "HSE7001BEVG5C",
+     "type": "纯电动轿车",
+     "range": 100.0,
+     "battery": 24.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 23,
+     "brand": "河南森源电动汽车有限公司",
+     "model": "启境GX7",
+     "code": "AHC6510BEVX0A",
+     "type": "纯电动多用途乘用车",
+     "range": 760.0,
+     "battery": 102.76896,
+     "power": "纯电"
+    },
+    {
+     "rank": 24,
+     "brand": "河南森源电动汽车有限公司",
+     "model": "启境GX7",
+     "code": "AHC6510BEVX0D",
+     "type": "纯电动多用途乘用车",
+     "range": 650.0,
+     "battery": 86.11146,
+     "power": "纯电"
+    },
+    {
+     "rank": 25,
+     "brand": "河南森源电动汽车有限公司",
+     "model": "启境GX7",
+     "code": "AHC6510BEVX0B",
+     "type": "纯电动多用途乘用车",
+     "range": 700.0,
+     "battery": 102.76896,
+     "power": "纯电"
+    },
+    {
+     "rank": 28,
+     "brand": "东风汽车集团有限公司",
+     "model": "奕派EP7",
+     "code": "DFM7002S1F4BSEV",
+     "type": "换电式纯电动轿车",
+     "range": 540.0,
+     "battery": 56.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 27,
+     "brand": "东风汽车集团有限公司",
+     "model": "奕派EP6,奕派EZ7,奕派HALO",
+     "code": "DFM7005S1F0BEV",
+     "type": "纯电动轿车",
+     "range": 718.0,
+     "battery": 71.19,
+     "power": "纯电"
+    },
+    {
+     "rank": 28,
+     "brand": "东风汽车集团有限公司",
+     "model": "风神E80",
+     "code": "DFM7001S1F9BEV",
+     "type": "纯电动轿车",
+     "range": 515.0,
+     "battery": 31.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 29,
+     "brand": "东风汽车集团有限公司",
+     "model": "岚图追光",
+     "code": "EQ7000AC1F1BEV",
+     "type": "纯电动轿车",
+     "range": 568.0,
+     "battery": 32.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 30,
+     "brand": "东风汽车集团有限公司",
+     "model": "岚图梦想家",
+     "code": "EQ6531AB5F2BEV",
+     "type": "纯电动多用途乘用车",
+     "range": 602.0,
+     "battery": 98.5,
+     "power": "纯电"
+    },
+    {
+     "rank": 31,
+     "brand": "东风汽车集团有限公司",
+     "model": "岚图梦想家8",
+     "code": "EQ6530AH5F2BEV",
+     "type": "纯电动多用途乘用车",
+     "range": 711.0,
+     "battery": 119.6,
+     "power": "纯电"
+    },
+    {
+     "rank": 34,
+     "brand": "华晨宝马汽车有限公司",
+     "model": "宝马iX5",
+     "code": "BMW6517AMBEV",
+     "type": "纯电动多用途乘用车",
+     "range": 921.0,
+     "battery": 145.8,
+     "power": "纯电"
+    },
+    {
+     "rank": 35,
+     "brand": "上汽大通汽车有限公司",
+     "model": "MIFA 9,大通大家9,大家9",
+     "code": "SH6532T1BEV-8",
+     "type": "纯电动多用途乘用车",
+     "range": null,
+     "battery": null,
+     "power": "纯电"
+    },
+    {
+     "rank": 36,
+     "brand": "北汽蓝谷麦格纳汽车有限公司",
+     "model": "αS5",
+     "code": "BJ7001A51SEV",
+     "type": "换电式纯电动轿车",
+     "range": 730.0,
+     "battery": 75.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 35,
+     "brand": "北汽蓝谷麦格纳汽车有限公司",
+     "model": "αT7",
+     "code": "BJ6500A606BEV",
+     "type": "纯电动多用途乘用车",
+     "range": 715.0,
+     "battery": 38.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 36,
+     "brand": "北汽蓝谷麦格纳汽车有限公司",
+     "model": "αT5",
+     "code": "BJ6480A50SEV",
+     "type": "换电式纯电动多用途乘用车",
+     "range": 650.0,
+     "battery": 110.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 40,
+     "brand": "浙江吉利汽车有限公司",
+     "model": "8X",
+     "code": "MR6511BEV100",
+     "type": "纯电动多用途乘用车",
+     "range": 765.0,
+     "battery": 115.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 41,
+     "brand": "零跑汽车有限公司",
+     "model": "A10",
+     "code": "FZ6430BEVA10E",
+     "type": "纯电动多用途乘用车",
+     "range": 403.0,
+     "battery": 39.8,
+     "power": "纯电"
+    },
+    {
+     "rank": 39,
+     "brand": "零跑汽车有限公司",
+     "model": "A05,A05 s",
+     "code": "FZ7000BEVA05F",
+     "type": "纯电动轿车",
+     "range": 510.0,
+     "battery": 53.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 40,
+     "brand": "零跑汽车有限公司",
+     "model": "D19",
+     "code": "FZ6530BEVWD19J",
+     "type": "纯电动多用途乘用车",
+     "range": 680.0,
+     "battery": 115.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 41,
+     "brand": "零跑汽车有限公司",
+     "model": "DX",
+     "code": "FZ6520BEVWD11D",
+     "type": "纯电动多用途乘用车",
+     "range": 730.0,
+     "battery": 115.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 42,
+     "brand": "零跑汽车有限公司",
+     "model": "D19",
+     "code": "FZ6530BEVWD19H",
+     "type": "纯电动多用途乘用车",
+     "range": 720.0,
+     "battery": 115.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 43,
+     "brand": "零跑汽车有限公司",
+     "model": "C19",
+     "code": "FZ6510BEVC19B",
+     "type": "纯电动多用途乘用车",
+     "range": 710.0,
+     "battery": 96.8,
+     "power": "纯电"
+    },
+    {
+     "rank": 44,
+     "brand": "零跑汽车有限公司",
+     "model": "C11L",
+     "code": "FZ6500BEVC11LA",
+     "type": "纯电动多用途乘用车",
+     "range": 720.0,
+     "battery": 96.8,
+     "power": "纯电"
+    },
+    {
+     "rank": 45,
+     "brand": "零跑汽车有限公司",
+     "model": "A10,A10 s",
+     "code": "FZ6430BEVA10F",
+     "type": "纯电动多用途乘用车",
+     "range": 505.0,
+     "battery": 53.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 46,
+     "brand": "零跑汽车有限公司",
+     "model": "D99",
+     "code": "FZ6530BEVWD99C",
+     "type": "纯电动多用途乘用车",
+     "range": 700.0,
+     "battery": 115.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 47,
+     "brand": "零跑汽车有限公司",
+     "model": "A10,A10 s",
+     "code": "FZ6430BEVA10G",
+     "type": "纯电动多用途乘用车",
+     "range": 505.0,
+     "battery": 53.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 48,
+     "brand": "零跑汽车有限公司",
+     "model": "A05",
+     "code": "FZ7000BEVA05E",
+     "type": "纯电动轿车",
+     "range": 405.0,
+     "battery": 52.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 49,
+     "brand": "零跑汽车有限公司",
+     "model": "DX",
+     "code": "FZ6520BEVWD11C",
+     "type": "纯电动多用途乘用车",
+     "range": 670.0,
+     "battery": 115.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 53,
+     "brand": "比亚迪汽车工业有限公司",
+     "model": "比亚迪秦MAX",
+     "code": "BYD7000BVBEV7",
+     "type": "纯电动轿车",
+     "range": 700.0,
+     "battery": 69.07,
+     "power": "纯电"
+    },
+    {
+     "rank": 51,
+     "brand": "比亚迪汽车工业有限公司",
+     "model": "比亚迪秦MAX",
+     "code": "BYD7000BVBEV6",
+     "type": "纯电动轿车",
+     "range": 600.0,
+     "battery": 55.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 52,
+     "brand": "比亚迪汽车工业有限公司",
+     "model": "比亚迪大汉",
+     "code": "BYD7000AXBEV5",
+     "type": "纯电动轿车",
+     "range": 1001.0,
+     "battery": 105.792,
+     "power": "纯电"
+    },
+    {
+     "rank": 53,
+     "brand": "比亚迪汽车工业有限公司",
+     "model": "比亚迪大汉",
+     "code": "BYD7000AXBEV4",
+     "type": "纯电动轿车",
+     "range": 850.0,
+     "battery": 105.792,
+     "power": "纯电"
+    },
+    {
+     "rank": 54,
+     "brand": "比亚迪汽车工业有限公司",
+     "model": "比亚迪秦PLUS,比亚迪秦L",
+     "code": "BYD7003ASBEV2",
+     "type": "纯电动轿车",
+     "range": 600.0,
+     "battery": 57.545,
+     "power": "纯电"
+    },
+    {
+     "rank": 55,
+     "brand": "比亚迪汽车工业有限公司",
+     "model": "比亚迪秦PLUS,比亚迪秦L",
+     "code": "BYD7003ASBEV1",
+     "type": "纯电动轿车",
+     "range": 500.0,
+     "battery": 47.752,
+     "power": "纯电"
+    },
+    {
+     "rank": 59,
+     "brand": "广汽丰田汽车有限公司",
+     "model": "bZ3X",
+     "code": "GTM64616LGBEV",
+     "type": "纯电动多用途乘用车",
+     "range": 520.0,
+     "battery": 56.085,
+     "power": "纯电"
+    },
+    {
+     "rank": 57,
+     "brand": "广汽丰田汽车有限公司",
+     "model": "bZ3X",
+     "code": "GTM64616HGBEV",
+     "type": "纯电动多用途乘用车",
+     "range": 520.0,
+     "battery": 61.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 58,
+     "brand": "广汽丰田汽车有限公司",
+     "model": "bZ3X",
+     "code": "GTM64616PFBEV",
+     "type": "纯电动多用途乘用车",
+     "range": 640.0,
+     "battery": 70.26,
+     "power": "纯电"
+    },
+    {
+     "rank": 59,
+     "brand": "广汽丰田汽车有限公司",
+     "model": "bZ3X",
+     "code": "GTM64616MGBEV",
+     "type": "纯电动多用途乘用车",
+     "range": 520.0,
+     "battery": 63.0,
+     "power": "纯电"
+    },
+    {
+     "rank": 64,
+     "brand": "光束汽车有限公司",
+     "model": "MINI COOPER E",
+     "code": "SAL7001AB00ABEV",
+     "type": "纯电动轿车",
+     "range": 490.0,
+     "battery": 54.1,
+     "power": "纯电"
+    },
+    {
+     "rank": 61,
+     "brand": "光束汽车有限公司",
+     "model": "MINI Aceman SE",
+     "code": "SAL7001AC01ABEV",
+     "type": "纯电动轿车",
+     "range": 476.0,
+     "battery": 54.1,
+     "power": "纯电"
+    },
+    {
+     "rank": 62,
+     "brand": "光束汽车有限公司",
+     "model": "MINI Aceman E",
+     "code": "SAL7001AC00ABEV",
+     "type": "纯电动轿车",
+     "range": 483.0,
+     "battery": 54.1,
+     "power": "纯电"
+    },
+    {
+     "rank": 1,
+     "brand": "北京现代汽车有限公司",
+     "model": "IONIQ,IONIQ V,艾尼氪,艾尼氪V",
+     "code": "BH7150SHEVDCAS",
+     "type": "插电式增程混合动力轿车",
+     "range": 167.0,
+     "battery": 167.0,
+     "power": "插混"
+    },
+    {
+     "rank": 64,
+     "brand": "北京现代汽车有限公司",
+     "model": "1760",
+     "code": "1760",
+     "type": "",
+     "range": 230.0,
+     "battery": 28.2,
+     "power": "插混"
+    },
+    {
+     "rank": 65,
+     "brand": "北京现代汽车有限公司",
+     "model": "IONIQ,IONIQ V,艾尼氪,艾尼氪V",
+     "code": "BH7151SHEVDCAS",
+     "type": "插电式增程混合动力轿车",
+     "range": 160.0,
+     "battery": 28.2,
+     "power": "插混"
+    },
+    {
+     "rank": 3,
+     "brand": "北京汽车股份有限公司",
+     "model": "星钽5X",
+     "code": "BJ6500C314RPHEV",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 210.0,
+     "battery": 50.4,
+     "power": "插混"
+    },
+    {
+     "rank": 4,
+     "brand": "北京新能源汽车股份有限公司",
+     "model": "αT7",
+     "code": "BJ6500A602RSSHEV",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 232.0,
+     "battery": 232.0,
+     "power": "插混"
+    },
+    {
+     "rank": 5,
+     "brand": "北京汽车集团越野车有限公司",
+     "model": "T700",
+     "code": "BJ6500K70RSHEV",
+     "type": "插电式增程混合动力运动型乘用车",
+     "range": 700.0,
+     "battery": 170.0,
+     "power": "插混"
+    },
+    {
+     "rank": 69,
+     "brand": "北京汽车集团越野车有限公司",
+     "model": "T700",
+     "code": "BJ6500K701RSHEV",
+     "type": "插电式增程混合动力运动型乘用车",
+     "range": 700.0,
+     "battery": 77.1,
+     "power": "插混"
+    },
+    {
+     "rank": 7,
+     "brand": "奇瑞汽车股份有限公司",
+     "model": "风云T9",
+     "code": "SQR6481CHEVT287",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 160.0,
+     "battery": 160.0,
+     "power": "插混"
+    },
+    {
+     "rank": 71,
+     "brand": "奇瑞汽车股份有限公司",
+     "model": "山海L7 PLUS C-DM",
+     "code": "SQR6482CHEVT1N1",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 167.0,
+     "battery": 167.0,
+     "power": "插混"
+    },
+    {
+     "rank": 72,
+     "brand": "奇瑞汽车股份有限公司",
+     "model": "旅行者,旅行者7",
+     "code": "SQR6486CHEVT1J4",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 186.0,
+     "battery": 10.4,
+     "power": "插混"
+    },
+    {
+     "rank": 73,
+     "brand": "奇瑞汽车股份有限公司",
+     "model": "旅行者,旅行者7",
+     "code": "SQR6486CHEVT1J5",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 171.0,
+     "battery": 171.0,
+     "power": "插混"
+    },
+    {
+     "rank": 11,
+     "brand": "上海汽车集团股份有限公司",
+     "model": "尚界 Z9",
+     "code": "CSA6516BFSHEV2",
+     "type": "插电式增程混合动力运动型乘用车",
+     "range": null,
+     "battery": null,
+     "power": "插混"
+    },
+    {
+     "rank": 12,
+     "brand": "长城汽车股份有限公司",
+     "model": "高山8",
+     "code": "CC6531BD23FPHEV",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 172.0,
+     "battery": 44.0,
+     "power": "插混"
+    },
+    {
+     "rank": 13,
+     "brand": "广汽埃安新能源汽车股份有限公司",
+     "model": "启境GX7",
+     "code": "AHC6510SHEVX0D",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": null,
+     "battery": null,
+     "power": "插混"
+    },
+    {
+     "rank": 77,
+     "brand": "广汽埃安新能源汽车股份有限公司",
+     "model": "启境GX7",
+     "code": "AHC6510SHEVX0E",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 260.0,
+     "battery": 51.898,
+     "power": "插混"
+    },
+    {
+     "rank": 15,
+     "brand": "东风汽车有限公司",
+     "model": "东风日产N6",
+     "code": "DFL7150NAPA1PHEV",
+     "type": "插电式混合动力轿车",
+     "range": 124.0,
+     "battery": 19.0,
+     "power": "插混"
+    },
+    {
+     "rank": 79,
+     "brand": "东风汽车有限公司",
+     "model": "东风日产N6",
+     "code": "DFL7150NAPA2PHEV",
+     "type": "插电式混合动力轿车",
+     "range": 180.0,
+     "battery": 30.0,
+     "power": "插混"
+    },
+    {
+     "rank": 17,
+     "brand": "东风汽车集团有限公司",
+     "model": "岚图泰山X8",
+     "code": "EQ6522AE5F2PHEV",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 290.0,
+     "battery": 65.0,
+     "power": "插混"
+    },
+    {
+     "rank": 81,
+     "brand": "东风汽车集团有限公司",
+     "model": "岚图梦想家8",
+     "code": "EQ6531AH5F2PHEV",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 301.0,
+     "battery": 64.8,
+     "power": "插混"
+    },
+    {
+     "rank": 82,
+     "brand": "东风汽车集团有限公司",
+     "model": "岚图梦想家8",
+     "code": "EQ6530AH5F2PHEV",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 186.0,
+     "battery": 43.2,
+     "power": "插混"
+    },
+    {
+     "rank": 83,
+     "brand": "东风汽车集团有限公司",
+     "model": "岚图梦想家9",
+     "code": "EQ6531AB5F2PHEV",
+     "type": "插电式混合动力多用途乘用车",
+     "range": 401.0,
+     "battery": 87.6,
+     "power": "插混"
+    },
+    {
+     "rank": 21,
+     "brand": "浙江豪情汽车制造有限公司",
+     "model": "银河星舰7 EF",
+     "code": "HQ6471DCHEV107M",
+     "type": "甲醇插电式混合动力运动型乘用车",
+     "range": 155.0,
+     "battery": 225.0,
+     "power": "插混"
+    },
+    {
+     "rank": 22,
+     "brand": "零跑汽车有限公司",
+     "model": "D99",
+     "code": "FZ6530REEVWD99D",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 352.0,
+     "battery": 99.0,
+     "power": "插混"
+    },
+    {
+     "rank": 86,
+     "brand": "零跑汽车有限公司",
+     "model": "DX",
+     "code": "FZ6520REEVWD11A",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 382.0,
+     "battery": 80.3,
+     "power": "插混"
+    },
+    {
+     "rank": 87,
+     "brand": "零跑汽车有限公司",
+     "model": "C11L",
+     "code": "FZ6500REEVWC11LB",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 290.0,
+     "battery": 60.8,
+     "power": "插混"
+    },
+    {
+     "rank": 88,
+     "brand": "零跑汽车有限公司",
+     "model": "C19",
+     "code": "FZ6510REEVWC19C",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 210.0,
+     "battery": 45.5,
+     "power": "插混"
+    },
+    {
+     "rank": 89,
+     "brand": "零跑汽车有限公司",
+     "model": "C19",
+     "code": "FZ6510REEVWC19A",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 280.0,
+     "battery": 60.8,
+     "power": "插混"
+    },
+    {
+     "rank": 90,
+     "brand": "零跑汽车有限公司",
+     "model": "D19",
+     "code": "FZ6530REEVWD19G",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 370.0,
+     "battery": 80.3,
+     "power": "插混"
+    },
+    {
+     "rank": 91,
+     "brand": "零跑汽车有限公司",
+     "model": "D19",
+     "code": "FZ6530REEVWD19K",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 285.0,
+     "battery": 63.7,
+     "power": "插混"
+    },
+    {
+     "rank": 92,
+     "brand": "零跑汽车有限公司",
+     "model": "DX",
+     "code": "FZ6520REEVWD11B",
+     "type": "插电式增程混合动力多用途乘用车",
+     "range": 300.0,
+     "battery": 63.7,
+     "power": "插混"
+    },
+    {
+     "rank": 30,
+     "brand": "郑州日产汽车有限公司",
+     "model": "NV200",
+     "code": "ZN6480VAEPHEVE",
+     "type": "插电式混合动力运动型乘用车",
+     "range": 200.0,
+     "battery": 20.54,
+     "power": "插混"
+    },
+    {
+     "rank": 94,
+     "brand": "郑州日产汽车有限公司",
+     "model": "NV200",
+     "code": "ZN6460V1EPHEV",
+     "type": "插电式混合动力运动型乘用车",
+     "range": 200.0,
+     "battery": 20.54,
+     "power": "插混"
+    },
+    {
+     "rank": 95,
+     "brand": "郑州日产汽车有限公司",
+     "model": "NV200",
+     "code": "ZN6460VAEPHEV",
+     "type": "插电式混合动力运动型乘用车",
+     "range": 200.0,
+     "battery": 20.54,
+     "power": "插混"
+    },
+    {
+     "rank": 33,
+     "brand": "重庆铃耀汽车有限公司",
+     "model": "A05L",
+     "code": "SC7150AABF6HEV",
+     "type": "插电式混合动力轿车",
+     "range": 122.0,
+     "battery": 18.9,
+     "power": "插混"
+    },
+    {
+     "rank": 97,
+     "brand": "重庆铃耀汽车有限公司",
+     "model": "A05L",
+     "code": "SC7150AABG6HEV",
+     "type": "插电式混合动力轿车",
+     "range": 185.0,
+     "battery": 28.9,
      "power": "插混"
     }
    ]
