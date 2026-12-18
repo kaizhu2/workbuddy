@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-18 13:58",
+  "generated_at": "2026-12-18 16:32",
   "fx": {
     "USDCNY": 6.6975,
     "HKDCNY": 0.8563,
@@ -123,7 +123,7 @@
       "title": "市场拥挤度",
       "data_file": "crowding/data.js",
       "workflow": "daily-data-update.yml",
-      "updated_at": "2026-12-18 09:43",
+      "updated_at": "2026-12-18 13:59",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -177,7 +177,7 @@
       "title": "13F 机构持仓",
       "data_file": "13F/data.js",
       "workflow": "update-13f.yml",
-      "updated_at": "2026-12-18 07:11",
+      "updated_at": "2026-12-18 15:57",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -186,7 +186,7 @@
       "title": "基金季报重仓",
       "data_file": "jijinzhongcang/data.js",
       "workflow": "update-jijin.yml",
-      "updated_at": "2026-12-18 06:55",
+      "updated_at": "2026-12-18 14:09",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -204,7 +204,7 @@
       "title": "公告查询",
       "data_file": "announcement/data/events.js",
       "workflow": "announcement-update.yml",
-      "updated_at": "2026-12-18 13:40",
+      "updated_at": "2026-12-18 14:36",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
@@ -294,9 +294,9 @@
       "title": "IPO分析",
       "data_file": "IPO/data/ipo.json",
       "workflow": "ipo-update.yml",
-      "updated_at": "2026-12-17 11:41",
+      "updated_at": "2026-12-18 14:14",
       "status": "ok",
-      "age_days": 1,
+      "age_days": 0,
       "label": "最新"
     },
     "short": {
@@ -339,7 +339,7 @@
       "title": "财经日历",
       "data_file": "calendar/data/calendar_data.json",
       "workflow": "calendar-data-update.yml",
-      "updated_at": "2026-12-18 07:11",
+      "updated_at": "2026-12-18 14:41",
       "status": "ok",
       "age_days": 0,
       "label": "最新"
