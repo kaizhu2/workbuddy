@@ -6,7 +6,7 @@
   var D = window.ETF_DATA; if (!D) return;
   var C = D.cats, M = D.meta, W = (M.combo&&M.combo.weights) || {m20:.35,m5:.25,fi:-.10,dev:.40};
   var S = D.summary||{}, ST = D.state_team||{}, FD = D.feeders||{};
-  var UP='#c8322b', DOWN='#1f8a5f', INK='#101418', INK2='#3d4750', INK3='#6b7580', LINE='#e3e6ea';
+  var UP=window.WB.upColor(), DOWN=window.WB.downColor(), INK='#101418', INK2='#3d4750', INK3='#6b7580', LINE='#e3e6ea';
   var PURPLE='#5b3fa8', GOLD='#a9812f';
   var charts = [];
   function n(x,d){ d=(d===undefined)?1:d; return (x>=0?'':'-')+Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }

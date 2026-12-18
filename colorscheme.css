@@ -1,0 +1,45 @@
+/*!
+ * colorscheme.css — 全站涨跌配色统一覆盖层
+ *
+ * 作用：把各页面 CSS 里写死的涨跌色（含带 !important 的）统一改回 var(--up)/var(--down)，
+ * 使其跟随主页涨跌色开关（colorscheme.js 在 documentElement 上设置的 inline 变量）。
+ *
+ * 必须在各页面自身 CSS 之后加载（注入于 </head> 前）。
+ * 使用 :root[data-updown] 前缀提高特异性，并用 !important 压制原有 !important 规则。
+ *
+ * 注意：.iv-tag.hot/.good 等语义标签（热门/利好）不是涨跌色，刻意不在此列。
+ */
+
+/* A股色（红涨绿跌）的浅色背景；港美色对调，由 JS 一并写入 inline 变量 */
+:root[data-updown="cn"] { --up-bg: #fbe9e8; --down-bg: #e6f4ee; }
+:root[data-updown="hk"] { --up-bg: #e6f4ee; --down-bg: #fbe9e8; }
+
+/* ---------- 涨色（红/绿随开关）---------- */
+:root[data-updown] .up,
+:root[data-updown] .ov-narr p b.up,
+:root[data-updown] .stat b.up,
+:root[data-updown] .mktview .mv-block p .up,
+:root[data-updown] .cg-sv.up,
+:root[data-updown] .sdir.up,
+:root[data-updown] .rev-dir.up,
+:root[data-updown] .se-q b.up,
+:root[data-updown] .se-px-chg.up,
+:root[data-updown] .se-lbl.up { color: var(--up) !important; }
+
+/* ---------- 跌色（绿/红随开关）---------- */
+:root[data-updown] .down,
+:root[data-updown] .ov-narr p b.down,
+:root[data-updown] .stat b.down,
+:root[data-updown] .mktview .mv-block p .down,
+:root[data-updown] .cg-sv.down,
+:root[data-updown] .sdir.down,
+:root[data-updown] .rev-dir.down,
+:root[data-updown] .se-q b.down,
+:root[data-updown] .se-px-chg.down,
+:root[data-updown] .se-lbl.down { color: var(--down) !important; }
+
+/* ---------- 带浅色背景的涨跌标签（背景也随开关对调）---------- */
+:root[data-updown] .rev-dir.up { background: var(--up-bg) !important; }
+:root[data-updown] .rev-dir.down { background: var(--down-bg) !important; }
+:root[data-updown] .se-lbl.up { background: var(--up-bg) !important; }
+:root[data-updown] .se-lbl.down { background: var(--down-bg) !important; }

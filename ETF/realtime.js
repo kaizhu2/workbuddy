@@ -7,7 +7,7 @@
   if (!el || !window.ETF_DATA) return;
 
   var D = window.ETF_DATA, ALL = D.cats;
-  var UP='#c8322b', DOWN='#1f8a5f', INK='#101418', INK3='#6b7580', LINE='#e3e6ea';
+  var UP=window.WB.upColor(), DOWN=window.WB.downColor(), INK='#101418', INK3='#6b7580', LINE='#e3e6ea';
   var A = ALL.filter(function(c){return c.mkt==='CN';});
 
   // A股全部 ETF 代码（去重）

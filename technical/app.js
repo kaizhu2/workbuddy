@@ -53,7 +53,7 @@
   function groupOf(code) { return AI_LIST[ovKey(code)] ? "ai" : "other"; }
 
   // 中国习惯：涨红跌绿
-  var C = { up: "#c8322b", down: "#1f8a5f", dim: "#6b7580", ink: "#101418",
+  var C = { up: window.WB.upColor(), down: window.WB.downColor(), dim: "#6b7580", ink: "#101418",
             gold: "#a9812f", blue: "#2b5f8a", grid: "#eef1f4", bg: "#ffffff" };
 
   var lastResult = null;

@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   if (!D) { console.error('data not loaded'); return; }
 
-  const UP = '#c8322b', DOWN = '#1f8a5f', BLUE = '#2b5f8a', PURPLE = '#5b4a8a', GOLD = '#a9812f';
+  const UP = window.WB.upColor(), DOWN = window.WB.downColor(), BLUE = '#2b5f8a', PURPLE = '#5b4a8a', GOLD = '#a9812f';
   const MKT_NAME = { a: 'A股', hk: '港股', us: '美股' };
   const fmt = (v, d = 1) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
   const US_SUFFIX = D.usSuffix || {};   // 美股代码 -> 交易所后缀

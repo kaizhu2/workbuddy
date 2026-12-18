@@ -1364,7 +1364,7 @@
   /* ---------- 图表（纯手写 SVG，无外部依赖） ----------
      配色跟随全局：涨 = 绿，跌 = 红（香港市场习惯） */
   var MC = {
-    up:'#12874a', down:'#c8362b', flat:'#8a939e',
+    up:window.WB.upColor(), down:window.WB.downColor(), flat:'#8a939e',
     bar:'#7d8b9c', barSoft:'#ccd4de',
     axis:'#dfe3e9', grid:'#f1f2f5', tick:'#9aa3ae',
     ink:'#3d444e', ink2:'#7c8590'

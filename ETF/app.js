@@ -2,7 +2,7 @@
   var D = window.ETF_DATA, C = D.cats, M = D.meta, S = D.summary, I = D.intraday_cn || {};
   var ST = D.state_team || {};                    // 国家队载体独立口径
   var ST_CODES = (ST.codes||[]).map(function(x){return x.code;});
-  var UP='#c8322b', DOWN='#1f8a5f', INK='#101418', INK2='#3d4750', INK3='#6b7580', LINE='#e3e6ea';
+  var UP=window.WB.upColor(), DOWN=window.WB.downColor(), INK='#101418', INK2='#3d4750', INK3='#6b7580', LINE='#e3e6ea';
   var charts = [];
   function n(x,d){ d = d===undefined?1:d;
     return (x>=0?'':'-') + Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }

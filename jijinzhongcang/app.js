@@ -6,7 +6,7 @@
   var _gq = document.getElementById('gicsQuarter'); if (_gq && L) _gq.textContent = L;
   var LIVE = {}, chartMap = {}, AGG = { stocks: {}, gics: {}, totals: {} };
   var $ = function (id) { return document.getElementById(id); };
-  var C = { up: '#c8322b', down: '#1f8a5f', ink: '#101418', ink2: '#3d4750', ink3: '#6b7580', line: '#e3e6ea', gold: '#a9812f', blue: '#2b5f8a', purple: '#5b4a8a', teal: '#2f7d7a' };
+  var C = { up: window.WB.upColor(), down: window.WB.downColor(), ink: '#101418', ink2: '#3d4750', ink3: '#6b7580', line: '#e3e6ea', gold: '#a9812f', blue: '#2b5f8a', purple: '#5b4a8a', teal: '#2f7d7a' };
   var PALETTE = [C.up, C.blue, C.gold, C.teal, C.purple, C.ink2, '#b5651d', '#7a8b99'];
 
   function fmt(x, d) {

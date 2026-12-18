@@ -3,7 +3,7 @@
 'use strict';
 var D=window.F13_DATA;
 if(!D){document.body.insertAdjacentHTML('afterbegin','<div style="padding:30px;color:#c8322b">数据未加载，请刷新页面。</div>');return;}
-var UP='#c8322b',DOWN='#1f8a5f',INK='#101418',INK2='#3d4750',INK3='#6b7580',LINE='#e3e6ea',BLUE='#2b5f8a',GOLD='#a9812f';
+var UP=window.WB.upColor(),DOWN=window.WB.downColor(),INK='#101418',INK2='#3d4750',INK3='#6b7580',LINE='#e3e6ea',BLUE='#2b5f8a',GOLD='#a9812f';
 var Q=D.meta.quarters, LQ=D.meta.latestQ, PQ=D.meta.prevQ;
 var FUNDS=D.funds, TICK=D.tickers||{};
 

@@ -18,7 +18,7 @@
     document.head.appendChild(sc);
   }
 
-  const UP='#c8322b', DOWN='#1f8a5f', BLUE='#2b5f8a', PURPLE='#5b4a8a', GOLD='#a9812f';
+  const UP=window.WB.upColor(), DOWN=window.WB.downColor(), BLUE='#2b5f8a', PURPLE='#5b4a8a', GOLD='#a9812f';
   const fmt=(v,d=1)=> (v==null||isNaN(v))?'—':Number(v).toFixed(d);
   const sgn=(v,d=1)=> (v==null||isNaN(v))?'—':((Number(v)>0?'+':'')+Number(v).toFixed(d));
   let chartEntryInst=null, chartExitInst=null, curChart=null, curveChart=null, resizeBound=false;
