@@ -281,6 +281,15 @@
       "age_days": 0,
       "label": "最新"
     },
+    "consumer": {
+      "title": "消费板块研究",
+      "data_file": "consumer/data/sector_data.js",
+      "workflow": null,
+      "updated_at": "2026-12-17 14:41",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
     "ahpremium": {
       "title": "AH差价",
       "data_file": "AHPremium/data/ah_data.js",
