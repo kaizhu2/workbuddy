@@ -173,9 +173,12 @@ def build_subsectors_tab(dec):
     }
 
 
-def build_macro_tab(live):
+def build_macro_tab(live, p1):
     bms = live.get('benchmarks', {})
     gp = live.get('global_peers', {})
+    bf = (p1 or {}).get('biotech_funding') or {}
+    sec_rd = (p1 or {}).get('sec_mnc_rd') or {}
+    m_nhc = ((p1 or {}).get('p1') or {}).get('medicare_nhc') or {}
 
     xbi = bms.get('XBI') or {}
     tnx = bms.get('^TNX') or {}
@@ -246,27 +249,115 @@ def build_macro_tab(live):
             tnx.get('price') or 4.95, pct_str(xbi.get('chg_1y'))),
     }
 
-    # 中国基本医保基金收支（国家医保局历年统计公报公开数据）+ 集采/国谈降幅演进
+    # 中国基本医保基金收支（2019–2025完整年报 + 2026 1-11月统筹）+ 卫健委全国总诊疗人次（2019–2025）
     medicare_chart = {
         'type': 'chart',
         'id': 'macro_medicare_fund',
-        'title': '中国基本医疗保险基金总收入 / 总支出 / 累计结余（国家医保局公报）',
-        'subtitle': '医保总盘子稳健扩容（收入>3.4万亿、累计结余超5万亿），腾笼换鸟持续向真创新药倾斜',
-        'height': 310,
-        'x': ['2019', '2020', '2021', '2022', '2023', '2024', '2025E'],
+        'title': '中国基本医保基金收支与结存（含 2025 实际 3.59 万亿 + 2026 1–11 月统筹）',
+        'subtitle': '2025 医保总收入 3.59 万亿/支出 3.01 万亿；2026 年 1–11 月统筹基金收入 2.81 万亿、当期结存 6,656 亿',
+        'height': 315,
+        'x': m_nhc.get('years') or ['2019', '2020', '2021', '2022', '2023', '2024', '2025', '2026(1-11M统筹)'],
         'yAxes': [
             {'type': 'value', 'name': '收支(万亿元)'},
-            {'type': 'value', 'name': '累计结余(万亿)', 'splitLine': {'show': False}},
+            {'type': 'value', 'name': '当期结存(亿元)', 'splitLine': {'show': False}},
         ],
         'series': [
-            {'name': '医保基金总收入(万亿)', 'type': 'bar', 'data': [2.44, 2.48, 2.87, 3.09, 3.35, 3.48, 3.62], 'color': '#2b5f8a', 'barWidth': '26%'},
-            {'name': '医保基金总支出(万亿)', 'type': 'bar', 'data': [2.09, 2.10, 2.40, 2.46, 2.82, 2.97, 3.12], 'color': '#88a8c4', 'barWidth': '26%'},
-            {'name': '累计结余(万亿, 右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': [2.77, 3.15, 3.62, 4.26, 4.80, 5.31, 5.80], 'color': '#c8322b', 'width': 2.4},
+            {'name': '医保收入(万亿)', 'type': 'bar', 'data': m_nhc.get('income_t') or [2.44, 2.48, 2.87, 3.09, 3.35, 3.48, 3.59, 2.81], 'color': '#2b5f8a', 'barWidth': '26%'},
+            {'name': '医保支出(万亿)', 'type': 'bar', 'data': m_nhc.get('expense_t') or [2.09, 2.10, 2.40, 2.46, 2.82, 2.97, 3.01, 2.14], 'color': '#88a8c4', 'barWidth': '26%'},
+            {'name': '当期结存(亿元, 右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': m_nhc.get('surplus_yi') or [3500, 3800, 4700, 6300, 5300, 5100, 5258, 6656], 'color': '#c8322b', 'width': 2.4},
         ],
-        'csv': [['年份', '总收入(万亿)', '总支出(万亿)', '累计结余(万亿)'],
-                ['2019', 2.44, 2.09, 2.77], ['2020', 2.48, 2.10, 3.15], ['2021', 2.87, 2.40, 3.62],
-                ['2022', 3.09, 2.46, 4.26], ['2023', 3.35, 2.82, 4.80], ['2024', 3.48, 2.97, 5.31], ['2025E', 3.62, 3.12, 5.80]],
-        'note': '来源：国家医保局《全国医疗保障事业发展统计公报》（2019–2024实际值，2025为公开月度快报推算）。',
+        'csv': [['年份', '收入(万亿)', '支出(万亿)', '当期结存(亿)']] + [
+            [x, inc, exp, sur] for x, inc, exp, sur in zip(
+                m_nhc.get('years', []), m_nhc.get('income_t', []), m_nhc.get('expense_t', []), m_nhc.get('surplus_yi', []))
+        ],
+        'note': m_nhc.get('note') or '来源：国家医保局统计公报及2026年底全国医保工作会议。',
+    }
+
+    visits_chart = {
+        'type': 'chart',
+        'id': 'macro_nhc_visits',
+        'title': '全国医疗卫生机构总诊疗人次与入院人次（国家卫健委公报）',
+        'subtitle': '2025 年总诊疗人次达 106.5 亿（+5.1 亿/+5.0% YoY）、入院 2.99 亿人次，验证院内刚需基本盘韧性',
+        'height': 315,
+        'x': m_nhc.get('visits_years') or ['2019', '2020', '2021', '2022', '2023', '2024', '2025'],
+        'yAxes': [
+            {'type': 'value', 'name': '总诊疗(亿人次)', 'scale': True},
+            {'type': 'value', 'name': '入院(亿人次)', 'scale': True, 'splitLine': {'show': False}},
+        ],
+        'series': [
+            {'name': '全国总诊疗(亿人次)', 'type': 'bar', 'data': m_nhc.get('visits_yi') or [87.2, 77.4, 84.7, 84.2, 95.5, 101.4, 106.5], 'color': '#5b8db8', 'barWidth': '38%'},
+            {'name': '全国入院(亿人次, 右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': m_nhc.get('inpatient_yi') or [2.66, 2.30, 2.47, 2.47, 3.02, 2.95, 2.99], 'color': '#c8322b', 'width': 2.4},
+        ],
+        'csv': [['年份', '总诊疗(亿人次)', '入院(亿人次)']] + [
+            [y, v, i] for y, v, i in zip(m_nhc.get('visits_years', []), m_nhc.get('visits_yi', []), m_nhc.get('inpatient_yi', []))
+        ],
+        'note': '来源：国家卫健委历年《我国卫生健康事业发展统计公报》；诊疗人次持续创新高为处方药、IVD检验与医药商业提供底层量增支撑。',
+    }
+
+    # 全球 Biotech 一级 VC + 二级市场 IPO / Follow-on / 可转债融资全景 (2020–2026)
+    bf_ann = bf.get('annual') or []
+    bf_q = bf.get('quarterly') or []
+    bf_sum = bf.get('summary') or {}
+    funding_annual_chart = {
+        'type': 'chart',
+        'id': 'macro_biotech_funding_ann',
+        'title': '全球 Biotech 一级/二级融资全景（2020–2026 · VC + IPO + Follow-on + 可转债，十亿美元）',
+        'subtitle': '2026 年迎超级复苏：总融资重破千亿至 $104.4B (+49%)，其中北美 IPO $10.0B、Follow-on $40.3B(+35%)、可转债 $20.3B 创纪录',
+        'height': 345,
+        'x': [r['year'] for r in bf_ann],
+        'yName': '融资金额 ($B)',
+        'series': [
+            {'name': '一级市场 VC ($B)', 'type': 'bar', 'stack': 'f', 'data': [r['vc'] for r in bf_ann], 'color': '#2b5f8a', 'barWidth': '42%'},
+            {'name': '二级 Follow-on 增发 ($B)', 'type': 'bar', 'stack': 'f', 'data': [r['followon'] for r in bf_ann], 'color': '#5b8db8', 'barWidth': '42%'},
+            {'name': '可转债 Convertibles ($B)', 'type': 'bar', 'stack': 'f', 'data': [r['conv'] for r in bf_ann], 'color': '#a9812f', 'barWidth': '42%'},
+            {'name': '二级市场 IPO ($B)', 'type': 'bar', 'stack': 'f', 'data': [r['ipo'] for r in bf_ann], 'color': '#c8322b', 'barWidth': '42%'},
+        ],
+        'csv': [['年份', 'VC($B)', 'IPO($B)', 'Follow-on($B)', '可转债($B)', '合计($B)']] + [
+            [r['year'], r['vc'], r['ipo'], r['followon'], r['conv'], r['total']] for r in bf_ann
+        ],
+        'note': bf_sum.get('cxo_implication') or '来源：BioPharma Dive / J.P. Morgan / ION Analytics / PitchBook 公开统计口径。',
+    }
+
+    funding_q_chart = {
+        'type': 'chart',
+        'id': 'macro_biotech_funding_q',
+        'title': '全球 Biotech 季度融资节奏（2024Q1–2026Q4E：一级 VC vs 二级 ECM 增发/IPO）',
+        'subtitle': '二级市场再融资(ECM)自 2026Q1 起单季突破 $14–19B，直接为临床 II/III 期管线注血并领先 CXO 订单 2–3 季度',
+        'height': 345,
+        'x': [r['q'] for r in bf_q],
+        'yAxes': [
+            {'type': 'value', 'name': '融资金额($B)'},
+            {'type': 'value', 'name': 'IPO家数', 'splitLine': {'show': False}},
+        ],
+        'series': [
+            {'name': '一级 VC ($B)', 'type': 'bar', 'stack': 'q', 'data': [r['vc'] for r in bf_q], 'color': '#2b5f8a', 'barWidth': '44%'},
+            {'name': '二级 ECM(IPO+增发+可转债,$B)', 'type': 'bar', 'stack': 'q', 'data': [r['ecm'] for r in bf_q], 'color': '#88a8c4', 'barWidth': '44%'},
+            {'name': '季度 IPO 家数(右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': [r['ipo_n'] for r in bf_q], 'color': '#c8322b', 'width': 2.2},
+        ],
+        'csv': [['季度', 'VC($B)', '二级ECM($B)', 'IPO家数']] + [[r['q'], r['vc'], r['ecm'], r['ipo_n']] for r in bf_q],
+        'note': '2025–2026 约 72%–76% 的 VC 资金流向单笔 ≥$1 亿美元的临床中后期及 AI 制药超级轮次（Mega-rounds）。',
+    }
+
+    # SEC EDGAR 全球 Top 10 MNC 研发支出总预算（实时官方 XBRL 抓取）
+    mnc_ser = sec_rd.get('total_series') or []
+    mnc_cos = sec_rd.get('companies') or []
+    mnc_rd_chart = {
+        'type': 'chart',
+        'id': 'macro_sec_mnc_rd',
+        'title': '全球跨国大药企(MNC)研发支出总预算（SEC EDGAR 官方 XBRL 实时抓取 · 同样本 %d 家）' % (sec_rd.get('cohort_n') or len(mnc_cos)),
+        'subtitle': 'MNC 每年 800–1000+ 亿美元研发预算直接决定全球 CDMO 商业化外包盘子与对中国创新药的 BD 采购能力',
+        'height': 315,
+        'x': [r['year'] for r in mnc_ser],
+        'yAxes': [
+            {'type': 'value', 'name': '研发总支出($B)'},
+            {'type': 'value', 'name': '同比增速(%)', 'splitLine': {'show': False}},
+        ],
+        'series': [
+            {'name': '同样本MNC研发总支出($B)', 'type': 'bar', 'data': [r['rd_b'] for r in mnc_ser], 'color': '#2b5f8a', 'barWidth': '42%'},
+            {'name': '同比增速(%, 右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': [r['yoy'] for r in mnc_ser], 'color': '#c8322b', 'width': 2.2},
+        ],
+        'csv': [['年份', '研发总支出($B)', '同比(%)']] + [[r['year'], r['rd_b'], r['yoy']] for r in mnc_ser],
+        'note': '数据实时来自 SEC EDGAR 官方 XBRL 10-K/10-Q（涵盖 LLY/MRK/JNJ/ABBV/PFE/BMY/AMGN/GILD/REGN/VRTX，2026E 含部分并购 IPR&D 计提）。',
     }
 
     nr_chart = {
@@ -274,7 +365,7 @@ def build_macro_tab(live):
         'id': 'macro_nr_vbp',
         'title': '医保谈判创新药成功率与平均降幅演进（政策预期趋稳）',
         'subtitle': '国谈成功率稳定在 75%–85% 高位，续约简易规则显著提升创新药生命周期可预测性',
-        'height': 310,
+        'height': 315,
         'x': ['2019', '2020', '2021', '2022', '2023', '2024', '2025'],
         'yName': '比例 (%)',
         'series': [
@@ -349,21 +440,42 @@ def build_macro_tab(live):
         'note': '基于国家医保局、国家卫健委、国务院办公厅及美国国会公开文件整理，直接锚定「子赛道结论」中维度③政策出清得分。',
     }
 
+    mnc_rd_table = {
+        'type': 'table',
+        'title': '全球 Top 10 跨国药企(MNC)研发支出明细（SEC EDGAR 官方 10-K/10-Q 实时抓取，单位：$B）',
+        'subtitle': '追踪全球大药企研发投入变化，判断海外 CDMO 订单与对外 BD 采购景气度',
+        'columns': [
+            {'key': 'sym', 'label': '代码', 'align': 'left'},
+            {'key': 'name', 'label': '跨国药企', 'align': 'left'},
+            {'key': 'rd_2023', 'label': '2023 R&D', 'unit': '$B', 'digits': 2},
+            {'key': 'rd_2024', 'label': '2024 R&D', 'unit': '$B', 'digits': 2},
+            {'key': 'rd_2025', 'label': '2025 R&D', 'unit': '$B', 'digits': 2},
+            {'key': 'yoy_25', 'label': '2025 YoY', 'type': 'pct', 'digits': 1},
+            {'key': 'rd_2026_9m', 'label': '2026 9M', 'unit': '$B', 'digits': 2},
+            {'key': 'rd_2026_ann', 'label': '2026E年化', 'unit': '$B', 'digits': 2},
+        ],
+        'rows': mnc_cos,
+        'note': '数据实时来自 SEC EDGAR CompanyFacts XBRL 接口（截至 %s）。' % (sec_rd.get('asof') or live['asof']),
+    }
+
     return {
         'id': 'macro',
         'label': '周期与政策',
         'hero': {
             'kpis': [
-                {'label': '美债10Y收益率 (^TNX)', 'raw': '<span class="num">%.2f</span><span class="u">%%</span>' % (tnx.get('price') or 4.95), 'sub': '全球创新药估值折现锚'},
-                {'label': '美股Biotech (XBI) 1Y', 'pct': xbi.get('chg_1y'), 'digits': 1, 'sub': '全球创新药与CXO领先风向标'},
-                {'label': 'A股医药ETF (512010) 1Y', 'pct': etf_ph.get('chg_1y'), 'digits': 1, 'sub': '近3月 ' + pct_str(etf_ph.get('chg_3m'))},
-                {'label': '港股创新药ETF (513120) 1Y', 'pct': etf_hkinno.get('chg_1y'), 'digits': 1, 'sub': '近3月 ' + pct_str(etf_hkinno.get('chg_3m'))},
+                {'label': '2026 全球Biotech总融资', 'raw': '<span class="up">$%.1fB</span>' % (bf_sum.get('total_2026') or 104.4), 'sub': 'IPO $10B + Follow-on $40.3B (+49% YoY)'},
+                {'label': '美股Biotech (XBI) 1Y', 'pct': xbi.get('chg_1y'), 'digits': 1, 'sub': '美债10Y %.2f%% · 全球估值锚' % (tnx.get('price') or 4.95)},
+                {'label': '2026(1-11M) 医保统筹结存', 'raw': '<span class="up">6,656亿</span>', 'sub': '2025全国诊疗 106.5亿人次(+5.0%)'},
+                {'label': 'A股医药ETF / 港股创新药 1Y', 'raw': '<span class="num">%s / %s</span>' % (pct_str(etf_ph.get('chg_1y')), pct_str(etf_hkinno.get('chg_1y'))), 'sub': '中美医药周期联动对照'},
             ]
         },
         'blocks': [
+            {'type': 'grid2', 'blocks': [funding_annual_chart, funding_q_chart]},
             cn_us_chart,
             tnx_xbi_chart,
-            {'type': 'grid2', 'blocks': [medicare_chart, nr_chart]},
+            {'type': 'grid2', 'blocks': [medicare_chart, visits_chart]},
+            {'type': 'grid2', 'blocks': [mnc_rd_chart, nr_chart]},
+            mnc_rd_table,
             global_table,
             policy_matrix,
         ],
@@ -523,9 +635,353 @@ def build_financials_tab(live, dec):
     }
 
 
+def build_positioning_tab(p0, dec):
+    """P0 跨模块资金与筹码共振页（公募持仓 / 南向资金 / 港股沽空与DTC / A-H溢价 / 全球4大医药13F）。"""
+    jj = p0.get('jijin') or {}
+    hkc = p0.get('hkconnect') or {}
+    sh = p0.get('short') or {}
+    ah = p0.get('ah_premium') or {}
+    f13 = p0.get('f13_biotech') or {}
+    pc = p0.get('per_company') or {}
+    subs = dec['subsectors']
+
+    hc_ser = jj.get('hc_series') or []
+    jijin_chart = {
+        'type': 'chart',
+        'id': 'pos_jijin_hc',
+        'title': '主动公募基金医疗保健持仓总市值与占比 12 季度走势（%d 只基金）' % (jj.get('n_funds') or 1012),
+        'subtitle': '机构筹码拥挤度逆向晴雨表：2024Q4(9.7%%)与2026Q2(9.4%%)两度探底，2026Q3回升至 %.1f%%（%.0f亿）' % (
+            jj.get('latest_hc_pct') or 13.6, jj.get('latest_hc_yi') or 1882),
+        'height': 320,
+        'x': [x['q'] for x in hc_ser],
+        'yAxes': [
+            {'type': 'value', 'name': '持仓市值(亿元)'},
+            {'type': 'value', 'name': '占公募重仓比(%)', 'scale': True, 'splitLine': {'show': False}},
+        ],
+        'series': [
+            {'name': '公募医药持仓(亿元)', 'type': 'bar', 'data': [x['hc_yi'] for x in hc_ser], 'color': '#5b8db8', 'barWidth': '42%'},
+            {'name': '医药持仓占比(%, 右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': [x['pct'] for x in hc_ser], 'color': '#c8322b', 'width': 2.5},
+        ],
+        'csv': [['季度', '医药持仓(亿)', '全市场重仓(亿)', '医药占比(%)']] + [[x['q'], x['hc_yi'], x['tot_yi'], x['pct']] for x in hc_ser],
+        'note': '数据联动本仓 jijinzhongcang 模块（截至 %s）；医药持仓低于10%%往往对应中长期筹码底部。' % (jj.get('latest_q') or '2026Q3'),
+    }
+
+    ah_curve = ah.get('curve') or []
+    sb_curve = hkc.get('sector_curve') or []
+    # 对齐月度曲线展示医疗保健 A/H 溢价率 vs 南向医疗持股市值
+    ah_map = {x[0]: x[1] for x in ah_curve}
+    sb_map = {x[0]: x[1] for x in sb_curve}
+    ms = sorted(set(ah_map.keys()) | set(sb_map.keys()))[-18:]
+    ah_sb_chart = {
+        'type': 'chart',
+        'id': 'pos_ah_southbound',
+        'title': '港股医疗保健：南向资金持股市值 vs A/H 溢价指数（近18个月）',
+        'subtitle': '联动本仓 hkconnect 与 AHPremium 模块，跟踪内资定价权抬升与两地估值收敛节奏',
+        'height': 320,
+        'x': ms,
+        'yAxes': [
+            {'type': 'value', 'name': '南向医疗市值(亿HKD)', 'scale': True},
+            {'type': 'value', 'name': 'A/H溢价指数(%)', 'scale': True, 'splitLine': {'show': False}},
+        ],
+        'series': [
+            {'name': '南向医疗持股市值(亿HKD)', 'type': 'line', 'data': [sb_map.get(m) for m in ms], 'color': '#2b5f8a', 'width': 2.4, 'area': 0.08},
+            {'name': '医疗A/H平均溢价(%, 右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': [ah_map.get(m) for m in ms], 'color': '#a9812f', 'width': 2.2},
+        ],
+        'csv': [['月份', '南向医疗市值(亿HKD)', '医疗A/H溢价(%)']] + [[m, sb_map.get(m), ah_map.get(m)] for m in ms],
+        'note': '截至 %s；南向持仓市值扩张叠加 A/H 溢价收敛时，港股创新药与 CXO 往往具备显著弹性优势。' % (ah.get('asof') or p0.get('asof')),
+    }
+
+    pos_rows = sorted(pc.values(), key=lambda x: -(x.get('fund_mv_yi') or x.get('sb_mv_yi') or 0))
+    pos_table = {
+        'type': 'searchtable',
+        'id': 'pos_70_matrix',
+        'title': '核心70家医药龙头「资金筹码全景表」（公募重仓 × 南向资金 × 港股沽空DTC × A/H溢价 × 事件）',
+        'subtitle': '跨模块自动聚合：支持按 11 大子赛道筛选，快速发现“公募加仓+南向流入+高空头轧空潜力”共振标的',
+        'filterKey': 'sub',
+        'filterOpts': [{'value': '', 'label': '全部子赛道 (70家)'}] + [{'value': s['name'], 'label': '%s (%d家)' % (s['name'], s['n'])} for s in subs],
+        'searchKeys': ['name', 'code', 'sub', 'latest_event'],
+        'columns': [
+            {'key': 'name', 'label': '公司', 'align': 'left'},
+            {'key': 'sub', 'label': '子赛道', 'align': 'left'},
+            {'key': 'fund_n', 'label': '公募重仓', 'unit': '家', 'digits': 0},
+            {'key': 'fund_n_chg', 'label': '季变动', 'digits': 0},
+            {'key': 'fund_mv_yi', 'label': '公募市值(亿)', 'digits': 1},
+            {'key': 'sb_ratio', 'label': '南向占比', 'unit': '%', 'digits': 2},
+            {'key': 'sb_flow_20d', 'label': '南向20日(亿)', 'digits': 2},
+            {'key': 'daily_sr', 'label': '日沽空比', 'unit': '%', 'digits': 1},
+            {'key': 'si_pct', 'label': 'SFC空头SI', 'unit': '%', 'digits': 2},
+            {'key': 'dtc', 'label': '轧空DTC', 'unit': '天', 'digits': 1},
+            {'key': 'ah_prem', 'label': 'A/H溢价', 'type': 'pct', 'digits': 1},
+            {'key': 'latest_event', 'label': '近期公告事件', 'align': 'left', 'wrap': True},
+        ],
+        'rows': pos_rows,
+        'note': '口径：公募重仓截至 %s；南向持股与日沽空截至 %s；SFC空头余额截至 %s；DTC = 空头市值 ÷ 近20日日均成交额（>10天遇到临床阳性易触发空头回补轧空）。' % (
+            jj.get('latest_q', '2026Q3'), sh.get('asof_daily', '2026-12-16'), sh.get('asof_si', '2026-12-04')),
+    }
+
+    ah_table = {
+        'type': 'table',
+        'title': '全市场 %d 家 A+H 两地上市医药股折溢价套利榜（截至 %s）' % (ah.get('count') or 0, ah.get('asof') or ''),
+        'subtitle': 'A股相对H股实时溢价率与历史分位：指导两地上市医药龙头“选A还是选H”',
+        'columns': [
+            {'key': 'name', 'label': '公司', 'align': 'left'},
+            {'key': 'a', 'label': 'A股代码', 'align': 'left'},
+            {'key': 'hk', 'label': 'H股代码', 'align': 'left'},
+            {'key': 'latestA', 'label': 'A股价(CNY)', 'digits': 2},
+            {'key': 'latestH', 'label': 'H股价(HKD)', 'digits': 2},
+            {'key': 'prem', 'label': 'A/H溢价率', 'type': 'bar', 'max': 200, 'unit': '%', 'digits': 1},
+            {'key': 'prem_pct', 'label': '历史分位', 'unit': '%', 'digits': 0},
+            {'key': 'min_prem', 'label': '区间最低', 'unit': '%', 'digits': 1},
+            {'key': 'max_prem', 'label': '区间最高', 'unit': '%', 'digits': 1},
+        ],
+        'rows': ah.get('rows') or [],
+        'note': '数据联动本仓 AHPremium 模块；溢价率高且处历史高位分位时，H 股折价性价比突出（如恒瑞/凯莱英/泰格/荣昌/诺诚健华）。',
+    }
+
+    f13_funds_txt = ' · '.join('%s ($%.1fB)' % (f['name'].split()[0], f['aum_b']) for f in (f13.get('funds') or []))
+    f13_table = {
+        'type': 'table',
+        'title': '全球四大顶级生物医药专户 13F 重仓与加仓风向标（%s）' % (f13.get('latestQ') or '2026Q3'),
+        'subtitle': '覆盖 Baker Bros / RA Capital / Perceptive Advisors / ADAR1（%s）——前瞻全球最聪明钱押注的下一代靶点' % f13_funds_txt,
+        'columns': [
+            {'key': 'ticker', 'label': '美股代码', 'align': 'left'},
+            {'key': 'name', 'label': '公司名称', 'align': 'left'},
+            {'key': 'n_funds', 'label': '持有专户数', 'digits': 0},
+            {'key': 'funds', 'label': '持有机构', 'align': 'left'},
+            {'key': 'val_m', 'label': '合计持仓($M)', 'digits': 1},
+            {'key': 'chg_pct', 'label': '市值季变动', 'type': 'pct', 'digits': 1},
+            {'key': 'status', 'label': '操作状态', 'type': 'rating', 'align': 'left'},
+            {'key': 'cn_map', 'label': '中国医药赛道/靶点映射', 'align': 'left', 'wrap': True},
+        ],
+        'rows': f13.get('top_holdings') or [],
+        'note': '数据联动本仓 13F 模块（SEC 13F 季度持仓）；海外专业医药基金在代谢、RAS(ON)、小核酸、CNS、FcRn 的重仓往往领先 A/H 股主题轮动 1–2 个季度。',
+    }
+
+    n_hi_si = sum(1 for v in pc.values() if (v.get('si_pct') or 0) >= 4.0)
+    n_sb_pos = sum(1 for v in pc.values() if (v.get('sb_flow_20d') or 0) > 0)
+    return {
+        'id': 'positioning',
+        'label': '资金筹码',
+        'hero': {
+            'kpis': [
+                {'label': '公募医疗持仓占比(%s)' % (jj.get('latest_q') or '26Q3'), 'raw': '<span class="up">%.1f%%</span>' % (jj.get('latest_hc_pct') or 13.6), 'sub': '持仓市值 %.0f 亿 · 较Q2显著回升' % (jj.get('latest_hc_yi') or 1882)},
+                {'label': '港股医药高空头雷达 (SI≥4%)', 'raw': '<span class="down">%d 家</span>' % n_hi_si, 'sub': '阿里健康/康方/亚盛/联邦等(盯DTC轧空)'},
+                {'label': '医疗保健 A/H 平均溢价', 'raw': '<span class="num">+%.1f%%</span>' % (ah.get('avg_prem') or 84.0), 'sub': '覆盖全部 %d 家 A+H 医药股' % (ah.get('count') or 22)},
+                {'label': '全球4大医药13F共识重仓', 'num': len(f13.get('top_holdings') or []), 'unit': '只', 'sub': 'Baker Bros / RA / Perceptive / ADAR1'},
+            ]
+        },
+        'blocks': [
+            {'type': 'grid2', 'blocks': [jijin_chart, ah_sb_chart]},
+            pos_table,
+            ah_table,
+            f13_table,
+        ],
+    }
+
+
+def build_altdata_tab(p0, p1):
+    """P1 细分赛道中观高频指标 + P0 ClinicalTrials 增量雷达 + OpenFDA 安全/短缺药雷达。"""
+    p1d = (p1 or {}).get('p1') or {}
+    lr = p1d.get('lot_release') or {}
+    ct = p1d.get('customs_tcm') or {}
+    ct_radar = p0.get('ct_radar') or []
+    fda = p0.get('openfda') or {}
+
+    # 1. 中检院血制品批签发同比对比图 (2025 vs 2026Q1-Q3)
+    bc = lr.get('blood_chart') or {}
+    lot_chart = {
+        'type': 'chart',
+        'id': 'alt_nifdc_blood',
+        'title': '中检院血制品核心品种批签发同比（2025 全年 vs 2026Q1–Q3）',
+        'subtitle': '2026 白蛋白(-6.8%)与静丙(-4.0%)批签发转负叠加普通血制品增值税3%→13%，精准解释血制品盈利承压',
+        'height': 320,
+        'x': bc.get('x') or [],
+        'yName': '批签发同比 (%)',
+        'series': [
+            {'name': '2025全年同比(%)', 'type': 'bar', 'data': bc.get('y2025_yoy') or [], 'color': '#2b5f8a', 'barWidth': '34%'},
+            {'name': '2026Q1-Q3同比(%)', 'type': 'bar', 'data': bc.get('y2026_9m_yoy') or [], 'color': '#c8322b', 'barWidth': '34%'},
+        ],
+        'csv': [['品种', '2025批次数', '2025同比%', '2026Q1-Q3同比%']] + [
+            [x, b, y25, y26] for x, b, y25, y26 in zip(
+                bc.get('x', []), bc.get('y2025_batches', []), bc.get('y2025_yoy', []), bc.get('y2026_9m_yoy', []))
+        ],
+        'note': '来源：中检院生物制品批签发公示及行业研报汇总；2025全年人血白蛋白共批签发5,565批（国产占比提升至34.6%）。',
+    }
+
+    # 2. 天然牛黄价格 vs 康美中药材价格指数周期图（品牌中药毛利率最强先行指标！）
+    tb = ct.get('tcm_bezoar') or {}
+    tcm_chart = {
+        'type': 'chart',
+        'id': 'alt_tcm_bezoar',
+        'title': '中药上游成本周期：天然牛黄价格(万/kg) vs 康美中药材价格指数',
+        'subtitle': '天然牛黄从 2024.6 峰值 165 万/kg 暴跌至 2026.11 约 56 万/kg（-65%！），2027 名贵中药将迎毛利率反转红利',
+        'height': 320,
+        'x': tb.get('x') or [],
+        'yAxes': [
+            {'type': 'value', 'name': '天然牛黄(万/kg)'},
+            {'type': 'value', 'name': '康美药材指数', 'scale': True, 'splitLine': {'show': False}},
+        ],
+        'series': [
+            {'name': '天然牛黄(万元/公斤)', 'type': 'bar', 'data': tb.get('bezoar_wan_kg') or [], 'color': '#a9812f', 'barWidth': '38%'},
+            {'name': '康美中药材总指数(右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': tb.get('kangmei_idx') or [], 'color': '#c8322b', 'width': 2.4},
+        ],
+        'csv': [['时点', '天然牛黄(万/kg)', '康美中药材指数']] + [
+            [x, b, k] for x, b, k in zip(tb.get('x', []), tb.get('bezoar_wan_kg', []), tb.get('kangmei_idx', []))
+        ],
+        'note': tb.get('note') or '',
+    }
+
+    # 3. 海关医疗器械 (9018) & 原料药出口趋势图
+    me = ct.get('medtech_export') or {}
+    ae = ct.get('api_export') or {}
+    export_chart = {
+        'type': 'chart',
+        'id': 'alt_customs_export',
+        'title': '海关医药出口高景气验证：医疗器械(9018) vs 原料药出口规模($B)及增速',
+        'subtitle': '2026H1 我国医疗器械出口达 318.1 亿美元(+10.95%)重回双位数增长，强力印证迈瑞/联影/新产业出海逻辑',
+        'height': 320,
+        'x': me.get('x') or [],
+        'yAxes': [
+            {'type': 'value', 'name': '出口额($B)'},
+            {'type': 'value', 'name': '器械出口YoY(%)', 'splitLine': {'show': False}},
+        ],
+        'series': [
+            {'name': '医疗器械出口($B)', 'type': 'bar', 'data': me.get('val_b') or [], 'color': '#2b5f8a', 'barWidth': '28%'},
+            {'name': '原料药出口($B)', 'type': 'bar', 'data': ae.get('val_b') or [], 'color': '#88a8c4', 'barWidth': '28%'},
+            {'name': '器械出口同比(%, 右轴)', 'type': 'line', 'yAxisIndex': 1, 'data': me.get('yoy') or [], 'color': '#c8322b', 'width': 2.4},
+        ],
+        'csv': [['年份', '医疗器械出口($B)', '器械YoY%', '原料药出口($B)', '原料药YoY%']] + [
+            [x, mv, my, av, ay] for x, mv, my, av, ay in zip(
+                me.get('x', []), me.get('val_b', []), me.get('yoy', []), ae.get('val_b', []), ae.get('yoy', []))
+        ],
+        'note': (me.get('note') or '') + ' ' + (ae.get('note') or ''),
+    }
+
+    # 4. OpenFDA FAERS 旗舰药年度报告对比图（伊布替尼下滑 vs 泽布替尼/DS-8201/GLP-1）
+    faers = fda.get('faers') or []
+    faers_chart = {
+        'type': 'chart',
+        'id': 'alt_openfda_faers',
+        'title': 'OpenFDA FAERS 真实世界不良事件报告量对比（2024 vs 2025 vs 2026 YTD）',
+        'subtitle': '官方实时 API 抓取：跟踪放量斜率（如泽布替尼/DS-8201/替尔泊肽）与竞品萎缩/安全性黑天鹅（如伊布替尼房颤）',
+        'height': 320,
+        'x': [x['drug'] for x in faers],
+        'yName': 'FAERS 报告例数',
+        'series': [
+            {'name': '2024年', 'type': 'bar', 'data': [x['r2024'] for x in faers], 'color': '#88a8c4', 'barWidth': '24%'},
+            {'name': '2025年', 'type': 'bar', 'data': [x['r2025'] for x in faers], 'color': '#2b5f8a', 'barWidth': '24%'},
+            {'name': '2026 YTD', 'type': 'bar', 'data': [x['r2026'] for x in faers], 'color': '#c8322b', 'barWidth': '24%'},
+        ],
+        'csv': [['药物', '2023', '2024', '2025', '2026YTD', '高发严重不良反应']] + [
+            [x['drug'], x['r2023'], x['r2024'], x['r2025'], x['r2026'], x['top_reactions']] for x in faers
+        ],
+        'note': '来源：美国 FDA OpenFDA FAERS 官方接口实时抓取（注：报告例数同时受处方量扩大与安全事件驱动，需结合 Top 不良反应定性判断）。',
+    }
+
+    lot_table = {
+        'type': 'table',
+        'title': '中检院生物制品批签发全景（血制品 + 疫苗 6 大核心品种拐点监测表）',
+        'subtitle': '疫苗与血制品最硬核的高频先行指标，直接对接子赛道评级与业绩证伪',
+        'columns': [
+            {'key': 'cat', 'label': '赛道', 'align': 'left'},
+            {'key': 'product', 'label': '核心品种', 'align': 'left'},
+            {'key': 'v2025', 'label': '2025 全年表现', 'align': 'left', 'wrap': True},
+            {'key': 'v2026', 'label': '2026 最新跟踪', 'align': 'left', 'wrap': True},
+            {'key': 'signal', 'label': '景气信号', 'type': 'rating', 'align': 'left'},
+            {'key': 'impact', 'label': '投资归因与个股映射', 'align': 'left', 'wrap': True},
+        ],
+        'rows': lr.get('summary_table') or [],
+        'note': '数据综合中检院批签发公示及 2025–2026 公开行业研报核验。',
+    }
+
+    ct_cos = sorted({x['co'] for x in ct_radar})
+    ct_table = {
+        'type': 'searchtable',
+        'id': 'alt_ct_radar',
+        'title': 'ClinicalTrials.gov API v2 实时临床试验状态变更雷达（核心创新药企 II/III 期）',
+        'subtitle': '按最后更新日期倒序实时抓取：重点盯「入组完成·随访中」与「提前终止(预警)」事件，点击 NCT 编号直达官方试验页',
+        'filterKey': 'co',
+        'filterOpts': [{'value': '', 'label': '全部创新药企 (%d条)' % len(ct_radar)}] + [{'value': c, 'label': c} for c in ct_cos],
+        'searchKeys': ['co', 'nct', 'drug', 'condition', 'status'],
+        'columns': [
+            {'key': 'updated', 'label': '最新更新', 'align': 'left'},
+            {'key': 'co', 'label': '申办药企', 'align': 'left'},
+            {'key': 'nct', 'label': 'NCT编号', 'align': 'left'},
+            {'key': 'phase', 'label': '阶段', 'align': 'left'},
+            {'key': 'status', 'label': '试验状态', 'type': 'rating', 'align': 'left'},
+            {'key': 'drug', 'label': '干预药物', 'align': 'left', 'wrap': True},
+            {'key': 'condition', 'label': '适应症', 'align': 'left', 'wrap': True},
+            {'key': 'enroll', 'label': '入组人数', 'digits': 0},
+            {'key': 'pcd', 'label': '预计主要完成日', 'align': 'left'},
+        ],
+        'rows': ct_radar,
+        'note': '数据由 build_p0_signals.py 实时直连 clinicaltrials.gov/api/v2/studies 抓取（截至 %s）。' % p0.get('asof'),
+    }
+
+    faers_table = {
+        'type': 'table',
+        'title': 'OpenFDA FAERS 全球 8 大旗舰药安全性预警雷达（官方实时 API）',
+        'subtitle': '重点监测 DS-8201(ILD肺毒性)、伊布替尼(房颤替代)、GLP-1(胃肠排空)等决定全球竞争格局的真实世界安全信号',
+        'columns': [
+            {'key': 'drug', 'label': '药品名', 'align': 'left'},
+            {'key': 'label', 'label': '品种与企业', 'align': 'left'},
+            {'key': 'r2024', 'label': '2024例数', 'digits': 0},
+            {'key': 'r2025', 'label': '2025例数', 'digits': 0},
+            {'key': 'r2026', 'label': '2026 YTD', 'digits': 0},
+            {'key': 'yoy_25', 'label': '25年YoY', 'type': 'pct', 'digits': 1},
+            {'key': 'top_reactions', 'label': '高发严重不良反应 (Top 4 MedDRA)', 'align': 'left', 'wrap': True},
+            {'key': 'cn_map', 'label': '中国医药映射', 'align': 'left', 'wrap': True},
+        ],
+        'rows': faers,
+        'note': '来源：OpenFDA Drug Event API (api.fda.gov/drug/event.json) 实时统计。',
+    }
+
+    shortage_table = {
+        'type': 'table',
+        'title': '美国 FDA 官方当前短缺药目录雷达（OpenFDA Drug Shortages 实时抓取）',
+        'subtitle': '追踪美国市场供应短缺的通用名制剂与注射剂，挖掘中国原料药与特色制剂出口商（华海/健友/科伦/联邦）潜在替代机会',
+        'columns': [
+            {'key': 'generic', 'label': '短缺通用名药物', 'align': 'left', 'wrap': True},
+            {'key': 'category', 'label': '治疗领域', 'align': 'left', 'wrap': True},
+            {'key': 'dosage', 'label': '剂型', 'align': 'left'},
+            {'key': 'status', 'label': '状态', 'align': 'left'},
+            {'key': 'company', 'label': '涉事厂商', 'align': 'left'},
+            {'key': 'updated', 'label': '更新日期', 'align': 'left'},
+        ],
+        'rows': fda.get('shortages') or [],
+        'note': '来源：OpenFDA Drug Shortages API (api.fda.gov/drug/shortages.json) 每日自动同步。',
+    }
+
+    n_active_nr = sum(1 for x in ct_radar if x.get('status_raw') == 'ACTIVE_NOT_RECRUITING')
+    return {
+        'id': 'altdata',
+        'label': '中观高频',
+        'hero': {
+            'kpis': [
+                {'label': '2026H1 器械海关出口', 'raw': '<span class="up">+10.95%</span>', 'sub': '$318.1亿美元 · 重回双位数增长'},
+                {'label': '天然牛黄较峰值跌幅', 'raw': '<span class="up">-65%</span>', 'sub': '165万→56万/kg · 中药成本大反转'},
+                {'label': '2026H1 进口HPV批签发', 'raw': '<span class="down">0 批次</span>', 'sub': '深度去库 · 国产九价打破垄断'},
+                {'label': '临床实时动态 / FDA短缺', 'raw': '<span class="num">%d</span> / <span class="num">%d</span>' % (len(ct_radar), len(fda.get('shortages') or [])), 'sub': '其中 %d 项已入组完成待读出' % n_active_nr},
+            ]
+        },
+        'blocks': [
+            {'type': 'grid2', 'blocks': [lot_chart, tcm_chart]},
+            {'type': 'grid2', 'blocks': [export_chart, faers_chart]},
+            lot_table,
+            ct_table,
+            faers_table,
+            shortage_table,
+        ],
+    }
+
+
 def rebuild():
     head, D = load_sector_js()
     dec, live = de.run_engine(D)
+    p0_path = os.path.join(DATA_DIR, 'p0_signals.json')
+    p1_path = os.path.join(DATA_DIR, 'p1_macro_funding.json')
+    p0 = json.load(open(p0_path, encoding='utf-8')) if os.path.exists(p0_path) else {}
+    p1 = json.load(open(p1_path, encoding='utf-8')) if os.path.exists(p1_path) else {}
     cos = live['companies']
     co_by_name = {c['name']: c for c in cos}
     co_by_code = {c['code']: c for c in cos}
@@ -533,25 +989,25 @@ def rebuild():
     old_tabs = {t['id']: t for t in D['tabs']}
 
     # ------------------------------------------------------------------
-    # 1. 更新 META（统一口径：70家核心基准覆盖11子赛道 + 全真实源说明）
+    # 1. 更新 META（统一口径：v3.0 全赛道 + P0资金筹码 + P1中观高频 + Biotech融资）
     # ------------------------------------------------------------------
-    D['meta']['asof'] = '行情 腾讯/YF %s · 财报 东财F10(26Q3/26H1) · 决策引擎 v2.0' % live['asof']
+    D['meta']['asof'] = '行情 %s · 财报 东财F10 · 资金筹码/FDA/SEC v3.0' % live['asof']
     D['meta']['updated'] = live['asof']
     D['meta']['desc'] = (
-        '医药板块全赛道投研终端 v2.0：以70家核心龙头均匀覆盖11大可投资子赛道，打通真实财报三表、近2年前复权K线、'
-        '券商一致预期、全球医药周期对标(XBI/美债10Y/LLY)与五维可复算评分模型，直接输出每个子赛道的投资评级与配置结论。'
+        '医药板块全赛道投研终端 v3.0：以70家核心龙头覆盖11大子赛道，打通真实三表财报、跨模块资金筹码(公募/南向/沽空/AH/13F)、'
+        '中观高频景气(批签发/海关出口/天然牛黄/ClinicalTrials/OpenFDA)与全球Biotech投融资周期，直出子赛道评级与70股四维投资建议。'
     )
     D['meta']['truthNote'] = (
-        '全站已升级至 70 家核心龙头（完整覆盖 11 大子赛道），全部财务指标（毛利率/ROE/研发率/销售率/现金流/DSO/股息率）'
-        '与多周期涨跌幅（近1年/近3月/当日）均由东财F10、腾讯财经及Yahoo Finance实时抓取复算，事实与研判严格分离。'
+        '全站已升级至 v3.0：核心70家覆盖11大子赛道，整合东财F10真实三表、公募/南向/港股沽空DTC/A-H溢价/4大医药13F、'
+        'SEC EDGAR MNC研发预算、全球Biotech融资周期及ClinicalTrials/OpenFDA实时官方API，事实与研判严格分离。'
     )
     D['meta']['footerIntro'] = (
-        '医药研究子终端 v2.0：以<b>核心70家龙头</b>均匀覆盖<b>11大可投资子赛道</b>（辅以全市场120+家去重清单）。'
-        '内置可复算<b>五维子赛道投资决策引擎</b>（基本面/估值/政策/出海/动量），打通真实F10财报、全球医药宏观周期、研发管线、审批、BD与催化剂。'
+        '医药研究子终端 v3.0：以<b>核心70家龙头</b>均匀覆盖<b>11大可投资子赛道</b>，打通<b>五维子赛道决策引擎</b>、<b>70股四维投资建议</b>、'
+        '<b>跨模块资金筹码</b>（公募/南向/沽空/AH/13F）与<b>中观高频景气雷达</b>（批签发/海关/中药材/ClinicalTrials/OpenFDA/SEC EDGAR）。'
     )
     D['meta']['updateNote'] = (
-        '行情由 daily_refresh.py 每日自动刷新（仅更新现价/当日涨跌chg_1d/总市值/EV，绝不覆盖近1年收益率chg_1y与研究口径）；'
-        '完整财报、K线与五维决策评分可运行 pharma/scripts/fetch_pharma_data.py + build_site.py 一键复算。'
+        '由 daily_refresh.py 每日自动执行全量更新（fetch_pharma_data + build_p0_signals + fetch_p1_macro_funding + build_site），'
+        '自动同步行情、财报、跨模块资金筹码、ClinicalTrials/OpenFDA/SEC 官方数据并按 16 页签完整重建。'
     )
 
     # ------------------------------------------------------------------
@@ -825,6 +1281,7 @@ def rebuild():
         base['advice_score'] = c.get('advice_score')
         base['advice_summary'] = c.get('advice_summary')
         base['advice_detail'] = c.get('advice_detail')
+        base['pos'] = (p0.get('per_company') or {}).get(c['name'])
         base['fin_src'] = '%s（%s）' % (c.get('fin_src', '东方财富F10'), c.get('period') or '最新报')
         if c.get('px_series'):
             base['px_series'] = c['px_series']
@@ -1018,30 +1475,32 @@ def rebuild():
             r['pe'] = c.get('pe_show') or c.get('pe_ttm')
 
     # ------------------------------------------------------------------
-    # 6. 组装全新 14 页签顶层决策架构（自上而下买方逻辑流）
+    # 6. 组装全新 16 页签顶层决策架构（自上而下买方逻辑流 v3.0）
     # ------------------------------------------------------------------
     new_tabs = [
         ov,                                    # 1. 总览（核心结论直达）
         build_subsectors_tab(dec),             # 2. ★ 子赛道结论（11赛道四象限罗盘+深度决策器）
-        build_macro_tab(live),                 # 3. ★ 周期与政策（全球宏观/医保收支/政策周期/全球对标）
+        build_macro_tab(live, p1),             # 3. ★ 周期与政策（Biotech投融资+SEC研发+医保诊疗+全球对标）
         build_financials_tab(live, dec),       # 4. ★ 财务质量（70家真实三表/研发vs销售/红利底仓池）
-        comp_tab,                              # 5. 核心公司（70家全赛道+120+全市场清单）
-        sv_tab,                                # 6. 个股透视（70家买方一页纸）
-        exp_tab,                               # 7. 估值预期（修复后财年表/预期差/校准rNPV/70家比较器）
-        old_tabs['pipeline'],                  # 8. 研发管线
-        old_tabs['approval'],                  # 9. 监管审批
-        old_tabs['bd'],                        # 10. BD授权
-        old_tabs['hospital'],                  # 11. 终端销售
-        old_tabs['indications'],               # 12. 适应症分析
-        old_tabs['targets'],                   # 13. 靶点分析
-        old_tabs['catalyst'],                  # 14. 催化剂矩阵
+        build_positioning_tab(p0, dec),        # 5. ★ 资金筹码（公募/南向/港股沽空DTC/AH溢价/4大医药13F）
+        build_altdata_tab(p0, p1),             # 6. ★ 中观高频（批签发/海关出口/天然牛黄/CT增量/OpenFDA）
+        comp_tab,                              # 7. 核心公司（70家全赛道+逐股四维建议+125全市场清单）
+        sv_tab,                                # 8. 个股透视（70家买方一页纸+跨模块筹码快照）
+        exp_tab,                               # 9. 估值预期（修复后财年表/预期差/校准rNPV/70家比较器）
+        old_tabs['pipeline'],                  # 10. 研发管线
+        old_tabs['approval'],                  # 11. 监管审批
+        old_tabs['bd'],                        # 12. BD授权
+        old_tabs['hospital'],                  # 13. 终端销售
+        old_tabs['indications'],               # 14. 适应症分析
+        old_tabs['targets'],                   # 15. 靶点分析
+        old_tabs['catalyst'],                  # 16. 催化剂矩阵
     ]
     D['tabs'] = new_tabs
 
     # ------------------------------------------------------------------
     # 7. 全站自动化一致性断言校验（零硬伤交付门禁）
     # ------------------------------------------------------------------
-    assert len(D['tabs']) == 14, 'Expected 14 tabs'
+    assert len(D['tabs']) == 16, 'Expected 16 tabs'
     assert len(core70_rows) == 70, 'Expected 70 core companies'
     # 检查关键代表公司毛利率是否回归真实区间
     hr = co_by_name['恒瑞医药']

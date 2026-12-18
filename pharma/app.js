@@ -105,6 +105,8 @@
           cell = v == null ? '—' : '<span class="pill ' + ratingCls(v) + '">' + esc(v) + '</span>';
         } else if (c.type === 'tag') {
           cell = v == null ? '—' : '<span class="pill ' + (r[c.tone] || '') + '">' + esc(v) + '</span>';
+        } else if (c.key === 'nct' && v) {
+          cell = '<a href="https://clinicaltrials.gov/study/' + esc(v) + '" target="_blank" rel="noopener">' + esc(v) + ' ↗</a>';
         } else if (c.type === 'rank') {
           cell = '<span class="rank">' + esc(v) + '</span>';
         } else if (c.key === 'src' && r.url) {
@@ -292,11 +294,12 @@
     var rotate = cfg.xRotate != null ? cfg.xRotate : (labels.length > 9 || maxLen > 6 ? (maxLen > 8 ? 42 : 30) : 0);
     var bottom = cfg.gridBottom != null ? cfg.gridBottom : (rotate ? Math.min(120, 42 + maxLen * 3.2) : 44);
     var isDualY = yAxes.length > 1;
+    var manySeries = (cfg.series || []).length >= 4;
     var opt = {
       animationDuration: 600,
-      grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || (isDualY ? 60 : 52), top: cfg.gridTop || (isDualY ? 46 : 34), bottom: bottom, containLabel: true },
+      grid: { left: cfg.gridLeft || 52, right: cfg.gridRight || (isDualY ? 60 : 52), top: cfg.gridTop || (isDualY || manySeries ? 52 : 34), bottom: bottom, containLabel: true },
       tooltip: C.tipAxis(cfg.tipFmt),
-      legend: { top: 0, right: isDualY ? 64 : 0, itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) },
+      legend: { top: 0, right: isDualY ? 64 : 0, type: manySeries ? 'scroll' : 'plain', itemWidth: 14, itemHeight: 2, itemGap: 10, textStyle: { color: '#6b7580', fontSize: 10.5 }, data: (cfg.series || []).map(function (s) { return s.name; }) },
       xAxis: Object.assign({ type: 'category', boundaryGap: cfg.boundaryGap != null ? cfg.boundaryGap : (cfg.rotatedBar ? true : false), data: cfg.x }, { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#6b7580', fontSize: 10, interval: 0, rotate: rotate, hideOverlap: false }, splitLine: { show: false } }),
       yAxis: yAxes,
       series: series
@@ -341,6 +344,8 @@
       cell = v == null ? '—' : '<span class="pill ' + ratingCls(v) + '">' + esc(v) + '</span>';
     } else if (c.type === 'tag') {
       cell = v == null ? '—' : '<span class="pill ' + (r[c.tone] || '') + '">' + esc(v) + '</span>';
+    } else if (c.key === 'nct' && v) {
+      cell = '<a href="https://clinicaltrials.gov/study/' + esc(v) + '" target="_blank" rel="noopener">' + esc(v) + ' ↗</a>';
     } else if (c.type === 'rank') {
       cell = '<span class="rank">' + esc(v) + '</span>';
     } else if (c.key === 'src' && r.url) {
@@ -574,6 +579,24 @@
         + '</div>'
         + (ad.risk ? '<div class="se-adv-risk"><b>关键证伪 / 调降信号：</b>' + esc(ad.risk) + '</div>' : '')
         + '</div>';
+    }
+    // 跨模块资金与筹码共振条（公募重仓 / 南向资金 / 港股沽空与DTC / A-H溢价 / 公告事件）
+    if (s.pos) {
+      var ps = s.pos;
+      var items = [];
+      if (ps.fund_n != null) items.push(['公募重仓基金', ps.fund_n + ' 家' + (ps.fund_n_chg ? ' (' + (ps.fund_n_chg > 0 ? '+' : '') + ps.fund_n_chg + ')' : ''), ps.fund_n_chg > 0 ? 'up' : (ps.fund_n_chg < 0 ? 'down' : '')]);
+      if (ps.fund_mv_yi != null && ps.fund_mv_yi > 0) items.push(['公募持股市值', fx(ps.fund_mv_yi, 1) + ' 亿', '']);
+      if (ps.sb_ratio != null) items.push(['南向持股占比', fx(ps.sb_ratio, 2) + '%' + (ps.sb_flow_20d != null ? ' (20日 ' + (ps.sb_flow_20d > 0 ? '+' : '') + fx(ps.sb_flow_20d, 1) + '亿)' : ''), (ps.sb_flow_20d || 0) > 0 ? 'up' : ((ps.sb_flow_20d || 0) < 0 ? 'down' : '')]);
+      if (ps.si_pct != null) items.push(['SFC空头SI% / DTC', fx(ps.si_pct, 2) + '% / ' + (ps.dtc != null ? fx(ps.dtc, 1) + '天' : '—'), ps.si_pct >= 5 ? 'down' : '']);
+      if (ps.daily_sr != null) items.push(['最新日沽空占比', fx(ps.daily_sr, 1) + '%', ps.daily_sr >= 25 ? 'down' : '']);
+      if (ps.ah_prem != null) items.push(['A/H溢价率(分位)', (ps.ah_prem > 0 ? '+' : '') + fx(ps.ah_prem, 1) + '%' + (ps.ah_prem_pct != null ? ' (P' + fx(ps.ah_prem_pct, 0) + ')' : ''), '']);
+      if (ps.latest_event) items.push(['近期公司事件', ps.latest_event, '']);
+      if (items.length) {
+        h += '<div class="se-pos"><div class="se-pos-lbl">跨模块资金筹码快照</div><div class="se-pos-grid">'
+          + items.map(function (kv) {
+            return '<div class="se-pos-item"><span>' + esc(kv[0]) + '</span><b' + (kv[2] ? ' class="' + kv[2] + '"' : '') + '>' + esc(kv[1]) + '</b></div>';
+          }).join('') + '</div></div>';
+      }
     }
     // 投资核心逻辑（开头）
     if (s.thesis) {

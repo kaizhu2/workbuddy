@@ -176,7 +176,7 @@ def main():
         return refresh_sector_quotes_only()
 
     if not QUOTES_ONLY:
-        print('=== [Step 1/3] Running fetch_pharma_data.py (70 core stocks + F10 + K-lines + global peers) ===', flush=True)
+        print('=== [Step 1/5] Running fetch_pharma_data.py (70 core stocks + F10 + K-lines + global peers) ===', flush=True)
         try:
             import fetch_pharma_data
             fetch_pharma_data.main()
@@ -184,11 +184,25 @@ def main():
             print('WARN: fetch_pharma_data failed (%r), falling back to quotes-only refresh' % e, flush=True)
             return refresh_sector_quotes_only()
 
-    print('=== [Step 2/3] Running build_site.py (5-dim subsector engine + 70-stock 4-dim advice + 14 tabs) ===', flush=True)
+        print('=== [Step 2/5] Running build_p0_signals.py (Cross-module positioning + ClinicalTrials v2 + OpenFDA) ===', flush=True)
+        try:
+            import build_p0_signals
+            build_p0_signals.main()
+        except Exception as e:
+            print('WARN: build_p0_signals failed (%r), keeping existing p0_signals.json' % e, flush=True)
+
+        print('=== [Step 3/5] Running fetch_p1_macro_funding.py (SEC EDGAR MNC R&D + Biotech funding + P1 indicators) ===', flush=True)
+        try:
+            import fetch_p1_macro_funding
+            fetch_p1_macro_funding.main()
+        except Exception as e:
+            print('WARN: fetch_p1_macro_funding failed (%r), keeping existing p1_macro_funding.json' % e, flush=True)
+
+    print('=== [Step 4/5] Running build_site.py (16 tabs v3.0 rebuild) ===', flush=True)
     import build_site
     build_site.rebuild()
 
-    print('=== [Step 3/3] Refreshing remaining non-core quotes in sector_data.js ===', flush=True)
+    print('=== [Step 5/5] Refreshing remaining non-core quotes in sector_data.js ===', flush=True)
     return refresh_sector_quotes_only()
 
 
