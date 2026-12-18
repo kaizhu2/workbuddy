@@ -1,6 +1,11 @@
 name: update-jijin
 on:
   workflow_dispatch:
+    inputs:
+      refresh_pm:
+        description: "同时全量刷新私募持股数据"
+        required: false
+        default: "1"
   schedule:
     - cron: "0 4 * * 5"
 permissions:
@@ -17,18 +22,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run updater
+      - name: Run jijin updater (public + private + full qfq prices + splits)
+        env:
+          REFRESH_PM: ${{ github.event_name == 'schedule' && '1' || inputs.refresh_pm || '0' }}
         run: python jijinzhongcang/pipeline/update_jijin.py
       - name: Commit & push
         run: |
           git config user.name "kaizhu2-bot"
           git config user.email "kaizhu2@users.noreply.github.com"
-          git add jijinzhongcang/ || true
+          git add jijinzhongcang/data.js jijinzhongcang/update_report.json || true
           if git diff --cached --quiet; then
             echo "No changes"
           else
-            git commit -m "基金季报重仓: 自动数据更新 $(date -u +%Y-%m-%d)"
-            git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
-            git push origin main || { sleep 20; git fetch origin main; git rebase origin/main && git push origin main; }
+            git commit -m "基金季报重仓: 自动数据与复权行情更新 $(date -u +%Y-%m-%d)"
+            for i in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main || { git rebase --abort; sleep 10; continue; }
+              git push origin HEAD:main && exit 0
+              sleep 15
+            done
+            exit 1
           fi
