@@ -114,13 +114,17 @@ def classify_bond(t, mkt):
 
 # ---------- 增量收集 ----------
 def infer_tm(mk, dtfull):
-    """按公告时刻推断时段, 与 announce_time_map.json 同口径; A股0点时刻无法判定返回None。"""
+    """按公告时刻推断时段:
+    - A股巨潮 T00:00 为法定公告日(前一日盘后上传、次日法定披露, 开盘前已公开) -> 盘前(当日反应, 基准=前收);
+      有真实盘中/盘后时间戳(mins > 0)则按 09:30 / 15:00 切分。
+    - 港股按 09:30 / 16:00 HKT 切分。
+    - 美股 feed 中占位 T16:00 按盘后保守口径。"""
     tm = None
     if 'T' in dtfull and len(dtfull) >= 16:
         try:
             h = int(dtfull[11:13]); mi = int(dtfull[14:16]); mins = h*60 + mi
             if mk == 'HK': tm = '盘前' if mins < 570 else ('盘中' if mins < 960 else '盘后')
-            elif mk == 'A': tm = None if mins == 0 else ('盘前' if mins < 570 else ('盘中' if mins < 900 else '盘后'))
+            elif mk == 'A': tm = '盘前' if mins == 0 else ('盘前' if mins < 570 else ('盘中' if mins < 900 else '盘后'))
             else: tm = '盘后'
         except Exception: pass
     return tm
@@ -290,6 +294,10 @@ for r in em_get("(PUBLIC_START_DATE>='%s')"%CUT):
     if scale: desc += ' · 规模%s亿元' % scale
     added[code].append({'d':pub,'t':'发行CB','st':'可转债发行','desc':desc,'x':{'src':'cb_list','bond':str(r.get('SECURITY_CODE') or ''),'scale':scale}})
 
+def _pdate(s):
+    y, m, d = map(int, str(s)[:10].split('-'))
+    return datetime.date(y, m, d)
+
 # ---------- 增量聚类: 同大类+细分 21 天内视作同一事件(与主管道一致) ----------
 clustered = defaultdict(list)
 for code, evs in added.items():
@@ -301,7 +309,7 @@ for code, evs in added.items():
         last = None
         for e in lst:
             if last:
-                d0 = datetime.date.fromisoformat(last); d1 = datetime.date.fromisoformat(e['d'])
+                d0 = _pdate(last); d1 = _pdate(e['d'])
                 if (d1 - d0).days <= 21: continue
             out.append(e); last = e['d']
     clustered[code] = out
@@ -321,7 +329,7 @@ for code, evs in clustered.items():
         if k in seen: continue
         kk = (e['t'], e['st'])
         if kk in last_by_sub:
-            d0 = datetime.date.fromisoformat(last_by_sub[kk]); d1 = datetime.date.fromisoformat(e['d'])
+            d0 = _pdate(last_by_sub[kk]); d1 = _pdate(e['d'])
             if abs((d1 - d0).days) <= 21: continue
         seen.add(k); node['ev'].append(e); n_new += 1
         last_by_sub[kk] = e['d']

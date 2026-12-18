@@ -626,7 +626,7 @@ def fetch_em_dividend_all(retries=2):
     url_tpl = ('https://datacenter-web.eastmoney.com/api/data/v1/get?'
                'reportName=RPT_SHAREBONUS_DET&columns=ALL'
                '&filter=(EX_DIVIDEND_DATE%3E%3D%27' + CUT5 + '%27)'
-               '&pageSize=200&pageNumber={p}&sortColumns=EX_DIVIDEND_DATE&sortTypes=-1')
+               '&pageSize=500&pageNumber={p}&sortColumns=EX_DIVIDEND_DATE&sortTypes=-1')
     out = {}
     p, pages = 1, 1
     while p <= pages and p <= 300:
@@ -681,12 +681,12 @@ for code, rows in div_events.items():
         plan = rr.get('plan') or ''
         special = ('特别' in plan) or (isinstance(cash, (int, float)) and cash >= 50)
         if special:
-            add_ev(code, notice, '宣布特别股息', '特别分红预案', f"分红预案: {plan}")
-            add_ev(code, ex, '派发特别股息', '特别分红实施', f"除权除息: {plan}")
+            add_ev(code, notice, '宣布特别股息', '特别分红预案', f"分红预案: {plan}", {'tm': '盘前'})
+            add_ev(code, ex, '派发特别股息', '特别分红实施', f"除权除息: {plan}", {'tm': '盘前'})
         else:
-            add_ev(code, ex, '派息', '现金分红除权', f"除权除息: {plan}")
+            add_ev(code, ex, '派息', '现金分红除权', f"除权除息: {plan}", {'tm': '盘前'})
         if notice and notice != ex:
-            add_ev(code, notice, '派息', '分红预案公告', f"分红预案: {plan}")
+            add_ev(code, notice, '派息', '分红预案公告', f"分红预案: {plan}", {'tm': '盘前'})
 
 # 3.5 业绩: 读取东财批量缓存
 EARN = ART + '/earnings_cache.json'
@@ -704,7 +704,8 @@ if os.path.exists(EARN):
             desc = f"{sub} {rd[:7]}"
             if rr.get('yoy') is not None:
                 desc += f" 净利同比{'+' if rr['yoy'] >= 0 else ''}{rr['yoy']:.1f}%"
-            add_ev(code, dt, '业绩', sub, desc)
+            # A股法定公告日(NOTICE_DATE)为前一日盘后提交、次日法定披露, 当日开盘即反应 -> 盘前口径
+            add_ev(code, dt, '业绩', sub, desc, {'tm': '盘前'})
 else:
     print('警告: 业绩缓存不存在', flush=True)
 
@@ -929,10 +930,30 @@ if os.path.exists(_cnf_path):
     except Exception: _cn_f10 = {}
 cn_earn_filled = 0
 for hk, (adr, nm) in CN_CONCEPT.items():
-    # 1) 收集ADR业绩事件(标准化为 {d,t,st,desc,x?})
+    # 1) 收集ADR业绩事件, 若有 UTC 精确发布时间则按 HKT(UTC+8) 换算港股交易日与时段
+    #    例: 中概股多在美东盘前 06:30 ET (= 北京/香港 18:30 HKT, 港股盘后) 发布, 港股应于次日反应
     adr_earn = []
     if adr in EV:
-        adr_earn = [dict(e) for e in EV[adr]['ev'] if e['t'] == '业绩']
+        for e in EV[adr]['ev']:
+            if e['t'] != '业绩': continue
+            e2 = dict(e)
+            x2 = dict(e.get('x') or {})
+            utc_s = x2.get('utc')
+            if utc_s and len(utc_s) >= 19:
+                try:
+                    dt_u = _dt0.datetime.strptime(utc_s[:19], '%Y-%m-%dT%H:%M:%S')
+                    dt_hk = dt_u + _dt0.timedelta(hours=8)
+                    e2['d'] = dt_hk.strftime('%Y-%m-%d')
+                    mins_hk = dt_hk.hour * 60 + dt_hk.minute
+                    x2['tm'] = '盘前' if mins_hk < 570 else ('盘中' if mins_hk < 960 else '盘后')
+                    e2['x'] = x2
+                except Exception:
+                    pass
+            elif x2.get('tm') == '盘前':
+                # 无精确 UTC 但美股标注盘前 -> 对港股而言通常是当日傍晚盘后
+                x2['tm'] = '盘后'
+                e2['x'] = x2
+            adr_earn.append(e2)
     elif adr in _cn_f10:
         for r in _cn_f10[adr]:
             d0 = r.get('d'); rd = r.get('rd') or ''; sub = r.get('sub') or '业绩公告'
@@ -1190,12 +1211,18 @@ for code, v in EV.items():
         if x.get('tm') in ('盘前','盘中','盘后'): continue   # 已有精确时段
         t, st = e.get('t',''), e.get('st','')
         tm = None
-        # (a) 机械生效型
+        # (a) 机械生效型 & 指数调样口径校正
         if t in MECH_T or st in MECH_ST_EXACT or any(k in st for k in MECH_ST_KEYS):
             tm = '盘前'
+        elif t in ('指数-宣布纳入', '指数-真实纳入', '指数-宣布剔除', '指数-正式剔除'):
+            # 含"公告日"的为中证官方周五收市后公告/生效记录(盘后); 其余为新浪生效交易日开盘口径(盘前)
+            tm = '盘后' if '公告日' in str(e.get('desc') or '') else '盘前'
         else:
             # (b) 公告时段 map
             tm = ANN_TM.get(f'{mkt}:{code}:{e["d"]}')
+            if not tm and mkt == 'a':
+                # A股法定公告日(无真实晚间时间戳时)为盘前已公开口径
+                tm = '盘前'
         if tm in ('盘前','盘中','盘后'):
             e['x'] = dict(x); e['x']['tm'] = tm
             n_tm += 1
@@ -1336,13 +1363,9 @@ def div_total_for(code, mkt, dt):
     return tot
 
 def repair_div_gaps(code, mkt, dates, closes, dt, is_ex=True):
-    """消除除息日机械缺口, 与标准前复权口径一致(缺口前价格 × (p0-股息)/p0)。
-    港美股行情源(腾讯 hkfqkline/usfqkline)确认不复权现金分红(东岳 -21.3%≈股息率、
-    DOYU/HUYA 除息日缺口=股息额): 对确为除息日的事件(is_ex)在 ±3 天窗口内找
-    最大跌幅日, 无条件按已解析股息回补——源数据偶有漏记部分分红(如东岳特别股息
-    0.8缺失), 纯金额匹配会漏修; 少量误差远小于放任 -20% 假跳变污染平均曲线。
-    非除息日事件(预案/公告/实施)与A股(源已复权)仅当观测下跌 ≈ 股息才修复。
-    金额无法解析时兜底处理 >40% 极端单日缺口(实物分派/未入库股本事件, 如 01691)。"""
+    """消除未复权现金分红的除息缺口。
+    注: 东财 fqt=1 与腾讯 qfq 对常规现金分红通常已前复权; 仅当观测跌幅真实匹配未复权股息
+    (且股息率 >= 2.5%) 时才修复, 绝不对已前复权行情无条件二次扣减。"""
     tot = div_total_for(code, mkt, dt)
     try: tgt = time.mktime(time.strptime(dt, '%Y-%m-%d'))
     except: return 0
@@ -1352,33 +1375,18 @@ def repair_div_gaps(code, mkt, dates, closes, dt, is_ex=True):
         except: continue
         if abs(dj - tgt) <= 3 * 86400: cand.append(j)
     if tot > 0:
-        # A股源已复权 / 非除息日事件(预案公告距除息尚有数日): 金额匹配才修
-        if mkt == 'a' or not is_ex:
-            for j in cand:
-                p0, p1 = closes[j - 1], closes[j]
-                if p0 <= 0 or p1 <= 0: continue
-                drop = p0 - p1
-                if drop > 0 and abs(drop - tot) <= max(0.35 * tot, 0.01 * p0):
-                    scale = (p0 - tot) / p0
-                    if scale <= 0.05: continue
-                    for k in range(j): closes[k] *= scale
-                    return 1
-            return 0
-        # 港美股除息日: 窗口内最大跌幅日 = 除息缺口日, 无条件按股息回补
-        best = None
         for j in cand:
             p0, p1 = closes[j - 1], closes[j]
             if p0 <= 0 or p1 <= 0: continue
+            if tot / p0 < 0.025: continue
             drop = p0 - p1
-            if drop > 0.01 * p0 and (best is None or drop > best[0]):
-                best = (drop, j, p0)
-        if best and tot < 0.75 * best[2]:
-            drop, j, p0 = best
-            scale = (p0 - tot) / p0
-            if scale > 0.05:
+            if drop > 0 and abs(drop - tot) <= max(0.35 * tot, 0.01 * p0):
+                scale = (p0 - tot) / p0
+                if scale <= 0.05: continue
                 for k in range(j): closes[k] *= scale
                 return 1
-    else:
+        return 0
+    elif is_ex:
         for j in cand:
             p0, p1 = closes[j - 1], closes[j]
             if p0 <= 0 or p1 <= 0: continue
@@ -1589,6 +1597,35 @@ MAX_SAMPLE = 30     # 单细分样本上限: 取「最近发生的30个」事件
 ALL_SAMPLE = 60     # 「全部」合并曲线样本上限: 取最近60个
 CANDIDATE_CAP = 200 # 单细分候选事件上限(倒序), 用于跳过无行情/窗口不完整的样本
 MKTS = ('a', 'hk', 'us')
+def stratified_order(pool, cap=CANDIDATE_CAP):
+    """按日期升序后做黄金比例均匀交错排序: 任意前 N 个有效样本都均匀覆盖近5年全部年份,
+    既支持提前凑满即停, 又彻底消除样本扎堆在单一月份/单一年份的大盘偏差。"""
+    if not pool:
+        return []
+    arr = sorted(pool, key=lambda p: (p[2], p[0]))
+    if len(arr) > cap:
+        step = len(arr) / float(cap)
+        arr = [arr[int(i * step)] for i in range(cap)]
+    n = len(arr)
+    # 黄金比例低差异序列交错抽取, 保证前 K 个始终均匀覆盖 [0, n-1]
+    phi = 0.6180339887498949
+    seen = set()
+    out = []
+    x = 0.5
+    for _ in range(n * 3):
+        idx = int(x * n) % n
+        if idx not in seen:
+            seen.add(idx)
+            out.append(arr[idx])
+            if len(out) == n:
+                break
+        x = (x + phi) % 1.0
+    if len(out) < n:
+        for i in range(n):
+            if i not in seen:
+                out.append(arr[i])
+    return out
+
 def collect_samples(big, sub, mkt=None):
     """收集样本 (code, mkt, dt, desc, st, px)。mkt 指定则只取该市场。
     px: 发行价(仅IPO类有值), 用于 IPO 曲线以发行价为基准。
@@ -1630,11 +1667,11 @@ def collect_samples(big, sub, mkt=None):
     _ok = [p for p in pool if p[2] <= _cut]
     if len(_ok) >= 3:
         pool = _ok
-    # 按事件日倒序返回候选(由 compute_curve 逐个校验行情/窗口, 取前 MAX_SAMPLE 个「有效」样本;
-    # 候选上限 CANDIDATE_CAP 防止极端情况下无限扫描)
-    pool.sort(key=lambda p: p[2], reverse=True)
-    pool = pool[:CANDIDATE_CAP]
-    return pool
+    # 按近5年时间跨度均匀分层交错抽样(避免只取最近1周或早年扎堆)
+    _r5 = [p for p in pool if p[2] >= CUT5]
+    if len(_r5) >= 3:
+        pool = _r5
+    return stratified_order(pool, CANDIDATE_CAP)
 
 def build_curves(big, subs, mkt=None):
     """为某市场(或全市场)构建该大类的曲线字典 {'subs':{}, 'all':None}。"""
@@ -1665,9 +1702,8 @@ def build_curves(big, subs, mkt=None):
             if k in _seen: continue
             _seen.add(k); _uniq.append(s)
         all_samples = _uniq
-        # 全部曲线: 同样取最近 ALL_SAMPLE 个有效样本(按事件日倒序)
-        all_samples.sort(key=lambda p: p[2], reverse=True)
-        all_samples = all_samples[:CANDIDATE_CAP]
+        # 全部曲线: 同样按5年时间跨度均匀交错抽样, 避免单一时间段大盘涨跌主导平均曲线
+        all_samples = stratified_order(all_samples, CANDIDATE_CAP)
         curve, n, srows, sc = compute_curve(all_samples, fix_split=fix, drop_extreme=drop_ex,
                                         div_fix=div_fix, ipo_first=ipo_first, max_step=max_step,
                                         ipo_px_base=ipo_px_base, limit=ALL_SAMPLE)
@@ -1693,19 +1729,8 @@ for big, subs in TYPE_SUBS.items():
     a = CURVES[big]['all']
     print(f'曲线 {big}: 细分={list(CURVES[big]["subs"].keys())}, all n={a["n"] if a else 0} | 事件数={cnt}', flush=True)
 
-# 6. 入通复用参考站细分曲线(样本全) —— 入通仅港股, 同步到 hk 分市场数据
-rt_curve = rt.get('curve', {})
-if rt_curve.get('series'):
-    subs_map = {'ipo':'IPO新股入通','old':'老股-市值上涨纳入','ah':'AH上市入通','usdual':'美股双重上市入通','exit':'剔除港股通'}
-    for key, sub in subs_map.items():
-        sv = rt_curve['series'].get(key)
-        if sv:
-            CURVES['入通']['subs'][sub] = {'n': sv['n'], 'curve': sv['curve']}
-            CURVES_BY_MKT['hk']['入通']['subs'][sub] = {'n': sv['n'], 'curve': sv['curve']}
-    allin = rt_curve['series'].get('allin')
-    if allin:
-        CURVES['入通']['all'] = {'n': allin['n'], 'curve': allin['curve']}
-        CURVES_BY_MKT['hk']['入通']['all'] = {'n': allin['n'], 'curve': allin['curve']}
+# 6. 入通曲线统一由 compute_curve 计算(基准日=-1=0%, 反应首日=0, 带完整 samples 与 sc 以支持市值分档),
+#    不再用旧参考站 rt_curve(以事件日收盘=0且无逐样本数据)覆盖。
 
 # ================= 6.5 股本变动真实比例表(不受5年限制, 供前端校正前复权跳空) ================
 # 行情源(尤其腾讯兜底对美股返回不复权day)在拆股/合股日存在机械跳空。

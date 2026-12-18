@@ -79,7 +79,7 @@
       { k: '事件记录', v: nEvents.toLocaleString(), s: 'IPO全历史·其余近5年', cls: 'hl' },
       { k: '事件大类', v: nTypes, s: '可切换分析', cls: '' },
       { k: '入通样本', v: (D.curves && D.curves['入通'] && D.curves['入通'].all && D.curves['入通'].all.n) || 0, s: '事件研究等权样本', cls: 'bl' },
-      { k: '统计窗口', v: '−30 / +60', s: '交易日 · 事件日=0（IPO以发行价为基准）', cls: '' },
+      { k: '统计窗口', v: '−30 / +60', s: '交易日 · 基准日(-1)=0%，0=反应首日（IPO以发行价为基准）', cls: '' },
     ];
     $('kpis').innerHTML = kpis.map(x => `<div class="kpi ${x.cls}"><div class="k">${x.k}</div><div class="v num">${x.v}</div><div class="s">${x.s}</div></div>`).join('');
     $('asof').textContent = D.asof || '—';
@@ -199,7 +199,10 @@
   // 主源: 东方财富 JSONP (fqt=1 前复权, 带真实成交额 f57)
   // 兜底: 腾讯 fqkline/get (qfq 前复权, 无成交额 -> 用 vol*close 估算)
   function symOf(mkt, code, suffix) {
-    if (mkt === 'a') return (code[0] === '6' || code[0] === '9') ? 'sh' + code : 'sz' + code;
+    if (mkt === 'a') {
+      if (code.slice(0, 3) === '920' || code[0] === '8' || code[0] === '4') return 'bj' + code;
+      return (code[0] === '6' || code[0] === '9') ? 'sh' + code : 'sz' + code;
+    }
     if (mkt === 'hk') return 'hk' + String(code).padStart(5, '0');
     return 'us' + code + (suffix || '');
   }
@@ -238,7 +241,8 @@
       }
       return best;
     }
-    const sid = mkt === 'hk' ? '116.' + code : (code[0] === '6' || code[0] === '9' ? '1.' : '0.') + code;
+    const isSh = code[0] === '6' || (code[0] === '9' && code.slice(0, 3) !== '920');
+    const sid = mkt === 'hk' ? '116.' + code : (isSh ? '1.' : '0.') + code;
     return emKlineOne(sid);
   }
   const KL_HOSTS = [
@@ -284,13 +288,14 @@
   }
   async function sinaKline(code) {
     // 新浪 fq=qfq 前复权, 仅A股; datalen单次1500条
-    const sym = (code[0] === '6' || code[0] === '9') ? 'sh' + code : 'sz' + code;
+    const sym = (code.slice(0, 3) === '920' || code[0] === '8' || code[0] === '4')
+      ? 'bj' + code : ((code[0] === '6' || code[0] === '9') ? 'sh' + code : 'sz' + code);
     const url = 'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/' +
       `CN_MarketData.getKLineData?symbol=${sym}&scale=240&ma=no&datalen=1500&fq=qfq`;
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(9000) });
       const txt = await r.text();
-      const d = JSON.parse(txt.replace(/^[^\\[]*/, ''));
+      const d = JSON.parse(txt.replace(/^[^\[]*/, ''));
       if (Array.isArray(d) && d.length) {
         return d.map(x => [x.day, +x.close, +x.volume || 0, (+x.volume || 0) * (+x.close)]);
       }
@@ -460,6 +465,8 @@
     const analysis = (D.analysis || {})[curType] || '';
     const x = e.x || {};
     let extra = '';
+    if (x.tm) extra += `　时段 <b>${esc(TM_LABEL[x.tm] || x.tm)}</b>`;
+    if (x.bj) extra += `　北京时间 <b>${esc(x.bj)}</b>`;
     if (x.pre != null) extra += `　事件前30日 <b class="${x.pre >= 0 ? 'up' : 'down'}">${x.pre > 0 ? '+' : ''}${x.pre}%</b>`;
     if (x.post != null) extra += `　后60日 <b class="${x.post >= 0 ? 'up' : 'down'}">${x.post > 0 ? '+' : ''}${x.post}%</b>`;
     if (x.sh != null) extra += `　解禁股数 ${fmt(x.sh, 0)}万股`;
@@ -551,13 +558,23 @@
     const colors = closes.map((c, i) => c == null ? DOWN : (i === 0 ? (c >= closes[0] ? UP : DOWN) : (c >= closes[i - 1] ? UP : DOWN)));
     const amtData = amounts.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } }));
 
-    // 事件日吸附到最近数据点(超出行情区间 20 天以上视为不可见, 返回 null)
+    // 事件日对齐到行情日期: 交易日直接命中; 非交易日(周末/节假日)顺延到下一交易日(绝不回退到周五),
+    // 超出行情区间 20 天以上视为不可见, 返回 null
     const snap = ds => {
-      if (dates.indexOf(ds) >= 0) return ds;
-      const t0 = new Date(ds).getTime();
-      let best = null, bd = Infinity;
-      for (const d of dates) { const diff = Math.abs(new Date(d).getTime() - t0); if (diff < bd) { bd = diff; best = d; } }
-      return bd <= 20 * 86400000 ? best : null;
+      if (!ds || !dates.length) return null;
+      if (ds < realDates[0]) {
+        const gap0 = (new Date(realDates[0] + 'T00:00:00') - new Date(ds + 'T00:00:00')) / 86400000;
+        return gap0 <= 20 ? realDates[0] : null;
+      }
+      const exact = dates.indexOf(ds);
+      if (exact >= 0) return dates[exact];
+      for (const d of dates) {
+        if (d > ds) {
+          const gap = (new Date(d + 'T00:00:00') - new Date(ds + 'T00:00:00')) / 86400000;
+          return gap <= 20 ? d : null;
+        }
+      }
+      return null;
     };
     // 当前选中的事件用醒目虚线 + 标签; 其余同类型事件用淡虚线
     const sel = events[curIdx];
@@ -650,28 +667,51 @@
   const QPRE = 5, QPOST = 10;   // 前1周≈5交易日, 后2周≈10交易日
   const QMAX = 8;               // 可左右切换的最近事件数
 
-  function snapIdx(dates, ds) {
-    if (!dates || !dates.length) return -1;
-    const i = dates.indexOf(ds);
-    if (i >= 0) return i;
-    const t0 = new Date(ds).getTime();
-    let best = 0, bd = Infinity;
-    for (let i = 0; i < dates.length; i++) {
-      const diff = Math.abs(new Date(dates[i]).getTime() - t0);
-      if (diff < bd) { bd = diff; best = i; }
+  // 统一事件日 -> 反应首日(ri)与基准日(baseIdx)解析(与后端 compute_one 严格同口径):
+  //   - 非交易日(周末/节假日): 顺延到下一交易日 ri, 基准为前收 ri-1 (绝不回退到周五)
+  //   - 交易日 + 盘前/盘中: 当日反应 ri=ei, 基准为前收 ei-1
+  //   - 交易日 + 盘后/未知: 次一交易日反应 ri=ei+1, 基准为当日收盘 ei
+  function resolveEventWindow(dates, ds, tm, isExDiv) {
+    if (!dates || !dates.length || !ds) return null;
+    if (ds < dates[0]) return null;
+    let ei = dates.indexOf(ds);
+    let isTd = ei >= 0;
+    if (!isTd) {
+      for (let i = 0; i < dates.length; i++) {
+        if (dates[i] > ds) { ei = i; break; }
+      }
+      if (ei < 0) return null;
+      const gap = daysDiff(dates[ei], ds);
+      if (gap > 20) return null;
     }
-    return best;
+    let tcls;
+    if (!isTd) tcls = '非交易日';
+    else if (isExDiv) tcls = '盘前';
+    else if (tm === '盘前' || tm === '盘中' || tm === '盘后') tcls = tm;
+    else tcls = '未知';
+
+    let ri, baseIdx;
+    if (tcls === '盘前' || tcls === '盘中' || tcls === '非交易日') {
+      ri = ei;
+      baseIdx = ri - 1;
+    } else {
+      // 盘后 / 未知: 事件当日收盘为基准, 次一交易日反应
+      ri = ei + 1;
+      baseIdx = ei;
+    }
+    if (baseIdx < 0 || ri >= dates.length) return null;
+    return { ei, ri, baseIdx, isTd, tcls };
   }
 
-  // 业绩发布时段: 仅用数据里的真实时段(SEC 8-K 精确时刻 / 港交所公告时间)。
-  // 不再按股价反应猜测——无法核实的标的一律"未知", 事件日基准退化到事件当日。
+  // 业绩发布时段: 仅用数据里的真实时段(SEC 8-K/6-K 精确时刻 / 港交所公告时间 / A股法定公告日)。
+  // 不按股价反应猜测——无法核实的标的一律"未知", 与后端同口径按盘后保守处理。
   function earningsTiming(rows, ei, ev) {
     const x = ev.x || {};
     if (x.tm === '盘前' || x.tm === '盘后' || x.tm === '盘中') return x.tm;
     return '未知';
   }
-  const TM_LABEL = { '盘前': '盘前 BMO', '盘后': '盘后 AMC', '盘中': '盘中', '未知': '时段未知' };
-  const TM_CLS = { '盘前': 'badge-bmo', '盘后': 'badge-amc', '盘中': 'badge-intraday', '未知': 'badge-unknown' };
+  const TM_LABEL = { '盘前': '盘前 BMO', '盘后': '盘后 AMC', '盘中': '盘中', '非交易日': '非交易日', '未知': '时段未知' };
+  const TM_CLS = { '盘前': 'badge-bmo', '盘后': 'badge-amc', '盘中': 'badge-intraday', '非交易日': 'badge-bmo', '未知': 'badge-unknown' };
 
   // 该类型可切换的事件列表(最新在前)
   function getQEvents(type) {
@@ -722,6 +762,8 @@
     return tot;
   }
   // 在本地副本上修复(dates/closes 为 buildQSeries 内部的复制数组, 不改动 KL_CACHE)
+  // 东财 fqt=1 与腾讯 qfq 对常规现金分红通常已前复权; 仅当观测跌幅真实匹配未复权股息(且股息率>=2.5%)时才修,
+  // 避免对已前复权行情误做二次复权。
   function repairDivGapsCloses(code, mkt, dates, closes, dt, isEx) {
     const tot = divTotalFor(code, mkt, dt);
     const cand = [];
@@ -729,39 +771,21 @@
       if (Math.abs(daysDiff(dates[j], dt)) <= 3) cand.push(j);
     }
     if (tot > 0) {
-      // A股行情源已复权现金分红 / 非除息日事件(预案公告): 下跌金额≈股息才修
-      if (mkt === 'a' || !isEx) {
-        for (const j of cand) {
-          const p0 = closes[j - 1], p1 = closes[j];
-          if (!(p0 > 0) || !(p1 > 0)) continue;
-          const drop = p0 - p1;
-          if (drop > 0 && Math.abs(drop - tot) <= Math.max(0.35 * tot, 0.01 * p0)) {
-            const scale = (p0 - tot) / p0;
-            if (scale <= 0.05) continue;
-            for (let k = 0; k < j; k++) closes[k] *= scale;
-            return 1;
-          }
-        }
-        return 0;
-      }
-      // 港美股除息日: 窗口内最大跌幅日 = 除息缺口日, 无条件按股息回补(标准前复权)
-      let best = null;
       for (const j of cand) {
         const p0 = closes[j - 1], p1 = closes[j];
         if (!(p0 > 0) || !(p1 > 0)) continue;
+        if (tot / p0 < 0.025) continue;   // 小额常规分红不强修, 避免干扰正常波动
         const drop = p0 - p1;
-        if (drop > 0.01 * p0 && (!best || drop > best[0])) best = [drop, j, p0];
-      }
-      if (best && tot < 0.75 * best[2]) {
-        const [, j, p0] = best;
-        const scale = (p0 - tot) / p0;
-        if (scale > 0.05) {
+        if (drop > 0 && Math.abs(drop - tot) <= Math.max(0.35 * tot, 0.01 * p0)) {
+          const scale = (p0 - tot) / p0;
+          if (scale <= 0.05) continue;
           for (let k = 0; k < j; k++) closes[k] *= scale;
           return 1;
         }
       }
-    } else {
-      // 无金额(实物分派等): 仅兜底修复事件日附近 >40% 的极端缺口
+      return 0;
+    } else if (isEx) {
+      // 无金额(实物分派等): 仅兜底修复除息日附近 >40% 的极端缺口
       for (const j of cand) {
         const p0 = closes[j - 1], p1 = closes[j];
         if (!(p0 > 0) || !(p1 > 0)) continue;
@@ -776,38 +800,39 @@
   }
 
   // allowPartial=true: 行情区间不完整时(如最新一期财报后交易日不足)按可用区间截取
+  // 横轴统一以反应首日(ri)为 t=0, 基准日(ri-1)为 t=-1 (累计涨跌=0.00%), 与后端事件研究口径完全一致
   function buildQSeries(rows, ev, type, allowPartial) {
     const dates = rows.map(r => r[0]);
     const closes = rows.map(r => +r[1]);
     const amounts = rows.map(r => +r[3] || 0);
-    const ei = snapIdx(dates, ev.d);
-    if (ei < 0) return null;
-    if (type === '派息') repairDivGapsCloses(curCode, curMkt, dates, closes, ev.d,
-      /除息|除权/.test(String(ev.st || '')));
-    const full = (ei >= QPRE && ei + QPOST < rows.length);
+    const isExDiv = type === '派息' && /除息|除权|以股代息/.test(String(ev.st || ''));
+    const rawTm = earningsTiming(rows, -1, ev);
+    const win = resolveEventWindow(dates, ev.d, rawTm, isExDiv);
+    if (!win) return null;
+    const { ei, ri, baseIdx, tcls } = win;
+    if (type === '派息') repairDivGapsCloses(curCode, curMkt, dates, closes, ev.d, isExDiv);
+    const full = (ri >= QPRE && ri + QPOST < rows.length);
     if (!full && !allowPartial) return null;
-    const tm = type === '业绩' ? earningsTiming(rows, ei, ev) : null;
-    // 首日反应交易日: 盘后发布 -> 次日; 盘前/盘中 -> 事件当日
-    const ri = (tm === '盘后') ? ei + 1 : ei;
-    // rebase: 盘后以"事件当日收盘"为0(次日才反应); 盘前/盘中/派息以前一日收盘为0(当日反应)
-    const baseIdx = (tm === '盘后') ? ei : ei - 1;
-    if (baseIdx < 0 || baseIdx >= rows.length) return null;
     const base = closes[baseIdx];
     if (!base || base <= 0) return null;
-    const rebaseT = baseIdx - ei;   // 0=事件日, -1=事件前一日
-    const tA = Math.max(-QPRE, -ei);
-    const tB = Math.min(QPOST, rows.length - 1 - ei);
+    const rebaseT = baseIdx - ri;   // 恒为 -1 (反应首日前一交易日收盘=0%)
+    const tA = Math.max(-QPRE, -ri);
+    const tB = Math.min(QPOST, rows.length - 1 - ri);
     if (tB - tA < 3) return null;
     const pts = [];
     for (let t = tA; t <= tB; t++) {
-      const i = ei + t;
+      const i = ri + t;
       pts.push({
         t, date: dates[i], close: closes[i], amount: amounts[i],
         cum: +((closes[i] / base - 1) * 100).toFixed(2),
         chg: i > 0 ? +((closes[i] / closes[i - 1] - 1) * 100).toFixed(2) : 0
       });
     }
-    return { ev, ei, ri, tm, pts, base, rebaseT, tA, tB, zeroIdx: -tA, partial: !full };
+    return {
+      ev, ei, ri, baseIdx, tm: tcls,
+      baseDate: dates[baseIdx], reactDate: dates[ri],
+      pts, base, rebaseT, tA, tB, zeroIdx: -tA, partial: !full
+    };
   }
 
   // 财报口径: 从 desc 提取财年季度(如 2024-12 年报 -> FY2024, 2025-03 -> 2025Q1)
@@ -960,27 +985,23 @@
     if (isEarn) earnQIdx = idx; else divQIdx = idx;
     const ev = list[idx];
     $(posId).textContent = `第${idx + 1}/${list.length}次`;
-    // 说明文字: 标注 rebase 位置与发布时段
-    let meta = `<b>${esc(curName)}</b> · ${esc(ev.d)}`;
-    // 统一北京时间: 美股财报显示 SEC 精确时刻换算的北京时间
+    // 说明文字: 明确展示公告日 / 基准日(前收=0%) / 反应首日(t=0)
+    let meta = `<b>${esc(curName)}</b> · 公告/事件日 ${esc(ev.d)}`;
     const _x = ev.x || {};
     if (isEarn && _x.bj) meta += ` <span class="dim">· 北京 ${esc(_x.bj)}</span>`;
-    meta += ' · ';
-    if (isEarn && S.tm === '盘后') {
-      meta += `以<b>事件当日收盘</b>为 0（盘后发布，次日反应）`;
-    } else {
-      meta += `以<b>事件前一日收盘</b>为 0（${isEarn ? (S.tm === '未知' ? '时段未核实，按事件当日反应' : TM_LABEL[S.tm] + '发布，当日反应') : '除息日反应'}）`;
-    }
-    meta += ` · 虚线为事件日`;
+    meta += ` · 基准日(0%) <b>${esc(S.baseDate)}</b> → 反应首日 <b>${esc(S.reactDate)}</b>`;
     if (isEarn) {
-      const fchg = S.pts.find(p => p.t === (S.ri - S.ei));
-      meta += ` · <span class="badge-tm ${TM_CLS[S.tm]}">${TM_LABEL[S.tm]}</span> 首日 <b class="${fchg && fchg.chg >= 0 ? 'up' : 'down'}">${fchg ? (fchg.chg > 0 ? '+' : '') + fchg.chg : '—'}%</b>`;
+      const fchg = S.pts.find(p => p.t === 0);
+      meta += ` · <span class="badge-tm ${TM_CLS[S.tm] || 'badge-unknown'}">${TM_LABEL[S.tm] || S.tm}</span> 首日 <b class="${fchg && fchg.chg >= 0 ? 'up' : 'down'}">${fchg ? (fchg.chg > 0 ? '+' : '') + fchg.chg : '—'}%</b>`;
+    } else {
+      const fchg = S.pts.find(p => p.t === 0);
+      meta += ` · 首日 <b class="${fchg && fchg.chg >= 0 ? 'up' : 'down'}">${fchg ? (fchg.chg > 0 ? '+' : '') + fchg.chg : '—'}%</b>`;
     }
     $(metaId).innerHTML = meta;
 
-    // 图: 单条标准折线(不平滑)
+    // 图: 单条标准折线(不平滑), 虚线固定在 t=0(反应首日), t=-1 为 0% 基准
     const xAxis = [];
-    for (let t = -QPRE; t <= QPOST; t++) xAxis.push(t === 0 ? '事件日' : (t > 0 ? '+' + t : String(t)));
+    for (let t = -QPRE; t <= QPOST; t++) xAxis.push(t === 0 ? '反应首日' : (t > 0 ? '+' + t : String(t)));
     const oldChart = isEarn ? earnQChart : divQChart;
     if (oldChart) oldChart.dispose();
     if (isEarn) earnQChart = echarts.init($(chartId)); else divQChart = echarts.init($(chartId));
@@ -1000,7 +1021,7 @@
         lineStyle: { color: Q_COLOR, width: 2.2 }, itemStyle: { color: Q_COLOR },
         areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(43,110,122,.18)' }, { offset: 1, color: 'rgba(43,110,122,0)' }]) },
         markLine: { silent: true, symbol: 'none', data: [
-          { xAxis: '事件日', lineStyle: { color: '#c8322b', type: 'dashed', width: 1.4 }, label: { formatter: '事件日', fontSize: 10, color: '#c8322b', position: 'insideEndTop' } },
+          { xAxis: '反应首日', lineStyle: { color: '#c8322b', type: 'dashed', width: 1.4 }, label: { formatter: '反应首日', fontSize: 10, color: '#c8322b', position: 'insideEndTop' } },
           { yAxis: 0, lineStyle: { color: '#b9c2cc', type: 'dashed', width: 1 }, label: { show: false } }
         ]}
       }]
@@ -1038,9 +1059,25 @@
     const by = D.curvesByMkt || {};
     return (by[mkt] || {})[t];
   }
+  // 实时从 D.events 汇总分市场事件数(兜底保护: 即使 eventCounts 被扁平化也能准确显示)
+  const LIVE_EVENT_COUNTS = (function () {
+    const out = {};
+    Object.values(D.events || {}).forEach(v => {
+      const mk = v.mkt || '';
+      (v.ev || []).forEach(e => {
+        const t = e.t;
+        if (!out[t]) out[t] = { all: 0, a: 0, hk: 0, us: 0 };
+        out[t].all++;
+        if (mk in out[t]) out[t][mk]++;
+      });
+    });
+    return out;
+  })();
   function eventCnt(t, mkt) {
-    const ec = (D.eventCounts || {})[t] || {};
-    return ec[MKT_CNT_KEY[mkt]] || 0;
+    const k = MKT_CNT_KEY[mkt] || 'all';
+    const ec = (D.eventCounts || {})[t];
+    if (ec && typeof ec === 'object' && ec[k] != null) return ec[k];
+    return (LIVE_EVENT_COUNTS[t] && LIVE_EVENT_COUNTS[t][k]) || 0;
   }
   function renderResearch() {
     // 回购等事件只进个股事件列表, 不进近5年平均走势研究
@@ -1059,11 +1096,10 @@
       };
     });
 
-    // 事件大类标签(带当前市场事件次数)
+    // 事件大类标签(带当前市场事件次数; 该市场无事件时直接显示 0, 不错用全市场曲线样本数)
     $('researchTabs').innerHTML = types.map(t => {
       const n = eventCnt(t, researchMkt);
-      const _gn = n || (D.curves && D.curves[t] && D.curves[t].all && D.curves[t].all.n) || 0;
-      return `<button class="ctab ${t === curType ? 'on' : ''}" data-type="${t}">${t}<span class="tabcnt">${_gn}</span></button>`;
+      return `<button class="ctab ${t === curType ? 'on' : ''}" data-type="${t}">${t}<span class="tabcnt">${n}</span></button>`;
     }).join('');
     $('researchTabs').querySelectorAll('.ctab').forEach(b => {
       b.onclick = () => {
@@ -1280,7 +1316,7 @@
     const cls = v => v == null ? 'flat' : (v >= 0 ? 'up' : 'down');
     const baseTxt = isIPO
       ? '基准=发行价（无发行价时为首日收盘）'
-      : '基准按发布时段：盘前/盘中/非交易日=事件前收盘，盘后/未知=事件日收盘';
+      : '基准日(-1)=0%：盘前/盘中/非交易日(顺延下个交易日)=反应首日前收，盘后/未知=公告日收盘(次日反应)';
     // 明细行: [code, mkt, dt, st, desc, base, s0,s5,s10,s20,s30,s45,s60, mc, 至今, 时段]
     // 事件日=事件反应首日(盘前/盘中=公告当日; 盘后/非交易日/未知=下一交易日), 其值即事件日股价表现
     const body = rows.map((r, i) => {

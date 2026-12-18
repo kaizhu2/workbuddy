@@ -61,7 +61,10 @@ def us_et_offset(dt_utc):
     return -5
 
 def timing_of(utc_str):
-    """返回 (et_hhmm, tm, bj_datetime_str)"""
+    """返回 (et_date, et_hhmm, tm, bj_datetime_str)
+    关键修复: SEC 盘后 17:30 ET 之后提交的 8-K, filingDate 会顺延到次日,
+    但 acceptanceDateTime 仍是当日晚间 ET! 事件日 d 必须取 et_date 而非 filingDate,
+    否则 d=次日 + tm=盘后 会导致基准日与反应日整体错后 1 个交易日。"""
     dt = datetime.datetime.strptime(utc_str[:19], '%Y-%m-%dT%H:%M:%S')
     off = us_et_offset(dt)
     et = dt + datetime.timedelta(hours=off)
@@ -73,7 +76,7 @@ def timing_of(utc_str):
         tm = '盘中'
     else:
         tm = '盘后'
-    return f'{et.hour:02d}:{et.minute:02d}', tm, bj.strftime('%Y-%m-%d %H:%M:%S')
+    return et.strftime('%Y-%m-%d'), f'{et.hour:02d}:{et.minute:02d}', tm, bj.strftime('%Y-%m-%d %H:%M:%S')
 
 def sub_of_report(rd):
     if not rd: return None
@@ -100,33 +103,40 @@ def fetch_one(code):
     accs = r.get('accessionNumber', [])
     ads = r.get('acceptanceDateTime', [])
     out = []
+    today_str = datetime.date.today().isoformat()
     for form, item, fd, rd, acc, ad in zip(forms, items, fdates, rdates, accs, ads):
         if form != '8-K' or '2.02' not in (item or ''):
             continue
-        if not fd or fd < CUT or fd > '2026-12-09':
+        if not fd or fd < CUT or fd > today_str:
             continue
         if not ad:
             continue
-        et_hhmm, tm, bj = timing_of(ad)
-        # 用公告月份推断财季(比 SEC reportDate 可靠, 后者对财报8-K常是发布日)
-        mo = int(fd[5:7])
+        et_date, et_hhmm, tm, bj = timing_of(ad)
+        # 用 ET 实际发布日(et_date)作为事件日 d, 修复 SEC 17:30 ET 后 filingDate 顺延次日的偏差
+        d_use = et_date
+        mo = int(d_use[5:7])
         if mo <= 3:
-            sub, rd = '年报业绩', f'{int(fd[:4])-1}-12-31'
+            sub, rd_est = '年报业绩', f'{int(d_use[:4])-1}-12-31'
         elif mo <= 6:
-            sub, rd = '一季报业绩', f'{int(fd[:4])}-03-31'
+            sub, rd_est = '一季报业绩', f'{int(d_use[:4])}-03-31'
         elif mo <= 9:
-            sub, rd = '中报业绩', f'{int(fd[:4])}-06-30'
+            sub, rd_est = '中报业绩', f'{int(d_use[:4])}-06-30'
         else:
-            sub, rd = '三季报业绩', f'{int(fd[:4])}-09-30'
-        out.append({'d': fd, 'bj': bj, 'utc': ad, 'et': et_hhmm, 'tm': tm,
-                    'sub': sub, 'rd': rd, 'acc': acc})
-    # 按财季去重: 同一 sub+rd 只保留发布最晚的一条(实际财报, 排除季初交付/预告8-K)
-    best = {}
+            sub, rd_est = '三季报业绩', f'{int(d_use[:4])}-09-30'
+        out.append({'d': d_use, 'fd': fd, 'bj': bj, 'utc': ad, 'et': et_hhmm, 'tm': tm,
+                    'sub': sub, 'rd': rd_est, 'acc': acc})
+    # 按 35 天窗口聚类去重(避免非自然年财报公司如1月+3月同属<=3月被误合并), 窗口内保留最晚一条正式财报
+    out.sort(key=lambda x: x['d'])
+    dedup = []
     for r in out:
-        key = (r['sub'], r['rd'])
-        if key not in best or r['d'] > best[key]['d']:
-            best[key] = r
-    return code, sorted(best.values(), key=lambda x: x['d'])
+        if dedup:
+            d0 = datetime.datetime.strptime(dedup[-1]['d'], '%Y-%m-%d').date()
+            d1 = datetime.datetime.strptime(r['d'], '%Y-%m-%d').date()
+            if (d1 - d0).days <= 35:
+                dedup[-1] = r
+                continue
+        dedup.append(r)
+    return code, dedup
 
 def main():
     result = {}
