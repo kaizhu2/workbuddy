@@ -318,16 +318,25 @@ def to_events(rows, di=None, corp="", want_detail=True):
             det = di.detail_of(r)
         title = summarize(r, det)
         dN = det["dN"] if det else None
-        if dN not in (None, 0):
-            cats = ["increase"] if dN > 0 else ["decrease"]
+        rc = str(r["rc"] or "")
+        _, _, dirn = RC.get(rc, ("", "", 0))
+        if rc in ("1705", "1706"):
+            cats, imp = ["insider"], 1
+        elif rc in ("1305", "1306", "1307", "1308"):
+            cats, imp = ["pledge"], 2
+        elif dN not in (None, 0):
+            cats, imp = (["increase"] if dN > 0 else ["decrease"]), 2
+        elif dirn > 0:
+            cats, imp = ["increase"], (2 if det is not None else 1)
+        elif dirn < 0:
+            cats, imp = ["decrease"], (2 if det is not None else 1)
         else:
-            _, _, dirn = RC.get(r["rc"], ("", "", 0))
-            cats = ["increase"] if dirn >= 0 else ["decrease"]
+            cats, imp = ["insider"], 1
         out.append({
             "id": B.mk_id("HK-DI", r["fid"]),
             "mk": "HK", "c": r["code"], "t": title,
             "dt": (r["date"] or "") + "T17:00" if r["date"] else "",
-            "cat": cats, "imp": 2 if det is not None else 1,
+            "cat": cats, "imp": imp,
             "u": r["url"],
             "src": "权益披露 · " + RC.get(r["rc"], (r["rc"],))[0],
             "k": "di",

@@ -84,7 +84,11 @@ def enrich(days=14, limit=400, all_hist=False, verbose=True):
         return 0
 
     day = today.isoformat()
-    cache = load_cache(day)
+    cache = {}
+    for back in range(7, 0, -1):
+        cache.update(load_cache((today - dt.timedelta(days=back)).isoformat()))
+    today_cache = load_cache(day)
+    cache.update(today_cache)
     done, n_sm = 0, 0
     t0 = time.time()
 
@@ -108,6 +112,7 @@ def enrich(days=14, limit=400, all_hist=False, verbose=True):
             except Exception:
                 continue
             cache[key] = sm or ""
+            today_cache[key] = sm or ""
             done += 1
             if sm:
                 e["sm"] = sm
@@ -115,9 +120,9 @@ def enrich(days=14, limit=400, all_hist=False, verbose=True):
             if verbose and done % 50 == 0:
                 print("  %d/%d  已生成 %d 条  用时 %.0fs" % (done, len(cand), n_sm, time.time() - t0), flush=True)
             if done % 100 == 0:
-                save_cache(day, cache)
+                save_cache(day, today_cache)
 
-    save_cache(day, cache)
+    save_cache(day, today_cache)
     old = B.load_feed()
     for e in cand:
         if e.get("sm"):

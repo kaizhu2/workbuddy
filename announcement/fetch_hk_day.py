@@ -49,8 +49,10 @@ def scan_market_days(frm, to, out_f, verbose=True):
         rows = []
         for attempt in range(3):
             try:
-                rows, _ = B.hk_search("-1", day.strftime("%Y%m%d"), day.strftime("%Y%m%d"),
-                                     row=3000, lang="ZH")
+                rows, rec_cnt = B.hk_search("-1", day.strftime("%Y%m%d"), day.strftime("%Y%m%d"),
+                                            row=3000, lang="ZH")
+                if rec_cnt and int(rec_cnt) > len(rows):
+                    print("  [警告] %s 港交所返回 %d/%s 条，可能存在截断" % (ds, len(rows), rec_cnt), flush=True)
                 break
             except Exception:
                 time.sleep(2.0 * (attempt + 1))
@@ -64,10 +66,10 @@ def scan_market_days(frm, to, out_f, verbose=True):
                 code = code.strip()
                 if not code:
                     continue
-                if len(code) == 5:
-                    code = "0" + code if not code.startswith("0") else code
-                elif len(code) == 6 and code.startswith("0"):
-                    # ETF「基金代号+股份代号」格式：083081 → 03081
+                if code.isdigit() and 1 <= len(code) <= 5:
+                    code = code.zfill(5)
+                elif len(code) == 6 and code.startswith("0") and code.isdigit():
+                    # ETF「基金代号+股份代号」格式：083081 → 83081
                     code = code[1:]
                 elif len(code) > 5 and code.isdigit():
                     # 极少数粘连：按 5 位一组切开

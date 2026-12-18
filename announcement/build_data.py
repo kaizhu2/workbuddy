@@ -89,25 +89,43 @@ CAT_NAME = {"buyback": "回购", "increase": "增持", "decrease": "减持", "in
 HIGH_KW = re.compile(
     r"回購|回购|repurchase|buy-?back|增持|減持|减持|increase in|decrease in|盈利警告|盈利預警|profit warning|"
     r"正面盈利|negative profit|業績|业绩|results|年度業績|中期業績|季度業績|10-K|10-Q|8-K|"
-    r"股權激勵|股权激励|股份獎勵|share award|share option|購股權|购股权|ESOP|"
-    r"私有化|privatisation|privatization|要約|要约|takeover|合併| merger|收購|收购|acquisition|"
+    r"股權激勵|股权激励|股份獎勵|share award|share option|購股權|购股权|限制性股票|股票期權|員工持股|员工持股|ESOP|"
+    r"私有化|privatisation|privatization|要約|要约|takeover|合併|merger|收購|收购|acquisition|"
     r"非常重大|very substantial|重大出售|major transaction|配售|placing|供股|rights issue|"
-    r"股息|dividend|特別股息|special dividend|利润分配|利潤分配|權益分派|权益分派|分拆|spin-?off|清盤|清盘|liquidation|"
-    r"停牌|復牌|suspension|resumption|澄清|clarification|內幕消息|inside information|"
-    r"回購報告|翌日披露|next day disclosure|月報表|monthly return", re.I)
+    r"股息|分红|分紅|派息|現金紅利|现金红利|dividend|特別股息|special dividend|利润分配|利潤分配|權益分派|权益分派|"
+    r"分拆|spin-?off|清盤|清盘|liquidation|停牌|復牌|suspension|resumption|澄清|clarification|內幕消息|inside information|"
+    r"回購報告|回购报告", re.I)
 MID_KW = re.compile(
-    r"股東週年|股东周年|通函|circular|proxy|representative|董事|director|委任|appoint|辭任|resign|"
-    r"持續關連|continuing connected|關連交易|connected transaction|購股權|章程|articles|"
-    r"變更|change|核數師|auditor|公司秘書|company secretary|8-K|6-K|13D|13G|3/|4/|SC 13", re.I)
+    r"股東週年|股东周年|通函|circular|proxy|representative|董事|director|委任|appoint|辭任|辞任|resign|"
+    r"持續關連|持续关连|continuing connected|關連交易|关连交易|connected transaction|購股權|章程|articles|"
+    r"質押|质押|股份抵押|pledge|變更|变更|change|核數師|核数师|auditor|公司秘書|公司秘书|company secretary|"
+    r"8-K|6-K|13D|13G|SC 13", re.I)
+
+_NOISE_RESULT_RE = re.compile(r"業績說明會|业绩说明会|說明會|说明会|投資者關係|投资者关系|網上交流|网上交流|路演|調研活動|调研活动")
+_NO_DECREASE_RE = re.compile(r"不減持|不减持|未減持|未减持|終止減持|终止减持|放棄減持|放弃减持|目標公司(?:之)?出售股份|目标公司(?:之)?出售股份")
+_UNIT_MERGE_RE = re.compile(r"合併單位|合并单位|股份合併|股份合并|合股")
+_ROUTINE_BUYBACK_RE = re.compile(r"前十名股東|前十名股东|前十名無限售|前十名无限售|法律意見書|法律意见书|核查意見|核查意见|獨立財務顧問|独立财务顾问")
 
 def classify(title, cat_text=""):
-    blob = (title or "") + " " + (cat_text or "")
+    t = title or ""
+    blob = t + " " + (cat_text or "")
     cats = []
     for c, rx in CAT_RE:
         if rx.search(blob):
             cats.append(c)
+    # 排除常见误判：
+    # 1) 业绩说明会/投资者关系活动不是财报业绩
+    if "result" in cats and _NOISE_RESULT_RE.search(t):
+        cats = [c for c in cats if c != "result"]
+    # 2) 「承诺不减持 / 届满未减持 / 收购目标公司之出售股份」不是股东减持
+    if "decrease" in cats and _NO_DECREASE_RE.search(t):
+        cats = [c for c in cats if c != "decrease"]
+    # 3) 「合并单位 / 股份合并」不是并购重组
+    if "mna" in cats and _UNIT_MERGE_RE.search(t):
+        cats = [c for c in cats if c != "mna"]
     if not cats:
         cats = ["other"]
+
     # 重要度: 2 重要 / 1 普通 / 0 常规(低)
     if HIGH_KW.search(blob):
         imp = 2
@@ -115,20 +133,96 @@ def classify(title, cat_text=""):
         imp = 1
     else:
         imp = 0
+
     # 纯例行文件降级（但回购/增减持等实质权益变动不降级）
-    if re.search(r"月報表|monthly return|翌日披露|next day disclosure|proxy form|representative|"
-                 r"財務報表|financial statement|年報|annual report|中期報告|interim report|"
-                 r"environmental, social|環境、社會|ESG", blob, re.I):
-        if not re.search(r"回購|repurchase|增持|減持|减持|權益變動|权益变动", blob, re.I):
+    if re.search(r"月報表|月报表|monthly return|翌日披露|next day disclosure|proxy form|representative|"
+                 r"財務報表|财务报表|年報|年报|annual report|中期報告|中期报告|interim report|"
+                 r"environmental, social|環境、社會|ESG|未來三年股東分紅回報規劃|未来三年股东分红回报规划", blob, re.I):
+        if not re.search(r"回購|回购|repurchase|增持|減持|减持|權益變動|权益变动", blob, re.I):
             imp = 0
-    # 权益类实质变动一律重要
-    if "buyback" in cats or "increase" in cats or "decrease" in cats:
+
+    # 业绩说明会 / 回购前十名股东 / 中介核查意见 / 法律意见书 降为常规
+    if _NOISE_RESULT_RE.search(t) or _ROUTINE_BUYBACK_RE.search(t):
+        imp = 0
+    # 承诺不减持属偏利好普通事项，不标为减持重要
+    if _NO_DECREASE_RE.search(t) and "mna" not in cats:
+        imp = min(imp, 1)
+
+    # 实质权益变动 / 质押：
+    if ("buyback" in cats or "increase" in cats or "decrease" in cats) and not _ROUTINE_BUYBACK_RE.search(t):
         imp = max(imp, 2)
+    if "pledge" in cats:
+        imp = max(imp, 1)
+        if re.search(r"控股股東|控股股东|實際控制人|实际控制人|第一大股東|第一大股东", t):
+            imp = 2
     # 须予披露交易 / 关连交易 / 主要交易 属普通以上
     if ("mna" in cats and re.search(r"須予披露|须予披露|主要交易|非常重大|關連交易|关连交易", blob)) \
        and imp == 0:
         imp = 1
     return cats, imp
+
+def classify_us_form(f, items_i="", desc=""):
+    f = (f or "").upper().strip()
+    it = str(items_i or "")
+    blob = f + " " + (desc or "") + " " + it
+    cat = SEC_FORM_CAT.get(f, "other")
+    cats = [cat]
+    if f == "8-K":
+        cats = []
+        if re.search(r"2\.02|2\.06|4\.02|Results of Operations", blob, re.I):
+            cats.append("result")
+        if re.search(r"2\.01", it):
+            cats.append("mna")
+        if re.search(r"3\.02", it):
+            cats.append("issue")
+        if re.search(r"5\.02|5\.07|5\.01", it):
+            cats.append("insider")
+        if not cats:
+            cats = ["other"]
+    elif re.search(r"2\.02|Results of Operations", blob, re.I):
+        cats = ["result"]
+    if f in ("4", "5") and re.search(r"P - Purchase|purchase", blob, re.I):
+        cats = ["increase"]
+    imp = 2 if f in HIGH_FORM else (1 if f in MID_FORM else 0)
+    if f in ("3", "4", "5"):
+        imp = 0
+    if f == "8-K":
+        if re.search(r"2\.02|2\.01|2\.06|4\.02|5\.02|1\.01|1\.02|1\.03|3\.01|8\.01", it, re.I):
+            imp = 2
+        else:
+            imp = 1
+    return cats, imp
+
+def classify_event(e):
+    """按事件来源（港股 DI / 美股 SEC / A股·港股公告）分别套用准确分类与重要性，
+    避免 reclassify 破坏美股 Form 分类和港股 DI 增减持方向。"""
+    if e.get("k") == "di":
+        di = e.get("di") or {}
+        rc = str(di.get("rc") or "")
+        dN = di.get("dN")
+        if rc in ("1705", "1706"):
+            return ["insider"], 1
+        if rc in ("1305", "1306", "1307", "1308"):
+            return ["pledge"], 2
+        if dN not in (None, 0):
+            return (["increase"] if dN > 0 else ["decrease"]), 2
+        try:
+            from di_codes import RC
+            dirn = RC.get(rc, ("", "", 0))[2]
+        except Exception:
+            dirn = 0
+        if dirn > 0:
+            return ["increase"], 2
+        if dirn < 0:
+            return ["decrease"], 2
+        return ["insider"], 1
+    if e.get("mk") == "US":
+        src = e.get("src") or ""
+        m = re.match(r"^([^\[]+?)(?:\s*\[(.*)\])?$", src.strip())
+        form = m.group(1).strip() if m else src.strip()
+        items_i = m.group(2).strip() if (m and m.group(2)) else ""
+        return classify_us_form(form, items_i, e.get("t") or "")
+    return classify(e.get("t") or "", e.get("src") or "")
 
 
 # ================================================================ 名录构建
@@ -335,6 +429,14 @@ def build_universe_hk():
                 continue
             keep.append(c)
         extra = set(keep)
+    wl = load_watchlist()
+    if wl:
+        for c in (wl.get("HK") or []):
+            if c and c not in lst:
+                extra.add(c)
+    for c in HK_SEED:
+        if c not in lst:
+            extra.add(c)
     codes = list(lst.keys()) + sorted(extra)
     q = tencent_quotes(["hk" + c for c in codes])
     rows = {}
@@ -769,32 +871,32 @@ SEC_FORM_CAT = {
     "8-K": "other", "10-Q": "result", "10-K": "result", "20-F": "result", "6-K": "other",
     "DEF 14A": "insider", "SC 13D": "increase", "SC 13G": "increase", "SC 13D/A": "increase",
     "SC 13G/A": "increase", "3": "insider", "4": "insider", "5": "insider",
-    "S-1": "issue", "S-3": "issue", "424B4": "issue", "DEFM14A": "mna", "S-4": "mna",
+    "S-1": "issue", "S-3": "issue", "424B4": "issue", "DEFM14A": "mna", "S-4": "mna", "SC TO-I": "buyback", "SC TO-T": "mna",
 }
 SEC_FORM_NAME = {
     "8-K": "重大事项", "10-Q": "季报", "10-K": "年报", "20-F": "年报(外国发行人)", "6-K": "境外发行人临时报告",
     "DEF 14A": "股东会委托书", "SC 13D": "大股东权益(积极)", "SC 13G": "大股东权益(被动)",
     "SC 13D/A": "大股东权益变更", "SC 13G/A": "大股东权益变更", "3": "内部人首次持股",
     "4": "内部人交易", "5": "内部人年度持股", "S-1": "IPO注册", "S-3": "增发注册",
-    "424B4": "招股书", "DEFM14A": "并购委托书", "S-4": "并购注册",
+    "424B4": "招股书", "DEFM14A": "并购委托书", "S-4": "并购注册", "SC TO-I": "要约回购", "SC TO-T": "要约收购",
 }
 # 例行/噪声表单：424B* 是招股补充文件、144 是卖出通知、FWP 是定价说明，均不入库
 SEC_SKIP = {"144", "ARS", "D", "PX14A6G", "FWP", "S-8", "11-K", "SD", "TA-1",
             "TA-2", "X-17A-5", "MSD", "MA-I", "ABS-15G", "C", "D/A", "UPLOAD", "CORRESP", "IRANNOTICE",
             "424B2", "424B3", "424B4", "424B5", "424B7", "424B8", "F-1", "F-3", "F-4", "F-6",
             "F-7", "F-8", "F-9", "F-10", "F-80", "POS AM", "EFFECT", "RW", "AW", "PREC14A",
-            "DEFA14A", "DEFM14A", "SC TO-I", "SC TO-T", "SC 14D9F", "SC 14D1F"}
-HIGH_FORM = {"10-K", "10-Q", "8-K", "SC 13D", "SC 13D/A", "DEFM14A", "S-4"}
+            "DEFA14A", "SC 14D9F", "SC 14D1F"}
+HIGH_FORM = {"10-K", "10-Q", "8-K", "SC 13D", "SC 13D/A", "DEFM14A", "S-4", "SC TO-I", "SC TO-T"}
 # 8-K 条款（Item）中文对照
 SEC_ITEM = {
     "1.01": "订立重要协议", "1.02": "终止重要协议", "1.03": "破产或托管",
     "2.01": "完成收购或处置资产", "2.02": "业绩与经营结果", "2.03": "新增重大债务",
     "2.04": "触发加速赎回", "2.05": "重组成本", "2.06": "重大减值",
     "3.01": "退市或交易终止", "3.02": "未登记股权发行", "3.03": "证券持有人权利变更",
-    "4.01": "会计师变更", "4.02": "前期财报不可依赖", "5.01": "控股股东或董事变动",
-    "5.02": "董事与高管变动", "5.03": "公司章程修订", "5.04": "临时董事任命",
-    "5.05": "回购计划修订", "5.06": "股东投票结果", "5.07": "股东投票投票",
-    "5.08": "董事选举", "6.01": "ABS信息", "7.01": "临时披露信息", "8.01": "其他事项",
+    "4.01": "会计师变更", "4.02": "前期财报不可依赖", "5.01": "控制权变更",
+    "5.02": "董事与高管变动", "5.03": "公司章程修订", "5.04": "临时停牌通知",
+    "5.05": "道德准则修订", "5.06": "壳公司状态变更", "5.07": "股东投票结果",
+    "5.08": "股东董事提名", "6.01": "ABS信息", "7.01": "临时披露信息", "8.01": "其他事项",
     "9.01": "财务报表与附件",
 }
 def sec_item_text(items):
@@ -836,22 +938,7 @@ def fetch_us(ciks, frm, to):
             accn = acc.replace("-", "")
             url = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accn}/{docn}" if acc and docn else \
                   f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type={urllib.parse.quote(f)}"
-            cat = SEC_FORM_CAT.get(f, "other")
-            cats = [cat]
-            blob = f + " " + (descs[i] if i < len(descs) else "") + " " + (items_i or "")
-            if re.search(r"2\.02|Results of Operations", blob, re.I):
-                cats = ["result"]
-            if f in ("4", "5") and re.search(r"P - Purchase|purchase", blob, re.I):
-                cats = ["increase"]
-            imp = 2 if f in HIGH_FORM else (1 if f in MID_FORM else 0)
-            if f in ("3", "4", "5"):
-                imp = 0
-            # 8-K 只看关键条款
-            if f == "8-K":
-                if re.search(r"2\.02|5\.02|1\.01|2\.01|8\.01", items_i or "", re.I):
-                    imp = 2
-                else:
-                    imp = 1
+            cats, imp = classify_us_form(f, items_i or "", descs[i] if i < len(descs) else "")
             nm = SEC_FORM_NAME.get(f, f)
             itxt = sec_item_text(items_i)
             out.append({
@@ -875,7 +962,7 @@ def load_watchlist():
     """读取自定义重点池。缺失/损坏时返回 None，走默认的市值前 50。"""
     try:
         w = json.load(open(WATCHLIST, encoding="utf-8"))
-        if all(isinstance(w.get(k), list) and w[k] for k in ("A", "HK", "US")):
+        if all(isinstance(w.get(k), list) for k in ("A", "HK", "US")) and any(w.get(k) for k in ("A", "HK", "US")):
             return w
     except Exception:
         pass
@@ -1004,8 +1091,12 @@ def run_update(market, days=7, codes=None, verbose=True):
     for e in got:
         old = ev.get(e["id"])
         if old:
-            # 保留首次入库时间
+            # 保留首次入库时间与已生成的摘要，避免重复抓取时丢失摘要
             e["fi"] = old.get("fi") or today.isoformat()
+            if old.get("sm") and not e.get("sm"):
+                e["sm"] = old["sm"]
+            if old.get("di") and not e.get("di"):
+                e["di"] = old["di"]
         else:
             e["fi"] = today.isoformat()
         ev[e["id"]] = e
@@ -1038,25 +1129,30 @@ def build_universe(verbose=True):
         "HK": {"name": "港股", "all": hk, "top": top_of("HK", hk), "cur": "HKD"},
         "US": {"name": "美股", "all": us, "top": top_of("US", us), "cur": "USD"},
     }
+    if wl:
+        for mk in ("A", "HK", "US"):
+            have = {x["c"] for x in u[mk]["all"]}
+            u[mk]["top"] = [c for c in (wl.get(mk) or []) if c in have]
     json.dump(u, open(UNIV, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     if verbose:
         print(f"名录: A {len(a)} / HK {len(hk)} / US {len(us)}  写到 {UNIV}", flush=True)
     return u
 
 def absorb_orphans(verbose=True):
-    """把 feed 中已有数据、但名录里没有的代码补进 universe。
-    这样用户手工加进自选、或市值排名掉出名录的标的，仍能显示公司名 / 市值 / 行业。"""
-    ev = load_feed()
+    """把重点池中缺失的代码（如接口偶发漏掉的蓝筹 00939/02319）补进 universe，
+    避免把港股上万只窝轮/牛熊证/债券代码混入正股名录。"""
     u = json.load(open(UNIV, encoding="utf-8"))
     known = {mk: {x["c"] for x in u[mk]["all"]} for mk in ("A", "HK", "US")}
     orp = {}
-    for e in ev.values():
-        mk, c = e.get("mk"), e.get("c")
-        if mk in known and c not in known[mk]:
-            orp[(mk, c)] = orp.get((mk, c), 0) + 1
+    wl = load_watchlist()
+    if wl:
+        for mk in ("A", "HK", "US"):
+            for c in (wl.get(mk) or []):
+                if c and c not in known[mk]:
+                    orp[(mk, c)] = 1
     if not orp:
         if verbose:
-            print("名录外代码: 0", flush=True)
+            print("重点池名录外代码: 0", flush=True)
         return 0
     # A / HK 用腾讯行情补名称与市值
     q = {}
@@ -1073,15 +1169,15 @@ def absorb_orphans(verbose=True):
     for (mk, c), n in orp.items():
         nm, mc, ind = c, None, ""
         if mk == "A":
-            f = q.get((("sh" if c[0] == "6" else ("bj" if c[0] in "48" else "sz")) + c).lower())
+            f = q.get(c.lower()) or q.get((("sh" if c[0] == "6" else ("bj" if c[0] in "48" else "sz")) + c).lower())
             if f:
                 nm = clean(f[1]) or c
                 try:
-                    mc = float(f[45]) if f[45] else None
+                    mc = round(float(f[45]), 1) if f[45] else None
                 except Exception:
                     mc = None
         elif mk == "HK":
-            f = q.get(("hk" + c).lower())
+            f = q.get(c.lower()) or q.get(("hk" + c).lower())
             if f:
                 nm = clean(f[1]) or c
                 try:
@@ -1094,7 +1190,7 @@ def absorb_orphans(verbose=True):
         print(f"名录外代码补入: {len(orp)} 只 -> {UNIV}", flush=True)
     return len(orp)
 
-def pack(min_days=10, quota=None, cap=60000):
+def pack(min_days=14, quota=None, cap=60000):
     """把 feed 压成前端数组；按市场分配配额，保证三地都不被某一大市场挤掉。
     重要性分层保留：重要/普通条目优先，常规条目（含 Form 3/4/5 内部人交易、
     港股月报表等噪声）按份额抽稀，避免淹没真正的重大公告。"""
@@ -1257,8 +1353,7 @@ def pack(min_days=10, quota=None, cap=60000):
                      ids[mk].get(x["c"]) or ""] for x in u[mk]["all"]],
             "nAll": len(u[mk]["all"]),
         }
-    comp["ids"] = ids
-    comp["diSid"] = di_sid
+    # 注：每只股票的检索 ID 已随 markets[mk].all[i][4] 下发，不再冗余写入 comp["ids"]/diSid（省 ~400KB）
     js = "window.ANN_DATA=" + json.dumps(comp, ensure_ascii=False, separators=(",", ":")) + ";"
     open(EVENTS, "w", encoding="utf-8").write(js)
     from collections import Counter
@@ -1289,8 +1384,16 @@ def merge_shard(path):
             except Exception:
                 nbad += 1
                 continue
-            if o.get("id") not in ev:
+            old = ev.get(o.get("id"))
+            if old is None:
                 n += 1
+            else:
+                if old.get("fi") and not o.get("fi"):
+                    o["fi"] = old["fi"]
+                if old.get("sm") and not o.get("sm"):
+                    o["sm"] = old["sm"]
+                if old.get("di") and not o.get("di"):
+                    o["di"] = old["di"]
             ev[o["id"]] = o
     save_feed(ev)
     print(f"合并 {path}: 新增 {n} 条，库内 {before} → {len(ev)}"
@@ -1301,7 +1404,7 @@ def merge_shard(path):
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["universe", "update", "pack", "all", "merge-shard", "reclassify"])
+    ap.add_argument("cmd", choices=["universe", "update", "pack", "all", "merge-shard", "reclassify", "absorb-orphans"])
     ap.add_argument("--market", default="")
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--file", default="")
@@ -1318,12 +1421,14 @@ if __name__ == "__main__":
         ev = load_feed()
         ch = 0
         for e in ev.values():
-            cats, imp = classify(e.get("t") or "", e.get("src") or "")
+            cats, imp = classify_event(e)
             if e.get("cat") != cats or e.get("imp") != imp:
                 e["cat"], e["imp"] = cats, imp
                 ch += 1
         print(f"重分类: {len(ev)} 条，{ch} 条被更新")
         save_feed(ev)
+    elif a.cmd == "absorb-orphans":
+        absorb_orphans()
     elif a.cmd == "pack":
         pack()
     else:

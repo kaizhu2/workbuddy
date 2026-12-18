@@ -15,7 +15,7 @@ def main():
     n = changed = 0
     for e in ev.values():
         n += 1
-        cats, imp = B.classify(e.get("t") or "", e.get("src") or "")
+        cats, imp = B.classify_event(e)
         if e.get("cat") != cats or e.get("imp") != imp:
             e["cat"] = cats
             e["imp"] = imp

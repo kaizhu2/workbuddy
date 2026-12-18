@@ -152,7 +152,7 @@ def money_cn(v, unit):
         v, u = v * 100, "万元"
     if u in ("万", "万元", "千元"):
         if u == "千元":
-            v = v * 1000
+            v = v / 10.0  # 千元 → 万元
         if v >= 10000:
             return "%.2f亿元" % (v / 10000)
         return "%.0f万元" % v
@@ -255,8 +255,8 @@ def sm_cn_holder(t):
     seg = []
     body = re.sub(r"[ \t]*\n[ \t]*", "", t)
 
-    pct = one(r"(?:增持|减持)[^。，]{0,24}?([\d.]+)\s*%的?股份", body) \
-        or one(r"占(?:公司)?总股本的?([\d.]+)\s*%", body)
+    pct = one(r"(?:拟?增持|拟?减持|本次(?:增持|减持)|合计(?:增持|减持))[^。，]{0,28}?([\d.]+)\s*%(?:的?股份)?", body) \
+        or one(r"(?:增持|减持)[^。]{0,40}?占(?:公司)?总股本(?:的|比例)?(?:约|不超过|不低于)?([\d.]+)\s*%", body)
 
     n = one(r"(?:增持|减持)[^。，]{0,16}?股份?\s*([\d,]{4,})\s*股", body)
     if n:
@@ -521,8 +521,8 @@ def sm_hk_result(t):
                 if max(dig) - min(dig) > 1:
                     continue          # 位数差 2 位以上就不是「本期/上年」一对
                 mv = [float(re.sub(r"[^\d.]", "", x) or 0) for x in nums]
-                if max(mv) and min(mv) / max(mv) > 2:
-                    continue          # 量级差 2 倍以上，多半错位
+                if min(mv) <= 0 or (max(mv) / min(mv)) > 5:
+                    continue          # 量级差 5 倍以上，多半错位
                 unit = ""
                 mu = re.match(r"[ \t]*[（(]([^）)]{0,18})[）)]", tail)
                 if mu:
@@ -621,9 +621,10 @@ def sm_hk_dividend(t):
     """港股分红：每股股息 X 港元。"""
     body = re.sub(r"[ \t]*\n[ \t]*", "", t)
     m = re.search(r"(?:末期|中期|特別|特别|季度)?股息(?:為|为|每股)?\s*"
-                  r"(?:每股)?\s*(?:HK\$|港元|港幣)?\s*([\d.]+)\s*(?:港仙|仙|港元|港幣)", body)
-    if m:
-        return "每股股息 %s" % m.group(1)
+                  r"(?:每股)?\s*(HK\$|港元|港幣|港币|美元|人民幣|人民币)?\s*([\d.]+)\s*(港仙|仙|港元|港幣|港币|美元|人民幣|人民币|元)?", body)
+    if m and (m.group(1) or m.group(3)):
+        u = (m.group(3) or m.group(1) or "港元").replace("港幣", "港元").replace("港币", "港元").replace("人民幣", "人民币")
+        return "每股股息 %s %s" % (m.group(2), u)
     return ""
 
 
@@ -633,10 +634,10 @@ def sm_us(t, src=""):
     seg = []
     if re.search(r"10-K|10-Q|2\.02|results|earnings", (src or "") + " " + t[:600], re.I):
         for label, pat in (
-            ("营收", r"(?:net sales|total revenues?|net revenues?|total net sales)s?[^\d$]{0,40}\$?\s*"
-                     r"([\d,]+(?:\.\d+)?)\s*(billion|million|B|M)"),
-            ("净利", r"(?:net income|net earnings)[^\d$]{0,40}\$?\s*([\d,]+(?:\.\d+)?)\s*(billion|million|B|M)"),
-            ("EPS", r"(?:diluted earnings per share|earnings per diluted share)[^\d$]{0,40}\$?\s*([\d.]+)"),
+            ("营收", r"(?:net sales|total revenues?|net revenues?|total net sales)\b[^\d$]{0,40}\$\s*"
+                     r"([\d,]+(?:\.\d+)?)\s*(billion|million)\b"),
+            ("净利", r"(?:net income|net earnings)\b[^\d$]{0,40}\$\s*([\d,]+(?:\.\d+)?)\s*(billion|million)\b"),
+            ("EPS", r"(?:diluted earnings per share|earnings per diluted share)\b[^\d$]{0,40}\$\s*([\d.]+)"),
         ):
             m = one(pat, t)
             if m:
@@ -644,19 +645,30 @@ def sm_us(t, src=""):
                     seg.append("摊薄 EPS $%s" % m.group(1))
                 else:
                     v = _f(m.group(1))
-                    if v is None:
+                    if v is None or v <= 0:
                         continue
-                    if m.group(2)[:1].lower() == "b":
+                    if m.group(2).lower().startswith("b"):
+                        if v > 1000:
+                            continue
                         seg.append("%s %.1f 亿美元" % (label, v * 10))
                     else:
-                        seg.append("%s %.0f 百万美元" % (label, v))
+                        if v >= 1000:
+                            seg.append("%s %.2f 亿美元" % (label, v / 100.0))
+                        else:
+                            seg.append("%s %.0f 百万美元" % (label, v))
             if len(seg) >= 2:
                 break
     if not seg:
-        m = one(r"(?:repurchased|repurchase of)[^\d$]{0,40}\$?\s*([\d.]+)\s*(billion|million)", t)
+        m = one(r"(?:repurchased|repurchase of)[^\d$]{0,40}\$\s*([\d,]+(?:\.\d+)?)\s*(billion|million)\b", t)
         if m:
             v = _f(m.group(1)) or 0
-            seg.append("回购 %.1f 亿美元" % (v * 10 if m.group(2).lower().startswith("b") else v))
+            if v > 0:
+                if m.group(2).lower().startswith("b"):
+                    seg.append("回购 %.1f 亿美元" % (v * 10))
+                elif v >= 100:
+                    seg.append("回购 %.2f 亿美元" % (v / 100.0))
+                else:
+                    seg.append("回购 %.0f 百万美元" % v)
     return "，".join(seg)
 
 

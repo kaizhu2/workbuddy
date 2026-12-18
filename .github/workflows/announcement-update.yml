@@ -56,19 +56,8 @@ jobs:
         run: |
           if [ -n "$WATCHLIST_JSON" ]; then
             printf '%s' "$WATCHLIST_JSON" > data/watchlist.json
-            python3 -c "import json;w=json.load(open('data/watchlist.json'));assert all(isinstance(w[k],list) and w[k] for k in ('A','HK','US'));print('重点列表已应用:',{k:len(w[k]) for k in ('A','HK','US')})"
+            python3 -c "import json;w=json.load(open('data/watchlist.json'));assert all(isinstance(w.get(k),list) for k in ('A','HK','US')) and any(w.get(k) for k in ('A','HK','US'));print('重点列表已应用:',{k:len(w[k]) for k in ('A','HK','US')})"
           fi
-      - name: Restore feed cache
-        # feed / cache 已随仓库提交（存量数据），这里只是额外保险；
-        # key 固定按天滚动，保证每个自然日都能命中一次并刷新。
-        uses: actions/cache@v4
-        with:
-          path: |
-            announcement/data/feed.jsonl.gz
-            announcement/data/cache
-          key: annfeed-${{ github.run_id }}
-          restore-keys: |
-            annfeed-
       - name: Fetch increment
         working-directory: announcement
         run: |
@@ -132,6 +121,7 @@ jobs:
         working-directory: announcement
         run: |
           python reclassify.py
+          python build_data.py absorb-orphans || true
           python build_data.py pack
       - name: Commit
         run: |
