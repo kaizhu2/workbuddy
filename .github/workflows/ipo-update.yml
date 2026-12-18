@@ -1,6 +1,6 @@
 name: ipo-update
 
-# IPO 全景看板数据更新: 重建近5年港股/A股/美股IPO池(剔除SPAC/增发),补齐中介名单与K线走势
+# IPO 全景看板数据更新: 重建近5年港股/A股/美股IPO池(剔除SPAC/增发), 补齐官方解禁/中介名单与全周期拆合股复权K线
 # 前端「更新」按钮通过 workflow_dispatch 触发; 每天凌晨定时兜底。
 on:
   schedule:
@@ -29,7 +29,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install deps
-        run: pip install --quiet requests beautifulsoup4
+        run: pip install --quiet requests beautifulsoup4 pymupdf
 
       - name: 重建 IPO 数据
         working-directory: IPO/tools
@@ -39,11 +39,11 @@ jobs:
         run: |
           git config user.name "ipo-bot"
           git config user.email "ipo-bot@users.noreply.github.com"
-          git add IPO/data
+          git add IPO/data IPO/tools/hk_lockup_cache.json updates.json
           if git diff --cached --quiet; then
             echo "无增量，跳过提交"
           else
-            git commit -m "data(ipo): IPO池/走势/中介名单更新 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+            git commit -m "data(ipo): IPO池/复权走势/官方解禁更新 $(TZ=Asia/Shanghai date +'%F %H:%M')"
             git fetch origin main
             git rebase origin/main || { git rebase --abort; exit 1; }
             git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }

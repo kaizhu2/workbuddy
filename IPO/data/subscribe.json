@@ -1,265 +1,280 @@
 [
- {
-  "code": "06800",
-  "name": "晶存科技",
-  "sector": "半導體產品及設備",
-  "offerRange": "216-230",
-  "closeDate": "2026-12-15",
-  "listDate": "2026-12-18",
-  "status": "认购中",
-  "market": "HK",
-  "sponsors": [
-   "招商證券(香港)有限公司",
-   "國泰君安融資有限公司"
-  ],
-  "underwriters": [
-   "農銀國際證券有限公司",
-   "中銀國際亞洲有限公司",
-   "民銀證券有限公司",
-   "招商證券(香港)有限公司",
-   "國泰君安證券(香港)有限公司",
-   "東方證券(香港)有限公司",
-   "華富建業證券有限公司",
-   "浦銀國際融資有限公司"
-  ],
-  "mcapRange": "23,068,800,000 - 24,564,000,000",
-  "lawyers": [
-   "金杜律師事務所",
-   "天同律師事務所",
-   "美邁斯律師事務所",
-   "錦天城律師事務所",
-   "何韋律師行"
-  ],
-  "auditor": [
-   "畢馬威會計師事務所"
-  ],
-  "source": "AAStocks 招股书(公司摘要/公司资料)",
-  "gics1": "科技"
- },
- {
-  "code": "02437",
-  "name": "坦博爾",
-  "sector": "服裝及奢侈品",
-  "offerRange": "9-11",
-  "closeDate": "2026-12-10",
-  "listDate": "2026-12-15",
-  "status": "认购中",
-  "market": "HK",
-  "sponsors": [
-   "中國國際金融香港證券有限公司"
-  ],
-  "underwriters": [
-   "農銀國際證券有限公司",
-   "中銀國際亞洲有限公司",
-   "中國銀河國際證券(香港)有限公司",
-   "中國國際金融香港證券有限公司",
-   "富途證券國際（香港）有限公司",
-   "百惠證券有限公司",
-   "銀時証券有限公司",
-   "老虎證券（香港）環球有限公司",
-   "友信證券有限公司",
-   "中泰國際證券有限公司"
-  ],
-  "mcapRange": "2,007,612,000 - 2,453,748,000",
-  "lawyers": [
-   "凱易律師事務所",
-   "錦天城律師事務所"
-  ],
-  "auditor": [
-   "安永會計師事務所"
-  ],
-  "source": "AAStocks 招股书(公司摘要/公司资料)",
-  "gics1": "非必需消费品"
- },
- {
-  "code": "07682",
-  "name": "保濟元和ＴＣＭ",
-  "sector": "製藥",
-  "offerRange": "待定",
-  "closeDate": "",
-  "listDate": "",
-  "status": "即将上市",
-  "market": "HK",
-  "sponsors": [
-   "華富嘉洛證券融資有限公司"
-  ],
-  "underwriters": [
-   "裕承資產管理有限公司",
-   "建銀國際金融有限公司",
-   "民銀證券有限公司",
-   "新質證券有限公司",
-   "平安證券（香港）有限公司",
-   "華富建業證券有限公司",
-   "南華證券投資有限公司",
-   "大華繼顯(香港)有限公司",
-   "友信證券有限公司"
-  ],
-  "mcapRange": "748,200,000 - 899,000,000",
-  "lawyers": [
-   "Conyers Dill & Pearman",
-   "許琪莉大律師",
-   "諾頓羅氏富布萊特香港"
-  ],
-  "auditor": [],
-  "source": "AAStocks 招股书(公司摘要/公司资料)",
-  "gics1": "医疗保健"
- },
- {
-  "code": "301639",
-  "name": "优邦科技",
-  "sector": "计算机、通信和其他电子设备制造业",
-  "offerRange": "28.08",
-  "closeDate": "2026-12-10",
-  "listDate": "",
-  "status": "认购中",
-  "market": "A",
-  "sponsors": [
-   "申万宏源证券承销保荐有限责任公司"
-  ],
-  "underwriters": [
-   "申万宏源证券承销保荐有限责任公司"
-  ],
-  "issuePrice": 28.08,
-  "subscription": 6030.4,
-  "source": "东方财富 F10/打新 + 招股说明书",
-  "lawyers": [
-   "国浩律师(广州)事务所"
-  ],
-  "auditor": [
-   "立信会计师事务所(特殊普通合伙)"
-  ],
-  "mcapListYi": 29.95,
-  "gics1": "科技"
- },
- {
-  "code": "301661",
-  "name": "猎奇智能",
-  "sector": "专用设备制造业",
-  "offerRange": "97.53",
-  "closeDate": "2026-11-26",
-  "listDate": "2026-12-08",
-  "status": "已上市",
-  "market": "A",
-  "sponsors": [
-   "国泰海通证券股份有限公司"
-  ],
-  "underwriters": [
-   "国泰海通证券股份有限公司"
-  ],
-  "issuePrice": 97.53,
-  "subscription": 5524.92,
-  "source": "东方财富 F10/打新 + 招股说明书",
-  "lawyers": [
-   "江苏世纪同仁律师事务所"
-  ],
-  "auditor": [
-   "容诚会计师事务所(特殊普通合伙)"
-  ],
-  "mcapListYi": 308.55,
-  "gics1": "工业"
- },
- {
-  "code": "688845",
-  "name": "傲拓科技",
-  "sector": "仪器仪表制造业",
-  "offerRange": "18.18",
-  "closeDate": "2026-11-23",
-  "listDate": "2026-12-02",
-  "status": "已上市",
-  "market": "A",
-  "sponsors": [
-   "华泰联合证券有限责任公司"
-  ],
-  "underwriters": [
-   "华泰联合证券有限责任公司"
-  ],
-  "issuePrice": 18.18,
-  "subscription": 4217.76,
-  "source": "东方财富 F10/打新 + 招股说明书",
-  "lawyers": [
-   "北京市君泽君律师事务所"
-  ],
-  "auditor": [
-   "中审众环会计师事务所(特殊普通合伙)"
-  ],
-  "mcapListYi": 75.23,
-  "gics1": "工业"
- },
- {
-  "code": "ANT",
-  "name": "Anthropic, PBC",
-  "sector": "科技",
-  "listDate": "2026-11-19",
-  "status": "新上市",
-  "offerRange": "",
-  "closeDate": "",
-  "prospectusDate": "2026-11-19",
-  "market": "US",
-  "sponsors": [
-   "Goldman Sachs & Co. LLC",
-   "Morgan Stanley & Co. LLC",
-   "J.P. Morgan Securities LLC",
-   "Citigroup Global Markets Inc.",
-   "Barclays Capital Inc. and Barclays Bank PLC",
-   "Wells Fargo Securities, LLC",
-   "BofA Securities, Inc.",
-   "Deutsche Bank Securities Inc.",
-   "RBC Capital Markets, LLC",
-   "UBS Securities LLC",
-   "BMO Capital Markets Corp.",
-   "BNP Paribas Securities Corp."
-  ],
-  "lawyers": [
-   "Wilson Sonsini Goodrich & Rosati, P.C.",
-   "Freshfields US LLP"
-  ],
-  "source": "SEC 424B4 0001628280-26-074944",
-  "gics1": "科技"
- },
- {
-  "code": "WWB",
-  "name": "Windward Bio Group AG",
-  "sector": "医疗保健",
-  "listDate": "2026-11-13",
-  "status": "新上市",
-  "offerRange": "",
-  "closeDate": "",
-  "prospectusDate": "2026-11-13",
-  "market": "US",
-  "sponsors": [
-   "Jefferies LLC",
-   "TD Securities (USA) LLC",
-   "Piper Sandler & Co.",
-   "UBS Securities LLC"
-  ],
-  "lawyers": [
-   "Cooley LLP"
-  ],
-  "source": "SEC 424B4 0001193125-26-461203",
-  "gics1": "医疗保健"
- },
- {
-  "code": "ASPE",
-  "name": "Aspen Neuroscience, Inc.",
-  "sector": "医疗保健",
-  "listDate": "2026-10-30",
-  "status": "新上市",
-  "offerRange": "",
-  "closeDate": "",
-  "prospectusDate": "2026-10-30",
-  "market": "US",
-  "sponsors": [
-   "Leerink Partners LLC",
-   "Piper Sandler & Co.",
-   "Stifel, Nicolaus & Company, Incorporated",
-   "UBS Securities LLC",
-   "Oppenheimer & Co. Inc."
-  ],
-  "lawyers": [
-   "DLA Piper LLP",
-   "Latham & Watkins LLP"
-  ],
-  "source": "SEC 424B4 0001193125-26-441782",
-  "gics1": "医疗保健"
- }
+  {
+    "code": "06800",
+    "name": "晶存科技",
+    "sector": "半導體產品及設備",
+    "offerRange": "216-230",
+    "closeDate": "2026-12-15",
+    "listDate": "2026-12-18",
+    "status": "已上市",
+    "market": "HK",
+    "sponsors": [
+      "招商證券(香港)有限公司",
+      "國泰君安融資有限公司"
+    ],
+    "underwriters": [
+      "農銀國際證券有限公司",
+      "中銀國際亞洲有限公司",
+      "民銀證券有限公司",
+      "招商證券(香港)有限公司",
+      "國泰君安證券(香港)有限公司",
+      "東方證券(香港)有限公司",
+      "華富建業證券有限公司",
+      "浦銀國際融資有限公司"
+    ],
+    "mcapRange": "23,068,800,000 - 24,564,000,000",
+    "lawyers": [
+      "金杜律師事務所",
+      "天同律師事務所",
+      "美邁斯律師事務所",
+      "錦天城律師事務所",
+      "何韋律師行"
+    ],
+    "auditor": [
+      "畢馬威會計師事務所"
+    ],
+    "source": "AAStocks 招股书(公司摘要/公司资料)",
+    "gics1": "科技",
+    "issuePrice": 218.0,
+    "subscription": 712.9,
+    "mcapListYi": 230.688
+  },
+  {
+    "code": "02437",
+    "name": "坦博爾",
+    "sector": "服裝及奢侈品",
+    "offerRange": "9-11",
+    "closeDate": "2026-12-10",
+    "listDate": "2026-12-15",
+    "status": "已上市",
+    "market": "HK",
+    "sponsors": [
+      "中國國際金融香港證券有限公司"
+    ],
+    "underwriters": [
+      "農銀國際證券有限公司",
+      "中銀國際亞洲有限公司",
+      "中國銀河國際證券(香港)有限公司",
+      "中國國際金融香港證券有限公司",
+      "富途證券國際（香港）有限公司",
+      "百惠證券有限公司",
+      "銀時証券有限公司",
+      "老虎證券（香港）環球有限公司",
+      "友信證券有限公司",
+      "中泰國際證券有限公司"
+    ],
+    "mcapRange": "2,007,612,000 - 2,453,748,000",
+    "lawyers": [
+      "凱易律師事務所",
+      "錦天城律師事務所"
+    ],
+    "auditor": [
+      "安永會計師事務所"
+    ],
+    "source": "AAStocks 招股书(公司摘要/公司资料)",
+    "gics1": "非必需消费品",
+    "issuePrice": 11.0,
+    "subscription": 292.8,
+    "mcapListYi": 20.07612
+  },
+  {
+    "code": "07682",
+    "name": "保濟元和ＴＣＭ",
+    "sector": "製藥",
+    "offerRange": "待定",
+    "closeDate": "",
+    "listDate": "",
+    "status": "已上市",
+    "market": "HK",
+    "sponsors": [
+      "華富嘉洛證券融資有限公司"
+    ],
+    "underwriters": [
+      "裕承資產管理有限公司",
+      "建銀國際金融有限公司",
+      "民銀證券有限公司",
+      "新質證券有限公司",
+      "平安證券（香港）有限公司",
+      "華富建業證券有限公司",
+      "南華證券投資有限公司",
+      "大華繼顯(香港)有限公司",
+      "友信證券有限公司"
+    ],
+    "mcapRange": "748,200,000 - 899,000,000",
+    "lawyers": [
+      "Conyers Dill & Pearman",
+      "許琪莉大律師",
+      "諾頓羅氏富布萊特香港"
+    ],
+    "auditor": [],
+    "source": "AAStocks 招股书(公司摘要/公司资料)",
+    "gics1": "医疗保健",
+    "issuePrice": 1.32,
+    "subscription": 3007.3,
+    "mcapListYi": 7.482
+  },
+  {
+    "code": "301639",
+    "name": "优邦科技",
+    "sector": "计算机、通信和其他电子设备制造业",
+    "offerRange": "28.08",
+    "closeDate": "2026-12-10",
+    "listDate": "",
+    "status": "认购中",
+    "market": "A",
+    "sponsors": [
+      "申万宏源证券承销保荐有限责任公司"
+    ],
+    "underwriters": [
+      "申万宏源证券承销保荐有限责任公司"
+    ],
+    "issuePrice": 28.08,
+    "subscription": 6030.4,
+    "source": "东方财富 F10/打新 + 招股说明书",
+    "lawyers": [
+      "国浩律师(广州)事务所"
+    ],
+    "auditor": [
+      "立信会计师事务所(特殊普通合伙)"
+    ],
+    "mcapListYi": 29.95,
+    "gics1": "科技"
+  },
+  {
+    "code": "301661",
+    "name": "猎奇智能",
+    "sector": "专用设备制造业",
+    "offerRange": "97.53",
+    "closeDate": "2026-11-26",
+    "listDate": "2026-12-08",
+    "status": "已上市",
+    "market": "A",
+    "sponsors": [
+      "国泰海通证券股份有限公司"
+    ],
+    "underwriters": [
+      "国泰海通证券股份有限公司"
+    ],
+    "issuePrice": 97.53,
+    "subscription": 5524.92,
+    "source": "东方财富 F10/打新 + 招股说明书",
+    "lawyers": [
+      "江苏世纪同仁律师事务所"
+    ],
+    "auditor": [
+      "容诚会计师事务所(特殊普通合伙)"
+    ],
+    "mcapListYi": 308.55,
+    "gics1": "工业"
+  },
+  {
+    "code": "688845",
+    "name": "傲拓科技",
+    "sector": "仪器仪表制造业",
+    "offerRange": "18.18",
+    "closeDate": "2026-11-23",
+    "listDate": "2026-12-02",
+    "status": "已上市",
+    "market": "A",
+    "sponsors": [
+      "华泰联合证券有限责任公司"
+    ],
+    "underwriters": [
+      "华泰联合证券有限责任公司"
+    ],
+    "issuePrice": 18.18,
+    "subscription": 4217.76,
+    "source": "东方财富 F10/打新 + 招股说明书",
+    "lawyers": [
+      "北京市君泽君律师事务所"
+    ],
+    "auditor": [
+      "中审众环会计师事务所(特殊普通合伙)"
+    ],
+    "mcapListYi": 75.23,
+    "gics1": "工业"
+  },
+  {
+    "code": "ANT",
+    "name": "Anthropic, PBC",
+    "sector": "科技",
+    "listDate": "2026-11-19",
+    "status": "已上市",
+    "offerRange": "",
+    "closeDate": "",
+    "prospectusDate": "2026-11-19",
+    "market": "US",
+    "sponsors": [
+      "Goldman Sachs & Co. LLC",
+      "Morgan Stanley & Co. LLC",
+      "J.P. Morgan Securities LLC",
+      "Citigroup Global Markets Inc.",
+      "Barclays Capital Inc. and Barclays Bank PLC",
+      "Wells Fargo Securities, LLC",
+      "BofA Securities, Inc.",
+      "Deutsche Bank Securities Inc.",
+      "RBC Capital Markets, LLC",
+      "UBS Securities LLC",
+      "BMO Capital Markets Corp.",
+      "BNP Paribas Securities Corp."
+    ],
+    "lawyers": [
+      "Wilson Sonsini Goodrich & Rosati, P.C.",
+      "Freshfields US LLP"
+    ],
+    "source": "SEC 424B4 0001628280-26-074944",
+    "gics1": "科技",
+    "issuePrice": 83,
+    "mcapListYi": 16469.0399
+  },
+  {
+    "code": "WWB",
+    "name": "Windward Bio Group AG",
+    "sector": "医疗保健",
+    "listDate": "2026-11-13",
+    "status": "已上市",
+    "offerRange": "",
+    "closeDate": "",
+    "prospectusDate": "2026-11-13",
+    "market": "US",
+    "sponsors": [
+      "Jefferies LLC",
+      "TD Securities (USA) LLC",
+      "Piper Sandler & Co.",
+      "UBS Securities LLC"
+    ],
+    "lawyers": [
+      "Cooley LLP"
+    ],
+    "source": "SEC 424B4 0001193125-26-461203",
+    "gics1": "医疗保健",
+    "issuePrice": 17,
+    "mcapListYi": 15.9325
+  },
+  {
+    "code": "ASPE",
+    "name": "Aspen Neuroscience, Inc.",
+    "sector": "医疗保健",
+    "listDate": "2026-10-30",
+    "status": "已上市",
+    "offerRange": "",
+    "closeDate": "",
+    "prospectusDate": "2026-10-30",
+    "market": "US",
+    "sponsors": [
+      "Leerink Partners LLC",
+      "Piper Sandler & Co.",
+      "Stifel, Nicolaus & Company, Incorporated",
+      "UBS Securities LLC",
+      "Oppenheimer & Co. Inc."
+    ],
+    "lawyers": [
+      "DLA Piper LLP",
+      "Latham & Watkins LLP"
+    ],
+    "source": "SEC 424B4 0001193125-26-441782",
+    "gics1": "医疗保健",
+    "issuePrice": 15.0,
+    "mcapListYi": 4.565
+  }
 ]

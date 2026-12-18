@@ -1,0 +1,37 @@
+{
+  "asOf": "2026-12-18",
+  "updatedAt": "2026-12-18 14:01",
+  "dateMin": "2021-12-15",
+  "dateMax": "2026-12-18",
+  "fx": {
+    "HKDCNY": 0.8563,
+    "USDCNY": 6.6975,
+    "asof": "2026-12-17"
+  },
+  "counts": {
+    "HK": 318,
+    "A": 842,
+    "US": 730
+  },
+  "splitAdjustedCount": 535,
+  "lockupCoverage": {
+    "HK": {
+      "total": 318,
+      "withAny": 293,
+      "withCorner": 226,
+      "withHolder": 262
+    },
+    "A": {
+      "total": 842,
+      "withAny": 842,
+      "withCorner": 686,
+      "withHolder": 822
+    },
+    "US": {
+      "total": 730,
+      "withAny": 518,
+      "withCorner": 483,
+      "withHolder": 518
+    }
+  }
+}

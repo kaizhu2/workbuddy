@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IPO 数据分析 · IPO Research Desk</title>
-<link rel="stylesheet" href="./style.css?v=5">
+<link rel="stylesheet" href="./style.css?v=6">
+<script src="./vendor/echarts.min.js"></script>
 <link rel="stylesheet" href="../theme-dark.css">
 <script src="../theme.js"></script>
-  <link rel="stylesheet" href="../colorscheme.css">
-  <script src="../colorscheme.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/unified-echarts.js"></script>
 </head>
 <body>
 <header><div class="hd">
@@ -17,7 +18,7 @@
     <a href="./index.html">IPO看板</a>
     <a href="./analysis.html" class="on">IPO数据分析</a>
   </nav><div class="sp"></div>
-  <div class="hdmeta">数据截至 <b id="dataAsOf">2026-12-15</b><br>统计口径：发行价基准 · 前复权</div>
+  <div class="hdmeta">数据截至 <b id="dataAsOf">加载中…</b><br>统计口径：前复权发行价基准</div>
   <button class="btn" id="btnUpdate" title="触发 GitHub 云端抓取最新 IPO 数据">更新</button>
 </div></header>
 
@@ -25,20 +26,24 @@
   <div class="hero">
     <div class="eyebrow">GLOBAL IPO TERMINAL · 02 / ANALYTICS</div>
     <h1>IPO <em>数据分析</em></h1>
-    <p class="lead">输入认购中的新股获取量化建议；按<b>市场 / 时间 / 上市市值</b>切分，复盘 IPO 整体、<b>保荐人</b>与<b>行业</b>的历史表现；并解析承销团、律师团与审计师的名字效应。</p>
+    <p class="lead">输入认购中的新股或点击快捷标的获取<b>六维量化认购建议</b>；按<b>市场 / 时间 / 上市市值</b>切分，通过交互图表复盘 IPO 整体、<b>保荐人</b>与<b>行业</b>的历史表现，并解析承销团、律师团与审计师的名字效应。</p>
   </div>
 
   <section>
-    <div class="sh"><h2>认购建议</h2><span class="en">Subscription Advisor</span><span class="line"></span></div>
+    <div class="sh"><h2>认购建议 · 六维量化模型</h2><span class="en">Subscription Advisor</span><span class="line"></span></div>
     <div class="advice-grid">
       <div class="advice-input">
         <div class="ptitle">输入股票名称或代码</div>
-        <p class="psub">示例：坦博爾 (02437.HK)、晶存科技 (06800.HK)</p>
-        <input id="stockInput" placeholder="如：02437 / 坦博爾 / ANT">
-        <button class="btn" id="advBtn" style="width:100%">生成认购建议</button>
-        <div class="analysis-note">建议由认购热度、保荐人表现、行业表现、上市市值与中介庄股风险（承销团 / 律师 / 审计师）五项打分合成，仅为数据统计，不构成投资建议。</div>
+        <p class="psub">点击下方近期新股一键评估，或输入任意历史 IPO 代码/名称</p>
+        <div class="quick-picks" id="quickPicks"></div>
+        <input id="stockInput" placeholder="如：06800 / 晶存科技 / 02437 / ANT">
+        <button class="btn" id="advBtn" style="width:100%">生成六维认购建议</button>
+        <div class="analysis-note">模型融合六项因子：<b>认购热度(20%)</b>、<b>保荐人贝叶斯胜率(25%)</b>、<b>行业景气与近1年动量(20%)</b>、<b>市值定价弹性(15%)</b>、<b>中介庄股风控(10%)</b>与<b>近90日市场窗口温度(10%)</b>。使用中位数与小样本收缩降低极端值干扰，仅为数据研究，不构成投资建议。</div>
       </div>
-      <div class="panel pad" id="advice"><div class="ptitle">等待输入…</div><p class="psub">系统将结合下方历史统计给出打分与理由。</p></div>
+      <div class="panel pad" id="advice">
+        <div class="ptitle">等待选择标的…</div>
+        <p class="psub">点击左侧近期新股或输入代码，系统将展示六维评分雷达图、因子拆解与同行业近期可比案例。</p>
+      </div>
     </div>
   </section>
 
@@ -48,13 +53,39 @@
       <button data-m="HK" class="on">港股</button><button data-m="A">A股</button><button data-m="US">美股</button>
     </div>
     <div class="slider-row">
-      <div class="slider-card"><label>上市时间范围 <b id="dateLab">2025-12-31 以来</b></label>
-        <input type="range" id="dateRange" min="0" max="60" value="59"><div class="muted" style="font-size:10.5px" id="dateHint">2021-12 → 2026-12，按月滑动</div></div>
-      <div class="slider-card"><label>上市时市值范围 <b id="mcapLab">0 – 100 亿人民币等值</b></label>
-        <input type="range" id="mcapRange" min="0" max="500" value="100" step="10"><div class="muted" style="font-size:10.5px">L1统一汇率：HKD×0.8518 / USD×6.675 折算</div></div>
+      <div class="slider-card"><label>上市时间范围 <b id="dateLab">载入中…</b></label>
+        <input type="range" id="dateRange" min="0" max="60" value="48"><div class="muted" style="font-size:10.5px" id="dateHint">2021-12 → 最新，按月滑动</div></div>
+      <div class="slider-card"><label>上市时市值分界线 <b id="mcapLab">100 亿人民币等值</b></label>
+        <input type="range" id="mcapRange" min="10" max="500" value="100" step="10"><div class="muted" style="font-size:10.5px" id="fxHint">L1统一汇率：HKD×0.8563 / USD×6.6975 折算</div></div>
     </div>
+
+    <!-- 新增交互可视化图表区 -->
+    <div class="viz-grid-3">
+      <div class="viz-card">
+        <div class="vhead">
+          <div class="vtitle">分阶段中位涨幅与破发率（大市值 vs 小市值）</div>
+          <div class="vsub">柱状：中位涨幅(%) · 折线：全样本破发率(%)</div>
+        </div>
+        <div class="viz-chart-lg" id="chStage"></div>
+      </div>
+      <div class="viz-card">
+        <div class="vhead">
+          <div class="vtitle">GICS 行业表现象限图</div>
+          <div class="vsub">X轴：首日中位涨幅 · Y轴：至今中位涨幅 · 气泡：样本数</div>
+        </div>
+        <div class="viz-chart-lg" id="chSector"></div>
+      </div>
+      <div class="viz-card viz-wide">
+        <div class="vhead">
+          <div class="vtitle">活跃保荐人综合表现 TOP 12（样本 ≥ 3）</div>
+          <div class="vsub">按「首日 + 5日综合中位涨幅」排序 · 标注首日不破发胜率与项目数</div>
+        </div>
+        <div class="viz-chart" id="chSponsor"></div>
+      </div>
+    </div>
+
     <div class="panel pad" style="margin-top:12px">
-      <div class="ptitle">IPO 表现 <span class="muted" id="sampleInfo"></span></div>
+      <div class="ptitle">IPO 分阶段表现汇总 <span class="muted" id="sampleInfo"></span></div>
       <div class="tbl-wrap" style="max-height:none;margin-top:8px"><table class="grid analysis-table" id="t1"></table></div>
     </div>
     <div style="margin-top:16px;display:flex;flex-direction:column;gap:16px">
@@ -76,26 +107,63 @@
   </section>
 
   <section>
-    <div class="sh"><h2>承销团 / 律师团 / 审计师名字效应</h2><span class="en">Intermediary Signal</span><span class="line"></span></div>
+    <div class="sh">
+      <h2>承销团 / 律师团 / 审计师名字效应</h2>
+      <span class="en">Intermediary Signal</span>
+      <span class="line"></span>
+      <div class="seg-toggle" id="imaScope">
+        <button data-s="all" class="on">近5年全周期</button>
+        <button data-s="range">联动上方时间</button>
+      </div>
+    </div>
     <div class="panel pad" id="intermediary"><div class="prose">载入中…</div></div>
-    <div class="note">统计口径：对近 5 年样本按中介名称精确匹配，计算首日 / 首周 / 首月 / 至今平均涨幅；<b>排名按「首日 + 上市后 5 日（首周）」综合涨幅</b>（两者均值）；样本数 &lt; 3 的名字不进入排名。「庄股概率」为统计特征组合（超高认购 + 小市值 + 首日大涨 + 后续大幅回落），不代表股价一定被操纵。</div>
+    <div class="note">统计口径：按中介名称精确匹配，计算首日 / 首周 / 首月 / 至今平均涨幅；<b>排名按「首日 + 上市后 5 日（首周）」综合涨幅</b>（两者均值）；样本数 &lt; 3 的名字不进入排名。「庄股概率」为统计特征组合（超高认购 + 小市值 + 首日大涨 + 后续大幅回落），不代表股价一定被操纵。</div>
   </section>
 </div>
 
-<footer><div class="wrap">数据源：AAStocks · 东方财富 · Nasdaq · 腾讯行情 · WorkBuddy 解禁日历 · 本页面为研究工具，不构成投资建议。</div></footer>
+<footer><div class="wrap">数据源：AAStocks · 东方财富 · Nasdaq · Yahoo Finance / 腾讯全周期复权K线 · 港交所披露易 · SEC 424B4 · WorkBuddy 解禁日历 · 本页面为研究工具，不构成投资建议。</div></footer>
+
 <script>
 const F=(v,d=2)=>v===null||v===undefined||isNaN(v)?'—':Number(v).toFixed(d)+'%';
 const N=(v,d=1)=>v===null||v===undefined||isNaN(v)?'—':Number(v).toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d});
 const CC=v=>v===null||v===undefined||isNaN(v)?'':(v>0?'up-bg':v<0?'down-bg':'');
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-let ALL=[],SUB=[],MKT='HK';
+
+let ALL=[],SUB=[],META={},MKT='HK',IMA_SCOPE='all';
+let FX={HK:0.8563,US:6.6975,A:1};
+let CH_STAGE=null,CH_SECTOR=null,CH_SPONSOR=null,CH_RADAR=null;
 const $=s=>document.querySelector(s);
+
+function isDark(){return document.documentElement.getAttribute('data-theme')==='dark';}
+function chartTheme(){
+  const dk=isDark();
+  return {
+    text:dk?'#cbd5e1':'#334155',sub:dk?'#94a3b8':'#64748b',
+    grid:dk?'rgba(148,163,184,.12)':'#eef1f4',axis:dk?'#334155':'#cbd5e1',
+    tipBg:dk?'rgba(15,23,42,.95)':'rgba(255,255,255,.96)',tipBd:dk?'#334155':'#e2e8f0',tipTx:dk?'#f1f5f9':'#0f172a',
+    up:'#c8322b',down:'#1f8a5f',blue:'#2b5f8a',gold:'#d97706'
+  };
+}
+
 function avg(a){a=a.filter(x=>x!==null&&x!==undefined&&!isNaN(x));return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;}
+function med(a){
+  a=a.filter(x=>x!==null&&x!==undefined&&!isNaN(x)).sort((x,y)=>x-y);
+  if(!a.length)return null;
+  const m=Math.floor(a.length/2);
+  return a.length%2?a[m]:(a[m-1]+a[m])/2;
+}
+function winRate(a){
+  a=a.filter(x=>x!==null&&x!==undefined&&!isNaN(x));
+  return a.length?a.filter(x=>x>=0).length/a.length*100:null;
+}
+
 function stats(rows){
-  const keys=[['ret1','首日破发%',true],['ret5','首周破发比例',true],['ret21','首月破发比例',true],['retNow','至今破发比例',true],
-              ['ret1','首日涨跌',false],['ret5','首周涨跌',false],['ret21','首月涨跌',false],['retNow','至今涨跌',false]];
+  const keys=[
+    ['ret1','首日破发%',true],['ret5','首周破发比例',true],['ret21','首月破发比例',true],['retNow','至今破发比例',true],
+    ['ret1','首日涨跌',false],['ret5','首周涨跌',false],['ret21','首月涨跌',false],['retNow','至今涨跌',false]
+  ];
   return keys.map(([k,lab,br])=>{
-    if(br){const a=rows.map(r=>r[k]).filter(x=>x!==null&&!isNaN(x));return [lab,a.length?a.filter(x=>x<0).length/a.length*100:null,null];}
+    if(br){const a=rows.map(r=>r[k]).filter(x=>x!==null&&x!==undefined&&!isNaN(x));return [lab,a.length?a.filter(x=>x<0).length/a.length*100:null,null];}
     return [lab,avg(rows.map(r=>r[k])),'ret'];
   });
 }
@@ -104,16 +172,16 @@ function t1row(label,rows){
   return `<tr class="rowhead"><td>${label}</td><td>${rows.length}</td>${s.map(x=>`<td class="r ${x[2]==='ret'?CC(x[1]):''}">${F(x[1])}</td>`).join('')}</tr>`;
 }
 function groupTable(mcap){
-  const rows=ALL.filter(r=>r.market===MKT&&r.listDate>=cutoff()&&r.mcapListCnyYi!==null&&r.mcapListCnyYi!==0);
+  const rows=ALL.filter(r=>r.market===MKT&&r.listDate>=cutoff()&&r.mcapListCnyYi!==null&&r.mcapListCnyYi>0);
   const hi=rows.filter(r=>r.mcapListCnyYi>mcap), lo=rows.filter(r=>r.mcapListCnyYi<=mcap);
-  $('#sampleInfo').textContent=`共 ${rows.length} 家 · ${cutoff()} 以来`;
-  const head=['分组','数量','首日破发%','首周破发比例','首月破发比例','至今破发比例','首日涨跌','首周涨跌','首月涨跌','至今涨跌'];
+  $('#sampleInfo').textContent=`共 ${rows.length} 家有效市值样本 · ${cutoff()} 以来`;
+  const head=['分组','数量','首日破发%','首周破发比例','首月破发比例','至今破发比例','首日均值','首周均值','首月均值','至今均值'];
   $('#t1').innerHTML='<thead><tr>'+head.map((h,i)=>`<th class="${i?'r':''}">${h}</th>`).join('')+'</tr></thead><tbody>'+
     t1row('All',rows)+`<tr class="subhead"><td colspan="10">上市市值 &gt; ${mcap} 亿</td></tr>`+t1row('大市值',hi)+
     `<tr class="subhead"><td colspan="10">上市市值 ≤ ${mcap} 亿</td></tr>`+t1row('小市值',lo)+'</tbody>';
-  return rows;
+  return {rows,hi,lo};
 }
-function medMatches(r,names){return names.some(n=>n&&(r.sponsors||[]).some(s=>s.includes(n)||n.includes(s)));}
+
 function aggTable(rows,field,el,title,minN=1){
   const map={};
   rows.forEach(r=>{
@@ -121,19 +189,110 @@ function aggTable(rows,field,el,title,minN=1){
     vals.forEach(v=>{if(!v)return;(map[v]=map[v]||[]).push(r);});
   });
   const list=Object.entries(map).filter(([k,v])=>v.length>=minN).map(([k,v])=>({
-    name:k,n:v.length,r1:avg(v.map(x=>x.ret1)),r5:avg(v.map(x=>x.ret5)),r21:avg(v.map(x=>x.ret21)),rn:avg(v.map(x=>x.retNow))}))
-    .sort((a,b)=>b.n-a.n|| (b.r1||0)-(a.r1||0)).slice(0,18);
+    name:k,n:v.length,r1:avg(v.map(x=>x.ret1)),r5:avg(v.map(x=>x.ret5)),r21:avg(v.map(x=>x.ret21)),rn:avg(v.map(x=>x.retNow))
+  })).sort((a,b)=>b.n-a.n||(b.r1||0)-(a.r1||0)).slice(0,18);
   $(el).innerHTML='<thead><tr><th>'+title+'</th><th class="r">数量</th><th class="r">首日表现</th><th class="r">首周表现</th><th class="r">首月表现</th><th class="r">至今表现</th></tr></thead><tbody>'+
     list.map(x=>`<tr><td title="${esc(x.name)}">${esc(x.name.length>14?x.name.slice(0,13)+'…':x.name)}</td><td class="r">${x.n}</td>
     ${[x.r1,x.r5,x.r21,x.rn].map(v=>`<td class="r ${CC(v)}">${F(v)}</td>`).join('')}</tr>`).join('')+'</tbody>';
   return list;
 }
-/* 时间滑块：0 = 2021-12，最大值由数据中最新上市月份动态推导（数据更新后自动扩展） */
+
+function renderExplorerCharts(rows,hi,lo,mcap){
+  const th=chartTheme();
+  const stages=['首日','首周','首月','至今'];
+  const ks=['ret1','ret5','ret21','retNow'];
+
+  // Chart 1: 分阶段中位涨幅(大市值 vs 小市值) + 全样本破发率
+  const hiMed=ks.map(k=>{const v=med(hi.map(r=>r[k]));return v===null?0:+v.toFixed(2);});
+  const loMed=ks.map(k=>{const v=med(lo.map(r=>r[k]));return v===null?0:+v.toFixed(2);});
+  const brAll=ks.map(k=>{
+    const a=rows.map(r=>r[k]).filter(x=>x!==null&&x!==undefined&&!isNaN(x));
+    return a.length?+(a.filter(x=>x<0).length/a.length*100).toFixed(1):0;
+  });
+  if(!CH_STAGE)CH_STAGE=echarts.init(document.getElementById('chStage'));
+  CH_STAGE.setOption({
+    animationDuration:350,
+    legend:{top:0,textStyle:{color:th.sub,fontSize:10.5}},
+    grid:{left:44,right:44,top:34,bottom:28},
+    tooltip:{trigger:'axis',backgroundColor:th.tipBg,borderColor:th.tipBd,textStyle:{color:th.tipTx,fontSize:11.5}},
+    xAxis:{type:'category',data:stages,axisLine:{lineStyle:{color:th.axis}},axisLabel:{color:th.text,fontSize:11}},
+    yAxis:[
+      {type:'value',name:'中位涨幅%',nameTextStyle:{color:th.sub,fontSize:10},splitLine:{lineStyle:{color:th.grid}},axisLabel:{color:th.sub,fontSize:10}},
+      {type:'value',name:'破发率%',min:0,max:100,nameTextStyle:{color:th.sub,fontSize:10},splitLine:{show:false},axisLabel:{color:th.sub,fontSize:10}}
+    ],
+    series:[
+      {name:`大市值(>${mcap}亿)`,type:'bar',barMaxWidth:22,data:hiMed,itemStyle:{borderRadius:[3,3,0,0],color:'#2b5f8a'}},
+      {name:`小市值(≤${mcap}亿)`,type:'bar',barMaxWidth:22,data:loMed,itemStyle:{borderRadius:[3,3,0,0],color:'#d97706'}},
+      {name:'全样本破发率',type:'line',yAxisIndex:1,smooth:true,data:brAll,symbolSize:7,lineStyle:{width:2.2,color:'#1f8a5f'},itemStyle:{color:'#1f8a5f'}}
+    ]
+  },true);
+
+  // Chart 2: GICS 行业表现象限气泡图
+  const secMap={};
+  rows.forEach(r=>{const s=r.sector||'其他';(secMap[s]=secMap[s]||[]).push(r);});
+  const pts=Object.entries(secMap).filter(([,v])=>v.length>=2).map(([name,v])=>{
+    const m1=med(v.map(x=>x.ret1)), mn=med(v.map(x=>x.retNow)), wr=winRate(v.map(x=>x.ret1));
+    if(m1===null||mn===null)return null;
+    return {name,value:[+m1.toFixed(2),+mn.toFixed(2),v.length,wr===null?50:+wr.toFixed(1)]};
+  }).filter(Boolean);
+  if(!CH_SECTOR)CH_SECTOR=echarts.init(document.getElementById('chSector'));
+  CH_SECTOR.setOption({
+    animationDuration:350,
+    grid:{left:46,right:22,top:22,bottom:36},
+    tooltip:{
+      backgroundColor:th.tipBg,borderColor:th.tipBd,textStyle:{color:th.tipTx,fontSize:11.5},
+      formatter:p=>{
+        const [x,y,n,wr]=p.value;
+        return `<b>${esc(p.name)}</b>（${n} 家）<br/>首日中位涨幅：<b>${F(x)}</b><br/>至今中位涨幅：<b>${F(y)}</b><br/>首日不破发率：<b>${F(wr,1)}</b>`;
+      }
+    },
+    xAxis:{type:'value',name:'首日中位%',nameLocation:'middle',nameGap:22,nameTextStyle:{color:th.sub,fontSize:10},splitLine:{lineStyle:{color:th.grid}},axisLabel:{color:th.sub,fontSize:10}},
+    yAxis:{type:'value',name:'至今中位%',nameTextStyle:{color:th.sub,fontSize:10},splitLine:{lineStyle:{color:th.grid}},axisLabel:{color:th.sub,fontSize:10}},
+    series:[{
+      type:'scatter',
+      symbolSize:v=>Math.max(14,Math.min(46,Math.sqrt(v[2])*7)),
+      label:{show:true,position:'top',formatter:p=>p.name,fontSize:10,color:th.text},
+      itemStyle:{color:p=>p.value[1]>=0?'rgba(200,50,43,.72)':'rgba(31,138,95,.72)',borderColor:'#fff',borderWidth:1},
+      markLine:{silent:true,symbol:'none',lineStyle:{type:'dashed',color:th.axis},data:[{xAxis:0},{yAxis:0}]},
+      data:pts
+    }]
+  },true);
+
+  // Chart 3: 头部保荐人 TOP 12 综合表现
+  const spMap={};
+  rows.forEach(r=>(r.sponsors||[]).forEach(s=>{if(s)(spMap[s]=spMap[s]||[]).push(r);}));
+  const spArr=Object.entries(spMap).filter(([,v])=>v.length>=3).map(([name,v])=>{
+    const c15=med(v.map(x=>avg([x.ret1,x.ret5])));
+    const wr=winRate(v.map(x=>x.ret1));
+    return {name,n:v.length,c15:c15===null?0:+c15.toFixed(2),wr:wr===null?0:+wr.toFixed(0)};
+  }).sort((a,b)=>b.c15-a.c15).slice(0,12).reverse();
+  if(!CH_SPONSOR)CH_SPONSOR=echarts.init(document.getElementById('chSponsor'));
+  CH_SPONSOR.setOption({
+    animationDuration:350,
+    grid:{left:156,right:64,top:12,bottom:24},
+    tooltip:{
+      trigger:'axis',axisPointer:{type:'shadow'},backgroundColor:th.tipBg,borderColor:th.tipBd,textStyle:{color:th.tipTx,fontSize:11.5},
+      formatter:ps=>{
+        const idx=ps[0]?.dataIndex;const it=spArr[idx];if(!it)return '';
+        return `<b>${esc(it.name)}</b><br/>项目数：${it.n} 单<br/>首日+5日综合中位：<b>${F(it.c15)}</b><br/>首日不破发胜率：<b>${it.wr}%</b>`;
+      }
+    },
+    xAxis:{type:'value',splitLine:{lineStyle:{color:th.grid}},axisLabel:{color:th.sub,fontSize:10,formatter:'{value}%'}},
+    yAxis:{type:'category',data:spArr.map(x=>x.name.length>15?x.name.slice(0,14)+'…':x.name),axisLine:{lineStyle:{color:th.axis}},axisLabel:{color:th.text,fontSize:10.5}},
+    series:[{
+      type:'bar',barMaxWidth:16,
+      label:{show:true,position:'right',fontSize:10,color:th.sub,formatter:p=>{const it=spArr[p.dataIndex];return `${it.c15>=0?'+':''}${it.c15}% · 胜${it.wr}% (${it.n})`; }},
+      data:spArr.map(x=>({value:x.c15,itemStyle:{borderRadius:[0,4,4,0],color:x.c15>=0?'rgba(200,50,43,.80)':'rgba(31,138,95,.80)'}}))
+    }]
+  },true);
+}
+
+/* 时间滑块：0 = 2021-12，最大值动态推导 */
 const DATE_BASE={y:2021,m:12};
 let LATEST_LISTDATE=null;
 function setupDateRange(){
-  let latest=null;
-  ALL.forEach(r=>{if(r.listDate&&(!latest||r.listDate>latest))latest=r.listDate;});
+  let latest=META.dateMax||null;
+  if(!latest)ALL.forEach(r=>{if(r.listDate&&(!latest||r.listDate>latest))latest=r.listDate;});
   if(!latest)latest=new Date().toISOString().slice(0,10);
   LATEST_LISTDATE=latest;
   const y=+latest.slice(0,4),m=+latest.slice(5,7);
@@ -141,61 +300,33 @@ function setupDateRange(){
   const dr=$('#dateRange');
   dr.min=0;dr.max=maxIdx;dr.value=Math.max(0,maxIdx-12);
   $('#dateHint').textContent=`2021-12 → ${y}-${String(m).padStart(2,'0')}，按月滑动`;
-  const asOf=$('#dataAsOf');if(asOf)asOf.textContent=latest;
+  const asOf=$('#dataAsOf');if(asOf)asOf.textContent=META.asOf||latest;
 }
-function cutoff(){const i=+$('#dateRange').value;const d=new Date(DATE_BASE.y,DATE_BASE.m-1+i,1);
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;}
+function cutoff(){
+  const i=+$('#dateRange').value;
+  const d=new Date(DATE_BASE.y,DATE_BASE.m-1+i,1);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;
+}
 function render(){
   const mcap=+$('#mcapRange').value;
-  const ci=+$('#dateRange').value;
-  const cd=new Date(DATE_BASE.y,DATE_BASE.m-1+ci,1);
-  const cy=cd.getFullYear(),cm=cd.getMonth()+1;
-  const rawD=`${cy}-${String(cm).padStart(2,'0')}-01`;
-  const capD=(LATEST_LISTDATE && rawD>LATEST_LISTDATE)?LATEST_LISTDATE:rawD;
+  const rawD=cutoff();
+  const capD=(LATEST_LISTDATE&&rawD>LATEST_LISTDATE)?LATEST_LISTDATE:rawD;
   $('#dateLab').textContent=`${capD} 以来（截至 ${LATEST_LISTDATE||'最新'}）`;
-  $('#mcapLab').textContent=`0 – ${mcap} 亿人民币等值`;
+  $('#mcapLab').textContent=`${mcap} 亿人民币等值`;
   $('#spLabHi').textContent=`上市市值 > ${mcap} 亿`;
   $('#spLabLo').textContent=`上市市值 ≤ ${mcap} 亿`;
   $('#indLabHi').textContent=`上市市值 > ${mcap} 亿`;
   $('#indLabLo').textContent=`上市市值 ≤ ${mcap} 亿`;
-  const rows=groupTable(mcap);
-  const hi=rows.filter(r=>r.mcapListCnyYi>mcap), lo=rows.filter(r=>r.mcapListCnyYi<=mcap);
+  const {rows,hi,lo}=groupTable(mcap);
+  renderExplorerCharts(rows,hi,lo,mcap);
   aggTable(hi,'sponsor','#t2hi','保荐人');
   aggTable(lo,'sponsor','#t2lo','保荐人');
   aggTable(hi,'sector','#t3hi','行业');
   aggTable(lo,'sector','#t3lo','行业');
 }
-let IMA={}; // 缓存中介 -> 项目列表, 供展开使用
-function intermediary(){
-  const rows=ALL.filter(r=>r.market===MKT&&r.retNow!==null);
-  const rank=(field,label,short)=>{
-    const map={};rows.forEach(r=>(r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(r)}));
-    IMA[field]=map;
-    const arr=Object.entries(map).filter(([k,v])=>v.length>=3).map(([k,v])=>({
-      n:k,c:v.length,r:avg(v.map(x=>x.retNow)),d:avg(v.map(x=>x.ret1)),
-      w:avg(v.map(x=>x.ret5)),m:avg(v.map(x=>x.ret21)),
-      c15:avg(v.map(x=>avg([x.ret1,x.ret5])))}));
-    const best=[...arr].sort((a,b)=>((b.c15??-999)-(a.c15??-999))||(b.c-a.c)).slice(0,20);
-    const worst=[...arr].sort((a,b)=>((a.c15??999)-(b.c15??999))||(b.c-a.c)).slice(0,20);
-    const tbl=(list)=>list.length?`<table class="grid analysis-table ima-table"><thead><tr>
-      <th style="width:34px">#</th><th>${label}名称</th><th class="r">项目数</th><th class="r">首日</th><th class="r">首周</th><th class="r">首月</th><th class="r">至今</th><th class="r">首日+5日综合</th></tr></thead><tbody>`+
-      list.map((x,i)=>`<tr class="ima-row" data-field="${field}" data-name="${esc(x.n)}" title="点击查看该名字参与的全部项目">
-        <td class="r">${i+1}</td><td>${esc(x.n)}</td><td class="r">${x.c}</td>
-        ${[x.d,x.w,x.m,x.r].map(v=>`<td class="r ${CC(v)}">${F(v)}</td>`).join('')}<td class="r ${CC(x.c15)}"><b>${F(x.c15)}</b></td></tr>`).join('')+'</tbody></table>':'<p class="psub">当前样本区间内无满足条件的名字（需至少 3 个项目）。</p>';
-    return `<div class="info-card" style="margin-bottom:14px"><h4>${label} · 名字效应（按「首日 + 5日综合」排名，样本≥3，点击行展开项目）</h4>
-      <div class="ima-cols">
-        <div><div class="ima-hd best">▲ 首日+5日综合表现最佳 TOP 20</div>${tbl(best)}</div>
-        <div><div class="ima-hd worst">▼ 首日+5日综合表现最弱 / 建议回避 TOP 20</div>${tbl(worst)}</div>
-      </div></div>`;
-  };
-  const suspects=rankSuspects(rows);
-  $('#intermediary').innerHTML=rank('underwriters','承销团成员')+rank('lawyers','律师团')+rank('sponsors','保荐人')+rank('auditor','审计师 / 会计师')+
-    `<div id="imaDetail" class="ima-detail"></div>`+suspects;
-  document.querySelectorAll('.ima-row').forEach(tr=>tr.onclick=()=>showIma(tr.dataset.field,tr.dataset.name,tr));
-  document.querySelectorAll('.sus-link').forEach(el=>el.onclick=()=>showSus(el.dataset.k,el));
-}
-/* 庄股特征评分：四个维度各 0–25 分，合计 0–100；分数越高越符合"资金驱动+后续回落"特征（统计描述，非定性） */
-let SUSPECT_IDX={},SUSPECT_SCORE=[];
+
+/* ===== 中介名字效应 + 庄股特征扫描 ===== */
+let IMA={},SUSPECT_IDX={},SUSPECT_SCORE=[],SUS_MED=null;
 function suspectScoreOf(r){
   const scSub=s=>s===null||s===undefined||s<=0?0:Math.min(25,25*Math.log10(1+s)/Math.log10(3001));
   const scCap=c=>c===null||c===undefined||c<=0?0:(c<=5?25:c<=10?22:c<=20?18:c<=30?14:c<=50?10:c<=100?6:c<=200?3:0);
@@ -213,74 +344,93 @@ function suspectScoreOf(r){
   if(dd!==null&&dd<=-0.25)hit.push('深度回落');
   return {r,parts,score,dd,hit};
 }
+
+function intermediary(){
+  const cut=IMA_SCOPE==='range'?cutoff():'2000-01-01';
+  const rows=ALL.filter(r=>r.market===MKT&&r.retNow!==null&&r.listDate>=cut);
+  const rank=(field,label)=>{
+    const map={};rows.forEach(r=>(r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(r);}));
+    IMA[field]=map;
+    const arr=Object.entries(map).filter(([,v])=>v.length>=3).map(([k,v])=>({
+      n:k,c:v.length,r:avg(v.map(x=>x.retNow)),d:avg(v.map(x=>x.ret1)),
+      w:avg(v.map(x=>x.ret5)),m:avg(v.map(x=>x.ret21)),
+      c15:avg(v.map(x=>avg([x.ret1,x.ret5])))
+    }));
+    const best=[...arr].sort((a,b)=>((b.c15??-999)-(a.c15??-999))||(b.c-a.c)).slice(0,20);
+    const worst=[...arr].sort((a,b)=>((a.c15??999)-(b.c15??999))||(b.c-a.c)).slice(0,20);
+    const tbl=list=>list.length?`<table class="grid analysis-table ima-table"><thead><tr>
+      <th style="width:34px">#</th><th>${label}名称</th><th class="r">项目数</th><th class="r">首日</th><th class="r">首周</th><th class="r">首月</th><th class="r">至今</th><th class="r">首日+5日综合</th></tr></thead><tbody>`+
+      list.map((x,i)=>`<tr class="ima-row" data-field="${field}" data-name="${esc(x.n)}" title="点击查看该名字参与的全部项目">
+        <td class="r">${i+1}</td><td>${esc(x.n)}</td><td class="r">${x.c}</td>
+        ${[x.d,x.w,x.m,x.r].map(v=>`<td class="r ${CC(v)}">${F(v)}</td>`).join('')}<td class="r ${CC(x.c15)}"><b>${F(x.c15)}</b></td></tr>`).join('')+'</tbody></table>':'<p class="psub">当前样本区间内无满足条件的名字（需至少 3 个项目）。</p>';
+    return `<div class="info-card" style="margin-bottom:14px"><h4>${label} · 名字效应（${IMA_SCOPE==='range'?cut+' 以来':'近5年全周期'} · 按「首日 + 5日综合」排名，样本≥3）</h4>
+      <div class="ima-cols">
+        <div><div class="ima-hd best">▲ 首日+5日综合表现最佳 TOP 20</div>${tbl(best)}</div>
+        <div><div class="ima-hd worst">▼ 首日+5日综合表现最弱 / 建议回避 TOP 20</div>${tbl(worst)}</div>
+      </div></div>`;
+  };
+  $('#intermediary').innerHTML=rank('underwriters','承销团成员')+rank('lawyers','律师团')+rank('sponsors','保荐人')+rank('auditor','审计师 / 会计师')+
+    `<div id="imaDetail" class="ima-detail"></div>`+rankSuspects(rows);
+  document.querySelectorAll('.ima-row').forEach(tr=>tr.onclick=()=>showIma(tr.dataset.field,tr.dataset.name,tr));
+  document.querySelectorAll('.sus-link').forEach(el=>el.onclick=()=>showSus(el.dataset.k,el));
+}
+
 function suspectIntermediaryTable(rows){
-  const scored=rows.map(suspectScoreOf).filter(x=>x);
-  // 中介维度：统计每个承销团/律师团名字的项目中「庄股特征」占比（特征分>=60 或 命中>=2 项特征）
+  const scored=rows.map(suspectScoreOf).filter(Boolean);
   const isSus=x=>x.score>=60||x.hit.length>=2;
-  const cols=[
-    ['underwriters','承销团成员'],
-    ['lawyers','律师团'],
-    ['sponsors','保荐人'],
-    ['auditor','审计师 / 会计师'],
-  ].map(([field,label])=>{
+  const cols=[['underwriters','承销团成员'],['lawyers','律师团'],['sponsors','保荐人'],['auditor','审计师 / 会计师']].map(([field,label])=>{
     const map={};
-    scored.forEach(x=>(x.r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(x)}));
-    const arr=Object.entries(map).filter(([k,v])=>v.length>=3).map(([k,v])=>{
+    scored.forEach(x=>(x.r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(x);}));
+    const arr=Object.entries(map).filter(([,v])=>v.length>=3).map(([k,v])=>{
       const sus=v.filter(isSus);
-      return {n:k,c:v.length,sc:avg(v.map(x=>x.score)),d1:avg(v.map(x=>x.r.ret1)),rn:avg(v.map(x=>x.r.retNow)),
-        sc_:sus.length,rate:sus.length/v.length*100};
-    }).filter(x=>x.sc_>=2);
-    arr.sort((a,b)=>b.rate-a.rate||b.sc_-a.sc_);
-    const top=arr.slice(0,15);
-    const tbl=top.length?`<table class="grid analysis-table suspect-table"><thead><tr>
+      return {n:k,c:v.length,sc:avg(v.map(x=>x.score)),d1:avg(v.map(x=>x.r.ret1)),rn:avg(v.map(x=>x.r.retNow)),sc_:sus.length,rate:sus.length/v.length*100};
+    }).filter(x=>x.sc_>=2).sort((a,b)=>b.rate-a.rate||b.sc_-a.sc_).slice(0,15);
+    const tbl=arr.length?`<table class="grid analysis-table suspect-table"><thead><tr>
       <th style="width:30px">#</th><th>${label}名称</th><th class="r">项目数</th><th class="r">命中</th><th class="r">命中占比</th>
       <th class="r">平均特征分</th><th class="r">首日均值</th><th class="r">至今均值</th></tr></thead><tbody>`+
-      top.map((x,i)=>`<tr class="ima-row" data-field="${field}" data-name="${esc(x.n)}" title="点击查看该名字参与的全部项目">
+      arr.map((x,i)=>`<tr class="ima-row" data-field="${field}" data-name="${esc(x.n)}">
         <td class="r">${i+1}</td><td>${esc(x.n)}</td><td class="r">${x.c}</td><td class="r">${x.sc_}</td>
         <td class="r ${x.rate>=50?'down-bg':''}"><b>${F(x.rate)}</b></td>
         <td class="r">${N(x.sc,1)}</td><td class="r ${CC(x.d1)}">${F(x.d1)}</td><td class="r ${CC(x.rn)}">${F(x.rn)}</td></tr>`).join('')+
       '</tbody></table>':'<p class="psub">当前区间内无满足条件的名字。</p>';
     return `<div><div class="ima-hd worst">⚠ ${label} · 庄股特征高发名单</div>${tbl}</div>`;
   }).join('');
-  const method=`<div class="note" style="margin-top:0">判定口径：某中介名下的历史项目中，「特征分 ≥ 60 或命中 ≥ 2 项庄股特征」的占比。占比越高，说明该中介参与的新股越常出现「超高认购 + 小市值 + 首日大涨 + 深度回落」组合，后续参与其项目需格外谨慎。<b>仅为统计关联，不代表该中介本身操纵股价。</b></div>`;
-  return `<div class="info-card" style="margin-top:14px"><h4>庄股高发中介名单 · 承销团 / 律师 / 保荐人 / 审计师（命中占比排序，项目≥3 且命中≥2）</h4>${method}
+  return `<div class="info-card" style="margin-top:14px"><h4>庄股高发中介名单 · 承销团 / 律师 / 保荐人 / 审计师（命中占比排序，项目≥3 且命中≥2）</h4>
+    <div class="note" style="margin-top:0">判定口径：某中介名下的历史项目中，「特征分 ≥ 60 或命中 ≥ 2 项庄股特征」的占比。<b>仅为统计关联，不代表该中介本身操纵股价。</b></div>
     <div class="ima-cols">${cols}</div></div>`;
 }
-/* 个股建议用：全样本（不受筛选器影响）计算庄股高发中介集合 */
-let SUS_MED=null;
+
 function suspectMeds(){
   if(SUS_MED)return SUS_MED;
-  const scored=ALL.map(suspectScoreOf).filter(x=>x);
+  const scored=ALL.map(suspectScoreOf).filter(Boolean);
   const isSus=x=>x.score>=60||x.hit.length>=2;
   const res={underwriters:{},lawyers:{},sponsors:{},auditor:{}};
   ['underwriters','lawyers','sponsors','auditor'].forEach(field=>{
     const map={};
-    scored.forEach(x=>(x.r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(x)}));
+    scored.forEach(x=>(x.r[field]||[]).forEach(n=>{if(n)(map[n]=map[n]||[]).push(x);}));
     Object.entries(map).forEach(([k,v])=>{
       if(v.length<3)return;
       const sc=v.filter(isSus).length;
-      if(sc>=2)res[field][k]={c:v.length,s:sc,rate:sc/v.length*100,
-        d1:avg(v.map(x=>x.r.ret1)),rn:avg(v.map(x=>x.r.retNow))};
+      if(sc>=2)res[field][k]={c:v.length,s:sc,rate:sc/v.length*100,d1:avg(v.map(x=>x.r.ret1)),rn:avg(v.map(x=>x.r.retNow))};
     });
   });
   return SUS_MED=res;
 }
 function medHit(list,field){
-  const med=suspectMeds()[field]||{};const out=[];
+  const medMap=suspectMeds()[field]||{};const out=[];
   (list||[]).forEach(n=>{
     if(!n)return;
-    for(const k in med){
-      if(k===n||k.includes(n)||n.includes(k)){out.push([n,med[k]]);break;}
+    for(const k in medMap){
+      if(k===n||k.includes(n)||n.includes(k)){out.push([n,medMap[k]]);break;}
     }
   });
   return out;
 }
+
 function rankSuspects(rows){
-  const cand=rows.map(suspectScoreOf).filter(x=>x)
-    .sort((a,b)=>b.score-a.score||(b.r.subscription||0)-(a.r.subscription||0))
-    .slice(0,10);
-  SUSPECT_IDX={};SUSPECT_SCORE=rows.map(suspectScoreOf).filter(x=>x);
-  SUSPECT_SCORE.forEach(x=>{SUSPECT_IDX[x.r.market+'|'+x.r.code]=x.r});
+  SUSPECT_SCORE=rows.map(suspectScoreOf).filter(Boolean);
+  SUSPECT_IDX={};SUSPECT_SCORE.forEach(x=>{SUSPECT_IDX[x.r.market+'|'+x.r.code]=x.r;});
+  const cand=[...SUSPECT_SCORE].sort((a,b)=>b.score-a.score||(b.r.subscription||0)-(a.r.subscription||0)).slice(0,10);
   const bars=cand.map((x,i)=>{
     const col=x.score>=70?'var(--up)':x.score>=45?'#a9812f':'var(--ink3)';
     return `<tr><td class="r">${i+1}</td><td title="${esc(x.r.name)}"><span class="stock-link sus-link" data-k="${esc(x.r.market)}|${esc(x.r.code)}">${esc(x.r.name)}</span> <span class="code">${esc(x.r.code)}</span></td>
@@ -292,30 +442,27 @@ function rankSuspects(rows){
       <td>${x.hit.length?x.hit.map(h=>`<span class="hit-tag">${h}</span>`).join(''):'<span class="muted">—</span>'}</td></tr>`;
   }).join('');
   const method=`<div class="method-grid">
-    <div class="method-card"><div class="mt">① 认购热度 · 最高 25 分</div>认购倍数越大分越高，3000× 为满分，按对数刻度。A股/美股无公开认购倍数，该项记 0 分。</div>
-    <div class="method-card"><div class="mt">② 小市值 · 最高 25 分</div>上市市值（折人民币）：≤5亿=25 / ≤10亿=22 / ≤20亿=18 / ≤30亿=14 / ≤50亿=10 / ≤100亿=6 / ≤200亿=3。</div>
+    <div class="method-card"><div class="mt">① 认购热度 · 最高 25 分</div>认购倍数越大分越高，3000× 为满分，按对数刻度。美股无公开认购倍数记 0 分。</div>
+    <div class="method-card"><div class="mt">② 小市值 · 最高 25 分</div>上市市值（折人民币）：≤5亿=25 / ≤10亿=22 / ≤20亿=18 / ≤30亿=14 / ≤50亿=10 / ≤100亿=6。</div>
     <div class="method-card"><div class="mt">③ 首日大涨 · 最高 25 分</div>首日涨幅：≥200%=25 / ≥100%=22 / ≥50%=18 / ≥30%=12 / ≥15%=7 / ≥5%=3。</div>
     <div class="method-card"><div class="mt">④ 后续回落 · 最高 25 分</div>自首日收盘至今回撤 =（1+至今）÷（1+首日）−1：≤−60%=25 / ≤−40%=20 / ≤−25%=14 / ≤−10%=8。</div>
   </div>`;
-  return `<div class="info-card" style="margin-top:14px"><h4>高「庄股特征」样本 TOP 10 · 四维评分（统计特征，不代表定性 · 点击公司名展开中介完整名单）</h4>
+  return `<div class="info-card" style="margin-top:14px"><h4>高「庄股特征」样本 TOP 10 · 四维评分（点击公司名展开中介完整名单）</h4>
     ${method}
     ${cand.length?`<div class="tbl-wrap" style="max-height:none"><table class="grid analysis-table suspect-table"><thead><tr>
       <th style="width:28px">#</th><th>公司 / 代码</th><th class="r">认购倍数</th><th class="r">上市市值<br>亿RMB</th>
       <th class="r">首日</th><th class="r">至今</th><th class="r">首日回撤</th><th class="r">特征分</th><th>命中特征</th></tr></thead>
       <tbody>${bars}</tbody></table></div>`:'<p class="psub">当前市场与区间内无有效行情样本。</p>'}
     <div id="susDetail" class="ima-detail"></div>
-    <div class="note">总分 = 四维得分之和（0–100），越高越符合「短期资金驱动、首日大涨后深度回落」的统计特征。<b>这是量化描述，不代表股价被操纵，也不构成负面定性。</b>破发/涨幅均为相对发行价、前复权口径。</div>
   </div>`+suspectIntermediaryTable(rows);
 }
+
 function showIma(field,name,tr){
   const box=$('#imaDetail');
   document.querySelectorAll('.ima-row').forEach(x=>x.classList.remove('sel'));
-  if(box.dataset.name===name&&box.dataset.field===field&&box.style.display!=='none'){
-    box.style.display='none';return;
-  }
+  if(box.dataset.name===name&&box.dataset.field===field&&box.style.display!=='none'){box.style.display='none';return;}
   tr.classList.add('sel');
-  const list=IMA[field][name]||[];
-  const sorted=[...list].sort((a,b)=>b.listDate.localeCompare(a.listDate));
+  const sorted=[...(IMA[field][name]||[])].sort((a,b)=>b.listDate.localeCompare(a.listDate));
   box.dataset.name=name;box.dataset.field=field;box.style.display='block';
   box.innerHTML=`<div class="ima-detail-hd"><b>${esc(name)}</b> 参与的全部项目（${sorted.length} 家）<span class="ima-close" id="imaClose">收起 ✕</span></div>
     <div class="tbl-wrap" style="max-height:340px"><table class="grid analysis-table"><thead><tr>
@@ -325,127 +472,304 @@ function showIma(field,name,tr){
       <td class="r">${N(r.issuePrice)}</td><td class="r ${CC(r.ret1)}">${F(r.ret1)}</td><td class="r ${CC(r.ret5)}">${F(r.ret5)}</td>
       <td class="r ${CC(r.retNow)}">${F(r.retNow)}</td><td class="r">${r.subscription?N(r.subscription,1)+'×':'—'}</td></tr>`).join('')+
     '</tbody></table></div>';
-  $('#imaClose').onclick=()=>{box.style.display='none';tr.classList.remove('sel')};
+  $('#imaClose').onclick=()=>{box.style.display='none';tr.classList.remove('sel');};
   box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+
 function showSus(key,el){
-  const box=$('#susDetail');
-  if(!box)return;
+  const box=$('#susDetail');if(!box)return;
   if(box.dataset.k===key&&box.style.display!=='none'){box.style.display='none';el.classList.remove('sel');return;}
   document.querySelectorAll('.sus-link').forEach(x=>x.classList.remove('sel'));
-  const r=SUSPECT_IDX[key];
-  if(!r)return;
-  el.classList.add('sel');
-  box.dataset.k=key;box.style.display='block';
+  const r=SUSPECT_IDX[key];if(!r)return;
+  el.classList.add('sel');box.dataset.k=key;box.style.display='block';
   const lists=[['保荐人',r.sponsors],['承销团 / 包销商',r.underwriters],['律师团',r.lawyers],['会计师事务所',r.auditor]].filter(([,v])=>v&&v.length);
   box.innerHTML=`<div class="ima-detail-hd"><b>${esc(r.name)}</b>（${esc(r.code)} · ${esc(r.listDate)} 上市）招股书中介完整名单 <span class="ima-close" id="susClose">收起 ✕</span></div>`+
     (lists.length?`<div class="sus-lists">${lists.map(([k2,v])=>`<div class="sus-list"><span>${k2}</span><b>${v.map(esc).join('、')}</b></div>`).join('')}</div>`
-      :'<p class="psub">该记录暂无中介名单数据（部分美股/早期样本未披露）。</p>');
-  $('#susClose').onclick=()=>{box.style.display='none';el.classList.remove('sel')};
+      :'<p class="psub">该记录暂无中介名单数据。</p>');
+  $('#susClose').onclick=()=>{box.style.display='none';el.classList.remove('sel');};
   box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+
+/* ===== 优化后的六维量化认购建议模型 ===== */
+function parseMcapRangeMidYi(v){
+  if(!v)return null;
+  const nums=String(v).replace(/,/g,'').match(/[\d.]+/g);
+  if(!nums||!nums.length)return null;
+  const vals=nums.map(Number).filter(x=>isFinite(x)&&x>0);
+  if(!vals.length)return null;
+  const mid=vals.reduce((a,b)=>a+b,0)/vals.length;
+  return mid>1e5?mid/1e8:mid;
+}
+
+function renderQuickPicks(){
+  const box=$('#quickPicks');if(!box)return;
+  box.innerHTML=SUB.map(s=>{
+    const cls=s.status==='认购中'?'':(s.status==='即将上市'?'soon':'listed');
+    return `<button class="qp-btn" data-code="${esc(s.code)}" title="${esc(s.status)} · ${esc(s.market)}">${`<i class="qp-dot ${cls}"></i>`}${esc(s.name)} <span class="muted">${esc(s.code)}</span></button>`;
+  }).join('');
+  box.querySelectorAll('.qp-btn').forEach(b=>b.onclick=()=>{
+    box.querySelectorAll('.qp-btn').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    $('#stockInput').value=b.dataset.code;
+    advise();
+  });
+}
+
 function advise(){
   const q=$('#stockInput').value.trim().toLowerCase();
-  if(!q){$('#advice').innerHTML='<div class="ptitle">请输入名称或代码</div>';return;}
-  const s=SUB.find(x=>x.code===q||x.name.toLowerCase().includes(q)||x.code.includes(q));
-  const r=ALL.find(x=>x.code===q||x.name.toLowerCase()===q||x.name.toLowerCase().includes(q));
+  if(!q)return;
+  const s=SUB.find(x=>x.code.toLowerCase()===q||x.name.toLowerCase().includes(q)||x.code.toLowerCase().includes(q));
+  const r=ALL.find(x=>x.code.toLowerCase()===q||x.name.toLowerCase()===q||x.name.toLowerCase().includes(q));
   const t=s||r;
-  if(!t){$('#advice').innerHTML=`<div class="ptitle">未找到「${esc(q)}」</div><p class="psub">当前收录 ${SUB.length} 只认购/新上市标的及 ${ALL.length} 只历史 IPO，请尝试代码或简称。</p>`;return;}
-  const sp=(t.sponsors&&t.sponsors.length?t.sponsors:(r&&r.sponsors))||[];
-  const uws0=t.underwriters||(r&&r.underwriters)||[], laws0=t.lawyers||(r&&r.lawyers)||[];
-  const spRows=ALL.filter(x=>sp.some(n=>(x.sponsors||[]).some(s=>s.includes(n)||n.includes(s))));
-  const gs=t.gics1||t.sector;
-  const secRows=ALL.filter(x=>x.sector===gs||(t.sector&&x.sector&&(x.sector.includes(t.sector.slice(0,2))||t.sector.includes(x.sector))));
-  const spR1=avg(spRows.map(x=>x.ret1)),spRn=avg(spRows.map(x=>x.retNow));
-  const indR1=avg(secRows.map(x=>x.ret1)),indRn=avg(secRows.map(x=>x.retNow));
+  if(!t){
+    $('#advice').innerHTML=`<div class="ptitle">未找到「${esc(q)}」</div><p class="psub">当前收录 ${SUB.length} 只近期新股及 ${ALL.length} 只历史 IPO，请尝试股票代码或中文简称。</p>`;
+    return;
+  }
+
+  const mkt=t.market||(r&&r.market)||'HK';
+  const mktAll=ALL.filter(x=>x.market===mkt&&x.ret1!==null);
+  const mktMed1=med(mktAll.map(x=>x.ret1))||0;
+  const mktWr=winRate(mktAll.map(x=>x.ret1))||50;
+
+  // 1. 市值折算 (修复 subscribe.json 只有 mcapRange 时 cap=null 的 bug)
+  const CURR={'HK':'亿HKD','US':'亿USD','A':'亿元'}[mkt]||'亿';
+  const capLocal=(t.mcapListYi||(r&&r.mcapListYi)||parseMcapRangeMidYi(t.mcapRange)||null);
+  const capCny=(t.mcapListCnyYi||(r&&r.mcapListCnyYi)||(capLocal?+(capLocal*(FX[mkt]||1)).toFixed(2):null));
+
+  // 2. 认购热度 (20%): 非线性甜点模型（冷门低分，20-300x 甜点高分，>1000x + 小市值提示回拨过热风险）
   const hot=t.subscription||(r&&r.subscription)||null;
-  const subScore=hot===null?50:Math.max(5,Math.min(100,20+Math.log10(1+hot)*22));
-  const spScore=spR1===null?50:Math.max(5,Math.min(100,50+spR1*0.6+ (spRn||0)*0.25));
-  const indScore=indR1===null?50:Math.max(5,Math.min(100,50+indR1*0.5+(indRn||0)*0.2));
-  const cap=t.mcapListCnyYi||r&&r.mcapListCnyYi||null;
-  const capScore=cap===null?50:(cap<30?72:cap<100?62:cap<300?52:42);
-  // 中介庄股扫描（承销团 / 律师团 / 审计师）→ 计入评分（中介维度 10%）
-  const auds0=t.auditor||(r&&r.auditor)||[];
+  let subScore=55, subDesc='暂无公开认购倍数，按中性 55 分计';
+  if(hot!==null&&hot>0){
+    if(mkt==='A'){
+      subScore=Math.max(40,Math.min(88,45+Math.log10(1+hot)*11));
+      subDesc=`网上超额认购 ${N(hot,1)}×（A股打新情绪${hot>=3000?'极热':'正常'}）`;
+    }else if(hot<2){
+      subScore=32;subDesc=`${N(hot,1)}×，认购冷清，首日破发概率偏高`;
+    }else if(hot<=300){
+      subScore=Math.round(52+Math.log10(hot)*16);
+      subDesc=`${N(hot,1)}×，处于理想认购热度甜点区间`;
+    }else if(hot<=1000){
+      subScore=86;subDesc=`${N(hot,1)}×，认购火热，需关注公开回拨比例`;
+    }else{
+      subScore=(capCny&&capCny<30)?68:82;
+      subDesc=`${N(hot,1)}×，极高热度${capCny&&capCny<30?'叠加小市值，短线博弈波动极大':''}`;
+    }
+  }
+
+  // 3. 保荐人表现 (25%): 贝叶斯小样本收缩中位数 + 不破发胜率
+  const sp=(t.sponsors&&t.sponsors.length?t.sponsors:(r&&r.sponsors))||[];
+  const spRows=mktAll.filter(x=>sp.some(n=>(x.sponsors||[]).some(s0=>s0.includes(n)||n.includes(s0))));
+  const spMed1=med(spRows.map(x=>x.ret1)), spWr=winRate(spRows.map(x=>x.ret1)), spRn=med(spRows.map(x=>x.retNow));
+  const kPrior=3;
+  const shrunkSpRet=spRows.length?(spRows.length*spMed1+kPrior*mktMed1)/(spRows.length+kPrior):mktMed1;
+  const shrunkSpWr=spRows.length?(spRows.length*spWr+kPrior*mktWr)/(spRows.length+kPrior):mktWr;
+  const spScore=spRows.length?Math.round(Math.max(10,Math.min(98,30+shrunkSpWr*0.45+Math.max(-25,Math.min(60,shrunkSpRet))*0.65))):50;
+
+  // 4. 行业景气度与近1年动量 (20%)
+  const gs=t.gics1||t.sector;
+  const secRows=mktAll.filter(x=>x.sector===gs||(gs&&x.sector&&(x.sector.includes(gs.slice(0,2))||gs.includes(x.sector))));
+  const d1y=new Date(new Date(LATEST_LISTDATE||Date.now())-365*86400000).toISOString().slice(0,10);
+  const secRecent=secRows.filter(x=>x.listDate>=d1y);
+  const indMed1=med(secRows.map(x=>x.ret1)), indRec1=med(secRecent.map(x=>x.ret1)), indWr=winRate(secRows.map(x=>x.ret1));
+  const blendInd=indRec1!==null&&secRecent.length>=3?(indMed1*0.45+indRec1*0.55):indMed1;
+  const indScore=blendInd!==null?Math.round(Math.max(15,Math.min(96,35+(indWr||50)*0.35+Math.max(-25,Math.min(60,blendInd))*0.6))):50;
+
+  // 5. 市值定价与弹性 (15%)
+  let capScore=55;
+  if(capCny!==null){
+    if(mkt==='HK')capScore=capCny<15?48:capCny<60?68:capCny<200?74:capCny<600?62:52;
+    else if(mkt==='A')capScore=capCny<30?78:capCny<100?70:capCny<300?58:46;
+    else capScore=capCny<15?44:capCny<80?62:capCny<300?72:66;
+  }
+
+  // 6. 中介庄股风控 (10%)
+  const uws0=t.underwriters||(r&&r.underwriters)||[], laws0=t.lawyers||(r&&r.lawyers)||[], auds0=t.auditor||(r&&r.auditor)||[];
   const uwHit=medHit(uws0,'underwriters'), lawHit=medHit(laws0,'lawyers'), audHit=medHit(auds0,'auditor');
-  const medPenalty=[...uwHit,...lawHit,...audHit].reduce((p,[,h])=>p+Math.max(8,Math.min(20,h.rate*0.25)),0);
-  const medScore=Math.max(0,Math.round(100-Math.min(35,medPenalty)));
-  const score=Math.round(subScore*0.28+spScore*0.27+indScore*0.22+capScore*0.13+medScore*0.10);
-  const verdict=score>=68?'积极认购':score>=52?'谨慎认购':'建议回避';
-  const vcls=score>=68?'up':score>=52?'':'down';
-  // 市值按市场本币显示（HK=亿HKD / US=亿USD / A=亿元）
-  const CURR={'HK':'亿HKD','US':'亿USD','A':'亿元'}[t.market]||'亿';
-  const mcapFromRange=v=>{if(!v)return null;const m=String(v).replace(/,/g,'').match(/[\d.]+/);return m?+m[0]/1e8:null;};
-  const capLocal=t.mcapListYi||(r&&r.mcapListYi)||mcapFromRange(t.mcapRange)||null;
-  const hitTips=[...uwHit,...lawHit,...audHit].slice(0,3).map(([n,h])=>`${esc(n)}（${h.s}/${h.c} 单，${F(h.rate)}%）`).join('、');
-  $('#advice').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
-    <div><div class="ptitle">${esc(t.name)} <span class="code">${esc(t.code)} · ${s?'认购中/新上市':'历史样本'}</span></div>
-      <p class="psub">${esc((sp||[]).join('、')||'保荐人未披露')} · ${esc(t.sector||'')}</p></div>
-    <div style="text-align:right"><div class="score ${vcls}">${score}<small>/100</small></div><div class="tag" style="margin-top:4px">${verdict}</div></div></div>
-    <div class="mini-kpi"><div><b class="${hot>=100?'up':''}">${hot?N(hot,1)+'×':'—'}</b><span>认购倍数</span></div>
-      <div><b class="${CC(spR1)}">${F(spR1)}</b><span>保荐人首日均值(${spRows.length})</span></div>
-      <div><b class="${CC(indR1)}">${F(indR1)}</b><span>行业首日均值(${secRows.length})</span></div>
-      <div><b>${capLocal?N(capLocal,1)+' '+CURR:'—'}</b><span>上市市值(本币)</span></div></div>
-    ${(()=>{
-      const auds=auds0;
-      const rows=[['保荐人',sp,'sponsors'],['承销商 / 包销商',uws0,'underwriters'],['律师',laws0,'lawyers'],['会计师 / 审计师',auds,'auditor']].filter(([,v])=>v&&v.length);
-      if(!rows.length) return '';
-      const src=t.source||(t.prospectusDate?'招股书':'');
-      const hitMap=new Map([...uwHit,...lawHit,...audHit]);
-      const fl=(v,field)=>v.slice(0,6).map(n=>{
-        const h=field&&hitMap.get(n);
-        return h?`<span class="sus-hit" title="庄股特征高发中介：${h.c} 个项目中 ${h.s} 单命中（${F(h.rate)}%），历史平均至今 ${F(h.rn)}%">⚠ ${esc(n)}</span>`:esc(n);
-      }).join('、')+(v.length>6?` 等 ${v.length} 家`:'');
-      return `<div class="media-box"><div class="media-hd">招股书中介信息 <span>${esc(t.market||'')}${src?' · '+esc(src):''} · ⚠ = 庄股特征高发参与者</span></div>
-        <div class="media-grid">${rows.map(([k,v,fd])=>`<div><span>${k}</span><b>${fl(v,fd)}</b></div>`).join('')}</div></div>`;
-    })()}
-    <ul class="reason">
-      <li><b>认购热度：</b>${hot?`${N(hot,1)} 倍，${hot>=500?'属极高热度，短线波动风险同步放大':hot>=100?'热度较高':''}`:'暂无公开认购倍数，按中性 50 分处理'}（${Math.round(subScore)} 分）。</li>
-      <li><b>保荐人：</b>历史 ${spRows.length} 单首日均值 ${F(spR1)}、至今 ${F(spRn)}，${spR1!==null&&spR1>20?'其项目首日溢价显著':spR1!==null&&spR1<0?'其项目平均破发，需折价安全边际':'表现中性'}（${Math.round(spScore)} 分）。</li>
-      <li><b>中介庄股扫描（承销团 / 律师 / 审计师）：</b>${uwHit.length||lawHit.length||audHit.length?`<span class="sus-hit">承销团命中 ${uwHit.length} 个、律师团命中 ${lawHit.length} 个、审计师命中 ${audHit.length} 个高发参与者</span>：${hitTips}，此类名字参与的项目更常出现「首日大涨后深度回落」，需重点警惕`:'承销团、律师团与审计师均未发现庄股特征高发参与者'}（中介维度 ${medScore}/100）。</li>
-      <li><b>行业：</b>${esc(t.sector||'行业未分类')} 历史首日均值 ${F(indR1)}、至今 ${F(indRn)}（${Math.round(indScore)} 分）。</li>
-      <li><b>市值：</b>${capLocal?`${N(capLocal,1)} ${CURR}${cap?`（约折人民币 ${N(cap,0)} 亿）`:''}，${cap!==null&&cap<30?'小盘弹性大但易受资金驱动':cap!==null&&cap>=300?'大盘定价相对充分':'中等市值'}`:'无市值数据'}（${Math.round(capScore)} 分）。</li>
-    </ul>`;
+  const medPenalty=[...uwHit,...lawHit,...audHit].reduce((p,[,h])=>p+Math.max(10,Math.min(24,h.rate*0.32)),0);
+  const medScore=Math.max(10,Math.round(100-Math.min(70,medPenalty)));
+
+  // 7. 市场近期情绪窗口 (10%): 近 90 天同市场 IPO 胜率与中位收益
+  const d90=new Date(new Date(LATEST_LISTDATE||Date.now())-90*86400000).toISOString().slice(0,10);
+  const winRows=mktAll.filter(x=>x.listDate>=d90);
+  const winWr=winRate(winRows.map(x=>x.ret1)), winMed1=med(winRows.map(x=>x.ret1));
+  const winScore=winRows.length>=3?Math.round(Math.max(20,Math.min(96,25+(winWr||50)*0.55+Math.max(-20,Math.min(50,winMed1||0))*0.45))):55;
+
+  const score=Math.round(subScore*0.20+spScore*0.25+indScore*0.20+capScore*0.15+medScore*0.10+winScore*0.10);
+  const verdict=score>=72?'积极认购':score>=58?'中性偏多 / 择机申购':score>=46?'谨慎观望':'建议回避';
+  const vcls=score>=72?'up':score>=46?'':'down';
+
+  // 修正原 %% 双百分号 bug (F() 已自带 %)
+  const hitTips=[...uwHit,...lawHit,...audHit].slice(0,3).map(([n,h])=>`${esc(n)}（${h.s}/${h.c}单，${F(h.rate,0)}）`).join('、');
+  const factors=[
+    ['认购热度',subScore,'20%'],['保荐人胜率',spScore,'25%'],['行业景气度',indScore,'20%'],
+    ['市值弹性',capScore,'15%'],['中介风控',medScore,'10%'],['市场窗口',winScore,'10%']
+  ];
+
+  // 同行业 / 同保荐人近期可比案例 TOP 4
+  const comps=mktAll.filter(x=>x.code!==t.code&&(x.sector===gs||sp.some(n=>(x.sponsors||[]).some(s0=>s0.includes(n)||n.includes(s0)))))
+    .sort((a,b)=>b.listDate.localeCompare(a.listDate)).slice(0,4);
+
+  const hitMap=new Map([...uwHit,...lawHit,...audHit]);
+  const medRows=[['保荐人',sp,'sponsors'],['承销商 / 包销商',uws0,'underwriters'],['律师',laws0,'lawyers'],['审计师',auds0,'auditor']].filter(([,v])=>v&&v.length);
+  const fl=(v,field)=>v.slice(0,6).map(n=>{
+    const h=field&&hitMap.get(n);
+    return h?`<span class="sus-hit" title="庄股高发中介：${h.c}单中${h.s}单命中(${F(h.rate,0)})，历史至今均值 ${F(h.rn)}">⚠ ${esc(n)}</span>`:esc(n);
+  }).join('、')+(v.length>6?` 等 ${v.length} 家`:'');
+
+  $('#advice').innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
+      <div>
+        <div class="ptitle">${esc(t.name)} <span class="code">${esc(t.code)} · ${esc(mkt)} · ${s?(t.status||'近期新股'):'历史样本'}</span></div>
+        <p class="psub">${esc((sp||[]).join('、')||'保荐人未披露')} · ${esc(gs||t.sector||'')}${t.offerRange?` · 招股价 ${esc(t.offerRange)}`:''}</p>
+      </div>
+      <div style="text-align:right"><div class="score ${vcls}">${score}<small>/100</small></div><div class="tag" style="margin-top:4px">${verdict}</div></div>
+    </div>
+    <div class="mini-kpi">
+      <div><b class="${hot>=100?'up':''}">${hot?N(hot,1)+'×':'—'}</b><span>认购倍数</span></div>
+      <div><b class="${CC(spMed1)}">${F(spMed1)}</b><span>保荐人首日中位(${spRows.length})</span></div>
+      <div><b class="${CC(indMed1)}">${F(indMed1)}</b><span>行业首日中位(${secRows.length})</span></div>
+      <div><b>${capLocal?N(capLocal,1)+' '+CURR:'—'}</b><span>上市市值(本币)</span></div>
+    </div>
+    <div class="adv-body">
+      <div class="radar-box" id="advRadar"></div>
+      <div class="factor-list">
+        ${factors.map(([name,val,w])=>`
+          <div class="factor-row">
+            <span class="fn">${name} <span class="muted" style="font-size:10px">${w}</span></span>
+            <div class="fb"><i style="width:${val}%;background:${val>=70?'#c8322b':val>=50?'#2b5f8a':'#1f8a5f'}"></i></div>
+            <span class="fv">${val}</span>
+          </div>`).join('')}
+      </div>
+    </div>
+    ${medRows.length?`<div class="media-box"><div class="media-hd">招股书中介信息 <span>${esc(mkt)}${t.source?' · '+esc(t.source):''} · ⚠ = 庄股特征高发参与者</span></div>
+      <div class="media-grid">${medRows.map(([k,v,fd])=>`<div><span>${k}</span><b>${fl(v,fd)}</b></div>`).join('')}</div></div>`:''}
+    <ul class="reason" style="margin-top:10px">
+      <li><b>认购热度：</b>${subDesc}（${subScore} 分）。</li>
+      <li><b>保荐人：</b>同市场 ${spRows.length} 单首日中位 ${F(spMed1)}、不破发胜率 ${F(spWr,0)}、至今中位 ${F(spRn)}（经小样本贝叶斯收缩后 ${spScore} 分）。</li>
+      <li><b>行业景气：</b>${esc(gs||'未分类')} 全周期首日中位 ${F(indMed1)}，近1年（${secRecent.length}单）首日中位 ${F(indRec1)}（${indScore} 分）。</li>
+      <li><b>市值定价：</b>${capLocal?`${N(capLocal,1)} ${CURR}${capCny?`（折约 ${N(capCny,0)} 亿RMB）`:''}`:'暂缺估值区间'}（${capScore} 分）。</li>
+      <li><b>中介风控：</b>${uwHit.length||lawHit.length||audHit.length?`<span class="sus-hit">命中 ${uwHit.length+lawHit.length+audHit.length} 家高发中介</span>：${hitTips}`:'承销团、律师团与审计师未命中高发风险名单'}（${medScore} 分）。</li>
+      <li><b>市场窗口：</b>近 90 天 ${mkt} 新股共 ${winRows.length} 只，首日胜率 ${F(winWr,0)}、首日中位 ${F(winMed1)}（${winScore} 分）。</li>
+    </ul>
+    ${comps.length?`<div class="comp-box"><h5>同行业 / 同保荐人近期可比 IPO</h5>
+      <table class="grid analysis-table"><thead><tr><th>代码</th><th>名称</th><th>上市日</th><th class="r">上市市值(亿)</th><th class="r">首日</th><th class="r">首周</th><th class="r">至今</th></tr></thead><tbody>
+      ${comps.map(c=>`<tr><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td>${c.listDate}</td><td class="r">${N(c.mcapListYi,1)}</td><td class="r ${CC(c.ret1)}">${F(c.ret1)}</td><td class="r ${CC(c.ret5)}">${F(c.ret5)}</td><td class="r ${CC(c.retNow)}">${F(c.retNow)}</td></tr>`).join('')}
+      </tbody></table></div>`:''}`;
+
+  // 绘制六维雷达图
+  const th=chartTheme();
+  if(CH_RADAR){CH_RADAR.dispose();CH_RADAR=null;}
+  CH_RADAR=echarts.init(document.getElementById('advRadar'));
+  CH_RADAR.setOption({
+    animationDuration:350,
+    radar:{
+      radius:'66%',
+      indicator:factors.map(f=>({name:f[0],max:100})),
+      axisName:{color:th.text,fontSize:10.5},
+      splitArea:{areaStyle:{color:[isDark()?'rgba(255,255,255,.02)':'rgba(43,95,138,.03)','transparent']}},
+      splitLine:{lineStyle:{color:th.grid}},
+      axisLine:{lineStyle:{color:th.axis}}
+    },
+    series:[{
+      type:'radar',
+      data:[{
+        value:factors.map(f=>f[1]),
+        name:t.name,
+        symbolSize:5,
+        lineStyle:{width:2,color:score>=72?th.up:score>=46?th.blue:th.down},
+        itemStyle:{color:score>=72?th.up:score>=46?th.blue:th.down},
+        areaStyle:{color:score>=72?'rgba(200,50,43,.18)':score>=46?'rgba(43,95,138,.18)':'rgba(31,138,95,.18)'}
+      }]
+    }]
+  });
 }
+
 async function init(){
-  const [a,b]=await Promise.all([fetch('./data/ipo.json').then(x=>x.json()),fetch('./data/subscribe.json').then(x=>x.json())]);
-  ALL=a;SUB=b;setupDateRange();render();intermediary();
-  $('#dateRange').oninput=()=>{render();intermediary()};
-  $('#mcapRange').oninput=()=>{render();intermediary()};
-  $('#mktTabs').onclick=e=>{const btn=e.target.closest('button');if(!btn)return;
+  const bust='?v='+Date.now();
+  const [a,b,m]=await Promise.all([
+    fetch('./data/ipo.json'+bust).then(x=>x.json()),
+    fetch('./data/subscribe.json'+bust).then(x=>x.json()),
+    fetch('./data/meta.json'+bust).then(x=>x.json()).catch(()=>({}))
+  ]);
+  ALL=a;SUB=b;META=m||{};
+  if(META.fx){
+    FX={HK:META.fx.HKDCNY||0.8563,US:META.fx.USDCNY||6.6975,A:1};
+    $('#fxHint').textContent=`L1统一汇率：HKD×${FX.HK} / USD×${FX.US} 折算`;
+  }
+  setupDateRange();renderQuickPicks();render();intermediary();
+
+  $('#dateRange').oninput=()=>{render();if(IMA_SCOPE==='range')intermediary();};
+  $('#mcapRange').oninput=()=>{render();};
+  $('#mktTabs').onclick=e=>{
+    const btn=e.target.closest('button');if(!btn)return;
     document.querySelectorAll('#mktTabs button').forEach(x=>x.classList.remove('on'));btn.classList.add('on');
-    MKT=btn.dataset.m;render();intermediary();};
-  $('#advBtn').onclick=advise;$('#stockInput').onkeydown=e=>{if(e.key==='Enter')advise()};
-  const _q=new URLSearchParams(location.search).get('q');if(_q)$('#stockInput').value=_q;
+    MKT=btn.dataset.m;render();intermediary();
+  };
+  $('#imaScope').onclick=e=>{
+    const btn=e.target.closest('button');if(!btn)return;
+    $('#imaScope').querySelectorAll('button').forEach(x=>x.classList.remove('on'));btn.classList.add('on');
+    IMA_SCOPE=btn.dataset.s;intermediary();
+  };
+  $('#advBtn').onclick=advise;
+  $('#stockInput').onkeydown=e=>{if(e.key==='Enter')advise();};
+  const _q=new URLSearchParams(location.search).get('q');
+  if(_q){$('#stockInput').value=_q;advise();}
+  else if(SUB.length){$('#stockInput').value=SUB[0].code;advise();}
   const ub=$('#btnUpdate');if(ub)ub.onclick=doUpdate;
-  advise();
+  window.addEventListener('resize',()=>{
+    [CH_STAGE,CH_SECTOR,CH_SPONSOR,CH_RADAR].forEach(c=>{if(c)c.resize();});
+  });
 }
-/* ===== 云端更新 ===== */
+
+/* ===== 云端更新 (与 index.html 统一逻辑) ===== */
 const WF_URL='https://api.github.com/repos/kaizhu2/workbuddy/actions/workflows/ipo-update.yml';
-function ghToken(){try{return sessionStorage.getItem('ipo_gh_token')||''}catch(e){return ''}}
+function ghToken(){
+  try{
+    return localStorage.getItem('wb_gh_pat')||localStorage.getItem('longshort_gh_token')||
+           localStorage.getItem('stock_gh_token')||sessionStorage.getItem('ipo_gh_token')||'';
+  }catch(e){return '';}
+}
 async function doUpdate(){
-  const btn=$('#btnUpdate');btn.disabled=true;btn.textContent='更新中…';
+  const btn=$('#btnUpdate');btn.disabled=true;btn.textContent='提交中…';
   let tok=ghToken();
   try{
     if(!tok){
-      tok=(window.prompt('请输入 GitHub Personal Access Token（仅需一次，仅保存在当前浏览器会话，用于触发云端更新任务）：\n\n可在 https://github.com/settings/tokens 生成，需 Repo/Actions 权限。','')||'').trim();
-      if(!tok){btn.disabled=false;btn.textContent='更新';alert('未输入 Token，已取消更新。');return;}
-      try{sessionStorage.setItem('ipo_gh_token',tok)}catch(e){}
+      tok=(window.prompt('请输入 GitHub Personal Access Token（仅需一次，保存在本机浏览器，用于触发云端更新任务）：\n\n需具备 repo / actions 权限。','')||'').trim();
+      if(!tok){btn.disabled=false;btn.textContent='更新';return;}
+      try{localStorage.setItem('wb_gh_pat',tok);}catch(e){}
     }
     const H={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'};
+    const dispatchTs=Date.now();
     const resp=await fetch(WF_URL+'/dispatches',{method:'POST',headers:H,body:JSON.stringify({ref:'main'})});
-    if(!resp.ok&&resp.status!==204)throw new Error('触发失败 HTTP '+resp.status+'（请检查 Token 权限）');
-    btn.textContent='已提交';
+    if(resp.status===401||resp.status===403){
+      try{localStorage.removeItem('wb_gh_pat');sessionStorage.removeItem('ipo_gh_token');}catch(e){}
+      throw new Error('Token 无效或无权限（已清除缓存，请重试）');
+    }
+    if(!resp.ok&&resp.status!==204)throw new Error('触发失败 HTTP '+resp.status);
+    btn.textContent='排队中…';
+    let targetId=null;
     const t0=Date.now();
-    while(Date.now()-t0<8*60*1000){
-      await new Promise(r=>setTimeout(r,15000));
-      const runs=await (await fetch(WF_URL+'/runs?per_page=1',{headers:H})).json();
-      const run=runs.workflow_runs&&runs.workflow_runs[0];
-      if(run&&run.status==='completed'){
-        alert(run.conclusion==='success'?'IPO 数据更新完成，页面将刷新。':'更新任务结束('+run.conclusion+')，页面将刷新。');
+    while(Date.now()-t0<12*60*1000){
+      await new Promise(r=>setTimeout(r,12000));
+      const runs=await (await fetch(WF_URL+'/runs?per_page=5&t='+Date.now(),{headers:H})).json();
+      const list=runs.workflow_runs||[];
+      const run=targetId?list.find(x=>x.id===targetId):list.find(x=>new Date(x.created_at).getTime()>=dispatchTs-15000);
+      if(!run)continue;
+      targetId=run.id;
+      if(run.status==='in_progress')btn.textContent='抓取中…';
+      else if(run.status==='queued')btn.textContent='排队中…';
+      else if(run.status==='completed'){
+        if(run.conclusion==='success'){
+          btn.textContent='等待发布…';
+          await new Promise(r=>setTimeout(r,15000));
+          alert('IPO 数据更新完成，页面将刷新加载最新数据。');
+        }else{
+          alert('更新任务结束('+run.conclusion+')，请检查 GitHub Actions 日志。');
+        }
         break;
       }
     }
-    location.reload(true);
+    location.replace(location.pathname+'?v='+Date.now());
   }catch(e){alert('更新失败：'+e.message);btn.disabled=false;btn.textContent='更新';}
 }
 init();

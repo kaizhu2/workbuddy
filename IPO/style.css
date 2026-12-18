@@ -183,3 +183,71 @@ footer{border-top:1px solid var(--line);background:#fff;margin-top:44px;padding:
 
 /* 建议中的庄股高发中介 highlight */
 .sus-hit{color:#c0392b;background:rgba(200,50,43,.10);border-radius:4px;padding:1px 5px;font-weight:700}
+
+/* ===== 升级样式：全景图表区 / 解禁预警 / 快捷筛选 / 拆合股标签 / 认购建议雷达图 ===== */
+.viz-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin:14px 0 16px}
+@media(max-width:960px){.viz-grid{grid-template-columns:1fr}}
+.viz-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+.viz-card .vhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.viz-card .vtitle{font-size:13px;font-weight:700;color:var(--ink)}
+.viz-card .vsub{font-size:11px;color:var(--ink3)}
+.viz-chart{width:100%;height:240px}
+.viz-chart-lg{width:100%;height:290px}
+
+.viz-grid-3{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 16px}
+@media(max-width:960px){.viz-grid-3{grid-template-columns:1fr}}
+.viz-grid-3 .viz-wide{grid-column:1 / -1}
+
+/* 近期解禁预警条 */
+.lock-strip{background:var(--panel);border:1px solid var(--line);border-left:3px solid #d97706;border-radius:12px;padding:12px 16px;margin:12px 0 14px;box-shadow:var(--shadow)}
+.lock-strip-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.lock-strip-hd b{font-size:12.5px;color:var(--ink)}
+.lock-strip-hd span{font-size:11px;color:var(--ink3)}
+.lock-pills{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.lock-pill{flex:0 0 auto;background:#fafbfc;border:1px solid var(--line);border-radius:9px;padding:7px 11px;cursor:pointer;transition:.15s;min-width:168px}
+.lock-pill:hover{border-color:var(--blue);background:#eef4fa}
+.lock-pill .lp-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink)}
+.lock-pill .lp-t{font-size:10.5px;font-weight:700;color:#c0392b;background:rgba(200,50,43,.10);padding:1px 6px;border-radius:4px;white-space:nowrap}
+.lock-pill .lp-meta{font-size:10.5px;color:var(--ink3);margin-top:3px;white-space:nowrap}
+
+/* 快捷筛选 chips */
+.filter-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.fchip{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer;transition:.15s}
+.fchip:hover{border-color:var(--blue);color:var(--blue)}
+.fchip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn-ghost{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn-ghost:hover{border-color:var(--blue);color:var(--blue)}
+
+/* 拆合股标识 */
+.badge-split{display:inline-block;font-size:9px;font-weight:700;background:rgba(43,95,138,.12);color:var(--blue);border-radius:4px;padding:0 4px;margin-left:3px;vertical-align:middle;cursor:help}
+.badge-warn{display:inline-block;font-size:9px;font-weight:700;background:rgba(217,119,6,.14);color:#b45309;border-radius:4px;padding:0 4px;margin-left:3px;vertical-align:middle}
+
+/* 认购建议优化：快捷新股标签 + 雷达图 + 因子条 + 可比案例 */
+.quick-picks{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.qp-btn{border:1px solid var(--line);background:#f8f9fb;color:var(--ink2);border-radius:7px;padding:4px 9px;font-size:11px;cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:4px}
+.qp-btn:hover,.qp-btn.on{border-color:var(--blue);background:#eef4fa;color:var(--blue);font-weight:600}
+.qp-dot{width:6px;height:6px;border-radius:50%;background:#10b981;display:inline-block}
+.qp-dot.soon{background:#f59e0b}
+.qp-dot.listed{background:#94a3b8}
+
+.adv-body{display:grid;grid-template-columns:230px 1fr;gap:14px;align-items:center;margin-top:12px}
+@media(max-width:780px){.adv-body{grid-template-columns:1fr}}
+.radar-box{width:100%;height:210px}
+.factor-list{display:flex;flex-direction:column;gap:7px}
+.factor-row{display:grid;grid-template-columns:96px 1fr 42px;gap:8px;align-items:center;font-size:11.5px}
+.factor-row .fn{color:var(--ink2);font-weight:600;white-space:nowrap}
+.factor-row .fb{height:7px;background:#edf0f3;border-radius:4px;overflow:hidden}
+.factor-row .fb i{display:block;height:100%;border-radius:4px;transition:width .25s}
+.factor-row .fv{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+.comp-box{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.comp-box h5{margin:0 0 6px;font-size:11.5px;color:var(--ink2)}
+.seg-toggle{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}
+.seg-toggle button{border:0;background:#fff;color:var(--ink2);padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer}
+.seg-toggle button.on{background:var(--ink);color:#fff}
+
+/* 暗色模式适配补充 */
+[data-theme="dark"] .viz-card,[data-theme="dark"] .lock-strip,[data-theme="dark"] .advice-input,[data-theme="dark"] .slider-card{background:var(--panel);border-color:var(--line)}
+[data-theme="dark"] .lock-pill,[data-theme="dark"] .qp-btn,[data-theme="dark"] .fchip,[data-theme="dark"] .btn-ghost,[data-theme="dark"] .seg-toggle button{background:var(--bg2,#1b222c);border-color:var(--line);color:var(--ink2)}
+[data-theme="dark"] .fchip.on,[data-theme="dark"] .seg-toggle button.on{background:var(--blue);color:#fff}
+[data-theme="dark"] .factor-row .fb{background:rgba(255,255,255,.08)}
