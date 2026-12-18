@@ -10,7 +10,12 @@ on:
     - cron: "17 2 * * 1-5"    # 北京/香港 10:17（T+1 披露后主时点）
     - cron: "43 5 * * 1-5"    # 北京/香港 13:43（午间补漏）
     - cron: "53 8 * * 1-5"    # 北京/香港 16:53（收盘后兜底）
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      budget_sec:
+        description: "港交所持股抓取时间预算(秒，默认1200)"
+        required: false
+        default: "1200"
 
 permissions:
   contents: write
@@ -22,12 +27,12 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
-          token: ${{ secrets.CCASS_TOKEN || github.token }}
-          fetch-depth: 1
+          token: ${{ secrets.CCASS_TOKEN || secrets.FULL_UPDATE_TOKEN || github.token }}
+          fetch-depth: 50
 
       - uses: actions/setup-python@v5
         with:
@@ -49,10 +54,10 @@ jobs:
         working-directory: CCASS/_pipeline
         env:
           CCASS_WORKERS: "8"
-          CCASS_BUDGET: "1200"
+          CCASS_BUDGET: ${{ github.event.inputs.budget_sec || '1200' }}
         run: python holdings_update.py
 
-      - name: Commit & push if changed
+      - name: Commit & push if changed (conflict-free)
         run: |
           if [ "${{ steps.daily.outcome }}" = "failure" ] && [ "${{ steps.holdings.outcome }}" = "failure" ]; then
             echo "::error::daily_update 与 holdings_update 均失败，终止提交"
@@ -65,8 +70,20 @@ jobs:
             echo "无实质增量，跳过提交"
             exit 0
           fi
-          # 同步刷新首页 updates.json 中的 ccass 时间戳（HKT）
-          python3 - << 'PY'
+          HKT_DAY=$(TZ=Asia/Hong_Kong date +%F)
+          git commit -m "data(ccass): 异动看板+托管方多维榜单每日更新 ${HKT_DAY}"
+
+          # 推送重试：先对仅含 CCASS/ 文件的提交做 rebase（与其他 30+ workflow 零文件重叠），
+          # rebase 完成后再基于最新 origin/main 刷新 updates.json 并 amend，彻底杜绝 updates.json 合并冲突。
+          pushed=0
+          for i in 1 2 3 4 5; do
+            git fetch origin main
+            if ! git rebase -X ours origin/main; then
+              git rebase --abort 2>/dev/null || true
+              sleep $((6*i + RANDOM%5))
+              continue
+            fi
+            python3 - << 'PY'
           import json
           from datetime import datetime, timedelta, timezone
           from pathlib import Path
@@ -76,14 +93,16 @@ jobs:
               u.setdefault("items", {})["ccass"] = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
               p.write_text(json.dumps(u, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
           PY
-          git add updates.json
-          HKT_DAY=$(TZ=Asia/Hong_Kong date +%F)
-          git commit -m "data(ccass): 异动看板+托管方多维榜单每日更新 ${HKT_DAY}"
-          pushed=0
-          for i in 1 2 3 4 5; do
-            git fetch --depth=10 origin main
-            git rebase origin/main || { git rebase --abort; sleep $((6*i + RANDOM%5)); continue; }
-            if git push origin HEAD:main; then pushed=1; break; fi
+            git add updates.json
+            git commit --amend --no-edit
+            if git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            # 若 push 因并发失败，先将 updates.json 还原到 origin/main 状态，避免下轮 rebase 冲突
+            git checkout origin/main -- updates.json 2>/dev/null || true
+            git add updates.json
+            git commit --amend --no-edit
             echo "push 第 $i 次失败，退避重试…"; sleep $((6*i + RANDOM%5))
           done
           if [ "$pushed" != "1" ]; then

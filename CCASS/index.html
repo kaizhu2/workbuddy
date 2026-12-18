@@ -982,6 +982,11 @@ async function renderLivePicks(){
     document.getElementById("live-long-table").innerHTML = lh;
     document.getElementById("live-short-table").innerHTML = sh;
     if(st) st.textContent = p.asof ? (`持股日 ${p.asof} · 覆盖 ${p.n||0} 只港股 · 生成 ${p.generated||"—"}`) : "";
+    if(p.generated){
+      const stamp = document.querySelector(".upd-stamp b");
+      const curT = stamp ? stamp.textContent.trim() : "";
+      if(stamp && (!curT || curT==="—" || p.generated > curT)) stamp.textContent = p.generated;
+    }
   }catch(e){
     if(st) st.textContent = "实时强度榜数据未生成："+e.message;
   }
@@ -1049,6 +1054,24 @@ if(optIs) optIs.textContent=`按 IS(${IS_TAG}) t 值`;
 if(optOos) optOos.textContent=`按 OOS(${OOS_TAG}) t 值`;
 renderCompNote(); buildTop(); renderDash(); renderStyle(); renderLS(); renderTop(); renderParts();
 renderLivePicks(); renderCompositeModel();
+// 防止浏览器/CDN缓存旧版 data.js：异步拉取无缓存最新版，若有更新则热刷新看板与时间戳
+(async function checkFreshDataJs(){
+  try{
+    const r = await fetch("./data.js?t="+Date.now(), {cache:"no-store"});
+    if(!r.ok) return;
+    const txt = await r.text();
+    const m = txt.match(/window\.CCASS_DATA\s*=\s*(\{[\s\S]*\})\s*;?\s*$/);
+    if(!m) return;
+    const fresh = JSON.parse(m[1]);
+    if(fresh && (fresh.asof !== D.asof || fresh.generated !== D.generated)){
+      Object.assign(D, fresh);
+      DASH = (D.dash||[]).map(d=>({...d}));
+      renderDash();
+      const stamp = document.querySelector(".upd-stamp b");
+      if(stamp && D.generated) stamp.textContent = String(D.generated).slice(0,16).replace("T"," ");
+    }
+  }catch(e){}
+})();
 window.addEventListener("resize",()=>{ Object.values(CHARTS).forEach(c=>c && c.resize && c.resize()); });
 </script>
 <script src="../nav-edit.js" defer></script>
