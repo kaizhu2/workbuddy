@@ -1,8 +1,8 @@
 /* MoM Excel 自动上传与 GitHub Actions 触发接口 (mom/upload.js)
- * 支持：
- *   1) 在页面直接拖拽上传 YYYYMMDD.xlsx / YYYYMMDD.hk2.xlsx 到 kaizhu2/workbuddy/mom/raw/
- *   2) 自动触发 .github/workflows/mom-data-update.yml 并实时轮询构建状态
- *   3) Token 统一读写浏览器 localStorage('wb_gh_pat')，不在源码中硬编码明文 PAT
+ * 升级特性：
+ *   1) 多份 Excel 打包为单次原子提交，避免重复触发并取消 Actions
+ *   2) 依次等待 mom-data-update 与 GitHub Pages 发布完成后再带防缓存参数刷新页面
+ *   3) Token 仅保存在本机浏览器 localStorage('wb_gh_pat')
  */
 (function () {
   'use strict';
@@ -113,54 +113,106 @@
     });
   }
 
-  async function uploadSingleFile(file) {
-    var path = 'mom/raw/' + file.name;
-    var sha = null;
-    try {
-      var existing = await ghFetch('/contents/' + encodeURIComponent(path).replace(/%2F/g, '/') + '?ref=' + BRANCH);
-      sha = existing.sha;
-    } catch (e) {
-      if (e.status !== 404) throw e;
+  // 将多份 Excel 合并为单次原子提交，避免连续触发多次冲突工作流
+  async function uploadBatchAtomic(files) {
+    var treeEntries = [];
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      log('正在上传 <b>' + f.name + '</b> (' + (i + 1) + '/' + files.length + ')…');
+      var b64 = await readBase64(f);
+      var blob = await ghFetch('/git/blobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: b64, encoding: 'base64' })
+      });
+      treeEntries.push({
+        path: 'mom/raw/' + f.name,
+        mode: '100644',
+        type: 'blob',
+        sha: blob.sha
+      });
     }
-    var content = await readBase64(file);
-    var body = {
-      message: 'data(mom): upload ' + file.name,
-      content: content,
-      branch: BRANCH
-    };
-    if (sha) body.sha = sha;
-    await ghFetch('/contents/' + encodeURIComponent(path).replace(/%2F/g, '/'), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
+
+    var names = files.map(function (f) { return f.name; }).join(', ');
+    for (var attempt = 1; attempt <= 5; attempt++) {
+      var ref = await ghFetch('/git/ref/heads/' + BRANCH);
+      var baseSha = ref.object.sha;
+      var baseCommit = await ghFetch('/git/commits/' + baseSha);
+      var newTree = await ghFetch('/git/trees', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ base_tree: baseCommit.tree.sha, tree: treeEntries })
+      });
+      var newCommit = await ghFetch('/git/commits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'data(mom): batch upload ' + names,
+          tree: newTree.sha,
+          parents: [baseSha]
+        })
+      });
+      try {
+        await ghFetch('/git/refs/heads/' + BRANCH, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sha: newCommit.sha, force: false })
+        });
+        log('✓ 全部 ' + files.length + ' 份文件已合并为单次提交 <code>' + newCommit.sha.slice(0, 7) + '</code>');
+        return newCommit.sha;
+      } catch (e) {
+        if (attempt === 5) throw e;
+        log('主分支有并发写入，正在重试合并（第 ' + attempt + ' 次）…');
+        await new Promise(function (r) { setTimeout(r, 2500); });
+      }
+    }
   }
 
-  async function pollWorkflow() {
-    log('等待 GitHub Actions (<code>' + WF + '</code>) 自动解析合并…');
-    for (var i = 0; i < 30; i++) {
-      await new Promise(function (r) { setTimeout(r, 5000); });
-      try {
-        var res = await ghFetch('/actions/workflows/' + WF + '/runs?branch=' + BRANCH + '&per_page=1');
-        var run = res.workflow_runs && res.workflow_runs[0];
-        if (!run) continue;
-        if (run.status === 'completed') {
-          if (run.conclusion === 'success') {
-            log('<b>构建成功！</b>GitHub Pages 约 20–40 秒生效，即将自动刷新页面…');
-            setTimeout(function () { location.reload(); }, 15000);
-          } else {
-            log('构建结束但状态为：' + run.conclusion + '（<a href="' + run.html_url + '" target="_blank">查看日志</a>）', true);
-          }
+  async function pollBuildAndPages(startIso) {
+    log('1/2 等待 <code>' + WF + '</code> 解析并合并数据…');
+    var dataDoneAt = null;
+
+    for (var i = 0; i < 40; i++) {
+      await new Promise(function (r) { setTimeout(r, 4000); });
+      var res = await ghFetch('/actions/workflows/' + WF + '/runs?branch=' + BRANCH + '&per_page=3');
+      var runs = (res.workflow_runs || []).filter(function (r) { return r.created_at >= startIso; });
+      var run = runs[0];
+      if (!run) continue;
+      if (run.status === 'completed') {
+        if (run.conclusion === 'success') {
+          dataDoneAt = run.updated_at || new Date().toISOString();
+          log('✓ 数据合并完成！2/2 等待 GitHub Pages 静态站点发布…');
+          break;
+        } else if (run.conclusion !== 'cancelled') {
+          log('构建失败：' + run.conclusion + '（<a href="' + run.html_url + '" target="_blank">查看日志</a>）', true);
           return;
-        } else {
-          log('Actions 状态：' + run.status + '…');
         }
-      } catch (e) {
-        log('轮询状态失败：' + e.message, true);
+      }
+    }
+
+    if (!dataDoneAt) {
+      log('等待构建超时，请稍后点击浏览器刷新查看。');
+      return;
+    }
+
+    // 等待 pages build and deployment 完成
+    for (var j = 0; j < 35; j++) {
+      await new Promise(function (r) { setTimeout(r, 4000); });
+      var pres = await ghFetch('/actions/runs?branch=' + BRANCH + '&per_page=8');
+      var prun = (pres.workflow_runs || []).find(function (r) {
+        return r.name === 'pages build and deployment' && r.created_at >= startIso;
+      });
+      if (!prun) continue;
+      if (prun.status === 'completed' && prun.conclusion === 'success') {
+        log('<b>✓ 发布完成！正在刷新加载最新截面日期…</b>');
+        setTimeout(function () {
+          location.href = location.pathname + '?v=' + Date.now();
+        }, 1200);
         return;
       }
     }
-    log('轮询超时，请稍后手动刷新页面查看最新数据。');
+    log('站点发布接近完成，正在刷新页面…');
+    location.href = location.pathname + '?v=' + Date.now();
   }
 
   openBtn.addEventListener('click', function () {
@@ -191,15 +243,12 @@
     if (!valid.length) return;
     startBtn.disabled = true;
     logBox.innerHTML = '';
+    var startIso = new Date(Date.now() - 5000).toISOString();
     try {
-      for (var i = 0; i < valid.length; i++) {
-        log('正在上传 <b>' + valid[i].name + '</b> 至 <code>mom/raw/</code>…');
-        await uploadSingleFile(valid[i]);
-        log('✓ 已上传 <b>' + valid[i].name + '</b>');
-      }
+      await uploadBatchAtomic(valid);
       pendingFiles = [];
       renderFileList();
-      await pollWorkflow();
+      await pollBuildAndPages(startIso);
     } catch (e) {
       log('上传失败：' + e.message, true);
     } finally {
@@ -210,6 +259,7 @@
   triggerBtn.addEventListener('click', async function () {
     if (tokInp.value.trim()) setTok(tokInp.value);
     logBox.innerHTML = '';
+    var startIso = new Date(Date.now() - 5000).toISOString();
     try {
       log('正在触发 <code>' + WF + '</code> 重建数据…');
       await ghFetch('/actions/workflows/' + WF + '/dispatches', {
@@ -217,7 +267,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ref: BRANCH })
       });
-      await pollWorkflow();
+      await pollBuildAndPages(startIso);
     } catch (e) {
       log('触发失败：' + e.message, true);
     }

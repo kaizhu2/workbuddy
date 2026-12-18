@@ -380,8 +380,27 @@
   </div>
 </div>
 
-<script src="./data.js"></script>
-<script src="./app.js"></script>
-<script src="./upload.js"></script>
+<script>
+(function () {
+  var bust = '?v=' + Date.now();
+  fetch('./data.json' + bust, { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) { window.MOM_DATA = d; loadApp(); })
+    .catch(function () {
+      var s = document.createElement('script');
+      s.src = './data.js' + bust;
+      s.onload = loadApp;
+      document.body.appendChild(s);
+    });
+  function loadApp() {
+    ['./app.js', './upload.js'].forEach(function (src) {
+      var s = document.createElement('script');
+      s.src = src + bust;
+      s.async = false;
+      document.body.appendChild(s);
+    });
+  }
+})();
+</script>
 </body>
 </html>
