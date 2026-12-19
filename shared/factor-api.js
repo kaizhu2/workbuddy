@@ -67,15 +67,19 @@
     var mk = String(mkt || '').toUpperCase();
     if (!_histPromises[mk]) {
       var hUrl = basePath() + 'hist_' + mk.toLowerCase() + '.json';
-      _histPromises[mk] = (global.WBFetch
-        ? global.WBFetch.fetchJSON(hUrl, { timeoutMs: 45000 })
-        : fetch(hUrl).then(function (r) {
-            if (!r.ok) throw new Error('hist_' + mk.toLowerCase() + '.json HTTP ' + r.status);
-            return r.json();
-          })).catch(function (err) {
-            _histPromises[mk] = null;
-            throw err;
-          });
+      var relUrl = './data/hist_' + mk.toLowerCase() + '.json';
+      var fetchDirect = function (u) {
+        return fetch(u, { cache: 'default' }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status + ' (' + u + ')');
+          return r.json();
+        });
+      };
+      _histPromises[mk] = fetchDirect(hUrl)
+        .catch(function () { return fetchDirect(relUrl); })
+        .catch(function (err) {
+          _histPromises[mk] = null;
+          throw err;
+        });
     }
     return _histPromises[mk];
   }
@@ -104,7 +108,17 @@
     });
   }
 
-  function getHistory(ticker) {
+  function getHistory(ticker, optMeta, optDims) {
+    if (optMeta && optMeta.m && optMeta.c) {
+      return loadMarketHist(optMeta.m).then(function (hist) {
+        return {
+          meta: optMeta,
+          dimensions: optDims || (_summaryData && _summaryData.dimensions) || [],
+          dates: hist.dates || [],
+          series: (hist.stocks && hist.stocks[optMeta.c]) || {}
+        };
+      });
+    }
     return loadSummary().then(function (summ) {
       var cid = normalizeCode(ticker);
       var meta = _stockMap[cid];
@@ -113,7 +127,7 @@
         return {
           meta: meta,
           dimensions: summ.dimensions,
-          dates: hist.dates,
+          dates: hist.dates || [],
           series: (hist.stocks && hist.stocks[meta.c]) || {}
         };
       });
@@ -162,6 +176,7 @@
     normalizeCode: normalizeCode,
     loadSummary: loadSummary,
     getStockMeta: getStockMeta,
+    loadMarketHist: loadMarketHist,
     getHistory: getHistory,
     getScore: getScore
   };
