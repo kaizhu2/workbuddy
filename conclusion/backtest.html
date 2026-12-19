@@ -40,18 +40,18 @@
 </header>
 
 <div class="wrap">
-  <h1>24 维多因子回测综合分析 <span>1周 / 2周 / 4周多周期 · Long-Only 与 Long-Short 真实换手扣费验证</span></h1>
+  <h1>24 维多因子 3 年回测综合分析 <span>2024-01 ~ 2026-11 完整三年 · 1周 / 2周 / 4周多周期 · 前复权与真实换手扣费验证</span></h1>
   <p class="lead">严格遵循步进样本外检验（IS: 2024-01 ~ 2025-06 训练权重，OOS: 2025-06 ~ 2026-12 样本外测试），按真实每期单边换手率扣除 30bps 双边交易成本，空头腿额外扣除年化 150bps 融券费用。</p>
 
   <!-- 1. HORIZON COMPARISON TABLE -->
   <div class="panel pad" style="margin-bottom:16px;border-left:4px solid var(--blue,#2b5f8a)">
-    <h3 style="margin:0 0 10px">一、持仓期限对比：1 周 vs 2 周 vs 4 周（全市场 1,501 只 OOS 真实换手扣费）</h3>
+    <h3 style="margin:0 0 10px" id="hzTblTitle">一、持仓期限对比：1 周 vs 2 周 vs 4 周（全市场 1,501 只 · 完整 3 年真实换手扣费）</h3>
     <div class="tblwrap">
       <table>
         <thead>
           <tr>
             <th>持仓周期</th>
-            <th class="num">OOS IC</th>
+            <th class="num">Rank IC</th>
             <th class="num">ICIR</th>
             <th class="num">单期 / 年化换手</th>
             <th class="num">多头扣费前</th>
@@ -66,10 +66,16 @@
         <tbody id="hzBody"></tbody>
       </table>
     </div>
-    <p class="mut" style="font-size:12px;margin:8px 0 0"><b>核心结论：</b>缩短至 1 周或 2 周时，单期 Rank IC 从 4 周的 +0.0490 降至 +0.0238~+0.0251，且年化换手率由 5.4x 飙升至 8.0x~11.7x，导致多空策略净年化被交易与融券成本侵蚀约 10%/年；<b>4 周为当前 24 维模型的收益-成本最优甜点持仓期</b>，多头净年化 +25.91%（夏普 1.18）、多空净年化 +30.55%（夏普 1.50）。</p>
+    <p class="mut" style="font-size:12px;margin:8px 0 0" id="hzConclusion">正在加载 3 年多周期回测结论…</p>
   </div>
 
   <!-- 2. INTERACTIVE EQUITY CURVE & QUINTILES -->
+  <div class="ctl-bar">
+    <span class="mut" style="font-size:12.5px">回测区间：</span>
+    <button class="pill on" data-win="full_3y">完整 3 年 (2024-01~2026-11)</button>
+    <button class="pill" data-win="oos">仅样本外 OOS (2025-06~2026-11)</button>
+    <button class="pill" data-win="is">仅样本内 IS (2024-01~2025-06)</button>
+  </div>
   <div class="ctl-bar">
     <span class="mut" style="font-size:12.5px">选择持仓周期：</span>
     <button class="pill" data-hz="1W">1 周 (周频调仓)</button>
@@ -121,7 +127,7 @@
     <div class="tblwrap">
       <table>
         <thead>
-          <tr><th>维度名称</th><th>来源卡片</th><th>频率 / PIT滞后</th><th>适用市场</th><th class="num">IS IC</th><th class="num">IS ICIR</th><th class="num">OOS IC</th><th class="num">OOS ICIR</th><th class="num">OOS胜率</th><th class="num">A股权重</th><th class="num">港股权重</th><th class="num">美股权重</th></tr>
+          <tr><th>维度名称</th><th>来源卡片</th><th>频率 / PIT滞后</th><th>适用市场</th><th>3年覆盖 (A/HK/US)</th><th class="num">IS IC</th><th class="num">IS ICIR</th><th class="num">OOS IC</th><th class="num">OOS ICIR</th><th class="num">OOS胜率</th><th class="num">A股权重</th><th class="num">港股权重</th><th class="num">美股权重</th></tr>
         </thead>
         <tbody id="facBody"></tbody>
       </table>
@@ -135,16 +141,30 @@
   'use strict';
 
   var BT = null;
-  var curHz = '4W', curMk = 'ALL';
+  var curWin = 'full_3y', curHz = '4W', curMk = 'ALL';
   var eqInst = null, qInst = null;
+
+  function getHzMap() {
+    if (!BT) return null;
+    if (curWin === 'oos' && BT.horizons_oos) return BT.horizons_oos;
+    if (curWin === 'is' && BT.horizons_is) return BT.horizons_is;
+    return BT.horizons_3y || BT.horizons;
+  }
+  function winLabel() {
+    if (curWin === 'oos') return '样本外 OOS (' + (BT.oos_range ? BT.oos_range.join(' ~ ') : '2025-06 ~ 2026-11') + ')';
+    if (curWin === 'is') return '样本内 IS (' + (BT.is_range ? BT.is_range.join(' ~ ') : '2024-01 ~ 2025-06') + ')';
+    return '完整 3 年 (' + (BT.full_range ? BT.full_range.join(' ~ ') : '2024-01 ~ 2026-11') + ')';
+  }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function sgn(v, d, suf) { if (v == null || !isFinite(v)) return '—'; return (v > 0 ? '+' : '') + Number(v).toFixed(d == null ? 2 : d) + (suf || ''); }
 
   function renderStaticTables() {
+    var HM = getHzMap();
+    document.getElementById('hzTblTitle').textContent = '一、持仓期限对比：1 周 vs 2 周 vs 4 周（全市场 1,501 只 · ' + winLabel() + ' 真实换手扣费）';
     var hzLabels = { '1W': '1 周 (周频调仓)', '2W': '2 周 (双周调仓)', '4W': '4 周 (月频 · 最优)' };
     document.getElementById('hzBody').innerHTML = ['1W', '2W', '4W'].map(function (h) {
-      var x = BT.horizons[h].ALL;
+      var x = HM[h].ALL;
       var cls = h === '4W' ? ' class="hl-row"' : '';
       return '<tr' + cls + '><td><b>' + hzLabels[h] + '</b></td>' +
         '<td class="num">' + sgn(x.ic_mean, 4) + '</td><td class="num">' + sgn(x.icir, 2) + '</td>' +
@@ -158,9 +178,13 @@
         '<td class="num neg">' + x.ls_net.mdd.toFixed(2) + '%</td></tr>';
     }).join('');
 
+    var w1a = HM['1W'].ALL, w2a = HM['2W'].ALL, w4a = HM['4W'].ALL;
+    document.getElementById('hzConclusion').innerHTML =
+      '<b>核心结论（' + esc(winLabel()) + '）：</b>4 周调仓 Rank IC 为 <b>' + sgn(w4a.ic_mean, 4) + '</b>（ICIR ' + w4a.icir.toFixed(2) + '），年化换手仅 ' + w4a.ann_turnover_lo_x + 'x（低于 1W 的 ' + w1a.ann_turnover_lo_x + 'x 与 2W 的 ' + w2a.ann_turnover_lo_x + 'x）；<b>4 周仍为收益-成本最优持仓期</b>，多头扣费后年化 <b>' + sgn(w4a.lo_net.ann_ret, 2, '%') + '</b>（夏普 ' + w4a.lo_net.sharpe.toFixed(2) + '），多空扣费+融券后年化 <b>' + sgn(w4a.ls_net.ann_ret, 2, '%') + '</b>（夏普 ' + w4a.ls_net.sharpe.toFixed(2) + '，最大回撤 ' + w4a.ls_net.mdd.toFixed(2) + '%）。';
+
     var mkNames = { ALL: '全市场 (1,501只)', A: 'A股 (392只)', HK: '港股 (591只)', US: '美股 (518只)', TOP20_ALL: '全池 Top20 / Bot20 集中' };
     document.getElementById('mktMatBody').innerHTML = ['ALL', 'A', 'HK', 'US', 'TOP20_ALL'].map(function (mk) {
-      var w1 = BT.horizons['1W'][mk], w2 = BT.horizons['2W'][mk], w4 = BT.horizons['4W'][mk];
+      var w1 = HM['1W'][mk], w2 = HM['2W'][mk], w4 = HM['4W'][mk];
       return '<tr><td><b>' + mkNames[mk] + '</b></td>' +
         '<td class="num ' + (w1.ls_net.ann_ret >= 0 ? 'pos' : 'neg') + '">' + sgn(w1.ls_net.ann_ret, 2, '%') + '</td><td class="num">' + w1.ls_net.sharpe.toFixed(2) + '</td>' +
         '<td class="num ' + (w2.ls_net.ann_ret >= 0 ? 'pos' : 'neg') + '">' + sgn(w2.ls_net.ann_ret, 2, '%') + '</td><td class="num">' + w2.ls_net.sharpe.toFixed(2) + '</td>' +
@@ -174,8 +198,18 @@
       var wh = ((BT.weights || {}).HK || {})[dm.key] || 0;
       var wu = ((BT.weights || {}).US || {})[dm.key] || 0;
       var fw = function (v) { return v > 0 ? '<b>' + (v * 100).toFixed(1) + '%</b>' : '<span class="mut">—</span>'; };
+      var cv = (BT.coverage_3y || {})[dm.key] || {};
+      var fmtCv = function (mk) {
+        if (dm.markets.indexOf(mk) < 0) return '—';
+        var c = cv[mk];
+        if (!c || !c.weeks) return '<span class="neg">0w</span>';
+        var pct = Math.round(c.weeks / (c.total || 157) * 100);
+        return '<span class="' + (pct >= 85 ? 'pos' : (pct >= 55 ? '' : 'neg')) + '">' + c.weeks + 'w</span>';
+      };
+      var cvTxt = fmtCv('A') + ' / ' + fmtCv('HK') + ' / ' + fmtCv('US');
       return '<tr><td><b>' + esc(dm.name) + '</b> <span class="mut" style="font-size:11px">(' + dm.key + ')</span></td>' +
         '<td>' + esc(dm.card) + '</td><td>' + esc(dm.freq + ' · ' + dm.lag) + '</td><td>' + esc(dm.markets.join('/')) + '</td>' +
+        '<td class="num" style="font-size:11.5px">' + cvTxt + '</td>' +
         '<td class="num">' + (st.is_ic != null ? st.is_ic.toFixed(4) : '—') + '</td>' +
         '<td class="num">' + (st.is_icir != null ? st.is_icir.toFixed(2) : '—') + '</td>' +
         '<td class="num ' + ((st.oos_ic || 0) > 0 ? 'pos' : ((st.oos_ic || 0) < 0 ? 'neg' : '')) + '">' + (st.oos_ic != null ? st.oos_ic.toFixed(4) : '—') + '</td>' +
@@ -187,14 +221,14 @@
 
   function renderSelected() {
     if (!BT) return;
-    var x = BT.horizons[curHz][curMk];
+    var x = getHzMap()[curHz][curMk];
     document.getElementById('selKpis').innerHTML =
       '<div class="kpi"><div class="k">' + curHz + ' Rank IC / ICIR</div><div class="v num">' + sgn(x.ic_mean, 4) + '</div><div class="s">ICIR ' + x.icir.toFixed(2) + ' · 胜率 ' + x.ic_hit + '%</div></div>' +
       '<div class="kpi"><div class="k">多头扣费后年化</div><div class="v num ' + (x.lo_net.ann_ret >= 0 ? 'pos' : 'neg') + '">' + sgn(x.lo_net.ann_ret, 2, '%') + '</div><div class="s">夏普 ' + x.lo_net.sharpe.toFixed(2) + ' · 最大回撤 ' + x.lo_net.mdd.toFixed(1) + '%</div></div>' +
       '<div class="kpi"><div class="k">多空扣费+融券后年化</div><div class="v num ' + (x.ls_net.ann_ret >= 0 ? 'pos' : 'neg') + '">' + sgn(x.ls_net.ann_ret, 2, '%') + '</div><div class="s">夏普 ' + x.ls_net.sharpe.toFixed(2) + ' · 最大回撤 ' + x.ls_net.mdd.toFixed(1) + '%</div></div>' +
       '<div class="kpi"><div class="k">真实年化换手率</div><div class="v num">' + x.ann_turnover_lo_x + 'x</div><div class="s">每期单边换手 ' + x.avg_turnover_lo_pct + '% (' + x.periods + '期)</div></div>';
 
-    document.getElementById('eqTitle').textContent = curHz + ' · ' + curMk + ' 样本外净值曲线 (LO / LS / 空头腿 / 基准)';
+    document.getElementById('eqTitle').textContent = curHz + ' · ' + curMk + ' ' + winLabel() + ' 净值曲线';
     if (eqInst) { try { eqInst.dispose(); } catch (e) {} }
     eqInst = echarts.init(document.getElementById('eqChart'));
     eqInst.setOption({
@@ -204,7 +238,16 @@
       xAxis: { type: 'category', data: x.dates, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true } },
       yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } } },
       series: [
-        { name: '多空净值(扣费+融券)', type: 'line', data: x.curves.ls_net, smooth: true, showSymbol: false, lineStyle: { width: 2.5, color: '#2563eb' }, itemStyle: { color: '#2563eb' } },
+        {
+          name: '多空净值(扣费+融券)', type: 'line', data: x.curves.ls_net, smooth: true, showSymbol: false,
+          lineStyle: { width: 2.5, color: '#2563eb' }, itemStyle: { color: '#2563eb' },
+          markLine: (curWin === 'full_3y' && BT.oos_split_date) ? {
+            silent: true, symbol: ['none', 'none'],
+            lineStyle: { type: 'dashed', color: '#f59e0b', width: 1.5 },
+            label: { formatter: 'IS / OOS 分界', position: 'insideEndTop', fontSize: 10.5, color: '#d97706' },
+            data: [{ xAxis: (x.dates.find(function (d) { return d >= BT.oos_split_date; }) || BT.oos_split_date) }]
+          } : undefined
+        },
         { name: '多头净值(扣费后)', type: 'line', data: x.curves.lo_net, smooth: true, showSymbol: false, lineStyle: { width: 2.3, color: '#0d9488' }, itemStyle: { color: '#0d9488' } },
         { name: '多空扣费前(Gross)', type: 'line', data: x.curves.ls_gross, smooth: true, showSymbol: false, lineStyle: { width: 1.4, type: 'dotted', color: '#7c3aed' }, itemStyle: { color: '#7c3aed' } },
         { name: '全池等权基准', type: 'line', data: x.curves.bm, smooth: true, showSymbol: false, lineStyle: { width: 1.5, type: 'dashed', color: '#94a3b8' }, itemStyle: { color: '#94a3b8' } },
@@ -232,6 +275,12 @@
     });
   }
 
+  document.querySelectorAll('[data-win]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-win]').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on'); curWin = b.getAttribute('data-win'); renderStaticTables(); renderSelected();
+    });
+  });
   document.querySelectorAll('[data-hz]').forEach(function (b) {
     b.addEventListener('click', function () {
       document.querySelectorAll('[data-hz]').forEach(function (x) { x.classList.remove('on'); });

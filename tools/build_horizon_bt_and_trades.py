@@ -96,13 +96,24 @@ def main():
     stocks_list = summ["stocks"]
     stock_meta = {r["c"]: r for r in stocks_list}
 
-    # Load 21-dim weekly composite scores from hist_a/hk/us.json
+    # Load 24-dim weekly composite scores AND ed85b7d split-adjusted weekly px from hist_a/hk/us.json
     comp_21d = {}
+    weekly_px_hist = {}
+    dim_cov_3y = {"A": defaultdict(set), "HK": defaultdict(set), "US": defaultdict(set)}
     for mk in ("a", "hk", "us"):
+        mk_u = mk.upper()
         h = load_json(f"conclusion/data/hist_{mk}.json")
         for cid, obj in (h.get("stocks") or {}).items():
             if obj.get("comp"):
                 comp_21d[cid] = obj["comp"]
+            if obj.get("px"):
+                weekly_px_hist[cid] = obj["px"]
+            for dk, arr in obj.items():
+                if dk in ("comp", "px") or not isinstance(arr, list):
+                    continue
+                for wi, v in enumerate(arr):
+                    if v is not None:
+                        dim_cov_3y[mk_u][dk].add(wi)
 
     # Build 3y daily closes for all 1,501 stocks
     px_daily = {}
@@ -122,34 +133,46 @@ def main():
         if seq:
             px_daily[cid] = seq
 
-    print(f"[OHLCV] Fetching 3y daily closes for {len(uni['a'])} A-share stocks...")
-    def fetch_a(x):
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(x['yf_symbol'], safe='')}?range=3y&interval=1d"
-        try:
-            r = requests.get(url, headers=HEADERS, timeout=10)
-            res = r.json()["chart"]["result"][0]
-            ts = res.get("timestamp") or []
-            cl = res["indicators"]["quote"][0].get("close", [])
-            seq = []
-            for i, sec in enumerate(ts):
-                if i < len(cl) and cl[i] and cl[i] > 0:
-                    dt = (datetime.datetime.fromtimestamp(sec, datetime.timezone.utc) + datetime.timedelta(hours=8)).strftime("%Y-%m-%d")
-                    if dt >= START_ISO:
-                        seq.append((dt, float(cl[i])))
-            return x["raw_code"], seq
-        except Exception:
-            return x["raw_code"], []
+    a_cache_p = os.path.join(OUT_DIR, "_a_ohlcv_cache.json")
+    if os.path.exists(a_cache_p):
+        ac = json.load(open(a_cache_p, encoding="utf-8"))
+        for cid, seq in ac.items():
+            s2 = [(r[0], float(r[2])) for r in seq if len(r) >= 3 and float(r[2]) > 0]
+            if s2:
+                px_daily[cid] = s2
+        print(f"[OHLCV] Loaded cached forward-adjusted 3y A-share closes for {len(ac)} stocks")
+    else:
+        print(f"[OHLCV] Fetching 3y daily closes for {len(uni['a'])} A-share stocks...")
+        def fetch_a(x):
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(x['yf_symbol'], safe='')}?range=3y&interval=1d"
+            try:
+                r = requests.get(url, headers=HEADERS, timeout=10)
+                res = r.json()["chart"]["result"][0]
+                ts = res.get("timestamp") or []
+                cl = res["indicators"]["quote"][0].get("close", [])
+                seq = []
+                for i, sec in enumerate(ts):
+                    if i < len(cl) and cl[i] and cl[i] > 0:
+                        dt = (datetime.datetime.fromtimestamp(sec, datetime.timezone.utc) + datetime.timedelta(hours=8)).strftime("%Y-%m-%d")
+                        if dt >= START_ISO:
+                            seq.append((dt, float(cl[i])))
+                return x["raw_code"], seq
+            except Exception:
+                return x["raw_code"], []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
+            for cid, seq in ex.map(fetch_a, uni["a"]):
+                if seq:
+                    px_daily[cid] = seq
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
-        for cid, seq in ex.map(fetch_a, uni["a"]):
-            if seq:
-                px_daily[cid] = seq
-
-    # Pre-index weekly closes & trailing 20d annualized volatility
+    # Pre-index weekly closes (preferring ed85b7d split-adjusted hist_*.json px!) & trailing 20d annualized volatility
     weekly_px = {}
     ann_vol_20d = {}
-    for cid, seq in px_daily.items():
-        weekly_px[cid] = [asof_px(seq, dt) for dt in week_dates]
+    for cid in set(list(px_daily.keys()) + list(weekly_px_hist.keys())):
+        if cid in weekly_px_hist and len(weekly_px_hist[cid]) == n_weeks:
+            weekly_px[cid] = weekly_px_hist[cid]
+        elif cid in px_daily:
+            weekly_px[cid] = [asof_px(px_daily[cid], dt) for dt in week_dates]
+        seq = px_daily.get(cid) or []
         if len(seq) >= 22:
             closes = np.array([x[1] for x in seq[-22:]], dtype=float)
             rets = np.diff(closes) / closes[:-1]
@@ -281,36 +304,66 @@ def main():
             },
         }
 
-    horizons_out = {}
+    horizons_3y, horizons_oos, horizons_is = {}, {}, {}
     for H in (1, 2, 4):
         hk_key = f"{H}W"
-        horizons_out[hk_key] = {
-            "ALL": run_horizon(H, "ALL"),
-            "A": run_horizon(H, "A"),
-            "HK": run_horizon(H, "HK"),
-            "US": run_horizon(H, "US"),
-            "TOP20_ALL": run_horizon(H, "ALL", top_n=20),
+        horizons_3y[hk_key] = {
+            "ALL": run_horizon(H, "ALL", start_w=IS_START),
+            "A": run_horizon(H, "A", start_w=IS_START),
+            "HK": run_horizon(H, "HK", start_w=IS_START),
+            "US": run_horizon(H, "US", start_w=IS_START),
+            "TOP20_ALL": run_horizon(H, "ALL", start_w=IS_START, top_n=20),
         }
-        a = horizons_out[hk_key]["ALL"]
-        print(f"[OOS {hk_key} ALL] IC={a['ic_mean']:+.4f} ICIR={a['icir']:+.2f} | "
-              f"TO={a['avg_turnover_lo_pct']:4.1f}%/p ({a['ann_turnover_lo_x']:4.1f}x/yr) | "
-              f"LO Gross/Net={a['lo_gross']['ann_ret']:+6.2f}% / {a['lo_net']['ann_ret']:+6.2f}% (Sh {a['lo_net']['sharpe']:.2f}) | "
-              f"LS Gross/Net={a['ls_gross']['ann_ret']:+6.2f}% / {a['ls_net']['ann_ret']:+6.2f}% (Sh {a['ls_net']['sharpe']:.2f}) | "
-              f"Q1..Q5={a['quintiles_ann']}")
+        horizons_oos[hk_key] = {
+            "ALL": run_horizon(H, "ALL", start_w=OOS_START),
+            "A": run_horizon(H, "A", start_w=OOS_START),
+            "HK": run_horizon(H, "HK", start_w=OOS_START),
+            "US": run_horizon(H, "US", start_w=OOS_START),
+            "TOP20_ALL": run_horizon(H, "ALL", start_w=OOS_START, top_n=20),
+        }
+        horizons_is[hk_key] = {
+            "ALL": run_horizon(H, "ALL", start_w=IS_START, end_w=IS_END),
+            "A": run_horizon(H, "A", start_w=IS_START, end_w=IS_END),
+            "HK": run_horizon(H, "HK", start_w=IS_START, end_w=IS_END),
+            "US": run_horizon(H, "US", start_w=IS_START, end_w=IS_END),
+            "TOP20_ALL": run_horizon(H, "ALL", start_w=IS_START, end_w=IS_END, top_n=20),
+        }
+        a3 = horizons_3y[hk_key]["ALL"]
+        ao = horizons_oos[hk_key]["ALL"]
+        print(f"[3Y  {hk_key} ALL] IC={a3['ic_mean']:+.4f} ICIR={a3['icir']:+.2f} | "
+              f"LO Net={a3['lo_net']['ann_ret']:+6.2f}% (Sh {a3['lo_net']['sharpe']:.2f}) | "
+              f"LS Net={a3['ls_net']['ann_ret']:+6.2f}% (Sh {a3['ls_net']['sharpe']:.2f}) | Q1..Q5={a3['quintiles_ann']}")
+        print(f"[OOS {hk_key} ALL] IC={ao['ic_mean']:+.4f} ICIR={ao['icir']:+.2f} | "
+              f"LO Net={ao['lo_net']['ann_ret']:+6.2f}% (Sh {ao['lo_net']['sharpe']:.2f}) | "
+              f"LS Net={ao['ls_net']['ann_ret']:+6.2f}% (Sh {ao['ls_net']['sharpe']:.2f}) | Q1..Q5={ao['quintiles_ann']}")
 
-    for mk in ("A", "HK", "US"):
-        print(f"  [{mk} 1W vs 2W vs 4W LS Net]: " + " | ".join(
-            f"{H}W: Ann {horizons_out[f'{H}W'][mk]['ls_net']['ann_ret']:+.2f}% Sh {horizons_out[f'{H}W'][mk]['ls_net']['sharpe']:.2f} (LO Net {horizons_out[f'{H}W'][mk]['lo_net']['ann_ret']:+.2f}%)"
-            for H in (1, 2, 4)
-        ))
+    cov_summary = {}
+    for dm in summ["dimensions"]:
+        dk = dm["key"]
+        cov_summary[dk] = {}
+        for mk_u in ("A", "HK", "US"):
+            ws = sorted(dim_cov_3y[mk_u].get(dk) or [])
+            cov_summary[dk][mk_u] = {
+                "weeks": len(ws),
+                "total": n_weeks,
+                "start": week_dates[ws[0]] if ws else None,
+                "end": week_dates[ws[-1]] if ws else None,
+            }
 
     bt_full = {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "generated_at": datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M"),
         "asof": week_dates[-1],
+        "full_range": [week_dates[IS_START], week_dates[-2]],
+        "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[-2]],
+        "oos_split_date": week_dates[OOS_START],
         "cost_model": "双边交易成本 30bps × 真实换手率 + 空头腿年化融券费 150bps",
-        "horizons": horizons_out,
+        "horizons": horizons_3y,
+        "horizons_3y": horizons_3y,
+        "horizons_oos": horizons_oos,
+        "horizons_is": horizons_is,
+        "coverage_3y": cov_summary,
         "summary_17d_vs_21d": {
             "oos_17d": summ["backtest"].get("oos_17d"),
             "oos_21d": summ["backtest"].get("oos_opt"),

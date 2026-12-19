@@ -1443,7 +1443,10 @@ def main():
     fund_panel, n_fund = fetch_card_panel("fundamental", stocks, week_dates, REPO)
     if n_fund > 0:
         for c in stocks:
-            raw_panel[c]["fundamental"] = fund_panel.get(c) or [None] * n_weeks
+            fp = fund_panel.get(c)
+            if fp:
+                cur_f = raw_panel[c]["fundamental"]
+                raw_panel[c]["fundamental"] = [fp[wi] if (wi < len(fp) and fp[wi] is not None) else cur_f[wi] for wi in range(n_weeks)]
     print(f"[CardAdapter] fundamental loaded via fetch_card_panel for {n_fund} stocks")
 
     # Forward returns (4-week horizon, both T+0 close and T+1 execution!)
