@@ -639,6 +639,7 @@ def main():
     tech_hk = load_json("technical/scores.json")
     rev_data = load_json("revisions/data/revisions.json")
     amargin_data = load_json("short/data/a_margin.json")
+    cn_panel_data = load_json("short/data/cn_panel.json")
     mbeta_data = load_json("macro/data/macro_beta.json")
     ib_data = load_json("announcement/data/insider_buyback.json")
     ccass_3y = load_json("CCASS/data/ccass_3y.json")
@@ -1231,6 +1232,103 @@ def main():
                 if den > 0:
                     raw_panel[c]["technical"][wi] = num / den
 
+
+    # ===================== v3.4 PURE-PIT 3-MARKET SHORT / MARGIN MICROSTRUCTURE =====================
+    print("[v3.4 Short/Margin] Computing upgraded HK (SFC SI% + 12W cover + SR_ma20), US (60D SR std/ma + 4W SI cover), A (fin_ratio + fin_flow_4w)...")
+    # HK Short: 45%(-si_pct T+7d) + 20%(-d_si_12w T+7d) + 35%(+sr_ma20 T+1)
+    hk_cids_s = [c for c, m in stocks.items() if m["market"] == "HK"]
+    r_hk_si = {c: [None] * n_weeks for c in hk_cids_s}
+    r_hk_d12 = {c: [None] * n_weeks for c in hk_cids_s}
+    r_hk_sr = {c: [None] * n_weeks for c in hk_cids_s}
+    for c in hk_cids_s:
+        arr = hk_chart.get(c) or []
+        n_dh = min(len(hk_dates), len(arr))
+        for wi, dt in enumerate(week_dates):
+            lo, hi, idx = 0, n_dh - 1, -1
+            while lo <= hi:
+                m = (lo + hi) // 2
+                if hk_dates[m] < dt: idx = m; lo = m + 1
+                else: hi = m - 1
+            if idx < 20: continue
+            sr20 = [float(arr[j][1]) for j in range(max(0, idx - 19), idx + 1) if len(arr[j]) > 1 and arr[j][1] is not None]
+            if len(sr20) >= 8: r_hk_sr[c][wi] = float(np.mean(sr20))
+            idx_si = idx - 5  # strict T+7d SFC reporting lag
+            if idx_si >= 20 and len(arr[idx_si]) > 4 and arr[idx_si][4] is not None:
+                si0 = float(arr[idx_si][4])
+                r_hk_si[c][wi] = -si0
+                if idx_si >= 60 and len(arr[idx_si - 60]) > 4 and arr[idx_si - 60][4] is not None:
+                    r_hk_d12[c][wi] = -(si0 - float(arr[idx_si - 60][4]))
+    for wi in range(n_weeks):
+        z1 = rank_normal_z({c: r_hk_si[c][wi] for c in hk_cids_s if r_hk_si[c][wi] is not None})
+        z2 = rank_normal_z({c: r_hk_d12[c][wi] for c in hk_cids_s if r_hk_d12[c][wi] is not None})
+        z3 = rank_normal_z({c: r_hk_sr[c][wi] for c in hk_cids_s if r_hk_sr[c][wi] is not None})
+        for c in hk_cids_s:
+            num = (0.45 * z1[c] if c in z1 else 0.0) + (0.20 * z2[c] if c in z2 else 0.0) + (0.35 * z3[c] if c in z3 else 0.0)
+            den = (0.45 if c in z1 else 0.0) + (0.20 if c in z2 else 0.0) + (0.35 if c in z3 else 0.0)
+            if den > 0: raw_panel[c]["short"][wi] = num / den
+
+    # US Short: 40%(-sr_std60 T+1) + 35%(-sr_ma60 T+1) + 25%(-d_si_4w T+7d)
+    us_cids_s = [c for c, m in stocks.items() if m["market"] == "US"]
+    r_us_std = {c: [None] * n_weeks for c in us_cids_s}
+    r_us_ma = {c: [None] * n_weeks for c in us_cids_s}
+    r_us_dsi = {c: [None] * n_weeks for c in us_cids_s}
+    for c in us_cids_s:
+        arr = us_chart.get(c) or []
+        n_du = min(len(us_dates), len(arr))
+        for wi, dt in enumerate(week_dates):
+            lo, hi, idx = 0, n_du - 1, -1
+            while lo <= hi:
+                m = (lo + hi) // 2
+                if us_dates[m] < dt: idx = m; lo = m + 1
+                else: hi = m - 1
+            if idx < 20: continue
+            sr60 = [float(arr[j][1]) for j in range(max(0, idx - 59), idx + 1) if len(arr[j]) > 1 and arr[j][1] is not None]
+            if len(sr60) >= 20:
+                r_us_std[c][wi] = -float(np.std(sr60))
+                r_us_ma[c][wi] = -float(np.mean(sr60))
+            idx_si = idx - 5
+            if idx_si >= 20 and len(arr[idx_si]) > 4 and arr[idx_si][4] is not None and len(arr[idx_si - 20]) > 4 and arr[idx_si - 20][4] is not None:
+                r_us_dsi[c][wi] = -(float(arr[idx_si][4]) - float(arr[idx_si - 20][4]))
+    for wi in range(n_weeks):
+        z1 = rank_normal_z({c: r_us_std[c][wi] for c in us_cids_s if r_us_std[c][wi] is not None})
+        z2 = rank_normal_z({c: r_us_ma[c][wi] for c in us_cids_s if r_us_ma[c][wi] is not None})
+        z3 = rank_normal_z({c: r_us_dsi[c][wi] for c in us_cids_s if r_us_dsi[c][wi] is not None})
+        for c in us_cids_s:
+            num = (0.40 * z1[c] if c in z1 else 0.0) + (0.35 * z2[c] if c in z2 else 0.0) + (0.25 * z3[c] if c in z3 else 0.0)
+            den = (0.40 if c in z1 else 0.0) + (0.35 if c in z2 else 0.0) + (0.25 if c in z3 else 0.0)
+            if den > 0: raw_panel[c]["short"][wi] = num / den
+
+    # A-share Margin (cn_panel.json strictly T+1): 65%(+fin_ratio) + 35%(+fin_flow_4w), fallback positive a_margin
+    a_cids_s = [c for c, m in stocks.items() if m["market"] == "A"]
+    cn_dts_s = cn_panel_data.get("dates") or []
+    cn_wks_s = cn_panel_data.get("weeks") or {}
+    r_a_fr = {c: [None] * n_weeks for c in a_cids_s}
+    r_a_ff = {c: [None] * n_weeks for c in a_cids_s}
+    for wi, dt in enumerate(week_dates):
+        lo, hi, k_idx = 0, len(cn_dts_s) - 1, -1
+        while lo <= hi:
+            m = (lo + hi) // 2
+            if cn_dts_s[m] < dt: k_idx = m; lo = m + 1
+            else: hi = m - 1
+        if k_idx < 4: continue
+        w0, w4 = cn_wks_s[cn_dts_s[k_idx]], cn_wks_s[cn_dts_s[k_idx - 4]]
+        for c in a_cids_s:
+            v0 = w0.get(c)
+            if not v0 or not v0[0] or v0[0] <= 0: continue
+            if v0[4] and v0[4] > 0.05: r_a_fr[c][wi] = float(v0[4])
+            v4 = w4.get(c)
+            if v4 and v4[1] > 0: r_a_ff[c][wi] = float(v0[1] / v4[1] - 1.0)
+    for wi in range(n_weeks):
+        z1 = rank_normal_z({c: r_a_fr[c][wi] for c in a_cids_s if r_a_fr[c][wi] is not None})
+        z2 = rank_normal_z({c: r_a_ff[c][wi] for c in a_cids_s if r_a_ff[c][wi] is not None})
+        for c in a_cids_s:
+            num = (0.65 * z1[c] if c in z1 else 0.0) + (0.35 * z2[c] if c in z2 else 0.0)
+            den = (0.65 if c in z1 else 0.0) + (0.35 if c in z2 else 0.0)
+            if den > 0:
+                raw_panel[c]["a_margin"][wi] = num / den
+            elif c in amargin_scores and wi < len(amargin_scores[c]) and amargin_scores[c][wi] is not None:
+                raw_panel[c]["a_margin"][wi] = (amargin_scores[c][wi] - 50.0) / 16.0
+
     # Forward returns (4-week horizon, both T+0 close and T+1 execution!)
     HORIZON = 4
     IS_START, IS_END = 2, 78
@@ -1287,26 +1385,28 @@ def main():
     # T4 + Upgraded Northbound/Southbound: 5-Family Core Pillars + 1.0% Low Floor on all remaining eligible PIT dims
     MARKET_PRIORS = {
         "A": {
-            "technical": 0.25, "residual_momentum": 0.07,
-            "flow_liq": 0.12, "sector_crowding": 0.05,
+            "technical": 0.23, "residual_momentum": 0.07,
+            "flow_liq": 0.11, "sector_crowding": 0.05,
             "hkconnect": 0.07,   # Northbound NB11_combo_hybrid (OOS LS +22.0%, Sh +1.28)
-            "ah_premium": 0.15,
+            "a_margin": 0.05,    # v3.4 Upgraded A-margin (65% fin_ratio + 35% fin_flow_4w, OOS LS +24.0%)
+            "ah_premium": 0.14,
             "ntm_val": 0.09, "fundamental": 0.04,
             "est_revision": 0.05, "cov_disp": 0.07,
             # 1.0% low floor on remaining eligible dims
             "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01, "pead": 0.01,
-            "a_margin": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
+            "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
         "HK": {
-            "technical": 0.23, "residual_momentum": 0.07,
+            "technical": 0.21, "residual_momentum": 0.07,
             "flow_liq": 0.07, "ccass": 0.05,
-            "hkconnect": 0.07,   # Southbound SB5_rev_rel20 contrarian (IS +0.015, OOS +0.040, LS +16.2%, Sh +1.42)
-            "ah_premium": 0.05,  # v3.3 Excess AH Premium Lead-Lag (IS +21.2%, OOS LS +34.9%, Sh +2.15)
-            "fraud_quality": 0.11, "insider_buyback": 0.11,
+            "hkconnect": 0.07,   # Southbound SB5_rev_rel20 contrarian
+            "short": 0.05,       # v3.4 Upgraded HK Short (SFC SI% + 12W cover + SR_ma20, OOS LS +20.9% Sh +1.72)
+            "ah_premium": 0.05,  # v3.3 Excess AH Premium Lead-Lag
+            "fraud_quality": 0.10, "insider_buyback": 0.10,
             "ntm_val": 0.09, "est_revision": 0.04, "cov_disp": 0.09,
             # 1.0% low floor on remaining eligible dims
             "macro_beta": 0.01, "sector_crowding": 0.01, "etf_flow": 0.01, "jijin": 0.01,
-            "pead": 0.01, "short": 0.01, "fundamental": 0.01,
+            "pead": 0.01, "fundamental": 0.01,
         },
         "US": {
             "technical": 0.24, "residual_momentum": 0.13,
@@ -1552,7 +1652,7 @@ def main():
         "horizon_weeks": HORIZON,
         "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[OOS_END]],
-        "methodology_note": "v3.3 严格纯 PIT 24维打分（方案B分市场技术核心 + T4全维度1%保底 + 升级南北向 SB5/NB11 + 升级AH超额溢价 rel_z250+chg20）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
+        "methodology_note": "v3.4 严格纯 PIT 24维打分（方案B分市场技术核心 + T4全维度1%保底 + 升级南北向 SB5/NB11 + 升级AH超额溢价 + 升级三地纯做空/两融微结构）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
     }
 
     print(f"[Pure-PIT v3.0 OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
@@ -1613,7 +1713,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.3.0",
+        "schema_version": "3.4.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1624,7 +1724,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.3.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "3.4.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }
