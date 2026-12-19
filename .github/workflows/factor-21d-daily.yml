@@ -31,31 +31,31 @@ jobs:
         run: pip install --quiet requests pandas numpy scipy xlrd
 
       - name: 1/7 刷新三地统一股票池 (shared/universe.json)
-        run: python3 tools/build_universe.py || echo "warn: universe refresh partial, using cached"
+        run: python3 tools/build_universe.py || echo "warn - universe refresh partial, using cached"
 
       - name: 2/7 刷新 Yahoo Finance 一致预期 (shared/yf-consensus.json & peband)
-        run: python3 tools/yf_consensus.py || echo "warn: yf_consensus partial"
+        run: python3 tools/yf_consensus.py || echo "warn - yf_consensus partial"
 
       - name: 3b 刷新3年港股CCASS历史与HKEX期权截面归档
-        run: python3 tools/build_ccass_option_3y.py || echo "warn: ccass/option partial"
+        run: python3 tools/build_ccass_option_3y.py || echo "warn - ccass/option partial"
 
       - name: 3/7 刷新四大3年PIT底层因子 (预期修正 / A股两融 / 宏观Beta / 内部人回购)
         run: python3 -m tools.build_new4_factors
 
       - name: 3c 刷新中美3年宏观序列与市场基准 (macro/data/china_us_macro_3y & shared/benchmarks_3y)
-        run: python3 tools/fetch_macro_and_benchmarks.py || echo "warn: macro/benchmarks partial"
+        run: python3 tools/fetch_macro_and_benchmarks.py || echo "warn - macro/benchmarks partial"
 
       - name: 3d 刷新3年PIT残差动量、PEAD与分析师覆盖分歧度 (resmom_pead & cov_disp_3y)
-        run: python3 tools/build_resmom_pead.py || echo "warn: resmom/pead/cov_disp partial"
+        run: python3 tools/build_resmom_pead.py || echo "warn - resmom/pead/cov_disp partial"
 
       - name: 3e 刷新3年北向持股、日频成交与NB11策略回测 (hkconnect/data/northbound.json)
-        run: python3 tools/build_northbound.py || echo "warn: northbound partial"
+        run: python3 tools/build_northbound.py || echo "warn - northbound partial"
 
       - name: 3f 刷新中美港股3年PIT估值回测与PS/PB替代分数 (peband/data/backtest.json)
-        run: python3 tools/build_peband_backtest.py || echo "warn: peband backtest partial"
+        run: python3 tools/build_peband_backtest.py || echo "warn - peband backtest partial"
 
       - name: 3g 刷新中美港股3年PIT多因子深度基本面回测 (fundamental/data/backtest.json)
-        run: python3 tools/build_fundamental_backtest.py || echo "warn: fundamental backtest partial"
+        run: python3 tools/build_fundamental_backtest.py || echo "warn - fundamental backtest partial"
 
       - name: 4/7 重算 24 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
         run: python3 -m tools.build_factor_engine
