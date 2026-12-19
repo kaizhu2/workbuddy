@@ -646,6 +646,8 @@ def main():
     hk_opt_hist = load_json("option/data/hk_opt_hist.json")
     rm_pead = load_json("technical/data/resmom_pead.json")
     cov_disp = load_json("revisions/data/cov_disp_3y.json")
+    peband_bt = load_json("peband/data/backtest.json")
+    peband_scores = peband_bt.get("scores") or {}
 
     ccass_3y_scores = ccass_3y.get("scores") or {}
     hk_opt_scores = hk_opt_hist.get("scores") or {}
@@ -1126,7 +1128,9 @@ def main():
                 if pfi >= 0:
                     pf_rec = pf_list[pfi]
                     if pf_rec["fund"] is not None: raw_panel[cid]["fundamental"][wi] = pf_rec["fund"]
-                    if pf_rec["eps"] is not None and c_now and c_now > 0:
+                    if cid in peband_scores and wi < len(peband_scores[cid]) and peband_scores[cid][wi] is not None:
+                        raw_panel[cid]["ntm_val"][wi] = peband_scores[cid][wi]
+                    elif pf_rec["eps"] is not None and c_now and c_now > 0:
                         ey = pf_rec["eps"] / c_now
                         if -0.5 < ey < 0.5: raw_panel[cid]["ntm_val"][wi] = ey
                     if pf_rec["fraud_pit"] is not None: raw_panel[cid]["fraud_quality"][wi] = pf_rec["fraud_pit"]
@@ -1151,6 +1155,8 @@ def main():
             if cid in resmom_scores and wi < len(resmom_scores[cid]): raw_panel[cid]["residual_momentum"][wi] = resmom_scores[cid][wi]
             if cid in pead_scores and wi < len(pead_scores[cid]): raw_panel[cid]["pead"][wi] = pead_scores[cid][wi]
             if cid in cov_disp_scores and wi < len(cov_disp_scores[cid]): raw_panel[cid]["cov_disp"][wi] = cov_disp_scores[cid][wi]
+            if raw_panel[cid]["ntm_val"][wi] is None and cid in peband_scores and wi < len(peband_scores[cid]) and peband_scores[cid][wi] is not None:
+                raw_panel[cid]["ntm_val"][wi] = peband_scores[cid][wi]
 
             if cid in rev_clean_scores and rev_clean_scores[cid][wi] is not None:
                 raw_panel[cid]["est_revision"][wi] = rev_clean_scores[cid][wi]
@@ -1652,7 +1658,7 @@ def main():
         "horizon_weeks": HORIZON,
         "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[OOS_END]],
-        "methodology_note": "v3.4 严格纯 PIT 24维打分（方案B分市场技术核心 + T4全维度1%保底 + 升级南北向 SB5/NB11 + 升级AH超额溢价 + 升级三地纯做空/两融微结构）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
+        "methodology_note": "v3.5 严格纯 PIT 24维打分（方案B技术 + T4 1%保底 + 升级南北向 + 升级AH超额溢价 + 升级三地纯做空/两融 + 升级NTM PE及亏损股PS/PB替代估值）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
     }
 
     print(f"[Pure-PIT v3.0 OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
@@ -1713,7 +1719,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.4.0",
+        "schema_version": "3.5.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1724,7 +1730,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.4.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "3.5.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }

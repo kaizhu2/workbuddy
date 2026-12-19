@@ -51,6 +51,9 @@ jobs:
       - name: 3e 刷新3年北向持股、日频成交与NB11策略回测 (hkconnect/data/northbound.json)
         run: python3 tools/build_northbound.py || echo "warn: northbound partial"
 
+      - name: 3f 刷新中美港股3年PIT估值回测与PS/PB替代分数 (peband/data/backtest.json)
+        run: python3 tools/build_peband_backtest.py || echo "warn: peband backtest partial"
+
       - name: 4/7 重算 24 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
         run: python3 -m tools.build_factor_engine
 
@@ -81,6 +84,7 @@ jobs:
             updates.json \
             peband/data/yf-consensus.json \
             peband/data/meta.json \
+            peband/data/backtest.json \
             revisions/data/revisions.json \
             short/data/a_margin.json \
             macro/data/macro_beta.json \

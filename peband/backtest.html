@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>估值带终端 · 中美港股估值策略回测</title>
+<meta name="description" content="A股、港股、美股 3 年严格 PIT 估值回测：NTM PE 对比 PS/PB 亏损股替代与自身历史 PE-Band 均值回归。">
+<link rel="stylesheet" href="style.css?v=20261218a">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/vendor/echarts.min.js"></script>
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<script src="../shared/unified-fetch.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<style>
+.pb-wrap{max-width:1360px;margin:0 auto;padding:18px 20px 44px}
+.pb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:14px 0}
+.pb-kpi{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px 14px}
+.pb-kpi .k{font-size:11.5px;color:var(--dim,#64748b)}
+.pb-kpi .v{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.pb-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.pb-tab{padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--panel,#fff);color:var(--ink2,#475569);cursor:pointer;font-size:12.5px}
+.pb-tab.on{background:var(--ink,#0f172a);color:#fff;border-color:var(--ink,#0f172a);font-weight:600}
+.pb-card{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.pb-card h3{margin:0 0 8px;font-size:14px}
+.pb-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.pb-grid2{grid-template-columns:1fr}}
+table.pbt{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.pbt th,table.pbt td{padding:7px 9px;border-bottom:1px solid var(--line,#e2e8f0);text-align:left;white-space:nowrap}
+table.pbt th{background:var(--panel2,#f8fafc);font-size:11.5px;color:var(--dim,#64748b)}
+table.pbt th.num,table.pbt td.num{text-align:right}
+.pb-pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600}
+.pb-hi{background:rgba(16,185,129,.14);color:#059669}
+.pb-lo{background:rgba(239,68,68,.14);color:#dc2626}
+.pb-neu{background:rgba(100,116,139,.12);color:var(--ink2,#475569)}
+.pb-note{font-size:12px;line-height:1.65;color:var(--ink2,#475569)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd" style="max-width:1360px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 20px">
+    <a class="logo" href="../index.html"><i></i>HK RESEARCH DESK <span>估值带 · 策略回测</span></a>
+    <nav id="topnav" style="display:flex;gap:6px">
+      <a href="./index.html">估值带终端</a>
+      <a href="./backtest.html" class="on" style="font-weight:700">估值回测</a>
+      <a href="../conclusion/index.html">24维打分</a>
+    </nav>
+    <div style="margin-left:auto;font-size:12px;color:var(--dim)" id="meta">加载中...</div>
+  </div>
+</header>
+
+<div class="pb-wrap">
+  <div class="pb-card">
+    <h3>估值模型升级说明 · NTM PE + 未盈利公司 PS/PB 替代（严格 PIT 财报滞后）</h3>
+    <div class="pb-note" id="formulaBox">加载中...</div>
+  </div>
+
+  <div class="pb-tabs">
+    <button class="pb-tab on" data-m="ALL">全市场汇总</button>
+    <button class="pb-tab" data-m="US">美股（行业中性）</button>
+    <button class="pb-tab" data-m="HK">港股</button>
+    <button class="pb-tab" data-m="A">A 股</button>
+  </div>
+
+  <div class="pb-kpis" id="kpis"></div>
+
+  <div class="pb-card">
+    <h3 id="chartTitle">样本外 4 周非重叠净值曲线（扣除双边 30 bps 成本）</h3>
+    <div id="btChart" style="height:330px"></div>
+  </div>
+
+  <div class="pb-card">
+    <h3>5 种估值方法横向对比（IS 2024-01~2025-06 vs OOS 2025-06~2026-11，4周调仓，30bps）</h3>
+    <div style="overflow:auto"><table class="pbt" id="cmpTable"></table></div>
+  </div>
+
+  <div class="pb-grid2" id="picksWrap">
+    <div class="pb-card">
+      <h3 id="cheapTitle">最新低估 Top 10（高估值性价比）</h3>
+      <div style="overflow:auto"><table class="pbt" id="cheapTable"></table></div>
+    </div>
+    <div class="pb-card">
+      <h3 id="expTitle">最新高估 Top 5（估值偏贵警惕）</h3>
+      <div style="overflow:auto"><table class="pbt" id="expTable"></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var DATA = null, curM = 'ALL', ch = null;
+  var M_LABELS = {
+    upgraded: '升级估值（NTM PE + PS/PB替代）',
+    orig_ep: '原版静态 E/P（基准）',
+    band_52w: '52周自身历史 PE-Band 回归',
+    pure_sp: '纯市销率倒数（1/PS）',
+    pure_bp: '纯市净率倒数（1/PB）'
+  };
+  function fmt(v, d){ return v == null ? '—' : Number(v).toFixed(d == null ? 2 : d); }
+  function sgn(v, d, suf){
+    if(v == null) return '—';
+    return (v >= 0 ? '+' : '') + Number(v).toFixed(d == null ? 2 : d) + (suf || '');
+  }
+
+  function render(){
+    if(!DATA) return;
+    var src = curM === 'ALL' ? DATA.backtest.global : DATA.backtest.by_market[curM];
+    var up = src.upgraded.oos;
+    var orig = src.orig_ep.oos;
+    document.getElementById('kpis').innerHTML =
+      '<div class="pb-kpi"><div class="k">升级估值 OOS IC / ICIR</div><div class="v">' + sgn(up.ic_mean, 4) + ' (' + sgn(up.icir, 2) + ')</div></div>' +
+      '<div class="pb-kpi"><div class="k">原 E/P OOS IC / ICIR</div><div class="v">' + sgn(orig.ic_mean, 4) + ' (' + sgn(orig.icir, 2) + ')</div></div>' +
+      '<div class="pb-kpi"><div class="k">升级估值多头年化 (Sharpe)</div><div class="v">' + sgn(up.lo.ann_ret, 1, '%') + ' (' + fmt(up.lo.sharpe, 2) + ')</div></div>' +
+      '<div class="pb-kpi"><div class="k">升级估值多空年化 (Sharpe)</div><div class="v">' + sgn(up.ls.ann_ret, 1, '%') + ' (' + fmt(up.ls.sharpe, 2) + ')</div></div>' +
+      '<div class="pb-kpi"><div class="k">升级估值多空最大回撤</div><div class="v">' + fmt(up.ls.mdd, 1) + '%</div></div>';
+
+    if(!ch) ch = echarts.init(document.getElementById('btChart'));
+    ch.setOption({
+      tooltip:{trigger:'axis'},
+      legend:{data:['升级估值(多空LS)','升级估值(多头LO)','原版E/P(多空LS)','52W PE-Band(多空LS)','等权基准'],bottom:0},
+      grid:{top:18,left:48,right:18,bottom:40},
+      xAxis:{type:'category',data:up.dates || []},
+      yAxis:{type:'value',min:'dataMin'},
+      series:[
+        {name:'升级估值(多空LS)',type:'line',showSymbol:false,lineStyle:{width:2.4},data:up.nav_ls || []},
+        {name:'升级估值(多头LO)',type:'line',showSymbol:false,lineStyle:{width:2.0},data:up.nav_lo || []},
+        {name:'原版E/P(多空LS)',type:'line',showSymbol:false,lineStyle:{width:1.6,type:'dashed'},data:orig.nav_ls || []},
+        {name:'52W PE-Band(多空LS)',type:'line',showSymbol:false,lineStyle:{width:1.4,type:'dotted'},data:(src.band_52w.oos.nav_ls || [])},
+        {name:'等权基准',type:'line',showSymbol:false,lineStyle:{width:1.2},data:up.nav_bm || []}
+      ]
+    });
+
+    var keys = ['upgraded', 'orig_ep', 'band_52w', 'pure_sp', 'pure_bp'];
+    var th = '<thead><tr><th>估值策略</th><th class="num">OOS IC</th><th class="num">OOS ICIR</th><th class="num">多头年化%</th><th class="num">多头Sharpe</th><th class="num">多空年化%</th><th class="num">多空Sharpe</th><th class="num">多空MDD%</th><th class="num">胜率%</th></tr></thead><tbody>';
+    th += keys.map(function(k){
+      var o = src[k].oos;
+      return '<tr' + (k === 'upgraded' ? ' style="font-weight:700"' : '') + '>' +
+        '<td>' + M_LABELS[k] + '</td>' +
+        '<td class="num">' + sgn(o.ic_mean, 4) + '</td>' +
+        '<td class="num">' + sgn(o.icir, 2) + '</td>' +
+        '<td class="num">' + sgn(o.lo.ann_ret, 1, '%') + '</td>' +
+        '<td class="num">' + fmt(o.lo.sharpe, 2) + '</td>' +
+        '<td class="num">' + sgn(o.ls.ann_ret, 1, '%') + '</td>' +
+        '<td class="num">' + fmt(o.ls.sharpe, 2) + '</td>' +
+        '<td class="num">' + fmt(o.ls.mdd, 1) + '%</td>' +
+        '<td class="num">' + fmt(o.ls.win_rate, 1) + '%</td>' +
+      '</tr>';
+    }).join('') + '</tbody>';
+    document.getElementById('cmpTable').innerHTML = th;
+
+    var pm = curM === 'ALL' ? 'US' : curM;
+    var pk = DATA.picks[pm];
+    document.getElementById('cheapTitle').textContent = pm + ' 最新低估 Top 10（升级估值高分）';
+    document.getElementById('expTitle').textContent = pm + ' 最新高估 Top 5（估值偏贵）';
+    function rPick(elId, rows, cls){
+      var h = '<thead><tr><th>代码 / 简称</th><th>行业</th><th class="num">估值分</th><th class="num">NTM PE</th><th class="num">PB</th><th class="num">PS</th><th>口径</th></tr></thead><tbody>';
+      h += (rows || []).map(function(r){
+        return '<tr><td><b>' + r.dc + '</b> ' + r.n + '</td><td>' + r.s + '</td><td class="num"><span class="pb-pill ' + cls + '">' + r.sc.toFixed(1) + '</span></td>' +
+          '<td class="num">' + (r.fpe != null ? r.fpe : '—') + '</td><td class="num">' + (r.pb != null ? r.pb : '—') + '</td><td class="num">' + (r.ps != null ? r.ps : '—') + '</td>' +
+          '<td><span class="pb-pill pb-neu">' + r.mode + '</span></td></tr>';
+      }).join('') + '</tbody>';
+      document.getElementById(elId).innerHTML = h;
+    }
+    rPick('cheapTable', pk.cheap, 'pb-hi');
+    rPick('expTable', pk.expensive, 'pb-lo');
+  }
+
+  document.querySelectorAll('.pb-tab').forEach(function(b){
+    b.onclick = function(){
+      document.querySelectorAll('.pb-tab').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on'); curM = b.getAttribute('data-m'); render();
+    };
+  });
+
+  WBFetch.fetchJSON('./data/backtest.json', { cacheKey: 'peband_bt' }).then(function(d){
+    DATA = d;
+    document.getElementById('meta').textContent = '截止 ' + (d.asof || '') + ' · OOS ' + (d.oos_range || []).join(' ~ ');
+    var f = d.formulas || {};
+    document.getElementById('formulaBox').innerHTML =
+      '<b>美股（US）</b>：' + (f.US || '') + '<br>' +
+      '<b>港股（HK）</b>：' + (f.HK || '') + '<br>' +
+      '<b>A 股（A）</b>：' + (f.A || '');
+    render();
+  });
+})();
+</script>
+</body>
+</html>
