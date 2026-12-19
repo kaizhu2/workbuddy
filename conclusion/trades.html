@@ -35,13 +35,13 @@
       <a href="./ledger.html">实盘台账</a>
     </nav>
     <div class="asof" id="hdrAsof"></div>
-    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 21 维评分与底层数据">⟳ 更新</button>
+    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 24 维评分与底层数据">⟳ 更新</button>
   </div>
 </header>
 
 <div class="wrap">
-  <h1>当前 Long-Only 与 Long-Short 交易推荐 <span>基于 21 维 PIT 综合得分 · 建议调仓周期 4 周</span></h1>
-  <p class="lead">多头组合采用「21 维综合得分 + 财务质量排雷（≥35）+ 无大额解禁压力（≥40）+ 行业集中度上限 30% + 反波动率信念加权」构建；多空组合采用 100% Long / 100% Short 美元中性框架（A 股空头腿标注为融券或低配规避候选），并同步提供同市场同行业中性配对机会。</p>
+  <h1>当前 Long-Only 与 Long-Short 交易推荐 <span>基于 24 维 PIT 综合得分 · 建议调仓周期 4 周</span></h1>
+  <p class="lead">多头组合采用「24 维综合得分 + 财务质量排雷（≥35）+ 无大额解禁压力（≥40）+ 行业集中度上限 30% + 反波动率信念加权」构建；多空组合采用 100% Long / 100% Short 美元中性框架（A 股空头腿标注为融券或低配规避候选），并同步提供同市场同行业中性配对机会。</p>
 
   <div class="mkt-bar">
     <button class="pill on" data-mkt="ALL">全市场跨区组合</button>
@@ -66,7 +66,7 @@
             <th>#</th>
             <th>代码 / 简称</th>
             <th>市场 / 行业</th>
-            <th class="num">21维得分</th>
+            <th class="num">24维得分</th>
             <th class="num">4周变动</th>
             <th class="num">建议权重</th>
             <th class="num">参考价</th>
@@ -113,7 +113,7 @@
   <div class="panel pad">
     <div class="leg-hd">
       <h3 style="margin:0">三、同市场同行业中性配对推荐 (Sector-Neutral Pairs)</h3>
-      <span class="mut" style="font-size:12px">剔除行业 Beta，捕捉行业内 21 维评分最大剪刀差</span>
+      <span class="mut" style="font-size:12px">剔除行业 Beta，捕捉行业内 24 维评分最大剪刀差</span>
     </div>
     <div class="tblwrap">
       <table>
@@ -244,7 +244,7 @@
         toolKey: 'conclusion_trades',
         reportPath: './data/trades.json',
         prevGen: prev,
-        label: '21维多空交易推荐',
+        label: '24维多空交易推荐',
         onDone: function(ok){
           btn.disabled = false;
           btn.textContent = oldTxt;

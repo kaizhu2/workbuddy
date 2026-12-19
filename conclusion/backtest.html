@@ -35,12 +35,12 @@
       <a href="./ledger.html">实盘台账</a>
     </nav>
     <div class="asof" id="hdrAsof"></div>
-    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 21 维评分与底层数据">⟳ 更新</button>
+    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 24 维评分与底层数据">⟳ 更新</button>
   </div>
 </header>
 
 <div class="wrap">
-  <h1>21 维多因子回测综合分析 <span>1周 / 2周 / 4周多周期 · Long-Only 与 Long-Short 真实换手扣费验证</span></h1>
+  <h1>24 维多因子回测综合分析 <span>1周 / 2周 / 4周多周期 · Long-Only 与 Long-Short 真实换手扣费验证</span></h1>
   <p class="lead">严格遵循步进样本外检验（IS: 2024-01 ~ 2025-06 训练权重，OOS: 2025-06 ~ 2026-12 样本外测试），按真实每期单边换手率扣除 30bps 双边交易成本，空头腿额外扣除年化 150bps 融券费用。</p>
 
   <!-- 1. HORIZON COMPARISON TABLE -->
@@ -66,7 +66,7 @@
         <tbody id="hzBody"></tbody>
       </table>
     </div>
-    <p class="mut" style="font-size:12px;margin:8px 0 0"><b>核心结论：</b>缩短至 1 周或 2 周时，单期 Rank IC 从 4 周的 +0.0490 降至 +0.0238~+0.0251，且年化换手率由 5.4x 飙升至 8.0x~11.7x，导致多空策略净年化被交易与融券成本侵蚀约 10%/年；<b>4 周为当前 21 维模型的收益-成本最优甜点持仓期</b>，多头净年化 +25.91%（夏普 1.18）、多空净年化 +30.55%（夏普 1.50）。</p>
+    <p class="mut" style="font-size:12px;margin:8px 0 0"><b>核心结论：</b>缩短至 1 周或 2 周时，单期 Rank IC 从 4 周的 +0.0490 降至 +0.0238~+0.0251，且年化换手率由 5.4x 飙升至 8.0x~11.7x，导致多空策略净年化被交易与融券成本侵蚀约 10%/年；<b>4 周为当前 24 维模型的收益-成本最优甜点持仓期</b>，多头净年化 +25.91%（夏普 1.18）、多空净年化 +30.55%（夏普 1.50）。</p>
   </div>
 
   <!-- 2. INTERACTIVE EQUITY CURVE & QUINTILES -->
@@ -117,7 +117,7 @@
 
   <!-- 4. 21-DIM FACTOR DIAGNOSTIC TABLE -->
   <div class="panel pad">
-    <h3 style="margin:0 0 10px">三、21 维评分因子样本内外 IC / ICIR / 胜率与模型权重明细</h3>
+    <h3 style="margin:0 0 10px">三、24 维评分因子样本内外 IC / ICIR / 胜率与模型权重明细</h3>
     <div class="tblwrap">
       <table>
         <thead>
@@ -270,7 +270,7 @@
         toolKey: 'conclusion_bt',
         reportPath: './data/backtest_full.json',
         prevGen: prev,
-        label: '21维多周期回测数据',
+        label: '24维多周期回测数据',
         onDone: function(ok){
           btn.disabled = false;
           btn.textContent = oldTxt;

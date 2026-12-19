@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>综合结论 · 21维PIT评分榜 · HK Research Desk</title>
+<title>综合结论 · 24维PIT评分榜 · HK Research Desk</title>
 <link rel="stylesheet" href="../common.css">
 <link rel="stylesheet" href="../theme-dark.css">
 <script src="../theme.js"></script>
@@ -59,13 +59,13 @@
       <a href="./ledger.html">实盘台账</a>
     </nav>
     <div class="asof" id="hdrAsof"></div>
-    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 21 维评分与底层数据">⟳ 更新</button>
+    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 24 维评分与底层数据">⟳ 更新</button>
   </div>
 </header>
 
 <div class="wrap">
-  <h1>综合结论 <span>21 维全站卡片 PIT 评分合成 · 1,501 只三地统一股票池</span></h1>
-  <p class="lead">聚合宏观环境、宏观敏感度 Beta、板块拥挤度、ETF资金流、13F、公募重仓、港股通、CCASS、技术面、资金量价、港美做空、A股两融、期权情绪、AH溢价、NTM估值、一致预期修正动量、基本面、财务质量、解禁、事件公告与内部人回购共 21 维严格无未来函数得分。点击任意个股行展开 3 年各维度历史评分折线图。</p>
+  <h1>综合结论 <span>24 维全站卡片 PIT 评分合成 · 1,501 只三地统一股票池</span></h1>
+  <p class="lead">聚合宏观环境、宏观敏感度 Beta、板块拥挤度、ETF资金流、13F、公募重仓、港股通、CCASS、技术面、资金量价、港美做空、A股两融、期权情绪、AH溢价、NTM估值、一致预期修正动量、基本面、财务质量、解禁、事件公告与内部人回购共 24 维严格无未来函数得分。点击任意个股行展开 3 年各维度历史评分折线图。</p>
 
   <div class="kpis" id="kpiRow" style="margin-bottom:14px"></div>
 
@@ -107,7 +107,7 @@
             <th>核心多空驱动（点击展开历史折线图）</th>
           </tr>
         </thead>
-        <tbody id="tblBody"><tr><td colspan="11" class="mut" style="text-align:center;padding:24px">正在载入 1,501 只股票 21 维综合结论数据…</td></tr></tbody>
+        <tbody id="tblBody"><tr><td colspan="11" class="mut" style="text-align:center;padding:24px">正在载入 1,501 只股票 24 维综合结论数据…</td></tr></tbody>
       </table>
     </div>
     <div class="pager">
@@ -181,7 +181,7 @@
     var avg = n ? (rows.reduce(function (s, r) { return s + (r.sc || 0); }, 0) / n) : 0;
     document.getElementById('kpiRow').innerHTML =
       '<div class="kpi"><div class="k">当前筛选标的</div><div class="v num">' + n + '</div><div class="s">三地统一股票池 ' + SUMM.counts.total + ' 只</div></div>' +
-      '<div class="kpi"><div class="k">平均 21 维得分</div><div class="v num">' + avg.toFixed(1) + '</div><div class="s">0~100 跨市场可比口径</div></div>' +
+      '<div class="kpi"><div class="k">平均 24 维得分</div><div class="v num">' + avg.toFixed(1) + '</div><div class="s">0~100 跨市场可比口径</div></div>' +
       '<div class="kpi"><div class="k">强烈看多 / 偏多</div><div class="v num" style="color:#0d9488">' + sb + ' / ' + buy + '</div><div class="s">占比 ' + (n ? ((sb + buy) / n * 100).toFixed(1) : '0') + '%</div></div>' +
       '<div class="kpi"><div class="k">偏空 / 风险规避</div><div class="v num" style="color:#dc2626">' + risk + '</div><div class="s">占比 ' + (n ? (risk / n * 100).toFixed(1) : '0') + '%</div></div>' +
       '<div class="kpi"><div class="k">4周 OOS 多空夏普</div><div class="v num">' + SUMM.backtest.oos_opt.ls.sharpe + '</div><div class="s">多空年化 +' + SUMM.backtest.oos_opt.ls.ann_ret + '% · 详见回测页</div></div>';
@@ -236,7 +236,7 @@
   }
 
   function populateDrawer(code, container) {
-    container.innerHTML = '<div class="mut" style="padding:10px">正在加载 3 年 21 维历史评分轨迹…</div>';
+    container.innerHTML = '<div class="mut" style="padding:10px">正在加载 3 年 24 维历史评分轨迹…</div>';
     WorkBuddyFactorAPI.getHistory(code).then(function (histData) {
       if (!histData) { container.innerHTML = '<div class="mut">暂无该标的 3 年历史评分数据</div>'; return; }
       var r = histData.meta;
@@ -432,7 +432,7 @@
         toolKey: 'conclusion',
         reportPath: './data/summary.json',
         prevGen: prev,
-        label: '21维综合结论与底层数据',
+        label: '24维综合结论与底层数据',
         onDone: function(ok){
           btn.disabled = false;
           btn.textContent = oldTxt;

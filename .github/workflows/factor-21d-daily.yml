@@ -1,6 +1,6 @@
 name: factor-21d-daily
 
-# 每日全量更新 21 维 PIT 评分与底层数据（三地统一股票池 1,501 只 + 一致预期 + 预期修正 + A股两融 + 宏观Beta + 内部人回购 + 1W/2W/4W多空回测 + 多空交易推荐 + L3单股全景快照）
+# 每日全量更新 24 维 PIT 评分与底层数据（三地统一股票池 1,501 只 + 一致预期 + 预期修正 + A股两融 + 宏观Beta + 内部人回购 + 1W/2W/4W多空回测 + 多空交易推荐 + L3单股全景快照）
 # 供单股全景 (ticker/)、综合结论 (conclusion/)、一致预期修正 (revisions/) 页内「更新」按钮通过 workflow_dispatch 一键触发，并每日双时点自动运行。
 on:
   schedule:
@@ -42,7 +42,13 @@ jobs:
       - name: 3/7 刷新四大3年PIT底层因子 (预期修正 / A股两融 / 宏观Beta / 内部人回购)
         run: python3 -m tools.build_new4_factors
 
-      - name: 4/7 重算 21 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
+      - name: 3c 刷新中美3年宏观序列与市场基准 (macro/data/china_us_macro_3y & shared/benchmarks_3y)
+        run: python3 tools/fetch_macro_and_benchmarks.py || echo "warn: macro/benchmarks partial"
+
+      - name: 3d 刷新3年PIT残差动量、PEAD与分析师覆盖分歧度 (resmom_pead & cov_disp_3y)
+        run: python3 tools/build_resmom_pead.py || echo "warn: resmom/pead/cov_disp partial"
+
+      - name: 4/7 重算 24 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
         run: python3 -m tools.build_factor_engine
 
       - name: 5/8 重算 1W/2W/4W 多空回测与实时交易推荐 (backtest_full & trades)
@@ -76,7 +82,12 @@ jobs:
             short/data/a_margin.json \
             macro/data/macro_beta.json \
             announcement/data/insider_buyback.json \
+            shared/benchmarks_3y.json \
+            macro/data/china_us_macro_3y.json \
+            technical/data/resmom_pead.json \
+            revisions/data/cov_disp_3y.json \
             conclusion/data/summary.json \
+            conclusion/data/summary_top.json \
             conclusion/data/hist_a.json \
             conclusion/data/hist_hk.json \
             conclusion/data/hist_us.json \
@@ -87,7 +98,7 @@ jobs:
             echo "无数据变化，跳过提交"
             exit 0
           fi
-          git commit -m "data(21d): 每日21维评分、底层数据与单股全景快照自动更新 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+          git commit -m "data(21d): 每日24维评分、底层数据与单股全景快照自动更新 $(TZ=Asia/Shanghai date +'%F %H:%M')"
           for attempt in 1 2 3 4; do
             echo "--- 第 $attempt 次推送尝试 ---"
             git fetch origin main

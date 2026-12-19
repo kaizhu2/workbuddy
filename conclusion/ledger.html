@@ -41,12 +41,12 @@
       <a class="on" href="./ledger.html">实盘台账</a>
     </nav>
     <div class="asof" id="hdrAsof"></div>
-    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 21 维评分与实盘台账">⟳ 更新</button>
+    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 24 维评分与实盘台账">⟳ 更新</button>
   </div>
 </header>
 
 <div class="wrap">
-  <h1>21 维实盘台账与收益率曲线 <span>Long-Only 与 Long-Short 每日自动盯市 · 2026-12-21 起跑</span></h1>
+  <h1>24 维实盘台账与收益率曲线 <span>Long-Only 与 Long-Short 每日自动盯市 · 2026-12-21 起跑</span></h1>
   <p class="lead">严格按照「多空交易推荐」生成的组合，自 <b>2026-12-21（下周一）</b> 起自动建仓并每日收盘后通过 GitHub Actions 盯市更新净值曲线，每 4 周自动调仓一次并按真实换手扣除 30bps 双边交易成本及空头腿年化 150bps 融券费。</p>
 
   <div class="mkt-bar">
@@ -247,7 +247,7 @@
       WBUpdate.triggerWorkflow({
         workflow: 'factor-21d-daily.yml', toolKey: 'conclusion_ledger',
         reportPath: './data/ledger.json', prevGen: (DATA && DATA.generated_at) || '',
-        label: '21维实盘台账与净值曲线',
+        label: '24维实盘台账与净值曲线',
         onDone: function (ok) { ubtn.disabled = false; ubtn.textContent = '⟳ 更新'; if (ok) setTimeout(function () { location.reload(); }, 1200); }
       });
     });
