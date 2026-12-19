@@ -25,7 +25,8 @@ OUT_DIR = os.path.join(REPO, "conclusion", "data")
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 HEADERS = {"User-Agent": UA}
 HKT = datetime.timezone(datetime.timedelta(hours=8))
-START_ISO = "2023-12-18"
+START_ISO = (datetime.datetime.now(HKT).date() - datetime.timedelta(days=365 * 3)).isoformat()
+TODAY_ISO = datetime.datetime.now(HKT).strftime("%Y-%m-%d")
 
 
 def load_json(rel):

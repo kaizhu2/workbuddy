@@ -23,7 +23,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 HEADERS = {"User-Agent": UA}
 HKT = datetime.timezone(datetime.timedelta(hours=8))
-START_ISO = "2023-12-18"
+START_ISO = (datetime.datetime.now(HKT).date() - datetime.timedelta(days=365 * 3)).isoformat()
+TODAY_ISO = datetime.datetime.now(HKT).strftime("%Y-%m-%d")
 
 for sub in ["revisions/data", "short/data", "macro/data", "announcement/data"]:
     os.makedirs(os.path.join(REPO, sub), exist_ok=True)
@@ -42,7 +43,9 @@ def raw_val(obj, key):
     return v
 
 
-def build_weekly_calendar(start_iso="2023-12-22", end_iso="2026-12-18"):
+def build_weekly_calendar(start_iso=None, end_iso=None):
+    start_iso = start_iso or START_ISO
+    end_iso = end_iso or TODAY_ISO
     d = datetime.date.fromisoformat(start_iso)
     end = datetime.date.fromisoformat(end_iso)
     while d.weekday() != 4:
@@ -297,7 +300,7 @@ def build_macro_beta_3y(stocks, px_daily, week_dates):
         raw_m[sym] = sorted(mp.items())
 
     # Build extended weekly calendar starting 1 year earlier (2022-12-23) for 50-week rolling OLS warm-up!
-    ext_dates = build_weekly_calendar("2022-12-23", "2026-12-18")
+    ext_dates = build_weekly_calendar((datetime.date.fromisoformat(START_ISO) - datetime.timedelta(days=365)).isoformat(), TODAY_ISO)
     n_ext = len(ext_dates)
     offset = ext_dates.index(week_dates[0])
 
@@ -641,7 +644,7 @@ def build_revisions_and_insider(stocks, yf_raw, px_daily, week_dates):
 
 def main():
     uni = json.load(open(os.path.join(REPO, "shared/universe.json"), encoding="utf-8"))
-    week_dates = build_weekly_calendar("2023-12-22", "2026-12-18")
+    week_dates = build_weekly_calendar(START_ISO, TODAY_ISO)
 
     # Canonical stock map
     stocks = {}

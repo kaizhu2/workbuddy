@@ -33,7 +33,8 @@ os.makedirs(OUT_DIR, exist_ok=True)
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 HEADERS = {"User-Agent": UA}
 HKT = datetime.timezone(datetime.timedelta(hours=8))
-START_ISO = "2023-12-18"
+START_ISO = (datetime.datetime.now(HKT).date() - datetime.timedelta(days=365 * 3)).isoformat()
+TODAY_ISO = datetime.datetime.now(HKT).strftime("%Y-%m-%d")
 
 # 17 Standardized Dimensions Metadata
 DIMENSIONS = [
@@ -155,7 +156,9 @@ def fetch_a_share_ohlcv(a_list):
     return res
 
 
-def build_weekly_calendar(start_iso="2023-12-22", end_iso="2026-12-18"):
+def build_weekly_calendar(start_iso=None, end_iso=None):
+    start_iso = start_iso or START_ISO
+    end_iso = end_iso or TODAY_ISO
     """Build Friday weekly grid from start_iso to end_iso (strictly chronological)."""
     d = datetime.date.fromisoformat(start_iso)
     end = datetime.date.fromisoformat(end_iso)
@@ -298,7 +301,7 @@ def main():
     print(f"[Engine] Daily 3y OHLCV ready for {len(px_daily)}/{len(stocks)} stocks")
 
     # Build weekly grid (157 weeks: 2023-12-22 .. 2026-12-18)
-    week_dates = build_weekly_calendar("2023-12-22", "2026-12-18")
+    week_dates = build_weekly_calendar(START_ISO, TODAY_ISO)
     n_weeks = len(week_dates)
     print(f"[Engine] Weekly PIT grid: {n_weeks} weeks ({week_dates[0]} .. {week_dates[-1]})")
 

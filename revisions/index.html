@@ -39,6 +39,7 @@
       <a href="../index.html">返回首页</a>
     </nav>
     <div class="asof" id="hdrAsof"></div>
+    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 21 维评分与底层数据">⟳ 更新</button>
   </div>
 </header>
 
@@ -288,6 +289,33 @@
     render();
     var params = new URLSearchParams(location.search);
     showTicker(params.get('code') || 'NVDA');
+  });
+})();
+</script>
+<script src="../common-update.js"></script>
+<script>
+(function(){
+  var btn = document.getElementById('wbCloudUpdBtn');
+  if(!btn || !window.WBUpdate) return;
+  btn.addEventListener('click', function(){
+    btn.disabled = true;
+    var oldTxt = btn.textContent;
+    btn.textContent = '更新中…';
+    fetch('./data/revisions.json?_t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
+      var prev = (j && (j.generated_at || j.asof)) || '';
+      WBUpdate.triggerWorkflow({
+        workflow: 'factor-21d-daily.yml',
+        toolKey: 'revisions',
+        reportPath: './data/revisions.json',
+        prevGen: prev,
+        label: '一致预期修正动量数据',
+        onDone: function(ok){
+          btn.disabled = false;
+          btn.textContent = oldTxt;
+          if(ok) setTimeout(function(){ location.reload(); }, 1200);
+        }
+      });
+    });
   });
 })();
 </script>

@@ -1,0 +1,93 @@
+name: factor-21d-daily
+
+# 每日全量更新 21 维 PIT 评分与底层数据（三地统一股票池 1,501 只 + 一致预期 + 预期修正 + A股两融 + 宏观Beta + 内部人回购 + 1W/2W/4W多空回测 + 多空交易推荐 + L3单股全景快照）
+# 供单股全景 (ticker/)、综合结论 (conclusion/)、一致预期修正 (revisions/) 页内「更新」按钮通过 workflow_dispatch 一键触发，并每日双时点自动运行。
+on:
+  schedule:
+    - cron: "45 10,22 * * *"   # 北京时间 06:45 (美股收盘后) / 18:45 (A港股收盘后)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: factor-21d-daily
+  cancel-in-progress: false
+
+jobs:
+  update-21d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install --quiet requests pandas numpy scipy xlrd
+
+      - name: 1/7 刷新三地统一股票池 (shared/universe.json)
+        run: python3 tools/build_universe.py || echo "warn: universe refresh partial, using cached"
+
+      - name: 2/7 刷新 Yahoo Finance 一致预期 (shared/yf-consensus.json & peband)
+        run: python3 tools/yf_consensus.py || echo "warn: yf_consensus partial"
+
+      - name: 3/7 刷新四大3年PIT底层因子 (预期修正 / A股两融 / 宏观Beta / 内部人回购)
+        run: python3 -m tools.build_new4_factors
+
+      - name: 4/7 重算 21 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
+        run: python3 -m tools.build_factor_engine
+
+      - name: 5/7 重算 1W/2W/4W 多空回测与实时交易推荐 (backtest_full & trades)
+        run: python3 -m tools.build_horizon_bt_and_trades
+
+      - name: 6/7 重建单股全景 L3 快照 (shared/l3-snapshot.json)
+        run: python3 tools/build_l3_cache.py
+
+      - name: 7/7 刷新全站 L1 治理与首页更新时间 (l1-governance & updates.json)
+        run: python3 tools/l1_governance.py
+
+      - name: Commit and push (auto-rebase concurrent updates)
+        run: |
+          set -uo pipefail
+          git config user.name "factor21d-bot"
+          git config user.email "factor21d-bot@users.noreply.github.com"
+          git add \
+            shared/universe.json \
+            shared/yf-consensus.json \
+            shared/l3-snapshot.json \
+            shared/l1-governance.json \
+            updates.json \
+            peband/data/yf-consensus.json \
+            peband/data/meta.json \
+            revisions/data/revisions.json \
+            short/data/a_margin.json \
+            macro/data/macro_beta.json \
+            announcement/data/insider_buyback.json \
+            conclusion/data/summary.json \
+            conclusion/data/hist_a.json \
+            conclusion/data/hist_hk.json \
+            conclusion/data/hist_us.json \
+            conclusion/data/backtest_full.json \
+            conclusion/data/trades.json
+          if git diff --cached --quiet; then
+            echo "无数据变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "data(21d): 每日21维评分、底层数据与单股全景快照自动更新 $(TZ=Asia/Shanghai date +'%F %H:%M')"
+          for attempt in 1 2 3 4; do
+            echo "--- 第 $attempt 次推送尝试 ---"
+            git fetch origin main
+            if git rebase -X theirs origin/main && git push origin main; then
+              echo "推送成功（第 $attempt 次尝试）"
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((attempt * 15))
+          done
+          echo "连续 4 次推送失败" >&2
+          exit 1

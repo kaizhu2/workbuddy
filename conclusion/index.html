@@ -57,6 +57,7 @@
       <a href="./backtest.html">回测综合分析</a>
     </nav>
     <div class="asof" id="hdrAsof"></div>
+    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 21 维评分与底层数据">⟳ 更新</button>
   </div>
 </header>
 
@@ -359,6 +360,33 @@
     document.getElementById('mktHK').textContent = '港股 (' + d.counts.HK + ')';
     document.getElementById('mktUS').textContent = '美股 (' + d.counts.US + ')';
     renderKPIs(); renderTable();
+  });
+})();
+</script>
+<script src="../common-update.js"></script>
+<script>
+(function(){
+  var btn = document.getElementById('wbCloudUpdBtn');
+  if(!btn || !window.WBUpdate) return;
+  btn.addEventListener('click', function(){
+    btn.disabled = true;
+    var oldTxt = btn.textContent;
+    btn.textContent = '更新中…';
+    fetch('./data/summary.json?_t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){
+      var prev = (j && (j.generated_at || j.asof)) || '';
+      WBUpdate.triggerWorkflow({
+        workflow: 'factor-21d-daily.yml',
+        toolKey: 'conclusion',
+        reportPath: './data/summary.json',
+        prevGen: prev,
+        label: '21维综合结论与底层数据',
+        onDone: function(ok){
+          btn.disabled = false;
+          btn.textContent = oldTxt;
+          if(ok) setTimeout(function(){ location.reload(); }, 1200);
+        }
+      });
+    });
   });
 })();
 </script>
