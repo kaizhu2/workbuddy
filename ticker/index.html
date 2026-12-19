@@ -608,7 +608,7 @@
       var r = histData.meta;
       var dimMap = {};
       (histData.dimensions || []).forEach(function (d) { dimMap[d.key] = d; });
-      var availDims = Object.keys(histData.series || {}).filter(function (k) { return k !== 'comp'; });
+      var availDims = Object.keys(histData.series || {}).filter(function (k) { return k !== 'comp' && k !== 'px'; });
       var selected = ['comp'];
       var chgTxt = r.chg4 != null ? ((r.chg4 > 0 ? '+' : '') + r.chg4.toFixed(1)) : '—';
       var tagsHtml = '<button class="fc-tag on" data-dim="comp">综合得分 <b>' + fmtN(r.sc, 1) + '</b></button>';
@@ -621,7 +621,7 @@
       box.innerHTML =
         '<div class="panel pad" style="margin-bottom:16px;border-left:4px solid var(--blue,#2b5f8a)">' +
           '<div class="sec-hd">' +
-            '<h3>多卡片综合投资结论 <span class="fc-badge fc-' + esc(r.rk) + '">' + esc(r.rt) + '</span> <span class="l1-src-badge">21维PIT · 覆盖 ' + r.cov + '/21</span></h3>' +
+            '<h3>多卡片综合投资结论 <span class="fc-badge fc-' + esc(r.rk) + '">' + esc(r.rt) + '</span> <span class="l1-src-badge">' + ((histData.dimensions || []).length || 24) + '维PIT · 覆盖 ' + r.cov + '/' + ((histData.dimensions || []).length || 24) + '</span></h3>' +
             '<a href="../conclusion/" style="font-size:12px">查看三地全池评分榜 & 回测 →</a>' +
           '</div>' +
           '<div class="kpis" style="margin:6px 0 10px">' +
@@ -642,23 +642,48 @@
         if (fcChart) { try { fcChart.dispose(); } catch (e) {} }
         fcChart = echarts.init(chartEl);
         CHARTS.push(fcChart);
-        var palette = ['#2563eb', '#0d9488', '#d97706', '#dc2626', '#7c3aed'];
+        var palette = ['#2563eb', '#0d9488', '#7c3aed', '#dc2626', '#059669'];
+        var rawDates = histData.dates || [];
+        var pxRaw = histData.series && histData.series.px;
+        var hasPx = Array.isArray(pxRaw) && pxRaw.some(function (v) { return v != null && isFinite(v); });
+        // Trim leading dates before IPO / first valid data point
+        var startIdx = 0;
+        var checkKeys = (hasPx ? ['px'] : []).concat(selected);
+        for (var ti = 0; ti < rawDates.length; ti++) {
+          var anyV = false;
+          for (var ki = 0; ki < checkKeys.length; ki++) {
+            var arrK = histData.series && histData.series[checkKeys[ki]];
+            if (arrK && arrK[ti] != null && isFinite(arrK[ti])) { anyV = true; break; }
+          }
+          if (anyV) { startIdx = ti; break; }
+        }
+        var dates = rawDates.slice(startIdx);
         var series = selected.map(function (dk, idx) {
           var nm = dk === 'comp' ? '综合得分' : ((dimMap[dk] && dimMap[dk].name) || dk);
           var col = dk === 'comp' ? '#2563eb' : palette[(idx + 1) % palette.length];
           return {
-            name: nm, type: 'line', data: histData.series[dk] || [], smooth: true, showSymbol: false,
+            name: nm, type: 'line', yAxisIndex: 0, data: (histData.series[dk] || []).slice(startIdx), smooth: true, showSymbol: false,
             lineStyle: { width: dk === 'comp' ? 2.5 : 1.8, color: col },
             itemStyle: { color: col },
             areaStyle: dk === 'comp' ? { opacity: 0.08, color: col } : undefined
           };
         });
+        var yAxes = [{ type: 'value', min: 0, max: 100, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } }, axisLabel: { fontSize: 10 } }];
+        if (hasPx) {
+          var ccy = r.m === 'HK' ? 'HKD' : (r.m === 'US' ? 'USD' : 'CNY');
+          series.push({
+            name: '前复权股价(' + ccy + ')', type: 'line', yAxisIndex: 1, data: pxRaw.slice(startIdx), smooth: false, showSymbol: false,
+            lineStyle: { width: 1.6, type: 'dashed', color: '#f59e0b' },
+            itemStyle: { color: '#f59e0b' }
+          });
+          yAxes.push({ type: 'value', scale: true, splitLine: { show: false }, axisLabel: { fontSize: 10, color: '#d97706' } });
+        }
         fcChart.setOption({
           tooltip: { trigger: 'axis', confine: true },
           legend: { top: 2, left: 6, textStyle: { fontSize: 11 } },
-          grid: { left: 40, right: 16, top: 34, bottom: 26 },
-          xAxis: { type: 'category', data: histData.dates, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true } },
-          yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } }, axisLabel: { fontSize: 10 } },
+          grid: { left: 40, right: hasPx ? 48 : 16, top: 34, bottom: 26 },
+          xAxis: { type: 'category', data: dates, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true } },
+          yAxis: yAxes,
           series: series
         });
       }
@@ -697,7 +722,7 @@
         toolKey: 'ticker',
         reportPath: '../shared/l3-snapshot.json',
         prevGen: prev,
-        label: '单股全景与21维评分',
+        label: '单股全景与24维评分',
         onDone: function(ok){
           btn.disabled = false;
           btn.textContent = oldTxt;

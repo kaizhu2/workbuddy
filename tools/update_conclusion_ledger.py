@@ -134,7 +134,7 @@ def init_market_ledger(mkt_key, tr_mkt, score_map):
                 "date": INCEPTION_DATE, "type": "建仓 (第1期)",
                 "lo_n": len(lo_pos), "ls_l_n": len(ls_long), "ls_s_n": len(ls_short),
                 "turnover_lo_pct": 100.0, "turnover_ls_pct": 100.0,
-                "note": "按 21 维模型初始多头与多空推荐建仓（基准净值 1.0000）",
+                "note": "按 v4.5 24维模型初始多头与多空推荐建仓（基准净值 1.0000）",
             }
         ],
         "closed_trades": [],
@@ -162,8 +162,8 @@ def compute_mdd(nav_list):
 def mark_to_market(ml, today_iso, px_map, score_map, tr_mkt):
     """Mark positions to market for today_iso >= INCEPTION_DATE and rebalance every 4 weeks."""
     if today_iso < INCEPTION_DATE:
-        # Before inception Monday (2026-12-21), always sync scheduled portfolio to latest trades.json
-        return init_market_ledger(ml["market"], tr_mkt, score_map)
+        ml["status"] = "SCHEDULED"
+        return ml
 
     # On exact inception day (first active run), lock entry prices to today's live/close prices
     if ml["status"] == "SCHEDULED":
@@ -323,9 +323,9 @@ def main():
             "markets": {},
         }
 
-    # Ensure all 4 market ledgers exist
+    # Ensure all 4 market ledgers exist; before INCEPTION_DATE (SCHEDULED), always re-sync to latest trades.json ranking!
     for mk in ("ALL", "A", "HK", "US"):
-        if mk not in ledger["markets"]:
+        if mk not in ledger["markets"] or today_iso < INCEPTION_DATE or ledger["markets"][mk].get("status") == "SCHEDULED":
             ledger["markets"][mk] = init_market_ledger(mk, trades["markets"][mk], score_map)
 
     # Fetch live prices only when today >= INCEPTION_DATE
