@@ -72,7 +72,7 @@ for name,mkt,code,tx in NEWA:
     ntm_e={y:eps[y]['mean'] for y in eps}
     ntm['a'][tx]={'name':name,'px':px,'eps':eps,'ntm_eps':ntm_e.get('2027'),
                   'ntm_pe':round(px/ntm_e['2027'],2) if ntm_e.get('2027') else None,
-                  'source':'同花顺F10','asof':'2026-12-13'}
+                  'source':'同花顺F10','asof':(__import__('datetime').datetime.now(__import__('datetime').timezone(__import__('datetime').timedelta(hours=8)))).strftime('%Y-%m-%d')}
     print(code,'ntm_pe',ntm['a'][tx]['ntm_pe'])
 # 港股五矿资源无一致预期，留空
 json.dump(ntm,open(os.path.join(D,'ntm.json'),'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))

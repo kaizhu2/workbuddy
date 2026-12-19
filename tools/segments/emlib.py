@@ -16,7 +16,7 @@ import urllib.request
 
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36'}
 EM = 'https://datacenter-web.eastmoney.com/api/data/v1/get'
-CLIST = 'https://push2.eastmoney.com/api/qt/clist/get'
+CLIST = 'https://push2his.eastmoney.com/api/qt/clist/get'
 TXQ = 'https://qt.gtimg.cn/q='
 FX_URL = 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY,HKD'
 
@@ -98,8 +98,8 @@ def em_rows(report, filt, **kw):
     return ((j.get('result') or {}).get('data')) or []
 
 
-CLIST_HOSTS = ['push2.eastmoney.com', '33.push2.eastmoney.com', '92.push2.eastmoney.com',
-               'push2his.eastmoney.com']
+CLIST_HOSTS = ['push2his.eastmoney.com', '33.push2.eastmoney.com', '92.push2.eastmoney.com',
+               'push2.eastmoney.com']
 
 
 def clist(fs, fields='f12,f14', page_size=100, max_pages=40, timeout=20):

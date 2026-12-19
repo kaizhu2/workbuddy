@@ -69,6 +69,16 @@ jobs:
             echo "No changes to commit"
           else
             git commit -m "chore(segments): 每日增量更新分部+KPI快照 $(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')"
-            git pull --rebase origin main || true
-            git push origin main
+            pushed=0
+            for attempt in 1 2 3 4 5; do
+              git rebase --abort 2>/dev/null || true
+              git fetch --quiet origin main || { sleep $((attempt * 5)); continue; }
+              if ! git rebase -X theirs origin/main; then
+                git rebase --abort 2>/dev/null || true
+                sleep $((attempt * 5)); continue
+              fi
+              if git push --quiet origin HEAD:main; then pushed=1; echo "推送成功（第 $attempt 次尝试）"; break; fi
+              sleep $((attempt * 5))
+            done
+            if [ "$pushed" != "1" ]; then echo "::error::推送重试 5 次仍失败"; exit 1; fi
           fi

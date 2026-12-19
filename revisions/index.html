@@ -13,20 +13,60 @@
 <script src="../shared/unified-echarts.js"></script>
 <link rel="stylesheet" href="../colorscheme.css">
 <script src="../colorscheme.js"></script>
-<style>
-  .mkt-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
-  .pill{padding:5px 12px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--ink2);font-size:12.5px;cursor:pointer;font-weight:500}
-  .pill.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
-  .chart-box{width:100%;height:270px}
-  .rev-card{border-left:4px solid var(--blue,#2b5f8a)}
-  tr.rev-row{cursor:pointer}
-  tr.rev-row:hover{background:rgba(43,95,138,.08)}
-  .badge-up{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:700;background:rgba(13,148,136,.15);color:#0d9488}
-  .badge-dn{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:700;background:rgba(220,38,38,.15);color:#dc2626}
-  .pager{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;color:var(--ink2)}
-  th.sort{cursor:pointer;user-select:none}
-</style>
 <script src="../shared/unified-fetch.js"></script>
+<style>
+  .mkt-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .pill{padding:5px 12px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--ink2);font-size:12.5px;cursor:pointer;font-weight:500;transition:all .15s}
+  .pill:hover{border-color:var(--blue,#2b5f8a);color:var(--ink)}
+  .pill.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
+  .pill.sm{padding:3px 10px;font-size:11.5px}
+  .rev-card{border-left:4px solid var(--blue,#2b5f8a)}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+  .grid-single{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-top:10px}
+  @media(max-width:960px){.grid-2,.grid-single{grid-template-columns:1fr}}
+  .chart-box{width:100%;height:290px}
+  .chart-box-sm{width:100%;height:265px}
+  .chart-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+  .chart-hd h3{margin:0;font-size:13.5px;font-weight:700;color:var(--ink)}
+  .chart-hd .sub{font-size:11.5px;color:var(--ink3,var(--ink2))}
+  .tab-grp{display:inline-flex;gap:4px;background:var(--panel2);padding:2px;border-radius:7px;border:1px solid var(--line)}
+  .tab-btn{border:0;background:transparent;color:var(--ink2);font-size:11.5px;padding:3px 9px;border-radius:5px;cursor:pointer;font-weight:600}
+  .tab-btn.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .sub-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+  @media(max-width:720px){.sub-grid{grid-template-columns:repeat(2,1fr)}}
+  .sub-item{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+  .sub-item .sk{font-size:11px;color:var(--ink2);display:flex;justify-content:space-between}
+  .sub-item .sv{font-size:14px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .sub-bar{height:4px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden;position:relative}
+  .sub-bar i{display:block;height:100%;border-radius:2px}
+  .single-meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12.5px;line-height:1.6}
+  .sc-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+  .sc-up{background:var(--up-bg,rgba(13,148,136,.14));color:var(--up,#0d9488)}
+  .sc-dn{background:var(--down-bg,rgba(220,38,38,.14));color:var(--down,#dc2626)}
+  .sc-neu{background:var(--panel2);color:var(--ink2);border:1px solid var(--line)}
+  .badge-up{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:700;background:var(--up-bg,rgba(13,148,136,.14));color:var(--up,#0d9488);font-variant-numeric:tabular-nums}
+  .badge-dn{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:700;background:var(--down-bg,rgba(220,38,38,.14));color:var(--down,#dc2626);font-variant-numeric:tabular-nums}
+  .ccy-tag{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:600;background:var(--panel2);color:var(--ink2);border:1px solid var(--line);margin-left:3px}
+  .pos-c{color:var(--up,#0d9488)}
+  .neg-c{color:var(--down,#dc2626)}
+  tr.rev-row{cursor:pointer;transition:background .12s}
+  tr.rev-row:hover{background:rgba(43,95,138,.08)}
+  tr.rev-row.sel{background:rgba(43,95,138,.14)}
+  th.sort{cursor:pointer;user-select:none;white-space:nowrap}
+  th.sort:hover{color:var(--ink)}
+  th.sort.active{color:var(--blue,#2b5f8a)}
+  .pager{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;color:var(--ink2);flex-wrap:wrap;gap:8px}
+  .flt-sel{height:32px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--ink);font:inherit;font-size:12.5px}
+  .meth-box{margin-top:14px}
+  .meth-box summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--ink);list-style:none;display:flex;align-items:center;gap:6px}
+  .meth-box summary::before{content:'▸';transition:transform .15s}
+  .meth-box[open] summary::before{transform:rotate(90deg)}
+  .meth-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:10px;font-size:12px;color:var(--ink2);line-height:1.6}
+  .meth-card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .meth-card b{color:var(--ink);display:block;margin-bottom:4px}
+  .link-sm{font-size:11.5px;color:var(--blue,#2b5f8a);text-decoration:none;font-weight:600;padding:2px 7px;border:1px solid var(--line);border-radius:5px;background:var(--panel2)}
+  .link-sm:hover{border-color:var(--blue,#2b5f8a)}
+</style>
 </head>
 <body>
 <header>
@@ -45,55 +85,110 @@
 </header>
 
 <div class="wrap">
-  <h1>一致预期修正动量 <span>Estimate Revision Momentum · 三地统一股票池 3 年 PIT 序列</span></h1>
-  <p class="lead">追踪 1,501 只三地统一股票池的近 30/90 天 EPS 一致预期修正幅度与分析师上调/下调广度，并结合历史季报盈利超预期（Earnings Surprise）与 3 年 PIT 轨迹形成评分接口 <code>RevisionsScoreAPI.getScore(ticker, date)</code>。输入任意代码或点击表格行查看 3 年历史修正曲线。</p>
+  <h1>一致预期修正动量 <span>Estimate Revision Momentum v2.0 · FY1/FY2 NTM 加权与贝叶斯广度</span></h1>
+  <p class="lead">追踪 1,501 只三地统一股票池的 <b>NTM 滚转 EPS 一致预期修正</b>（按财年末剩余天数动态加权 <code>0y</code> 与 <code>+1y</code>）、<b>贝叶斯收缩分析师广度</b>、<b>分析师分歧度</b>与<b>历史季报超预期</b>，提供 3 年 PIT 评分接口 <code>RevisionsScoreAPI.getScore(ticker, date)</code>。</p>
 
-  <!-- Single Ticker Lookup & 3-Year Chart -->
-  <div class="panel pad rev-card" style="margin-bottom:14px">
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-      <input id="tickerInput" type="text" placeholder="输入股票代码查询3年历史调整，如 NVDA / 00700 / 600519" style="height:34px;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--ink);width:320px;font:inherit">
-      <button id="tickerBtn" class="btn" type="button" style="height:34px">查看历史修正</button>
-      <span class="mut" style="font-size:12px">快捷：</span>
-      <button class="pill" type="button" data-q="NVDA">NVDA</button>
-      <button class="pill" type="button" data-q="00700">00700 腾讯</button>
-      <button class="pill" type="button" data-q="600519">600519 茅台</button>
-      <button class="pill" type="button" data-q="300750">300750 宁德</button>
-    </div>
-    <div id="singleInfo" class="mut" style="font-size:12.5px;margin-bottom:8px">点击下方任意股票或在上方输入代码，即可展示 3 年一致预期修正动量历史折线与季报超预期记录。</div>
-    <div id="revChart" class="chart-box" style="display:none"></div>
-  </div>
-
-  <!-- Market Filter & KPIs -->
+  <!-- KPI Strip -->
   <div class="kpis" id="kpiRow" style="margin-bottom:14px"></div>
 
+  <!-- Single Ticker Deep Dive -->
+  <div class="panel pad rev-card" style="margin-bottom:14px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <input id="tickerInput" type="text" placeholder="输入代码或简称查询，如 NVDA / 00700 / 600519" style="height:34px;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--ink);width:290px;font:inherit">
+      <button id="tickerBtn" class="btn" type="button" style="height:34px">查看深度修正</button>
+      <span class="mut" style="font-size:12px">快捷：</span>
+      <button class="pill sm" type="button" data-q="NVDA">NVDA</button>
+      <button class="pill sm" type="button" data-q="00700">00700 腾讯</button>
+      <button class="pill sm" type="button" data-q="600519">600519 茅台</button>
+      <button class="pill sm" type="button" data-q="300750">300750 宁德</button>
+      <button class="pill sm" type="button" data-q="01347">01347 华虹</button>
+      <button class="pill sm" type="button" data-q="SMCI">SMCI</button>
+    </div>
+    <div id="singleInfo" class="single-meta mut">点击下方任意股票或在上方输入代码，查看 3 年修正动量轨迹、90 天 FY1/FY2 EPS 演化与五维评分拆解。</div>
+    <div id="subGrid" class="sub-grid" style="display:none"></div>
+    <div class="grid-single" id="singleCharts" style="display:none">
+      <div>
+        <div class="chart-hd">
+          <h3 id="revChartTitle">3年一致预期修正动量评分轨迹 (0~100)</h3>
+          <span class="sub">阴影区 = 近90天实测 epsTrend</span>
+        </div>
+        <div id="revChart" class="chart-box-sm"></div>
+      </div>
+      <div>
+        <div class="chart-hd">
+          <h3 id="epsChartTitle">近90天 EPS 一致预期演化</h3>
+          <div class="tab-grp">
+            <button class="tab-btn on" type="button" data-rtab="eps">90D EPS演化</button>
+            <button class="tab-btn" type="button" data-rtab="surp">季报超预期</button>
+          </div>
+        </div>
+        <div id="epsChart" class="chart-box-sm"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Market & Sector Overview Charts -->
+  <div class="grid-2">
+    <div class="panel pad">
+      <div class="chart-hd">
+        <h3>行业一致预期修正动量排行</h3>
+        <span class="sub" id="secChartSub">按当前筛选市场聚合 · 点击行业可过滤表格</span>
+      </div>
+      <div id="secChart" class="chart-box"></div>
+    </div>
+    <div class="panel pad">
+      <div class="chart-hd">
+        <h3>修正幅度 × 收缩广度 四象限分布</h3>
+        <span class="sub">气泡大小 = 覆盖分析师数 · 点击气泡下钻个股</span>
+      </div>
+      <div id="scatChart" class="chart-box"></div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
   <div class="panel pad" style="margin-bottom:14px">
-    <div class="mkt-bar" style="margin-bottom:0">
+    <div class="mkt-bar" style="margin-bottom:8px">
       <button class="pill on" data-mkt="ALL" id="mktAll">全部</button>
       <button class="pill" data-mkt="A" id="mktA">A股</button>
       <button class="pill" data-mkt="HK" id="mktHK">港股</button>
       <button class="pill" data-mkt="US" id="mktUS">美股</button>
-      <input id="filterBox" type="text" placeholder="筛选代码 / 简称 / 行业…" style="margin-left:auto;height:32px;padding:0 11px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--ink);width:220px;font:inherit">
+      <select id="sectorSel" class="flt-sel" title="按行业筛选">
+        <option value="ALL">全部行业</option>
+      </select>
+      <input id="filterBox" type="text" placeholder="筛选代码 / 简称 / 行业…" style="margin-left:auto;height:32px;padding:0 11px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--ink);width:210px;font:inherit">
+    </div>
+    <div class="mkt-bar">
+      <span class="mut" style="font-size:12px">策略快筛：</span>
+      <button class="pill sm on" data-preset="ALL">全部标的</button>
+      <button class="pill sm" data-preset="STRONG_UP">强势上修 (≥65分 &amp; n≥3)</button>
+      <button class="pill sm" data-preset="ACCEL">加速上修 (30D强于90D)</button>
+      <button class="pill sm" data-preset="STRONG_DN">显著下修 (≤35分 &amp; n≥3)</button>
+      <button class="pill sm" data-preset="HIGH_DISP">高分歧预警 (分歧&gt;35%)</button>
+      <button class="pill sm" data-preset="COV3">仅看覆盖 ≥3 位分析师</button>
     </div>
   </div>
 
+  <!-- Main Table -->
   <div class="panel pad">
     <div class="tblwrap">
       <table>
         <thead>
           <tr>
-            <th style="width:44px">#</th>
+            <th style="width:40px">#</th>
             <th>代码 / 简称</th>
             <th>市场 / 行业</th>
-            <th class="sort num" data-sort="sc">修正动量分 ▾</th>
-            <th class="sort num" data-sort="chg30">30D EPS修正%</th>
-            <th class="sort num" data-sort="chg90">90D EPS修正%</th>
-            <th class="num">30D 上调/下调</th>
-            <th class="num">当前 0y EPS</th>
-            <th class="num">+1y EPS</th>
-            <th class="num">覆盖分析师</th>
+            <th class="sort num active" data-sort="sc">修正动量分 <span class="arw">▾</span></th>
+            <th class="sort num" data-sort="chg30">NTM 30D修正 <span class="arw"></span></th>
+            <th class="sort num" data-sort="chg90">NTM 90D修正 <span class="arw"></span></th>
+            <th class="sort num" data-sort="br">30D 广度(↑/↓) <span class="arw"></span></th>
+            <th class="num">0y / +1y EPS</th>
+            <th class="sort num" data-sort="eps_g">EPS增速 <span class="arw"></span></th>
+            <th class="sort num" data-sort="disp">分歧度 <span class="arw"></span></th>
+            <th class="sort num" data-sort="upside">目标价空间 <span class="arw"></span></th>
+            <th class="sort num" data-sort="n_an">覆盖 <span class="arw"></span></th>
           </tr>
         </thead>
-        <tbody id="tblBody"><tr><td colspan="10" class="mut" style="text-align:center;padding:24px">正在载入一致预期修正数据…</td></tr></tbody>
+        <tbody id="tblBody"><tr><td colspan="12" class="mut" style="text-align:center;padding:24px">正在载入一致预期修正数据…</td></tr></tbody>
       </table>
     </div>
     <div class="pager">
@@ -104,6 +199,31 @@
       </div>
     </div>
   </div>
+
+  <!-- Methodology Collapsible -->
+  <div class="panel pad meth-box">
+    <details>
+      <summary>评分体系 v2.0 与数据口径说明（机构级 NTM 加权 + 贝叶斯收缩广度）</summary>
+      <div class="meth-grid">
+        <div class="meth-card">
+          <b>1. NTM 财年滚转加权 (消除财年末失真)</b>
+          按距当前财年末（<code>0y</code>）剩余天数动态计算权重 <code>w0 = clamp(剩余天数/365, 0.15, 0.85)</code>，<code>w1 = 1 - w0</code>，将 <code>0y (FY1)</code> 与 <code>+1y (FY2)</code> 平滑合成 NTM 修正率，避免年底 <code>0y</code> 僵化。
+        </div>
+        <div class="meth-card">
+          <b>2. 五维合成公式 (0~100，中性=50)</b>
+          30D 稳健修正幅度 <b>35%</b> + 90D 趋势持续性 <b>20%</b> + 贝叶斯收缩分析师广度 <b>25%</b> + 近两季财报超预期 <b>12%</b> + 修正加速度 <b>8%</b>，均经 <code>tanh</code> 平滑压缩防止极端值主导。
+        </div>
+        <div class="meth-card">
+          <b>3. 贝叶斯收缩与覆盖置信度</b>
+          广度采用经验贝叶斯公式 <code>(上调-下调)/(上调+下调+4)</code>，并对覆盖不足 4 位分析师的标的施加 <code>√(n/4)</code> 置信度收缩、对分歧度 <code>(High-Low)/|Avg| &gt; 30%</code> 适度降权，杜绝单分析师霸榜。
+        </div>
+        <div class="meth-card">
+          <b>4. 零值哨兵清洗与 PIT 历史边界</b>
+          自动剔除 Yahoo <code>epsTrend</code> 缺失历史时返回的 <code>0.0</code> 哨兵值；近 90 天内使用 5 锚点（90D/60D/30D/7D/当前）平滑插值且广度不向前泄露；90 天前结合真实季报超预期（+30d PIT 生效）与温和漂移回补。
+        </div>
+      </div>
+    </details>
+  </div>
 </div>
 
 <script src="../header.js"></script>
@@ -113,8 +233,10 @@
 
   var DATA = null;
   var ROW_MAP = {};
-  var chartInst = null;
-  var st = { mkt: 'ALL', q: '', sortKey: 'sc', sortDir: -1, page: 1, pageSize: 50 };
+  var curCode = 'NVDA';
+  var curRightTab = 'eps';
+  var revChartInst = null, epsChartInst = null, secChartInst = null, scatChartInst = null;
+  var st = { mkt: 'ALL', sector: 'ALL', preset: 'ALL', q: '', sortKey: 'sc', sortDir: -1, page: 1, pageSize: 50 };
 
   function norm(raw) {
     var s = String(raw || '').trim().toUpperCase().replace(/^(HK|SH|SZ|SS|US):/, '').replace(/\.(HK|SH|SZ|SS|US)$/, '');
@@ -124,12 +246,48 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fmt(v, d) { return (v != null && isFinite(v)) ? Number(v).toFixed(d == null ? 2 : d) : '—'; }
   function sgn(v, d, suf) { if (v == null || !isFinite(v)) return '—'; return (v > 0 ? '+' : '') + Number(v).toFixed(d == null ? 2 : d) + (suf || ''); }
+  function cssVar(name, fb) {
+    try {
+      var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return v || fb;
+    } catch (e) { return fb; }
+  }
+  function getColors() {
+    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return {
+      up: cssVar('--up', '#0d9488'),
+      dn: cssVar('--down', '#dc2626'),
+      ink: cssVar('--ink', isDark ? '#e2e8f0' : '#0f172a'),
+      ink2: cssVar('--ink2', isDark ? '#94a3b8' : '#475569'),
+      line: cssVar('--line', isDark ? '#334155' : '#e2e8f0'),
+      blue: cssVar('--blue', '#2563eb'),
+      amber: '#d97706',
+      isDark: isDark
+    };
+  }
+  function scoreBadge(sc) {
+    if (sc == null) return '<span class="sc-badge sc-neu">—</span>';
+    if (sc >= 65) return '<span class="sc-badge sc-up">' + fmt(sc, 1) + ' 强上修</span>';
+    if (sc >= 55) return '<span class="sc-badge sc-up">' + fmt(sc, 1) + ' 温和上修</span>';
+    if (sc <= 35) return '<span class="sc-badge sc-dn">' + fmt(sc, 1) + ' 强下修</span>';
+    if (sc <= 45) return '<span class="sc-badge sc-dn">' + fmt(sc, 1) + ' 温和下修</span>';
+    return '<span class="sc-badge sc-neu">' + fmt(sc, 1) + ' 中性</span>';
+  }
+  function median(arr) {
+    if (!arr.length) return null;
+    var a = arr.slice().sort(function (x, y) { return x - y; });
+    var m = a.length >> 1;
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  }
 
-  // Expose in-page PIT scoring interface: RevisionsScoreAPI.getScore(ticker, date)
-  var _loadPromise = WBFetch.fetchJSON('./data/revisions.json', { cacheKey: 'revisions_data' })
+  // Expose backward-compatible in-page PIT scoring interface: RevisionsScoreAPI.getScore(ticker, date)
+  var _loadPromise = WBFetch.fetchJSON('./data/revisions.json', { cacheKey: 'revisions_data_v2' })
     .then(function (d) {
       DATA = d;
-      (d.rows || []).forEach(function (r) { ROW_MAP[r.c] = r; ROW_MAP[r.dc.toUpperCase()] = r; });
+      (d.rows || []).forEach(function (r) {
+        ROW_MAP[r.c] = r;
+        ROW_MAP[r.dc.toUpperCase()] = r;
+      });
       return d;
     });
 
@@ -150,79 +308,383 @@
         var r = ROW_MAP[cid] || {};
         return {
           ticker: cid, name: r.n || cid, market: r.m || '', pit_asof_date: dates[idx],
-          score: arr[idx], chg30: r.chg30, chg90: r.chg90, up30: r.up30, dn30: r.dn30
+          score: arr[idx], chg7: r.chg7, chg30: r.chg30, chg90: r.chg90,
+          up30: r.up30, dn30: r.dn30, br: r.br, disp: r.disp, ccy: r.ccy,
+          upside: r.upside, n_an: r.n_an, sub: r.sub
         };
       });
     }
   };
 
+  function findRow(raw) {
+    if (!DATA || !raw) return null;
+    var cid = norm(raw);
+    if (ROW_MAP[cid]) return ROW_MAP[cid];
+    var up = String(raw).trim().toUpperCase();
+    if (ROW_MAP[up]) return ROW_MAP[up];
+    var low = String(raw).trim().toLowerCase();
+    return (DATA.rows || []).find(function (r) {
+      return r.n.toLowerCase().indexOf(low) >= 0 || r.dc.toLowerCase().indexOf(low) >= 0;
+    }) || null;
+  }
+
+  function renderRightChart(r) {
+    var el = document.getElementById('epsChart');
+    if (!el || !r) return;
+    var C = getColors();
+    if (epsChartInst) { try { epsChartInst.dispose(); } catch (e) {} }
+    epsChartInst = echarts.init(el);
+
+    if (curRightTab === 'eps') {
+      document.getElementById('epsChartTitle').textContent = '近90天 EPS 一致预期演化' + (r.ccy ? ' (' + r.ccy + ')' : '');
+      var tr0 = r.tr0 || [];
+      var tr1 = r.tr1 || [];
+      var has0 = tr0.some(function (v) { return v != null; });
+      var has1 = tr1.some(function (v) { return v != null; });
+      if (!has0 && !has1) {
+        epsChartInst.setOption({ title: { text: '暂无近90天一致预期 EPS 轨迹', left: 'center', top: 'middle', textStyle: { fontSize: 12.5, color: C.ink2 } } });
+        return;
+      }
+      var series = [];
+      if (has0) {
+        series.push({
+          name: '0y (FY1)', type: 'line', data: tr0, smooth: 0.25, symbolSize: 6,
+          lineStyle: { width: 2.5, color: C.blue }, itemStyle: { color: C.blue }
+        });
+      }
+      if (has1) {
+        series.push({
+          name: '+1y (FY2)', type: 'line', data: tr1, smooth: 0.25, symbolSize: 6,
+          lineStyle: { width: 2.5, color: C.amber, type: has0 ? 'solid' : 'solid' }, itemStyle: { color: C.amber }
+        });
+      }
+      epsChartInst.setOption({
+        tooltip: { trigger: 'axis', confine: true },
+        legend: { top: 0, right: 6, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 11, color: C.ink2 } },
+        grid: { left: 48, right: 16, top: 30, bottom: 26 },
+        xAxis: { type: 'category', data: ['90天前', '60天前', '30天前', '7天前', '当前'], axisLabel: { fontSize: 11, color: C.ink2 } },
+        yAxis: { type: 'value', scale: true, axisLabel: { fontSize: 10.5, color: C.ink2 }, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } } },
+        series: series
+      });
+    } else {
+      document.getElementById('epsChartTitle').textContent = '近4季财报 EPS 超预期 (Surprise%)';
+      var eh = (r.ehist || []).slice().reverse();
+      if (!eh.length) {
+        epsChartInst.setOption({ title: { text: '暂无季报盈利超预期记录', left: 'center', top: 'middle', textStyle: { fontSize: 12.5, color: C.ink2 } } });
+        return;
+      }
+      epsChartInst.setOption({
+        tooltip: {
+          trigger: 'axis', confine: true,
+          formatter: function (ps) {
+            var idx = ps[0].dataIndex, h = eh[idx];
+            var lines = ['<b>' + h.q + '</b>', '超预期幅度：<b>' + sgn(h.sp, 2, '%') + '</b>'];
+            if (h.est != null) lines.push('预期 EPS：' + fmt(h.est, 3));
+            if (h.act != null) lines.push('实际 EPS：' + fmt(h.act, 3));
+            return lines.join('<br>');
+          }
+        },
+        grid: { left: 46, right: 16, top: 24, bottom: 26 },
+        xAxis: { type: 'category', data: eh.map(function (h) { return h.q; }), axisLabel: { fontSize: 10.5, color: C.ink2 } },
+        yAxis: { type: 'value', axisLabel: { fontSize: 10.5, color: C.ink2, formatter: '{value}%' }, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } } },
+        series: [{
+          name: 'EPS Surprise%', type: 'bar', barMaxWidth: 34,
+          data: eh.map(function (h) {
+            return { value: h.sp, itemStyle: { color: h.sp >= 0 ? C.up : C.dn, borderRadius: h.sp >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] } };
+          }),
+          label: { show: true, position: 'top', fontSize: 10.5, color: C.ink, formatter: function (p) { return (p.value > 0 ? '+' : '') + p.value.toFixed(1) + '%'; } }
+        }]
+      });
+    }
+  }
+
   function showTicker(raw) {
     if (!DATA) return;
-    var cid = norm(raw);
-    var r = ROW_MAP[cid] || ROW_MAP[String(raw || '').trim().toUpperCase()];
+    var r = findRow(raw);
     var infoEl = document.getElementById('singleInfo');
-    var chartEl = document.getElementById('revChart');
+    var subEl = document.getElementById('subGrid');
+    var wrapEl = document.getElementById('singleCharts');
     if (!r) {
-      infoEl.innerHTML = '<span class="neg">未在统一股票池中找到代码：' + esc(raw) + '</span>';
-      chartEl.style.display = 'none';
+      infoEl.innerHTML = '<span class="neg-c">未在统一股票池中找到代码或简称：' + esc(raw) + '</span>';
+      subEl.style.display = 'none';
+      wrapEl.style.display = 'none';
       return;
     }
+    curCode = r.c;
     document.getElementById('tickerInput').value = r.c;
-    var ehTxt = (r.ehist || []).map(function (h) {
-      return h.q + ': <b class="' + (h.sp >= 0 ? 'pos' : 'neg') + '">' + sgn(h.sp, 1, '%') + '</b>';
-    }).join(' · ');
-    infoEl.innerHTML =
-      '<b>' + esc(r.dc) + ' ' + esc(r.n) + '</b> (' + esc(r.m) + ' · ' + esc(r.s) + ') ｜ ' +
-      '当前修正动量分：<b>' + fmt(r.sc, 1) + '</b> ｜ 30D修正：<b class="' + ((r.chg30 || 0) >= 0 ? 'pos' : 'neg') + '">' + sgn(r.chg30, 2, '%') + '</b> ｜ ' +
-      '90D修正：<b class="' + ((r.chg90 || 0) >= 0 ? 'pos' : 'neg') + '">' + sgn(r.chg90, 2, '%') + '</b> ｜ ' +
-      '30D分析师：<span class="badge-up">↑' + (r.up30 || 0) + '</span> <span class="badge-dn">↓' + (r.dn30 || 0) + '</span>' +
-      (ehTxt ? ('<div style="margin-top:4px">历史季报 EPS 超预期：' + ehTxt + '</div>') : '');
+    var C = getColors();
 
+    var confNote = (r.n_an != null && r.n_an < 4) ? (' <span class="ccy-tag" title="覆盖分析师不足4位，评分已向中性分50收缩">低覆盖收缩 ×' + fmt(r.conf, 2) + '</span>') : '';
+    var wNote = (r.w1 != null && r.cur != null && r.cur1y != null) ? (' <span class="ccy-tag" title="按财年末剩余天数动态滚转权重">FY2权重 ' + Math.round(r.w1 * 100) + '%</span>') : '';
+    var ccyNote = r.ccy ? ('<span class="ccy-tag">EPS: ' + esc(r.ccy) + '</span>') : '';
+    var upStr = r.upside != null ? (' ｜ 目标价空间：<b class="' + (r.upside >= 0 ? 'pos-c' : 'neg-c') + '">' + sgn(r.upside, 1, '%') + '</b>') : '';
+    var dispStr = r.disp != null ? (' ｜ 分歧度：<b>' + fmt(r.disp, 1) + '%</b>') : '';
+
+    infoEl.innerHTML =
+      '<div><b style="font-size:15px;color:var(--ink)">' + esc(r.dc) + ' ' + esc(r.n) + '</b> ' +
+      '<span class="tag2 blue">' + esc(r.m) + '</span> <span class="mut">' + esc(r.s) + '</span>' + ccyNote + wNote + confNote + '</div>' +
+      '<div>' + scoreBadge(r.sc) + '</div>' +
+      '<div>30D修正：<b class="' + ((r.chg30 || 0) >= 0 ? 'pos-c' : 'neg-c') + '">' + sgn(r.chg30, 2, '%') + '</b>' +
+      ' ｜ 90D修正：<b class="' + ((r.chg90 || 0) >= 0 ? 'pos-c' : 'neg-c') + '">' + sgn(r.chg90, 2, '%') + '</b>' +
+      ' ｜ 7D脉冲：<b class="' + ((r.chg7 || 0) >= 0 ? 'pos-c' : 'neg-c') + '">' + sgn(r.chg7, 2, '%') + '</b>' +
+      ' ｜ 30D广度：<span class="badge-up">↑' + (r.up30 || 0) + '</span> <span class="badge-dn">↓' + (r.dn30 || 0) + '</span>' +
+      upStr + dispStr + '</div>' +
+      '<div style="margin-left:auto;display:flex;gap:6px">' +
+      '<a class="link-sm" href="../ticker/?code=' + encodeURIComponent(r.c) + '">单股全景 →</a>' +
+      '<a class="link-sm" href="../peband/?code=' + encodeURIComponent(r.c) + '">估值带 →</a>' +
+      '</div>';
+
+    // 5-Factor Score Decomposition Strip
+    if (r.sub && r.sub.length === 5) {
+      var labels = [
+        { k: '30D修正幅度', w: '35%', max: 16 },
+        { k: '90D趋势持续', w: '20%', max: 9 },
+        { k: '贝叶斯收缩广度', w: '25%', max: 11.5 },
+        { k: '季报盈利超预期', w: '12%', max: 5.5 },
+        { k: '修正加速度', w: '8%', max: 3.6 }
+      ];
+      subEl.style.display = '';
+      subEl.innerHTML = labels.map(function (lb, i) {
+        var v = r.sub[i] || 0;
+        var pct = Math.min(100, Math.round(Math.abs(v) / lb.max * 100));
+        var col = v > 0 ? C.up : (v < 0 ? C.dn : C.ink2);
+        return '<div class="sub-item">' +
+          '<div class="sk"><span>' + lb.k + '</span><span>权重 ' + lb.w + '</span></div>' +
+          '<div class="sv" style="color:' + col + '">' + (v > 0 ? '+' : '') + fmt(v, 1) + ' 分</div>' +
+          '<div class="sub-bar"><i style="width:' + pct + '%;background:' + col + '"></i></div>' +
+        '</div>';
+      }).join('');
+    } else {
+      subEl.style.display = 'none';
+    }
+
+    // Left Chart: 3-Year PIT Score Trajectory with 90D real-window markArea
     var ser = (DATA.scores || {})[r.c] || [];
-    chartEl.style.display = '';
-    if (chartInst) { try { chartInst.dispose(); } catch (e) {} }
-    chartInst = echarts.init(chartEl);
-    chartInst.setOption({
-      tooltip: { trigger: 'axis', confine: true },
-      grid: { left: 42, right: 18, top: 28, bottom: 26 },
-      title: { text: r.dc + ' ' + r.n + ' · 3年一致预期修正动量评分轨迹 (0~100)', left: 6, top: 2, textStyle: { fontSize: 12.5 } },
-      xAxis: { type: 'category', data: DATA.dates, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true } },
-      yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } } },
+    var dates = DATA.dates || [];
+    var cutIdx = Math.max(0, dates.length - 14);
+    wrapEl.style.display = '';
+    document.getElementById('revChartTitle').textContent = r.dc + ' ' + r.n + ' · 3年修正动量评分轨迹 (0~100)';
+
+    if (revChartInst) { try { revChartInst.dispose(); } catch (e) {} }
+    revChartInst = echarts.init(document.getElementById('revChart'));
+    revChartInst.setOption({
+      tooltip: {
+        trigger: 'axis', confine: true,
+        formatter: function (ps) {
+          var p = ps[0];
+          if (!p || p.value == null) return p ? p.axisValue + '：无数据' : '';
+          var zone = p.dataIndex >= cutIdx ? '近90天实测 epsTrend' : '历史季报超预期/漂移回补';
+          return '<b>' + p.axisValue + '</b><br>修正动量分：<b>' + fmt(p.value, 1) + '</b><br><span style="font-size:11px;opacity:.75">' + zone + '</span>';
+        }
+      },
+      grid: { left: 40, right: 16, top: 20, bottom: 26 },
+      xAxis: { type: 'category', data: dates, boundaryGap: false, axisLabel: { fontSize: 10, color: C.ink2, hideOverlap: true } },
+      yAxis: { type: 'value', min: 0, max: 100, axisLabel: { fontSize: 10.5, color: C.ink2 }, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } } },
       series: [{
-        name: '预期修正动量分', type: 'line', data: ser, smooth: true, showSymbol: false,
-        lineStyle: { width: 2.4, color: '#2563eb' }, itemStyle: { color: '#2563eb' },
-        areaStyle: { opacity: 0.10, color: '#2563eb' },
-        markLine: { silent: true, symbol: 'none', lineStyle: { type: 'dashed', color: '#94a3b8' }, data: [{ yAxis: 50 }] }
+        name: '预期修正动量分', type: 'line', data: ser, smooth: 0.25, showSymbol: false,
+        lineStyle: { width: 2.3, color: C.blue }, itemStyle: { color: C.blue },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(37,99,235,0.22)' },
+            { offset: 1, color: 'rgba(37,99,235,0.01)' }
+          ])
+        },
+        markLine: {
+          silent: true, symbol: 'none', label: { fontSize: 10, position: 'insideEndTop', color: C.ink2 },
+          data: [
+            { yAxis: 65, lineStyle: { type: 'dotted', color: C.up, opacity: 0.65 }, label: { formatter: '强上修 65' } },
+            { yAxis: 50, lineStyle: { type: 'dashed', color: '#94a3b8' }, label: { formatter: '中性 50' } },
+            { yAxis: 35, lineStyle: { type: 'dotted', color: C.dn, opacity: 0.65 }, label: { formatter: '强下修 35' } }
+          ]
+        },
+        markArea: {
+          silent: true,
+          itemStyle: { color: C.isDark ? 'rgba(59,130,246,0.10)' : 'rgba(37,99,235,0.06)' },
+          data: [[{ xAxis: dates[cutIdx] }, { xAxis: dates[dates.length - 1] }]]
+        }
       }]
+    });
+
+    renderRightChart(r);
+    document.querySelectorAll('tr.rev-row').forEach(function (tr) {
+      tr.classList.toggle('sel', tr.getAttribute('data-c') === r.c);
+    });
+  }
+
+  function marketRows() {
+    if (!DATA) return [];
+    return (DATA.rows || []).filter(function (r) {
+      return st.mkt === 'ALL' || r.m === st.mkt;
     });
   }
 
   function filtered() {
-    if (!DATA) return [];
     var q = st.q.trim().toLowerCase();
-    var arr = (DATA.rows || []).filter(function (r) {
-      if (st.mkt !== 'ALL' && r.m !== st.mkt) return false;
+    var arr = marketRows().filter(function (r) {
+      if (st.sector !== 'ALL' && r.s !== st.sector) return false;
+      if (st.preset === 'STRONG_UP' && !((r.sc || 0) >= 65 && (r.n_an || 0) >= 3)) return false;
+      if (st.preset === 'STRONG_DN' && !((r.sc || 999) <= 35 && (r.n_an || 0) >= 3)) return false;
+      if (st.preset === 'ACCEL' && !(r.chg30 != null && r.chg90 != null && r.chg30 > 2 && r.chg30 > r.chg90 / 3.0 + 1.5)) return false;
+      if (st.preset === 'HIGH_DISP' && !(r.disp != null && r.disp > 35)) return false;
+      if (st.preset === 'COV3' && !((r.n_an || 0) >= 3)) return false;
       if (q && (r.c + ' ' + r.dc + ' ' + r.n + ' ' + r.s).toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
     var k = st.sortKey, dir = st.sortDir;
     arr.sort(function (a, b) {
-      var va = a[k] != null ? a[k] : -9999, vb = b[k] != null ? b[k] : -9999;
+      var va = a[k] != null ? a[k] : (dir < 0 ? -99999 : 99999);
+      var vb = b[k] != null ? b[k] : (dir < 0 ? -99999 : 99999);
       return (va - vb) * dir;
     });
     return arr;
   }
 
+  function renderOverviewCharts(mRows) {
+    var C = getColors();
+    // 1. Sector Momentum Bar Chart
+    var secAgg = {};
+    mRows.forEach(function (r) {
+      if (r.sc == null) return;
+      var s = r.s || '综合';
+      if (!secAgg[s]) secAgg[s] = { scs: [], c30s: [] };
+      secAgg[s].scs.push(r.sc);
+      if (r.chg30 != null) secAgg[s].c30s.push(r.chg30);
+    });
+    var secList = Object.keys(secAgg).map(function (s) {
+      var o = secAgg[s];
+      var avg = o.scs.reduce(function (a, b) { return a + b; }, 0) / o.scs.length;
+      return { s: s, n: o.scs.length, avg: avg, delta: Number((avg - 50).toFixed(2)), med30: median(o.c30s) };
+    }).filter(function (x) { return x.n >= 3; }).sort(function (a, b) { return a.delta - b.delta; });
+
+    document.getElementById('secChartSub').textContent =
+      (st.mkt === 'ALL' ? '三地合计' : (st.mkt === 'A' ? 'A股' : (st.mkt === 'HK' ? '港股' : '美股'))) +
+      ' · ' + secList.length + ' 个行业 · 点击可筛选';
+
+    if (secChartInst) { try { secChartInst.dispose(); } catch (e) {} }
+    secChartInst = echarts.init(document.getElementById('secChart'));
+    secChartInst.setOption({
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true,
+        formatter: function (ps) {
+          var it = secList[ps[0].dataIndex];
+          return '<b>' + it.s + '</b> (' + it.n + '只)<br>行业平均修正分：<b>' + fmt(it.avg, 1) + '</b> (较中性 ' + sgn(it.delta, 1, '分') + ')<br>30D修正中位数：<b>' + sgn(it.med30, 2, '%') + '</b>';
+        }
+      },
+      grid: { left: 92, right: 38, top: 10, bottom: 22 },
+      xAxis: {
+        type: 'value', axisLabel: { fontSize: 10.5, color: C.ink2, formatter: function (v) { return (v + 50); } },
+        splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } }
+      },
+      yAxis: { type: 'category', data: secList.map(function (x) { return x.s; }), axisLabel: { fontSize: 11, color: C.ink } },
+      series: [{
+        type: 'bar', barMaxWidth: 16,
+        data: secList.map(function (x) {
+          return {
+            value: x.delta,
+            itemStyle: {
+              color: x.delta >= 0 ? C.up : C.dn,
+              opacity: (st.sector !== 'ALL' && st.sector !== x.s) ? 0.35 : 0.88,
+              borderRadius: x.delta >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4]
+            }
+          };
+        }),
+        label: { show: true, position: 'right', fontSize: 10.5, color: C.ink2, formatter: function (p) { return (p.value + 50).toFixed(1); } }
+      }]
+    });
+    secChartInst.on('click', function (params) {
+      var clicked = secList[params.dataIndex];
+      if (!clicked) return;
+      st.sector = (st.sector === clicked.s) ? 'ALL' : clicked.s;
+      document.getElementById('sectorSel').value = st.sector;
+      st.page = 1;
+      render();
+    });
+
+    // 2. Revision vs Bayesian Breadth Scatter Quadrant
+    var pts = mRows.filter(function (r) {
+      return r.chg30 != null && r.br != null && (r.n_an || 0) >= 2;
+    }).map(function (r) {
+      var x = Math.max(-40, Math.min(60, r.chg30));
+      var y = r.br;
+      var sz = Math.max(6, Math.min(20, 4 + Math.sqrt(r.n_an || 1) * 2.2));
+      return {
+        value: [x, y, r.sc || 50, r.n_an || 1],
+        raw: r,
+        symbolSize: sz,
+        itemStyle: {
+          color: (r.sc || 50) >= 60 ? C.up : ((r.sc || 50) <= 40 ? C.dn : '#64748b'),
+          opacity: 0.72
+        }
+      };
+    });
+
+    if (scatChartInst) { try { scatChartInst.dispose(); } catch (e) {} }
+    scatChartInst = echarts.init(document.getElementById('scatChart'));
+    scatChartInst.setOption({
+      tooltip: {
+        confine: true,
+        formatter: function (p) {
+          var r = p.data.raw;
+          return '<b>' + esc(r.dc) + ' ' + esc(r.n) + '</b> (' + r.m + ' · ' + esc(r.s) + ')<br>' +
+            '修正动量分：<b>' + fmt(r.sc, 1) + '</b><br>' +
+            'NTM 30D修正：<b>' + sgn(r.chg30, 2, '%') + '</b><br>' +
+            '贝叶斯收缩广度：<b>' + sgn(r.br, 1, '%') + '</b> (↑' + r.up30 + ' / ↓' + r.dn30 + ')<br>' +
+            '覆盖分析师：' + (r.n_an || '—') + ' 位';
+        }
+      },
+      grid: { left: 48, right: 20, top: 18, bottom: 34 },
+      xAxis: {
+        type: 'value', name: '30D修正%', nameLocation: 'middle', nameGap: 20, nameTextStyle: { fontSize: 10.5, color: C.ink2 },
+        min: -40, max: 60, axisLabel: { fontSize: 10, color: C.ink2, formatter: '{value}%' },
+        splitLine: { lineStyle: { type: 'dashed', opacity: 0.3 } }
+      },
+      yAxis: {
+        type: 'value', name: '收缩广度%', nameTextStyle: { fontSize: 10.5, color: C.ink2 },
+        min: -100, max: 100, axisLabel: { fontSize: 10, color: C.ink2, formatter: '{value}%' },
+        splitLine: { lineStyle: { type: 'dashed', opacity: 0.3 } }
+      },
+      series: [{
+        type: 'scatter', data: pts, large: true,
+        markLine: {
+          silent: true, symbol: 'none', lineStyle: { type: 'dashed', color: '#94a3b8', opacity: 0.7 },
+          data: [{ xAxis: 0 }, { yAxis: 0 }]
+        }
+      }]
+    });
+    scatChartInst.on('click', function (p) {
+      if (p && p.data && p.data.raw) {
+        showTicker(p.data.raw.c);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  }
+
   function render() {
+    var mRows = marketRows();
     var rows = filtered();
+    var cov = rows.filter(function (r) { return r.cur != null || r.cur1y != null; }).length;
     var upCnt = rows.filter(function (r) { return (r.chg30 || 0) > 0; }).length;
     var dnCnt = rows.filter(function (r) { return (r.chg30 || 0) < 0; }).length;
-    var strongUp = rows.filter(function (r) { return (r.sc || 0) >= 65; }).length;
+    var strongUp = rows.filter(function (r) { return (r.sc || 0) >= 65 && (r.n_an || 0) >= 3; }).length;
+    var medA = median((DATA.rows || []).filter(function (r) { return r.m === 'A' && r.sc != null; }).map(function (r) { return r.sc; }));
+    var medHK = median((DATA.rows || []).filter(function (r) { return r.m === 'HK' && r.sc != null; }).map(function (r) { return r.sc; }));
+    var medUS = median((DATA.rows || []).filter(function (r) { return r.m === 'US' && r.sc != null; }).map(function (r) { return r.sc; }));
+
     document.getElementById('kpiRow').innerHTML =
-      '<div class="kpi"><div class="k">覆盖统一股票池</div><div class="v num">' + rows.length + '</div><div class="s">三地总池 ' + DATA.counts.total + ' 只</div></div>' +
-      '<div class="kpi"><div class="k">近30日EPS上调家数</div><div class="v num pos">' + upCnt + '</div><div class="s">占比 ' + (rows.length ? (upCnt / rows.length * 100).toFixed(1) : '0') + '%</div></div>' +
-      '<div class="kpi"><div class="k">近30日EPS下调家数</div><div class="v num neg">' + dnCnt + '</div><div class="s">占比 ' + (rows.length ? (dnCnt / rows.length * 100).toFixed(1) : '0') + '%</div></div>' +
-      '<div class="kpi"><div class="k">强势上修 (≥65分)</div><div class="v num" style="color:#0d9488">' + strongUp + '</div><div class="s">截至 ' + esc(DATA.asof) + '</div></div>';
+      '<div class="kpi"><div class="k">当前筛选标的</div><div class="v num">' + rows.length + '</div><div class="s">有效一致预期 ' + cov + ' 只 (' + (rows.length ? (cov / rows.length * 100).toFixed(0) : 0) + '%)</div></div>' +
+      '<div class="kpi"><div class="k">NTM 30D 上修家数</div><div class="v num pos-c">' + upCnt + '</div><div class="s">占比 ' + (rows.length ? (upCnt / rows.length * 100).toFixed(1) : '0') + '%</div></div>' +
+      '<div class="kpi"><div class="k">NTM 30D 下修家数</div><div class="v num neg-c">' + dnCnt + '</div><div class="s">占比 ' + (rows.length ? (dnCnt / rows.length * 100).toFixed(1) : '0') + '%</div></div>' +
+      '<div class="kpi"><div class="k">高置信强上修 (≥65 &amp; n≥3)</div><div class="v num pos-c">' + strongUp + '</div><div class="s">截至 ' + esc(DATA.asof) + '</div></div>' +
+      '<div class="kpi"><div class="k">三地中位修正动量分</div><div class="v num" style="font-size:17px">A ' + fmt(medA, 1) + ' · HK ' + fmt(medHK, 1) + ' · US ' + fmt(medUS, 1) + '</div><div class="s">中性基准 = 50.0</div></div>';
+
+    // Update sort arrows
+    document.querySelectorAll('th.sort').forEach(function (th) {
+      var k = th.getAttribute('data-sort');
+      var on = k === st.sortKey;
+      th.classList.toggle('active', on);
+      var arw = th.querySelector('.arw');
+      if (arw) arw.textContent = on ? (st.sortDir < 0 ? '▾' : '▴') : '';
+    });
 
     var pages = Math.max(1, Math.ceil(rows.length / st.pageSize));
     if (st.page > pages) st.page = pages;
@@ -232,26 +694,45 @@
     document.getElementById('prevBtn').disabled = st.page <= 1;
     document.getElementById('nextBtn').disabled = st.page >= pages;
 
-    document.getElementById('tblBody').innerHTML = slice.map(function (r, idx) {
-      return '<tr class="rev-row" data-c="' + esc(r.c) + '">' +
+    document.getElementById('tblBody').innerHTML = slice.length ? slice.map(function (r, idx) {
+      var scCls = r.sc >= 60 ? 'pos-c' : (r.sc <= 40 ? 'neg-c' : '');
+      var epsPair = (r.cur != null ? fmt(r.cur, 2) : '—') + ' / ' + (r.cur1y != null ? fmt(r.cur1y, 2) : '—') +
+        (r.ccy ? ('<span class="ccy-tag">' + esc(r.ccy) + '</span>') : '');
+      return '<tr class="rev-row' + (r.c === curCode ? ' sel' : '') + '" data-c="' + esc(r.c) + '">' +
         '<td class="num mut">' + (start + idx + 1) + '</td>' +
         '<td><b>' + esc(r.dc) + '</b> <span class="mut">' + esc(r.n) + '</span></td>' +
         '<td><span class="tag2 blue">' + esc(r.m) + '</span> <span class="mut" style="font-size:12px">' + esc(r.s) + '</span></td>' +
-        '<td class="num"><b>' + fmt(r.sc, 1) + '</b></td>' +
-        '<td class="num ' + ((r.chg30 || 0) >= 0 ? 'pos' : 'neg') + '">' + sgn(r.chg30, 2, '%') + '</td>' +
-        '<td class="num ' + ((r.chg90 || 0) >= 0 ? 'pos' : 'neg') + '">' + sgn(r.chg90, 2, '%') + '</td>' +
+        '<td class="num"><b class="' + scCls + '">' + fmt(r.sc, 1) + '</b></td>' +
+        '<td class="num ' + ((r.chg30 || 0) > 0 ? 'pos-c' : ((r.chg30 || 0) < 0 ? 'neg-c' : 'mut')) + '">' + sgn(r.chg30, 2, '%') + '</td>' +
+        '<td class="num ' + ((r.chg90 || 0) > 0 ? 'pos-c' : ((r.chg90 || 0) < 0 ? 'neg-c' : 'mut')) + '">' + sgn(r.chg90, 2, '%') + '</td>' +
         '<td class="num"><span class="badge-up">↑' + (r.up30 || 0) + '</span> <span class="badge-dn">↓' + (r.dn30 || 0) + '</span></td>' +
-        '<td class="num">' + fmt(r.cur, 2) + '</td>' +
-        '<td class="num">' + fmt(r.cur1y, 2) + '</td>' +
+        '<td class="num" style="white-space:nowrap">' + epsPair + '</td>' +
+        '<td class="num ' + ((r.eps_g || 0) > 0 ? 'pos-c' : ((r.eps_g || 0) < 0 ? 'neg-c' : 'mut')) + '">' + sgn(r.eps_g, 1, '%') + '</td>' +
+        '<td class="num' + (r.disp != null && r.disp > 35 ? ' neg-c' : ' mut') + '">' + (r.disp != null ? fmt(r.disp, 1) + '%' : '—') + '</td>' +
+        '<td class="num ' + ((r.upside || 0) > 0 ? 'pos-c' : ((r.upside || 0) < 0 ? 'neg-c' : 'mut')) + '">' + sgn(r.upside, 1, '%') + '</td>' +
         '<td class="num mut">' + (r.n_an != null ? r.n_an : '—') + '</td>' +
       '</tr>';
-    }).join('');
+    }).join('') : '<tr><td colspan="12" class="mut" style="text-align:center;padding:24px">当前筛选条件下暂无匹配标的</td></tr>';
 
     document.querySelectorAll('tr.rev-row').forEach(function (tr) {
       tr.addEventListener('click', function () {
         showTicker(tr.getAttribute('data-c'));
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
+    });
+
+    renderOverviewCharts(mRows);
+  }
+
+  function populateSectors() {
+    var secs = {};
+    (DATA.rows || []).forEach(function (r) { if (r.s) secs[r.s] = (secs[r.s] || 0) + 1; });
+    var sel = document.getElementById('sectorSel');
+    Object.keys(secs).sort(function (a, b) { return secs[b] - secs[a]; }).forEach(function (s) {
+      var opt = document.createElement('option');
+      opt.value = s;
+      opt.textContent = s + ' (' + secs[s] + ')';
+      sel.appendChild(opt);
     });
   }
 
@@ -264,8 +745,31 @@
       render();
     });
   });
+  document.querySelectorAll('[data-preset]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      st.preset = b.getAttribute('data-preset');
+      st.page = 1;
+      render();
+    });
+  });
+  document.getElementById('sectorSel').addEventListener('change', function (e) {
+    st.sector = e.target.value;
+    st.page = 1;
+    render();
+  });
   document.querySelectorAll('[data-q]').forEach(function (b) {
     b.addEventListener('click', function () { showTicker(b.getAttribute('data-q')); });
+  });
+  document.querySelectorAll('[data-rtab]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-rtab]').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      curRightTab = b.getAttribute('data-rtab');
+      var r = findRow(curCode);
+      if (r) renderRightChart(r);
+    });
   });
   document.getElementById('tickerBtn').addEventListener('click', function () { showTicker(document.getElementById('tickerInput').value); });
   document.getElementById('tickerInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') showTicker(e.target.value); });
@@ -280,15 +784,34 @@
   document.getElementById('prevBtn').addEventListener('click', function () { if (st.page > 1) { st.page--; render(); } });
   document.getElementById('nextBtn').addEventListener('click', function () { st.page++; render(); });
 
+  // Re-render ECharts when theme or global up/down color convention changes
+  function onThemeOrSchemeChange() {
+    if (!DATA) return;
+    render();
+    showTicker(curCode);
+  }
+  window.addEventListener('desk-theme-change', onThemeOrSchemeChange);
+  window.addEventListener('storage', function (e) {
+    if (e.key === 'desk_updown' || e.key === 'desk_theme') onThemeOrSchemeChange();
+  });
+  window.addEventListener('resize', function () {
+    [revChartInst, epsChartInst, secChartInst, scatChartInst].forEach(function (c) {
+      if (c) try { c.resize(); } catch (e) {}
+    });
+  });
+
   _loadPromise.then(function (d) {
     document.getElementById('hdrAsof').textContent = '截至 ' + d.asof + ' · ' + d.counts.total + '只';
     document.getElementById('mktAll').textContent = '全部 (' + d.counts.total + ')';
     document.getElementById('mktA').textContent = 'A股 (' + d.counts.A + ')';
     document.getElementById('mktHK').textContent = '港股 (' + d.counts.HK + ')';
     document.getElementById('mktUS').textContent = '美股 (' + d.counts.US + ')';
+    populateSectors();
     render();
     var params = new URLSearchParams(location.search);
     showTicker(params.get('code') || 'NVDA');
+  }).catch(function () {
+    document.getElementById('tblBody').innerHTML = '<tr><td colspan="12" class="neg-c" style="text-align:center;padding:24px">加载 revisions.json 失败，请点击右上角「⟳ 更新」或稍后刷新。</td></tr>';
   });
 })();
 </script>
@@ -309,10 +832,9 @@
         reportPath: './data/revisions.json',
         prevGen: prev,
         label: '一致预期修正动量数据',
-        onDone: function(ok){
+        onDone: function(){
           btn.disabled = false;
           btn.textContent = oldTxt;
-          if(ok) setTimeout(function(){ location.reload(); }, 1200);
         }
       });
     });

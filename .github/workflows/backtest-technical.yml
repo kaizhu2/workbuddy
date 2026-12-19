@@ -64,6 +64,15 @@ jobs:
           git add technical/scores.json technical/ledger.json technical/panel/tech_backtest_study.json technical/tools/pool.json || true
           if git diff --cached --quiet; then echo "无增量，跳过提交"; exit 0; fi
           git commit -m "backtest(technical): weekly full $(TZ=Asia/Shanghai date +'%F')"
-          git fetch origin main
-          git rebase origin/main || { git rebase --abort; exit 1; }
-          git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            git rebase --abort 2>/dev/null || true
+            git fetch --quiet origin main || { sleep $((attempt * 5)); continue; }
+            if ! git rebase -X theirs origin/main; then
+              git rebase --abort 2>/dev/null || true
+              sleep $((attempt * 5)); continue
+            fi
+            if git push --quiet origin HEAD:main; then pushed=1; echo "推送成功（第 $attempt 次尝试）"; break; fi
+            sleep $((attempt * 5))
+          done
+          if [ "$pushed" != "1" ]; then echo "::error::推送重试 5 次仍失败"; exit 1; fi

@@ -24,7 +24,7 @@ if os.path.exists(NEG_CACHE):
     try: NEG = load(NEG_CACHE)
     except: NEG = {}
 
-ASOF = '2026-12-17'
+ASOF = (__import__('datetime').datetime.now(__import__('datetime').timezone(__import__('datetime').timedelta(hours=8)))).strftime('%Y-%m-%d')
 # 所有行情抓取/样本截止均以此为准(避免历史硬编码导致研究曲线冻结在旧日期)
 import datetime as _dt0
 ASOF_D = _dt0.date(*map(int, ASOF.split('-')))

@@ -202,7 +202,11 @@ def fetch_term_structure_and_fx():
             mdata = json.load(open(os.path.join(ROOT, 'macro', 'data.json'), encoding='utf-8'))
             usdcny = mdata.get('cny', {}).get('last')
         except Exception:
-            usdcny = 7.10
+            try:
+                _l1 = json.load(open(os.path.join(ROOT, 'shared', 'l1-governance.json'), encoding='utf-8'))
+                usdcny = float(_l1.get('fx', {}).get('USDCNY') or 6.70)
+            except Exception:
+                usdcny = 6.70
     parity = []
     near_map = {c['code']: c['near_px'] for c in curves}
     if usdcny:
@@ -559,27 +563,32 @@ def fetch_company_quality():
         '盛和资源': (0.8, '海外包销', '原料多元化'),
     }
 
-    secids = ','.join(x[0] for x in a_cos)
-    url = 'https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f12,f14,f2,f9,f23,f20,f37,f57,f115&secids=' + secids
-    j = _fetch_json(url, timeout=15)
-    em_map = {}
-    for it in ((j or {}).get('data') or {}).get('diff') or []:
-        if isinstance(it, dict) and it.get('f12'):
-            em_map[it['f12']] = it
-
     yf = {}
     yf_path = os.path.join(ROOT, 'shared', 'yf-consensus.json')
     if os.path.exists(yf_path):
         yf = (json.load(open(yf_path, encoding='utf-8')).get('stocks') or {})
 
+    # Fallback supplement from Eastmoney ulist only for fields missing in shared/yf-consensus.json (e.g. debt ratio)
+    em_map = {}
+    try:
+        secids = ','.join(x[0] for x in a_cos)
+        url = 'https://push2his.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f12,f14,f2,f9,f23,f20,f37,f57,f115&secids=' + secids
+        j = _fetch_json(url, timeout=10)
+        for it in ((j or {}).get('data') or {}).get('diff') or []:
+            if isinstance(it, dict) and it.get('f12'):
+                em_map[it['f12']] = it
+    except Exception:
+        pass
+
     rows = []
     for secid, tx, name, metal in a_cos:
         code = secid.split('.')[1]
+        yfi = yf.get(code) or {}
         em = em_map.get(code) or {}
-        roe = _fnum(em.get('f37'))
+        roe = (round(yfi['roe'] * 100, 2) if isinstance(yfi.get('roe'), (int, float)) else None) or _fnum(em.get('f37'))
         debt = _fnum(em.get('f57'))
-        pb = _fnum(em.get('f23'))
-        pe_ttm = _fnum(em.get('f115'))
+        pb = _fnum(yfi.get('priceToBook')) or _fnum(em.get('f23'))
+        pe_ttm = _fnum(yfi.get('trailingPE')) or _fnum(em.get('f115'))
         div_y, hedge, fcf_tag = ANNUAL_META.get(name, (None, '低套保', '—'))
         # 紫金矿业有 yf-consensus 真实 EV/EBITDA 与 FCF
         ev_ebitda = None

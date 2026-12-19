@@ -2,6 +2,49 @@
 (function () {
   "use strict";
   const D = window.EVENT_DATA;
+
+  // ---------- 分片按需加载器 (events/data/shards/*.json) ----------
+  const _SHARD_COUNT = D.shardCount || 64;
+  const _loadedEvShards = {};
+  const _loadedMktShards = {};
+  function _evShardId(code) {
+    const s = String(code || '');
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h + s.charCodeAt(i) * (i + 1)) % _SHARD_COUNT;
+    return h.toString(16).padStart(2, '0');
+  }
+  async function ensureStockEvents(code) {
+    if (!D.sharded || !code) return;
+    if (!D.events) D.events = {};
+    if (D.events[code]) return;
+    const sid = _evShardId(code);
+    if (!_loadedEvShards[sid]) {
+      const url = `./data/shards/ev_${sid}.json?_v=${encodeURIComponent(D.asof || '1')}`;
+      _loadedEvShards[sid] = (window.WBFetch && WBFetch.fetchJSON
+        ? WBFetch.fetchJSON([url], { cacheKey: 'ev_shard_' + sid + '_' + (D.asof || ''), timeoutMs: 15000 })
+        : fetch(url).then(r => r.json())
+      ).then(chunk => {
+        if (chunk && typeof chunk === 'object') Object.assign(D.events, chunk);
+      }).catch(() => {});
+    }
+    await _loadedEvShards[sid];
+  }
+  async function ensureMarketCurves(mk) {
+    if (!D.sharded || !mk || mk === 'all') return;
+    if (!D.curvesByMkt) D.curvesByMkt = {};
+    if (D.curvesByMkt[mk]) return;
+    if (!_loadedMktShards[mk]) {
+      const url = `./data/shards/curves_${mk}.json?_v=${encodeURIComponent(D.asof || '1')}`;
+      _loadedMktShards[mk] = (window.WBFetch && WBFetch.fetchJSON
+        ? WBFetch.fetchJSON([url], { cacheKey: 'ev_cbm_' + mk + '_' + (D.asof || ''), timeoutMs: 15000 })
+        : fetch(url).then(r => r.json())
+      ).then(chunk => {
+        if (chunk && typeof chunk === 'object') D.curvesByMkt[mk] = chunk;
+      }).catch(() => {});
+    }
+    await _loadedMktShards[mk];
+  }
+
   const $ = id => document.getElementById(id);
   if (!D) { console.error('data not loaded'); return; }
 
@@ -67,13 +110,20 @@
 
   // ---------- KPI / 关键发现 ----------
   function renderKPI() {
-    const ev = D.events || {};
-    let nStocks = Object.keys(ev).length, nEvents = 0;
-    const typeCnt = {};
-    Object.values(ev).forEach(v => (v.ev || []).forEach(e => {
-      nEvents++; typeCnt[e.t] = (typeCnt[e.t] || 0) + 1;
-    }));
-    const nTypes = (D.types || []).filter(t => typeCnt[t]).length;
+    let nStocks = 0, nEvents = 0, nTypes = 0;
+    if (D.kpiSummary && D.kpiSummary.nStocks) {
+      nStocks = D.kpiSummary.nStocks;
+      nEvents = D.kpiSummary.nEvents;
+      nTypes = D.kpiSummary.nTypes;
+    } else {
+      const ev = D.events || {};
+      nStocks = Object.keys(ev).length;
+      const typeCnt = {};
+      Object.values(ev).forEach(v => (v.ev || []).forEach(e => {
+        nEvents++; typeCnt[e.t] = (typeCnt[e.t] || 0) + 1;
+      }));
+      nTypes = (D.types || []).filter(t => typeCnt[t]).length;
+    }
     const kpis = [
       { k: '覆盖标的', v: nStocks.toLocaleString(), s: 'A股 / 港股 / 美股', cls: 'bl' },
       { k: '事件记录', v: nEvents.toLocaleString(), s: 'IPO全历史·其余近5年', cls: 'hl' },
@@ -407,7 +457,8 @@
     curName = NAMES[code] || code;
     curMkt = marketOf(code);
     $('skOut').innerHTML = '<div class="sk-loading">正在加载 ' + esc(code) + ' 前复权行情并生成走势…</div>';
-    let rows = await fetchKline(curMkt, code);
+    const [, kRows] = await Promise.all([ensureStockEvents(code), fetchKline(curMkt, code)]);
+    let rows = kRows;
     // IPO 事件常早于主源区间(东财约1600根≈6年), 此时补拉腾讯长历史, 保证上市日可见
     const ipoEvs = ((D.events || {})[code] || {}).ev || [];
     const ipoFirst = ipoEvs.filter(e => e.t === 'IPO').sort((a, b) => a.d < b.d ? -1 : 1)[0];
@@ -1116,6 +1167,15 @@
     });
 
     // 细分(取当前市场的曲线分组)
+    if (D.sharded) {
+      const needMkts = (researchMkt === 'all' && researchMcap !== 'all') ? ['a', 'hk', 'us']
+        : (researchMkt !== 'all' ? [researchMkt] : []);
+      const missing = needMkts.filter(mk => !(D.curvesByMkt && D.curvesByMkt[mk]));
+      if (missing.length) {
+        Promise.all(missing.map(ensureMarketCurves)).then(() => renderResearch());
+        return;
+      }
+    }
     const grp = getCurveGroup(curType, researchMkt);
     let subs = [];
     if (grp && grp.subs) subs = Object.keys(grp.subs);

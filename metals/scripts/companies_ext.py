@@ -5,7 +5,7 @@
 """
 import datetime
 
-ASOF = '2026-12-13'
+ASOF = (__import__('datetime').datetime.now(__import__('datetime').timezone(__import__('datetime').timedelta(hours=8)))).strftime('%Y-%m-%d')
 
 # ============ 新增8家黄金公司 (与enrich.GOLD_COMPANIES的7家合计15家) ============
 EXTRA_GOLD_COMPANIES = [

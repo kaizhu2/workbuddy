@@ -852,7 +852,7 @@ def main():
     portfolios = build_model_portfolios(stocks)
 
     out = {
-        'asof': '2026-12-18', 'n_stocks': len(stocks),
+        'asof': (__import__('datetime').datetime.now(__import__('datetime').timezone(__import__('datetime').timedelta(hours=8)))).strftime('%Y-%m-%d'), 'n_stocks': len(stocks),
         'n_a': sum(1 for r in stocks.values() if r['market'] == 'A'),
         'n_hk': sum(1 for r in stocks.values() if r['market'] == 'HK'),
         'stocks': stocks, 'sectors': sectors, 'corr_matrix': corr_matrix,

@@ -19,6 +19,7 @@ Responsibilities:
 """
 import datetime
 import json
+import re
 import os
 import re
 import subprocess
@@ -47,6 +48,7 @@ MODULE_SPECS = {
     # 1. 投研总览 (4)
     "brief":          (["shared/l3-snapshot.json"],                                                   "updates-manifest.yml",       "daily",  "每日投研晨报"),
     "macro":          (["macro/data.json"],                                                           "daily-data-update.yml",      "daily",  "全球宏观总览"),
+    "conclusion":     (["conclusion/data/summary.json"],                                              "factor-21d-daily.yml",       "daily",  "21维综合结论"),
     "ticker":         (["shared/l3-snapshot.json"],                                                   "updates-manifest.yml",       "daily",  "单股全景工作台"),
     "portfolio":      (["shared/l3-snapshot.json"],                                                   "updates-manifest.yml",       "daily",  "组合风控工作台"),
     # 2. 资金与筹码 (6)
@@ -66,6 +68,7 @@ MODULE_SPECS = {
     # 4. 估值与基本面 (5)
     "fundamental":    (["fundamental/meta.json", "shared/yf-consensus.json"],                         "fundamental-daily.yml",      "daily",  "深度基本面"),
     "onepager":       (["onepager/meta.json", "onepager/data/meta.json"],                             "onepager-daily.yml",         "daily",  "个股透视一页纸"),
+    "revisions":      (["revisions/data/revisions.json"],                                             "factor-21d-daily.yml",       "daily",  "预期修正动量"),
     "peband":         (["peband/data/meta.json", "peband/data/yf-consensus.json"],                    "peband-foreign-ratings.yml", "daily",  "跨市场估值带"),
     "compare":        (["compare/price-data.json", "compare/fin-data.json", "shared/yf-consensus.json"], "compare-weekly.yml",      "live",   "同业财务对比"),
     "fraud":          (["fraud/sector.json", "fraud/model.json"],                                     "fraud-weekly.yml",           "live",   "财报质量排雷"),
@@ -85,6 +88,24 @@ MODULE_SPECS = {
     "auto":           (["auto/data/auto_data.js"],                                                    "auto-data-update.yml",       "daily",  "汽车行业研究"),
 }
 
+
+
+def json_payload_time(rel_path):
+    """Fallback: read generated_at / updated_at / asof from JSON payload when shallow clone lacks git history."""
+    p = os.path.join(ROOT, rel_path)
+    if not os.path.exists(p) or not rel_path.endswith(".json"):
+        return ""
+    try:
+        with open(p, encoding="utf-8") as fh:
+            head = fh.read(4096)
+        for key in ("generated_at", "updated_at", "updated", "asof"):
+            m = re.search(rf'"{key}"\s*:\s*"([^"]+)"', head)
+            if m and re.match(r"^202\d-\d{2}-\d{2}", m.group(1)):
+                val = m.group(1).strip()
+                return val[:16] if len(val) >= 16 else (val[:10] + " 00:00")
+    except Exception:
+        pass
+    return ""
 
 def is_shallow_repo():
     try:
@@ -221,6 +242,11 @@ def build_governance():
 
     for did, (paths, wf, cadence, title) in MODULE_SPECS.items():
         ts = latest_path_time(paths, prev_ts=prev_items.get(did, ""), shallow=shallow)
+        if not ts:
+            ptimes = [json_payload_time(p) for p in paths]
+            ptimes = [t for t in ptimes if t]
+            if ptimes:
+                ts = max(ptimes)
         updates_items[did] = ts or ""
         h = compute_health(ts, now_cn, wf, cadence)
         health_manifest[did] = {

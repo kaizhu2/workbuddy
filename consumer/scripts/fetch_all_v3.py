@@ -103,30 +103,53 @@ def fetch_quotes():
                 'quote_time': f[30] if len(f) > 30 else None,
             }
 
-    # Supplement exact PB / PE_TTM / Market Cap from Eastmoney push2
+    # Supplement exact PB / Market Cap / ROE / Margins from shared/yf-consensus.json first (avoids push2 cloud CI drops)
+    _yf_stocks = {}
+    try:
+        _yf_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'yf-consensus.json')
+        if os.path.exists(_yf_path):
+            _yf_stocks = (json.load(open(_yf_path, encoding='utf-8')).get('stocks') or {})
+    except Exception:
+        pass
+
     def fetch_push2(s):
         c = s['code']
-        if s['market'] == 'HK':
-            secid = '116.' + c[2:]
-        else:
-            secid = ('1.' if c.startswith('sh') else '0.') + c[2:]
-        url = 'https://push2.eastmoney.com/api/qt/stock/get?secid={}&fields=f43,f162,f167,f116,f117,f170,f173,f183,f184,f185,f186,f187,f188'.format(secid)
-        j = http_json(url, headers=HDR_EM, timeout=10)
-        d = (j or {}).get('data') or {}
-        if not d:
-            return c, {}
-        # Eastmoney push2 scales: f162=PE_dyn*100, f167=PB*100, f116=total_mcap(yuan/hkd)
-        pb = sf(d.get('f167'))
-        if pb is not None and pb > 0:
-            pb = round(pb / 100.0, 2)
-        else:
-            pb = None
-        mcap_em = sf(d.get('f116'))
+        bare = c[2:]
+        yf = _yf_stocks.get(bare) or _yf_stocks.get(bare.zfill(5)) or {}
+        pb = sf(yf.get('priceToBook'))
+        mcap_em = sf(yf.get('marketCap'))
         if mcap_em is not None and mcap_em > 0:
             mcap_em = round(mcap_em / 1e8, 1)
         else:
             mcap_em = None
-        return c, {'pb_em': pb, 'mcap_em': mcap_em, 'roe_em': sf(d.get('f173')), 'gm_em': sf(d.get('f186')), 'nm_em': sf(d.get('f187'))}
+        roe_yf = sf(yf.get('roe'))
+        gm_yf = sf(yf.get('grossMargin'))
+        nm_yf = sf(yf.get('operatingMargin'))
+        info = {
+            'pb_em': round(pb, 2) if pb and pb > 0 else None,
+            'mcap_em': mcap_em,
+            'roe_em': round(roe_yf * 100, 2) if roe_yf is not None else None,
+            'gm_em': round(gm_yf * 100, 2) if gm_yf is not None else None,
+            'nm_em': round(nm_yf * 100, 2) if nm_yf is not None else None,
+        }
+        if info['pb_em'] is not None and info['mcap_em'] is not None:
+            return c, info
+        # Fallback: Eastmoney push2 only when shared/yf-consensus.json lacks PB or marketCap
+        secid = ('116.' + bare) if s['market'] == 'HK' else (('1.' if c.startswith('sh') else '0.') + bare)
+        url = 'https://push2.eastmoney.com/api/qt/stock/get?secid={}&fields=f43,f162,f167,f116,f117,f170,f173,f183,f184,f185,f186,f187,f188'.format(secid)
+        j = http_json(url, headers=HDR_EM, timeout=8)
+        d = (j or {}).get('data') or {}
+        if d:
+            pb2 = sf(d.get('f167'))
+            if info['pb_em'] is None and pb2 is not None and pb2 > 0:
+                info['pb_em'] = round(pb2 / 100.0, 2)
+            mc2 = sf(d.get('f116'))
+            if info['mcap_em'] is None and mc2 is not None and mc2 > 0:
+                info['mcap_em'] = round(mc2 / 1e8, 1)
+            if info['roe_em'] is None: info['roe_em'] = sf(d.get('f173'))
+            if info['gm_em'] is None: info['gm_em'] = sf(d.get('f186'))
+            if info['nm_em'] is None: info['nm_em'] = sf(d.get('f187'))
+        return c, info
 
     with ThreadPoolExecutor(max_workers=10) as ex:
         for fut in as_completed([ex.submit(fetch_push2, s) for s in ALL]):

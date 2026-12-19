@@ -52,7 +52,13 @@ for tx, tk in US_MAP.items():
 # NTM_PE_H = H股港元价 / (ntm_eps_CNY * HKD_CNY)  ; HKD/CNY≈0.92, 即 eps_CNY/hkd_cny = eps_HKD... 
 # 正确: EPS是人民币, H股价是港元。PE = 价格/每股盈利, 需同币种。
 # PE_H = (H股价港元 * 0.92 换算成人民币) / eps_CNY
-HKD_CNY = 0.92
+def _load_l1_hkdcny(default=0.8559):
+    try:
+        _p = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'l1-governance.json')
+        return float(json.load(open(_p, encoding='utf-8')).get('fx', {}).get('HKDCNY') or default)
+    except Exception:
+        return default
+HKD_CNY = _load_l1_hkdcny()
 AH_MAP = {
     'hk02899':'sh601899','hk01787':'sh600547','hk03993':'sh603993',
     'hk00358':'sh600362','hk02600':'sh601600','hk01378':None,

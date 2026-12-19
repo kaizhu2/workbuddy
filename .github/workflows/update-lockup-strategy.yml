@@ -37,8 +37,17 @@ jobs:
           else
             git commit -m "chore(lockup): weekly strategy backtest $(date -u +%F)"
             # 与其他 workflow 并发提交，先 stash 未暂存缓存再 rebase，失败重试一次
-            git fetch origin main
-            git stash push -u -m lockup-strat-rebase || true
-            git rebase origin/main || { git rebase --abort; git stash pop || true; exit 1; }
-            git push || { sleep 20; git fetch origin main; git rebase origin/main && git push; }
+            git stash push -u -m lockup-rebase || true
+            pushed=0
+            for attempt in 1 2 3 4 5; do
+              git rebase --abort 2>/dev/null || true
+              git fetch --quiet origin main || { sleep $((attempt * 5)); continue; }
+              if ! git rebase -X theirs origin/main; then
+                git rebase --abort 2>/dev/null || true
+                sleep $((attempt * 5)); continue
+              fi
+              if git push --quiet origin HEAD:main; then pushed=1; echo "推送成功（第 $attempt 次尝试）"; break; fi
+              sleep $((attempt * 5))
+            done
+            if [ "$pushed" != "1" ]; then git stash pop || true; echo "::error::推送重试 5 次仍失败"; exit 1; fi
           fi

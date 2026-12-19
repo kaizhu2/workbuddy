@@ -21,13 +21,13 @@ today = dt.date.today()
 frm = today - dt.timedelta(days=DAYS)
 n = 0
 with open(OUT, "w", encoding="utf-8") as f:
-for x in mine:
-    base = x["c"].split(".")[0].upper()
-    hit = B.sec_cik_for(base, tk, x.get("e") or "")
-    if not hit:
-        continue
-    try:
-        for e in B.fetch_us([(base, hit[0])], B.iso(frm), B.iso(today)):
+    for x in mine:
+        base = x["c"].split(".")[0].upper()
+        hit = B.sec_cik_for(base, tk, x.get("e") or "")
+        if not hit:
+            continue
+        try:
+            for e in B.fetch_us([(base, hit[0])], B.iso(frm), B.iso(today)):
                 f.write(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n")
                 n += 1
         except Exception:

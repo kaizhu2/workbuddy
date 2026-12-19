@@ -17,7 +17,7 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 D=os.path.normpath(os.path.join(HERE,'..','data'))
 Q=json.load(open(os.path.join(D,'market.json'),encoding='utf-8'))['quotes']
 NTM=json.load(open(os.path.join(D,'ntm.json'),encoding='utf-8'))
-ASOF='2026-12-13'
+ASOF=(__import__('datetime').datetime.now(__import__('datetime').timezone(__import__('datetime').timedelta(hours=8)))).strftime('%Y-%m-%d')
 TAX=0.25  # 中国企业所得税基准; 海外公司实际税率不同,统一用25%并在页面注明
 
 # ============ 金属元数据 ============

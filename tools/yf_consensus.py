@@ -103,6 +103,8 @@ class YahooSession(YahooQuoteSummaryClient):
         return {
             "yf": yf_sym,
             "source": "Yahoo Finance",
+            "quoteCurrency": pr.get("currency") or sd.get("currency") or "",
+            "financialCurrency": fd.get("financialCurrency") or pr.get("currency") or sd.get("currency") or "",
             "currency": fd.get("financialCurrency") or sd.get("currency") or pr.get("currency") or "",
             "price": self._raw(fd, "currentPrice") or self._raw(pr, "regularMarketPrice"),
             "marketCap": self._raw(pr, "marketCap") or self._raw(sd, "marketCap"),

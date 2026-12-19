@@ -67,24 +67,64 @@ def fetch_yf_session():
 
 
 # ===================== 1 & 4. YF EARNINGS TREND + HISTORY + INSIDERS (1,501 STOCKS) =====================
+SECTOR_ZH_MAP = {
+    "Technology": "信息技术",
+    "Information Technology": "信息技术",
+    "Financial Services": "金融",
+    "Financials": "金融",
+    "Consumer Defensive": "必需消费",
+    "Consumer Staples": "必需消费",
+    "Consumer Cyclical": "可选消费",
+    "Consumer Discretionary": "可选消费",
+    "Industrials": "工业",
+    "Healthcare": "医药医疗",
+    "Health Care": "医药医疗",
+    "Communication Services": "通信与互联网",
+    "Energy": "能源",
+    "Basic Materials": "原材料",
+    "Materials": "原材料",
+    "Utilities": "公用事业",
+    "Real Estate": "房地产",
+}
+
+
+def norm_sector_zh(raw_sec, fallback="综合"):
+    s = str(raw_sec or "").strip()
+    if not s or s in ("综合", "Other", "N/A", "None"):
+        return fallback
+    return SECTOR_ZH_MAP.get(s, s)
+
+
 def fetch_all_yf_rev_insider(stocks):
+    import time
     sess, crumb = fetch_yf_session()
-    print(f"[YF Rev/Insider] Fetching 1,501 stocks (crumb={'OK' if crumb else 'NONE'})...")
+    print(f"[YF Rev/Insider] Fetching {len(stocks)} stocks (crumb={'OK' if crumb else 'NONE'})...")
 
     def one(item):
         cid, meta = item
         yf_sym = meta["yf_symbol"]
         url = (f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{urllib.parse.quote(yf_sym, safe='')}"
-               f"?modules=earningsTrend,earningsHistory,insiderTransactions")
+               f"?modules=earningsTrend,earningsHistory,insiderTransactions,financialData,assetProfile")
         if crumb:
             url += f"&crumb={urllib.parse.quote(crumb)}"
+        res = None
+        for attempt in range(1, 4):
+            try:
+                r = sess.get(url, timeout=10)
+                if r.status_code == 200:
+                    res = ((r.json().get("quoteSummary") or {}).get("result") or [None])[0]
+                    if res:
+                        break
+                elif r.status_code in (404, 400):
+                    break
+            except Exception:
+                pass
+            if attempt < 3:
+                time.sleep(0.45 * attempt)
+        if not res:
+            return cid, None
+
         try:
-            r = sess.get(url, timeout=10)
-            if r.status_code != 200:
-                return cid, None
-            res = ((r.json().get("quoteSummary") or {}).get("result") or [None])[0]
-            if not res:
-                return cid, None
             # Parse earningsTrend (0y, +1y, 0q, +1q)
             trends = {}
             for t in (res.get("earningsTrend") or {}).get("trend") or []:
@@ -95,27 +135,64 @@ def fetch_all_yf_rev_insider(stocks):
                 er = t.get("epsRevisions") or {}
                 ee = t.get("earningsEstimate") or {}
                 re_ = t.get("revenueEstimate") or {}
+                _cur_v = raw_val(et, "current")
+                def _clean_hist(k):
+                    v = raw_val(et, k)
+                    # Yahoo Finance uses exact 0.0 as a missing-history sentinel when cur != 0
+                    if v is not None and abs(float(v)) < 1e-6 and _cur_v is not None and abs(float(_cur_v)) > 0.05:
+                        return None
+                    return v
                 trends[per] = {
                     "end": t.get("endDate"),
-                    "cur": raw_val(et, "current"),
-                    "d7": raw_val(et, "7daysAgo"),
-                    "d30": raw_val(et, "30daysAgo"),
-                    "d60": raw_val(et, "60daysAgo"),
-                    "d90": raw_val(et, "90daysAgo"),
+                    "cur": _cur_v,
+                    "d7": _clean_hist("7daysAgo"),
+                    "d30": _clean_hist("30daysAgo"),
+                    "d60": _clean_hist("60daysAgo"),
+                    "d90": _clean_hist("90daysAgo"),
                     "up7": raw_val(er, "upLast7days") or 0,
                     "up30": raw_val(er, "upLast30days") or 0,
                     "dn7": raw_val(er, "downLast7Days") or raw_val(er, "downLast7days") or 0,
                     "dn30": raw_val(er, "downLast30days") or 0,
                     "n": raw_val(ee, "numberOfAnalysts"),
+                    "low": raw_val(ee, "low"),
+                    "high": raw_val(ee, "high"),
+                    "yrAgo": raw_val(ee, "yearAgoEps"),
+                    "eps_g": raw_val(ee, "growth"),
                     "rev_g": raw_val(re_, "growth"),
                 }
-            # Parse earningsHistory (quarterly surprises)
+            # Parse earningsHistory (quarterly surprises + est/act, sorted newest first)
             ehist = []
             for h in (res.get("earningsHistory") or {}).get("history") or []:
                 qdt = (h.get("quarter") or {}).get("fmt")
                 sp = raw_val(h, "surprisePercent")
+                est = raw_val(h, "epsEstimate")
+                act = raw_val(h, "epsActual")
                 if qdt and sp is not None:
-                    ehist.append({"q": qdt, "sp": round(float(sp) * 100.0, 2)})
+                    ehist.append({
+                        "q": qdt,
+                        "sp": round(float(sp) * 100.0, 2),
+                        "est": round(float(est), 3) if est is not None else None,
+                        "act": round(float(act), 3) if act is not None else None,
+                    })
+            ehist.sort(key=lambda x: x["q"], reverse=True)
+
+            # Parse financialData (currency, target upside, recommendation)
+            fd = res.get("financialData") or {}
+            px_now = raw_val(fd, "currentPrice")
+            tp_mean = raw_val(fd, "targetMeanPrice")
+            upside = round((tp_mean / px_now - 1.0) * 100.0, 1) if (px_now and tp_mean and px_now > 0) else None
+            fin = {
+                "ccy": fd.get("financialCurrency") or None,
+                "px": round(float(px_now), 3) if px_now is not None else None,
+                "tp": round(float(tp_mean), 3) if tp_mean is not None else None,
+                "upside": upside,
+                "rec": fd.get("recommendationKey") or None,
+            }
+
+            # Parse assetProfile sector
+            ap = res.get("assetProfile") or {}
+            sec_raw = ap.get("sector") or ""
+
             # Parse insiderTransactions
             ins = []
             for tx in (res.get("insiderTransactions") or {}).get("transactions") or []:
@@ -132,7 +209,7 @@ def fetch_all_yf_rev_insider(stocks):
                     direction = -1
                 if direction != 0:
                     ins.append({"d": dt, "dir": direction, "sh": int(sh), "val": float(val)})
-            return cid, {"trends": trends, "ehist": ehist, "ins": ins}
+            return cid, {"trends": trends, "ehist": ehist, "fin": fin, "sec": sec_raw, "ins": ins}
         except Exception:
             return cid, None
 
@@ -394,31 +471,177 @@ def build_macro_beta_3y(stocks, px_daily, week_dates):
 
 
 # ===================== BUILD REVISIONS & INSIDER/BUYBACK DATASETS =====================
-def build_revisions_and_insider(stocks, yf_raw, px_daily, week_dates):
+def _robust_pct(cur, base):
+    """Robust EPS revision percentage that prevents near-zero denominator explosions."""
+    if cur is None or base is None:
+        return None
+    denom = max(abs(base), 0.25 * max(abs(cur), abs(base), 0.25))
+    return (cur - base) / denom * 100.0
+
+
+def _raw_pct(cur, base):
+    """Display EPS revision % (returns None if |base| < 0.02 to avoid +/-6000% artifacts)."""
+    if cur is None or base is None or abs(base) < 0.02:
+        return None
+    v = (cur - base) / abs(base) * 100.0
+    return max(-300.0, min(300.0, v))
+
+
+def _interp_eps_curve(t_obj, days_ago):
+    """Linearly interpolate Yahoo 5-point epsTrend anchors (0, 7, 30, 60, 90 days ago)."""
+    pts = []
+    for d_ago, key in [(0, "cur"), (7, "d7"), (30, "d30"), (60, "d60"), (90, "d90")]:
+        v = (t_obj or {}).get(key)
+        if v is not None:
+            pts.append((d_ago, float(v)))
+    if not pts:
+        return None
+    if days_ago <= pts[0][0]:
+        return pts[0][1]
+    if days_ago >= pts[-1][0]:
+        return pts[-1][1]
+    for i in range(len(pts) - 1):
+        d0, v0 = pts[i]
+        d1, v1 = pts[i + 1]
+        if d0 <= days_ago <= d1:
+            if d1 == d0:
+                return v0
+            alpha = (days_ago - d0) / float(d1 - d0)
+            return v0 + alpha * (v1 - v0)
+    return pts[-1][1]
+
+
+def build_revisions_and_insider(stocks, yf_raw, px_daily, week_dates, skip_insider=False):
     n_weeks = len(week_dates)
     now_str = datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M")
+    end_dt = datetime.date.fromisoformat(week_dates[-1])
 
-    # --- 1. ESTIMATE REVISION MOMENTUM (3-year PIT) ---
+    # Load prior cache for zero-data-loss preservation on partial Yahoo failures
+    rp = os.path.join(REPO, "revisions/data/revisions.json")
+    prev_rows_map = {}
+    prev_scores_map = {}
+    if os.path.exists(rp):
+        try:
+            prev_d = json.load(open(rp, encoding="utf-8"))
+            prev_rows_map = {r["c"]: r for r in (prev_d.get("rows") or [])}
+            prev_scores_map = prev_d.get("scores") or {}
+        except Exception:
+            pass
+
+    # Load fraud/stock_sector.json as secondary sector fallback
+    fraud_sec_map = {}
+    fsp = os.path.join(REPO, "fraud/stock_sector.json")
+    if os.path.exists(fsp):
+        try:
+            fraud_sec_map = json.load(open(fsp, encoding="utf-8"))
+        except Exception:
+            pass
+
+    # --- 1. ESTIMATE REVISION MOMENTUM v2.0 (NTM-Weighted + Bayesian Breadth + 5-Factor PIT) ---
     rev_rows = []
     rev_scores = {}
     for cid, meta in stocks.items():
-        yd = yf_raw.get(cid) or {}
+        yd = yf_raw.get(cid)
+        prev_r = prev_rows_map.get(cid)
+
+        # Sector resolution: Yahoo assetProfile -> universe -> fraud_sec -> "综合"
+        sec_cand = (yd or {}).get("sec") or ""
+        sec_zh = norm_sector_zh(sec_cand, fallback="")
+        if not sec_zh:
+            sec_zh = norm_sector_zh(meta.get("sector"), fallback="")
+        if not sec_zh:
+            fentry = fraud_sec_map.get(f"{meta['market']}:{cid}") or fraud_sec_map.get(cid) or {}
+            sec_zh = norm_sector_zh(fentry.get("zh") or fentry.get("en"), fallback="")
+        if not sec_zh and prev_r:
+            sec_zh = norm_sector_zh(prev_r.get("s"), fallback="")
+        if not sec_zh:
+            sec_zh = "综合"
+
+        # If live Yahoo fetch failed completely for this ticker, preserve prior cached row & scores
+        if not yd and prev_r:
+            preserved = dict(prev_r)
+            preserved["s"] = sec_zh
+            rev_rows.append(preserved)
+            if cid in prev_scores_map:
+                old_sc = prev_scores_map[cid]
+                if len(old_sc) == n_weeks:
+                    rev_scores[cid] = old_sc
+                elif len(old_sc) > n_weeks:
+                    rev_scores[cid] = old_sc[-n_weeks:]
+                else:
+                    rev_scores[cid] = [None] * (n_weeks - len(old_sc)) + old_sc
+            continue
+
+        yd = yd or {}
         tr = yd.get("trends") or {}
         eh = yd.get("ehist") or []
-        t0 = tr.get("0y") or tr.get("+1y") or {}
+        fin = yd.get("fin") or {}
+        t0 = tr.get("0y") or {}
         t1 = tr.get("+1y") or {}
+        if not t0 and t1:
+            t0 = t1
 
-        cur = t0.get("cur")
-        d30 = t0.get("d30")
-        d60 = t0.get("d60")
-        d90 = t0.get("d90")
-        up30 = int(t0.get("up30") or 0)
-        dn30 = int(t0.get("dn30") or 0)
-        tot30 = up30 + dn30
-        breadth30 = ((up30 - dn30) / tot30) if tot30 > 0 else 0.0
+        # Dynamic NTM fiscal-year weighting: smoothly roll from 0y to +1y near fiscal year end
+        w0, w1 = 1.0, 0.0
+        if t0.get("cur") is not None and t1.get("cur") is not None:
+            try:
+                fy0_end = datetime.date.fromisoformat(str(t0.get("end") or "")[:10])
+                rem_days = (fy0_end - end_dt).days
+                w0 = max(0.15, min(0.85, rem_days / 365.0))
+                w1 = 1.0 - w0
+            except Exception:
+                w0, w1 = 0.5, 0.5
+        elif t1.get("cur") is not None and t0.get("cur") is None:
+            w0, w1 = 0.0, 1.0
 
-        chg30 = ((cur - d30) / abs(d30) * 100.0) if (cur is not None and d30 is not None and abs(d30) > 1e-4) else None
-        chg90 = ((cur - d90) / abs(d90) * 100.0) if (cur is not None and d90 is not None and abs(d90) > 1e-4) else None
+        def ntm_blend(v0, v1):
+            if v0 is not None and v1 is not None:
+                return w0 * v0 + w1 * v1
+            return v0 if v0 is not None else v1
+
+        cur0, d7_0, d30_0, d60_0, d90_0 = t0.get("cur"), t0.get("d7"), t0.get("d30"), t0.get("d60"), t0.get("d90")
+        cur1, d7_1, d30_1, d60_1, d90_1 = t1.get("cur"), t1.get("d7"), t1.get("d30"), t1.get("d60"), t1.get("d90")
+
+        # Robust revision % for scoring (no near-zero denominator explosion)
+        r7_0, r30_0, r90_0 = _robust_pct(cur0, d7_0), _robust_pct(cur0, d30_0), _robust_pct(cur0, d90_0)
+        r7_1, r30_1, r90_1 = _robust_pct(cur1, d7_1), _robust_pct(cur1, d30_1), _robust_pct(cur1, d90_1)
+        ntm_r7 = ntm_blend(r7_0, r7_1)
+        ntm_r30 = ntm_blend(r30_0, r30_1)
+        ntm_r90 = ntm_blend(r90_0, r90_1)
+
+        # Display revision % (NTM-weighted raw %, with |base|>=0.02 guard; falls back to robust if near-zero)
+        disp_c30 = ntm_blend(_raw_pct(cur0, d30_0), _raw_pct(cur1, d30_1))
+        disp_c90 = ntm_blend(_raw_pct(cur0, d90_0), _raw_pct(cur1, d90_1))
+        disp_c7 = ntm_blend(_raw_pct(cur0, d7_0), _raw_pct(cur1, d7_1))
+        if disp_c30 is None and ntm_r30 is not None:
+            disp_c30 = ntm_r30
+        if disp_c90 is None and ntm_r90 is not None:
+            disp_c90 = ntm_r90
+
+        # Active fiscal year analyst counts & revisions (use weighted dominant FY to avoid double-counting)
+        dom_t = t1 if (w1 > 0.5 and t1.get("n")) else t0
+        up30 = int(dom_t.get("up30") or 0)
+        dn30 = int(dom_t.get("dn30") or 0)
+        up7 = int(dom_t.get("up7") or 0)
+        dn7 = int(dom_t.get("dn7") or 0)
+        n_an = dom_t.get("n") if dom_t.get("n") is not None else t0.get("n")
+        n_an_int = int(n_an) if n_an is not None else 0
+
+        # Empirical Bayes shrunk analyst breadth (prior K=4 prevents n_an=1 from getting 100% score)
+        br30 = (up30 - dn30) / (up30 + dn30 + 4.0)
+        br7 = (up7 - dn7) / (up7 + dn7 + 3.0)
+        br_comb = 0.75 * br30 + 0.25 * br7
+
+        # Analyst estimate dispersion: (high - low) / max(|cur|, 0.25)
+        disp_ratio = None
+        if n_an_int >= 3 and dom_t.get("high") is not None and dom_t.get("low") is not None and dom_t.get("cur") is not None:
+            spread = float(dom_t["high"]) - float(dom_t["low"])
+            if spread >= 0:
+                disp_ratio = round(spread / max(abs(float(dom_t["cur"])), 0.25), 3)
+
+        # Coverage confidence & dispersion penalty
+        conf = min(1.0, math.sqrt(max(n_an_int, 1) / 4.0)) if n_an_int > 0 else 0.5
+        disp_mult = 1.0 - min(0.25, max(0.0, (disp_ratio - 0.30) * 0.40)) if disp_ratio is not None else 1.0
 
         # Pre-parse quarterly earnings surprises (effective +30d after quarter end)
         q_surprises = []
@@ -429,43 +652,86 @@ def build_revisions_and_insider(stocks, yf_raw, px_daily, week_dates):
             except Exception:
                 pass
 
-        # Price series for pre-window PIT fundamental-momentum proxy (strictly <= dt)
+        # Compute recent surprise signal at a given date
+        def surprise_signal_at(dt_obj):
+            num, den = 0.0, 0.0
+            for qdt, sp in q_surprises:
+                age = (dt_obj - qdt).days
+                if 0 <= age <= 120:
+                    w = math.exp(-age / 55.0)
+                    num += max(-40.0, min(50.0, sp)) * w
+                    den += w
+            return (num / den) if den > 0 else 0.0
+
+        # Price series for pre-90d PIT drift proxy (strictly <= dt)
         seq = px_daily.get(cid) or []
         seq_dates = [x[0] for x in seq]
         seq_px = [x[1] for x in seq]
 
         sc_arr = [None] * n_weeks
-        end_dt = datetime.date.fromisoformat(week_dates[-1])
+        live_sub = None  # [c_mag30, c_trend90, c_breadth, c_surp, c_accel]
 
         for wi, dt in enumerate(week_dates):
             dt_obj = datetime.date.fromisoformat(dt)
             days_from_end = (end_dt - dt_obj).days
 
-            # Within last 90 days: use REAL Yahoo Finance epsTrend (90d -> 60d -> 30d -> 7d -> cur)
-            if days_from_end <= 90 and cur is not None:
-                if days_from_end <= 14 and chg30 is not None:
-                    sc = clamp(50.0 + np.clip(chg30, -25.0, 25.0) * 1.4 + breadth30 * 20.0)
-                elif days_from_end <= 45 and d30 is not None and d60 is not None and abs(d60) > 1e-4:
-                    c_seg = (d30 - d60) / abs(d60) * 100.0
-                    sc = clamp(50.0 + np.clip(c_seg, -25.0, 25.0) * 1.4 + breadth30 * 12.0)
-                elif d60 is not None and d90 is not None and abs(d90) > 1e-4:
-                    c_seg = (d60 - d90) / abs(d90) * 100.0
-                    sc = clamp(50.0 + np.clip(c_seg, -25.0, 25.0) * 1.4)
-                elif chg90 is not None:
-                    sc = clamp(50.0 + np.clip(chg90, -30.0, 30.0) * 1.1 + breadth30 * 15.0)
+            # Within last 90 days: smooth 5-anchor interpolated NTM epsTrend + strictly non-leaking breadth
+            if days_from_end <= 90 and (cur0 is not None or cur1 is not None):
+                if days_from_end == 0:
+                    c30_w = ntm_r30 or 0.0
+                    c90_w = ntm_r90 or c30_w
+                    accel_w = c30_w - (c90_w / 3.0)
+                    br_w = br_comb
                 else:
-                    sc = 50.0
+                    # Interpolate EPS at `days_from_end` and `min(90, days_from_end + 30)`
+                    e0_now = _interp_eps_curve(t0, days_from_end) if cur0 is not None else None
+                    e0_prev = _interp_eps_curve(t0, min(90, days_from_end + 30)) if cur0 is not None else None
+                    e1_now = _interp_eps_curve(t1, days_from_end) if cur1 is not None else None
+                    e1_prev = _interp_eps_curve(t1, min(90, days_from_end + 30)) if cur1 is not None else None
+                    span = max(7.0, min(90, days_from_end + 30) - days_from_end)
+                    scale30 = 30.0 / span
+                    r0_w = _robust_pct(e0_now, e0_prev)
+                    r1_w = _robust_pct(e1_now, e1_prev)
+                    c30_w = (ntm_blend(r0_w, r1_w) or 0.0) * min(scale30, 2.0)
+                    # Trailing to T-90d anchor
+                    r0_90 = _robust_pct(e0_now, d90_0)
+                    r1_90 = _robust_pct(e1_now, d90_1)
+                    c90_w = ntm_blend(r0_90, r1_90) or c30_w
+                    accel_w = c30_w - (c90_w / 3.0)
+                    # Strictly non-leaking breadth: only active within last 28d with linear decay
+                    br_w = br_comb * max(0.0, 1.0 - days_from_end / 30.0) if days_from_end <= 28 else 0.0
+
+                sp_w = surprise_signal_at(dt_obj)
+                s_mag30 = math.tanh(c30_w / 12.0)
+                s_trend90 = math.tanh(c90_w / 22.0)
+                s_breadth = br_w
+                s_surp = math.tanh(sp_w / 15.0)
+                s_accel = math.tanh(accel_w / 10.0)
+
+                raw_sig = (
+                    0.35 * s_mag30
+                    + 0.20 * s_trend90
+                    + 0.25 * s_breadth
+                    + 0.12 * s_surp
+                    + 0.08 * s_accel
+                )
+                eff_mult = conf * disp_mult
+                sc = clamp(50.0 + raw_sig * 45.0 * eff_mult, 5.0, 95.0)
                 sc_arr[wi] = round(sc, 1)
+                if wi == n_weeks - 1:
+                    live_sub = [
+                        round(0.35 * s_mag30 * 45.0 * eff_mult, 1),
+                        round(0.20 * s_trend90 * 45.0 * eff_mult, 1),
+                        round(0.25 * s_breadth * 45.0 * eff_mult, 1),
+                        round(0.12 * s_surp * 45.0 * eff_mult, 1),
+                        round(0.08 * s_accel * 45.0 * eff_mult, 1),
+                    ]
                 continue
 
-            # Prior history: combine real PIT quarterly earnings surprise (90d decay) + trailing 60d/120d drift proxy
-            sp_sig = 0.0
-            for qdt, sp in q_surprises:
-                age = (dt_obj - qdt).days
-                if 0 <= age <= 95:
-                    sp_sig += np.clip(sp, -30.0, 40.0) * math.exp(-age / 45.0)
+            # Prior history (>90d): real PIT quarterly earnings surprise (decayed) + mild 60d drift anchor
+            sp_w = surprise_signal_at(dt_obj)
+            sp_contrib = math.tanh(sp_w / 15.0) * 18.0 if sp_w != 0.0 else 0.0
 
-            # Trailing 60d price-implied revision drift (strictly <= dt)
             drift = 0.0
             if seq_dates:
                 lo, hi, idx = 0, len(seq_dates) - 1, -1
@@ -478,52 +744,82 @@ def build_revisions_and_insider(stocks, yf_raw, px_daily, week_dates):
                 if idx >= 60 and seq_px[idx - 60] > 0:
                     r60 = seq_px[idx] / seq_px[idx - 60] - 1.0
                     r20 = (seq_px[idx] / seq_px[idx - 20] - 1.0) if seq_px[idx - 20] > 0 else 0.0
-                    # Smooth revision proxy: medium-term earnings drift minus short-term noise
-                    drift = np.clip(r60 - 0.3 * r20, -0.35, 0.50) * 38.0
-            if sp_sig != 0.0 or drift != 0.0:
-                sc_arr[wi] = round(clamp(50.0 + sp_sig * 0.9 + drift), 1)
+                    drift = math.tanh((r60 - 0.3 * r20) / 0.22) * 16.0
+            if sp_contrib != 0.0 or drift != 0.0:
+                sc_arr[wi] = round(clamp(50.0 + sp_contrib + drift, 5.0, 95.0), 1)
 
         if any(x is not None for x in sc_arr):
             rev_scores[cid] = sc_arr
+
+        # Compact 5-point 90D EPS trajectory [d90, d60, d30, d7, cur] for FY1 and FY2
+        def pack_tr(tobj):
+            if not tobj or tobj.get("cur") is None:
+                return None
+            return [
+                round(float(tobj[k]), 3) if tobj.get(k) is not None else None
+                for k in ("d90", "d60", "d30", "d7", "cur")
+            ]
+
+        eps_g = dom_t.get("eps_g")
+        rev_g = dom_t.get("rev_g")
         rev_rows.append({
             "c": cid,
             "dc": meta["display_code"],
             "m": meta["market"],
             "n": meta["name"],
-            "s": meta["sector"],
-            "cur": round(float(cur), 3) if cur is not None else None,
-            "d30": round(float(d30), 3) if d30 is not None else None,
-            "d90": round(float(d90), 3) if d90 is not None else None,
-            "chg30": round(chg30, 2) if chg30 is not None else None,
-            "chg90": round(chg90, 2) if chg90 is not None else None,
+            "s": sec_zh,
+            "ccy": fin.get("ccy"),
+            "w1": round(w1, 2),
+            "cur": round(float(cur0), 3) if cur0 is not None else None,
+            "cur1y": round(float(cur1), 3) if cur1 is not None else None,
+            "chg7": round(disp_c7, 2) if disp_c7 is not None else None,
+            "chg30": round(disp_c30, 2) if disp_c30 is not None else None,
+            "chg90": round(disp_c90, 2) if disp_c90 is not None else None,
+            "up7": up7,
+            "dn7": dn7,
             "up30": up30,
             "dn30": dn30,
-            "n_an": t0.get("n"),
-            "cur1y": round(float(t1["cur"]), 3) if t1.get("cur") is not None else None,
+            "br": round(br30 * 100.0, 1),
+            "n_an": n_an,
+            "disp": round(disp_ratio * 100.0, 1) if disp_ratio is not None else None,
+            "eps_g": round(float(eps_g) * 100.0, 1) if eps_g is not None else None,
+            "rev_g": round(float(rev_g) * 100.0, 1) if rev_g is not None else None,
+            "upside": fin.get("upside"),
+            "tr0": pack_tr(t0),
+            "tr1": pack_tr(t1),
             "ehist": eh[:4],
+            "sub": live_sub,
+            "conf": round(conf, 2),
             "sc": sc_arr[-1],
         })
 
     rev_rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     rev_out = {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
-        "source": "Yahoo Finance earningsTrend (90d实测) + earningsHistory (季报超预期PIT) + 3年漂移回补",
+        "source": "Yahoo Finance earningsTrend (FY1/FY2 NTM加权90日实测) + earningsHistory (季报超预期PIT) + 贝叶斯收缩广度",
+        "model": {
+            "version": "2.0",
+            "weights": {"mag30": 0.35, "trend90": 0.20, "breadth": 0.25, "surprise": 0.12, "accel": 0.08},
+            "bayes_k": 4,
+            "min_full_conf_analysts": 4,
+        },
         "counts": {
             "total": len(rev_rows),
             "A": sum(1 for r in rev_rows if r["m"] == "A"),
             "HK": sum(1 for r in rev_rows if r["m"] == "HK"),
             "US": sum(1 for r in rev_rows if r["m"] == "US"),
+            "covered": sum(1 for r in rev_rows if r.get("cur") is not None or r.get("cur1y") is not None),
         },
         "dates": week_dates,
         "rows": rev_rows,
         "scores": rev_scores,
     }
-    rp = os.path.join(REPO, "revisions/data/revisions.json")
-    with open(rp, "w", encoding="utf-8") as f:
-        json.dump(rev_out, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"[Revisions] Saved {rp} ({os.path.getsize(rp)/1024:.1f} KB, {len(rev_rows)} stocks)")
+    safe_write_json(rp, rev_out)
+    print(f"[Revisions v2] Saved {rp} ({os.path.getsize(rp)/1024:.1f} KB, {len(rev_rows)} stocks, covered={rev_out['counts']['covered']})")
+    if skip_insider:
+        return rev_out, None
 
     # --- 4. INSIDER CLUSTER & BUYBACK EXECUTION INTENSITY (3-year PIT) ---
     # Load local announcement/data/events.js for A/HK/US buyback & insider events
@@ -669,7 +965,12 @@ def main():
         for cid, seq in ex.map(fetch_a, uni["a"]):
             if seq: px_daily[cid] = seq
 
+    revisions_only = "--revisions-only" in _sys.argv
     yf_raw = fetch_all_yf_rev_insider(stocks)
+    if revisions_only:
+        build_revisions_and_insider(stocks, yf_raw, px_daily, week_dates, skip_insider=True)
+        print("\nREVISIONS v2.0 BUILT SUCCESSFULLY!")
+        return
     fetch_a_margin_3y(uni["a"], week_dates)
     build_macro_beta_3y(stocks, px_daily, week_dates)
     build_revisions_and_insider(stocks, yf_raw, px_daily, week_dates)

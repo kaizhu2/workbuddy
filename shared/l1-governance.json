@@ -1,6 +1,6 @@
 {
   "schema_version": "1.1.0",
-  "generated_at": "2026-12-19 09:33",
+  "generated_at": "2026-12-19 11:50",
   "fx": {
     "USDCNY": 6.6947,
     "HKDCNY": 0.8559,
@@ -107,6 +107,19 @@
       "updated_at": "2026-12-18 09:43",
       "status": "ok",
       "age_days": 1,
+      "label": "最新"
+    },
+    "conclusion": {
+      "title": "21维综合结论",
+      "data_file": "conclusion/data/summary.json",
+      "data_files": [
+        "conclusion/data/summary.json"
+      ],
+      "workflow": "factor-21d-daily.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-19 11:24",
+      "status": "ok",
+      "age_days": 0,
       "label": "最新"
     },
     "ticker": {
@@ -320,6 +333,19 @@
       "workflow": "onepager-daily.yml",
       "cadence": "daily",
       "updated_at": "2026-12-19 08:16",
+      "status": "ok",
+      "age_days": 0,
+      "label": "最新"
+    },
+    "revisions": {
+      "title": "预期修正动量",
+      "data_file": "revisions/data/revisions.json",
+      "data_files": [
+        "revisions/data/revisions.json"
+      ],
+      "workflow": "factor-21d-daily.yml",
+      "cadence": "daily",
+      "updated_at": "2026-12-19 07:33",
       "status": "ok",
       "age_days": 0,
       "label": "最新"

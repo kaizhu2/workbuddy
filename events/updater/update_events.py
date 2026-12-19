@@ -18,10 +18,14 @@ CUT = '2021-01-01'
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
 UA_EM = {'User-Agent': 'Mozilla/5.0', 'Referer': 'https://data.eastmoney.com/'}
 
-# ---------- 现有 data.js ----------
-raw = open(DATA_JS, encoding='utf-8').read()
-prefix = 'window.EVENT_DATA = '
-D = json.loads(raw[len(prefix):].rstrip().rstrip(';') if raw.startswith(prefix) else raw[raw.index('{'):].rstrip().rstrip(';'))
+# ---------- 现有 data.js (支持分片透明读写) ----------
+import sys as _sys_se
+from pathlib import Path as _Path_se
+_se_dir = os.path.dirname(os.path.abspath(__file__))
+if _se_dir not in _sys_se.path:
+    _sys_se.path.insert(0, _se_dir)
+import shard_events as _se
+D = _se.load_full_event_data(_Path_se(DATA_JS).parent)
 EV = D['events']
 NAMES = D['names']; MARKETS = D['markets']
 CODES = set(NAMES)
@@ -350,6 +354,6 @@ if 'eventCounts' in D:
 
 D['asof'] = today
 out = prefix + json.dumps(D, ensure_ascii=False, separators=(',', ':')) + ';\n'
-with open(DATA_JS, 'w', encoding='utf-8') as f: f.write(out)
+_se.write_sharded_event_data(_Path_se(DATA_JS).parent, D)
 after = sum(len(v.get('ev', [])) for v in EV.values())
 print('新增 %d 条事件, 总计 %d -> %d, asof=%s' % (n_new, before, after, today), flush=True)

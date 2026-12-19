@@ -129,22 +129,54 @@ def secid(mkt, code):
 
 
 def fetch_quote(rec):
-    for sid in secid(rec['market'], rec['code']):
+    mkt, code = rec['market'], rec['code']
+    # Primary 1: Tencent qt.gtimg.cn for A/HK (stable in cloud CI, avoids push2 rate limits)
+    if mkt in ('A', 'HK'):
+        tx = (f'hk{code.zfill(5)}' if mkt == 'HK'
+              else (f'sh{code}' if code.startswith('6') else (f'bj{code}' if code.startswith(('4', '8', '9')) else f'sz{code}')))
+        try:
+            r = requests.get(f'https://qt.gtimg.cn/q={tx}', headers={'User-Agent': EH.get('User-Agent', 'Mozilla/5.0')}, timeout=8)
+            raw = r.content.decode('gbk', 'ignore')
+            if '="' in raw:
+                f = raw.split('="', 1)[1].split('"', 1)[0].split('~')
+                px = float(f[3]) if len(f) > 3 and f[3] else 0.0
+                if px > 0:
+                    out = {'last': round(px, 4)}
+                    mc = float(f[45]) if len(f) > 45 and f[45] else 0.0
+                    if mc > 0:
+                        out['mcapNowYi'] = round(mc, 4)
+                    return rec, out
+        except Exception:
+            pass
+    # Primary 2 (US & A/HK fallback): Yahoo Finance v8 meta
+    try:
+        ysym = yahoo_symbol(rec)
+        r = requests.get(
+            f'https://query1.finance.yahoo.com/v8/finance/chart/{ysym}',
+            params={'range': '5d', 'interval': '1d'},
+            headers={'User-Agent': EH.get('User-Agent', 'Mozilla/5.0')},
+            timeout=10
+        )
+        res = ((r.json() or {}).get('chart') or {}).get('result') or []
+        if res:
+            meta = res[0].get('meta') or {}
+            px = meta.get('regularMarketPrice') or meta.get('chartPreviousClose') or 0
+            if isinstance(px, (int, float)) and px > 0:
+                return rec, {'last': round(float(px), 4)}
+    except Exception:
+        pass
+    # Fallback 3 (last resort): Eastmoney push2
+    for sid in secid(mkt, code):
         try:
             r = requests.get(
                 'https://push2.eastmoney.com/api/qt/stock/get',
-                params={
-                    'secid': sid,
-                    'fields': 'f43,f59,f116',
-                    'ut': 'fa5fd1943c7b386f172d6893dbfba10b'
-                },
-                headers=EH,
-                timeout=10
+                params={'secid': sid, 'fields': 'f43,f59,f116', 'ut': 'fa5fd1943c7b386f172d6893dbfba10b'},
+                headers=EH, timeout=8
             )
             d = (r.json() or {}).get('data')
             if d and isinstance(d.get('f43'), (int, float)) and d['f43'] > 0:
                 dec = d.get('f59')
-                scale = 10 ** int(dec) if isinstance(dec, int) and 0 <= dec <= 6 else (1000 if rec['market'] == 'HK' else 100)
+                scale = 10 ** int(dec) if isinstance(dec, int) and 0 <= dec <= 6 else (1000 if mkt == 'HK' else 100)
                 px = d['f43'] / scale
                 mc = d.get('f116') or 0
                 out = {'last': round(px, 4)}

@@ -32,7 +32,7 @@ jobs:
         run: |
           git config user.name "events-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add events/data.js
+          git add events/data.js events/data/shards
           if git diff --cached --quiet; then
             echo "无新增事件"
           else

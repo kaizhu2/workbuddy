@@ -258,7 +258,7 @@ def main():
             prev = json.load(f).get('stocks', {})
     except Exception:
         pass
-    out = {'generated': '2026-12-09', 'source': 'stockanalysis.com', 'stocks': dict(prev)}
+    out = {'generated': (__import__('datetime').datetime.now(__import__('datetime').timezone(__import__('datetime').timedelta(hours=8)))).strftime('%Y-%m-%d'), 'source': 'stockanalysis.com', 'stocks': dict(prev)}
     with ThreadPoolExecutor(max_workers=2) as ex:
         futures = {ex.submit(scrape_stock, n, c): (n, c) for n, c in STOCKS}
         for fut in as_completed(futures):
