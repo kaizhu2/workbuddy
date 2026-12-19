@@ -1,7 +1,7 @@
 {
   "schema_version": "factor-store-v1",
   "engine_schema_version": "4.4.0",
-  "updated_at": "2026-12-19T13:40:02Z",
+  "updated_at": "2026-12-19T13:56:21Z",
   "date_range": [
     "2023-12-22",
     "2026-12-18"
@@ -28,6 +28,7 @@
     "ntm_val",
     "option",
     "pead",
+    "px",
     "residual_momentum",
     "sector_crowding",
     "short",
@@ -36,21 +37,21 @@
   "markets": {
     "A": {
       "tickers": 392,
-      "rows": 61544,
+      "rows": 59579,
       "file": "conclusion/data/factor_store/panel_a.jsonl.gz",
-      "size_kb": 2406.2
+      "size_kb": 2588.4
     },
     "HK": {
       "tickers": 591,
-      "rows": 92787,
+      "rows": 76100,
       "file": "conclusion/data/factor_store/panel_hk.jsonl.gz",
-      "size_kb": 3292.6
+      "size_kb": 3266.6
     },
     "US": {
       "tickers": 518,
-      "rows": 81326,
+      "rows": 80878,
       "file": "conclusion/data/factor_store/panel_us.jsonl.gz",
-      "size_kb": 3433.3
+      "size_kb": 3759.9
     }
   },
   "card_registry": {

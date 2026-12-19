@@ -574,11 +574,21 @@
     return out + '</div>';
   }
 
+  var f13ActiveOnly = true;
+  function isActive13F(x) {
+    var f = FUNDS.filter(function (z) { return z.id === x.id; })[0];
+    if (!f) return true;
+    var nm = String(f.name || '').toUpperCase();
+    if (/VANGUARD|BLACKROCK|STATE STREET|GEODE|CITADEL|JANE STREET|SUSQUEHANNA|MILLENNIUM|TWO SIGMA|RENAISSANCE|POINT72|D\.?E\.?\s*SHAW/.test(nm)) return false;
+    if (f.nHoldings && f.nHoldings > 350 && (f.conc == null || f.conc < 25)) return false;
+    return true;
+  }
   function renderAnalytics() {
-    var A = D.analytics || {}, f20 = A.funds20 || [], b20 = A.buys20 || [], s20 = A.sells20 || [];
+    var A = D.analytics || {}, rawF20 = A.funds20 || [], b20 = A.buys20 || [], s20 = A.sells20 || [];
+    var f20 = f13ActiveOnly ? rawF20.filter(isActive13F) : rawF20;
     var ftb = document.querySelector('#skillTable tbody');
     if (ftb) {
-      var h = f20.map(function (x) {
+      var h = f20.map(function (x, idx) {
         var st = isStar(x.id), isOpen = !!openSkill[x.id];
         var row = '<tr class="expandable' + (isOpen ? ' open' : '') + (st ? ' starred' : '') + '" data-skill="' + esc(x.id) + '">' +
           '<td class="c num">' + x.rank + '</td>' +
@@ -610,10 +620,15 @@
         s.addEventListener('click', function (e) { e.stopPropagation(); toggleStar(this.getAttribute('data-star')); });
       });
     }
-    if ($('skillSummary')) $('skillSummary').textContent = '参与综合评估机构 ' + (A.nEligible || 0) + ' 家（有效季度 ≥ ' + (A.minQ || 6) + '，规模 ≥ 1 亿美元）';
+    if ($('skillSummary')) {
+      $('skillSummary').innerHTML = '参与综合评估机构 ' + (A.nEligible || 0) + ' 家 · ' +
+        '<label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-left:6px"><input type="checkbox" id="f13ActiveChk"' + (f13ActiveOnly ? ' checked' : '') + '> <b>仅看高主动精选机构（剔除被动巨型指数/量化做市，' + f20.length + '/' + rawF20.length + ' 家）</b></label>' +
+        ' · <a href="./backtest.html" style="color:var(--blue,#2563eb);font-weight:700;text-decoration:none">v4.3 严格 PIT(+46d) 策略回测 ↗</a>';
+      if ($('f13ActiveChk')) $('f13ActiveChk').addEventListener('change', function () { f13ActiveOnly = !!this.checked; renderAnalytics(); });
+    }
     if ($('skillAsOf')) $('skillAsOf').textContent = A.priceDate ? ('行情截至 ' + A.priceDate) : '';
     if ($('skillFootnote')) {
-      $('skillFootnote').innerHTML = '口径：<b>持仓收益</b> = 季末全部纯多头持仓在下一验证期的市值加权全收益；<b>调仓收益</b> = 复权 Δ股数 × 季末价在下一验证期收益（含清仓反向计收益）。<b>综合得分</b> = 50% 持仓分位 + 50% 调仓分位（0–100，半衰期 ' + (A.halfLife || 4) + ' 季），最新季（' + (A.lastQ || LQ) + '）验证期为季末至今。所有收益按分红拆股全复权计算，仅作历史研究，不构成投资建议。';
+      $('skillFootnote').innerHTML = '口径：<b>持仓收益</b> = 季末全部纯多头持仓在下一验证期的市值加权全收益；<b>调仓收益</b> = 复权 Δ股数 × 季末价在下一验证期收益（含清仓反向计收益）。<b>综合得分</b> = 50% 持仓分位 + 50% 调仓分位（0–100，半衰期 ' + (A.halfLife || 4) + ' 季），最新季（' + (A.lastQ || LQ) + '）验证期为季末至今。<b>PIT 与拥挤度提示：</b>SEC 13F 法定披露滞后 45 天，单季市值占比变化易混入股价涨跌；严格 PIT(+46d) 回测表明，高拥挤巨型重仓（高 log V_13F）OOS 跑输，而「低机构拥挤度 + 2Q/4Q 剔价纯股数增持」OOS 多空年化 +18.7%（夏普 2.03），详见<a href="./backtest.html" style="color:var(--blue,#2563eb);font-weight:600">策略回测页</a>。';
     }
 
     function fillRatio(sel, rows) {

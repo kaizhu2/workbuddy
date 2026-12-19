@@ -451,12 +451,21 @@
     });
     return s + '</tbody></table></td></tr>';
   }
+  var skillActiveOnly = true;
+  function isPassiveFund(r) {
+    var tp = String((r && r.type) || ''), nm = String((r && r.name) || '').toUpperCase();
+    return tp.indexOf('指数') >= 0 || nm.indexOf('ETF') >= 0 || (r && r.tag === 'pm');
+  }
   function renderSkill() {
     if (!$('skillResult')) return;
-    var list = (D.meta.skill || []).slice(), note = D.meta.skill_note || {};
-    if (!list.length) { $('skillResult').innerHTML = '<div class="empty">暂无参评数据</div>'; return; }
+    var rawList = (D.meta.skill || []).slice(), note = D.meta.skill_note || {};
+    var list = skillActiveOnly ? rawList.filter(function (r) { return !isPassiveFund(r); }) : rawList;
+    if (!rawList.length) { $('skillResult').innerHTML = '<div class="empty">暂无参评数据</div>'; return; }
     var st = stars();
-    var h = '<div class="tw"><table class="tbl"><thead><tr><th class="c" style="width:32px">#</th><th class="c" style="width:34px">★</th><th class="l">基金</th><th class="l">类型</th><th>规模(亿元)</th><th>综合得分</th><th>持仓收益／分位</th><th>调仓收益／分位</th><th>合计收益</th><th>季末至今</th><th>命中率</th><th>有效季</th></tr></thead><tbody>';
+    var h = '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">' +
+      '<label style="font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="jjActiveOnlyChk"' + (skillActiveOnly ? ' checked' : '') + '> <b>剔除被动指数 / ETF（仅看主动权益公募，当前 ' + list.length + '/' + rawList.length + ' 只）</b></label>' +
+      '<a href="./backtest.html" style="font-size:12px;font-weight:700;color:var(--blue,#2563eb);text-decoration:none">查看 v4.3 严格 PIT(+25d) 冠军魔咒与去拥挤策略回测 ↗</a></div>' +
+      '<div class="tw"><table class="tbl"><thead><tr><th class="c" style="width:32px">#</th><th class="c" style="width:34px">★</th><th class="l">基金</th><th class="l">类型</th><th>规模(亿元)</th><th>综合得分</th><th>持仓收益／分位</th><th>调仓收益／分位</th><th>合计收益</th><th>季末至今</th><th>命中率</th><th>有效季</th></tr></thead><tbody>';
     list.forEach(function (r, i) {
       var hV = r.hold != null ? r.hold : r.holdRet, tV = r.trade != null ? r.trade : r.tradeRet;
       var isOpen = !!openSkill[r.code], isSt = !!st[r.code];
@@ -477,8 +486,9 @@
         if (f) h += skillDetail(f, r);
       }
     });
-    h += '</tbody></table></div><p class="mut-note">口径：' + esc(note.method || '') + '；参与评估公募基金 ' + (note.total_funds || 0) + ' 只（有效季度 ≥ ' + (note.min_q || 6) + '）。所有季度涨跌按全量前复权计算，已消除送转拆合股与分红断层。</p>';
+    h += '</tbody></table></div><p class="mut-note">口径：' + esc(note.method || '') + '；参与评估公募基金 ' + (note.total_funds || 0) + ' 只（有效季度 ≥ ' + (note.min_q || 6) + '）。<b>PIT 提示：</b>季报法定滞后约 22–25 天披露，严格回测显示盲目追买上季冠军重仓存在“冠军魔咒”（港股 OOS 多空 -12.9%），建议结合<a href="./backtest.html" style="color:var(--blue,#2563eb);font-weight:600">「主动去拥挤 + 高确信度」回测模型</a>使用。</p>';
     $('skillResult').innerHTML = h;
+    if ($('jjActiveOnlyChk')) $('jjActiveOnlyChk').addEventListener('change', function () { skillActiveOnly = !!this.checked; renderSkill(); });
     $('skillResult').querySelectorAll('tr[data-skill]').forEach(function (tr) {
       tr.addEventListener('click', function () { var c = this.getAttribute('data-skill'); openSkill[c] = !openSkill[c]; renderSkill(); });
     });
