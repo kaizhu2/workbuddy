@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>深度基本面研究 · 中美港股多因子基本面回测</title>
+<meta name="description" content="A股、港股、美股 3 年严格 PIT 多因子深度基本面回测：对比原 4 支柱静态版、v3.7 精简版与 v3.8 5~6 因子正交多支柱体系。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/vendor/echarts.min.js"></script>
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<script src="../shared/unified-fetch.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<style>
+.fb-wrap{max-width:1360px;margin:0 auto;padding:18px 20px 44px}
+.fb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:14px 0}
+.fb-kpi{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px 14px}
+.fb-kpi .k{font-size:11.5px;color:var(--ink3,#64748b)}
+.fb-kpi .v{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.fb-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.fb-tab{padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--panel,#fff);color:var(--ink2,#475569);cursor:pointer;font-size:12.5px}
+.fb-tab.on{background:var(--ink,#0f172a);color:#fff;border-color:var(--ink,#0f172a);font-weight:600}
+.fb-card{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.fb-card h3{margin:0 0 8px;font-size:14px}
+.fb-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.fb-grid2{grid-template-columns:1fr}}
+table.fbt{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.fbt th,table.fbt td{padding:7px 9px;border-bottom:1px solid var(--line,#e2e8f0);text-align:left;white-space:nowrap}
+table.fbt th{background:var(--panel2,#f8fafc);font-size:11.5px;color:var(--ink3,#64748b)}
+table.fbt th.num,table.fbt td.num{text-align:right}
+.fb-pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600}
+.fb-hi{background:rgba(16,185,129,.14);color:#059669}
+.fb-lo{background:rgba(239,68,68,.14);color:#dc2626}
+.fb-neu{background:rgba(100,116,139,.12);color:var(--ink2,#475569)}
+.fb-note{font-size:12px;line-height:1.7;color:var(--ink2,#475569)}
+.fb-formula-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:8px}
+.fb-fbox{background:var(--panel2,#f8fafc);border:1px solid var(--line,#e2e8f0);border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.6}
+.fb-fbox b{display:block;margin-bottom:3px;color:var(--ink,#0f172a)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>深度基本面 · 策略回测</span></a>
+    <nav id="nav">
+      <a href="./index.html">个股深度终端</a>
+      <a href="./backtest.html" class="on">基本面回测</a>
+      <a href="../peband/backtest.html">估值回测</a>
+      <a href="../conclusion/index.html">24维打分</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="meta">加载中...</div>
+  </div>
+</header>
+
+<div class="fb-wrap">
+  <div class="fb-card">
+    <h3>v3.8 多因子正交深度基本面体系（严格 PIT 财报滞后：A股年报 +120d / 港美年报 +90d / 季报 +45d）</h3>
+    <div class="fb-note" id="formulaLead">加载中...</div>
+    <div class="fb-formula-grid" id="formulaGrid"></div>
+  </div>
+
+  <div class="fb-tabs">
+    <button class="fb-tab on" data-m="ALL">全市场汇总</button>
+    <button class="fb-tab" data-m="A">A 股（6 因子横截面）</button>
+    <button class="fb-tab" data-m="HK">港股（6 因子横截面）</button>
+    <button class="fb-tab" data-m="US">美股（5 因子行业中性）</button>
+  </div>
+
+  <div class="fb-kpis" id="kpis"></div>
+
+  <div class="fb-card">
+    <h3 id="chartTitle">样本外 4 周非重叠净值曲线（扣除双边 30 bps 成本）</h3>
+    <div id="btChart" style="height:340px"></div>
+  </div>
+
+  <div class="fb-card">
+    <h3>5 种基本面方法横向对比（IS 2024-01~2025-06 vs OOS 2025-06~2026-11，4周调仓，30bps）</h3>
+    <div style="overflow:auto"><table class="fbt" id="cmpTable"></table></div>
+  </div>
+
+  <div class="fb-grid2" id="picksWrap">
+    <div class="fb-card">
+      <h3 id="topTitle">最新高质量多头 Top 10（v3.8 多因子基本面得分）</h3>
+      <div style="overflow:auto"><table class="fbt" id="topTable"></table></div>
+    </div>
+    <div class="fb-card">
+      <h3 id="botTitle">最新低质量排雷 Bottom 5（警惕资产扩张 / 营运恶化）</h3>
+      <div style="overflow:auto"><table class="fbt" id="botTable"></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  let DATA = null;
+  let CUR = 'ALL';
+  let chart = null;
+
+  const fmtPct = (v, d=1) => (v==null || isNaN(v)) ? '—' : ((v>=0?'+':'') + Number(v).toFixed(d) + '%');
+  const fmtRawPct = (v, d=1) => (v==null || isNaN(v)) ? '—' : (Number(v).toFixed(d) + '%');
+  const fmtNum = (v, d=2) => (v==null || isNaN(v)) ? '—' : ((v>=0?'+':'') + Number(v).toFixed(d));
+  const fmtPlain = (v, d=2) => (v==null || isNaN(v)) ? '—' : Number(v).toFixed(d);
+  const esc = s => String(s==null?'':s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+  function render(){
+    if(!DATA) return;
+    const m = CUR;
+    const mp = DATA.strategies.multi_pillar.metrics[m];
+    const oos = mp.oos, is_ = mp.is, full = mp.full;
+
+    document.getElementById('kpis').innerHTML = [
+      ['OOS Rank IC / ICIR', `${fmtNum(oos.ic,4)} / ${fmtNum(oos.icir,2)}`],
+      ['OOS 多空年化 (LS)', fmtPct(oos.ls, 1)],
+      ['OOS 多空夏普 (Sh)', fmtNum(oos.sharpe, 2)],
+      ['OOS 多头年化 (LO)', fmtPct(oos.lo, 1)],
+      ['OOS 最大回撤 / 胜率', `${fmtPct(oos.mdd,1)} / ${fmtRawPct(oos.win,1)}`],
+      ['全样本 3Y IC / 覆盖率', `${fmtNum(full.ic,4)} / ${fmtRawPct(mp.cov_pct,1)}`],
+    ].map(([k,v]) => `<div class="fb-kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+    // Equity chart
+    const ec = DATA.equity_curves[m];
+    const lbl = {ALL:'全市场汇总', A:'A 股', HK:'港股', US:'美股（行业中性）'}[m];
+    document.getElementById('chartTitle').textContent = `${lbl} · 样本外 4 周非重叠净值曲线（扣除双边 30 bps 交易成本）`;
+    if(!chart) chart = echarts.init(document.getElementById('btChart'));
+    const isDark = document.documentElement.classList.contains('dark') || document.body.classList.contains('dark');
+    const txt = isDark ? '#cbd5e1' : '#334155';
+    const gridLine = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.08)';
+    chart.setOption({
+      tooltip: { trigger: 'axis', valueFormatter: v => (v==null?'—':Number(v).toFixed(3)) },
+      legend: { top: 0, textStyle: { color: txt } },
+      grid: { left: 48, right: 20, top: 36, bottom: 28 },
+      xAxis: { type: 'category', data: ec.dates, axisLabel: { color: txt, fontSize: 11 } },
+      yAxis: { type: 'value', scale: true, axisLabel: { color: txt, fontSize: 11 }, splitLine: { lineStyle: { color: gridLine } } },
+      series: [
+        { name: '多空 LS 净值 (30bps)', type: 'line', data: ec.ls, smooth: false, symbolSize: 5, lineStyle: { width: 2.6, color: '#10b981' }, itemStyle: { color: '#10b981' } },
+        { name: 'Top20% 多头 LO 净值', type: 'line', data: ec.lo, smooth: false, symbolSize: 4, lineStyle: { width: 2.2, color: '#2563eb' }, itemStyle: { color: '#2563eb' } },
+        { name: '等权基准 EW 净值', type: 'line', data: ec.ew, smooth: false, symbol: 'none', lineStyle: { width: 1.5, type: 'dashed', color: '#94a3b8' } }
+      ]
+    }, true);
+
+    // Strategy comparison table
+    const order = ['multi_pillar', 'v37_core', 'orig_v3', 'cma_only', 'op_ta_only'];
+    let h = `<thead><tr>
+      <th>策略版本</th><th class="num">覆盖率</th>
+      <th class="num">IS IC</th><th class="num">IS 多空</th>
+      <th class="num">OOS IC</th><th class="num">OOS ICIR</th>
+      <th class="num">OOS 多头 LO</th><th class="num">OOS 多空 LS</th>
+      <th class="num">OOS 夏普</th><th class="num">OOS 回撤</th><th class="num">全样本 3Y LS</th>
+    </tr></thead><tbody>`;
+    order.forEach(sk => {
+      const s = DATA.strategies[sk];
+      if(!s) return;
+      const mt = s.metrics[m];
+      const hi = sk === 'multi_pillar';
+      const badge = hi ? '<span class="fb-pill fb-hi" style="margin-left:6px">生产启用</span>' : '';
+      h += `<tr style="${hi?'font-weight:700;background:rgba(16,185,129,0.06)':''}">
+        <td>${esc(s.name)}${badge}</td>
+        <td class="num">${fmtRawPct(mt.cov_pct,1)}</td>
+        <td class="num">${fmtNum(mt.is.ic,4)}</td>
+        <td class="num">${fmtPct(mt.is.ls,1)}</td>
+        <td class="num">${fmtNum(mt.oos.ic,4)}</td>
+        <td class="num">${fmtNum(mt.oos.icir,2)}</td>
+        <td class="num">${fmtPct(mt.oos.lo,1)}</td>
+        <td class="num">${fmtPct(mt.oos.ls,1)}</td>
+        <td class="num">${fmtNum(mt.oos.sharpe,2)}</td>
+        <td class="num">${fmtPct(mt.oos.mdd,1)}</td>
+        <td class="num">${fmtPct(mt.full.ls,1)}</td>
+      </tr>`;
+    });
+    h += '</tbody>';
+    document.getElementById('cmpTable').innerHTML = h;
+
+    // Picks tables
+    const pm = (m === 'ALL') ? 'A' : m;
+    const plbl = {A:'A 股', HK:'港股', US:'美股'}[pm];
+    document.getElementById('topTitle').textContent = `${plbl} · 最新高质量多头 Top 10（按 v3.8 多因子深度基本面得分）`;
+    document.getElementById('botTitle').textContent = `${plbl} · 最新低质量排雷 Bottom 5`;
+
+    const buildPickTable = (rows, isTop) => {
+      if(!rows || !rows.length) return '<tbody><tr><td>暂无数据</td></tr></tbody>';
+      const cols = pm === 'A'
+        ? [['OP/TA','op_ta','%'],['资产周转','asset_turn','x'],['营业利润增速','op_g','%'],['应收改善','d_rec_ctrl','%']]
+        : pm === 'HK'
+        ? [['资产增速(低优)','cma','%'],['毛利变化','d_gm','%'],['资产负债率','low_lev','%'],['OP/TA','op_ta','%']]
+        : [['资产增速(低优)','cma','%'],['应付/营收','pay_rev','%'],['应收改善','d_rec_ctrl','%'],['毛利变化','d_gm','%']];
+      let t = `<thead><tr><th>标的</th><th>行业</th><th>财报期</th><th class="num">得分</th>`
+        + cols.map(c => `<th class="num">${c[0]}</th>`).join('') + `</tr></thead><tbody>`;
+      rows.forEach(r => {
+        const cls = isTop ? 'fb-hi' : 'fb-lo';
+        t += `<tr>
+          <td><a href="./index.html?code=${encodeURIComponent(r.code)}" style="color:inherit;text-decoration:none;font-weight:600">${esc(r.name)}</a> <span style="color:var(--ink3);font-size:11px">${esc(r.code)}</span></td>
+          <td>${esc(r.sector)}</td>
+          <td>${esc(r.period)}</td>
+          <td class="num"><span class="fb-pill ${cls}">${fmtPlain(r.score,1)}</span></td>`
+          + cols.map(([,k,u]) => {
+            const v = r[k];
+            const txt = (v==null||isNaN(v)) ? '—' : (u==='x' ? Number(v).toFixed(2)+'x' : Number(v).toFixed(1)+'%');
+            return `<td class="num">${txt}</td>`;
+          }).join('') + `</tr>`;
+      });
+      return t + '</tbody>';
+    };
+    const pk = DATA.picks[pm] || {top:[], bottom:[]};
+    document.getElementById('topTable').innerHTML = buildPickTable(pk.top, true);
+    document.getElementById('botTable').innerHTML = buildPickTable(pk.bottom, false);
+  }
+
+  document.querySelectorAll('.fb-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.fb-tab').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      CUR = btn.dataset.m;
+      render();
+    });
+  });
+
+  window.addEventListener('resize', () => { if(chart) chart.resize(); });
+
+  const fetcher = (window.WBFetch && WBFetch.fetchJSON)
+    ? (u => WBFetch.fetchJSON(u))
+    : (u => fetch(u).then(r => r.json()));
+
+  fetcher('./data/backtest.json?v=' + Date.now()).then(d => {
+    DATA = d;
+    document.getElementById('meta').textContent = `Schema v${d.schema_version} · 截至 ${d.as_of} · 样本外 ${d.window.oos[0]} ~ ${d.window.oos[1]}`;
+    document.getElementById('formulaLead').textContent =
+      `针对 v3.7 仅用 2~3 个基本面因子、且未设核心字段覆盖门槛的问题，v3.8 在严格 PIT 财报滞后下对 34 个纯基本面因子进行了全市场正交组合寻优，并为三地市场分别构建 5~6 因子多支柱模型（严格要求核心权重覆盖 ≥ 50%），直接驱动 24 维综合引擎中的「深度基本面」维度。`;
+    document.getElementById('formulaGrid').innerHTML = [
+      ['A 股（6 因子质量效率成长）', d.formulas.A],
+      ['港股（6 因子资本纪律+营运质量）', d.formulas.HK],
+      ['美股（5 因子行业中性+供应链浮存）', d.formulas.US],
+    ].map(([t, s]) => `<div class="fb-fbox"><b>${t}</b>${esc(s)}</div>`).join('');
+    render();
+  }).catch(err => {
+    document.getElementById('meta').textContent = '数据加载失败: ' + err;
+  });
+})();
+</script>
+</body>
+</html>

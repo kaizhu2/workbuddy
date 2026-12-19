@@ -1368,6 +1368,32 @@ def main():
                 den = (w1 if c in z1 else 0.0) + (w2 if c in z2 else 0.0)
                 if den > 0: raw_panel[c]["sector_crowding"][wi] = num / den
 
+
+    # ===================== v3.8 MULTI-PILLAR DEEP FUNDAMENTAL (5-6 Orthogonal PIT Factors) =====================
+    print("[v3.8 Fundamental] Loading multi-pillar PIT fundamental scores from fundamental/data/backtest.json...")
+    fund_bt_path = os.path.join(REPO, "fundamental", "data", "backtest.json")
+    fund_bt = load_json("fundamental/data/backtest.json") if os.path.exists(fund_bt_path) else None
+    if fund_bt and fund_bt.get("scores") and fund_bt.get("dates"):
+        f_dates = fund_bt["dates"]
+        f_dmap = {d: i for i, d in enumerate(f_dates)}
+        loaded_f = 0
+        for c in stocks:
+            raw_panel[c]["fundamental"] = [None] * n_weeks
+            arr = fund_bt["scores"].get(c)
+            if not arr:
+                continue
+            hit = False
+            for wi, dts in enumerate(week_dates):
+                fi = f_dmap.get(dts)
+                if fi is not None and fi < len(arr) and arr[fi] is not None:
+                    raw_panel[c]["fundamental"][wi] = (float(arr[fi]) - 50.0) / 15.0
+                    hit = True
+            if hit:
+                loaded_f += 1
+        print(f"[v3.8 Fundamental] Applied multi-pillar PIT scores to {loaded_f} stocks from fundamental/data/backtest.json")
+    else:
+        print("[v3.8 Fundamental] WARN: fundamental/data/backtest.json not found, keeping base PIT fundamental panel")
+
     # Forward returns (4-week horizon, both T+0 close and T+1 execution!)
     HORIZON = 4
     IS_START, IS_END = 2, 78
@@ -1424,38 +1450,39 @@ def main():
     # T4 + Upgraded Northbound/Southbound: 5-Family Core Pillars + 1.0% Low Floor on all remaining eligible PIT dims
     MARKET_PRIORS = {
         "A": {
-            "technical": 0.23, "residual_momentum": 0.07,
-            "flow_liq": 0.11, "sector_crowding": 0.05,
-            "hkconnect": 0.07,   # Northbound NB11_combo_hybrid (OOS LS +22.0%, Sh +1.28)
-            "a_margin": 0.05,    # v3.4 Upgraded A-margin (65% fin_ratio + 35% fin_flow_4w, OOS LS +24.0%)
+            "technical": 0.22, "residual_momentum": 0.07,
+            "flow_liq": 0.10, "sector_crowding": 0.05,
+            "hkconnect": 0.07,   # Northbound NB11_combo_hybrid
+            "a_margin": 0.05,    # v3.4 Upgraded A-margin
             "ah_premium": 0.14,
-            "ntm_val": 0.09, "fundamental": 0.04,
+            "ntm_val": 0.09, "fundamental": 0.07, # v3.8 6-Pillar Quality-Efficiency-Growth-WC
             "est_revision": 0.05, "cov_disp": 0.07,
             # 1.0% low floor on remaining eligible dims
             "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01, "pead": 0.01,
             "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
         "HK": {
-            "technical": 0.20, "residual_momentum": 0.07,
-            "flow_liq": 0.07, "ccass": 0.05,
+            "technical": 0.19, "residual_momentum": 0.07,
+            "flow_liq": 0.06, "ccass": 0.05,
             "hkconnect": 0.07,   # Southbound SB5_rev_rel20 contrarian
             "short": 0.05,       # v3.4 Upgraded HK Short
             "ah_premium": 0.05,  # v3.3 Excess AH Premium Lead-Lag
             "sector_crowding": 0.03, # v3.6 Dual-Layer Crowding
-            "fraud_quality": 0.10, "insider_buyback": 0.10,
+            "fundamental": 0.06, # v3.8 6-Pillar CMA+dGM+Inv+Lev+Rec+OP/TA
+            "fraud_quality": 0.09, "insider_buyback": 0.09,
             "ntm_val": 0.08, "est_revision": 0.04, "cov_disp": 0.09,
             # 1.0% low floor on remaining eligible dims
-            "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01,
-            "pead": 0.01, "fundamental": 0.01,
+            "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01, "pead": 0.01,
         },
         "US": {
-            "technical": 0.23, "residual_momentum": 0.12,
-            "short": 0.14, "ntm_val": 0.13, "est_revision": 0.13, "cov_disp": 0.14,
+            "technical": 0.22, "residual_momentum": 0.11,
+            "short": 0.13, "ntm_val": 0.13, "est_revision": 0.12, "cov_disp": 0.14,
             "macro_beta": 0.04,  # T4 contrarian low-macro-beta
-            "sector_crowding": 0.04, # v3.6 Dual-Layer Crowding (OOS LS +11.0% Sh +1.15)
+            "sector_crowding": 0.04, # v3.6 Dual-Layer Crowding
+            "fundamental": 0.06, # v3.8 5-Pillar SN CMA+PayRev+dRec+dGM+dPay
             # 1.0% low floor on remaining eligible dims
             "etf_flow": 0.01, "f13": 0.01, "pead": 0.01,
-            "flow_liq": 0.01, "fundamental": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
+            "flow_liq": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
     }
 
@@ -1693,7 +1720,7 @@ def main():
         "horizon_weeks": HORIZON,
         "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[OOS_END]],
-        "methodology_note": "v3.6 严格纯 PIT 24维打分（方案B技术 + T4 1%保底 + 升级南北向/AH超额溢价/三地做空两融/NTM估值PS-PB替代/双层拥挤度）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
+        "methodology_note": "v3.7 严格纯 PIT 24维打分（方案B技术 + T4 1%保底 + 全面升级南北向/AH超额溢价/三地做空两融/NTM估值PS-PB替代/双层拥挤度/CMA+OPTA深度基本面）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
     }
 
     print(f"[Pure-PIT v3.0 OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
@@ -1754,7 +1781,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.6.0",
+        "schema_version": "3.8.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1765,7 +1792,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.6.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "3.8.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }
