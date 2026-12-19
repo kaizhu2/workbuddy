@@ -14,6 +14,8 @@
 <link rel="stylesheet" href="../colorscheme.css">
 <script src="../colorscheme.js"></script>
 <script src="../shared/unified-fetch.js"></script>
+<script src="../shared/split-adjust.js"></script>
+<script src="../common-update.js"></script>
 </head>
 <body>
 
@@ -31,13 +33,17 @@
       <a href="#memo">研报与导出</a>
     </nav>
     <div class="sp"></div>
+    <div class="hd-actions">
+      <button type="button" class="btn-sec" id="refreshBtn" title="清除当前标的缓存并重新拉取实时数据">↻ 刷新</button>
+      <button type="button" class="btn-sec" id="cloudSyncBtn" title="触发 GitHub Actions 刷新后台健康体检与时间戳">☁ 云端同步</button>
+    </div>
     <div class="hdmeta" id="hdmeta">跨市场实时引擎 · A / HK / US</div>
   </div>
 </header>
 
 <div class="wrap">
 
-  <!-- Hero: Ticker 输入与快捷切换 + 5-KPI + Live 条 -->
+  <!-- Hero: Ticker 输入与快捷切换 + 5-KPI + Live 条 + 跨模块量化交叉验证条 -->
   <div class="hero">
     <div class="search-panel">
       <div class="search-top">
@@ -46,8 +52,9 @@
           <h1>跨市场个股深度基本面研究终端</h1>
         </div>
         <form class="search-form" id="tickerForm" autocomplete="off">
-          <input id="tickerInput" class="search-input" type="text" spellcheck="false"
-                 placeholder="输入 A股 / 港股 / 美股代码或简称，如 002475 / 02475.HK / 00700 / NVDA / 立讯精密">
+          <input id="tickerInput" class="search-input" type="text" list="tickerSuggest" spellcheck="false"
+                 placeholder="输入 A股 / 港股 / 美股代码或中文简称（支持 1,501 全池模糊搜索），如 002475 / 00700 / NVDA / 立讯精密">
+          <datalist id="tickerSuggest"></datalist>
           <button class="btn" id="analyzeBtn" type="submit">深度分析 →</button>
         </form>
       </div>
@@ -79,6 +86,7 @@
 
     <div class="kpis" id="kpis"></div>
     <div class="live" id="liveStrip"></div>
+    <div class="cross-strip" id="crossModStrip" style="display:none"></div>
   </div>
 
   <!-- 00 / 核心逻辑传导链与研究结论 -->
@@ -133,22 +141,26 @@
   <!-- 03 / 盈利能力、杜邦拆解与 ROIC -->
   <section id="efficiency">
     <div class="sh"><span class="en">03 / Capital Efficiency</span><h2>杜邦拆解、ROIC 价值创造与六维基本面雷达</h2><div class="line"></div></div>
-    <p class="sub">成长只有在 <b>ROIC &gt; WACC</b> 时才创造股东价值。本模块通过杜邦三因子拆解 ROE 来源（高利润率 / 高周转 / 高杠杆），并以六维雷达量化呈现综合质地。</p>
+    <p class="sub">成长只有在 <b>ROIC &gt; WACC</b>（金融股为 <b>ROE &gt; Ke</b>）时才创造股东价值。本模块采用期初期末平均资产/权益口径拆解杜邦三因子，并以行业自适应六维雷达透明展示综合质地。</p>
     <div class="grid2">
       <div class="panel pad">
         <p class="ptitle">ROE 杜邦拆解与 ROIC vs WACC 利差</p>
-        <p class="psub">对比 ROE、ROIC 与市场资本成本基准线 (WACC)，识别企业是在“创造”还是“稀释”内在价值</p>
+        <p class="psub">对比平均口径 ROE、ROIC 与市场资本成本基准线 (WACC)，识别企业是在“创造”还是“稀释”内在价值</p>
         <div id="chartRoic" class="chart"></div>
       </div>
       <div class="panel pad">
-        <p class="ptitle">机构级六维基本面量化评分雷达</p>
-        <p class="psub">成长动能(20%) · 盈利护城河(20%) · 现金造血(20%) · 财务堡垒(15%) · 估值安全(15%) · 预期动能(10%)</p>
-        <div id="chartRadar" class="chart"></div>
+        <div class="ptitle">
+          <span>机构级六维基本面量化评分雷达</span>
+          <span id="scoreMetaTag" class="tag bl" style="font-size:10.5px">行业自适应 · 60分基准环</span>
+        </div>
+        <p class="psub">成长动能(20%) · 盈利护城河(20%) · 现金造血与回报(20%) · 财务堡垒(15%) · 估值安全(15%) · 预期动能(10%)</p>
+        <div id="chartRadar" class="chart chart-sm"></div>
+        <div class="score-bd" id="scoreBreakdown"></div>
       </div>
     </div>
     <div class="panel pad" style="margin-top:16px">
       <p class="ptitle">核心财务指标与杜邦多期全景表</p>
-      <p class="psub" id="finTableSub">金额单位：亿原币；所有比率由三大报表原始科目直接计算，确保跨 A/港/美口径严格可比</p>
+      <p class="psub" id="finTableSub">金额单位：亿原币；ROE/ROA/ROIC 采用期初期末平均口径，确保跨 A/港/美口径严格可比</p>
       <div class="tw" id="finTableWrap"></div>
     </div>
   </section>
@@ -156,7 +168,7 @@
   <!-- 04 / 现金流造血、营运效率与排雷体检 -->
   <section id="quality">
     <div class="sh"><span class="en">04 / Quality &amp; Fortress</span><h2>现金流造血、现金循环周期与 Piotroski F-Score 排雷</h2><div class="line"></div></div>
-    <p class="sub">“利润是观点，现金流是事实。”用经营现金流 vs 资本开支 vs 自由现金流检验真实造血能力，用 DSO/DIO/DPO 追踪产业链话语权，并用 9 项 Piotroski F-Score 逐项排雷。</p>
+    <p class="sub">“利润是观点，现金流是事实。”用经营现金流 vs 资本开支 vs 自由现金流检验真实造血能力，用平均口径 DSO/DIO/DPO 追踪产业链话语权，并用 9 项 Piotroski F-Score 逐项排雷。</p>
     <div class="sgcards" id="qualityCards"></div>
     <div class="grid2" style="margin-top:16px">
       <div class="panel pad">
@@ -172,7 +184,7 @@
     </div>
     <div class="panel pad" style="margin-top:16px">
       <div class="ptitle"><span>Piotroski F-Score 九维财务健康排雷清单</span><span id="fScoreBadge" style="font-size:12.5px;color:var(--blue);font-weight:800"></span></div>
-      <p class="psub">7–9 分为财务强健（高胜率区间），4–6 分为稳健中性，0–3 分为财务预警区间</p>
+      <p class="psub">7–9 分为财务强健（高胜率区间），4–6 分为稳健中性，0–3 分为财务预警区间；F7 自动识别拆股/送转非稀释性变动</p>
       <div class="f-grid" id="fScoreGrid"></div>
     </div>
   </section>
@@ -180,30 +192,33 @@
   <!-- 05 / 多方法交叉估值实验室 -->
   <section id="valuation">
     <div class="sh"><span class="en">05 / Valuation Lab</span><h2>五方法交叉估值、历史分位带与交互情景敏感性</h2><div class="line"></div></div>
-    <p class="sub">绝不迷信单一模型：将<b>三情景 DCF</b>、<b>零增长盈利能力价值 (EPV / PVGO)</b>、<b>近 5 年 NTM PE 分位带</b>、<b>合理 PB-ROE</b> 与<b>同业/一致目标价</b>同屏交叉验证，并开放核心假设滑块实时压力测试。</p>
+    <p class="sub">绝不迷信单一模型：将<b>无杠杆 FCFF 三情景 DCF</b>、<b>零增长盈利能力价值 (EPV / PVGO)</b>、<b>近 5 年前复权 NTM PE 分位带</b>、<b>合理 PB-ROE</b> 与<b>同业/一致目标价</b>同屏交叉验证，并开放核心假设滑块实时压力测试。</p>
     <div class="grid2">
       <div class="panel pad">
         <div class="ptitle">
           <span>近 5 年复权股价与 NTM 估值分位带</span>
-          <div class="rt" id="bandToggle">
-            <button type="button" class="on" data-m="ntmPe">NTM PE</button>
-            <button type="button" data-m="pb">PB</button>
-            <button type="button" data-m="ntmPs">NTM PS</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span id="splitBadge" class="tag down" style="font-size:10px">复权核验中</span>
+            <div class="rt" id="bandToggle">
+              <button type="button" class="on" data-m="ntmPe">NTM PE</button>
+              <button type="button" data-m="pb">PB</button>
+              <button type="button" data-m="ntmPs">NTM PS</button>
+            </div>
           </div>
         </div>
-        <p class="psub" id="bandSub">展示近 5 年历史估值波动与 P10 / P25 / P50 / P75 / P90 分位通道</p>
+        <p class="psub" id="bandSub">展示近 5 年历史估值波动与 P25–P75 核心分位阴影通道（支持滚轮缩放）</p>
         <div id="chartBand" class="chart"></div>
       </div>
       <div class="panel pad">
         <p class="ptitle">估值足球场（Valuation Football Field · 多方法交叉区间）</p>
-        <p class="psub">竖虚线＝当前现价；直观比较五套独立估价锚与现价之间的安全边际</p>
+        <p class="psub">菱形标点＝各方法中枢值，竖虚线＝当前现价；直观比较六套独立估价锚与现价的安全边际</p>
         <div id="chartFootball" class="chart"></div>
       </div>
     </div>
 
     <div class="panel pad" style="margin-top:16px">
       <div class="ptitle">
-        <span>交互式 DCF 情景推演与 WACC × 永续增长率敏感性矩阵</span>
+        <span id="dcfTitle">交互式 DCF 情景推演与 WACC × 永续增长率敏感性矩阵</span>
         <button type="button" class="btn-sec" id="resetValBtn">↺ 恢复基准假设</button>
       </div>
       <p class="psub">拖动下方任意核心参数，实时重算悲观 / 基准 / 乐观每股内在价值、隐含空间与 5×5 估值热力矩阵</p>
@@ -217,7 +232,7 @@
           <input type="range" id="slG5" min="-5" max="35" step="0.5" value="15">
         </div>
         <div class="vc-box">
-          <div class="vc-top"><span>稳态 FCF 转化率 (FCF/NI)</span><b id="lblFcf">—</b></div>
+          <div class="vc-top"><span>稳态 FCF 转化率</span><b id="lblFcf">—</b></div>
           <input type="range" id="slFcf" min="40" max="120" step="2" value="75">
         </div>
         <div class="vc-box">
@@ -241,11 +256,11 @@
   <!-- 06 / 跨市场同业对标与分析师预期修正 -->
   <section id="peers">
     <div class="sh"><span class="en">06 / Peers &amp; Consensus</span><h2>行业同业横截面定位与分析师预期修正</h2><div class="line"></div></div>
-    <p class="sub">把个股放回行业坐标系：横向比较同行业市值龙头的前瞻估值、成长预期与净现金结构；点击表格任意同业行即可一键切换展开其完整八维深度基本面研究。</p>
+    <p class="sub">把个股放回行业坐标系：横向比较同行业市值龙头的前瞻估值、成长预期与同币种净现金结构；点击表格任意同业行即可一键切换展开其完整八维深度基本面研究。</p>
     <div class="grid2">
       <div class="panel pad">
         <p class="ptitle">同业估值 — 成长四象限散点图</p>
-        <p class="psub">横轴＝NTM PE(×)，纵轴＝一致预期盈利增速(%)，气泡大小＝总市值；左上角＝高成长低估值甜蜜区</p>
+        <p class="psub">虚线＝行业中位数 PE / 增速十字准星，气泡大小＝总市值；左上角＝高成长低估值甜蜜区</p>
         <div id="chartPeerQuad" class="chart"></div>
       </div>
       <div class="panel pad">
@@ -291,8 +306,8 @@
       <p class="ptitle">一键导出研究成果</p>
       <p class="psub">支持直接导出结构化 Markdown 研报、多期财务 CSV 数据表或调用浏览器排版打印为 PDF 归档</p>
       <div class="expbtns">
-        <button type="button" class="expbtn" id="btnExpMd"><b>↓ Markdown 深度研报</b><span>完整八维分析框架 + 估值 + 预期差与证伪清单 (.md)</span></button>
-        <button type="button" class="expbtn" id="btnExpCsv"><b>↓ 财务与比率明细 CSV</b><span>5年三大报表核心科目、杜邦、ROIC、FCF 与 CCC (.csv)</span></button>
+        <button type="button" class="expbtn" id="btnExpMd"><b>↓ Markdown 深度研报</b><span>完整八维分析框架 + 六维评分明细 + 估值与证伪清单 (.md)</span></button>
+        <button type="button" class="expbtn" id="btnExpCsv"><b>↓ 财务与比率明细 CSV</b><span>5年三大报表核心科目、杜邦、ROIC、EBITDA、FCF 与 CCC (.csv)</span></button>
         <button type="button" class="expbtn" id="btnPrint"><b>⎙ 打印 / 另存为 PDF</b><span>自动隐藏搜索与控件，按机构 Tear-Sheet 版式输出 PDF</span></button>
       </div>
     </div>
@@ -302,14 +317,14 @@
     <div class="fg">
       <div>
         <h4>方法论与核心公式（透明可复核）</h4>
-        <p><b>资本回报 (ROIC)：</b><code>ROIC = NOPAT ÷ Invested Capital</code>，其中 <code>NOPAT = 营业利润 × (1 − 有效税率)</code>，<code>投入资本 = 股东权益 + 有息负债 − 超额现金</code>；当 <code>ROIC &gt; WACC</code> 时，每 1 元再投资创造超额经济价值。</p>
-        <p><b>零增长价值 (EPV) 与 PVGO：</b><code>EPV = (正常化 NOPAT ÷ WACC + 净现金) ÷ 股本</code>；<code>PVGO = (现价 − EPV) ÷ 现价</code>，衡量当前股价中有多少比例依赖未来成长兑现。</p>
-        <p><b>现金循环周期 (CCC)：</b><code>CCC = 应收天数(DSO) + 存货天数(DIO) − 应付天数(DPO)</code>；叠加 <b>Piotroski F-Score (0–9)</b> 跨 A/港/美统一口径排雷。</p>
+        <p><b>复权与拆合股校验：</b>历史股价严格采用前复权 (<code>qfq</code>) + <code>15×</code> 参考价异常拦截 + <code>L1SplitAdjust</code> 拆/合股跳变守卫，历史每股净资产 (BPS) 同步按当前股本口径折算，确保 5 年估值带零断层。</p>
+        <p><b>资本回报与 DCF：</b><code>ROE/ROA/ROIC</code> 与 <code>DSO/DIO/DPO</code> 均采用期初期末平均口径；非金融企业 DCF 基于无杠杆 <code>FCFF (NOPAT × FCF转化率)</code> 以 <code>WACC</code> 折现并加回净现金，金融股自动切换 <code>FCFE @ Ke</code> 口径。</p>
+        <p><b>零增长价值 (EPV) 与 PVGO：</b><code>EPV = (正常化 NOPAT ÷ WACC + 净现金) ÷ 股本</code>；<code>PVGO = (现价 − EPV) ÷ 现价</code>，衡量当前股价对未来成长的隐含定价比例。</p>
       </div>
       <div>
-        <h4>数据源与免责声明</h4>
-        <p><b>实时数据源：</b>行情与 K 线取自腾讯财经接口，三大报表、主营分部与历史估值取自东方财富数据中心，一致预期与同业横截面结合 TradingView Scanner 与 Yahoo Finance 核心池，汇率按实时外汇接口自动对齐（港股中资股自动校验记账币种 CNY/HKD）。</p>
-        <p><b>免责声明：</b>本终端所有测算均在浏览器本地实时运行，仅供基本面投研与框架复盘使用，不构成任何投资建议或买卖承诺。第三方公开财务接口可能存在披露延迟或会计准则差异，重要决策请务必核对交易所原始年报与季报。</p>
+        <h4>数据源、L1 治理与免责声明</h4>
+        <p><b>实时与治理数据源：</b>行情与前复权 K 线取自腾讯财经（支持翻页补全 5 年），三大报表与分部取自东方财富数据中心，一致预期融合 Yahoo Finance 核心池 (<code>shared/yf-consensus.json</code>) 与 TradingView Scanner，汇率严格锚定 L1 治理汇率 (<code>shared/l1-governance.json</code>)，并联动 21D 综合结论与 3 年 PIT 预期修正库。</p>
+        <p><b>免责声明：</b>本终端所有测算均在浏览器本地实时运行，仅供基本面投研与框架复盘使用，不构成任何投资建议或买卖承诺。重要决策请务必核对交易所原始年报与季报。</p>
       </div>
     </div>
   </footer>

@@ -1,0 +1,15 @@
+{
+  "generated": "2026-12-19 09:25",
+  "generated_at": "2026-12-19 09:25",
+  "source_check": {
+    "tencent_quote": "ok",
+    "tencent_qfq": "ok",
+    "eastmoney_f10": "ok"
+  },
+  "yf_consensus_updated": "2026-12-18",
+  "l1_fx": {
+    "USDCNY": 6.7017,
+    "HKDCNY": 0.8563,
+    "USDHKD": 7.8263
+  }
+}

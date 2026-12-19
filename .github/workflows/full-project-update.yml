@@ -71,6 +71,7 @@ jobs:
             lockup-data-update.yml \
             hkconnect-update.yml \
             options-radar-data.yml \
+            fundamental-daily.yml \
             peband-foreign-ratings.yml \
             update-13f.yml \
             update-jijin.yml \

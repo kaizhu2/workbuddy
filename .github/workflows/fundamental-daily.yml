@@ -1,0 +1,107 @@
+name: fundamental-daily
+
+# 深度基本面研究终端（Deep Fundamental Desk）每日定时健康体检与时间戳刷新。
+# 页面行情 / 三大财务报表 / 5年复权估值带在浏览器端实时抓取，并融合
+# shared/l1-governance.json（L1汇率）、shared/yf-consensus.json（YF一致预期）、
+# shared/l3-snapshot.json 与 revisions/data/revisions.json。
+# 本 workflow 负责：
+#   1) 每天凌晨探测腾讯行情/复权K线与东财三表接口连通性；
+#   2) 刷新 fundamental/meta.json，驱动页面与首页卡片「最近更新」及 L1 健康度监测；
+#   3) 支持页面点击「云端同步」通过 workflow_dispatch 手动触发。
+on:
+  schedule:
+    - cron: "36 20 * * *"    # UTC 20:36 = 北京时间次日 04:36（与 onepager-daily 错开）
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fundamental-daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 探测上游数据源连通性并刷新 fundamental/meta.json
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, urllib.request
+
+          cn = datetime.timezone(datetime.timedelta(hours=8))
+          now = datetime.datetime.now(cn).strftime('%Y-%m-%d %H:%M')
+          ua = 'Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)'
+
+          probes = {
+            'tencent_quote': 'https://qt.gtimg.cn/q=sz002475,hk00700,usNVDA',
+            'tencent_qfq': 'https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param=hk00700,day,,,10,qfq',
+            'eastmoney_f10': 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_GINCOME&columns=SECUCODE,REPORT_DATE&pageSize=1&source=F10&client=PC&filter=(SECUCODE%3D%22002475.SZ%22)',
+          }
+          status = {}
+          for k, url in probes.items():
+            try:
+              req = urllib.request.Request(url, headers={'User-Agent': ua})
+              with urllib.request.urlopen(req, timeout=12) as r:
+                status[k] = 'ok' if r.status == 200 else f'http_{r.status}'
+            except Exception:
+              status[k] = 'fail'
+
+          yf_ts = None
+          if os.path.exists('shared/yf-consensus.json'):
+            try:
+              yf_ts = json.load(open('shared/yf-consensus.json', encoding='utf-8')).get('generated_at')
+            except Exception:
+              pass
+
+          l1_fx = None
+          if os.path.exists('shared/l1-governance.json'):
+            try:
+              l1_fx = json.load(open('shared/l1-governance.json', encoding='utf-8')).get('fx')
+            except Exception:
+              pass
+
+          meta = {
+            'generated': now,
+            'generated_at': now,
+            'source_check': status,
+            'yf_consensus_updated': yf_ts,
+            'l1_fx': l1_fx,
+          }
+          tmp = 'fundamental/meta.json.tmp'
+          with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+            f.write('\n')
+          os.replace(tmp, 'fundamental/meta.json')
+          print('fundamental meta:', meta)
+          PY
+
+      - name: 提交并推送（并发安全 rebase 重试）
+        run: |
+          git config user.name "fundamental-bot"
+          git config user.email "fundamental-bot@users.noreply.github.com"
+          git add fundamental/meta.json
+          if git diff --cached --quiet; then
+            echo "时间未变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "fundamental: 每日体检与更新 $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3 4; do
+            git fetch origin main
+            if git rebase -X theirs origin/main && git push origin main; then
+              echo "Push succeeded on attempt $i"
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1

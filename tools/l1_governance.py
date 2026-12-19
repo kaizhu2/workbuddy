@@ -63,7 +63,8 @@ MODULE_SPECS = {
     "short":          (["short/data/hk.json", "short/data/halfday.json", "short/data/us.json"],       "short-update.yml",           "daily",  "港美做空信号"),
     "crowding":       (["crowding/data.js"],                                                          "crowding-update.yml",        "daily",  "板块拥挤度"),
     "ahpremium":      (["AHPremium/data/ah_data.js"],                                                 "ahpremium-update.yml",       "daily",  "AH溢价套利"),
-    # 4. 估值与基本面 (4)
+    # 4. 估值与基本面 (5)
+    "fundamental":    (["fundamental/meta.json", "shared/yf-consensus.json"],                         "fundamental-daily.yml",      "daily",  "深度基本面"),
     "onepager":       (["onepager/meta.json", "onepager/data/meta.json"],                             "onepager-daily.yml",         "daily",  "个股透视一页纸"),
     "peband":         (["peband/data/meta.json", "peband/data/yf-consensus.json"],                    "peband-foreign-ratings.yml", "daily",  "跨市场估值带"),
     "compare":        (["compare/price-data.json", "compare/fin-data.json", "shared/yf-consensus.json"], "compare-weekly.yml",      "live",   "同业财务对比"),

@@ -1,14 +1,21 @@
 /* ============================================================================
- * engine.js — 跨市场 (A股 / 港股 / 美股) 深度基本面数据引擎与估值计算核
+ * engine.js — 跨市场 (A股 / 港股 / 美股) 深度基本面数据引擎与估值计算核 (v2.0)
  *
- * 复用 ../onepager/live.js（腾讯行情 / K线 / 东财估值与财报 / TradingView / YF一致预期），
- * 并在浏览器端补齐：
- *   1) 三大财务报表 5 年年度 + 最新季报（利润表 / 资产负债表 / 现金流量表）；
- *   2) 主营业务分部结构（A股 RPT_F10_FN_MAINOP / 美股 PRODUCTSTRUCTURE / 港股桥接与旗舰底稿）；
- *   3) 机构级基本面指标：杜邦拆解、ROIC vs WACC、现金循环周期(CCC)、Piotroski F-Score (0-9)、
- *      应计比率、商誉占比、资本开支强度、六维量化基本面打分 (0-100)；
- *   4) 五方法交叉估值：三情景 DCF（含 WACC×g 二维敏感性矩阵）、零增长 EPV & PVGO、
- *      5 年 NTM 估值分位带、合理 PE/PB (Gordon)、同业中位数与分析师目标价。
+ * 核心能力与数据治理标准：
+ *   1) 统一遵循 L1 治理汇率 (shared/l1-governance.json) 与统一数据抓取层 (WBFetch)；
+ *   2) 严格处理股价拆股 / 合股 / 送转前复权：
+ *      - 腾讯 5 年前复权 K 线支持日期翻页（突破 A 股 640 根限制，完整覆盖 5 年）；
+ *      - 强制 15× 参考价异常校验（拦截脏 qfq 因子并自动降级）；
+ *      - 叠加 L1SplitAdjust.forwardAdjust() 防御性检测残余拆合股跳变；
+ *      - 历史 BPS 按当前股本口径同步折算 (r.shares / shFixed)，杜绝拆合股后 PB 估值带断层；
+ *   3) 三大财务报表 5 年年度 + 最新季报（修复港美股有息负债漏计应付票据/租赁负债、
+ *      腾讯短期存款漏计、A 股金融股 COGS 误用营业总成本等问题）；
+ *   4) 机构级基本面指标：平均口径 ROE/ROA/ROIC/DSO/DIO/DPO、EBITDA、EV/EBITDA、
+ *      PEG、利息覆盖倍数、可持续增长率、Piotroski F-Score (0-9)、行业自适应六维评分；
+ *   5) 五方法交叉估值：无杠杆 FCFF 两阶段 DCF（金融股自动切换 Ke 折现 FCFE，修复首年重复增长）、
+ *      零增长 EPV & PVGO、5 年 NTM 估值分位带、合理 PB-ROE、同业中位数（币种对齐）与一致目标价；
+ *   6) 跨模块量化交叉验证：融合 shared/l3-snapshot.json、conclusion/data/summary.json (21D)、
+ *      revisions/data/revisions.json (3Y PIT 预期修正) 与 shared/universe.json (1,501 股池)。
  * ============================================================================ */
 'use strict';
 
@@ -27,6 +34,7 @@ window.DeepEngine = (() => {
   const POS = v => { const x = N(v); return (x != null && x > 0) ? x : null; };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const div = (a, b) => (a != null && b != null && isFinite(a) && isFinite(b) && b !== 0) ? a / b : null;
+  const avg2 = (a, b) => (a != null && b != null && isFinite(a) && isFinite(b)) ? (a + b) / 2 : (a != null ? a : b);
 
   /* -------------------- 通用请求（CORS 优先，失败 JSONP 兜底） -------------------- */
   let cbSeq = 0;
@@ -45,6 +53,8 @@ window.DeepEngine = (() => {
   }
 
   const MEM = new Map();
+  function clearMemoryCache() { MEM.clear(); }
+
   async function emFetch(params, useSec = false, ms = 15000) {
     const base = useSec ? EM_SEC : EM_WEB;
     const key = base + '|' + JSON.stringify(params);
@@ -66,7 +76,98 @@ window.DeepEngine = (() => {
     return p;
   }
 
-  /* -------------------- 标的代码智能解析（含中文常用简称） -------------------- */
+  /* -------------------- L1 统一汇率 + 跨模块静态缓存懒加载 -------------------- */
+  async function getUnifiedRates() {
+    if (window.WBFetch && typeof window.WBFetch.getFX === 'function') {
+      try {
+        const fx = await window.WBFetch.getFX();
+        if (fx && fx.USDCNY > 4 && fx.USDHKD > 6) {
+          return { USD: 1, CNY: fx.USDCNY, HKD: fx.USDHKD, source: 'L1 Governance' };
+        }
+      } catch (e) {}
+    }
+    try {
+      const r = await Live.fx();
+      if (r && r.CNY > 4 && r.HKD > 6) return Object.assign({ source: 'Frankfurter' }, r);
+    } catch (e) {}
+    return { USD: 1, CNY: 6.7017, HKD: 7.8263, source: 'L1 Fallback' };
+  }
+
+  let _crossCache = null;
+  function loadStaticJSON(path, cacheKey) {
+    if (window.WBFetch && typeof window.WBFetch.fetchJSON === 'function') {
+      return window.WBFetch.fetchJSON(path, { cacheKey, timeoutMs: 8000 }).catch(() => null);
+    }
+    return fetch(path, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  }
+
+  function loadCrossModuleStores() {
+    if (!_crossCache) {
+      _crossCache = Promise.all([
+        loadStaticJSON('../shared/l3-snapshot.json', 'df_l3_snap'),
+        loadStaticJSON('../conclusion/data/summary.json', 'df_concl_sum'),
+        loadStaticJSON('../revisions/data/revisions.json', 'df_rev_3y'),
+        loadStaticJSON('../shared/universe.json', 'df_universe'),
+      ]).then(([l3, concl, rev3y, univ]) => ({ l3, concl, rev3y, univ }));
+    }
+    return _crossCache;
+  }
+
+  function canonicalKeys(sym) {
+    if (!sym) return [];
+    const out = [];
+    if (sym.mkt === 'HK') {
+      const hk5 = String(sym.hk5 || sym.code.replace(/\.HK$/i, '')).padStart(5, '0');
+      out.push(`HK:${hk5}`, `${hk5}.HK`, hk5, sym.code, hk5.slice(-4) + '.HK', hk5.slice(-4));
+    } else if (sym.mkt === 'A') {
+      const a6 = sym.code.slice(0, 6);
+      out.push(`A:${a6}`, sym.code, a6, `${a6}.${sym.ex === 'SH' ? 'SS' : sym.ex}`);
+    } else {
+      const u = sym.code.toUpperCase();
+      out.push(`US:${u}`, u, u.replace(/\./g, '-'), u.replace(/-/g, '.'));
+    }
+    return Array.from(new Set(out));
+  }
+
+  function lookupCrossModule(stores, sym) {
+    if (!stores || !sym) return null;
+    const keys = canonicalKeys(sym);
+    const out = { l3: null, conclusion: null, revision3y: null };
+
+    // 1. L3 Snapshot (technical, fraud, AH premium, adv, yf, ann)
+    const l3Tickers = stores.l3 && (stores.l3.tickers || stores.l3.stocks || stores.l3);
+    if (l3Tickers && typeof l3Tickers === 'object') {
+      for (const k of keys) {
+        if (l3Tickers[k]) { out.l3 = l3Tickers[k]; break; }
+      }
+    }
+
+    // 2. 21D Conclusion Summary
+    const conclRows = stores.concl && (stores.concl.stocks || stores.concl.rows || stores.concl.latest);
+    if (Array.isArray(conclRows)) {
+      const hit = conclRows.find(r => {
+        const c = String(r.cid || r.code || r.ticker || '').toUpperCase();
+        return keys.some(k => k.toUpperCase() === c);
+      });
+      if (hit) out.conclusion = hit;
+    } else if (conclRows && typeof conclRows === 'object') {
+      for (const k of keys) {
+        if (conclRows[k]) { out.conclusion = conclRows[k]; break; }
+      }
+    }
+
+    // 3. 3-Year PIT Estimate Revisions (1,501 stocks)
+    const revMap = stores.rev3y && (stores.rev3y.stocks || stores.rev3y.tickers || stores.rev3y);
+    if (revMap && typeof revMap === 'object') {
+      for (const k of keys) {
+        if (revMap[k]) { out.revision3y = revMap[k]; break; }
+      }
+    }
+
+    return out;
+  }
+
+  /* -------------------- 标的代码智能解析（含中文简称 + 1,501 全池模糊匹配） -------------------- */
   const CN_NAMES = {
     '立讯精密': '002475.SZ', '立讯': '002475.SZ', '立讯精密H': '02475.HK', '立讯H': '02475.HK',
     '贵州茅台': '600519.SH', '茅台': '600519.SH',
@@ -83,13 +184,39 @@ window.DeepEngine = (() => {
     '台积电': 'TSM', '拼多多': 'PDD', '伯克希尔': 'BRK.B', '礼来': 'LLY',
   };
 
+  let _univList = [];
+  function indexUniverse(univDoc) {
+    if (!univDoc) return [];
+    const arr = Array.isArray(univDoc) ? univDoc : (univDoc.stocks || univDoc.universe || []);
+    if (!Array.isArray(arr)) return [];
+    _univList = arr.map(x => {
+      const code = String(x.code || x.ticker || x.symbol || '').trim();
+      const name = String(x.name || x.cn_name || '').trim();
+      const mkt = x.mkt || x.market || '';
+      let query = code;
+      if (mkt === 'HK' && /^\d{1,5}$/.test(code)) query = code.padStart(5, '0') + '.HK';
+      else if (mkt === 'A' && /^\d{6}$/.test(code)) query = code + (/^[69]/.test(code) ? '.SH' : '.SZ');
+      return { code, query, name, mkt, sector: x.sector || '' };
+    }).filter(x => x.query);
+    return _univList;
+  }
+
   function parseTicker(raw) {
     const s = String(raw || '').trim();
     if (!s) return null;
     if (CN_NAMES[s]) return Live.parse(CN_NAMES[s]);
-    // 模糊匹配常用中文名
     const hit = Object.keys(CN_NAMES).find(k => s === k || s.toUpperCase() === k.toUpperCase());
     if (hit) return Live.parse(CN_NAMES[hit]);
+    // 尝试 1,501 统一股票池中文名 / 英文名匹配
+    if (_univList.length) {
+      const sl = s.toLowerCase();
+      const exact = _univList.find(x => x.name && x.name.toLowerCase() === sl);
+      if (exact) return Live.parse(exact.query);
+      if (/[\u4e00-\u9fa5]/.test(s) && s.length >= 2) {
+        const fuzzy = _univList.find(x => x.name && x.name.includes(s));
+        if (fuzzy) return Live.parse(fuzzy.query);
+      }
+    }
     return Live.parse(s);
   }
 
@@ -115,10 +242,15 @@ window.DeepEngine = (() => {
     const stDebt = ['SHORT_LOAN', 'SHORT_BOND_PAYABLE', 'NONCURRENT_LIAB_1YEAR', 'SHORT_FIN_PAYABLE'].reduce((s, k) => s + (g(b, k) || 0), 0);
     const ltDebt = ['LONG_LOAN', 'BOND_PAYABLE', 'LEASE_LIAB'].reduce((s, k) => s + (g(b, k) || 0), 0);
     const rev = g(i, 'OPERATE_INCOME') || g(i, 'TOTAL_OPERATE_INCOME');
-    const cogs = g(i, 'OPERATE_COST') || g(i, 'TOTAL_OPERATE_COST');
+    // 修复：严禁把 TOTAL_OPERATE_COST（含三费与研发）回退为 COGS，避免银行/保险等虚构毛利率
+    const cogs = g(i, 'OPERATE_COST');
     const op = g(i, 'OPERATE_PROFIT');
     const ni = g(i, 'PARENT_NETPROFIT') != null ? g(i, 'PARENT_NETPROFIT') : g(i, 'NETPROFIT');
     const sga = (g(i, 'SALE_EXPENSE') || 0) + (g(i, 'MANAGE_EXPENSE') || 0);
+    const tradeFin = g(b, 'TRADE_FINASSET_NOTFVTPL') != null ? g(b, 'TRADE_FINASSET_NOTFVTPL') : (g(b, 'TRADE_FINASSET') || 0);
+    const da = (g(c, 'FA_IR_DEPR') || g(c, 'FIXED_ASSET_DEPREC') || 0)
+      + (g(c, 'IA_AMORTIZE') || g(c, 'INTANGIBLE_ASSET_AMORT') || 0)
+      + (g(c, 'LPE_AMORTIZE') || 0);
     return {
       date: String(b.REPORT_DATE || i.REPORT_DATE || '').slice(0, 10),
       year: String(b.REPORT_DATE || i.REPORT_DATE || '').slice(0, 4),
@@ -129,12 +261,13 @@ window.DeepEngine = (() => {
       rd: g(i, 'RESEARCH_EXPENSE'), sga: sga > 0 ? sga : null,
       sell: g(i, 'SALE_EXPENSE'), admin: g(i, 'MANAGE_EXPENSE'), fin: g(i, 'FINANCE_EXPENSE'),
       intExp: g(i, 'FE_INTEREST_EXPENSE'),
+      da: da > 0 ? da : null,
       eps: g(i, 'BASIC_EPS'),
       ta: g(b, 'TOTAL_ASSETS'), ca: g(b, 'TOTAL_CURRENT_ASSETS'), cl: g(b, 'TOTAL_CURRENT_LIAB'),
       liab: g(b, 'TOTAL_LIABILITIES'),
       eq: g(b, 'TOTAL_PARENT_EQUITY') != null ? g(b, 'TOTAL_PARENT_EQUITY') : g(b, 'TOTAL_EQUITY'),
       totalEq: g(b, 'TOTAL_EQUITY'),
-      cash: (g(b, 'MONETARYFUNDS') || 0) + (g(b, 'TRADE_FINASSET_NOTFVTPL') || 0),
+      cash: (g(b, 'MONETARYFUNDS') || 0) + (tradeFin || 0),
       ar: g(b, 'ACCOUNTS_RECE'), inv: g(b, 'INVENTORY'), ap: g(b, 'ACCOUNTS_PAYABLE'),
       ppe: g(b, 'FIXED_ASSET'), cip: g(b, 'CIP'), goodwill: g(b, 'GOODWILL'),
       contractLiab: g(b, 'CONTRACT_LIAB'), shares: g(b, 'SHARE_CAPITAL'),
@@ -159,14 +292,29 @@ window.DeepEngine = (() => {
     const cogs = cogsRaw != null ? cogsRaw : (rev != null && gpRaw != null ? rev - gpRaw : null);
     const gp = gpRaw != null ? gpRaw : (rev != null && cogs != null ? rev - cogs : null);
     const op = g(ii, '营业利润', '经营溢利', '经营利润', '除税前溢利', '持续经营税前利润');
-    const ni = g(ii, '股东应占溢利', '本公司拥有人应占溢利', '归属于普通股股东净利润', '净利润', '除税后溢利');
+    const ni = g(ii, '股东应占溢利', '本公司拥有人应占溢利', '归属于普通股股东净利润', '归属于母公司股东净利润', '净利润', '除税后溢利');
     const sell = g(ii, '销售及分销费用', '营销费用', '销售费用');
     const admin = g(ii, '行政开支', '一般及行政费用', '管理费用', '营业费用');
     const sga = (sell != null || admin != null) ? (sell || 0) + (admin || 0) : null;
-    const stDebt = g(bb, '短期债务', '短期贷款', '短期借款', '一年内到期的非流动负债') || 0;
-    const ltDebt = g(bb, '长期债务', '长期贷款', '长期借款', '长期负债') || 0;
-    const cash = (g(bb, '现金及现金等价物', '现金及等价物') || 0) + (g(bb, '短期投资', '定期存款', '受限制存款及现金') || 0);
+
+    // 修复：合并所有非重叠有息负债科目（含应付票据与融资/资本租赁负债），避免低估港美股债务
+    const stLoan = g(bb, '短期债务', '短期贷款', '短期借款') || 0;
+    const stNote = g(bb, '一年内到期的非流动负债', '应付票据', '短期应付票据') || 0;
+    const stLease = g(bb, '融资租赁负债(流动)', '资本租赁债务(流动)', '租赁负债(流动)') || 0;
+    const stDebt = stLoan + stNote + stLease;
+
+    const ltLoan = g(bb, '长期债务', '长期贷款', '长期借款', '长期负债') || 0;
+    const ltNote = g(bb, '应付票据(非流动)', '应付债券', '长期应付票据') || 0;
+    const ltLease = g(bb, '融资租赁负债(非流动)', '资本租赁债务(非流动)', '租赁负债(非流动)') || 0;
+    const ltDebt = ltLoan + ltNote + ltLease;
+
+    // 修复：纳入短期存款/定期存款/短期投资，并剔除受限制现金（如腾讯短期存款 2,368 亿）
+    const cashCore = g(bb, '现金及现金等价物', '现金及等价物') || 0;
+    const cashSt = (g(bb, '短期存款', '定期存款') || 0) + (g(bb, '短期投资', '可交易金融资产') || 0);
+    const cash = cashCore + cashSt;
+
     const capexRaw = g(cc, '购建固定资产', '购买固定资产', '资本支出', '添置物业、厂房及设备', '购买物业、厂房及设备');
+    const da = g(cc, '折旧及摊销', '固定资产折旧', '折旧与摊销');
     return {
       date, year: date.slice(0, 4),
       rev, cogs, gp, op,
@@ -176,6 +324,7 @@ window.DeepEngine = (() => {
       rd: g(ii, '研发费用', '研究及开发费用'),
       sga, sell, admin, fin: g(ii, '融资成本', '财务费用', '利息支出'),
       intExp: g(ii, '利息支出', '融资成本'),
+      da: da != null ? Math.abs(da) : null,
       eps: g(ii, '每股基本盈利', '基本每股收益', '基本每股收益-普通股'),
       ta: g(bb, '总资产', '资产总计'),
       ca: g(bb, '流动资产合计', '流动资产'),
@@ -191,7 +340,7 @@ window.DeepEngine = (() => {
       cip: g(bb, '在建工程'),
       goodwill: g(bb, '商誉'),
       contractLiab: g(bb, '递延收入', '合约负债', '合同负债'),
-      shares: g(bb, '普通股', '股本'),
+      shares: g(ii, '基本加权平均股数-普通股') || g(bb, '普通股', '股本'),
       stDebt, ltDebt, debt: stDebt + ltDebt,
       cfo: g(cc, '经营活动产生的现金流量净额', '经营业务现金净额', '经营活动现金流量净额'),
       capex: capexRaw != null ? Math.abs(capexRaw) : null,
@@ -250,6 +399,7 @@ window.DeepEngine = (() => {
     const dates = Array.from(new Set([...Object.keys(pi.map), ...Object.keys(pb.map)])).sort().slice(-6);
     const annual = dates.map(d => mapLongPeriod(d, pb.map[d] || {}, pi.map[d] || {}, pc.map[d] || {}, stmtCur))
       .filter(r => r.rev != null || r.ta != null);
+
     // 美股金融/银行（如 JPM / BAC / GS）：通用三表常为空，自动回退东财银行主指标年报表
     if (!annual.length && sym.mkt === 'US') {
       try {
@@ -271,7 +421,7 @@ window.DeepEngine = (() => {
               date: String(r.REPORT_DATE || '').slice(0, 10),
               year: String(r.REPORT_DATE || '').slice(0, 4),
               rev, cogs: null, gp: null, op: ni, pretax: ni, tax: null, ni, deductNi: null,
-              rd: null, sga: null, sell: null, admin: null, fin: null, intExp: null,
+              rd: null, sga: null, sell: null, admin: null, fin: null, intExp: null, da: null,
               eps: N(r.BASIC_EPS_CS) || N(r.BASIC_EPS),
               ta: null, ca: null, cl: null, liab: null, eq: eqEst, totalEq: eqEst,
               cash: null, ar: null, inv: null, ap: null, ppe: null, cip: null, goodwill: null,
@@ -286,23 +436,111 @@ window.DeepEngine = (() => {
     return { annual, stmtCur };
   }
 
-  /* -------------------- 跨市场高可靠 5 年前复权 K 线（腾讯兜底，彻底规避东财 push2his 限流） -------------------- */
+  /* -------------------- 拆合股防御性复权 + 15× 参考价异常校验 -------------------- */
+  function passesPriceSanity(rows, refPrice) {
+    if (!rows || rows.length < 10) return false;
+    if (!(refPrice > 0)) return true;
+    const minAllow = refPrice / 15;
+    const maxAllow = refPrice * 15;
+    // 允许长牛股 5 年涨超 15 倍（如 NVDA），但最近 1 年内不得偏离 refPrice 超过 15 倍
+    const recent = rows.slice(-260);
+    for (const r of recent) {
+      if (!(r.close > 0) || r.close < minAllow || r.close > maxAllow) return false;
+    }
+    // 末端点与实时参考价不得偏差超 15 倍
+    const lastClose = rows[rows.length - 1].close;
+    if (lastClose < minAllow || lastClose > maxAllow) return false;
+    return true;
+  }
+
+  function applySplitGuard(rows, refPrice) {
+    if (!rows || rows.length < 2) return { rows: rows || [], events: [], anchored: false };
+    let out = rows.map(r => Object.assign({}, r));
+    let events = [];
+
+    // 1. 先运行全站统一 L1SplitAdjust.forwardAdjust() 检测残余未复权拆股(1:N)/合股(N:1)跳变
+    if (window.L1SplitAdjust && typeof window.L1SplitAdjust.forwardAdjust === 'function') {
+      const prices = out.map(r => r.close);
+      const res = window.L1SplitAdjust.forwardAdjust(prices);
+      if (res && res.events && res.events.length) {
+        events = res.events.map(ev => ({
+          date: out[ev.index] ? out[ev.index].date : '',
+          type: ev.type,
+          factor: ev.factor,
+        }));
+        for (let i = 0; i < out.length; i++) {
+          const oldP = out[i].close;
+          const newP = res.prices[i];
+          if (oldP > 0 && newP > 0 && oldP !== newP) {
+            const mult = newP / oldP;
+            out[i].close = newP;
+            // 若该序列已附带每股指标(来自 Live.series)，同步折算以保持估值倍数连续
+            if (out[i].eps != null) out[i].eps *= mult;
+            if (out[i].revps != null) out[i].revps *= mult;
+            if (out[i].bps != null) out[i].bps *= mult;
+            if (out[i].ntmEps != null) out[i].ntmEps *= mult;
+            if (out[i].ntmRev != null) out[i].ntmRev *= mult;
+          }
+        }
+      }
+    }
+
+    // 2. 用实时参考价锚定末端（覆盖近期刚除权/合股但 K 线接口延迟更新 1~2 日的情况）
+    let anchored = false;
+    const lastPx = out[out.length - 1].close;
+    if (refPrice > 0 && lastPx > 0) {
+      const k = refPrice / lastPx;
+      // 若偏差 > 8% 且落入合理拆合股/滞后范围 (0.02 ~ 50)，整体缩放至现价口径
+      if (isFinite(k) && k > 0.02 && k < 50 && Math.abs(k - 1) > 0.08) {
+        anchored = true;
+        out.forEach(r => {
+          r.close = +(r.close * k).toFixed(4);
+          if (r.eps != null) r.eps *= k;
+          if (r.revps != null) r.revps *= k;
+          if (r.bps != null) r.bps *= k;
+          if (r.ntmEps != null) r.ntmEps *= k;
+          if (r.ntmRev != null) r.ntmRev *= k;
+        });
+      }
+    }
+    return { rows: out, events, anchored };
+  }
+
+  /* -------------------- 跨市场高可靠 5 年前复权 K 线（支持翻页 + 15× 校验 + 拆合股防御） -------------------- */
   async function fetchTencentKline5Y(sym, q) {
-    const count = 1300;
-    const tryOne = async (ep, ktx) => {
-      const url = `https://web.ifzq.gtimg.cn/appstock/app/${ep}?param=${encodeURIComponent(`${ktx},day,,,${count},qfq`)}`;
-      const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 14000);
-      try {
-        const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
-        if (!r.ok) return [];
-        const j = await r.json();
-        const data = (j && j.data) || {};
-        const node = data[ktx] || data[Object.keys(data)[0]] || {};
-        const arr = node.qfqday || node.day || [];
-        return arr.map(x => ({ date: String(x[0] || ''), close: parseFloat(x[2]) }))
-          .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && isFinite(x.close) && x.close > 0);
-      } finally { clearTimeout(t); }
+    const targetCount = 1300;
+    const tryPaged = async (ep, ktx) => {
+      const all = [];
+      let end = '';
+      let need = targetCount;
+      for (let page = 0; page < 3 && need > 0; page++) {
+        const take = Math.min(640, need); // A 股 fqkline 单次上限 640，翻页补全 5 年
+        const param = end ? `${ktx},day,,${end},${take},qfq` : `${ktx},day,,,${Math.min(1300, need)},qfq`;
+        const url = `https://web.ifzq.gtimg.cn/appstock/app/${ep}?param=${encodeURIComponent(param)}`;
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), 14000);
+        let chunk = [];
+        try {
+          const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+          if (!r.ok) break;
+          const j = await r.json();
+          const data = (j && j.data) || {};
+          const node = data[ktx] || data[Object.keys(data)[0]] || {};
+          const arr = node.qfqday || node.day || [];
+          chunk = arr.map(x => ({ date: String(x[0] || ''), close: parseFloat(x[2]) }))
+            .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && isFinite(x.close) && x.close > 0);
+        } finally { clearTimeout(t); }
+        if (!chunk.length) break;
+        all.unshift(...chunk);
+        if (all.length >= targetCount || chunk.length < 300) break;
+        const nextEnd = chunk[0].date;
+        if (nextEnd === end) break;
+        end = nextEnd;
+        need = targetCount - all.length;
+      }
+      const seen = new Set();
+      return all.filter(r => (seen.has(r.date) ? false : (seen.add(r.date), true)))
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
     };
 
     let rows = [];
@@ -313,24 +551,22 @@ window.DeepEngine = (() => {
       if (/^[A-Z.\-]+\.[A-Z]{1,2}$/.test(rawTv)) cands.push('us' + rawTv);
       [base + '.OQ', base + '.N', base + '.AM', base].forEach(c => { if (!cands.includes(c)) cands.push(c); });
       for (const ktx of cands) {
-        rows = await tryOne('usfqkline/get', ktx).catch(() => []);
+        rows = await tryPaged('usfqkline/get', ktx).catch(() => []);
         if (rows.length >= 20) break;
       }
     } else if (sym.mkt === 'HK') {
-      rows = await tryOne('hkfqkline/get', sym.tx).catch(() => []);
+      rows = await tryPaged('hkfqkline/get', sym.tx).catch(() => []);
     } else {
-      rows = await tryOne('fqkline/get', sym.tx).catch(() => []);
+      rows = await tryPaged('fqkline/get', sym.tx).catch(() => []);
     }
-    if (!rows.length) return [];
-    // 用当前实时价锚定前复权末端，保证每股历史价格与当前股本严格一致
-    const lastPx = rows[rows.length - 1].close;
-    if (q && q.price > 0 && lastPx > 0) {
-      const k = q.price / lastPx;
-      if (isFinite(k) && k > 0.2 && k < 5) {
-        rows = rows.map(r => ({ date: r.date, close: +(r.close * k).toFixed(4) }));
-      }
+    if (!rows.length) return { rows: [], events: [], anchored: false };
+
+    const refPrice = (q && q.price > 0) ? q.price : null;
+    const guarded = applySplitGuard(rows, refPrice);
+    if (refPrice && !passesPriceSanity(guarded.rows, refPrice)) {
+      return { rows: [], events: [], anchored: false, rejectedSanity: true };
     }
-    return rows;
+    return guarded;
   }
 
   function downsampleWeekly(rows) {
@@ -353,7 +589,6 @@ window.DeepEngine = (() => {
     const r1 = await Live.reportsUS(sym, q).catch(() => null);
     if (r1 && ((r1.ttm && r1.ttm.length) || (r1.periods && r1.periods.length))) return r1;
 
-    // 美股通用指标表为空时（如 JPM / BAC / GS / 保险股），自动切换银行/保险主指标表
     for (const repName of ['RPT_USF10_FN_BMAININDICATOR', 'RPT_USF10_FN_IMAININDICATOR']) {
       try {
         const j = await emFetch({
@@ -398,7 +633,6 @@ window.DeepEngine = (() => {
         });
         ttm.sort((a, b) => (a.date > b.date ? -1 : 1));
         const ps = Live.labelPeriods(Live.periodSeries(rows));
-        // 补算同比
         ps.forEach(p => {
           const t = new Date(p.end.getTime()); t.setUTCFullYear(t.getUTCFullYear() - 1);
           const base = ps.find(x => Math.abs(x.end - t) < 50 * DAY && Math.abs(x.span - p.span) < 2.6);
@@ -411,42 +645,57 @@ window.DeepEngine = (() => {
     return { ttm: [], periods: [] };
   }
 
-  /* -------------------- 高可靠 5 年价格 × NTM 基本面序列构建 -------------------- */
+  /* -------------------- 高可靠 5 年价格 × NTM 基本面序列构建（严格拆合股校验） -------------------- */
   async function buildSeriesResilient(sym, q, fund, rep, annual, stmtCur, rates) {
-    // A 股（东财 RPT_VALUEANALYSIS_DET 交易所日频估值）与港股（腾讯复权K线）优先走 Live.series；
-    // 美股因东财 push2his 频繁 502/超时，直接优先使用高可靠低延迟的腾讯美股 5 年前复权 K 线，避免等待超时。
+    const refPrice = (q && q.price > 0) ? q.price : (fund && fund.close > 0 ? fund.close : null);
+
     if (sym.mkt !== 'US') {
       const ser = await Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null);
-      if (ser && ser.rows && ser.rows.length >= 20) {
+      if (ser && ser.rows && ser.rows.length >= 20 && passesPriceSanity(ser.rows, refPrice)) {
+        const guarded = applySplitGuard(ser.rows, refPrice);
         return {
-          rows: downsampleWeekly(ser.rows),
+          rows: downsampleWeekly(guarded.rows),
           periods: (ser.periods && ser.periods.length) ? ser.periods : ((rep && rep.periods) || []),
-          meta: ser.meta || {},
+          meta: Object.assign({}, ser.meta || {}, {
+            splitAudit: {
+              status: (guarded.events.length || guarded.anchored) ? 'adjusted' : 'verified',
+              events: guarded.events,
+              anchored: guarded.anchored,
+              source: sym.mkt === 'A' ? '东财日频估值(含除权因子校验)' : '腾讯前复权(含拆合股比值校验)',
+            },
+          }),
         };
       }
     }
 
-    // 美股主链 & A/港兜底链：腾讯 5 年前复权 K 线 + 独立财报 TTM 序列
-    let histDaily = await fetchTencentKline5Y(sym, q).catch(() => []);
-    if (histDaily.length < 20 && sym.mkt === 'US') {
+    // 美股主链 & A/港兜底链：腾讯 5 年前复权 K 线（带翻页+15×校验+拆合股守卫）+ 独立财报 TTM 序列
+    let kPack = await fetchTencentKline5Y(sym, q).catch(() => ({ rows: [], events: [], anchored: false }));
+    if (kPack.rows.length < 20 && sym.mkt === 'US') {
       const serUs = await Live.series(sym, q, fund, { years: 5, freq: 'd' }).catch(() => null);
-      if (serUs && serUs.rows && serUs.rows.length >= 20) {
+      if (serUs && serUs.rows && serUs.rows.length >= 20 && passesPriceSanity(serUs.rows, refPrice)) {
+        const guardedUs = applySplitGuard(serUs.rows, refPrice);
         return {
-          rows: downsampleWeekly(serUs.rows),
+          rows: downsampleWeekly(guardedUs.rows),
           periods: (serUs.periods && serUs.periods.length) ? serUs.periods : ((rep && rep.periods) || []),
-          meta: serUs.meta || {},
+          meta: Object.assign({}, serUs.meta || {}, {
+            splitAudit: {
+              status: (guardedUs.events.length || guardedUs.anchored) ? 'adjusted' : 'verified',
+              events: guardedUs.events,
+              anchored: guardedUs.anchored,
+              source: '东财后复权归一化 / 新浪前复权守卫',
+            },
+          }),
         };
       }
     }
-    const hist = downsampleWeekly(histDaily);
+    const hist = downsampleWeekly(kPack.rows);
     const periods = (rep && rep.periods) || [];
-    if (hist.length < 10) return { rows: [], periods, meta: { fallback: true } };
+    if (hist.length < 10) return { rows: [], periods, meta: { fallback: true, splitAudit: { status: 'missing', events: [] } } };
 
     const sharesNow = (fund && fund.mcap > 0 && (fund.close > 0 || (q && q.price > 0)))
       ? fund.mcap / (fund.close || q.price)
       : (q && q.raw && parseFloat(q.raw[45]) > 0 && q.price > 0 ? (parseFloat(q.raw[45]) * 1e8) / q.price : null);
 
-    // 构造按披露日生效的 TTM 每股序列：优先 rep.ttm -> 其次 annual 三大报表 -> 再次 TradingView 共识锚
     let ttmSrc = (rep && rep.ttm && rep.ttm.length) ? rep.ttm.slice() : [];
     if (!ttmSrc.length && annual && annual.length) {
       ttmSrc = annual.map(r => ({
@@ -472,16 +721,23 @@ window.DeepEngine = (() => {
     const ttmPerShare = ttmSrc.map(r => {
       const sh = shFixed || r.shares || sharesNow;
       const c0 = stmtCur || r.cur || sym.cur;
+      // 修复：历史 BPS 按 (r.shares / shFixed) 折算至当前股本口径，避免拆合股导致 5 年 PB 带出现断层
+      let bpsAdj = r.bps;
+      if (bpsAdj != null && r.shares > 0 && shFixed > 0) {
+        const shRatio = r.shares / shFixed;
+        if (shRatio > 0.01 && shRatio < 100 && Math.abs(shRatio - 1) > 0.08) {
+          bpsAdj = bpsAdj * shRatio;
+        }
+      }
       return {
         eff: r.eff || r.date,
         d: r.date,
         eps: (r.np != null && sh > 0) ? convertCur(r.np / sh, c0, sym.cur, rates) : null,
         revps: (r.rev != null && sh > 0) ? convertCur(r.rev / sh, c0, sym.cur, rates) : null,
-        bps: r.bps != null ? convertCur(r.bps, c0, sym.cur, rates) : null,
+        bps: bpsAdj != null ? convertCur(bpsAdj, c0, sym.cur, rates) : null,
       };
     });
 
-    // 与 TradingView 当前 TTM 每股口径对齐（消除 ADR 比例、股本变动及港股币种偏差）
     const latestPs = ttmPerShare.filter(x => x.eps > 0 || x.revps > 0).reduce((a, b) => (!a || b.d > a.d) ? b : a, null);
     const ratioOf = (ours, tv) => {
       if (!(ours > 0) || !(tv > 0)) return 1;
@@ -498,7 +754,6 @@ window.DeepEngine = (() => {
         if (x.bps != null) x.bps /= kAb;
       });
     }
-    // 若历史中缺 bps，用最新 TradingView bvps 回补 PB 锚
     if (!ttmPerShare.some(x => x.bps > 0) && fund && fund.bvps > 0) {
       ttmPerShare.forEach(x => { x.bps = fund.bvps; });
     }
@@ -510,7 +765,6 @@ window.DeepEngine = (() => {
         if (!best || s.d > best.d) best = s;
       }
       if (!best) {
-        // 早于最早披露期时取最早一期作锚，保证 5 年图连续无断档
         for (const s of ttmPerShare) {
           if (s[field] == null) continue;
           if (!best || s.d < best.d) best = s;
@@ -524,7 +778,6 @@ window.DeepEngine = (() => {
       eps: pick(p.date, 'eps'), revps: pick(p.date, 'revps'), bps: pick(p.date, 'bps'),
     }));
 
-    // 计算 NTM（历史 t+12m 实绩 + 末 12 个月向一致预期平滑过渡）
     const lastRow = rows[rows.length - 1];
     const kEps = (fund && fund.fyEps > 0 && (fund.epsT > 0 || (lastRow && lastRow.eps > 0)))
       ? clamp(fund.fyEps / (fund.epsT > 0 ? fund.epsT : lastRow.eps), 0.25, 3.5) : 1;
@@ -563,7 +816,19 @@ window.DeepEngine = (() => {
       r.pb = (r.bps > 0 && r.close > 0) ? r.close / r.bps : null;
     });
 
-    return { rows, periods, meta: { fallback: true, source: 'Tencent QFQ + Eastmoney/TV' } };
+    return {
+      rows, periods,
+      meta: {
+        fallback: true,
+        source: 'Tencent QFQ + Eastmoney/TV',
+        splitAudit: {
+          status: (kPack.events.length || kPack.anchored) ? 'adjusted' : 'verified',
+          events: kPack.events,
+          anchored: kPack.anchored,
+          source: '腾讯前复权 K 线 + L1SplitAdjust 拆合股校验',
+        },
+      },
+    };
   }
 
   /* -------------------- 高可靠单季动能 + 未来两期一致预期面板 -------------------- */
@@ -572,7 +837,6 @@ window.DeepEngine = (() => {
       const panel = Live.periodPanel(periods, fund, sym.mkt, rates, sym.cur);
       if (panel && ((panel.list && panel.list.length) || (panel.fwd && panel.fwd.length))) return panel;
     }
-    // 兜底：若东财无历史季报（如次新股或极少数海外标的），直接基于 TradingView 最近实绩 + 未来两季一致预期构造面板
     if (fund && (fund.revFq > 0 || fund.fqRev > 0 || fund.nfqRev > 0 || fund.fq != null || fund.nfq != null)) {
       const list = [];
       const fwd = [];
@@ -580,8 +844,7 @@ window.DeepEngine = (() => {
         list.push({ label: '最新季(实)', rev: fund.revFq || null, eps: fund.epsFqActual, yoy: null, yoyRev: null, est: false });
       }
       if (fund.fqRev > 0 || fund.fq != null) {
-        const rYoy = (fund.fqRev > 0 && fund.revFq > 0) ? null : null;
-        fwd.push({ label: '本季', rev: fund.fqRev || null, eps: fund.fq, yoy: null, yoyRev: rYoy, est: true });
+        fwd.push({ label: '本季', rev: fund.fqRev || null, eps: fund.fq, yoy: null, yoyRev: null, est: true });
       }
       if (fund.nfqRev > 0 || fund.nfq != null) {
         fwd.push({ label: '下季', rev: fund.nfqRev || null, eps: fund.nfq, yoy: null, yoyRev: null, est: true });
@@ -605,7 +868,6 @@ window.DeepEngine = (() => {
         });
         const rows = (((j || {}).result || {}).data || []);
         if (!rows.length) return null;
-        // 优先取最近一期年报或中报的“按产品分类(2)”，否则回退“按行业分类(1)”
         const latestDate = String(rows[0].REPORT_DATE || '').slice(0, 10);
         const same = rows.filter(r => String(r.REPORT_DATE || '').slice(0, 10) === latestDate);
         let picked = same.filter(r => String(r.MAINOP_TYPE) === '2');
@@ -668,16 +930,23 @@ window.DeepEngine = (() => {
   }
 
   /* -------------------- 币种统一校验（特别是中资港股 CNY vs HKD） -------------------- */
-  function resolveReportCurrency(sym, annual, fund, rates) {
+  function resolveReportCurrency(sym, annual, rep, fund, rates) {
     if (sym.mkt === 'A') return 'CNY';
     const last = annual && annual.length ? annual[annual.length - 1] : null;
     if (!last) return sym.cur;
-    if (sym.mkt === 'HK' && last.rev > 0 && fund && fund.revT > 0 && rates) {
-      const ratio = fund.revT / last.rev;
-      const hkdPerCny = rates.HKD / rates.CNY;
-      if (Math.abs(ratio / hkdPerCny - 1) < 0.14) return 'CNY';
-      const hkdPerUsd = rates.HKD / rates.USD;
-      if (Math.abs(ratio / hkdPerUsd - 1) < 0.14) return 'USD';
+    // 若报表自身明确标示了非 HKD 的原币（如 USD / CNY），直接尊重
+    if (sym.mkt === 'HK' && last.cur && last.cur !== 'HKD') return last.cur;
+    if (sym.mkt === 'HK' && fund && fund.revT > 0 && rates) {
+      // 优先拿同口径 TTM 营收（rep.ttm）对比 fund.revT，避免拿旧年报比新 TTM 误判高增速股币种
+      const ttmRev = (rep && rep.ttm && rep.ttm.find(x => x.rev > 0)) ? rep.ttm.find(x => x.rev > 0).rev : last.rev;
+      if (ttmRev > 0) {
+        const ratio = fund.revT / ttmRev;
+        const hkdPerCny = rates.HKD / rates.CNY;
+        const hkdPerUsd = rates.HKD / rates.USD;
+        if (Math.abs(ratio - 1) < 0.05) return 'HKD';
+        if (Math.abs(ratio / hkdPerCny - 1) < 0.10) return 'CNY';
+        if (Math.abs(ratio / hkdPerUsd - 1) < 0.10) return 'USD';
+      }
     }
     return last.cur || sym.cur;
   }
@@ -690,47 +959,76 @@ window.DeepEngine = (() => {
     return val / rf * rt;
   }
 
-  /* -------------------- 衍生指标、杜邦、ROIC、CCC 与 F-Score -------------------- */
+  function detectFinancialSector(fund, lastRow) {
+    const s = ((fund && fund.sector) || '') + ' ' + ((fund && fund.industry) || '');
+    if (/financ|bank|insur|broker|capital|银行|保险|证券|金融/i.test(s)) return true;
+    if (lastRow && lastRow.cogs == null && lastRow.ta > 0 && lastRow.liab != null && (lastRow.liab / lastRow.ta) > 0.80) return true;
+    return false;
+  }
+
+  /* -------------------- 衍生指标、平均口径杜邦、ROIC、EBITDA、CCC 与 F-Score -------------------- */
   function computeMetrics(sym, q, fund, annual, stmtCur, rates) {
     const mp = MARKET_PARAMS[sym.mkt] || MARKET_PARAMS.A;
-    const rows = (annual || []).map(r => {
+    const src = annual || [];
+    const rows = src.map((r, idx) => {
+      const p = idx > 0 ? src[idx - 1] : null;
+      const eqAvg = p ? avg2(r.eq, p.eq) : r.eq;
+      const taAvg = p ? avg2(r.ta, p.ta) : r.ta;
+      const arAvg = p ? avg2(r.ar, p.ar) : r.ar;
+      const invAvg = p ? avg2(r.inv, p.inv) : r.inv;
+      const apAvg = p ? avg2(r.ap, p.ap) : r.ap;
+
       const gm = div(r.gp, r.rev) != null ? div(r.gp, r.rev) * 100 : null;
       const om = div(r.op, r.rev) != null ? div(r.op, r.rev) * 100 : null;
       const nm = div(r.ni, r.rev) != null ? div(r.ni, r.rev) * 100 : null;
       const rdR = div(r.rd, r.rev) != null ? div(r.rd, r.rev) * 100 : null;
       const sgaR = div(r.sga, r.rev) != null ? div(r.sga, r.rev) * 100 : null;
-      const roe = div(r.ni, r.eq) != null ? div(r.ni, r.eq) * 100 : null;
-      const roa = div(r.ni, r.ta) != null ? div(r.ni, r.ta) * 100 : null;
-      const at = div(r.rev, r.ta);
-      const em = div(r.ta, r.eq);
+      const roe = div(r.ni, eqAvg) != null ? div(r.ni, eqAvg) * 100 : null;
+      const roa = div(r.ni, taAvg) != null ? div(r.ni, taAvg) * 100 : null;
+      const at = div(r.rev, taAvg);
+      const em = div(taAvg, eqAvg);
+
       const effTax = (r.pretax > 0 && r.tax != null && r.tax >= 0) ? clamp(r.tax / r.pretax, 0.05, 0.35) : mp.tax;
       const nopat = r.op != null ? r.op * (1 - effTax) : (r.ni != null ? r.ni : null);
-      const ic = (r.totalEq || r.eq) != null
-        ? Math.max((r.totalEq || r.eq) + (r.debt || 0) - Math.max(0, (r.cash || 0) - (r.rev || 0) * 0.02), (r.totalEq || r.eq) * 0.5)
-        : null;
+      const calcIC = row => {
+        if (!row) return null;
+        const eqBase = row.totalEq || row.eq;
+        if (eqBase == null) return null;
+        return Math.max(eqBase + (row.debt || 0) - Math.max(0, (row.cash || 0) - (row.rev || 0) * 0.02), eqBase * 0.5);
+      };
+      const icCur = calcIC(r);
+      const icPrev = calcIC(p);
+      const ic = p ? avg2(icCur, icPrev) : icCur;
       const roic = (nopat != null && ic > 0) ? clamp(nopat / ic * 100, -60, 120) : null;
+
+      const ebitda = (r.op != null && r.da != null) ? (r.op + r.da) : null;
+      const intCov = (r.op != null && r.intExp != null && Math.abs(r.intExp) > 0) ? clamp(r.op / Math.abs(r.intExp), -20, 200) : null;
+
       const fcf = (r.cfo != null && r.capex != null) ? (r.cfo - r.capex) : (r.cfo != null ? r.cfo : null);
       const fcfMargin = div(fcf, r.rev) != null ? div(fcf, r.rev) * 100 : null;
       const ocfToNi = (r.cfo != null && r.ni > 0) ? r.cfo / r.ni : null;
       const capexRatio = div(r.capex, r.rev) != null ? div(r.capex, r.rev) * 100 : null;
-      const dso = (r.ar != null && r.rev > 0) ? r.ar / r.rev * 365 : null;
-      const dio = (r.inv != null && r.cogs > 0) ? r.inv / r.cogs * 365 : null;
-      const dpo = (r.ap != null && r.cogs > 0) ? r.ap / r.cogs * 365 : null;
+
+      const dso = (arAvg != null && r.rev > 0) ? arAvg / r.rev * 365 : null;
+      const dio = (invAvg != null && r.cogs > 0) ? invAvg / r.cogs * 365 : null;
+      const dpo = (apAvg != null && r.cogs > 0) ? apAvg / r.cogs * 365 : null;
       const ccc = (dso != null && dio != null && dpo != null) ? (dso + dio - dpo) : null;
+
       const debtToAsset = div(r.liab, r.ta) != null ? div(r.liab, r.ta) * 100 : null;
       const curRatio = div(r.ca, r.cl);
       const quickRatio = (r.ca != null && r.cl > 0) ? (r.ca - (r.inv || 0)) / r.cl : null;
       const netCash = (r.cash != null) ? (r.cash - (r.debt || 0)) : null;
-      const accrual = (r.ni != null && r.cfo != null && r.ta > 0) ? (r.ni - r.cfo) / r.ta : null;
+      const accrual = (r.ni != null && r.cfo != null && taAvg > 0) ? (r.ni - r.cfo) / taAvg : null;
       const gwRatio = (r.goodwill != null && r.eq > 0) ? r.goodwill / r.eq * 100 : null;
+      const payoutRatio = (r.divPaid > 0 && r.ni > 0) ? clamp(r.divPaid / r.ni, 0, 1.5) : null;
+
       return Object.assign({}, r, {
         gm, om, nm, rdR, sgaR, roe, roa, at, em, effTax, nopat, ic, roic,
-        fcf, fcfMargin, ocfToNi, capexRatio, dso, dio, dpo, ccc,
-        debtToAsset, curRatio, quickRatio, netCash, accrual, gwRatio,
+        ebitda, intCov, fcf, fcfMargin, ocfToNi, capexRatio, dso, dio, dpo, ccc,
+        debtToAsset, curRatio, quickRatio, netCash, accrual, gwRatio, payoutRatio,
       });
     });
 
-    // 同比增速
     for (let i = 1; i < rows.length; i++) {
       const c = rows[i], p = rows[i - 1];
       c.revYoy = (p.rev > 0 && c.rev != null) ? (c.rev / p.rev - 1) * 100 : null;
@@ -742,17 +1040,17 @@ window.DeepEngine = (() => {
     const prev = rows.length >= 2 ? rows[rows.length - 2] : null;
     const first = rows.length >= 2 ? rows[0] : null;
     const spanY = (last && first) ? Math.max(1, Number(last.year) - Number(first.year)) : null;
+    const isFinancial = detectFinancialSector(fund, last);
 
     const revCagr = (last && first && first.rev > 0 && last.rev > 0 && spanY)
       ? (Math.pow(last.rev / first.rev, 1 / spanY) - 1) * 100 : null;
     const niCagr = (last && first && first.ni > 0 && last.ni > 0 && spanY)
       ? (Math.pow(last.ni / first.ni, 1 / spanY) - 1) * 100 : null;
 
-    // 3 年毛利率趋势
     const ref3 = rows.length >= 3 ? rows[rows.length - 3] : prev;
     const gmDelta = (last && ref3 && last.gm != null && ref3.gm != null) ? (last.gm - ref3.gm) : null;
 
-    // Piotroski F-Score (0-9) 完整九项检验
+    // Piotroski F-Score (0-9) 完整九项检验（修复 F7 缺数据默认通过的问题）
     const fChecks = [];
     if (last) {
       const addF = (code, label, pass, detail) => fChecks.push({ code, label, pass: !!pass, known: pass != null, detail });
@@ -760,33 +1058,42 @@ window.DeepEngine = (() => {
       addF('F2', '经营现金流为正', last.cfo != null ? last.cfo > 0 : null, last.cfo != null ? `OCF ${(last.cfo / 1e8).toFixed(1)}亿` : '缺数据');
       addF('F3', 'ROA 同比改善', (prev && last.roa != null && prev.roa != null) ? last.roa > prev.roa : null, prev && last.roa != null && prev.roa != null ? `${prev.roa.toFixed(1)}% → ${last.roa.toFixed(1)}%` : '缺上期');
       addF('F4', '盈余现金质量 (OCF > NI)', (last.cfo != null && last.ni != null) ? last.cfo > last.ni : null, last.ocfToNi != null ? `收现比 ${last.ocfToNi.toFixed(2)}×` : '缺数据');
-      addF('F5', '长期杠杆率下降', (prev && last.ta > 0 && prev.ta > 0) ? (last.ltDebt / last.ta) <= (prev.ltDebt / prev.ta) + 0.005 : null, prev ? `长债/资产 ${(last.ltDebt / last.ta * 100).toFixed(1)}%` : '缺上期');
+      addF('F5', '长期杠杆率下降', (prev && last.ta > 0 && prev.ta > 0) ? (last.ltDebt / last.ta) <= (prev.ltDebt / prev.ta) + 0.005 : null, prev && last.ta > 0 ? `长债/资产 ${(last.ltDebt / last.ta * 100).toFixed(1)}%` : '缺上期');
       addF('F6', '流动比率改善', (prev && last.curRatio != null && prev.curRatio != null) ? last.curRatio >= prev.curRatio - 0.02 : null, last.curRatio != null ? `流动比率 ${last.curRatio.toFixed(2)}×` : '缺数据');
-      addF('F7', '未大幅稀释股本', (prev && last.shares > 0 && prev.shares > 0) ? last.shares <= prev.shares * 1.02 : true, '股权稀释可控');
+      const f7Known = (prev && last.shares > 0 && prev.shares > 0);
+      // 若股本变动恰好为整数倍（拆股/送转），视为非稀释性股本变动
+      const shChg = f7Known ? last.shares / prev.shares : null;
+      const isPureSplit = shChg != null && [1.2, 1.3, 1.4, 1.5, 2, 3, 4, 5, 10].some(n => Math.abs(shChg - n) / n < 0.015);
+      addF('F7', '未大幅稀释股本', f7Known ? (shChg <= 1.02 || isPureSplit) : null, f7Known ? (isPureSplit ? `拆股/送转 ${shChg.toFixed(2)}×` : `股本变动 ${((shChg - 1) * 100).toFixed(1)}%`) : '缺股本明细');
       addF('F8', '毛利率同比改善', (prev && last.gm != null && prev.gm != null) ? last.gm >= prev.gm - 0.1 : null, (prev && last.gm != null && prev.gm != null) ? `${prev.gm.toFixed(1)}% → ${last.gm.toFixed(1)}%` : '缺上期');
       addF('F9', '总资产周转率改善', (prev && last.at != null && prev.at != null) ? last.at >= prev.at - 0.01 : null, (prev && last.at != null && prev.at != null) ? `${prev.at.toFixed(2)}× → ${last.at.toFixed(2)}×` : '缺上期');
     }
     const fKnown = fChecks.filter(x => x.known);
     const fScore = fKnown.length >= 5 ? fChecks.filter(x => x.pass).length : null;
 
-    // 市值（报价币种）与自由现金流收益率
     const mcapQuote = (fund && fund.mcap > 0) ? fund.mcap
       : (q && q.raw && parseFloat(q.raw[45]) > 0 ? parseFloat(q.raw[45]) * 1e8 : null);
     const fcfQuote = last && last.fcf != null ? convertCur(last.fcf, stmtCur, sym.cur, rates) : null;
     const fcfYield = (fcfQuote != null && mcapQuote > 0) ? (fcfQuote / mcapQuote * 100) : null;
     const netCashQuote = last && last.netCash != null ? convertCur(last.netCash, stmtCur, sym.cur, rates) : null;
+    const revQuote = last && last.rev > 0 ? convertCur(last.rev, stmtCur, sym.cur, rates) : null;
+    const ebitdaQuote = last && last.ebitda > 0 ? convertCur(last.ebitda, stmtCur, sym.cur, rates) : null;
+    const evQuote = (mcapQuote > 0 && !isFinancial) ? Math.max(mcapQuote * 0.1, mcapQuote - (netCashQuote || 0)) : null;
+    const evToEbitda = (evQuote > 0 && ebitdaQuote > 0) ? clamp(evQuote / ebitdaQuote, 0.5, 120) : null;
+    const evToSales = (evQuote > 0 && revQuote > 0) ? clamp(evQuote / revQuote, 0.1, 80) : null;
 
-    // 经营杠杆（最近一年 OP 增速 / Rev 增速）
     const opLev = (last && last.revYoy != null && Math.abs(last.revYoy) >= 2 && last.opYoy != null)
       ? clamp(last.opYoy / last.revYoy, -5, 8) : null;
 
-    // 综合单值快照
-    const roeNow = (fund && fund.roe != null) ? fund.roe : (last ? last.roe : null);
-    const roicNow = last ? last.roic : null;
+    const roeNow = (last && last.roe != null) ? last.roe : (fund && fund.roe != null ? fund.roe : null);
+    const roicNow = (!isFinancial && last) ? last.roic : null;
     const waccPct = mp.wacc * 100;
+    const kePct = (mp.wacc + 0.008) * 100;
+    const sgr = (roeNow != null && last && last.payoutRatio != null)
+      ? clamp(roeNow * (1 - Math.min(1, last.payoutRatio)), -30, 40) : null;
 
     return {
-      rows, last, prev, stmtCur, spanY,
+      rows, last, prev, stmtCur, spanY, isFinancial,
       revCagr, niCagr, gmDelta, opLev,
       revYoy: last ? last.revYoy : null,
       niYoy: last ? last.niYoy : null,
@@ -797,7 +1104,7 @@ window.DeepEngine = (() => {
       sgaRatio: last ? last.sgaR : null,
       roe: roeNow,
       roic: roicNow,
-      roicSpread: roicNow != null ? (roicNow - waccPct) : null,
+      roicSpread: roicNow != null ? (roicNow - waccPct) : (isFinancial && roeNow != null ? (roeNow - kePct) : null),
       cfo: last ? last.cfo : null,
       capex: last ? last.capex : null,
       fcf: last ? last.fcf : null,
@@ -816,19 +1123,21 @@ window.DeepEngine = (() => {
       netCashQuote,
       accrualRatio: last ? last.accrual : null,
       goodwillToEq: last ? last.gwRatio : null,
+      intCov: last ? last.intCov : null,
+      ebitda: last ? last.ebitda : null,
+      evQuote, evToEbitda, evToSales, sgr,
       mcapQuote,
-      fScore, fChecks,
+      fScore, fChecks, fKnownCount: fKnown.length,
       dy: fund && fund.dy != null ? fund.dy : null,
     };
   }
 
-  /* -------------------- 五方法交叉估值核（支持交互滑块实时重算） -------------------- */
+  /* -------------------- 五方法交叉估值核（无杠杆 FCFF DCF + 金融股 FCFE 适配） -------------------- */
   function runValuation(sym, q, fund, bands, m, peers, rates, override) {
     const mp = MARKET_PARAMS[sym.mkt] || MARKET_PARAMS.A;
     const price = (q && q.price > 0) ? q.price : (fund && fund.close > 0 ? fund.close : null);
     const shares = (m.mcapQuote > 0 && price > 0) ? m.mcapQuote / price : null;
 
-    // 一致预期增长率推定（默认基准增速 g5）
     const impliedGrowth = (fund && fund.fyEps > 0 && fund.epsT > 0)
       ? clamp((fund.fyEps / fund.epsT - 1) * 100, -30, 80)
       : (m.niCagr != null ? clamp(m.niCagr, -15, 45) : 10);
@@ -843,34 +1152,42 @@ window.DeepEngine = (() => {
     const g5 = (override && override.g5 != null) ? override.g5 : (baseG5Default / 100);
     const gTerm = (override && override.gTerm != null) ? override.gTerm : mp.gTerm;
     const fcfConvDefault = (() => {
+      if (m.isFinancial) return 0.70; // 金融股按可分配股权现金流比率
+      if (m.last && m.last.fcf > 0 && m.last.nopat > 0) return clamp(m.last.fcf / m.last.nopat, 0.45, 1.15);
       if (m.last && m.last.fcf > 0 && m.last.ni > 0) return clamp(m.last.fcf / m.last.ni, 0.45, 1.15);
       if (m.last && m.last.cfo > 0 && m.last.ni > 0) return clamp(m.last.cfo / m.last.ni * 0.65, 0.45, 1.05);
       return 0.78;
     })();
     const fcfConv = (override && override.fcfConv != null) ? override.fcfConv : fcfConvDefault;
 
-    // 基准年正常化归母净利润（换算至报价币种）
-    const epsNow = (fund && fund.fyEps > 0) ? fund.fyEps
-      : (fund && fund.epsT > 0 ? fund.epsT : (m.last && m.last.ni > 0 && shares ? convertCur(m.last.ni, m.stmtCur, sym.cur, rates) / shares : null));
-    const niBaseQuote = (epsNow > 0 && shares > 0) ? epsNow * shares
+    // 修复：严格以 TTM / LTM (Year 0) 作为 DCF 折现起点，避免拿 fyEps (Year 1) 再乘 (1+g) 导致首年重复增长！
+    const epsTtm = (fund && fund.epsT > 0) ? fund.epsT
+      : (m.last && m.last.ni > 0 && shares ? convertCur(m.last.ni, m.stmtCur, sym.cur, rates) / shares : null);
+    const epsFwd = (fund && fund.fyEps > 0) ? fund.fyEps : epsTtm;
+    const niTtmQuote = (epsTtm > 0 && shares > 0) ? epsTtm * shares
       : (m.last && m.last.ni > 0 ? convertCur(m.last.ni, m.stmtCur, sym.cur, rates) : null);
-    const netCashQuote = m.netCashQuote || 0;
+    const nopatQuote = (!m.isFinancial && m.last && m.last.nopat > 0)
+      ? convertCur(m.last.nopat, m.stmtCur, sym.cur, rates)
+      : niTtmQuote;
+    const netCashQuote = m.isFinancial ? 0 : (m.netCashQuote || 0);
 
-    // --- 方法 1：三情景两阶段 DCF（悲观 25% / 基准 50% / 乐观 25%）---
+    // --- 方法 1：三情景两阶段 DCF（非金融用无杠杆 FCFF @ WACC + 净现金；金融用 FCFE @ Ke）---
     function dcfPerShare(gRate, disc, gInf, conv) {
-      if (!(niBaseQuote > 0) || !(shares > 0) || disc <= gInf + 0.01) return null;
+      const baseFlow = m.isFinancial ? niTtmQuote : nopatQuote;
+      const effDisc = m.isFinancial ? (disc + 0.008) : disc;
+      if (!(baseFlow > 0) || !(shares > 0) || effDisc <= gInf + 0.01) return null;
       let pv = 0;
-      let curNi = niBaseQuote;
+      let curFlow = baseFlow;
       for (let t = 1; t <= 5; t++) {
-        // 增速逐年向永续收敛，避免机械外推高增速
-        const gt = gRate + (gInf - gRate) * ((t - 1) / 7);
-        curNi *= (1 + gt);
-        const cf = curNi * conv;
-        pv += cf / Math.pow(1 + disc, t);
+        // 增速从 gRate 逐年向永续增长率 gInf 线性衰减，避免机械外推
+        const gt = gRate + (gInf - gRate) * ((t - 1) / 6);
+        curFlow *= (1 + gt);
+        const cf = curFlow * conv;
+        pv += cf / Math.pow(1 + effDisc, t);
       }
-      const tvCf = curNi * (1 + gInf) * Math.min(1.0, conv + 0.08); // 稳态后 CapEx 回落，FCF 转化微升
-      const tv = tvCf / (disc - gInf);
-      const pvTv = tv / Math.pow(1 + disc, 5);
+      const tvCf = curFlow * (1 + gInf) * Math.min(1.0, conv + 0.06);
+      const tv = tvCf / (effDisc - gInf);
+      const pvTv = tv / Math.pow(1 + effDisc, 5);
       const eqVal = pv + pvTv + netCashQuote;
       return eqVal > 0 ? eqVal / shares : null;
     }
@@ -880,30 +1197,30 @@ window.DeepEngine = (() => {
     const dcfBull = dcfPerShare(Math.min(0.35, g5 * 1.30 + 0.02), Math.max(0.065, wacc - 0.008), Math.min(0.04, gTerm + 0.005), Math.min(1.15, fcfConv * 1.08));
     const dcfWeighted = (dcfBear && dcfBase && dcfBull) ? (dcfBear * 0.25 + dcfBase * 0.50 + dcfBull * 0.25) : dcfBase;
 
-    // 二维敏感性矩阵（WACC × 永续增长率）
     const waccSteps = [-0.015, -0.0075, 0, 0.0075, 0.015].map(d => +(wacc + d).toFixed(4));
     const gSteps = [-0.010, -0.005, 0, 0.005, 0.010].map(d => Math.max(0.01, +(gTerm + d).toFixed(4)));
     const matrix = waccSteps.map(w => gSteps.map(gt => dcfPerShare(g5, w, gt, fcfConv)));
 
     // --- 方法 2：零增长盈利能力价值 (EPV) & PVGO ---
-    const nopatQuote = (m.last && m.last.nopat > 0) ? convertCur(m.last.nopat, m.stmtCur, sym.cur, rates) : niBaseQuote;
-    const epvPerShare = (nopatQuote > 0 && shares > 0 && wacc > 0) ? ((nopatQuote / wacc) + netCashQuote) / shares : null;
+    const epvDisc = m.isFinancial ? (wacc + 0.008) : wacc;
+    const epvPerShare = (nopatQuote > 0 && shares > 0 && epvDisc > 0)
+      ? ((nopatQuote / epvDisc) + netCashQuote) / shares : null;
     const pvgo = (epvPerShare != null && price > 0) ? ((price - epvPerShare) / price * 100) : null;
 
     // --- 方法 3：近 5 年 NTM PE 历史分位带 (P25 / P50 / P75) ---
     const bpe = bands && bands.ntmPe;
     const bpb = bands && bands.pb;
     const bpsBand = bands && bands.ntmPs;
-    const ntmEps = (bpe && bpe.cur > 0 && price > 0) ? price / bpe.cur : epsNow;
+    const ntmEps = (bpe && bpe.cur > 0 && price > 0) ? price / bpe.cur : epsFwd;
     const histLow  = (bpe && bpe.p25 > 0 && ntmEps > 0) ? bpe.p25 * ntmEps : null;
     const histMid  = (bpe && bpe.p50 > 0 && ntmEps > 0) ? bpe.p50 * ntmEps : null;
     const histHigh = (bpe && bpe.p75 > 0 && ntmEps > 0) ? bpe.p75 * ntmEps : null;
 
-    // --- 方法 4：合理市净率 / 合理市盈率 (Justified PB-ROE) ---
+    // --- 方法 4：合理 PB-ROE (Gordon Growth) ---
     const roeDec = m.roe != null ? clamp(m.roe / 100, 0.02, 0.40) : null;
     const bvps = (fund && fund.bvps > 0) ? fund.bvps : (bpb && bpb.cur > 0 && price > 0 ? price / bpb.cur : null);
     const ke = wacc + 0.008;
-    const jPb = (roeDec != null && ke > gTerm + 0.01) ? clamp((roeDec - gTerm) / (ke - gTerm), 0.5, 12) : null;
+    const jPb = (roeDec != null && ke > gTerm + 0.01) ? clamp((roeDec - gTerm) / (ke - gTerm), 0.4, 12) : null;
     const justifiedVal = (jPb && bvps > 0) ? jPb * bvps : null;
 
     // --- 方法 5：同业中位数 PE & 分析师一致目标价 ---
@@ -924,7 +1241,6 @@ window.DeepEngine = (() => {
     const tpMean = yf && POS(yf.targetMean);
     const tpHigh = yf && POS(yf.targetHigh);
 
-    // 综合合理价值中枢与区间（多方法稳健中位数，避免单一模型偏差）
     const anchors = [dcfWeighted, histMid, justifiedVal, peerMidVal, tpMean].filter(v => v != null && isFinite(v) && v > 0);
     anchors.sort((a, b) => a - b);
     const compMid = anchors.length ? anchors[Math.floor(anchors.length / 2)] : dcfWeighted;
@@ -934,13 +1250,16 @@ window.DeepEngine = (() => {
     const compHigh = highs.length ? highs[Math.floor(highs.length / 2)] : (compMid ? compMid * 1.2 : null);
     const compUpside = (compMid > 0 && price > 0) ? (compMid / price - 1) * 100 : null;
 
+    const curPe = bpe ? bpe.cur : (fund && fund.peT ? fund.peT : (price && epsFwd > 0 ? price / epsFwd : null));
+    const peg = (curPe > 0 && impliedGrowth > 1) ? clamp(curPe / impliedGrowth, 0.1, 15) : null;
+
     return {
-      price, shares, wacc, g5, gTerm, fcfConv,
-      baseG5Default, fcfConvDefault, impliedGrowth,
+      price, shares, wacc, g5, gTerm, fcfConv, dcfMode: m.isFinancial ? 'FCFE @ Ke' : 'FCFF @ WACC',
+      baseG5Default, fcfConvDefault, impliedGrowth, peg,
       dcfBear, dcfBase, dcfBull, dcfWeighted,
       waccSteps, gSteps, matrix,
       epvPerShare, pvgo,
-      curPe: bpe ? bpe.cur : (fund && fund.peT ? fund.peT : (price && epsNow > 0 ? price / epsNow : null)),
+      curPe,
       pePct: bpe ? bpe.percentile : null,
       curPb: bpb ? bpb.cur : (price && bvps > 0 ? price / bvps : null),
       pbPct: bpb ? bpb.percentile : null,
@@ -954,46 +1273,150 @@ window.DeepEngine = (() => {
     };
   }
 
-  /* -------------------- 六维机构基本面量化评分 (0–100) -------------------- */
-  function computeScore(m, val, revData) {
-    // 1. 成长动能 (20%)
-    let sGrowth = 55;
-    if (m.revCagr != null) sGrowth = clamp(45 + m.revCagr * 1.8, 15, 95);
-    if (val.impliedGrowth != null) sGrowth = clamp(sGrowth * 0.55 + clamp(50 + val.impliedGrowth * 1.5, 15, 95) * 0.45, 15, 96);
+  /* -------------------- 行业自适应六维机构基本面量化评分 (0–100) -------------------- */
+  function computeScore(m, val, revData, crossMod) {
+    let availableSignals = 0;
+    const totalSignals = 12;
+    const has = v => { if (v != null && isFinite(v)) { availableSignals++; return true; } return false; };
 
-    // 2. 盈利与资本回报 (20%)
-    let sProfit = 55;
-    if (m.roic != null) sProfit = clamp(38 + m.roic * 2.4, 15, 96);
-    else if (m.roe != null) sProfit = clamp(38 + m.roe * 2.1, 15, 95);
-    if (m.gmDelta != null) sProfit = clamp(sProfit + clamp(m.gmDelta * 2, -8, 8), 15, 98);
+    // 1. 成长动能 (20%)：历史营收/净利 CAGR + 最新增速 + 一致预期 NTM 增速
+    let sGrowth = 52;
+    const gNotes = [];
+    if (has(m.revCagr)) {
+      sGrowth = clamp(46 + m.revCagr * 1.7, 15, 94);
+      gNotes.push(`营收CAGR ${m.revCagr.toFixed(1)}%`);
+    }
+    if (has(m.niCagr)) {
+      sGrowth = clamp(sGrowth * 0.65 + clamp(46 + m.niCagr * 1.4, 15, 95) * 0.35, 15, 95);
+      gNotes.push(`净利CAGR ${m.niCagr.toFixed(1)}%`);
+    }
+    if (has(val.impliedGrowth)) {
+      sGrowth = clamp(sGrowth * 0.58 + clamp(48 + val.impliedGrowth * 1.45, 15, 96) * 0.42, 15, 96);
+      gNotes.push(`NTM预期 ${val.impliedGrowth.toFixed(1)}%`);
+    }
 
-    // 3. 现金流造血 (20%)
-    let sCash = 55;
-    if (m.ocfToNi != null) sCash = clamp(42 + Math.min(1.5, m.ocfToNi) * 34, 15, 92);
-    if (m.fcfMargin != null) sCash = clamp(sCash * 0.6 + clamp(50 + m.fcfMargin * 2.2, 15, 95) * 0.4, 15, 96);
+    // 2. 盈利护城河 (20%)：经济利差 (ROIC−WACC / 金融股 ROE−Ke) + 毛利率趋势
+    let sProfit = 52;
+    const pNotes = [];
+    if (has(m.roicSpread)) {
+      sProfit = clamp(54 + m.roicSpread * 2.6, 15, 96);
+      pNotes.push(`${m.isFinancial ? 'ROE−Ke' : 'ROIC−WACC'} ${m.roicSpread >= 0 ? '+' : ''}${m.roicSpread.toFixed(1)}pct`);
+    } else if (has(m.roe)) {
+      sProfit = clamp(38 + m.roe * 2.1, 15, 95);
+      pNotes.push(`ROE ${m.roe.toFixed(1)}%`);
+    }
+    if (has(m.gmDelta)) {
+      sProfit = clamp(sProfit + clamp(m.gmDelta * 1.8, -8, 8), 15, 98);
+      pNotes.push(`3年毛利变动 ${m.gmDelta >= 0 ? '+' : ''}${m.gmDelta.toFixed(1)}pct`);
+    }
 
-    // 4. 财务堡垒与排雷 (15%)
-    let sFortress = 60;
-    if (m.fScore != null) sFortress = clamp(22 + m.fScore * 8.2, 20, 96);
-    if (m.debtToAsset != null && m.debtToAsset > 72) sFortress = Math.max(20, sFortress - 12);
-    if (m.netCash != null && m.netCash > 0) sFortress = Math.min(98, sFortress + 5);
+    // 3. 现金造血与股东回报 (20%)：收现比 + FCF 利润率 + FCF 收益率 + 股息率（金融股切换股息率+ROE稳健度）
+    let sCash = 52;
+    const cNotes = [];
+    if (m.isFinancial) {
+      if (has(m.dy)) {
+        sCash = clamp(45 + m.dy * 7.5, 25, 94);
+        cNotes.push(`股息率 ${m.dy.toFixed(2)}%`);
+      }
+      if (m.roe != null) {
+        sCash = clamp(sCash * 0.65 + clamp(40 + m.roe * 2.5, 20, 92) * 0.35, 20, 95);
+        cNotes.push(`金融ROE ${m.roe.toFixed(1)}%`);
+      }
+    } else {
+      if (has(m.ocfToNi)) {
+        sCash = clamp(40 + Math.min(1.5, Math.max(0, m.ocfToNi)) * 34, 15, 92);
+        cNotes.push(`收现比 ${m.ocfToNi.toFixed(2)}×`);
+      }
+      if (has(m.fcfMargin)) {
+        sCash = clamp(sCash * 0.60 + clamp(48 + m.fcfMargin * 2.1, 15, 95) * 0.40, 15, 95);
+        cNotes.push(`FCF率 ${m.fcfMargin.toFixed(1)}%`);
+      }
+      if (m.fcfYield != null && m.fcfYield > 0) {
+        sCash = clamp(sCash + clamp((m.fcfYield - 3) * 1.4, -4, 8), 15, 98);
+        cNotes.push(`FCF Yield ${m.fcfYield.toFixed(1)}%`);
+      }
+      if (m.dy != null && m.dy >= 2) {
+        sCash = clamp(sCash + Math.min(5, (m.dy - 1.5) * 1.2), 15, 98);
+        cNotes.push(`股息率 ${m.dy.toFixed(1)}%`);
+      }
+    }
 
-    // 5. 估值安全边际 (15%)
-    let sVal = 55;
-    if (val.compUpside != null) sVal = clamp(55 + val.compUpside * 1.15, 15, 95);
-    if (val.pePct != null) sVal = clamp(sVal * 0.55 + (100 - val.pePct) * 0.45, 15, 96);
+    // 4. 财务堡垒与排雷 (15%)：F-Score + 应计比率 + 商誉风险 + 净现金（金融股豁免高负债率惩罚）
+    let sFortress = 56;
+    const fNotes = [];
+    if (has(m.fScore)) {
+      sFortress = clamp(24 + m.fScore * 8.0, 20, 95);
+      fNotes.push(`F-Score ${m.fScore}/9`);
+    }
+    if (!m.isFinancial) {
+      if (m.debtToAsset != null && m.debtToAsset > 72) {
+        sFortress = Math.max(18, sFortress - 10);
+        fNotes.push(`高负债 ${m.debtToAsset.toFixed(0)}%`);
+      }
+      if (m.netCash != null && m.netCash > 0) {
+        sFortress = Math.min(98, sFortress + 5);
+        fNotes.push('净现金');
+      }
+    } else {
+      fNotes.push('金融杠杆豁免');
+    }
+    if (has(m.accrualRatio) && m.accrualRatio > 0.06) {
+      sFortress = Math.max(18, sFortress - 8);
+      fNotes.push(`高应计 ${(m.accrualRatio * 100).toFixed(1)}%`);
+    }
+    if (m.goodwillToEq != null && m.goodwillToEq > 25) {
+      sFortress = Math.max(18, sFortress - 6);
+      fNotes.push(`商誉/净资产 ${m.goodwillToEq.toFixed(0)}%`);
+    }
 
-    // 6. 预期动能与修正 (10%)
-    let sRev = 58;
+    // 5. 估值安全边际 (15%)：多方法综合空间 + 5 年分位 + PVGO 泡沫约束
+    let sVal = 52;
+    const vNotes = [];
+    if (has(val.compUpside)) {
+      sVal = clamp(54 + val.compUpside * 1.15, 15, 94);
+      vNotes.push(`综合空间 ${val.compUpside >= 0 ? '+' : ''}${val.compUpside.toFixed(1)}%`);
+    }
+    const pctAnchor = m.isFinancial && val.pbPct != null ? val.pbPct : val.pePct;
+    if (has(pctAnchor)) {
+      sVal = clamp(sVal * 0.58 + (100 - pctAnchor) * 0.42, 15, 96);
+      vNotes.push(`5年分位 ${pctAnchor}%`);
+    }
+    if (val.pvgo != null && val.pvgo > 70) {
+      sVal = Math.max(15, sVal - 6);
+      vNotes.push(`高PVGO ${val.pvgo.toFixed(0)}%`);
+    }
+
+    // 6. 预期动能与修正 (10%)：优先使用 3Y PIT revisions.json + Live.revisions（杜绝用 tpMean/price 重复计分！）
+    let sRev = 54;
+    const rNotes = [];
+    const rev3 = crossMod && crossMod.revision3y;
     if (revData && revData.breadth && revData.breadth.net != null) {
-      sRev = clamp(58 + revData.breadth.net * 32, 20, 95);
-    } else if (val.tpMean && val.price) {
-      sRev = clamp(55 + (val.tpMean / val.price - 1) * 100 * 1.1, 20, 95);
+      has(revData.breadth.net);
+      sRev = clamp(56 + revData.breadth.net * 32 + clamp((revData.magnitude || 0) * 1.2, -10, 10), 18, 95);
+      rNotes.push(`广度净值 ${(revData.breadth.net * 100).toFixed(0)}%`);
+    } else if (rev3 && (rev3.rev_90d != null || rev3.rev_30d != null || rev3.score != null)) {
+      const rv = rev3.rev_90d != null ? rev3.rev_90d : rev3.rev_30d;
+      if (rv != null) {
+        has(rv);
+        sRev = clamp(55 + rv * 2.2, 18, 95);
+        rNotes.push(`PIT预期修正 ${rv >= 0 ? '+' : ''}${rv.toFixed(1)}%`);
+      } else if (rev3.score != null) {
+        has(rev3.score);
+        sRev = clamp(rev3.score, 18, 95);
+        rNotes.push(`修正得分 ${Math.round(rev3.score)}`);
+      }
+    } else if (m.opLev != null) {
+      // 无外部研报修正数据时，用内生经营杠杆 + 单季盈利加速替代，不重复计算目标价空间
+      sRev = clamp(52 + clamp(m.opLev, -2, 3) * 8, 25, 85);
+      rNotes.push(`内生经营杠杆 ${m.opLev.toFixed(2)}×`);
+    } else {
+      rNotes.push('缺修正序列·中性基准');
     }
 
     const total = Math.round(
       sGrowth * 0.20 + sProfit * 0.20 + sCash * 0.20 + sFortress * 0.15 + sVal * 0.15 + sRev * 0.10
     );
+    const completeness = Math.round(clamp(availableSignals / totalSignals, 0, 1) * 100);
 
     let verdict, cls;
     if (total >= 76 && (val.compUpside == null || val.compUpside >= 5)) {
@@ -1008,14 +1431,15 @@ window.DeepEngine = (() => {
     }
 
     return {
-      total, verdict, cls,
+      total, verdict, cls, completeness,
+      mode: m.isFinancial ? '金融机构适配口径' : '通用企业口径',
       dims: [
-        { k: 'growth',   name: '成长动能', w: 20, v: Math.round(sGrowth) },
-        { k: 'profit',   name: '盈利护城河', w: 20, v: Math.round(sProfit) },
-        { k: 'cash',     name: '现金造血', w: 20, v: Math.round(sCash) },
-        { k: 'fortress', name: '财务堡垒', w: 15, v: Math.round(sFortress) },
-        { k: 'val',      name: '估值安全', w: 15, v: Math.round(sVal) },
-        { k: 'revision', name: '预期动能', w: 10, v: Math.round(sRev) },
+        { k: 'growth',   name: '成长动能', w: 20, v: Math.round(sGrowth),   note: gNotes.join(' · ') || '基础中性' },
+        { k: 'profit',   name: '盈利护城河', w: 20, v: Math.round(sProfit), note: pNotes.join(' · ') || '基础中性' },
+        { k: 'cash',     name: '现金造血', w: 20, v: Math.round(sCash),     note: cNotes.join(' · ') || '基础中性' },
+        { k: 'fortress', name: '财务堡垒', w: 15, v: Math.round(sFortress), note: fNotes.join(' · ') || '基础中性' },
+        { k: 'val',      name: '估值安全', w: 15, v: Math.round(sVal),      note: vNotes.join(' · ') || '基础中性' },
+        { k: 'revision', name: '预期动能', w: 10, v: Math.round(sRev),      note: rNotes.join(' · ') || '基础中性' },
       ],
     };
   }
@@ -1023,23 +1447,29 @@ window.DeepEngine = (() => {
   /* -------------------- 主入口：并行拉取 + 全量深度分析 -------------------- */
   async function analyze(rawTicker, onProgress) {
     const step = msg => { if (typeof onProgress === 'function') onProgress(msg); };
+    // 先尝试预热 1,501 统一股票池以支持全市场中文简称检索
+    const storesPromise = loadCrossModuleStores().then(st => {
+      if (st && st.univ && !_univList.length) indexUniverse(st.univ);
+      return st;
+    });
+    const stores = await storesPromise.catch(() => null);
+
     const sym = parseTicker(rawTicker);
     if (!sym || sym.kind === 'index') {
       throw new Error('请输入有效的 A股 / 港股 / 美股个股代码或简称（如 002475、00700、NVDA）');
     }
     const dossier = DeepDossiers.find(sym);
-    step(`正在解析 ${sym.code}（${MARKET_PARAMS[sym.mkt].label}）并抓取实时行情与一致预期…`);
+    step(`正在解析 ${sym.code}（${MARKET_PARAMS[sym.mkt].label}）并抓取实时行情、L1 汇率与一致预期…`);
 
     const [q, rates] = await Promise.all([
       Live.quote(sym).catch(() => null),
-      Live.fx().catch(() => ({ USD: 1, CNY: 7.1, HKD: 7.8 })),
+      getUnifiedRates(),
     ]);
     if (!q && !dossier) throw new Error(`未获取到 ${sym.code} 的行情数据，请确认代码是否正确`);
 
-    step(`正在并行拉取 ${q && q.name ? q.name : sym.code} 三大财务报表、5年估值带、分部结构与同业横截面…`);
+    step(`正在并行拉取 ${q && q.name ? q.name : sym.code} 三大财务报表、5年复权估值带、分部结构与同业横截面…`);
     const fund = await Live.fundamentals(sym, q).catch(() => null);
 
-    // 关键架构优化：将财报期(rep)与K线估值序列(ser)完全解耦，避免单接口抖动连带拖垮单季动能图与5年估值带
     const [rep, stmtPack, segments, profile, peers, revData] = await Promise.all([
       fetchReportsResilient(sym, q).catch(() => ({ ttm: [], periods: [] })),
       fetchStatements(sym).catch(() => ({ annual: [], stmtCur: sym.cur })),
@@ -1056,7 +1486,7 @@ window.DeepEngine = (() => {
       usedFallback = true;
     }
 
-    const stmtCur = resolveReportCurrency(sym, annual, fund, rates);
+    const stmtCur = resolveReportCurrency(sym, annual, rep, fund, rates);
     const ser = await buildSeriesResilient(sym, q, fund, rep, annual, stmtCur, rates);
 
     const bands = {};
@@ -1071,19 +1501,26 @@ window.DeepEngine = (() => {
 
     const m = computeMetrics(sym, q, fund, annual, stmtCur, rates);
     const finalSegments = segments || (DeepDossiers.builtinSegments ? DeepDossiers.builtinSegments(sym, m.last && m.last.rev) : null);
+
     if (peers && peers.list) {
-      // 过滤港股人民币双柜台代码 (8xxxx)，避免同业表中重复出现双柜台干扰主柜台
-      peers.list = peers.list.filter(x => !/^HKEX:8\d{4}$/.test(String(x.tv || '')));
+      // 过滤港股人民币双柜台代码 (8xxxx)，并将同业 netDebt 统一换算至目标币种
+      peers.list = peers.list
+        .filter(x => !/^HKEX:8\d{4}$/.test(String(x.tv || '')))
+        .map(x => Object.assign({}, x, {
+          netDebtQuote: x.netDebt != null ? convertCur(x.netDebt, x.ccy || sym.cur, sym.cur, rates) : null,
+        }));
     }
+
+    const crossMod = lookupCrossModule(stores, sym);
     const val = runValuation(sym, q, fund, bands, m, peers, rates);
-    const score = computeScore(m, val, revData);
+    const score = computeScore(m, val, revData, crossMod);
     const name = (q && q.name) || (profile && profile.name) || (dossier && '立讯精密') || sym.code;
     const qual = DeepDossiers.buildAutoQualitative({ sym, name, m, val, score, fund, dossier });
 
     return {
       sym, name, q, fund, rates, ser, bands, qPanel,
       annual, stmtCur, usedFallback,
-      segments: finalSegments, profile, peers, revData,
+      segments: finalSegments, profile, peers, revData, crossMod,
       m, val, score, qual, dossier,
       mp: MARKET_PARAMS[sym.mkt],
       generatedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
@@ -1092,13 +1529,13 @@ window.DeepEngine = (() => {
 
   /* -------------------- 导出：Markdown 研报 & CSV -------------------- */
   function buildMarkdown(res) {
-    const { sym, name, mp, q, m, val, score, qual } = res;
+    const { sym, name, mp, m, val, score, qual } = res;
     const f1 = v => (v != null && isFinite(v)) ? v.toFixed(1) : '—';
     const f2 = v => (v != null && isFinite(v)) ? v.toFixed(2) : '—';
     const lines = [
       `# ${name} (${sym.code}) · 机构级八维深度基本面研究报告`,
       ``,
-      `- **市场 / 币种**：${mp.label} / ${sym.cur}（财报原币：${m.stmtCur}）`,
+      `- **市场 / 币种**：${mp.label} / ${sym.cur}（财报原币：${m.stmtCur} · 评分口径：${score.mode} · 完整度 ${score.completeness}%）`,
       `- **最新现价**：${mp.sym}${f2(val.price)} ｜ **综合基本面评分**：${score.total}/100（${score.verdict}）`,
       `- **多方法合理估值区间**：${mp.sym}${f2(val.compLow)} – ${mp.sym}${f2(val.compHigh)}（中枢 ${mp.sym}${f2(val.compMid)}，空间 ${val.compUpside != null ? (val.compUpside >= 0 ? '+' : '') + f1(val.compUpside) + '%' : '—'}）`,
       `- **生成时间**：${res.generatedAt}`,
@@ -1111,21 +1548,24 @@ window.DeepEngine = (() => {
       `|---|---|---|---|`,
       `| 营收复合增速 | ${f1(m.revCagr)}% | 归母净利复合增速 | ${f1(m.niCagr)}% |`,
       `| 毛利率 / 营业利润率 | ${f1(m.gm)}% / ${f1(m.om)}% | 归母净利率 | ${f1(m.nm)}% |`,
-      `| ROE / ROIC | ${f1(m.roe)}% / ${f1(m.roic)}% | ROIC−WACC 利差 | ${f1(m.roicSpread)}% |`,
+      `| ROE / ROIC (平均口径) | ${f1(m.roe)}% / ${f1(m.roic)}% | 经济利差 | ${f1(m.roicSpread)}pct |`,
       `| 净利收现比 (OCF/NI) | ${f2(m.ocfToNi)}× | FCF 利润率 / 收益率 | ${f1(m.fcfMargin)}% / ${f1(m.fcfYield)}% |`,
-      `| Piotroski F-Score | ${m.fScore != null ? m.fScore + '/9' : '—'} | 现金循环周期 (CCC) | ${m.ccc != null ? Math.round(m.ccc) + ' 天' : '—'} |`,
+      `| EV/EBITDA / PEG | ${f1(m.evToEbitda)}× / ${f2(val.peg)}× | Piotroski F-Score | ${m.fScore != null ? m.fScore + '/9' : '—'} |`,
       `| NTM PE (5年分位) | ${f1(val.curPe)}× (${val.pePct != null ? val.pePct + '%' : '—'}) | 零增长 EPV / PVGO | ${mp.sym}${f2(val.epvPerShare)} / ${f1(val.pvgo)}% |`,
       ``,
-      `## 三、市场预期差 (Variant Perception)`,
+      `## 三、六维基本面评分明细`,
+      ...score.dims.map(d => `- **${d.name} (${d.w}%)**：${d.v}/100（${d.note}）`),
+      ``,
+      `## 四、市场预期差 (Variant Perception)`,
       ...qual.variantPerception.map((v, idx) => `${idx + 1}. **市场共识**：${v.consensus}\n   **深度预期差**：${v.variant}`),
       ``,
-      `## 四、核心催化剂与下行风险`,
+      `## 五、核心催化剂与下行风险`,
       `### 催化剂`,
       ...qual.catalysts.map(c => `- [${c.window} · 影响:${c.impact}] **${c.title}**：${c.desc}`),
       `### 核心风险`,
       ...qual.risks.map(r => `- [级别:${r.level}] **${r.title}**：${r.desc}`),
       ``,
-      `## 五、可证伪观察清单 (Falsification KPIs)`,
+      `## 六、可证伪观察清单 (Falsification KPIs)`,
       ...qual.falsification.map(f => `- **${f.metric}**（证伪阈值：${f.threshold}）：${f.meaning}`),
       ``,
       `> 免责声明：本报告基于公开市场与财报数据在本地计算生成，仅供投研参考，不构成任何证券买卖建议。`,
@@ -1134,7 +1574,7 @@ window.DeepEngine = (() => {
   }
 
   function buildCSV(res) {
-    const header = ['年份', '营业收入(亿)', '归母净利润(亿)', '毛利率(%)', '营业利润率(%)', '净利率(%)', '研发费用率(%)', 'ROE(%)', 'ROIC(%)', '经营现金流(亿)', '资本开支(亿)', '自由现金流(亿)', '收现比(x)', '资产负债率(%)', 'CCC(天)'];
+    const header = ['年份', '营业收入(亿)', '归母净利润(亿)', '毛利率(%)', '营业利润率(%)', '净利率(%)', '研发费用率(%)', 'ROE(%)', 'ROIC(%)', 'EBITDA(亿)', '经营现金流(亿)', '资本开支(亿)', '自由现金流(亿)', '收现比(x)', '资产负债率(%)', 'CCC(天)'];
     const fmt = (v, d = 2) => (v != null && isFinite(v)) ? Number(v).toFixed(d) : '';
     const rows = res.m.rows.map(r => [
       r.year,
@@ -1142,6 +1582,7 @@ window.DeepEngine = (() => {
       fmt(r.ni != null ? r.ni / 1e8 : null),
       fmt(r.gm, 1), fmt(r.om, 1), fmt(r.nm, 1), fmt(r.rdR, 1),
       fmt(r.roe, 1), fmt(r.roic, 1),
+      fmt(r.ebitda != null ? r.ebitda / 1e8 : null),
       fmt(r.cfo != null ? r.cfo / 1e8 : null),
       fmt(r.capex != null ? r.capex / 1e8 : null),
       fmt(r.fcf != null ? r.fcf / 1e8 : null),
@@ -1152,6 +1593,7 @@ window.DeepEngine = (() => {
 
   return {
     analyze, runValuation, parseTicker, buildMarkdown, buildCSV,
+    loadCrossModuleStores, indexUniverse, clearMemoryCache,
     MARKET_PARAMS, convertCur,
   };
 })();
