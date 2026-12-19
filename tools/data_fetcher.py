@@ -171,15 +171,15 @@ def fetch_kline_unified(code, market, days=850, ref_px=None):
     """
     Unified OHLCV K-line fetcher with automatic fallback & 15x split-sanity verification:
       - US: Yahoo Finance v8 -> Nasdaq Historical API
-      - HK: Tencent hkfqkline -> Yahoo Finance v8
+      - HK: Yahoo Finance v8 (split-adjusted) -> Tencent hkfqkline
       - A:  Yahoo Finance v8 -> Tencent fqkline -> Sina K-line
     """
     yf_sym = to_yf_symbol(code, market)
     rng = "3y" if days <= 860 else "5y"
     if market == "HK":
         chain = [
-            lambda: fetch_tencent_kline(code, "HK", days=days),
             lambda: fetch_yahoo_kline(yf_sym, rng=rng),
+            lambda: fetch_tencent_kline(code, "HK", days=days),
         ]
     elif market == "A":
         chain = [

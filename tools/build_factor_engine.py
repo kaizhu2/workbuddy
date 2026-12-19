@@ -699,16 +699,50 @@ def main():
 
     hk_dates, hk_chart = short_hk.get("chart_dates") or [], short_hk.get("chart") or {}
     hk_sr_daily = {}
+    hk_fallback_seq = {}
+    hk_to_map = {}
     for x in uni["hk"]:
         cid, arr = x["code"], (hk_chart.get(x["code"]) or [])
-        seq, srmap = [], {}
+        seq, srmap, tomap = [], {}, {}
         for i, dt in enumerate(hk_dates):
             if i >= len(arr): break
             r = arr[i]
-            if r[0] and r[0] > 0: seq.append((dt, float(r[0]), float(r[2] or 0.0)))
+            if r[0] and r[0] > 0:
+                to_v = float(r[2] or 0.0)
+                seq.append((dt, float(r[0]), to_v))
+                tomap[dt] = to_v
             if len(r) > 1 and r[1] is not None: srmap[dt] = float(r[1])
-        if seq: px_daily[cid] = seq
+        if seq: hk_fallback_seq[cid] = seq
         if srmap: hk_sr_daily[cid] = srmap
+        if tomap: hk_to_map[cid] = tomap
+
+    from tools.data_fetcher import fetch_yahoo_kline as _df_yf_kline
+    print(f"[OHLCV HK] Fetching split-adjusted 3y Yahoo Finance v8 daily closes for {len(uni['hk'])} HK stocks...")
+    def _one_hk_yf(item):
+        c5 = item["code"]
+        bars = _df_yf_kline(f"{int(c5):04d}.HK", rng="3y")
+        if not bars:
+            return c5, []
+        tom = hk_to_map.get(c5) or {}
+        out = []
+        for b in bars:
+            d0, c0 = b["d"], float(b["c"])
+            if d0 >= START_ISO and c0 > 0:
+                to_v = tom.get(d0)
+                if to_v is None or to_v <= 0:
+                    to_v = float(b.get("v") or 0.0) * c0
+                out.append((d0, c0, to_v))
+        return c5, out
+
+    hk_yf_ok = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
+        for c5, yseq in ex.map(_one_hk_yf, uni["hk"]):
+            if len(yseq) >= 5:
+                px_daily[c5] = yseq
+                hk_yf_ok += 1
+            elif c5 in hk_fallback_seq:
+                px_daily[c5] = hk_fallback_seq[c5]
+    print(f"[OHLCV HK] Split-adjusted Yahoo v8 loaded for {hk_yf_ok}/{len(uni['hk'])} HK stocks")
 
     weekly_close = {}
     weekly_close_t1 = {}  # Next trading day close for T+1 execution check
@@ -1074,7 +1108,10 @@ def main():
         pf_list = pit_fin.get(cid) or []
         mac_arr = us_macro_w if mkt == "US" else cn_macro_w
 
+        first_trade_dt = seq_dates[0] if seq_dates else None
         for wi, dt in enumerate(week_dates):
+            if not first_trade_dt or dt < first_trade_dt:
+                continue
             dto = datetime.date.fromisoformat(dt)
             raw_panel[cid]["macro_regime"][wi] = mac_arr[wi]
             raw_panel[cid]["etf_flow"][wi] = etf_arr[wi]
@@ -1780,9 +1817,19 @@ def main():
             "mc": mc, "fpe": fpe, "sc": comp_now, "chg4": chg4,
             "rt": rt, "rk": rk, "cov": len(latest_dims), "bull": bulls, "bear": bears, "d": latest_dims,
         })
-        st_hist = {"comp": comp_panel[cid]}
+        wc_arr = weekly_close.get(cid)
+        first_px_wi = next((i for i, v in enumerate(wc_arr) if v is not None), None) if wc_arr else None
+        def mask_pre_ipo(arr):
+            if first_px_wi is None:
+                return [None] * len(arr)
+            if first_px_wi == 0:
+                return arr
+            return [None] * first_px_wi + list(arr[first_px_wi:])
+        st_hist = {"comp": mask_pre_ipo(comp_panel[cid])}
+        if wc_arr and first_px_wi is not None:
+            st_hist["px"] = [round(float(v), 2) if v is not None else None for v in wc_arr]
         for dk in DIM_KEYS:
-            arr = disp_panel[cid][dk]
+            arr = mask_pre_ipo(disp_panel[cid][dk])
             if any(x is not None for x in arr): st_hist[dk] = arr
         hist_by_mkt[mkt][cid] = st_hist
 

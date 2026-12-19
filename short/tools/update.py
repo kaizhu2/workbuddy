@@ -62,9 +62,16 @@ def pending_weekdays(last_iso, max_back=10):
 
 # ---------- 港股前复权日线收盘价（腾讯 fqkline） ----------
 def fetch_hk_qfq_prices(codes, days=15):
-    """返回 {code: {date: close_price}}"""
+    """返回 {code: {date: close_price}} (Yahoo v8 primary split-adjusted -> Tencent fallback)"""
     res = {}
+    rng = '1mo' if days <= 25 else ('6mo' if days <= 130 else '3y')
     def one(c):
+        try:
+            bars = _df_yahoo_kline(f"{int(c):04d}.HK", rng=rng)
+            if bars:
+                return c, {b['d']: round(float(b['c']), 4) for b in bars if b.get('c', 0) > 0}
+        except Exception:
+            pass
         try:
             url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=hk{c},day,,,{days},qfq"
             j = json.loads(get(url, tries=2, timeout=12).decode('utf-8', 'ignore'))
