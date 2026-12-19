@@ -127,7 +127,7 @@ def latest_non_null(arr):
     return None
 
 
-def build_macro_snapshot():
+def build_macro_snapshot(fx_gov=None):
     m = load_json("macro/data.json")
     if not m:
         return {}
@@ -152,14 +152,17 @@ def build_macro_snapshot():
     cpi = {"v": round(float(cpi_obj["last"]), 2), "d": cpi_obj.get("date", "")} if cpi_obj.get("last") is not None else None
 
     cny_val = None
-    cny = m.get("cny") or {}
-    if isinstance(cny, dict) and cny.get("last") is not None:
-        cny_val = round(float(cny["last"]), 4)
-    elif isinstance(m.get("fx"), list):
-        for x in m["fx"]:
-            if "CNY" in str(x.get("en", "")).upper() or "CNY" in str(x.get("code", "")).upper():
-                cny_val = x.get("price")
-                break
+    if isinstance(fx_gov, dict) and fx_gov.get("USDCNY") is not None:
+        cny_val = round(float(fx_gov["USDCNY"]), 4)
+    else:
+        cny = m.get("cny") or {}
+        if isinstance(cny, dict) and cny.get("last") is not None:
+            cny_val = round(float(cny["last"]), 4)
+        elif isinstance(m.get("fx"), list):
+            for x in m["fx"]:
+                if "CNY" in str(x.get("en", "")).upper() or "CNY" in str(x.get("code", "")).upper():
+                    cny_val = x.get("price")
+                    break
 
     gold_val = None
     for x in (m.get("cmd") or []):
@@ -185,7 +188,10 @@ def build_macro_snapshot():
         "t10y2y": t10y2y,
         "hy_oas": hy_oas,
         "cpi_yoy": cpi,
+        "sofr": last_ind("SOFR"),
+        "ig_oas": last_ind("BAMLC0A0CM"),
         "usdcny": cny_val,
+        "usdcny_asof": (fx_gov or {}).get("asof") if isinstance(fx_gov, dict) else None,
         "gold": gold_val,
     }
 
@@ -537,12 +543,11 @@ def build_stocks_index(today_iso):
 def build_l3_snapshot():
     now_cn = datetime.datetime.now(CN_TZ)
     today_iso = now_cn.strftime("%Y-%m-%d")
-    macro = build_macro_snapshot()
+    l1 = load_json("shared/l1-governance.json")
+    macro = build_macro_snapshot(l1.get("fx"))
     cal_upcoming = build_calendar_upcoming(today_iso)
     stocks, asof, sp_dates = build_stocks_index(today_iso)
     asof["macro"] = macro.get("updated") or ""
-
-    l1 = load_json("shared/l1-governance.json")
     fx = l1.get("fx") or {}
 
     payload = {

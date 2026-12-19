@@ -51,6 +51,7 @@
   </div>
 
   <div class="kpis" id="trKpis" style="margin-bottom:16px"></div>
+  <div class="panel pad" id="riskBar" style="margin-bottom:14px;padding:10px 14px;font-size:12.5px;display:flex;flex-wrap:wrap;gap:14px;align-items:center"></div>
 
   <!-- 1. LONG ONLY -->
   <div class="panel pad" style="margin-bottom:16px;border-left:4px solid #0d9488">
@@ -149,6 +150,17 @@
       '<div class="kpi"><div class="k">Long-Short 多空剪刀差</div><div class="v num pos">+' + m.ls_spread + ' 分</div><div class="s">多头均分 ' + m.ls_long_avg + ' vs 空头 ' + m.ls_short_avg + '</div></div>' +
       '<div class="kpi"><div class="k">同行业配对机会</div><div class="v num">' + m.sector_pairs.length + ' 组</div><div class="s">行业中性 · 剔除板块 Beta</div></div>' +
       '<div class="kpi"><div class="k">最优持仓周期</div><div class="v" style="font-size:15px;font-weight:700">4 周（次选 2 周）</div><div class="s">4W 多空净年化 +30.55% · 夏普 1.50</div></div>';
+    var rk = m.risk_model || {};
+    var rl = rk.lo || {}, rs = rk.ls || {};
+    var secTxt = (rl.top_sectors || []).map(function (x) { return esc(x.s) + ' ' + x.wt + '%'; }).join(' · ');
+    var rb = document.getElementById('riskBar');
+    if (rb && rl.ann_vol != null) {
+      rb.innerHTML = '<b>组合事前风控（60日协方差）：</b>' +
+        '<span>LO 年化波动 <b>' + rl.ann_vol + '%</b> · 95% 4周VaR <b class="neg">-' + rl.var95_4w + '%</b> · 有效持仓 <b>' + rl.eff_n + '</b>只（单股上限10%）</span>' +
+        '<span class="mut">|</span>' +
+        '<span>LS 对冲波动 <b>' + (rs.ann_vol || '—') + '%</b> · 95% 4周VaR <b class="neg">-' + (rs.var95_4w || '—') + '%</b></span>' +
+        (secTxt ? ('<span class="mut">|</span><span>LO 前三行业暴露：<b>' + secTxt + '</b></span>') : '');
+    }
 
     document.getElementById('loBody').innerHTML = m.long_only.map(function (r, i) {
       var chg = r.chg4 != null ? ((r.chg4 > 0 ? '+' : '') + r.chg4.toFixed(1)) : '—';

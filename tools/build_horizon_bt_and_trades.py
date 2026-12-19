@@ -370,6 +370,14 @@ def main():
             conv = max(1.0, (r["sc"] - 50.0))
             raw_ws.append(conv / vol)
         tot_w = sum(raw_ws) or 1.0
+        # Enforce 10% max single-stock cap (iterative normalize)
+        norm_ws = [w / tot_w for w in raw_ws]
+        for _ in range(5):
+            norm_ws = [min(0.10, w) for w in norm_ws]
+            s_w = sum(norm_ws) or 1.0
+            norm_ws = [w / s_w for w in norm_ws]
+        raw_ws = norm_ws
+        tot_w = 1.0
         lo_out = []
         for r, rw in zip(lo_picks, raw_ws):
             vol = ann_vol_20d.get(r["c"], 32.0)
@@ -448,6 +456,44 @@ def main():
                 })
         pairs_out.sort(key=lambda x: -x["spread"])
 
+        # 4. Ex-Ante Portfolio Risk Model (60d daily return covariance -> Portfolio Vol, 95% 4W VaR, Eff-N, Top-3 Sectors)
+        def calc_ex_ante_risk(legs):
+            if not legs:
+                return {"ann_vol": 0.0, "var95_4w": 0.0, "eff_n": 0.0, "top_sectors": []}
+            # Build 60-day aligned return matrix from px_daily
+            r_vecs, w_vec = [], []
+            sec_w = defaultdict(float)
+            for item, sgn in legs:
+                c = item["c"]
+                wt = float(item.get("leg_wt", item.get("wt", 0.0))) / 100.0 * sgn
+                sec_w[item.get("s") or "综合"] += abs(wt)
+                seq = px_daily.get(c) or []
+                if len(seq) >= 25:
+                    pxs = np.array([x[1] for x in seq[-61:]], dtype=float)
+                    rets = np.diff(pxs) / np.where(pxs[:-1] > 0, pxs[:-1], 1.0)
+                    rets = np.clip(rets, -0.25, 0.25)
+                    if len(rets) < 60:
+                        rets = np.pad(rets, (60 - len(rets), 0), mode="constant")
+                    r_vecs.append(rets[-60:])
+                    w_vec.append(wt)
+            if len(r_vecs) >= 2:
+                mat = np.vstack(r_vecs)
+                wv = np.array(w_vec, dtype=float)
+                port_r = wv @ mat
+                ann_v = float(np.std(port_r)) * math.sqrt(252.0) * 100.0
+            else:
+                ann_v = 20.0
+            var95_4w = round(1.645 * ann_v / math.sqrt(13.0), 2)
+            abs_ws = [float(item.get("leg_wt", item.get("wt", 0.0))) / 100.0 for item, _ in legs]
+            hhi = sum(x * x for x in abs_ws)
+            eff_n = round(1.0 / hhi, 1) if hhi > 1e-6 else 0.0
+            tot_abs = sum(sec_w.values()) or 1.0
+            top_sec = [{"s": k, "wt": round(v / tot_abs * 100.0, 1)} for k, v in sorted(sec_w.items(), key=lambda kv: -kv[1])[:3]]
+            return {"ann_vol": round(ann_v, 1), "var95_4w": var95_4w, "eff_n": eff_n, "top_sectors": top_sec}
+
+        lo_risk = calc_ex_ante_risk([(x, 1.0) for x in lo_out])
+        ls_risk = calc_ex_ante_risk([(x, 1.0) for x in ls_long_out] + [(x, -1.0) for x in ls_short_out])
+
         avg_l_sc = round(float(np.mean([x["sc"] for x in ls_long_out])), 1) if ls_long_out else 0.0
         avg_s_sc = round(float(np.mean([x["sc"] for x in ls_short_out])), 1) if ls_short_out else 0.0
         return {
@@ -455,6 +501,7 @@ def main():
             "ls_long_avg": avg_l_sc,
             "ls_short_avg": avg_s_sc,
             "ls_spread": round(avg_l_sc - avg_s_sc, 1),
+            "risk_model": {"lo": lo_risk, "ls": ls_risk},
             "long_only": lo_out,
             "ls_long": ls_long_out,
             "ls_short": ls_short_out,

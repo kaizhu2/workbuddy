@@ -66,14 +66,15 @@ DIMENSIONS = [
     {"key": "ntm_val",         "name": "NTM估值",     "card": "peband",       "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
     {"key": "est_revision",    "name": "预期修正动量","card": "revisions",    "freq": "周频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
     {"key": "fundamental",     "name": "深度基本面",  "card": "fundamental",  "freq": "季频", "lag": "T+45/90d","markets": ["A", "HK", "US"],"group": "估值与基本面", "role": "pit"},
-    {"key": "fraud_quality",   "name": "财务质量",    "card": "fraud",        "freq": "季频", "lag": "财报后", "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "live_only"},
+    {"key": "fraud_quality",   "name": "财务质量",    "card": "fraud",        "freq": "季频", "lag": "财报后", "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
     {"key": "lockup",          "name": "解禁压力",    "card": "lockup",       "freq": "事件", "lag": "事前已知","markets": ["A", "HK", "US"],"group": "事件与催化", "role": "event"},
     {"key": "event_ann",       "name": "事件与公告",  "card": "events",       "freq": "事件", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "event"},
-    {"key": "insider_buyback", "name": "内部人与回购","card": "announcement", "freq": "事件", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "event"},
+    {"key": "insider_buyback", "name": "内部人与回购","card": "announcement", "freq": "季频/事件", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "pit"},
 ]
 DIM_KEYS = [d["key"] for d in DIMENSIONS]
 EVENT_DIMS = {"lockup", "event_ann"}
-CONT_DIMS = [d["key"] for d in DIMENSIONS if d["role"] in ("pit", "live_only")]
+CONT_DIMS = [d["key"] for d in DIMENSIONS if d["role"] == "pit"]
+LIVE_OVERLAY_DIMS = {"ccass", "option"}
 
 
 def load_json(rel):
@@ -1002,6 +1003,13 @@ def main():
             # Macro regime displayed raw (weight = 0)
             for c in mcids:
                 disp_panel[c]["macro_regime"][wi] = raw_panel[c]["macro_regime"][wi]
+                # Live-only overlays (ccass, option): 0% main weight, capped +-0.25 sigma live nudge on last_wi only
+                for ldk in LIVE_OVERLAY_DIMS:
+                    lv = raw_panel[c][ldk][wi]
+                    if lv is not None:
+                        disp_panel[c][ldk][wi] = lv
+                        if wi == last_wi and abs(lv - 50.0) >= 3.0:
+                            z_panel[c][ldk][wi] = float(np.clip((lv - 50.0) / 80.0, -0.25, 0.25))
                 # Event overlays: convert deviation from 50 directly to capped +-0.45 sigma Z-overlay!
                 for edk in EVENT_DIMS:
                     ev = raw_panel[c][edk][wi]
@@ -1038,16 +1046,16 @@ def main():
         },
         "HK": {
             "macro_beta": 0.04, "sector_crowding": 0.04, "etf_flow": 0.04,
-            "jijin": 0.04, "hkconnect": 0.06, "ccass": 0.05,
-            "technical": 0.12, "flow_liq": 0.07, "short": 0.06, "option": 0.03,
-            "ah_premium": 0.05, "ntm_val": 0.11, "est_revision": 0.10,
-            "fundamental": 0.07, "fraud_quality": 0.06, "insider_buyback": 0.06,
+            "jijin": 0.05, "hkconnect": 0.07,
+            "technical": 0.14, "flow_liq": 0.08, "short": 0.06,
+            "ah_premium": 0.05, "ntm_val": 0.12, "est_revision": 0.11,
+            "fundamental": 0.07, "fraud_quality": 0.07, "insider_buyback": 0.06,
         },
         "US": {
             "macro_beta": 0.04, "sector_crowding": 0.04, "etf_flow": 0.05,
-            "f13": 0.08, "technical": 0.11, "flow_liq": 0.07, "short": 0.10, "option": 0.05,
-            "ntm_val": 0.12, "est_revision": 0.13, "fundamental": 0.09,
-            "fraud_quality": 0.06, "insider_buyback": 0.06,
+            "f13": 0.08, "technical": 0.12, "flow_liq": 0.07, "short": 0.11,
+            "ntm_val": 0.13, "est_revision": 0.14, "fundamental": 0.09,
+            "fraud_quality": 0.07, "insider_buyback": 0.06,
         },
     }
 
@@ -1190,7 +1198,7 @@ def main():
                 if den > 0:
                     z_c = num / den
                     # Add sparse event overlays directly in Z-space (capped +-0.60 total)
-                    ev_sum = sum((z_panel[c][edk][wi] or 0.0) for edk in EVENT_DIMS)
+                    ev_sum = sum((z_panel[c][edk][wi] or 0.0) for edk in EVENT_DIMS) + (sum((z_panel[c][ldk][wi] or 0.0) for ldk in LIVE_OVERLAY_DIMS) if wi == last_wi else 0.0)
                     z_c += float(np.clip(ev_sum, -0.60, 0.60))
                     raw_comp[c] = z_c
             # Re-standardize composite per market per week so ALL 3 markets have exact mean=50, std=15!
