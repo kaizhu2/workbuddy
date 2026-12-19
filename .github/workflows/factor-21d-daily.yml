@@ -57,6 +57,9 @@ jobs:
       - name: 3g 刷新中美港股3年PIT多因子深度基本面回测 (fundamental/data/backtest.json)
         run: python3 tools/build_fundamental_backtest.py || echo "warn - fundamental backtest partial"
 
+      - name: 3h 刷新中美港股3年PIT事件四支柱回测 (events/data/backtest.json)
+        run: python3 tools/build_events_backtest.py || echo "warn - events backtest partial"
+
       - name: 4/7 重算 24 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
         run: python3 -m tools.build_factor_engine
 

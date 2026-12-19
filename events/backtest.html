@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>事件驱动分析 · 中美港股事件因子回测</title>
+<meta name="description" content="A股、港股、美股 3 年严格 PIT 事件驱动四支柱拼接回测：业绩催化、供给排雷、资本回报与指数调样事件多维度验证。">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js?v=3"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/vendor/echarts.min.js"></script>
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<script src="../shared/unified-fetch.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<style>
+.eb-wrap{max-width:1360px;margin:0 auto;padding:18px 20px 44px}
+.eb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:14px 0}
+.eb-kpi{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px 14px}
+.eb-kpi .k{font-size:11.5px;color:var(--ink3,#64748b)}
+.eb-kpi .v{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.eb-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.eb-tab{padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--panel,#fff);color:var(--ink2,#475569);cursor:pointer;font-size:12.5px}
+.eb-tab.on{background:var(--ink,#0f172a);color:#fff;border-color:var(--ink,#0f172a);font-weight:600}
+.eb-card{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.eb-card h3{margin:0 0 8px;font-size:14px}
+.eb-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.eb-grid2{grid-template-columns:1fr}}
+table.ebt{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.ebt th,table.ebt td{padding:7px 9px;border-bottom:1px solid var(--line,#e2e8f0);text-align:left;white-space:nowrap}
+table.ebt th{background:var(--panel2,#f8fafc);font-size:11.5px;color:var(--ink3,#64748b)}
+table.ebt th.num,table.ebt td.num{text-align:right}
+.eb-pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600}
+.eb-hi{background:rgba(16,185,129,.14);color:#059669}
+.eb-lo{background:rgba(239,68,68,.14);color:#dc2626}
+.eb-neu{background:rgba(100,116,139,.12);color:var(--ink2,#475569)}
+.eb-note{font-size:12px;line-height:1.7;color:var(--ink2,#475569)}
+.eb-fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:8px}
+.eb-fbox{background:var(--panel2,#f8fafc);border:1px solid var(--line,#e2e8f0);border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.6}
+.eb-fbox b{display:block;margin-bottom:3px;color:var(--ink,#0f172a)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>事件分析 · 策略回测</span></a>
+    <nav id="nav">
+      <a href="./index.html">总览</a>
+      <a href="./backtest.html" class="on">事件回测</a>
+      <a href="../fundamental/backtest.html">基本面回测</a>
+      <a href="../conclusion/index.html">24维打分</a>
+    </nav>
+    <div class="asof"><span class="upd-stamp" id="meta">加载中...</span></div>
+  </div>
+</header>
+
+<div class="eb-wrap">
+  <div class="eb-card">
+    <h3>v4.0 事件驱动四支柱拼接体系（严格 PIT 披露滞后 + 指数时间衰减 + 对数频次压缩）</h3>
+    <div class="eb-note" id="formulaLead">加载中...</div>
+    <div class="eb-fgrid" id="formulaGrid"></div>
+  </div>
+
+  <div class="eb-tabs">
+    <button class="eb-tab on" data-m="ALL">全市场汇总</button>
+    <button class="eb-tab" data-m="HK">港股（四支柱强Alpha）</button>
+    <button class="eb-tab" data-m="A">A 股（业绩/指数/高送转）</button>
+    <button class="eb-tab" data-m="US">美股（稀疏事件参考）</button>
+  </div>
+
+  <div class="eb-kpis" id="kpis"></div>
+
+  <div class="eb-card">
+    <h3 id="chartTitle">样本外 4 周非重叠净值曲线（扣除双边 30 bps 成本）</h3>
+    <div id="btChart" style="height:340px"></div>
+  </div>
+
+  <div class="eb-card">
+    <h3>四支柱拼接模型 vs 单一事件支柱横向对比（IS 2024-01~2025-06 vs OOS 2025-06~2026-11，4周调仓，30bps）</h3>
+    <div style="overflow:auto"><table class="ebt" id="cmpTable"></table></div>
+  </div>
+
+  <div class="eb-card">
+    <h3 id="singleTitle">单事件类型 4 周超额收益实证审计（严格 PIT 滞后，按 OOS t 统计量排序）</h3>
+    <div style="overflow:auto"><table class="ebt" id="singleTable"></table></div>
+  </div>
+
+  <div class="eb-grid2">
+    <div class="eb-card">
+      <h3 id="topTitle">最新正面催化 Top 10（活跃事件得分）</h3>
+      <div style="overflow:auto"><table class="ebt" id="topTable"></table></div>
+    </div>
+    <div class="eb-card">
+      <h3 id="botTitle">最新负面排雷 Bottom 10（配售 / 解禁 / 盈警 / 剔除预警）</h3>
+      <div style="overflow:auto"><table class="ebt" id="botTable"></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  let DATA = null;
+  let CUR = 'ALL';
+  let chart = null;
+
+  const fmtPct = (v, d=1) => (v==null || isNaN(v)) ? '—' : ((v>=0?'+':'') + Number(v).toFixed(d) + '%');
+  const fmtRawPct = (v, d=1) => (v==null || isNaN(v)) ? '—' : (Number(v).toFixed(d) + '%');
+  const fmtNum = (v, d=2) => (v==null || isNaN(v)) ? '—' : ((v>=0?'+':'') + Number(v).toFixed(d));
+  const fmtPlain = (v, d=1) => (v==null || isNaN(v)) ? '—' : Number(v).toFixed(d);
+  const esc = s => String(s==null?'':s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+  function render(){
+    if(!DATA) return;
+    const m = CUR;
+    const st = DATA.strategies.event_4p.metrics[m];
+    const oos = st.oos, full = st.full;
+
+    document.getElementById('kpis').innerHTML = [
+      ['OOS 活跃事件 IC / ICIR', `${fmtNum(oos.ic,4)} / ${fmtNum(oos.icir,2)}`],
+      ['OOS 多空年化 (LS)', fmtPct(oos.ls, 1)],
+      ['OOS 多空夏普 (Sh)', fmtNum(oos.sharpe, 2)],
+      ['OOS 正面催化多头 (LO)', fmtPct(oos.lo, 1)],
+      ['OOS 最大回撤 / 胜率', `${fmtPct(oos.mdd,1)} / ${fmtRawPct(oos.win,1)}`],
+      ['周均活跃事件标的 / 3Y LS', `${Math.round(st.n_act)} 只 / ${fmtPct(full.ls,1)}`],
+    ].map(([k,v]) => `<div class="eb-kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+    const ec = DATA.equity_curves[m];
+    const lbl = {ALL:'全市场汇总', HK:'港股', A:'A 股', US:'美股'}[m];
+    document.getElementById('chartTitle').textContent = `${lbl} · 样本外 4 周非重叠净值曲线（多头 ≥53 vs 空头 ≤47，30 bps 成本）`;
+    if(!chart) chart = echarts.init(document.getElementById('btChart'));
+    const isDark = document.documentElement.classList.contains('dark') || document.body.classList.contains('dark');
+    const txt = isDark ? '#cbd5e1' : '#334155';
+    const gridLine = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.08)';
+    chart.setOption({
+      tooltip: { trigger: 'axis', valueFormatter: v => (v==null?'—':Number(v).toFixed(3)) },
+      legend: { top: 0, textStyle: { color: txt } },
+      grid: { left: 48, right: 20, top: 36, bottom: 28 },
+      xAxis: { type: 'category', data: ec.dates, axisLabel: { color: txt, fontSize: 11 } },
+      yAxis: { type: 'value', scale: true, axisLabel: { color: txt, fontSize: 11 }, splitLine: { lineStyle: { color: gridLine } } },
+      series: [
+        { name: '事件多空 LS 净值 (30bps)', type: 'line', data: ec.ls, symbolSize: 5, lineStyle: { width: 2.6, color: '#10b981' }, itemStyle: { color: '#10b981' } },
+        { name: '正面催化 LO 净值', type: 'line', data: ec.lo, symbolSize: 4, lineStyle: { width: 2.2, color: '#2563eb' }, itemStyle: { color: '#2563eb' } },
+        { name: '市场等权基准 EW', type: 'line', data: ec.ew, symbol: 'none', lineStyle: { width: 1.5, type: 'dashed', color: '#94a3b8' } }
+      ]
+    }, true);
+
+    const order = ['event_4p', 'event_eq4p', 'p1_earnings', 'p2_supply', 'p3_capret', 'p4_index_ma', 'old_ann'];
+    let h = `<thead><tr>
+      <th>策略方案</th><th class="num">周均活跃数</th>
+      <th class="num">IS IC</th><th class="num">IS 多空</th>
+      <th class="num">OOS IC</th><th class="num">OOS ICIR</th>
+      <th class="num">OOS 多头 LO</th><th class="num">OOS 多空 LS</th>
+      <th class="num">OOS 夏普</th><th class="num">OOS 回撤</th><th class="num">全样本 3Y LS</th>
+    </tr></thead><tbody>`;
+    order.forEach(sk => {
+      const s = DATA.strategies[sk];
+      if(!s) return;
+      const mt = s.metrics[m];
+      const hi = sk === 'event_4p';
+      const badge = hi ? '<span class="eb-pill eb-hi" style="margin-left:6px">生产启用</span>' : '';
+      h += `<tr style="${hi?'font-weight:700;background:rgba(16,185,129,0.06)':''}">
+        <td>${esc(s.name)}${badge}</td>
+        <td class="num">${Math.round(mt.n_act)}</td>
+        <td class="num">${fmtNum(mt.is.ic,4)}</td>
+        <td class="num">${fmtPct(mt.is.ls,1)}</td>
+        <td class="num">${fmtNum(mt.oos.ic,4)}</td>
+        <td class="num">${fmtNum(mt.oos.icir,2)}</td>
+        <td class="num">${fmtPct(mt.oos.lo,1)}</td>
+        <td class="num">${fmtPct(mt.oos.ls,1)}</td>
+        <td class="num">${fmtNum(mt.oos.sharpe,2)}</td>
+        <td class="num">${fmtPct(mt.oos.mdd,1)}</td>
+        <td class="num">${fmtPct(mt.full.ls,1)}</td>
+      </tr>`;
+    });
+    document.getElementById('cmpTable').innerHTML = h + '</tbody>';
+
+    // Single-event audit table
+    const sm = (m === 'ALL') ? 'HK' : m;
+    const slbl = {HK:'港股', A:'A 股', US:'美股'}[sm];
+    document.getElementById('singleTitle').textContent = `${slbl} · 单事件类型 4 周超额收益实证审计（严格 PIT 滞后，按 OOS |t| 排序）`;
+    const srows = DATA.single_events[sm] || [];
+    let sh = `<thead><tr>
+      <th>事件子类</th><th>所属支柱</th><th>纳入方向</th>
+      <th class="num">IS 次数</th><th class="num">IS 4W超额</th><th class="num">IS t值</th>
+      <th class="num">OOS 次数</th><th class="num">OOS 4W超额</th><th class="num">OOS t值</th><th class="num">OOS 胜率</th>
+    </tr></thead><tbody>`;
+    srows.forEach(r => {
+      const pCls = r.dir === '+' ? 'eb-hi' : (r.dir === '-' ? 'eb-lo' : 'eb-neu');
+      const dTxt = r.dir === '+' ? `正面 (+${Math.abs(r.weight).toFixed(1)})` : (r.dir === '-' ? `负面 (-${Math.abs(r.weight).toFixed(1)})` : '观察/未纳入');
+      sh += `<tr>
+        <td style="font-weight:600">${esc(r.event)}</td>
+        <td>${esc(r.pillar)}</td>
+        <td><span class="eb-pill ${pCls}">${dTxt}</span></td>
+        <td class="num">${r.is_n}</td>
+        <td class="num">${fmtPct(r.is_ex,2)}</td>
+        <td class="num">${fmtNum(r.is_t,2)}</td>
+        <td class="num">${r.oos_n}</td>
+        <td class="num" style="font-weight:700;color:${r.oos_ex>=0?'#059669':'#dc2626'}">${fmtPct(r.oos_ex,2)}</td>
+        <td class="num">${fmtNum(r.oos_t,2)}</td>
+        <td class="num">${fmtRawPct(r.hit,1)}</td>
+      </tr>`;
+    });
+    document.getElementById('singleTable').innerHTML = sh + '</tbody>';
+
+    // Picks tables
+    document.getElementById('topTitle').textContent = `${slbl} · 最新正面催化 Top 10`;
+    document.getElementById('botTitle').textContent = `${slbl} · 最新负面排雷 Bottom 10`;
+    const buildPicks = (rows, isTop) => {
+      if(!rows || !rows.length) return '<tbody><tr><td>近期暂无显著触发标的</td></tr></tbody>';
+      let t = `<thead><tr><th>标的</th><th>行业</th><th class="num">事件分</th><th>近期触发事件（严格PIT）</th></tr></thead><tbody>`;
+      rows.forEach(r => {
+        t += `<tr>
+          <td><a href="./index.html?code=${encodeURIComponent(r.code)}" style="color:inherit;text-decoration:none;font-weight:600">${esc(r.name)}</a> <span style="color:var(--ink3);font-size:11px">${esc(r.code)}</span></td>
+          <td>${esc(r.sector)}</td>
+          <td class="num"><span class="eb-pill ${isTop?'eb-hi':'eb-lo'}">${fmtPlain(r.score,1)}</span></td>
+          <td style="white-space:normal;min-width:200px;font-size:11.5px;color:var(--ink2)">${esc(r.events)}</td>
+        </tr>`;
+      });
+      return t + '</tbody>';
+    };
+    const pk = DATA.picks[sm] || {top:[], bottom:[]};
+    document.getElementById('topTable').innerHTML = buildPicks(pk.top, true);
+    document.getElementById('botTable').innerHTML = buildPicks(pk.bottom, false);
+  }
+
+  document.querySelectorAll('.eb-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.eb-tab').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      CUR = btn.dataset.m;
+      render();
+    });
+  });
+  window.addEventListener('resize', () => { if(chart) chart.resize(); });
+
+  const fetcher = (window.WBFetch && WBFetch.fetchJSON)
+    ? (u => WBFetch.fetchJSON(u))
+    : (u => fetch(u).then(r => r.json()));
+
+  fetcher('./data/backtest.json?v=' + Date.now()).then(d => {
+    DATA = d;
+    document.getElementById('meta').textContent = `Schema v${d.schema_version} · 截至 ${d.as_of} · 扫描 ${d.total_events_scanned.toLocaleString()} 条事件`;
+    document.getElementById('formulaLead').textContent = d.formulas.blend;
+    document.getElementById('formulaGrid').innerHTML = [
+      ['支柱 1 · 业绩与盈利催化 (P1)', d.formulas.P1],
+      ['支柱 2 · 供给与融资排雷 (P2)', d.formulas.P2],
+      ['支柱 3 · 资本回报与内部人 (P3)', d.formulas.P3],
+      ['支柱 4 · 指数调样与公司行动 (P4)', d.formulas.P4],
+    ].map(([t, s]) => `<div class="eb-fbox"><b>${t}</b>${esc(s)}</div>`).join('');
+    render();
+  }).catch(err => {
+    document.getElementById('meta').textContent = '数据加载失败: ' + err;
+  });
+})();
+</script>
+</body>
+</html>

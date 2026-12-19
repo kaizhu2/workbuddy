@@ -1193,6 +1193,26 @@ def main():
                 if 0 <= age <= 30: ev_dl += sd_v * math.exp(-age / 14.0)
             raw_panel[cid]["event_ann"][wi] = round(clamp(50.0 + ev_dl, 10.0, 90.0), 1)
 
+    # ===================== v4.0 4-PILLAR EVENT-DRIVEN COMPOSITE (events/data/backtest.json) =====================
+    ev_bt_path = os.path.join(REPO, "events", "data", "backtest.json")
+    ev_bt = load_json("events/data/backtest.json") if os.path.exists(ev_bt_path) else None
+    if ev_bt and ev_bt.get("scores") and ev_bt.get("dates"):
+        ev_dmap = {d: i for i, d in enumerate(ev_bt["dates"])}
+        loaded_ev = 0
+        for c in stocks:
+            arr = ev_bt["scores"].get(c)
+            if not arr:
+                continue
+            hit = False
+            for wi, dts in enumerate(week_dates):
+                ei = ev_dmap.get(dts)
+                if ei is not None and ei < len(arr) and arr[ei] is not None:
+                    raw_panel[c]["event_ann"][wi] = float(arr[ei])
+                    hit = True
+            if hit:
+                loaded_ev += 1
+        print(f"[v4.0 Events] Loaded 4-pillar PIT event scores for {loaded_ev} stocks from events/data/backtest.json")
+
 
     # ===================== PLAN B MARKET-ADAPTIVE TECHNICAL CORE (A: TrendVP8, HK: 4PillarParity, US: IS_Ortho6) =====================
     print("[Plan B Tech Core] Computing market-adaptive technical scores (A=TrendVP8, HK=4PillarParity, US=IS_Ortho6)...")
@@ -1459,7 +1479,7 @@ def main():
             "est_revision": 0.05, "cov_disp": 0.07,
             # 1.0% low floor on remaining eligible dims
             "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01, "pead": 0.01,
-            "fraud_quality": 0.01, "insider_buyback": 0.01,
+            "fraud_quality": 0.01, "insider_buyback": 0.01, "event_ann": 0.03, # v4.0 4-Pillar Events
         },
         "HK": {
             "technical": 0.19, "residual_momentum": 0.07,
@@ -1469,7 +1489,7 @@ def main():
             "ah_premium": 0.05,  # v3.3 Excess AH Premium Lead-Lag
             "sector_crowding": 0.03, # v3.6 Dual-Layer Crowding
             "fundamental": 0.06, # v3.8 6-Pillar CMA+dGM+Inv+Lev+Rec+OP/TA
-            "fraud_quality": 0.09, "insider_buyback": 0.09,
+            "fraud_quality": 0.09, "insider_buyback": 0.09, "event_ann": 0.05, # v4.0 4-Pillar Events (HK OOS Sh 4.90)
             "ntm_val": 0.08, "est_revision": 0.04, "cov_disp": 0.09,
             # 1.0% low floor on remaining eligible dims
             "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01, "pead": 0.01,
@@ -1781,7 +1801,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.9.0",
+        "schema_version": "4.0.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1792,7 +1812,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.9.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "4.0.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }
