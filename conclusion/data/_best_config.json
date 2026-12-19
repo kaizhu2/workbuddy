@@ -1,0 +1,10 @@
+{
+  "neut": {
+    "A": "none",
+    "HK": "none",
+    "US": "sector"
+  },
+  "blend_opt": 0.2,
+  "allow_neg_zero": false,
+  "walk_forward": false
+}

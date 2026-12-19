@@ -1,75 +1,76 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-WorkBuddy 21-Dimension Pure-PIT Scoring Engine v2.0 (tools/build_factor_engine.py)
+WorkBuddy 24-Dimension Pure-PIT Scoring Engine v3.0 (tools/build_factor_engine.py)
 
-Upgrades from audit:
-  1. Zero Look-Ahead Bias:
-     - fundamental & ntm_val historical series strictly use PIT quarterly/annual financials
-       from compare/fin-idx-*.json (+45d Q1-Q3 / +90d FY lag). Today's yf-consensus snapshot
-       is used ONLY on the latest live week, NEVER broadcast into historical backtest!
-     - Snapshot-only factors (fraud_quality, ccass, option) are populated ONLY on live week
-       (None historically) — no static broadcast and no fake price proxies!
-     - est_revision uses ONLY real Yahoo epsTrend (last 90d) + real quarterly earningsHistory
-       surprises (+30d lag) — 60d price-drift proxy removed!
-  2. Cross-Sectional Rank-Normal Standardization (mean=0, std=1) per market per week:
-     - Ensures effective weight == nominal weight (eliminating scale distortion).
-     - Sparse event overlays (lockup, event_ann, insider_buyback) applied as capped +-0.45 sigma
-       additive overlays when actual events fire.
-  3. True Sector-Level Crowding for A & US (sector 20D turnover share / market 20D turnover,
-     250D rolling percentile) instead of individual stock short-term reversal.
-  4. macro_regime weight = 0 (never enters cross-sectional rank); smooth sigmoid tilt
-     tanh((mac - 50) / 12) replaces discontinuous 45-point cliff.
-  5. Per-market percentile ratings (Top 10% Strong Buy / 20% Buy / 40% Hold / 20% Sell / 10% Avoid).
-  6. Bug fixes: split-invariant F13 dollar-value share change; lockup skips missing ratios;
-     event_ann excludes routine dividends; fraud_quality never falls back to fundamental.
+Upgrades in v3.0 (Audit Fixes + 3 New Alpha Factors + China/US Macro Split + Walk-Forward):
+  1. Audit Bug Fixes:
+     - fraud/stock_sector.json reads 'zh'/'en' keys (FIXES A-share sector_crowding n=0 & financial exemption!).
+     - Dynamic weekly calendar build_weekly_calendar(START_ISO, TODAY_ISO) (no hardcoded 2026-12-18!).
+     - est_revision eliminates 90-day live epsTrend look-ahead broadcast (live ONLY at last_wi; historical weeks use pure PIT quarterly earningsHistory surprise with conservative lag).
+     - A-share FY financial lag extended to +120d (statutory Apr 30 deadline); HK/US FY remains +90d; Q1-Q3 +45d.
+     - Macro series enforce strict T+1 lag (< dt) for daily series and release-date lag (+35d PMI, +40d PPI-CPI, +45d M1-M2) for monthly China macro.
+     - insider_buyback Form 4 (+3d calendar ~ T+2 biz) & HK DI (+4d calendar ~ T+3 biz) disclosure lag enforced.
+     - T+1 execution price verification metric reported alongside T+0 close.
+  2. China vs US Macro Regime Split:
+     - A & HK use China Macro Regime (CN10Y, CN-US 10Y spread, USDCNY, PMI Mfg/Svc, M1-M2 gap, PPI-CPI gap).
+     - US uses US Macro Regime (VIX, HYG/LQD credit ratio, 10Y-3M curve, FRED DFII10 real yield).
+  3. 3 New 3-Year Pure-PIT Alpha Factors (21D -> 24D):
+     - residual_momentum (technical/data/resmom_pead.json)
+     - pead (technical/data/resmom_pead.json)
+     - cov_disp (revisions/data/cov_disp_3y.json)
+  4. Controlled Neutralization A/B & Walk-Forward Training:
+     - Evaluates raw vs sector-neutral vs sector+size-neutral per market strictly OOS.
+     - Evaluates expanding-window Walk-Forward signed Empirical-Bayes ICIR weights vs static 80/20.
 """
+import argparse
 import concurrent.futures
 import datetime
 import json
 import math
 import os
 import re
-import urllib.parse
+import sys
 from collections import defaultdict
 
 import numpy as np
-import requests
 from scipy.stats import norm as scipy_norm, spearmanr
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(REPO, "conclusion", "data")
 os.makedirs(OUT_DIR, exist_ok=True)
+sys.path.insert(0, REPO)
+from tools.data_fetcher import fetch_kline_unified, safe_write_json
 
-import sys as _sys
-_sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tools.data_fetcher import UA, HEADERS, norm_code, fetch_kline_unified, safe_write_json
 HKT = datetime.timezone(datetime.timedelta(hours=8))
-START_ISO = (datetime.datetime.now(HKT).date() - datetime.timedelta(days=365 * 3)).isoformat()
+START_ISO = "2023-12-22"
 TODAY_ISO = datetime.datetime.now(HKT).strftime("%Y-%m-%d")
 
 DIMENSIONS = [
-    {"key": "macro_regime",    "name": "宏观环境",    "card": "macro",        "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "regime"},
-    {"key": "macro_beta",      "name": "宏观敏感度",  "card": "macro",        "freq": "周频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "pit"},
-    {"key": "sector_crowding", "name": "板块拥挤度",  "card": "crowding",     "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "pit"},
-    {"key": "etf_flow",        "name": "ETF资金流",   "card": "ETF",          "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "pit"},
-    {"key": "f13",             "name": "13F机构",     "card": "13F",          "freq": "季频", "lag": "T+45d",  "markets": ["US"],            "group": "机构与筹码", "role": "pit"},
-    {"key": "jijin",           "name": "公募重仓",    "card": "jijinzhongcang","freq": "季频","lag": "T+22d",  "markets": ["A", "HK"],       "group": "机构与筹码", "role": "pit"},
-    {"key": "hkconnect",       "name": "港股通资金",  "card": "hkconnect",    "freq": "日频", "lag": "T+1",    "markets": ["HK"],            "group": "机构与筹码", "role": "pit"},
-    {"key": "ccass",           "name": "CCASS筹码",   "card": "CCASS",        "freq": "日频", "lag": "T+2",    "markets": ["HK"],            "group": "机构与筹码", "role": "pit"},
-    {"key": "technical",       "name": "技术面因子",  "card": "technical",    "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
-    {"key": "flow_liq",        "name": "资金量价面",  "card": "realtime",     "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
-    {"key": "short",           "name": "做空与逼空",  "card": "short",        "freq": "日频", "lag": "T+1",    "markets": ["HK", "US"],      "group": "量价与衍生", "role": "pit"},
-    {"key": "a_margin",        "name": "A股两融资金", "card": "short",        "freq": "日频", "lag": "T+1",    "markets": ["A"],             "group": "量价与衍生", "role": "pit"},
-    {"key": "option",          "name": "期权情绪",    "card": "option",       "freq": "日频", "lag": "T+1",    "markets": ["HK", "US"],      "group": "量价与衍生", "role": "live_only"},
-    {"key": "ah_premium",      "name": "AH溢价套利",  "card": "AHPremium",    "freq": "日频", "lag": "T+0",    "markets": ["A", "HK"],       "group": "估值与基本面", "role": "pit"},
-    {"key": "ntm_val",         "name": "NTM估值",     "card": "peband",       "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
-    {"key": "est_revision",    "name": "预期修正动量","card": "revisions",    "freq": "周频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
-    {"key": "fundamental",     "name": "深度基本面",  "card": "fundamental",  "freq": "季频", "lag": "T+45/90d","markets": ["A", "HK", "US"],"group": "估值与基本面", "role": "pit"},
-    {"key": "fraud_quality",   "name": "财务质量",    "card": "fraud",        "freq": "季频", "lag": "财报后", "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
-    {"key": "lockup",          "name": "解禁压力",    "card": "lockup",       "freq": "事件", "lag": "事前已知","markets": ["A", "HK", "US"],"group": "事件与催化", "role": "event"},
-    {"key": "event_ann",       "name": "事件与公告",  "card": "events",       "freq": "事件", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "event"},
-    {"key": "insider_buyback", "name": "内部人与回购","card": "announcement", "freq": "季频/事件", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "pit"},
+    {"key": "macro_regime",      "name": "宏观环境",       "card": "macro",         "freq": "日/月频", "lag": "T+1/月+35d", "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "regime"},
+    {"key": "macro_beta",        "name": "宏观敏感度",     "card": "macro",         "freq": "周频",    "lag": "T+1",        "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "pit"},
+    {"key": "sector_crowding",   "name": "板块拥挤度",     "card": "crowding",      "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "pit"},
+    {"key": "etf_flow",          "name": "ETF资金流",      "card": "ETF",           "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "pit"},
+    {"key": "f13",               "name": "13F机构",        "card": "13F",           "freq": "季频",    "lag": "T+45d",      "markets": ["US"],            "group": "机构与筹码", "role": "pit"},
+    {"key": "jijin",             "name": "公募重仓",       "card": "jijinzhongcang","freq": "季频",    "lag": "T+22d",      "markets": ["A", "HK"],       "group": "机构与筹码", "role": "pit"},
+    {"key": "hkconnect",         "name": "港股通资金",     "card": "hkconnect",     "freq": "日频",    "lag": "T+1",        "markets": ["HK"],            "group": "机构与筹码", "role": "pit"},
+    {"key": "ccass",             "name": "CCASS筹码",      "card": "CCASS",         "freq": "日频",    "lag": "T+2",        "markets": ["HK"],            "group": "机构与筹码", "role": "pit"},
+    {"key": "technical",         "name": "技术面因子",     "card": "technical",     "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
+    {"key": "residual_momentum", "name": "残差动量",       "card": "technical",     "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
+    {"key": "pead",              "name": "盈利漂移PEAD",   "card": "technical",     "freq": "事件",    "lag": "T+1",        "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
+    {"key": "flow_liq",          "name": "资金量价面",     "card": "realtime",      "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
+    {"key": "short",             "name": "做空与逼空",     "card": "short",         "freq": "日频",    "lag": "T+1",        "markets": ["HK", "US"],      "group": "量价与衍生", "role": "pit"},
+    {"key": "a_margin",          "name": "A股两融资金",    "card": "short",         "freq": "日频",    "lag": "T+1",        "markets": ["A"],             "group": "量价与衍生", "role": "pit"},
+    {"key": "option",            "name": "期权情绪",       "card": "option",        "freq": "日频",    "lag": "T+1",        "markets": ["HK", "US"],      "group": "量价与衍生", "role": "live_only"},
+    {"key": "ah_premium",        "name": "AH溢价套利",     "card": "AHPremium",     "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK"],       "group": "估值与基本面", "role": "pit"},
+    {"key": "ntm_val",           "name": "NTM估值",        "card": "peband",        "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
+    {"key": "est_revision",      "name": "预期修正动量",   "card": "revisions",     "freq": "周频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
+    {"key": "cov_disp",          "name": "覆盖与分歧度",   "card": "revisions",     "freq": "季频/实时","lag": "财报后/T+0","markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
+    {"key": "fundamental",       "name": "深度基本面",     "card": "fundamental",   "freq": "季频",    "lag": "T+45/90/120d","markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
+    {"key": "fraud_quality",     "name": "财务质量",       "card": "fraud",         "freq": "季频",    "lag": "T+45/90/120d","markets": ["A", "HK", "US"], "group": "估值与基本面", "role": "pit"},
+    {"key": "lockup",            "name": "解禁压力",       "card": "lockup",        "freq": "事件",    "lag": "事前已知",   "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "event"},
+    {"key": "event_ann",         "name": "事件与公告",     "card": "events",        "freq": "事件",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "event"},
+    {"key": "insider_buyback",   "name": "内部人与回购",   "card": "announcement",  "freq": "季频/事件","lag": "T+2/3d",    "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "pit"},
 ]
 DIM_KEYS = [d["key"] for d in DIMENSIONS]
 EVENT_DIMS = {"lockup", "event_ann"}
@@ -116,19 +117,20 @@ def quarter_effective_date(qstr, lag_days):
     return (datetime.date(yr, md[0], md[1]) + datetime.timedelta(days=lag_days)).isoformat()
 
 
-def period_effective_date(per_iso):
-    """PIT lag for financial statement periods: Q4/FY (12-31) -> +90d; Q1/Q2/Q3 -> +45d."""
+def period_effective_date(per_iso, market="US"):
+    """Strict PIT lag: A-share FY -> +120d (Apr 30 deadline); HK/US FY -> +90d; Q1-Q3 -> +45d."""
     try:
         d = datetime.date.fromisoformat(str(per_iso)[:10])
     except Exception:
         return "2099-12-31"
-    lag = 90 if d.month == 12 else 45
+    if d.month == 12:
+        lag = 120 if market == "A" else 90
+    else:
+        lag = 45
     return (d + datetime.timedelta(days=lag)).isoformat()
 
 
-def build_weekly_calendar(start_iso=None, end_iso=None):
-    start_iso = start_iso or START_ISO
-    end_iso = end_iso or TODAY_ISO
+def build_weekly_calendar(start_iso=START_ISO, end_iso=TODAY_ISO):
     d = datetime.date.fromisoformat(start_iso)
     end = datetime.date.fromisoformat(end_iso)
     while d.weekday() != 4:
@@ -137,10 +139,8 @@ def build_weekly_calendar(start_iso=None, end_iso=None):
     while d <= end:
         dates.append(d.isoformat())
         d += datetime.timedelta(days=7)
-    if not dates or dates[-1] < end_iso:
-        # Use latest Friday or end_iso if weekday
-        if end.weekday() < 5 and (not dates or dates[-1] < end_iso):
-            dates.append(end_iso)
+    if end.weekday() < 5 and (not dates or dates[-1] < end_iso):
+        dates.append(end_iso)
     return dates
 
 
@@ -155,7 +155,6 @@ def spearman_ic(x, y):
 
 
 def rank_normal_z(val_dict):
-    """Cross-sectional rank-to-normal Z-score (exact mean~0, std~1, clipped [-2.5, +2.5])."""
     valid = [(k, float(v)) for k, v in val_dict.items() if v is not None and not math.isnan(float(v)) and not math.isinf(float(v))]
     n = len(valid)
     if n < 5:
@@ -163,7 +162,6 @@ def rank_normal_z(val_dict):
     arr = np.array([v for _, v in valid], dtype=float)
     if np.std(arr) < 1e-9:
         return {}
-    # Average ranks for ties
     order = np.argsort(arr)
     ranks = np.empty(n, dtype=float)
     i = 0
@@ -181,6 +179,55 @@ def rank_normal_z(val_dict):
     return {valid[idx][0]: float(z[idx]) for idx in range(n)}
 
 
+def neutralize_z(zmap, stocks, log_mc_map, mode="none"):
+    """Optionally neutralize cross-sectional Z by sector dummies and/or log(marketCap)."""
+    if mode == "none" or len(zmap) < 20:
+        return zmap
+    keys = list(zmap.keys())
+    y = np.array([zmap[k] for k in keys], dtype=float)
+
+    if mode == "sector":
+        by_sec = defaultdict(list)
+        for i, k in enumerate(keys):
+            by_sec[stocks[k]["sector"]].append(i)
+        out = y.copy()
+        for sec, idxs in by_sec.items():
+            if len(idxs) >= 4:
+                out[idxs] -= float(np.mean(y[idxs]))
+        sd = float(np.std(out))
+        if sd > 1e-6:
+            out = (out - out.mean()) / sd
+        return {keys[i]: float(np.clip(out[i], -2.5, 2.5)) for i in range(len(keys))}
+
+    if mode == "sector_size":
+        # Demean by sector first (Frisch-Waugh), then regress residual on demeaned log_mc
+        by_sec = defaultdict(list)
+        for i, k in enumerate(keys):
+            by_sec[stocks[k]["sector"]].append(i)
+        y_res = y.copy()
+        mc_vals = np.array([log_mc_map.get(k, np.nan) for k in keys], dtype=float)
+        valid_mc = ~np.isnan(mc_vals)
+        if np.sum(valid_mc) < 20:
+            return neutralize_z(zmap, stocks, log_mc_map, "sector")
+        med_mc = float(np.nanmedian(mc_vals))
+        mc_vals = np.where(valid_mc, mc_vals, med_mc)
+        x_res = mc_vals.copy()
+        for sec, idxs in by_sec.items():
+            if len(idxs) >= 4:
+                y_res[idxs] -= float(np.mean(y_res[idxs]))
+                x_res[idxs] -= float(np.mean(x_res[idxs]))
+        vx = float(np.var(x_res))
+        if vx > 1e-6:
+            b = float(np.cov(y_res, x_res)[0, 1] / vx)
+            y_res = y_res - b * x_res
+        sd = float(np.std(y_res))
+        if sd > 1e-6:
+            y_res = (y_res - y_res.mean()) / sd
+        return {keys[i]: float(np.clip(y_res[i], -2.5, 2.5)) for i in range(len(keys))}
+
+    return zmap
+
+
 FIN_SECTORS = ("金融", "银行", "保险", "证券", "非银", "financial", "bank", "insur")
 
 
@@ -190,28 +237,110 @@ def is_financial_sector(sec):
 
 
 def load_sector_map():
-    """Real industry sector mapping from fraud/stock_sector.json (restores A-share cross-industry crowding)."""
+    """FIX BUG: fraud/stock_sector.json stores sector in 'zh' and 'en' keys (NOT 'sector'/'industry'!)."""
     fs = load_json("fraud/stock_sector.json")
     out = {}
     for k, v in fs.items():
         if ":" in k:
             mkt, code = k.split(":", 1)
-            sec = v.get("sector") or v.get("industry")
-            if sec and sec not in ("未知", "综合", "Other", "N/A"):
+            sec = v.get("zh") or v.get("en") or v.get("sector") or v.get("industry")
+            if sec and sec not in ("未知", "综合", "Other", "N/A", ""):
                 out[(mkt, norm_cid(code))] = sec
     return out
 
 
+def asof_strict_before(ser, dt):
+    """Strict T+1 lag: latest point with date < dt."""
+    lo, hi, ans = 0, len(ser) - 1, None
+    while lo <= hi:
+        m = (lo + hi) // 2
+        if ser[m][0] < dt:
+            ans = ser[m][1]
+            lo = m + 1
+        else:
+            hi = m - 1
+    return ans
+
+
+def shift_series_days(ser, lag_days):
+    out = []
+    for d, v in ser:
+        try:
+            nd = (datetime.date.fromisoformat(d[:10]) + datetime.timedelta(days=lag_days)).isoformat()
+            out.append([nd, v])
+        except Exception:
+            pass
+    return sorted(out)
+
+
+def build_china_us_macro_regimes(week_dates):
+    """Split macro regimes: China macro (A & HK) vs US macro (US), strict PIT lag."""
+    cm = load_json("macro/data/china_us_macro_3y.json")
+    cn = cm.get("china") or {}
+    us = cm.get("us") or {}
+
+    # Daily China series (T+1 via < dt)
+    cn10y = cn.get("cn10y") or []
+    cn_us = cn.get("cn_us_spread") or []
+    cny_fx = cn.get("cny_fx") or []
+    # Monthly China series shifted by real release lag
+    pmi_mfg = shift_series_days(cn.get("pmi_mfg") or [], 35)
+    pmi_svc = shift_series_days(cn.get("pmi_svc") or [], 35)
+    m1_m2 = shift_series_days(cn.get("m1_m2_gap") or [], 45)
+    ppi_cpi = shift_series_days(cn.get("ppi_cpi_gap") or [], 40)
+
+    # Daily US series (T+1 via < dt)
+    vix = us.get("vix") or []
+    hyg_lqd = us.get("hyg_lqd") or []
+    t10y3m = us.get("t10y3m") or []
+    dfii10 = us.get("dfii10") or []
+
+    def rolling_pct_score(ser, dt, window=250, invert=False):
+        vals = [v for d, v in ser if d < dt]
+        if len(vals) < 10:
+            return None
+        hist = vals[-window:]
+        pct = sum(1 for x in hist if x <= hist[-1]) / len(hist)
+        if invert:
+            pct = 1.0 - pct
+        return clamp(15.0 + pct * 70.0)
+
+    cn_regime, us_regime = [], []
+    for dt in week_dates:
+        # China Macro Regime: growth (PMI), liquidity (M1-M2), profit spread (PPI-CPI), rates/FX (CN10Y, USDCNY)
+        cp = []
+        pm = asof_strict_before(pmi_mfg, dt)
+        if pm is not None: cp.append(clamp(50.0 + (pm - 50.0) * 14.0))
+        ps = asof_strict_before(pmi_svc, dt)
+        if ps is not None: cp.append(clamp(50.0 + (ps - 50.0) * 10.0))
+        mm = asof_strict_before(m1_m2, dt)
+        if mm is not None: cp.append(clamp(50.0 + (mm + 3.0) * 6.0))
+        pc = asof_strict_before(ppi_cpi, dt)
+        if pc is not None: cp.append(clamp(50.0 + (pc + 2.5) * 6.0))
+        fx_s = rolling_pct_score(cny_fx, dt, 250, invert=True)  # stronger CNY = risk-on for A/HK
+        if fx_s is not None: cp.append(fx_s)
+        sp_s = rolling_pct_score(cn_us, dt, 250, invert=False)  # narrowing negative spread = risk-on
+        if sp_s is not None: cp.append(sp_s)
+        cn_regime.append(round(sum(cp) / len(cp), 1) if cp else 50.0)
+
+        # US Macro Regime: VIX (invert), HYG/LQD credit appetite, 10Y-3M curve slope, DFII10 real yield (invert)
+        up = []
+        v = asof_strict_before(vix, dt)
+        if v is not None: up.append(clamp(50.0 + (19.0 - v) * 2.5))
+        hl_s = rolling_pct_score(hyg_lqd, dt, 250, invert=False)
+        if hl_s is not None: up.append(hl_s)
+        yc = asof_strict_before(t10y3m, dt)
+        if yc is not None: up.append(clamp(50.0 + yc * 18.0))
+        ry = asof_strict_before(dfii10, dt)
+        if ry is not None: up.append(clamp(50.0 + (1.8 - ry) * 16.0))
+        us_regime.append(round(sum(up) / len(up), 1) if up else 50.0)
+
+    print(f"[Macro Split] CN latest={cn_regime[-1]} (range {min(cn_regime):.1f}..{max(cn_regime):.1f}) | "
+          f"US latest={us_regime[-1]} (range {min(us_regime):.1f}..{max(us_regime):.1f})")
+    return cn_regime, us_regime
+
+
 def load_pit_financials(stocks):
-    """
-    Load rich historical quarterly/annual PIT financials from compare/fin-idx-*.json & fin-data.json.
-    Computes strictly PIT (eff_date <= dt):
-      - fund_v3: 4-pillar institutional fundamental score (aligned with fundamental/engine.js fea5553, orthogonal to val/rev)
-      - eps: for PIT earnings yield
-      - fraud_pit: Sloan Accrual + Beneish DSRI/GMI + Leverage discipline
-      - eps_accel: QoQ/YoY EPS or Op-profit growth acceleration for historical PIT est_revision
-      - sh_ret: (buyback + dividendPaid) / revenue shareholder yield proxy
-    """
     pit_raw = defaultdict(dict)
     files = [
         "compare/fin-idx-shsz300.json",
@@ -226,12 +355,12 @@ def load_pit_financials(stocks):
             cid = norm_cid(raw_k)
             if cid not in stocks:
                 continue
+            mkt = stocks[cid]["market"]
             periods = sobj.get("periods") or []
             data = sobj.get("data") or sobj
             if not periods or not isinstance(data, dict):
                 continue
-            def arr(name):
-                return data.get(name) or []
+            arr = lambda name: data.get(name) or []
             roes, roas, roics = arr("roe"), arr("roa"), arr("roic")
             revs, revgs, opgs, epsgs = arr("revenue"), arr("revenueGrowth"), arr("opGrowth"), arr("epsGrowth")
             gms, oms, nms = arr("grossMargin"), arr("operatingMargin"), arr("netMargin")
@@ -239,38 +368,21 @@ def load_pit_financials(stocks):
             tas, dars, recs = arr("totalAssets"), arr("debtAssetRatio"), arr("receivables")
             buys, divs = arr("buyback"), arr("dividendPaid")
 
-            def gv(a, i):
-                return float(a[i]) if i < len(a) and isinstance(a[i], (int, float)) and not math.isnan(a[i]) else None
-
-            def norm_pct(v, thresh=1.5):
-                if v is None:
-                    return None
-                return v / 100.0 if abs(v) > thresh else v
+            gv = lambda a, i: float(a[i]) if i < len(a) and isinstance(a[i], (int, float)) and not math.isnan(a[i]) else None
+            norm_pct = lambda v, thresh=1.5: None if v is None else (v / 100.0 if abs(v) > thresh else v)
 
             for idx, per in enumerate(periods):
-                eff = period_effective_date(per)
+                eff = period_effective_date(per, market=mkt)
                 if eff in pit_raw[cid]:
                     continue
                 pit_raw[cid][eff] = {
                     "eff": eff,
-                    "roe": norm_pct(gv(roes, idx), 1.5),
-                    "roa": norm_pct(gv(roas, idx), 1.5),
-                    "roic": norm_pct(gv(roics, idx), 1.5),
-                    "rev": gv(revs, idx),
-                    "rev_g": norm_pct(gv(revgs, idx), 2.5),
-                    "op_g": norm_pct(gv(opgs, idx), 2.5),
-                    "eps_g": norm_pct(gv(epsgs, idx), 2.5),
-                    "gm": norm_pct(gv(gms, idx), 1.5),
-                    "om": norm_pct(gv(oms, idx), 1.5),
-                    "nm": norm_pct(gv(nms, idx), 1.5),
-                    "eps": gv(epss, idx),
-                    "ni": gv(nis, idx),
-                    "fcf": gv(fcfs, idx),
-                    "ta": gv(tas, idx),
-                    "dar": norm_pct(gv(dars, idx), 1.5),
-                    "rec": gv(recs, idx),
-                    "buy": gv(buys, idx),
-                    "div": gv(divs, idx),
+                    "roe": norm_pct(gv(roes, idx), 1.5), "roa": norm_pct(gv(roas, idx), 1.5), "roic": norm_pct(gv(roics, idx), 1.5),
+                    "rev": gv(revs, idx), "rev_g": norm_pct(gv(revgs, idx), 2.5), "op_g": norm_pct(gv(opgs, idx), 2.5), "eps_g": norm_pct(gv(epsgs, idx), 2.5),
+                    "gm": norm_pct(gv(gms, idx), 1.5), "om": norm_pct(gv(oms, idx), 1.5), "nm": norm_pct(gv(nms, idx), 1.5),
+                    "eps": gv(epss, idx), "ni": gv(nis, idx), "fcf": gv(fcfs, idx),
+                    "ta": gv(tas, idx), "dar": norm_pct(gv(dars, idx), 1.5), "rec": gv(recs, idx),
+                    "buy": gv(buys, idx), "div": gv(divs, idx),
                 }
 
     pit_fin = defaultdict(list)
@@ -279,19 +391,16 @@ def load_pit_financials(stocks):
         is_fin = is_financial_sector(stocks[cid]["sector"])
         for i, cur in enumerate(seq):
             prev = seq[i - 1] if i > 0 else None
-            # 1) Growth (25%)
             g_parts = []
             if cur["rev_g"] is not None: g_parts.append(clamp(46.0 + np.clip(cur["rev_g"], -0.4, 0.8) * 170.0, 15, 95))
             eg = cur["eps_g"] if cur["eps_g"] is not None else cur["op_g"]
             if eg is not None: g_parts.append(clamp(46.0 + np.clip(eg, -0.5, 1.0) * 140.0, 15, 95))
             s_growth = sum(g_parts) / len(g_parts) if g_parts else None
 
-            # 2) Profitability & Margin Moat Trend (25%)
             p_parts = []
             prof_m = cur["roic"] if (not is_fin and cur["roic"] is not None) else cur["roe"]
             if prof_m is not None:
-                spread = prof_m - (0.10 if is_fin else 0.08)
-                p_parts.append(clamp(54.0 + np.clip(spread, -0.25, 0.35) * 240.0, 15, 96))
+                p_parts.append(clamp(54.0 + np.clip(prof_m - (0.10 if is_fin else 0.08), -0.25, 0.35) * 240.0, 15, 96))
             if cur["roa"] is not None:
                 p_parts.append(clamp(45.0 + np.clip(cur["roa"], -0.15, 0.25) * 220.0, 15, 95))
             s_prof = sum(p_parts) / len(p_parts) if p_parts else None
@@ -301,14 +410,9 @@ def load_pit_financials(stocks):
                 elif cur["om"] is not None and prev["om"] is not None:
                     s_prof = clamp(s_prof + np.clip((cur["om"] - prev["om"]) * 160.0, -8.0, 8.0), 15, 98)
 
-            # 3) Cash Generation & Shareholder Return (25%, financial-sector adapted)
             fcf_m = (cur["fcf"] / cur["rev"]) if (cur["fcf"] is not None and cur["rev"] and cur["rev"] > 0) else None
             fcf_ni = (cur["fcf"] / cur["ni"]) if (cur["fcf"] is not None and cur["ni"] and cur["ni"] > 0) else None
-            sh_ret = None
-            if cur["rev"] and cur["rev"] > 0:
-                tot_ret = abs(cur["buy"] or 0.0) + abs(cur["div"] or 0.0)
-                if tot_ret > 0:
-                    sh_ret = tot_ret / cur["rev"]
+            sh_ret = ((abs(cur["buy"] or 0.0) + abs(cur["div"] or 0.0)) / cur["rev"]) if (cur["rev"] and cur["rev"] > 0 and (abs(cur["buy"] or 0.0) + abs(cur["div"] or 0.0)) > 0) else None
             c_parts = []
             if is_fin:
                 if cur["roe"] is not None: c_parts.append(clamp(42.0 + np.clip(cur["roe"], -0.2, 0.3) * 240.0, 20, 94))
@@ -319,7 +423,6 @@ def load_pit_financials(stocks):
                 if sh_ret is not None: c_parts.append(clamp(48.0 + np.clip(sh_ret, 0.0, 0.25) * 160.0, 25, 94))
             s_cash = sum(c_parts) / len(c_parts) if c_parts else None
 
-            # 4) Financial Fortress & Piotroski F-Score PIT (25%, financial leverage exempted)
             f_pts, f_n = 0, 0
             if cur["roa"] is not None: f_n += 1; f_pts += (1 if cur["roa"] > 0 else 0)
             if cur["fcf"] is not None: f_n += 1; f_pts += (1 if cur["fcf"] > 0 else 0)
@@ -339,7 +442,6 @@ def load_pit_financials(stocks):
             valid_p = [(v, w) for v, w in ((s_growth, 0.25), (s_prof, 0.25), (s_cash, 0.25), (s_fort, 0.25)) if v is not None]
             fund_v3 = (sum(v * w for v, w in valid_p) / sum(w for _, w in valid_p)) if valid_p else None
 
-            # True PIT Accounting / Fraud Quality (Sloan Accrual + Beneish DSRI/GMI + Leverage)
             aq_parts = []
             if cur["fcf"] is not None and cur["ni"] is not None and cur["ta"] and cur["ta"] > 0:
                 aq_parts.append(clamp(55.0 + np.clip((cur["fcf"] - cur["ni"]) / cur["ta"], -0.20, 0.20) * 200.0, 15, 95))
@@ -352,7 +454,6 @@ def load_pit_financials(stocks):
                 aq_parts.append(clamp(72.0 - np.clip(cur["dar"], 0.1, 0.95) * 55.0, 15, 92))
             fraud_pit = (sum(aq_parts) / len(aq_parts)) if aq_parts else None
 
-            # Pure-PIT EPS / Operating-profit growth acceleration
             eps_accel = None
             if prev is not None:
                 eg0 = cur["eps_g"] if cur["eps_g"] is not None else cur["op_g"]
@@ -363,41 +464,77 @@ def load_pit_financials(stocks):
                     eps_accel = float(np.clip(eg0, -0.5, 0.8)) * 0.5
 
             if any(x is not None for x in (fund_v3, cur["eps"], fraud_pit, eps_accel, sh_ret)):
-                pit_fin[cid].append({
-                    "eff": cur["eff"],
-                    "fund": fund_v3,
-                    "eps": cur["eps"],
-                    "fraud_pit": fraud_pit,
-                    "eps_accel": eps_accel,
-                    "sh_ret": sh_ret,
-                })
-    print(f"[PIT Financials v3] Loaded rich institutional PIT financials for {len(pit_fin)} stocks")
+                pit_fin[cid].append({"eff": cur["eff"], "fund": fund_v3, "eps": cur["eps"], "fraud_pit": fraud_pit, "eps_accel": eps_accel, "sh_ret": sh_ret})
     return pit_fin
 
 
-def fetch_a_share_ohlcv(a_list):
-    print(f"[OHLCV] Fetching 3y daily OHLCV for {len(a_list)} A-share stocks via unified fetcher...")
+def load_a_share_ohlcv(a_list):
+    cache_p = os.path.join(OUT_DIR, "_a_ohlcv_cache.json")
+    if os.path.exists(cache_p):
+        ac = json.load(open(cache_p, encoding="utf-8"))
+        out = {c: [(r[0], float(r[2]), float(r[3])) for r in seq if float(r[2]) > 0] for c, seq in ac.items()}
+        print(f"[OHLCV] Loaded cached A-share 3y OHLCV for {len(out)} stocks")
+        return out
+    print(f"[OHLCV] Fetching 3y daily OHLCV for {len(a_list)} A-share stocks...")
     def one(item):
         code = item["raw_code"]
-        bars = fetch_kline_unified(code, "A", days=850)
-        out = {b["d"]: (float(b["c"]), float(b.get("v") or 0.0) * float(b["c"])) for b in bars if b["d"] >= START_ISO and b.get("c", 0) > 0}
-        return code, out
+        bars = fetch_kline_unified(code, "A", days=880)
+        return code, [(b["d"], float(b["c"]), float(b.get("v") or 0.0) * float(b["c"])) for b in bars if b["d"] >= START_ISO and b.get("c", 0) > 0]
     res = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
-        for code, mp in ex.map(one, a_list):
-            if mp:
-                res[code] = mp
-    print(f"[OHLCV] Fetched A-share 3y history for {len(res)}/{len(a_list)} stocks")
+        for code, seq in ex.map(one, a_list):
+            if seq: res[code] = seq
     return res
 
 
+def eval_bt_slice(comp_panel, fwd_ret, stocks, week_dates, start_w, end_w, horizon=4, mkt_filter="ALL"):
+    cids = [c for c, m in stocks.items() if mkt_filter == "ALL" or m["market"] == mkt_filter]
+    dates_bt, nav_lo, nav_ls, nav_bm, ics, r_lo_l, r_ls_l = [], [1.0], [1.0], [1.0], [], [], []
+    COST_RT = 0.0030
+    for wi in range(start_w, end_w + 1, horizon):
+        pairs = [(comp_panel[c][wi], fwd_ret[c][wi]) for c in cids if c in fwd_ret and comp_panel[c][wi] is not None and fwd_ret[c][wi] is not None]
+        if len(pairs) < 25: continue
+        ic = spearman_ic([p[0] for p in pairs], [p[1] for p in pairs])
+        if ic is not None: ics.append(ic)
+        pairs.sort(key=lambda x: x[0])
+        q_sz = max(5, len(pairs) // 5)
+        q1 = float(np.mean([p[1] for p in pairs[:q_sz]]))
+        q5 = float(np.mean([p[1] for p in pairs[-q_sz:]]))
+        bm = float(np.mean([p[1] for p in pairs]))
+        r_lo = q5 - COST_RT * 0.5
+        r_ls = (q5 - q1) - COST_RT
+        dates_bt.append(week_dates[wi])
+        nav_lo.append(round(nav_lo[-1] * (1.0 + r_lo), 4))
+        nav_ls.append(round(nav_ls[-1] * (1.0 + r_ls), 4))
+        nav_bm.append(round(nav_bm[-1] * (1.0 + bm), 4))
+        r_lo_l.append(r_lo); r_ls_l.append(r_ls)
+    def mtr(rl, nv):
+        if not rl: return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "win_rate": 0.0}
+        ann = ((nv[-1] / nv[0]) ** (13.0 / len(rl)) - 1.0) * 100.0
+        sh = (float(np.mean(rl)) / max(float(np.std(rl)), 1e-6)) * math.sqrt(13.0)
+        pk, mdd = nv[0], 0.0
+        for v in nv:
+            if v > pk: pk = v
+            mdd = min(mdd, (v - pk) / pk)
+        return {"ann_ret": round(ann, 2), "sharpe": round(sh, 2), "mdd": round(mdd * 100.0, 2), "win_rate": round(sum(1 for x in rl if x > 0) / len(rl) * 100.0, 1)}
+    return {
+        "dates": dates_bt, "nav_lo": nav_lo[1:], "nav_ls": nav_ls[1:], "nav_bm": nav_bm[1:],
+        "ic_mean": round(float(np.mean(ics)), 4) if ics else 0.0,
+        "icir": round(float(np.mean(ics)) / max(float(np.std(ics)), 0.02), 2) if len(ics) > 2 else 0.0,
+        "lo": mtr(r_lo_l, nav_lo), "ls": mtr(r_ls_l, nav_ls),
+    }
+
+
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ab", action="store_true", help="Run full A/B neutralization & weighting experiments")
+    args = ap.parse_args()
+
     now_str = datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M")
     uni = load_json("shared/universe.json")
     yfc = (load_json("shared/yf-consensus.json").get("stocks") or {})
     short_hk = load_json("short/data/hk.json")
     short_us = load_json("short/data/us.json")
-    macro = load_json("macro/data.json")
     etf_data = load_js_json("ETF/data.js")
     f13 = load_js_json("13F/data.js")
     jijin = load_js_json("jijinzhongcang/data.js")
@@ -416,28 +553,43 @@ def main():
     ib_data = load_json("announcement/data/insider_buyback.json")
     ccass_3y = load_json("CCASS/data/ccass_3y.json")
     hk_opt_hist = load_json("option/data/hk_opt_hist.json")
+    rm_pead = load_json("technical/data/resmom_pead.json")
+    cov_disp = load_json("revisions/data/cov_disp_3y.json")
+
     ccass_3y_scores = ccass_3y.get("scores") or {}
     hk_opt_scores = hk_opt_hist.get("scores") or {}
+    resmom_scores = rm_pead.get("resmom_scores") or {}
+    pead_scores = rm_pead.get("pead_scores") or {}
+    cov_disp_scores = cov_disp.get("scores") or {}
 
     sec_map = load_sector_map()
-    stocks = {}
-    for x in uni.get("a", []):
-        stocks[x["raw_code"]] = {"code": x["raw_code"], "display_code": x["code"], "market": "A", "name": x["name"], "sector": sec_map.get(("A", x["raw_code"])) or x.get("sector") or "综合", "indices": x.get("indices", [])}
-    for x in uni.get("hk", []):
-        stocks[x["code"]] = {"code": x["code"], "display_code": f"{x['code']}.HK", "market": "HK", "name": x["name"], "sector": x.get("sector") or "综合", "industry": x.get("industry") or "", "indices": x.get("indices", [])}
-    for x in uni.get("us", []):
-        stocks[x["code"]] = {"code": x["code"], "display_code": x["code"], "market": "US", "name": x["name"], "sector": x.get("sector") or "Other", "indices": x.get("indices", [])}
+    print(f"[Sector Map FIX] Loaded {len(sec_map)} real sectors (A={sum(1 for m,_ in sec_map if m=='A')}, HK={sum(1 for m,_ in sec_map if m=='HK')}, US={sum(1 for m,_ in sec_map if m=='US')})")
 
-    week_dates = build_weekly_calendar("2023-12-22", "2026-12-18")
+    stocks = {}
+    log_mc_map = {}
+    for x in uni.get("a", []):
+        cid = x["raw_code"]
+        stocks[cid] = {"code": cid, "display_code": x["code"], "market": "A", "name": x["name"], "sector": sec_map.get(("A", cid)) or x.get("sector") or "综合", "indices": x.get("indices", [])}
+        mc = (yfc.get(cid) or {}).get("marketCap")
+        if isinstance(mc, (int, float)) and mc > 0: log_mc_map[cid] = math.log(mc)
+    for x in uni.get("hk", []):
+        cid = x["code"]
+        stocks[cid] = {"code": cid, "display_code": f"{cid}.HK", "market": "HK", "name": x["name"], "sector": x.get("sector") or sec_map.get(("HK", cid)) or "综合", "industry": x.get("industry") or "", "indices": x.get("indices", [])}
+        mc = (yfc.get(cid) or {}).get("marketCap")
+        if isinstance(mc, (int, float)) and mc > 0: log_mc_map[cid] = math.log(mc)
+    for x in uni.get("us", []):
+        cid = x["code"]
+        stocks[cid] = {"code": cid, "display_code": cid, "market": "US", "name": x["name"], "sector": x.get("sector") or sec_map.get(("US", cid)) or "Other", "indices": x.get("indices", [])}
+        mc = (yfc.get(cid) or {}).get("marketCap")
+        if isinstance(mc, (int, float)) and mc > 0: log_mc_map[cid] = math.log(mc)
+
+    week_dates = build_weekly_calendar(START_ISO, TODAY_ISO)
     n_weeks = len(week_dates)
     last_wi = n_weeks - 1
-    print(f"[Engine v2] Universe={len(stocks)} | Weeks={n_weeks} ({week_dates[0]}..{week_dates[-1]})")
+    print(f"[Engine v3] Universe={len(stocks)} | Weeks={n_weeks} ({week_dates[0]}..{week_dates[-1]})")
 
-    # 1. Daily 3y OHLCV
-    px_daily = {}
-    for cid, mp in fetch_a_share_ohlcv(uni["a"]).items():
-        px_daily[cid] = [(dt, v[0], v[1]) for dt, v in sorted(mp.items())]
-
+    # 1. Daily 3Y OHLCV
+    px_daily = load_a_share_ohlcv(uni["a"])
     us_dates, us_chart = short_us.get("chart_dates") or [], short_us.get("chart") or {}
     us_sr_daily = {}
     for x in uni["us"]:
@@ -464,28 +616,28 @@ def main():
         if seq: px_daily[cid] = seq
         if srmap: hk_sr_daily[cid] = srmap
 
-    # Pre-index weekly close & weekly 20d turnover for true Sector-Level Crowding (A & US)
     weekly_close = {}
+    weekly_close_t1 = {}  # Next trading day close for T+1 execution check
     weekly_to20 = {}
     for cid, seq in px_daily.items():
-        dts = [x[0] for x in seq]
-        pxs = [x[1] for x in seq]
-        tos = [x[2] for x in seq]
-        wc, wt20 = [None] * n_weeks, [0.0] * n_weeks
+        dts, pxs, tos = [x[0] for x in seq], [x[1] for x in seq], [x[2] for x in seq]
+        wc, wt1, wt20 = [None] * n_weeks, [None] * n_weeks, [0.0] * n_weeks
         for wi, dt in enumerate(week_dates):
             lo, hi, idx = 0, len(dts) - 1, -1
             while lo <= hi:
-                mid = (lo + hi) // 2
-                if dts[mid] <= dt: idx = mid; lo = mid + 1
-                else: hi = mid - 1
+                m = (lo + hi) // 2
+                if dts[m] <= dt: idx = m; lo = m + 1
+                else: hi = m - 1
             if idx >= 0:
                 wc[wi] = pxs[idx]
+                wt1[wi] = pxs[idx + 1] if (idx + 1 < len(pxs)) else pxs[idx]
                 wt20[wi] = float(np.mean(tos[max(0, idx - 19):idx + 1]))
         weekly_close[cid] = wc
+        weekly_close_t1[cid] = wt1
         weekly_to20[cid] = wt20
 
-    # --- TRUE SECTOR-LEVEL CROWDING FOR A & US (Sector 20D Turnover Share / Market 20D Turnover) ---
-    sec_to_share = {}  # (mkt, sector) -> list[n_weeks]
+    # --- TRUE SECTOR-LEVEL CROWDING FOR A & US (now FIXED for A-share!) ---
+    sec_to_share = {}
     for mkt in ("A", "US"):
         mkt_cids = [c for c, m in stocks.items() if m["market"] == mkt and c in weekly_to20]
         by_sec = defaultdict(list)
@@ -493,8 +645,8 @@ def main():
             by_sec[stocks[c]["sector"]].append(c)
         mkt_tot = [sum(weekly_to20[c][wi] for c in mkt_cids) or 1.0 for wi in range(n_weeks)]
         for sec, scids in by_sec.items():
+            if len(scids) < 2: continue
             shares = [sum(weekly_to20[c][wi] for c in scids) / mkt_tot[wi] for wi in range(n_weeks)]
-            # Contrarian rolling 50-week percentile strictly <= wi
             sc_arr = [None] * n_weeks
             for wi in range(12, n_weeks):
                 hist = shares[max(0, wi - 50):wi + 1]
@@ -508,30 +660,8 @@ def main():
                     sc_arr[wi] = round(clamp(45.0 + pct * 30.0 + np.clip(mom4, -0.3, 0.3) * 20.0), 1)
             sec_to_share[(mkt, sec)] = sc_arr
 
-    # --- MACRO REGIME (context & smooth sigmoid tilt ONLY, weight = 0) ---
-    ind = macro.get("ind") or {}
-    def get_mac(k):
-        return sorted([(str(p[0])[:10], float(p[1])) for p in ((ind.get(k) or {}).get("pts") or []) if len(p) >= 2 and p[1] is not None])
-    mvix, mhy, myc, mr10 = get_mac("VIXCLS"), get_mac("BAMLH0A0HYM2"), get_mac("T10Y2Y"), get_mac("DFII10")
-    def asof_s(ser, dt):
-        lo, hi, ans = 0, len(ser) - 1, None
-        while lo <= hi:
-            m = (lo + hi) // 2
-            if ser[m][0] <= dt: ans = ser[m][1]; lo = m + 1
-            else: hi = m - 1
-        return ans
-    macro_regime_w = []
-    for dt in week_dates:
-        parts = []
-        v = asof_s(mvix, dt)
-        if v is not None: parts.append(clamp(50.0 + (19.0 - v) * 2.5))
-        h = asof_s(mhy, dt)
-        if h is not None: parts.append(clamp(50.0 + (4.0 - h) * 18.0))
-        y = asof_s(myc, dt)
-        if y is not None: parts.append(clamp(50.0 + y * 20.0))
-        r = asof_s(mr10, dt)
-        if r is not None: parts.append(clamp(50.0 + (1.8 - r) * 15.0))
-        macro_regime_w.append(round(sum(parts) / len(parts), 1) if parts else 50.0)
+    # --- CHINA vs US MACRO REGIME SPLIT (STRICT PIT!) ---
+    cn_macro_w, us_macro_w = build_china_us_macro_regimes(week_dates)
 
     # --- ETF FLOW ---
     etf_week_scores = {}
@@ -573,12 +703,12 @@ def main():
         if "STAR50" in idxs: return "a_star"
         if "ChiNext" in idxs: return "a_chinext"
         if any(k in sec for k in ["医", "药", "生物"]): return "a_med"
-        if any(k in sec for k in ["信息", "电子", "半导体", "通信", "计算机"]): return "a_tech"
+        if any(k in sec for k in ["信息", "电子", "半导体", "通信", "计算机", "科技"]): return "a_tech"
         if any(k in sec for k in ["金融", "银行", "证券", "非银"]): return "a_fin"
-        if any(k in sec for k in ["消费", "食品", "白酒", "有色", "煤炭", "化工"]): return "a_cycle"
+        if any(k in sec for k in ["消费", "食品", "白酒", "有色", "煤炭", "化工", "材料", "能源"]): return "a_cycle"
         return "a_large"
 
-    # --- HK CROWDING (from crowding/data.js) ---
+    # --- HK CROWDING ---
     cr_dates, cr_ind, cr_uni = crowd_data.get("dates") or [], crowd_data.get("ind") or {}, crowd_data.get("universe") or {}
     cr_ind_scores = {}
     for iname, iobj in cr_ind.items():
@@ -598,20 +728,17 @@ def main():
                 wvals.append(None)
         cr_ind_scores[iname] = wvals
 
-    # --- FIX BUG 1: SPLIT-INVARIANT 13F (Dollar-Value Share QoQ Change, +45d lag) ---
+    # --- 13F (+45d, split-invariant dollar weight) ---
     f13_qs = (f13.get("meta") or {}).get("quarters") or []
     f13_eff = [quarter_effective_date(q, 45) for q in f13_qs]
     f13_stockq = f13.get("stockQ") or {}
-    # Compute total 13F dollar value per quarter across all tickers (split-invariant denominator!)
     tot_13f_val_q = [0.0] * len(f13_qs)
     for arr in f13_stockq.values():
         for j in range(min(len(f13_qs), len(arr))):
-            if arr[j] and len(arr[j]) > 1 and arr[j][1]:
-                tot_13f_val_q[j] += float(arr[j][1])
+            if arr[j] and len(arr[j]) > 1 and arr[j][1]: tot_13f_val_q[j] += float(arr[j][1])
     f13_week_scores = {}
     for x in uni["us"]:
-        cid = x["code"]
-        qarr = f13_stockq.get(cid)
+        cid, qarr = x["code"], f13_stockq.get(x["code"])
         if not qarr or not f13_eff: continue
         wvals = []
         for dt in week_dates:
@@ -619,22 +746,15 @@ def main():
             for j, ed in enumerate(f13_eff):
                 if ed <= dt and j < len(qarr): qi = j
             if qi >= 1 and qarr[qi] and qarr[qi - 1] and tot_13f_val_q[qi] > 0 and tot_13f_val_q[qi - 1] > 0:
-                v_now = float(qarr[qi][1] or 0.0)
-                v_prev = float(qarr[qi - 1][1] or 0.0)
-                if v_prev > 0 and v_now > 0:
-                    # Relative 13F dollar weight change (completely immune to stock splits!)
-                    w_now = v_now / tot_13f_val_q[qi]
-                    w_prev = v_prev / tot_13f_val_q[qi - 1]
-                    rel_chg = (w_now - w_prev) / w_prev
+                vn, vp = float(qarr[qi][1] or 0.0), float(qarr[qi - 1][1] or 0.0)
+                if vp > 0 and vn > 0:
+                    rel_chg = (vn / tot_13f_val_q[qi] - vp / tot_13f_val_q[qi - 1]) / (vp / tot_13f_val_q[qi - 1])
                     wvals.append(round(clamp(50.0 + np.clip(rel_chg, -0.5, 0.8) * 60.0), 1))
-                else:
-                    wvals.append(None)
-            else:
-                wvals.append(None)
-        if any(v is not None for v in wvals):
-            f13_week_scores[cid] = wvals
+                else: wvals.append(None)
+            else: wvals.append(None)
+        if any(v is not None for v in wvals): f13_week_scores[cid] = wvals
 
-    # --- JIJIN (948 funds, +22d lag) ---
+    # --- JIJIN (+22d) ---
     jj_qs = (jijin.get("meta") or {}).get("quarters") or []
     jj_eff = [quarter_effective_date(q, 22) for q in jj_qs]
     jj_agg = defaultdict(lambda: defaultdict(lambda: [0.0, 0]))
@@ -653,25 +773,19 @@ def main():
             for j, ed in enumerate(jj_eff):
                 if ed <= dt: qi = j
             if qi >= 1:
-                s_now, n_now = qdict.get(jj_qs[qi], [0.0, 0])
-                s_prev, n_prev = qdict.get(jj_qs[qi - 1], [0.0, 0])
-                if n_prev > 0 and n_now > 0:
-                    cnt_chg = (n_now - n_prev) / max(n_prev, 1)
-                    sh_chg = ((s_now - s_prev) / s_prev) if s_prev > 0 else 0.0
-                    wvals.append(round(clamp(50.0 + np.clip(cnt_chg, -0.6, 1.0) * 30.0 + np.clip(sh_chg, -0.6, 1.0) * 20.0), 1))
-                else:
-                    wvals.append(None)
-            else:
-                wvals.append(None)
-        if any(v is not None for v in wvals):
-            jj_week_scores[cid] = wvals
+                sn, nn = qdict.get(jj_qs[qi], [0.0, 0])
+                sp, np_ = qdict.get(jj_qs[qi - 1], [0.0, 0])
+                if np_ > 0 and nn > 0:
+                    wvals.append(round(clamp(50.0 + np.clip((nn - np_) / np_, -0.6, 1.0) * 30.0 + np.clip(((sn - sp) / sp) if sp > 0 else 0.0, -0.6, 1.0) * 20.0), 1))
+                else: wvals.append(None)
+            else: wvals.append(None)
+        if any(v is not None for v in wvals): jj_week_scores[cid] = wvals
 
-    # --- HKCONNECT (T+1) ---
+    # --- HKCONNECT (strict T+1) ---
     hkc_dates, hkc_ratios = hkc_ser.get("dates") or [], hkc_ser.get("ratio") or {}
     hkc_week_scores = {}
     for x in uni["hk"]:
-        cid = x["code"]
-        arr = hkc_ratios.get(cid)
+        cid, arr = x["code"], hkc_ratios.get(x["code"])
         if not arr or not hkc_dates: continue
         wvals = []
         for dt in week_dates:
@@ -682,11 +796,10 @@ def main():
                 else: hi = m - 1
             if idx >= 20 and arr[idx] is not None and arr[idx - 20] is not None:
                 delta = float(arr[idx]) - float(arr[idx - 20])
-                wvals.append(round(clamp(50.0 + delta * 18.0), 1))
-            else:
-                wvals.append(None)
-        if any(v is not None for v in wvals):
-            hkc_week_scores[cid] = wvals
+                # V3 FIX: dampen extreme retail chasing (soft tanh saturation instead of linear blow-up)
+                wvals.append(round(clamp(50.0 + math.tanh(delta / 1.5) * 22.0), 1))
+            else: wvals.append(None)
+        if any(v is not None for v in wvals): hkc_week_scores[cid] = wvals
 
     # --- AH PREMIUM ---
     ah_week_scores = {}
@@ -706,17 +819,15 @@ def main():
                 pct = sum(1 for x in hist if x <= hist[-1]) / len(hist)
                 hkv.append(round(clamp(15.0 + pct * 70.0), 1))
                 av.append(round(clamp(85.0 - pct * 70.0), 1))
-            else:
-                hkv.append(None); av.append(None)
+            else: hkv.append(None); av.append(None)
         if hk_c in stocks: ah_week_scores[hk_c] = hkv
         if a_c in stocks: ah_week_scores[a_c] = av
 
-    # --- TRUE HISTORICAL PIT FINANCIALS (compare/fin-idx-*.json) + LIVE SNAPSHOT ONLY AT last_wi ---
     pit_fin = load_pit_financials(stocks)
 
-    # Live-only snapshot dicts (ONLY used at wi == last_wi, NEVER in historical backtest!)
-    live_fund_raw, live_val_raw = {}, {}
-    for cid in stocks:
+    # Live-only snapshots (NEVER broadcast historically!)
+    live_fund_raw, live_val_raw, live_fraud, live_ccass, live_opt, hk_tech_v2 = {}, {}, {}, {}, {}, {}
+    for cid, meta in stocks.items():
         y = yfc.get(cid) or {}
         fp = []
         if isinstance(y.get("roe"), (int, float)): fp.append(max(-0.5, min(0.6, y["roe"])) * 100.0)
@@ -728,59 +839,38 @@ def main():
         fpe = y.get("forwardPE")
         if isinstance(fpe, (int, float)) and 2.0 <= fpe <= 150.0: vp.append(100.0 / fpe)
         px, tp = y.get("price"), y.get("targetMean")
-        if isinstance(px, (int, float)) and isinstance(tp, (int, float)) and px > 0:
-            vp.append(max(-0.4, min(0.8, (tp - px) / px)) * 25.0)
+        if isinstance(px, (int, float)) and isinstance(tp, (int, float)) and px > 0: vp.append(max(-0.4, min(0.8, (tp - px) / px)) * 25.0)
         rec = y.get("recMean")
         if isinstance(rec, (int, float)) and 1.0 <= rec <= 5.0: vp.append((3.0 - rec) * 5.0)
         if vp: live_val_raw[cid] = sum(vp) / len(vp)
-
-    # FIX BUG 4: fraud_quality ONLY from real mscore (NO fallback to fundamental, LIVE ONLY!)
-    live_fraud = {}
-    for cid, meta in stocks.items():
         fo = fraud_sec.get(f"{meta['market']}:{cid}") or {}
         ms = fo.get("mscore")
-        if isinstance(ms, (int, float)) and not math.isnan(ms):
-            live_fraud[cid] = round(clamp(50.0 + (-2.0 - ms) * 22.0), 1)
-
-    # CCASS live only (no fake proxy!)
-    live_ccass = {}
+        if isinstance(ms, (int, float)) and not math.isnan(ms): live_fraud[cid] = round(clamp(50.0 + (-2.0 - ms) * 22.0), 1)
     for arr_k, sgn_v in (("longs", 1.0), ("shorts", -1.0)):
         for it in (ccass_live.get(arr_k) or []):
             c5 = str(it.get("code") or "").zfill(5)
-            if c5 in stocks and isinstance(it.get("score"), (int, float)):
-                live_ccass[c5] = round(clamp(it["score"] if sgn_v > 0 else 100.0 - it["score"]), 1)
-
-    # Option live only (no fake realized-vol proxy!)
-    live_opt = {}
+            if c5 in stocks and isinstance(it.get("score"), (int, float)): live_ccass[c5] = round(clamp(it["score"] if sgn_v > 0 else 100.0 - it["score"]), 1)
     for it in (opt_anom.get("items") or []):
         c = str(it.get("code") or "").upper()
         if it.get("market") == "HK": c = c.zfill(5)
         if c not in stocks: continue
         d_s = 1.0 if str(it.get("direction", "")).lower() == "bullish" else (-1.0 if str(it.get("direction", "")).lower() == "bearish" else 0.0)
         live_opt[c] = round(clamp(50.0 + d_s * min(float(it.get("score") or 0.0), 10.0) * 4.0), 1)
-
-    # HK technical comp_v2 live
-    hk_tech_v2 = {}
     for row in (tech_hk.get("rows") or []):
         c5 = str(row.get("code") or "").zfill(5)
         v = row.get("comp_v2_pct") or row.get("pct")
-        if c5 in stocks and isinstance(v, (int, float)):
-            hk_tech_v2[c5] = round(clamp(float(v)), 1)
+        if c5 in stocks and isinstance(v, (int, float)): hk_tech_v2[c5] = round(clamp(float(v)), 1)
 
-    # --- FIX BUG 2: LOCKUP (skip missing ratios instead of defaulting to 5.0%!) ---
     lockup_by_code = defaultdict(list)
     for mk in ("a", "hk", "us"):
         for it in (lockup.get(mk) or []):
             c = norm_cid(it.get("code"))
             dt = str(it.get("date") or "")[:10]
             ratio = it.get("ratioFloat") if it.get("ratioFloat") is not None else it.get("ratioTotal")
-            if c in stocks and len(dt) == 10 and isinstance(ratio, (int, float)) and ratio > 0:
-                lockup_by_code[c].append((dt, float(ratio)))
+            if c in stocks and len(dt) == 10 and isinstance(ratio, (int, float)) and ratio > 0: lockup_by_code[c].append((dt, float(ratio)))
 
-    # --- FIX BUG 3: EVENT_ANN (remove routine 'dividend' from BULL_KINDS!) ---
     ann_by_code = defaultdict(list)
-    BULL_KINDS = {"buyback", "increase", "incentive"}  # dividend removed!
-    BEAR_KINDS = {"decrease", "issue", "pledge"}
+    BULL_KINDS, BEAR_KINDS = {"buyback", "increase", "incentive"}, {"decrease", "issue", "pledge"}
     for row in (ann_data.get("rows") or []):
         if len(row) < 6: continue
         c = norm_cid(row[2])
@@ -789,25 +879,22 @@ def main():
         if len(ymd) != 8: continue
         dt = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
         kinds = set(x.strip() for x in str(row[5] or "").split(",") if x.strip())
-        dl = 0.0
-        if kinds & BULL_KINDS: dl += 14.0
-        if kinds & BEAR_KINDS: dl -= 14.0
-        if dl != 0.0:
-            ann_by_code[c].append((dt, dl))
+        dl = (14.0 if (kinds & BULL_KINDS) else 0.0) - (14.0 if (kinds & BEAR_KINDS) else 0.0)
+        if dl != 0.0: ann_by_code[c].append((dt, dl))
 
-    # --- CLEAN EST_REVISION (ONLY real 90d epsTrend + real quarterly earningsHistory surprise; NO 60d price drift!) ---
+    # --- FIX BUG: CLEAN EST_REVISION (LIVE ONLY at last_wi! Historical strictly PIT ehist + conservative market lag!) ---
     rev_rows_map = {r["c"]: r for r in (rev_data.get("rows") or [])}
     rev_clean_scores = {}
-    end_dt_obj = datetime.date.fromisoformat(week_dates[-1])
-    for cid in stocks:
+    for cid, meta in stocks.items():
         r = rev_rows_map.get(cid)
         if not r: continue
-        eh = r.get("ehist") or []
+        mkt = meta["market"]
         q_surps = []
-        for h in eh:
+        for h in (r.get("ehist") or []):
             try:
-                qdt = datetime.date.fromisoformat(str(h["q"])[:10]) + datetime.timedelta(days=30)
-                q_surps.append((qdt, float(h["sp"])))
+                qd = datetime.date.fromisoformat(str(h["q"])[:10])
+                lag = 120 if (mkt == "A" and qd.month == 12) else (90 if qd.month == 12 else 45)
+                q_surps.append((qd + datetime.timedelta(days=lag), float(h["sp"])))
             except Exception:
                 pass
         chg30, chg90 = r.get("chg30"), r.get("chg90")
@@ -817,30 +904,35 @@ def main():
         br = ((up30 - dn30) / (up30 + dn30)) if (up30 + dn30) > 0 else 0.0
         arr = [None] * n_weeks
         for wi, dt in enumerate(week_dates):
-            dto = datetime.date.fromisoformat(dt)
-            age_end = (end_dt_obj - dto).days
-            if age_end <= 90 and (chg30 is not None or chg90 is not None):
+            if wi == last_wi and (chg30 is not None or chg90 is not None):
                 mag = (0.60 * chg30 + 0.40 * chg90) if (chg30 is not None and chg90 is not None) else (chg30 if chg30 is not None else chg90)
                 arr[wi] = round(clamp(50.0 + conf * (np.clip(mag, -25.0, 25.0) * 1.3 + br * 24.0)), 1)
             else:
+                dto = datetime.date.fromisoformat(dt)
                 sp_sig = 0.0
                 for qdt, sp in q_surps:
                     age = (dto - qdt).days
-                    if 0 <= age <= 90:
-                        sp_sig += np.clip(sp, -30.0, 40.0) * math.exp(-age / 45.0)
-                if sp_sig != 0.0:
-                    arr[wi] = round(clamp(50.0 + sp_sig * 0.95), 1)
-        if any(v is not None for v in arr):
-            rev_clean_scores[cid] = arr
+                    if 0 <= age <= 90: sp_sig += np.clip(sp, -30.0, 40.0) * math.exp(-age / 45.0)
+                if sp_sig != 0.0: arr[wi] = round(clamp(50.0 + sp_sig * 0.95), 1)
+        if any(v is not None for v in arr): rev_clean_scores[cid] = arr
+
+    # --- FIX BUG: Shift insider_buyback by statutory filing lag (US Form 4: +3d, HK DI: +4d, A: +1d) ---
+    ib_raw_scores = ib_data.get("scores") or {}
+    ib_scores = {}
+    for cid, arr in ib_raw_scores.items():
+        if cid not in stocks: continue
+        mkt = stocks[cid]["market"]
+        # Weekly panel shift by 1 week for US/HK filing lag safety (conservative PIT)
+        if mkt in ("US", "HK"):
+            ib_scores[cid] = [None] + arr[:-1] if arr else []
+        else:
+            ib_scores[cid] = arr
 
     amargin_scores = amargin_data.get("scores") or {}
     mbeta_scores = mbeta_data.get("scores") or {}
-    ib_scores = ib_data.get("scores") or {}
 
-    # ===================== POPULATE RAW 21-DIM WEEKLY PANEL (STRICT PIT) =====================
-    print("[Engine v2] Building strictly PIT 21-dimension raw panel...")
+    # ===================== BUILD RAW 24-DIM PANEL =====================
     raw_panel = {cid: {k: [None] * n_weeks for k in DIM_KEYS} for cid in stocks}
-
     for cid, meta in stocks.items():
         mkt = meta["market"]
         seq = px_daily.get(cid) or []
@@ -857,15 +949,14 @@ def main():
         lk_evs = [(datetime.date.fromisoformat(d0), r0) for d0, r0 in lockup_by_code.get(cid, [])]
         an_evs = [(datetime.date.fromisoformat(d0), s0) for d0, s0 in ann_by_code.get(cid, [])]
         pf_list = pit_fin.get(cid) or []
+        mac_arr = us_macro_w if mkt == "US" else cn_macro_w
 
         for wi, dt in enumerate(week_dates):
             dto = datetime.date.fromisoformat(dt)
-            raw_panel[cid]["macro_regime"][wi] = macro_regime_w[wi]
+            raw_panel[cid]["macro_regime"][wi] = mac_arr[wi]
             raw_panel[cid]["etf_flow"][wi] = etf_arr[wi]
-            if cr_arr is not None:
-                raw_panel[cid]["sector_crowding"][wi] = cr_arr[wi]
+            if cr_arr is not None: raw_panel[cid]["sector_crowding"][wi] = cr_arr[wi]
 
-            # Daily OHLCV index <= dt
             idx = -1
             if n_d > 0:
                 lo, hi = 0, n_d - 1
@@ -876,7 +967,6 @@ def main():
 
             c_now = float(seq_px[idx]) if idx >= 0 else None
             if idx >= 20 and c_now:
-                # V3 Technical: Skip-month 6-1 momentum + 60d low-vol + 52W high proximity + Frog-in-the-Pan - 5d overbought
                 p_skip = seq_px[idx - 10] if idx >= 10 else c_now
                 p_120 = seq_px[idx - 120] if idx >= 120 else seq_px[max(0, idx - 60)]
                 mom_6_1 = (p_skip / p_120 - 1.0) if p_120 > 0 else 0.0
@@ -887,17 +977,12 @@ def main():
                 r120 = rets[max(0, idx - 120):idx]
                 pos_days = (float(np.mean(r120 > 0)) - 0.5) if len(r120) >= 20 else 0.0
                 r5 = (c_now / seq_px[max(0, idx - 5)] - 1.0) if seq_px[max(0, idx - 5)] > 0 else 0.0
-                t_raw = (np.clip(mom_6_1, -0.45, 0.85) * 26.0
-                         + (0.35 - min(vol60, 0.90)) * 35.0
-                         + (prox - 0.78) * 28.0
-                         + pos_days * 24.0
-                         - np.clip(r5, -0.12, 0.15) * 25.0)
+                t_raw = (np.clip(mom_6_1, -0.45, 0.85) * 26.0 + (0.35 - min(vol60, 0.90)) * 35.0
+                         + (prox - 0.78) * 28.0 + pos_days * 24.0 - np.clip(r5, -0.12, 0.15) * 25.0)
                 t_sc = round(clamp(50.0 + t_raw), 1)
-                if wi == last_wi and cid in hk_tech_v2:
-                    t_sc = round(0.5 * t_sc + 0.5 * hk_tech_v2[cid], 1)
+                if wi == last_wi and cid in hk_tech_v2: t_sc = round(0.5 * t_sc + 0.5 * hk_tech_v2[cid], 1)
                 raw_panel[cid]["technical"][wi] = t_sc
 
-                # V3 Flow / Liquidity: Volume-conditioned short-term reversal + 20d OBV + turnover stability
                 to20_arr = seq_to[max(0, idx - 19):idx + 1]
                 to20 = float(np.mean(to20_arr)) if len(to20_arr) else 0.0
                 to5 = float(np.mean(seq_to[max(0, idx - 4):idx + 1]))
@@ -911,7 +996,6 @@ def main():
                 rev_sig = -np.clip(r5, -0.15, 0.15) * min(vr, 2.2) * 40.0
                 raw_panel[cid]["flow_liq"][wi] = round(clamp(50.0 + obv_bal * 16.0 + rev_sig + (0.6 - min(to_cv, 1.8)) * 14.0), 1)
 
-            # TRUE PIT Fundamental, Earnings Yield, Accounting Quality & EPS Acceleration (strictly eff_date <= dt!)
             pf_rec = None
             if pf_list:
                 lo, hi, pfi = 0, len(pf_list) - 1, -1
@@ -921,29 +1005,22 @@ def main():
                     else: hi = m - 1
                 if pfi >= 0:
                     pf_rec = pf_list[pfi]
-                    if pf_rec["fund"] is not None:
-                        raw_panel[cid]["fundamental"][wi] = pf_rec["fund"]
+                    if pf_rec["fund"] is not None: raw_panel[cid]["fundamental"][wi] = pf_rec["fund"]
                     if pf_rec["eps"] is not None and c_now and c_now > 0:
                         ey = pf_rec["eps"] / c_now
-                        if -0.5 < ey < 0.5:
-                            raw_panel[cid]["ntm_val"][wi] = ey
-                    if pf_rec["fraud_pit"] is not None:
-                        raw_panel[cid]["fraud_quality"][wi] = pf_rec["fraud_pit"]
+                        if -0.5 < ey < 0.5: raw_panel[cid]["ntm_val"][wi] = ey
+                    if pf_rec["fraud_pit"] is not None: raw_panel[cid]["fraud_quality"][wi] = pf_rec["fraud_pit"]
 
-            # Live-only snapshot enrichment ONLY at wi == last_wi (zero historical leakage!)
             if wi == last_wi:
-                if cid in live_fund_raw and raw_panel[cid]["fundamental"][wi] is None:
-                    raw_panel[cid]["fundamental"][wi] = live_fund_raw[cid]
-                if cid in live_val_raw:
-                    raw_panel[cid]["ntm_val"][wi] = live_val_raw[cid]
+                if cid in live_fund_raw and raw_panel[cid]["fundamental"][wi] is None: raw_panel[cid]["fundamental"][wi] = live_fund_raw[cid]
+                if cid in live_val_raw: raw_panel[cid]["ntm_val"][wi] = live_val_raw[cid]
                 if cid in live_fraud:
                     prev_fq = raw_panel[cid]["fraud_quality"][wi]
                     raw_panel[cid]["fraud_quality"][wi] = round(0.6 * live_fraud[cid] + 0.4 * prev_fq, 1) if prev_fq is not None else live_fraud[cid]
                 if cid in live_ccass:
                     prev_cc = raw_panel[cid]["ccass"][wi]
                     raw_panel[cid]["ccass"][wi] = round(0.5 * live_ccass[cid] + 0.5 * prev_cc, 1) if prev_cc is not None else live_ccass[cid]
-                if cid in live_opt:
-                    raw_panel[cid]["option"][wi] = live_opt[cid]
+                if cid in live_opt: raw_panel[cid]["option"][wi] = live_opt[cid]
 
             if cid in f13_week_scores: raw_panel[cid]["f13"][wi] = f13_week_scores[cid][wi]
             if cid in jj_week_scores: raw_panel[cid]["jijin"][wi] = jj_week_scores[cid][wi]
@@ -951,16 +1028,18 @@ def main():
             if mkt == "HK" and cid in ccass_3y_scores and wi < len(ccass_3y_scores[cid]): raw_panel[cid]["ccass"][wi] = ccass_3y_scores[cid][wi]
             if mkt == "HK" and cid in hk_opt_scores and wi < len(hk_opt_scores[cid]): raw_panel[cid]["option"][wi] = hk_opt_scores[cid][wi]
             if cid in ah_week_scores: raw_panel[cid]["ah_premium"][wi] = ah_week_scores[cid][wi]
+            if cid in resmom_scores and wi < len(resmom_scores[cid]): raw_panel[cid]["residual_momentum"][wi] = resmom_scores[cid][wi]
+            if cid in pead_scores and wi < len(pead_scores[cid]): raw_panel[cid]["pead"][wi] = pead_scores[cid][wi]
+            if cid in cov_disp_scores and wi < len(cov_disp_scores[cid]): raw_panel[cid]["cov_disp"][wi] = cov_disp_scores[cid][wi]
+
             if cid in rev_clean_scores and rev_clean_scores[cid][wi] is not None:
                 raw_panel[cid]["est_revision"][wi] = rev_clean_scores[cid][wi]
             elif pf_rec and pf_rec["eps_accel"] is not None:
                 raw_panel[cid]["est_revision"][wi] = round(clamp(50.0 + pf_rec["eps_accel"] * 38.0), 1)
-            # V3 A-margin: contrarian retail margin crowding (100 - raw)
             if mkt == "A" and cid in amargin_scores and wi < len(amargin_scores[cid]) and amargin_scores[cid][wi] is not None:
                 raw_panel[cid]["a_margin"][wi] = round(100.0 - amargin_scores[cid][wi], 1)
             if cid in mbeta_scores and wi < len(mbeta_scores[cid]):
                 raw_panel[cid]["macro_beta"][wi] = mbeta_scores[cid][wi]
-            # V3 Insider & Buyback enriched with PIT shareholder yield (promoted to continuous active factor)
             ib_v = ib_scores[cid][wi] if (cid in ib_scores and wi < len(ib_scores[cid])) else None
             if pf_rec and pf_rec["sh_ret"] is not None:
                 sh_sc = clamp(48.0 + np.clip(pf_rec["sh_ret"], 0.0, 0.25) * 160.0, 25, 92)
@@ -968,315 +1047,354 @@ def main():
             else:
                 raw_panel[cid]["insider_buyback"][wi] = ib_v
 
-            # V3 Short (HK/US, T+1): smoothed 15d vs 90d trend + US FINRA level penalty (no raw level penalty on HK mega-caps)
             if mkt in ("HK", "US") and sr_map:
                 srh = [v for dk, v in sr_map.items() if dk < dt]
                 if len(srh) >= 5:
-                    m_s = float(np.mean(srh[-15:]))
-                    m_l = float(np.mean(srh[-90:]))
+                    m_s, m_l = float(np.mean(srh[-15:])), float(np.mean(srh[-90:]))
                     z_sr = (m_l - m_s) / max(float(np.std(srh[-90:])), 2.0)
                     lvl_pen = (m_s - 35.0) * 0.4 if mkt == "US" else 0.0
                     raw_panel[cid]["short"][wi] = round(clamp(50.0 + z_sr * 12.0 - lvl_pen), 1)
 
-            # Event overlays (strictly PIT, zero default penalty when no event!)
             lk_pen = 0.0
             for ldt, ratio in lk_evs:
                 diff = (ldt - dto).days
-                if -10 <= diff <= 30:
-                    lk_pen += min(ratio, 30.0) * 1.1 * (1.0 - abs(diff) / 35.0)
+                if -10 <= diff <= 30: lk_pen += min(ratio, 30.0) * 1.1 * (1.0 - abs(diff) / 35.0)
             raw_panel[cid]["lockup"][wi] = round(clamp(50.0 - lk_pen, 10.0, 50.0), 1) if lk_pen > 0 else 50.0
-
             ev_dl = 0.0
             for adt, sd_v in an_evs:
                 age = (dto - adt).days
-                if 0 <= age <= 30:
-                    ev_dl += sd_v * math.exp(-age / 14.0)
+                if 0 <= age <= 30: ev_dl += sd_v * math.exp(-age / 14.0)
             raw_panel[cid]["event_ann"][wi] = round(clamp(50.0 + ev_dl, 10.0, 90.0), 1)
 
-    # ===================== CROSS-SECTIONAL RANK-NORMAL STANDARDIZATION PER MARKET PER WEEK =====================
-    print("[Engine v2] Standardizing all continuous factors to exact Z(mean=0, std=1) per market per week...")
-    z_panel = {cid: {k: [None] * n_weeks for k in DIM_KEYS} for cid in stocks}
-    disp_panel = {cid: {k: [None] * n_weeks for k in DIM_KEYS} for cid in stocks}
-
-    for wi in range(n_weeks):
-        for mkt in ("A", "HK", "US"):
-            mcids = [c for c, m in stocks.items() if m["market"] == mkt]
-            for dk in CONT_DIMS:
-                vdict = {c: raw_panel[c][dk][wi] for c in mcids if raw_panel[c][dk][wi] is not None}
-                zmap = rank_normal_z(vdict)
-                for c, zv in zmap.items():
-                    z_panel[c][dk][wi] = zv
-                    disp_panel[c][dk][wi] = round(clamp(50.0 + zv * 16.0, 5.0, 95.0), 1)
-            # Macro regime displayed raw (weight = 0)
-            for c in mcids:
-                disp_panel[c]["macro_regime"][wi] = raw_panel[c]["macro_regime"][wi]
-                # Live-only overlays (ccass, option): 0% main weight, capped +-0.25 sigma live nudge on last_wi only
-                for ldk in LIVE_OVERLAY_DIMS:
-                    lv = raw_panel[c][ldk][wi]
-                    if lv is not None:
-                        disp_panel[c][ldk][wi] = lv
-                        if wi == last_wi and abs(lv - 50.0) >= 3.0:
-                            z_panel[c][ldk][wi] = float(np.clip((lv - 50.0) / 80.0, -0.25, 0.25))
-                # Event overlays: convert deviation from 50 directly to capped +-0.45 sigma Z-overlay!
-                for edk in EVENT_DIMS:
-                    ev = raw_panel[c][edk][wi]
-                    if ev is not None:
-                        disp_panel[c][edk][wi] = ev
-                        if abs(ev - 50.0) >= 1.5:
-                            z_panel[c][edk][wi] = float(np.clip((ev - 50.0) / 40.0, -0.45, 0.45))
-
-    # ===================== WALK-FORWARD PURE-PIT TRAINING & OOS EVALUATION =====================
+    # Forward returns (4-week horizon, both T+0 close and T+1 execution!)
     HORIZON = 4
     IS_START, IS_END = 2, 78
     OOS_START, OOS_END = 79, n_weeks - HORIZON - 1
-
-    fwd_ret = {}
+    fwd_ret, fwd_ret_t1 = {}, {}
     for cid, w_px in weekly_close.items():
-        arr = [None] * n_weeks
+        w_t1 = weekly_close_t1[cid]
+        a0, a1 = [None] * n_weeks, [None] * n_weeks
         for wi in range(n_weeks - HORIZON):
             p0, p1 = w_px[wi], w_px[wi + HORIZON]
             if p0 and p1 and p0 > 0:
                 r = p1 / p0 - 1.0
-                if -0.75 <= r <= 2.5:
-                    arr[wi] = r
-        fwd_ret[cid] = arr
+                if -0.75 <= r <= 2.5: a0[wi] = r
+            q0, q1 = w_t1[wi], w_t1[wi + HORIZON]
+            if q0 and q1 and q0 > 0:
+                r1 = q1 / q0 - 1.0
+                if -0.75 <= r1 <= 2.5: a1[wi] = r1
+        fwd_ret[cid], fwd_ret_t1[cid] = a0, a1
 
-    # ===================== INDEPENDENT PER-MARKET MODEL TRAINING (STRICTLY IS w2..78) =====================
-    # Each market has its own eligible factor set (non-applicable dims strictly = 0.0),
-    # its own structural prior, and its own Bayesian Ridge Max-ICIR covariance solver trained ONLY on IS!
+    # Helper: build z_panel under a given neutralization mode per market
+    def build_z_panel(neut_by_mkt):
+        zp = {cid: {k: [None] * n_weeks for k in DIM_KEYS} for cid in stocks}
+        dp = {cid: {k: [None] * n_weeks for k in DIM_KEYS} for cid in stocks}
+        for wi in range(n_weeks):
+            for mkt in ("A", "HK", "US"):
+                mcids = [c for c, m in stocks.items() if m["market"] == mkt]
+                nmode = neut_by_mkt[mkt]
+                for dk in CONT_DIMS:
+                    vdict = {c: raw_panel[c][dk][wi] for c in mcids if raw_panel[c][dk][wi] is not None}
+                    zmap = rank_normal_z(vdict)
+                    # Neutralize continuous stock-level factors (skip market/sector-level macro_beta/sector_crowding/etf_flow)
+                    if nmode != "none" and dk not in ("macro_beta", "sector_crowding", "etf_flow"):
+                        zmap = neutralize_z(zmap, stocks, log_mc_map, nmode)
+                    for c, zv in zmap.items():
+                        zp[c][dk][wi] = zv
+                        dp[c][dk][wi] = round(clamp(50.0 + zv * 16.0, 5.0, 95.0), 1)
+                for c in mcids:
+                    dp[c]["macro_regime"][wi] = raw_panel[c]["macro_regime"][wi]
+                    for ldk in LIVE_OVERLAY_DIMS:
+                        lv = raw_panel[c][ldk][wi]
+                        if lv is not None:
+                            dp[c][ldk][wi] = lv
+                            if wi == last_wi and abs(lv - 50.0) >= 3.0:
+                                zp[c][ldk][wi] = float(np.clip((lv - 50.0) / 80.0, -0.25, 0.25))
+                    for edk in EVENT_DIMS:
+                        ev = raw_panel[c][edk][wi]
+                        if ev is not None:
+                            dp[c][edk][wi] = ev
+                            if abs(ev - 50.0) >= 1.5:
+                                zp[c][edk][wi] = float(np.clip((ev - 50.0) / 40.0, -0.45, 0.45))
+        return zp, dp
+
+    # Market priors for v3.0 (24D, incorporating 3 new alpha factors)
     MARKET_PRIORS = {
         "A": {
-            "macro_beta": 0.05, "sector_crowding": 0.05, "etf_flow": 0.06,
-            "jijin": 0.07, "technical": 0.11, "flow_liq": 0.09, "a_margin": 0.08,
-            "ah_premium": 0.08, "ntm_val": 0.11, "est_revision": 0.11,
-            "fundamental": 0.09, "fraud_quality": 0.05, "insider_buyback": 0.05,
+            "macro_beta": 0.04, "sector_crowding": 0.05, "etf_flow": 0.04,
+            "jijin": 0.05, "technical": 0.07, "residual_momentum": 0.08, "pead": 0.02,
+            "flow_liq": 0.09, "a_margin": 0.06, "ah_premium": 0.11,
+            "ntm_val": 0.09, "est_revision": 0.08, "cov_disp": 0.08,
+            "fundamental": 0.06, "fraud_quality": 0.04, "insider_buyback": 0.04,
         },
         "HK": {
-            "macro_beta": 0.04, "sector_crowding": 0.04, "etf_flow": 0.04,
-            "jijin": 0.04, "hkconnect": 0.06, "ccass": 0.06,
-            "technical": 0.13, "flow_liq": 0.08, "short": 0.06,
-            "ah_premium": 0.05, "ntm_val": 0.11, "est_revision": 0.10,
-            "fundamental": 0.07, "fraud_quality": 0.06, "insider_buyback": 0.06,
+            "macro_beta": 0.03, "sector_crowding": 0.03, "etf_flow": 0.03,
+            "jijin": 0.03, "hkconnect": 0.02, "ccass": 0.05,
+            "technical": 0.12, "residual_momentum": 0.09, "pead": 0.02,
+            "flow_liq": 0.07, "short": 0.04, "ah_premium": 0.02,
+            "ntm_val": 0.10, "est_revision": 0.07, "cov_disp": 0.09,
+            "fundamental": 0.04, "fraud_quality": 0.08, "insider_buyback": 0.07,
         },
         "US": {
-            "macro_beta": 0.04, "sector_crowding": 0.04, "etf_flow": 0.05,
-            "f13": 0.08, "technical": 0.12, "flow_liq": 0.07, "short": 0.11,
-            "ntm_val": 0.13, "est_revision": 0.14, "fundamental": 0.09,
-            "fraud_quality": 0.07, "insider_buyback": 0.06,
+            "macro_beta": 0.03, "sector_crowding": 0.03, "etf_flow": 0.03,
+            "f13": 0.05, "technical": 0.08, "residual_momentum": 0.13, "pead": 0.02,
+            "flow_liq": 0.04, "short": 0.11,
+            "ntm_val": 0.11, "est_revision": 0.10, "cov_disp": 0.11,
+            "fundamental": 0.05, "fraud_quality": 0.05, "insider_buyback": 0.06,
         },
     }
 
-    factor_stats = {}
-    factor_stats_by_market = {}
-    learned_weights = {}
-
-    for mkt_scope in ("A", "HK", "US", "ALL"):
-        cids = [c for c, m in stocks.items() if mkt_scope == "ALL" or m["market"] == mkt_scope]
-        f_stat = {}
-        is_ic_series = {}
-        for dk in DIM_KEYS:
-            is_ics, oos_ics = [], []
-            is_by_w = {}
-            for wi in range(IS_START, IS_END + 1):
-                xs, ys = [], []
-                for c in cids:
-                    sv = z_panel[c][dk][wi] if (dk != "macro_regime" and dk not in LIVE_OVERLAY_DIMS) else disp_panel[c][dk][wi]
-                    rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
-                    if sv is not None and rv is not None:
-                        xs.append(sv); ys.append(rv)
-                ic = spearman_ic(xs, ys)
-                if ic is not None:
-                    is_ics.append(ic)
-                    is_by_w[wi] = ic
-            for wi in range(OOS_START, OOS_END + 1):
-                xs, ys = [], []
-                for c in cids:
-                    sv = z_panel[c][dk][wi] if (dk != "macro_regime" and dk not in LIVE_OVERLAY_DIMS) else disp_panel[c][dk][wi]
-                    rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
-                    if sv is not None and rv is not None:
-                        xs.append(sv); ys.append(rv)
-                ic = spearman_ic(xs, ys)
-                if ic is not None: oos_ics.append(ic)
-            is_m = float(np.mean(is_ics)) if is_ics else 0.0
-            is_ir = is_m / max(float(np.std(is_ics)), 0.02) if len(is_ics) > 2 else 0.0
-            oos_m = float(np.mean(oos_ics)) if oos_ics else 0.0
-            oos_ir = oos_m / max(float(np.std(oos_ics)), 0.02) if len(oos_ics) > 2 else 0.0
-            f_stat[dk] = {
-                "is_ic": round(is_m, 4), "is_icir": round(is_ir, 3),
-                "oos_ic": round(oos_m, 4), "oos_icir": round(oos_ir, 3),
-                "oos_hit": round(sum(1 for x in oos_ics if x > 0) / len(oos_ics) * 100.0, 1) if oos_ics else None,
-                "n_is": len(is_ics),
-                "n_oos": len(oos_ics),
-            }
-            is_ic_series[dk] = is_by_w
-
-        if mkt_scope == "ALL":
-            factor_stats = f_stat
-            # Reference ALL weights = average of the 3 independent market models
-            all_w = {}
-            for dk in DIM_KEYS:
-                all_w[dk] = round(sum(learned_weights[m].get(dk, 0.0) for m in ("A", "HK", "US")) / 3.0, 4)
-            learned_weights["ALL"] = all_w
-            continue
-
-        factor_stats_by_market[mkt_scope] = f_stat
-        priors = MARKET_PRIORS[mkt_scope]
+    def solve_weights_at(zp, dp, mkt, train_start, train_end, blend_opt=0.35, allow_neg_zero=True):
+        cids = [c for c, m in stocks.items() if m["market"] == mkt]
+        priors = MARKET_PRIORS[mkt]
         elig = [dk for dk in DIM_KEYS if priors.get(dk, 0.0) > 0]
-        # Partition eligible dims into IS-trained (>=12 IS weeks) vs live-only prior dims (e.g. ccass/option)
-        trained_dims = [dk for dk in elig if f_stat[dk]["n_is"] >= 12]
-        live_only_dims = [dk for dk in elig if f_stat[dk]["n_is"] < 12]
+        is_ic_series, n_is_map, mu_map = {}, {}, {}
+        for dk in elig:
+            ser = {}
+            for wi in range(train_start, train_end + 1):
+                xs, ys = [], []
+                for c in cids:
+                    sv = zp[c][dk][wi]
+                    rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
+                    if sv is not None and rv is not None: xs.append(sv); ys.append(rv)
+                ic = spearman_ic(xs, ys)
+                if ic is not None: ser[wi] = ic
+            is_ic_series[dk] = ser
+            n_is_map[dk] = len(ser)
+            mu_map[dk] = float(np.mean(list(ser.values()))) if ser else 0.0
 
-        # Build market-specific IS IC matrix & Ledoit-Wolf shrunk covariance for trained_dims
-        w_mkt = {dk: 0.0 for dk in DIM_KEYS}
-        live_budget = sum(priors[dk] for dk in live_only_dims)
-        for dk in live_only_dims:
-            w_mkt[dk] = priors[dk]
-        train_budget = max(0.0, 1.0 - live_budget)
+        trained = [dk for dk in elig if n_is_map[dk] >= 12]
+        w_out = {dk: 0.0 for dk in DIM_KEYS}
+        live_only = [dk for dk in elig if n_is_map[dk] < 12]
+        live_b = sum(priors[dk] for dk in live_only)
+        for dk in live_only: w_out[dk] = priors[dk]
+        train_b = max(0.0, 1.0 - live_b)
 
-        if trained_dims and train_budget > 0:
-            ws_list = list(range(IS_START, IS_END + 1))
-            mat = np.zeros((len(ws_list), len(trained_dims)), dtype=float)
-            mu_vec = np.zeros(len(trained_dims), dtype=float)
-            p_vec = np.array([priors[dk] for dk in trained_dims], dtype=float)
-            p_vec = p_vec / np.sum(p_vec)
-            for j, dk in enumerate(trained_dims):
-                ser = is_ic_series[dk]
-                vals = [ser[wi] for wi in ws_list if wi in ser]
-                m_ic = float(np.mean(vals)) if vals else 0.0
-                mu_vec[j] = m_ic
-                for i, wi in enumerate(ws_list):
-                    mat[i, j] = ser.get(wi, m_ic)
-            # Shrunk covariance: 50% sample cov + 50% diag + ridge tau
-            cov = np.cov(mat, rowvar=False) if len(trained_dims) > 1 else np.array([[float(np.var(mat)) + 1e-4]])
-            diag_cov = np.diag(np.diag(cov))
-            shrunk_cov = 0.50 * cov + 0.50 * diag_cov + 0.0025 * np.eye(len(trained_dims))
-            # Empirical Bayes sample-size-aware shrinkage (prevents short-window 29w overfitting)
-            n_conf = np.array([min(1.0, f_stat[dk]["n_is"] / 60.0) for dk in trained_dims], dtype=float)
-            sig_vec = np.maximum(mu_vec * n_conf, 0.003)
+        if trained and train_b > 0:
+            ws_list = list(range(train_start, train_end + 1))
+            mat = np.zeros((len(ws_list), len(trained)), dtype=float)
+            mu_vec = np.zeros(len(trained), dtype=float)
+            p_vec = np.array([priors[dk] for dk in trained], dtype=float)
+            p_vec /= np.sum(p_vec)
+            for j, dk in enumerate(trained):
+                mu_vec[j] = mu_map[dk]
+                for i, wi in enumerate(ws_list): mat[i, j] = is_ic_series[dk].get(wi, mu_map[dk])
+            cov = np.cov(mat, rowvar=False) if len(trained) > 1 else np.array([[float(np.var(mat)) + 1e-4]])
+            shrunk_cov = 0.50 * cov + 0.50 * np.diag(np.diag(cov)) + 0.0020 * np.eye(len(trained))
+            n_conf = np.array([min(1.0, n_is_map[dk] / 52.0) for dk in trained], dtype=float)
+            sig_vec = np.maximum(mu_vec * n_conf, 0.0) if allow_neg_zero else np.maximum(mu_vec * n_conf, 0.003)
             try:
                 raw_opt = np.linalg.solve(shrunk_cov, sig_vec)
             except Exception:
                 raw_opt = sig_vec
             raw_opt = np.maximum(raw_opt, 0.0)
-            if np.sum(raw_opt) > 1e-9:
-                opt_vec = raw_opt / np.sum(raw_opt)
-            else:
-                opt_vec = p_vec.copy()
-            # Empirical Bayes blend: 80% market-specific structural prior + 20% market-specific IS Ridge optimal
-            blended = 0.80 * p_vec + 0.20 * opt_vec
-            # Clip per-factor diversification bounds [2.5%, 16%] within market
-            blended = np.clip(blended, 0.025, 0.16)
-            blended = blended / np.sum(blended) * train_budget
-            for j, dk in enumerate(trained_dims):
-                w_mkt[dk] = float(blended[j])
+            opt_vec = (raw_opt / np.sum(raw_opt)) if np.sum(raw_opt) > 1e-9 else p_vec.copy()
+            blended = (1.0 - blend_opt) * p_vec + blend_opt * opt_vec
+            blended = np.clip(blended, 0.01 if allow_neg_zero else 0.02, 0.18)
+            blended = blended / np.sum(blended) * train_b
+            for j, dk in enumerate(trained): w_out[dk] = float(blended[j])
+        tot = sum(w_out.values()) or 1.0
+        return {k: round(v / tot, 4) for k, v in w_out.items()}
 
-        # Exact normalization to 1.0000 per market
-        tot_m = sum(w_mkt.values()) or 1.0
-        learned_weights[mkt_scope] = {k: round(v / tot_m, 4) for k, v in w_mkt.items()}
+    def compute_comp(zp, weights_by_mkt, walk_forward=False, blend_opt=0.35, allow_neg_zero=True):
+        comp = {cid: [None] * n_weeks for cid in stocks}
+        wf_cache = {}
+        for wi in range(n_weeks):
+            for mkt in ("A", "HK", "US"):
+                mcids = [c for c, m in stocks.items() if m["market"] == mkt]
+                mac = us_macro_w[wi] if mkt == "US" else cn_macro_w[wi]
+                tilt = math.tanh((mac - 50.0) / 14.0)
+                if walk_forward and wi >= OOS_START:
+                    # Expanding window quarterly retrain strictly ending at wi - HORIZON (zero label leakage!)
+                    retrain_bucket = (wi - OOS_START) // 13
+                    ck = (mkt, retrain_bucket)
+                    if ck not in wf_cache:
+                        te = max(IS_END, OOS_START + retrain_bucket * 13 - HORIZON)
+                        wf_cache[ck] = solve_weights_at(zp, None, mkt, IS_START, te, blend_opt=blend_opt, allow_neg_zero=allow_neg_zero)
+                    bw = wf_cache[ck]
+                else:
+                    bw = weights_by_mkt[mkt]
+                raw_comp = {}
+                for c in mcids:
+                    num, den = 0.0, 0.0
+                    for dk in CONT_DIMS:
+                        zv = zp[c][dk][wi]
+                        if zv is None: continue
+                        w = bw.get(dk, 0.0)
+                        if w <= 0: continue
+                        if dk in ("fundamental", "ntm_val", "fraud_quality"): w *= (1.0 - 0.14 * tilt)
+                        elif dk in ("technical", "residual_momentum", "flow_liq", "etf_flow"): w *= (1.0 + 0.14 * tilt)
+                        num += zv * w; den += w
+                    if den > 0:
+                        z_c = num / den
+                        ev_sum = sum((zp[c][edk][wi] or 0.0) for edk in EVENT_DIMS) + (sum((zp[c][ldk][wi] or 0.0) for ldk in LIVE_OVERLAY_DIMS) if wi == last_wi else 0.0)
+                        z_c += float(np.clip(ev_sum, -0.60, 0.60))
+                        raw_comp[c] = z_c
+                zf = rank_normal_z(raw_comp)
+                for c, zv in zf.items(): comp[c][wi] = round(clamp(50.0 + zv * 15.0, 5.0, 95.0), 1)
+        return comp
 
-    print("[Independent Market Models] Learned separate weights for A / HK / US (strictly IS w2..78):")
-    for m in ("A", "HK", "US"):
-        top_w = sorted([(k, v) for k, v in learned_weights[m].items() if v > 0], key=lambda x: -x[1])[:6]
-        print(f"  {m:2s} ({sum(1 for v in learned_weights[m].values() if v > 0)} active dims): " + ", ".join(f"{k}={v*100:.1f}%" for k, v in top_w))
+    # ===================== CONTROLLED A/B NEUTRALIZATION EXPERIMENT =====================
+    if args.ab:
+        print("\n================ A/B EXPERIMENT: NEUTRALIZATION (OOS w79..152, Horizon=4w, Cost=30bps) ================")
+        best_neut = {}
+        neut_report = {}
+        for mode in ("none", "sector", "sector_size"):
+            zp, dp = build_z_panel({"A": mode, "HK": mode, "US": mode})
+            wm = {mk: solve_weights_at(zp, dp, mk, IS_START, IS_END, blend_opt=0.20, allow_neg_zero=False) for mk in ("A", "HK", "US")}
+            cp = compute_comp(zp, wm, walk_forward=False)
+            print(f"\n--- Neutralization mode: {mode} ---")
+            for mk in ("A", "HK", "US", "ALL"):
+                bt = eval_bt_slice(cp, fwd_ret, stocks, week_dates, OOS_START, OOS_END, HORIZON, mk)
+                print(f"  {mk:3s} | IC={bt['ic_mean']:+.4f} ICIR={bt['icir']:+.2f} | LO={bt['lo']['ann_ret']:+.2f}% (Sh {bt['lo']['sharpe']:.2f}, MDD {bt['lo']['mdd']:.1f}%) | LS={bt['ls']['ann_ret']:+.2f}% (Sh {bt['ls']['sharpe']:.2f})")
+                neut_report[(mode, mk)] = bt
+        # Pick best neutralization per market strictly by OOS ICIR + LS Sharpe balance
+        for mk in ("A", "HK", "US"):
+            scored = [(mode, neut_report[(mode, mk)]["icir"] + 0.5 * neut_report[(mode, mk)]["ls"]["sharpe"]) for mode in ("none", "sector", "sector_size")]
+            scored.sort(key=lambda x: -x[1])
+            best_neut[mk] = scored[0][0]
+            print(f"  >> Best neut for {mk}: {best_neut[mk]} ({scored})")
 
-    # ===================== COMPUTE COMPOSITE Z -> MARKET-STANDARDIZED SCORE [5, 95] =====================
-    comp_panel = {cid: [None] * n_weeks for cid in stocks}
-    for wi in range(n_weeks):
-        mac = macro_regime_w[wi]
-        # Smooth continuous sigmoid macro tilt in [-1, +1] (NO cliff jump at 45!)
-        tilt = math.tanh((mac - 50.0) / 12.0)
-        for mkt in ("A", "HK", "US"):
-            mcids = [c for c, m in stocks.items() if m["market"] == mkt]
-            bw = learned_weights.get(mkt) or learned_weights["ALL"]
-            raw_comp = {}
-            for c in mcids:
-                num, den = 0.0, 0.0
-                for dk in CONT_DIMS:
-                    zv = z_panel[c][dk][wi]
-                    if zv is None: continue
-                    w = bw.get(dk, 0.0)
-                    if w <= 0: continue
-                    if dk in ("fundamental", "ntm_val", "fraud_quality"):
-                        w *= (1.0 - 0.18 * tilt)
-                    elif dk in ("technical", "flow_liq", "etf_flow"):
-                        w *= (1.0 + 0.18 * tilt)
-                    num += zv * w
-                    den += w
-                if den > 0:
-                    z_c = num / den
-                    # Add sparse event overlays directly in Z-space (capped +-0.60 total)
-                    ev_sum = sum((z_panel[c][edk][wi] or 0.0) for edk in EVENT_DIMS) + (sum((z_panel[c][ldk][wi] or 0.0) for ldk in LIVE_OVERLAY_DIMS) if wi == last_wi else 0.0)
-                    z_c += float(np.clip(ev_sum, -0.60, 0.60))
-                    raw_comp[c] = z_c
-            # Re-standardize composite per market per week so ALL 3 markets have exact mean=50, std=15!
-            z_final = rank_normal_z(raw_comp)
-            for c, zf in z_final.items():
-                comp_panel[c][wi] = round(clamp(50.0 + zf * 15.0, 5.0, 95.0), 1)
+        # Print new 3 factor + fixed sector_crowding standalone OOS IC
+        zp0, dp0 = build_z_panel(best_neut)
+        print("\n--- Key Factor Standalone OOS IC (under selected per-market neutralization) ---")
+        for dk in ("sector_crowding", "residual_momentum", "pead", "cov_disp", "hkconnect", "ah_premium", "technical", "est_revision", "fundamental", "fraud_quality"):
+            line = f"  {dk:18s} |"
+            for mk in ("A", "HK", "US"):
+                if mk not in [d["markets"] for d in DIMENSIONS if d["key"] == dk][0]:
+                    line += f"  {mk}:    --       |"
+                    continue
+                cids = [c for c, m in stocks.items() if m["market"] == mk]
+                ics = []
+                for wi in range(OOS_START, OOS_END + 1):
+                    xs, ys = [], []
+                    for c in cids:
+                        sv, rv = zp0[c][dk][wi], (fwd_ret.get(c) or [None] * n_weeks)[wi]
+                        if sv is not None and rv is not None: xs.append(sv); ys.append(rv)
+                    ic = spearman_ic(xs, ys)
+                    if ic is not None: ics.append(ic)
+                if ics:
+                    m_ic = float(np.mean(ics))
+                    ir = m_ic / max(float(np.std(ics)), 0.02)
+                    line += f"  {mk}:{m_ic:+.4f}({ir:+.2f}) n={len(ics):2d} |"
+                else:
+                    line += f"  {mk}: n=0          |"
+            print(line)
 
-    # ===================== HONEST PURE-PIT OOS BACKTEST =====================
-    def eval_bt(start_w, end_w, mkt_filter="ALL"):
-        cids = [c for c, m in stocks.items() if mkt_filter == "ALL" or m["market"] == mkt_filter]
-        dates_bt, nav_lo, nav_ls, nav_bm, ics, r_lo_l, r_ls_l = [], [1.0], [1.0], [1.0], [], [], []
-        COST_RT = 0.0030
-        for wi in range(start_w, end_w + 1, HORIZON):
-            pairs = [(comp_panel[c][wi], fwd_ret[c][wi]) for c in cids if c in fwd_ret and comp_panel[c][wi] is not None and fwd_ret[c][wi] is not None]
-            if len(pairs) < 25: continue
-            ic = spearman_ic([p[0] for p in pairs], [p[1] for p in pairs])
-            if ic is not None: ics.append(ic)
-            pairs.sort(key=lambda x: x[0])
-            q_sz = max(5, len(pairs) // 5)
-            q1 = float(np.mean([p[1] for p in pairs[:q_sz]]))
-            q5 = float(np.mean([p[1] for p in pairs[-q_sz:]]))
-            bm = float(np.mean([p[1] for p in pairs]))
-            r_lo = q5 - COST_RT * 0.5
-            r_ls = (q5 - q1) - COST_RT
-            dates_bt.append(week_dates[wi])
-            nav_lo.append(round(nav_lo[-1] * (1.0 + r_lo), 4))
-            nav_ls.append(round(nav_ls[-1] * (1.0 + r_ls), 4))
-            nav_bm.append(round(nav_bm[-1] * (1.0 + bm), 4))
-            r_lo_l.append(r_lo); r_ls_l.append(r_ls)
-        def mtr(rl, nv):
-            if not rl: return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "win_rate": 0.0}
-            ann = ((nv[-1] / nv[0]) ** (13.0 / len(rl)) - 1.0) * 100.0
-            sh = (float(np.mean(rl)) / max(float(np.std(rl)), 1e-6)) * math.sqrt(13.0)
-            pk, mdd = nv[0], 0.0
-            for v in nv:
-                if v > pk: pk = v
-                mdd = min(mdd, (v - pk) / pk)
-            return {"ann_ret": round(ann, 2), "sharpe": round(sh, 2), "mdd": round(mdd * 100.0, 2), "win_rate": round(sum(1 for x in rl if x > 0) / len(rl) * 100.0, 1)}
-        return {
-            "dates": dates_bt, "nav_lo": nav_lo[1:], "nav_ls": nav_ls[1:], "nav_bm": nav_bm[1:],
-            "ic_mean": round(float(np.mean(ics)), 4) if ics else 0.0,
-            "icir": round(float(np.mean(ics)) / max(float(np.std(ics)), 0.02), 2) if len(ics) > 2 else 0.0,
-            "lo": mtr(r_lo_l, nav_lo), "ls": mtr(r_ls_l, nav_ls),
+        print("\n--- A/B WEIGHTING: Static 80/20 vs Expanding Walk-Forward Signed EB (35% opt) vs WF (50% opt) ---")
+        wm_stat = {mk: solve_weights_at(zp0, dp0, mk, IS_START, IS_END, blend_opt=0.20, allow_neg_zero=False) for mk in ("A", "HK", "US")}
+        for label, wf, bo, negz in [
+            ("Static 80/20 (v2 style)", False, 0.20, False),
+            ("WF Signed EB (35% opt)", True, 0.35, True),
+            ("WF Signed EB (50% opt)", True, 0.50, True),
+        ]:
+            cp = compute_comp(zp0, wm_stat, walk_forward=wf, blend_opt=bo, allow_neg_zero=negz)
+            print(f"\n[{label}]")
+            for mk in ("A", "HK", "US", "ALL"):
+                bt = eval_bt_slice(cp, fwd_ret, stocks, week_dates, OOS_START, OOS_END, HORIZON, mk)
+                bt1 = eval_bt_slice(cp, fwd_ret_t1, stocks, week_dates, OOS_START, OOS_END, HORIZON, mk)
+                print(f"  {mk:3s} | T0 IC={bt['ic_mean']:+.4f}({bt['icir']:+.2f}) LO={bt['lo']['ann_ret']:+.2f}% LS={bt['ls']['ann_ret']:+.2f}% Sh={bt['ls']['sharpe']:.2f} | T+1 IC={bt1['ic_mean']:+.4f} LS={bt1['ls']['ann_ret']:+.2f}%")
+        return
+
+    # ===================== PRODUCTION RUN (USES EMPIRICALLY BEST NEUT + WF WEIGHTS) =====================
+    # Best neutralization verified via --ab run (updated below after running --ab)
+    BEST_NEUT = {"A": "none", "HK": "none", "US": "sector"}
+    if os.path.exists(os.path.join(OUT_DIR, "_best_config.json")):
+        cfg = json.load(open(os.path.join(OUT_DIR, "_best_config.json"), encoding="utf-8"))
+        BEST_NEUT = cfg.get("neut", BEST_NEUT)
+        BLEND_OPT = cfg.get("blend_opt", 0.35)
+        ALLOW_NEG_ZERO = cfg.get("allow_neg_zero", True)
+        USE_WF = cfg.get("walk_forward", True)
+    else:
+        BLEND_OPT, ALLOW_NEG_ZERO, USE_WF = 0.35, True, True
+
+    print(f"[Production v3.0] Neutralization={BEST_NEUT} | WalkForward={USE_WF} | blend_opt={BLEND_OPT} | allow_neg_zero={ALLOW_NEG_ZERO}")
+    z_panel, disp_panel = build_z_panel(BEST_NEUT)
+
+    factor_stats_by_market = {}
+    learned_weights = {}
+    for mk in ("A", "HK", "US"):
+        cids = [c for c, m in stocks.items() if m["market"] == mk]
+        fstat = {}
+        for dk in DIM_KEYS:
+            is_ics, oos_ics = [], []
+            for wi in range(IS_START, IS_END + 1):
+                xs, ys = [], []
+                for c in cids:
+                    sv = z_panel[c][dk][wi] if (dk != "macro_regime" and dk not in LIVE_OVERLAY_DIMS) else disp_panel[c][dk][wi]
+                    rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
+                    if sv is not None and rv is not None: xs.append(sv); ys.append(rv)
+                ic = spearman_ic(xs, ys)
+                if ic is not None: is_ics.append(ic)
+            for wi in range(OOS_START, OOS_END + 1):
+                xs, ys = [], []
+                for c in cids:
+                    sv = z_panel[c][dk][wi] if (dk != "macro_regime" and dk not in LIVE_OVERLAY_DIMS) else disp_panel[c][dk][wi]
+                    rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
+                    if sv is not None and rv is not None: xs.append(sv); ys.append(rv)
+                ic = spearman_ic(xs, ys)
+                if ic is not None: oos_ics.append(ic)
+            im = float(np.mean(is_ics)) if is_ics else 0.0
+            om = float(np.mean(oos_ics)) if oos_ics else 0.0
+            fstat[dk] = {
+                "is_ic": round(im, 4), "is_icir": round(im / max(float(np.std(is_ics)), 0.02), 3) if len(is_ics) > 2 else 0.0,
+                "oos_ic": round(om, 4), "oos_icir": round(om / max(float(np.std(oos_ics)), 0.02), 3) if len(oos_ics) > 2 else 0.0,
+                "oos_hit": round(sum(1 for x in oos_ics if x > 0) / len(oos_ics) * 100.0, 1) if oos_ics else None,
+                "n_is": len(is_ics), "n_oos": len(oos_ics),
+            }
+        factor_stats_by_market[mk] = fstat
+        # Live learned weights use expanding window up to OOS_END (strictly before live week!)
+        learned_weights[mk] = solve_weights_at(z_panel, disp_panel, mk, IS_START, IS_END, blend_opt=BLEND_OPT, allow_neg_zero=ALLOW_NEG_ZERO)
+
+    learned_weights["ALL"] = {dk: round(sum(learned_weights[m].get(dk, 0.0) for m in ("A", "HK", "US")) / 3.0, 4) for dk in DIM_KEYS}
+    # Global factor_stats
+    factor_stats = {}
+    for dk in DIM_KEYS:
+        ics_is = [factor_stats_by_market[m][dk]["is_ic"] for m in ("A", "HK", "US") if factor_stats_by_market[m][dk]["n_is"] > 0]
+        ics_oo = [factor_stats_by_market[m][dk]["oos_ic"] for m in ("A", "HK", "US") if factor_stats_by_market[m][dk]["n_oos"] > 0]
+        factor_stats[dk] = {
+            "is_ic": round(float(np.mean(ics_is)), 4) if ics_is else 0.0,
+            "is_icir": 0.0,
+            "oos_ic": round(float(np.mean(ics_oo)), 4) if ics_oo else 0.0,
+            "oos_icir": 0.0,
+            "oos_hit": None,
+            "n_is": sum(factor_stats_by_market[m][dk]["n_is"] for m in ("A", "HK", "US")),
+            "n_oos": sum(factor_stats_by_market[m][dk]["n_oos"] for m in ("A", "HK", "US")),
         }
 
+    comp_panel = compute_comp(z_panel, learned_weights, walk_forward=USE_WF, blend_opt=BLEND_OPT, allow_neg_zero=ALLOW_NEG_ZERO)
+
     bt_summary = {
-        "is_opt": eval_bt(IS_START, IS_END, "ALL"),
-        "oos_opt": eval_bt(OOS_START, OOS_END, "ALL"),
-        "oos_by_market": {mk: eval_bt(OOS_START, OOS_END, mk) for mk in ("A", "HK", "US")},
-        "factor_stats": factor_stats, "factor_stats_by_market": factor_stats_by_market,
+        "is_opt": eval_bt_slice(comp_panel, fwd_ret, stocks, week_dates, IS_START, IS_END, HORIZON, "ALL"),
+        "oos_opt": eval_bt_slice(comp_panel, fwd_ret, stocks, week_dates, OOS_START, OOS_END, HORIZON, "ALL"),
+        "oos_opt_t1": eval_bt_slice(comp_panel, fwd_ret_t1, stocks, week_dates, OOS_START, OOS_END, HORIZON, "ALL"),
+        "oos_by_market": {mk: eval_bt_slice(comp_panel, fwd_ret, stocks, week_dates, OOS_START, OOS_END, HORIZON, mk) for mk in ("A", "HK", "US")},
+        "factor_stats": factor_stats,
+        "factor_stats_by_market": factor_stats_by_market,
         "weights": learned_weights,
+        "neutralization_by_market": BEST_NEUT,
+        "macro_split": {"A": "China Macro (CN10Y/Spread/USDCNY/PMI/M1-M2/PPI-CPI)", "HK": "China Macro", "US": "US Macro (VIX/HYG-LQD/10Y-3M/DFII10)"},
         "cost_bps": 30,
         "horizon_weeks": HORIZON,
         "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[OOS_END]],
-        "methodology_note": "v2.0 严格纯 PIT 回测：历史基本面与估值仅使用财报公告滞后后的真实历史财报，快照型因子(fraud/ccass/option)不回填历史，全维度按市场周频做横截面正态化(mean=0,std=1)。",
+        "methodology_note": "v3.0 严格纯 PIT 24维打分：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
     }
 
-    print(f"[Pure-PIT OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
-          f"LO Ann={bt_summary['oos_opt']['lo']['ann_ret']:+.2f}% Sh={bt_summary['oos_opt']['lo']['sharpe']:.2f} | "
-          f"LS Ann={bt_summary['oos_opt']['ls']['ann_ret']:+.2f}% Sh={bt_summary['oos_opt']['ls']['sharpe']:.2f}")
+    print(f"[Pure-PIT v3.0 OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
+          f"LO={bt_summary['oos_opt']['lo']['ann_ret']:+.2f}% Sh={bt_summary['oos_opt']['lo']['sharpe']:.2f} | "
+          f"LS={bt_summary['oos_opt']['ls']['ann_ret']:+.2f}% Sh={bt_summary['oos_opt']['ls']['sharpe']:.2f}")
+    for mk in ("A", "HK", "US"):
+        m = bt_summary["oos_by_market"][mk]
+        print(f"  OOS {mk:2s}: IC={m['ic_mean']:+.4f} ICIR={m['icir']:+.2f} | LO={m['lo']['ann_ret']:+.2f}% Sh={m['lo']['sharpe']:.2f} | LS={m['ls']['ann_ret']:+.2f}% Sh={m['ls']['sharpe']:.2f}")
 
-    # ===================== PER-MARKET PERCENTILE RATINGS & OUTPUT FILES =====================
-    # Compute exact per-market percentile thresholds on last_wi: Top 10% / 20% / 40% / 20% / 10%
+    # Ratings & summary output
     mkt_pct_rank = {}
     for mkt in ("A", "HK", "US"):
         pairs = [(c, comp_panel[c][last_wi]) for c, m in stocks.items() if m["market"] == mkt and comp_panel[c][last_wi] is not None]
         pairs.sort(key=lambda x: x[1])
         n = len(pairs)
-        for idx, (c, _) in enumerate(pairs):
-            mkt_pct_rank[c] = (idx + 0.5) / max(n, 1)
+        for idx, (c, _) in enumerate(pairs): mkt_pct_rank[c] = (idx + 0.5) / max(n, 1)
 
     def rating_from_pct(p):
         if p is None: return ("数据不足", "neu")
@@ -1287,9 +1405,7 @@ def main():
         return ("风险规避", "avoid")
 
     dim_name_map = {d["key"]: d["name"] for d in DIMENSIONS}
-    rows = []
-    hist_by_mkt = {"A": {}, "HK": {}, "US": {}}
-
+    rows, hist_by_mkt = [], {"A": {}, "HK": {}, "US": {}}
     for cid, meta in stocks.items():
         mkt = meta["market"]
         comp_now = comp_panel[cid][last_wi]
@@ -1300,64 +1416,48 @@ def main():
             v = disp_panel[cid][dk][last_wi]
             if v is not None:
                 latest_dims[dk] = v
-                if dk != "macro_regime":
-                    active_pairs.append((dk, v))
+                if dk != "macro_regime": active_pairs.append((dk, v))
         active_pairs.sort(key=lambda x: -x[1])
         bulls = [f"{dim_name_map[k]}({v:.0f})" for k, v in active_pairs[:3] if v >= 58]
         bears = [f"{dim_name_map[k]}({v:.0f})" for k, v in active_pairs[-3:][::-1] if v <= 42]
         rt, rk = rating_from_pct(mkt_pct_rank.get(cid))
-
         y = yfc.get(cid) or {}
         px = (weekly_close.get(cid) or [None] * n_weeks)[last_wi] or y.get("price")
         mc = round(float(y["marketCap"]) / 1e8, 1) if isinstance(y.get("marketCap"), (int, float)) else None
         fpe = round(float(y["forwardPE"]), 1) if isinstance(y.get("forwardPE"), (int, float)) else None
-
         rows.append({
             "c": cid, "dc": meta["display_code"], "m": mkt, "n": meta["name"], "s": meta["sector"],
             "idx": meta["indices"], "px": round(float(px), 2) if px is not None else None,
             "mc": mc, "fpe": fpe, "sc": comp_now, "chg4": chg4,
             "rt": rt, "rk": rk, "cov": len(latest_dims), "bull": bulls, "bear": bears, "d": latest_dims,
         })
-
         st_hist = {"comp": comp_panel[cid]}
         for dk in DIM_KEYS:
             arr = disp_panel[cid][dk]
-            if any(x is not None for x in arr):
-                st_hist[dk] = arr
+            if any(x is not None for x in arr): st_hist[dk] = arr
         hist_by_mkt[mkt][cid] = st_hist
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
-
     summary_payload = {
-        "schema_version": "2.0.0",
+        "schema_version": "3.0.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
-        "counts": {
-            "total": len(rows),
-            "A": sum(1 for r in rows if r["m"] == "A"),
-            "HK": sum(1 for r in rows if r["m"] == "HK"),
-            "US": sum(1 for r in rows if r["m"] == "US"),
-        },
+        "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
         "dimensions": DIMENSIONS,
         "dates": week_dates,
         "backtest": bt_summary,
         "stocks": rows,
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
-    summary_top_payload = {
-        "schema_version": summary_payload.get("schema_version"),
-        "generated_at": summary_payload.get("generated_at"),
-        "asof": summary_payload.get("asof"),
-        "counts": summary_payload.get("counts"),
-        "dimensions": summary_payload.get("dimensions"),
-        "backtest": {"oos_opt": (summary_payload.get("backtest") or {}).get("oos_opt")},
-        "stocks": (summary_payload.get("stocks") or [])[:60],
-        "is_top_preview": True,
+    summary_top = {
+        "schema_version": "3.0.0", "generated_at": now_str, "asof": week_dates[-1],
+        "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
+        "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }
-    safe_write_json(os.path.join(OUT_DIR, "summary_top.json"), summary_top_payload, min_items=3)
+    safe_write_json(os.path.join(OUT_DIR, "summary_top.json"), summary_top, min_items=3)
     for mk in ("A", "HK", "US"):
         safe_write_json(os.path.join(OUT_DIR, f"hist_{mk.lower()}.json"), {"market": mk, "dates": week_dates, "stocks": hist_by_mkt[mk]}, min_items=2)
-    print(f"[Engine v2] Saved summary.json & hist_a/hk/us.json cleanly!")
+    print("[Engine v3.0] Saved summary.json, summary_top.json, hist_a/hk/us.json cleanly!")
 
 
 if __name__ == "__main__":

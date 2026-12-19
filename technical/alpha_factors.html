@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>残差动量 &amp; PEAD 因子 · 3年PIT回测 · 技术面分析</title>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<script src="../theme.js"></script>
+<script src="../shared/vendor/echarts.min.js"></script>
+<script src="../shared/unified-echarts.js"></script>
+<script src="../shared/unified-fetch.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<style>
+:root{--bg:#f4f6f9;--panel:#ffffff;--panel2:#f8fafc;--ink:#141b24;--ink2:#475569;--dim:#64748b;--line:#e2e8f0;--acc:#2563eb}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13px}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
+header h1{font-size:16px;margin:0;font-weight:700}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{padding:6px 12px;border-radius:7px;text-decoration:none;color:var(--ink2);font-size:12.5px}
+nav a:hover{background:var(--panel2);color:var(--ink)}
+nav a.on{background:var(--ink);color:#fff;font-weight:600}
+main{max-width:1380px;margin:0 auto;padding:18px 20px 40px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .k{font-size:11.5px;color:var(--dim)}
+.kpi .v{font-size:21px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.formula-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:14px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:860px){.formula-card{grid-template-columns:1fr}}
+.formula-card h3{margin:0 0 6px;font-size:13px;color:var(--acc)}
+.formula-card p{margin:0;font-size:12px;line-height:1.6;color:var(--ink2)}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink2);padding:5px 12px;border-radius:7px;cursor:pointer;font-size:12px}
+.btn.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
+input.search{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 10px;border-radius:7px;font-size:12.5px;min-width:210px}
+.wrap{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:66vh}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel2);font-size:11.5px;color:var(--dim);cursor:pointer;user-select:none;z-index:2}
+td.num,th.num{text-align:right}
+tbody tr:hover{background:var(--panel2);cursor:pointer}
+.pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600}
+.p-hi{background:rgba(16,185,129,.14);color:#059669}
+.p-mid{background:rgba(100,116,139,.12);color:var(--ink2)}
+.p-lo{background:rgba(239,68,68,.14);color:#dc2626}
+#chartBox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-top:14px;display:none}
+#chartEl{width:100%;height:260px}
+</style>
+<link rel="stylesheet" href="../theme-dark.css">
+</head>
+<body>
+<header>
+  <h1>残差动量 &amp; PEAD 因子</h1>
+  <nav>
+    <a href="../index.html">首页</a>
+    <a href="index.html">港股技术面</a>
+    <a href="rank.html">评分排行</a>
+    <a href="alpha_factors.html" class="on">残差动量 &amp; PEAD</a>
+    <a href="../revisions/index.html">一致预期修正</a>
+    <a href="../conclusion/index.html">24维打分</a>
+  </nav>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div class="formula-card">
+    <div>
+      <h3>残差动量（Residual Momentum）</h3>
+      <p>基于 Blitz-Huij-Martens (2011) 方法：滚动 250 日 OLS 对市场基准（A股 <code>000300.SS</code>、港股 <code>^HSI</code>、美股 <code>SPY</code>）剥离系统性 Beta 得到特质残差 $\varepsilon_t$，剔除近 10 日短期反转后计算 <code>0.55 × t(6-1m) + 0.45 × t(12-1m)</code>，线性映射到 <code>[5, 95]</code>。</p>
+    </div>
+    <div>
+      <h3>盈利发布后漂移（PEAD）</h3>
+      <p>严格遵循 T+1（事件日 <code>ev_dt &lt; dt</code>）：在财报法定披露窗口内定位最大放量异常收益反应日，组合 <code>(0.55 × SUE_z + 0.45 × CAR[-1,+1]_z) × 量比确认系数</code>，按 45 日半衰期指数衰减（最长保留 90 日）。</p>
+    </div>
+  </div>
+  <div class="bar">
+    <button class="btn on" data-m="ALL">全部市场</button>
+    <button class="btn" data-m="A">A 股</button>
+    <button class="btn" data-m="HK">港股</button>
+    <button class="btn" data-m="US">美股</button>
+    <input class="search" id="q" placeholder="搜索代码 / 名称 / 行业...">
+    <span style="margin-left:auto;color:var(--dim);font-size:12px" id="meta">加载中...</span>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>代码 / 简称</th>
+          <th>市场 / 行业</th>
+          <th class="num" data-sort="rm_sc">残差动量分 ▾</th>
+          <th class="num" data-sort="rm_t6">t(6-1m)</th>
+          <th class="num" data-sort="rm_t12">t(12-1m)</th>
+          <th class="num" data-sort="beta">市场 Beta</th>
+          <th class="num" data-sort="rvol">特质波动%</th>
+          <th class="num" data-sort="pd_sc">PEAD 分</th>
+          <th class="num" data-sort="pd_sp">超预期%</th>
+          <th class="num" data-sort="pd_car3">CAR[-1,+1]%</th>
+          <th class="num" data-sort="pd_vr">量比</th>
+        </tr>
+      </thead>
+      <tbody id="tb"></tbody>
+    </table>
+  </div>
+  <div id="chartBox">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <b id="chartTitle">3年历史 PIT 分数走势</b>
+      <button class="btn" onclick="document.getElementById('chartBox').style.display='none'">收起</button>
+    </div>
+    <div id="chartEl"></div>
+  </div>
+</main>
+<script>
+(function(){
+  var DATA=null, mkt='ALL', sortKey='rm_sc', sortDir=-1, ch=null;
+  function pill(v){
+    if(v==null) return '<span style="color:var(--dim)">—</span>';
+    var cls = v>=65?'p-hi':(v<=35?'p-lo':'p-mid');
+    return '<span class="pill '+cls+'">'+v.toFixed(1)+'</span>';
+  }
+  function fmt(v,d){ return v==null?'—':(typeof v==='number'?v.toFixed(d==null?2:d):v); }
+  function render(){
+    if(!DATA) return;
+    var q = (document.getElementById('q').value||'').trim().toLowerCase();
+    var rows = (DATA.rows||[]).filter(function(r){
+      if(mkt!=='ALL' && r.m!==mkt) return false;
+      if(q && (r.c+' '+r.dc+' '+r.n+' '+r.s).toLowerCase().indexOf(q)<0) return false;
+      return true;
+    }).sort(function(a,b){
+      var va = a[sortKey], vb = b[sortKey];
+      if(va==null && vb==null) return 0;
+      if(va==null) return 1; if(vb==null) return -1;
+      return (va-vb)*sortDir;
+    });
+    document.getElementById('tb').innerHTML = rows.slice(0,250).map(function(r,i){
+      return '<tr data-c="'+r.c+'">'+
+        '<td style="color:var(--dim)">'+(i+1)+'</td>'+
+        '<td><b>'+r.dc+'</b> <span style="color:var(--ink2)">'+r.n+'</span></td>'+
+        '<td>'+r.m+' · <span style="color:var(--dim)">'+r.s+'</span></td>'+
+        '<td class="num">'+pill(r.rm_sc)+'</td>'+
+        '<td class="num">'+fmt(r.rm_t6,2)+'</td>'+
+        '<td class="num">'+fmt(r.rm_t12,2)+'</td>'+
+        '<td class="num">'+fmt(r.beta,2)+'</td>'+
+        '<td class="num">'+fmt(r.rvol,1)+'</td>'+
+        '<td class="num">'+pill(r.pd_sc)+'</td>'+
+        '<td class="num">'+fmt(r.pd_sp,1)+'</td>'+
+        '<td class="num">'+fmt(r.pd_car3,2)+'</td>'+
+        '<td class="num">'+fmt(r.pd_vr,2)+'</td>'+
+      '</tr>';
+    }).join('');
+    document.querySelectorAll('#tb tr').forEach(function(tr){
+      tr.onclick = function(){ showChart(tr.getAttribute('data-c')); };
+    });
+  }
+  function showChart(code){
+    var row = (DATA.rows||[]).find(function(x){return x.c===code;});
+    if(!row) return;
+    document.getElementById('chartBox').style.display='block';
+    document.getElementById('chartTitle').textContent = row.dc+' '+row.n+' · 3年 PIT 残差动量与 PEAD 分数';
+    if(!ch) ch = echarts.init(document.getElementById('chartEl'));
+    ch.setOption({
+      tooltip:{trigger:'axis'},
+      legend:{data:['残差动量','PEAD'],bottom:0},
+      grid:{top:20,left:44,right:20,bottom:40},
+      xAxis:{type:'category',data:DATA.dates||[]},
+      yAxis:{type:'value',min:0,max:100},
+      series:[
+        {name:'残差动量',type:'line',showSymbol:false,smooth:true,data:(DATA.resmom_scores||{})[code]||[]},
+        {name:'PEAD',type:'line',showSymbol:false,smooth:true,data:(DATA.pead_scores||{})[code]||[]}
+      ]
+    });
+  }
+  document.querySelectorAll('.btn[data-m]').forEach(function(b){
+    b.onclick = function(){
+      document.querySelectorAll('.btn[data-m]').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on'); mkt=b.getAttribute('data-m'); render();
+    };
+  });
+  document.querySelectorAll('th[data-sort]').forEach(function(th){
+    th.onclick = function(){
+      var k = th.getAttribute('data-sort');
+      if(sortKey===k) sortDir*=-1; else {sortKey=k; sortDir=-1;}
+      render();
+    };
+  });
+  document.getElementById('q').oninput = render;
+
+  WBFetch.fetchJSON('./data/resmom_pead.json', { cacheKey: 'tech_resmom_pead' }).then(function(d){
+    DATA = d;
+    document.getElementById('meta').textContent = '截止 '+(d.asof||'')+' · 共 '+(d.counts&&d.counts.total_rows||0)+' 只标的';
+    document.getElementById('kpis').innerHTML =
+      '<div class="kpi"><div class="k">残差动量覆盖</div><div class="v">'+(d.counts.resmom_stocks||0)+'</div></div>'+
+      '<div class="kpi"><div class="k">PEAD 事件覆盖</div><div class="v">'+(d.counts.pead_stocks||0)+'</div></div>'+
+      '<div class="kpi"><div class="k">历史周频长度</div><div class="v">'+(d.dates?d.dates.length:0)+' 周</div></div>'+
+      '<div class="kpi"><div class="k">PIT 规则</div><div class="v" style="font-size:15px">严格 T+1</div></div>';
+    render();
+  });
+})();
+</script>
+</body>
+</html>

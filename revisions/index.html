@@ -90,7 +90,9 @@
             <th class="num">30D 上调/下调</th>
             <th class="num">当前 0y EPS</th>
             <th class="num">+1y EPS</th>
-            <th class="num">覆盖分析师</th>
+            <th class="sort num" data-sort="cov_disp_sc">分歧综合分</th>
+        <th class="num">目标价分歧%</th>
+        <th class="num">覆盖分析师</th>
           </tr>
         </thead>
         <tbody id="tblBody"><tr><td colspan="10" class="mut" style="text-align:center;padding:24px">正在载入一致预期修正数据…</td></tr></tbody>
@@ -243,6 +245,8 @@
         '<td class="num"><span class="badge-up">↑' + (r.up30 || 0) + '</span> <span class="badge-dn">↓' + (r.dn30 || 0) + '</span></td>' +
         '<td class="num">' + fmt(r.cur, 2) + '</td>' +
         '<td class="num">' + fmt(r.cur1y, 2) + '</td>' +
+        '<td class="num">' + (r.cov_disp_sc != null ? r.cov_disp_sc.toFixed(1) : '—') + '</td>' +
+        '<td class="num mut">' + (r.tp_disp != null ? r.tp_disp.toFixed(1) + '%' : '—') + '</td>' +
         '<td class="num mut">' + (r.n_an != null ? r.n_an : '—') + '</td>' +
       '</tr>';
     }).join('');
