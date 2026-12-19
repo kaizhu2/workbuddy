@@ -235,6 +235,94 @@ def is_financial_sector(sec):
     s = str(sec or "").lower()
     return any(k in s for k in FIN_SECTORS)
 
+def compute_planb_tech_daily(px, to, mret):
+    """Compute daily OHLCV components for Plan B Market-Adaptive Technical Core (strictly causal <= idx)."""
+    n = len(px)
+    keys = ("h52", "ma_struct", "lin_trend", "clv20", "obv20", "to_stab", "lowvol60",
+            "mom_12_1", "idio_vol", "max_ret", "ud_skew", "aroon", "macd_hist", "donch")
+    out = {k: np.full(n, np.nan) for k in keys}
+    if n < 66:
+        return out
+    rets = np.zeros(n)
+    rets[1:] = np.where(px[:-1] > 0, px[1:] / px[:-1] - 1.0, 0.0)
+    cs = np.cumsum(np.insert(px, 0, 0.0))
+    def sma(w):
+        r = np.full(n, np.nan)
+        if n >= w: r[w - 1:] = (cs[w:] - cs[:-w]) / w
+        return r
+    ma5, ma10, ma20, ma60, ma120 = sma(5), sma(10), sma(20), sma(60), sma(120)
+    def ema(arr, span):
+        a = 2.0 / (span + 1.0)
+        res = np.zeros(n); res[0] = arr[0]
+        for i in range(1, n): res[i] = a * arr[i] + (1.0 - a) * res[i - 1]
+        return res
+    dif = ema(px, 12) - ema(px, 26)
+    macd_h = np.where(px > 0, (dif - ema(dif, 9)) / px, 0.0)
+    t60 = np.arange(60, dtype=float)
+    t60_dm = t60 - t60.mean()
+    t60_var = float(np.sum(t60_dm ** 2))
+    for i in range(65, n):
+        c = px[i]
+        if c <= 0: continue
+        r60 = rets[i - 59:i + 1]
+        vol60 = float(np.std(r60)) * math.sqrt(252.0)
+        h250 = float(np.max(px[max(0, i - 250):i + 1]))
+        if h250 > 0: out["h52"][i] = c / h250
+        ml = [c, ma5[i], ma10[i], ma20[i], ma60[i]] + ([ma120[i]] if not np.isnan(ma120[i]) else [])
+        pts, cnt = 0.0, 0
+        for a, b in zip(ml[:-1], ml[1:]):
+            if not np.isnan(a) and not np.isnan(b) and b > 0:
+                pts += 1.0 if a > b else -1.0; cnt += 1
+        if cnt: out["ma_struct"][i] = pts / cnt
+        lp60 = np.log(np.maximum(px[i - 59:i + 1], 1e-6))
+        lp_dm = lp60 - lp60.mean()
+        cov_tl = float(np.sum(t60_dm * lp_dm))
+        ss_tot = float(np.sum(lp_dm ** 2))
+        r2 = (cov_tl ** 2) / (t60_var * ss_tot) if ss_tot > 1e-10 else 0.0
+        out["lin_trend"][i] = np.clip((cov_tl / t60_var) * 252.0 * r2, -3.0, 3.0)
+        if i >= 240 and px[i - 240] > 0:
+            out["mom_12_1"][i] = np.clip(px[i - 20] / px[i - 240] - 1.0, -0.7, 2.5)
+        out["macd_hist"][i] = np.clip(macd_h[i], -0.15, 0.15)
+        w20 = px[i - 19:i + 1]
+        lo20, hi20 = float(np.min(w20)), float(np.max(w20))
+        to20_arr = to[i - 19:i + 1]
+        if hi20 > lo20:
+            out["donch"][i] = (c - lo20) / (hi20 - lo20)
+            loc = 2.0 * (w20 - lo20) / (hi20 - lo20) - 1.0
+            s_to = float(np.sum(to20_arr))
+            out["clv20"][i] = float(np.sum(loc * to20_arr) / s_to) if s_to > 0 else float(np.mean(loc))
+        w25 = px[i - 24:i + 1]
+        out["aroon"][i] = (int(np.argmax(w25)) - int(np.argmin(w25))) / 25.0
+        out["lowvol60"][i] = -min(vol60, 1.5)
+        mr60 = mret[i - 59:i + 1]
+        vm = float(np.var(mr60))
+        if vm > 1e-8:
+            b = float(np.clip(np.cov(r60, mr60)[0, 1] / vm, -0.5, 3.0))
+            out["idio_vol"][i] = -min(float(np.std(r60 - b * mr60)) * math.sqrt(252.0), 1.5)
+        else:
+            out["idio_vol"][i] = -min(vol60, 1.5)
+        up_r, dn_r = r60[r60 > 0], r60[r60 < 0]
+        up_v = float(np.sqrt(np.mean(up_r ** 2))) if len(up_r) >= 3 else 0.0
+        dn_v = float(np.sqrt(np.mean(dn_r ** 2))) if len(dn_r) >= 3 else 0.0
+        if up_v + dn_v > 1e-6: out["ud_skew"][i] = (up_v - dn_v) / (up_v + dn_v)
+        out["max_ret"][i] = -float(np.mean(np.sort(rets[i - 19:i + 1])[-3:]))
+        to60_arr = to[i - 59:i + 1]
+        m_to60 = float(np.mean(to60_arr))
+        if m_to60 > 0: out["to_stab"][i] = -min(float(np.std(to60_arr)) / m_to60, 3.0)
+        up_to, dn_to = 1.0, 1.0
+        for j in range(i - 19, i + 1):
+            if px[j] >= px[j - 1]: up_to += to[j]
+            else: dn_to += to[j]
+        out["obv20"][i] = (up_to - dn_to) / (up_to + dn_to)
+    return out
+
+
+W_PLANB_TECH = {
+    "A":  {"h52": 0.15, "ma_struct": 0.12, "lin_trend": 0.13, "resmom": 0.15, "clv20": 0.15, "obv20": 0.10, "to_stab": 0.10, "lowvol60": 0.10},
+    "HK": {"resmom": 0.125, "mom_12_1": 0.125, "h52": 0.125, "lin_trend": 0.125, "idio_vol": 0.125, "max_ret": 0.125, "clv20": 0.125, "to_stab": 0.125},
+    "US": {"ud_skew": 0.22, "clv20": 0.20, "aroon": 0.18, "macd_hist": 0.15, "obv20": 0.13, "donch": 0.12},
+}
+
 
 def load_sector_map():
     """FIX BUG: fraud/stock_sector.json stores sector in 'zh' and 'en' keys (NOT 'sector'/'industry'!)."""
@@ -1066,6 +1154,51 @@ def main():
                 if 0 <= age <= 30: ev_dl += sd_v * math.exp(-age / 14.0)
             raw_panel[cid]["event_ann"][wi] = round(clamp(50.0 + ev_dl, 10.0, 90.0), 1)
 
+
+    # ===================== PLAN B MARKET-ADAPTIVE TECHNICAL CORE (A: TrendVP8, HK: 4PillarParity, US: IS_Ortho6) =====================
+    print("[Plan B Tech Core] Computing market-adaptive technical scores (A=TrendVP8, HK=4PillarParity, US=IS_Ortho6)...")
+    bench_raw = load_json("shared/benchmarks_3y.json")
+    bench_ret = {}
+    for mk in ("A", "HK", "US"):
+        bars = bench_raw.get(mk) or []
+        bench_ret[mk] = {bars[i][0]: float(bars[i][1]) / float(bars[i - 1][1]) - 1.0 for i in range(1, len(bars)) if float(bars[i - 1][1]) > 0}
+    pb_keys = ("h52", "ma_struct", "lin_trend", "clv20", "obv20", "to_stab", "lowvol60",
+               "mom_12_1", "idio_vol", "max_ret", "ud_skew", "aroon", "macd_hist", "donch", "resmom")
+    pb_raw = {k: {c: [None] * n_weeks for c in stocks} for k in pb_keys}
+    for cid, meta in stocks.items():
+        seq = px_daily.get(cid) or []
+        if len(seq) < 66: continue
+        dts = [x[0] for x in seq]
+        pxs = np.array([x[1] for x in seq], dtype=float)
+        tos = np.array([x[2] for x in seq], dtype=float)
+        bm = bench_ret[meta["market"]]
+        mret = np.array([bm.get(d, 0.0) for d in dts], dtype=float)
+        fmat = compute_planb_tech_daily(pxs, tos, mret)
+        n_d = len(pxs)
+        for wi, dt in enumerate(week_dates):
+            lo, hi, idx = 0, n_d - 1, -1
+            while lo <= hi:
+                m = (lo + hi) // 2
+                if dts[m] <= dt: idx = m; lo = m + 1
+                else: hi = m - 1
+            if idx >= 65:
+                for k in pb_keys:
+                    if k == "resmom": continue
+                    v = fmat[k][idx]
+                    if not np.isnan(v): pb_raw[k][cid][wi] = float(v)
+            if cid in resmom_scores and wi < len(resmom_scores[cid]):
+                pb_raw["resmom"][cid][wi] = resmom_scores[cid][wi]
+    for wi in range(n_weeks):
+        for mkt in ("A", "HK", "US"):
+            mcids = [c for c, m in stocks.items() if m["market"] == mkt]
+            wm = W_PLANB_TECH[mkt]
+            z_sub = {k: rank_normal_z({c: pb_raw[k][c][wi] for c in mcids if pb_raw[k][c][wi] is not None}) for k in wm}
+            for c in mcids:
+                num = sum(z_sub[k][c] * w for k, w in wm.items() if c in z_sub[k])
+                den = sum(w for k, w in wm.items() if c in z_sub[k])
+                if den > 0:
+                    raw_panel[c]["technical"][wi] = num / den
+
     # Forward returns (4-week horizon, both T+0 close and T+1 execution!)
     HORIZON = 4
     IS_START, IS_END = 2, 78
@@ -1119,28 +1252,27 @@ def main():
         return zp, dp
 
     # Market priors for v3.0 (24D, incorporating 3 new alpha factors)
+    # M2: 5-Family Orthogonal Core-Pillar Priors (zero dead-weight on noisy/redundant dims; all 24 dims remain visible in UI!)
     MARKET_PRIORS = {
         "A": {
-            "macro_beta": 0.04, "sector_crowding": 0.05, "etf_flow": 0.04,
-            "jijin": 0.05, "technical": 0.07, "residual_momentum": 0.08, "pead": 0.02,
-            "flow_liq": 0.09, "a_margin": 0.06, "ah_premium": 0.11,
-            "ntm_val": 0.09, "est_revision": 0.08, "cov_disp": 0.08,
-            "fundamental": 0.06, "fraud_quality": 0.04, "insider_buyback": 0.04,
+            "technical": 0.28, "residual_momentum": 0.08,
+            "flow_liq": 0.14, "sector_crowding": 0.06,
+            "ah_premium": 0.16,
+            "ntm_val": 0.10, "fundamental": 0.04,
+            "est_revision": 0.06, "cov_disp": 0.08,
         },
         "HK": {
-            "macro_beta": 0.03, "sector_crowding": 0.03, "etf_flow": 0.03,
-            "jijin": 0.03, "hkconnect": 0.02, "ccass": 0.05,
-            "technical": 0.12, "residual_momentum": 0.09, "pead": 0.02,
-            "flow_liq": 0.07, "short": 0.04, "ah_premium": 0.02,
-            "ntm_val": 0.10, "est_revision": 0.07, "cov_disp": 0.09,
-            "fundamental": 0.04, "fraud_quality": 0.08, "insider_buyback": 0.07,
+            "technical": 0.28, "residual_momentum": 0.08,
+            "flow_liq": 0.08, "ccass": 0.06,
+            "fraud_quality": 0.14, "insider_buyback": 0.12,
+            "ntm_val": 0.10,
+            "est_revision": 0.04, "cov_disp": 0.10,
         },
         "US": {
-            "macro_beta": 0.03, "sector_crowding": 0.03, "etf_flow": 0.03,
-            "f13": 0.05, "technical": 0.08, "residual_momentum": 0.13, "pead": 0.02,
-            "flow_liq": 0.04, "short": 0.11,
-            "ntm_val": 0.11, "est_revision": 0.10, "cov_disp": 0.11,
-            "fundamental": 0.05, "fraud_quality": 0.05, "insider_buyback": 0.06,
+            "technical": 0.26, "residual_momentum": 0.14,
+            "short": 0.16,
+            "ntm_val": 0.14,
+            "est_revision": 0.14, "cov_disp": 0.16,
         },
     }
 
@@ -1190,7 +1322,7 @@ def main():
             raw_opt = np.maximum(raw_opt, 0.0)
             opt_vec = (raw_opt / np.sum(raw_opt)) if np.sum(raw_opt) > 1e-9 else p_vec.copy()
             blended = (1.0 - blend_opt) * p_vec + blend_opt * opt_vec
-            blended = np.clip(blended, 0.01 if allow_neg_zero else 0.02, 0.18)
+            blended = np.clip(blended, 0.01 if allow_neg_zero else 0.03, 0.32)
             blended = blended / np.sum(blended) * train_b
             for j, dk in enumerate(trained): w_out[dk] = float(blended[j])
         tot = sum(w_out.values()) or 1.0
@@ -1378,7 +1510,7 @@ def main():
         "horizon_weeks": HORIZON,
         "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[OOS_END]],
-        "methodology_note": "v3.0 严格纯 PIT 24维打分：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
+        "methodology_note": "v3.1 严格纯 PIT 24维打分（方案B分市场技术核心 + 5家族正交核心支柱权重）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
     }
 
     print(f"[Pure-PIT v3.0 OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
@@ -1439,7 +1571,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.0.0",
+        "schema_version": "3.1.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1450,7 +1582,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.0.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "3.1.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }

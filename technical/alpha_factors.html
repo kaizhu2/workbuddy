@@ -72,6 +72,12 @@ tbody tr:hover{background:var(--panel2);cursor:pointer}
       <h3>盈利发布后漂移（PEAD）</h3>
       <p>严格遵循 T+1（事件日 <code>ev_dt &lt; dt</code>）：在财报法定披露窗口内定位最大放量异常收益反应日，组合 <code>(0.55 × SUE_z + 0.45 × CAR[-1,+1]_z) × 量比确认系数</code>，按 45 日半衰期指数衰减（最长保留 90 日）。</p>
     </div>
+    <div style="grid-column:1 / -1;border-top:1px dashed var(--line);padding-top:10px">
+      <h3>方案 B：分市场自适应技术核心（同步接入 24 维综合引擎 v3.1）</h3>
+      <p><b>A 股（TrendVP8 趋势+量价）</b>：<code>h52(15%) + resmom(15%) + clv20(15%) + lin_trend(13%) + ma_struct(12%) + obv20(10%) + to_stab(10%) + lowvol60(10%)</code>｜
+      <b>港股（4支柱风险平价）</b>：动量<code>resmom+mom_12_1(25%)</code> + 趋势<code>h52+lin_trend(25%)</code> + 低波防彩票<code>idio_vol+max_ret(25%)</code> + 量价<code>clv20+to_stab(25%)</code>｜
+      <b>美股（IS正交去低波 6F）</b>：<code>ud_skew(22%) + clv20(20%) + aroon(18%) + macd_hist(15%) + obv20(13%) + donch(12%)</code>（行业中性化）。</p>
+    </div>
   </div>
   <div class="bar">
     <button class="btn on" data-m="ALL">全部市场</button>
