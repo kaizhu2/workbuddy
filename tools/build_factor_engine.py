@@ -698,16 +698,52 @@ def main():
 
     hk_dates, hk_chart = short_hk.get("chart_dates") or [], short_hk.get("chart") or {}
     hk_sr_daily = {}
+    hk_fallback_seq = {}
+    hk_to_map = {}
     for x in uni["hk"]:
         cid, arr = x["code"], (hk_chart.get(x["code"]) or [])
-        seq, srmap = [], {}
+        seq, srmap, tomap = [], {}, {}
         for i, dt in enumerate(hk_dates):
             if i >= len(arr): break
             r = arr[i]
-            if r[0] and r[0] > 0: seq.append((dt, float(r[0]), float(r[2] or 0.0)))
+            if r[0] and r[0] > 0:
+                to_v = float(r[2] or 0.0)
+                seq.append((dt, float(r[0]), to_v))
+                tomap[dt] = to_v
             if len(r) > 1 and r[1] is not None: srmap[dt] = float(r[1])
-        if seq: px_daily[cid] = seq
+        if seq: hk_fallback_seq[cid] = seq
         if srmap: hk_sr_daily[cid] = srmap
+        if tomap: hk_to_map[cid] = tomap
+
+    # Fetch authoritative split/bonus-adjusted 3y HK daily close from Yahoo Finance v8
+    # (eliminates incremental qfq/unadjusted split cliffs in short/data/hk.json such as 01211 1:3 & 03939 1:4)
+    from tools.data_fetcher import fetch_yahoo_kline as _df_yf_kline
+    print(f"[OHLCV HK] Fetching split-adjusted 3y Yahoo Finance v8 daily closes for {len(uni['hk'])} HK stocks...")
+    def _one_hk_yf(item):
+        c5 = item["code"]
+        bars = _df_yf_kline(f"{int(c5):04d}.HK", rng="3y")
+        if not bars:
+            return c5, []
+        tom = hk_to_map.get(c5) or {}
+        out = []
+        for b in bars:
+            d0, c0 = b["d"], float(b["c"])
+            if d0 >= START_ISO and c0 > 0:
+                to_v = tom.get(d0)
+                if to_v is None or to_v <= 0:
+                    to_v = float(b.get("v") or 0.0) * c0
+                out.append((d0, c0, to_v))
+        return c5, out
+
+    hk_yf_ok = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
+        for c5, yseq in ex.map(_one_hk_yf, uni["hk"]):
+            if len(yseq) >= 5:
+                px_daily[c5] = yseq
+                hk_yf_ok += 1
+            elif c5 in hk_fallback_seq:
+                px_daily[c5] = hk_fallback_seq[c5]
+    print(f"[OHLCV HK] Split-adjusted Yahoo v8 loaded for {hk_yf_ok}/{len(uni['hk'])} HK stocks")
 
     weekly_close = {}
     weekly_close_t1 = {}  # Next trading day close for T+1 execution check
