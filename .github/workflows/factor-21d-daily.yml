@@ -36,6 +36,9 @@ jobs:
       - name: 2/7 刷新 Yahoo Finance 一致预期 (shared/yf-consensus.json & peband)
         run: python3 tools/yf_consensus.py || echo "warn: yf_consensus partial"
 
+      - name: 3b 刷新3年港股CCASS历史与HKEX期权截面归档
+        run: python3 tools/build_ccass_option_3y.py || echo "warn: ccass/option partial"
+
       - name: 3/7 刷新四大3年PIT底层因子 (预期修正 / A股两融 / 宏观Beta / 内部人回购)
         run: python3 -m tools.build_new4_factors
 
@@ -63,6 +66,8 @@ jobs:
             shared/universe.json \
             shared/yf-consensus.json \
             shared/l3-snapshot.json \
+            CCASS/data/ccass_3y.json \
+            option/data/hk_opt_hist.json \
             shared/l1-governance.json \
             updates.json \
             peband/data/yf-consensus.json \

@@ -56,7 +56,7 @@ DIMENSIONS = [
     {"key": "f13",             "name": "13F机构",     "card": "13F",          "freq": "季频", "lag": "T+45d",  "markets": ["US"],            "group": "机构与筹码", "role": "pit"},
     {"key": "jijin",           "name": "公募重仓",    "card": "jijinzhongcang","freq": "季频","lag": "T+22d",  "markets": ["A", "HK"],       "group": "机构与筹码", "role": "pit"},
     {"key": "hkconnect",       "name": "港股通资金",  "card": "hkconnect",    "freq": "日频", "lag": "T+1",    "markets": ["HK"],            "group": "机构与筹码", "role": "pit"},
-    {"key": "ccass",           "name": "CCASS筹码",   "card": "CCASS",        "freq": "日频", "lag": "T+2",    "markets": ["HK"],            "group": "机构与筹码", "role": "live_only"},
+    {"key": "ccass",           "name": "CCASS筹码",   "card": "CCASS",        "freq": "日频", "lag": "T+2",    "markets": ["HK"],            "group": "机构与筹码", "role": "pit"},
     {"key": "technical",       "name": "技术面因子",  "card": "technical",    "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
     {"key": "flow_liq",        "name": "资金量价面",  "card": "realtime",     "freq": "日频", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
     {"key": "short",           "name": "做空与逼空",  "card": "short",        "freq": "日频", "lag": "T+1",    "markets": ["HK", "US"],      "group": "量价与衍生", "role": "pit"},
@@ -74,7 +74,7 @@ DIMENSIONS = [
 DIM_KEYS = [d["key"] for d in DIMENSIONS]
 EVENT_DIMS = {"lockup", "event_ann"}
 CONT_DIMS = [d["key"] for d in DIMENSIONS if d["role"] == "pit"]
-LIVE_OVERLAY_DIMS = {"ccass", "option"}
+LIVE_OVERLAY_DIMS = {"option"}
 
 
 def load_json(rel):
@@ -414,6 +414,10 @@ def main():
     amargin_data = load_json("short/data/a_margin.json")
     mbeta_data = load_json("macro/data/macro_beta.json")
     ib_data = load_json("announcement/data/insider_buyback.json")
+    ccass_3y = load_json("CCASS/data/ccass_3y.json")
+    hk_opt_hist = load_json("option/data/hk_opt_hist.json")
+    ccass_3y_scores = ccass_3y.get("scores") or {}
+    hk_opt_scores = hk_opt_hist.get("scores") or {}
 
     sec_map = load_sector_map()
     stocks = {}
@@ -936,13 +940,16 @@ def main():
                     prev_fq = raw_panel[cid]["fraud_quality"][wi]
                     raw_panel[cid]["fraud_quality"][wi] = round(0.6 * live_fraud[cid] + 0.4 * prev_fq, 1) if prev_fq is not None else live_fraud[cid]
                 if cid in live_ccass:
-                    raw_panel[cid]["ccass"][wi] = live_ccass[cid]
+                    prev_cc = raw_panel[cid]["ccass"][wi]
+                    raw_panel[cid]["ccass"][wi] = round(0.5 * live_ccass[cid] + 0.5 * prev_cc, 1) if prev_cc is not None else live_ccass[cid]
                 if cid in live_opt:
                     raw_panel[cid]["option"][wi] = live_opt[cid]
 
             if cid in f13_week_scores: raw_panel[cid]["f13"][wi] = f13_week_scores[cid][wi]
             if cid in jj_week_scores: raw_panel[cid]["jijin"][wi] = jj_week_scores[cid][wi]
             if cid in hkc_week_scores: raw_panel[cid]["hkconnect"][wi] = hkc_week_scores[cid][wi]
+            if mkt == "HK" and cid in ccass_3y_scores and wi < len(ccass_3y_scores[cid]): raw_panel[cid]["ccass"][wi] = ccass_3y_scores[cid][wi]
+            if mkt == "HK" and cid in hk_opt_scores and wi < len(hk_opt_scores[cid]): raw_panel[cid]["option"][wi] = hk_opt_scores[cid][wi]
             if cid in ah_week_scores: raw_panel[cid]["ah_premium"][wi] = ah_week_scores[cid][wi]
             if cid in rev_clean_scores and rev_clean_scores[cid][wi] is not None:
                 raw_panel[cid]["est_revision"][wi] = rev_clean_scores[cid][wi]
@@ -1046,10 +1053,10 @@ def main():
         },
         "HK": {
             "macro_beta": 0.04, "sector_crowding": 0.04, "etf_flow": 0.04,
-            "jijin": 0.05, "hkconnect": 0.07,
-            "technical": 0.14, "flow_liq": 0.08, "short": 0.06,
-            "ah_premium": 0.05, "ntm_val": 0.12, "est_revision": 0.11,
-            "fundamental": 0.07, "fraud_quality": 0.07, "insider_buyback": 0.06,
+            "jijin": 0.04, "hkconnect": 0.06, "ccass": 0.06,
+            "technical": 0.13, "flow_liq": 0.08, "short": 0.06,
+            "ah_premium": 0.05, "ntm_val": 0.11, "est_revision": 0.10,
+            "fundamental": 0.07, "fraud_quality": 0.06, "insider_buyback": 0.06,
         },
         "US": {
             "macro_beta": 0.04, "sector_crowding": 0.04, "etf_flow": 0.05,
@@ -1073,7 +1080,7 @@ def main():
             for wi in range(IS_START, IS_END + 1):
                 xs, ys = [], []
                 for c in cids:
-                    sv = z_panel[c][dk][wi] if dk != "macro_regime" else disp_panel[c][dk][wi]
+                    sv = z_panel[c][dk][wi] if (dk != "macro_regime" and dk not in LIVE_OVERLAY_DIMS) else disp_panel[c][dk][wi]
                     rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
                     if sv is not None and rv is not None:
                         xs.append(sv); ys.append(rv)
@@ -1084,7 +1091,7 @@ def main():
             for wi in range(OOS_START, OOS_END + 1):
                 xs, ys = [], []
                 for c in cids:
-                    sv = z_panel[c][dk][wi] if dk != "macro_regime" else disp_panel[c][dk][wi]
+                    sv = z_panel[c][dk][wi] if (dk != "macro_regime" and dk not in LIVE_OVERLAY_DIMS) else disp_panel[c][dk][wi]
                     rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
                     if sv is not None and rv is not None:
                         xs.append(sv); ys.append(rv)
