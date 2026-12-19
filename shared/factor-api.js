@@ -9,9 +9,13 @@
 (function (global) {
   'use strict';
 
+  var _faSrc = (global.document && global.document.currentScript && global.document.currentScript.src) || '';
+  var _faRoot = _faSrc ? _faSrc.replace(/shared\/factor-api\.js(\?.*)?$/, '') : '';
+
   function basePath() {
+    if (_faRoot) return _faRoot + 'conclusion/data/';
     var path = (global.location && global.location.pathname) || '';
-    if (path.indexOf('/conclusion/') >= 0 || path.indexOf('/ticker/') >= 0 || path.indexOf('/brief/') >= 0 || path.indexOf('/portfolio/') >= 0) {
+    if (/\/(conclusion|ticker|brief|portfolio)(\/|$)/.test(path)) {
       return '../conclusion/data/';
     }
     return './conclusion/data/';
@@ -39,7 +43,7 @@
     if (_summaryPromise) return _summaryPromise;
     var summaryUrl = basePath() + 'summary.json';
     _summaryPromise = (global.WBFetch
-      ? global.WBFetch.fetchJSON(summaryUrl, { cacheKey: 'factor_summary', timeoutMs: 15000 })
+      ? global.WBFetch.fetchJSON(summaryUrl, { cacheKey: 'factor_summary', timeoutMs: 25000 })
       : fetch(summaryUrl + '?v=' + Date.now().toString().slice(0, -5)).then(function (r) {
           if (!r.ok) throw new Error('summary.json HTTP ' + r.status);
           return r.json();
@@ -61,7 +65,7 @@
     if (!_histPromises[mk]) {
       var hUrl = basePath() + 'hist_' + mk.toLowerCase() + '.json';
       _histPromises[mk] = global.WBFetch
-        ? global.WBFetch.fetchJSON(hUrl, { timeoutMs: 20000 })
+        ? global.WBFetch.fetchJSON(hUrl, { timeoutMs: 30000 })
         : fetch(hUrl).then(function (r) {
             if (!r.ok) throw new Error('hist_' + mk.toLowerCase() + '.json HTTP ' + r.status);
             return r.json();

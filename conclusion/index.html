@@ -51,7 +51,7 @@
 <body>
 <header>
   <div class="hd">
-    <a class="logo" href="../index.html"><i></i>综合结论 <span>21维PIT模型</span></a>
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>综合结论</span></a>
     <nav>
       <a class="on" href="./index.html">综合评分榜</a>
       <a href="./trades.html">多空交易推荐</a>
@@ -342,6 +342,9 @@
   document.getElementById('searchBox').addEventListener('input', function (e) {
     state.q = e.target.value; state.page = 1; state.expanded = null;
     renderKPIs(); renderTable();
+  }).catch(function (err) {
+    var tb = document.getElementById('tblBody');
+    if (tb) tb.innerHTML = '<tr><td colspan="11" class="mut" style="text-align:center;padding:24px">数据载入失败（' + esc(err && err.message || '网络异常') + '），请 <a href="javascript:location.reload()" style="color:var(--blue,#2b5f8a);text-decoration:underline">刷新重试</a></td></tr>';
   });
   document.querySelectorAll('th.sort').forEach(function (th) {
     th.addEventListener('click', function () {
