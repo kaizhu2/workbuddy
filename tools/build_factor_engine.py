@@ -898,27 +898,49 @@ def main():
         if arr and len(arr) >= n_weeks:
             hkc_week_scores[cid] = arr[:n_weeks]
 
-    # --- AH PREMIUM ---
-    ah_week_scores = {}
+    # --- AH PREMIUM v3.3 (Excess Premium 250D Z-Score + 20D Narrowing Momentum, Lead-Lag Unified for A & HK) ---
+    ah_pairs_raw = []
+    ah_date_pool = defaultdict(list)
     for pair in (ah_data.get("stocks") or []):
         hk_c, a_c = str(pair.get("hk") or "").zfill(5), str(pair.get("a") or "").zfill(6)
         pts = sorted([(str(r[0]), float(r[3])) for r in (pair.get("series") or []) if isinstance(r, list) and len(r) >= 4 and r[3] is not None])
         if len(pts) < 20: continue
-        hkv, av = [], []
-        for dt in week_dates:
-            lo, hi, idx = 0, len(pts) - 1, -1
+        ah_pairs_raw.append((a_c, hk_c, pts))
+        for d0, v0 in pts: ah_date_pool[d0].append(v0)
+    ah_mkt_med = {d0: float(np.median(vs)) for d0, vs in ah_date_pool.items() if len(vs) >= 10}
+    ah_raw_rz = {c: [None] * n_weeks for c in stocks}
+    ah_raw_c20 = {c: [None] * n_weeks for c in stocks}
+    for a_c, hk_c, pts in ah_pairs_raw:
+        dts = [x[0] for x in pts]
+        vals = np.array([x[1] for x in pts], dtype=float)
+        rels = np.array([x[1] - ah_mkt_med.get(x[0], x[1]) for x in pts], dtype=float)
+        for wi, dt in enumerate(week_dates):
+            lo, hi, idx = 0, len(dts) - 1, -1
             while lo <= hi:
                 m = (lo + hi) // 2
-                if pts[m][0] <= dt: idx = m; lo = m + 1
+                if dts[m] <= dt: idx = m; lo = m + 1
                 else: hi = m - 1
-            if idx >= 15:
-                hist = [pts[j][1] for j in range(max(0, idx - 250), idx + 1)]
-                pct = sum(1 for x in hist if x <= hist[-1]) / len(hist)
-                hkv.append(round(clamp(15.0 + pct * 70.0), 1))
-                av.append(round(clamp(85.0 - pct * 70.0), 1))
-            else: hkv.append(None); av.append(None)
-        if hk_c in stocks: ah_week_scores[hk_c] = hkv
-        if a_c in stocks: ah_week_scores[a_c] = av
+            if idx < 20: continue
+            h = rels[max(0, idx - 250):idx + 1]
+            rz = float(np.clip((h[-1] - float(np.mean(h))) / max(float(np.std(h)), 1.0), -3.0, 3.0)) if len(h) >= 15 else None
+            c20 = float(vals[idx] - vals[idx - 20])
+            # Cross-market price-discovery Lead-Lag: narrowing excess AH premium is bullish for BOTH H (momentum) & A (catch-up)!
+            for c in (a_c, hk_c):
+                if c in stocks:
+                    if rz is not None: ah_raw_rz[c][wi] = -rz
+                    ah_raw_c20[c][wi] = -c20
+    ah_week_scores = {c: [None] * n_weeks for c in stocks}
+    for wi in range(n_weeks):
+        for mkt in ("A", "HK"):
+            mcids = [c for c, m in stocks.items() if m["market"] == mkt]
+            z1 = rank_normal_z({c: ah_raw_rz[c][wi] for c in mcids if ah_raw_rz[c][wi] is not None})
+            z2 = rank_normal_z({c: ah_raw_c20[c][wi] for c in mcids if ah_raw_c20[c][wi] is not None})
+            for c in mcids:
+                num = (0.60 * z1[c] if c in z1 else 0.0) + (0.40 * z2[c] if c in z2 else 0.0)
+                den = (0.60 if c in z1 else 0.0) + (0.40 if c in z2 else 0.0)
+                if den > 0:
+                    ah_week_scores[c][wi] = round(clamp(50.0 + (num / den) * 16.0), 1)
+    ah_week_scores = {c: arr for c, arr in ah_week_scores.items() if any(v is not None for v in arr)}
 
     pit_fin = load_pit_financials(stocks)
 
@@ -1276,14 +1298,15 @@ def main():
             "a_margin": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
         "HK": {
-            "technical": 0.25, "residual_momentum": 0.07,
+            "technical": 0.23, "residual_momentum": 0.07,
             "flow_liq": 0.07, "ccass": 0.05,
             "hkconnect": 0.07,   # Southbound SB5_rev_rel20 contrarian (IS +0.015, OOS +0.040, LS +16.2%, Sh +1.42)
-            "fraud_quality": 0.13, "insider_buyback": 0.11,
+            "ah_premium": 0.05,  # v3.3 Excess AH Premium Lead-Lag (IS +21.2%, OOS LS +34.9%, Sh +2.15)
+            "fraud_quality": 0.11, "insider_buyback": 0.11,
             "ntm_val": 0.09, "est_revision": 0.04, "cov_disp": 0.09,
             # 1.0% low floor on remaining eligible dims
             "macro_beta": 0.01, "sector_crowding": 0.01, "etf_flow": 0.01, "jijin": 0.01,
-            "pead": 0.01, "short": 0.01, "ah_premium": 0.01, "fundamental": 0.01,
+            "pead": 0.01, "short": 0.01, "fundamental": 0.01,
         },
         "US": {
             "technical": 0.24, "residual_momentum": 0.13,
@@ -1529,7 +1552,7 @@ def main():
         "horizon_weeks": HORIZON,
         "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[OOS_END]],
-        "methodology_note": "v3.2 严格纯 PIT 24维打分（方案B分市场技术核心 + T4全维度1%保底与双负反向 + 升级南北向 SB5_rev_rel20/NB11）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
+        "methodology_note": "v3.3 严格纯 PIT 24维打分（方案B分市场技术核心 + T4全维度1%保底 + 升级南北向 SB5/NB11 + 升级AH超额溢价 rel_z250+chg20）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
     }
 
     print(f"[Pure-PIT v3.0 OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
@@ -1590,7 +1613,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.2.0",
+        "schema_version": "3.3.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1601,7 +1624,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.2.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "3.3.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }

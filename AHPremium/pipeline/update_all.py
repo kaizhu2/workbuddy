@@ -368,11 +368,27 @@ def build_backtest(ah_data):
             if hk in low and z < -0.5: w[hk] = 1
             elif hk in high and z > 0.5: w[hk] = -1
         return w
+    def s_rel_z250_chg20(av):
+        # v3.3: Excess premium (prem - market median) 250D Z-Score + 20D narrowing momentum
+        med = float(np.median([s['prem'][i] for s, i in av.values()])) if av else 0.0
+        scored = []
+        for hk, (s, i) in av.items():
+            if i < 20: continue
+            h = s['prem'][max(0, i-250):i+1]
+            if len(h) < 40: continue
+            rz = (s['prem'][i] - med - float(np.mean(h - med))) / max(float(np.std(h)), 1.0)
+            c20 = (s['prem'][i] - s['prem'][i-20]) / max(float(np.std(h)), 1.0)
+            scored.append((0.60 * rz + 0.40 * c20, hk))
+        scored.sort()
+        n = len(scored); k = max(1, int(n * 0.15)); w = {}
+        for _, hk in scored[:k]: w[hk] = 1.0
+        for _, hk in scored[-k:]: w[hk] = -1.0
+        return w
     strategies = [
         ('做多A空H(买入持有)', s_long), ('做空A多H(收敛持有)', s_conv),
         ('横截面中性(10%)', s_cross(0.10)), ('横截面中性(15%)', s_cross(0.15)),
         ('横截面中性(20%)', s_cross(0.20)), ('趋势过滤', s_trend),
-        ('Z-Score回归(原策略)', s_z), ('混合策略(横截面+Z确认)', s_hybrid),
+        ('Z-Score回归(原策略)', s_z), ('混合策略(横截面+Z确认)', s_hybrid), ('超额溢价收窄动量(v3.3)', s_rel_z250_chg20),
     ]
     out = {}
     for name, fn in strategies:
