@@ -42,13 +42,16 @@ jobs:
       - name: 4/7 重算 21 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
         run: python3 -m tools.build_factor_engine
 
-      - name: 5/7 重算 1W/2W/4W 多空回测与实时交易推荐 (backtest_full & trades)
+      - name: 5/8 重算 1W/2W/4W 多空回测与实时交易推荐 (backtest_full & trades)
         run: python3 -m tools.build_horizon_bt_and_trades
 
-      - name: 6/7 重建单股全景 L3 快照 (shared/l3-snapshot.json)
+      - name: 6/8 每日盯市更新多头与多空实盘台账 (conclusion/data/ledger.json)
+        run: python3 -m tools.update_conclusion_ledger
+
+      - name: 7/8 重建单股全景 L3 快照 (shared/l3-snapshot.json)
         run: python3 tools/build_l3_cache.py
 
-      - name: 7/7 刷新全站 L1 治理与首页更新时间 (l1-governance & updates.json)
+      - name: 8/8 刷新全站 L1 治理与首页更新时间 (l1-governance & updates.json)
         run: python3 tools/l1_governance.py
 
       - name: Commit and push (auto-rebase concurrent updates)
@@ -73,7 +76,8 @@ jobs:
             conclusion/data/hist_hk.json \
             conclusion/data/hist_us.json \
             conclusion/data/backtest_full.json \
-            conclusion/data/trades.json
+            conclusion/data/trades.json \
+            conclusion/data/ledger.json
           if git diff --cached --quiet; then
             echo "无数据变化，跳过提交"
             exit 0

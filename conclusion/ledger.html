@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>实盘台账 · 综合结论 · HK Research Desk</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../short/vendor/echarts.min.js"></script>
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<style>
+  .mkt-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .pill{padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--ink2);font-size:12.5px;cursor:pointer;font-weight:600}
+  .pill.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
+  .sub-tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .sub-tab{padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink2);font-size:12.5px;font-weight:600;cursor:pointer}
+  .sub-tab.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
+  .status-banner{padding:10px 14px;border-radius:9px;margin-bottom:14px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border:1px solid var(--line);background:var(--panel)}
+  .st-sched{border-left:4px solid #d97706}
+  .st-active{border-left:4px solid #0d9488}
+  .chart-lg{width:100%;height:300px}
+  .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
+  .chip-bull{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;background:rgba(13,148,136,.13);color:#0d9488;margin:0 4px 2px 0}
+  .chip-bear{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;background:rgba(220,38,38,.13);color:#dc2626;margin:0 4px 2px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>综合结论 <span>21维PIT模型</span></a>
+    <nav>
+      <a href="./index.html">综合评分榜</a>
+      <a href="./trades.html">多空交易推荐</a>
+      <a href="./backtest.html">回测综合分析</a>
+      <a class="on" href="./ledger.html">实盘台账</a>
+    </nav>
+    <div class="asof" id="hdrAsof"></div>
+    <button id="wbCloudUpdBtn" class="btn" type="button" style="height:28px;padding:0 10px;font-size:12px;margin-left:8px" title="触发云端 GitHub Actions 全量更新 21 维评分与实盘台账">⟳ 更新</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>21 维实盘台账与收益率曲线 <span>Long-Only 与 Long-Short 每日自动盯市 · 2026-12-21 起跑</span></h1>
+  <p class="lead">严格按照「多空交易推荐」生成的组合，自 <b>2026-12-21（下周一）</b> 起自动建仓并每日收盘后通过 GitHub Actions 盯市更新净值曲线，每 4 周自动调仓一次并按真实换手扣除 30bps 双边交易成本及空头腿年化 150bps 融券费。</p>
+
+  <div class="mkt-bar">
+    <button class="pill on" data-mkt="ALL">全市场跨区台账</button>
+    <button class="pill" data-mkt="A">A股台账 (沪深300+创业板+科创50)</button>
+    <button class="pill" data-mkt="HK">港股台账 (港股通ADT&gt;1000万)</button>
+    <button class="pill" data-mkt="US">美股台账 (SPX500+NDX100)</button>
+  </div>
+
+  <div id="statusBanner" class="status-banner st-sched"></div>
+
+  <div class="kpis" id="ldgKpis" style="margin-bottom:16px"></div>
+
+  <div class="panel pad" style="margin-bottom:16px">
+    <h3 style="margin:0 0 8px" id="curveTitle">实盘累计收益率曲线（基准净值 = 1.0000）</h3>
+    <div id="ldgChart" class="chart-lg"></div>
+  </div>
+
+  <div class="sub-tabs">
+    <button class="sub-tab on" data-tab="lo">Long-Only 实盘持仓台账</button>
+    <button class="sub-tab" data-tab="ls">Long-Short 多空持仓台账</button>
+    <button class="sub-tab" data-tab="log">调仓日志与已平仓记录</button>
+  </div>
+
+  <div id="tabLO" class="panel pad">
+    <div class="tblwrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>代码 / 简称</th><th>市场 / 行业</th><th class="num">权重%</th><th class="num">建仓日</th><th class="num">建仓价</th><th class="num">最新价</th><th class="num">区间涨跌</th><th class="num">组合贡献</th><th class="num">止损参考</th><th class="num">建仓/最新分</th></tr>
+        </thead>
+        <tbody id="loPosBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tabLS" style="display:none">
+    <div class="grid-2">
+      <div class="panel pad" style="border-left:4px solid #0d9488">
+        <h3 style="margin:0 0 10px">Long-Short 多头腿持仓 (100% Long)</h3>
+        <div class="tblwrap">
+          <table>
+            <thead><tr><th>代码 / 简称</th><th class="num">权重%</th><th class="num">建仓价</th><th class="num">最新价</th><th class="num">涨跌%</th><th class="num">贡献%</th></tr></thead>
+            <tbody id="lsLongBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel pad" style="border-left:4px solid #dc2626">
+        <h3 style="margin:0 0 10px">Long-Short 空头腿持仓 (100% Short)</h3>
+        <div class="tblwrap">
+          <table>
+            <thead><tr><th>代码 / 简称</th><th class="num">权重%</th><th class="num">建仓价</th><th class="num">最新价</th><th class="num">空头收益%</th><th>说明</th></tr></thead>
+            <tbody id="lsShortBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tabLog" style="display:none">
+    <div class="panel pad" style="margin-bottom:14px">
+      <h3 style="margin:0 0 8px">调仓记录</h3>
+      <div class="tblwrap">
+        <table>
+          <thead><tr><th>日期</th><th>类型</th><th class="num">LO标的数</th><th class="num">LS多/空数</th><th class="num">LO换手%</th><th class="num">LS换手%</th><th>说明</th></tr></thead>
+          <tbody id="rebalBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel pad">
+      <h3 style="margin:0 0 8px">历史已平仓明细</h3>
+      <div class="tblwrap">
+        <table>
+          <thead><tr><th>方向</th><th>代码 / 简称</th><th>建仓日</th><th>平仓日</th><th class="num">建仓价</th><th class="num">平仓价</th><th class="num">实现收益%</th></tr></thead>
+          <tbody id="closedBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../header.js"></script>
+<script src="../common-update.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var DATA = null;
+  var curMkt = 'ALL';
+  var chartInst = null;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(v, d) { return (v != null && isFinite(v)) ? Number(v).toFixed(d == null ? 2 : d) : '—'; }
+  function sgn(v, d, suf) { if (v == null || !isFinite(v)) return '—'; return (v > 0 ? '+' : '') + Number(v).toFixed(d == null ? 2 : d) + (suf || ''); }
+  function mktTag(m) {
+    var col = m === 'A' ? '#dc2626' : (m === 'HK' ? '#2563eb' : '#0d9488');
+    var lbl = m === 'A' ? 'A股' : (m === 'HK' ? '港股' : '美股');
+    return '<span style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:700;color:#fff;background:' + col + ';margin-right:4px">' + lbl + '</span>';
+  }
+
+  function render() {
+    if (!DATA || !DATA.markets[curMkt]) return;
+    var ml = DATA.markets[curMkt];
+    var mt = ml.metrics || {};
+
+    var b = document.getElementById('statusBanner');
+    if (ml.status === 'SCHEDULED') {
+      b.className = 'status-banner st-sched';
+      b.innerHTML = '<div><b>状态：待开仓（基准锁定）</b> · 将于 <b>' + esc(ml.inception_date) + '（下周一）</b> 正式按当日行情锁定建仓价并启动每日实盘盯市曲线。</div><div class="mut">下次计划调仓日：' + esc(ml.next_rebalance) + '</div>';
+    } else {
+      b.className = 'status-banner st-active';
+      b.innerHTML = '<div><b>状态：实盘运行中</b> · 起始日 <b>' + esc(ml.inception_date) + '</b>（已运行 ' + mt.active_days + ' 天 · 第 ' + ml.rebalance_count + ' 期持仓）</div><div class="mut">上次调仓：' + esc(ml.last_rebalance) + ' ｜ 下次计划调仓：' + esc(ml.next_rebalance) + '</div>';
+    }
+
+    document.getElementById('ldgKpis').innerHTML =
+      '<div class="kpi"><div class="k">Long-Only 净值 / 收益</div><div class="v num ' + (mt.lo_ret_pct >= 0 ? 'pos' : 'neg') + '">' + fmt(mt.lo_nav, 4) + '</div><div class="s">累计 ' + sgn(mt.lo_ret_pct, 2, '%') + ' · 回撤 ' + fmt(mt.lo_mdd_pct, 2) + '%</div></div>' +
+      '<div class="kpi"><div class="k">Long-Short 净值 (扣费+融券)</div><div class="v num ' + (mt.ls_ret_pct >= 0 ? 'pos' : 'neg') + '">' + fmt(mt.ls_nav, 4) + '</div><div class="s">净收益 ' + sgn(mt.ls_ret_pct, 2, '%') + ' · 扣费前 ' + sgn(mt.ls_gross_pct, 2, '%') + '</div></div>' +
+      '<div class="kpi"><div class="k">LS 多头腿 / 空头腿</div><div class="v num" style="font-size:17px">' + sgn(mt.long_leg_pct, 2, '%') + ' / ' + sgn(mt.short_leg_pct, 2, '%') + '</div><div class="s">空头腿上涨代表空头盈利</div></div>' +
+      '<div class="kpi"><div class="k">多头持仓胜率</div><div class="v num">' + fmt(mt.lo_win_pct, 1) + '%</div><div class="s">当前 LO ' + ml.positions.long_only.length + ' 只 / LS ' + ml.positions.ls_long.length + 'v' + ml.positions.ls_short.length + '</div></div>';
+
+    // Equity Curve Chart
+    var ec = ml.equity_curve || [];
+    if (chartInst) { try { chartInst.dispose(); } catch (e) {} }
+    chartInst = echarts.init(document.getElementById('ldgChart'));
+    chartInst.setOption({
+      tooltip: { trigger: 'axis', confine: true },
+      legend: { top: 2 },
+      grid: { left: 48, right: 18, top: 34, bottom: 26 },
+      xAxis: { type: 'category', data: ec.map(function (x) { return x.d; }), boundaryGap: false },
+      yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } } },
+      series: [
+        { name: 'Long-Only 净值', type: 'line', data: ec.map(function (x) { return x.lo; }), smooth: true, lineStyle: { width: 2.5, color: '#0d9488' }, itemStyle: { color: '#0d9488' } },
+        { name: 'Long-Short 净值(扣费+融券)', type: 'line', data: ec.map(function (x) { return x.ls_net; }), smooth: true, lineStyle: { width: 2.5, color: '#2563eb' }, itemStyle: { color: '#2563eb' } },
+        { name: '多头腿净值', type: 'line', data: ec.map(function (x) { return x.long_leg; }), smooth: true, lineStyle: { width: 1.5, type: 'dashed', color: '#10b981' }, itemStyle: { color: '#10b981' } },
+        { name: '空头腿净值(空头收益)', type: 'line', data: ec.map(function (x) { return x.short_leg; }), smooth: true, lineStyle: { width: 1.5, type: 'dashed', color: '#dc2626' }, itemStyle: { color: '#dc2626' } }
+      ]
+    });
+
+    // Positions tables
+    document.getElementById('loPosBody').innerHTML = ml.positions.long_only.map(function (p, i) {
+      return '<tr><td class="num mut">' + (i + 1) + '</td>' +
+        '<td><a href="../ticker/?code=' + encodeURIComponent(p.c) + '"><b>' + esc(p.dc) + '</b></a> <span class="mut">' + esc(p.n) + '</span></td>' +
+        '<td>' + mktTag(p.m) + '<span class="mut" style="font-size:12px">' + esc(p.s) + '</span></td>' +
+        '<td class="num"><b>' + fmt(p.wt, 2) + '%</b></td>' +
+        '<td class="num mut">' + esc(p.entry_date) + '</td>' +
+        '<td class="num">' + fmt(p.entry_px, 2) + '</td>' +
+        '<td class="num">' + fmt(p.cur_px, 2) + '</td>' +
+        '<td class="num ' + (p.ret_pct >= 0 ? 'pos' : 'neg') + '"><b>' + sgn(p.ret_pct, 2, '%') + '</b></td>' +
+        '<td class="num ' + (p.contrib_pct >= 0 ? 'pos' : 'neg') + '">' + sgn(p.contrib_pct, 2, '%') + '</td>' +
+        '<td class="num neg">' + fmt(p.stop_px, 2) + '</td>' +
+        '<td class="num mut">' + fmt(p.entry_sc, 1) + ' / <b>' + fmt(p.cur_sc, 1) + '</b></td></tr>';
+    }).join('');
+
+    document.getElementById('lsLongBody').innerHTML = ml.positions.ls_long.map(function (p) {
+      return '<tr><td>' + mktTag(p.m) + '<a href="../ticker/?code=' + encodeURIComponent(p.c) + '"><b>' + esc(p.dc) + '</b></a> ' + esc(p.n) + '</td>' +
+        '<td class="num">' + fmt(p.wt, 1) + '%</td><td class="num">' + fmt(p.entry_px, 2) + '</td><td class="num">' + fmt(p.cur_px, 2) + '</td>' +
+        '<td class="num ' + (p.ret_pct >= 0 ? 'pos' : 'neg') + '"><b>' + sgn(p.ret_pct, 2, '%') + '</b></td>' +
+        '<td class="num ' + (p.contrib_pct >= 0 ? 'pos' : 'neg') + '">' + sgn(p.contrib_pct, 2, '%') + '</td></tr>';
+    }).join('');
+
+    document.getElementById('lsShortBody').innerHTML = ml.positions.ls_short.map(function (p) {
+      return '<tr><td>' + mktTag(p.m) + '<a href="../ticker/?code=' + encodeURIComponent(p.c) + '"><b>' + esc(p.dc) + '</b></a> ' + esc(p.n) + '</td>' +
+        '<td class="num">' + fmt(p.wt, 1) + '%</td><td class="num">' + fmt(p.entry_px, 2) + '</td><td class="num">' + fmt(p.cur_px, 2) + '</td>' +
+        '<td class="num ' + (p.ret_pct >= 0 ? 'pos' : 'neg') + '"><b>' + sgn(p.ret_pct, 2, '%') + '</b></td>' +
+        '<td style="font-size:11.5px;color:var(--ink2)">' + esc(p.short_note) + '</td></tr>';
+    }).join('');
+
+    document.getElementById('rebalBody').innerHTML = (ml.rebalance_log || []).map(function (lg) {
+      return '<tr><td class="num">' + esc(lg.date) + '</td><td><b>' + esc(lg.type) + '</b></td><td class="num">' + lg.lo_n + '</td><td class="num">' + lg.ls_l_n + ' / ' + lg.ls_s_n + '</td><td class="num">' + fmt(lg.turnover_lo_pct, 1) + '%</td><td class="num">' + fmt(lg.turnover_ls_pct, 1) + '%</td><td class="mut" style="font-size:12px">' + esc(lg.note) + '</td></tr>';
+    }).join('');
+
+    document.getElementById('closedBody').innerHTML = (ml.closed_trades || []).length ? ml.closed_trades.map(function (ct) {
+      return '<tr><td><b>' + esc(ct.leg) + '</b></td><td>' + esc(ct.dc) + ' ' + esc(ct.n) + '</td><td class="num">' + esc(ct.entry_d) + '</td><td class="num">' + esc(ct.exit_d) + '</td><td class="num">' + fmt(ct.entry_px, 2) + '</td><td class="num">' + fmt(ct.exit_px, 2) + '</td><td class="num ' + (ct.ret_pct >= 0 ? 'pos' : 'neg') + '">' + sgn(ct.ret_pct, 2, '%') + '</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="mut" style="text-align:center;padding:16px">尚无已平仓记录（首次调仓将于 2027-01-18 触发）</td></tr>';
+  }
+
+  document.querySelectorAll('[data-mkt]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-mkt]').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on'); curMkt = b.getAttribute('data-mkt'); render();
+    });
+  });
+  document.querySelectorAll('[data-tab]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-tab]').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      var t = b.getAttribute('data-tab');
+      document.getElementById('tabLO').style.display = t === 'lo' ? '' : 'none';
+      document.getElementById('tabLS').style.display = t === 'ls' ? '' : 'none';
+      document.getElementById('tabLog').style.display = t === 'log' ? '' : 'none';
+    });
+  });
+
+  // Wire cloud update button
+  var ubtn = document.getElementById('wbCloudUpdBtn');
+  if (ubtn && window.WBUpdate) {
+    ubtn.addEventListener('click', function () {
+      ubtn.disabled = true; ubtn.textContent = '更新中…';
+      WBUpdate.triggerWorkflow({
+        workflow: 'factor-21d-daily.yml', toolKey: 'conclusion_ledger',
+        reportPath: './data/ledger.json', prevGen: (DATA && DATA.generated_at) || '',
+        label: '21维实盘台账与净值曲线',
+        onDone: function (ok) { ubtn.disabled = false; ubtn.textContent = '⟳ 更新'; if (ok) setTimeout(function () { location.reload(); }, 1200); }
+      });
+    });
+  }
+
+  fetch('./data/ledger.json?v=' + Date.now().toString().slice(0, -5))
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      DATA = d;
+      document.getElementById('hdrAsof').textContent = '截至 ' + d.asof;
+      render();
+    });
+})();
+</script>
+</body>
+</html>
