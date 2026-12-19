@@ -2747,7 +2747,7 @@
       var el = document.getElementById('ec-eq-'+g.id);
       if(!el) return;
       try{
-        var c = echarts.init(el, null, {renderer:'canvas'});
+        var c = (echarts.getInstanceByDom(el) || echarts.init(el, null, {renderer:'canvas'}));
         c.setOption(eqOption(g.id));
         EQINST[g.id] = c;
         if(window.EC) EC.track(c);
@@ -2759,7 +2759,7 @@
     var se = document.getElementById('ec-eq-sales');
     if(se && window.SALES_DATA){
       try{
-        var sc = echarts.init(se, null, {renderer:'canvas'});
+        var sc = (echarts.getInstanceByDom(se) || echarts.init(se, null, {renderer:'canvas'}));
         sc.setOption(salesOption());
         EQINST.sales = sc;
         if(window.EC) EC.track(sc);
@@ -3188,7 +3188,7 @@
       var el = document.getElementById('ec-bm-' + sp[0]);
       if(!el) return;
       try{
-        var c = echarts.init(el, null, {renderer:'canvas'});
+        var c = (echarts.getInstanceByDom(el) || echarts.init(el, null, {renderer:'canvas'}));
         c.setOption(sp[1]());
         BRINST[sp[0]] = c;
         if(window.EC) EC.track(c);
@@ -3743,7 +3743,7 @@
       var el = document.getElementById('ec-ov-'+k);
       if(!el) return;
       try{
-        var c = echarts.init(el, null, {renderer:'canvas'});
+        var c = (echarts.getInstanceByDom(el) || echarts.init(el, null, {renderer:'canvas'}));
         c.setOption(k==='month' ? ovMonthOption() : ovPeersOption());
         OVINST[k] = c;
         if(window.EC) EC.track(c);
@@ -3753,7 +3753,7 @@
     var invEl = document.getElementById('ec-ov-inv');
     if(invEl && window.OVERSEAS_INVENTORY_DATA){
       try{
-        var ic = echarts.init(invEl, null, {renderer:'canvas'});
+        var ic = (echarts.getInstanceByDom(invEl) || echarts.init(invEl, null, {renderer:'canvas'}));
         ic.setOption(ovInvOption());
         OVINST.inv = ic;
         if(window.EC) EC.track(ic);
@@ -3765,7 +3765,7 @@
         var el = document.getElementById('ec-ov-' + p[0]);
         if(!el) return;
         try{
-          var c = echarts.init(el, null, {renderer:'canvas'});
+          var c = (echarts.getInstanceByDom(el) || echarts.init(el, null, {renderer:'canvas'}));
           c.setOption(p[1]());
           OVINST[p[0]] = c;
           if(window.EC) EC.track(c);
@@ -3779,7 +3779,7 @@
       echarts.registerMap('world', geo);
       OVGEO = true;
       try{
-        var c = echarts.init(mapEl, null, {renderer:'canvas'});
+        var c = (echarts.getInstanceByDom(mapEl) || echarts.init(mapEl, null, {renderer:'canvas'}));
         c.setOption(ovMapOption());
         OVINST.map = c;
         if(window.EC) EC.track(c);

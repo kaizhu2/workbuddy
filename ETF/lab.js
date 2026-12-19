@@ -13,7 +13,7 @@
   function sgn(x,d){ return (x>0?'+':'')+n(x,d); }
   function cls(x){ return x>0?'up':(x<0?'down':'flat'); }
   function $(id){ return document.getElementById(id); }
-  function mk(el,opt){ if(!el) return null; var c=echarts.init(el,null,{renderer:'canvas'}); c.setOption(opt); charts.push(c); return c; }
+  function mk(el,opt){ if(!el) return null; var c=(echarts.getInstanceByDom(el)||echarts.init(el,null,{renderer:'canvas'})); c.setOption(opt); charts.push(c); return c; }
   var AX={axisLine:{lineStyle:{color:LINE}},axisTick:{show:false},axisLabel:{color:INK3,fontSize:10.5},splitLine:{lineStyle:{color:'#f0f2f5'}}};
 
   /* ============ 1. 历史面板：统一交易日轴 + 前值填充 + 截面因子 ============ */
@@ -195,7 +195,7 @@
       var bot=snap[snap.length-1];
       info.innerHTML='当日评分前三：<b>'+top3+'</b>　·　评分最低：<b>'+bot.short+'</b>（'+sgn(bot.score,2)+'）　·　样本内回测，非实盘';
     }
-    if(!tmChart){ tmChart=echarts.init(el,null,{renderer:'canvas'}); charts.push(tmChart); }
+    if(!tmChart){ tmChart=(echarts.getInstanceByDom(el)||echarts.init(el,null,{renderer:'canvas'})); charts.push(tmChart); }
     tmChart.setOption({
       animationDuration:300,
       grid:{left:92,right:60,top:30,bottom:34},
@@ -266,7 +266,7 @@
     });
     sa.value='a_large'; sb.value='a_chinext'; cmpA=sa.value; cmpB=sb.value;
     var mode='flow';
-    function redraw(){ cmpChart=cmpChart||echarts.init($('chartCmp')); charts.push(cmpChart); cmpChart.setOption(cmpOption(cmpA,cmpB,mode),true); }
+    function redraw(){ cmpChart=cmpChart||echarts.getInstanceByDom($('chartCmp'))||echarts.init($('chartCmp')); charts.push(cmpChart); cmpChart.setOption(cmpOption(cmpA,cmpB,mode),true); }
     sa.addEventListener('change',function(){cmpA=this.value;redraw();});
     sb.addEventListener('change',function(){cmpB=this.value;redraw();});
     var rt=$('cmpMode'); if(rt) rt.addEventListener('click',function(e){

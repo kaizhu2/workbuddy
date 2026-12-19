@@ -1257,3 +1257,36 @@ footer b{color:var(--ink2)}
 :root[data-theme="dark"] .sr-cscore{background:var(--panel3) !important}
 :root[data-theme="dark"] .sr-kstrip{background:var(--panel2) !important}
 :root[data-theme="dark"] .sr-dbar{background:var(--panel3) !important}
+
+
+/* === Dark Mode Overrides (Unified Theme Compliance - Batch 3) === */
+html.dark body { background: var(--bg, #0d1117); color: var(--ink, #e6edf3); }
+html.dark header, html.dark .topbar, html.dark .nav-bar, html.dark .subnav, html.dark .sticky-bar {
+  background: var(--panel, #161b22) !important;
+  border-color: var(--line, #2a323d) !important;
+  color: var(--ink, #e6edf3) !important;
+}
+html.dark .card, html.dark .panel, html.dark .box, html.dark .kpi, html.dark .kpi-card,
+html.dark .sec-card, html.dark .tbl-wrap, html.dark .table-wrap, html.dark .chart-card,
+html.dark .filter-bar, html.dark .toolbar, html.dark .modal, html.dark .drawer, html.dark .callout {
+  background: var(--panel, #161b22) !important;
+  border-color: var(--line, #2a323d) !important;
+  color: var(--ink, #e6edf3) !important;
+}
+html.dark thead th, html.dark .th-sticky, html.dark .pill, html.dark .chip, html.dark .tab, html.dark .badge {
+  background: var(--panel2, #1c222b) !important;
+  color: var(--ink2, #b8c2cc) !important;
+  border-color: var(--line, #2a323d) !important;
+}
+html.dark .tab.on, html.dark .tab.active, html.dark .pill.on, html.dark .btn.primary {
+  background: var(--blue, #2b5f8a) !important;
+  color: #fff !important;
+  border-color: var(--blue, #2b5f8a) !important;
+}
+html.dark input, html.dark select, html.dark textarea {
+  background: #161b22 !important;
+  color: #e6edf3 !important;
+  border-color: #30363d !important;
+}
+html.dark table tbody tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
+html.dark table tbody tr:hover td { background: rgba(255,255,255,0.04) !important; }
