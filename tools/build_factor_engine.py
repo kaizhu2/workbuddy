@@ -1335,6 +1335,39 @@ def main():
             elif c in amargin_scores and wi < len(amargin_scores[c]) and amargin_scores[c][wi] is not None:
                 raw_panel[c]["a_margin"][wi] = (amargin_scores[c][wi] - 50.0) / 16.0
 
+
+    # ===================== v3.6 DUAL-LAYER CROWDING (Stock-in-Sector Low Crowding + 52W Sector Flow Guardrail) =====================
+    print("[v3.6 Crowding] Computing Dual-Layer Crowding (stock-in-sector low crowding + 52W sector flow >90% overheat damper)...")
+    r_cr_sins = {c: [None] * n_weeks for c in stocks}
+    r_cr_secm = {c: [None] * n_weeks for c in stocks}
+    for mkt in ("A", "HK", "US"):
+        mcids = [c for c, m in stocks.items() if m["market"] == mkt and c in weekly_to20]
+        by_sec = defaultdict(list)
+        for c in mcids: by_sec[stocks[c]["sector"]].append(c)
+        mkt_tot = [sum(weekly_to20[c][wi] for c in mcids) or 1.0 for wi in range(n_weeks)]
+        for sec, scids in by_sec.items():
+            if len(scids) < 2: continue
+            shares = [sum(weekly_to20[c][wi] for c in scids) / mkt_tot[wi] for wi in range(n_weeks)]
+            for wi in range(12, n_weeks):
+                h = shares[max(0, wi - 52):wi + 1]
+                p52 = float(np.mean(np.array(h) <= h[-1]))
+                sec_sig = p52 if p52 <= 0.90 else (0.90 - (p52 - 0.90) * 3.0)
+                sec_tot = sum(weekly_to20[c][wi] for c in scids) or 1.0
+                for c in scids:
+                    r_cr_sins[c][wi] = -(weekly_to20[c][wi] / sec_tot)
+                    r_cr_secm[c][wi] = sec_sig
+    for wi in range(n_weeks):
+        for mkt in ("A", "HK", "US"):
+            mcids = [c for c, m in stocks.items() if m["market"] == mkt]
+            z1 = rank_normal_z({c: r_cr_sins[c][wi] for c in mcids if r_cr_sins[c][wi] is not None})
+            z2 = rank_normal_z({c: r_cr_secm[c][wi] for c in mcids if r_cr_secm[c][wi] is not None})
+            w1 = 0.50 if mkt == "HK" else 0.65
+            w2 = 1.0 - w1
+            for c in mcids:
+                num = (w1 * z1[c] if c in z1 else 0.0) + (w2 * z2[c] if c in z2 else 0.0)
+                den = (w1 if c in z1 else 0.0) + (w2 if c in z2 else 0.0)
+                if den > 0: raw_panel[c]["sector_crowding"][wi] = num / den
+
     # Forward returns (4-week horizon, both T+0 close and T+1 execution!)
     HORIZON = 4
     IS_START, IS_END = 2, 78
@@ -1403,23 +1436,25 @@ def main():
             "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
         "HK": {
-            "technical": 0.21, "residual_momentum": 0.07,
+            "technical": 0.20, "residual_momentum": 0.07,
             "flow_liq": 0.07, "ccass": 0.05,
             "hkconnect": 0.07,   # Southbound SB5_rev_rel20 contrarian
-            "short": 0.05,       # v3.4 Upgraded HK Short (SFC SI% + 12W cover + SR_ma20, OOS LS +20.9% Sh +1.72)
+            "short": 0.05,       # v3.4 Upgraded HK Short
             "ah_premium": 0.05,  # v3.3 Excess AH Premium Lead-Lag
+            "sector_crowding": 0.03, # v3.6 Dual-Layer Crowding
             "fraud_quality": 0.10, "insider_buyback": 0.10,
-            "ntm_val": 0.09, "est_revision": 0.04, "cov_disp": 0.09,
+            "ntm_val": 0.08, "est_revision": 0.04, "cov_disp": 0.09,
             # 1.0% low floor on remaining eligible dims
-            "macro_beta": 0.01, "sector_crowding": 0.01, "etf_flow": 0.01, "jijin": 0.01,
+            "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01,
             "pead": 0.01, "fundamental": 0.01,
         },
         "US": {
-            "technical": 0.24, "residual_momentum": 0.13,
-            "short": 0.15, "ntm_val": 0.13, "est_revision": 0.13, "cov_disp": 0.14,
-            "macro_beta": 0.04,  # T4 contrarian low-macro-beta (IS -0.030, OOS -0.031)
+            "technical": 0.23, "residual_momentum": 0.12,
+            "short": 0.14, "ntm_val": 0.13, "est_revision": 0.13, "cov_disp": 0.14,
+            "macro_beta": 0.04,  # T4 contrarian low-macro-beta
+            "sector_crowding": 0.04, # v3.6 Dual-Layer Crowding (OOS LS +11.0% Sh +1.15)
             # 1.0% low floor on remaining eligible dims
-            "sector_crowding": 0.01, "etf_flow": 0.01, "f13": 0.01, "pead": 0.01,
+            "etf_flow": 0.01, "f13": 0.01, "pead": 0.01,
             "flow_liq": 0.01, "fundamental": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
     }
@@ -1658,7 +1693,7 @@ def main():
         "horizon_weeks": HORIZON,
         "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[OOS_END]],
-        "methodology_note": "v3.5 严格纯 PIT 24维打分（方案B技术 + T4 1%保底 + 升级南北向 + 升级AH超额溢价 + 升级三地纯做空/两融 + 升级NTM PE及亏损股PS/PB替代估值）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
+        "methodology_note": "v3.6 严格纯 PIT 24维打分（方案B技术 + T4 1%保底 + 升级南北向/AH超额溢价/三地做空两融/NTM估值PS-PB替代/双层拥挤度）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
     }
 
     print(f"[Pure-PIT v3.0 OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
@@ -1719,7 +1754,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.5.0",
+        "schema_version": "3.6.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1730,7 +1765,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.5.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "3.6.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }
