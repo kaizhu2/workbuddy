@@ -307,6 +307,30 @@ def main():
             for (pk, sub), acc in by_sub.items():
                 p_raw[pk][cid][wi] += sub_wt[(pk, sub)] * math.log1p(acc * 1.718)
 
+    # v4.4 Unified Deduplication: fold strict-PIT announcement/data/insider_buyback.json (Form4 +3d / HK DI +4d / Buyback yield) into P3
+    ib_path = os.path.join(REPO, "announcement", "data", "insider_buyback.json")
+    if os.path.exists(ib_path):
+        ib_obj = fe.load_json("announcement/data/insider_buyback.json")
+        ib_dates = ib_obj.get("dates") or []
+        ib_dmap = {d: i for i, d in enumerate(ib_dates)}
+        ib_sc = ib_obj.get("scores") or {}
+        ib_w_by_m = {"HK": 0.65, "US": 0.35, "A": 0.25}
+        n_ib = 0
+        for cid, m in stocks.items():
+            arr = ib_sc.get(cid)
+            if not arr: continue
+            wm_ib = ib_w_by_m.get(m["market"], 0.25)
+            hit = False
+            for wi, dts_i in enumerate(week_dates):
+                ii = ib_dmap.get(dts_i)
+                if ii is not None and ii < len(arr) and arr[ii] is not None:
+                    z_ib = (float(arr[ii]) - 50.0) / 15.0
+                    if abs(z_ib) > 0.05:
+                        p_raw["P3"][cid][wi] += wm_ib * z_ib
+                        hit = True
+            if hit: n_ib += 1
+        print(f"[Events BT v4.4] Folded insider_buyback.json (Form4/DI/Buyback) into P3 for {n_ib} stocks (complete deduplication)")
+
     def make_panel(w_map, scale=18.0):
         pnl = {c: [50.0] * n_weeks for c in stocks}
         for c in stocks:
@@ -400,7 +424,7 @@ def main():
             compact_scores[c] = arr
 
     out = {
-        "schema_version": "4.0.0",
+        "schema_version": "4.4.0",
         "updated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "as_of": week_dates[-1],
         "total_events_scanned": total_evs,
@@ -414,7 +438,7 @@ def main():
         "formulas": {
             "P1": "业绩与盈利催化（权重 0.9，半衰期 28~35d）：业绩预告正面(+) / 负面(-)、业绩高增>=20%(+) / 下滑(-，A/HK)",
             "P2": "供给与融资排雷（权重 1.4，半衰期 28~45d）：配售股票(-)、发行CB(-)、老股东/基石解禁(-，HK)、合股(-)、入通后兑现(-，HK)、公开债(-，A)",
-            "P3": "资本回报与内部人（权重 0.8，半衰期 28~45d）：宣布回购/持续回购(+)、大股东增持(+)、大股东减持(-，HK)、特别股息(+，HK)、A股高送转(+)/港美反向拆合(-)、股权激励(+)",
+            "P3": "资本回报与内部人（权重 0.8，已彻底合并三地 insider_buyback：港股 DI / 美股 Form 4 / 现金流回购回报率 + 公告回购/增减持/特别股息/高送转/股权激励）",
             "P4": "指数调样与公司行动（权重 1.0，半衰期 21~35d）：指数宣布纳入(+)/剔除(-，A)、IPO次新动量(+，HK)、增持他司(+，A)、控制权变更(-，A)",
             "blend": "同日同事件去重 → 指数时间衰减 → 对数频次压缩 log(1+1.718×Σdecay) 防高频回购刷分 → 四支柱加权后经 tanh 映射至 [5, 95]（无事件=50）",
         },

@@ -356,6 +356,97 @@ def main():
             })
     ui_rows.sort(key=lambda r: -((r["rm_sc"] or 50.0) * 0.6 + (r["pd_sc"] or 50.0) * 0.4))
 
+    # ===================== v4.4 MARKET-ADAPTIVE SECTOR-RESIDUAL MOMENTUM =====================
+    wc_map = {}
+    for cid, seq in px_daily.items():
+        sdts, spxs = [x[0] for x in seq], [x[1] for x in seq]
+        wc = [None] * n_weeks
+        for wi, dts_i in enumerate(week_dates):
+            lo, hi, idx = 0, len(sdts) - 1, -1
+            while lo <= hi:
+                m_i = (lo + hi) // 2
+                if sdts[m_i] <= dts_i: idx = m_i; lo = m_i + 1
+                else: hi = m_i - 1
+            if idx >= 0: wc[wi] = spxs[idx]
+        wc_map[cid] = wc
+    r1_map = {c: [(float(np.clip(wc[wi]/wc[wi-1]-1.0, -0.4, 0.5)) if wi >= 1 and wc[wi] and wc[wi-1] and wc[wi-1]>0 else None) for wi in range(n_weeks)] for c, wc in wc_map.items()}
+    mkt_r = {m: [0.0] * n_weeks for m in ("A", "HK", "US")}
+    sec_r = defaultdict(lambda: [0.0] * n_weeks)
+    for wi in range(1, n_weeks):
+        for m in ("A", "HK", "US"):
+            arr_m = [r1_map[c][wi] for c, st in stocks.items() if st["m"] == m and c in r1_map and r1_map[c][wi] is not None]
+            if arr_m: mkt_r[m][wi] = float(np.mean(arr_m))
+            by_s = defaultdict(list)
+            for c, st in stocks.items():
+                if st["m"] == m and c in r1_map and r1_map[c][wi] is not None:
+                    by_s[st["s"]].append(r1_map[c][wi])
+            for sec_k, arr_s in by_s.items():
+                sec_r[(m, sec_k)][wi] = float(np.mean(arr_s)) if len(arr_s) >= 3 else mkt_r[m][wi]
+
+    comp_raw = {k: {c: [None] * n_weeks for c in stocks} for k in ("res_4w", "res_12w", "sharpe_52w_s4", "low_ivol_26w")}
+    for c, st in stocks.items():
+        if c not in r1_map: continue
+        m, sec_k = st["m"], st["s"]
+        rw = [(r1_map[c][wi] - 0.5 * mkt_r[m][wi] - 0.5 * sec_r[(m, sec_k)][wi]) if r1_map[c][wi] is not None else None for wi in range(n_weeks)]
+        for wi in range(4, n_weeks):
+            v4 = [rw[j] for j in range(wi - 3, wi + 1) if rw[j] is not None]
+            if len(v4) == 4: comp_raw["res_4w"][c][wi] = float(sum(v4))
+            if wi >= 12:
+                v12 = [rw[j] for j in range(wi - 11, wi + 1) if rw[j] is not None]
+                if len(v12) >= 8: comp_raw["res_12w"][c][wi] = float(sum(v12))
+            if wi >= 26:
+                v26 = [rw[j] for j in range(wi - 25, wi + 1) if rw[j] is not None]
+                if len(v26) >= 16:
+                    sd26 = float(np.std(v26))
+                    if sd26 > 1e-4: comp_raw["low_ivol_26w"][c][wi] = -sd26
+            if wi >= 52:
+                v52 = [rw[j] for j in range(wi - 51, wi - 3) if rw[j] is not None]
+                if len(v52) >= 32:
+                    sd52 = float(np.std(v52))
+                    if sd52 > 1e-4: comp_raw["sharpe_52w_s4"][c][wi] = float(np.mean(v52)) / sd52
+
+    def _rz(vd):
+        it = [(k, v) for k, v in vd.items() if v is not None and not math.isnan(v)]
+        n = len(it)
+        if n < 5: return {}
+        it.sort(key=lambda x: x[1])
+        rk = np.linspace(0.5 / n, 1.0 - 0.5 / n, n)
+        try:
+            from scipy.stats import norm
+            zs = norm.ppf(rk)
+        except Exception:
+            zs = (rk - 0.5) * 3.464
+        return {it[i][0]: float(zs[i]) for i in range(n)}
+
+    RM_W = {
+        "A":  {"sharpe_52w_s4": 0.50, "res_4w": 0.50},
+        "HK": {"res_4w": 0.40, "low_ivol_26w": 0.35, "sharpe_52w_s4": 0.25},
+        "US": {"res_4w": 0.60, "res_12w": 0.40},
+    }
+    resmom_scores_v44 = {c: [None] * n_weeks for c in stocks}
+    for wi in range(n_weeks):
+        for m in ("A", "HK", "US"):
+            mcids = [c for c, st in stocks.items() if st["m"] == m]
+            wm = RM_W[m]
+            z_sub = {k: _rz({c: comp_raw[k][c][wi] for c in mcids if comp_raw[k][c][wi] is not None}) for k in wm}
+            comb = {}
+            for c in mcids:
+                num = sum(w * z_sub[k][c] for k, w in wm.items() if c in z_sub[k])
+                den = sum(w for k, w in wm.items() if c in z_sub[k])
+                if den >= 0.40: comb[c] = num / den
+            zm = _rz(comb)
+            if m == "US":
+                by_s = defaultdict(list)
+                for c, zv in zm.items(): by_s[stocks[c]["s"]].append((c, zv))
+                for sec_k, arr_s in by_s.items():
+                    if len(arr_s) >= 3:
+                        mu = float(np.mean([v for _, v in arr_s]))
+                        for c, zv in arr_s: zm[c] = zv - mu
+            for c, zv in zm.items():
+                resmom_scores_v44[c][wi] = round(clamp(50.0 + zv * 15.0, 5.0, 95.0), 1)
+    resmom_scores = {c: arr for c, arr in resmom_scores_v44.items() if any(v is not None for v in arr)}
+    print(f"[ResMom v4.4] Rebuilt market-adaptive sector-residual momentum for {len(resmom_scores)} stocks")
+
     resmom_pead_payload = {
         "schema_version": "1.0.0",
         "generated_at": datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M"),
