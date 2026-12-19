@@ -274,9 +274,31 @@
     if (activeChart) { try { activeChart.dispose(); } catch (e) {} activeChart = null; }
   }
 
+  function trimHistToListing(histData) {
+    var dates = (histData && histData.dates) || [];
+    var ser = (histData && histData.series) || {};
+    var n = dates.length;
+    var first = -1;
+    var keys = ['px', 'comp'].concat(activeDims || []);
+    for (var i = 0; i < n; i++) {
+      for (var k = 0; k < keys.length; k++) {
+        var arr = ser[keys[k]];
+        if (arr && arr[i] != null && isFinite(arr[i])) { first = i; break; }
+      }
+      if (first >= 0) break;
+    }
+    if (first <= 0) return histData;
+    var trimmedSer = {};
+    Object.keys(ser).forEach(function (dk) {
+      trimmedSer[dk] = Array.isArray(ser[dk]) ? ser[dk].slice(first) : ser[dk];
+    });
+    return { meta: histData.meta, dimensions: histData.dimensions, dates: dates.slice(first), series: trimmedSer };
+  }
+
   function drawDrawerChart(el, histData) {
     disposeDrawerChart();
     if (!el || !histData) return;
+    histData = trimHistToListing(histData);
     if (!window.echarts) { drawSvgFallbackChart(el, histData); return; }
     try {
       activeChart = echarts.init(el);

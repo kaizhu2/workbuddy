@@ -1073,7 +1073,11 @@ def main():
         pf_list = pit_fin.get(cid) or []
         mac_arr = us_macro_w if mkt == "US" else cn_macro_w
 
+        first_trade_dt = seq_dates[0] if seq_dates else None
         for wi, dt in enumerate(week_dates):
+            # Strict listing-date gate: never assign scores before first exchange trading date
+            if not first_trade_dt or dt < first_trade_dt:
+                continue
             dto = datetime.date.fromisoformat(dt)
             raw_panel[cid]["macro_regime"][wi] = mac_arr[wi]
             raw_panel[cid]["etf_flow"][wi] = etf_arr[wi]
@@ -1813,12 +1817,19 @@ def main():
             "mc": mc, "fpe": fpe, "sc": comp_now, "chg4": chg4,
             "rt": rt, "rk": rk, "cov": len(latest_dims), "bull": bulls, "bear": bears, "d": latest_dims,
         })
-        st_hist = {"comp": comp_panel[cid]}
         wc_arr = weekly_close.get(cid)
-        if wc_arr and any(v is not None for v in wc_arr):
+        first_px_wi = next((i for i, v in enumerate(wc_arr) if v is not None), None) if wc_arr else None
+        def mask_pre_ipo(arr):
+            if first_px_wi is None:
+                return [None] * len(arr)
+            if first_px_wi == 0:
+                return arr
+            return [None] * first_px_wi + list(arr[first_px_wi:])
+        st_hist = {"comp": mask_pre_ipo(comp_panel[cid])}
+        if wc_arr and first_px_wi is not None:
             st_hist["px"] = [round(float(v), 2) if v is not None else None for v in wc_arr]
         for dk in DIM_KEYS:
-            arr = disp_panel[cid][dk]
+            arr = mask_pre_ipo(disp_panel[cid][dk])
             if any(x is not None for x in arr): st_hist[dk] = arr
         hist_by_mkt[mkt][cid] = st_hist
 
