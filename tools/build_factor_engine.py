@@ -1141,15 +1141,15 @@ def main():
                 if cid in live_fraud:
                     prev_fq = raw_panel[cid]["fraud_quality"][wi]
                     raw_panel[cid]["fraud_quality"][wi] = round(0.6 * live_fraud[cid] + 0.4 * prev_fq, 1) if prev_fq is not None else live_fraud[cid]
-                if cid in live_ccass:
-                    prev_cc = raw_panel[cid]["ccass"][wi]
-                    raw_panel[cid]["ccass"][wi] = round(0.5 * live_ccass[cid] + 0.5 * prev_cc, 1) if prev_cc is not None else live_ccass[cid]
                 if cid in live_opt: raw_panel[cid]["option"][wi] = live_opt[cid]
 
             if cid in f13_week_scores: raw_panel[cid]["f13"][wi] = f13_week_scores[cid][wi]
             if cid in jj_week_scores: raw_panel[cid]["jijin"][wi] = jj_week_scores[cid][wi]
             if cid in hkc_week_scores: raw_panel[cid]["hkconnect"][wi] = hkc_week_scores[cid][wi]
             if mkt == "HK" and cid in ccass_3y_scores and wi < len(ccass_3y_scores[cid]): raw_panel[cid]["ccass"][wi] = ccass_3y_scores[cid][wi]
+            if wi == last_wi and cid in live_ccass:
+                prev_cc = raw_panel[cid]["ccass"][wi]
+                raw_panel[cid]["ccass"][wi] = round(0.85 * prev_cc + 0.15 * live_ccass[cid], 1) if prev_cc is not None else live_ccass[cid]
             if mkt == "HK" and cid in hk_opt_scores and wi < len(hk_opt_scores[cid]): raw_panel[cid]["option"][wi] = hk_opt_scores[cid][wi]
             if cid in ah_week_scores: raw_panel[cid]["ah_premium"][wi] = ah_week_scores[cid][wi]
             if cid in resmom_scores and wi < len(resmom_scores[cid]): raw_panel[cid]["residual_momentum"][wi] = resmom_scores[cid][wi]
@@ -1463,7 +1463,7 @@ def main():
         },
         "HK": {
             "technical": 0.19, "residual_momentum": 0.07,
-            "flow_liq": 0.06, "ccass": 0.05,
+            "flow_liq": 0.06, "ccass": 0.09, # v3.9 5-Pillar C8_5P CCASS
             "hkconnect": 0.07,   # Southbound SB5_rev_rel20 contrarian
             "short": 0.05,       # v3.4 Upgraded HK Short
             "ah_premium": 0.05,  # v3.3 Excess AH Premium Lead-Lag
@@ -1781,7 +1781,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.8.0",
+        "schema_version": "3.9.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1792,7 +1792,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.8.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "3.9.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }

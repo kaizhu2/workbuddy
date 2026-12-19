@@ -139,14 +139,77 @@ def build_ccass_3y(hk_codes, week_dates):
             weekly_top5[code5] = t5_arr
             weekly_stake[code5] = st_arr
 
+    # v2 5-Pillar C8_5P Composite: Chip Stability (26W) + Anti-Deposit Z-Score (12W) + 20D Flow + Anti-Cornered Top5
+    flow_scores = weekly_scores
+    cids_cc = sorted(flow_scores.keys())
+    raw_c = {
+        "orig": {c: flow_scores[c] for c in cids_cc},
+        "neg_t5": {c: [-weekly_top5[c][wi] if weekly_top5[c][wi] is not None else None for wi in range(n_w)] for c in cids_cc},
+        "stab_t5_26w": {c: [None] * n_w for c in cids_cc},
+        "stab_stk_26w": {c: [None] * n_w for c in cids_cc},
+        "nz_stk_12w": {c: [None] * n_w for c in cids_cc},
+    }
+    for c in cids_cc:
+        t5, st = weekly_top5[c], weekly_stake[c]
+        for wi in range(12, n_w):
+            v2 = [st[j] for j in range(wi - 12, wi + 1) if st[j] is not None]
+            if len(v2) >= 6:
+                sd = float(np.std(v2))
+                if sd > 0.05:
+                    raw_c["nz_stk_12w"][c][wi] = -(v2[-1] - float(np.mean(v2))) / sd
+        for wi in range(26, n_w):
+            v1 = [t5[j] for j in range(wi - 26, wi + 1) if t5[j] is not None]
+            v2 = [st[j] for j in range(wi - 26, wi + 1) if st[j] is not None]
+            if len(v1) >= 13: raw_c["stab_t5_26w"][c][wi] = -float(np.std(v1))
+            if len(v2) >= 13: raw_c["stab_stk_26w"][c][wi] = -float(np.std(v2))
+
+    def _rank_z(vdict):
+        items = [(k, v) for k, v in vdict.items() if v is not None and not math.isnan(v)]
+        n = len(items)
+        if n < 5:
+            return {}
+        items.sort(key=lambda x: x[1])
+        ranks = np.linspace(0.5 / n, 1.0 - 0.5 / n, n)
+        # Approximate normal quantiles via inverse erf / scipy fallback
+        try:
+            from scipy.stats import norm
+            zs = norm.ppf(ranks)
+        except Exception:
+            zs = (ranks - 0.5) * 3.464
+        return {items[i][0]: float(zs[i]) for i in range(n)}
+
+    z_cc = {k: {c: [None] * n_w for c in cids_cc} for k in raw_c}
+    for wi in range(n_w):
+        for k in raw_c:
+            zm = _rank_z({c: raw_c[k][c][wi] for c in cids_cc if raw_c[k][c][wi] is not None})
+            for c, zv in zm.items():
+                z_cc[k][c][wi] = zv
+
+    W_C8 = {"stab_t5_26w": 0.25, "stab_stk_26w": 0.15, "nz_stk_12w": 0.25, "orig": 0.20, "neg_t5": 0.15}
+    weekly_scores_v2 = {c: [None] * n_w for c in cids_cc}
+    for wi in range(n_w):
+        comb = {}
+        for c in cids_cc:
+            num = sum(wt * z_cc[k][c][wi] for k, wt in W_C8.items() if z_cc[k][c][wi] is not None)
+            den = sum(wt for k, wt in W_C8.items() if z_cc[k][c][wi] is not None)
+            if den >= 0.40:
+                comb[c] = num / den
+        for c, zv in _rank_z(comb).items():
+            weekly_scores_v2[c][wi] = round(clamp(50.0 + zv * 15.0, 5.0, 95.0), 1)
+        for c in cids_cc:
+            if weekly_scores_v2[c][wi] is None and flow_scores[c][wi] is not None:
+                weekly_scores_v2[c][wi] = round(flow_scores[c][wi], 1)
+
     out = {
-        "schema_version": "ccass-3y-pit-v1",
+        "schema_version": "ccass-3y-pit-v2",
         "generated_at": datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M"),
         "source": "Webb-site / webb-database.com/ccass/cconchist.asp (strict PIT T+2)",
+        "formula": "5-Pillar C8_5P: 25% stab_t5_26w + 15% stab_stk_26w + 25% nz_stk_12w + 20% flow_20d + 15% neg_top5_lvl (strict PIT T+2)",
         "asof": week_dates[-1],
-        "counts": {"requested": len(hk_codes), "fetched": len(raw_ccass), "scored": len(weekly_scores)},
+        "counts": {"requested": len(hk_codes), "fetched": len(raw_ccass), "scored": len(weekly_scores_v2)},
         "dates": week_dates,
-        "scores": weekly_scores,
+        "scores": weekly_scores_v2,
+        "flow_scores": flow_scores,
         "top5": weekly_top5,
         "stake": weekly_stake,
     }
