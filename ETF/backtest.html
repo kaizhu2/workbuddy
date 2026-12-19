@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ETF 资金流向看板 · 中美港股策略回测</title>
+<meta name="description" content="A股、港股、美股 3 年严格 PIT ETF 资金流回测：短脉冲顺势 + 长拥挤反转 + 个股资金流 Beta 加权，覆盖 20 个宽基/行业/黄金/BTC ETF 品类。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/vendor/echarts.min.js"></script>
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<script src="../shared/unified-fetch.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<style>
+.ef-wrap{max-width:1360px;margin:0 auto;padding:18px 20px 44px}
+.ef-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:14px 0}
+.ef-kpi{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px 14px}
+.ef-kpi .k{font-size:11.5px;color:var(--ink3,#64748b)}
+.ef-kpi .v{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.ef-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.ef-tab{padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--panel,#fff);color:var(--ink2,#475569);cursor:pointer;font-size:12.5px}
+.ef-tab.on{background:var(--ink,#0f172a);color:#fff;border-color:var(--ink,#0f172a);font-weight:600}
+.ef-card{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.ef-card h3{margin:0 0 8px;font-size:14px}
+.ef-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.ef-grid2{grid-template-columns:1fr}}
+table.eft{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.eft th,table.eft td{padding:7px 9px;border-bottom:1px solid var(--line,#e2e8f0);text-align:left;white-space:nowrap}
+table.eft th{background:var(--panel2,#f8fafc);font-size:11.5px;color:var(--ink3,#64748b)}
+table.eft th.num,table.eft td.num{text-align:right}
+.ef-pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600}
+.ef-hi{background:rgba(16,185,129,.14);color:#059669}
+.ef-lo{background:rgba(239,68,68,.14);color:#dc2626}
+.ef-neu{background:rgba(100,116,139,.12);color:var(--ink2,#475569)}
+.ef-note{font-size:12px;line-height:1.7;color:var(--ink2,#475569)}
+.ef-fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:8px}
+.ef-fbox{background:var(--panel2,#f8fafc);border:1px solid var(--line,#e2e8f0);border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.6}
+.ef-fbox b{display:block;margin-bottom:3px;color:var(--ink,#0f172a)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>ETF 资金流 · 策略回测</span></a>
+    <nav id="nav">
+      <a href="./index.html">总览</a>
+      <a href="./cn.html">A股 ETF</a>
+      <a href="./hk.html">港股 ETF</a>
+      <a href="./us.html">美股 ETF</a>
+      <a href="./gold.html">黄金 ETF</a>
+      <a href="./btc.html">BTC ETF</a>
+      <a href="./backtest.html" class="on">策略回测</a>
+      <a href="../conclusion/index.html">24维打分</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="meta">加载中...</div>
+  </div>
+</header>
+
+<div class="ef-wrap">
+  <div class="ef-card">
+    <h3>v4.1 ETF 资金流策略体系 · 短脉冲顺势 (+) + 长拥挤反转 (−) + 个股 Beta 加权</h3>
+    <div class="ef-note">
+      修复旧版 <code>a_cycle</code> 断链并全量补齐 20 个 ETF 品类映射（新增 <code>a_cons</code>/<code>a_div</code>/<code>a_small</code>/<code>us_smid</code>/<code>cn_gold</code>/<code>us_gold</code>/<code>us_btc</code>）。
+      实证表明：<b>5~10 日短期 ETF 申购脉冲</b>带来做市商被动扫货动量（正向），而 <b>60~120 日持续单边流入</b>反映筹码拥挤与边际买盘衰竭（逆向反转）；叠加个股对所属 ETF 资金流的 26 周滚动相关性加权，成功打破品类内“一刀切”平分。
+    </div>
+    <div class="ef-fgrid" id="formulaGrid"></div>
+  </div>
+
+  <div class="ef-tabs">
+    <button class="ef-tab on" data-m="ALL">全市场汇总</button>
+    <button class="ef-tab" data-m="A">A 股</button>
+    <button class="ef-tab" data-m="HK">港股</button>
+    <button class="ef-tab" data-m="US">美股</button>
+  </div>
+
+  <div class="ef-kpis" id="kpis"></div>
+
+  <div class="ef-card">
+    <h3 id="chartTitle">样本外 4 周非重叠净值曲线（扣除双边 30 bps 成本）</h3>
+    <div id="btChart" style="height:340px"></div>
+  </div>
+
+  <div class="ef-card">
+    <h3>5 种 ETF 资金流模型横向对比（IS 2024-01~2025-06 vs OOS 2025-06~2026-11，4周调仓，30bps）</h3>
+    <div style="overflow:auto"><table class="eft" id="cmpTable"></table></div>
+  </div>
+
+  <div class="ef-card">
+    <h3>全市场 ETF 品类实时脉冲与拥挤度监测（按 v4.1 综合信号分排序）</h3>
+    <div style="overflow:auto"><table class="eft" id="catTable"></table></div>
+  </div>
+
+  <div class="ef-grid2">
+    <div class="ef-card">
+      <h3 id="topTitle">最新 ETF 资金流强催化 Top 10</h3>
+      <div style="overflow:auto"><table class="eft" id="topTable"></table></div>
+    </div>
+    <div class="ef-card">
+      <h3 id="botTitle">最新 ETF 拥挤/流出预警 Bottom 5</h3>
+      <div style="overflow:auto"><table class="eft" id="botTable"></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  let DATA = null;
+  let CUR = 'ALL';
+  let chart = null;
+
+  const fmtPct = (v, d=1) => (v==null || isNaN(v)) ? '—' : ((v>=0?'+':'') + Number(v).toFixed(d) + '%');
+  const fmtRawPct = (v, d=1) => (v==null || isNaN(v)) ? '—' : (Number(v).toFixed(d) + '%');
+  const fmtNum = (v, d=2) => (v==null || isNaN(v)) ? '—' : ((v>=0?'+':'') + Number(v).toFixed(d));
+  const fmtPlain = (v, d=1) => (v==null || isNaN(v)) ? '—' : Number(v).toFixed(d);
+  const esc = s => String(s==null?'':s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+  function render(){
+    if(!DATA) return;
+    const m = CUR;
+    const st = DATA.strategies.etf_v41.metrics[m];
+    const oos = st.oos, full = st.full;
+
+    document.getElementById('kpis').innerHTML = [
+      ['OOS Rank IC / ICIR', `${fmtNum(oos.ic,4)} / ${fmtNum(oos.icir,2)}`],
+      ['OOS 多空年化 (LS)', fmtPct(oos.ls, 1)],
+      ['OOS 多空夏普 (Sh)', fmtNum(oos.sharpe, 2)],
+      ['OOS 多头年化 (LO)', fmtPct(oos.lo, 1)],
+      ['OOS 最大回撤 / 胜率', `${fmtPct(oos.mdd,1)} / ${fmtRawPct(oos.win,1)}`],
+      ['全样本 3Y IC / 多空', `${fmtNum(full.ic,4)} / ${fmtPct(full.ls,1)}`],
+    ].map(([k,v]) => `<div class="ef-kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+    const ec = DATA.equity_curves[m];
+    const lbl = {ALL:'全市场汇总', A:'A 股', HK:'港股', US:'美股'}[m];
+    document.getElementById('chartTitle').textContent = `${lbl} · 样本外 4 周非重叠净值曲线（扣除双边 30 bps 交易成本）`;
+    if(!chart) chart = echarts.init(document.getElementById('btChart'));
+    const isDark = document.documentElement.classList.contains('dark') || document.body.classList.contains('dark');
+    const txt = isDark ? '#cbd5e1' : '#334155';
+    const gridLine = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.08)';
+    chart.setOption({
+      tooltip: { trigger: 'axis', valueFormatter: v => (v==null?'—':Number(v).toFixed(3)) },
+      legend: { top: 0, textStyle: { color: txt } },
+      grid: { left: 48, right: 20, top: 36, bottom: 28 },
+      xAxis: { type: 'category', data: ec.dates, axisLabel: { color: txt, fontSize: 11 } },
+      yAxis: { type: 'value', scale: true, axisLabel: { color: txt, fontSize: 11 }, splitLine: { lineStyle: { color: gridLine } } },
+      series: [
+        { name: '多空 LS 净值 (30bps)', type: 'line', data: ec.ls, symbolSize: 5, lineStyle: { width: 2.6, color: '#10b981' }, itemStyle: { color: '#10b981' } },
+        { name: 'Top20% 多头 LO 净值', type: 'line', data: ec.lo, symbolSize: 4, lineStyle: { width: 2.2, color: '#2563eb' }, itemStyle: { color: '#2563eb' } },
+        { name: '等权基准 EW 净值', type: 'line', data: ec.ew, symbol: 'none', lineStyle: { width: 1.5, type: 'dashed', color: '#94a3b8' } }
+      ]
+    }, true);
+
+    const order = ['etf_v41', 'etf_cat_only', 'etf_short', 'etf_anticrowd', 'old_etf'];
+    let h = `<thead><tr>
+      <th>策略版本</th>
+      <th class="num">IS IC</th><th class="num">IS 多空</th>
+      <th class="num">OOS IC</th><th class="num">OOS ICIR</th>
+      <th class="num">OOS 多头 LO</th><th class="num">OOS 多空 LS</th>
+      <th class="num">OOS 夏普</th><th class="num">OOS 回撤</th><th class="num">全样本 3Y LS</th>
+    </tr></thead><tbody>`;
+    order.forEach(sk => {
+      const s = DATA.strategies[sk];
+      if(!s) return;
+      const mt = s.metrics[m];
+      const hi = sk === 'etf_v41';
+      const badge = hi ? '<span class="ef-pill ef-hi" style="margin-left:6px">生产启用</span>' : '';
+      h += `<tr style="${hi?'font-weight:700;background:rgba(16,185,129,0.06)':''}">
+        <td>${esc(s.name)}${badge}</td>
+        <td class="num">${fmtNum(mt.is.ic,4)}</td>
+        <td class="num">${fmtPct(mt.is.ls,1)}</td>
+        <td class="num">${fmtNum(mt.oos.ic,4)}</td>
+        <td class="num">${fmtNum(mt.oos.icir,2)}</td>
+        <td class="num">${fmtPct(mt.oos.lo,1)}</td>
+        <td class="num">${fmtPct(mt.oos.ls,1)}</td>
+        <td class="num">${fmtNum(mt.oos.sharpe,2)}</td>
+        <td class="num">${fmtPct(mt.oos.mdd,1)}</td>
+        <td class="num">${fmtPct(mt.full.ls,1)}</td>
+      </tr>`;
+    });
+    document.getElementById('cmpTable').innerHTML = h + '</tbody>';
+
+    // Category monitor table
+    let ch = `<thead><tr>
+      <th>ETF 品类</th><th>市场</th><th class="num">映射标的数</th>
+      <th class="num">5日强度</th><th class="num">20日强度</th><th class="num">60日拥挤</th>
+      <th class="num">5日脉冲 Z</th><th class="num">流向加速度</th><th class="num">60日正流入天数%</th><th class="num">v4.1 综合分</th>
+    </tr></thead><tbody>`;
+    (DATA.categories || []).forEach(c => {
+      const cls = (c.score || 50) >= 58 ? 'ef-hi' : ((c.score || 50) <= 42 ? 'ef-lo' : 'ef-neu');
+      ch += `<tr>
+        <td style="font-weight:600">${esc(c.name)} <span style="color:var(--ink3);font-size:11px">${esc(c.key)}</span></td>
+        <td>${esc(c.mkt)}</td>
+        <td class="num">${c.n_stocks}</td>
+        <td class="num">${fmtPct(c.i5,2)}</td>
+        <td class="num">${fmtPct(c.i20,2)}</td>
+        <td class="num">${fmtPct(c.i60,2)}</td>
+        <td class="num">${fmtNum(c.z5_60,2)}</td>
+        <td class="num">${fmtPct(c.accel_5_20,2)}</td>
+        <td class="num">${fmtRawPct(c.pos60,1)}</td>
+        <td class="num"><span class="ef-pill ${cls}">${fmtPlain(c.score,1)}</span></td>
+      </tr>`;
+    });
+    document.getElementById('catTable').innerHTML = ch + '</tbody>';
+
+    // Picks
+    const pm = (m === 'ALL') ? 'A' : m;
+    const plbl = {A:'A 股', HK:'港股', US:'美股'}[pm];
+    document.getElementById('topTitle').textContent = `${plbl} · 最新 ETF 资金流强催化 Top 10`;
+    document.getElementById('botTitle').textContent = `${plbl} · 最新 ETF 拥挤/流出预警 Bottom 5`;
+    const buildPicks = (rows, isTop) => {
+      if(!rows || !rows.length) return '<tbody><tr><td>暂无数据</td></tr></tbody>';
+      let t = `<thead><tr><th>标的</th><th>所属 ETF 品类</th><th class="num">得分</th><th class="num">5日脉冲Z</th><th class="num">60日拥挤</th><th class="num">26W资金相关性</th></tr></thead><tbody>`;
+      rows.forEach(r => {
+        t += `<tr>
+          <td style="font-weight:600">${esc(r.name)} <span style="color:var(--ink3);font-size:11px">${esc(r.code)}</span></td>
+          <td>${esc(r.etf_cat)}</td>
+          <td class="num"><span class="ef-pill ${isTop?'ef-hi':'ef-lo'}">${fmtPlain(r.score,1)}</span></td>
+          <td class="num">${fmtNum(r.z5_60,2)}</td>
+          <td class="num">${fmtPct(r.i60,2)}</td>
+          <td class="num">${fmtNum(r.flow_corr,2)}</td>
+        </tr>`;
+      });
+      return t + '</tbody>';
+    };
+    const pk = DATA.picks[pm] || {top:[], bottom:[]};
+    document.getElementById('topTable').innerHTML = buildPicks(pk.top, true);
+    document.getElementById('botTable').innerHTML = buildPicks(pk.bottom, false);
+  }
+
+  document.querySelectorAll('.ef-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.ef-tab').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      CUR = btn.dataset.m;
+      render();
+    });
+  });
+  window.addEventListener('resize', () => { if(chart) chart.resize(); });
+
+  const fetcher = (window.WBFetch && WBFetch.fetchJSON)
+    ? (u => WBFetch.fetchJSON(u))
+    : (u => fetch(u).then(r => r.json()));
+
+  fetcher('./data/backtest.json?v=' + Date.now()).then(d => {
+    DATA = d;
+    document.getElementById('meta').textContent = `Schema v${d.schema_version} · 截至 ${d.as_of} · 样本外 ${d.window.oos[0]} ~ ${d.window.oos[1]}`;
+    document.getElementById('formulaGrid').innerHTML = [
+      ['A 股（短脉冲 + 长拥挤反转）', d.formulas.A],
+      ['港股（10日脉冲 − 120日拥挤 + Beta）', d.formulas.HK],
+      ['美股（5日脉冲 + 加速度 − 60日拥挤 + Beta）', d.formulas.US],
+    ].map(([t, s]) => `<div class="ef-fbox"><b>${t}</b>${esc(s)}</div>`).join('');
+    render();
+  }).catch(err => {
+    document.getElementById('meta').textContent = '数据加载失败: ' + err;
+  });
+})();
+</script>
+</body>
+</html>

@@ -1213,6 +1213,26 @@ def main():
                 loaded_ev += 1
         print(f"[v4.0 Events] Loaded 4-pillar PIT event scores for {loaded_ev} stocks from events/data/backtest.json")
 
+    # ===================== v4.1 ETF FLOW (Short-Term Impulse + Long-Term Crowding Reversion + Stock Beta) =====================
+    etf_bt_path = os.path.join(REPO, "ETF", "data", "backtest.json")
+    etf_bt = load_json("ETF/data/backtest.json") if os.path.exists(etf_bt_path) else None
+    if etf_bt and etf_bt.get("scores") and etf_bt.get("dates"):
+        etf_dmap = {d: i for i, d in enumerate(etf_bt["dates"])}
+        loaded_etf = 0
+        for c in stocks:
+            arr = etf_bt["scores"].get(c)
+            if not arr:
+                continue
+            hit = False
+            for wi, dts in enumerate(week_dates):
+                ei = etf_dmap.get(dts)
+                if ei is not None and ei < len(arr) and arr[ei] is not None:
+                    raw_panel[c]["etf_flow"][wi] = float(arr[ei])
+                    hit = True
+            if hit:
+                loaded_etf += 1
+        print(f"[v4.1 ETF] Loaded short-impulse + anti-crowding PIT ETF scores for {loaded_etf} stocks from ETF/data/backtest.json")
+
 
     # ===================== PLAN B MARKET-ADAPTIVE TECHNICAL CORE (A: TrendVP8, HK: 4PillarParity, US: IS_Ortho6) =====================
     print("[Plan B Tech Core] Computing market-adaptive technical scores (A=TrendVP8, HK=4PillarParity, US=IS_Ortho6)...")
@@ -1478,7 +1498,7 @@ def main():
             "ntm_val": 0.09, "fundamental": 0.07, # v3.8 6-Pillar Quality-Efficiency-Growth-WC
             "est_revision": 0.05, "cov_disp": 0.07,
             # 1.0% low floor on remaining eligible dims
-            "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01, "pead": 0.01,
+            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.01, "pead": 0.01,
             "fraud_quality": 0.01, "insider_buyback": 0.01, "event_ann": 0.03, # v4.0 4-Pillar Events
         },
         "HK": {
@@ -1492,7 +1512,7 @@ def main():
             "fraud_quality": 0.09, "insider_buyback": 0.09, "event_ann": 0.05, # v4.0 4-Pillar Events (HK OOS Sh 4.90)
             "ntm_val": 0.08, "est_revision": 0.04, "cov_disp": 0.09,
             # 1.0% low floor on remaining eligible dims
-            "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01, "pead": 0.01,
+            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.01, "pead": 0.01,
         },
         "US": {
             "technical": 0.22, "residual_momentum": 0.11,
@@ -1501,7 +1521,7 @@ def main():
             "sector_crowding": 0.04, # v3.6 Dual-Layer Crowding
             "fundamental": 0.06, # v3.8 5-Pillar SN CMA+PayRev+dRec+dGM+dPay
             # 1.0% low floor on remaining eligible dims
-            "etf_flow": 0.01, "f13": 0.01, "pead": 0.01,
+            "etf_flow": 0.04, "f13": 0.01, "pead": 0.01,
             "flow_liq": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
     }
@@ -1801,7 +1821,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "4.0.0",
+        "schema_version": "4.1.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1812,7 +1832,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "4.0.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "4.1.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }

@@ -60,6 +60,9 @@ jobs:
       - name: 3h 刷新中美港股3年PIT事件四支柱回测 (events/data/backtest.json)
         run: python3 tools/build_events_backtest.py || echo "warn - events backtest partial"
 
+      - name: 3i 刷新中美港股3年PIT ETF资金流策略回测 (ETF/data/backtest.json)
+        run: python3 tools/build_etf_backtest.py || echo "warn - etf backtest partial"
+
       - name: 4/7 重算 24 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
         run: python3 -m tools.build_factor_engine
 
