@@ -162,8 +162,8 @@ def compute_mdd(nav_list):
 def mark_to_market(ml, today_iso, px_map, score_map, tr_mkt):
     """Mark positions to market for today_iso >= INCEPTION_DATE and rebalance every 4 weeks."""
     if today_iso < INCEPTION_DATE:
-        ml["status"] = "SCHEDULED"
-        return ml
+        # Before inception Monday (2026-12-21), always sync scheduled portfolio to latest trades.json
+        return init_market_ledger(ml["market"], tr_mkt, score_map)
 
     # On exact inception day (first active run), lock entry prices to today's live/close prices
     if ml["status"] == "SCHEDULED":
