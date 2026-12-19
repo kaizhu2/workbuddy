@@ -18,6 +18,9 @@
   }
 
   function normalizeCode(raw) {
+    if (global.WBFetch && typeof global.WBFetch.normCode === 'function') {
+      return global.WBFetch.normCode(raw);
+    }
     var s = String(raw || '').trim().toUpperCase();
     s = s.replace(/^(HK|SH|SZ|SS|US):/, '').replace(/\.(HK|SH|SZ|SS|US)$/, '');
     if (/^\d{1,5}$/.test(s)) {
@@ -34,11 +37,13 @@
   function loadSummary() {
     if (_summaryData) return Promise.resolve(_summaryData);
     if (_summaryPromise) return _summaryPromise;
-    _summaryPromise = fetch(basePath() + 'summary.json?v=' + Date.now().toString().slice(0, -5))
-      .then(function (r) {
-        if (!r.ok) throw new Error('summary.json HTTP ' + r.status);
-        return r.json();
-      })
+    var summaryUrl = basePath() + 'summary.json';
+    _summaryPromise = (global.WBFetch
+      ? global.WBFetch.fetchJSON(summaryUrl, { cacheKey: 'factor_summary', timeoutMs: 15000 })
+      : fetch(summaryUrl + '?v=' + Date.now().toString().slice(0, -5)).then(function (r) {
+          if (!r.ok) throw new Error('summary.json HTTP ' + r.status);
+          return r.json();
+        }))
       .then(function (d) {
         _summaryData = d;
         _stockMap = {};
@@ -54,11 +59,13 @@
   function loadMarketHist(mkt) {
     var mk = String(mkt || '').toUpperCase();
     if (!_histPromises[mk]) {
-      _histPromises[mk] = fetch(basePath() + 'hist_' + mk.toLowerCase() + '.json')
-        .then(function (r) {
-          if (!r.ok) throw new Error('hist_' + mk.toLowerCase() + '.json HTTP ' + r.status);
-          return r.json();
-        });
+      var hUrl = basePath() + 'hist_' + mk.toLowerCase() + '.json';
+      _histPromises[mk] = global.WBFetch
+        ? global.WBFetch.fetchJSON(hUrl, { timeoutMs: 20000 })
+        : fetch(hUrl).then(function (r) {
+            if (!r.ok) throw new Error('hist_' + mk.toLowerCase() + '.json HTTP ' + r.status);
+            return r.json();
+          });
     }
     return _histPromises[mk];
   }

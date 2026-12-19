@@ -22,7 +22,9 @@ OUT = ROOT / "shared" / "yf-consensus.json"
 PEBAND_OUT = ROOT / "peband" / "data" / "yf-consensus.json"
 PEBAND_META = ROOT / "peband" / "data" / "meta.json"
 UNIVERSE_FILE = ROOT / "shared" / "universe.json"
-UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tools.data_fetcher import UA, HEADERS, to_yf_symbol as _df_to_yf_symbol, YahooQuoteSummaryClient, safe_write_json
 CN_TZ = datetime.timezone(datetime.timedelta(hours=8))
 
 
@@ -44,23 +46,8 @@ def to_yf_symbol(code, mkt=None):
     return s.replace(".", "-")
 
 
-class YahooSession:
-    def __init__(self):
-        self.sess = requests.Session()
-        self.sess.headers.update({"User-Agent": UA})
-        self.crumb = None
-
-    def ensure_crumb(self):
-        if self.crumb:
-            return self.crumb
-        try:
-            self.sess.get("https://fc.yahoo.com", timeout=10)
-            r = self.sess.get("https://query2.finance.yahoo.com/v1/test/getcrumb", timeout=10)
-            if r.status_code == 200 and r.text.strip():
-                self.crumb = r.text.strip()
-        except Exception:
-            self.crumb = None
-        return self.crumb
+class YahooSession(YahooQuoteSummaryClient):
+    pass
 
     def fetch_one(self, yf_sym):
         """抓取单只标的 Yahoo Finance 一致预期 + 核心财务指标。"""
@@ -211,7 +198,7 @@ def build_core_cache(codes=None, max_workers=20):
         "stocks": results,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    safe_write_json(str(OUT), payload, min_items=2)
     print(f"[YF Consensus] Updated {OUT} ({fetched} live fetched, {len(results)} total cached, {OUT.stat().st_size/1024:.0f} KB)")
 
     # Sync into peband/data/yf-consensus.json preserving existing peband fields (e.g. splits)
@@ -230,7 +217,7 @@ def build_core_cache(codes=None, max_workers=20):
             pb["updated_utc"] = now_utc
             pb["count"] = len(pb_stocks)
             pb["stocks"] = pb_stocks
-            PEBAND_OUT.write_text(json.dumps(pb, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            safe_write_json(str(PEBAND_OUT), pb, min_items=2)
             print(f"[PEBand YF] Synced {PEBAND_OUT}: +{merged_new} new -> {len(pb_stocks)} total")
             if PEBAND_META.exists():
                 pm = json.loads(PEBAND_META.read_text(encoding="utf-8"))

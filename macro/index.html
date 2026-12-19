@@ -15,6 +15,7 @@
 <script src="../shared/unified-echarts.js"></script>
   <link rel="stylesheet" href="../colorscheme.css">
   <script src="../colorscheme.js"></script>
+<script src="../shared/unified-fetch.js"></script>
 </head>
 <body>
 
@@ -1033,7 +1034,7 @@
 <script>
 (function(){
   'use strict';
-  var _mbP = fetch('./data/macro_beta.json?v=' + Date.now().toString().slice(0,-5)).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  var _mbP = WBFetch.fetchJSON('./data/macro_beta.json', { cacheKey: 'macro_beta' }).catch(function(){ return null; });
   function normC(raw){
     var s = String(raw||'').trim().toUpperCase().replace(/^(HK|SH|SZ|SS|US):/,'').replace(/\.(HK|SH|SZ|SS|US)$/,'');
     if(/^\d{1,5}$/.test(s)) while(s.length<5) s='0'+s;
@@ -1094,8 +1095,7 @@
 <script src="../header.js"></script>
 <script>
 DeskHeader.init({ asof: "" });
-fetch("./data.json?_=" + Date.now(), { cache: "no-store" })
-  .then(function (r) { return r.ok ? r.json() : null; })
+WBFetch.fetchJSON("./data.json", { cacheKey: "macro_data" })
   .then(function (d) {
     var st = document.querySelector("header .upd-stamp b");
     if (st && d && d.updated_cn) st.textContent = DeskHeader.fmt(d.updated_cn);

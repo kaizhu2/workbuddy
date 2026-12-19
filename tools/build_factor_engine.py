@@ -41,8 +41,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(REPO, "conclusion", "data")
 os.makedirs(OUT_DIR, exist_ok=True)
 
-UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
-HEADERS = {"User-Agent": UA}
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tools.data_fetcher import UA, HEADERS, norm_code, fetch_kline_unified, safe_write_json
 HKT = datetime.timezone(datetime.timedelta(hours=8))
 START_ISO = (datetime.datetime.now(HKT).date() - datetime.timedelta(days=365 * 3)).isoformat()
 TODAY_ISO = datetime.datetime.now(HKT).strftime("%Y-%m-%d")
@@ -244,30 +245,12 @@ def load_pit_financials(stocks):
 
 
 def fetch_a_share_ohlcv(a_list):
-    print(f"[OHLCV] Fetching 3y daily OHLCV for {len(a_list)} A-share stocks...")
+    print(f"[OHLCV] Fetching 3y daily OHLCV for {len(a_list)} A-share stocks via unified fetcher...")
     def one(item):
         code = item["raw_code"]
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(item['yf_symbol'], safe='')}?range=3y&interval=1d"
-        try:
-            r = requests.get(url, headers=HEADERS, timeout=10)
-            if r.status_code != 200:
-                return code, {}
-            res = r.json()["chart"]["result"][0]
-            ts = res.get("timestamp") or []
-            q = res["indicators"]["quote"][0]
-            cl, vl = q.get("close", []), q.get("volume", [])
-            out = {}
-            for i, sec in enumerate(ts):
-                c = cl[i] if i < len(cl) else None
-                v = vl[i] if i < len(vl) else 0
-                if c is None or c <= 0:
-                    continue
-                dt = (datetime.datetime.fromtimestamp(sec, datetime.timezone.utc) + datetime.timedelta(hours=8)).strftime("%Y-%m-%d")
-                if dt >= START_ISO:
-                    out[dt] = (float(c), float(v or 0.0) * float(c))
-            return code, out
-        except Exception:
-            return code, {}
+        bars = fetch_kline_unified(code, "A", days=850)
+        out = {b["d"]: (float(b["c"]), float(b.get("v") or 0.0) * float(b["c"])) for b in bars if b["d"] >= START_ISO and b.get("c", 0) > 0}
+        return code, out
     res = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
         for code, mp in ex.map(one, a_list):
@@ -1100,11 +1083,9 @@ def main():
         "backtest": bt_summary,
         "stocks": rows,
     }
-    with open(os.path.join(OUT_DIR, "summary.json"), "w", encoding="utf-8") as f:
-        json.dump(summary_payload, f, ensure_ascii=False, separators=(",", ":"))
+    safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     for mk in ("A", "HK", "US"):
-        with open(os.path.join(OUT_DIR, f"hist_{mk.lower()}.json"), "w", encoding="utf-8") as f:
-            json.dump({"market": mk, "dates": week_dates, "stocks": hist_by_mkt[mk]}, f, ensure_ascii=False, separators=(",", ":"))
+        safe_write_json(os.path.join(OUT_DIR, f"hist_{mk.lower()}.json"), {"market": mk, "dates": week_dates, "stocks": hist_by_mkt[mk]}, min_items=2)
     print(f"[Engine v2] Saved summary.json & hist_a/hk/us.json cleanly!")
 
 

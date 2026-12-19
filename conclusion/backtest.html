@@ -22,6 +22,7 @@
   .chart-md{width:100%;height:270px}
   .hl-row{background:rgba(13,148,136,.08);font-weight:600}
 </style>
+<script src="../shared/unified-fetch.js"></script>
 </head>
 <body>
 <header>
@@ -241,8 +242,7 @@
     });
   });
 
-  fetch('./data/backtest_full.json?v=' + Date.now().toString().slice(0, -5))
-    .then(function (r) { return r.json(); })
+  WBFetch.fetchJSON('./data/backtest_full.json', { cacheKey: 'conclusion_bt' })
     .then(function (d) {
       BT = d;
       document.getElementById('hdrAsof').textContent = '截至 ' + d.asof;

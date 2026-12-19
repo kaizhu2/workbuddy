@@ -20,8 +20,9 @@ import numpy as np
 import requests
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
-HEADERS = {"User-Agent": UA}
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tools.data_fetcher import UA, HEADERS, http_get, YahooQuoteSummaryClient, fetch_a_margin_rzrq, safe_write_json
 HKT = datetime.timezone(datetime.timedelta(hours=8))
 START_ISO = (datetime.datetime.now(HKT).date() - datetime.timedelta(days=365 * 3)).isoformat()
 TODAY_ISO = datetime.datetime.now(HKT).strftime("%Y-%m-%d")
@@ -60,17 +61,9 @@ def build_weekly_calendar(start_iso=None, end_iso=None):
 
 
 def fetch_yf_session():
-    sess = requests.Session()
-    sess.headers.update(HEADERS)
-    crumb = None
-    try:
-        sess.get("https://fc.yahoo.com", timeout=10)
-        r = sess.get("https://query2.finance.yahoo.com/v1/test/getcrumb", timeout=10)
-        if r.status_code == 200 and r.text.strip():
-            crumb = r.text.strip()
-    except Exception:
-        pass
-    return sess, crumb
+    client = YahooQuoteSummaryClient()
+    crumb = client.ensure_crumb()
+    return client.sess, crumb
 
 
 # ===================== 1 & 4. YF EARNINGS TREND + HISTORY + INSIDERS (1,501 STOCKS) =====================
@@ -160,29 +153,9 @@ def fetch_a_margin_3y(a_list, week_dates):
 
     def one(item):
         code = item["raw_code"]
-        url = (f"https://datacenter-web.eastmoney.com/api/data/v1/get?"
-               f"reportName=RPTA_WEB_RZRQ_GGMX&columns=DATE,RZYE,RZJME,RQYE,RZYEZB"
-               f"&filter=(SCODE=%22{code}%22)&sortColumns=DATE&sortTypes=-1&pageSize=760&pageNumber=1")
-        try:
-            r = requests.get(url, headers=HEADERS, timeout=12)
-            rows = (r.json().get("result") or {}).get("data") or []
-            if not rows:
-                return code, []
-            # Sort ascending by date >= 2023-11-01 (buffer for 20d window)
-            pts = []
-            for x in rows:
-                dt = str(x.get("DATE") or "")[:10]
-                if dt < "2023-11-01":
-                    continue
-                rzye = float(x.get("RZYE") or 0.0)
-                rzjme = float(x.get("RZJME") or 0.0)
-                rqye = float(x.get("RQYE") or 0.0)
-                rzyezb = float(x.get("RZYEZB") or 0.0)
-                pts.append((dt, rzye, rzjme, rqye, rzyezb))
-            pts.sort(key=lambda z: z[0])
-            return code, pts
-        except Exception:
-            return code, []
+        rows = fetch_a_margin_rzrq(code, page_size=760)
+        pts = [(x["d"], x["rzye"], x["rzjme"], x["rqye"], x["rzyezb"]) for x in rows if x["d"] >= "2023-11-01"]
+        return code, pts
 
     raw_margin = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:

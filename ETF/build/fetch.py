@@ -6,26 +6,18 @@ import urllib.request
 import urllib.parse
 import pandas as pd, numpy as np
 
-UA = {"User-Agent": "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"}
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')))
+from tools.data_fetcher import HEADERS as UA, http_get as _df_http_get, fetch_yahoo_kline as _df_yahoo_kline, fetch_tencent_kline as _df_tx_kline, fetch_sina_a_kline as _df_sina_kline
 OUT = os.environ.get("ETF_HOME") or os.path.dirname(os.path.abspath(__file__))
 NOW = pd.Timestamp.now(tz="Asia/Shanghai")
 TODAY = NOW.strftime("%Y-%m-%d")
 
 def get(url, tries=4, timeout=25, headers=None, enc=None):
-    h = dict(UA); h.update(headers or {})
-    last = None
-    for i in range(tries):
-        try:
-            req = urllib.request.Request(url, headers=h)
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                raw = r.read()
-            return raw.decode(enc) if enc else raw.decode("utf-8", "ignore")
-        except Exception as e:
-            last = e
-            wait = (10 if "501" in repr(e) else 1.5) * (i + 1)
-            time.sleep(wait)
-    print("  FAIL", url[:80], repr(last)[:80], file=sys.stderr)
-    return None
+    r = _df_http_get(url, headers=headers, timeout=timeout, retries=tries)
+    if not r:
+        print("  FAIL", url[:80], file=sys.stderr)
+        return None
+    return r.content.decode(enc, "ignore") if enc else r.content.decode("utf-8", "ignore")
 
 def tx_kline(code, n=850):
     u = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,{n},qfq"

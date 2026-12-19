@@ -293,6 +293,7 @@ mark.hl{background:rgba(234,179,8,.32);color:inherit;border-radius:2px;padding:0
 :root[data-theme="dark"] .dot{background:var(--tag-blu-bg) !important}
 :root[data-theme="dark"] .loading{border-color:var(--line) !important}
 </style>
+<script src="../shared/unified-fetch.js"></script>
 </head>
 <body>
 
@@ -2115,7 +2116,7 @@ loadCloudWL();
 <script>
 (function(){
   'use strict';
-  var _ibP = fetch('./data/insider_buyback.json?v=' + Date.now().toString().slice(0,-5)).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  var _ibP = WBFetch.fetchJSON('./data/insider_buyback.json', { cacheKey: 'insider_buyback' }).catch(function(){ return null; });
   function normC(raw){
     var s = String(raw||'').trim().toUpperCase().replace(/^(HK|SH|SZ|SS|US):/,'').replace(/\.(HK|SH|SZ|SS|US)$/,'');
     if(/^\d{1,5}$/.test(s)) while(s.length<5) s='0'+s;

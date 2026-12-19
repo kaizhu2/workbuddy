@@ -8,6 +8,8 @@
   'use strict';
 
   var CACHE_PREFIX = 'wb_fetch_v1_';
+  var _scriptSrc = (global.document && global.document.currentScript && global.document.currentScript.src) || '';
+  var _sharedBase = _scriptSrc ? _scriptSrc.replace(/unified-fetch\.js(\?.*)?$/, '') : '';
 
   function normCode(raw) {
     var s = String(raw || '').trim().toUpperCase();
@@ -33,7 +35,7 @@
   /**
    * Ordered multi-source JSON fetch with retry and localStorage fallback.
    * @param {string|string[]} urls - Primary URL or ordered array [primary, fallback1, ...]
-   * @param {object} opts - { timeoutMs, cacheKey, maxAgeMs }
+   * @param {object} opts - { timeoutMs, cacheKey, noCacheBust }
    */
   function fetchJSON(urls, opts) {
     opts = opts || {};
@@ -54,8 +56,12 @@
         return Promise.reject(new Error('All fetch sources failed'));
       }
       var u = list[i];
-      var sep = u.indexOf('?') >= 0 ? '&' : '?';
-      return fetchWithTimeout(u + sep + '_v=' + Date.now().toString().slice(0, -4), opts.timeoutMs || 12000)
+      var reqUrl = u;
+      if (!opts.noCacheBust) {
+        var sep = u.indexOf('?') >= 0 ? '&' : '?';
+        reqUrl = u + sep + '_v=' + Date.now().toString().slice(0, -4);
+      }
+      return fetchWithTimeout(reqUrl, opts.timeoutMs || 12000)
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
@@ -80,9 +86,8 @@
   var _fxPromise = null;
   function getFX() {
     if (_fxPromise) return _fxPromise;
-    var path = (global.location && global.location.pathname) || '';
-    var prefix = /\/(conclusion|ticker|brief|portfolio|revisions|short|macro|peband|compare|announcement)\//.test(path) ? '../' : './';
-    _fxPromise = fetchJSON(prefix + 'shared/l1-governance.json', { cacheKey: 'l1_gov', timeoutMs: 8000 })
+    var govUrl = _sharedBase ? (_sharedBase + 'l1-governance.json') : './shared/l1-governance.json';
+    _fxPromise = fetchJSON(govUrl, { cacheKey: 'l1_gov', timeoutMs: 8000 })
       .then(function (d) { return (d && d.fx) || { USDCNY: 6.70, HKDCNY: 0.856, USDHKD: 7.82 }; })
       .catch(function () { return { USDCNY: 6.70, HKDCNY: 0.856, USDHKD: 7.82 }; });
     return _fxPromise;

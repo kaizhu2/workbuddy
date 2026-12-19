@@ -88,21 +88,20 @@ function loadData(cb){
   // 极速首屏：先拉轻量摘要 JSON（hk_summary 112KB + us_summary 55KB + cn_margin 193KB），个股 chart 仅在查询时按需懒加载
   var left=4;
   function done(){if(--left===0)cb();}
-  fetch('./data/hk_summary.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json();})
-    .catch(function(){return fetch('./data/hk.json',{cache:'no-cache'}).then(function(r){return r.json();});})
+  WBFetch.fetchJSON(['./data/hk_summary.json','./data/hk.json'],{cacheKey:'short_hk'})
     .then(function(d){DATA.hk=d;done();}).catch(function(e){console.error(e);done();});
-  fetch('./data/us_summary.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json();})
-    .catch(function(){return fetch('./data/us.json',{cache:'no-cache'}).then(function(r){return r.json();});})
+  WBFetch.fetchJSON(['./data/us_summary.json','./data/us.json'],{cacheKey:'short_us'})
     .then(function(d){DATA.us=d;done();}).catch(function(e){console.error(e);done();});
-  fetch('./data/halfday.json?_='+Date.now()).then(function(r){return r.json();}).then(function(d){HALF=d;done();}).catch(function(e){done();});
-  fetch('./data/cn_margin.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json();})
+  WBFetch.fetchJSON('./data/halfday.json',{timeoutMs:8000})
+    .then(function(d){HALF=d;done();}).catch(function(){done();});
+  WBFetch.fetchJSON('./data/cn_margin.json',{cacheKey:'short_cn_margin'})
     .then(function(d){CN_DATA=d;done();}).catch(function(){done();});
 }
 function ensureChartData(m, cb){
   if(m!=='hk'&&m!=='us'){if(cb)cb();return;}
   if(DATA[m]&&DATA[m].chart&&DATA[m].chart_dates){if(cb)cb();return;}
   if(!CHART_PROM[m]){
-    CHART_PROM[m]=fetch('./data/'+m+'.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(full){
+    CHART_PROM[m]=WBFetch.fetchJSON('./data/'+m+'.json',{timeoutMs:20000}).then(function(full){
       DATA[m]=Object.assign(DATA[m]||{}, full);
       return DATA[m];
     }).catch(function(e){CHART_PROM[m]=null;console.error(e);return DATA[m];});

@@ -22,6 +22,7 @@
   .leg-badge-l{padding:2px 8px;border-radius:5px;font-size:11.5px;font-weight:700;background:rgba(13,148,136,.16);color:#0d9488}
   .leg-badge-s{padding:2px 8px;border-radius:5px;font-size:11.5px;font-weight:700;background:rgba(220,38,38,.16);color:#dc2626}
 </style>
+<script src="../shared/unified-fetch.js"></script>
 </head>
 <body>
 <header>
@@ -207,8 +208,7 @@
     });
   });
 
-  fetch('./data/trades.json?v=' + Date.now().toString().slice(0, -5))
-    .then(function (r) { return r.json(); })
+  WBFetch.fetchJSON('./data/trades.json', { cacheKey: 'conclusion_trades' })
     .then(function (d) {
       DATA = d;
       document.getElementById('hdrAsof').textContent = '截至 ' + d.asof;

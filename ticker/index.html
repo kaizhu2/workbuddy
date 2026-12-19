@@ -13,6 +13,7 @@
 <script src="../shared/unified-echarts.js"></script>
 <link rel="stylesheet" href="../colorscheme.css">
 <script src="../colorscheme.js"></script>
+<script src="../shared/unified-fetch.js"></script>
 <script src="../shared/factor-api.js"></script>
 <style>
   .ac-wrap{position:relative;display:inline-block}
@@ -117,7 +118,7 @@
 
   function toSimp(s){ return String(s||'').replace(/./g,function(ch){return T2S[ch]||ch;}); }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-  function getJ(url){ return fetch(url,{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}); }
+  function getJ(url){ return (window.WBFetch ? WBFetch.fetchJSON(url,{timeoutMs:15000}) : fetch(url,{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;})).catch(function(){return null;}); }
   function norm(raw){
     var s=String(raw||'').trim().toUpperCase().replace(/^(HK|SH|SZ|SS|US):/,'').replace(/\.(HK|SH|SZ|SS|US)$/,'');
     if(/^\d+$/.test(s) && s.length<5) s=('00000'+s).slice(-5);

@@ -17,16 +17,18 @@ except Exception:
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # short/
 REPO = os.path.dirname(BASE)                                        # workbuddy/
 DATA = os.path.join(BASE, 'data')
-UA = {'User-Agent': 'Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)'}
+sys.path.insert(0, REPO)
+from tools.data_fetcher import (
+    HEADERS as UA, http_get as _df_http_get, fetch_tencent_kline as _df_tx_kline,
+    fetch_yahoo_kline as _df_yahoo_kline, fetch_finra_us_short as _df_finra_short,
+    fetch_tencent_quotes_batch as _df_tx_quotes, safe_write_json as _df_safe_write_json,
+)
 
 def get(url, tries=3, timeout=25, headers=None):
-    h = dict(UA); h.update(headers or {})
-    for i in range(tries):
-        try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout).read()
-        except Exception:
-            if i == tries - 1: raise
-            time.sleep(0.6)
+    r = _df_http_get(url, headers=headers, timeout=timeout, retries=tries)
+    if not r:
+        raise RuntimeError(f'http_get failed: {url[:80]}')
+    return r.content
 
 def num(s):
     s = str(s).replace(',', '').strip()
@@ -196,18 +198,8 @@ def sfc_latest():
         return None, {}
 
 def finra_day(date_compact):
-    url = f"https://cdn.finra.org/equity/regsho/daily/CNMSshvol{date_compact}.txt"
-    try:
-        txt = get(url, headers={'Referer': 'https://www.finra.org/'}).decode('utf-8', 'ignore')
-        out = {}
-        for line in txt.splitlines()[1:]:
-            p = line.split('|')
-            if len(p) < 5: continue
-            try: sv = float(p[2]); tv = float(p[4])
-            except: continue
-            if tv > 0: out[p[1]] = round(sv / tv * 100, 2)
-        return out
-    except: return {}
+    iso = f"{date_compact[:4]}-{date_compact[4:6]}-{date_compact[6:]}" if len(date_compact) == 8 else date_compact
+    return _df_finra_short(iso)
 
 MIN_TURN = 1e7  # 日均成交额下限（本币1000万），先过滤流动性再取榜单
 
@@ -234,33 +226,14 @@ def liquid_codes(d, codes, market):
 # ---------- 港股流通股本 / H股已发行股本（腾讯行情 f[70]，修正 A+H 股总股本稀释 SI% 问题） ----------
 def fetch_hk_float_shares(codes):
     """批量抓取腾讯行情 f[70]（港股流通/已发行 H 股股本），返回 {code: hk_shares}"""
-    out = {}
-    for i in range(0, len(codes), 60):
-        chunk = codes[i:i + 60]
-        url = 'https://qt.gtimg.cn/q=' + ','.join('hk' + c for c in chunk)
-        try:
-            txt = get(url, tries=2, timeout=15).decode('gbk', 'ignore')
-        except Exception:
-            continue
-        for line in txt.splitlines():
-            f = line.split('~')
-            if len(f) <= 70:
-                continue
-            c = f[2].strip()
-            try:
-                hk_sh = float(f[70])
-                if hk_sh > 0:
-                    out[c] = hk_sh
-            except Exception:
-                pass
-        time.sleep(0.1)
-    return out
+    q = _df_tx_quotes(['hk' + c for c in codes])
+    return {k[2:]: v['hk_float_shares'] for k, v in q.items() if k.startswith('hk') and v.get('hk_float_shares')}
 
 def write_summary(d, out_path):
     """输出不含 chart / chart_dates 的轻量摘要 JSON（约 100KB），用于前端首屏极速加载。"""
     slim = {k: v for k, v in d.items() if k not in ('chart', 'chart_dates', 'si_last', 'si_prev')}
     slim['has_chart'] = True
-    json.dump(slim, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    _df_safe_write_json(out_path, slim, min_items=2)
 
 def update_cn():
     """抓取 A 股融资融券全市场/分市场/行业/概念/科技股数据，并补充东财全市场融券余额TOP15与融资占流通市值TOP15。"""

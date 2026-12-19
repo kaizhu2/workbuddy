@@ -14,8 +14,9 @@ from datetime import datetime, timezone, timedelta
 import requests
 import pandas as pd
 
-UA = 'Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)'
-HEADERS = {'User-Agent': UA}
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tools.data_fetcher import UA, HEADERS, http_get, safe_write_json
 HKT = timezone(timedelta(hours=8))
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -271,8 +272,7 @@ def main():
         'us': us_list,
     }
     out_path = os.path.join(REPO, 'shared/universe.json')
-    with open(out_path, 'w', encoding='utf-8') as f:
-        json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+    safe_write_json(out_path, out, min_items=3)
     print(f"\nSaved {out_path} ({os.path.getsize(out_path)/1024:.1f} KB)")
     print("Counts:", json.dumps(out['counts'], ensure_ascii=False, indent=2))
 

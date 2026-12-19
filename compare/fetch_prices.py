@@ -20,29 +20,25 @@
 import json, time, urllib.request, urllib.error, datetime, sys, re, subprocess, statistics
 
 OUT = 'price-data.json'
-UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'}
+import os as _os
+sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..')))
+from tools.data_fetcher import HEADERS as UA, REF_SANITY_RATIO as _DF_REF_RATIO, http_get as _df_http_get, safe_write_json as _df_safe_write_json
 UA_B = {'User-Agent': UA['User-Agent'], 'Referer': 'https://quote.eastmoney.com/'}
 
 TX_RAW = 'https://web.ifzq.gtimg.cn/appstock/app/kline/kline?param={p}'
 EM_KLINE = 'https://push2his.eastmoney.com/api/qt/stock/kline/get'
 SINA = 'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={s}&scale=240&ma=no&datalen={n}'
 TXQ = 'https://qt.gtimg.cn/q='
-REF_RATIO = 15.0     # sanity check：单日价偏离参考价超过 15 倍即拒收
+REF_RATIO = _DF_REF_RATIO     # sanity check：单日价偏离参考价超过 15 倍即拒收
 SPLIT_STEP = 1.5     # 相邻比值 >1.5 或 <1/1.5 视为候选拆股/ADS 台阶
 
 
 def get(url, tries=3, enc='utf-8', hdr=None):
-    for i in range(tries):
-        try:
-            req = urllib.request.Request(url, headers=hdr or UA)
-            with urllib.request.urlopen(req, timeout=20) as r:
-                return r.read().decode(enc, 'ignore')
-        except Exception as e:
-            if i == tries - 1:
-                print('  FAIL', str(e)[:60], file=sys.stderr)
-                return None
-            time.sleep(0.8 * (i + 1))
-    return None
+    r = _df_http_get(url, headers=hdr or UA, timeout=20, retries=tries)
+    if not r:
+        print('  FAIL', url[:60], file=sys.stderr)
+        return None
+    return r.content.decode(enc, 'ignore')
 
 
 # ---------- 参考价快照 ----------

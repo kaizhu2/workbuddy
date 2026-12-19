@@ -38,10 +38,8 @@ OUT_DEFAULT = DATA_DIR / "yf-consensus.json"
 META_PATH = DATA_DIR / "meta.json"
 CN_TZ = datetime.timezone(datetime.timedelta(hours=8))
 
-UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-)
+sys.path.insert(0, str(PEBAND_DIR.parent))
+from tools.data_fetcher import UA, YahooQuoteSummaryClient, safe_write_json as _df_safe_write_json
 
 # 美股核心标的池（含默认主题、科技巨头、半导体、软件、金融、医药、消费、能源、中概）
 US_TICKERS = [
@@ -152,25 +150,10 @@ def _parse_split_ratio(ratio_str, num=None, den=None):
     return None
 
 
-class YahooClient:
+class YahooClient(YahooQuoteSummaryClient):
     def __init__(self):
-        self.sess = requests.Session()
-        self.sess.headers.update({"User-Agent": UA, "Accept": "application/json,*/*"})
-        self.crumb = None
-
-    def ensure_crumb(self):
-        if self.crumb:
-            return self.crumb
-        for host in ("https://query2.finance.yahoo.com", "https://query1.finance.yahoo.com"):
-            try:
-                self.sess.get("https://fc.yahoo.com", timeout=10)
-                r = self.sess.get(f"{host}/v1/test/getcrumb", timeout=10)
-                if r.status_code == 200 and r.text.strip() and "<" not in r.text:
-                    self.crumb = r.text.strip()
-                    return self.crumb
-            except Exception:
-                continue
-        return None
+        super().__init__()
+        self.sess.headers.update({"Accept": "application/json,*/*"})
 
     def fetch_summary(self, yf_sym, retries=2):
         mods = "price,financialData,defaultKeyStatistics,earningsTrend,summaryDetail,recommendationTrend"

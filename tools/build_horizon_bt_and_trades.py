@@ -22,8 +22,9 @@ from scipy.stats import spearmanr
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(REPO, "conclusion", "data")
-UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
-HEADERS = {"User-Agent": UA}
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tools.data_fetcher import UA, HEADERS, safe_write_json
 HKT = datetime.timezone(datetime.timedelta(hours=8))
 START_ISO = (datetime.datetime.now(HKT).date() - datetime.timedelta(days=365 * 3)).isoformat()
 TODAY_ISO = datetime.datetime.now(HKT).strftime("%Y-%m-%d")
@@ -320,8 +321,7 @@ def main():
         "weights": summ["backtest"]["weights"],
     }
     bt_path = os.path.join(OUT_DIR, "backtest_full.json")
-    with open(bt_path, "w", encoding="utf-8") as f:
-        json.dump(bt_full, f, ensure_ascii=False, separators=(",", ":"))
+    safe_write_json(bt_path, bt_full, min_items=2)
     print(f"[Saved] {bt_path} ({os.path.getsize(bt_path)/1024:.1f} KB)")
 
     # ===================== LIVE LONG-ONLY & LONG-SHORT TRADE RECOMMENDATIONS =====================
@@ -473,8 +473,7 @@ def main():
         },
     }
     tr_path = os.path.join(OUT_DIR, "trades.json")
-    with open(tr_path, "w", encoding="utf-8") as f:
-        json.dump(trades_out, f, ensure_ascii=False, separators=(",", ":"))
+    safe_write_json(tr_path, trades_out, min_items=2)
     print(f"[Saved] {tr_path} ({os.path.getsize(tr_path)/1024:.1f} KB)")
 
 

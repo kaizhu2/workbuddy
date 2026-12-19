@@ -21,8 +21,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.normpath(os.path.join(HERE, '..', 'data', 'leader_cache.json'))
 OUT = os.path.normpath(os.path.join(HERE, '..', 'data', 'leader_prices.js'))
 OUTJSON = os.path.normpath(os.path.join(HERE, '..', 'data', 'leader_prices.json'))
-UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'}
-DAYS = 140  # 约 6-7 个月交易日
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
+from tools.data_fetcher import HEADERS as UA, http_get as _df_http_get, fetch_kline_unified as _df_kline, safe_write_json as _df_safe_write_json
+DAYS = 780  # 约 3 年交易日（统一3年窗口标准）
 
 FX = {'USD': 1.0, 'CNY': 7.15, 'HKD': 7.80, 'TWD': 31.5, 'KRW': 1350.0}
 
@@ -57,16 +58,9 @@ LEADERS = {
 
 
 def get(url, tries=2, dec='utf-8', ref=None, timeout=15):
-    h = dict(UA)
-    if ref: h['Referer'] = ref
-    for i in range(tries):
-        try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout).read().decode(dec, 'ignore')
-        except Exception as e:
-            if i == tries-1:
-                return None
-            time.sleep(0.5*(i+1))
-    return None
+    h = {'Referer': ref} if ref else None
+    r = _df_http_get(url, headers=h, timeout=timeout, retries=tries)
+    return r.content.decode(dec, 'ignore') if r else None
 
 
 def tx_a(code):
@@ -158,11 +152,12 @@ def fetch_kr(code):
 def fetch_one(item):
     name, mkt, code, ccy = item
     try:
-        if mkt == 'US': data = fetch_us(code); sym = code
-        elif mkt == 'A':
-            sym = tx_a(code); data = fetch_tx(sym, ccy) if sym else {}
-        elif mkt == 'HK':
-            sym = 'hk'+code; data = fetch_tx(sym, ccy)
+        if mkt in ('US', 'A', 'HK'):
+            sym = code if mkt == 'US' else (tx_a(code) if mkt == 'A' else 'hk' + code)
+            bars = _df_kline(code, mkt, days=DAYS)
+            data = {b['d']: (round(float(b['c']), 3), round(float(b.get('v') or 0) * float(b['c']) / 1e8, 4)) for b in bars if b.get('c', 0) > 0}
+            if not data and mkt == 'US':
+                data = fetch_us(code)
         elif mkt == 'TW':
             sym = 'tw'+code; data = fetch_tw(code)
         elif mkt == 'KR':
@@ -234,7 +229,7 @@ def main():
         'source': '新浪美股日K/腾讯A港前复权日K/TWSE官方/Naver韩股',
         'note': 'close=本币收盘价，amt=本币成交额(亿)；按日期对齐，缺失为null；统一货币在构建图表时按FX折算为亿美元。',
     }, 'fx': FX, 'dates': dates, 'stocks': stocks}
-    json.dump(out, open(OUTJSON, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    _df_safe_write_json(OUTJSON, out, min_items=3)
     open(OUT, 'w', encoding='utf-8').write('window.LEADER_PRICES = '+json.dumps(out, ensure_ascii=False, separators=(',', ':'))+';\n')
     print('写入', OUTJSON, len(stocks), '标的', len(dates), '交易日', dates[0], '..', dates[-1] if dates else '-')
     return 0

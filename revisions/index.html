@@ -26,6 +26,7 @@
   .pager{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;color:var(--ink2)}
   th.sort{cursor:pointer;user-select:none}
 </style>
+<script src="../shared/unified-fetch.js"></script>
 </head>
 <body>
 <header>
@@ -125,8 +126,7 @@
   function sgn(v, d, suf) { if (v == null || !isFinite(v)) return '—'; return (v > 0 ? '+' : '') + Number(v).toFixed(d == null ? 2 : d) + (suf || ''); }
 
   // Expose in-page PIT scoring interface: RevisionsScoreAPI.getScore(ticker, date)
-  var _loadPromise = fetch('./data/revisions.json?v=' + Date.now().toString().slice(0, -5))
-    .then(function (r) { return r.json(); })
+  var _loadPromise = WBFetch.fetchJSON('./data/revisions.json', { cacheKey: 'revisions_data' })
     .then(function (d) {
       DATA = d;
       (d.rows || []).forEach(function (r) { ROW_MAP[r.c] = r; ROW_MAP[r.dc.toUpperCase()] = r; });
