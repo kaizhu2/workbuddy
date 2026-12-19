@@ -192,6 +192,36 @@ def main():
                 max_lag = 120 if (mkt == "A" and qd.month == 12) else (90 if qd.month == 12 else 45)
                 ev_by_code[cid].append((qd, sp_proxy, max_lag))
 
+    # v4.5: Load exact earnings announcement dates from events/data/shards/ev_*.json (strictly PIT)
+    exact_earn_dts = defaultdict(list)
+    ev_shard_dir = os.path.join(REPO, "events", "data", "shards")
+    if os.path.isdir(ev_shard_dir):
+        for fn in sorted(os.listdir(ev_shard_dir)):
+            if not (fn.startswith("ev_") and fn.endswith(".json")):
+                continue
+            try:
+                sd = json.load(open(os.path.join(ev_shard_dir, fn), encoding="utf-8"))
+                for cid_k, obj in sd.items():
+                    if cid_k not in stocks:
+                        continue
+                    evs = obj.get("ev") if isinstance(obj, dict) else (obj if isinstance(obj, list) else [])
+                    if not isinstance(evs, list):
+                        continue
+                    seen_d = set()
+                    for ev in evs:
+                        if not isinstance(ev, dict):
+                            continue
+                        cat = str(ev.get("t") or ev.get("cat") or "")
+                        dt_s = str(ev.get("d") or ev.get("dt") or "")[:10]
+                        if "业绩" in cat and len(dt_s) == 10 and dt_s >= "2023-06-01" and dt_s not in seen_d:
+                            seen_d.add(dt_s)
+                            exact_earn_dts[cid_k].append(dt_s)
+            except Exception:
+                pass
+        for cid_k in exact_earn_dts:
+            exact_earn_dts[cid_k].sort()
+    print(f"[PEAD v4.5] Loaded exact earnings announcement dates for {len(exact_earn_dts)} stocks from events shards")
+
     # ===================== 1. RESIDUAL MOMENTUM & 2. PEAD =====================
     resmom_scores = {}
     pead_scores = {}
@@ -216,37 +246,57 @@ def main():
                 rets[i] = pxs[i] / pxs[i - 1] - 1.0
             mrets[i] = bm_map.get(dts[i], 0.0)
 
-        # Detect realized event reaction days for each quarterly filing (strictly PIT once found!)
+        # v4.5 PEAD: Prefer exact '业绩' announcement date from events/shards + split-adjusted CAR[-1,+1]
         pead_events = []
-        for qd, sp, max_lag in ev_by_code.get(cid, []):
-            w_start = (qd + datetime.timedelta(days=10)).isoformat()
-            w_end = (qd + datetime.timedelta(days=max_lag)).isoformat()
-            # Find indices inside [w_start, w_end]
-            cand = [i for i in range(21, len(dts) - 1) if w_start <= dts[i] <= w_end]
-            if not cand:
-                continue
-            # Pick the highest-volume abnormal return day inside window as reaction date (conservative: max(ev_dt, w_end) is slow; using actual reaction date gives crisp PEAD while enforcing ev_dt < dt!)
-            best_i, best_mag = None, -1.0
-            for i in cand:
-                avg_to = float(np.mean(tos[max(0, i - 20):i])) or 1.0
-                vr = tos[i] / avg_to
-                ab = abs(rets[i] - mrets[i])
-                mag = ab * min(vr, 3.0)
-                if mag > best_mag:
-                    best_mag = mag
-                    best_i = i
-            if best_i is None:
-                continue
-            avg_to = float(np.mean(tos[max(0, best_i - 20):best_i])) or 1.0
-            vr = float(np.clip(tos[best_i] / avg_to, 0.5, 4.0))
-            car3 = float(np.sum(rets[max(1, best_i - 1):min(len(dts), best_i + 2)] - mrets[max(1, best_i - 1):min(len(dts), best_i + 2)]))
-            # Confirm direction: surprise aligned with CAR[-1,+1] gets strongest drift
-            sue_z = float(np.clip(sp / 25.0, -1.8, 2.2))
-            car_z = float(np.clip(car3 / 0.05, -2.0, 2.0))
-            vol_mult = 0.8 + 0.2 * min(vr, 2.5)
-            # Only penalize mismatch softly; strong positive SUE + positive gap + volume = top PEAD
-            ev_sig = (0.55 * sue_z + 0.45 * car_z) * vol_mult
-            pead_events.append((datetime.date.fromisoformat(dts[best_i]), ev_sig, sp, car3, vr))
+        ex_dts = exact_earn_dts.get(cid) or []
+        if ex_dts:
+            for ed_s in ex_dts:
+                # Find first trading bar >= ed_s within 5 calendar days
+                lo_e, hi_e, ei = 0, len(dts) - 1, -1
+                while lo_e <= hi_e:
+                    mi = (lo_e + hi_e) // 2
+                    if dts[mi] >= ed_s:
+                        ei = mi
+                        hi_e = mi - 1
+                    else:
+                        lo_e = mi + 1
+                if ei < 21 or ei >= len(dts) - 1:
+                    continue
+                if (datetime.date.fromisoformat(dts[ei]) - datetime.date.fromisoformat(ed_s)).days > 7:
+                    continue
+                avg_to = float(np.mean(tos[max(0, ei - 20):ei])) or 1.0
+                vr = float(np.clip(tos[ei] / avg_to, 0.5, 4.0))
+                car3 = float(np.sum(rets[max(1, ei - 1):min(len(dts), ei + 2)] - mrets[max(1, ei - 1):min(len(dts), ei + 2)]))
+                car_z = float(np.clip(car3 / 0.045, -2.2, 2.2))
+                vol_mult = 0.85 + 0.15 * min(vr, 2.5)
+                ev_sig = car_z * vol_mult
+                pead_events.append((datetime.date.fromisoformat(dts[ei]), ev_sig, 0.0, car3, vr))
+        else:
+            for qd, sp, max_lag in ev_by_code.get(cid, []):
+                w_start = (qd + datetime.timedelta(days=10)).isoformat()
+                w_end = (qd + datetime.timedelta(days=max_lag)).isoformat()
+                cand = [i for i in range(21, len(dts) - 1) if w_start <= dts[i] <= w_end]
+                if not cand:
+                    continue
+                best_i, best_mag = None, -1.0
+                for i in cand:
+                    avg_to = float(np.mean(tos[max(0, i - 20):i])) or 1.0
+                    vr = tos[i] / avg_to
+                    ab = abs(rets[i] - mrets[i])
+                    mag = ab * min(vr, 3.0)
+                    if mag > best_mag:
+                        best_mag = mag
+                        best_i = i
+                if best_i is None:
+                    continue
+                avg_to = float(np.mean(tos[max(0, best_i - 20):best_i])) or 1.0
+                vr = float(np.clip(tos[best_i] / avg_to, 0.5, 4.0))
+                car3 = float(np.sum(rets[max(1, best_i - 1):min(len(dts), best_i + 2)] - mrets[max(1, best_i - 1):min(len(dts), best_i + 2)]))
+                sue_z = float(np.clip(sp / 25.0, -1.8, 2.2))
+                car_z = float(np.clip(car3 / 0.05, -2.0, 2.0))
+                vol_mult = 0.8 + 0.2 * min(vr, 2.5)
+                ev_sig = (0.55 * sue_z + 0.45 * car_z) * vol_mult
+                pead_events.append((datetime.date.fromisoformat(dts[best_i]), ev_sig, sp, car3, vr))
 
         rm_arr = [None] * n_weeks
         pd_arr = [None] * n_weeks
@@ -448,12 +498,12 @@ def main():
     print(f"[ResMom v4.4] Rebuilt market-adaptive sector-residual momentum for {len(resmom_scores)} stocks")
 
     resmom_pead_payload = {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "generated_at": datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M"),
         "asof": week_dates[-1],
         "formulas": {
             "residual_momentum": "Blitz-Huij-Martens(2011): 250日OLS剥离市场Beta(A:沪深300/HK:恒指/US:SPY)得特质残差，剔除近10日反转，取 0.55×t_6-1m + 0.45×t_12-1m 映射到 [5,95]",
-            "pead": "PEAD(盈利发布后漂移): 严格T+1(ev_dt < dt)，组合 (0.55×SUE_z + 0.45×CAR[-1,+1]_z) × 量比确认系数，45日半衰期指数衰减，最大90日窗口",
+            "pead": "PEAD v4.5: 严格T+1，优先采用events/shards精确业绩公告日+前复权CAR[-1,+1]×量比确认系数，45日半衰期指数衰减，最大90日窗口(仅港股保留权重，A/美股置0)",
         },
         "counts": {
             "total_rows": len(ui_rows),
@@ -532,17 +582,27 @@ def main():
             if len(avail) >= 2:
                 sp_std = float(np.std(avail[-4:]))
                 sp_mean = float(np.mean(avail[-4:]))
-                # Low surprise volatility + positive mean surprise = high predictability score
-                p_sc = clamp(68.0 - np.clip(sp_std, 0.0, 50.0) * 0.9 + np.clip(sp_mean, -20.0, 30.0) * 0.35)
-                arr[wi] = round(p_sc, 1)
+                # v4.5: Unclamped raw predictability (-std + 0.35*mean), rank-normalized per market below
+                arr[wi] = -sp_std + 0.35 * sp_mean
         if any(v is not None for v in arr):
             cov_disp_scores[cid] = arr
 
+    # v4.5: Cross-sectional rank-normal normalization per market for historical cov_disp weeks (eliminates clamp distortion)
+    for wi in range(n_weeks - 1):
+        for m in ("A", "HK", "US"):
+            raw_m = {c: cov_disp_scores[c][wi] for c in cov_disp_scores if stocks[c]["m"] == m and cov_disp_scores[c][wi] is not None}
+            zm = _rz(raw_m)
+            for c, zv in zm.items():
+                cov_disp_scores[c][wi] = round(clamp(50.0 + zv * 15.0, 5.0, 95.0), 1)
+            for c in raw_m:
+                if c not in zm:
+                    cov_disp_scores[c][wi] = None
+
     cov_disp_payload = {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "generated_at": datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M"),
         "asof": week_dates[-1],
-        "hist_pit_mode": "realized_surprise_consistency (历史周仅用已披露季报超预期离散度，禁止回填当前targetHigh/targetLow快照)",
+        "hist_pit_mode": "realized_surprise_consistency_ranknorm_v45 (历史周仅用已披露季报超预期离散度 -std+0.35*mean 分市场截面Rank-Normal，禁止回填当前快照)",
         "formula": "Live: 0.45×目标价低分歧 + 0.30×EPS低分歧 + 0.25×覆盖深度(log1p n_an) + 正修正广度协同加分",
         "counts": {"live": len(cov_disp_live), "hist_stocks": len(cov_disp_scores)},
         "dates": week_dates,

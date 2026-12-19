@@ -1196,10 +1196,18 @@ def main():
             if raw_panel[cid]["ntm_val"][wi] is None and cid in peband_scores and wi < len(peband_scores[cid]) and peband_scores[cid][wi] is not None:
                 raw_panel[cid]["ntm_val"][wi] = peband_scores[cid][wi]
 
-            if cid in rev_clean_scores and rev_clean_scores[cid][wi] is not None:
-                raw_panel[cid]["est_revision"][wi] = rev_clean_scores[cid][wi]
-            elif pf_rec and pf_rec["eps_accel"] is not None:
-                raw_panel[cid]["est_revision"][wi] = round(clamp(50.0 + pf_rec["eps_accel"] * 38.0), 1)
+            # v4.5 est_revision: live week uses consensus chg30/90+breadth; historical A/US uses strictly-PIT quarterly eps/op growth acceleration (d_op_g/eps_accel)
+            _rev_live_or_eh = rev_clean_scores[cid][wi] if (cid in rev_clean_scores and rev_clean_scores[cid][wi] is not None) else None
+            _rev_accel = round(clamp(50.0 + pf_rec["eps_accel"] * 38.0), 1) if (pf_rec and pf_rec["eps_accel"] is not None) else None
+            if wi == last_wi:
+                raw_panel[cid]["est_revision"][wi] = _rev_live_or_eh if _rev_live_or_eh is not None else _rev_accel
+            elif mkt in ("A", "US"):
+                raw_panel[cid]["est_revision"][wi] = _rev_accel if _rev_accel is not None else _rev_live_or_eh
+            else:
+                if _rev_accel is not None and _rev_live_or_eh is not None:
+                    raw_panel[cid]["est_revision"][wi] = round(0.5 * _rev_accel + 0.5 * _rev_live_or_eh, 1)
+                else:
+                    raw_panel[cid]["est_revision"][wi] = _rev_accel if _rev_accel is not None else _rev_live_or_eh
             if mkt == "A" and cid in amargin_scores and wi < len(amargin_scores[cid]) and amargin_scores[cid][wi] is not None:
                 raw_panel[cid]["a_margin"][wi] = round(100.0 - amargin_scores[cid][wi], 1)
             if cid in mbeta_scores and wi < len(mbeta_scores[cid]) and mbeta_scores[cid][wi] is not None:
@@ -1499,33 +1507,33 @@ def main():
             "hkconnect": 0.07,   # Northbound NB11_combo_hybrid
             "a_margin": 0.05,    # v3.4 Upgraded A-margin
             "ah_premium": 0.14,
-            "ntm_val": 0.09, "fundamental": 0.07, # v3.8 6-Pillar Quality-Efficiency-Growth-WC
-            "est_revision": 0.05, "cov_disp": 0.07,
-            # 1.0% low floor on remaining eligible dims
-            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.03, "pead": 0.01,
-            "fraud_quality": 0.01, "event_ann": 0.04, # v4.4 Unified Events + Insider/Buyback (dedup)
+            "ntm_val": 0.09, "fundamental": 0.09, # v3.8 6-Pillar Quality-Efficiency-Growth-WC
+            "est_revision": 0.04, "cov_disp": 0.05, # v4.5: PIT eps_accel + rank-norm cov_disp; pead dropped (0%)
+            # Low floor on remaining eligible dims
+            "macro_beta": 0.01, "etf_flow": 0.05, "jijin": 0.03,
+            "fraud_quality": 0.01, "event_ann": 0.05, # v4.4 Unified Events + Insider/Buyback (dedup)
         },
         "HK": {
             "technical": 0.19, "residual_momentum": 0.07,
-            "flow_liq": 0.06, "ccass": 0.09, # v3.9 5-Pillar C8_5P CCASS
-            "hkconnect": 0.07,   # Southbound SB5_rev_rel20 contrarian
+            "flow_liq": 0.06, "ccass": 0.10, # v3.9 5-Pillar C8_5P CCASS
+            "hkconnect": 0.08,   # Southbound SB5_rev_rel20 contrarian
             "short": 0.05,       # v3.4 Upgraded HK Short
             "ah_premium": 0.05,  # v3.3 Excess AH Premium Lead-Lag
             "sector_crowding": 0.03, # v3.6 Dual-Layer Crowding
-            "fundamental": 0.06, # v3.8 6-Pillar CMA+dGM+Inv+Lev+Rec+OP/TA
+            "fundamental": 0.08, # v3.8 6-Pillar CMA+dGM+Inv+Lev+Rec+OP/TA
             "fraud_quality": 0.09, "event_ann": 0.10, # v4.4 Unified Events + HK DI/Buyback (dedup)
-            "ntm_val": 0.08, "est_revision": 0.04, "cov_disp": 0.09,
-            # 1.0% low floor on remaining eligible dims
-            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.03, "pead": 0.01,
+            "ntm_val": 0.08, "est_revision": 0.02, "cov_disp": 0.06, # v4.5 right-sized
+            # Low floor on remaining eligible dims
+            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.03, "pead": 0.02, # v4.5 exact-date CAR_45d PEAD (HK only)
         },
         "US": {
             "technical": 0.22, "residual_momentum": 0.11,
-            "short": 0.13, "ntm_val": 0.13, "est_revision": 0.12, "cov_disp": 0.14,
+            "short": 0.16, "ntm_val": 0.16, "est_revision": 0.02, "cov_disp": 0.08, # v4.5: cut est_rev deadweight, right-size cov_disp, drop pead (0%)
             "macro_beta": 0.04,  # T4 contrarian low-macro-beta
             "sector_crowding": 0.04, # v3.6 Dual-Layer Crowding
-            "fundamental": 0.06, # v3.8 5-Pillar SN CMA+PayRev+dRec+dGM+dPay
-            # 1.0% low floor on remaining eligible dims
-            "etf_flow": 0.04, "f13": 0.04, "pead": 0.01,
+            "fundamental": 0.10, # v3.8 5-Pillar SN CMA+PayRev+dRec+dGM+dPay
+            # Proven institutional flow pillars boosted with freed weight
+            "etf_flow": 0.07, "f13": 0.08,
             "flow_liq": 0.01, "fraud_quality": 0.01, "event_ann": 0.02, # v4.4 Unified Events + US Form4/Buyback (dedup)
         },
     }
@@ -1835,7 +1843,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "4.4.0",
+        "schema_version": "4.5.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1846,7 +1854,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "4.4.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "4.5.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }

@@ -1,7 +1,7 @@
 {
   "schema_version": "factor-store-v1",
-  "engine_schema_version": "4.4.0",
-  "updated_at": "2026-12-19T13:56:21Z",
+  "engine_schema_version": "4.5.0",
+  "updated_at": "2026-12-19T14:21:14Z",
   "date_range": [
     "2023-12-22",
     "2026-12-18"
@@ -39,19 +39,19 @@
       "tickers": 392,
       "rows": 59579,
       "file": "conclusion/data/factor_store/panel_a.jsonl.gz",
-      "size_kb": 2588.4
+      "size_kb": 2663.8
     },
     "HK": {
       "tickers": 591,
       "rows": 76100,
       "file": "conclusion/data/factor_store/panel_hk.jsonl.gz",
-      "size_kb": 3266.6
+      "size_kb": 3371.0
     },
     "US": {
       "tickers": 518,
       "rows": 80878,
       "file": "conclusion/data/factor_store/panel_us.jsonl.gz",
-      "size_kb": 3759.9
+      "size_kb": 3818.3
     }
   },
   "card_registry": {
