@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Multi-Horizon (1W / 2W / 4W) 21-Dimension Long-Only & Long-Short Backtester
++ Live Long-Only / Long-Short / Sector-Pair Trade Recommendation Engine.
+
+Outputs:
+  - conclusion/data/backtest_full.json  (1W, 2W, 4W OOS Gross/Net LO & LS, actual turnover, Q1-Q5 monotonicity)
+  - conclusion/data/trades.json         (Live LO Top-20, LS 15v15, and Same-Sector Pair recommendations by market)
+"""
+import concurrent.futures
+import datetime
+import json
+import math
+import os
+import urllib.parse
+from collections import defaultdict
+
+import numpy as np
+import requests
+from scipy.stats import spearmanr
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT_DIR = os.path.join(REPO, "conclusion", "data")
+UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
+HEADERS = {"User-Agent": UA}
+HKT = datetime.timezone(datetime.timedelta(hours=8))
+START_ISO = "2023-12-18"
+
+
+def load_json(rel):
+    p = os.path.join(REPO, rel)
+    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
+
+
+def asof_px(seq, dt):
+    lo, hi, ans = 0, len(seq) - 1, None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if seq[mid][0] <= dt:
+            ans = seq[mid][1]
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return ans
+
+
+def sp_ic(xs, ys):
+    if len(xs) < 15:
+        return None
+    xa, ya = np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)
+    if np.std(xa) < 1e-9 or np.std(ya) < 1e-9:
+        return None
+    r, _ = spearmanr(xa, ya)
+    return None if (r is None or math.isnan(float(r))) else float(r)
+
+
+def calc_metrics(r_list, navs, periods_per_year):
+    if not r_list:
+        return {"ann_ret": 0.0, "cum_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "win_rate": 0.0, "vol": 0.0}
+    n_p = len(r_list)
+    cum = navs[-1] / navs[0] - 1.0
+    ann = (1.0 + cum) ** (periods_per_year / max(n_p, 1)) - 1.0 if cum > -0.99 else -0.99
+    mu = float(np.mean(r_list))
+    sd = float(np.std(r_list))
+    ann_vol = sd * math.sqrt(periods_per_year)
+    sh = (mu / max(sd, 1e-6)) * math.sqrt(periods_per_year)
+    peak, mdd = navs[0], 0.0
+    for v in navs:
+        if v > peak:
+            peak = v
+        dd = (v - peak) / peak
+        if dd < mdd:
+            mdd = dd
+    wr = sum(1 for x in r_list if x > 0) / n_p * 100.0
+    return {
+        "ann_ret": round(ann * 100.0, 2),
+        "cum_ret": round(cum * 100.0, 2),
+        "sharpe": round(sh, 2),
+        "mdd": round(mdd * 100.0, 2),
+        "win_rate": round(wr, 1),
+        "vol": round(ann_vol * 100.0, 2),
+    }
+
+
+def main():
+    summ = load_json("conclusion/data/summary.json")
+    uni = load_json("shared/universe.json")
+    short_hk = load_json("short/data/hk.json")
+    short_us = load_json("short/data/us.json")
+
+    week_dates = summ["dates"]
+    n_weeks = len(week_dates)
+    stocks_list = summ["stocks"]
+    stock_meta = {r["c"]: r for r in stocks_list}
+
+    # Load 21-dim weekly composite scores from hist_a/hk/us.json
+    comp_21d = {}
+    for mk in ("a", "hk", "us"):
+        h = load_json(f"conclusion/data/hist_{mk}.json")
+        for cid, obj in (h.get("stocks") or {}).items():
+            if obj.get("comp"):
+                comp_21d[cid] = obj["comp"]
+
+    # Build 3y daily closes for all 1,501 stocks
+    px_daily = {}
+    us_dts = short_us.get("chart_dates") or []
+    for x in uni["us"]:
+        cid = x["code"]
+        arr = (short_us.get("chart") or {}).get(cid) or []
+        seq = [(us_dts[i], float(arr[i][0])) for i in range(min(len(us_dts), len(arr))) if arr[i][0]]
+        if seq:
+            px_daily[cid] = seq
+
+    hk_dts = short_hk.get("chart_dates") or []
+    for x in uni["hk"]:
+        cid = x["code"]
+        arr = (short_hk.get("chart") or {}).get(cid) or []
+        seq = [(hk_dts[i], float(arr[i][0])) for i in range(min(len(hk_dts), len(arr))) if arr[i][0]]
+        if seq:
+            px_daily[cid] = seq
+
+    print(f"[OHLCV] Fetching 3y daily closes for {len(uni['a'])} A-share stocks...")
+    def fetch_a(x):
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(x['yf_symbol'], safe='')}?range=3y&interval=1d"
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=10)
+            res = r.json()["chart"]["result"][0]
+            ts = res.get("timestamp") or []
+            cl = res["indicators"]["quote"][0].get("close", [])
+            seq = []
+            for i, sec in enumerate(ts):
+                if i < len(cl) and cl[i] and cl[i] > 0:
+                    dt = (datetime.datetime.fromtimestamp(sec, datetime.timezone.utc) + datetime.timedelta(hours=8)).strftime("%Y-%m-%d")
+                    if dt >= START_ISO:
+                        seq.append((dt, float(cl[i])))
+            return x["raw_code"], seq
+        except Exception:
+            return x["raw_code"], []
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
+        for cid, seq in ex.map(fetch_a, uni["a"]):
+            if seq:
+                px_daily[cid] = seq
+
+    # Pre-index weekly closes & trailing 20d annualized volatility
+    weekly_px = {}
+    ann_vol_20d = {}
+    for cid, seq in px_daily.items():
+        weekly_px[cid] = [asof_px(seq, dt) for dt in week_dates]
+        if len(seq) >= 22:
+            closes = np.array([x[1] for x in seq[-22:]], dtype=float)
+            rets = np.diff(closes) / closes[:-1]
+            ann_vol_20d[cid] = round(float(np.std(rets)) * math.sqrt(252.0) * 100.0, 1)
+
+    # ===================== MULTI-HORIZON BACKTEST (1W / 2W / 4W) =====================
+    # Strictly OOS window: start at week 79 (2025-06-27) .. n_weeks - 1 - H
+    OOS_START = 79
+    IS_START, IS_END = 2, 78
+    COST_RT = 0.0030     # 30 bps round-trip transaction cost per 100% turnover
+    BORROW_YR = 0.0150   # 150 bps/year short-leg borrow cost
+
+    def run_horizon(H, mkt_filter="ALL", start_w=OOS_START, end_w=None, top_n=None):
+        if end_w is None:
+            end_w = n_weeks - H - 1
+        cids = [c for c, m in stock_meta.items() if (mkt_filter == "ALL" or m["m"] == mkt_filter) and c in comp_21d and c in weekly_px]
+        ppy = 52.0 / H
+        borrow_per_p = BORROW_YR / ppy
+
+        dates_bt = []
+        nav_lo_net, nav_lo_gross = [1.0], [1.0]
+        nav_ls_net, nav_ls_gross = [1.0], [1.0]
+        nav_q1, nav_bm = [1.0], [1.0]
+        r_lo_net, r_lo_gross = [], []
+        r_ls_net, r_ls_gross = [], []
+        r_bm_list = []
+        ics = []
+        q_rets = [[] for _ in range(5)]
+        to_lo_list, to_ls_list = [], []
+        prev_longs, prev_shorts = set(), set()
+
+        for wi in range(start_w, end_w + 1, H):
+            pairs = []
+            for c in cids:
+                sc = comp_21d[c][wi]
+                p0, p1 = weekly_px[c][wi], weekly_px[c][wi + H]
+                if sc is not None and p0 and p1 and p0 > 0:
+                    ret = p1 / p0 - 1.0
+                    if -0.75 <= ret <= 2.5:
+                        pairs.append((c, sc, ret))
+            if len(pairs) < 25:
+                continue
+            ic = sp_ic([x[1] for x in pairs], [x[2] for x in pairs])
+            if ic is not None:
+                ics.append(ic)
+            pairs.sort(key=lambda x: x[1])
+            n = len(pairs)
+            q_sz = max(5, n // 5)
+            # Quintiles Q1..Q5
+            for qi in range(5):
+                a = int(qi * n / 5)
+                b = int((qi + 1) * n / 5)
+                q_rets[qi].append(float(np.mean([x[2] for x in pairs[a:b]])))
+
+            sel_sz = min(top_n, n // 3) if top_n else q_sz
+            short_slice = pairs[:sel_sz]
+            long_slice = pairs[-sel_sz:]
+            cur_longs = set(x[0] for x in long_slice)
+            cur_shorts = set(x[0] for x in short_slice)
+
+            # Exact single-side turnover (0..1)
+            to_l = (len(cur_longs - prev_longs) / len(cur_longs)) if prev_longs else 1.0
+            to_s = (len(cur_shorts - prev_shorts) / len(cur_shorts)) if prev_shorts else 1.0
+            to_lo_list.append(to_l)
+            to_ls_list.append(0.5 * (to_l + to_s))
+            prev_longs, prev_shorts = cur_longs, cur_shorts
+
+            rl_g = float(np.mean([x[2] for x in long_slice]))
+            rs_g = float(np.mean([x[2] for x in short_slice]))
+            bm_r = float(np.mean([x[2] for x in pairs]))
+
+            # Net returns using ACTUAL turnover * 30bps round-trip + borrow cost on short leg
+            cost_lo = to_l * COST_RT
+            cost_ls = (to_l + to_s) * COST_RT + borrow_per_p
+            rl_n = rl_g - cost_lo
+            ls_g = rl_g - rs_g
+            ls_n = ls_g - cost_ls
+
+            dates_bt.append(week_dates[wi])
+            nav_lo_gross.append(round(nav_lo_gross[-1] * (1.0 + rl_g), 4))
+            nav_lo_net.append(round(nav_lo_net[-1] * (1.0 + rl_n), 4))
+            nav_ls_gross.append(round(nav_ls_gross[-1] * (1.0 + ls_g), 4))
+            nav_ls_net.append(round(nav_ls_net[-1] * (1.0 + ls_n), 4))
+            nav_q1.append(round(nav_q1[-1] * (1.0 + rs_g), 4))
+            nav_bm.append(round(nav_bm[-1] * (1.0 + bm_r), 4))
+
+            r_lo_gross.append(rl_g); r_lo_net.append(rl_n)
+            r_ls_gross.append(ls_g); r_ls_net.append(ls_n)
+            r_bm_list.append(bm_r)
+
+        q_ann = []
+        for qi in range(5):
+            if q_rets[qi]:
+                nv = 1.0
+                for r in q_rets[qi]:
+                    nv *= (1.0 + r)
+                ann_q = ((nv ** (ppy / len(q_rets[qi]))) - 1.0) * 100.0
+                q_ann.append(round(ann_q, 2))
+            else:
+                q_ann.append(0.0)
+
+        avg_to_lo = float(np.mean(to_lo_list)) * 100.0 if to_lo_list else 0.0
+        avg_to_ls = float(np.mean(to_ls_list)) * 100.0 if to_ls_list else 0.0
+
+        return {
+            "horizon_weeks": H,
+            "periods": len(dates_bt),
+            "dates": dates_bt,
+            "ic_mean": round(float(np.mean(ics)), 4) if ics else 0.0,
+            "icir": round(float(np.mean(ics)) / max(float(np.std(ics)), 0.015), 2) if len(ics) > 2 else 0.0,
+            "ic_hit": round(sum(1 for x in ics if x > 0) / max(len(ics), 1) * 100.0, 1),
+            "avg_turnover_lo_pct": round(avg_to_lo, 1),
+            "ann_turnover_lo_x": round(avg_to_lo / 100.0 * ppy, 1),
+            "avg_turnover_ls_pct": round(avg_to_ls, 1),
+            "ann_turnover_ls_x": round(avg_to_ls / 100.0 * ppy, 1),
+            "quintiles_ann": q_ann,  # [Q1, Q2, Q3, Q4, Q5]
+            "lo_gross": calc_metrics(r_lo_gross, nav_lo_gross, ppy),
+            "lo_net": calc_metrics(r_lo_net, nav_lo_net, ppy),
+            "ls_gross": calc_metrics(r_ls_gross, nav_ls_gross, ppy),
+            "ls_net": calc_metrics(r_ls_net, nav_ls_net, ppy),
+            "bm": calc_metrics(r_bm_list, nav_bm, ppy),
+            "curves": {
+                "lo_net": nav_lo_net[1:],
+                "lo_gross": nav_lo_gross[1:],
+                "ls_net": nav_ls_net[1:],
+                "ls_gross": nav_ls_gross[1:],
+                "q1": nav_q1[1:],
+                "bm": nav_bm[1:],
+            },
+        }
+
+    horizons_out = {}
+    for H in (1, 2, 4):
+        hk_key = f"{H}W"
+        horizons_out[hk_key] = {
+            "ALL": run_horizon(H, "ALL"),
+            "A": run_horizon(H, "A"),
+            "HK": run_horizon(H, "HK"),
+            "US": run_horizon(H, "US"),
+            "TOP20_ALL": run_horizon(H, "ALL", top_n=20),
+        }
+        a = horizons_out[hk_key]["ALL"]
+        print(f"[OOS {hk_key} ALL] IC={a['ic_mean']:+.4f} ICIR={a['icir']:+.2f} | "
+              f"TO={a['avg_turnover_lo_pct']:4.1f}%/p ({a['ann_turnover_lo_x']:4.1f}x/yr) | "
+              f"LO Gross/Net={a['lo_gross']['ann_ret']:+6.2f}% / {a['lo_net']['ann_ret']:+6.2f}% (Sh {a['lo_net']['sharpe']:.2f}) | "
+              f"LS Gross/Net={a['ls_gross']['ann_ret']:+6.2f}% / {a['ls_net']['ann_ret']:+6.2f}% (Sh {a['ls_net']['sharpe']:.2f}) | "
+              f"Q1..Q5={a['quintiles_ann']}")
+
+    for mk in ("A", "HK", "US"):
+        print(f"  [{mk} 1W vs 2W vs 4W LS Net]: " + " | ".join(
+            f"{H}W: Ann {horizons_out[f'{H}W'][mk]['ls_net']['ann_ret']:+.2f}% Sh {horizons_out[f'{H}W'][mk]['ls_net']['sharpe']:.2f} (LO Net {horizons_out[f'{H}W'][mk]['lo_net']['ann_ret']:+.2f}%)"
+            for H in (1, 2, 4)
+        ))
+
+    bt_full = {
+        "schema_version": "1.0.0",
+        "generated_at": datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M"),
+        "asof": week_dates[-1],
+        "oos_range": [week_dates[OOS_START], week_dates[-2]],
+        "cost_model": "双边交易成本 30bps × 真实换手率 + 空头腿年化融券费 150bps",
+        "horizons": horizons_out,
+        "summary_17d_vs_21d": {
+            "oos_17d": summ["backtest"].get("oos_17d"),
+            "oos_21d": summ["backtest"].get("oos_opt"),
+            "oos_eq": summ["backtest"].get("oos_eq"),
+        },
+        "dimensions": summ["dimensions"],
+        "factor_stats": summ["backtest"]["factor_stats"],
+        "weights": summ["backtest"]["weights"],
+    }
+    bt_path = os.path.join(OUT_DIR, "backtest_full.json")
+    with open(bt_path, "w", encoding="utf-8") as f:
+        json.dump(bt_full, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"[Saved] {bt_path} ({os.path.getsize(bt_path)/1024:.1f} KB)")
+
+    # ===================== LIVE LONG-ONLY & LONG-SHORT TRADE RECOMMENDATIONS =====================
+    # Short-leg borrow metadata for HK & US
+    hk_si_pct = {}
+    hk_shares = short_hk.get("shares") or {}
+    for c, v in (short_hk.get("si_last") or {}).items():
+        sh = v.get("sh") if isinstance(v, dict) else v
+        tot = hk_shares.get(c)
+        if sh and tot and float(tot) > 0:
+            hk_si_pct[c] = round(float(sh) / float(tot) * 100.0, 2)
+
+    def build_trades_for_market(mkt_filter, n_lo=15, n_ls=12):
+        pool = [r for r in stocks_list if (mkt_filter == "ALL" or r["m"] == mkt_filter) and r.get("sc") is not None]
+        # 1. Long-Only Candidates: quality & risk filters (cov >= 10, fraud_quality >= 35, lockup >= 40)
+        lo_cands = []
+        for r in pool:
+            d = r.get("d") or {}
+            if r.get("cov", 0) < 10:
+                continue
+            if (d.get("fraud_quality") or 50) < 35:
+                continue
+            if (d.get("lockup") or 55) < 40:
+                continue
+            lo_cands.append(r)
+        lo_cands.sort(key=lambda x: -x["sc"])
+
+        # Apply sector diversity cap (max 30% of picks in one sector)
+        sec_cnt = defaultdict(int)
+        max_per_sec = max(3, int(n_lo * 0.30))
+        lo_picks = []
+        for r in lo_cands:
+            sec = r.get("s") or "综合"
+            if sec_cnt[sec] >= max_per_sec:
+                continue
+            sec_cnt[sec] += 1
+            lo_picks.append(r)
+            if len(lo_picks) >= n_lo:
+                break
+
+        # Inverse-volatility * excess-conviction weighting
+        raw_ws = []
+        for r in lo_picks:
+            vol = max(15.0, min(80.0, ann_vol_20d.get(r["c"], 32.0)))
+            conv = max(1.0, (r["sc"] - 50.0))
+            raw_ws.append(conv / vol)
+        tot_w = sum(raw_ws) or 1.0
+        lo_out = []
+        for r, rw in zip(lo_picks, raw_ws):
+            vol = ann_vol_20d.get(r["c"], 32.0)
+            px = r.get("px")
+            stop_px = round(px * (1.0 - min(0.15, max(0.06, vol / 100.0 * 0.35))), 2) if px else None
+            lo_out.append({
+                "c": r["c"], "dc": r["dc"], "m": r["m"], "n": r["n"], "s": r["s"],
+                "sc": r["sc"], "chg4": r.get("chg4"), "rt": r["rt"], "cov": r["cov"],
+                "px": px, "fpe": r.get("fpe"), "vol20": vol,
+                "wt": round(rw / tot_w * 100.0, 2),
+                "stop_px": stop_px,
+                "bull": r.get("bull") or [],
+                "rev": (r.get("d") or {}).get("est_revision"),
+                "tech": (r.get("d") or {}).get("technical"),
+                "fund": (r.get("d") or {}).get("fundamental"),
+            })
+
+        # 2. Long-Short Portfolio (Long Top n_ls vs Short Bottom n_ls, dollar neutral 100% L / 100% S)
+        ls_longs = lo_out[:n_ls]
+        # Re-normalize long leg to 100%
+        l_tot = sum(x["wt"] for x in ls_longs) or 1.0
+        for x in ls_longs:
+            x = dict(x)
+
+        ls_long_out = [dict(x, leg_wt=round(x["wt"] / l_tot * 100.0, 2)) for x in ls_longs]
+
+        # Short leg: lowest 21D score with cov >= 9
+        sh_cands = [r for r in pool if r.get("cov", 0) >= 9]
+        sh_cands.sort(key=lambda x: x["sc"])
+        sh_sec = defaultdict(int)
+        sh_picks = []
+        for r in sh_cands:
+            sec = r.get("s") or "综合"
+            if sh_sec[sec] >= max(3, int(n_ls * 0.30)):
+                continue
+            sh_sec[sec] += 1
+            sh_picks.append(r)
+            if len(sh_picks) >= n_ls:
+                break
+
+        sh_raw_w = [max(1.0, 50.0 - r["sc"]) / max(15.0, min(80.0, ann_vol_20d.get(r["c"], 35.0))) for r in sh_picks]
+        sh_tot = sum(sh_raw_w) or 1.0
+        ls_short_out = []
+        for r, rw in zip(sh_picks, sh_raw_w):
+            vol = ann_vol_20d.get(r["c"], 35.0)
+            note = "融券/低配规避候选" if r["m"] == "A" else (
+                f"SI {hk_si_pct[r['c']]}%" if r["c"] in hk_si_pct else "可融券/期权对冲"
+            )
+            ls_short_out.append({
+                "c": r["c"], "dc": r["dc"], "m": r["m"], "n": r["n"], "s": r["s"],
+                "sc": r["sc"], "chg4": r.get("chg4"), "rt": r["rt"], "cov": r["cov"],
+                "px": r.get("px"), "fpe": r.get("fpe"), "vol20": vol,
+                "leg_wt": round(rw / sh_tot * 100.0, 2),
+                "bear": r.get("bear") or [],
+                "rev": (r.get("d") or {}).get("est_revision"),
+                "short_note": note,
+            })
+
+        # 3. Same-Sector Market-Neutral Pairs (Top Long vs Bottom Short in identical sector & market)
+        by_ms = defaultdict(list)
+        for r in pool:
+            if r.get("cov", 0) >= 10:
+                by_ms[(r["m"], r.get("s") or "综合")].append(r)
+        pairs_out = []
+        for (mk, sec), arr in by_ms.items():
+            if len(arr) < 4:
+                continue
+            arr.sort(key=lambda x: -x["sc"])
+            L, S = arr[0], arr[-1]
+            spread = round(L["sc"] - S["sc"], 1)
+            if spread >= 14.0:
+                pairs_out.append({
+                    "m": mk, "s": sec, "spread": spread,
+                    "long": {"c": L["c"], "dc": L["dc"], "n": L["n"], "sc": L["sc"], "px": L.get("px"), "bull": (L.get("bull") or [])[:2]},
+                    "short": {"c": S["c"], "dc": S["dc"], "n": S["n"], "sc": S["sc"], "px": S.get("px"), "bear": (S.get("bear") or [])[:2]},
+                })
+        pairs_out.sort(key=lambda x: -x["spread"])
+
+        avg_l_sc = round(float(np.mean([x["sc"] for x in ls_long_out])), 1) if ls_long_out else 0.0
+        avg_s_sc = round(float(np.mean([x["sc"] for x in ls_short_out])), 1) if ls_short_out else 0.0
+        return {
+            "lo_avg_score": round(float(np.mean([x["sc"] for x in lo_out])), 1) if lo_out else 0.0,
+            "ls_long_avg": avg_l_sc,
+            "ls_short_avg": avg_s_sc,
+            "ls_spread": round(avg_l_sc - avg_s_sc, 1),
+            "long_only": lo_out,
+            "ls_long": ls_long_out,
+            "ls_short": ls_short_out,
+            "sector_pairs": pairs_out[:12],
+        }
+
+    trades_out = {
+        "schema_version": "1.0.0",
+        "generated_at": datetime.datetime.now(HKT).strftime("%Y-%m-%d %H:%M"),
+        "asof": week_dates[-1],
+        "recommended_horizon": "4周（净夏普最高，换手成本最低；短周期可选2周）",
+        "markets": {
+            "ALL": build_trades_for_market("ALL", n_lo=24, n_ls=15),
+            "A": build_trades_for_market("A", n_lo=15, n_ls=12),
+            "HK": build_trades_for_market("HK", n_lo=15, n_ls=12),
+            "US": build_trades_for_market("US", n_lo=15, n_ls=12),
+        },
+    }
+    tr_path = os.path.join(OUT_DIR, "trades.json")
+    with open(tr_path, "w", encoding="utf-8") as f:
+        json.dump(trades_out, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"[Saved] {tr_path} ({os.path.getsize(tr_path)/1024:.1f} KB)")
+
+
+if __name__ == "__main__":
+    main()

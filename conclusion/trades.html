@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多空交易推荐 · 综合结论 · HK Research Desk</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<style>
+  .mkt-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .pill{padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--ink2);font-size:12.5px;cursor:pointer;font-weight:600}
+  .pill.on{background:var(--blue,#2b5f8a);color:#fff;border-color:var(--blue,#2b5f8a)}
+  .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-bottom:16px}
+  .chip-bull{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;background:rgba(13,148,136,.13);color:#0d9488;margin:0 4px 2px 0}
+  .chip-bear{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;background:rgba(220,38,38,.13);color:#dc2626;margin:0 4px 2px 0}
+  .leg-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .leg-badge-l{padding:2px 8px;border-radius:5px;font-size:11.5px;font-weight:700;background:rgba(13,148,136,.16);color:#0d9488}
+  .leg-badge-s{padding:2px 8px;border-radius:5px;font-size:11.5px;font-weight:700;background:rgba(220,38,38,.16);color:#dc2626}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html"><i></i>综合结论 <span>21维PIT模型</span></a>
+    <nav>
+      <a href="./index.html">综合评分榜</a>
+      <a class="on" href="./trades.html">多空交易推荐</a>
+      <a href="./backtest.html">回测综合分析</a>
+    </nav>
+    <div class="asof" id="hdrAsof"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>当前 Long-Only 与 Long-Short 交易推荐 <span>基于 21 维 PIT 综合得分 · 建议调仓周期 4 周</span></h1>
+  <p class="lead">多头组合采用「21 维综合得分 + 财务质量排雷（≥35）+ 无大额解禁压力（≥40）+ 行业集中度上限 30% + 反波动率信念加权」构建；多空组合采用 100% Long / 100% Short 美元中性框架（A 股空头腿标注为融券或低配规避候选），并同步提供同市场同行业中性配对机会。</p>
+
+  <div class="mkt-bar">
+    <button class="pill on" data-mkt="ALL">全市场跨区组合</button>
+    <button class="pill" data-mkt="A">A股 (沪深300+创业板+科创50)</button>
+    <button class="pill" data-mkt="HK">港股 (港股通ADT&gt;1000万)</button>
+    <button class="pill" data-mkt="US">美股 (SPX500+NDX100)</button>
+  </div>
+
+  <div class="kpis" id="trKpis" style="margin-bottom:16px"></div>
+
+  <!-- 1. LONG ONLY -->
+  <div class="panel pad" style="margin-bottom:16px;border-left:4px solid #0d9488">
+    <div class="leg-hd">
+      <h3 style="margin:0">一、Long-Only 多头精选组合 <span class="leg-badge-l">反波动率 × 信念加权</span></h3>
+      <span class="mut" style="font-size:12px">建议持仓周期：4 周（或 2 周动态跟踪）· 含风控参考止损位</span>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>代码 / 简称</th>
+            <th>市场 / 行业</th>
+            <th class="num">21维得分</th>
+            <th class="num">4周变动</th>
+            <th class="num">建议权重</th>
+            <th class="num">参考价</th>
+            <th class="num">风控止损参考</th>
+            <th class="num">20D年化波</th>
+            <th class="num">预期修正</th>
+            <th>核心多头驱动</th>
+          </tr>
+        </thead>
+        <tbody id="loBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 2. LONG SHORT -->
+  <div class="grid-2">
+    <div class="panel pad" style="border-left:4px solid #0d9488">
+      <div class="leg-hd">
+        <h3 style="margin:0">二、Long-Short 多头腿 (100% Long)</h3>
+        <span class="leg-badge-l" id="lsLongTag">LONG LEG</span>
+      </div>
+      <div class="tblwrap">
+        <table>
+          <thead><tr><th>代码 / 简称</th><th>行业</th><th class="num">得分</th><th class="num">腿内权重</th><th class="num">参考价</th><th>多头驱动</th></tr></thead>
+          <tbody id="lsLongBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel pad" style="border-left:4px solid #dc2626">
+      <div class="leg-hd">
+        <h3 style="margin:0">Long-Short 空头腿 (100% Short)</h3>
+        <span class="leg-badge-s" id="lsShortTag">SHORT LEG</span>
+      </div>
+      <div class="tblwrap">
+        <table>
+          <thead><tr><th>代码 / 简称</th><th>行业</th><th class="num">得分</th><th class="num">腿内权重</th><th>做空/融券说明</th><th>风险拖累</th></tr></thead>
+          <tbody id="lsShortBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. SECTOR PAIRS -->
+  <div class="panel pad">
+    <div class="leg-hd">
+      <h3 style="margin:0">三、同市场同行业中性配对推荐 (Sector-Neutral Pairs)</h3>
+      <span class="mut" style="font-size:12px">剔除行业 Beta，捕捉行业内 21 维评分最大剪刀差</span>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead>
+          <tr><th>市场 / 行业</th><th class="num">多空得分差</th><th>做多标的 (Long)</th><th class="num">多头分</th><th>做空标的 (Short)</th><th class="num">空头分</th><th>核心逻辑对比</th></tr>
+        </thead>
+        <tbody id="pairBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="../header.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var DATA = null;
+  var curMkt = 'ALL';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(v, d) { return (v != null && isFinite(v)) ? Number(v).toFixed(d == null ? 1 : d) : '—'; }
+  function mktTag(m) {
+    var col = m === 'A' ? '#dc2626' : (m === 'HK' ? '#2563eb' : '#0d9488');
+    var lbl = m === 'A' ? 'A股' : (m === 'HK' ? '港股' : '美股');
+    return '<span style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:700;color:#fff;background:' + col + ';margin-right:4px">' + lbl + '</span>';
+  }
+
+  function render() {
+    if (!DATA || !DATA.markets[curMkt]) return;
+    var m = DATA.markets[curMkt];
+    document.getElementById('trKpis').innerHTML =
+      '<div class="kpi"><div class="k">Long-Only 推荐标的</div><div class="v num">' + m.long_only.length + ' 只</div><div class="s">组合均分 ' + m.lo_avg_score + ' 分</div></div>' +
+      '<div class="kpi"><div class="k">Long-Short 多空剪刀差</div><div class="v num pos">+' + m.ls_spread + ' 分</div><div class="s">多头均分 ' + m.ls_long_avg + ' vs 空头 ' + m.ls_short_avg + '</div></div>' +
+      '<div class="kpi"><div class="k">同行业配对机会</div><div class="v num">' + m.sector_pairs.length + ' 组</div><div class="s">行业中性 · 剔除板块 Beta</div></div>' +
+      '<div class="kpi"><div class="k">最优持仓周期</div><div class="v" style="font-size:15px;font-weight:700">4 周（次选 2 周）</div><div class="s">4W 多空净年化 +30.55% · 夏普 1.50</div></div>';
+
+    document.getElementById('loBody').innerHTML = m.long_only.map(function (r, i) {
+      var chg = r.chg4 != null ? ((r.chg4 > 0 ? '+' : '') + r.chg4.toFixed(1)) : '—';
+      return '<tr>' +
+        '<td class="num mut">' + (i + 1) + '</td>' +
+        '<td><a href="../ticker/?code=' + encodeURIComponent(r.c) + '"><b>' + esc(r.dc) + '</b></a> <span class="mut">' + esc(r.n) + '</span></td>' +
+        '<td>' + mktTag(r.m) + '<span class="mut" style="font-size:12px">' + esc(r.s) + '</span></td>' +
+        '<td class="num" style="color:#0d9488;font-weight:700">' + fmt(r.sc, 1) + '</td>' +
+        '<td class="num ' + ((r.chg4 || 0) >= 0 ? 'pos' : 'neg') + '">' + chg + '</td>' +
+        '<td class="num"><b>' + fmt(r.wt, 2) + '%</b></td>' +
+        '<td class="num">' + fmt(r.px, 2) + '</td>' +
+        '<td class="num neg">' + fmt(r.stop_px, 2) + '</td>' +
+        '<td class="num mut">' + fmt(r.vol20, 1) + '%</td>' +
+        '<td class="num">' + fmt(r.rev, 0) + '</td>' +
+        '<td>' + (r.bull || []).slice(0, 2).map(function (b) { return '<span class="chip-bull">' + esc(b) + '</span>'; }).join('') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    document.getElementById('lsLongTag').textContent = '均值 ' + m.ls_long_avg + ' 分 · ' + m.ls_long.length + ' 只';
+    document.getElementById('lsShortTag').textContent = '均值 ' + m.ls_short_avg + ' 分 · ' + m.ls_short.length + ' 只';
+
+    document.getElementById('lsLongBody').innerHTML = m.ls_long.map(function (r) {
+      return '<tr><td>' + mktTag(r.m) + '<a href="../ticker/?code=' + encodeURIComponent(r.c) + '"><b>' + esc(r.dc) + '</b></a> ' + esc(r.n) + '</td>' +
+        '<td class="mut" style="font-size:12px">' + esc(r.s) + '</td>' +
+        '<td class="num pos"><b>' + fmt(r.sc, 1) + '</b></td>' +
+        '<td class="num">' + fmt(r.leg_wt, 1) + '%</td>' +
+        '<td class="num">' + fmt(r.px, 2) + '</td>' +
+        '<td>' + (r.bull || []).slice(0, 1).map(function (b) { return '<span class="chip-bull">' + esc(b) + '</span>'; }).join('') + '</td></tr>';
+    }).join('');
+
+    document.getElementById('lsShortBody').innerHTML = m.ls_short.map(function (r) {
+      return '<tr><td>' + mktTag(r.m) + '<a href="../ticker/?code=' + encodeURIComponent(r.c) + '"><b>' + esc(r.dc) + '</b></a> ' + esc(r.n) + '</td>' +
+        '<td class="mut" style="font-size:12px">' + esc(r.s) + '</td>' +
+        '<td class="num neg"><b>' + fmt(r.sc, 1) + '</b></td>' +
+        '<td class="num">' + fmt(r.leg_wt, 1) + '%</td>' +
+        '<td style="font-size:11.5px;color:var(--ink2)">' + esc(r.short_note) + '</td>' +
+        '<td>' + (r.bear || []).slice(0, 1).map(function (b) { return '<span class="chip-bear">' + esc(b) + '</span>'; }).join('') + '</td></tr>';
+    }).join('');
+
+    document.getElementById('pairBody').innerHTML = m.sector_pairs.map(function (p) {
+      return '<tr><td>' + mktTag(p.m) + '<b>' + esc(p.s) + '</b></td>' +
+        '<td class="num pos"><b>+' + fmt(p.spread, 1) + '</b></td>' +
+        '<td><a href="../ticker/?code=' + encodeURIComponent(p.long.c) + '"><b>' + esc(p.long.dc) + '</b></a> ' + esc(p.long.n) + '</td>' +
+        '<td class="num pos">' + fmt(p.long.sc, 1) + '</td>' +
+        '<td><a href="../ticker/?code=' + encodeURIComponent(p.short.c) + '"><b>' + esc(p.short.dc) + '</b></a> ' + esc(p.short.n) + '</td>' +
+        '<td class="num neg">' + fmt(p.short.sc, 1) + '</td>' +
+        '<td style="font-size:11.5px"><span class="chip-bull">' + esc((p.long.bull || [])[0] || '') + '</span><span class="chip-bear">' + esc((p.short.bear || [])[0] || '') + '</span></td></tr>';
+    }).join('') || '<tr><td colspan="7" class="mut" style="text-align:center;padding:16px">当前筛选市场暂无满足剪刀差 ≥ 14 分的同行业配对</td></tr>';
+  }
+
+  document.querySelectorAll('[data-mkt]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-mkt]').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      curMkt = b.getAttribute('data-mkt');
+      render();
+    });
+  });
+
+  fetch('./data/trades.json?v=' + Date.now().toString().slice(0, -5))
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      DATA = d;
+      document.getElementById('hdrAsof').textContent = '截至 ' + d.asof;
+      render();
+    });
+})();
+</script>
+</body>
+</html>
