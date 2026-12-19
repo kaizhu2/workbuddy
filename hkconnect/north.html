@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港股通持股看板 · 北向数据（沪深股通）</title>
+<meta name="description" content="沪深股通北向数据：3年外资季度持股明细、每日北向成交总额走势、行业分布与十大活跃成交股。">
+<link rel="stylesheet" href="./style.css?v=12">
+<script src="../shared/vendor/echarts.min.js"></script>
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<script src="../shared/unified-fetch.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<style>
+.nb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:14px 0}
+.nb-kpi{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px 14px}
+.nb-kpi .k{font-size:11.5px;color:var(--dim,#64748b)}
+.nb-kpi .v{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.nb-grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;margin-bottom:16px}
+@media(max-width:900px){.nb-grid2{grid-template-columns:1fr}}
+.nb-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.nb-bar input,.nb-bar select{padding:6px 10px;border:1px solid var(--line,#cbd5e1);border-radius:7px;background:var(--panel,#fff);color:var(--ink,#0f172a);font-size:12.5px}
+.nb-pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.nb-pos{background:rgba(16,185,129,.14);color:#059669}
+.nb-neg{background:rgba(239,68,68,.14);color:#dc2626}
+.nb-neu{background:rgba(100,116,139,.12);color:var(--ink2,#475569)}
+.nb-note{font-size:12px;color:var(--dim,#64748b);line-height:1.65;background:var(--panel2,#f8fafc);border:1px solid var(--line,#e2e8f0);border-radius:8px;padding:10px 14px;margin:10px 0 16px}
+#stockModal{display:none;margin-top:14px;background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:14px}
+</style>
+</head>
+<body data-page="north">
+
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>南北向持股看板</span></a>
+    <nav id="nav">
+      <a href="./index.html">南向数据</a>
+      <a href="./north.html" class="on">北向数据</a>
+      <a href="./strategy.html">交易策略</a>
+      <a href="./ledger.html">实盘台账</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="hdmeta" id="hdmeta">加载中...</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <section style="padding-top:18px">
+    <div class="sh"><span class="en">Northbound Data</span><h2>北向数据 · 沪深股通外资持股与日频成交</h2><div class="line"></div></div>
+    <div class="nb-note" id="discNote">数据加载中...</div>
+    <div class="nb-kpis" id="kpis"></div>
+
+    <div class="nb-grid2">
+      <div class="panel pad">
+        <div style="font-weight:700;margin-bottom:8px">3 年北向日频成交总额（沪股通 + 深股通，亿元）</div>
+        <div id="mktChart" style="height:290px"></div>
+      </div>
+      <div class="panel pad">
+        <div style="font-weight:700;margin-bottom:8px">北向行业持仓分布（持股市值，亿元）</div>
+        <div id="secChart" style="height:290px"></div>
+      </div>
+    </div>
+
+    <div class="sh" style="margin-top:22px"><span class="en">Top 10 Active</span><h2>最新北向十大活跃成交股（沪股通 / 深股通）</h2><div class="line"></div></div>
+    <div class="panel pad" style="margin-bottom:18px">
+      <div class="tw"><table class="itab" id="top10Table"></table></div>
+    </div>
+
+    <div class="sh"><span class="en">3Y Quarterly Holdings</span><h2>A 股核心池北向持股明细（点击行查看 3 年季度持股走势）</h2><div class="line"></div></div>
+    <div class="panel pad">
+      <div class="nb-bar">
+        <input id="q" placeholder="搜索代码 / 简称 / 行业..." style="min-width:210px">
+        <select id="secSel"><option value="ALL">全部行业</option></select>
+        <select id="sortSel">
+          <option value="mv_yi">按持股市值排序</option>
+          <option value="rt">按占流通A股比例排序</option>
+          <option value="qoq_pct">按季度增减持%排序</option>
+          <option value="streak">按连续增持季数排序</option>
+          <option value="t10_60">按近60日十大活跃次数排序</option>
+        </select>
+        <span id="rowCnt" style="margin-left:auto;font-size:12px;color:var(--dim)"></span>
+      </div>
+      <div class="tw" style="max-height:540px;overflow:auto"><table class="itab" id="stockTable"></table></div>
+      <div id="stockModal">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <b id="modalTitle">个股 3 年北向季度持股走势</b>
+          <button class="btn" onclick="document.getElementById('stockModal').style.display='none'">收起</button>
+        </div>
+        <div id="stockChart" style="height:250px"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>数据仅供研究参考，不构成投资建议。 · HK RESEARCH DESK · 南北向持股看板</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  var DATA = null, chMkt = null, chSec = null, chStock = null;
+  function fmt(v, d){ return v == null ? '—' : Number(v).toFixed(d == null ? 2 : d); }
+  function pill(v, suf){
+    if(v == null) return '<span class="nb-pill nb-neu">—</span>';
+    var cls = v > 0 ? 'nb-pos' : (v < 0 ? 'nb-neg' : 'nb-neu');
+    return '<span class="nb-pill ' + cls + '">' + (v > 0 ? '+' : '') + Number(v).toFixed(2) + (suf || '') + '</span>';
+  }
+
+  function renderTable(){
+    if(!DATA) return;
+    var q = (document.getElementById('q').value || '').trim().toLowerCase();
+    var sec = document.getElementById('secSel').value;
+    var sk = document.getElementById('sortSel').value;
+    var rows = (DATA.stocks || []).filter(function(r){
+      if(sec !== 'ALL' && r.s !== sec) return false;
+      if(q && (r.c + ' ' + r.dc + ' ' + r.n + ' ' + r.s).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).sort(function(a, b){
+      var va = a[sk], vb = b[sk];
+      if(va == null && vb == null) return 0;
+      if(va == null) return 1; if(vb == null) return -1;
+      return vb - va;
+    });
+    document.getElementById('rowCnt').textContent = '显示 ' + rows.length + ' / ' + (DATA.stocks || []).length + ' 只';
+    var html = '<thead><tr><th>#</th><th>代码 / 简称</th><th>行业</th><th class="num">持股市值(亿)</th><th class="num">占流通A股%</th><th class="num">持股(万股)</th><th class="num">季度增减持%</th><th class="num">占比变化(pp)</th><th class="num">连续增减(季)</th><th class="num">60D十大活跃</th></tr></thead><tbody>';
+    html += rows.map(function(r, i){
+      return '<tr data-c="' + r.c + '" style="cursor:pointer">' +
+        '<td>' + (i + 1) + '</td>' +
+        '<td><b>' + r.dc + '</b> ' + r.n + '</td>' +
+        '<td>' + r.s + '</td>' +
+        '<td class="num">' + fmt(r.mv_yi, 1) + '</td>' +
+        '<td class="num">' + fmt(r.rt, 2) + '%</td>' +
+        '<td class="num">' + fmt(r.sh_w, 1) + '</td>' +
+        '<td class="num">' + pill(r.qoq_pct, '%') + '</td>' +
+        '<td class="num">' + pill(r.qoq_rt, '') + '</td>' +
+        '<td class="num">' + (r.streak > 0 ? '+' + r.streak : (r.streak || '0')) + '</td>' +
+        '<td class="num">' + (r.t10_60 || 0) + '</td>' +
+      '</tr>';
+    }).join('') + '</tbody>';
+    document.getElementById('stockTable').innerHTML = html;
+    document.querySelectorAll('#stockTable tbody tr').forEach(function(tr){
+      tr.onclick = function(){ showStock(tr.getAttribute('data-c')); };
+    });
+  }
+
+  function showStock(code){
+    var r = (DATA.stocks || []).find(function(x){ return x.c === code; });
+    var seq = (DATA.hist_q || {})[code] || [];
+    if(!r || !seq.length) return;
+    document.getElementById('stockModal').style.display = 'block';
+    document.getElementById('modalTitle').textContent = r.dc + ' ' + r.n + ' · 3 年北向（香港中央结算有限公司）季度持股变化';
+    if(!chStock) chStock = echarts.init(document.getElementById('stockChart'));
+    chStock.setOption({
+      tooltip:{trigger:'axis'},
+      legend:{data:['占流通A股比例(%)','持股数量(万股)'],bottom:0},
+      grid:{top:24,left:52,right:56,bottom:38},
+      xAxis:{type:'category',data:seq.map(function(x){return x[0];})},
+      yAxis:[{type:'value',name:'比例%'},{type:'value',name:'万股'}],
+      series:[
+        {name:'占流通A股比例(%)',type:'line',smooth:true,data:seq.map(function(x){return x[2];})},
+        {name:'持股数量(万股)',type:'bar',yAxisIndex:1,barMaxWidth:24,itemStyle:{opacity:0.45},data:seq.map(function(x){return +(x[1]/1e4).toFixed(1);})}
+      ]
+    });
+  }
+
+  WBFetch.fetchJSON('./data/northbound.json', { cacheKey: 'hkc_northbound' }).then(function(d){
+    DATA = d;
+    document.getElementById('hdmeta').textContent = '季末持股 ' + (d.asof_quarter || '') + ' · 日频成交 ' + (d.asof_daily || '');
+    document.getElementById('discNote').textContent = d.disclosure_note || '';
+
+    var md = d.market_daily || [];
+    var lastM = md.length ? md[md.length - 1] : [0, 0, 0, 0];
+    var totMv = (d.stocks || []).reduce(function(s, r){ return s + (r.mv_yi || 0); }, 0);
+    var incCnt = (d.stocks || []).filter(function(r){ return r.qoq_pct > 0; }).length;
+    var decCnt = (d.stocks || []).filter(function(r){ return r.qoq_pct < 0; }).length;
+    document.getElementById('kpis').innerHTML =
+      '<div class="nb-kpi"><div class="k">覆盖核心 A 股</div><div class="v">' + (d.counts.covered || 0) + ' / ' + (d.counts.universe_a || 0) + '</div></div>' +
+      '<div class="nb-kpi"><div class="k">核心池外资持股市值</div><div class="v">' + (totMv / 10000).toFixed(2) + ' 万亿</div></div>' +
+      '<div class="nb-kpi"><div class="k">最新日北向总成交额</div><div class="v">' + fmt(lastM[3], 1) + ' 亿</div></div>' +
+      '<div class="nb-kpi"><div class="k">最新季增持 / 减持</div><div class="v">' + incCnt + ' / ' + decCnt + '</div></div>' +
+      '<div class="nb-kpi"><div class="k">北向 NB11 策略 OOS LS</div><div class="v">' + (d.strategy && d.strategy.ls ? '+' + d.strategy.ls.ann + '% (Sh ' + d.strategy.ls.sharpe + ')' : '—') + '</div></div>';
+
+    // Market turnover chart
+    chMkt = echarts.init(document.getElementById('mktChart'));
+    chMkt.setOption({
+      tooltip:{trigger:'axis'},
+      legend:{data:['沪股通','深股通','北向合计'],bottom:0},
+      grid:{top:16,left:52,right:16,bottom:38},
+      xAxis:{type:'category',data:md.map(function(x){return x[0];})},
+      yAxis:{type:'value',name:'亿元'},
+      series:[
+        {name:'沪股通',type:'line',showSymbol:false,lineStyle:{width:1.2},data:md.map(function(x){return x[1];})},
+        {name:'深股通',type:'line',showSymbol:false,lineStyle:{width:1.2},data:md.map(function(x){return x[2];})},
+        {name:'北向合计',type:'line',showSymbol:false,lineStyle:{width:2},data:md.map(function(x){return x[3];})}
+      ]
+    });
+
+    // Sector distribution chart
+    var secs = (d.sectors || []).slice(0, 12).reverse();
+    chSec = echarts.init(document.getElementById('secChart'));
+    chSec.setOption({
+      tooltip:{trigger:'axis',axisPointer:{type:'shadow'}},
+      grid:{top:10,left:84,right:24,bottom:24},
+      xAxis:{type:'value',name:'亿元'},
+      yAxis:{type:'category',data:secs.map(function(x){return x.s;})},
+      series:[{type:'bar',data:secs.map(function(x){return x.mv_yi;}),barMaxWidth:18}]
+    });
+
+    // Top 10 active table
+    var t10 = d.top10_recent || [];
+    var tHtml = '<thead><tr><th>日期</th><th>通道</th><th>代码 / 简称</th><th class="num">收盘价</th><th class="num">涨跌幅%</th><th class="num">北向成交额(亿)</th></tr></thead><tbody>';
+    tHtml += t10.map(function(x){
+      return '<tr><td>' + x.dt + '</td><td>' + x.m + '</td><td><b>' + x.c + '</b> ' + x.n + '</td><td class="num">' + fmt(x.px, 2) + '</td><td class="num">' + pill(x.chg, '%') + '</td><td class="num">' + fmt(x.amt_yi, 2) + '</td></tr>';
+    }).join('') + '</tbody>';
+    document.getElementById('top10Table').innerHTML = tHtml;
+
+    // Populate sector select
+    var sel = document.getElementById('secSel');
+    (d.sectors || []).forEach(function(s){
+      var op = document.createElement('option'); op.value = s.s; op.textContent = s.s + ' (' + s.n + ')'; sel.appendChild(op);
+    });
+    document.getElementById('q').oninput = renderTable;
+    sel.onchange = renderTable;
+    document.getElementById('sortSel').onchange = renderTable;
+    renderTable();
+  });
+})();
+</script>
+</body>
+</html>

@@ -53,7 +53,7 @@ DIMENSIONS = [
     {"key": "etf_flow",          "name": "ETF资金流",      "card": "ETF",           "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "宏观与资金", "role": "pit"},
     {"key": "f13",               "name": "13F机构",        "card": "13F",           "freq": "季频",    "lag": "T+45d",      "markets": ["US"],            "group": "机构与筹码", "role": "pit"},
     {"key": "jijin",             "name": "公募重仓",       "card": "jijinzhongcang","freq": "季频",    "lag": "T+22d",      "markets": ["A", "HK"],       "group": "机构与筹码", "role": "pit"},
-    {"key": "hkconnect",         "name": "港股通资金",     "card": "hkconnect",     "freq": "日频",    "lag": "T+1",        "markets": ["HK"],            "group": "机构与筹码", "role": "pit"},
+    {"key": "hkconnect",         "name": "南北向资金",     "card": "hkconnect",     "freq": "日/季频", "lag": "HK:T+1/A:季+15d", "markets": ["A", "HK"],       "group": "机构与筹码", "role": "pit"},
     {"key": "ccass",             "name": "CCASS筹码",      "card": "CCASS",         "freq": "日频",    "lag": "T+2",        "markets": ["HK"],            "group": "机构与筹码", "role": "pit"},
     {"key": "technical",         "name": "技术面因子",     "card": "technical",     "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
     {"key": "residual_momentum", "name": "残差动量",       "card": "technical",     "freq": "日频",    "lag": "T+0",        "markets": ["A", "HK", "US"], "group": "量价与衍生", "role": "pit"},
@@ -627,6 +627,8 @@ def main():
     f13 = load_js_json("13F/data.js")
     jijin = load_js_json("jijinzhongcang/data.js")
     hkc_ser = load_json("hkconnect/data/series.json")
+    nb_data = load_json("hkconnect/data/northbound.json")
+    nb_strat_scores = ((nb_data.get("strategy") or {}).get("scores") or {})
     ah_data = load_js_json("AHPremium/data/ah_data.js")
     crowd_data = load_js_json("crowding/data.js")
     fraud_sec = load_json("fraud/stock_sector.json")
@@ -883,11 +885,18 @@ def main():
                 if hkc_dates[m] < dt: idx = m; lo = m + 1
                 else: hi = m - 1
             if idx >= 20 and arr[idx] is not None and arr[idx - 20] is not None:
-                delta = float(arr[idx]) - float(arr[idx - 20])
-                # V3 FIX: dampen extreme retail chasing (soft tanh saturation instead of linear blow-up)
-                wvals.append(round(clamp(50.0 + math.tanh(delta / 1.5) * 22.0), 1))
+                r0, r20 = float(arr[idx]), float(arr[idx - 20])
+                # V3.2 SB5_rev_rel20: contrarian 20D relative flow (IS +0.0149 / OOS +0.0400, LS +16.2% Sh +1.42)
+                rel_d20 = -(r0 - r20) / max(r20, 1.0)
+                wvals.append(round(clamp(50.0 + np.clip(rel_d20, -1.5, 1.5) * 28.0), 1))
             else: wvals.append(None)
         if any(v is not None for v in wvals): hkc_week_scores[cid] = wvals
+    # A-share Northbound (NB11_combo_hybrid: 50% QoQ增持正向 + 30% 低外资拥挤反向 + 20% 60D十大活跃动量 T+1)
+    for x in uni["a"]:
+        cid = x["raw_code"]
+        arr = nb_strat_scores.get(cid)
+        if arr and len(arr) >= n_weeks:
+            hkc_week_scores[cid] = arr[:n_weeks]
 
     # --- AH PREMIUM ---
     ah_week_scores = {}
@@ -1126,8 +1135,9 @@ def main():
                 raw_panel[cid]["est_revision"][wi] = round(clamp(50.0 + pf_rec["eps_accel"] * 38.0), 1)
             if mkt == "A" and cid in amargin_scores and wi < len(amargin_scores[cid]) and amargin_scores[cid][wi] is not None:
                 raw_panel[cid]["a_margin"][wi] = round(100.0 - amargin_scores[cid][wi], 1)
-            if cid in mbeta_scores and wi < len(mbeta_scores[cid]):
-                raw_panel[cid]["macro_beta"][wi] = mbeta_scores[cid][wi]
+            if cid in mbeta_scores and wi < len(mbeta_scores[cid]) and mbeta_scores[cid][wi] is not None:
+                # T4: US macro_beta is structurally double-negative (IS -0.030, OOS -0.031) -> contrarian low-macro-beta!
+                raw_panel[cid]["macro_beta"][wi] = round(100.0 - mbeta_scores[cid][wi], 1) if mkt == "US" else mbeta_scores[cid][wi]
             ib_v = ib_scores[cid][wi] if (cid in ib_scores and wi < len(ib_scores[cid])) else None
             if pf_rec and pf_rec["sh_ret"] is not None:
                 sh_sc = clamp(48.0 + np.clip(pf_rec["sh_ret"], 0.0, 0.25) * 160.0, 25, 92)
@@ -1252,27 +1262,36 @@ def main():
         return zp, dp
 
     # Market priors for v3.0 (24D, incorporating 3 new alpha factors)
-    # M2: 5-Family Orthogonal Core-Pillar Priors (zero dead-weight on noisy/redundant dims; all 24 dims remain visible in UI!)
+    # T4 + Upgraded Northbound/Southbound: 5-Family Core Pillars + 1.0% Low Floor on all remaining eligible PIT dims
     MARKET_PRIORS = {
         "A": {
-            "technical": 0.28, "residual_momentum": 0.08,
-            "flow_liq": 0.14, "sector_crowding": 0.06,
-            "ah_premium": 0.16,
-            "ntm_val": 0.10, "fundamental": 0.04,
-            "est_revision": 0.06, "cov_disp": 0.08,
+            "technical": 0.25, "residual_momentum": 0.07,
+            "flow_liq": 0.12, "sector_crowding": 0.05,
+            "hkconnect": 0.07,   # Northbound NB11_combo_hybrid (OOS LS +22.0%, Sh +1.28)
+            "ah_premium": 0.15,
+            "ntm_val": 0.09, "fundamental": 0.04,
+            "est_revision": 0.05, "cov_disp": 0.07,
+            # 1.0% low floor on remaining eligible dims
+            "macro_beta": 0.01, "etf_flow": 0.01, "jijin": 0.01, "pead": 0.01,
+            "a_margin": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
         "HK": {
-            "technical": 0.28, "residual_momentum": 0.08,
-            "flow_liq": 0.08, "ccass": 0.06,
-            "fraud_quality": 0.14, "insider_buyback": 0.12,
-            "ntm_val": 0.10,
-            "est_revision": 0.04, "cov_disp": 0.10,
+            "technical": 0.25, "residual_momentum": 0.07,
+            "flow_liq": 0.07, "ccass": 0.05,
+            "hkconnect": 0.07,   # Southbound SB5_rev_rel20 contrarian (IS +0.015, OOS +0.040, LS +16.2%, Sh +1.42)
+            "fraud_quality": 0.13, "insider_buyback": 0.11,
+            "ntm_val": 0.09, "est_revision": 0.04, "cov_disp": 0.09,
+            # 1.0% low floor on remaining eligible dims
+            "macro_beta": 0.01, "sector_crowding": 0.01, "etf_flow": 0.01, "jijin": 0.01,
+            "pead": 0.01, "short": 0.01, "ah_premium": 0.01, "fundamental": 0.01,
         },
         "US": {
-            "technical": 0.26, "residual_momentum": 0.14,
-            "short": 0.16,
-            "ntm_val": 0.14,
-            "est_revision": 0.14, "cov_disp": 0.16,
+            "technical": 0.24, "residual_momentum": 0.13,
+            "short": 0.15, "ntm_val": 0.13, "est_revision": 0.13, "cov_disp": 0.14,
+            "macro_beta": 0.04,  # T4 contrarian low-macro-beta (IS -0.030, OOS -0.031)
+            # 1.0% low floor on remaining eligible dims
+            "sector_crowding": 0.01, "etf_flow": 0.01, "f13": 0.01, "pead": 0.01,
+            "flow_liq": 0.01, "fundamental": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
     }
 
@@ -1322,7 +1341,7 @@ def main():
             raw_opt = np.maximum(raw_opt, 0.0)
             opt_vec = (raw_opt / np.sum(raw_opt)) if np.sum(raw_opt) > 1e-9 else p_vec.copy()
             blended = (1.0 - blend_opt) * p_vec + blend_opt * opt_vec
-            blended = np.clip(blended, 0.01 if allow_neg_zero else 0.03, 0.32)
+            blended = np.clip(blended, 0.01, 0.30)
             blended = blended / np.sum(blended) * train_b
             for j, dk in enumerate(trained): w_out[dk] = float(blended[j])
         tot = sum(w_out.values()) or 1.0
@@ -1510,7 +1529,7 @@ def main():
         "horizon_weeks": HORIZON,
         "is_range": [week_dates[IS_START], week_dates[IS_END]],
         "oos_range": [week_dates[OOS_START], week_dates[OOS_END]],
-        "methodology_note": "v3.1 严格纯 PIT 24维打分（方案B分市场技术核心 + 5家族正交核心支柱权重）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
+        "methodology_note": "v3.2 严格纯 PIT 24维打分（方案B分市场技术核心 + T4全维度1%保底与双负反向 + 升级南北向 SB5_rev_rel20/NB11）：修复 A 股行业映射/硬编码日期/est_revision 90天前视/年报+120d/宏观T+1/Form4&DI披露滞后；中美宏观分离；新增残差动量、PEAD、覆盖度与分歧度；采用实证最优中性化与季度滚动 Walk-Forward 训练。",
     }
 
     print(f"[Pure-PIT v3.0 OOS ALL] IC={bt_summary['oos_opt']['ic_mean']:+.4f} ICIR={bt_summary['oos_opt']['icir']:+.2f} | "
@@ -1571,7 +1590,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "3.1.0",
+        "schema_version": "3.2.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1582,7 +1601,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "3.1.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "3.2.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }

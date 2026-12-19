@@ -26,6 +26,7 @@
     <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>港股通持股看板</span></a>
     <nav id="nav">
       <a href="./index.html">南向数据</a>
+      <a href="./north.html">北向数据</a>
       <a href="./strategy.html" class="on">交易策略</a>
       <a href="./ledger.html">实盘台账</a>
     </nav>
@@ -58,6 +59,33 @@
         <div id="btStat" class="ibox"><div class="l">回测摘要（非重叠 10 日调仓）</div><div class="v" id="btStatV">—</div><div class="s" id="btStatS"></div></div>
       </div>
       <div class="tw" style="margin-top:14px"><table class="itab" id="btTable"></table></div>
+    </div>
+  </section>
+
+
+  <!-- ============ 北向交易策略与南北向升级回测 ============ -->
+  <section id="nb-strategy">
+    <div class="sh" style="margin-top:30px"><span class="en">Northbound Strategy &amp; Signal Upgrade</span><h2>北向交易策略（NB11 混合模型）与南向拥挤反向升级</h2><div class="line"></div></div>
+    <p class="sub" id="nbStratSub">北向（A股）采用 <b>NB11 混合模型</b>：<b>50% 外资季度持股增速（正向，Q+15d PIT）+ 30% 低外资拥挤度（反向避雷重仓白马）+ 20% 近 60 日十大活跃正动量（T+1）</b>；南向（港股）24 维合成端同步升级为 <b>SB5_rev_rel20</b>（20 日相对持股增速反向），消除中小盘脉冲追涨拥挤。</p>
+    <div class="panel pad">
+      <div class="igrid" style="margin-bottom:14px">
+        <div id="nbBtChart" style="height:310px"></div>
+        <div class="ibox">
+          <div class="l">北向 NB11 样本外回测（4周非重叠 · 30bps）</div>
+          <div class="v" id="nbStatV">—</div>
+          <div class="s" id="nbStatS">加载中...</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div>
+          <div style="font-weight:700;margin-bottom:6px">北向最新看多 Top 10（NB11 高分）</div>
+          <div class="tw"><table class="itab" id="nbLongTable"></table></div>
+        </div>
+        <div>
+          <div style="font-weight:700;margin-bottom:6px">北向最新规避 Top 5（高拥挤 / 减持）</div>
+          <div class="tw"><table class="itab" id="nbAvoidTable"></table></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -98,5 +126,47 @@
 
 <script src="./app.js?v=12"></script>
 <script src="./enhance.js?v=2"></script>
+
+<script>
+(function(){
+  WBFetch.fetchJSON('./data/northbound.json', { cacheKey: 'hkc_northbound' }).then(function(d){
+    var st = d && d.strategy;
+    if(!st) return;
+    document.getElementById('nbStatV').textContent = 'LS +' + st.ls.ann + '% · Sh ' + st.ls.sharpe;
+    document.getElementById('nbStatS').innerHTML =
+      'OOS 区间：' + (st.oos_range || []).join(' ~ ') + '<br>' +
+      'IC 均值：<b>' + (st.ic_mean >= 0 ? '+' : '') + st.ic_mean.toFixed(4) + '</b>（ICIR ' + st.icir + '）<br>' +
+      '多头年化：<b>+' + st.lo.ann + '%</b>（Sharpe ' + st.lo.sharpe + '，MDD ' + st.lo.mdd + '%）<br>' +
+      '多空年化：<b>+' + st.ls.ann + '%</b>（胜率 ' + st.ls.win + '%，MDD ' + st.ls.mdd + '%）<br>' +
+      '<span style="color:var(--dim)">' + (st.sb_upgrade_note || '') + '</span>';
+
+    var c = st.curve || {};
+    var ch = echarts.init(document.getElementById('nbBtChart'));
+    ch.setOption({
+      tooltip:{trigger:'axis'},
+      legend:{data:['北向多头(Top20%)','北向多空(LS净值)','A股等权基准'],bottom:0},
+      grid:{top:18,left:48,right:18,bottom:38},
+      xAxis:{type:'category',data:c.dates || []},
+      yAxis:{type:'value',min:'dataMin'},
+      series:[
+        {name:'北向多头(Top20%)',type:'line',showSymbol:false,lineStyle:{width:2},data:c.long || []},
+        {name:'北向多空(LS净值)',type:'line',showSymbol:false,lineStyle:{width:2.4},data:c.ls || []},
+        {name:'A股等权基准',type:'line',showSymbol:false,lineStyle:{width:1.4,type:'dashed'},data:c.bench || []}
+      ]
+    });
+
+    function renderPickTab(elId, rows){
+      var h = '<thead><tr><th>代码/简称</th><th>行业</th><th class="num">NB11分</th><th class="num">持股%</th><th class="num">季增减%</th><th class="num">60D十大</th></tr></thead><tbody>';
+      h += (rows || []).map(function(r){
+        return '<tr><td><b>' + r.dc + '</b> ' + r.n + '</td><td>' + r.s + '</td><td class="num"><b>' + r.sc.toFixed(1) + '</b></td><td class="num">' + r.rt.toFixed(2) + '%</td><td class="num">' + (r.qoq != null ? (r.qoq > 0 ? '+' : '') + r.qoq + '%' : '—') + '</td><td class="num">' + (r.t10 || 0) + '</td></tr>';
+      }).join('') + '</tbody>';
+      document.getElementById(elId).innerHTML = h;
+    }
+    renderPickTab('nbLongTable', st.picks_long);
+    renderPickTab('nbAvoidTable', st.picks_avoid);
+  });
+})();
+</script>
+
 </body>
 </html>

@@ -48,6 +48,9 @@ jobs:
       - name: 3d 刷新3年PIT残差动量、PEAD与分析师覆盖分歧度 (resmom_pead & cov_disp_3y)
         run: python3 tools/build_resmom_pead.py || echo "warn: resmom/pead/cov_disp partial"
 
+      - name: 3e 刷新3年北向持股、日频成交与NB11策略回测 (hkconnect/data/northbound.json)
+        run: python3 tools/build_northbound.py || echo "warn: northbound partial"
+
       - name: 4/7 重算 24 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
         run: python3 -m tools.build_factor_engine
 
@@ -86,6 +89,7 @@ jobs:
             macro/data/china_us_macro_3y.json \
             technical/data/resmom_pead.json \
             revisions/data/cov_disp_3y.json \
+            hkconnect/data/northbound.json \
             conclusion/data/summary.json \
             conclusion/data/summary_top.json \
             conclusion/data/hist_a.json \
