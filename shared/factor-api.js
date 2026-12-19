@@ -56,6 +56,9 @@
           if (st.dc) _stockMap[st.dc.toUpperCase()] = st;
         });
         return d;
+      }).catch(function (err) {
+        _summaryPromise = null;
+        throw err;
       });
     return _summaryPromise;
   }
@@ -64,11 +67,14 @@
     var mk = String(mkt || '').toUpperCase();
     if (!_histPromises[mk]) {
       var hUrl = basePath() + 'hist_' + mk.toLowerCase() + '.json';
-      _histPromises[mk] = global.WBFetch
-        ? global.WBFetch.fetchJSON(hUrl, { timeoutMs: 30000 })
+      _histPromises[mk] = (global.WBFetch
+        ? global.WBFetch.fetchJSON(hUrl, { timeoutMs: 45000 })
         : fetch(hUrl).then(function (r) {
             if (!r.ok) throw new Error('hist_' + mk.toLowerCase() + '.json HTTP ' + r.status);
             return r.json();
+          })).catch(function (err) {
+            _histPromises[mk] = null;
+            throw err;
           });
     }
     return _histPromises[mk];
