@@ -318,6 +318,7 @@ def main():
         },
         "dimensions": summ["dimensions"],
         "factor_stats": summ["backtest"]["factor_stats"],
+        "factor_stats_by_market": summ["backtest"].get("factor_stats_by_market") or {},
         "weights": summ["backtest"]["weights"],
     }
     bt_path = os.path.join(OUT_DIR, "backtest_full.json")

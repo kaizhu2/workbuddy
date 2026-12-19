@@ -121,7 +121,7 @@
     <div class="tblwrap">
       <table>
         <thead>
-          <tr><th>维度名称</th><th>来源卡片</th><th>频率 / PIT滞后</th><th>适用市场</th><th class="num">IS IC</th><th class="num">IS ICIR</th><th class="num">OOS IC</th><th class="num">OOS ICIR</th><th class="num">OOS胜率</th><th class="num">模型权重</th></tr>
+          <tr><th>维度名称</th><th>来源卡片</th><th>频率 / PIT滞后</th><th>适用市场</th><th class="num">IS IC</th><th class="num">IS ICIR</th><th class="num">OOS IC</th><th class="num">OOS ICIR</th><th class="num">OOS胜率</th><th class="num">A股权重</th><th class="num">港股权重</th><th class="num">美股权重</th></tr>
         </thead>
         <tbody id="facBody"></tbody>
       </table>
@@ -170,7 +170,10 @@
 
     document.getElementById('facBody').innerHTML = (BT.dimensions || []).map(function (dm) {
       var st = (BT.factor_stats || {})[dm.key] || {};
-      var w = ((BT.weights || {}).ALL || {})[dm.key] || 0;
+      var wa = ((BT.weights || {}).A || {})[dm.key] || 0;
+      var wh = ((BT.weights || {}).HK || {})[dm.key] || 0;
+      var wu = ((BT.weights || {}).US || {})[dm.key] || 0;
+      var fw = function (v) { return v > 0 ? '<b>' + (v * 100).toFixed(1) + '%</b>' : '<span class="mut">—</span>'; };
       return '<tr><td><b>' + esc(dm.name) + '</b> <span class="mut" style="font-size:11px">(' + dm.key + ')</span></td>' +
         '<td>' + esc(dm.card) + '</td><td>' + esc(dm.freq + ' · ' + dm.lag) + '</td><td>' + esc(dm.markets.join('/')) + '</td>' +
         '<td class="num">' + (st.is_ic != null ? st.is_ic.toFixed(4) : '—') + '</td>' +
@@ -178,7 +181,7 @@
         '<td class="num ' + ((st.oos_ic || 0) > 0 ? 'pos' : ((st.oos_ic || 0) < 0 ? 'neg' : '')) + '">' + (st.oos_ic != null ? st.oos_ic.toFixed(4) : '—') + '</td>' +
         '<td class="num">' + (st.oos_icir != null ? st.oos_icir.toFixed(2) : '—') + '</td>' +
         '<td class="num">' + (st.oos_hit != null ? st.oos_hit.toFixed(1) + '%' : '—') + '</td>' +
-        '<td class="num"><b>' + (w * 100).toFixed(1) + '%</b></td></tr>';
+        '<td class="num">' + fw(wa) + '</td><td class="num">' + fw(wh) + '</td><td class="num">' + fw(wu) + '</td></tr>';
     }).join('');
   }
 

@@ -72,7 +72,7 @@ DIMENSIONS = [
     {"key": "insider_buyback", "name": "内部人与回购","card": "announcement", "freq": "事件", "lag": "T+0",    "markets": ["A", "HK", "US"], "group": "事件与催化", "role": "event"},
 ]
 DIM_KEYS = [d["key"] for d in DIMENSIONS]
-EVENT_DIMS = {"lockup", "event_ann", "insider_buyback"}
+EVENT_DIMS = {"lockup", "event_ann"}
 CONT_DIMS = [d["key"] for d in DIMENSIONS if d["role"] in ("pit", "live_only")]
 
 
@@ -180,12 +180,38 @@ def rank_normal_z(val_dict):
     return {valid[idx][0]: float(z[idx]) for idx in range(n)}
 
 
+FIN_SECTORS = ("金融", "银行", "保险", "证券", "非银", "financial", "bank", "insur")
+
+
+def is_financial_sector(sec):
+    s = str(sec or "").lower()
+    return any(k in s for k in FIN_SECTORS)
+
+
+def load_sector_map():
+    """Real industry sector mapping from fraud/stock_sector.json (restores A-share cross-industry crowding)."""
+    fs = load_json("fraud/stock_sector.json")
+    out = {}
+    for k, v in fs.items():
+        if ":" in k:
+            mkt, code = k.split(":", 1)
+            sec = v.get("sector") or v.get("industry")
+            if sec and sec not in ("未知", "综合", "Other", "N/A"):
+                out[(mkt, norm_cid(code))] = sec
+    return out
+
+
 def load_pit_financials(stocks):
     """
-    Load REAL historical quarterly/annual PIT financials from compare/fin-idx-*.json & fin-data.json.
-    Returns: cid -> list of (eff_date_iso, fund_raw_score, eps_val) sorted by eff_date_iso.
+    Load rich historical quarterly/annual PIT financials from compare/fin-idx-*.json & fin-data.json.
+    Computes strictly PIT (eff_date <= dt):
+      - fund_v3: 4-pillar institutional fundamental score (aligned with fundamental/engine.js fea5553, orthogonal to val/rev)
+      - eps: for PIT earnings yield
+      - fraud_pit: Sloan Accrual + Beneish DSRI/GMI + Leverage discipline
+      - eps_accel: QoQ/YoY EPS or Op-profit growth acceleration for historical PIT est_revision
+      - sh_ret: (buyback + dividendPaid) / revenue shareholder yield proxy
     """
-    pit_fin = defaultdict(list)
+    pit_raw = defaultdict(dict)
     files = [
         "compare/fin-idx-shsz300.json",
         "compare/fin-idx-spx500.json",
@@ -193,11 +219,9 @@ def load_pit_financials(stocks):
         "compare/fin-idx-hstech.json",
         "compare/fin-data.json",
     ]
-    seen_key = set()
     for fn in files:
         obj = load_json(fn)
-        st_dict = obj.get("stocks") or {}
-        for raw_k, sobj in st_dict.items():
+        for raw_k, sobj in (obj.get("stocks") or {}).items():
             cid = norm_cid(raw_k)
             if cid not in stocks:
                 continue
@@ -205,42 +229,148 @@ def load_pit_financials(stocks):
             data = sobj.get("data") or sobj
             if not periods or not isinstance(data, dict):
                 continue
-            roes = data.get("roe") or []
-            revgs = data.get("revenueGrowth") or []
-            gms = data.get("grossMargin") or []
-            oms = data.get("operatingMargin") or []
-            epss = data.get("eps") or []
+            def arr(name):
+                return data.get(name) or []
+            roes, roas, roics = arr("roe"), arr("roa"), arr("roic")
+            revs, revgs, opgs, epsgs = arr("revenue"), arr("revenueGrowth"), arr("opGrowth"), arr("epsGrowth")
+            gms, oms, nms = arr("grossMargin"), arr("operatingMargin"), arr("netMargin")
+            epss, nis, fcfs = arr("eps"), arr("netIncome"), arr("fcf")
+            tas, dars, recs = arr("totalAssets"), arr("debtAssetRatio"), arr("receivables")
+            buys, divs = arr("buyback"), arr("dividendPaid")
+
+            def gv(a, i):
+                return float(a[i]) if i < len(a) and isinstance(a[i], (int, float)) and not math.isnan(a[i]) else None
+
+            def norm_pct(v, thresh=1.5):
+                if v is None:
+                    return None
+                return v / 100.0 if abs(v) > thresh else v
+
             for idx, per in enumerate(periods):
                 eff = period_effective_date(per)
-                if (cid, eff) in seen_key:
+                if eff in pit_raw[cid]:
                     continue
-                parts = []
-                def gv(arr):
-                    return float(arr[idx]) if idx < len(arr) and isinstance(arr[idx], (int, float)) and not math.isnan(arr[idx]) else None
-                roe = gv(roes)
-                rvg = gv(revgs)
-                gm = gv(gms)
-                om = gv(oms)
-                eps = gv(epss)
-                # Normalize percentage vs decimal (compare stores some in % like 15.2 or 0.152)
-                if roe is not None:
-                    r_v = roe / 100.0 if abs(roe) > 1.5 else roe
-                    parts.append(max(-0.5, min(0.6, r_v)) * 100.0)
-                if rvg is not None:
-                    g_v = rvg / 100.0 if abs(rvg) > 2.5 else rvg
-                    parts.append(max(-0.4, min(0.8, g_v)) * 80.0)
-                if om is not None:
-                    o_v = om / 100.0 if abs(om) > 1.5 else om
-                    parts.append(max(-0.3, min(0.5, o_v)) * 70.0)
-                if gm is not None:
-                    gm_v = gm / 100.0 if abs(gm) > 1.5 else gm
-                    parts.append(max(0.0, min(0.9, gm_v)) * 30.0)
-                if parts or eps is not None:
-                    seen_key.add((cid, eff))
-                    pit_fin[cid].append((eff, (sum(parts) / len(parts)) if parts else None, eps))
-    for cid in pit_fin:
-        pit_fin[cid].sort(key=lambda x: x[0])
-    print(f"[PIT Financials] Loaded true historical PIT financials for {len(pit_fin)} stocks")
+                pit_raw[cid][eff] = {
+                    "eff": eff,
+                    "roe": norm_pct(gv(roes, idx), 1.5),
+                    "roa": norm_pct(gv(roas, idx), 1.5),
+                    "roic": norm_pct(gv(roics, idx), 1.5),
+                    "rev": gv(revs, idx),
+                    "rev_g": norm_pct(gv(revgs, idx), 2.5),
+                    "op_g": norm_pct(gv(opgs, idx), 2.5),
+                    "eps_g": norm_pct(gv(epsgs, idx), 2.5),
+                    "gm": norm_pct(gv(gms, idx), 1.5),
+                    "om": norm_pct(gv(oms, idx), 1.5),
+                    "nm": norm_pct(gv(nms, idx), 1.5),
+                    "eps": gv(epss, idx),
+                    "ni": gv(nis, idx),
+                    "fcf": gv(fcfs, idx),
+                    "ta": gv(tas, idx),
+                    "dar": norm_pct(gv(dars, idx), 1.5),
+                    "rec": gv(recs, idx),
+                    "buy": gv(buys, idx),
+                    "div": gv(divs, idx),
+                }
+
+    pit_fin = defaultdict(list)
+    for cid, emap in pit_raw.items():
+        seq = [emap[k] for k in sorted(emap.keys())]
+        is_fin = is_financial_sector(stocks[cid]["sector"])
+        for i, cur in enumerate(seq):
+            prev = seq[i - 1] if i > 0 else None
+            # 1) Growth (25%)
+            g_parts = []
+            if cur["rev_g"] is not None: g_parts.append(clamp(46.0 + np.clip(cur["rev_g"], -0.4, 0.8) * 170.0, 15, 95))
+            eg = cur["eps_g"] if cur["eps_g"] is not None else cur["op_g"]
+            if eg is not None: g_parts.append(clamp(46.0 + np.clip(eg, -0.5, 1.0) * 140.0, 15, 95))
+            s_growth = sum(g_parts) / len(g_parts) if g_parts else None
+
+            # 2) Profitability & Margin Moat Trend (25%)
+            p_parts = []
+            prof_m = cur["roic"] if (not is_fin and cur["roic"] is not None) else cur["roe"]
+            if prof_m is not None:
+                spread = prof_m - (0.10 if is_fin else 0.08)
+                p_parts.append(clamp(54.0 + np.clip(spread, -0.25, 0.35) * 240.0, 15, 96))
+            if cur["roa"] is not None:
+                p_parts.append(clamp(45.0 + np.clip(cur["roa"], -0.15, 0.25) * 220.0, 15, 95))
+            s_prof = sum(p_parts) / len(p_parts) if p_parts else None
+            if s_prof is not None and prev is not None:
+                if cur["gm"] is not None and prev["gm"] is not None:
+                    s_prof = clamp(s_prof + np.clip((cur["gm"] - prev["gm"]) * 180.0, -8.0, 8.0), 15, 98)
+                elif cur["om"] is not None and prev["om"] is not None:
+                    s_prof = clamp(s_prof + np.clip((cur["om"] - prev["om"]) * 160.0, -8.0, 8.0), 15, 98)
+
+            # 3) Cash Generation & Shareholder Return (25%, financial-sector adapted)
+            fcf_m = (cur["fcf"] / cur["rev"]) if (cur["fcf"] is not None and cur["rev"] and cur["rev"] > 0) else None
+            fcf_ni = (cur["fcf"] / cur["ni"]) if (cur["fcf"] is not None and cur["ni"] and cur["ni"] > 0) else None
+            sh_ret = None
+            if cur["rev"] and cur["rev"] > 0:
+                tot_ret = abs(cur["buy"] or 0.0) + abs(cur["div"] or 0.0)
+                if tot_ret > 0:
+                    sh_ret = tot_ret / cur["rev"]
+            c_parts = []
+            if is_fin:
+                if cur["roe"] is not None: c_parts.append(clamp(42.0 + np.clip(cur["roe"], -0.2, 0.3) * 240.0, 20, 94))
+                if sh_ret is not None: c_parts.append(clamp(48.0 + np.clip(sh_ret, 0.0, 0.25) * 180.0, 25, 94))
+            else:
+                if fcf_m is not None: c_parts.append(clamp(48.0 + np.clip(fcf_m, -0.3, 0.4) * 190.0, 15, 95))
+                if fcf_ni is not None: c_parts.append(clamp(40.0 + np.clip(fcf_ni, 0.0, 1.6) * 34.0, 15, 94))
+                if sh_ret is not None: c_parts.append(clamp(48.0 + np.clip(sh_ret, 0.0, 0.25) * 160.0, 25, 94))
+            s_cash = sum(c_parts) / len(c_parts) if c_parts else None
+
+            # 4) Financial Fortress & Piotroski F-Score PIT (25%, financial leverage exempted)
+            f_pts, f_n = 0, 0
+            if cur["roa"] is not None: f_n += 1; f_pts += (1 if cur["roa"] > 0 else 0)
+            if cur["fcf"] is not None: f_n += 1; f_pts += (1 if cur["fcf"] > 0 else 0)
+            if cur["fcf"] is not None and cur["ni"] is not None: f_n += 1; f_pts += (1 if cur["fcf"] > cur["ni"] else 0)
+            if prev is not None:
+                if cur["roa"] is not None and prev["roa"] is not None: f_n += 1; f_pts += (1 if cur["roa"] > prev["roa"] else 0)
+                if not is_fin and cur["dar"] is not None and prev["dar"] is not None: f_n += 1; f_pts += (1 if cur["dar"] <= prev["dar"] else 0)
+                if cur["gm"] is not None and prev["gm"] is not None: f_n += 1; f_pts += (1 if cur["gm"] >= prev["gm"] else 0)
+                if cur["rev"] and cur["ta"] and prev["rev"] and prev["ta"] and cur["ta"] > 0 and prev["ta"] > 0:
+                    f_n += 1; f_pts += (1 if (cur["rev"] / cur["ta"]) >= (prev["rev"] / prev["ta"]) else 0)
+            s_fort = None
+            if f_n >= 3:
+                s_fort = clamp(24.0 + (f_pts / f_n) * 70.0, 18, 95)
+                if not is_fin and cur["dar"] is not None and cur["dar"] > 0.72:
+                    s_fort = max(18.0, s_fort - 10.0)
+
+            valid_p = [(v, w) for v, w in ((s_growth, 0.25), (s_prof, 0.25), (s_cash, 0.25), (s_fort, 0.25)) if v is not None]
+            fund_v3 = (sum(v * w for v, w in valid_p) / sum(w for _, w in valid_p)) if valid_p else None
+
+            # True PIT Accounting / Fraud Quality (Sloan Accrual + Beneish DSRI/GMI + Leverage)
+            aq_parts = []
+            if cur["fcf"] is not None and cur["ni"] is not None and cur["ta"] and cur["ta"] > 0:
+                aq_parts.append(clamp(55.0 + np.clip((cur["fcf"] - cur["ni"]) / cur["ta"], -0.20, 0.20) * 200.0, 15, 95))
+            if prev is not None and cur["rec"] is not None and prev["rec"] is not None and cur["rev"] and prev["rev"] and cur["rev"] > 0 and prev["rev"] > 0:
+                dsri_d = (cur["rec"] / cur["rev"]) - (prev["rec"] / prev["rev"])
+                aq_parts.append(clamp(55.0 - np.clip(dsri_d, -0.15, 0.15) * 220.0, 15, 95))
+            if prev is not None and cur["gm"] is not None and prev["gm"] is not None:
+                aq_parts.append(clamp(52.0 + np.clip(cur["gm"] - prev["gm"], -0.12, 0.12) * 220.0, 15, 95))
+            if not is_fin and cur["dar"] is not None:
+                aq_parts.append(clamp(72.0 - np.clip(cur["dar"], 0.1, 0.95) * 55.0, 15, 92))
+            fraud_pit = (sum(aq_parts) / len(aq_parts)) if aq_parts else None
+
+            # Pure-PIT EPS / Operating-profit growth acceleration
+            eps_accel = None
+            if prev is not None:
+                eg0 = cur["eps_g"] if cur["eps_g"] is not None else cur["op_g"]
+                eg1 = prev["eps_g"] if prev["eps_g"] is not None else prev["op_g"]
+                if eg0 is not None and eg1 is not None:
+                    eps_accel = float(np.clip(eg0 - eg1, -0.8, 0.8))
+                elif eg0 is not None:
+                    eps_accel = float(np.clip(eg0, -0.5, 0.8)) * 0.5
+
+            if any(x is not None for x in (fund_v3, cur["eps"], fraud_pit, eps_accel, sh_ret)):
+                pit_fin[cid].append({
+                    "eff": cur["eff"],
+                    "fund": fund_v3,
+                    "eps": cur["eps"],
+                    "fraud_pit": fraud_pit,
+                    "eps_accel": eps_accel,
+                    "sh_ret": sh_ret,
+                })
+    print(f"[PIT Financials v3] Loaded rich institutional PIT financials for {len(pit_fin)} stocks")
     return pit_fin
 
 
@@ -284,9 +414,10 @@ def main():
     mbeta_data = load_json("macro/data/macro_beta.json")
     ib_data = load_json("announcement/data/insider_buyback.json")
 
+    sec_map = load_sector_map()
     stocks = {}
     for x in uni.get("a", []):
-        stocks[x["raw_code"]] = {"code": x["raw_code"], "display_code": x["code"], "market": "A", "name": x["name"], "sector": x.get("sector") or "综合", "indices": x.get("indices", [])}
+        stocks[x["raw_code"]] = {"code": x["raw_code"], "display_code": x["code"], "market": "A", "name": x["name"], "sector": sec_map.get(("A", x["raw_code"])) or x.get("sector") or "综合", "indices": x.get("indices", [])}
     for x in uni.get("hk", []):
         stocks[x["code"]] = {"code": x["code"], "display_code": f"{x['code']}.HK", "market": "HK", "name": x["name"], "sector": x.get("sector") or "综合", "industry": x.get("industry") or "", "indices": x.get("indices", [])}
     for x in uni.get("us", []):
@@ -363,7 +494,13 @@ def main():
             for wi in range(12, n_weeks):
                 hist = shares[max(0, wi - 50):wi + 1]
                 pct = sum(1 for v in hist if v <= hist[-1]) / len(hist)
-                sc_arr[wi] = round(clamp(80.0 - pct * 60.0), 1)
+                mom4 = (shares[wi] / max(shares[wi - 4], 1e-9) - 1.0)
+                if pct > 0.85 and mom4 < 0:
+                    sc_arr[wi] = round(clamp(30.0 - (pct - 0.85) * 120.0), 1)
+                elif pct > 0.85:
+                    sc_arr[wi] = round(clamp(55.0 - (pct - 0.85) * 100.0), 1)
+                else:
+                    sc_arr[wi] = round(clamp(45.0 + pct * 30.0 + np.clip(mom4, -0.3, 0.3) * 20.0), 1)
             sec_to_share[(mkt, sec)] = sc_arr
 
     # --- MACRO REGIME (context & smooth sigmoid tilt ONLY, weight = 0) ---
@@ -670,14 +807,16 @@ def main():
                 pass
         chg30, chg90 = r.get("chg30"), r.get("chg90")
         up30, dn30 = int(r.get("up30") or 0), int(r.get("dn30") or 0)
+        n_an = max(int(r.get("n_an") or (up30 + dn30) or 1), 1)
+        conf = min(1.0, math.sqrt(n_an / 5.0))
         br = ((up30 - dn30) / (up30 + dn30)) if (up30 + dn30) > 0 else 0.0
         arr = [None] * n_weeks
         for wi, dt in enumerate(week_dates):
             dto = datetime.date.fromisoformat(dt)
             age_end = (end_dt_obj - dto).days
             if age_end <= 90 and (chg30 is not None or chg90 is not None):
-                c_use = chg30 if (age_end <= 30 and chg30 is not None) else (chg90 if chg90 is not None else chg30)
-                arr[wi] = round(clamp(50.0 + np.clip(c_use, -25.0, 25.0) * 1.4 + br * 18.0), 1)
+                mag = (0.60 * chg30 + 0.40 * chg90) if (chg30 is not None and chg90 is not None) else (chg30 if chg30 is not None else chg90)
+                arr[wi] = round(clamp(50.0 + conf * (np.clip(mag, -25.0, 25.0) * 1.3 + br * 24.0)), 1)
             else:
                 sp_sig = 0.0
                 for qdt, sp in q_surps:
@@ -685,7 +824,7 @@ def main():
                     if 0 <= age <= 90:
                         sp_sig += np.clip(sp, -30.0, 40.0) * math.exp(-age / 45.0)
                 if sp_sig != 0.0:
-                    arr[wi] = round(clamp(50.0 + sp_sig * 0.9), 1)
+                    arr[wi] = round(clamp(50.0 + sp_sig * 0.95), 1)
         if any(v is not None for v in arr):
             rev_clean_scores[cid] = arr
 
@@ -732,50 +871,59 @@ def main():
 
             c_now = float(seq_px[idx]) if idx >= 0 else None
             if idx >= 20 and c_now:
-                m20 = (c_now / seq_px[idx - 20] - 1.0) if seq_px[idx - 20] > 0 else 0.0
-                m60 = (c_now / seq_px[idx - 60] - 1.0) if idx >= 60 and seq_px[idx - 60] > 0 else m20
-                ma60 = float(np.mean(seq_px[max(0, idx - 59):idx + 1]))
-                dev60 = (c_now / ma60 - 1.0) if ma60 > 0 else 0.0
-                r14 = rets[max(0, idx - 14):idx]
-                rsi = 100.0 - 100.0 / (1.0 + (float(np.mean(np.maximum(r14, 0.0))) if len(r14) else 0.0) / max(float(np.mean(np.maximum(-r14, 0.0))) if len(r14) else 1e-6, 1e-6))
-                r20 = rets[max(0, idx - 20):idx]
-                vol20 = float(np.std(r20)) * math.sqrt(252.0) if len(r20) >= 5 else 0.30
+                # V3 Technical: Skip-month 6-1 momentum + 60d low-vol + 52W high proximity + Frog-in-the-Pan - 5d overbought
+                p_skip = seq_px[idx - 10] if idx >= 10 else c_now
+                p_120 = seq_px[idx - 120] if idx >= 120 else seq_px[max(0, idx - 60)]
+                mom_6_1 = (p_skip / p_120 - 1.0) if p_120 > 0 else 0.0
+                r60 = rets[max(0, idx - 60):idx]
+                vol60 = float(np.std(r60)) * math.sqrt(252.0) if len(r60) >= 10 else 0.30
                 h250 = float(np.max(seq_px[max(0, idx - 250):idx + 1]))
                 prox = (c_now / h250) if h250 > 0 else 1.0
-                t_raw = (np.clip(m60, -0.4, 0.6) * 28.0 + np.clip(m20, -0.25, 0.35) * 18.0 +
-                         np.clip(dev60, -0.25, 0.35) * 16.0 + (50.0 - abs(rsi - 58.0)) * 0.15 +
-                         (0.35 - min(vol20, 0.8)) * 22.0 + (prox - 0.80) * 20.0)
+                r120 = rets[max(0, idx - 120):idx]
+                pos_days = (float(np.mean(r120 > 0)) - 0.5) if len(r120) >= 20 else 0.0
+                r5 = (c_now / seq_px[max(0, idx - 5)] - 1.0) if seq_px[max(0, idx - 5)] > 0 else 0.0
+                t_raw = (np.clip(mom_6_1, -0.45, 0.85) * 26.0
+                         + (0.35 - min(vol60, 0.90)) * 35.0
+                         + (prox - 0.78) * 28.0
+                         + pos_days * 24.0
+                         - np.clip(r5, -0.12, 0.15) * 25.0)
                 t_sc = round(clamp(50.0 + t_raw), 1)
                 if wi == last_wi and cid in hk_tech_v2:
                     t_sc = round(0.5 * t_sc + 0.5 * hk_tech_v2[cid], 1)
                 raw_panel[cid]["technical"][wi] = t_sc
 
-                # Flow / Liquidity
-                to20 = float(np.mean(seq_to[max(0, idx - 19):idx + 1]))
+                # V3 Flow / Liquidity: Volume-conditioned short-term reversal + 20d OBV + turnover stability
+                to20_arr = seq_to[max(0, idx - 19):idx + 1]
+                to20 = float(np.mean(to20_arr)) if len(to20_arr) else 0.0
                 to5 = float(np.mean(seq_to[max(0, idx - 4):idx + 1]))
                 vr = (to5 / to20) if to20 > 0 else 1.0
-                r5 = (c_now / seq_px[max(0, idx - 5)] - 1.0) if seq_px[max(0, idx - 5)] > 0 else 0.0
+                to_cv = (float(np.std(to20_arr)) / to20) if to20 > 0 else 1.0
                 up_to, dn_to = 1.0, 1.0
                 for j in range(max(1, idx - 19), idx + 1):
                     if seq_px[j] >= seq_px[j - 1]: up_to += seq_to[j]
                     else: dn_to += seq_to[j]
                 obv_bal = (up_to - dn_to) / (up_to + dn_to)
-                raw_panel[cid]["flow_liq"][wi] = round(clamp(50.0 + obv_bal * 32.0 + np.clip(r5, -0.15, 0.15) * min(vr, 2.5) * 45.0), 1)
+                rev_sig = -np.clip(r5, -0.15, 0.15) * min(vr, 2.2) * 40.0
+                raw_panel[cid]["flow_liq"][wi] = round(clamp(50.0 + obv_bal * 16.0 + rev_sig + (0.6 - min(to_cv, 1.8)) * 14.0), 1)
 
-            # TRUE PIT Fundamental & Historical Earnings Yield (strictly eff_date <= dt!)
+            # TRUE PIT Fundamental, Earnings Yield, Accounting Quality & EPS Acceleration (strictly eff_date <= dt!)
+            pf_rec = None
             if pf_list:
                 lo, hi, pfi = 0, len(pf_list) - 1, -1
                 while lo <= hi:
                     m = (lo + hi) // 2
-                    if pf_list[m][0] <= dt: pfi = m; lo = m + 1
+                    if pf_list[m]["eff"] <= dt: pfi = m; lo = m + 1
                     else: hi = m - 1
                 if pfi >= 0:
-                    if pf_list[pfi][1] is not None:
-                        raw_panel[cid]["fundamental"][wi] = pf_list[pfi][1]
-                    if pf_list[pfi][2] is not None and c_now and c_now > 0:
-                        ey = pf_list[pfi][2] / c_now
+                    pf_rec = pf_list[pfi]
+                    if pf_rec["fund"] is not None:
+                        raw_panel[cid]["fundamental"][wi] = pf_rec["fund"]
+                    if pf_rec["eps"] is not None and c_now and c_now > 0:
+                        ey = pf_rec["eps"] / c_now
                         if -0.5 < ey < 0.5:
                             raw_panel[cid]["ntm_val"][wi] = ey
+                    if pf_rec["fraud_pit"] is not None:
+                        raw_panel[cid]["fraud_quality"][wi] = pf_rec["fraud_pit"]
 
             # Live-only snapshot enrichment ONLY at wi == last_wi (zero historical leakage!)
             if wi == last_wi:
@@ -784,7 +932,8 @@ def main():
                 if cid in live_val_raw:
                     raw_panel[cid]["ntm_val"][wi] = live_val_raw[cid]
                 if cid in live_fraud:
-                    raw_panel[cid]["fraud_quality"][wi] = live_fraud[cid]
+                    prev_fq = raw_panel[cid]["fraud_quality"][wi]
+                    raw_panel[cid]["fraud_quality"][wi] = round(0.6 * live_fraud[cid] + 0.4 * prev_fq, 1) if prev_fq is not None else live_fraud[cid]
                 if cid in live_ccass:
                     raw_panel[cid]["ccass"][wi] = live_ccass[cid]
                 if cid in live_opt:
@@ -794,17 +943,32 @@ def main():
             if cid in jj_week_scores: raw_panel[cid]["jijin"][wi] = jj_week_scores[cid][wi]
             if cid in hkc_week_scores: raw_panel[cid]["hkconnect"][wi] = hkc_week_scores[cid][wi]
             if cid in ah_week_scores: raw_panel[cid]["ah_premium"][wi] = ah_week_scores[cid][wi]
-            if cid in rev_clean_scores: raw_panel[cid]["est_revision"][wi] = rev_clean_scores[cid][wi]
-            if mkt == "A" and cid in amargin_scores and wi < len(amargin_scores[cid]): raw_panel[cid]["a_margin"][wi] = amargin_scores[cid][wi]
-            if cid in mbeta_scores and wi < len(mbeta_scores[cid]): raw_panel[cid]["macro_beta"][wi] = mbeta_scores[cid][wi]
-            if cid in ib_scores and wi < len(ib_scores[cid]): raw_panel[cid]["insider_buyback"][wi] = ib_scores[cid][wi]
+            if cid in rev_clean_scores and rev_clean_scores[cid][wi] is not None:
+                raw_panel[cid]["est_revision"][wi] = rev_clean_scores[cid][wi]
+            elif pf_rec and pf_rec["eps_accel"] is not None:
+                raw_panel[cid]["est_revision"][wi] = round(clamp(50.0 + pf_rec["eps_accel"] * 38.0), 1)
+            # V3 A-margin: contrarian retail margin crowding (100 - raw)
+            if mkt == "A" and cid in amargin_scores and wi < len(amargin_scores[cid]) and amargin_scores[cid][wi] is not None:
+                raw_panel[cid]["a_margin"][wi] = round(100.0 - amargin_scores[cid][wi], 1)
+            if cid in mbeta_scores and wi < len(mbeta_scores[cid]):
+                raw_panel[cid]["macro_beta"][wi] = mbeta_scores[cid][wi]
+            # V3 Insider & Buyback enriched with PIT shareholder yield (promoted to continuous active factor)
+            ib_v = ib_scores[cid][wi] if (cid in ib_scores and wi < len(ib_scores[cid])) else None
+            if pf_rec and pf_rec["sh_ret"] is not None:
+                sh_sc = clamp(48.0 + np.clip(pf_rec["sh_ret"], 0.0, 0.25) * 160.0, 25, 92)
+                raw_panel[cid]["insider_buyback"][wi] = round(0.6 * ib_v + 0.4 * sh_sc, 1) if ib_v is not None else round(sh_sc, 1)
+            else:
+                raw_panel[cid]["insider_buyback"][wi] = ib_v
 
-            # Short (HK/US, T+1)
+            # V3 Short (HK/US, T+1): smoothed 15d vs 90d trend + US FINRA level penalty (no raw level penalty on HK mega-caps)
             if mkt in ("HK", "US") and sr_map:
                 srh = [v for dk, v in sr_map.items() if dk < dt]
                 if len(srh) >= 5:
-                    z_sr = (float(np.mean(srh[-60:])) - float(np.mean(srh[-5:]))) / max(float(np.std(srh[-60:])), 2.0)
-                    raw_panel[cid]["short"][wi] = round(clamp(50.0 + z_sr * 15.0), 1)
+                    m_s = float(np.mean(srh[-15:]))
+                    m_l = float(np.mean(srh[-90:]))
+                    z_sr = (m_l - m_s) / max(float(np.std(srh[-90:])), 2.0)
+                    lvl_pen = (m_s - 35.0) * 0.4 if mkt == "US" else 0.0
+                    raw_panel[cid]["short"][wi] = round(clamp(50.0 + z_sr * 12.0 - lvl_pen), 1)
 
             # Event overlays (strictly PIT, zero default penalty when no event!)
             lk_pen = 0.0
@@ -862,37 +1026,58 @@ def main():
                     arr[wi] = r
         fwd_ret[cid] = arr
 
-    # Economic prior weights (macro_regime STRICTLY = 0.0!)
-    BASE_PRIOR = {
-        "macro_regime": 0.00,
-        "macro_beta": 0.06, "sector_crowding": 0.06, "etf_flow": 0.06,
-        "f13": 0.07, "jijin": 0.06, "hkconnect": 0.06, "ccass": 0.05,
-        "technical": 0.11, "flow_liq": 0.07, "short": 0.07, "a_margin": 0.06, "option": 0.05,
-        "ah_premium": 0.05, "ntm_val": 0.11, "est_revision": 0.10, "fundamental": 0.12, "fraud_quality": 0.06,
-        "lockup": 0.0, "event_ann": 0.0, "insider_buyback": 0.0,  # Events are additive Z-overlays!
+    # ===================== INDEPENDENT PER-MARKET MODEL TRAINING (STRICTLY IS w2..78) =====================
+    # Each market has its own eligible factor set (non-applicable dims strictly = 0.0),
+    # its own structural prior, and its own Bayesian Ridge Max-ICIR covariance solver trained ONLY on IS!
+    MARKET_PRIORS = {
+        "A": {
+            "macro_beta": 0.05, "sector_crowding": 0.05, "etf_flow": 0.06,
+            "jijin": 0.07, "technical": 0.11, "flow_liq": 0.09, "a_margin": 0.08,
+            "ah_premium": 0.08, "ntm_val": 0.11, "est_revision": 0.11,
+            "fundamental": 0.09, "fraud_quality": 0.05, "insider_buyback": 0.05,
+        },
+        "HK": {
+            "macro_beta": 0.04, "sector_crowding": 0.04, "etf_flow": 0.04,
+            "jijin": 0.04, "hkconnect": 0.06, "ccass": 0.05,
+            "technical": 0.12, "flow_liq": 0.07, "short": 0.06, "option": 0.03,
+            "ah_premium": 0.05, "ntm_val": 0.11, "est_revision": 0.10,
+            "fundamental": 0.07, "fraud_quality": 0.06, "insider_buyback": 0.06,
+        },
+        "US": {
+            "macro_beta": 0.04, "sector_crowding": 0.04, "etf_flow": 0.05,
+            "f13": 0.08, "technical": 0.11, "flow_liq": 0.07, "short": 0.10, "option": 0.05,
+            "ntm_val": 0.12, "est_revision": 0.13, "fundamental": 0.09,
+            "fraud_quality": 0.06, "insider_buyback": 0.06,
+        },
     }
 
     factor_stats = {}
+    factor_stats_by_market = {}
     learned_weights = {}
-    for mkt_scope in ("ALL", "A", "HK", "US"):
+
+    for mkt_scope in ("A", "HK", "US", "ALL"):
         cids = [c for c, m in stocks.items() if mkt_scope == "ALL" or m["market"] == mkt_scope]
-        f_stat, raw_w = {}, {}
+        f_stat = {}
+        is_ic_series = {}
         for dk in DIM_KEYS:
             is_ics, oos_ics = [], []
+            is_by_w = {}
             for wi in range(IS_START, IS_END + 1):
                 xs, ys = [], []
                 for c in cids:
                     sv = z_panel[c][dk][wi] if dk != "macro_regime" else disp_panel[c][dk][wi]
-                    rv = fwd_ret[c][wi]
+                    rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
                     if sv is not None and rv is not None:
                         xs.append(sv); ys.append(rv)
                 ic = spearman_ic(xs, ys)
-                if ic is not None: is_ics.append(ic)
+                if ic is not None:
+                    is_ics.append(ic)
+                    is_by_w[wi] = ic
             for wi in range(OOS_START, OOS_END + 1):
                 xs, ys = [], []
                 for c in cids:
                     sv = z_panel[c][dk][wi] if dk != "macro_regime" else disp_panel[c][dk][wi]
-                    rv = fwd_ret[c][wi]
+                    rv = (fwd_ret.get(c) or [None] * n_weeks)[wi]
                     if sv is not None and rv is not None:
                         xs.append(sv); ys.append(rv)
                 ic = spearman_ic(xs, ys)
@@ -905,19 +1090,79 @@ def main():
                 "is_ic": round(is_m, 4), "is_icir": round(is_ir, 3),
                 "oos_ic": round(oos_m, 4), "oos_icir": round(oos_ir, 3),
                 "oos_hit": round(sum(1 for x in oos_ics if x > 0) / len(oos_ics) * 100.0, 1) if oos_ics else None,
+                "n_is": len(is_ics),
                 "n_oos": len(oos_ics),
             }
-            pr = BASE_PRIOR.get(dk, 0.0)
-            if pr <= 0:
-                raw_w[dk] = 0.0
-            else:
-                # Shrinkage IS-ICIR tilt (bounded cleanly, never lets 1 factor hijack the model!)
-                tilt = np.clip(is_ir * 0.25, -0.45, 0.60) if len(is_ics) >= 12 else 0.0
-                raw_w[dk] = pr * (1.0 + tilt)
-        tot_w = sum(raw_w.values()) or 1.0
-        learned_weights[mkt_scope] = {k: round(v / tot_w, 4) for k, v in raw_w.items()}
+            is_ic_series[dk] = is_by_w
+
         if mkt_scope == "ALL":
             factor_stats = f_stat
+            # Reference ALL weights = average of the 3 independent market models
+            all_w = {}
+            for dk in DIM_KEYS:
+                all_w[dk] = round(sum(learned_weights[m].get(dk, 0.0) for m in ("A", "HK", "US")) / 3.0, 4)
+            learned_weights["ALL"] = all_w
+            continue
+
+        factor_stats_by_market[mkt_scope] = f_stat
+        priors = MARKET_PRIORS[mkt_scope]
+        elig = [dk for dk in DIM_KEYS if priors.get(dk, 0.0) > 0]
+        # Partition eligible dims into IS-trained (>=12 IS weeks) vs live-only prior dims (e.g. ccass/option)
+        trained_dims = [dk for dk in elig if f_stat[dk]["n_is"] >= 12]
+        live_only_dims = [dk for dk in elig if f_stat[dk]["n_is"] < 12]
+
+        # Build market-specific IS IC matrix & Ledoit-Wolf shrunk covariance for trained_dims
+        w_mkt = {dk: 0.0 for dk in DIM_KEYS}
+        live_budget = sum(priors[dk] for dk in live_only_dims)
+        for dk in live_only_dims:
+            w_mkt[dk] = priors[dk]
+        train_budget = max(0.0, 1.0 - live_budget)
+
+        if trained_dims and train_budget > 0:
+            ws_list = list(range(IS_START, IS_END + 1))
+            mat = np.zeros((len(ws_list), len(trained_dims)), dtype=float)
+            mu_vec = np.zeros(len(trained_dims), dtype=float)
+            p_vec = np.array([priors[dk] for dk in trained_dims], dtype=float)
+            p_vec = p_vec / np.sum(p_vec)
+            for j, dk in enumerate(trained_dims):
+                ser = is_ic_series[dk]
+                vals = [ser[wi] for wi in ws_list if wi in ser]
+                m_ic = float(np.mean(vals)) if vals else 0.0
+                mu_vec[j] = m_ic
+                for i, wi in enumerate(ws_list):
+                    mat[i, j] = ser.get(wi, m_ic)
+            # Shrunk covariance: 50% sample cov + 50% diag + ridge tau
+            cov = np.cov(mat, rowvar=False) if len(trained_dims) > 1 else np.array([[float(np.var(mat)) + 1e-4]])
+            diag_cov = np.diag(np.diag(cov))
+            shrunk_cov = 0.50 * cov + 0.50 * diag_cov + 0.0025 * np.eye(len(trained_dims))
+            # Empirical Bayes sample-size-aware shrinkage (prevents short-window 29w overfitting)
+            n_conf = np.array([min(1.0, f_stat[dk]["n_is"] / 60.0) for dk in trained_dims], dtype=float)
+            sig_vec = np.maximum(mu_vec * n_conf, 0.003)
+            try:
+                raw_opt = np.linalg.solve(shrunk_cov, sig_vec)
+            except Exception:
+                raw_opt = sig_vec
+            raw_opt = np.maximum(raw_opt, 0.0)
+            if np.sum(raw_opt) > 1e-9:
+                opt_vec = raw_opt / np.sum(raw_opt)
+            else:
+                opt_vec = p_vec.copy()
+            # Empirical Bayes blend: 80% market-specific structural prior + 20% market-specific IS Ridge optimal
+            blended = 0.80 * p_vec + 0.20 * opt_vec
+            # Clip per-factor diversification bounds [2.5%, 16%] within market
+            blended = np.clip(blended, 0.025, 0.16)
+            blended = blended / np.sum(blended) * train_budget
+            for j, dk in enumerate(trained_dims):
+                w_mkt[dk] = float(blended[j])
+
+        # Exact normalization to 1.0000 per market
+        tot_m = sum(w_mkt.values()) or 1.0
+        learned_weights[mkt_scope] = {k: round(v / tot_m, 4) for k, v in w_mkt.items()}
+
+    print("[Independent Market Models] Learned separate weights for A / HK / US (strictly IS w2..78):")
+    for m in ("A", "HK", "US"):
+        top_w = sorted([(k, v) for k, v in learned_weights[m].items() if v > 0], key=lambda x: -x[1])[:6]
+        print(f"  {m:2s} ({sum(1 for v in learned_weights[m].values() if v > 0)} active dims): " + ", ".join(f"{k}={v*100:.1f}%" for k, v in top_w))
 
     # ===================== COMPUTE COMPOSITE Z -> MARKET-STANDARDIZED SCORE [5, 95] =====================
     comp_panel = {cid: [None] * n_weeks for cid in stocks}
@@ -959,7 +1204,7 @@ def main():
         dates_bt, nav_lo, nav_ls, nav_bm, ics, r_lo_l, r_ls_l = [], [1.0], [1.0], [1.0], [], [], []
         COST_RT = 0.0030
         for wi in range(start_w, end_w + 1, HORIZON):
-            pairs = [(comp_panel[c][wi], fwd_ret[c][wi]) for c in cids if comp_panel[c][wi] is not None and fwd_ret[c][wi] is not None]
+            pairs = [(comp_panel[c][wi], fwd_ret[c][wi]) for c in cids if c in fwd_ret and comp_panel[c][wi] is not None and fwd_ret[c][wi] is not None]
             if len(pairs) < 25: continue
             ic = spearman_ic([p[0] for p in pairs], [p[1] for p in pairs])
             if ic is not None: ics.append(ic)
@@ -995,7 +1240,7 @@ def main():
         "is_opt": eval_bt(IS_START, IS_END, "ALL"),
         "oos_opt": eval_bt(OOS_START, OOS_END, "ALL"),
         "oos_by_market": {mk: eval_bt(OOS_START, OOS_END, mk) for mk in ("A", "HK", "US")},
-        "factor_stats": factor_stats,
+        "factor_stats": factor_stats, "factor_stats_by_market": factor_stats_by_market,
         "weights": learned_weights,
         "cost_bps": 30,
         "horizon_weeks": HORIZON,
@@ -1048,7 +1293,7 @@ def main():
         rt, rk = rating_from_pct(mkt_pct_rank.get(cid))
 
         y = yfc.get(cid) or {}
-        px = weekly_close.get(cid, [None])[last_wi] or y.get("price")
+        px = (weekly_close.get(cid) or [None] * n_weeks)[last_wi] or y.get("price")
         mc = round(float(y["marketCap"]) / 1e8, 1) if isinstance(y.get("marketCap"), (int, float)) else None
         fpe = round(float(y["forwardPE"]), 1) if isinstance(y.get("forwardPE"), (int, float)) else None
 
