@@ -5,7 +5,7 @@
     "model": "存储周期模型",
     "ticker": "MU",
     "assumptions": {
-      "base_rev": 2773.6,
+      "base_rev": 2798.6,
       "bit_growth": 14.0,
       "asp_change": -4.0,
       "hbm_share": 4.0,
@@ -13,66 +13,66 @@
       "gm_2027": 68.0,
       "opex_ratio": 10.0,
       "tax_rate": 15.0,
-      "shares": 11.35,
+      "shares": 11.31,
       "fair_pe": 8.0
     },
     "effective_growth_2027": 6.4,
     "chain": [
       {
         "year": "2026E",
-        "revenue": 2773.6,
-        "gross_profit": 2238.3,
-        "op_profit": 1960.9,
-        "net_income": 1666.8,
-        "eps": 146.85
+        "revenue": 2798.6,
+        "gross_profit": 2367.6,
+        "op_profit": 2087.8,
+        "net_income": 1774.6,
+        "eps": 156.9
       },
       {
         "year": "2027E",
-        "revenue": 2952.2,
-        "gross_profit": 2007.5,
-        "op_profit": 1712.3,
-        "net_income": 1455.4,
-        "eps": 128.23
+        "revenue": 2978.8,
+        "gross_profit": 2025.6,
+        "op_profit": 1727.7,
+        "net_income": 1468.6,
+        "eps": 129.85
       },
       {
         "year": "2028E",
-        "revenue": 3056.8,
-        "gross_profit": 1895.2,
-        "op_profit": 1589.5,
-        "net_income": 1351.1,
-        "eps": 119.04
+        "revenue": 3084.3,
+        "gross_profit": 1912.3,
+        "op_profit": 1603.9,
+        "net_income": 1363.3,
+        "eps": 120.54
       }
     ],
     "scenarios": [
       {
         "name": "熊市(周期见顶)",
-        "rev": 2836.1,
-        "eps": 101.95,
+        "rev": 2861.7,
+        "eps": 103.23,
         "pe": 5.8,
-        "target": 587.2,
-        "upside": -27.2
+        "target": 594.6,
+        "upside": -26.3
       },
       {
         "name": "基准(软着陆)",
-        "rev": 2952.2,
-        "eps": 128.23,
+        "rev": 2978.8,
+        "eps": 129.85,
         "pe": 8.0,
-        "target": 1025.8,
-        "upside": 27.2
+        "target": 1038.8,
+        "upside": 28.8
       },
       {
         "name": "牛市(HBM紧缺)",
-        "rev": 3032.6,
-        "eps": 140.81,
+        "rev": 3059.9,
+        "eps": 142.58,
         "pe": 10.2,
-        "target": 1441.9,
-        "upside": 78.8
+        "target": 1460.0,
+        "upside": 81.1
       }
     ],
     "cagr_rev_26_28": 5.0,
     "anchor_check": {
-      "model_2026_rev": 2773.6,
-      "anchor_2026_rev": 2773.6,
+      "model_2026_rev": 2798.6,
+      "anchor_2026_rev": 2798.6,
       "base_year_matches": true
     }
   },
@@ -404,12 +404,12 @@
       "assumptions": {
         "rev_growth_27": 12.0,
         "rev_growth_28": -8.0,
-        "gm_26": 80.7,
+        "gm_26": 84.6,
         "gm_27": 68.0,
         "gm_28": 58.0,
         "opex_ratio": 10.0,
         "tax_rate": 15.0,
-        "shares": 11.35,
+        "shares": 11.31,
         "fair_pe": 8.0
       },
       "segment": {
@@ -421,49 +421,49 @@
       "earnings_bridge": [
         {
           "year": "2026E",
-          "revenue": 2773.6,
+          "revenue": 2798.6,
           "rev_growth": null,
-          "gm": 80.7,
-          "gross_profit": 2238.3,
-          "op_profit": 1960.9,
-          "op_margin": 70.7,
-          "net_income": 1666.8,
-          "eps": 146.85
+          "gm": 84.6,
+          "gross_profit": 2367.6,
+          "op_profit": 2087.8,
+          "op_margin": 74.6,
+          "net_income": 1774.6,
+          "eps": 156.9
         },
         {
           "year": "2027E",
-          "revenue": 3106.4,
+          "revenue": 3134.4,
           "rev_growth": 12.0,
           "gm": 68.0,
-          "gross_profit": 2112.4,
-          "op_profit": 1801.7,
+          "gross_profit": 2131.4,
+          "op_profit": 1818.0,
           "op_margin": 58.0,
-          "net_income": 1531.5,
-          "eps": 134.93
+          "net_income": 1545.3,
+          "eps": 136.63
         },
         {
           "year": "2028E",
-          "revenue": 2857.9,
+          "revenue": 2883.7,
           "rev_growth": -8.0,
           "gm": 58.0,
-          "gross_profit": 1657.6,
-          "op_profit": 1371.8,
+          "gross_profit": 1672.5,
+          "op_profit": 1384.2,
           "op_margin": 48.0,
-          "net_income": 1166.0,
-          "eps": 102.73
+          "net_income": 1176.5,
+          "eps": 104.03
         }
       ],
       "eps_bridge": {
-        "start_eps_2026": 146.85,
-        "scale_effect": 4.46,
-        "margin_effect": -48.58,
-        "end_eps_2028": 102.73
+        "start_eps_2026": 156.9,
+        "scale_effect": 4.77,
+        "margin_effect": -57.65,
+        "end_eps_2028": 104.03
       },
-      "eps_bridge_reconcile": 102.73,
+      "eps_bridge_reconcile": 104.02,
       "valuation_bridge": [
         {
           "item": "2028E 推导EPS",
-          "value": 102.73,
+          "value": 104.03,
           "unit": "美元"
         },
         {
@@ -473,7 +473,7 @@
         },
         {
           "item": "模型推导目标价",
-          "value": 821.8,
+          "value": 832.2,
           "unit": "美元"
         },
         {
@@ -483,34 +483,34 @@
         },
         {
           "item": "隐含空间",
-          "value": 1.9,
+          "value": 3.2,
           "unit": "%"
         }
       ],
       "scenarios": [
         {
           "name": "熊市",
-          "rev_2028": 2822.4,
-          "eps_2028": 101.46,
+          "rev_2028": 2847.9,
+          "eps_2028": 102.73,
           "pe": 6.0,
-          "target": 608.7,
-          "upside": -24.5
+          "target": 616.4,
+          "upside": -23.6
         },
         {
           "name": "基准",
-          "rev_2028": 2857.9,
-          "eps_2028": 102.73,
+          "rev_2028": 2883.7,
+          "eps_2028": 104.03,
           "pe": 8.0,
-          "target": 821.9,
-          "upside": 1.9
+          "target": 832.2,
+          "upside": 3.2
         },
         {
           "name": "牛市",
-          "rev_2028": 2878.5,
-          "eps_2028": 103.47,
+          "rev_2028": 2904.4,
+          "eps_2028": 104.78,
           "pe": 10.0,
-          "target": 1034.7,
-          "upside": 28.3
+          "target": 1047.8,
+          "upside": 29.9
         }
       ],
       "anchor_note": "实时锚点(2026-12-19)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
@@ -645,7 +645,7 @@
         "gm_28": 84.0,
         "opex_ratio": 45.0,
         "tax_rate": 16.0,
-        "shares": 1.91,
+        "shares": 1.9,
         "fair_pe": 25.0
       },
       "segment": {
@@ -663,7 +663,7 @@
           "op_profit": 37.3,
           "op_margin": 38.4,
           "net_income": 31.4,
-          "eps": 16.42
+          "eps": 16.5
         },
         {
           "year": "2027E",
@@ -674,7 +674,7 @@
           "op_profit": 45.7,
           "op_margin": 38.5,
           "net_income": 38.4,
-          "eps": 20.08
+          "eps": 20.18
         },
         {
           "year": "2028E",
@@ -685,20 +685,20 @@
           "op_profit": 53.2,
           "op_margin": 39.0,
           "net_income": 44.7,
-          "eps": 23.39
+          "eps": 23.51
         }
       ],
       "eps_bridge": {
-        "start_eps_2026": 16.42,
-        "scale_effect": 6.62,
+        "start_eps_2026": 16.5,
+        "scale_effect": 6.65,
         "margin_effect": 0.36,
-        "end_eps_2028": 23.39
+        "end_eps_2028": 23.51
       },
-      "eps_bridge_reconcile": 23.4,
+      "eps_bridge_reconcile": 23.51,
       "valuation_bridge": [
         {
           "item": "2028E 推导EPS",
-          "value": 23.39,
+          "value": 23.51,
           "unit": "美元"
         },
         {
@@ -708,7 +708,7 @@
         },
         {
           "item": "模型推导目标价",
-          "value": 584.8,
+          "value": 587.8,
           "unit": "美元"
         },
         {
@@ -718,7 +718,7 @@
         },
         {
           "item": "隐含空间",
-          "value": 21.6,
+          "value": 22.2,
           "unit": "%"
         }
       ],
@@ -726,26 +726,26 @@
         {
           "name": "熊市",
           "rev_2028": 116.0,
-          "eps_2028": 19.89,
+          "eps_2028": 20.0,
           "pe": 18.8,
-          "target": 373.0,
-          "upside": -22.4
+          "target": 375.0,
+          "upside": -22.0
         },
         {
           "name": "基准",
           "rev_2028": 136.4,
-          "eps_2028": 23.39,
+          "eps_2028": 23.51,
           "pe": 25.0,
-          "target": 584.8,
-          "upside": 21.6
+          "target": 587.8,
+          "upside": 22.2
         },
         {
           "name": "牛市",
           "rev_2028": 156.1,
-          "eps_2028": 26.77,
+          "eps_2028": 26.91,
           "pe": 31.2,
-          "target": 836.6,
-          "upside": 74.0
+          "target": 841.0,
+          "upside": 74.9
         }
       ],
       "anchor_note": "实时锚点(2026-12-19)：Yahoo Finance 0Y一致预期营收/现价，股本=市值÷现价反推"
