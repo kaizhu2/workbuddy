@@ -63,8 +63,14 @@ jobs:
       - name: 3i 刷新中美港股3年PIT ETF资金流策略回测 (ETF/data/backtest.json)
         run: python3 tools/build_etf_backtest.py || echo "warn - etf backtest partial"
 
+      - name: 3j 刷新美股13F与A/H公募重仓3年PIT回测 (13F & jijinzhongcang)
+        run: python3 tools/build_funds_backtest.py || echo "warn - funds backtest partial"
+
       - name: 4/7 重算 24 维 PIT 历史得分与步进权重 (conclusion/data/summary & hist)
         run: python3 -m tools.build_factor_engine
+
+      - name: 4b 同步标准化 (ticker, date) 因子库 (conclusion/data/factor_store/)
+        run: python3 -m tools.factor_store
 
       - name: 5/8 重算 1W/2W/4W 多空回测与实时交易推荐 (backtest_full & trades)
         run: python3 -m tools.build_horizon_bt_and_trades
@@ -94,6 +100,8 @@ jobs:
             peband/data/yf-consensus.json \
             peband/data/meta.json \
             peband/data/backtest.json \
+            13F/data/backtest.json \
+            jijinzhongcang/data/backtest.json \
             revisions/data/revisions.json \
             short/data/a_margin.json \
             macro/data/macro_beta.json \
@@ -110,7 +118,11 @@ jobs:
             conclusion/data/hist_us.json \
             conclusion/data/backtest_full.json \
             conclusion/data/trades.json \
-            conclusion/data/ledger.json
+            conclusion/data/ledger.json \
+            conclusion/data/factor_store/manifest.json \
+            conclusion/data/factor_store/panel_a.jsonl.gz \
+            conclusion/data/factor_store/panel_hk.jsonl.gz \
+            conclusion/data/factor_store/panel_us.jsonl.gz
           if git diff --cached --quiet; then
             echo "无数据变化，跳过提交"
             exit 0

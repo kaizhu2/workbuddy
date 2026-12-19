@@ -1,0 +1,133 @@
+{
+  "schema_version": "factor-store-v1",
+  "engine_schema_version": "4.3.0",
+  "updated_at": "2026-12-19T12:57:56Z",
+  "date_range": [
+    "2023-12-22",
+    "2026-12-18"
+  ],
+  "n_dates": 157,
+  "dimensions": [
+    "a_margin",
+    "ah_premium",
+    "ccass",
+    "cov_disp",
+    "est_revision",
+    "etf_flow",
+    "event_ann",
+    "f13",
+    "flow_liq",
+    "fraud_quality",
+    "fundamental",
+    "hkconnect",
+    "insider_buyback",
+    "jijin",
+    "lockup",
+    "macro_beta",
+    "macro_regime",
+    "ntm_val",
+    "option",
+    "pead",
+    "residual_momentum",
+    "sector_crowding",
+    "short",
+    "technical"
+  ],
+  "markets": {
+    "A": {
+      "tickers": 392,
+      "rows": 61544,
+      "file": "conclusion/data/factor_store/panel_a.jsonl.gz",
+      "size_kb": 2400.1
+    },
+    "HK": {
+      "tickers": 591,
+      "rows": 92787,
+      "file": "conclusion/data/factor_store/panel_hk.jsonl.gz",
+      "size_kb": 3271.3
+    },
+    "US": {
+      "tickers": 518,
+      "rows": 81326,
+      "file": "conclusion/data/factor_store/panel_us.jsonl.gz",
+      "size_kb": 3366.5
+    }
+  },
+  "card_registry": {
+    "ntm_val": {
+      "card": "peband",
+      "path": "peband/data/backtest.json",
+      "workflow": "factor-21d-daily.yml (step 3f)"
+    },
+    "fundamental": {
+      "card": "fundamental",
+      "path": "fundamental/data/backtest.json",
+      "workflow": "fundamental-daily.yml + factor-21d-daily.yml (step 3g)"
+    },
+    "ccass": {
+      "card": "CCASS",
+      "path": "CCASS/data/ccass_3y.json",
+      "workflow": "ccass-daily-update.yml + factor-21d-daily.yml (step 3b)"
+    },
+    "event_ann": {
+      "card": "events",
+      "path": "events/data/backtest.json",
+      "workflow": "events-update.yml + factor-21d-daily.yml (step 3h)"
+    },
+    "f13": {
+      "card": "13F",
+      "path": "13F/data/backtest.json",
+      "workflow": "update-13f.yml + factor-21d-daily.yml (step 3j)"
+    },
+    "jijin": {
+      "card": "jijinzhongcang",
+      "path": "jijinzhongcang/data/backtest.json",
+      "workflow": "update-jijin.yml + factor-21d-daily.yml (step 3j)"
+    },
+    "etf_flow": {
+      "card": "ETF",
+      "path": "ETF/data/backtest.json",
+      "workflow": "etf-data-update.yml + factor-21d-daily.yml (step 3i)"
+    },
+    "residual_momentum": {
+      "card": "technical",
+      "path": "technical/data/resmom_pead.json",
+      "workflow": "factor-21d-daily.yml (step 3d)"
+    },
+    "pead": {
+      "card": "technical",
+      "path": "technical/data/resmom_pead.json",
+      "workflow": "factor-21d-daily.yml (step 3d)"
+    },
+    "cov_disp": {
+      "card": "revisions",
+      "path": "revisions/data/cov_disp_3y.json",
+      "workflow": "factor-21d-daily.yml (step 3d)"
+    },
+    "hkconnect": {
+      "card": "hkconnect",
+      "path": "hkconnect/data/northbound.json",
+      "workflow": "hkconnect-update.yml + factor-21d-daily.yml (step 3e)"
+    },
+    "option": {
+      "card": "option",
+      "path": "option/data/hk_opt_hist.json",
+      "workflow": "options-radar-data.yml + factor-21d-daily.yml (step 3b)"
+    },
+    "a_margin": {
+      "card": "short",
+      "path": "short/data/a_margin.json",
+      "workflow": "short-update.yml + factor-21d-daily.yml (step 3/7)"
+    },
+    "macro_beta": {
+      "card": "macro",
+      "path": "macro/data/macro_beta.json",
+      "workflow": "factor-21d-daily.yml (step 3/7)"
+    },
+    "insider_buyback": {
+      "card": "announcement",
+      "path": "announcement/data/insider_buyback.json",
+      "workflow": "announcement-update.yml + factor-21d-daily.yml (step 3/7)"
+    }
+  }
+}

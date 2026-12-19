@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>13F 机构持仓 · 美股策略回测</title>
+<meta name="description" content="美股 SEC 13F 机构持仓 3 年严格 PIT（+46天法定披露滞后）行业中性回测：低机构拥挤度发现 + 多季度剔价纯股数增持。">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="../theme-dark.css">
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../shared/unified-ui.css">
+<script src="../shared/vendor/echarts.min.js"></script>
+<script src="../shared/unified-echarts.js"></script>
+<link rel="stylesheet" href="../colorscheme.css">
+<script src="../colorscheme.js"></script>
+<script src="../shared/unified-fetch.js"></script>
+<script src="../shared/l1-governance.js"></script>
+<style>
+.f13-wrap{max-width:1360px;margin:0 auto;padding:18px 20px 44px}
+.f13-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:14px 0}
+.f13-kpi{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px 14px}
+.f13-kpi .k{font-size:11.5px;color:var(--ink3,#64748b)}
+.f13-kpi .v{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.f13-card{background:var(--panel,#fff);border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.f13-card h3{margin:0 0 8px;font-size:14px}
+.f13-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.f13-grid2{grid-template-columns:1fr}}
+table.ft{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.ft th,table.ft td{padding:7px 9px;border-bottom:1px solid var(--line,#e2e8f0);text-align:left;white-space:nowrap}
+table.ft th{background:var(--panel2,#f8fafc);font-size:11.5px;color:var(--ink3,#64748b)}
+table.ft th.num,table.ft td.num{text-align:right}
+.fpill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600}
+.fhi{background:rgba(16,185,129,.14);color:#059669}
+.flo{background:rgba(239,68,68,.14);color:#dc2626}
+.fnote{font-size:12px;line-height:1.7;color:var(--ink2,#475569)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="logo" href="../index.html" title="返回主页"><i></i>HK RESEARCH DESK <span>13F 机构持仓 · 策略回测</span></a>
+    <nav id="nav" data-page="backtest">
+      <a href="./index.html">分析总览</a>
+      <a href="./lists.html">持仓列表</a>
+      <a href="./backtest.html" class="on">策略回测</a>
+      <a href="../conclusion/index.html">24维打分</a>
+    </nav>
+    <div class="asof"><span class="upd-stamp" id="meta">加载中...</span></div>
+  </div>
+</header>
+
+<div class="f13-wrap">
+  <div class="f13-card">
+    <h3>v4.3 美股 13F 机构持仓策略（严格 PIT：季度末 +46 天法定披露滞后，行业中性）</h3>
+    <div class="fnote" id="formulaBox">加载中...</div>
+  </div>
+
+  <div class="f13-kpis" id="kpis"></div>
+
+  <div class="f13-card">
+    <h3>美股 · 样本外 4 周非重叠净值曲线（扣除双边 30 bps 成本）</h3>
+    <div id="btChart" style="height:340px"></div>
+  </div>
+
+  <div class="f13-card">
+    <h3>4 种 13F 因子构建方法横向对比（IS 2024-01~2025-06 vs OOS 2025-06~2026-11，4周调仓，30bps）</h3>
+    <div style="overflow:auto"><table class="ft" id="cmpTable"></table></div>
+  </div>
+
+  <div class="f13-grid2">
+    <div class="f13-card">
+      <h3>最新低拥挤 + 持续增持多头 Top 12</h3>
+      <div style="overflow:auto"><table class="ft" id="topTable"></table></div>
+    </div>
+    <div class="f13-card">
+      <h3>最新 13F 过度拥挤 / 减持预警 Bottom 8</h3>
+      <div style="overflow:auto"><table class="ft" id="botTable"></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const fmtPct = (v, d=1) => (v==null || isNaN(v)) ? '—' : ((v>=0?'+':'') + Number(v).toFixed(d) + '%');
+  const fmtRawPct = (v, d=1) => (v==null || isNaN(v)) ? '—' : (Number(v).toFixed(d) + '%');
+  const fmtNum = (v, d=2) => (v==null || isNaN(v)) ? '—' : ((v>=0?'+':'') + Number(v).toFixed(d));
+  const fmtPlain = (v, d=1) => (v==null || isNaN(v)) ? '—' : Number(v).toFixed(d);
+  const esc = s => String(s==null?'':s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+  const fetcher = (window.WBFetch && WBFetch.fetchJSON)
+    ? (u => WBFetch.fetchJSON(u))
+    : (u => fetch(u).then(r => r.json()));
+
+  fetcher('./data/backtest.json?v=' + Date.now()).then(d => {
+    document.getElementById('meta').textContent = `Schema v${d.schema_version} · 截至 ${d.as_of} · ${d.pit_lag}`;
+    document.getElementById('formulaBox').innerHTML =
+      `<b>核心发现：</b>SEC 13F 披露滞后 45 天，简单按单季持仓市值占比变化（旧版）会混入股价自身涨跌，且高度拥挤的巨型重仓股（高 <code>log V_13F</code>）边际买盘枯竭（OOS 多空年化 -20.7%）。` +
+      `<br><b>v4.3 公式：</b>${esc(d.formula)}。`;
+
+    const st = d.strategies.f13_v43.metrics.US;
+    const oos = st.oos, full = st.full;
+    document.getElementById('kpis').innerHTML = [
+      ['OOS Rank IC / ICIR', `${fmtNum(oos.ic,4)} / ${fmtNum(oos.icir,2)}`],
+      ['OOS 多空年化 (LS)', fmtPct(oos.ls, 1)],
+      ['OOS 多空夏普 (Sh)', fmtNum(oos.sharpe, 2)],
+      ['OOS 多头年化 (LO)', fmtPct(oos.lo, 1)],
+      ['OOS 最大回撤 / 胜率', `${fmtPct(oos.mdd,1)} / ${fmtRawPct(oos.win,1)}`],
+      ['全样本 3Y IC / 多空', `${fmtNum(full.ic,4)} / ${fmtPct(full.ls,1)}`],
+    ].map(([k,v]) => `<div class="f13-kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+    const ec = d.equity_curves.US;
+    const chart = echarts.init(document.getElementById('btChart'));
+    const isDark = document.documentElement.classList.contains('dark') || document.body.classList.contains('dark');
+    const txt = isDark ? '#cbd5e1' : '#334155';
+    const gl = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.08)';
+    chart.setOption({
+      tooltip: { trigger: 'axis', valueFormatter: v => (v==null?'—':Number(v).toFixed(3)) },
+      legend: { top: 0, textStyle: { color: txt } },
+      grid: { left: 48, right: 20, top: 36, bottom: 28 },
+      xAxis: { type: 'category', data: ec.dates, axisLabel: { color: txt, fontSize: 11 } },
+      yAxis: { type: 'value', scale: true, axisLabel: { color: txt, fontSize: 11 }, splitLine: { lineStyle: { color: gl } } },
+      series: [
+        { name: '多空 LS 净值 (30bps)', type: 'line', data: ec.ls, symbolSize: 5, lineStyle: { width: 2.6, color: '#10b981' }, itemStyle: { color: '#10b981' } },
+        { name: 'Top20% 多头 LO 净值', type: 'line', data: ec.lo, symbolSize: 4, lineStyle: { width: 2.2, color: '#2563eb' }, itemStyle: { color: '#2563eb' } },
+        { name: '等权基准 EW 净值', type: 'line', data: ec.ew, symbol: 'none', lineStyle: { width: 1.5, type: 'dashed', color: '#94a3b8' } }
+      ]
+    });
+    window.addEventListener('resize', () => chart.resize());
+
+    const order = ['f13_v43', 'f13_low_val', 'f13_pf2', 'f13_old'];
+    let h = `<thead><tr>
+      <th>策略方案</th><th class="num">IS IC</th><th class="num">IS 多空</th>
+      <th class="num">OOS IC</th><th class="num">OOS ICIR</th><th class="num">OOS 多头 LO</th>
+      <th class="num">OOS 多空 LS</th><th class="num">OOS 夏普</th><th class="num">OOS 回撤</th><th class="num">全样本 3Y LS</th>
+    </tr></thead><tbody>`;
+    order.forEach(sk => {
+      const s = d.strategies[sk]; if(!s) return;
+      const mt = s.metrics.US, hi = sk === 'f13_v43';
+      h += `<tr style="${hi?'font-weight:700;background:rgba(16,185,129,0.06)':''}">
+        <td>${esc(s.name)}${hi?'<span class="fpill fhi" style="margin-left:6px">生产启用</span>':''}</td>
+        <td class="num">${fmtNum(mt.is.ic,4)}</td><td class="num">${fmtPct(mt.is.ls,1)}</td>
+        <td class="num">${fmtNum(mt.oos.ic,4)}</td><td class="num">${fmtNum(mt.oos.icir,2)}</td>
+        <td class="num">${fmtPct(mt.oos.lo,1)}</td><td class="num">${fmtPct(mt.oos.ls,1)}</td>
+        <td class="num">${fmtNum(mt.oos.sharpe,2)}</td><td class="num">${fmtPct(mt.oos.mdd,1)}</td>
+        <td class="num">${fmtPct(mt.full.ls,1)}</td>
+      </tr>`;
+    });
+    document.getElementById('cmpTable').innerHTML = h + '</tbody>';
+
+    const buildP = (rows, top) => {
+      let t = `<thead><tr><th>标的</th><th>行业</th><th>报告期</th><th class="num">得分</th><th class="num">13F总市值($B)</th><th class="num">2Q纯增持</th><th class="num">4Q纯增持</th></tr></thead><tbody>`;
+      rows.forEach(r => {
+        t += `<tr>
+          <td style="font-weight:600">${esc(r.code)} <span style="color:var(--ink3);font-size:11px">${esc(r.name)}</span></td>
+          <td>${esc(r.sector)}</td><td>${esc(r.q||'—')}</td>
+          <td class="num"><span class="fpill ${top?'fhi':'flo'}">${fmtPlain(r.score,1)}</span></td>
+          <td class="num">${r.val_b==null?'—':'$'+Number(r.val_b).toFixed(2)+'B'}</td>
+          <td class="num">${fmtPct(r.pf2,1)}</td><td class="num">${fmtPct(r.pf4,1)}</td>
+        </tr>`;
+      });
+      return t + '</tbody>';
+    };
+    document.getElementById('topTable').innerHTML = buildP(d.picks.US.top, true);
+    document.getElementById('botTable').innerHTML = buildP(d.picks.US.bottom, false);
+  }).catch(err => { document.getElementById('meta').textContent = '加载失败: ' + err; });
+})();
+</script>
+</body>
+</html>
