@@ -34,7 +34,6 @@ import sys
 from collections import defaultdict
 
 import numpy as np
-from tools.factor_store import fetch_card_panel
 from scipy.stats import norm as scipy_norm, spearmanr
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1194,30 +1193,46 @@ def main():
                 if 0 <= age <= 30: ev_dl += sd_v * math.exp(-age / 14.0)
             raw_panel[cid]["event_ann"][wi] = round(clamp(50.0 + ev_dl, 10.0, 90.0), 1)
 
-    # ===================== v4.2 UNIFIED CARD ADAPTERS (events, etf_flow via tools/factor_store.py) =====================
-    ev_panel, n_ev = fetch_card_panel("event_ann", stocks, week_dates, REPO)
-    for c, arr in ev_panel.items():
-        for wi, v in enumerate(arr):
-            if v is not None: raw_panel[c]["event_ann"][wi] = v
-    print(f"[CardAdapter] event_ann loaded via fetch_card_panel for {n_ev} stocks")
+    # ===================== v4.0 4-PILLAR EVENT-DRIVEN COMPOSITE (events/data/backtest.json) =====================
+    ev_bt_path = os.path.join(REPO, "events", "data", "backtest.json")
+    ev_bt = load_json("events/data/backtest.json") if os.path.exists(ev_bt_path) else None
+    if ev_bt and ev_bt.get("scores") and ev_bt.get("dates"):
+        ev_dmap = {d: i for i, d in enumerate(ev_bt["dates"])}
+        loaded_ev = 0
+        for c in stocks:
+            arr = ev_bt["scores"].get(c)
+            if not arr:
+                continue
+            hit = False
+            for wi, dts in enumerate(week_dates):
+                ei = ev_dmap.get(dts)
+                if ei is not None and ei < len(arr) and arr[ei] is not None:
+                    raw_panel[c]["event_ann"][wi] = float(arr[ei])
+                    hit = True
+            if hit:
+                loaded_ev += 1
+        print(f"[v4.0 Events] Loaded 4-pillar PIT event scores for {loaded_ev} stocks from events/data/backtest.json")
 
-    etf_panel, n_etf = fetch_card_panel("etf_flow", stocks, week_dates, REPO)
-    for c, arr in etf_panel.items():
-        for wi, v in enumerate(arr):
-            if v is not None: raw_panel[c]["etf_flow"][wi] = v
-    print(f"[CardAdapter] etf_flow loaded via fetch_card_panel for {n_etf} stocks")
+    # ===================== v4.1 ETF FLOW (Short-Term Impulse + Long-Term Crowding Reversion + Stock Beta) =====================
+    etf_bt_path = os.path.join(REPO, "ETF", "data", "backtest.json")
+    etf_bt = load_json("ETF/data/backtest.json") if os.path.exists(etf_bt_path) else None
+    if etf_bt and etf_bt.get("scores") and etf_bt.get("dates"):
+        etf_dmap = {d: i for i, d in enumerate(etf_bt["dates"])}
+        loaded_etf = 0
+        for c in stocks:
+            arr = etf_bt["scores"].get(c)
+            if not arr:
+                continue
+            hit = False
+            for wi, dts in enumerate(week_dates):
+                ei = etf_dmap.get(dts)
+                if ei is not None and ei < len(arr) and arr[ei] is not None:
+                    raw_panel[c]["etf_flow"][wi] = float(arr[ei])
+                    hit = True
+            if hit:
+                loaded_etf += 1
+        print(f"[v4.1 ETF] Loaded short-impulse + anti-crowding PIT ETF scores for {loaded_etf} stocks from ETF/data/backtest.json")
 
-    f13_panel, n_f13 = fetch_card_panel("f13", stocks, week_dates, REPO)
-    for c, arr in f13_panel.items():
-        for wi, v in enumerate(arr):
-            if v is not None: raw_panel[c]["f13"][wi] = v
-    print(f"[CardAdapter] f13 loaded via fetch_card_panel for {n_f13} US stocks")
-
-    jj_panel, n_jj = fetch_card_panel("jijin", stocks, week_dates, REPO)
-    for c, arr in jj_panel.items():
-        for wi, v in enumerate(arr):
-            if v is not None: raw_panel[c]["jijin"][wi] = v
-    print(f"[CardAdapter] jijin loaded via fetch_card_panel for {n_jj} A/HK stocks")
 
     # ===================== PLAN B MARKET-ADAPTIVE TECHNICAL CORE (A: TrendVP8, HK: 4PillarParity, US: IS_Ortho6) =====================
     print("[Plan B Tech Core] Computing market-adaptive technical scores (A=TrendVP8, HK=4PillarParity, US=IS_Ortho6)...")
@@ -1394,12 +1409,30 @@ def main():
                 if den > 0: raw_panel[c]["sector_crowding"][wi] = num / den
 
 
-    # ===================== v4.2 UNIFIED CARD ADAPTER: fundamental =====================
-    fund_panel, n_fund = fetch_card_panel("fundamental", stocks, week_dates, REPO)
-    if n_fund > 0:
+    # ===================== v3.8 MULTI-PILLAR DEEP FUNDAMENTAL (5-6 Orthogonal PIT Factors) =====================
+    print("[v3.8 Fundamental] Loading multi-pillar PIT fundamental scores from fundamental/data/backtest.json...")
+    fund_bt_path = os.path.join(REPO, "fundamental", "data", "backtest.json")
+    fund_bt = load_json("fundamental/data/backtest.json") if os.path.exists(fund_bt_path) else None
+    if fund_bt and fund_bt.get("scores") and fund_bt.get("dates"):
+        f_dates = fund_bt["dates"]
+        f_dmap = {d: i for i, d in enumerate(f_dates)}
+        loaded_f = 0
         for c in stocks:
-            raw_panel[c]["fundamental"] = fund_panel.get(c) or [None] * n_weeks
-    print(f"[CardAdapter] fundamental loaded via fetch_card_panel for {n_fund} stocks")
+            raw_panel[c]["fundamental"] = [None] * n_weeks
+            arr = fund_bt["scores"].get(c)
+            if not arr:
+                continue
+            hit = False
+            for wi, dts in enumerate(week_dates):
+                fi = f_dmap.get(dts)
+                if fi is not None and fi < len(arr) and arr[fi] is not None:
+                    raw_panel[c]["fundamental"][wi] = (float(arr[fi]) - 50.0) / 15.0
+                    hit = True
+            if hit:
+                loaded_f += 1
+        print(f"[v3.8 Fundamental] Applied multi-pillar PIT scores to {loaded_f} stocks from fundamental/data/backtest.json")
+    else:
+        print("[v3.8 Fundamental] WARN: fundamental/data/backtest.json not found, keeping base PIT fundamental panel")
 
     # Forward returns (4-week horizon, both T+0 close and T+1 execution!)
     HORIZON = 4
@@ -1465,7 +1498,7 @@ def main():
             "ntm_val": 0.09, "fundamental": 0.07, # v3.8 6-Pillar Quality-Efficiency-Growth-WC
             "est_revision": 0.05, "cov_disp": 0.07,
             # 1.0% low floor on remaining eligible dims
-            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.03, "pead": 0.01,
+            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.01, "pead": 0.01,
             "fraud_quality": 0.01, "insider_buyback": 0.01, "event_ann": 0.03, # v4.0 4-Pillar Events
         },
         "HK": {
@@ -1479,7 +1512,7 @@ def main():
             "fraud_quality": 0.09, "insider_buyback": 0.09, "event_ann": 0.05, # v4.0 4-Pillar Events (HK OOS Sh 4.90)
             "ntm_val": 0.08, "est_revision": 0.04, "cov_disp": 0.09,
             # 1.0% low floor on remaining eligible dims
-            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.03, "pead": 0.01,
+            "macro_beta": 0.01, "etf_flow": 0.04, "jijin": 0.01, "pead": 0.01,
         },
         "US": {
             "technical": 0.22, "residual_momentum": 0.11,
@@ -1488,7 +1521,7 @@ def main():
             "sector_crowding": 0.04, # v3.6 Dual-Layer Crowding
             "fundamental": 0.06, # v3.8 5-Pillar SN CMA+PayRev+dRec+dGM+dPay
             # 1.0% low floor on remaining eligible dims
-            "etf_flow": 0.04, "f13": 0.04, "pead": 0.01,
+            "etf_flow": 0.04, "f13": 0.01, "pead": 0.01,
             "flow_liq": 0.01, "fraud_quality": 0.01, "insider_buyback": 0.01,
         },
     }
@@ -1590,7 +1623,7 @@ def main():
         neut_report = {}
         for mode in ("none", "sector", "sector_size"):
             zp, dp = build_z_panel({"A": mode, "HK": mode, "US": mode})
-            wm = {mk: solve_weights_at(zp, dp, mk, IS_START, IS_END, blend_opt=0.45, allow_neg_zero=False) for mk in ("A", "HK", "US")}
+            wm = {mk: solve_weights_at(zp, dp, mk, IS_START, IS_END, blend_opt=0.20, allow_neg_zero=False) for mk in ("A", "HK", "US")}
             cp = compute_comp(zp, wm, walk_forward=False)
             print(f"\n--- Neutralization mode: {mode} ---")
             for mk in ("A", "HK", "US", "ALL"):
@@ -1631,7 +1664,7 @@ def main():
             print(line)
 
         print("\n--- A/B WEIGHTING: Static 80/20 vs Expanding Walk-Forward Signed EB (35% opt) vs WF (50% opt) ---")
-        wm_stat = {mk: solve_weights_at(zp0, dp0, mk, IS_START, IS_END, blend_opt=0.45, allow_neg_zero=False) for mk in ("A", "HK", "US")}
+        wm_stat = {mk: solve_weights_at(zp0, dp0, mk, IS_START, IS_END, blend_opt=0.20, allow_neg_zero=False) for mk in ("A", "HK", "US")}
         for label, wf, bo, negz in [
             ("Static 80/20 (v2 style)", False, 0.20, False),
             ("WF Signed EB (35% opt)", True, 0.35, True),
@@ -1781,6 +1814,9 @@ def main():
             "rt": rt, "rk": rk, "cov": len(latest_dims), "bull": bulls, "bear": bears, "d": latest_dims,
         })
         st_hist = {"comp": comp_panel[cid]}
+        wc_arr = weekly_close.get(cid)
+        if wc_arr and any(v is not None for v in wc_arr):
+            st_hist["px"] = [round(float(v), 2) if v is not None else None for v in wc_arr]
         for dk in DIM_KEYS:
             arr = disp_panel[cid][dk]
             if any(x is not None for x in arr): st_hist[dk] = arr
@@ -1788,7 +1824,7 @@ def main():
 
     rows.sort(key=lambda x: -(x["sc"] if x["sc"] is not None else -1.0))
     summary_payload = {
-        "schema_version": "4.3.0",
+        "schema_version": "4.1.0",
         "generated_at": now_str,
         "asof": week_dates[-1],
         "counts": {"total": len(rows), "A": sum(1 for r in rows if r["m"] == "A"), "HK": sum(1 for r in rows if r["m"] == "HK"), "US": sum(1 for r in rows if r["m"] == "US")},
@@ -1799,7 +1835,7 @@ def main():
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
     summary_top = {
-        "schema_version": "4.3.0", "generated_at": now_str, "asof": week_dates[-1],
+        "schema_version": "4.1.0", "generated_at": now_str, "asof": week_dates[-1],
         "counts": summary_payload["counts"], "dimensions": DIMENSIONS,
         "backtest": {"oos_opt": bt_summary["oos_opt"]}, "stocks": rows[:60], "is_top_preview": True,
     }

@@ -100,7 +100,7 @@
             <th class="sort num" data-sort="sc">综合得分 ▾</th>
             <th class="sort num" data-sort="chg4">4周变动</th>
             <th>综合结论</th>
-            <th class="sort num" data-sort="est_revision">预期修正</th>
+            <th class="sort num" data-sort="sector_crowding">拥挤度</th>
             <th class="sort num" data-sort="technical">技术面</th>
             <th class="sort num" data-sort="fundamental">基本面</th>
             <th class="sort num" data-sort="cov">覆盖</th>
@@ -160,7 +160,7 @@
     arr.sort(function (a, b) {
       var va, vb;
       if (k === 'c') { va = a.c; vb = b.c; return va < vb ? -dir : (va > vb ? dir : 0); }
-      if (k === 'technical' || k === 'fundamental' || k === 'est_revision') {
+      if (k === 'technical' || k === 'fundamental' || k === 'sector_crowding') {
         va = (a.d && a.d[k] != null) ? a.d[k] : -999;
         vb = (b.d && b.d[k] != null) ? b.d[k] : -999;
       } else {
@@ -246,6 +246,27 @@
       if (dStr) paths += '<path d="' + dStr + '" fill="none" stroke="' + col + '" stroke-width="' + (dk === 'comp' ? 2.4 : 1.7) + '" stroke-linejoin="round"/>';
       leg += '<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:11px"><i style="display:inline-block;width:10px;height:3px;background:' + col + '"></i>' + esc(nm) + '</span>';
     });
+    var pxArr = histData.series && histData.series.px;
+    if (Array.isArray(pxArr)) {
+      var pVals = pxArr.filter(function (v) { return v != null && isFinite(v); });
+      if (pVals.length >= 2) {
+        var pMin = Math.min.apply(null, pVals), pMax = Math.max.apply(null, pVals);
+        if (pMax <= pMin) pMax = pMin + 1;
+        var pStr = '', ps = false;
+        for (var pi = 0; pi < n; pi++) {
+          var pv = pxArr[pi];
+          if (pv == null || !isFinite(pv)) { ps = false; continue; }
+          var px_x = padL + (n > 1 ? pw * pi / (n - 1) : 0);
+          var px_y = padT + ph * (1 - (pv - pMin) / (pMax - pMin));
+          pStr += (ps ? 'L' : 'M') + px_x.toFixed(1) + ',' + px_y.toFixed(1);
+          ps = true;
+        }
+        if (pStr) {
+          paths += '<path d="' + pStr + '" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="4,3"/>';
+          leg += '<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:11px;color:#d97706"><i style="display:inline-block;width:10px;border-top:2px dashed #f59e0b"></i>股价走势 (' + pMin.toFixed(1) + '~' + pMax.toFixed(1) + ')</span>';
+        }
+      }
+    }
     el.innerHTML = '<div style="padding:2px 6px">' + leg + '</div><svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:224px;display:block">' + grid + xTicks + paths + '</svg>';
   }
 
@@ -263,22 +284,41 @@
       drawSvgFallbackChart(el, histData);
       return;
     }
-    var palette = ['#2563eb', '#0d9488', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#be185d'];
+    var palette = ['#2563eb', '#0d9488', '#7c3aed', '#dc2626', '#0891b2', '#be185d'];
     var series = activeDims.map(function (dk, idx) {
       var nm = dk === 'comp' ? '综合得分' : ((DIM_MAP[dk] && DIM_MAP[dk].name) || dk);
       var col = dk === 'comp' ? '#2563eb' : palette[(idx + 1) % palette.length];
       return {
-        name: nm, type: 'line', data: histData.series[dk] || [], smooth: true, showSymbol: false,
+        name: nm, type: 'line', yAxisIndex: 0, data: histData.series[dk] || [], smooth: true, showSymbol: false,
         lineStyle: { width: dk === 'comp' ? 2.6 : 1.8, color: col }, itemStyle: { color: col },
         areaStyle: dk === 'comp' ? { opacity: 0.08, color: col } : undefined
       };
     });
+    var pxArr = histData.series && histData.series.px;
+    var hasPx = Array.isArray(pxArr) && pxArr.some(function (v) { return v != null && isFinite(v); });
+    var ccy = (histData.meta && histData.meta.m === 'US') ? '$' : ((histData.meta && histData.meta.m === 'HK') ? 'HK$' : '¥');
+    if (hasPx) {
+      series.push({
+        name: '股价走势(' + ccy + ')', type: 'line', yAxisIndex: 1, data: pxArr, smooth: false, showSymbol: false,
+        lineStyle: { width: 1.9, type: 'dashed', color: '#f59e0b' }, itemStyle: { color: '#f59e0b' }
+      });
+    }
+    var yAxes = [
+      { type: 'value', name: '得分', nameTextStyle: { fontSize: 10 }, min: 0, max: 100, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } }, axisLabel: { fontSize: 10 } }
+    ];
+    if (hasPx) {
+      yAxes.push({
+        type: 'value', name: '股价(' + ccy + ')', nameTextStyle: { fontSize: 10, color: '#d97706' },
+        scale: true, splitLine: { show: false },
+        axisLabel: { fontSize: 10, color: '#d97706' }
+      });
+    }
     activeChart.setOption({
       tooltip: { trigger: 'axis', confine: true },
       legend: { top: 2, left: 6, textStyle: { fontSize: 11 } },
-      grid: { left: 40, right: 16, top: 34, bottom: 28 },
+      grid: { left: 42, right: hasPx ? 54 : 16, top: 34, bottom: 28 },
       xAxis: { type: 'category', data: histData.dates, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true } },
-      yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { type: 'dashed', opacity: 0.35 } }, axisLabel: { fontSize: 10 } },
+      yAxis: yAxes,
       series: series
     });
   }
@@ -350,7 +390,7 @@
           return;
         }
         var histSet = {};
-        Object.keys(histData.series || {}).forEach(function (k) { if (k !== 'comp') histSet[k] = true; });
+        Object.keys(histData.series || {}).forEach(function (k) { if (k !== 'comp' && k !== 'px') histSet[k] = true; });
         if (tagsBox) {
           tagsBox.innerHTML = buildTagsHtml(histSet);
           tagsBox.querySelectorAll('.dim-tag').forEach(function (btn) {
@@ -420,7 +460,7 @@
         '<td class="num"><span class="sc-bar" style="color:' + col + '">' + fmtN(r.sc, 1) + '<span class="sc-track"><span class="sc-fill" style="width:' + Math.min(100, Math.max(0, r.sc || 0)) + '%;background:' + col + '"></span></span></span></td>' +
         '<td class="num ' + chgCls + '">' + chgTxt + '</td>' +
         '<td><span class="rating-badge rk-' + r.rk + '">' + esc(r.rt) + '</span></td>' +
-        '<td class="num">' + fmtN(r.d && r.d.est_revision, 0) + '</td>' +
+        '<td class="num">' + fmtN(r.d && r.d.sector_crowding, 0) + '</td>' +
         '<td class="num">' + fmtN(r.d && r.d.technical, 0) + '</td>' +
         '<td class="num">' + fmtN(r.d && r.d.fundamental, 0) + '</td>' +
         '<td class="num mut">' + r.cov + '/' + ((SUMM && SUMM.dimensions && SUMM.dimensions.length) || 24) + '</td>' +
