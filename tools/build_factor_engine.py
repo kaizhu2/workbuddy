@@ -1084,6 +1084,17 @@ def main():
         "stocks": rows,
     }
     safe_write_json(os.path.join(OUT_DIR, "summary.json"), summary_payload, min_items=3)
+    summary_top_payload = {
+        "schema_version": summary_payload.get("schema_version"),
+        "generated_at": summary_payload.get("generated_at"),
+        "asof": summary_payload.get("asof"),
+        "counts": summary_payload.get("counts"),
+        "dimensions": summary_payload.get("dimensions"),
+        "backtest": {"oos_opt": (summary_payload.get("backtest") or {}).get("oos_opt")},
+        "stocks": (summary_payload.get("stocks") or [])[:60],
+        "is_top_preview": True,
+    }
+    safe_write_json(os.path.join(OUT_DIR, "summary_top.json"), summary_top_payload, min_items=3)
     for mk in ("A", "HK", "US"):
         safe_write_json(os.path.join(OUT_DIR, f"hist_{mk.lower()}.json"), {"market": mk, "dates": week_dates, "stocks": hist_by_mkt[mk]}, min_items=2)
     print(f"[Engine v2] Saved summary.json & hist_a/hk/us.json cleanly!")

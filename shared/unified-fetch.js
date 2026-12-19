@@ -1,7 +1,7 @@
 /**
  * WorkBuddy Unified Frontend Data Fetcher (shared/unified-fetch.js)
  * Standardizes browser-side JSON fetching, ordered fallback chains,
- * timeout/retry, localStorage stale-while-revalidate caching,
+ * ETag/304-friendly caching, localStorage stale-while-revalidate caching,
  * canonical A/HK/US ticker normalization, and L1 FX conversion.
  */
 (function (global) {
@@ -20,48 +20,57 @@
     return s;
   }
 
-  function fetchWithTimeout(url, timeoutMs) {
-    var ms = timeoutMs || 10000;
+  function readCache(cacheKey) {
+    if (!cacheKey) return null;
+    try {
+      var raw = localStorage.getItem(CACHE_PREFIX + cacheKey);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return (parsed && parsed.data) ? parsed.data : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function fetchWithTimeout(url, timeoutMs, cacheMode) {
+    var ms = timeoutMs || 15000;
+    var mode = cacheMode || 'no-cache';
     if (typeof AbortController === 'undefined') {
-      return fetch(url, { cache: 'no-store' });
+      return fetch(url, { cache: mode });
     }
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, ms);
-    return fetch(url, { cache: 'no-store', signal: ctrl.signal }).finally(function () {
+    return fetch(url, { cache: mode, signal: ctrl.signal }).finally(function () {
       clearTimeout(timer);
     });
   }
 
   /**
-   * Ordered multi-source JSON fetch with retry and localStorage fallback.
+   * Ordered multi-source JSON fetch with ETag/304 validation and localStorage fallback.
    * @param {string|string[]} urls - Primary URL or ordered array [primary, fallback1, ...]
-   * @param {object} opts - { timeoutMs, cacheKey, noCacheBust }
+   * @param {object} opts - { timeoutMs, cacheKey, bust }
    */
   function fetchJSON(urls, opts) {
     opts = opts || {};
     var list = Array.isArray(urls) ? urls.slice() : [urls];
     var cacheKey = opts.cacheKey ? (CACHE_PREFIX + opts.cacheKey) : null;
+    var cacheMode = opts.bust ? 'no-store' : 'no-cache';
 
     function tryIndex(i) {
       if (i >= list.length) {
         if (cacheKey) {
-          try {
-            var raw = localStorage.getItem(cacheKey);
-            if (raw) {
-              var cached = JSON.parse(raw);
-              if (cached && cached.data) return Promise.resolve(cached.data);
-            }
-          } catch (e) {}
+          var cached = readCache(opts.cacheKey);
+          if (cached) return Promise.resolve(cached);
         }
         return Promise.reject(new Error('All fetch sources failed'));
       }
       var u = list[i];
       var reqUrl = u;
-      if (!opts.noCacheBust) {
+      if (opts.bust) {
         var sep = u.indexOf('?') >= 0 ? '&' : '?';
-        reqUrl = u + sep + '_v=' + Date.now().toString().slice(0, -4);
+        reqUrl = u + sep + '_t=' + Date.now();
       }
-      return fetchWithTimeout(reqUrl, opts.timeoutMs || 12000)
+      return fetchWithTimeout(reqUrl, opts.timeoutMs || 15000, cacheMode)
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
@@ -70,7 +79,7 @@
           if (cacheKey) {
             try {
               var s = JSON.stringify({ ts: Date.now(), data: data });
-              if (s.length < 1500000) localStorage.setItem(cacheKey, s);
+              if (s.length < 1800000) localStorage.setItem(cacheKey, s);
             } catch (e) {}
           }
           return data;
@@ -95,6 +104,7 @@
 
   global.WBFetch = {
     normCode: normCode,
+    readCache: readCache,
     fetchJSON: fetchJSON,
     getFX: getFX
   };

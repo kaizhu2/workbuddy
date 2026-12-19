@@ -9,8 +9,8 @@
 <script src="../theme.js"></script>
 <script src="../shared/l1-governance.js"></script>
 <link rel="stylesheet" href="../shared/unified-ui.css">
-<script src="../short/vendor/echarts.min.js"></script>
-<script src="../shared/unified-echarts.js"></script>
+<link rel="preload" href="./data/summary_top.json" as="fetch" crossorigin>
+<link rel="preload" href="./data/summary.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="../colorscheme.css">
 <script src="../colorscheme.js"></script>
 <script src="../shared/unified-fetch.js"></script>
@@ -187,6 +187,26 @@
       '<div class="kpi"><div class="k">4周 OOS 多空夏普</div><div class="v num">' + SUMM.backtest.oos_opt.ls.sharpe + '</div><div class="s">多空年化 +' + SUMM.backtest.oos_opt.ls.ann_ret + '% · 详见回测页</div></div>';
   }
 
+  var _echartsPromise = null;
+  function ensureECharts() {
+    if (window.echarts) return Promise.resolve(window.echarts);
+    if (_echartsPromise) return _echartsPromise;
+    _echartsPromise = new Promise(function (resolve, reject) {
+      var s1 = document.createElement('script');
+      s1.src = '../short/vendor/echarts.min.js';
+      s1.onload = function () {
+        var s2 = document.createElement('script');
+        s2.src = '../shared/unified-echarts.js';
+        s2.onload = function () { resolve(window.echarts); };
+        s2.onerror = function () { resolve(window.echarts); };
+        document.head.appendChild(s2);
+      };
+      s1.onerror = reject;
+      document.head.appendChild(s1);
+    });
+    return _echartsPromise;
+  }
+
   function disposeDrawerChart() {
     if (activeChart) { try { activeChart.dispose(); } catch (e) {} activeChart = null; }
   }
@@ -248,7 +268,7 @@
         '<div class="drawer-chart" id="drawerChartBox"></div>';
 
       var chartEl = container.querySelector('#drawerChartBox');
-      drawDrawerChart(chartEl, histData);
+      ensureECharts().then(function () { drawDrawerChart(chartEl, histData); });
       container.querySelectorAll('.dim-tag').forEach(function (btn) {
         btn.addEventListener('click', function (ev) {
           ev.stopPropagation();
@@ -342,9 +362,6 @@
   document.getElementById('searchBox').addEventListener('input', function (e) {
     state.q = e.target.value; state.page = 1; state.expanded = null;
     renderKPIs(); renderTable();
-  }).catch(function (err) {
-    var tb = document.getElementById('tblBody');
-    if (tb) tb.innerHTML = '<tr><td colspan="11" class="mut" style="text-align:center;padding:24px">数据载入失败（' + esc(err && err.message || '网络异常') + '），请 <a href="javascript:location.reload()" style="color:var(--blue,#2b5f8a);text-decoration:underline">刷新重试</a></td></tr>';
   });
   document.querySelectorAll('th.sort').forEach(function (th) {
     th.addEventListener('click', function () {
@@ -356,7 +373,10 @@
   document.getElementById('prevPage').addEventListener('click', function () { if (state.page > 1) { state.page--; renderTable(); } });
   document.getElementById('nextPage').addEventListener('click', function () { state.page++; renderTable(); });
 
-  WorkBuddyFactorAPI.loadSummary().then(function (d) {
+  var _renderedFull = false;
+  function applySummary(d, isPreview) {
+    if (!d || !d.stocks) return;
+    if (isPreview && _renderedFull) return;
     SUMM = d;
     (d.dimensions || []).forEach(function (dm) { DIM_MAP[dm.key] = dm; });
     document.getElementById('hdrAsof').textContent = '截至 ' + d.asof + ' · ' + d.counts.total + '只';
@@ -365,6 +385,34 @@
     document.getElementById('mktHK').textContent = '港股 (' + d.counts.HK + ')';
     document.getElementById('mktUS').textContent = '美股 (' + d.counts.US + ')';
     renderKPIs(); renderTable();
+    if (isPreview) {
+      document.getElementById('filterInfo').textContent = '首屏已就绪，后台补全 ' + d.counts.total + ' 只全量标的…';
+    } else {
+      _renderedFull = true;
+    }
+  }
+
+  // 1) Instant stale-while-revalidate from localStorage (<30ms on repeat visits)
+  var _cached = window.WBFetch && WBFetch.readCache ? WBFetch.readCache('factor_summary') : null;
+  if (_cached && _cached.stocks && _cached.stocks.length > 100) {
+    applySummary(_cached, false);
+  } else {
+    // 2) Cold visit fast-path: 37KB top-60 preview renders Page 1 immediately while full 850KB loads in parallel
+    (window.WBFetch ? WBFetch.fetchJSON('./data/summary_top.json', { timeoutMs: 8000 }) : fetch('./data/summary_top.json').then(function (r) { return r.json(); }))
+      .then(function (topD) { applySummary(topD, true); })
+      .catch(function () {});
+  }
+
+  // 3) Full 1,501-stock dataset (ETag/304 cached)
+  WorkBuddyFactorAPI.loadSummary().then(function (d) {
+    if (!_cached || _cached.generated_at !== d.generated_at || !_renderedFull) {
+      applySummary(d, false);
+    }
+  }).catch(function (err) {
+    if (!SUMM) {
+      var tb = document.getElementById('tblBody');
+      if (tb) tb.innerHTML = '<tr><td colspan="11" class="mut" style="text-align:center;padding:24px">数据载入失败（' + esc(err && err.message || '网络异常') + '），请 <a href="javascript:location.reload()" style="color:var(--blue,#2b5f8a);text-decoration:underline">刷新重试</a></td></tr>';
+    }
   });
 })();
 </script>
